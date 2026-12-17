@@ -4,6 +4,7 @@
 import { isoAddDays, weekdayOf } from "./calc/util";
 import type { ProfitGapModel } from "./report/model";
 import { gapRows } from "./summary";
+import { cutPages, pagerText } from "./pager";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
@@ -95,21 +96,9 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   let body = "";
   shown.forEach((x, i) => { if (i === 0 || shown[i - 1]!.g !== x.g) body += head(x.g, x.n, i === 0 && flat.indexOf(x) > 0 && flat[flat.indexOf(x) - 1]!.g === x.g); body += row(x.r); });
   if (!body) body = `<tr><td colspan="3" class="meta">지금 확인할 것이 없습니다.</td></tr>`;
-  const pager = pages > 1 ? `<nav class="ft-pager today-pager" aria-label="쪽"><button type="button" class="tool-btn" data-tpg="${pg - 1}"${pg ? "" : " disabled"}>‹ 이전</button><span class="ft-pn">${pg + 1} / ${pages}쪽 · ${flat.length.toLocaleString("ko-KR")}건</span><button type="button" class="tool-btn" data-tpg="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>다음 ›</button></nav>` : "";
+  const pager = pages > 1 ? `<nav class="ft-pager today-pager" aria-label="쪽"><button type="button" class="tool-btn" data-tpg="${pg - 1}"${pg ? "" : " disabled"}>‹ 이전</button><span class="ft-pn">${pagerText(pg, pages, cuts[pg]!, cuts[pg + 1] ?? flat.length, flat.length)}</span><button type="button" class="tool-btn" data-tpg="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>다음 ›</button></nav>` : "";
   return `<section class="today" id="today-box"><div class="today-h"><h2>확인할 것 <small>한 목록 · 처리하면 빠짐</small></h2>${doneToday ? `<span class="today-done">오늘 끝낸 일 ${doneToday}건</span>` : ""}</div>
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>무엇</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table>${pager}</div></section>`;
-}
-/** 잰 줄 높이로 쪽을 나눈다: 쪽마다 첫 줄 번호. 쪽 첫 줄과 묶음이 바뀌는 줄 앞에는 묶음 머리 줄 높이를 더한다. 한 줄도 안 들어가도 쪽마다 한 줄은 싣는다. */
-export function cutPages(rows: readonly { g: string; h: number }[], headH: (g: string) => number, room: number): number[] {
-  const cuts = [0];
-  let used = 0;
-  rows.forEach((r, i) => {
-    const start = cuts[cuts.length - 1] === i;
-    const need = r.h + (start || rows[i - 1]!.g !== r.g ? headH(r.g) : 0);
-    if (!start && used + need > room) { cuts.push(i); used = headH(r.g) + r.h; }
-    else used += need;
-  });
-  return cuts;
 }
 /** 묶음별 줄(빈 묶음은 뺌). 위 3단계 칸의 「묶음별 건수」도 이것으로 센다. */
 export function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: TodayItem[] }[] {

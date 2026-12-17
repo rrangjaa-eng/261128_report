@@ -119,6 +119,7 @@ async function withExtension(vp) {
     const top = await page.evaluate(() => { const b = [...document.querySelectorAll("#page-closing .cpart:not([hidden]) [data-sec-body]")].find((x) => !x.hidden); return b ? Math.round(b.getBoundingClientRect().top) : null; });
     if (top === null || top < -2 || top > 400) problems.push(`「다음」 뒤 새 묶음 맨 위가 화면 밖(${top}px)`);
   });
+  if (vp.name === "pc") await pagerFill(page, log, vp);
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
@@ -222,6 +223,55 @@ async function todayFind(page, loc) {
     await nx.click(); await page.waitForTimeout(120);
   }
   return loc;
+}
+
+/** 쪽 나누기 공용 부품(2026-12-17 사용 편의성 3단계): 쪽 글은 한 가지, 칸이 넘치지 않고, 아래가 비지 않게 칸을 채우며, 쪽을 넘겨도 고른 줄이 든 쪽을 지킨다. */
+async function pagerFill(page, log, vp) {
+  await step(`쪽 나누기 · ${vp.name} · 한 가지 쪽 글, 칸을 채우고 넘치지 않음`, page, log, async (problems) => {
+    for (const h of ["#today", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
+      const ps = await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).map((nav) => {
+        const pn = nav.querySelector(".ft-pn"), sc = nav.closest(".fit-scroll, .drawer-b, .today-scroll");
+        const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
+        const rows = tb ? [...tb.children].filter((r) => r.offsetParent && getComputedStyle(r).display !== "none" && !r.classList.contains("ft-off")) : [];
+        const tall = Math.max(0, ...rows.map((r) => r.getBoundingClientRect().height));
+        let below = 0;   // 쪽 넘기기 줄 아래에 그 칸 안에서 보이는 것
+        for (let e = nav; sc && e && e !== sc; e = e.parentElement) for (let n = e.nextElementSibling; n; n = n.nextElementSibling) if (n.offsetParent && n.getBoundingClientRect().height > 0) below++;
+        const last = nav.querySelector('[data-ftp="1"], [data-tp="1"], [data-tpg]:last-child')?.disabled;
+        return { text: pn && !pn.hidden ? pn.textContent : null, over: sc ? sc.scrollHeight - sc.clientHeight : 0, gap: sc ? Math.round(sc.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom) : 0, tall, below, last };
+      }));
+      for (const x of ps) {
+        if (x.text != null && !/^\d+ \/ \d+쪽 · [\d,]+–[\d,]+ \/ [\d,]+건$/.test(x.text)) problems.push(`${h} 쪽 글이 다른 꼴: ${x.text}`);
+        if (x.over > 2) problems.push(`${h} 쪽을 나눴는데 칸이 ${x.over}px 넘침`);
+        if (!x.below && !x.last && x.tall && x.gap > x.tall + 24) problems.push(`${h} 쪽 아래가 ${x.gap}px 빔(줄 하나 ${Math.round(x.tall)}px)`);
+      }
+    }
+    // 둘째 쪽에서 고른 줄은 정렬을 바꿔도 보이고, 합계 줄은 쪽마다 칸 안에 보인다(2026-12-17 사용자 결정 「고른 줄 유지·합계 늘 보임」).
+    // 가짜 자료에서 둘째 쪽이 있는 첫 표(줄 높이가 바뀌면 쪽 수도 바뀌므로 화면을 하나로 정하지 않는다).
+    let box = null, at = "";
+    for (const h of ["#money/req", "#results/proj", "#results/cost", "#money/in"]) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
+      const b = page.locator(".page:visible .ft:visible").filter({ has: page.locator('.ft-pager:not([hidden]) [data-ftp="1"]:not([disabled])') }).filter({ has: page.locator('.ft-chip[aria-pressed="true"]') }).first();
+      // 거르기를 누르면 둘째 쪽 단추 조건이 바뀔 수 있으므로 찾은 표를 표시로 못 박아 다시 찾는다.
+      if (await b.count()) { await b.evaluate((x) => { x.dataset.e2eBox = "1"; }); box = page.locator('[data-e2e-box="1"]'); at = h; break; }
+    }
+    if (!box) { problems.push("둘째 쪽이 있는 표가 없음(가짜 자료)"); return; }
+    await box.locator('[data-ftp="1"]').click(); await page.waitForTimeout(200);
+    const key = await box.evaluate((b) => { const r = [...b.querySelectorAll(":scope > .ft-scroll > table > tbody > tr")].find((x) => x.offsetParent && !x.classList.contains("ft-off"));
+      if (!r) return null; r.classList.add("is-sel"); r.dataset.e2eSel = "1"; return true; });
+    if (!key) { problems.push(`${at} 둘째 쪽에 줄이 없음`); return; }
+    // 지금 고른 거르기 단추를 다시 누르면(줄 순서 그대로) 고른 줄이 든 둘째 쪽에 머문다. 정렬을 바꿔도 그 줄이 보인다.
+    await box.locator('.ft-chip[aria-pressed="true"]').first().click(); await page.waitForTimeout(250);
+    if (!(await box.evaluate((b) => { const r = b.querySelector('[data-e2e-sel="1"]'); return !!r && !!r.offsetParent && !r.classList.contains("ft-off"); }))) problems.push(`${at} 거르기 단추를 다시 누르니 고른 줄이 든 쪽을 떠남`);
+    await box.locator(".ft-sort").first().click(); await page.waitForTimeout(250);
+    const st = await box.evaluate((b) => { const r = b.querySelector('[data-e2e-sel="1"]'), f = b.querySelector(":scope > .ft-scroll > table > tfoot"), sc = b.closest(".fit-scroll");
+      const sb = sc?.getBoundingClientRect(), fb = f?.getBoundingClientRect();
+      return { shown: !!r && !!r.offsetParent && !r.classList.contains("ft-off"), foot: !f ? null : fb.height > 0 && (!sb || fb.bottom <= sb.bottom + 1) }; });
+    if (!st.shown) problems.push(`${at} 둘째 쪽에서 고른 줄이 정렬 뒤 안 보임`);
+    if (st.foot === false) problems.push(`${at} 합계 줄이 칸 안에 안 보임`);
+    // 정렬은 저장되므로 처음 순서로 되돌려 둔다(누를 때마다 처음 방향 → 반대 → 처음 순서).
+    for (let i = 0; i < 2; i++) { await box.locator(".ft-sort").first().click(); await page.waitForTimeout(150); }
+  });
 }
 
 /** 프로젝트 표 연도 고르기(2026-12-02 사용자 결정): 작년을 고르면 작년에 끝난 프로젝트가 작년 장부 값으로 보이고, 올해 표는 숨는다. */
