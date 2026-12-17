@@ -23,6 +23,9 @@ export function tradeKey(v: unknown): string {
   return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s;
 }
 
+/** 거래처 코드가 있다 = 위하고 숫자 거래처 코드(0만은 아님). 회수 습관·회수 성적표·매출 쏠림이 이 한 기준으로 거래처를 센다. */
+export const hasTradeCode = (v: unknown): boolean => /^\d+$/.test(str(v)) && !!tradeKey(v);
+
 /** 카드 거래처 → 카드사. 카드사는 위하고 거래처 이름 「카드사_끝번호」에만 있다(카드 목록 cd_ctrade 에도 카드사 칸 없음).
  *  카드인지·어느 카드사인지는 여기 한 곳에서만 정한다(자금 전망 recurring.ts·현금흐름표 cashstmt.ts). 2026-12-17 실제 장부: 카드 거래처코드 13개가 모두 한 카드사에만 붙음. */
 export const cardCompanyOf = (tradeName: string): string | null => /^([^_\s]+)_\d{3,4}$/.exec(tradeName.trim())?.[1] ?? null;

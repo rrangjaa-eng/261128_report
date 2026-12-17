@@ -44,7 +44,8 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = x.detail("sales-days")!;
     expect(d.cols.map((c) => c.label)).toEqual(["거래처", "올해 매출", "다 받은 건", "평균 회수일", "가장 오래 걸린 날", "60일 넘김 비율", "남은 매출채권", "가장 오래된 경과일", "최근 3건 평균", "최근 느려짐"]);
     expect(d.rows).toEqual([{ key: "1", cells: ["거래처1", 5000, 6, 40, 90, 0.2, 1000, 30, 70, "느려짐"], flag: "주의" }]);
-    expect(d.how).toBe("성적표 설명");
+    expect(d.how).toContain("성적표 설명");
+    expect(d.how).toContain("1월 1일 ~ 기준일");
   });
   it("거래처별 자세히: 거래처·올해·작년 같은 기간·늘어난 금액·쓴 달·달 평균, 매달 나간 거래처는 기간 모든 달에 비용이 있는 곳", () => {
     const d = w.detail("cost-trade")!;

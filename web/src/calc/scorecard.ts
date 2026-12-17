@@ -7,7 +7,8 @@
 import type { JournalLine } from "./journal";
 import type { TradeReceivable } from "./receivables";
 import { byTrade } from "./sales";
-import { tradeKey } from "./keys";
+import { hasTradeCode, tradeKey } from "./keys";
+import { settledStats } from "./collection";
 import { esc } from "../report/format";
 import { amt, cnt, pctT, withUnit } from "./money";
 
@@ -46,11 +47,8 @@ export interface Scorecard {
 }
 
 const EPS = 1e-6;
-const wavg = (xs: { days: number; amount: number }[]) => {
-  const a = xs.reduce((s, x) => s + x.amount, 0);
-  return a > EPS ? Math.round(xs.reduce((s, x) => s + x.days * x.amount, 0) / a) : null;
-};
-const hasCode = (code: string) => /^\d+$/.test(code.trim()) && !!tradeKey(code);
+const wavg = (xs: { days: number; amount: number }[]) => settledStats(xs).avgDays;   // 입금까지 걸린 날 한 셈(collection.ts)
+const hasCode = hasTradeCode;
 
 /**
  * 거래처별 성적표. trades: receivables(...).trades, lines: 분개장 줄, yearStart·asOf: YYYYMMDD.
@@ -72,16 +70,16 @@ export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearS
     if (!hasCode(t.tradeCode)) { noCode++; continue; }
     if (seen.has(key)) continue; // 같은 코드가 두 줄이면 첫 줄만(receivables 가 이미 묶음)
     seen.add(key);
-    const settledAmount = xs.reduce((s, x) => s + x.amount, 0);
+    const st = settledStats(xs), settledAmount = st.amount;
     const ages = open.map((o) => o.ageDays).filter((a): a is number => a !== null);
     // 최근 느려짐: 다 받은 날(paidOn) 가장 최근 3건 가중 평균이 전체 가중 평균의 1.3배 이상이고 14일 이상 길 때(사용자 확정 값 2026-12-04). 5건 미만이면 판단하지 않음.
-    const avg = wavg(xs);
+    const avg = st.avgDays;
     const recent = [...xs].sort((a, b) => (a.paidOn < b.paidOn ? 1 : a.paidOn > b.paidOn ? -1 : 0)).slice(0, RECENT_N);
     const recentAvg = xs.length >= SLOW_MIN_COUNT ? wavg(recent) : null;
     const slowing = recentAvg !== null && avg !== null && recentAvg >= avg * SLOW_RATIO && recentAvg - avg >= SLOW_MIN_GAP_DAYS;
     rows.push({
       tradeCode: t.tradeCode, tradeName: t.tradeName, sales: sl,
-      settledCount: xs.length, settledAmount, avgDays: avg, maxDays: xs.length ? Math.max(...xs.map((x) => x.days)) : null,
+      settledCount: st.count, settledAmount, avgDays: avg, maxDays: st.maxDays,
       overRatio: settledAmount > EPS ? xs.filter((x) => x.days > NORMAL_DAYS).reduce((s, x) => s + x.amount, 0) / settledAmount : null,
       openBalance: bal, oldestAge: ages.length ? Math.max(...ages) : null, recentAvg, slowing,
     });
@@ -94,7 +92,7 @@ export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearS
   const ages = rows.map((r) => r.oldestAge).filter((a): a is number => a !== null);
   const total = {
     sales: rows.reduce((s, r) => s + r.sales, 0),
-    settledCount: all.length, settledAmount: allAmt, avgDays: wavg(all), maxDays: all.length ? Math.max(...all.map((x) => x.days)) : null,
+    settledCount: all.length, settledAmount: allAmt, avgDays: wavg(all), maxDays: settledStats(all).maxDays,
     overRatio: allAmt > EPS ? all.filter((x) => x.days > NORMAL_DAYS).reduce((s, x) => s + x.amount, 0) / allAmt : null,
     openBalance: rows.reduce((s, r) => s + r.openBalance, 0), oldestAge: ages.length ? Math.max(...ages) : null,
   };
