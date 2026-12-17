@@ -9,7 +9,10 @@
 //     → 지급요청과 잇는 장부 줄 후보(projects.ts), 남은 예산의 쓴 금액(budget.ts). 프로젝트 원가·수익률에는 넣지 않는다(장부 원가만).
 //   - awaitingAp: 증빙으로 생긴 미지급금 중 선급금 대체를 기다리는 것. 돈은 선급금으로 이미 나갔으므로 앞으로 나갈 출금이 아니다.
 //     → 그 미지급금에서 나온 자금계획 지급(prepaidPlanIds)과 미지급↔자금계획 점검(unplannedpay.ts)에서 뺀다.
-// 잇는 열쇠: 대체 = 같은 거래처코드 + 같은 금액(1원 미만 끝수)의 선급금 대변(대체 전표엔 프로젝트 코드가 거의 없어 코드로는 못 찾음, 137건 중 24건만 있음).
+// 잇는 열쇠: 대체 = 같은 거래처코드의 선급금 대변. 대체 한 번에 선급금 여러 건을 합계로 닫는 일이 흔해(실제 12-17: 거래처 36곳 중 28곳) 금액 1:1 로 잇지 않고,
+//   거래처마다 대변 금액만큼 그날까지 낸 선급금을 오래된 것부터 닫는다. 대체 전표의 원가 줄(또는 대변 자신)에 프로젝트 코드가 있으면 그 프로젝트 선급금부터 닫는다.
+//   대체 전표엔 프로젝트 코드가 거의 없어(137건 중 24건) 코드만으로는 못 찾는다. 남은 몫(left)만 열린 금액이다.
+//   한계: 작년 초 선급금 잔액은 거래처별로 모른다. 작년 분개장보다 앞서 낸 선급금의 대체가 그 뒤 선급금을 닫을 수 있다 — 그만큼 「쓴 금액」을 덜 셀 뿐(고치기 전과 같은 쪽).
 //   증빙 = 선급금 날 이후, 다른 전표의 같은 프로젝트 코드 + 같은 거래처코드 + 같은 금액 원가 차변. 한 줄은 한 번만 쓴다.
 import { inAny, inGroup, isCost, TRADE_PAYABLES } from "./accounts";
 import type { JournalLine } from "./journal";
@@ -19,14 +22,14 @@ import { tradeKey, type PlanLink } from "./keys";
 export interface Prepayment {
   /** 선급금 차변 줄. */
   line: JournalLine;
-  /** 원가(또는 미지급금)로 대체한 선급금 대변 줄. 아직이면 null. */
-  settledBy: JournalLine | null;
+  /** 아직 원가(또는 미지급금)로 대체되지 않은 금액. 0 이면 다 대체됨. */
+  left: number;
   /** 대체 전에 들어온 증빙의 원가 줄. 없으면 null. */
   costBy: JournalLine | null;
 }
 export interface Prepaid {
   items: Prepayment[];
-  /** 대체도 증빙도 없는 선급금(프로젝트 원가에 아직 없는 이미 낸 지출). */
+  /** 대체가 덜 됐고 증빙도 없는 선급금(프로젝트 원가에 아직 없는 이미 낸 지출). 열린 금액은 left. */
   open: Prepayment[];
   /** 선급금 대체를 기다리는 증빙 미지급금 대변 줄. */
   awaitingAp: Set<JournalLine>;
@@ -40,23 +43,37 @@ const byDate = (a: JournalLine, b: JournalLine) => (a.date < b.date ? -1 : a.dat
 export function prepayments(lines: JournalLine[], asOf: string): Prepaid {
   const ls = lines.filter((l) => l.date <= asOf);
   const isPre = (l: JournalLine) => inGroup(l.account, "prepayment");
-  const items: Prepayment[] = ls.filter((l) => isPre(l) && l.debit > 0).sort(byDate).map((line) => ({ line, settledBy: null, costBy: null }));
-  // 대체: 선급금 대변 → 같은 거래처·같은 금액의 가장 이른 열린 선급금(그날까지 낸 것).
+  const items: Prepayment[] = ls.filter((l) => isPre(l) && l.debit > 0).sort(byDate).map((line) => ({ line, left: line.debit, costBy: null }));
+  const byVoucher = new Map<string, JournalLine[]>();
+  for (const l of ls) (byVoucher.get(vKey(l)) ?? byVoucher.set(vKey(l), []).get(vKey(l))!).push(l);
+  // 대체: 선급금 대변 금액만큼 같은 거래처의 그날까지 낸 선급금을 닫는다(프로젝트 코드가 보이면 그 프로젝트부터, 나머지는 오래된 것부터).
+  const take = (c: JournalLine, t: string, code: string | null, amt: number) => {
+    for (const p of items) {
+      if (amt < 1) break;
+      if (p.left < 1 || p.line.date > c.date || tradeKey(p.line.tradeCode) !== t || (code !== null && p.line.projectCode !== code)) continue;
+      const k = Math.min(p.left, amt);
+      p.left -= k; amt -= k;
+    }
+    return amt;
+  };
+  // 대체 전표 원가 줄의 거래처코드는 선급금 거래처와 다를 때가 있어(실제 자료) 거래처로 거르지 않는다 — 닫는 선급금은 어차피 이 거래처 것만.
   for (const c of ls.filter((l) => isPre(l) && l.credit > 0).sort(byDate)) {
     const t = tradeKey(c.tradeCode);
     if (!t) continue;
-    const hit = items.find((p) => !p.settledBy && p.line.date <= c.date && tradeKey(p.line.tradeCode) === t && same(p.line.debit, c.credit));
-    if (hit) hit.settledBy = c;
+    let rest = c.credit;
+    const hints = c.projectCode ? [{ code: c.projectCode, amt: rest }]
+      : (byVoucher.get(vKey(c)) ?? []).filter((l) => l.debit > 0 && l.projectCode && isCost(l.account, l.accountName)).map((l) => ({ code: l.projectCode!, amt: l.debit }));
+    for (const h of hints) { const want = Math.min(h.amt, rest); rest -= want - take(c, t, h.code, want); }
+    take(c, t, null, rest);
   }
+  for (const p of items) if (p.left < 1) p.left = 0;
   const preVouchers = new Set(ls.filter((l) => isPre(l) && l.credit > 0).map(vKey));
-  const byVoucher = new Map<string, JournalLine[]>();
-  for (const l of ls) (byVoucher.get(vKey(l)) ?? byVoucher.set(vKey(l), []).get(vKey(l))!).push(l);
   // 증빙: 대체 전 선급금에 같은 프로젝트·거래처·금액 원가 줄이 다른 전표로 들어온 것. 대체 전표의 원가 줄은 증빙으로 잡지 않는다(이미 대체됨).
   const used = new Set<JournalLine>();
   const costs = ls.filter((l) => l.debit > 0 && l.projectCode && isCost(l.account, l.accountName) && !preVouchers.has(vKey(l))).sort(byDate);
   const awaitingAp = new Set<JournalLine>();
   for (const p of items) {
-    if (p.settledBy || !p.line.projectCode) continue;
+    if (p.left !== p.line.debit || !p.line.projectCode) continue;   // 일부라도 대체됐으면 증빙을 따로 찾지 않는다
     const t = tradeKey(p.line.tradeCode);
     if (!t) continue;
     const hit = costs.find((l) => !used.has(l) && l.date >= p.line.date && vKey(l) !== vKey(p.line) && l.projectCode === p.line.projectCode && tradeKey(l.tradeCode) === t && same(l.debit, p.line.debit));
@@ -64,7 +81,7 @@ export function prepayments(lines: JournalLine[], asOf: string): Prepaid {
     used.add(hit); p.costBy = hit;
     for (const a of byVoucher.get(vKey(hit)) ?? []) if (a.credit > 0 && inAny(a.account, TRADE_PAYABLES) && tradeKey(a.tradeCode) === t) awaitingAp.add(a);
   }
-  return { items, open: items.filter((p) => !p.settledBy && !p.costBy), awaitingAp };
+  return { items, open: items.filter((p) => p.left > 0 && !p.costBy), awaitingAp };
 }
 
 /** 대체를 기다리는 미지급금의 거래처코드별 합(미지급↔자금계획 점검에서 뺄 몫). */

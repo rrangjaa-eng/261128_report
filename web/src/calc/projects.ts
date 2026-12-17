@@ -194,8 +194,8 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const code = p.line.projectCode;
     if (!code || !by.has(code)) continue;
     const r = by.get(code)!;
-    r.prepaid.amount += p.line.debit; r.prepaid.evidence.push(lineId(p.line));
-    (preLines.get(code) ?? preLines.set(code, []).get(code)!).push(p.line);
+    r.prepaid.amount += p.left; r.prepaid.evidence.push(lineId(p.line));
+    if (p.left === p.line.debit) (preLines.get(code) ?? preLines.set(code, []).get(code)!).push(p.line);   // 일부 대체된 줄은 금액이 달라 요청 짝으로 쓰지 않는다
   }
 
   // 취소된 매입(수정세금계산서): 같은 날 같은 프로젝트·계정·거래처코드에 금액이 꼭 반대인 음수 원가 줄이 있으면, 그 양수 줄 하나는 취소된 것이다.

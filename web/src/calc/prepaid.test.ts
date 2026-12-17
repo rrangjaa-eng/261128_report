@@ -29,10 +29,27 @@ describe("prepayments (선급금: 아직 원가로 대체 안 된 것 · 증빙�
   it("원가로 대체되면(선급금 대변, 코드 없어도 거래처·금액으로) 닫힘", () => {
     const r = prepayments([...prepay(), L("20261120", "2", "64300", 1_000, 0, "P1"), L("20261120", "2", "13100", 0, 1_000, null)], ASOF);
     expect(r.open).toEqual([]);
-    expect(r.items[0]!.settledBy?.voucher).toBe("2");
+    expect(r.items[0]!.left).toBe(0);
   });
-  it("다른 거래처·다른 금액의 선급금 대변은 닫지 않는다", () => {
-    const r = prepayments([...prepay(), L("20261120", "2", "13100", 0, 1_000, null, "나"), L("20261121", "3", "13100", 0, 999, null)], ASOF);
+  it("선급금 여러 건을 대체 한 번(합계 금액)에 닫아도 닫힘(실제 장부: 36곳 중 28곳이 이 꼴)", () => {
+    const r = prepayments([...prepay("20261101", "1", 1_000), ...prepay("20261102", "3", 2_000), L("20261120", "2", "13100", 0, 3_000, null)], ASOF);
+    expect(r.open).toEqual([]);
+  });
+  it("대체가 선급금보다 적으면 남은 몫만 열림(오래된 선급금부터 닫음)", () => {
+    const r = prepayments([...prepay("20261101", "1", 1_000), ...prepay("20261102", "3", 2_000), L("20261120", "2", "13100", 0, 1_500, null)], ASOF);
+    expect(r.open.map((x) => [x.line.voucher, x.left])).toEqual([["3", 1_500]]);
+  });
+  it("대체 전표의 원가 줄에 프로젝트 코드가 있으면 그 프로젝트 선급금부터 닫는다", () => {
+    const r = prepayments([...prepay("20261101", "1", 1_000, "P1"), ...prepay("20261102", "3", 1_000, "P2"),
+      L("20261120", "2", "64300", 1_000, 0, "P2"), L("20261120", "2", "13100", 0, 1_000, null)], ASOF);
+    expect(r.open.map((x) => x.line.projectCode)).toEqual(["P1"]);
+  });
+  it("다른 거래처의 선급금 대변은 닫지 않는다", () => {
+    const r = prepayments([...prepay(), L("20261120", "2", "13100", 0, 1_000, null, "나")], ASOF);
+    expect(r.open).toHaveLength(1);
+  });
+  it("선급금 날보다 앞선 대변(작년 이월분 대체)은 그 뒤 선급금을 닫지 않는다", () => {
+    const r = prepayments([L("20261020", "2", "13100", 0, 1_000, null), ...prepay()], ASOF);
     expect(r.open).toHaveLength(1);
   });
   it("기준일 뒤 전표는 보지 않는다", () => {
@@ -84,6 +101,10 @@ describe("요청↔장부 맞추기와 남은 예산: 같은 지출은 한 번�
   it("선급금과 다른 지출(다른 금액) 요청은 따로 뺀다(200만 + 300만 = 500만)", () => {
     const { b } = at(prepay(), [{ 번호: "2", 행사명: "[P1]진행", 파트너: "가", 금액: "2,200원" }]);
     expect(b).toMatchObject({ spent: 1_000, requested: 2_000, remain: 2_000 });
+  });
+  it("일부만 대체된 선급금은 남은 몫만 쓴 금액에 더한다(대체된 몫은 원가로 이미 셈)", () => {
+    const { b } = at([...prepay("20261101", "1", 1_000), L("20261120", "2", "64300", 400, 0, "P1"), L("20261120", "2", "13100", 0, 400, null)], []);
+    expect(b).toMatchObject({ spent: 1_000, remain: 4_000 });
   });
   it("프로젝트 원가·수익률은 장부 원가 그대로(선급금은 넣지 않음)", () => {
     const p = projectResults(prepay(), projects, [], ASOF).projects.find((x) => x.code === "P1")!;
