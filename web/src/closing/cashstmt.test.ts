@@ -66,6 +66,9 @@ describe("cashStatement", () => {
     expect(cf.months.map((m) => m.month)).toEqual([1, 2, 3]);
     expect(cf.months[0]!.total).toBe(0);
   });
+  it("달별 줄도 항목별 금액(cash)을 가진다: 달 합 = 기간 합(경영 살핌 행사 대금 시차가 고객 입금·업체 지급을 달별로 씀)", () => {
+    for (const k of ["고객", "업체", "급여"] as const) expect(cf.months.reduce((n, m) => n + m.cash[k], 0)).toBe(cf.Y.cash[k]);
+  });
   it("통장 줄만 있는 전표를 따로 알린다(계좌 사이 이체는 0)", () => {
     expect(cf.alone).toEqual([{ date: "20260323", voucher: "12", amount: -10_000 }]);
   });

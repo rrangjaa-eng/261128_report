@@ -61,32 +61,42 @@ function taxResultHtml(b: TaxBook) {
 <p class="meta">세법 기준 칸은 「법인세 예상」 탭의 연말 추정과 같은 값입니다. 차이가 어느 항목에서 생겼는지는 「항목별」.</p>`;
 }
 
+// 칸 이름은 한 곳에: 머리줄(원 단위 붙임)과 휴대폰 세로 쌓기의 칸 이름(data-l)이 같은 글자를 쓴다. 글 칸(class)은 숫자 칸이 아님.
+const ITEM_COLS = ["항목", "장부 비용", "세법 인정", "이익에 더함", "세금에 주는 영향", "언제 비용 인정", "연말 남은 금액"] as const;
+const CAR_COLS = ["해", "장부 감가상각비", "세법 한도", "넘어 더한 금액", "비용으로 인정한 금액", "근거", "연말 남은 금액"] as const;
+const ONE_COLS = ["해", "작년에서 넘어온 금액", "올해 새로 생긴 금액", "올해 쓴 금액", "근거", "연말 남은 금액"] as const;
+const TEXT_COL: Record<string, string> = { "언제 비용 인정": "tb-when", 근거: "tb-why" };
+function headHtml(cols: readonly string[]) {
+  return `<thead><tr>${cols.map((c, i) => i === 0 ? `<th>${c}</th>` : TEXT_COL[c] ? `<th class="${TEXT_COL[c]}">${c}</th>` : `<th class="n">${c}(원)</th>`).join("")}</tr></thead>`;
+}
+
 function bookRowHtml(r: BookRow, i: string) {
   const tag = r.status === "확인 필요" ? ` <span class="tag is-check">확인 필요</span>` : "";
   const more = `<tr class="tb-more" data-tb="${i}" hidden><td colspan="7"><p>${esc(r.explain)}</p><p class="meta">${esc(r.why)} ${r.ref ? lawBtn(r.ref) : ""}</p>${lineTableHtml(r.lines)}</td></tr>`;
-  return `<tr class="tb-row"><td class="clip"><button type="button" class="tb-open" data-tb="${i}" aria-expanded="false" title="${esc(r.name)}"><b>${esc(r.name)}</b></button>${tag}</td><td class="n">${amt(r.book)}</td><td class="n">${amt(r.tax)}</td><td class="n">${amt(r.diff)}</td><td class="n"><b>${signedAmt(r.effect)}</b></td><td class="clip" title="${esc(r.when)}">${esc(r.when)}</td><td class="n">${amt(r.close)}</td></tr>${more}`;
+  return `<tr class="tb-row" data-ft-row><td class="clip c-name"><button type="button" class="tb-open" data-tb="${i}" aria-expanded="false" title="${esc(r.name)}">${esc(r.name)}</button>${tag}</td><td class="n" data-l="${ITEM_COLS[1]}">${amt(r.book)}</td><td class="n" data-l="${ITEM_COLS[2]}">${amt(r.tax)}</td><td class="n" data-l="${ITEM_COLS[3]}">${amt(r.diff)}</td><td class="n" data-l="${ITEM_COLS[4]}"><b>${signedAmt(r.effect)}</b></td><td class="clip" data-l="${ITEM_COLS[5]}" title="${esc(r.when)}">${esc(r.when)}</td><td class="n" data-l="${ITEM_COLS[6]}">${amt(r.close)}</td></tr>${more}`;
 }
 
 function bookTableHtml(b: TaxBook, scope: string) {
   const groups = GROUPS.map((g) => b.rows.filter((r) => r.group === g)).map((rs, gi) => rs.length
     ? `<tbody><tr class="grp"><th colspan="7" scope="rowgroup">${esc(GROUPS[gi])} ${cnt(rs.length)}개</th></tr>${rs.map((r, k) => bookRowHtml(r, `${scope}-${gi}-${k}`)).join("")}</tbody>` : "").join("");
-  return `<table class="tb-items"><thead><tr><th>항목</th><th class="n">장부 비용(원)</th><th class="n">세법 인정(원)</th><th class="n">이익에 더함(원)</th><th class="n">세금에 주는 영향(원)</th><th class="tb-when">언제 비용 인정</th><th class="n">연말 남은 금액(원)</th></tr></thead>${groups}
-<tfoot><tr><td><b>합계</b></td><td></td><td></td><td class="n"><b>${amt(b.total.diff)}</b></td><td class="n"><b>${signedAmt(b.total.effect)}</b></td><td></td><td class="n"><b>${amt(b.total.close)}</b></td></tr></tfoot></table>`;
+  return `<div class="ft-stack"><table class="tb-items">${headHtml(ITEM_COLS)}${groups}
+<tfoot><tr><td><b>합계</b></td><td></td><td></td><td class="n" data-l="${ITEM_COLS[3]}"><b>${amt(b.total.diff)}</b></td><td class="n" data-l="${ITEM_COLS[4]}"><b>${signedAmt(b.total.effect)}</b></td><td></td><td class="n" data-l="${ITEM_COLS[6]}"><b>${amt(b.total.close)}</b></td></tr></tfoot></table></div>`;
 }
 
 function carryYearsHtml(name: string, ys: CarryYear[]) {
   const label = (y: CarryYear) => `${y.year}${y.months < 12 ? `(${cnt(y.months)}달)` : ""}${y.when === "올해" ? " 올해" : ""}`;
   const why = (y: CarryYear) => (y.when === "지난 해" ? "고정자산관리대장으로 계산(작년 신고서로 확인 안 됨)" : y.when === "올해" ? "연말 추정" : "지금 차가 그대로일 때 예상");
-  const rows = ys.map((y) => `<tr${y.when === "올해" ? ' class="tb-now"' : ""}><td>${label(y)}</td><td class="n">${amt(y.book)}</td><td class="n">${amt(y.limit)}</td><td class="n">${amt(y.add)}</td><td class="n">${amt(y.use)}</td><td class="clip" title="${why(y)}">${why(y)}</td><td class="n">${amt(y.close)}</td></tr>`).join("");
+  const C = CAR_COLS;
+  const rows = ys.map((y) => `<tr${y.when === "올해" ? ' class="tb-now"' : ""} data-ft-row><td class="c-name">${label(y)}</td><td class="n" data-l="${C[1]}">${amt(y.book)}</td><td class="n" data-l="${C[2]}">${amt(y.limit)}</td><td class="n" data-l="${C[3]}">${amt(y.add)}</td><td class="n" data-l="${C[4]}">${amt(y.use)}</td><td class="clip" data-l="${C[5]}" title="${why(y)}">${why(y)}</td><td class="n" data-l="${C[6]}">${amt(y.close)}</td></tr>`).join("");
   return `<div class="grp"><h4>${esc(name)}</h4><p class="meta">한도를 넘은 감가상각비는 장부 상각이 끝난 뒤 해마다 한도만큼 비용으로 인정됩니다. 차를 팔면 남은 금액은 세무사와 확인하세요.</p>
-<table class="tb-carry"><thead><tr><th>해</th><th class="n">장부 감가상각비(원)</th><th class="n">세법 한도(원)</th><th class="n">넘어 더한 금액(원)</th><th class="n">비용으로 인정한 금액(원)</th><th class="tb-why">근거</th><th class="n">연말 남은 금액(원)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+<div class="ft-stack"><table class="tb-carry">${headHtml(CAR_COLS)}<tbody>${rows}</tbody></table></div></div>`;
 }
 
 function carryOneHtml(r: BookRow) {
   const c = r.carry!;
   return `<div class="grp"><h4>${esc(r.name)}</h4><p class="meta">${esc(r.plain)}</p>
-<table class="tb-carry"><thead><tr><th>해</th><th class="n">작년에서 넘어온 금액(원)</th><th class="n">올해 새로 생긴 금액(원)</th><th class="n">올해 쓴 금액(원)</th><th class="tb-why">근거</th><th class="n">연말 남은 금액(원)</th></tr></thead>
-<tbody><tr class="tb-now"><td>올해</td><td class="n">${amt(c.open)}</td><td class="n">${amt(c.add)}</td><td class="n">${amt(c.use)}</td><td class="clip" title="${esc(c.openFrom)}">${esc(c.openFrom)}</td><td class="n">${amt(c.close)}</td></tr></tbody></table></div>`;
+<div class="ft-stack"><table class="tb-carry">${headHtml(ONE_COLS)}
+<tbody><tr class="tb-now" data-ft-row><td class="c-name">올해</td><td class="n" data-l="${ONE_COLS[1]}">${amt(c.open)}</td><td class="n" data-l="${ONE_COLS[2]}">${amt(c.add)}</td><td class="n" data-l="${ONE_COLS[3]}">${amt(c.use)}</td><td class="clip" data-l="${ONE_COLS[4]}" title="${esc(c.openFrom)}">${esc(c.openFrom)}</td><td class="n" data-l="${ONE_COLS[5]}">${amt(c.close)}</td></tr></tbody></table></div></div>`;
 }
 
 /** 세무조정 탭 셋: 결과 · 항목별(연말 추정 | 지금까지) · 해마다 남은 금액. */

@@ -121,7 +121,8 @@ export interface Period {
   cash: Record<CashKey, number>; op: number; inv: number; fin: number; total: number;
   rec: Record<RecKey, number>;
 }
-export interface MonthRow { month: number; op: number; inv: number; fin: number; total: number; end: number }
+/** 달별 줄: 세 칸·합계·달 말 잔액, cash = 그 달 항목별 금액(기간 Y.cash 와 같은 나눔). */
+export interface MonthRow { month: number; op: number; inv: number; fin: number; total: number; end: number; cash: Record<CashKey, number> }
 export interface CashStatement {
   year: number; from: string; to: string;
   /** 기간 처음·끝 통장 잔액(초기이월 + 장부). */
@@ -181,7 +182,7 @@ export function cashStatement(opening: OpeningEntry[], all: JournalLine[], asOf:
   let bal = start;
   for (let m = 1; m <= lastM; m++) {
     const p = close(byMonth.get(m) ?? mk());
-    bal += p.total; months.push({ month: m, op: p.op, inv: p.inv, fin: p.fin, total: p.total, end: bal });
+    bal += p.total; months.push({ month: m, op: p.op, inv: p.inv, fin: p.fin, total: p.total, end: bal, cash: p.cash });
   }
   const end = start + lines.reduce((n, l) => n + (l.date >= from && inGroup(l.account, "cash") ? l.debit - l.credit : 0), 0);
   const deposit = opening.reduce((n, o) => n + (inGroup(o.account, "deposit") ? openingToBalance(o.account, o.amount, o.name) ?? 0 : 0), 0)

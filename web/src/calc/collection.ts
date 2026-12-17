@@ -3,7 +3,7 @@
 // 전망(inflow.ts)은 자금계획에 없는 미수의 예상 입금일을 이 습관으로 잡는다(2026-11-30부터, 거래처 기록 2건 이상일 때). 이 점검은 60일 가정과 얼마나 달랐는지 보여 준다.
 import type { TradeReceivable } from "./receivables";
 import { evIso, type CheckResult } from "./checks";
-import { tradeKey } from "./keys";
+import { hasTradeCode } from "./keys";
 import { cnt } from "./money";
 
 export interface CollectionHabit {
@@ -15,24 +15,31 @@ export interface CollectionHabit {
   maxDays: number;
 }
 
-/** from(YYYYMMDD) 이후에 다 받은 것만. assumedDays: 지금 전망에 쓰는 가정(매출일 + N일). */
-export function collectionHabits(trades: TradeReceivable[], from: string, assumedDays = 60): { habits: CollectionHabit[]; check: CheckResult } {
-  const habits: CollectionHabit[] = [];
+const EPS = 1e-6;
+/** 다 받은 건 묶음의 건수·금액·금액 가중 평균 걸린 날(반올림)·가장 늦은 날. 입금까지 걸린 날은 모두 이 한 셈(회수 습관·회수 성적표·회사 평균). */
+export function settledStats(xs: readonly { days: number; amount: number }[]): { count: number; amount: number; avgDays: number | null; maxDays: number | null } {
+  const amount = xs.reduce((s, x) => s + x.amount, 0);
+  return { count: xs.length, amount, avgDays: amount > EPS ? Math.round(xs.reduce((s, x) => s + x.days * x.amount, 0) / amount) : null,
+    maxDays: xs.length ? Math.max(...xs.map((x) => x.days)) : null };
+}
+
+/**
+ * from(YYYYMMDD) 이후에 다 받은 것만. assumedDays: 지금 전망에 쓰는 가정(매출일 + N일).
+ * companyDays = 센 거래처의 모든 다 받은 건을 한꺼번에 금액 가중(자금 전망·신용평가 회수일이 이 값을 쓴다).
+ */
+export function collectionHabits(trades: TradeReceivable[], from: string, assumedDays = 60): { habits: CollectionHabit[]; companyDays: number | null; check: CheckResult } {
+  const habits: CollectionHabit[] = [], every: { days: number; amount: number }[] = [];
   for (const t of trades) {
-    if (!/^\d+$/.test(t.tradeCode.trim()) || !tradeKey(t.tradeCode)) continue; // 코드 없는 거래처(이름 열쇠)는 안 셈
+    if (!hasTradeCode(t.tradeCode)) continue; // 코드 없는 거래처(이름 열쇠)는 안 셈
     const xs = t.settled.filter((s) => s.paidOn >= from && s.amount > 0);
-    if (!xs.length) continue;
-    const amount = xs.reduce((s, x) => s + x.amount, 0);
-    habits.push({
-      tradeCode: t.tradeCode, tradeName: t.tradeName, count: xs.length, amount,
-      avgDays: Math.round(xs.reduce((s, x) => s + x.days * x.amount, 0) / amount),
-      maxDays: Math.max(...xs.map((x) => x.days)),
-    });
+    const st = settledStats(xs);
+    if (st.avgDays === null || st.maxDays === null) continue;
+    every.push(...xs);
+    habits.push({ tradeCode: t.tradeCode, tradeName: t.tradeName, count: st.count, amount: st.amount, avgDays: st.avgDays, maxDays: st.maxDays });
   }
   habits.sort((a, b) => b.amount - a.amount);
   const slow = habits.filter((h) => h.avgDays > assumedDays);
-  const total = habits.reduce((s, h) => s + h.amount, 0);
-  const all = total ? Math.round(habits.reduce((s, h) => s + h.avgDays * h.amount, 0) / total) : null;
+  const all = settledStats(every).avgDays;
   const check: CheckResult = {
     id: "collection-days", title: `입금까지 걸린 날 · 가정(매출일 + ${assumedDays}일)과 비교`,
     ...(slow.length ? { brief: `${assumedDays}일보다 늦게 받는 거래처 ${cnt(slow.length)}곳 · 전체 평균 ${all}일\n이 거래처 미수는 예상 입금일을 실제 평균으로 잡습니다.` } : {}),
@@ -44,5 +51,5 @@ export function collectionHabits(trades: TradeReceivable[], from: string, assume
       tables: habits.length ? [{ title: `거래처 ${cnt(habits.length)}곳`, heads: ["거래처코드", "거래처", "다 받은 건", "평균 걸린 날", "가장 늦은 날", "금액(원)"], rows: habits.map((h) => [h.tradeCode, h.tradeName, String(h.count), String(h.avgDays), String(h.maxDays), h.amount]) }] : [],
     },
   };
-  return { habits, check };
+  return { habits, companyDays: all, check };
 }

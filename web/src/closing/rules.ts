@@ -4,7 +4,7 @@
 import type { ArticleRef } from "./lawcheck";
 import { toIso } from "../calc/util";
 import { dueOn } from "../calc/bizday";
-import { pctT, wonT } from "../calc/money";
+import { parseLooseAmount, pctT, wonT } from "../calc/money";
 
 export type RuleStatus = "세무사 확인" | "자료확인" | "확인 필요";
 /** 「확인 필요」 까닭(글자가 아니라 이 칸으로 센다 — 땜빵 조사 묶음 5: 화면이 「조문이 바뀜」을 찾는데 글은 「조문이 변경」이라 세지 못했다). */
@@ -157,7 +157,7 @@ export function showRule(key: RuleKey, value: unknown): string {
 /** 화면 글을 값으로. 못 읽으면 null. */
 export function parseRule(key: RuleKey, text: string): unknown | null {
   const k = ruleKind(key), t = text.trim();
-  const n = (s: string) => { const v = Number(s.replace(/[,\s원%]/g, "")); return s.replace(/[,\s원%]/g, "") !== "" && Number.isFinite(v) && v >= 0 ? v : null; };
+  const n = (s: string) => { const v = parseLooseAmount(s, ["원", "%"]); return v !== null && v >= 0 ? v : null; };
   if (k === "표") return true;
   if (k === "원") { const v = n(t); return v !== null && Number.isInteger(v) ? v : null; }
   if (k === "비율") { const v = /%$/.test(t) ? n(t) : null; return v === null || v > 100 ? null : +(v / 100).toFixed(8); }

@@ -51,6 +51,8 @@ describe("자금 가정 바꿔 보기", () => {
     const get = (o: Record<string, string>) => (n: string) => o[n] ?? null;
     expect(readWhatIf(get({}), m)).toEqual({ ...NO_WHATIF, extraDate: from });
     expect(readWhatIf(get({ delayDays: "999", inPct: "-5", extraOut: "1,234,000", extraDate: "1999-01-01" }), m)).toEqual({ delayDays: 60, inPct: 0, extraOut: 1_234_000, extraDate: from });
+    // 못 읽는 글은 숫자만 골라 읽지 않고 가정 없음(입금 비율 100%·0원).
+    expect(readWhatIf(get({ inPct: "절반", extraOut: "1,00" }), m)).toEqual({ ...NO_WHATIF, extraDate: from });
     expect(readWhatIf(get({ inPct: "" }), m).inPct).toBe(100);
   });
 

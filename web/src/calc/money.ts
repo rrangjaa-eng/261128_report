@@ -1,24 +1,6 @@
-// 금액 읽기. 못 읽는 값은 null 로 돌려준다 — 절대 0 으로 채우지 않는다.
-
-const BODY = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?$/;
-
-/**
- * 숫자 또는 금액 글자를 읽는다.
- * 허용: 1000, "360,100,000", "(1,000)" = -1000, "-1,000", 앞뒤·부호 옆 공백.
- * 쉼표는 세 자리마다만 허용("1,00" 은 못 읽음). 그 밖은 null.
- */
-export function parseAmount(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v + 0 : null;
-  if (typeof v !== "string") return null;
-  let s = v.trim();
-  let neg = false;
-  if (s.startsWith("(") && s.endsWith(")")) { neg = true; s = s.slice(1, -1).trim(); }
-  else if (s.startsWith("-")) { neg = true; s = s.slice(1).trim(); }
-  if (!BODY.test(s)) return null;
-  const n = Number(s.replace(/,/g, ""));
-  if (!Number.isFinite(n)) return null;
-  return neg ? -n + 0 : n + 0; // +0: -0 을 0 으로
-}
+// 금액 읽기. 원천은 server/amount.mjs 한 곳(서버·확장도 같은 파일을 쓴다). 못 읽는 값은 null — 절대 0 으로 채우지 않는다.
+import { parseAmount, parseLooseAmount } from "../../../server/amount.mjs";
+export { parseAmount, parseLooseAmount };
 
 export const isBlank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
 
@@ -35,22 +17,6 @@ export function readPair(debitRaw: unknown, creditRaw: unknown): { debit: number
   if (debit === null) return { error: `차변 금액을 읽을 수 없음: ${String(debitRaw)}` };
   if (credit === null) return { error: `대변 금액을 읽을 수 없음: ${String(creditRaw)}` };
   return { debit, credit };
-}
-
-/** 인트라넷 금액: 끝의 '원'과 공백을 떼고 parseAmount. 못 읽으면 null. */
-export function parseLooseAmount(v: unknown): number | null {
-  if (typeof v !== "string") return parseAmount(v);
-  const s = v.trim().replace(/\s*원$/, "").trim();
-  return s === "" ? null : parseAmount(s);
-}
-
-/** 비율 '12.5%' → 12.5. 못 읽으면 null. */
-export function parsePercent(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v !== "string") return null;
-  const s = v.trim().replace(/\s*%$/, "").replace(/^-\s+/, "-");
-  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
-  return Number(s) + 0;
 }
 
 // ── 금액 꼴 하나(사용 편의성 3-나, 2026-12-17). 화면·보고·근거 글이 모두 이것만 쓴다(moneyFormat.standard.test 가 막음).

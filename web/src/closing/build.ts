@@ -36,13 +36,13 @@ import { bookOpeningByTrade } from "../calc/openingtrade";
 import { headcountOf, staffPayOf } from "./headcount";
 import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
-import { byTrade } from "../calc/sales";
+import { salesConcentration } from "../calc/sales";
 
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
 import { diagnose, health } from "./cashread";
-import { parseAmount, wonT } from "../calc/money";
+import { parseAmount, parseLooseAmount, wonT } from "../calc/money";
 import { normDate } from "../calc/journal";
 import { dividendPlan, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
@@ -78,10 +78,7 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}` | `dv_${string}` | `bg_${string}`]: string | number | undefined;
 };
 
-const num = (s: string | undefined) => {
-  const t = (s ?? "").replace(/[,\s원%]/g, "");
-  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
-};
+const num = (s: string | undefined) => parseLooseAmount(s, ["원", "%"]);
 
 /** 한 줄에 한 명: "이름 / 지분% / 미성년(예·아니오) / 연 근로소득 / 다른 금융소득". 금액 쉼표와 헷갈리지 않게 / 로 나눈다. 빈 칸은 모름(null). */
 export function parseShareholders(text: string): Shareholder[] {
@@ -373,14 +370,12 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
   // 거래처별 초기이월은 대표 보고와 같은 한 함수(bookOpeningByTrade)로 나눈다: 미수 회수 습관·차입금 잔액이 자금 현황과 같은 값.
   const openingAll = bookOpeningByTrade(inp, prev.lines).rows;
-  const habits = collectionHabits(receivables(lines, openingAll.length ? openingAll : null, yearBasis.date, prev.lines).trades,
-    `${addMonths(monthOf(yearBasis.date), -2)}01`).habits;   // 최근 3달(기준 달 포함)
-  const habitAmt = habits.reduce((n, h) => n + h.amount, 0);
-  // 거래처 쏠림: 거래처별 매출은 calc/sales.ts byTrade 한 곳(대표 보고·경영 살핌과 같은 값).
-  const revBy = byTrade(lines, `${st.year}0101`, st.to, "sales").filter((r) => r.tradeCode).map((r) => r.amount);
+  const { companyDays: collectDays } = collectionHabits(receivables(lines, openingAll.length ? openingAll : null, yearBasis.date, prev.lines).trades,
+    `${addMonths(monthOf(yearBasis.date), -2)}01`);   // 최근 3달(기준 달 포함), 회사 평균은 collection.ts 한 셈
+  // 거래처 쏠림: calc/sales.ts salesConcentration 한 곳(경영 살핌과 같은 값).
+  const conc = salesConcentration(lines, `${st.year}0101`, st.to);
   // 신용평가 상시 직원 수: 직원급여(802)만, 직원 수 세기 한 곳(headcount.ts). 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
   const staffPay = staffPayOf(lines, ["staffPay"], `${st.year}0101`, st.to);
-  const revTop = revBy.filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
   const staffMonth = staffPay.lastMonth();
   const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
   const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);
@@ -390,9 +385,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.asOf.slice(4)}`).revenue : null,
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${toIso(cash.from)} ~ ${toIso(cash.to)}`,
-    collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
+    collectDays,
     loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.asOf, st.year),   // 잔액은 센 마지막 날, 만기 지남은 오늘 기준
-    conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
+    conc: conc ? { n: conc.n, top1: 100 * conc.top1, top3: 100 * conc.top3 } : null,
     staff: staffMonth ? { n: staffPay.count(staffMonth), month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),
     lastYear: { agency: crS("lastAgency"), date: crS("lastDate"), year: crN("lastYear"), grade: crS("lastGrade"), cr: crS("lastCR"), note: crS("lastNote"),

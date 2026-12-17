@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
 import { applyEdits, editStatus, readEdits, setRow, editId, paygKey } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
-import { editsList, editForm, formValues } from "./reportPage";
+import { editsList, editForm, formValues, wonFieldBad } from "./reportPage";
 import { planRef } from "../calc/cashflow";
 import { sum } from "./derive";
 
@@ -117,6 +117,14 @@ describe("대표 보고 고친 값", () => {
     const v = formValues("pay", (n) => ({ project: "", what: "x", amount: "1,234,000" } as Record<string, string>)[n] ?? null, () => false);
     expect(v).toEqual({ project: "", what: "x", amount: 1_234_000, drop: false });
     expect(editForm(m, {}, "pay", "없는 열쇠")).toBeNull();
+  });
+  it("금액 칸은 금액 읽기 한 규칙: 괄호는 음수, 쉼표 어긋난 글은 저장 전에 막는다(숫자만 골라 읽지 않음)", () => {
+    const g = (amount: string) => (n: string) => ({ project: "", what: "x", amount } as Record<string, string>)[n] ?? null;
+    expect(formValues("pay", g("(1,000)"), () => false).amount).toBe(-1000);
+    expect(formValues("pay", g(""), () => false).amount).toBe(0);
+    expect(wonFieldBad("pay", g("1,00"))).toBe("amount");
+    expect(wonFieldBad("pay", g("1.5만"))).toBe("amount");
+    expect(wonFieldBad("pay", g("1,000원"))).toBeNull();
   });
 
   it("금액만 고치면 줄바꿈 든 내용은 고친 것으로 잡히지 않는다", () => {

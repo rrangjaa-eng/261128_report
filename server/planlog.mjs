@@ -7,6 +7,7 @@
 // 없어짐은 그 줄의 마지막 예정월을 그 수집이 실제로 받았을 때만 적는다(그 달·그 자금항목을 안 받았으면 모름으로 둔다).
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
+import { parseAmount } from "./amount.mjs";
 
 const gunzipAsync = promisify(gunzip);
 // 백업 하나를 풀고 읽는 데 서버 CPU 가 0.17초쯤 든다(실제 20MB, 2026-12-04 잼). 216개를 한 요청에 몰아 하면
@@ -24,19 +25,6 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 export const tradeKey = (v) => { const s = str(v); return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s; };
 const monthOfKey = (k) => { const ym = (new URLSearchParams(k).get("date") ?? "").replace(/\D/g, "").slice(0, 6); return /^\d{6}$/.test(ym) ? ym : ""; };
 const fitemOfKey = (k) => str(new URLSearchParams(k).get("cd_fitem"));
-/** 금액 읽기(web/src/calc/money.ts parseAmount 와 같음, planlogParity.test 가 막음): 세 자리 쉼표·괄호 음수만, 못 읽으면 null. */
-const AMOUNT_BODY = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?$/;
-export function parseAmount(v) {
-  if (typeof v === "number") return Number.isFinite(v) ? v + 0 : null;
-  if (typeof v !== "string") return null;
-  let s = v.trim(), neg = false;
-  if (s.startsWith("(") && s.endsWith(")")) { neg = true; s = s.slice(1, -1).trim(); }
-  else if (s.startsWith("-")) { neg = true; s = s.slice(1).trim(); }
-  if (!AMOUNT_BODY.test(s)) return null;
-  const n = Number(s.replace(/,/g, ""));
-  if (!Number.isFinite(n)) return null;
-  return neg ? -n + 0 : n + 0;
-}
 const okDate = (d) => /^\d{8}$/.test(d) && +d.slice(4, 6) >= 1 && +d.slice(4, 6) <= 12 && +d.slice(6) >= 1 && +d.slice(6) <= 31;
 /** 예정일: date 칸이 있으면 그것, 없으면 계획월 + da_fplan(일). da_fplan 이 8자리면 그대로(cashflow.ts parsePlan 과 같음). */
 function dueOf(r, ym) {

@@ -1,4 +1,4 @@
-import { failed } from "../failNote";
+import { failed, refuseInput } from "../failNote";
 import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
@@ -25,7 +25,7 @@ import { closeProof, openProofHtml } from "../proof";
 import { evidenceHtml } from "./evidenceView";
 import { isGoalRate } from "../calc/targets";
 import { toIso } from "../calc/util";
-import { amt, cnt, wonT } from "../calc/money";
+import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -458,14 +458,16 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "own-targets") {
       e.preventDefault();
       const y = f.dataset.year || goalYear(), next: Record<string, number> = {};   // 칸 제목에 보인 해(views.ts teamGoalForm)
-      let badRate = false;
+      let badRate = false, badAmt = false;
       f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => {
         // 수익률(%)은 소수점까지, 0 이상 100 미만(calc/targets.ts 한 곳). 범위 밖이면 저장하지 않고 알린다. 매출 목표(원)는 숫자만, 0보다 클 때.
-        if (i.name.endsWith(":rate")) { const r = i.value.replace(/[^\d.]/g, ""); if (r === "") return; if (isGoalRate(+r)) next[i.name] = +r; else badRate = true; return; }
-        const d = i.value.replace(/[^\d]/g, ""); if (d && Number(d) > 0) next[i.name] = Number(d);
+        if (isBlank(i.value)) return;
+        if (i.name.endsWith(":rate")) { const r = parseLooseAmount(i.value, ["%"]); if (r !== null && isGoalRate(r)) next[i.name] = r; else badRate = true; return; }
+        const d = parseLooseAmount(i.value); if (d === null || d < 0) badAmt = true; else if (d > 0) next[i.name] = d;
       });
       const msg = f.querySelector<HTMLElement>(".own-targets-msg");
       if (badRate) { msg?.replaceChildren("수익률은 0 이상 100 미만으로 넣어 주세요. 저장하지 않았습니다."); return; }
+      if (badAmt) { msg?.replaceChildren("매출 목표는 1,000 꼴 원 단위 숫자로 넣어 주세요. 저장하지 않았습니다."); return; }
       msg?.replaceChildren();
       goals = { ...goals, [y]: next };
       await settings.set(TEAM_TARGETS, goals, "팀 목표를 저장하지 못했습니다");
@@ -478,7 +480,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const by = (e as SubmitEvent).submitter as HTMLButtonElement | null;
       if (by?.name === "del") manualOut = manualOut.filter((x) => x.id !== by.value);
       else {
-        const fd = new FormData(f), date = String(fd.get("date") ?? "").replace(/-/g, ""), amount = Number(String(fd.get("amount") ?? "").replace(/[^\d]/g, ""));
+        const fd = new FormData(f), date = String(fd.get("date") ?? "").replace(/-/g, ""), amount = parseLooseAmount(String(fd.get("amount") ?? "")) ?? NaN;
         // 통장 간 이체: 고른 보낸·받는 통장(장부 통장 목록 순번). 내용을 비우면 「통장 간 이체」.
         const [fi, ti] = String(fd.get("bank") ?? "").split(":").map(Number), bs = data?.model.banks ?? [];
         const from = fi !== undefined ? bs[fi] : undefined, to = ti !== undefined ? bs[ti] : undefined;
@@ -506,8 +508,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     if (f?.id !== "own-set") return;
     e.preventDefault();
-    const raw = String(new FormData(f).get("minCash") ?? "").replace(/[^\d]/g, "");
-    minCash = raw ? Number(raw) : null;
+    const raw = String(new FormData(f).get("minCash") ?? ""), v = parseLooseAmount(raw);
+    if (!isBlank(raw) && (v === null || v < 0)) {
+      refuseInput(f.querySelector<HTMLInputElement>("[name=minCash]"), "최소 보유현금은 1,000 꼴 원 단위 숫자로 넣어 주세요.");
+      return;
+    }
+    minCash = v;
     await settings.set(MIN_CASH, minCash, "최소 보유현금을 저장하지 못했습니다");
     rebuild();
     onChange("settings");

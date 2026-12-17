@@ -24,7 +24,7 @@ import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Con
 import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, readLoanDue, readLoanState } from "../calc/loans";
 import { corpTaxCsvAnswers, creditSettingsAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, oldFileKind, shareholderCsvAnswers } from "./oldinput";
-import { cnt } from "../calc/money";
+import { cnt, parseLooseAmount } from "../calc/money";
 
 /** 예전 프로그램 파일 → 답에 합칠 것. 주주는 기존 주주 칸을 모두 바꾼다. */
 export function importAnswers(kind: string, text: string, year: number): { answers: Record<string, string | number>; note: string; clear: string[]; store?: Record<string, unknown> } {
@@ -92,8 +92,8 @@ export function parseAnswers(entries: [string, string][]): ClosingAnswers {
     const v = raw.trim();
     if (!v) continue;
     if (isNumeric(k)) {
-      const n = Number(v.replace(/,/g, ""));
-      if (Number.isFinite(n)) out[k] = n;
+      const n = parseLooseAmount(v, ["원", "%"]);
+      if (n !== null) out[k] = n;
     } else out[k] = v;
   }
   return out as ClosingAnswers;
