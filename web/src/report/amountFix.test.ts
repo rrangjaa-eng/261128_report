@@ -51,7 +51,7 @@ describe("금액 다름: 「이 금액으로 확인함」", () => {
       expect(diff(d).status).toBe("ok");
       expect(diff(d).detail).toContain("직접 확인함 1건");
       const mine = d.model.checks.find((c) => c.title === "직접 정한 것")!;
-      expect(mine.rows).toEqual([{ 종류: "금액 확인", 대상: "요청 9번", "설정값": `${side === "ledger" ? "장부 금액 1,100원" : "요청서 금액 1,000원"}`, 상태: "점검에서 내림", _undo: "amounts|pay:q1" }]);
+      expect(mine.rows).toEqual([{ 종류: "금액 다른 지급 요청 확인", 대상: "요청 9번", "설정값": `${side === "ledger" ? "장부 금액 1,100원" : "요청서 금액 1,000원"}`, 상태: "점검에서 내림", _undo: "amounts|pay:q1" }]);
       expect(d.model.fourWeeks).toEqual(before.model.fourWeeks);
       expect(d.model.profit).toEqual(before.model.profit);
     }
