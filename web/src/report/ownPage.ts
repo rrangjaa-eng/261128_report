@@ -17,7 +17,7 @@ import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanSt
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
 import { pageTable, secTabs, stabReveal } from "../secTabs";
-import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
+import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
@@ -334,7 +334,6 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     document.querySelectorAll<HTMLDialogElement>("body > #fix-dialog").forEach((d) => { if (d !== dlg && !d.open) d.remove(); });
     if (dlg.parentElement !== document.body) document.body.append(dlg);
     const opt = data.fixOptions, sub = opt.subjects[`${kind}|${key}`];
-    const TITLE: Record<FixKind, string> = { trades: "거래처 연결", projects: "프로젝트 연결", planPairs: "자금계획 대응 전표 선택", vouchers: "출금 대응 전표 선택", payDates: "지급요청일 입력", amounts: "금액 확인(이 금액으로 확인함)", seen: "확인함(문제 없음)" };
     const search = kind === "trades" || kind === "projects";
     // 거래처: 계좌가 일치한 후보(있으면)를 맨 위에, 나머지 거래처는 그 아래(같은 코드는 한 번만).
     const hints = kind === "trades" ? opt.tradeHints?.[key] ?? [] : [];
@@ -356,7 +355,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       : kind === "amounts" ? `<div class="ed-field"><label for="fix-side">맞다고 보는 금액</label><select id="fix-side" name="side" required><option value="ledger">장부 금액 ${wonT(data.fixOptions.amounts?.[key]?.ledger ?? 0)}</option><option value="request">요청서 금액 ${wonT(data.fixOptions.amounts?.[key]?.request ?? 0)}</option></select></div><p class="meta">장부와 요청서는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다. 두 금액이 바뀌면 다시 나옵니다.</p>`
       : kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
       : `${search ? `<div class="ed-field"><label for="fix-q">검색</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름·코드·적요"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`;
-    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${TITLE[kind]}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : kind === "amounts" ? "이 금액으로 확인함" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
+    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${FIX_NAMES[kind].name}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : kind === "amounts" ? "이 금액으로 확인함" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
     dlg.querySelector<HTMLInputElement>("#fix-q")?.addEventListener("input", (e) => { dlg.querySelector("#fix-list")!.innerHTML = list((e.target as HTMLInputElement).value.trim().toLowerCase()); });
     dlg.onclose = () => {
       if (dlg.returnValue !== "ok") return;

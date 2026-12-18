@@ -57,7 +57,7 @@ import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
-import { FIXES_KEY, type FixKind } from "./calc/fixes";
+import { FIXES_KEY, FIX_NAMES, isFixKind, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
@@ -124,8 +124,6 @@ const today = mountToday(document.getElementById("today-list")!, (id, how) => (h
   else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
   else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
 });
-/** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
-const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 연결", "연결"], projects: ["프로젝트 연결", "연결"], planPairs: ["자금계획 대응 전표 선택", "대응 전표 선택"], vouchers: ["출금 대응 전표 선택", "대응 전표 선택"], payDates: ["지급요청일 입력", "날짜 입력"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -152,7 +150,7 @@ function drawToday() {
     for (const r of c.rows ?? []) {
       const fx = typeof r._fix === "string" ? r._fix : "", seen = typeof r._seen === "string" ? r._seen : "";
       const kind = fx ? fx.split("|")[0]! : seen ? seen.split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : "";
-      if (!kind || (fx && !FIX_TODO[kind])) continue;
+      if (!kind || (fx && !isFixKind(kind))) continue;
       per[kind] = (per[kind] ?? 0) + 1;
       if (per[kind]! > 3) { restBy[c.title] = (restBy[c.title] ?? 0) + 1; nameBy[c.title] = c.label ?? c.title; continue; }
       // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
@@ -161,14 +159,16 @@ function drawToday() {
         .map(([, v]) => (typeof v === "number" ? amt(v) : String(v)));
       const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
       const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
-      if (fx) acts.push({ label: FIX_TODO[kind]![1], fix: fx });
+      if (fx && isFixKind(kind)) acts.push({ label: FIX_NAMES[kind].act, fix: fx });
       if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
       if (r._upload) acts.push({ label: "파일 업로드", hash: `#own/${chkRef(c.title)}`, pri: true });
       if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
       else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
       if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
       acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, link: true });
-      const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`;
+      // 할 일 제목 앞머리 = 수정 종류 이름(calc/fixes FIX_NAMES 한 곳). 확인함(seen)은 여러 점검에 쓰여 그 점검 이름 + 「확인」.
+      const head = !fx ? "" : kind === "seen" ? `${c.label ?? c.title} 확인` : isFixKind(kind) ? FIX_NAMES[kind].name : kind;
+      const title = fx ? `${head}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`;
       items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts });
     }
   }
@@ -304,7 +304,7 @@ function findIndex(): FindItem[] {
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
   screens.splice(2, 0, { kind: "기능", title: "일지 작성", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
-  const fns: FindItem[] = ([["거래처 연결", "자료 수집 › 점검", "#data/checks"], ["프로젝트 연결", "자료 수집 › 점검", "#data/checks"], ["자금계획 대응 전표 선택", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
+  const fns: FindItem[] = ([[FIX_NAMES.trades.name, "자료 수집 › 점검", "#data/checks"], [FIX_NAMES.projects.name, "자료 수집 › 점검", "#data/checks"], [FIX_NAMES.planPairs.name, "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
     ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 프로젝트", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 입력·확정")}`],
     ["세법 기준 값 수정", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 다운로드", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["확장 다운로드", "자료 수집 › 수집 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));

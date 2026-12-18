@@ -14,6 +14,7 @@ import { CAT_HOW, eventsText, expectedByCat, fridayTransfers, monthCell, payouts
 import { TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
 import { payLabel } from "../calc/payreq";
+import { FIX_NAMES, isFixKind } from "../calc/fixes";
 import { pct, amt, cnt, pctPt, signedAmt, signedWonT, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
 import { gapTotals } from "../calc/profitgap";
@@ -306,7 +307,6 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
   const rowActs = (r: Record<string, unknown>) => !!(r._fix || r._undo || r._seen || r._collect || r._upload || r._look || r._todo);
-  const FIX_LABEL: Record<string, string> = { trades: "연결", projects: "연결", payDates: "날짜 입력", planPairs: "대응 전표 선택", vouchers: "대응 전표 선택", amounts: "금액 확인", seen: "내용 보고 확인" };
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";
@@ -326,7 +326,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
       const out: string[] = [];
       const [kind, ...k] = String(r._fix ?? r._undo ?? "").split("|");
       if (kind) out.push(r._undo ? `<button type="button" class="link-btn" data-undo="${esc(kind)}" data-key="${esc(k.join("|"))}">되돌리기</button>`
-        : `<button type="button" class="link-btn pri" data-fix="${esc(kind)}" data-key="${esc(k.join("|"))}">${FIX_LABEL[kind] ?? "수정"}</button>`);
+        : `<button type="button" class="link-btn pri" data-fix="${esc(kind)}" data-key="${esc(k.join("|"))}">${isFixKind(kind) ? FIX_NAMES[kind].act : "수정"}</button>`);
       if (r._upload) out.push(`<label class="link-btn pri">파일 업로드<input type="file" hidden multiple accept=".xlsx,.xls,.csv" data-upload="${esc(String(r._upload))}"></label>`);
       if (r._collect) out.push(`<button type="button" class="link-btn pri" data-collect="1">지금 모으기</button>`);
       if (r._seen) out.push(`<button type="button" class="link-btn" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">확인함</button>`);

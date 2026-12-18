@@ -28,6 +28,18 @@ export type CheckFixes = {
 };
 export type FixKind = keyof CheckFixes;
 export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "seen"];
+/** 수정 종류 이름(name)과 고치기 단추 글자(act) 한 곳. 첫 화면 할 일·점검 단추·고르기 창·「직접 정한 것」 표·저장점 목록이 모두 이것을 쓴다
+ *  (사용자 카드 2026-12-18 「첫 화면 할 일 이름으로」). seen 은 중복 의심 전표만이 아니라 점검 줄마다의 「확인함」 전부라 그 뜻의 이름. */
+export const FIX_NAMES: Record<FixKind, { name: string; act: string }> = {
+  trades: { name: "거래처 연결", act: "연결" },
+  projects: { name: "프로젝트 연결", act: "연결" },
+  payDates: { name: "지급요청일 입력", act: "날짜 입력" },
+  planPairs: { name: "자금계획 대응 전표 선택", act: "대응 전표 선택" },
+  vouchers: { name: "출금 대응 전표 선택", act: "대응 전표 선택" },
+  amounts: { name: "금액 다른 지급 요청 확인", act: "금액 확인" },
+  seen: { name: "확인함(문제 없음)", act: "내용 보고 확인" },
+};
+export const isFixKind = (k: string): k is FixKind => (FIX_KINDS as string[]).includes(k);
 
 export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, amounts: {}, seen: {} });
 
