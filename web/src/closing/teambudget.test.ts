@@ -17,50 +17,61 @@ const year = (y: number, months: number, scale = 1): JournalLine[] => Array.from
 
 describe("내년 예산 — 팀별", () => {
   const lines = year(2026, 6);
-  it("끝난 달 장부를 1년으로 늘려 팀 성장률을 곱한다(팀 칸이 비면 회사 성장률)", () => {
-    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_growth: 10, bg_g_02: 20 } });
+  // 올해 1년치 = 올해 연말 전망(확정 + 확보, 결산 모델 outlook 과 같은 값). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
+  const remain = { projects: [{ code: "26001", revenue: 3000, cost: 1800 }], sga: 900 };
+  const teamOf = (code: string) => (code === "26001" ? "01" : null);
+  it("올해 연말 전망(확정 + 그 팀 프로젝트의 확보)에 팀 성장률을 곱한다(팀 칸이 비면 회사 성장률)", () => {
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_growth: 10, bg_g_02: 20 }, remain, teamOf });
     expect(p.year).toBe(2027);
-    expect(p.teams.map((t) => [t.code, t.baseRevenue, t.growth, t.revenue])).toEqual([["01", 12000, 10, 13200], ["02", 6000, 20, 7200]]);
-    expect(p.total.revenue).toBe(20400);
+    expect(p.teams.map((t) => [t.code, t.baseRevenue, t.growth, t.revenue])).toEqual([["01", 9000, 10, 9900], ["02", 3000, 20, 3600]]);
+    expect(p.total.revenue).toBe(13500);
     expect(p.months).toHaveLength(12);
+    expect(p.basis.join()).not.toContain("늘렸");
   });
-  it("총이익률: 올해 실적률(매출 − 원가 − 프로젝트 코드 붙은 판관비), 팀 목표 수익률이 있으면 그 값", () => {
-    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, targets: { [`${teamId("02")}:rate`]: 30 } });
-    expect(p.teams[0]).toMatchObject({ rate: 0.3, rateFrom: "올해 실적" });
-    expect(p.teams[1]).toMatchObject({ rate: 0.3, rateFrom: "팀 목표 수익률", gp: 1800 });
+  it("남은 달 예상이 없으면 끝난 달까지 장부 그대로(12달로 늘리지 않음)", () => {
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {} });
+    expect(p.teams.map((t) => t.baseRevenue)).toEqual([6000, 3000]);
+    expect(p.base.salary).toBe(1200);
+  });
+  it("총이익률: 올해 연말 전망 총이익률(매출 − 원가 − 프로젝트 코드 붙은 판관비), 팀 목표 수익률이 있으면 그 값", () => {
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, targets: { [`${teamId("02")}:rate`]: 30 }, remain, teamOf });
+    expect(p.teams[0]!.rate).toBeCloseTo(3000 / 9000);
+    expect(p.teams[0]).toMatchObject({ rateFrom: "올해 실적", baseGp: 3000 });
+    expect(p.teams[1]).toMatchObject({ rate: 0.3, rateFrom: "팀 목표 수익률", gp: 900 });
     expect(p.missing.join()).toContain("성장률을 반영하지 않은 팀 2곳");
   });
-  it("급여·그 밖의 판관비: 1년으로 늘려 인상률·물가를 곱하고, 프로젝트 코드 붙은 판관비는 두 번 세지 않는다", () => {
-    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_raise: 10, bg_inflation: 100 } });
-    expect(p.total.salary).toBe(2640);   // 200 × 12 × 1.1
-    expect(p.total.other).toBe(1200);    // 50 × 12 × 2
-    expect(p.total.profit).toBe(p.total.gp - 2640 - 1200);
+  it("급여·그 밖의 판관비: 지금까지 + 남은 달 판관비(지금까지 비율로 나눔)에 인상률·물가를 곱하고, 프로젝트 코드 붙은 판관비는 두 번 세지 않는다", () => {
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_raise: 10, bg_inflation: 100 }, remain, teamOf });
+    expect(p.base).toMatchObject({ salary: 1920, other: 480, gp: 3600, profit: 1200 });   // 1200 + 900×4/5, 300 + 900×1/5
+    expect(p.total.salary).toBe(2112);   // 1920 × 1.1
+    expect(p.total.other).toBe(960);     // 480 × 2
+    expect(p.total.profit).toBe(p.total.gp - 2112 - 960);
   });
   // 코덱스 검토 M08: 프로젝트 코드가 붙은 급여는 팀 총이익(프로젝트 코드 붙은 판관비)에서 이미 뺐으므로 급여 줄에서 다시 빼지 않는다.
   it.each([2027, 2028, 2030])("%i년: 프로젝트 코드 붙은 급여는 급여 예산에 두 번 들어가지 않는다", (Y) => {
-    const ls = [...year(Y, 6), ...Array.from({ length: 6 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "80200", 30, 0, "01", { projectCode: "26001", empCode: "0003" }))];
-    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}0630`, answers: {} });
+    const ls = [...year(Y, 12), ...Array.from({ length: 12 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "80200", 30, 0, "01", { projectCode: "26001", empCode: "0003" }))];
+    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}1231`, answers: {} });
     expect(p.year).toBe(Y + 1);
     expect(p.total.salary).toBe(2400);   // 코드 없는 급여 200 × 12. 프로젝트 급여 30은 팀01 총이익에서 뺌
-    expect(p.teams[0]!.actualGp).toBe(6 * (1000 - 600 - 100 - 30));
+    expect(p.teams[0]!.actualGp).toBe(12 * (1000 - 600 - 100 - 30));
   });
   it.each([2027, 2030])("%i년: 매출 없는 부서의 프로젝트 코드 붙은 급여는 급여 예산에 남긴다", (Y) => {
-    const ls = [...year(Y, 6), ...Array.from({ length: 6 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "80200", 30, 0, "09", { projectCode: "26001", empCode: "0003" }))];
-    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}0630`, answers: {} });
+    const ls = [...year(Y, 12), ...Array.from({ length: 12 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "80200", 30, 0, "09", { projectCode: "26001", empCode: "0003" }))];
+    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}1231`, answers: {} });
     expect(p.total.salary).toBe(2400 + 360);   // 팀 총이익에 들어가지 않으므로 급여로
   });
   it.each([2027, 2030])("%i년: 매출 없는 부서의 프로젝트 코드 붙은 기타 판관비는 기타 예산에 남긴다(빠뜨리지 않는다)", (Y) => {
-    const base = budgetPlan({ lines: year(Y, 6), baseYear: Y, basis: `${Y}0630`, answers: {} });
-    const ls = [...year(Y, 6), ...Array.from({ length: 6 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "81100", 10, 0, "09", { projectCode: "26001" }))];
-    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}0630`, answers: {} });
-    expect(p.total.other - base.total.other).toBe(120);   // 6개월 60을 1년으로
+    const base = budgetPlan({ lines: year(Y, 12), baseYear: Y, basis: `${Y}1231`, answers: {} });
+    const ls = [...year(Y, 12), ...Array.from({ length: 12 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "81100", 10, 0, "09", { projectCode: "26001" }))];
+    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}1231`, answers: {} });
+    expect(p.total.other - base.total.other).toBe(120);   // 12달 10씩
   });
   it("늘릴 인원: 입사 달부터 1명당 급여(끝난 마지막 달 직원 급여 ÷ 사원 코드 수)를 더한다", () => {
-    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_h_01: 2, bg_hm_01: 11 } });
+    const p = budgetPlan({ lines: year(2026, 12), baseYear: 2026, basis: "20261231", answers: { bg_h_01: 2, bg_hm_01: 11 } });
     expect(p.perHead).toBe(100);
     expect(p.months[9]!.salary).toBe(200);
     expect(p.months[10]!.salary).toBe(400);
-    const noCode = budgetPlan({ lines: lines.map((l) => ({ ...l, empCode: undefined })), baseYear: 2026, basis: "20260630", answers: { bg_h_01: 2 } });
+    const noCode = budgetPlan({ lines: year(2026, 12).map((l) => ({ ...l, empCode: undefined })), baseYear: 2026, basis: "20261231", answers: { bg_h_01: 2 } });
     expect(noCode.perHead).toBeNull();
     expect(noCode.missing.join()).toContain("늘릴 인원 2명의 급여를 넣지 못했습니다");
   });

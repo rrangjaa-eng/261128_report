@@ -153,8 +153,6 @@ describe("계산 정의 한 곳", () => {
     for (const [f, re] of once) if ((fs.readFileSync(path.join(ROOT, f), "utf8").match(re) ?? []).length > 1) hits.push(`${f} (한 번만)`);
     expect(hits).toEqual([]);
   });
-  // 다음 해 예산의 총이익률 어림(값이 있어야 곱함, 「–」로 둘 수 없음): 표시 이익률이 아니라 예외. 이 파일의 ×12 규칙은 사용자에게 물을 것.
-  const BUDGET_RATE = "web/src/closing/teambudget.ts";
   it("판정 기준 일곱은 원래 파일 하나(정할 규칙 묶음, 사용자 카드 2026-12-17)", () => {
     const hits: string[] = [];
     const rules: [RegExp, string][] = [
@@ -167,7 +165,7 @@ describe("계산 정의 한 곳", () => {
     ];
     for (const f of files) {
       const src = fs.readFileSync(path.join(ROOT, f), "utf8");
-      for (const [re, own] of rules) if (f !== own && !(f === BUDGET_RATE && own.endsWith("profit.ts")) && re.test(src)) hits.push(`${f} (${own})`);
+      for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
     }
     expect(hits).toEqual([]);
   });
