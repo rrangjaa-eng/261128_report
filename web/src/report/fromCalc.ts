@@ -6,7 +6,7 @@ import type { Captures } from "../localstore";
 import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
-import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
+import { FIX_NAMES, emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
 import { payDetailKey, payDue, payIdOf, payLabel, payReg, payReqKey } from "../calc/payreq";
 import { dupKey } from "../calc/dupvouchers";
 import { withPlanDirection } from "../calc/plandir";
@@ -64,7 +64,7 @@ import { backlog, renderBacklog } from "../calc/backlog";
 import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
-import { teamYearEnd, type ReportOutlook } from "../calc/outlook";
+import { teamRemain, teamYearEnd, type ReportOutlook } from "../calc/outlook";
 
 export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fromCalcTypes";
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
@@ -880,13 +880,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const partnerUsed = new Set(payRows.map((r) => str(r.파트너)));
   const proName = new Map(projRows.map((r) => [str(r.pro_num), str(r.행사명원래 ?? r.행사명)]));
   const mine: NonNullable<Check["rows"]> = [
-    ...Object.entries(fx.trades).map(([name, x]) => ({ 종류: "거래처 연결", 대상: name, "설정값": `${x.code} ${x.name}`, 상태: partnerUsed.has(name) ? "적용 중" : "지금 자료에 그 이름 없음", _undo: `trades|${name}` })),
-    ...Object.entries(fx.projects).map(([code, x]) => ({ 종류: "프로젝트 연결", 대상: `장부 [${code}]`, "설정값": proName.get(x.proNum) ?? `인트라넷 ${x.proNum}번`, 상태: proName.has(x.proNum) ? "적용 중" : "지금 자료에 그 프로젝트 없음", _undo: `projects|${code}` })),
-    ...Object.entries(fx.payDates).map(([key, x]) => ({ 종류: "지급요청일 입력", 대상: `요청 ${noOf(`pay:${key}`)}번`, "설정값": iso(x.date), 상태: payById.has(`pay:${key}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${key}` })),
-    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planByKey.get(x.key); return { 종류: "자금계획 짝", 대상: `요청 ${noOf(id)}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
-    ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: "출금 전표 짝", 대상: `요청 ${noOf(id)}번`, "설정값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && voucherKey(m) === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
-    ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: "금액 확인", 대상: `요청 ${noOf(id)}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${wonT((a.side === "ledger" ? a.ledger : a.request))}`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
-    ...Object.keys(fx.seen).map((k) => ({ 종류: "확인 완료(문제 없음)", 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": "확인함", 상태: "점검에서 내림", _undo: `seen|${k}` })),
+    ...Object.entries(fx.trades).map(([name, x]) => ({ 종류: FIX_NAMES.trades.name, 대상: name, "설정값": `${x.code} ${x.name}`, 상태: partnerUsed.has(name) ? "적용 중" : "지금 자료에 그 이름 없음", _undo: `trades|${name}` })),
+    ...Object.entries(fx.projects).map(([code, x]) => ({ 종류: FIX_NAMES.projects.name, 대상: `장부 [${code}]`, "설정값": proName.get(x.proNum) ?? `인트라넷 ${x.proNum}번`, 상태: proName.has(x.proNum) ? "적용 중" : "지금 자료에 그 프로젝트 없음", _undo: `projects|${code}` })),
+    ...Object.entries(fx.payDates).map(([key, x]) => ({ 종류: FIX_NAMES.payDates.name, 대상: `요청 ${noOf(`pay:${key}`)}번`, "설정값": iso(x.date), 상태: payById.has(`pay:${key}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${key}` })),
+    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planByKey.get(x.key); return { 종류: FIX_NAMES.planPairs.name, 대상: `요청 ${noOf(id)}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
+    ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: FIX_NAMES.vouchers.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && voucherKey(m) === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
+    ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: FIX_NAMES.amounts.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${wonT((a.side === "ledger" ? a.ledger : a.request))}`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
+    ...Object.keys(fx.seen).map((k) => ({ 종류: FIX_NAMES.seen.name, 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": "확인함", 상태: "점검에서 내림", _undo: `seen|${k}` })),
   ];
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${cnt(mine.length)}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 행마다 되돌릴 수 있습니다.`, rows: mine });
   // 「없음」으로 끝난 점검도 무엇을 몇 건 살펴봤는지 근거에 남긴다(2026-12-08).
@@ -1163,10 +1163,8 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
   const teams = m.teams.flatMap((t) => {
     const d = atBasis?.get(t.id);
     if (!d) return [];
-    const ps = o.projects.filter((p) => teamOf.get(p.code) === t.id);
-    const rm = { revenue: ps.reduce((a, p) => a + p.revenue, 0), cost: ps.reduce((a, p) => a + p.cost, 0) };
     const ytd = { revenue: d.revenue, gp: teamGross(d) };
-    return [{ id: t.id, ...teamYearEnd(ytd, rm) }];
+    return [{ id: t.id, ...teamYearEnd(ytd, teamRemain(o.projects, (c) => teamOf.get(c) === t.id)) }];
   });
   return { ...o, teams };
 }

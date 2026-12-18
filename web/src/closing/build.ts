@@ -433,7 +433,10 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0, distributable }) : null;
 
   // 내년 예산(순서 6): 끝난 달까지 장부를 부서 코드로 나눠 팀별 성장률·늘릴 인원으로. 확정한 예산은 그해 장부와 견준다.
-  const plan = budgetPlan({ lines, baseYear: st.year, basis: yearBasis.date, answers: answers as Record<string, unknown>, targets: ext.teamTargets?.[String(st.year + 1)] ?? null });
+  // 내년 예산의 올해 1년치 = 올해 전망과 같은 남은 달 예상(remain)·프로젝트 팀(장부 프로젝트 결과 teamCode). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
+  const teamOfProject = new Map((res?.projects ?? []).map((r) => [r.code, r.teamCode] as const));
+  const plan = budgetPlan({ lines, baseYear: st.year, basis: yearBasis.date, answers: answers as Record<string, unknown>, targets: ext.teamTargets?.[String(st.year + 1)] ?? null,
+    remain: { projects: remain.projects, sga: remain.sga }, teamOf: (code) => teamOfProject.get(code) ?? null });
   const planConfirmed = ext.budgetStore?.[String(st.year + 1)] ?? null;
   const thisBudget = ext.budgetStore?.[String(st.year)] ?? null;
   const budgetCompare = thisBudget ? compareBudget(thisBudget, lines, yearBasis.date) : null;

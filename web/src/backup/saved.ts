@@ -6,7 +6,7 @@
 //     한쪽에 시각이 없으면(예전 자료) 예전 방식: 이 브라우저 값이 있으면 그대로, 없으면 클라우드 값으로 채운다.
 //  ② 「엑셀 올리기·백업」에서 지난 기록 시점을 골라 같은 규칙으로 더한다.
 import type { Backend } from "../localstore";
-import { FIXES_KEY, FIX_KINDS, readFixes } from "../calc/fixes";
+import { FIXES_KEY, FIX_KINDS, FIX_NAMES, isFixKind, readFixes } from "../calc/fixes";
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
@@ -157,10 +157,9 @@ export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<{ poin
   } catch (e) { return String((e as Error).message ?? e); }
 }
 
-const FIX_NAME: Record<string, string> = { trades: "거래처 연결", projects: "프로젝트 연결", payDates: "지급요청일", planPairs: "자금계획 짝", vouchers: "출금 전표 짝", seen: "확인 완료" };
 /** 목록 한 줄 설명: 「거래처 잇기 93 · 확인함 7 · 결산 질문 답」 */
 export function describePoint(p: SavedPoint): string {
-  const f = Object.entries(p.counts.fixes).filter(([, n]) => n > 0).map(([k, n]) => `${FIX_NAME[k] ?? k} ${cnt(n)}건`);
+  const f = Object.entries(p.counts.fixes).filter(([, n]) => n > 0).map(([k, n]) => `${isFixKind(k) ? FIX_NAMES[k].name : k} ${cnt(n)}건`);
   const s = p.counts.settings.map((k) => SETTINGS_KEYS[k as SettingKey] ?? k);
   return [...f, ...s, ...(p.counts.edits ? [`대표 보고 수정값 ${p.counts.edits}항목`] : [])].join(" · ") || "직접 정한 값 없음";
 }
