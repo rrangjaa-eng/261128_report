@@ -33,6 +33,13 @@ describe("내년 예산 — 팀별", () => {
     expect(p.teams.map((t) => t.baseRevenue)).toEqual([6000, 3000]);
     expect(p.base.salary).toBe(1200);
   });
+  it("팀을 모르는 프로젝트의 남은 몫은 팀 기준에 넣지 않고 알린다", () => {
+    const r2 = { projects: [...remain.projects, { code: "26999", revenue: 500, cost: 100 }], sga: 900 };
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain: r2, teamOf });
+    expect(p.teams.map((t) => t.baseRevenue)).toEqual([9000, 3000]);
+    expect(p.missing.join()).toContain("팀 예산에 넣지 못한 프로젝트 1곳");
+    expect(budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain, teamOf }).missing.join()).not.toContain("넣지 못한");
+  });
   it("총이익률: 올해 연말 전망 총이익률(매출 − 원가 − 프로젝트 코드 붙은 판관비), 팀 목표 수익률이 있으면 그 값", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, targets: { [`${teamId("02")}:rate`]: 30 }, remain, teamOf });
     expect(p.teams[0]!.rate).toBeCloseTo(3000 / 9000);

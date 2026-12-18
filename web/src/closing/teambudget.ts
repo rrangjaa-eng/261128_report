@@ -6,7 +6,7 @@
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
 import { STAFF_WAGE } from "../calc/accounts";
 import { plRows, profitRatio } from "../calc/profit";
-import { teamYearEnd } from "../calc/outlook";
+import { teamRemain, teamYearEnd } from "../calc/outlook";
 import type { JournalLine } from "../calc/journal";
 import { isTeam, sgaKind, teamGp, teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
@@ -103,8 +103,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   for (const d of tp.depts) {
     if (!isTeam(d)) continue;
     const gpNow = teamGp(d);
-    const ps = rm.projects.filter((p) => i.teamOf?.(p.code) === d.code);
-    const end = teamYearEnd({ revenue: d.revenue, gp: gpNow }, { revenue: ps.reduce((n, p) => n + p.revenue, 0), cost: ps.reduce((n, p) => n + p.cost, 0) });
+    const end = teamYearEnd({ revenue: d.revenue, gp: gpNow }, teamRemain(rm.projects, (c) => i.teamOf?.(c) === d.code));
     const own = numAns(A, `bg_g_${d.code}`);
     const g = own ?? growthAll;
     if (g === null) noGrowth++;
@@ -120,6 +119,9 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
       rateFrom: target !== null ? "팀 목표 수익률" : "올해 실적", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
   }
   if (!teams.length) missing.push("올해 매출이 있는 부서가 없습니다.");
+  // 팀을 모르거나(장부 부서 여럿·없음) 올해 매출 없는 부서의 프로젝트 남은 몫은 팀 기준에 넣지 않는다 → 건수를 알린다.
+  const left = rm.projects.filter((p) => (p.revenue || p.cost) && !teams.some((t) => t.code === i.teamOf?.(p.code)));
+  if (left.length) missing.push(`남은 달 예상 중 팀 예산에 넣지 못한 프로젝트 ${cnt(left.length)}곳(팀을 모르거나 올해 매출 없는 부서)은 팀 매출·총이익 기준에서 빠졌습니다.`);
   if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${cnt(noGrowth)}곳은 0%(올해와 같음)로 셌습니다.`);
   basis.push("팀 매출 예산 = 올해 연말 전망 매출 × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 사용합니다.");
   basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 반영한 팀 목표 수익률이 있으면 그 값, 없으면 올해 연말 전망 총이익률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");

@@ -64,7 +64,7 @@ import { backlog, renderBacklog } from "../calc/backlog";
 import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
-import { teamYearEnd, type ReportOutlook } from "../calc/outlook";
+import { teamRemain, teamYearEnd, type ReportOutlook } from "../calc/outlook";
 
 export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fromCalcTypes";
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
@@ -1163,10 +1163,8 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
   const teams = m.teams.flatMap((t) => {
     const d = atBasis?.get(t.id);
     if (!d) return [];
-    const ps = o.projects.filter((p) => teamOf.get(p.code) === t.id);
-    const rm = { revenue: ps.reduce((a, p) => a + p.revenue, 0), cost: ps.reduce((a, p) => a + p.cost, 0) };
     const ytd = { revenue: d.revenue, gp: teamGross(d) };
-    return [{ id: t.id, ...teamYearEnd(ytd, rm) }];
+    return [{ id: t.id, ...teamYearEnd(ytd, teamRemain(o.projects, (c) => teamOf.get(c) === t.id)) }];
   });
   return { ...o, teams };
 }

@@ -37,6 +37,11 @@ export function prevEstimate(log: { year: number; month: string; revenue: number
 }
 
 /** 팀 연말 예상 수익률: 확정(팀 매출·총이익) + 그 팀 프로젝트의 확보(새 일감 없음, 사용자 2026-12-17). */
+/** 한 팀이 확보한 남은 달 몫 = 그 팀 프로젝트의 남은 매출·원가 합(대표 보고 전망·내년 예산 기준이 함께 씀). */
+export function teamRemain(projects: readonly { code: string; revenue: number; cost: number }[], mine: (code: string) => boolean) {
+  const ps = projects.filter((p) => mine(p.code));
+  return { revenue: ps.reduce((n, p) => n + p.revenue, 0), cost: ps.reduce((n, p) => n + p.cost, 0) };
+}
 export function teamYearEnd(ytd: { revenue: number; gp: number }, remain: { revenue: number; cost: number }) {
   const revenue = ytd.revenue + remain.revenue, gp = ytd.gp + remain.revenue - remain.cost;
   return { revenue, gp, rate: profitPct(revenue, gp) };
