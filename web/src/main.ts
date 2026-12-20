@@ -15,6 +15,7 @@ import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, ty
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
+import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
 import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
@@ -27,7 +28,7 @@ import { journalWithExcel } from "./calc/excelJournal";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
-import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
+import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
 import { gapNote, mountSummary, type StepsIn } from "./summary";
@@ -53,7 +54,9 @@ import { nextTodoKey, splitNextKey } from "./worklog/todos";
 import { makeRecalc, type Change } from "./recalc";
 import { failed, setFailSink } from "./failNote";
 import { makePayoutChecks } from "./payouts/checks";
-import { readSettings, restoreSettings } from "./backup/settings";
+import { goodCaptures } from "./backup/format";
+import { readBackupSnapshot } from "./backup/snapshot";
+import { restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
@@ -93,7 +96,7 @@ const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(
   // 팀 목표가 바뀌면 결산이 올해 전망(목표 합)을 다시 세므로, 이 칸이 먼저 쓴 옛 전망이면 한 번 더 그린다(대표 연간·팀장 보고가 옛 목표로 남지 않게).
   void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.show(own.state().captures).catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); drawReportList(); } return pushForecast(); });
   void saveCloudAgain(); }, payChecks,
-  () => (closingModel?.schedule ?? []).filter((x) => !x.paid && !x.overdue), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
+  () => taxForReport(closingModel?.schedule ?? []), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!, logScrim = document.getElementById("log-scrim")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
@@ -374,7 +377,8 @@ fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $(
 
 // 확장이 모은 자료 + 엑셀로 올린 자료를 합쳐 보인다. 확장이 없거나 답이 없어도 올린 자료는 보인다.
 let renderSeq = 0;   // 늦게 끝난 옛 그리기가 새 결과를 덮지 않게 한다
-let lastExt: Captures | null = null;   // 마지막으로 확장에서 받은 자료(대표 보고를 고친 뒤 클라우드에 다시 올릴 때, 받기 실패 때 계속 쓸 때)
+let lastExt: Captures | null = null;   // 읽기 실패 때 표시용
+let backupExt: Captures | null = null; // 이번 화면에서 확장·업로드를 모두 읽어야 다시 보낼 수 있다
 let lastUploads: Captures | null = null;   // 마지막으로 읽은 올린 자료(읽기 실패 때 계속 쓸 때)
 let extAnswered = false;   // 마지막 그리기에서 확장이 자료를 주었는지(올린 자료 읽기 실패와 따로 본다)
 
@@ -395,16 +399,16 @@ const cloudBase = makeCloudBase(() => fetchSavedState(), async (v) => {
   if (r && mergedAny(r)) await recalc("data");   // 시작 뒤 늦게 받아 더했으면 모든 화면을 다시(시작 때는 자료가 아직 없어 그냥 지나감)
 });
 /** 확장 자료·올린 자료·직접 정한 값을 본인 클라우드에 올린다. 어느 하나라도 못 읽었으면 올리지 않는다(빈 값이 최신본을 덮지 않게). */
-async function uploadCloud(extension: Captures, uploads: Captures, now: Date) {
+async function saveCloudNow() {
+  const extension = backupExt, seq = renderSeq, now = new Date();
+  if (!extension || backend.isView()) return;
   try {
     if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 새로고침해 보세요" }, now); return; }
-    const r = await saveToCloud({ extension, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) });
-    showCloud(r, now);
-  } catch (e) { showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); }
-}
-async function saveCloudNow() {
-  if (!lastExt || !lastUploads) return;
-  await uploadCloud(lastExt, lastUploads, new Date());
+    const data = await readBackupSnapshot(backend);
+    if (seq !== renderSeq || backend.isView()) return;
+    const r = await saveToCloud({ extension, ...data, now });
+    if (seq === renderSeq) showCloud(r, now);
+  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); }
 }
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
@@ -412,33 +416,37 @@ let cloudView: import("./backup/format").Backup | null = null;
 
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
+  backupExt = null;
   // 읽기에 실패하면 빈 자료로 바꾸지 않고 마지막으로 받은 자료를 그대로 쓴다(장부가 계산에서 통째로 빠지지 않게, 코덱스 검토 화면 틀 H06).
   // 이때는 클라우드에 올리지 않고 예상 기록도 남기지 않으며, false 를 돌려 다음 확인에서 다시 받게 한다.
   let ok = true;
   let uploads: Captures;
   if (cloudView) uploads = cloudView.uploads;
   else {
-    try { uploads = await store.loadUploads(); lastUploads = uploads; }
+    try { uploads = await store.loadUploads(); if (seq !== renderSeq) return false; lastUploads = uploads; }
     catch (e) { ok = false; uploads = lastUploads ?? {}; $("status").textContent = `올린 엑셀 자료를 읽지 못해 마지막으로 읽은 자료로 보여 줍니다(${String((e as Error)?.message ?? e)}). 새로고침해 보세요.`; }
   }
+  if (seq !== renderSeq) return false;
   let fromExt: Captures = cloudView ? cloudView.extension : {};
   extAnswered = false;
   if (extensionOk) {
     const r = await ask<{ ok: boolean; captures: Record<string, Capture> }>({ type: "getAll" });
-    if (r.ok && r.value?.ok) { fromExt = r.value.captures; lastExt = fromExt; extAnswered = true; }   // 받으면 바로 기억한다(올린 자료 읽기가 실패해도)
+    if (seq !== renderSeq) return false;
+    if (r.ok && r.value?.ok && goodCaptures(r.value.captures)) { fromExt = r.value.captures; lastExt = fromExt; extAnswered = true; }   // 받으면 바로 기억한다(올린 자료 읽기가 실패해도)
     else {
       ok = false;
       fromExt = lastExt ?? {};
       $("status").textContent = `확장 프로그램에서 자료를 받지 못했습니다(${r.ok ? "응답 없음" : r.error}). ${lastExt ? "마지막으로 받은 자료로 보여 줍니다. " : ""}새로고침해 보세요.`;
     }
   }
-  if (seq !== renderSeq) return ok;
   // 확장·올린 자료를 모두 받았을 때만 본인 클라우드에 올린다(같은 내용이면 서버가 다시 쓰지 않음).
   if (extensionOk && ok) {
     // 고친 값·직접 정한 것을 못 읽었으면 올리지 않는다(빈 값이 클라우드 최신본을 덮지 않게).
     const e1 = await reportPage.loadEdits().then(() => true, (e) => { failed("보고서 고친 값을 읽지 못했습니다")(e); return false; });
     const e2 = await own.loadFixes().then(() => true, (e) => { failed("점검에서 직접 정한 것을 읽지 못했습니다")(e); return false; });
-    if (e1 && e2) void uploadCloud(fromExt, uploads, new Date());
+    if (seq !== renderSeq) return false;
+    if (e1 && e2) { backupExt = fromExt; void saveCloudNow(); }
+    else ok = false;
   }
   const all = mergeCaptures(fromExt, uploads);
   lastAll = all;
@@ -735,8 +743,8 @@ async function start() {
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
     void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
   });
-  mountBackup($("backup"), { backend, ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
-    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
+  mountBackup($("backup"), { backend, ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
+    settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });

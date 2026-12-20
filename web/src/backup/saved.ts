@@ -11,43 +11,17 @@ import { FIXES_KEY, FIX_KINDS, FIX_NAMES, isFixKind, readFixes } from "../calc/f
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
-import { SAVED_AT_KEY, cell, emptyValue, objectMode, readSavedAt, type SavedAt, type Stamp } from "./savedAt";
+import { SAVED_AT_KEY, emptyValue, objectMode, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
+import { mergeCells, mergePayouts, payoutMembers, pickSide } from "../../../server/value-sync.mjs";
+export { pickSide } from "../../../server/value-sync.mjs";
 
 export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }
 export interface SavedPoint { name: string; madeAt: string | null; counts: { fixes: Record<string, number>; settings: string[]; edits: number } }
 export interface MergeResult { fixes: number; settings: string[]; edits: number; transfers: number }
 
-/** 어느 쪽 값을 쓸지. 시각이 둘 다 있으면 더 최근, 아니면 예전 방식(이 브라우저에 있으면 이 브라우저, 없으면 클라우드).
- *  단, 이 브라우저에서 지운 시각(지움 표시)이 있는데 클라우드 값에 시각이 없으면 지운 채로 둔다. */
-export function pickSide(lv: unknown, ls: Stamp | undefined, cv: unknown, cs: Stamp | undefined): "local" | "cloud" {
-  if (ls && cs) return cs.at > ls.at ? "cloud" : "local";
-  if (ls) return "local";
-  if (cs) return lv === undefined ? "cloud" : "local";
-  return lv !== undefined ? "local" : cv !== undefined ? "cloud" : "local";
-}
-
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-/** 칸 묶음 하나를 합친다. 바꾼 칸 수를 돌려주고, times 에 이긴 쪽 시각을 옮겨 적는다. */
-function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknown>, prefix: string, lt: SavedAt, ct: SavedAt, times: SavedAt, restoreAt?: string): number {
-  let n = 0;
-  // 값이 양쪽 모두 비어도 새 기기가 삭제 시각을 기억해야 예전 값이 되살아나지 않는다.
-  const deleted = restoreAt ? [] : Object.keys(ct).filter(p => ct[p].del && p.startsWith(prefix)).map(p => p.slice(prefix.length));
-  for (const k of new Set([...Object.keys(local), ...Object.keys(cloud), ...deleted])) {
-    const lv = cell(local, k), cv = cell(cloud, k), ls = lt[prefix + k], cs = ct[prefix + k];
-    if (restoreAt) {   // 되살리기: 지금 값이 없거나 지운 칸만 옛 값으로 채우고 지금 시각을 찍는다
-      if (lv === undefined && cv !== undefined) { local[k] = cv; times[prefix + k] = { at: restoreAt }; n++; }
-      continue;
-    }
-    if (pickSide(lv, ls, cv, cs) === "cloud") {
-      if (!same(lv, cv)) { if (cv === undefined) delete local[k]; else local[k] = cv; n++; }
-      if (cs) times[prefix + k] = cs; else delete times[prefix + k];
-    }
-  }
-  return n;
-}
 
 /** 클라우드 값을 이 브라우저 저장소에 합친다: 칸마다 더 최근 값(시각이 없으면 이 브라우저 값 우선). */
 /** restore: 「직접 정한 값 되살리기」. 지금 값이 있는 칸은 건드리지 않고, 없거나 지운 칸만 옛 값으로 채워 지금 시각을 찍는다. */
@@ -78,9 +52,21 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
       const cv = emptyValue(craw) ? undefined : craw;
       let changed = false;
       const prefix = `s:${k}/`;
-      if (objectMode(lv, cv) || (lv === undefined && cv === undefined && Object.keys(ct).some(p => p.startsWith(prefix) && ct[p].del))) {
+      if (!ra && k === "payoutChecks") {
+        const checks = mergePayouts(lv, cv, lt, ct, times);
+        if (!same(lv ?? {}, checks)) { next.set(k, checks); changed = true; }
+      } else if (objectMode(lv, cv) || (lv === undefined && cv === undefined && Object.keys(ct).some(p => p.startsWith(prefix) && ct[p].del))) {
         const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
-        if (mergeCells(obj, isObj(cv) ? cv : {}, `s:${k}/`, lt, ct, times, ra)) { next.set(k, obj); changed = true; }
+        if (mergeCells(obj, isObj(cv) ? cv : {}, prefix, lt, ct, times, ra)) {
+          if (ra && k === "payoutChecks") {
+            const before = payoutMembers(lv);
+            for (const id of Object.keys(payoutMembers(obj))) {
+              if (!before[id]) times["p:" + id] = { at: ra };
+            }
+          }
+          next.set(k, obj);
+          changed = true;
+        }
       } else if (ra) {
         if (lv === undefined && cv !== undefined) { next.set(k, cv); times[`s:${k}`] = { at: ra }; changed = true; }
       } else if (pickSide(lv, lt[`s:${k}`], cv, ct[`s:${k}`]) === "cloud") {

@@ -1,8 +1,9 @@
 // 모은 자료를 본인 구글 클라우드 버킷에 둔다(서버 /api/save, 본인 로그인만).
 // Claude 가 읽기 전용 계정으로 직접 확인하려는 것. 내용은 「백업 파일 받기」와 같다(계좌는 은행·끝 4자리만, 거래처계좌.csv 는 안 올림).
-import { changeStored, type Backend, type Captures } from "./localstore";
+import { BACKUP_KEYS } from "./backup/snapshot";
+import { changeStored, UPLOADS, type Backend, type Captures } from "./localstore";
 import { makeBackup, readBackup, type Backup } from "./backup/format";
-import type { SavedAt } from "./backup/savedAt";
+import { SAVED_AT_KEY, type SavedAt } from "./backup/savedAt";
 import { TRANSFER_KEY, type LogEntry } from "./transfer/history";
 
 export type CloudResult = { ok: true; saved: boolean; at: string } | { ok: false; error: string };
@@ -87,14 +88,17 @@ export async function loadCloudView(get: () => Promise<{ status: number; text: (
 
 /** 읽기 전용 보기에서 저장소 값 대신 쓸 것: 백업에 든 본인이 정한 값(설정·대표 보고 고친 값·점검에서 정한 것). */
 export function viewValues(b: Backup, keys: { edits: string; fixes: string }): Map<string, unknown> {
-  const m = new Map<string, unknown>(Object.entries(b.settings ?? {}));
+  // 백업에서 지워진 설정이 이 기기의 예전 값으로 채워지지 않도록 빈 키도 명시한다.
+  const m = new Map<string, unknown>(BACKUP_KEYS.map(k => [k, b.settings?.[k]]));
+  m.set(UPLOADS, b.uploads);
+  m.set(SAVED_AT_KEY, b.savedAt);
   if (b.reportEdits) m.set(keys.edits, b.reportEdits);
   if (b.checkFixes) m.set(keys.fixes, b.checkFixes);
   if (b.transferLog) m.set(TRANSFER_KEY, b.transferLog);
   return m;
 }
 
-/** 읽기 전용 저장소: 읽기는 백업 값 먼저(없으면 이 기기 값), 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다). */
+/** 읽기 전용 저장소: 백업 대상은 백업 값만, 그 밖의 키는 이 기기 값, 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다). */
 export function viewBackend<B extends Backend>(disk: B): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
   let mem: Map<string, unknown> | null = null;
   const overlay: Backend = {

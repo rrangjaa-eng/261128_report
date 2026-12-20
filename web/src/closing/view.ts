@@ -1,5 +1,6 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 추정값.
 import { escapeHtmlValue as esc } from "../escape";
+import { taxStatus } from "./schedule";
 import { termShow } from "../termShow";
 import { qField, qForm } from "./field";
 import { profitRatio } from "../calc/profit";
@@ -182,10 +183,9 @@ function priorHtml(m: ClosingModel) {
 function scheduleHtml(m: ClosingModel) {
   if (!m.schedule.length && !m.paidTax.length) return "";
   const status = (x: ClosingModel["schedule"][number]) => {
-    if (x.direction === "in") return "환급 예정";
-    if (x.paid && !x.manual) return "납부 완료";
-    const label = x.manual ? "납부 완료(직접 확인)" : x.overdue ? "납부 확인 필요" : "납부 예정";
-    const action = x.manual ? "확인 취소" : "납부했음";
+    const { label, confirm } = taxStatus(x);
+    if (confirm === null) return label;
+    const action = confirm ? "납부했음" : "확인 취소";
     return `${label} <button type="button" class="tool-btn" data-tax-confirm="${esc(x.id)}" aria-label="${esc(x.label)} ${action}">${action}</button>`;
   };
   const paidRows = m.paidTax.map((x) => {

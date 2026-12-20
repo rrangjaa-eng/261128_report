@@ -154,3 +154,59 @@ it("확장 줄이 한 건뿐이면 부서가 일치하는 줄에 먼저 연결�
     expect(result.rows.map(r => r.nm_project)).toEqual(rows.map(r => r === typed ? "[02]" : undefined));
   }
 });
+
+describe("엑셀과 확장 장부의 전표 식별", () => {
+  const base = { 일자: "2026-01-10", 전표번호: "7", 계정코드: "83100", 차변: "1,000", 대변: "" };
+  const source = (trade: string, dept: string) => E("20260110", "00007", "83100", 1000, 0,
+    { cd_trade: trade, nm_dept: "[" + dept + "]", nm_project: "[3][4]" });
+
+  it("부서만 적은 줄과 거래처만 적은 줄이 한 후보를 놓고 동률이면 어느 쪽도 임의로 채우지 않는다", () => {
+    const original = ext("a", [source("1", "01")]);
+    const byTrade = { ...base, 거래처코드: "0001" }, byDept = { ...base, 부서: "[01]" };
+    for (const rows of [[byTrade, byDept], [byDept, byTrade]]) {
+      const result = journalWithExcel(original, xl("b", rows));
+      expect(result.rows).toBe(original.parts.p.rows);
+      expect(result.issues.join(" ")).toMatch(/1, 2.*소속/);
+    }
+  });
+
+  it("같은 소속을 받을 수 있는 줄이 더 많아도 확장 한 줄을 두 번 쓰거나 첫 줄에 임의 배정하지 않는다", () => {
+    const original = ext("a", [source("1", "01")]);
+    const result = journalWithExcel(original, xl("b", [{ ...base, 적요: "A" }, { ...base, 적요: "B" }]));
+    expect(result.months).toEqual([]);
+    expect(result.issues.join(" ")).toMatch(/1, 2.*소속/);
+  });
+
+  it("양쪽 줄 순서를 바꿔도 거래처·부서·프로젝트의 명시된 코드를 모두 지킨다", () => {
+    const sources = [source("1", "01"), source("2", "02"), { ...source("2", "03"), nm_project: "[3][5]" }];
+    const rows = [base, { ...base, 거래처코드: "02", 프로젝트: "[3][5]" }, { ...base, 부서: "[02]" }];
+    for (const a of [sources, [...sources].reverse()]) for (const b of [rows, [...rows].reverse()]) {
+      const result = journalWithExcel(ext("a", a), xl("b", b));
+      expect(result.issues).toEqual([]);
+      expect(result.rows.map(r => r.nm_dept)).toEqual(b.map(r => ["[01]", "[03]", "[02]"][rows.indexOf(r)]));
+    }
+  });
+});
+
+it("같은 전표에 반복 줄이 많아도 거래처 코드를 매번 다시 읽지 않고 모든 줄을 보존한다", () => {
+  let reads = 0;
+  const count = 600;
+  const sources = Array.from({ length: count }, () => ({
+    ...E("20260110", "1", "83100", 100, 0), nm_dept: "[02]", get cd_trade() { reads++; return "1"; },
+  }));
+  const row = { 일자: "20260110", 전표번호: "1", 거래처코드: "0001", 계정코드: "83100", 차변: 100 };
+  const result = journalWithExcel(ext("a", sources), xl("b", Array(count).fill(row)));
+  expect(result.issues).toEqual([]);
+  expect(result.rows.filter(r => r.nm_dept === "[02]")).toHaveLength(count);
+  expect(new Set(result.rows.map(r => r.sq_acttax2)).size).toBe(count);
+  expect(reads).toBeLessThan(count * 5);
+});
+
+it("같은 거래처·부서 코드에서 원문 두 개가 다르면 앞선 지정 줄이 남긴 소속을 임의로 물려주지 않는다", () => {
+  const sources = ["[01]첫째", "[01]둘째"].map(nm_dept => E("20260110", "1", "83100", 100, 0, { cd_trade: "1", nm_dept }));
+  const row = { 일자: "20260110", 전표번호: "1", 거래처코드: "1", 계정코드: "83100", 차변: 100 };
+  for (const a of [sources, [...sources].reverse()]) {
+    const result = journalWithExcel(ext("a", a), xl("b", [{ ...row, 부서: "[01]" }, row]));
+    expect(result.issues.join(" ")).toMatch(/2.*소속/);
+  }
+});

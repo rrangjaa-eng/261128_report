@@ -4,6 +4,8 @@
 // 본인이 정한 값만 바뀐 저장(확인 표시·고친 값·설정)은 그날 파일 history/<날짜>-edits.json.gz 하나에 덮어쓴다(그날 마지막 것만 남음).
 // 예전: 확인 표시 하나마다 전체 자료가 새 기록으로 쌓여 하루 129개(2026-12-01).
 // 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
+import { mergeLogs } from "./transfer-ledger.mjs";
+import { mergeStamped } from "./value-sync.mjs";
 import { keepSubmissions } from "./submissions.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { gunzip, gunzipSync, gzipSync } from "node:zlib";
@@ -107,10 +109,13 @@ export function sourceSigs(b) {
 }
 
 /** 지문이 달라 조각별로 견줄 자료가 있나(최신본에만 있는 자료 포함). 지문 없는 예전 최신본은 받은 시각으로 본다. */
-const archiveSig = b => createHash("sha256").update(JSON.stringify([b.settings?.reportArchive,b.settings?.reportHistory])).digest("hex");
+const syncSig = b => createHash("sha256").update(JSON.stringify([
+  b.settings, b.reportEdits, b.checkFixes, b.transferLog, b.savedAt
+])).digest("hex");
 export function needMerge(cur, b) {
-  if (cur?.editSizes?.["settings.reportArchive"] && cur.archiveSig !== archiveSig(b)) return true;
   if (!cur) return false;
+  // 이전 형식은 동기화 지문이 없으므로 한 번 본문을 읽는다.
+  if (!cur.syncSig || cur.syncSig !== syncSig(b)) return true;
   if (isObj(cur.srcSig)) { const sig = sourceSigs(b); return Object.entries(cur.srcSig).some(([k, v]) => sig[k] !== v); }
   return olderSources(cur.srcAt, sourceTimes(b)).length > 0;
 }
@@ -150,9 +155,18 @@ export function mergeSource(sent, latest) {
 
 /** 보낸 백업에 최신본을 조각별로 합친다. 최신본에만 있는 자료는 남긴다(그 자료를 아직 받지 않은 PC가 지우지 않게). 자료 순서는 최신본을 따른다(같은 내용이면 지문도 같게). */
 export function mergeLatest(sent, latest) {
-  const out = { ...sent }, kept = [];
-  const settings = keepSubmissions(sent.settings, latest?.settings);
-  if (settings !== sent.settings) { out.settings = settings; kept.push("reportArchive"); }
+  const out = mergeStamped(sent, latest), kept = [];
+  if (JSON.stringify([out.savedAt,out.settings,out.reportEdits,out.checkFixes]) !==
+      JSON.stringify([sent.savedAt,sent.settings,sent.reportEdits,sent.checkFixes])) kept.push("savedValues");
+  const settings = keepSubmissions(keepSubmissions(out.settings, sent.settings), latest?.settings);
+  if (settings !== out.settings) { out.settings = settings; kept.push("reportArchive"); }
+  if (sent.transferLog || latest?.transferLog) {
+    const {merged} = mergeLogs(sent.transferLog, latest?.transferLog);
+    if (JSON.stringify(merged) !== JSON.stringify(sent.transferLog ?? [])) {
+      out.transferLog = merged;
+      kept.push("transferLog");
+    }
+  }
   for (const side of ["extension", "uploads"]) {
     const S = isObj(sent[side]) ? sent[side] : {}, L = isObj(latest?.[side]) ? latest[side] : {};
     const m = {};
@@ -205,34 +219,36 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
   const b = encodeURIComponent(bucket);
 
   async function current(auth) {
-    const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?fields=metadata`, { headers: { authorization: auth } });
+    const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?fields=metadata,generation`, { headers: { authorization: auth } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`지금 자료 확인 실패(${r.status})`);
-    const m = (await r.json()).metadata ?? {};
+    const {metadata: m = {}, generation} = await r.json();
+    if (typeof generation !== "string" || !/^[1-9]\d*$/.test(generation)) throw new Error("최신 자료 버전을 확인할 수 없습니다");
     let sizes = null;
     try { sizes = m.editSizes ? JSON.parse(m.editSizes) : null; } catch { sizes = null; }
     let srcAt = null, srcSig = null;
     try { srcAt = m.srcAt ? JSON.parse(m.srcAt) : null; } catch { srcAt = null; }
     try { srcSig = m.srcSig ? JSON.parse(m.srcSig) : null; } catch { srcSig = null; }
-    return { archiveSig: m.archiveSig, sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null, srcAt, srcSig };
+    return { generation, syncSig: m.syncSig, sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null, srcAt, srcSig };
   }
 
-  async function latestBody(auth) {
-    const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?alt=media`, { headers: { authorization: auth, "accept-encoding": "gzip" } });
+  async function latestBody(auth, generation) {
+    const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?alt=media&ifGenerationMatch=${generation}`, { headers: { authorization: auth, "accept-encoding": "gzip" } });
+    if (r.status === 412 || r.status === 404) return null;
     if (!r.ok) throw new Error(`지금 자료 읽기 실패(${r.status})`);
     return unzipJson(Buffer.from(await r.arrayBuffer()));
   }
 
-  async function put(auth, name, gz, meta) {
+  async function put(auth, name, gz, meta, generation) {
     const boundary = "b" + createHash("sha256").update(name + Date.now()).digest("hex").slice(0, 24);
     const head = JSON.stringify({ name, contentType: "application/json", contentEncoding: "gzip", metadata: meta });
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n${head}\r\n--${boundary}\r\ncontent-type: application/json\r\n\r\n`),
       gz, Buffer.from(`\r\n--${boundary}--\r\n`)]);
-    const fixed = SNAPSHOT_NAME.test(name);
-    const r = await fetchFn(`${API}/upload/storage/v1/b/${b}/o?uploadType=multipart${fixed ? "&ifGenerationMatch=0" : ""}`, {
+    const match = SNAPSHOT_NAME.test(name) ? "0" : generation;
+    const r = await fetchFn(`${API}/upload/storage/v1/b/${b}/o?uploadType=multipart${match !== undefined ? "&ifGenerationMatch=" + match : ""}`, {
       method: "POST", headers: { authorization: auth, "content-type": `multipart/related; boundary=${boundary}` }, body });
-    if (fixed && r.status === 412) return false;
+    if (match !== undefined && r.status === 412) return false;
     if (!r.ok) throw new Error(`저장 실패(${r.status})`);
     return true;
   }
@@ -242,45 +258,57 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     if (gz.length > MAX_BYTES) return { status: 413, saved: false, error: "너무 큽니다" };
     const read = readBody(gz);
     if (read.error) return { status: 400, saved: false, error: read.error };
-    let sha256 = fingerprint(read.backup);
+    const sent = read.backup;
     try {
       const auth = `Bearer ${await token()}`;
-      const cur = await current(auth);
-      if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true };
-      // 옛 자료를 가진 탭·PC의 저장(제안서 2차 5-2 2번): 최신본이 더 새로 받은 자료는 최신본 것을 남기고, 나머지(더 새 자료·본인이 정한 값)는 보낸 것을 쓴다.
-      let kept = [];
-      if (needMerge(cur, read.backup)) {
-        const m = mergeLatest(read.backup, await latestBody(auth));
-        kept = m.kept;
-        if (kept.length) {
-          read.backup = m.backup;
-          gz = gzipSync(Buffer.from(JSON.stringify(m.backup)));
-          sha256 = fingerprint(m.backup);
-          if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true, kept };
-        }
+      // 여러 서버 인스턴스가 동시에 읽을 수 있다. 충돌하면 원래 요청부터 새 최신본과 다시 합친다.
+      for (let i = 0; i < 4; i++) {
+        const result = await saveVersion(auth, sent, gz);
+        if (result) return result;
       }
-      const dataSha256 = dataFingerprint(read.backup);
-      // 모은 자료가 그대로면 그날 「정한 값」 기록 하나에 덮어쓴다. 자료 지문이 없는 예전 최신본 뒤에는 한 번 새 기록을 남긴다.
-      // 단, 정한 값 중 없어지거나 줄어든 항목이 있으면(사이트 자료를 지운 뒤의 저장 등) 덮어쓰지 않고 새 기록으로 남겨, 앞 기록이 그대로 남게 한다.
-      const sizes = editSizes(read.backup);
-      const sameData = !!cur?.dataSha256 && cur.dataSha256 === dataSha256;
-      // 줄어든 저장이 있던 날은 그날 끝까지 덮어쓰지 않는다(줄기 전 기록이 뒤 저장에 덮이지 않게).
-      const timestamp = now(), day = editsName(timestamp);
-      const hold = sameData && (cur.hold === day || shrank(cur.editSizes, sizes));
-      let name = sameData && !hold ? day : historyName(timestamp);
-      const meta = { archiveSig: archiveSig(read.backup), sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), srcAt: JSON.stringify(sourceTimes(read.backup)), srcSig: JSON.stringify(sourceSigs(read.backup)), ...(hold ? { hold: day } : {}) };
-      // 같은 밀리초라도 이미 있는 시각 기록은 덮지 않는다. 기록이 성공해야 최신본을 바꾼다.
-      if (!await put(auth, name, gz, meta)) {
-        name = historyName(timestamp, true);
-        if (!await put(auth, name, gz, meta)) throw new Error("기록 이름이 겹쳐 저장하지 못했습니다");
-      }
-      await put(auth, LATEST, gz, meta);
-      if (onSaved) await onSaved(name, read.backup);
-      return { status: 200, saved: true, name, ...(kept.length ? { kept } : {}) };
+      return {status:409, saved:false, error:"다른 기기가 계속 저장하고 있습니다. 다시 시도해 주세요"};
     } catch (e) {
       return { status: 502, saved: false, error: String(e?.message || e) };
     }
   };
+
+  async function saveVersion(auth, sent, gz) {
+    const cur = await current(auth);
+    let sha256 = fingerprint(sent);
+    if (cur?.sha256 === sha256) return {status:200, saved:false, same:true};
+    let backup = sent, kept = [];
+    if (needMerge(cur, sent)) {
+      const latest = await latestBody(auth, cur.generation);
+      if (!latest) return null;
+      const combined = mergeLatest(sent, latest);
+      kept = combined.kept;
+      if (kept.length) {
+        backup = combined.backup;
+        sha256 = fingerprint(backup);
+        if (cur.sha256 === sha256) return {status:200, saved:false, same:true, kept};
+        gz = gzipSync(Buffer.from(JSON.stringify(backup)));
+        if (gz.length > MAX_BYTES) return {status:413, saved:false, error:"합친 백업 용량을 초과했습니다"};
+      }
+    }
+    const dataSha256 = dataFingerprint(backup);
+    // 모은 자료가 그대로면 그날 「정한 값」 기록 하나에 덮어쓴다. 자료 지문이 없는 예전 최신본 뒤에는 한 번 새 기록을 남긴다.
+    // 단, 정한 값 중 없어지거나 줄어든 항목이 있으면(사이트 자료를 지운 뒤의 저장 등) 덮어쓰지 않고 새 기록으로 남겨, 앞 기록이 그대로 남게 한다.
+    const sizes = editSizes(backup);
+    const sameData = !!cur?.dataSha256 && cur.dataSha256 === dataSha256;
+    // 줄어든 저장이 있던 날은 그날 끝까지 덮어쓰지 않는다(줄기 전 기록이 뒤 저장에 덮이지 않게).
+    const timestamp = now(), day = editsName(timestamp);
+    const hold = sameData && (cur.hold === day || shrank(cur.editSizes, sizes));
+    let name = sameData && !hold ? day : historyName(timestamp);
+    const meta = { syncSig: syncSig(backup), sha256, dataSha256, madeAt: backup.madeAt, editSizes: JSON.stringify(sizes), srcAt: JSON.stringify(sourceTimes(backup)), srcSig: JSON.stringify(sourceSigs(backup)), ...(hold ? { hold: day } : {}) };
+    // 같은 밀리초라도 이미 있는 시각 기록은 덮지 않는다. 기록이 성공해야 최신본을 바꾼다.
+    if (!await put(auth, name, gz, meta)) {
+      name = historyName(timestamp, true);
+      if (!await put(auth, name, gz, meta)) throw new Error("기록 이름이 겹쳐 저장하지 못했습니다");
+    }
+    if (!await put(auth, LATEST, gz, meta, cur?.generation ?? "0")) return null;
+    if (onSaved) await onSaved(name, backup);
+    return { status: 200, saved: true, name, ...(kept.length ? { kept } : {}) };
+  }
 }
 
 /** 최신 자료 읽기(제안 2: 확장이 없는 기기에서 읽기 전용으로 보기). 버킷의 latest.json.gz 를 그대로 돌려준다.

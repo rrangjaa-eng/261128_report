@@ -10,6 +10,7 @@ import { failed } from "../failNote";
 import { FIXES_KEY, FIX_KINDS } from "../calc/fixes";
 import { EDITS_KEY } from "../report/edits";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
+import { payoutMembers } from "../../../server/value-sync.mjs";
 import { isObj } from "../../../server/worklog.mjs";
 
 export const SAVED_AT_KEY = "savedAt";
@@ -56,6 +57,7 @@ export function changedPaths(key: string, old: unknown, nw: unknown): [string, b
   if (key === FIXES_KEY) for (const kind of FIX_KINDS) each(`f:${kind}/`, kindMap(old, kind), kindMap(nw, kind));
   else if (key === EDITS_KEY) each("e:", isObj(old) ? old : undefined, isObj(nw) ? nw : undefined);
   else if (isSettingKey(key)) {
+    if (key === "payoutChecks") each("p:", payoutMembers(old), payoutMembers(nw));
     if (objectMode(old, nw)) each(`s:${key}/`, isObj(old) ? old : undefined, isObj(nw) ? nw : undefined);
     else if (!(emptyValue(old) && emptyValue(nw)) && !same(old, nw)) out.push([`s:${key}`, emptyValue(nw)]);
   }

@@ -10,7 +10,7 @@ import { type CheckResult } from "./checks";
 import { daysBetween, addDays } from "./util";
 import { isBankTransfer } from "./transfers";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
-import { planKey } from "./fixes";
+import { planPairIndex } from "../payouts/keys";
 import { tradeKey, linkPlanToJournal, voucherKey, groupByVoucher } from "./keys";
 import { payDue, payIdOf, payReg } from "./payreq";
 
@@ -40,12 +40,12 @@ export interface RequestsVsPlan {
   ambiguous: string[];
   /** 지급 요청과 짝이 없는 자금계획 지급 id. */
   planNotInRequests: string[];
-  /** 정하지 못한 요청마다 후보 자금계획 줄(planKey). 본인이 점검 화면에서 고른다. */
+  /** 정하지 못한 요청마다 후보 자금계획 줄(id). 본인이 점검 화면에서 고른다. */
   candidates: Record<string, string[]>;
   /** 같은 건인데(같은 거래처코드·원전표 프로젝트 코드) 요청 금액과 원장(자금계획) 금액이 다른 요청. 맞다고 정하지 않고 알린다. */
   amountDiff: Record<string, { planId: string; requestAmount: number; planAmount: number; vat: number }>;
 }
-/** 본인이 직접 정한 것: 거래처 이름→코드(links), 요청→짝(pairs: 자금계획 planKey 또는 출금 전표 'YYYYMMDD-전표'). */
+/** 본인이 직접 정한 것: 거래처 이름→코드(links), 요청→짝(pairs: 자금계획 지급 열쇠 또는 출금 전표 'YYYYMMDD-전표'). */
 export interface ReqFixes { links?: TradeLinks; pairs?: Record<string, { key: string }> }
 
 /**
@@ -75,14 +75,30 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
   }
   const sameProject = (q: Req, planId: string) => { const ps = originProjects.get(planId); return !ps || !q.projectCode || !!q.projectConflict || ps.has(q.projectCode); };
   // 본인이 고른 짝이 먼저 자리를 잡는다(그 자금계획 줄이 지금도 있고 방향이 지급일 때만).
-  const pinned = new Set<string>();
+  const pairs = planPairIndex(plan);
+  const claims = new Map<string, number>();
   for (const q of reqs) {
     const want = fx.pairs?.[q.payId]?.key;
-    const p = want ? plan.find((x) => x.direction === "out" && !used.has(x.id) && planKey(x) === want) : undefined;
-    if (p) { used.add(p.id); matched.push({ payId: q.payId, planId: p.id }); pinned.add(q.payId); }
+    const p = want && pairs.resolve(want);
+    if (p) claims.set(p.id, (claims.get(p.id) ?? 0) + 1);
   }
   for (const q of reqs) {
-    if (pinned.has(q.payId)) continue;
+    const want = fx.pairs?.[q.payId]?.key;
+    if (!want) continue;
+    const p = pairs.resolve(want);
+    if (p && claims.get(p.id) === 1) {
+      used.add(p.id);
+      matched.push({ payId: q.payId, planId: p.id });
+      continue;
+    }
+    // 과거 전표가 나뉘었거나 선택한 줄이 사라졌을 때 다른 지급으로 자동 변경하지 않는다.
+    ambiguous.push(q.payId);
+    const options = (pairs.candidates.get(want) ?? []).filter(x => claims.get(x.id) !== 1);
+    candidates[q.payId] = options.map(x => x.id);
+    options.forEach(x => reserved.add(x.id));
+  }
+  for (const q of reqs) {
+    if (fx.pairs?.[q.payId]?.key) continue;
     const t = resolveTrade(idx, q.partner);
     if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
     const ps = t.status === "ok" ? plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && tradeKey(x.tradeCode) === t.code && sameProject(q, x.id)) : [];

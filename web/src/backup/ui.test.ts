@@ -95,3 +95,41 @@ it("수동 백업 파일을 빈 브라우저에 복원하면 수정 시각과 �
   const line = { picks: [pick], bank: "", bankName: "", number: "", holder: "", amount: 1, tradeCode: "x", tradeName: "예시", key: "x" };
   expect(repeats(restored.transferLog, [line], at)).toHaveLength(1);
 });
+
+it("수동 백업도 한 번에 읽은 자료·수정값·변경 시각·이체 이력만 담는다", async () => {
+  const at = now.toISOString();
+  const savedAt = { "s:minCash": { at }, "f:seen/k": { at }, "e:edit": { at } };
+  const edit = { kind: "pay", key: "k", field: "amount", orig: 1, value: 2, at };
+  const log = { madeAt: at, payDate: "20261130", file: "test", items: [] };
+  const all = new Map<string, unknown>(Object.entries({ uploads: up, minCash: 2, reportEdits: { edit }, checkFixes: { seen: { k: { at } } }, savedAt, transferLog: [log], accounts: "제외" }));
+  let reads = 0;
+  const backend: import("../localstore").Backend = {
+    async get(key) { return key === "minCash" ? 1 : all.get(key); },
+    async set() { throw Error("읽기만 가능"); },
+    async atomic(keys, change) {
+      reads++;
+      expect(keys).not.toContain("accounts");
+      expect(change(new Map(keys.map(k => [k, all.get(k)]))).size).toBe(0);
+    },
+  };
+  const ask: Ask = async () => ({ ok: true, value: { ok: true, captures: ext } });
+  const file = await collectBackup({ backend, ask, store: makeStore(backend), now });
+  expect(reads).toBe(1);
+  expect(file).toMatchObject({ uploads: up, settings: { minCash: 2 }, savedAt, transferLog: [log], reportEdits: { edit }, checkFixes: { seen: { k: { at } } } });
+  expect(JSON.stringify(file)).not.toContain("제외");
+});
+
+it("브라우저 읽기가 중단되거나 확장 응답의 자료가 빠지면 불완전한 파일을 만들지 않는다", async () => {
+  const backend = { ...memoryBackend(), atomic: async () => { throw Error("중단"); } };
+  const store = makeStore(backend);
+  const ask: Ask = async () => ({ ok: true, value: { ok: true, captures: ext } });
+  await expect(collectBackup({ backend, ask, store, now })).rejects.toThrow("중단");
+  await expect(collectBackup({ ask: async () => ({ ok: true, value: { ok: true } }), store, now })).rejects.toThrow();
+});
+
+it("올린 자료에 알 수 없는 임시 항목이 있으면 백업을 보류한다", async () => {
+  const backend = memoryBackend(), store = makeStore(backend);
+  await store.replaceAll({ temp: { label: "임시", parts: {} } });
+  const ask: Ask = async () => ({ ok: true, value: { ok: true, captures: ext } });
+  await expect(collectBackup({ backend, ask, store, now })).rejects.toThrow("올린 자료");
+});

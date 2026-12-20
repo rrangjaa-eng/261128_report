@@ -25,9 +25,16 @@ const KEYS = Object.keys(SETTINGS_KEYS) as SettingKey[];
 
 /** 정해 둔 것만 모은다(없거나 빈 것은 뺌). */
 export async function readSettings(b: Backend): Promise<Record<string, unknown>> {
+  const values = new Map<string, unknown>();
+  // 어느 한 키라도 못 읽으면 빈 값으로 덮지 않도록 실패를 넘긴다.
+  for (const k of KEYS) values.set(k, await b.get(k));
+  return settingsFrom(values);
+}
+
+export function settingsFrom(values: ReadonlyMap<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of KEYS) {
-    const v = await b.get(k);   // 못 읽으면 멈춘다: 빠진 채 백업·클라우드에 올리면 그 값이 최신본에서 사라진다(코덱스 검토 H05)
+    const v = values.get(k);
     if (v === undefined || v === null || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length)) continue;
     out[k] = v;
   }

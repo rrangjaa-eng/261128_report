@@ -283,3 +283,33 @@ it("클라우드 병합과 동시에 저장한 이체 기록은 양쪽 모두 �
   await Promise.all(["a","b"].map(file=>mergeSaved(b,{madeAt:null,checkFixes:{},reportEdits:{},settings:{},transferLog:[row(file)]})));
   expect((await readLog(b)).map(x=>x.file).sort()).toEqual(["a","b"]);
 });
+
+it("두 PC에서 같은 지급일의 다른 체크를 저장하고 하나를 해제하면 그 한 건만 해제된다", async () => {
+  const a = memoryBackend(), b = memoryBackend();
+  const date = "20261204", key = "payoutChecks";
+  const write = (disk: typeof a, off:string[], day:number) => trackedBackend(disk,()=>new Date(Date.UTC(2026,11,day))).set(key,off.length ? {[date]:{off,add:[]}} : {});
+  const sync = async (to: typeof a, from: typeof a) => mergeSaved(to,{madeAt:null,settings:await readSettings(from),checkFixes:{},reportEdits:{},...await localExtras(from)});
+  await write(a,["x"],1); await write(b,["y"],2);
+  await sync(a,b);
+  expect(await a.get(key)).toEqual({[date]:{off:["x","y"],add:[]}});
+  await write(a,["x"],3); await sync(b,a); await sync(a,b);
+  expect(await b.get(key)).toEqual({[date]:{off:["x"],add:[]}});
+  expect(await a.get(key)).toEqual(await b.get(key));
+});
+
+it("A를 마지막으로 해제한 기기의 날짜 삭제는 다른 기기가 제외한 B를 해제하지 않는다", async ()=>{
+  const date="20261204", a=memoryBackend(), b=memoryBackend();
+  const write=(disk:typeof a, off:string[], at:string)=>trackedBackend(disk,()=>new Date(at)).set("payoutChecks",off.length?{[date]:{off,add:[]}}:{});
+  await write(a,["A"],T1); await write(b,["B"],T1); await write(a,[],T2);
+  await mergeSaved(b,{...EMPTY,settings:await readSettings(a), ...await localExtras(a)});
+  expect(await b.get("payoutChecks")).toEqual({[date]:{off:["B"],add:[]}});
+});
+it("옛 제외 기록을 사용자가 복원하면 예전 삭제 표시 대신 복원 시각을 남긴다",async()=>{
+  const b=memoryBackend(), at="2026-12-03T00:00:00.000Z", key="p:20261204/off/A";
+  await b.set(SAVED_AT_KEY,{[key]:{at:T2,del:true}});
+  const checks={"20261204":{off:["A"],add:[]}};
+  await mergeSaved(b,{...EMPTY,settings:{payoutChecks:checks}},{restore:true,now:new Date(at)});
+  await mergeSaved(b,EMPTY);
+  expect(await b.get("payoutChecks")).toEqual(checks);
+  expect((await localExtras(b)).savedAt[key]).toEqual({at});
+});

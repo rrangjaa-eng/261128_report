@@ -34,6 +34,7 @@ npm run build      # dist/
 npm run e2e        # 빌드 뒤 화면·제출·동시 저장 검사 전체
 node e2e/submission.mjs  # 가상 자료로 두 탭의 제출 보관·이전 버전·인쇄 분리 검사
 node e2e/concurrent.mjs  # 두 탭에서 동시에 저장한 출금 제외·이체 이력·업로드 검사
+node e2e/cross-device.mjs  # 독립된 세 브라우저 → 가상 버킷 → 새 기기에서 중복 경고 확인
 npm start          # node server/server.mjs
 ```
 

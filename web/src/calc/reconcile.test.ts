@@ -236,3 +236,17 @@ describe("지급 요청의 프로젝트는 pro_num 먼저", () => {
     expect(r.requestsNotInPlan.map((q) => [q.payId, q.projectCode, q.projectConflict ?? false])).toEqual([["pay:n1", "P7", false], ["pay:n2", null, true]]);
   });
 });
+
+it("분할 전표의 예전 선택은 보류하고 새 선택은 순서가 바뀌어도 한 지급에만 적용한다", async () => {
+  const a = { ...plan[0]!, ref: "123-2026110101", itemCode: "A" };
+  const b = { ...a, id: "plan:b", itemCode: "B" };
+  const result = (key: string, rows = [a,b]) => requestsVsPlan([payments[0]!], rows, [], [], { pairs: { "pay:n1": { key } } });
+  expect(result("ref:" + a.ref)).toMatchObject({ matched: [], ambiguous: ["pay:n1"] });
+  expect(result("ref:" + a.ref, [b]).matched[0]?.planId).toBe(b.id);
+  const { planPairIndex } = await import("../payouts/keys");
+  const key = planPairIndex([a,b]).byId.get(b.id)!;
+  expect(result(key, [b,a]).matched[0]?.planId).toBe(b.id);
+  expect(result(key, [b]).matched[0]?.planId).toBe(b.id);
+  expect(result(key, [a]).matched).toEqual([]);
+  expect(planPairIndex([a,{...a,id:b.id}]).byId.size).toBe(0);
+});
