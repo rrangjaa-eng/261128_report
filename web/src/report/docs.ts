@@ -1,6 +1,7 @@
 // 대표 주간·월간·연간, 팀장 월간 보고서. 한국 회사 결재 보고서 양식:
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요약 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임(끝. 없음, 사용자 2026-12-01)
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
+import { lowestMonth } from "../calc/lowestMonth";
 import { LOANS, inAny } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { teamGross, teamGrossRate } from "./model";
@@ -361,13 +362,13 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   const rows = withExpected(ms, o.carry ?? 0);
   const hasExp = rows.some((f) => f.endExp !== f.end);
   const ev = ms.flatMap((f) => f.events).filter((e) => e.amount >= BIG_EVENT);
-  const lowI = rows.reduce((b, f, i) => (f.end < rows[b].end ? i : b), 0);
-  const chart = rows.length > 1 ? lineChart({ label: chartLabel, x: rows.map((f) => `${+f.month.slice(5)}월`)   /* 「27.1월」 대신 「1월」(사용자 2026-12-04), 해는 아래 표에 */, height: 190,
+  const low = lowestMonth(rows, "end");
+  const chart = low && rows.length > 1 ? lineChart({ label: chartLabel, x: rows.map((f) => `${+f.month.slice(5)}월`)   /* 「27.1월」 대신 「1월」(사용자 2026-12-04), 해는 아래 표에 */, height: 190,
     series: [{ label: "월말 잔액", values: rows.map((f) => f.end) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: rows.map((f) => f.endExp) }] : []),
       // 정기예금 포함: 표의 정기예금 잔액 칸이 있는 달만(장부 달). 넣은 달에 자금이 준 것처럼 보이지 않게(사용자 2026-12-01).
       ...(rows.some((f) => f.depositEnd) ? [{ label: "정기예금 포함", values: rows.map((f) => (f.depositEnd ? f.end + f.depositEnd : null)), dotted: true }] : [])],
     floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${eokAxis(m.minCash)}` } : undefined,
-    low: { i: lowI, text: `가장 적음 ${eokAxis(rows[lowI].end)}` } }) : "";
+    low: { i: rows.indexOf(low), text: `가장 적음 ${eokAxis(low.end)}` } }) : "";
   const mc = (f: MonthFlow) => `<td>${month(f.month, y)}${mark(f.complete)}${f.noPlan ? `<span class="sub">계획 없음</span>` : ""}</td>`;
   // 정기예금·적금 잔액 칸: 월말 잔액에는 정기예금이 없어 넣은 달에 돈이 준 것처럼 보인다 → 그 달 말 정기예금 잔액을 옆에 보인다(장부가 있는 지난 달만).
   const hasDep = ms.some((f) => f.depositEnd);
@@ -746,7 +747,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const c = mark(lm.complete);
   // 앞으로 자금은 자금계획을 받는 3개월 뒤 달까지만(사용자 2026-12-04).
   const ms3 = planWindow(m);
-  const low6 = ms3.length ? ms3.reduce((a, f) => (f.end < a.end ? f : a)) : null;
+  const lowMonth = lowestMonth(ms3, "end");
   const net = lm.end - lm.start;   // 월말 잔액 − 월초 잔액(모델 한 값)
   const depName = `예금 ${dep > 0 ? "예치" : "해지"}`;
   const ML = month(lm.month), CUM = esc(p.ytd.label);
@@ -767,7 +768,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
       ...(ol ? [outlookGist(ol)] : []),
       // 금액 칸이 월말 잔액이므로 줄 이름도 월말 잔액, 증감은 판단 칸에(사용자 2026-12-04).
       { q: `${ML} 말 잔액${c}`, a: `<b>${net >= 0 ? "늘었음" : "줄었음"}.</b> 월초보다 ${eok(Math.abs(net))} ${net >= 0 ? "많음" : "적음"}. 입금 ${eok(lm.inTotal)}, 출금 ${eok(lm.outTotal)}${dep ? `, ${depName} ${eok(Math.abs(dep))}` : ""}.`, amt: figE(`flow-${lm.month}`, nowEnd) },
-      { q: "3개월 안에 자금이 부족한가?", a: m.past ? PAST_NOTE : low6 ? lowAnswer(m, { when: `달(${month(low6.month, y)} 말)`, bal: low6.end }) : "자금계획이 없어 알 수 없음.", amt: low6 ? figE(`flow-${low6.month}`, low6.end) : "–" },
+      { q: "3개월 안에 자금이 부족한가?", a: m.past ? PAST_NOTE : lowMonth ? lowAnswer(m, { when: `달(${month(lowMonth.month, y)} 말)`, bal: lowMonth.end }) : "자금계획이 없어 알 수 없음.", amt: lowMonth ? figE(`flow-${lowMonth.month}`, lowMonth.end) : "–" },
       { q: `${ML} 영업이익${provMark(p.month)}`, a: `${profitOf(p.month) >= 0 ? "이익" : "<b>손해</b>"}.${pm ? vs(month(pm.month), profitOf(p.month), pm.profit) : ""}`, amt: figE("profit-month", profitOf(p.month)) },
       { q: `${CUM} 이익${provMark(p.ytd)}`, a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pctPt(rateY)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: `${ML} 매출${mark(m.monthSales.complete)}`, a: pm ? vs(month(pm.month), m.monthSales.sales, pm.sales).trim() : "장부 매출.", amt: figE("sales", m.monthSales.sales) },
@@ -799,7 +800,7 @@ function projRow(m: ReportModel, p: Project) {
 export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const y = m.asOf.slice(0, 4), p = m.profit, py = m.prevYear ?? null;
   const dec = m.sixMonths.find((f) => f.month === `${y}-12`) ?? lastOf(m.yearMonths);
-  const low = m.nextYear.length ? m.nextYear.reduce((a, f) => (f.end < a.end ? f : a)) : null;
+  const low = lowestMonth(m.nextYear, "end");
   // 내년 달의 예상은 올해 남은 달(12월)의 예상에 이어 쌓는다(월간 보고의 6개월 표와 같은 값이 되게).
   const carry = expectedCarry(m.sixMonths, m.nextYear[0]?.month);
   // 「내년 상반기」는 6월까지 다 있을 때만. 전망이 5월까지면 「내년 1~5월」(실제 2026-12-01: 6개월 전망이 5월에서 끝남).
