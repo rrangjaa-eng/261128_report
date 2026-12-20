@@ -16,7 +16,7 @@ import { taxBook } from "./taxview";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { corpTaxSchedule, corpTaxPaid, taxToPay, type PaidTax, type TaxDue } from "./schedule";
+import { corpTaxSchedule, corpTaxPaid, taxToPay, confirmedTax, type PaidTax, type TaxDue } from "./schedule";
 import { priorYearCaptures } from "./prioryear";
 import { closingYears, priorYearNeeded, PRIOR_UNTIL_MONTH } from "../calc/viewyear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
@@ -203,9 +203,9 @@ function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     due.push(...prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
       if (x.direction === "in") return x;   // 환급(받을 돈)은 낸 세금으로 줄이지 않는다
       const got = x.id.includes(":final:") ? paid.corp : paid.local;
-      if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
-      if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
-      return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${wonT(got)}을 제외` };
+      if (got >= x.amount - 0.5) return { ...x, paid: true, manual: false, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
+      if (got <= 0) return x;   // 잔액이 바뀌면 그 금액으로 직접 확인을 다시 대조한다
+      return { ...x, paid: false, manual: false, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${wonT(got)}을 제외` };
     }));
   }
   if (!due.length) return done(base);
@@ -465,7 +465,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   return (low: ClosingExt["forecastLow"], extraTaxes: TaxDue[] = []) => {
     const minCash = ext.minCash ?? null;
     // 1~5월: 작년 결산에서 온 작년 세금(extraTaxes)을 같은 id 의 올해 일정 대신 앞에 둔다. 납부 일정과 배당 판단이 같은 목록을 쓴다.
-    const schedule = extraTaxes.length ? [...extraTaxes, ...schedule0.filter((x) => !extraTaxes.some((d) => d.id === x.id))] : schedule0;
+    const combined = extraTaxes.length ? [...extraTaxes, ...schedule0.filter((x) => !extraTaxes.some((d) => d.id === x.id))] : schedule0;
+    const schedule = combined.map((x) => confirmedTax(x, stored));
     const signals: Signal[] = [
       low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
         text: `6개월 자금 전망에서 예상 입출금까지 반영한 가장 낮은 잔액 ${wonT(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${wonT(minCash)} = ${wonT(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }

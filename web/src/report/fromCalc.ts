@@ -6,6 +6,7 @@ import type { Captures } from "../localstore";
 import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
+import { payoutKeys } from "../payouts/keys";
 import { FIX_NAMES, emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
 import { payDetailKey, payDue, payIdOf, payLabel, payReg, payReqKey } from "../calc/payreq";
 import { dupKey } from "../calc/dupvouchers";
@@ -344,9 +345,14 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
   const paidLate = new Set(lateOut.paid);   // 금요일 당일: 장부에서 이미 나간 그날 줄은 빼고
-  const outs = plan.items.filter((p) => p.direction === "out" && p.date === payDate && !paidLate.has(p.id)), outKeys = planEditKeys(outs);
+  const planned = plan.items.filter(p => p.direction === "out" && p.date === payDate);
+  const picks = payoutKeys(planned);
+  const groups = new Map<string, string[]>();
+  for (const p of picks) (groups.get(p.legacy) ?? groups.set(p.legacy, []).get(p.legacy)!).push(p.key);
+  const checksById = new Map(planned.map((p, i) => [p.id, picks[i]!]));
+  const outs = planned.filter(p => !paidLate.has(p.id)), outKeys = planEditKeys(outs);
   const payouts: Payout[] = outs.map((p, i) => ({
-    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!.key, keyAlt: outKeys[i]!.alt, pick: planKey(p),
+    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!.key, keyAlt: outKeys[i]!.alt, pick: checksById.get(p.id)!.key, legacyPick: checksById.get(p.id)!.legacy, legacyKeys: groups.get(checksById.get(p.id)!.legacy),
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
   }));
   // 직접 넣은 예정 출금 중 이번 금요일 것: 금요일 출금 표 줄·합계에(사용자 카드 2026-12-17). 체크 열쇠 manual:<id>.

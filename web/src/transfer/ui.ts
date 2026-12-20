@@ -20,6 +20,7 @@ import { buildTransfer, fileRows, maskNumber, payoutsOn, type Blocked, type Spli
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
 import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplits } from "./splits";
 import { textSheetXlsx } from "./xlsx";
+import { payoutOff, unmatchedPayouts } from "../payouts/keys";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
@@ -50,6 +51,7 @@ export interface TransferState {
   log: LogEntry[];
   now: string;
   done: string;
+  review?: string;
   /** 오른쪽 칸에서 보는 것: 파일에 넣을 줄 · 못 넣은 건 · 저장된 계좌. */
   tab?: PayTab;
   /** 이번 파일에서 뺀 거래처코드(tradeKey). 금요일 출금 체크와 따로 — 파일을 나눠 만들 때만 쓴다. 지급일을 바꾸면 비운다. */
@@ -77,6 +79,7 @@ export function renderTransfer(s: TransferState): string {
   return `<section class="tool transfer">
   <h2 class="vh">대량이체 파일(신한)</h2>
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${cnt(s.unreadable)}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
+  ${s.review ? `<p class="tool-warn" role="alert">${esc(s.review)}</p>` : ""}
   ${s.done && s.accounts && !s.accError ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
   <div class="pay-cols md-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label><span class="count">${wonT(total)}</span></div>${list}</div>
   <div class="pay-col pay-right">${result}</div></div>
@@ -138,7 +141,7 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
   const sentKeys = [...new Set(lines.filter((l) => l.picks.some((p) => sent.has(p.sig))).map((l) => l.key))];
   const tb = (t: PayTab, label: string, cls = "") => `<button type="button" role="tab" data-pay-tab="${t}"${cls ? ` class="${cls}"` : ""} aria-pressed="${tab === t}" aria-selected="${tab === t}">${label}</button>`;
   const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일 반영 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}행 · ${wonT(useSum)}`)}${tb("no", `미반영 ${cnt(blocked.length)}건${blocked.length ? ` · ${wonT(bsum)}` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${cnt(accN)}곳`)}
-  ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${cnt(sentKeys.length)}행 제외</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${cnt(use.length)}행)` : ""}</button></div>`;
+  ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${cnt(sentKeys.length)}행 제외</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>${s.review ? "확인 후 이체 파일 만들기" : "이체 파일 만들기"}${use.length ? ` (${cnt(use.length)}행)` : ""}</button></div>`;
   const body = tab === "put" ? put : tab === "no" ? no + (accN ? "" : renderSaved(s)) : renderSaved(s);
   return `<div class="pay-result">${tabs}${body}</div>`;
 }
@@ -303,11 +306,17 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     }
     scrollTo({ top: y });
   };
+  const excluded = (picks: TransferPick[]) => {
+    if (!d.checks) return s.unchecked;
+    const off = d.checks.off(s.payDate);
+    return new Set(picks.filter(p => payoutOff(off, p.key, p.legacy)).map(p => p.id));
+  };
   const refresh = () => {
     const { parts, at } = planParts(all);
     const r = payoutsOn(parts, s.payDate);
     Object.assign(s, { picks: r.picks, unreadable: r.unreadable, planAt: at, now: new Date().toISOString() });
-    if (d.checks) { const off = d.checks.off(s.payDate); s.unchecked = new Set(r.picks.filter((p) => off.has(p.key)).map((p) => p.id)); }
+    s.unchecked = excluded(r.picks);
+    s.review = "";
     draw();
   };
   const load = async () => {
@@ -342,9 +351,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   };
   const nowIso = () => new Date().toISOString();
 
+  let pendingChecks = 0;
   el.addEventListener("change", async (e) => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.use !== undefined || t.hasAttribute("data-use-all")) {
+      s.review = "";
       const sk = (s.skip ??= new Set());
       if (t.hasAttribute("data-use-all")) { sk.clear(); if (!t.checked) el.querySelectorAll<HTMLInputElement>("input[data-use]").forEach((i) => sk.add(i.dataset.use!)); }
       else if (t.checked) sk.delete(t.dataset.use!); else sk.add(t.dataset.use!);
@@ -355,8 +366,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick);
       const p = s.picks.find((x) => x.id === t.dataset.pick);
       if (p && d.checks) {
-        try { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
+        pendingChecks++;
+        const group = p.legacy ? { legacy: p.legacy, keys: s.picks.filter(q => q.legacy === p.legacy).map(q => q.key) } : undefined;
+        try { await d.checks.set(s.payDate, "off", p.key, t.checked, group); d.onChecks?.(); }
         catch { if (t.checked) s.unchecked.add(t.dataset.pick); else s.unchecked.delete(t.dataset.pick); t.checked = !t.checked; }   // 저장 못 함: 되돌림
+        finally { pendingChecks--; }
       }
     }
     else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitsOn(saved, v); s.open = null; } }
@@ -465,14 +479,61 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     el.querySelector<HTMLInputElement>(".pay-form input:not([type=checkbox])")?.focus({ preventScroll: true });
   });
 
+  let making = false, reviewed = "";
   async function make() {
-    if (!s.accounts) return;
-    // 나누기·금요일 출금 체크를 못 읽었으면 만들지 않는다(뺀 지급이 다시 들어가거나 나눈 금액이 한 계좌로 몰림).
-    if (!splitsOk) await readSplits();
-    if (d.checks && !d.checks.ready()) await d.checks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
-    if (!splitsOk || (d.checks && !d.checks.ready())) { s.done = "나눠 보내기 설정이나 금요일 출금 체크를 읽지 못해 파일을 만들지 않았습니다. 새로고침한 뒤 다시 해 주세요."; draw(); return; }
-    const lines = buildTransfer(s.picks.filter((p) => !s.unchecked.has(p.id)), bookOf(s.accounts), s.splits).lines.filter((l) => !s.skip?.has(l.key));
+    if (!s.accounts || making || pendingChecks) return;
+    making = true;
+    try { await prepare(s.accounts); }
+    finally { making = false; }
+  }
+
+  async function prepare(accounts: AccountsFile) {
+    const before = s.picks, previous = s.unchecked, beforeDate = s.payDate;
+    const retrySplit = !splitsOk;
+    if (retrySplit) await readSplits();
+    // 다른 탭이 바꾼 체크도 항상 저장소에서 다시 확인한다.
+    try { await d.checks?.reload(); }
+    catch {
+      s.review = "";
+      s.done = "금요일 출금 체크를 읽지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요.";
+      draw();
+      return;
+    }
+    if (!splitsOk || beforeDate !== s.payDate || before !== s.picks || pendingChecks || accounts !== s.accounts) {
+      s.review = "";
+      s.done = "지급 목록과 나누기 설정을 다시 확인한 뒤 파일을 만들어 주세요.";
+      draw();
+      return;
+    }
+    const latest = excluded(before);
+    const changed = before.filter(p => previous.has(p.id) !== latest.has(p.id));
+    s.unchecked = latest;
+    const lines = buildTransfer(before.filter(p => !latest.has(p.id)), bookOf(accounts), s.splits).lines.filter(l => !s.skip?.has(l.key));
+    const unmatched = unmatchedPayouts(d.checks?.off(s.payDate) ?? new Set<string>(), before);
+    const unclear = [...new Set(lines.flatMap(l => l.picks))].filter(p => p.ambiguous || unmatched.has(p.key));
+    // 직전 확인 대상의 거래·분할이 바뀌면 새 대상에 다시 확인받는다.
+    const signature = JSON.stringify([lines.map(l => [l.key, l.amount, l.accountId, l.picks.map(p => p.key)]), [...unmatched]]);
+    if (changed.length || retrySplit || ((unclear.length || s.review) && (!s.review || reviewed !== signature))) {
+      reviewed = signature;
+      const details = changed.map(p => `${latest.has(p.id) ? "제외" : "추가"} ${p.tradeName || p.tradeCode} ${wonT(p.amount)}`);
+      if (retrySplit) details.push("나눠 보내기 설정을 다시 불러왔습니다.");
+      const groups = new Map<string, number>();
+      for (const p of unclear) {
+        const why = unmatched.has(p.key) ? "이전 제외 건과 대조 필요" : "같은 금액이라 구분하기 어려운 지급";
+        const label = `${why} · ${p.tradeName} (${p.tradeCode}) ${wonT(p.amount)}`;
+        groups.set(label, (groups.get(label) ?? 0) + 1);
+      }
+      for (const [label, n] of groups) details.push(n > 1 ? `${label} × ${cnt(n)}건` : label);
+      if (!details.length) details.push("파일에 넣는 지급이 바뀌었습니다");
+      const total = wonT(lines.reduce((sum, l) => sum + l.amount, 0));
+      s.done = "";
+      s.review = `파일 생성을 보류했습니다. ${details.join(" / ")}. 파일 합계 ${total} (${cnt(lines.length)}행). ${lines.length ? "지급 대상을 확인하고 다시 눌러 주세요." : "넣을 지급이 없습니다."}`;
+      draw();
+      if (changed.length) d.onChecks?.();
+      return;
+    }
     if (!lines.length) return;
+    s.review = "";
     const now = new Date();
     const stamp = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "medium" }).format(now).replace(/\D/g, "").slice(8, 14);
     const file = `shinhan-transfer_${s.payDate}_${stamp}.xlsx`;   // 한글 이름은 크롬이 blob 내려받기에서 "download"로 바꾸는 일이 있어 영문

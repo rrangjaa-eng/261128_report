@@ -136,6 +136,7 @@ const AMOUNT_KEY = /^(am_|mn_|amt_)/i;
 /** 사업소득조회·기타소득조회(지급 건마다 한 줄) → 지급 달마다 한 줄 {ym, 건수, 인원, 인원기준, am_… 합}. 소득자 이름·번호는 버린다. */
 export function incomeMonthly(rows) {
   const by = new Map(), who = new Map();
+  const missing = new Set();
   let keyed = false;
   for (const r of rows) {
     const ym = String(r.ym_pay ?? r.ym_rvrs ?? "").replace(/\D/g, "").slice(0, 6);
@@ -144,12 +145,18 @@ export function incomeMonthly(rows) {
     o.건수 += 1;
     const id = Object.keys(r).filter((k) => EARNER_KEY.test(k) && String(r[k] ?? "").trim()).sort().map((k) => String(r[k]).trim()).join("|");
     if (id) { keyed = true; (who.get(ym) ?? who.set(ym, new Set()).get(ym)).add(id); }
+    else missing.add(ym);
     for (const [k, v] of Object.entries(r)) {
       const n = AMOUNT_KEY.test(k) ? parseAmount(v) : null;
       if (n) o[k] = (o[k] ?? 0) + n;
     }
   }
-  for (const o of by.values()) { o.인원 = keyed ? (who.get(o.ym)?.size ?? 0) : o.건수; if (keyed) o.인원기준 = "소득자"; }
+  for (const o of by.values()) {
+    // 일부 지급 건에만 식별자가 있으면 해당 월은 명수도 건수도 확정 인원으로 쓸 수 없다.
+    if (keyed && missing.has(o.ym)) { o.인원 = null; o.인원기준 = "미확인"; }
+    else if (keyed) { o.인원 = who.get(o.ym).size; o.인원기준 = "소득자"; }
+    else o.인원 = o.건수;
+  }
   const out = [...by.values()].sort((a, b) => a.ym.localeCompare(b.ym));
   return out.length || !rows.length ? out : shapeOnly(rows);
 }

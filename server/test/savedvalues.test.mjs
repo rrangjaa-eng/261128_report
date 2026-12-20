@@ -70,3 +70,16 @@ describe("시점 목록: 못 읽은 기록", () => {
     expect(r.warn).toContain("1곳");
   });
 });
+
+it("일별 기록을 다시 못 읽으면 앞서 담은 옛 시점을 선택할 수 없다", async () => {
+  const name = "history/2026-12-01-edits.json.gz";
+  let bad = false;
+  const objs = { [name]: bk({}) };
+  const service = fake(objs, () => bad);
+  expect((await service.points()).points).toHaveLength(1);
+  bad = true;
+  objs[name].madeAt = "2026-12-01T12:00:00.000Z";
+  expect((await service.points()).points).toHaveLength(0);
+  bad = false;
+  expect((await service.points()).points[0].madeAt).toBe(objs[name].madeAt);
+});

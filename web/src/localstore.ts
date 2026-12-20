@@ -13,21 +13,47 @@ export const goodCapture = (c: unknown): c is Capture => isObj(c) && typeof c.la
   && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows) && goodInfo(p.info));
 
 /** 키 하나에 값 하나를 두는 저장 칸. 실제는 IndexedDB, 시험은 메모리. */
-export interface Backend { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> }
+type Change = (values: Map<string, unknown>) => Map<string, unknown>;
+export type Atomic = (keys: string[], change: Change) => Promise<void>;
+export interface Backend {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown): Promise<void>;
+  atomic?: Atomic;
+}
+
+// IndexedDB는 한 트랜잭션으로, 시험·읽기 전용 메모리는 같은 객체별로 순서대로 처리한다.
+const queues = new WeakMap<Backend, Promise<void>>();
+export function changeStored(b: Backend, keys: string[], change: Change): Promise<void> {
+  if (b.atomic) return b.atomic(keys, change);
+  const previous = queues.get(b) ?? Promise.resolve();
+  const next = previous.then(async () => {
+    const old = new Map<string, unknown>();
+    for (const k of keys) old.set(k, await b.get(k));
+    for (const [k, value] of change(old)) await b.set(k, value);
+  });
+  queues.set(b, next.catch(() => undefined)); // 뒤의 작업은 계속하고 이번 오류는 호출자에게 넘긴다.
+  return next;
+}
 
 /**
  * 저장 직전에 저장소 값을 다시 읽어 바꿀 것만 더해 쓴다. 같은 브라우저의 다른 탭이 그 사이 저장한 것을 지우지 않게(2026-12-04 화면 점검).
  * 읽기·쓰기가 실패하면 알리고 오류를 넘긴다. 돌려준 값이 새 값이다.
  */
 export async function updateStored<T>(backend: Backend, key: string, read: (v: unknown) => T, apply: (cur: T) => T): Promise<T> {
-  // 읽기에 실패하면 저장하지 않는다: 들고 있던 값(처음부터 못 읽었으면 빈 값)으로 덮으면 저장된 것이 지워진다(코덱스 검토 2026-12-16).
-  let cur: T;
-  try { cur = read(await backend.get(key)); }
-  catch (e) { failed("저장된 값을 읽지 못해 저장하지 않았습니다. 새로고침한 뒤 다시 해 주세요")(e); throw e; }
-  const next = apply(cur);
-  // 쓰기 실패도 알리고 오류를 넘긴다: 부르는 쪽이 저장 안 된 값을 「저장됨」으로 여기지 않게(2026-12-17 리뷰).
-  try { await backend.set(key, next); } catch (e) { failed("이 브라우저에 저장하지 못했습니다")(e); throw e; }
-  return next;
+  let result!: T;
+  let readDone = false;
+  try {
+    await changeStored(backend, [key], (values) => {
+      const cur = read(values.get(key));
+      readDone = true;
+      result = apply(cur);
+      return new Map([[key, result]]);
+    });
+    return result;
+  } catch (e) {
+    failed(readDone ? "이 브라우저에 저장하지 못했습니다" : "저장된 값을 읽지 못해 저장하지 않았습니다. 새로고침한 뒤 다시 해 주세요")(e);
+    throw e;
+  }
 }
 
 /** 계산에만 쓰는 저장 값 읽기: 못 읽으면 화면 아래에 알리고 null(빈 값으로 조용히 계산하지 않게). 다시 쓰는 값은 guardedStore·updateStored 로. */
@@ -64,15 +90,45 @@ export function indexedDbBackend(dbName = "report-261128"): Backend {
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
-  const run = async <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) => {
+  // 요청 성공 뒤에도 용량 부족 등으로 전체 작업이 취소될 수 있다.
+  async function run(mode: IDBTransactionMode, start: (store: IDBObjectStore, abort: (e: unknown) => void) => void) {
     const db = await open();
-    return new Promise<T>((resolve, reject) => {
-      const q = f(db.transaction("kv", mode).objectStore("kv"));
-      q.onsuccess = () => { resolve(q.result); db.close(); };
-      q.onerror = () => { reject(q.error); db.close(); };
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction("kv", mode);
+        let cause: unknown;
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(cause ?? tx.error ?? new Error("저장이 취소됐습니다"));
+        const abort = (e: unknown) => { cause = e; tx.abort(); };
+        try { start(tx.objectStore("kv"), abort); } catch (e) { abort(e); }
+      });
+    } finally { db.close(); }
+  }
+  return {
+    async get(k) {
+      let value: unknown;
+      await run("readonly", store => {
+        const req = store.get(k);
+        req.onsuccess = () => { value = req.result; };
+      });
+      return value;
+    },
+    set: (k, v) => run("readwrite", store => { store.put(v, k); }),
+    atomic: (keys, change) => run("readwrite", (store, abort) => {
+      const current = new Map<string, unknown>();
+      let remaining = keys.length;
+      for (const k of keys) {
+        const req = store.get(k);
+        req.onsuccess = () => {
+          current.set(k, req.result);
+          if (--remaining) return;
+          try {
+            for (const [key, value] of change(current)) store.put(value, key);
+          } catch (e) { abort(e); }
+        };
+      }
+    }),
   };
-  return { get: (k) => run("readonly", (s) => s.get(k)), set: async (k, v) => { await run("readwrite", (s) => s.put(v, k)); } };
 }
 
 const UPLOADS = "uploads";
@@ -82,10 +138,10 @@ export function makeStore(b: Backend) {
   return {
     loadUploads,
     /** 자료 하나(source)를 통째로 바꾼다. */
-    async saveUpload(source: string, c: Capture) {
-      const all = await loadUploads();
-      all[source] = c;
-      await b.set(UPLOADS, all);
+    async saveUpload(source: string, c: Capture | ((prev: Capture | undefined) => Capture)) {
+      await updateStored(b, UPLOADS, v => (v ?? {}) as Captures, all => ({
+        ...all, [source]: typeof c === "function" ? c(all[source]) : c,
+      }));
     },
     /** 올린 자료 전체를 바꾼다(백업 복원). */
     async replaceAll(all: Captures) { await b.set(UPLOADS, all); },

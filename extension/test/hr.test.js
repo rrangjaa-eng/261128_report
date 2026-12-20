@@ -90,3 +90,9 @@ describe("원천세 신고 목록", () => {
     expect(rows).toEqual([{ ym_payfrom: "202601", ym_payto: "202606", am_incomrtntax: 1234560, mon_gu: "반기" }]);
   });
 });
+
+it("사업소득 식별자가 일부 월·일부 줄에만 있으면 그 달 인원은 모름", () => {
+  const out = incomeMonthly([{ ym_pay: "202601", cd_emp: "X", am_pay: 100 }, { ym_pay: "202602", am_pay: 200 },
+    { ym_pay: "202603", cd_emp: "X", am_pay: 100 }, { ym_pay: "202603", am_pay: 100 }]);
+  expect(out.map((x) => [x.인원, x.인원기준])).toEqual([[1, "소득자"], [null, "미확인"], [null, "미확인"]]);
+});

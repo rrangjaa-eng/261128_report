@@ -27,3 +27,19 @@ describe("planFromParts", () => {
     expect(r.dropped).toBe(0);
   });
 });
+
+it("같은 지급의 거래처 코드 앞 0은 조각끼리 비교할 때만 무시하고 한 조각 안의 복수 지급은 보존", () => {
+  const row = { date: "20260109", yn_inout: "지급", cd_trade: "1", mn_fplan: 100, cd_fitem: "102" };
+  const recent = { key: "date=202601", at: "b", rows: [row] };
+  const older = { key: "date=202601&cd_fitem=102", at: "a", rows: [{ ...row, cd_trade: "0001" }] };
+  expect(planFromParts([older, recent]).items.map((x) => x.tradeCode)).toEqual(["1"]);
+  expect(planFromParts([older, { ...recent, rows: [row, row] }]).items).toHaveLength(2);
+});
+
+it("거래처 코드가 비었거나 0일 때 다른 거래처의 같은 금액을 한 건으로 줄이지 않는다", () => {
+  const row = { date: "20260109", yn_inout: "지급", mn_fplan: 100, cd_fitem: "102" };
+  const a = { key: "date=202601", at: "a", rows: [{ ...row, cd_trade: "", nm_trade: "예시 가" }] };
+  const b = { key: "date=202601&cd_fitem=102", at: "b", rows: [{ ...row, cd_trade: "000", nm_trade: "예시 나" }] };
+  expect(planFromParts([a, b]).items).toHaveLength(2);
+  expect(planFromParts([a, { ...b, rows: a.rows }]).items).toHaveLength(1);
+});

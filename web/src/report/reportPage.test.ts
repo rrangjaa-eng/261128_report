@@ -268,7 +268,54 @@ describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
     expect(reportNav(rows, [], "#report/week/2026-11-27/p")).not.toContain("aria-current");   // 목록 밖 옛 인쇄본도
     expect(reportNav([], [], "#reports")).toContain('href="#report/team"');
     expect(reportNav(rows, [], "#report/team/t1")).toMatch(/href="#report\/team" aria-current="page"/);   // 팀을 고른 팀장 보고   // 자료가 없어도 팀장 보고 링크
-    expect(reportNav(rows, [], "#report/week")).toContain("아직 인쇄한 보고가 없습니다");
+    expect(reportNav(rows, [], "#report/week")).toContain("아직 제출을 확정한 보고가 없습니다");
     expect(reportNav([], [], "#reports/list")).toContain("분개장을 수집하면 대표 보고를 만듭니다");
   });
+});
+
+it("현재 대표 보고는 인쇄와 제출 확정을 분리한다", () => {
+  const bar = (printId:string) => reportBar({tab:"report",screen:"week",state:"",printId});
+  expect(bar("report-print")).toContain('id="report-confirm"');
+  expect(bar("report-reprint")).not.toContain('id="report-confirm"');
+});
+it("같은 기간을 다시 확정해도 앞선 제출본을 열 수 있다", async () => {
+  const {addArchive,periodOptions} = await import("./reportPage");
+  const a = addArchive({}, "month", "2026-10", {html:"old",at:"2026-10-23T09:00:00Z",asOf:"2026-10-22"});
+  const b = addArchive(a,"month","2026-10",{html:"new",at:"2026-10-24T09:00:00Z",asOf:"2026-10-23",confirmed:true});
+  expect(periodOptions("month","2026-10",b).map(o=>o.value)).toContain("2026-10/p/1");
+  expect(b.month?.["2026-10"]?.previous?.[0].html).toBe("old");
+});
+
+it("제출 확정본만 제출 목록에 넣고 이전 인쇄본은 기간 칸에서 연다", async () => {
+  const { confirmedList, periodOptions } = await import("./reportPage");
+  const d = {html:"", at:"2026-01-02T00:00:00Z",asOf:"2026-01-01"};
+  const a = { year: { "2025": d, "2026": { ...d, confirmed:true } }, team: {"@2026-01-01~1": {...d,confirmed:true,team:"가상팀"}} };
+  expect(confirmedList(a).map(x=>x.href).sort()).toEqual(["#report/team/@2026-01-01~1/p", "#report/year/2026/p"]);
+  expect(periodOptions("year","2026",a).map(x=>x.value)).toContain("2025/p");
+});
+
+it("장부가 앞 달로 돌아가도 뒤 달 제출본과 이전 판을 고를 수 있다", async () => {
+  const { periodOptions } = await import("./reportPage");
+  const doc = {html:"a",at:"2026-12-01T01:00:00Z",asOf:"2026-11-30",confirmed:true};
+  const opts = periodOptions("month","2026-10",{month:{"2026-11":{...doc,previous:[doc]}}});
+  expect(opts.filter(o=>o.value.startsWith("2026-11")).map(o=>o.value)).toEqual(["2026-11/p","2026-11/p/1"]);
+});
+
+it("다시 계산한 지급 주는 이 주에 뺀 계획·더한 요청만 보고와 제출 숫자에 반영한다", async () => {
+  const { checkedReport } = await import("./reportPage");
+  const m = makeSample();
+  m.payouts = [100, 200].map((amount, i) => ({...m.payouts[0]!, id: String(i), amount, checked: true, pick: "key" + i, legacyPick: "ref:1"}));
+  const st = { added: new Set(["q2"]) };
+  const old = checkedReport(m, st, { "20261204": { off: ["key0"], add: ["q1"] }, "20261211": { off: [], add: ["q2"] } });
+  expect(weekSnap(old.model, old.st).payTotal).toBe(200 + m.unplannedRequests[0]!.amount);
+  expect(m.payouts.every(p => p.checked)).toBe(true);
+  expect([...st.added]).toEqual(["q2"]);
+  const legacy = checkedReport(m, st, { "20261204": { off: ["ref:1"], add: [] } });
+  expect(weekSnap(legacy.model, legacy.st).payTotal).toBe(0);
+  expect(weekSnap(checkedReport(m, st, {}).model, {added: new Set()}).payTotal).toBe(300);
+});
+
+it("팀 이름의 특수 문자와 밑줄 표기가 같은 제출본으로 섞이지 않는다", async () => {
+  const { teamArchiveKey } = await import("./reportPage");
+  expect(teamArchiveKey("2026-12-01","A/B")).not.toBe(teamArchiveKey("2026-12-01","A_2FB"));
 });

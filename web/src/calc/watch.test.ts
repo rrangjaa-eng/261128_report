@@ -382,3 +382,25 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     });
   });
 });
+
+describe("경영 살핌 기준 월과 전년 거래처", () => {
+  const input = { prevLines: null, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null };
+  it("급여 입력 전이나 과거 달로 조회해도 마지막 급여 월과 감소 경고가 유지된다", () => {
+    const pay = (date: string, code: string) => ({ ...r(date, "80200", "직원급여", 100), nm_emp: "[" + code + "]가상" });
+    const lines = normalizeJournal([pay("20260125", "1"), pay("20260125", "2"), pay("20260225", "1")]).lines;
+    const notes = readWatchNotes({ subsidy: [{ name: "고용지원", start: "202601", until: "20261231", terms: "" }] });
+    for (const to of [1, 2, 3]) {
+      const x = buildWatch({ ...input, lines, notes, to });
+      expect(x.rows.find((q) => q.key === "subsidy")!.flag).toBe("주의");
+      expect(x.detail("subsidy")!.extra![0]!.rows[0]!.cells[6]).toBe(1);
+      expect(x.detail("subsidy")!.how).toContain("2026-02");
+    }
+  });
+  it("작년에만 비용이 있는 거래처도 상세에 남겨 올해와 작년 증감을 대조한다", () => {
+    const fee = (y: string, c: string) => normalizeJournal([r(y + "0110", "83100", "수수료", 100, 0, c)]).lines;
+    const x = buildWatch({ ...input, lines: fee("2026", "1"), prevLines: fee("2025", "2") });
+    expect(x.rows.find((q) => q.key === "cost-trade")).toMatchObject({ now: 1, prev: 1 });
+    expect(x.detail("cost-trade")!.rows.map((q) => q.cells)).toEqual([["거래처1", 100, 0, 100, 1, 100], ["거래처2", 0, 100, -100, 0, null]]);
+    expect(x.detail("cost-monthly")!.rows.map((q) => q.cells[0])).toEqual(["거래처1"]);
+  });
+});

@@ -36,3 +36,7 @@ describe("확장 zip 이름", () => {
     expect(EXT_ZIP_URL).toBe(`/download/${zipFileName(EXPECTED_EXT_VERSION)}`);
   });
 });
+
+it("삭제 대기·인원 집계 수정 전 확장에 업데이트를 안내한다", () => {
+  expect(isOlder("0.11.32", EXPECTED_EXT_VERSION)).toBe(true);
+});

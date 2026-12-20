@@ -10,6 +10,7 @@ import { buildOwn, type OwnData } from "./fromCalc";
 import { esc } from "./format";
 import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
+import { payoutOff } from "../payouts/keys";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { isTransfer, MANUAL_OUT_KEY, readManualOut, TRANSFER_LABEL, type ManualOut } from "../calc/manualout";
 import type { ReportModel } from "./model";
@@ -245,7 +246,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   function applyChecks() {
     if (!data || !checks) return;
     const pd = data.model.fourWeeks.payDate.replace(/-/g, ""), off = checks.off(pd);
-    for (const p of data.model.payouts) p.checked = !(p.pick && off.has(p.pick));
+    for (const p of data.model.payouts) p.checked = !(p.pick && payoutOff(off, p.pick, p.legacyPick));
     st.added = checks.added(pd);
   }
 
@@ -444,7 +445,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const p = data.model.payouts.find((x) => x.id === pay); if (!p) return;
       p.checked = t.checked;
       // 저장하지 못하면(읽기 실패) 체크를 되돌린다(저장된 것처럼 보이지 않게).
-      if (p.pick && checks) void checks.set(pd, "off", p.pick, t.checked).then(() => onChange("payouts"), () => { p.checked = !t.checked; t.checked = !t.checked; draw(true); });
+      const group = p.legacyPick ? { legacy: p.legacyPick, keys: p.legacyKeys ?? [p.pick!] } : undefined;
+      if (p.pick && checks) void checks.set(pd, "off", p.pick, t.checked, group).then(() => onChange("payouts"), () => { p.checked = !t.checked; t.checked = !t.checked; draw(true); });
     } else if (req) {
       if (t.checked) st.added.add(req); else st.added.delete(req);
       if (checks && pd) void checks.set(pd, "add", req, t.checked).then(() => onChange("payouts"), () => { if (t.checked) st.added.delete(req); else st.added.add(req); t.checked = !t.checked; draw(true); });
@@ -521,7 +523,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
-    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, manualOut }),
+    state: () => ({ data, st, checks: checks?.get(), captures: all, minCash, targets: goalsNow(), goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, manualOut }),
     fixes: () => fixes,
     /** 오늘 할 일의 [잇기]·[짝 고르기] 등: 점검 화면과 같은 고르기 창을 바로 연다(제안 2). */
     openFix(kind: FixKind, key: string) { openFix(kind, key); },

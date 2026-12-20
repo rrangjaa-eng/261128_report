@@ -16,6 +16,7 @@ async function load() {
 
 // 저장은 한 번에 하나씩(두 응답이 겹쳐도 앞의 것이 지워지지 않게).
 let queue = Promise.resolve();
+let clearGeneration = 0;
 function save(source, key, rows) {
   const job = queue.then(() => saveNow(source, key, rows));
   queue = job.catch(() => {});   // 한 번 실패해도 다음 저장은 계속된다
@@ -39,6 +40,11 @@ async function saveNow(source, key, rows) {
   const all = await load();
   const s = all[source] || { label: SOURCES[source].label, parts: {} };
   s.parts[key] = { at: new Date().toISOString(), rows };
+  // 통째로 다시 받는 경우처럼 평소 조회로 되찾은 조각도 삭제 목록에서 뺀다.
+  if (s.removed && Object.hasOwn(s.removed, key)) {
+    delete s.removed[key];
+    if (!Object.keys(s.removed).length) delete s.removed;
+  }
   all[source] = s;
   await chrome.storage.local.set({ [STORE]: all, [REV]: Date.now() });
 }
@@ -59,7 +65,10 @@ function replaceSources(bySource) {
   return job;                     // 실패는 부른 단계가 알도록 그대로 돌려준다
 }
 
-const collector = makeCollector({ replaceSources });
+const collector = makeCollector({ replaceSources: (bySource) => {
+  if (collector.status().stopping) throw new Error("수집 중단");
+  return replaceSources(bySource);
+} });
 
 // 기억한 위하고 회사 번호는 메모리에 두고(시작 때 읽고, 바뀌면 고침) 받은 응답을 예전처럼 바로 넘긴다.
 // 저장소를 읽고 넘기면 늦어져, 「지금 모으기」가 달마다 기다리는 응답(자금계획 등)을 놓칠 수 있다.
@@ -92,8 +101,10 @@ function onCaptured(m, sender, reply) {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   // 위하고 회사 확인(0.11.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「지금 모으기」든 평소 조회든 버린다.
   if (m?.type === "captured" && sender.tab) {
-    if (cnoReady) { cnoReady.then(() => onCaptured(m, sender, reply)); return true; }   // 깨어난 직후 첫 응답만 읽기를 기다린다
-    if (cnoError) { readCno().then(() => onCaptured(m, sender, reply)); return true; }   // 전에 못 읽었으면 다시 읽고 본다
+    const generation = clearGeneration;
+    const capture = () => generation === clearGeneration ? onCaptured(m, sender, reply) : reply({ ok: false, skipped: "자료 지움" });
+    if (cnoReady) { cnoReady.then(capture); return true; }   // 깨어난 직후 첫 응답만 읽기를 기다린다
+    if (cnoError) { readCno().then(capture); return true; }   // 전에 못 읽었으면 다시 읽고 본다
     return onCaptured(m, sender, reply);
   }
   if (m?.type === "company") { chrome.storage.local.get(COMPANY_KEY).then((v) => reply({ cno: v[COMPANY_KEY] || "" }), (e) => reply({ error: String(e?.message || e) })); return true; }
@@ -101,7 +112,15 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "cardStep" && sender.tab) { collector.cardStep(sender.tab.id, m.t); return false; }
   if (m?.type === "isCollectTab") { reply({ yes: !!(sender.tab && collector.isCollectTab(sender.tab.id)) }); return false; }
   if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }
-  if (m?.type === "clear") { chrome.storage.local.remove(STORE).then(() => chrome.storage.local.set({ [REV]: Date.now() })).then(() => reply({ ok: true })); return true; }
+  if (m?.type === "clear") {
+    clearGeneration++;
+    collector.stop();
+    // 저장 중이던 작업이 끝난 뒤 자료와 변경 번호를 한 번에 바꾼다.
+    const job = queue.then(() => chrome.storage.local.set({ [STORE]: {}, [REV]: Date.now() }));
+    queue = job.catch(() => {});
+    job.then(() => reply({ ok: true }), e => reply({ ok: false, error: saveFailed(e) }));
+    return true;
+  }
   return false;
 });
 
@@ -111,7 +130,8 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "getAll") { load().then((all) => reply({ ok: true, captures: all })); return true; }
   // 기억한 회사 번호를 못 읽으면 응답을 받지 않으므로 모으기도 시작하지 않고 까닭을 답한다(단계마다 시간 초과로 끝나지 않게, 사후 검토 2026-12-17).
   if (m?.type === "collect") {
-    readCno().then(() => reply(cnoError ? { ok: false, error: cnoNote() } : { ok: true, started: collector.start(m.only) }));
+    const generation = clearGeneration;
+    readCno().then(() => reply(generation !== clearGeneration ? { ok: false, error: "자료 지움" } : cnoError ? { ok: false, error: cnoNote() } : { ok: true, started: collector.start(m.only) }));
     return true;
   }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.

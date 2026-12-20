@@ -73,3 +73,25 @@ describe("백업에서 되살리기", () => {
     expect(Object.keys(await store.loadUploads())).toEqual(["old"]);
   });
 });
+
+import { localExtras } from "./saved";
+import { repeats } from "../transfer/history";
+import { readBackup } from "./format";
+it("수동 백업 파일을 빈 브라우저에 복원하면 수정 시각과 이체 중복 경고가 남는다", async () => {
+  const backend = memoryBackend();
+  const ask: Ask = async () => ({ ok: true, value: { ok: true, captures: ext } });
+  const at = now.toISOString(), item = { sig: "s", tradeName: "예시", amount: 1 };
+  const savedAt = { "s:minCash": { at } };
+  await backend.set("savedAt", savedAt);
+  await backend.set("transferLog", [{ madeAt: at, payDate: "20261130", file: "예시", items: [item] }]);
+  const file = await collectBackup({ backend, now, ask, store: makeStore(backend), settings: { minCash: 1 } });
+  const read = readBackup(JSON.stringify(file));
+  if (!read.ok) throw Error(read.error);
+  const dest = memoryBackend();
+  await restoreBackup(read.backup, { ask, store: makeStore(dest), backend: dest });
+  const restored = await localExtras(dest);
+  expect(restored.savedAt).toEqual(savedAt);
+  const pick = { ...item, id: "s", key: "s", date: "20261130", tradeCode: "x", itemName: "예시" };
+  const line = { picks: [pick], bank: "", bankName: "", number: "", holder: "", amount: 1, tradeCode: "x", tradeName: "예시", key: "x" };
+  expect(repeats(restored.transferLog, [line], at)).toHaveLength(1);
+});

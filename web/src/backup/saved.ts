@@ -5,7 +5,8 @@
 //     2026-12-02 사용자 결정: 다르면 칸마다 더 최근에 바꾼 쪽이 이긴다(savedAt.ts 의 시각). 지운 칸도 시각이 있어 되살아나지 않는다.
 //     한쪽에 시각이 없으면(예전 자료) 예전 방식: 이 브라우저 값이 있으면 그대로, 없으면 클라우드 값으로 채운다.
 //  ② 「엑셀 올리기·백업」에서 지난 기록 시점을 골라 같은 규칙으로 더한다.
-import type { Backend } from "../localstore";
+import { changeStored, type Backend } from "../localstore";
+import { keepSubmissions } from "../../../server/submissions.mjs";
 import { FIXES_KEY, FIX_KINDS, FIX_NAMES, isFixKind, readFixes } from "../calc/fixes";
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
@@ -32,7 +33,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** 칸 묶음 하나를 합친다. 바꾼 칸 수를 돌려주고, times 에 이긴 쪽 시각을 옮겨 적는다. */
 function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknown>, prefix: string, lt: SavedAt, ct: SavedAt, times: SavedAt, restoreAt?: string): number {
   let n = 0;
-  for (const k of new Set([...Object.keys(local), ...Object.keys(cloud)])) {
+  // 값이 양쪽 모두 비어도 새 기기가 삭제 시각을 기억해야 예전 값이 되살아나지 않는다.
+  const deleted = restoreAt ? [] : Object.keys(ct).filter(p => ct[p].del && p.startsWith(prefix)).map(p => p.slice(prefix.length));
+  for (const k of new Set([...Object.keys(local), ...Object.keys(cloud), ...deleted])) {
     const lv = cell(local, k), cv = cell(cloud, k), ls = lt[prefix + k], cs = ct[prefix + k];
     if (restoreAt) {   // 되살리기: 지금 값이 없거나 지운 칸만 옛 값으로 채우고 지금 시각을 찍는다
       if (lv === undefined && cv !== undefined) { local[k] = cv; times[prefix + k] = { at: restoreAt }; n++; }
@@ -50,53 +53,73 @@ function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknow
 /** restore: 「직접 정한 값 되살리기」. 지금 값이 있는 칸은 건드리지 않고, 없거나 지운 칸만 옛 값으로 채워 지금 시각을 찍는다. */
 export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: boolean; now?: Date } = {}): Promise<MergeResult> {
   const ra = opt.restore ? (opt.now ?? new Date()).toISOString() : undefined;
+  const keys = [SAVED_AT_KEY, FIXES_KEY, EDITS_KEY, TRANSFER_KEY, ...Object.keys(SETTINGS_KEYS)];
   const out: MergeResult = { fixes: 0, settings: [], edits: 0, transfers: 0 };
-  // 이 브라우저 값을 모두 먼저 읽는다. 하나라도 못 읽으면 아무것도 쓰지 않고 멈춘다(빈 값 위에 클라우드 값만 쓰면 이 브라우저 값이 지워진다).
-  const lt = readSavedAt(await b.get(SAVED_AT_KEY)), ct = readSavedAt(v.savedAt);
-  const fixesRaw = await b.get(FIXES_KEY);
-  const settingsRaw = new Map<SettingKey, unknown>();
-  for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) settingsRaw.set(k, await b.get(k));
-  const editsRaw = await b.get(EDITS_KEY);
-  const logs = await readLog(b);
-  const times: SavedAt = { ...lt };
+  // 비교 중 다른 탭이 추가한 지급·제출 기록을 덮지 않도록 읽기와 쓰기를 묶는다.
+  await changeStored(b, keys, old => {
+    const next = new Map<string, unknown>();
+    const lt = readSavedAt(old.get(SAVED_AT_KEY)), ct = readSavedAt(v.savedAt);
+    const fixesRaw = old.get(FIXES_KEY), editsRaw = old.get(EDITS_KEY);
+    const logs = readLogs(old.get(TRANSFER_KEY));
+    const times: SavedAt = { ...lt };
 
-  // 점검에서 직접 정한 것: 종류마다 건별로
-  const cur = readFixes(fixesRaw), add = readFixes(v.checkFixes);
-  let fixN = 0;
-  for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times, ra);
-  if (fixN) await b.set(FIXES_KEY, cur);
-  out.fixes = fixN;
+    // 점검에서 직접 정한 것: 종류마다 건별로
+    const cur = readFixes(fixesRaw), add = readFixes(v.checkFixes);
+    let fixN = 0;
+    for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times, ra);
+    if (fixN) next.set(FIXES_KEY, cur);
+    out.fixes = fixN;
 
-  // 설정: 열쇠마다. 객체인 설정은 안쪽 칸마다.
-  for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
-    const lraw = settingsRaw.get(k);
-    const lv = emptyValue(lraw) ? undefined : lraw;
-    const craw = Object.hasOwn(v.settings, k) ? v.settings[k] : undefined;
-    const cv = emptyValue(craw) ? undefined : craw;
-    let changed = false;
-    if (objectMode(lv, cv)) {
-      const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
-      if (mergeCells(obj, isObj(cv) ? cv : {}, `s:${k}/`, lt, ct, times, ra)) { await b.set(k, obj); changed = true; }
-    } else if (ra) {
-      if (lv === undefined && cv !== undefined) { await b.set(k, cv); times[`s:${k}`] = { at: ra }; changed = true; }
-    } else if (pickSide(lv, lt[`s:${k}`], cv, ct[`s:${k}`]) === "cloud") {
-      const cs = ct[`s:${k}`];
-      if (!same(lv, cv)) { await b.set(k, cv ?? null); changed = true; }
-      if (cs) times[`s:${k}`] = cs; else delete times[`s:${k}`];
+    // 설정: 열쇠마다. 객체인 설정은 안쪽 칸마다.
+    for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
+      const lraw = old.get(k);
+      const lv = emptyValue(lraw) ? undefined : lraw;
+      const craw = Object.hasOwn(v.settings, k) ? v.settings[k] : undefined;
+      const cv = emptyValue(craw) ? undefined : craw;
+      let changed = false;
+      const prefix = `s:${k}/`;
+      if (objectMode(lv, cv) || (lv === undefined && cv === undefined && Object.keys(ct).some(p => p.startsWith(prefix) && ct[p].del))) {
+        const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
+        if (mergeCells(obj, isObj(cv) ? cv : {}, `s:${k}/`, lt, ct, times, ra)) { next.set(k, obj); changed = true; }
+      } else if (ra) {
+        if (lv === undefined && cv !== undefined) { next.set(k, cv); times[`s:${k}`] = { at: ra }; changed = true; }
+      } else if (pickSide(lv, lt[`s:${k}`], cv, ct[`s:${k}`]) === "cloud") {
+        const cs = ct[`s:${k}`];
+        if (!same(lv, cv)) { next.set(k, cv ?? null); changed = true; }
+        if (cs) times[`s:${k}`] = cs; else delete times[`s:${k}`];
+      }
+      if (changed) out.settings.push(SETTINGS_KEYS[k]);
     }
-    if (changed) out.settings.push(SETTINGS_KEYS[k]);
-  }
 
-  // 대표 보고 고친 값: 칸마다
-  const ce = readEdits(editsRaw) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
-  out.edits = mergeCells(ce, ae, "e:", lt, ct, times, ra);
-  if (out.edits) await b.set(EDITS_KEY, ce);
+    // 대표 보고 고친 값: 칸마다
+    const ce = readEdits(editsRaw) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
+    out.edits = mergeCells(ce, ae, "e:", lt, ct, times, ra);
+    if (out.edits) next.set(EDITS_KEY, ce);
 
-  // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합
-  const { merged, added } = mergeLogs(logs, readLogs(v.transferLog));
-  if (added) { await b.set(TRANSFER_KEY, merged); out.transfers = added; }
+    // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합
+    const { merged, added } = mergeLogs(logs, readLogs(v.transferLog));
+    if (added) { next.set(TRANSFER_KEY, merged); out.transfers = added; }
 
-  if (!same(times, lt)) await b.set(SAVED_AT_KEY, times);
+    if (!same(times, lt)) next.set(SAVED_AT_KEY, times);
+
+    // 같은 화면에서 다른 기간을 각각 확정한 경우에도 두 기기의 제출본을 보존한다.
+    if (!ra) {
+      const fields = ["reportArchive", "reportHistory"] as const;
+      const local = Object.fromEntries(fields.map(k => [k, old.get(k)]));
+      const base = Object.fromEntries(fields.map(k => [k, next.has(k) ? next.get(k) : old.get(k)]));
+      const joined = keepSubmissions(keepSubmissions(base, local), v.settings);
+      for (const k of fields) {
+        if (!same(joined[k], local[k])) {
+          next.set(k, joined[k]);
+          if (!out.settings.includes(SETTINGS_KEYS[k])) out.settings.push(SETTINGS_KEYS[k]);
+        } else {
+          next.delete(k);
+          out.settings = out.settings.filter(label => label !== SETTINGS_KEYS[k]);
+        }
+      }
+    }
+    return next;
+  });
   return out;
 }
 

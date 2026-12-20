@@ -23,6 +23,7 @@ import { isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, proj
 import type { Captures } from "../localstore";
 import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
 import { factsFrom } from "../worklog/facts";
+import { payoutOff } from "../payouts/keys";
 import { readPayoutChecks } from "../payouts/checks";
 import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
@@ -439,9 +440,9 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   // 금요일 출금 체크: 본인 확인표(대표 보고)와 지급(대량이체)이 같은 줄을 같은 체크로 본다.
   const pc = readPayoutChecks(opts.payoutChecks), pd = m.fourWeeks.payDate.replace(/-/g, ""), off = new Set(pc[pd]?.off ?? []);
   // 직접 넣은 출금(manual)은 자금계획에 없어 대량이체에도 없다.
-  const ownOn = m.payouts.filter((p) => !p.manual && !(p.pick && off.has(p.pick))).map((p) => `${p.pick}|${p.amount}`).sort();
+  const ownOn = m.payouts.filter((p) => !p.manual && !(p.pick && payoutOff(off, p.pick, p.legacyPick))).map((p) => `${p.pick}|${p.amount}`).sort();
   const tr = payoutsOn(withPlanDirection(all).wehago_plan_detail?.parts ?? {}, pd).picks;
-  const trOn = tr.filter((p) => !off.has(p.key)).map((p) => `${p.key}|${p.amount}`).sort();
+  const trOn = tr.filter((p) => !payoutOff(off, p.key, p.legacy)).map((p) => `${p.key}|${p.amount}`).sort();
   ok(L, "금요일 출금: 본인 확인표 = 지급(대량이체) 같은 행·같은 체크", JSON.stringify(ownOn) === JSON.stringify(trOn), `${pd} 본인 확인표 ${cnt(ownOn.length)}건, 지급 ${cnt(trOn.length)}건, 제외 행 ${cnt(off.size)}건`);
   ok(L, "업무일지 지급요청 날짜 = 계산에 사용하는 날짜(직접 입력한 날짜 포함)", wrong.length === 0, wrong.length ? `다른 요청 ${wrong.join(", ")}` : `직접 입력한 날짜 ${cnt(Object.keys(fixes.payDates).length)}건`);
 }

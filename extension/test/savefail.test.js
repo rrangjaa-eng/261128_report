@@ -64,3 +64,31 @@ describe("기억한 위하고 회사 번호를 못 읽으면", () => {
     expect(r.error).toContain("회사 번호를 읽지 못해");
   });
 });
+
+it("저장 대기 중 지우기를 눌러도 먼저 받은 자료가 되살아나지 않는다", async () => {
+  let release, started;
+  const wait = new Promise(r => { release = r; }), begun = new Promise(r => { started = r; });
+  const state = { captures: { old: {} } };
+  const { send } = await boot(async (v) => Object.assign(state, v), async k => {
+    const value = structuredClone(state);
+    if (k === "captures") { started(); await wait; }
+    return value;
+  });
+  chrome.storage.local.remove = async k => { delete state[k]; };
+  const saving = send(msg);
+  await begun;
+  const clearing = send({ type: "clear" });
+  await new Promise(r => setTimeout(r, 0));
+  release();
+  await saving;
+  expect(await clearing).toEqual({ ok: true });
+  expect(Object.keys(state.captures ?? {})).toEqual([]);
+});
+
+it("평소 조회로 다시 받은 조각은 옛 삭제 표시를 없애고 다른 삭제 표시는 남긴다", async () => {
+  const state = { captures: { wehago_journal: { label: "분개장", parts: {}, removed: { k: "old", b: "other" } } } };
+  const { send } = await boot(async (v) => Object.assign(state, v), async () => structuredClone(state));
+  expect(await send(msg)).toEqual({ ok: true });
+  expect(state.captures.wehago_journal.parts.k.rows).toEqual(msg.rows);
+  expect(state.captures.wehago_journal.removed).toEqual({ b: "other" });
+});

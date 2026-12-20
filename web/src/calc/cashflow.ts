@@ -178,10 +178,15 @@ export interface LoanResult {
 export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, to: string): LoanResult {
   const res: LoanResult = { events: [], matches: [], notModeled: [], unreadable: [] };
   const used = new Set<string>();
-  loans.forEach((r, i) => {
+  // 같은 차입처·금액에서는 먼저 만기인 건에 가장 이른 유효 계획부터 배정한다.
+  // 뒤 만기일수록 31일 구간의 양 끝이 모두 뒤로 가므로, 뒤에서만 쓸 수 있는 계획을 남긴다.
+  const payments = plan.filter((p) => p.direction === "out" && p.date > from && p.date <= to)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const ordered = loans.map((r, i) => ({ r, i, due: normDate(r.da_expire) }))
+    .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? ""));
+  ordered.forEach(({ r, i, due }) => {
     const loanId = `loan:${i}`;
     const amount = parseAmount(r.mn_janac);
-    const due = normDate(r.da_expire);
     if (amount === null) { res.unreadable.push({ row: r, reason: `잔액을 읽을 수 없음: ${str(r.mn_janac)}` }); return; }
     if (!due) { res.unreadable.push({ row: r, reason: `만기를 읽을 수 없음: ${str(r.da_expire)}` }); return; }
     if (due > to || amount <= 0) return;
@@ -189,8 +194,9 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
     // 만기가 지났는데 잔액이 남음: 연장됐는지 자료가 늦은지 몰라 넣지 않고 보여만 준다.
     if (due <= from) { res.notModeled.push({ loanId, tradeName, amount, due, type: `만기 지남(${type})` }); return; }
     if (!type.includes("일시")) { res.notModeled.push({ loanId, tradeName, amount, due, type }); return; }
-    const hit = plan.find((p) => p.direction === "out" && !used.has(p.id) && p.amount === amount
-      && p.date > from && p.date <= to && !!tradeKey(r.cd_trade) && tradeKey(p.tradeCode) === tradeKey(r.cd_trade) && Math.abs(daysBetween(due, p.date)) <= 31);
+    const trade = tradeKey(r.cd_trade);
+    const hit = trade && payments.find((p) => !used.has(p.id) && p.amount === amount
+      && tradeKey(p.tradeCode) === trade && Math.abs(daysBetween(due, p.date)) <= 31);
     if (hit) {
       used.add(hit.id);
       res.matches.push({ loanId, tradeName, amount, due, status: "inPlan", planId: hit.id });

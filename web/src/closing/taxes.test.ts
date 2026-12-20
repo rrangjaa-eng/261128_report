@@ -82,3 +82,26 @@ describe("세금 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
     expect(buildTaxes(caps, "20261130", corp, emptyFixes())).not.toBe(a);
   });
 });
+
+describe("세금 납부 경계일과 절사", () => {
+  const book = (date: string, amount = 200) => ({ wehago_journal: { label: "", parts: { a: { at: "x", rows: [
+    j("20260102", "1", "25500", 0, amount), j("20260102", "1", "10800", amount, 0),
+    j("20260331", "2", "13500", 100, 0), j("20260331", "2", "25300", 0, 100),
+    j(date, "3", "10800", 100, 0), j(date, "3", "41200", 0, 100),
+  ] } } } });
+  it.each([["20260426","납부 전"], ["20260427","오늘 납부"], ["20260428","납부 전표 없음"]])("부가세 기한 %s", (today, state) => {
+    const m = buildTaxes(book(today), today)!;
+    expect(m.vat[0]!.state).toBe(state);
+    expect(m.advice.some((x) => x.text.includes("지났는데"))).toBe(today === "20260428");
+  });
+  it.each([[90,"환급"], [100,"납부액 없음"], [101,"납부액 없음"], [110,"납부 전"]] as const)("부가세 경계 %i", (v, state) =>
+    expect(buildTaxes(book("20260331", v), "20260331")!.vat[0]!.state).toBe(state));
+  it("기한 당일 미납만 남긴다", () => {
+    const corp = { id: "tax:corp:interim:2026", date: "20260831", direction: "out" as const, paid: false, amount: 5000000, label: "중간예납" };
+    for (const paid of [false, true]) {
+      const m = buildTaxes(book(corp.date), corp.date, [{ ...corp, paid }])!;
+      expect(m.due.find(x => x.id === corp.id)?.state).toBe(paid ? undefined : "오늘 납부");
+      expect(m.soon.amount).toBe(paid ? 0 : corp.amount);
+    }
+  });
+});

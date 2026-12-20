@@ -159,7 +159,8 @@ export function buildWatch(i: WatchInput): Watch {
   const everyMonth = (x: { used: number }) => x.used === nMonths;
   // 거래처 코드 없는 줄(급여·감가상각 등)은 표에 한 줄로 두되 「곳」 수와 「매달 나간 거래처」에서는 뺀다(해지·재협상할 거래처가 아님).
   const trades = costWhy(i.lines, i.prevLines, { ...p, code: null }, "trade").map((t) => ({ ...t, used: usedMonths(t.months) }));
-  const active = trades.filter((t) => t.now !== 0).sort((a, b) => b.now - a.now);
+  trades.sort((a, b) => b.now - a.now);
+  const active = trades.filter((t) => t.now !== 0);
   const named = (t: { key: string }) => hasTradeCode(t.key);   // 거래처 수 세기 한 기준(keys.ts, 숫자 코드만)
   const monthly = active.filter((t) => named(t) && everyMonth(t));
   const fv = costFixedVar(pair, save.salesNow), fixed = fv[0]!, be = i.breakeven;
@@ -185,9 +186,11 @@ export function buildWatch(i: WatchInput): Watch {
   const subsidyBy = (lines: JournalLine[], y: string) => nonopBy(lines, y, "영업외수익", "subsidy");
   const subNow = subsidyBy(i.lines, i.year), subPrev = pair.prev && i.prevLines ? subsidyBy(i.prevLines, py) : null;
   const subSum = (m: Map<string, number> | null) => (m ? [...m.values()].reduce((a, b) => a + b, 0) : null);
-  const endYm = ymd(i.year, i.to, "").slice(0, 6);   // 「지금 직원 수」 = 고른 기간 끝 달
+  const endYm = ymd(i.year, i.to, "").slice(0, 6);   // 남은 연차는 고른 기간 끝 달 급여로 계산
+  const latestPay = sp.lastMonth();
+  const latestHeads = latestPay ? sp.heads(latestPay) : null;
   const subNotes = i.notes.subsidy.map((n, k) => {
-    const left = n.until ? daysBetween(i.today, n.until) : null, a = n.start ? sp.heads(n.start) : null, b = sp.heads(endYm);
+    const left = n.until ? daysBetween(i.today, n.until) : null, a = n.start ? sp.heads(n.start) : null, b = latestHeads;
     return { key: String(k), cells: [n.name, n.start ? `${n.start.slice(0, 4)}-${n.start.slice(4)}` : null, n.until ? toIso(n.until) : null, left, n.terms, a, b],
       flag: left !== null && left >= 0 && a !== null && b !== null && b < a ? "주의" as const : null };
   });
@@ -326,7 +329,7 @@ export function buildWatch(i: WatchInput): Watch {
       notes: [{ kind: "subsidy" }],
       extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes }],
       how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(인건비 추세와 같음). `
-        + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 고른 기간 끝 달(모르면 비움). 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
+        + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 마지막으로 급여를 받은 달(${latestPay ? latestPay.slice(0, 4) + "-" + latestPay.slice(4) : "급여 자료 없음"})의 인원. 모르면 비움. 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
         + (subPrev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
@@ -489,9 +492,9 @@ export function buildWatch(i: WatchInput): Watch {
     }),
     "cost-trade": () => ({
       cols: [col("거래처", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("쓴 달", "달"), col("달 평균", "원")],
-      rows: active.map((t) => ({ key: t.key, cells: [t.name, t.now, t.prev, t.diff, t.used, t.used ? Math.round(t.now / t.used) : null], flag: null })),
+      rows: trades.map((t) => ({ key: t.key, cells: [t.name, t.now, t.prev, t.diff, t.used, t.used ? Math.round(t.now / t.used) : null], flag: null })),
       how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(아낄 곳과 같은 비용)을 거래처 코드로 나눔(코드 앞 0 무시, 코드 없는 줄은 「거래처 코드 없음」 한 줄). `
-        + `쓴 달 = 그 거래처 비용이 0보다 큰 달 수, 달 평균 = 올해 ÷ 쓴 달. 거래처 코드 없는 줄은 「곳」 수에서 뺌. ` + (save.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+        + `작년에만 비용이 있던 거래처도 함께 표시. 쓴 달 = 그 거래처 비용이 0보다 큰 달 수, 달 평균 = 올해 ÷ 쓴 달. 거래처 코드 없는 줄은 「곳」 수에서 뺌. ` + (save.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
     "cost-monthly": () => ({
       cols: [col("거래처", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("달 평균", "원"), col("작년 같은 기간", "원")],

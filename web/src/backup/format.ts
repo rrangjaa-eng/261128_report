@@ -8,6 +8,7 @@ import { readSavedAt, type SavedAt } from "./savedAt";
 import { readLogs, type LogEntry } from "../transfer/history";
 import { seoulStamp } from "../calc/util";
 import { cnt } from "../calc/money";
+import { normDate } from "../../../server/ymd.mjs";
 import { isObj } from "../../../server/worklog.mjs";
 
 export const BACKUP_KIND = "report-261128-backup";
@@ -61,7 +62,7 @@ export function readBackup(text: string): ReadResult {
   if (!isObj(j)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다." };
   if (j.kind !== BACKUP_KIND) return { ok: false, error: "이 사이트의 백업 파일이 아닙니다." };
   if (j.version !== BACKUP_VERSION) return { ok: false, error: `모르는 백업 판(${String(j.version)})입니다.` };
-  if (typeof j.madeAt !== "string") return { ok: false, error: "백업 파일 모양이 맞지 않습니다(만든 때)." };
+  if (typeof j.madeAt !== "string" || !normDate(j.madeAt.slice(0, 10)) || !Number.isFinite(Date.parse(j.madeAt))) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(만든 때)." };
   if (!goodCaptures(j.extension)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(확장 자료)." };
   if (!goodCaptures(j.uploads)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(올린 파일 자료)." };
   const badExt = Object.keys(j.extension).find((k) => !Object.hasOwn(ALL_SOURCES, k));
@@ -87,5 +88,7 @@ export function describeBackup(b: Backup): string[] {
   const line = (where: string, c: Captures) => Object.values(c).map((x) =>
     `${where}: ${x.label} ${cnt(Object.values(x.parts).reduce((n, p) => n + p.rows.length, 0))}행`);
   const lines = [...line("확장", b.extension), ...line("올린 파일", b.uploads)];
+  if (b.transferLog?.length) lines.push(`이체 파일 기록 ${cnt(b.transferLog.length)}건(기존 기록과 합침)`);
+  if (b.savedAt) lines.push("직접 정한 값의 변경 시각 포함");
   return lines.length ? lines : ["(자료 없음)"];
 }

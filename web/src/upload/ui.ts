@@ -20,8 +20,8 @@ export async function uploadFiles(files: FileLike[], store: Store, read: Reader 
   for (const f of files) {
     try {
       const { kind, rows } = parseSheets(await read(await f.arrayBuffer(), f.name), f.name);
-      const prev = (await store.loadUploads())[kind];
-      await store.saveUpload(kind, mergeUpload(prev, kind, f.name, rows, now()));
+      const at = now();
+      await store.saveUpload(kind, prev => mergeUpload(prev, kind, f.name, rows, at));
       lines.push(`${f.name}: ${KINDS[kind].short} ${cnt(rows.length)}행 저장`);
     } catch (e) {
       lines.push(e instanceof UploadError ? e.message : `${f.name}: 읽지 못했습니다 (${e instanceof Error ? e.message : String(e)})`);

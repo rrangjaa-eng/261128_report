@@ -92,7 +92,7 @@ const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(
   // 팀 목표가 바뀌면 결산이 올해 전망(목표 합)을 다시 세므로, 이 칸이 먼저 쓴 옛 전망이면 한 번 더 그린다(대표 연간·팀장 보고가 옛 목표로 남지 않게).
   void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.show(own.state().captures).catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); drawReportList(); } return pushForecast(); });
   void saveCloudAgain(); }, payChecks,
-  () => (closingModel?.schedule ?? []).filter((x) => !x.paid), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
+  () => (closingModel?.schedule ?? []).filter((x) => !x.paid && !x.overdue), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!, logScrim = document.getElementById("log-scrim")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
@@ -453,8 +453,11 @@ async function showOverview(extensionOk = true) {
 let lastAll: Captures | null = null;
 /** 올린 엑셀 분개장을 계산에 쓴 달(확장 것보다 늦게 받은 달만, 사용자 카드 2026-12-11). */
 function excelNotes(c: Captures | null): Record<string, string> {
-  const ms = c ? journalWithExcel(c.wehago_journal, c.upload_journal).months : [];
-  return ms.length ? { upload_journal: `계산에 씀: ${ms.map((m) => `${m.slice(0, 4)}년 ${+m.slice(4)}월`).join(", ")}` } : {};
+  if (!c) return {};
+  const { months, issues } = journalWithExcel(c.wehago_journal, c.upload_journal);
+  const notes = [...issues];
+  if (months.length) notes.push(`계산에 씀: ${months.map(m => `${m.slice(0, 4)}년 ${+m.slice(4)}월`).join(", ")}`);
+  return notes.length ? { upload_journal: notes.join(" · ") } : {};
 }
 let summaries: Summary[] = [];
 let lastIntegrity: ReturnType<typeof integrityOf> = null;
@@ -731,10 +734,10 @@ async function start() {
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
     void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
   });
-  mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
+  mountBackup($("backup"), { backend, ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
-    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } } });
+    saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   extVersion = ping.ok ? ping.value?.version ?? "" : "";

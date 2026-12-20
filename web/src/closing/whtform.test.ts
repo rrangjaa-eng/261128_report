@@ -106,3 +106,20 @@ describe("원천세 신고서에 적을 숫자", () => {
     expect(m3.other.tax).toBe(0);
   });
 });
+
+it("월별로 총지급액 열이 달라도 각 달의 열을 사용하고 미확인 인원은 반기 내내 모름", () => {
+  const f = buildWhtForm({ wehago_biz_income: { label: "", parts: part([
+    { ym: "202607", 건수: 1, 인원: 1, am_pay: 100 }, { ym: "202608", 건수: 1, 인원: null, 인원기준: "미확인", am_jigub: 200 },
+  ]) } }, lines, "20260831", payees);
+  expect(f.halves[0]!.biz).toMatchObject({ people: null, pay: 300 });
+  expect(f.unknown.join(" ")).toContain("202608");
+  expect(renderWhtForm(f)).toContain("인원");
+});
+
+it("누락된 열·기존 확장의 0명 자료를 합계에서 0으로 채우지 않는다", () => {
+  const f = buildWhtForm({ wehago_other_income: { label: "", parts: part([
+    { ym: "202607", 건수: 1, 인원: 1, am_pay: 100 }, { ym: "202608", 건수: 1, 인원: 0, 인원기준: "소득자", am_unknown: 200 },
+  ]) } }, lines, "20260831", payees);
+  expect(f.halves[0]!.other).toMatchObject({ people: null, pay: null });
+  expect(f.unknown.join(" ")).toContain("am_unknown");
+});

@@ -34,6 +34,11 @@
 .pay-tabs { flex-wrap: nowrap; align-items: center; }
 .pay-tabs > button.warn { color: var(--warn); }
 .pay-tabs .pay-make { margin: 0 0 0 auto; min-height: 40px; padding: 0 18px; }
+/* 좁은 화면에서도 지급 대상 확인 후 파일 만들기 단추가 잘리지 않게 한다. */
+@media (max-width: 860px) {
+  .transfer .pay-tabs { flex-wrap: wrap; height: auto; }
+  .transfer .pay-tabs .pay-make { margin-top: 0; }
+}
 .pay-saved-head { justify-content: space-between; align-items: center; margin: 0 0 6px; }
 .pay-done { margin: 0 0 6px; }
 /* 이번 파일에서 뺀 줄: 흐리게(색은 그대로, 글자 대비만 낮춤 없이 취소선) */

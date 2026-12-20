@@ -181,6 +181,13 @@ function priorHtml(m: ClosingModel) {
 /** 납부 일정(자금 예상 출금에 같이 들어감). */
 function scheduleHtml(m: ClosingModel) {
   if (!m.schedule.length && !m.paidTax.length) return "";
+  const status = (x: ClosingModel["schedule"][number]) => {
+    if (x.direction === "in") return "환급 예정";
+    if (x.paid && !x.manual) return "납부 완료";
+    const label = x.manual ? "납부 완료(직접 확인)" : x.overdue ? "납부 확인 필요" : "납부 예정";
+    const action = x.manual ? "확인 취소" : "납부했음";
+    return `${label} <button type="button" class="tool-btn" data-tax-confirm="${esc(x.id)}" aria-label="${esc(x.label)} ${action}">${action}</button>`;
+  };
   const paidRows = m.paidTax.map((x) => {
     const diff = x.expected === null ? null : x.amount - x.expected;
     const state = diff === null ? "견줄 값 없음" : Math.abs(diff) <= 10 ? "맞음" : "차이";
@@ -191,7 +198,8 @@ function scheduleHtml(m: ClosingModel) {
 <table><thead><tr><th>납부일</th><th>세금</th><th class="n">실제 납부</th><th class="n">신고서로 계산</th><th>상태</th></tr></thead><tbody>${paidRows}</tbody></table>
 ${m.paidTax.some((x) => x.expected === null) ? `<p class="meta">아래 「작년 신고서」에 총부담세액·기납부세액·지방소득세를 입력하면 비교합니다.</p>` : ""}` : "";
   return `<h3 id="c-schedule">납부 일정</h3>${m.schedule.length ? `<table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
-    `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${wonT(x.amount, "모름")}</td><td class="d">${x.direction === "in" ? "환급 예정" : x.paid ? "납부 완료" : "납부 예정"}</td></tr>`).join("")}</tbody></table>
+    `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${wonT(x.amount, "모름")}</td><td class="d">${status(x)}</td></tr>`).join("")}</tbody></table>
+<p class="meta" role="status" data-tax-msg>실제 납부한 금액을 확인한 뒤 「납부했음」을 누르세요. 기한이 지났더라도 납부 전표나 직접 확인이 없으면 「납부 확인 필요」로 표시하고 예상 출금에서는 뺍니다.</p>
 <p class="meta">납부 예정 세금은 자금 예상의 예상 출금에 들어갑니다.${m.schedule.some((x) => x.direction === "in") ? " 환급은 받는 날을 몰라 자금 예상에 넣지 않습니다." : ""} 중간예납은 ${wonT(interimMin(m.st.year))} 미만이면 없습니다. 기한이 휴일이면 다음 영업일까지입니다.</p>` : ""}
 ${paid}`;
 }

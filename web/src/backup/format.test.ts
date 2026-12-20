@@ -97,3 +97,8 @@ describe("백업 허용 목록(확장 자료)", () => {
     if (!r.ok) expect(r.error).toContain("wehago_unknown");
   });
 });
+
+it.each(["invalid", "2026-02-29T00:00:00.000Z"])("만든 시각이 잘못된 파일은 읽기 오류로 돌려준다 (%s)", (madeAt) => {
+  const b = { ...makeBackup({ extension: ext, uploads: up, now }), madeAt };
+  expect(readBackup(JSON.stringify(b))).toMatchObject({ ok: false });
+});

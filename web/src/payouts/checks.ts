@@ -1,6 +1,6 @@
 // 금요일 출금 체크 한 곳(사용자 2026-12-01: 값이 바뀌면 다른 화면도 같이 바뀌어야).
 // 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다. 지급일(YYYYMMDD)마다 「뺀 자금계획 줄」과 「더한 지급 요청」만 저장한다(기본은 자금계획 줄 모두 체크).
-// 자금계획 줄 열쇠는 calc/fixes.ts planKey(원전표, 없으면 예정일·거래처코드·금액·자금항목). 줄 번호처럼 다시 모으면 바뀌는 값은 쓰지 않는다.
+// 자금계획 줄은 payouts/keys.ts에서 원전표·금액·항목별로 구별한다.
 import { updateStored, type Backend } from "../localstore";
 import { migrateRidList } from "../calc/payreq";
 import { isObj } from "../../../server/worklog.mjs";
@@ -22,9 +22,13 @@ export function readPayoutChecks(v: unknown): PayoutChecks {
 }
 
 /** 한 건을 켜거나 끈 새 묶음. kind=off: 자금계획 줄(켜면 off 에서 뺌), add: 자금계획에 없는 지급 요청(켜면 add 에 넣음). */
-export function setPayoutCheck(c: PayoutChecks, payDate: string, kind: "off" | "add", key: string, on: boolean): PayoutChecks {
+export function setPayoutCheck(c: PayoutChecks, payDate: string, kind: "off" | "add", key: string, on: boolean, group?: { legacy: string; keys: string[] }): PayoutChecks {
   const cur = c[payDate] ?? { off: [], add: [] };
   const list = new Set(cur[kind]);
+  // 전표 전체를 뺀 예전 저장값은 이번에 바꾼 한 건 외 나머지도 계속 제외한다.
+  if (kind === "off" && group && list.delete(group.legacy)) {
+    for (const k of group.keys) list.add(k);
+  }
   const inList = kind === "off" ? !on : on;
   if (inList) list.add(key); else list.delete(key);
   const next = { ...cur, [kind]: [...list] };
@@ -62,10 +66,10 @@ export function makePayoutChecks(backend: Backend, onChange: () => void = () => 
       c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => migratePayoutAdds(cur, idx));
       onChange();
     },
-    async set(payDate: string, kind: "off" | "add", key: string, on: boolean) {
+    async set(payDate: string, kind: "off" | "add", key: string, on: boolean, group?: { legacy: string; keys: string[] }) {
       // 저장 직전 다시 읽어 그 위에 바꾼다: 다른 탭이 저장한 체크를 덮어 지우지 않게.
       if (!loaded) await this.load();   // 못 읽었으면 여기서 멈춘다(빈 체크 위에 저장하지 않음)
-      c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => setPayoutCheck(cur, payDate, kind, key, on));
+      c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => setPayoutCheck(cur, payDate, kind, key, on, group));
       onChange();
     },
   };
