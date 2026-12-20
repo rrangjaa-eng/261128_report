@@ -10,17 +10,20 @@ function fakeGcs(start = null) {
   const store = new Map(start ? [[LATEST, start]] : []);
   const calls = [];
   const metas = new Map();
+  const snapshots = new Map();
   const fetchFn = async (url, init = {}) => {
     calls.push({ url, method: init.method || "GET", auth: init.headers?.authorization });
     if (url.includes("/upload/")) {
       const text = init.body.toString("latin1");
       const meta = JSON.parse(text.split("\r\n\r\n")[1].split("\r\n--")[0]);
+      snapshots.set(meta.name, init.body.subarray(text.indexOf("\r\n\r\n", text.indexOf("\r\n\r\n")+4)+4, text.lastIndexOf("\r\n--")));
       store.set(meta.name, meta.metadata.sha256); metas.set(meta.name, meta.metadata);
       return { ok: true, status: 200, json: async () => ({}) };
     }
     const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
     if (!store.has(name)) return { ok: false, status: 404, json: async () => ({}) };
-    return { ok: true, status: 200, json: async () => ({ metadata: metas.get(name) ?? { sha256: store.get(name) } }) };
+    if (url.includes("alt=media")) return {ok:true,status:200,arrayBuffer:async()=>snapshots.get(name) ?? gz(backup())};
+    return { ok: true, status: 200, json: async () => ({ generation:"1", metadata: metas.get(name) ?? { sha256: store.get(name) } }) };
   };
   return { store, calls, fetchFn };
 }
@@ -174,7 +177,7 @@ describe("옛 자료로 최신본 덮지 않기", () => {
       const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
       if (!bodies.has(name)) return { ok: false, status: 404, json: async () => ({}) };
       if (url.includes("alt=media")) { const b = bodies.get(name); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; }
-      return { ok: true, status: 200, json: async () => ({ metadata: metas.get(name) }) };
+      return { ok: true, status: 200, json: async () => ({ generation:"1", metadata: metas.get(name) }) };
     };
     const latest = () => JSON.parse(gunzipSync(bodies.get(LATEST)).toString("utf8"));
     return { fetchFn, latest };

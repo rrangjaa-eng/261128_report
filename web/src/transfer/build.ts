@@ -16,8 +16,7 @@ export interface TransferPick {
   key: string;
   legacy?: string;
   ambiguous?: boolean;
-  /** 같은 지급인지 알아보는 표 = 자금계획 줄 열쇠(planKey: 원전표, 없으면 예정일·거래처코드·금액·자금항목) + @금액, 같은 표가 또 있으면 #2…. 이체 기록에 남겨 두 번 보내는지 본다.
-   *  금액을 붙이는 까닭: 한 원전표를 나눠 내면 두 줄의 원전표가 같다. 날짜만 옮긴 같은 금액은 같은 지급으로, 남은 몫(다른 금액)은 다른 지급으로 본다. */
+  /** 지급 이력 표. 원전표·금액이 겹치면 항목까지 포함한 체크 열쇠로 구분한다. */
   sig: string;
   /** 2026-12-17 전 꼴 표(예정일|거래처코드|금액|자금항목|순번). 그 전에 남은 이체 기록과 견줄 때만 쓴다(기록에 남기지 않음, 45일 뒤 2027-02-01부터 필요 없음). */
   oldSig?: string;
@@ -28,18 +27,12 @@ export interface TransferPick {
 /** 자금계획 상세 조각들 → payDate(YYYYMMDD) 에 나갈 지급 줄. 조각 열쇠의 date(YYYYMM…)를 계획월로 쓴다. */
 export function payoutsOn(parts: Record<string, { rows: RawRow[]; at?: string }>, payDate: string): { picks: TransferPick[]; unreadable: number } {
   const picks: TransferPick[] = [];
-  const seen = new Map<string, number>(), oldSeen = new Map<string, number>();
   // 같은 줄이 다른 조각에 또 있으면 한 번만(두 번 이체하지 않게, calc/parts.ts).
   const { items, unreadable } = planFromParts(Object.entries(parts).map(([key, p]) => ({ key, at: p.at ?? "", rows: p.rows })));
   const outs = items.filter(p => p.direction === "out" && p.date === payDate);
   const keys = payoutKeys(outs);
   for (const [i, p] of outs.entries()) {
-    const base = `${keys[i]!.legacy}@${p.amount}`;
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    const old = [p.date, tradeKey(p.tradeCode), p.amount, p.itemCode].join("|"), m = (oldSeen.get(old) ?? 0) + 1;
-    oldSeen.set(old, m);
-    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, ...keys[i]!, sig: n > 1 ? `${base}#${n}` : base, oldSig: `${old}|${m}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
+    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, ...keys[i]!, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
   }
   picks.sort((a, b) => a.tradeName.localeCompare(b.tradeName, "ko") || a.amount - b.amount);
   return { picks, unreadable };

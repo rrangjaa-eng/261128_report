@@ -16,7 +16,7 @@ import { taxBook } from "./taxview";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { corpTaxSchedule, corpTaxPaid, taxToPay, confirmedTax, type PaidTax, type TaxDue } from "./schedule";
+import { taxLedger, scheduleFromLedger, paidFromLedger, corpTaxPaid, priorTaxSchedule, taxToPay, confirmedTax, type TaxDue } from "./schedule";
 import { priorYearCaptures } from "./prioryear";
 import { closingYears, priorYearNeeded, PRIOR_UNTIL_MONTH } from "../calc/viewyear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
@@ -199,20 +199,12 @@ function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     // 올해 장부에서 이미 낸 작년 세금(261 차변)을 법인세·지방소득세로 갈라 낸 것으로 본다(검토 2026-12-04: 서로 넘기지 않음).
     // 올해 장부는 계산과 같은 줄(엑셀로 바꾼 달 포함, excelJournal.ts — 검토 2026-12-11).
     const paidList = corpTaxPaid(cy, ownLines, normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines, null, today);
-    const paid = { corp: sumKind(paidList, "법인세"), local: sumKind(paidList, "법인지방소득세") };
-    due.push(...prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
-      if (x.direction === "in") return x;   // 환급(받을 돈)은 낸 세금으로 줄이지 않는다
-      const got = x.id.includes(":final:") ? paid.corp : paid.local;
-      if (got >= x.amount - 0.5) return { ...x, paid: true, manual: false, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
-      if (got <= 0) return x;   // 잔액이 바뀌면 그 금액으로 직접 확인을 다시 대조한다
-      return { ...x, paid: false, manual: false, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${wonT(got)}을 제외` };
-    }));
+    due.push(...priorTaxSchedule(py, prior.schedule, paidList));
   }
   if (!due.length) return done(base);
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
   return done(showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, extOwn, due));
 }
-const sumKind = (xs: PaidTax[], k: PaidTax["kind"]) => xs.filter((x) => x.kind === k).reduce((a, x) => a + x.amount, 0);
 const withoutYear = (a: ClosingAnswers): ClosingAnswers => { const { closingYear: _y, ...rest } = a; return rest as ClosingAnswers; };
 
 function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
@@ -421,7 +413,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve, st.year);
   const distributable = divLimit ?? 0;
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
-  const schedule0 = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines, ext.interimGuess?.year === st.year ? ext.interimGuess : null);
+  const ledger = taxLedger(st.year, lines, prior, today);
+  const schedule0 = scheduleFromLedger(ledger, yearEnd, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
   // 배당 판단의 차입금 만기: 신용평가와 같은 값(장부 잔액, 만기는 직접 넣은 날 → 차입금현황).
   const loans = credit.loans.filter((l) => l.due).map((l) => ({ name: l.name || "차입처", due: l.due!, amount: l.balance }));
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
@@ -461,7 +454,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const annual = annualClosingSummary({ credit, todos });
   const flows = flowSignals(lines, prev.book, yearBasis.date);
   const lawNeeds = RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year);
-  const paidTax = corpTaxPaid(st.year, lines, prev.lines ?? [], prior, today), answered = answeredQuestions(answers);
+  const paidTax = paidFromLedger(ledger, prev.lines ?? []), answered = answeredQuestions(answers);
   return (low: ClosingExt["forecastLow"], extraTaxes: TaxDue[] = []) => {
     const minCash = ext.minCash ?? null;
     // 1~5월: 작년 결산에서 온 작년 세금(extraTaxes)을 같은 id 의 올해 일정 대신 앞에 둔다. 납부 일정과 배당 판단이 같은 목록을 쓴다.

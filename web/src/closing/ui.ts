@@ -14,7 +14,7 @@ import { renderClosing, PARTS, type Part } from "./view";
 import { printSheet } from "./printsheet";
 import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
-import { setTaxConfirmation, type TaxDue } from "./schedule";
+import { taxStatus, setTaxConfirmation, type TaxDue } from "./schedule";
 import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, fetchDelegated, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, proofsOf, storeYears, tablesUnchecked, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
@@ -384,10 +384,12 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const taxButton = t.closest<HTMLButtonElement>("button[data-tax-confirm]");
     if (taxButton && model) {
       const item = model.schedule.find((x) => x.id === taxButton.dataset.taxConfirm);
-      if (!item || item.direction !== "out" || (item.paid && !item.manual)) return;
+      if (!item) return;
+      const { confirm } = taxStatus(item);
+      if (confirm === null) return;
       taxButton.disabled = true;
       try {
-        await saveTaxConfirmation(backend, item, !item.manual);
+        await saveTaxConfirmation(backend, item, confirm);
       } catch {
         const note = el.querySelector<HTMLElement>("[data-tax-msg]");
         if (note) note.textContent = "납부 확인을 저장하지 못했습니다. 다시 시도해 주세요.";

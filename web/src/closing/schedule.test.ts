@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { corpTaxSchedule, taxToPay } from "./schedule";
+import { corpTaxSchedule, taxToPay, taxForReport, taxStatus, priorTaxSchedule } from "./schedule";
 import type { TaxEstimate } from "./corptax";
 
 const e = { afterCredits: 20_000_000, nong: 1_000_000, prepaid: 6_000_000, local: 3_000_000, computed: 30_000_000 } as TaxEstimate;
@@ -127,4 +127,37 @@ it("같은 해 중간예납의 과거·미래 전표가 섞이면 남은 금액�
   expect(taxToPay(on)[0]).toMatchObject({ id: "tax:corp:interim:2026", amount: 2_000_000, paid: false });
   expect(schedule("20260828")[0]).toMatchObject({ amount: 5_000_000, paid: true });
   expect(on.slice(1)).toEqual(schedule("20260828").slice(1));
+});
+
+it("보고에는 환급 안내도 남기고, 배당·납부 목록에는 미납 예정 출금만 넣는다", () => {
+  const due = corpTaxSchedule(2026, e, null, null, "20270331")[0]!;
+  const rows = [due, { ...due, overdue: true }, { ...due, paid: true, overdue: true },
+    { ...due, paid: true, overdue: true, manual: true }, { ...due, direction: "in" as const }];
+  expect(rows.map((x) => [taxStatus(x).label, taxStatus(x).confirm])).toEqual([
+    ["납부 예정", true], ["납부 확인 필요", true], ["납부 완료", null], ["납부 완료(직접 확인)", false], ["환급 예정", null],
+  ]);
+  expect(taxForReport(rows)).toEqual([due, rows[4]]);
+  expect(taxToPay(rows)).toEqual([due]);
+  expect(taxToPay([{ paid: false }, { paid: true }])).toEqual([{ paid: false }]);
+});
+
+it("작년 세금은 세목별 잔액으로 바꾸고 완납 시 원금 표시, 환급은 유지한다", () => {
+  const rows = corpTaxSchedule(2026, e, null, null, "20270501");
+  const payments = [
+    { kind: "법인세" as const, amount: 4_000_000 }, { kind: "법인세" as const, amount: 1_000_000 },
+    { kind: "법인지방소득세" as const, amount: 3_000_000 },
+  ];
+  const prior = priorTaxSchedule(2026, rows.map((x) => ({ ...x, paid: true, manual: true })), payments);
+  expect(prior.map((x) => [x.amount, x.paid, x.manual])).toEqual([[10_000_000, false, false], [3_000_000, true, false]]);
+  const refund = { ...rows[0]!, direction: "in" as const };
+  expect(priorTaxSchedule(2026, [refund], payments)).toEqual([refund]);
+});
+
+it("법인세 납부처를 코드 앞의 0과 무관하게 구별한다", () => {
+  const prev = [jl("20250831","13600",2_000_000,"1")];
+  expect(corpTaxPaid(2026,[jl("20260310","26100",300_000,"0001")],prev,null,"20260331")[0].kind).toBe("법인세");
+});
+it("같은 납부처의 소액 분납도 앞의 0과 무관하게 합산한다", () => {
+  const rows = [jl("20260831","13600",2_000_000,"1"),jl("20261020","13600",1_000,"0001")];
+  expect(corpTaxPaid(2026,rows,[],null,"20261231").map(x=>x.amount)).toEqual([2_000_000,1_000]);
 });

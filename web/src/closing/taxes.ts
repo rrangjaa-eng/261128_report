@@ -12,7 +12,7 @@ import { openingByTrade, openingTradeBalances } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
 import { parsePlan, taxPayments, vatBookLines, vatQuarterRaw, vatDue, type TaxItem } from "../calc/cashflow";
 import { inAny, inGroup, isCode } from "../calc/accounts";
-import { taxToPay } from "./schedule";
+import { taxToPay, type TaxDue } from "./schedule";
 import { cnt, pctT, wonT } from "../calc/money";
 import { personLocalRate, vatDueDate } from "./rules";
 import { tradeKey, voucherKey } from "../calc/keys";
@@ -70,7 +70,7 @@ function whtLabel(i: TaxItem): string {
 }
 
 /** 법인세 일정 한 줄(closing/schedule.ts TaxDue 와 같은 모양). */
-export interface CorpDue { id: string; date: string; amount: number; label: string; how?: string; paid: boolean; direction: "in" | "out" }
+export type CorpDue = Pick<TaxDue, "id" | "date" | "amount" | "label" | "how" | "paid" | "direction" | "manual" | "overdue">;
 
 // 같은 자료·같은 날·같은 법인세 일정·같은 직접 이은 값이면 한 번만 계산하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
 const taxesMemo = new WeakMap<object, Map<string, TaxesModel | null>>();

@@ -7,7 +7,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "start": "node server/server.mjs",
-    "e2e": "node e2e/run.mjs && node e2e/submission.mjs && node e2e/concurrent.mjs"
+    "e2e": "node e2e/run.mjs && node e2e/submission.mjs && node e2e/concurrent.mjs && node e2e/cross-device.mjs"
   },
   "dependencies": {
     "jose": "6.2.18",

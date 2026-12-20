@@ -1,9 +1,10 @@
 // 백업·복원 화면. 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
-import { changeStored, makeStore, indexedDbBackend, type Captures, type Backend } from "../localstore";
-import { makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
+import { changeStored, makeStore, type Backend } from "../localstore";
+import { readBackupSnapshot } from "./snapshot";
+import { goodCaptures, makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
 import { readSavedAt, SAVED_AT_KEY } from "./savedAt";
 import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
-import { localExtras, describePoint, fetchPoints, type MergeResult } from "./saved";
+import { describePoint, fetchPoints, type MergeResult } from "./saved";
 import { cnt } from "../calc/money";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
@@ -22,11 +23,12 @@ function extReply(r: Answer, what: string): Record<string, unknown> {
  *  확장에 닿지 못하면(설치 안 됨) 올린 자료만 담고 표시한다. 확장이 오류로 답하면 만들지 않는다. */
 export async function collectBackup(d: { ask: Ask; store: Store; backend?: Backend; now: Date; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown> }): Promise<Backup> {
   const r = await d.ask({ type: "getAll" });
-  const uploads = await d.store.loadUploads();
-  const extras = d.backend ? await localExtras(d.backend) : {};
-  if (!r.ok) return makeBackup({ ...extras, extension: {}, uploads, now: d.now, extensionSkipped: true, reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings });
-  const v = extReply(r, "자료 요청");
-  return makeBackup({ ...extras, extension: (v.captures ?? {}) as Captures, uploads, now: d.now, reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings });
+  const extension = r.ok ? extReply(r, "자료 요청").captures : {};
+  if (!goodCaptures(extension)) throw new Error("확장 자료를 온전히 받지 못했습니다");
+  const data = d.backend ? await readBackupSnapshot(d.backend) : {
+    uploads: await d.store.loadUploads(), reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings,
+  };
+  return makeBackup({ ...data, extension, now: d.now, extensionSkipped: !r.ok });
 }
 
 export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachable" };
@@ -89,8 +91,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
   return e;
 };
 
-export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend?: Backend; onRestored: () => void; store?: Store; edits?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; fixes?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; settings?: { get: () => Promise<Record<string, unknown>>; restore: (v: unknown) => Promise<void> }; saved?: { apply: (name: string, madeAt: string | null) => Promise<MergeResult | null> } }) {
-  const store = deps.store ?? makeStore(indexedDbBackend());
+export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend: Backend; onRestored: () => void; store?: Store; edits?: { restore: (v: unknown) => Promise<void> }; fixes?: { restore: (v: unknown) => Promise<void> }; settings?: { restore: (v: unknown) => Promise<void> }; saved?: { apply: (name: string, madeAt: string | null) => Promise<MergeResult | null> } }) {
+  const store = deps.store ?? makeStore(deps.backend);
   const box = el("section", "tool");
   const save = el("button", "tool-btn", "백업 파일 받기");
   save.type = "button";
@@ -121,7 +123,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend?: Backe
     save.disabled = true;
     try {
       const now = new Date();
-      const b = await collectBackup({ ask: deps.ask, store, backend: deps.backend, now, reportEdits: deps.edits?.get(), checkFixes: deps.fixes?.get(), settings: await deps.settings?.get() });
+      const b = await collectBackup({ ask: deps.ask, store, backend: deps.backend, now });
       download(backupFileName(now), JSON.stringify(b));
       say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 확장 자료는 빠졌습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
     } catch (e) {

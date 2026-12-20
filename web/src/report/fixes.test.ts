@@ -144,6 +144,22 @@ describe("관리팀 칸 「반려」 = 관리팀이 승인한 요청(단추 글�
     expect(html).not.toContain("반려");
     expect(html).toContain("관리팀 승인함 · 대표 승인 전");
   });
+  it("실제 출금이 없는 같은 전표 두 지급 중 하나를 확인해도 다른 항목은 남는다", () => {
+    const c = caps();
+    const rows = ["F1", "F2"].map(cd_fitem => ({
+      date: "20261102", yn_inout: "지급", cd_fitem, nm_fitem: cd_fitem, cd_trade: "2", nm_trade: "B", mn_fplan: "70",
+      rmk_fplan: "매입 - 0000000002-2026110101-[지급예정일:2026.11.02]",
+    }));
+    c.wehago_plan_detail!.parts = { "date=202611": { at, rows } };
+    const missing = (fixes = emptyFixes()) => buildOwn(c, "20261130", { minCash: null, fixes })!.model.checks
+      .flatMap(x => x.rows ?? []).filter(r => r.구분 === "실제 출금 못 찾음");
+    const before = missing();
+    expect(before).toHaveLength(2);
+    const first = before[0]!;
+    const fixes = setFix(emptyFixes(), "seen", String(first._seen), { at, sig: String(first._sig) });
+    rows.reverse();
+    expect(missing(fixes).map(r => r.행사명)).toEqual([before[1]!.행사명]);
+  });
   it("자금계획 지급 줄과 짝지은 요청은 요청분 예상 지급에 한 번 더 넣지 않는다", () => {
     expect(reqEvents(build())).not.toContain("req_pay_q2");   // 자금계획 12/11 70원과 같은 거래처코드·같은 금액
   });
