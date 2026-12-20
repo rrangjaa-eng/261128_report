@@ -1,7 +1,7 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
 import { cnt, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
-import { groupOf, parentCode } from "./accounts";
+import { parentCode } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { DAY, utc, ymd, toIso } from "./util";
 import { trialNets } from "./statement";

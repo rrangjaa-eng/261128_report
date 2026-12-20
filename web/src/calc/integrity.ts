@@ -2,7 +2,7 @@
 import { str } from "./str";
 import { normalizeJournal } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, groupOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck, parentCode } from "./accounts";
+import { kindOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck, parentCode } from "./accounts";
 import { linkStats, type LinkStat } from "./keys";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
 import type { CheckInputs } from "./fromCaptures";

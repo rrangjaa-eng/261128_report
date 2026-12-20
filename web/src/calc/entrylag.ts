@@ -114,7 +114,7 @@ export function entryLag(rows: RawRow[], asOfIn: string): EntryLagResult {
       cur: !low && refs.length ? estimate(cur, asOf, refs) : null,
     };
   });
-  return { asOf, months, from, to, vouchers: vs.length, noInsert, kinds, summary: summaryOf(kinds, prev, cur, asOf) };
+  return { asOf, months, from, to, vouchers: vs.length, noInsert, kinds, summary: summaryOf(kinds, asOf) };
 }
 
 const mon = (m: string) => `${+m.slice(5, 7)}월`;
@@ -126,7 +126,7 @@ function sentence(label: string, e: MonthEst, asOf: string): string {
   return `${mon(e.month)} ${label} 전표는 ${when}${when && now ? " " : ""}${now}`.trim();
 }
 
-function summaryOf(kinds: KindLag[], prev: string, cur: string, asOf: string): string {
+function summaryOf(kinds: KindLag[], asOf: string): string {
   const cost = kinds.find((k) => k.kind === "매입·비용 전표")!;
   if (cost.low || !cost.prev || !cost.cur) return "비용 전표는 판단하기에 기록이 적음 — 입력이 얼마나 늦는지 아직 말하기 어렵습니다.";
   const parts = [cost.prev, cost.cur].filter((e) => e.pctNow !== null || e.p90Date !== null).map((e) => sentence("비용", e, asOf));

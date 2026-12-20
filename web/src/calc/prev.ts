@@ -6,7 +6,7 @@ import { normalizeJournal, type JournalLine, type RawRow } from "./journal";
 import { trialNets, withoutClosingTransfer } from "./statement";
 import { evIso, type CheckResult, type Evidence } from "./checks";
 import { cnt, wonT } from "./money";
-import { groupOf, kindOf, openingToBalance, parentCode } from "./accounts";
+import { kindOf, openingToBalance, parentCode } from "./accounts";
 import type { OpeningEntry } from "./ledger";
 
 const EPS = 1e-6;

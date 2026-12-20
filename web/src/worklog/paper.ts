@@ -30,7 +30,6 @@ import { grid as baseGrid, item, sub } from "../report/docs";
 import { amt, cnt, withUnit, wonT } from "../calc/money";
 
 const reportNo = (r: Report, d: string) => docNo("업무", d, `${r.kind[0]!.toUpperCase()}${r.version > 1 ? `-${r.version}판` : ""}`);
-const head = (t: string) => esc(t.split(" — ")[0]!);
 const rows = (ls: Line[]) => ls.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${esc(l.text).replace(/\n/g, "<br>")}</td></tr>`);
 const listTable = (ls: Line[], empty: string) => (ls.length ? grid(["번호", "내용"], rows(ls)) : `<p class="plain">${empty}</p>`);
 

@@ -6,7 +6,7 @@ import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, surplusWords, surplusChoices
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
 import { seoulWhen, toIso } from "../calc/util";
-import { cnt, pctT, signedAmt, signedWonT, wonT } from "../calc/money";
+import { cnt, pctT, signedWonT, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
 import { reserveRate } from "./reserve";
 

@@ -331,7 +331,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const seasonal = key.startsWith("sga:") && inAny(g, SEASONAL);
     items.push({ key, label: s.label, average, lastMonth, cardUnpaid, cardGross: list ? Math.round(list.gross) : null, cardIrregular: list?.irregular ?? [], paid, costShare, usualDay, trades });
     const accTrade = key.startsWith("acc:") && key.length > 4 && openingRows ? key.slice(4) : "";
-    let firstAcc = true, accBalUsed = false;
+    let firstAcc = true;
     let firstPay = true; // 카드: 다음 결제는 장부의 안 낸 몫 그대로, 그다음 결제는 장부 몫과 평균 중 큰 것(그달 사용이 아직 다 안 들어옴)
 
     for (let m = curClosed ? addMonths(cur, 1) : cur; m <= monthOf(to); m = addMonths(m, 1)) {
@@ -343,7 +343,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       // 미지급비용(262, 급여 등): 첫 지급은 장부의 그 거래처 미지급비용 잔액(아직 안 준 돈), 그 뒤 달은 직전 달 실제.
       else if (accTrade) {
         const b = accrualBal.get(accTrade);
-        if (firstAcc && b !== undefined && b > 0) { basis = "accrualBalance"; full = Math.round(b); accBalUsed = true; }
+        if (firstAcc && b !== undefined && b > 0) { basis = "accrualBalance"; full = Math.round(b); }
         else { basis = "lastMonth"; full = lastMonth; }
         firstAcc = false;
       }

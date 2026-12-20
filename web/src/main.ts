@@ -45,7 +45,7 @@ import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
 import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
-import { normalizeJournal, type RawRow } from "./calc/journal";
+import { type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";

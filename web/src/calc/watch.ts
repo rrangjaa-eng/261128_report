@@ -11,7 +11,7 @@ import { plSum } from "./profit";
 import { addDays, daysBetween, seoulIso, toIso } from "./util";
 import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
-import { isTeam, teamCosts, teamMonths, teamProfit, type TeamProfit } from "./teamprofit";
+import { isTeam, teamCosts, teamMonths, teamProfit } from "./teamprofit";
 import { salesConcentration } from "./sales";
 import type { CashStatement } from "../closing/cashstmt";
 import { hasTradeCode, tradeKey } from "./keys";

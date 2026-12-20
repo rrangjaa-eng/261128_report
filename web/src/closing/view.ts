@@ -8,7 +8,7 @@ import { renderCash } from "./cashview";
 import { renderCredit } from "./creditview";
 import { renderSurplus } from "./surplusview";
 import type { ClosingModel } from "./build";
-import type { LineRef, TaxEstimate, CarryYear } from "./corptax";
+import type { LineRef, CarryYear } from "./corptax";
 import { GROUPS, type BookRow, type TaxBook } from "./taxview";
 import type { CreditResult, Question, Verdict } from "./credits";
 import { articleLabel, type ArticleRef } from "./lawcheck";

@@ -2,10 +2,8 @@
 // 숫자는 분개장 값 그대로(차변 − 대변). 위하고 시산표와 비용 계정 묶음별로 원 단위 대조해 위에 보인다.
 // 칸 숫자를 누르면 그 칸을 이루는 전표 줄이 아래에 열린다(줄 합 = 그 숫자).
 import { escapeValue as esc } from "../escape";
-import type { Captures } from "../localstore";
 import { pageTable } from "../secTabs";
 import { plValue } from "../calc/profit";
-import type { CheckFixes } from "../calc/fixes";
 import { nowBookDate, type JournalLine } from "../calc/journal";
 import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostLines, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";

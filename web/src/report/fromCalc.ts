@@ -720,7 +720,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const planById = new Map(plan.items.map((p) => [p.id, p]));
   const planLinks = reuse("planLinks", () => linkPlanToJournal(plan.items, lines, prev.lines));
   const linesOfVoucher = groupByVoucher([...(prev.lines ?? []), ...lines]);
-  const voucherTrade = (date: string, voucher: string) => [...new Set((linesOfVoucher.get(voucherKey({ date, voucher })) ?? []).map((l) => l.tradeName).filter(Boolean))].join(", ");
   // 자금계획에 없는 지급 요청의 짝 후보: 아직 아무 요청과도 안 이은 자금계획 지급 줄 중 거래처코드가 같은 것(금액은 달라도 보임, 고르는 것은 본인).
   const planPairs = planPairIndex(plan.items);
   const actualKeys = planActualKeys(plan.items, fx.seen);

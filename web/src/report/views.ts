@@ -4,13 +4,13 @@ import { AR_DAYS } from "../calc/inflow";
 import { termShow } from "../termShow";
 import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
 import { teamGross, teamGrossRate } from "./model";
-import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, shownProjects, sum, LATE_DAYS } from "./derive";
+import { budgetOf, hasBudget, isRough, projectBudget, projectRates, shownProjects, sum, LATE_DAYS } from "./derive";
 import { marginPct, marginRatio, profitRatio } from "../calc/profit";
 import { chkRef, day, esc, md, month, rateGap } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
-import { CAT_HOW, eventsText, expectedByCat, fridayTransfers, monthCell, payoutsOf, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
+import { CAT_HOW, expectedByCat, fridayTransfers, monthCell, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
 import { TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
 import { payLabel } from "../calc/payreq";
@@ -47,7 +47,6 @@ const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 /** 팀별 실적: 매출·목표·이익(부서 코드). 목표는 여기서 넣는다(한 해 매출 목표, 이 브라우저 저장). 부서별 손익은 접어 둔다. */
 function teamSection(m: ReportModel): string {
   const hasT = m.teams.some((t) => t.targetYear);
-  const goalOf = (t: ReportModel["teams"][number]) => t.targetYear;
   // 수익률 달성(사용자 2026-12-11): 목표 수익률을 넣은 팀이 있으면 목표·지금(팀 총이익률)·연말 예상(보통, 올해 전망)·달성.
   const hasR = m.teams.some((t) => t.targetRate != null);
   const yo = (t: ReportModel["teams"][number]) => m.outlook?.teams.find((x) => x.id === t.id)?.rate ?? null;
@@ -277,7 +276,6 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     const bad = r.ledger != null && r.ledger < 0;
     return { x, r, b, bad, score: (bad ? 1 : 0) + (x.done ? -1 : 0) };
   }).sort((a, b) => b.score - a.score || a.x.teamId.localeCompare(b.x.teamId) || a.x.id.localeCompare(b.x.id));
-  const watch = projRows.filter((q) => q.score > 0).length;
   // 작년 프로젝트(사용자 2026-12-02 결정: 연도 고르기). 작년 분개장 줄로만 센 그해 매출·원가. 작년 분개장이 없으면 고르는 칸을 두지 않는다.
   const pv = m.projectsPrev?.rows.length ? m.projectsPrev : null;
   const py = pv && st.projYear === "prev" ? "prev" : "cur";

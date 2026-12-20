@@ -7,7 +7,6 @@
 // - 아직 안 나감: 원전표는 분개장에 있는데 반제가 없음(예정일이 수집 범위 밖으로 옮겨졌을 수 있음)
 // - 취소 추정: 원전표가 분개장에 없음(분개장이 그 날짜까지 있을 때만)
 // - 모름: 그 밖(분개장이 그 날짜보다 늦게 시작 등)
-import { str } from "./str";
 import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 import type { JournalLine } from "./journal";

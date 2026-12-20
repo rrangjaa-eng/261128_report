@@ -16,7 +16,7 @@ import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from 
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, projectCode } from "./journal";
 import { planDirection, planOriginOf, tradeKey, type PlanOrigin } from "../../../server/planrow.mjs";
-import { cnt, parseAmount, parseLooseAmount, pctT, wonT } from "./money";
+import { cnt, parseAmount, parseLooseAmount, wonT } from "./money";
 
 
 /** 거래처코드 비교용(원천 server/planrow.mjs, 서버 자금계획 기록과 같은 한 벌): 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 비었거나 0뿐이면 "" (코드 없음). */

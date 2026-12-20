@@ -13,7 +13,7 @@ import type { Part } from "../profile";
 import { normalizeJournal, normDate, type RawRow } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
 import { balanceProfit } from "./profit";
-import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount, openingToBalance } from "./accounts";
+import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount } from "./accounts";
 /** 이월이익잉여금 묶음(375). */
 const RET = ACCOUNT_CODES.retained.prefixes[0];
 import { openingTradesOf, tradeStartOf } from "./openingtrade";

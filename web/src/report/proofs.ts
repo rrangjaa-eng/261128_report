@@ -83,7 +83,6 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   const lowCls = m.minCash && lowMin < m.minCash ? " is-bad" : pj.low.balance < m.fourWeeks.opening * 0.2 ? " is-warn" : "";
   const fin = sum(pj.weeks.map((w) => ({ amount: w.in }))), fout = sum(pj.weeks.map((w) => ({ amount: w.out })));
   const pays = payoutsOf(m, st).filter((x) => x.checked);
-  const oldest = m.overdue.reduce((a, r) => Math.max(a, r.daysLate), 0);
   const runs = shownProjects(m.projects).filter((x) => !x.done), lowRate = runs.filter((x) => { const r = projectRates(x).ledger; return r != null && r < 10; });
   const ub = m.unbooked ?? [];
   const pYtd = profitOf(p.ytd);

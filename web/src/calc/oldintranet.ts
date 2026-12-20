@@ -7,7 +7,6 @@
 //   지금 인트라넷 프로젝트만(예전 행사는 모두 끝남, 사용자 2026-11-05). 지금 인트라넷에 같은 코드가 있으면 지금 것을 쓴다.
 // 예전 목록에 같은 코드가 둘 이상이면 계산서 금액이 그 코드의 장부 매출과 같은 줄이 꼭 하나일 때만 그 줄로 잇고, 아니면 붙이지 않고 '확인 필요'로 보인다.
 // 예전 지급 요청 목록은 읽지 않는다: 예전 요청은 모두 끝난 건이고 원가 줄은 이미 분개장 코드로 프로젝트에 붙어 있다.
-import { str } from "./str";
 import type { Captures } from "../localstore";
 import type { CheckResult } from "./checks";
 import { normDate, type JournalLine, type RawRow } from "./journal";

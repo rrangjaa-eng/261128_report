@@ -5,11 +5,11 @@ import { opProfitCogs, plValue } from "../calc/profit";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
-import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
+import { inAny, isCode, LOANS } from "../calc/accounts";
 import { corpLocalRate, corpTax, localTax, progressive, rule } from "./rules";
 import { bookedDepreciation, monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
-import { cnt, eok, eokExact, pctT, wonT } from "../calc/money";
+import { cnt, eokExact, pctT, wonT } from "../calc/money";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 /** 차이 성격: 그해로 끝나는 차이(사외유출) · 뒤 해에 반대로 돌아오는 차이(유보). */

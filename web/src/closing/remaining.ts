@@ -13,7 +13,6 @@ import type { BudgetRow } from "../calc/budget";
 import { addDays } from "../calc/util";
 import { netOfGross } from "../calc/vat";
 import { plSum } from "../calc/profit";
-import { groupOf } from "./classify";
 import { corpLocalRate } from "./rules";
 import { pctT } from "../calc/money";
 

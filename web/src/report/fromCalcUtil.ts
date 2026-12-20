@@ -1,7 +1,7 @@
 // fromCalc.ts 의 buildOwn이 쓰는 작은 도움 함수. fromCalc.ts 에서 그대로 옮겨 왔다(계산 바뀜 없음).
 import type { Captures } from "../localstore";
 import type { ExpectedItem } from "./model";
-import type { JournalLine, RawRow } from "../calc/journal";
+import type { RawRow } from "../calc/journal";
 import type { PlanItem, CashEvent } from "../calc/cashflow";
 import { planFromParts } from "../calc/parts";
 import { inGroup } from "../calc/accounts";

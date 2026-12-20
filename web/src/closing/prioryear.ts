@@ -4,7 +4,7 @@
 import type { Captures } from "../localstore";
 import { normalizeJournal, normDate, type RawRow } from "../calc/journal";
 import { trialNets } from "../calc/statement";
-import { groupOf, kindOf, naturalAmount, parentCode } from "../calc/accounts";
+import { kindOf, naturalAmount, parentCode } from "../calc/accounts";
 
 /** 작년 결산을 더하는 마지막 달은 보는 해 한 곳(calc/viewyear.ts)에서 정한다. */
 export { PRIOR_UNTIL_MONTH } from "../calc/viewyear";
