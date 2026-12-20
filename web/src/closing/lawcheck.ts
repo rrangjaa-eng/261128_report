@@ -10,6 +10,11 @@ export function articleLabel(ref: ArticleRef): string {
   return `${ref.law} 제${ref.jo}조${ref.sub ? "의" + ref.sub : ""}`;
 }
 
+async function lawOc(fetchImpl: typeof fetch) {
+  const r = await fetchImpl("/api/law-oc");
+  return r.ok ? String((await r.json())?.oc ?? "") : "";
+}
+
 export async function fetchArticle(ref: ArticleRef, deps: { ask: Ask; fetchImpl?: typeof fetch }): Promise<ArticleResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sub = ref.sub ?? 0;
@@ -22,8 +27,7 @@ export async function fetchArticle(ref: ArticleRef, deps: { ask: Ask; fetchImpl?
   } catch { /* 확장으로 */ }
   // 서버가 못 받으면 확장이 이 PC 에서(PC IP 를 등록한 경우)
   try {
-    const r = await fetchImpl("/api/law-oc");
-    const oc = r.ok ? String((await r.json())?.oc ?? "") : "";
+    const oc = await lawOc(fetchImpl);
     if (!oc) return { ok: false, reason };
     const a = await deps.ask({ type: "law", law: ref.law, jo: ref.jo, sub, oc });
     const body = a.ok ? (a.value as Partial<Article> | undefined) : undefined;
@@ -51,8 +55,7 @@ export async function fetchDelegated(ref: ArticleRef, deps: { ask: Ask; fetchImp
     reason = body?.error || `서버 응답 ${r.status}`;
   } catch { /* 확장으로 */ }
   try {
-    const r = await fetchImpl("/api/law-oc");
-    const oc = r.ok ? String((await r.json())?.oc ?? "") : "";
+    const oc = await lawOc(fetchImpl);
     if (!oc) return { ok: false, reason };
     const a = await deps.ask({ type: "law-delegated", law: ref.law, jo: ref.jo, sub, oc });
     const g = a.ok ? good(a.value as Body) : null;

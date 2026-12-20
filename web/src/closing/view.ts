@@ -1,4 +1,5 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 추정값.
+import { escapeHtmlValue as esc } from "../escape";
 import { termShow } from "../termShow";
 import { qField, qForm } from "./field";
 import { profitRatio } from "../calc/profit";
@@ -21,7 +22,6 @@ import { amt, cnt, pct, pctPtT, pctT, signedAmt, signedPct, wonT } from "../calc
 import { dividendLineRate } from "./dividend";
 import { corpLocalRate, interimMin, rule } from "./rules";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 
 function lawBtn(ref: ArticleRef) {

@@ -2,6 +2,7 @@
 // 위하고 차입금현황은 장부에 없는 것(만기일·상환 방식)에만 쓴다. 실제 자료(2026-12-01): 차입금현황 잔액이 상환 전표 6회분만큼 늦었고,
 // 연장된 대출의 새 만기일을 위하고에 넣을 수 없어(사용자) 사이트에서 직접 넣은 만기일이 차입금현황보다 우선한다.
 // 이름으로 잇지 않는다: 차입금현황 cd_trade = 분개장 거래처코드(tradeKey).
+import { str } from "./str";
 import { LOANS, LONG_LOANS, inAny, isCode } from "./accounts";
 import type { CashEvent, PlanItem } from "./cashflow";
 import { normDate, type JournalLine, type RawRow } from "./journal";
@@ -10,7 +11,6 @@ import { cnt, parseAmount, wonT } from "./money";
 import { addMonths, endOfMonth, monthOf } from "./util";
 import { openingTradeBalances } from "./openingtrade";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 // 차입금 계정 묶음은 accounts.ts LOANS(단기차입금·유동성장기부채·사채·장기차입금). 차입금을 보는 모든 화면이 이것만 쓴다.
 const isLoan = (a: unknown) => inAny(str(a), LOANS);

@@ -7,6 +7,7 @@
 // - 같은 (은행, 끝 4자리) 계좌가 여러 거래처코드에 있으면 모두 후보로 내고 「여러 곳」(multi)으로 표시한다.
 // - 요청 상세 줄은 지급 요청 목록 줄과 pro_num·quo_num(인트라넷 고유번호)으로만 잇는다. 그 목록 줄의 파트너 이름이 점검 줄의 열쇠다.
 // 계좌번호 원문은 돌려주지 않는다(끝 4자리만).
+import { str } from "./str";
 import { payDetailKey } from "./payreq";
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
@@ -37,7 +38,6 @@ export interface TradeHint {
   refs: string[];
 }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const last4Of = (v: unknown) => { const d = str(v).replace(/\D/g, ""); return d.length >= 4 ? d.slice(-4) : ""; };
 
 /** 두 은행 표기가 같은 은행인가: "same"(코드표로 같음), "diff"(코드표로 다름), "unknown"(한쪽이라도 코드표에 없음). */

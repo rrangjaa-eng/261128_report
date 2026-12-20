@@ -22,7 +22,7 @@
 import { projectCode, type JournalLine } from "./journal";
 import { inGroup, isCost } from "./accounts";
 import { plValue } from "./profit";
-import { voucherKey } from "./keys";
+import { groupByVoucher } from "./keys";
 import { type Project, type ProjectResult, type ProjectResults } from "./projects";
 import { VAT_RATE, netOfGross } from "./vat";
 import type { CashEvent } from "./cashflow";
@@ -43,8 +43,7 @@ const lastFriday = (m: string) => { const e = endOfMonth(m); return addDays(e, -
 
 /** 프로젝트 코드별 실제 매입 부가세 비율(부가세대급금 ÷ 원가). 한 전표에 여러 프로젝트 원가가 있으면 원가 비율로 나눈다. */
 export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, number>; company: number | null } {
-  const vouchers = new Map<string, JournalLine[]>();
-  for (const l of lines) { const k = voucherKey(l); (vouchers.get(k) ?? vouchers.set(k, []).get(k)!).push(l); }
+  const vouchers = groupByVoucher(lines);
   const cost = new Map<string, number>(), vat = new Map<string, number>();
   let allCost = 0, allVat = 0;
   for (const ls of vouchers.values()) {

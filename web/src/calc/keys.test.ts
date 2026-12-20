@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tradeKey, planOrigin, linkPlanToJournal, linkStats, planTaxKind, type PlanKeyRow } from "./keys";
+import { groupByVoucher, tradeKey, planOrigin, linkPlanToJournal, linkStats, planTaxKind, type PlanKeyRow } from "./keys";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -242,4 +242,14 @@ describe("linkStats 8: 지급 요청 ↔ 프로젝트는 대표 보고·프로�
     expect([p.ok, p.of]).toEqual([1, 2]);
     expect(p.misses).toEqual(["요청 2 pro_num 11"]);
   });
+});
+
+it("전표는 날짜와 번호가 모두 같을 때만 묶고 원래 줄 순서를 지킨다", () => {
+  const a = line("20261231", "1", "10300", 0, 1);
+  const b = line("20270101", "1", "10300", 0, 1);
+  const c = line("20261231", "2", "10300", 0, 1);
+  const d = line("20261231", "1", "11100", 1, 0);
+  const groups = groupByVoucher([a, b, c, d]);
+  expect([...groups.values()]).toEqual([[a, d], [b], [c]]);
+  expect(groups.get("20261231-1")?.[0]).toBe(a);
 });

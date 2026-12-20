@@ -1,8 +1,8 @@
 // 결산·세금 화면의 입력 칸 그리기(한 곳). 칸은 모두 `<label class="q">` + data-q(또는 attr) 이고, closing/ui.ts 가 그 속성으로 읽어 저장한다.
 // 고르기의 저장 값은 키 그대로, 보이는 글자만 업무 용어(termShow). 숫자 키패드: number = 소수(율·%), int = 정수 숫자 키패드(원·명).
+import { escapeHtmlValue as esc } from "../escape";
 import { termShow } from "../termShow";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export type QOption = string | readonly [value: string, text: string];
 export interface QSpec {

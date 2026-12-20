@@ -1,0 +1,7 @@
+// 기존 출력 형식을 유지한다. 큰따옴표로 감싼 속성과 본문에는 작은따옴표를 그대로 쓰는 화면도 있다.
+const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const entity = (c: string) => entities[c];
+export const escapeText = (s: string) => s.replace(/[&<>"]/g, entity);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, entity);
+export const escapeValue = (v: unknown) => escapeText(String(v ?? ""));
+export const escapeHtmlValue = (v: unknown) => escapeHtml(String(v ?? ""));

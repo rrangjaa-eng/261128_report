@@ -1,11 +1,11 @@
 // 비용표 → 첨부 양식(260722 상반기비용.xlsx) 모양의 엑셀. 숫자는 숫자 칸(#,##0), 비중은 0.0%.
 // 양식: 묶음(행사비용·경비)마다 「기간 : … / 단위 “원”」 줄과 머리칸(항목·세부·합계·비중·달), 항목 칸은 세부 줄만큼 세로로 합침,
 // 세부가 없으면 항목·세부 칸을 가로로 합침, 묶음 끝에 「… 합계」. 급여 줄은 달별 칸을 「개별내역 공개 불가」로(공유용, 끌 수 있음).
+import { escapeText as esc } from "../escape";
 import { zipStore } from "../transfer/xlsx";
 import { hasSubs, isSalary, type CostTable } from "./table";
 
 const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const col = (i: number) => String.fromCharCode(65 + i);   // 칸은 많아야 4 + 12 = 16(P)
 
 // 스타일 번호(cellXfs 순서)

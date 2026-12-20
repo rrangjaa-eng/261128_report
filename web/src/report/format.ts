@@ -1,10 +1,9 @@
 // 보고 화면 공통 표기: 금액은 원 단위 쉼표, 날짜는 "12월 4일(금)".
+import { escapeHtml as esc } from "../escape";
 import type { Won } from "./model";
 import { amt, eok, signedPctPt, wonT } from "../calc/money";
 
-export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-
+export { esc };
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (d: string) => DOW[new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay()];
 /** "12월 4일(금)" */

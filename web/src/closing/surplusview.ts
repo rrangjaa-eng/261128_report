@@ -1,4 +1,5 @@
 // 「이익잉여금·배당 판단」: 한 줄 결론(배당·이월·보류) → 까닭 → 근거 표(판단 근거·함께 본 것·처분계산서·장부 대조·지난 해 처리) → 할 일 → 판단에 쓰는 값 → 처리 방법·순서·정관 → 쉬운 뜻 → 세무사에게 확인할 것.
+import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { qField, qForm } from "./field";
 import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, surplusWords, surplusChoices, articleTodos, closingSteps } from "./articles";
@@ -9,7 +10,6 @@ import { cnt, pctT, signedAmt, signedWonT, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
 import { reserveRate } from "./reserve";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const when = (iso: string) => seoulWhen(iso) ?? "";
 const day = toIso;
 const TAG: Record<SignalLevel, [string, string]> = { warn: ["주의", "is-check"], info: ["살펴봄", "is-in"], ok: ["양호", "is-in"], hold: ["보류", "is-check"] };

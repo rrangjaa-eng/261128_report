@@ -1,11 +1,11 @@
 // 거래처 잇기: 인트라넷 지급 요청에는 거래처코드가 없어(파트너 이름뿐) 분개장·자금계획의 이름→거래처코드(cd_trade) 표로 코드를 찾는다.
 // 코드를 찾은 뒤에는 코드로만 맞춘다. 한 이름에 코드가 여럿이면 '확인 필요', 표에 없으면 '못 찾음'(수집 스레드 결정 2026-11-30).
+import { str } from "./str";
 import type { JournalLine, RawRow } from "./journal";
 import type { CheckResult, Evidence } from "./checks";
 import { tradeKey } from "./keys";
 import { cnt, pctT } from "./money";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** (주)·주식회사·㈜·공백·괄호 글자를 뗀 이름. */
 export const normTradeName = (s: string) => s.replace(/\(주\)|㈜|주식회사/g, "").replace(/[\s()[\]{}]/g, "");

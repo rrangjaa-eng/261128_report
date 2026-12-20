@@ -25,7 +25,7 @@ import type { PayoutCheckStore } from "../payouts/checks";
 import { toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 
-const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+import { escapeValue as esc } from "../escape";
 const isoDay = toIso;
 
 /** 열린 입력 칸: 계좌 넣기(거래처코드) · 고치기(계좌 id) · 나누기(거래처코드). */

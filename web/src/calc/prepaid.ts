@@ -15,7 +15,7 @@
 //   한계: 작년 초 선급금 잔액은 거래처별로 모른다. 작년 분개장보다 앞서 낸 선급금의 대체가 그 뒤 선급금을 닫으면 쓴 금액을 덜 셀 수 있다.
 import { inGroup, isCost } from "./accounts";
 import type { JournalLine } from "./journal";
-import { tradeKey } from "./keys";
+import { tradeKey, voucherKey, groupByVoucher } from "./keys";
 
 export interface Prepayment {
   /** 선급금 차변 줄. */
@@ -29,7 +29,6 @@ export interface Prepaid {
   open: Prepayment[];
 }
 
-const vKey = (l: JournalLine) => `${l.date}|${l.voucher}`;
 const byDate = (a: JournalLine, b: JournalLine) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.voucher < b.voucher ? -1 : a.voucher > b.voucher ? 1 : 0);
 
 /** lines: 작년 + 올해 분개장. asOf(포함)까지만 본다. */
@@ -37,8 +36,7 @@ export function prepayments(lines: JournalLine[], asOf: string): Prepaid {
   const ls = lines.filter((l) => l.date <= asOf);
   const isPre = (l: JournalLine) => inGroup(l.account, "prepayment");
   const items: Prepayment[] = ls.filter((l) => isPre(l) && l.debit > 0).sort(byDate).map((line) => ({ line, left: line.debit }));
-  const byVoucher = new Map<string, JournalLine[]>();
-  for (const l of ls) (byVoucher.get(vKey(l)) ?? byVoucher.set(vKey(l), []).get(vKey(l))!).push(l);
+  const byVoucher = groupByVoucher(ls);
   const openOf = (c: JournalLine, t: string, code: string | null) =>
     items.filter((p) => p.left >= 1 && p.line.date <= c.date && tradeKey(p.line.tradeCode) === t && (code === null || p.line.projectCode === code));
   const take = (ps: Prepayment[], amt: number) => {
@@ -51,7 +49,7 @@ export function prepayments(lines: JournalLine[], asOf: string): Prepaid {
     if (!t) continue;
     let rest = c.credit;
     const hints = c.projectCode ? [{ code: c.projectCode, amt: rest }]
-      : (byVoucher.get(vKey(c)) ?? []).filter((l) => l.debit > 0 && l.projectCode && isCost(l.account, l.accountName)).map((l) => ({ code: l.projectCode!, amt: l.debit }));
+      : (byVoucher.get(voucherKey(c)) ?? []).filter((l) => l.debit > 0 && l.projectCode && isCost(l.account, l.accountName)).map((l) => ({ code: l.projectCode!, amt: l.debit }));
     for (const h of hints) { const want = Math.min(h.amt, rest); rest -= want - take(openOf(c, t, h.code), want); }
     if (rest < 1) continue;
     const all = openOf(c, t, null), exact = all.filter((p) => Math.abs(p.left - rest) < 1);

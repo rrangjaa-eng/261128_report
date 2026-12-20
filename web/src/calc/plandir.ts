@@ -1,9 +1,9 @@
 // 위하고 자금계획 상세 줄에는 입금·지급(yn_inout)과 항목 이름(nm_fitem)이 없다(실제 자료 2026-11-30: 상세 142줄 모두 없음).
 // 같은 달 자금계획 목록(wehago_plan)에 자금항목 코드(cd_fitem)마다 yn_inout·nm_fitem 이 있으므로 코드로 붙인다. 이름으로 맞추지 않는다.
+import { str } from "./str";
 import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 // 같은 달 목록 먼저, 없으면 모든 달에서 그 코드 값이 하나뿐일 때만 — 규칙은 server/planrow.mjs planItemIndex 한 곳(서버 자금계획 기록과 같은 한 벌).
 import { planItemIndex, planMonthOf, planRowItem } from "../../../server/planrow.mjs";
 

@@ -57,8 +57,7 @@ export function watchFit(pages: HTMLElement[]): void {
     obs.observe(page, { childList: true, subtree: true });
     page.addEventListener("click", (e) => {
       if ((e.target as HTMLElement).closest(".seg button, .report-nav a, nav.wl-parts a")) {
-        const box = page.querySelector<HTMLElement>(".fit-scroll");
-        if (box) { box.scrollTop = 0; box.dataset.y = "0"; }
+        resetFit(page);
         pageToTop((e.target as HTMLElement).closest(".seg, .report-nav, nav.wl-parts"));
       }
     });

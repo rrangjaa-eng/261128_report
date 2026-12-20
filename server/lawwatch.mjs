@@ -37,14 +37,19 @@ function* walk(o) {
 // 조문 글: 조문단위 안의 조문내용·항내용·호내용·목내용만 (부칙·개정문·제개정이유 등은 뺌).
 // 조문단위가 여럿이면 조문번호·조문가지번호가 요청과 같은 것만. 번호가 없으면 그대로 받는다.
 const ARTICLE_KEYS = new Set(["조문내용", "항내용", "호내용", "목내용"]);
-function texts(o, jo, sub) {
+function articleUnits(o) {
   const units = [];
   for (const d of walk(o)) if (d["조문단위"] !== undefined) units.push(...[d["조문단위"]].flat());
+  return units.filter((u) => u && typeof u === "object");
+}
+const articleTitle = (jo, sub) => `제${jo}조${sub ? "의" + sub : ""}`;
+
+function texts(o, jo, sub) {
   // 글 머리 "제7조의4(" 또는 "제55조(" 로도 맞춘다(가지번호 칸이 없거나 이름이 다를 때).
   const head = new RegExp(`^\\s*제${jo}조${sub ? `의${sub}` : ""}(?![의\\d])`);
   const byNo = (u) => Number(u["조문번호"]) === jo && Number(u["조문가지번호"] ?? 0) === sub;
   const byHead = (u) => typeof u["조문내용"] === "string" && head.test(u["조문내용"]);
-  const objs = units.filter((u) => u && typeof u === "object");
+  const objs = articleUnits(o);
   let mine = objs.filter((u) => u["조문번호"] === undefined || byNo(u));
   if (!mine.some((u) => u["조문내용"] !== undefined)) mine = objs.filter(byHead);
   else if (objs.some(byHead)) mine = mine.filter((u) => u["조문번호"] === undefined || byHead(u) || !u["조문내용"]);
@@ -121,9 +126,15 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
     return { pick: inForce(cands, today()) };
   }
 
-  async function lookup({ law, jo, sub = 0 }) {
+  function requestError(law, jo, sub) {
     if (!LAWS.includes(law) || !isInt(jo, 1, 9999) || !isInt(sub, 0, 99)) return { status: 400, error: "허용되지 않은 조문 요청" };
     if (!oc) return { status: 503, error: "LAW_OC 없음" };
+    return null;
+  }
+
+  async function lookup({ law, jo, sub = 0 }) {
+    const error = requestError(law, jo, sub);
+    if (error) return error;
     const key = `${law}|${jo}|${sub}`;
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttlMs) return hit.result;
@@ -136,7 +147,7 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
       const art = await getJson("lawService.do", { MST: pick.mst, JO });
       const text = texts(art, jo, sub);
       if (!text) return { status: 404, error: `조문 받기에서 글을 찾지 못함 (MST ${pick.mst}, JO ${JO} · ${describe(art)})` };
-      result = { status: 200, law, jo, sub, title: `제${jo}조${sub ? "의" + sub : ""}`, mst: pick.mst,
+      result = { status: 200, law, jo, sub, title: articleTitle(jo, sub), mst: pick.mst,
         effective: pick.effective, text, hash: await sha256(text),
         fetchedAt: new Date(now()).toISOString() };
     } catch {
@@ -156,11 +167,9 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
     else if (!f.pick) throw Object.assign(new Error(f.error), { result: f });
     else {
       const all = await getJson("lawService.do", { MST: f.pick.mst });
-      const units = [];
-      for (const d of walk(all)) if (d["조문단위"] !== undefined) units.push(...[d["조문단위"]].flat());
       const arts = [];
-      for (const u of units) {
-        if (!u || typeof u !== "object" || u["조문여부"] === "전문") continue;
+      for (const u of articleUnits(all)) {
+        if (u["조문여부"] === "전문") continue;
         const text = unitText(u);
         const m = /^\s*제(\d+)조(?:의(\d+))?/.exec(String(u["조문내용"] ?? ""));
         const jo = Number(u["조문번호"] ?? m?.[1]), sub = Number(u["조문가지번호"] ?? m?.[2] ?? 0);
@@ -178,8 +187,8 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
    * 시행령 제N조 → 시행규칙에서 「영 제N조」를 부르는 조문. 이름이 아니라 조문 번호로만 잇는다.
    */
   lookup.delegated = async function delegated({ law, jo, sub = 0 }) {
-    if (!LAWS.includes(law) || !isInt(jo, 1, 9999) || !isInt(sub, 0, 99)) return { status: 400, error: "허용되지 않은 조문 요청" };
-    if (!oc) return { status: 503, error: "LAW_OC 없음" };
+    const error = requestError(law, jo, sub);
+    if (error) return error;
     const isAct = !/ (시행령|시행규칙)$/.test(law);
     const items = [], none = [];
     try {
@@ -195,7 +204,7 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
         }
         const hits = got.arts.filter((a) => res.some((re) => re.test(a.text)));
         if (lower.endsWith(" 시행령")) decreeHits = hits;
-        for (const a of hits) items.push({ law: lower, jo: a.jo, sub: a.sub, title: `제${a.jo}조${a.sub ? "의" + a.sub : ""}`,
+        for (const a of hits) items.push({ law: lower, jo: a.jo, sub: a.sub, title: articleTitle(a.jo, a.sub),
           mst: got.mst, effective: got.effective, text: a.text });
       }
     } catch (e) {

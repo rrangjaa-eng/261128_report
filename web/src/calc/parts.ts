@@ -2,6 +2,7 @@
 // 다른 열쇠로 저장됨, 인트라넷 쪽을 넘기는 사이 목록이 밀려 같은 줄이 두 쪽에 걸림 등). 그대로 이으면 같은 건을 두 번 센다.
 // 규칙: 조각끼리 같은 줄은 한 번만. 한 조각 안에서 같은 줄이 n번 있으면 n번(정말 같은 금액·날짜 줄이 여럿일 수 있음)
 //       → 같은 줄은 조각마다 센 수 중 가장 큰 수만큼 남긴다. 늦게 받은 조각을 먼저 본다(번호가 같은데 내용이 바뀐 줄은 새 것).
+import { str } from "./str";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
 import { parsePlan, type PlanItem } from "./cashflow";
@@ -24,7 +25,6 @@ export function dedupeAcrossParts<T>(parts: PartRows<T>[], keyOf: (x: T, part: s
   return { rows, dropped };
 }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 줄 전체(칸 이름순). 칸 순서가 달라도 같은 줄. */
 export const rowKey = (r: RawRow) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]]));
 

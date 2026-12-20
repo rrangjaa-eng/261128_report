@@ -9,7 +9,7 @@ import {
   nextsOf, packNexts, setEvOff, evDismissed, type SiteEvent,
 } from "./model";
 import { aggregate, ceoInvolved, confirmedText, confirmedWith, md, needsResultBy, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
-import { doneBy, nestByThread, nextTodosOf, rootOfThread, threadKeys, threads, type Thread } from "./thread";
+import { doneBy, nestByThread, nextTodosOf, rootOfThread, threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy";
 import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate } from "./draft";
 import { buildHtml, deadlineTable, reportHtml } from "./paper";
@@ -87,16 +87,22 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 
   // ───────── 요약 ─────────
   /** 탭 옆 작은 숫자(0이면 안 보임). */
-  function tabSn(k: string) { const c = tabCounts(wl, today)[k]; return c && c.n ? `<span class="sn${c.bad ? " bad" : ""}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${c.label ?? cnt(c.n)}</span>` : ""; }
+  function tabLinks(sp: Part) {
+    const counts = tabCounts(wl, today);
+    return SIDE.map(([k, label]) => {
+      const c = counts[k];
+      const badge = c?.n ? `<span class="sn${c.bad ? " bad" : ""}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${c.label ?? cnt(c.n)}</span>` : "";
+      return `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${label}${badge}</a>`;
+    }).join("");
+  }
 
   // ───────── 기록 ─────────
 
   function stepsHtml(th: Thread | null, max = 4) { return stepsHtmlOf(wl, th, max); }
   const threadFor = (caseId: string | null | undefined, todo?: Todo): Thread | null => {
-    const ts = threads(wl);
-    if (caseId) return ts.find((x) => x.key === `c:${caseId}`) ?? null;
-    const k = todo?.fromEntry ? threadKeys(wl).get(todo.fromEntry) : undefined;
-    return k ? ts.find((x) => x.key === k) ?? null : null;
+    const { keys, byKey } = threadIndex(wl);
+    const k = caseId ? `c:${caseId}` : todo?.fromEntry ? keys.get(todo.fromEntry) : undefined;
+    return k ? byKey.get(k) ?? null : null;
   };
 
   function writeForm() {
@@ -329,8 +335,9 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
       if (!d.result?.trim() && !e.endedOn && !nts.some((x) => !x.doneOn)) out.push(`<span class="meta wl-sub">결과 확인 전 · <button type="button" class="link-btn" data-efin="${e.id}">완료 처리</button></span>`);
       return out.join("") + evLinks(e);
     };
-    const list = recent.length ? `<ul class="wl-list">${nestByThread(wl, recent).map((e) => {
-      const u = us.get(e.id), st = u ? stateAt(u, t) : null, c = caseOf(e.caseId), r = rootOfThread(wl, e);
+    const index = recent.length ? threadIndex(wl) : null;
+    const list = index ? `<ul class="wl-list">${nestByThread(wl, recent, index.keys).map((e) => {
+      const u = us.get(e.id), st = u ? stateAt(u, t) : null, c = caseOf(e.caseId), r = rootOfThread(wl, e, index);
       const head = r && !shown.has(r.id) && !heads.has(r.id) ? (heads.add(r.id), `<li class="wl-root"><span class="wl-date">${md(r.date)}</span><span class="wl-text"><span class="wl-tag">원래 건</span> ${esc(r.text)}${c ? `<span class="meta wl-sub">사안: ${esc(c.title)}</span>` : ""}</span></li>`) : "";
       return `${head}<li class="${[e.id === editing ? "is-editing" : "", r ? "wl-child" : ""].filter(Boolean).join(" ")}"><span class="wl-date">${mode === "today" ? hm(e.createdAt) : md(e.date)}</span><span class="wl-text"><span class="wl-tag">${entryKind(e, c)}</span> ${esc(e.text)}${e.qty.length ? ` <span class="meta">(${e.qty.map((q) => `${esc(q.item)} ${esc(withUnit(q.amount, q.unit))}`).join(", ")})</span>` : ""}${e.redo ? ` <span class="wl-tag">재작업</span>` : ""}
 ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.title)}` : ""}${e.project ? ` · 프로젝트 ${esc(e.project)}` : ""}${st && st !== "진행 중" ? ` · ${st}` : ""}${e.fromEvent ? " · 사이트 기록" : ""}${writtenLater(e) ? " · 나중에 적음" : ""}${needsResultBy(wl, e) ? ` · <strong class="wl-warn">결과 확인자 없음</strong>` : ""}</span>${factLines(e)}</span>
@@ -493,12 +500,12 @@ ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp
     }
     el.innerHTML = `<div class="wl wl-two">
 <div class="wl-left"><h2 class="wl-h">${editing ? "수정" : "새로 작성"}</h2>${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${writeForm()}</div>
-<div class="wl-right"><nav class="seg wl-parts no-print" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav>
+<div class="wl-right"><nav class="seg wl-parts no-print" aria-label="업무일지">${tabLinks(sp)}</nav>
 ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() : writePart("past")}</div></div>`;
     formTabs(el);
   }
 
-  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 있는 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
+  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${tabLinks(sp)}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 있는 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
 
   // 업무일지 파일 가져오기(2026-12-11): 고른 파일의 새 id만 더한다(importFile.ts). 넣기 전에 건수를 보이고 확인받는다.
   function importDialog() {
@@ -839,8 +846,12 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   // ───────── 관련 프로젝트 고르기(projpick.ts) ─────────
   // 치면 저장 값은 비우고 목록만 다시 그린다. 눌러(또는 ↑↓·Enter) 고를 때만 저장 값이 생긴다.
   const ppAll = (): PickProject[] => opts.projects?.() ?? [];
-  function ppOpen(R: HTMLElement, typed: boolean) {
+  function projectFields(R: HTMLElement) {
     const q = R.querySelector<HTMLInputElement>("#wl-proj-q"), list = R.querySelector<HTMLElement>("#wl-pp-list"), val = R.querySelector<HTMLInputElement>("#wl-form [name=project]");
+    return { q, list, val };
+  }
+  function ppOpen(R: HTMLElement, typed: boolean) {
+    const { q, list, val } = projectFields(R);
     if (!q || !list || !val) return;
     if (typed) { val.value = ""; ppMark(R); }
     const text = val.value ? "" : q.value, all = ppAll();
@@ -853,7 +864,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     R.querySelector("#wl-pp-note")!.textContent = "";
   }
   function ppClose(R: HTMLElement) {
-    const q = R.querySelector<HTMLInputElement>("#wl-proj-q"), list = R.querySelector<HTMLElement>("#wl-pp-list"), val = R.querySelector<HTMLInputElement>("#wl-form [name=project]");
+    const { q, list, val } = projectFields(R);
     if (!q || !list || !val) return;
     list.hidden = true; q.setAttribute("aria-expanded", "false"); q.removeAttribute("aria-activedescendant");
     R.querySelector("#wl-pp-note")!.textContent = q.value.trim() && !val.value ? "목록에서 눌러 골라야 저장됩니다. 비워 두어도 됩니다." : "";

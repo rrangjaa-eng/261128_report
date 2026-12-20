@@ -9,6 +9,11 @@ vi.mock("../calc/cashflow", async (orig) => { const m = await orig<typeof import
 vi.mock("../calc/inflow", async (orig) => { const m = await orig<typeof import("../calc/inflow")>(); return { ...m, expectedInflows: counted("expectedInflows", m.expectedInflows) }; });
 vi.mock("../calc/budget", async (orig) => { const m = await orig<typeof import("../calc/budget")>(); return { ...m, budgetOutlook: counted("budgetOutlook", m.budgetOutlook) }; });
 vi.mock("../calc/loans", async (orig) => { const m = await orig<typeof import("../calc/loans")>(); return { ...m, loanBooks: counted("loanBooks", m.loanBooks) }; });
+vi.mock("./fromCalcParts", async (orig) => {
+  const parts = await orig<typeof import("./fromCalcParts")>();
+  return { ...parts, cashMovesIn: vi.fn(parts.cashMovesIn) };
+});
+const { cashMovesIn } = await import("./fromCalcParts");
 const { buildOwn } = await import("./fromCalc");
 
 const at = "2026-11-30T00:00:00Z";
@@ -54,4 +59,15 @@ describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함�
     expect(calls.forecastMonths).toBe(2);
     expect(calls.projectResults).toBe(1);
   });
+});
+
+it("한 보고서 안에서 같은 달의 거래처별 입출금을 한 번만 집계한다", () => {
+  const moves = vi.mocked(cashMovesIn);
+  moves.mockClear();
+  const { lastMonth, yearMonths } = buildOwn(caps(), "20261204", opts)!.model;
+  const periods = moves.mock.calls.map(([, , from, to]) => [from, to].join("-"));
+  expect(periods.filter((p) => p === "20261101-20261130")).toHaveLength(1);
+  expect(new Set(periods).size).toBe(periods.length);
+  expect(lastMonth.outTotal).toBe(200);
+  expect(yearMonths.find((m) => m.month === lastMonth.month)?.out).toBe(lastMonth.outTotal);
 });

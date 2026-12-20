@@ -3,6 +3,7 @@
 // 입력일 = 그 전표 줄 중 가장 이른 입력 일시(dt_insert). 나중에 줄을 더해도 처음 입력한 날에 센다.
 // 빼는 것: 결산전표·잉여금관련전표(연말 결산 분개, 실제 자료에서 세무 결산 때 한꺼번에 들어옴).
 // 숫자는 원자료에서 센 값 그대로. 입력 일시가 없는 전표는 세지 않고 따로 센다.
+import { str } from "../calc/str";
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plRows } from "../calc/profit";
 import { leadDate, normalizeJournal } from "../calc/journal";
@@ -58,7 +59,6 @@ export function nonOpByDept(xs: NonOpLine[], start: string, end: string) {
 
 /** 복사전표[일반]·이동전표[일반]·복구전표[일반]은 일반전표로 센다(사용자 2026-11-30 「복사는 그냥 일반전표로」). */
 export const typeName = (t: string) => (/\[일반\]$/.test(t) ? "일반전표" : t || "유형 없음");
-const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
 /** 업무일지 전표 열쇠 「YYYYMMDD-NNNNN」(날짜는 달력 검사한 읽기, 번호는 다섯 자리). 근거 전표·장부 사실·고친 전표가 모두 이것만 쓴다(중복 계산 묶음 10). */
 export function ledgerVoucherId(date: unknown, no: unknown): string | null {

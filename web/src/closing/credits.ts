@@ -8,7 +8,7 @@ import { plValue } from "../calc/profit";
 import { inAny, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
-import type { CreditUse, LineRef } from "./corptax";
+import { taxLineRef, type CreditUse, type LineRef } from "./corptax";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 import { headText, hireCredit, type Headcount } from "./headcount";
 import { smeStatus } from "./sme";
@@ -101,9 +101,6 @@ interface Ctx {
 /** 쓴 금액에 농어촌특별세(기준표 「농어촌특별세율」)가 붙는 것(농특세법 5조·비과세 4조: 중소기업 특별감면·창업감면·연구개발비 공제는 붙지 않음). */
 const NONG = new Set(["employment", "carry", "investment", "wage", "profit-share", "winwin", "video", "venture-invest"]);
 const REDUCTIONS = ["startup", "venture", "sme-special", "relocate", "tech"];
-
-const ref = (l: JournalLine, amount: number): LineRef =>
-  ({ date: l.date, voucher: l.voucher, account: l.account, accountName: l.accountName, remark: l.remark, amount });
 
 function verdictOf(checks: Check[]): Verdict {
   if (checks.some((c) => c.ok === false && !c.fixable)) return "해당 없음";
@@ -298,7 +295,7 @@ export function judgeCredits(ctx: Ctx) {
       said("labApproved", "연구소·전담부서 인정", lab, lab ? "인정받음" : "인정 안 받음", true), smeCheck,
     ];
     push({ id: "rnd", name: "연구·인력개발비 세액공제", kind: "공제", plain: `연구소·전담부서의 연구 인건비 등을 쓰면 중소기업은 그 ${pctT(CREDIT_NUM.rnd, 4)}를 공제합니다.`,
-      checks, ref: { law: "조세특례제한법", jo: 10 }, minTax: false, lines: rndLines.map((l) => ref(l, plValue(l))),
+      checks, ref: { law: "조세특례제한법", jo: 10 }, minTax: false, lines: rndLines.map((l) => taxLineRef(l, plValue(l))),
       amount: rndSpend > 0 ? Math.round(rndSpend * CREDIT_NUM.rnd) : null, amountNote: `올해 연구개발비 × ${pctT(CREDIT_NUM.rnd, 4)}(중소기업 당기분 방식, 증가분 방식이 더 클 수 있음). 중소기업은 최저한세를 적용하지 않음`,
       howTo: "기업부설연구소나 연구개발전담부서를 인정받고, 연구원 인건비 등을 장부에서 연구개발비 계정으로 나눠 입력하면 자동으로 계산합니다(지금은 급여 계정에 섞여 있으면 셀 수 없습니다)." });
   }
@@ -313,7 +310,7 @@ export function judgeCredits(ctx: Ctx) {
     if (excludedLines.length) checks.push({ label: "대상 아닌 자산은 제외", ok: true, source: "자료", detail: `토지·건물·공구·기구·비품 취득 ${cnt(excludedLines.length)}행 ${wonT(excludedLines.reduce((n, l) => n + l.debit, 0))}은 금액에서 제외` });
     if (carLines.length) checks.push({ label: "차량은 승용차가 아닌지", ok: null, source: "자료", detail: `차량 취득 ${cnt(carLines.length)}행 — 승용차는 공제 안 됨, 금액에서 제외` });
     push({ id: "investment", name: "통합투자 세액공제", kind: "공제", plain: `사업용 설비·장비를 사면 중소기업은 산 금액의 ${pctT(CREDIT_NUM.investment, 4)}를 공제합니다.`,
-      checks, ref: { law: "조세특례제한법", jo: 24 }, minTax: true, lines: [...investLines, ...carLines].map((l) => ref(l, l.debit)),
+      checks, ref: { law: "조세특례제한법", jo: 24 }, minTax: true, lines: [...investLines, ...carLines].map((l) => taxLineRef(l, l.debit)),
       amount: invest > 0 ? Math.round(invest * CREDIT_NUM.investment) : null, amountNote: `취득액 × ${pctT(CREDIT_NUM.investment, 4)}(중소기업 기본, 3년 평균보다 늘면 추가 공제 있음). 농어촌특별세 ${pctT(nongRate, 4)} 따로`,
       howTo: "업무용 설비·장비·소프트웨어를 사면 됩니다(토지·건물·승용차 제외)." });
   }
@@ -357,7 +354,7 @@ export function judgeCredits(ctx: Ctx) {
   // 15. 수입배당금 익금불산입(법인세법 18조의2)
   push({ id: "dividend-in", name: "수입배당금 익금불산입", kind: "익금불산입", plain: "다른 회사에서 받은 배당금 일부는 이익에서 제외합니다(지분율별).",
     checks: [{ label: "받은 배당금", ok: divLines.length ? null : false, source: "자료", detail: divLines.length ? `배당금수익 ${cnt(divLines.length)}줄 — 지분율 확인 필요` : "장부에 배당금수익 없음" }],
-    ref: { law: "법인세법", jo: 18, sub: 2 }, minTax: false, lines: divLines.map((l) => ref(l, plValue(l))), amount: null, amountNote: "지분율에 따라 30~100%" });
+    ref: { law: "법인세법", jo: 18, sub: 2 }, minTax: false, lines: divLines.map((l) => taxLineRef(l, plValue(l))), amount: null, amountNote: "지분율에 따라 30~100%" });
 
   // ── 고르기: 감면(6조·7조·63조 등)은 하나만, 감면과 통합투자 공제는 같은 해 함께 못 받음(조특법 127조) ──
   const ok = R.filter((r) => r.verdict === "해당" && r.amount !== null && r.amount > 0);

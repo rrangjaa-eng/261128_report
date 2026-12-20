@@ -3,7 +3,7 @@
 import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
-import { cutPages, heightBelow, ownOverflow, pageOf, pagerText } from "../pager";
+import { cutPages, heightBelow, isNarrow, isSelectedRow, ownOverflow, pageOf, pagerText } from "../pager";
 import { amt, cnt } from "../calc/money";
 
 export interface FtChip { k: string; label: string; n: number }
@@ -74,7 +74,6 @@ export interface FtState { k: string; q: string; g: string; sort: string; dir: 1
 
 /** 휴대폰 한 쪽 줄 수(사용자 2026-12-04 「한 쪽 15줄」). 휴대폰은 위아래 스크롤을 허용하므로 화면 높이에 맞춰 줄이지 않는다. */
 export const PHONE_ROWS = 15;
-const isNarrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
 /** 화면에 맞추기 전 한 쪽 줄 수: 휴대폰 15줄, PC 12줄, 표가 정한 상한을 넘지 않게. */
 export const rowsPerPage = (narrow: boolean, lim: number) => Math.max(1, Math.min(lim, narrow ? PHONE_ROWS : 12));
 
@@ -163,7 +162,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   // 고른 줄을 지킨다: #own/<항목>으로 온 줄(want), 없으면 지금 고른 줄(is-target·is-sel)이 든 쪽. 거르기·정렬·찾기를 바꿔도(page = -1) 그 줄이 보인다.
   const ask = s.page;   // 한 번 더 맞출 때도 같은 요청(-1 = 고른 줄이 든 쪽)으로 쪽을 다시 고른다
   if (s.page < 0) {
-    const i = hits.findIndex((r) => r.dataset.want === "1"), j = i >= 0 ? i : hits.findIndex((r) => r.classList.contains("is-target") || r.classList.contains("is-sel"));
+    const i = hits.findIndex((r) => r.dataset.want === "1"), j = i >= 0 ? i : hits.findIndex(isSelectedRow);
     s.page = j < 0 ? 0 : pageOf(cuts, j);
   }
   s.page = Math.min(Math.max(0, s.page), pages - 1);

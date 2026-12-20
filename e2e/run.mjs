@@ -355,9 +355,10 @@ async function payWeek(page, log, vp) {
 }
 
 async function manualOut(page, log, vp) {
+  const openCashDetails = () => page.evaluate(() => { const d = document.querySelector("#r-o-cash-more"); if (d) d.open = true; });
   await step(`자금 현황 · ${vp.name} · 예정 출금 직접 넣기`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(300);
-    await page.evaluate(() => { const d = document.querySelector("#r-o-cash-more"); if (d) d.open = true; });
+    await openCashDetails();
     const f = page.locator("#own-manual");
     if (!(await f.count())) { problems.push("예정 출금 넣는 칸(#own-manual)이 없음"); return; }
     // 이번 주 안 날짜: 이번 주 제목(「12/5 ~ 12/6 · …」)의 끝날. 해는 오늘(서울)에 가장 가까운 해(주가 해를 넘으면 12/28 ~ 1/3).
@@ -369,7 +370,7 @@ async function manualOut(page, log, vp) {
     await f.locator('input[name="label"]').fill("시험 예정 출금");
     await f.locator('input[name="amount"]').fill("1234567");
     await f.locator('button[name="add"]').click(); await page.waitForTimeout(400);
-    await page.evaluate(() => { const d = document.querySelector("#r-o-cash-more"); if (d) d.open = true; });
+    await openCashDetails();
     const st = await page.evaluate(() => ({ row: [...document.querySelectorAll("#own-manual tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금")),
       week: [...document.querySelectorAll("#r-o-week0 tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금") && r.textContent.includes("출금") && !r.textContent.includes("예상 출금")) }));
     if (!st.row) problems.push("넣은 예정 출금이 목록에 없음");
@@ -514,6 +515,8 @@ async function editsDrawer(page, log, vp) {
 
 /** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
 async function navChecks(page, log, vp) {
+  const firstSearchResult = () => page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
+  const closingState = () => page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
   const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
   // 현황 링크는 지난번 본 탭이 아니라 그 숫자가 있는 곳으로(2026-12-17 코덱스 제안서 지적: 「계산 근거」가 신용평가를 열었음).
   await step(`이동 · ${vp.name} · 현황 「계산 근거」·「차이 표 전부」는 지난번 본 탭과 상관없이 그 자리로`, page, log, async (problems) => {
@@ -521,7 +524,7 @@ async function navChecks(page, log, vp) {
     await page.locator('#page-results button[data-pyear="prev"]').click().catch(() => {});
     await go("#today");
     await page.locator('#summary a:text-is("계산 근거")').click(); await page.waitForTimeout(400);
-    const tax = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
+    const tax = await closingState();
     if (tax.on !== "tax") problems.push(`「계산 근거」를 누르자 결산 ${tax.on} 단계가 열림(${tax.hash}, 법인세여야 함)`);
     await go("#today");
     await page.locator('#today-list a:text-is("차이 표 전부")').click(); await page.waitForTimeout(500);
@@ -534,11 +537,11 @@ async function navChecks(page, log, vp) {
     await go("#closing/credit"); await go("#today");
     await page.evaluate(() => { const a = document.createElement("a"); a.href = "#closing"; a.id = "e2e-bare"; a.textContent = "결산 링크"; document.querySelector("#page-today .pane:not([hidden])")?.prepend(a); });
     await page.locator("#e2e-bare").click(); await page.waitForTimeout(400);
-    const l = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
+    const l = await closingState();
     if (l.on === "credit" || l.hash === "#closing/credit") problems.push(`쪽 안 링크 #closing 이 마지막 본 ${l.on} 을 되살림(${l.hash})`);
     await go("#closing/credit"); await go("#today");
     await page.locator('nav.rail a[data-tab="closing"]:visible, .tabbar a[data-tab="closing"]:visible').first().click(); await page.waitForTimeout(400);
-    const m = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
+    const m = await closingState();
     if (m.hash !== "#closing/credit" || m.on !== "credit") problems.push(`왼쪽 메뉴 결산·세금이 마지막 본 곳을 못 되살림(${m.hash}, ${m.on})`);
     // 단계 단추로 고른 단계도 기억(주소를 바꾸는 길이 하나)
     await page.locator('#page-closing button[data-part="pay"]').click(); await page.waitForTimeout(300);
@@ -597,7 +600,7 @@ async function navChecks(page, log, vp) {
     const focused = await page.evaluate(() => document.activeElement?.id);
     if (focused !== "find") problems.push(`Ctrl+K 뒤 초점 ${focused}`);
     await page.keyboard.type("거래처 연결"); await page.waitForTimeout(150);
-    const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
+    const first = await firstSearchResult();
     if (!first.includes("거래처 연결")) problems.push(`첫 결과가 「${first}」`);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const h = await page.evaluate(() => location.hash);
@@ -608,7 +611,7 @@ async function navChecks(page, log, vp) {
     const before = await page.evaluate(() => location.hash);   // 마지막 본 탭이 붙을 수 있다(#money/cash)
     await page.keyboard.press("Control+k");
     await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
-    const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
+    const first = await firstSearchResult();
     if (!first.includes("일지 작성")) problems.push(`첫 결과가 「${first}」`);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const r = await page.evaluate(() => ({ h: location.hash, open: document.getElementById("log-drawer")?.classList.contains("open") ?? false, form: !!document.querySelector("#log-drawer-body #wl-form") }));

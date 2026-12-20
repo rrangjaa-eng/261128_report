@@ -3,6 +3,7 @@
 //   제목 하나와 그 아래 딸린 설명·표·목록·입력 칸·저장 단추는 한 덩어리로 같은 쪽에 둔다. 표·목록·입력 칸은 중간에서 자르지 않는다.
 //   덩어리가 화면보다 길면 그 쪽은 스크롤한다. 맨 끝에 이어진 참고용 접힌 칸(쉬운 뜻·세무사에게 확인할 것 등)만 칸마다 따로 넘길 수 있다.
 // 숨기기는 data-pg-off 로만 한다(화면이 쓰는 hidden 과 섞이지 않게). 휴대폰(860px 이하)과 인쇄는 나누지 않는다.
+import { isNarrow } from "../pager";
 import { pageToTop } from "../fit";
 import { cnt } from "../calc/money";
 
@@ -12,7 +13,6 @@ interface State { first: number; sig: string; nav: HTMLElement | null; next: HTM
 const OFF = "data-pg-off";
 const states = new WeakMap<HTMLElement, State>();
 const kept = new Map<string, number>();   // 다시 그려도 보던 쪽(묶음 이름 → 첫 조각 번호)
-const narrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
 const shown = (e: Element) => getComputedStyle(e).display !== "none";
 
 export type Kind = "head" | "text" | "ref" | "body";   // 제목(제목으로 시작하는 입력 칸 포함) · 글(문단) · 접힌 칸 · 그 밖(표·목록·입력 칸)
@@ -85,7 +85,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
   if (!sec.isConnected || sec.hidden || !sec.clientHeight) return;
   let st = states.get(sec);
   if (!st) { st = { first: kept.get(key) ?? 0, sig: "", nav: null, next: null }; states.set(sec, st); }
-  if (narrow()) { clear(sec); st.sig = ""; return; }
+  if (isNarrow()) { clear(sec); st.sig = ""; return; }
   const sig = `${sec.clientHeight + (st.nav?.offsetHeight ?? 0)}x${sec.clientWidth}`;
   if (!force && sig === st.sig) return;
   // 처음 상태로 돌린 뒤 다 들어가면 나누지 않는다.

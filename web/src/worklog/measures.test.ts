@@ -1,3 +1,4 @@
+import { aggregate } from "./aggregate";
 // 채택 제안(가-1~8, 나-1~3) 시험. 테스트용 가상 자료만.
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
@@ -39,9 +40,9 @@ describe("계기·결정·지표(가-4·5·7)", () => {
     E({ id: "b", kind: "개선", date: "2099-01-11", detail: { trigger: "대표 지시", action: "비교표 작성", decision: { by: "대표이사", what: "절차 바꿈", outcome: "승인", date: "2099-01-20" } } }),
     E({ id: "c", date: "2099-01-15", redo: { cause: "다른 담당자·부서" } }),
   ], months: { "2099-01": { closeDays: 5, updatedAt: t } } };
-  it("대표 지시 2건 중 1건 결과 확인", () => expect(triggerCounts(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ trigger: "대표 지시", total: 2, done: 1, routine: 0 }]));
+  it("대표 지시 2건 중 1건 결과 확인", () => expect(triggerCounts(wl, aggregate(wl, "month", "2099-01-01", "2099-01-31"))).toEqual([{ trigger: "대표 지시", total: 2, done: 1, routine: 0 }]));
   it("결정 표는 대표 결정과 내가 준비한 자료를 나눈다", () =>
-    expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ id: "b", date: "2099-01-20", what: "대표이사 「절차 바꿈」 승인", about: "b", mine: "01. 11. 비교표 작성".replace("01. 11.", "1. 11.") }]));
+    expect(decisionRows(aggregate(wl, "month", "2099-01-01", "2099-01-31"))).toEqual([{ id: "b", date: "2099-01-20", what: "대표이사 「절차 바꿈」 승인", about: "b", mine: "01. 11. 비교표 작성".replace("01. 11.", "1. 11.") }]));
   it("매달 같은 기준 지표", () => expect(monthMetrics(wl, "2099-01-01", 3, "2099-02-01")).toEqual([{ month: "2099-01", closeDays: 5, redo: 1, corrected: 1, kept: 0, keptTotal: 0, dataLate: 0, lead: null }]));
 });
 
@@ -138,7 +139,7 @@ describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
     expect(html).not.toMatch(/지시했어야|먼저 챙김/);
   });
   it("정기 업무의 계기는 건수로만", () => {
-    expect(triggerCounts(w, "month", "2099-01-01", "2099-01-31").find((x) => x.trigger === "스스로")).toEqual({ trigger: "스스로", total: 1, done: 0, routine: 1 });
+    expect(triggerCounts(w, aggregate(w, "month", "2099-01-01", "2099-01-31")).find((x) => x.trigger === "스스로")).toEqual({ trigger: "스스로", total: 1, done: 0, routine: 1 });
   });
 });
 

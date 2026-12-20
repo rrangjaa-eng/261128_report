@@ -1,5 +1,6 @@
 // 법인세 어림의 한 해 감가상각비. 고르는 순서: 직접 입력 > 위하고 고정자산관리대장 > 장부로 계산(정액) > 작년 장부.
 // 작년 장부(작년 분개장 감가상각비 차변 합)는 취득한 해의 몇 달 치일 수 있어 맨 뒤에만 쓴다(2026-12-01 사용자 지적: 승용차 3달 치를 한 해로 씀).
+import { str } from "../calc/str";
 import type { JournalLine, RawRow } from "../calc/journal";
 import { ACCOUNT_CODES, inGroup, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import { normDate } from "../calc/journal";
@@ -35,7 +36,6 @@ export interface DepChoice {
   checks: string[];
 }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v: unknown) => parseAmount(v) ?? 0;
 const group = (code: string | null) => (code ? code.slice(0, 3) : "");
 

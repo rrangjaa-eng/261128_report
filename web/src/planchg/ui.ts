@@ -1,6 +1,7 @@
 // 자금 현황 › 「자금계획 변동」(사용자 승인 시안3 2026-12-04): 지금 조회하는 자금계획의 줄마다 처음 기록된 예정일·금액과 지금을 견준다.
 // 견줄 계획은 고르지 않는다(사용자 「견줄 계획을 확정하지 말고」). 줄을 누르면 그 줄이 바뀐 기록이 오른쪽 서랍에 열린다.
 // 줄 기록은 서버 /api/planlog(server/planlog.mjs). 계산은 calc/planchanges.ts.
+import { escapeValue as esc } from "../escape";
 import type { Captures } from "../localstore";
 import type { CheckFixes } from "../calc/fixes";
 import { inputsFromCaptures } from "../calc/fromCaptures";
@@ -10,7 +11,6 @@ import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filter
 import { shortDate, weekdayOf } from "../calc/util";
 import { amt, cnt } from "../calc/money";
 
-const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const dirText = (d: ChangeRow["dir"]) => (d === "in" ? "입금" : d === "out" ? "출금" : "모름");
 /** 짧은 날짜 MM/DD(요일). 오늘(서울)의 해와 다른 해면 YYYY/MM/DD(해를 넘긴 변경이 헷갈리지 않게, 연도 넘어갈 때 점검 #32). */

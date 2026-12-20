@@ -1,4 +1,5 @@
 // 계정별 잔액: 초기이월 + 분개장 증감. 잔액은 언제나 차변 − 대변(accounts.ts 가정 2).
+import { str } from "./str";
 import { parseAmount } from "./money";
 import { openingToBalance } from "./accounts";
 import type { JournalLine, RawRow, Unreadable } from "./journal";
@@ -8,7 +9,6 @@ export interface OpeningEntry { account: string; name: string; amount: number }
 /** name = 계정 이름(초기이월 이름 먼저, 없으면 분개장의 처음 비지 않은 이름). */
 export interface AccountBalance { name: string; opening: number; debit: number; credit: number; balance: number }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** 초기이월 원문(cd_acctit, nm_acctit, mn_amt) 읽기. 금액·계정·방향을 모르면 unreadable. */
 export function normalizeOpening(rawRows: RawRow[]): { entries: OpeningEntry[]; unreadable: Unreadable[] } {

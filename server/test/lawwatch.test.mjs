@@ -88,6 +88,7 @@ describe("법령 중계", () => {
       { law: "법인세법", jo: 1.5 }, { law: "법인세법", jo: 1, sub: 100 }, { law: "법인세법", jo: 1, sub: -1 },
       { law: "법인세법", jo: "abc" }]) {
       expect((await p(q)).status).toBe(400);
+      expect((await p.delegated(q)).status).toBe(400);
     }
     expect(f.calls).toEqual([]);
   });

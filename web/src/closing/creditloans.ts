@@ -3,6 +3,7 @@
 //     만기 = 사이트에서 직접 넣은 날 → 없으면 위하고 차입금현황(거래처코드로 잇는다). 차입금 계정끼리 대체(장기 → 유동성)는 상환으로 세지 않는다.
 //   · 한 거래처에 차입금현황 줄이 여럿이면 장부 잔액을 나눌 수 없어 차입금현황 줄별 잔액·만기로 본다. 장부에 없는 차입금은 차입금현황 잔액(만기는 직접 넣은 날 먼저).
 //   · 1년 안에 갚을 장기차입금(291·293)은 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨진다 → 유동비율 계산에 넣는다.
+import { str } from "../calc/str";
 import { normDate, type RawRow } from "../calc/journal";
 import type { LoanBooks } from "../calc/loans";
 import { parseAmount } from "../calc/money";
@@ -18,7 +19,6 @@ export interface LoanAt {
   within: number; status: LoanStatus;
 }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** lb: loanBooks 결과(장부 잔액·만기는 거기서만 센다). asOf: 기준일, year: 결산 연도(1년 = 다음 해 12-31까지). */
 export function loansAt(lb: LoanBooks, asOf: string, year: number): LoanAt[] {

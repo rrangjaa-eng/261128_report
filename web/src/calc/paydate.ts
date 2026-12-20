@@ -5,12 +5,11 @@
 //   · 지급요청일 연도가 등록일 연도와 2년 이상 다르면: 월·일은 그대로, 연도만 등록일에 가장 가까운 해(등록 해의 앞·뒤 해 포함)로.
 //   · 연도가 1년만 다르고 등록일보다 반년 넘게 앞선 날짜면 고치지 않고 '확인 필요'(작년 날짜일 수도 있어 자료로 정할 수 없음).
 //   · 날짜로 읽을 수 없는 값(예: 2006.03.0d)도 '확인 필요'. 그 줄은 지급요청일이 없는 요청처럼 다룬다(지금까지와 같음).
+import { daysBetween } from "./util";
+import { str } from "./str";
 import { normDate, type RawRow } from "./journal";
 import { payDueText, payReg, payReqKey } from "./payreq";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-const DAY = 86400000;
-const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
 const dot = (d: string) => `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6, 8)}`;
 
 export interface PayDateFix { /** 요청 열쇠(payreq.ts, quo_num) */ key: string; /** 화면에 보이는 목록 번호 */ no: string; field: string; raw: string; fixed: string | null; reg: string; why: string; /** 본인이 직접 넣은 날짜 */ user?: true }
@@ -37,12 +36,12 @@ export function fixPaymentDate(row: RawRow, byUser?: string): { row: RawRow; fix
     if (gap >= 2) {
       const ry = +reg.slice(0, 4);
       const cands = [ry - 1, ry, ry + 1].map((y) => normDate(`${y}${d.slice(4)}`)).filter((x): x is string => !!x);
-      cands.sort((a, b) => Math.abs(utc(a) - utc(reg)) - Math.abs(utc(b) - utc(reg)));
+      cands.sort((a, b) => Math.abs(daysBetween(reg, a)) - Math.abs(daysBetween(reg, b)));
       if (!cands.length) { fixes.push({ key, no, field, raw, fixed: null, reg: dot(reg), why: "등록일 무렵 해에 없는 날짜(2월 29일 등)" }); continue; }
       out = { ...out, [field]: dot(cands[0]) };
       fixes.push({ key, no, field, raw, fixed: dot(cands[0]), reg: dot(reg), why: `연도가 등록일(${dot(reg)})과 ${gap}년 차이 → 월·일은 그대로, 등록일에 가장 가까운 해로` });
-    } else if (utc(reg) - utc(d) > 183 * DAY) {
-      fixes.push({ key, no, field, raw, fixed: null, reg: dot(reg), why: `등록일(${dot(reg)})보다 ${Math.round((utc(reg) - utc(d)) / DAY)}일 앞선 날짜(연도 오타인지 자료로 정할 수 없음)` });
+    } else if (daysBetween(d, reg) > 183) {
+      fixes.push({ key, no, field, raw, fixed: null, reg: dot(reg), why: `등록일(${dot(reg)})보다 ${daysBetween(d, reg)}일 앞선 날짜(연도 오타인지 자료로 정할 수 없음)` });
     }
   }
   return { row: out, fixes };

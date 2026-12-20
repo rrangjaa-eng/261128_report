@@ -1,6 +1,6 @@
 // dist-ext/ (확장 빌드 결과)를 사이트 산출물 dist/download/ 아래 zip 으로 묶는다. 새 의존성 없이 node:zlib 으로 직접 쓴다.
 // 순서: vite build(dist 비움) → node extension/build.mjs(dist-ext) → 이 스크립트. package.json 의 build 가 잇는다.
-import { deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync } from "node:zlib";
 import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,16 +8,7 @@ import { fileURLToPath } from "node:url";
 /** zip 파일 이름. 화면(web/src/extversion.ts 의 extZipName)과 같아야 한다(테스트가 비교). */
 export const zipFileName = (version) => `report-extension-${version}.zip`;
 
-const crcTable = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-  return t;
-})();
-export function crc32(buf) {
-  let c = 0xffffffff;
-  for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
+export { crc32 };
 
 function dosTime(d) {
   return { time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),

@@ -9,6 +9,7 @@ export const WORKLOG_MAX = 30 * 1024 * 1024;
 /** 구글 클라우드 버킷 주소. 버킷을 읽고 쓰는 서버 파일이 모두 이것을 쓴다(중복 계산 묶음 12-다). */
 export const GCS_API = "https://storage.googleapis.com";
 const API = GCS_API;
+export const mediaUrl = (bucket, name) => `${API}/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(name)}?alt=media`;
 
 /** 배열이 아닌 객체인지(서버·planrow 가 함께 씀). */
 export const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -44,10 +45,9 @@ export function makeWorklogStore({ bucket, token, fetchFn, now }) {
 /** 버킷의 JSON 파일 하나를 판 번호로 지키며 읽고 쓰는 칸(업무일지·거래처 계좌가 함께 씀). */
 export function makeJsonStore({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date(), name: FILE, max, valid, historyName, what }) {
   const b = encodeURIComponent(bucket);
-  const obj = (name) => `${API}/storage/v1/b/${b}/o/${encodeURIComponent(name)}`;
 
   async function read(auth) {
-    const r = await fetchFn(`${obj(FILE)}?alt=media`, { headers: { authorization: auth } });
+    const r = await fetchFn(mediaUrl(bucket, FILE), { headers: { authorization: auth } });
     if (r.status === 404) return { data: null, generation: "0" };
     if (!r.ok) throw new Error(`${what} 읽기 실패(${r.status})`);
     const generation = r.headers.get("x-goog-generation") || "0";

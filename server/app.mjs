@@ -70,17 +70,12 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
       return send(res, r.status, JSON.stringify(r), TYPES[".json"]);
     }
     if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
-    if (url.pathname === "/api/law") {
+    if (url.pathname === "/api/law" || url.pathname === "/api/law-delegated") {
       const q = url.searchParams, num = (v) => (v === null || v === "" ? undefined : Number(v));
-      const r = law ? await law({ law: q.get("law") || "", jo: num(q.get("jo")), sub: num(q.get("sub")) ?? 0 })
-        : { status: 503, error: "법령 중계 없음" };
-      return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
-    }
-    if (url.pathname === "/api/law-delegated") {
-      // 그 조문을 부르는 시행령·시행규칙 조문들(lawwatch.mjs delegated).
-      const q = url.searchParams, num = (v) => (v === null || v === "" ? undefined : Number(v));
-      const r = law?.delegated ? await law.delegated({ law: q.get("law") || "", jo: num(q.get("jo")), sub: num(q.get("sub")) ?? 0 })
-        : { status: 503, error: "법령 중계 없음" };
+      const article = { law: q.get("law") || "", jo: num(q.get("jo")), sub: num(q.get("sub")) ?? 0 };
+      const delegated = url.pathname === "/api/law-delegated";
+      if (!(delegated ? law?.delegated : law)) return send(res, 503, JSON.stringify({ status: 503, error: "법령 중계 없음" }), TYPES[".json"]);
+      const r = delegated ? await law.delegated(article) : await law(article);
       return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
     }
     if (url.pathname === "/api/law-oc") {

@@ -7,7 +7,7 @@ import { planFromParts } from "../calc/parts";
 import { inGroup } from "../calc/accounts";
 import { addMonths, endOfMonth, monthOf, toIso } from "../calc/util";
 
-export const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+export { str } from "../calc/str";
 /** YYYYMMDD → YYYY-MM-DD */
 export const iso = toIso;
 /** YYYYMM → YYYY-MM */

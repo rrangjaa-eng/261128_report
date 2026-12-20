@@ -10,6 +10,10 @@ describe("지급 요청 날짜: 잘못 적힌 연도를 등록일로 바로잡�
     expect(a.fixes[0]).toMatchObject({ no: "471", raw: "2060.09.18", fixed: "2026.09.18", reg: "2026.09.17" });
     expect(fixPaymentDate(row("86", "2002.06.05", "2026-05-06 11:27:22")).row.지급요청일).toBe("2026.06.05");
   });
+  it("등록일보다 183일 앞서면 그대로 두고 184일부터 확인한다", () => {
+    expect(fixPaymentDate(row("1", "2025.12.31", "2026-07-02")).fixes).toEqual([]);
+    expect(fixPaymentDate(row("2", "2025.12.31", "2026-07-03")).fixes[0]?.why).toContain("184일");
+  });
   it("해가 바뀌는 때: 12월에 등록한 1월 지급은 다음 해", () => {
     expect(fixPaymentDate(row("1", "2060.01.10", "2026-12-20 10:00:00")).row.지급요청일).toBe("2027.01.10");
   });

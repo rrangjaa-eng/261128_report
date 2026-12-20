@@ -49,11 +49,15 @@ export function migratePayoutAdds(c: PayoutChecks, idx: Record<string, string>):
 export function makePayoutChecks(backend: Backend, onChange: () => void = () => {}) {
   let c: PayoutChecks = {};
   let loaded = false;
+  async function reload() {
+    c = readPayoutChecks(await backend.get(PAYOUT_CHECKS));
+    loaded = true;
+  }
   return {
     /** 못 읽으면 오류를 그대로 넘기고(부른 쪽이 알림) 읽은 것으로 치지 않는다: 빈 체크로 보이거나 덮지 않게. */
-    async load() { if (loaded) return; c = readPayoutChecks(await backend.get(PAYOUT_CHECKS)); loaded = true; },
+    async load() { if (!loaded) await reload(); },
     /** 저장소에서 다시 읽는다(백업·클라우드 값을 더한 뒤). 저장하지 않는다. 못 읽으면 들고 있던 체크를 그대로 둔다. */
-    async reload() { c = readPayoutChecks(await backend.get(PAYOUT_CHECKS)); loaded = true; },
+    reload,
     get: () => c,
     /** 저장된 체크를 읽었는지(못 읽었으면 지급 파일을 만들지 않는다). */
     ready: () => loaded,

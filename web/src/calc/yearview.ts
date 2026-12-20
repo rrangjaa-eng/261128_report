@@ -7,6 +7,7 @@
 // 위하고가 아직 새해로 이월하지 않았으면(그해 초기이월이 없거나 모두 0) 작년 말 잔액(작년 초기이월 + 작년 전표)을 그해 초기이월로 쓰고,
 // 시산표도 그 잔액 + 올해 전표로 사이트가 센다(받은 시산표에는 이월 전 잔액이 빠져 있어 쓰지 않음).
 // 받은 자료 자체(확장 저장소·버킷 백업)는 바꾸지 않는다. 화면 계산에 넘기는 사본만 만든다.
+import { str } from "./str";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import { normalizeJournal, normDate, type RawRow } from "./journal";
@@ -33,7 +34,6 @@ export interface BookYear {
 
 const J = "wehago_journal", JP = "wehago_journal_prev", TB = "wehago_trial_balance", TBP = "wehago_trial_balance_prev";
 const OP = "wehago_opening", OPP = "wehago_opening_prev", OT = "wehago_opening_trade", OTP = "wehago_opening_trade_prev";
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const param = (key: string, name: string) => new RegExp(`(?:^|&)${name}=([^&]*)`).exec(key)?.[1] ?? null;
 type Entry = { source: string; key: string; part: Part };
 const entriesOf = (c: Captures, s: string): Entry[] => Object.entries(c[s]?.parts ?? {}).map(([key, part]) => ({ source: s, key, part }));

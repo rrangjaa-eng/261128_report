@@ -1,5 +1,6 @@
 // 프로젝트: 계획(인트라넷 견적금액·실행가·수익률) 대 실제(분개장 nm_project 코드의 매출·원가).
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
+import { str } from "./str";
 import { cnt, isBlank, parseLooseAmount, wonT } from "./money";
 import { marginRatio, profitRatio } from "./profit";
 import { inAny, PAYABLES } from "./accounts";
@@ -16,7 +17,6 @@ import { prepayments, type Prepaid } from "./prepaid";
 import { plRows, plSum } from "./profit";
 import { localOf, personLocalRate, tenWon } from "../closing/rules";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
 
 export interface Project {

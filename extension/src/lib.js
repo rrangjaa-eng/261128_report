@@ -240,11 +240,17 @@ function dateKey(url, body) {
 
 const OPENING_DROP = /^(timestamp|cno|cno_\w+|ccode|user_id|ym_insa|cd_com|no_biz\w*|wehago_\w+|locale|menu_type|oldview)$/i;
 
+// 초기이월 거래처 열쇠와 조회 조건 진단은 같은 조건만 남긴다. 본문과 주소에 같은 이름이 있으면 본문 값이 먼저다.
+function queryConditions(url, body) {
+  const seen = new Set();
+  return reqParams(url, body)
+    .filter(([k, v]) => !SESSION_KEY.test(k) && !OPENING_DROP.test(k) && String(v).length <= 40 && !seen.has(k) && seen.add(k))
+    .map(([k, v]) => `${k}=${v}`);
+}
+
 /** 요청의 조회 조건 요약(진단용, 0.11.7): 세션·회사·사용자·시각 값과 긴 값은 버리고 이름=값만. 400자까지. */
 export function condNote(url, body) {
-  const seen = new Set();
-  const ps = reqParams(url, body).filter(([k, v]) => !SESSION_KEY.test(k) && !OPENING_DROP.test(k) && String(v).length <= 40 && !seen.has(k) && seen.add(k));
-  return ps.map(([k, v]) => `${k}=${v}`).join("&").slice(0, 400);
+  return queryConditions(url, body).join("&").slice(0, 400);
 }
 
 /** 진단용 요청 모양(0.11.12): 경로(물음표 앞)와 주소·본문의 값 이름만. 값은 남기지 않는다(세션·회사 값이 섞이지 않게). */
@@ -304,10 +310,7 @@ export function captureKey(source, url, body) {
   if (source === "wehago_opening_trade") {
     // 계정마다 다른 조회라 요청 값(세션·서명 값 빼고, 짧은 것만)을 모두 열쇠에 넣는다. 어느 계정인지 이 값으로 알아본다.
     const path = String(url).split("?")[0].replace(/\/+$/, "").split("/sabm0109/").pop();
-    const seen = new Set();
-    // 회사·사용자·시각 값(cno·ccode·user_id·timestamp 등)과 위하고 접속값(wehago_s)·화면 값은 남기지 않는다(0.9.9·0.9.10, 실제 요청에 있었음).
-    const ps = reqParams(url, body).filter(([k, v]) => !SESSION_KEY.test(k) && !OPENING_DROP.test(k) && String(v).length <= 40 && !seen.has(k) && seen.add(k));
-    return [path, ...ps.map(([k, v]) => `${k}=${v}`)].join("&");
+    return [path, ...queryConditions(url, body)].join("&");
   }
   const base = wehagoKey(url, body);
   if (source === "wehago_opening") {

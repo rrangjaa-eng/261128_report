@@ -9,8 +9,7 @@
 import { normDate } from "./ymd.mjs";
 import { isObj } from "./worklog.mjs";
 import { parseAmount } from "./amount.mjs";
-
-const str = (v) => (v === null || v === undefined ? "" : String(v).trim());
+import { str } from "./str.mjs";
 
 /** 거래처코드 비교용: 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 숫자 아닌 코드는 앞뒤 공백만 뗀 그대로. 비었거나 0뿐이면 "". */
 export const tradeKey = (v) => { const s = str(v); return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s; };

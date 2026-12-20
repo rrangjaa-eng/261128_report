@@ -1,5 +1,6 @@
 // 연말 어림의 근거(남은 달 예상)와 「예상과 실제 대조」 화면 조각.
 // 순서: 한 줄 결론 → 까닭 → 근거 표 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
+import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { qField, qForm } from "./field";
 import { pairSteps } from "./corptax";
@@ -9,7 +10,6 @@ import { opProfitCogs } from "../calc/profit";
 import { cnt, signedWonT, wonT } from "../calc/money";
 const gap = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);   // 두 값 차이(어느 쪽이든 없으면 모름)
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 
 /** 연말 어림 표 아래 한 줄 설명(어떤 방법으로 셌는지). */

@@ -1,10 +1,10 @@
 // 숫자 근거 서랍(사이트 틀 2, 사용자 승인 시안 2026-12-01): 자금 현황·손익·프로젝트에서 [전표 n줄]·[세목 n]을 누르면
 // 표 안에서 펼치는 대신 오른쪽 서랍에 그 줄의 값·계산 방법·근거 분개장 줄을 보인다. 지금 보던 표를 떠나지 않는다.
 // 값은 화면에 그린 것을 그대로 옮긴다(여기서 다시 계산하지 않음).
+import { escapeText as esc } from "./escape";
 import { pageTable, secTabs, type SecDef } from "./secTabs";
 import { cnt } from "./calc/money";
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** 그 줄의 머리칸 이름 ↔ 값(빈 칸·단추 칸은 뺌). */
 export function rowPairs(row: HTMLTableRowElement): { head: string; html: string }[] {
@@ -124,6 +124,10 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     return reveal(name || h || "근거", `${body}
 ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
   }
+  function prepareClone(box: HTMLElement) {
+    box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    box.querySelectorAll("details").forEach((d) => { d.open = true; });
+  }
   /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */
   function openCheck(row: HTMLTableRowElement, ref: string) {
     // 내용 칸은 두 줄(<br>)일 수 있어 줄마다 띄어 잇는다.
@@ -131,8 +135,7 @@ ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · 
     const box = document.createElement("div");
     const sub = row.nextElementSibling?.matches(".check-sub-row") ? row.nextElementSibling.querySelector("details") : null;
     if (sub) box.append(sub.cloneNode(true));
-    box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
-    box.querySelectorAll("details").forEach((d) => { d.open = true; });
+    prepareClone(box);
     box.querySelectorAll("button[data-look]").forEach((x) => x.replaceWith(x.textContent ?? ""));   // 첫 칸 글 링크(날짜·전표)는 글만 남긴다
     box.querySelectorAll(".fix-btn, .link-btn, input, select, textarea, form, button, td.c-act").forEach((x) => x.remove());
     box.querySelectorAll("thead tr").forEach((r) => { const l = r.lastElementChild; if (l?.textContent === "처리") l.remove(); });
@@ -162,8 +165,7 @@ ${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ?
     const box = document.createElement("div");
     for (const x of parts) box.append(x.cloneNode(true));
     if (box.querySelector("input, select, textarea, form, .fix-btn")) return false;
-    box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
-    box.querySelectorAll("details").forEach((d) => { d.open = true; });
+    prepareClone(box);
     box.querySelectorAll<HTMLElement>("tr.ev-row").forEach((x) => { x.hidden = true; });
     box.querySelectorAll(".ev-btn, .c-ev").forEach((x) => x.remove());
     const t = el.tagName === "DETAILS" ? el.querySelector("summary")?.textContent : el.matches("h2, h3") ? el.textContent : el.closest("section")?.querySelector("h3, h2")?.textContent;

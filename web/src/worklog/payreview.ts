@@ -5,6 +5,7 @@
 // 요청별로 업무일지에 남겨(payApproved) 그날로 센다. 이 기능 전에 이미 승인돼 있던 건(처음 기록할 때 있던 것)은 등록일 그대로.
 // 요청은 quo_num 열쇠(calc/payreq.ts)로 구분한다. 목록 번호는 다시 매겨져(2026-12-17 확인) 같은 요청을 또 세거나 다른 요청에 날을 붙였다.
 // 예전에 번호로 남긴 날은 처음 다시 기록할 때 한 번 열쇠로 옮긴다(2026년 목록 번호 기준, 지금 목록에 없는 번호는 그대로 둠).
+import { str } from "../calc/str";
 import type { RawRow } from "../calc/journal";
 import { payStage } from "../calc/approval";
 import { legacyPayIndex, payReg, payReqKey } from "../calc/payreq";
@@ -13,7 +14,6 @@ import type { Worklog } from "./model";
 
 // dates = 등록일 YYYY-MM-DD, regs = 요청 열쇠 → 등록일, legacy = 2026년 목록 번호 → 요청 열쇠(예전 기록 옮기기)
 export interface PayReviews { dates: string[]; asOf: string | null; regs?: Record<string, string>; legacy?: Record<string, string> }
-const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
 export function payReviewsFrom(rows: RawRow[], asOf: string | null = null): PayReviews {
   const by = new Map<string, string>();

@@ -5,7 +5,7 @@
 // 백업 하나(20MB)를 읽는 동안 다른 요청이 기다리지 않게: 압축 풀기는 따로(비동기), 읽은 뒤 차례를 양보한다(2026-12-04 느림 고침).
 const yieldTurn = () => new Promise((ok) => setImmediate(ok));
 import { HISTORY_NAME as NAME, LATEST, SNAPSHOT_NAME as FIXED, unzipJson } from "./cloudsave.mjs";
-import { GCS_API as API, isObj, listNames } from "./worklog.mjs";
+import { mediaUrl, isObj, listNames } from "./worklog.mjs";
 
 // 기록 이름 규칙(시각 이름 = 바뀌지 않아 담아 둠, 그날 「정한 값」 -edits = 그날 안에서 덮어써짐)은 cloudsave.mjs 한 곳.
 
@@ -30,11 +30,10 @@ export function countsOf(v) {
 }
 
 export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max = 400 }) {
-  const b = encodeURIComponent(bucket);
   const cache = new Map();   // 기록 파일은 바뀌지 않으므로 이름으로 담아 둔다(값만).
 
   async function read(auth, name) {
-    const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(name)}?alt=media`, { headers: { authorization: auth } });
+    const r = await fetchFn(mediaUrl(bucket, name), { headers: { authorization: auth } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`읽기 실패(${r.status})`);
     const v = valuesOf(await unzipJson(Buffer.from(await r.arrayBuffer())));

@@ -23,7 +23,7 @@ import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payre
 import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
-import { evidenceHtml } from "./evidenceView";
+import { evidenceHtml, evidenceHead, evidenceTable } from "./evidenceView";
 import { isGoalRate } from "../calc/targets";
 import { toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
@@ -304,8 +304,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   function openLook(key: string, sig: string, todo: string) {
     if (!data) return;
     const sub = data.fixOptions.subjects[`look|${key}`];
-    const cell = (v: string | number) => (typeof v === "number" ? `<td class="n">${amt(v)}</td>` : `<td title="${esc(v)}">${esc(v)}</td>`);
-    const table = (t: NonNullable<typeof sub>["table"]) => t?.rows.length ? `<div class="proof-ev"><table class="ev"><thead><tr>${t.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${t.more ? `<p class="meta">앞 ${cnt(t.more)}줄은 생략</p>` : ""}` : `<p class="meta">보일 장부 행이 없습니다.</p>`;
+    const table = (t: NonNullable<typeof sub>["table"]) => t?.rows.length ? `${evidenceTable(t.heads, t.rows)}${t.more ? `<p class="meta">앞 ${cnt(t.more)}줄은 생략</p>` : ""}` : `<p class="meta">보일 장부 행이 없습니다.</p>`;
     const secs = sub?.sections ?? (sub?.table ? [{ title: "근거 전표", note: sub.from, table: sub.table }] : []);
     const have = hooks.todoKeys?.().has(key);
     const btns = `<div class="ed-btns look-btns"><button type="button" data-look-act="seen" class="tool-btn primary">확인 완료</button>${todo && hooks.todo ? `<button type="button" data-look-act="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? TODO_HAVE : TODO_LABEL}</button>` : ""}<span class="meta">처리: ${esc(sub?.to ?? "확인함")}. 「직접 정한 것」에서 되돌립니다.</span></div>`;
@@ -349,7 +348,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     };
     const cell = (v: string | number) => (typeof v === "number" ? `<td class="n">${amt(v)}</td>` : `<td>${esc(v)}</td>`);
     const subject = sub ? `<section class="fix-side"><h3>이 건 <span class="meta">${esc(sub.from)}</span></h3><dl class="fix-facts">${sub.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${
-      sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">외 ${cnt(sub.table.more)}건</p>` : ""}` : ""
+      sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map(evidenceHead).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">외 ${cnt(sub.table.more)}건</p>` : ""}` : ""
     }</section>` : "";
     const target = `<h3>${kind === "seen" ? "누르면" : kind === "payDates" ? "반영할 것" : kind === "amounts" ? "선택할 금액" : "선택할 것"} <span class="meta">${esc(sub?.to ?? "")}</span></h3>`;
     const body = kind === "seen" ? `<p class="meta">장부와 원자료는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다.</p>`

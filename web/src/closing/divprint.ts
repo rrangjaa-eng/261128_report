@@ -1,10 +1,10 @@
 // 배당 설명 한 장(인쇄용, PR 102 에서 남긴 것): 결산·세금 「잉여금·배당·신용평가」 단계의 판단을 결재 보고서 양식 A4 한 장으로.
 // 화면에 이미 계산된 값만 옮긴다(다시 계산하지 않음). 길어지면 한 장을 넘으므로 목록은 앞의 몇 줄만 싣고, 실은 줄 수를 적는다.
+import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { articleTodos } from "./articles";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const dot = (d: string) => `${d.slice(0, 4)}. ${Number(d.slice(4, 6))}. ${Number(d.slice(6, 8))}.`;
 
 /** 목록 앞 max 줄 + 뺀 줄 수 안내. */

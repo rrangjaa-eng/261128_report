@@ -3,7 +3,7 @@ import { cnt, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { groupOf, parentCode } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
-import { toIso } from "./util";
+import { DAY, utc, ymd, toIso } from "./util";
 import { trialNets } from "./statement";
 import { isOffDay } from "./bizday";
 
@@ -118,19 +118,16 @@ export function countMatch(received: number, reported?: number | null): CheckRes
   return { id, status: "fail", title, detail: `원본 ${cnt(reported)}행 중 ${cnt(received)}행을 받았습니다.` };
 }
 
-const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
-const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
-
 /**
  * from 다음 날부터 to 까지(to 포함) 영업일 수. 쉬는 날(토·일·공휴일)은 bizday.ts 한 곳에서 판정하고,
  * holidays(YYYYMMDD)는 그 밖에 더 쉬는 날. to ≤ from 이면 0.
  */
 export function businessDaysBetween(from: string, to: string, holidays: string[] = []): number {
   const off = new Set(holidays);
-  const DAY = 86_400_000;
   let n = 0;
   for (let t = utc(from) + DAY, end = utc(to); t <= end; t += DAY) {
-    if (!isOffDay(toIso(ymd(t))) && !off.has(ymd(t))) n++;
+    const day = ymd(t);
+    if (!isOffDay(toIso(day)) && !off.has(day)) n++;
   }
   return n;
 }

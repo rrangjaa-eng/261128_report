@@ -11,7 +11,7 @@ import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
 import { day, docNo, esc, fig, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, stackBar } from "./charts";
-import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
+import { dottedDate as dot, isoMonthEnd as monthEnd, toIso } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, pctT, signedEok, signedPctPt, wonT } from "../calc/money";
@@ -115,7 +115,7 @@ export function expectedByCat(xs: ExpectedItem[]): CatSum[] {
 // 금액은 "4억 4,770만"처럼 억·만 원으로(정확한 원 단위는 누르면 본인 확인표에서 본다).
 
 /** 2026. 11. 30. */
-export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+export { dot };
 /** 주차 이름(월간·연간 제목과 같은 꼴): 그 주 목요일이 든 달의 몇째 주. 예 2026-11-30(월) → 「2026년 12월 1주차」. */
 export function weekLabel(from: string): string {
   return `${weekThu(from).getUTCFullYear()}년 ${weekName(from)}`;
@@ -581,15 +581,21 @@ function profitGrid(m: ReportModel, prev?: number | null) {
 // ───────── 결산 요약·결산표(연간) ─────────
 
 const secSum = (st: Statement, ss: StatementSection[]) => st.rows.filter((r) => ss.includes(r.section)).reduce((a, r) => a + r.amount, 0);
-const ASSETS: StatementSection[] = ["유동자산", "비유동자산"], LIABS: StatementSection[] = ["유동부채", "비유동부채"];
+// 요약과 붙임의 자산·부채는 같은 합계를 쓴다. 손익 대조는 별도로 계산한다.
+function statementSheet(st: Statement) {
+  const acc = (sec: StatementSection) => st.rows.filter((r) => r.section === sec).map((r) => `<tr><td>${esc(r.name)}</td>${n(amt(r.amount))}</tr>`);
+  const subt = (label: string, v: number, strong = false) => `<tr class="${strong ? "strong" : "subtotal"}"><th>${label}</th>${n(amt(v))}</tr>`;
+  return { st, acc, subt, assets: secSum(st, ["유동자산", "비유동자산"]), liabilities: secSum(st, ["유동부채", "비유동부채"]) };
+}
+type Sheet = ReturnType<typeof statementSheet>;
 /** 증감: +1,200만 / −300만 */
 /** 작년과 견준 말: "작년 같은 기간(10억)보다 50.0% 많음." */
 const vsLast = (now: number, was: number, label = "작년 같은 기간") =>
   `${label}(${eok(was)})보다 ${was > 0 ? `${pct(Math.abs((now - was) / was))} ` : `${eok(Math.abs(now - was))} `}${now >= was ? "많음" : "적음"}.`;
 /** 결산 요약 한 표(연간 본문): 손익(매출~세전 이익) + 재무 상태(자산·부채·자본). 작년 칸은 손익 = 작년 같은 기간, 재무 상태 = 작년 말.
  *  계정별 금액은 붙임 재무상태표·손익계산서(사용자 2026-12-01: 요약 한 표 + 붙임에 결산표). */
-function closingSummary(m: ReportModel) {
-  const p = m.profit.ytd, py = m.prevYear ?? null, st = m.statement ?? null, y = m.asOf.slice(0, 4);
+function closingSummary(m: ReportModel, sheet: Sheet | null) {
+  const p = m.profit.ytd, py = m.prevYear ?? null, y = m.asOf.slice(0, 4);
   const hasNonOp = p.nonOpIncome != null;
   const cols = ["구분", ...(py ? [`${py.year}년 같은 기간|n`] : []), `${y}년${provMark(p)}|n`, ...(py ? ["증감|n"] : [])];
   const row = (label: string, now: string, was: string | null, diff: string | null, strong = false) =>
@@ -605,8 +611,8 @@ function closingSummary(m: ReportModel) {
     ...(hasNonOp ? [money("영업외수익", p.nonOpIncome ?? 0, s?.nonOpIncome), money("영업외비용", p.nonOpExpense ?? 0, s?.nonOpExpense),
       money("세전 이익", preTaxOf(p), s && opWas != null ? opWas + s.nonOpIncome - s.nonOpExpense : null)] : []),
   ];
-  if (st) {
-    const a = secSum(st, ASSETS), l = secSum(st, LIABS), pe = st.prevEnd ?? null;
+  if (sheet) {
+    const { assets: a, liabilities: l } = sheet, pe = sheet.st.prevEnd ?? null;
     // 손익 줄의 작년 칸은 작년 같은 기간, 재무 줄은 작년 말이라 줄 앞에 칸 이름을 다시 적는다(2026-12-07 제안서 24번).
     if (py && pe) rows.push(`<tr class="subtotal"><td>재무 상태</td>${n(`${py.year}년 말`)}${n(`${y}년`)}${n("증감")}</tr>`);
     rows.push(money("자산 총계", a, pe?.assets), money("부채 총계", l, pe?.liabilities), money("자본 총계(자산 − 부채)", a - l, pe ? pe.assets - pe.liabilities : null, undefined, true));
@@ -614,10 +620,9 @@ function closingSummary(m: ReportModel) {
   return grid(cols, rows) + profitRemark(m);
 }
 /** 붙임: 재무상태표(계정별, 원 단위). 올해 이익(결산 전) = 자산 − 부채 − 자본 계정. */
-function balanceSheetAnnex(st: Statement): { title: string; body: string } {
-  const acc = (sec: StatementSection) => st.rows.filter((r) => r.section === sec).map((r) => `<tr><td>${esc(r.name)}</td>${n(amt(r.amount))}</tr>`);
-  const subt = (label: string, v: number, strong = false) => `<tr class="${strong ? "strong" : "subtotal"}"><th>${label}</th>${n(amt(v))}</tr>`;
-  const a = secSum(st, ASSETS), l = secSum(st, LIABS), cap = secSum(st, ["자본"]), earn = a - l - cap;
+function balanceSheetAnnex(sheet: Sheet): { title: string; body: string } {
+  const { acc, subt, st } = sheet;
+  const { assets: a, liabilities: l } = sheet, cap = secSum(st, ["자본"]), earn = a - l - cap;
   const plNet = secSum(st, ["매출", "영업외수익"]) - secSum(st, ["원가", "판관비", "영업외비용", "법인세"]);
   return { title: "재무상태표(결산 전)", body: grid(["계정과목", "금액(원)|n"], [
     ...acc("유동자산"), subt("유동자산 계", secSum(st, ["유동자산"])), ...acc("비유동자산"), subt("비유동자산 계", secSum(st, ["비유동자산"])), subt("자산 총계", a, true),
@@ -626,11 +631,10 @@ function balanceSheetAnnex(st: Statement): { title: string; body: string } {
   ]) + (Math.abs(earn - plNet) < 1 ? "" : remark(`<b>올해 이익이 붙임 손익계산서와 ${wonT(earn - plNet)} 다름(자료 수집 › 점검 참조)</b>`)) };
 }
 /** 붙임: 손익계산서(계정별, 원 단위). 위하고 손익계산서 순서. */
-function incomeAnnex(st: Statement, y: string): { title: string; body: string } {
-  const acc = (sec: StatementSection) => st.rows.filter((r) => r.section === sec).map((r) => `<tr><td>${esc(r.name)}</td>${n(amt(r.amount))}</tr>`);
-  const subt = (label: string, v: number, strong = false) => `<tr class="${strong ? "strong" : "subtotal"}"><th>${label}</th>${n(amt(v))}</tr>`;
+function incomeAnnex(sheet: Sheet): { title: string; body: string } {
+  const { acc, subt, st } = sheet;
   const rev = secSum(st, ["매출"]), cogs = secSum(st, ["원가"]), sga = secSum(st, ["판관비"]), ni = secSum(st, ["영업외수익"]), ne = secSum(st, ["영업외비용"]), tax = secSum(st, ["법인세"]);
-  const op = rev - cogs - sga;
+  const op = opProfit({ revenue: rev, cost: cogs, sga });
   return { title: "손익계산서(결산 전)", body: grid(["계정과목", "금액(원)|n"], [
     ...acc("매출"), subt("매출 계", rev), ...acc("원가"), subt("원가 계", cogs), subt("매출 총이익(매출 − 원가)", rev - cogs),
     ...acc("판관비"), subt("판관비 계", sga), subt("영업이익", op, true),
@@ -823,7 +827,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const opWas = py ? py.same.revenue - py.same.cost : null;
   // 달마다 숫자 표(12줄·6줄)는 붙임 1·2로. 본문은 그림만.
   const yr = monthsParts(m, yearRows, y, `${y}년 월말 잔액`, { mixed: true }), nx = monthsParts(m, m.nextYear, y, "월말 잔액", { carry });
-  const stm = m.statement ?? null;
+  const stm = m.statement ? statementSheet(m.statement) : null;
   const ol = m.outlook ?? null, k = ol ? 1 : 0;
   return paper({ m, kind: "연간", title: `${y}년 연간 경영 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
@@ -838,7 +842,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
     ]),
     body:
       (ol ? item(1, "올해 전망", outlookBody(m, ol, false)) : "") +
-      item(k + 1, "실적", sub(0, "결산 요약(결산 전 장부)", closingSummary(m) +
+      item(k + 1, "실적", sub(0, "결산 요약(결산 전 장부)", closingSummary(m, stm) +
           columnsChart({ label: "월별 매출과 이익", x: m.plMonths.map((x) => `${+x.month.slice(5)}월`), pendingLast: !p.ytd.complete || !!p.month.provisional,
             a: { label: "매출", values: m.plMonths.map((x) => x.revenue) },
             b: { label: "영업이익", values: m.plMonths.map((x) => x.revenue - x.cost) } })) +
@@ -850,7 +854,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
         sub(2, "매출채권", arSummary(m)) + sub(3, "차입금", loanTable(m))) +
       item(k + 3, "프로젝트 이익", sub(0, `이익이 큰 프로젝트 ${cnt(top.length)}개`, grid(pcols, top.map((x) => projRow(m, x)))) +
         sub(1, `이익이 적은(손해) 프로젝트 ${cnt(bottom.length)}개`, grid(pcols, bottom.map((x) => projRow(m, x))))),
-    attach: [{ title: `${y}년 월별 자금 수지`, body: yr.table }, { title: `${nyLabel} 월별 자금 수지`, body: nx.table }, ...(stm ? [balanceSheetAnnex(stm), incomeAnnex(stm, y)] : []), ...(ol ? [outlookAnnex(ol)] : [])], pending: anyPending(m) });
+    attach: [{ title: `${y}년 월별 자금 수지`, body: yr.table }, { title: `${nyLabel} 월별 자금 수지`, body: nx.table }, ...(stm ? [balanceSheetAnnex(stm), incomeAnnex(stm)] : []), ...(ol ? [outlookAnnex(ol)] : [])], pending: anyPending(m) });
 }
 
 /** 팀 손익: 이번 달·올해 누계 매출 − 비용(원가 + 판관비) = 이익. 같은 부서 손익(deptPL)에서. 없으면 "자료 없음". */

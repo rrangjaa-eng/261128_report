@@ -3,8 +3,8 @@
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
 import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryKind, forReport, nextsOf } from "./model";
-import { aggregate, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
-import { doneBy, threadKeys, threads } from "./thread";
+import { aggregate, resultOrder, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
+import { doneBy, threadIndex } from "./thread";
 import { cnt, withUnit, wonT } from "../calc/money";
 
 export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${withUnit(q.amount, q.unit)}`;
@@ -51,7 +51,7 @@ export function story(u: Unit, end: string) {
   const pick = (f: (e: Entry) => string | undefined) => es.map(f).filter((x): x is string => !!x?.trim()).map((x) => x.trim());
   const problem = pick((e) => e.detail?.problem);
   const actions = es.filter((e) => e.detail?.action?.trim()).map((e) => `${md(e.date)} ${e.detail!.action!.trim()}${e.detail!.role ? `(역할: ${e.detail!.role})` : ""}`);
-  const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1)).map((e) => `${e.detail!.result!.trim()} (${confirmedText(e.detail!)})`);
+  const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).sort(resultOrder).map((e) => `${e.detail!.result!.trim()} (${confirmedText(e.detail!)})`);
   const metricsRaw = es.flatMap((e) => e.detail?.metrics ?? []);
   const metrics = metricsRaw.map(metricText);
   const decisions = es.filter((e) => e.detail?.decision && e.detail.decision.date <= end).map(decisionText);
@@ -109,11 +109,10 @@ function issueLine(e: Entry): string | null {
 }
 
 /** 지난 기간에 적은 "다음 우선순위"(후속 관리 사안)가 이번 기간에 어떻게 됐는지(제안 5). */
-export function priorityCheck(wl: Worklog, p: Period) {
+export function priorityCheck(wl: Worklog, p: Period, previous?: () => Period) {
   const prev = prevPeriod(p.kind, p.start);
   const conf = wl.reports.find((r) => !r.deleted && r.kind === p.kind && r.start === prev.start && r.confirmed);
-  const before = aggregate(wl, p.kind, prev.start, prev.end);
-  const keys = conf ? conf.confirmed!.items.filter((x) => x.key.startsWith("o:")).map((x) => x.key.slice(2)) : before.open.map((u) => u.key);
+  const keys = conf ? conf.confirmed!.items.filter((x) => x.key.startsWith("o:")).map((x) => x.key.slice(2)) : (previous?.() ?? aggregate(wl, p.kind, prev.start, prev.end)).open.map((u) => u.key);
   const all = new Map(units(wl).map((u) => [u.key, u]));
   return keys.flatMap((k) => {
     const u = all.get(k);
@@ -146,13 +145,13 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   if (kind === "week") {
     // 한 가지 일은 한 줄(사용자 2026-12-01 「할 일 등록과 완료가 떨어져 나와 보기 불편」): 같은 줄기(사안·다음 할 일로 이어진 일지)를
     // 한 줄로 묶고 처리 내용에 날짜순 경과(시작 → 진행 → 완료)와 남은 일을 적는다. 혼자인 일지는 전처럼 한 줄.
-    const wr = forReport(wl), keys = threadKeys(wr), ths = new Map(threads(wr).map((x) => [x.key, x]));
+    const wr = forReport(wl), { keys, byKey: ths } = threadIndex(wr);
     const done = new Set<string>();
     for (const e of p.entries) {
       const k = keys.get(e.id) ?? `e:${e.id}`, th = ths.get(k);
       if (done.has(k)) continue;
       done.add(k);
-      const inP = p.entries.filter((x) => (keys.get(x.id) ?? `e:${x.id}`) === k).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt < b.createdAt ? -1 : 1));
+      const inP = p.entries.filter((x) => (keys.get(x.id) ?? `e:${x.id}`) === k);
       const open = (th?.todos ?? []).filter((x) => !x.doneOn);
       if (!th || (inP.length === 1 && !th.case && th.entries.length === 1 && !open.length)) {
         out.push(it(`e:${e.id}`, "1", [`${md(e.date)} [${e.area}] ${entryText(e)}`, ...entryDetailSegs(e, !issueLine(e))].join(" — "), [e.id]));

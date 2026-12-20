@@ -161,6 +161,9 @@ export interface Entry {
   deleted?: true;          // 지우지 않고 표시만(확정본 근거가 사라지지 않게)
 }
 
+/** 일한 날, 같은 날이면 적은 시각 순. */
+export const entryOrder = (a: Entry, b: Entry) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt < b.createdAt ? -1 : 1);
+
 export interface Case {
   id: string; title: string; area: Area; kind?: WorkKind;   // 이슈 또는 개선(없으면 이슈)
   /** 성과 없이 끝낸 날(그날부터 후속 관리에서 빠짐). */
