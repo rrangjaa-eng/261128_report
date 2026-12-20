@@ -1,5 +1,6 @@
 // 경영관리 보고: 대표 보고의 누르는 숫자를 모두 근거 합계와 원 단위로 대조한다.
 import { describe, it, expect } from "vitest";
+import { eokAxis } from "../calc/money";
 import { buildOwn } from "./fromCalc";
 import { renderCeoWeek, renderCeoMonth, renderCeoYear, renderTeam } from "./docs";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, reconcile } from "./mgmtDocs";
@@ -32,6 +33,18 @@ const caps = {
 
 const st = { added: new Set<string>() };
 const hist = { weeks: {}, months: {} };
+
+it("대표 월간 요약과 그림은 예상 출금이나 기간 밖 잔액에 흔들리지 않는다", () => {
+  const m = buildOwn(caps, "20261130", { minCash: null, focus: "month" })!.model;
+  const unit = 100_000_000;
+  const sixMonths = [3, 1, 1, 0].map((value, i) => ({
+    ...m.sixMonths[0], month: ["2026-12", "2027-01", "2027-02", "2027-03"][i],
+    end: value * unit, expOut: i === 0 ? 4 * unit : 0, expIn: i === 1 ? 4 * unit : 0,
+  }));
+  const html = renderCeoMonth({ ...m, sixMonths }, st);
+  expect(html).toContain("가장 적은 달(2027년 1월 말)");
+  expect(html).toContain(`가장 적음 ${eokAxis(unit)}`);
+});
 
 function both(edits: Edits) {
   const data = buildOwn(caps, "20261130", { minCash: null })!;
