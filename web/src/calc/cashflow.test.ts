@@ -410,3 +410,23 @@ describe("분기 부가세 한 곳(vatBookLines·vatQuarterRaw)", () => {
     expect(vatBookLines(ls, [], "20260410")).toBe(ls);
   });
 });
+
+describe("차입금 만기와 계획의 일대일 대조", () => {
+  const loan = (da_expire: string) => ({ da_expire, ty_refund2: "만기일시", cd_trade: "0001", mn_janac: 100 });
+  const plan = (date: string) => ({ date, cd_trade: "1", yn_inout: "지급", mn_fplan: 100 });
+  const check = (dues: string[], dates: string[]) => loanMaturities(dues.map(loan), parsePlan(dates.map(plan)).items, "20251231", "20260531");
+  it("차입금·계획 순서를 각각 뒤집어도 두 만기를 서로 다른 계획에 연결한다", () => {
+    for (const dues of [["20260101", "20260210"], ["20260210", "20260101"]]) {
+      for (const dates of [["20260120", "20260210"], ["20260210", "20260120"]]) {
+        const r = check(dues, dates);
+        expect(r.events).toEqual([]);
+        expect(r.matches.map((x) => x.planId).sort()).toEqual(["plan:0", "plan:1"]);
+      }
+    }
+  });
+  it("앞뒤 30·31일까지 인정하고 32일은 제외한다", () => {
+    for (const d of ["20260201", "20260202", "20260403", "20260404"]) expect(check(["20260304"], [d]).events).toHaveLength(0);
+    for (const d of ["20260131", "20260405"]) expect(check(["20260304"], [d]).events).toHaveLength(1);
+    expect(check(["20260101", "20260102"], ["20260101"]).events).toHaveLength(1);
+  });
+});

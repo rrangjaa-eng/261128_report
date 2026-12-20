@@ -13,7 +13,7 @@ describe("서버 서울 날짜 한 곳", () => {
     expect(seoulYmd(NY)).toBe("20270101");
   });
   it("기록 파일 이름이 모두 서울 날짜", () => {
-    expect(historyName(NY)).toBe("history/2027-01-01T00-30-00.json.gz");
+    expect(historyName(NY)).toBe("history/2027-01-01T00-30-00_123.json.gz");
     expect(editsName(NY)).toBe("history/2027-01-01-edits.json.gz");
     expect(worklogHistoryName(NY)).toBe("worklog/history/2027-01-01T00-30-00-123.json");
     expect(accountsHistoryName(NY)).toBe("accounts/history/2027-01-01T00-30-00-123.json");

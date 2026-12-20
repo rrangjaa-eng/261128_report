@@ -89,3 +89,68 @@ describe("엑셀 분개장 잇기", () => {
   });
 });
 
+
+describe("파일 단위 반영 보류", () => {
+  const row = (일자: string, 거래처코드 = "1") => ({ 일자, 거래처코드, 전표번호: "1", 계정코드: "83100", 차변: 100, 대변: 0 });
+  const dates = ["20260110", "20260111", "20260112"];
+  const original = ext("a", dates.flatMap((d) => [E(d, "1", "83100", 100, 0), E(d, "1", "10300", 0, 100)]));
+  it("중간 두 행 날짜를 못 읽으면 해당 파일의 다른 달까지 보류하고 확장 장부 여섯 줄을 지킨다", () => {
+    const rows = ["20260110", "날짜 오류", "20260112", "20260201"].flatMap((d) => [row(d), { ...row(d), 계정코드: "10300", 차변: 0, 대변: 100 }]);
+    const x = journalWithExcel(original, xl("b", rows));
+    expect(x.rows).toBe(original.parts.p.rows);
+    expect(x.months).toEqual([]);
+    expect(x.at).toBe("a");
+    expect(x.issues.join(" ")).toMatch(/a\.xlsx.*3.*4.*날짜/);
+  });
+  it("계정코드·금액을 못 읽는 줄도 보류하고 다른 파일은 그대로 쓴다", () => {
+    const bad = [{ ...row(dates[0]!), 계정코드: "" }, { ...row(dates[1]!), 차변: "?" }];
+    const x = journalWithExcel(original, { parts: { ...xl("b", bad).parts, other: { at: "c", rows: [row("20260201")] } } });
+    expect(x.months).toEqual(["202602"]);
+    expect(x.rows).toHaveLength(7);
+    expect(x.issues.join(" ")).toMatch(/계정.*금액/);
+  });
+  const dept = (cd_trade: string, nm_dept: string) => E("20260110", "1", "83100", 100, 0, { cd_trade, nm_dept });
+  it("같은 금액이라도 거래처 코드로 소속을 이어받아 엑셀 줄 순서에 따라 소속이 바뀌지 않는다", () => {
+    const e = ext("a", [dept("01", "[01]"), dept("2", "[02]")]);
+    for (const codes of [["1", "2"], ["2", "1"]]) {
+      const x = journalWithExcel(e, xl("b", codes.map((c) => row("20260110", c))));
+      expect(x.rows.map((r) => r.nm_dept)).toEqual(codes.map((c) => "[0" + c + "]"));
+      expect(x.months).toEqual(["202601"]);
+    }
+  });
+  it("엑셀에 부서 코드가 있으면 같은 거래처 안에서도 그 부서의 프로젝트를 잇는다", () => {
+    const e = ext("a", ["01", "02"].map((code) => ({ ...dept("1", "[" + code + "]"), nm_project: "[" + code + "]" })));
+    const x = journalWithExcel(e, xl("b", ["02", "01"].map((code) => ({ ...row("20260110"), 부서: "[" + code + "]부서" }))));
+    expect(x.issues).toEqual([]);
+    expect(x.rows.map((r) => r.nm_project)).toEqual(["[02]", "[01]"]);
+  });
+  it("같은 거래처에 서로 다른 부서 후보가 남으면 소속 확인 전까지 파일을 반영하지 않는다", () => {
+    const e = ext("a", [dept("01", "[01]"), dept("1", "[02]")]);
+    const x = journalWithExcel(e, xl("b", [row("20260110"), row("20260110")]));
+    expect(x.rows).toBe(e.parts.p.rows);
+    expect(x.issues.join(" ")).toMatch(/1.*소속/);
+  });
+});
+
+it("부서를 적은 줄과 비운 줄이 섞여도 분개장 순서만 바뀌어야 한다", () => {
+  const e = ext("a", ["01", "02"].map(code => E("20260110", "1", "83100", 100, 0, {
+    cd_trade: "1", nm_dept: "[" + code + "]", nm_project: "[" + code + "]",
+  })));
+  const base = { 일자: "20260110", 전표번호: "1", 거래처코드: "1", 계정코드: "83100", 차변: 100, 대변: 0 };
+  const typed = { ...base, 부서: "[01]" };
+  for (const rows of [[typed, base], [base, typed]]) {
+    const result = journalWithExcel(e, xl("b", rows));
+    expect(result.issues).toEqual([]);
+    expect(result.rows.map(r => [r.nm_dept, r.nm_project])).toEqual(rows.map(r => r === typed ? ["[01]", "[01]"] : ["[02]", "[02]"]));
+  }
+});
+
+it("확장 줄이 한 건뿐이면 부서가 일치하는 줄에 먼저 연결한다", () => {
+  const e = ext("a", [E("20260110", "1", "83100", 100, 0, { cd_trade: "1", nm_dept: "[01]", nm_project: "[02]" })]);
+  const base = { 일자: "20260110", 전표번호: "1", 거래처코드: "1", 계정코드: "83100", 차변: 100, 대변: 0 };
+  const typed = { ...base, 부서: "[01]" };
+  for (const rows of [[typed, base], [base, typed]]) {
+    const result = journalWithExcel(e, xl("b", rows));
+    expect(result.rows.map(r => r.nm_project)).toEqual(rows.map(r => r === typed ? "[02]" : undefined));
+  }
+});

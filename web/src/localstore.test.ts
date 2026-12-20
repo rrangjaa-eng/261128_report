@@ -20,3 +20,31 @@ describe("이 브라우저 안 저장(올린 파일·넣은 값)", () => {
     expect(m.b.label).toBe("B");
   });
 });
+
+import { indexedDbBackend, updateStored } from "./localstore";
+import { trackedBackend, SAVED_AT_KEY } from "./backup/savedAt";
+import { viewBackend } from "./cloud";
+import { vi } from "vitest";
+
+it("동시 저장한 다른 자료 둘 다 유지", async () => {
+  const b = memoryBackend(), st = makeStore(b);
+  await Promise.all(["a", "b"].map(k => st.saveUpload(k, { label:k, parts:{} })));
+  expect(Object.keys(await st.loadUploads()).sort()).toEqual(["a", "b"]);
+});
+it("직접 정한 값과 시각은 함께 보존, 읽기 전용에서는 디스크 변경 없음", async () => {
+  const disk = memoryBackend(), b = viewBackend(trackedBackend(disk));
+  const add = (k:string) => updateStored(b, "teamTargets", v => (v ?? {}) as Record<string,number>, v => ({...v, [k]:1}));
+  await Promise.all([add("a"), add("b")]);
+  expect(await disk.get("teamTargets")).toEqual({a:1,b:1});
+  expect(Object.keys(await disk.get(SAVED_AT_KEY) as object).sort()).toEqual(["s:teamTargets/a","s:teamTargets/b"]);
+  b.viewOnly(new Map());
+  await add("c");
+  expect(await disk.get("teamTargets")).toEqual({a:1,b:1});
+  expect(await b.get("teamTargets")).toHaveProperty("c");
+});
+it("쓰기 요청 성공 뒤 트랜잭션 취소는 저장 실패", async () => {
+  const tx:any = {objectStore:()=>({put:()=>{const q:any={};queueMicrotask(()=>{q.onsuccess?.();tx.onabort?.()});return q}})};
+  vi.stubGlobal("indexedDB",{open(){const r:any={result:{close(){},transaction:()=>tx}};queueMicrotask(()=>r.onsuccess());return r}});
+  try { await expect(indexedDbBackend().set("demo",1)).rejects.toThrow(); }
+  finally { vi.unstubAllGlobals(); }
+});

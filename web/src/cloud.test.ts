@@ -97,3 +97,42 @@ describe("다시 열 때 같은 자료는 다시 올리지 않음(2026-12-04 느
     } finally { g.localStorage = oldLs; g.fetch = oldFetch; }
   });
 });
+
+it("200이어도 저장 확인이 없으면 실패, 다음 요청 때 전송을 재시도", async () => {
+  const old = globalThis.fetch;
+  const replies = ["안내 화면", "{}", '{"saved":false}', '{"saved":false,"same":true}'];
+  globalThis.fetch = async () => new Response(replies.shift(), { status: 200 });
+  try {
+    const send = () => saveToCloud({ extension: ext, uploads: {}, now: new Date(), settings: { minCash: 8 } });
+    for (let i = 0; i < 3; i++) expect((await send())?.ok).toBe(false);
+    expect(await send()).toMatchObject({ ok: true, saved: false });
+    expect(replies).toHaveLength(0);
+  } finally { globalThis.fetch = old; }
+});
+
+it("행이 없는 자료의 삭제 기록과 교체 시각도 다시 전송한다", async () => {
+  const old = globalThis.fetch, ls = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const mem = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (k: string) => mem.get(k), setItem: (k: string, v: string) => mem.set(k, v),
+  } });
+  let posts = 0;
+  globalThis.fetch = async () => { posts++; return new Response('{"saved":true}'); };
+  try {
+    const send = (at: string) => saveToCloud({ extension: { ...ext, wehago_card: { label: "카드", at, parts: {}, removed: { a: "2026-12-01" } } }, uploads: {}, now: new Date() });
+    await send("2026-12-02");
+    await send("2026-12-03");
+    expect(posts).toBe(2);
+  } finally {
+    globalThis.fetch = old;
+    if (ls) Object.defineProperty(globalThis, "localStorage", ls);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
+
+it("마지막 조각을 뺀 기록만 남아도 서버로 보낸다", async () => {
+  const source = { label: "분개장", parts: {}, at: "2026-12-02", removed: { a: "2026-12-01" } };
+  const r = await saveToCloud({ extension: { wehago_journal: source }, uploads: {}, now: new Date(),
+    post: async () => ({ status: 200, json: async () => ({ saved: true }) }) });
+  expect(r).toMatchObject({ ok: true, saved: true });
+});

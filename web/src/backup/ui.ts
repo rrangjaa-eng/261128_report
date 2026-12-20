@@ -1,7 +1,9 @@
 // 백업·복원 화면. 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
-import { makeStore, indexedDbBackend, type Captures } from "../localstore";
+import { changeStored, makeStore, indexedDbBackend, type Captures, type Backend } from "../localstore";
 import { makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
-import { describePoint, fetchPoints, type MergeResult } from "./saved";
+import { readSavedAt, SAVED_AT_KEY } from "./savedAt";
+import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
+import { localExtras, describePoint, fetchPoints, type MergeResult } from "./saved";
 import { cnt } from "../calc/money";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
@@ -18,19 +20,20 @@ function extReply(r: Answer, what: string): Record<string, unknown> {
 
 /** 확장 자료 + 올린 자료로 백업을 만든다.
  *  확장에 닿지 못하면(설치 안 됨) 올린 자료만 담고 표시한다. 확장이 오류로 답하면 만들지 않는다. */
-export async function collectBackup(d: { ask: Ask; store: Store; now: Date; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown> }): Promise<Backup> {
+export async function collectBackup(d: { ask: Ask; store: Store; backend?: Backend; now: Date; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown> }): Promise<Backup> {
   const r = await d.ask({ type: "getAll" });
   const uploads = await d.store.loadUploads();
-  if (!r.ok) return makeBackup({ extension: {}, uploads, now: d.now, extensionSkipped: true, reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings });
+  const extras = d.backend ? await localExtras(d.backend) : {};
+  if (!r.ok) return makeBackup({ ...extras, extension: {}, uploads, now: d.now, extensionSkipped: true, reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings });
   const v = extReply(r, "자료 요청");
-  return makeBackup({ extension: (v.captures ?? {}) as Captures, uploads, now: d.now, reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings });
+  return makeBackup({ ...extras, extension: (v.captures ?? {}) as Captures, uploads, now: d.now, reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings });
 }
 
 export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachable" };
 
 /** 올린 자료를 먼저 바꾸고(실패하면 아무것도 안 바뀜), 그다음 확장 자료를 바꾼다.
  *  확장이 거절하면 올린 자료를 원래대로 돌린다. 확장에 닿지 못하면 올린 자료만 되살린다. */
-export async function restoreBackup(b: Backup, d: { ask: Ask; store: Store }): Promise<RestoreResult> {
+async function restoreCaptures(b: Backup, d: { ask: Ask; store: Store }): Promise<RestoreResult> {
   const before = await d.store.loadUploads();
   await d.store.replaceAll(b.uploads);
   if (b.extensionSkipped) return { extension: "notInBackup" };
@@ -43,6 +46,29 @@ export async function restoreBackup(b: Backup, d: { ask: Ask; store: Store }): P
     throw e;
   }
   return { extension: "restored" };
+}
+
+type RestoreDeps = { ask: Ask; store: Store; backend?: Backend;
+  edits?: { restore(v: unknown): Promise<void> }; fixes?: { restore(v: unknown): Promise<void> }; settings?: { restore(v: unknown): Promise<void> } };
+
+export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreResult> {
+  const result = await restoreCaptures(b, d);
+  if (b.reportEdits) await d.edits?.restore(b.reportEdits);
+  if (b.checkFixes) await d.fixes?.restore(b.checkFixes);
+  if (b.settings) await d.settings?.restore(b.settings);
+  // 이체 기록은 기존 경고를 잃지 않게 합치고, 백업에 없는 칸의 시각은 유지한다.
+  if (d.backend && (b.transferLog?.length || b.savedAt)) {
+    await changeStored(d.backend, [TRANSFER_KEY, SAVED_AT_KEY], old => {
+      const next = new Map<string, unknown>();
+      if (b.transferLog?.length) {
+        const { merged, added } = mergeLogs(readLogs(old.get(TRANSFER_KEY)), b.transferLog);
+        if (added) next.set(TRANSFER_KEY, merged);
+      }
+      if (b.savedAt) next.set(SAVED_AT_KEY, { ...readSavedAt(old.get(SAVED_AT_KEY)), ...b.savedAt });
+      return next;
+    });
+  }
+  return result;
 }
 
 function download(name: string, text: string) {
@@ -63,7 +89,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
   return e;
 };
 
-export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () => void; store?: Store; edits?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; fixes?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; settings?: { get: () => Promise<Record<string, unknown>>; restore: (v: unknown) => Promise<void> }; saved?: { apply: (name: string) => Promise<MergeResult | null> } }) {
+export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend?: Backend; onRestored: () => void; store?: Store; edits?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; fixes?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; settings?: { get: () => Promise<Record<string, unknown>>; restore: (v: unknown) => Promise<void> }; saved?: { apply: (name: string, madeAt: string | null) => Promise<MergeResult | null> } }) {
   const store = deps.store ?? makeStore(indexedDbBackend());
   const box = el("section", "tool");
   const save = el("button", "tool-btn", "백업 파일 받기");
@@ -95,9 +121,9 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
     save.disabled = true;
     try {
       const now = new Date();
-      const b = await collectBackup({ ask: deps.ask, store, now, reportEdits: deps.edits?.get(), checkFixes: deps.fixes?.get(), settings: await deps.settings?.get() });
+      const b = await collectBackup({ ask: deps.ask, store, backend: deps.backend, now, reportEdits: deps.edits?.get(), checkFixes: deps.fixes?.get(), settings: await deps.settings?.get() });
       download(backupFileName(now), JSON.stringify(b));
-      say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 올린 엑셀만 담았습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
+      say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 확장 자료는 빠졌습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
     } catch (e) {
       say(`백업하지 못했습니다: ${(e as Error).message}`);
     } finally {
@@ -117,14 +143,11 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
       const lines = describeBackup(r.backup);
       say(`이 백업에 든 것(${new Date(r.backup.madeAt).toLocaleString("ko-KR")} 만듦):`, lines);
       if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("복원을 그만두었습니다.");
-      const done = await restoreBackup(r.backup, { ask: deps.ask, store });
-      if (r.backup.reportEdits) await deps.edits?.restore(r.backup.reportEdits);
-      if (r.backup.checkFixes) await deps.fixes?.restore(r.backup.checkFixes);
-      if (r.backup.settings) await deps.settings?.restore(r.backup.settings);
+      const done = await restoreBackup(r.backup, { ...deps, store });
       say({
         restored: "백업에서 되살렸습니다.",
-        notInBackup: "올린 엑셀을 되살렸습니다. 이 백업에는 확장 자료가 없어 확장 자료는 그대로 두었습니다.",
-        unreachable: "올린 엑셀만 되살렸습니다. 확장 프로그램이 없어 확장 자료는 되살리지 못했습니다.",
+        notInBackup: "백업을 복원했습니다. 이 백업에 없는 확장 자료는 그대로 두었습니다.",
+        unreachable: "확장 자료 외의 백업 내용을 되살렸습니다. 확장 프로그램이 없어 확장 자료는 되살리지 못했습니다.",
       }[done.extension], lines);
       deps.onRestored();
     } catch (e) {
@@ -143,7 +166,7 @@ const when = (iso: string | null, name: string) => {
 
 /** 클라우드 기록에서 직접 정한 값 되살리기(사용자 2026-12-01: 브라우저를 지워 거래처 잇기가 사라짐).
  *  고른 시점의 값을 지금 값에 더한다. 지금 값은 지우지 않고, 받은 자료는 건드리지 않는다. */
-function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => Promise<MergeResult | null> }) {
+function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string, madeAt: string | null) => Promise<MergeResult | null> }) {
   const box = el("section", "tool");
   const look = el("button", "tool-btn", "클라우드 기록 보기");
   look.type = "button";
@@ -154,7 +177,7 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
     look, msg, tbl);
   root.append(box);
   look.addEventListener("click", async () => {
-    look.disabled = true; msg.textContent = "기록을 읽는 중입니다(처음엔 조금 걸립니다)…";
+    look.disabled = true; tbl.replaceChildren(); msg.textContent = "기록을 읽는 중입니다(처음엔 조금 걸립니다)…";
     const got = await fetchPoints();
     look.disabled = false;
     if (typeof got === "string") { msg.textContent = `기록을 읽지 못했습니다: ${got}`; return; }
@@ -170,8 +193,8 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
       tr.lastElementChild!.append(b);
       b.addEventListener("click", async () => {
         b.disabled = true; msg.textContent = "되살리는 중…";
-        const r = await saved.apply(p.name);
-        if (!r) { msg.textContent = "그 기록을 읽지 못했습니다."; b.disabled = false; return; }
+        const r = await saved.apply(p.name, p.madeAt).catch(() => null);
+        if (!r) { msg.textContent = "기록이 바뀌었거나 읽지 못했습니다. 목록을 다시 조회해 주세요."; return; }
         const parts = [r.fixes ? `직접 정한 것 ${cnt(r.fixes)}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${r.edits}항목` : ""].filter(Boolean);
         msg.textContent = parts.length ? `되살렸습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.` : "더할 값이 없습니다(이미 다 있음).";
       });

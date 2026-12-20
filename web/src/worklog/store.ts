@@ -1,10 +1,10 @@
 // 업무일지 저장: 서버(/api/worklog → 본인 버킷). 휴대폰·PC가 같은 일지를 본다.
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
-import type { Backend } from "../localstore";
+import { changeStored, type Backend } from "../localstore";
 import { emptyWorklog, readWorklog as readRaw, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
-import { fixImportedTimes } from "./importFile";
+import { FILE_IDS, fixImportedTimes, type FileIds, type PendingLog } from "./importFile";
 import { keepEarlier } from "./payreview";
 /** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). 2026 일괄 입력분 작성 시각도 바로잡는다(2026-12-11). */
 const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
@@ -53,6 +53,33 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
     todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
 
+/** 최신본의 기존 번호는 가져온 줄보다 우선한다. 일반 편집은 기존 수정 시각 비교를 따른다. */
+function mergePending(current: PendingLog, incoming: PendingLog): PendingLog {
+  if (!incoming[FILE_IDS] && !current[FILE_IDS]) return mergeWorklog(current, incoming);
+  // 전송 실패 후 대기본에 다시 합칠 때는 파일 쪽이 먼저 올 수 있다. 양쪽 모두 기존 글과 겹치는 파일 줄만 뺀다.
+  const keep: FileIds = { entries: new Set(), cases: new Set(), todos: new Set() };
+  const filterFile = (side: PendingLog, other: PendingLog): Worklog => {
+    const ids = side[FILE_IDS];
+    if (!ids) return side;
+    const collisions = (k: keyof FileIds) => {
+      const skip = new Set(other[k].filter((r) => ids[k].has(r.id) && !other[FILE_IDS]?.[k].has(r.id)).map((r) => r.id));
+      for (const id of ids[k]) if (!skip.has(id)) keep[k].add(id);
+      return skip;
+    };
+    const entries = collisions("entries"), cases = collisions("cases"), todos = collisions("todos");
+    return {
+      ...side,
+      entries: side.entries.filter((e) => !entries.has(e.id)),
+      cases: side.cases.filter((c) => !cases.has(c.id)),
+      // 건너뛴 일지에서 자동으로 생긴 다음 할 일도 뺀다. 파일에 직접 있는 할 일은 자체 번호로 가린다.
+      todos: side.todos.filter((t) => !todos.has(t.id) && !(t.fromEntry && entries.has(t.fromEntry) && !ids.todos.has(t.id))),
+    };
+  };
+  const base: PendingLog = mergeWorklog(filterFile(current, incoming), filterFile(incoming, current));
+  base[FILE_IDS] = keep;
+  return base;
+}
+
 export interface WorklogStore {
   /** read = 서버에서 읽었는가(못 읽으면 false — 보이는 일지는 이 브라우저에 남은 것뿐). */
   load(): Promise<{ wl: Worklog; note: string; read: boolean }>;
@@ -63,33 +90,51 @@ const KEY = "worklogUnsent";
 /** 모양이 이상해 읽지 못한 안 보낸 일지를 지우지 않고 옮겨 두는 곳(목록). */
 const ASIDE = "worklogUnsentUnreadable";
 
+interface Pending { wl: unknown; rev?: string; imports?: FileIds }
+function readPending(v: Pending): PendingLog | null {
+  const w: PendingLog | null = readWorklog(v.wl);
+  if (w && v.imports) w[FILE_IDS] = v.imports;
+  return w;
+}
+
 export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch): WorklogStore {
-  let wl = emptyWorklog(), gen = "0", chain: Promise<unknown> = Promise.resolve();
+  let wl: PendingLog = emptyWorklog(), gen = "0", chain: Promise<unknown> = Promise.resolve();
   // 이 브라우저에 남긴 안 보낸 일지. 못 읽었으면(읽기 실패·모양 이상) 지우지 않는다 — 저장이 성공해도 그대로 두어 일지를 잃지 않게(사후 검토 2026-12-17).
   let unsentUnread = false;
+  // undefined = 읽은 대기본 없음, null = 판 번호 도입 전의 대기본.
+  let readRev: string | null | undefined;
   const unsent = async (): Promise<Worklog | null> => {
     try {
-      const v = (await backend.get(KEY)) as { wl: unknown } | undefined;
+      const v = (await backend.get(KEY)) as Pending | undefined;
       if (!v) return null;
-      const w = readWorklog(v.wl);
+      const w = readPending(v);
       if (!w) unsentUnread = true;
+      else readRev = v.rev ?? null;
       return w;
     } catch { unsentUnread = true; return null; }
   };
-  /** 못 읽은 안 보낸 일지를 이 자리에 다시 쓰기 전에 정리한다. 다시 읽히면 지금 일지에 합치고, 모양이 이상하면 따로(ASIDE) 옮겨 둔다.
-   *  여전히 못 읽으면 false — 그 자리를 덮어쓰지 않는다(검토 2026-12-17: 서버 저장 실패 때 지금 일지로 덮어써 잃던 것). */
-  let movedNote = "";
-  const settleUnread = async (): Promise<boolean> => {
-    if (!unsentUnread) return true;
-    try {
-      const v = (await backend.get(KEY)) as { wl: unknown } | undefined;
-      const w = v ? readWorklog(v.wl) : null;
-      if (w) wl = mergeWorklog(wl, w);
-      else if (v) { const prev = await backend.get(ASIDE); await backend.set(ASIDE, [...(Array.isArray(prev) ? prev : []), v]); movedNote = " 모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다."; }
-      unsentUnread = false;
-      return true;
-    } catch { return false; }
-  };
+  // 다른 창의 미전송 일지까지 함께 남긴다. 판 번호와 본문은 한 트랜잭션에서 바뀐다.
+  async function remember(): Promise<string> {
+    const rev = crypto.randomUUID();
+    let combined = wl, moved = false;
+    await changeStored(backend, [KEY, ASIDE], (values) => {
+      const old = values.get(KEY) as Pending | undefined;
+      const prior = old && readPending(old);
+      combined = prior ? mergePending(prior, wl) : wl;
+      const changes = new Map<string, unknown>();
+      if (old && !prior) {
+        const prev = values.get(ASIDE);
+        changes.set(ASIDE, [...(Array.isArray(prev) ? prev : []), old]);
+        moved = true;
+      }
+      changes.set(KEY, { wl: combined, rev, imports: combined[FILE_IDS] });
+      return changes;
+    });
+    if (combined !== wl) wl = mergePending(combined, wl);
+    readRev = rev;
+    unsentUnread = false;
+    return "이 브라우저에 두었다가 다음에 다시 보냅니다." + (moved ? " 모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다." : "");
+  }
   const UNREAD_NOTE = " 이 브라우저에 남은 안 보낸 일지를 읽지 못했습니다(지우지 않고 둡니다).";
   async function get(): Promise<{ wl: Worklog; gen: string }> {
     const r = await fetchFn("/api/worklog", { headers: { accept: "application/json" } });
@@ -99,33 +144,40 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     if (!v) throw new Error("서버의 일지 모양이 이상합니다");
     return { wl: v, gen: String(j.generation) };
   }
-  async function put(v: Worklog, tries = 2): Promise<string> {
+  async function put(v: PendingLog, conflicts = 0): Promise<string> {
     const r = await fetchFn("/api/worklog", { method: "PUT", headers: { "content-type": "application/json", "x-report-save": "1", "x-worklog-generation": gen }, body: JSON.stringify(v) });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 409 && tries > 0) {
+    if (r.status === 409 && conflicts < 2) {
       // 서버 일지를 못 읽으면(모양 이상) 합치지 않는다 — 빈 일지와 합쳐 서버 것을 덮어쓰지 않게(검토 2026-11-30).
       const theirs = j.data == null ? emptyWorklog() : readWorklog(j.data);
       if (!theirs) throw new Error("서버의 일지 모양이 이상해 합치지 못했습니다");
       gen = String(j.generation);
       // 보내는 동안 새로 적은 것(save 가 바꾼 wl)까지 합친다. 보낸 사본(v)과 합치면 그 사이 적은 일지를 잃는다(코덱스 검토 화면 틀 H07).
-      wl = mergeWorklog(theirs, mergeWorklog(v, wl));
-      await put(wl, tries - 1);
-      return "다른 기기에서 수정 내역과 합쳐 저장했습니다.";
+      const next: PendingLog = mergeWorklog(v, wl);
+      if (wl[FILE_IDS]) next[FILE_IDS] = wl[FILE_IDS];
+      wl = mergePending(theirs, next);
+      return put(wl, conflicts + 1);
     }
     if (!r.ok) throw new Error(j.error ?? `저장 실패(${r.status})`);
     gen = String(j.generation);
-    return j.warn ? `${j.warn}.` : "저장했습니다.";
+    if (wl[FILE_IDS] === v[FILE_IDS]) delete wl[FILE_IDS];
+    const warn = j.warn ? `${j.warn}.` : "";
+    return conflicts ? ("다른 기기에서 수정 내역과 합쳐 저장했습니다. " + warn).trim() : warn || "저장했습니다.";
   }
   async function flush(note: string): Promise<{ wl: Worklog; note: string }> {
     let msg: string;
+    const sentRev = readRev;
     try { msg = await put(wl); }
     catch (e) {
-      const kept = (await settleUnread()) && (await backend.set(KEY, { wl }).then(() => true, () => false));
-      const moved = movedNote; movedNote = "";   // 옮긴 일은 한 번만 알린다
-      return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). ${kept ? "이 브라우저에 두었다가 다음에 다시 보냅니다." : "이 브라우저에도 남기지 못했습니다 — 이 창을 닫기 전에 다시 저장해 주세요."}${moved}` };
+      const note = await remember().catch(() => "이 브라우저에도 남기지 못했습니다 — 이 창을 닫기 전에 다시 저장해 주세요.");
+      return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). ${note}` };
     }
-    // 보낸 뒤 안 보낸 일지를 비운다. 못 읽은 안 보낸 일지는 비우지 않는다. 비우기에 실패하면 다음에 한 번 더 합쳐질 뿐(같은 일지는 id 로 합쳐짐)이라 저장은 성공으로 본다.
-    const cleared = unsentUnread ? true : await backend.set(KEY, undefined).then(() => true, () => false);
+    // 전송 중에 다른 창이 보탠 기록은 새 판이다. 내가 보낸 판만 지운다.
+    const cleared = unsentUnread || sentRev === undefined || await changeStored(backend, [KEY], (values) => {
+      const old = values.get(KEY) as Pending | undefined;
+      return old && (old.rev ?? null) === sentRev ? new Map([[KEY, undefined]]) : new Map();
+    }).then(() => true, () => false);
+    if (cleared && sentRev === readRev) readRev = undefined;
     const base = msg === "저장했습니다." ? note : msg;
     return { wl, note: base + (unsentUnread ? UNREAD_NOTE : cleared ? "" : " (이 브라우저의 안 보낸 일지 표시는 다음에 정리합니다.)") };
   }
@@ -135,7 +187,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       const local = await unsent();
       try {
         const s = await get(); gen = s.gen; wl = s.wl;
-        if (local) { wl = mergeWorklog(wl, local); return { ...(await flush("안 보낸 일지를 함께 저장했습니다.")), read: true }; }
+        if (local) { wl = mergePending(wl, local); return { ...(await flush("안 보낸 일지를 함께 저장했습니다.")), read: true }; }
         return { wl, note: unsentUnread ? UNREAD_NOTE.trim() : "", read: true };
       } catch (e) {
         if (local) wl = local;

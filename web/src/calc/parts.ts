@@ -29,7 +29,7 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 export const rowKey = (r: RawRow) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]]));
 
 /** 자금계획 조각 열쇠의 계획월(YYYYMM, 없으면 undefined). 원천은 server/planrow.mjs(서버 자금계획 기록·확장과 같은 한 벌). */
-import { planMonthOf } from "../../../server/planrow.mjs";
+import { planMonthOf, tradeKey } from "../../../server/planrow.mjs";
 import { payReqKey } from "./payreq";
 import { dropTotalRows } from "./listgaps";
 export { planMonthOf };
@@ -62,7 +62,8 @@ export function planFromParts(parts: PartRows<RawRow>[]): { items: (PlanItem & {
     // (예전엔 달만 붙여, 같은 달 다른 자금항목 조각(cd_fitem=102·601…)의 0번 줄이 같은 id 가 됐다: 금요일 출금 표 plan_0_202612 가 3번)
     return { key: p.key, at: p.at, rows: r.items.map((it) => ({ ...it, id: `${it.id}@${p.key}`, part: p.key })) };
   });
-  const r = dedupeAcrossParts(parsed, (x) => [x.date, x.direction, x.itemCode, x.tradeCode, x.amount, x.remark].join("\u0000"));
+  // 0으로만 된 값은 유효한 거래처 코드가 아니다. 빈 코드와 합쳐서 다른 지급을 지우지 않는다.
+  const r = dedupeAcrossParts(parsed, (x) => [x.date, x.direction, x.itemCode, tradeKey(x.tradeCode) || x.tradeCode, x.amount, x.remark].join("\u0000"));
   // 0원 줄은 들고 나는 돈이 없어 표에 '0'으로만 보인다 → 뺀다(수는 zero 로 알림).
   const items = r.rows.filter((x) => x.amount !== 0);
   return { items, unreadable, dropped: r.dropped, zero: r.rows.length - items.length };

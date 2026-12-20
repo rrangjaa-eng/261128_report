@@ -11,6 +11,12 @@ import { WORKLOG_MAX, isObj } from "../../../server/worklog.mjs";
 export const IMPORT_MAX = WORKLOG_MAX;
 export const IMPORT_MAX_MB = IMPORT_MAX / 1048576;
 
+// 가져온 항목은 저장이 끝나기 전까지 충돌 시 서버 쪽이 우선이다.
+// Symbol은 화면에서 사본을 만들 때는 따라가고 서버 JSON에는 들어가지 않는다.
+export const FILE_IDS = Symbol("가져온 일지·사안·할 일");
+export type FileIds = { entries: Set<string>; cases: Set<string>; todos: Set<string> };
+export type PendingLog = Worklog & { [FILE_IDS]?: FileIds };
+
 export type ImportResult =
   | { ok: true; wl: Worklog; added: { entries: number; cases: number; todos: number }; skipped: number; bad: { id: string; why: string }[]; bytes: number; nexts: number }
   | { ok: false; why: string };
@@ -44,7 +50,13 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
     if (why) { bad.push({ id: t.id, why }); return false; }
     return true;
   });
-  const wl: Worklog = { ...current, entries: [...current.entries, ...entries], cases: [...current.cases, ...cases], todos: [...current.todos, ...todos] };
+  const prev = (current as PendingLog)[FILE_IDS];
+  const append = (old: Set<string> | undefined, rows: { id: string }[]) => new Set([...(old ?? []), ...rows.map((x) => x.id)]);
+  const wl: PendingLog = {
+    ...current,
+    [FILE_IDS]: { entries: append(prev?.entries, entries), cases: append(prev?.cases, cases), todos: append(prev?.todos, todos) },
+    entries: [...current.entries, ...entries], cases: [...current.cases, ...cases], todos: [...current.todos, ...todos],
+  };
   const bytes = new TextEncoder().encode(JSON.stringify(wl)).length;
   if (bytes > IMPORT_MAX) return { ok: false, why: `합치면 ${cnt(bytes / 1048576, 1)}MB로 저장 한도 ${cnt(IMPORT_MAX_MB)}MB를 넘습니다.` };
   // 저장할 때 일지의 다음 할 일은 줄마다 할 일이 된다(todos.ts syncNextTodos) — 이미 할 일이 맡은 줄을 빼고 몇 줄인지 미리 알린다.

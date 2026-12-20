@@ -8,9 +8,28 @@ import type { PriorReturn } from "./credits";
 import { wonT, pctT } from "../calc/money";
 import { corpLocalDue, corpLocalRate, corpTaxDue, interimDue, interimMin } from "./rules";
 
-export interface TaxDue extends CashEvent { paid: boolean }
+export interface TaxDue extends CashEvent {
+  paid: boolean;
+  /** 기한 경과는 납부 증빙이 아니다. 예상 출금에서는 빼지만 확인 전까지 완료로 보이지 않는다. */
+  overdue?: boolean;
+  manual?: boolean;
+}
+
+/** 세목과 귀속연도(id), 기한과 잔액이 같을 때만 사용자가 확인한 납부로 본다. */
+type SavedAnswers = Record<string, unknown>;
+const signature = (x: TaxDue) => `${x.date}/${x.amount}`;
+export function setTaxConfirmation(old: SavedAnswers, x: TaxDue, paid: boolean): SavedAnswers {
+  const next = { ...old };
+  if (paid && x.direction === "out") next[x.id] = signature(x);
+  else delete next[x.id];
+  return next;
+}
+export function confirmedTax(x: TaxDue, records: SavedAnswers): TaxDue {
+  if (x.paid || x.direction !== "out" || records[x.id] !== signature(x)) return x;
+  return { ...x, paid: true, manual: true };
+}
 /** 아직 낼 세금만(환급 = 받을 돈은 뺌). 납부 일정을 「낼 세금」으로 쓰는 곳은 모두 이것으로 거른다. */
-export const taxToPay = <T extends { paid: boolean; direction?: string }>(xs: T[]): T[] => xs.filter((x) => !x.paid && x.direction !== "in");
+export const taxToPay = <T extends { paid: boolean; overdue?: boolean; direction?: string }>(xs: T[]): T[] => xs.filter((x) => !x.paid && !x.overdue && x.direction !== "in");
 
 /**
  * 그해 중간예납 전표: 8~10월 선납세금(136) 차변 가운데 한 줄 중간예납 최소 금액(rules.ts interimMin) 이상. 이자 원천징수처럼 작은 줄은 뺀다.
@@ -66,7 +85,7 @@ export function corpTaxPaid(year: number, lines: readonly JournalLine[], prevLin
 
 /**
  * year = 결산할 해. e = 그해 연말 어림. prior = 작년 신고서(중간예납 계산), interimPaid = 그해 중간예납으로 낸 돈(답).
- * lines 가 있으면 그해 8~10월 선납세금(136) 차변으로 중간예납을 냈는지 본다. today 이전 날짜는 낸 것으로(paid) 둔다.
+ * lines 가 있으면 그해 8~10월 선납세금(136) 차변으로 중간예납을 냈는지 본다. 오늘까지 실제 납부한 전표만 낸 것으로 둔다. 기한만 지나면 확인이 필요하다.
  */
 /** guess = 그해 신고서 값·답·장부가 모두 없을 때 쓸 그해 중간예납 어림(1~8월에 작년 연말 추정으로 센 값, build.ts). 넣으면 확정 법인세에서도 뺀다. */
 export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn | null, interimPaid: number | null, today: string, lines: JournalLine[] = [], guess: { amount: number; how: string } | null = null): TaxDue[] {
@@ -74,20 +93,22 @@ export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn
   // 음수는 0으로 자르지 않는다: 낼 돈이 아니라 받을 돈(환급)이다(땜빵 조사 묶음 5 — 법인세 표는 환급세액을 보이는데 일정은 지웠다).
   const ev = (id: string, date: string, amount: number, label: string, how: string, paid: boolean): TaxDue => {
     const n = Math.round(amount);
-    return { id: `tax:corp:${id}`, date, direction: n < 0 ? "in" : "out", amount: Math.abs(n), source: "tax", label, cat: "법인세", how, paid: paid || date < today };
+    return { id: `tax:corp:${id}`, date, direction: n < 0 ? "in" : "out", amount: Math.abs(n), source: "tax", label, cat: "법인세", how, paid, ...(n > 0 && date < today ? { overdue: true } : {}) };
   };
 
   // 그해 중간예납(8/31): 장부에 낸 전표가 있으면 그 금액(장부가 기준) > 넣은 답 > 작년 신고서로 계산.
   const booked = interimLines(year, lines);
   const bookedSum = booked.reduce((n, l) => n + l.debit, 0);
+  // 분납 전표가 오늘 앞뒤에 걸치면 납부 일정에는 잔액만 남긴다. 연말 계산은 전표 전체로 한다.
+  const remaining = booked.reduce((sum, l) => l.date > today ? sum + l.debit : sum, 0);
   const priorInterim = prior?.total !== undefined ? interimOf(prior.total, prior.paid ?? 0) : null;
   const useGuess = !booked.length && interimPaid === null && priorInterim === null && !!guess;
   const interim = booked.length ? bookedSum : interimPaid ?? (priorInterim === null ? (useGuess ? guess!.amount : null) : priorInterim);
   if (interim !== null && interim >= interimMin(year))
-    out.push(ev(`interim:${year}`, interimDue(year), interim, `법인세 중간예납 ${year}`,
-      booked.length ? `장부 선납세금(136) 전표 ${booked.map((l) => `${l.date.slice(4, 6)}/${l.date.slice(6, 8)} ${wonT(l.debit)}`).join(", ")}`
+    out.push(ev(`interim:${year}`, interimDue(year), remaining || interim, `법인세 중간예납 ${year}`,
+      booked.length ? `장부 선납세금(136) 전표 ${booked.map((l) => `${l.date.slice(4, 6)}/${l.date.slice(6, 8)} ${wonT(l.debit)}`).join(", ")}${remaining && remaining < bookedSum ? `. 기납부 ${wonT(bookedSum - remaining)} 제외` : ""}`
         : interimPaid !== null ? `작년 신고서에 넣은 ${year}년 중간예납 ${wonT(interimPaid)}` : useGuess ? guess!.how : `(작년 총부담세액 ${wonT(prior!.total!)} − 원천징수 ${wonT(prior!.paid ?? 0)}) × 6/12`,
-      booked.length > 0 || interimPaid !== null));
+      booked.length > 0 && remaining === 0));
 
   // 그해 법인세(다음 해 3/31)·지방소득세(4/30). 법인세 = 감면 뒤 세액 + 농특세 − 선납세금 − 장부에 아직 없는 중간예납.
   // 장부에 없는 중간예납은 선납세금에 들어 있지 않으므로 따로 뺀다(코덱스 검토 H04: 예전엔 중간예납과 확정 신고에 두 번 셈).

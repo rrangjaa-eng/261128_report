@@ -7,13 +7,14 @@ import { watchBlocks } from "./blockPager";
 import { pageToTop } from "../fit";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
-import { readNoted, type Backend, type Captures } from "../localstore";
+import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
 import { answersFor, buildClosing, dropCleared, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renumberShareholders } from "./shareholders";
 import { renderClosing, PARTS, type Part } from "./view";
 import { printSheet } from "./printsheet";
 import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
+import { setTaxConfirmation, type TaxDue } from "./schedule";
 import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, fetchDelegated, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, proofsOf, storeYears, tablesUnchecked, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
@@ -100,7 +101,19 @@ export function parseAnswers(entries: [string, string][]): ClosingAnswers {
 }
 
 export const loadAnswers = async (b: Backend) => ((await b.get(ANSWERS)) as ClosingAnswers | undefined) ?? {};
-export const saveAnswers = (b: Backend, a: ClosingAnswers) => b.set(ANSWERS, a);
+/** 같은 시각에 확인한 다른 세목과 결산 답을 보존한다. */
+export const saveTaxConfirmation = (b: Backend, item: TaxDue, paid: boolean) =>
+  updateStored<Record<string, unknown>>(b, ANSWERS, (v) => (v as Record<string, unknown> | undefined) ?? {},
+    (stored) => setTaxConfirmation(stored, item, paid));
+
+// 납부 확인은 전용 단추만 바꾼다. 결산 답 입력·파일 읽기 도중 다른 탭에서 확인 또는 취소한 값도 보존한다.
+export async function saveAnswers(b: Backend, a: ClosingAnswers): Promise<void> {
+  await updateStored<Record<string, unknown>>(b, ANSWERS, v => (v as Record<string, unknown> | undefined) ?? {},
+    stored => Object.fromEntries([
+      ...Object.entries(a).filter(([key]) => !key.startsWith("tax:corp:")),
+      ...Object.entries(stored).filter(([key]) => key.startsWith("tax:corp:")),
+    ]));
+}
 
 const day = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : "시행일 미확인");
 
@@ -368,6 +381,22 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   });
   el.addEventListener("click", async (ev) => {
     const t = ev.target as HTMLElement;
+    const taxButton = t.closest<HTMLButtonElement>("button[data-tax-confirm]");
+    if (taxButton && model) {
+      const item = model.schedule.find((x) => x.id === taxButton.dataset.taxConfirm);
+      if (!item || item.direction !== "out" || (item.paid && !item.manual)) return;
+      taxButton.disabled = true;
+      try {
+        await saveTaxConfirmation(backend, item, !item.manual);
+      } catch {
+        const note = el.querySelector<HTMLElement>("[data-tax-msg]");
+        if (note) note.textContent = "납부 확인을 저장하지 못했습니다. 다시 시도해 주세요.";
+        taxButton.disabled = false;
+        return;
+      }
+      await redraw();
+      return;
+    }
     // 주주 줄 더하기·빼기(저장은 「저장하고 다시 계산」에서).
     if (t.closest("[data-sh-add]")) {
       const formEl = t.closest("form")!;

@@ -42,3 +42,33 @@ describe("차입금 만기일 — 확정된 것만", () => {
     expect(settledLoanDue(null, null)).toBeNull();
   });
 });
+
+it("두 세목을 함께 직접 확인하고 한 건을 취소해도 기존 결산 답과 다른 세목은 보존", async () => {
+  const { saveTaxConfirmation } = await import("./ui");
+  const { corpTaxSchedule } = await import("./schedule");
+  const b = memoryBackend();
+  await saveAnswers(b, { region: "수도권 밖" });
+  const [a, c] = corpTaxSchedule(2026, { afterCredits: 200, prepaid: 0, local: 20, computed: 200, nong: 0 } as never, null, null, "20270501");
+  await Promise.all([saveTaxConfirmation(b, a!, true), saveTaxConfirmation(b, c!, true)]);
+  expect(Object.keys(await loadAnswers(b)).filter(k => k.startsWith("tax:corp:"))).toHaveLength(2);
+  await saveTaxConfirmation(b, a!, false);
+  const stored = await loadAnswers(b);
+  expect(Object.keys(stored).filter(k => k.startsWith("tax:corp:"))).toEqual([c!.id]);
+  expect(stored.region).toBe("수도권 밖");
+});
+
+it("이전에 열어 둔 결산 답 저장이 다른 탭에서 직접 확인하거나 취소한 납부를 덮지 않는다", async () => {
+  const { saveTaxConfirmation } = await import("./ui");
+  const { corpTaxSchedule } = await import("./schedule");
+  const b = memoryBackend();
+  const [item] = corpTaxSchedule(2026, { afterCredits: 200, prepaid: 0, local: 20, computed: 200, nong: 0 } as never, null, null, "20270501");
+  const before = await loadAnswers(b);
+  await saveTaxConfirmation(b, item!, true);
+  const confirmed = await loadAnswers(b);
+  before.region = "수도권 밖";
+  await saveAnswers(b, before);
+  expect.soft((await loadAnswers(b))[item!.id]).toBe(confirmed[item!.id]);
+  await saveTaxConfirmation(b, item!, false);
+  await saveAnswers(b, confirmed);
+  expect((await loadAnswers(b))[item!.id]).toBeUndefined();
+});

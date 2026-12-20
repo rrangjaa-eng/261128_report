@@ -31,7 +31,9 @@ npm ci
 npm run typecheck
 npm test
 npm run build      # dist/
-npm run e2e        # 화면 자동 검사(빌드 뒤, e2e/run.mjs)
+npm run e2e        # 빌드 뒤 화면·제출·동시 저장 검사 전체
+node e2e/submission.mjs  # 가상 자료로 두 탭의 제출 보관·이전 버전·인쇄 분리 검사
+node e2e/concurrent.mjs  # 두 탭에서 동시에 저장한 출금 제외·이체 이력·업로드 검사
 npm start          # node server/server.mjs
 ```
 
@@ -39,6 +41,8 @@ npm start          # node server/server.mjs
 저장소 Variables: `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `ALLOWED_EMAIL`. Secrets: `LAW_OC`(없으면 조문 확인만 꺼짐).
 
 ## 확장 설치·갱신
+
+0.11.33부터 삭제 대기 중인 자료와 소득자 번호가 일부 빠진 달의 처리를 보완했다. 이전 확장 사용자는 아래 갱신 절차를 따른다.
 
 사이트 「자료」 메뉴의 자료 수집 화면 「확장 받기」에서 zip(`/download/report-extension-<버전>.zip`)을 내려받는다. 빌드(`npm run build`)가 `extension/build.mjs`로 `dist-ext/`를 만든 뒤 `scripts/zip-extension.mjs`로 `dist/download/`에 묶는다. 키·`.pem`·`.env`가 섞이면 빌드가 실패한다.
 

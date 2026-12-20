@@ -484,3 +484,17 @@ describe("지난달 월말 잔액은 1월에도 그 달 말 잔액(보고서 안
     expect(m.lastMonth.end).toBe(1000);
   });
 });
+
+it("예전 전표 단위 제외를 개별로 바꿀 때 금요일에 이미 나가 본인 표에 없는 지급도 제외로 남긴다", async () => {
+  const { payoutsOn } = await import("../transfer/build");
+  const { setPayoutCheck } = await import("../payouts/checks");
+  const date = "20261204";
+  const parts = { a: { at, rows: [100, 200].map(mn_fplan => ({ date, mn_fplan, yn_inout: "지급", cd_trade: "2", rmk_fplan: "매입 - 0000000002-2026112001-[지급예정일:2026.12.04]" })) } };
+  const rows = [j("20261120","3","5","25300","미지급금",0,100,"2"), j(date,"4","6","25300","미지급금",100,0,"2")];
+  const c = caps({ wehago_journal: {label: "장부", parts: {a: {at, rows}}}, wehago_plan_detail: {label: "계획", parts} });
+  const m = buildOwn(c, date)!.model;
+  expect(m.payouts.map(p => p.amount)).toEqual([200]);
+  const p = m.payouts[0]!, legacy = p.legacyPick!;
+  const next = setPayoutCheck({ [date]: {off: [legacy], add: []} }, date, "off", p.pick!, true, {legacy, keys: p.legacyKeys ?? [p.pick!]});
+  expect(next[date]?.off).toEqual([payoutsOn(parts, date).picks[0]!.key]);
+});

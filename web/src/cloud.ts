@@ -1,6 +1,6 @@
 // 모은 자료를 본인 구글 클라우드 버킷에 둔다(서버 /api/save, 본인 로그인만).
 // Claude 가 읽기 전용 계정으로 직접 확인하려는 것. 내용은 「백업 파일 받기」와 같다(계좌는 은행·끝 4자리만, 거래처계좌.csv 는 안 올림).
-import type { Captures } from "./localstore";
+import { changeStored, type Backend, type Captures } from "./localstore";
 import { makeBackup, readBackup, type Backup } from "./backup/format";
 import type { SavedAt } from "./backup/savedAt";
 import { TRANSFER_KEY, type LogEntry } from "./transfer/history";
@@ -29,14 +29,16 @@ async function sha256(text: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-/** 받은 자료의 지문(조각 열쇠·받은 시각·줄 수). 내용 전체를 글로 바꾸지 않는다. */
-const partsSig = (c: Captures) => Object.keys(c).sort().map((s) => [s, Object.keys(c[s].parts).sort().map((k) => [k, c[s].parts[k].at, c[s].parts[k].rows.length])]);
+/** 받은 자료의 지문(전체 교체 시각·삭제 기록·조각 열쇠·받은 시각·줄 수). 내용 전체를 글로 바꾸지 않는다. */
+const partsSig = (c: Captures) => Object.keys(c).sort().map((s) => [s, c[s].at, c[s].removed, Object.keys(c[s].parts).sort().map((k) => [k, c[s].parts[k].at, c[s].parts[k].rows.length])]);
 
 /** 확장에서 자료를 받았을 때만 올린다(확장이 없는 기기에서 빈 자료로 덮지 않게). */
 let lastSentSig = "";
 let lastSent: { extension: Captures; small: string } | null = null;
 export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }): Promise<CloudResult | null> {
-  if (partCount(a.extension) + partCount(a.uploads) === 0) return null;
+  // 빈 기기는 건너뛰되 정상 재수집으로 마지막 조각을 뺀 사실은 보낸다.
+  if (partCount(a.extension) + partCount(a.uploads) === 0 &&
+      !Object.values(a.extension).some(s => s.at && Object.keys(s.removed ?? {}).length)) return null;
   // 확장에서 받은 자료(20MB 남짓)가 같은 객체이고 올린 파일·직접 정한 값도 같으면 큰 글로 바꾸지도 않는다(2026-12-04: 열 때·화면 옮길 때 0.65초씩 듦).
   const small = JSON.stringify([a.uploads, a.reportEdits ?? null, a.checkFixes ?? null, a.settings ?? null, a.savedAt ?? null, a.transferLog ?? null]);
   if (!a.post && lastSent && lastSent.extension === a.extension && lastSent.small === small) return { ok: true, saved: false, at: a.now.toISOString() };
@@ -51,8 +53,11 @@ export async function saveToCloud(a: { extension: Captures; uploads: Captures; n
   const body = await gzip(json);
   try {
     const r = await (a.post ?? defaultPost)(body);
-    const j = (await r.json().catch(() => ({}))) as { saved?: boolean; error?: string };
-    if (r.status !== 200) return { ok: false, error: j.error || `응답 ${r.status}` };
+    const j = (await r.json().catch(() => null)) as { saved?: boolean; same?: boolean; error?: string } | null;
+    if (r.status !== 200) return { ok: false, error: j?.error || `응답 ${r.status}` };
+    if (!j || j.error || !(j.saved === true || (j.saved === false && j.same === true))) {
+      return { ok: false, error: "저장 결과를 확인할 수 없습니다" };
+    }
     if (!a.post) { lastSentSig = sig; lastSent = { extension: a.extension, small }; writeSent(quick); }
     return { ok: true, saved: !!j.saved, at: a.now.toISOString() };
   } catch (e) {
@@ -90,11 +95,14 @@ export function viewValues(b: Backup, keys: { edits: string; fixes: string }): M
 }
 
 /** 읽기 전용 저장소: 읽기는 백업 값 먼저(없으면 이 기기 값), 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다). */
-export function viewBackend<B extends { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> }>(disk: B): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
+export function viewBackend<B extends Backend>(disk: B): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
   let mem: Map<string, unknown> | null = null;
-  return { ...disk,
+  const overlay: Backend = {
     get: async (k: string) => (mem?.has(k) ? structuredClone(mem.get(k)) : disk.get(k)),
     set: async (k: string, v: unknown) => { if (mem) mem.set(k, structuredClone(v)); else await disk.set(k, v); },
+  };
+  return { ...disk, ...overlay,
+    atomic: (keys: string[], change: Parameters<NonNullable<Backend["atomic"]>>[1]) => changeStored(mem ? overlay : disk, keys, change),
     viewOnly(values: Map<string, unknown>) { mem = new Map(values); },
     isView: () => mem !== null,
   };

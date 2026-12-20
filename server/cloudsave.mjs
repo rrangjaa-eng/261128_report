@@ -4,7 +4,8 @@
 // 본인이 정한 값만 바뀐 저장(확인 표시·고친 값·설정)은 그날 파일 history/<날짜>-edits.json.gz 하나에 덮어쓴다(그날 마지막 것만 남음).
 // 예전: 확인 표시 하나마다 전체 자료가 새 기록으로 쌓여 하루 129개(2026-12-01).
 // 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
-import { createHash } from "node:crypto";
+import { keepSubmissions } from "./submissions.mjs";
+import { createHash, randomUUID } from "node:crypto";
 import { gunzip, gunzipSync, gzipSync } from "node:zlib";
 import { promisify } from "node:util";
 import { GCS_API, isObj } from "./worklog.mjs";
@@ -99,14 +100,16 @@ export function sourceSigs(b) {
   for (const side of ["extension", "uploads"]) {
     for (const [src, s] of Object.entries(isObj(b[side]) ? b[side] : {})) {
       const parts = Object.entries(isObj(s?.parts) ? s.parts : {}).map(([k, p]) => `${k}=${p?.at ?? ""}`).sort().join("\n");
-      out[`${side}/${src}`] = createHash("sha256").update(parts).digest("hex").slice(0, 12);
+      out[`${side}/${src}`] = createHash("sha256").update(JSON.stringify([parts, s?.at, s?.removed])).digest("hex").slice(0, 12);
     }
   }
   return out;
 }
 
 /** 지문이 달라 조각별로 견줄 자료가 있나(최신본에만 있는 자료 포함). 지문 없는 예전 최신본은 받은 시각으로 본다. */
+const archiveSig = b => createHash("sha256").update(JSON.stringify([b.settings?.reportArchive,b.settings?.reportHistory])).digest("hex");
 export function needMerge(cur, b) {
+  if (cur?.editSizes?.["settings.reportArchive"] && cur.archiveSig !== archiveSig(b)) return true;
   if (!cur) return false;
   if (isObj(cur.srcSig)) { const sig = sourceSigs(b); return Object.entries(cur.srcSig).some(([k, v]) => sig[k] !== v); }
   return olderSources(cur.srcAt, sourceTimes(b)).length > 0;
@@ -121,25 +124,35 @@ export function needMerge(cur, b) {
  */
 export function mergeSource(sent, latest) {
   const sp = isObj(sent?.parts) ? sent.parts : {}, lp = isObj(latest?.parts) ? latest.parts : {};
-  const newest = newestAt(sent), removed = isObj(sent?.removed) ? sent.removed : null;
-  // 보낸 쪽이 통째로 받은 때. 없으면 가장 늦은 조각 시각, 그것도 없으면 뺀 조각을 되살리지 않는다.
-  const sentAt = String(sent?.at || newest);
-  const onlyLatest = (k, b) => (!removed ? String(b.at ?? "") > newest
-    : !Object.hasOwn(removed, k) ? true
-    : removed[k] !== String(b.at ?? "") && !!sentAt && String(b.at ?? "") > sentAt);
+  const sr = isObj(sent?.removed) ? sent.removed : null;
+  const lr = isObj(latest?.removed) ? latest.removed : null;
+  const sentAt = String(sent?.at || newestAt(sent)), latestAt = String(latest?.at || newestAt(latest));
+  // 어느 쪽이 보냈든 이전에 뺀 바로 그 조각은 버린다. 뺀 뒤에 다시 받은 조각만 남긴다.
+  const deleted = (removed, at, k, p) => removed && Object.hasOwn(removed, k)
+    && (removed[k] === p.at || !at || String(p.at ?? "") <= at);
   const parts = {};
   let kept = 0;
   for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !(k in lp))]) {
     const a = sp[k], b = lp[k];
-    if (b && (!a ? onlyLatest(k, b) : String(b.at ?? "") > String(a.at ?? ""))) { parts[k] = b; kept++; }
+    if (a && !b && deleted(lr, latestAt, k, a)) continue;
+    if (b && !a && (sr ? deleted(sr, sentAt, k, b) : String(b.at ?? "") <= sentAt)) continue;
+    if (b && (!a || String(b.at ?? "") > String(a.at ?? ""))) { parts[k] = b; kept++; }
     else if (a) parts[k] = a;
   }
-  return { source: { ...sent, parts }, kept };
+  const source = { ...sent, parts };
+  const removed = latestAt > sentAt ? { ...sr, ...lr } : { ...lr, ...sr };
+  for (const k of Object.keys(parts)) delete removed[k];
+  if (Object.keys(removed).length) source.removed = removed;
+  else delete source.removed;
+  if (latest?.at && latest.at > (sent?.at ?? "")) source.at = latest.at;
+  return { source, kept };
 }
 
 /** 보낸 백업에 최신본을 조각별로 합친다. 최신본에만 있는 자료는 남긴다(그 자료를 아직 받지 않은 PC가 지우지 않게). 자료 순서는 최신본을 따른다(같은 내용이면 지문도 같게). */
 export function mergeLatest(sent, latest) {
   const out = { ...sent }, kept = [];
+  const settings = keepSubmissions(sent.settings, latest?.settings);
+  if (settings !== sent.settings) { out.settings = settings; kept.push("reportArchive"); }
   for (const side of ["extension", "uploads"]) {
     const S = isObj(sent[side]) ? sent[side] : {}, L = isObj(latest?.[side]) ? latest[side] : {};
     const m = {};
@@ -148,7 +161,10 @@ export function mergeLatest(sent, latest) {
       if (!(src in L)) { m[src] = S[src]; continue; }
       const r = mergeSource(S[src], L[src]);
       m[src] = r.source;
-      if (r.kept) kept.push(src);
+      // 옛 확장의 평소 조회는 삭제 표시와 같은 번호의 조각을 함께 보낼 수 있다.
+      // 삭제 시각이 양쪽에서 같아도 실제로 빠진 조각이 있으면 병합한 본문을 저장한다.
+      const dropped = Object.keys(S[src]?.parts ?? {}).some(k => !Object.hasOwn(r.source.parts, k));
+      if (r.kept || dropped || JSON.stringify(r.source.removed) !== JSON.stringify(S[src].removed) || r.source.at !== S[src].at) kept.push(src);
     }
     out[side] = m;
   }
@@ -168,13 +184,15 @@ export function readBody(gz) {
 }
 
 /** history/ 기록 이름: 모은 자료가 바뀐 저장(시각, historyName)과 그날 정한 값(-edits, editsName). [1] = YYYY-MM. 읽는 곳(되살리기·정리·자금계획 기록)이 모두 이것을 쓴다. */
-export const HISTORY_NAME = /^history\/(\d{4}-\d{2})-\d{2}(T\d{2}-\d{2}-\d{2}|-edits)\.json\.gz$/;
+export const HISTORY_NAME = /^history\/(\d{4}-\d{2})-\d{2}(T\d{2}-\d{2}-\d{2}(?:_\d{3}(?:_[a-f0-9]{32})?)?|-edits)\.json\.gz$/;
 /** 그 가운데 시각 이름(모은 자료가 바뀐 저장, 한 번 쓰면 바뀌지 않음). */
-export const SNAPSHOT_NAME = /^history\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json\.gz$/;
+export const SNAPSHOT_NAME = /^history\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:_\d{3}(?:_[a-f0-9]{32})?)?\.json\.gz$/;
 /** 시각 → history 파일 이름(서울 시각, 2026-11-30T16-35-01). */
-export function historyName(now) {
-  const s = seoulStamp(now).slice(0, 19).replace(/:/g, "-");
-  return `history/${s}.json.gz`;
+export function historyName(now, collision = false) {
+  const stamp = seoulStamp(now), s = stamp.slice(0, 19).replace(/:/g, "-");
+  const ms = stamp.slice(20, 23);
+  const suffix = collision ? `_${ms}_${randomUUID().replaceAll("-", "")}` : ms === "000" ? "" : `_${ms}`;
+  return `history/${s}${suffix}.json.gz`;
 }
 
 /** 본인이 정한 값만 바뀐 날의 기록 이름(서울 날짜, 하루 하나를 덮어씀). */
@@ -196,7 +214,7 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     let srcAt = null, srcSig = null;
     try { srcAt = m.srcAt ? JSON.parse(m.srcAt) : null; } catch { srcAt = null; }
     try { srcSig = m.srcSig ? JSON.parse(m.srcSig) : null; } catch { srcSig = null; }
-    return { sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null, srcAt, srcSig };
+    return { archiveSig: m.archiveSig, sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null, srcAt, srcSig };
   }
 
   async function latestBody(auth) {
@@ -211,9 +229,12 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n${head}\r\n--${boundary}\r\ncontent-type: application/json\r\n\r\n`),
       gz, Buffer.from(`\r\n--${boundary}--\r\n`)]);
-    const r = await fetchFn(`${API}/upload/storage/v1/b/${b}/o?uploadType=multipart`, {
+    const fixed = SNAPSHOT_NAME.test(name);
+    const r = await fetchFn(`${API}/upload/storage/v1/b/${b}/o?uploadType=multipart${fixed ? "&ifGenerationMatch=0" : ""}`, {
       method: "POST", headers: { authorization: auth, "content-type": `multipart/related; boundary=${boundary}` }, body });
+    if (fixed && r.status === 412) return false;
     if (!r.ok) throw new Error(`저장 실패(${r.status})`);
+    return true;
   }
 
   /** 압축 본문 → {status, saved, same?, name?, error?} */
@@ -244,11 +265,15 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
       const sizes = editSizes(read.backup);
       const sameData = !!cur?.dataSha256 && cur.dataSha256 === dataSha256;
       // 줄어든 저장이 있던 날은 그날 끝까지 덮어쓰지 않는다(줄기 전 기록이 뒤 저장에 덮이지 않게).
-      const day = editsName(now());
+      const timestamp = now(), day = editsName(timestamp);
       const hold = sameData && (cur.hold === day || shrank(cur.editSizes, sizes));
-      const name = sameData && !hold ? day : historyName(now());
-      const meta = { sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), srcAt: JSON.stringify(sourceTimes(read.backup)), srcSig: JSON.stringify(sourceSigs(read.backup)), ...(hold ? { hold: day } : {}) };
-      await put(auth, name, gz, meta);      // 기록 먼저, 그다음 최신
+      let name = sameData && !hold ? day : historyName(timestamp);
+      const meta = { archiveSig: archiveSig(read.backup), sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), srcAt: JSON.stringify(sourceTimes(read.backup)), srcSig: JSON.stringify(sourceSigs(read.backup)), ...(hold ? { hold: day } : {}) };
+      // 같은 밀리초라도 이미 있는 시각 기록은 덮지 않는다. 기록이 성공해야 최신본을 바꾼다.
+      if (!await put(auth, name, gz, meta)) {
+        name = historyName(timestamp, true);
+        if (!await put(auth, name, gz, meta)) throw new Error("기록 이름이 겹쳐 저장하지 못했습니다");
+      }
       await put(auth, LATEST, gz, meta);
       if (onSaved) await onSaved(name, read.backup);
       return { status: 200, saved: true, name, ...(kept.length ? { kept } : {}) };

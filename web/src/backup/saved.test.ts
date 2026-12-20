@@ -253,3 +253,33 @@ describe("고친 시각 적기: 못 읽으면 저장하지 않는다(땜빵 조�
     expect(Object.keys((await inner.get(FIXES_KEY) as { trades: object }).trades)).toEqual(["가"]);   // 저장 안 됨
   });
 });
+
+it("빈 브라우저도 지움 시각을 받아 옛 값의 부활을 막고 새 값은 받는다", async () => {
+  const b = memoryBackend();
+  const path = "s:teamTargets/a";
+  const base = { madeAt: null, checkFixes: {}, reportEdits: {} };
+  const savedAt = { [path]: { at: "2026-12-02", del: true as const }, "f:seen/b": { at: "2026-12-02", del: true as const }, "e:c": { at: "2026-12-02", del: true as const } };
+  await mergeSaved(b, { ...base, settings: {}, savedAt });
+  expect((await localExtras(b)).savedAt).toEqual(savedAt);
+  const sync = (at: string) => mergeSaved(b, { ...base, settings: { teamTargets: { a: 1 } }, savedAt: { [path]: { at } } });
+  await sync("2026-12-01");
+  expect(await b.get("teamTargets")).toBeUndefined();
+  await sync("2026-12-03");
+  expect(await b.get("teamTargets")).toEqual({ a: 1 });
+});
+
+it("같은 보고 종류의 서로 다른 기간과 재확정 전 제출본을 합치고 반복해도 중복되지 않는다", async () => {
+  const b = memoryBackend();
+  const doc = (day:string) => ({confirmed:true, at:day+"T00:00:00Z",asOf:day,html:day});
+  await b.set("reportArchive",{year:{"2024":doc("2025-01-01"),"2025":doc("2026-01-01")}});
+  const cloud = {madeAt:null,checkFixes:{},reportEdits:{},settings:{reportArchive:{year:{"2025":doc("2026-01-02")}}}};
+  await mergeSaved(b,cloud);
+  await mergeSaved(b,cloud);
+  expect(await b.get("reportArchive")).toEqual({year:{"2024":doc("2025-01-01"),"2025":{...doc("2026-01-02"),previous:[doc("2026-01-01")]}}});
+});
+it("클라우드 병합과 동시에 저장한 이체 기록은 양쪽 모두 남는다", async () => {
+  const b = memoryBackend();
+  const row = (file:string)=>({madeAt:"2026-12-01T00:00:00.000Z",payDate:"20261201",file,items:[{sig:file,tradeName:"a",amount:1}]});
+  await Promise.all(["a","b"].map(file=>mergeSaved(b,{madeAt:null,checkFixes:{},reportEdits:{},settings:{},transferLog:[row(file)]})));
+  expect((await readLog(b)).map(x=>x.file).sort()).toEqual(["a","b"]);
+});

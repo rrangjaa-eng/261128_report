@@ -179,6 +179,28 @@ describe("옛 자료로 최신본 덮지 않기", () => {
     const latest = () => JSON.parse(gunzipSync(bodies.get(LATEST)).toString("utf8"));
     return { fetchFn, latest };
   }
+  it("옛 확장이 보낸 조각에 삭제 표시도 함께 있으면 버린 조각을 실제 저장에서도 제외한다", async () => {
+    const g = gcsWithBodies();
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn });
+    const source = { label: "분개장", at: "2026-12-02", parts: {}, removed: { a: "2026-12-01" } };
+    await save(gz(backup({ extension: { wehago_journal: source } })));
+    const stale = { ...source, parts: { a: { at: "2026-12-01", rows: [1] } } };
+    await save(gz(backup({ extension: { wehago_journal: stale }, settings: { minCash: 1 } })));
+    expect(g.latest().extension.wehago_journal).toEqual(source);
+  });
+
+  it("최신본에서 뺀 조각은 다른 PC가 예전 것을 보내도 되살리지 않고 나중 수집만 받는다", async () => {
+    const g = gcsWithBodies();
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn });
+    const removed = { a: "2026-12-01" };
+    const source = { label: "분개장", at: "2026-12-02", parts: {}, removed };
+    await save(gz(backup({ extension: { wehago_journal: source } })));
+    await save(gz(backup({ extension: ext("2026-12-01"), settings: { minCash: 1 } })));
+    expect(g.latest().extension.wehago_journal).toEqual(source);
+    await save(gz(backup({ extension: ext("2026-12-03") })));
+    expect(g.latest().extension.wehago_journal.parts.a.at).toBe("2026-12-03");
+  });
+
   const ext = (journalAt, planAt) => ({
     wehago_journal: { label: "분개장", parts: { a: { at: journalAt, rows: [{ 금액: journalAt }] } } },
     ...(planAt ? { wehago_plan: { label: "자금계획", parts: { p: { at: planAt, rows: [{ 금액: planAt }] } } } } : {}),
@@ -286,4 +308,33 @@ describe("뺀 조각은 시계가 아니라 뺀 기록으로 안다", () => {
     const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
     expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual(["b"]);
   });
+});
+
+import { HISTORY_NAME, SNAPSHOT_NAME } from "../cloudsave.mjs";
+it("같은 초의 시각 기록은 구분하고 같은 밀리초 충돌도 새 이름으로 만든다", async () => {
+  const now = () => new Date("2026-12-01T00:00:00.100Z");
+  expect(historyName(now())).not.toBe(historyName(new Date("2026-12-01T00:00:00.800Z")));
+  const g = fakeGcs(), attempts = [];
+  const save = makeCloudSave({ bucket: "b", token: async () => "T", now, fetchFn: async (url, opt) => {
+    if (url.includes("/upload/") && opt.body.includes("history/")) {
+      attempts.push(url);
+      if (attempts.length === 1) return { ok: false, status: 412 };
+    }
+    return g.fetchFn(url, opt);
+  } });
+  const r = await save(gz(backup()));
+  expect(attempts).toHaveLength(2);
+  expect(attempts.every(url => url.includes("ifGenerationMatch=0"))).toBe(true);
+  expect(r.saved).toBe(true);
+  expect(r.name).not.toBe(historyName(now()));
+  expect(SNAPSHOT_NAME.test(r.name) && HISTORY_NAME.test(r.name)).toBe(true);
+});
+
+it("같은 자료를 가진 오래된 기기가 최신 제출본과 비교용 숫자를 지우지 않는다", async () => {
+  const { mergeLatest, needMerge, editSizes, sourceSigs } = await import("../cloudsave.mjs");
+  const doc = { confirmed:true, at:"2026-12-01T00:00:00Z", asOf:"2026-11-30", html:"a" };
+  const settings = {reportArchive:{month:{"2026-11":doc}},reportHistory:{months:{"2026-11":{profit:2}}}};
+  const latest = backup({settings}), sent = backup();
+  expect(mergeLatest(sent,latest).backup.settings).toEqual(settings);
+  expect(needMerge({editSizes:editSizes(latest),srcSig:sourceSigs(latest)},sent)).toBe(true);
 });

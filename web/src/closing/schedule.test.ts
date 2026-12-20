@@ -9,7 +9,7 @@ describe("법인세 납부 일정", () => {
     const s = corpTaxSchedule(2026, e, { total: 11_000_000, paid: 1_000_000 }, null, "20261201");
     expect(s.map((x) => [x.date, x.amount, x.paid])).toEqual([
       // 확정 = 20,000,000 + 1,000,000 − 선납 6,000,000 − 장부에 없는 중간예납 5,000,000. 다음 중간예납 = (20,000,000 − 원천 6,000,000) × 6/12
-      ["20260831", 5_000_000, true], ["20270331", 10_000_000, false], ["20270430", 3_000_000, false], ["20270831", 7_000_000, false],
+      ["20260831", 5_000_000, false], ["20270331", 10_000_000, false], ["20270430", 3_000_000, false], ["20270831", 7_000_000, false],
     ]);
   });
   // 코덱스 검토 H04: 장부에 없는 예상 중간예납을 확정 신고에서도 빼고, 다음 해 원천징수 추정에는 장부의 중간예납만 뺀다.
@@ -46,9 +46,10 @@ describe("장부의 실제 납부로 보는 법인세", () => {
     const only = corpTaxSchedule(2026, e, { total: 11_000_000, paid: 1_000_000 }, null, "20260801", [jl("20260919", "13600", 9_480, "B1")]);
     expect(only[0]).toMatchObject({ date: "20260831", amount: 5_000_000, paid: false });
   });
-  it("중간예납 전표가 있으면 그 금액을 쓰고 냄으로 둔다(장부가 기준)", () => {
+  it("미래 전표는 실제 납부 전까지 낼 돈에 남긴다", () => {
     const s = corpTaxSchedule(2026, e, { total: 20_000_000, paid: 0 }, null, "20260801", lines);
-    expect(s[0]).toMatchObject({ date: "20260831", amount: 5_000_000, paid: true });
+    expect(s[0]).toMatchObject({ date: "20260831", amount: 5_000_000, paid: false });
+    expect(taxToPay(s)).toContain(s[0]);
     expect(s[0]!.how).toContain("장부 선납세금");
   });
   it("법인세와 지방소득세를 납부처 코드로 가르고 작년 신고서 값과 견준다", () => {
@@ -117,4 +118,13 @@ describe("법인세 기한이 쉬는 날이면 다음 영업일(연도 넘어갈
     const t = corpTaxSchedule(2029, e, null, null, "20291201");
     expect(t.find((x) => x.id === "tax:corp:interim:2030")!.date).toBe("20300902");
   });
+});
+
+it("같은 해 중간예납의 과거·미래 전표가 섞이면 남은 금액만 예상하고 전액 납부 뒤에는 제외", () => {
+  const rows = [jl("20260820", "13600", 3_000_000, "T1"), jl("20260828", "13600", 2_000_000, "T1")];
+  const schedule = (d: string) => corpTaxSchedule(2026, e, null, null, d, rows);
+  const on = schedule("20260825");
+  expect(taxToPay(on)[0]).toMatchObject({ id: "tax:corp:interim:2026", amount: 2_000_000, paid: false });
+  expect(schedule("20260828")[0]).toMatchObject({ amount: 5_000_000, paid: true });
+  expect(on.slice(1)).toEqual(schedule("20260828").slice(1));
 });

@@ -14,9 +14,9 @@ export const SETTINGS_KEYS = {
   "closing-lawwatch": "세법 조문 확인 기록",
   "closing-estlog": "매월 남긴 법인세 연말 추정",
   "closing-budget": "확정한 연간 예산",
-  reportHistory: "대표 보고 인쇄 기록(예상과 실제 비교)",
+  reportHistory: "대표 보고 비교 기록(예상과 실제 비교)",
   forecastLog: "수집 때마다 남긴 4주 예상 잔액(예상 정확도 표)",
-  reportArchive: "대표 보고 인쇄본(지난 보고 보기)",
+  reportArchive: "대표 보고 제출본과 이전 인쇄본",
   payoutChecks: "금요일 출금 체크",
   transferSplits: "지급 나누기(지급일별 계좌 id·금액)",
 } as const;

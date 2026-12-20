@@ -96,3 +96,20 @@ describe("작년 자료 메모", () => {
     expect(priorOpeningRows([...trial, { cd_acctit: "10300", nm_acctit: "보통예금", llp: "1,00", rrp: 0 }], journal, "20261231")).toEqual([]);
   });
 });
+
+import { renderClosing } from "./view";
+import { setTaxConfirmation } from "./schedule";
+it("기한이 지난 전년도 법인세는 직접 확인하거나 전표가 있어야 납부 완료", () => {
+  const c = jan(cur2027);
+  const get = (a = {}) => buildClosing(c, a, "20270401")!;
+  const due = get().schedule.find(x => x.id === "tax:corp:final:2026")!;
+  expect(due).toMatchObject({ paid: false, overdue: true });
+  expect(renderClosing(get())).toContain("납부 확인 필요");
+  const confirmed = setTaxConfirmation({}, due, true);
+  const paid = get(confirmed).schedule.find(x => x.id === due.id)!;
+  expect(paid).toMatchObject({ paid: true, manual: true });
+  expect(renderClosing(get(confirmed))).toContain("확인 취소");
+  expect(setTaxConfirmation(confirmed, paid, false)).toEqual({});
+  const stale = setTaxConfirmation({}, { ...due, amount: due.amount - 1 }, true);
+  expect(get(stale).schedule.find(x => x.id === due.id)!.paid).toBe(false);
+});

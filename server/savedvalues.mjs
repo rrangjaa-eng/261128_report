@@ -56,7 +56,7 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
         const key = name || LATEST;
         const v = name && FIXED.test(name) && cache.has(key) ? cache.get(key) : await read(auth, key);
         if (!v) return { status: 404, error: "없음" };
-        if (name) cache.set(key, v);
+        if (name && FIXED.test(name)) cache.set(key, v);
         return { status: 200, name: name || "latest", ...v };
       } catch (e) { return { status: 502, error: String(e?.message || e) }; }
     },
@@ -68,13 +68,19 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
         const todo = ns.filter((n) => !cache.has(n) || !FIXED.test(n));
         // 못 읽은 기록은 목록에서 빠지므로 그 수를 알린다(조용히 빠지지 않게, 사후 검토 2026-12-17).
         let missed = 0;
-        for (let i = 0; i < todo.length; i += 8) await Promise.all(todo.slice(i, i + 8).map(async (n) => { const v = await read(auth, n).catch(() => { missed++; return null; }); if (v) cache.set(n, v); }));
+        const available = new Map(ns.filter(n => FIXED.test(n) && cache.has(n)).map(n => [n, cache.get(n)]));
+        for (let i = 0; i < todo.length; i += 8) await Promise.all(todo.slice(i, i + 8).map(async (n) => {
+          const v = await read(auth, n).catch(() => null);
+          if (!v) { missed++; return; }
+          available.set(n, v);
+          if (FIXED.test(n)) cache.set(n, v);
+        }));
         const points = [];
         let prev = "";
         // 이름 순서는 「-edits」가 그날 시각 이름보다 앞이라, 만든 시각(madeAt)으로 다시 줄 세운다.
-        const byTime = ns.filter((n) => cache.has(n)).sort((x, y) => String(cache.get(x).madeAt ?? "").localeCompare(String(cache.get(y).madeAt ?? "")) || x.localeCompare(y));
+        const byTime = ns.filter((n) => available.has(n)).sort((x, y) => String(available.get(x).madeAt ?? "").localeCompare(String(available.get(y).madeAt ?? "")) || x.localeCompare(y));
         for (const n of byTime) {   // 오래된 것부터 보며 값이 바뀐 시점만 남긴다
-          const v = cache.get(n);
+          const v = available.get(n);
           if (!v) continue;
           const fp = JSON.stringify([v.checkFixes, v.settings, v.reportEdits]);
           if (fp === prev) continue;

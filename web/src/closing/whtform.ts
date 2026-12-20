@@ -60,7 +60,7 @@ const yearsGot = (c: Captures, s: string): Set<string> => {
   return out;
 };
 const num = (v: unknown) => parseAmount(v as string | number | null | undefined) ?? 0;
-const firstKey = (rows: Record<string, unknown>[], names: string[]) => names.find((n) => rows.some((r) => n in r)) ?? null;
+
 const addM = (ym: string, n: number) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(4, 6) - 1 + n; return `${Math.floor(t / 12)}${String((t % 12) + 1).padStart(2, "0")}`; };
 
 // 총지급액 칸 이름은 실제 수집으로 확인해야 한다(예전 프로그램은 소득세·지방소득세만 썼다). 후보 중 있는 것을 쓴다.
@@ -82,15 +82,26 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
   // ── 화면 자료: 달마다 ──
   const wage = new Map<string, { people: number; pay: number | null }>();
   const prRows: Record<string, unknown>[] = pr.flatMap((p) => p.rows.filter((r) => !r.진단).map((r) => ({ ...r, ym: `${String(p.info?.기준연도 ?? p.at).slice(0, 4)}${String(r.월 ?? "")}` })));
-  const wageKey = firstKey(prRows, WAGE_PAY_KEYS);
-  if (prRows.length && !wageKey) unknown.push(`급여 총지급액 칸을 찾지 못했습니다(받은 칸: ${[...new Set(prRows.flatMap((r) => Object.keys(r)))].filter((k) => !["월", "인원", "ym"].includes(k)).join(", ") || "없음"}).`);
-  for (const r of prRows) wage.set(String(r.ym), { people: num(r.인원), pay: wageKey ? num(r[wageKey]) : null });
+  // 해·월에 따라 받은 칸이 바뀔 수 있다. 해당 월에서 찾지 못한 금액은 합산하지 않는다.
+  const payment = (row: Record<string, unknown>, keys: string[], what: string) => {
+    const key = keys.find((k) => k in row);
+    const value = key ? parseAmount(row[key]) : null;
+    if (value === null) {
+      const fields = Object.keys(row).filter(k => !["월", "인원", "ym", "건수", "인원기준"].includes(k));
+      unknown.push(`${row.ym} ${what} 총지급액 칸을 읽지 못했습니다(받은 칸: ${fields.join(", ") || "없음"}).`);
+    }
+    return value;
+  };
+  for (const r of prRows) wage.set(String(r.ym), { people: num(r.인원), pay: payment(r, WAGE_PAY_KEYS, "급여") });
   const income = (ps: Part[], what: string) => {
     const rows = ps.flatMap((p) => p.rows.filter((r) => !r.진단));
-    const payKey = firstKey(rows, PAY_KEYS);
-    if (rows.length && !payKey) unknown.push(`${what} 총지급액 칸을 찾지 못했습니다(받은 칸: ${[...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => /^(am_|mn_|amt_)/.test(k)).join(", ") || "없음"}).`);
     const by = new Map<string, WhtCell>();
-    for (const r of rows) by.set(String(r.ym), { people: num(r.인원), pay: payKey ? num(r[payKey]) : null, tax: num(r.am_income), local: num(r.am_inhabit) });
+    for (const r of rows) {
+      const n = parseAmount(r.인원);
+      const people = r.인원기준 === "미확인" || r.인원기준 === "건수" || (n === 0 && num(r.건수) > 0) ? null : n;
+      if (people === null) unknown.push(`${r.ym} ${what} 소득자 인원을 확인할 수 없어 월별·반기 인원을 비웠습니다. 지급명세서로 확인하세요.`);
+      by.set(String(r.ym), { people, pay: payment(r, PAY_KEYS, what), tax: num(r.am_income), local: num(r.am_inhabit) });
+    }
     return by;
   };
   const biz = income(bz, "사업소득"), other = income(ot, "기타소득");

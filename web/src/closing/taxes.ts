@@ -21,7 +21,7 @@ import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./whtform";
 
 
-export type DueState = "낼 것" | "자금계획에 있음" | "어림" | "확인 필요" | "냄";
+export type DueState = "오늘 납부" | "낼 것" | "자금계획에 있음" | "어림" | "확인 필요" | "냄";
 export interface DueRow {
   id: string; date: string; kind: "부가세" | "원천세·4대보험" | "법인세"; label: string;
   /** 확정 금액(장부로 정해짐) 또는 어림. 모르면 null. */
@@ -29,7 +29,7 @@ export interface DueRow {
   /** 원천세·4대보험 납부 주기(calc/cashflow.ts TaxItem.cycle 그대로). */
   cycle?: TaxItem["cycle"];
 }
-export type VatState = "맞음" | "차이" | "납부 전" | "납부 전표 없음" | "환급";
+export type VatState = "오늘 납부" | "납부액 없음" | "맞음" | "차이" | "납부 전" | "납부 전표 없음" | "환급";
 export interface VatRow {
   period: string; due: string;
   /** 장부 계산값(예수금 대변 − 대급금 차변, 앞 예정 분기 환급 뺌, 10원 미만 버림). */
@@ -102,7 +102,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
     if (!state || amount === null || amount <= 0) continue;
     due.push({ id: i.id, date: i.due, kind: i.kind === "vat" ? "부가세" : "원천세·4대보험", label: i.kind === "vat" ? `부가세 ${i.period.replace("Q", "년 ")}분기` : whtLabel(i), amount, state, how: i.how ?? "", ...(i.cycle ? { cycle: i.cycle } : {}) });
   }
-  for (const c of taxToPay(corp)) if (c.date > asOf && c.date <= to) due.push({ id: c.id, date: c.date, kind: "법인세", label: c.label, amount: c.amount, state: "어림", how: c.how ?? "" });
+  for (const c of taxToPay(corp)) if (c.date === today || (c.date > asOf && c.date <= to)) due.push({ id: c.id, date: c.date, kind: "법인세", label: c.label, amount: c.amount, state: c.date === today ? "오늘 납부" : "어림", how: c.how ?? "" });
   due.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
 
   // ── 지난 분기 부가세: 계산값과 실제 납부 ──
@@ -124,7 +124,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
       if (!v.some((x) => x.credit > 0 && inAny(x.account, ["cash", "accruedExpense"]))) continue;
       paid += l.debit; paidDate = l.date;
     }
-    const state: VatState = calc <= 0 ? "환급" : paid > 0 ? (Math.abs(paid - calc) <= 10 ? "맞음" : "차이") : dueDay > asOf ? "납부 전" : "납부 전표 없음";
+    const state: VatState = calc < 0 ? "환급" : calc === 0 ? "납부액 없음" : paid > 0 ? (Math.abs(paid - calc) <= 10 ? "맞음" : "차이") : dueDay > today ? "납부 전" : dueDay === today ? "오늘 납부" : "납부 전표 없음";
     vat.push({ period: `${qEnd.slice(0, 4)}년 ${q}분기`, due: dueDay, calc, paid: paid > 0 ? paid : null, paidDate, state });
   }
 
@@ -151,17 +151,18 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   });
 
   // ── 한눈에·권장 ──
-  const soonRows = due.filter((d) => d.state !== "자금계획에 있음" && daysBetween(asOf, d.date) <= 30);
+  const soonRows = due.filter((d) => d.state !== "자금계획에 있음" && (d.date === today || daysBetween(asOf, d.date) <= 30));
   const soon = { amount: soonRows.reduce((s, d) => s + (d.amount ?? 0), 0), count: soonRows.length, first: soonRows[0] ?? null };
   const vi = tax.items.find((i) => i.kind === "vat" && i.status === "unknown" && i.accrued !== undefined);
   const vatNow = vi ? { period: vi.period.replace("Q", "년 ") + "분기", accrued: vi.accrued!, due: vi.due } : null;
   const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
   const advice: TaxAdvice[] = [];
-  if (soon.count) advice.push({ level: "주의", text: `앞으로 30일 안에 납부할 세금·4대보험이 ${cnt(soon.count)}건 ${wonT(soon.amount)}입니다. 가장 가까운 것은 ${md(soon.first!.date)} ${soon.first!.label} ${wonT(soon.first!.amount ?? 0)}.`, todo: "납부일 전날까지 보통예금에 이 금액이 남아 있는지 현황의 자금 전망에서 확인하세요. 늦으면 납부지연 가산세(하루 0.022%)가 붙습니다." });
+  if (soon.count) advice.push({ level: "주의", text: `앞으로 30일 안에 납부할 세금·4대보험이 ${cnt(soon.count)}건 ${wonT(soon.amount)}입니다. 가장 가까운 것은 ${md(soon.first!.date)} ${soon.first!.label} ${wonT(soon.first!.amount ?? 0)}.`, todo: soon.first!.date === today ? "오늘 납부할 금액과 실제 납부 여부를 확인하세요." : "납부일 전날까지 보통예금에 이 금액이 남아 있는지 현황의 자금 전망에서 확인하세요. 늦으면 납부지연 가산세(하루 0.022%)가 붙습니다." });
   if (vatNow) advice.push({ level: "참고", text: `${vatNow.period} 부가세가 장부일까지 ${wonT(vatNow.accrued)} 쌓였습니다. ${md(vatNow.due)}에 납부합니다.`, todo: "부가세는 고객에게 받아 둔 세금이라 회사 자금이 아닙니다. 예금 잔액에 있어도 이만큼은 납부 재원으로 남겨 두세요. 분기 말까지 매입 세금계산서를 빠짐없이 받으면 납부세액이 줄어듭니다." });
   for (const d of due.filter((x) => x.cycle === "semiannual" && x.date === due.find((y) => y.cycle === "semiannual")!.date)) advice.push({ level: "참고", text: `${d.label}: 6개월 치를 ${md(d.date)}에 한 번에 납부합니다(${d.state === "어림" ? "어림 " : ""}${wonT(d.amount ?? 0)}).`, todo: "매월 원천징수한 금액이 한 번에 납부되므로 해당 월 자금이 빠듯해질 수 있습니다. 자금 전망의 그 달 잔액을 미리 보세요." });
   for (const d of due.filter((x) => x.state === "확인 필요")) advice.push({ level: "확인", text: `${d.label} ${wonT(d.amount ?? 0)}: 동월 자금계획에 이 세금일 수도 있는 지급 행이 있어 전망에 더하지 않았습니다.`, todo: "위하고 자금계획에서 그 행이 이 세금인지 보고, 맞으면 거래처를 납부처로 입력해 주세요. 다음 수집부터 자동으로 이어집니다." });
   for (const v of vat.filter((x) => x.state === "차이")) advice.push({ level: "확인", text: `${v.period} 부가세: 장부 계산값 ${wonT(v.calc)}, 실제 납부 ${wonT(v.paid!)}, 차이 ${wonT(Math.abs(v.paid! - v.calc))}.`, todo: "가산세·수정신고·전자신고 세액공제 때문일 수 있습니다. 세무사에게 신고서의 납부할 세액과 사유를 물어보세요." });
+  for (const v of vat.filter((x) => x.state === "오늘 납부")) advice.push({ level: "확인", text: `${v.period} 부가세 ${wonT(v.calc)} 납부 기한은 오늘입니다.`, todo: "납부 여부와 장부 반영 여부를 확인하세요." });
   for (const v of vat.filter((x) => x.state === "납부 전표 없음")) advice.push({ level: "확인", text: `${v.period} 부가세 ${wonT(v.calc)}: 납부일(${md(v.due)})이 지났는데 장부에 납부 전표가 없습니다.`, todo: "실제로 냈다면 전표가 미반영 것입니다. 안 냈다면 바로 내야 가산세가 덜 붙습니다." });
   const res = payees.filter((x) => Math.abs(x.residue) >= 1_000);
   if (res.length) advice.push({ level: "확인", text: `매월 미지급비용으로 대체해 납부하는 납부처 ${cnt(res.length)}곳의 예수금(254)에 잔액이 남아 있습니다: ${res.map((p) => `${p.name} ${wonT(p.residue)}`).join(", ")}.`, todo: "급여 원천징수액과 공단 납부액이 어긋난 채 남은 잔액입니다(보수총액 정산·연말정산 차이 등일 수 있음). 0보다 크면 원천징수액이 더 많고, 작으면 납부액이 더 많은 것입니다. 결산 전에 세무사에게 정리 전표가 필요한지 물어보세요. 자금 전망에는 반영하지 않았습니다." });

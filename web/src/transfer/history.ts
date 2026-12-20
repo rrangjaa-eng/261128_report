@@ -1,6 +1,6 @@
 // 이체 파일을 만든 기록(이 브라우저에만). 계좌번호는 남기지 않고 지급 표(sig)·거래처·금액만.
 // 같은 지급을 45일 안에 다시 파일에 담으면 알린다(두 번 보내지 않게).
-import type { Backend } from "../localstore";
+import { updateStored, type Backend } from "../localstore";
 import type { TransferLine } from "./build";
 
 const KEY = "transferLog";
@@ -18,7 +18,7 @@ export async function readLog(b: Backend): Promise<LogEntry[]> {
 
 export async function addLog(b: Backend, e: LogEntry): Promise<void> {
   const cut = logCut(e.madeAt);
-  await b.set(KEY, [...(await readLog(b)).filter((x) => x.madeAt >= cut), e]);
+  await updateStored(b, KEY, readLogs, log => [...log.filter(x => x.madeAt >= cut), e]);
 }
 
 /** 저장소·클라우드에서 읽은 기록을 알려진 칸(만든 때·지급일·파일 이름·지급 표 sig/거래처/금액)만 남겨 읽는다. 계좌 같은 다른 칸은 버린다. */
