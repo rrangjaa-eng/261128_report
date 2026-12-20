@@ -136,3 +136,16 @@ it("마지막 조각을 뺀 기록만 남아도 서버로 보낸다", async () =
     post: async () => ({ status: 200, json: async () => ({ saved: true }) }) });
   expect(r).toMatchObject({ ok: true, saved: true });
 });
+
+it("읽기 전용에서 다른 기기의 변경 시각과 올린 자료를 혼합하지 않는다", async () => {
+  const disk = memoryBackend();
+  await disk.set("savedAt", { "s:minCash": { at: "old" } });
+  await disk.set("uploads", { local: true });
+  await disk.set("minCash", 50);
+  const b = viewBackend(disk);
+  b.viewOnly(viewValues(makeBackup({ extension: {}, uploads: {}, now: new Date(), savedAt: { "s:minCash": { at: "new", del: true } } }), { edits: "reportEdits", fixes: "checkFixes" }));
+  expect(await b.get("savedAt")).toEqual({ "s:minCash": { at: "new", del: true } });
+  expect(await b.get("uploads")).toEqual({});
+  expect(await b.get("minCash")).toBeUndefined();
+  expect(await disk.get("minCash")).toBe(50);
+});

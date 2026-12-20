@@ -6,8 +6,8 @@ import type { Captures } from "../localstore";
 import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
-import { payoutKeys } from "../payouts/keys";
-import { FIX_NAMES, emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
+import { payoutKeys, planPairIndex, planActualKeys } from "../payouts/keys";
+import { FIX_NAMES, emptyFixes, type CheckFixes } from "../calc/fixes";
 import { payDetailKey, payDue, payIdOf, payLabel, payReg, payReqKey } from "../calc/payreq";
 import { dupKey } from "../calc/dupvouchers";
 import { withPlanDirection } from "../calc/plandir";
@@ -713,9 +713,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   for (const l of [...(prev.lines ?? []), ...lines]) { const k = voucherKey(l); (linesOfVoucher.get(k) ?? linesOfVoucher.set(k, []).get(k)!).push(l); }
   const voucherTrade = (date: string, voucher: string) => [...new Set((linesOfVoucher.get(voucherKey({ date, voucher })) ?? []).map((l) => l.tradeName).filter(Boolean))].join(", ");
   // 자금계획에 없는 지급 요청의 짝 후보: 아직 아무 요청과도 안 이은 자금계획 지급 줄 중 거래처코드가 같은 것(금액은 달라도 보임, 고르는 것은 본인).
+  const planPairs = planPairIndex(plan.items);
+  const actualKeys = planActualKeys(plan.items, fx.seen);
   const freePlanIds = new Set(rvp.planNotInRequests);
   const reqTrade = (payId: string) => { const t = resolveTrade(idx, str(payById.get(payId)?.파트너)); return t.status === "ok" ? t.code : ""; };
-  const freePlans = (payId: string) => { const code = reqTrade(payId); return code ? plan.items.filter((p) => freePlanIds.has(p.id) && tradeKey(p.tradeCode) === code) : []; };
+  const freePlans = (payId: string) => { const code = reqTrade(payId); return code ? plan.items.filter((p) => freePlanIds.has(p.id) && planPairs.byId.has(p.id) && tradeKey(p.tradeCode) === code) : []; };
   // 부서 칸이 빈 손익 줄(올해): 계정별 묶음. 서로 지워져 0원인 계정은 뺀다.
   const noDeptBy = new Map<string, { account: string; name: string; n: number; last: string; amount: number }>();
   for (const r of plRows(lines)) {
@@ -751,10 +753,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     reconcile: [
       ...pickReq.map((q) => ({ 구분: "계획에 없는 요청", ...reqRow(q.payId), ...(freePlans(q.payId).length ? { _fix: `planPairs|${q.payId}` } : {}),
         ...seenCols(seenLabels, `notplan:${q.payId}`, q.amount, `자금계획에 없는 지급 요청 ${noOf(q.payId)}번`, { todo: `위하고 자금계획에 지급 요청 ${noOf(q.payId)}번 입력` }) })),
-      ...rvp.ambiguous.map((id) => ({ 구분: "계획 후보 여럿", ...reqRow(id), ...(rvp.candidates[id]?.length ? { _fix: `planPairs|${id}` } : {}) })),
+      ...rvp.ambiguous.map((id) => ({ 구분: fx.planPairs[id] ? "계획 선택 재확인" : "계획 후보 여럿", ...reqRow(id), ...(rvp.candidates[id]?.some(pid => planPairs.byId.has(pid)) ? { _fix: `planPairs|${id}` } : {}) })),
       ...(rj.ambiguous ?? []).map((id) => ({ 구분: "전표 후보 여럿", ...reqRow(id), ...(rj.candidates[id]?.length ? { _fix: `vouchers|${id}` } : {}) })),
-      ...pa.items.filter((i) => i.actual === null).map((i) => { const p = planById.get(i.planId)!; return { 구분: `실제 ${p.direction === "in" ? "입금" : "출금"} 못 찾음`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
-        ...seenCols(seenLabels, `noactual:${planKey(p)}`, `${p.date}:${p.amount}`, `실제를 못 찾은 자금계획 ${iso(p.date)} ${p.tradeName || p.itemName}`, { todo: `자금계획 ${iso(p.date)} ${p.tradeName || p.itemName} ${wonT(p.amount)} 실제 입출금 확인` }) }; }),
+      ...pa.items.filter((i) => i.actual === null).map((i) => { const p = planById.get(i.planId)!; const key = actualKeys.get(p.id); return { 구분: `실제 ${p.direction === "in" ? "입금" : "출금"} 못 찾음`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
+        ...(key ? seenCols(seenLabels, key, `${p.date}:${p.amount}`, `실제를 못 찾은 자금계획 ${iso(p.date)} ${p.tradeName || p.itemName}`, { todo: `자금계획 ${iso(p.date)} ${p.tradeName || p.itemName} ${wonT(p.amount)} 실제 입출금 확인` }) : {}) }; }),
     ],
   };
   const checks: Check[] = calcChecks.map((x) => { const rows = moreRows[x.id] ?? (x.rows?.length ? x.rows : undefined); return { status: x.status, title: x.title, detail: x.detail, ...(x.label ? { label: x.label } : {}), ...(x.brief ? { brief: x.brief } : {}), ...(rows?.length ? { rows } : {}), ...(x.evidence ? { evidence: x.evidence } : {}) }; });
@@ -881,7 +883,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   checks.splice(0, checks.length, ...applySeen(checks, fx));
 
   // ── 본인이 직접 정한 것: 무엇을 어떻게 정했는지 건별로 보이고, 줄마다 되돌릴 수 있다. 지금 자료에 없는 것도 그대로 보인다(다음 수집에 다시 생기면 적용). ──
-  const planByKey = new Map(plan.items.map((p) => [planKey(p), p]));
   const planLabel = (p: PlanItem) => `${iso(p.date)} ${p.tradeName || p.itemName} ${wonT(p.amount)}`;
   const partnerUsed = new Set(payRows.map((r) => str(r.파트너)));
   const proName = new Map(projRows.map((r) => [str(r.pro_num), str(r.행사명원래 ?? r.행사명)]));
@@ -889,7 +890,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...Object.entries(fx.trades).map(([name, x]) => ({ 종류: FIX_NAMES.trades.name, 대상: name, "설정값": `${x.code} ${x.name}`, 상태: partnerUsed.has(name) ? "적용 중" : "지금 자료에 그 이름 없음", _undo: `trades|${name}` })),
     ...Object.entries(fx.projects).map(([code, x]) => ({ 종류: FIX_NAMES.projects.name, 대상: `장부 [${code}]`, "설정값": proName.get(x.proNum) ?? `인트라넷 ${x.proNum}번`, 상태: proName.has(x.proNum) ? "적용 중" : "지금 자료에 그 프로젝트 없음", _undo: `projects|${code}` })),
     ...Object.entries(fx.payDates).map(([key, x]) => ({ 종류: FIX_NAMES.payDates.name, 대상: `요청 ${noOf(`pay:${key}`)}번`, "설정값": iso(x.date), 상태: payById.has(`pay:${key}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${key}` })),
-    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planByKey.get(x.key); return { 종류: FIX_NAMES.planPairs.name, 대상: `요청 ${noOf(id)}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
+    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planPairs.resolve(x.key); return { 종류: FIX_NAMES.planPairs.name, 대상: `요청 ${noOf(id)}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : planPairs.candidates.has(x.key) ? "선택 재확인" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
     ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: FIX_NAMES.vouchers.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && voucherKey(m) === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
     ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: FIX_NAMES.amounts.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${wonT((a.side === "ledger" ? a.ledger : a.request))}`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
     ...Object.keys(fx.seen).map((k) => ({ 종류: FIX_NAMES.seen.name, 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": "확인함", 상태: "점검에서 내림", _undo: `seen|${k}` })),
@@ -921,7 +922,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   for (const l of allLines) { const t = tOf(l.tradeCode, l.tradeName); if (!t) continue; t.name = l.tradeName; t.n++; if (l.date >= t.last) { t.last = l.date; t.acct = l.accountName; t.memo = l.remark; } }
   for (const p of plan.items) { const t = tOf(p.tradeCode, p.tradeName); if (t) t.plan++; }
   const ledgerCodes = new Set(lines.map((l) => l.projectCode).filter(Boolean));
-  const planSub = (p: PlanItem) => [p.direction === "out" ? "지급" : "입금", p.itemName, p.tradeCode ? `거래처코드 ${tradeKey(p.tradeCode)}` : "", p.ref ? `원전표 ${p.ref}` : "", p.remark].filter(Boolean).join(" · ");
+  const planSub = (p: PlanItem) => [p.direction === "out" ? "지급" : "입금", p.itemName, p.itemCode, p.tradeCode ? `거래처코드 ${tradeKey(p.tradeCode)}` : "", p.ref ? `원전표 ${p.ref}` : "", p.remark].filter(Boolean).join(" · ");
   const voucherLines = (date: string, voucher: string) => span.filter((l) => l.date === date && l.voucher === voucher);
   const lineRow = (l: JournalLine) => [`${iso(l.date)} ${l.voucher}`, l.accountName, l.debit, l.credit, l.tradeName, l.remark];
   const LINE_HEADS = ["전표", "계정", "차변(원)", "대변(원)", "거래처", "적요"];
@@ -1031,7 +1032,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       .sort((a, b) => a.label.localeCompare(b.label, "ko")),
     projects: projRows.filter((r) => { const code = projectCode(r.행사명원래 ?? r.행사명); return str(r.pro_num) && (!code || !ledgerCodes.has(code)) && !Object.values(fx.projects).some((x) => x.proNum === str(r.pro_num)); })
       .map((r) => ({ v: str(r.pro_num), label: str(r.행사명), sub: [str(r.클라이언트), str(r.행사일) ? `행사일 ${str(r.행사일)}` : "", str(r.팀), (() => { const q = parseLooseAmount(r.견적금액) || parseLooseAmount(r.사전견적) || 0; return q ? `견적 ${wonT(q)}` : "견적 금액 없음"; })(), `인트라넷 ${str(r.pro_num)}번`].filter(Boolean).join(" · ") })),
-    plans: Object.fromEntries([...Object.entries(rvp.candidates), ...pickReq.map((q) => [q.payId, freePlans(q.payId).map((p) => p.id)] as const).filter(([, xs]) => xs.length)].map(([id, ps]) => [id, ps.map((pid) => plan.items.find((p) => p.id === pid)).filter((p): p is PlanItem => !!p).map((p) => ({ v: planKey(p), label: planLabel(p), sub: planSub(p) }))])),
+    plans: Object.fromEntries([...Object.entries(rvp.candidates), ...pickReq.map((q) => [q.payId, freePlans(q.payId).map((p) => p.id)] as const).filter(([, xs]) => xs.length)].map(([id, ps]) => [id, ps.filter(pid => planPairs.byId.has(pid)).map(pid => planById.get(pid)!).map((p) => ({ v: planPairs.byId.get(p.id)!, label: planLabel(p), sub: planSub(p) }))])),
     vouchers: Object.fromEntries([...Object.entries(rj.candidates), ...stale.map((x) => [x.id, staleCands(x)] as const).filter(([, ms]) => ms.length)].map(([id, ms]) => [id, ms.map((m) => ({ v: m.key, label: `${iso(m.date)} 전표 ${m.voucher} ${wonT(m.amount)}`,
       sub: voucherLines(m.date, m.voucher).map((l) => `${l.accountName} ${l.debit ? `차 ${amt(l.debit)}` : `대 ${amt(l.credit)}`}${l.tradeName ? ` ${l.tradeName}` : ""}${l.remark ? ` (${l.remark})` : ""}`).join(" / ") }))])),
     subjects,

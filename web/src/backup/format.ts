@@ -50,7 +50,7 @@ export function makeBackup(a: { extension: Captures; uploads: Captures; now: Dat
 
 
 /** {이름: {label, parts:{열쇠:{at, rows:[], info?}}}} 모양인지. */
-function goodCaptures(v: unknown): v is Captures {
+export function goodCaptures(v: unknown): v is Captures {
   return isObj(v) && Object.values(v).every(goodCapture);
 }
 

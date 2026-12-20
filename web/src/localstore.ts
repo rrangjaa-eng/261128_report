@@ -131,7 +131,7 @@ export function indexedDbBackend(dbName = "report-261128"): Backend {
   };
 }
 
-const UPLOADS = "uploads";
+export const UPLOADS = "uploads";
 
 export function makeStore(b: Backend) {
   const loadUploads = async (): Promise<Captures> => ((await b.get(UPLOADS)) as Captures | undefined) ?? {};

@@ -236,3 +236,29 @@ describe("CSV 읽기 한 곳(중복 계산 묶음 10, H12)", () => {
     expect(book.rows).toBe(1);
   });
 });
+
+it("같은 원전표·금액도 항목이 다르면 순서를 뒤집거나 한 항목만 남겨도 보낸 항목을 찾는다", () => {
+  const picks = (...items: string[]) => payoutsOn({ "date=202612": { rows: items.map(cd_fitem => ({
+    da_fplan: "04", yn_inout: "지급", cd_fitem, nm_fitem: cd_fitem, cd_trade: "101", nm_trade: "가상무대",
+    mn_fplan: "1000", rmk_fplan: "매입 - 0000000101-2026110101-[지급예정일:2026.12.04]",
+  })) } }, "20261204").picks;
+  const warning = (sig: string, ...items: string[]) => repeats(
+    [{ madeAt: "2026-12-03T00:00:00Z", payDate: "20261204", file: "test", items: [{ sig, tradeName: "가상무대", amount: 1000 }] }],
+    [{ bank: "088", bankName: "신한", number: "x", holder: "x", amount: 1000, tradeCode: "101", tradeName: "가상무대", picks: picks(...items), key: "101" }],
+    "2026-12-04T00:00:00Z");
+  const sent = picks("F1", "F2")[1]!;
+  expect(sent.sig).toEqual(picks("F2", "F1")[0]!.sig);
+  expect(warning(sent.sig, "F2")).toHaveLength(1);
+  expect(warning(sent.sig, "F1")).toHaveLength(0);
+  expect(warning("ref:0000000101-2026110101@1000#2", "F2")).toHaveLength(1);
+  expect(warning("20261204|101|1000|F2|2", "F2")).toHaveLength(1);
+});
+
+it("중복 경고는 시간대 표기가 달라도 45일 경계의 실제 시각으로 판단한다", () => {
+  const picks = payoutsOn({ "date=202612": { rows: [{ da_fplan:"04", yn_inout:"지급", cd_fitem:"F1", cd_trade:"101", nm_trade:"가상", mn_fplan:"1000" }] } }, "20261204").picks;
+  const lines = [{bank:"088",bankName:"신한",number:"x",holder:"x",amount:1000,tradeCode:"101",tradeName:"가상",picks,key:"101"}];
+  const warn = (madeAt:string) => repeats([{madeAt,payDate:"20261204",file:"a",items:picks}], lines, "2026-12-04T00:00:00Z");
+  expect(warn("2026-10-19T19:00:00-05:00")).toHaveLength(1);
+  expect(warn("2026-10-20T00:00:00Z")).toHaveLength(1);
+  expect(warn("2026-10-20T08:59:59+09:00")).toHaveLength(0);
+});
