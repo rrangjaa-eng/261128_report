@@ -2,7 +2,7 @@
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
 import { str } from "./str";
 import { cnt, isBlank, parseLooseAmount, wonT } from "./money";
-import { marginRatio, profitRatio } from "./profit";
+import { profitRatio, projectMargin } from "./profit";
 import { inAny, PAYABLES } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
@@ -374,9 +374,9 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   for (const r of by.values()) {
     r.revenue += 0; r.cost += 0;
     r.profit = r.revenue - r.cost + 0;
-    r.rate = marginRatio(r.revenue, r.cost);
+    r.rate = projectMargin(r.revenue, r.cost);
     const wr = r.revenue + (r.prior?.revenue ?? 0) + 0, wc = r.cost + (r.prior?.cost ?? 0) + 0;
-    r.whole = { revenue: wr, cost: wc, profit: wr - wc + 0, rate: marginRatio(wr, wc) };
+    r.whole = { revenue: wr, cost: wc, profit: wr - wc + 0, rate: projectMargin(wr, wc) };
     const now = toNow.get(r.code) ?? { revenue: 0, cost: 0 };
     r.wholeToday = { revenue: now.revenue + (r.prior?.revenue ?? 0) + 0, cost: now.cost + (r.prior?.cost ?? 0) + 0 };
     const p = intranet.get(r.code);

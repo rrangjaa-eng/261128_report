@@ -51,6 +51,13 @@ export function plSum<K>(lines: readonly JournalLine[], q: { from?: string; to?:
 export const marginRatio = (revenue: number, cost: number): number | null => (revenue && cost ? (revenue - cost) / revenue : null);
 /** 이익률(%, 20 = 20%). */
 export const marginPct = (revenue: number, cost: number): number | null => { const m = marginRatio(revenue, cost); return m === null ? null : m * 100; };
+/** 원가 없는 프로젝트 = 장부 원가 0원 이하(사용자 카드 2026-12-23). 전표가 아직 없는 것과 환불·취소로 마이너스가 된 것.
+ *  예산 원가율(calc/budget)·프로젝트 수익률·순위·규모별·팀 원가율(report/derive)이 이 판정 하나를 쓴다. 회사·팀·달 이익률은 marginRatio 그대로. */
+export const noProjectCost = (cost: number): boolean => cost <= 0;
+/** 프로젝트 수익률(비율): 장부 원가가 없으면 null → 화면 「–」. */
+export const projectMargin = (revenue: number, cost: number): number | null => (noProjectCost(cost) ? null : marginRatio(revenue, cost));
+/** 프로젝트 수익률(%). */
+export const projectMarginPct = (revenue: number, cost: number): number | null => { const m = projectMargin(revenue, cost); return m === null ? null : m * 100; };
 /** 이익으로 받는 곳: 비용 = 매출 − 이익. */
 export const profitRatio = (revenue: number, profit: number): number | null => marginRatio(revenue, revenue - profit);
 export const profitPct = (revenue: number, profit: number): number | null => marginPct(revenue, revenue - profit);

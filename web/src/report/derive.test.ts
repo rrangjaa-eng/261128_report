@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ledgerCost, ledgerRevenue, projectBudget, projectSizeBands, teamCostRates, topBottomProfit } from "./derive";
+import { ledgerCost, ledgerRevenue, projectBudget, projectRates, projectSizeBands, teamCostRates, topBottom, topBottomProfit } from "./derive";
 import type { Project } from "./model";
 
 const p = (id: string, rev: number, cost: number, done = true, prior: { revenue: number; cost: number } | null = null): Project =>
@@ -60,6 +60,17 @@ describe("쓴 금액·원가 없는 프로젝트는 한 규칙", () => {
     const x = p("a", 100, 60, true, { revenue: 50, cost: 10 });
     expect(projectBudget(x).spent).toBe(ledgerCost(x));
     expect(topBottomProfit([p("a", 100, 0), p("b", 100, 50)]).noCost.map((y) => y.id)).toEqual(["a"]);
+  });
+  it("장부 원가가 마이너스(환불·취소)인 프로젝트도 순위·규모별 수익률·팀 원가율에서 빼고 수익률은 비움(사용자 카드 2026-12-23)", () => {
+    const ps = [p("m", 100, -20), p("b", 100, 50), p("c", 200, 100), p("prior", 100, 10, true, { revenue: 0, cost: -10 })];
+    for (const f of [topBottom, topBottomProfit]) {
+      const r = f(ps);
+      expect(r.noCost.map((y) => y.id)).toEqual(["m", "prior"]);
+      expect([...r.top, ...r.bottom].map((y) => y.id).sort()).toEqual(["b", "c"]);
+    }
+    expect(projectSizeBands(ps)).toMatchObject({ noCost: 2, total: { n: 2, revenue: 300, profit: 150 } });
+    expect(teamCostRates(ps)).toMatchObject({ noCost: 2, total: { ledger: { n: 2, revenue: 300, cost: 150 } } });
+    expect(projectRates(ps[0]!)).toMatchObject({ actual: null, ledger: null });
   });
 });
 

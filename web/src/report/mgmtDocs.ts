@@ -515,10 +515,10 @@ function projectsAll(m: ReportModel, ps: Project[], idx: number, id: string, tit
   const rev = ps.reduce((s, p) => s + ledgerRevenue(p), 0), cost = ps.reduce((s, p) => s + ledgerCost(p), 0);
   return basis(idx, id, title, () => g(["프로젝트", "계약 금액|n", "실행가|n", "매출(장부)|n", "원가(장부)|n", "요청|n", "수익률(장부)|n", "상태"], rows(),
     `<tr><th>합계 ${cnt(ps.length)}개</th>${n(amt(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(amt(ps.reduce((s, p) => s + p.planCost, 0)))}${n(amt(rev))}${n(amt(cost))}${n(amt(ps.reduce((s, p) => s + p.requested, 0)))}<td colspan="2"></td></tr>`) +
-    remark("계약 금액·실행가: 인트라넷 프로젝트(코드). 매출·원가: 분개장 프로젝트 코드 줄(해 넘긴 것은 작년 몫 포함). 요청: 장부에 아직 없는 지급 요청. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출, 장부 매출이나 장부 원가가 아직 없으면 –."),
+    remark("계약 금액·실행가: 인트라넷 프로젝트(코드). 매출·원가: 분개장 프로젝트 코드 줄(해 넘긴 것은 작년 몫 포함). 요청: 장부에 아직 없는 지급 요청. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출, 장부 매출이 없거나 장부 원가가 0원 이하면 –."),
   () => ({ sum: `${cnt(ps.length)}개 장부 매출 ${wonT(rev)}`,
     say: `프로젝트 ${cnt(ps.length)}개의 장부 매출은 ${eokT(rev)}, 장부 원가는 ${eokT(cost)}입니다${rev ? `(수익률 ${pct(marginRatio(rev, cost))})` : ""}. 계약 금액·실행가는 인트라넷, 매출·원가는 장부의 프로젝트 코드 줄입니다. 특정 프로젝트를 물으시면 그 줄만 골라 인쇄할 수 있습니다.`,
-    asks: [ask("수익률은 어떻게 냈나요?", "(장부 매출 − 장부 원가) ÷ 장부 매출입니다. 장부 매출이나 장부 원가가 아직 없으면 –로 둡니다."),
+    asks: [ask("수익률은 어떻게 냈나요?", "(장부 매출 − 장부 원가) ÷ 장부 매출입니다. 장부 매출이 아직 없거나 장부 원가가 0원 이하면 –로 둡니다."),
       ask("「요청」 칸은요?", "인트라넷 지급요청 중 장부에 아직 없는 금액입니다. 앞으로 원가로 잡힐 몫입니다.")] }));
 }
 

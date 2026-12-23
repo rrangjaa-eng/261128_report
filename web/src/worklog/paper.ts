@@ -5,7 +5,7 @@ import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, evDismissed, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
-import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
+import { cardByUseMonth, getLedger, gotFor, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Period, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
@@ -86,7 +86,6 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const ach = ls.filter((l) => /^(a|s|l):/.test(l.item.key));   // l: = 지난 기간 추가 성과(검토 결정 라-1)
   const lateN = ach.filter((l) => l.item.key.startsWith("l:")).length;
   const need = p.open.filter((u) => pendingDecision(u, r.end));
-  const asOf = today < r.end ? today : r.end;
   // 기한 판정 기준일: 지난 기간이면 끝난 다음 날(마지막 날이 기한인 회차도 판정되게, 검토 2026-11-30).
   const kAsOf = today <= r.end ? today : addDays(r.end, 1);
   const kept = keptRows(wl, r.start, r.end, kAsOf), ksum = keptSummary(kept);
@@ -116,11 +115,11 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const lg = getLedger(), lc = lg ? ledgerCount(lg, r.start, r.end) : null;
   const lgTypes = (c: { byType: { type: string; n: number }[] }) => c.byType.map((x) => `${esc(x.type.replace(/전표/, ""))} ${cnt(x.n)}`).join(" · ");
   // 장부를 받은 날이 기간 끝(또는 오늘)보다 앞이면 그 뒤 입력한 전표는 빠져 있다(검토 다-3).
-  const lgCut = lg?.asOf && lg.asOf.slice(0, 10) < (today < r.end ? today : r.end) ? lg.asOf.slice(0, 10) : null;
-  const lgNote = lg ? `분개장 입력일 기준, 전표일자+전표번호 1건, 결산·잉여금 전표 제외${lg.asOf ? `, ${md(lg.asOf.slice(0, 10))} 수집` : ""}${lgCut ? `(${md(lgCut)} 뒤 입력분은 다음 수집 때 반영)` : ""}` : "";
+  const lgGot = lg && gotFor(lg, r.end), lgCut = lgGot && lgGot < (today < r.end ? today : r.end) ? lgGot : null;
+  const lgNote = lg ? `분개장 입력일 기준, 전표일자+전표번호 1건, 결산·잉여금 전표 제외${lgGot ? `, ${md(lgGot)} 수집` : ""}${lgCut ? `(${md(lgCut)} 뒤 입력분은 다음 수집 때 반영)` : ""}` : "";
 
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end, wl.payApproved) : null;
-  const prNote = pr ? `승인 확인일 기준(수집에서 처음 관리팀 수락완료로 본 날, 기록 시작 전 승인된 건은 등록일), 삭제 건 뺌${pr.asOf ? `, ${md(pr.asOf.slice(0, 10))} 수집` : ""}` : "";
+  const prNote = pr ? `승인 확인일 기준(수집에서 처음 관리팀 수락완료로 본 날, 기록 시작 전 승인된 건은 등록일), 삭제 건 뺌${pr.asOf ? `, ${md(pr.asOf)} 수집` : ""}` : "";
   // 업무 범위: 기간 안 일지·사이트 기록이 닿은 분야(목록 순서, 기타는 맨 뒤). 건수 = 일지 + 일지로 옮기지 않은 사이트 기록.
   const usedEv = new Set(wl.entries.filter((e) => !e.deleted).map((e) => e.fromEvent).filter(Boolean));
   const spanEv = (wl.events ?? []).filter((ev) => ev.date >= r.start && ev.date <= r.end && !usedEv.has(ev.id) && !evDismissed(wl, ev.id));
@@ -245,12 +244,12 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     const lgOf = (ym: string) => (lg ? ledgerCount(lg, ...monthRange(ym)).n : null);
     const dl = ms.some((m) => m.dataLate);
     // 입력 소요일(사용자 2026-11-30 「입력 습관」): 전표일자 달 기준 중앙값. 세금계산서·카드만(직접 입력은 성격이 섞여 뺌).
-    // 입력 소요일: 계산서·카드, 다음 달 말일이 지난 달만 — 규칙은 ledger.ts inputLag 한 곳(경영 살핌도 씀).
-    const lagOf = (ym: string) => (lg ? inputLag(lg, ym, asOf) : []);
+    // 입력 소요일: 계산서·카드, 장부 받은 날까지 다음 달 말일이 지난 달만 — 규칙은 ledger.ts inputLag 한 곳(경영 살핌도 씀).
+    const lagOf = (ym: string) => (lg ? inputLag(lg, ym) : []);
     const lagOn = ms.some((m) => lagOf(m.month).length);
     const leadOn = ms.some((m) => m.lead);
     return grid(["월", "월 결산 소요일|n", "재작업|n", "오지급 방지|n", "기한 준수|n", ...(dl ? ["자료 늦음|n"] : []), ...(pr ? ["지급요청 승인|n"] : []), ...(lg ? ["장부 전표|n"] : []), ...(lagOn ? ["입력 소요일|n"] : []), ...(leadOn ? ["할 일 처리 소요일|n"] : [])], ms.map((m) => `<tr><td>${+m.month.slice(5, 7)}월</td><td class="n">${m.closeDays == null ? "–" : `${cnt(m.closeDays)}일`}</td><td class="n">${cnt(m.redo)}건</td><td class="n">${cnt(m.corrected)}건</td><td class="n">${m.keptTotal ? `${cnt(m.kept)}/${cnt(m.keptTotal)}` : "–"}</td>${dl ? `<td class="n">${cnt(m.dataLate)}회</td>` : ""}${pr ? `<td class="n">${cnt(payReviewCount(pr, ...monthRange(m.month), wl.payApproved))}건</td>` : ""}${lg ? `<td class="n">${cnt(lgOf(m.month)!)}건</td>` : ""}${lagOn ? `<td class="n sm">${lagOf(m.month).map((x) => `${x.src === "카드" ? "카드" : "계산서"} ${cnt(x.median)}일`).join("<br>") || "–"}</td>` : ""}${leadOn ? `<td class="n">${(() => { const x = m.lead; return x ? `${leadText(x.median)}(${cnt(x.n)}건)` : "–"; })()}</td>` : ""}</tr>`))
-      + `<p class="note">매달 같은 기준으로 셉니다.${lg ? ` 장부 전표: ${lgNote}.` : ""}${lagOn ? " 입력 소요일: 전표일자부터 입력일까지 날수의 중앙값(그 달 전표일자 기준, 다음 달 말일이 지난 달만)." : ""}${pr ? ` 지급요청 승인: ${prNote}.` : ""}${leadOn ? " 할 일 처리 소요일: 그 달 완료한 할 일의 등록 시각→완료를 누른 시각 중앙값(정기 업무는 자료 받은 날→완료, 자료 받을 곳이 없는 정기 업무와 기한을 정해 둔 할 일은 뺌)." : ""}</p>`;
+      + `<p class="note">매달 같은 기준으로 셉니다.${lg ? ` 장부 전표: ${lgNote}.` : ""}${lagOn ? " 입력 소요일: 전표일자부터 입력일까지 날수의 중앙값(그 달 전표일자 기준, 장부 받은 날까지 다음 달 말일이 지난 달만)." : ""}${pr ? ` 지급요청 승인: ${prNote}.` : ""}${leadOn ? " 할 일 처리 소요일: 그 달 완료한 할 일의 등록 시각→완료를 누른 시각 중앙값(정기 업무는 자료 받은 날→완료, 자료 받을 곳이 없는 정기 업무와 기한을 정해 둔 할 일은 뺌)." : ""}</p>`;
   };
   const aheadHtml = () => (ahead.length ? grid(["처리일", "업무", "대표 보고일", "진행 상태"], ahead.map((x) =>
     `<tr><td class="d">${d2(x.did)}</td><td>${esc(x.what)}</td><td class="d">${x.told ? d2(x.told) : "–"}</td><td>${x.asked ? askedText(x.did, x.asked) : esc(STATE_LABEL[x.state] ?? x.state)}</td></tr>`)) : "");

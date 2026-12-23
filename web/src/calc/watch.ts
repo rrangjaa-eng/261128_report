@@ -177,7 +177,7 @@ export function buildWatch(i: WatchInput): Watch {
   // 인건비 추세: 비용표 급여 계정(801~806) 달별(costLabor) + 직원 수(직원 수 세기 한 곳 StaffPay, 직원 인건비 802~805 — 상시근로자·팀 예산과 같은 묶음).
   const labor = costLabor(pair, save), sales = monthSales(i.lines, labor.months);
   // 직원 수는 작년+올해 장부를 한 번 묶은 StaffPay 하나로(달마다 heads·perHead, 모르는 달은 null). 작년 칸은 비용표가 작년 장부로 그 달들을 덮을 때만.
-  const sp = staffPayOf([...(i.prevLines ?? []), ...i.lines], STAFF_WAGE);
+  const sp = staffPayOf([...(i.prevLines ?? []), ...i.lines]);
   const prevYm = (ym: string) => `${py}${ym.slice(4)}`;
   // 정부지원금: 장부 정부지원금수익(922)을 손익 합 한 곳(plSum)으로 달별. 조건(유지 기한)은 직접 넣은 칸, 직원 수는 StaffPay(작년 장부까지 이어서).
   // 영업외 계정 하나를 달별로(장부 손익 합 한 곳 plSum) — 정부지원금·이자가 같이 씀. 키 = 달(MM).
@@ -214,9 +214,9 @@ export function buildWatch(i: WatchInput): Watch {
   const kmPrev = i.worklog && firstLog && firstLog <= `${py}-${String(i.from).padStart(2, "0")}-31` ? kindMonths(i.worklog, py, i.from, i.to) : null;
   const issueShare = (ms: KindMonth[] | null) => { const t = ms?.reduce((n, m) => n + m.total, 0) ?? 0; return t ? ms!.reduce((n, m) => n + m.kinds.이슈, 0) / t : null; };
   // 운영 효율 바: 장부 정리 속도 — 업무 보고 「월별 관리 지표」·「장부 전표 처리」와 같은 셈(ledger.ts inputLag·cardByUseMonth), 고친·지운 전표는 업무일지에 남은 기록(분개장 받을 때 앞 자료와 견줌).
-  const todayIso = toIso(i.today), ym = (y: string, m: number) => `${y}-${String(m).padStart(2, "0")}`;
+  const ym = (y: string, m: number) => `${y}-${String(m).padStart(2, "0")}`;
   const months = Array.from({ length: i.to - i.from + 1 }, (_, k) => i.from + k);
-  const lagOf = (y: string, m: number, src: string) => (i.ledger ? inputLag(i.ledger, ym(y, m), todayIso).find((x) => x.src === src)?.median ?? null : null);
+  const lagOf = (y: string, m: number, src: string) => (i.ledger ? inputLag(i.ledger, ym(y, m)).find((x) => x.src === src)?.median ?? null : null);
   // 입력 날짜 범위는 거르지 않으려고 넓게(해 밖 달이 섞여도 아래에서 그 해 달만 꺼냄). 다음 달 중순 전인 마지막 달은 카드 전표 수가 덜 찬 값.
   const cards = new Map(i.ledger ? cardByUseMonth(i.ledger, `${i.year}-01-01`, "9999-12-31").map((c) => [c.ym, c]) : []);
   const edits = (m: number) => (i.worklog?.ledgerEdits ?? []).filter((e) => seoulIso(e.at).startsWith(ym(i.year, m)));
@@ -364,7 +364,7 @@ export function buildWatch(i: WatchInput): Watch {
         cols: [col("팀", null), ...ms.map((m) => col(`${+m.ym.slice(4)}월`, "원")), col("기간", "원"), col("평균 인원", "명"), col("작년 같은 기간", "원")],
         rows: teamRows.map((t) => ({ key: t.code, cells: [t.name, ...ms.map((m) => perGp(m.by.get(t.code))), perGp(t), t.heads, tpPrev ? perGp(prevTeam.get(t.code)) : null], flag: null })),
         how: `${i.year}년 ${span} 장부를 부서 코드로 나눈 팀(매출 있는 부서)마다 달별. 1인당 매출총이익 = 팀 총이익(매출 − 원가 − 프로젝트 코드 붙은 판관비, 대표 월간 팀 표와 같음) ÷ 인원. `
-          + `인원 = 그 달 그 부서 직원급여(802)를 받은 사원 수, 기간은 달 평균(팀별 비용의 평균 인원과 같음). 사원 코드 없는 급여가 있거나 0명이면 비움(그런 팀이 있으면 목록의 합계도 모름). 작년 칸은 올해 팀과 같은 부서 코드. `
+          + `인원 = 그 달 그 부서 직원 인건비(802~805)를 받은 사원 수, 기간은 달 평균(팀별 비용의 평균 인원과 같음). 사원 코드 없는 급여가 있거나 0명이면 비움(그런 팀이 있으면 목록의 합계도 모름). 작년 칸은 올해 팀과 같은 부서 코드. `
           + (tpPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
       };
     },
@@ -385,7 +385,7 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("달", null), col("계산서 입력 소요일", "일"), col("카드 입력 소요일", "일"), col("카드 전표", "건"), col("그 달 안에 넣은 카드", "건"), col("고친 전표", "건"), col("지운 전표", "건")],
       rows: i.ledger ? months.map((m) => { const c = cards.get(ym(i.year, m)), es = edits(m);
         return { key: String(m), cells: [`${m}월`, lagOf(i.year, m, "전자세금계산서"), lagOf(i.year, m, "카드"), c?.n ?? 0, c?.inMonth ?? 0, es.reduce((n, e) => n + e.changed.length, 0), es.reduce((n, e) => n + e.removed.length, 0)], flag: null }; }) : [],
-      how: i.ledger ? `${i.year}년 ${span} 달별(전표일자 달). 입력 소요일 = 전표일자 → 입력일 날수 중앙값, 계산서·카드만, 다음 달 말일이 지난 달만(업무 보고 「월별 관리 지표」와 같은 셈). `
+      how: i.ledger ? `${i.year}년 ${span} 달별(전표일자 달). 입력 소요일 = 전표일자 → 입력일 날수 중앙값, 계산서·카드만, 장부 받은 날까지 다음 달 말일이 지난 달만(업무 보고 「월별 관리 지표」와 같은 셈). `
         + `카드 전표·그 달 안에 넣은 카드 = 그 달 쓴 카드 전표 수와 그중 같은 달 안에 입력한 수(업무 보고 「장부 전표 처리」와 같은 셈). 고친·지운 전표 = 분개장을 받을 때 앞 자료와 견줘 업무일지에 남긴 수(받은 날 달 기준, 그 기록을 시작한 뒤부터만). `
         + `목록 숫자는 계산서 입력 소요일이 있는 마지막 달, 작년은 작년 같은 달.`
         : "업무 보고용 장부 전표 목록이 없어 비움.",
@@ -445,7 +445,7 @@ export function buildWatch(i: WatchInput): Watch {
         cols: [col("팀", null), col("견적 건수", "건"), col("사전견적 합", "원"), col("실행가 합", "원"), col("실행가율", "%"), col("장부 건수", "건"), col("장부 매출 합", "원"), col("장부 원가 합", "원"), col("장부 원가율", "%")],
         rows: costRate ? [...costRate.teams.map((t) => line(t.teamId, teamLabel(t.teamId), t)), ...(costRate.teams.length ? [line("total", "전체", costRate.total)] : [])] : [],
         how: costRate ? `끝난 프로젝트(인트라넷 관리팀·대표 승인, 예전 인트라넷 프로젝트 포함, 규모별 수익률과 같은 범위)로 두 비율을 각각 셈 — 프로젝트끼리 잇지 않음(견적을 얼마나 잘 맞추는지 보는 것, 손해 따지기 아님). `
-          + `실행가율 = 인트라넷 실행가 합 ÷ 사전견적 합(둘 다 있는 프로젝트). 장부 원가율 = 장부 원가 합 ÷ 장부 매출 합(작년 몫 포함, 장부 매출 있는 프로젝트; 장부 원가가 아직 없는 ${cnt(costRate.noCost)}건은 뺌). 팀 = 프로젝트의 장부 부서.`
+          + `실행가율 = 인트라넷 실행가 합 ÷ 사전견적 합(둘 다 있는 프로젝트). 장부 원가율 = 장부 원가 합 ÷ 장부 매출 합(작년 몫 포함, 장부 매출 있는 프로젝트; 장부 원가가 0원 이하인 ${cnt(costRate.noCost)}건은 뺌). 팀 = 프로젝트의 장부 부서.`
           : "프로젝트 목록이 없어 비움.",
       };
     },
@@ -456,7 +456,7 @@ export function buildWatch(i: WatchInput): Watch {
         cols: [col("묶음", null), col("가장 작은 매출", "원"), col("가장 큰 매출", "원"), col("건수", "건"), col("매출 합", "원"), col("이익 합", "원"), col("수익률", "%"), col("적자 건수", "건")],
         rows: [...bs.map((b, k) => line(String(k + 1), name(k), b, k === 0 && sizes!.smallWorse ? "주의" : null)), ...(sizes?.total ? [line("total", "전체", sizes.total, null)] : [])],
         how: sizes ? `끝난 프로젝트(인트라넷 관리팀·대표 승인, 예전 인트라넷 프로젝트 포함) 가운데 장부 매출이 있는 ${cnt(sizes.total?.n ?? 0)}건을 장부 매출(작년 몫 포함) 작은 순으로 건수가 같게 넷으로 나눔(나누는 금액 기준은 정하지 않음, 넷보다 적으면 건수만큼). `
-          + `장부 원가가 아직 없는 프로젝트(${cnt(sizes.noCost)}건)는 수익률 순위처럼 뺌. 이익 = 장부 매출 − 장부 원가(손익·프로젝트 수익률과 같은 값), 수익률 = 이익 합 ÷ 매출 합. 「주의」 = 가장 작은 묶음 수익률이 전체보다 낮음(작은 행사가 손은 들고 남는 것이 적은지 보는 근거).`
+          + `장부 원가가 0원 이하인 프로젝트(${cnt(sizes.noCost)}건)는 수익률 순위처럼 뺌. 이익 = 장부 매출 − 장부 원가(손익·프로젝트 수익률과 같은 값), 수익률 = 이익 합 ÷ 매출 합. 「주의」 = 가장 작은 묶음 수익률이 전체보다 낮음(작은 행사가 손은 들고 남는 것이 적은지 보는 근거).`
           : "프로젝트 목록이 없어 비움.",
       };
     },
@@ -488,7 +488,7 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("팀", null), col("매출", "원"), col("인건비", "원"), col("행사 원가", "원"), col("팀 경비", "원"), col("합계", "원"), col("매출 대비", "%"), col("평균 인원", "명"), col("1인당", "원"), col("팀 총이익", "원")],
       rows: team.map((t) => ({ key: t.code, cells: [t.name, t.revenue, t.labor, t.event, t.expense, t.total, t.share, t.heads, t.perHead, t.gp], flag: null })),
       how: `${i.year}년 ${span} 장부를 부서 코드로 나눔. 인건비 = 급여·상여·퇴직급여(계정 801~806), 행사 원가 = 원가 + 프로젝트 코드 붙은 판관비, 팀 경비 = 그 밖 판관비(영업외비용은 뺌). `
-        + `팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(대표 월간 팀 표와 같음). 평균 인원 = 달마다 직원급여(802) 받은 사원 수의 평균(사원 코드 없는 급여가 있으면 모름). 매출이 없는 부서는 매출 대비를 비움.`,
+        + `팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(대표 월간 팀 표와 같음). 평균 인원 = 달마다 직원 인건비(802~805) 받은 사원 수의 평균(사원 코드 없는 급여가 있으면 모름). 매출이 없는 부서는 매출 대비를 비움.`,
     }),
     "cost-trade": () => ({
       cols: [col("거래처", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("쓴 달", "달"), col("달 평균", "원")],

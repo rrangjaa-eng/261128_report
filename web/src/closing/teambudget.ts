@@ -4,7 +4,6 @@
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 연말 전망 총이익률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
-import { STAFF_WAGE } from "../calc/accounts";
 import { plRows, profitRatio } from "../calc/profit";
 import { teamRemain, teamYearEnd } from "../calc/outlook";
 import type { JournalLine } from "../calc/journal";
@@ -95,7 +94,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
 
   // 팀(부서 코드)별
   // 1명당 급여 = 마감 달 직원 인건비(STAFF_WAGE 802~805) ÷ 그 달 직원 수 — 직원 수 세기 한 곳(headcount.ts).
-  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, STAFF_WAGE, `${lastYm}01`, to);
+  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, `${lastYm}01`, to);
   const lastHeads = sp.count(lastYm), lastWage = sp.wage(lastYm);
   const perHead = sp.perHead(lastYm);
   const teams: TeamPlan[] = [];

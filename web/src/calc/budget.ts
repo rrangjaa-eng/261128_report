@@ -21,7 +21,7 @@
 //   그달 남은 금요일에 나누고, 남은 금요일이 하나뿐이면 다음 달 끝까지 나눈다.
 import { projectCode, type JournalLine } from "./journal";
 import { inGroup, isCost } from "./accounts";
-import { plValue } from "./profit";
+import { noProjectCost, plValue } from "./profit";
 import { groupByVoucher } from "./keys";
 import { type Project, type ProjectResult, type ProjectResults } from "./projects";
 import { VAT_RATE, netOfGross } from "./vat";
@@ -95,7 +95,7 @@ export function costRates(res: ProjectResults, projects: Project[], goalRate?: (
     const p = byCode.get(r.code);
     const done = p ? p.mgmtApproved || p.ceoApproved : !!r.old;
     const w = r.wholeToday;   // 자금 전망의 바탕: 오늘까지 장부(기준일 뒤 날짜로 미리 넣은 전표 빼고)
-    if (!done || w.revenue <= 0 || w.cost <= 0) continue;
+    if (!done || w.revenue <= 0 || noProjectCost(w.cost)) continue;
     rev += w.revenue; cost += w.cost; n++;
     if (r.teamCode) { const t = team.get(r.teamCode) ?? { rev: 0, cost: 0, n: 0 }; t.rev += w.revenue; t.cost += w.cost; t.n++; team.set(r.teamCode, t); }
   }

@@ -370,8 +370,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     `${addMonths(monthOf(yearBasis.date), -2)}01`);   // 최근 3달(기준 달 포함), 회사 평균은 collection.ts 한 셈
   // 거래처 쏠림: calc/sales.ts salesConcentration 한 곳(경영 살핌과 같은 값).
   const conc = salesConcentration(lines, `${st.year}0101`, st.to);
-  // 신용평가 상시 직원 수: 직원급여(802)만, 직원 수 세기 한 곳(headcount.ts). 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
-  const staffPay = staffPayOf(lines, ["staffPay"], `${st.year}0101`, st.to);
+  // 신용평가 상시 직원 수: 직원 수 세기 한 곳(headcount.ts, 직원 인건비 802~805 — 다른 화면 인원과 같은 묶음, 사용자 카드 2026-12-23). 임원급여(801)는 뺀다(사용자 카드 2026-12-16).
+  const staffPay = staffPayOf(lines, `${st.year}0101`, st.to);
   const staffMonth = staffPay.lastMonth();
   const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
   const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);

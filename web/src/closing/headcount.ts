@@ -3,7 +3,7 @@
 //     전표에 사원 코드가 없는 달은 위하고 급여 화면의 달별 인원(이름·번호 없이 인원만 받음)에서 뺄 인원 수를 뺀다.
 //   · 사람 이름은 쓰지 않는다. 잇는 열쇠는 사원 코드뿐.
 //   · 월평균 = 달마다 인원의 합 ÷ 그해 사업한 달 수(끝난 달까지). 임원·1년 미만 계약·단시간 근로자를 더 빼야 하면 답(hcOther)으로.
-import { inAny, STAFF_WAGE, type CodeSet } from "../calc/accounts";
+import { inAny, OFFICER_STAFF_PAY, STAFF_WAGE, type CodeSet } from "../calc/accounts";
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plValue } from "../calc/profit";
 import { rule } from "./rules";
@@ -23,7 +23,7 @@ export const empKey = (code: string) => code.replace(/^0+/, "");
 /** 두 사원 코드가 같은 사람인가(앞 0 무시). 저장된 답의 사원 코드와 장부 사원 코드를 맞출 때. */
 export const sameEmp = (a: string, b: string) => !!a && !!b && empKey(a) === empKey(b);
 /** 장부 급여 줄을 한 번 묶은 것. 안쪽 표는 숨기고(밖에서 따로 세지 못하게) 세는 규칙은 아래 메서드에만 둔다. */
-export class StaffPay {
+class StaffPay {
   /** 달(YYYYMM) → 사원 열쇠 → 부서 코드("" = 없음) → 급여 합(plValue). */
   readonly #pay = new Map<string, Map<string, Map<string, number>>>();
   /** 사원 코드 없는 급여(0보다 큰 줄)가 있는 「달|부서」. */
@@ -74,12 +74,17 @@ export class StaffPay {
     return [...paid].filter(([k]) => now.has(k)).map(([k, v]) => ({ ...this.#who.get(k)!, paid: v })).sort((a, b) => a.code.localeCompare(b.code));
   }
 }
-/** 급여 계정(accounts) 줄을 기간(from~to 포함) 안에서 한 번 묶는다. */
-export function staffPayOf(lines: readonly JournalLine[], accounts: readonly CodeSet[], from = "", to = "99999999"): StaffPay {
+export type { StaffPay };
+/** 급여 계정(accounts) 줄을 기간(from~to 포함) 안에서 한 번 묶는다. 계정 고르기는 아래 두 함수뿐(밖에서 계정을 줄 수 없음). */
+function payOf(lines: readonly JournalLine[], accounts: readonly CodeSet[], from: string, to: string): StaffPay {
   const s = new StaffPay();
   for (const l of lines) if (l.date >= from && l.date <= to && inAny(l.account, accounts)) s.add(l);
   return s;
 }
+/** 직원 수·1인당 급여: 어디서 세든 직원 인건비 802~805(임원급여 801·퇴직급여 806 뺌, 사용자 카드 2026-12-23). */
+export const staffPayOf = (lines: readonly JournalLine[], from = "", to = "99999999") => payOf(lines, STAFF_WAGE, from, to);
+/** 사람별 지급액(배당 주주 고르기): 임원·직원 급여 801·802. 직원 수를 세는 데 쓰지 않는다. */
+export const officerStaffPayOf = (lines: readonly JournalLine[], from: string, to: string) => payOf(lines, OFFICER_STAFF_PAY, from, to);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -92,7 +97,7 @@ export function headcountOf(o: {
   excludeCodes: string[]; other?: number;
 }): Headcount | null {
   const ex = new Set(o.excludeCodes.map(empKey));
-  const sp = staffPayOf(o.lines, STAFF_WAGE, `${o.year}0101`, `${o.year}1231`);
+  const sp = staffPayOf(o.lines, `${o.year}0101`, `${o.year}1231`);
   const pay = new Map<string, number>();
   for (const r of o.payroll ?? []) { const m = String(r.월 ?? "").padStart(2, "0"); const n = parseAmount(r.인원); if (/^\d\d$/.test(m) && n !== null) pay.set(`${o.year}${m}`, n); }
   const other = Math.max(0, o.other ?? 0);

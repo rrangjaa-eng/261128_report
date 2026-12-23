@@ -2,7 +2,7 @@
 import type { FourWeeks, Payout, Project, ProfitPeriod, Won } from "./model";
 import { isoAddDays } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
-import { marginPct, profitRatio } from "../calc/profit";
+import { marginPct, noProjectCost, profitRatio, projectMarginPct } from "../calc/profit";
 
 /** 「30일 넘게 연체」 = 31일째부터(30일째는 빼기, 사용자 카드 2026-12-17). 대표 보고·본인 확인표·경과 구간이 이것 하나. */
 export const LATE_DAYS = 30;
@@ -99,11 +99,11 @@ export function projectBudget(p: Project) {
 export interface ProjectRates { plan: number | null; actual: number | null; ledger: number | null }
 /** 계획(사전 견적) / 올해 장부 / 장부 전체(작년 몫 포함).
  *  수익률은 원장의 프로젝트 매출·원가로만 낸다. 예상 원가(예산·요청으로 어림한 값)는 쓰지 않는다(사용자 원칙 2026-11-30).
- *  장부 매출이 아직 없으면 null(매출 전). */
+ *  장부 매출이 아직 없거나(매출 전) 장부 원가가 0원 이하면 null. */
 export const projectRates = (p: Project): ProjectRates => ({
   plan: marginPct(p.planRevenue, p.planCost),
-  actual: marginPct(p.actualRevenue, p.actualCost),
-  ledger: marginPct(ledgerRevenue(p), ledgerCost(p)),
+  actual: projectMarginPct(p.actualRevenue, p.actualCost),
+  ledger: projectMarginPct(ledgerRevenue(p), ledgerCost(p)),
 });
 /** 장부 매출(올해 + 작년 몫). 프로젝트 전체 매출은 이것 하나로. */
 export function ledgerRevenue(p: Project): Won { return p.actualRevenue + (p.prior?.revenue ?? 0); }
@@ -154,9 +154,9 @@ export function teamCostRates(ps: readonly Project[]): { teams: (TeamCostRate & 
 }
 
 /** 수익률(장부) 높은·낮은 프로젝트. 장부 매출이 없는 프로젝트는 수익률을 못 내 순위에 없다.
- *  장부 매출은 있는데 장부 원가가 0이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
-/** 장부 매출은 있는데 장부 원가(쓴 금액)가 0: 수익률이 100%로 보여 순위·규모별 수익률에서 빼고 따로 센다. */
-export const isNoCost = (p: Project): boolean => ledgerRevenue(p) !== 0 && projectBudget(p).spent === 0;
+ *  장부 매출은 있는데 장부 원가가 0원 이하면 수익률이 100% 이상으로 보여 순위에서 빼고 noCost 로 센다. */
+/** 장부 매출은 있는데 장부 원가(쓴 금액)가 0원 이하(calc/profit noProjectCost): 순위·규모별 수익률·팀 원가율에서 빼고 따로 센다. */
+export const isNoCost = (p: Project): boolean => ledgerRevenue(p) !== 0 && noProjectCost(ledgerCost(p));
 export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
   const noCost = ps.filter(isNoCost);
   const scored = ps.filter((p) => !noCost.includes(p)).map((p) => ({ p, r: projectRates(p).ledger })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
@@ -168,7 +168,7 @@ export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Proje
 /** 장부 이익(장부 매출 − 장부 원가, 작년 몫 포함). */
 export const ledgerProfit = (p: Project): Won => ledgerRevenue(p) - ledgerCost(p);
 /** 이익 금액(장부) 큰·작은 프로젝트. 수익률 순은 몇십만 원짜리가 위에 올라 회사 이익과 동떨어진다(2026-12-01 검토).
- *  장부 매출이 없는 프로젝트는 순위에 없다. 장부 매출은 있는데 장부 원가가 0이면 이익이 매출 그대로라 빼고 noCost 로 센다. */
+ *  장부 매출이 없는 프로젝트는 순위에 없다. 장부 매출은 있는데 장부 원가가 0원 이하면 이익이 매출 이상이라 빼고 noCost 로 센다. */
 export function topBottomProfit(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
   const noCost = ps.filter(isNoCost);
   const scored = ps.filter((p) => !noCost.includes(p) && projectRates(p).ledger != null).sort((a, b) => ledgerProfit(b) - ledgerProfit(a));

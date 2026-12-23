@@ -194,7 +194,7 @@ describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
 });
 
 describe("신용평가 상시 직원 수", () => {
-  it("임원급여(801) 줄은 세지 않는다(사용자 카드 2026-12-16). 세는 것은 예전처럼 직원급여(802)만 — 잡급(805)의 일용직은 세지 않는다", () => {
+  it("임원급여(801) 줄은 세지 않는다(사용자 카드 2026-12-16). 직원 인건비 802~805 를 받은 사원은 모두 센다(사용자 카드 2026-12-23, 예전엔 802만)", () => {
     const e = (d: string, acct: string, name: string, emp: string, v: number) => ({ ...j(d, "5", acct, name, v, 0), nm_emp: emp });
     const c: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "2026-11-30T00:00:00Z", rows: [
       ...caps.wehago_journal!.parts.a!.rows,
@@ -202,7 +202,7 @@ describe("신용평가 상시 직원 수", () => {
       j("20261125", "5", "10300", "보통예금", 0, 8_100_000),
     ] } } } };
     const m = buildClosing(c, {}, "20261130")!;
-    expect(JSON.stringify(m.credit)).toContain("1명(2026년 11월 급여 기준)");
+    expect(JSON.stringify(m.credit)).toContain("2명(2026년 11월 급여 기준)");
   });
 });
 

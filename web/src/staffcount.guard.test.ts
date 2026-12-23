@@ -27,4 +27,8 @@ describe("직원 수는 headcount.ts 한 곳", () => {
     }
     expect(got).toEqual(Object.fromEntries(Object.entries(ALLOW).map(([f, a]) => [f, a.n])));
   });
+  it("직원 수 급여 계정(802~805)은 밖에서 고를 수 없음: staffPayOf 는 계정을 받지 않고, 임원 넣은 묶음은 배당 주주 고르기만", () => {
+    const use = files.filter((f) => /\bofficerStaffPayOf\b/.test(fs.readFileSync(new URL(f, root), "utf8"))).sort();
+    expect(use).toEqual(["closing/headcount.ts", "closing/shareholders.ts"]);
+  });
 });
