@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { budgetOutlook, budgetDueDates, projectVatRates } from "./budget";
+import { costRates, budgetOutlook, budgetDueDates, projectVatRates } from "./budget";
 import { parseProjects, projectResults } from "./projects";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
@@ -36,6 +36,15 @@ describe("budgetDueDates: 행사 뒤 몇 달(장부 습관, 사용자 2026-12-05
   });
   it("lag 를 안 주면 예전처럼 다음 달", () => {
     expect(budgetDueDates("20261015", 1_000, "20261031")).toEqual([{ date: "20261127", amount: 1_000 }]);
+  });
+});
+
+describe("원가율 어림(costRates): 장부 원가가 0원 이하인 완료 프로젝트는 빼고 셈(사용자 카드 2026-12-23)", () => {
+  it("환불로 원가가 마이너스인 프로젝트가 회사 실제 원가율을 낮추지 않음", () => {
+    const projects = parseProjects([{ 행사명: "[P1]정상", 행사일: "2026-10-01", 대표이사: "승인" }, { 행사명: "[P2]환불", 행사일: "2026-10-01", 대표이사: "승인" }]).items;
+    const lines = [L("20261001", "1", "40100", 0, 1000, "P1"), L("20261001", "2", "45100", 600, 0, "P1"), L("20261001", "3", "40100", 0, 1000, "P2"), L("20261001", "4", "45100", 0, 200, "P2")];
+    const res = projectResults(lines, projects, [], "20261130");
+    expect(costRates(res, projects)(res.projects[0]!)).toMatchObject({ rate: 0.6, from: "회사 실제" });
   });
 });
 

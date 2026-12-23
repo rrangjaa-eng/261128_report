@@ -1,9 +1,8 @@
 // 배당 계산에 쓸 주주. 칸으로 넣고, 회사 급여는 장부 급여 줄의 사원 코드(nm_emp '[0001]이름')로 골라 금액을 장부에서 읽는다(이름으로 맞추지 않음).
 import type { JournalLine } from "../calc/journal";
 import type { Shareholder } from "./dividend";
-import { OFFICER_STAFF_PAY } from "../calc/accounts";
 import { pctPtT } from "../calc/money";
-import { sameEmp, staffPayOf } from "./headcount";
+import { officerStaffPayOf, sameEmp } from "./headcount";
 
 export interface Employee { code: string; name: string; paid: number; year: number }
 export const NO_WAGE = "받지 않음", OWN_WAGE = "직접 입력";
@@ -11,7 +10,7 @@ export const NO_WAGE = "받지 않음", OWN_WAGE = "직접 입력";
 /** 장부 급여 줄(801 임원급여·802 직원급여 등 사원 코드가 붙은 줄)에서 사원별 올해 급여 합 × 1년 배수. */
 export function employeesFrom(lines: JournalLine[], year: number, until: string, factor: number, from = `${year}0101`): Employee[] {
   // 사람 묶기는 직원 수 세기 한 곳(headcount.ts StaffPay). 최근 1년으로 셀 때(1월) 올해 급여가 없는 사람(작년에 그만둔 사람)은 뺀다.
-  return staffPayOf(lines, from, until, OFFICER_STAFF_PAY).people(`${year}01`).map((e) => ({ ...e, paid: Math.round(e.paid * factor), year }));
+  return officerStaffPayOf(lines, from, until).people(`${year}01`).map((e) => ({ ...e, paid: Math.round(e.paid * factor), year }));
 }
 
 /** 답 sh_N_* 의 줄 번호(0부터, 빈 번호 없이 앞에서부터). */

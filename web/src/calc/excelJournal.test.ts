@@ -22,7 +22,6 @@ describe("엑셀 분개장 잇기", () => {
     const e = { label: "분개장", parts: { p: { at: "2026-12-01T00:00:00Z", rows: [E("20261115", "2", "81100", 200, 0)] }, 진단: { at: "2026-12-09T00:00:00Z", rows: [] } } };
     const r = journalWithExcel(e, xl("2026-12-05T00:00:00Z", [{ 전표일자: "2026-11-15", 전표번호: "2", Code: "81100", 계정과목: "x", 차변: 250, 대변: "" }]));
     expect(r.months).toEqual(["202611"]);
-    expect(r.at).toBe("2026-12-05T00:00:00Z");
   });
   it("확장이 더 새것이면 엑셀은 쓰지 않는다", () => {
     const e = ext("2026-12-06T00:00:00Z", [E("20261115", "2", "81100", 200, 0)]);
@@ -85,7 +84,6 @@ describe("엑셀 분개장 잇기", () => {
     } };
     const r = journalWithExcel(e, x);
     expect(r.rows.map((x) => x.no_acct)).toEqual(["6"]);
-    expect(r.at).toBe("2026-12-07T00:00:00Z");
   });
 });
 
@@ -99,7 +97,6 @@ describe("파일 단위 반영 보류", () => {
     const x = journalWithExcel(original, xl("b", rows));
     expect(x.rows).toBe(original.parts.p.rows);
     expect(x.months).toEqual([]);
-    expect(x.at).toBe("a");
     expect(x.issues.join(" ")).toMatch(/a\.xlsx.*3.*4.*날짜/);
   });
   it("계정코드·금액을 못 읽는 줄도 보류하고 다른 파일은 그대로 쓴다", () => {

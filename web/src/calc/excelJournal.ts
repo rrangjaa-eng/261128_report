@@ -27,12 +27,12 @@ function toRaw(r: RawRow, lastDate: string | null): RawRow | null {
   return out;
 }
 
-type Out = { rows: RawRow[]; months: string[]; at: string | null; issues: string[] };
+type Out = { rows: RawRow[]; months: string[]; issues: string[] };
 const memo = new WeakMap<object, WeakMap<object, Out>>();
 const NONE = {};
 
 /**
- * 확장 분개장(ext)과 엑셀 분개장(excel) → 계산에 쓸 줄, 엑셀로 바꾼 달(YYYYMM), 쓴 자료의 가장 늦은 받은 시각(at).
+ * 확장 분개장(ext)과 엑셀 분개장(excel) → 계산에 쓸 줄, 엑셀로 바꾼 달(YYYYMM).
  * 엑셀을 안 쓰면 확장 줄 배열 그대로. 검토 반영(2026-12-11):
  * - 확장 분개장에 있는 해의 날짜만 쓴다(작년 엑셀이 올해 장부에 섞이지 않게). 확장 자료가 없으면 엑셀 그대로.
  * - 한 파일이 그달 일부 날짜만 담으면 그 파일의 첫 날짜~마지막 날짜 사이 확장 줄만 바꾼다.
@@ -62,10 +62,10 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
   // 늦게 받은 엑셀부터: 한 달은 그 달을 담은 가장 늦은 엑셀 파일 하나만 쓴다. 바꾸는 날짜는 그 파일이 담은 첫~마지막 날짜.
   const files = Object.entries(excel?.parts ?? {}).filter(([, p]) => p.at > newest).sort(([, x], [, y]) => y.at.localeCompare(x.at));
   const issues: string[] = [];
-  const original = { rows: extRows, months: [], at: newest || null, issues };
+  const original = { rows: extRows, months: [], issues };
   if (!files.length) return original;
   const match = journalMatcher(extRows);
-  const byMonth = new Map<string, { rows: RawRow[]; from: string; to: string; at: string }>();
+  const byMonth = new Map<string, { rows: RawRow[]; from: string; to: string }>();
   for (const [name, f] of files) {
     const got = new Map<string, RawRow[]>();
     const pending: { row: RawRow; index: number }[] = [];
@@ -95,7 +95,7 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
     }
     for (const [mo, rows] of got) {
       const ds = rows.map((x) => x.da_date as string).sort();
-      byMonth.set(mo, { rows, from: ds[0]!, to: ds.at(-1)!, at: f.at });
+      byMonth.set(mo, { rows, from: ds[0]!, to: ds.at(-1)! });
     }
   }
   if (!byMonth.size) return original;
@@ -103,6 +103,5 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
   const months = [...byMonth.keys()].sort();
   const fromExcel = months.flatMap((mo) => byMonth.get(mo)!.rows);
   const kept = extRows.filter((r) => !replaced(r));
-  const at = [newest, ...[...byMonth.values()].map((b) => b.at)].sort().at(-1) || null;
-  return { rows: [...kept, ...fromExcel], months, at, issues };
+  return { rows: [...kept, ...fromExcel], months, issues };
 }

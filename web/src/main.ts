@@ -486,10 +486,11 @@ const recalc = makeRecalc([
   { name: "지급", run: ({ all }) => transfer.show(all) },
   { name: "업무일지", run: ({ all, fixes }) => {
     try {
-      const inp = inputsFromCaptures(all, fixes), at = journalWithExcel(all.wehago_journal, all.upload_journal).at;   // 엑셀로 바꾼 달이 있으면 그 파일 시각
+      const inp = inputsFromCaptures(all, fixes);
       // 올해 장부가 아직 비어 있는 1월 초에도 작년 장부로 업무 보고를 낸다(코덱스 검토 화면 틀 M03).
-      const books = [...inp.journalRows, ...(inp.prevJournalRows ?? [])];
-      const lg = books.length ? ledgerFrom(books, at) : null;
+      // 받은 날은 확장 분개장을 받은 때: 올린 엑셀 줄에는 입력 시각이 없어 입력 건수·소요일에 들어가지 않는다.
+      const prevRows = inp.prevJournalRows ?? [];
+      const lg = inp.journalRows.length || prevRows.length ? ledgerFrom(inp.journalRows, receivedAt(all.wehago_journal) || null, { rows: prevRows, at: receivedAt(all.wehago_journal_prev) || null }) : null;
       // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해·작년 분개장(중복 뺀 줄, 보고 기간으로 거름).
       if (lg) lg.nonOp = nonOpOfBooks(inp.journalRows, inp.prevJournalRows);
       setLedger(lg);

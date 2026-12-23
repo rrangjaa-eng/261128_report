@@ -86,7 +86,6 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const ach = ls.filter((l) => /^(a|s|l):/.test(l.item.key));   // l: = 지난 기간 추가 성과(검토 결정 라-1)
   const lateN = ach.filter((l) => l.item.key.startsWith("l:")).length;
   const need = p.open.filter((u) => pendingDecision(u, r.end));
-  const asOf = today < r.end ? today : r.end;
   // 기한 판정 기준일: 지난 기간이면 끝난 다음 날(마지막 날이 기한인 회차도 판정되게, 검토 2026-11-30).
   const kAsOf = today <= r.end ? today : addDays(r.end, 1);
   const kept = keptRows(wl, r.start, r.end, kAsOf), ksum = keptSummary(kept);

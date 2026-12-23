@@ -21,7 +21,7 @@ export interface JournalLine {
   deptCode: string | null;
   /** 부서 이름(코드 뒤 글자). 화면 표시용, 잇는 데는 안 씀. */
   deptName: string;
-  /** 사원 코드: nm_emp 맨 앞 대괄호(실제 모양 '[0001]이름', 급여 802 줄에만). 없으면 칸이 없다. */
+  /** 사원 코드: nm_emp 맨 앞 대괄호(실제 모양 '[0001]이름', 급여 802·퇴직급여 806 줄에서 봄). 없으면 칸이 없다. */
   empCode?: string;
   /** 사원 이름(코드 뒤 글자). 화면 표시용. */
   empName?: string;
