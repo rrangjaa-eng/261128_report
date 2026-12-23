@@ -30,7 +30,13 @@ const withPays = (rows: Record<string, string>[]) => ({ ...caps, intranet_paymen
 const req = (번호: string, o: Record<string, string> = {}) => ({ 번호, quo_num: "5108", pro_num: "", 파트너: "B", 행사명: "[P1] 행사", 금액: "300", 지급요청일: "2026-12-04", 등록일: "2026-11-25", 관리팀승인: "승인", 사장님승인: "미승인", ...o });
 const check = (c: Captures) => buildOwn(c, "20261130")!.model.checks.find((k) => k.title === "지급 요청 · 같은 견적 번호 두 줄");
 
+/** 금요일 출금 표와 「계획에 없는 지급 요청」에 이 견적 번호 요청이 몇 번 나오나(처음 증상: 두 곳에 한 번씩, 2026-12-17). */
+const shown = (c: Captures) => { const m = buildOwn(c, "20261130")!.model; return [...m.payouts.map((p) => p.request), ...m.unplannedRequests].filter((q) => q && /q5108/.test(q.id)).length; };
+
 describe("같은 견적 번호 지급요청 두 줄", () => {
+  it("내용이 같으면 금요일 출금·계획에 없는 요청을 통틀어 한 번만 나온다", () => {
+    expect(shown(withPays([req("7"), req("8", { 관리팀승인: "반려" })]))).toBe(1);
+  });
   it("내용이 다르면 「확인 필요」로 두 줄을 보인다", () => {
     const k = check(withPays([req("7"), req("8", { 금액: "500" })]))!;
     expect(k.status).toBe("fail");

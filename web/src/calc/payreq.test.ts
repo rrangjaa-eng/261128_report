@@ -112,13 +112,29 @@ describe("같은 견적 번호(quo_num) 지급요청 두 줄(사용자 카드 20
   });
   it("하나라도 다르면 두 건으로 세고 열쇠를 따로 주며 「확인 필요」로 알린다", () => {
     const r = sameQuoRows([row("12"), row("13", { 금액: "2,000" })]);
-    expect(r.rows.map(payReqKey)).toEqual(["q5108~12", "q5108"]);
+    const k = r.rows.map(payReqKey);
+    expect(k[1]).toBe("q5108");
+    expect(k[0]).toMatch(/^q5108~h[0-9a-z]+$/);
     expect(r.merged).toBe(0);
     expect(r.conflicts).toEqual([{ quo: "5108", nos: ["12", "13"], diff: ["금액"] }]);
   });
   it("지급요청일은 날짜로 견주고(점·하이픈 꼴 차이는 같음), 거래처는 예전 머리글 「파트너(페이먼트)」도 본다", () => {
     const r = sameQuoRows([row("4", { 지급요청일: "2026-12-19" }), { ...row("5"), 파트너: undefined as never, "파트너(페이먼트)": "가거래처" }]);
     expect(r.rows.map((x) => x.번호)).toEqual(["5"]);
+  });
+  it("다른 줄의 열쇠는 번호가 아니라 내용으로 정한다(목록 번호가 다시 매겨져도 저장한 값이 그 줄에 남음, 리뷰 2026-12-23)", () => {
+    const a = sameQuoRows([row("12"), row("13", { 금액: "2,000" })]).rows.map(payReqKey);
+    const b = sameQuoRows([row("40"), row("41", { 금액: "2,000" })]).rows.map(payReqKey);
+    expect(b).toEqual(a);
+    // 묶은 견적(q5108,7)과 화면 id 가 겹치지 않게 h 를 붙인다.
+    expect(a[0]).not.toMatch(/^q5108~\d/);
+  });
+  it("세 줄: 서로 같은 줄은 한 건으로 합치고 내용이 다른 묶음만 따로 센다", () => {
+    const r = sameQuoRows([row("12", { 금액: "2,000" }), row("13", { 금액: "2,000", 관리팀승인: "반려" }), row("14")]);
+    expect(r.rows.map((x) => x.번호)).toEqual(["13", "14"]);
+    expect(r.merged).toBe(1);
+    expect(r.rows.map(payReqKey)[1]).toBe("q5108");
+    expect(r.conflicts).toEqual([{ quo: "5108", nos: ["12", "13", "14"], diff: ["금액"] }]);
   });
   it("quo_num 이 없는 줄은 건드리지 않는다", () => {
     const rows = [{ 번호: "1", 금액: "1" }, { 번호: "1", 금액: "1" }];
