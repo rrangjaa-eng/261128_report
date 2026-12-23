@@ -7,6 +7,9 @@
 @media (max-width: 480px) { .report-nav .tool-btn { flex: 0 0 auto; } }
 .report-nav #report-edit[aria-pressed="true"] { background: #1f2731; color: #fff; }
 .report-miss { margin: 0 0 10px; }
+/* 인쇄 뒤 「제출 확정」 알림: 보고서를 아래로 내려 보던 중에도 도구 줄 밑에 붙는다. */
+#report-ask { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+#report-ask .meta { margin: 0; padding: 4px 0 8px; }
 @media (max-width: 600px) { .report-nav a { padding: 0 10px; } }
 @media print {
   .bar, .report-nav, .report-miss { display: none !important; }

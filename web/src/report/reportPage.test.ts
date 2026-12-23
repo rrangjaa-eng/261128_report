@@ -278,6 +278,22 @@ it("현재 대표 보고는 인쇄와 제출 확정을 분리한다", () => {
   expect(bar("report-print")).toContain('id="report-confirm"');
   expect(bar("report-reprint")).not.toContain('id="report-confirm"');
 });
+describe("인쇄 뒤 「제출 확정」 알림(사용자 카드 2026-12-23)", () => {
+  const doc = { html: "", at: "2026-12-18T00:00:00Z", asOf: "2026-12-17" };
+  it("확정하지 않은 기간만 알리고, 주간·월간은 비교 기준이 빠진다고 말한다", async () => {
+    const { confirmNote } = await import("./reportPage");
+    expect(confirmNote("week", "2026-12-18", {})).toContain("다음 주 비교 기준");
+    expect(confirmNote("month", "2026-11", {})).toContain("다음 달 비교 기준");
+    expect(confirmNote("year", "2026", {})).toContain("제출본으로 남지 않습니다");
+    expect(confirmNote("team", "@2026-12-17~1", {})).toContain("제출본으로 남지 않습니다");
+  });
+  it("예전 인쇄본만 있으면 알리고, 확정본이 있으면 알리지 않는다", async () => {
+    const { confirmNote } = await import("./reportPage");
+    expect(confirmNote("week", "2026-12-18", { week: { "2026-12-18": doc } })).not.toBe("");
+    expect(confirmNote("week", "2026-12-18", { week: { "2026-12-18": { ...doc, confirmed: true } } })).toBe("");
+    expect(confirmNote("week", "2026-12-25", { week: { "2026-12-18": { ...doc, confirmed: true } } })).not.toBe("");
+  });
+});
 it("같은 기간을 다시 확정해도 앞선 제출본을 열 수 있다", async () => {
   const {addArchive,periodOptions} = await import("./reportPage");
   const a = addArchive({}, "month", "2026-10", {html:"old",at:"2026-10-23T09:00:00Z",asOf:"2026-10-22"});
