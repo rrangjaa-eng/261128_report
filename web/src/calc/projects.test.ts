@@ -335,3 +335,11 @@ describe("projectResults plTo — 미리 넣은 원가 줄에 이미 들어간 �
     });
   }
 });
+
+describe("프로젝트 수익률: 장부 원가 0원 이하면 비움(사용자 카드 2026-12-23)", () => {
+  it("환불로 원가가 마이너스인 프로젝트는 rate·whole.rate 가 null, 금액은 장부 그대로", () => {
+    const projects = parseProjects([{ 행사명: "[M]환불", 행사일: "2026-10-01" }]).items;
+    const r = projectResults([L("20261001", "1", "40100", 0, 100, "M"), L("20261002", "2", "45100", -20, 0, "M")], projects, [], "20261130").projects.find((x) => x.code === "M")!;
+    expect([r.revenue, r.cost, r.profit, r.rate, r.whole.rate]).toEqual([100, -20, 120, null, null]);
+  });
+});

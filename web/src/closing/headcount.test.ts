@@ -46,7 +46,7 @@ describe("통합고용 세액공제 금액", () => {
 });
 
 describe("StaffPay 달 직원 수·1인당(모름은 null)", () => {
-  const sp = staffPayOf([w("20260125", "0001"), w("20260125", "0002"), w("20260225", "0001"), w("20260225", undefined)], ["staffPay"]);
+  const sp = staffPayOf([w("20260125", "0001"), w("20260125", "0002"), w("20260225", "0001"), w("20260225", undefined)]);
   it("heads: 급여 줄이 없는 달·사원 코드 없는 급여가 있는 달은 모름(null), 아니면 직원 수", () => {
     expect([sp.heads("202601"), sp.heads("202602"), sp.heads("202603")]).toEqual([2, null, null]);
   });

@@ -74,8 +74,9 @@ export class StaffPay {
     return [...paid].filter(([k]) => now.has(k)).map(([k, v]) => ({ ...this.#who.get(k)!, paid: v })).sort((a, b) => a.code.localeCompare(b.code));
   }
 }
-/** 급여 계정(accounts) 줄을 기간(from~to 포함) 안에서 한 번 묶는다. */
-export function staffPayOf(lines: readonly JournalLine[], accounts: readonly CodeSet[], from = "", to = "99999999"): StaffPay {
+/** 급여 줄을 기간(from~to 포함) 안에서 한 번 묶는다. 직원 수를 세는 곳은 모두 직원 인건비 802~805(STAFF_WAGE, 사용자 카드 2026-12-23) — 계정을 따로 고르지 않는다.
+ *  accounts 는 사람별 지급액을 보는 배당 주주 고르기(임원급여 포함)만 준다(staffcount.guard.test.ts 가 막음). */
+export function staffPayOf(lines: readonly JournalLine[], from = "", to = "99999999", accounts: readonly CodeSet[] = STAFF_WAGE): StaffPay {
   const s = new StaffPay();
   for (const l of lines) if (l.date >= from && l.date <= to && inAny(l.account, accounts)) s.add(l);
   return s;
@@ -92,7 +93,7 @@ export function headcountOf(o: {
   excludeCodes: string[]; other?: number;
 }): Headcount | null {
   const ex = new Set(o.excludeCodes.map(empKey));
-  const sp = staffPayOf(o.lines, STAFF_WAGE, `${o.year}0101`, `${o.year}1231`);
+  const sp = staffPayOf(o.lines, `${o.year}0101`, `${o.year}1231`);
   const pay = new Map<string, number>();
   for (const r of o.payroll ?? []) { const m = String(r.월 ?? "").padStart(2, "0"); const n = parseAmount(r.인원); if (/^\d\d$/.test(m) && n !== null) pay.set(`${o.year}${m}`, n); }
   const other = Math.max(0, o.other ?? 0);

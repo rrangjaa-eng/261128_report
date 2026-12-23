@@ -27,4 +27,9 @@ describe("직원 수는 headcount.ts 한 곳", () => {
     }
     expect(got).toEqual(Object.fromEntries(Object.entries(ALLOW).map(([f, a]) => [f, a.n])));
   });
+  it("직원 수 급여 계정은 staffPayOf 기본값(802~805) 한 곳 — 계정을 따로 주는 곳은 배당 주주 고르기뿐(802만 세던 곳이 갈렸음, 2026-12-23)", () => {
+    const own = files.filter((f) => f !== "closing/headcount.ts" && fs.readFileSync(new URL(f, root), "utf8").split("\n")
+      .some((x) => x.includes("staffPayOf(") && /_PAY\b|STAFF_WAGE|SALARY|\[\s*["'`]|accounts/.test(x.slice(x.indexOf("staffPayOf(")))));
+    expect(own).toEqual(["closing/shareholders.ts"]);
+  });
 });

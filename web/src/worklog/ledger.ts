@@ -9,7 +9,7 @@ import { plRows } from "../calc/profit";
 import { leadDate, normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { bookYears, joinYears } from "../calc/prev";
-import { isoAddDays, isoMonthEnd, median, toIso } from "../calc/util";
+import { isoAddDays, isoMonthEnd, median, seoulDayOf, toIso } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import type { LedgerEdit } from "./model";
 
@@ -27,7 +27,7 @@ export const OTHER_INCOME = /기타소득.*예수/;
 export const srcName = (code: string) => SRC_NAME[code] ?? "기타";
 /** 근거 전표(사용자 2026-11-30 「전표 번호도 장부에서 찾아 보여 줘」): 전표일자+전표번호로만 찾는다. 금액 = 차변 합계(원문 값 그대로). */
 export interface VoucherFact { date: string; no: string; account: string; trade: string; amount: number }
-export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null; facts?: Map<string, VoucherFact>; years?: Set<string>; nonOp?: NonOpLine[] }
+export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null /* 장부 받은 날(서울, YYYY-MM-DD) */; facts?: Map<string, VoucherFact>; years?: Set<string>; nonOp?: NonOpLine[] }
 /** 영업외 수익 한 줄(분개장, 중복 뺀 줄). 부서는 부서 코드로만 묶는다. date YYYY-MM-DD, amount = 대변 − 차변. */
 export interface NonOpLine { date: string; deptCode: string; deptName: string; account: string; accountName: string; amount: number }
 /** 예전 프로그램(사용자 2026-11-03·12-01): 경영관리 등 매출 없는 부서로 잡힌 영업외 수익(정부지원금·이자 등)은 그 부서 성과. */
@@ -102,7 +102,7 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     const key = ledgerVoucherId(v.date, v.no)!;
     vouchers.push({ inserted: toIso(d), key, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: toIso(dd) } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
-  return { vouchers, noInsert, excluded, asOf, facts, years };
+  return { vouchers, noInsert, excluded, asOf: asOf && seoulDayOf(asOf), facts, years };
 }
 
 /** start~end(YYYY-MM-DD, 양끝 포함)에 입력한 전표 수와 유형별 수(많은 순). */
@@ -130,11 +130,12 @@ export function ledgerLag(l: Ledger, ym: string): { src: string; n: number; medi
   });
 }
 
-/** 계산서·카드 입력 소요일(ledgerLag 중 두 출처) — 다음 달 말일이 asOf 전에 지난 달만(아직 안 넣은 전표가 빠져 짧게 나오지 않게, 카드는 보통 다음 달 중순 입력).
+/** 계산서·카드 입력 소요일(ledgerLag 중 두 출처) — 장부 받은 날(l.asOf)까지 다음 달 말일이 지난 달만(아직 못 받은 전표가 빠져 짧게 나오지 않게, 카드는 보통 다음 달 중순 입력).
+ *  오늘·보고 끝 날이 아니라 장부 받은 날 기준(사용자 카드 2026-12-23), 받은 날을 모르면 빈 값.
  *  직접 입력은 성격이 섞여 뺀다. 업무 보고 「월별 관리 지표」와 경영 살핌 장부 정리 속도가 함께 쓰는 한 규칙. */
-export function inputLag(l: Ledger, ym: string, asOf: string): { src: string; n: number; median: number }[] {
+export function inputLag(l: Ledger, ym: string): { src: string; n: number; median: number }[] {
   const next = isoAddDays(isoMonthEnd(ym), 1).slice(0, 7);
-  return isoMonthEnd(next) < asOf ? ledgerLag(l, ym).filter((x) => x.src === "전자세금계산서" || x.src === "카드") : [];
+  return l.asOf && isoMonthEnd(next) < l.asOf ? ledgerLag(l, ym).filter((x) => x.src === "전자세금계산서" || x.src === "카드") : [];
 }
 
 /** 카드 전표를 사용 월(전표일자 달)별로: 전표 수, 사용 월 안에 입력한 수, 자료 받은 날(있으면) 전에 입력한 수, start~end 에 입력한 수.

@@ -8,7 +8,7 @@
 import type { RawRow } from "../calc/journal";
 import { payStage } from "../calc/approval";
 import { legacyPayIndex, payReg, payReqKey } from "../calc/payreq";
-import { toIso } from "../calc/util";
+import { seoulDayOf, toIso } from "../calc/util";
 import type { Worklog } from "./model";
 
 // dates = 등록일 YYYY-MM-DD, regs = 요청 열쇠 → 등록일, legacy = 2026년 목록 번호 → 요청 열쇠(예전 기록 옮기기)
@@ -23,7 +23,7 @@ export function payReviewsFrom(rows: RawRow[], asOf: string | null = null): PayR
     if (!by.has(key)) by.set(key, toIso(d));
   }
   const legacy = legacyPayIndex(rows);
-  return { dates: [...by.values()].sort(), asOf, regs: Object.fromEntries(by), ...(Object.keys(legacy).length ? { legacy } : {}) };
+  return { dates: [...by.values()].sort(), asOf: asOf && seoulDayOf(asOf), regs: Object.fromEntries(by), ...(Object.keys(legacy).length ? { legacy } : {}) };
 }
 /** 관리팀 승인 확인한 날 기록: 같은 열쇠는 먼저 확인한 날이 이긴다. 다른 기기와 합치기(store.ts)·예전 번호 열쇠 옮기기가 함께 쓴다. */
 export function keepEarlier(o: Record<string, string>, key: string, day: string): void {

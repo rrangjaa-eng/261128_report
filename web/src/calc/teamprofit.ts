@@ -32,7 +32,7 @@ export interface DeptProfit {
   labor: number; expense: number; projectLabor: number;
   /** sga 가운데 급여(직원급여 802 계정). 예전 프로그램 부서비용.csv 의 급여 칸과 같은 계정(사용자 2026-11-03). */
   salary: number;
-  /** 평균 인원 = 기간의 달마다 그 부서 급여(802) 전표에 나온 사원 코드 수(그 달 합이 0보다 큰 사람)의 평균. 급여 줄이 없는 달은 0명.
+  /** 평균 인원 = 기간의 달마다 그 부서 직원 인건비(802~805) 전표에 나온 사원 코드 수(그 달 합이 0보다 큰 사람)의 평균. 급여 줄이 없는 달은 0명.
    *  사원 코드 없는 급여 줄이 있는 달이 하나라도 있으면 null(모름, 0으로 치지 않음). 예전 프로그램과 같은 셈(convert_pl.build_dept). */
   heads: number | null;
   /** revenue − cost − sga */
@@ -48,8 +48,8 @@ export function sgaKind(l: JournalLine, team: boolean): "project" | "labor" | "e
 
 export interface TeamProfit { depts: DeptProfit[]; total: { revenue: number; cost: number; sga: number; profit: number }; check: CheckResult }
 
-/** sp: 직원급여(802) 줄을 묶은 것. 여러 기간을 잇달아 셀 때(teamMonths) 한 번 묶은 것을 넘긴다. */
-export function teamProfit(lines: JournalLine[], from: string, to: string, sp: StaffPay = staffPayOf(lines, ["staffPay"], from, to)): TeamProfit {
+/** sp: 직원 인건비(802~805) 줄을 묶은 것(headcount.ts). 여러 기간을 잇달아 셀 때(teamMonths) 한 번 묶은 것을 넘긴다. */
+export function teamProfit(lines: JournalLine[], from: string, to: string, sp: StaffPay = staffPayOf(lines, from, to)): TeamProfit {
   const by = new Map<string, DeptProfit>();
   const tot = { revenue: 0, cost: 0, sga: 0, profit: 0 };
   for (const x of plRows(lines)) {
@@ -71,7 +71,7 @@ export function teamProfit(lines: JournalLine[], from: string, to: string, sp: S
       if (isCode(l.account, "staffPay")) d.salary += v; // 급여: 직원급여(802). 예전 프로그램 salary_codes 80200.
     }
   }
-  // 인원: 직원 수 세기 한 곳(closing/headcount.ts) — 부서마다 달마다 직원급여(802) 받은 사원 수의 평균.
+  // 인원: 직원 수 세기 한 곳(closing/headcount.ts) — 부서마다 달마다 직원 인건비(802~805) 받은 사원 수의 평균.
   const months = monthsBetween(from, to);
   const headsOf = (code: string): number | null => {
     if (!months.length || months.some((ym) => sp.nameless(ym, code))) return null;
@@ -98,9 +98,9 @@ export function teamProfit(lines: JournalLine[], from: string, to: string, sp: S
   return { depts, total: tot, check };
 }
 
-/** 달마다 팀 이익(teamProfit 한 규칙, 그 달 인원 = 그 달 직원급여 받은 사원 수). 급여 줄은 기간 전체로 한 번만 묶는다. */
+/** 달마다 팀 이익(teamProfit 한 규칙, 그 달 인원 = 그 달 직원 인건비 받은 사원 수). 급여 줄은 기간 전체로 한 번만 묶는다. */
 export function teamMonths(lines: JournalLine[], from: string, to: string): { ym: string; tp: TeamProfit }[] {
-  const sp = staffPayOf(lines, ["staffPay"], from, to);
+  const sp = staffPayOf(lines, from, to);
   return monthsBetween(from, to).map((ym) => ({ ym, tp: teamProfit(lines, `${ym}01` > from ? `${ym}01` : from, `${ym}31` < to ? `${ym}31` : to, sp) }));
 }
 
