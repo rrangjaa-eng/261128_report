@@ -77,7 +77,7 @@ describe("계산 정의 한 곳", () => {
       [/url\.startsWith\("#"\) \? "_self"/, "web/src/worklog/uiParts.ts"],                 // 근거 링크 그리기(evidenceLinks)
       [/function\s+checkArea\b/, "web/src/worklog/area.ts"],                                // 점검 열쇠 → 분야
       [/replace\(\/-\/g, ""\)\.slice\(2|slice\(2\)\.replace\(\/-\/g/, "web/src/report/format.ts"], // 문서번호(docNo)
-      [/replace\(\/\[(\\s-|-\\s|\\s\\-)\]\/g, ""\)/, "web/src/transfer/bank.ts"],                     // 계좌 숫자만(acctDigits)
+      [/replace\(\/\[(\\s-|-\\s|\\s\\-)\]\/g, ""\)|\\p\{Pd\}/, "web/src/transfer/bank.ts"],                     // 계좌 숫자만(acctDigits)
       [/KEEP_DAYS \* 86_400_000|400 \* 86_400_000\)\.toISOString\(\);\s*$/m, "web/src/transfer/history.ts"], // 이체 기록 보관 기간(logCut)
     ];
     for (const f of files) {

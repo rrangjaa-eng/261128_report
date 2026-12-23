@@ -13,6 +13,9 @@ describe("은행 같음은 은행 코드표로만", () => {
     expect(bankMatch("국민", "신한")).toBe("diff");
     expect(bankMatch("가상은행", "가상은행")).toBe("unknown");
     expect(bankMatch("", "국민")).toBe("unknown");
+    // 저축은행은 코드가 하나(050)라 코드가 같아도 같은 은행이라 할 수 없다.
+    expect(bankMatch("SBI저축은행", "OK저축은행")).toBe("unknown");
+    expect(bankMatch("OK 저축은행", "OK저축은행")).toBe("same");
   });
 });
 

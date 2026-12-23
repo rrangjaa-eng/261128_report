@@ -161,6 +161,7 @@ async function withExtension(vp) {
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
   await manualOut(page, log, vp);
+  await transferAccount(page, log, vp);
   await payWeek(page, log, vp);
   if (vp.name === "pc") await expNotes(page, log, vp);
   if (vp.name === "pc") await mgmtPick(page, log, vp);
@@ -379,6 +380,47 @@ async function manualOut(page, log, vp) {
     await page.locator('#own-manual button[name="del"]').first().click(); await page.waitForTimeout(400);
     const gone = await page.evaluate(() => ![...document.querySelectorAll("#own-manual tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금")));
     if (!gone) problems.push("지우기를 눌러도 예정 출금이 남음");
+  });
+}
+
+/** 대량이체 계좌 입력 칸(사용자 카드 2026-12-23): 넣던 중 화면을 다시 그려도 값·커서가 남고, 고치면 지난 오류가 사라지고, 흔한 은행 이름·구분 기호를 알아듣는다. */
+async function transferAccount(page, log, vp) {
+  await step(`대량이체 · ${vp.name} · 계좌 입력 칸`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#money/pay"; });
+    // 가짜 자금계획의 가상외주 지급일 = 다음 달 4일(fixtures.mjs)
+    const seoul = new Date(Date.now() + 9 * 3600e3), day = new Date(Date.UTC(seoul.getUTCFullYear(), seoul.getUTCMonth() + 1, 4)).toISOString().slice(0, 10);
+    await page.locator("#pay-date").fill(day);
+    await page.locator('[data-act="add"]').first().click();
+    const f = page.locator('form[data-form="add"]'), bank = f.locator('[name="bank"]'), number = f.locator('[name="number"]'), alert = f.locator('[role="alert"]');
+    // 왼쪽 체크를 껐다 켬: 그 지급 줄과 입력 칸이 사라졌다 다시 나온다.
+    const toggle = async () => { for (let i = 0; i < 2; i++) { await page.evaluate(() => document.querySelector("input[data-pick]").click()); await page.waitForTimeout(150); } };
+    // 커서를 둔 채 화면만 다시 그림(자료 갱신·저장 값 다시 읽기 때와 같은 그리기). 체크 상태는 그대로다.
+    const redraw = async () => { await page.evaluate(() => document.querySelector("input[data-pick]").dispatchEvent(new Event("change", { bubbles: true }))); await page.waitForTimeout(150); };
+    await bank.fill("수협중앙회"); await number.fill("110-000-000000");
+    await f.locator('button[type="submit"]').click();
+    if (!/회원수협/.test(await alert.textContent({ timeout: 2000 }).catch(() => ""))) problems.push("둘 이상일 수 있는 은행 이름에 고를 이름을 알리지 않음");
+    await bank.fill("BNK부산은행");
+    if (await alert.count()) problems.push("값을 고쳐도 지난 오류 문구가 남음");
+    await number.fill("110.000.00000"); await toggle();
+    if (await bank.inputValue() !== "BNK부산은행" || await number.inputValue() !== "110.000.00000") problems.push("화면을 다시 그리면 넣던 은행·계좌번호가 지워짐");
+    await number.press("End"); await redraw(); await page.keyboard.type("1");
+    if (await number.inputValue() !== "110.000.000001") problems.push("화면을 다시 그리면 커서를 잃어 이어 친 숫자가 칸에 안 들어감");
+    if (await page.evaluate(() => location.hash) !== "#money/pay") { problems.push("이어 친 숫자가 메뉴 단축키로 먹힘"); return; }
+    await f.locator('button[type="submit"]').click(); await page.waitForTimeout(300);
+    if (await f.count()) { problems.push(`저장되지 않음: ${await alert.textContent({ timeout: 500 }).catch(() => "까닭 없음")}`); return; }
+    // 나누기: 줄을 더하고 금액을 넣던 중 다시 그려도 줄 수·금액이 남는다. 닫았다 열면 처음부터.
+    await page.locator('[data-act="split"]').first().click();
+    const sp = page.locator('form[data-form="split"]'), amounts = () => sp.locator("input[data-split]").evaluateAll((els) => els.map((i) => i.value));
+    await sp.locator('[data-act="addrow"]').click();
+    const n = (await amounts()).length;
+    await sp.locator("input[data-split]").last().fill("12345");
+    await toggle();
+    const after = await amounts();
+    if (after.length !== n || after.at(-1) !== "12345") problems.push(`화면을 다시 그리면 나누던 줄이 지워짐(${n}줄 → ${after.join("/")})`);
+    await sp.locator('[data-act="close"]').click();
+    await page.locator('[data-act="split"]').first().click();
+    if ((await amounts()).includes("12345")) problems.push("칸을 닫았다 열어도 버린 금액이 남음");
+    await sp.locator('[data-act="close"]').click();
   });
 }
 

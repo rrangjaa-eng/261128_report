@@ -39,6 +39,23 @@ describe("평소 조회 자료 저장", () => {
   });
 });
 
+// 2026-12-23 실제: 거래처로 검색한 화면·쪽만 넘겨 본 화면이 모아 둔 올해 목록의 같은 쪽을 덮어 프로젝트 10건·지급요청 6건이 빠졌다.
+describe("본인이 직접 연 인트라넷 목록 화면", () => {
+  it.each(["intranet_projects", "intranet_payments"])("%s: 저장하지 않아 모아 둔 목록을 덮지 않는다", async (source) => {
+    const saved = [];
+    const { send } = await boot(async (v) => { saved.push(v); });
+    const r = await send({ type: "captured", source, key: "page=1", rows: [{ 번호: "1" }], selects: [{ name: "gyear", value: "2026", options: [{ value: "2026", text: "2026" }] }] });
+    expect(r.ok).toBe(true);
+    expect(saved.filter((v) => v.captures)).toEqual([]);
+  });
+  it("지급 요청서 보기는 요청마다 따로 두므로 그대로 저장한다", async () => {
+    const saved = [];
+    const { send } = await boot(async (v) => { saved.push(v); });
+    await send({ type: "captured", source: "intranet_payment_details", key: "pro_num=1&quo_num=2&cmd=check", rows: [{ a: 1 }] });
+    expect(Object.keys(saved.at(-1).captures.intranet_payment_details.parts)).toEqual(["pro_num=1&quo_num=2&cmd=check"]);
+  });
+});
+
 // 사후 검토(2026-12-17): 기억한 회사 번호를 못 읽으면 「회사 없음」으로 보아 다른 회사 확인이 꺼지던 것 → 받지 않고 알린다.
 describe("기억한 위하고 회사 번호를 못 읽으면", () => {
   it("받은 응답을 저장하지 않고 까닭을 답하며, 다음에 다시 읽는다", async () => {

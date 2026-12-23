@@ -6,9 +6,11 @@ import { makeCollector } from "../src/collect.js";
 
 const PER = 2;   // 지급요청 한 쪽 줄 수(시험용)
 
-/** 가짜 인트라넷 지급요청 목록: 고른 연도는 로그인에 남는다. data: {연도: 줄 수}. */
-function fakeIntranet({ data, sticky }) {
-  const st = { year: sticky, opened: [] };
+/** 가짜 인트라넷 지급요청 목록. data: {연도: 줄 수}.
+ *  linkYear: 쪽 링크(주소)로 넘기면 보이는 해. 실제 인트라넷은 링크 주소에 gyear=2027 이 있어도 무시하고 기본 해를 보인다
+ *  (2026-12-23 수집 기록 3번 모두: 2027년 12줄의 2쪽 링크 → 2026년 146~137번). 없으면 고른 해가 로그인에 남는 화면. */
+function fakeIntranet({ data, sticky, linkYear }) {
+  const st = { year: sticky, linkYear, opened: [] };
   const rowsOf = (y) => Array.from({ length: data[y] || 0 }, (_, i) => ({ 번호: String((data[y] || 0) - i), quo_num: `${y}${String(i).padStart(3, "0")}` }));
   const pageMsg = (n) => {
     const all = rowsOf(st.year), pages = Math.max(1, Math.ceil(all.length / PER));
@@ -41,7 +43,11 @@ function setup(intra) {
       },
       sendMessage: async (id, msg) => {
         if (msg.type === "pickYear") { intra.st.year = Number(msg.value); send(id, 1); return { ok: true }; }
-        if (msg.type === "goPage") { send(id, msg.index + 1); return { ok: true }; }
+        if (msg.type === "goPage") {
+          intra.st.year = msg.year ? Number(msg.year.value) : intra.st.linkYear ?? intra.st.year;   // 연도를 함께 보내야 그 해가 유지된다
+          send(id, msg.index + 1);
+          return { ok: true };
+        }
         return { ok: false };
       },
     },
@@ -85,6 +91,25 @@ describe("인트라넷 지급요청 목록 한 함수로 읽기", () => {
     expect(col.status().steps[0].state).toBe("끝");
     expect(Object.keys(saved[0].intranet_payments_next)).toEqual(["page=1&gyear=2027", "page=2&gyear=2027"]);
     expect(intra.st.year).toBe(2026);
+  });
+
+  it("쪽 링크가 연도를 무시해도 쪽마다 그 해로 다시 조회해 끝까지 읽는다(2026-12-23 「2027년 조회가 풀렸습니다」)", async () => {
+    const intra = fakeIntranet({ data: { 2026: 9, 2027: 5 }, sticky: 2026, linkYear: 2026 });
+    const { col, saved } = setup(intra);
+    col.start(["intranet_payments_next"]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(col.status().steps[0]).toMatchObject({ state: "끝", note: "2027년 5줄" });
+    expect(Object.values(saved[0].intranet_payments_next).flat().map((r) => r.번호)).toEqual(["5", "4", "3", "2", "1"]);
+  });
+
+  it("새해 1월: 작년(2026) 목록도 같은 길로 끝까지 읽는다", async () => {
+    vi.setSystemTime(new Date("2027-01-05T00:00:00Z"));
+    const intra = fakeIntranet({ data: { 2026: 9, 2027: 1 }, sticky: 2027, linkYear: 2027 });
+    const { col, saved } = setup(intra);
+    col.start(["intranet_payments_prev"]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(col.status().steps[0].state).toBe("끝");
+    expect(Object.values(saved[0].intranet_payments_prev).flat()).toHaveLength(9);
   });
 
   it("2028년 1월: 작년(2027) 보기가 없으면 작년 자리에 「없음」을 두고 오류로 보지 않는다", async () => {

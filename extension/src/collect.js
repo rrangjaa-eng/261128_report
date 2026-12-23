@@ -489,7 +489,8 @@ export function makeCollector({ replaceSources: save }) {
   // 인트라넷 목록(프로젝트·지급요청) 읽기는 이 함수 하나다(0.11.19, 2026-12-17 사용자 「땜빵 말고 근원부터」: 올해·내년·작년 목록이 같은 길).
   // kind: project | payment, year: 읽을 해(서울 날짜 기준), store: 저장 자리(올해 = intranet_projects·intranet_payments, 그 밖 = …_next·…_prev).
   // ① 1쪽을 주소로 연다. ② 연도 칸이 그 해가 아니면 그 해를 고른다(인트라넷은 연도를 주소가 아니라 화면 칸으로 바꾸고, 고른 해를 로그인에 기억한다,
-  //    2026-12-01·12-17 사용자 확인). ③ 고르지 않았으면 쪽 주소로, 골랐으면 화면의 쪽 링크를 눌러 끝까지 읽는다(주소로 넘기면 기억된 해로 돌아갈 수 있음).
+  //    2026-12-01·12-17 사용자 확인). ③ 고르지 않았으면 쪽 주소로, 골랐으면 쪽마다 그 해 검색 양식을 쪽 링크 주소로 보내 끝까지 읽는다
+  //    (인트라넷은 주소의 gyear 를 무시하므로 링크만 누르면 2쪽부터 올해 목록이 나온다, 2026-12-23 수집 기록 3번 모두, 0.11.34).
   // ④ 쪽마다 번호가 1씩 이어지는지(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
   // ⑤ 끝나면(실패해도) 연도 칸을 처음 해로 돌려 둔다: 본인이 보던 화면·다음 수집이 바뀌지 않게.
   // 올해가 아닌 자리만: 받은 것이 올해 목록과 같으면 그 해 목록이 아니므로 비우고, 실패하면 까닭을 「진단」 조각으로 남긴다(올해 자리는 실패해도 건드리지 않음).
@@ -570,10 +571,10 @@ export function makeCollector({ replaceSources: save }) {
           const i = nextPagerIndex(m.pager, kind === "project" ? rows : n + 1, n + 1);
           if (i < 0) { ended = true; break; }
           const wait = waitCaptured(tab.id, (x) => x.source === source, 30000);
-          const r = await tell(tab.id, { type: "goPage", index: i });
+          const r = await tell(tab.id, { type: "goPage", index: i, year: pickYearSelect(m.selects, year) });
           const got = r?.ok ? (await wait)?.at(-1) ?? null : null;
-          mark(`${cnt(n + 1)}쪽`, got, { 누른링크: m.pager?.[i] || null });
-          if (!got) throw new Error(`${cnt(n + 1)}쪽을 읽지 못했습니다`);
+          mark(`${cnt(n + 1)}쪽`, got, { 누른링크: m.pager?.[i] || null, 답: r || null });
+          if (!got) throw new Error(`${cnt(n + 1)}쪽을 읽지 못했습니다${r?.why ? `(${r.why})` : ""}`);
           if (pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${cnt(n + 1)}쪽으로 넘기자 ${year}년 조회가 풀렸습니다. 이번 목록은 저장하지 않았습니다`);
           m = got;
         } else {

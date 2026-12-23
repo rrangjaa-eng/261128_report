@@ -40,6 +40,20 @@ describe("지급 화면", () => {
     expect(h).toContain("…0001 — 바꿀 때만 입력");
     expect(h).not.toContain("100000000001");
   });
+  it("넣던 값(draft)은 다시 그려도 칸에 남음(2026-12-23)", () => {
+    const add = renderTransfer(base({ open: { kind: "add", key: "202", code: "202", name: "가상새곳", draft: { fields: { bank: "국<민", number: "110-1", holder: "가" } } } }));
+    expect(add).toContain('value="국&lt;민"');
+    expect(add).toContain('value="110-1"');
+    const id = saved.accounts[0]!.id;
+    const edit = renderTransfer(base({ open: { kind: "edit", id, where: "list", draft: { fields: { bank: "", number: "9", holder: "" } } } }));
+    expect(edit).toMatch(/name="bank"[^>]*value=""/);   // 지운 칸을 저장된 값으로 되돌리지 않음
+    expect(edit).toMatch(/name="number"[^>]*value="9"/);
+    const split = renderTransfer(base({ open: { kind: "split", key: "101", draft: { fields: { times: "3" }, rows: [{ id, amount: "4백" }, { id, amount: "300" }, { id, amount: "" }] } } }));
+    expect(split.match(/data-split-acc/g)).toHaveLength(3);
+    expect(split).toContain('value="4백"');
+    expect(split).toContain("남은 금액 <b>700원</b>");
+    expect(split).toMatch(/name="times"[^>]*value="3"/);
+  });
   it("나누기 칸: 지급액과 남은 금액", () => {
     const h = renderTransfer(base({ open: { kind: "split", key: "101" } }));
     expect(h).toContain('data-need="1000"');
@@ -114,5 +128,14 @@ describe("계좌 확인 필요 표시(2026-12-16)", () => {
     const h = renderTransfer(base({ accounts: two, now: "2027-02-01T00:00:00.000Z", tab: "saved" }));
     expect(h).toContain("확인 필요: 다른 거래처와 같은 계좌: 가상무대(101)");
     expect(h).not.toContain("바뀐 계좌");
+  });
+});
+
+describe("나누기 줄의 계좌가 없어졌을 때(다른 기기에서 지움, 2026-12-23)", () => {
+  it("첫 계좌로 말없이 옮기지 않고 다시 고르게 함", async () => {
+    const { splitRow } = await import("./ui");
+    const accs = [{ id: "a1", code: "101", name: "가상", bank: "신한", number: "110000000001", holder: "", main: true, updatedAt: "" }] as Parameters<typeof splitRow>[0];
+    expect(splitRow(accs, "gone", "400")).toMatch(/<option value="" selected>계좌 다시 선택<\/option>/);
+    expect(splitRow(accs, "a1", "400")).not.toContain("계좌 다시 선택");
   });
 });

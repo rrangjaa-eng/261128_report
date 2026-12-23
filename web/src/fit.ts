@@ -35,8 +35,15 @@ export function fitPage(page: HTMLElement): void {
     box.addEventListener("scroll", () => { box!.dataset.y = String(box!.scrollTop); }, { passive: true });
   }
   const y = Number(box.dataset.y ?? 0);
+  // 칸을 옮기면 브라우저가 그 안의 커서를 놓는다. 적는 중 다시 그려져도 이어 칠 수 있게 옮긴 뒤 커서를 되돌린다.
+  const was = document.activeElement as HTMLInputElement | null;
+  const from = was?.selectionStart ?? null, to = was?.selectionEnd ?? null;
   if (at < kids.length && kids[at] !== box) kids[at].before(box); else if (!box.isConnected) flow.append(box);
   rest.forEach((c) => box!.append(c));
+  if (was && was !== document.activeElement && box.contains(was)) {
+    was.focus({ preventScroll: true });
+    if (from !== null) was.setSelectionRange(from, to);
+  }
   page.classList.add("fit");
   flow.classList.add("fit-flow");
   // 감싼 사이에 끼인 껍데기(page→flow 사이)도 높이를 이어받게
