@@ -14,7 +14,7 @@ import { decodeText } from "../upload/csv";
 import { addAccount, bookOf, editAccount, importBook, live, removeAccount, setMain, type AccountsFile, type SavedAccount } from "./book";
 import { makeAccountStore, type AccountStore } from "./accountStore";
 import { accountWarnings, kstMmDd } from "./warn";
-import { BANK_CODES, HEADER, SHEET, acctDigits, acctNumberOk, bankCode, holderOk } from "./bank";
+import { BANK_CODES, HEADER, SHEET, MAX_BYTES, acctDigits, acctNumberOk, bankCode, bankNear, holderOk } from "./bank";
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
@@ -28,11 +28,13 @@ import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const isoDay = toIso;
 
-/** 열린 입력 칸: 계좌 넣기(거래처코드) · 고치기(계좌 id) · 나누기(거래처코드). */
-export type Open =
+/** 저장 전에 넣던 값(메모리에만). 화면을 다시 그려도 이 값으로 칸을 채운다. rows = 나누기 줄. */
+export interface Draft { fields: Record<string, string>; rows?: { id: string; amount: string }[] }
+/** 열린 입력 칸: 계좌 넣기(거래처코드) · 고치기(계좌 id) · 나누기(거래처코드). 넣던 값은 칸을 닫거나 새로 열면 함께 없어진다. */
+export type Open = { draft?: Draft } & (
   | { kind: "add"; key: string; code: string; name: string; back?: "split" }
   | { kind: "edit"; id: string; where: "result" | "list" }
-  | { kind: "split"; key: string };
+  | { kind: "split"; key: string });
 
 export interface TransferState {
   payDate: string;
@@ -163,17 +165,18 @@ const bankList = `<datalist id="pay-banks">${BANKS.map((b) => `<option value="${
 function renderForm(s: TransferState): string {
   const o = s.open;
   if (!o || !s.accounts) return "";
+  const d = o.draft, val = (k: string, was = "") => ` value="${esc(d?.fields[k] ?? was)}"`;
   const err = s.formError ? `<p class="tool-warn" role="alert">${esc(s.formError)}</p>` : "";
   if (o.kind === "add") {
     const others = accsOf(s, o.key).length;
     return `<form class="pay-form" data-form="add">
   <p class="pay-form-head"><b>${esc(o.name || "거래처")}</b> <span class="meta">거래처코드 ${esc(o.code)} · 계좌 넣기</span></p>
   <div class="pay-fields">
-    <label>은행<input name="bank" list="pay-banks" autocomplete="off" required placeholder="예: 신한"></label>
-    <label>계좌번호<input name="number" inputmode="numeric" autocomplete="off" required placeholder="숫자만(- 있어도 됨)"></label>
-    <label>예금주(고객관리성명, 안 넣어도 됨)<input name="holder" autocomplete="off"></label>
+    <label>은행<input name="bank" list="pay-banks" autocomplete="off" required placeholder="예: 신한"${val("bank")}></label>
+    <label>계좌번호<input name="number" inputmode="numeric" autocomplete="off" required placeholder="숫자만(- 있어도 됨)"${val("number")}></label>
+    <label>예금주(고객관리성명, 안 넣어도 됨)<input name="holder" autocomplete="off"${val("holder")}></label>
   </div>${bankList}
-  ${others ? `<label class="pay-check"><input type="checkbox" name="main"> 이 계좌를 기본으로</label>` : ""}
+  ${others ? `<label class="pay-check"><input type="checkbox" name="main"${d?.fields.main ? " checked" : ""}> 이 계좌를 기본으로</label>` : ""}
   ${err}
   <div class="tool-row"><button type="submit" class="tool-btn is-main">저장</button><button type="button" class="tool-btn" data-act="${o.back === "split" ? "split" : "close"}" data-key="${esc(o.key)}">취소</button></div>
 </form>`;
@@ -184,9 +187,9 @@ function renderForm(s: TransferState): string {
     return `<form class="pay-form" data-form="edit">
   <p class="pay-form-head"><b>${esc(a.name || "거래처")}</b> <span class="meta">거래처코드 ${esc(a.code)} · 계좌 수정</span></p>
   <div class="pay-fields">
-    <label>은행<input name="bank" list="pay-banks" autocomplete="off" required value="${esc(a.bank)}"></label>
-    <label>계좌번호<input name="number" inputmode="numeric" autocomplete="off" placeholder="${esc(maskNumber(a.number))} — 바꿀 때만 입력"></label>
-    <label>예금주(고객관리성명, 안 넣어도 됨)<input name="holder" autocomplete="off" value="${esc(a.holder)}"></label>
+    <label>은행<input name="bank" list="pay-banks" autocomplete="off" required${val("bank", a.bank)}></label>
+    <label>계좌번호<input name="number" inputmode="numeric" autocomplete="off" placeholder="${esc(maskNumber(a.number))} — 바꿀 때만 입력"${val("number")}></label>
+    <label>예금주(고객관리성명, 안 넣어도 됨)<input name="holder" autocomplete="off"${val("holder", a.holder)}></label>
   </div>${bankList}
   ${err}
   <div class="tool-row"><button type="submit" class="tool-btn is-main">저장</button><button type="button" class="tool-btn" data-act="close">취소</button></div>
@@ -197,13 +200,13 @@ function renderForm(s: TransferState): string {
   const need = sumFor(s, o.key);
   const cur = s.splits.get(o.key) ?? [];
   const rows = cur.length ? cur : accs.length > 1 ? accs.map((a) => ({ id: a.id, amount: 0 })) : accs.map((a) => ({ id: a.id, amount: 0 })).concat(accs.map((a) => ({ id: a.id, amount: 0 })));
-  const given = cur.reduce((a, b) => a + b.amount, 0);
+  const given = d?.rows ? givenOf(d.rows) : cur.reduce((a, b) => a + b.amount, 0);
   const one = accs[0];
   const mains = accs.length > 1 ? `<p class="pay-mains meta">기본 계좌: ${accs.map((a) => a.main ? `${accLabel(a)} <span class="pay-main">기본</span>` : `<button type="button" class="link-btn" data-act="main" data-id="${esc(a.id)}">${accLabel(a)}을 기본으로</button>`).join(" · ")}</p>` : "";
   return `<form class="pay-form" data-form="split" data-need="${need}">
   <p class="pay-form-head"><b>${esc(one?.name || "거래처")}</b> <span class="meta">지급액 ${wonT(need)}을 나눠 보내기(다른 계좌로, 또는 같은 계좌에 여러 번)</span></p>
-  <table class="pay-split"><tbody>${rows.map((r) => splitRow(accs, r.id, r.amount)).join("")}</tbody></table>
-  <div class="tool-row pay-split-tools"><button type="button" class="tool-btn is-small" data-act="addrow">행 추가</button><span class="pay-even"><label>첫 행 계좌로 <input name="times" inputmode="numeric" autocomplete="off" placeholder="2" aria-label="몇 번에 나눌지"> 번</label><button type="button" class="tool-btn is-small" data-act="even">같은 금액으로 나누기</button></span></div>
+  <table class="pay-split"><tbody>${(d?.rows ?? rows).map((r) => splitRow(accs, r.id, r.amount)).join("")}</tbody></table>
+  <div class="tool-row pay-split-tools"><button type="button" class="tool-btn is-small" data-act="addrow">행 추가</button><span class="pay-even"><label>첫 행 계좌로 <input name="times" inputmode="numeric" autocomplete="off" placeholder="2" aria-label="몇 번에 나눌지"${val("times")}> 번</label><button type="button" class="tool-btn is-small" data-act="even">같은 금액으로 나누기</button></span></div>
   <p class="pay-left meta" aria-live="polite">${leftText(need, given)}</p>
   ${mains}
   ${err}
@@ -211,10 +214,12 @@ function renderForm(s: TransferState): string {
 </form>`;
 }
 
-/** 나누기 한 줄: 계좌 고르기 + 금액 + 빼기. */
-export function splitRow(accs: SavedAccount[], id: string, amount: number): string {
+/** 나누기 한 줄: 계좌 고르기 + 금액 + 빼기. amount 가 글이면 넣던 그대로. */
+export function splitRow(accs: SavedAccount[], id: string, amount: number | string): string {
   const opts = accs.map((a) => `<option value="${esc(a.id)}"${a.id === id ? " selected" : ""}>${esc(a.bank)} ${esc(maskNumber(a.number))}${a.holder ? ` · ${esc(a.holder)}` : ""}${a.main ? " (기본)" : ""}</option>`).join("");
-  return `<tr><td><label><span class="vh">계좌</span><select data-split-acc>${opts}</select></label></td><td class="n"><label><span class="vh">금액</span><input data-split inputmode="numeric" autocomplete="off" value="${amount ? amt(amount) : ""}" placeholder="0"></label></td><td class="act"><button type="button" class="link-btn" data-act="delrow">빼기</button></td></tr>`;
+  // 고른 계좌가 없어졌으면(다른 기기에서 지움) 첫 계좌로 말없이 옮기지 않고 다시 고르게 한다.
+  const gone = accs.some((a) => a.id === id) ? "" : `<option value="" selected>계좌 다시 선택</option>`;
+  return `<tr><td><label><span class="vh">계좌</span><select data-split-acc>${gone}${opts}</select></label></td><td class="n"><label><span class="vh">금액</span><input data-split inputmode="numeric" autocomplete="off" value="${typeof amount === "string" ? esc(amount) : amount ? amt(amount) : ""}" placeholder="0"></label></td><td class="act"><button type="button" class="link-btn" data-act="delrow">빼기</button></td></tr>`;
 }
 
 /** n번에 같은 금액: 원 단위로 나누고 남는 원은 첫 줄에. */
@@ -222,6 +227,9 @@ export function evenParts(need: number, n: number): number[] {
   const each = Math.floor(need / n);
   return Array.from({ length: n }, (_, i) => (i === 0 ? need - each * (n - 1) : each));
 }
+
+/** 넣던 나누기 금액의 합(못 읽는 금액은 0). */
+const givenOf = (rows: { amount: string }[]) => rows.reduce((a, r) => a + (parseWon(r.amount) || 0), 0);
 
 const leftText = (need: number, given: number) =>
   given === need ? `나눈 합계 ${wonT(given)} — 지급액과 같습니다.` : `나눈 합계 ${wonT(given)} · 남은 금액 <b>${wonT(need - given)}</b>`;
@@ -258,8 +266,16 @@ function renderSaved(s: TransferState): string {
 /** 입력한 계좌 칸 검사(이체 파일이 받는 모양). 문제면 까닭. */
 export function checkInput(bank: string, number: string, holder: string, needNumber: boolean): string {
   const n = acctDigits(number);
-  if (!bankCode(bank)) return `은행 「${bank || "빈칸"}」의 코드를 모릅니다. 목록에서 골라 주세요.`;
-  if (needNumber || n) { if (!acctNumberOk(n)) return "계좌번호는 숫자 16자리 이하로 입력해 주세요."; }
+  if (!bankCode(bank)) {
+    const near = bankNear(bank);
+    return `은행 「${bank || "빈칸"}」의 코드를 모릅니다. ${near.length ? `${near.join(" 또는 ")} 중에 맞는 이름으로 입력해 주세요.` : "목록에서 골라 주세요."}`;
+  }
+  if (needNumber || number.trim()) {
+    const other = n.match(/\D+/)?.[0];
+    if (!n) return "계좌번호를 입력해 주세요.";
+    if (other) return `계좌번호에 숫자가 아닌 「${other}」 글자가 있습니다. 계좌번호만 입력해 주세요.`;
+    if (!acctNumberOk(n)) return `계좌번호가 ${n.length}자리입니다. 숫자 ${MAX_BYTES.account}자리 이하로 입력해 주세요.`;
+  }
   if (holder.trim() && !holderOk(holder.trim())) return "예금주는 한글 10자(영문 20자) 이하, 특수문자 없이 입력해 주세요.";
   return "";
 }
@@ -294,16 +310,35 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     catch { return; }   // 못 읽어 저장하지 않음(알림은 saveSplits 가 띄움)
     d.onSplits?.();
   };
+  const formInputs = () => Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".pay-form input, .pay-form select"));
+  /** 나누기 칸에 지금 적힌 줄(계좌 id · 적은 그대로의 금액). */
+  const splitRowsOf = (form: HTMLFormElement) => Array.from(form.querySelectorAll<HTMLTableRowElement>(".pay-split tr")).map((tr) => ({
+    id: tr.querySelector<HTMLSelectElement>("select[data-split-acc]")!.value, amount: tr.querySelector<HTMLInputElement>("input[data-split]")!.value }));
+  /** 넣던 값을 상태에 옮긴다(다시 그릴 때 renderForm 이 그 값으로 칸을 채움). 넣거나 줄을 바꿀 때마다 부른다. */
+  const keepDraft = (form: HTMLFormElement) => {
+    if (!s.open) return;
+    const fields: Record<string, string> = {};
+    form.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => { fields[i.name] = i.type === "checkbox" ? (i.checked ? "on" : "") : i.value; });
+    s.open.draft = { fields, ...(s.open.kind === "split" ? { rows: splitRowsOf(form) } : {}) };
+  };
+  let drawnOpen: Open | null = null;
   const draw = () => {
-    // 입력 중인 칸이 다시 그려져도 자리를 잃지 않게 스크롤은 그대로 둔다.
+    // 입력 중인 칸이 다시 그려져도 자리를 잃지 않게 스크롤과 커서는 그대로 둔다(커서를 잃으면 이어 친 숫자가 메뉴 단축키가 됨).
     const y = scrollY;
+    const was = s.open && s.open === drawnOpen ? formInputs().findIndex((i) => i === document.activeElement) : -1;
+    const from = was >= 0 ? formInputs()[was]! : null;
+    const caret = from?.matches("input:not([type=checkbox])") ? [(from as HTMLInputElement).selectionStart, (from as HTMLInputElement).selectionEnd] as const : null;
     el.innerHTML = renderTransfer(s);
+    drawnOpen = s.open;
     ft.applyAll();
     // PC: 고를 줄(왼쪽)과 파일에 넣을 줄(오른쪽)을 화면 높이에 맞춘 쪽으로. 다시 그려도 보던 쪽을 기억한다. 휴대폰은 그대로(페이지 흐름).
     if (typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches) {
       pageTable(el.querySelector<HTMLTableElement>("table.pay-list"), 15, { key: "pay-list" });
       pageTable(el.querySelector<HTMLTableElement>(".pay-result > table.pay-out"), 15, { key: `pay-out-${el.querySelector<HTMLElement>("[data-pay-tab][aria-pressed=true]")?.dataset.payTab ?? ""}` });
     }
+    const to = was >= 0 ? formInputs()[was] : undefined;
+    to?.focus({ preventScroll: true });
+    if (caret && to) (to as HTMLInputElement).setSelectionRange(...caret);
     scrollTo({ top: y });
   };
   const excluded = (picks: TransferPick[]) => {
@@ -389,15 +424,19 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     refresh();
   });
 
-  // 나누기 칸: 금액을 넣는 대로 남은 금액만 고친다(다시 그리지 않아 입력이 끊기지 않게).
+  // 입력 칸: 넣는 대로 값을 상태에 두고 지난 알림을 지운다. 나누기 금액은 남은 금액만 고친다(다시 그리지 않아 입력이 끊기지 않게).
   el.addEventListener("input", (e) => {
-    const t = e.target as HTMLInputElement;
-    if (t.hasAttribute("data-split")) showLeft(t.closest<HTMLFormElement>("form[data-form=split]")!);
+    const t = e.target as HTMLInputElement, form = t.closest<HTMLFormElement>("form.pay-form");
+    if (!form) return;
+    if (t.hasAttribute("data-split")) showLeft(form);
+    edited(form);
   });
-  const showLeft = (form: HTMLFormElement) => {
-    const given = Array.from(form.querySelectorAll<HTMLInputElement>("input[data-split]")).reduce((a, i) => a + (parseWon(i.value) || 0), 0);
-    form.querySelector(".pay-left")!.innerHTML = leftText(Number(form.dataset.need), given);
+  const edited = (form: HTMLFormElement) => {
+    keepDraft(form);
     s.formError = ""; form.querySelector("[role=alert]")?.remove();   // 고치는 중이면 지난 알림은 지운다
+  };
+  const showLeft = (form: HTMLFormElement) => {
+    form.querySelector(".pay-left")!.innerHTML = leftText(Number(form.dataset.need), givenOf(splitRowsOf(form)));
   };
 
   el.addEventListener("submit", async (e) => {
@@ -418,9 +457,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       await commit(editAccount(s.accounts, o.id, { bank: bankName(v("bank")), number: v("number"), holder: v("holder") }, nowIso()), "계좌를 수정했습니다.");
     } else {
       const need = Number(form.dataset.need);
-      const parts = Array.from(form.querySelectorAll<HTMLTableRowElement>(".pay-split tr")).map((tr) => ({ id: tr.querySelector<HTMLSelectElement>("select[data-split-acc]")!.value, amount: parseWon(tr.querySelector<HTMLInputElement>("input[data-split]")!.value) }));
+      const parts = splitRowsOf(form).map((r) => ({ id: r.id, amount: parseWon(r.amount) }));
       if (parts.some((p) => Number.isNaN(p.amount) || p.amount < 0)) { formError("금액은 0 이상 원 단위 숫자로 입력해 주세요."); return; }
       const use = parts.filter((p) => p.amount > 0);
+      if (use.some((p) => !p.id)) { formError("지워진 계좌가 있습니다. 「계좌 다시 선택」 행의 계좌를 골라 주세요."); return; }
       const sum = use.reduce((a, p) => a + p.amount, 0);
       if (sum !== need) { formError(`나눈 합계 ${wonT(sum)}이 지급액 ${wonT(need)}과 다릅니다.`); return; }
       if (use.length === 1) {
@@ -458,6 +498,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
         body.innerHTML = evenParts(need, n).map((a) => splitRow(accs, firstAcc, a)).join("");
       }
       showLeft(sf);
+      edited(sf);
       return;
     }
     s.formError = "";
