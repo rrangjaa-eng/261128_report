@@ -378,8 +378,8 @@ ${expectedBlock(m)}
 ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.payouts.map((x) => row(m, `pay-${x.id}`,
   `<td class="chk"><input type="checkbox" data-pay="${esc(x.id)}"${x.checked ? " checked" : ""} aria-label="${esc(x.client)} 출금"></td><td>${esc(x.client)}${x.request ? `<span class="sub">${esc(x.request.reason)}</span>` : ""}</td><td>${requestCell(m, x)}</td><td class="n">${amt(x.amount)}</td><td class="n">${evBtn(m, `pay-${x.id}`)}</td>`, 5)).concat(fridayTransfers(m).map((t) =>
   `<tr class="pay-transfer"><td></td><td>${esc(t.from)} → ${esc(t.to)}<span class="sub">통장 간 이체 · 합계에 안 넣음</span></td><td></td><td class="n">${amt(t.amount)}</td><td></td></tr>`)),
-  `<tr id="r-pay"><td></td><th colspan="2">출금 예정 합계${unreadNote(m)}</th><td class="n">${amt(pj.payTotal)}</td><td></td></tr>`)}
-${m.unreadRequests.length ? `<h3 id="r-unread">금액을 읽지 못한 지급 요청 <span class="meta">합계·잔액에 안 넣음 · 인트라넷에서 금액 확인</span></h3>
+  `<tr id="r-pay"><td></td><th colspan="2">출금 예정 합계${unreadNote(m)}</th><td class="n">${amt(pj.payTotal)}</td><td></td></tr>`)}${m.unreadRequests.length ? `
+<h3 id="r-unread">금액을 읽지 못한 지급 요청 <span class="meta">합계·잔액에 안 넣음 · 인트라넷에서 금액 확인</span></h3>
 ${table(["요청일", "거래처 · 내용", "금액(원)|n"], m.unreadRequests.map((q) =>
   `<tr id="r-unread-${esc(q.id)}"><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${esc([q.reason, q.requester].filter(Boolean).join(" · "))}</span></td><td class="n">모름<span class="sub">${esc(q.raw) || "빈 칸"}</span></td></tr>`))}` : ""}
 ${m.unplannedRequests.length ? `<h3 id="r-req">자금계획에 없는 지급 요청 <span class="meta">체크한 것만 금요일 출금에 더함</span></h3>
