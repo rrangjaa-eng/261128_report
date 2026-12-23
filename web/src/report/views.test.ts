@@ -346,3 +346,27 @@ describe("프로젝트 표의 안내·계산 방법(묶음 7: 그린 뒤 CSS로 
     expect(gap.match(/<tr id="r-gap-g1"[^]*?<\/tr>/)![0]).not.toMatch(/150(\.0)?%/);
   });
 });
+
+describe("금액을 못 읽은 지급 요청(사용자 카드 Q3 2026-12-23: 합계에서 빼고 「모름 N건」)", () => {
+  const unread = { id: "pay_q9", date: "2026-12-03", requester: "", client: "가나상사", reason: "[P1] 행사", project: null, item: "", detail: "", raw: "삼백" };
+  it("자금 현황: 금액 모름 줄로 보이고(체크 없음) 출금 예정 합계 옆에 「금액 모름 N건」, 합계는 그대로", () => {
+    const m = makeSample(), base = renderOwn(m, st());
+    const h = renderOwn({ ...m, unreadRequests: [unread] }, st());
+    expect(h).toContain('id="r-unread-pay_q9"');
+    expect(h).toMatch(/가나상사[\s\S]{0,300}모름/);
+    expect(h).not.toContain('data-req="pay_q9"');
+    expect(h).toContain("금액 모름 1건");
+    expect(projection({ ...m, unreadRequests: [unread] }, st()).payTotal).toBe(projection(m, st()).payTotal);
+    expect(base).not.toContain("금액 모름");
+  });
+  it("대표 주간 보고: 출금 예정 합계 줄에 「금액 모름 N건」", () => {
+    const m = makeSample();
+    expect(renderCeoWeek({ ...m, unreadRequests: [unread] }, st())).toContain("금액 모름 1건");
+    expect(renderCeoWeek(m, st())).not.toContain("금액 모름");
+  });
+  it("지급 요청 탭: 금액 칸 「모름」, 정렬 값은 비움", () => {
+    const m = makeSample();
+    const h = renderOwn({ ...m, requests: [{ id: "pay_q9", date: "2026-12-03", client: "가나상사", project: null, amount: null, state: "승인 전", approval: "", due: null, inPlan: false }] }, st());
+    expect(h).toMatch(/id="r-rq-pay_q9"[^>]*data-s-amt=""[\s\S]{0,600}>모름</);
+  });
+});

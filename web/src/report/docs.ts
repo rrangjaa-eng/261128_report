@@ -34,6 +34,8 @@ export function payoutsOf(m: ReportModel, st: ViewState): Payout[] {
 }
 export const projection = (m: ReportModel, st: ViewState): Projection => projectFourWeeks(m.fourWeeks, payoutsOf(m, st));
 /** 첫 화면 「이번 주 자금」: 자금 현황과 같은 전망(체크해 넣은 계획 없는 지급 요청까지)의 첫 주, 아직 금요일 출금에 넣지 않은 지급 요청(사용자 카드 2026-12-16). */
+/** 금액을 못 읽은 지급 요청은 출금 합계에 넣지 않고 합계 옆에 건수만(사용자 카드 Q3 2026-12-23). 자금 현황·대표 주간 보고가 함께 씀. */
+export const unreadNote = (m: ReportModel): string => (m.unreadRequests.length ? ` · 금액 모름 ${cnt(m.unreadRequests.length)}건` : "");
 export function summaryWeek(m: ReportModel, st: ViewState) {
   const ps = payoutsOf(m, st), w = projectFourWeeks(m.fourWeeks, ps).weeks[0];
   const taken = takenReqIds(ps);
@@ -282,7 +284,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
     rows.push(one(p));
   }
   // 합계를 표 맨 위(머리 바로 아래)에: 총 출금액이 먼저 보이고, 인쇄로 여러 쪽에 걸쳐도 첫 쪽 위에 있다(사용자 2026-12-02).
-  const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 ${cnt(pays.length)}건</th>${n(figE("pay", pj.payTotal))}</tr>`;
+  const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 ${cnt(pays.length)}건${unreadNote(m)}</th>${n(figE("pay", pj.payTotal))}</tr>`;
   // 그 금요일 예정 이체(장부에 아직 안 들어온 것): 표 맨 아래 줄로만, 합계·건수·잔액에는 넣지 않는다(사용자 카드 2026-12-17).
   const tr = fridayTransfers(m).map((t) =>
     `<tr class="pay-transfer"><td class="cl"><span class="cl-t">통장 간 이체</span></td><td class="pno-c"></td><td class="pj"></td><td class="wt" title="${esc(`${t.from} → ${t.to}`)}"><span class="wt-t">${esc(t.from)} → ${esc(t.to)}</span></td>${n(eok(t.amount))}</tr>`);

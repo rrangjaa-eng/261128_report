@@ -100,6 +100,7 @@ describe("계산 정의 한 곳", () => {
       [/founded[^;\n]{0,40}\.(?:slice\(0,\s*4\)|replace\(\/\\D)/, "web/src/closing/credits.ts"],
       [/carried - \(?(?:r\.)?interim|add\(i\.carriedForward/, "web/src/closing/surplusbook.ts"],
       [/\.endsWith\(["']_["']\) && \w+\.startsWith\(c\)/, "web/src/closing/build.ts"],
+      [/parseLooseAmount\([^)]*금액\)\s*\?\?\s*0\b/, "(없음)"],   // 지급요청 금액을 못 읽으면 모름, 0으로 채우지 않음(사용자 카드 Q3 2026-12-23)
       [/Math\.max\(\s*[\w.]*planCost\b|\b[bB]udget(?:Of\(\w+\))?\s*-\s*committed\b/, "web/src/calc/budget.ts"],   // 예산·남은 예산 식은 budgetOfParts·budgetLeft 한 곳(전수 조사 묶음 4)
     ];
     for (const f of files) {

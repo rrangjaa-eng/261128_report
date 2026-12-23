@@ -4,7 +4,7 @@ import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
 import { cutPages, heightBelow, isNarrow, isSelectedRow, ownOverflow, pageOf, pagerText } from "../pager";
-import { amt, cnt } from "../calc/money";
+import { amt, cnt, sumWithUnknown } from "../calc/money";
 
 export interface FtChip { k: string; label: string; n: number }
 export interface FtOpt {
@@ -66,6 +66,10 @@ export function ftAttrs(a: { k?: string[]; g?: string; q: string; s?: Record<str
   const s = Object.entries(a.s ?? {}).map(([c, v]) => ` data-s-${c}="${esc(v == null ? "" : String(v))}"`).join("");
   return ` data-ft-row data-k="${esc((a.k ?? []).join(" "))}" data-g="${esc(a.g ?? "")}" data-q="${esc(a.q.toLowerCase())}"${s}`;
 }
+
+/** 합계 줄 글자: 읽은 값만 더하고, 빈 값(모름)은 「모름 N건」으로 붙인다(0으로 세지 않음, 사용자 카드 Q3 2026-12-23). */
+export const ftSumText = (vals: readonly (string | undefined)[]): string =>
+  sumWithUnknown(vals.map((v) => (v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v))));
 
 /** 정렬되는 머리칸: docs.table 의 칸 이름 대신 넣는다("…|n" 은 숫자 칸). */
 export const ftSort = (label: string, col: string, first: 1 | -1 = -1) => `<button type="button" class="ft-sort" data-col="${esc(col)}" data-first="${first}">${esc(label)}<span class="ft-dir" aria-hidden="true"></span></button>`;
@@ -179,7 +183,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   // 합계 줄(tfoot 의 [data-ft-sum="칸"]·[data-ft-n]): 쪽이 아니라 거른 줄 전부의 합과 건수. 거르기·찾기를 따라 바뀐다.
   box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-sum]").forEach((c) => {
     const col = c.dataset.ftSum!, key = `s${col.charAt(0).toUpperCase()}${col.slice(1)}`;
-    c.textContent = amt(hits.reduce((a, r) => a + (Number(r.dataset[key]) || 0), 0));
+    c.textContent = ftSumText(hits.map((r) => r.dataset[key]));
   });
   box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-n]").forEach((c) => { c.textContent = hit === total ? `${cnt(total)}` : `${cnt(hit)}`; });
   markWords(box, [...on], words);

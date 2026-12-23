@@ -47,6 +47,14 @@ describe("collectDiff", () => {
     const y = collectDiff(before(), a).payments!;
     expect(y).toMatchObject({ added: 1, addedAmount: 5000, statusChanged: 1 });
   });
+  it("금액을 못 읽은 새 요청은 합계에서 빼고 「모름 N건」(0원으로 세지 않음, 사용자 카드 Q3 2026-12-23)", () => {
+    const a = before();
+    a.intranet_payments = cap("지급", [pay("1", "1,000", "대기"), pay("2", "2,000"), pay("3", "5,000"), pay("4", "오천")]);
+    const d = collectDiff(before(), a);
+    expect(d.payments).toMatchObject({ added: 2, addedAmount: 5000, addedUnknown: 1 });
+    expect(d.payments!.top.map((x) => x.amount)).toEqual([5000]);
+    expect(renderCollectDiff(d, "")).toContain("모름 1건");
+  });
   it("그 밖 자료는 줄 수만, 같으면 달라진 것이 없다", () => {
     expect(collectDiff(before(), before()).none).toBe(true);
     expect(renderCollectDiff(collectDiff(before(), before()), "")).toContain("달라진 것이 없습니다");

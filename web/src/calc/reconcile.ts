@@ -22,7 +22,7 @@ function readRequests(rows: RawRow[], projects: ProjRef[] = []): Req[] {
   const out: Req[] = [];
   for (const r of rows) {
     const amount = parseLooseAmount(r.금액);
-    if (amount === null) continue; // 금액 못 읽는 요청은 projects.ts unreadablePayments 에서 보여 줌
+    if (amount === null) continue; // 금액 못 읽는 요청은 금액으로 잇지 않음: 남은 예산은 모름(budget.ts), 금요일 출금 화면엔 「금액 모름」 줄(report/fromCalc.ts unreadRequests)
     const pp = payProject(r, projects);
     const q: Req = { payId: payIdOf(r), partner: str(r.파트너), amount, date: payDue(r), projectCode: pp.code };
     const reg = payReg(r);

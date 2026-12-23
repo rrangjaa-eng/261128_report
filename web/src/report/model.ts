@@ -173,7 +173,7 @@ export interface Account { id: string; bank: string; name: string; balance: Won 
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */
 export interface ClientRow { id: string; client: string; sales: Won; purchases: Won; ar: Won; arLate: Won; ap: Won; nextIn: { date: string; amount: Won } | null; avgDays: number | null }
 /** 지급 요청 한 줄(지급 요청 탭). 승인 전 요청만 앞으로 나갈 출금이다. */
-export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; amount: Won; state: "승인 전" | "승인 끝남"; approval: string; due: string | null; inPlan: boolean }
+export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; /** 못 읽으면 null(모름) */ amount: Won | null; state: "승인 전" | "승인 끝남"; approval: string; due: string | null; inPlan: boolean }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }
 /** 근거 전표 한 줄(위하고 분개장). 본인 화면에서 숫자 아래 펼쳐 본다. */
 export interface EvidenceLine { date: string; no: string; account: string; client: string; memo: string; amount: Won }
@@ -188,6 +188,8 @@ export interface PaymentRequest {
   id: string; date: string; requester: string; client: string; amount: Won; reason: string;
   project: { code: string; name: string } | null; item: string; detail: string;
 }
+/** 금액을 읽지 못한 승인 전 지급 요청(이번 금요일 몫). 합계·잔액에 넣지 않고 「금액 모름」으로 보인다(사용자 카드 Q3 2026-12-23). raw: 인트라넷 금액 칸 원문. */
+export type UnreadRequest = Omit<PaymentRequest, "amount"> & { raw: string };
 
 export interface ReportModel {
   company: string;
@@ -240,6 +242,8 @@ export interface ReportModel {
   /** 지급 요청 한눈에: 승인 전 전부 + 최근 90일에 등록된 승인 끝난 요청. */
   requests?: RequestRow[];
   costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
+  /** 금액을 못 읽은 승인 전 지급 요청(이번 금요일 몫): 합계에서 빼고 「금액 모름 N건」. */
+  unreadRequests: UnreadRequest[];
   unplannedRequests: PaymentRequest[];  // 자금계획에 없는 지급 요청: 본인이 체크한 것만 금요일 출금에 더한다
   evidence: Record<string, EvidenceLine[]>; // 항목(ref) → 근거 전표 줄. 줄 합 = 그 숫자
   /** 부서별 손익(팀 수익). 없으면 빈 목록. */

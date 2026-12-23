@@ -92,3 +92,10 @@ export const signedPctPt = (p: Amount, digits = 1, empty = "–"): string => {
 };
 /** 부호 붙은 비율 차이(0.012 → 「+1.2%」). */
 export const signedPct = (r: Amount, digits = 1, empty = "–"): string => (ok(r) ? signedPctPt(r * 100, digits) : empty);
+
+/** 합계 글자: 읽은 금액만 더하고, 못 읽은 값(null)은 「모름 N건」으로 붙인다(0으로 세지 않음, 사용자 카드 Q3 2026-12-23). */
+export const sumWithUnknown = (vals: readonly (number | null)[], fmt: (n: number) => string = (n) => amt(n)): string => {
+  const known = vals.filter((v): v is number => v !== null && Number.isFinite(v));
+  const unknown = vals.length - known.length;
+  return fmt(known.reduce((a, v) => a + v, 0)) + (unknown ? ` · 모름 ${cnt(unknown)}건` : "");
+};
