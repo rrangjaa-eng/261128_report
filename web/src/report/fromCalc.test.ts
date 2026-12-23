@@ -510,5 +510,6 @@ describe("달마다 자금: 이번 달은 기준일까지(전수 조사 R2, 2026
     const oct = m.yearMonths.find((f) => f.month === "2026-10")!, nov = m.yearMonths.find((f) => f.month === "2026-11")!;
     expect(oct.end + nov.in - nov.out - (nov.deposit ?? 0)).toBe(nov.end);
     expect(nov.end).toBe(800);
+    expect(nov.in).toBe(0);   // 기준일(11/20) 뒤 11/28 미리 넣은 입금은 이번 달 입금에 넣지 않는다
   });
 });
