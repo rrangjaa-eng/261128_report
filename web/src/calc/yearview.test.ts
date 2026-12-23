@@ -202,3 +202,15 @@ describe("조각의 해·기수: 확장과 화면이 한 규칙", () => {
     expect(Object.keys(r.save.wehago_journal_prev)).toEqual(["old"]);
   });
 });
+
+describe("분개장 조각은 기간으로 고른다(전수 조사 A1, 2026-12-23)", () => {
+  const k = (s: string, e: string) => `start_date=${s}&end_date=${e}&gisu=2`;
+  const pick = (parts: Record<string, ReturnType<typeof part>>) => Object.keys(yearView({ ...base(), wehago_journal: { label: "위하고 분개장", parts } }, "20261223").captures.wehago_journal!.parts);
+  it("평소에 한 달만 조회해 늦게 받은 조각이 있어도 1월 1일부터 받은 조각을 그해 장부로 쓴다", () => {
+    expect(pick({ [k("20260101", "20261231")]: part("2026-12-02T00:00:00Z", j26), [k("20261201", "20261231")]: part("2026-12-23T00:00:00Z", [j26[4], j26[5]]) })).toEqual([k("20260101", "20261231")]);
+  });
+  it("1월 1일부터인 조각끼리는 더 늦은 날까지 담긴 것(끝 날과 받은 날 중 이른 날)", () => {
+    expect(pick({ [k("20260101", "20261223")]: part("2026-12-20T00:00:00Z", j26), [k("20260101", "20260331")]: part("2026-12-23T00:00:00Z", [j26[0], j26[1]]) })).toEqual([k("20260101", "20261223")]);
+    expect(pick({ [k("20260101", "20261231")]: part("2026-12-02T00:00:00Z", j26), [k("20260101", "20261231") + "&x=1"]: part("2026-12-23T00:00:00Z", j26) })).toEqual([k("20260101", "20261231") + "&x=1"]);
+  });
+});

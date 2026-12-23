@@ -5,7 +5,7 @@ import type { Captures } from "../localstore";
 import { dataParts, type Part } from "../profile";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
-import { dedupeAcrossParts, planRowKey, rowKey } from "./parts";
+import { dedupeAcrossParts, planRowKey, rowKey, loanRowKey } from "./parts";
 import { yearListRows } from "./yearLists";
 import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
@@ -189,7 +189,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
     cardRows: cardBad ? null : cardAll, ...(cardBad ? { cardNotCompany: true } : {}),
     fixedAssets: fixedAssetsOf(entries(c, "wehago_fixed_assets")),
-    planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
+    planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", loanRowKey),
     openingAllRows: once("wehago_opening", openingKey),
     openingTrades: openingTradesOf(entries(c, "wehago_opening_trade")),
     prevOpening: prevOpeningOf(c),
