@@ -5,7 +5,7 @@ import type { Captures } from "../localstore";
 import { dataParts, type Part } from "../profile";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
-import { dedupeAcrossParts, planRowKey, rowKey, loanRowKey } from "./parts";
+import { dedupeAcrossParts, planRowKey, rowKey } from "./parts";
 import { yearListRows } from "./yearLists";
 import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
@@ -189,7 +189,8 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
     cardRows: cardBad ? null : cardAll, ...(cardBad ? { cardNotCompany: true } : {}),
     fixedAssets: fixedAssetsOf(entries(c, "wehago_fixed_assets")),
-    planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", loanRowKey),
+    // 차입금현황은 받을 때의 목록이라 가장 늦게 받은 조각 하나만(시산표처럼, 옛 조각에만 남은 갚은 차입금은 세지 않음. 전수 조사 A2).
+    planRows: once("wehago_plan_detail", planRowKey), loanRows: (latest(dataParts(c.wehago_loans) as [string, Part][])?.[1].rows as RawRow[] | undefined) ?? [],
     openingAllRows: once("wehago_opening", openingKey),
     openingTrades: openingTradesOf(entries(c, "wehago_opening_trade")),
     prevOpening: prevOpeningOf(c),

@@ -2,7 +2,7 @@ import { cnt } from "../../web/src/calc/money.ts";
 import { parseAmount } from "../../server/amount.mjs";
 import { normDate } from "../../server/ymd.mjs";
 import { listNo } from "../../web/src/calc/listgaps.ts";
-import { journalPartYear, trialPartYear, openingPartGisu } from "../../web/src/calc/yearview.ts";
+import { journalPartYear, trialPartYear, openingPartGisu, betterJournalPart } from "../../web/src/calc/yearview.ts";
 import { CARD_BOOKED, CARD_NOT_BOOKED, CARD_TRADE, cardStateOf } from "../../web/src/calc/recurring.ts";
 // 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
 export { listNo };
@@ -546,10 +546,10 @@ const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] 
 /** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
 export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
 
-/** 보관한 작년 분개장 중 그해(year) 조각. 없으면 null. */
+/** 보관한 작년 분개장 중 그해(year) 조각. 여럿이면 화면 계산과 같은 규칙(betterJournalPart: 줄 있음·1월 1일부터·더 늦은 날까지·늦게 받음). 없으면 null. */
 export function storedPrevJournal(all, year) {
-  const hit = Object.entries(all.wehago_journal_prev?.parts || {}).filter(([k, p]) => journalYearOf(k, p) === year).map(([, p]) => p);
-  return hit.sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
+  const hit = Object.entries(all.wehago_journal_prev?.parts || {}).filter(([k, p]) => journalYearOf(k, p) === year).map(([key, part]) => ({ key, part }));
+  return hit.reduce((m, e) => (!m || betterJournalPart(e, m, String(year)) ? e : m), null)?.part || null;
 }
 
 /** 저장할 것 → { save: replaceSources 에 넘길 것(작년 자리로 옮긴 것 포함), changed: 올해 자리의 해가 바뀌었는지 }. all = 지금 저장소. */

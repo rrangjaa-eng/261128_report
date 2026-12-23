@@ -450,7 +450,7 @@ async function showOverview(extensionOk = true) {
   }
   const all = mergeCaptures(fromExt, uploads);
   lastAll = all;
-  summaries = profile(all);
+  summaries = profile(bookJournal(all));   // 분개장 받은 때·줄 수는 계산에 쓰는 그해 조각으로(전수 조사 A1)
   await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
   await recalc("data");
@@ -460,10 +460,18 @@ async function showOverview(extensionOk = true) {
 }
 
 let lastAll: Captures | null = null;
+/** 분개장만 계산이 쓰는 그해 조각으로 바꾼 사본(yearView 가 고른 것, betterJournalPart). 받은 때·엑셀 「계산에 씀」·수집 전후·고친 전표가 계산과 같은 조각을 보게(전수 조사 A1 리뷰). */
+function bookJournal(c: Captures): Captures {
+  const j = yearView(c, todaySeoul()).captures.wehago_journal;
+  const out: Captures = { ...c };
+  if (j) out.wehago_journal = j; else delete out.wehago_journal;
+  return out;
+}
 /** 올린 엑셀 분개장을 계산에 쓴 달(확장 것보다 늦게 받은 달만, 사용자 카드 2026-12-11). */
 function excelNotes(c: Captures | null): Record<string, string> {
   if (!c) return {};
-  const { months, issues } = journalWithExcel(c.wehago_journal, c.upload_journal);
+  const b = bookJournal(c);
+  const { months, issues } = journalWithExcel(b.wehago_journal, b.upload_journal);
   const notes = [...issues];
   if (months.length) notes.push(`계산에 씀: ${months.map(m => `${m.slice(0, 4)}년 ${+m.slice(4)}월`).join(", ")}`);
   return notes.length ? { upload_journal: notes.join(" · ") } : {};
@@ -626,9 +634,9 @@ async function watchRun(idleSkip = false) {
       if (sawRunning && failsBefore) showNewProblems(failsBefore);
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
       if (sawRunning && beforeCollect && lastAll) {
-        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
+        const last = { at: new Date().toISOString(), diff: collectDiff(bookJournal(beforeCollect), bookJournal(lastAll)) };
         // 고친·지운 전표 → 업무일지 하루 흐름(사용자 2026-12-09). 분개장을 받은 때만 견준다.
-        const jr = (c: Captures) => Object.values(c.wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);
+        const jr = (c: Captures) => Object.values(bookJournal(c).wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);
         const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
         if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
         beforeCollect = null;

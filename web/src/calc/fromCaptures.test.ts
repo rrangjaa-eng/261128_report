@@ -227,6 +227,10 @@ describe("차입금 조각 합치기: 차입금 하나 = 거래처·차입 번�
     const c = { wehago_loans: { label: "위하고 차입금현황", parts: { "gisu=2": { at: "2026-12-01T00:00:00Z", rows: [loan(500)] }, "gisu=3": { at: "2027-01-05T00:00:00Z", rows: [loan(400)] } } } } as unknown as Captures;
     expect(inputsFromCaptures(c).loanRows!.map((r) => r.mn_janac)).toEqual([400]);
   });
+  it("차입금현황은 그때 찍은 목록이라 가장 늦게 받은 조각 하나만: 옛 조각에만 있는(이미 갚은) 차입금은 세지 않는다", () => {
+    const c = { wehago_loans: { label: "위하고 차입금현황", parts: { "gisu=2": { at: "2026-12-01T00:00:00Z", rows: [loan(500), { ...loan(90), no_loan: "009" }] }, "gisu=3": { at: "2027-01-05T00:00:00Z", rows: [loan(400)] } } } } as unknown as Captures;
+    expect(inputsFromCaptures(c).loanRows!.map((r) => r.mn_janac)).toEqual([400]);
+  });
   it("한 조각 안의 다른 차입금은 글자가 같아도 그대로 둔다", () => {
     const c = { wehago_loans: { label: "위하고 차입금현황", parts: { "gisu=2": { at: "2026-12-01T00:00:00Z", rows: [loan(500), { ...loan(500), no_loan: "002" }] } } } } as unknown as Captures;
     expect(inputsFromCaptures(c).loanRows).toHaveLength(2);

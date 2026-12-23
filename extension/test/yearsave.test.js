@@ -45,6 +45,10 @@ describe("작년 분개장을 새로 받을 때", () => {
     expect(storedPrevJournal(all, 2026).at).toBe("b");
     expect(storedPrevJournal(all, 2024)).toBe(null);
   });
+  it("같은 해 조각이 여럿이면 화면 계산과 같은 규칙: 늦게 받은 한 달 조각보다 1월 1일부터인 조각(전수 조사 A1)", () => {
+    const all = { wehago_journal_prev: { parts: { [jk(2026, 2)]: part("2026-12-02T00:00:00Z"), "start_date=20261201&end_date=20261231&gisu=2": part("2026-12-23T00:00:00Z") } } };
+    expect(storedPrevJournal(all, 2026).at).toBe("2026-12-02T00:00:00Z");
+  });
 });
 
 describe("시산표: 새해 기준일로 바꿀 때", () => {

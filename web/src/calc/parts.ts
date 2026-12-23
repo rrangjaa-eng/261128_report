@@ -41,9 +41,6 @@ export const paymentKey = (r: RawRow) => { const k = payReqKey(r); return !k ? r
 /** 지급 요청 한 목록 안(쪽끼리) 겹친 줄: 고유번호에 번호 밖 모든 칸을 더한 것. 목록이 밀려 같은 줄이 두 쪽에 걸리면 번호만 다르다 → 한 줄.
  *  같은 quo_num 인데 내용(승인 상태 등)이 다른 줄은 여기서 지우지 않고 payreq.ts sameQuoRows 한 곳이 사용자 규칙(2026-12-23)으로 가린다. */
 export const paymentPageKey = (r: RawRow) => { if (!str(r.quo_num)) return paymentKey(r); const { 번호: _no, ...rest } = r; return `${payReqKey(r)}|${rowKey(rest)}`; };
-/** 위하고 차입금현황 한 줄 = 차입금 하나: 거래처·차입 번호·차입일(전수 조사 A2, 2026-12-23). 잔액은 받을 때마다 바뀌므로 열쇠에 넣지 않는다(기수가 바뀌어 두 조각에 같은 차입금이 있으면 늦게 받은 줄 하나).
- *  셋 중 하나라도 없으면 줄 전체. */
-export const loanRowKey = (r: RawRow) => (str(r.cd_trade) && str(r.no_loan) && str(r.da_floan) ? `loan:${str(r.cd_trade)}|${str(r.no_loan)}|${str(r.da_floan)}` : rowKey(r));
 /** 인트라넷 프로젝트: pro_num(인트라넷 고유번호). 없으면 줄 전체. */
 export const projectKey = (r: RawRow) => (str(r.pro_num) ? `pro:${str(r.pro_num)}` : rowKey(r));
 /** 다른 해로 받은 인트라넷 목록이 기준(올해) 목록과 같은 줄뿐인지(인트라넷이 그 해 대신 올해 목록을 돌려준 것): 합계 줄을 빼고 고유번호(프로젝트 pro_num, 지급요청 quo_num, 빈 것은 보지 않음)가 모두 기준 목록에 있으면 같다. 빈 목록은 같지 않다.

@@ -84,19 +84,22 @@ const openingYear = (e: Entry, gy: Map<string, string>) => {
 const isReal = (e: Entry | null) => !!e && e.part.rows.some((r) => (parseAmount((r as RawRow).mn_amt) ?? 0) !== 0);
 const capture = (label: string, es: Entry[]) => ({ label, parts: Object.fromEntries(es.map((e) => [e.key, e.part])) });
 
-/** 분개장 조각이 담은 기간: 1월 1일부터인가, 어느 날까지인가(조회 끝 날과 받은 날 중 이른 날). 열쇠에 기간이 없는 예전 조각은 1월 1일부터·받은 날까지로 본다. */
-function journalSpan(e: Entry, y: string): { fromJan1: boolean; through: string } {
+/** 분개장 조각이 담은 기간: 줄이 있나, 1월 1일부터인가, 어느 날까지인가(조회 끝 날과 받은 날 중 이른 날). 열쇠에 기간이 없는 예전 조각은 1월 1일부터·받은 날까지로 본다. */
+type JPart = { key: string; part: { at?: string; rows: unknown[] } };
+function journalSpan(e: JPart, y: string): { lines: boolean; fromJan1: boolean; through: string } {
   const from = normDate(param(e.key, "start_date") ?? param(e.key, "dt_from")), to = normDate(param(e.key, "end_date") ?? param(e.key, "dt_to"));
-  const got = seoulYmd(e.part.at);
-  return { fromJan1: !from || from <= `${y}0101`, through: to && to < got ? to : got };
+  const got = e.part.at && !Number.isNaN(Date.parse(e.part.at)) ? seoulYmd(e.part.at) : "";
+  return { lines: e.part.rows.length > 0, fromJan1: !from || from <= `${y}0101`, through: to && (!got || to < got) ? to : got };
 }
-/** 같은 해 분개장 조각 a 가 b 보다 나은가(전수 조사 A1, 2026-12-23): 평소 위하고에서 한 달만 조회해도 그 조각이 받아진다.
- *  가장 늦게 받은 것만 고르면 그 한 달이 그해 장부 전체가 되므로 ① 1월 1일부터 ② 더 늦은 날까지 담은 것 ③ 늦게 받은 것 차례로 고른다. */
-function journalBetter(a: Entry, b: Entry, y: string): boolean {
+/** 같은 해(y) 분개장 조각 a 가 b 보다 그해 장부로 나은가(전수 조사 A1, 2026-12-23). 화면(yearView)과 확장(보관한 작년 분개장 고르기)이 이 하나를 쓴다.
+ *  평소 위하고에서 한 달만 조회해도 조각이 받아지므로 가장 늦게 받은 것만 고르면 그 한 달이 그해 장부가 된다.
+ *  ① 줄이 있는 것(새해 「지금 모으기」의 빈 조각이 이기지 않게) ② 1월 1일부터 ③ 더 늦은 날까지 담은 것 ④ 늦게 받은 것. */
+export function betterJournalPart(a: JPart, b: JPart, y: string): boolean {
   const x = journalSpan(a, y), z = journalSpan(b, y);
+  if (x.lines !== z.lines) return x.lines;
   if (x.fromJan1 !== z.fromJan1) return x.fromJan1;
   if (x.through !== z.through) return x.through > z.through;
-  return a.part.at > b.part.at;
+  return String(a.part.at ?? "") > String(b.part.at ?? "");
 }
 
 /** 모은 자료 → 계산할 해 기준으로 가른 사본과 그 해 정보. today = YYYYMMDD(서울). 같은 자료·같은 날이면 같은 결과 객체(다시 계산 안 함). */
@@ -110,13 +113,13 @@ export function yearView(c: Captures, today: string): { captures: Captures; book
 }
 function yearViewOnce(c: Captures, today: string): { captures: Captures; book: BookYear } {
   const todayYear = today.slice(0, 4), gy = gisuYears(c);
-  // 분개장: 두 이름의 조각을 해별로 모아 해마다 그해 장부를 가장 많이 담은 조각 하나(journalBetter).
+  // 분개장: 두 이름의 조각을 해별로 모아 해마다 그해 장부를 가장 많이 담은 조각 하나(betterJournalPart).
   const jByYear = new Map<string, Entry>();
   for (const e of [...entriesOf(c, J), ...entriesOf(c, JP)]) {
     const y = journalPartYear(e.key, e.part);
     if (!y) continue;
     const o = jByYear.get(y);
-    if (!o || journalBetter(e, o, y)) jByYear.set(y, e);
+    if (!o || betterJournalPart(e, o, y)) jByYear.set(y, e);
   }
   const hasLines = (y: string) => !!jByYear.get(y)?.part.rows.some((r) => { const d = normDate((r as RawRow).da_date); return !!d && d <= today; });
   const prevOfToday = String(+todayYear - 1);

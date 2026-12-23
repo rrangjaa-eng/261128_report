@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { yearView, carryForward } from "./yearview";
+import { yearView, carryForward, betterJournalPart } from "./yearview";
 import type { Captures } from "../localstore";
 
 // 분개장 원문 한 줄(위하고 칸 이름).
@@ -212,5 +212,18 @@ describe("분개장 조각은 기간으로 고른다(전수 조사 A1, 2026-12-2
   it("1월 1일부터인 조각끼리는 더 늦은 날까지 담긴 것(끝 날과 받은 날 중 이른 날)", () => {
     expect(pick({ [k("20260101", "20261223")]: part("2026-12-20T00:00:00Z", j26), [k("20260101", "20260331")]: part("2026-12-23T00:00:00Z", [j26[0], j26[1]]) })).toEqual([k("20260101", "20261223")]);
     expect(pick({ [k("20260101", "20261231")]: part("2026-12-02T00:00:00Z", j26), [k("20260101", "20261231") + "&x=1"]: part("2026-12-23T00:00:00Z", j26) })).toEqual([k("20260101", "20261231") + "&x=1"]);
+  });
+});
+
+describe("betterJournalPart: 확장과 화면이 한 규칙(전수 조사 A1 리뷰)", () => {
+  const e = (key: string, at: string, rows: unknown[]) => ({ key, part: part(at, rows) });
+  it("줄이 없는 1월 1일부터 조각(지금 모으기로 받은 새해 빈 조각)은 줄이 있는 늦은 조각을 이기지 않는다", () => {
+    const empty = e("start_date=20270101&end_date=20271231&gisu=3", "2027-01-02T00:00:00Z", []);
+    const some = e("start_date=20270105&end_date=20270110&gisu=3", "2027-01-10T00:00:00Z", j27);
+    expect(betterJournalPart(some, empty, "2027")).toBe(true);
+    expect(betterJournalPart(empty, some, "2027")).toBe(false);
+  });
+  it("받은 때를 못 읽어도 멈추지 않는다", () => {
+    expect(() => betterJournalPart(e("start_date=20260101&end_date=20261231", "", j26), e("start_date=20260101&end_date=20261231", "x", j26), "2026")).not.toThrow();
   });
 });
