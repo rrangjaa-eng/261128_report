@@ -77,20 +77,27 @@ describe("백업에서 되살리기", () => {
 import { localExtras } from "./saved";
 import { repeats } from "../transfer/history";
 import { readBackup } from "./format";
-it("수동 백업 파일을 빈 브라우저에 복원하면 수정 시각과 이체 중복 경고가 남는다", async () => {
+import { mergeSaved, type SavedValues } from "./saved";
+import { restoreSettings } from "./settings";
+import { trackedBackend, type SavedAt } from "./savedAt";
+import { mergeStamped } from "../../../server/value-sync.mjs";
+import type { Backend } from "../localstore";
+it("수동 백업 파일을 빈 브라우저에 복원하면 값은 복원한 시각으로, 이체 중복 경고는 그대로 남는다", async () => {
   const backend = memoryBackend();
   const ask: Ask = async () => ({ ok: true, value: { ok: true, captures: ext } });
   const at = now.toISOString(), item = { sig: "s", tradeName: "예시", amount: 1 };
   const savedAt = { "s:minCash": { at } };
+  await backend.set("minCash", 1);
   await backend.set("savedAt", savedAt);
   await backend.set("transferLog", [{ madeAt: at, payDate: "20261130", file: "예시", items: [item] }]);
-  const file = await collectBackup({ backend, now, ask, store: makeStore(backend), settings: { minCash: 1 } });
+  const file = await collectBackup({ backend, now, ask, store: makeStore(backend) });
   const read = readBackup(JSON.stringify(file));
   if (!read.ok) throw Error(read.error);
   const dest = memoryBackend();
-  await restoreBackup(read.backup, { ask, store: makeStore(dest), backend: dest });
+  const restoredAt = new Date("2026-12-20T00:00:00Z");
+  await restoreBackup(read.backup, { ask, store: makeStore(dest), backend: dest, now: () => restoredAt, settings: { restore: async (v) => { await restoreSettings(dest, v); } } });
   const restored = await localExtras(dest);
-  expect(restored.savedAt).toEqual(savedAt);
+  expect(restored.savedAt).toEqual({ "s:minCash": { at: restoredAt.toISOString() } });
   const pick = { ...item, id: "s", key: "s", date: "20261130", tradeCode: "x", itemName: "예시" };
   const line = { picks: [pick], bank: "", bankName: "", number: "", holder: "", amount: 1, tradeCode: "x", tradeName: "예시", key: "x" };
   expect(repeats(restored.transferLog, [line], at)).toHaveLength(1);
@@ -132,4 +139,77 @@ it("올린 자료에 알 수 없는 임시 항목이 있으면 백업을 보류�
   await store.replaceAll({ temp: { label: "임시", parts: {} } });
   const ask: Ask = async () => ({ ok: true, value: { ok: true, captures: ext } });
   await expect(collectBackup({ backend, ask, store, now })).rejects.toThrow("올린 자료");
+});
+
+// 2026-12-23: 복원한 값에 백업의 옛 시각이 찍혀, 클라우드의 더 늦은 값이 이겨 복원 전 값으로 조용히 돌아갔다.
+describe("복원한 값은 복원한 순간에 바꾼 값이다", () => {
+  const T1 = "2026-12-01T00:00:00.000Z", T2 = "2026-12-10T00:00:00.000Z", T3 = "2026-12-20T00:00:00.000Z";
+  const edit = (value: number) => ({ kind: "pay", key: "k", field: "amount", orig: 1, value, at: T1 });
+  const ask: Ask = async () => ({ ok: true, value: { ok: true } });
+  const cloud = (settings: Record<string, unknown>, savedAt: SavedAt, more: Partial<SavedValues> = {}): SavedValues => ({ madeAt: T2, settings, checkFixes: {}, reportEdits: {}, savedAt, ...more });
+  const restore = async (disk: Backend, more: Partial<Parameters<typeof makeBackup>[0]>) => {
+    const now = () => new Date(T3), backend = trackedBackend(disk, now);
+    const set = (key: string) => ({ restore: async (v: unknown) => { await backend.set(key, v); } });
+    await restoreBackup(makeBackup({ extension: {}, uploads: up, now: new Date(T1), ...more }), {
+      ask, store: makeStore(backend), backend, now, edits: set("reportEdits"), fixes: set("checkFixes"),
+      settings: { restore: async (v) => { await restoreSettings(backend, v); } },
+    });
+  };
+
+  it("설정·점검·보고 수정값 모두 클라우드의 옛 값에 지지 않는다", async () => {
+    const disk = memoryBackend();
+    const paths = ["s:minCash", "s:teamTargets/a", "f:seen/x", "e:edit"];
+    const stamps = (at: string) => Object.fromEntries(paths.map((p) => [p, { at }]));
+    const newer = cloud({ minCash: 200, teamTargets: { a: 20 } }, stamps(T2), { checkFixes: { seen: { x: { at: T2 } } }, reportEdits: { edit: edit(20) } });
+    await mergeSaved(disk, newer);
+    await restore(disk, { settings: { minCash: 100, teamTargets: { a: 10 } }, checkFixes: { seen: { x: { at: T1 } } }, reportEdits: { edit: edit(10) }, savedAt: stamps(T1) });
+    await mergeSaved(disk, newer);
+    expect(await disk.get("minCash")).toBe(100);
+    expect(await disk.get("teamTargets")).toEqual({ a: 10 });
+    expect(await disk.get("checkFixes")).toMatchObject({ seen: { x: { at: T1 } } });
+    expect(await disk.get("reportEdits")).toEqual({ edit: edit(10) });
+    // 서버가 합칠 때도 같은 판정이어야 한다.
+    const sent = { settings: { minCash: await disk.get("minCash") }, checkFixes: {}, reportEdits: {}, savedAt: (await localExtras(disk)).savedAt };
+    expect(mergeStamped(sent, newer).settings.minCash).toBe(100);
+  });
+
+  it("이 브라우저 값과 같은 값을 복원해도 다른 기기의 더 늦은 값에 지지 않는다", async () => {
+    const disk = memoryBackend();
+    await mergeSaved(disk, cloud({ minCash: 100 }, { "s:minCash": { at: T1 } }));
+    await restore(disk, { settings: { minCash: 100 }, savedAt: { "s:minCash": { at: T1 } } });
+    await mergeSaved(disk, cloud({ minCash: 200 }, { "s:minCash": { at: T2 } }));
+    expect(await disk.get("minCash")).toBe(100);
+  });
+
+  it("시각이 없는 옛 백업도 복원한 값이 남는다", async () => {
+    const disk = memoryBackend();
+    await mergeSaved(disk, cloud({ minCash: 100 }, { "s:minCash": { at: T1 } }));
+    await restore(disk, { settings: { minCash: 100 } });
+    await mergeSaved(disk, cloud({ minCash: 200 }, { "s:minCash": { at: T2 } }));
+    expect(await disk.get("minCash")).toBe(100);
+  });
+
+  it("백업 때 지워져 있던 칸은 복원 뒤 되살아나지 않는다", async () => {
+    const disk = memoryBackend();
+    await restore(disk, { settings: { teamTargets: { a: 10 } }, savedAt: { "s:teamTargets/a": { at: T1 }, "s:teamTargets/b": { at: T1, del: true } } });
+    await mergeSaved(disk, cloud({ teamTargets: { a: 20, b: 30 } }, { "s:teamTargets/a": { at: T2 }, "s:teamTargets/b": { at: T2 } }));
+    expect(await disk.get("teamTargets")).toEqual({ a: 10 });
+  });
+
+  it("백업에 없는 설정은 값도 시각도 그대로 둔다", async () => {
+    const disk = memoryBackend();
+    await mergeSaved(disk, cloud({ minCash: 200 }, { "s:minCash": { at: T2 } }));
+    await restore(disk, { settings: { teamTargets: { a: 10 } }, savedAt: { "s:minCash": { at: T1, del: true }, "s:teamTargets/a": { at: T1 } } });
+    expect(await disk.get("minCash")).toBe(200);
+    expect((await localExtras(disk)).savedAt["s:minCash"]).toEqual({ at: T2 });
+  });
+
+  it("금요일 출금 체크도 건별로 복원한 시각을 남긴다", async () => {
+    const disk = memoryBackend(), day = "20261211", at = (t: string) => ({ [`s:payoutChecks/${day}`]: { at: t }, [`p:${day}/off/A`]: { at: t } });
+    const newer = cloud({}, { [`s:payoutChecks/${day}`]: { at: T2, del: true }, [`p:${day}/off/A`]: { at: T2, del: true } });
+    await mergeSaved(disk, newer);
+    await restore(disk, { settings: { payoutChecks: { [day]: { off: ["A"], add: [] } } }, savedAt: at(T1) });
+    await mergeSaved(disk, newer);
+    expect(await disk.get("payoutChecks")).toEqual({ [day]: { off: ["A"], add: [] } });
+  });
 });
