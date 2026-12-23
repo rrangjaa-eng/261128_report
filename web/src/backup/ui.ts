@@ -2,7 +2,9 @@
 import { changeStored, makeStore, type Backend } from "../localstore";
 import { readBackupSnapshot } from "./snapshot";
 import { goodCaptures, makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
-import { readSavedAt, SAVED_AT_KEY } from "./savedAt";
+import { readSavedAt, restoredStamps, SAVED_AT_KEY, TRACKED_KEYS } from "./savedAt";
+import { FIXES_KEY, readFixes } from "../calc/fixes";
+import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
 import { describePoint, fetchPoints, type MergeResult } from "./saved";
 import { cnt } from "../calc/money";
@@ -50,7 +52,7 @@ async function restoreCaptures(b: Backup, d: { ask: Ask; store: Store }): Promis
   return { extension: "restored" };
 }
 
-type RestoreDeps = { ask: Ask; store: Store; backend?: Backend;
+type RestoreDeps = { ask: Ask; store: Store; backend?: Backend; now?: () => Date;
   edits?: { restore(v: unknown): Promise<void> }; fixes?: { restore(v: unknown): Promise<void> }; settings?: { restore(v: unknown): Promise<void> } };
 
 export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreResult> {
@@ -58,15 +60,17 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
   if (b.reportEdits) await d.edits?.restore(b.reportEdits);
   if (b.checkFixes) await d.fixes?.restore(b.checkFixes);
   if (b.settings) await d.settings?.restore(b.settings);
-  // 이체 기록은 기존 경고를 잃지 않게 합치고, 백업에 없는 칸의 시각은 유지한다.
-  if (d.backend && (b.transferLog?.length || b.savedAt)) {
-    await changeStored(d.backend, [TRANSFER_KEY, SAVED_AT_KEY], old => {
+  // 이체 기록은 기존 경고를 잃지 않게 합치고, 복원한 칸에는 복원한 시각을 적는다.
+  if (d.backend) {
+    const at = (d.now?.() ?? new Date()).toISOString();
+    const value = (k: string) => k === FIXES_KEY ? b.checkFixes && readFixes(b.checkFixes) : k === EDITS_KEY ? b.reportEdits && readEdits(b.reportEdits) : b.settings?.[k];
+    await changeStored(d.backend, [TRANSFER_KEY, SAVED_AT_KEY, ...TRACKED_KEYS], old => {
       const next = new Map<string, unknown>();
       if (b.transferLog?.length) {
         const { merged, added } = mergeLogs(readLogs(old.get(TRANSFER_KEY)), b.transferLog);
         if (added) next.set(TRANSFER_KEY, merged);
       }
-      if (b.savedAt) next.set(SAVED_AT_KEY, { ...readSavedAt(old.get(SAVED_AT_KEY)), ...b.savedAt });
+      next.set(SAVED_AT_KEY, restoredStamps(readSavedAt(old.get(SAVED_AT_KEY)), k => old.get(k), { value, savedAt: b.savedAt }, at));
       return next;
     });
   }

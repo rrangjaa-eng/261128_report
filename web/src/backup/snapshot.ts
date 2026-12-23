@@ -3,12 +3,12 @@ import { changeStored, UPLOADS, type Backend } from "../localstore";
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { TRANSFER_KEY, readLogs } from "../transfer/history";
-import { SAVED_AT_KEY, readSavedAt } from "./savedAt";
-import { SETTINGS_KEYS, settingsFrom } from "./settings";
+import { SAVED_AT_KEY, TRACKED_KEYS, readSavedAt } from "./savedAt";
+import { settingsFrom } from "./settings";
 import { goodCaptures } from "./format";
 import { KINDS } from "../upload/parse";
 
-export const BACKUP_KEYS = [UPLOADS, EDITS_KEY, FIXES_KEY, TRANSFER_KEY, SAVED_AT_KEY, ...Object.keys(SETTINGS_KEYS)];
+export const BACKUP_KEYS = [UPLOADS, TRANSFER_KEY, SAVED_AT_KEY, ...TRACKED_KEYS];
 
 export async function readBackupSnapshot(backend: Backend) {
   let values!: Map<string, unknown>;

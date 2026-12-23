@@ -540,7 +540,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 팀 목표를 바꾸면 결산이 올해 전망을 다시 세는데, 이 칸은 그 전에 다시 계산했다: 지금 전망과 다르면 true. */
     outlookStale() { return JSON.stringify(outlooks()) !== usedOutlook; },
     /** 백업·클라우드에서 되살릴 때. */
-    async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; payKeysDone = false; await backend.set(FIXES_KEY, fixes).catch(failed("점검에서 직접 정한 것을 저장하지 못했습니다")); if (loaded) rebuild(); },
+    // 저장하지 못하면 실패를 넘긴다: 복원이 거기서 멈추고, 저장 안 된 값을 되살렸다고 알리지 않게.
+    async restoreFixes(v: unknown) { const next = readFixes(v); await backend.set(FIXES_KEY, next); fixes = next; fixesLoaded = true; payKeysDone = false; if (loaded) rebuild(); },
     async show(captures: Captures) {
       all = captures;
       if (!loaded) {
