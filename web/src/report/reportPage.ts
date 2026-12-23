@@ -571,9 +571,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */
   async function saveEdits(next: Edits, toLog = true, replace = false) {
     // 다른 탭이 그 사이 저장한 줄을 지우지 않게 저장소 값을 다시 읽어 이 탭에서 바뀐 줄만 반영한다(클라우드 되살리기는 통째로).
-    // 읽기·쓰기 실패는 updateStored 가 알리고 넘긴다 → 저장 안 된 고침은 화면·업무일지에 남기지 않는다.
+    // 고친 값의 읽기·쓰기 실패는 updateStored 가 알리고 넘긴다 → 저장 안 된 고침은 화면·업무일지에 남기지 않는다.
     const old = edits;
-    if (replace) { edits = next; await backend.set(EDITS_KEY, edits).catch(failed("보고서 고친 값을 저장하지 못했습니다")); }
+    if (replace) { await backend.set(EDITS_KEY, next); edits = next; }   // 복원: 저장하지 못하면 실패를 넘겨 복원이 멈추게
     else {
       try { edits = await updateStored(backend, EDITS_KEY, readEdits, (cur) => mergeEdits(cur, old, next)); }
       catch { return; }

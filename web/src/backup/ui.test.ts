@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { collectBackup, restoreBackup, type Ask } from "./ui";
 import { makeBackup } from "./format";
 import { makeStore, memoryBackend } from "../localstore";
@@ -204,6 +204,23 @@ describe("복원한 값은 복원한 순간에 바꾼 값이다", () => {
     expect((await localExtras(disk)).savedAt["s:minCash"]).toEqual({ at: T2 });
   });
 
+  it("백업 때 통째로 비어 있던 설정은 다른 기기의 값을 지우지 않는다", async () => {
+    const disk = memoryBackend();
+    await restore(disk, { settings: { teamTargets: { a: 10 } }, savedAt: { "s:minCash": { at: T1, del: true } } });
+    await mergeSaved(disk, cloud({ minCash: 200 }, { "s:minCash": { at: T2 } }));
+    expect(await disk.get("minCash")).toBe(200);
+  });
+
+  it("복원한 값을 저장하지 못하면 멈추고, 저장 안 된 값에 복원한 시각을 적지 않는다", async () => {
+    const disk = memoryBackend();
+    await mergeSaved(disk, cloud({ minCash: 100 }, { "s:minCash": { at: T1 } }));
+    await expect(restoreBackup(makeBackup({ extension: {}, uploads: up, now: new Date(T1), settings: { minCash: 50 }, reportEdits: { edit: edit(10) } }), {
+      ask, store: makeStore(disk), backend: disk, now: () => new Date(T3),
+      edits: { restore: async () => { throw new Error("저장 공간 부족"); } }, settings: { restore: async (v) => { await restoreSettings(disk, v); } },
+    })).rejects.toThrow("저장 공간 부족");
+    expect((await localExtras(disk)).savedAt["s:minCash"]).toEqual({ at: T1 });
+  });
+
   it("금요일 출금 체크도 건별로 복원한 시각을 남긴다", async () => {
     const disk = memoryBackend(), day = "20261211", at = (t: string) => ({ [`s:payoutChecks/${day}`]: { at: t }, [`p:${day}/off/A`]: { at: t } });
     const newer = cloud({}, { [`s:payoutChecks/${day}`]: { at: T2, del: true }, [`p:${day}/off/A`]: { at: T2, del: true } });
@@ -212,4 +229,17 @@ describe("복원한 값은 복원한 순간에 바꾼 값이다", () => {
     await mergeSaved(disk, newer);
     expect(await disk.get("payoutChecks")).toEqual({ [day]: { off: ["A"], add: [] } });
   });
+});
+
+// 저장 실패를 삼키면 「되살렸습니다」라고 알리고 저장 안 된 값에 새 시각까지 적힌다(검토 2026-12-23).
+it("화면의 복원 함수는 저장하지 못하면 알리기만 하지 않고 실패를 넘긴다", async () => {
+  const el = { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] } as unknown as HTMLElement;
+  vi.stubGlobal("addEventListener", () => {}); vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} })); vi.stubGlobal("window", { addEventListener() {} }); vi.stubGlobal("document", { addEventListener() {} });
+  const mem = memoryBackend(), broken: Backend = { ...mem, set: async () => { throw new Error("저장 공간 부족"); } };
+  const { mountOwn } = await import("../report/ownPage"), { mountReport } = await import("../report/reportPage");
+  const own = mountOwn(el, broken, () => "2026-12-23");
+  await expect(own.restoreFixes({ seen: { x: { at: "t" } } })).rejects.toThrow("저장 공간 부족");
+  const page = mountReport(el, broken, () => "2026-12-23", own);
+  await expect(page.restoreEdits({})).rejects.toThrow("저장 공간 부족");
+  vi.unstubAllGlobals();
 });

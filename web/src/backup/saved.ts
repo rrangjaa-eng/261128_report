@@ -11,7 +11,7 @@ import { FIXES_KEY, FIX_KINDS, FIX_NAMES, isFixKind, readFixes } from "../calc/f
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
-import { SAVED_AT_KEY, emptyValue, objectMode, readSavedAt, type SavedAt } from "./savedAt";
+import { SAVED_AT_KEY, TRACKED_KEYS, emptyValue, objectMode, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
 import { mergeCells, mergePayouts, payoutMembers, pickSide } from "../../../server/value-sync.mjs";
@@ -27,7 +27,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** restore: 「직접 정한 값 되살리기」. 지금 값이 있는 칸은 건드리지 않고, 없거나 지운 칸만 옛 값으로 채워 지금 시각을 찍는다. */
 export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: boolean; now?: Date } = {}): Promise<MergeResult> {
   const ra = opt.restore ? (opt.now ?? new Date()).toISOString() : undefined;
-  const keys = [SAVED_AT_KEY, FIXES_KEY, EDITS_KEY, TRANSFER_KEY, ...Object.keys(SETTINGS_KEYS)];
+  const keys = [SAVED_AT_KEY, TRANSFER_KEY, ...TRACKED_KEYS];
   const out: MergeResult = { fixes: 0, settings: [], edits: 0, transfers: 0 };
   // 비교 중 다른 탭이 추가한 지급·제출 기록을 덮지 않도록 읽기와 쓰기를 묶는다.
   await changeStored(b, keys, old => {
