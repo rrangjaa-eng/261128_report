@@ -2,6 +2,7 @@
 // 숫자에서 나오는 사실과 그래서 확인할 것만 쓴다. 판정은 올해 1월부터 기준일까지 누적으로 한다(한 달 조합은 자주 바뀜).
 // 용어는 업무 용어로 쓴다(사용자 2026-12-01: 「돈」 같은 말 대신 업무 용어). 쉬운 뜻은 설명 문장으로만 붙인다.
 // 옛 프로그램과 다른 곳: 매출채권 회수기간(최근 3달 ↔ 그 전) 문장은 뺐다 — 회수기간은 자금 화면이 따로 계산한다.
+import { lowestMonth } from "../calc/lowestMonth";
 import { ITEMS, type CashKey, type CashStatement } from "./cashstmt";
 import { cnt, pctT, signedWonT, wonT } from "../calc/money";
 
@@ -91,7 +92,7 @@ export function insights(cf: CashStatement): Insight[] {
   const dep = c["정기넣음"] + c["정기찾음"];
   if (c["정기넣음"] && Math.abs(dep) >= 1_000_000) out.push({ title: "정기예금·적금 가입·해지가 있었습니다", body: `${span} 정기예금·적금에 ${wonT(-c["정기넣음"])}을 가입하고 ${wonT(c["정기찾음"])}을 회수했습니다(순증감 ${signedWonT(dep)}).`, look: "정기예금은 현금 잔액에서 제외되지만 회사 자산입니다. 중도 해지 가능 여부(만기)를 확인해 두세요.", level: "info" });
   if (cf.months.length > 1) {
-    const low = cf.months.reduce((a, b) => (b.end < a.end ? b : a)), last = cf.months.at(-1)!;
+    const low = lowestMonth(cf.months, "end")!, last = cf.months.at(-1)!;
     out.push({ title: `월말 현금 잔액이 가장 낮았던 달은 ${low.month}월입니다`, body: `${low.month}월 말 잔액 ${wonT(low.end)}, 현재(${last.month}월 말) 잔액 ${wonT(last.end)}입니다.`, look: "행사 대금 회수 전 달에 잔액이 낮아지는지 매년 같은 시기를 비교하세요.", level: "info" });
   }
   return out;

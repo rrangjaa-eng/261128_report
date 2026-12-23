@@ -1,11 +1,11 @@
 // 「현금흐름」 부분: 현금흐름표와 풀이.
 // 순서: 한 줄 결론(건강 점검) → 까닭(세 가지 질문) → 회사 상태 판정 → 근거 표(현금흐름표·이익과 현금 맞추기·달별) → 이 표로 알 수 있는 것 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
+import { escapeHtmlValue as esc } from "../escape";
 import { ITEMS, REC, type CashStatement, type Section } from "./cashstmt";
 import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level } from "./cashread";
 import { toIso } from "../calc/util";
 import { cnt, signedWonT, wonT } from "../calc/money";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 const TAG: Record<Level, [string, string]> = { ok: ["양호", "is-in"], info: ["참고", "is-in"], warn: ["주의", "is-check"] };
 const tag = (l: Level) => `<span class="tag ${TAG[l][1]}">${TAG[l][0]}</span>`;

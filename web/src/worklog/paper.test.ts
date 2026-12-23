@@ -78,3 +78,16 @@ describe("기간 이름은 오늘이 든 기간만 「올해·이번 달」", ()
     });
   }
 });
+
+it.each(["month", "year"] as const)("처리량과 재작업은 같은 앞 기간과 비교한다 (%s)", (kind) => {
+  const entry = (id: string, date: string, amount: number) => ({
+    ...wl.entries[1]!, id, date, qty: [{ item: "전표", unit: "건", amount }], redo: { cause: "다른 담당자·부서" as const },
+  });
+  const data = { ...wl, entries: [
+    entry("a", "2098-11-15", 20), entry("b", "2098-12-15", 3), entry("c", "2099-01-15", 9),
+  ] };
+  const html = buildHtml(newReport(data, kind, "2099-01-01", "r", t), data, "2099-01-31", true);
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(text).toContain(kind === "month" ? "전표 9건 3건" : "전표 9건 23건");
+  expect(text).toContain(kind === "month" ? "다른 담당자·부서 1건 1건" : "다른 담당자·부서 1건 2건");
+});

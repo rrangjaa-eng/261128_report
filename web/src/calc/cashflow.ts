@@ -1,6 +1,7 @@
 // 자금: 시작 잔액, 4주(날짜별)·6개월(달별) 전망, 차입금 만기·세금 납부 대조.
 // 원칙(사용자 결정 2026-11-30): 4주 전망의 나갈 돈은 자금계획만. 지급 요청은 본인이 체크한 것만 더한다.
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
+import { str } from "./str";
 import { cnt, parseAmount, wonT } from "./money";
 import { tenWon, vatDueDate, whtDueDate } from "../closing/rules";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
@@ -8,11 +9,10 @@ import { normDate, type JournalLine, type RawRow, type Unreadable } from "./jour
 import type { OpeningEntry } from "./ledger";
 import { planDirection, planDue } from "../../../server/planrow.mjs";
 import { rollLines, trialNets } from "./statement";
-import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
-import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
+import { byLocalDateId, addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
+import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey, groupByVoucher } from "./keys";
 import { openingTradeBalances } from "./openingtrade";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
 const openingToBalanceOf = (o: OpeningEntry) => openingToBalance(o.account, o.amount, o.name) ?? 0;
 
@@ -181,7 +181,7 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
   // 같은 차입처·금액에서는 먼저 만기인 건에 가장 이른 유효 계획부터 배정한다.
   // 뒤 만기일수록 31일 구간의 양 끝이 모두 뒤로 가므로, 뒤에서만 쓸 수 있는 계획을 남긴다.
   const payments = plan.filter((p) => p.direction === "out" && p.date > from && p.date <= to)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    .sort(byLocalDateId);
   const ordered = loans.map((r, i) => ({ r, i, due: normDate(r.da_expire) }))
     .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? ""));
   ordered.forEach(({ r, i, due }) => {
@@ -279,6 +279,10 @@ function vatCarry(vatLines: JournalLine[], qStart: string): number {
 /** 낼 부가세: 10원 미만 버림(환급·0은 그대로). */
 export const vatDue = (raw: number) => (raw > 0 ? tenWon(raw) : raw);   // 세금 끝수 10원 아래 버림(rules.ts tenWon 한 벌)
 
+/** 대급금 대변이 함께 있는 분기 말 정리 전표는 납부에서 제외한다. */
+export const isVatClosingVoucher = (lines: readonly JournalLine[]) => lines.some((x) => inGroup(x.account, "vatReceivable") && x.credit > 0);
+export const hasCashCredit = (lines: readonly JournalLine[]) => lines.some((x) => inGroup(x.account, "cash") && x.credit > 0);
+
 export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = [], openingRows: RawRow[] | null = null, prevLines: JournalLine[] = []): { items: TaxItem[]; events: CashEvent[]; expected: CashEvent[] } {
   const items: TaxItem[] = [];
   const used = new Set<string>();
@@ -309,9 +313,8 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   // 전표별 줄(장부일까지). 돈이 나간 전표인지, 미지급비용으로 옮긴 전표인지 가릴 때 쓴다.
   // 1~3월엔 올해 기록이 짧다: 작년 분개장(올해 1/1 앞 줄)도 납부 주기·옮긴 전표·끝난 달 실제를 알아보는 데 쓴다.
   // 잔액은 기초(올해 1/1) + 올해 줄로만 센다(작년 줄을 잔액에 더하면 두 번 셈).
-  const byVoucher = new Map<string, JournalLine[]>();
-  for (const l of [...prevBefore, ...lines]) { if (l.date > asOf) continue; const k = voucherKey(l); (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
-  const cashPaid = (l: JournalLine) => byVoucher.get(voucherKey(l))!.some((x) => inGroup(x.account, "cash") && x.credit > 0);
+  const byVoucher = groupByVoucher([...prevBefore, ...lines].filter((l) => l.date <= asOf));
+  const cashPaid = (l: JournalLine) => hasCashCredit(byVoucher.get(voucherKey(l))!);
   const isAcc = (l: JournalLine) => isCode(l.account, "accruedExpense");
 
   // 예수금 납부처(거래처코드)별 묶음. 거래처코드가 없는 줄은 한 묶음(key "")으로 예전처럼 매달 납부.
@@ -382,7 +385,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     for (const l of lines) {
       if (l.date <= qEnd || l.date > asOf || !inGroup(l.account, "vatPayable") || l.debit <= 0) continue;
       const v = byVoucher.get(voucherKey(l))!;
-      if (v.some((x) => inGroup(x.account, "vatReceivable") && x.credit > 0)) continue;
+      if (isVatClosingVoucher(v)) continue;
       if (cashPaid(l)) { paid += l.debit; continue; }
       const acc = v.filter((x) => isAcc(x) && x.credit > 0);
       if (!acc.length) continue;

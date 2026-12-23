@@ -13,7 +13,6 @@ import type { Worklog } from "./model";
 
 // dates = 등록일 YYYY-MM-DD, regs = 요청 열쇠 → 등록일, legacy = 2026년 목록 번호 → 요청 열쇠(예전 기록 옮기기)
 export interface PayReviews { dates: string[]; asOf: string | null; regs?: Record<string, string>; legacy?: Record<string, string> }
-const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
 export function payReviewsFrom(rows: RawRow[], asOf: string | null = null): PayReviews {
   const by = new Map<string, string>();

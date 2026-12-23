@@ -50,14 +50,14 @@ import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMo
 import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
 import { tradeHints, hintText, type HintAccount, type TradeHint } from "../calc/tradehints";
-import { linkPlanToJournal, linkStats, tradeKey, voucherKey } from "../calc/keys";
+import { voucherOrder, groupByVoucher, linkPlanToJournal, linkStats, tradeKey, voucherKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { attachEvidence } from "./checkEvidence";
 import { bookedTo, prevYearPL, rollLines, statementRows, trialNets, trialTotals, withoutClosingTransfer } from "../calc/statement";
 import { amt, cnt, parseLooseAmount, pctT, wonT } from "../calc/money";
 import { payProject } from "../calc/payments";
-import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
+import { byDateId, addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
 import type { CheckResult, Evidence } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
 import { clientRows } from "./clients";
@@ -185,7 +185,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const ev = (ref: string, ids: string[]) => {
     const ls = ids.map((id) => byId.get(id)).filter((l): l is JournalLine => !!l);
     if (!ls.length) return;
-    evidence[ref] = ls.sort((a, b) => a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher)).map((l) => ({
+    evidence[ref] = ls.sort(voucherOrder).map((l) => ({
       date: iso(l.date), no: l.voucher, account: `${l.account} ${l.accountName}`.trim(), client: l.tradeName, memo: l.remark,
       amount: l.debit - l.credit,
     }));
@@ -445,18 +445,30 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   };
 
   // 지난달 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
-  const byVoucher = new Map<string, JournalLine[]>();
-  for (const l of span) { const k = voucherKey(l); (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
+  const byVoucher = groupByVoucher(span);
   // 묶는 열쇠는 거래처코드(없으면 상대 계정코드). 이름은 보이는 글자로만 쓴다(이름이 같은 다른 거래처를 합치거나, 이름 표기가 다른 같은 거래처를 나누지 않게).
-  const cashMoves = (from: string, to: string) => cashMovesIn(span, byVoucher, from, to);
+  const movesFor = (ym: string) => cashMovesIn(span, byVoucher, `${ym}01`, endOfMonth(ym));
+  const lm = movesFor(lastMonthM);
+  // 거래처별 세부 내역은 보고 달만 보관하고 나머지 달은 합계만 재사용한다.
+  const totals = new Map<string, { in: number; out: number; deposit: number }>();
+  const monthlyMoves = (ym: string) => {
+    const saved = totals.get(ym);
+    if (saved) return saved;
+    const mv = ym === lastMonthM ? lm : movesFor(ym);
+    const sum = (xs: typeof mv.ins) => [...xs.values()].reduce((s, v) => s + v.amount, 0);
+    const result = { in: sum(mv.ins), out: sum(mv.outs), deposit: mv.deposit };
+    totals.set(ym, result);
+    return result;
+  };
   const top = (m: Map<string, { label: string; amount: number; ids: string[] }>, pre: "in" | "out"): FlowItem[] => {
     const xs = [...m.entries()].sort((a, b) => b[1].amount - a[1].amount);
     const head = xs.slice(0, 6), rest = xs.slice(6);
     // 이름이 같은 다른 거래처(코드가 다름)는 코드를 붙여 두 줄이 같아 보이지 않게.
     const n = new Map<string, number>();
     for (const [, v] of head) n.set(v.label, (n.get(v.label) ?? 0) + 1);
-    for (const [k, v] of head) if (n.get(v.label)! > 1) v.label = `${v.label} (${k.slice(2)})`;
-    const items = head.map(([, { label, ...v }], i) => { const id = `${pre}${i}`; evSigned(`${pre}-${id}`, v.ids, pre === "in" ? 1 : -1); return { id, label, amount: v.amount }; });
+    const items = head.map(([k, { label, ...v }], i) => {
+      if (n.get(label)! > 1) label = `${label} (${k.slice(2)})`;
+      const id = `${pre}${i}`; evSigned(`${pre}-${id}`, v.ids, pre === "in" ? 1 : -1); return { id, label, amount: v.amount }; });
     if (rest.length) {
       const ids = rest.flatMap(([, v]) => v.ids);
       evSigned(`${pre}-rest`, ids, pre === "in" ? 1 : -1);
@@ -464,7 +476,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     }
     return items;
   };
-  const lm = cashMoves(`${lastMonthM}01`, endOfMonth(lastMonthM));
   // 최근 두 달 장부로 실제 들고 난 것(날짜·열쇠별 합): 지난주 보고보다 바뀐 일정에서 일찍 들고 난 몫을 가린다(report/changes.ts, 사용자 2026-12-17).
   const settledBy = new Map<string, SettledFlow>();
   for (const x of cashMoveList(span, byVoucher, addDays(asOf, -62), asOf).moves) {
@@ -505,13 +516,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const prevM = addMonths(thisMonth, -1);
   // 달말 현금·예금 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값(앞 달·올해 달마다·지난달 보고가 함께 씀).
   // 작년 분개장(prevSpan)은 모두 그 달 말 앞이라 lines 만 보면 된다.
-  const netAfter = (d: string) => lines.filter((l) => isCash(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
-  const cashEndOf = (ym: string) => (start.balance ?? 0) - netAfter(endOfMonth(ym));
+  const netAfter = (d: string, matches: (code: string) => boolean) => lines.filter((l) => matches(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
+  const cashEndOf = (ym: string) => (start.balance ?? 0) - netAfter(endOfMonth(ym), isCash);
   const prevPl = monthlyPL(span, [prevM], { annualDepreciation: null, asOf, asBooked: true })[0]!;
-  const pmv = cashMoves(`${prevM}01`, endOfMonth(prevM));
-  const sumMv = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
+  const pmv = monthlyMoves(prevM);
   const prevMonth: ReportModel["prevMonth"] = span.some((l) => monthOf(l.date) === prevM)
-    ? { month: isoM(prevM), in: sumMv(pmv.ins), out: sumMv(pmv.outs), sales: salesTotal(span, `${prevM}01`, endOfMonth(prevM)).amount,
+    ? { month: isoM(prevM), in: pmv.in, out: pmv.out, sales: salesTotal(span, `${prevM}01`, endOfMonth(prevM)).amount,
         profit: opProfit(prevPl),
         end: cashEndOf(prevM),
         overdue: null, provisional: provisional(prevM) }
@@ -643,14 +653,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 보고서 재무 상태 표: 손익과 같은 끝 날(넣은 그해 전표 전부). 정기예금 달말 잔액(depositNow)은 기준일 것으로.
   const stmtBook = ytdEnd === asOf || opts.focus === "month" ? stmtAll : statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, ytdEnd);
   const depositNow = stmtAll ? stmtAll.filter((r) => isDeposit(r.code)).reduce((a, r) => a + r.amount, 0) : null;
-  const depositAfter = (d: string) => lines.filter((l) => isDeposit(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
   const yearMonths: MonthFlow[] = months.map((m) => {
-    const mv = cashMoves(`${m}01`, endOfMonth(m));
-    const sum = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
+    const mv = monthlyMoves(m);
     return {
-      month: isoM(m), in: sum(mv.ins), out: sum(mv.outs), end: cashEndOf(m),
+      month: isoM(m), in: mv.in, out: mv.out, end: cashEndOf(m),
       expIn: 0, expOut: 0, events: [], complete: monthDone(m), deposit: mv.deposit,
-      ...(depositNow === null ? {} : { depositEnd: depositNow - depositAfter(endOfMonth(m)) }),
+      ...(depositNow === null ? {} : { depositEnd: depositNow - netAfter(endOfMonth(m), isDeposit) }),
     };
   });
   // 지난달(보고 달) 자금 수지: 월말은 올해 달마다 자금의 그 달(1월에 여는 작년 12월도 같은 셈), 월초는 월말에서 거꾸로.
@@ -679,17 +687,19 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }; });
   const sixEnd = endOfMonth(mf.months.at(-1)!.month);
   const expectedAll: ExpectedItem[] = [...expectedEv, ...mf.taxExpected].filter((e) => e.date > asOf && e.date <= sixEnd)
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id))).map(toExpected);
+    .sort(byDateId).map(toExpected);
   // 대표 승인이 끝난(= 이미 출금된) 요청 중 장부(프로젝트 코드·금액)에서 못 찾은 것: 요청·예상 출금에 넣지 않음(calc/projects.ts stalePayments).
   // 본인이 확인함으로 표시한 건은 이 점검에서 내린다(계산은 그대로: 원래도 예상 출금에 넣지 않는 건).
   // 본인이 출금 전표를 골라 준 건(출금 전표 고르기)도 내린다.
   const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
   const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
   // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending, 미리 넣은 원가 줄에 이미 들어간 ahead 는 뺌) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
+  const requestOrder = (a: Pick<UnbookedRequest, "date" | "amount">, b: Pick<UnbookedRequest, "date" | "amount">) =>
+    a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount;
   const unbooked: UnbookedRequest[] = [
     ...res.projects.flatMap((r) => r.pending.items.filter((q) => !q.ahead).map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
     ...stale.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
-  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
+  ].sort(requestOrder);
 
   // ── 점검 ──
   const integ = reuse("integ", () => runIntegrity(inp, today));
@@ -709,9 +719,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const seenLabels: Record<string, string> = {};
   const planById = new Map(plan.items.map((p) => [p.id, p]));
   const planLinks = reuse("planLinks", () => linkPlanToJournal(plan.items, lines, prev.lines));
-  const linesOfVoucher = new Map<string, JournalLine[]>();
-  for (const l of [...(prev.lines ?? []), ...lines]) { const k = voucherKey(l); (linesOfVoucher.get(k) ?? linesOfVoucher.set(k, []).get(k)!).push(l); }
-  const voucherTrade = (date: string, voucher: string) => [...new Set((linesOfVoucher.get(voucherKey({ date, voucher })) ?? []).map((l) => l.tradeName).filter(Boolean))].join(", ");
+  const linesOfVoucher = groupByVoucher([...(prev.lines ?? []), ...lines]);
   // 자금계획에 없는 지급 요청의 짝 후보: 아직 아무 요청과도 안 이은 자금계획 지급 줄 중 거래처코드가 같은 것(금액은 달라도 보임, 고르는 것은 본인).
   const planPairs = planPairIndex(plan.items);
   const actualKeys = planActualKeys(plan.items, fx.seen);
@@ -1057,7 +1065,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     if (paid && (!reg || reg < reqFrom)) return null;
     return { id: q.id, date: reg ? iso(reg) : q.date, client: q.client, project: q.project, amount: q.amount, state: paid ? "승인 끝남" : "승인 전",
       approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId) };
-  }).filter((x): x is RequestRow => !!x).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
+  }).filter((x): x is RequestRow => !!x).sort(requestOrder);
 
   // ── 조언 ──
   const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) };

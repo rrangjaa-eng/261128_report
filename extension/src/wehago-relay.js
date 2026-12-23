@@ -59,6 +59,7 @@ async function waitFor(fn, ms, step = 150) {
   for (const t0 = Date.now(); ; ) { const v = fn(); if (v) return v; if (Date.now() - t0 >= ms) return null; await sleep(step); }
 }
 const visible = (el) => el.getBoundingClientRect().width > 0;
+const textInputs = (box) => [...box.querySelectorAll("input")].filter((x) => ["text", "search", ""].includes((x.getAttribute("type") || "").toLowerCase()) && visible(x));
 /** 받은 응답 수(count)가 quiet ms 동안 그대로일 때까지 더 받는다(최대 max ms). 응답이 끝났다는 신호가 없어 「조용해짐」을 끝으로 본다(묶음 6: 세 곳이 따로 세던 것을 하나로). */
 async function settle(count, quiet, max) {
   for (let n = count(), q = 0, t0 = Date.now(); q < quiet && Date.now() - t0 < max; ) {
@@ -185,7 +186,7 @@ function statusText() {
   const own = box.querySelector(".fakeinput")?.textContent.trim();
   if (own) return own;
   // 글자 칸만 본다(체크박스·숨은 칸의 값 "on"·코드값을 상태로 읽지 않게)
-  const input = [...box.querySelectorAll("input")].filter((x) => ["text", "search", ""].includes((x.getAttribute("type") || "").toLowerCase()) && visible(x)).map((x) => (x.value || "").trim()).find(Boolean);
+  const input = textInputs(box).map((x) => (x.value || "").trim()).find(Boolean);
   if (input) return input;
   // 보이는 끝 요소 글자만(닫힌 목록 항목 li·제목은 뺀다)
   const leaf = [...box.querySelectorAll("*")].filter((e) => e.children.length === 0 && visible(e) && !e.closest("li") && !e.closest(".inquiry_tit")).map((e) => (e.textContent || "").replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -226,7 +227,7 @@ async function pickStatusAll() {
     const cands = [...new Set([
       box.querySelector(".fakebutton"), box.querySelector(".fakeinput"),
       ...[...box.querySelectorAll("*")].filter((e) => visible(e) && !e.closest(".inquiry_tit") && now && text(e) === now),
-      ...[...box.querySelectorAll("input")].filter((x) => ["text", "search", ""].includes((x.getAttribute("type") || "").toLowerCase()) && visible(x)),
+      ...textInputs(box),
       ...[...box.querySelectorAll("button, [role=button], [role=combobox]")].filter((e) => visible(e) && !/저장|삭제|조회|초기화/.test(e.textContent || "")),
     ].filter(Boolean))].slice(0, 6);
     if (!cands.length) { error = "전표상태 칸을 여는 곳을 찾지 못했습니다"; note(`칸 모양: ${skeleton(box)}`); break; }
@@ -589,20 +590,21 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     waitFor(queryButton, 20000).then((b) => { if (b) { auto = true; b.click(); } send({ ok: !!b }); });
     return true;
   }
+  const queryFailed = (e) => send({ ok: false, clicked: false, error: String(e.message || e) });
   if (m?.type === "queryScreen") {
-    queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(send, (e) => send({ ok: false, clicked: false, error: String(e.message || e) }));
+    queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(send, queryFailed);
     return true;
   }
   if (m?.type === "queryHr") {
-    queryHr(m, Math.min(+m.ms || 60000, 180000)).then(send, (e) => send({ ok: false, clicked: false, error: String(e.message || e) }));
+    queryHr(m, Math.min(+m.ms || 60000, 180000)).then(send, queryFailed);
     return true;
   }
   if (m?.type === "queryOpening") {
-    queryOpening(Math.min(+m.ms || 60000, 180000)).then(send, (e) => { openingPhase = ""; send({ ok: false, clicked: false, error: String(e.message || e) }); });
+    queryOpening(Math.min(+m.ms || 60000, 180000)).then(send, (e) => { openingPhase = ""; queryFailed(e); });
     return true;
   }
   if (m?.type === "queryCard") {
-    queryCard(Math.min(+m.ms || 60000, 180000)).then(send, (e) => send({ ok: false, clicked: false, error: String(e.message || e) }));
+    queryCard(Math.min(+m.ms || 60000, 180000)).then(send, queryFailed);
     return true;
   }
   if (m?.type === "collectMonth") {

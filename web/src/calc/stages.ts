@@ -17,7 +17,6 @@ import type { Project, ProjectResults } from "./projects";
 import { payDue, payIdOf, payReg } from "./payreq";
 import { provisionalFrom } from "./provisional";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const iso = toIso;
 /** 1원 안쪽은 없는 것으로 본다(취소 전표로 0이 된 프로젝트). */
 const has = (n: number) => n >= 0.5;

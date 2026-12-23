@@ -1,10 +1,9 @@
 // 「비용표」 화면(#cost): 계정과목별 비용을 기간·부서로 골라 달별로 보고, 첨부 양식 엑셀로 내려받는다.
 // 숫자는 분개장 값 그대로(차변 − 대변). 위하고 시산표와 비용 계정 묶음별로 원 단위 대조해 위에 보인다.
 // 칸 숫자를 누르면 그 칸을 이루는 전표 줄이 아래에 열린다(줄 합 = 그 숫자).
-import type { Captures } from "../localstore";
+import { escapeValue as esc } from "../escape";
 import { pageTable } from "../secTabs";
 import { plValue } from "../calc/profit";
-import type { CheckFixes } from "../calc/fixes";
 import { nowBookDate, type JournalLine } from "../calc/journal";
 import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostLines, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
@@ -12,7 +11,6 @@ import { isProvisionalMonth } from "../calc/provisional";
 import { toIso } from "../calc/util";
 import { amt, cnt, pct, wonT } from "../calc/money";
 
-const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const ymLabel = (ym: string) => `${ym.slice(0, 4)}-${ym.slice(4)}`;
 
 interface State { year: string; from: number; to: number; dept: string | null; q: string; subs: boolean; sort: string; dir: 1 | -1; ev: { code: string; ym: string | null; parent: boolean } | null; hideSalary: boolean }

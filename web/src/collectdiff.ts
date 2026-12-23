@@ -9,8 +9,8 @@ import type { RawRow } from "./calc/journal";
 import { normalizeJournal } from "./calc/journal";
 import { voucherKey } from "./calc/keys";
 import { payDue, payDueText } from "./calc/payreq";
-import { planFromParts } from "./calc/parts";
-import { paymentKey } from "./calc/parts";
+import { str } from "./calc/str";
+import { planFromParts, paymentKey } from "./calc/parts";
 import { withPlanDirection } from "./calc/plandir";
 import { dropTotalRows } from "./calc/listgaps";
 import { amt, cnt, parseLooseAmount } from "./calc/money";
@@ -19,7 +19,6 @@ import { esc, md } from "./report/format";
 import { seoulWhen, toIso, yearPrefix, seoulYear } from "./calc/util";
 
 const TOP = 5;
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const partsOf = (c: Captures, s: string) => Object.entries(c[s]?.parts ?? {});
 const rowsOf = (c: Captures, s: string): RawRow[] => partsOf(c, s).flatMap(([, p]) => p.rows as RawRow[]);
 const ymd = toIso;

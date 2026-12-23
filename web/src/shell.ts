@@ -1,3 +1,4 @@
+import { escapeText as esc } from "./escape";
 // 사이트 틀(2026-12-01 사용자 승인 「쓰기 편한 걸 먼저 생각한 시안」): 메뉴 8개 · 위 줄(찾기·일지 적기·자료 수집·바뀐 점) · 휴대폰 아래 메뉴 5칸.
 // 각 화면 모듈은 그대로 두고, 주소(#…)를 메뉴·부분으로 바꿔 그 부분만 보인다. 본인 확인표(#own) 한 덩어리는 부분마다 필요한 메뉴로 옮겨 단다.
 // 예전 주소(#home·#own/<항목>·#pay·#report/…·#mgmt·#cost)도 그대로 열린다.
@@ -85,7 +86,6 @@ export interface FindItem { kind: string; title: string; sub?: string; hash: str
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export function mountShell(h: ShellHooks) {
   const ownPartOf = (ref: string): OwnPart | null => (h.ownEl.querySelector<HTMLElement>(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart) ?? null;

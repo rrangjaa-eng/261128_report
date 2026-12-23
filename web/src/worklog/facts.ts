@@ -1,5 +1,6 @@
 // 근거 번호 → 원자료에 적힌 사실(가-3, 제안 2). 지급요청은 요청 id(pay:q<quo_num>, payreq.ts)나 화면에 보이는 목록 「번호」(R-12, 2027-5)로 찾는다(이름으로 맞추지 않음).
 // 날짜·금액은 자료 값 그대로. 못 찾으면 아무것도 쓰지 않는다.
+import { str } from "../calc/str";
 import type { Captures } from "../localstore";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
@@ -9,7 +10,6 @@ import type { FactsOf } from "./draft";
 import { checkVoucher, getLedger } from "./ledger";
 import { failed } from "../failNote";
 
-const str = (v: unknown) => (v == null ? "" : String(v).trim());
 const md = (d: string) => `${+d.slice(4, 6)}. ${+d.slice(6, 8)}.`;
 
 /** fixes: 점검에서 직접 정한 것(직접 넣은 지급요청일 등). 본인 확인표·대표 보고와 같은 값을 쓰게 꼭 넘긴다. */

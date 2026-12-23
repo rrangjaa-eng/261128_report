@@ -6,7 +6,7 @@ import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
 import { docNo, esc } from "../report/format";
 import { grid, item } from "../report/docs";
 import { dot, md, rootSeg } from "./aggregate";
-import { doneBy, rootOfThread } from "./thread";
+import { doneBy, rootOfThread, threadIndex } from "./thread";
 import { entryDetailSegs } from "./draft";
 import { amt, cnt } from "../calc/money";
 
@@ -23,7 +23,8 @@ export function seoul(iso: string): [string, string] {
 export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
   const wl = forReport(wl0);
   // 이어진 일지는 원래 건을 먼저 적는다. 이 일지로 끝낸 할 일은 따로 줄을 만들지 않고 이 일지 아래에(사용자 2026-12-01).
-  const segsOf = (e: Entry) => { const r = rootOfThread(wl, e); return [...(r ? [rootSeg(r)] : []), ...entryDetailSegs(e).map((g) => g.replace(/^다음 조치:/, "다음 할 일:")),
+  let index: ReturnType<typeof threadIndex> | undefined;
+  const segsOf = (e: Entry) => { const r = rootOfThread(wl, e, index ??= threadIndex(wl)); return [...(r ? [rootSeg(r)] : []), ...entryDetailSegs(e).map((g) => g.replace(/^다음 조치:/, "다음 할 일:")),
     ...doneBy(wl, e.id).filter((t) => t.title.trim() !== e.text.trim()).map((t) => `끝낸 할 일: ${t.title}${t.createdAt ? ` (${md(seoul(t.createdAt)[0])} 등록)` : ""}`)]; };
   const items: FlowItem[] = [];
   const at = (iso: string | undefined) => (iso ? seoul(iso) : null);

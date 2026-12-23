@@ -1,8 +1,8 @@
 // 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
-import { seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd } from "../calc/util";
+import { dottedDate as dot, seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd } from "../calc/util";
 import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
-import { REDO_CAUSES } from "./model";
+import { REDO_CAUSES, entryOrder } from "./model";
 import { AREAS, EVENT_AREA, KINDS, evDismissed, entryKind, forReport, nextsOf } from "./model";
 import { cnt } from "../calc/money";
 
@@ -19,7 +19,7 @@ export function periodOf(kind: ReportKind, date: string): { start: string; end: 
 }
 /** 바로 앞 기간. */
 export const prevPeriod = (kind: ReportKind, start: string) => periodOf(kind, addDays(start, -1));
-export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+export { dot };
 export const md = (d: string) => `${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
 export function periodLabel(kind: ReportKind, start: string, end: string): string {
   if (kind === "week") return `${dot(start)}(${weekday(start)}) ~ ${md(end)}(${weekday(end)})`;
@@ -40,11 +40,10 @@ export interface Unit {
 }
 
 const live = <T extends { deleted?: true }>(xs: T[]) => xs.filter((x) => !x.deleted);
-const byDate = (a: Entry, b: Entry) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt < b.createdAt ? -1 : 1);
 const hasResult = (e: Entry) => !!e.detail?.result?.trim() && !!e.detail?.resultDate;
 
 export function units(wl: Worklog): Unit[] {
-  const entries = live(wl.entries).sort(byDate);
+  const entries = live(wl.entries).sort(entryOrder);
   const out: Unit[] = [];
   const done: Record<string, string> = {};
   for (const t of live(wl.todos)) if (t.fromEntry && t.doneOn) done[nextKey(t.fromEntry, t.fromIdx ?? 0)] = t.doneOn;
@@ -62,7 +61,7 @@ export function units(wl: Worklog): Unit[] {
 /** 「이어서 기록」한 일지의 원래 건: 같은 사안에서 가장 먼저 적은 일지(지운 것 빼고). 자기가 원래 건이거나 사안이 없으면 null. */
 export function rootOf(wl: Worklog, e: Entry): Entry | null {
   if (!e.caseId) return null;
-  const r = live(wl.entries).filter((x) => x.caseId === e.caseId).sort(byDate)[0];
+  const r = live(wl.entries).filter((x) => x.caseId === e.caseId).sort(entryOrder)[0];
   return r && r.id !== e.id ? r : null;
 }
 /** 원래 건 한 칸(「원래 건: m.d 제목」). */
@@ -74,7 +73,7 @@ export function nestByCase(xs: Entry[]): Entry[] {
     if (!e.caseId) { out.push(e); continue; }
     if (seen.has(e.caseId)) continue;
     seen.add(e.caseId);
-    out.push(...xs.filter((x) => x.caseId === e.caseId).sort(byDate));
+    out.push(...xs.filter((x) => x.caseId === e.caseId).sort(entryOrder));
   }
   return out;
 }
@@ -152,7 +151,7 @@ const kindCounts = (wl: Worklog, es: Entry[]): Record<WorkKind, number> => {
 export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: string): Period {
   const wl = forReport(wl0);
   const all = units(wl);
-  const entries = live(wl.entries).filter((e) => inP(e.date, start, end)).sort(byDate);
+  const entries = live(wl.entries).filter((e) => inP(e.date, start, end)).sort(entryOrder);
   const qmap = new Map<string, QtyTotal>();
   const addQ = (q: { item: string; unit: string; amount: number }, area: Area, site: boolean) => {
     const k = `${q.item.trim()}|${q.unit.trim()}`;
@@ -201,10 +200,10 @@ export function shownIn(wl: Worklog, kind: ReportKind, start: string): Set<strin
 export function confirmedWith(wl: Worklog, unitKey: string) {
   return wl.reports.filter((r) => !r.deleted && r.confirmed?.items.some((x) => x.key === `a:${unitKey}` || x.key === `s:${unitKey}` || x.key === `l:${unitKey}`)).map((r) => ({ kind: r.kind, start: r.start, end: r.end, version: r.version }));
 }
-const seoulDay = (iso: string) => seoulIso(iso);
+export const resultOrder = (a: Entry, b: Entry) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1);
 /** 결과를 적은 날(서울): 결과가 처음 확인된 일지를 마지막으로 저장한 날. */
 export function resultWrittenAt(u: Unit): string | null {
-  const e = u.entries.filter(hasResult).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1))[0];
+  const e = u.entries.filter(hasResult).sort(resultOrder)[0];
   return e ? e.updatedAt : null;
 }
 /** 지난 기간 추가 성과(검토 결정 라-1): 결과 확인일이 든 앞 기간이 이미 확정됐고(확정 시각 뒤에 결과를 적음) 그 확정본에 없으며, 결과를 적은 날이 이 기간인 것.
@@ -214,7 +213,7 @@ function lateUnits(wl: Worklog, all: Unit[], kind: ReportKind, start: string, en
   return all.filter((u) => {
     if (!u.confirmedOn || u.confirmedOn >= start || shown.has(u.key)) return false;
     const at = resultWrittenAt(u);
-    if (!at || !inP(seoulDay(at), start, end)) return false;
+    if (!at || !inP(seoulIso(at), start, end)) return false;
     const pp = periodOf(kind, u.confirmedOn);
     return wl.reports.some((r) => !r.deleted && r.kind === kind && r.start === pp.start && r.confirmed && r.confirmed.at < at);
   });

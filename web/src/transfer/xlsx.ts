@@ -1,3 +1,4 @@
+import { escapeText as esc } from "../escape";
 // 글자 칸만 있는 시트 하나짜리 .xlsx 를 브라우저 안에서 만든다(압축 없이 담는 zip). 앞의 0이 사라지지 않게 모든 칸을 글자로.
 const enc = new TextEncoder();
 
@@ -40,7 +41,6 @@ export function zipStore(files: [string, string][]): Uint8Array {
   return out;
 }
 
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const col = (i: number) => String.fromCharCode(65 + i);
 const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 

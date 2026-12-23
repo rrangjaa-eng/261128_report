@@ -253,17 +253,16 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const payNote = next && next.date <= addDays(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
     // 회계·세법 나란히: 항목별(연말 추정 | 지금까지)·해마다 남은 금액(승용차 | 이월결손금 | 세액공제 이월)을 작은 탭으로.
-    el.querySelectorAll<HTMLElement>(".tb-scope").forEach((box, bi) => {
+    function groupTabs(box: HTMLElement, key: string) {
       const gs = Array.from(box.querySelectorAll<HTMLElement>(":scope > .grp"));
       gs.forEach((g, i) => { g.dataset.g = String(i); });
-      secTabs(box, `taxbook-${bi}`, gs.map((g, i) => ({ title: g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
-    });
+      secTabs(box, key, gs.map((g, i) => ({ title: g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
+    }
+    el.querySelectorAll<HTMLElement>(".tb-scope").forEach((box, bi) => groupTabs(box, `taxbook-${bi}`));
     // 감면·공제 판정 묶음(해당·확인 필요·조건·해당 없음)을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     const cf = el.querySelector<HTMLElement>("form.credits-use");
     if (cf) {
-      const gs = Array.from(cf.querySelectorAll<HTMLElement>(":scope > .grp"));
-      gs.forEach((g, i) => { g.dataset.g = String(i); });
-      secTabs(cf, "credits", gs.map((g, i) => ({ title: g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
+      groupTabs(cf, "credits");
       const save = cf.querySelector<HTMLElement>(":scope > .stab-body > button[type=submit]");
       if (save) cf.append(save);
       cf.querySelectorAll<HTMLElement>(".stab-body ul.items").forEach(pageList);

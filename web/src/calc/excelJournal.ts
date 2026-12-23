@@ -1,6 +1,7 @@
 // 엑셀로 올린 분개장을 계산에 잇는다(제안서 2차 5-2 3번, 사용자 카드 2026-12-11 「확장 자료가 더 오래됐을 때만」).
 // 엑셀 파일이 확장의 분개장보다 늦게 받은 것이면, 엑셀에 든 달만 엑셀 줄로 바꾼다(다른 달은 확장 줄 그대로).
 // 엑셀 분개장에는 프로젝트·부서 칸이 없는 꼴이 있어, 같은 날짜·전표번호·계정·차변·대변·거래처의 확장 줄에서 이어받는다(없으면 비워 둠).
+import { str } from "./str";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
 import { journalMatcher, voucherNumber } from "./journalMatch";
@@ -10,7 +11,6 @@ import { dataParts, receivedAt } from "../profile";
 interface Part { at: string; rows: RawRow[] }
 interface Src { parts?: Record<string, Part> }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const pick = (r: RawRow, ...ks: string[]) => { for (const k of ks) if (str(r[k])) return r[k]; return ""; };
 /** 엑셀 머리글 줄 → 위하고 분개장 줄 모양. 날짜를 못 읽으면 null. */
 function toRaw(r: RawRow, lastDate: string | null): RawRow | null {

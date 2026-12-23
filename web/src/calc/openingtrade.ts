@@ -2,13 +2,13 @@
 // 작년 분개장(원장)에서 그 계정의 거래처별 순증감을 구해, 그 합이 초기이월 금액과 정확히 같을 때만 초기이월 줄을 거래처별 줄로 나눈다.
 // (작년이 첫 회계연도라 작년 초 잔액이 0 이면 같아진다. 다르면 작년 초 잔액을 모르는 것이라 나누지 않고 그대로 둔다 = 거래처 모름.)
 // 금액 합은 초기이월 그대로이고, 거래처코드가 없는 작년 줄이 있는 계정도 나누지 않는다. 이름으로 잇지 않는다.
+import { str } from "./str";
 import { inAny, naturalAmount, openingToBalance, type CodeSet } from "./accounts";
 import { parseAmount } from "./money";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey } from "./keys";
 import { DIAG_PART } from "../profile";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 거래처별로 나눠 볼 계정(앞 세 자리): 외상매출금·외상매입금·미지급금·예수금·미지급비용. */
 export const OPENING_BY_TRADE: readonly CodeSet[] = ["receivable", "payable", "accrued", "withholding", "accruedExpense"];
 

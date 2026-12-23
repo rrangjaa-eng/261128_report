@@ -2,6 +2,7 @@
 // 회계를 잘 모르는 사람이 쓴다(사용자 2026-12-01): 한 줄 결론 → 까닭 → 근거 표 → 할 일과 효과 → 쉬운 뜻 → 세무사 확인할 것 순서.
 // 숫자는 장부 그대로(cashflow.ts taxPayments 와 같은 규칙). 어림은 「어림」이라고 적고 계산식을 같이 보인다.
 // 옛 프로그램 tax.py(세금 납부 예정표)와 견줌: 납부일·세목·기간·금액·상태·근거 칸을 모두 갖고, 지난 분기 「계산값과 실제 납부」 대조를 더했다.
+import { escapeHtmlValue as esc } from "../escape";
 import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
 import { inputsFromCaptures } from "../calc/fromCaptures";
@@ -10,12 +11,12 @@ import { normalizeJournal, nowBookDate, type JournalLine } from "../calc/journal
 import { normalizeOpening } from "../calc/ledger";
 import { openingByTrade, openingTradeBalances } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
-import { parsePlan, taxPayments, vatBookLines, vatQuarterRaw, vatDue, type TaxItem } from "../calc/cashflow";
+import { parsePlan, taxPayments, vatBookLines, vatQuarterRaw, vatDue, isVatClosingVoucher, hasCashCredit, type TaxItem } from "../calc/cashflow";
 import { inAny, inGroup, isCode } from "../calc/accounts";
 import { taxToPay, type TaxDue } from "./schedule";
 import { cnt, pctT, wonT } from "../calc/money";
 import { personLocalRate, vatDueDate } from "./rules";
-import { tradeKey, voucherKey } from "../calc/keys";
+import { tradeKey, voucherKey, groupByVoucher } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
 import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./whtform";
@@ -107,8 +108,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
 
   // ── 지난 분기 부가세: 계산값과 실제 납부 ──
   const all = vatBookLines(lines, prev, asOf).filter((l) => l.date <= asOf);
-  const byVoucher = new Map<string, JournalLine[]>();
-  for (const l of all) { const k = voucherKey(l); (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
+  const byVoucher = groupByVoucher(all);
   const first = all.reduce((a, l) => (l.date < a ? l.date : a), asOf);
   const vat: VatRow[] = [];
   for (let m = `${first.slice(0, 4)}${String(Math.floor((+first.slice(4, 6) - 1) / 3) * 3 + 1).padStart(2, "0")}`; endOfMonth(addMonths(m, 2)) <= asOf; m = addMonths(m, 3)) {
@@ -120,7 +120,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
     for (const l of all) {
       if (l.date <= qEnd || l.date > endOfMonth(addMonths(m, 4)) || !inGroup(l.account, "vatPayable") || l.debit <= 0) continue;
       const v = byVoucher.get(voucherKey(l))!;
-      if (v.some((x) => inGroup(x.account, "vatReceivable") && x.credit > 0)) continue;
+      if (isVatClosingVoucher(v)) continue;
       if (!v.some((x) => x.credit > 0 && inAny(x.account, ["cash", "accruedExpense"]))) continue;
       paid += l.debit; paidDate = l.date;
     }
@@ -135,7 +135,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const slot = (t: string) => open.get(t) ?? open.set(t, { w: 0, a: 0 }).get(t)!;
   for (const [t, x] of openingTradeBalances(openingAll, (c) => inGroup(c, "withholding")).byTrade) slot(t).w += -x.bal + 0;
   for (const [t, x] of openingTradeBalances(openingAll, (c) => !inGroup(c, "withholding") && isCode(c, "accruedExpense")).byTrade) slot(t).a += -x.bal + 0;
-  const cashOut = (l: JournalLine) => byVoucher.get(voucherKey(l))?.some((x) => inGroup(x.account, "cash") && x.credit > 0) ?? false;
+  const cashOut = (l: JournalLine) => hasCashCredit(byVoucher.get(voucherKey(l)) ?? []);
   const codes = [...new Set(cur.filter((l) => inGroup(l.account, "withholding")).map((l) => tradeKey(l.tradeCode)).filter(Boolean))].sort();
   const payees: PayeeRow[] = codes.map((code) => {
     const w = cur.filter((l) => inGroup(l.account, "withholding") && tradeKey(l.tradeCode) === code);
@@ -172,7 +172,6 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
 }
 
 // ── 화면 ──
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 
 const glossary = (y: number): [string, string][] => [

@@ -88,10 +88,12 @@ describe("/api/law-delegated (시행령·시행규칙)", () => {
     const s = createServer(makeHandler({ check, root: dir, lawOc: "o", law })); await new Promise((ok) => s.listen(0, ok));
     const base = `http://127.0.0.1:${s.address().port}/api/law-delegated?law=${encodeURIComponent("조세특례제한법")}&jo=29&sub=8`;
     expect((await fetch(base)).status).toBe(403);
-    const r = await fetch(base, { headers: { "x-test": "me" } });
+    const headers = { "x-test": "me" };
+    const r = await fetch(base, { headers });
+    await fetch(base.replace("&sub=8", "&sub="), { headers });
     s.close();
     expect(r.status).toBe(200);
-    expect(calls).toEqual([{ law: "조세특례제한법", jo: 29, sub: 8 }]);
+    expect(calls).toEqual([{ law: "조세특례제한법", jo: 29, sub: 8 }, { law: "조세특례제한법", jo: 29, sub: 0 }]);
   });
 });
 

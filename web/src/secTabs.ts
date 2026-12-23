@@ -1,7 +1,7 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
 import { keepGet, keepSet } from "./keep";
 import { pageToTop } from "./fit";
-import { cutPages, heightBelow, ownOverflow, pageOf, pagerText } from "./pager";
+import { cutPages, heightBelow, isNarrow, isSelectedRow, ownOverflow, pageOf, pagerText } from "./pager";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
@@ -71,7 +71,7 @@ export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageO
   if (!table || !tb || table.dataset.paged) return;
   table.dataset.paged = "1";
   // forEach(pageTable) 처럼 불려 pcPer 에 순번(0, 1…)이 들어와도 줄이 사라지지 않게(「1 / Infinity쪽」으로 줄이 모두 숨던 오류).
-  const per = narrow() ? 6 : Number.isFinite(pcPer) && pcPer >= 2 ? Math.floor(pcPer) : 15;
+  const per = isNarrow() ? 6 : Number.isFinite(pcPer) && pcPer >= 2 ? Math.floor(pcPer) : 15;
   // 딸린 줄(근거 .ev-row, 계좌 넣기 칸 .pay-form-row)은 제 윗줄에 딸린 줄이다: 쪽 수에 세지 않고 윗줄과 함께 숨긴다.
   const tail = (r: Element) => r.classList.contains("ev-row") || r.classList.contains("pay-form-row");
   const all = Array.from(tb.rows), main = all.filter((r) => !tail(r));
@@ -84,7 +84,7 @@ export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageO
 export function pageList(ul: HTMLElement | null): void {
   if (!ul || ul.dataset.paged) return;
   ul.dataset.paged = "1";
-  pageRows(Array.from(ul.children) as HTMLElement[], ul, narrow() ? 3 : 5);
+  pageRows(Array.from(ul.children) as HTMLElement[], ul, isNarrow() ? 3 : 5);
 }
 /** 이 칸을 감싼 스크롤 칸(.fit-scroll·서랍). 겹쳐 있으면(화면 칸 안의 내 화면 칸) 실제로 넘치는 쪽, 없으면 바깥쪽을 준다. */
 export function fitBox(el: Element): HTMLElement | null {
@@ -100,7 +100,6 @@ function fitEnd(el: Element): number {
   return end;
 }
 const twoPeers = new WeakMap<Element, Map<Element, { nat: number; set: (n: number) => void }>>();
-const narrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
 const keptPage = new Map<string, number>();   // 다시 그려도 기억할 「지금 쪽 첫 줄 번호」
 /** 줄(과 딸린 줄)을 쪽으로 나눈다. PC는 줄마다 잰 높이로 감싼 칸을 꽉 채우고(pager.ts cutPages), 휴대폰·fixed 는 per0 줄씩.
  *  first = 지금 쪽의 첫 줄 번호: 쪽 크기가 바뀌어도(다시 잼) 이 줄이 든 쪽을 보인다. 고른 줄(is-target·is-sel)이 있으면 그 줄이 든 쪽. */
@@ -111,7 +110,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
   let cuts = even(per0), page = 0, cut = 0;   // cut = 그래도 넘쳐 덜어 낸 높이
   let first = key ? keptPage.get(key) ?? 0 : 0;
   // 고른 줄은 filterTable 과 같게 is-target·is-sel 둘 다(STANDARD 「스크롤」: 고른 줄이 있는 쪽을 연다).
-  const target = rows.findIndex((r) => r.classList.contains("is-target") || r.classList.contains("is-sel"));
+  const target = rows.findIndex(isSelectedRow);
   if (target >= 0) first = target;
   const nav = document.createElement("nav");
   nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "페이지");
@@ -129,7 +128,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
   };
   // PC: 모든 줄을 보인 채 높이를 재고, 표가 든 스크롤 칸 아래 끝까지(쪽 넘기기 줄·표 아래 짧은 것 몫을 빼고) 들어가는 만큼씩 싣는다.
   const measure = (max = Infinity): number[] | null => {
-    if (opt.fixed || narrow() || !(anchor as HTMLElement).offsetParent) return null;
+    if (opt.fixed || isNarrow() || !(anchor as HTMLElement).offsetParent) return null;
     const sc = fitBox(anchor);
     if (!sc || sc.clientHeight <= 0) return null;
     rows.forEach((r) => vis(r, true)); nav.hidden = false;

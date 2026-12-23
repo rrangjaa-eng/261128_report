@@ -1,9 +1,17 @@
 // 날짜(YYYYMMDD)·달(YYYYMM)·줄 id·이름 비교 도우미.
 import type { JournalLine } from "./journal";
 
-const DAY = 86_400_000;
-const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
-const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
+export const dottedDate = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+
+type Dated = { date: string; id: string };
+export const byDateId = (a: Dated, b: Dated) =>
+  a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id);
+// 입출금 목록은 기존 문자열 정렬을 유지한다.
+export const byLocalDateId = (a: Dated, b: Dated) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
+
+export const DAY = 86_400_000;
+export const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+export const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
 
 /** 서울 날짜 "YYYY-MM-DD"(시각·ISO 글·Date). 서울 날짜는 모든 화면이 이것만 쓴다. */
 export const seoulIso = (t: number | string | Date) => new Date((typeof t === "number" ? t : new Date(t).getTime()) + 9 * 3_600_000).toISOString().slice(0, 10);

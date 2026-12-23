@@ -98,10 +98,12 @@ export function intranetYears(now = new Date()) {
   return { prev: y - 1 >= INTRANET_FIRST_YEAR ? y - 1 : null, now: y, next: y + 1 };
 }
 
+// 연도 선택은 보기의 값을 먼저 보고, 값에 연도가 없으면 표시 글자를 읽는다.
+const optionYear = (o) => (/^\s*(20\d{2})/.exec(String(o?.value ?? "")) || /^\s*(20\d{2})/.exec(String(o?.text ?? "")) || [])[1] || "";
+
 /** 화면에 연도 고르는 칸이 있는지(그 연도 보기가 없어도): 이름이 gyear 이거나 연도 보기가 둘 이상인 칸. */
 export function hasYearSelect(selects) {
-  const isYear = (o) => /^\s*20\d{2}/.test(String(o?.value ?? "")) || /^\s*20\d{2}/.test(String(o?.text ?? ""));
-  return (selects || []).some((s) => s.name === "gyear" || (s.options || []).filter(isYear).length >= 2);
+  return (selects || []).some((s) => s.name === "gyear" || (s.options || []).filter(optionYear).length >= 2);
 }
 
 /** 인트라넷 목록 조각 열쇠 = 쪽 열쇠 + 그 목록의 해(gyear=YYYY, 0.11.28). 사이트는 열쇠의 해로 목록을 가른다(받은 시각으로 해를 짐작하지 않음 —
@@ -116,25 +118,23 @@ export function intranetPartKey(key, year) {
  *  돌려줌: {index, value(그 연도 보기의 값), now(지금 고른 연도 숫자 또는 "")} 또는 null. */
 export function pickYearSelect(selects, year) {
   const y = String(year);
-  const yearOf = (o) => (/^\s*(20\d{2})/.exec(String(o?.value ?? "")) || /^\s*(20\d{2})/.exec(String(o?.text ?? "")) || [])[1] || "";
-  const cand = (selects || []).map((s, index) => ({ s, index, years: (s.options || []).map(yearOf) }))
+  const cand = (selects || []).map((s, index) => ({ s, index, years: (s.options || []).map(optionYear) }))
     .filter((c) => c.years.includes(y) && (c.s.name === "gyear" || c.years.filter(Boolean).length >= 2));
   const c = cand.find((x) => x.s.name === "gyear") || (cand.length === 1 ? cand[0] : null);
   if (!c) return null;
   const opt = c.s.options[c.years.indexOf(y)];
   const cur = c.s.options.find((o) => String(o.value) === String(c.s.value));
-  return { index: c.index, value: String(opt.value), now: yearOf(cur) };
+  return { index: c.index, value: String(opt.value), now: optionYear(cur) };
 }
 
 /** 화면 짜임 요약(0.9.3 진단용). 자료 값은 넣지 않는다: 줄 수·번호 범위, 고르는 칸의 이름(연도 칸만 보기까지), 쪽 링크, 양식·단추 이름. */
 export function pageShape(m, year) {
-  const isYear = (o) => /^\s*20\d{2}/.test(String(o?.value ?? "")) || /^\s*20\d{2}/.test(String(o?.text ?? ""));
   const nos = (m.rows || []).map(listNo).filter((x) => x !== null);
   return {
     주소: String(m.key ?? ""), 다시읽음: !!m.again, 줄수: (m.rows || []).length, 번호: nos.length ? `${nos[0]}~${nos.at(-1)}` : "",
     고른연도: pickYearSelect(m.selects, year)?.now ?? null,
     칸: (m.selects || []).map((s) => {
-      const years = (s.options || []).filter(isYear).length >= 2;
+      const years = (s.options || []).filter(optionYear).length >= 2;
       return { 이름: s.name || "", 양식안: !!s.form, 바꾸면동작: !!s.onchange, 보기수: (s.options || []).length, ...(years ? { 값: String(s.value ?? ""), 보기: s.options.map((o) => `${o.value}|${o.text}`) } : {}) };
     }),
     쪽링크: (m.pager || []).slice(0, 15).map((p) => ({ href: String(p.href || "").slice(0, 80), text: String(p.text || "").slice(0, 6) })),

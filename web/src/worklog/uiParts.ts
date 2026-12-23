@@ -1,7 +1,7 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
 import { esc } from "../report/format";
 import { AREAS, EVIDENCE_KEYS, WORK_KIND_SHORT, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
-import { aggregate, confirmedText, md, periodOf, addDays, stateAt, units, type Unit } from "./aggregate";
+import { aggregate, confirmedText, md, periodOf, stateAt, units, type Unit } from "./aggregate";
 import { doneBy, threads, type Thread } from "./thread";
 import { tidyList } from "./tidy";
 import { todoList } from "./todos";

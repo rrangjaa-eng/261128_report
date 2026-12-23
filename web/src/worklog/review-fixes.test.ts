@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Routine, type Worklog } from "./model";
 import { editLine, isStale, lint, newReport, regenerate } from "./draft";
 import { buildHtml } from "./paper";
-import { latestNext, pendingDecision, units } from "./aggregate";
+import { aggregate, latestNext, pendingDecision, units } from "./aggregate";
 import { decisionRows, keptRows, occurrence, routineLabel, syncRoutineTodos } from "./measures";
 
 const t = "2099-01-02T01:00:00Z";
@@ -78,7 +78,7 @@ describe("검토 오류 고침(테스트 자료)", () => {
   });
   it("12. 결정일보다 뒤 날짜 일지에 적은 결정도 보고 자료 칸에 조치가 나온다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "g1", date: "2099-01-09", kind: "개선", detail: { action: "비교표 작성", decision: { by: "대표", what: "변경", outcome: "승인", date: "2099-01-08" } } })] };
-    expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")[0]!.mine).toBe("비교표 작성");
+    expect(decisionRows(aggregate(wl, "month", "2099-01-01", "2099-01-31"))[0]!.mine).toBe("비교표 작성");
   });
   it("반복 업무 분기·매년(부가세·법인세)", () => {
     const vat: Routine = { id: "v", title: "부가세 신고", area: "회계·증빙", every: "quarter", month: 1, day: 25, createdAt: "2099-01-01T00:00:00Z", updatedAt: t };

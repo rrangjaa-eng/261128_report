@@ -2,6 +2,7 @@
 // 자료: 위하고 인사 화면의 달별 합계(확장 0.9.6, 사원·소득자 이름과 번호는 받지 않음) + 장부 예수금(254).
 // 사용자 결정(2026-12-01): 「신고서 내용을 채우기 위한 정도만」. 급여 점검·4대보험 계산에는 쓰지 않는다.
 // 근로 소득세는 화면에서 받지 않는다(사원을 한 명씩 눌러야 하는 화면): 장부 예수금에서 사업·기타 몫을 뺀 값으로 보고 「어림」이라고 적는다.
+import { escapeHtmlValue as esc } from "../escape";
 import { seoulDayOf, toIso } from "../calc/util";
 import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
@@ -172,7 +173,6 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
 }
 
 // ── 화면 ──
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 
 /** 원천징수 용어(y 해 기준표 비율로 글을 만든다: 사업소득·기타소득 떼는 비율 = 소득세율 × (1 + 개인지방소득세 비율)). */

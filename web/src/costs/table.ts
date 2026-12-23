@@ -8,7 +8,7 @@ import type { JournalLine } from "../calc/journal";
 import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
 import { trialNets } from "../calc/statement";
-import { NO_TRADE, tradeKey, voucherKey } from "../calc/keys";
+import { voucherOrder, NO_TRADE, tradeKey, voucherKey } from "../calc/keys";
 import { bookYears, coversMonths } from "../calc/prev";
 import { salesTotal } from "../calc/sales";
 import type { Remaining } from "../closing/remaining";
@@ -310,7 +310,7 @@ export function evidenceOf(lines: JournalLine[], t: CostTable, code: string, ym:
     const lm = l.date.slice(0, 6);
     if (ym ? lm !== ym : !t.months.includes(lm)) return false;
     return t.dept === null || (l.deptCode ?? "") === t.dept;
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher));
+  }).sort(voucherOrder);
 }
 
 export interface TrialCheck { asOf: string; status: "ok" | "fail" | "unknown"; checked: number; diffs: { code: string; name: string; journal: number; trial: number | null }[] }

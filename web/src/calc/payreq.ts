@@ -4,10 +4,10 @@
 //   열쇠 = q<quo_num>. 여러 견적을 묶은 요청은 quo_num 이 「4836,4837」꼴이라 그대로 붙인다(그 글 전체가 하나의 고유번호).
 //   quo_num 이 없는 줄(확장 0.4.2 이전 자료·시험 자료)만 n<번호>.
 // 화면·저장에 쓰는 요청 id 는 pay:<열쇠>, 지급요청일 직접 입력(fixes.payDates)의 열쇠는 <열쇠>.
+import { str } from "./str";
 import { leadDate, normDate, type RawRow } from "./journal";
 import type { CheckFixes } from "./fixes";
 
-const str = (v: unknown) => (v == null ? "" : String(v).trim());
 /** 법인카드로 낸 지급요청(지급처 글자가 「법인카드…」). 카드 요청은 거래처 코드가 없어 이 글자로만 가린다(줄을 잇는 데는 쓰지 않음). 한 곳(중복 계산 묶음 12). */
 export const isCardPay = (partner: unknown): boolean => /^법인카드/.test(str(partner));
 

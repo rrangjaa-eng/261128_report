@@ -96,6 +96,16 @@ describe("인트라넷 쪽 넘기기", () => {
 });
 
 import { pageShape } from "../src/auto-lib.js";
+it("연도 보기는 값이 먼저이고 값에 연도가 없으면 글자를 읽는다", async () => {
+  const { hasYearSelect } = await import("../src/auto-lib.js");
+  const selects = [{ name: "period", value: "next", options: [
+    { value: " 2026", text: "2025년" }, { value: "next", text: " 2027년" },
+  ] }];
+  expect(hasYearSelect(selects)).toBe(true);
+  expect(pickYearSelect(selects, 2026)).toEqual({ index: 0, value: " 2026", now: "2027" });
+  expect(pageShape({ selects }, 2026).고른연도).toBe("2027");
+});
+
 describe("pageShape (0.9.3 진단)", () => {
   it("자료 값은 빼고 화면 짜임만 남긴다. 연도 칸만 보기를 적는다", () => {
     const m = { key: "page=1", rows: [{ 번호: "12", 행사명: "비밀" }, { 번호: "11", 행사명: "비밀2" }],

@@ -9,7 +9,6 @@ import { deadlineRows } from "./events";
 import { liveParts, nextTodoKey, todoFromNext, todoNextKey } from "./todos";
 import { isOffDay, nextBizDay } from "../calc/bizday";
 
-const seoulDay = (iso: string) => seoulIso(iso);
 
 // ───────── 나-1 반복 업무 틀 ─────────
 /** 그 틀이 이 기간(주·달)에 할 날. */
@@ -44,7 +43,7 @@ export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: 
   const add: Todo[] = [];
   for (const r of wl.routines ?? []) {
     if (r.deleted) continue;
-    const made = seoulDay(r.createdAt);   // 서울 날짜(아침 9시 전에 만든 틀이 하루 앞당겨지지 않게, 코덱스 검토 업무일지 M14)
+    const made = seoulIso(r.createdAt);   // 서울 날짜(아침 9시 전에 만든 틀이 하루 앞당겨지지 않게, 코덱스 검토 업무일지 M14)
     // 이미 회차가 올라온 기간(지운 것 포함)은 기한을 바꿨어도 다시 만들지 않는다(「아직 안 올라온 회차부터 적용」, 코덱스 검토 업무일지 M14).
     const donePeriods = new Set(wl.todos.filter((t) => routineIdOf(t) === r.id).map((t) => routinePeriodEnd(r, routineDayOf(t))));
     for (let cur = made, i = 0; cur <= today && i < 400; cur = addDays(routinePeriodEnd(r, cur), 1), i++) {
@@ -134,8 +133,8 @@ export function leadSummary(wl: Worklog, start: string, end: string): { n: numbe
 
 // ───────── 가-4 시작 계기 ─────────
 /** 기간에 다룬 일을 계기별로: 이슈·개선은 n건 중 m건 결과 확인, 정기는 기록 건수만(계기를 고른 것만). */
-export function triggerCounts(wl: Worklog, kind: "month" | "year", start: string, end: string) {
-  const p = aggregate(wl, kind, start, end);
+export function triggerCounts(wl: Worklog, p: Period) {
+  const { start, end } = p;
   const us = [...p.achievements, ...p.progressed.filter((u) => !p.achievements.includes(u))].filter((u) => u.kind !== "정기");
   const routine = wl.entries.filter((e) => !e.deleted && e.date >= start && e.date <= end && entryKind(e) === "정기" && e.detail?.trigger);
   return TRIGGERS.map((t) => {
@@ -162,8 +161,8 @@ export function aheadRows(wl: Worklog, start: string, end: string): AheadRow[] {
 
 // ───────── 가-5 대표께서 내린 결정 ─────────
 /** 결정한 날 · 대표 결정 · 내가 준비한 자료(결정 날까지의 내 조치·근거 번호). 내가 한 일과 대표가 한 일을 칸으로 나눈다. */
-export function decisionRows(wl: Worklog, kind: "week" | "month" | "year", start: string, end: string) {
-  return aggregate(wl, kind, start, end).decisions.map(({ unit, entry }) => {
+export function decisionRows(p: Period) {
+  return p.decisions.map(({ unit, entry }) => {
     const d = entry.detail!.decision!;
     const s = unit ? story(unit, d.date) : null;
     // 결정일보다 뒤 날짜 일지에 적은 결정도 그 일지의 조치를 싣는다(검토 2026-11-30).
@@ -312,6 +311,6 @@ export function reviveNextTodo(wl: Worklog, entryId: string, idx: number, now: s
 
 // ───────── 나-3 나중에 적음 ─────────
 /** 적은 날(서울)이 그 일의 날짜보다 뒤면 "나중에 적음". */
-export const writtenLater = (e: { date: string; createdAt: string }) => seoulDay(e.createdAt) > e.date;
+export const writtenLater = (e: { date: string; createdAt: string }) => seoulIso(e.createdAt) > e.date;
 
 export type { Area };

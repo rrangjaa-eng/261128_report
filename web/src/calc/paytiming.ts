@@ -5,7 +5,7 @@
 // 파트너별 습관은 인트라넷 파트너 칸 글자가 똑같은 요청끼리만 묶는다(인트라넷 안의 같은 값, 장부 거래처와 이름으로 잇지 않음).
 import { inAny, inGroup, isCost, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
-import { tradeKey, voucherKey } from "./keys";
+import { tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { daysBetween, lineId, median } from "./util";
 import { openingTradeBalances } from "./openingtrade";
 
@@ -32,8 +32,7 @@ function paidIndex(lines: readonly JournalLine[], start: LiabStart | null = null
   const vouchers = new Map<string, JournalLine[]>();
   const byTrade = new Map<string, JournalLine[]>();
   for (const l of lines) {
-    const k = voucherKey(l);
-    (vouchers.get(k) ?? vouchers.set(k, []).get(k)!).push(l);
+    addVoucherLine(vouchers, l);
     const t = tradeKey(l.tradeCode);
     if (t && isLiab(l)) (byTrade.get(t) ?? byTrade.set(t, []).get(t)!).push(l);
   }

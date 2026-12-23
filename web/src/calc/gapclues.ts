@@ -5,7 +5,7 @@
 import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { plValue } from "./profit";
-import { tradeKey } from "./keys";
+import { tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { lineId, toIso } from "./util";
 import { duplicateLines } from "./dupvouchers";
 import { isCardPay, payLabel } from "./payreq";
@@ -99,6 +99,10 @@ const projLabel = (l: JournalLine) => l.projectCode ? `[${l.projectCode}]` : "�
 const isoD = (d: string) => /^\d{8}$/.test(d) ? toIso(d) : d;
 const vk = (l: JournalLine) => `${l.date}|${l.voucher}`;   // 전표번호는 날마다 새로 매김
 const asLine = (l: JournalLine, amount: number): ClueLine => ({ id: lineId(l), date: isoD(l.date), account: l.accountName, trade: l.tradeName, project: projLabel(l), amount: r0(amount) });
+const clueAmounts = (rows: JournalLine[]) => ({
+  amount: rows.reduce((a, l) => a + Math.abs(plValue(l)), 0),
+  lines: rows.slice(0, 5).map((l) => asLine(l, plValue(l))),
+});
 const topAcc = (ls: JournalLine[], a: (l: JournalLine) => number) => {
   const m = new Map<string, number>(); for (const l of ls) m.set(l.accountName, (m.get(l.accountName) ?? 0) + a(l));
   return [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k]) => k).join("·");
@@ -122,7 +126,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     const sga = !rev && !cost && plSection(l.account) === "판관비";
     if (!rev && !cost && !sga) continue;
     if (l.date > inp.asOf) { if (l.projectCode && want.has(l.projectCode) && (rev || cost)) slot(l.projectCode).future.push(l); continue; }
-    if (rev || cost) { const k = `${l.date}|${l.voucher}`; (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
+    if (rev || cost) addVoucherLine(byVoucher, l);
     if (rev) revAll.push(l);
     const s = slot(l.projectCode);
     if (rev) s.rev.push(l); else if (cost) s.cost.push(l); else s.sga.push(l);
@@ -254,9 +258,9 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       const sgaSum = sga.reduce((a, l) => a + costA(l), 0);
       if (sgaSum > 0) put({ rule: "cost_sga", amount: sgaSum, lines: [...sga].sort((a, b) => costA(b) - costA(a)).slice(0, 5).map((l) => asLine(l, costA(l))), reqs: [],
         text: `이 코드가 붙은 판관비 계정 ${cnt(sga.length)}줄 ${wonT(sgaSum)}(주로 ${topAcc(sga, costA)}) → 프로젝트 원가라면 원가 계정(도)으로 고쳐야 장부 원가에 들어감` });
-      const nocode = [...new Set(s.rev.concat(costL).flatMap((l) => (byVoucher.get(`${l.date}|${l.voucher}`) ?? []).filter((x) => !x.projectCode && (x.debit || x.credit) && !used.has(x))))];
+      const nocode = [...new Set(s.rev.concat(costL).flatMap((l) => (byVoucher.get(voucherKey(l)) ?? []).filter((x) => !x.projectCode && (x.debit || x.credit) && !used.has(x))))];
       nocode.forEach((l) => used.add(l));
-      if (nocode.length) put({ rule: "voucher_nocode", amount: nocode.reduce((a, l) => a + Math.abs(isRevenue(l.account) ? revA(l) : costA(l)), 0), lines: nocode.slice(0, 5).map((l) => asLine(l, isRevenue(l.account) ? revA(l) : costA(l))), reqs: [],
+      if (nocode.length) put({ rule: "voucher_nocode", ...clueAmounts(nocode), reqs: [],
         text: `이 프로젝트 전표 안에 프로젝트 코드가 빠진 줄 ${cnt(nocode.length)}줄 → 같은 전표라 이 프로젝트 몫일 가능성이 큼(전표 프로젝트 넣기)` });
       if (cd.length) put({ rule: "cost_dup", amount: cd.reduce((a, l) => a + costA(l), 0), lines: cd.slice(0, 5).map((l) => asLine(l, costA(l))), reqs: [],
         text: `같은 날·같은 계정·거래처·금액 원가 전표 ${cnt(cd.length)}줄이 전표번호만 다름 → 같은 증빙을 두 번 입력했는지 확인` });
@@ -284,7 +288,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       }
     }
     const fu = s.future;
-    if (fu.length) put({ rule: "future_date", amount: fu.reduce((a, l) => a + Math.abs(isRevenue(l.account) ? revA(l) : costA(l)), 0), lines: fu.slice(0, 5).map((l) => asLine(l, isRevenue(l.account) ? revA(l) : costA(l))), reqs: [],
+    if (fu.length) put({ rule: "future_date", ...clueAmounts(fu), reqs: [],
       text: `오늘 뒤 날짜 전표 ${cnt(fu.length)}줄 → 그 날이 지나면 셈에 들어가 차이가 바뀜(날짜를 잘못 넣었는지 확인)` });
     out.set(r.code, cs.sort((a, b) => b.amount - a.amount));
   }

@@ -1,6 +1,7 @@
 // 현황 「확인할 것」 한 목록(2026-12-17 한 화면): 프로젝트 차이·본인 확인표·업무일지·결산·세금에 흩어진 할 일을 한 표로.
 // 묶음 머리 줄(HOME_GROUPS 순서), 묶음 안은 기한 지남·오늘 → 이번 주 → 나중(금액 묶음은 금액 큰 순). 줄마다 그 일을 하는 단추.
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
+import { escapeText as esc } from "./escape";
 import { isoAddDays, weekdayOf } from "./calc/util";
 import type { ProfitGapModel } from "./report/model";
 import { gapRows } from "./summary";
@@ -52,7 +53,6 @@ export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced
 }
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const mdw = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${WD[new Date(s + "T00:00:00Z").getUTCDay()]})`;
 

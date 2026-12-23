@@ -25,7 +25,7 @@ import type { PayoutCheckStore } from "../payouts/checks";
 import { toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 
-const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+import { escapeValue as esc } from "../escape";
 const isoDay = toIso;
 
 /** 저장 전에 넣던 값(메모리에만). 화면을 다시 그려도 이 값으로 칸을 채운다. rows = 나누기 줄. */

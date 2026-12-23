@@ -1,5 +1,6 @@
 // 점검 8: 자금계획 ↔ 지급 요청 ↔ 실제 출금(분개장 현금 줄) 대조. 보여만 주고 전망에 더하지 않는다.
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
+import { str } from "./str";
 import { cnt, parseLooseAmount, wonT } from "./money";
 import { inGroup, isCode } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
@@ -10,10 +11,9 @@ import { daysBetween, addDays } from "./util";
 import { isBankTransfer } from "./transfers";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planPairIndex } from "../payouts/keys";
-import { tradeKey, linkPlanToJournal, voucherKey } from "./keys";
+import { tradeKey, linkPlanToJournal, voucherKey, groupByVoucher } from "./keys";
 import { payDue, payIdOf, payReg } from "./payreq";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** projectCode: pro_num 프로젝트 [코드] 먼저, 없으면 행사명 [코드]. 둘이 다르면 null + projectConflict(확인 필요). */
 interface Req { payId: string; partner: string; amount: number; date: string | null; projectCode: string | null; projectConflict?: true; /** 등록일(YYYYMMDD). 이보다 앞선 출금 전표는 이 요청의 지급이 아니다. */ reg?: string | null }
@@ -65,9 +65,8 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
   // 자금계획 지급 줄의 원전표(코드·일자·금액으로 하나 찾은 것)에 적힌 프로젝트 코드. 요청의 프로젝트 코드와 다르면 같은 거래처·같은 금액이어도 다른 건이다
   // (실제 2026-12-02: 프로젝트가 다른데 이어진 것 4건). 원전표를 못 찾았거나 프로젝트 코드가 없으면 예전처럼 거래처코드·금액으로 본다.
   const originProjects = new Map<string, Set<string>>();
+  const byV = groupByVoucher(prevLines?.length ? [...prevLines, ...lines] : lines);
   if (lines.length) {
-    const byV = new Map<string, JournalLine[]>();
-    for (const l of [...(prevLines ?? []), ...lines]) { const k = voucherKey(l); (byV.get(k) ?? byV.set(k, []).get(k)!).push(l); }
     for (const k of linkPlanToJournal(plan.filter((x) => x.direction === "out"), lines, prevLines)) {
       if (k.status !== "하나") continue;
       const ps = new Set((byV.get(k.vouchers[0]!) ?? []).map((l) => l.projectCode).filter((x): x is string => !!x));
@@ -116,7 +115,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
     const origin = new Map<string, { projects: Set<string>; vat: number }>();
     for (const k of linkPlanToJournal(left, lines, prevLines)) {
       if (k.status !== "하나") continue;
-      const ls = [...(prevLines ?? []), ...lines].filter((l) => voucherKey(l) === k.vouchers[0]);
+      const ls = byV.get(k.vouchers[0]!) ?? [];
       origin.set(k.planId, { projects: new Set(ls.map((l) => l.projectCode).filter((x): x is string => !!x)), vat: ls.filter((l) => isCode(l.account, "vatReceivable")).reduce((s, l) => s + l.debit, 0) });
     }
     const want = new Map<string, Req[]>(), got = new Map<string, PlanItem[]>();
@@ -144,11 +143,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
 export interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 행의 거래처코드 */ trades: string[]; /** 같은 전표 줄들의 인트라넷 프로젝트 코드 */ projects: string[] }
 /** 전표 하나 = 돈이 오간 한 건(현금·예금 줄 합). 같은 전표의 다른 줄 거래처코드를 붙인다. */
 export function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
-  const byV = new Map<string, JournalLine[]>();
-  for (const l of lines) if (l.date >= from && l.date <= to) {
-    const k = `${l.date}\u0000${l.voucher}`;
-    (byV.get(k) ?? byV.set(k, []).get(k)!).push(l);
-  }
+  const byV = groupByVoucher(lines.filter((l) => l.date >= from && l.date <= to));
   const out: CashMove[] = [];
   for (const ls of byV.values()) {
     const trades = ls.filter((l) => !inGroup(l.account, "cash") && l.tradeCode).map((l) => tradeKey(l.tradeCode));
@@ -179,6 +174,7 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
   // 출금 전표에 프로젝트 코드가 적혀 있으면 요청의 프로젝트 코드가 그 안에 있어야 한다(같은 거래처·같은 금액이어도 다른 프로젝트 건이면 그 요청의 지급이 아니다.
   // 실제 2026-12-02: 프로젝트가 다른데 이어진 것 8건, 그중 승인 전 1건이 「나간 것」으로 빠짐). 전표나 요청에 프로젝트 코드가 없으면 예전처럼 본다.
   const notBefore = (q: (typeof reqs)[number], m: { date: string; projects: string[] }) => notBeforeReg(q, m) && (!q.projectCode || !!q.projectConflict || !m.projects.length || m.projects.includes(q.projectCode));
+  const availableMoves = (q: Req, code: string) => moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(code) && notBefore(q, x));
   // 본인이 고른 출금 전표가 먼저 자리를 잡는다(그 전표가 지금도 장부에 있을 때만).
   const pinned = new Set<string>();
   for (const q of reqs) {
@@ -197,7 +193,7 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
       if (pinned.has(q.payId)) continue;
       const t = resolveTrade(idx, q.partner);
       if (t.status !== "ok") continue;
-      const ms = moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code) && notBefore(q, x));
+      const ms = availableMoves(q, t.code);
       const same = ms.filter((m) => fits(q, m));
       if (same.length !== 1) continue;
       const k = same[0]!.key;
@@ -218,7 +214,7 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
     if (pinned.has(q.payId)) continue;
     const t = resolveTrade(idx, q.partner);
     if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
-    const ms = t.status === "ok" ? moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code) && notBefore(q, x)) : [];
+    const ms = t.status === "ok" ? availableMoves(q, t.code) : [];
     if (ms.length > 1 || ms.some((m) => reserved.has(m.key))) { ambiguous.push(q.payId); ms.forEach((m) => reserved.add(m.key)); candidates[q.payId] = ms.map((m) => ({ key: m.key, date: m.date, voucher: m.voucher, amount: m.amount })); }
     else if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
     else unpaid.push(q.payId);

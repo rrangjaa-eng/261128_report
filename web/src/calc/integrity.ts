@@ -1,7 +1,8 @@
 // 모은 자료로 점검 4가지를 돌리고, 화면에 보일 것(어긋난 계정·부호 반대 비율·중복·못 읽은 줄)을 모은다. 브라우저 안 계산.
+import { str } from "./str";
 import { normalizeJournal } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, groupOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck, parentCode } from "./accounts";
+import { kindOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck, parentCode } from "./accounts";
 import { linkStats, type LinkStat } from "./keys";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
 import type { CheckInputs } from "./fromCaptures";
@@ -27,7 +28,6 @@ export interface IntegrityReport {
   nameChecks: NameCheck[];
 }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 // 같은 읽은 자료·같은 날이면 한 번만(2026-12-04 되풀이 계산 고침: 살펴보기와 본인 확인표가 따로 세던 것).
 const integrityMemo = new WeakMap<object, Map<string, IntegrityReport>>();

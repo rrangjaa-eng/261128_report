@@ -154,7 +154,6 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   });
 
   const pt = latest(entries(c, "wehago_trial_balance_prev"));
-  const all = (s: string) => entries(c, s).flatMap(([, p]) => p.rows);
   // 같은 줄이 다른 조각에 또 있으면 한 번만(같은 건을 두 번 세지 않게).
   const overlap: NonNullable<CheckInputs["overlap"]> = [];
   const once = (s: string, keyOf: (r: RawRow, part: string) => string) => {

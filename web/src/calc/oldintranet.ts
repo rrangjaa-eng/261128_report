@@ -16,7 +16,6 @@ import { cnt, parseLooseAmount } from "./money";
 import { toIso } from "./util";
 
 export const OLD_SOURCE = "upload_old_projects";
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** 예전 목록 줄 → 지금 인트라넷 프로젝트 줄 모양. 머리글 '행사일▲'·'수익율', 행사일 '시작~끝'은 끝 날짜. */
 export function oldProjectRow(r: RawRow): RawRow {

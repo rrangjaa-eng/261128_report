@@ -1,11 +1,11 @@
 // 「신용평가 미리보기」: 한 줄 결론(추정 등급 범위) → 까닭(쉬운 설명) → 숫자 넷 → 근거 표(재무 12·차입금 만기·비재무 11·작년 평가 비교) → 할 일과 효과 → 넣는 값 → 점수 계산 방법 → 세무사 확인.
+import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { qField, qForm } from "./field";
 import { AREA_W, CAP, CUTS, FIN_W, NONFIN_W, UNK, type Area, type Level } from "./creditrating";
 import { toIso } from "../calc/util";
 import { cnt, pctPt, wonT } from "../calc/money";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 const LV_SHOW: Partial<Record<Level, string>> = { 좋음: "양호", 나쁨: "미흡" };
 const lvShow = (lv: Level) => LV_SHOW[lv] ?? lv;

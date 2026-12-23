@@ -1,5 +1,6 @@
 // 자료 살펴보기 화면의 HTML. 자료 요약(renderOverview)은 값(금액 등)을 받지 않는다.
 // 정합성 점검(renderIntegrity)만 어긋난 계정의 금액을 펼쳐 볼 때 보인다.
+import { escapeHtml as esc } from "./escape";
 import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
 import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
@@ -33,7 +34,6 @@ export const ALL_SOURCES: Record<string, string> = {
   intranet_payment_details: "인트라넷 지급 요청 상세",
 };
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const when = (iso: string) => seoulWhen(iso) ?? "";
 
 const metaOf = (s: Summary) => {

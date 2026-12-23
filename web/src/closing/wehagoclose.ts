@@ -6,6 +6,7 @@
 //    (옛 ceo_report/reconcile.py bs_balances, 2026-11-15 실제 화면: 차량운반구 왼쪽 취득가·오른쪽 0, 감가상각누계액 왼쪽 누계).
 //  · 처분계산서: 줄 이름(Ⅰ~Ⅳ, 전기이월·당기순이익 등 서식의 고정 항목)으로 읽어 장부로 계산한 처분계산서와 견준다. 계정 자료가 아니라 서식 줄이라 이름으로 읽는다.
 //    금액은 mn_cal(합계 줄), 없으면 mn_sq(옛 wehago_raw.py 와 같음).
+import { str } from "../calc/str";
 import type { Captures } from "../localstore";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
@@ -19,6 +20,7 @@ import { toIso } from "../calc/util";
 
 export type RawRow = Record<string, unknown>;
 export interface CloseLine { label: string; wehago: number | null; ledger: number | null; diff: number | null; same: boolean | null; note?: string }
+const differencesFirst = (a: CloseLine, b: CloseLine) => Number(a.same !== false) - Number(b.same !== false);
 export interface CloseCompare {
   kind: "재무상태표" | "이익잉여금처분계산서"; year: number; at: string;
   /** 장부 쪽 값이 무엇인지(한 문장). */
@@ -29,7 +31,6 @@ export interface CloseCompare {
   same: number; diff: number;
 }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const amt = (v: unknown) => (str(v) === "" ? null : parseAmount(v));
 /** 이익잉여금 계정들은 위하고 재무상태표처럼 맨 앞 계정 한 줄로 모은다. */
 const RET_KEY = ACCOUNT_CODES.retained.prefixes[0];
@@ -109,7 +110,7 @@ export function compareBalanceSheet(rows: RawRow[], bal: Map<string, { balance: 
   const tot: [string, number][] = [["자산총계", assets], ["부채총계", liab], ["자본총계", equity]];
   for (const [name, lv] of tot) if (w.totals.has(name)) lines.push(line(name, w.totals.get(name)!, Math.round(lv)));
   // 다른 줄이 먼저
-  lines.sort((a, b) => Number(a.same !== false) - Number(b.same !== false));
+  lines.sort(differencesFirst);
   return { kind: "재무상태표", year, at, basis, lines, unread: w.unread, ...tally(lines) };
 }
 
@@ -178,7 +179,7 @@ export function compareSurplusStatement(rows: RawRow[], book: YearSurplus | unde
     line("Ⅳ. 차기이월 미처분이익잉여금", w.next, next),
   ];
   const unread = w.other;
-  const lines = [...ls].sort((a, b) => Number(a.same !== false) - Number(b.same !== false));
+  const lines = [...ls].sort(differencesFirst);
   return { kind: "이익잉여금처분계산서", year, at, basis: `장부(분개장의 결산·처분 전표와 초기이월)로 계산한 처분계산서${w.date ? ` · 위하고 처분확정일 ${toIso(w.date)}` : ""}`, lines, unread, ...tally(lines) };
 }
 

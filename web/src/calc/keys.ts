@@ -10,14 +10,14 @@
 //   인트라넷 pro_num(링크 속 고유번호, 확장 0.4.2).
 // - 팀: 분개장 nm_dept 앞 [부서 코드](journal.ts deptOf).
 // - 계정: cd_acctit(accounts.ts).
+import { str } from "./str";
 import { payProject } from "./payments";
 import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, projectCode } from "./journal";
 import { planDirection, planOriginOf, tradeKey, type PlanOrigin } from "../../../server/planrow.mjs";
-import { cnt, parseAmount, parseLooseAmount, pctT, wonT } from "./money";
+import { cnt, parseAmount, parseLooseAmount, wonT } from "./money";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** 거래처코드 비교용(원천 server/planrow.mjs, 서버 자금계획 기록과 같은 한 벌): 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 비었거나 0뿐이면 "" (코드 없음). */
 export { tradeKey, planOriginKey } from "../../../server/planrow.mjs";
@@ -91,8 +91,27 @@ export function planTaxKind(link: PlanLink, journal?: JournalLine[]): "vat" | "w
   return null;
 }
 
-/** 장부 전표 열쇠 「날짜-전표번호」: 같은 전표 줄 묶기·지급 맞추기·고친 전표 짝이 모두 이것만 쓴다(중복 계산 묶음 10). */
+/** 장부와 근거 표의 기본 순서. */
+export const voucherOrder = (a: Pick<JournalLine, "date" | "voucher">, b: Pick<JournalLine, "date" | "voucher">) =>
+  a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher);
+
+/** 장부 전표 열쇠 「날짜-전표번호」: 같은 전표 줄 묶기·지급 맞추기·고친 전표 짝이 이것을 쓴다(중복 계산 묶음 10). 아직 직접 만드는 곳은 docs/REFACTOR.md. */
 export const voucherKey = (l: Pick<JournalLine, "date" | "voucher">) => `${l.date}-${l.voucher}`;
+
+/** 한 번에 여러 색인을 만드는 곳에서도 같은 전표 묶음 규칙을 쓴다. */
+export function addVoucherLine(groups: Map<string, JournalLine[]>, line: JournalLine) {
+  const key = voucherKey(line);
+  const group = groups.get(key);
+  if (group) group.push(line);
+  else groups.set(key, [line]);
+}
+
+/** 날짜·전표번호별 분개장 줄. 전표와 전표 안의 줄 모두 처음 나온 순서를 유지한다. */
+export function groupByVoucher(lines: readonly JournalLine[]): Map<string, JournalLine[]> {
+  const groups = new Map<string, JournalLine[]>();
+  for (const line of lines) addVoucherLine(groups, line);
+  return groups;
+}
 
 /**
  * 자금계획 줄 ↔ 분개장 원전표: (방향, 원전표 일자, 거래처코드, 금액)이 같은 외상매출금 차변·미지급금 대변 줄.

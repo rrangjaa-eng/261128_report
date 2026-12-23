@@ -12,7 +12,7 @@ import type { RawRow } from "./journal";
 import type { JournalLine } from "./journal";
 import { inGroup } from "./accounts";
 import { amt, signedAmt } from "./money";
-import { isOriginAccount, planOriginKey, tradeKey, voucherKey } from "./keys";
+import { voucherOrder, isOriginAccount, planOriginKey, tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { planDirection, planLines } from "../../../server/planrow.mjs";
 import { daysBetween, seoulYmd } from "./util";
 
@@ -21,7 +21,6 @@ export interface PlanLog { version: 1; from: string | null; at: string | null; l
 
 export interface NowLine { t: string; tn: string; f: string; io: string; d: string; a: number }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** 원전표 열쇠(server/planrow.mjs planOriginKey 한 곳). */
 export const planLineKey = (r: RawRow): string | null => planOriginKey(r.rmk_fplan, r.cd_trade);
@@ -71,7 +70,7 @@ function indexOf(lines: JournalLine[]) {
   const byV = new Map<string, JournalLine[]>(), byT = new Map<string, JournalLine[]>();
   let first = "99999999";
   for (const l of lines) {
-    const k = voucherKey(l); (byV.get(k) ?? byV.set(k, []).get(k)!).push(l);
+    addVoucherLine(byV, l);
     const t = tradeKey(l.tradeCode); if (t) (byT.get(t) ?? byT.set(t, []).get(t)!).push(l);
     if (l.date < first) first = l.date;
   }
@@ -92,7 +91,7 @@ export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; a
   const cands = mine.filter((l) => l.date >= p.origin && !used.has(voucherKey(l)) && (
     (originAcc(l) && (dir === "out" ? l.debit : l.credit) === p.amount && (byV.get(voucherKey(l)) ?? []).some((x) => DEP(x.account)))
     || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount)))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher));
+    .sort(voucherOrder);
   const hit = cands[0];
   if (hit) {
     used.add(voucherKey(hit));

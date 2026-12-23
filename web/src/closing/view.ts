@@ -1,4 +1,5 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 추정값.
+import { escapeHtmlValue as esc } from "../escape";
 import { taxStatus } from "./schedule";
 import { termShow } from "../termShow";
 import { qField, qForm } from "./field";
@@ -7,7 +8,7 @@ import { renderCash } from "./cashview";
 import { renderCredit } from "./creditview";
 import { renderSurplus } from "./surplusview";
 import type { ClosingModel } from "./build";
-import type { LineRef, TaxEstimate, CarryYear } from "./corptax";
+import type { LineRef, CarryYear } from "./corptax";
 import { GROUPS, type BookRow, type TaxBook } from "./taxview";
 import type { CreditResult, Question, Verdict } from "./credits";
 import { articleLabel, type ArticleRef } from "./lawcheck";
@@ -22,7 +23,6 @@ import { amt, cnt, pct, pctPtT, pctT, signedAmt, signedPct, wonT } from "../calc
 import { dividendLineRate } from "./dividend";
 import { corpLocalRate, interimMin, rule } from "./rules";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 
 function lawBtn(ref: ArticleRef) {

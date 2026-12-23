@@ -1,5 +1,6 @@
 // 「세법 기준」 부분: 계산에 쓰는 세법 값마다 지금 값·상태·조문 확인 결과를 보이고, 화면에서 확인하거나 고쳐 넣게 한다.
 // 순서: 한 줄 결론 → 까닭 → 할 일과 효과 → 근거(값 목록) → 쉬운 뜻 → 세무사에게 물을 것.
+import { escapeHtmlValue as esc } from "../escape";
 import { qField } from "./field";
 import { articleLabel } from "./lawcheck";
 import { creditLawState, creditLaws, creditNumbers } from "./creditlaw";
@@ -8,7 +9,6 @@ import { RULE_KEYS, linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, ty
 import { toIso } from "../calc/util";
 import { amt, cnt } from "../calc/money";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
 
 export interface LawRow { key: RuleKey; label: string; shown: string; value: unknown; kind: string; status: RuleStatus; cause: RuleCause | null; note: string; article: string; watch: string }

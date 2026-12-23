@@ -2,6 +2,7 @@
 // 대표 보고와 같은 모델(본인 확인표 체크 + 대표 보고에서 고친 값)을 쓰고, 항목 번호도 대표 보고와 같다(대표 보고 1항의 근거 = 경영관리 보고 1항).
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
+import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd } from "./docs";
@@ -407,14 +408,14 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   // 대표 보고와 같은 달 합인지(같은 원자료) 확인
   const gap = shown.filter((s) => { const f = m.sixMonths.find((x) => x.month === s.to.slice(0, 7)); return !f || Math.abs(f.in - s.in) > 0.5 || Math.abs(f.out - s.out) > 0.5; });
   const ends = shown.map((s) => ({ month: s.to.slice(0, 7), end: s.end }));
-  const lowM = ends.length ? ends.reduce((a, f) => (f.end < a.end ? f : a)) : null;
+  const lowM = lowestMonth(ends, "end");
   // 가장 적은 달(대표 보고 규칙: 확정 월말 잔액, 사용자 2026-12-04)
   const low = () => {
     if (!lowRef || !lowM) return "";
     // 보일 달보다 앞 달(예: 내년 달만 볼 때 올해 12월)에 쌓인 예상도 이어 받는다(대표 보고와 같게).
     const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })), expectedCarry(m.sixMonths, ms[0]?.month));
     const hasExp = ex.some((f) => f.endExp !== f.end);
-    const lowE = hasExp ? ex.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
+    const lowE = hasExp ? lowestMonth(ex, "endExp") : null;
     return remark(`가장 적은 달: ${month(lowM.month, y)} 말 ${wonT(lowM.end)}${lowE ? `, 예상 입출금까지 넣으면 ${month(lowE.month, y)} 말 ${wonT(lowE.endExp)}` : ""} → 대표 보고 금액 ${figT(`flow-${lowM.month}`, lowM.end)}.`);
   };
   const expRows = ms.filter((f) => f.expIn || f.expOut).map((f) => `<tr><td>${month(f.month, y)}</td>${n(amt(f.expIn))}${n(amt(f.expOut))}</tr>`);

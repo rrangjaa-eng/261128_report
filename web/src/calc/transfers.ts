@@ -6,8 +6,8 @@
 //   장부에 같은 보낸·받는 통장·금액 이체가 예정일 앞뒤 3일 안에 들어오면 실행된 것으로 보고 예정에서 뺀다.
 import type { JournalLine } from "./journal";
 import { inGroup } from "./accounts";
-import { tradeKey } from "./keys";
-import { lineId } from "./util";
+import { voucherOrder, tradeKey, groupByVoucher } from "./keys";
+import { daysBetween, lineId } from "./util";
 
 /** 전표 한 장(같은 날짜·전표번호 줄들)이 통장 간 이체인가. */
 export function isBankTransfer(vls: JournalLine[]): boolean {
@@ -29,8 +29,7 @@ function side(ls: JournalLine[]): Bank {
 
 /** from~to(YYYYMMDD, 둘 다 포함) 사이 통장 간 이체. 날짜·전표 순. 근거 줄은 보낸 쪽(대변) 줄. */
 export function bankTransfers(lines: JournalLine[], from: string, to: string): BankTransfer[] {
-  const byV = new Map<string, JournalLine[]>();
-  for (const l of lines) if (l.date >= from && l.date <= to) { const k = `${l.date}\u0000${l.voucher}`; (byV.get(k) ?? byV.set(k, []).get(k)!).push(l); }
+  const byV = groupByVoucher(lines.filter((l) => l.date >= from && l.date <= to));
   const out: BankTransfer[] = [];
   for (const vls of byV.values()) {
     if (!isBankTransfer(vls)) continue;
@@ -39,7 +38,7 @@ export function bankTransfers(lines: JournalLine[], from: string, to: string): B
     if (!cr.length || !dr.length || !amount) continue;
     out.push({ date: vls[0]!.date, voucher: vls[0]!.voucher, from: side(cr), to: side(dr), amount, ids: cr.map(lineId) });
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher));
+  return out.sort(voucherOrder);
 }
 
 /** 통장 이름에 붙은 계좌번호(다섯 자리 넘는 숫자)는 끝 4자리만. */
@@ -54,11 +53,10 @@ export function cashBanks(lines: JournalLine[]): Bank[] {
 
 /** 예정 이체 맞추기 날짜 폭(앞뒤, 사용자 카드 2026-12-17). */
 export const TRANSFER_MATCH_DAYS = 3;
-const dayMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
 export type TransferState = "done" | "past" | "todo";
 /** 예정 이체 하나의 상태: done = 장부에 같은 보낸·받는 통장·금액 이체가 앞뒤 3일 안에 있음, past = 없고 예정일이 기준일 전, todo = 아직. 날짜는 YYYYMMDD. */
 export function transferState(p: { date: string; amount: number; from: { key: string }; to: { key: string } }, ts: BankTransfer[], asOf: string): TransferState {
   const hit = ts.some((t) => t.from.key === p.from.key && t.to.key === p.to.key && Math.round(t.amount) === Math.round(p.amount)
-    && Math.abs(dayMs(t.date) - dayMs(p.date)) <= TRANSFER_MATCH_DAYS * 86400000);
+    && Math.abs(daysBetween(p.date, t.date)) <= TRANSFER_MATCH_DAYS);
   return hit ? "done" : p.date < asOf ? "past" : "todo";
 }

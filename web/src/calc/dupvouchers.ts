@@ -3,7 +3,7 @@
 // 매출(401~450) 또는 원가·판관비 줄이 있고, 거래처코드가 있는 줄이 하나라도 있는 전표만 본다(급여·카드 묶음 같은 내부 전표는 뺌).
 import { isRevenue, plSection } from "./accounts";
 import type { JournalLine } from "./journal";
-import { tradeKey, voucherKey } from "./keys";
+import { tradeKey, groupByVoucher } from "./keys";
 import { lineId } from "./util";
 import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
@@ -16,11 +16,7 @@ export const dupKey = (g: { date: string; vouchers: string[] }) => `dup:${g.date
 /** 중복 입력 묶음 찾기(기간·확인함 거르기 없이). 중복 전표 판정은 여기 한 곳(점검 목록·프로젝트 차이 추정 원인이 함께 씀, 중복 계산 묶음 8).
  *  surplus = 원본 한 장을 뺀, 취소되지 않고 남은 나머지 전표들의 줄. */
 export function dupGroupsOf(lines: JournalLine[]): { all: (DupGroup & { surplus: JournalLine[] })[]; vouchers: number; reversals: number } {
-  const vs = new Map<string, JournalLine[]>();
-  for (const l of lines) {
-    const k = voucherKey(l);
-    (vs.get(k) ?? vs.set(k, []).get(k)!).push(l);
-  }
+  const vs = groupByVoucher(lines);
   // 프로젝트(nm_project)가 다르면 다른 건이다(실제: 같은 날 같은 거래처·같은 금액 두 장이 [26049]·[26020] 다른 행사).
   // 마이너스(취소) 전표: 줄마다 금액이 원 전표의 음수. 같은 날 같은 전표 3장 + 취소 2장이면 남는 건 1장이라 중복이 아니다
   // (2026-11-30 실제 자료: 80묶음 대부분이 이렇게 취소된 것이었음).

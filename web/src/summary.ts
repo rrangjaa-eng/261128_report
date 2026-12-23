@@ -3,6 +3,7 @@
 // · 오른쪽 대표 보고 상태 / 법인세 예상 / 이번 주 자금(renderSummary).
 // 숫자는 각 화면이 쓰는 모델 그대로(새 계산 없음). 큰 숫자 카드 대신 괘선 표.
 // 링크는 메뉴만 적지 않고 그 숫자가 있는 탭까지 적는다. 메뉴만 적으면 지난번 본 탭이 열린다(shell.ts restoreHash, 2026-12-17).
+import { escapeText as esc } from "./escape";
 import type { ProfitGapModel } from "./report/model";
 import type { ReportRow } from "./report/reportPage";
 import { cnt, eok, signedEok } from "./calc/money";
@@ -17,7 +18,6 @@ export interface SummaryIn {
   req: { n: number; amount: number };
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 // 요약 금액은 억·만 꼴 하나(calc/money eok, 3-나 2026-12-17). 한 칸에 값 하나.
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const head = (title: string, sub: string, href: string, link: string) => `<div class="sum-h"><h2>${esc(title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</h2><a href="${esc(href)}">${esc(link)}</a></div>`;

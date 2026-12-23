@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { expectedInflows, latePlanOutflows } from "./inflow";
-import { parsePlan, startingCash, forecastWeeks } from "./cashflow";
+import { parsePlan, forecastWeeks } from "./cashflow";
 import { receivables } from "./receivables";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";

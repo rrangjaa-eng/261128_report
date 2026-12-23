@@ -33,9 +33,9 @@ import { groupOf, inAny, inGroup, isCode, OWED, plSection, SALARY, type CodeSet 
 import { parseAmount, pctT, wonT } from "./money";
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
-import { cardCompanyOf, tradeKey, voucherKey } from "./keys";
+import { cardCompanyOf, tradeKey, groupByVoucher } from "./keys";
 import { thisWeekFriday } from "./inflow";
-import { addMonths, endOfMonth, median, monthOf } from "./util";
+import { byDateId, addMonths, endOfMonth, median, monthOf } from "./util";
 import type { RawRow } from "./journal";
 import { dueOn } from "./bizday";
 import { openingTradeBalances } from "./openingtrade";
@@ -151,12 +151,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   const from = addMonths(base[0]!, -1) + "01"; // 미지급금을 세운 달은 지급 한 달 앞까지 본다
   const histFrom = addMonths(cur, -12) + "01"; // 작년 같은 달(계절 따라 다른 돈)
 
-  const vouchers = new Map<string, JournalLine[]>();
-  for (const l of all) {
-    if (l.date < histFrom) continue;
-    const k = voucherKey(l);
-    (vouchers.get(k) ?? vouchers.set(k, []).get(k)!).push(l);
-  }
+  const vouchers = groupByVoucher(all.filter((l) => l.date >= histFrom));
 
   const taxPayees = new Set(all.filter((l) => inGroup(l.account, "withholding")).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   type S = { label: string; who?: string; per: Map<string, { amount: number; lastDay: number }>; trades: Set<string>; accrued: number; accruedCost: number };
@@ -212,9 +207,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     for (const [t, x] of openingTradeBalances(openingRows, (c) => isCode(c, "accruedExpense")).byTrade) accrualBal.set(t, -x.bal);
     for (const l of lines) if (l.date <= asOf && isCode(l.account, "accruedExpense")) { const t = tradeKey(l.tradeCode); if (t) accrualBal.set(t, (accrualBal.get(t) ?? 0) + l.credit - l.debit); }
     // 초기이월에 그 거래처 줄이 없으면(거래처별로 못 나눔) 잔액을 모르는 것이라 쓰지 않는다.
-    const known = new Set(openingRows.filter((r) => isCode(String(r.cd_acctit ?? ""), "accruedExpense")).map((r) => tradeKey(r.cd_trade)).filter(Boolean));
-    const anyAccOpening = openingRows.some((r) => isCode(String(r.cd_acctit ?? ""), "accruedExpense"));
-    if (anyAccOpening && !known.size) accrualBal.clear();
+    const accrualRows = openingRows.filter((r) => isCode(String(r.cd_acctit ?? ""), "accruedExpense"));
+    if (accrualRows.length && !accrualRows.some((r) => tradeKey(r.cd_trade))) accrualBal.clear();
     // 카드 거래처의 미지급금·미지급비용 잔액(대변 +) = 초기이월 + 올해 분개장.
     const bal = new Map<string, number>();
     const addBal = (t: string, v: number) => bal.set(t, (bal.get(t) ?? 0) + v);
@@ -337,7 +331,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const seasonal = key.startsWith("sga:") && inAny(g, SEASONAL);
     items.push({ key, label: s.label, average, lastMonth, cardUnpaid, cardGross: list ? Math.round(list.gross) : null, cardIrregular: list?.irregular ?? [], paid, costShare, usualDay, trades });
     const accTrade = key.startsWith("acc:") && key.length > 4 && openingRows ? key.slice(4) : "";
-    let firstAcc = true, accBalUsed = false;
+    let firstAcc = true;
     let firstPay = true; // 카드: 다음 결제는 장부의 안 낸 몫 그대로, 그다음 결제는 장부 몫과 평균 중 큰 것(그달 사용이 아직 다 안 들어옴)
 
     for (let m = curClosed ? addMonths(cur, 1) : cur; m <= monthOf(to); m = addMonths(m, 1)) {
@@ -349,7 +343,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       // 미지급비용(262, 급여 등): 첫 지급은 장부의 그 거래처 미지급비용 잔액(아직 안 준 돈), 그 뒤 달은 직전 달 실제.
       else if (accTrade) {
         const b = accrualBal.get(accTrade);
-        if (firstAcc && b !== undefined && b > 0) { basis = "accrualBalance"; full = Math.round(b); accBalUsed = true; }
+        if (firstAcc && b !== undefined && b > 0) { basis = "accrualBalance"; full = Math.round(b); }
         else { basis = "lastMonth"; full = lastMonth; }
         firstAcc = false;
       }
@@ -414,7 +408,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (!trades.length) for (const p of inMonth) if (!tradeKey(p.tradeCode)) unkeyed.add(p.id);
     }
   }
-  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)));
+  events.sort(byDateId);
   // 거래처코드가 없는 자금계획 지급 줄은 어느 고정 출금인지 이을 열쇠가 없다. 금액이 비슷하다고 짝짓지 않고(땜빵 조사 묶음 2) 따로 알린다.
   const unkeyedPlan = [...unkeyed].sort();
   return { items, events, skipped, cardPending, unkeyedPlan };

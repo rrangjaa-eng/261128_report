@@ -1,4 +1,5 @@
 // 분개장 원문 줄(위하고 키) → 계산용 줄. 중복은 하나로, 못 읽는 줄은 버리지 않고 따로 모은다.
+import { str } from "./str";
 import { readPair, isBlank, parseAmount } from "./money";
 
 export interface JournalLine {
@@ -30,7 +31,6 @@ export type RawRow = Record<string, unknown>;
 export interface Unreadable { row: RawRow; reason: string }
 export interface JournalResult { lines: JournalLine[]; duplicates: number; unreadable: Unreadable[] }
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** '[26218]이름' → '26218'. 맨 앞 대괄호가 없거나 비었으면 null. */
 export function projectCode(v: unknown): string | null {

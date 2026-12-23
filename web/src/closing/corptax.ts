@@ -5,11 +5,11 @@ import { opProfitCogs, plValue } from "../calc/profit";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
-import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
+import { inAny, isCode, LOANS } from "../calc/accounts";
 import { corpLocalRate, corpTax, localTax, progressive, rule } from "./rules";
 import { bookedDepreciation, monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
-import { cnt, eok, eokExact, pctT, wonT } from "../calc/money";
+import { cnt, eokExact, pctT, wonT } from "../calc/money";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 /** 차이 성격: 그해로 끝나는 차이(사외유출) · 뒤 해에 반대로 돌아오는 차이(유보). */
@@ -71,7 +71,7 @@ export interface Scope { yearEnd?: boolean; revenueYear?: number }
 const PENALTY = /벌금|과태료|가산세|과징금|범칙금|교통위반|주정차/;
 const EXPENSE = new Set(["원가", "판관비", "영업외비용"]);
 
-const ref = (l: JournalLine, amount: number): LineRef =>
+export const taxLineRef = (l: JournalLine, amount: number): LineRef =>
   ({ date: l.date, voucher: l.voucher, account: l.account, accountName: l.accountName, remark: l.remark, amount });
 const yearLines = (st: Statements, lines: JournalLine[]) =>
   lines.filter((l) => l.date >= (st.from ?? `${st.year}0101`) && l.date <= (st.to ?? st.asOf));
@@ -110,7 +110,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     id: "entertain", name: "기업업무추진비(접대비) 한도 초과", plain: "접대비는 한도까지만 비용으로 인정돼, 초과액은 이익에 다시 더합니다.",
     amount: over, include: true, status: "넣음",
     why: `${when} 접대비 ${wonT(entSum)} − 한도 ${wonT(limit)}(기본 ${wonT(basic)}${sme ? "·중소기업" : ""} + 매출 기준 ${wonT(byRevenue)}). 30,000원 넘는 접대비에 법정 증빙이 없으면 한도와 상관없이 비용이 안 되니 따로 확인하세요.`,
-    ref: { law: "법인세법", jo: 25 }, lines: ent.map((l) => ref(l, plValue(l))).sort(byAmount),
+    ref: { law: "법인세법", jo: 25 }, lines: ent.map((l) => taxLineRef(l, plValue(l))).sort(byAmount),
     side: [{ key: "entertain", name: "기업업무추진비(접대비)", plain: "거래처 접대비는 한도까지만 비용으로 인정", book: Math.round(entSum), tax: Math.round(entSum) - over, diff: over, nature: "올해로 끝" }],
   });
 
@@ -121,7 +121,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     id: "penalty", name: "벌금·과태료·가산세", plain: "벌금·과태료·가산세는 세법상 비용이 아니라 이익에 다시 더합니다.",
     amount: penSum, include: true, status: "넣음",
     why: `적요에 벌금·과태료·가산세 등이 든 비용 ${cnt(pen.length)}행${f !== 1 ? "(연말 추정은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
-    ref: { law: "법인세법", jo: 21 }, lines: pen.map((l) => ref(l, plValue(l))).sort(byAmount),
+    ref: { law: "법인세법", jo: 21 }, lines: pen.map((l) => taxLineRef(l, plValue(l))).sort(byAmount),
     side: [{ key: "penalty", name: "벌금·과태료·가산세", plain: "세법상 비용이 아님", book: penSum, tax: 0, diff: penSum, nature: "올해로 끝" }],
   });
 
@@ -132,7 +132,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     id: "donation", name: "기부금 한도", plain: "기부금은 받는 곳의 종류에 따라 한도가 달라 세무사가 정합니다.",
     amount: donSum, include: false, status: "확인 필요",
     why: `기부금 ${wonT(donSum)}. 특례·일반·비지정 기부금 구분이 필요해 합계에 반영하지 않았습니다.`,
-    ref: { law: "법인세법", jo: 24 }, lines: don.map((l) => ref(l, plValue(l))).sort(byAmount),
+    ref: { law: "법인세법", jo: 24 }, lines: don.map((l) => taxLineRef(l, plValue(l))).sort(byAmount),
     side: [{ key: "donation", name: "기부금", plain: "받는 곳 종류에 따라 한도, 넘으면 10년 안에 이월", book: donSum, tax: null, diff: null, nature: "다음 해로 넘어감" }],
   });
 
@@ -147,7 +147,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       amount: no ? 0 : interest, include: yes, status: yes || no ? "넣음" : "확인 필요",
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
         : `기준일 가지급금 ${wonT(st.officerLoan)} × 인정이자율 ${pctT(rate, 1)} × ${scope.yearEnd ? "12" : st.months}/12개월(잔액이 기간 내내 같았다고 본 추정). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
-      ref: { law: "법인세법 시행규칙", jo: 43 }, lines: loanLines.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+      ref: { law: "법인세법 시행규칙", jo: 43 }, lines: loanLines.map((l) => taxLineRef(l, l.debit - l.credit)).sort(byAmount),
       side: [{ key: "officer-loan", name: "가지급금 인정이자", plain: "대표·직원 대여금엔 이자를 받은 것으로 봄", book: 0, tax: no ? 0 : interest, diff: no ? 0 : interest, nature: "올해로 끝", income: true }],
     });
   }
@@ -165,7 +165,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       amount: no ? 0 : amount, include: yes, status: yes || no ? "넣음" : "확인 필요",
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
         : `${when} 이자비용 ${wonT(st.interest * f)} × 가지급금 ${wonT(st.officerLoan)} ÷ 차입금 ${wonT(debt)}(${pctT(share)}, 기준일 잔액 비율로 본 추정 — 실제는 날마다의 잔액으로 계산). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
-      ref: { law: "법인세법", jo: 28 }, lines: intLines.map((l) => ref(l, plValue(l))).sort(byAmount),
+      ref: { law: "법인세법", jo: 28 }, lines: intLines.map((l) => taxLineRef(l, plValue(l))).sort(byAmount),
       side: [{ key: "officer-loan-interest", name: "가지급금 관련 지급이자", plain: "대여금 비율만큼의 차입금 이자는 비용이 아님", book: Math.round(st.interest * f), tax: Math.round(st.interest * f) - (no ? 0 : amount), diff: no ? 0 : amount, nature: "올해로 끝" }],
     });
   }
@@ -260,7 +260,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const depCap = rule<number>("승용차감가상각한도", st.year).value, costCap = rule<number>("승용차비용한도_기록없음", st.year).value;
   const base = {
     id: "car", name: "업무용 승용차 비용 한도", plain: `승용차는 감가상각비가 1대 연 ${wonT(depCap)}까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 ${wonT(costCap)}까지만 비용입니다.`,
-    ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => ref(l, plValue(l))).sort(byAmount),
+    ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => taxLineRef(l, plValue(l))).sort(byAmount),
   };
   const sideOf = (book: number | null, tax: number | null, diff: number | null, cost: number | null, costTax: number | null, costDiff: number | null, carry?: Carry): SideRow[] => [
     { key: "car-dep", name: "업무용 승용차 감가상각비", plain: `1대 연 ${wonT(depCap)}까지만 올해 비용, 넘은 몫은 뒤 해로`, book, tax, diff, nature: "다음 해로 넘어감", ...(carry ? { carry } : {}) },

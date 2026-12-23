@@ -1,5 +1,5 @@
 // 날짜 칸 읽기 한 곳(중복 계산 묶음 7, 2026-12-17). 화면(web/src/calc/journal.ts 가 다시 내보냄)·서버 자금계획 기록·확장이 함께 쓴다.
-const str = (v) => (v === null || v === undefined ? "" : String(v).trim());
+import { str } from "./str.mjs";
 
 /** "20261201"·"2026-12-01"·"2026.12.01"·"2026/12/01" → "20261201". 달력에 없는 날(2월 31일 등)·다른 꼴은 null. */
 export function normDate(v) {

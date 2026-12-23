@@ -2,6 +2,9 @@ import { cnt } from "./calc/money";
 // 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 「확인할 것」·찾기 표(filterTable)·근거 표(secTabs pageTable)가
 // 같은 셈(잰 줄 높이로 칸을 꽉 채움)으로 쪽을 나누고, 같은 글(「1 / 11쪽 · 1–12 / 111건」)로 쪽을 알린다.
 
+export const isNarrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
+export const isSelectedRow = (r: Element) => r.classList.contains("is-target") || r.classList.contains("is-sel");
+
 /** 잰 줄 높이로 쪽을 나눈다: 쪽마다 첫 줄 번호. g(묶음)가 있으면 쪽 첫 줄과 묶음이 바뀌는 줄 앞에 묶음 머리 줄 높이를 더한다.
  *  room = 한 쪽에 줄이 쓸 수 있는 높이, max = 한 쪽 줄 수 상한. 한 줄도 안 들어가도 쪽마다 한 줄은 싣는다. */
 export function cutPages(rows: readonly { g?: string; h: number }[], headH: (g: string) => number, room: number, max = Infinity): number[] {

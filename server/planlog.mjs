@@ -6,7 +6,7 @@
 // 받은 시각 = 그 수집에서 자금계획 조각을 받은 시각(저장 시각 아님). at = 넣은 것 중 가장 늦은 받은 시각, last = 마지막으로 본 history 이름.
 // 없어짐은 그 줄의 마지막 예정월을 그 수집이 실제로 받았을 때만 적는다(그 달·그 자금항목을 안 받았으면 모름으로 둔다).
 import { planLines, planOriginKey } from "./planrow.mjs";
-import { GCS_API as API, isObj, listNames } from "./worklog.mjs";
+import { GCS_API as API, mediaUrl, isObj, listNames } from "./worklog.mjs";
 import { SNAPSHOT_NAME as FIXED, unzipJson } from "./cloudsave.mjs";
 // 백업 하나를 풀고 읽는 데 서버 CPU 가 0.17초쯤 든다(실제 20MB, 2026-12-04 잼). 216개를 한 요청에 몰아 하면
 // 그동안 다른 화면 요청이 기다려 사이트 전체가 느려졌다 → 파일마다 차례를 양보하고, 한 요청은 budgetMs 안에서만 채운다.
@@ -53,11 +53,10 @@ export const emptyLog = () => ({ version: 1, from: null, at: null, last: "", lin
 
 export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 100, budgetMs = 4000, now = () => Date.now() }) {
   const b = encodeURIComponent(bucket);
-  const obj = (name) => `${API}/storage/v1/b/${b}/o/${encodeURIComponent(name)}`;
   let running = null;   // 한 번에 하나만 채운다(같은 서버 안)
 
   async function readLog(auth) {
-    const r = await fetchFn(`${obj(PLANLOG)}?alt=media`, { headers: { authorization: auth } });
+    const r = await fetchFn(mediaUrl(bucket, PLANLOG), { headers: { authorization: auth } });
     if (r.status === 404) return { log: emptyLog(), generation: "0" };
     if (!r.ok) throw new Error(`자금계획 기록 읽기 실패(${r.status})`);
     const log = JSON.parse(await r.text());
@@ -79,7 +78,7 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
   async function readBackup(auth, name) {
     const again = (e) => Object.assign(e, { transient: true });
     let r;
-    try { r = await fetchFn(`${obj(name)}?alt=media`, { headers: { authorization: auth } }); } catch (e) { throw again(new Error(`기록 읽기 연결 실패(${e?.message || e})`)); }
+    try { r = await fetchFn(mediaUrl(bucket, name), { headers: { authorization: auth } }); } catch (e) { throw again(new Error(`기록 읽기 연결 실패(${e?.message || e})`)); }
     if (r.status === 404) return null;
     if (!r.ok) { const e = new Error(`기록 읽기 실패(${r.status})`); throw r.status >= 500 || [401, 403, 408, 429].includes(r.status) ? again(e) : e; }
     let buf;

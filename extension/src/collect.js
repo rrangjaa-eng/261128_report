@@ -300,6 +300,30 @@ export function makeCollector({ replaceSources: save }) {
   }
 
 
+  // 인사·결산은 한 해마다 새 탭에서 해당 자료의 자동 조회 응답만 모은다.
+  async function queryYearScreen(url, query) {
+    const tab = await workTab(url);
+    const got = [];
+    try {
+      await loaded(tab.id, 30000);
+      listeners.set(tab.id, (m) => { if (m.source === query.source && m.auto === true) got.push(m); });
+      const r = await tell(tab.id, query).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      const short = await drained(tab.id, r).then(() => "", (e) => String(e.message || e));
+      return { got, r, short };
+    } finally {
+      listeners.delete(tab.id);
+      closeTab(tab.id);
+    }
+  }
+
+  async function saveYears(s, source, results, old, keepOld) {
+    const done = settleYears(results, old, keepOld);
+    if (done.error) throw new Error(done.error);
+    if (done.failed) s.partial = (s.partial || 0) + done.failed;
+    await replaceSources({ [source]: done.parts });
+    return done.bits.join(" · ");
+  }
+
   // 인사 화면(0.9.6): 달별 합계만 받는다(이름·번호는 화면 스크립트가 넘기기 전에 버림). 해마다 화면을 따로 열고 조각 열쇠는 year=그해.
   // 화면 제목의 해가 받으려는 해와 다르면 저장하지 않는다(인사 화면이 다른 해로 열린 것).
   async function hr(s, src, id) {
@@ -310,18 +334,7 @@ export function makeCollector({ replaceSources: save }) {
     for (const year of hrYears(now, id)) {
       const url = year === seoulYear(now) ? yearScreenUrl(src.url, def.code, year, "humanresource") : smartaScreenUrl(src.url, def.code, year, "humanresource");
       if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
-      const tab = await workTab(url);
-      const got = [];
-      let r, short = "";
-      try {
-        await loaded(tab.id, 30000);
-        listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
-        r = await tell(tab.id, { type: "queryHr", source: def.source, ms: SCREEN_MS, fill: def.fill || "", tab: def.tab || "" }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-        short = await drained(tab.id, r).then(() => "", (e) => String(e.message || e));   // 응답이 모자라면 그해만 실패
-      } finally {
-        listeners.delete(tab.id);
-        closeTab(tab.id);
-      }
+      const { got, r, short } = await queryYearScreen(url, { type: "queryHr", source: def.source, ms: SCREEN_MS, fill: def.fill || "", tab: def.tab || "" });
       // 해마다 따로 실패한다(settleYears): 한 해를 못 받아도 받은 해는 저장하고, 못 받은 해는 예전 조각을 그대로 두며 단계는 「일부 못 함」.
       // 0.9.11·제안서 2차 5-2 5번은 작년만, 연도 넘어갈 때 점검 「마」(2026-12-17)는 올해도(1월에 새해 화면이 아직 안 열려도 작년 급여 합계는 받게).
       const fail = (error) => results.push({ year, error });
@@ -336,15 +349,12 @@ export function makeCollector({ replaceSources: save }) {
       // 요청모양(묶음 6): 값 이름과 목록 개수만(값·이름은 남기지 않음).
       results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "", ...(def.earnerKey ? { 고른소득자수: m.earners } : {}), ...(m.shape ? { 요청모양: m.shape } : {}) } } });
     }
-    const done = settleYears(results, old, () => true);
-    if (done.error) throw new Error(done.error);
-    if (done.failed) s.partial = (s.partial || 0) + done.failed;
-    await replaceSources({ [def.source]: done.parts });
-    s.note = `${done.bits.join(" · ")} · 달별 합계만(이름·번호 저장 안 함)`;
+    const note = await saveYears(s, def.source, results, old, () => true);
+    s.note = `${note} · 달별 합계만(이름·번호 저장 안 함)`;
   }
 
   // 결산 화면(0.10.0): 재무상태표·이익잉여금처분계산서. 해마다 기수를 바꾼 주소로 열고 [조회]만 누른다. 조각 열쇠 year=그해.
-  // 올해 것을 못 받으면 단계 실패(예전 자료 그대로), 작년 것만 못 받으면 적어 두고 예전에 받은 작년 조각은 남긴 채 올해 것을 저장한다.
+  // 한 해만 못 받으면 그해의 예전 자료를 남길 수 있는지 확인하고, 받은 해는 저장한다.
   // 올해 것도 기수·연도를 그해로 맞춘 주소로 연다(연초에 위하고 탭이 작년 기수로 열려 있어도 해가 섞이지 않게).
   async function closing(s, src, id) {
     const def = CLOSE_SCREENS[id];
@@ -358,18 +368,7 @@ export function makeCollector({ replaceSources: save }) {
       const url = smartaScreenUrl(src.url, def.code, year) || (year === cur ? smartaScreenUrl(src.url, def.code) : null);
       const fail = (error) => results.push({ year, error });
       if (!url) { fail("열린 위하고 회계 화면 주소를 읽지 못했습니다"); continue; }
-      const tab = await workTab(url);
-      const got = [];
-      let r, short = "";
-      try {
-        await loaded(tab.id, 30000);
-        listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
-        r = await tell(tab.id, { type: "queryScreen", source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-        short = await drained(tab.id, r).then(() => "", (e) => String(e.message || e));   // 응답이 모자라면 그해만 실패
-      } finally {
-        listeners.delete(tab.id);
-        closeTab(tab.id);
-      }
+      const { got, r, short } = await queryYearScreen(url, { type: "queryScreen", source: def.source, ms: SCREEN_MS });
       if (short) { fail(short); continue; }
       const m = got.at(-1);
       if (!m) { fail(r?.error || `${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다`); continue; }
@@ -380,11 +379,7 @@ export function makeCollector({ replaceSources: save }) {
       results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 요청: m.key.slice(0, 300) } } });
     }
     // 해마다 따로 실패(연도 넘어갈 때 점검 「마」): 1월에 새 기수 화면이 아직 없어도 작년 확정 계산서는 저장한다. 모든 해를 못 받으면 단계 실패.
-    const done = settleYears(results, old, keepOld);
-    if (done.error) throw new Error(done.error);
-    if (done.failed) s.partial = (s.partial || 0) + done.failed;
-    await replaceSources({ [def.source]: done.parts });
-    s.note = done.bits.join(" · ");
+    s.note = await saveYears(s, def.source, results, old, keepOld);
   }
 
   // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).

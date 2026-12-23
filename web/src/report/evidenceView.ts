@@ -7,8 +7,9 @@ import { amt, cnt } from "../calc/money";
 
 const ST = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 const cell = (v: unknown) => (typeof v === "number" ? `<td class="n">${amt(v)}</td>` : `<td title="${esc(String(v ?? ""))}">${esc(String(v ?? ""))}</td>`);
-const table = (heads: string[], rows: unknown[][]) =>
-  `<div class="proof-ev"><table class="ev"><thead><tr>${heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>`;
+export const evidenceHead = (h: string) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`;
+export const evidenceTable = (heads: string[], rows: unknown[][]) =>
+  `<div class="proof-ev"><table class="ev"><thead><tr>${heads.map(evidenceHead).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>`;
 
 /** 걸린 건(점검 rows)에서 화면용 칸만(_로 시작하는 처리용 칸은 뺌). */
 export function hitTable(c: Check): { heads: string[]; rows: unknown[][] } | null {
@@ -26,12 +27,12 @@ export function evidenceHtml(c: Check): { title: string; html: string; tabs: Sec
   const parts = [`<div class="ev-sum"><dl class="proof-dl">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${src}</div>`];
   const tabs: SecDef[] = [{ title: "계산", start: ".ev-sum" }];
   ev.tables.forEach((t, i) => {
-    parts.push(`<section class="look-sec ev-sec" data-i="${i}"><h3 class="proof-h">${esc(t.title)}${t.note ? ` <small>${esc(t.note)}</small>` : ""}</h3>${t.rows.length ? table(t.heads, t.rows) : `<p class="meta">줄이 없습니다.</p>`}</section>`);
+    parts.push(`<section class="look-sec ev-sec" data-i="${i}"><h3 class="proof-h">${esc(t.title)}${t.note ? ` <small>${esc(t.note)}</small>` : ""}</h3>${t.rows.length ? evidenceTable(t.heads, t.rows) : `<p class="meta">줄이 없습니다.</p>`}</section>`);
     tabs.push({ title: t.title, start: `.ev-sec[data-i="${i}"]` });
   });
   const hit = hitTable(c);
   if (hit) {
-    parts.push(`<section class="look-sec ev-hit"><h3 class="proof-h">걸린 건 ${cnt(hit.rows.length)}건</h3>${table(hit.heads, hit.rows)}</section>`);
+    parts.push(`<section class="look-sec ev-hit"><h3 class="proof-h">걸린 건 ${cnt(hit.rows.length)}건</h3>${evidenceTable(hit.heads, hit.rows)}</section>`);
     tabs.push({ title: `걸린 건 ${cnt(hit.rows.length)}`, start: ".ev-hit" });
   }
   return { title: `점검 근거 · ${c.label ?? c.title}`, html: parts.join(""), tabs };
