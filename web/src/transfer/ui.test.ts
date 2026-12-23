@@ -40,6 +40,20 @@ describe("지급 화면", () => {
     expect(h).toContain("…0001 — 바꿀 때만 입력");
     expect(h).not.toContain("100000000001");
   });
+  it("넣던 값(draft)은 다시 그려도 칸에 남음(2026-12-23)", () => {
+    const add = renderTransfer(base({ open: { kind: "add", key: "202", code: "202", name: "가상새곳", draft: { fields: { bank: "국<민", number: "110-1", holder: "가" } } } }));
+    expect(add).toContain('value="국&lt;민"');
+    expect(add).toContain('value="110-1"');
+    const id = saved.accounts[0]!.id;
+    const edit = renderTransfer(base({ open: { kind: "edit", id, where: "list", draft: { fields: { bank: "", number: "9", holder: "" } } } }));
+    expect(edit).toMatch(/name="bank"[^>]*value=""/);   // 지운 칸을 저장된 값으로 되돌리지 않음
+    expect(edit).toMatch(/name="number"[^>]*value="9"/);
+    const split = renderTransfer(base({ open: { kind: "split", key: "101", draft: { fields: { times: "3" }, rows: [{ id, amount: "4백" }, { id, amount: "300" }, { id, amount: "" }] } } }));
+    expect(split.match(/data-split-acc/g)).toHaveLength(3);
+    expect(split).toContain('value="4백"');
+    expect(split).toContain("남은 금액 <b>700원</b>");
+    expect(split).toMatch(/name="times"[^>]*value="3"/);
+  });
   it("나누기 칸: 지급액과 남은 금액", () => {
     const h = renderTransfer(base({ open: { kind: "split", key: "101" } }));
     expect(h).toContain('data-need="1000"');

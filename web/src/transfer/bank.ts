@@ -25,10 +25,15 @@ const ALIASES: Record<string, string> = {
   시티: "한국씨티", 산업: "KDB산업", KDB: "KDB산업", 대구: "아이엠뱅크", IM뱅크: "아이엠뱅크", 아이엠: "아이엠뱅크",
   카카오: "카카오뱅크", 케이: "케이뱅크", K뱅크: "케이뱅크", 토스: "토스뱅크", 새마을: "새마을금고",
   MG새마을금고: "새마을금고", 신용협동조합: "신협", 우정사업본부: "우체국", 우체국예금보험: "우체국",
+  // 이체 이력·통장에 흔히 적히는 꼴(2026-12-23). 「수협중앙회」는 수협·회원수협 둘 다일 수 있어 넣지 않는다.
+  BNK부산: "부산", BNK경남: "경남", JB전북: "전북", KJB광주: "광주", SH수협: "수협", KB: "국민", IBK: "기업", 외환: "하나",
+  지역농협: "지역농·축협", "농·축협": "지역농·축협", "농협(단위)": "지역농·축협", "IM뱅크(대구)": "아이엠뱅크", 카뱅: "카카오뱅크",
+  MG: "새마을금고", 새마을금고중앙회: "새마을금고", 신협중앙회: "신협", 산림조합중앙회: "산림조합", 우체국예금: "우체국",
   BOA: "BOA(BANKOFAMERICA)", 뱅크오브아메리카: "BOA(BANKOFAMERICA)", SK증권: "에스케이증권", IBK증권: "IBK투자증권",
 };
 
-const norm = (t: string) => t.replace(/[\s()（）]/g, "").toUpperCase();
+/** 은행 이름 견주는 꼴: 전각·풀어 쓴 한글을 보통 글자로, 글자·숫자만(띄어쓰기·괄호·가운뎃점·보이지 않는 글자 뺌), 대문자. */
+const norm = (t: string) => t.replace(/ㆍ/g, "").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "").toUpperCase();
 const CODES = new Map(Object.entries(BANK_CODES).map(([k, v]) => [norm(k), v]));
 const ALIAS = new Map(Object.entries(ALIASES).map(([k, v]) => [norm(k), norm(v)]));
 const KNOWN = new Set(Object.values(BANK_CODES));
@@ -43,7 +48,15 @@ export function bankCode(name: unknown): string | null {
     const hit = CODES.get(key) ?? CODES.get(ALIAS.get(key) ?? "");
     if (hit) return hit;
   }
-  return null;
+  return k.endsWith("저축은행") ? BANK_CODES.저축! : null;   // 저축은행은 이름이 달라도 이체 코드가 하나
+}
+
+/** 모르는 은행 이름과 비슷한 목록 이름(고르라고 보이기만, 최대 3개). */
+export function bankNear(name: string): string[] {
+  const k = norm(name).replace(/은행$/, "");
+  if (k.length < 2) return [];
+  const names = Object.keys(BANK_CODES), hit = names.filter((n) => k.includes(norm(n)));
+  return names.filter((n) => norm(n).includes(k) || hit.some((h) => norm(n).includes(norm(h)))).slice(0, 3);
 }
 
 /** CP949 바이트 수(ASCII 1, 그 밖 2). */
@@ -51,8 +64,13 @@ export const nbytes = (t: string) => [...t].reduce((n, c) => n + (c.charCodeAt(0
 
 /** 예금주로 쓸 수 있는 글자인가: ASCII 와 완성형 한글만(CP949 로 못 바꾸는 글자는 은행이 거절). */
 export const holderCharsOk = (t: string) => /^[\x20-\x7e가-힣]+$/.test(t);
-/** 계좌번호 숫자만(띄어쓰기·「-」 뺌). 계좌 저장·파일 만들기·확인 필요 표시·자릿수 점검이 함께 쓴다. */
-export const acctDigits = (t: string) => t.replace(/[\s-]/g, "");
+/** 계좌번호 숫자만. 띄어쓰기·줄표(긴 것도)·보이지 않는 글자를 빼고 전각 숫자는 보통 숫자로. 점은 둘 이상일 때만 구분 기호로 본다
+ *  (하나면 엑셀이 붙인 「.0」일 수 있음). 그 밖의 글자는 남겨 acctNumberOk 가 막는다(숫자만 골라 읽지 않음).
+ *  계좌 저장·파일 만들기·확인 필요 표시·자릿수 점검이 함께 쓴다. */
+export const acctDigits = (t: string) => {
+  const n = t.normalize("NFKC").replace(/[\s\p{Cc}\p{Cf}\p{Pd}\u2212]/gu, "");
+  return n.split(".").length > 2 ? n.replace(/\./g, "") : n;
+};
 /** 이체 파일이 받는 계좌번호 꼴: 숫자만, 16자리 이하. */
 export const acctNumberOk = (n: string) => /^\d+$/.test(n) && n.length <= MAX_BYTES.account;
 /** 이체 파일이 받는 예금주: 한글·영문 글자만, 한글 10자(영문 20자) 이하. */
