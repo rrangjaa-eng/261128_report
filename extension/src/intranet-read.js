@@ -62,7 +62,11 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
       pager: pagers().map((a) => ({ href: a.getAttribute("href") || "", text: text(a).trim() })), shape: shape() });
   };
   send(false);
-  // 지금 모으기가 시킬 때만: 연도 칸을 바꿔 조회(사람이 고르는 것과 같은 동작), 쪽 링크 누르기. 그 밖에는 누르지 않는다.
+  // 조회·검색 단추: 그 칸이 든 양식(없으면 화면)에서 찾는다.
+  const searchButton = (s) => [...(s.form || document).querySelectorAll("button, input[type=button], input[type=submit], input[type=image], a, img[onclick]")]
+    .find((el) => /^(조회|검색|찾기|search)$/i.test((el.value || el.getAttribute("alt") || text(el)).replace(/\s+/g, "").trim()));
+  const runSearch = (s, go) => { if (go) go.click(); else if (s.form) HTMLFormElement.prototype.submit.call(s.form); };
+  // 지금 모으기가 시킬 때만: 연도 칸을 바꿔 조회(사람이 고르는 것과 같은 동작), 그 해로 다음 쪽 조회. 그 밖에는 누르지 않는다.
   chrome.runtime.onMessage.addListener((msg, _from, reply) => {
     if (msg?.type === "pickYear") {
       const s = selects()[msg.index];
@@ -70,18 +74,21 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
       s.value = msg.value;
       s.dispatchEvent(new Event("change", { bubbles: true }));
       // 바꾸기만 해도 조회되는 화면이면 곧 넘어간다. 아니면 조회·검색 단추를 누르고, 단추가 없으면 그 칸이 든 양식을 보낸다.
-      const near = s.form || document;
-      const go = [...near.querySelectorAll("button, input[type=button], input[type=submit], input[type=image], a, img[onclick]")]
-        .find((el) => /^(조회|검색|찾기|search)$/i.test((el.value || el.getAttribute("alt") || text(el)).replace(/\s+/g, "").trim()));
-      setTimeout(() => { try { if (go) go.click(); else if (s.form) HTMLFormElement.prototype.submit.call(s.form); } catch { /* 이미 넘어감 */ } }, 1200);
+      const go = searchButton(s);
+      setTimeout(() => { try { runSearch(s, go); } catch { /* 이미 넘어감 */ } }, 1200);
       // 화면이 새로 열리지 않고 표만 바뀌는 방식이면 여기까지 살아 있다: 지금 표를 다시 읽어 알린다.
       setTimeout(() => send(true), 6000);
       reply({ ok: true, form: !!s.form, button: go ? (go.value || text(go)).trim().slice(0, 12) : "" });
     } else if (msg?.type === "goPage") {
-      const a = pagers()[msg.index];
+      // 쪽 링크를 그냥 누르면 인트라넷이 주소의 gyear 를 무시하고 기본 해(올해)를 보인다(2026-12-23 수집 기록, 0.11.34).
+      // 연도는 검색 양식(post)으로만 듣고 쪽은 주소에서 읽으므로, 같은 양식을 그 쪽 링크 주소로 보낸다.
+      const a = pagers()[msg.index], s = selects()[msg.year?.index];
       if (!a) { reply({ ok: false, why: "쪽 링크가 화면에 없음" }); return; }
+      if (!s?.form || ![...s.options].some((o) => o.value === msg.year.value)) { reply({ ok: false, why: "연도 칸이 든 검색 양식이 화면에 없음" }); return; }
+      s.value = msg.year.value;
+      s.form.setAttribute("action", a.getAttribute("href"));
       reply({ ok: true });
-      a.click();
+      runSearch(s, searchButton(s));
       setTimeout(() => send(true), 6000);
     }
   });
