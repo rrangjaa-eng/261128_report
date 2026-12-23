@@ -205,3 +205,18 @@ describe("엑셀로 올린 카드 자료(확장 0.11.2)는 카드사 목록과 �
     expect(inputsFromCaptures(of([row("1", 15)], [row("9", 15)])).cardRows).toBeNull();
   });
 });
+
+describe("같은 견적 번호 지급요청 두 줄(사용자 카드 2026-12-23)", () => {
+  const P = (rows: Record<string, string>[]) => ({ intranet_payments: { label: "지급", parts: { "page=1&gyear=2026": { at: "2026-12-17T01:45:00Z", rows } } } });
+  const r = (번호: string, o: Record<string, string> = {}) => ({ 번호, quo_num: "5108", pro_num: "7", 파트너: "가", 금액: "100", 지급요청일: "2026-12-18", ...o });
+  it("내용이 같으면 번호가 늦은 한 건만 계산에 넘긴다", () => {
+    const e = inputsFromCaptures(P([r("3"), r("2", { 관리팀승인: "반려" }), { 번호: "1", quo_num: "9" }]), emptyFixes());
+    expect(e.paymentRows!.map((x) => x.번호)).toEqual(["3", "1"]);
+    expect(e.payQuoConflicts).toBeUndefined();
+  });
+  it("내용이 다르면 두 건으로 넘기고 「확인 필요」 목록에 올린다", () => {
+    const e = inputsFromCaptures(P([r("3"), r("2", { 지급요청일: "2026-12-25" })]), emptyFixes());
+    expect(e.paymentRows!.map((x) => x.번호)).toEqual(["3", "2"]);
+    expect(e.payQuoConflicts).toEqual([{ quo: "5108", nos: ["3", "2"], diff: ["지급요청일"] }]);
+  });
+});

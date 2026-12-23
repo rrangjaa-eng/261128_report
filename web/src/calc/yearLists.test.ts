@@ -83,3 +83,15 @@ describe("연도별 목록 공통 규칙", () => {
     expect(yearListRows(c, "project").nextSame).toBe(2);
   });
 });
+
+describe("같은 견적 번호 두 줄이 다른 쪽에 걸쳐 있을 때(사용자 카드 2026-12-23)", () => {
+  const p = (번호: string, o: Record<string, string> = {}) => ({ 번호, quo_num: "5108", pro_num: "1", 금액: "100", 관리팀승인: "승인", ...o });
+  it("목록이 밀려 같은 줄이 두 쪽에 걸린 것(번호만 다름)은 한 줄", () => {
+    const c: Captures = { intranet_payments: src("지급", { "page=1&gyear=2026": { at: "2026-12-23T00:00:00Z", rows: [p("11")] }, "page=2&gyear=2026": { at: "2026-12-23T00:00:00Z", rows: [p("10")] } }) };
+    expect(yearListRows(c, "payment").rows).toHaveLength(1);
+  });
+  it("내용이 다른 두 줄은 쪽이 달라도 둘 다 남긴다(같은지 판단은 payreq.ts sameQuoRows 한 곳)", () => {
+    const c: Captures = { intranet_payments: src("지급", { "page=1&gyear=2026": { at: "2026-12-23T00:00:00Z", rows: [p("11", { 관리팀승인: "반려" })] }, "page=2&gyear=2026": { at: "2026-12-23T00:00:00Z", rows: [p("10")] } }) };
+    expect(yearListRows(c, "payment").rows.map((r) => r.번호)).toEqual(["11", "10"]);
+  });
+});

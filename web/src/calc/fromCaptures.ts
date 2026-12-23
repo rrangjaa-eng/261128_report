@@ -9,6 +9,7 @@ import { dedupeAcrossParts, planRowKey, rowKey } from "./parts";
 import { yearListRows } from "./yearLists";
 import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
+import { sameQuoRows, type QuoConflict } from "./payreq";
 import { listGaps } from "./listgaps";
 import { fixPaymentDates, type PayDateFix } from "./paydate";
 import { applyProjectLinks, type CheckFixes } from "./fixes";
@@ -54,6 +55,8 @@ export interface CheckInputs {
   nextListSame?: number;
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
   overlap?: { source: string; label: string; dropped: number }[];
+  /** 같은 견적 번호인데 금액·거래처·프로젝트·지급요청일 중 다른 것이 있어 두 건으로 센 지급요청(payreq.ts sameQuoRows). 「확인 필요」. */
+  payQuoConflicts?: QuoConflict[];
 }
 
 const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
@@ -177,7 +180,9 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   const card = c.wehago_card ? cardRowsOf(c.wehago_card) : null;
   if (card?.dropped) overlap.push({ source: "wehago_card", label: c.wehago_card!.label, dropped: card.dropped });
   const cardAll = card?.rows ?? null, cardBad = !!card?.bad;
-  const pay = fixPaymentDates(payRaw.map(paymentRow), fixes?.payDates);
+  // 같은 견적 번호(quo_num) 두 줄: 내용이 같으면 늦은 번호 한 건, 다르면 두 건 + 「확인 필요」(payreq.ts sameQuoRows, 사용자 카드 2026-12-23).
+  const quo = sameQuoRows(payRaw.map(paymentRow));
+  const pay = fixPaymentDates(quo.rows, fixes?.payDates);
   return {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? allRows(c, "wehago_journal_prev") : null,
@@ -189,7 +194,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     openingTrades: openingTradesOf(entries(c, "wehago_opening_trade")),
     prevOpening: prevOpeningOf(c),
     projectRows, paymentRows: pay.rows, payDateFixes: pay.fixes, oldProjectRows: oldProjectRows(c),
-    listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}),
+    listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}), ...(quo.conflicts.length ? { payQuoConflicts: quo.conflicts } : {}),
   };
 }
 

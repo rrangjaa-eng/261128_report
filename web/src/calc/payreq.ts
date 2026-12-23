@@ -7,12 +7,42 @@
 import { str } from "./str";
 import { leadDate, normDate, type RawRow } from "./journal";
 import type { CheckFixes } from "./fixes";
+import { parseLooseAmount } from "./money";
 
 /** 법인카드로 낸 지급요청(지급처 글자가 「법인카드…」). 카드 요청은 거래처 코드가 없어 이 글자로만 가린다(줄을 잇는 데는 쓰지 않음). 한 곳(중복 계산 묶음 12). */
 export const isCardPay = (partner: unknown): boolean => /^법인카드/.test(str(partner));
 
 /** 요청 열쇠 한 벌(화면·저장값·모을 때 겹친 줄 지우기 parts.ts paymentKey 모두): q<quo_num>, 없으면 n<번호>, 그것도 없으면 "". 저장된 값의 열쇠라 꼴을 바꾸지 않는다. */
-export const payReqKey = (r: RawRow): string => (str(r.quo_num) ? `q${str(r.quo_num)}` : str(r.번호) ? `n${str(r.번호)}` : "");
+export const payReqKey = (r: RawRow): string => (str(r.quo_num) ? `q${str(r.quo_num)}${str(r._quoSeq) ? `~${str(r._quoSeq)}` : ""}` : str(r.번호) ? `n${str(r.번호)}` : "");
+
+// ── 같은 견적 번호(quo_num) 두 줄(사용자 카드 2026-12-23) ──
+// 인트라넷에 요청 번호·승인 상태만 다르고 같은 quo_num 인 줄이 있다(2026-12-17 실제: 금요일 출금과 「계획에 없는 요청」에 한 번씩 나옴).
+// 규칙: 금액·거래처·프로젝트(pro_num)·지급요청일이 모두 같으면 번호가 늦은 한 건만 센다.
+//       하나라도 다르면 두 건으로 세고(늦은 번호가 q<quo_num>, 나머지는 q<quo_num>~<번호>) 「확인 필요」로 알린다.
+const QUO_SAME: [string, (r: RawRow) => string][] = [
+  ["금액", (r) => { const n = parseLooseAmount(r.금액); return n === null ? `?${str(r.금액)}` : String(n); }],
+  ["거래처", (r) => str(r.파트너) || str(r["파트너(페이먼트)"])],
+  ["프로젝트", (r) => str(r.pro_num)],
+  ["지급요청일", (r) => normDate(r.지급요청일) ?? str(r.지급요청일)],
+];
+const noNum = (r: RawRow) => Number(/(\d+)\s*$/.exec(str(r.번호))?.[1] ?? -1);
+export interface QuoConflict { quo: string; nos: string[]; diff: string[] }
+/** 같은 quo_num 줄 정리: 지급요청 줄을 계산에 넘기기 전 한 곳(calc/fromCaptures.ts)에서만 부른다. */
+export function sameQuoRows(rows: RawRow[]): { rows: RawRow[]; merged: number; conflicts: QuoConflict[] } {
+  const groups = new Map<string, RawRow[]>();
+  for (const r of rows) { const q = str(r.quo_num); if (q) groups.set(q, [...(groups.get(q) ?? []), r]); }
+  const drop = new Set<RawRow>(), seq = new Map<RawRow, string>(), conflicts: QuoConflict[] = [];
+  for (const [quo, g] of groups) {
+    if (g.length < 2) continue;
+    const late = g.reduce((m, r) => (noNum(r) > noNum(m) ? r : m));
+    const diff = QUO_SAME.filter(([, f]) => g.some((r) => f(r) !== f(late))).map(([n]) => n);
+    if (!diff.length) { for (const r of g) if (r !== late) drop.add(r); continue; }
+    for (const r of g) if (r !== late) seq.set(r, str(r.번호) || String(g.indexOf(r)));
+    conflicts.push({ quo, nos: g.map((r) => str(r.번호)), diff });
+  }
+  const out = rows.filter((r) => !drop.has(r)).map((r) => (seq.has(r) ? { ...r, _quoSeq: seq.get(r)! } : r));
+  return { rows: out, merged: drop.size, conflicts };
+}
 /** 지급요청 목록 줄 ↔ 상세(intranet_payment_details) 열쇠: pro_num·quo_num(인트라넷 고유번호). 한 곳(중복 계산 묶음 12). */
 export const payDetailKey = (r: RawRow): string => `${str(r.pro_num)}|${str(r.quo_num)}`;
 /** 요청서에 적힌 지급일: 지급예정일, 없으면 지급요청일(YYYYMMDD). 비었거나 날짜로 못 읽으면 null. 지급 날을 읽는 곳은 여기 하나(중복 계산 묶음 7). */

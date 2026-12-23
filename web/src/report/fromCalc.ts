@@ -808,6 +808,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       ? { status: "fail", title: `빠진 행 · ${g.label}`, detail: `번호 1~${g.max} 중 ${cnt(n)}행이 없습니다(받은 것 ${cnt(g.have)}행, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.`, rows: g.missing.map((n) => ({ "없는 번호": n })) }
       : { status: "ok", title: `빠진 행 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
+  // 같은 견적 번호 지급요청 두 줄(사용자 카드 2026-12-23): 내용이 같으면 늦은 번호 한 건만 셈(calc/payreq.ts sameQuoRows), 다르면 두 건으로 세고 여기서 확인.
+  const quoBad = inp.payQuoConflicts ?? [];
+  checks.push(quoBad.length
+    ? { status: "fail", title: "지급 요청 · 같은 견적 번호 두 줄", detail: `같은 견적 번호인데 금액·거래처·프로젝트·지급요청일 중 다른 칸이 있는 요청 ${cnt(quoBad.length)}건. 두 건으로 따로 셉니다(출금이 두 번 잡힐 수 있음). 인트라넷에서 한 줄이 잘못 올라간 것인지 확인하세요.`,
+        rows: quoBad.map((x) => ({ "견적 번호": x.quo, 번호: x.nos.join(" · "), "다른 칸": x.diff.join(", ") })) }
+    : { status: "ok", title: "지급 요청 · 같은 견적 번호 두 줄", detail: "내용이 다른 같은 견적 번호 요청 없음(내용이 같은 두 줄은 번호가 늦은 한 건만 셈)" });
   // 지급요청서 금액과 원장(자금계획) 금액이 다른 건(본인 지시 2026-12-01): 어느 쪽이 맞다고 정하지 않고 둘 다 보인다.
   const diffs = Object.entries(rvp.amountDiff);
   // 본인이 「이 금액으로 확인함」을 정한 건(두 금액이 그때와 같을 때만)은 점검에서 내린다. 계산은 그대로(원장 금액).
