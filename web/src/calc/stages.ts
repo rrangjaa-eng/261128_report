@@ -9,7 +9,7 @@
 //
 // 「예산 넘음」(실행가 대비)은 기준으로 쓰지 않는다(RULES 3). 인트라넷은 견적 금액과 지급요청만 쓴다(행사일·계산서 칸은 쓰지 않음).
 import type { JournalLine, RawRow } from "./journal";
-import { cnt, parseLooseAmount, wonT } from "./money";
+import { cnt, parseLooseAmount, sumWithUnknown, wonT } from "./money";
 import { isCost, isRevenue } from "./accounts";
 import { daysBetween, toIso } from "./util";
 import { payProject } from "./payments";
@@ -80,7 +80,7 @@ export interface StageRow {
   /** 그 단계로 본 근거(금액·마지막 전표일). */
   stageWhy: string;
   quote: number | null; revenue: number; cost: number;
-  requests: { n: number; amount: number; last: string | null };
+  requests: { n: number; amounts: (number | null)[]; last: string | null };
   /** 이 코드가 붙은 마지막 장부 전표일(아무 계정), 마지막 매출·원가 전표일. YYYYMMDD. */
   lastLedger: string | null; lastRevenue: string | null; lastCost: string | null;
   /** 마지막 움직임 = 마지막 장부 전표일과 마지막 지급요청 날(지급 날, 없으면 등록일) 중 늦은 날. 둘 다 없으면 null. */
@@ -133,10 +133,10 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
     else if (isCost(l.account, l.accountName)) x.cost = later(x.cost, l.date);
     led.set(l.projectCode, x);
   }
-  const reqs = new Map<string, { n: number; amount: number; last: string | null }>();
+  const reqs = new Map<string, { n: number; amounts: (number | null)[]; last: string | null }>();
   for (const q of requests) {
-    const x = reqs.get(q.code) ?? { n: 0, amount: 0, last: null };
-    x.n++; x.amount += q.amount ?? 0;
+    const x = reqs.get(q.code) ?? { n: 0, amounts: [], last: null };
+    x.n++; x.amounts.push(q.amount);
     if (q.date) x.last = later(x.last, q.date);
     reqs.set(q.code, x);
   }
@@ -144,11 +144,11 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
   const kept = projects.filter((p) => includeDone || !p.done);
   const rows: StageRow[] = kept.map((p) => {
     const L = led.get(p.code) ?? { any: null, rev: null, cost: null };
-    const R = reqs.get(p.code) ?? { n: 0, amount: 0, last: null };
+    const R = reqs.get(p.code) ?? { n: 0, amounts: [], last: null };
     let stage: Stage, stageWhy: string;
     if (has(p.revenue)) { stage = "매출 발행"; stageWhy = `장부 매출 ${wonT(p.revenue)}${L.rev ? `, 마지막 매출 전표 ${iso(L.rev)}` : ""}`; }
     else if (has(p.cost)) { stage = "원가 발생"; stageWhy = `장부 원가 ${wonT(p.cost)}${L.cost ? `, 마지막 원가 전표 ${iso(L.cost)}` : ""} · 장부 매출 없음`; }
-    else if (R.n) { stage = "지급요청만 있음"; stageWhy = `지급요청 ${cnt(R.n)}건 ${wonT(R.amount)}${R.last ? `, 마지막 요청 ${iso(R.last)}` : ""} · 장부 원가·매출 없음`; }
+    else if (R.n) { stage = "지급요청만 있음"; stageWhy = `지급요청 ${cnt(R.n)}건 ${sumWithUnknown(R.amounts, wonT)}${R.last ? `, 마지막 요청 ${iso(R.last)}` : ""} · 장부 원가·매출 없음`; }
     else if (p.quote !== null && p.quote > 0) { stage = "견적만 있음"; stageWhy = `견적 ${wonT(p.quote)}(인트라넷 ${p.quoteFrom ?? "견적금액"}) · 장부 전표·지급요청 없음`; }
     else { stage = "자료 없음"; stageWhy = "견적 금액도 장부 매출·원가도 지급요청도 없음"; }
 

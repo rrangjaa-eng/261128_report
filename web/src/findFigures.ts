@@ -5,7 +5,7 @@ import { wonT } from "./calc/money";
 
 export interface FigureIn {
   tax: { nowPretax: number; yearPretax: number; nowPay: number | null; yearPay: number | null } | null;
-  cash: { opening: number; payDate: string; payTotal: number; low: { date: string; balance: number } } | null;
+  cash: { opening: number; payDate: string; payTotal: number; low: { date: string; balance: number }; payNote?: string } | null;
 }
 
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
@@ -19,8 +19,8 @@ export function figureFindItems(x: FigureIn): FindItem[] {
   if (c) {
     out.push({ kind: "숫자", title: "현재 잔액", sub: "자금 현황 · 계좌 잔액", hash: "#money/cash", ans: wonT(c.opening),
       detail: [["지금 잔액", wonT(c.opening)], ["가장 적은 날(확정)", `${md(c.low.date)} · ${wonT(c.low.balance)}`]] });
-    out.push({ kind: "숫자", title: "이번 금요일 출금", sub: "자금 현황 · 지급 예정액", hash: "#own/pay", ans: `${md(c.payDate)} · ${wonT(c.payTotal)}`,
-      detail: [["날짜", md(c.payDate)], ["출금 예정 합계", wonT(c.payTotal)]] });
+    out.push({ kind: "숫자", title: "이번 금요일 출금", sub: "자금 현황 · 지급 예정액", hash: "#own/pay", ans: `${md(c.payDate)} · ${wonT(c.payTotal)}${c.payNote ?? ""}`,
+      detail: [["날짜", md(c.payDate)], ["출금 예정 합계", `${wonT(c.payTotal)}${c.payNote ?? ""}`]] });
   }
   return out;
 }

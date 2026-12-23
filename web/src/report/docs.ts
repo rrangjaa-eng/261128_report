@@ -376,7 +376,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   return paper({ m, kind: "주간", title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
     gist: qTable([
-      { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${cnt(pays.length)}건.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
+      { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${cnt(pays.length)}건${unreadNote(m)}.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
       { q: "연체 매출채권", a: od.length ? `${cnt(od.length)}건.${late30 ? ` ${cnt(late30)}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },

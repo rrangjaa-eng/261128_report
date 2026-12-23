@@ -62,8 +62,8 @@ describe("남은 예산 한 길(전수 조사 묶음 4): 계산(calc/budget.ts b
     expect(b).toMatchObject({ spent: 70, committed: 120, remain: 80 });
   });
   it("금액을 못 읽은 지급 요청이 있으면 남은 예산은 모름(null), 0으로 채우지 않음", () => {
-    expect(projectBudget(q({ budgetSpent: 90, requestUnknown: true })).remain).toBeNull();
-    expect(projectBudget(q({ budgetSpent: 90, requestUnknown: true, done: true })).remain).toBe(0);   // 끝난 프로젝트는 그대로 0
+    expect(projectBudget(q({ budgetSpent: 90, requestUnknown: 1 })).remain).toBeNull();
+    expect(projectBudget(q({ budgetSpent: 90, requestUnknown: 1, done: true })).remain).toBe(0);   // 끝난 프로젝트는 그대로 0
   });
 });
 

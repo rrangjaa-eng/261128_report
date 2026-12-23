@@ -96,6 +96,7 @@ export const signedPct = (r: Amount, digits = 1, empty = "–"): string => (ok(r
 /** 합계 글자: 읽은 금액만 더하고, 못 읽은 값(null)은 「모름 N건」으로 붙인다(0으로 세지 않음, 사용자 카드 Q3 2026-12-23). */
 export const sumWithUnknown = (vals: readonly (number | null)[], fmt: (n: number) => string = (n) => amt(n)): string => {
   const known = vals.filter((v): v is number => v !== null && Number.isFinite(v));
-  const unknown = vals.length - known.length;
-  return fmt(known.reduce((a, v) => a + v, 0)) + (unknown ? ` · 모름 ${cnt(unknown)}건` : "");
+  return fmt(known.reduce((a, v) => a + v, 0)) + unknownNote(vals.length - known.length);
 };
+/** 합계 뒤에 붙이는 「 · 모름 N건」(N=0이면 빈 글자). 못 읽은 금액 건수만 아는 곳(프로젝트 요청 등)도 이것을 쓴다. */
+export const unknownNote = (n: number): string => (n ? ` · 모름 ${cnt(n)}건` : "");

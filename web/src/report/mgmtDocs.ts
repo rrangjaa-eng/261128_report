@@ -5,7 +5,7 @@
 import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
-import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd } from "./docs";
+import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
 import { expectedCarry, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost } from "./derive";
 import { marginRatio } from "../calc/profit";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
@@ -13,7 +13,7 @@ import { editId, editValueText, FIELDS, type EditKind, type EditStatus } from ".
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
-import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, wonT } from "../calc/money";
+import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
 import { gapSummary, gapTotals } from "../calc/profitgap";
 
@@ -208,7 +208,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
   const groups = [...payGroups(pays)];
   const noReq = pays.filter((p) => !p.request).length;
   const groupNote = () => groups.length ? remark(`대표 보고에서 한 줄로 묶은 것(지급요청서 없고 같은 자금항목 3건 이상): ${groups.map(([k, gs]) => `${esc(gs[0]!.itemName || k)} ${cnt(gs.length)}건 ${(record(`payg-${k}`, sumOf(gs)), amt(sumOf(gs)))}`).join(" · ")}`) : "";
-  return basis(0, "w-pay", `대표 보고에 넣은 출금 ${cnt(pays.length)}건`, () => g(cols, pays.map((p, i) => row(p, i, true)), `<tr><th colspan="5">합계 ${cnt(pays.length)}건</th>${n(fig("pay", total))}</tr>`) +
+  return basis(0, "w-pay", `대표 보고에 넣은 출금 ${cnt(pays.length)}건`, () => g(cols, pays.map((p, i) => row(p, i, true)), `<tr><th colspan="5">합계 ${cnt(pays.length)}건${unreadNote(m)}</th>${n(fig("pay", total))}</tr>`) +
       remark("근거: 자금계획은 위하고 비고의 원 전표(거래처코드-날짜번호), 지급요청은 인트라넷 요청 번호로 이음. 지급요청서는 자금계획 줄과 짝지은 요청.") + groupNote(),
     () => {
       const big = biggest(pays);
@@ -277,7 +277,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
     const rs = rows.filter((r) => r.date === f.date);
     return Math.abs(sumOf(rs.filter((r) => r.kind === "들어옴")) - f.in) > 0.5 || Math.abs(sumOf(rs.filter((r) => r.kind === "나감")) - f.out) > 0.5;
   }) : [];
-  if (payTotal) rows.push({ date: payDayIn(fw), kind: "나감", label: `${day(fw.payDate)} 출금 ${cnt(pays.length)}건`, src: "1항 합계", amount: payTotal });
+  if (payTotal) rows.push({ date: payDayIn(fw), kind: "나감", label: `${day(fw.payDate)} 출금 ${cnt(pays.length)}건${unreadNote(m)}`, src: "1항 합계", amount: payTotal });
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정에 넣는다(사용자 2026-12-04). 체크해 금요일 출금에 넣은 요청은 뺀다.
   const taken = takenReqIds(pays);
   for (const e of fw.expected) if (!taken.has(e.id) && !isRough(e)) rows.push({ date: e.date, kind: e.kind, label: e.label, src: e.cat ?? "예상", amount: e.amount });
@@ -510,11 +510,11 @@ function yearPast(m: ReportModel): string {
 function projectsAll(m: ReportModel, ps: Project[], idx: number, id: string, title: string): string {
   const rows = () => ps.map((p) => {
     const r = projectRates(p);
-    return `<tr${pick(p.id, `${esc(p.id)} ${esc(p.name)}`, ledgerRevenue(p))}><td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(amt(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(amt(ledgerRevenue(p)))}${n(amt(ledgerCost(p)))}${n(amt(p.requested))}${n(pctPt(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
+    return `<tr${pick(p.id, `${esc(p.id)} ${esc(p.name)}`, ledgerRevenue(p))}><td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(amt(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(amt(ledgerRevenue(p)))}${n(amt(ledgerCost(p)))}${n(`${amt(p.requested)}${unknownNote(p.requestUnknown ?? 0)}`)}${n(pctPt(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
   });
   const rev = ps.reduce((s, p) => s + ledgerRevenue(p), 0), cost = ps.reduce((s, p) => s + ledgerCost(p), 0);
   return basis(idx, id, title, () => g(["프로젝트", "계약 금액|n", "실행가|n", "매출(장부)|n", "원가(장부)|n", "요청|n", "수익률(장부)|n", "상태"], rows(),
-    `<tr><th>합계 ${cnt(ps.length)}개</th>${n(amt(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(amt(ps.reduce((s, p) => s + p.planCost, 0)))}${n(amt(rev))}${n(amt(cost))}${n(amt(ps.reduce((s, p) => s + p.requested, 0)))}<td colspan="2"></td></tr>`) +
+    `<tr><th>합계 ${cnt(ps.length)}개</th>${n(amt(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(amt(ps.reduce((s, p) => s + p.planCost, 0)))}${n(amt(rev))}${n(amt(cost))}${n(`${amt(ps.reduce((s, p) => s + p.requested, 0))}${unknownNote(ps.reduce((s, p) => s + (p.requestUnknown ?? 0), 0))}`)}<td colspan="2"></td></tr>`) +
     remark("계약 금액·실행가: 인트라넷 프로젝트(코드). 매출·원가: 분개장 프로젝트 코드 줄(해 넘긴 것은 작년 몫 포함). 요청: 장부에 아직 없는 지급 요청. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출, 장부 매출이 없거나 장부 원가가 0원 이하면 –."),
   () => ({ sum: `${cnt(ps.length)}개 장부 매출 ${wonT(rev)}`,
     say: `프로젝트 ${cnt(ps.length)}개의 장부 매출은 ${eokT(rev)}, 장부 원가는 ${eokT(cost)}입니다${rev ? `(수익률 ${pct(marginRatio(rev, cost))})` : ""}. 계약 금액·실행가는 인트라넷, 매출·원가는 장부의 프로젝트 코드 줄입니다. 특정 프로젝트를 물으시면 그 줄만 골라 인쇄할 수 있습니다.`,

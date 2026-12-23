@@ -34,7 +34,7 @@ import { pageTable, secTabs } from "./secTabs";
 import { gapNote, mountSummary, type StepsIn } from "./summary";
 import { projectFindItems } from "./findProjects";
 import { figureFindItems } from "./findFigures";
-import { projection, summaryWeek } from "./report/docs";
+import { projection, summaryWeek, unreadNote } from "./report/docs";
 import { adviceKind, homeGroups, invoiceTodo, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
@@ -353,7 +353,7 @@ function findIndex(): FindItem[] {
   const os = own.state(), pj = m && os.st ? projection(m, os.st) : null;
   const figures = figureFindItems({
     tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable } : null,
-    cash: m && pj ? { opening: m.fourWeeks.opening, payDate: m.fourWeeks.payDate, payTotal: pj.payTotal, low: pj.low } : null,
+    cash: m && pj ? { opening: m.fourWeeks.opening, payDate: m.fourWeeks.payDate, payTotal: pj.payTotal, low: pj.low, payNote: unreadNote(m) } : null,
   });
   return [...screens, ...figures, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
 }

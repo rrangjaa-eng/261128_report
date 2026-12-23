@@ -160,7 +160,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     const p1 = (c: Captures) => buildOwn(c, "20261130")!.model.projects.find((x) => x.id === "P1")!;
     expect([p1(caps()).budgetSpent, p1(caps()).requestUnknown]).toEqual([200, undefined]);
     const bad = p1(pay("삼백"));
-    expect(bad.requestUnknown).toBe(true);
+    expect(bad.requestUnknown).toBe(1);   // 못 읽은 요청 건수
     expect(projectBudget({ ...bad, done: false }).remain).toBeNull();
   });
 
