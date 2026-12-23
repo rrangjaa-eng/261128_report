@@ -1,7 +1,7 @@
 // ReportModel 에서 화면이 바로 쓰는 숫자(합계·4주 잔액·수익률)를 만든다. 화면 표시용 작은 계산만.
 import type { FourWeeks, Payout, Project, ProfitPeriod, Won } from "./model";
 import { isoAddDays } from "../calc/util";
-import { BUDGET_CAT, budgetLeft } from "../calc/budget";
+import { BUDGET_CAT, budgetLeft, budgetOfParts } from "../calc/budget";
 import { marginPct, noProjectCost, profitRatio, projectMarginPct } from "../calc/profit";
 
 /** 「30일 넘게 연체」 = 31일째부터(30일째는 빼기, 사용자 카드 2026-12-17). 대표 보고·본인 확인표·경과 구간이 이것 하나. */
@@ -81,7 +81,7 @@ export const hasBudget = (p: Project) => budgetOf(p) > 0;
 /** 화면·보고서에 보이는 프로젝트: 인트라넷 팀장 승인 전 프로젝트는 뺀다(사용자 2026-12-02). 장부 대조(selfaudit)는 전체를 쓴다. */
 export const shownProjects = (ps: Project[]): Project[] => ps.filter((p) => !p.leadPending);
 /** 예산 = max(실행가, 사전견적 × 원가율)(사용자 2026-12-04). 실행가는 쓸 때마다 늘어 미리 보는 예산으로 모자라다. */
-export const budgetOf = (p: Project): Won => Math.max(p.planCost, p.estBudget ?? 0);
+export const budgetOf = (p: Project): Won => budgetOfParts(p.planCost, p.estBudget ?? null) ?? 0;
 
 export function projectBudget(p: Project) {
   const spent = ledgerCost(p);   // 「원가(장부)」 칸: 장부 원가(올해 + 작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30).

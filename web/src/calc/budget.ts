@@ -140,7 +140,11 @@ export interface BudgetRow {
   reason: string;
 }
 
-/** 남은 예산 = 예산 − 쓴 돈 − 요청. 예산이 없거나 금액을 못 읽은 요청이 있으면 모름(null). 계산(budgetOutlook)과 보고(report/derive.ts projectBudget)가 함께 쓰는 한 식. */
+/** 예산 = max(실행가, 사전견적 × 원가율)(사용자 2026-12-04). 둘 다 없으면 모름(null). 계산과 보고(report/derive.ts budgetOf)가 함께 쓰는 한 식. */
+export const budgetOfParts = (exec: number | null, est: number | null): number | null =>
+  exec === null && est === null ? null : Math.max(exec ?? 0, est ?? 0);
+
+/** 남은 예산 = − 쓴 돈 − 요청. 예산이 없거나 금액을 못 읽은 요청이 있으면 모름(null). 계산(budgetOutlook)과 보고(report/derive.ts projectBudget)가 함께 쓰는 한 식. */
 export const budgetLeft = (budget: number | null, spent: number, requested: number, requestUnknown: boolean): number | null =>
   requestUnknown || budget === null ? null : budget - spent - requested;
 
@@ -169,7 +173,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const est = base === null ? null : Math.round(base * costRate.rate);
     // 행사가 지난 프로젝트도 사전견적 × 원가율로 잡는다(행사 뒤 대금 지급이 있음). 정산이 끝나면(팀장 승인) 남은 예산을 뺀다(사용자 2026-12-04).
     const estUsed = est !== null;
-    const budget = p.budget === null && !estUsed ? null : Math.max(p.budget ?? 0, estUsed ? est! : 0);
+    const budget = budgetOfParts(p.budget, est);
     const remain = budgetLeft(budget, spent, requested, amountUnknown);
     const remainExec = budgetLeft(p.budget, spent, requested, amountUnknown);
     const pv = opts.vat?.byCode.get(r.code);

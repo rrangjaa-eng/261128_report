@@ -100,6 +100,7 @@ describe("계산 정의 한 곳", () => {
       [/founded[^;\n]{0,40}\.(?:slice\(0,\s*4\)|replace\(\/\\D)/, "web/src/closing/credits.ts"],
       [/carried - \(?(?:r\.)?interim|add\(i\.carriedForward/, "web/src/closing/surplusbook.ts"],
       [/\.endsWith\(["']_["']\) && \w+\.startsWith\(c\)/, "web/src/closing/build.ts"],
+      [/Math\.max\(\s*[\w.]*planCost\b|\b[bB]udget(?:Of\(\w+\))?\s*-\s*committed\b/, "web/src/calc/budget.ts"],   // 예산·남은 예산 식은 budgetOfParts·budgetLeft 한 곳(전수 조사 묶음 4)
     ];
     for (const f of files) {
       const src = fs.readFileSync(path.join(ROOT, f), "utf8");
