@@ -498,3 +498,17 @@ it("예전 전표 단위 제외를 개별로 바꿀 때 금요일에 이미 나�
   const next = setPayoutCheck({ [date]: {off: [legacy], add: []} }, date, "off", p.pick!, true, {legacy, keys: p.legacyKeys ?? [p.pick!]});
   expect(next[date]?.off).toEqual([payoutsOn(parts, date).picks[0]!.key]);
 });
+
+describe("달마다 자금: 이번 달은 기준일까지(전수 조사 R2, 2026-12-23)", () => {
+  it("기준일 뒤 날짜로 미리 넣은 통장 전표는 이번 달 입금에 넣지 않아 월초+입금−출금=월말이 맞는다", () => {
+    const ahead = [...journal,
+      j("20261128", "3", "5", "10300", "보통예금", 100, 0, "1", "A"), j("20261128", "3", "6", "10800", "외상매출금", 0, 100, "1", "A")];
+    const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: ahead } } },
+      wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 }], info: { 기준일: "20261120" } } } } } as Captures);
+    const { model: m } = buildOwn(c, "20261120")!;
+    expect(m.asOf).toBe("2026-11-20");
+    const oct = m.yearMonths.find((f) => f.month === "2026-10")!, nov = m.yearMonths.find((f) => f.month === "2026-11")!;
+    expect(oct.end + nov.in - nov.out - (nov.deposit ?? 0)).toBe(nov.end);
+    expect(nov.end).toBe(800);
+  });
+});
