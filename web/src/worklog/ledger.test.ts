@@ -70,7 +70,7 @@ describe("자료 출처·입력 소요일(테스트 자료)", () => {
 
 describe("받은 날은 서울 날짜(테스트 자료)", () => {
   it("작년 장부는 작년 장부를 받은 날로 판단(1월 뒤 새로 안 받은 12월 전표는 비움), 읽을 수 없는 받은 날은 모름", async () => {
-    const { inputLag } = await import("./ledger");
+    const { gotFor, inputLag } = await import("./ledger");
     const row = (date: string, no: string, ins: string) => ({ da_date: date, no_acct: no, dt_insert: ins, nm_yuh: "매입전표", no_exter2: "86" });
     const at = (prevAt: string) => ledgerFrom([row("20990105", "1", "2099-01-08T09:00:00")] as never, "2099-03-05T01:00:00Z", { rows: [row("20981210", "1", "2098-12-12T09:00:00")] as never, at: prevAt });
     const early = at("2098-12-30T01:00:00Z");
@@ -79,6 +79,10 @@ describe("받은 날은 서울 날짜(테스트 자료)", () => {
     expect(inputLag(early, "2099-01").map((x) => x.median)).toEqual([3]);
     expect(inputLag(at("2099-02-01T01:00:00Z"), "2098-12").map((x) => x.median)).toEqual([2]);
     expect(inputLag(at("모름"), "2098-12")).toEqual([]);
+    // 업무 보고의 「수집」 날짜도 같은 판단(gotFor): 작년 기간이면 작년 장부 받은 날. 첫 줄 날짜가 비어도 해를 안다.
+    expect([gotFor(early, "2098-12-31"), gotFor(early, "2099-01-31")]).toEqual(["2098-12-30", "2099-03-05"]);
+    const blank = ledgerFrom([], "2099-03-05T01:00:00Z", { rows: [row("", "", ""), row("20981210", "1", "2098-12-12T09:00:00")] as never, at: "2098-12-30T01:00:00Z" });
+    expect(gotFor(blank, "2098-12")).toBe("2098-12-30");
   });
   it("지급요청 자료 받은 날도 같은 규칙", async () => {
     const { payReviewsFrom } = await import("./payreview");

@@ -5,7 +5,7 @@ import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, evDismissed, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
-import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
+import { cardByUseMonth, getLedger, gotFor, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Period, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
@@ -115,8 +115,8 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const lg = getLedger(), lc = lg ? ledgerCount(lg, r.start, r.end) : null;
   const lgTypes = (c: { byType: { type: string; n: number }[] }) => c.byType.map((x) => `${esc(x.type.replace(/전표/, ""))} ${cnt(x.n)}`).join(" · ");
   // 장부를 받은 날이 기간 끝(또는 오늘)보다 앞이면 그 뒤 입력한 전표는 빠져 있다(검토 다-3).
-  const lgCut = lg?.asOf && lg.asOf < (today < r.end ? today : r.end) ? lg.asOf : null;
-  const lgNote = lg ? `분개장 입력일 기준, 전표일자+전표번호 1건, 결산·잉여금 전표 제외${lg.asOf ? `, ${md(lg.asOf)} 수집` : ""}${lgCut ? `(${md(lgCut)} 뒤 입력분은 다음 수집 때 반영)` : ""}` : "";
+  const lgGot = lg && gotFor(lg, r.end), lgCut = lgGot && lgGot < (today < r.end ? today : r.end) ? lgGot : null;
+  const lgNote = lg ? `분개장 입력일 기준, 전표일자+전표번호 1건, 결산·잉여금 전표 제외${lgGot ? `, ${md(lgGot)} 수집` : ""}${lgCut ? `(${md(lgCut)} 뒤 입력분은 다음 수집 때 반영)` : ""}` : "";
 
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end, wl.payApproved) : null;
   const prNote = pr ? `승인 확인일 기준(수집에서 처음 관리팀 수락완료로 본 날, 기록 시작 전 승인된 건은 등록일), 삭제 건 뺌${pr.asOf ? `, ${md(pr.asOf)} 수집` : ""}` : "";

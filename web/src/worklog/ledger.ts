@@ -105,7 +105,7 @@ export function ledgerFrom(cur: RawRow[], at: string | null = null, prev: { rows
     const key = ledgerVoucherId(v.date, v.no)!;
     vouchers.push({ inserted: toIso(d), key, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: toIso(dd) } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
-  return { vouchers, noInsert, excluded, asOf: gotDay(at), ...(prev.rows.length ? { prev: { year: str(prev.rows[0]!.da_date).slice(0, 4), asOf: gotDay(prev.at) } } : {}), facts, years };
+  return { vouchers, noInsert, excluded, asOf: gotDay(at), ...(prev.rows.length ? { prev: { year: prev.rows.map((r) => normDate(r.da_date)).find((d) => d)?.slice(0, 4) ?? "", asOf: gotDay(prev.at) } } : {}), facts, years };
 }
 
 /** start~end(YYYY-MM-DD, 양끝 포함)에 입력한 전표 수와 유형별 수(많은 순). */
@@ -133,12 +133,14 @@ export function ledgerLag(l: Ledger, ym: string): { src: string; n: number; medi
   });
 }
 
+/** 그 날(YYYY-MM…)이 든 해의 장부를 받은 날. 작년이면 작년 장부, 그 밖은 올해 장부. 모르면 null. */
+export const gotFor = (l: Ledger, day: string): string | null => (l.prev?.year === day.slice(0, 4) ? l.prev.asOf : l.asOf);
 /** 계산서·카드 입력 소요일(ledgerLag 중 두 출처) — 그 해 장부를 받은 날까지 다음 달 말일이 지난 달만(아직 못 받은 전표가 빠져 짧게 나오지 않게, 카드는 보통 다음 달 중순 입력).
  *  오늘·보고 끝 날이 아니라 장부 받은 날 기준(사용자 카드 2026-12-23), 받은 날을 모르면 빈 값.
  *  직접 입력은 성격이 섞여 뺀다. 업무 보고 「월별 관리 지표」와 경영 살핌 장부 정리 속도가 함께 쓰는 한 규칙. */
 export function inputLag(l: Ledger, ym: string): { src: string; n: number; median: number }[] {
   const next = isoAddDays(isoMonthEnd(ym), 1).slice(0, 7);
-  const got = l.prev?.year === ym.slice(0, 4) ? l.prev.asOf : l.asOf;
+  const got = gotFor(l, ym);
   return got && isoMonthEnd(next) < got ? ledgerLag(l, ym).filter((x) => x.src === "전자세금계산서" || x.src === "카드") : [];
 }
 
