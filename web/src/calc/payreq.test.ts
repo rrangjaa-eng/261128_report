@@ -113,8 +113,9 @@ describe("같은 견적 번호(quo_num) 지급요청 두 줄(사용자 카드 20
   it("하나라도 다르면 두 건으로 세고 열쇠를 따로 주며 「확인 필요」로 알린다", () => {
     const r = sameQuoRows([row("12"), row("13", { 금액: "2,000" })]);
     const k = r.rows.map(payReqKey);
-    expect(k[1]).toBe("q5108");
     expect(k[0]).toMatch(/^q5108~h[0-9a-z]+$/);
+    expect(k[1]).toMatch(/^q5108~h[0-9a-z]+$/);
+    expect(k[0]).not.toBe(k[1]);
     expect(r.merged).toBe(0);
     expect(r.conflicts).toEqual([{ quo: "5108", nos: ["12", "13"], diff: ["금액"] }]);
   });
@@ -133,8 +134,13 @@ describe("같은 견적 번호(quo_num) 지급요청 두 줄(사용자 카드 20
     const r = sameQuoRows([row("12", { 금액: "2,000" }), row("13", { 금액: "2,000", 관리팀승인: "반려" }), row("14")]);
     expect(r.rows.map((x) => x.번호)).toEqual(["13", "14"]);
     expect(r.merged).toBe(1);
-    expect(r.rows.map(payReqKey)[1]).toBe("q5108");
+    expect(r.rows.map(payReqKey).every((k) => k.startsWith("q5108~h"))).toBe(true);
     expect(r.conflicts).toEqual([{ quo: "5108", nos: ["12", "13", "14"], diff: ["금액"] }]);
+  });
+  it("내용이 다른 줄 하나를 인트라넷에서 지워도 남은 줄이 지운 줄의 열쇠(저장한 값)를 넘겨받지 않는다(Codex 리뷰 2026-12-23)", () => {
+    const both = sameQuoRows([row("12"), row("13", { 금액: "2,000" })]).rows.map(payReqKey);
+    const left = sameQuoRows([row("12")]).rows.map(payReqKey);
+    expect(both).not.toContain(left[0]);
   });
   it("quo_num 이 없는 줄은 건드리지 않는다", () => {
     const rows = [{ 번호: "1", 금액: "1" }, { 번호: "1", 금액: "1" }];
