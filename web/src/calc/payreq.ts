@@ -18,7 +18,9 @@ export const payReqKey = (r: RawRow): string => (str(r.quo_num) ? `q${str(r.quo_
 // ── 같은 견적 번호(quo_num) 두 줄(사용자 카드 2026-12-23) ──
 // 인트라넷에 요청 번호·승인 상태만 다르고 같은 quo_num 인 줄이 있다(2026-12-17 실제: 금요일 출금과 「계획에 없는 요청」에 한 번씩 나옴).
 // 규칙: 금액·거래처·프로젝트(pro_num)·지급요청일이 모두 같으면 번호가 늦은 한 건만 센다.
-//       하나라도 다르면 내용별로 한 건씩 세고(늦은 번호가 든 내용이 q<quo_num>, 나머지 내용은 q<quo_num>~h<내용 해시>) 「확인 필요」로 알린다.
+//       하나라도 다르면 내용별로 한 건씩 세고(내용마다 q<quo_num>~h<내용 해시>, q<quo_num> 은 누구에게도 주지 않음) 「확인 필요」로 알린다.
+//       q<quo_num> 을 한 줄에 주면 그 줄을 인트라넷에서 지웠을 때 남은 줄이 q<quo_num> 이 되어 지운 줄에 저장한 값(지급요청일·전표 짝)을 넘겨받는다(Codex 리뷰 2026-12-23).
+//       내용 열쇠만 쓰면 줄이 늘거나 줄 때 저장한 값은 「대상 없음」으로 떨어져 드러날 뿐 다른 줄로 옮겨 붙지 않는다.
 //       다른 줄의 열쇠를 번호로 붙이지 않는다: 목록 번호는 다시 매겨지므로 저장한 값(지급요청일·짝·체크)이 떨어지거나 다른 줄로 옮겨 붙는다(리뷰 2026-12-23).
 //       h 는 묶은 견적(q5108,7)과 화면 id(pay_q5108_7)가 겹치지 않게.
 const QUO_SAME: [string, (r: RawRow) => string][] = [
@@ -46,7 +48,7 @@ export function sameQuoRows(rows: RawRow[]): { rows: RawRow[]; merged: number; c
     const keep = [...bySig].map(([sig, rs]) => { const k = latest(rs); for (const r of rs) if (r !== k) drop.add(r); return { sig, k }; });
     if (keep.length < 2) continue;
     const late = latest(keep.map((x) => x.k));
-    for (const { sig, k } of keep) if (k !== late) seq.set(k, `h${hash36(sig)}`);
+    for (const { sig, k } of keep) seq.set(k, `h${hash36(sig)}`);
     const diff = QUO_SAME.filter(([, f]) => keep.some(({ k }) => f(k) !== f(late))).map(([n]) => n);
     conflicts.push({ quo, nos: g.map((r) => str(r.번호)), diff });
   }
