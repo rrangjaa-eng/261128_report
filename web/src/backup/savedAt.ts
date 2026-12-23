@@ -64,7 +64,23 @@ export function changedPaths(key: string, old: unknown, nw: unknown): [string, b
   return out;
 }
 
-export const isTracked = (key: string) => key === FIXES_KEY || key === EDITS_KEY || isSettingKey(key);
+/** 시각을 적는 저장소 열쇠 모두. */
+export const TRACKED_KEYS = [FIXES_KEY, EDITS_KEY, ...Object.keys(SETTINGS_KEYS)];
+export const isTracked = (key: string) => TRACKED_KEYS.includes(key);
+
+/** 칸 주소가 든 저장소 열쇠. */
+const keyOf = (path: string) => path.startsWith("f:") ? FIXES_KEY : path.startsWith("e:") ? EDITS_KEY : path.startsWith("p:") ? "payoutChecks" : path.slice(2).split("/")[0]!;
+const cellsOf = (read: (key: string) => unknown) => new Set(TRACKED_KEYS.flatMap(k => changedPaths(k, undefined, read(k)).map(([path]) => path)));
+
+/** 백업에서 복원한 칸의 시각. 복원은 「지금 이 값으로 바꾼다」는 결정이므로 복원한 때를 적는다.
+ *  백업의 옛 시각을 적으면 클라우드의 더 늦은 값이 이겨 다음에 열 때 복원 전 값으로 돌아간다.
+ *  now: 복원을 마친 저장소 값. 백업에 없는 열쇠(그때 비어 있던 것 포함)는 값도 시각도 그대로 둔다. */
+export function restoredStamps(stamps: SavedAt, now: (key: string) => unknown, backup: { value: (key: string) => unknown; savedAt?: SavedAt }, at: string): SavedAt {
+  const out = { ...stamps }, present = cellsOf(now);
+  for (const path of cellsOf(backup.value)) if (present.has(path)) out[path] = { at };
+  for (const [path, s] of Object.entries(backup.savedAt ?? {})) if (s.del && !present.has(path) && backup.value(keyOf(path)) !== undefined) out[path] = { at, del: true };
+  return out;
+}
 
 /** 저장소 감싸기: 직접 정한 값이 바뀌면 바뀐 칸마다 지금 시각을 savedAt 에 적는다. 읽기는 그대로. */
 export function trackedBackend(inner: Backend, now: () => Date = () => new Date()): Backend {
