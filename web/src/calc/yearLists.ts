@@ -11,7 +11,7 @@ import { seoulDayOf } from "./util";
 import type { Captures } from "../localstore";
 import { dataParts } from "../profile";
 import type { RawRow } from "./journal";
-import { dedupeAcrossParts, paymentKey, projectKey, sameYearList } from "./parts";
+import { dedupeAcrossParts, paymentKey, paymentPageKey, projectKey, sameYearList } from "./parts";
 import { dropTotalRows } from "./listgaps";
 
 /** 기본(그때의 올해) → 내년 → 작년. 같은 것이 남으면 이 차례로 보인다. */
@@ -44,9 +44,11 @@ export interface YearListResult {
 }
 
 const keyOfKind = { project: projectKey, payment: paymentKey } as const;
+/** 한 목록 안 쪽끼리 겹친 줄 열쇠. 지급요청은 번호 밖 내용까지 봐서 같은 견적 번호의 다른 줄을 남긴다(parts.ts paymentPageKey). */
+const pageKeyOfKind = { project: projectKey, payment: paymentPageKey } as const;
 
 export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
-  const sources = YEAR_LIST_SOURCES[kind], keyOf = keyOfKind[kind];
+  const sources = YEAR_LIST_SOURCES[kind], keyOf = keyOfKind[kind], pageKeyOf = pageKeyOfKind[kind];
   type P = { source: string; key: string; at: string; year: string; rows: RawRow[] };
   const parts: P[] = sources.flatMap((source) => dataParts(c[source])
     .map(([key, p]) => ({ source, key, at: String(p.at ?? ""), year: listYearOf(key, String(p.at ?? ""), [0, 1, -1][sources.indexOf(source as never)]), rows: p.rows as RawRow[] })));
@@ -65,7 +67,7 @@ export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
   const tagged = used.map((p) => ({ key: p.key, at: p.at, rows: p.rows.map((r) => { const t = { ...r, 목록연도: p.year }; sourceOf.set(t, p.source); return t; }) }));
   const dropped: Record<string, number> = {};
   const bySource = sources.filter((s) => used.some((p) => p.source === s)).map((s) => {
-    const d = dedupeAcrossParts(tagged.filter((_, i) => used[i].source === s), keyOf);
+    const d = dedupeAcrossParts(tagged.filter((_, i) => used[i].source === s), pageKeyOf);
     if (d.dropped) dropped[s] = d.dropped;
     return { source: s as string, rows: dropTotalRows(d.rows) };
   });
