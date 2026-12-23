@@ -45,6 +45,14 @@ export function teamArchiveKey(asOf: string, id: string) {
   // 주소를 읽을 때 한 번 디코딩하므로 % 대신 _를 쓰되, 원래의 _도 구별한다.
   return `@${asOf}~${encodeURIComponent(id).replaceAll("_", "%5F").replaceAll("%", "_")}`;
 }
+/** 제출본·비교용 숫자를 남기는 기간 열쇠(지급일·YYYY-MM·YYYY·팀 열쇠). 저장과 「제출 확정」 알림이 함께 쓴다. */
+function submitKey(screen: Screen, m: ReportModel, arg: string): string {
+  if (screen === "week") return m.fourWeeks.payDate;
+  if (screen === "month") return m.lastMonth.month;
+  if (screen === "year") return m.asOf.slice(0, 4);
+  const team = teamOf(m, arg);
+  return team ? teamArchiveKey(m.asOf, team.id) : "";
+}
 export type ArchScreen = "week" | "month" | "year";
 interface Revision { html: string; at: string; asOf: string; confirmed?: boolean; team?: string }
 export interface Arch extends Revision { previous?: Revision[] }
@@ -309,6 +317,12 @@ export function reportBar(o: BarOpts): string {
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">${o.printLabel ?? "PDF·인쇄"}</button>` : "";
   return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${cnt(o.miss)}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${print}${confirm}</div></div>`;
 }
+/** 인쇄 뒤 아직 제출 확정하지 않은 기간이면 한 줄(화면만, 사용자 카드 2026-12-23). 확정본이 있으면 빈 글자. */
+export function confirmNote(screen: Screen, key: string, a: Archive): string {
+  if (a[screen]?.[key]?.confirmed) return "";
+  const miss = screen === "week" ? "다음 주 비교 기준에서 빠집니다" : screen === "month" ? "다음 달 비교 기준에서 빠집니다" : "제출본으로 남지 않습니다";
+  return `<p class="meta"><b>아직 「제출 확정」을 누르지 않았습니다.</b> 제출한 보고서라면 눌러 주세요. 누르지 않으면 ${miss}.</p>`;
+}
 /** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
 const docTitle = (root: ParentNode) => root.querySelector(".kdoc-title")?.textContent?.trim() || null;
 /** ◀(+1, 더 지난)·▶(−1, 더 최근)으로 갈 기간 값. 지금 보는 것이 인쇄본이 아니면 인쇄본(/p)은 건너뛴다. */
@@ -415,9 +429,22 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     return cur ? periodOptions(screen, cur, arch, prevYear ? { prevYear } : {}) : [];
   }
 
+  // 제출 확정할 수 있는 지금 보고(submittable)와 인쇄 창을 닫은 보고(printedKeys). 인쇄 단추든 브라우저 메뉴든 afterprint 로 안다.
+  let submittable: { screen: Screen; key: string } | null = null;
+  const printedKeys = new Set<string>();
+  /** 기록을 못 읽었으면 확정했는지 모르므로 알리지 않는다. */
+  const askHtml = () => submittable && g.ok(ARCH) && printedKeys.has(`${submittable.screen}|${submittable.key}`) ? confirmNote(submittable.screen, submittable.key, arch) : "";
+  // 다시 그리지 않고 미리 만든 자리(#report-ask)에 글자만 채운다(「확정 완료」 표시·펼친 칸·스크롤을 그대로 두려고).
+  window.addEventListener("afterprint", () => {
+    if (!route() || !submittable) return;
+    printedKeys.add(`${submittable.screen}|${submittable.key}`);
+    const ask = el.querySelector("#report-ask");
+    if (ask) ask.innerHTML = askHtml();
+  });
   function draw() {
     const r = route();
     if (!r) return;
+    submittable = null;
     const { data, st: current, captures, checks } = own.state();
     const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
     if (!data) { el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: "<b>자료 없음</b>" })}<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`; return; }
@@ -460,8 +487,12 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (!nEdits) editsOpen = false;
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
-    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past && !yp ? "report-reprint" : "report-print", canConfirm: !backend.isView?.() && !ed && (r.screen !== "team" || !!teamOf(m,r.arg)), edits: nEdits, miss: data.missing.length });
-    el.innerHTML = `${bar}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    const canConfirm = !backend.isView?.() && !ed && (r.screen !== "team" || !!teamOf(m,r.arg));
+    const printId = raw.past && !yp ? "report-reprint" : "report-print";
+    const key = canConfirm && printId === "report-print" ? submitKey(r.screen, m, r.arg) : "";
+    if (key) submittable = { screen: r.screen, key };
+    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, edits: nEdits, miss: data.missing.length });
+    el.innerHTML = `${bar}<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     el.querySelector("[data-edits-open]")?.setAttribute("aria-expanded", String(editsOpen));
     document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
@@ -529,7 +560,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const team = r.screen === "team" ? teamOf(m, r.arg) : null;
     if (w) out.payDate = w.payDate;
     if (month) out.month = month.month;
-    const key = out.payDate ?? out.month ?? out.year ?? (team ? teamArchiveKey(m.asOf, team.id) : "");
+    const key = submitKey(r.screen, m, r.arg);
     if (!key) return null;
     const doc = { html, at: new Date().toISOString(), asOf: model.asOf, confirmed: true, ...(team ? {team:team.name} : {}) };
     // 다른 탭이 확정한 기간을 남기고, 비교용 숫자와 문서를 한 트랜잭션으로 저장한다.
