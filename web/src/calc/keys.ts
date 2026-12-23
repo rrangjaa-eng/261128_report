@@ -95,7 +95,7 @@ export function planTaxKind(link: PlanLink, journal?: JournalLine[]): "vat" | "w
 export const voucherOrder = (a: Pick<JournalLine, "date" | "voucher">, b: Pick<JournalLine, "date" | "voucher">) =>
   a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher);
 
-/** 장부 전표 열쇠 「날짜-전표번호」: 같은 전표 줄 묶기·지급 맞추기·고친 전표 짝이 모두 이것만 쓴다(중복 계산 묶음 10). */
+/** 장부 전표 열쇠 「날짜-전표번호」: 같은 전표 줄 묶기·지급 맞추기·고친 전표 짝이 이것을 쓴다(중복 계산 묶음 10). 아직 직접 만드는 곳은 docs/REFACTOR.md. */
 export const voucherKey = (l: Pick<JournalLine, "date" | "voucher">) => `${l.date}-${l.voucher}`;
 
 /** 한 번에 여러 색인을 만드는 곳에서도 같은 전표 묶음 규칙을 쓴다. */

@@ -27,6 +27,14 @@
 - 현금과 예금의 월말 잔액 역산을 합쳐 `plbook.guard.test.ts`가 허용하는 보고서의 차변·대변 직접 계산을 8줄에서 7줄로 줄였다.
 - 가상 자료 기준일은 2026년 1월 1일, 2월 28일, 6월 30일, 12월 17일, 12월 31일과 2027년 1월 2일이다. 기본과 월간 두 방식으로 만든 모델 12개와 대표 주간·월간·연간 및 팀장 보고 HTML 48개를 #328과 비교했다. 직렬화한 결과가 모두 일치했다.
 
+## 식만 다르게 남은 중복 (2026-12-23 검토)
+
+결과는 지금도 같다. 이번에는 합치지 않고 위치만 적는다.
+
+- 전표 열쇠를 직접 만드는 곳: `closing/cashstmt.ts`, `calc/gapclues.ts`, `calc/checks.ts`, `calc/statement.ts`, `closing/statements.ts`, `closing/surplusbook.ts` → `calc/keys.ts` 의 `voucherKey`·`groupByVoucher`
+- 날짜 더하기·하루 길이: `closing/divadvice.ts`, `closing/fixedassets.ts`, `closing/creditrating.ts`, `transfer/warn.ts`, `collectPlan.ts`, `backup/savedAt.ts` → `util.ts`
+- 버킷 파일 주소: `server/cloudsave.mjs` 한 곳 → `server/worklog.mjs` 의 `mediaUrl`
+
 ## 다음 구조 정리 후보
 
 | 위치 | 남은 작업 | 분리 전 확인할 동작 |
@@ -41,3 +49,7 @@
 ## 검증 결과
 
 #328을 포함한 작업본에서 타입 검사와 빌드, 자동 검사 3,087개, PC·휴대폰 화면 검사 87개가 통과했다. 제출본 보관과 인쇄 분리, 두 탭 동시 저장 10회도 통과했다. 가상 기기 두 대가 순서를 바꿔 저장하거나 충돌 후 재시도한 세 경우 모두 새 기기에서 이체 중복 2건을 찾고 신규 지급 오경고는 0건이었다. 실제 회사 장부와 외부 서비스는 검증하지 않았다.
+
+### 최신 main(#330·#331)을 합친 뒤 (2026-12-23)
+
+위의 파일 수·검사 수·HTML 48개 대조는 #328 기준이다. 합친 뒤 다시 확인한 것: 타입 검사(미사용 코드 포함), 빌드, 자동 검사 3,099개, 화면 검사 통과. 실제 자료로 화면 14개와 점검 210줄을 main 과 견주어 모두 같았다(`scripts/real-check.mjs`). #330 이 지운 `passiveIntranetKey` 는 되살리지 않았다.
