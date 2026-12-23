@@ -10,7 +10,7 @@
 import { payDetailKey } from "./payreq";
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
-import { bankCode } from "../transfer/bank";
+import { BANK_CODES, bankCode } from "../transfer/bank";
 import { cnt } from "./money";
 
 /** 거래처 계좌 한 줄(본인 버킷 계좌 목록의 줄과 같은 칸). number 는 원문이지만 여기서는 끝 4자리만 쓴다. */
@@ -44,7 +44,10 @@ const last4Of = (v: unknown) => { const d = str(v).replace(/\D/g, ""); return d.
 export function bankMatch(a: string, b: string): "same" | "diff" | "unknown" {
   const x = bankCode(a), y = bankCode(b);
   if (!x || !y) return "unknown";
-  return x === y ? "same" : "diff";
+  if (x !== y) return "diff";
+  // 저축은행은 여러 곳이 코드 하나를 함께 쓴다: 이름까지 같아야 같은 은행이다.
+  const name = (t: string) => t.replace(/\s/g, "").toUpperCase();
+  return x === BANK_CODES.저축 && name(a) !== name(b) ? "unknown" : "same";
 }
 
 /**

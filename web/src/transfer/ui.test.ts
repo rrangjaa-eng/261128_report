@@ -130,3 +130,12 @@ describe("계좌 확인 필요 표시(2026-12-16)", () => {
     expect(h).not.toContain("바뀐 계좌");
   });
 });
+
+describe("나누기 줄의 계좌가 없어졌을 때(다른 기기에서 지움, 2026-12-23)", () => {
+  it("첫 계좌로 말없이 옮기지 않고 다시 고르게 함", async () => {
+    const { splitRow } = await import("./ui");
+    const accs = [{ id: "a1", code: "101", name: "가상", bank: "신한", number: "110000000001", holder: "", main: true, updatedAt: "" }] as Parameters<typeof splitRow>[0];
+    expect(splitRow(accs, "gone", "400")).toMatch(/<option value="" selected>계좌 다시 선택<\/option>/);
+    expect(splitRow(accs, "a1", "400")).not.toContain("계좌 다시 선택");
+  });
+});

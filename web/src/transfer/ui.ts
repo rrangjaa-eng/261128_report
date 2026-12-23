@@ -200,7 +200,7 @@ function renderForm(s: TransferState): string {
   const need = sumFor(s, o.key);
   const cur = s.splits.get(o.key) ?? [];
   const rows = cur.length ? cur : accs.length > 1 ? accs.map((a) => ({ id: a.id, amount: 0 })) : accs.map((a) => ({ id: a.id, amount: 0 })).concat(accs.map((a) => ({ id: a.id, amount: 0 })));
-  const given = d?.rows ? d.rows.reduce((a, r) => a + (parseWon(r.amount) || 0), 0) : cur.reduce((a, b) => a + b.amount, 0);
+  const given = d?.rows ? givenOf(d.rows) : cur.reduce((a, b) => a + b.amount, 0);
   const one = accs[0];
   const mains = accs.length > 1 ? `<p class="pay-mains meta">기본 계좌: ${accs.map((a) => a.main ? `${accLabel(a)} <span class="pay-main">기본</span>` : `<button type="button" class="link-btn" data-act="main" data-id="${esc(a.id)}">${accLabel(a)}을 기본으로</button>`).join(" · ")}</p>` : "";
   return `<form class="pay-form" data-form="split" data-need="${need}">
@@ -217,7 +217,9 @@ function renderForm(s: TransferState): string {
 /** 나누기 한 줄: 계좌 고르기 + 금액 + 빼기. amount 가 글이면 넣던 그대로. */
 export function splitRow(accs: SavedAccount[], id: string, amount: number | string): string {
   const opts = accs.map((a) => `<option value="${esc(a.id)}"${a.id === id ? " selected" : ""}>${esc(a.bank)} ${esc(maskNumber(a.number))}${a.holder ? ` · ${esc(a.holder)}` : ""}${a.main ? " (기본)" : ""}</option>`).join("");
-  return `<tr><td><label><span class="vh">계좌</span><select data-split-acc>${opts}</select></label></td><td class="n"><label><span class="vh">금액</span><input data-split inputmode="numeric" autocomplete="off" value="${typeof amount === "string" ? esc(amount) : amount ? amt(amount) : ""}" placeholder="0"></label></td><td class="act"><button type="button" class="link-btn" data-act="delrow">빼기</button></td></tr>`;
+  // 고른 계좌가 없어졌으면(다른 기기에서 지움) 첫 계좌로 말없이 옮기지 않고 다시 고르게 한다.
+  const gone = accs.some((a) => a.id === id) ? "" : `<option value="" selected>계좌 다시 선택</option>`;
+  return `<tr><td><label><span class="vh">계좌</span><select data-split-acc>${gone}${opts}</select></label></td><td class="n"><label><span class="vh">금액</span><input data-split inputmode="numeric" autocomplete="off" value="${typeof amount === "string" ? esc(amount) : amount ? amt(amount) : ""}" placeholder="0"></label></td><td class="act"><button type="button" class="link-btn" data-act="delrow">빼기</button></td></tr>`;
 }
 
 /** n번에 같은 금액: 원 단위로 나누고 남는 원은 첫 줄에. */
@@ -225,6 +227,9 @@ export function evenParts(need: number, n: number): number[] {
   const each = Math.floor(need / n);
   return Array.from({ length: n }, (_, i) => (i === 0 ? need - each * (n - 1) : each));
 }
+
+/** 넣던 나누기 금액의 합(못 읽는 금액은 0). */
+const givenOf = (rows: { amount: string }[]) => rows.reduce((a, r) => a + (parseWon(r.amount) || 0), 0);
 
 const leftText = (need: number, given: number) =>
   given === need ? `나눈 합계 ${wonT(given)} — 지급액과 같습니다.` : `나눈 합계 ${wonT(given)} · 남은 금액 <b>${wonT(need - given)}</b>`;
@@ -306,13 +311,15 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     d.onSplits?.();
   };
   const formInputs = () => Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".pay-form input, .pay-form select"));
+  /** 나누기 칸에 지금 적힌 줄(계좌 id · 적은 그대로의 금액). */
+  const splitRowsOf = (form: HTMLFormElement) => Array.from(form.querySelectorAll<HTMLTableRowElement>(".pay-split tr")).map((tr) => ({
+    id: tr.querySelector<HTMLSelectElement>("select[data-split-acc]")!.value, amount: tr.querySelector<HTMLInputElement>("input[data-split]")!.value }));
   /** 넣던 값을 상태에 옮긴다(다시 그릴 때 renderForm 이 그 값으로 칸을 채움). 넣거나 줄을 바꿀 때마다 부른다. */
   const keepDraft = (form: HTMLFormElement) => {
     if (!s.open) return;
     const fields: Record<string, string> = {};
     form.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => { fields[i.name] = i.type === "checkbox" ? (i.checked ? "on" : "") : i.value; });
-    s.open.draft = { fields, ...(s.open.kind === "split" ? { rows: Array.from(form.querySelectorAll<HTMLTableRowElement>(".pay-split tr")).map((tr) => ({
-      id: tr.querySelector<HTMLSelectElement>("select[data-split-acc]")!.value, amount: tr.querySelector<HTMLInputElement>("input[data-split]")!.value })) } : {}) };
+    s.open.draft = { fields, ...(s.open.kind === "split" ? { rows: splitRowsOf(form) } : {}) };
   };
   let drawnOpen: Open | null = null;
   const draw = () => {
@@ -429,8 +436,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     s.formError = ""; form.querySelector("[role=alert]")?.remove();   // 고치는 중이면 지난 알림은 지운다
   };
   const showLeft = (form: HTMLFormElement) => {
-    const given = Array.from(form.querySelectorAll<HTMLInputElement>("input[data-split]")).reduce((a, i) => a + (parseWon(i.value) || 0), 0);
-    form.querySelector(".pay-left")!.innerHTML = leftText(Number(form.dataset.need), given);
+    form.querySelector(".pay-left")!.innerHTML = leftText(Number(form.dataset.need), givenOf(splitRowsOf(form)));
   };
 
   el.addEventListener("submit", async (e) => {
@@ -451,9 +457,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       await commit(editAccount(s.accounts, o.id, { bank: bankName(v("bank")), number: v("number"), holder: v("holder") }, nowIso()), "계좌를 수정했습니다.");
     } else {
       const need = Number(form.dataset.need);
-      const parts = Array.from(form.querySelectorAll<HTMLTableRowElement>(".pay-split tr")).map((tr) => ({ id: tr.querySelector<HTMLSelectElement>("select[data-split-acc]")!.value, amount: parseWon(tr.querySelector<HTMLInputElement>("input[data-split]")!.value) }));
+      const parts = splitRowsOf(form).map((r) => ({ id: r.id, amount: parseWon(r.amount) }));
       if (parts.some((p) => Number.isNaN(p.amount) || p.amount < 0)) { formError("금액은 0 이상 원 단위 숫자로 입력해 주세요."); return; }
       const use = parts.filter((p) => p.amount > 0);
+      if (use.some((p) => !p.id)) { formError("지워진 계좌가 있습니다. 「계좌 다시 선택」 행의 계좌를 골라 주세요."); return; }
       const sum = use.reduce((a, p) => a + p.amount, 0);
       if (sum !== need) { formError(`나눈 합계 ${wonT(sum)}이 지급액 ${wonT(need)}과 다릅니다.`); return; }
       if (use.length === 1) {

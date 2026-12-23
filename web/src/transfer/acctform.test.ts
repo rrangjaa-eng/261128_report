@@ -31,8 +31,10 @@ describe("은행 이름을 흔히 쓰는 꼴로 알아들음(2026-12-23)", () =>
     ] as const) expect(bankCode(name), name).toBe(code);
   });
   it("짐작해야 하는 이름은 계속 모름, 비슷한 이름을 알려 줌", () => {
-    for (const name of ["수협중앙회", "신한 110", "88", "한국", "은행", "저축은행 110", ""]) expect(bankCode(name), name).toBeNull();
+    for (const name of ["수협중앙회", "신한 110", "88", "한국", "은행", "저축은행 110", "", "국민/저축은행", "국민,저축은행", "국민·저축은행", "신한?", "신한/국민"]) expect(bankCode(name), name).toBeNull();
     expect(checkInput("수협중앙회", "1", "", true)).toContain("수협 또는 회원수협");
+    const near = (t: string) => checkInput(t, "1", "", true);
+    expect(near("NH")).toMatch(/「NH」.*[ .]농협 또는/); expect(near("BNK")).toMatch(/부산.*경남/);   // 증권사만 권하지 않음
     expect(checkInput("모름", "1", "", true)).toContain("목록에서 골라");
   });
   it("이름표의 이름과 별칭은 모두 한 은행으로 풀림(기호를 빼도 겹치지 않음)", async () => {
@@ -47,7 +49,8 @@ describe("붙여넣은 계좌번호(2026-12-23)", () => {
       expect(acctDigits(t), JSON.stringify(t)).toBe("110123456789");
   });
   it("뜻이 갈리는 것은 숫자만 골라 읽지 않음(엑셀 소수점·두 계좌·이름·지수)", () => {
-    for (const t of ["110123456789.0", "110123/456789", "110-123-456789 (홍)", "신한 110-123", "1.10123E+11", "110,123"]) expect(acctNumberOk(acctDigits(t)), t).toBe(false);
+    for (const t of ["110123456789.0", "110123/456789", "110-123-456789 (홍)", "신한 110-123", "1.10123E+11", "110,123",
+      "① 110-123-456789", "110-123-456789¹", "1. 110.123.456789", "1.110.123.456789", "110.123456789.0", "110.123.456789.", "110..123456789"]) expect(acctNumberOk(acctDigits(t)), t).toBe(false);
   });
   it("무엇이 문제인지 알려 줌", () => {
     expect(checkInput("신한", "신한 110-123", "", true)).toContain("숫자가 아닌 「신한」");
