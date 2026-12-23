@@ -154,6 +154,16 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(buildOwn(caps(), "20261130")!.model.projects.find((x) => x.id === "P1")!.prior).toBeNull();
   });
 
+  it("남은 예산 한 길: 보고 프로젝트의 쓴 돈은 계산(budgetOutlook)의 값, 금액 못 읽은 요청이 있으면 모름(전수 조사 묶음 4)", () => {
+    const pay = (amt: string) => caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      { 번호: "9", 파트너: "B", 금액: amt, 지급예정일: "2026-12-04", 행사명: "[P1] 행사", pro_num: "77", quo_num: "5" }] } } } } as Captures);
+    const p1 = (c: Captures) => buildOwn(c, "20261130")!.model.projects.find((x) => x.id === "P1")!;
+    expect([p1(caps()).budgetSpent, p1(caps()).requestUnknown]).toEqual([200, undefined]);
+    const bad = p1(pay("삼백"));
+    expect(bad.requestUnknown).toBe(true);
+    expect(projectBudget({ ...bad, done: false }).remain).toBeNull();
+  });
+
   it("작년 프로젝트(연도 고르기): 작년 분개장 줄로만 센 그해 매출·원가, 작년에 끝난 프로젝트도 들어감, 근거 전표 붙음", () => {
     const c = caps({ wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: [
       j("20251201", "1", "1", "45500", "외주용역비", 100, 0, "2", "B", "[W1][P1] 행사"), j("20251201", "1", "2", "10300", "보통예금", 0, 100, "2", "B"),

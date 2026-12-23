@@ -571,7 +571,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     return {
       id, name: r.name || p?.name || r.code, teamId: r.teamCode ? teamIdOf(r.teamCode) : "unknown", client: p?.client ?? r.old?.client ?? "",
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0, estBudget: b?.estUsed ? b.est : null, ...(b?.leadDone ? { leadDone: true } : {}), estHow: b?.estUsed ? `${b.estFrom} × ${b.costRate.basis}` : undefined,
-      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? !!r.old,
+      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, ...(b ? { budgetSpent: b.spent } : {}), ...(b?.requestUnknown ? { requestUnknown: true as const } : {}), done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
       ...(leadOk(r.code) ? {} : { leadPending: true }),
     };

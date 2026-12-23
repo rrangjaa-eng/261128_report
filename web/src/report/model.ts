@@ -125,6 +125,10 @@ export interface Project {
   leadDone?: boolean;
   actualRevenue: Won; actualCost: Won;
   requested: Won; done: boolean;
+  /** 남은 예산에 쓴 돈 = 오늘까지 장부 원가(올해 + 작년 몫) + 아직 원가로 대체 안 된 선급금(계산 `calc/budget.ts` BudgetRow.spent 그대로). 계산에 없는 프로젝트는 장부 원가. */
+  budgetSpent?: Won;
+  /** 금액을 읽지 못한 지급 요청이 있음: 남은 예산은 모름(BudgetRow.requestUnknown). */
+  requestUnknown?: true;
   /** 해를 넘긴 프로젝트의 작년 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·수익률에는 더한다. */
   prior?: { revenue: Won; cost: Won } | null;
   /** 인트라넷 팀장 승인 전 프로젝트(사용자 2026-12-02: 손익·프로젝트에는 팀장 승인까지 끝난 것만). 장부 숫자는 그대로 두고 손익·프로젝트 화면·할 일에서만 뺀다. */

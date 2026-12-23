@@ -124,7 +124,9 @@ export interface BudgetRow {
   /** est 를 예산에 썼는지(사전견적·견적금액이 있을 때). */
   estUsed: boolean;
   spent: number; requested: number;
-  /** 예산 − 쓴 돈 − 요청. 예산이 없거나 금액 모르는 요청이 있으면 null. */
+  /** 금액을 읽지 못한 지급 요청이 있음(남은 예산 모름). */
+  requestUnknown: boolean;
+  /** 예산 − 쓴 돈 − 요청(`budgetLeft`). 예산이 없거나 금액 모르는 요청이 있으면 null. */
   remain: number | null;
   /** 실행가 − 쓴 돈 − 요청(결산·세금 남은 달 원가 「실행가」 기준에서 씀). */
   remainExec: number | null;
@@ -137,6 +139,10 @@ export interface BudgetRow {
   requestCash: number;
   reason: string;
 }
+
+/** 남은 예산 = 예산 − 쓴 돈 − 요청. 예산이 없거나 금액을 못 읽은 요청이 있으면 모름(null). 계산(budgetOutlook)과 보고(report/derive.ts projectBudget)가 함께 쓰는 한 식. */
+export const budgetLeft = (budget: number | null, spent: number, requested: number, requestUnknown: boolean): number | null =>
+  requestUnknown || budget === null ? null : budget - spent - requested;
 
 export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null }; timing?: PayTiming; goalRate?: (teamCode: string) => number | null; lag?: CostPayLag | null } = {}): {
   projects: BudgetRow[]; events: CashEvent[]; undated: string[];
@@ -157,7 +163,6 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     // 예산(실행가)은 프로젝트 전체 몫이므로 작년에 쓴 원가도 쓴 돈에 넣는다(whole = 올해 + 작년).
     // 아직 원가로 대체되지 않은 선급금도 이미 쓴 돈이다(prepaid.ts, 대체되면 원가로 옮겨 한 번만 셈). 둘 다 오늘(asOf)까지 — 남은 예산은 앞으로 나갈 출금 예상이다.
     const spent = r.wholeToday.cost + r.prepaid.amount, requested = Math.round(netOfGross(r.pending.amount));
-    const committed = spent + requested;
     const amountUnknown = unknown.has(r.code);
     const costRate = rateOf(r);
     const [base, estFrom] = p.pre !== null && p.pre > 0 ? [p.pre, "사전견적" as const] : p.quote !== null && p.quote > 0 && p.quoteFrom === "견적금액" ? [p.quote, "견적금액" as const] : [null, null];
@@ -165,8 +170,8 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     // 행사가 지난 프로젝트도 사전견적 × 원가율로 잡는다(행사 뒤 대금 지급이 있음). 정산이 끝나면(팀장 승인) 남은 예산을 뺀다(사용자 2026-12-04).
     const estUsed = est !== null;
     const budget = p.budget === null && !estUsed ? null : Math.max(p.budget ?? 0, estUsed ? est! : 0);
-    const remain = amountUnknown || budget === null ? null : budget - committed;
-    const remainExec = amountUnknown || p.budget === null ? null : p.budget - committed;
+    const remain = budgetLeft(budget, spent, requested, amountUnknown);
+    const remainExec = budgetLeft(p.budget, spent, requested, amountUnknown);
     const pv = opts.vat?.byCode.get(r.code);
     const vatBasis: BudgetRow["vatBasis"] = pv !== undefined ? "project" : opts.vat?.company != null ? "company" : "default";
     const vatRate = pv ?? opts.vat?.company ?? VAT;
@@ -209,7 +214,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
       : leadDone ? "팀장 승인까지 완료된 프로젝트라 남은 예산을 지급 예정으로 잡지 않습니다."
       : remain !== null && remain <= 0 ? "남은 예산이 0이라 지급 예정으로 잡지 않습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
-    rows.push({ code: r.code, name: p.name, closed, budget, exec: p.budget, est, estFrom, costRate, estUsed, leadDone, spent, requested, remain, remainExec, cash, vatRate, vatBasis, due, requestCash, reason });
+    rows.push({ code: r.code, name: p.name, closed, budget, exec: p.budget, est, estFrom, costRate, estUsed, leadDone, spent, requested, requestUnknown: amountUnknown, remain, remainExec, cash, vatRate, vatBasis, due, requestCash, reason });
   }
   const known = rows.filter((r) => r.remain !== null);
   return {

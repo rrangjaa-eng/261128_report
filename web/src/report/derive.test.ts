@@ -55,6 +55,18 @@ describe("팀별 견적 대비 실행가율·장부 원가율(운영 효율 다)
   });
 });
 
+describe("남은 예산 한 길(전수 조사 묶음 4): 계산(calc/budget.ts budgetOutlook)이 센 쓴 돈을 그대로 씀", () => {
+  const q = (extra: Partial<Project>): Project => ({ ...p("a", 100, 60, false, { revenue: 0, cost: 10 }), planCost: 200, ...extra });
+  it("남은 예산의 쓴 돈 = budgetSpent(오늘까지 장부 원가 + 미대체 선급금), 「원가(장부)」 칸 spent 는 장부 원가 그대로", () => {
+    const b = projectBudget(q({ budgetSpent: 90, requested: 30 }));   // 장부 70 + 선급금 20
+    expect(b).toMatchObject({ spent: 70, committed: 120, remain: 80 });
+  });
+  it("금액을 못 읽은 지급 요청이 있으면 남은 예산은 모름(null), 0으로 채우지 않음", () => {
+    expect(projectBudget(q({ budgetSpent: 90, requestUnknown: true })).remain).toBeNull();
+    expect(projectBudget(q({ budgetSpent: 90, requestUnknown: true, done: true })).remain).toBe(0);   // 끝난 프로젝트는 그대로 0
+  });
+});
+
 describe("쓴 금액·원가 없는 프로젝트는 한 규칙", () => {
   it("projectBudget.spent = ledgerCost, 이익 순위의 noCost = isNoCost", () => {
     const x = p("a", 100, 60, true, { revenue: 50, cost: 10 });
