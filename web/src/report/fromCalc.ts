@@ -17,7 +17,7 @@ import { planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
-import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, thisWeekFriday, type Book } from "../calc/inflow";
+import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, settledPlanIds, thisWeekFriday, type Book } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
@@ -217,7 +217,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const pre = reuse("prepaid", () => prepayments([...(prev.lines ?? []), ...lines], asOf));
   const book: Book = { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev.lines, bookDay: inp.bookDay, planDay: inp.planDay };
   // 장부가 자금계획보다 나중에 받은 것이면 그 사이 끝난 줄을 뺀다(inflow.ts openPlan). 지난 보고는 앞날 숫자를 내지 않아 그대로.
-  const planAll = planItems(c), plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book) };
+  // 끝난 줄 판정은 받은 계획 전체로 한 번만 하고 앞날 줄·지난 입금·지난 지급이 함께 쓴다(다시 판정하면 한 지급을 두 번 씀).
+  const planAll = planItems(c), planDone = reuse("planDone", () => settledPlanIds(planAll.items, book, asOf)), plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book, planDone) };
   const dayGap = past ? null : receivedGap(inp.bookDay, inp.planDay);
   if (dayGap) missing.push(dayGap);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");
@@ -258,7 +259,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 1월엔 올해 다 받은 매출이 거의 없다: 작년에 다 받은 매출도 함께(작년 초 거래처별 미수를 알 때만. 모르면 작년 초 잔액 입금이 작년 매출을 지운 것으로 잘못 잡힘).
     const prior = prev.lines && inp.prevOpening?.byTrade.size && tradeStartCovers(inp.prevOpening.rows, inp.prevOpening.byTrade, (a) => inGroup(a, "receivable")) ? calcReceivables(prev.lines, tradeStartRows(inp.prevOpening.byTrade), `${+year - 1}1231`).trades : null;
     const { habits: habitAll, companyDays } = collectionHabits(withPriorSettled(ar.trades, prior), addDays(asOf, -365));
-    return expectedInflows({ plan: plan.items, receivables: ar, asOf, book, habits: {
+    return expectedInflows({ plan: plan.items, receivables: ar, asOf, done: planDone, habits: {
       byTrade: new Map(habitAll.map((h) => [tradeKey(h.tradeCode), { avgDays: h.avgDays, maxDays: h.maxDays, count: h.count }])),
       companyDays,
     } });
@@ -285,7 +286,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
   // 금요일 출금일 = 오늘부터 첫 지급일(금요일 당일이면 그날, 사용자 카드 2026-12-17 — 대량이체와 같은 payDayFrom). 지난 보고는 그 기준일 다음 지급일.
   const payDate = past ? thisWeekFriday(asOf) : payDayFrom(today > asOf ? today : asOf);
-  const lateOut = reuse("lateOut", () => latePlanOutflows(plan.items, asOf, book, payDate));
+  const lateOut = reuse("lateOut", () => latePlanOutflows(plan.items, asOf, planDone, payDate));
   // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 직전 달·작년 같은 달·안 낸 카드 대금·평균 중 맞는 근거로 예상 출금(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
   // 위하고 카드 목록 읽기 한 번(cardUses): 예상 카드 대금과 경영 살핌 반복 카드 결제가 함께 씀.
   const cards = reuse("cards", () => (inp.cardRows ? cardUses(inp.cardRows, CARD_USED, asOf) : null));

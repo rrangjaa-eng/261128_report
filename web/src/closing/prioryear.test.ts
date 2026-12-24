@@ -136,3 +136,15 @@ describe("법인세 납부 판정은 장부를 받은 날까지", () => {
     }
   });
 });
+
+// 자동 검토(2026-12-24): 12/31 까지 다 받은 표시(지문기준일)가 작년 자료로 바꿀 때 빠져, 끝난 작년을 아직 안 끝난 해로 보고 남은 달 예상을 더했다.
+it("12/31 전에 받았어도 다 받은 표시가 있는 작년 장부는 새해에도 끝난 해로 본다. 표시가 없으면 받은 날까지", () => {
+  const at = "2026-12-30T03:00:00Z";
+  const cap = (info?: Record<string, string>): Captures => ({
+    wehago_journal: { label: "분개장", parts: { a: { at: "2027-01-05T03:00:00Z", rows: cur2027 as never[] } } },
+    wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: rows2026, ...(info ? { info } : {}) } } },
+  });
+  const method = (c: Captures) => buildClosing(c, { closingYear: 2026 }, "20270105")!.remain.method;
+  expect(method(cap({ 지문기준일: "2026-12-31" }))).toBe("없음");
+  expect(method(cap())).toBe("예상");
+});
