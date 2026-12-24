@@ -88,3 +88,12 @@ describe("원천 소득세율·중소기업 매출 기준(전수 조사 묶음 6
     expect(withholdOf(2026)).toEqual({ rates: [0.03, 0.08], local: 0.1 });
   });
 });
+
+describe("낼·받을 국세 10원 아래 버림(payWon)", () => {
+  it("낼 금액은 내리고, 환급도 0 쪽으로 버린다", async () => {
+    const { payWon } = await import("./rules");
+    expect(payWon(12_349)).toBe(12_340);
+    expect(payWon(-12_349)).toBe(-12_340);
+    expect(payWon(9)).toBe(0);
+  });
+});

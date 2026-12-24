@@ -43,8 +43,8 @@ describe.each([2027, 2030])("%i년 원천 소득세율이 바뀌면", (year) => 
     const w = withholdOf(year);
     expect(w.rates).toContain(0.02);
     expect(fitsPay(1_000_000, 978_000, w)).toBe(true);    // 2%: 소득세 20,000 · 지방 2,000
-    setRuleState(confirm(year - 1, "사업소득원천세율", 0.02));
-    expect(fitsPay(1_000_000, 967_000, withholdOf(year))).toBe(true);   // 올해 기준표 3%
+    expect(w.rates).toContain(0.03);                       // 작년 3%도 함께(해가 바뀐 직후 작년 비율로 뗀 지급)
+    expect(fitsPay(1_000_000, 967_000, w)).toBe(true);
   });
   it("원천세 용어 글도 그 비율", async () => {
     const { whtWords } = await import("./whtform");

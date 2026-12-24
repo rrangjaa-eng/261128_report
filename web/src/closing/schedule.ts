@@ -161,7 +161,7 @@ export function scheduleFromLedger(ledger: Ledger, e: TaxEstimate, interimPaid: 
 
   // 그해 법인세(다음 해 3/31)·지방소득세(4/30). 법인세 = 감면 뒤 세액 + 농특세 − 선납세금 − 장부에 아직 없는 중간예납.
   // 장부에 없는 중간예납은 선납세금에 들어 있지 않으므로 따로 뺀다(코덱스 검토 H04: 예전엔 중간예납과 확정 신고에 두 번 셈).
-  const pending = !booked.length && applies ? interim : 0;
+  const pending = !booked.length && applies ? payWon(Math.round(interim)) : 0;   // 중간예납 줄과 같은 금액(10원 아래 버림)
   const corp = payWon(e.afterCredits - e.prepaid - pending) + payWon(e.nong);   // 법인세·농특세는 따로 납부해 따로 버림
   // 환급이면 날짜는 확정 신고 기한(받는 날은 세무서 결정에 따라 달라 모름) — 자금 전망에는 넣지 않는다(report/fromCalc.ts).
   out.push(ev(`final:${year}`, corpTaxDue(year), corp, corp < 0 ? `법인세 ${year} 환급(확정 신고)` : `법인세 ${year}(확정 신고)`,

@@ -302,6 +302,9 @@ describe("입금 예정: 미수 경과 구간 합계(2026-12-07 제안서 1번)"
     expect(cell("b")).toContain(" bad");
     expect(html).toContain("약속일이 30일 넘게 지난 것은 굵게");
     expect(html).not.toContain("60일이 넘으면 굵게");
+    const age = html.match(/<tr id="r-ar-age">[\s\S]*?<\/tr>/)?.[0] ?? "";
+    expect(age).toContain("31~60일 1건 <b>1,000</b>");
+    expect(age).toContain("30일 이하 1건 1,000");
   });
   it("지난 미수가 없으면 구간 줄을 내지 않는다", () => {
     const m = makeSample(); m.overdue = [];
