@@ -10,7 +10,7 @@
 import { str } from "./str";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
-import { normalizeJournal, normDate, type RawRow } from "./journal";
+import { normalizeJournal, normDate, receivedLimit, yearEndMark, type RawRow } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
 import { balanceProfit } from "./profit";
 import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount } from "./accounts";
@@ -173,10 +173,11 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
     out[OP] = { label: jl(OP, "위하고 거래처별초기이월"), parts: { [`bsflist_01&gisu=site-${year}`]: { at, rows: carry.opening, info } } };
     if (carry.trades.size) out[OT] = { label: jl(OT, "위하고 계정별 거래처 초기이월"), parts: Object.fromEntries([...carry.trades].map(([code, rows]) => [code, { at, rows, info: { ...info, 계정코드: code } }])) };
     else delete out[OT];
-    // 시산표: 받은 그해 시산표는 이월 전이라 잔액이 빠져 있다 → 작년 말 잔액 + 올해 전표로 센다(기준일 = 올해 마지막 전표일, 없으면 1월 1일).
+    // 시산표: 받은 그해 시산표는 이월 전이라 잔액이 빠져 있다 → 작년 말 잔액 + 올해 전표로 센다(기준일 = 분개장을 받은 날까지 올해 마지막 전표일, 없으면 1월 1일).
     const cur = jByYear.get(year);
     const curRows = (cur?.part.rows ?? []) as RawRow[];
-    const asOf = curRows.map((r) => normDate(r.da_date)).filter((d): d is string => !!d && d <= today).sort().at(-1) ?? `${year}0101`;
+    const limit = receivedLimit(cur && !Number.isNaN(Date.parse(cur.part.at)) ? seoulYmd(cur.part.at) : null, today);
+    const asOf = curRows.map((r) => normDate(r.da_date)).filter((d): d is string => !!d && d <= limit).sort().at(-1) ?? `${year}0101`;
     out[TB] = { label: jl(TB, "위하고 합계잔액시산표"), parts: { [`site-carry&search_date=${asOf}`]: { at: [at, cur?.part.at ?? ""].sort().at(-1)!, rows: trialRows(carry.opening, curRows, asOf), info: { ...info, 근거: `${info.근거} + ${year}년 전표`, 기준일: toIso(asOf), 기준일근거: "사이트 계산(작년 말 잔액 + 올해 전표)" } } } };
     selfCarried = true;
   }
@@ -187,7 +188,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   if (year === todayYear && !isReal(curMain) && !selfCarried && jByYear.get(year)) notes.push(`${year}년 초기이월이 비어 있어 잔액을 0부터 셉니다. 위하고가 아직 이월하지 않았으면 자료 수집에서 작년 분개장과 작년 거래처별초기이월을 받아 주세요.`);
   // 새해에 쓰는 작년 분개장이 작년 안에 받은 것(확장이 옮겨 둔 것)이면 그 뒤 전표가 빠져 있을 수 있다. 12/31까지 다 받은 표시(지문기준일)가 있으면 괜찮다.
   const ly = `${+todayYear - 1}`, lj = jByYear.get(ly);
-  if (lj && seoulYmd(lj.part.at) < `${todayYear}0101` && (lj.part.info as Record<string, unknown> | undefined)?.지문기준일 !== `${ly}-12-31`) {
+  if (lj && seoulYmd(lj.part.at) < `${todayYear}0101` && yearEndMark(lj.part.info) !== `${ly}1231`) {
     const d = seoulYmd(lj.part.at);
     notes.push(`${ly}년 분개장은 ${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일에 받은 것이라 그 뒤 전표가 빠져 있을 수 있습니다. 자료 수집에서 작년 분개장을 받으면 맞춰집니다.`);
   }

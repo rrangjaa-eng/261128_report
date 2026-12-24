@@ -29,12 +29,24 @@ describe("inputsFromCaptures", () => {
   it("분개장은 모든 조각의 줄을 모은다", () => {
     expect(inp.journalRows.map((r) => r.sq_acttax2)).toEqual(["1", "2", "3"]);
   });
+  it("장부·자금계획을 받은 날(서울, YYYYMMDD). 모르면 null", () => {
+    expect(inp.bookDay).toBe("20261130");
+    expect(inp.planDay).toBeNull();
+    const x = inputsFromCaptures({ wehago_journal: { label: "", parts: { a: { at: "2026-12-24T16:00:00Z", rows: [j("1")] } } }, wehago_plan_detail: { label: "", parts: { a: { at: "2026-12-17T01:00:00Z", rows: [] } } } });
+    expect([x.bookDay, x.planDay]).toEqual(["20261225", "20261217"]);
+  });
+  it("엑셀 분개장이 마지막 달을 바꿨으면 엑셀을 올린 날이 장부 받은 날, 앞 달만 바꿨으면 확장 자료 받은 날", () => {
+    const ext = { label: "", parts: { a: { at: "2026-12-10T01:00:00Z", rows: [j("1"), { ...j("2"), da_date: "20261209" }] } } };
+    const xl = (d: string) => ({ label: "", parts: { x: { at: "2026-12-20T01:00:00Z", rows: [{ 전표일자: d, 전표번호: "9", Code: "11100", 차변: "5", 대변: "0" }] } } });
+    expect(inputsFromCaptures({ wehago_journal: ext, upload_journal: xl("2026-12-18") }).bookDay).toBe("20261220");
+    expect(inputsFromCaptures({ wehago_journal: ext, upload_journal: xl("2026-11-18") }).bookDay).toBe("20261210");
+  });
   it("초기이월은 bsflist_01 조각만, 여럿이면 가장 늦게 받은 것", () => {
     expect(inp.opening).toEqual({ part: "bsflist_01&gisu=5", rows: [{ cd_acctit: "11100", mn_amt: 2 }, { cd_acctit: "25100", mn_amt: 3 }] });
   });
   it("시산표는 기준일이 가장 늦은 조각, 기준일은 YYYYMMDD 로", () => {
     expect(inp.trial).toEqual({
-      part: "end_date=20261127", asOf: "20261127", asOfFrom: "조회 조건(end_date)",
+      part: "end_date=20261127", asOf: "20261127", asOfFrom: "조회 조건(end_date)", day: "20261130",
       rows: [{ cd_acctit: "11100", llp: 2, rrp: 0 }, { cd_acctit: "1", llp: 2, rrp: 0 }],
     });
   });
@@ -47,7 +59,7 @@ describe("inputsFromCaptures", () => {
   });
   it("자료가 없으면 비우고 null", () => {
     const e = inputsFromCaptures({});
-    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], prevJournalRows: null, prevTrial: null, cardRows: null, fixedAssets: null, planRows: [], loanRows: [], openingAllRows: [], openingTrades: null, prevOpening: null, projectRows: [], paymentRows: [], payDateFixes: [], listGaps: [], overlap: [], oldProjectRows: null });
+    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], bookDay: null, planDay: null, prevJournalRows: null, prevTrial: null, cardRows: null, fixedAssets: null, planRows: [], loanRows: [], openingAllRows: [], openingTrades: null, prevOpening: null, projectRows: [], paymentRows: [], payDateFixes: [], listGaps: [], overlap: [], oldProjectRows: null });
   });
   it("고정자산관리대장은 가장 늦게 받은 조각과 받은 해", () => {
     const e = inputsFromCaptures({ wehago_fixed_assets: { label: "f", parts: { 전체: { at: "2026-12-01T01:00:00Z", rows: [{ cd_fixast: "1" }], info: { 기준연도: "2026" } } } } });

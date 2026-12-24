@@ -99,7 +99,7 @@ function integrityOnce(inp: CheckInputs, today: string): IntegrityReport {
   } };
 
   return {
-    checks: [trialCheck, voucherBalanced(j.lines), countCheck, freshness(j.lines, today)],
+    checks: [trialCheck, voucherBalanced(j.lines), countCheck, freshness(j.lines, today, [], inp.bookDay)],
     mismatches, flip, duplicates: j.duplicates,
     unreadable: [
       ...j.unreadable.map((u) => ({ source: "분개장", reason: u.reason })),

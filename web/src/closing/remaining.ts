@@ -2,8 +2,8 @@
 // 확정 = 장부에 넣은 그해 전표 전부(to, calc/statement bookedTo). 거기에 아직 없는 몫만 예상해 더한다 — 진행 중인 달에 낸 계산서를 「안 낸 매출」로 두 번 보거나 빠뜨리지 않는다.
 //   매출 = 인트라넷 견적(견적금액, 없으면 사전견적) − 그 프로젝트의 장부 매출. 프로젝트 코드로만 잇는다.
 //   원가 = 그 프로젝트의 장부에 아직 없는 지급 요청(부가세 포함 원문 ÷ 1.1). 「실행가」를 고르면 남은 실행가(실행가 − 장부 원가 − 요청)도 더한다.
-//   판관비 = 남은 달마다 (끝난 마지막 달의 장부 판관비 − 그 달에 이미 넣은 판관비), 넘게 썼으면 0. 감가상각비는 뺌(한 해 금액을 따로 넣으므로). 자금 예상의 「직전 달 실제」와 같은 규칙.
-//     진행 중인 달은 급여·카드 전표가 덜 들어와 이익이 부풀므로(사용자 2026-11-30) 직전 달 수준까지 채워 본다.
+//   판관비 = 장부가 다 들어온 마지막 달 다음 달부터 12월까지 달마다 (그 마지막 달의 장부 판관비 − 그 달에 이미 넣은 판관비), 넘게 썼으면 0. 감가상각비는 뺌(한 해 금액을 따로 넣으므로). 
+//     이번 달과 지난달은 급여·카드 전표가 덜 들어와 이익이 부풀므로(사용자 2026-11-30) 다 들어온 달 수준까지 채워 본다.
 //   영업외 손익은 예상하지 않는다(장부 그대로).
 // 넣는 프로젝트: 견적과 행사일이 있고, 끝나지 않았고(관리팀·대표 승인 전), 행사일이 그해 안이며 끝난 달 말일의 180일 전 이후이고, 남은 매출이나 남은 원가가 100,000원 넘는 것.
 //   계산서를 다 냈어도 원가가 남았으면 원가를 넣는다(매출만 장부에 있고 원가가 빠지면 이익이 부풀므로).
@@ -11,7 +11,8 @@ import { inGroup, parentCode } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { Project, ProjectResults } from "../calc/projects";
 import type { BudgetRow } from "../calc/budget";
-import { addDays } from "../calc/util";
+import { addDays, addMonths } from "../calc/util";
+import { provisionalFrom } from "../calc/provisional";
 import { netOfGross } from "../calc/vat";
 import { plSum } from "../calc/profit";
 import { corpLocalRate } from "./rules";
@@ -40,9 +41,9 @@ export interface Remaining {
   /** 장부를 센 마지막 날(넣은 그해 전표 전부). 남은 몫은 이날까지 장부에 없는 것만. */
   to: string;
   revenue: number; cogs: number; sga: number;
-  /** 판관비 근거: 끝난 마지막 달과 그 달 금액(감가상각비 뺌). */
-  sgaMonth: number; sgaMonthly: number;
-  /** 판관비를 센 끝난 달(YYYYMM). 1월처럼 끝난 달이 없으면 작년 12월, 그것도 없으면 null(지금까지 속도로 채움). */
+  /** 판관비 근거 달과 그 달 금액(감가상각비 뺌), 그 금액까지 채운 달 수(근거 달 다음 달 ~ 12월). */
+  sgaMonth: number; sgaMonthly: number; sgaMonths: number;
+  /** 판관비 근거 달(YYYYMM): 장부가 다 들어온 마지막 달(calc/provisional.ts 잠정 달이 아님). 그 달 장부가 없으면 끝난 마지막 달. 1월처럼 끝난 달이 없으면 작년 12월, 그것도 없으면 null(지금까지 속도로 채움). */
   sgaFrom: string | null;
   /** 끝난 달이 없어(1월 중) 기준일이 진행 중인 달의 날짜인가. */
   open: boolean;
@@ -94,13 +95,15 @@ const MIN_REST = 100_000, OLD_DAYS = 180;
 export function remainingForecast(i: {
   year: number; basis: string; lines: JournalLine[]; projects: Project[]; res: ProjectResults | null; budget: BudgetRow[]; costBasis: CostBasis;
   open?: boolean; prevLines?: JournalLine[] | null;
+  /** 기준일(장부로 아는 마지막 날). 장부가 다 들어온 달을 가리는 데만 쓴다. 비우면 basis. */
+  asOf?: string;
   /** 장부를 센 마지막 날(넣은 그해 전표 전부, bookedTo). res·budget 도 같은 날까지 센 것이어야 한다. 비우면 basis. */
   to?: string;
 }): Remaining {
   const open = !!i.open, to = i.to && i.to > i.basis ? i.to : i.basis;
   const bm = Number(i.basis.slice(4, 6)), months = Number(i.basis.slice(0, 4)) === i.year ? 12 - bm : 0;
   const noIntranet = !i.res || !i.projects.length;
-  const empty = { noIntranet, basis: i.basis, to, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0, sgaByAccount: [] as { code: string; amount: number }[], sgaYearEnd: [] as { code: string; amount: number }[] };
+  const empty = { noIntranet, basis: i.basis, to, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaMonths: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0, sgaByAccount: [] as { code: string; amount: number }[], sgaYearEnd: [] as { code: string; amount: number }[] };
   // 올해 1/1~to 계정별 판관비(감가상각비 뺌): 연말 예상의 「지금까지」. 1월 중(open)에는 남은 판관비에서 뺄 지금까지와 같은 값이라 한 번만 센다.
   const ytd = sgaByCode(i.lines, `${i.basis.slice(0, 4)}0101`, to);
   if (months <= 0) return { ...empty, method: "없음", sgaYearEnd: yearEndOf(ytd, []) };
@@ -108,13 +111,16 @@ export function remainingForecast(i: {
   // 판관비(감가상각비 뺌)를 계정 묶음마다: 합은 남은 판관비의 근거, weight 는 계정별 연말 예상의 나눔 근거(같은 기간·같은 줄).
   const total = (m: Map<string, number>) => [...m.values()].reduce((n, v) => n + v, 0);
   let weight = new Map<string, number>();
-  let sgaMonthly: number, sga: number, sgaFrom: string | null, sgaMonth = bm, sgaSoFar: number;
+  let sgaMonthly: number, sga: number, sgaFrom: string | null, sgaMonth = bm, sgaMonths = 12, sgaSoFar: number;
   if (!open) {
-    const mm = i.basis.slice(0, 6), base = sgaByCode(i.lines, `${mm}01`, i.basis);
-    sgaMonthly = total(base); sgaFrom = mm; sga = 0; sgaSoFar = 0;
+    // 근거 달 = 장부가 다 들어온 마지막 달. 지난달 비용은 이번 달 말까지 들어오므로(잠정 달) 월초에 지난달을 근거로 삼으면 남은 몫이 작게 잡힌다(2026-12-24).
+    const full = addMonths(provisionalFrom(i.asOf ?? i.basis).slice(0, 6), -1), src = full < `${i.year}01` ? i.prevLines ?? [] : i.lines;
+    const mm = src.some((l) => l.date.startsWith(full)) ? full : i.basis.slice(0, 6), base = sgaByCode(mm === full ? src : i.lines, `${mm}01`, `${mm}31`);
+    const first = mm < `${i.year}01` ? 1 : +mm.slice(4, 6) + 1;
+    sgaMonthly = total(base); sgaFrom = mm; sgaMonth = +mm.slice(4, 6); sgaMonths = 13 - first; sga = 0; sgaSoFar = 0;
     const monthly = Math.round(sgaMonthly);
     // 달마다 센다: 한 달에 더 쓴 몫이 다른 달 몫을 줄이지 않게.
-    for (let m = bm + 1; m <= 12; m++) {
+    for (let m = first; m <= 12; m++) {
       const ym = `${i.year}${String(m).padStart(2, "0")}`, got = sgaByCode(i.lines, `${ym}01`, `${ym}31` < to ? `${ym}31` : to), gotSum = Math.round(total(got));
       const left = monthly >= 0 ? Math.max(0, monthly - gotSum) : Math.min(0, monthly - gotSum);
       sga += left; sgaSoFar += gotSum;
@@ -158,14 +164,15 @@ export function remainingForecast(i: {
   projects.sort((a, b) => b.revenue - a.revenue || b.cost - a.cost);
   const sum = (f: (p: RemainProject) => number) => projects.reduce((n, p) => n + f(p), 0);
   const split = splitByBase(sga, weight);
-  return { ...empty, method: "예상", revenue: sum((p) => p.revenue), cogs: sum((p) => p.cost), sga, sgaMonth, sgaMonthly: Math.round(sgaMonthly), sgaFrom, sgaSoFar, projects, noDate, sgaByAccount: split, sgaYearEnd: yearEndOf(ytd, split) };
+  return { ...empty, method: "예상", revenue: sum((p) => p.revenue), cogs: sum((p) => p.cost), sga, sgaMonth, sgaMonthly: Math.round(sgaMonthly), sgaMonths, sgaFrom, sgaSoFar, projects, noDate, sgaByAccount: split, sgaYearEnd: yearEndOf(ytd, split) };
 }
 
 /** 남은 판관비를 센 방법 한 줄(법인세 예상 표·잔여 월 예상이 함께 씀). 1월처럼 끝난 달이 없으면 작년 12월 × 12달 − 올해 지금까지(없으면 지금까지 속도). */
-export function sgaHow(r: Pick<Remaining, "basis" | "months" | "open" | "sgaFrom" | "sgaMonthly" | "sgaSoFar">): string {
+export function sgaHow(r: Pick<Remaining, "basis" | "open" | "sgaFrom" | "sgaMonthly" | "sgaMonths" | "sgaSoFar">): string {
   const bm = +r.basis.slice(4, 6), won = (n: number) => wonT(n, "모름");
-  if (!r.open) return `${bm}월 실제 ${won(r.sgaMonthly)} × ${cnt(r.months)}달${r.sgaSoFar ? ` − 이미 장부에 넣은 ${won(r.sgaSoFar)}(달마다 빼고, 넘게 쓴 달은 0원)` : ""}`;
-  if (r.sgaFrom) return `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제 ${won(r.sgaMonthly)} × 12달 − ${bm}월 지금까지 ${won(r.sgaSoFar)}`;
+  const from = r.sgaFrom ? `${r.sgaFrom.slice(0, 4) < r.basis.slice(0, 4) ? `${r.sgaFrom.slice(0, 4)}년 ` : ""}${+r.sgaFrom.slice(4, 6)}월` : "";
+  if (!r.open) return `${from} 실제 ${won(r.sgaMonthly)} × ${cnt(r.sgaMonths)}달${r.sgaSoFar ? ` − 이미 장부에 넣은 ${won(r.sgaSoFar)}(달마다 빼고, 넘게 쓴 달은 0원)` : ""}`;
+  if (r.sgaFrom) return `${from} 실제 ${won(r.sgaMonthly)} × 12달 − ${bm}월 지금까지 ${won(r.sgaSoFar)}`;
   return `${bm}월 지금까지 ${won(r.sgaMonthly)}을 한 해로 늘린 값 − 지금까지 ${won(r.sgaSoFar)}(작년 12월 장부 없음)`;
 }
 

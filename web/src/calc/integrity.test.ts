@@ -19,7 +19,7 @@ const opening = { part: "bsflist_01", rows: [
 // 정답 시산표(가정 3이 맞을 때): 현금 1,100 차변, 차입금 500 대변, 자본금 600 대변.
 const good = [{ cd_acctit: "10100", llp: 1100, rrp: 0 }, { cd_acctit: "26000", llp: 0, rrp: 500 }, { cd_acctit: "33100", llp: 0, rrp: 600 }];
 const base: CheckInputs = {
-  journalRows, opening, trial: { part: "p", rows: good, asOf: "20261127", asOfFrom: "조회 조건" },
+  journalRows, opening, trial: { part: "p", rows: good, asOf: "20261127", asOfFrom: "조회 조건", day: null }, bookDay: null, planDay: null,
   counts: [{ source: "wehago_journal", label: "위하고 분개장", received: 4, reported: null }],
 };
 

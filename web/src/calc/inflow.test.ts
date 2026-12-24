@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { expectedInflows, latePlanOutflows } from "./inflow";
+import { expectedInflows, latePlanOutflows, openPlan, receivedGap } from "./inflow";
 import { parsePlan, forecastWeeks } from "./cashflow";
 import { receivables } from "./receivables";
 import { line } from "./testdata";
@@ -209,5 +209,39 @@ describe("금요일이 공휴일이면 그 전 영업일을 출금일로(실제 
       expect(thisWeekFriday(addDays(d, -1)), d).toBe(p);
       expect(p >= d && p <= addDays(d, 10), d).toBe(true);   // 추석처럼 금요일이 쉬고 그 전 영업일이 지났으면 다음 주
     }
+  });
+});
+
+// 장부와 자금계획을 받은 날이 다르면 겹치는 기간을 맞춘다(2026-12-24 전수 조사). 자금계획 12/17, 장부 12/24.
+describe("자금계획이 장부보다 먼저 받은 것일 때", () => {
+  const P = parsePlan([
+    { date: "20261220", yn_inout: "지급", cd_trade: "9", nm_trade: "구", mn_fplan: "1,100", rmk_fplan: "매입 - 0000000009-2026111501-[지급예정일:2026.12.20]-" },
+    { date: "20261231", yn_inout: "입금", cd_trade: "7", nm_trade: "칠", mn_fplan: "3,300", rmk_fplan: "매출 - 0000000007-2026110501-[입금예정일:2026.12.31]-" },
+    { date: "20261231", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "500", rmk_fplan: "매입 - 0000000008-2026111601-[지급예정일:2026.12.31]-" },
+  ]).items;
+  const J: JournalLine[] = [
+    L("20261115", "1", "25300", 0, 1_100, "9", "구"), L("20261220", "2", "25300", 1_100, 0, "9", "구"),
+    L("20261222", "3", "25300", 0, 5_000, "9", "구"),                                                     // 자금계획을 받은 뒤 새 매입
+    L("20261105", "4", "10800", 3_300, 0, "7", "칠"), L("20261221", "5", "10800", 0, 3_300, "7", "칠"),   // 12/31 예정이 일찍 들어옴
+    L("20261116", "6", "25300", 0, 500, "8", "팔"),
+  ];
+  const book = { lines: J, openingRows: [], bookDay: "20261224", planDay: "20261217" };
+  it("자금계획을 받은 뒤 새로 난 매입은 잔액에서 빼고 보아, 이미 낸 줄을 또 나갈 것으로 세지 않음", () => {
+    expect(latePlanOutflows(P, "20261224", { lines: J, openingRows: [] }).events).toHaveLength(1);
+    const r = latePlanOutflows(P, "20261224", book);
+    expect(r.events).toEqual([]);
+    expect(r.paid).toEqual(["plan:0"]);
+  });
+  it("앞날 예정 줄도 그 사이 장부에서 끝났으면 뺌, 안 끝난 줄은 그대로", () => {
+    expect(openPlan(P, "20261224", book).map((p) => p.id)).toEqual(["plan:0", "plan:2"]);
+  });
+  it("같은 날이거나 자금계획이 더 늦으면, 또는 받은 날을 모르면 그대로", () => {
+    for (const o of [{ planDay: "20261224" }, { planDay: "20261225" }, { planDay: null }, { bookDay: null }]) expect(openPlan(P, "20261224", { ...book, ...o })).toBe(P);
+  });
+  it("받은 날이 다르면 알림 한 줄, 같거나 모르면 없음", () => {
+    expect(receivedGap("20261224", "20261217")).toContain("장부는 12월 24일, 자금계획은 12월 17일");
+    expect(receivedGap("20261217", "20261224")).toContain("장부는 12월 17일, 자금계획은 12월 24일");
+    expect(receivedGap("20261224", "20261224")).toBeNull();
+    expect(receivedGap(null, "20261224")).toBeNull();
   });
 });

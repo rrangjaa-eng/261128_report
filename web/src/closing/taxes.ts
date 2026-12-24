@@ -20,6 +20,7 @@ import { tradeKey, voucherKey, groupByVoucher } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
 import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./whtform";
+import { openPlan } from "../calc/inflow";
 
 
 export type DueState = "오늘 납부" | "낼 것" | "자금계획에 있음" | "어림" | "확인 필요";
@@ -95,12 +96,12 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const inp = inputsFromCaptures(raw, fixes);
   if (!inp.journalRows.length) return null;
   const lines = normalizeJournal(inp.journalRows).lines;
-  const asOf = nowBookDate(lines, inp.trial?.asOf, today);
+  const asOf = nowBookDate(lines, inp.trial?.asOf, today, { book: inp.bookDay, trial: inp.trial?.day });
   if (!asOf) return null;
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +asOf.slice(0, 4)).lines ?? [];
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const openingAll = openingByTrade(inp.openingAllRows ?? [], prev, inp.openingTrades, inp.prevOpening?.byTrade).rows;
-  const plan = parsePlan(inp.planRows ?? []).items;
+  const plan = openPlan(parsePlan(inp.planRows ?? []).items, asOf, { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev, bookDay: inp.bookDay, planDay: inp.planDay });
   const to = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   const tax = taxPayments(lines, plan, asOf, to, opening, openingAll.length ? openingAll : null, prev);
 

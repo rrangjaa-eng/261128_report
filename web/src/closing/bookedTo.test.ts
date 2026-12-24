@@ -122,3 +122,24 @@ describe("연말 추정은 진행 중인 달 장부까지 반영한다", () => {
     expect(m.badDebt.receivables).toBe(130_000_000);
   });
 });
+
+// 2026-12-24 전수 조사: 12/31 날짜로 미리 넣은 전표가 있는 장부를 12/24 에 받고 그 뒤 다시 받지 않으면, 기준일이 받은 날보다 뒤로 가 남은 몫이 사라지던 것.
+describe("기준일은 장부를 받은 날보다 뒤로 가지 않는다", () => {
+  for (const y of [2026, 2027, 2028, 2029, 2030]) {
+    const c: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: `${y}-12-24T01:00:00Z`, rows: [...rows(y, true), j(`${y}1231`, "9", "83100", "지급수수료", 1_000, 0), j(`${y}1231`, "9", "26200", "미지급비용", 0, 1_000)] as never[] } } } };
+    const at = (day: string) => buildClosing(c, {}, day)!;
+    it(`${y}: 12/24 에 받은 장부는 언제 열어도 같은 기준일·같은 연말 추정`, () => {
+      const a = at(`${y}1224`);
+      for (const day of [`${y}1231`, `${y + 1}0105`]) {
+        const b = at(day);
+        expect(b.asOf).toBe(`${y}1221`);
+        expect(b.remain.method).toBe("예상");
+        expect(b.yearEnd.pretax).toBe(a.yearEnd.pretax);
+      }
+    });
+    it(`${y}: 다음 해에 다시 받으면 한 해가 끝난 장부`, () => {
+      const c2: Captures = { wehago_journal: { label: "분개장", parts: { a: { ...c.wehago_journal!.parts.a!, at: `${y + 1}-01-04T01:00:00Z` } } } };
+      expect(buildClosing(c2, {}, `${y + 1}0105`)!.remain.method).toBe("없음");
+    });
+  }
+});

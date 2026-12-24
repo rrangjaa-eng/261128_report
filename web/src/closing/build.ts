@@ -5,7 +5,7 @@ import { cashStatementOf } from "./cashshare";
 import { pickAsOf, yearBasisDate } from "./basis";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
-import { normalizeJournal, type RawRow } from "../calc/journal";
+import { normalizeJournal, receivedLimit, type RawRow } from "../calc/journal";
 import { journalWithExcel } from "../calc/excelJournal";
 import { yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
@@ -227,7 +227,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const lineYears = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();
   const years = ext.yearChoices ?? lineYears;
   const year = typeof stored.closingYear === "number" && lineYears.includes(stored.closingYear) ? stored.closingYear : null;
-  const asOf = pickAsOf(lines.map((l) => l.date), today, year);
+  // 장부를 받은 날 뒤는 모르는 날: 기준일도, 달이 끝났는지도 받은 날까지만 본다(2026-12-24).
+  const limit = receivedLimit(inp.bookDay, today);
+  const asOf = pickAsOf(lines.map((l) => l.date), limit, year);
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   // 지금까지 손익·재무상태 = 장부에 넣은 그해 전표 전부(기준일 뒤 날짜로 미리 넣은 것도, 사용자 카드 2026-12-17). 위하고 결산자료입력·재무상태표와 같게.
   const st = statementsFrom(opening, lines, asOf, undefined, bookedTo(lines, asOf));
@@ -235,7 +237,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const selfCheck = closingSelfCheck(st, opening, lines, inp.trial);
   // 날짜는 두 가지: 확정·잔액 = 넣은 전표 전부(st.to), 비용 속도(세무조정·감가상각·판관비 직전 달) = 끝난 달까지(stY). 연말 어림 = st + 아직 장부에 없는 남은 몫
   //   (사용자 카드 2026-12-24: 예전엔 연말 어림도 끝난 달까지만 세어, 진행 중인 달에 낸 계산서가 「안 낸 매출」로 남거나 빠졌다).
-  const yearBasis = yearBasisDate(asOf, today);
+  const yearBasis = yearBasisDate(asOf, limit);
   const stY = yearBasis.date === asOf && st.to === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
   // 남은 몫 예상(remaining.ts): 확정과 같은 날(st.to)까지 프로젝트별 장부 매출·원가와 장부에 없는 지급 요청을 다시 센다(인트라넷은 견적·실행가·지급 요청만 씀).
   // 작년 분개장은 여기서 한 번만 읽는다(점검 통과한 줄 lines, 손익에 쓰는 줄 book — calc/prev.ts).
@@ -251,7 +253,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   }
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
-  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.book });
+  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, asOf, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.book });
   // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(넣은 전표 전부) + 확보(위 남은 몫 예상, 인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다. 대표 보고가 이 값을 그대로 쓴다.
   const outlook = (() => {
     const tg = ext.teamTargets?.[String(st.year)] ?? null;

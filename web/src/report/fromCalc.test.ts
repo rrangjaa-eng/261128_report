@@ -3,7 +3,7 @@ import { buildOwn } from "./fromCalc";
 import { projectBudget } from "./derive";
 import type { Captures } from "../localstore";
 
-const at = "2026-11-30T00:00:00Z";
+const at = "2026-12-04T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
   ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
 // 손숫자: 보통예금 1,000 시작, 11/10 매출 500(P1, 거래처 A), 11/20 외주 200(P1, 거래처 B) 지급.
@@ -445,6 +445,7 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
   it("1월 중(끝난 달이 없음)에는 며칠 치 지출로 나누게 되므로 칸을 내지 않는다(검토 지적)", async () => {
     const { runwayOf } = await import("../closing/cashshare");
     const { inputsFromCaptures } = await import("../calc/fromCaptures");
+    const at = "2027-02-05T00:00:00Z";
     const rows = [j("20270110", "1", "1", "81100", "복리후생비", 50, 0), j("20270110", "1", "2", "10300", "보통예금", 0, 50)];
     const inp = inputsFromCaptures({ wehago_journal: { label: "분개장", parts: { a: { at, rows } } } } as Captures, null);
     expect(runwayOf(inp, "20270115")).toBeNull();

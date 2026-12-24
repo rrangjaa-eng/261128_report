@@ -7,6 +7,7 @@ import { normDate } from "./journal";
 import { journalMatcher, voucherNumber } from "./journalMatch";
 import { cnt, readPair } from "./money";
 import { dataParts, receivedAt } from "../profile";
+import { monthOf, seoulYmd } from "./util";
 
 interface Part { at: string; rows: RawRow[] }
 interface Src { parts?: Record<string, Part> }
@@ -27,7 +28,8 @@ function toRaw(r: RawRow, lastDate: string | null): RawRow | null {
   return out;
 }
 
-type Out = { rows: RawRow[]; months: string[]; issues: string[] };
+/** lastAt: 마지막 달 줄을 담은 자료를 받은 때(엑셀로 바꿨으면 엑셀을 올린 때, 아니면 확장 분개장. 모르면 ""). 장부 받은 날의 근거. */
+type Out = { rows: RawRow[]; months: string[]; issues: string[]; lastAt: string };
 const memo = new WeakMap<object, WeakMap<object, Out>>();
 const NONE = {};
 
@@ -62,10 +64,10 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
   // 늦게 받은 엑셀부터: 한 달은 그 달을 담은 가장 늦은 엑셀 파일 하나만 쓴다. 바꾸는 날짜는 그 파일이 담은 첫~마지막 날짜.
   const files = Object.entries(excel?.parts ?? {}).filter(([, p]) => p.at > newest).sort(([, x], [, y]) => y.at.localeCompare(x.at));
   const issues: string[] = [];
-  const original = { rows: extRows, months: [], issues };
+  const original = { rows: extRows, months: [], issues, lastAt: newest };
   if (!files.length) return original;
   const match = journalMatcher(extRows);
-  const byMonth = new Map<string, { rows: RawRow[]; from: string; to: string }>();
+  const byMonth = new Map<string, { rows: RawRow[]; from: string; to: string; at: string }>();
   for (const [name, f] of files) {
     const got = new Map<string, RawRow[]>();
     const pending: { row: RawRow; index: number }[] = [];
@@ -95,7 +97,7 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
     }
     for (const [mo, rows] of got) {
       const ds = rows.map((x) => x.da_date as string).sort();
-      byMonth.set(mo, { rows, from: ds[0]!, to: ds.at(-1)! });
+      byMonth.set(mo, { rows, from: ds[0]!, to: ds.at(-1)!, at: f.at });
     }
   }
   if (!byMonth.size) return original;
@@ -103,5 +105,8 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
   const months = [...byMonth.keys()].sort();
   const fromExcel = months.flatMap((mo) => byMonth.get(mo)!.rows);
   const kept = extRows.filter((r) => !replaced(r));
-  return { rows: [...kept, ...fromExcel], months, issues };
+  // 엑셀의 마지막 달이 확장 자료를 받은 달보다 앞이면(지난달만 고쳐 올림) 최근 장부는 여전히 확장 자료다.
+  const lastMonth = months.at(-1)!;
+  const lastAt = newest && !Number.isNaN(Date.parse(newest)) && lastMonth < monthOf(seoulYmd(newest)) ? newest : byMonth.get(lastMonth)!.at;
+  return { rows: [...kept, ...fromExcel], months, issues, lastAt };
 }

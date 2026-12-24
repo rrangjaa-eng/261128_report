@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { statementsFrom } from "./statements";
 import { estimateTax } from "./corptax";
-import { remainingForecast, logEstimate, backtestRows, type EstimateLog } from "./remaining";
+import { remainingForecast, sgaHow, logEstimate, backtestRows, type EstimateLog } from "./remaining";
 import { pickAsOf } from "./build";
 import type { JournalLine } from "../calc/journal";
 import { planOf, type Project, type ProjectResults } from "../calc/projects";
@@ -118,6 +118,31 @@ describe("1월처럼 끝난 달이 없을 때도 남은 달 예상으로(사용�
       expect(z.sga).toBe(Math.round(1_500_000 * (days / 15)) - 1_500_000);
     });
   }
+});
+
+// 2026-12-24 전수 조사: 지난달 비용은 다음 달 말까지 들어오므로(잠정 달), 월초에 지난달을 기준으로 삼으면 남은 판관비가 작게 잡힌다.
+describe("남은 판관비의 근거 달 = 장부가 다 들어온 마지막 달(기준일 달의 두 달 전)", () => {
+  const ls = [L("20261010", "1", "80100", 6_000_000, 0, "급여"), L("20261110", "2", "80100", 1_000_000, 0, "급여")];
+  const run = (o: Partial<Parameters<typeof remainingForecast>[0]>) =>
+    remainingForecast({ year: 2026, basis: "20261130", asOf: "20261202", to: "20261202", lines: ls, projects: [], res: null, budget: [], costBasis: "요청", ...o });
+  it("12월 초: 10월 실제로 덜 들어온 11월과 12월을 달마다 채운다", () => {
+    const x = run({});
+    expect([x.sgaFrom, x.sgaMonth, x.sgaMonthly, x.sgaMonths]).toEqual(["202610", 10, 6_000_000, 2]);
+    expect(x.sga).toBe(5_000_000 + 6_000_000);
+    expect(sgaHow(x)).toContain("10월 실제 6,000,000원 × 2달");
+  });
+  it("11월이 10월보다 많으면 11월은 더 채우지 않는다", () => {
+    expect(run({ lines: [ls[0]!, L("20261110", "2", "80100", 7_000_000, 0)] }).sga).toBe(6_000_000);
+  });
+  it("근거 달 장부가 없으면 끝난 마지막 달로", () => {
+    const x = run({ lines: [ls[1]!] });
+    expect([x.sgaFrom, x.sga]).toEqual(["202611", 1_000_000]);
+  });
+  it("2월에는 작년 12월이 근거 달, 덜 들어온 1월부터 12월까지 채운다", () => {
+    const x = remainingForecast({ year: 2027, basis: "20270131", asOf: "20270205", to: "20270205", lines: [L("20270110", "1", "80100", 1_000, 0)], prevLines: [L("20261210", "1", "80100", 5_000, 0)], projects: [], res: null, budget: [], costBasis: "요청" });
+    expect([x.sgaFrom, x.sgaMonths, x.sga]).toEqual(["202612", 12, 5_000 * 12 - 1_000]);
+    expect(sgaHow(x)).toContain("2026년 12월 실제");
+  });
 });
 
 // 경영 살핌 ② 계정별 연말 예상(사용자 2026-12-17): 남은 판관비를 같은 근거 달의 계정(묶음) 비율로 나눈다. 합은 결산의 남은 판관비와 원 단위로 같다.

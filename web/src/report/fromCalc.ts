@@ -17,7 +17,7 @@ import { planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
-import { AR_DAYS, expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
+import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, thisWeekFriday, type Book } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
@@ -150,8 +150,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const j = normalizeJournal(inp.journalRows);
   // 마감이 끝난 해(1월에 다시 세는 작년 보고)는 12/31 마감 대체 전표가 손익을 0 으로 지운다 → 뺀다. 올해엔 없어 그대로.
   const bookLines = withoutClosingTransfer(j.lines);
-  // 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다.
-  const nowBook = nowBookDate(bookLines, inp.trial?.asOf, today);
+  // 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘·받은 날보다 뒤는 쓰지 않는다.
+  const nowBook = nowBookDate(bookLines, inp.trial?.asOf, today, { book: inp.bookDay, trial: inp.trial?.day });
   if (!nowBook) return null;
   // 지난 보고(until, 지난 달 말일): 지금 장부일보다 앞이면 그 날을 기준일로 센다(그 날 전표가 없어도 그 날).
   // 그때 자금계획은 남아 있지 않아 앞날(6개월·내년) 숫자는 다시 낼 수 없다(model.past).
@@ -215,7 +215,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
   // 선급금 한 번만 세기(prepaid.ts): 한 번 계산해 요청↔장부 맞추기·남은 예산이 함께 쓴다.
   const pre = reuse("prepaid", () => prepayments([...(prev.lines ?? []), ...lines], asOf));
-  const plan = planItems(c);
+  const book: Book = { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev.lines, bookDay: inp.bookDay, planDay: inp.planDay };
+  // 장부가 자금계획보다 나중에 받은 것이면 그 사이 끝난 줄을 뺀다(inflow.ts openPlan). 지난 보고는 앞날 숫자를 내지 않아 그대로.
+  const planAll = planItems(c), plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book) };
+  const dayGap = past ? null : receivedGap(inp.bookDay, inp.planDay);
+  if (dayGap) missing.push(dayGap);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");
   if (plan.unreadable) missing.push(`자금계획 ${cnt(plan.unreadable)}행을 읽지 못했습니다.`);
   const projRows = inp.projectRows ?? [], payRows = inp.paymentRows ?? [], loanRows = inp.loanRows ?? [];
@@ -248,7 +252,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     }
   }
 
-  const book = { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev.lines };
   const ar = reuse("ar", () => calcReceivables(lines, book.openingRows, asOf, prev.lines));
   // 자금계획에 없는 미수의 예상 입금일: 거래처별 실제 입금 습관(지난 1년 다 받은 매출)으로(사용자 결정 2026-11-30: 오차 줄이기).
   const inflow = reuse("inflow", () => {

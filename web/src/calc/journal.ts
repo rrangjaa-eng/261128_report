@@ -111,6 +111,18 @@ function normalizeJournalOnce(rawRows: RawRow[]): JournalResult {
   return { lines, duplicates, unreadable };
 }
 
+/**
+ * 자료를 받은 날(YYYYMMDD, 모르면 null)과 오늘 중 앞선 날 = 그 자료로 알 수 있는 마지막 날.
+ * 뒤 날짜로 미리 넣은 전표(12/31 이자 등)가 있어도 받은 날 뒤는 받은 것으로 보지 않는다(2026-12-24 전수 조사). 기준일을 정하는 곳이 모두 쓴다.
+ */
+export const receivedLimit = (day: string | null | undefined, today: string): string => (day && day < today ? day : today);
+
+/** 확장이 작년 분개장에 붙이는 「12/31 시산표까지 맞춰 봄」 표시(지문기준일)의 날(YYYYMMDD). 있으면 받은 날과 상관없이 그해를 다 받은 것. 없거나 12/31이 아니면 null. */
+export function yearEndMark(info: object | null | undefined): string | null {
+  const d = normDate((info as Record<string, unknown> | null | undefined)?.지문기준일);
+  return d?.endsWith("1231") ? d : null;
+}
+
 /** 장부일: 오늘까지의 분개장 마지막 날. 분개장이 없으면 null. */
 export function bookDate(lines: JournalLine[], today: string): string | null {
   let d = "";
@@ -118,8 +130,8 @@ export function bookDate(lines: JournalLine[], today: string): string | null {
   return d || null;
 }
 
-/** 지금 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다. 대표 보고·비용표·결산 세금이 같이 쓴다. */
-export function nowBookDate(lines: JournalLine[], trialAsOf: string | null | undefined, today: string): string | null {
-  const j = bookDate(lines, today), t = trialAsOf && trialAsOf <= today ? trialAsOf : null;
+/** 지금 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다도, 자료마다 받은 날(got)보다도 뒤는 쓰지 않는다. 대표 보고·비용표·결산 세금이 같이 쓴다. */
+export function nowBookDate(lines: JournalLine[], trialAsOf: string | null | undefined, today: string, got: { book?: string | null; trial?: string | null } = {}): string | null {
+  const j = bookDate(lines, receivedLimit(got.book, today)), t = trialAsOf && trialAsOf <= receivedLimit(got.trial, today) ? trialAsOf : null;
   return j && t ? (t > j ? t : j) : j;
 }

@@ -155,6 +155,15 @@ describe("yearView: 확장이 작년 자리로 옮겨 둔 자료(0.11.21)", () =
   });
 });
 
+describe("yearView: 이월 전 시산표 기준일은 분개장을 받은 날까지", () => {
+  it("1/6에 받은 장부에 1/31 날짜로 미리 넣은 전표가 있어도, 2/2에 1/31까지 받은 것으로 보지 않는다", () => {
+    const c = base();
+    c.wehago_journal!.parts[jkey(2027, 3)] = part("2027-01-06T00:00:00Z", [...j27, jr("20270131", "9", "10300", 0, 7), jr("20270131", "9", "81100", 7, 0)]);
+    const { captures: v } = yearView(c, "20270202");
+    expect(Object.values(v.wehago_trial_balance!.parts)[0]!.info?.기준일).toBe("2027-01-05");
+  });
+});
+
 describe("yearView: 자료가 모자랄 때 알림(코드 검토 2026-12-17)", () => {
   it("새해에 받은 작년 분개장이 작년 안에 받은 것이면(12/31까지 다 받은 표시도 없음) 빠진 전표가 있을 수 있다고 알린다", () => {
     const { book } = yearView(base(), "20270106");
