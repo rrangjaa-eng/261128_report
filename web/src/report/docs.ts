@@ -431,8 +431,8 @@ function teamGpTable(m: ReportModel, withMonth: boolean) {
   const rows = ts.flatMap(({ t, d }) => {
     const mo = per(d.month), yt = per(d.ytd), r = rateOf(yt);
     const extra = [
-      ...(hasRate ? [line("목표 수익률", "–", t.targetRate == null ? "–" : `${pctPtT(t.targetRate, 4)} · ${r == null ? "–" : r >= t.targetRate ? "달성" : `<b>미달</b>(${signedPctPt(r - t.targetRate)})`}`)] : []),
-      ...(hasGoal ? [line("매출 연 목표", "–", t.targetYear ? `${eok(t.targetYear)} · 올해 누계 ${pct(t.actualYtd / t.targetYear, 0)}` : "–")] : []),
+      ...(hasRate ? [line("목표 수익률", "—", t.targetRate == null ? "—" : `${pctPtT(t.targetRate, 4)} · ${r == null ? "—" : r >= t.targetRate ? "달성" : `<b>미달</b>(${signedPctPt(r - t.targetRate)})`}`)] : []),
+      ...(hasGoal ? [line("매출 연 목표", "—", t.targetYear ? `${eok(t.targetYear)} · 올해 누계 ${pct(t.actualYtd / t.targetYear, 0)}` : "—")] : []),
     ];
     return blockOf(ref(`team-${t.id}`, esc(t.name)), mo, yt, (record("o-dept-gp", yt.gp), ref("o-dept", eok(yt.gp))), extra);
   });
@@ -856,7 +856,7 @@ function teamRateLine(m: ReportModel, t: ReportModel["teams"][number]) {
   const r = teamGrossRate(d.ytd);
   const yo = teamOutlook(m, t);
   return grid(["수익률", "목표 수익률|n", "지금 수익률|n", "차이|n", ...(yo ? ["연말 예상 수익률|n", "연말 차이|n"] : [])],
-    [`<tr><td>올해 누계</td>${n(pctPt(t.targetRate))}${n(pctPt(r))}${n(r == null ? "–" : rateGap(r - t.targetRate))}${yo ? `${n(pctPt(yo.rate))}${n(rateGap(yo.gap))}` : ""}</tr>`]);
+    [`<tr><td>올해 누계</td>${n(pctPt(t.targetRate))}${n(pctPt(r))}${n(r == null ? "—" : rateGap(r - t.targetRate))}${yo ? `${n(pctPt(yo.rate))}${n(rateGap(yo.gap))}` : ""}</tr>`]);
 }
 
 // ───────── 팀장 월간: 그 팀 숫자만(자금 수지·다른 팀 없음) ─────────

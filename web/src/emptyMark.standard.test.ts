@@ -16,7 +16,7 @@ const EN_EMPTY = [/["'`]–["'`]/, /「–」/, />–</, /(?<![\d}])–(?![\d$])
 /** 짧은 줄을 빈 값으로 쓰는 꼴: "-" 한 글자를 표 칸·결과로 돌려주기. */
 const HYPHEN_EMPTY = /(\|\||\?\?)\s*"-"|[?:]\s*"-"\s*\}?\s*<\/td>|\?\s*[^:]+:\s*"-"(?!\s*[,)\]])|:\s*"-"\s*\}/;
 /** 정규식 글자 묶음 안(「[-‐‑–—]」 꼴, 주민번호·계좌 지우기)은 빈 값이 아니다. */
-const CHAR_CLASS = /\[[^\]]*–[^\]]*\]/g;
+const CHAR_CLASS = /\[[^\]"'`]*–[^\]"'`]*\]/g;   // 정규식 글자 묶음만(따옴표 든 배열 ["–"] 은 빼지 않음)
 
 const lineHits = (text: string, f: string): string[] => {
   const out: string[] = [];
@@ -49,6 +49,9 @@ describe("빈 값 표시 「—」 하나", () => {
     expect(hit(`export const pct = (r: Amount, digits = 1, empty = "–") => r;`)).toBe(true);
     expect(hit("`<td>${got ? cnt(rows) : \"-\"}</td>`")).toBe(true);
     expect(hit("원가가 0원 이하면 –로 둡니다.")).toBe(true);
+    expect(hit(`...(ok ? [line("목표", "–")] : [])`)).toBe(true);   // 배열 안 빈 값도 잡음
+    expect(hit(`const [a] = tag ? tag.split(" · ") : ["–"];`)).toBe(true);
+    expect(hit(`s.replace(/[—–-]/g, "")`)).toBe(false);   // 정규식 글자 묶음
     expect(hit("`${cnt(from + 1)}–${cnt(to)} / ${cnt(total)}건`")).toBe(false);   // 범위
     expect(hit("const RRN = /\\d{6}\\s*[-‐‑–—.]?\\s*\\d{7}/;")).toBe(false);   // 정규식 글자 묶음
     expect(hit("`<td>${esc(v.account || \"-\")}</td>`")).toBe(true);

@@ -229,7 +229,7 @@ export interface ReportModel {
   profitGap?: ProfitGapModel | null;
   /** 작년(장부일의 앞 해) 프로젝트: 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02: 2025년에 끝난 프로젝트도 보이게). 작년 분개장이 없으면 null. */
   projectsPrev?: { year: string; rows: PrevYearProject[] } | null;
-  plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd 의 cost + depreciation
+  plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd.cost
 
   // 본인 화면에만
   advice: Advice[];

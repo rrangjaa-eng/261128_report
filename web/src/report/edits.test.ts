@@ -157,7 +157,7 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toContain("3. 외상매출금");
     m.teams[0]!.targetRate = 40;
     const h2 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(h2).toMatch(/목표 수익률 – 40% · 미달 \(−?-?2\.0%\)/);
+    expect(h2).toMatch(/목표 수익률 — 40% · 미달 \(−?-?2\.0%\)/);
     m.deptPL = [...m.deptPL!, { id: "d4", name: "경영관리", team: false, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 0, cost: 0, sga: 0, nonOpIn: 30_000_000, nonOpOut: 0 } },
       { id: "d5", name: "작은부서", team: false, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 0, cost: 0, sga: 0, nonOpIn: 91, nonOpOut: 1 } }];
     const h3 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");

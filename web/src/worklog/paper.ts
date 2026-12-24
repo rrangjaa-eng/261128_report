@@ -160,7 +160,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     // 휴대폰: 빈 「구분」 칸이 빠져 3칸이 돼도 줄마다 쌓는다(좁은 칸에 글이 세로로 늘어지지 않게, 2026-12-01).
     return `<div class="wl-ach">` + grid(["구분", "업무", "문제 및 조치", "결과"], sorted.map((l) => {
       const q = parse(l.text), tag = q.tags.find(isImpactTag);
-      const [tt, ...amt] = tag ? tag.split(" · ") : ["–"];
+      const [tt, ...amt] = tag ? tag.split(" · ") : ["—"];
       const ah = aheadBy.get(l.item.key.replace(/^(a|s):/, ""));
       const ahTxt = ah ? `<div class="sm">자체 수행${ah.asked ? ` · ${askedText(ah.did, ah.asked)}` : ah.told ? ` · ${d2(ah.told)} 대표 보고` : ""}</div>` : "";
       return `<tr><td>${esc(tt!.replace(/^기타: /, ""))}${amt.length ? `<br><span class="amt">${esc(amt.join(" · "))}</span>` : ""}</td><td>${esc(q.title)}${ahTxt}</td><td>${lab("문제", q.f["문제"])}${lab("예정 사실", q.f["예정돼 있던 사실"])}${lab("조치", q.f["조치"])}${extra(q, ["문제", "예정돼 있던 사실", "조치", "결과", "전→후", "대표 결정", "근거"])}</td><td>${lab("", q.f["결과"])}${lab("전→후", q.f["전→후"])}${lab("대표 결정", q.f["대표 결정"])}${lab("근거", q.f["근거"])}</td></tr>`;
