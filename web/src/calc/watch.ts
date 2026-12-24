@@ -509,7 +509,7 @@ export function buildWatch(i: WatchInput): Watch {
         + `금액은 비용표 계정 값을 구분별로 모은 것. 매출 대비 = 그 기간 장부 매출에 대한 비율.`,
     }),
     "cost-breakeven": () => ({
-      cols: [col("한 달 고정비", "원"), col("매출총이익률", "%"), col("손익분기 매출", "원"), col("올해 달 평균 매출", "원"), col("차이", "원")],
+      cols: [col("한 달 고정비", "원"), col(be && be.rateYear !== i.year ? `매출총이익률(${be.rateYear}년)` : "매출총이익률", "%"), col("손익분기 매출", "원"), col("올해 달 평균 매출", "원"), col("차이", "원")],
       rows: be ? [{ key: "breakeven", cells: [be.sgaAvg === null ? null : Math.round(be.sgaAvg), be.grossMargin, be.amount, be.avgRevenue === null ? null : Math.round(be.avgRevenue), be.gap], flag: null }] : [],
       how: be ? (be.reason ? `${be.reason} ${be.how}` : be.how) : "손익분기 계산(본인 확인표)이 없어 비움.",
     }),

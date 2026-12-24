@@ -525,9 +525,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const ytdOf = (ps: typeof pl) => ps.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + costAll(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
   const ytd = ytdOf(pl);
   // 위하고 합계잔액시산표와 대조(원 단위): 시산표 계정을 손익 구분(코드)으로 더한 값 ↔ 보고서 값. 기준일이 같을 때만.
-  // 시산표는 오늘 날짜로 받으므로 기준일(sameEnd)까지의 손익으로 맞춰 본다(미리 넣은 뒤 날짜 전표는 시산표에 없음).
-  const reconYtd = sameEnd === ytdEnd ? ytd : ytdOf(monthlyPL(lines, months, { annualDepreciation: null, asOf, to: sameEnd, asBooked: true }));
-  const { recon, reconCheck } = trialRecon(inp.trial, sameEnd, reconYtd);
+  // 시산표는 오늘 날짜로 받으므로 기준일(sameEnd)까지의 손익으로 맞춰 본다(미리 넣은 뒤 날짜 전표는 시산표에 없음). 작년 같은 기간과 견줄 때의 올해 값도 이것(prevYear.now).
+  const sameYtd = sameEnd === ytdEnd ? ytd : ytdOf(monthlyPL(lines, months, { annualDepreciation: null, asOf, to: sameEnd, asBooked: true }));
+  const { recon, reconCheck } = trialRecon(inp.trial, sameEnd, sameYtd);
 
   // 그 앞 달(월간 보고의 "지난달보다"): 장부로 바로 계산한 확정 숫자. 밀린 돈은 그때의 자금계획이 있어야 해서 모름(null).
   const prevM = addMonths(thisMonth, -1);
@@ -1097,7 +1097,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // ── 거래처·지급 요청 한눈에(사용자 선택 2026-12-02): 이미 있는 숫자를 거래처코드로 한 줄에 ──
   const lateCode = (id: string) => id.startsWith("ar:") ? id.split(":")[1] ?? "" : planById.get(id.replace(/^late:/, ""))?.tradeCode ?? "";
   const clients = clientRows({
-    sales: byTrade(lines, yearStart, ytdEnd, "sales"), purchases: byTrade(lines, yearStart, ytdEnd, "purchase"),
+    sales: byTrade(lines, yearStart, asOf, "sales"), purchases: byTrade(lines, yearStart, asOf, "purchase"),   // 미수·미지급과 같은 날까지(한 줄에서 견줌)
     ar: ar.trades, ap: calcPayables(lines, book.openingRows, asOf).trades,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ tradeCode: lateCode(e.id), amount: e.amount })),
     planIn: plan.items.filter((p) => p.direction === "in" && p.date >= asOf).map((p) => ({ tradeCode: p.tradeCode, date: p.date, amount: p.amount })),
@@ -1167,7 +1167,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...(planGot.size ? { planUntil: isoM([...planGot].sort().at(-1)!) } : {}),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
-    prevYear: prev.book ? { year: +year - 1, full: prevYearPL(prev.book, `${+year - 1}1231`), same: { until: `${+year - 1}-${sameEnd.slice(4, 6)}-${sameEnd.slice(6, 8)}`, ...prevYearPL(prev.book, `${+year - 1}${sameEnd.slice(4)}`) } } : null,
+    prevYear: prev.book ? { year: +year - 1, full: prevYearPL(prev.book, `${+year - 1}1231`), same: { until: `${+year - 1}-${sameEnd.slice(4, 6)}-${sameEnd.slice(6, 8)}`, ...prevYearPL(prev.book, `${+year - 1}${sameEnd.slice(4)}`) }, now: { revenue: sameYtd.revenue, cost: sameYtd.cost, nonOpIncome: sameYtd.noi, nonOpExpense: sameYtd.noe } } : null,
     arTotal: ar.accountBalance,
     // 차입금: 장부(차입금 계정 × 거래처코드)에 잔액이 있는 차입처. balance = ledger = 장부 잔액, listed = 차입금현황 잔액(참고).
     // 만기는 사이트 입력값이 우선. 만기가 기준일보다 앞인데 잔액이 남았으면 expired.
@@ -1184,10 +1184,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   model.checks.push(repeatsCheck(model));
   attachEvidence(model.checks, c);
   // 손익분기: 본인 확인표 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다.
-  // 3달이 해를 넘으면(1·2월) 작년 분개장(결산 대체 뺀 것)의 11·12월 판관비도 쓴다. 작년 분개장이 없으면 올해 달만(0원 달을 지어내지 않음).
-  // 매출총이익률·달 평균 매출은 breakeven 이 보고하는 해 것만 센다. 보고하는 달 뒤(미리 넣은 전표의 달)는 넣지 않는다.
-  const priorStart = addMonths(yearStart.slice(0, 6), -2);
-  const bePrior = prevSpan.length ? monthlyPL(prevSpan.filter((l) => l.date >= `${priorStart}01`), [priorStart, addMonths(priorStart, 1)], { annualDepreciation: null, asOf, asBooked: true }) : [];
+  // 3달이 해를 넘거나(1·2월) 올해 다 들어온 달이 아직 없으면 작년 분개장(결산 대체 뺀 것)도 쓴다. 작년 분개장이 있는 달부터만(0원 달을 지어내지 않음).
+  // 어느 해 이익률을 쓸지는 breakeven 이 정한다. 보고하는 달 뒤(미리 넣은 전표의 달)는 넣지 않는다.
+  const priorFrom = prevSpan.reduce((a, l) => (l.date < a ? l.date : a), yearStart).slice(0, 6), priorMonths: string[] = [];
+  for (let x = priorFrom; x < yearStart.slice(0, 6); x = addMonths(x, 1)) priorMonths.push(x);
+  const bePrior = monthlyPL(prevSpan, priorMonths, { annualDepreciation: null, asOf, asBooked: true });
   const be = breakeven(monthsFromPL([...bePrior, ...pl.filter((p) => p.month <= thisMonth)], provisional), year);
   model.breakeven = past ? null : be;
   // 팀 확정 값도 전망의 확정과 같은 날(결산이 센 마지막 날)까지로 센다.

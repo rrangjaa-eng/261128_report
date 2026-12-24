@@ -260,6 +260,10 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.rows.map((r) => r.cells)).toEqual([[300, be.grossMargin, 750, 1000, 250]]);
     expect(d.how).toBe(be.how);
     expect(w.detail("cost-breakeven")!.rows).toEqual([]);
+    // 올해 다 들어온 달이 없어 작년 이익률을 쓰면(1·2월) 칸 이름에 그 해를 적는다
+    const last = breakeven([M(1), M(2), M(3)], "2027");
+    const y = buildWatch({ lines: now, prevLines: prev, year: "2027", from: 1, to: 1, remain: null, breakeven: last, scorecard: null, cash: null, today: "20270117", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
+    expect(y.detail("cost-breakeven")!.cols[1]!.label).toBe("매출총이익률(2026년)");
   });
   it("업무일지 구분별 몫(운영 효율 마): 올해·작년 같은 달, 달별 표", () => {
     const E = (id: string, date: string, kind?: "이슈" | "개선") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });

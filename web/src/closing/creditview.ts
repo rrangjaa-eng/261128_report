@@ -23,7 +23,7 @@ const NONFIN_FIELDS: Field[] = [
   ["cr_cert", "인증(벤처·이노비즈 등, 없으면 「없음」)"],
   ["cr_audit", "결산 방식", ["세무사 결산", "외부감사"]],
   ["cr_site", "사업장", ["임차", "자가"], "text", "비우면 장부의 임차보증금으로 판단합니다."],
-  ["prevRevenue", "작년 같은 기간(1월~기준 달) 매출(원)", undefined, "number", "작년 장부에 같은 기간이 모두 있으면 장부 값을 사용합니다."],
+  ["prevRevenue", "작년 같은 기간(1월 1일~기준일과 같은 날) 매출(원)", undefined, "number", "작년 장부에 같은 기간이 모두 있으면 장부 값을 사용합니다."],
 ];
 const LAST_FIELDS: Field[] = [
   ["cr_lastAgency", "평가사(예: 이크레더블)"], ["cr_lastDate", "평가일", undefined, "date"], ["cr_lastYear", "결산 연도(예: 2025)", undefined, "number"],

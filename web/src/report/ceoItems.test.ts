@@ -17,7 +17,8 @@ function withClosing(): ReportModel {
     R("40100", "매출", "매출", 1_000_000_000), R("45100", "행사외주비", "원가", 600_000_000), R("80200", "직원급여", "판관비", 200_000_000),
     R("90100", "이자수익", "영업외수익", 30_000_000), R("93100", "이자비용", "영업외비용", 10_000_000),
   ] } as ReportModel["statement"];
-  m.prevYear = { year: +m.asOf.slice(0, 4) - 1, full: { revenue: 900_000_000, cost: 800_000_000, nonOpIncome: 0, nonOpExpense: 0 }, same: { until: "2025-11-30", revenue: 700_000_000, cost: 650_000_000, nonOpIncome: 0, nonOpExpense: 0 } };
+  m.prevYear = { year: +m.asOf.slice(0, 4) - 1, full: { revenue: 900_000_000, cost: 800_000_000, nonOpIncome: 0, nonOpExpense: 0 }, same: { until: "2025-11-30", revenue: 700_000_000, cost: 650_000_000, nonOpIncome: 0, nonOpExpense: 0 },
+    now: { revenue: m.profit.ytd.revenue, cost: m.profit.ytd.cost, nonOpIncome: m.profit.ytd.nonOpIncome ?? 0, nonOpExpense: m.profit.ytd.nonOpExpense ?? 0 } };
   m.loans = [{ name: "가은행", balance: 200_000_000, due: "2026-04-17", expired: true, kind: "일시" }, { name: "나캐피탈", balance: 300_000_000, due: "2030-09-21", expired: false, kind: "분할(원리금)" }];
   m.arTotal = 500_000_000;
   return m;
@@ -62,6 +63,22 @@ describe("연간 보고", () => {
     expect(t).toMatch(/자산 총계 \| ?10억 \| ?12억 \| ?\+2억|자산 총계\s+10억\s+12억\s+\+2억/);
     expect(t).toMatch(/자본 총계\(자산 − 부채\)\s+3억\s+5억 2,000만\s+\+2억 2,000만/);
     expect(t).not.toContain("작년 한 해 전체는");   // 상세 안내 지움(사용자 2026-12-02)
+  });
+  // 2026-12-24 전수 조사: 작년은 12/24까지, 올해는 12/31 날짜로 미리 넣은 전표까지 세어 견주던 것.
+  it("작년 같은 기간과 견줄 때는 올해도 같은 날까지, 올해 칸 누계는 그대로", () => {
+    const m = withClosing(), p = m.profit.ytd;
+    p.revenue = 1_000_000_000; p.cost = 950_000_000;
+    m.prevYear!.same.until = "2025-12-24";
+    m.prevYear!.now = { revenue: 1_000_000_000, cost: 850_000_000, nonOpIncome: 0, nonOpExpense: 0 };
+    const t = text(renderCeoYear(m, st()));
+    expect(t).toMatch(/영업이익\s+5,000만\s+5,000만\s+\+1억/);
+    expect(t).toMatch(/매출\s+7억\s+10억\s+\+3억/);
+    expect(t).toMatch(/비용[^0-9]*6억 5,000만\s+9억 5,000만\s+\+2억/);   // 증감 = 8억 5,000만 − 6억 5,000만
+    expect(t).toMatch(/영업이익률\s+7\.1%\s+5\.0%\s+\+7\.9/);          // 15.0% − 7.1%
+    expect(t).toContain("작년 같은 기간(5,000만)보다 200.0% 많음.");
+    expect(t).toContain("증감은 올해도 12월 24일까지로 견줌");
+    m.prevYear!.now = { revenue: p.revenue, cost: p.cost, nonOpIncome: p.nonOpIncome ?? 0, nonOpExpense: p.nonOpExpense ?? 0 };
+    expect(text(renderCeoYear(m, st()))).not.toContain("까지로 견줌");
   });
   it("붙임에 재무상태표·손익계산서(원 단위), 올해 이익 = 세전 이익", () => {
     const h = renderCeoYear(withClosing(), st()), t = text(h);
