@@ -23,7 +23,7 @@ import { advanceRoutine, sourceRoutineOf, waitsForSource, leadText, todoLead, sy
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
 import { findProjects, recentProjects, type PickProject } from "./projpick";
-import { evidenceLinks, missField, opt, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
+import { evidenceLinks, missField, opt, dueOf, dueChips, pickDue, markDue, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
 import { cnt, withUnit, wonT } from "../calc/money";
 import { secTabs, stabReveal } from "../secTabs";
 export { dueOf };
@@ -562,21 +562,21 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.leng
       commit(autoArea(partTodo(wl, td.id, { date: today(), area: td.area ?? "기타", note: String(fd.get("note") ?? ""), now: isoNow(), entryId: eid }), eid, !td.area), "일부 처리를 이 회차에 붙이고 일지 1건을 남겼습니다.");
     });
   }
-  /** 할 일 고치기·미루기(제안서 2차 6-2 5번): 제목, 기한(내일·다음 주 칩). 반복 업무 할 일은 기한이 약속한 날이라 제목만. */
+  /** 할 일 고치기·미루기(제안서 2차 6-2 5번): 제목, 기한(내일·다음 주·기한 없음 칩). 반복 업무 할 일은 기한이 약속한 날이라 제목만. */
   function editDialog(id: string) {
     const td = wl.todos.find((x) => x.id === id && !x.doneOn); if (!td) return;
     const t = today(), fixed = !!td.fromRoutine;
     dialog(`<h2>할 일 고치기</h2>
 <label class="ed-field"><span>할 일</span><input name="title" required value="${esc(td.title)}"></label>
-${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"})은 약속한 날이라 바꾸지 않습니다.</p>` : `<div class="ed-field"><span class="lab">기한</span><div class="wl-grid"><input type="date" name="due" value="${esc(td.due ?? "")}" aria-label="기한">
-<div class="wl-chips" role="group" aria-label="기한 미루기"><button type="button" class="chip" data-mv="${dueOf("1", t)}">내일</button><button type="button" class="chip" data-mv="${dueOf("next", t)}">다음 주</button><button type="button" class="chip" data-mv="">기한 없음</button></div></div></div>`}
+${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"})은 약속한 날이라 바꾸지 않습니다.</p>` : `<div class="ed-field"><span class="lab">기한</span><div class="wl-grid" data-duebox><input type="date" name="due" value="${esc(td.due ?? "")}" aria-label="기한">
+<div class="wl-chips" role="group" aria-label="기한 미루기">${dueChips(["1", "next", "none"], td.due ? "" : "none")}</div></div></div>`}
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn">취소</button></div>`, (f) => {
       const fd = new FormData(f);
       commit(editTodo(wl, td.id, { title: String(fd.get("title") ?? ""), ...(fixed ? {} : { due: String(fd.get("due") ?? "") }) }, isoNow()), "할 일을 고쳤습니다.");
     });
-    document.querySelectorAll<HTMLButtonElement>("body > #wl-modal [data-mv]").forEach((b) => b.addEventListener("click", () => {
-      const inp = document.querySelector<HTMLInputElement>("body > #wl-modal [name=due]"); if (inp) inp.value = b.dataset.mv ?? "";
-    }));
+    const box = document.querySelector("body > #wl-modal [data-duebox]");
+    box?.querySelectorAll<HTMLElement>("[data-duechip]").forEach((b) => b.addEventListener("click", () => pickDue(b, t)));
+    box?.querySelector<HTMLInputElement>("[name=due]")?.addEventListener("change", (ev) => markDue(ev.target as HTMLInputElement));
   }
   /** 기한 지난 다음 조치 끝내기(제안서 2차 6-2 8번): 그 조치의 할 일을 되살리거나 올리고, 그 할 일 끝내기로 서랍을 연다(저장하면 조치도 끝남). */
   async function continueFrom(entryId: string, idx: number) {
@@ -629,7 +629,9 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
     for (const [n, v] of vals) {
       const i = (seen[n] = (seen[n] ?? -1) + 1);
       const x = draftFields(f).filter((y) => y.name === n)[i];
-      if (x) x.value = v;
+      if (!x || x.value === v) continue;
+      x.value = v;
+      if (n === "nextDue") markDue(x as HTMLInputElement);
     }
   }
   /** keep(Esc): 새 기록(할 일 끝내기·고치기 아님)에 적던 글이 있으면 칸 값을 남겨 두었다가 다시 열 때 채운다. 서랍은 비운다. */
@@ -677,9 +679,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
       const nw = part ? f.querySelector<HTMLInputElement>("[name=nextWhat]") : null;
       if (nw) { stabReveal(nw); nw.focus(); }
     } else if (ds.duechip) {
-      const row = b.closest(".wl-nrow")!;
-      (row.querySelector("[name=nextDue]") as HTMLInputElement).value = dueOf(ds.duechip, t);
-      row.querySelectorAll<HTMLElement>("[data-duechip]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      pickDue(b, t);
     } else if (ds.nxdel !== undefined) {
       const rows = b.closest("#wl-nrows")!, row = b.closest(".wl-nrow")!;
       if (rows.children.length > 1) row.remove();
@@ -791,7 +791,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   });
   on("change", async (ev, R) => {
     const x = ev.target as HTMLInputElement | HTMLSelectElement, now = isoNow();
-    if (x.name === "nextDue") x.closest(".wl-nrow")?.querySelectorAll<HTMLElement>("[data-duechip]").forEach((c) => c.setAttribute("aria-pressed", "false"));
+    if (x.name === "nextDue") markDue(x as HTMLInputElement);
     if (x.name === "redo") R.querySelector<HTMLElement>(".wl-redo")!.hidden = !(x as HTMLInputElement).checked;
     else if (x.name === "caseId") {
       (R.querySelector("[name=caseTitle]") as HTMLInputElement).hidden = x.value !== "__new";

@@ -174,13 +174,14 @@ a.btn { text-decoration: none; }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .wl-due input[type=date] { height: 32px; width: auto; }
 /* 다음 할 일 여러 줄(2026-12-07 시안): 줄마다 할 일 · 기한 · 기다리는 것 · 지우기. 휴대폰(600px 이하)은 한 줄을 세 줄로 쌓는다. */
-.wl-nhead, .wl-nrow { display: grid; grid-template-columns: minmax(0, 1fr) 362px 128px 28px; gap: 8px; align-items: center; }
+.wl-nhead, .wl-nrow { display: grid; grid-template-columns: minmax(0, 1fr) 382px 128px 28px; gap: 8px; align-items: center; }
 .wl-nhead { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .wl-nrow { padding: 6px 0; border-bottom: 1px solid var(--hair); }
 #wl-nrows { border-top: 1px solid var(--hair); }
 .wl-nrow input[name=nextWhat], .wl-nrow select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 0 10px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
-.wl-nrow .wl-due { flex-wrap: nowrap; }
-.wl-nrow .wl-due input[type=date] { box-sizing: border-box; width: 150px; height: 32px; padding: 0 8px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
+.wl-nrow .wl-due { flex-wrap: nowrap; gap: 4px; }
+.wl-nrow .wl-due .chip { flex: none; padding: 0 9px; }
+.wl-nrow .wl-due input[type=date] { box-sizing: border-box; width: 142px; height: 32px; padding: 0 8px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
 .wl-nx { width: 28px; height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; border-radius: 6px; }
 .wl-nx:hover { color: var(--ink); background: var(--hover); }
 .wl-next > .link-btn[data-add=next] { margin: 8px 0 0; }

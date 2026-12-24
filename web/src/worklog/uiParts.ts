@@ -15,14 +15,28 @@ import { cnt } from "../calc/money";
 /** 일지 근거 링크(쉼표로 이음): 사이트 안(#)은 같은 창, 밖 주소는 새 창, 주소 없으면 이름만. 일지 목록·사안 근거 일지가 함께 쓴다. */
 export const evidenceLinks = (xs: readonly Evidence[]) => xs.map((x) => x.url ? `<a href="${esc(x.url)}" target="${x.url.startsWith("#") ? "_self" : "_blank"}" rel="noopener">${esc(x.label)}</a>` : esc(x.label)).join(", ");
 export const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
-/** 기한 칩: 내일(쉬는 날이면 다음 영업일) · 이번 주(금요일, 공휴일이면 그 전 영업일, 지났으면 오늘) · 다음 주(금요일, 공휴일이면 그 전 영업일). 제안서 2차 6-2 4번. */
-export function dueOf(k: string, t: string): string {
+/** 기한 칩: 내일(쉬는 날이면 다음 영업일) · 이번 주(금요일, 공휴일이면 그 전 영업일, 지났으면 오늘) · 다음 주(금요일, 공휴일이면 그 전 영업일) · 기한 없음(빈 날짜, 2026-12-24). 제안서 2차 6-2 4번. */
+export type DueKey = "1" | "week" | "next" | "none";
+const DUE_NAME: Record<DueKey, string> = { "1": "내일", week: "이번 주", next: "다음 주", none: "기한 없음" };
+export function dueOf(k: DueKey, t: string): string {
+  if (k === "none") return "";
   const d = new Date(t + "T00:00:00Z"), dow = d.getUTCDay() || 7;   // 1=월 … 7=일
   const add = (n: number) => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10);
   if (k === "1") return nextBizDay(add(1));
   if (k === "week") { if (dow > 5) return t; const f = prevBizDay(add(5 - dow)); return f < t ? nextBizDay(t) : f; }
   return prevBizDay(add(12 - dow));
 }
+/** 기한 칩 단추들. 일지 적기의 다음 할 일 줄과 「할 일 고치기」가 함께 쓴다. 칩과 날짜 칸은 data-duebox 하나에 담는다(누르기 pickDue, 날짜 바꾸기 markDue). */
+export const dueChips = (keys: DueKey[], on: DueKey | "") => keys.map((k) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="${k === on}">${DUE_NAME[k]}</button>`).join("");
+const pressDue = (box: Element, on: string) => box.querySelectorAll<HTMLElement>("[data-duechip]").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.duechip === on)));
+/** 칩을 누르면 그 날짜를 날짜 칸에 넣고 그 칩만 눌린 채로. */
+export function pickDue(chip: HTMLElement, today: string) {
+  const box = chip.closest("[data-duebox]")!, k = chip.dataset.duechip as DueKey;
+  box.querySelector<HTMLInputElement>("input[type=date]")!.value = dueOf(k, today);
+  pressDue(box, k);
+}
+/** 날짜 칸을 직접 바꾸면 칩을 푼다. 비우면 「기한 없음」. */
+export const markDue = (date: HTMLInputElement) => pressDue(date.closest("[data-duebox]")!, date.value ? "" : "none");
 /** 관련 프로젝트 고르기 칸(사용자 2026-12-04 「찾는 방식이 불편」): 한 칸에 치면 바로 아래에 맞는 프로젝트, 눌러 고름.
  *  저장되는 값은 숨은 칸(name=project)뿐이다. 최근 일지에 쓴 프로젝트는 칸 아래 한 줄로 바로 고른다. */
 export function projPickHtml(cur: PickProject | null, recent: PickProject[]): string {
@@ -39,14 +53,14 @@ export function projListHtml(ps: PickProject[]): string {
   return ps.map((p, i) => `<li role="option" id="wl-pp-o${i}" data-pp="${esc(p.id)}" aria-selected="false"><b>${esc(p.id)}</b><span class="wl-pp-n">${esc(p.name)}</span><span class="wl-pp-s">${esc([p.client, p.team].filter(Boolean).join(" · "))}</span></li>`).join("");
 }
 
-/** 다음 할 일 한 줄(사용자 2026-12-07 「여러 개」): 할 일 · 기한(내일/이번 주/다음 주/날짜) · 기다리는 것 · 지우기. 이름이 같은 칸을 줄마다 둔다(저장은 줄 차례대로). */
+/** 다음 할 일 한 줄(사용자 2026-12-07 「여러 개」): 할 일 · 기한(내일/이번 주/다음 주/기한 없음/날짜) · 기다리는 것 · 지우기. 이름이 같은 칸을 줄마다 둔다(저장은 줄 차례대로). */
 export const nextRow = (today: string, idx: number, n?: Next, defWeek = true, ph = "예: 증빙 수령 확인") => {
   const due = n?.due ?? (defWeek ? dueOf("week", today) : "");
   // 새 줄은 기본 「이번 주」만 눌린 채로. 날짜로 견주면 목요일엔 「내일」과 같은 날이라 「내일」이 눌렸다(2026-12-17).
-  const chips = [["1", "내일"], ["week", "이번 주"], ["next", "다음 주"]].map(([k, l]) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="${!n?.due && defWeek && k === "week" ? "true" : "false"}">${l}</button>`).join("");
+  const chips = dueChips(["1", "week", "next", "none"], !due ? "none" : !n?.due ? "week" : "");
   const whos = [...new Set(["담당자 회신", "거래처 회신", "대표 결재", "세무사", "나", ...(n?.who ? [n.who] : [])])];
   return `<div class="wl-nrow"><input type="hidden" name="nextIdx" value="${idx}"><input name="nextWhat" value="${esc(n?.what ?? "")}" placeholder="${esc(ph)}" aria-label="다음에 할 일" title="입력하면 할 일에 올라가고, 끝낼 때 이 일과 이어집니다">
- <div class="wl-chips wl-due" role="group" aria-label="기한">${chips}<input type="date" name="nextDue" value="${esc(due)}" aria-label="기한 날짜"></div>
+ <div class="wl-chips wl-due" role="group" aria-label="기한" data-duebox>${chips}<input type="date" name="nextDue" value="${esc(due)}" aria-label="기한 날짜"></div>
  <select name="nextWho" aria-label="기다리는 것">${opt("", "없음")}${whos.map((v) => opt(v, v, v === n?.who)).join("")}</select>
  <button type="button" class="wl-nx" data-nxdel aria-label="이 줄 지우기" title="이 줄 지우기">×</button></div>`;
 };
