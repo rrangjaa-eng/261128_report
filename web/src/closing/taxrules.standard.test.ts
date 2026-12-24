@@ -35,4 +35,7 @@ describe("세금 규칙 한 곳", () => {
   it("세금 계산은 그해 기준표 비율을 쓴다(LATEST 고정 금지)", () => {
     expect(scan(/(person|corp)LocalRate\(LATEST\)|dividendLineRate\(LATEST\)/, [])).toEqual([]);
   });
+  it("원천 소득세율·중소기업 매출 기준은 기준표(withholdOf·중소기업매출상한/하한)에서 읽는다(전수 조사 묶음 6)", () => {
+    expect(scan(/\b0\.03\s*,\s*0\.08\b|\b(1500|400)e8\b|(40|150),000,000,000원/, ["closing/rules.ts"])).toEqual([]);
+  });
 });

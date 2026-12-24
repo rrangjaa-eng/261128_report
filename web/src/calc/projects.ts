@@ -15,7 +15,7 @@ import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
 import { netOfGross } from "./vat";
 import { prepayments, type Prepaid } from "./prepaid";
 import { plRows, plSum } from "./profit";
-import { localOf, personLocalRate, tenWon } from "../closing/rules";
+import { localOf, tenWon, withholdOf, type Withhold } from "../closing/rules";
 
 const EPS = 1e-6;
 
@@ -158,7 +158,7 @@ export interface ProjectResults {
  */
 export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}, plTo?: string, prepaid?: Prepaid): ProjectResults {
   const to = plTo && plTo > asOf ? plTo : asOf;
-  const local = personLocalRate(+asOf.slice(0, 4));   // 원천징수 맞추기의 개인지방소득세 비율(기준일 해 기준표, 한 번만 읽음)
+  const local = withholdOf(+asOf.slice(0, 4));   // 원천징수 맞추기의 세율·개인지방소득세 비율(기준일 해 기준표, 한 번만 읽음)
   const toNow = new Map<string, { revenue: number; cost: number }>();   // asOf 까지 올해 몫(whole 바탕)
   const intranet = new Map(projects.map((p) => [p.code, p]));
   const by = new Map<string, ProjectResult>();
@@ -416,16 +416,14 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   };
 }
 
-/** 원천 소득세율: 사업소득 3%, 기타소득 8%(필요경비 60% 뒤 20%). 지방소득세는 afterWithholding 이 기준표 개인 비율로 더한다. */
-export const WITHHOLD_RATES = [0.03, 0.08] as const;
 /** 원 단위 끝수 차이(1원 미만)인지. ÷1.1 은 끝수를 버리거나 올려 적으므로 이만큼만 같은 금액으로 본다. */
 export const sameWon = (a: number, b: number) => Math.abs(a - b) < 1;
 /**
  * 지급요청 금액과 장부 원가 한 줄이 같은 건인지(맞추기 규칙 하나, 손익·프로젝트 맞추기와 차이 원인 추정이 함께 씀):
  * 같음 · 요청 ÷ 1.1 의 끝수(1원 미만) · 원천세 뗀 금액(세금 끝수까지 정확히, 사용자 카드 2026-12-16).
  */
-export function fitsPay(line: number, pay: number, local: number): boolean {
-  return line === pay || sameWon(line, netOfGross(pay)) || WITHHOLD_RATES.some((r) => afterWithholding(line, r, local) === pay);
+export function fitsPay(line: number, pay: number, w: Withhold): boolean {
+  return line === pay || sameWon(line, netOfGross(pay)) || w.rates.some((r) => afterWithholding(line, r, w.local) === pay);
 }
 
 /** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(rules.ts localOf: 소득세 × 개인지방소득세 비율, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */

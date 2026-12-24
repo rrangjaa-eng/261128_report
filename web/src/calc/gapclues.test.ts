@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { afterWithholding, fitsPay as projectFitsPay } from "./projects";
 import { gapClues, CLUE_RULES, fitsPay, fitsBundle, type ClueInput, type ClueRow, type CluePay } from "./gapclues";
 import type { JournalLine } from "./journal";
+const W = { rates: [0.03, 0.08], local: 0.1 } as const;
 
 let n = 0;
 /** 가짜 분개장 줄. kind: rev(매출 40100) · cost(원가 45100) · sga(판관비 81100). */
@@ -24,29 +25,29 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     expect(new Set(CLUE_RULES.map((r) => r.name)).size).toBe(CLUE_RULES.length);
   });
   it("요청과 장부 금액이 같은 건: 같음·÷1.1·원천세 뗀 금액", () => {
-    expect(fitsPay(1_000_000, 1_100_000, 0.1)).toBe(true);
-    expect(fitsPay(1_000_000, 967_000, 0.1)).toBe(true);
-    expect(fitsPay(1_000_000, 900_000, 0.1)).toBe(false);
+    expect(fitsPay(1_000_000, 1_100_000, W)).toBe(true);
+    expect(fitsPay(1_000_000, 967_000, W)).toBe(true);
+    expect(fitsPay(1_000_000, 900_000, W)).toBe(false);
     // 원천세는 세금 끝수까지 정확히(사용자 카드 2026-12-16): 손익·프로젝트 맞추기(afterWithholding)와 같은 셈
-    expect(fitsPay(1_234_567, 1_193_837, 0.1)).toBe(true);    // 3.3%: 소득세 37,030 · 지방 3,700
-    expect(fitsPay(1_234_567, 1_193_827, 0.1)).toBe(false);   // 10원 어긋나면 다른 건
-    expect(fitsPay(1_234_567, 1_125_937, 0.1)).toBe(true);    // 8.8%: 소득세 98,760 · 지방 9,870
+    expect(fitsPay(1_234_567, 1_193_837, W)).toBe(true);    // 3.3%: 소득세 37,030 · 지방 3,700
+    expect(fitsPay(1_234_567, 1_193_827, W)).toBe(false);   // 10원 어긋나면 다른 건
+    expect(fitsPay(1_234_567, 1_125_937, W)).toBe(true);    // 8.8%: 소득세 98,760 · 지방 9,870
   });
   it("÷1.1 허용은 끝수(1원 미만)만 — 손익·프로젝트 맞추기와 같은 함수(코덱스 검토 M07)", () => {
-    expect(fitsPay(9_999, 11_000, 0.1)).toBe(false);   // 11,000 ÷ 1.1 = 10,000 딱 떨어짐 → 1원 차이는 다른 건
-    expect(fitsPay(10_000, 11_001, 0.1)).toBe(true);   // 10,000.9… 끝수 버림
-    expect(fitsPay(10_001, 11_001, 0.1)).toBe(true);   // 끝수 올림
+    expect(fitsPay(9_999, 11_000, W)).toBe(false);   // 11,000 ÷ 1.1 = 10,000 딱 떨어짐 → 1원 차이는 다른 건
+    expect(fitsPay(10_000, 11_001, W)).toBe(true);   // 10,000.9… 끝수 버림
+    expect(fitsPay(10_001, 11_001, W)).toBe(true);   // 끝수 올림
     expect(fitsPay).toBe(projectFitsPay);
   });
   it("묶음 지급: 요청마다 원천세를 따로 뗐으면 장부 총액과 요청 합계는 끝수만큼 어긋나도 같은 건(검토 2026-12-16)", () => {
     const gross = [333_333, 444_444, 555_555], line = gross.reduce((a, b) => a + b, 0);
     const nets = gross.map((g) => afterWithholding(g, 0.03, 0.1));
     expect(nets.reduce((a, b) => a + b, 0)).not.toBe(afterWithholding(line, 0.03, 0.1));   // 총액에서 한 번 뗀 것과는 다름
-    expect(fitsBundle(line, nets, 0.1)).toBe(true);
-    expect(fitsBundle(line + 1, nets, 0.1)).toBe(false);                                  // 원 단위로 정확히
-    expect(fitsBundle(line, [nets[0]! + 10, nets[1]!, nets[2]!], 0.1)).toBe(false);
-    expect(fitsBundle(1_100_000, [600_000, 500_000], 0.1)).toBe(true);                     // 원천세 없는 합계는 예전처럼
-    expect(fitsBundle(1_234_567, [1_193_837], 0.1)).toBe(fitsPay(1_234_567, 1_193_837, 0.1));
+    expect(fitsBundle(line, nets, W)).toBe(true);
+    expect(fitsBundle(line + 1, nets, W)).toBe(false);                                  // 원 단위로 정확히
+    expect(fitsBundle(line, [nets[0]! + 10, nets[1]!, nets[2]!], W)).toBe(false);
+    expect(fitsBundle(1_100_000, [600_000, 500_000], W)).toBe(true);                     // 원천세 없는 합계는 예전처럼
+    expect(fitsBundle(1_234_567, [1_193_837], W)).toBe(fitsPay(1_234_567, 1_193_837, W));
   });
   it("매출 계산서 없음: 행사일이 지났으면 발행 누락", () => {
     const c = run(row({ revenue: 0 }), []);

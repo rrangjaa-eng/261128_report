@@ -9,8 +9,8 @@ import { tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { lineId, toIso } from "./util";
 import { duplicateLines } from "./dupvouchers";
 import { isCardPay, payLabel } from "./payreq";
-import { afterWithholding, fitsPay, sameWon, WITHHOLD_RATES } from "./projects";
-import { personLocalRate } from "../closing/rules";
+import { afterWithholding, fitsPay, sameWon } from "./projects";
+import { withholdOf, type Withhold } from "../closing/rules";
 import { VAT_IN, netOfGross, vatOfGross } from "./vat";
 import { cnt, wonT } from "./money";
 export { fitsPay };
@@ -80,13 +80,13 @@ function grossesOf(net: number, rate: number, local: number): number[] {
 }
 /** 장부 원가 한 줄이 여러 요청의 합계와 같은 건인지(묶음 지급). 원천세는 요청마다 따로 뗀 것으로 보고,
  *  각 요청의 지급 총액을 더해 장부 줄과 원 단위로 같은지 본다(검토 2026-12-16: 총액에서 한 번 떼면 끝수가 달라 묶음을 놓침). */
-export function fitsBundle(line: number, pays: number[], local: number): boolean {
+export function fitsBundle(line: number, pays: number[], w: Withhold): boolean {
   const total = pays.reduce((a, p) => a + p, 0);
   if (line === total || sameWon(line, netOfGross(total))) return true;
-  return WITHHOLD_RATES.some((rate) => {
+  return w.rates.some((rate) => {
     let sums = new Set([0]);
     for (const p of pays) {
-      const gs = grossesOf(p, rate, local);
+      const gs = grossesOf(p, rate, w.local);
       const next = new Set<number>();
       for (const a of sums) for (const g of gs) if (a + g <= line) next.add(a + g);
       if (!next.size) return false;
@@ -112,7 +112,7 @@ const no = (p: CluePay) => payLabel(p.no, p.id);
 
 /** 차이 있는 프로젝트마다 건별 추정 원인. 영향 금액이 큰 순. */
 export function gapClues(inp: ClueInput): Map<string, Clue[]> {
-  const local = personLocalRate(+inp.asOf.slice(0, 4));   // 원천징수 맞추기의 개인지방소득세 비율(한 번만 읽음)
+  const local = withholdOf(+inp.asOf.slice(0, 4));   // 원천징수 맞추기의 세율·개인지방소득세 비율(한 번만 읽음)
   const out = new Map<string, Clue[]>();
   const want = new Set(inp.rows.map((r) => r.code));
   // 중복 입력 판정은 calc/dupvouchers.ts 한 곳(같은 날·같은 줄 묶음·취소 전표 반영, 확인함으로 내린 묶음 뺌, 중복 계산 묶음 8).
