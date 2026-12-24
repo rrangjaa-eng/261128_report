@@ -106,8 +106,9 @@ export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalL
     const x = byKey ?? [...open].find((l) => l.credit === d.debit && l.date <= d.date);
     if (x) open.delete(x); else early.push(d);
   }
-  // 세운 전표보다 먼저 들어온 지급은 뒤에 세운 같은 금액 줄을 지운다(paytiming.ts settleTrade 와 같은 규칙). 작년 분개장이 없으면 작년 이월을 낸 것일 수 있어 하지 않는다.
-  if (inp.prevLines) for (const d of early) { const x = [...open].find((l) => l.credit === d.debit); if (x) open.delete(x); }
+  // 세운 전표보다 먼저 들어온 지급은 뒤에 세운 같은 금액 줄을 지운다(paytiming.ts settleTrade 와 같은 규칙). 작년 분개장이 없거나 작년 초 잔액(올해 이월 − 작년 증감)이 있으면 그것을 낸 것일 수 있어 하지 않는다.
+  const start = inp.opening - prev.reduce((s, l) => s + l.credit - l.debit, 0);
+  if (inp.prevLines && start < 0.5) for (const d of early) { const x = [...open].find((l) => l.credit === d.debit); if (x) open.delete(x); }
   const cands = [...open];
   if (split.gap < 0.5 || !inp.prevLines && !cands.length) return { split, planRows, gapLines: { status: "none", lines: cands } };
   const got = pickSum(cands, split.gap);

@@ -28,7 +28,7 @@ export function liabStartOf(openingRows: RawRow[] | null, prevLines: readonly Jo
   return out;
 }
 
-/** 세운 줄이면 date = 마지막으로 낸 날(아직이면 ""), 지급이면 date = 낸 날. */
+/** 세운 줄이면 date = 마지막으로 낸 날(아직이면 ""), 지급이면 date = 낸 날(취소·언제 냈는지 모르면 ""). */
 interface Open { id: string; date: string; left: number }
 const EPS = 1e-6;
 const sum = (xs: readonly { left: number }[]) => xs.reduce((a, x) => a + x.left, 0);
@@ -51,7 +51,7 @@ function settleTrade(ls: readonly JournalLine[], start: number | null, paidOn: M
       if (q.left <= EPS) continue;
       const x = Math.min(p.left, q.left);
       p.left -= x; q.left -= x;
-      q.date = p.date;
+      if (p.date) q.date = p.date;
       if (q.left <= EPS) settle(q);
     }
   };
@@ -73,7 +73,7 @@ function settleTrade(ls: readonly JournalLine[], start: number | null, paidOn: M
     for (const l of day) {
       if (l.credit < 0) {
         const hit = open.filter((q) => Math.abs(q.left + l.credit) <= EPS).at(-1);
-        if (hit) settle(hit); else pays.push({ id: "", date, left: -l.credit });   // 이미 낸 것의 취소: 다음 것에서 덜 낸다
+        if (hit) settle(hit); else pays.push({ id: "", date: "", left: -l.credit });   // 일부만 취소·이미 낸 것의 취소: 남은 것에서 뺀다(낸 날로 세지 않게 날짜 없이)
       }
       if (l.debit > 0) pays.push({ id: "", date, left: l.debit });
     }

@@ -49,4 +49,9 @@ describe("payableEvidence: 자금계획에 없는 몫이 어느 전표인지", (
     const e = payableEvidence({ lines: early, prevLines: [], opening: 0, plan: [] });
     expect(e.gapLines).toMatchObject({ status: "one", lines: [{ voucher: "3" }] });
   });
+
+  it("작년 초부터 있던 미지급이 있으면 먼저 들어온 지급은 그것을 낸 것이라 뒤 전표를 지우지 않는다", () => {
+    const e = payableEvidence({ lines: [L("20260110", "1", 100, 0), L("20260210", "2", 0, 100)], prevLines: [], opening: 100, plan: [] });
+    expect(e.gapLines).toMatchObject({ status: "one", lines: [{ voucher: "2" }] });
+  });
 });
