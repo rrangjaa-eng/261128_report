@@ -120,8 +120,8 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     "분개장 외상매출금 · 위하고 자금계획 · 거래처 코드로 이음", "#money/in"));
   t.push(proofTemplate("ytd-sales", `${y}년 매출`, "위하고 장부(원장)의 매출 계정 값 그대로입니다. 추정·보정하지 않습니다.",
     [...m.plMonths.map((x) => [`${month(x.month)}${x.provisional ? " (잠정)" : ""}`, wonT(x.revenue)] as Pair), ["합", `<b>${wonT(p.ytd.revenue)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
-  t.push(proofTemplate("ytd-profit", `${y}년 영업이익`, "영업이익 = 매출 − 원가·판관비 − 감가상각. 모두 장부 값 그대로이고, 당월·전월은 비용 입력이 진행 중이라 잠정입니다.",
-    [["매출", wonT(p.ytd.revenue)], ["− 원가·판관비", wonT(p.ytd.cost)], ["− 감가상각", wonT(p.ytd.depreciation)], ["영업이익", `<b>${wonT(pYtd)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
+  t.push(proofTemplate("ytd-profit", `${y}년 영업이익`, "영업이익 = 매출 − 원가·판관비(감가상각비 포함). 모두 장부 값 그대로이고, 당월·전월은 비용 입력이 진행 중이라 잠정입니다.",
+    [["매출", wonT(p.ytd.revenue)], ["− 원가·판관비", wonT(p.ytd.cost)], ["그중 감가상각비", wonT(p.ytd.depreciation)], ["영업이익", `<b>${wonT(pYtd)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
   t.push(proofTemplate("proj-run", "진행 프로젝트", "끝나지 않은 프로젝트입니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 10%보다 낮은 것을 아래에 적었습니다.",
     [["진행 중", `${cnt(runs.length)}개`], ...lowRate.map((x) => [`${esc(x.id)} ${esc(x.name)}`, `${pctPt(projectRates(x).ledger!, 1)}`] as Pair)], "분개장 · 프로젝트 코드로 이음", "#results/proj"));
   t.push(proofTemplate("unbooked", "미계상 비용", "인트라넷 지급 요청은 있는데 장부(분개장)에는 아직 없는 비용입니다. 이익·비용에는 반영하지 않았습니다.",

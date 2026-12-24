@@ -87,7 +87,7 @@ export function profitTable(p: ReportModel["profit"], link: boolean) {
   const op = `<tr class="strong"><th>영업이익</th>${cols.map((x, i) => `<td class="n"${link ? "" : ` id="r-${keys[i]}"`}>${link ? fig(keys[i], profitOf(x)) : `<b>${amt(profitOf(x))}</b>`}</td>`).join("")}</tr>`;
   const hasNonOp = cols.some((x) => x.nonOpIncome != null);
   return table(["구분", ...cols.map((x) => `${esc(x.label)}${x.provisional ? " (잠정)" : ""}|n`)],
-    [line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost), line("감가상각비", (x) => x.depreciation), op,
+    [line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost), line("그중 감가상각비", (x) => x.depreciation), op,
       ...(hasNonOp ? [line("영업외수익", (x) => x.nonOpIncome ?? 0), line("영업외비용", (x) => x.nonOpExpense ?? 0)] : [])],
     hasNonOp ? `<tr><th>세전 이익</th>${cols.map((x) => `<td class="n">${amt(preTaxOf(x))}</td>`).join("")}</tr>` : "");
 }
@@ -555,7 +555,7 @@ function profitGrid(m: ReportModel) {
   const hasNonOp = cols.some((x) => x.nonOpIncome != null);
   return grid(["구분", ...cols.map((x) => `${esc(x.label)}${provMark(x)}|n`)], [
     line("매출", (x) => eok(x.revenue)),
-    line("비용(원가 + 판관비)", (x) => eok(x.cost + x.depreciation)),
+    line("비용(원가 + 판관비)", (x) => eok(x.cost)),
     `<tr class="strong"><td>영업이익</td>${cols.map((x, i) => n(figE(keys[i], profitOf(x)))).join("")}</tr>`,
     line("영업이익률", (x) => pct(profitRatio(x.revenue, profitOf(x)))),
     ...(hasNonOp ? [line("영업외수익", (x) => eok(x.nonOpIncome ?? 0)), line("영업외비용", (x) => eok(x.nonOpExpense ?? 0)), line("세전 이익", (x) => eok(preTaxOf(x)))] : []),
@@ -589,7 +589,7 @@ function closingSummary(m: ReportModel, sheet: Sheet | null) {
   const rNow = profitPct(p.revenue, opNow), rWas = s && opWas != null ? profitPct(s.revenue, opWas) : null;
   const rows = [
     money("매출", p.revenue, s?.revenue),
-    money("비용(원가 + 판관비)", p.cost + p.depreciation, s?.cost),
+    money("비용(원가 + 판관비)", p.cost, s?.cost),
     money("영업이익", opNow, opWas, figE("profit-ytd", opNow), true),
     row("영업이익률", pctPt(rNow), s ? pctPt(rWas) : null, rNow != null && rWas != null ? signedPctPt(rNow - rWas) : null),
     ...(hasNonOp ? [money("영업외수익", p.nonOpIncome ?? 0, s?.nonOpIncome), money("영업외비용", p.nonOpExpense ?? 0, s?.nonOpExpense),
@@ -754,7 +754,7 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
       { q: `${ML} 말 잔액${c}`, a: `<b>${net >= 0 ? "늘었음" : "줄었음"}.</b> 월초보다 ${eok(Math.abs(net))} ${net >= 0 ? "많음" : "적음"}. 입금 ${eok(lm.inTotal)}, 출금 ${eok(lm.outTotal)}${dep ? `, ${depName} ${eok(Math.abs(dep))}` : ""}.`, amt: figE(`flow-${lm.month}`, nowEnd) },
       { q: "3개월 안에 자금이 부족한가?", a: m.past ? PAST_NOTE : lowMonth ? lowAnswer(m, { when: `달(${month(lowMonth.month, y)} 말)`, bal: lowMonth.end }) : "자금계획이 없어 알 수 없음.", amt: lowMonth ? figE(`flow-${lowMonth.month}`, lowMonth.end) : "—" },
       { q: `${ML} 영업이익${provMark(p.month)}`, a: `${profitOf(p.month) >= 0 ? "이익" : "<b>손해</b>"}.${pm ? vs(month(pm.month), profitOf(p.month), pm.profit) : ""}`, amt: figE("profit-month", profitOf(p.month)) },
-      { q: `${CUM} 이익${provMark(p.ytd)}`, a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pctPt(rateY)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
+      { q: `${CUM} 이익${provMark(p.ytd)}`, a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost)}. 매출의 ${pctPt(rateY)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: `${ML} 매출${mark(m.monthSales.complete)}`, a: pm ? vs(month(pm.month), m.monthSales.sales, pm.sales).trim() : "장부 매출.", amt: figE("sales", m.monthSales.sales) },
       // 매출 목표가 있으면 줄 이름·금액도 목표와 같은 기준(매출 누계)으로(사용자 2026-12-04: 이름은 총이익인데 판단은 달성률이던 것).
       hasTargets(m) ? { q: `팀별 매출 목표 달성률(${CUM})`, a: teamA, amt: eok(withGoal.reduce((a, t) => a + t.actualYtd, 0)) }
@@ -813,7 +813,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState): string {
     gist: qTable([
       ...(ol ? [outlookGist(ol)] : []),
       { q: "올해 매출", a: `${py ? `${vsLast(p.ytd.revenue, py.same.revenue)} ` : ""}${tY ? `${vsTarget(p.ytd.revenue, tY)}` : ""}`.trim(), amt: eok(p.ytd.revenue) },
-      { q: "올해 영업이익", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pctPt(rate)}.${opWas != null ? ` ${vsLast(profitOf(p.ytd), opWas)}` : ""}`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
+      { q: "올해 영업이익", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost)}. 매출의 ${pctPt(rate)}.${opWas != null ? ` ${vsLast(profitOf(p.ytd), opWas)}` : ""}`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: "연말 자금은 연초보다 늘었나?", a: start == null ? "연초 잔액을 알 수 없음." : `<b>${dec.end >= start ? "늘었음" : "줄었음"}.</b> 연초 ${eok(start)} → 올해 말(계획) ${eok(dec.end)}.`, amt: figE(`flow-${dec.month}`, dec.end) },
       { q: `${nyLabel}에 자금이 부족한가?`, a: low ? lowAnswer(m, { when: `달(${month(low.month, y)} 말)`, bal: low.end }) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, low.end) : "—" },
       ...(loans.length ? [{ q: "차입금", a: `${loanExp.length ? `<b>만기 지난 ${cnt(loanExp.length)}건.</b> ${loanExp.map(loanExpText).join(", ")}. ` : `${cnt(loans.length)}건. `}${loans.some((x) => x.dueState === "예정") ? `연장 예정(미확정) ${cnt(loans.filter((x) => x.dueState === "예정").length)}건. ` : ""}${loans.some((x) => x.dueState === "상환") ? `상환 예정 ${loans.filter((x) => x.dueState === "상환").map((x) => `${esc(x.name)} ${x.due ? dot(x.due) : ""} ${eok(loanBal(x))}`).join(", ")}. ` : ""}`.trim(), amt: eok(ledgerLoans(m) ?? loans.reduce((a, x) => a + loanBal(x), 0)) }] : []),

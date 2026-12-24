@@ -136,8 +136,8 @@ const purchases = [
 ];
 
 const profit = {
-  month: { label: "11월", complete: false, revenue: 142 * M, cost: 121 * M, depreciation: 2_100_000 },
-  ytd: { label: "1~11월", complete: false, revenue: 1_521 * M, cost: 1_318 * M, depreciation: 23_100_000 },
+  month: { label: "11월", complete: false, revenue: 142 * M, cost: 123_100_000, depreciation: 2_100_000 },
+  ytd: { label: "1~11월", complete: false, revenue: 1_521 * M, cost: 1_341_100_000, depreciation: 23_100_000 },
   depreciationYear: 25_200_000,
 };
 
@@ -214,6 +214,7 @@ export function makeSample(): ReportModel {
         { code: "80201", name: "직원급여", month: 27 * M, ytd: 300 * M },
         { code: "80202", name: "상여", month: 4 * M, ytd: 40 * M }] },
       { code: "81900", name: "임차료", month: 4_600_000, ytd: 51 * M, subs: [] },
+      { code: "81800", name: "감가상각비", month: 2_100_000, ytd: 23_100_000, subs: [] },
       { code: "81100", name: "복리후생비", month: 3_400_000, ytd: 37 * M, subs: [
         { code: "81101", name: "식대", month: 2_200_000, ytd: 25 * M },
         { code: "81102", name: "경조사", month: 1_200_000, ytd: 12 * M }] },

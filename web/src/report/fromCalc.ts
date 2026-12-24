@@ -510,9 +510,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 월간 보고는 보고하는 달까지 자료가 다 들어온 뒤 내는 보고라 그 달까지 확정으로 본다(사용자 2026-12-17). 본인 확인표·주간은 기준일 규칙.
   //   기준일 뒤 날짜로 미리 넣은 전표만 있는 달은 확정이 아니다(손익을 넣은 전표 전부로 셈, provisionalOf → isMonthOpen).
   const provisional = provisionalOf(asOf, opts.focus === "month" ? thisMonth : undefined);
-  const exDep = (p: (typeof pl)[number]) => p.cost + p.sga - depOf(p);
+  const costAll = (p: (typeof pl)[number]) => p.cost + p.sga;   // 이익 표 「비용」 = 원가 + 판관비 전부(감가상각 포함, 시산표와 같음)
   const cur = pl.find((p) => p.month === thisMonth)!;
-  const ytdOf = (ps: typeof pl) => ps.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
+  const ytdOf = (ps: typeof pl) => ps.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + costAll(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
   const ytd = ytdOf(pl);
   // 위하고 합계잔액시산표와 대조(원 단위): 시산표 계정을 손익 구분(코드)으로 더한 값 ↔ 보고서 값. 기준일이 같을 때만.
   // 시산표는 오늘 날짜로 받으므로 기준일(sameEnd)까지의 손익으로 맞춰 본다(미리 넣은 뒤 날짜 전표는 시산표에 없음).
@@ -1119,7 +1119,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     lastMonth: lastMonthOut,
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
-      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
+      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
       ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },

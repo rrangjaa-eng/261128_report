@@ -442,7 +442,7 @@ function profitBasis(m: ReportModel, idx: number, id: string, withMonth: boolean
     `<tr class="subtotal"><td>비용 합계(원가 + 판관비)</td>${cell(costM, costY)}</tr>`],
     `<tr><th>이익</th>${withMonth ? n(fig("profit-month", revM - costM)) : ""}${n(fig("profit-ytd", revY - costY))}</tr>`) +
     remark(`매출은 분개장 매출 계정(거래처코드별), 비용은 원가(451~799)·판관비(801~900) 계정. 영업외 손익은 넣지 않음. ${depNote}` +
-      (Math.abs(revY - p.ytd.revenue) > 0.5 || Math.abs(costY - (p.ytd.cost + p.ytd.depreciation)) > 0.5 ? `<br><span class="warn">대표 보고 손익(매출 ${amt(p.ytd.revenue)}, 비용 ${amt(p.ytd.cost + p.ytd.depreciation)})과 다름.</span>` : "")),
+      (Math.abs(revY - p.ytd.revenue) > 0.5 || Math.abs(costY - p.ytd.cost) > 0.5 ? `<br><span class="warn">대표 보고 손익(매출 ${amt(p.ytd.revenue)}, 비용 ${amt(p.ytd.cost)})과 다름.</span>` : "")),
   () => {
     const big = biggest(m.costAccounts.map((a) => ({ ...a, amount: a.ytd })));
     return { sum: `${withMonth ? `이달 ${wonT(revM - costM)} · ` : ""}올해 ${wonT(revY - costY)}`,

@@ -214,12 +214,12 @@ if (mm) {
   const t = "본인·손익 / 이익(올해 누계)";
   const p = m.profit.ytd;
   ok(t, "매출 = 시산표 매출 계정 합", eq(p.revenue, revTB), `${amt(p.revenue)} vs ${amt(revTB)}`);
-  ok(t, "비용+감가상각 = 시산표 원가+판관비", eq(p.cost + p.depreciation, cogsTB + sgaTB), `${amt(p.cost + p.depreciation)} vs ${amt(cogsTB + sgaTB)}`);
+  ok(t, "비용(감가상각 포함) = 시산표 원가+판관비", eq(p.cost, cogsTB + sgaTB), `${amt(p.cost)} vs ${amt(cogsTB + sgaTB)}`);
   ok(t, "매출 = 결산 손익(다른 계산 길)", eq(p.revenue, closing.st.revenue), `${amt(closing.st.revenue)}`);
   ok(t, "매월 매출 합 = 누계", eq(S(m.plMonths.map((x) => x.revenue)), p.revenue), `${amt(S(m.plMonths.map((x) => x.revenue)))}`);
-  ok(t, "매월 비용 합 = 누계 비용(+감가상각)", eq(S(m.plMonths.map((x) => x.cost)), p.cost + p.depreciation) || eq(S(m.plMonths.map((x) => x.cost)), p.cost), `${amt(S(m.plMonths.map((x) => x.cost)))} vs ${amt(p.cost)}`);
+  ok(t, "매월 비용 합 = 누계 비용", eq(S(m.plMonths.map((x) => x.cost)), p.cost), `${amt(S(m.plMonths.map((x) => x.cost)))} vs ${amt(p.cost)}`);
   const pm = m.plMonths.find((x) => x.month === m.profit.month.label.replace(/월$/, "").padStart(2, "0").replace(/^/, `${Y}-`));
-  ok("본인·손익 / 이익(당월)", "= 매월 표의 동월", !!pm && eq(pm.revenue, m.profit.month.revenue) && eq(pm.cost, m.profit.month.cost + m.profit.month.depreciation), "");
+  ok("본인·손익 / 이익(당월)", "= 매월 표의 동월", !!pm && eq(pm.revenue, m.profit.month.revenue) && eq(pm.cost, m.profit.month.cost), "");
   ok("본인·손익 / 이익(당월)", "감가상각비 0 아님(올해 장부에 있으면)", m.profit.depreciationYear > 0 || tbSum((c) => isCode(c, "depreciation")) === 0, `장부 감가상각비 ${amt(tbSum((c) => isCode(c, "depreciation")))}`);
 }
 // ════ 위하고 결산 자료(시산표) 대조: 회사·달별·부서·팀·프로젝트·대표 보고 모두 원 단위 ════
@@ -232,7 +232,7 @@ if (mm) {
   const same = tbDay === T;   // 기준일이 다르면 비교할 수 없음
   const cmp = (rule: string, a: number, c: number) => ok(t, rule, same ? eq(a, c, 0.5) : null, same ? d0(a, c) : `시산표 기준일 ${tbDay || "모름"} ≠ ${T}`);
   cmp("매출 = 시산표 매출", p.revenue, revTB);
-  cmp("비용(원가+판관비) = 시산표 원가 + 판관비", p.cost + p.depreciation, cogsTB + sgaTB);
+  cmp("비용(원가+판관비) = 시산표 원가 + 판관비", p.cost, cogsTB + sgaTB);
   cmp("이익(영업이익) = 시산표 매출 − 원가 − 판관비", profitOf(p), opTB);
   cmp("영업외수익 = 시산표", p.nonOpIncome ?? NaN, noiTB);
   cmp("영업외비용 = 시산표", p.nonOpExpense ?? NaN, noeTB);
@@ -254,7 +254,7 @@ if (mm) {
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 이익 합 = 시산표 영업이익", same ? eq(S(m.plMonths.map((x) => x.revenue - x.cost)), opTB, 0.5) : null, `${amt(S(m.plMonths.map((x) => x.revenue - x.cost)))} vs ${amt(opTB)}`);
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 영업외 합 = 누계", eq(S(m.plMonths.map((x) => x.nonOpIncome ?? 0)), p.nonOpIncome ?? 0, 0.5) && eq(S(m.plMonths.map((x) => x.nonOpExpense ?? 0)), p.nonOpExpense ?? 0, 0.5), "");
   const lastM = m.plMonths.find((x) => x.month === `${Y}-${m.profit.month.label.replace(/월$/, "").padStart(2, "0")}`) ?? m.plMonths.at(-1)!;   // 당월(뒤 달에 미리 넣은 전표가 있어도)
-  ok("대조 / 월별 손익 ↔ 분개장 원문", "당월 이익 표 = 월별 표의 당월(매출·비용·영업외)", eq(lastM.revenue, m.profit.month.revenue, 0.5) && eq(lastM.cost, m.profit.month.cost + m.profit.month.depreciation, 0.5) && eq(lastM.nonOpIncome ?? 0, m.profit.month.nonOpIncome ?? 0, 0.5), `${amt(profitOf(m.profit.month))}`);
+  ok("대조 / 월별 손익 ↔ 분개장 원문", "당월 이익 표 = 월별 표의 당월(매출·비용·영업외)", eq(lastM.revenue, m.profit.month.revenue, 0.5) && eq(lastM.cost, m.profit.month.cost, 0.5) && eq(lastM.nonOpIncome ?? 0, m.profit.month.nonOpIncome ?? 0, 0.5), `${amt(profitOf(m.profit.month))}`);
   // 부서·팀·프로젝트
   const dp = m.deptPL ?? [];
   ok("대조 / 부서·팀 ↔ 시산표", "부서별 이익 합 = 시산표 영업이익", same ? eq(S(dp.map((d) => opProfit(d.ytd))), opTB, 0.5) : null, `${amt(S(dp.map((d) => opProfit(d.ytd))))} vs ${amt(opTB)}`);
@@ -269,7 +269,7 @@ if (mm) {
 {
   const t = "본인·손익 / 계정과목별 비용";
   const ca = m.costAccounts;
-  ok(t, "합 = 이익 표 비용(+감가상각)", eq(S(ca.map((c) => c.ytd)), m.profit.ytd.cost + m.profit.ytd.depreciation) || eq(S(ca.map((c) => c.ytd)), m.profit.ytd.cost), `${amt(S(ca.map((c) => c.ytd)))} vs ${amt(m.profit.ytd.cost)}`);
+  ok(t, "합 = 이익 표 비용", eq(S(ca.map((c) => c.ytd)), m.profit.ytd.cost), `${amt(S(ca.map((c) => c.ytd)))} vs ${amt(m.profit.ytd.cost)}`);
   ok(t, "세목 합 = 계정 합(세목이 있을 때)", ca.every((c) => !c.subs.length || eq(S(c.subs.map((s) => s.ytd)), c.ytd)), ca.filter((c) => c.subs.length && !eq(S(c.subs.map((s) => s.ytd)), c.ytd)).map((c) => c.code).join(","));
   const u = uniq(ca.map((c) => c.code)); ok(t, "코드 겹침 없음", u.pass, u.detail);
   const lines2 = ca.flatMap((c) => [c, ...c.subs.filter((x) => x.code !== c.code)]);
@@ -281,7 +281,7 @@ if (mm) {
   const sl = m.trades.sales, pu = m.trades.purchases;
   ok(t, "매출 합(올해) = 회사 매출", eq(S(sl.map((x) => x.ytd)), m.profit.ytd.revenue), `${amt(S(sl.map((x) => x.ytd)))}`);
   ok(t, "매출 합(당월) = 당월 매출", eq(S(sl.map((x) => x.month)), m.profit.month.revenue), `${amt(S(sl.map((x) => x.month)))} vs ${amt(m.profit.month.revenue)}`);
-  ok(t, "매입 합(올해) = 이익 표 비용(원가+판관비)", eq(S(pu.map((x) => x.ytd)), m.profit.ytd.cost + m.profit.ytd.depreciation), `${amt(S(pu.map((x) => x.ytd)))} vs ${amt(m.profit.ytd.cost)}`);
+  ok(t, "매입 합(올해) = 이익 표 비용(원가+판관비)", eq(S(pu.map((x) => x.ytd)), m.profit.ytd.cost), `${amt(S(pu.map((x) => x.ytd)))} vs ${amt(m.profit.ytd.cost)}`);
   const u = uniq(sl.map((x) => x.id)), u2 = uniq(pu.map((x) => x.id)); ok(t, "id 겹침 없음", u.pass && u2.pass, `${u.detail} / ${u2.detail}`);
 }
 {
@@ -291,7 +291,7 @@ if (mm) {
   ok(t, "팀 매출 합 ≤ 회사 매출, 차이 = 부서 없는 매출", S(m.teams.map((x) => x.actualYtd)) <= m.profit.ytd.revenue + 1, `${amt(S(m.teams.map((x) => x.actualYtd)))} / ${amt(m.profit.ytd.revenue)}`);
   const dp = m.deptPL ?? [];
   ok("본인·손익 / 부서별 손익", "부서 매출 합 = 회사 매출", eq(S(dp.map((d) => d.ytd.revenue)), m.profit.ytd.revenue), `${amt(S(dp.map((d) => d.ytd.revenue)))}`);
-  ok("본인·손익 / 부서별 손익", "부서 원가+판관비 합 = 회사 비용", eq(S(dp.map((d) => d.ytd.cost + d.ytd.sga)), m.profit.ytd.cost + m.profit.ytd.depreciation), `${amt(S(dp.map((d) => d.ytd.cost + d.ytd.sga)))}`);
+  ok("본인·손익 / 부서별 손익", "부서 원가+판관비 합 = 회사 비용", eq(S(dp.map((d) => d.ytd.cost + d.ytd.sga)), m.profit.ytd.cost), `${amt(S(dp.map((d) => d.ytd.cost + d.ytd.sga)))}`);
   const u2 = uniq(dp.map((d) => d.id)); ok("본인·손익 / 부서별 손익", "id 겹침 없음", u2.pass, u2.detail);
   const pf = m.teams.map((x) => x.profitYtd).filter((x): x is number => typeof x === "number");
   ok(t, "팀 이익 = 부서별 손익의 같은 부서", m.teams.every((x) => { const d = dp.find((y) => y.id === x.id); return !d || x.profitYtd == null || eq(x.profitYtd, opProfit(d.ytd)); }), `${cnt(pf.length)}팀`);

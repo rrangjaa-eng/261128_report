@@ -72,7 +72,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     const sum = (m: ReturnType<typeof buildOwn>) => {
       const x = m!.model;
       return { month: x.costAccounts.reduce((s, a) => s + a.month, 0), ytd: x.costAccounts.reduce((s, a) => s + a.ytd, 0),
-        plMonth: x.profit.month.cost + x.profit.month.depreciation, plYtd: x.profit.ytd.cost + x.profit.ytd.depreciation };
+        plMonth: x.profit.month.cost, plYtd: x.profit.ytd.cost };
     };
     const mm = sum(buildOwn(c, "20261205", { minCash: null, focus: "month" }));
     expect([mm.month, mm.ytd]).toEqual([200, 200]);
