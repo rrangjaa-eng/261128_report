@@ -7,7 +7,7 @@ import type { CashEvent } from "../calc/cashflow";
 import type { TaxEstimate } from "./corptax";
 import type { PriorReturn } from "./credits";
 import { wonT, pctT } from "../calc/money";
-import { corpLocalDue, corpLocalRate, corpTaxDue, interimDue, interimMin } from "./rules";
+import { corpLocalDue, corpLocalRate, corpTaxDue, interimDue, interimMin, payWon } from "./rules";
 
 export interface TaxDue extends CashEvent {
   paid: boolean;
@@ -142,7 +142,7 @@ export function scheduleFromLedger(ledger: Ledger, e: TaxEstimate, interimPaid: 
   const out: TaxDue[] = [];
   // 음수는 0으로 자르지 않는다: 낼 돈이 아니라 받을 돈(환급)이다(땜빵 조사 묶음 5 — 법인세 표는 환급세액을 보이는데 일정은 지웠다).
   const ev = (id: string, date: string, amount: number, label: string, how: string, paid: boolean): TaxDue => {
-    const n = Math.round(amount);
+    const n = payWon(Math.round(amount));   // 낼·받을 금액 10원 아래 버림(국고금관리법 47조)
     return { id: `tax:corp:${id}`, date, direction: n < 0 ? "in" : "out", amount: Math.abs(n), source: "tax", label, cat: "법인세", how, paid, ...(n > 0 && date < today ? { overdue: true } : {}) };
   };
 
@@ -162,10 +162,10 @@ export function scheduleFromLedger(ledger: Ledger, e: TaxEstimate, interimPaid: 
   // 그해 법인세(다음 해 3/31)·지방소득세(4/30). 법인세 = 감면 뒤 세액 + 농특세 − 선납세금 − 장부에 아직 없는 중간예납.
   // 장부에 없는 중간예납은 선납세금에 들어 있지 않으므로 따로 뺀다(코덱스 검토 H04: 예전엔 중간예납과 확정 신고에 두 번 셈).
   const pending = !booked.length && applies ? interim : 0;
-  const corp = e.afterCredits + e.nong - e.prepaid - pending;
+  const corp = payWon(e.afterCredits - e.prepaid - pending) + payWon(e.nong);   // 법인세·농특세는 따로 납부해 따로 버림
   // 환급이면 날짜는 확정 신고 기한(받는 날은 세무서 결정에 따라 달라 모름) — 자금 전망에는 넣지 않는다(report/fromCalc.ts).
   out.push(ev(`final:${year}`, corpTaxDue(year), corp, corp < 0 ? `법인세 ${year} 환급(확정 신고)` : `법인세 ${year}(확정 신고)`,
-    `연말 추정 법인세 ${wonT(e.afterCredits)} + 농어촌특별세 ${wonT(e.nong)} − 선납세금 ${wonT(e.prepaid)}${pending ? ` − 장부에 아직 없는 중간예납 ${wonT(pending)}` : ""}${corp < 0 ? ` = 환급 ${wonT(-corp)}(확정 신고 뒤 받으며 받는 날은 모름)` : ""}`, false));
+    `연말 추정 법인세 ${wonT(e.afterCredits)} + 농어촌특별세 ${wonT(e.nong)} − 선납세금 ${wonT(e.prepaid)}${pending ? ` − 장부에 아직 없는 중간예납 ${wonT(pending)}` : ""}${corp < 0 ? ` = 환급 ${wonT(-corp)}(확정 신고 뒤 받으며 받는 날은 모름)` : ""}(법인세·농어촌특별세 따로 10원 아래 버림)`, false));
   out.push(ev(`local:${year}`, corpLocalDue(year), e.local, `법인지방소득세 ${year}`, `연말 추정 산출세액 ${wonT(e.computed)} × ${pctT(corpLocalRate(year))}`, false));
 
   // 다음 해 중간예납(다음 해 8/31): 올해 총부담 − 원천징수(선납세금 − 장부의 중간예납)의 절반.

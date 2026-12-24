@@ -202,6 +202,8 @@ export const corpTax = (base: number, year: number) => progressive(base, rule<Br
 
 /** 세금 끝수: 10원 아래 버림(국고금관리법 47조·지방회계법). 원천 소득세·개인 소득세·지방소득세가 이것을 쓴다. */
 export const tenWon = (x: number) => Math.floor(x / 10) * 10;
+/** 낼(+)·받을(−) 국세 금액: 10원 아래 버림(국고금관리법 47조, 환급도 같음). 법인세·농어촌특별세는 따로 버린다. 법인세 예상의 낼 금액·법인세 납부 일정이 이것만 쓴다. */
+export const payWon = (x: number) => (x < 0 ? -tenWon(-x) : tenWon(x));
 /** 원천 소득세 떼는 비율(지방세 별도): 사업소득, 기타소득(필요경비 뺀 뒤 세율 = 지급액 대비). 지급요청 맞추기·원천세 글이 이것만 쓴다.
  *  해가 바뀐 직후엔 작년 비율로 뗀 지급도 남으므로 작년 비율도 함께 둔다(같으면 하나). local = 그해 개인지방소득세 비율. */
 export interface Withhold { rates: readonly number[]; local: number }
