@@ -47,6 +47,14 @@ describe("내년 예산 — 팀별", () => {
     expect(p.teams[1]).toMatchObject({ rate: 0.3, rateFrom: "팀 목표 수익률", gp: 900 });
     expect(p.missing.join()).toContain("성장률을 반영하지 않은 팀 2곳");
   });
+  it("원가가 아직 없는 팀은 올해 총이익률을 모름(100%로 세지 않음): 0%로 세고 「모름」·알림(전수 조사 묶음 5)", () => {
+    const ls = [...lines, L("20260310", "40100", 0, 700, "03")];
+    const p = budgetPlan({ lines: ls, baseYear: 2026, basis: "20260630", answers: {} });
+    const t = p.teams.find((x) => x.code === "03")!;
+    expect(t).toMatchObject({ rate: 0, rateFrom: "모름", gp: 0 });
+    expect(p.missing.join()).toContain("올해 총이익률을 알 수 없는 팀 1곳");
+    expect(budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {} }).missing.join()).not.toContain("총이익률을 알 수 없는");
+  });
   it("급여·그 밖의 판관비: 지금까지 + 남은 달 판관비(지금까지 비율로 나눔)에 인상률·물가를 곱하고, 프로젝트 코드 붙은 판관비는 두 번 세지 않는다", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_raise: 10, bg_inflation: 100 }, remain, teamOf });
     expect(p.base).toMatchObject({ salary: 1920, other: 480, gp: 3600, profit: 1200 });   // 1200 + 900×4/5, 300 + 900×1/5

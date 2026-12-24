@@ -136,7 +136,7 @@ describe("계산 정의 한 곳", () => {
     const hits: string[] = [];
     const rules: [RegExp, string][] = [
       [/\brevenue - (?:[\w.]+\.)?(?:cost|cogs) - (?:[\w.]+\.)?sga\b|\brevenue - \((?:[\w.]+\.)?(?:cost|cogs) \+|매출 - [\w.]*원가 - [\w.]*판관비/, "web/src/calc/profit.ts"],
-      [/\brevenue - (?:[\w.]+\.)?cost - (?:[\w.]+\.)?sgaProject\b/, "web/src/calc/teamprofit.ts"],      // 팀 총이익(teamGp)                         // 영업이익(opProfit)
+      [/\brevenue - (?:[\w.]+\.)?cost - \(?(?:[\w.]+\.)?sgaProject\b/, "web/src/calc/teamprofit.ts"],      // 팀 총이익(teamGp). 괄호 꼴 (x.sgaProject ?? 0) 도 잡는다(전수 조사 묶음 5: 보고 쪽 사본이 이 틈으로 빠져 있었음)                         // 영업이익(opProfit)
       [/\+ \w+\.(?:iProfit|bProfit), 0\)|\.filter\(\(\w+\) => \w+\.diff(?: !== 0)?\)\.length/, "web/src/calc/profitgap.ts"], // 프로젝트 차이 합(gapTotals)
       [/causes\.set\(c\.key|c\.n\+\+; c\.amount \+=/, "web/src/calc/profitgap.ts"],                    // 원인별 합(gapSummary)
       [/f\.month === (?:lm|m\.lastMonth)\.month\)\?\.end\b|- (?:\w+\.)?in(?:Total|S)\b \+ (?:\w+\.)?out(?:Total|S)\b/, "web/src/report/fromCalc.ts"], // 월초·월말 잔액(lastMonth.start·end)

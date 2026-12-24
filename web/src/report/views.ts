@@ -3,7 +3,8 @@
 import { AR_DAYS } from "../calc/inflow";
 import { termShow } from "../termShow";
 import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
-import { teamGross, teamGrossRate } from "./model";
+import { teamGrossRate } from "./model";
+import { teamGp } from "../calc/teamprofit";
 import { budgetOf, hasBudget, isRough, projectBudget, projectRates, shownProjects, sum, LATE_DAYS } from "./derive";
 import { marginRatio, profitRatio, projectMargin, projectMarginPct } from "../calc/profit";
 import { chkRef, day, esc, md, month, rateGap } from "./format";
@@ -60,7 +61,7 @@ function teamSection(m: ReportModel): string {
   const body = m.teams.map((t) =>
     `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${amt(t.actualMonth)}</td><td class="n">${amt(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${amt(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${pct(t.actualYtd / t.targetYear, 0)}` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : amt(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : amt(t.profitYtd)}</td>${rateCells(t)}</tr>`);
   const d = m.deptPL ?? [];
-  const gp = teamGross;
+  const gp = teamGp;
   const depts = d.length ? `<details class="more" id="r-o-dept"><summary>부서별 손익 ${cnt(d.length)}곳 (올해)</summary>
 <p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
 ${table(["부서", "매출|n", "원가 + 판관비|n", "팀 총이익|n", "이익|n"], d.map((x) =>
