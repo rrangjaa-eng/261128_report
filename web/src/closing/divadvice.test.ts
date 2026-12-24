@@ -5,8 +5,8 @@ import type { JournalLine } from "../calc/journal";
 // 손숫자: 실제 회사 금액 아님
 const full = { big: "없음", wage: "없음", gift: "없음", retire: "없음" };
 const base: AdviceInput = {
-  year: 2026, basis: "20261130", unappropriated: 400_000_000, limit: 360_000_000, stateOfIncome: "예상",
-  cash: 300_000_000, deposit: 0, minCash: 100_000_000, taxes: [], loans: [], answers: full, health: null, taxBest: null, signals: [],
+  year: 2026, unappropriated: 400_000_000, limit: 360_000_000, stateOfIncome: "예상",
+  now: { date: "20261130", balance: 300_000_000, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 0, loans: [], corpOut: 0, debts: [] }, minCash: 100_000_000, taxes: [], loans: [], answers: full, health: null, taxBest: null, signals: [],
 };
 
 describe("꼭 넣을 값", () => {
@@ -47,7 +47,7 @@ describe("배당·이월·보류 판단", () => {
     expect(a.reasons[0]).toContain("15.4%");
   });
   it("차입금 만기: 연장으로 보면 차감하지 않고 알림, 「아니오」면 차감", () => {
-    const loans = [{ name: "운전자금", due: "20270630", amount: 120_000_000 }];
+    const loans = [{ trade: "9", name: "운전자금", due: "20270630", amount: 120_000_000 }];
     const keep = adviseDividend({ ...base, loans });
     expect(keep.cashForDividend).toBe(200_000_000);
     expect(keep.reasons.join(" ")).toContain("연장된다고 보고");
@@ -68,7 +68,33 @@ describe("배당·이월·보류 판단", () => {
     expect(adviseDividend({ ...base, signals: [{ level: "warn", name: "매출 흐름", text: "" }] }).verdict).toBe("이월");
   });
   it("쓸 현금이 없으면 이월", () => {
-    expect(adviseDividend({ ...base, cash: 100_500_000 }).verdict).toBe("이월");
+    expect(adviseDividend({ ...base, now: { ...base.now!, balance: 100_500_000 } }).verdict).toBe("이월");
+  });
+  // 2026-12-24 전수 조사 원인 3: 끝난 달 말 잔액이 아니라 오늘 잔액에서 곧 나갈 금액을 뺀 값으로 판단한다.
+  it("오늘 잔액에서 다음 달 말까지 나갈 확실한 출금을 뺀다", () => {
+    const a = adviseDividend({ ...base, now: { ...base.now!, date: "20261224", nextEnd: "20270131", out: 120_000_000 } });
+    expect(a.cashForDividend).toBe(80_000_000);
+    expect(a.facts.map((f) => f.label)).toEqual(expect.arrayContaining(["현금·예금 잔액(2026-12-24, 장부)", "− 2027-01-31까지 나갈 확실한 출금(급여·카드·지급 예정·부가세 등)"]));
+  });
+  it("그 기간 출금에 든 차입금 만기와 법인세는 제 줄에서만 센다(두 번 빼지 않음)", () => {
+    const now = { ...base.now!, date: "20270315", balance: 500_000_000, nextEnd: "20270430", out: 200_000_000, loans: [{ trade: "9", amount: 70_000_000, maturity: true }], corpOut: 50_000_000, debts: [] };
+    const taxes = [{ label: "법인세", date: "20270331", amount: 50_000_000 }], loans = [{ trade: "9", name: "운전자금", due: "20270420", amount: 70_000_000 }];
+    // 500 − 최소 100 − 출금 80(= 200 − 70 − 50) − 법인세 50
+    expect(adviseDividend({ ...base, now, taxes, loans }).cashForDividend).toBe(270_000_000);
+    expect(adviseDividend({ ...base, now, taxes, loans, answers: { ...full, loanExtend: "아니오" } }).cashForDividend).toBe(200_000_000);
+    // 납부 일정에 없는 법인세는 출금에 남는다. 배당 지급일 뒤 세금은 제 줄에서 빼지 않으므로 출금에 남긴다.
+    expect(adviseDividend({ ...base, now, loans }).cashForDividend).toBe(270_000_000);
+    expect(adviseDividend({ ...base, now: { ...now, date: "20270410", nextEnd: "20270531" }, loans, taxes: [{ label: "법인지방소득세", date: "20270520", amount: 50_000_000 }] }).cashForDividend).toBe(270_000_000);
+  });
+  // 검토 지적: 매달 나누어 갚는 원금은 연장돼도 나가고, 전액 상환으로 볼 때는 만기 금액에 이미 들어 있다.
+  it("분할 상환: 연장으로 보면 출금에 남기고, 「아니오」면 그 차입금의 만기 금액에 들어 있어 한 번만 뺀다", () => {
+    const now = { ...base.now!, balance: 500_000_000, out: 60_000_000, loans: [{ trade: "9", amount: 20_000_000, maturity: false }, { trade: "8", amount: 10_000_000, maturity: false }] };
+    const loans = [{ trade: "9", name: "운전자금", due: "20270630", amount: 120_000_000 }, { trade: "8", name: "시설자금", due: "20290630", amount: 300_000_000 }];
+    expect(adviseDividend({ ...base, now, loans }).cashForDividend).toBe(340_000_000);                                                      // 500 − 100 − 60
+    expect(adviseDividend({ ...base, now, loans, answers: { ...full, loanExtend: "아니오" } }).cashForDividend).toBe(240_000_000);   // 500 − 100 − (60 − 20) − 120
+  });
+  it("자금 전망이 아직 없으면 옛 잔액으로 판단하지 않고 보류", () => {
+    expect(adviseDividend({ ...base, now: null })).toMatchObject({ verdict: "보류", amount: 0, cashForDividend: null });
   });
   it("최소 보유현금을 정하지 않았으면 0원으로 보고 그렇게 알린다", () => {
     const a = adviseDividend({ ...base, minCash: null });
@@ -76,7 +102,7 @@ describe("배당·이월·보류 판단", () => {
     expect(a.reasons.join(" ")).toContain("최소 보유현금을 정하지 않아");
   });
   it("문장에 일상어(돈·통장·빚)를 쓰지 않는다", () => {
-    const a = adviseDividend({ ...base, loans: [{ name: "운전자금", due: "20270630", amount: 1 }], answers: { ...full, gift: "있음", wage: "올림" }, health: { name: "차입 의존형", level: "warn", healthLevel: "ok", basis: "x" } });
+    const a = adviseDividend({ ...base, loans: [{ trade: "7", name: "운전자금", due: "20270630", amount: 1 }], answers: { ...full, gift: "있음", wage: "올림" }, health: { name: "차입 의존형", level: "warn", healthLevel: "ok", basis: "x" } });
     expect([a.head, a.timing, ...a.reasons, ...a.facts.map((f) => f.label)].join(" ")).not.toMatch(/돈|통장|빚/);
   });
 });

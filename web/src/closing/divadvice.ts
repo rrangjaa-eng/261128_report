@@ -1,10 +1,12 @@
 // 배당·이월·보류 판단(옛 ceo_report/dividend.py advise·signals). AI 없이 규칙과 문장틀에 장부 숫자를 넣는다.
 //   0. 꼭 넣을 값(★)이 비면 보류.  1. 미처분이익잉여금을 모르면 보류.
-//   2. 배당에 쓸 현금 = 끝난 달 말 현금·예금 − 최소 보유현금 − 배당 지급일까지 낼 법인세·지방소득세 − (연장 안 된다고 답하면) 차입금 만기 − 큰 지출 − 퇴직금 유보.
+//   2. 배당에 쓸 현금 = 오늘 현금·예금(장부) − 다음 달 말까지 나갈 확실한 출금(자금 전망) − 최소 보유현금 − 배당 지급일까지 낼 법인세·지방소득세 − (연장 안 된다고 답하면) 차입금 만기 − 큰 지출 − 퇴직금 유보.
+//      그 출금에 든 차입금 만기·법인세는 제 줄에서만 센다. 끝난 달 말 잔액으로 판단하지 않는다: 급여·부가세를 내기 전 잔액은 크게 보인다(2026-12-24).
 //   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·배당 세율 선(dividendLineRate) 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
 import type { JournalLine } from "../calc/journal";
 import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
+import type { SoonCash } from "./cashread";
 import { cnt, pctT, signedPct, wonT } from "../calc/money";
 import { DIV_STEP, dividendLineRate } from "./dividend";
 import { agmDay, rule } from "./rules";
@@ -85,14 +87,14 @@ export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | nul
 }
 
 export interface AdviceInput {
-  year: number; basis: string;
+  year: number;
   unappropriated: number | null; limit: number | null; stateOfIncome: "확정" | "예상" | "모름";
-  /** 끝난 달 말 현금·예금 잔액(장부)과 정기예금·적금. */
-  cash: number; deposit: number;
+  /** 오늘 장부 잔액과 곧 나갈 금액. 자금 전망이 아직 없거나 잔액을 모르면 null(보류). */
+  now: SoonCash | null;
   minCash: number | null;
   /** 법인세·법인지방소득세 납부 일정(아직 안 낸 것). */
   taxes: { label: string; date: string; amount: number }[];
-  loans: { name: string; due: string; amount: number }[];
+  loans: { trade: string; name: string; due: string; amount: number }[];
   answers: DivAnswers;
   /** 현금흐름 유형과 재무 건전성 점검. */
   health: { name: string; level: "ok" | "warn" | "info"; healthLevel: "ok" | "warn" | "info"; basis: string } | null;
@@ -113,29 +115,39 @@ export function adviseDividend(i: AdviceInput): Advice {
   if (i.unappropriated === null || i.limit === null) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
     reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다."] };
 
+  const n = i.now;
+  if (!n) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
+    reasons: ["오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 현황의 6개월 자금 전망이 계산되면 판단합니다."] };
+
   const reasons: string[] = [], facts: Fact[] = [];
   const keep = a.retire === "있음" ? a.retireAmt ?? 0 : 0;
   const limit = Math.max(i.limit - keep, 0);
   facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 추정" : "결산 전표 기준" });
   facts.push({ label: `배당 한도(이익준비금 적립분${keep ? "·퇴직금 유보" : ""} 차감)`, amount: limit });
-  facts.push({ label: `현금·예금 잔액(${iso(i.basis)}, 장부)`, amount: i.cash, note: i.deposit ? `정기예금·적금 ${wonT(i.deposit)}은 넣지 않음` : undefined });
+  facts.push({ label: `현금·예금 잔액(${iso(n.date)}, 장부)`, amount: n.balance, note: n.deposit ? `정기예금·적금 ${wonT(n.deposit)}은 넣지 않음` : undefined });
   const minus: { label: string; amount: number }[] = [];
+  const extend = a.loanExtend !== "아니오";
+  const dueLoans = i.loans.filter((l) => l.due > n.date && l.due <= addDays(pay, LOOK_DAYS) && l.amount > 0), dueTaxes = i.taxes.filter((t) => t.date > n.date && t.date <= pay && t.amount > 0);
+  // 그 출금 가운데 아래 제 줄에서 세는 몫은 뺀다. 법인세 = 지급일까지 낼 납부 일정, 차입금 = 만기를 따지는 차입처의 만기 전액(연장이면 나가지 않음), 연장이 안 되면 분할 상환도(만기 전액에 들어 있음).
+  // 연장으로 보는 차입금의 분할 상환과 만기를 따지지 않는 차입금의 상환은 실제로 나가므로 출금에 남긴다.
+  const loanLine = [...new Set(dueLoans.map((l) => l.trade))].reduce((t, k) => t + Math.min(
+    n.loans.filter((x) => x.trade === k && (x.maturity || !extend)).reduce((s, x) => s + x.amount, 0), dueLoans.filter((l) => l.trade === k).reduce((s, l) => s + l.amount, 0)), 0);
+  const soonOut = n.out - loanLine - Math.min(n.corpOut, dueTaxes.reduce((t, x) => t + (x.date <= n.nextEnd ? x.amount : 0), 0));
+  if (soonOut > 0) minus.push({ label: `${iso(n.nextEnd)}까지 나갈 확실한 출금(급여·카드·지급 예정·부가세 등)`, amount: soonOut });
   if (i.minCash) minus.push({ label: "최소 보유현금(자금 화면 설정값)", amount: i.minCash });
   else reasons.push("최소 보유현금을 정하지 않아 0원으로 보았습니다(본인 확인표 자금 부분에서 정할 수 있습니다).");
-  for (const t of i.taxes) if (t.date > i.basis && t.date <= pay && t.amount > 0) minus.push({ label: `${t.label}(${iso(t.date)})`, amount: t.amount });
-  const extend = a.loanExtend !== "아니오";
-  for (const l of i.loans) {
-    if (!(l.due > i.basis && l.due <= addDays(pay, LOOK_DAYS) && l.amount > 0)) continue;
+  for (const t of dueTaxes) minus.push({ label: `${t.label}(${iso(t.date)})`, amount: t.amount });
+  for (const l of dueLoans) {
     if (extend) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다.`);
     else minus.push({ label: `${l.name} 차입금 만기 ${iso(l.due)}(상환 가정)`, amount: l.amount });
   }
   if (a.big === "있음" && a.bigAmt) {
     const when = ymd(a.bigDate);
-    if (!when || when <= addDays(i.basis, 365)) minus.push({ label: `장부에 없는 큰 지출${when ? `(${iso(when)})` : ""}`, amount: a.bigAmt });
+    if (!when || when <= addDays(n.date, 365)) minus.push({ label: `장부에 없는 큰 지출${when ? `(${iso(when)})` : ""}`, amount: a.bigAmt });
   }
   if (keep) minus.push({ label: "대표 퇴직금 유보액", amount: keep });
   for (const m of minus) facts.push({ label: `− ${m.label}`, amount: m.amount });
-  const cash = i.cash - minus.reduce((n, m) => n + m.amount, 0);
+  const cash = n.balance - minus.reduce((t, m) => t + m.amount, 0);
   facts.push({ label: "= 배당에 쓸 수 있는 현금", amount: cash });
   if (i.health) facts.push({ label: `현금흐름 유형(${i.health.basis})`, amount: null, note: i.health.name });
   const line = pctT(dividendLineRate(y));
@@ -149,7 +161,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   let verdict: Verdict;
   if (bad) { verdict = "이월"; reasons.unshift(`현금흐름 유형이 「${i.health!.name}」입니다. 영업활동에서 들어오는 현금이 부족해 차입금·보유 현금으로 운영 중이므로, 이익을 사외로 유출하기보다 회사에 유보하는 편이 안전합니다.`); }
   else if (warnSig.length) { verdict = "이월"; reasons.unshift(`${warnSig.join("·")}에서 주의 신호가 있어 이번에는 회사에 유보하는 편이 안전합니다.`); }
-  else if (cash < MIN) { verdict = "이월"; reasons.unshift("배당 지급일까지 나갈 법인세·큰 지출 등을 차감하면 배당에 쓸 현금이 남지 않습니다."); }
+  else if (cash < MIN) { verdict = "이월"; reasons.unshift("곧 나갈 금액과 배당 지급일까지 낼 법인세·큰 지출 등을 차감하면 배당에 쓸 현금이 남지 않습니다."); }
   else if (amount >= MIN) {
     verdict = "배당";
     const by = i.taxBest !== null && amount === i.taxBest ? `주주별 세율이 ${line}로 끝나는 선` : amount === Math.floor(cash / MIN) * MIN ? "배당에 쓸 수 있는 현금" : "배당 한도";

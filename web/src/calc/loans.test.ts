@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { installments, loanBooks, loanMoves, loanForecastRows, readLoanDue, readLoanState } from "./loans";
+import { installments, planPrincipal, loanBooks, loanMoves, loanForecastRows, readLoanDue, readLoanState } from "./loans";
 import type { JournalLine } from "./journal";
 import type { PlanItem } from "./cashflow";
 
@@ -119,5 +119,17 @@ describe("차입금: 규칙(기준월 − 2)과 계정 대체", () => {
     const noTrade = [L(`${y}0630`, "29300", "", 10_000_000, 0), L(`${y}0630`, "26400", "", 0, 10_000_000)];
     expect(loanMoves(noTrade).size).toBe(0);
     expect(loanMoves([L(`${y}0630`, "29300", "00679", 10_000_000, 0), L(`${y}0630`, "26400", "00679", 0, 10_000_000)]).size).toBe(2);
+  });
+});
+
+// PR 351 검토 지적: 은행에 낼 이자까지 원금 상환으로 보면 배당 판단에서 이자가 어디에서도 빠지지 않는다.
+describe("자금계획 지급 가운데 차입금 원금 몫", () => {
+  const v = (account: string, debit: number, credit: number) => ({ date: "20261210", voucher: "7", account, accountName: "", debit, credit, tradeCode: "9", tradeName: "", remark: "" }) as unknown as JournalLine;
+  it("원전표의 차입금 차변만 원금이다", () => {
+    expect(planPrincipal(30, [v("93100", 30, 0), v("25300", 0, 30)], "9")).toBe(0);                                          // 이자만
+    expect(planPrincipal(130, [v("26000", 100, 0), v("93100", 30, 0), v("25300", 0, 130)], "9")).toBe(100);                  // 원금 + 이자 한 줄
+    const two = [v("26000", 100, 0), v("93100", 30, 0), v("25300", 0, 100), v("25300", 0, 30)];
+    expect([planPrincipal(100, two, "9"), planPrincipal(30, two, "9")]).toEqual([100, 0]);                                   // 두 줄로 나눔
+    expect(planPrincipal(30, [], "9")).toBe(0);                                                                              // 원전표 모름: 출금에 그대로 남긴다
   });
 });

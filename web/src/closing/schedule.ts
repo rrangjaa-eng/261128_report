@@ -1,9 +1,10 @@
 // 법인세·법인지방소득세·중간예납 납부 일정(자금 예상 출금에 넣음). 예전 프로그램 corptax.carry_rows 와 같은 세 줄.
 // 12월 결산 중소기업: 기한은 rules.ts(corpTaxDue·corpLocalDue·interimDue), 중간예납 = 작년 총부담 − 원천징수의 6/12(rules.ts interimMin 미만이면 없음, 법인세법 63조).
-import { tradeKey } from "../calc/keys";
+import { planTaxKind, tradeKey, type PlanLink } from "../calc/keys";
 import { isCode } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
-import type { CashEvent } from "../calc/cashflow";
+import type { CashEvent, PlanItem } from "../calc/cashflow";
+import { daysBetween, monthOf } from "../calc/util";
 import type { TaxEstimate } from "./corptax";
 import type { PriorReturn } from "./credits";
 import { wonT, pctT } from "../calc/money";
@@ -55,6 +56,50 @@ export const interimLines = (year: number, lines: readonly JournalLine[]) => {
   const office = new Set(tax.filter((l) => l.date <= `${year}0930` && l.debit >= min).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   return tax.filter((l) => l.debit >= min || (l.date >= `${year}1001` && !!l.tradeCode && office.has(tradeKey(l.tradeCode))));
 };
+
+/**
+ * 자금 전망에 더할 법인세 일정: 같은 납부가 자금계획에 이미 있으면(원천세·부가세 taxPayments 와 같은 규칙: 같은 달·같은 세금) 계획 금액을 쓰고 일정은 뺀다.
+ * 법인세인지는 원전표 계정(planTaxKind)으로, 원전표를 모르면 세무서 지급이고 기한과 7일 안일 때만. 법인세(세무서)와 지방소득세(구청)는 납부처로 가른다:
+ * 장부로 아는 세무서(중간예납을 낸 거래처)가 있으면 그것만 쓴다. 없으면 법인세 기한 무렵 받는 거래처마다 받는 금액 합계가 법인세·지방소득세 일정 중 어느 금액에 가까운지로 본다
+ * (지방소득세도 법인세 기한에 일찍 낼 수 있어 날짜만으로는 못 가른다). 그래도 모르는 거래처는 기한만 본다.
+ * planIds = 법인세로 본 자금계획 줄(그 출금에 든 법인세를 셀 때 씀).
+ */
+export function corpTaxNotInPlan<T extends CashEvent>(events: readonly T[], plan: readonly PlanItem[], links: readonly PlanLink[], lines: JournalLine[]): { events: T[]; planIds: Set<string> } {
+  const outs = plan.filter((p) => p.direction === "out"), linkOf = new Map(links.map((l) => [l.planId, l]));
+  const kinds = new Map(outs.map((p) => [p.id, planTaxKind(linkOf.get(p.id)!, lines)]));
+  const corp = outs.filter((p) => kinds.get(p.id) === "corp");
+  const isLocal = (e: T) => e.id.startsWith("tax:corp:local:"), yearOf = (e: T) => +e.id.slice(-4);
+  const inTime = (p: PlanItem, due: string) => Math.abs(daysBetween(p.date, due)) <= 7 || monthOf(p.date) === monthOf(due);
+  const known = new Set([...new Set(lines.map((l) => +l.date.slice(0, 4)))].flatMap((y) => interimLines(y, lines)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+  /** 세무서인가(null = 모름). */
+  const atOffice = (p: PlanItem): boolean | null => {
+    const payee = tradeKey(p.tradeCode);
+    if (known.size) return known.has(payee);
+    if (!payee) return null;
+    for (const e of events) {
+      if (isLocal(e) || !corp.some((x) => tradeKey(x.tradeCode) === payee && inTime(x, e.date))) continue;
+      const local = events.find((x) => x.id === `tax:corp:local:${yearOf(e)}` && e.id.startsWith("tax:corp:final:"));
+      if (!local) return true;
+      const sum = corp.reduce((n, x) => tradeKey(x.tradeCode) === payee && (inTime(x, e.date) || inTime(x, local.date)) ? n + x.amount : n, 0);
+      const far = (amount: number) => Math.abs(Math.log(sum / amount));
+      return far(e.amount) <= far(local.amount);
+    }
+    return null;
+  };
+  const planIds = new Set(corp.map((p) => p.id));
+  const left = events.filter((e) => {
+    const local = isLocal(e);
+    const hits = outs.filter((p) => {
+      const kind = kinds.get(p.id), office = atOffice(p);
+      if (kind === null) return !local && office === true && Math.abs(daysBetween(p.date, e.date)) <= 7;
+      if (kind !== "corp" || office === local) return false;
+      return inTime(p, e.date) || (local && office === false && inTime(p, corpTaxDue(yearOf(e))));
+    });
+    for (const p of hits) planIds.add(p.id);
+    return !hits.length;
+  });
+  return { events: left, planIds };
+}
 
 export interface PaidTax {
   date: string; voucher: string; kind: "법인세" | "법인지방소득세" | "법인세 중간예납";

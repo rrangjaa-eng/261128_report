@@ -22,8 +22,11 @@ import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
 import { runwayOf } from "../closing/cashshare";
+import type { SoonCash } from "../closing/cashread";
+import { loansAt } from "../closing/creditloans";
+import { corpTaxNotInPlan } from "../closing/schedule";
 import { CARD_USED, cardUses, recurringOutflows } from "../calc/recurring";
-import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
+import { installments, planPrincipal, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { isTeam, teamGp, teamProfit } from "../calc/teamprofit";
 import { AP_LINES, inAny, inGroup } from "../calc/accounts";
@@ -298,7 +301,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   if (recurring.unkeyedPlan.length) missing.push(`거래처코드가 없는 자금계획 지급 ${cnt(recurring.unkeyedPlan.length)}건은 매달 나가는 고정 출금(거래처 없는 급여 등)과 이을 열쇠가 없어 둘 다 예상에 넣었습니다. 같은 돈이면 위하고 자금계획 줄에 거래처를 넣어 주세요`);
   // 법인세·지방소득세·중간예납(결산 칸 closing/schedule.ts 가 연말 어림으로 만든 것, 이미 낸 것 빼고).
   // 법인세 환급(받을 돈)은 받는 날을 몰라 넣지 않고 빠진 것으로 알린다(closing/schedule.ts).
-  const corpTaxEv = (opts.corpTax ?? []).filter((e) => e.date > asOf && e.direction !== "in");
+  // 자금계획에 이미 있는 법인세 납부는 일정에서 뺀다(전망에 두 번 넣지 않음). 이미 낸 계획 줄(planDone)은 견주지 않는다.
+  const planLinks = reuse("planLinks", () => linkPlanToJournal(plan.items, lines, prev.lines));
+  const bothYears = [...(prev.lines ?? []), ...lines];
+  const { events: corpTaxEv, planIds: corpPlanIds } = corpTaxNotInPlan((opts.corpTax ?? []).filter((e) => e.date > asOf && e.direction !== "in"), plan.items.filter((p) => !planDone.has(p.id)), planLinks, bothYears);
   for (const e of (opts.corpTax ?? []).filter((x) => x.date > asOf && x.direction === "in")) missing.push(`${e.label} ${wonT(e.amount)}은 받는 날을 몰라 자금 전망에 넣지 않았습니다`);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
   const lb = reuseOut("lb", () => loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
@@ -731,8 +737,29 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 점검 줄마다 바로 처리(사용자 2026-12-02): 확인함 이름, 고르기 후보, 장부 줄 묶음.
   const seenLabels: Record<string, string> = {};
   const planById = new Map(plan.items.map((p) => [p.id, p]));
-  const planLinks = reuse("planLinks", () => linkPlanToJournal(plan.items, lines, prev.lines));
-  const linesOfVoucher = groupByVoucher([...(prev.lines ?? []), ...lines]);
+  const linesOfVoucher = groupByVoucher(bothYears);
+  // 오늘 잔액과 곧 나갈 확실한 출금: 6개월 전망의 이번 달(나머지)·다음 달 출금 그대로. 기준일이 달 말일이면 이번 달 몫은 없다.
+  const soon: SoonCash | null = past || start.balance === null ? null : (() => {
+    const cur = monthOf(asOf), next = addMonths(cur, 1), nextEnd = endOfMonth(next);
+    const of = (m: string) => sixMonths.find((x) => x.month === isoM(m));
+    // 자금계획 줄이 전망에서 나가는 날: 예정일이 지난 줄은 전망이 옮겨 센 날(lateOut, 이번 금요일).
+    const lateOn = new Map(lateOut.events.map((e) => [e.planId, e.date])), outOn = (p: PlanItem) => lateOn.get(p.id) ?? p.date;
+    const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(outOn(p));
+    // 차입금 원금: 만기(자금계획에 이미 있으면 그 줄의 날짜로) · 장부 상환 패턴의 분할 상환 · 자금계획의 그 차입처 지급 가운데 원전표가 차입금 차변인 몫(이자는 빼지 않고 출금에 남긴다).
+    const linkOf = new Map(planLinks.map((l) => [l.planId, l]));
+    const originOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? linesOfVoucher.get(l.vouchers[0]!) ?? [] : []; };   // 금액까지 맞은 원전표만
+    const loanKeys = new Set(lb.loans.filter((b) => b.balance > 0).map((b) => b.key)), matched = new Set(mf.loanMatches.map((x) => x.planId));
+    const loans = [
+      ...mf.loanMatches.filter((x) => inSpan(x.planId === null ? x.due : outOn(planById.get(x.planId)!))).map((x) => ({ trade: x.trade, amount: x.amount, maturity: true })),
+      ...loanPay.flatMap((x) => x.events.filter((e) => inSpan(e.date)).map((e) => ({ trade: x.key, amount: e.amount, maturity: false }))),
+      ...plan.items.filter((p) => isPlanOut(p) && !matched.has(p.id) && loanKeys.has(tradeKey(p.tradeCode)))
+        .map((p) => ({ trade: tradeKey(p.tradeCode), amount: planPrincipal(p.amount, originOf(p.id), tradeKey(p.tradeCode)), maturity: false })).filter((x) => x.amount > 0),
+    ];
+    const corp = [...plan.items.filter((p) => isPlanOut(p) && corpPlanIds.has(p.id)), ...corpTaxEv.filter((e) => inSpan(e.date))];
+    const monthOut = of(cur)?.out ?? 0, sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
+    return { date: asOf, balance: start.balance, deposit: depositNow, monthOut, nextEnd, out: monthOut + (of(next)?.out ?? 0), loans, corpOut: sum(corp),
+      debts: loansAt(lb, asOf, +year).filter((l) => l.due).map((l) => ({ trade: l.trade, name: l.name || "차입처", due: l.due!, amount: l.balance })) };
+  })();
   // 자금계획에 없는 지급 요청의 짝 후보: 아직 아무 요청과도 안 이은 자금계획 지급 줄 중 거래처코드가 같은 것(금액은 달라도 보임, 고르는 것은 본인).
   const planPairs = planPairIndex(plan.items);
   const actualKeys = planActualKeys(plan.items, fx.seen);
@@ -1113,7 +1140,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
 
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash,   // null = 정하지 않음(사용자 카드 2026-12-17), 0 으로 바꾸지 않음
-    runway: past ? null : runwayOf(inp, today),
+    soon, runway: past ? null : runwayOf(inp, today, soon),
     payouts,
     plannedTransfers, banks,
     fourWeeks,

@@ -1,5 +1,6 @@
 // ReportModel 에서 화면이 바로 쓰는 숫자(합계·4주 잔액·수익률)를 만든다. 화면 표시용 작은 계산만.
-import type { FourWeeks, Payout, Project, ProfitPeriod, Won } from "./model";
+import type { FourWeeks, Payout, Project, ProfitPeriod, ReportModel, Won } from "./model";
+import { lowestMonth } from "../calc/lowestMonth";
 import { isoAddDays } from "../calc/util";
 import { BUDGET_CAT, budgetLeft, budgetOfParts } from "../calc/budget";
 import { marginPct, noProjectCost, profitRatio, projectMarginPct } from "../calc/profit";
@@ -202,4 +203,10 @@ export function payGroups<T extends { request: unknown; item?: string }>(pays: T
   const by = new Map<string, T[]>();
   for (const p of pays) if (!p.request && p.item) by.set(p.item, [...(by.get(p.item) ?? []), p]);
   return new Map([...by].filter(([, g]) => g.length >= 3));
+}
+
+/** 결산의 배당 판단·유동성이 쓰는 자금 전망: 예상 입출금까지 넣은 가장 낮은 달말 잔액, 오늘 잔액과 곧 나갈 금액. 사이트(main.ts)와 실제 자료 점검(selfaudit)이 함께 쓴다. */
+export function closingForecast(m: Pick<ReportModel, "sixMonths" | "soon"> | null | undefined) {
+  const low = lowestMonth(withExpected(m?.sixMonths ?? []), "endExp");
+  return { low: low ? { month: low.month, balance: low.endExp } : null, soon: m?.soon ?? null };
 }

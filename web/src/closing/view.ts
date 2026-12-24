@@ -368,7 +368,7 @@ ${creditCalcHtml(m)}
 <ul class="notes">${credits.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
 <h3 id="c-cq">조건 질문</h3><p class="meta">답할수록 「확인 필요」가 「해당」이나 「해당 없음」으로 정해집니다.</p>
 ${questionForm(credits.questions, taxQs, m.answeredQuestions) || `<p class="meta">더 물을 조건이 없습니다.</p>`}`)}
-${cpart("cash", renderCash(m.cash))}
+${cpart("cash", renderCash(m.cash, m.soon))}
 ${cpart("credit", more.creditHtml + more.surplusHtml + more.divHtml)}
 ${cpart("budget", more.budgetHtml + more.annualHtml)}
 </div></div></section>`;

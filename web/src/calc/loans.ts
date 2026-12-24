@@ -156,6 +156,17 @@ export function loanMoves(lines: readonly JournalLine[]): Set<JournalLine> {
   return out;
 }
 
+/**
+ * 자금계획 지급(amount) 가운데 차입금 원금 몫: 원전표(voucher)의 그 거래처 차입금 차변. 이자(931 등)는 원금이 아니다.
+ * 원금과 이자를 두 줄로 나눠 잡은 전표는 금액이 같은 차변 줄로 가린다. 원전표를 모르면 0(출금에 그대로 남긴다).
+ */
+export function planPrincipal(amount: number, voucher: readonly JournalLine[], trade: string): number {
+  const debits = voucher.filter((l) => l.debit > 0), loans = debits.filter((l) => isLoan(l.account) && tradeKey(l.tradeCode) === trade);
+  if (loans.some((l) => l.debit === amount)) return amount;
+  if (debits.some((l) => !loans.includes(l) && l.debit === amount)) return 0;
+  return Math.min(amount, loans.reduce((s, l) => s + l.debit, 0));
+}
+
 export interface Installment { key: string; name: string; amount: number; day: number; count: number; how: string; events: CashEvent[] }
 /**
  * 분할 상환 추정(장부의 상환 패턴): 마지막 세 번의 원금 상환이 이어진 세 달에 한 번씩 있고, 마지막 상환이 기준월 − 2 이후이면

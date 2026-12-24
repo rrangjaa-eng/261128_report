@@ -2,7 +2,7 @@
 // 순서: 한 줄 결론(건강 점검) → 까닭(세 가지 질문) → 회사 상태 판정 → 근거 표(현금흐름표·이익과 현금 맞추기·달별) → 이 표로 알 수 있는 것 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
 import { escapeHtmlValue as esc } from "../escape";
 import { ITEMS, REC, type CashStatement, type Section } from "./cashstmt";
-import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level } from "./cashread";
+import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level, type SoonCash } from "./cashread";
 import { toIso } from "../calc/util";
 import { cnt, signedWonT, wonT } from "../calc/money";
 
@@ -16,9 +16,9 @@ const ASK = [
   "「기타 자산·부채 증감」이 큰 경우 어떤 계정 때문인지",
 ];
 
-export function renderCash(cf: CashStatement | null): string {
+export function renderCash(cf: CashStatement | null, soon?: SoonCash | null): string {
   if (!cf) return `<h3 id="c-cash">현금흐름</h3><p class="meta">보류: 분개장이 없어 현금흐름표를 만들 수 없습니다.</p>`;
-  const P = cf.Y, h = health(cf), d = diagnose(cf), ins = insights(cf), imp = improve(cf);
+  const P = cf.Y, h = health(cf, soon), d = diagnose(cf), ins = insights(cf), imp = improve(cf);
   const span = `${cf.year}년 1월 1일~${day(cf.to)}`;
   const body = SEC.map(([s, title, sub]) => {
     const rows = ITEMS.filter(([k, sec]) => sec === s && P.cash[k] !== 0)

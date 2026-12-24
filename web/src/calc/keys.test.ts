@@ -152,7 +152,7 @@ describe("planTaxKind: 분기 부가세 정리 전표(255 차변 / 135 대변 / 
       jl("20261011", "32", "26100", 0, 4_000, "61"), jl("20261011", "32", "99800", 4_000, 0, "")];
     const p = (id: string, amount: number, code: string): PlanKeyRow => ({ id, direction: "out", amount, tradeCode: code, remark: rmk(code.padStart(10, "0"), id === "v" ? "20261010" : "20261011") });
     const r = linkPlanToJournal([p("v", 3_000, "60"), p("c", 4_000, "61")], lines);
-    expect(r.map((x) => planTaxKind(x, lines))).toEqual(["vat", null]);   // 법인세 등은 세금 종류를 모름 → null
+    expect(r.map((x) => planTaxKind(x, lines))).toEqual(["vat", "corp"]);   // 998 법인세 차변이면 법인세·지방소득세
     expect(planTaxKind(r[0]!)).toBe(null);   // 분개장을 안 주면 판단 안 함
   });
 });

@@ -92,6 +92,25 @@ describe("현금흐름 풀이", () => {
     expect(h.rows[0]!.level).toBe("ok");
     expect(h.verdict).toMatch(/양호합니다|현금 회수가|주의가 필요/);
   });
+  // 2026-12-24 전수 조사 원인 3: 끝난 달 말 잔액이 아니라 오늘 잔액에서 이달 말까지 나갈 금액을 뺀 값 ÷ 최근 3개월 평균 지출.
+  it("현금 보유 개월 수: 오늘 잔액을 주면 이달 남은 확실한 출금을 뺀 값으로", () => {
+    const soon = { date: "20260410", balance: cf.spendMonthly * 4, deposit: 0, monthOut: cf.spendMonthly * 3, nextEnd: "20260531", out: cf.spendMonthly * 5, loans: [], corpOut: 0, debts: [] };
+    const h = health(cf, soon);
+    expect(h.runway).toBe(1);
+    expect(h.rows[2]!.level).toBe("warn");
+    expect(h.rows[2]!.a).toContain("2026-04-10");
+    expect(health(cf).runway).toBe(cf.end / cf.spendMonthly);   // 지난 해처럼 오늘 잔액이 없으면 표의 기말 잔액 그대로
+    expect(health(cf).rows[2]!.a).toContain("2026-03-31");
+    expect(renderCash(cf, soon)).toContain(h.rows[2]!.a);
+  });
+  it("올해인데 오늘 잔액을 모르면(null) 옛 달 말 잔액으로 세지 않고 보류", () => {
+    const h = health(cf, null);
+    expect(h.runway).toBeNull();
+    expect(h.rows[2]).toMatchObject({ level: "info" });
+    expect(h.rows[2]!.a).toContain("보류");
+    expect(h.verdict).not.toContain("현금 회수가");
+    expect(renderCash(cf, null)).toContain("보류");
+  });
   it("세 칸 부호로 상태를 판정한다", () => {
     const d = diagnose(cf);
     expect(d.signs).toEqual(["+", "-", "+"]);

@@ -5,6 +5,7 @@
 import { lowestMonth } from "../calc/lowestMonth";
 import { ITEMS, type CashKey, type CashStatement } from "./cashstmt";
 import { cnt, pctT, signedWonT, wonT } from "../calc/money";
+import { toIso } from "../calc/util";
 
 export type Level = "ok" | "warn" | "info";
 const BIG = 10_000_000;
@@ -12,21 +13,38 @@ const label = (k: CashKey) => ITEMS.find(([x]) => x === k)![2];
 
 export interface HealthRow { q: string; a: string; level: Level }
 export interface Health { verdict: string; level: Level; rows: HealthRow[]; runway: number | null }
-/** 재무 건전성 점검: 수익성(세전이익) · 현금 창출(영업활동 현금흐름) · 유동성(현금 보유 개월 수). */
-export function health(cf: CashStatement): Health {
+/** 오늘 장부 잔액과 곧 나갈 확실한 출금(자금 전망의 달마다 출금 그대로, 어림·들어올 금액은 넣지 않음). 본인 확인표가 한 번 셈하고(report/fromCalc.ts) 현금 보유 개월 수와 배당 판단이 함께 쓴다. */
+export interface SoonCash {
+  /** 장부 기준일(YYYYMMDD)과 그날 예금 잔액. 정기예금·적금은 모르면 null. */
+  date: string; balance: number; deposit: number | null;
+  /** 기준일 다음 날부터 그달 말까지. */
+  monthOut: number;
+  /** 기준일 다음 날부터 다음 달 말(nextEnd)까지. loans 는 그 안에 든 차입금 원금 상환(차입처마다, maturity = 만기 전액·아니면 분할 상환), corpOut 은 그 안에 든 법인세(지방소득세 포함). */
+  nextEnd: string; out: number; loans: { trade: string; amount: number; maturity: boolean }[]; corpOut: number;
+  /** 기준일의 차입금 잔액과 만기(만기를 아는 것만). 배당 판단은 어느 해 결산을 보든 이 잔액을 오늘 현금과 짝지어 쓴다. */
+  debts: { trade: string; name: string; due: string; amount: number }[];
+}
+/** 재무 건전성 점검: 수익성(세전이익) · 현금 창출(영업활동 현금흐름) · 유동성(현금 보유 개월 수).
+ *  유동성은 오늘 잔액에서 이달 말까지 나갈 금액을 뺀 값으로 센다(급여일 전 잔액은 크게 보임). soon 을 주지 않으면(지난 해를 볼 때) 표의 기말 잔액, null 이면(올해인데 오늘 잔액을 아직 모름) 옛 잔액으로 세지 않고 보류. */
+export function health(cf: CashStatement, soon?: SoonCash | null): Health {
   const P = cf.Y, r = P.rec, rows: HealthRow[] = [];
   rows.push(r.profit > 0 ? { q: "수익성 (세전이익)", a: `흑자 — 세전이익 ${wonT(r.profit)}`, level: "ok" } : { q: "수익성 (세전이익)", a: `적자 — 세전손실 ${wonT(r.profit)}`, level: "warn" });
   if (P.op > 0 && P.op >= r.profit * 0.8) rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `양호 — 영업활동 현금흐름 ${wonT(P.op)}`, level: "ok" });
   else rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `미흡 — 영업활동 현금흐름 ${wonT(P.op)} (매출채권 ${r.ar < 0 ? wonT(-r.ar) : "0원"} 증가)`, level: r.profit <= 0 ? "warn" : "info" });
-  const runway = cf.spendMonthly > 0 ? cf.end / cf.spendMonthly : null;
+  const cash = soon ? soon.balance - soon.monthOut : cf.end, deposit = soon?.deposit ?? cf.deposit;
+  const cashText = soon
+    ? `현금 잔액 ${wonT(soon.balance)}(${toIso(soon.date)})${soon.monthOut ? ` − 이달 말까지 나갈 확실한 출금 ${wonT(soon.monthOut)} = ${wonT(cash)}` : ""}`
+    : `현금 잔액 ${wonT(cash)}(${toIso(cf.to)})`;
+  const runway = soon !== null && cf.spendMonthly > 0 ? cash / cf.spendMonthly : null;
   if (runway !== null) {
     // 정기예금·적금은 현금 잔액에 없지만 회사 자산이라, 더하면 넉넉할 때는 「주의」 대신 「참고」로 낮춘다.
-    const withDep = (cf.end + Math.max(cf.deposit, 0)) / cf.spendMonthly;
+    const withDep = (cash + Math.max(deposit, 0)) / cf.spendMonthly;
     const level: Level = runway >= 3 ? "ok" : runway >= 1.5 || withDep >= 3 ? "info" : "warn";
-    rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${wonT(cf.end)} ÷ 최근 ${cnt(cf.spendMonths)}개월 평균 영업활동 지출(월 ${wonT(cf.spendMonthly)}) = ${cnt(runway, 1)}개월분${cf.deposit > 0 ? `. 정기예금·적금 ${wonT(cf.deposit)}을 포함하면 ${cnt(withDep, 1)}개월분` : ""}`, level });
-  } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${wonT(cf.end)}`, level: "info" });
+    rows.push({ q: "유동성 (현금 보유 개월 수)", a: `${cashText} ÷ 최근 ${cnt(cf.spendMonths)}개월 평균 영업활동 지출(월 ${wonT(cf.spendMonthly)}) = ${cnt(runway, 1)}개월분${deposit > 0 ? `. 정기예금·적금 ${wonT(deposit)}을 포함하면 ${cnt(withDep, 1)}개월분` : ""}`, level });
+  } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: soon === null ? "보류: 오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 현황의 6개월 자금 전망이 계산되면 판단합니다." : cashText, level: "info" });
   const warn = rows.filter((x) => x.level === "warn");
   if (!warn.length && rows.every((x) => x.level === "ok")) return { verdict: "양호합니다 — 흑자이고, 영업활동 현금흐름이 이익을 뒷받침하며, 현금 보유도 충분합니다.", level: "ok", rows, runway };
+  if (!warn.length && soon === null) return { verdict: "수익성과 현금 창출에는 경고 신호가 없습니다 — 유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다.", level: "info", rows, runway };
   if (!warn.length) return { verdict: "흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.", level: "info", rows, runway };
   return { verdict: `주의가 필요합니다 — ${warn.map((x) => x.q.split(" (")[0]).join(" · ")}에서 경고 신호가 있습니다.`, level: "warn", rows, runway };
 }
@@ -125,6 +143,6 @@ export const GLOSSARY: [string, string][] = [
   ["매출채권 (미수금)", "세금계산서를 발행했거나 행사를 끝냈지만 아직 회수하지 못한 대금."],
   ["미지급금·미지급비용", "비용은 발생했지만 아직 지급하지 않은 금액. 협력업체 대금, 카드 대금, 익월 지급할 급여 등."],
   ["선급금", "행사 전에 협력업체에 먼저 지급한 계약금. 행사가 끝나면 비용으로 대체됩니다."],
-  ["현금 보유 개월 수", "현금 잔액 ÷ 월평균 영업활동 지출. 수입이 전혀 없을 때 지금 잔액으로 운영할 수 있는 기간입니다."],
+  ["현금 보유 개월 수", "현금 잔액에서 이달 말까지 나갈 금액을 뺀 값 ÷ 월평균 영업활동 지출. 수입이 전혀 없을 때 그 잔액으로 운영할 수 있는 기간입니다."],
   ["가수금", "입금되었으나 계정이 확정되지 않은 금액. 이 회사에서는 대표이사가 회사에 일시 입금한 자금입니다."],
 ];

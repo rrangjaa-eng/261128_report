@@ -94,7 +94,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     fig("for-cash", "fw-in", "4주 입금 예정액", eok(fin), "자금계획 날짜 · 예상 제외"),
     fig("for-cash", "fw-out", "4주 출금 예정액", eok(fout), "급여·카드 포함 · 예상 제외"),
     fig("for-cash", "fw-low", "4주 최저 잔액(확정)", eok(pj.low.balance), day(pj.low.date), lowCls),
-    ...(rw ? [fig("for-cash", "runway", "현금 보유 개월 수", `${cnt(rw.months, 1)}개월분`, `${+rw.to.slice(4, 6)}월 말 잔액 ÷ 월평균 영업활동 지출`, rw.level === "warn" ? " is-warn" : "")] : []),
+    ...(rw ? [fig("for-cash", "runway", "현금 보유 개월 수", `${cnt(rw.months, 1)}개월분`, "이달 남은 출금 뺀 잔액 ÷ 월평균 지출", rw.level === "warn" ? " is-warn" : "")] : []),
   ].join("")}</dl>`;
 
   const t: string[] = [];
@@ -109,7 +109,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   t.push(proofTemplate("fw-out", "4주 출금 예정액", "위하고 자금계획에 날짜가 잡힌 출금과 이번 금요일 출금(체크한 것)을 주마다 더했습니다. 예상(추정) 출금은 반영하지 않았습니다.",
     pj.weeks.map((w) => [`${md(w.from)} ~ ${md(w.to)}`, `${wonT(w.out)}${w.expOut ? `<span class="sub">예상 ${signedWonT(-w.expOut)}</span>` : ""}`] as Pair).concat([["합", `<b>${wonT(fout)}</b>`]]), "위하고 자금계획 · 이번 금요일 출금 체크"));
   // 새로 계산하지 않는다: 결산·세금 현금흐름표의 유동성 줄(closing/cashshare.ts)을 그대로 옮긴다.
-  if (rw) t.push(proofTemplate("runway", "현금 보유 개월 수", `${esc(rw.basis)}.<br>${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월 말 기준입니다. 결산·세금 › 현금흐름표(올해)의 재무 건전성 점검과 같은 계산을 함께 씁니다. 3개월분 이상이면 양호, 1.5개월분보다 적으면 주의로 봅니다(정기예금·적금을 포함해 3개월분 이상이면 참고).`,
+  if (rw) t.push(proofTemplate("runway", "현금 보유 개월 수", `${esc(rw.basis)}.<br>월평균 지출은 ${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월까지 기준입니다. 결산·세금 › 현금흐름표(올해)의 재무 건전성 점검과 같은 계산을 함께 씁니다. 3개월분 이상이면 양호, 1.5개월분보다 적으면 주의로 봅니다(정기예금·적금을 포함해 3개월분 이상이면 참고).`,
     [], "분개장 · 거래처별초기이월"));
   const added = m.unplannedRequests.filter((q) => st.added.has(q.id));
   t.push(proofTemplate("pay", "이번 주 지급 예정액", `${day(m.fourWeeks.payDate)}에 집행할 출금입니다. 위하고 자금계획의 금요일 출금 중 체크한 것, 자금 현황에서 직접 넣은 그날 출금, 자금계획에 없는 지급 요청 중 더한 것만 계산합니다. 대표 승인까지 완료된 요청은 이미 나간 것이라 반영하지 않습니다.`,

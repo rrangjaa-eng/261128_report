@@ -143,13 +143,13 @@ export function latePlanOutflows(plan: PlanItem[], asOf: string, done: Set<strin
   return {
     paid: late.filter((p) => done.has(p.id)).map((p) => p.id),
     events: late.filter((p) => !done.has(p.id) && p.date !== today).map((p) => ({
-      id: `late:${p.id}`, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date, cat: "예정일 지난 자금계획",
+      id: `late:${p.id}`, planId: p.id, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date, cat: "예정일 지난 자금계획",
       how: `자금계획 지급 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있고, 장부에서 이미 지급한 것으로 확인되지 않음. 금액은 자금계획 그대로, 날짜는 이번 주 금요일.`,
     })),
   };
 }
 
-export interface ExpectedOut extends CashEvent { lateFrom: string }
+export interface ExpectedOut extends CashEvent { lateFrom: string; planId: string }
 /** client: 보일 거래처(없으면 자금항목). 보고는 label 글을 잘라 쓰지 않고 이 칸을 쓴다(땜빵 조사 묶음 2). */
 export interface ExpectedIn extends CashEvent { lateFrom?: string; client?: string }
 export interface InflowMismatch { tradeCode: string; tradeName: string; open: number[]; plan: { planId: string; date: string; amount: number }[] }
