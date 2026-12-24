@@ -33,7 +33,7 @@ export function prevPayFriday(payDate: string): string {
 
 /**
  * 자금계획 줄이 장부에서 이미 끝났는지(지급·입금됨), 코드와 잔액으로만 확인한다.
- * 비고의 원전표(거래처코드·일자·금액)로 장부의 외상매입금·미지급금(지급) 또는 외상매출금(입금) 줄을 하나로 찾은 줄만 본다.
+ * 비고의 원전표(거래처코드·일자·금액)로 장부의 외상매입금·미지급금(지급) 또는 외상매출금(입금) 줄을 찾은 줄만 본다.
  * 그 거래처의 장부일 잔액(초기이월 + 분개장)을 같은 거래처 자금계획 줄에 예정일이 늦은 것부터 채워 보고, 잔액이 모자라 못 채운 줄을 끝난 것으로 본다
  * (장부에 줄 돈·받을 돈이 그만큼 남아 있지 않으므로). 초기이월이 없거나 원전표를 못 찾은 줄은 판단하지 않는다(끝나지 않은 것으로 둠).
  */
@@ -47,29 +47,29 @@ export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<
   const { lines, openingRows, prevLines } = book;
   const done = new Set<string>();
   if (!openingRows) return done;
+  const pay = payables(lines, openingRows, asOf);
   const bal = {
-    out: new Map(payables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
+    out: new Map(pay.trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
     in: new Map(receivables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
   };
   const ok: Record<"in" | "out", readonly CodeSet[]> = { out: TRADE_PAYABLES, in: ["receivable"] };
-  // 자금계획을 받은 뒤 새로 난 매입·매출은 그 계획에 없는 몫이라 잔액에서 뺀다(두면 새 매입이 이미 낸 줄의 잔액인 것처럼 보임, 2026-12-24).
-  // 전표·거래처마다 순액으로 본다(외상매입금↔미지급금으로 옮긴 전표는 새 매입이 아님). 새 매입을 같은 금액으로 바로 냈으면 둘 다 없던 것으로 둔다.
+  // 자금계획을 받은 뒤 장부에 들어온 지급·입금 금액. 한 전표에서 여러 건을 따로 냈으면 건별로 보고,
+  // 새로 생긴 줄이 같은 전표·거래처에 함께 있으면 순액으로 본다(외상매입금↔미지급금으로 옮긴 전표는 지급이 아님).
+  // 그 뒤 새 매입·매출을 같은 금액으로 바로 끝낸 것은 옛 계획 줄을 끝낸 것이 아니라서 뺀다(2026-12-24).
   const since = planBehind(book), paidExact = new Map<string, number[]>();
   if (since) {
-    const nets = new Map<string, { g: string; date: string; net: number }>();
+    const nets = new Map<string, { g: string; date: string; vals: number[] }>();
     for (const l of lines) {
       if (l.date <= since || l.date > asOf) continue;
       const dir = inAny(l.account, TRADE_PAYABLES) ? "out" : inAny(l.account, ok.in) ? "in" : null, t = tradeKey(l.tradeCode);
-      if (!dir || !t || !bal[dir].has(t)) continue;
-      const g = `${dir}|${t}`, k = `${voucherKey(l)}|${g}`, x = nets.get(k) ?? nets.set(k, { g, date: l.date, net: 0 }).get(k)!;
-      x.net += dir === "out" ? l.credit - l.debit : l.debit - l.credit;
+      if (!dir || !t) continue;
+      const g = `${dir}|${t}`, k = `${voucherKey(l)}|${g}`, x = nets.get(k) ?? nets.set(k, { g, date: l.date, vals: [] }).get(k)!;
+      x.vals.push(dir === "out" ? l.credit - l.debit : l.debit - l.credit);
     }
-    const all = [...nets.values()].sort((a, b) => a.date.localeCompare(b.date)), used = new Set<object>();
+    const all = [...nets.values()].flatMap(({ g, date, vals }) => (vals.every((v) => v <= 0) ? vals : [vals.reduce((a, v) => a + v, 0)]).map((net) => ({ g, date, net }))).sort((a, b) => a.date.localeCompare(b.date)), used = new Set<object>();
     for (const x of all) if (x.net > 0) {
       const pay = all.find((p) => !used.has(p) && p.g === x.g && p.net === -x.net && p.date >= x.date);
-      if (pay) { used.add(pay); continue; }
-      const [dir, t] = x.g.split("|") as ["in" | "out", string];
-      bal[dir].set(t, bal[dir].get(t)! - x.net);
+      if (pay) used.add(pay);
     }
     for (const p of all) if (p.net < 0 && !used.has(p)) (paidExact.get(p.g) ?? paidExact.set(p.g, []).get(p.g)!).push(-p.net);
   }
@@ -77,19 +77,35 @@ export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<
   const groups = new Map<string, PlanItem[]>();
   plan.forEach((p, i) => {
     const k = links[i]!, t = tradeKey(p.tradeCode);
-    if (k.status !== "하나" || !k.account || !inAny(k.account, ok[p.direction]) || !t) return;
+    // 같은 키 원전표가 「여럿」이어도 거래처·금액·계정이 같아 어느 것이든 결과가 같다.
+    if ((k.status !== "하나" && k.status !== "여럿") || !k.account || !inAny(k.account, ok[p.direction]) || !t) return;
     const g = `${p.direction}|${t}`;
     (groups.get(g) ?? groups.set(g, []).get(g)!).push(p);
   });
   for (const [g, ps] of groups) {
     const [dir, t] = g.split("|") as ["in" | "out", string];
+    // 계획을 받은 뒤 그 금액을 그대로 낸 전표가 있는 줄은 끝난 것(예정일이 이른 줄부터). 새 매입이 남아 잔액이 커 보여도 상관없다.
+    const byDate = [...ps].sort((a, b) => a.date.localeCompare(b.date)), exact = paidExact.get(g) ?? [];
+    for (const p of byDate) {
+      const i = exact.indexOf(p.amount);
+      if (i >= 0) { exact.splice(i, 1); done.add(p.id); }
+    }
+    // 여러 줄을 한 번에 냈으면(실제로 흔함) 예정일 하루치 합, 또는 이어진 예정일 여러 날의 합이 그 금액과 꼭 같을 때 그 줄들이 끝난 것.
+    for (const v of exact) {
+      const open = byDate.filter((p) => !done.has(p.id)), days = [...new Set(open.map((p) => p.date))];
+      const sumOf = (a: number, b: number) => open.filter((p) => p.date >= days[a]! && p.date <= days[b]!);
+      search: for (let n = 0; n < days.length; n++) for (let a = 0; a + n < days.length; a++) {
+        const run = sumOf(a, a + n);
+        if (run.reduce((s, p) => s + p.amount, 0) === v) { for (const p of run) done.add(p.id); break search; }
+      }
+    }
     let left = bal[dir].get(t) ?? 0;
-    for (const p of [...ps].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))) {
+    if (left < 0 && pay.unknownOpening) continue;   // 초기이월 중 거래처를 모르는 몫이 있어 이 거래처 잔액을 모른다(미지급만 음수가 나온다)
+    for (const p of byDate.reverse()) {
+      if (done.has(p.id)) continue;
       if (left + 1e-6 >= p.amount) { left -= p.amount; continue; }
-      // 앞날 줄은 확실할 때만 끝난 것으로 본다: 잔액이 하나도 없거나 그 금액을 그대로 낸 전표가 있을 때. 일부만 낸 줄은 남긴다(나갈 금액을 작게 보이지 않게).
-      const exact = paidExact.get(g)?.indexOf(p.amount) ?? -1;
-      if (exact >= 0) paidExact.get(g)!.splice(exact, 1);
-      else if (p.date > asOf && left > 0) continue;
+      // 앞날 줄은 확실할 때만 끝난 것으로 본다. 일부만 냈거나 애매하면 남긴다(나갈 금액을 작게 보이지 않게).
+      if (p.date > asOf && left > 0) continue;
       done.add(p.id);
     }
   }
