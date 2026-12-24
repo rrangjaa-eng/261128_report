@@ -37,7 +37,7 @@ main { max-width: none; margin: 0; }
 .seg { margin: 8px 0 0; }
 .seg-btn { background: var(--paper); }
 .seg-btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.report-doc, .kdoc { background: var(--paper); }
+.kdoc { background: var(--paper); }
 input, select, textarea { background-color: var(--paper); }
 .closing-form.year { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; padding: 2px 0; background: none; border: 0; border-radius: 0; }
 .closing-form.year .q { display: flex; align-items: center; gap: 8px; margin: 0; }
@@ -58,7 +58,7 @@ input, select, textarea { background-color: var(--paper); }
 .paper-meta { padding: 0 0 6px; font-size: 13px; border-bottom: 1px solid var(--rule); }
 .fig, .fig:first-child { padding: 7px 14px; }
 @media (max-width: 860px) {
-  .paper-meta, .fig dt small { display: none; }
+  .paper-meta { display: none; }
   .paper-head h1 { font-size: 19px; }
   .figs { grid-template-columns: 1fr 1fr; }
   .fig, .fig:first-child, .fig > a { display: block; padding: 5px 8px; }

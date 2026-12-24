@@ -68,7 +68,6 @@
   .ft-stack td[data-l]::before { content: attr(data-l); display: block; color: var(--muted); font-size: 11px; }
   .ft-stack td[data-l] .sub { display: block; }
   .ft-stack .c-name, .ft-stack .todo-text, .ft-stack .check-note, .ft-stack tr.check > .check-title { grid-column: 1 / -1; }
-  .ft-stack .c-name { grid-column: 1 / -1; }
   .ft-stack .c-code { grid-column: 1 / 3; grid-row: 1; }
   .ft-stack .c-ev, .ft-stack .c-go, .ft-stack tr.check > .c-cnt { grid-column: 3; grid-row: 1; text-align: right; }
   .ft-stack .c-tag { grid-column: 1; grid-row: 1; }

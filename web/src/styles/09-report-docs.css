@@ -11,7 +11,7 @@
 /* 보고 요약: 굵은 테두리 상자. 판단 한 마디(굵게) → 까닭(작게) */
 .gist-box > h2::before { font-weight: 400; }
 .gist-box .gist-line { font-weight: 600; }
-.gist-box .grid td.q, .gist-box .grid th.q { width: 26%; }
+.gist-box .grid th.q { width: 26%; }
 .gist-box .grid td.a .why { line-height: 1.5; }
 .gist-box .grid td.n { vertical-align: top; }
 .gist-box .grid td.q { vertical-align: top; }
