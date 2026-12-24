@@ -47,6 +47,12 @@ describe("세금 납부(결산·세금)", () => {
     expect(m.soon.rows.map((d) => d.date)).toEqual(["20261210"]);
     expect(m.vatNow).toEqual({ period: "2026년 4분기", accrued: 500_000, due: "20270125" });
   });
+  // 2026-12-24: 자금계획 줄에는 일만 있고 계획월은 조각 열쇠에 있는데, 이 화면만 계획월 없이 읽어 한 줄도 못 봤다.
+  it("자금계획에 이미 있는 세금은 「자금계획에 있음」으로, 계획 금액을 보인다(대표 보고와 같은 자금계획 읽기)", () => {
+    const plan = { label: "자금계획 상세", parts: { "gisu=2&date=202701&cd_fitem=601": { at: "2026-11-30T00:00:00Z", rows: [{ da_fplan: "11", yn_inout: "지급", cd_trade: "N1", nm_trade: "공단", mn_fplan: "250", rmk_fplan: "" }] as never } } };
+    const x = buildTaxes({ ...caps, wehago_plan_detail: plan }, "20261130")!;
+    expect(x.due.filter((d) => d.date === "20270111").map((d) => [d.label, d.amount, d.state])).toEqual([["공단 2026년 12월분", 250, "자금계획에 있음"]]);
+  });
   it("지난 분기 부가세: 계산값(10원 미만 버림)과 실제 납부 전표를 견준다", () => {
     expect(m.vat).toEqual([{ period: "2026년 3분기", due: "20261026", calc: 700_000, paid: 700_000, paidDate: "20261023", state: "맞음" }]);   // 10/25 일요일 → 10/26
     const off = buildTaxes({ wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: rows.map((r) => (r.no_acct === "3" ? { ...r, mn_bungae1: r.mn_bungae1 ? 701_300 : 0, mn_bungae2: r.mn_bungae2 ? 701_300 : 0 } : r)) as never } } } }, "20261130")!;

@@ -1,7 +1,7 @@
 // 금요일 출금(자금계획 지급 줄) 중 본인이 체크한 것 → 신한 대량이체 파일 줄.
 // 거래처코드(cd_trade ↔ 계좌 목록 거래처코드, tradeKey)로만 잇는다. 이름으로 맞추지 않는다.
 // 못 넣는 줄은 짐작해 넣지 않고 이유와 함께 따로 돌려준다(돈이 엉뚱한 데로 가지 않게).
-import { planFromParts } from "../calc/parts";
+import { planItemsOf } from "../calc/parts";
 import { tradeKey } from "../calc/keys";
 import { payoutKeys } from "../payouts/keys";
 import type { RawRow } from "../calc/journal";
@@ -28,7 +28,7 @@ export interface TransferPick {
 export function payoutsOn(parts: Record<string, { rows: RawRow[]; at?: string }>, payDate: string): { picks: TransferPick[]; unreadable: number } {
   const picks: TransferPick[] = [];
   // 같은 줄이 다른 조각에 또 있으면 한 번만(두 번 이체하지 않게, calc/parts.ts).
-  const { items, unreadable } = planFromParts(Object.entries(parts).map(([key, p]) => ({ key, at: p.at ?? "", rows: p.rows })));
+  const { items, unreadable } = planItemsOf(parts);
   const outs = items.filter(p => p.direction === "out" && p.date === payDate);
   const keys = payoutKeys(outs);
   for (const [i, p] of outs.entries()) {

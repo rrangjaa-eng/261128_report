@@ -10,7 +10,7 @@ import { normalizeJournal } from "./calc/journal";
 import { voucherKey } from "./calc/keys";
 import { payDue, payDueText } from "./calc/payreq";
 import { str } from "./calc/str";
-import { planFromParts, paymentKey } from "./calc/parts";
+import { planItems, paymentKey } from "./calc/parts";
 import { withPlanDirection } from "./calc/plandir";
 import { dropTotalRows } from "./calc/listgaps";
 import { amt, cnt, parseLooseAmount } from "./calc/money";
@@ -95,10 +95,8 @@ function journalDiff(b: Captures, a: Captures): JournalDiff {
 // ---- 자금계획 상세 ----
 interface PI { date: string; amount: number; label: string }
 function planGroups(c: Captures): Map<string, PI[]> {
-  const cc = withPlanDirection(c);
-  const parts = partsOf(cc, "wehago_plan_detail").map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[] }));
   const m = new Map<string, PI[]>();
-  for (const it of planFromParts(parts).items) {
+  for (const it of planItems(withPlanDirection(c)).items) {
     const k = [it.direction, it.tradeCode, it.itemCode].join("\u0000");
     const arr = m.get(k) ?? [];
     arr.push({ date: it.date, amount: it.amount, label: it.label });

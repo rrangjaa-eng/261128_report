@@ -74,6 +74,16 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const small = ["08", "09", "10"].flatMap((m) => [L(`2026${m}03`, "z", "81400", 50_000, 0, "", "", "통신비"), L(`2026${m}03`, "z", "10300", 0, 50_000)]);
     expect(recurringOutflows(small, [], "20261110", "20261231").items).toEqual([]);
   });
+  // 2026-12-24 전수 조사: 월초엔 지난달 출금 전표가 덜 들어와(실제 3/1~3/2) 급여 등이 「매달 나가는 돈」에서 통째로 빠졌다.
+  it("지난달 출금 전표가 평소의 절반도 안 들어왔으면 그 앞 석 달로 본다. 절반 넘게 들어왔으면 지난달까지", () => {
+    const at = (nov: JournalLine[]) => recurringOutflows([...lines, ...nov], [], "20261202", "20261231");
+    const N = month("11"), some = N.filter((l) => l.voucher === "r");
+    const w = at(some);
+    expect(w.items.find((i) => i.key.startsWith("sga:801"))?.paid.map((p) => p.month)).toEqual(["202608", "202609", "202610"]);
+    expect(w.events.find((e) => e.id.startsWith("rec:sga:801"))).toMatchObject({ date: "20261225", amount: 900_000 });
+    const most = at(N.filter((l) => l.voucher !== "l" && l.voucher !== "x"));
+    expect(most.items.find((i) => i.key.startsWith("sga:801"))!.paid.map((p) => p.month)).toEqual(["202609", "202610", "202611"]);
+  });
   it("달 마지막 날 기준이면 그달까지가 앞 석 달, 다음 달부터 넣음. 1월엔 작년 분개장으로 앞 석 달을 채움", () => {
     const q = recurringOutflows(lines, [], "20261031", "20261231");
     expect(q.events.filter((e) => e.id.startsWith("rec:sga:801:")).map((e) => e.date)).toEqual(["20261125", "20261225"]);
@@ -134,7 +144,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     expect(q.items.map((i) => i.key)).toContain("card:가상카드");
     expect(q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 450_000]);
   });
-  describe("위하고 카드 목록이 있으면 카드사별 '끝난 달 + 그 앞 달 카드 목록 사용(전표상태 1·2·4·5) − 끝난 달 1일부터 낸 돈'", () => {
+  describe("위하고 카드 목록이 있으면 카드사별 '끝난 달 사용 + 그 앞 달 사용 중 그 달 안에 안 낸 것(전표상태 1·2·4·5) − 끝난 달 1일부터 낸 돈'", () => {
     // 7~10월 말 카드 사용 400,000(판관비 300,000 + 원가 100,000)은 장부 반영(2). 다음 달 15일에 400,000씩 냄(7/15 는 6월 몫, 목록 앞이라 안 셈).
     const C = (d: string, st: number, amt: number, trade = "K1", dr = "81100") => ({ da_sbook: d, ty_jungstat: st, mn_total: amt, cd_ctrade: trade, cd_acctit_cha: dr, cd_acctit_dae: "26200" });
     const booked = ["07", "08", "09", "10"].flatMap((m) => [C(`2026${m}28`, 2, 300_000), C(`2026${m}28`, 2, 100_000, "K1", "45100")]);
@@ -185,6 +195,28 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
       const old = [C("20260315", 2, 8_000_000)]; // 3월 사용, 장부엔 결제 없음
       const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, ...old], CARD_USED, "20261130"));
       expect(ev(q)).toEqual([["20261215", 600_000]]);
+    });
+    // 2026-12-24 전수 조사: 앞 달 안에 이미 낸 금액(바로 결제)이 많은 카드에서 다음 결제가 그만큼 부풀었다.
+    const gross = (ls: JournalLine[], more: ReturnType<typeof C>[] = []) => recurringOutflows(ls, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, ...more], CARD_USED, "20261130")).items.find((i) => i.key === "card:가상카드")!.cardGross;
+    it("앞 달 사용을 그 달 안에 이미 낸 금액은 다음 결제에 다시 넣지 않는다", () => {
+      expect(gross([...lines, ...pay("20261030", "same", 300_000), ...pay("20261115", "p11", 100_000)])).toBe(800_000);   // 10월 사용 40만 중 30만을 10/30 에, 나머지를 11/15 에 냄 → 11월 사용 80만만 남음
+    });
+    // 밀린 대금을 나중에 낸 것을 「미리 냄」으로 보면 다음 결제가 그만큼 작아진다(검토 지적).
+    it("밀렸던 앞 몫을 나중에 함께 낸 금액은 미리 낸 것이 아니다", () => {
+      const none = lines.filter((l) => l.voucher !== "p");
+      const late = [...none, ...pay("20260815", "a8", 400_000), ...pay("20260915", "a9", 100_000), ...pay("20261015", "a10", 700_000), ...pay("20261115", "a11", 400_000)];
+      expect(gross(late)).toBe(800_000);
+      const half = [...none, ...pay("20260815", "a8", 400_000), ...pay("20260915", "a9", 400_000), ...pay("20261015", "a10", 600_000), ...pay("20261115", "a11", 400_000)];
+      expect(gross(half)).toBe(800_000);   // 10월에 더 냈어도(연회비 등) 11월에 10월 사용 그대로 냈으면 미리 낸 것이 아님
+    });
+    it("앞 달 사용이 취소로 음수면 그만큼 다음 결제에서 뺀다", () => {
+      expect(gross(base, [C("20261020", 2, -500_000)])).toBe(300_000);
+    });
+    it("목록 중간에 처음 쓴 카드는 앞 달 몫이 없으므로 그 달 결제를 모두 바로 낸 것으로 본다", () => {
+      expect(gross([...base, ...pay("20261025", "k4", 600_000, "K4", "가상카드_4444")], [C("20261010", 2, 1_000_000, "K4")])).toBe(1_200_000);
+    });
+    it("목록 첫 달 앞 몫을 늦게 낸 금액은, 앞 달 사용 그대로 낸 달이 오면 더 끌고 가지 않는다", () => {
+      expect(gross([...base, ...pay("20260820", "old", 200_000)])).toBe(800_000);
     });
     it("장부에만 있는, 카드가 아닌 미지급비용 대변(가상 카드)은 카드 대금에 넣지 않는다", () => {
       const other = [L("20261127", "o1", "81100", 12_000_000, 0), L("20261127", "o1", "26200", 0, 12_000_000, "K1", "가상카드_1111")];
