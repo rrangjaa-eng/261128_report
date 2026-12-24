@@ -21,6 +21,8 @@ export interface SoonCash {
   monthOut: number;
   /** 기준일 다음 날부터 다음 달 말(nextEnd)까지. loans 는 그 안에 든 차입금 원금 상환(차입처마다, maturity = 만기 전액·아니면 분할 상환), corpOut 은 그 안에 든 법인세(지방소득세 포함). */
   nextEnd: string; out: number; loans: { trade: string; amount: number; maturity: boolean }[]; corpOut: number;
+  /** 기준일의 차입금 잔액과 만기(만기를 아는 것만). 배당 판단은 어느 해 결산을 보든 이 잔액을 오늘 현금과 짝지어 쓴다. */
+  debts: { trade: string; name: string; due: string; amount: number }[];
 }
 /** 재무 건전성 점검: 수익성(세전이익) · 현금 창출(영업활동 현금흐름) · 유동성(현금 보유 개월 수).
  *  유동성은 오늘 잔액에서 이달 말까지 나갈 금액을 뺀 값으로 센다(급여일 전 잔액은 크게 보임). soon 을 주지 않으면(지난 해를 볼 때) 표의 기말 잔액, null 이면(올해인데 오늘 잔액을 아직 모름) 옛 잔액으로 세지 않고 보류. */

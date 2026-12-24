@@ -469,6 +469,21 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(s.loans).toEqual(expect.arrayContaining([{ trade: "92", amount: 200, maturity: true }, { trade: "91", amount: 10, maturity: false }]));
     expect(s.loans.every((x) => x.amount <= s.out)).toBe(true);
   });
+  // PR 351 검토 지적: 법인세가 자금계획과 결산 일정에 다 있으면 전망에서 두 번 나갔다.
+  it("자금계획에 이미 있는 법인세는 결산 일정이 있어도 전망에서 한 번만 나간다", () => {
+    const tax = [{ ...j("20261120", "81", "811", "99800", "법인세등", 40, 0) }, { ...j("20261120", "81", "812", "26100", "미지급세금", 0, 40, "60", "세무서") }];
+    const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal, ...tax] } } },
+      wehago_plan_detail: { label: "자금계획", parts: { "date=202612&cd_fitem=1": { at, rows: [{ date: "20261230", yn_inout: "지급", nm_fitem: "세금", cd_trade: "60", nm_trade: "세무서", mn_fplan: "40", rmk_fplan: "매입 - 0000000060-2026112001--가상" }] } } } } as Captures);
+    const corpTax = [{ id: "tax:corp:interim:2026", date: "20261231", direction: "out" as const, amount: 45, source: "tax" as const, label: "법인세", cat: "법인세" }];
+    const base = buildOwn(c, "20261130", { minCash: 0 })!.model, m = buildOwn(c, "20261130", { minCash: 0, corpTax })!.model;
+    expect(base.soon!.corpOut).toBe(40);
+    expect(m.soon).toEqual(base.soon);
+    expect(m.sixMonths).toEqual(base.sixMonths);
+  });
+  it("곧 나갈 금액에 오늘 장부의 차입금 잔액과 만기를 함께 싣는다", () => {
+    const c = caps({ wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }] } } } } as Captures);
+    expect(buildOwn(c, "20261130", { minCash: 0, loanDue: { "92": "20270220" } })!.model.soon!.debts).toEqual([{ trade: "92", name: "은행92", due: "20270220", amount: 200 }]);
+  });
   it("1월 중(끝난 달이 없음)에는 며칠 치 지출로 나누게 되므로 칸을 내지 않는다(검토 지적)", async () => {
     const { runwayOf } = await import("../closing/cashshare");
     const { inputsFromCaptures } = await import("../calc/fromCaptures");
@@ -478,7 +493,7 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(runwayOf(inp, "20270115", null)).toBeNull();
     expect(runwayOf(inp, "20270131", null)).toBeNull();           // 달 끝 전표가 없으면 아직 안 끝난 달
     const end = inputsFromCaptures({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...rows, j("20270131", "2", "3", "81100", "복리후생비", 50, 0), j("20270131", "2", "4", "10300", "보통예금", 0, 50)] } } } } as Captures, null);
-    const soon = { date: "20270205", balance: 100, deposit: 0, monthOut: 0, nextEnd: "20270331", out: 0, loans: [], corpOut: 0 };
+    const soon = { date: "20270205", balance: 100, deposit: 0, monthOut: 0, nextEnd: "20270331", out: 0, loans: [], corpOut: 0, debts: [] };
     expect(runwayOf(end, "20270205", soon)?.to).toBe("20270131");
     expect(runwayOf(end, "20270205", null)).toBeNull();           // 오늘 잔액을 모르면 옛 잔액으로 세지 않는다
   });

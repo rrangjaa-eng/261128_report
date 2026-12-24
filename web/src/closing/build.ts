@@ -421,8 +421,6 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
   const ledger = taxLedger(st.year, lines, prior, ext.taxLimit ?? limit);
   const schedule0 = scheduleFromLedger(ledger, yearEnd, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
-  // 배당 판단의 차입금 만기: 신용평가와 같은 값(장부 잔액, 만기는 직접 넣은 날 → 차입금현황).
-  const loans = credit.loans.filter((l) => l.due).map((l) => ({ trade: l.trade, name: l.name || "차입처", due: l.due!, amount: l.balance }));
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
   const divAnswers: DivAnswers = {
     big: strA("dv_big"), bigAmt: numA("dv_bigAmt"), bigDate: strA("dv_bigDate"), loanExtend: strA("dv_loanExtend"),
@@ -481,7 +479,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       year: st.year, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
       now: cashNow, minCash,
       taxes: taxToPay(schedule).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
-      loans, answers: divAnswers,
+      loans: cashNow?.debts ?? [], answers: divAnswers,   // 현금과 같은 날의 차입금 잔액(보는 해 말 잔액이 아님)
       health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
       taxBest: dividend ? dividend.recommended : null, signals,
     });

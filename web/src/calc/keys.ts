@@ -76,7 +76,7 @@ export interface PlanLink {
  * 자금계획 줄이 어떤 세금 납부인지, 원전표 계정 코드로만 판단(이름으로 짐작하지 않음). 원전표로 못 이으면 null.
  * - 맞은 줄이 255 부가세예수금 → vat, 254 예수금 → wht.
  * - 맞은 줄이 261 미지급세금·253 미지급금이면 그 원전표 전표의 다른 줄을 본다: 255 차변이 있으면 vat(분기 부가세 정리 전표:
- *   255 차변 / 135 대변 / 261 대변), 254 차변이 있으면 wht, 998~999 법인세 차변이 있으면 corp(법인세·지방소득세). journal 을 주지 않으면 이 경우는 null.
+ *   255 차변 / 135 대변 / 261 대변), 254 차변이 있으면 wht, 998~999 법인세나 136 선납세금(중간예납) 차변이 있으면 corp(법인세·지방소득세). journal 을 주지 않으면 이 경우는 null.
  */
 export function planTaxKind(link: PlanLink, journal?: JournalLine[]): "vat" | "wht" | "corp" | null {
   if (link.status !== "하나" && link.status !== "여럿") return null;
@@ -87,7 +87,7 @@ export function planTaxKind(link: PlanLink, journal?: JournalLine[]): "vat" | "w
     const same = journal.filter((l) => vs.has(voucherKey(l)) && l.debit > 0);
     if (same.some((l) => isCode(l.account, "vatPayable"))) return "vat";
     if (same.some((l) => isCode(l.account, "withholding"))) return "wht";
-    if (same.some((l) => plSection(l.account) === "법인세")) return "corp";
+    if (same.some((l) => plSection(l.account) === "법인세" || isCode(l.account, "prepaidTax"))) return "corp";
   }
   return null;
 }

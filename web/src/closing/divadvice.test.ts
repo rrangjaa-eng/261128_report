@@ -6,7 +6,7 @@ import type { JournalLine } from "../calc/journal";
 const full = { big: "없음", wage: "없음", gift: "없음", retire: "없음" };
 const base: AdviceInput = {
   year: 2026, unappropriated: 400_000_000, limit: 360_000_000, stateOfIncome: "예상",
-  now: { date: "20261130", balance: 300_000_000, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 0, loans: [], corpOut: 0 }, minCash: 100_000_000, taxes: [], loans: [], answers: full, health: null, taxBest: null, signals: [],
+  now: { date: "20261130", balance: 300_000_000, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 0, loans: [], corpOut: 0, debts: [] }, minCash: 100_000_000, taxes: [], loans: [], answers: full, health: null, taxBest: null, signals: [],
 };
 
 describe("꼭 넣을 값", () => {
@@ -77,7 +77,7 @@ describe("배당·이월·보류 판단", () => {
     expect(a.facts.map((f) => f.label)).toEqual(expect.arrayContaining(["현금·예금 잔액(2026-12-24, 장부)", "− 2027-01-31까지 나갈 확실한 출금(급여·카드·지급 예정·부가세 등)"]));
   });
   it("그 기간 출금에 든 차입금 만기와 법인세는 제 줄에서만 센다(두 번 빼지 않음)", () => {
-    const now = { ...base.now!, date: "20270315", balance: 500_000_000, nextEnd: "20270430", out: 200_000_000, loans: [{ trade: "9", amount: 70_000_000, maturity: true }], corpOut: 50_000_000 };
+    const now = { ...base.now!, date: "20270315", balance: 500_000_000, nextEnd: "20270430", out: 200_000_000, loans: [{ trade: "9", amount: 70_000_000, maturity: true }], corpOut: 50_000_000, debts: [] };
     const taxes = [{ label: "법인세", date: "20270331", amount: 50_000_000 }], loans = [{ trade: "9", name: "운전자금", due: "20270420", amount: 70_000_000 }];
     // 500 − 최소 100 − 출금 80(= 200 − 70 − 50) − 법인세 50
     expect(adviseDividend({ ...base, now, taxes, loans }).cashForDividend).toBe(270_000_000);

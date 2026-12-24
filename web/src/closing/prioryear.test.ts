@@ -53,12 +53,27 @@ describe("1~5월: 작년 법인세·지방소득세 납부를 예상에서 빠�
       { cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 2_000_000_000 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 100_000_000 },
       { cd_acctit: "37700", nm_acctit: "미처분이익잉여금", mn_amt: 1_900_000_000 }] } } } } as Captures;
     const m = buildClosing(c, { byYear: { "2027": { dv_big: "없음" } }, dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" } as never, "20270215",
-      { forecast: { low: null, soon: { date: "20270131", balance: 1_990_000_000, deposit: 0, monthOut: 0, nextEnd: "20270228", out: 0, loans: [], corpOut: 0 } } })!;
+      { forecast: { low: null, soon: { date: "20270131", balance: 1_990_000_000, deposit: 0, monthOut: 0, nextEnd: "20270228", out: 0, loans: [], corpOut: 0, debts: [] } } })!;
     const labels = m.advice.facts.map((f) => f.label);
     expect(labels.some((l) => l.includes("2026") && l.includes("법인세"))).toBe(true);
     const minus = m.advice.facts.filter((f) => f.label.startsWith("− ")).reduce((n, f) => n + (f.amount ?? 0), 0);
     const due = m.schedule.filter((x) => !x.paid && x.direction !== "in" && x.date > m.yearBasis.date).reduce((n, x) => n + x.amount, 0);
     expect(minus).toBeGreaterThanOrEqual(due);
+  });
+  // PR 351 검토 지적: 현금은 오늘 잔액인데 차입금은 작년 말 잔액이라, 올해 이미 갚은 몫을 또 뺐다.
+  it("작년 결산을 봐도 배당 판단의 차입금은 오늘 잔액으로 뺀다", () => {
+    // 작년에 3억 빌려 작년 말 잔액 3억, 올해 2억 갚아 오늘 1억.
+    const loan = [{ ...j("20261001", "5", "26000", "단기차입금", 0, 300_000_000), cd_trade: "9", nm_trade: "은행9" }, j("20261001", "5", "10300", "보통예금", 300_000_000, 0)];
+    const c = { ...jan(cur2027), wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "x", rows: [...rows2026, ...loan] } } },
+      wehago_trial_balance_prev: { label: "작년 시산표", parts: { t: { at: "x", rows: [
+        { cd_acctit: "10800", nm_acctit: "외상매출금", llp: 500_000_000, rrp: 0 }, { cd_acctit: "10300", nm_acctit: "보통예금", llp: 1_990_000_000, rrp: 0 }, { cd_acctit: "26000", nm_acctit: "단기차입금", llp: 0, rrp: 300_000_000 },
+        { cd_acctit: "33100", nm_acctit: "자본금", llp: 0, rrp: 100_000_000 }, { cd_acctit: "37500", nm_acctit: "이월이익잉여금", llp: 0, rrp: 1_600_000_000 }, { cd_acctit: "40100", nm_acctit: "용역매출", llp: 0, rrp: 500_000_000 }, { cd_acctit: "81300", nm_acctit: "접대비", llp: 10_000_000, rrp: 0 }], info: { 기준일: "20261231" } } } } } as Captures;
+    const soon = { date: "20270215", balance: 1_800_000_000, deposit: 0, monthOut: 0, nextEnd: "20270331", out: 0, loans: [], corpOut: 0, debts: [{ trade: "9", name: "은행9", due: "20270420", amount: 100_000_000 }] };
+    const at = (closingYear: number) => buildClosing(c, { closingYear, byYear: Object.fromEntries(["2026", "2027"].map((y) => [y, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음", dv_loanExtend: "아니오" }])) } as never, "20270215",
+      { loanDue: { "9": "20270420" }, forecast: { low: null, soon } })!;
+    const m = at(2026);
+    expect(m.closingYear).toBe(2026);
+    expect(m.advice.facts.filter((f) => f.label.includes("은행9")).map((f) => f.amount)).toEqual([100_000_000]);
   });
   it("6월부터는 더하지 않는다", () => {
     const m = buildClosing(jan(cur2027), {}, "20270610")!;

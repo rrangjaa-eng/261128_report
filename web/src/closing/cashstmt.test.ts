@@ -94,7 +94,7 @@ describe("현금흐름 풀이", () => {
   });
   // 2026-12-24 전수 조사 원인 3: 끝난 달 말 잔액이 아니라 오늘 잔액에서 이달 말까지 나갈 금액을 뺀 값 ÷ 최근 3개월 평균 지출.
   it("현금 보유 개월 수: 오늘 잔액을 주면 이달 남은 확실한 출금을 뺀 값으로", () => {
-    const soon = { date: "20260410", balance: cf.spendMonthly * 4, deposit: 0, monthOut: cf.spendMonthly * 3, nextEnd: "20260531", out: cf.spendMonthly * 5, loans: [], corpOut: 0 };
+    const soon = { date: "20260410", balance: cf.spendMonthly * 4, deposit: 0, monthOut: cf.spendMonthly * 3, nextEnd: "20260531", out: cf.spendMonthly * 5, loans: [], corpOut: 0, debts: [] };
     const h = health(cf, soon);
     expect(h.runway).toBe(1);
     expect(h.rows[2]!.level).toBe("warn");

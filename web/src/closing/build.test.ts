@@ -173,7 +173,7 @@ describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
     expect(b.advice).not.toEqual(a.advice);
   });
   it("오늘 잔액·곧 나갈 금액도 배당 판단과 유동성 줄에만 쓰고, 그 해를 보고 있지 않으면 유동성은 그 해 말 그대로", () => {
-    const soon = { date: "20261130", balance: 900_000_000, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 200_000_000, loans: [], corpOut: 0 };
+    const soon = { date: "20261130", balance: 900_000_000, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 200_000_000, loans: [], corpOut: 0, debts: [] };
     const ans = { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" } as never;
     const open = { wehago_opening: { label: "초기이월", parts: { bsflist_01: { at: "x", rows: [{ cd_acctit: "37500", nm_acctit: "이월이익잉여금", mn_amt: 100_000_000 }] } } } };
     const c = { ...caps, ...open } as Captures;

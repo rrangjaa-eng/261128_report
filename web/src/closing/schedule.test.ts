@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { corpTaxSchedule, taxToPay, taxForReport, taxStatus, priorTaxSchedule } from "./schedule";
+import { corpTaxNotInPlan, corpTaxSchedule, taxToPay, taxForReport, taxStatus, priorTaxSchedule } from "./schedule";
 import type { TaxEstimate } from "./corptax";
+import type { JournalLine } from "../calc/journal";
+import type { PlanItem } from "../calc/cashflow";
+import { linkPlanToJournal } from "../calc/keys";
 
 const e = { afterCredits: 20_000_000, nong: 1_000_000, prepaid: 6_000_000, local: 3_000_000, computed: 30_000_000 } as TaxEstimate;
 
@@ -39,7 +42,6 @@ describe("법인세 납부 일정", () => {
 });
 
 import { corpTaxPaid } from "./schedule";
-import type { JournalLine } from "../calc/journal";
 
 // 손숫자: 실제 회사 금액 아님
 const jl = (date: string, account: string, debit: number, tradeCode: string): JournalLine =>
@@ -168,4 +170,35 @@ it("법인세 납부처를 코드 앞의 0과 무관하게 구별한다", () => 
 it("같은 납부처의 소액 분납도 앞의 0과 무관하게 합산한다", () => {
   const rows = [jl("20260831","13600",2_000_000,"1"),jl("20261020","13600",1_000,"0001")];
   expect(corpTaxPaid(2026,rows,[],null,"20261231").map(x=>x.amount)).toEqual([2_000_000,1_000]);
+});
+
+// PR 351 검토 지적: 자금계획에 이미 있는 법인세를 결산 일정이 한 번 더 더해 예상 출금이 두 배가 되던 것.
+describe("자금계획에 이미 있는 법인세는 결산 일정에서 더하지 않는다", () => {
+  const jl = (date: string, voucher: string, account: string, debit: number, credit: number, tradeCode = "") => ({ date, voucher, account, accountName: "", debit, credit, tradeCode, tradeName: "", remark: "" }) as unknown as JournalLine;
+  // 납부처 60 = 세무서(작년 8월 중간예납을 낸 곳), 70 = 구청
+  const paidInterim = [jl("20260831", "5", "13600", 5_000_000, 0, "60"), jl("20260831", "5", "10300", 0, 5_000_000)];
+  const book = [...paidInterim,
+    jl("20270320", "31", "99800", 7_000_000, 0), jl("20270320", "31", "26100", 0, 4_000_000, "60"), jl("20270320", "31", "26100", 0, 3_000_000, "60"),
+    jl("20270320", "32", "99800", 900_000, 0), jl("20270320", "32", "26100", 0, 900_000, "70")];
+  const plan = (id: string, date: string, amount: number, tradeCode: string, origin = "") => ({ id, date, direction: "out", amount, tradeCode, tradeName: "", remark: origin && `매입 - ${tradeCode.padStart(10, "0")}-${origin}01--가상` }) as unknown as PlanItem;
+  const ev = (id: string, date: string) => ({ id: `tax:corp:${id}`, date, direction: "out" as const, amount: 1, source: "tax" as const, label: id });
+  const fin = ev("final:2026", "20270331"), local = ev("local:2026", "20270430");
+  const left = (ps: PlanItem[], lines = book, evs = [fin, local]) => { const r = corpTaxNotInPlan(evs, ps, linkPlanToJournal(ps, lines), lines); return [r.events.map((x) => x.id), [...r.planIds]]; };
+  it("같은 달 법인세 지급이 계획에 있으면 그 금액을 쓴다", () => {
+    expect(left([plan("a", "20270331", 4_000_000, "60", "20270320")])).toEqual([[local.id], ["a"]]);
+    expect(left([])).toEqual([[fin.id, local.id], []]);
+  });
+  it("4월에 나누어 낼 법인세 둘째 몫은 지방소득세가 아니다", () => {
+    expect(left([plan("a", "20270331", 4_000_000, "60", "20270320"), plan("b", "20270430", 3_000_000, "60", "20270320")])).toEqual([[local.id], ["a", "b"]]);
+    expect(left([plan("c", "20270430", 900_000, "70", "20270320")])).toEqual([[fin.id], ["c"]]);
+  });
+  it("원전표를 모르는 줄은 세무서 지급이고 기한과 7일 안일 때만 법인세로 본다", () => {
+    expect(left([plan("a", "20270330", 4_000_000, "60")])).toEqual([[local.id], ["a"]]);
+    expect(left([plan("a", "20270310", 4_000_000, "60")])[0]).toEqual([fin.id, local.id]);
+    expect(left([plan("a", "20270330", 4_000_000, "99")])[0]).toEqual([fin.id, local.id]);
+  });
+  it("중간예납(선납세금 차변)을 미지급으로 잡아 둔 계획도 알아본다", () => {
+    const lines = [jl("20270820", "8", "13600", 5_000_000, 0, "60"), jl("20270820", "8", "25300", 0, 5_000_000, "60")];
+    expect(left([plan("a", "20270831", 5_000_000, "60", "20270820")], lines, [ev("interim:2027", "20270831")])).toEqual([[], ["a"]]);
+  });
 });
