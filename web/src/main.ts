@@ -1,7 +1,7 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
 import { lowestMonth } from "./calc/lowestMonth";
 import { NO_TRADE } from "./calc/keys";
-import { seoulYmd, isoAddDays, seoulIso } from "./calc/util";
+import { seoulYmd, seoulIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
@@ -139,10 +139,8 @@ function drawToday() {
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
   if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${cnt(closingModel.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
-  const d30 = isoAddDays(t, 30);
-  for (const x of closing.taxes()?.due ?? []) {
+  for (const x of closing.taxes()?.soon.rows ?? []) {   // 「30일 안에 낼 세금」은 closing/taxes.ts soonOf 한 규칙
     const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
-    if (x.state === "냄" || d > d30) continue;
     items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : `${wonT(x.amount)}`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
   }
   // 점검에서 바로 처리할 건(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로 한 줄씩.

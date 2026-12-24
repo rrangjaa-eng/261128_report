@@ -44,6 +44,7 @@ describe("세금 납부(결산·세금)", () => {
       ["20270510", "원천세·4대보험", "공단 2027년 4월분", 240, "어림"],
     ]);
     expect(m.soon).toMatchObject({ amount: 240, count: 1 });
+    expect(m.soon.rows.map((d) => d.date)).toEqual(["20261210"]);
     expect(m.vatNow).toEqual({ period: "2026년 4분기", accrued: 500_000, due: "20270125" });
   });
   it("지난 분기 부가세: 계산값(10원 미만 버림)과 실제 납부 전표를 견준다", () => {
@@ -103,5 +104,21 @@ describe("세금 납부 경계일과 절사", () => {
       expect(m.due.find(x => x.id === corp.id)?.state).toBe(paid ? undefined : "오늘 납부");
       expect(m.soon.amount).toBe(paid ? 0 : corp.amount);
     }
+  });
+});
+
+describe("30일 안에 낼 세금 한 규칙(전수 조사 묶음 6)", () => {
+  it("오늘부터 30일 안 기한의 안 낸 세금 전부: 자금계획에 이미 있는 세금도 센다", async () => {
+    const { soonOf } = await import("./taxes");
+    const r = (date: string, state: "낼 것" | "자금계획에 있음" | "어림", amount: number | null) => ({ id: date, date, kind: "부가세" as const, label: date, amount, state, how: "" });
+    const s = soonOf([r("20261210", "자금계획에 있음", 100), r("20261230", "어림", null), r("20261231", "낼 것", 5)], "20261130");
+    expect(s.rows.map((d) => d.date)).toEqual(["20261210", "20261230"]);   // 12/30 = 오늘 + 30일까지
+    expect(s).toMatchObject({ amount: 100, count: 2 });
+    expect(s.first?.date).toBe("20261210");
+  });
+  it("첫 화면·결산 단계 줄은 30일을 따로 세지 않는다", async () => {
+    type Fs = { readFileSync(p: URL, e: "utf8"): string };
+    const fs = (await import("node:" + "fs")) as Fs;
+    for (const f of ["../main.ts", "./ui.ts"]) expect(fs.readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/[aA]ddDays\([^)]*,\s*30\)/);
   });
 });
