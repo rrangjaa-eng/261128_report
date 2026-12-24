@@ -27,7 +27,7 @@ export function runwayOf(inp: CheckInputs, today: string): Runway | null {
   const { lines } = normalizeJournal(inp.journalRows);
   if (!lines.length) return null;
   // 끝난 달이 없으면(1월 중) 며칠 치 지출로 나누게 되어 값이 부풀거나 줄어든다 → 내지 않는다.
-  const basis = yearBasisDate(pickAsOf(lines.map((l) => l.date), today));
+  const basis = yearBasisDate(pickAsOf(lines.map((l) => l.date), today), today);
   if (!basis.closedOnly) return null;
   const cf = cashStatementOf(inp, basis.date);
   const h = health(cf), row = h.rows.find((x) => x.q.startsWith("유동성"));

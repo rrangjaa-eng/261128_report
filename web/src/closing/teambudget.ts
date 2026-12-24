@@ -4,6 +4,7 @@
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 연말 전망 총이익률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
+import { inAny, SALARY } from "../calc/accounts";
 import { plRows, profitRatio } from "../calc/profit";
 import { teamRemain, teamYearEnd } from "../calc/outlook";
 import type { JournalLine } from "../calc/journal";
@@ -28,7 +29,9 @@ export interface TeamPlan {
 export interface PlanMonth { month: number; revenue: number; gp: number; salary: number; other: number; profit: number }
 export interface BudgetPlan {
   /** 예산 해(올해 + 1). */
-  year: number; baseYear: number; closedMonths: number;
+  year: number; baseYear: number;
+  /** 올해 실적을 센 마지막 달(to 의 달) — 화면의 「1~N월」. */
+  bookedMonths: number;
   teams: TeamPlan[]; months: PlanMonth[];
   total: { revenue: number; gp: number; salary: number; other: number; profit: number };
   /** 올해 연말 전망(견주기용). */
@@ -48,7 +51,7 @@ export interface BudgetInput {
   /** 팀 목표(teamTargets[예산 해]): "<팀 id>:rate" = 목표 수익률(%). 팀 id 는 본인 확인표와 같은 d<부서 코드>. */
   targets?: Record<string, unknown> | null;
   /** 결산 연말 어림의 남은 달 예상(closing/remaining.ts, 올해 전망과 같은 값). 없으면 장부 그대로. */
-  remain?: { projects: readonly { code: string; revenue: number; cost: number }[]; sga: number } | null;
+  remain?: { projects: readonly { code: string; revenue: number; cost: number }[]; sgaByAccount: readonly { code: string; amount: number }[] } | null;
   /** 프로젝트 코드 → 부서 코드(장부 프로젝트 결과 teamCode). */
   teamOf?: (code: string) => string | null;
 }
@@ -63,7 +66,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const basis: string[] = [], missing: string[] = [];
   const A = i.answers;
   const raise = (numAns(A, "bg_raise") ?? 0) / 100, infl = (numAns(A, "bg_inflation") ?? 0) / 100, growthAll = numAns(A, "bg_growth");
-  const rm = i.remain ?? { projects: [], sga: 0 };
+  const rm = i.remain ?? { projects: [], sgaByAccount: [] };
   basis.push(`올해 1년치 = 올해 연말 전망: ${Y}년 1~${Number(to.slice(4, 6))}월에 장부에 넣은 전표 전부 + 남은 몫 예상(인트라넷에 등록된 프로젝트의 남은 매출·원가, 남은 판관비). 12달로 늘리지 않습니다.`);
 
   // 달별 매출 비중(회사 전체): 실적 없는 달은 실적 달 평균만큼.
@@ -81,8 +84,9 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const k = sgaKind(l, teamCodes.has(l.deptCode ?? ""));
     if (k === "labor") salary += v; else if (k === "expense") other += v;   // project = 팀 총이익 쪽
   }
-  // 남은 달 판관비(결산 연말 어림, 감가상각비 뺌)는 지금까지 급여 : 그 밖의 비율로 나눈다(남은 달 예상은 계정 종류를 따로 세지 않음).
-  const remSalary = salary + other > 0 ? Math.round((rm.sga * salary) / (salary + other)) : 0, remOther = rm.sga - remSalary;
+  // 남은 판관비(결산 연말 어림, 감가상각비 뺌)는 결산이 이미 나눈 계정 그대로(경영 살핌 계정별 연말 예상과 같은 값). 여기서 비율로 다시 나누지 않는다.
+  let remSalary = 0, remOther = 0;
+  for (const a of rm.sgaByAccount) if (inAny(a.code, SALARY)) remSalary += a.amount; else remOther += a.amount;
   const known = byMonth.slice(0, closed).filter((v) => v > 0);
   const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
   let weights: number[];
@@ -150,7 +154,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const baseRev = teams.reduce((n, t) => n + t.baseRevenue, 0), baseGp = teams.reduce((n, t) => n + t.baseGp, 0);
   basis.push("영업이익 = 팀 총이익 − 급여 − 기타 판관비. 영업외 손익과 법인세는 반영하지 않았습니다. 모두 추정값입니다.");
   return {
-    year: Y + 1, baseYear: Y, closedMonths: closed, teams, months, perHead,
+    year: Y + 1, baseYear: Y, bookedMonths: Number(to.slice(4, 6)), teams, months, perHead,
     total: { revenue: sum("revenue"), gp: sum("gp"), salary: sum("salary"), other: sum("other"), profit: sum("profit") },
     base: { revenue: baseRev, gp: baseGp, salary: salaryEnd, other: otherEnd, profit: baseGp - salaryEnd - otherEnd },
     basis, missing,

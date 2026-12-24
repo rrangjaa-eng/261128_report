@@ -435,7 +435,7 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     // 달 끝 날 전표가 있어야 결산이 그 달까지를 끝난 달로 본다(yearBasisDate).
     const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal,
       j("20261130", "99", "98", "81100", "복리후생비", 50, 0), j("20261130", "99", "99", "10300", "보통예금", 0, 50)] } } } } as Captures);
-    const own = buildOwn(c, "20261130", { minCash: 0 })!, cl = buildClosing(c, {}, "20261130")!;
+    const own = buildOwn(c, "20261201", { minCash: 0 })!, cl = buildClosing(c, {}, "20261201")!;
     const h = health(cl.cash);
     expect(h.runway).not.toBeNull();
     expect(own.model.runway?.months).toBe(h.runway);

@@ -13,12 +13,13 @@ export function pickAsOf(dates: string[], today: string, year?: number | null): 
 /**
  * 연말 어림의 비용 속도를 셀 끝 날짜(사용자 결정 2026-11-30): 진행 중인 달은 급여·카드 전표가 덜 들어와 이익이 부풀므로 속도는 끝난 달까지로만 센다.
  * 확정(지금까지 장부)은 이 날짜로 자르지 않는다 — 넣은 전표 전부(statement.ts bookedTo, 사용자 카드 2026-12-24).
- * 기준일이 달 마지막 날이면 그대로. 1월 중이면 끝난 달이 없어 기준일 그대로(closedOnly false).
+ * 기준일이 달 마지막 날이고 그날이 지났으면(today) 그대로. 마지막 날 당일은 아직 안 끝난 달이다
+ *   (12/31 날짜로 미리 넣은 전표 하나로 남은 몫이 그날 한꺼번에 사라지던 것, 2026-12-24). 1월 중이면 끝난 달이 없어 기준일 그대로(closedOnly false).
  */
-export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean } {
+export function yearBasisDate(asOf: string, today: string): { date: string; closedOnly: boolean } {
   const y = Number(asOf.slice(0, 4)), m = Number(asOf.slice(4, 6));
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  if (Number(asOf.slice(6, 8)) === last) return { date: asOf, closedOnly: true };
+  if (Number(asOf.slice(6, 8)) === last && asOf < today) return { date: asOf, closedOnly: true };
   if (m === 1) return { date: asOf, closedOnly: false };
   const pm = String(m - 1).padStart(2, "0");
   return { date: `${y}${pm}${String(new Date(Date.UTC(y, m - 1, 0)).getUTCDate()).padStart(2, "0")}`, closedOnly: true };

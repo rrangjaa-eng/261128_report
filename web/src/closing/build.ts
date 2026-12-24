@@ -235,7 +235,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const selfCheck = closingSelfCheck(st, opening, lines, inp.trial);
   // 날짜는 두 가지: 확정·잔액 = 넣은 전표 전부(st.to), 비용 속도(세무조정·감가상각·판관비 직전 달) = 끝난 달까지(stY). 연말 어림 = st + 아직 장부에 없는 남은 몫
   //   (사용자 카드 2026-12-24: 예전엔 연말 어림도 끝난 달까지만 세어, 진행 중인 달에 낸 계산서가 「안 낸 매출」로 남거나 빠졌다).
-  const yearBasis = yearBasisDate(asOf);
+  const yearBasis = yearBasisDate(asOf, today);
   const stY = yearBasis.date === asOf && st.to === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
   // 남은 몫 예상(remaining.ts): 확정과 같은 날(st.to)까지 프로젝트별 장부 매출·원가와 장부에 없는 지급 요청을 다시 센다(인트라넷은 견적·실행가·지급 요청만 씀).
   // 작년 분개장은 여기서 한 번만 읽는다(점검 통과한 줄 lines, 손익에 쓰는 줄 book — calc/prev.ts).
@@ -380,7 +380,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const credit = creditPreview(st, {
     revenueYear: revenueYearOf,
     prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
-    prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.asOf.slice(4)}`).revenue : null,
+    prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.to.slice(4)}`).revenue : null,
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${toIso(cash.from)} ~ ${toIso(cash.to)}`,
     collectDays,
@@ -402,7 +402,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
   const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, prevAllLines: prev.lines, books: book.years });
   // 주주: 칸(sh_N_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
-  const employees = employeesFrom(paceLines, st.year, yearBasis.date, annualFactor(stP), stP.from);
+  const employees = employeesFrom(paceLines, st.year, yearBasis.date, annualFactor(stP), stP.from, { lines, to: st.to });
   const sh = shareholderRows(A).length ? shareholdersFrom(A, employees)
     : { people: answers.shareholders ? parseShareholders(answers.shareholders) : [], warnings: [] as string[] };
   const people = sh.people;
@@ -430,7 +430,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 내년 예산의 올해 1년치 = 올해 전망과 같은 남은 달 예상(remain)·프로젝트 팀(장부 프로젝트 결과 teamCode). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
   const teamOfProject = new Map((res?.projects ?? []).map((r) => [r.code, r.teamCode] as const));
   const plan = budgetPlan({ lines, baseYear: st.year, basis: yearBasis.date, to: st.to, answers: answers as Record<string, unknown>, targets: ext.teamTargets?.[String(st.year + 1)] ?? null,
-    remain: { projects: remain.projects, sga: remain.sga }, teamOf: (code) => teamOfProject.get(code) ?? null });
+    remain, teamOf: (code) => teamOfProject.get(code) ?? null });
   const planConfirmed = ext.budgetStore?.[String(st.year + 1)] ?? null;
   const thisBudget = ext.budgetStore?.[String(st.year)] ?? null;
   const budgetCompare = thisBudget ? compareBudget(thisBudget, lines, yearBasis.date) : null;

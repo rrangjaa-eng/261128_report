@@ -116,11 +116,15 @@ describe("중소기업이 아니면", () => {
 
 describe("한 해 속도는 끝난 달까지, 확정은 넣은 장부 전부(사용자 결정 2026-11-30, 카드 2026-12-24)", () => {
   it("끝 날짜: 달 마지막 날이면 그대로, 달 중이면 앞 달 마지막 날, 1월 중이면 그대로(끝난 달 없음)", () => {
-    expect(yearBasisDate("20261130")).toEqual({ date: "20261130", closedOnly: true });
-    expect(yearBasisDate("20261115")).toEqual({ date: "20261031", closedOnly: true });
-    expect(yearBasisDate("20260310")).toEqual({ date: "20260228", closedOnly: true });
-    expect(yearBasisDate("20280310")).toEqual({ date: "20280229", closedOnly: true });
-    expect(yearBasisDate("20260120")).toEqual({ date: "20260120", closedOnly: false });
+    expect(yearBasisDate("20261130", "20281231")).toEqual({ date: "20261130", closedOnly: true });
+    expect(yearBasisDate("20261115", "20281231")).toEqual({ date: "20261031", closedOnly: true });
+    expect(yearBasisDate("20260310", "20281231")).toEqual({ date: "20260228", closedOnly: true });
+    expect(yearBasisDate("20280310", "20281231")).toEqual({ date: "20280229", closedOnly: true });
+    // 달 마지막 날 당일은 아직 안 끝난 달
+    expect(yearBasisDate("20261231", "20261231")).toEqual({ date: "20261130", closedOnly: true });
+    expect(yearBasisDate("20270131", "20270131")).toEqual({ date: "20270131", closedOnly: false });
+    expect(yearBasisDate("20270131", "20270201")).toEqual({ date: "20270131", closedOnly: true });
+    expect(yearBasisDate("20260120", "20281231")).toEqual({ date: "20260120", closedOnly: false });
   });
   it("진행 중인 달의 매출은 장부 그대로 더하고(늘리지 않음), 비용 속도는 10월 말 기준 그대로", () => {
     const rows = [...caps.wehago_journal!.parts.a!.rows, j("20261031", "3", "80100", "급여", 20_000_000, 0), j("20261031", "3", "10300", "보통예금", 0, 20_000_000)];

@@ -2,6 +2,7 @@
 // 위하고 결산자료입력 당기순이익과 같게. 연말 추정도 그 장부에서 시작해 아직 없는 몫만 더한다(사용자 카드 2026-12-24).
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
+import { renderClosing } from "./view";
 import type { Captures } from "../localstore";
 
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -70,8 +71,16 @@ describe("연말 추정은 진행 중인 달 장부까지 반영한다", () => {
       expect(m.credit.ratios.find((r) => r.key === "size")!.value).toBe(m.outlook.end.revenue);
       expect(m.outlook.basis).toBe(m.st.to);
     });
-    it(`${y}: 12월 31일 장부면 남은 몫 없이 장부 그대로`, () => {
-      const e = buildClosing(mk(y, [...inv, j(`${y}1231`, "31", "83100", "지급수수료", 1_000, 0), j(`${y}1231`, "31", "10300", "보통예금", 0, 1_000)]), {}, `${y}1231`)!;
+    // 12/31 날짜로 미리 넣은 전표가 있어도 12월 31일 당일은 아직 안 끝난 달: 남은 몫이 하루 만에 사라지면 안 된다.
+    const eve = [j(`${y}1231`, "31", "83100", "지급수수료", 1_000, 0), j(`${y}1231`, "31", "10300", "보통예금", 0, 1_000)];
+    it(`${y}: 12월 31일 당일에도 아직 장부에 없는 몫은 그대로 남는다(12/30 과 같음)`, () => {
+      const a = buildClosing(mk(y, eve), {}, `${y}1230`)!, b = buildClosing(mk(y, eve), {}, `${y}1231`)!;
+      expect(b.yearBasis).toEqual({ date: `${y}1130`, closedOnly: true });
+      expect([b.remain.revenue, b.remain.cogs, b.remain.sga]).toEqual([50_000_000, 0, 10_000_000 - 1_000_000 - 1_000]);
+      expect(b.yearEnd.pretax).toBe(a.yearEnd.pretax);
+    });
+    it(`${y}: 12월이 지나면(다음 해 1월) 남은 몫 없이 장부 그대로`, () => {
+      const e = buildClosing(mk(y, [...inv, ...eve]), {}, `${y + 1}0105`)!;
       expect(e.remain.method).toBe("없음");
       expect(e.yearEnd.pretax).toBe(e.st.pretax);
       expect(e.outlook.end.revenue).toBe(e.st.revenue);
@@ -87,6 +96,26 @@ describe("연말 추정은 진행 중인 달 장부까지 반영한다", () => {
   it("세무조정(접대비 등 비용 속도)은 끝난 달까지 속도로 세되 지금까지 장부보다 작지 않다", () => {
     const m = buildClosing(mk(2026, [j("20261212", "51", "93300", "기부금", 9_000_000, 0), j("20261212", "51", "10300", "보통예금", 0, 9_000_000)]), {}, "20261217")!;
     expect(m.adjYear.find((a) => a.id === "donation")?.amount).toBe(9_000_000);
+  });
+  it("주주 급여도 끝난 달 속도로 세되 지금까지 장부보다 작지 않다", () => {
+    const w = (day: string, v: string, code: string, amt: number) => ({ ...j(`2026${day}`, v, "80200", "직원급여", amt, 0), nm_emp: `[${code}]갑` });
+    const m = buildClosing(mk(2026, [w("1125", "61", "0001", 11_000_000), w("1212", "62", "0001", 30_000_000), w("1212", "63", "0002", 2_000_000)]), {}, "20261217")!;
+    expect(m.employees.map((e) => [e.code, e.paid])).toEqual([["0001", 41_000_000], ["0002", 2_000_000]]);
+  });
+  it("예산 화면의 달 표시는 금액을 센 달(12월)까지", () => {
+    const h = renderClosing(buildClosing(mk(2026, p(2026, "1207", "21", "P1", 30_000_000)), {}, "20261217")!, "budget");
+    expect(h).toContain("2026년 1~12월 매출");
+    expect(h).not.toContain("2026년 1~11월 매출");
+  });
+  it("신용평가 매출액증가율: 미리 넣은 전표까지 세면 작년도 같은 날까지", () => {
+    const pl = (d: string, v: string, amt: number) => [j(d, v, "10800", "외상매출금", amt, 0), j(d, v, "40100", "용역매출", 0, amt)];
+    const months = (y: number) => Array.from({ length: 12 }, (_, k) => pl(`${y}${String(k + 1).padStart(2, "0")}10`, "1", 10_000_000)).flat();
+    const prev = [...months(2025), ...pl("20251220", "2", 50_000_000)];
+    const cur = [...months(2026), ...pl("20261220", "72", 50_000_000)];
+    const c = { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: cur as never[] } } }, wehago_journal_prev: { label: "작년", parts: { a: { at: "x", rows: prev as never[] } } } } as Captures;
+    const m = buildClosing(c, {}, "20261217")!;
+    expect(m.st.to).toBe("20261220");
+    expect(m.credit.ratios.find((r) => r.key === "growth")?.value).toBe(0);
   });
   it("대손충당금은 지금까지 장부의 매출채권으로 센다(연말 추정 매출과 같은 끝날)", () => {
     const m = buildClosing(mk(2026, p(2026, "1207", "21", "P1", 30_000_000)), {}, "20261217")!;
