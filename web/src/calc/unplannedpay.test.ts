@@ -54,4 +54,11 @@ describe("payableEvidence: 자금계획에 없는 몫이 어느 전표인지", (
     const e = payableEvidence({ lines: [L("20260110", "1", 100, 0), L("20260210", "2", 0, 100)], prevLines: [], opening: 100, plan: [] });
     expect(e.gapLines).toMatchObject({ status: "one", lines: [{ voucher: "2" }] });
   });
+
+  it("앞 전표를 나눠 낸 지급은 먼저 들어온 지급이 아니라 뒤에 세운 같은 금액 전표를 지우지 않는다", () => {
+    const ls = [L("20260110", "1", 0, 100), L("20260120", "2", 40, 0), L("20260125", "3", 60, 0), L("20260210", "4", 0, 40), L("20260211", "5", 0, 60)];
+    const e = payableEvidence({ lines: ls, prevLines: [], opening: 0, plan: [] });
+    expect(e.gapLines.status).toBe("many");
+    expect(e.gapLines.lines.map((l) => l.voucher)).toEqual(["1", "4", "5"]);
+  });
 });
