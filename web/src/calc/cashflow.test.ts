@@ -392,6 +392,17 @@ describe("taxPayments", () => {
     expect(at(prev, 50)).toMatchObject({ amount: null, estimate: 60, cycle: "semiannual" });
     expect(at([...prev, W("20261225", "c12", 0, 10)], 60)).toMatchObject({ amount: 60 });   // 12월 전표가 다 있으면 잔액 그대로
   });
+  it("반기 납부처: 뒤 날짜로 미리 넣은 납부 전표는 아직 나가지 않은 금액이라 쌓인 잔액에서 빼지 않는다", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });
+    const ls = [W("20260110", "a", 60, 0), ...["01", "02", "03"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 100))];
+    const at = (more: typeof ls) => {
+      const r = taxPayments([...ls, ...more], [], "20260615", "20260731", [], [{ cd_acctit: "25400", mn_amt: 60, cd_trade: "T1" }]);
+      return r.items.find((i) => i.id === "tax:wht:202606:T1");
+    };
+    expect(at([])).toMatchObject({ accrued: 300, cycle: "semiannual" });
+    expect(at([W("20260630", "p", 300, 0), line("20260630", "p", "10300", 0, 300)])).toMatchObject({ accrued: 300 });
+    expect(at([W("20260630", "m", 0, 20)])).toMatchObject({ accrued: 320 });   // 뒤 날짜로 미리 넣은 쌓인 몫은 센다
+  });
   it("환급(음수)·증가 없음은 납부 없음", () => {
     const r = taxPayments([line("20261015", "1", "13500", 50, 0)], [], "20261231", "20270131");
     expect(r.events).toEqual([]);

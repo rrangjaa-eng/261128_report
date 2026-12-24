@@ -463,8 +463,8 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
           for (const l of g.lines) if (l.date >= pStart && l.date <= end) evidence.push(lineId(l));
           how = `장부 예수금(254) ${who} ${end.slice(4, 6)}/${end.slice(6, 8)} 잔액 ${wonT(bal)}${paid > 0 ? ` − 그 뒤 납부액 ${wonT(paid)}` : ""}. ${half ? `이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.` : "익월 10일 납부."}${moveOn}`;
         } else if (pStart <= asOf) {
-          // 기간이 안 끝남: 그 기간 날짜로 이미 넣은 전표까지 센다. 반기 납부처는 잔액(지금까지 쌓인 것), 매달 납부처는 그달에 새로 쌓인 대변만(그달 차변은 전달 몫 납부).
-          const b = half ? g.balance(end) : g.lines.filter((l) => l.date >= pStart && l.date <= end).reduce((s, l) => s + l.credit, 0);
+          // 기간이 안 끝남: 그 기간 날짜로 이미 넣은 전표까지 센다. 반기 납부처는 잔액(지금까지 쌓인 것. 뒤 날짜로 미리 넣은 납부 전표는 아직 나가지 않은 금액이라 빼지 않음), 매달 납부처는 그달에 새로 쌓인 대변만(그달 차변은 전달 몫 납부).
+          const b = half ? g.balance(end) + g.lines.filter((l) => l.date > asOf && l.date <= end && l.debit > 0 && cashPaid(l)).reduce((s, l) => s + l.debit, 0) : g.lines.filter((l) => l.date >= pStart && l.date <= end).reduce((s, l) => s + l.credit, 0);
           if (b > 0) accrued = b;
           how = half ? `장부 예수금(254) ${who} 지금까지 넣은 전표 잔액 ${wonT(b)}(기간이 안 끝나 더 쌓일 수 있음). 이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.`
             : `장부 예수금(254) ${who} ${+pm.slice(4, 6)}월에 지금까지 쌓인 대변 ${wonT(b)}(기간이 안 끝나 더 쌓일 수 있음). 익월 10일 납부.`;
