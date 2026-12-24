@@ -181,7 +181,7 @@ describe("자금계획에 이미 있는 법인세는 결산 일정에서 더하�
     jl("20270320", "31", "99800", 7_000_000, 0), jl("20270320", "31", "26100", 0, 4_000_000, "60"), jl("20270320", "31", "26100", 0, 3_000_000, "60"),
     jl("20270320", "32", "99800", 900_000, 0), jl("20270320", "32", "26100", 0, 900_000, "70")];
   const plan = (id: string, date: string, amount: number, tradeCode: string, origin = "") => ({ id, date, direction: "out", amount, tradeCode, tradeName: "", remark: origin && `매입 - ${tradeCode.padStart(10, "0")}-${origin}01--가상` }) as unknown as PlanItem;
-  const ev = (id: string, date: string) => ({ id: `tax:corp:${id}`, date, direction: "out" as const, amount: 1, source: "tax" as const, label: id });
+  const ev = (id: string, date: string) => ({ id: `tax:corp:${id}`, date, direction: "out" as const, amount: id.startsWith("local") ? 900_000 : 7_000_000, source: "tax" as const, label: id });
   const fin = ev("final:2026", "20270331"), local = ev("local:2026", "20270430");
   const left = (ps: PlanItem[], lines = book, evs = [fin, local]) => { const r = corpTaxNotInPlan(evs, ps, linkPlanToJournal(ps, lines), lines); return [r.events.map((x) => x.id), [...r.planIds]]; };
   it("같은 달 법인세 지급이 계획에 있으면 그 금액을 쓴다", () => {
@@ -198,6 +198,14 @@ describe("자금계획에 이미 있는 법인세는 결산 일정에서 더하�
     expect(left([plan("a", "20290402", 4_000_000, "60", "20270320")], lines, evs)).toEqual([["tax:corp:local:2028"], ["a"]]);
     expect(left([plan("a", "20290402", 4_000_000, "60", "20270320"), plan("b", "20290430", 3_000_000, "60", "20270320")], lines, evs)[0]).toEqual(["tax:corp:local:2028"]);
     expect(left([plan("a", "20290402", 4_000_000, "60", "20270320"), plan("c", "20290430", 900_000, "70", "20270320")], lines, evs)[0]).toEqual([]);
+  });
+  it("지방소득세를 법인세 기한 가까이 일찍 내도 법인세 일정은 남긴다(세무서를 장부로 알든 모르든)", () => {
+    const early = plan("c", "20270331", 900_000, "70", "20270320"), corp = plan("a", "20270331", 4_000_000, "60", "20270320"), rest = plan("b", "20270430", 3_000_000, "60", "20270320");
+    for (const lines of [book, book.slice(paidInterim.length)]) {
+      expect(left([early], lines)).toEqual([[fin.id], ["c"]]);
+      expect(left([early, corp, rest], lines)[0]).toEqual([]);
+      expect(left([corp, rest], lines)[0]).toEqual([local.id]);
+    }
   });
   it("원전표를 모르는 줄은 세무서 지급이고 기한과 7일 안일 때만 법인세로 본다", () => {
     expect(left([plan("a", "20270330", 4_000_000, "60")])).toEqual([[local.id], ["a"]]);

@@ -59,23 +59,41 @@ export const interimLines = (year: number, lines: readonly JournalLine[]) => {
 
 /**
  * 자금 전망에 더할 법인세 일정: 같은 납부가 자금계획에 이미 있으면(원천세·부가세 taxPayments 와 같은 규칙: 같은 달·같은 세금) 계획 금액을 쓰고 일정은 뺀다.
- * 법인세인지는 원전표 계정(planTaxKind)으로, 원전표를 모르면 세무서 지급이고 기한과 7일 안일 때만. 세무서 = 중간예납을 낸 거래처와 법인세(국세) 기한 7일 안에 법인세를 받는 거래처:
- * 4월에 나누어 내는 법인세 둘째 몫과 지방소득세(구청)를 납부처로 가른다. 둘 다 없어 세무서를 모르면 납부처는 가리지 않는다.
+ * 법인세인지는 원전표 계정(planTaxKind)으로, 원전표를 모르면 세무서 지급이고 기한과 7일 안일 때만. 법인세(세무서)와 지방소득세(구청)는 납부처로 가른다:
+ * 장부로 아는 세무서(중간예납을 낸 거래처)가 있으면 그것만 쓴다. 없으면 법인세 기한 무렵 받는 거래처마다 받는 금액 합계가 법인세·지방소득세 일정 중 어느 금액에 가까운지로 본다
+ * (지방소득세도 법인세 기한에 일찍 낼 수 있어 날짜만으로는 못 가른다). 그래도 모르는 거래처는 기한만 본다.
  * planIds = 법인세로 본 자금계획 줄(그 출금에 든 법인세를 셀 때 씀).
  */
 export function corpTaxNotInPlan<T extends CashEvent>(events: readonly T[], plan: readonly PlanItem[], links: readonly PlanLink[], lines: JournalLine[]): { events: T[]; planIds: Set<string> } {
   const outs = plan.filter((p) => p.direction === "out"), linkOf = new Map(links.map((l) => [l.planId, l]));
-  const office = new Set([...new Set(lines.map((l) => +l.date.slice(0, 4)))].flatMap((y) => interimLines(y, lines)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   const kinds = new Map(outs.map((p) => [p.id, planTaxKind(linkOf.get(p.id)!, lines)]));
-  const isLocal = (e: T) => e.id.startsWith("tax:corp:local:"), isNear = (p: PlanItem, e: T) => Math.abs(daysBetween(p.date, e.date)) <= 7;
-  for (const p of outs) if (kinds.get(p.id) === "corp" && tradeKey(p.tradeCode) && events.some((e) => !isLocal(e) && isNear(p, e))) office.add(tradeKey(p.tradeCode));
-  const planIds = new Set(outs.filter((p) => kinds.get(p.id) === "corp").map((p) => p.id));
+  const corp = outs.filter((p) => kinds.get(p.id) === "corp");
+  const isLocal = (e: T) => e.id.startsWith("tax:corp:local:"), yearOf = (e: T) => +e.id.slice(-4);
+  const inTime = (p: PlanItem, due: string) => Math.abs(daysBetween(p.date, due)) <= 7 || monthOf(p.date) === monthOf(due);
+  const known = new Set([...new Set(lines.map((l) => +l.date.slice(0, 4)))].flatMap((y) => interimLines(y, lines)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+  /** 세무서인가(null = 모름). */
+  const atOffice = (p: PlanItem): boolean | null => {
+    const payee = tradeKey(p.tradeCode);
+    if (known.size) return known.has(payee);
+    if (!payee) return null;
+    for (const e of events) {
+      if (isLocal(e) || !corp.some((x) => tradeKey(x.tradeCode) === payee && inTime(x, e.date))) continue;
+      const local = events.find((x) => x.id === `tax:corp:local:${yearOf(e)}` && e.id.startsWith("tax:corp:final:"));
+      if (!local) return true;
+      const sum = corp.reduce((n, x) => tradeKey(x.tradeCode) === payee && (inTime(x, e.date) || inTime(x, local.date)) ? n + x.amount : n, 0);
+      const far = (amount: number) => Math.abs(Math.log(sum / amount));
+      return far(e.amount) <= far(local.amount);
+    }
+    return null;
+  };
+  const planIds = new Set(corp.map((p) => p.id));
   const left = events.filter((e) => {
     const local = isLocal(e);
     const hits = outs.filter((p) => {
-      const atOffice = office.has(tradeKey(p.tradeCode)), near = isNear(p, e);
-      if (kinds.get(p.id) === null) return !local && atOffice && near;
-      return kinds.get(p.id) === "corp" && (near || monthOf(p.date) === monthOf(e.date)) && (!office.size || atOffice !== local);
+      const kind = kinds.get(p.id), office = atOffice(p);
+      if (kind === null) return !local && office === true && Math.abs(daysBetween(p.date, e.date)) <= 7;
+      if (kind !== "corp" || office === local) return false;
+      return inTime(p, e.date) || (local && office === false && inTime(p, corpTaxDue(yearOf(e))));
     });
     for (const p of hits) planIds.add(p.id);
     return !hits.length;
