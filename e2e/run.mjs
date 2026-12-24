@@ -722,11 +722,22 @@ async function navChecks(page, log, vp) {
     await g.locator(".wl-nrow").first().locator("[data-nxdel]").click();
     await g.locator("[data-add=next]").click();
     await g.locator(".wl-nrow [name=nextWhat]").last().fill("E2E 세무사에 전달");
+    // 「기한 없음」(사용자 2026-12-24): 한 번에 날짜가 비고, 기한 없는 할 일로 올라간다.
+    const none = g.locator(".wl-nrow").last().locator("[data-duechip=none]");
+    if (await none.count()) await none.click(); else problems.push("「기한 없음」 단추 없음");
+    if (await g.locator(".wl-nrow [name=nextDue]").last().inputValue() !== "") problems.push("「기한 없음」을 눌러도 날짜가 남음");
+    // 눌린 단추는 날짜 칸과 늘 맞는다: 날짜를 직접 넣으면 풀리고, 지우면 「기한 없음」.
+    const lastRow = g.locator(".wl-nrow").last(), chipOn = () => lastRow.locator("[data-duechip][aria-pressed=true]").evaluateAll((xs) => xs.map((x) => x.dataset.duechip).join());
+    const seen = [await chipOn()];
+    for (const v of ["2027-01-15", ""]) { await lastRow.locator("[name=nextDue]").fill(v); await lastRow.locator("[name=nextDue]").dispatchEvent("change"); seen.push(await chipOn()); }
+    if (seen.join("|") !== "none||none") problems.push(`기한 단추 눌림(누름|날짜 넣음|지움) ${seen.join("|")}`);
     const b2 = log.worklogPosts.length;
     await g.locator("button.primary[type=submit]").click(); await page.waitForTimeout(600);
     const body2 = log.worklogPosts.slice(b2).pop() ?? "";
     const todos2 = body2 ? JSON.parse(body2).data?.todos ?? JSON.parse(body2).todos ?? [] : [];
     const mine2 = todos2.filter((x) => x.title.startsWith("E2E ")).map((x) => `${x.title}#${x.fromIdx ?? 0}`).sort();
+    const free = todos2.find((x) => x.title === "E2E 세무사에 전달");
+    if (!free || free.due) problems.push(`기한 없는 할 일 ${JSON.stringify(free ?? null)}`);
     if (mine2.join(",") !== "E2E 대표 결재 올리기#1,E2E 세무사에 전달#2,E2E 증빙 수령 확인#0") problems.push(`고친 뒤 할 일 ${mine2}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
@@ -772,11 +783,15 @@ async function navChecks(page, log, vp) {
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     await page.locator("#log-drawer-body #wl-form [name=text]").fill("E2E 적다 만 글");
+    await page.locator("#log-drawer-body .stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
+    await page.locator("#log-drawer-body [data-duechip=none]").first().click();
     await page.keyboard.press("Escape"); await page.waitForTimeout(200);
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const kept = await page.locator("#log-drawer-body #wl-form [name=text]").inputValue();
     if (kept !== "E2E 적다 만 글") problems.push(`다시 연 글 「${kept}」`);
+    const keptDue = await page.locator("#log-drawer-body .wl-nrow").first().evaluate((r) => `${r.querySelector("[aria-pressed=true]")?.dataset.duechip}:${r.querySelector("[name=nextDue]").value}`);
+    if (keptDue !== "none:") problems.push(`다시 연 기한 「${keptDue}」(기한 없음이어야 함)`);
     await page.locator("#log-close").click(); await page.waitForTimeout(200);
     await go("#log/todo"); await page.waitForTimeout(300);
     const ed = page.locator("[data-tedit]").first();
@@ -785,9 +800,14 @@ async function navChecks(page, log, vp) {
     await ed.click(); await page.waitForTimeout(300);
     const dlg = page.locator("dialog[open]");
     await dlg.locator("[name=title]").fill("E2E 고친 할 일");
-    const nx = dlg.locator("[data-mv]").nth(1);
-    const want = await nx.count() ? await nx.getAttribute("data-mv") : null;
-    if (want !== null) await nx.click();
+    const due = dlg.locator("[name=due]"), nx = dlg.locator("[data-duechip=next]");   // 반복 업무 할 일이면 기한 칸이 없다
+    let want = null;
+    if (await nx.count()) {
+      await dlg.locator("[data-duechip=none]").click();
+      if (await due.inputValue() !== "") problems.push("「할 일 고치기」 기한 없음을 눌러도 날짜가 남음");
+      await nx.click(); want = await due.inputValue();
+      if (!want) problems.push("「다음 주」를 눌러도 날짜가 비어 있음");
+    }
     const before = log.worklogPosts.length;
     await dlg.locator("button[value=ok]").click(); await page.waitForTimeout(500);
     const body = log.worklogPosts.slice(before).pop() ?? "";
