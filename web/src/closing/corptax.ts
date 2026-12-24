@@ -6,7 +6,7 @@ import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
 import { inAny, isCode, LOANS } from "../calc/accounts";
-import { corpLocalRate, corpTax, localTax, progressive, rule } from "./rules";
+import { corpLocalRate, corpTax, localTax, payWon, progressive, rule } from "./rules";
 import { bookedDepreciation, monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
 import { cnt, eokExact, pctT, wonT } from "../calc/money";
@@ -434,7 +434,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액 × 기준표 비율(10원 아래 버림).
   const local = localTax(computed, st.year);
   const prepaid = Math.max(0, st.prepaidTax);
-  const payable = tax + nong + local - prepaid;
+  const payable = payWon(tax - prepaid) + payWon(nong) + local;   // 낼 금액은 세금마다 10원 아래 버림(지방소득세는 이미 버림)
   const brackets = rule<[number, number][]>("법인세율", st.year).value;
   const taxTotal = tax + local + nong, netIncome = pretax - taxTotal;
   const usedSum = computed - tax;

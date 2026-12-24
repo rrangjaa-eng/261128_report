@@ -127,7 +127,7 @@ export function judgeCredits(ctx: Ctx) {
   const age = foundedYear === null ? null : year - foundedYear; // 0 = 창업한 해
 
   const smeCheck = ((): Check => {
-    const v = smeStatus(revenueYear, ans("independent"));
+    const v = smeStatus(revenueYear, ans("independent"), year);
     return { label: v.label, ok: v.ok, source: v.label === "중소기업(독립성)" ? "답" : "자료", detail: v.label === "중소기업(독립성)" ? v.why : `${revenueDetail} — ${v.why}`, ...(v.ok === null && v.label === "중소기업" ? { ask: ["independent"] } : {}) };
   })();
   const smallCheck = ((): Check => {

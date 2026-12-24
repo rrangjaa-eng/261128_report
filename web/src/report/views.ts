@@ -5,7 +5,7 @@ import { termShow } from "../termShow";
 import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
 import { teamGrossRate } from "./model";
 import { teamGp } from "../calc/teamprofit";
-import { budgetOf, hasBudget, isRough, projectBudget, projectRates, shownProjects, sum, LATE_DAYS } from "./derive";
+import { budgetOf, hasBudget, isLongLate, isRough, projectBudget, projectRates, shownProjects, sum, LATE_DAYS } from "./derive";
 import { marginRatio, profitRatio, projectMargin, projectMarginPct } from "../calc/profit";
 import { chkRef, day, esc, md, month, rateGap } from "./format";
 
@@ -235,12 +235,12 @@ ${table(["사용일", "카드", "가맹점", "계정", "상태", "금액(원)|n"
   `<tr><th colspan="5">합계 ${cnt(xs.length)}건</th><td class="n">${amt(sum(xs))}</td></tr>`)}`;
 }
 
-/** 약속일이 지난 미수를 경과 구간으로 나눈 합계 한 줄(입금 예정 표 아래). 지난 미수가 없으면 빈 글. */
+/** 약속일이 지난 미수를 경과 구간으로 나눈 합계 한 줄(입금 예정 표 아래). LATE_DAYS 넘은 구간 합계는 굵게(줄의 굵게와 같은 기준). 지난 미수가 없으면 빈 글. */
 function ageRow(overdue: ReportModel["overdue"]): string {
   if (!overdue.length) return "";
   const cut = [{ name: `${LATE_DAYS}일 이하`, to: LATE_DAYS }, { name: `${LATE_DAYS + 1}~${LATE_DAYS * 2}일`, to: LATE_DAYS * 2 }, { name: `${LATE_DAYS * 2 + 1}일 넘음`, to: Infinity }];
   const part = cut.map((c, i) => { const xs = overdue.filter((r) => r.daysLate <= c.to && r.daysLate > (i ? cut[i - 1].to : -Infinity));
-    return `${c.name} ${cnt(xs.length)}건 ${i === 2 && xs.length ? `<b>${amt(sum(xs))}</b>` : amt(sum(xs))}`; });
+    return `${c.name} ${cnt(xs.length)}건 ${i >= 1 && xs.length ? `<b>${amt(sum(xs))}</b>` : amt(sum(xs))}`; });
   return `<tr id="r-ar-age"><td colspan="5" class="meta">지난 것 경과일별 · ${part.join(" · ")}</td></tr>`;
 }
 
@@ -410,10 +410,10 @@ ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
 ${opart("in", `<section class="doc-sec" id="r-o-in"><h2 class="vh">입금 예정</h2>
 <h3 class="vh">입금 예정</h3>
 ${(() => { const up = (m.fourWeeks.plan ?? []).filter((p) => p.kind === "들어옴").sort((a, b) => a.date.localeCompare(b.date));
-  const rows = [...[...m.overdue].sort((a, b) => b.daysLate - a.daysLate).map((r) => `<tr id="r-ar-${esc(r.id)}" class="row-click"><td>${esc(r.client)}</td><td class="d" data-l="약속일">${md(r.dueDate)}</td><td class="n" data-l="금액">${amt(r.amount)}</td><td class="n${r.daysLate > AR_DAYS ? " bad" : ""}" data-l="경과일">${cnt(r.daysLate)}일</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td></tr>${evRow(m, `ar-${r.id}`, 5)}`),
+  const rows = [...[...m.overdue].sort((a, b) => b.daysLate - a.daysLate).map((r) => `<tr id="r-ar-${esc(r.id)}" class="row-click"><td>${esc(r.client)}</td><td class="d" data-l="약속일">${md(r.dueDate)}</td><td class="n" data-l="금액">${amt(r.amount)}</td><td class="n${isLongLate(r) ? " bad" : ""}" data-l="경과일">${cnt(r.daysLate)}일</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td></tr>${evRow(m, `ar-${r.id}`, 5)}`),
     ...up.map((p, i) => `<tr id="r-in-up${i}"><td>${esc(p.label)}<span class="sub">자금계획</span></td><td class="d" data-l="약속일">${md(p.date)}</td><td class="n" data-l="금액">${amt(p.amount)}</td><td class="n" data-l="경과일">아직</td><td></td></tr>`)];
   return table(["거래처", "약정일", "금액(원)|n", "경과일|n", ""], rows.length ? rows : [`<tr><td colspan="5" class="meta">입금 예정이 없습니다.</td></tr>`], `<tr id="r-ar"><th colspan="2">지난 것 ${cnt(m.overdue.length)}건 · 4주 안 ${cnt(up.length)}건</th><td class="n">${amt(sum(m.overdue) + up.reduce((a, p) => a + p.amount, 0))}</td><td colspan="2"></td></tr>${ageRow(m.overdue)}`); })()}
-<p class="meta">약속일이 지난 매출채권(분개장 외상매출금 · 자금계획 날짜)을 먼저, 그다음 4주 안 자금계획 입금을 적었습니다. 매출 입금은 보통 세금계산서 작성일로부터 ${AR_DAYS}일 뒤입니다. ${AR_DAYS}일이 넘으면 굵게.</p>
+<p class="meta">약속일이 지난 매출채권(분개장 외상매출금 · 자금계획 날짜)을 먼저, 그다음 4주 안 자금계획 입금을 적었습니다. 약속일이 ${LATE_DAYS}일 넘게 지난 것은 굵게(대표 보고 「${LATE_DAYS}일 넘게 연체」와 같은 기준).</p>
 ${m.collection?.length ? `<details class="more" id="r-o-coll"><summary>거래처별 입금까지 걸린 날 (올해 다 받은 매출 ${cnt(m.collection.reduce((a, c) => a + c.count, 0))}건)</summary>
 <p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 이 거래처 평균(받은 기록 2건 이상)으로, 기록이 입력하면 회사 평균으로 예상 입금일을 잡습니다. ${AR_DAYS}일보다 늦는 곳은 굵게.</p>
 ${table(["거래처", "건수|n", "입금액|n", "평균|n", "가장 늦음|n"], m.collection.map((c) =>

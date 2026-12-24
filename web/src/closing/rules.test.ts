@@ -79,3 +79,21 @@ describe("신고·납부 기한 한 곳", () => {
     expect(agmDay(2026)).toBe("20270331");
   });
 });
+
+describe("원천 소득세율·중소기업 매출 기준(전수 조사 묶음 6)", () => {
+  it("2026년 값은 그해 값으로 적혀 있다(확인 필요 아님)", async () => {
+    const { rule, withholdOf } = await import("./rules");
+    for (const k of ["사업소득원천세율", "기타소득원천세율", "기타소득필요경비율", "중소기업매출상한", "중소기업매출하한"] as const)
+      expect(rule(k, 2026).status).toBe("자료확인");
+    expect(withholdOf(2026)).toEqual({ rates: [0.03, 0.08], local: 0.1 });
+  });
+});
+
+describe("낼·받을 국세 10원 아래 버림(payWon)", () => {
+  it("낼 금액은 내리고, 환급도 0 쪽으로 버린다", async () => {
+    const { payWon } = await import("./rules");
+    expect(payWon(12_349)).toBe(12_340);
+    expect(payWon(-12_349)).toBe(-12_340);
+    expect(payWon(9)).toBe(0);
+  });
+});

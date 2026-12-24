@@ -22,13 +22,22 @@ import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./whtform";
 
 
-export type DueState = "오늘 납부" | "낼 것" | "자금계획에 있음" | "어림" | "확인 필요" | "냄";
+export type DueState = "오늘 납부" | "낼 것" | "자금계획에 있음" | "어림" | "확인 필요";
 export interface DueRow {
   id: string; date: string; kind: "부가세" | "원천세·4대보험" | "법인세"; label: string;
   /** 확정 금액(장부로 정해짐) 또는 어림. 모르면 null. */
   amount: number | null; state: DueState; how: string;
   /** 원천세·4대보험 납부 주기(calc/cashflow.ts TaxItem.cycle 그대로). */
   cycle?: TaxItem["cycle"];
+}
+/** 「30일 안에 낼 세금」 한 규칙(전수 조사 묶음 6): 오늘부터 30일 안 기한의 안 낸 세금 전부(자금계획에 이미 있는 것도).
+ *  결산 요약 글·결산 단계 줄·첫 화면 할 일이 모두 이 줄들만 쓴다. due 줄은 모두 아직 안 낸 것이다(낸 것은 일정에서 빠짐). */
+export const SOON_DAYS = 30;
+export interface Soon { amount: number; count: number; first: DueRow | null; rows: DueRow[] }
+export function soonOf(due: readonly DueRow[], today: string): Soon {
+  const to = addDays(today, SOON_DAYS);
+  const rows = due.filter((d) => d.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  return { amount: rows.reduce((s, d) => s + (d.amount ?? 0), 0), count: rows.length, first: rows[0] ?? null, rows };
 }
 export type VatState = "오늘 납부" | "납부액 없음" | "맞음" | "차이" | "납부 전" | "납부 전표 없음" | "환급";
 export interface VatRow {
@@ -51,7 +60,7 @@ export interface TaxesModel {
   asOf: string; to: string;
   due: DueRow[]; vat: VatRow[]; payees: PayeeRow[];
   /** 30일 안에 낼 돈(확정 + 어림)과 건수. */
-  soon: { amount: number; count: number; first: DueRow | null };
+  soon: Soon;
   /** 이번 분기 부가세: 장부일까지 쌓인 금액, 납부일. 분기가 끝났으면 null. */
   vatNow: { period: string; accrued: number; due: string } | null;
   advice: TaxAdvice[];
@@ -151,13 +160,12 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   });
 
   // ── 한눈에·권장 ──
-  const soonRows = due.filter((d) => d.state !== "자금계획에 있음" && (d.date === today || daysBetween(asOf, d.date) <= 30));
-  const soon = { amount: soonRows.reduce((s, d) => s + (d.amount ?? 0), 0), count: soonRows.length, first: soonRows[0] ?? null };
+  const soon = soonOf(due, today);
   const vi = tax.items.find((i) => i.kind === "vat" && i.status === "unknown" && i.accrued !== undefined);
   const vatNow = vi ? { period: vi.period.replace("Q", "년 ") + "분기", accrued: vi.accrued!, due: vi.due } : null;
   const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
   const advice: TaxAdvice[] = [];
-  if (soon.count) advice.push({ level: "주의", text: `앞으로 30일 안에 납부할 세금·4대보험이 ${cnt(soon.count)}건 ${wonT(soon.amount)}입니다. 가장 가까운 것은 ${md(soon.first!.date)} ${soon.first!.label} ${wonT(soon.first!.amount ?? 0)}.`, todo: soon.first!.date === today ? "오늘 납부할 금액과 실제 납부 여부를 확인하세요." : "납부일 전날까지 보통예금에 이 금액이 남아 있는지 현황의 자금 전망에서 확인하세요. 늦으면 납부지연 가산세(하루 0.022%)가 붙습니다." });
+  if (soon.count) advice.push({ level: "주의", text: `앞으로 ${SOON_DAYS}일 안에 납부할 세금·4대보험이 ${cnt(soon.count)}건 ${wonT(soon.amount)}입니다. 가장 가까운 것은 ${md(soon.first!.date)} ${soon.first!.label} ${wonT(soon.first!.amount ?? 0)}.`, todo: soon.first!.date === today ? "오늘 납부할 금액과 실제 납부 여부를 확인하세요." : "납부일 전날까지 보통예금에 이 금액이 남아 있는지 현황의 자금 전망에서 확인하세요. 늦으면 납부지연 가산세(하루 0.022%)가 붙습니다." });
   if (vatNow) advice.push({ level: "참고", text: `${vatNow.period} 부가세가 장부일까지 ${wonT(vatNow.accrued)} 쌓였습니다. ${md(vatNow.due)}에 납부합니다.`, todo: "부가세는 고객에게 받아 둔 세금이라 회사 자금이 아닙니다. 예금 잔액에 있어도 이만큼은 납부 재원으로 남겨 두세요. 분기 말까지 매입 세금계산서를 빠짐없이 받으면 납부세액이 줄어듭니다." });
   for (const d of due.filter((x) => x.cycle === "semiannual" && x.date === due.find((y) => y.cycle === "semiannual")!.date)) advice.push({ level: "참고", text: `${d.label}: 6개월 치를 ${md(d.date)}에 한 번에 납부합니다(${d.state === "어림" ? "어림 " : ""}${wonT(d.amount ?? 0)}).`, todo: "매월 원천징수한 금액이 한 번에 납부되므로 해당 월 자금이 빠듯해질 수 있습니다. 자금 전망의 그 달 잔액을 미리 보세요." });
   for (const d of due.filter((x) => x.state === "확인 필요")) advice.push({ level: "확인", text: `${d.label} ${wonT(d.amount ?? 0)}: 동월 자금계획에 이 세금일 수도 있는 지급 행이 있어 전망에 더하지 않았습니다.`, todo: "위하고 자금계획에서 그 행이 이 세금인지 보고, 맞으면 거래처를 납부처로 입력해 주세요. 다음 수집부터 자동으로 이어집니다." });
@@ -197,8 +205,8 @@ export function renderTaxes(m: TaxesModel | null): string {
   if (!m) return `<p class="meta">분개장을 수집하면 납부할 세금을 계산합니다.</p>`;
   const y = +m.asOf.slice(0, 4), words = [...glossary(y), ...whtWords(y)];
   const head = m.soon.count
-    ? `앞으로 30일 안에 납부할 세금·4대보험은 <b>${wonT(m.soon.amount, "모름")}</b>(${cnt(m.soon.count)}건)입니다.`
-    : `앞으로 30일 안에 새로 챙길 세금 납부는 없습니다.`;
+    ? `앞으로 ${SOON_DAYS}일 안에 납부할 세금·4대보험은 <b>${wonT(m.soon.amount, "모름")}</b>(${cnt(m.soon.count)}건)입니다.`
+    : `앞으로 ${SOON_DAYS}일 안에 낼 세금 납부는 없습니다.`;
   const dueRow = (d: DueRow) => `<tr data-ft-row><td data-l="납부일" class="c-code">${esc(day(d.date))}</td><td data-l="종류">${esc(d.kind)}</td><td data-l="상태"><span class="tag${d.state === "확인 필요" ? " is-check" : ""}">${esc(termShow(d.state))}</span></td><td class="c-name">${esc(d.label)}<details class="lines"><summary>계산 방법</summary><p class="meta">${esc(d.how)}</p></details></td><td data-l="금액" class="n">${wonT(d.amount, "모름")}</td></tr>`;
   const dueTable = (xs: DueRow[]) => `<div class="ft-stack"><table><thead><tr><th>납부일</th><th>종류</th><th>상태</th><th>무엇</th><th class="n">금액</th></tr></thead><tbody>${xs.map(dueRow).join("")}</tbody><tfoot><tr><td colspan="4">합계 ${cnt(xs.length)}건</td><td class="n">${wonT(xs.reduce((n, d) => n + (d.amount ?? 0), 0), "모름")}</td></tr></tfoot></table></div>`;
   // 두 달 안의 것만 먼저 보이고, 그 뒤는 접어 둔다(매달 같은 줄이 길게 늘어서지 않게).

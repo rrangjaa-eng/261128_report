@@ -1,6 +1,7 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 추정값.
 import { escapeHtmlValue as esc } from "../escape";
 import { taxStatus } from "./schedule";
+import { SOON_DAYS } from "./taxes";
 import { termShow } from "../termShow";
 import { qField, qForm } from "./field";
 import { profitRatio } from "../calc/profit";
@@ -319,7 +320,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
     cash: m.cash ? [`${m.cash.year}년 현금흐름표`, "info"] : ["보류: 분개장 없음", "warn"],
     credit: [`신용등급 ${m.credit.grade.hi} ~ ${m.credit.grade.lo}`, "info"],
     budget: m.planConfirmed ? [`${m.plan.year}년 예산 확정함`, "ok"] : [`${m.plan.year}년 예산 초안(확정 전)`, "info"],
-    pay: payNote ? [payNote, "warn"] : ["30일 안에 낼 세금 없음", "ok"],
+    pay: payNote ? [payNote, "warn"] : [`${SOON_DAYS}일 안에 낼 세금 없음`, "ok"],
   };
   const seg = PARTS.map(([k, t], i) => `<button type="button" class="cstep" data-part="${k}" aria-pressed="${k === part}" title="${i + 1}. ${t} · ${esc(note[k][0])}"><span class="cstep-n">${i + 1}</span><span class="cstep-t"><b>${t}</b><small class="is-${note[k][1]}">${esc(note[k][0])}</small></span></button>`).join("");
   // 단계 안을 제목(h3)마다 묶음으로 나눠 한 번에 하나만 보인다. 묶음 이름 줄은 위에 고정, 묶음 안만 스크롤(style.css .csec).

@@ -33,3 +33,33 @@ describe.each([2027, 2030])("%i년 이익준비금 비율", (year) => {
     expect(dividendLimit(120, 100, 40, year)).toBe(110);
   });
 });
+
+// 전수 조사 묶음 6: 원천 소득세율·중소기업 매출 기준도 기준표에서 읽는다(2027년 사업소득 2% 인하안·중소기업 기준 상향안이 나와 있음).
+describe.each([2027, 2030])("%i년 원천 소득세율이 바뀌면", (year) => {
+  it("사업소득 2%가 되면 지급요청 맞추기가 2%로 뗀 금액을 같은 건으로 본다(작년 3%도 함께)", async () => {
+    const { fitsPay } = await import("../calc/projects");
+    const { withholdOf } = await import("./rules");
+    setRuleState(confirm(year, "사업소득원천세율", 0.02));
+    const w = withholdOf(year);
+    expect(w.rates).toContain(0.02);
+    expect(fitsPay(1_000_000, 978_000, w)).toBe(true);    // 2%: 소득세 20,000 · 지방 2,000
+    expect(w.rates).toContain(0.03);                       // 작년 3%도 함께(해가 바뀐 직후 작년 비율로 뗀 지급)
+    expect(fitsPay(1_000_000, 967_000, w)).toBe(true);
+  });
+  it("원천세 용어 글도 그 비율", async () => {
+    const { whtWords } = await import("./whtform");
+    setRuleState(confirm(year, "사업소득원천세율", 0.02));
+    expect(whtWords(year).map((x) => x[1]).join("\n")).toContain("2.2%");
+  });
+});
+
+describe.each([2027, 2030])("%i년 중소기업 매출 기준이 바뀌면", (year) => {
+  it("상한 1,800억이면 1,600억 매출은 「확인 필요」(넘음 아님), 글도 그 금액", async () => {
+    const { smeStatus } = await import("./sme");
+    expect(smeStatus(1600e8, "아니오", year).ok).toBe(false);
+    setRuleState(confirm(year, "중소기업매출상한", 1800e8));
+    const s = smeStatus(1600e8, "아니오", year);
+    expect(s.ok).toBeNull();
+    expect(s.why).toContain("180,000,000,000원");
+  });
+});

@@ -292,6 +292,20 @@ describe("입금 예정: 미수 경과 구간 합계(2026-12-07 제안서 1번)"
     expect(row).toContain("31~60일 2건 32,000");
     expect(row).toContain("61일 넘음 1건 400,000");
   });
+  it("굵게 = 약속일이 30일 넘게 지난 것(대표 보고 「30일 넘게 연체」와 같은 isLongLate), 설명도 약속일 기준", () => {
+    const m = makeSample();
+    const r = (id: string, daysLate: number) => ({ id, key: id, client: id, amount: 1_000, dueDate: "2026-10-01", daysLate });
+    m.overdue = [r("a", 30), r("b", 31)];
+    const html = renderOwn(m, st(), "in");
+    const cell = (id: string) => html.match(new RegExp(`<tr id="r-ar-${id}"[\\s\\S]*?data-l="경과일"[^>]*>`))?.[0] ?? "";
+    expect(cell("a")).not.toContain(" bad");
+    expect(cell("b")).toContain(" bad");
+    expect(html).toContain("약속일이 30일 넘게 지난 것은 굵게");
+    expect(html).not.toContain("60일이 넘으면 굵게");
+    const age = html.match(/<tr id="r-ar-age">[\s\S]*?<\/tr>/)?.[0] ?? "";
+    expect(age).toContain("31~60일 1건 <b>1,000</b>");
+    expect(age).toContain("30일 이하 1건 1,000");
+  });
   it("지난 미수가 없으면 구간 줄을 내지 않는다", () => {
     const m = makeSample(); m.overdue = [];
     expect(renderOwn(m, st(), "in")).not.toContain('id="r-ar-age"');

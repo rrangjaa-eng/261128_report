@@ -188,8 +188,8 @@ describe("감면·공제 순서·최저한세·농특세(손자료)", () => {
     expect(e.nong).toBeGreaterThan(0);
     expect(e.taxTotal).toBe(e.afterCredits + e.local + e.nong);   // 법인세 등에 농특세도 들어간다
     expect(e.netIncome).toBe(e.pretax - e.taxTotal);
-    expect(e.payable).toBe(e.taxTotal - e.prepaid);
-    expect(e.payable).toBe(e.afterCredits + e.nong + e.local - e.prepaid);
+    expect(e.payable % 10).toBe(0);   // 낼 금액은 10원 아래 버림(국고금관리법 47조), 법인세·농특세 따로
+    expect(e.payable).toBe(Math.floor((e.afterCredits - e.prepaid) / 10) * 10 + Math.floor(e.nong / 10) * 10 + e.local);
   });
   it("최저한세 대상이 아닌 공제는 최저한세 아래로도 뺀다", () => {
     const e = estimateTax(big, [], { credits: [{ id: "rnd", amount: 1_000_000_000, minTax: false }] });

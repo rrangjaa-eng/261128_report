@@ -12,6 +12,14 @@ describe("법인세 납부 일정", () => {
       ["20260831", 5_000_000, false], ["20270331", 10_000_000, false], ["20270430", 3_000_000, false], ["20270831", 7_000_000, false],
     ]);
   });
+  it("낼 금액은 10원 아래 버림(국고금관리법 47조, 법인세·농어촌특별세 따로): 중간예납·확정 신고·다음 해 중간예납", () => {
+    const odd = { ...e, afterCredits: 20_000_005, nong: 1_000_007 } as TaxEstimate;
+    const s = corpTaxSchedule(2026, odd, { total: 11_000_000, paid: 1_000_000 }, null, "20261201");
+    // 확정 = (20,000,005 − 6,000,000 − 5,000,000 → 9,000,000) + (1,000,007 → 1,000,000). 다음 중간예납 = 7,000,002 → 7,000,000
+    expect(s.map((x) => [x.date, x.amount])).toEqual([["20260831", 5_000_000], ["20270331", 10_000_000], ["20270430", 3_000_000], ["20270831", 7_000_000]]);
+    const back = corpTaxSchedule(2026, { ...odd, prepaid: 30_000_005, nong: 0 } as TaxEstimate, null, null, "20261201");
+    expect(back.find((x) => x.id === "tax:corp:final:2026")).toMatchObject({ direction: "in", amount: 10_000_000 });   // 환급도 10원 아래 버림
+  });
   // 코덱스 검토 H04: 장부에 없는 예상 중간예납을 확정 신고에서도 빼고, 다음 해 원천징수 추정에는 장부의 중간예납만 뺀다.
   it.each([2027, 2028, 2030])("%i년: 중간예납이 장부에 있으면 선납세금에 들어 있으니 다시 빼지 않는다", (Y) => {
     const booked = [{ date: `${Y}0828`, voucher: "1", seq: 1, account: "13600", accountName: "", debit: 5_000_000, credit: 0, tradeCode: "T1", tradeName: "", remark: "" } as never];

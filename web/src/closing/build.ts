@@ -262,7 +262,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 올해 매출 한 값 = 올해 전망의 연말 매출(확정 + 확보). 법인세 예상·감면·중소기업 판단·신용평가가 모두 이것을 쓴다(따로 셈하지 않음).
   const revenueYear = outlook.end.revenue;
   // 법인세 계산은 「중소기업 아님」이 확실할 때만 일반 기업으로 센다(판단 못 함은 중소기업으로).
-  const sme = smeStatus(revenueYear, answers.independent).ok !== false;
+  const sme = smeStatus(revenueYear, answers.independent, st.year).ok !== false;
   const revenueYearOf = { amount: revenueYear, detail: remain.noIntranet
     ? `1~${stY.months}월 매출 ${wonT(stY.revenue)}(인트라넷 자료가 없어 남은 달 매출 예상 없음) = 연 ${wonT(Math.round(revenueYear))}(추정)`
     : `1~${stY.months}월 매출 ${wonT(stY.revenue)} + 남은 달 예상 ${wonT(Math.round(remain.revenue))} = 연 ${wonT(Math.round(revenueYear))}(추정)` };
