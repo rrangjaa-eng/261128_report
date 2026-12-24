@@ -726,6 +726,11 @@ async function navChecks(page, log, vp) {
     const none = g.locator(".wl-nrow").last().locator("[data-duechip=none]");
     if (await none.count()) await none.click(); else problems.push("「기한 없음」 단추 없음");
     if (await g.locator(".wl-nrow [name=nextDue]").last().inputValue() !== "") problems.push("「기한 없음」을 눌러도 날짜가 남음");
+    // 눌린 단추는 날짜 칸과 늘 맞는다: 날짜를 직접 넣으면 풀리고, 지우면 「기한 없음」.
+    const lastRow = g.locator(".wl-nrow").last(), chipOn = () => lastRow.locator("[data-duechip][aria-pressed=true]").evaluateAll((xs) => xs.map((x) => x.dataset.duechip).join());
+    const seen = [await chipOn()];
+    for (const v of ["2027-01-15", ""]) { await lastRow.locator("[name=nextDue]").fill(v); await lastRow.locator("[name=nextDue]").dispatchEvent("change"); seen.push(await chipOn()); }
+    if (seen.join("|") !== "none||none") problems.push(`기한 단추 눌림(누름|날짜 넣음|지움) ${seen.join("|")}`);
     const b2 = log.worklogPosts.length;
     await g.locator("button.primary[type=submit]").click(); await page.waitForTimeout(600);
     const body2 = log.worklogPosts.slice(b2).pop() ?? "";
@@ -778,11 +783,15 @@ async function navChecks(page, log, vp) {
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     await page.locator("#log-drawer-body #wl-form [name=text]").fill("E2E 적다 만 글");
+    await page.locator("#log-drawer-body .stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
+    await page.locator("#log-drawer-body [data-duechip=none]").first().click();
     await page.keyboard.press("Escape"); await page.waitForTimeout(200);
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const kept = await page.locator("#log-drawer-body #wl-form [name=text]").inputValue();
     if (kept !== "E2E 적다 만 글") problems.push(`다시 연 글 「${kept}」`);
+    const keptDue = await page.locator("#log-drawer-body .wl-nrow").first().evaluate((r) => `${r.querySelector("[aria-pressed=true]")?.dataset.duechip}:${r.querySelector("[name=nextDue]").value}`);
+    if (keptDue !== "none:") problems.push(`다시 연 기한 「${keptDue}」(기한 없음이어야 함)`);
     await page.locator("#log-close").click(); await page.waitForTimeout(200);
     await go("#log/todo"); await page.waitForTimeout(300);
     const ed = page.locator("[data-tedit]").first();
