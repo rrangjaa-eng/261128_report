@@ -3,7 +3,7 @@
 // 잇는 키는 확실한 것만: 요청 ↔ 장부 원가 줄 = 프로젝트 코드 + 금액(projects.ts matched). 그 원가 전표의 외상매입금·미지급금·미지급비용 대변을
 // 그 거래처코드의 지급(차변)과 짝지어(settleTrade), 다 지워진 날을 지급일로 본다. 전표에 예금 대변이 바로 있으면 그 전표일.
 // 파트너별 습관은 인트라넷 파트너 칸 글자가 똑같은 요청끼리만 묶는다(인트라넷 안의 같은 값, 장부 거래처와 이름으로 잇지 않음).
-import { inAny, inGroup, isCost, PAYABLES } from "./accounts";
+import { inAny, inGroup, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey, voucherKey, addVoucherLine, paidOriginDate } from "./keys";
 import { daysBetween, lineId, median } from "./util";
@@ -87,11 +87,7 @@ function settleTrade(ls: readonly JournalLine[], start: number | null, paidOn: M
 
 /** lines: 작년 + 올해 분개장(장부일까지). start: 줄 첫날 앞 거래처별 미지급(있으면 먼저 지운다, 연도 넘어갈 때 점검 19번). */
 interface PaidIndex { vouchers: Map<string, JournalLine[]>; paidOn: Map<string, string> }
-// 같은 줄 배열·같은 시작 잔액이면 한 번만 계산(지급 요청 습관·원가 지급 습관이 함께 씀).
-const paidMemo = new WeakMap<readonly JournalLine[], { start: LiabStart | null; idx: PaidIndex }>();
 function paidIndex(lines: readonly JournalLine[], start: LiabStart | null = null): PaidIndex {
-  const hit = paidMemo.get(lines);
-  if (hit && hit.start === start) return hit.idx;
   const vouchers = new Map<string, JournalLine[]>();
   const byTrade = new Map<string, JournalLine[]>();
   for (const l of lines) {
@@ -104,9 +100,7 @@ function paidIndex(lines: readonly JournalLine[], start: LiabStart | null = null
   for (const [t, ls] of byTrade) {
     settleTrade(ls, start ? start.get(t) ?? 0 : null, paidOn);
   }
-  const out = { vouchers, paidOn };
-  paidMemo.set(lines, { start, idx: out });
-  return out;
+  return { vouchers, paidOn };
 }
 
 /** 전표 vls 의 원가가 실제로 나간 날: 예금 대변이 같은 전표에 있으면 그날, 아니면 세운 미지급이 다 지워진 날. 모르면 undefined. */
@@ -133,42 +127,4 @@ export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]
   const byPartner = new Map<string, { days: number; count: number }>();
   for (const [p, xs] of samples) if (xs.length >= 2) byPartner.set(p, { days: median(xs)!, count: xs.length });
   return { byPartner, company: all.length >= 5 ? { days: median(all)!, count: all.length } : null };
-}
-
-// ── 프로젝트 원가가 행사 달 뒤 몇 달에 나가는지(사용자 2026-12-05 「실제 습관에 맞춤」) ──
-// 실제 자료(2026-12-05 되짚기, 3~10월 말 기준): 「행사 다음 달」에 실제로 나간 원가는 15%뿐. 금액 가중 중앙값(2달)으로 두면
-// 원가 줄마다 예상 달과 실제 달의 차이가 1.51달 → 1.23달. 달마다 비율로 나누면 오히려 1.69달이라 한 날로 둔다.
-// 2026-12-24 지급 짝을 바로잡은 뒤 실제 자료의 중앙값은 1달과 2달의 경계(1달까지 누적 약 50%)라, 전표가 더 들어오면 1과 2 사이에서 바뀔 수 있다.
-export const COST_LAG_MIN = 20;
-const COST_LAG_MATURE = 4;   // 행사 뒤 이만큼 지난 프로젝트만(아직 덜 낸 몫이 섞여 중앙값이 낮게 쏠리지 않게. 습관 중앙값이 2달이라 그 두 배)
-export interface CostPayLag { months: number; count: number }
-/** 원가 전표가 실제로 나간 날. requestPayTiming 과 달리 미지급금을 세운 전표면 수수료 같은 예금 대변이 섞여도 미지급금이 지워진 날로 본다. */
-function costPaidDate(vls: JournalLine[], date: string, paidOn: Map<string, string>): string | undefined {
-  if (vls.some((l) => l.credit > 0 && isLiab(l))) return paidDate(vls.filter((l) => !inGroup(l.account, "cash")), date, paidOn);
-  return paidDate(vls, date, paidOn);
-}
-/** lines: 작년 + 올해 분개장(장부일까지). eventOf: 인트라넷 프로젝트 코드 → 행사일. 표본이 COST_LAG_MIN 보다 적으면 null.
- *  한 전표에 프로젝트가 여럿이면 프로젝트마다 제 행사 달로 센다. 무게가 반반으로 갈리면 짧은 쪽(달 수 무게 중앙값이라 건수 중앙값 calc/util median 과 다른 셈). */
-export function costPayLag(lines: readonly JournalLine[], eventOf: Map<string, string>, asOf: string, start: LiabStart | null = null): CostPayLag | null {
-  const { vouchers, paidOn } = paidIndex(lines, start);
-  const mo = (d: string) => +d.slice(0, 4) * 12 + +d.slice(4, 6);
-  const xs: { k: number; w: number }[] = [];
-  for (const vls of vouchers.values()) {
-    const byProj = new Map<string, number>();
-    for (const l of vls) if (l.debit > 0 && isCost(l.account) && l.projectCode && eventOf.has(l.projectCode)) byProj.set(l.projectCode, (byProj.get(l.projectCode) ?? 0) + l.debit);
-    if (!byProj.size) continue;
-    const paid = costPaidDate(vls, vls[0]!.date, paidOn);
-    if (!paid || paid > asOf) continue;
-    for (const [pc, w] of byProj) {
-      const ev = eventOf.get(pc)!;
-      if (mo(ev) > mo(asOf) - COST_LAG_MATURE) continue;
-      xs.push({ k: Math.max(0, mo(paid) - mo(ev)), w });
-    }
-  }
-  if (xs.length < COST_LAG_MIN) return null;
-  xs.sort((a, b) => a.k - b.k);
-  const half = xs.reduce((a, x) => a + x.w, 0) / 2;
-  let acc = 0;
-  const med = xs.find((x) => (acc += x.w) >= half)!;
-  return { months: Math.max(1, med.k), count: xs.length };
 }
