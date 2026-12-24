@@ -1,5 +1,6 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
 import { esc } from "../report/format";
+import { seoulHm } from "../calc/util";
 import { AREAS, EVIDENCE_KEYS, WORK_KIND_SHORT, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, stateAt, units, type Unit } from "./aggregate";
 import { doneBy, threads, type Thread } from "./thread";
@@ -130,7 +131,7 @@ export function tidyHtmlOf(wl: Worklog) {
   const act = (x: (typeof xs)[number]) => {
     if (x.kind === "겹침") return `<button type="button" class="link-btn" data-merge="${x.todoId}">하나로 합치기</button>`;
     if (x.kind === "잃은 결과") return `<select data-lostto="${x.id.slice(5)}" aria-label="결과를 옮길 일지">${opt("", "결과를 옮길 일지 선택")}${x.entries.map((e) => opt(e.id, `${md(e.date)} ${e.text}`)).join("")}</select>`;
-    if (x.kind === "같은 날 같은 일") return x.entries.map((e) => `<button type="button" class="link-btn" data-del="${e.id}">${md(e.date)} ${new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(e.createdAt))}에 적은 것 삭제</button>`).join(" ");
+    if (x.kind === "같은 날 같은 일") return x.entries.map((e) => `<button type="button" class="link-btn" data-del="${e.id}">${md(e.date)} ${seoulHm(e.createdAt)}에 적은 것 삭제</button>`).join(" ");
     if (x.kind === "근거 칸") return `<button type="button" class="link-btn" data-evfix="${x.entries[0]!.id}">항목 바로잡기</button>`;
     return `<select data-joincase="${x.todoId}" aria-label="이을 사안">${opt("", "이을 사안 선택")}${open.map((c) => opt(c.id, c.title)).join("")}</select>`;
   };

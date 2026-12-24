@@ -56,10 +56,11 @@ const lastOf = <T,>(xs: T[]) => xs[xs.length - 1];
 const mark = (complete: boolean) => (complete ? "" : "*");
 
 /** 머리칸 꼴: 「이름|n」(숫자 칸), 「이름|클래스 …」(그 클래스를 머리칸에 — 칸을 자리 번호가 아닌 이름으로 고르게). */
-const headCell = (c: string) => {
+const headSplit = (c: string): [string, string] => {
   const m = /\|([a-z][\w-]*(?: [a-z][\w-]*)*)$/.exec(c);
-  return m ? `<th class="${m[1]}">${c.slice(0, m.index)}</th>` : `<th>${c}</th>`;
+  return m ? [c.slice(0, m.index), m[1]!] : [c, ""];
 };
+const headCell = (c: string) => { const [label, cls] = headSplit(c); return cls ? `<th class="${cls}">${label}</th>` : `<th>${label}</th>`; };
 export const table = (cols: string[], rows: string[], foot = "") =>
   `<table><thead><tr>${cols.map(headCell).join("")}</tr></thead><tbody>${rows.join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`;
 export const eventsText = (f: MonthFlow) => f.events.map((e) => `${md(e.date)} ${e.kind} ${amt(e.amount)}`).join(", ");
@@ -139,9 +140,9 @@ function weekThu(from: string): Date {
  *  칸마다 칸 이름(data-l)을 붙여 둔다: 휴대폰에서 4칸 이상 표는 줄마다 한 덩이로 쌓고(stack) 「칸 이름 값」으로 보인다.
  *  줄의 마지막 금액 칸(key)은 휴대폰에서 오른쪽 위에 크게. */
 export const grid = (cols: string[], rows: string[], foot = "") => {
-  const heads = cols.map((c) => c.replace(/\|n$/, ""));
+  const heads = cols.map((c) => headSplit(c)[0]);
   const stack = cols.length >= 4;
-  return `<div class="tw"><table class="grid${stack ? " stack" : ""}"><thead><tr>${cols.map((c, i) => `<th${c.endsWith("|n") ? ` class="n"` : ""}>${heads[i]}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => labelRow(r, heads)).join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table></div>`;
+  return `<div class="tw"><table class="grid${stack ? " stack" : ""}"><thead><tr>${cols.map(headCell).join("")}</tr></thead><tbody>${rows.map((r) => labelRow(r, heads)).join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table></div>`;
 };
 /** 줄의 칸마다 칸 이름을 붙인다. 앞 줄의 rowspan 때문에 칸이 모자라면 오른쪽 끝에 맞춘다. 칸 안에 든 표(근거 전표 등)는 건드리지 않는다. */
 const TOK = /<(\/?)table\b[^>]*>|<td(?=[\s>])([^>]*)>/g;

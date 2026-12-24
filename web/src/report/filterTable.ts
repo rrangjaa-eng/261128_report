@@ -3,7 +3,7 @@
 import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
-import { cutPages, heightBelow, isNarrow, isSelectedRow, ownOverflow, pageOf, pagerText } from "../pager";
+import { cutPages, heightBelow, isNarrow, isRowOff, isSelectedRow, ownOverflow, PAGE_OFF, pageOf, pagerText } from "../pager";
 import { amt, cnt, sumWithUnknown } from "../calc/money";
 
 export interface FtChip { k: string; label: string; n: number }
@@ -112,7 +112,7 @@ function cutsOf(box: HTMLElement, hits: HTMLElement[], per: number, lim: number)
   const sc = box.offsetParent ? fitBox(box) : null;
   if (isNarrow() || !sc || sc.clientHeight <= 0 || !hits.length) { delete box.dataset.fitW; return even(per); }
   const on = new Set(hits);
-  for (const r of rowsOf(box)) r.classList.toggle("ft-off", !on.has(r));
+  for (const r of rowsOf(box)) { r.classList.toggle("ft-off", !on.has(r)); r.classList.remove(PAGE_OFF); }
   const table = box.querySelector<HTMLElement>("table"), pager = box.querySelector<HTMLElement>(".ft-pager");
   if (table) table.hidden = false;
   if (pager) pager.hidden = false;
@@ -172,7 +172,9 @@ export function ftApply(box: HTMLElement, s: FtState) {
   s.page = Math.min(Math.max(0, s.page), pages - 1);
   const from = cuts[s.page]!, to = cuts[s.page + 1] ?? hit;
   const on = new Set(hits.slice(from, to));
-  for (const r of ord) r.classList.toggle("ft-off", !on.has(r));
+  // 거른 줄(ft-off)은 인쇄에도 빠지고, 다른 쪽 줄(pg-off)은 화면에서만 숨긴다(인쇄 = 거른 결과 모든 줄, 사용자 카드 Q9).
+  const hitSet = new Set(hits);
+  for (const r of ord) { r.classList.toggle("ft-off", !hitSet.has(r)); r.classList.toggle(PAGE_OFF, hitSet.has(r) && !on.has(r)); }
   const total = rows.length;
   const count = box.querySelector<HTMLElement>(".ft-count");
   if (count) count.textContent = hit === total ? `${cnt(total)}건` : `${cnt(total)}건 중 ${cnt(hit)}건`;
@@ -284,7 +286,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
       if (!box) return;
       const tail = el.closest<HTMLElement>("tr.ev-row, tr.ft-sub");
       const own = (tail?.previousElementSibling as HTMLElement | null) ?? el.closest<HTMLElement>("tr[data-ft-row]");
-      if (!own || !own.classList.contains("ft-off")) return;
+      if (!own || !isRowOff(own)) return;
       const s = stateOf(box);
       own.dataset.want = "1";
       if (!okOfState(own, s)) Object.assign(s, { k: "all", q: "", g: "" });

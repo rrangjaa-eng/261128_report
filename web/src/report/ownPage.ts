@@ -27,6 +27,7 @@ import { evidenceHtml, evidenceHead, evidenceTable } from "./evidenceView";
 import { isGoalRate } from "../calc/targets";
 import { toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
+import { unpagedHtml } from "../pager";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -190,8 +191,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     chkSel = tr.dataset.check ?? "";
     rows.forEach((x) => { x.classList.add("pick"); x.classList.toggle("is-sel", x === tr); });   // 고를 수 있는 줄·고른 줄 모양은 .md-cols 한 곳(20-layout.css)
     const sub = tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector("td")?.innerHTML ?? "" : "";
-    // 원래 줄의 쪽 나누기가 줄에 단 숨김(style)·쪽 넘기기 줄은 옮기지 않는다: style 속성을 HTML로 다시 넣으면 CSP(인라인 style 금지) 오류가 난다(2026-12-02 점검 8).
-    const subHtml = sub.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");
+    // 원래 줄의 쪽 나누기 흔적은 옮기지 않는다(pager.ts unpagedHtml 한 곳).
+    const subHtml = unpagedHtml(sub);
     const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
     aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3><button type="button" class="tool-btn sm" data-chk-ev="${esc(chkSel)}">근거 보기</button></div><p class="check-note">${tr.querySelector(".check-note")?.innerHTML ?? ""}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
     aside.querySelectorAll("details").forEach((d) => { d.open = true; });

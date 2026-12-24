@@ -1,4 +1,4 @@
-import { seoulIso } from "./calc/util";
+import { seoulIso, seoulMidnight } from "./calc/util";
 // 자료 수집 항목별 받기·받을 때 추천(사용자 2026-12-08: 「한 번만 받아도 되는 걸 매번 받을 필요가 없다」).
 // 확장 단계(extension/src/auto-lib.js STEPS)를 함께 받아야 하는 것끼리 12묶음으로 나누고, 묶음마다 받는 주기를 둔다.
 // 주기 규칙은 docs/RULES.md 「자료 수집 주기」. 날짜는 서울 기준.
@@ -56,14 +56,13 @@ export function isOldData(iso: string, now = Date.now()): boolean {
   return !isNaN(t) && seoulDay(t) < seoulDay(now);
 }
 /** 서울 YYYY-MM-DD 의 0시(UTC 밀리초). */
-const seoulStart = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
 const firstOfNextMonth = (d: string) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`; };
 
 /** 묶음 하나가 받을 때인지와 다음 받을 날. lastT: 받은 시각(밀리초), now: 지금. */
 function dueOf(every: Every, lastT: number, now: number): { due: boolean; next: string } {
   const today = seoulDay(now), lastDay = seoulDay(lastT);
   let next: string;
-  if (every === "day") next = seoulDay(seoulStart(lastDay) + DAY);
+  if (every === "day") next = seoulDay(seoulMidnight(lastDay) + DAY);
   else if (every === "week") next = seoulDay(lastT + 7 * DAY);
   else if (every === "month") next = firstOfNextMonth(lastDay);
   else {

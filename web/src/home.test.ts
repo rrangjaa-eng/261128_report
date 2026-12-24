@@ -43,10 +43,14 @@ describe("현황 「확인할 것」 한 목록", () => {
   it("쪽을 나누면 쪽 첫 줄에 묶음 머리를 다시 단다(이어서)", () => {
     const items: TodayItem[] = ["1", "2", "3"].map((i) => ({ id: i, kind: "점검" as const, title: `점검 ${i}`, acts: [] }));
     const h = renderToday(items, t, 0, 1, 2);
-    expect(h).toContain("점검 <b>3건</b> <small>이어서</small>");
+    expect(h).toMatch(/<tr class="today-g no-print"[^>]*><th colspan="3">점검 <b>3건<\/b> <small>이어서<\/small>/);   // 이어서 머리는 화면만
     expect(h).toContain("점검 3");
-    expect(h).not.toContain("점검 1<");
     expect(h).toContain("2 / 2쪽");
+    // 다른 쪽 줄도 그려 두고 화면에서만 숨긴다(인쇄 = 모든 줄, 사용자 카드 Q9): 첫 묶음 머리·1·2번 줄은 pg-off
+    expect(h).toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 1<\/b>/);
+    expect(h).toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 2<\/b>/);
+    expect(h).not.toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 3<\/b>/);
+    expect(h).toMatch(/<tr class="today-g pg-off"[^>]*><th colspan="3">점검 <b>3건<\/b><\/th>/);
   });
   it("할 일이 없으면 안내", () => {
     expect(renderToday([], t, 0)).toContain("지금 확인할 것이 없습니다");
@@ -102,7 +106,7 @@ describe("쪽 나누기는 잰 줄 높이로(묶음 머리 줄 몫까지, 2026-1
     const items: TodayItem[] = ["1", "2", "3"].map((i) => ({ id: i, kind: "점검" as const, title: `점검 ${i}`, acts: [] }));
     const h = renderToday(items, t, 0, 1, [0, 2]);
     expect(h).toContain("점검 3");
-    expect(h).not.toContain("점검 2<");
+    expect(h).toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 2<\/b>/);   // 다른 쪽 줄은 화면에서만 숨김
     expect(h).toContain("2 / 2쪽");
   });
 });

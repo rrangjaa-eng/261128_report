@@ -13,8 +13,13 @@ export const DAY = 86_400_000;
 export const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
 export const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
 
+/** 서울 시각 "YYYY-MM-DDTHH:MM:SS"(24시간, 서울은 서머타임 없음 = UTC+9). 서울 날짜·시각 꼴은 모두 이것에서 자른다(seoulTime.standard.test). */
+export const seoulClock = (t: number | string | Date) => new Date((typeof t === "number" ? t : new Date(t).getTime()) + 9 * 3_600_000).toISOString().slice(0, 19);
+const okTime = (t: number | string | Date) => !Number.isNaN(typeof t === "number" ? t : new Date(t).getTime());
+/** 서울 시각 「HH:MM」(24시간). 시각으로 읽을 수 없으면 "". */
+export const seoulHm = (t: number | string | Date | undefined) => (t !== undefined && t !== "" && okTime(t) ? seoulClock(t).slice(11, 16) : "");
 /** 서울 날짜 "YYYY-MM-DD"(시각·ISO 글·Date). 서울 날짜는 모든 화면이 이것만 쓴다. */
-export const seoulIso = (t: number | string | Date) => new Date((typeof t === "number" ? t : new Date(t).getTime()) + 9 * 3_600_000).toISOString().slice(0, 10);
+export const seoulIso = (t: number | string | Date) => seoulClock(t).slice(0, 10);
 /** 서울 날짜 "YYYYMMDD". */
 export const seoulYmd = (t: number | string | Date) => seoulIso(t).replace(/-/g, "");
 /** 받은·인쇄한 시각(ISO 문자열) → 서울 날짜 YYYY-MM-DD. 시각으로 읽을 수 없으면 앞 10자 그대로(코덱스 검토 보고 M14: UTC 날짜를 자르던 것). */
@@ -24,15 +29,20 @@ export const seoulDayOf = (at: string) => (Number.isNaN(Date.parse(at)) ? at.sli
 export const seoulYear = (t: number | string | Date) => +seoulIso(t).slice(0, 4);
 /** 서울 날짜·시각 "YYYYMMDD-HHmm"(파일 이름 등). */
 export const seoulStamp = (t: number | string | Date) => {
-  const s = new Date((typeof t === "number" ? t : new Date(t).getTime()) + 9 * 3_600_000).toISOString();
+  const s = seoulClock(t);
   return `${s.slice(0, 10).replace(/-/g, "")}-${s.slice(11, 13)}${s.slice(14, 16)}`;
 };
-const WHEN = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-/** 받은 시각 → 「12월 17일 09:30」(서울). 시각으로 읽을 수 없으면 null. */
-export const seoulWhen = (t: string | number | Date): string | null => { const d = new Date(t); return Number.isNaN(+d) ? null : WHEN.format(d); };
+/** 받은 시각 → 「12월 17일 09:30」(서울, 24시간). 시각으로 읽을 수 없으면 null. 화면의 「언제」는 모두 이 꼴. */
+export const seoulWhen = (t: string | number | Date): string | null => {
+  if (!okTime(t)) return null;
+  const s = seoulClock(t);
+  return `${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일 ${s.slice(11, 16)}`;
+};
 
 // 날짜 두 꼴: 계산은 YYYYMMDD, 화면·보고 모형은 YYYY-MM-DD. 꼴을 바꿀 때는 이 둘만 쓴다.
 /** YYYYMMDD 또는 YYYY-MM-DD(뒤에 시각이 붙어도) → YYYY-MM-DD. */
+/** 서울 그날 0시(ms). YYYY-MM-DD·YYYYMMDD 모두 받는다. */
+export const seoulMidnight = (d: string) => utc(toYmd(d)) - 9 * 3_600_000;
 export const toIso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d.slice(0, 10));
 /** YYYYMMDD 또는 YYYY-MM-DD → YYYYMMDD. */
 export const toYmd = (d: string) => toIso(d).replace(/-/g, "");

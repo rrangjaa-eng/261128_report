@@ -148,3 +148,68 @@ describe("인쇄 쪽 넘김: 「뒤에서 넘기지 않음」은 제목에만(20
     expect(bad).toEqual([]);
   });
 });
+
+// 같은 선택자·같은 속성을 두 곳에서 정하면 앞의 것은 죽은 값(사본)이 된다(전수 조사 묶음 8, CSS 사본).
+// 허용: 한 파일 안에서 여러 선택자 묶음이 기본값을 주고 바로 그 선택자 하나만 다른 값으로 고치는 꼴.
+// 막음: 값이 같은 사본, 다른 파일에서 덮어쓰기, 선택자 하나짜리 규칙을 뒤에서 또 덮어쓰기.
+const splitTop = (sel: string) => {
+  const out: string[] = []; let depth = 0; let cur = "";
+  for (const ch of sel) {
+    if (ch === "(") depth++; else if (ch === ")") depth--;
+    if (ch === "," && depth === 0) { out.push(cur); cur = ""; } else cur += ch;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
+};
+type Use = { f: string; val: string; group: boolean };
+const cssCopies = (sheets: [string, string][]) => {
+  const uses = new Map<string, Use[]>();
+  for (const [f, text] of sheets) {
+    const stack: string[] = []; let buf = "";
+    for (const ch of text) {
+      if (ch === "{") { stack.push(buf.trim()); buf = ""; continue; }
+      if (ch !== "}") { buf += ch; continue; }
+      const sel = stack.pop() ?? "";
+      if (buf.trim() && !sel.startsWith("@")) {
+        const ctx = stack.filter((x) => x.startsWith("@")).join(" ");
+        const sels = splitTop(sel);
+        for (const d of buf.split(";")) {
+          const m = /^\s*([\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(d);
+          if (!m) continue;
+          for (const one of sels) {
+            const k = `${ctx}|${one}|${m[1]}`;
+            const arr = uses.get(k) ?? [];
+            arr.push({ f, val: m[2]!, group: sels.length > 1 });
+            uses.set(k, arr);
+          }
+        }
+      }
+      buf = "";
+    }
+  }
+  const bad: string[] = [];
+  for (const [k, v] of uses) {
+    for (let i = 1; i < v.length; i++) {
+      const a = v[i - 1]!, b = v[i]!;
+      if (a.val === b.val || a.f !== b.f || !a.group) bad.push(`${k}: ${a.f}=${a.val} → ${b.f}=${b.val}`);
+    }
+  }
+  return bad;
+};
+
+describe("디자인 기준: 같은 선택자·속성은 한 곳", () => {
+  it("값이 같은 사본·다른 파일 덮어쓰기·하나짜리 규칙 덮어쓰기가 없다", () => {
+    expect(cssCopies(files.map((f) => [f, css(f)]))).toEqual([]);
+  });
+  it("가려내기 본보기: 값 같은 사본은 잡고, 묶음 기본값 뒤 고침은 둔다", () => {
+    expect(splitTop(':is(a, b) c, d')).toEqual([":is(a, b) c", "d"]);
+    // 묶음 기본값 뒤 한 선택자 고침(한 파일) = 됨
+    expect(cssCopies([["a.css", ".x, .y { color: red; } .x { color: blue; }"]])).toEqual([]);
+    // 값이 같은 사본 · 하나짜리 규칙 덮어쓰기 · 다른 파일 덮어쓰기 = 잡음
+    expect(cssCopies([["a.css", ".x, .y { gap: 1px; } .x { gap: 1px; }"]])).toHaveLength(1);
+    expect(cssCopies([["a.css", ".x { gap: 1px; } .x { gap: 2px; }"]])).toHaveLength(1);
+    expect(cssCopies([["a.css", ".x, .y { gap: 1px; }"], ["b.css", ".x { gap: 2px; }"]])).toHaveLength(1);
+    // 미디어가 다르면 다른 자리
+    expect(cssCopies([["a.css", ".x { gap: 1px; } @media print { .x { gap: 2px; } }"]])).toEqual([]);
+  });
+});
