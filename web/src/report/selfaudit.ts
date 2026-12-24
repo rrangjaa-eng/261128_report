@@ -7,6 +7,7 @@ import { buildOwn } from "./fromCalc";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
+import { taxForReport } from "../closing/schedule";
 import { renderClosing } from "../closing/view";
 import { groupOf } from "../closing/classify";
 import { parentCode } from "../calc/accounts";
@@ -18,7 +19,7 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMo
 import { renderIntegrity } from "../view";
 import { collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
-import { isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost } from "./derive";
+import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost } from "./derive";
 
 import type { Captures } from "../localstore";
 import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
@@ -60,19 +61,22 @@ const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap(
 
   // 결산 화면은 사이트처럼 저장된 결산 답(settings["closing-answers"])을 넣어 만든다. 없으면 빈 답.
   // 사이트처럼 결산 모델을 먼저 만들어 해마다 전망(outlooks)을 대표 보고에 넘긴다(main.ts mountOwn 과 같음).
-  const closingM = buildClosing(all, (opts.closingAnswers && typeof opts.closingAnswers === "object" ? opts.closingAnswers : {}) as any, T, { fixes, teamTargets: opts.targetsByYear ?? (targets ? { [Y]: targets } : null) });
+  const closingAns = (opts.closingAnswers && typeof opts.closingAnswers === "object" ? opts.closingAnswers : {}) as any, closingExt = { fixes, teamTargets: opts.targetsByYear ?? (targets ? { [Y]: targets } : null), loanDue };
+  const closingM = buildClosing(all, closingAns, T, closingExt);
   if (!closingM) return null;
 const outlooks = closingM.outlooks;
 const byYear = opts.targetsByYear ? { targetsByYear: opts.targetsByYear } : {};   // 사이트처럼 보고(장부)의 해 팀 목표로(#24)
-const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlooks, ...byYear });
+const corpTax = taxForReport(closingM.schedule);
+const own = buildOwn(all, T, { minCash, targets, fixes, corpTax, loanDue, loanState, manualOut, outlooks, ...byYear });
   if (!own) return null;
 // 월간(지난달) 보고는 사이트처럼 그 달의 해 팀 목표로. 1월에 작년 분개장이 없으면 null(자료 없음) → 월간 점검은 '확인 못 함' 한 줄.
-const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlooks, focus: "month", ...byYear });
+const mon = buildOwn(all, T, { minCash, targets, fixes, corpTax, loanDue, loanState, manualOut, outlooks, focus: "month", ...byYear });
 const m = own.model, mm = mon?.model ?? null;
 if (!mm) ok("대표 월간", "작년 분개장(지난달 자료)", null, "작년 분개장이 없어 월간 보고를 만들지 못함");
 const inp = inputsFromCaptures(all, fixes);
 const integ = runIntegrity(inp, T);
-const closing = closingM;
+// 배당 판단은 본인 확인표의 자금 전망을 받아야 나온다(main.ts pushForecast 와 같음).
+const closing = buildClosing(all, closingAns, T, { ...closingExt, minCash, forecast: closingForecast(m) })!;
 
 // ── 원본에서 따로: 시산표 계정별 잔액(llp − rrp), 그룹 합 ──
 const tb = rows("wehago_trial_balance").filter((r) => /^\d{5}$/.test(String(r.cd_acctit)));

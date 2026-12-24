@@ -5,6 +5,7 @@
 import type { StatementRow } from "../calc/statement";
 import type { Evidence } from "../calc/checks";
 import { profitPct } from "../calc/profit";
+import type { SoonCash } from "../closing/cashread";
 import { teamGp } from "../calc/teamprofit";
 
 import type { Clue } from "../calc/gapclues";
@@ -199,6 +200,8 @@ export interface ReportModel {
   /** 최소 보유현금(늘 남겨 둘 돈). 여유 = 가장 적을 때 잔액 − 이것. 빈칸 = 정하지 않음 = null(사용자 카드 2026-12-17):
    *  그때는 최소 보유현금과 견주지 않고, 잔액이 0 아래로 갈 때만 「부족」. 0 을 적으면 0원으로 정한 것. */
   minCash: Won | null;
+  /** 오늘 잔액과 곧 나갈 확실한 출금(sixMonths 의 출금 그대로). 현금 보유 개월 수와 결산의 배당 판단이 함께 쓴다. 잔액을 모르거나 지난 보고면 없음. */
+  soon?: SoonCash | null;
   /** 현금 보유 개월 수: 결산 현금흐름표의 유동성 값 그대로(closing/cashshare.ts). 지난 보고나 최근 지출이 없으면 없음. */
   runway?: { months: number; level: "ok" | "warn" | "info"; basis: string; to: string } | null;
 

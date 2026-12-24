@@ -435,12 +435,39 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     // 달 끝 날 전표가 있어야 결산이 그 달까지를 끝난 달로 본다(yearBasisDate).
     const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal,
       j("20261130", "99", "98", "81100", "복리후생비", 50, 0), j("20261130", "99", "99", "10300", "보통예금", 0, 50)] } } } } as Captures);
-    const own = buildOwn(c, "20261201", { minCash: 0 })!, cl = buildClosing(c, {}, "20261201")!;
-    const h = health(cl.cash);
+    const own = buildOwn(c, "20261201", { minCash: 0 })!, cl = buildClosing(c, {}, "20261201", { forecast: { low: null, soon: own.model.soon ?? null } })!;
+    expect(own.model.soon).toBeTruthy();
+    const h = health(cl.cash, cl.soon);
     expect(h.runway).not.toBeNull();
     expect(own.model.runway?.months).toBe(h.runway);
     expect(own.model.runway?.level).toBe(h.rows[2].level);
     expect(own.model.runway?.basis).toBe(h.rows[2].a);
+  });
+  it("오늘 잔액과 곧 나갈 금액: 이달·다음 달 확실한 출금은 6개월 전망의 출금 그대로, 어림은 넣지 않는다", () => {
+    const m = buildOwn(caps(), "20261204", { minCash: 0 })!.model, s = m.soon!;
+    expect(s.date).toBe(m.asOf.replace(/-/g, ""));
+    expect(s.balance).toBe(m.fourWeeks.opening);
+    const of = (k: string) => m.sixMonths.find((x) => x.month === k)?.out ?? 0;
+    const cur = m.asOf.slice(0, 7), nextEnd = s.nextEnd.replace(/(\d{4})(\d{2}).*/, "$1-$2");
+    expect(s.monthOut).toBe(of(cur));
+    expect(s.out).toBe(of(cur) + of(nextEnd));
+    expect(s.out).toBeGreaterThan(0);
+  });
+  // 검토 지적: 본인 확인표 → 자금 전망 → 배당 판단으로 이어지는 길에서 법인세·차입금 상환을 두 번 빼지 않는다.
+  it("곧 나갈 금액에 든 법인세(결산 일정·자금계획)와 차입금 상환(만기·분할)을 따로 알려 준다", () => {
+    const loan = (d: string, v: string, dr: number, cr: number, t: string) => ({ ...j(d, v, `${v}1`, "26000", "단기차입금", dr, cr), cd_trade: t, nm_trade: `은행${t}` });
+    const c = caps({
+      wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal,
+        ...["20260905", "20261005", "20261105"].flatMap((d, i) => [loan(d, `7${i}`, 10, 0, "91"), j(d, `7${i}`, `7${i}2`, "10300", "보통예금", 0, 10)])] } } },
+      wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 500, cd_trade: "91", nm_trade: "은행91" }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }] } } },
+    } as Captures);
+    const corpTax = [{ id: "tax:corp:interim:2026", date: "20261231", direction: "out" as const, amount: 40, source: "tax" as const, label: "법인세", cat: "법인세" }];
+    const base = buildOwn(c, "20261130", { minCash: 0, loanDue: { "92": "20261220" } })!.model.soon!;
+    const s = buildOwn(c, "20261130", { minCash: 0, corpTax, loanDue: { "92": "20261220" } })!.model.soon!;
+    expect(s.out - base.out).toBe(40);
+    expect([base.corpOut, s.corpOut]).toEqual([0, 40]);
+    expect(s.loans).toEqual(expect.arrayContaining([{ trade: "92", amount: 200, maturity: true }, { trade: "91", amount: 10, maturity: false }]));
+    expect(s.loans.every((x) => x.amount <= s.out)).toBe(true);
   });
   it("1월 중(끝난 달이 없음)에는 며칠 치 지출로 나누게 되므로 칸을 내지 않는다(검토 지적)", async () => {
     const { runwayOf } = await import("../closing/cashshare");
@@ -448,10 +475,12 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     const at = "2027-02-05T00:00:00Z";
     const rows = [j("20270110", "1", "1", "81100", "복리후생비", 50, 0), j("20270110", "1", "2", "10300", "보통예금", 0, 50)];
     const inp = inputsFromCaptures({ wehago_journal: { label: "분개장", parts: { a: { at, rows } } } } as Captures, null);
-    expect(runwayOf(inp, "20270115")).toBeNull();
-    expect(runwayOf(inp, "20270131")).toBeNull();           // 달 끝 전표가 없으면 아직 안 끝난 달
+    expect(runwayOf(inp, "20270115", null)).toBeNull();
+    expect(runwayOf(inp, "20270131", null)).toBeNull();           // 달 끝 전표가 없으면 아직 안 끝난 달
     const end = inputsFromCaptures({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...rows, j("20270131", "2", "3", "81100", "복리후생비", 50, 0), j("20270131", "2", "4", "10300", "보통예금", 0, 50)] } } } } as Captures, null);
-    expect(runwayOf(end, "20270205")?.to).toBe("20270131");
+    const soon = { date: "20270205", balance: 100, deposit: 0, monthOut: 0, nextEnd: "20270331", out: 0, loans: [], corpOut: 0 };
+    expect(runwayOf(end, "20270205", soon)?.to).toBe("20270131");
+    expect(runwayOf(end, "20270205", null)).toBeNull();           // 오늘 잔액을 모르면 옛 잔액으로 세지 않는다
   });
   it("결산과 본인 확인표가 같은 고침 값을 쓰면 현금흐름표 객체 하나를 함께 쓴다", async () => {
     const { buildClosing } = await import("../closing/build");

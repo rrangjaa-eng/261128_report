@@ -162,7 +162,7 @@ const sumExpected = (xs: CashEvent[] | undefined, from: string, to: string, dir:
 
 // ── 차입금 만기 ───────────────────────────────────────────
 
-export interface LoanMatch { loanId: string; tradeName: string; amount: number; due: string; status: "inPlan" | "added"; planId: string | null }
+export interface LoanMatch { loanId: string; trade: string; tradeName: string; amount: number; due: string; status: "inPlan" | "added"; planId: string | null }
 export interface LoanResult {
   events: CashEvent[];
   matches: LoanMatch[];
@@ -199,9 +199,9 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
       && tradeKey(p.tradeCode) === trade && Math.abs(daysBetween(due, p.date)) <= 31);
     if (hit) {
       used.add(hit.id);
-      res.matches.push({ loanId, tradeName, amount, due, status: "inPlan", planId: hit.id });
+      res.matches.push({ loanId, trade, tradeName, amount, due, status: "inPlan", planId: hit.id });
     } else {
-      res.matches.push({ loanId, tradeName, amount, due, status: "added", planId: null });
+      res.matches.push({ loanId, trade, tradeName, amount, due, status: "added", planId: null });
       res.events.push({ id: loanId, date: due, direction: "out", amount, source: "loan", label: `${tradeName} 차입금 만기` });
     }
   });

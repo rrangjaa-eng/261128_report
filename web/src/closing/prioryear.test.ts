@@ -52,7 +52,8 @@ describe("1~5월: 작년 법인세·지방소득세 납부를 예상에서 빠�
     const c = { ...jan(cur2027), wehago_opening: { label: "초기이월", parts: { bsflist_01: { at: "x", rows: [
       { cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 2_000_000_000 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 100_000_000 },
       { cd_acctit: "37700", nm_acctit: "미처분이익잉여금", mn_amt: 1_900_000_000 }] } } } } as Captures;
-    const m = buildClosing(c, { byYear: { "2027": { dv_big: "없음" } }, dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" } as never, "20270215")!;
+    const m = buildClosing(c, { byYear: { "2027": { dv_big: "없음" } }, dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" } as never, "20270215",
+      { forecast: { low: null, soon: { date: "20270131", balance: 1_990_000_000, deposit: 0, monthOut: 0, nextEnd: "20270228", out: 0, loans: [], corpOut: 0 } } })!;
     const labels = m.advice.facts.map((f) => f.label);
     expect(labels.some((l) => l.includes("2026") && l.includes("법인세"))).toBe(true);
     const minus = m.advice.facts.filter((f) => f.label.startsWith("− ")).reduce((n, f) => n + (f.amount ?? 0), 0);

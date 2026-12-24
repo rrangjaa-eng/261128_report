@@ -96,7 +96,7 @@ describe("이익잉여금·배당 판단", () => {
     expect(s).toContain("전기이월 미처분이익잉여금</dt><dd>100,000,000원");
   });
   it("값을 넣으면 한 줄 결론·까닭·판단 근거 표·처분계산서(안)·할 일·정관·쉬운 뜻·세무사 확인이 차례로", () => {
-    const m = buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }, "20261130")!;
+    const m = buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }, "20261130", { forecast: { low: null, soon: { date: "20261130", balance: 0, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 0, loans: [], corpOut: 0 } } })!;
     const s = renderClosing(m).slice(renderClosing(m).indexOf('id="c-surplus"'));
     expect(m.advice.verdict).not.toBe("보류");
     const order = [">사유</h4>", "근거: 판단 근거 표", ">참고 자료</h4>", "이익잉여금처분계산서(안)", ">할 일과 효과</h4>", "정관으로 본 처리 규칙", "용어 설명", "세무사에게 확인할 것"].map((t) => s.indexOf(t));

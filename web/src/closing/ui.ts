@@ -201,8 +201,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
-  // 본인 확인표가 계산한 6개월 자금 전망의 가장 낮은 잔액(배당 판단 「함께 본 것」). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
-  let forecastLow: ClosingExt["forecastLow"] = null;
+  // 본인 확인표가 계산한 자금 전망(배당 판단·유동성: 가장 낮은 잔액, 오늘 잔액과 곧 나갈 금액). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
+  let forecast: ClosingExt["forecast"] = null;
   let forecastStale = false;   // 6개월 자금 전망이 바뀌었는데 결산 화면이 안 보여 아직 다시 그리지 않음
   const shown = () => !el.closest<HTMLElement>(".page")?.hidden;
   window.addEventListener("hashchange", () => setTimeout(() => { if (forecastStale && model && shown()) void draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); }, 0));
@@ -224,7 +224,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const tt = await readNoted(backend, "teamTargets", "팀 목표"); // 본인 확인표의 팀 목표(목표 수익률)
     const fixes = readFixes(await readNoted(backend, FIXES_KEY, "점검에서 직접 정한 것")); // 점검에서 직접 이은 프로젝트·거래처
     const budgetStore = readBudgetStore(await readNoted(backend, BUDGET_KEY, "예산 기준"));
-    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
+    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecast, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     forecastStale = false;
@@ -476,10 +476,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   },
   /** 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)이 바뀐 뒤: 저장하지 않은 칸의 글을 지키며 다시 계산한다(onModel 은 부르지 않음). */
   async refresh() { if (model || Object.keys(captures).length) await draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); return model; },
-  /** 6개월 자금 전망의 가장 낮은 잔액이 바뀌었으면 다시 그린다(세금 숫자는 그대로라 onModel 은 부르지 않는다). */
-  async setForecast(low: ClosingExt["forecastLow"]) {
-    if (JSON.stringify(low ?? null) === JSON.stringify(forecastLow ?? null)) return;
-    forecastLow = low ?? null;
+  /** 자금 전망(가장 낮은 잔액, 오늘 잔액·곧 나갈 금액)이 바뀌었으면 다시 그린다(세금 숫자는 그대로라 onModel 은 부르지 않는다). */
+  async setForecast(f: ClosingExt["forecast"]) {
+    if (JSON.stringify(f ?? null) === JSON.stringify(forecast ?? null)) return;
+    forecast = f ?? null;
     if (!model) return;
     // 결산 화면이 안 보이면 지금 다시 계산하지 않고, 결산 화면을 열 때 한 번 그린다(2026-12-04 느림 고침: 열 때마다 결산 전체를 두 번 계산했음).
     if (shown()) await draw(); else forecastStale = true;

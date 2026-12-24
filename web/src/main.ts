@@ -1,5 +1,4 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
-import { lowestMonth } from "./calc/lowestMonth";
 import { NO_TRADE } from "./calc/keys";
 import { seoulHm, seoulWhen, seoulYmd, seoulIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
@@ -17,7 +16,7 @@ import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
-import { withExpected } from "./report/derive";
+import { closingForecast } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
 import { mountReport, reportNav } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
@@ -569,11 +568,9 @@ const recalc = makeRecalc([
   // 계산은 해별로 가른 자료로(calc/yearview.ts). 받은 자료(lastAll)는 자료 화면·수집 차이·클라우드에 그대로 쓴다.
 ], () => ({ all: lastAll && yearView(lastAll, todaySeoul()).captures, fixes: own.fixes() }));
 
-/** 배당 판단 「함께 본 것」: 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 달말 잔액을 결산 칸에 넘긴다(값이 같으면 결산 칸은 다시 그리지 않음). */
+/** 배당 판단과 유동성이 쓰는 자금 전망(예상 입출금까지 넣은 가장 낮은 달말 잔액, 오늘 잔액과 곧 나갈 금액)을 결산 칸에 넘긴다(값이 같으면 결산 칸은 다시 그리지 않음). */
 async function pushForecast() {
-  const six = withExpected(own.state().data?.model.sixMonths ?? []);
-  const low = lowestMonth(six, "endExp");
-  await closing.setForecast(low ? { month: low.month, balance: low.endExp } : null).catch(failed("배당 판단에 자금 전망을 넘기지 못했습니다"));
+  await closing.setForecast(closingForecast(own.state().data?.model)).catch(failed("배당 판단에 자금 전망을 넘기지 못했습니다"));
 }
 // 날짜가 바뀌면(서울 자정) 기한·이번 금요일·오늘 할 일이 어제 기준으로 남지 않게 모두 다시 계산한다(1분마다 날짜만 봄).
 let shownDay = todaySeoul();

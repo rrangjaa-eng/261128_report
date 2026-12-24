@@ -41,7 +41,7 @@ import { salesConcentration } from "../calc/sales";
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
-import { diagnose, health } from "./cashread";
+import { diagnose, health, type SoonCash } from "./cashread";
 import { parseLooseAmount, wonT } from "../calc/money";
 import { dividendPlan, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
@@ -128,9 +128,9 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
   return { ...pick(flat, false), byYear } as ClosingAnswers;
 }
 
-/** 결산 밖에서 정한 값: 자금 화면의 최소 보유현금, 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액(본인 확인표가 계산한 값). */
+/** 결산 밖에서 정한 값: 자금 화면의 최소 보유현금, 자금 전망(본인 확인표가 계산한 값): 6개월 가운데 예상 입출금까지 넣은 가장 낮은 잔액(low), 오늘 잔액과 곧 나갈 금액(soon). */
 /** loanDue: 본인 확인표 「자금」에서 직접 넣은 차입처별 만기일(calc/loans.ts readLoanDue). 위하고 차입금현황 만기일보다 우선한다. */
-export interface ClosingExt { minCash?: number | null; forecastLow?: { month: string; balance: number } | null; loanDue?: Record<string, string> | null;
+export interface ClosingExt { minCash?: number | null; forecast?: { low: { month: string; balance: number } | null; soon: SoonCash | null } | null; loanDue?: Record<string, string> | null;
   /** 팀 목표(본인 확인표, teamTargets): 해 → { "<팀 id>:rate": 목표 수익률 % }. 확정한 예산(closing-budget): 해 → 확정 예산. */
   teamTargets?: Record<string, Record<string, unknown>> | null; budgetStore?: BudgetStore | null;
   /** 점검에서 직접 이은 프로젝트·거래처(checkFixes). 결산 계산(남은 달 예상의 프로젝트별 장부 매출·원가)에도 쓴다(사용자 2026-12-02). */
@@ -143,7 +143,7 @@ export interface ClosingExt { minCash?: number | null; forecastLow?: { month: st
   taxLimit?: string }
 
 // 같은 자료·같은 답·같은 바깥 값이면 무거운 계산은 한 번만 하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
-// 6개월 자금 전망의 가장 낮은 잔액(forecastLow)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단만 다시 한다.
+// 자금 전망(forecast)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단·유동성만 다시 한다.
 type Finish = NonNullable<ReturnType<typeof closingBase>>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 /** 결산 모델 + 해마다 전망(outlooks: 대표 보고가 보고하는 해의 것을 고름)·올해 법인세 예상 기록(thisYearEst)·고른 해인지(yearPicked).
@@ -210,14 +210,14 @@ function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: C
 const withoutYear = (a: ClosingAnswers): ClosingAnswers => { const { closingYear: _y, ...rest } = a; return rest as ClosingAnswers; };
 
 function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
-  const { forecastLow = null, ...rest } = ext;
+  const { forecast = null, ...rest } = ext;
   const key = JSON.stringify([stored, today, rest]) + ruleStateText() + creditLawText();   // 세법 기준 확인·조문 기록이 바뀌어도 다시
   let byKey = baseMemo.get(c);
   if (!byKey) baseMemo.set(c, (byKey = new Map()));
   let fin = byKey.get(key);
   // 답을 고칠 때마다 쌓이지 않게 가장 오래된 것부터 지운다.
   if (fin === undefined) { if (byKey.size >= 8) byKey.delete(byKey.keys().next().value!); fin = closingBase(c, stored, today, rest); byKey.set(key, fin); }
-  return fin ? fin(forecastLow, extraTaxes) : null;
+  return fin ? fin(forecast, extraTaxes) : null;
 }
 
 function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt) {
@@ -422,7 +422,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const ledger = taxLedger(st.year, lines, prior, ext.taxLimit ?? limit);
   const schedule0 = scheduleFromLedger(ledger, yearEnd, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
   // 배당 판단의 차입금 만기: 신용평가와 같은 값(장부 잔액, 만기는 직접 넣은 날 → 차입금현황).
-  const loans = credit.loans.filter((l) => l.due).map((l) => ({ name: l.name || "차입처", due: l.due!, amount: l.balance }));
+  const loans = credit.loans.filter((l) => l.due).map((l) => ({ trade: l.trade, name: l.name || "차입처", due: l.due!, amount: l.balance }));
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
   const divAnswers: DivAnswers = {
     big: strA("dv_big"), bigAmt: numA("dv_bigAmt"), bigDate: strA("dv_bigDate"), loanExtend: strA("dv_loanExtend"),
@@ -456,12 +456,16 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     ...credits.results.filter((r) => r.verdict === "조건 되면 가능" && r.howTo).slice(0, 2).map((r) => `${r.name} 검토 — ${r.howTo}`),
     ...(badDebt.amount && !badDebtBook ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
-  const dg = diagnose(cash), hl = health(cash);
+  const dg = diagnose(cash);
   const annual = annualClosingSummary({ credit, todos });
   const flows = flowSignals(lines, prev.book, yearBasis.date);
   const lawNeeds = RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year);
   const paidTax = paidFromLedger(ledger, prev.lines ?? []), answered = answeredQuestions(answers);
-  return (low: ClosingExt["forecastLow"], extraTaxes: TaxDue[] = []) => {
+  return (forecast: ClosingExt["forecast"], extraTaxes: TaxDue[] = []) => {
+    const low = forecast?.low ?? null, cashNow = forecast?.soon ?? null;
+    // 현금흐름표의 유동성은 보는 해의 것: 지난 해를 보면(undefined) 그 해 말 잔액으로, 올해인데 오늘 잔액을 모르면(null) 보류. 배당 판단은 어느 해든 오늘 잔액으로.
+    const soon = (cashNow?.date ?? today).slice(0, 4) === String(st.year) ? cashNow : undefined;
+    const hl = health(cash, soon);
     const minCash = ext.minCash ?? null;
     // 1~5월: 작년 결산에서 온 작년 세금(extraTaxes)을 같은 id 의 올해 일정 대신 앞에 둔다. 납부 일정과 배당 판단이 같은 목록을 쓴다.
     const combined = extraTaxes.length ? [...extraTaxes, ...schedule0.filter((x) => !extraTaxes.some((d) => d.id === x.id))] : schedule0;
@@ -474,8 +478,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 비교합니다(내년 예산 확정 기능을 만든 뒤)." },
     ];
     const advice = adviseDividend({
-      year: st.year, basis: yearBasis.date, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
-      cash: cash.end, deposit: cash.deposit, minCash,
+      year: st.year, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
+      now: cashNow, minCash,
       taxes: taxToPay(schedule).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
       loans, answers: divAnswers,
       health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
@@ -485,7 +489,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
     const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
     return {
-      cash,
+      cash, soon, cashAsOf: cashNow?.date ?? null,   // 배당 판단에 쓴 잔액의 날
       lawNeeds,
       asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, taxBookYear, taxBookNow, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
       depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,

@@ -98,7 +98,7 @@ describe("현금 보유 개월 수 칸(2026-12-07 제안서 2번)", () => {
   };
   it("결산에서 넘어온 개월 수를 그대로 한 칸에 적고, 주의면 색을 준다", async () => {
     const h = await figs({ months: 1.24, level: "warn", basis: "현금 잔액 A ÷ 최근 3개월 평균 = 1.2개월분", to: "20261130" });
-    expect(h).toMatch(/<div class="fig for-cash is-warn"><button type="button" class="fig-b" data-proof="runway"><dt>현금 보유 개월 수<small>11월 말 잔액 ÷ 월평균 영업활동 지출<\/small><\/dt><dd>1\.2개월분<\/dd>/);
+    expect(h).toMatch(/<div class="fig for-cash is-warn"><button type="button" class="fig-b" data-proof="runway"><dt>현금 보유 개월 수<small>이달 남은 출금 뺀 잔액 ÷ 월평균 지출<\/small><\/dt><dd>1\.2개월분<\/dd>/);
     const t = h.slice(h.indexOf('data-key="runway"'));
     expect(t.slice(0, t.indexOf("</template>"))).toContain("현금 잔액 A ÷ 최근 3개월 평균 = 1.2개월분");
   });

@@ -167,15 +167,28 @@ describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
   const low = { month: "2027-03", balance: -1_000_000 };
   it("6개월 자금 전망의 가장 낮은 잔액만 바뀌면 무거운 계산은 함께 쓰고 배당 판단만 다시 한다", () => {
     const a = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
-    const b = buildClosing(caps, {}, "20261130", { minCash: 0, forecastLow: low })!;
+    const b = buildClosing(caps, {}, "20261130", { minCash: 0, forecast: { low, soon: null } })!;
     expect(b.credits).toBe(a.credits);
     expect(b.yearEnd).toBe(a.yearEnd);
     expect(b.advice).not.toEqual(a.advice);
   });
+  it("오늘 잔액·곧 나갈 금액도 배당 판단과 유동성 줄에만 쓰고, 그 해를 보고 있지 않으면 유동성은 그 해 말 그대로", () => {
+    const soon = { date: "20261130", balance: 900_000_000, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 200_000_000, loans: [], corpOut: 0 };
+    const ans = { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" } as never;
+    const open = { wehago_opening: { label: "초기이월", parts: { bsflist_01: { at: "x", rows: [{ cd_acctit: "37500", nm_acctit: "이월이익잉여금", mn_amt: 100_000_000 }] } } } };
+    const c = { ...caps, ...open } as Captures;
+    const a = buildClosing(c, ans, "20261130", { minCash: 0 })!, b = buildClosing(c, ans, "20261130", { minCash: 0, forecast: { low: null, soon } })!;
+    expect(a.advice.verdict).toBe("보류");
+    expect(b.advice.facts.find((f) => f.label.startsWith("현금·예금 잔액"))!.amount).toBe(900_000_000);
+    expect(b.cash).toBe(a.cash);
+    expect(b.soon).toEqual(soon);
+    expect(buildClosing(c, ans, "20261130", { minCash: 0, forecast: { low: null, soon: { ...soon, date: "20270115" } } })!.soon).toBeUndefined();
+    expect(a.soon).toBeNull();   // 올해인데 전망이 아직 없으면 유동성 보류
+  });
   it("함께 써도 처음부터 계산한 것과 같다", () => {
     buildClosing(caps, {}, "20261130", { minCash: 0 });
-    const shared = buildClosing(caps, {}, "20261130", { minCash: 0, forecastLow: low });
-    const fresh = buildClosing(structuredClone(caps), {}, "20261130", { minCash: 0, forecastLow: low });
+    const shared = buildClosing(caps, {}, "20261130", { minCash: 0, forecast: { low, soon: null } });
+    const fresh = buildClosing(structuredClone(caps), {}, "20261130", { minCash: 0, forecast: { low, soon: null } });
     expect(shared).toEqual(fresh);
   });
   it("다른 값(답·최소 보유현금)이 바뀌면 다시 계산한다", () => {

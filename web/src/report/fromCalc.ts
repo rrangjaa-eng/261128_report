@@ -22,6 +22,7 @@ import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
 import { runwayOf } from "../closing/cashshare";
+import type { SoonCash } from "../closing/cashread";
 import { CARD_USED, cardUses, recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
@@ -49,7 +50,7 @@ import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMo
 import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
 import { tradeHints, hintText, type HintAccount, type TradeHint } from "../calc/tradehints";
-import { voucherOrder, groupByVoucher, linkPlanToJournal, linkStats, tradeKey, voucherKey } from "../calc/keys";
+import { voucherOrder, groupByVoucher, linkPlanToJournal, linkStats, planTaxKind, tradeKey, voucherKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { attachEvidence } from "./checkEvidence";
@@ -732,7 +733,24 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const seenLabels: Record<string, string> = {};
   const planById = new Map(plan.items.map((p) => [p.id, p]));
   const planLinks = reuse("planLinks", () => linkPlanToJournal(plan.items, lines, prev.lines));
-  const linesOfVoucher = groupByVoucher([...(prev.lines ?? []), ...lines]);
+  const bothYears = [...(prev.lines ?? []), ...lines];
+  const linesOfVoucher = groupByVoucher(bothYears);
+  // 오늘 잔액과 곧 나갈 확실한 출금: 6개월 전망의 이번 달(나머지)·다음 달 출금 그대로. 기준일이 달 말일이면 이번 달 몫은 없다.
+  const soon: SoonCash | null = past || start.balance === null ? null : (() => {
+    const cur = monthOf(asOf), next = addMonths(cur, 1), nextEnd = endOfMonth(next);
+    const of = (m: string) => sixMonths.find((x) => x.month === isoM(m));
+    const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(p.date);
+    // 차입금 원금: 만기(자금계획에 이미 있으면 그 줄의 날짜로) · 장부 상환 패턴의 분할 상환 · 자금계획의 그 차입처 지급(분할 상환 추정 installments 와 같은 판정).
+    const loanKeys = new Set(lb.loans.filter((b) => b.balance > 0).map((b) => b.key)), matched = new Set(mf.loanMatches.map((x) => x.planId));
+    const loans = [
+      ...mf.loanMatches.filter((x) => inSpan(x.planId === null ? x.due : planById.get(x.planId)!.date)).map((x) => ({ trade: x.trade, amount: x.amount, maturity: true })),
+      ...loanPay.flatMap((x) => x.events.filter((e) => inSpan(e.date)).map((e) => ({ trade: x.key, amount: e.amount, maturity: false }))),
+      ...plan.items.filter((p) => isPlanOut(p) && !matched.has(p.id) && loanKeys.has(tradeKey(p.tradeCode))).map((p) => ({ trade: tradeKey(p.tradeCode), amount: p.amount, maturity: false })),
+    ];
+    const corp = [...plan.items.filter((p, i) => isPlanOut(p) && planTaxKind(planLinks[i]!, bothYears) === "corp"), ...corpTaxEv.filter((e) => inSpan(e.date))];
+    const monthOut = of(cur)?.out ?? 0, sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
+    return { date: asOf, balance: start.balance, deposit: depositNow, monthOut, nextEnd, out: monthOut + (of(next)?.out ?? 0), loans, corpOut: sum(corp) };
+  })();
   // 자금계획에 없는 지급 요청의 짝 후보: 아직 아무 요청과도 안 이은 자금계획 지급 줄 중 거래처코드가 같은 것(금액은 달라도 보임, 고르는 것은 본인).
   const planPairs = planPairIndex(plan.items);
   const actualKeys = planActualKeys(plan.items, fx.seen);
@@ -1113,7 +1131,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
 
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash,   // null = 정하지 않음(사용자 카드 2026-12-17), 0 으로 바꾸지 않음
-    runway: past ? null : runwayOf(inp, today),
+    soon, runway: past ? null : runwayOf(inp, today, soon),
     payouts,
     plannedTransfers, banks,
     fourWeeks,

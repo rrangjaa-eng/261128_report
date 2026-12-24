@@ -105,8 +105,8 @@ describe("loanMaturities", () => {
   it("일시상환 만기는 출금, 자금계획에 같은 차입처·금액이 있으면 더하지 않음", () => {
     expect(r.events).toEqual([expect.objectContaining({ id: "loan:1", date: "20270215", amount: 3_000_000, direction: "out", source: "loan" })]);
     expect(r.matches).toEqual([
-      { loanId: "loan:0", tradeName: "신한은행", amount: 1_000_000, due: "20261231", status: "inPlan", planId: "plan:0" },
-      { loanId: "loan:1", tradeName: "국민은행", amount: 3_000_000, due: "20270215", status: "added", planId: null },
+      { loanId: "loan:0", trade: "1", tradeName: "신한은행", amount: 1_000_000, due: "20261231", status: "inPlan", planId: "plan:0" },
+      { loanId: "loan:1", trade: "2", tradeName: "국민은행", amount: 3_000_000, due: "20270215", status: "added", planId: null },
     ]);
   });
   it("분할상환은 일정을 몰라 따로, 기간 밖은 무시, 못 읽는 줄은 따로", () => {
