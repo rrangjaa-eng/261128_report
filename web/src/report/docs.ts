@@ -87,7 +87,7 @@ export function profitTable(p: ReportModel["profit"], link: boolean) {
   const op = `<tr class="strong"><th>영업이익</th>${cols.map((x, i) => `<td class="n"${link ? "" : ` id="r-${keys[i]}"`}>${link ? fig(keys[i], profitOf(x)) : `<b>${amt(profitOf(x))}</b>`}</td>`).join("")}</tr>`;
   const hasNonOp = cols.some((x) => x.nonOpIncome != null);
   return table(["구분", ...cols.map((x) => `${esc(x.label)}${x.provisional ? " (잠정)" : ""}|n`)],
-    [line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost), line("감가상각비", (x) => x.depreciation), op,
+    [line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost), line("그중 감가상각비", (x) => x.depreciation), op,
       ...(hasNonOp ? [line("영업외수익", (x) => x.nonOpIncome ?? 0), line("영업외비용", (x) => x.nonOpExpense ?? 0)] : [])],
     hasNonOp ? `<tr><th>세전 이익</th>${cols.map((x) => `<td class="n">${amt(preTaxOf(x))}</td>`).join("")}</tr>` : "");
 }
@@ -380,13 +380,13 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${cnt(pays.length)}건${unreadNote(m)}.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
-      { q: "연체 매출채권", a: od.length ? `${cnt(od.length)}건.${late30 ? ` ${cnt(late30)}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
+      { q: "연체 외상매출금", a: od.length ? `${cnt(od.length)}건.${late30 ? ` ${cnt(late30)}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },
     ]),
     body:
       item(1, `${day(m.fourWeeks.payDate)} 출금 (결재 요청)`, payTable(m, st, pj)) +
       item(2, "향후 4주 자금", m.planChanges?.length ? sub(0, "4주 잔액", fourWeeks(m, pj)) + sub(1, "지난주 보고보다 바뀐 일정", changesTable(m)) : fourWeeks(m, pj)) +
-      item(3, "매출채권", sub(0, "입금 예정일이 지난 것", overdueTable(m)) + sub(1, "계산서 미발행", invoiceTable(m))),
+      item(3, "외상매출금", sub(0, "입금 예정일이 지난 것", overdueTable(m)) + sub(1, "계산서 미발행", invoiceTable(m))),
     attach: [], pending: !s.complete });
 }
 
@@ -395,7 +395,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
 
 const teamChart = (m: ReportModel) => !hasTargets(m) ? "" : bulletChart({ label: "팀별 올해 실적 누계와 연 목표",
   rows: m.teams.map((t) => ({ name: t.name, value: t.actualYtd, target: t.targetYear, note: `${pct(t.actualYtd / t.targetYear, 0)} · ${eokAxis(t.actualYtd)}` })) });
-/** 달성률 = 올해 실적 누계 ÷ 연 목표(1/12 로 나눈 달·누계 목표는 쓰지 않음, 사용자 2026-12-02). 목표가 없으면 "–" */
+/** 달성률 = 올해 실적 누계 ÷ 연 목표(1/12 로 나눈 달·누계 목표는 쓰지 않음, 사용자 2026-12-02). 목표가 없으면 "—" */
 /** "연 목표(…)의 n%." — 목표가 없으면 빈 글자(목표 이야기를 아예 안 함). */
 const vsTarget = (a: number, t: number) => (t ? `연 목표(${eok(t)})의 ${pct(a / t, 0)}.` : "");
 const hasTargets = (m: ReportModel) => m.teams.some((t) => t.targetYear);
@@ -404,7 +404,7 @@ function teamTable(m: ReportModel, withMonth: boolean) {
   const s = m.monthSales;
   const tsum = (k: "actualMonth" | "actualYtd" | "targetYear") => m.teams.reduce((a, t) => a + t[k], 0);
   const cols = ["팀", ...(withMonth ? [`${month(s.month)}${mark(s.complete)}|n`] : []), `${esc(m.profit.ytd.label)}|n`, ...(hasTargets(m) ? ["연 목표|n", "달성률|n"] : [])];
-  const cells = (am: number, ay: number, ty: number) => (withMonth ? n(eok(am)) : "") + n(eok(ay)) + (hasTargets(m) ? n(ty ? eok(ty) : "–") + n(pct(ty ? ay / ty : null, 0)) : "");
+  const cells = (am: number, ay: number, ty: number) => (withMonth ? n(eok(am)) : "") + n(eok(ay)) + (hasTargets(m) ? n(ty ? eok(ty) : "—") + n(pct(ty ? ay / ty : null, 0)) : "");
   return grid(cols, m.teams.map((t) => `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${cells(t.actualMonth, t.actualYtd, t.targetYear)}</tr>`),
     `<tr><th>합계</th>${cells(tsum("actualMonth"), tsum("actualYtd"), tsum("targetYear"))}</tr>`) + teamChart(m);
 }
@@ -431,8 +431,8 @@ function teamGpTable(m: ReportModel, withMonth: boolean) {
   const rows = ts.flatMap(({ t, d }) => {
     const mo = per(d.month), yt = per(d.ytd), r = rateOf(yt);
     const extra = [
-      ...(hasRate ? [line("목표 수익률", "–", t.targetRate == null ? "–" : `${pctPtT(t.targetRate, 4)} · ${r == null ? "–" : r >= t.targetRate ? "달성" : `<b>미달</b>(${signedPctPt(r - t.targetRate)})`}`)] : []),
-      ...(hasGoal ? [line("매출 연 목표", "–", t.targetYear ? `${eok(t.targetYear)} · 올해 누계 ${pct(t.actualYtd / t.targetYear, 0)}` : "–")] : []),
+      ...(hasRate ? [line("목표 수익률", "—", t.targetRate == null ? "—" : `${pctPtT(t.targetRate, 4)} · ${r == null ? "—" : r >= t.targetRate ? "달성" : `<b>미달</b>(${signedPctPt(r - t.targetRate)})`}`)] : []),
+      ...(hasGoal ? [line("매출 연 목표", "—", t.targetYear ? `${eok(t.targetYear)} · 올해 누계 ${pct(t.actualYtd / t.targetYear, 0)}` : "—")] : []),
     ];
     return blockOf(ref(`team-${t.id}`, esc(t.name)), mo, yt, (record("o-dept-gp", yt.gp), ref("o-dept", eok(yt.gp))), extra);
   });
@@ -458,8 +458,8 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   const add = (xs: V[]): V => ({ rev: xs.reduce((a, x) => a + x.rev, 0), gp: xs.reduce((a, x) => a + x.gp, 0), salary: xs.reduce((a, x) => a + x.salary, 0),
     sga: xs.reduce((a, x) => a + x.sga, 0), op: xs.reduce((a, x) => a + x.op, 0), heads: xs.some((x) => x.heads == null) ? null : xs.reduce((a, x) => a + x.heads!, 0) });
   const hd = (h: number | null) => (h == null ? "모름" : k === "month" && Number.isInteger(h) ? `${cnt(h)}명` : `${cnt(h, 1)}명`);
-  const per = (x: V) => (x.heads ? eok(Math.round(x.op / x.heads)) : "–");
-  const times = (x: V) => (x.salary ? `${cnt(x.op / x.salary, 1)}배` : "–");
+  const per = (x: V) => (x.heads ? eok(Math.round(x.op / x.heads)) : "—");
+  const times = (x: V) => (x.salary ? `${cnt(x.op / x.salary, 1)}배` : "—");
   const row = (label: string, x: V, cls = "", full = true) => `<tr${cls ? ` class="${cls}"` : ""}><td>${label}</td>` +
     (full ? n(eok(x.rev)) + n(eok(x.gp)) + n(pct(profitRatio(x.rev, x.gp))) : n("") + n("") + n("")) +
     n(eok(x.salary)) + n(eok(x.sga)) + n(`<b>${eok(x.op)}</b>`) + n(hd(x.heads)) + (full ? n(x.heads ? `<b>${per(x)}</b>` : per(x)) + n(times(x)) : n("") + n("")) + "</tr>";
@@ -506,10 +506,10 @@ function teamGoalTable(m: ReportModel): string {
   const ahead = !!m.outlook && ts.some(({ t }) => t.targetRate != null && teamOutlook(m, t));
   return grid(["팀", "매출 연 목표|n", "매출 누계|n", "달성률|n", "목표 수익률|n", "실제 수익률|n", "차이|n", ...(ahead ? ["연말 예상 <br>수익률|n", "연말 차이|n"] : [])], ts.map(({ t, d }) => {
     const r = teamGrossRate(d.ytd);
-    const gap = r == null || t.targetRate == null ? "–" : rateGap(r - t.targetRate);
+    const gap = r == null || t.targetRate == null ? "—" : rateGap(r - t.targetRate);
     const yo = ahead ? teamOutlook(m, t) : null;
-    return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(t.targetYear ? eok(t.targetYear) : "–")}${n(eok(t.actualYtd))}${n(pct(t.targetYear ? t.actualYtd / t.targetYear : null, 0))}` +
-      `${n(t.targetRate == null ? "–" : pctPt(t.targetRate))}${n(pctPt(r))}${n(gap)}${ahead ? `${n(pctPt(yo?.rate ?? null))}${n(rateGap(yo?.gap ?? null))}` : ""}</tr>`;
+    return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(t.targetYear ? eok(t.targetYear) : "—")}${n(eok(t.actualYtd))}${n(pct(t.targetYear ? t.actualYtd / t.targetYear : null, 0))}` +
+      `${n(t.targetRate == null ? "—" : pctPt(t.targetRate))}${n(pctPt(r))}${n(gap)}${ahead ? `${n(pctPt(yo?.rate ?? null))}${n(rateGap(yo?.gap ?? null))}` : ""}</tr>`;
   }));
 }
 const hasTeamOp = (m: ReportModel) => hasTeamGp(m) && (m.deptPL ?? []).some((d) => d.ytd.salary !== undefined);
@@ -555,7 +555,7 @@ function profitGrid(m: ReportModel) {
   const hasNonOp = cols.some((x) => x.nonOpIncome != null);
   return grid(["구분", ...cols.map((x) => `${esc(x.label)}${provMark(x)}|n`)], [
     line("매출", (x) => eok(x.revenue)),
-    line("비용(원가 + 판관비)", (x) => eok(x.cost + x.depreciation)),
+    line("비용(원가 + 판관비)", (x) => eok(x.cost)),
     `<tr class="strong"><td>영업이익</td>${cols.map((x, i) => n(figE(keys[i], profitOf(x)))).join("")}</tr>`,
     line("영업이익률", (x) => pct(profitRatio(x.revenue, profitOf(x)))),
     ...(hasNonOp ? [line("영업외수익", (x) => eok(x.nonOpIncome ?? 0)), line("영업외비용", (x) => eok(x.nonOpExpense ?? 0)), line("세전 이익", (x) => eok(preTaxOf(x)))] : []),
@@ -583,13 +583,13 @@ function closingSummary(m: ReportModel, sheet: Sheet | null) {
   const hasNonOp = p.nonOpIncome != null;
   const cols = ["구분", ...(py ? [`${py.year}년 같은 기간|n`] : []), `${y}년${provMark(p)}|n`, ...(py ? ["증감|n"] : [])];
   const row = (label: string, now: string, was: string | null, diff: string | null, strong = false) =>
-    `<tr${strong ? ` class="strong"` : ""}><td>${label}</td>${py ? n(was ?? "–") : ""}${n(now)}${py ? n(diff ?? "–") : ""}</tr>`;
+    `<tr${strong ? ` class="strong"` : ""}><td>${label}</td>${py ? n(was ?? "—") : ""}${n(now)}${py ? n(diff ?? "—") : ""}</tr>`;
   const money = (label: string, now: number, was: number | null | undefined, cell = eok(now), strong = false) => row(label, cell, was == null ? null : eok(was), was == null ? null : signedEok(now - was), strong);
   const s = py?.same, opNow = profitOf(p), opWas = s ? s.revenue - s.cost : null;
   const rNow = profitPct(p.revenue, opNow), rWas = s && opWas != null ? profitPct(s.revenue, opWas) : null;
   const rows = [
     money("매출", p.revenue, s?.revenue),
-    money("비용(원가 + 판관비)", p.cost + p.depreciation, s?.cost),
+    money("비용(원가 + 판관비)", p.cost, s?.cost),
     money("영업이익", opNow, opWas, figE("profit-ytd", opNow), true),
     row("영업이익률", pctPt(rNow), s ? pctPt(rWas) : null, rNow != null && rWas != null ? signedPctPt(rNow - rWas) : null),
     ...(hasNonOp ? [money("영업외수익", p.nonOpIncome ?? 0, s?.nonOpIncome), money("영업외비용", p.nonOpExpense ?? 0, s?.nonOpExpense),
@@ -626,11 +626,11 @@ function incomeAnnex(sheet: Sheet): { title: string; body: string } {
     ...(tax ? [...acc("법인세"), subt("법인세를 뺀 이익", op + ni - ne - tax, true)] : []),
   ]) };
 }
-/** 매출채권 한 줄 표: 장부 외상매출금 전체와 입금 예정일이 지난 것. 건별은 주간 보고·본인 확인표. */
+/** 외상매출금 한 줄 표: 장부 외상매출금 전체와 입금 예정일이 지난 것. 건별은 주간 보고·본인 확인표. */
 function arSummary(m: ReportModel) {
   const od = m.overdue, late = od.filter(isLongLate);
   return grid(["구분", "건수|n", "금액|n"], [
-    `<tr><td>매출채권 전체(장부 외상매출금)</td>${n("")}${n(m.arTotal == null ? "–" : eok(m.arTotal))}</tr>`,
+    `<tr><td>외상매출금 전체(장부)</td>${n("")}${n(m.arTotal == null ? "—" : eok(m.arTotal))}</tr>`,
     `<tr class="strong"><td>입금 예정일이 지난 것</td>${n(`${cnt(od.length)}건`)}${n(figE("ar", sum(od)))}</tr>`,
     ...(late.length ? [`<tr><td>30일 넘게 연체된 것</td>${n(`${cnt(late.length)}건`)}${n(eok(sum(late)))}</tr>`] : []),
   ]);
@@ -752,14 +752,14 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
       ...(ol ? [outlookGist(ol)] : []),
       // 금액 칸이 월말 잔액이므로 줄 이름도 월말 잔액, 증감은 판단 칸에(사용자 2026-12-04).
       { q: `${ML} 말 잔액${c}`, a: `<b>${net >= 0 ? "늘었음" : "줄었음"}.</b> 월초보다 ${eok(Math.abs(net))} ${net >= 0 ? "많음" : "적음"}. 입금 ${eok(lm.inTotal)}, 출금 ${eok(lm.outTotal)}${dep ? `, ${depName} ${eok(Math.abs(dep))}` : ""}.`, amt: figE(`flow-${lm.month}`, nowEnd) },
-      { q: "3개월 안에 자금이 부족한가?", a: m.past ? PAST_NOTE : lowMonth ? lowAnswer(m, { when: `달(${month(lowMonth.month, y)} 말)`, bal: lowMonth.end }) : "자금계획이 없어 알 수 없음.", amt: lowMonth ? figE(`flow-${lowMonth.month}`, lowMonth.end) : "–" },
+      { q: "3개월 안에 자금이 부족한가?", a: m.past ? PAST_NOTE : lowMonth ? lowAnswer(m, { when: `달(${month(lowMonth.month, y)} 말)`, bal: lowMonth.end }) : "자금계획이 없어 알 수 없음.", amt: lowMonth ? figE(`flow-${lowMonth.month}`, lowMonth.end) : "—" },
       { q: `${ML} 영업이익${provMark(p.month)}`, a: `${profitOf(p.month) >= 0 ? "이익" : "<b>손해</b>"}.${pm ? vs(month(pm.month), profitOf(p.month), pm.profit) : ""}`, amt: figE("profit-month", profitOf(p.month)) },
-      { q: `${CUM} 이익${provMark(p.ytd)}`, a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pctPt(rateY)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
+      { q: `${CUM} 이익${provMark(p.ytd)}`, a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost)}. 매출의 ${pctPt(rateY)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: `${ML} 매출${mark(m.monthSales.complete)}`, a: pm ? vs(month(pm.month), m.monthSales.sales, pm.sales).trim() : "장부 매출.", amt: figE("sales", m.monthSales.sales) },
       // 매출 목표가 있으면 줄 이름·금액도 목표와 같은 기준(매출 누계)으로(사용자 2026-12-04: 이름은 총이익인데 판단은 달성률이던 것).
       hasTargets(m) ? { q: `팀별 매출 목표 달성률(${CUM})`, a: teamA, amt: eok(withGoal.reduce((a, t) => a + t.actualYtd, 0)) }
         : { q: `${gps.length ? "팀 총이익" : "팀별 매출"}(${CUM})`, a: teamA, amt: gps.length ? eok(gps.reduce((a, x) => a + x.gp, 0)) : eok(m.teams.reduce((a, t) => a + t.actualYtd, 0)) },
-      { q: "입금 예정일이 지난 매출채권", a: `${od.length ? `${cnt(od.length)}건.${pm ? vs(month(pm.month), sum(od), pm.overdue) : ""}` : "없음."}`, amt: figE("ar", sum(od)) },
+      { q: "입금 예정일이 지난 외상매출금", a: `${od.length ? `${cnt(od.length)}건.${pm ? vs(month(pm.month), sum(od), pm.overdue) : ""}` : "없음."}`, amt: figE("ar", sum(od)) },
     ]),
     body:
       (ol ? item(1, "올해 전망", outlookBody(m, ol, true)) : "") +
@@ -768,7 +768,7 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
         sub(1, "앞으로 3개월(자금계획 기준)", m.past ? `<p class="plain">${PAST_NOTE}</p>` : monthsTable(m, ms3, y))) +
       item(k + 2, "이익", sub(0, "회사", profitGrid(m)) + (hasTeamOp(m) ? /* 월간은 누계만(사용자 2026-12-02) */ sub(1, `팀별 영업이익(${esc(m.profit.ytd.label)}${provMark(m.profit.ytd)})`, teamOpTable(m, "ytd") + teamGoalTable(m) + teamChart(m))
         : (hasTeamGp(m) ? sub(1, "팀 총이익", teamGpTable(m, true)) : sub(1, "팀별 매출", teamTable(m, true))) + (deptNonOpTable(m, true) ? sub(2, "부서별 영업외 손익", deptNonOpTable(m, true)) : ""))) +
-      item(k + 3, "매출채권", arSummary(m)),
+      item(k + 3, "외상매출금", arSummary(m)),
     // 붙임의 예상(추정) 금액은 지움(사용자 2026-12-02)
     attach: [{ title: `${ML} 주요 입출금 내역`, body: inOutAnnex(m) }, ...(ol ? [outlookAnnex(ol)] : [])],
     pending: anyPending(m) });
@@ -813,9 +813,9 @@ export function renderCeoYear(m: ReportModel, _st: ViewState): string {
     gist: qTable([
       ...(ol ? [outlookGist(ol)] : []),
       { q: "올해 매출", a: `${py ? `${vsLast(p.ytd.revenue, py.same.revenue)} ` : ""}${tY ? `${vsTarget(p.ytd.revenue, tY)}` : ""}`.trim(), amt: eok(p.ytd.revenue) },
-      { q: "올해 영업이익", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pctPt(rate)}.${opWas != null ? ` ${vsLast(profitOf(p.ytd), opWas)}` : ""}`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
+      { q: "올해 영업이익", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost)}. 매출의 ${pctPt(rate)}.${opWas != null ? ` ${vsLast(profitOf(p.ytd), opWas)}` : ""}`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: "연말 자금은 연초보다 늘었나?", a: start == null ? "연초 잔액을 알 수 없음." : `<b>${dec.end >= start ? "늘었음" : "줄었음"}.</b> 연초 ${eok(start)} → 올해 말(계획) ${eok(dec.end)}.`, amt: figE(`flow-${dec.month}`, dec.end) },
-      { q: `${nyLabel}에 자금이 부족한가?`, a: low ? lowAnswer(m, { when: `달(${month(low.month, y)} 말)`, bal: low.end }) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, low.end) : "–" },
+      { q: `${nyLabel}에 자금이 부족한가?`, a: low ? lowAnswer(m, { when: `달(${month(low.month, y)} 말)`, bal: low.end }) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, low.end) : "—" },
       ...(loans.length ? [{ q: "차입금", a: `${loanExp.length ? `<b>만기 지난 ${cnt(loanExp.length)}건.</b> ${loanExp.map(loanExpText).join(", ")}. ` : `${cnt(loans.length)}건. `}${loans.some((x) => x.dueState === "예정") ? `연장 예정(미확정) ${cnt(loans.filter((x) => x.dueState === "예정").length)}건. ` : ""}${loans.some((x) => x.dueState === "상환") ? `상환 예정 ${loans.filter((x) => x.dueState === "상환").map((x) => `${esc(x.name)} ${x.due ? dot(x.due) : ""} ${eok(loanBal(x))}`).join(", ")}. ` : ""}`.trim(), amt: eok(ledgerLoans(m) ?? loans.reduce((a, x) => a + loanBal(x), 0)) }] : []),
       { q: "살펴볼 프로젝트", a: weak.length ? `${lossDone.length ? `<b>끝났는데 손해 ${cnt(lossDone.length)}개.</b> ` : "끝난 프로젝트 중 손해는 없음. "}${lossOpen.length ? `진행 중 ${cnt(lossOpen.length)}개는 장부 원가가 장부 매출보다 많음.` : ""}`.trim() : "없음.", amt: lossDone.length ? eok(lossDone.reduce((a, x) => a + ledgerProfit(x), 0)) : "" },
     ]),
@@ -830,7 +830,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState): string {
             (deptNonOpTable(m, false) ? sub(2, "부서별 영업외 손익", deptNonOpTable(m, false)) : ""))) +
       item(k + 2, "자금", sub(0, `${y}년 월별(12월은 계획)`, yr.chart) +
         sub(1, `${nyLabel}(자금계획 기준)`, nx.chart) +
-        sub(2, "매출채권", arSummary(m)) + sub(3, "차입금", loanTable(m))) +
+        sub(2, "외상매출금", arSummary(m)) + sub(3, "차입금", loanTable(m))) +
       item(k + 3, "프로젝트 이익", sub(0, `이익이 큰 프로젝트 ${cnt(top.length)}개`, grid(pcols, top.map((x) => projRow(m, x)))) +
         sub(1, `이익이 적은(손해) 프로젝트 ${cnt(bottom.length)}개`, grid(pcols, bottom.map((x) => projRow(m, x))))),
     attach: [{ title: `${y}년 월별 자금 수지`, body: yr.table }, { title: `${nyLabel} 월별 자금 수지`, body: nx.table }, ...(stm ? [balanceSheetAnnex(stm), incomeAnnex(stm)] : []), ...(ol ? [outlookAnnex(ol)] : [])], pending: anyPending(m) });
@@ -844,7 +844,7 @@ function teamPL(m: ReportModel, t: ReportModel["teams"][number], mo: string) {
   const line = (label: string, v: (x: (typeof cols)[number]) => number, strong = false) => `<tr${strong ? ` class="strong"` : ""}><td>${label}</td>${cols.map((x) => n(strong ? figE("o-dept", v(x)) : eok(v(x)))).join("")}</tr>`;
   return grid(["구분", `${mo}|n`, `올해 누계${provMark(m.profit.ytd)}|n`], [
     line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost + x.sga), line("이익", opProfit, true),
-    // 비용이 아직 0원(전표가 안 들어온 달)이면 100%로 잘 된 것처럼 읽히므로 「–」(2026-12-04 제안서 16번)
+    // 비용이 아직 0원(전표가 안 들어온 달)이면 100%로 잘 된 것처럼 읽히므로 「—」(2026-12-04 제안서 16번)
     `<tr><td>영업이익률</td>${cols.map((x) => n(pct(marginRatio(x.revenue, x.cost + x.sga)))).join("")}</tr>`,
   ]);
 }
@@ -856,7 +856,7 @@ function teamRateLine(m: ReportModel, t: ReportModel["teams"][number]) {
   const r = teamGrossRate(d.ytd);
   const yo = teamOutlook(m, t);
   return grid(["수익률", "목표 수익률|n", "지금 수익률|n", "차이|n", ...(yo ? ["연말 예상 수익률|n", "연말 차이|n"] : [])],
-    [`<tr><td>올해 누계</td>${n(pctPt(t.targetRate))}${n(pctPt(r))}${n(r == null ? "–" : rateGap(r - t.targetRate))}${yo ? `${n(pctPt(yo.rate))}${n(rateGap(yo.gap))}` : ""}</tr>`]);
+    [`<tr><td>올해 누계</td>${n(pctPt(t.targetRate))}${n(pctPt(r))}${n(r == null ? "—" : rateGap(r - t.targetRate))}${yo ? `${n(pctPt(yo.rate))}${n(rateGap(yo.gap))}` : ""}</tr>`]);
 }
 
 // ───────── 팀장 월간: 그 팀 숫자만(자금 수지·다른 팀 없음) ─────────
@@ -884,7 +884,7 @@ export function renderTeam(m: ReportModel, teamId: string): string {
   const mo = `${month(m.monthSales.month)}${mark(m.monthSales.complete)}`;
   const rows = ps.map((p) => {
     const r = projectRates(p), b = projectBudget(p);
-    return `<tr${edRow("proj", p.id)}>${pnoCell(p.id)}<td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edTag(m, "proj", p.id, "name", "teamId")}</td><td class="cl">${clT(esc(p.client), p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(ledgerRevenue(p)))}${n(eok(b.spent))}${n(pctPt(r.ledger))}<td>${edTag(m, "proj", p.id, "planCost")}${p.done ? "끝남" : hasBudget(p) ? `남은 예산 ${b.remain === null ? "모름" : eokAxis(b.remain)}` : "–"}</td></tr>`;
+    return `<tr${edRow("proj", p.id)}>${pnoCell(p.id)}<td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edTag(m, "proj", p.id, "name", "teamId")}</td><td class="cl">${clT(esc(p.client), p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(ledgerRevenue(p)))}${n(eok(b.spent))}${n(pctPt(r.ledger))}<td>${edTag(m, "proj", p.id, "planCost")}${p.done ? "끝남" : hasBudget(p) ? `남은 예산 ${b.remain === null ? "모름" : eokAxis(b.remain)}` : "—"}</td></tr>`;
   });
   const items: Issue[] = [
     ...watch.map((p) => { const r = projectRates(p); return { kind: "수익률", target: ref(`proj-${p.id}`, projName(p.id, p.name)), what: `장부 원가가 장부 매출보다 많음(수익률 ${pctPt(r.ledger)})`, amount: null, todo: "남은 매출·비용 확인" }; }),
@@ -893,7 +893,7 @@ export function renderTeam(m: ReportModel, teamId: string): string {
     period: `${dot(`${m.monthSales.month}-01`)} ~ ${dot(periodEnd(m.monthSales.month, m.asOf))}`,
     gist: `<p class="gist-line">${t.targetYear ? `올해 실적은 연 목표의 ${pct(t.actualYtd / t.targetYear, 0)}이고, ` : ""}살펴볼 프로젝트는 ${cnt(items.length)}건입니다.</p>` +
       grid(["확인할 것", "실적|n", ...(t.targetYear ? ["연 목표|n", "달성률|n"] : [])], [
-        `<tr><td>${mo}</td>${n(figE(`team-${t.id}`, t.actualMonth))}${t.targetYear ? `${n("–")}${n("–")}` : ""}</tr>`,
+        `<tr><td>${mo}</td>${n(figE(`team-${t.id}`, t.actualMonth))}${t.targetYear ? `${n("—")}${n("—")}` : ""}</tr>`,
         `<tr class="strong"><td>올해 누계</td>${n(figE(`team-${t.id}`, t.actualYtd))}${t.targetYear ? `${n(eok(t.targetYear))}${n(pct(t.targetYear ? t.actualYtd / t.targetYear : null, 0))}` : ""}</tr>`]) + teamRateLine(m, t),
     body:
       // 팀장이 할 일(확인 필요 사항)을 맨 앞에(2026-12-04 제안서 16번: 인쇄 3쪽 맨 뒤에 있었음)

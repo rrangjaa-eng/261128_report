@@ -134,8 +134,8 @@ function summaryOf(kinds: KindLag[], asOf: string): string {
 }
 
 export function renderEntryLag(r: EntryLagResult): string {
-  const dt = (e: MonthEst | null) => (e && e.p90Date ? md(e.p90Date) : "–");
-  const days = (x: number | null) => withUnit(x === null ? null : Math.round(x * 10) / 10, "일", "–");
+  const dt = (e: MonthEst | null) => (e && e.p90Date ? md(e.p90Date) : "—");
+  const days = (x: number | null) => withUnit(x === null ? null : Math.round(x * 10) / 10, "일", "—");
   const prevM = mon(monthOf(addMonths(r.asOf, -1))), curM = mon(monthOf(r.asOf));
   const rows = r.kinds.map((k) => k.low
     ? `<tr><td>${esc(k.kind)}</td><td class="n">${cnt(k.n)}건</td><td colspan="6">판단하기에 기록이 적음</td></tr>`

@@ -12,7 +12,7 @@ describe("대표 보고: 이해하기 쉽게(2026-12-04)", () => {
     const m = makeSample();
     const pj = projection(m, st());
     const t = text(renderCeoWeek(m, st()));
-    const row = t.match(/4주 안에 자금이 부족한가\? (.*?) 연체 매출채권/)![1]!;
+    const row = t.match(/4주 안에 자금이 부족한가\? (.*?) 연체 외상매출금/)![1]!;
     expect(row).toContain(`가장 적은 날(`);
     expect(row).toContain(`${eok(pj.low.balance)}원 남음`);
     expect(row.trim().endsWith(eok(pj.low.balance))).toBe(true);

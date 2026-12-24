@@ -193,7 +193,7 @@ export const expectedCarry = (six: { month: string; expIn: Won; expOut: Won }[],
   first ? six.filter((f) => f.month < first).reduce((a, f) => a + f.expIn - f.expOut, 0) : 0;
 
 /** 이익 = 영업이익(매출 − 원가 − 판관비, 장부 값 그대로). */
-export const profitOf = (p: ProfitPeriod): Won => p.revenue - p.cost - p.depreciation;
+export const profitOf = (p: ProfitPeriod): Won => p.revenue - p.cost;   // cost 에 감가상각비가 들어 있음(「비용」 뜻 하나, 전수 조사 묶음 7)
 /** 세전 이익 = 영업이익 + 영업외수익 − 영업외비용(위하고 손익계산서의 법인세 차감 전 이익). */
 export const preTaxOf = (p: ProfitPeriod): Won => profitOf(p) + (p.nonOpIncome ?? 0) - (p.nonOpExpense ?? 0);
 

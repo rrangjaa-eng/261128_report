@@ -115,13 +115,13 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   t.push(proofTemplate("pay", "이번 주 지급 예정액", `${day(m.fourWeeks.payDate)}에 집행할 출금입니다. 위하고 자금계획의 금요일 출금 중 체크한 것, 자금 현황에서 직접 넣은 그날 출금, 자금계획에 없는 지급 요청 중 더한 것만 계산합니다. 대표 승인까지 완료된 요청은 이미 나간 것이라 반영하지 않습니다.`,
     [...pays.map((x) => [esc(x.client), wonT(x.amount)] as Pair), ...added.map((q) => [`${esc(q.client)} <span class="sub">자금계획에 없는 요청</span>`, wonT(q.amount)] as Pair), ["합", `<b>${wonT(pj.payTotal)}</b>`]],
     "위하고 자금계획 · 인트라넷 지급요청서", "#own/pay"));
-  t.push(proofTemplate("ar", "회수 기일 경과 채권", `입금 예정일이 지난 매출채권입니다. 매출 입금은 보통 세금계산서 작성일로부터 ${AR_DAYS}일 뒤입니다. 금액이 큰 곳부터 연락합니다.`,
+  t.push(proofTemplate("ar", "회수 기일 경과 채권", `입금 예정일이 지난 외상매출금입니다. 매출 입금은 보통 세금계산서 작성일로부터 ${AR_DAYS}일 뒤입니다. 금액이 큰 곳부터 연락합니다.`,
     [...[...m.overdue].sort((a, b) => b.amount - a.amount).map((r) => [esc(r.client), `${wonT(r.amount)}<span class="sub">약속일 ${md(r.dueDate)} · ${cnt(r.daysLate)}일 지남</span>`] as Pair), ["합", `<b>${wonT(sum(m.overdue))}</b>`]],
     "분개장 외상매출금 · 위하고 자금계획 · 거래처 코드로 이음", "#money/in"));
   t.push(proofTemplate("ytd-sales", `${y}년 매출`, "위하고 장부(원장)의 매출 계정 값 그대로입니다. 추정·보정하지 않습니다.",
     [...m.plMonths.map((x) => [`${month(x.month)}${x.provisional ? " (잠정)" : ""}`, wonT(x.revenue)] as Pair), ["합", `<b>${wonT(p.ytd.revenue)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
-  t.push(proofTemplate("ytd-profit", `${y}년 영업이익`, "영업이익 = 매출 − 원가·판관비 − 감가상각. 모두 장부 값 그대로이고, 당월·전월은 비용 입력이 진행 중이라 잠정입니다.",
-    [["매출", wonT(p.ytd.revenue)], ["− 원가·판관비", wonT(p.ytd.cost)], ["− 감가상각", wonT(p.ytd.depreciation)], ["영업이익", `<b>${wonT(pYtd)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
+  t.push(proofTemplate("ytd-profit", `${y}년 영업이익`, "영업이익 = 매출 − 원가·판관비(감가상각비 포함). 모두 장부 값 그대로이고, 당월·전월은 비용 입력이 진행 중이라 잠정입니다.",
+    [["매출", wonT(p.ytd.revenue)], ["− 원가·판관비", wonT(p.ytd.cost)], ["그중 감가상각비", wonT(p.ytd.depreciation)], ["영업이익", `<b>${wonT(pYtd)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
   t.push(proofTemplate("proj-run", "진행 프로젝트", "끝나지 않은 프로젝트입니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 10%보다 낮은 것을 아래에 적었습니다.",
     [["진행 중", `${cnt(runs.length)}개`], ...lowRate.map((x) => [`${esc(x.id)} ${esc(x.name)}`, `${pctPt(projectRates(x).ledger!, 1)}`] as Pair)], "분개장 · 프로젝트 코드로 이음", "#results/proj"));
   t.push(proofTemplate("unbooked", "미계상 비용", "인트라넷 지급 요청은 있는데 장부(분개장)에는 아직 없는 비용입니다. 이익·비용에는 반영하지 않았습니다.",

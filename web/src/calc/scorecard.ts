@@ -1,6 +1,6 @@
-// 거래처별 회수 성적표(제안 13): 거래처코드로 묶어 매출채권 회수 실적을 한 표로 보인다.
+// 거래처별 회수 성적표(제안 13): 거래처코드로 묶어 외상매출금 회수 실적을 한 표로 보인다.
 // 새 계산을 만들지 않고 이미 있는 것을 모은다.
-//   - 다 받은 매출·남은 매출채권: receivables.ts TradeReceivable(settled·open, 먼저 난 매출부터 들어온 돈으로 지움)
+//   - 다 받은 매출·남은 외상매출금: receivables.ts TradeReceivable(settled·open, 먼저 난 매출부터 들어온 돈으로 지움)
 //   - 올해 매출: sales.ts byTrade(매출 계정 대변−차변, 장부 값 그대로)
 //   - 거래처는 거래처코드로만 묶는다(keys.ts tradeKey). 코드 없는 거래처는 표에서 빼고 수만 알린다(collection.ts 와 같은 기준).
 // 점수·등급은 없다. 숫자를 그대로 보인다.
@@ -31,7 +31,7 @@ export interface ScoreRow {
   avgDays: number | null; maxDays: number | null;
   /** 60일 넘겨 받은 금액 ÷ 다 받은 금액 (0~1). 다 받은 건이 없으면 null */
   overRatio: number | null;
-  /** 지금 남은 매출채권 잔액, 그중 날짜 있는 가장 오래된 것의 경과일(없으면 null) */
+  /** 지금 남은 외상매출금 잔액, 그중 날짜 있는 가장 오래된 것의 경과일(없으면 null) */
   openBalance: number; oldestAge: number | null;
   /** 최근 3건 가중 평균(판단했을 때만) */
   recentAvg: number | null;
@@ -121,12 +121,12 @@ export interface LateTrade {
 
 /** 성적표를 표 HTML 로. */
 export function scorecardHtml(c: Scorecard): string {
-  const head = ["거래처", "올해 매출", "다 받은 건수", "다 받은 금액", "평균 회수일", "가장 오래 걸린 날", `${AR_DAYS}일 넘겨 받은 비율`, "남은 매출채권", "가장 오래된 것"];
+  const head = ["거래처", "올해 매출", "다 받은 건수", "다 받은 금액", "평균 회수일", "가장 오래 걸린 날", `${AR_DAYS}일 넘겨 받은 비율`, "남은 외상매출금", "가장 오래된 것"];
   const tr = c.rows.map((r) => `<tr><td>${esc(r.tradeName || r.tradeCode)}${r.tradeName ? ` <span class="meta">${esc(r.tradeCode)}</span>` : ""}${r.slowing ? ` <span class="pending" title="최근 3건 평균 ${r.recentAvg}일, 전체 평균 ${r.avgDays}일">최근 느려짐</span>` : ""}</td>`
-    + `<td class="n">${amt(r.sales)}</td><td class="n">${cnt(r.settledCount)}</td><td class="n">${amt(r.settledAmount)}</td><td class="n">${withUnit(r.avgDays, "일", "–")}</td><td class="n">${withUnit(r.maxDays, "일", "–")}</td><td class="n">${pctT(r.overRatio, 0)}</td><td class="n">${amt(r.openBalance)}</td><td class="n">${withUnit(r.oldestAge, "일", "–")}</td></tr>`).join("");
+    + `<td class="n">${amt(r.sales)}</td><td class="n">${cnt(r.settledCount)}</td><td class="n">${amt(r.settledAmount)}</td><td class="n">${withUnit(r.avgDays, "일", "—")}</td><td class="n">${withUnit(r.maxDays, "일", "—")}</td><td class="n">${pctT(r.overRatio, 0)}</td><td class="n">${amt(r.openBalance)}</td><td class="n">${withUnit(r.oldestAge, "일", "—")}</td></tr>`).join("");
   const t = c.total;
-  const foot = `<tr><th>합계·전체 가중 평균</th><td class="n">${amt(t.sales)}</td><td class="n">${cnt(t.settledCount)}</td><td class="n">${amt(t.settledAmount)}</td><td class="n">${withUnit(t.avgDays, "일", "–")}</td><td class="n">${withUnit(t.maxDays, "일", "–")}</td><td class="n">${pctT(t.overRatio, 0)}</td><td class="n">${amt(t.openBalance)}</td><td class="n">${withUnit(t.oldestAge, "일", "–")}</td></tr>`;
-  return `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${tr || `<tr><td colspan="${head.length}">올해 매출·회수·남은 매출채권이 있는 거래처가 없습니다.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table>`
+  const foot = `<tr><th>합계·전체 가중 평균</th><td class="n">${amt(t.sales)}</td><td class="n">${cnt(t.settledCount)}</td><td class="n">${amt(t.settledAmount)}</td><td class="n">${withUnit(t.avgDays, "일", "—")}</td><td class="n">${withUnit(t.maxDays, "일", "—")}</td><td class="n">${pctT(t.overRatio, 0)}</td><td class="n">${amt(t.openBalance)}</td><td class="n">${withUnit(t.oldestAge, "일", "—")}</td></tr>`;
+  return `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${tr || `<tr><td colspan="${head.length}">올해 매출·회수·남은 외상매출금이 있는 거래처가 없습니다.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table>`
     + (c.noCode ? `<p class="meta">거래처코드가 없는 ${cnt(c.noCode)}곳은 표에서 제외했습니다.</p>` : "")
     + `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(c.how)}</p></details>`;
 }

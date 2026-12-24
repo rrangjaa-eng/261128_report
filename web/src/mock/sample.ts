@@ -136,8 +136,8 @@ const purchases = [
 ];
 
 const profit = {
-  month: { label: "11월", complete: false, revenue: 142 * M, cost: 121 * M, depreciation: 2_100_000 },
-  ytd: { label: "1~11월", complete: false, revenue: 1_521 * M, cost: 1_318 * M, depreciation: 23_100_000 },
+  month: { label: "11월", complete: false, revenue: 142 * M, cost: 123_100_000, depreciation: 2_100_000 },
+  ytd: { label: "1~11월", complete: false, revenue: 1_521 * M, cost: 1_341_100_000, depreciation: 23_100_000 },
   depreciationYear: 25_200_000,
 };
 
@@ -187,7 +187,7 @@ export function makeSample(): ReportModel {
     nextYear: months.filter((m) => m.month.startsWith("2027")),
     projects,
     plMonths: [95, 110, 150, 130, 160, 120, 105, 140, 190, 179, 142].map((r, i) => ({
-      month: `2026-${String(i + 1).padStart(2, "0")}`, revenue: r * M, cost: [88, 99, 128, 117, 135, 108, 96, 118, 160, 148, 121][i] * M })),
+      month: `2026-${String(i + 1).padStart(2, "0")}`, revenue: r * M, cost: [88, 99, 128, 117, 135, 108, 96, 118, 160, 148, 121][i] * M + 2_100_000 })),   // 감가상각비 달마다 2.1백만 포함(합 = profit.ytd.cost)
     advice: [
       { text: "12월 10~11일 급여·외주 대금이 나간 뒤 잔액이 4주 중 가장 낮습니다. 별빛자동차 미수금이 그 전에 들어오는지 확인하세요.", figure: 66_000_000, ref: "ar-r1" },
       { text: "자금계획에 없는 지급 요청이 2건 있습니다. 넣을지 정하세요.", figure: 9_350_000, ref: "req" },
@@ -214,6 +214,7 @@ export function makeSample(): ReportModel {
         { code: "80201", name: "직원급여", month: 27 * M, ytd: 300 * M },
         { code: "80202", name: "상여", month: 4 * M, ytd: 40 * M }] },
       { code: "81900", name: "임차료", month: 4_600_000, ytd: 51 * M, subs: [] },
+      { code: "81800", name: "감가상각비", month: 2_100_000, ytd: 23_100_000, subs: [] },
       { code: "81100", name: "복리후생비", month: 3_400_000, ytd: 37 * M, subs: [
         { code: "81101", name: "식대", month: 2_200_000, ytd: 25 * M },
         { code: "81102", name: "경조사", month: 1_200_000, ytd: 12 * M }] },

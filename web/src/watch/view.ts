@@ -11,12 +11,12 @@ const tag = (f: string | null) => (f ? ` <span class="tag">${esc(f)}</span>` : "
 
 /** 단위별 꼴(모두 money.ts): 요약 목록의 원은 억·만(eok), 표 칸의 원은 원 단위(amt). %는 비율 값. */
 export function unitText(v: number | null, unit: WatchUnit, where: "sum" | "cell"): string {
-  if (unit === "원") return where === "sum" ? eok(v, "–") : amt(v, "–");
+  if (unit === "원") return where === "sum" ? eok(v, "—") : amt(v, "—");
   if (unit === "%") return pct(v);
-  return withUnit(v, unit, "–");
+  return withUnit(v, unit, "—");
 }
 const cellText = (v: string | number | null, c: WatchCol) =>
-  v === null ? "–" : typeof v === "string" || c.unit === null ? esc(String(v)) : unitText(v, c.unit, "cell");
+  v === null ? "—" : typeof v === "string" || c.unit === null ? esc(String(v)) : unitText(v, c.unit, "cell");
 
 /** 주의 표시 개수(왼쪽 메뉴 옆 「주의 N」). */
 export const flagCount = (rows: readonly WatchRow[]) => rows.filter((r) => r.flag).length;

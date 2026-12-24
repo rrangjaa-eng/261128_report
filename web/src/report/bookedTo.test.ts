@@ -14,9 +14,12 @@ const caps = (y: number): Captures => ({
     // 오늘(12/17) 뒤 날짜로 미리 넣은 전표: 비용 5,000(미지급비용), 이자 300(통장에서 12/21 나갈 것)
     j(`${y}1218`, "1", "5", "80600", "퇴직급여", 5_000, 0), j(`${y}1218`, "1", "6", "26200", "미지급비용", 0, 5_000),
     j(`${y}1221`, "1", "7", "93100", "이자비용", 300, 0), j(`${y}1221`, "1", "8", "10300", "보통예금", 0, 300),
+    // 감가상각비 2,000(판관비, 묶음 7: 비용에 들고 「그중 감가상각비」로만 따로 보임)
+    j(`${y}1130`, "3", "9", "81800", "감가상각비", 2_000, 0), j(`${y}1130`, "3", "10", "20900", "감가상각누계액", 0, 2_000),
   ] as never[] } } },
   wehago_trial_balance: { label: "시산표", parts: { a: { at: "x", info: { 기준일: `${y}-12-17` }, rows: [
     t("10300", "보통예금", 90_000, 0), t("40100", "용역매출", 0, 100_000), t("83100", "지급수수료", 10_000, 0),
+    t("81800", "감가상각비", 2_000, 0), t("20900", "감가상각누계액", 0, 2_000),
   ] as never[] } } },
 } as unknown as Captures);
 
@@ -26,9 +29,10 @@ describe("대표 보고 손익 = 넣은 올해 전표 전부", () => {
     const p = d.model.profit.ytd;
     it(`${y}: 올해 누계에 12/18·12/21 날짜 전표가 든다`, () => {
       expect(p.revenue).toBe(100_000);
-      expect(p.cost + p.depreciation).toBe(10_000 + 5_000);
+      expect(p.cost).toBe(10_000 + 5_000 + 2_000);   // 감가상각비 포함
+      expect(p.depreciation).toBe(2_000);
       expect(p.nonOpExpense).toBe(300);
-      expect(d.model.plMonths.reduce((s, m) => s + m.cost, 0)).toBe(15_000);
+      expect(d.model.plMonths.reduce((s, m) => s + m.cost, 0)).toBe(p.cost);
     });
     it(`${y}: 통장 잔액은 오늘 그대로(12/21 이자 출금을 미리 빼지 않음)`, () => {
       expect(d.model.fourWeeks.opening).toBe(90_000);

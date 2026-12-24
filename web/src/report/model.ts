@@ -105,7 +105,7 @@ export interface DeptPLPeriod { revenue: Won; cost: Won; sga: Won; sgaProject?: 
 /** 팀 총이익률(%). 매출 0·비용 0이면 null(calc/profit 이익률 판정 하나). */
 export const teamGrossRate = (x: { revenue: Won; cost: Won; sgaProject?: Won }) => profitPct(x.revenue, teamGp(x));
 
-/** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
+/** 8. 이익. cost = 원가 + 판관비 전부(감가상각비 포함, 시산표와 같음). depreciation 은 그중 감가상각비 몫(보이기만, 다시 빼지 않음). */
 /** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */
 export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won; provisional?: boolean; /** 영업외수익·영업외비용(장부 값). 이익(영업이익) + 수익 − 비용 = 세전 이익. */ nonOpIncome?: Won; nonOpExpense?: Won }
 /** 위하고 합계잔액시산표와 보고서 손익의 대조표(올해 누계, 원 단위). 시산표 기준일이 보고 기준일과 다르면 null. */
@@ -229,7 +229,7 @@ export interface ReportModel {
   profitGap?: ProfitGapModel | null;
   /** 작년(장부일의 앞 해) 프로젝트: 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02: 2025년에 끝난 프로젝트도 보이게). 작년 분개장이 없으면 null. */
   projectsPrev?: { year: string; rows: PrevYearProject[] } | null;
-  plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd 의 cost + depreciation
+  plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd.cost
 
   // 본인 화면에만
   advice: Advice[];
