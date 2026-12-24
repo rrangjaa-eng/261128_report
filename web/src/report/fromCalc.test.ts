@@ -480,6 +480,18 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(m.soon).toEqual(base.soon);
     expect(m.sixMonths).toEqual(base.sixMonths);
   });
+  it("예정일이 지나 이번 금요일로 옮겨 센 자금계획도 법인세·차입금 원금 몫을 알려 준다", () => {
+    const rows = [{ ...j("20261110", "81", "811", "99800", "법인세등", 40, 0) }, { ...j("20261110", "81", "812", "26100", "미지급세금", 0, 40, "60", "세무서") },
+      { ...j("20261110", "82", "821", "26000", "단기차입금", 30, 0), cd_trade: "92", nm_trade: "은행92" }, { ...j("20261110", "82", "822", "25300", "미지급금", 0, 30, "92", "은행92") }];
+    const plan = (v: string, amt: string) => ({ date: "20261127", yn_inout: "지급", nm_fitem: "기타", cd_trade: v, nm_trade: v, mn_fplan: amt, rmk_fplan: `매입 - 00000000${v}-2026111001--가상` });
+    const open = [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }];
+    const of = (plans: unknown[]) => buildOwn(caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal, ...rows] } } }, wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: open } } },
+      wehago_plan_detail: { label: "자금계획", parts: { "date=202611&cd_fitem=1": { at, rows: plans } } } } as Captures), "20261130", { minCash: 0 })!.model.soon!;
+    const none = of([]), s = of([plan("60", "40"), plan("92", "30")]);
+    expect(s.out - none.out).toBe(70);   // 전망은 이번 금요일 출금으로 센다
+    expect(s.corpOut).toBe(40);
+    expect(s.loans).toEqual([{ trade: "92", amount: 30, maturity: false }]);
+  });
   it("자금계획의 은행 이자 지급은 차입금 원금 상환으로 싣지 않는다", () => {
     const at2 = (acct: string) => { const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal, j("20261120", "83", "831", acct, "x", 7, 0, "92", "은행92"), j("20261120", "83", "832", "25300", "미지급금", 0, 7, "92", "은행92")] } } },
       wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }] } } },

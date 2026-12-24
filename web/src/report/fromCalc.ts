@@ -742,13 +742,15 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const soon: SoonCash | null = past || start.balance === null ? null : (() => {
     const cur = monthOf(asOf), next = addMonths(cur, 1), nextEnd = endOfMonth(next);
     const of = (m: string) => sixMonths.find((x) => x.month === isoM(m));
-    const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(p.date);
+    // 자금계획 줄이 전망에서 나가는 날: 예정일이 지난 줄은 전망이 옮겨 센 날(lateOut, 이번 금요일).
+    const lateOn = new Map(lateOut.events.map((e) => [e.planId, e.date])), outOn = (p: PlanItem) => lateOn.get(p.id) ?? p.date;
+    const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(outOn(p));
     // 차입금 원금: 만기(자금계획에 이미 있으면 그 줄의 날짜로) · 장부 상환 패턴의 분할 상환 · 자금계획의 그 차입처 지급 가운데 원전표가 차입금 차변인 몫(이자는 빼지 않고 출금에 남긴다).
     const linkOf = new Map(planLinks.map((l) => [l.planId, l]));
     const originOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? linesOfVoucher.get(l.vouchers[0]!) ?? [] : []; };   // 금액까지 맞은 원전표만
     const loanKeys = new Set(lb.loans.filter((b) => b.balance > 0).map((b) => b.key)), matched = new Set(mf.loanMatches.map((x) => x.planId));
     const loans = [
-      ...mf.loanMatches.filter((x) => inSpan(x.planId === null ? x.due : planById.get(x.planId)!.date)).map((x) => ({ trade: x.trade, amount: x.amount, maturity: true })),
+      ...mf.loanMatches.filter((x) => inSpan(x.planId === null ? x.due : outOn(planById.get(x.planId)!))).map((x) => ({ trade: x.trade, amount: x.amount, maturity: true })),
       ...loanPay.flatMap((x) => x.events.filter((e) => inSpan(e.date)).map((e) => ({ trade: x.key, amount: e.amount, maturity: false }))),
       ...plan.items.filter((p) => isPlanOut(p) && !matched.has(p.id) && loanKeys.has(tradeKey(p.tradeCode)))
         .map((p) => ({ trade: tradeKey(p.tradeCode), amount: planPrincipal(p.amount, originOf(p.id), tradeKey(p.tradeCode)), maturity: false })).filter((x) => x.amount > 0),
