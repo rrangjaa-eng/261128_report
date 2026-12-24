@@ -33,7 +33,7 @@ import { AP_LINES, inAny, inGroup } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
-import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
+import { costPayLag, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
@@ -275,8 +275,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
   // 지급요청일 없는 요청의 예상 지급일: 장부에서 이어진 요청(프로젝트 코드 + 금액)이 등록 뒤 실제로 나가기까지 걸린 날(파트너별 중앙값).
   const paidLines = reuse("paidLines", () => [...(prev.lines ?? []), ...lines.filter((l) => l.date <= asOf)]);   // 지급 습관 두 가지가 같은 배열로 한 번만 계산
-  // 그 줄 첫날 앞 거래처별 미지급: 작년 줄이 있으면 작년 초(작년 초기이월 거래처별), 없으면 올해 초기이월. 모르면 null(예전처럼).
-  const liabStart = reuse("liabStart", () => prev.lines ? (inp.prevOpening?.byTrade.size && tradeStartCovers(inp.prevOpening.rows, inp.prevOpening.byTrade, isLiabStartAcct) ? liabStartOf(tradeStartRows(inp.prevOpening.byTrade)) : null) : book.openingRows ? liabStartOf(book.openingRows) : null);
+  // 그 줄 첫날 앞 거래처별 미지급(작년 줄이 있으면 작년 초). 모르면 null.
+  const liabStart = reuse("liabStart", () => liabStartOf(book.openingRows, prev.lines));
   const timing = reuse("timing", () => requestPayTiming(res.matched, paidLines, liabStart));
   const eventOf = new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!]));   // 프로젝트 코드 → 행사일(끝나는 날): 원가 지급 습관·요청 등록 시점이 함께 씀
   const costLag = reuse("costLag", () => costPayLag(paidLines, eventOf, asOf, liabStart));

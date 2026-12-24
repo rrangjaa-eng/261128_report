@@ -1,11 +1,11 @@
 // 지급 요청이 실제로 나가기까지 걸린 날: 지급요청일이 없는 요청의 예상 지급일에 쓴다.
 // 실제 자료(2026-11-30): 지급요청일 없는 요청은 등록일 뒤 중앙값 64일에 나갔다. '다음 금요일' 가정의 오차 57.3일 → 파트너별 중앙값 33.2일.
 // 잇는 키는 확실한 것만: 요청 ↔ 장부 원가 줄 = 프로젝트 코드 + 금액(projects.ts matched). 그 원가 전표의 외상매입금·미지급금·미지급비용 대변을
-// 그 거래처코드의 지급(차변)으로 먼저 생긴 것부터 지워, 다 지워진 날을 지급일로 본다. 전표에 예금 대변이 바로 있으면 그 전표일.
+// 그 거래처코드의 지급(차변)과 짝지어(settleTrade), 다 지워진 날을 지급일로 본다. 전표에 예금 대변이 바로 있으면 그 전표일.
 // 파트너별 습관은 인트라넷 파트너 칸 글자가 똑같은 요청끼리만 묶는다(인트라넷 안의 같은 값, 장부 거래처와 이름으로 잇지 않음).
 import { inAny, inGroup, isCost, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
-import { tradeKey, voucherKey, addVoucherLine } from "./keys";
+import { tradeKey, voucherKey, addVoucherLine, paidOriginDate } from "./keys";
 import { daysBetween, lineId, median } from "./util";
 import { openingTradeBalances } from "./openingtrade";
 
@@ -14,12 +14,68 @@ export interface MatchedRequest { payId: string; partner: string; reg: string | 
 
 const isLiab = (l: JournalLine) => inAny(l.account, PAYABLES);
 
-/** 거래처별 시작 잔액(외상매입금·미지급금·미지급비용, 대변 쪽 양수): 줄 첫날 앞에 이미 있던 몫. 초기이월 줄(cd_trade·정상 방향 금액)에서. */
+/** 거래처별 시작 잔액(외상매입금·미지급금·미지급비용, 대변 쪽 양수): 줄 첫날 앞에 이미 있던 몫. 초기이월에서. */
 export type LiabStart = ReadonlyMap<string, number>;
-/** 지급 시기 시작 잔액에 쓰는 계정(외상매입금·미지급금 등 채무, 미지급비용 262). */
-export const isLiabStartAcct = (code: string) => inAny(code, PAYABLES);
-export function liabStartOf(rows: RawRow[]): Map<string, number> {
-  return new Map([...openingTradeBalances(rows, isLiabStartAcct).byTrade].map(([t, x]) => [t, -x.bal + 0]));
+/** openingRows: 올해 초기이월, prevLines: 작년 분개장(있으면 줄이 작년 초부터라, 작년 증감을 빼서 작년 초 잔액으로 거꾸로 구한다).
+ *  초기이월이 없거나 거래처를 모르는 미지급이 섞여 있으면 null(모름). */
+export function liabStartOf(openingRows: RawRow[] | null, prevLines: readonly JournalLine[] | null = null): Map<string, number> | null {
+  if (!openingRows) return null;
+  const op = openingTradeBalances(openingRows, (code) => inAny(code, PAYABLES));
+  if (Math.abs(op.unknown) > 0.5) return null;
+  const out = new Map([...op.byTrade].map(([t, x]) => [t, -x.bal + 0]));
+  for (const l of prevLines ?? []) { const t = tradeKey(l.tradeCode); if (t && isLiab(l)) out.set(t, (out.get(t) ?? 0) - l.credit + l.debit); }
+  return out;
+}
+
+interface Open { id: string; date: string; left: number }
+const EPS = 1e-6;
+const sum = (xs: readonly { left: number }[]) => xs.reduce((a, x) => a + x.left, 0);
+/**
+ * 거래처 하나의 세운 미지급(대변) ↔ 지급(차변) 짝. 확실한 것부터:
+ * ① 지급 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄(다른 지급이 먼저 지우지 않게 맨 먼저). 나머지는 하루씩
+ * ② 취소(음수 대변)는 같은 금액의 세운 줄을 없앤다
+ * ③ 그날 세운 합계 = 그날 지급 합계면 그날 것(더 오래된 같은 금액 줄이 있으면 아님) ④ 나머지는 먼저 생긴 것부터.
+ * 지급이 세운 전표보다 먼저 들어왔으면(장부가 늦게 세움) 남겨 두었다가 뒤에 세운 줄을 지운다. 버리면 그 줄이 끝까지 남아 뒤 건이 모두 밀린다.
+ * start: 줄 첫날 앞 미지급. 모르면(null) 남는 지급이 그 옛 미지급을 갚은 것일 수 있어 뒤로 넘기지 않는다.
+ */
+function settleTrade(ls: readonly JournalLine[], start: number | null, paidOn: Map<string, string>): void {
+  let open: Open[] = [], ahead: Open[] = [];
+  if (start !== null && start > EPS) open.push({ id: "", date: "", left: start });   // 시작 잔액: 지워져도 지급일로 남기지 않는다(그 전표는 이 줄들에 없음)
+  if (start !== null && start < -EPS) ahead.push({ id: "", date: "", left: -start });   // 줄 첫날 앞에 더 낸 것: 언제 냈는지 모름
+  const use = (pays: Open[], owed: Open[]) => {
+    for (const p of pays) for (const q of owed) {
+      if (p.left <= EPS) break;
+      if (q.left <= EPS) continue;
+      const x = Math.min(p.left, q.left);
+      p.left -= x; q.left -= x;
+      if (q.left <= EPS && q.id && p.date) paidOn.set(q.id, p.date);
+    }
+  };
+  const done = new Set<JournalLine>();
+  for (const p of ls) {
+    const from = p.debit > 0 && paidOriginDate(p.remark);
+    const q = from && ls.find((l) => !done.has(l) && l.date === from && Math.abs(l.credit - p.debit) <= EPS);
+    if (q) { done.add(p).add(q); paidOn.set(lineId(q), p.date); }
+  }
+  const byDay = new Map<string, JournalLine[]>();
+  for (const l of ls) if (!done.has(l)) (byDay.get(l.date) ?? byDay.set(l.date, []).get(l.date)!).push(l);
+  for (const [date, day] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const older = open.slice(), today = day.filter((l) => l.credit > 0).map((l) => ({ id: lineId(l), date, left: l.credit }));
+    open.push(...today);
+    const pays: Open[] = [];
+    for (const l of day) {
+      if (l.credit < 0) {
+        const hit = open.filter((q) => Math.abs(q.left + l.credit) <= EPS).at(-1);
+        if (hit) hit.left = 0; else pays.push({ id: "", date, left: -l.credit });   // 이미 낸 것의 취소: 다음 것에서 덜 낸다
+      }
+      if (l.debit > 0) pays.push({ id: "", date, left: l.debit });
+    }
+    const total = sum(pays), same = (o: Open) => o.left > EPS && (Math.abs(o.left - total) <= EPS || pays.some((p) => Math.abs(o.left - p.left) <= EPS));
+    if (total > EPS && Math.abs(total - sum(today)) <= EPS && !older.some(same)) use(pays, today);
+    use([...ahead, ...pays], open);
+    open = open.filter((o) => o.left > EPS);
+    ahead = start === null ? [] : [...ahead, ...pays].filter((p) => p.left > EPS);
+  }
 }
 
 /** lines: 작년 + 올해 분개장(장부일까지). start: 줄 첫날 앞 거래처별 미지급(있으면 먼저 지운다, 연도 넘어갈 때 점검 19번). */
@@ -38,21 +94,8 @@ function paidIndex(lines: readonly JournalLine[], start: LiabStart | null = null
   }
   // 거래처별: 세운 줄(대변) → 다 갚은 날
   const paidOn = new Map<string, string>();
-  for (const t of start?.keys() ?? []) if (!byTrade.has(t)) byTrade.set(t, []);
   for (const [t, ls] of byTrade) {
-    const sorted = [...ls].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (b.credit > 0 ? 1 : 0) - (a.credit > 0 ? 1 : 0)));
-    const queue: { id: string; left: number }[] = [];
-    const s0 = start?.get(t) ?? 0;
-    if (s0 > 1e-6) queue.push({ id: "", left: s0 });   // 시작 잔액: 지워져도 지급일로 남기지 않는다(그 전표는 이 줄들에 없음)
-    for (const l of sorted) {
-      if (l.credit > 0) queue.push({ id: lineId(l), left: l.credit });
-      let pay = Math.max(l.debit, 0);
-      while (pay > 1e-6 && queue.length) {
-        const q = queue[0]!, use = Math.min(q.left, pay);
-        q.left -= use; pay -= use;
-        if (q.left <= 1e-6) { queue.shift(); if (q.id) paidOn.set(q.id, l.date); }
-      }
-    }
+    settleTrade(ls, start ? start.get(t) ?? 0 : null, paidOn);
   }
   const out = { vouchers, paidOn };
   paidMemo.set(lines, { start, idx: out });
@@ -88,6 +131,7 @@ export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]
 // ── 프로젝트 원가가 행사 달 뒤 몇 달에 나가는지(사용자 2026-12-05 「실제 습관에 맞춤」) ──
 // 실제 자료(2026-12-05 되짚기, 3~10월 말 기준): 「행사 다음 달」에 실제로 나간 원가는 15%뿐. 금액 가중 중앙값(2달)으로 두면
 // 원가 줄마다 예상 달과 실제 달의 차이가 1.51달 → 1.23달. 달마다 비율로 나누면 오히려 1.69달이라 한 날로 둔다.
+// 2026-12-24 지급 짝을 바로잡은 뒤 실제 자료의 중앙값은 1달과 2달의 경계(1달까지 누적 약 50%)라, 전표가 더 들어오면 1과 2 사이에서 바뀔 수 있다.
 export const COST_LAG_MIN = 20;
 const COST_LAG_MATURE = 4;   // 행사 뒤 이만큼 지난 프로젝트만(아직 덜 낸 몫이 섞여 중앙값이 낮게 쏠리지 않게. 습관 중앙값이 2달이라 그 두 배)
 export interface CostPayLag { months: number; count: number }

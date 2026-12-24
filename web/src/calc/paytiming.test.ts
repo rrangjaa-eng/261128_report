@@ -86,7 +86,58 @@ describe("시작 잔액(liabStartOf): 줄 첫날 앞에 있던 거래처별 미�
   });
   it("시작 잔액 100을 먼저 지우면 3/10(37일)", () => {
     const start = liabStartOf([{ cd_acctit: "25300", mn_amt: 100, cd_trade: "X1" }, { cd_acctit: "10800", mn_amt: 999, cd_trade: "X1" }]);
-    expect([...start]).toEqual([["X1", 100]]);
+    expect([...start!]).toEqual([["X1", 100]]);
     expect(requestPayTiming(ms, lines, start).company).toEqual({ days: 37, count: 5 });
+  });
+});
+
+// 2026-12-24 실제 자료: 프리랜서(거래처 「사업소득」 한 곳) 요청의 예상 지급일이 약 다섯 달 늦었다. 지급이 세운 전표보다 먼저 들어오면 그 지급을 버려서
+// 뒤에 세운 미지급이 안 지워진 채 남고, 그 뒤 건이 모두 그 몫만큼 밀렸다. 취소(음수) 전표를 안 보고, 지급 적요가 가리키는 전표도 안 봤다.
+describe("세운 전표 ↔ 지급 짝: 안 지워진 옛 미지급이 뒤 건을 밀지 않는다", () => {
+  const NONE = liabStartOf([]);   // 시작 잔액을 아는데 0
+  const cost = T("20260601", "9", "45100", 70, 0, "X1"), owed = T("20260601", "9", "26200", 0, 70, "X1");
+  const pay = (d: string, v: string, amt: number, remark = "") => ({ ...T(d, v, "26200", amt, 0, "X1"), remark });
+  const days = (lines: Parameters<typeof requestPayTiming>[1], start: Parameters<typeof requestPayTiming>[2] = NONE) =>
+    requestPayTiming([1, 2, 3, 4, 5].map((i) => ({ payId: `pay:${i}`, partner: "", reg: "20260601", line: cost })), lines, start).company?.days ?? null;
+  it("지급 전표가 세운 전표보다 먼저 있으면 그 지급이 뒤에 세운 미지급을 지운다", () => {
+    expect(days([pay("20260110", "1", 100), T("20260131", "2", "26200", 0, 100, "X1"), cost, owed, pay("20260605", "3", 70), pay("20260901", "4", 100)])).toBe(4);
+  });
+  it("시작 잔액을 모르면 남는 지급은 옛 미지급을 갚은 것일 수 있어 뒤 건에 쓰지 않는다", () => {
+    expect(days([pay("20260110", "1", 70), cost, owed, pay("20260611", "3", 70)], null)).toBe(10);
+  });
+  it("취소(음수) 전표는 같은 금액의 세운 줄을 없앤다(지급으로 세지 않음)", () => {
+    expect(days([T("20260301", "1", "26200", 0, 50, "X1"), T("20260302", "2", "26200", 0, -50, "X1"), cost, owed, pay("20260605", "3", 70), pay("20260901", "4", 50)])).toBe(4);
+  });
+  it("취소된 줄 자체는 지급일이 없다", () => {
+    expect(days([cost, owed, T("20260602", "2", "26200", 0, -70, "X1"), pay("20260901", "4", 70)])).toBeNull();
+  });
+  it("지급 적요에 원전표 날짜가 적혀 있으면 그 전표를 지운다(더 오래된 미지급이 남아 있어도)", () => {
+    expect(days([T("20260301", "1", "26200", 0, 90, "X1"), cost, owed, pay("20260611", "3", 70, "지급 - 00000000012026060103-[지급예정일:2026.06.11]"), pay("20260901", "4", 90)])).toBe(10);
+  });
+  it("나중 지급이 적요로 가리키는 전표는 그 앞의 다른 지급이 먼저 지우지 않는다", () => {
+    expect(days([T("20260301", "1", "26200", 0, 90, "X1"), cost, owed, pay("20260603", "2", 160), pay("20260611", "3", 70, "지급 - 00000000012026060103-[지급예정일:2026.06.11]")])).toBe(10);
+  });
+  it("같은 날 세운 합계와 지급 합계가 꼭 같으면 그날 세워 그날 낸 것이다(더 오래된 미지급이 남아 있어도)", () => {
+    expect(days([T("20260301", "1", "26200", 0, 90, "X1"), cost, owed, pay("20260601", "3", 40), pay("20260601", "4", 30), pay("20260901", "5", 90)])).toBe(0);
+  });
+  it("다달이 같은 금액이면 같은 날 세운 것과 같아도 먼저 생긴 것을 지운다(월말에 지난달 것을 내는 거래처)", () => {
+    expect(days([T("20260501", "1", "26200", 0, 70, "X1"), cost, owed, pay("20260601", "3", 70), pay("20260701", "4", 70)])).toBe(30);
+  });
+  it("같은 날이라도 합계가 다르면 먼저 생긴 것부터 지운다", () => {
+    expect(days([T("20260301", "1", "26200", 0, 90, "X1"), cost, owed, pay("20260601", "3", 90), pay("20260620", "5", 70)])).toBe(19);
+  });
+});
+
+// 실제 자료는 작년 초기이월을 받지 못해 작년 초 잔액을 「모름」으로 두고 있었다. 올해 초기이월에서 작년 전표 증감을 빼면 거꾸로 구해진다(미수 datedOpening 과 같은 셈).
+describe("liabStartOf: 작년 줄이 있으면 작년 초 잔액 = 올해 초기이월 − 작년 증감", () => {
+  const open = (amt: number, code = "X1") => ({ cd_acctit: "26200", mn_amt: amt, cd_trade: code });
+  const prev = [T("20250301", "1", "26200", 0, 300, "X1"), T("20250401", "2", "26200", 120, 0, "X1"), T("20250401", "2", "10300", 0, 120)];
+  it("거꾸로 구한다(남는 몫이 작년 초 잔액)", () => {
+    expect(Object.fromEntries(liabStartOf([open(180)], prev)!)).toEqual({ X1: 0 });
+    expect(Object.fromEntries(liabStartOf([open(250), open(40, "X2")], prev)!)).toEqual({ X1: 70, X2: 40 });
+  });
+  it("올해 초기이월에 거래처를 모르는 미지급이 있거나 초기이월이 없으면 모름(null)", () => {
+    expect(liabStartOf([open(180), open(50, "")], prev)).toBeNull();
+    expect(liabStartOf(null, prev)).toBeNull();
   });
 });
