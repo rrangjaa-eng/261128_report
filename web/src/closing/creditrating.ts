@@ -23,7 +23,7 @@ export interface LastYearInput {
   debt?: number; equity?: number; borrow?: number; current?: number; opm?: number; icr?: number; revenue?: number;
 }
 export interface CreditInput {
-  /** 올해 매출 = 끝난 달 장부 + 남은 달 예상(확보). 결산 build.ts 가 법인세 예상과 같은 한 값을 넘긴다. 12달로 늘리지 않는다. */
+  /** 올해 매출 = 지금까지 장부 + 남은 몫 예상(확보). 결산 build.ts 가 법인세 예상과 같은 한 값을 넘긴다. 12달로 늘리지 않는다. */
   revenueYear: { amount: number; detail: string };
   /** 답으로 넣은 작년 같은 기간(1월~기준 달) 매출. */
   prevYearRevenueSameRange?: number | null;
@@ -59,7 +59,7 @@ const FIN: [FinKey, Area, string, string, "hi" | "lo", Cuts, string, string][] =
   ["icr", "수익성", "이자보상배율", "영업이익 ÷ 이자비용", "hi", [3, 1.5, 1], "배", "영업이익으로 이자를 몇 번 낼 수 있는지(1배 미만이면 이자도 못 냄)"],
   ["fin", "수익성", "금융비용 대 매출", "이자비용 ÷ 매출", "lo", [2, 3, 5], "%", "매출 가운데 이자로 나가는 비율"],
   ["growth", "성장성", "매출액증가율", "올해 ÷ 작년 같은 기간 − 1", "hi", [10, 0, -10], "%", "매출이 작년보다 얼마나 늘었는지"],
-  ["size", "성장성", "매출 규모(한 해)", "끝난 달 장부 매출 + 남은 달 예상", "hi", [10_000_000_000, 3_000_000_000, 1_000_000_000], "원", "규모가 클수록 경기 변동을 견디는 힘이 크다고 봄"],
+  ["size", "성장성", "매출 규모(한 해)", "지금까지 장부 매출 + 남은 몫 예상", "hi", [10_000_000_000, 3_000_000_000, 1_000_000_000], "원", "규모가 클수록 경기 변동을 견디는 힘이 크다고 봄"],
   ["collect", "활동성", "매출채권 회수 날수", "세금계산서 발행 → 입금(최근 3달 평균)", "lo", [60, 90, 120], "일", "매출 대금을 며칠 만에 회수하는지"],
   ["turn", "활동성", "총자산회전율", "올해 매출 ÷ 총자산", "hi", [1.5, 1.0, 0.5], "회", "보유 자산으로 매출을 얼마나 일으키는지"],
   ["ocf", "현금흐름", "영업활동 현금흐름", "현금흐름표의 영업활동 합계(올해 누적)", "hi", null, "원", "이익이 실제 현금으로 들어오는지"],
@@ -232,7 +232,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   if (pl && pl > 0) { growth = { v: (st.revenue / pl - 1) * 100 }; growthSrc = `작년 장부 같은 기간 매출 ${wonT(pl)}`; }
   else if (pa && pa > 0) { growth = { v: (st.revenue / pa - 1) * 100 }; growthSrc = `답으로 반영한 작년 같은 기간 매출 ${wonT(pa)}`; }
   else if (((ly?.revenue && ly.revenue > 0) || (input.lastSt && input.lastSt.revenue > 0)) && lyYear === st.year - 1) {
-    // 작년 같은 기간 장부가 모두 있지 않을 때(설립한 해 등): 작년 한 해 매출(평가서 값, 없으면 작년 장부)과 올해 매출(끝난 달 장부 + 남은 달 예상)을 견준다.
+    // 작년 같은 기간 장부가 모두 있지 않을 때(설립한 해 등): 작년 한 해 매출(평가서 값, 없으면 작년 장부)과 올해 매출(지금까지 장부 + 남은 몫 예상)을 견준다.
     const fromReport = !!(ly?.revenue && ly.revenue > 0), lastRev = fromReport ? ly!.revenue! : input.lastSt!.revenue;
     const f = foundedOf(input.founded);
     const lm = f && f.y === lyYear ? 12 - (f.m - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산

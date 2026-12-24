@@ -65,7 +65,7 @@ import { remainHow, remainHtml } from "./remainview";
 describe("1월 연말 추정 설명", () => {
   const m = buildClosing(cap(2027), { closingYear: 2027 }, "20270115")!;
   it("마감 월 대신 1월 지금까지 장부 + 남은 달, 판관비는 작년 12월로 셌다고 쓴다", () => {
-    expect(remainHow(m)).toBe("연말 추정 = 1월 지금까지 장부 + 남은 11달 예상입니다. 끝난 달이 없어 판관비는 2026년 12월 실제로 셉니다.");
+    expect(remainHow(m)).toBe("연말 추정 = 지금까지 장부(2027-01-10까지) + 아직 장부에 없는 남은 몫 예상입니다. 끝난 달이 없어 판관비는 2026년 12월 실제로 셉니다.");
     expect(remainHtml(m)).toContain("판관비 230,000,000원(2026년 12월 실제 20,000,000원 × 12달 − 1월 지금까지 10,000,000원");
   });
 });

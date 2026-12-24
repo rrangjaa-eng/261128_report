@@ -18,7 +18,7 @@ const year = (y: number, months: number, scale = 1): JournalLine[] => Array.from
 describe("내년 예산 — 팀별", () => {
   const lines = year(2026, 6);
   // 올해 1년치 = 올해 연말 전망(확정 + 확보, 결산 모델 outlook 과 같은 값). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
-  const remain = { projects: [{ code: "26001", revenue: 3000, cost: 1800 }], sga: 900 };
+  const remain = { projects: [{ code: "26001", revenue: 3000, cost: 1800 }], sgaByAccount: [{ code: "802", amount: 720 }, { code: "812", amount: 180 }] };
   const teamOf = (code: string) => (code === "26001" ? "01" : null);
   it("올해 연말 전망(확정 + 그 팀 프로젝트의 확보)에 팀 성장률을 곱한다(팀 칸이 비면 회사 성장률)", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_growth: 10, bg_g_02: 20 }, remain, teamOf });
@@ -33,8 +33,22 @@ describe("내년 예산 — 팀별", () => {
     expect(p.teams.map((t) => t.baseRevenue)).toEqual([6000, 3000]);
     expect(p.base.salary).toBe(1200);
   });
+  it("진행 중인 달에 넣은 장부(to)까지 올해 실적에 넣고, 달 비중·1명당 급여는 끝난 달까지로(사용자 카드 2026-12-24)", () => {
+    const ls = [...lines, L("20260710", "40100", 0, 700, "01"), L("20260710", "80200", 30, 0, "09", { empCode: "0001" })];
+    const a = budgetPlan({ lines: ls, baseYear: 2026, basis: "20260630", answers: {} }), b = budgetPlan({ lines: ls, baseYear: 2026, basis: "20260630", to: "20260720", answers: {} });
+    expect(a.teams.map((t) => t.baseRevenue)).toEqual([6000, 3000]);
+    expect(b.teams.map((t) => t.baseRevenue)).toEqual([6700, 3000]);
+    expect(b.base.salary).toBe(1230);
+    expect(b.perHead).toBe(a.perHead);
+    expect([a.bookedMonths, b.bookedMonths]).toEqual([6, 7]);
+    expect(b.basis.join()).toContain("1~7월에 장부에 넣은 전표 전부");
+  });
+  it("남은 판관비는 결산이 나눈 계정 그대로 급여(801~806)와 기타로 센다(지금까지 비율로 다시 나누지 않음)", () => {
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain: { projects: [], sgaByAccount: [{ code: "802", amount: 700 }, { code: "812", amount: 200 }] } });
+    expect([p.base.salary, p.base.other]).toEqual([1200 + 700, 300 + 200]);
+  });
   it("팀을 모르는 프로젝트의 남은 몫은 팀 기준에 넣지 않고 알린다", () => {
-    const r2 = { projects: [...remain.projects, { code: "26999", revenue: 500, cost: 100 }], sga: 900 };
+    const r2 = { projects: [...remain.projects, { code: "26999", revenue: 500, cost: 100 }], sgaByAccount: [{ code: "802", amount: 720 }, { code: "812", amount: 180 }] };
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain: r2, teamOf });
     expect(p.teams.map((t) => t.baseRevenue)).toEqual([9000, 3000]);
     expect(p.missing.join()).toContain("팀 예산에 넣지 못한 프로젝트 1곳");

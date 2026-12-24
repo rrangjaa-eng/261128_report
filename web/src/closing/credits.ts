@@ -136,7 +136,7 @@ export function judgeCredits(ctx: Ctx) {
     return { label: "소기업(매출 기준)", ok: revenueYear <= ind.smallLimit, source: "자료", detail: `${revenueDetail} ${revenueYear <= ind.smallLimit ? "≤" : ">"} 소기업 기준 ${wonT(ind.smallLimit)}` };
   })();
 
-  const thisYear = lines.filter((l) => l.date >= `${year}0101` && l.date <= st.asOf);
+  const thisYear = lines.filter((l) => l.date >= `${year}0101` && l.date <= st.to);
   const rndLines = thisYear.filter((l) => isCode(l.account, "rnd"));
   const rndSpend = Math.round(rndLines.reduce((n, l) => n + plValue(l), 0));
   const assetLines = thisYear.filter((l) => {

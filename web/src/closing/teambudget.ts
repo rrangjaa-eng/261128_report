@@ -1,9 +1,10 @@
 // 내년 예산(순서 6): 팀(부서 코드)별 성장률·늘릴 인원으로 12달 예산을 만들고, 확정한 예산을 그해 장부 실적과 견준다.
-//   · 올해 1년치 = 올해 연말 전망(결산 모델 outlook 과 같은 값: 끝난 달까지 장부 + 확보한 남은 달 예상). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
-//     팀 = 끝난 달까지 장부(부서 코드, teamProfit) + 그 팀 프로젝트의 남은 매출·원가(calc/outlook teamYearEnd). 팀은 코드로만 잇는다.
+//   · 올해 1년치 = 올해 연말 전망(결산 모델 outlook 과 같은 값: 넣은 그해 장부 전부 + 확보한 남은 몫 예상). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
+//     팀 = 넣은 그해 장부(부서 코드, teamProfit) + 그 팀 프로젝트의 남은 매출·원가(calc/outlook teamYearEnd). 팀은 코드로만 잇는다.
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 연말 전망 총이익률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
+import { inAny, SALARY } from "../calc/accounts";
 import { plRows, profitRatio } from "../calc/profit";
 import { teamRemain, teamYearEnd } from "../calc/outlook";
 import type { JournalLine } from "../calc/journal";
@@ -15,7 +16,7 @@ import { staffPayOf } from "./headcount";
 
 export interface TeamPlan {
   code: string; name: string;
-  /** 올해 끝난 달까지 장부 매출·팀 총이익. */
+  /** 올해 지금까지 장부 매출·팀 총이익. */
   actualRevenue: number; actualGp: number;
   /** 올해 연말 전망 매출·팀 총이익(확정 + 확보). */
   baseRevenue: number; baseGp: number;
@@ -28,7 +29,9 @@ export interface TeamPlan {
 export interface PlanMonth { month: number; revenue: number; gp: number; salary: number; other: number; profit: number }
 export interface BudgetPlan {
   /** 예산 해(올해 + 1). */
-  year: number; baseYear: number; closedMonths: number;
+  year: number; baseYear: number;
+  /** 올해 실적을 센 마지막 달(to 의 달) — 화면의 「1~N월」. */
+  bookedMonths: number;
   teams: TeamPlan[]; months: PlanMonth[];
   total: { revenue: number; gp: number; salary: number; other: number; profit: number };
   /** 올해 연말 전망(견주기용). */
@@ -40,13 +43,15 @@ export interface BudgetPlan {
 export interface BudgetInput {
   /** 올해 분개장(결산 대체 전표를 뺀 것). */
   lines: JournalLine[]; baseYear: number;
-  /** 끝난 마지막 날(YYYYMMDD) — 그날까지의 장부만 쓴다. */
+  /** 끝난 달 말일(YYYYMMDD) — 달별 비중·1명당 급여는 이날까지로. */
   basis: string;
+  /** 올해 실적을 센 마지막 날(결산 연말 어림의 확정과 같은 날, 넣은 전표 전부). 비우면 basis. */
+  to?: string;
   answers: Record<string, unknown>;
   /** 팀 목표(teamTargets[예산 해]): "<팀 id>:rate" = 목표 수익률(%). 팀 id 는 본인 확인표와 같은 d<부서 코드>. */
   targets?: Record<string, unknown> | null;
-  /** 결산 연말 어림의 남은 달 예상(closing/remaining.ts, 올해 전망과 같은 값). 없으면 끝난 달까지 장부 그대로. */
-  remain?: { projects: readonly { code: string; revenue: number; cost: number }[]; sga: number } | null;
+  /** 결산 연말 어림의 남은 달 예상(closing/remaining.ts, 올해 전망과 같은 값). 없으면 장부 그대로. */
+  remain?: { projects: readonly { code: string; revenue: number; cost: number }[]; sgaByAccount: readonly { code: string; amount: number }[] } | null;
   /** 프로젝트 코드 → 부서 코드(장부 프로젝트 결과 teamCode). */
   teamOf?: (code: string) => string | null;
 }
@@ -56,13 +61,13 @@ export { teamIdOf as teamId } from "../calc/targets";
 const numAns = (a: Record<string, unknown>, k: string) => (typeof a[k] === "number" && Number.isFinite(a[k] as number) ? (a[k] as number) : null);
 
 export function budgetPlan(i: BudgetInput): BudgetPlan {
-  const Y = i.baseYear, from = `${Y}0101`, to = i.basis;
-  const closed = Math.max(1, Math.min(12, Number(to.slice(4, 6))));
+  const Y = i.baseYear, from = `${Y}0101`, to = i.to && i.to > i.basis ? i.to : i.basis;
+  const closed = Math.max(1, Math.min(12, Number(i.basis.slice(4, 6))));
   const basis: string[] = [], missing: string[] = [];
   const A = i.answers;
   const raise = (numAns(A, "bg_raise") ?? 0) / 100, infl = (numAns(A, "bg_inflation") ?? 0) / 100, growthAll = numAns(A, "bg_growth");
-  const rm = i.remain ?? { projects: [], sga: 0 };
-  basis.push(`올해 1년치 = 올해 연말 전망: ${Y}년 1~${closed}월 장부(마감 월까지) + 남은 달 예상(인트라넷에 등록된 프로젝트의 남은 매출·원가, 남은 달 판관비). 12달로 늘리지 않습니다.`);
+  const rm = i.remain ?? { projects: [], sgaByAccount: [] };
+  basis.push(`올해 1년치 = 올해 연말 전망: ${Y}년 1~${Number(to.slice(4, 6))}월에 장부에 넣은 전표 전부 + 남은 몫 예상(인트라넷에 등록된 프로젝트의 남은 매출·원가, 남은 판관비). 12달로 늘리지 않습니다.`);
 
   // 달별 매출 비중(회사 전체): 실적 없는 달은 실적 달 평균만큼.
   const byMonth = Array(12).fill(0) as number[];
@@ -79,8 +84,9 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const k = sgaKind(l, teamCodes.has(l.deptCode ?? ""));
     if (k === "labor") salary += v; else if (k === "expense") other += v;   // project = 팀 총이익 쪽
   }
-  // 남은 달 판관비(결산 연말 어림, 감가상각비 뺌)는 지금까지 급여 : 그 밖의 비율로 나눈다(남은 달 예상은 계정 종류를 따로 세지 않음).
-  const remSalary = salary + other > 0 ? Math.round((rm.sga * salary) / (salary + other)) : 0, remOther = rm.sga - remSalary;
+  // 남은 판관비(결산 연말 어림, 감가상각비 뺌)는 결산이 이미 나눈 계정 그대로(경영 살핌 계정별 연말 예상과 같은 값). 여기서 비율로 다시 나누지 않는다.
+  let remSalary = 0, remOther = 0;
+  for (const a of rm.sgaByAccount) if (inAny(a.code, SALARY)) remSalary += a.amount; else remOther += a.amount;
   const known = byMonth.slice(0, closed).filter((v) => v > 0);
   const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
   let weights: number[];
@@ -94,7 +100,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
 
   // 팀(부서 코드)별
   // 1명당 급여 = 마감 달 직원 인건비(STAFF_WAGE 802~805) ÷ 그 달 직원 수 — 직원 수 세기 한 곳(headcount.ts).
-  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, `${lastYm}01`, to);
+  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, `${lastYm}01`, i.basis);
   const lastHeads = sp.count(lastYm), lastWage = sp.wage(lastYm);
   const perHead = sp.perHead(lastYm);
   const teams: TeamPlan[] = [];
@@ -148,7 +154,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const baseRev = teams.reduce((n, t) => n + t.baseRevenue, 0), baseGp = teams.reduce((n, t) => n + t.baseGp, 0);
   basis.push("영업이익 = 팀 총이익 − 급여 − 기타 판관비. 영업외 손익과 법인세는 반영하지 않았습니다. 모두 추정값입니다.");
   return {
-    year: Y + 1, baseYear: Y, closedMonths: closed, teams, months, perHead,
+    year: Y + 1, baseYear: Y, bookedMonths: Number(to.slice(4, 6)), teams, months, perHead,
     total: { revenue: sum("revenue"), gp: sum("gp"), salary: sum("salary"), other: sum("other"), profit: sum("profit") },
     base: { revenue: baseRev, gp: baseGp, salary: salaryEnd, other: otherEnd, profit: baseGp - salaryEnd - otherEnd },
     basis, missing,
