@@ -447,7 +447,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 지난달 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
   const byVoucher = groupByVoucher(span);
   // 묶는 열쇠는 거래처코드(없으면 상대 계정코드). 이름은 보이는 글자로만 쓴다(이름이 같은 다른 거래처를 합치거나, 이름 표기가 다른 같은 거래처를 나누지 않게).
-  const movesFor = (ym: string) => cashMovesIn(span, byVoucher, `${ym}01`, endOfMonth(ym));
+  // 통장 들고 남은 기준일까지(잔액·자금은 오늘 기준, RULES). 기준일 뒤 날짜로 미리 넣은 전표를 이번 달 입출금에 넣으면 월말(오늘 잔액)과 셈이 어긋난다(전수 조사 R2).
+  const movesFor = (ym: string) => { const to = endOfMonth(ym); return cashMovesIn(span, byVoucher, `${ym}01`, to < asOf ? to : asOf); };
   const lm = movesFor(lastMonthM);
   // 거래처별 세부 내역은 보고 달만 보관하고 나머지 달은 합계만 재사용한다.
   const totals = new Map<string, { in: number; out: number; deposit: number }>();
