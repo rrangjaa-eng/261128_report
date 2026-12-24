@@ -19,6 +19,11 @@ describe("찾기 핵심 숫자", () => {
     expect(xs[2]!.ans).toBe("12/11 · 777원");
     expect(xs[2]!.hash).toBe("#own/pay");
   });
+  it("금액 못 읽은 지급 요청이 있으면 금요일 출금 답에 「금액 모름 N건」", () => {
+    const x = figureFindItems({ tax: null, cash: { ...cash, payNote: " · 금액 모름 2건" } })[1]!;
+    expect(x.ans).toBe("12/11 · 777원 · 금액 모름 2건");
+    expect(x.detail).toContainEqual(["출금 예정 합계", "777원 · 금액 모름 2건"]);
+  });
   it("자주 쓰는 다른 말로도 찾는다(세금·잔액·출금·지급)", () => {
     const xs = figureFindItems({ tax, cash });
     expect(findHits(xs, "세금")[0]?.title).toBe("법인세 예상");

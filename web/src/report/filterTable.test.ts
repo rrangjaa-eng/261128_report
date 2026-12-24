@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftSort, ftWrap } from "./filterTable";
+import { ftSort, ftSumText, ftWrap } from "./filterTable";
 
 describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고르기 상자(2026-12-04 제안서 3번)", () => {
   const chips = [{ k: "all", label: "전체", n: 9 }, { k: "a", label: "가", n: 5 }, { k: "b", label: "나", n: 3 }, { k: "c", label: "다", n: 2 }, { k: "d", label: "라", n: 1 }];
@@ -45,5 +45,12 @@ describe("휴대폰 표(2026-12-04 제안서 12번, 사용자 「한 쪽 15줄�
     const tbl = `<table><thead><tr><th><button type="button" class="ft-sort" data-col="a" data-first="1">가</button></th></tr></thead></table>`;
     expect(ftWrap("x", { find: "이름" }, tbl)).not.toContain("ft-sortsel");
     expect(ftWrap("x", { find: "이름", stack: true }, "<table></table>")).not.toContain("ft-sortsel");
+  });
+});
+
+describe("표 합계 줄: 값이 빈 칸(모름)은 합계에서 빼고 「모름 N건」(사용자 카드 Q3 2026-12-23)", () => {
+  it("읽은 값만 더하고 빈 값 개수를 붙임", () => {
+    expect(ftSumText(["100", "", "50", undefined])).toBe("150 · 모름 2건");
+    expect(ftSumText(["100", "50"])).toBe("150");
   });
 });

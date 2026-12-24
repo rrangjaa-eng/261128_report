@@ -200,6 +200,7 @@ export function makeSample(): ReportModel {
     accounts,
     trades: { monthLabel: "11월", ytdLabel: "1~11월", sales, purchases },
     unplannedRequests,
+    unreadRequests: [],
     costAccounts: [
       { code: "45100", name: "외주용역비", month: 64 * M, ytd: 700 * M, subs: [
         { code: "45101", name: "무대·구조물", month: 40 * M, ytd: 430 * M },

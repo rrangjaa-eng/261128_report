@@ -34,6 +34,8 @@ export function payoutsOf(m: ReportModel, st: ViewState): Payout[] {
 }
 export const projection = (m: ReportModel, st: ViewState): Projection => projectFourWeeks(m.fourWeeks, payoutsOf(m, st));
 /** 첫 화면 「이번 주 자금」: 자금 현황과 같은 전망(체크해 넣은 계획 없는 지급 요청까지)의 첫 주, 아직 금요일 출금에 넣지 않은 지급 요청(사용자 카드 2026-12-16). */
+/** 금액을 못 읽은 지급 요청은 출금 합계에 넣지 않고 합계 옆에 건수만(사용자 카드 Q3 2026-12-23). 자금 현황·대표 주간 보고가 함께 씀. */
+export const unreadNote = (m: ReportModel): string => (m.unreadRequests.length ? ` · 금액 모름 ${cnt(m.unreadRequests.length)}건` : "");
 export function summaryWeek(m: ReportModel, st: ViewState) {
   const ps = payoutsOf(m, st), w = projectFourWeeks(m.fourWeeks, ps).weeks[0];
   const taken = takenReqIds(ps);
@@ -282,7 +284,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
     rows.push(one(p));
   }
   // 합계를 표 맨 위(머리 바로 아래)에: 총 출금액이 먼저 보이고, 인쇄로 여러 쪽에 걸쳐도 첫 쪽 위에 있다(사용자 2026-12-02).
-  const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 ${cnt(pays.length)}건</th>${n(figE("pay", pj.payTotal))}</tr>`;
+  const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 ${cnt(pays.length)}건${unreadNote(m)}</th>${n(figE("pay", pj.payTotal))}</tr>`;
   // 그 금요일 예정 이체(장부에 아직 안 들어온 것): 표 맨 아래 줄로만, 합계·건수·잔액에는 넣지 않는다(사용자 카드 2026-12-17).
   const tr = fridayTransfers(m).map((t) =>
     `<tr class="pay-transfer"><td class="cl"><span class="cl-t">통장 간 이체</span></td><td class="pno-c"></td><td class="pj"></td><td class="wt" title="${esc(`${t.from} → ${t.to}`)}"><span class="wt-t">${esc(t.from)} → ${esc(t.to)}</span></td>${n(eok(t.amount))}</tr>`);
@@ -374,7 +376,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   return paper({ m, kind: "주간", title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
     gist: qTable([
-      { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${cnt(pays.length)}건.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
+      { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${cnt(pays.length)}건${unreadNote(m)}.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
       { q: "연체 매출채권", a: od.length ? `${cnt(od.length)}건.${late30 ? ` ${cnt(late30)}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
@@ -880,7 +882,7 @@ export function renderTeam(m: ReportModel, teamId: string): string {
   const mo = `${month(m.monthSales.month)}${mark(m.monthSales.complete)}`;
   const rows = ps.map((p) => {
     const r = projectRates(p), b = projectBudget(p);
-    return `<tr${edRow("proj", p.id)}>${pnoCell(p.id)}<td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edTag(m, "proj", p.id, "name", "teamId")}</td><td class="cl">${clT(esc(p.client), p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(ledgerRevenue(p)))}${n(eok(b.spent))}${n(pctPt(r.ledger))}<td>${edTag(m, "proj", p.id, "planCost")}${p.done ? "끝남" : hasBudget(p) ? `남은 예산 ${eokAxis(b.remain)}` : "–"}</td></tr>`;
+    return `<tr${edRow("proj", p.id)}>${pnoCell(p.id)}<td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edTag(m, "proj", p.id, "name", "teamId")}</td><td class="cl">${clT(esc(p.client), p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(ledgerRevenue(p)))}${n(eok(b.spent))}${n(pctPt(r.ledger))}<td>${edTag(m, "proj", p.id, "planCost")}${p.done ? "끝남" : hasBudget(p) ? `남은 예산 ${b.remain === null ? "모름" : eokAxis(b.remain)}` : "–"}</td></tr>`;
   });
   const items: Issue[] = [
     ...watch.map((p) => { const r = projectRates(p); return { kind: "수익률", target: ref(`proj-${p.id}`, projName(p.id, p.name)), what: `장부 원가가 장부 매출보다 많음(수익률 ${pctPt(r.ledger)})`, amount: null, todo: "남은 매출·비용 확인" }; }),

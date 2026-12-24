@@ -13,6 +13,12 @@ const P = (code: string, o: Partial<StageProject> = {}): StageProject =>
 const asOf = "20261130";   // 장부일. 잠정 구간 = 2026-10-01 이후.
 
 describe("projectStages", () => {
+  it("금액 못 읽은 지급요청은 0원으로 세지 않고 「모름 N건」(사용자 카드 Q3)", () => {
+    const r = projectStages([P("C")], [], [{ id: "pay:n1", code: "C", amount: null, date: "20260701", reg: null },
+      { id: "pay:n2", code: "C", amount: 50, date: "20260702", reg: null }], asOf);
+    const why = r.rows[0]!.stageWhy;
+    expect(why).toContain("지급요청 2건 50원 · 모름 1건");
+  });
   it("단계는 자료로 확인되는 것만: 매출 > 원가 > 지급요청 > 견적", () => {
     const lines = [L("20260810", "45100", 300, 0, "A"), L("20260910", "40100", 0, 500, "B"), L("20260905", "45100", 200, 0, "B")];
     const r = projectStages([P("A", { cost: 300 }), P("B", { revenue: 500, cost: 200 }), P("C"), P("D"), P("E", { quote: null })], lines,

@@ -3,7 +3,7 @@
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
-import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, UnreadRequest, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { payoutKeys, planPairIndex, planActualKeys } from "../payouts/keys";
@@ -55,7 +55,7 @@ import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { attachEvidence } from "./checkEvidence";
 import { bookedTo, prevYearPL, rollLines, statementRows, trialNets, trialTotals, withoutClosingTransfer } from "../calc/statement";
-import { amt, cnt, parseLooseAmount, pctT, wonT } from "../calc/money";
+import { amt, cnt, parseLooseAmount, pctT, sumWithUnknown, wonT } from "../calc/money";
 import { payProject } from "../calc/payments";
 import { byDateId, addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
 import type { CheckResult, Evidence } from "../calc/checks";
@@ -116,7 +116,7 @@ type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<strin
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
-  "unplannedRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "accounts", "planChanges", "collection", "clients"] as const;
+  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "accounts", "planChanges", "collection", "clients"] as const;
 export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null {
   const cur = buildOwnYear(raw, today, opts);
   if (opts.focus !== "month") return cur;
@@ -320,7 +320,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const noOf = (payId: string) => str(payById.get(payId)?.번호) || payId.replace(/^pay:/, "");
   const noByRid = new Map([...payById].map(([id, r]) => [rid(id), str(r.번호)]));
   const withDetail = new Set<string>();   // 상세가 들어온 요청(화면 id)
-  const toRequest = (payId: string): PaymentRequest | null => {
+  // 금액은 못 읽으면 null(0으로 채우지 않음, 사용자 카드 Q3 2026-12-23). 자금계획·금요일 출금에 쓰는 요청(toRequest)은 금액을 읽은 것만.
+  const toRequest = (payId: string): PaymentRequest | null => { const q = reqSeen(payId); return q && q.amount !== null ? { ...q, amount: q.amount } : null; };
+  const reqSeen = (payId: string): (Omit<PaymentRequest, "amount"> & { amount: number | null }) | null => {
     const r = payById.get(payId);
     if (!r) return null;
     const due = payDue(r);
@@ -330,7 +332,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     return {
       // 지급요청일이 없으면 등록일(인트라넷 칸)을 보인다. 둘 다 없을 때만 오늘.
       id: rid(payId), date: iso(due ?? payReg(r) ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
-      client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: str(r.행사명),
+      client: str(r.파트너), amount: parseLooseAmount(r.금액), reason: str(r.행사명),
       // 프로젝트 코드는 pro_num 으로 찾은 것(payProject). 행사명 코드와 다르거나 못 찾으면 null.
       project: pp.code ? { code: rid(pp.code), name: projByCode.get(pp.code)?.name ?? "" } : null,
       item: itemsOf(d?.품목), detail: str(d?.세부사항),
@@ -372,13 +374,18 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 대표가 반려한 요청도 나갈 돈이 아니다(사용자 2026-12-04).
   const approvedReq = (payId: string) => { const r = payById.get(payId); return !!r && (isPaidApproval(r) || isCeoRejected(r)); };
   const notInPlan = rvp.requestsNotInPlan.filter((q) => !paidReq.has(q.payId) && !approvedReq(q.payId));
-  const pickReq = notInPlan.filter((q) => {
-    const { due, reg } = reqWhen(q.payId);
+  const forFriday = (payId: string) => {
+    const { due, reg } = reqWhen(payId);
     return due ? due >= asOf && due <= payDate.replace(/-/g, "") : !!reg && reg >= addDays(asOf, -14) && reg <= payDate.replace(/-/g, "");   // 금요일까지 등록된 것(기준일 뒤 등록도, 지급 주 고르기 2026-12-17)
-  });
+  };
+  const pickReq = notInPlan.filter((q) => forFriday(q.payId));
   const pastUnfound = notInPlan.filter((q) => { const { due } = reqWhen(q.payId); return !!due && due < asOf; });
   const dateFixes = inp.payDateFixes ?? [];
   const unplannedRequests = pickReq.map((q) => toRequest(q.payId)).filter((q): q is PaymentRequest => !!q);
+  // 금액을 못 읽은 승인 전 요청: 자금계획·장부와 금액으로 못 잇고(reconcile 이 뺌) 합계에도 못 넣지만, 사라지지 않게 「금액 모름」 줄로(사용자 카드 Q3 2026-12-23).
+  const unreadRequests: UnreadRequest[] = payRows.filter((r) => parseLooseAmount(r.금액) === null).map(payIdOf)
+    .filter((id, i, a) => a.indexOf(id) === i && !paidReq.has(id) && !approvedReq(id) && forFriday(id))
+    .map((id) => { const { amount: _a, ...q } = reqSeen(id)!; return { ...q, raw: str(payById.get(id)?.금액) }; });
 
   const flowsBy = new Map<string, { in: number; out: number }>();
   const end4 = fw.weeks[3]!.to;   // 4주(달력 주) 끝날
@@ -571,7 +578,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     return {
       id, name: r.name || p?.name || r.code, teamId: r.teamCode ? teamIdOf(r.teamCode) : "unknown", client: p?.client ?? r.old?.client ?? "",
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0, estBudget: b?.estUsed ? b.est : null, ...(b?.leadDone ? { leadDone: true } : {}), estHow: b?.estUsed ? `${b.estFrom} × ${b.costRate.basis}` : undefined,
-      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? !!r.old,
+      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, ...(b ? { budgetSpent: b.spent } : {}), ...(b?.requestUnknown ? { requestUnknown: b.requestUnknown } : {}), done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
       ...(leadOk(r.code) ? {} : { leadPending: true }),
     };
@@ -617,9 +624,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     for (const x of res.stalePayments) st.set(x.id, "stale");
     for (const r of res.projects) { for (const id of r.pending.ids) st.set(id, "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
     for (const x of res.matchedAhead) st.set(x.payId, "matched");   // 미리 넣은 원가 줄에 이미 들어간 요청(장부와 견줄 때는 장부에 있음)
-    const pays: CluePay[] = payRows.map((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너));
-      return { id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount: parseLooseAmount(pay.금액) ?? 0, partner: str(pay.파트너),
-        status: isCeoRejected(pay) ? "rejected" : st.get(id) ?? "other" }; });
+    // 금액을 못 읽은 요청은 금액으로 장부 줄과 견줄 수 없어 단서 후보에서 뺀다(0원으로 맞추지 않음, 사용자 카드 Q3 2026-12-23).
+    const pays: CluePay[] = payRows.flatMap((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너)), amount = parseLooseAmount(pay.금액);
+      return amount === null ? [] : [{ id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount, partner: str(pay.파트너),
+        status: isCeoRejected(pay) ? "rejected" as const : st.get(id) ?? "other" as const }]; });
     return gapClues({ asOf, pays, dupSeen: fx.seen, linked: new Set([...res.matched, ...res.matchedAhead].map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
       quoteOf: new Map(res.projects.filter((r) => r.plan.quote !== null).map((r) => [r.code, r.plan.quote!])), revOf: new Map(res.projects.map((r) => [r.code, r.whole.revenue])),
       rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
@@ -695,8 +703,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
   const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
   // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending, 미리 넣은 원가 줄에 이미 들어간 ahead 는 뺌) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
-  const requestOrder = (a: Pick<UnbookedRequest, "date" | "amount">, b: Pick<UnbookedRequest, "date" | "amount">) =>
-    a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount;
+  // 같은 날이면 금액 큰 순, 금액 모름(null)은 뒤로.
+  const requestOrder = (a: { date: string; amount: number | null }, b: { date: string; amount: number | null }) =>
+    a.date < b.date ? 1 : a.date > b.date ? -1 : (b.amount ?? -Infinity) - (a.amount ?? -Infinity) || 0;
   const unbooked: UnbookedRequest[] = [
     ...res.projects.flatMap((r) => r.pending.items.filter((q) => !q.ahead).map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
     ...stale.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
@@ -743,13 +752,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   ];
   // 점검에 걸린 건 전체(화면에서 항목 아래 펼쳐 봄). 계산 모듈이 rows 를 주면 그대로, 아니면 여기서 그 점검이 센 목록을 붙인다.
   // 지급요청일이 빈 요청(인트라넷에 날짜 없음)은 등록일이 2주 안이라 들어온 것: 빈 칸 대신 그 까닭을 보인다(사용자 2026-12-08 「왜 이렇게 나와」).
-  const reqRow = (payId: string) => { const r = payById.get(payId); const { due, reg } = reqWhen(payId); return { 번호: noOf(payId), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : reg ? `없음(등록 ${iso(reg).slice(5)})` : "없음", "금액(원)": parseLooseAmount(r?.금액) ?? 0 }; };
+  const reqRow = (payId: string) => { const r = payById.get(payId); const { due, reg } = reqWhen(payId); return { 번호: noOf(payId), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : reg ? `없음(등록 ${iso(reg).slice(5)})` : "없음", "금액(원)": parseLooseAmount(r?.금액) ?? "모름" }; };
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
     // 시산표 어긋난 계정: 한글 머리·쉼표(점검 목록 하나로 합침, 2026-12-02). 잔액은 차변 +, 대변 −.
     "trial-balance": integ.mismatches.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), 구분: `${x.kind ?? "분류 미확인"}${x.flip ? " · 초기이월 부호 반대" : ""}`, "계산 잔액(원)": amt(x.computed, "모름"), "시산표(원)": amt(x.trial, "모름"), "차이(원)": amt(x.diff, "모름") })),
     "dup-vouchers": dup.groups.map((g) => ({ 날짜: iso(g.date), 거래처: g.tradeName, 전표번호: g.vouchers.join(" · "), "금액(원)": g.amount, _fix: `seen|${dupKey(g)}` })),
     // 이름으로 코드를 못 찾은 지급 요청 거래처: 본인이 위하고 거래처를 골라 잇는다(열쇠 = 인트라넷에 적힌 이름 그대로).
-    "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": rs.reduce((t, x) => t + (parseLooseAmount(x.금액) ?? 0), 0), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
+    "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": ((vs) => (vs.includes(null) ? sumWithUnknown(vs) : vs.reduce<number>((t, v) => t + (v ?? 0), 0)))(rs.map((x) => parseLooseAmount(x.금액))), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
     // 자금계획에 없는 몫만 금액 칸으로 보인다(사용자 2026-12-02: 거래처 전체 채무가 보이면 안 됨). 장부 잔액·자금계획 지급은 계산 칸에 글로만.
     "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "자금계획에 없는 금액(원)": u.gap, 계산: `장부 잔액 ${amt(u.balance)} − 자금계획 ${amt(u.planned)}`,
       ...seenCols(seenLabels, `apnoplan:${tradeKey(u.tradeCode)}`, u.gap, `자금계획 없는 미지급 ${u.tradeName}`, { look: true, todo: `위하고 자금계획에 ${u.tradeName} 지급 입력(모자란 ${wonT(u.gap)})` }) })),
@@ -946,7 +955,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const reqFacts = (payId: string): [string, string][] => {
     const r = payById.get(payId); if (!r) return [["요청", `${noOf(payId)}번(지금 자료에 없음)`]];
     const no = str(r.번호), d = detailOf.get(payDetailKey(r)), f = dateFixOf.get(payReqKey(r)), { due } = reqWhen(payId);
-    const out: [string, string][] = [["요청 번호", `${no}번`], ["거래처(파트너)", str(r.파트너)], ["행사명", str(r.행사명)], ["금액", wonT(parseLooseAmount(r.금액) ?? 0)],
+    const out: [string, string][] = [["요청 번호", `${no}번`], ["거래처(파트너)", str(r.파트너)], ["행사명", str(r.행사명)], ["금액", wonT(parseLooseAmount(r.금액), "모름")],
       ["지급요청일", f ? `기재된 값 ${f.raw}${f.fixed ? ` → ${f.fixed}` : ""}` : due ? iso(due) : "없음"], ["등록일", str(r.등록일)], ["대표 승인", isPaidApproval(r) ? "승인 완료(출금됨)" : isCeoRejected(r) ? "대표 반려(예상 출금에서 뺌)" : "승인 전"],
       ["품목", itemsOf(d?.품목)], ["세부사항", str(d?.세부사항)]];
     return out.filter(([, v]) => v);
@@ -960,8 +969,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     const rs = payRows.filter((r) => str(r.파트너) === name).sort((x, y) => str(y.등록일).localeCompare(str(x.등록일)));
     subjects[`trades|${name}`] = {
       from: `${REQ_FROM}의 거래처(파트너) 이름`, to: "위하고 거래처코드(장부·자금계획에 나온 거래처)",
-      facts: [["인트라넷 거래처", name], ["이 이름의 지급 요청", `${cnt(rs.length)}건 · 합계 ${wonT(rs.reduce((t, r) => t + (parseLooseAmount(r.금액) ?? 0), 0))}`], ["지금 상태", String(row.result ?? "") + (row.codes ? ` (${row.codes})` : "")]],
-      table: { heads: ["번호", "등록일", "금액(원)", "행사명", "품목"], rows: rs.slice(0, TOP).map((r) => [str(r.번호), str(r.등록일).slice(0, 10), parseLooseAmount(r.금액) ?? 0, str(r.행사명), itemsOf(detailOf.get(payDetailKey(r))?.품목)]), ...(rs.length > TOP ? { more: rs.length - TOP } : {}) },
+      facts: [["인트라넷 거래처", name], ["이 이름의 지급 요청", `${cnt(rs.length)}건 · 합계 ${sumWithUnknown(rs.map((r) => parseLooseAmount(r.금액)), wonT)}`], ["지금 상태", String(row.result ?? "") + (row.codes ? ` (${row.codes})` : "")]],
+      table: { heads: ["번호", "등록일", "금액(원)", "행사명", "품목"], rows: rs.slice(0, TOP).map((r) => [str(r.번호), str(r.등록일).slice(0, 10), parseLooseAmount(r.금액) ?? "모름", str(r.행사명), itemsOf(detailOf.get(payDetailKey(r))?.품목)]), ...(rs.length > TOP ? { more: rs.length - TOP } : {}) },
     };
   }
   // 프로젝트: 장부에서 그 코드로 적힌 것(프로젝트명 원문, 기간, 매출·원가, 거래처)
@@ -1066,7 +1075,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }, rid, iso);
   const reqFrom = addDays(asOf, -90);
   const requests: RequestRow[] = payRows.map((r): RequestRow | null => {
-    const payId = payIdOf(r), q = toRequest(payId);
+    const payId = payIdOf(r), q = reqSeen(payId);
     if (!q) return null;
     const paid = isPaidApproval(r), reg = payReg(r), due = payDue(r);
     if (paid && (!reg || reg < reqFrom)) return null;
@@ -1120,7 +1129,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: p.cost + p.sga, nonOpIncome: p.nonOpIncome, nonOpExpense: p.nonOpExpense, provisional: provisional(p.month) })),
     advice, checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
-    costAccounts, unplannedRequests, evidence, deptPL,
+    costAccounts, unplannedRequests, unreadRequests, evidence, deptPL,
     clients, requests,
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     cardWait: recurring.cardPending ? recurring.cardPending.rows.map((r) => ({ ...r, date: iso(r.date) })) : null,

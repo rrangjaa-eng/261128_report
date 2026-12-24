@@ -93,6 +93,17 @@ describe("budgetOutlook (남은 예산·지급 예정)", () => {
     expect(at("P4")).toMatchObject({ remain: null, cash: null });
     expect(at("P4").reason).toMatch(/금액/);
   });
+  it("금액 못 읽은 요청이라도 대표 승인·반려 끝난 것은 남은 예산을 「모름」으로 만들지 않는다(앞으로 나갈 것이 아님)", () => {
+    const pays = [{ 번호: "2", 행사명: "[P4]금액 모름", 파트너: "나", 금액: "미정", 사장님승인: "수락완료" },
+      { 번호: "3", 행사명: "[P4]금액 모름", 파트너: "다", 금액: "미정", 사장님승인: "반려" }];
+    const r2 = budgetOutlook(projectResults(lines, projects, pays, "20261130"), projects, "20261130");
+    expect(r2.projects.find((p) => p.code === "P4")!.remain).toBe(1_000);
+  });
+  it("행사명에 [코드]가 없어도 pro_num 으로 정한 프로젝트의 금액 못 읽은 요청은 「모름」", () => {
+    const ps = parseProjects([{ 번호: "1", 행사명: "[P9]가을", 행사일: "2026-11-10", 실행가: "1,000", pro_num: "909" }]).items;
+    const r2 = budgetOutlook(projectResults([], ps, [{ 번호: "7", 행사명: "가을 행사", pro_num: "909", 파트너: "라", 금액: "미정" }], "20261130"), ps, "20261130");
+    expect(r2.projects.find((p) => p.code === "P9")!.remain).toBeNull();
+  });
   it("실행가가 없으면 남은 예산 null, 끝날 때 원가는 쓴 돈+요청", () => {
     expect(at("P5")).toMatchObject({ remain: null });
   });

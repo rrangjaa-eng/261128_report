@@ -127,6 +127,8 @@ export interface ProjectResults {
   totals: { revenue: number; cost: number };
   unassignedShare: { revenue: number | null; cost: number | null };
   unreadablePayments: Unreadable[];
+  /** 금액을 못 읽은 요청 가운데 아직 나갈 것(대표 승인·반려 전)의 프로젝트 코드(payProject: pro_num 먼저) → 건수. 남은 예산을 「모름」으로 두는 근거(사용자 카드 Q3). */
+  unknownRequests: Map<string, number>;
   /** pro_num 프로젝트와 행사명 [코드]가 달라 프로젝트를 정하지 못한 지급 요청 id(확인 필요). */
   projectConflicts: string[];
   /** 장부에서 못 찾았지만 대표 승인(사장님승인 '수락완료')이 끝난 요청.
@@ -237,6 +239,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const personOf = (l: JournalLine) => { if (!/^(사업소득|기타소득)$/.test(l.tradeName.trim())) return ""; const i = l.remark.lastIndexOf("_"); const n = i < 0 ? "" : squash(l.remark.slice(i + 1)); return n.length >= 2 ? n : ""; };
 
   const unreadablePayments: Unreadable[] = [];
+  const unknownRequests = new Map<string, number>();
   const stalePayments: ProjectResults["stalePayments"] = [];
   const matched: ProjectResults["matched"] = [];
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
@@ -259,7 +262,11 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const code = pp.code;
     if (!code) continue;
     const amt = parseLooseAmount(pay.금액);
-    if (amt === null) { unreadablePayments.push({ row: pay, reason: `금액을 읽을 수 없음: ${str(pay.금액)}` }); continue; }
+    if (amt === null) {
+      unreadablePayments.push({ row: pay, reason: `금액을 읽을 수 없음: ${str(pay.금액)}` });
+      if (!isPaidApproval(pay) && !isCeoRejected(pay)) unknownRequests.set(code, (unknownRequests.get(code) ?? 0) + 1);
+      continue;
+    }
     const r = get(code);
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
     // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
@@ -401,7 +408,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     },
   };
   return {
-    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, bookedByLiability, matched, matchedAhead, prepaid: pre, check,
+    projects: list, unassigned, totals, unreadablePayments, unknownRequests, projectConflicts, stalePayments, bookedByLiability, matched, matchedAhead, prepaid: pre, check,
     unassignedShare: {
       revenue: Math.abs(totals.revenue) > EPS ? unassigned.revenue / totals.revenue : null,
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,

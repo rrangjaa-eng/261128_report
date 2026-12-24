@@ -125,6 +125,10 @@ export interface Project {
   leadDone?: boolean;
   actualRevenue: Won; actualCost: Won;
   requested: Won; done: boolean;
+  /** 남은 예산에 쓴 돈 = 오늘까지 장부 원가(올해 + 작년 몫) + 아직 원가로 대체 안 된 선급금(계산 `calc/budget.ts` BudgetRow.spent 그대로). 계산에 없는 프로젝트는 장부 원가. */
+  budgetSpent?: Won;
+  /** 금액을 읽지 못한 승인 전 지급 요청 건수: 있으면 남은 예산은 모름, 요청 금액 옆에 「모름 N건」(BudgetRow.requestUnknown). */
+  requestUnknown?: number;
   /** 해를 넘긴 프로젝트의 작년 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·수익률에는 더한다. */
   prior?: { revenue: Won; cost: Won } | null;
   /** 인트라넷 팀장 승인 전 프로젝트(사용자 2026-12-02: 손익·프로젝트에는 팀장 승인까지 끝난 것만). 장부 숫자는 그대로 두고 손익·프로젝트 화면·할 일에서만 뺀다. */
@@ -169,7 +173,7 @@ export interface Account { id: string; bank: string; name: string; balance: Won 
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */
 export interface ClientRow { id: string; client: string; sales: Won; purchases: Won; ar: Won; arLate: Won; ap: Won; nextIn: { date: string; amount: Won } | null; avgDays: number | null }
 /** 지급 요청 한 줄(지급 요청 탭). 승인 전 요청만 앞으로 나갈 출금이다. */
-export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; amount: Won; state: "승인 전" | "승인 끝남"; approval: string; due: string | null; inPlan: boolean }
+export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; /** 못 읽으면 null(모름) */ amount: Won | null; state: "승인 전" | "승인 끝남"; approval: string; due: string | null; inPlan: boolean }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }
 /** 근거 전표 한 줄(위하고 분개장). 본인 화면에서 숫자 아래 펼쳐 본다. */
 export interface EvidenceLine { date: string; no: string; account: string; client: string; memo: string; amount: Won }
@@ -184,6 +188,8 @@ export interface PaymentRequest {
   id: string; date: string; requester: string; client: string; amount: Won; reason: string;
   project: { code: string; name: string } | null; item: string; detail: string;
 }
+/** 금액을 읽지 못한 승인 전 지급 요청(이번 금요일 몫). 합계·잔액에 넣지 않고 「금액 모름」으로 보인다(사용자 카드 Q3 2026-12-23). raw: 인트라넷 금액 칸 원문. */
+export type UnreadRequest = Omit<PaymentRequest, "amount"> & { raw: string };
 
 export interface ReportModel {
   company: string;
@@ -236,6 +242,8 @@ export interface ReportModel {
   /** 지급 요청 한눈에: 승인 전 전부 + 최근 90일에 등록된 승인 끝난 요청. */
   requests?: RequestRow[];
   costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
+  /** 금액을 못 읽은 승인 전 지급 요청(이번 금요일 몫): 합계에서 빼고 「금액 모름 N건」. */
+  unreadRequests: UnreadRequest[];
   unplannedRequests: PaymentRequest[];  // 자금계획에 없는 지급 요청: 본인이 체크한 것만 금요일 출금에 더한다
   evidence: Record<string, EvidenceLine[]>; // 항목(ref) → 근거 전표 줄. 줄 합 = 그 숫자
   /** 부서별 손익(팀 수익). 없으면 빈 목록. */

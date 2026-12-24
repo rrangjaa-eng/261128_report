@@ -137,6 +137,16 @@ describe("주간 대표 보고 계산서 미발행 합계", () => {
   });
 });
 
+describe("경영관리 주간: 금요일 출금 합계에 「금액 모름 N건」(사용자 카드 Q3 2026-12-23)", () => {
+  it("대표 보고에 넣은 출금 합계 줄", async () => {
+    const { makeSample } = await import("../mock/sample");
+    const m = { ...makeSample(), unreadRequests: [{ id: "pay_q9", date: "2026-12-03", requester: "", client: "가나상사", reason: "", project: null, item: "", detail: "", raw: "삼백" }] };
+    const { figs: ceo } = collectFigures(() => renderCeoWeek(m, { added: new Set() }));
+    const d = renderMgmtWeek(m, { added: new Set() }, { ceo, edits: [], missing: [] });
+    expect(d.html).toMatch(/<th colspan="5">합계 [^<]*금액 모름 1건/);
+  });
+});
+
 describe("보고서 프로젝트 표도 팀장 승인 전 프로젝트는 뺀다(손익·프로젝트 화면과 같은 기준, 사용자 2026-12-02)", () => {
   it("연간·팀장 경영관리 보고와 대표 팀 보고에 미승인 프로젝트 이름이 없다", () => {
     const M = buildOwn(caps, "20261130", { minCash: null })!.model;

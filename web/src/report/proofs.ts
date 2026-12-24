@@ -132,10 +132,10 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
 }
 
 /** 자금 핵심 한 줄(2026-12-04 제안서 7번): 주별 표 바로 아래. 새 계산 없이 projection 값만 옮겨 적고, 근거는 「자세히」로. */
-export function cashLine(low: { date: string; balance: number }, minCash: number | null, payTotal: number, payDate: string): string {
+export function cashLine(low: { date: string; balance: number }, minCash: number | null, payTotal: number, payDate: string, payNote = ""): string {
   const cushion = low.balance - (minCash ?? 0);
   const parts = [`가장 적은 날 ${day(low.date)} <b>${wonT(low.balance)}</b>`];
   if (minCash) parts.push(cushion >= 0 ? `최소 보유현금 제외 시 여유 <b>${wonT(cushion)}</b>` : `최소 보유현금보다 <b>${wonT(-cushion)}</b> 부족`);
-  parts.push(`이번 금요일(${md(payDate)}) 출금 <b>${wonT(payTotal)}</b>`);
+  parts.push(`이번 금요일(${md(payDate)}) 출금 <b>${wonT(payTotal)}</b>${payNote}`);
   return `<p class="cash-line">${parts.join(" · ")} <a href="#own/fw-low" class="cash-line-more">자세히</a></p>`;
 }
