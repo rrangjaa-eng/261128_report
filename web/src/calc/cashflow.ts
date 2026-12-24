@@ -433,10 +433,9 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
           const booked = g.movedIn(pm);
           if (booked.length && end > asOf) {
             const moved = booked.reduce((s, l) => s + l.credit, 0);   // 잔액으로 세면 아직 안 낸 앞 달 몫이 섞인다
-            // 옮긴 날부터 장부일까지 이미 낸 몫은 뺀다. 그게 앞 달 몫을 늦게 낸 것이면 미지급비용 잔액에 이달 몫이 그대로 남아 있다.
-            const first = booked.reduce((a, l) => (l.date < a ? l.date : a), end);
-            const paid = g.accSeen.filter((l) => l.date >= first && l.date <= asOf && l.debit > 0 && cashPaid(l)).reduce((s, l) => s + l.debit, 0);
-            amount = Math.max(moved - paid, Math.min(moved, g.accBalance(end)), 0);
+            // 이미 낸 몫은 뺀다: 장부일 잔액(앞 달 몫 + 옮긴 날보다 먼저 낸 것까지)에 그 뒤 날짜로 미리 넣은 옮긴 금액을 더한 것이 안 낸 금액이다. 그 달 몫을 넘지 않게.
+            const ahead = g.accSeen.filter((l) => l.date > asOf && l.date <= end).reduce((s, l) => s + l.credit, 0);
+            amount = Math.max(0, Math.min(moved, g.accBalance(asOf) + ahead));
             for (const l of booked) evidence.push(lineId(l));
             how = `${+pm.slice(4, 6)}월분을 미지급비용(262)으로 옮긴 전표를 이미 넣어 그 금액 ${wonT(moved)}(직원 부담분 + 회사 부담분)${amount < moved ? ` − 이미 낸 ${wonT(moved - amount)}` : ""}. 익월 10일 납부.${moveOn}`;
           } else if (booked.length) {

@@ -342,6 +342,11 @@ describe("taxPayments", () => {
       expect(w(early)).toMatchObject({ amount: 300 });
       expect(w([...early, ...pay("20261222", 300)])).toBeUndefined();
       expect(w([...month("202610", 100), ...pay("20261110", 200), ...month("202611", 120), ...month("202612", 150, "18"), ...pay("20261222", 240)])).toMatchObject({ amount: 300 });
+      // 옮긴 전표의 날짜(12/31)보다 먼저 낸 것도 뺀다. 기준일 뒤 날짜로 미리 넣은 납부는 아직 안 낸 것이다.
+      const late = [...base, ...month("202612", 150, "31")];
+      expect(w([...late, ...pay("20261222", 300)])).toBeUndefined();
+      expect(w([...late, ...pay("20261222", 100)])).toMatchObject({ amount: 200 });
+      expect(w([...late, ...pay("20261230", 300)])).toMatchObject({ amount: 300 });
     });
     // 자동 검토(PR 350): 지난달 전표가 덜 들어왔는데 그 몫을 10일 전에 이미 냈으면 앞 달 금액으로 또 어림하지 않는다.
     it("덜 들어온 달을 앞 달 실제로 어림할 때 그 뒤 이미 낸 금액을 뺀다(예수금·미지급비용 모두)", () => {
