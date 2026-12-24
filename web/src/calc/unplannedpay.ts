@@ -4,7 +4,7 @@
 // 매달 꼭 나갈 돈(recurring.ts)으로 이미 예상 출금에 든 거래처는 뺀다(카드 대금 등, 두 번 알리지 않게).
 import type { PlanItem } from "./cashflow";
 import { type CheckResult } from "./checks";
-import { codedTradeKey, tradeKey } from "./keys";
+import { codedTradeKey, paidOriginDate, tradeKey } from "./keys";
 import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 import { toIso } from "./util";
@@ -99,9 +99,10 @@ export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalL
   for (const p of inp.plan) { const x = p.linked.find((l) => open.has(l)); if (x) open.delete(x); }
   for (const n of all.filter((l) => l.credit < 0)) { const x = [...open].find((l) => l.credit === -n.credit && l.date <= n.date); if (x) open.delete(x); }
   const debits = all.filter((l) => l.debit > 0);
-  // 출금 적요의 원전표 열쇠(거래처코드 10자리 + 날짜 8자리 + 순번 2자리)가 있으면 그 날짜·같은 금액 줄 먼저.
+  // 출금 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄 먼저. 세운 전표보다 먼저 들어온 출금은 어느 전표를 낸 것인지
+  // 정할 수 없어(옛 미지급·나눠 낸 것일 수 있음) 뒤 전표를 지우지 않고 후보로 둔다.
   for (const d of debits) {
-    const key = /\d{10}(\d{8})\d{2}-\[/.exec(d.remark)?.[1];
+    const key = paidOriginDate(d.remark);
     const byKey = key ? [...open].find((l) => l.date === key && l.credit === d.debit) : undefined;
     const x = byKey ?? [...open].find((l) => l.credit === d.debit && l.date <= d.date);
     if (x) open.delete(x);

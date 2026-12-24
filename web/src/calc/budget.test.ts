@@ -7,35 +7,27 @@ import type { JournalLine } from "./journal";
 const L = (d: string, v: string, acct: string, dr: number, cr: number, code: string, trade = ""): JournalLine =>
   ({ ...line(d, v, acct, dr, cr), projectCode: code, tradeName: trade });
 
-describe("budgetDueDates (행사 다음 달 마지막 금요일, 지났으면 남은 금요일에 나눔)", () => {
-  it("다음 달 마지막 금요일이 기준일 뒤면 그날 한 번", () => {
-    expect(budgetDueDates("20261115", 1_000, "20261130")).toEqual([{ date: "20261224", amount: 1_000 }]);
+describe("budgetDueDates (행사 두 달 뒤 달의 마지막 금요일, 사용자 2026-12-24. 지났으면 남은 금요일에 나눔)", () => {
+  it("두 달 뒤 마지막 금요일이 기준일 뒤면 그날 한 번", () => {
+    expect(budgetDueDates("20261015", 1_000, "20261130")).toEqual([{ date: "20261224", amount: 1_000 }]);
+    expect(budgetDueDates("20261115", 1_000, "20261130")).toEqual([{ date: "20270129", amount: 1_000 }]);   // 해를 넘김
   });
   it("마지막 금요일이 공휴일이면 그 전 영업일", () => {
-    expect(budgetDueDates("20260815", 1_000, "20260801")).toEqual([{ date: "20260923", amount: 1_000 }]); // 9/25·9/24 추석 연휴 → 9/23
+    expect(budgetDueDates("20260715", 1_000, "20260801")).toEqual([{ date: "20260923", amount: 1_000 }]); // 9/25·9/24 추석 연휴 → 9/23
   });
   it("이미 지났으면 기준일 다음 금요일부터 그달 남은 금요일에 나눔(끝전은 마지막 날)", () => {
-    expect(budgetDueDates("20261005", 1_001, "20261130")).toEqual([
+    expect(budgetDueDates("20260905", 1_001, "20261130")).toEqual([
       { date: "20261204", amount: 250 }, { date: "20261211", amount: 250 },
       { date: "20261218", amount: 250 }, { date: "20261224", amount: 251 },
     ]);
   });
   it("남은 금요일이 하나뿐이면 다음 달 끝까지 나눔", () => {
-    const r = budgetDueDates("20261005", 600, "20261222");
+    const r = budgetDueDates("20260905", 600, "20261222");
     expect(r.map((x) => x.date)).toEqual(["20261224", "20261231", "20270108", "20270115", "20270122", "20270129"]);
     expect(r.reduce((s, x) => s + x.amount, 0)).toBe(600);
   });
   it("행사일을 모르면 빈 목록", () => {
     expect(budgetDueDates(null, 100, "20261130")).toEqual([]);
-  });
-});
-
-describe("budgetDueDates: 행사 뒤 몇 달(장부 습관, 사용자 2026-12-05)", () => {
-  it("lag 2면 행사 다다음 달 마지막 금요일", () => {
-    expect(budgetDueDates("20261015", 1_000, "20261130", 2)).toEqual([{ date: "20261224", amount: 1_000 }]);
-  });
-  it("lag 를 안 주면 예전처럼 다음 달", () => {
-    expect(budgetDueDates("20261015", 1_000, "20261031")).toEqual([{ date: "20261127", amount: 1_000 }]);
   });
 });
 
@@ -71,12 +63,10 @@ describe("budgetOutlook (남은 예산·지급 예정)", () => {
   const at = (c: string) => r.projects.find((p) => p.code === c)!;
   it("남은 예산 = 실행가 − 쓴 돈 − 요청(공급가). 지급 예정 = 남은 예산 + 부가세 10%", () => {
     expect(at("P1")).toMatchObject({ spent: 300, requested: 200, remain: 500, cash: 550, closed: false });
-    expect(at("P1").due).toEqual([{ date: "20261224", amount: 550 }]);
+    expect(at("P1").due).toEqual([{ date: "20270129", amount: 550 }]);
   });
-  it("장부 습관(lag)이 있으면 행사 그 달 수만큼 뒤 마지막 금요일, 근거에 습관을 적음(사용자 2026-12-05)", () => {
-    const r2 = budgetOutlook(res, projects, "20261130", { lag: { months: 2, count: 40 } });
-    expect(r2.projects.find((p) => p.code === "P1")!.due).toEqual([{ date: "20270129", amount: 550 }]);
-    expect(r2.events.find((e) => e.id === "budget:P1")!.how).toContain("행사 뒤 2달째 달 마지막 금요일(장부에서 프로젝트 원가가 나간 달의 중앙값, 40건)");
+  it("지급 예정일 근거: 행사 뒤 2달째 달 마지막 금요일", () => {
+    expect(r.events.find((e) => e.id === "budget:P1")!.how).toContain("날짜: 행사일 11/15 행사 뒤 2달째 달 마지막 금요일(지났으면 남은 금요일들).");
   });
   it("해를 넘긴 프로젝트: 작년에 쓴 원가도 쓴 돈에 넣어 남은 예산을 셈(예상 출금이 작년 원가만큼 부풀지 않게)", () => {
     const res2 = projectResults(lines, projects, [], "20261130", [L("20251220", "9", "45100", 400, 0, "P1")]);
@@ -108,7 +98,7 @@ describe("budgetOutlook (남은 예산·지급 예정)", () => {
     expect(at("P5")).toMatchObject({ remain: null });
   });
   it("예상 지급은 '예상' 일정으로만(source budget), 합계", () => {
-    expect(r.events.filter((e) => e.source === "budget")).toEqual([expect.objectContaining({ id: "budget:P1", date: "20261224", amount: 550, direction: "out", source: "budget" })]);
+    expect(r.events.filter((e) => e.source === "budget")).toEqual([expect.objectContaining({ id: "budget:P1", date: "20270129", amount: 550, direction: "out", source: "budget" })]);
     expect(r.totals).toEqual({ remain: 850, remainUnknown: 2, cash: 550, requestCash: 220 });
   });
   it("장부에 없는 지급 요청은 남은 예산에서 빠지는 만큼 '요청분 예상 지급'으로 남는다(돈이 사라지지 않음)", () => {

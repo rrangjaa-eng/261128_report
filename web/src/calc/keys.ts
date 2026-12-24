@@ -44,6 +44,9 @@ export function planOrigin(rmk: unknown, cdTrade: unknown): OriginResult {
 }
 
 
+/** 분개장 지급(차변) 적요에 적힌 원전표 날짜(거래처코드 10자리 + 날짜 8자리 + 순번 2자리가 붙어 있는 꼴). 없으면 "". 미지급 근거·지급까지 걸린 날이 함께 쓴다. */
+export const paidOriginDate = (remark: string): string => /\d{10}(\d{8})\d{2}-\[/.exec(remark)?.[1] ?? "";
+
 /** 원전표 열쇠, 사이트 저장값(확인함·짝·금요일 출금 체크·대표 보고 고친 값) 꼴 "거래처코드10자리-YYYYMMDDNN"(비고에 적힌 그대로). 저장된 값과 맞추는 열쇠라 꼴을 바꾸지 않는다. */
 export function planRefOf(rmk: unknown, cdTrade: unknown): string | null {
   const o = planOriginOf(rmk, cdTrade);

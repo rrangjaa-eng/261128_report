@@ -43,4 +43,12 @@ describe("payableEvidence: 자금계획에 없는 몫이 어느 전표인지", (
     expect(e.gapLines.status).toBe("none");
     expect(e.gapLines.lines).toEqual([]);
   });
+
+  it("세운 전표보다 먼저 들어온 지급은 어느 전표를 낸 것인지 정할 수 없어 뒤 전표를 지우지 않고 후보로 둔다", () => {
+    const see = (lines: JournalLine[], opening: number) => { const g = payableEvidence({ lines, prevLines: [], opening, plan: [] }).gapLines; return [g.status, ...g.lines.map((l) => l.voucher)]; };
+    expect(see([L("20260110", "1", 70, 0), L("20260131", "2", 0, 70), L("20260601", "3", 0, 70)], 0)).toEqual(["many", "2", "3"]);   // 먼저 낸 것
+    expect(see([L("20260110", "1", 100, 0), L("20260210", "2", 0, 100)], 100)).toEqual(["one", "2"]);   // 옛 미지급을 낸 것
+    expect(see([L("20260110", "1", 100, 0), L("20260110", "2", 100, 0), L("20260210", "3", 0, 100), L("20260211", "4", 0, 100)], 100)).toEqual(["many", "3", "4"]);
+    expect(see([L("20260110", "1", 0, 100), L("20260120", "2", 40, 0), L("20260125", "3", 60, 0), L("20260210", "4", 0, 40), L("20260211", "5", 0, 60)], 0)).toEqual(["many", "1", "4", "5"]);   // 나눠 낸 것
+  });
 });

@@ -15,7 +15,7 @@
 //   금액은 요청 금액 그대로(부가세 포함), 날짜는 요청서의 지급예정일(없으면 지급요청일). 그날이 없으면 등록일 + 파트너의 실제 지급까지 걸린 날(paytiming.ts),
 //   그것도 지났거나 모르면 기준일 다음 금요일(dateAssumed).
 //   자금계획에 이미 있거나 본인이 체크해 확정 전망에 넣은 요청(covered)은 두 번 세지 않게 뺀다.
-// - 지급 예정 = 남은 예산 × (1 + 그 프로젝트의 실제 매입 부가세 비율), 행사 달 뒤 N달째 달 마지막 금요일(N = 장부 습관 costPayLag, 모자라면 1).
+// - 지급 예정 = 남은 예산 × (1 + 그 프로젝트의 실제 매입 부가세 비율), 행사 달 뒤 2달째 달 마지막 금요일(BUDGET_PAY_MONTHS).
 //   부가세 비율(사용자 결정 2026-11-30: 오차 줄이기) = 그 프로젝트 원가 전표에 같이 든 부가세대급금 ÷ 원가(코드로만).
 //   인건비·면세 매입이 많으면 10%보다 작다. 그 프로젝트 원가가 없으면 회사 전체 비율, 그것도 없으면 10%. 그날이 기준일 이전·당일이면 기준일 다음 금요일부터
 //   그달 남은 금요일에 나누고, 남은 금요일이 하나뿐이면 다음 달 끝까지 나눈다.
@@ -30,7 +30,7 @@ import type { CashEvent } from "./cashflow";
 /** 남은 예산 예상 출금의 추정 종류(보고서 붙임 묶음 이름). 이 이름은 여기 한 곳에서만 정한다. */
 export const BUDGET_CAT = "프로젝트 남은 예산";
 import { addDays, addMonths, endOfMonth, monthOf, weekdayOf } from "./util";
-import type { CostPayLag, PayTiming } from "./paytiming";
+import type { PayTiming } from "./paytiming";
 import { payDayFrom, payFriday } from "./bizday";
 import { thisWeekFriday } from "./inflow";
 import { cnt, pct, pctPtT, pctT, wonT } from "./money";
@@ -64,12 +64,14 @@ export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, num
   return { byCode, company: allCost > 0 ? clamp(allVat / allCost) : null };
 }
 
+/** 남은 예산은 행사 달에서 이만큼 뒤 달에 나간다(사용자 2026-12-24 「거의 2달 뒤가 맞다」).
+ *  장부에서 세지 않는 까닭: 나간 원가 전체로 세면 행사 전·행사 달에 미리 낸 것(실제 금액의 약 4할)까지 섞여 짧아진다. 남은 예산은 그 뒤에 나갈 몫이다. */
+const BUDGET_PAY_MONTHS = 2;
 /** 남은 예산 지급 예정일과 나눈 금액. 행사일을 모르면 빈 목록. 끝전은 마지막 날에. */
-/** lag: 행사 달 뒤 몇 달(장부 습관 costPayLag, 없으면 1). */
-export function budgetDueDates(eventDate: string | null, amount: number, asOf: string, lag = 1): { date: string; amount: number }[] {
+export function budgetDueDates(eventDate: string | null, amount: number, asOf: string): { date: string; amount: number }[] {
   if (!eventDate) return [];
   // 금요일이 공휴일이면 그 전 영업일(payFriday): 대량이체·대표 보고와 같은 날.
-  const due = payFriday(lastFriday(addMonths(monthOf(eventDate), lag)));
+  const due = payFriday(lastFriday(addMonths(monthOf(eventDate), BUDGET_PAY_MONTHS)));
   if (due > asOf) return [{ date: due, amount }];
   // 기준일 뒤 출금일부터 그달 마지막 출금일까지(첫 출금일이 그달 마지막이면 다음 달 마지막까지). 출금일은 bizday payDayFrom 한 곳.
   const first = thisWeekFriday(asOf);
@@ -148,7 +150,7 @@ export const budgetOfParts = (exec: number | null, est: number | null): number |
 export const budgetLeft = (budget: number | null, spent: number, requested: number, requestUnknown: boolean): number | null =>
   requestUnknown || budget === null ? null : budget - spent - requested;
 
-export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null }; timing?: PayTiming; goalRate?: (teamCode: string) => number | null; lag?: CostPayLag | null } = {}): {
+export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null }; timing?: PayTiming; goalRate?: (teamCode: string) => number | null } = {}): {
   projects: BudgetRow[]; events: CashEvent[]; undated: string[];
   totals: { remain: number | null; remainUnknown: number; cash: number; requestCash: number };
 } {
@@ -181,7 +183,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     // 팀장 승인까지 끝난 프로젝트는 남은 예산을 예상 출금에 넣지 않는다(사용자 2026-12-04). 요청분은 그대로 넣는다.
     const leadDone = p.leadDone;
     const cash = !closed && !leadDone && remain !== null && remain > 0 ? Math.round(remain * (1 + vatRate)) : null;
-    const due = cash === null ? [] : budgetDueDates(p.eventDate, cash, asOf, opts.lag?.months ?? 1);
+    const due = cash === null ? [] : budgetDueDates(p.eventDate, cash, asOf);
     if (cash !== null && !due.length) undated.push(r.code);
     // 요청분: 끝난 프로젝트라도 요청한 돈은 나가야 하므로 넣는다.
     let requestCash = 0;
@@ -210,7 +212,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const estText = est === null ? "" : `${estFrom} ${wonT(base!)} × ${costRate.basis}`;
     const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonT(est)}보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonT(p.budget)}보다 큼` : ""}`;
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", project: { code: r.code, name: p.name }, label: `[${r.code}] ${p.name} 남은 예산`, cat: BUDGET_CAT,
-      how: `예산 ${wonT(budget!)}(${budgetText}) − 장부 원가 ${wonT(r.wholeToday.cost)}${r.prepaid.amount ? ` − 원가로 대체 전 선급금 ${wonT(r.prepaid.amount)}` : ""} − 장부에 없는 지급 요청 ${wonT(requested)}(÷1.1) = 남은 예산 ${wonT(remain!)}. 부가세 ${pct(vatRate, 1)}(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonT(cash!)}${due.length > 1 ? `, ${cnt(due.length)}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} ${opts.lag ? `행사 뒤 ${cnt(opts.lag.months)}달째 달 마지막 금요일(장부에서 프로젝트 원가가 나간 달의 중앙값, ${cnt(opts.lag.count)}건)` : "익월 마지막 금요일(장부 습관 자료가 모자라 기본)"}(지났으면 남은 금요일들).` }));
+      how: `예산 ${wonT(budget!)}(${budgetText}) − 장부 원가 ${wonT(r.wholeToday.cost)}${r.prepaid.amount ? ` − 원가로 대체 전 선급금 ${wonT(r.prepaid.amount)}` : ""} − 장부에 없는 지급 요청 ${wonT(requested)}(÷1.1) = 남은 예산 ${wonT(remain!)}. 부가세 ${pct(vatRate, 1)}(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonT(cash!)}${due.length > 1 ? `, ${cnt(due.length)}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 행사 뒤 ${cnt(BUDGET_PAY_MONTHS)}달째 달 마지막 금요일(지났으면 남은 금요일들).` }));
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 알 수 없습니다."
       : budget === null ? "사전견적·실행가가 없어 남은 예산을 알 수 없습니다."
       : closed ? "완료된 프로젝트라 지급 예정으로 잡지 않습니다."
