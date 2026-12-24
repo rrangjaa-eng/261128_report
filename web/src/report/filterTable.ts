@@ -1,9 +1,9 @@
 // 본인 확인표의 긴 목록을 「찾기·거르기·정렬」되는 표로(2026-12-01 사용자 요청: "그냥 나열하지 말고 표로, 필터·검색").
-// 다시 그리지 않고 줄에 class 만 붙였다 뗀다(ft-off). 근거 전표 줄(.ev-row)·펼친 내용 줄(.ft-sub)은 바로 앞 줄을 따라간다(CSS).
+// 다시 그리지 않고 줄에 class 만 붙였다 뗀다(ft-off). 딸린 줄(근거 전표·펼친 내용)은 몇 개든 윗줄과 같은 표시를 받는다(pager.ts markRow).
 import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
-import { cutPages, heightBelow, isNarrow, isRowOff, isSelectedRow, ownOverflow, PAGE_OFF, pageOf, pagerText } from "../pager";
+import { cutPages, heightBelow, isNarrow, isRowOff, isSelectedRow, markRow, ownOverflow, PAGE_OFF, pageOf, pagerText, headRow, tailRows, TAIL_ROW } from "../pager";
 import { amt, cnt, sumWithUnknown } from "../calc/money";
 
 export interface FtChip { k: string; label: string; n: number }
@@ -112,11 +112,11 @@ function cutsOf(box: HTMLElement, hits: HTMLElement[], per: number, lim: number)
   const sc = box.offsetParent ? fitBox(box) : null;
   if (isNarrow() || !sc || sc.clientHeight <= 0 || !hits.length) { delete box.dataset.fitW; return even(per); }
   const on = new Set(hits);
-  for (const r of rowsOf(box)) { r.classList.toggle("ft-off", !on.has(r)); r.classList.remove(PAGE_OFF); }
+  for (const r of rowsOf(box)) { markRow(r, "ft-off", !on.has(r)); markRow(r, PAGE_OFF, false); }
   const table = box.querySelector<HTMLElement>("table"), pager = box.querySelector<HTMLElement>(".ft-pager");
   if (table) table.hidden = false;
   if (pager) pager.hidden = false;
-  const tailH = (r: Element) => { let h = 0; for (let n = r.nextElementSibling; n && !n.hasAttribute("data-ft-row"); n = n.nextElementSibling) h += n.getBoundingClientRect().height; return h; };
+  const tailH = (r: Element) => tailRows(r).reduce((h, n) => h + n.getBoundingClientRect().height, 0);
   const hs = hits.map((r) => ({ h: r.getBoundingClientRect().height + tailH(r) }));
   const sb = sc.getBoundingClientRect(), cs = getComputedStyle(sc);
   const top = hits[0]!.getBoundingClientRect().top - sb.top - (parseFloat(cs.borderTopWidth) || 0);   // 칸 보이는 위 끝에서 첫 줄까지(지금 구른 만큼 포함)
@@ -149,11 +149,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
     return +a.dataset.o! - +b.dataset.o!;
   });
   // 줄과 그 줄을 따르는 줄(근거 전표·펼친 내용)을 함께 옮긴다.
-  for (const r of ord) {
-    const tail: Element[] = [];
-    for (let n = r.nextElementSibling; n && !n.hasAttribute("data-ft-row"); n = n.nextElementSibling) tail.push(n);
-    tbody.append(r, ...tail);
-  }
+  for (const r of ord) tbody.append(r, ...tailRows(r));
   const q = s.q.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const lim = Number(box.dataset.limit ?? 50);
@@ -174,7 +170,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   const on = new Set(hits.slice(from, to));
   // 거른 줄(ft-off)은 인쇄에도 빠지고, 다른 쪽 줄(pg-off)은 화면에서만 숨긴다(인쇄 = 거른 결과 모든 줄, 사용자 카드 Q9).
   const hitSet = new Set(hits);
-  for (const r of ord) { r.classList.toggle("ft-off", !hitSet.has(r)); r.classList.toggle(PAGE_OFF, hitSet.has(r) && !on.has(r)); }
+  for (const r of ord) { markRow(r, "ft-off", !hitSet.has(r)); markRow(r, PAGE_OFF, hitSet.has(r) && !on.has(r)); }
   const total = rows.length;
   const count = box.querySelector<HTMLElement>(".ft-count");
   if (count) count.textContent = hit === total ? `${cnt(total)}건` : `${cnt(total)}건 중 ${cnt(hit)}건`;
@@ -284,8 +280,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     reveal(el: HTMLElement) {
       const box = el.closest<HTMLElement>(".ft");
       if (!box) return;
-      const tail = el.closest<HTMLElement>("tr.ev-row, tr.ft-sub");
-      const own = (tail?.previousElementSibling as HTMLElement | null) ?? el.closest<HTMLElement>("tr[data-ft-row]");
+      const own = headRow(el.closest<HTMLElement>(TAIL_ROW)) ?? el.closest<HTMLElement>("tr[data-ft-row]");
       if (!own || !isRowOff(own)) return;
       const s = stateOf(box);
       own.dataset.want = "1";

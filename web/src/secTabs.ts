@@ -1,7 +1,7 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
 import { keepGet, keepSet } from "./keep";
 import { pageToTop } from "./fit";
-import { cutPages, heightBelow, isNarrow, isSelectedRow, ownOverflow, PAGE_OFF, pageOf, pagerText } from "./pager";
+import { cutPages, heightBelow, isNarrow, isSelectedRow, markRow, ownOverflow, PAGE_OFF, pageOf, pagerText, tailRows, TAIL_ROW } from "./pager";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
@@ -72,13 +72,9 @@ export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageO
   table.dataset.paged = "1";
   // forEach(pageTable) 처럼 불려 pcPer 에 순번(0, 1…)이 들어와도 줄이 사라지지 않게(「1 / Infinity쪽」으로 줄이 모두 숨던 오류).
   const per = isNarrow() ? 6 : Number.isFinite(pcPer) && pcPer >= 2 ? Math.floor(pcPer) : 15;
-  // 딸린 줄(근거 .ev-row, 계좌 넣기 칸 .pay-form-row)은 제 윗줄에 딸린 줄이다: 쪽 수에 세지 않고 윗줄과 함께 숨긴다.
-  const tail = (r: Element) => r.classList.contains("ev-row") || r.classList.contains("pay-form-row");
-  const all = Array.from(tb.rows), main = all.filter((r) => !tail(r));
-  const tails = new Map<HTMLElement, HTMLElement[]>();
-  let cur: HTMLElement | null = null;
-  for (const r of all) { if (tail(r)) { if (cur) tails.get(cur)!.push(r); } else { cur = r; tails.set(r, []); } }
-  pageRows(main, table.closest(".tw, .proof-ev, .cost-scroll") ?? table, per, tails, opt && typeof opt === "object" ? opt : {});
+  // 딸린 줄(pager.ts TAIL_ROW)은 쪽 수에 세지 않고 윗줄과 함께 숨긴다(markRow).
+  const main = Array.from(tb.rows).filter((r) => !r.matches(TAIL_ROW));
+  pageRows(main, table.closest(".tw, .proof-ev, .cost-scroll") ?? table, per, opt && typeof opt === "object" ? opt : {});
 }
 /** 긴 카드 목록(ul.items 등)을 쪽으로. 쪽 크기: PC 5개, 휴대폰 3개. */
 export function pageList(ul: HTMLElement | null): void {
@@ -103,7 +99,7 @@ const twoPeers = new WeakMap<Element, Map<Element, { nat: number; set: (n: numbe
 const keptPage = new Map<string, number>();   // 다시 그려도 기억할 「지금 쪽 첫 줄 번호」
 /** 줄(과 딸린 줄)을 쪽으로 나눈다. PC는 줄마다 잰 높이로 감싼 칸을 꽉 채우고(pager.ts cutPages), 휴대폰·fixed 는 per0 줄씩.
  *  first = 지금 쪽의 첫 줄 번호: 쪽 크기가 바뀌어도(다시 잼) 이 줄이 든 쪽을 보인다. 고른 줄(is-target·is-sel)이 있으면 그 줄이 든 쪽. */
-function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Map<HTMLElement, HTMLElement[]>, opt: PageOpt = {}): void {
+function pageRows(rows: HTMLElement[], anchor: Element, per0: number, opt: PageOpt = {}): void {
   const key = opt.key;
   if (rows.length <= Math.min(per0, 3)) return;
   const even = (n: number) => Array.from({ length: Math.max(1, Math.ceil(rows.length / n)) }, (_, i) => i * n);
@@ -116,7 +112,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
   nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "페이지");
   nav.innerHTML = `<button type="button" class="tool-btn" data-tp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-tp="1">다음 ›</button>`;
   // 다른 쪽 줄은 화면에서만 숨긴다(pg-off, 인쇄 = 모든 줄).
-  const vis = (r: HTMLElement, on: boolean) => { r.classList.toggle(PAGE_OFF, !on); tails?.get(r)?.forEach((t) => t.classList.toggle(PAGE_OFF, !on)); };
+  const vis = (r: HTMLElement, on: boolean) => markRow(r, PAGE_OFF, !on);
   const draw = () => {
     const pages = cuts.length;
     page = Math.min(pageOf(cuts, first), pages - 1);
@@ -133,7 +129,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
     const sc = fitBox(anchor);
     if (!sc || sc.clientHeight <= 0) return null;
     rows.forEach((r) => vis(r, true)); nav.hidden = false;
-    const hs = rows.map((r) => ({ h: r.getBoundingClientRect().height + (tails?.get(r) ?? []).reduce((x, t) => x + t.getBoundingClientRect().height, 0) }));
+    const hs = rows.map((r) => ({ h: r.getBoundingClientRect().height + tailRows(r).reduce((x, t) => x + t.getBoundingClientRect().height, 0) }));
     if (!hs[0]!.h) return null;
     const end = fitEnd(anchor) - (parseFloat(getComputedStyle(sc).paddingBottom) || 0);
     const below = heightBelow(anchor, sc, nav);

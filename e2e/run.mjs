@@ -156,6 +156,7 @@ async function withExtension(vp) {
   });
   if (vp.name === "pc") await pagerFill(page, log, vp);
   if (vp.name === "pc") await printAllRows(page, log, vp);
+  if (vp.name === "pc") await tailFollow(page, log, vp);
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
@@ -296,6 +297,44 @@ async function printAllRows(page, log, vp) {
       }
     }
     if (!paged) problems.push("쪽이 나뉜 표가 하나도 없어 인쇄 검사를 못 함(가짜 자료 확인)");
+  });
+}
+
+/** 딸린 줄(근거 전표·펼친 내용·계좌 넣기 칸, pager.ts TAIL_ROW)은 몇 개든 제 윗줄과 함께 숨고 보인다(전수 조사 뒤 남은 것 1, 2026-12-24).
+ *  찾기 표 tbody 의 줄은 본 줄(data-ft-row) 아니면 딸린 줄뿐이어야 한다(그 밖의 줄은 정렬·쪽 나누기에서 떨어져 남음). */
+async function tailFollow(page, log, vp) {
+  await step(`딸린 줄 · ${vp.name} · 윗줄과 함께 숨음`, page, log, async (problems) => {
+    let tails = 0, turned = 0;
+    for (const h of ["#money/req", "#results/proj", "#results/cost", "#own/gap-rows", "#own"]) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
+      // 보이는 쪽 넘김 줄마다 다른 쪽으로 넘긴다(다음이 막혔으면 이전).
+      turned += await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).reduce((k, n) => {
+        const b = [...n.querySelectorAll("[data-tp], [data-ftp]")].find((x) => !x.disabled);
+        if (b) { b.click(); return k + 1; }
+        return k;
+      }, 0));
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => {
+        const TAIL = "tr.ev-row, tr.ft-sub, tr.pay-form-row";
+        const shown = (e) => getComputedStyle(e).display !== "none";
+        const out = { odd: [], bad: [], n: 0 };
+        document.querySelectorAll(".ft tbody > tr").forEach((tr) => { if (tr.parentElement.closest("tr")) return;   // 딸린 줄 안에 든 표의 줄
+          if (!tr.matches("[data-ft-row]") && !tr.matches(TAIL)) out.odd.push(tr.outerHTML.slice(0, 80)); });
+        document.querySelectorAll("tr.ev-row, tr.ft-sub, tr.pay-form-row").forEach((t) => {
+          let head = t.previousElementSibling;
+          while (head && head.matches(TAIL)) head = head.previousElementSibling;
+          if (!head) return;
+          out.n++;
+          if (!shown(head) && shown(t)) out.bad.push(`${head.id || head.textContent.trim().slice(0, 20)} → ${t.className}`);
+        });
+        return out;
+      });
+      tails += r.n;
+      if (r.odd.length) problems.push(`${h}: 찾기 표에 본 줄도 딸린 줄도 아닌 줄 ${r.odd.length}개(${r.odd[0]})`);
+      if (r.bad.length) problems.push(`${h}: 윗줄이 숨었는데 보이는 딸린 줄 ${r.bad.length}개(${r.bad[0]})`);
+    }
+    if (!tails) problems.push("딸린 줄이 하나도 없어 검사를 못 함(가짜 자료 확인)");
+    if (!turned) problems.push("쪽을 넘긴 표가 하나도 없어 숨은 윗줄을 못 봄(가짜 자료 확인)");
   });
 }
 

@@ -6,16 +6,26 @@ type Fs = { readFileSync(p: string, e: "utf8"): string; readdirSync(p: string, o
 const fs = (await import("node:" + "fs")) as Fs;
 const path = (await import("node:" + "path")) as { join(...p: string[]): string };
 const ROOT = new URL("../../", import.meta.url).pathname;
-/** openingtrade.ts = 원천. keys.ts = 차입금 거래처 「있는지」만 보는 곳(금액을 더하지 않음, openingtrade 가 keys 를 읽어 거꾸로 부르면 순환).
- *  yearview.ts = 작년 장부로 올해 초기이월 줄을 「만드는」 곳(읽지 않음). */
-const OWN = new Set(["web/src/calc/openingtrade.ts", "web/src/calc/keys.ts", "web/src/calc/yearview.ts"]);
-/** 견적 − 장부 매출을 따로 세도 되는 곳과 까닭. */
-const UNBILLED_OK: Record<string, string> = {
-  "web/src/calc/projects.ts": "원천(planOf)",
-  "web/src/calc/gapclues.ts": "차이 표의 원 단위로 맞춘 견적·매출(표 숫자와 같은 몫)",
-  "web/src/calc/profitgap.ts": "차이 표의 원 단위로 맞춘 견적·매출(원인별 합 = 차이)",
-  "web/src/calc/backlog.ts": "대표 보고에서 사용자가 고친 계약 금액(planRevenue) 위에서 셈",
-};
+/** 원천 파일(규칙의 주인)은 통째로 본다. 그 밖의 예외는 파일이 아니라 「그 줄 글 그대로」로 고정한다(전수 조사 뒤 남은 것 2, 2026-12-24):
+ *  예외 파일에 새 사본 줄이 생겨도 잡히고, 줄이 바뀌거나 없어진 예외는 아래 「예외가 모두 살아 있다」가 실패한다. */
+const OPENING_OWNER = "web/src/calc/openingtrade.ts";
+const UNBILLED_OWNER = "web/src/calc/projects.ts";   // planOf 의 plan.unbilled
+/** 초기이월 금액(mn_amt)을 거래처 열쇠가 있는 파일에서 읽어도 되는 줄과 까닭. */
+const OPENING_LINE_OK: { file: string; text: string; why: string }[] = [
+  { file: "web/src/calc/keys.ts", text: "...x.openingRows.filter((r) => isLoanAcct(r.cd_acctit) && (parseAmount(r.mn_amt) ?? 0) !== 0).map((r) => tradeKey(r.cd_trade)),", why: "차입금 거래처가 「있는지」만(금액을 더하지 않음, openingtrade 가 keys 를 읽어 거꾸로 부르면 순환)" },
+  { file: "web/src/calc/yearview.ts", text: "const isReal = (e: Entry | null) => !!e && e.part.rows.some((r) => (parseAmount((r as RawRow).mn_amt) ?? 0) !== 0);", why: "올해 초기이월 자료가 비었는지만" },
+  { file: "web/src/calc/yearview.ts", text: "for (const x of rows) opening.push({ cd_acctit: code, nm_acctit: name, mn_amt: sign * x.v + 0, cd_trade: x.code, nm_trade: x.name });", why: "작년 장부로 올해 초기이월 줄을 「만드는」 곳(읽지 않음)" },
+  { file: "web/src/calc/yearview.ts", text: "opening.push({ cd_acctit: code, nm_acctit: name, mn_amt: amt });", why: "작년 장부로 올해 초기이월 줄을 「만드는」 곳(읽지 않음)" },
+];
+/** 견적 − 장부 매출을 따로 세도 되는 줄과 까닭. */
+const UNBILLED_LINE_OK: { file: string; text: string; why: string }[] = [
+  { file: "web/src/calc/gapclues.ts", text: "const short = r.quote - r.revenue;   // 차이 표(profitgap)의 원 단위 견적·매출로(표의 「매출 차이」와 같은 몫). 결산·보고의 안 낸 매출은 projects.ts plan.unbilled", why: "차이 표의 원 단위로 맞춘 견적·매출(표 숫자와 같은 몫)" },
+  { file: "web/src/calc/profitgap.ts", text: "const dr = revenue - quote;", why: "차이 표의 원 단위로 맞춘 견적·매출(원인별 합 = 차이)" },
+  { file: "web/src/calc/backlog.ts", text: "const revenue = ledgerRevenue(p), diff = p.planRevenue - revenue;", why: "대표 보고에서 사용자가 고친 계약 금액(planRevenue) 위에서 셈" },
+];
+const UNBILLED_RE = [/(quote|planRevenue)!?\s*-\s*[\w.?()]*(\brev\b|[rR]evenue)/, /[rR]evenue\)?\s*-\s*[\w.?]*(quote|planRevenue)\b/];
+const isComment = (l: string) => /^\s*(\/\/|\*|\/\*)/.test(l);
+const lineOk = (list: { file: string; text: string }[], f: string, l: string) => list.some((x) => x.file === f && x.text === l.trim());
 const files: string[] = [];
 const walk = (d: string) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) {
   const p = `${d}/${e.name}`;
@@ -24,23 +34,35 @@ const walk = (d: string) => { for (const e of fs.readdirSync(path.join(ROOT, d),
 } };
 walk("web/src"); walk("server"); walk("extension/src");
 describe("계산 정의 한 곳", () => {
-  it("견적 − 장부 매출은 projects.ts planOf 밖에서 셈하지 않는다(정한 예외만)", () => {
+  it("견적 − 장부 매출은 projects.ts planOf 밖에서 셈하지 않는다(정한 예외 줄만)", () => {
     const hits: string[] = [];
-    const re = [/(quote|planRevenue)!?\s*-\s*[\w.?()]*(\brev\b|[rR]evenue)/, /[rR]evenue\)?\s*-\s*[\w.?]*(quote|planRevenue)\b/];
     for (const f of files) {
-      if (UNBILLED_OK[f]) continue;
-      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((l, i) => { if (re.some((r) => r.test(l))) hits.push(`${f}:${i + 1}`); });
+      if (f === UNBILLED_OWNER) continue;
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((l, i) => { if (UNBILLED_RE.some((r) => r.test(l)) && !lineOk(UNBILLED_LINE_OK, f, l)) hits.push(`${f}:${i + 1}`); });
     }
     expect(hits).toEqual([]);
   });
-  it("openingtrade.ts 밖에서 초기이월 금액(mn_amt)을 거래처로 묶어 읽지 않는다(파일 단위)", () => {
+  it("openingtrade.ts 밖에서 초기이월 금액(mn_amt)을 거래처 열쇠가 있는 파일에서 읽지 않는다(정한 예외 줄만)", () => {
     const hits: string[] = [];
     for (const f of files) {
-      if (OWN.has(f)) continue;
+      if (f === OPENING_OWNER) continue;
       const src = fs.readFileSync(path.join(ROOT, f), "utf8");
-      if (/\bmn_amt\b/.test(src) && /\bcd_trade\b|\btradeKey\(/.test(src)) hits.push(f);
+      if (!/\bcd_trade\b|\btradeKey\(/.test(src)) continue;
+      src.split("\n").forEach((l, i) => { if (/\bmn_amt\b/.test(l) && !isComment(l) && !lineOk(OPENING_LINE_OK, f, l)) hits.push(`${f}:${i + 1}`); });
     }
     expect(hits).toEqual([]);
+  });
+  it("예외 줄은 모두 아직 그대로 있고 규칙에 걸린다(죽은 예외 없음)", () => {
+    const dead: string[] = [];
+    for (const x of UNBILLED_LINE_OK) {
+      const ls = fs.readFileSync(path.join(ROOT, x.file), "utf8").split("\n").filter((l) => l.trim() === x.text);
+      if (!ls.length || !ls.every((l) => UNBILLED_RE.some((r) => r.test(l)))) dead.push(`${x.file}: ${x.text}`);
+    }
+    for (const x of OPENING_LINE_OK) {
+      const src = fs.readFileSync(path.join(ROOT, x.file), "utf8");
+      if (!/\bcd_trade\b|\btradeKey\(/.test(src) || !src.split("\n").some((l) => l.trim() === x.text && /\bmn_amt\b/.test(l))) dead.push(`${x.file}: ${x.text}`);
+    }
+    expect(dead).toEqual([]);
   });
   it("CSV·글자 읽기는 upload/csv.ts, 업무일지 전표 열쇠는 worklog/ledger.ts ledgerVoucherId 한 곳(중복 계산 묶음 10)", () => {
     const hits: string[] = [];
