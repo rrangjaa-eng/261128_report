@@ -31,4 +31,8 @@ describe("금액 글 읽기는 server/amount.mjs 한 곳", () => {
   it("쉼표를 지워 숫자로 읽는 사본이 없다", () => {
     expect(over).toEqual([]);
   });
+  it("남겨 둔 줄은 지금도 그 파일에 있다(쓸모없어진 예외를 남기지 않음, 전수 조사 묶음 9)", () => {
+    const dead = ALLOW.filter((a) => !fs.readFileSync(new URL(`../../${a.file}`, import.meta.url), "utf8").split("\n").some((l) => l.trim() === a.text));
+    expect(dead).toEqual([]);
+  });
 });

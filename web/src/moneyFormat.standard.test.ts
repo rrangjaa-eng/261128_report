@@ -56,6 +56,14 @@ describe("금액 꼴 한 곳", () => {
     });
     expect(hits).toEqual([]);
   });
+  it("「(금액 꼴 아님)」 표시는 정한 곳·정한 줄 수에서만 쓴다(주석 한 줄로 검사를 비켜 가지 않게, 전수 조사 묶음 9)", () => {
+    // 법 기준표 고치기 화면: 입력 칸 옆 단위 글 4줄 + 사용자 입력을 저장 글로 되돌리는 줄 3줄.
+    const SAVE_FORM_AT: Record<string, number> = { "closing/lawview.ts": 7 };
+    const got: Record<string, number> = {};
+    for (const f of files) { const n = fs.readFileSync(new URL(f, root), "utf8").split(SAVE_FORM).length - 1; if (n) got[f] = n; }
+    for (const f of extFiles) { const n = fs.readFileSync(new URL(f, extRoot), "utf8").split(SAVE_FORM).length - 1; if (n) got[`extension/src/${f}`] = n; }
+    expect(got).toEqual(SAVE_FORM_AT);
+  });
   it("막는 꼴 견본: 옛 길이 다시 생기면 걸린다", () => {
     const hit = (l: string) => BAD.some((re) => re.test(l.replace(DATE, ""))) || (!l.includes(SAVE_FORM) && (WON.test(l) || PCT.some((re) => re.test(l))));
     const bad = [

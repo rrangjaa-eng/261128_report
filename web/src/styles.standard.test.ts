@@ -14,14 +14,23 @@ const css = (f: string) => fs.readFileSync(new URL(f, dir), "utf8").replace(/\/\
 const decls = (f: string) =>
   [...css(f).matchAll(/\{([^{}]*)\}/g)].flatMap((m) => m[1].split(";").map((d) => d.trim()).filter(Boolean));
 
-// 2026-12-04 지금 쓰는 색값. 줄이는 것은 괜찮지만 더하려면 사용자 결정(STANDARD.md 4줄)이 먼저다.
+// 2026-12-04 지금 쓰는 색값(CSS와 TS 그림, 2026-12-24 안 쓰는 6개 뺌). 줄이는 것은 괜찮지만 더하려면 사용자 결정(STANDARD.md 4줄)이 먼저다.
 const ALLOWED_HEX = new Set(
-  ("#000 #1a1a1a #1b1d21 #1d6b3a #1e2125 #1f2731 #272b30 #272b31 #2d3137 #333 #33383f #33404f #3a4048 " +
-    "#555 #555a62 #666 #6b6b6b #6f747c #7a4a00 #7c8a86 #8a4b00 #8a5a00 #999 #9aa1ab #9aa5b1 #a12020 " +
-    "#a3161a #a61b1b #aaa #b9bec6 #c4ccd6 #c8c8c8 #cfd2d6 #d5dae0 #d6d6d6 #dfe2e6 #e2e2e2 #e3e3e3 " +
-    "#e3e7ec #e8e8e8 #ececec #eef1f4 #efefef #f1f1f1 #f2f4f6 #f3f3f3 #f4f5f7 #f5f5f5 #f6f6f6 #f7f8fa " +
-    "#fafafa #fbf6ee #ff8f86 #fff #1c1c1e").split(" "),
+  ("#000 #1b1d21 #1d6b3a #1e2125 #1f2731 #272b30 #272b31 #2d3137 #333 #33383f #33404f #3a4048 " +
+    "#555 #555a62 #666 #6b6b6b #6f747c #7a4a00 #7c8a86 #8a4b00 #8a5a00 #999 #9aa1ab #a12020 " +
+    "#a3161a #a61b1b #aaa #b9bec6 #c4ccd6 #c8c8c8 #cfd2d6 #d5dae0 #d6d6d6 #dfe2e6 #e2e2e2 " +
+    "#e3e7ec #ececec #eef1f4 #efefef #f1f1f1 #f3f3f3 #f4f5f7 #f5f5f5 #f7f8fa " +
+    "#fafafa #fbf6ee #ff8f86 #fff #1c1c1e " +
+    // 코드로 그리는 그림(report/charts.ts·worklog/paper.ts)이 쓰는 회색(전수 조사 묶음 9에서 검사에 넣음, 새 색 아님)
+    "#3a3a3a #444 #888 #a8a8a8 #b5b5b5").split(" "),
 );
+
+// TS 안의 색값: 따옴표 안의 「#abc」 꼴(차트·일지 그림의 fill·stroke). 테스트 파일은 뺀다.
+const srcDir = new URL("./", import.meta.url);
+const tsHex = () => (fs as unknown as { readdirSync(p: URL, o: { recursive: true }): string[] }).readdirSync(srcDir, { recursive: true }).map(String)
+  .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+  .flatMap((f) => fs.readFileSync(new URL(f, srcDir), "utf8").split("\n").flatMap((l, i) =>
+    [...l.matchAll(/["'`]#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})["'`]/g)].map((m) => ({ at: `${f}:${i + 1}`, hex: "#" + m[1]!.toLowerCase() }))));
 
 describe("디자인 기준: CSS 쓰는 법", () => {
   it("styles 폴더의 CSS 를 읽는다(빈 글자가 아님)", () => {
@@ -42,6 +51,14 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     expect(bad).toEqual([]);
   });
 
+  it("코드로 그리는 그림(TS 안의 색값)도 같은 목록 안에서만 쓴다(전수 조사 묶음 9)", () => {
+    expect(tsHex().filter((h) => !ALLOWED_HEX.has(h.hex)).map((h) => `${h.at}: ${h.hex}`)).toEqual([]);
+  });
+
+  it("허용 색값 목록에 쓰지 않는 색이 남지 않는다(쓸모없어진 예외를 남기지 않음, 전수 조사 묶음 9)", () => {
+    const used = new Set([...files.flatMap((f) => decls(f).flatMap((d) => [...d.matchAll(/(?:#|%23)([0-9a-fA-F]{3,8})\b/g)].map((h) => "#" + h[1]!.toLowerCase()))), ...tsHex().map((h) => h.hex)]);
+    expect([...ALLOWED_HEX].filter((h) => !used.has(h))).toEqual([]);
+  });
   it("!important 는 display 에만 쓴다", () => {
     const bad: string[] = [];
     for (const f of files) {

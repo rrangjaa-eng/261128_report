@@ -267,7 +267,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       fixes = migratePayFixes(fixes, rows).fixes;
       try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => migratePayFixes(f, rows).fixes); onChange("fixes"); } catch { /* 알림은 updateStored */ }
     }
-    if (checks) await checks.movePayKeys(idx).catch(() => {});
+    if (checks) try { await checks.movePayKeys(idx); } catch { /* 알림은 movePayKeys(못 읽음)·updateStored(못 저장) */ }
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
@@ -297,7 +297,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   async function toTodo(b: HTMLButtonElement) {
     if (!hooks.todo) return;
     b.disabled = true;
-    await hooks.todo(b.dataset.todoKey ?? "", b.dataset.todo ?? "").catch(() => { b.disabled = false; });
+    await hooks.todo(b.dataset.todoKey ?? "", b.dataset.todo ?? "").catch((e) => { b.disabled = false; failed("할 일을 추가하지 못했습니다")(e); });
     if (b.disabled) b.textContent = TODO_HAVE;
     markTodos(el);
   }
@@ -315,7 +315,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const body = openProofHtml(sub?.title ? `점검 근거 · ${sub.title}` : "점검 근거", html, [{ title: "계산", start: ".look-sum" }, ...secs.map((x, i) => ({ title: x.title, start: `.look-sec[data-i="${i}"]` }))]);
     body?.querySelectorAll<HTMLButtonElement>("[data-look-act]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.lookAct === "seen") { void saveSeen([{ key, sig }]); closeProof(); }
-      else if (hooks.todo) { b.disabled = true; void hooks.todo(key, todo).then(() => { b.textContent = TODO_HAVE; markTodos(el); }).catch(() => { b.disabled = false; }); }
+      else if (hooks.todo) { b.disabled = true; void hooks.todo(key, todo).then(() => { b.textContent = TODO_HAVE; markTodos(el); }).catch((e) => { b.disabled = false; failed("할 일을 추가하지 못했습니다")(e); }); }
     }));
   }
 

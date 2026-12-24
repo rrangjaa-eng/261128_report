@@ -3,6 +3,7 @@
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import { cnt } from "./money";
+import { AR_DAYS } from "./inflow";
 import type { JournalLine } from "./journal";
 import { costFixedVar, costLabor, costLeafNames, costMonths, costPair, ymd, costSavings, costTrend, costWhy, type WhyRow, monthSales, share, type Period, type WhyBy } from "../costs/table";
 import { staffPayOf } from "../closing/headcount";
@@ -307,7 +308,7 @@ export function buildWatch(i: WatchInput): Watch {
         : i.cash ? `결산·세금 현금흐름표는 ${i.cash.year}년 것이라 ${i.year}년 달별 현금은 비움.` : "결산·세금 현금흐름표가 없어 비움.",
     }),
     "sales-days": () => ({
-      cols: [col("거래처", null), col("올해 매출", "원"), col("다 받은 건", "건"), col("평균 회수일", "일"), col("가장 오래 걸린 날", "일"), col("60일 넘김 비율", "%"),
+      cols: [col("거래처", null), col("올해 매출", "원"), col("다 받은 건", "건"), col("평균 회수일", "일"), col("가장 오래 걸린 날", "일"), col(`${AR_DAYS}일 넘김 비율`, "%"),
         col("남은 외상매출금", "원"), col("가장 오래된 경과일", "일"), col("최근 3건 평균", "일"), col("최근 느려짐", null)],
       rows: (sc?.rows ?? []).map((r) => ({ key: r.tradeCode, cells: [r.tradeName, r.sales, r.settledCount, r.avgDays, r.maxDays, r.overRatio, r.openBalance, r.oldestAge, r.recentAvg, r.slowing ? "느려짐" : null], flag: r.slowing ? "주의" : null })),
       how: sc ? `회수 성적표(본인 확인표)와 같은 값 — 기간은 그 표대로 올해 1월 1일 ~ 기준일(고른 달과 다를 수 있음), 작년과는 견주지 않아 작년 칸은 비움. 「주의」 = 최근 느려진 거래처가 있음. ${sc.how}` : "회수 성적표(본인 확인표)가 없어 비움.",
