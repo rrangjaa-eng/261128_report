@@ -25,7 +25,9 @@ export interface LastYearInput {
 export interface CreditInput {
   /** 올해 매출 = 지금까지 장부 + 남은 몫 예상(확보). 결산 build.ts 가 법인세 예상과 같은 한 값을 넘긴다. 12달로 늘리지 않는다. */
   revenueYear: { amount: number; detail: string };
-  /** 답으로 넣은 작년 같은 기간(1월~기준 달) 매출. */
+  /** 올해 기준일까지 장부 매출. 작년 같은 기간과 견줄 때만 쓴다(st.revenue 는 뒤 날짜로 미리 넣은 전표까지 센 값). */
+  revenueToDate: number;
+  /** 답으로 넣은 작년 같은 기간(1월 1일~기준일과 같은 날) 매출. */
   prevYearRevenueSameRange?: number | null;
   /** 작년 장부의 같은 기간 매출(그 달들 장부가 모두 있을 때만). */
   prevLedgerRevenue?: number | null;
@@ -228,9 +230,9 @@ export function creditPreview(st: Statements, input: CreditInput) {
   const ly = input.lastYear, lyYear = ly?.year ?? st.year - 1;
   // 매출액증가율: 작년 장부 같은 기간 → 답 → 작년 한 해 매출과 올해 매출
   let growth: Raw, growthSrc = "";
-  const pl = input.prevLedgerRevenue, pa = input.prevYearRevenueSameRange;
-  if (pl && pl > 0) { growth = { v: (st.revenue / pl - 1) * 100 }; growthSrc = `작년 장부 같은 기간 매출 ${wonT(pl)}`; }
-  else if (pa && pa > 0) { growth = { v: (st.revenue / pa - 1) * 100 }; growthSrc = `답으로 반영한 작년 같은 기간 매출 ${wonT(pa)}`; }
+  const toDate = input.revenueToDate, pl = input.prevLedgerRevenue, pa = input.prevYearRevenueSameRange;
+  if (pl && pl > 0) { growth = { v: (toDate / pl - 1) * 100 }; growthSrc = `작년 장부 같은 기간 매출 ${wonT(pl)}`; }
+  else if (pa && pa > 0) { growth = { v: (toDate / pa - 1) * 100 }; growthSrc = `답으로 반영한 작년 같은 기간 매출 ${wonT(pa)}`; }
   else if (((ly?.revenue && ly.revenue > 0) || (input.lastSt && input.lastSt.revenue > 0)) && lyYear === st.year - 1) {
     // 작년 같은 기간 장부가 모두 있지 않을 때(설립한 해 등): 작년 한 해 매출(평가서 값, 없으면 작년 장부)과 올해 매출(지금까지 장부 + 남은 몫 예상)을 견준다.
     const fromReport = !!(ly?.revenue && ly.revenue > 0), lastRev = fromReport ? ly!.revenue! : input.lastSt!.revenue;
@@ -244,7 +246,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   const raw = finRaw(st, { annual, growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
   const ratios: Ratio[] = FIN.map(([key, area, name, formula, , , , plain]) => {
     const r = raw[key];
-    return { key, area, name, value: r.v, text: fmt(key, r.v), level: levelOf(key, r), formula: key === "size" ? input.revenueYear.detail : formula, threshold: thresholdText(key), plain, why: r.v === null ? r.why ?? "" : "" };
+    return { key, area, name, value: r.v, text: fmt(key, r.v), level: levelOf(key, r), formula: key === "size" ? input.revenueYear.detail : key === "ocf" && input.ocfBasis ? `현금흐름표의 영업활동 합계(${input.ocfBasis})` : formula, threshold: thresholdText(key), plain, why: r.v === null ? r.why ?? "" : "" };
   });
   const { rows: nonfin, age } = nonfinRows(st, input);
   const capped = input.nonfin.delinq?.trim() === "있음" || input.nonfin.tax?.trim() === "있음";

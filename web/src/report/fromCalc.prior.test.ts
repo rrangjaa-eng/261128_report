@@ -137,6 +137,31 @@ describe("1월 본인 확인표의 지난달(작년 12월)은 작년 분개장�
   });
 });
 
+// 2026-12-24 전수 조사: 기준일 뒤 날짜로 미리 넣은 전표가 있으면 견주는 두 해의 끝 날이 달랐다.
+describe("견주는 두 숫자는 같은 날까지", () => {
+  const pre = [j("20270131", "7", "1", "81300", "접대비", 40, 0, "2", "B"), j("20270131", "7", "2", "26200", "미지급비용", 0, 40, "2", "B"),
+    j("20270131", "8", "1", "10800", "외상매출금", 90, 0, "1", "A"), j("20270131", "8", "2", "40100", "용역매출", 0, 90, "1", "A")];
+  const c = { ...jan, wehago_journal: { label: "분개장", parts: { a: { at, rows: [...y2027, ...pre] } } } } as Captures;
+  const m = buildOwn(c, "20270112", { minCash: null })!.model;
+  it("작년 같은 기간 비교의 올해 값(now)은 기준일까지, 누계는 넣은 전표 전부", () => {
+    expect(m.prevYear!.same.until).toBe("2026-01-12");
+    expect(m.prevYear!.now).toEqual({ revenue: 0, cost: 10, nonOpIncome: 0, nonOpExpense: 0 });
+    expect(m.profit.ytd).toMatchObject({ revenue: 90, cost: 50 });
+  });
+  it("거래처 한눈에: 매출·매입도 미수·미지급과 같이 기준일까지", () => {
+    const a = m.clients!.find((x) => x.client === "A")!;
+    expect(a).toMatchObject({ sales: 0, ar: 1200 });
+    expect(m.clients!.find((x) => x.client === "B")?.purchases).toBe(10);   // 넣은 전표 전부면 50
+  });
+  it("1월 본인 확인표의 손익분기 이익률은 작년 다 들어온 달로(작년 분개장 전체)", () => {
+    const more = ["09", "10"].flatMap((x) => [j(`2026${x}10`, "1", "1", "10800", "외상매출금", 1000, 0, "1", "A"), j(`2026${x}10`, "1", "2", "40100", "용역매출", 0, 1000, "1", "A"),
+      j(`2026${x}11`, "2", "1", "45500", "외주용역비", 600, 0, "2", "B"), j(`2026${x}11`, "2", "2", "10300", "보통예금", 0, 600, "2", "B")]);
+    const b = buildOwn({ ...c, wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: [...more, ...y2026] } } } } as Captures, "20270112", { minCash: null })!.model.breakeven!;
+    expect(b.used.map((u) => u.month)).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect(b).toMatchObject({ rateYear: "2026", ytd: { revenue: 2500, cost: 1200, months: 3 } });
+  });
+});
+
 // 월간 보고는 보고하는 달까지 자료가 다 들어온 뒤 내므로 그 달·누계를 잠정(*)으로 보지 않는다(사용자 2026-12-17).
 // 본인 확인표(기준일 규칙)는 이번 달·지난달이 잠정 그대로.
 describe("월간 보고의 잠정 표시는 보고하는 달 기준", () => {

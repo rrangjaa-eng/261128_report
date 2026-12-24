@@ -12,11 +12,26 @@ describe("breakeven", () => {
     const b = breakeven(year, "2026");
     expect(b.used.map((u) => u.month)).toEqual(["2026-02", "2026-03", "2026-04"]);
     expect(b.sgaAvg).toBe(300);
-    expect(b.grossMargin).toBeCloseTo(0.4);   // (5500−3300)/5500
+    expect(b.grossMargin).toBeCloseTo(0.4);   // (4000−2400)/4000
     expect(b.amount).toBe(750);
     expect(b.avgRevenue).toBe(1000);
     expect(b.gap).toBe(250);
     expect(b.how).toContain("영업외");
+  });
+  // 2026-12-24 전수 조사: 판관비는 8~10월인데 이익률은 원가가 덜 들어온 11·12월까지 섞어, 이익률이 부풀고 손익분기 매출이 작게 나왔다.
+  it("이익률도 장부가 다 들어온 달만으로 센다(원가가 덜 들어온 달은 매출·원가 모두 뺌)", () => {
+    const b = breakeven([M(1, 1000, 600, 300), M(2, 1000, 600, 300), M(3, 1000, 600, 300), M(4, 2000, 100, 300, false)], "2026");
+    expect(b.grossMargin).toBeCloseTo(0.4);
+    expect(b.amount).toBe(750);
+    expect(b.ytd).toEqual({ revenue: 3000, cost: 1800, months: 3 });
+    expect(b.how).toContain("장부가 다 들어온 1~3월");
+  });
+  it("올해 다 들어온 달이 아직 없으면(1·2월) 이익률은 작년 다 들어온 달로, 이름도 작년으로", () => {
+    const last = [M(10, 1000, 600, 300), M(11, 1000, 600, 300), M(12, 1000, 600, 300)];
+    const b = breakeven([...last, { month: "2027-01", revenue: 500, cost: 0, sga: 10, complete: false }], "2027");
+    expect(b).toMatchObject({ amount: 750, rateYear: "2026", avgRevenue: null, gap: null });
+    expect(b.brief).toContain("2026년 매출총이익률 40.0%");
+    expect(renderBreakeven(b)).toContain("2026년 매출총이익률");
   });
   it("매출총이익률 0 이하 / 매출 없음 / 완료 달 부족", () => {
     expect(breakeven([M(1, 100, 100, 5), M(2, 100, 120, 5), M(3, 100, 100, 5)], "2026")).toMatchObject({ amount: null });

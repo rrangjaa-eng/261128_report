@@ -117,6 +117,20 @@ describe("연말 추정은 진행 중인 달 장부까지 반영한다", () => {
     expect(m.st.to).toBe("20261220");
     expect(m.credit.ratios.find((r) => r.key === "growth")?.value).toBe(0);
   });
+  it("신용평가 매출액증가율: 기준일 뒤 날짜는 올해도 작년도 세지 않는다(2026-12-24 전수 조사)", () => {
+    const pl = (d: string, v: string, amt: number) => [j(d, v, "10800", "외상매출금", amt, 0), j(d, v, "40100", "용역매출", 0, amt)];
+    const months = (y: number) => Array.from({ length: 12 }, (_, k) => pl(`${y}${String(k + 1).padStart(2, "0")}10`, "1", 10_000_000)).flat();
+    const c = { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...months(2026), ...pl("20261231", "72", 1_000_000)] as never[] } } },
+      wehago_journal_prev: { label: "작년", parts: { a: { at: "x", rows: [...months(2025), ...pl("20251228", "2", 50_000_000)] as never[] } } } } as Captures;
+    expect(buildClosing(c, {}, "20261217")!.credit.ratios.find((r) => r.key === "growth")?.value).toBe(0);
+  });
+  it("신용평가 매출액증가율: 작년 장부는 견주는 달(기준 달)까지만 있으면 된다(미리 넣은 달까지 찾지 않음)", () => {
+    const pl = (d: string, v: string, amt: number) => [j(d, v, "10800", "외상매출금", amt, 0), j(d, v, "40100", "용역매출", 0, amt)];
+    const months = (y: number) => Array.from({ length: 11 }, (_, k) => pl(`${y}${String(k + 1).padStart(2, "0")}10`, "1", 10_000_000)).flat();
+    const c = { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...months(2026), ...pl("20261231", "72", 1_000_000)] as never[] } } },
+      wehago_journal_prev: { label: "작년", parts: { a: { at: "x", rows: months(2025) as never[] } } } } as Captures;
+    expect(buildClosing(c, {}, "20261117")!.credit.ratios.find((r) => r.key === "growth")?.value).toBe(0);
+  });
   it("대손충당금은 지금까지 장부의 매출채권으로 센다(연말 추정 매출과 같은 끝날)", () => {
     const m = buildClosing(mk(2026, p(2026, "1207", "21", "P1", 30_000_000)), {}, "20261217")!;
     expect(m.badDebt.receivables).toBe(130_000_000);

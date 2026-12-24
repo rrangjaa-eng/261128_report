@@ -368,7 +368,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     if (v !== undefined && v !== "") nonfin[k] = String(v);
   }
   const prevPl = prev.book?.length ? prev.book : null;
-  const prevFull = coversMonths(prevPl, String(st.year - 1), 1, st.months);
+  const prevFull = coversMonths(prevPl, String(st.year - 1), 1, +st.asOf.slice(4, 6));
   // 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 분개장으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(statements.ts lastYearEnd).
   const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
   // 거래처별 초기이월은 대표 보고와 같은 한 함수(bookOpeningByTrade)로 나눈다: 미수 회수 습관·차입금 잔액이 자금 현황과 같은 값.
@@ -385,7 +385,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const credit = creditPreview(st, {
     revenueYear: revenueYearOf,
     prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
-    prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.to.slice(4)}`).revenue : null,
+    // 매출액증가율은 올해도 작년도 기준일과 같은 날까지(뒤 날짜로 미리 넣은 전표는 올해 몇 건뿐이라 작년 연말과 견줄 수 없다, 2026-12-24).
+    revenueToDate: st.to === st.asOf ? st.revenue : statementsFrom([], lines, st.asOf).revenue,
+    prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.asOf.slice(4)}`).revenue : null,
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${toIso(cash.from)} ~ ${toIso(cash.to)}`,
     collectDays,

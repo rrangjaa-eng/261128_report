@@ -296,7 +296,8 @@ export interface ReportModel {
 }
 
 export interface PLSum { revenue: Won; cost: Won; nonOpIncome: Won; nonOpExpense: Won }
-export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: string } }
+/** 작년 손익. same = 작년 같은 날(until)까지, now = 올해 같은 날까지(누계 profit.ytd 는 뒤 날짜로 미리 넣은 전표도 세므로, 견줄 때는 now 를 쓴다). */
+export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: string }; now: PLSum }
 /** 차입금 한 건(차입처 = 거래처코드). balance = ledger = 장부 잔액(초기이월 + 분개장 차입금 계정의 그 거래처코드 줄).
  *  listed: 위하고 차입금현황 잔액(참고). due: 쓰는 만기일(dueFrom: 사이트 입력 → 차입금현황). kind: 차입금현황의 상환 방식.
  *  interestAfterDue: 차입금현황 만기 뒤에도 그 거래처코드로 이자비용 전표가 있으면 마지막 전표 날짜(대출이 이어지고 있다는 장부 근거).
