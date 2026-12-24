@@ -43,4 +43,10 @@ describe("payableEvidence: 자금계획에 없는 몫이 어느 전표인지", (
     expect(e.gapLines.status).toBe("none");
     expect(e.gapLines.lines).toEqual([]);
   });
+
+  it("세운 전표보다 먼저 들어온 지급도 뒤에 세운 같은 금액 전표를 지운다(작년 분개장이 있을 때)", () => {
+    const early = [L("20260110", "1", 70, 0), L("20260131", "2", 0, 70), L("20260601", "3", 0, 70)];
+    const e = payableEvidence({ lines: early, prevLines: [], opening: 0, plan: [] });
+    expect(e.gapLines).toMatchObject({ status: "one", lines: [{ voucher: "3" }] });
+  });
 });

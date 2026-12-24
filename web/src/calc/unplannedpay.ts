@@ -98,14 +98,16 @@ export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalL
   // 원전표 후보가 여럿(같은 날·같은 금액)이면 아직 안 지운 앞 줄 하나를 자금계획 몫으로 본다.
   for (const p of inp.plan) { const x = p.linked.find((l) => open.has(l)); if (x) open.delete(x); }
   for (const n of all.filter((l) => l.credit < 0)) { const x = [...open].find((l) => l.credit === -n.credit && l.date <= n.date); if (x) open.delete(x); }
-  const debits = all.filter((l) => l.debit > 0);
+  const debits = all.filter((l) => l.debit > 0), early: JournalLine[] = [];
   // 출금 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄 먼저.
   for (const d of debits) {
     const key = paidOriginDate(d.remark);
     const byKey = key ? [...open].find((l) => l.date === key && l.credit === d.debit) : undefined;
     const x = byKey ?? [...open].find((l) => l.credit === d.debit && l.date <= d.date);
-    if (x) open.delete(x);
+    if (x) open.delete(x); else early.push(d);
   }
+  // 세운 전표보다 먼저 들어온 지급은 뒤에 세운 같은 금액 줄을 지운다(paytiming.ts settleTrade 와 같은 규칙). 작년 분개장이 없으면 작년 이월을 낸 것일 수 있어 하지 않는다.
+  if (inp.prevLines) for (const d of early) { const x = [...open].find((l) => l.credit === d.debit); if (x) open.delete(x); }
   const cands = [...open];
   if (split.gap < 0.5 || !inp.prevLines && !cands.length) return { split, planRows, gapLines: { status: "none", lines: cands } };
   const got = pickSum(cands, split.gap);
