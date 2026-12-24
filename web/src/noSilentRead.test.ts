@@ -16,11 +16,12 @@ describe("저장 값 읽기 실패를 삼키지 않는다", () => {
   // 남는 곳: 차례 줄(chain = p.catch…: 오류는 p 를 기다리는 쪽이 받음)과 아래 ALLOW(그 줄 글자 그대로, 까닭).
   const ALLOW: { file: string; text: string; why: string }[] = [
     { file: "./main.ts", text: 'fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $("who").textContent = me.email; }).catch(() => {});', why: "왼쪽 아래 계정 글자만 그림, 계산·저장 없음" },
+    { file: "./localstore.ts", text: "queues.set(b, next.catch(() => undefined)); // 뒤의 작업은 계속하고 이번 오류는 호출자에게 넘긴다.", why: "차례 줄: 오류는 next 를 기다리는 호출자가 받음" },
   ];
   it("약속 실패를 빈 함수로 버리지 않는다(차례 줄·정한 곳 말고)", () => {
     const bad = Object.entries(RAW).flatMap(([p, s]) =>
       s.split("\n").map((l, i) => [i + 1, l] as const)
-        .filter(([, l]) => !/^\s*(\/\/|\*)/.test(l) && /\.catch\(\s*\(\)\s*=>\s*\{\s*\}\s*\)/.test(l) && !/^\s*chain = \w+\.catch\(\(\) => \{\}\);/.test(l))
+        .filter(([, l]) => !/^\s*(\/\/|\*)/.test(l) && /\.catch\(\s*(?:\(\s*_?\w*\s*\)\s*=>\s*(?:\{\s*\}|undefined)|function\s*\(\s*\)\s*\{\s*\})\s*\)/.test(l) && !/^\s*chain = \w+\.catch\(\(\) => \{\}\);/.test(l))
         .filter(([, l]) => !ALLOW.some((a) => a.file === p && a.text === l.trim()))
         .map(([n]) => `${p}:${n}`));
     expect(bad).toEqual([]);

@@ -2,6 +2,7 @@
 // 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다. 지급일(YYYYMMDD)마다 「뺀 자금계획 줄」과 「더한 지급 요청」만 저장한다(기본은 자금계획 줄 모두 체크).
 // 자금계획 줄은 payouts/keys.ts에서 원전표·금액·항목별로 구별한다.
 import { updateStored, type Backend } from "../localstore";
+import { failed } from "../failNote";
 import { migrateRidList } from "../calc/payreq";
 import { isObj } from "../../../server/worklog.mjs";
 
@@ -63,9 +64,9 @@ export function makePayoutChecks(backend: Backend, onChange: () => void = () => 
     ready: () => loaded,
     off: (payDate: string) => new Set(c[payDate]?.off ?? []),
     added: (payDate: string) => new Set(c[payDate]?.add ?? []),
-    /** 예전 열쇠가 있으면 한 번 옮겨 저장한다. 못 읽으면 아무것도 하지 않는다. */
+    /** 예전 열쇠가 있으면 한 번 옮겨 저장한다. 못 읽으면 화면 아래 알리고 오류를 넘긴다(저장 실패 알림은 updateStored). */
     async movePayKeys(idx: Record<string, string>) {
-      if (!loaded) await this.load();
+      if (!loaded) await this.load().catch((e) => { failed("금요일 출금 체크를 읽지 못해 예전 열쇠를 옮기지 않았습니다")(e); throw e; });
       if (migratePayoutAdds(c, idx) === c) return;
       c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => migratePayoutAdds(cur, idx));
       onChange();

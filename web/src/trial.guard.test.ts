@@ -6,11 +6,12 @@ import { describe, expect, it } from "vitest";
 type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL, o: { recursive: true }): string[] };
 const fs = (await import("node:" + "fs")) as Fs;
 const root = new URL("./", import.meta.url);
-/** 남아도 되는 곳: 시산표 줄을 읽는 한 곳과 원본에서 따로 세는 스스로 점검. */
-const ALLOW = new Set(["calc/statement.ts", "report/selfaudit.ts"]);
+/** 남아도 되는 곳: 시산표 줄을 읽는 한 곳(파일)과 원본에서 따로 세는 스스로 점검의 그 한 줄(글자 그대로). */
+const ALLOW = new Set(["calc/statement.ts"]);
+const LINE_ALLOW = [{ file: "report/selfaudit.ts", text: "const tbBal = new Map(tb.map((r) => [String(r.cd_acctit), n(r.llp) - n(r.rrp)]));" }];
 const hits = fs.readdirSync(root, { recursive: true }).map(String)
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !ALLOW.has(f))
-  .filter((f) => /\.(llp|rrp)\b/.test(fs.readFileSync(new URL(f, root), "utf8")));
+  .filter((f) => fs.readFileSync(new URL(f, root), "utf8").split("\n").some((l) => /\.(llp|rrp)\b/.test(l) && !LINE_ALLOW.some((a) => a.file === f && a.text === l.trim())));
 
 /** 계정 잔액에서 손익을 내는 반복(손익 계정 잔액 더하기)은 calc/profit.ts balanceProfit 한 곳. */
 const PL_LOOP = /\b(pl|profit|p)\s*[+-]=\s*\w+\.balance\b/;
@@ -26,5 +27,6 @@ describe("시산표 금액 읽기는 calc/statement.ts 한 곳", () => {
     const read = (f: string) => fs.readFileSync(new URL(f, root), "utf8");
     expect([...ALLOW].filter((f) => !/\.(llp|rrp)\b/.test(read(f)))).toEqual([]);
     expect(PL_ALLOW.filter((f) => !PL_LOOP.test(read(f)))).toEqual([]);
+    expect(LINE_ALLOW.filter((a) => !read(a.file).split("\n").some((l) => l.trim() === a.text && /\.(llp|rrp)\b/.test(l)))).toEqual([]);
   });
 });
