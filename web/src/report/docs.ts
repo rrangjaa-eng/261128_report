@@ -380,13 +380,13 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${cnt(pays.length)}건${unreadNote(m)}.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
-      { q: "연체 매출채권", a: od.length ? `${cnt(od.length)}건.${late30 ? ` ${cnt(late30)}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
+      { q: "연체 외상매출금", a: od.length ? `${cnt(od.length)}건.${late30 ? ` ${cnt(late30)}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },
     ]),
     body:
       item(1, `${day(m.fourWeeks.payDate)} 출금 (결재 요청)`, payTable(m, st, pj)) +
       item(2, "향후 4주 자금", m.planChanges?.length ? sub(0, "4주 잔액", fourWeeks(m, pj)) + sub(1, "지난주 보고보다 바뀐 일정", changesTable(m)) : fourWeeks(m, pj)) +
-      item(3, "매출채권", sub(0, "입금 예정일이 지난 것", overdueTable(m)) + sub(1, "계산서 미발행", invoiceTable(m))),
+      item(3, "외상매출금", sub(0, "입금 예정일이 지난 것", overdueTable(m)) + sub(1, "계산서 미발행", invoiceTable(m))),
     attach: [], pending: !s.complete });
 }
 
@@ -626,11 +626,11 @@ function incomeAnnex(sheet: Sheet): { title: string; body: string } {
     ...(tax ? [...acc("법인세"), subt("법인세를 뺀 이익", op + ni - ne - tax, true)] : []),
   ]) };
 }
-/** 매출채권 한 줄 표: 장부 외상매출금 전체와 입금 예정일이 지난 것. 건별은 주간 보고·본인 확인표. */
+/** 외상매출금 한 줄 표: 장부 외상매출금 전체와 입금 예정일이 지난 것. 건별은 주간 보고·본인 확인표. */
 function arSummary(m: ReportModel) {
   const od = m.overdue, late = od.filter(isLongLate);
   return grid(["구분", "건수|n", "금액|n"], [
-    `<tr><td>매출채권 전체(장부 외상매출금)</td>${n("")}${n(m.arTotal == null ? "—" : eok(m.arTotal))}</tr>`,
+    `<tr><td>외상매출금 전체(장부)</td>${n("")}${n(m.arTotal == null ? "—" : eok(m.arTotal))}</tr>`,
     `<tr class="strong"><td>입금 예정일이 지난 것</td>${n(`${cnt(od.length)}건`)}${n(figE("ar", sum(od)))}</tr>`,
     ...(late.length ? [`<tr><td>30일 넘게 연체된 것</td>${n(`${cnt(late.length)}건`)}${n(eok(sum(late)))}</tr>`] : []),
   ]);
@@ -759,7 +759,7 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
       // 매출 목표가 있으면 줄 이름·금액도 목표와 같은 기준(매출 누계)으로(사용자 2026-12-04: 이름은 총이익인데 판단은 달성률이던 것).
       hasTargets(m) ? { q: `팀별 매출 목표 달성률(${CUM})`, a: teamA, amt: eok(withGoal.reduce((a, t) => a + t.actualYtd, 0)) }
         : { q: `${gps.length ? "팀 총이익" : "팀별 매출"}(${CUM})`, a: teamA, amt: gps.length ? eok(gps.reduce((a, x) => a + x.gp, 0)) : eok(m.teams.reduce((a, t) => a + t.actualYtd, 0)) },
-      { q: "입금 예정일이 지난 매출채권", a: `${od.length ? `${cnt(od.length)}건.${pm ? vs(month(pm.month), sum(od), pm.overdue) : ""}` : "없음."}`, amt: figE("ar", sum(od)) },
+      { q: "입금 예정일이 지난 외상매출금", a: `${od.length ? `${cnt(od.length)}건.${pm ? vs(month(pm.month), sum(od), pm.overdue) : ""}` : "없음."}`, amt: figE("ar", sum(od)) },
     ]),
     body:
       (ol ? item(1, "올해 전망", outlookBody(m, ol, true)) : "") +
@@ -768,7 +768,7 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
         sub(1, "앞으로 3개월(자금계획 기준)", m.past ? `<p class="plain">${PAST_NOTE}</p>` : monthsTable(m, ms3, y))) +
       item(k + 2, "이익", sub(0, "회사", profitGrid(m)) + (hasTeamOp(m) ? /* 월간은 누계만(사용자 2026-12-02) */ sub(1, `팀별 영업이익(${esc(m.profit.ytd.label)}${provMark(m.profit.ytd)})`, teamOpTable(m, "ytd") + teamGoalTable(m) + teamChart(m))
         : (hasTeamGp(m) ? sub(1, "팀 총이익", teamGpTable(m, true)) : sub(1, "팀별 매출", teamTable(m, true))) + (deptNonOpTable(m, true) ? sub(2, "부서별 영업외 손익", deptNonOpTable(m, true)) : ""))) +
-      item(k + 3, "매출채권", arSummary(m)),
+      item(k + 3, "외상매출금", arSummary(m)),
     // 붙임의 예상(추정) 금액은 지움(사용자 2026-12-02)
     attach: [{ title: `${ML} 주요 입출금 내역`, body: inOutAnnex(m) }, ...(ol ? [outlookAnnex(ol)] : [])],
     pending: anyPending(m) });
@@ -830,7 +830,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState): string {
             (deptNonOpTable(m, false) ? sub(2, "부서별 영업외 손익", deptNonOpTable(m, false)) : ""))) +
       item(k + 2, "자금", sub(0, `${y}년 월별(12월은 계획)`, yr.chart) +
         sub(1, `${nyLabel}(자금계획 기준)`, nx.chart) +
-        sub(2, "매출채권", arSummary(m)) + sub(3, "차입금", loanTable(m))) +
+        sub(2, "외상매출금", arSummary(m)) + sub(3, "차입금", loanTable(m))) +
       item(k + 3, "프로젝트 이익", sub(0, `이익이 큰 프로젝트 ${cnt(top.length)}개`, grid(pcols, top.map((x) => projRow(m, x)))) +
         sub(1, `이익이 적은(손해) 프로젝트 ${cnt(bottom.length)}개`, grid(pcols, bottom.map((x) => projRow(m, x))))),
     attach: [{ title: `${y}년 월별 자금 수지`, body: yr.table }, { title: `${nyLabel} 월별 자금 수지`, body: nx.table }, ...(stm ? [balanceSheetAnnex(stm), incomeAnnex(stm)] : []), ...(ol ? [outlookAnnex(ol)] : [])], pending: anyPending(m) });

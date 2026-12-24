@@ -36,7 +36,7 @@ describe("대표 보고 고친 값", () => {
     expect(renderCeoWeek(m2, { added: new Set() })).toContain(`class="ed no-print"`);
   });
 
-  it("빼기: 출금은 체크 해제, 매출채권은 목록에서 빠져 합계가 줄어든다", () => {
+  it("빼기: 출금은 체크 해제, 외상매출금은 목록에서 빠져 합계가 줄어든다", () => {
     const m = model();
     const r = m.overdue[0]!;
     let e = setRow(m, {}, "pay", m.payouts[0]!.key!, { drop: true }, now);
@@ -154,7 +154,7 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toMatch(/기획1팀 매출 1억 10억 팀 비용 6,000만 6억 2,000만 팀 총이익 4,000만 3억 8,000만 팀 총이익률 40\.0% 38\.0%/);
     expect(h).not.toContain("팀별(올해)");
     expect(h).not.toContain("3. 팀별 실적");
-    expect(h).toContain("3. 매출채권");
+    expect(h).toContain("3. 외상매출금");
     m.teams[0]!.targetRate = 40;
     const h2 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(h2).toMatch(/목표 수익률 – 40% · 미달 \(−?-?2\.0%\)/);

@@ -155,15 +155,15 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   ok(t, "금액 0 이하 없음", m.unplannedRequests.every((q) => q.amount > 0));
 }
 {
-  const t = "본인·자금 / 연체 매출채권";
+  const t = "본인·자금 / 연체 외상매출금";
   const u = uniq(m.overdue.map((r) => r.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "경과일 > 0, 받기로 한 날 < 오늘", m.overdue.every((r) => r.daysLate > 0 && r.dueDate < iso(T)));
   ok(t, "금액 0 이하 없음", m.overdue.every((r) => r.amount > 0));
   const arTB = tbSum((c) => isCode(c, "receivable"));
-  ok(t, "연체 매출채권 합 ≤ 시산표 외상매출금", S(m.overdue.map((r) => r.amount)) <= arTB, `${amt(S(m.overdue.map((r) => r.amount)))} ≤ ${amt(arTB)}`);
+  ok(t, "연체 외상매출금 합 ≤ 시산표 외상매출금", S(m.overdue.map((r) => r.amount)) <= arTB, `${amt(S(m.overdue.map((r) => r.amount)))} ≤ ${amt(arTB)}`);
   // 그 거래처가 받아 온 것보다 더 밀린 미수(notExpected)는 일부러 예상 입금에 넣지 않는다 → 이 규칙에서 뺀다.
   const inExp = m.overdue.filter((r) => !r.notExpected);
-  ok(t, "연체 매출채권마다 예상 입금에도 있음(오래 연체돼 예상에서 제외한 것은 제외)", inExp.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), `예상에 반영한 것 ${cnt(inExp.length)}건, 오래 밀려 제외한 것 ${cnt(m.overdue.length - inExp.length)}건`);
+  ok(t, "연체 외상매출금마다 예상 입금에도 있음(오래 연체돼 예상에서 제외한 것은 제외)", inExp.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), `예상에 반영한 것 ${cnt(inExp.length)}건, 오래 밀려 제외한 것 ${cnt(m.overdue.length - inExp.length)}건`);
   for (const r of m.overdue) { const ev = m.evidence[`ar-${r.id}`]; if (ev) ok(t, `근거 전표 합 = 금액 (${r.client})`, eq(S(ev.map((l) => l.amount)), r.amount), `${amt(S(ev.map((l) => l.amount)))} vs ${amt(r.amount)}`); }
 }
 {

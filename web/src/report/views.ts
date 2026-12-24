@@ -413,14 +413,14 @@ ${(() => { const up = (m.fourWeeks.plan ?? []).filter((p) => p.kind === "들어�
   const rows = [...[...m.overdue].sort((a, b) => b.daysLate - a.daysLate).map((r) => `<tr id="r-ar-${esc(r.id)}" class="row-click"><td>${esc(r.client)}</td><td class="d" data-l="약속일">${md(r.dueDate)}</td><td class="n" data-l="금액">${amt(r.amount)}</td><td class="n${isLongLate(r) ? " bad" : ""}" data-l="경과일">${cnt(r.daysLate)}일</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td></tr>${evRow(m, `ar-${r.id}`, 5)}`),
     ...up.map((p, i) => `<tr id="r-in-up${i}"><td>${esc(p.label)}<span class="sub">자금계획</span></td><td class="d" data-l="약속일">${md(p.date)}</td><td class="n" data-l="금액">${amt(p.amount)}</td><td class="n" data-l="경과일">아직</td><td></td></tr>`)];
   return table(["거래처", "약정일", "금액(원)|n", "경과일|n", ""], rows.length ? rows : [`<tr><td colspan="5" class="meta">입금 예정이 없습니다.</td></tr>`], `<tr id="r-ar"><th colspan="2">지난 것 ${cnt(m.overdue.length)}건 · 4주 안 ${cnt(up.length)}건</th><td class="n">${amt(sum(m.overdue) + up.reduce((a, p) => a + p.amount, 0))}</td><td colspan="2"></td></tr>${ageRow(m.overdue)}`); })()}
-<p class="meta">약속일이 지난 매출채권(분개장 외상매출금 · 자금계획 날짜)을 먼저, 그다음 4주 안 자금계획 입금을 적었습니다. 약속일이 ${LATE_DAYS}일 넘게 지난 것은 굵게(대표 보고 「${LATE_DAYS}일 넘게 연체」와 같은 기준).</p>
+<p class="meta">약속일이 지난 외상매출금(분개장 · 자금계획 날짜)을 먼저, 그다음 4주 안 자금계획 입금을 적었습니다. 약속일이 ${LATE_DAYS}일 넘게 지난 것은 굵게(대표 보고 「${LATE_DAYS}일 넘게 연체」와 같은 기준).</p>
 ${m.collection?.length ? `<details class="more" id="r-o-coll"><summary>거래처별 입금까지 걸린 날 (올해 다 받은 매출 ${cnt(m.collection.reduce((a, c) => a + c.count, 0))}건)</summary>
 <p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 이 거래처 평균(받은 기록 2건 이상)으로, 기록이 입력하면 회사 평균으로 예상 입금일을 잡습니다. ${AR_DAYS}일보다 늦는 곳은 굵게.</p>
 ${table(["거래처", "건수|n", "입금액|n", "평균|n", "가장 늦음|n"], m.collection.map((c) =>
   `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${cnt(c.count)}</td><td class="n">${amt(c.amount)}</td><td class="n">${c.avgDays > AR_DAYS ? `<b>${cnt(c.avgDays)}일</b>` : `${cnt(c.avgDays)}일`}</td><td class="n">${cnt(c.maxDays)}일</td></tr>`))}
 </details>` : ""}
 
-${m.extra?.scorecard ? `<details class="more" id="r-o-score"><summary>거래처별 회수 성적표 (올해 매출·회수일·남은 매출채권)</summary><p class="meta">올해 매출은 부가세를 제외한 장부 매출이고, 다 받은 금액과 남은 매출채권은 부가세를 더한 청구 금액입니다(작년에 발행해 올해 받은 것 포함).</p>${m.extra.scorecard}</details>` : ""}
+${m.extra?.scorecard ? `<details class="more" id="r-o-score"><summary>거래처별 회수 성적표 (올해 매출·회수일·남은 외상매출금)</summary><p class="meta">올해 매출은 부가세를 제외한 장부 매출이고, 다 받은 금액과 남은 외상매출금은 부가세를 더한 청구 금액입니다(작년에 발행해 올해 받은 것 포함).</p>${m.extra.scorecard}</details>` : ""}
 
 </section>`)}
 

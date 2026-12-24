@@ -51,7 +51,7 @@ describe("월간 보고", () => {
     const t = text(renderCeoMonth(m, st()));
     expect(t).toContain("1~11월 누계");
     expect(t).not.toContain("올해 누계");
-    expect(t).toContain("3. 매출채권");
+    expect(t).toContain("3. 외상매출금");
   });
 });
 

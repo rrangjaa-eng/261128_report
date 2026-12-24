@@ -46,7 +46,7 @@ export function reconcile(ceo: Figure[], mg: Figure[]): Recon[] {
 export function refLabel(r: string): string {
   const m = (re: RegExp) => re.exec(r);
   if (r === "pay") return "금요일 출금 합계";
-  if (r === "ar") return "연체 매출채권 합계";
+  if (r === "ar") return "연체 외상매출금 합계";
   if (r === "sales") return "매출";
   if (r === "fw-low") return "4주 중 가장 적은 잔액";
   if (r === "inout") return "지난달 입금·출금";
@@ -59,7 +59,7 @@ export function refLabel(r: string): string {
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
   if ((x = m(/^payg-(.+)$/))) return `출금 묶음(자금항목 ${x[1]})`;
   if ((x = m(/^(pay|req)-(.+)$/))) return `출금 ${x[2]}`;
-  if ((x = m(/^ar-(.+)$/))) return `연체 매출채권 ${x[1]}`;
+  if ((x = m(/^ar-(.+)$/))) return `연체 외상매출금 ${x[1]}`;
   if (r === "inv") return "계산서 미발행 합계";
   if ((x = m(/^inv-(.+)$/))) return `계산서 ${x[1]}`;
   if ((x = m(/^in-(.+)$/))) return `입금 ${x[1]}`;
@@ -305,7 +305,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
       g(["날짜", "구분", "내용", "금액|n"], other.map((e) => `<tr${pick(e.id, esc(e.label), e.amount)}><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}${e.how ? `<span class="sub">${esc(e.how)}</span>` : ""}</td>${n(amt(e.amount))}</tr>`),
         `<tr><th colspan="3">들어올 ${amt(oin)} · 나갈</th>${n(amt(oout))}</tr>`),
     () => ({ sum: `${cnt(other.length)}건 들어올 ${wonT(oin)} · 나갈 ${wonT(oout)}`,
-      say: `자금계획에 아직 없어 어림으로 잡은 입금 ${eokT(oin)}${oout ? `, 출금 ${eokT(oout)}` : ""}입니다. 주로 계산서를 낸 뒤 아직 안 들어온 매출채권이고, 날짜는 그 거래처가 입금해 온 날 수로 어림했습니다. 잔액에는 넣지 않았습니다.`,
+      say: `자금계획에 아직 없어 어림으로 잡은 입금 ${eokT(oin)}${oout ? `, 출금 ${eokT(oout)}` : ""}입니다. 주로 계산서를 낸 뒤 아직 안 들어온 외상매출금이고, 날짜는 그 거래처가 입금해 온 날 수로 어림했습니다. 잔액에는 넣지 않았습니다.`,
       asks: [ask("확실히 들어오나요?", "아직 자금계획에 잡히지 않은 것이라 어림입니다. 자금계획에 날짜가 잡히면 위 날짜별 표로 옮겨 갑니다.")] })));
   }
   if (m.planChanges?.length) parts.push(basis(4, "w-changes", `지난주 보고보다 바뀐 일정 ${cnt(m.planChanges.length)}건(전부)`, () =>
@@ -321,14 +321,14 @@ function weekCash(m: ReportModel, st: ViewState): string {
 
 function receivables(m: ReportModel, pre: string): string {
   const od = m.overdue;
-  const a = basis(0, `${pre}-ar`, `입금 예정일이 지난 매출채권 ${cnt(od.length)}건`, () => g(["거래처", "입금 예정일", "지난 날|n", "근거", "금액|n"], od.map((r) =>
+  const a = basis(0, `${pre}-ar`, `입금 예정일이 지난 외상매출금 ${cnt(od.length)}건`, () => g(["거래처", "입금 예정일", "지난 날|n", "근거", "금액|n"], od.map((r) =>
     `<tr${pick(r.id, esc(r.client), r.amount)}><td class="cl">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}<span class="sub">${esc(r.key ?? r.id)}</span></td><td class="nowrap">${dot(r.dueDate)}</td>${n(`${cnt(r.daysLate)}일`)}<td>${evCheck(m.evidence[`ar-${r.id}`], r.amount)}${evList(m, `ar-${r.id}`)}</td>${n(fig(`ar-${r.id}`, r.amount) + edMark(m, "ar", r.key, "amount", "drop"))}</tr>`),
     `<tr><th colspan="4">합계 ${cnt(od.length)}건</th>${n(fig("ar", sumOf(od)))}</tr>`) +
     remark("입금 예정일: 자금계획 입금 예정일, 없으면 그 거래처가 지금까지 입금해 온 평균 날수로 어림한 날. 근거 전표는 매출(외상) 전표, 일부 받은 것은 받은 만큼 뺀 줄."),
   () => {
     const old = od.reduce<(typeof od)[number] | undefined>((x, r) => (!x || r.daysLate > x.daysLate ? r : x), undefined);
     return { sum: `${cnt(od.length)}건 ${wonT(sumOf(od))}`,
-      say: od.length ? `입금 예정일이 지났는데 아직 들어오지 않은 매출채권은 <b>${cnt(od.length)}건, ${eokT(sumOf(od))}</b>입니다.${old ? ` 가장 오래된 건은 ${esc(old.client)} ${eokT(old.amount)}로 ${cnt(old.daysLate)}일 지났습니다.` : ""}` : "입금 예정일이 지난 매출채권은 없습니다.",
+      say: od.length ? `입금 예정일이 지났는데 아직 들어오지 않은 외상매출금은 <b>${cnt(od.length)}건, ${eokT(sumOf(od))}</b>입니다.${old ? ` 가장 오래된 건은 ${esc(old.client)} ${eokT(old.amount)}로 ${cnt(old.daysLate)}일 지났습니다.` : ""}` : "입금 예정일이 지난 외상매출금은 없습니다.",
       asks: [ask("입금 예정일은 어떻게 정했나요?", "자금계획의 입금 예정일입니다. 자금계획에 없으면 그 거래처가 지금까지 입금해 온 평균 날 수로 어림했습니다."),
         ask("근거는요?", "줄마다 「근거 전표」를 펼치면 매출(외상) 전표가 나옵니다. 일부 받은 건은 받은 만큼 뺀 금액입니다.")] };
   });
@@ -580,8 +580,8 @@ export interface MgmtDoc { html: string; rec: Recon[]; bases: Basis[] }
 
 /** 대표 보고 질문 한 줄 = 항목: 대표 보고 금액 | 근거 합계 | 일치. */
 const KEYS: Record<MgmtScreen, [string, string][]> = {
-  week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 연체 매출채권"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
-  month: [["inout", "1. 지난달 입금·출금"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 누계 이익"], ["sales", "2. 이달 매출"], ["ar", "3. 입금 예정일이 지난 매출채권"]],
+  week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 연체 외상매출금"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
+  month: [["inout", "1. 지난달 입금·출금"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 누계 이익"], ["sales", "2. 이달 매출"], ["ar", "3. 입금 예정일이 지난 외상매출금"]],
   year: [["profit-ytd", "1. 올해 이익"]],
   team: [],
 };
@@ -615,7 +615,7 @@ const expectedIn = (m: ReportModel, ms: MonthFlow[]) => { const want = new Set(m
 export function renderMgmtWeek(m: ReportModel, st: ViewState, ctx: MgmtCtx): MgmtDoc {
   const end = m.fourWeeks.weeks.at(-1)?.to ?? m.fourWeeks.payDate;
   return finish("week", m, ctx, { kind: "경영-주간", title: `${m.fourWeeks.weeks[0] ? `${weekLabel(m.fourWeeks.weeks[0].from)} ` : ""}주간 경영관리 보고(대표 보고 근거)`, period: `${dot(m.fourWeeks.weeks[0]?.from ?? m.asOf)} ~ ${dot(end)} (4주)`,
-    body: () => itm(1, `${day(m.fourWeeks.payDate)} 출금`, () => weekPay(m, st)) + itm(2, "향후 4주 자금", () => weekCash(m, st)) + itm(3, "매출채권", () => receivables(m, "w")) + itm(4, "이번 달 매출", () => salesBasis(m, 0, "w-sales")) });
+    body: () => itm(1, `${day(m.fourWeeks.payDate)} 출금`, () => weekPay(m, st)) + itm(2, "향후 4주 자금", () => weekCash(m, st)) + itm(3, "외상매출금", () => receivables(m, "w")) + itm(4, "이번 달 매출", () => salesBasis(m, 0, "w-sales")) });
 }
 
 export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
@@ -628,7 +628,7 @@ export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
           : monthsBasis(m, win, title, 3, "m-next", true)) +
         budgetBasis(m, 4, "m-budget", expectedIn(m, win), win.length ? `${month(win[0]!.month, y)}~${month(win.at(-1)!.month, y)}` : "앞으로 3개월")) +
       itm(2, "이익", () => profitBasis(m, 0, "m-pl", true) + salesBasis(m, 1, "m-sales") + teamBasis(m, 2, "m-team", true)) +
-      itm(3, "매출채권", () => receivables(m, "m")) });
+      itm(3, "외상매출금", () => receivables(m, "m")) });
 }
 
 export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
@@ -640,7 +640,7 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
       itm(2, "자금", () => yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, "y-rest", false) : "") + monthsBasis(m, m.nextYear, "내년(자금계획 건별)", 2, "y-next", true) +
         budgetBasis(m, 3, "y-budget", expectedIn(m, span), span.length ? `${month(span[0]!.month, y)}~${month(span.at(-1)!.month, y)}` : "앞으로")) +
       itm(3, "프로젝트 이익", () => projectsAll(m, shownProjects(m.projects), 0, "y-proj", `프로젝트 전체 ${cnt(shownProjects(m.projects).length)}개`) + profitGapBasis(m, 1, "y-gap")) +
-      itm(4, "매출채권(대표 보고 2항 다.)", () => receivables(m, "y")) });
+      itm(4, "외상매출금(대표 보고 2항 다.)", () => receivables(m, "y")) });
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {

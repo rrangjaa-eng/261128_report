@@ -1,7 +1,7 @@
 // 대표 보고에서 직접 고친 값(사용자 요청 2026-11-30: 인트라넷 원자료가 실제와 달라도 본인 확인표에서 다 고칠 수 없음).
 // 원자료와 본인 확인표는 그대로 두고, 고친 값을 따로 저장해 대표 보고 모델에만 덮어쓴다.
 // 줄은 이름이 아니라 코드 열쇠로 찾는다: 출금 = 자금계획 비고의 원 전표(거래처코드-YYYYMMDDNN), 지급 요청 = 인트라넷 요청 번호,
-// 프로젝트·계산서 = 프로젝트 코드, 매출채권 = 거래처코드 + 매출 전표 줄(또는 자금계획 원 전표).
+// 프로젝트·계산서 = 프로젝트 코드, 외상매출금 = 거래처코드 + 매출 전표 줄(또는 자금계획 원 전표).
 // 합계·잔액·판단은 고친 줄로 다시 계산된다(derive 가 모델에서 계산하므로). 합계 자체는 고치지 않는다.
 import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
 import { cnt } from "../calc/money";
@@ -27,7 +27,7 @@ export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
   req: { title: "금요일 출금(자금계획에 없던 요청)", fields: [
     { field: "project", label: "프로젝트", type: "project" }, { field: "what", label: "내용", type: "text" },
     { field: "amount", label: "금액", type: "won" }] },
-  ar: { title: "연체 매출채권", fields: [{ field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
+  ar: { title: "연체 외상매출금", fields: [{ field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
   inv: { title: "계산서 낼 것", fields: [
     { field: "date", label: "계산서 낼 날", type: "date" }, { field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
   proj: { title: "프로젝트", fields: [
