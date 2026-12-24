@@ -323,6 +323,17 @@ describe("taxPayments", () => {
       const other = parsePlan([{ date: "20270111", yn_inout: "지급", mn_fplan: "250" }]).items;
       expect(taxPayments(base, other, "20261224", "20270228").expected.map((e) => e.id)).toContain("tax:wht:202612:N1:accrued");
     });
+    // 거래처코드 없는 예수금 묶음(「원천세 등」)이 먼저 돌며 납부처 이름이 적힌 계획을 가져가, 정작 그 납부처 몫이 계획과 따로 또 나가던 것
+    it("납부처가 적힌 자금계획은 그 납부처 몫이다: 거래처코드 없는 묶음은 낼 것이 있든 없든 가져가지 않는다", () => {
+      const own = [T("20261231", "w", "81100", 300, 0), T("20261231", "w", "25400", 0, 300, "900")];
+      const linked = parsePlan([{ date: "20270111", yn_inout: "지급", cd_trade: "900", mn_fplan: "300", rmk_fplan: "예수금 - 0000000900-2026123101-[지급예정일:2027.01.11]-x" }]).items;
+      for (const more of [[], [T("20261220", "x", "25400", 0, 70)]]) {
+        const r = taxPayments([...own, ...more], linked, "20261224", "20270131");
+        expect(r.items.find((i) => i.id === "tax:wht:202612:900")).toMatchObject({ status: "inPlan", planId: "plan:0", amount: 300 });
+        expect(r.items.find((i) => i.id === "tax:wht:202612")).toMatchObject({ status: "unknown", planId: null });
+        expect(r.expected.map((e) => [e.id, e.amount])).toEqual(more.length ? [["tax:wht:202612:accrued", 70]] : []);
+      }
+    });
     it("달 말 날짜로 미리 넣은 「미지급비용으로 옮긴 전표」가 있으면 직전 달 어림 대신 그 달 금액(앞 달 몫과 섞지 않음)", () => {
       const early = [...month("202610", 100), ...pay("20261110", 200), ...month("202611", 120), ...month("202612", 150, "31")];
       const r = taxPayments(early, [], "20261208", "20270228");

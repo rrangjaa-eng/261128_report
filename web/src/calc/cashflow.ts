@@ -292,6 +292,9 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   const thisYearStart = `${asOf.slice(0, 4)}0101`;
   const prevBefore = prevLines.filter((l) => l.date < thisYearStart);   // 작년 분개장의 올해 1/1 앞 줄(부가세·납부 주기에 같이 씀)
   const vatLines = vatBookLines(lines, prevLines, asOf);
+  // 예수금 줄에 거래처코드가 있는 납부처의 자금계획은 그 납부처 몫이다. 거래처코드 없는 묶음(「원천세 등」)이 계정만 보고 먼저 가져가면 그 납부처 몫이 한 번 더 나간다.
+  const whtPayees = new Set(lines.filter((l) => inGroup(l.account, "withholding")).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+  const ofPayee = (p: PlanItem) => planTaxKind(links.get(p.id)!, vatLines) === "wht" && whtPayees.has(tradeKey(p.tradeCode));
   const settle = (it: Omit<TaxItem, "status" | "planId">, trade = "") => {
     let status: TaxItem["status"], planId: string | null = null, candidates: string[] | undefined;
     if (it.amount !== null && it.amount <= 0) status = "none";
@@ -301,7 +304,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       // 한 납부처(세무서)에 원천세(10일)와 부가세(25일)를 다 내므로, 원전표가 다른 세금이거나 원전표를 모르고 납부일이 7일 넘게 떨어진 줄은 이 세금이 아니다.
       const sameTax = (p: PlanItem) => { const k = planTaxKind(links.get(p.id)!, vatLines); return k ? k === it.kind : Math.abs(daysBetween(p.date, it.due)) <= 7; };
       const hit = (trade ? outs.find((p) => sameMonth(p, it.due) && tradeKey(p.tradeCode) === trade && sameTax(p)) : undefined)
-        ?? outs.find((p) => sameMonth(p, it.due) && planTaxKind(links.get(p.id)!, vatLines) === it.kind && (!trade || !tradeKey(p.tradeCode)));
+        ?? outs.find((p) => sameMonth(p, it.due) && planTaxKind(links.get(p.id)!, vatLines) === it.kind && (!trade || !tradeKey(p.tradeCode)) && !ofPayee(p));
       // 납부처를 아는 세금은 거래처코드 없는 자금계획 줄만 '이 세금일 수도 있는 줄'로 본다.
       const unlinked = outs.filter((p) => sameMonth(p, it.due) && !["하나", "여럿"].includes(links.get(p.id)!.status) && (!trade || !tradeKey(p.tradeCode)));
       if (hit) {
