@@ -86,7 +86,8 @@ describe("딸린 줄 숨김은 한 곳(pager.ts tailRows·markRow)만", () => {
       const css = fs.readFileSync(new URL(f, dir), "utf8");
       expect(css, f).not.toMatch(/(?:pg|ft)-off\s*\+/);
     }
-    for (const f of ["report/filterTable.ts", "secTabs.ts"]) {
+    const tsFiles = (d = ""): string[] => fs.readdirSync(new URL(`./${d}`, import.meta.url)).flatMap((n: string) => /\.test\.ts$/.test(n) ? [] : n.endsWith(".ts") ? [d + n] : n.includes(".") ? [] : tsFiles(`${d}${n}/`));
+    for (const f of tsFiles().filter((x) => x !== "pager.ts")) {
       const src = fs.readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
       expect(src, f).not.toMatch(/classList\.contains\("(?:ev-row|pay-form-row|ft-sub)"\)/);
       expect(src, f).not.toMatch(/hasAttribute\("data-ft-row"\)/);

@@ -26,6 +26,8 @@ const UNBILLED_LINE_OK: { file: string; text: string; why: string }[] = [
 const UNBILLED_RE = [/(quote|planRevenue)!?\s*-\s*[\w.?()]*(\brev\b|[rR]evenue)/, /[rR]evenue\)?\s*-\s*[\w.?]*(quote|planRevenue)\b/];
 const isComment = (l: string) => /^\s*(\/\/|\*|\/\*)/.test(l);
 const lineOk = (list: { file: string; text: string }[], f: string, l: string) => list.some((x) => x.file === f && x.text === l.trim());
+/** 예외 한 줄은 그 파일에 꼭 한 번만: 같은 줄을 한 번 더 붙여 넣은 사본도 잡는다(리뷰 2026-12-24). */
+const onceEach = (list: { file: string; text: string }[]) => list.flatMap((x) => { const n = fs.readFileSync(path.join(ROOT, x.file), "utf8").split("\n").filter((l) => l.trim() === x.text).length; return n === 1 ? [] : [`${x.file}: ${n}번 — ${x.text}`]; });
 const files: string[] = [];
 const walk = (d: string) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) {
   const p = `${d}/${e.name}`;
@@ -63,6 +65,7 @@ describe("계산 정의 한 곳", () => {
       if (!/\bcd_trade\b|\btradeKey\(/.test(src) || !src.split("\n").some((l) => l.trim() === x.text && /\bmn_amt\b/.test(l))) dead.push(`${x.file}: ${x.text}`);
     }
     expect(dead).toEqual([]);
+    expect([...onceEach(UNBILLED_LINE_OK), ...onceEach(OPENING_LINE_OK)]).toEqual([]);
   });
   it("CSV·글자 읽기는 upload/csv.ts, 업무일지 전표 열쇠는 worklog/ledger.ts ledgerVoucherId 한 곳(중복 계산 묶음 10)", () => {
     const hits: string[] = [];
