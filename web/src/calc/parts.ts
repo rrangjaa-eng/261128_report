@@ -4,6 +4,7 @@
 //       → 같은 줄은 조각마다 센 수 중 가장 큰 수만큼 남긴다. 늦게 받은 조각을 먼저 본다(번호가 같은데 내용이 바뀐 줄은 새 것).
 import { str } from "./str";
 import type { RawRow } from "./journal";
+import type { Captures } from "../localstore";
 import { normDate } from "./journal";
 import { parsePlan, type PlanItem } from "./cashflow";
 
@@ -70,4 +71,14 @@ export function planFromParts(parts: PartRows<RawRow>[]): { items: (PlanItem & {
   // 0원 줄은 들고 나는 돈이 없어 표에 '0'으로만 보인다 → 뺀다(수는 zero 로 알림).
   const items = r.rows.filter((x) => x.amount !== 0);
   return { items, unreadable, dropped: r.dropped, zero: r.rows.length - items.length };
+}
+
+/** 받은 자료의 자금계획 상세 → 계획 줄. 줄에는 일만 있고 계획월은 조각 열쇠에만 있어, 대표 보고·결산·세금이 모두 이 하나로 읽는다
+ *  (세금 납부 화면만 계획월 없이 읽어 한 줄도 못 보던 것, 2026-12-24). 입금·지급은 withPlanDirection 이 붙인 자료여야 한다. */
+export function planItems(c: Captures): ReturnType<typeof planFromParts> {
+  return planItemsOf((c.wehago_plan_detail?.parts ?? {}) as Record<string, { rows: RawRow[]; at?: string }>);
+}
+/** 자금계획 상세 조각들만 가진 곳(대량이체 파일)도 같은 길로 읽는다. */
+export function planItemsOf(parts: Record<string, { rows: RawRow[]; at?: string }>): ReturnType<typeof planFromParts> {
+  return planFromParts(Object.entries(parts).map(([key, p]) => ({ key, at: p.at ?? "", rows: p.rows })));
 }

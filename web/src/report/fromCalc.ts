@@ -13,7 +13,7 @@ import { withPlanDirection } from "../calc/plandir";
 import { runIntegrity } from "../calc/integrity";
 import { entryLag, renderEntryLag } from "../calc/entrylag";
 import { normalizeJournal, nowBookDate, normDate, projectCode, type JournalLine, type RawRow } from "../calc/journal";
-import { planMonthOf } from "../calc/parts";
+import { planItems, planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
@@ -69,7 +69,7 @@ import { teamRemain, teamYearEnd, type ReportOutlook } from "../calc/outlook";
 export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fromCalcTypes";
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
 
-import { str, iso, isoM, rid, rows, isCash, isDeposit, planItems, reportMonthOf, toExpected } from "./fromCalcUtil";
+import { str, iso, isoM, rid, rows, isCash, isDeposit, reportMonthOf, toExpected } from "./fromCalcUtil";
 import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
 import { accountList, buildCostTable } from "../costs/table";
 

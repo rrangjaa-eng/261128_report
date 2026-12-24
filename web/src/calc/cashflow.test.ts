@@ -182,6 +182,12 @@ describe("taxPayments", () => {
     const direct = [T("20270120", "d", "25500", 700, 0, "TAX"), T("20270120", "d", "10300", 0, 700)];
     expect(taxPayments([...base, ...direct], [], "20270120", "20270131").items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: 0, status: "none" });
   });
+  it("끝난 분기 부가세도 마지막 달이 아직 잠정이면 늦은 계산서로 바뀔 수 있다고 근거에 적음(금액은 그대로)", () => {
+    const ls = [line("20260905", "1", "25500", 0, 1_000_000), line("20261015", "2", "81100", 10, 0)];
+    const at = (asOf: string) => taxPayments(ls, [], asOf, "20261031").items.find((i) => i.id === "tax:vat:2026Q3")!;
+    expect(at("20261015")).toMatchObject({ amount: 1_000_000, status: "added" });
+    expect(at("20261015").how).toContain("9월 계산서가 더 들어오면 바뀜");
+  });
   it("1월: 작년 4분기 부가세는 작년 분개장(prevLines)으로 센다(올해 분개장엔 작년 줄이 없다)", () => {
     const prev = [line("20261015", "1", "25500", 0, 1_000_000), line("20261020", "2", "13500", 300_000, 0), line("20261231", "3", "81100", 0, 0)];
     const cur = [line("20270103", "5", "25400", 0, 10)];
@@ -297,6 +303,116 @@ describe("taxPayments", () => {
     expect(r.events).toEqual([]);
     expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: null, status: "unknown" });
     expect(r.items.find((i) => i.id === "tax:wht:202612")).toMatchObject({ amount: null, status: "unknown" });
+  });
+  // 2026-12-24 전수 조사 원인 2: 어림이 자금계획·미리 넣은 전표를 보지 않아 같은 출금을 두 번 세거나 옛 달로 어림하던 문제
+  describe("어림도 자금계획과 이미 넣은 전표를 본다", () => {
+    const T = (d: string, v: string, a: string, dr: number, cr: number, t = "") => ({ ...line(d, v, a, dr, cr), tradeCode: t, tradeName: t ? "공단" : "" });
+    const month = (m: string, emp: number, day = "30") => [
+      T(`${m}25`, `s${m}`, "25400", 0, emp, "N1"),
+      T(`${m}${day}`, `a${m}`, "25400", emp, 0, "N1"), T(`${m}${day}`, `a${m}`, "81700", emp, 0, "N1"), T(`${m}${day}`, `a${m}`, "26200", 0, emp * 2, "N1"),
+    ];
+    const pay = (d: string, amt: number) => [T(d, `p${d}`, "26200", amt, 0, "N1"), T(d, `p${d}`, "10300", 0, amt)];
+    const base = [...month("202610", 100), ...pay("20261110", 200), ...month("202611", 120), ...pay("20261210", 240)];
+    const plan = parsePlan([{ date: "20270111", yn_inout: "지급", cd_trade: "N1", mn_fplan: "250", rmk_fplan: "" }]).items;
+    it("금액을 어림하는 세금도 같은 달·같은 납부처 자금계획 지급이 있으면 이미 있음(어림을 더하지 않고 계획 금액을 씀)", () => {
+      const r = taxPayments(base, plan, "20261224", "20270228");
+      expect(r.items.find((i) => i.id === "tax:wht:202612:N1")).toMatchObject({ status: "inPlan", planId: "plan:0", amount: 250 });
+      expect(r.expected.map((e) => e.id)).not.toContain("tax:wht:202612:N1:accrued");
+      expect(r.expected.map((e) => e.id)).toContain("tax:wht:202701:N1:accrued");   // 계획에 없는 다음 달은 그대로 어림
+      // 못 이은 다른 지급 줄만 있으면 어림을 그대로 둔다(빼지 않음)
+      const other = parsePlan([{ date: "20270111", yn_inout: "지급", mn_fplan: "250" }]).items;
+      expect(taxPayments(base, other, "20261224", "20270228").expected.map((e) => e.id)).toContain("tax:wht:202612:N1:accrued");
+    });
+    // 거래처코드 없는 예수금 묶음(「원천세 등」)이 먼저 돌며 납부처 이름이 적힌 계획을 가져가, 정작 그 납부처 몫이 계획과 따로 또 나가던 것
+    it("납부처가 적힌 자금계획은 그 납부처 몫이다: 거래처코드 없는 묶음은 낼 것이 있든 없든 가져가지 않는다", () => {
+      const own = [T("20261231", "w", "81100", 300, 0), T("20261231", "w", "25400", 0, 300, "900")];
+      const linked = parsePlan([{ date: "20270111", yn_inout: "지급", cd_trade: "900", mn_fplan: "300", rmk_fplan: "예수금 - 0000000900-2026123101-[지급예정일:2027.01.11]-x" }]).items;
+      for (const more of [[], [T("20261220", "x", "25400", 0, 70)]]) {
+        const r = taxPayments([...own, ...more], linked, "20261224", "20270131");
+        expect(r.items.find((i) => i.id === "tax:wht:202612:900")).toMatchObject({ status: "inPlan", planId: "plan:0", amount: 300 });
+        expect(r.items.find((i) => i.id === "tax:wht:202612")).toMatchObject({ status: "unknown", planId: null });
+        expect(r.expected.map((e) => [e.id, e.amount])).toEqual(more.length ? [["tax:wht:202612:accrued", 70]] : []);
+      }
+    });
+    it("달 말 날짜로 미리 넣은 「미지급비용으로 옮긴 전표」가 있으면 직전 달 어림 대신 그 달 금액(앞 달 몫과 섞지 않음)", () => {
+      const early = [...month("202610", 100), ...pay("20261110", 200), ...month("202611", 120), ...month("202612", 150, "31")];
+      const r = taxPayments(early, [], "20261208", "20270228");
+      expect(r.items.find((i) => i.id === "tax:wht:202611:N1")).toMatchObject({ amount: 240, status: "added" });
+      expect(r.items.find((i) => i.id === "tax:wht:202612:N1")).toMatchObject({ amount: 300, status: "added", due: "20270111" });
+      expect(r.expected.find((e) => e.id === "tax:wht:202701:N1:accrued")).toMatchObject({ amount: 300 });   // 다음 달 어림도 가장 최근 달로
+    });
+    it("같은 납부처라도 다른 세금의 자금계획(납부일이 7일 넘게 떨어졌거나 원전표가 다른 세금)은 이 세금으로 보지 않는다", () => {
+      const vat = parsePlan([{ date: "20270125", yn_inout: "지급", cd_trade: "N1", mn_fplan: "9000", rmk_fplan: "" }]).items;
+      const r = taxPayments(base, vat, "20261224", "20270131");
+      expect(r.items.find((i) => i.id === "tax:wht:202612:N1")).toMatchObject({ planId: null });
+      expect(r.expected.find((e) => e.id === "tax:wht:202612:N1:accrued")).toMatchObject({ amount: 240 });
+    });
+    it("미리 넣은 「옮긴 전표」 몫을 기준일까지 이미 냈으면 다시 세지 않는다. 앞 달 몫을 늦게 낸 것이면 그대로 남긴다", () => {
+      const w = (ls: ReturnType<typeof T>[]) => taxPayments(ls, [], "20261224", "20270131").items.find((i) => i.id === "tax:wht:202612:N1");
+      const early = [...base, ...month("202612", 150, "18")];
+      expect(w(early)).toMatchObject({ amount: 300 });
+      expect(w([...early, ...pay("20261222", 300)])).toBeUndefined();
+      expect(w([...month("202610", 100), ...pay("20261110", 200), ...month("202611", 120), ...month("202612", 150, "18"), ...pay("20261222", 240)])).toMatchObject({ amount: 300 });
+      // 옮긴 전표의 날짜(12/31)보다 먼저 낸 것도 뺀다. 기준일 뒤 날짜로 미리 넣은 납부는 아직 안 낸 것이다.
+      const late = [...base, ...month("202612", 150, "31")];
+      expect(w([...late, ...pay("20261222", 300)])).toBeUndefined();
+      expect(w([...late, ...pay("20261222", 100)])).toMatchObject({ amount: 200 });
+      expect(w([...late, ...pay("20261230", 300)])).toMatchObject({ amount: 300 });
+    });
+    // 자동 검토(PR 350): 지난달 전표가 덜 들어왔는데 그 몫을 10일 전에 이미 냈으면 앞 달 금액으로 또 어림하지 않는다.
+    it("덜 들어온 달을 앞 달 실제로 어림할 때 그 뒤 이미 낸 금액을 뺀다(예수금·미지급비용 모두)", () => {
+      const W = (m: string, i: number) => [{ ...line(`${m}25`, `d${i}`, "25400", 0, 7), tradeCode: "T2" }, { ...line(`${m === "202608" ? "202609" : m === "202609" ? "202610" : "202611"}10`, `e${i}`, "25400", 7, 0), tradeCode: "T2" }];
+      const ls = [...W("202608", 1), ...W("202609", 2), ...W("202610", 3)], paid = (n: number) => ({ ...line("20261205", "p", "25400", n, 0), tradeCode: "T2" });
+      const w = (x: typeof ls) => taxPayments(x, [], "20261206", "20261231").items.find((i) => i.id === "tax:wht:202611:T2");
+      expect(w(ls)).toMatchObject({ estimate: 7 });
+      expect(w([...ls, paid(7)])).toBeUndefined();
+      expect(w([...ls, paid(3)])).toMatchObject({ estimate: 4 });
+      const via = [...month("202609", 100), ...pay("20261010", 200), ...month("202610", 100), ...pay("20261110", 200)];
+      const v = (x: typeof via) => taxPayments(x, [], "20261206", "20261231").items.find((i) => i.id === "tax:wht:202611:N1");
+      expect(v(via)).toMatchObject({ estimate: 200 });
+      expect(v([...via, ...pay("20261205", 200)])).toBeUndefined();
+      // 앞 달(10월) 몫을 늦게 낸 것이면 11월 몫은 그대로 남는다.
+      expect(v([...month("202609", 100), ...pay("20261010", 200), ...month("202610", 100), ...pay("20261205", 200)])).toMatchObject({ estimate: 200 });
+    });
+    it("처음 옮긴 전표가 뒤 달 날짜로 미리 들어와도 앞 달 몫의 납부 방식과 금액은 바뀌지 않는다", () => {
+      const own = [T("20261125", "s1", "25400", 0, 120, "N1")];
+      const r = taxPayments([...own, ...month("202612", 150, "31")], [], "20261208", "20270131");
+      expect(r.items.find((i) => i.id === "tax:wht:202611:N1")).toMatchObject({ amount: 120, viaAccrual: false });
+      expect(r.items.find((i) => i.id === "tax:wht:202612:N1")).toMatchObject({ amount: 300, viaAccrual: true });
+    });
+    it("쌓인 원천세·부가세는 그 기간 날짜로 이미 넣은 전표까지 센다", () => {
+      const r = taxPayments([...taxLines, line("20261228", "7", "25400", 0, 50_000), line("20261231", "8", "13500", 100_000, 0)], [], "20261215", "20270131");
+      expect(r.items.find((i) => i.id === "tax:wht:202612")).toMatchObject({ amount: null, accrued: 150_000 });
+      expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: null, accrued: 600_000 });
+    });
+    it("월초에 지난달 급여 전표가 아직 없으면(매달 있던 납부처) 0이 아니라 앞 달 실제로 어림", () => {
+      const W = (m: string, i: number, pays = true) => [...(pays ? [{ ...line(`${m}10`, `e${i}`, "25400", 7, 0), tradeCode: "T2" }] : []), { ...line(`${m}25`, `d${i}`, "25400", 0, 7), tradeCode: "T2" }];
+      const ls = [...W("202608", 1, false), ...W("202609", 2), ...W("202610", 3), { ...line("20261110", "e4", "25400", 7, 0), tradeCode: "T2" }];
+      const r = taxPayments(ls, [], "20261202", "20261231");
+      expect(r.items.find((i) => i.id === "tax:wht:202611:T2")).toMatchObject({ amount: null, estimate: 7, status: "unknown", due: "20261210" });
+      // 한두 줄만 먼저 들어온 달도 아직 덜 들어온 달이다(앞 석 달 평균의 절반 미만)
+      expect(taxPayments([...ls, { ...line("20261130", "d9", "25400", 0, 1), tradeCode: "T2" }], [], "20261202", "20261231").items.find((i) => i.id === "tax:wht:202611:T2")).toMatchObject({ amount: null, estimate: 7 });
+      // 석 달 이어서 쌓이지 않던 납부처는 어림하지 않는다
+      expect(taxPayments(ls.filter((l) => l.date !== "20260925"), [], "20261202", "20261231").items.find((i) => i.id === "tax:wht:202611:T2")).toBeUndefined();
+    });
+  });
+  it("반기 납부처도 월초에 마지막 달 전표가 아직 없으면 그 달 몫을 앞 달 실제로 더해 어림한다", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });
+    const prev = [W("20260110", "a", 60, 0), W("20260710", "b", 60, 0), ...["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 10))];
+    const at = (p: typeof prev, amt: number) => taxPayments([line("20270103", "z", "81100", 1, 0)], [], "20270103", "20270131", [], [{ cd_acctit: "25400", mn_amt: amt, cd_trade: "T1" }], p).items.find((i) => i.id === "tax:wht:202612:T1");
+    expect(at(prev, 50)).toMatchObject({ amount: null, estimate: 60, cycle: "semiannual" });
+    expect(at([...prev, W("20261225", "c12", 0, 10)], 60)).toMatchObject({ amount: 60 });   // 12월 전표가 다 있으면 잔액 그대로
+  });
+  it("반기 납부처: 뒤 날짜로 미리 넣은 납부 전표는 아직 나가지 않은 금액이라 쌓인 잔액에서 빼지 않는다", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });
+    const ls = [W("20260110", "a", 60, 0), ...["01", "02", "03"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 100))];
+    const at = (more: typeof ls) => {
+      const r = taxPayments([...ls, ...more], [], "20260615", "20260731", [], [{ cd_acctit: "25400", mn_amt: 60, cd_trade: "T1" }]);
+      return r.items.find((i) => i.id === "tax:wht:202606:T1");
+    };
+    expect(at([])).toMatchObject({ accrued: 300, cycle: "semiannual" });
+    expect(at([W("20260630", "p", 300, 0), line("20260630", "p", "10300", 0, 300)])).toMatchObject({ accrued: 300 });
+    expect(at([W("20260630", "m", 0, 20)])).toMatchObject({ accrued: 320 });   // 뒤 날짜로 미리 넣은 쌓인 몫은 센다
   });
   it("환급(음수)·증가 없음은 납부 없음", () => {
     const r = taxPayments([line("20261015", "1", "13500", 50, 0)], [], "20261231", "20270131");
