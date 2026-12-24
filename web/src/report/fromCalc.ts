@@ -276,7 +276,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 지급요청일 없는 요청의 예상 지급일: 장부에서 이어진 요청(프로젝트 코드 + 금액)이 등록 뒤 실제로 나가기까지 걸린 날(파트너별 중앙값).
   const paidLines = reuse("paidLines", () => [...(prev.lines ?? []), ...lines.filter((l) => l.date <= asOf)]);
   // 그 줄 첫날 앞 거래처별 미지급(작년 줄이 있으면 작년 초). 모르면 null.
-  const liabStart = reuse("liabStart", () => liabStartOf(book.openingRows, prev.lines));
+  const liabStart = reuse("liabStart", () => liabStartOf(book.openingRows, prev.lines, inp.prevOpening));
   const timing = reuse("timing", () => requestPayTiming(res.matched, paidLines, liabStart));
   const eventOf = new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!]));   // 프로젝트 코드 → 행사일(끝나는 날): 요청 등록 시점
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).

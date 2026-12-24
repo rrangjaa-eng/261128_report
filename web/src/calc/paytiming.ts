@@ -7,25 +7,32 @@ import { inAny, inGroup, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey, voucherKey, addVoucherLine, paidOriginDate } from "./keys";
 import { daysBetween, lineId, median } from "./util";
-import { openingTradeBalances } from "./openingtrade";
+import { openingTradeBalances, tradeStartCovers, tradeStartRows, type TradeStart } from "./openingtrade";
 
 export interface PayTiming { byPartner: Map<string, { days: number; count: number }>; company: { days: number; count: number } | null }
 export interface MatchedRequest { payId: string; partner: string; reg: string | null; line: JournalLine }
 
-const isLiab = (l: JournalLine) => inAny(l.account, PAYABLES);
+const isLiabAcct = (code: string) => inAny(code, PAYABLES);
+const isLiab = (l: JournalLine) => isLiabAcct(l.account);
 
 /** 거래처별 시작 잔액(외상매입금·미지급금·미지급비용, 대변 쪽 양수): 줄 첫날 앞에 이미 있던 몫. 초기이월에서. */
 export type LiabStart = ReadonlyMap<string, number>;
-/** openingRows: 올해 초기이월, prevLines: 작년 분개장(있으면 줄이 작년 초부터라, 작년 증감을 빼서 작년 초 잔액으로 거꾸로 구한다).
- *  초기이월이 없거나(아직 이월 전 포함) 거래처를 모르는 미지급이 섞여 있으면 null(모름). */
-export function liabStartOf(openingRows: RawRow[] | null, prevLines: readonly JournalLine[] | null = null): Map<string, number> | null {
-  if (!openingRows) return null;
-  const op = openingTradeBalances(openingRows, (code) => inAny(code, PAYABLES));
-  if (Math.abs(op.unknown) > 0.5) return null;
-  const out = new Map([...op.byTrade].map(([t, x]) => [t, -x.bal + 0]));
-  for (const l of prevLines ?? []) { const t = tradeKey(l.tradeCode); if (t && isLiab(l)) out.set(t, (out.get(t) ?? 0) - l.credit + l.debit); }
-  if (!op.byTrade.size && [...out.values()].some((v) => Math.abs(v) > 0.5)) return null;   // 작년 미지급이 남았는데 올해 초기이월이 0원뿐 = 아직 이월 전
-  return out;
+/** 초기이월 줄의 거래처별 미지급. 거래처를 모르는 몫이 섞여 있으면 null(모름). */
+function openingLiab(rows: RawRow[]): Map<string, number> | null {
+  const op = openingTradeBalances(rows, isLiabAcct);
+  return Math.abs(op.unknown) > 0.5 ? null : new Map([...op.byTrade].map(([t, x]) => [t, -x.bal + 0]));
+}
+/** openingRows: 올해 초기이월, prevLines: 작년 분개장(있으면 줄이 작년 초부터라 작년 초 잔액을 구한다), prevOpening: 작년 초기이월.
+ *  작년 초 잔액 = 올해 초기이월 − 작년 증감. 그렇게 못 구하면(올해 초기이월이 없거나 아직 이월 전, 거래처를 모르는 몫이 있음) 거래처별로 다 나뉜 작년 초기이월. 둘 다 안 되면 null(모름). */
+export function liabStartOf(openingRows: RawRow[] | null, prevLines: readonly JournalLine[] | null = null, prevOpening: { rows: RawRow[]; byTrade: TradeStart } | null = null): Map<string, number> | null {
+  const now = openingRows && openingLiab(openingRows);
+  if (!prevLines) return now;
+  if (now) {
+    const out = new Map(now);
+    for (const l of prevLines) { const t = tradeKey(l.tradeCode); if (t && isLiab(l)) out.set(t, (out.get(t) ?? 0) - l.credit + l.debit); }
+    if (now.size || [...out.values()].every((v) => Math.abs(v) <= 0.5)) return out;   // 작년 미지급이 남았는데 올해 초기이월이 0원뿐 = 아직 이월 전
+  }
+  return prevOpening?.byTrade.size && tradeStartCovers(prevOpening.rows, prevOpening.byTrade, isLiabAcct) ? openingLiab(tradeStartRows(prevOpening.byTrade)) : null;
 }
 
 /** 세운 줄이면 date = 마지막으로 낸 날(아직이면 ""), 지급이면 date = 낸 날(취소·언제 냈는지 모르면 ""). */
@@ -34,7 +41,7 @@ const EPS = 1e-6;
 const sum = (xs: readonly { left: number }[]) => xs.reduce((a, x) => a + x.left, 0);
 /**
  * 거래처 하나의 세운 미지급(대변) ↔ 지급(차변) 짝. 확실한 것부터:
- * ① 지급 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄(다른 지급이 먼저 지우지 않게 맨 먼저). 나머지는 하루씩
+ * ① 지급 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄(다른 지급이 먼저 지우지 않게 맨 먼저. 그런 줄이 가리키는 지급보다 많으면 어느 것인지 몰라 뺀다). 나머지는 하루씩
  * ② 취소(음수 대변)는 같은 금액의 세운 줄을 없애고, 되돌린 지급(음수 차변)은 다시 낼 것으로 본다
  * ③ 그날 세운 합계 = 그날 지급 합계면 그날 것(더 오래된 같은 금액 줄이 있으면 아님) ④ 나머지는 먼저 생긴 것부터.
  * 지급이 세운 전표보다 먼저 들어왔으면(장부가 늦게 세움) 남겨 두었다가 뒤에 세운 줄을 지운다. 버리면 그 줄이 끝까지 남아 뒤 건이 모두 밀린다.
@@ -55,13 +62,16 @@ function settleTrade(ls: readonly JournalLine[], start: number | null, paidOn: M
       if (q.left <= EPS) settle(q);
     }
   };
-  const done = new Set<JournalLine>(), owedOn = new Map<string, JournalLine[]>();
-  const owedKey = (date: string, amt: number) => `${date}|${Math.round(amt * 100)}`;
-  for (const l of ls) if (l.credit > 0) { const k = owedKey(l.date, l.credit); (owedOn.get(k) ?? owedOn.set(k, []).get(k)!).push(l); }
-  for (const p of ls) {
-    const from = p.debit > 0 && paidOriginDate(p.remark);
-    const q = from && owedOn.get(owedKey(from, p.debit))?.shift();
-    if (q) { done.add(p).add(q); paidOn.set(lineId(q), p.date); }
+  const done = new Set<JournalLine>(), byOrigin = new Map<string, { owed: JournalLine[]; pays: JournalLine[] }>();
+  for (const l of ls) {
+    const from = l.credit > 0 ? l.date : l.debit > 0 ? paidOriginDate(l.remark) : "", amt = l.credit > 0 ? l.credit : l.debit;
+    if (!from) continue;
+    const k = `${from}|${Math.round(amt * 100)}`, g = byOrigin.get(k) ?? byOrigin.set(k, { owed: [], pays: [] }).get(k)!;
+    (l.credit > 0 ? g.owed : g.pays).push(l);
+  }
+  for (const { owed, pays } of byOrigin.values()) {
+    if (pays.length < owed.length) continue;   // 가리키는 지급이 모자라면 어느 전표를 낸 것인지 모른다: 날짜순 짝짓기에 맡긴다
+    owed.forEach((q, i) => { const p = pays[i]!; done.add(p).add(q); paidOn.set(lineId(q), p.date); });
   }
   const byDay = new Map<string, JournalLine[]>();
   for (const l of ls) if (!done.has(l)) (byDay.get(l.date) ?? byDay.set(l.date, []).get(l.date)!).push(l);

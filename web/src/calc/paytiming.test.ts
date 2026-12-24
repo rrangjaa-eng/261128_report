@@ -66,6 +66,16 @@ describe("세운 전표 ↔ 지급 짝: 안 지워진 옛 미지급이 뒤 건�
   it("나중 지급이 적요로 가리키는 전표는 그 앞의 다른 지급이 먼저 지우지 않는다", () => {
     expect(days([T("20260301", "1", "26200", 0, 90, "X1"), cost, owed, pay("20260603", "2", 160), pay("20260611", "3", 70, "지급 - 00000000012026060103-[지급예정일:2026.06.11]")])).toBe(10);
   });
+  it("적요의 날짜·금액에 맞는 전표가 둘이면 어느 것인지 몰라 미리 짝짓지 않고 날짜순으로 지운다", () => {
+    const twin = T("20260601", "10", "26200", 0, 70, "X1");   // cost 와 같은 날·같은 금액의 다른 전표
+    const ref = "지급 - 00000000012026060104-[지급예정일:2026.06.20]";
+    expect(days([cost, owed, twin, pay("20260602", "2", 70), pay("20260620", "3", 70, ref)])).toBe(1);
+  });
+  it("그 전표들을 가리키는 지급이 전표 수만큼 있으면 그 지급들로 다 지운다(더 오래된 미지급이 남아 있어도)", () => {
+    const twin = T("20260601", "10", "26200", 0, 70, "X1");
+    const ref = "지급 - 00000000012026060103-[지급예정일:2026.06.11]";
+    expect(days([T("20260301", "1", "26200", 0, 90, "X1"), cost, owed, twin, pay("20260611", "3", 70, ref), pay("20260611", "4", 70, ref)])).toBe(10);
+  });
   it("같은 날 세운 합계와 지급 합계가 꼭 같으면 그날 세워 그날 낸 것이다(더 오래된 미지급이 남아 있어도)", () => {
     expect(days([T("20260301", "1", "26200", 0, 90, "X1"), cost, owed, pay("20260601", "3", 40), pay("20260601", "4", 30), pay("20260901", "5", 90)])).toBe(0);
   });
@@ -102,5 +112,14 @@ describe("liabStartOf: 작년 줄이 있으면 작년 초 잔액 = 올해 초기
   it("작년 미지급이 남았는데 올해 초기이월이 0원뿐이면(위하고 이월 전) 모름(null)", () => {
     expect(liabStartOf([open(0, "")], prev)).toBeNull();
     expect(liabStartOf([open(0, "")], [...prev, T("20251231", "9", "26200", 180, 0, "X1")])).toEqual(new Map([["X1", 0]]));
+  });
+  it("올해 초기이월로 못 구하면 작년 초기이월을 쓴다(거래처별로 다 나뉜 때만)", () => {
+    const byTrade = new Map([["26200", new Map([["X1", { code: "X1", name: "", v: -100 }]])]]);
+    const rows = [{ cd_acctit: "26200", mn_amt: 100 }];
+    expect(liabStartOf(null, prev, { rows, byTrade })).toEqual(new Map([["X1", 100]]));
+    expect(liabStartOf([open(180), open(50, "")], prev, { rows, byTrade })).toEqual(new Map([["X1", 100]]));
+    expect(liabStartOf(null, prev, { rows: [...rows, { cd_acctit: "25300", mn_amt: 5 }], byTrade })).toBeNull();   // 거래처별로 안 나뉜 미지급이 있음
+    expect(liabStartOf(null, prev, { rows: [], byTrade: new Map() })).toBeNull();   // 작년 초기이월을 못 받음
+    expect(liabStartOf(null, null, { rows, byTrade })).toBeNull();   // 작년 분개장이 없으면 줄은 올해부터라 작년 초 잔액은 쓰지 못한다
   });
 });
