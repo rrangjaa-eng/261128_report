@@ -44,21 +44,11 @@ describe("payableEvidence: 자금계획에 없는 몫이 어느 전표인지", (
     expect(e.gapLines.lines).toEqual([]);
   });
 
-  it("세운 전표보다 먼저 들어온 지급도 뒤에 세운 같은 금액 전표를 지운다(작년 분개장이 있을 때)", () => {
-    const early = [L("20260110", "1", 70, 0), L("20260131", "2", 0, 70), L("20260601", "3", 0, 70)];
-    const e = payableEvidence({ lines: early, prevLines: [], opening: 0, plan: [] });
-    expect(e.gapLines).toMatchObject({ status: "one", lines: [{ voucher: "3" }] });
-  });
-
-  it("작년 초부터 있던 미지급이 있으면 먼저 들어온 지급은 그것을 낸 것이라 뒤 전표를 지우지 않는다", () => {
-    const e = payableEvidence({ lines: [L("20260110", "1", 100, 0), L("20260210", "2", 0, 100)], prevLines: [], opening: 100, plan: [] });
-    expect(e.gapLines).toMatchObject({ status: "one", lines: [{ voucher: "2" }] });
-  });
-
-  it("앞 전표를 나눠 낸 지급은 먼저 들어온 지급이 아니라 뒤에 세운 같은 금액 전표를 지우지 않는다", () => {
-    const ls = [L("20260110", "1", 0, 100), L("20260120", "2", 40, 0), L("20260125", "3", 60, 0), L("20260210", "4", 0, 40), L("20260211", "5", 0, 60)];
-    const e = payableEvidence({ lines: ls, prevLines: [], opening: 0, plan: [] });
-    expect(e.gapLines.status).toBe("many");
-    expect(e.gapLines.lines.map((l) => l.voucher)).toEqual(["1", "4", "5"]);
+  it("세운 전표보다 먼저 들어온 지급은 어느 전표를 낸 것인지 정할 수 없어 뒤 전표를 지우지 않고 후보로 둔다", () => {
+    const see = (lines: JournalLine[], opening: number) => { const g = payableEvidence({ lines, prevLines: [], opening, plan: [] }).gapLines; return [g.status, ...g.lines.map((l) => l.voucher)]; };
+    expect(see([L("20260110", "1", 70, 0), L("20260131", "2", 0, 70), L("20260601", "3", 0, 70)], 0)).toEqual(["many", "2", "3"]);   // 먼저 낸 것
+    expect(see([L("20260110", "1", 100, 0), L("20260210", "2", 0, 100)], 100)).toEqual(["one", "2"]);   // 옛 미지급을 낸 것
+    expect(see([L("20260110", "1", 100, 0), L("20260110", "2", 100, 0), L("20260210", "3", 0, 100), L("20260211", "4", 0, 100)], 100)).toEqual(["many", "3", "4"]);
+    expect(see([L("20260110", "1", 0, 100), L("20260120", "2", 40, 0), L("20260125", "3", 60, 0), L("20260210", "4", 0, 40), L("20260211", "5", 0, 60)], 0)).toEqual(["many", "1", "4", "5"]);   // 나눠 낸 것
   });
 });

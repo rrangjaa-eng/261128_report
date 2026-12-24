@@ -98,18 +98,15 @@ export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalL
   // 원전표 후보가 여럿(같은 날·같은 금액)이면 아직 안 지운 앞 줄 하나를 자금계획 몫으로 본다.
   for (const p of inp.plan) { const x = p.linked.find((l) => open.has(l)); if (x) open.delete(x); }
   for (const n of all.filter((l) => l.credit < 0)) { const x = [...open].find((l) => l.credit === -n.credit && l.date <= n.date); if (x) open.delete(x); }
-  const debits = all.filter((l) => l.debit > 0), early: JournalLine[] = [];
-  // 출금 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄 먼저.
+  const debits = all.filter((l) => l.debit > 0);
+  // 출금 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄 먼저. 세운 전표보다 먼저 들어온 출금은 어느 전표를 낸 것인지
+  // 정할 수 없어(옛 미지급·나눠 낸 것일 수 있음) 뒤 전표를 지우지 않고 후보로 둔다.
   for (const d of debits) {
     const key = paidOriginDate(d.remark);
     const byKey = key ? [...open].find((l) => l.date === key && l.credit === d.debit) : undefined;
     const x = byKey ?? [...open].find((l) => l.credit === d.debit && l.date <= d.date);
-    if (x) open.delete(x); else early.push(d);
+    if (x) open.delete(x);
   }
-  // 세운 전표보다 먼저 들어온 지급은 뒤에 세운 같은 금액 줄을 지운다(paytiming.ts settleTrade 와 같은 규칙). 그날 미지급 잔액(지금 잔액에서 거꾸로 셈, 작년 초 잔액까지 든 값)이
-  // 그 지급만큼 마이너스일 때만: 아니면 옛 미지급이나 앞 전표를 나눠 낸 것이다. 작년 분개장이 없으면 하지 않는다.
-  const balanceOn = (date: string) => balance - all.reduce((s, l) => (l.date > date ? s + l.credit - l.debit : s), 0);
-  if (inp.prevLines) for (const d of early) if (balanceOn(d.date) < 0.5 - d.debit) { const x = [...open].find((l) => l.credit === d.debit); if (x) open.delete(x); }
   const cands = [...open];
   if (split.gap < 0.5 || !inp.prevLines && !cands.length) return { split, planRows, gapLines: { status: "none", lines: cands } };
   const got = pickSum(cands, split.gap);
