@@ -19,7 +19,7 @@ export function remainHow(m: ClosingModel): string {
   const none = r.noIntranet ? " 인트라넷 프로젝트 자료가 없어 남은 매출·원가는 넣지 않았습니다(판관비만)." : "";
   const upto = r.to > m.asOf ? `${day(r.to)} 날짜 전표까지` : `${day(r.to)}까지`;
   if (r.open) return `연말 추정 = 지금까지 장부(${upto}) + 아직 장부에 없는 남은 몫 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.${none}`;
-  return `연말 추정 = 지금까지 장부(${upto}) + 아직 장부에 없는 남은 몫 예상입니다. 남은 판관비는 장부가 다 들어온 마지막 달(${r.sgaMonth}월) 실제에서 그 뒤 달마다 이미 넣은 것을 뺀 값입니다.${none}`;
+  return `연말 추정 = 지금까지 장부(${upto}) + 아직 장부에 없는 남은 몫 예상입니다. 남은 판관비는 장부가 다 들어온 마지막 달(${r.sgaFrom && +r.sgaFrom.slice(0, 4) < m.st.year ? `${r.sgaFrom.slice(0, 4)}년 ` : ""}${r.sgaMonth}월) 실제에서 그 뒤 달마다 이미 넣은 것을 뺀 값입니다.${none}`;
 }
 
 const WORDS: [string, string][] = [

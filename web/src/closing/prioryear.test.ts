@@ -113,3 +113,26 @@ it("기한이 지난 전년도 법인세는 직접 확인하거나 전표가 있
   const stale = setTaxConfirmation({}, { ...due, amount: due.amount - 1 }, true);
   expect(get(stale).schedule.find(x => x.id === due.id)!.paid).toBe(false);
 });
+
+// 리뷰(2026-12-24): 장부를 받은 날 뒤 날짜로 미리 넣은 납부 전표는, 그 날짜가 지나도 다시 받기 전에는 낸 것도 기한이 지난 것도 아니다(예상 출금에 남음).
+describe("법인세 납부 판정은 장부를 받은 날까지", () => {
+  const got = (c: Captures, at: string): Captures => ({ ...c, wehago_journal: { label: "분개장", parts: { a: { ...c.wehago_journal!.parts.a!, at } } } });
+  it("작년 법인세: 3/20 에 받은 장부에 3/31 납부를 미리 넣었으면 4/1 에 열어도 낼 것으로", () => {
+    const pre = [...cur2027, j("20270331", "9", "26100", "미지급세금", 30_000_000, 0), j("20270331", "9", "10300", "보통예금", 0, 30_000_000)];
+    const full = buildClosing(jan(cur2027), {}, "20270320")!.schedule.find((x) => x.id === "tax:corp:final:2026")!;
+    const x = buildClosing(got(jan(pre), "2027-03-20T01:00:00Z"), {}, "20270401")!.schedule.find((d) => d.id === full.id)!;
+    expect([x.paid, x.overdue, x.amount]).toEqual([false, undefined, full.amount]);
+    // 4/1 에 다시 받으면 낸 만큼 뺀다.
+    expect(buildClosing(got(jan(pre), "2027-04-01T01:00:00Z"), {}, "20270401")!.schedule.find((d) => d.id === full.id)!.amount).toBe(full.amount - 30_000_000);
+  });
+  it("중간예납: 8/20 에 받은 장부에 8/31 납부를 미리 넣었으면 9/1 에 열어도 낼 것으로, 2027~2030", () => {
+    for (const y of [2027, 2028, 2029, 2030]) {
+      const c: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [j(`${y}0105`, "1", "81300", "접대비", 1_000_000, 0), j(`${y}0105`, "1", "10300", "보통예금", 0, 1_000_000),
+        j(`${y}0831`, "9", "13600", "선납세금", 5_000_000, 0), j(`${y}0831`, "9", "10300", "보통예금", 0, 5_000_000)] as never[] } } } };
+      const at = (d: string) => buildClosing(got(c, d), {}, `${y}0901`)!.schedule.find((x) => x.id === `tax:corp:interim:${y}`)!;
+      const x = at(`${y}-08-20T01:00:00Z`);
+      expect([x.paid, x.overdue, x.amount], `${y}`).toEqual([false, undefined, 5_000_000]);
+      expect(at(`${y}-09-01T01:00:00Z`).paid, `${y}`).toBe(true);
+    }
+  });
+});

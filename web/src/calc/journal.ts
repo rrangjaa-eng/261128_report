@@ -1,6 +1,7 @@
 // 분개장 원문 줄(위하고 키) → 계산용 줄. 중복은 하나로, 못 읽는 줄은 버리지 않고 따로 모은다.
 import { str } from "./str";
 import { readPair, isBlank, parseAmount } from "./money";
+import { seoulYmd } from "./util";
 
 export interface JournalLine {
   date: string;          // YYYYMMDD (da_date)
@@ -110,6 +111,9 @@ function normalizeJournalOnce(rawRows: RawRow[]): JournalResult {
   }
   return { lines, duplicates, unreadable };
 }
+
+/** 받은 때(ISO) → 서울 날짜 YYYYMMDD. 읽을 수 없으면 null(받은 날을 모름 → 자르지 않음). */
+export const receivedDay = (at: string | null | undefined): string | null => (at && !Number.isNaN(Date.parse(at)) ? seoulYmd(at) : null);
 
 /**
  * 자료를 받은 날(YYYYMMDD, 모르면 null)과 오늘 중 앞선 날 = 그 자료로 알 수 있는 마지막 날.

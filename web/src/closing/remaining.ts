@@ -2,7 +2,7 @@
 // 확정 = 장부에 넣은 그해 전표 전부(to, calc/statement bookedTo). 거기에 아직 없는 몫만 예상해 더한다 — 진행 중인 달에 낸 계산서를 「안 낸 매출」로 두 번 보거나 빠뜨리지 않는다.
 //   매출 = 인트라넷 견적(견적금액, 없으면 사전견적) − 그 프로젝트의 장부 매출. 프로젝트 코드로만 잇는다.
 //   원가 = 그 프로젝트의 장부에 아직 없는 지급 요청(부가세 포함 원문 ÷ 1.1). 「실행가」를 고르면 남은 실행가(실행가 − 장부 원가 − 요청)도 더한다.
-//   판관비 = 장부가 다 들어온 마지막 달 다음 달부터 12월까지 달마다 (그 마지막 달의 장부 판관비 − 그 달에 이미 넣은 판관비), 넘게 썼으면 0. 감가상각비는 뺌(한 해 금액을 따로 넣으므로). 
+//   판관비 = 장부가 다 들어온 마지막 달 다음 달부터 12월까지 달마다 (그 마지막 달의 장부 판관비 − 그 달에 이미 넣은 판관비), 넘게 썼으면 0. 감가상각비는 뺌(한 해 금액을 따로 넣으므로).
 //     이번 달과 지난달은 급여·카드 전표가 덜 들어와 이익이 부풀므로(사용자 2026-11-30) 다 들어온 달 수준까지 채워 본다.
 //   영업외 손익은 예상하지 않는다(장부 그대로).
 // 넣는 프로젝트: 견적과 행사일이 있고, 끝나지 않았고(관리팀·대표 승인 전), 행사일이 그해 안이며 끝난 달 말일의 180일 전 이후이고, 남은 매출이나 남은 원가가 100,000원 넘는 것.
@@ -113,8 +113,8 @@ export function remainingForecast(i: {
   let weight = new Map<string, number>();
   let sgaMonthly: number, sga: number, sgaFrom: string | null, sgaMonth = bm, sgaMonths = 12, sgaSoFar: number;
   if (!open) {
-    // 근거 달 = 장부가 다 들어온 마지막 달. 지난달 비용은 이번 달 말까지 들어오므로(잠정 달) 월초에 지난달을 근거로 삼으면 남은 몫이 작게 잡힌다(2026-12-24).
-    const full = addMonths(provisionalFrom(i.asOf ?? i.basis).slice(0, 6), -1), src = full < `${i.year}01` ? i.prevLines ?? [] : i.lines;
+    // 근거 달 = 장부가 다 들어온 마지막 달. 지난달 비용은 이번 달 말까지 들어오므로(잠정 달) 월초에 지난달을 근거로 삼으면 남은 몫이 작게 잡힌다(2026-12-24). 작년 12월보다 앞으로는 가지 않는다(1월과 같은 근거).
+    const last = addMonths(provisionalFrom(i.asOf ?? i.basis).slice(0, 6), -1), full = last < `${i.year - 1}12` ? `${i.year - 1}12` : last, src = full < `${i.year}01` ? i.prevLines ?? [] : i.lines;
     const mm = src.some((l) => l.date.startsWith(full)) ? full : i.basis.slice(0, 6), base = sgaByCode(mm === full ? src : i.lines, `${mm}01`, `${mm}31`);
     const first = mm < `${i.year}01` ? 1 : +mm.slice(4, 6) + 1;
     sgaMonthly = total(base); sgaFrom = mm; sgaMonth = +mm.slice(4, 6); sgaMonths = 13 - first; sga = 0; sgaSoFar = 0;

@@ -1,10 +1,10 @@
 // 모은 자료(확장 getAll + 올린 자료) → 점검에 쓸 원문 줄. 계산은 하지 않고 고르기만 한다.
 // 자료 이름·조각 열쇠·info 는 확장 0.4.0(extension/src/lib.js captureKey, auto-lib.js screenInfo)을 따른다.
-import { addDays, seoulDayOf, seoulYmd } from "./util";
+import { addDays, seoulDayOf } from "./util";
 import type { Captures } from "../localstore";
 import { dataParts, receivedAt, type Part } from "../profile";
 import type { RawRow } from "./journal";
-import { normDate, yearEndMark } from "./journal";
+import { normDate, receivedDay, yearEndMark } from "./journal";
 import { dedupeAcrossParts, planRowKey, rowKey } from "./parts";
 import { yearListRows } from "./yearLists";
 import { withPlanDirection } from "./plandir";
@@ -62,11 +62,9 @@ export interface CheckInputs {
   payQuoConflicts?: QuoConflict[];
 }
 
-/** 받은 때(ISO) → 서울 날짜 YYYYMMDD. 읽을 수 없으면 null(받은 날을 모름 → 자르지 않음). */
-const dayOf = (at: string | undefined): string | null => (at && !Number.isNaN(Date.parse(at)) ? seoulYmd(at) : null);
 /** 장부를 받은 날. 한 해를 다 받은 표시(journal.ts yearEndMark)가 있으면 그해가 끝난 뒤 받은 것으로 본다(다음 해 1월 1일). */
-function bookDayOf(c: Captures, lastAt: string): string | null {
-  const day = dayOf(lastAt), full = dataParts(c.wehago_journal).map(([, p]) => yearEndMark(p.info)).filter((d): d is string => !!d).sort().at(-1);
+function bookDayOf(c: Captures, day: string | null): string | null {
+  const full = dataParts(c.wehago_journal).map(([, p]) => yearEndMark(p.info)).filter((d): d is string => !!d).sort().at(-1);
   return day && full && day <= full ? addDays(full, 1) : day;
 }
 const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
@@ -155,7 +153,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
       const a = x.asOf ?? "", b = m.asOf ?? "";
       return a > b || (a === b && x.p.at > m.p.at) ? x : m;
     });
-    trial = { part: best.k, rows: best.p.rows, asOf: best.asOf, asOfFrom: best.asOf ? String(best.p.info?.기준일근거 ?? "") : "", day: dayOf(best.p.at) };
+    trial = { part: best.k, rows: best.p.rows, asOf: best.asOf, asOfFrom: best.asOf ? String(best.p.info?.기준일근거 ?? "") : "", day: receivedDay(best.p.at) };
   }
 
   const counts = COUNTED.filter((s) => c[s]).map((source) => {
@@ -194,7 +192,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   const quo = sameQuoRows(payRaw.map(paymentRow));
   const pay = fixPaymentDates(quo.rows, fixes?.payDates);
   return {
-    journalRows, opening, trial, counts, bookDay: bookDayOf(c, xj.lastAt), planDay: dayOf(receivedAt(c.wehago_plan_detail)),
+    journalRows, opening, trial, counts, bookDay: bookDayOf(c, xj.lastDay), planDay: receivedDay(receivedAt(c.wehago_plan_detail)),
     prevJournalRows: c.wehago_journal_prev ? allRows(c, "wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
     cardRows: cardBad ? null : cardAll, ...(cardBad ? { cardNotCompany: true } : {}),

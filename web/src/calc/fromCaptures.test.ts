@@ -40,6 +40,11 @@ describe("inputsFromCaptures", () => {
     const xl = (d: string) => ({ label: "", parts: { x: { at: "2026-12-20T01:00:00Z", rows: [{ 전표일자: d, 전표번호: "9", Code: "11100", 차변: "5", 대변: "0" }] } } });
     expect(inputsFromCaptures({ wehago_journal: ext, upload_journal: xl("2026-12-18") }).bookDay).toBe("20261220");
     expect(inputsFromCaptures({ wehago_journal: ext, upload_journal: xl("2026-11-18") }).bookDay).toBe("20261210");
+    // 지난달만 담은 엑셀을 두 달 뒤에 올려도 그 사이(12월)를 받은 것이 되지 않는다: 엑셀이 담은 마지막 달이 끝난 다음 날까지만.
+    const old = { label: "", parts: { a: { at: "2026-11-28T01:00:00Z", rows: [j("1"), { ...j("2"), da_date: "20261231" }] } } };
+    const late = (d: string) => ({ label: "", parts: { x: { at: "2027-01-02T01:00:00Z", rows: [{ 전표일자: d, 전표번호: "9", Code: "11100", 차변: "5", 대변: "0" }] } } });
+    expect(inputsFromCaptures({ wehago_journal: old, upload_journal: late("2026-11-18") }).bookDay).toBe("20261201");
+    expect(inputsFromCaptures({ wehago_journal: old, upload_journal: late("2026-12-18") }).bookDay).toBe("20270101");
   });
   it("초기이월은 bsflist_01 조각만, 여럿이면 가장 늦게 받은 것", () => {
     expect(inp.opening).toEqual({ part: "bsflist_01&gisu=5", rows: [{ cd_acctit: "11100", mn_amt: 2 }, { cd_acctit: "25100", mn_amt: 3 }] });

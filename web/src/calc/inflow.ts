@@ -15,7 +15,7 @@ import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
 import { addDays, daysBetween, weekdayOf } from "./util";
 import { payDayFrom, payFriday } from "./bizday";
-import { linkPlanToJournal, planOrigin, tradeKey } from "./keys";
+import { linkPlanToJournal, planOrigin, tradeKey, voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 
 /** 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤(사용자 업무 규칙). 회수 가정·늦은 거래처·성적표 「넘김」이 모두 이 값 하나(중복 계산 묶음 12). */
@@ -53,11 +53,25 @@ export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<
   };
   const ok: Record<"in" | "out", readonly CodeSet[]> = { out: TRADE_PAYABLES, in: ["receivable"] };
   // 자금계획을 받은 뒤 새로 난 매입·매출은 그 계획에 없는 몫이라 잔액에서 뺀다(두면 새 매입이 이미 낸 줄의 잔액인 것처럼 보임, 2026-12-24).
-  const since = planBehind(book);
-  if (since) for (const l of lines) {
-    if (l.date <= since || l.date > asOf) continue;
-    const dir = inAny(l.account, TRADE_PAYABLES) ? "out" : inAny(l.account, ok.in) ? "in" : null, t = tradeKey(l.tradeCode);
-    if (dir && t && bal[dir].has(t)) bal[dir].set(t, bal[dir].get(t)! - (dir === "out" ? l.credit : l.debit));
+  // 전표·거래처마다 순액으로 본다(외상매입금↔미지급금으로 옮긴 전표는 새 매입이 아님). 새 매입을 같은 금액으로 바로 냈으면 둘 다 없던 것으로 둔다.
+  const since = planBehind(book), paidExact = new Map<string, number[]>();
+  if (since) {
+    const nets = new Map<string, { g: string; date: string; net: number }>();
+    for (const l of lines) {
+      if (l.date <= since || l.date > asOf) continue;
+      const dir = inAny(l.account, TRADE_PAYABLES) ? "out" : inAny(l.account, ok.in) ? "in" : null, t = tradeKey(l.tradeCode);
+      if (!dir || !t || !bal[dir].has(t)) continue;
+      const g = `${dir}|${t}`, k = `${voucherKey(l)}|${g}`, x = nets.get(k) ?? nets.set(k, { g, date: l.date, net: 0 }).get(k)!;
+      x.net += dir === "out" ? l.credit - l.debit : l.debit - l.credit;
+    }
+    const all = [...nets.values()].sort((a, b) => a.date.localeCompare(b.date)), used = new Set<object>();
+    for (const x of all) if (x.net > 0) {
+      const pay = all.find((p) => !used.has(p) && p.g === x.g && p.net === -x.net && p.date >= x.date);
+      if (pay) { used.add(pay); continue; }
+      const [dir, t] = x.g.split("|") as ["in" | "out", string];
+      bal[dir].set(t, bal[dir].get(t)! - x.net);
+    }
+    for (const p of all) if (p.net < 0 && !used.has(p)) (paidExact.get(p.g) ?? paidExact.set(p.g, []).get(p.g)!).push(-p.net);
   }
   const links = linkPlanToJournal(plan, lines, prevLines);
   const groups = new Map<string, PlanItem[]>();
@@ -71,7 +85,12 @@ export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<
     const [dir, t] = g.split("|") as ["in" | "out", string];
     let left = bal[dir].get(t) ?? 0;
     for (const p of [...ps].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))) {
-      if (left + 1e-6 >= p.amount) left -= p.amount; else done.add(p.id);
+      if (left + 1e-6 >= p.amount) { left -= p.amount; continue; }
+      // 앞날 줄은 확실할 때만 끝난 것으로 본다: 잔액이 하나도 없거나 그 금액을 그대로 낸 전표가 있을 때. 일부만 낸 줄은 남긴다(나갈 금액을 작게 보이지 않게).
+      const exact = paidExact.get(g)?.indexOf(p.amount) ?? -1;
+      if (exact >= 0) paidExact.get(g)!.splice(exact, 1);
+      else if (p.date > asOf && left > 0) continue;
+      done.add(p.id);
     }
   }
   return done;

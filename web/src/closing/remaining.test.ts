@@ -138,6 +138,10 @@ describe("남은 판관비의 근거 달 = 장부가 다 들어온 마지막 달
     const x = run({ lines: [ls[1]!] });
     expect([x.sgaFrom, x.sga]).toEqual(["202611", 1_000_000]);
   });
+  it("1월 장부가 1월 31일까지면 근거 달은 작년 12월(하루만 11월로 돌아가지 않음)", () => {
+    const x = remainingForecast({ year: 2027, basis: "20270131", asOf: "20270131", to: "20270131", lines: [L("20270110", "1", "80100", 1_000, 0)], prevLines: [L("20261110", "1", "80100", 3_000, 0), L("20261210", "2", "80100", 9_000, 0)], projects: [], res: null, budget: [], costBasis: "요청" });
+    expect([x.sgaFrom, x.sgaMonths, x.sga]).toEqual(["202612", 12, 9_000 * 12 - 1_000]);
+  });
   it("2월에는 작년 12월이 근거 달, 덜 들어온 1월부터 12월까지 채운다", () => {
     const x = remainingForecast({ year: 2027, basis: "20270131", asOf: "20270205", to: "20270205", lines: [L("20270110", "1", "80100", 1_000, 0)], prevLines: [L("20261210", "1", "80100", 5_000, 0)], projects: [], res: null, budget: [], costBasis: "요청" });
     expect([x.sgaFrom, x.sgaMonths, x.sga]).toEqual(["202612", 12, 5_000 * 12 - 1_000]);

@@ -63,6 +63,15 @@ describe("yearView: 해별로 가른 자료", () => {
     expect(v.wehago_trial_balance).toBeUndefined();
   });
 
+  it("1월에 받은 날 뒤 날짜로 미리 넣은 전표만 있으면, 그 날짜가 지나도 다시 받기 전에는 작년 말 기준(빈 화면이 되지 않게)", () => {
+    for (const y of [2027, 2028, 2029, 2030, 2031]) {
+      const c = base();
+      c.wehago_journal!.parts = { [jkey(y - 1, 2)]: part(`${y - 1}-12-31T00:00:00Z`, j26.map((r) => ({ ...(r as object), da_date: String((r as { da_date: string }).da_date).replace("2026", `${y - 1}`) }))),
+        [jkey(y, 3)]: part(`${y}-01-04T00:00:00Z`, [{ ...(j27[0] as object), da_date: `${y}0131` }]) };
+      for (const d of ["0104", "0131", "0201"]) expect(yearView(c, `${y}${d}`).book.year, `${y}${d}`).toBe(`${y - 1}`);
+    }
+  });
+
   it("위하고가 아직 이월하지 않았으면 작년 말 잔액으로 초기이월·시산표를 사이트가 센다", () => {
     const { captures: v, book } = yearView(base(), "20270110");
     expect(book.selfCarried).toBe(true);
