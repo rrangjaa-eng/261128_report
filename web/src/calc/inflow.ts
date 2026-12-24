@@ -77,6 +77,7 @@ export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<
   const groups = new Map<string, PlanItem[]>();
   plan.forEach((p, i) => {
     const k = links[i]!, t = tradeKey(p.tradeCode);
+    if (k.originDate && k.originDate > asOf) return;   // 기준일 뒤 날짜로 미리 넣은 원전표는 그날 잔액에 아직 없다: 잔액이 모자란 것이 낸 증거가 아니다
     // 같은 키 원전표가 「여럿」이어도 거래처·금액·계정이 같아 어느 것이든 결과가 같다.
     if ((k.status !== "하나" && k.status !== "여럿") || !k.account || !inAny(k.account, ok[p.direction]) || !t) return;
     const g = `${p.direction}|${t}`;

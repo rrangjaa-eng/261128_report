@@ -299,6 +299,12 @@ describe("자금계획이 장부보다 먼저 받은 것일 때", () => {
     expect(open.map((p) => p.amount)).toEqual([300, 200]);
     expect(latePlanOutflows(open, "20261224", settledPlanIds(plan, b, "20261224")).events.map((e) => e.amount)).toEqual([300, 200]);
   });
+  // 자동 검토(2026-12-24): 원전표가 기준일 뒤 날짜로 미리 넣은 매입이면 그날 잔액에는 아직 없다. 잔액 0은 낸 증거가 아니다.
+  it("원전표 날짜가 기준일 뒤인 줄은 끝난 것으로 보지 않음(지급·입금)", () => {
+    const f = (yn_inout: string, k: string) => parsePlan([{ date: "20270108", yn_inout, cd_trade: "8", nm_trade: "팔", mn_fplan: "500", rmk_fplan: `${k} - 0000000008-2026123101-[예정일:2027.01.08]-` }]).items;
+    expect(left(f("지급", "매입"), [L("20261231", "1", "25300", 0, 500, "8", "팔")])).toEqual([500]);
+    expect(left(f("입금", "매출"), [L("20261231", "1", "10800", 500, 0, "8", "팔")])).toEqual([500]);
+  });
   it("초기이월을 거래처별로 못 나눠 잔액이 음수로 나오는 거래처는 잔액으로 판단하지 않음", () => {
     const plan = many([["20261230", "500", "01"]]), lines = [...buy([500]), L("20260110", "50", "25300", 3_000, 0, "8", "팔")];
     const op = (cd_trade: string) => [{ cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 3_000, cd_trade, nm_trade: "" }];
