@@ -304,7 +304,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         const u1 = bm.get(m1) ?? { all: 0, cost: 0 }, u2 = bm.get(m2) ?? { all: 0, cost: 0 }, left2 = unpaidAtM2(t), u = u1.all + left2;
         const g = u - pd;
         if (g < 0 && -g > Math.max(u1.all + u2.all, SMALL * 10)) { irregular.push(t); continue; } // 100만 원 아래는 결제를 한 달 건너뛴 것(실제 롯데 964·965·1073)
-        const costRate = u > 0 ? (u1.cost + (u2.all > 0 ? (u2.cost * left2) / u2.all : 0)) / u : 0;
+        const costRate = u > 0 ? Math.min(1, Math.max(0, (u1.cost + (u2.all !== 0 ? (u2.cost * left2) / u2.all : 0)) / u)) : 0;   // 앞 달이 취소로 음수면 원가 취소도 같은 비율로
         gross += g; paid += pd; prepaid += Math.max(0, u2.all - left2);
         net += g > 0 ? g * (1 - costRate) : g;
         const c = bm.get(addMonths(m1, 1));
