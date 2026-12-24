@@ -1,11 +1,11 @@
 import { opProfitCogs, profitPct } from "./profit";
 // 올해 전망(제안서 2차 3장, 사용자 카드 2026-12-11): 연말 매출·영업이익 = 확정 + 확보.
-//   확정 = 끝난 달까지 장부. 확보 = 결산 「연말 어림」의 남은 달 예상(closing/remaining.ts, 같은 값을 그대로 받음).
+//   확정 = 장부에 넣은 그해 전표 전부(사용자 카드 2026-12-24, 예전엔 끝난 달까지). 확보 = 결산 「연말 어림」의 남은 몫 예상(closing/remaining.ts, 같은 값을 그대로 받음).
 //   인트라넷에는 확정된 프로젝트만 등록하므로 등록된 프로젝트만 넣고, 아직 등록되지 않은 새 일감은 어림해 넣지 않는다
 //   (사용자 2026-12-17 「새 일감은 넣지 마」 — 예전의 작년 비율 「보통」·팀 목표까지 「높게」를 없앰).
 export interface OutlookCase { revenue: number; operating: number }
 export interface YearOutlook {
-  /** 확정: 끝난 달까지 장부. */
+  /** 확정: 넣은 그해 장부 전부. */
   ytd: OutlookCase;
   /** 연말 전망 = 확정 + 확보. */
   end: OutlookCase;
@@ -20,6 +20,7 @@ export function yearOutlook(i: { ytd: OutlookCase; remain: { revenue: number; co
 
 /** 대표 보고에 넘기는 올해 전망(결산 모델 outlook + 확보 프로젝트 + 지난달 전망). */
 export interface ReportOutlook extends YearOutlook {
+  /** basis: 확정을 센 마지막 날(결산 st.to). */
   year: number; basis: string; method: string;
   target: number | null;
   /** 확보(남은 달 예상)를 프로젝트별로: 팀 연말 수익률에 쓴다. */

@@ -67,7 +67,7 @@ describe("연말 어림 = 끝난 달 장부 + 남은 달 예상", () => {
     const d = estimateTax(st, [], { yearEnd: true, remain: rm, dep: { booked: 1_000_000, annual: null, source: "없음" as never, why: "" } });
     expect(d.pretax).toBe(e.pretax - (Math.round(1_000_000 * 12 / 11) - 1_000_000));
     expect(e.steps[0]!.amount).toBe(140_000_000);
-    expect(e.steps[0]!.note).toMatch(/1~11월 장부 110,000,000원 \+ 남은 1달 예상 30,000,000원/);
+    expect(e.steps[0]!.note).toMatch(/1~11월 장부 110,000,000원 \+ 남은 몫 예상 30,000,000원/);
   });
   it("남은 달 예상이 없으면 장부 그대로(12달로 늘리지 않음, 새 일감 어림 금지 2026-12-17)", () => {
     expect(estimateTax(st, [], { yearEnd: true }).steps[0]!.amount).toBe(st.revenue);
@@ -173,5 +173,50 @@ describe("계정별 연말 예상(sgaYearEnd) = 기준일까지 장부 + 남은 
     const r = remainingForecast({ year: 2026, basis: "20261031", lines: mixed, projects: [], res: null, budget: [], costBasis: "요청" });
     expect(r.sga).toBe(2);
     expect(r.sgaByAccount).toEqual([{ code: "80100", amount: 2 }]);
+  });
+});
+
+// 사용자 카드 2026-12-24 「12월 장부까지 반영」: 확정 = 넣은 그해 전표 전부(to), 남은 몫 = 거기에 아직 없는 것만.
+describe("진행 중인 달 장부까지 반영(to)", () => {
+  const nov = L("20261110", "1", "80100", 4_000_000, 0, "급여");
+  const run = (o: Partial<Parameters<typeof remainingForecast>[0]>) =>
+    remainingForecast({ year: 2026, basis: "20261130", to: "20261224", lines: [nov], projects: [], res: null, budget: [], costBasis: "실행가", ...o });
+  const sum = (a: { amount: number }[]) => a.reduce((n, x) => n + x.amount, 0);
+  it("남은 판관비 = 직전 달 실제 − 이번 달에 이미 넣은 것(감가상각비 뺌)", () => {
+    const x = run({ lines: [nov, L("20261210", "2", "80100", 1_500_000, 0, "급여"), L("20261211", "3", "81800", 700_000, 0, "감가상각비")] });
+    expect(x.sga).toBe(2_500_000);
+    expect(x.sgaSoFar).toBe(1_500_000);
+    expect(x.to).toBe("20261224");
+  });
+  it("이번 달에 이미 직전 달보다 많이 넣었으면 남은 판관비 0, 계정별 연말 예상은 장부 그대로", () => {
+    const x = run({ lines: [nov, L("20261210", "2", "80100", 5_000_000, 0, "급여")] });
+    expect(x.sga).toBe(0);
+    expect(x.sgaYearEnd).toEqual([{ code: "80100", amount: 9_000_000 }]);
+  });
+  it("남은 달이 여럿이면 달마다 뺀다: 이번 달에 더 쓴 몫이 다음 달 몫을 줄이지 않는다", () => {
+    const x = run({ basis: "20261031", to: "20261120", lines: [L("20261010", "1", "80100", 4_000_000, 0), L("20261110", "2", "80100", 6_000_000, 0)] });
+    expect(x.sga).toBe(4_000_000);
+    expect(sum(x.sgaYearEnd)).toBe(4_000_000 + 6_000_000 + 4_000_000);
+  });
+  it("직전 달 판관비가 음수(환입)여도 부호가 뒤집히지 않는다", () => {
+    expect(run({ lines: [L("20261110", "1", "80100", 0, 400), L("20261210", "2", "80100", 0, 500)] }).sga).toBe(0);
+  });
+  it("1월(끝난 달 없음)에 미리 넣은 뒤 날짜 전표도 지금까지에 넣고 남은 몫에서 뺀다", () => {
+    const x = run({ year: 2027, basis: "20270115", to: "20270125", open: true, prevLines: [L("20261210", "p", "80100", 5_000_000, 0)], lines: [L("20270110", "1", "80100", 1_000_000, 0), L("20270125", "2", "80100", 2_000_000, 0)] });
+    expect(x.sga).toBe(5_000_000 * 12 - 3_000_000);
+    expect(sum(x.sgaYearEnd)).toBe(5_000_000 * 12);
+  });
+  it("계산서를 다 냈어도 원가가 남은 프로젝트는 원가를 넣는다(이익이 부풀지 않게). 팀장 승인(정산 끝)이면 남은 실행가는 넣지 않는다", () => {
+    const ps = [P("26001", "20261215", 30_000_000), P("26002", "20261215", 10_000_000), P("26003", "20261215", 10_000_000), P("26004", "20261215", 10_000_000)];
+    const x = run({ projects: ps, res: res([R("26001", 30_000_000, 2_200_000), R("26002", 12_000_000), R("26003", 10_000_000), R("26004", 10_000_000)], ps),
+      budget: [B("26001", 5_000_000), { ...B("26002", 3_000_000), leadDone: true }, B("26003", 4_000_000, true), B("26004", 90_000)] });
+    expect(x.projects.map((p) => [p.code, p.revenue, p.cost])).toEqual([["26001", 0, 7_000_000]]);
+    expect(x.revenue).toBe(0);
+    expect(x.cogs).toBe(7_000_000);
+  });
+  it("팀장 승인(정산 끝) 프로젝트는 남은 매출이 있어도 남은 실행가를 넣지 않는다(장부에 없는 요청만)", () => {
+    const ps = [P("26001", "20261215", 30_000_000)];
+    const x = run({ projects: ps, res: res([R("26001", 10_000_000, 1_100_000)], ps), budget: [{ ...B("26001", 5_000_000), leadDone: true }] });
+    expect(x.projects.map((p) => [p.revenue, p.budgetLeft, p.cost])).toEqual([[20_000_000, 0, 1_000_000]]);
   });
 });

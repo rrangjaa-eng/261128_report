@@ -1,5 +1,5 @@
 // 결산·세금 「지금까지」는 장부에 넣은 올해 전표 전부(기준일 뒤 날짜로 미리 넣은 것도, 사용자 카드 2026-12-17).
-// 위하고 결산자료입력 당기순이익과 같게. 연말 추정(마감 월 장부 + 남은 달 예상)은 그대로.
+// 위하고 결산자료입력 당기순이익과 같게. 연말 추정도 그 장부에서 시작해 아직 없는 몫만 더한다(사용자 카드 2026-12-24).
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
 import type { Captures } from "../localstore";
@@ -35,8 +35,61 @@ describe("결산 「지금까지」 = 넣은 올해 전표 전부", () => {
     it(`${y}: 재무상태도 넣은 전표 전부(미지급비용)`, () => {
       expect(m.st.balances.get("26200")?.balance).toBe(5_000_000);
     });
-    it(`${y}: 연말 추정은 마감 월 장부 + 남은 달 예상 그대로(12월 뒤 날짜 전표에 흔들리지 않음)`, () => {
-      expect(m.yearEnd.pretax).toBe(base.yearEnd.pretax);
+    it(`${y}: 연말 추정은 지금까지 장부 전부 + 남은 몫(판관비 = 11월 실제 − 12월에 이미 넣은 것)`, () => {
+      expect(m.remain.sga).toBe(10_000_000 - 1_000_000 - 5_000_000);
+      expect(m.yearEnd.pretax).toBe(m.st.pretax - 4_000_000);
+      expect(base.remain.sga).toBe(10_000_000 - 1_000_000);
+      // 판관비는 미리 넣으면 남은 몫이 그만큼 줄어 연말 추정이 그대로, 예상하지 않는 영업외비용(이자)만 더 빠진다.
+      expect(m.yearEnd.pretax).toBe(base.yearEnd.pretax - 300_000);
     });
   }
+});
+
+// 사용자 카드 2026-12-24 「12월 장부까지 반영」: 진행 중인 달에 낸 계산서가 연말 추정에서 빠지면 안 된다.
+describe("연말 추정은 진행 중인 달 장부까지 반영한다", () => {
+  const p = (y: number, day: string, v: string, code: string, amt: number) => [
+    { ...j(`${y}${day}`, v, "10800", "외상매출금", amt, 0), nm_project: `[W${v}][${code}] 행사` }, { ...j(`${y}${day}`, v, "40100", "용역매출", 0, amt), nm_project: `[W${v}][${code}] 행사` }];
+  const pj = (n: string, code: string, y: number, quote: number) => ({ 번호: n, 행사명: `[${code}] 행사`, 클라이언트: "A", 팀: "1팀", 행사일: `${y}-12-05`, 계산서: "", 견적금액: String(quote), 실행가: "" });
+  const mk = (y: number, extra: unknown[]): Captures => ({
+    wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...rows(y, false), ...extra] as never[] } } },
+    intranet_projects: { label: "프로젝트", parts: { p: { at: "x", rows: [pj("1", "P1", y, 30_000_000), pj("2", "P2", y, 20_000_000)] as never[] } } },
+  });
+  for (const y of [2026, 2027, 2028, 2029, 2030]) {
+    // P1 은 12월에 다 냄, P2 는 견적보다 많이 냄, 코드 없는 매출도 있음.
+    const inv = [...p(y, "1207", "21", "P1", 30_000_000), ...p(y, "1208", "22", "P2", 23_000_000), j(`${y}1209`, "23", "10800", "외상매출금", 7_000_000, 0), j(`${y}1209`, "23", "40100", "용역매출", 0, 7_000_000)];
+    const m = buildClosing(mk(y, inv), {}, `${y}1217`)!, before = buildClosing(mk(y, []), {}, `${y}1217`)!;
+    it(`${y}: 계산서를 내기 전에는 견적이 남은 매출, 낸 뒤에는 장부 매출(두 번 세지 않음)`, () => {
+      expect(before.remain.revenue).toBe(50_000_000);
+      expect(m.remain.revenue).toBe(0);
+      expect(m.outlook.end.revenue).toBe(100_000_000 + 30_000_000 + 23_000_000 + 7_000_000);
+    });
+    it(`${y}: 연말 추정 매출은 지금까지 장부 매출보다 작지 않고, 법인세 예상·올해 전망·신용평가가 같은 값`, () => {
+      expect(m.outlook.end.revenue).toBeGreaterThanOrEqual(m.st.revenue);
+      expect(m.outlook.ytd).toEqual({ revenue: m.st.revenue, operating: m.st.operating });
+      expect(m.yearEnd.steps[0]!.amount).toBe(m.outlook.end.revenue);
+      expect(m.credit.ratios.find((r) => r.key === "size")!.value).toBe(m.outlook.end.revenue);
+      expect(m.outlook.basis).toBe(m.st.to);
+    });
+    it(`${y}: 12월 31일 장부면 남은 몫 없이 장부 그대로`, () => {
+      const e = buildClosing(mk(y, [...inv, j(`${y}1231`, "31", "83100", "지급수수료", 1_000, 0), j(`${y}1231`, "31", "10300", "보통예금", 0, 1_000)]), {}, `${y}1231`)!;
+      expect(e.remain.method).toBe("없음");
+      expect(e.yearEnd.pretax).toBe(e.st.pretax);
+      expect(e.outlook.end.revenue).toBe(e.st.revenue);
+    });
+  }
+  it("감가상각비: 한 해 금액을 모르면 끝난 달까지 속도로 한 해를 세고, 이번 달에 이미 넣은 것은 두 번 빼지 않는다", () => {
+    const d = (day: string, v: string, amt: number) => [j(`2026${day}`, v, "81800", "감가상각비", amt, 0), j(`2026${day}`, v, "10300", "보통예금", 0, amt)];
+    const m = buildClosing(mk(2026, [...d("1120", "41", 11_000_000), ...d("1212", "42", 1_000_000)]), {}, "20261217")!;
+    expect(m.yearEnd.dep).toMatchObject({ booked: 12_000_000, year: 12_000_000, adj: 0 });
+    const more = buildClosing(mk(2026, [...d("1120", "41", 11_000_000), ...d("1212", "42", 5_000_000)]), {}, "20261217")!;
+    expect(more.yearEnd.dep).toMatchObject({ booked: 16_000_000, year: 16_000_000, adj: 0 });   // 장부보다 작게 되돌리지 않음
+  });
+  it("세무조정(접대비 등 비용 속도)은 끝난 달까지 속도로 세되 지금까지 장부보다 작지 않다", () => {
+    const m = buildClosing(mk(2026, [j("20261212", "51", "93300", "기부금", 9_000_000, 0), j("20261212", "51", "10300", "보통예금", 0, 9_000_000)]), {}, "20261217")!;
+    expect(m.adjYear.find((a) => a.id === "donation")?.amount).toBe(9_000_000);
+  });
+  it("대손충당금은 지금까지 장부의 매출채권으로 센다(연말 추정 매출과 같은 끝날)", () => {
+    const m = buildClosing(mk(2026, p(2026, "1207", "21", "P1", 30_000_000)), {}, "20261217")!;
+    expect(m.badDebt.receivables).toBe(130_000_000);
+  });
 });

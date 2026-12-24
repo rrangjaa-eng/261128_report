@@ -33,6 +33,15 @@ describe("내년 예산 — 팀별", () => {
     expect(p.teams.map((t) => t.baseRevenue)).toEqual([6000, 3000]);
     expect(p.base.salary).toBe(1200);
   });
+  it("진행 중인 달에 넣은 장부(to)까지 올해 실적에 넣고, 달 비중·1명당 급여는 끝난 달까지로(사용자 카드 2026-12-24)", () => {
+    const ls = [...lines, L("20260710", "40100", 0, 700, "01"), L("20260710", "80200", 30, 0, "09", { empCode: "0001" })];
+    const a = budgetPlan({ lines: ls, baseYear: 2026, basis: "20260630", answers: {} }), b = budgetPlan({ lines: ls, baseYear: 2026, basis: "20260630", to: "20260720", answers: {} });
+    expect(a.teams.map((t) => t.baseRevenue)).toEqual([6000, 3000]);
+    expect(b.teams.map((t) => t.baseRevenue)).toEqual([6700, 3000]);
+    expect(b.base.salary).toBe(1230);
+    expect([b.closedMonths, b.perHead]).toEqual([a.closedMonths, a.perHead]);
+    expect(b.basis.join()).toContain("1~7월에 장부에 넣은 전표 전부");
+  });
   it("팀을 모르는 프로젝트의 남은 몫은 팀 기준에 넣지 않고 알린다", () => {
     const r2 = { projects: [...remain.projects, { code: "26999", revenue: 500, cost: 100 }], sga: 900 };
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain: r2, teamOf });

@@ -11,7 +11,8 @@ export function pickAsOf(dates: string[], today: string, year?: number | null): 
 }
 
 /**
- * 연말 어림에 쓸 손익의 끝 날짜(사용자 결정 2026-11-30): 진행 중인 달은 급여·카드 전표가 덜 들어와 이익이 부풀므로 끝난 달까지만 1년으로 늘린다.
+ * 연말 어림의 비용 속도를 셀 끝 날짜(사용자 결정 2026-11-30): 진행 중인 달은 급여·카드 전표가 덜 들어와 이익이 부풀므로 속도는 끝난 달까지로만 센다.
+ * 확정(지금까지 장부)은 이 날짜로 자르지 않는다 — 넣은 전표 전부(statement.ts bookedTo, 사용자 카드 2026-12-24).
  * 기준일이 달 마지막 날이면 그대로. 1월 중이면 끝난 달이 없어 기준일 그대로(closedOnly false).
  */
 export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean } {

@@ -714,8 +714,8 @@ function outlookBody(m: ReportModel, o: Outlook, withMonth: boolean): string {
 function outlookAnnex(o: Outlook) {
   const p = (b: string, t: string) => `<p class="plain"><b>${b}</b>: ${t}</p>`;
   return { title: "올해 전망 읽는 법", body:
-    p("확정", `${dot(toIso(o.basis))}까지 장부에 든 매출·영업이익.`) +
-    p("확보", "인트라넷에 등록된 프로젝트의 남은 매출(견적 − 장부 매출)과 남은 원가, 남은 달 판관비. 결산·세금 화면의 연말 어림과 같은 값. 등록되지 않은 새 일감은 넣지 않음.") +
+    p("확정", `지금까지 장부에 넣은 매출·영업이익(${dot(toIso(o.basis))} 날짜 전표까지).`) +
+    p("확보", "인트라넷에 등록된 프로젝트의 남은 매출(견적 − 장부 매출)과 남은 원가, 남은 판관비. 결산·세금 화면의 연말 어림과 같은 값. 등록되지 않은 새 일감은 넣지 않음.") +
     p("연말 전망", "확정 + 확보.") };
 }
 /** 팀 연말 예상 수익률과 목표 대비. 없으면 null. */

@@ -1159,7 +1159,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const bePrior = prevSpan.length ? monthlyPL(prevSpan.filter((l) => l.date >= `${priorStart}01`), [priorStart, addMonths(priorStart, 1)], { annualDepreciation: null, asOf, asBooked: true }) : [];
   const be = breakeven(monthsFromPL([...bePrior, ...pl.filter((p) => p.month <= thisMonth)], provisional), year);
   model.breakeven = past ? null : be;
-  // 팀 확정 값은 전망의 기준일(끝난 달 말일)까지로 센다: 그 뒤 장부 줄은 확보(남은 달 예상)에 이미 들어 있다.
+  // 팀 확정 값도 전망의 확정과 같은 날(결산이 센 마지막 날)까지로 센다.
   // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.
   const o = opts.outlooks?.find((x) => x.year === +year) ?? null;
   const ob = o?.basis;

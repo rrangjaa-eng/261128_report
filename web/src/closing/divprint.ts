@@ -42,7 +42,7 @@ export function dividendSheet(m: ClosingModel): string {
   return `<article class="doc kdoc div-sheet">
 <header class="kdoc-head"><h1 class="kdoc-title">${y}년 이익잉여금 처분·배당 판단</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
-<tr><th>작성일</th><td>${dot(m.asOf)}</td><th>기준일</th><td>${dot(m.yearBasis.date)} 장부</td></tr>
+<tr><th>작성일</th><td>${dot(m.asOf)}</td><th>기준일</th><td>${dot(m.asOf)} 장부</td></tr>
 <tr><th>수신</th><td>대표이사</td><th>금액 단위</th><td>원</td></tr>
 </table>
 <section class="gist-sec gist-box"><h2>보고 요약</h2><p class="ds-head"><b>${esc(a.head)}</b></p>
