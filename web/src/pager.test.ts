@@ -1,6 +1,6 @@
 // 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 목록·찾기 표·근거 표가 같은 셈으로 쪽을 나누고 같은 글로 쪽을 알린다.
 import { describe, expect, it } from "vitest";
-import { cutPages, pageOf, pagerText } from "./pager";
+import { cutPages, pageMarks, pageOf, pagerText, unpagedHtml } from "./pager";
 
 describe("잰 줄 높이로 쪽 나누기", () => {
   it("묶음이 바뀌면 머리 줄 높이를 더하고, 넘치면 다음 쪽", () => {
@@ -29,5 +29,24 @@ describe("쪽 글은 한 가지(쪽 · 몇 번째 / 모두 몇 건)", () => {
   it("1 / 11쪽 · 1–12 / 111건", () => {
     expect(pagerText(0, 11, 0, 12, 111)).toBe("1 / 11쪽 · 1–12 / 111건");
     expect(pagerText(1, 2, 12, 16, 1234)).toBe("2 / 2쪽 · 13–16 / 1,234건");
+  });
+});
+
+describe("다른 쪽 표시(pg-off)는 표시한 쪽 나누기만 지운다", () => {
+  const fake = () => { const s = new Set<string>(); return { classList: { toggle: (c: string, on: boolean) => { if (on) s.add(c); else s.delete(c); }, remove: (c: string) => s.delete(c), contains: (c: string) => s.has(c) } }; };
+  it("결산 묶음 쪽 나누기를 다시 해도 안쪽 목록 쪽 나누기가 숨긴 줄은 그대로(Codex PR 345)", () => {
+    const outer = pageMarks(), block = fake(), inner = fake();
+    inner.classList.toggle("pg-off", true);           // 안쪽 목록(pageList)이 숨긴 줄
+    outer.set(block as unknown as Element, true);
+    outer.clear();
+    expect(block.classList.contains("pg-off")).toBe(false);
+    expect(inner.classList.contains("pg-off")).toBe(true);
+  });
+});
+
+describe("옮겨 보이는 표에서 쪽 나누기 흔적 빼기", () => {
+  it("다른 쪽 표시·쪽 나눔 표시·style·쪽 넘기기 줄을 빼고 거르기(ft-off)는 둔다", () => {
+    const h = `<table data-paged="1" class="ft"><tr class="pg-off row-click"><td>a</td></tr><tr class="pg-off"><td>b</td></tr><tr class="ft-off"><td>c</td></tr><tr style="display:none"><td>d</td></tr></table><nav class="ft-pager no-print"><button>‹</button></nav>`;
+    expect(unpagedHtml(h)).toBe(`<table class="ft"><tr class="row-click"><td>a</td></tr><tr><td>b</td></tr><tr class="ft-off"><td>c</td></tr><tr><td>d</td></tr></table>`);
   });
 });

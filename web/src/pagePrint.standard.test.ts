@@ -7,11 +7,17 @@ import { PAGE_OFF } from "./pager";
 type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string[] };
 const fs = (await import("node:" + "fs")) as Fs;
 const read = (f: string) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
+const code = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+const tsFiles = (d = ""): string[] => fs.readdirSync(new URL(d || "./", import.meta.url)).flatMap((n) => /\.test\.ts$/.test(n) ? [] : n.endsWith(".ts") ? [d + n] : n.includes(".") ? [] : tsFiles(`${d}${n}/`));
 
 describe("쪽 표 인쇄 = 모든 줄", () => {
   it("다른 쪽 줄 숨김은 pg-off 한 가지", () => {
     expect(PAGE_OFF).toBe("pg-off");
-    for (const f of ["secTabs.ts", "report/filterTable.ts", "today.ts", "closing/blockPager.ts"]) expect(read(f), f).toMatch(/PAGE_OFF/);
+    // 가져오기만 하고 안 쓰는 것도 잡게, 주석을 뺀 코드에서 실제로 표시를 다는지 본다.
+    for (const f of ["secTabs.ts", "report/filterTable.ts"]) expect(code(f), f).toMatch(/classList\.toggle\(PAGE_OFF,/);
+    expect(code("today.ts")).toMatch(/class="\$\{PAGE_OFF\}"/);
+    // 결산 묶음은 자기가 단 표시만 기억해 지운다(안쪽 목록 쪽 나누기 표시를 지우지 않게, Codex PR 345).
+    expect(code("closing/blockPager.ts")).toMatch(/pageMarks\(\)/);
     expect(read("secTabs.ts")).not.toMatch(/\.style\.display\s*=/);
     expect(read("closing/blockPager.ts")).not.toMatch(/data-pg-off/);
   });
@@ -23,5 +29,14 @@ describe("쪽 표 인쇄 = 모든 줄", () => {
     expect(outside).not.toMatch(/pg-off/);
     // 인쇄에서 줄을 억지로 다 보이는 사본 규칙 없음(거른 줄까지 나옴): 예전 비용표 「.cost-t tbody tr { display: table-row }」
     expect(css).not.toMatch(/tbody tr\s*\{\s*display:\s*table-row/);
+  });
+  it("pg-off 를 화면 전체에서 쓸어 지우는 코드·옮긴 표의 쪽 흔적을 따로 빼는 사본이 없다", () => {
+    const bad: string[] = [];
+    for (const f of tsFiles()) {
+      const c = code(f);
+      if (/querySelectorAll\(`\.\$\{PAGE_OFF\}`\)|querySelectorAll\(["']\.pg-off["']\)/.test(c)) bad.push(`${f}: pg-off 쓸어 지우기`);
+      if (f !== "pager.ts" && /\/ style="\[\^"\]\*"\//.test(c)) bad.push(`${f}: style 빼기 사본(pager.ts unpagedHtml 을 씀)`);
+    }
+    expect(bad).toEqual([]);
   });
 });

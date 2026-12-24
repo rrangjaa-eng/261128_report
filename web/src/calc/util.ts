@@ -41,6 +41,8 @@ export const seoulWhen = (t: string | number | Date): string | null => {
 
 // 날짜 두 꼴: 계산은 YYYYMMDD, 화면·보고 모형은 YYYY-MM-DD. 꼴을 바꿀 때는 이 둘만 쓴다.
 /** YYYYMMDD 또는 YYYY-MM-DD(뒤에 시각이 붙어도) → YYYY-MM-DD. */
+/** 서울 그날 0시(ms). YYYY-MM-DD·YYYYMMDD 모두 받는다. */
+export const seoulMidnight = (d: string) => utc(toYmd(d)) - 9 * 3_600_000;
 export const toIso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d.slice(0, 10));
 /** YYYYMMDD 또는 YYYY-MM-DD → YYYYMMDD. */
 export const toYmd = (d: string) => toIso(d).replace(/-/g, "");

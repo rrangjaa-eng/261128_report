@@ -162,11 +162,11 @@ const splitTop = (sel: string) => {
   return out.map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
 };
 type Use = { f: string; val: string; group: boolean };
-const declUses = () => {
+const cssCopies = (sheets: [string, string][]) => {
   const uses = new Map<string, Use[]>();
-  for (const f of files) {
+  for (const [f, text] of sheets) {
     const stack: string[] = []; let buf = "";
-    for (const ch of css(f)) {
+    for (const ch of text) {
       if (ch === "{") { stack.push(buf.trim()); buf = ""; continue; }
       if (ch !== "}") { buf += ch; continue; }
       const sel = stack.pop() ?? "";
@@ -187,21 +187,29 @@ const declUses = () => {
       buf = "";
     }
   }
-  return uses;
+  const bad: string[] = [];
+  for (const [k, v] of uses) {
+    for (let i = 1; i < v.length; i++) {
+      const a = v[i - 1]!, b = v[i]!;
+      if (a.val === b.val || a.f !== b.f || !a.group) bad.push(`${k}: ${a.f}=${a.val} → ${b.f}=${b.val}`);
+    }
+  }
+  return bad;
 };
 
 describe("디자인 기준: 같은 선택자·속성은 한 곳", () => {
   it("값이 같은 사본·다른 파일 덮어쓰기·하나짜리 규칙 덮어쓰기가 없다", () => {
-    const bad: string[] = [];
-    for (const [k, v] of declUses()) {
-      for (let i = 1; i < v.length; i++) {
-        const a = v[i - 1]!, b = v[i]!;
-        if (a.val === b.val || a.f !== b.f || !a.group) bad.push(`${k}: ${a.f}=${a.val} → ${b.f}=${b.val}`);
-      }
-    }
-    expect(bad).toEqual([]);
+    expect(cssCopies(files.map((f) => [f, css(f)]))).toEqual([]);
   });
   it("가려내기 본보기: 값 같은 사본은 잡고, 묶음 기본값 뒤 고침은 둔다", () => {
     expect(splitTop(':is(a, b) c, d')).toEqual([":is(a, b) c", "d"]);
+    // 묶음 기본값 뒤 한 선택자 고침(한 파일) = 됨
+    expect(cssCopies([["a.css", ".x, .y { color: red; } .x { color: blue; }"]])).toEqual([]);
+    // 값이 같은 사본 · 하나짜리 규칙 덮어쓰기 · 다른 파일 덮어쓰기 = 잡음
+    expect(cssCopies([["a.css", ".x, .y { gap: 1px; } .x { gap: 1px; }"]])).toHaveLength(1);
+    expect(cssCopies([["a.css", ".x { gap: 1px; } .x { gap: 2px; }"]])).toHaveLength(1);
+    expect(cssCopies([["a.css", ".x, .y { gap: 1px; }"], ["b.css", ".x { gap: 2px; }"]])).toHaveLength(1);
+    // 미디어가 다르면 다른 자리
+    expect(cssCopies([["a.css", ".x { gap: 1px; } @media print { .x { gap: 2px; } }"]])).toEqual([]);
   });
 });

@@ -3,12 +3,12 @@
 //   제목 하나와 그 아래 딸린 설명·표·목록·입력 칸·저장 단추는 한 덩어리로 같은 쪽에 둔다. 표·목록·입력 칸은 중간에서 자르지 않는다.
 //   덩어리가 화면보다 길면 그 쪽은 스크롤한다. 맨 끝에 이어진 참고용 접힌 칸(쉬운 뜻·세무사에게 확인할 것 등)만 칸마다 따로 넘길 수 있다.
 // 숨기기는 쪽 표와 같은 pg-off(pager.ts PAGE_OFF, 화면에서만 숨김)로만 한다(화면이 쓰는 hidden 과 섞이지 않게). 휴대폰(860px 이하)과 인쇄는 나누지 않는다.
-import { isNarrow, PAGE_OFF } from "../pager";
+import { isNarrow, pageMarks } from "../pager";
 import { pageToTop } from "../fit";
 import { cnt } from "../calc/money";
 
 type Leaf = HTMLElement[];   // 함께 보이고 함께 숨는 것(보통 하나, 칸을 합친 표 줄은 여럿)
-interface State { first: number; sig: string; nav: HTMLElement | null; next: HTMLElement | null }
+interface State { first: number; sig: string; nav: HTMLElement | null; next: HTMLElement | null; marks: ReturnType<typeof pageMarks> }
 
 const states = new WeakMap<HTMLElement, State>();
 const kept = new Map<string, number>();   // 다시 그려도 보던 쪽(묶음 이름 → 첫 조각 번호)
@@ -74,8 +74,8 @@ export function pageStarts(n: number, fits: (i: number, j: number) => boolean, k
 }
 
 function clear(sec: HTMLElement): void {
-  sec.querySelectorAll(`.${PAGE_OFF}`).forEach((x) => x.classList.remove(PAGE_OFF));
   const st = states.get(sec);
+  st?.marks.clear();   // 이 묶음 쪽 나누기가 단 표시만(안쪽 목록 쪽 나누기 표시는 둠, Codex PR 345)
   if (st?.nav) { if (st.next) sec.querySelector(".sec-next")?.append(st.next); st.nav.remove(); st.nav = null; st.next = null; }
 }
 
@@ -83,7 +83,7 @@ function clear(sec: HTMLElement): void {
 export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
   if (!sec.isConnected || sec.hidden || !sec.clientHeight) return;
   let st = states.get(sec);
-  if (!st) { st = { first: kept.get(key) ?? 0, sig: "", nav: null, next: null }; states.set(sec, st); }
+  if (!st) { st = { first: kept.get(key) ?? 0, sig: "", nav: null, next: null, marks: pageMarks() }; states.set(sec, st); }
   if (isNarrow()) { clear(sec); st.sig = ""; return; }
   const sig = `${sec.clientHeight + (st.nav?.offsetHeight ?? 0)}x${sec.clientWidth}`;
   if (!force && sig === st.sig) return;
@@ -100,15 +100,16 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
   if (nextBtn) nav.append(nextBtn);
   sec.after(nav);
   st.nav = nav; st.next = nextBtn;
-  sec.querySelector<HTMLElement>(":scope > .sec-next")?.classList.add(PAGE_OFF);
+  { const sn = sec.querySelector<HTMLElement>(":scope > .sec-next"); if (sn) st.marks.set(sn, true); }
 
   const { leaves, boxes } = leavesOf(sec);
+  const marks = st.marks;
   const count = new Map<HTMLElement, number>();
   const set = (l: Leaf, on: boolean) => {
-    l.forEach((x) => x.classList.toggle(PAGE_OFF, !on));
-    for (const b of boxes.get(l) ?? []) { const c = (count.get(b) ?? 0) + (on ? 1 : -1); count.set(b, c); b.classList.toggle(PAGE_OFF, c <= 0); }
+    l.forEach((x) => marks.set(x, !on));
+    for (const b of boxes.get(l) ?? []) { const c = (count.get(b) ?? 0) + (on ? 1 : -1); count.set(b, c); marks.set(b, c <= 0); }
   };
-  const allOff = () => { leaves.forEach((l) => l.forEach((x) => x.classList.add(PAGE_OFF))); count.clear(); new Set([...boxes.values()].flat()).forEach((b) => b.classList.add(PAGE_OFF)); };
+  const allOff = () => { leaves.forEach((l) => l.forEach((x) => marks.set(x, true))); count.clear(); new Set([...boxes.values()].flat()).forEach((b) => marks.set(b, true)); };
   // 쪽 만들기: 조각을 하나씩 보이며 넘치기 바로 앞까지.
   let from = -1;
   const fits = (i: number, j: number): boolean => {

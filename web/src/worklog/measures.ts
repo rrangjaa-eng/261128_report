@@ -1,6 +1,6 @@
 // 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
-import { median, seoulIso } from "../calc/util";
+import { median, seoulIso, seoulMidnight } from "../calc/util";
 import type { Area, Routine, Todo, Worklog, WorkKind } from "./model";
 import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, nextsOf, type ImpactType } from "./model";
 import { addDays, aggregate, nextKey, periodOf, stateAt, units, type Period, type Unit } from "./aggregate";
@@ -113,13 +113,12 @@ export function keptSummary(rows: KeptRow[]) {
  *  누른 시각이 없는 옛 기록은 완료일(서울 0시)로 잰다. */
 export function todoLead(wl: Worklog, t: Todo): number | null {
   if (t.deleted || !t.doneOn) return null;
-  const kst = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
   let from: number | null;
-  if (t.fromRoutine) from = sourceRoutineOf(wl, t) && t.gotOn ? kst(t.gotOn) : null;
+  if (t.fromRoutine) from = sourceRoutineOf(wl, t) && t.gotOn ? seoulMidnight(t.gotOn) : null;
   else if (t.due) return null;   // 기한을 정해 둔 할 일(먼 일정)은 기다린 날까지 소요일로 잡혀 빼다(검토 나-11)
   else from = Date.parse(t.createdAt);
   if (from === null) return null;
-  const to = t.doneAt ? Date.parse(t.doneAt) : kst(t.doneOn);
+  const to = t.doneAt ? Date.parse(t.doneAt) : seoulMidnight(t.doneOn);
   return Math.max(0, (to - from) / 36e5);
 }
 /** 시간 → 「n시간」(하루 안) 또는 「n.n일」. */
