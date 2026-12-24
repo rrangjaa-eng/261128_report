@@ -8,6 +8,7 @@ import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
 import { describePoint, fetchPoints, type MergeResult } from "./saved";
 import { cnt } from "../calc/money";
+import { seoulWhen } from "../calc/util";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 export type Ask = (msg: unknown) => Promise<Answer>;
@@ -147,7 +148,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend: Backen
       const r = readBackup(await f.text());
       if (!r.ok) return say(r.error);
       const lines = describeBackup(r.backup);
-      say(`이 백업에 든 것(${new Date(r.backup.madeAt).toLocaleString("ko-KR")} 만듦):`, lines);
+      say(`이 백업에 든 것(${seoulWhen(r.backup.madeAt) ?? r.backup.madeAt} 만듦):`, lines);
       if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("복원을 그만두었습니다.");
       const done = await restoreBackup(r.backup, { ...deps, store });
       say({
@@ -165,9 +166,11 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend: Backen
   });
 }
 
+/** 백업 시각 → 「12월 17일 09:30」(서울, calc/util seoulWhen 과 같은 꼴). 시각이 없으면 파일 이름의 시각. */
 const when = (iso: string | null, name: string) => {
-  if (iso) return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  const m = name.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})/); return m ? `${+m[2]}. ${+m[3]}. ${m[4]}:${m[5]}` : name;
+  const w = iso ? seoulWhen(iso) : null;
+  if (w) return w;
+  const m = name.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})/); return m ? `${+m[2]}월 ${+m[3]}일 ${m[4]}:${m[5]}` : name;
 };
 
 /** 클라우드 기록에서 직접 정한 값 되살리기(사용자 2026-12-01: 브라우저를 지워 거래처 잇기가 사라짐).

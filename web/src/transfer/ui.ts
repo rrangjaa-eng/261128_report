@@ -22,7 +22,7 @@ import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplit
 import { textSheetXlsx } from "./xlsx";
 import { payoutOff, unmatchedPayouts } from "../payouts/keys";
 import type { PayoutCheckStore } from "../payouts/checks";
-import { toIso } from "../calc/util";
+import { seoulClock, toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 
 import { escapeValue as esc } from "../escape";
@@ -576,7 +576,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     if (!lines.length) return;
     s.review = "";
     const now = new Date();
-    const stamp = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "medium" }).format(now).replace(/\D/g, "").slice(8, 14);
+    const stamp = seoulClock(now).slice(11).replace(/:/g, "");   // 서울 HHMMSS
     const file = `shinhan-transfer_${s.payDate}_${stamp}.xlsx`;   // 한글 이름은 크롬이 blob 내려받기에서 "download"로 바꾸는 일이 있어 영문
     const blob = new Blob([textSheetXlsx(SHEET, [HEADER, ...fileRows(lines)]) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file });

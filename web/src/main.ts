@@ -1,7 +1,7 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
 import { lowestMonth } from "./calc/lowestMonth";
 import { NO_TRADE } from "./calc/keys";
-import { seoulYmd, seoulIso } from "./calc/util";
+import { seoulHm, seoulWhen, seoulYmd, seoulIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
@@ -386,7 +386,7 @@ let cloudTimer: ReturnType<typeof setTimeout> | undefined;
 function saveCloudAgain() { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { void saveCloudNow(); }, 2000); }
 /** 클라우드 저장 결과: 자료 수집 화면 한 줄 + 실패면 어느 화면에서나 보이게 위 줄에 표시(2026-12-02 점검 23). */
 function showCloud(r: Parameters<typeof cloudLine>[0], now: Date) {
-  $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
+  $("cloud").textContent = cloudLine(r, seoulHm(now));
   const f = $("cloudfail");
   f.hidden = !r || r.ok;
   if (r && !r.ok) f.title = `내 구글 클라우드에 올리지 못했습니다(${r.error}). 자료는 이 PC에 그대로 있습니다.`;
@@ -586,7 +586,7 @@ setInterval(() => {
 }, 60_000);
 
 /** 「12월 1일 09:00」(서울) */
-function whenKo(iso: string) { const d = new Date(iso); if (isNaN(+d)) return iso; const p = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return `${g("month")}월 ${g("day")}일 ${g("hour")}:${g("minute")}`; }
+function whenKo(iso: string) { return seoulWhen(iso) ?? iso; }
 /** 「 · 3시간 전」 */
 /** 오늘(서울) YYYYMMDD. */
 function todaySeoul() { return seoulYmd(Date.now()); }
@@ -767,7 +767,7 @@ async function start() {
       await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
       await transfer.reloadSplits();
       own.reloadSettings(); reportPage.reload();
-      const at = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(cv.backup.madeAt));
+      const at = seoulWhen(cv.backup.madeAt) ?? cv.backup.madeAt;
       $("status").textContent = `읽기 전용 보기입니다. 이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료(${at} 저장)를 보여 줍니다. 여기서 바꾼 값은 저장되지 않습니다.`;
       $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
     }

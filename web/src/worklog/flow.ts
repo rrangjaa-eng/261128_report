@@ -4,6 +4,7 @@
 import { evDismissed, forReport, type Entry, type LedgerEdit, type Worklog } from "./model";
 import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
 import { docNo, esc } from "../report/format";
+import { seoulClock } from "../calc/util";
 import { grid, item } from "../report/docs";
 import { dot, md, rootSeg } from "./aggregate";
 import { doneBy, rootOfThread, threadIndex } from "./thread";
@@ -13,11 +14,10 @@ import { amt, cnt } from "../calc/money";
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
 export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string }   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
-const kst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-/** ISO 시각 → 서울 [YYYY-MM-DD, HH:MM]. */
+/** ISO 시각 → 서울 [YYYY-MM-DD, HH:MM](calc/util seoulClock 에서 자름). */
 export function seoul(iso: string): [string, string] {
-  const p = Object.fromEntries(kst.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return [`${p.year}-${p.month}-${p.day}`, `${p.hour}:${p.minute}`];
+  const c = seoulClock(iso);
+  return [c.slice(0, 10), c.slice(11, 16)];
 }
 
 export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {

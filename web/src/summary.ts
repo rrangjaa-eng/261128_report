@@ -7,6 +7,7 @@ import { escapeText as esc } from "./escape";
 import type { ProfitGapModel } from "./report/model";
 import type { ReportRow } from "./report/reportPage";
 import { cnt, eok, signedEok } from "./calc/money";
+import { seoulHm, seoulIso } from "./calc/util";
 import { gapTotals } from "./calc/profitgap";
 
 export interface SummaryIn {
@@ -51,8 +52,7 @@ export interface StepsIn {
 export function renderSteps(x: StepsIn): string {
   const n = x.groups.reduce((s, [, k]) => s + k, 0);
   const at = x.at ? new Date(x.at) : null;
-  const kst = at ? new Date(at.getTime() + 9 * 3600e3).toISOString() : "";   // 서울 시각(UTC+9, 서머타임 없음)
-  const when = at ? `${md(kst.slice(0, 10))} ${kst.slice(11, 16)} 기준` : "아직 안 받음";
+  const when = at ? `${md(seoulIso(at))} ${seoulHm(at)} 기준` : "아직 안 받음";
   return `<ol class="home-steps">
 <li><a href="#data/sources"><span class="hs-n">1</span><b>자료 수집 <span class="${x.stale || x.have < x.total ? "sum-bad" : ""}">${x.have}/${x.total}</span></b><small>${esc(when)}</small></a></li>
 <li><a href="#today" data-home-step="list"><span class="hs-n">2</span><b>확인할 것 <span class="${n ? "sum-bad" : ""}">${cnt(n)}건</span></b><small>${x.groups.length ? x.groups.map(([g, k]) => `<span data-home-group="${esc(g)}">${esc(g)} ${k}</span>`).join(" · ") : "없음"}</small></a></li>
