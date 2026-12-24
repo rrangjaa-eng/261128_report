@@ -220,3 +220,19 @@ describe("같은 견적 번호 지급요청 두 줄(사용자 카드 2026-12-23)
     expect(e.payQuoConflicts).toEqual([{ quo: "5108", nos: ["3", "2"], diff: ["지급요청일"] }]);
   });
 });
+
+describe("차입금 조각 합치기: 차입금 하나 = 거래처·차입 번호·차입일(전수 조사 A2, 2026-12-23)", () => {
+  const loan = (bal: number) => ({ cd_trade: "9001", no_loan: "001", da_floan: "20250301", key_loan: 1, mn_janac: bal, nm_trade: "가은행" });
+  it("기수가 바뀌어 두 조각에 같은 차입금이 있으면 늦게 받은 조각의 줄 하나만(잔액이 달라도 두 번 세지 않음)", () => {
+    const c = { wehago_loans: { label: "위하고 차입금현황", parts: { "gisu=2": { at: "2026-12-01T00:00:00Z", rows: [loan(500)] }, "gisu=3": { at: "2027-01-05T00:00:00Z", rows: [loan(400)] } } } } as unknown as Captures;
+    expect(inputsFromCaptures(c).loanRows!.map((r) => r.mn_janac)).toEqual([400]);
+  });
+  it("차입금현황은 그때 찍은 목록이라 가장 늦게 받은 조각 하나만: 옛 조각에만 있는(이미 갚은) 차입금은 세지 않는다", () => {
+    const c = { wehago_loans: { label: "위하고 차입금현황", parts: { "gisu=2": { at: "2026-12-01T00:00:00Z", rows: [loan(500), { ...loan(90), no_loan: "009" }] }, "gisu=3": { at: "2027-01-05T00:00:00Z", rows: [loan(400)] } } } } as unknown as Captures;
+    expect(inputsFromCaptures(c).loanRows!.map((r) => r.mn_janac)).toEqual([400]);
+  });
+  it("한 조각 안의 다른 차입금은 글자가 같아도 그대로 둔다", () => {
+    const c = { wehago_loans: { label: "위하고 차입금현황", parts: { "gisu=2": { at: "2026-12-01T00:00:00Z", rows: [loan(500), { ...loan(500), no_loan: "002" }] } } } } as unknown as Captures;
+    expect(inputsFromCaptures(c).loanRows).toHaveLength(2);
+  });
+});
