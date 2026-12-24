@@ -2,7 +2,7 @@
 // 결산·세금(build.ts)과 자금 현황(report/fromCalc.ts)이 같은 자료·같은 날짜면 한 번만 만든 현금흐름표를 함께 쓴다.
 // 현금 보유 개월 수도 결산 「현금흐름표 › 재무 건전성 점검」의 유동성 줄(cashread.ts health) 그대로다. 여기서 새로 계산하지 않는다.
 import type { CheckInputs } from "../calc/fromCaptures";
-import { normalizeJournal } from "../calc/journal";
+import { normalizeJournal, receivedLimit } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { pickAsOf, yearBasisDate } from "./basis";
 import { health, type Level } from "./cashread";
@@ -26,8 +26,9 @@ export interface Runway { months: number; level: Level; basis: string; to: strin
 export function runwayOf(inp: CheckInputs, today: string): Runway | null {
   const { lines } = normalizeJournal(inp.journalRows);
   if (!lines.length) return null;
+  const limit = receivedLimit(inp.bookDay, today);
   // 끝난 달이 없으면(1월 중) 며칠 치 지출로 나누게 되어 값이 부풀거나 줄어든다 → 내지 않는다.
-  const basis = yearBasisDate(pickAsOf(lines.map((l) => l.date), today), today);
+  const basis = yearBasisDate(pickAsOf(lines.map((l) => l.date), limit), limit);
   if (!basis.closedOnly) return null;
   const cf = cashStatementOf(inp, basis.date);
   const h = health(cf), row = h.rows.find((x) => x.q.startsWith("유동성"));

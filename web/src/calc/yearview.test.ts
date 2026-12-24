@@ -63,6 +63,15 @@ describe("yearView: 해별로 가른 자료", () => {
     expect(v.wehago_trial_balance).toBeUndefined();
   });
 
+  it("1월에 받은 날 뒤 날짜로 미리 넣은 전표만 있으면, 그 날짜가 지나도 다시 받기 전에는 작년 말 기준(빈 화면이 되지 않게)", () => {
+    for (const y of [2027, 2028, 2029, 2030, 2031]) {
+      const c = base();
+      c.wehago_journal!.parts = { [jkey(y - 1, 2)]: part(`${y - 1}-12-31T00:00:00Z`, j26.map((r) => ({ ...(r as object), da_date: String((r as { da_date: string }).da_date).replace("2026", `${y - 1}`) }))),
+        [jkey(y, 3)]: part(`${y}-01-04T00:00:00Z`, [{ ...(j27[0] as object), da_date: `${y}0131` }]) };
+      for (const d of ["0104", "0131", "0201"]) expect(yearView(c, `${y}${d}`).book.year, `${y}${d}`).toBe(`${y - 1}`);
+    }
+  });
+
   it("위하고가 아직 이월하지 않았으면 작년 말 잔액으로 초기이월·시산표를 사이트가 센다", () => {
     const { captures: v, book } = yearView(base(), "20270110");
     expect(book.selfCarried).toBe(true);
@@ -152,6 +161,15 @@ describe("yearView: 확장이 작년 자리로 옮겨 둔 자료(0.11.21)", () =
     const op = Object.values(v.wehago_opening!.parts)[0].rows as Record<string, unknown>[];
     expect(op.find((r) => r.cd_acctit === "10300")?.mn_amt).toBe(1150);
     expect(Object.keys(v.wehago_opening_trade!.parts)).toEqual(["10800"]);
+  });
+});
+
+describe("yearView: 이월 전 시산표 기준일은 분개장을 받은 날까지", () => {
+  it("1/6에 받은 장부에 1/31 날짜로 미리 넣은 전표가 있어도, 2/2에 1/31까지 받은 것으로 보지 않는다", () => {
+    const c = base();
+    c.wehago_journal!.parts[jkey(2027, 3)] = part("2027-01-06T00:00:00Z", [...j27, jr("20270131", "9", "10300", 0, 7), jr("20270131", "9", "81100", 7, 0)]);
+    const { captures: v } = yearView(c, "20270202");
+    expect(Object.values(v.wehago_trial_balance!.parts)[0]!.info?.기준일).toBe("2027-01-05");
   });
 });
 

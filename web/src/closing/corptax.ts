@@ -64,7 +64,7 @@ export interface CarInfo {
   assets?: CarAsset[];
 }
 /** 남은 달 예상의 합(remaining.ts Remaining 에서 계산에 쓰는 칸). */
-export type RemainSum = Pick<Remaining, "method" | "months" | "revenue" | "cogs" | "sga" | "costBasis" | "basis" | "open" | "sgaFrom" | "sgaMonthly" | "sgaSoFar">;
+export type RemainSum = Pick<Remaining, "method" | "months" | "revenue" | "cogs" | "sga" | "costBasis" | "basis" | "open" | "sgaFrom" | "sgaMonthly" | "sgaMonths" | "sgaSoFar">;
 /** revenueYear: 연말 어림의 연 매출(확정 + 확보, build.ts). 매출은 지금 속도로 늘리지 않는다 — 인트라넷에 등록되지 않은 새 일감을 넣는 셈(사용자 2026-12-17). */
 /** to: 연말 어림에서 장부를 센 마지막 날. 비용은 끝난 달까지 속도로 한 해를 세되, 이날까지 이미 넣은 장부보다 작게 보지 않는다. */
 export interface Scope { yearEnd?: boolean; revenueYear?: number; to?: string }

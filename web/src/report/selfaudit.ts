@@ -111,8 +111,8 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   const end = w.at(-1)!.to, start = w[0].from;
   ok("본인·자금 / 4주 전망", "날마다 들고 남이 4주 안(기간 경계)", m.fourWeeks.flows.every((f) => f.date >= start && f.date <= end), `${m.fourWeeks.flows.length}일`);
   const plan = m.fourWeeks.plan ?? [];
-  const pin = S(plan.filter((p) => p.kind === "들어옴" && p.date > iso(T) && p.date <= end).map((p) => p.amount));
-  const pout = S(plan.filter((p) => p.kind === "나감" && p.date > iso(T) && p.date <= end && p.date !== m.fourWeeks.payDate).map((p) => p.amount));
+  const pin = S(plan.filter((p) => p.kind === "들어옴" && p.date >= start && p.date <= end).map((p) => p.amount));
+  const pout = S(plan.filter((p) => p.kind === "나감" && p.date >= start && p.date <= end && p.date !== m.fourWeeks.payDate).map((p) => p.amount));
   ok("본인·자금 / 4주 전망", "날마다 입금 예정 합 = 자금계획 입금 합", eq(S(m.fourWeeks.flows.map((f) => f.in)), pin), `${amt(S(m.fourWeeks.flows.map((f) => f.in)))} vs ${amt(pin)}`);
   ok("본인·자금 / 4주 전망", "날마다 출금 예정 합 = 자금계획 지급 합(금요일 출금 제외하고)", eq(S(m.fourWeeks.flows.map((f) => f.out)), pout), `${amt(S(m.fourWeeks.flows.map((f) => f.out)))} vs ${amt(pout)}`);
   const pj = projectFourWeeks(m.fourWeeks, m.payouts);
@@ -125,7 +125,7 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   const ex = m.fourWeeks.expected;
   { const u = uniq(ex.map((e) => e.id)); ok("본인·자금 / 예상 들고 남", "id 겹침 없음", u.pass, u.detail); }
   ok("본인·자금 / 예상 들고 남", "금액 0 이하 없음", ex.every((e) => e.amount > 0), `${cnt(ex.filter((e) => e.amount <= 0).length)}건`);
-  ok("본인·자금 / 예상 들고 남", "날짜가 오늘 뒤(지난 것은 이번 주 금요일로)", ex.every((e) => e.date > iso(T)), ex.filter((e) => e.date <= iso(T)).map((e) => e.date).slice(0, 3).join(","));
+  ok("본인·자금 / 예상 들고 남", "날짜가 기준일(장부일) 뒤(지난 것은 이번 주 금요일로)", ex.every((e) => e.date > m.asOf), ex.filter((e) => e.date <= m.asOf).map((e) => e.date).slice(0, 3).join(","));
   // 자금계획과 짝지은 지급 요청이 '예상 출금(req_)'으로 또 들어가지 않음
   const matchedReq = new Set(m.payouts.map((p) => p.request?.id).filter((id): id is string => !!id).map(reqExpId));
   const dupEx = ex.filter((e) => matchedReq.has(e.id));

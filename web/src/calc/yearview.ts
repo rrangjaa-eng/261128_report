@@ -10,7 +10,7 @@
 import { str } from "./str";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
-import { normalizeJournal, normDate, type RawRow } from "./journal";
+import { normalizeJournal, normDate, receivedDay, receivedLimit, yearEndMark, type RawRow } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
 import { balanceProfit } from "./profit";
 import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount } from "./accounts";
@@ -88,7 +88,7 @@ const capture = (label: string, es: Entry[]) => ({ label, parts: Object.fromEntr
 type JPart = { key: string; part: { at?: string; rows: unknown[] } };
 function journalSpan(e: JPart, y: string): { lines: boolean; fromJan1: boolean; through: string } {
   const from = normDate(param(e.key, "start_date") ?? param(e.key, "dt_from")), to = normDate(param(e.key, "end_date") ?? param(e.key, "dt_to"));
-  const got = e.part.at && !Number.isNaN(Date.parse(e.part.at)) ? seoulYmd(e.part.at) : "";
+  const got = receivedDay(e.part.at) ?? "";
   return { lines: e.part.rows.length > 0, fromJan1: !from || from <= `${y}0101`, through: to && (!got || to < got) ? to : got };
 }
 /** 같은 해(y) 분개장 조각 a 가 b 보다 그해 장부로 나은가(전수 조사 A1, 2026-12-23). 화면(yearView)과 확장(보관한 작년 분개장 고르기)이 이 하나를 쓴다.
@@ -121,7 +121,12 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
     const o = jByYear.get(y);
     if (!o || betterJournalPart(e, o, y)) jByYear.set(y, e);
   }
-  const hasLines = (y: string) => !!jByYear.get(y)?.part.rows.some((r) => { const d = normDate((r as RawRow).da_date); return !!d && d <= today; });
+  // 그해 분개장에서 받은 날까지의 전표 날짜(날짜순). 뒤 날짜로 미리 넣은 전표만 있으면 아직 그해 장부가 없는 것이다(기준일을 못 정해 화면이 빈다, 2026-12-24).
+  const datesOf = (y: string): string[] => {
+    const p = jByYear.get(y)?.part, limit = receivedLimit(receivedDay(p?.at), today);
+    return ((p?.rows ?? []) as RawRow[]).map((r) => normDate(r.da_date)).filter((d): d is string => !!d && d <= limit).sort();
+  };
+  const hasLines = (y: string) => datesOf(y).length > 0;
   const prevOfToday = String(+todayYear - 1);
   const year = !hasLines(todayYear) && jByYear.has(prevOfToday) ? prevOfToday : todayYear;
   const py = String(+year - 1);
@@ -173,10 +178,10 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
     out[OP] = { label: jl(OP, "위하고 거래처별초기이월"), parts: { [`bsflist_01&gisu=site-${year}`]: { at, rows: carry.opening, info } } };
     if (carry.trades.size) out[OT] = { label: jl(OT, "위하고 계정별 거래처 초기이월"), parts: Object.fromEntries([...carry.trades].map(([code, rows]) => [code, { at, rows, info: { ...info, 계정코드: code } }])) };
     else delete out[OT];
-    // 시산표: 받은 그해 시산표는 이월 전이라 잔액이 빠져 있다 → 작년 말 잔액 + 올해 전표로 센다(기준일 = 올해 마지막 전표일, 없으면 1월 1일).
+    // 시산표: 받은 그해 시산표는 이월 전이라 잔액이 빠져 있다 → 작년 말 잔액 + 올해 전표로 센다(기준일 = 분개장을 받은 날까지 올해 마지막 전표일, 없으면 1월 1일).
     const cur = jByYear.get(year);
     const curRows = (cur?.part.rows ?? []) as RawRow[];
-    const asOf = curRows.map((r) => normDate(r.da_date)).filter((d): d is string => !!d && d <= today).sort().at(-1) ?? `${year}0101`;
+    const asOf = datesOf(year).at(-1) ?? `${year}0101`;
     out[TB] = { label: jl(TB, "위하고 합계잔액시산표"), parts: { [`site-carry&search_date=${asOf}`]: { at: [at, cur?.part.at ?? ""].sort().at(-1)!, rows: trialRows(carry.opening, curRows, asOf), info: { ...info, 근거: `${info.근거} + ${year}년 전표`, 기준일: toIso(asOf), 기준일근거: "사이트 계산(작년 말 잔액 + 올해 전표)" } } } };
     selfCarried = true;
   }
@@ -187,7 +192,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   if (year === todayYear && !isReal(curMain) && !selfCarried && jByYear.get(year)) notes.push(`${year}년 초기이월이 비어 있어 잔액을 0부터 셉니다. 위하고가 아직 이월하지 않았으면 자료 수집에서 작년 분개장과 작년 거래처별초기이월을 받아 주세요.`);
   // 새해에 쓰는 작년 분개장이 작년 안에 받은 것(확장이 옮겨 둔 것)이면 그 뒤 전표가 빠져 있을 수 있다. 12/31까지 다 받은 표시(지문기준일)가 있으면 괜찮다.
   const ly = `${+todayYear - 1}`, lj = jByYear.get(ly);
-  if (lj && seoulYmd(lj.part.at) < `${todayYear}0101` && (lj.part.info as Record<string, unknown> | undefined)?.지문기준일 !== `${ly}-12-31`) {
+  if (lj && seoulYmd(lj.part.at) < `${todayYear}0101` && yearEndMark(lj.part.info) !== `${ly}1231`) {
     const d = seoulYmd(lj.part.at);
     notes.push(`${ly}년 분개장은 ${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일에 받은 것이라 그 뒤 전표가 빠져 있을 수 있습니다. 자료 수집에서 작년 분개장을 받으면 맞춰집니다.`);
   }

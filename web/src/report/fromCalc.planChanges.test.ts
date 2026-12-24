@@ -5,7 +5,7 @@ import type { Captures } from "../localstore";
 import { buildOwn } from "./fromCalc";
 import { withHistory } from "./reportPage";
 
-const at = "2026-11-30T00:00:00Z";
+const at = "2026-12-09T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "") =>
   ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: "", nm_remark: "" });
 // 손숫자(실제 금액 아님)

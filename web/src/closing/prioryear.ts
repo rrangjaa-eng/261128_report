@@ -54,7 +54,8 @@ function priorYearOnce(c: Captures): Captures | null {
   if (!pj.length) return null;
   const tp = first(c, "wehago_trial_balance_prev");
   const { wehago_journal_prev: _j, wehago_trial_balance_prev: _t, wehago_opening: _o, wehago_trial_balance: _tb, upload_journal: _u, ...rest } = c;   // 올린 엑셀 분개장은 올해 것: 작년 자료에 넣지 않는다(검토 2026-12-11)
-  const out: Captures = { ...rest, wehago_journal: { label: "작년 분개장", parts: { prev: { at: c.wehago_journal_prev!.parts ? Object.values(c.wehago_journal_prev!.parts)[0]!.at : "", rows: pj } } } };
+  // 받은 시각과 함께 「12/31 까지 다 받은 표시」(info 지문기준일, journal.ts yearEndMark)도 옮긴다. 빠지면 끝난 작년을 덜 받은 해로 본다(2026-12-24).
+  const out: Captures = { ...rest, wehago_journal: { label: "작년 분개장", parts: { prev: { ...first(c, "wehago_journal_prev")!, rows: pj } } } };
   if (tp) {
     const asOf = normDate(tp.info?.기준일);
     out.wehago_trial_balance = { label: "작년 말 시산표", parts: { prev: { ...tp, info: { ...(tp.info ?? {}), 기준일: asOf ?? "" } } } };

@@ -16,7 +16,7 @@ vi.mock("./fromCalcParts", async (orig) => {
 const { cashMovesIn } = await import("./fromCalcParts");
 const { buildOwn } = await import("./fromCalc");
 
-const at = "2026-11-30T00:00:00Z";
+const at = "2026-12-04T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
   ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
 // 손숫자(실제 금액 아님): 11/10 매출 500(P1), 11/20 외주 200 지급, 12/2 매출 100.

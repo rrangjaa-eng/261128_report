@@ -111,4 +111,11 @@ describe("freshness", () => {
     expect(businessDaysBetween("20261231", "20270104")).toBe(1);   // 1/1 금 공휴일
   });
   it("줄이 없으면 unknown", () => expect(freshness([], "20261130").status).toBe("unknown"));
+  it("받은 날 뒤 날짜로 미리 넣은 전표는 뺀다(오래전에 받은 장부가 최신으로 보이지 않게)", () => {
+    const ls = [line("20261215", "1", "10300", 1, 0), line("20261228", "2", "10300", 1, 0)];
+    expect(freshness(ls, "20261229").status).toBe("ok");
+    const r = freshness(ls, "20261229", [], "20261215");
+    expect(r.status).toBe("fail");
+    expect(r.detail).toContain("2026-12-15");
+  });
 });

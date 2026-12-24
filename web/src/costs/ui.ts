@@ -112,7 +112,7 @@ export function defaultPeriod(year: string, today: string): { from: number; to: 
 }
 
 export function mountCosts(root: HTMLElement, today: () => string) {
-  let lines: JournalLine[] = [], prevLines: JournalLine[] = [], trial: TrialCheck | null = null;
+  let lines: JournalLine[] = [], prevLines: JournalLine[] = [], trial: TrialCheck | null = null, got: { book?: string | null; trial?: string | null } = {};
   let s: State | null = null, bookYear = "";
   // 올해 분개장과 작년 분개장은 연도가 달라 겹치지 않는다. 표는 고른 연도 줄만 더한다(buildCostTable).
   const linesOf = (year: string) => [...lines, ...prevLines].filter((l) => l.date.slice(0, 4) === year);
@@ -122,7 +122,7 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     const t = buildCostTable(ls, s);
     const years = [...new Set([...lines, ...prevLines].map((l) => l.date.slice(0, 4)))].sort().reverse();
     const focus = (document.activeElement as HTMLElement | null)?.dataset?.k;
-    root.innerHTML = renderCosts(t, s, { depts: deptsOf(ls, s.year), years, today: today(), book: nowBookDate(lines, trial?.asOf, today()), trial: s.year === trial?.asOf.slice(0, 4) ? trial : null, lines: ls });
+    root.innerHTML = renderCosts(t, s, { depts: deptsOf(ls, s.year), years, today: today(), book: nowBookDate(lines, trial?.asOf, today(), got), trial: s.year === trial?.asOf.slice(0, 4) ? trial : null, lines: ls });
     // 긴 표는 화면 높이에 맞춘 쪽으로(화면 안에서 다시 스크롤하지 않게). 다시 그려도 보던 쪽을 기억한다.
     pageTable(root.querySelector<HTMLTableElement>("table.cost-t"), 15, { key: "cost-t" });
     pageTable(root.querySelector<HTMLTableElement>("table.cost-evt"), 10);
@@ -179,6 +179,7 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     /** c = costLines(all, fixes) 한 번 정리한 분개장 줄. 다시 계산 단계가 한 번 만들어 비용표·경영 살핌에 함께 넘긴다(같은 정리 되풀이 금지). */
     show(c: CostLines) {
       lines = c.lines; prevLines = c.prevLines ?? [];
+      got = { book: c.bookDay, trial: c.trial?.day };
       trial = trialCheck(lines, c.trial ? { rows: c.trial.rows, asOf: c.trial.asOf } : null);
       if (!lines.length && !prevLines.length) { s = null; draw(); return; }
       // 해는 shownYear 하나(경영 살핌과 같음). 장부 해가 바뀌면(1월 새 분개장) 처음 해에 머물러 있던 비용표도 따라간다.

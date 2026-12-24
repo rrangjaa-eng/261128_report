@@ -14,7 +14,7 @@ const y2026 = [
   j("20261220", "3", "1", "45500", "외주용역비", 200, 0, "2", "B"), j("20261220", "3", "2", "10300", "보통예금", 0, 200, "2", "B"),
 ];
 const y2027 = [j("20270105", "1", "1", "81300", "접대비", 10, 0, "2", "B"), j("20270105", "1", "2", "10300", "보통예금", 0, 10, "2", "B")];
-const trial = (asOf: string, cash: number, ar: number) => ({ label: "시산표", parts: { t: { at, rows: [
+const trial = (asOf: string, cash: number, ar: number, got = at) => ({ label: "시산표", parts: { t: { at: got, rows: [
   { cd_acctit: "10300", nm_acctit: "보통예금", llp: cash, rrp: 0 }, { cd_acctit: "10800", nm_acctit: "외상매출금", llp: ar, rrp: 0 },
 ], info: { 기준일: asOf } } } });
 const plan = { label: "자금계획", parts: { "date=202701&cd_fitem=1": { at, rows: [
@@ -84,7 +84,7 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
   // 연도 넘어갈 때 점검 #24: 팀 목표는 오늘의 해가 아니라 보고(장부)의 해 것. 1월에 올해 장부가 아직 없으면 작년 목표.
   for (const y of [2027, 2028, 2030]) it(`팀 목표는 장부의 해 것(${y}년 1월, 장부는 ${y - 1}년)`, () => {
     const shift = (rows: Record<string, unknown>[]) => rows.map((r) => ({ ...r, nm_dept: "[0002]기획1팀", da_date: String(y - 1) + String(r.da_date).slice(4), sq_acttax2: String(y - 1) + String(r.sq_acttax2).slice(4) }));
-    const only = { ...dec, wehago_journal: { label: "분개장", parts: { a: { at, rows: shift(y2026) } } }, wehago_trial_balance: trial(`${y - 1}1231`, 800, 1200) } as Captures;
+    const only = { ...dec, wehago_journal: { label: "분개장", parts: { a: { at: `${y}-01-05T00:00:00Z`, rows: shift(y2026) } } }, wehago_trial_balance: trial(`${y - 1}1231`, 800, 1200) } as Captures;
     const goals: Record<string, Record<string, number>> = { [String(y - 1)]: { d0002: 5000, "d0002:rate": 30 }, [String(y)]: { d0002: 9 } };
     const t = buildOwn(only, `${y}0105`, { minCash: null, targetsByYear: goals })!.model;
     expect(t.asOf.slice(0, 4)).toBe(String(y - 1));
@@ -155,7 +155,7 @@ describe("월간 보고의 잠정 표시는 보고하는 달 기준", () => {
 
 // 1·2월 보고의 손익분기 3달은 해를 넘는다: 작년 분개장(결산 대체 뺀 것)의 11·12월도 쓴다(검토 2026-12-17).
 describe("손익분기 3달이 해를 넘을 때", () => {
-  const feb: Captures = { ...jan, wehago_trial_balance: trial("20270210", 790, 1200) } as Captures;
+  const feb: Captures = { ...jan, wehago_trial_balance: trial("20270210", 790, 1200, "2027-02-10T00:00:00Z") } as Captures;
   it("2월에 여는 1월 월간: 2026년 11월~2027년 1월", () => {
     const m = buildOwn(feb, "20270210", { minCash: null, focus: "month" })!.model;
     expect(m.breakeven!.used.map((u) => u.month)).toEqual(["2026-11", "2026-12", "2027-01"]);

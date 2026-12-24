@@ -2,7 +2,7 @@
 import { cnt, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { parentCode } from "./accounts";
-import type { JournalLine, RawRow } from "./journal";
+import { receivedLimit, type JournalLine, type RawRow } from "./journal";
 import { DAY, utc, ymd, toIso } from "./util";
 import { trialNets } from "./statement";
 import { isOffDay } from "./bizday";
@@ -132,12 +132,13 @@ export function businessDaysBetween(from: string, to: string, holidays: string[]
   return n;
 }
 
-/** 분개장 마지막 날짜가 오늘(YYYYMMDD)보다 영업일 2일 넘게 오래면 fail. */
-export function freshness(lines: JournalLine[], today: string, holidays: string[] = []): CheckResult {
+/** 분개장 마지막 날짜가 오늘(YYYYMMDD)보다 영업일 2일 넘게 오래면 fail. bookDay(장부 받은 날)를 주면 그 뒤 날짜로 미리 넣은 전표도 뺀다. */
+export function freshness(lines: JournalLine[], today: string, holidays: string[] = [], bookDay: string | null = null): CheckResult {
   const id = "freshness", title = "분개장 최신 여부";
   if (!lines.length) return { id, status: "unknown", title, detail: "분개장 행이 없습니다.", evidence: { facts: [["분개장 행", "없음"]], tables: [] } };
   // 오늘 뒤 날짜 전표(12/31 복사전표 등)는 빼고 본다. 넣으면 11월 자료가 끊겨도 늘 '최신'으로 보였다.
-  const past = lines.filter((l) => l.date <= today);
+  // 받은 날 뒤 날짜도 같다: 며칠 전에 받은 장부의 미리 넣은 전표가 오늘 날짜가 되면 최신으로 보였다(2026-12-24).
+  const limit = receivedLimit(bookDay, today), past = lines.filter((l) => l.date <= limit);
   if (!past.length) return { id, status: "unknown", title, detail: "오늘까지 날짜의 분개장 행이 없습니다.", evidence: { facts: [["오늘", iso(today)], ["오늘까지 날짜의 행", "없음"]], tables: [] } };
   const last = past.reduce((m, l) => (l.date > m ? l.date : m), past[0]!.date);
   const gap = businessDaysBetween(last, today, holidays);
@@ -146,7 +147,7 @@ export function freshness(lines: JournalLine[], today: string, holidays: string[
   for (const l of past) byDay.set(l.date, (byDay.get(l.date) ?? 0) + 1);
   const later = lines.length - past.length;
   const evidence: Evidence = {
-    facts: [["견준 것", "분개장 마지막 날짜(오늘 뒤 날짜 행은 뺌)부터 오늘까지 영업일(토·일 뺌)이 2일 넘으면 오래됨"], ["오늘", iso(today)], ["마지막 날짜", iso(last)], ["영업일 차이", `${gap}일`], ["오늘 뒤 날짜 행(뺌)", `${cnt(later)}행`]],
+    facts: [["견준 것", "분개장 마지막 날짜(오늘·장부 받은 날 뒤 날짜 행은 뺌)부터 오늘까지 영업일(토·일 뺌)이 2일 넘으면 오래됨"], ["오늘", iso(today)], ["마지막 날짜", iso(last)], ["영업일 차이", `${gap}일`], ["오늘·장부 받은 날 뒤 날짜 행(뺌)", `${cnt(later)}행`]],
     tables: [{ title: "최근 날짜 10개", heads: ["날짜", "행 수"], rows: [...byDay].sort(([a], [b]) => b.localeCompare(a)).slice(0, 10).map(([d, n]) => [iso(d), String(n)]) }],
   };
   return { id, status: gap > 2 ? "fail" : "ok", title, detail, evidence };

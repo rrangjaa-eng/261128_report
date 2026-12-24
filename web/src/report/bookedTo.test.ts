@@ -59,3 +59,21 @@ describe("기준일 다음 달 날짜로 미리 넣은 전표: 그 달은 손익
     });
   }
 });
+
+describe("장부를 받은 날과 자금계획을 받은 날(2026-12-24 전수 조사)", () => {
+  const at = (book: string, plan: string): Captures => {
+    const c = caps(2026) as unknown as Record<string, { label: string; parts: Record<string, { at: string; rows: never[]; info?: Record<string, string> }> }>;
+    c.wehago_journal!.parts.a!.at = book; c.wehago_trial_balance!.parts.a!.at = book;
+    c.wehago_plan_detail = { label: "자금계획", parts: { a: { at: plan, rows: [] } } };
+    return c as unknown as Captures;
+  };
+  it("12/17 에 받은 장부를 12/31 에 열어도 12/21 날짜 전표까지 받은 것으로 보지 않는다", () => {
+    const d = buildOwn(at("2026-12-17T01:00:00Z", "2026-12-17T01:00:00Z"), "20261231", { minCash: null })!;
+    expect(d.model.asOf).toBe("2026-12-17");
+    expect(d.model.fourWeeks.opening).toBe(90_000);
+    expect(d.missing.join(" ")).not.toContain("자금계획은 12월");
+  });
+  it("받은 날이 다르면 한 줄로 알린다", () => {
+    expect(buildOwn(at("2026-12-17T01:00:00Z", "2026-12-10T01:00:00Z"), "20261217", { minCash: null })!.missing.join(" ")).toContain("장부는 12월 17일, 자금계획은 12월 10일");
+  });
+});

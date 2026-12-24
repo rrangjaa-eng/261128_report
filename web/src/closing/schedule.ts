@@ -86,7 +86,8 @@ export function priorTaxSchedule(year: number, rows: readonly TaxDue[], payments
   });
 }
 
-/** 한 번 고른 중간예납 전표를 일정과 납부 내역이 공유한다. 연말 세액은 전체, 실제 납부는 오늘까지다. */
+/** 한 번 고른 중간예납 전표를 일정과 납부 내역이 공유한다. 연말 세액은 전체, 실제 납부는 today 까지다.
+ *  today = 장부로 아는 마지막 날(받은 날 한도, build.ts taxLimit): 뒤 날짜로 미리 넣은 납부 전표는 장부를 다시 받기 전에는 낸 것으로 보지 않는다(2026-12-24). */
 export function taxLedger(year: number, lines: readonly JournalLine[], prior: PriorReturn | null, today: string) {
   const booked = interimLines(year, lines);
   const settled = booked.filter(line => line.date <= today);

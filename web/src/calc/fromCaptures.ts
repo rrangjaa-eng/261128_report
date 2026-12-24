@@ -1,10 +1,10 @@
 // 모은 자료(확장 getAll + 올린 자료) → 점검에 쓸 원문 줄. 계산은 하지 않고 고르기만 한다.
 // 자료 이름·조각 열쇠·info 는 확장 0.4.0(extension/src/lib.js captureKey, auto-lib.js screenInfo)을 따른다.
-import { seoulDayOf } from "./util";
+import { addDays, seoulDayOf } from "./util";
 import type { Captures } from "../localstore";
-import { dataParts, type Part } from "../profile";
+import { dataParts, receivedAt, type Part } from "../profile";
 import type { RawRow } from "./journal";
-import { normDate } from "./journal";
+import { normDate, receivedDay, yearEndMark } from "./journal";
 import { dedupeAcrossParts, planRowKey, rowKey } from "./parts";
 import { yearListRows } from "./yearLists";
 import { withPlanDirection } from "./plandir";
@@ -21,10 +21,13 @@ import { openingTradesOf, tradeStartOf, type TradeStart } from "./openingtrade";
 export interface CheckInputs {
   /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
   journalRows: RawRow[];
+  /** 장부(분개장)·자금계획을 받은 날(서울, YYYYMMDD). 기준일은 이날보다 뒤로 가지 않는다(journal.ts receivedLimit). 모르면 null. */
+  bookDay: string | null;
+  planDay: string | null;
   /** wehago_opening 의 bsflist_01 조각. 여럿이면 가장 늦게 받은 것. 없으면 null. */
   opening: { part: string; rows: RawRow[] } | null;
-  /** wehago_trial_balance 에서 기준일이 가장 늦은 조각. asOf 는 YYYYMMDD, 모르면 null. */
-  trial: { part: string; rows: RawRow[]; asOf: string | null; asOfFrom: string } | null;
+  /** wehago_trial_balance 에서 기준일이 가장 늦은 조각. asOf 는 YYYYMMDD, 모르면 null. day 는 받은 날. */
+  trial: { part: string; rows: RawRow[]; asOf: string | null; asOfFrom: string; day: string | null } | null;
   /** 자료마다 받은 줄 수와 화면 전체 건수(모든 조각에 전체건수가 있을 때만 더함, 아니면 null). */
   counts: { source: string; label: string; received: number; reported: number | null }[];
   /** 잇는 키 점검용 원문 줄(없으면 빈 목록). 자금계획은 상세(거래처 줄), 초기이월은 모든 조각.
@@ -59,6 +62,11 @@ export interface CheckInputs {
   payQuoConflicts?: QuoConflict[];
 }
 
+/** 장부를 받은 날. 한 해를 다 받은 표시(journal.ts yearEndMark)가 있으면 그해가 끝난 뒤 받은 것으로 본다(다음 해 1월 1일). */
+function bookDayOf(c: Captures, day: string | null): string | null {
+  const full = dataParts(c.wehago_journal).map(([, p]) => yearEndMark(p.info)).filter((d): d is string => !!d).sort().at(-1);
+  return day && full && day <= full ? addDays(full, 1) : day;
+}
 const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
 const entries = (c: Captures, source: string): [string, Part][] => Object.entries(c[source]?.parts ?? {});
 // 장부 줄 묶음은 받은 자료(그 출처 객체)가 같으면 같은 배열을 돌려준다 → normalizeJournal 결과를 화면끼리 함께 쓴다(journal.ts).
@@ -145,7 +153,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
       const a = x.asOf ?? "", b = m.asOf ?? "";
       return a > b || (a === b && x.p.at > m.p.at) ? x : m;
     });
-    trial = { part: best.k, rows: best.p.rows, asOf: best.asOf, asOfFrom: best.asOf ? String(best.p.info?.기준일근거 ?? "") : "" };
+    trial = { part: best.k, rows: best.p.rows, asOf: best.asOf, asOfFrom: best.asOf ? String(best.p.info?.기준일근거 ?? "") : "", day: receivedDay(best.p.at) };
   }
 
   const counts = COUNTED.filter((s) => c[s]).map((source) => {
@@ -184,7 +192,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   const quo = sameQuoRows(payRaw.map(paymentRow));
   const pay = fixPaymentDates(quo.rows, fixes?.payDates);
   return {
-    journalRows, opening, trial, counts,
+    journalRows, opening, trial, counts, bookDay: bookDayOf(c, xj.lastDay), planDay: receivedDay(receivedAt(c.wehago_plan_detail)),
     prevJournalRows: c.wehago_journal_prev ? allRows(c, "wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
     cardRows: cardBad ? null : cardAll, ...(cardBad ? { cardNotCompany: true } : {}),
