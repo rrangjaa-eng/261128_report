@@ -267,7 +267,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       fixes = migratePayFixes(fixes, rows).fixes;
       try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => migratePayFixes(f, rows).fixes); onChange("fixes"); } catch { /* 알림은 updateStored */ }
     }
-    if (checks) await checks.movePayKeys(idx).catch(() => {});
+    if (checks) await checks.movePayKeys(idx).catch(failed("금요일 출금 체크의 예전 열쇠를 옮기지 못했습니다"));
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {

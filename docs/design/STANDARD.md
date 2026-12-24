@@ -85,7 +85,7 @@
 
 - 새 규칙의 색은 1절 변수로 쓴다. `web/src/styles`의 CSS에 지금 쓰는 색값(#…) 목록 밖의 값을 더하지 않는다.
 - `!important`는 숨기기(`display`)에만 쓴다. 다른 속성은 선택자와 순서로 이긴다.
-- 색값 목록과 `!important`는 `web/src/styles.standard.test.ts`가 검사한다(`web/src/style.css`와 `web/src/styles/*.css`의 #… 값만 본다. rgb()·이름 색·TS 안의 색은 보지 않는다). 어기면 `npm test`가 실패한다. 색값 목록을 늘리는 것은 사용자 결정이다.
+- 색값 목록과 `!important`는 `web/src/styles.standard.test.ts`가 검사한다(`web/src/style.css`·`web/src/styles/*.css`의 #… 값과 TS 그림의 따옴표 속 #… 값을 본다. 목록에 있는데 아무 데서도 안 쓰는 값도 실패한다. 그림자의 rgba()는 보지 않는다). 어기면 `npm test`가 실패한다. 색값 목록을 늘리는 것은 사용자 결정이다.
 - 겉모양을 바꾸지 않는 정리는 `node e2e/style-diff.mjs <전 dist> <후 dist>`로 모든 요소의 계산된 스타일이 같은지 확인한다. `SD_LOOK=1`은 자리·크기와 그리는 속성만, `SD_SHOT=폴더`는 실제 화면 크기로 쪽 끝까지 찍은 사진도 견준다.
 - 같은 선택자·같은 속성은 한 곳에서만 정한다(전수 조사 묶음 8, 2026-12-24). 값이 같은 사본, 다른 파일에서 덮어쓰기, 선택자 하나짜리 규칙을 뒤에서 또 덮어쓰기는 `styles.standard.test.ts`가 막는다. 한 파일 안에서 묶음 규칙이 기본값을 주고 그 선택자 하나만 바로 고치는 꼴은 된다.
 - 화면 높이 고정 틀(높이 100%, 한 칸만 스크롤)은 `11-site-frame.css`·`13-closing-scroll.css`의 `@media screen and (min-width: 861px) and (min-height: 521px)` 안에서만 정의한다. 휴대폰·낮은 화면·인쇄를 되돌리는 규칙을 따로 두지 않는다.

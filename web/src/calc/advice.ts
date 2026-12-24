@@ -1,6 +1,7 @@
 // 조언: 계산 결과에 규칙을 대어 PC(브라우저) 안에서 만든다. 자료를 밖으로 보내지 않는다.
 // 모르는 값(null)은 규칙을 건너뛴다. 0 으로 보지 않는다.
 import type { CheckResult } from "./checks";
+import { AR_DAYS } from "./inflow";
 import { tradeKey } from "./keys";
 import { cnt, wonT } from "./money";
 
@@ -25,7 +26,6 @@ export interface AdviceInput {
 export interface AdviceRules {
   /** 지켜야 할 최저 잔액. 본인이 정함. null = 정하지 않음: 0원 아래로 갈 때만 알림. */
   minCash: number | null;
-  agingDays?: number;      // 기본 60일
   invoiceDays?: number;    // 기본 7일
 }
 
@@ -33,7 +33,8 @@ const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
 export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
-  const agingDays = rules.agingDays ?? 60, invoiceDays = rules.invoiceDays ?? 7;
+  // 미수 확인 = 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫.
+  const agingDays = AR_DAYS, invoiceDays = rules.invoiceDays ?? 7;
   // 이름 끝 글자에 받침이 있으면 「이」, 없으면 「가」(한글이 아니면 「이」).
   const iGa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
   const out: Advice[] = [];

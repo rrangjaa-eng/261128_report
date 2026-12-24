@@ -72,11 +72,14 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
   });
   it("결산 칸이 읽는 저장 값은 모두 다시 그리는 바뀜에 들어 있다", () => {
     const ui = code.find((c) => c.p === "closing/ui.ts")!.s;
-    // 결산 칸이 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)을 읽는 한 「settings」에 다시 그려야 한다.
-    if (/backend\.get\("minCash"\)|backend\.get\("teamTargets"\)|LOAN_DUE_KEY/.test(ui)) expect(NEEDS["결산"]).toContain("settings");
-    // 본인 확인표가 결산 칸의 법인세 일정을 쓰는 한 「closing」에 다시 계산해야 한다.
+    // 결산 칸은 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)을 읽으므로 「settings」에 다시 그려야 한다.
+    // 조건이 맞지 않으면 조용히 넘어가지 않고 실패한다(전수 조사 묶음 9): 읽는 길이 바뀌면 이 검사도 함께 고친다.
+    expect(ui).toMatch(/backend\.get\("minCash"\)|backend\.get\("teamTargets"\)|LOAN_DUE_KEY/);
+    expect(NEEDS["결산"]).toContain("settings");
+    // 본인 확인표는 결산 칸의 법인세 일정을 쓰므로 「closing」에 다시 계산해야 한다.
     const main = code.find((c) => c.p === "main.ts")!.s;
-    if (/closingModel\?\.schedule/.test(main)) expect(NEEDS["본인 확인표"]).toContain("closing");
+    expect(main).toMatch(/closingModel\?\.schedule/);
+    expect(NEEDS["본인 확인표"]).toContain("closing");
   });
   it("경영 살핌은 비용표·결산·본인 확인표 뒤에 돌고, 그 셋이 다시 그리는 바뀜에 함께 다시 그린다(이미 낸 결과를 받기만 함)", () => {
     const main = code.find((c) => c.p === "main.ts")!.s;
@@ -92,9 +95,10 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
   });
   it("거래처 계좌 → 본인 확인표(거래처 잇기 후보 「계좌 일치」)", async () => {
     expect(await make().recalc("accounts")).toContain("본인 확인표");
-    // main.ts 가 본인 확인표에 거래처 계좌를 넘기는 한 「accounts」에 다시 계산해야 한다.
+    // main.ts 가 본인 확인표에 거래처 계좌를 넘기므로 「accounts」에 다시 계산해야 한다.
     const main = code.find((c) => c.p === "main.ts")!.s;
-    if (/live\(accStore\.current\(\)\)/.test(main)) expect(NEEDS["본인 확인표"]).toContain("accounts");
+    expect(main).toMatch(/live\(accStore\.current\(\)\)/);
+    expect(NEEDS["본인 확인표"]).toContain("accounts");
   });
   it("업무일지 → 경영 살핌만(운영 효율 마가 업무일지를 셈)", async () => {
     expect(await make().recalc("worklog")).toEqual(["경영 살핌"]);

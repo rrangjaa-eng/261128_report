@@ -93,14 +93,14 @@ describe("계산 정의 한 곳", () => {
       [/\/\^법인카드\/|startsWith\(\s*["']법인카드/, "web/src/calc/payreq.ts"],
       [/\$\{str\(\w+\.pro_num\)\}\|\$\{str\(\w+\.quo_num\)\}|pro_num\)\s*\+\s*["']\|["']\s*\+/, "web/src/calc/payreq.ts"],
       [/\(\[\^_\\s\]\+\)_\(\\d\{3,4\}\)/, "web/src/calc/keys.ts"],
-      [/\bNORMAL_DAYS\b|[dD]ays\s*[><]=?\s*60\b|[dD]ays\s*=\s*60\b|(?:작성일|매출일)[^"`'\n]{0,12}60일/, "web/src/calc/inflow.ts"],
+      [/\bNORMAL_DAYS\b|[dD]ays\s*[><]=?\s*60\b|[dD]ays\s*=\s*60\b|[dD]ays\s*\?\?\s*60\b|(?:작성일|매출일)[^"`'\n]{0,12}60일/, "web/src/calc/inflow.ts"],
       [/\/\s*VAT(?:_IN)?\b|\/\s*1\.1\b|\/\s*\(1 \+ VAT_RATE\)/, "web/src/calc/vat.ts"],
       [/\.find\(\(?\w+\)? => \w+ <= \w+\) \?\? \w+\[\w+\.length - 1\]/, "web/src/closing/rules.ts"],
       [/const (?:STEP|MIN) = 1_000_000/, "web/src/closing/dividend.ts"],   // 배당 파일(payout·divadvice·dividend)의 단위 이름만 본다
       [/founded[^;\n]{0,40}\.(?:slice\(0,\s*4\)|replace\(\/\\D)/, "web/src/closing/credits.ts"],
       [/carried - \(?(?:r\.)?interim|add\(i\.carriedForward/, "web/src/closing/surplusbook.ts"],
       [/\.endsWith\(["']_["']\) && \w+\.startsWith\(c\)/, "web/src/closing/build.ts"],
-      [/parseLooseAmount\([^)]*금액\)\s*\?\?\s*0\b|\+=\s*\w+\.amount\s*\?\?\s*0\b/, "(없음)"],   // 지급요청 금액을 못 읽으면 모름, 0으로 채우지 않음(사용자 카드 Q3 2026-12-23)
+      [/parseLooseAmount\([^)]*금액\)\s*(?:\?\?|\|\|)\s*0\b|\+=\s*\w+\.amount\s*(?:\?\?|\|\|)\s*0\b/, "(없음)"],   // 지급요청 금액을 못 읽으면 모름, 0으로 채우지 않음(사용자 카드 Q3 2026-12-23)
       [/Math\.max\(\s*[\w.]*planCost\b|\b[bB]udget(?:Of\(\w+\))?\s*-\s*committed\b|\b[bB]udget\w*\s*-\s*\w*[sS]pent\s*-\s*\w*[rR]equested\b/, "web/src/calc/budget.ts"],   // 예산·남은 예산 식은 budgetOfParts·budgetLeft 한 곳(전수 조사 묶음 4)
     ];
     for (const f of files) {
