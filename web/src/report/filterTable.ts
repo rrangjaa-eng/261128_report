@@ -140,7 +140,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   const ord = [...rows].sort((a, b) => {
     if (s.sort) {
       const x = val(a), y = val(b);
-      // 빈 값(– 표시)은 늘 맨 아래.
+      // 빈 값(— 표시)은 늘 맨 아래.
       if (x === "" || y === "") return x === y ? +a.dataset.o! - +b.dataset.o! : x === "" ? 1 : -1;
       const nx = Number(x), ny = Number(y);
       const c = !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : x.localeCompare(y, "ko", { numeric: true });

@@ -51,7 +51,7 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
     body.push(`<tr class="cgt"><th scope="row">${esc(g.label)} 합계</th><td class="n">${amt(g.total)}</td><td class="n">${pct(t.total ? g.total / t.total : null)}</td>${g.months.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
   }
   // 비용 합계 줄은 표 아래(tfoot)에 둔다: 표를 쪽으로 넘겨도 늘 보인다.
-  const totalRow = (`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${amt(t.total)}</td><td class="n">${t.total ? "100.0%" : "–"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
+  const totalRow = (`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${amt(t.total)}</td><td class="n">${t.total ? "100.0%" : "—"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
   const head = `<tr><th scope="col">${sortBtn("계정과목", "code")}</th><th scope="col" class="n">${sortBtn("합계", "total")}</th><th scope="col" class="n">비중</th>${t.months.map((m) => `<th scope="col" class="n">${sortBtn(`${Number(m.slice(4))}월`, `m${Number(m.slice(4))}`)}${isProvisionalMonth(m, asOfDay) ? `<span class="pending">잠정</span>` : ""}</th>`).join("")}</tr>`;
   const monthOpt = (sel: number) => Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === sel ? " selected" : ""}>${i + 1}월</option>`).join("");
   const g0 = t.groups.find((g) => g.key === "cost")!, g1 = t.groups.find((g) => g.key === "exp")!;
@@ -92,7 +92,7 @@ function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: str
   const shown = rows.slice(0, 300);
   return `<section class="cost-evb" tabindex="-1"><div class="block-head"><h3>근거 전표 · ${esc(name)} ${esc(e.code)}${e.parent ? " (세부 포함)" : ""} · ${e.ym ? esc(ymLabel(e.ym)) : "기간 전체"}</h3><button type="button" class="ev-btn" data-act="evclose">닫기</button></div>
 <p class="meta">${cnt(rows.length)}행 · 합계 ${wonT(sum)}${rows.length > shown.length ? ` · 앞 ${cnt(shown.length)}행만 보임` : ""}</p>
-<div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${amt(plValue(l))}</td></tr>`).join("")}</tbody></table></div></section>`;
+<div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "—")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${amt(plValue(l))}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 
 function ymd(d: string) { return toIso(d); }

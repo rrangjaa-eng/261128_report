@@ -79,11 +79,11 @@ export function renderBacklog(b: Backlog): string {
     const rows = t.rows.map((r) =>
       `<tr><td class="c-code">${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.team)}</td>${n(r.quote)}${n(r.revenue)}`
       + `<td class="n">${amt(r.remain)}${r.over > 0 ? `<span class="sub">견적 초과 ${amt(r.over)}</span>` : ""}</td><td class="n">${pctPt(r.progress)}</td></tr>`).join("");
-    const sub = `<tr class="sum"><th colspan="3">${esc(t.team)} 소계 (${cnt(t.rows.length)}개)</th>${n(t.quote)}${n(t.revenue)}${n(t.remain)}<td class="n">${t.quote ? pct(t.revenue / t.quote) : "–"}</td></tr>`;
+    const sub = `<tr class="sum"><th colspan="3">${esc(t.team)} 소계 (${cnt(t.rows.length)}개)</th>${n(t.quote)}${n(t.revenue)}${n(t.remain)}<td class="n">${t.quote ? pct(t.revenue / t.quote) : "—"}</td></tr>`;
     return rows + sub;
   }).join("");
   const T = b.total;
-  const foot = `<tr class="sum"><th colspan="3">합계 (${cnt(T.count)}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pct(T.revenue / T.quote) : "–"}</td></tr>`;
+  const foot = `<tr class="sum"><th colspan="3">합계 (${cnt(T.count)}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pct(T.revenue / T.quote) : "—"}</td></tr>`;
   const note = `<p class="meta">완료된 프로젝트 ${cnt(b.doneCount)}개, 견적이 없는 프로젝트 ${cnt(b.noQuoteCount)}개는 제외했습니다.`
     + (b.overCount ? ` 장부 매출이 견적보다 큰 프로젝트 ${cnt(b.overCount)}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.` : "") + `</p>`;
   return `<h3>수주 잔고 (참고)</h3>`

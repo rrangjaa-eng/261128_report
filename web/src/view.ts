@@ -84,7 +84,7 @@ export function renderSources(summaries: Summary[], now: number = Date.now(), no
       + `<span class="m-line"><span class="${r.due ? "m-bad" : ""}">${r.due ? "받을 때" : "최신"}</span> · ${esc(r.everyLabel)} · ${r.last ? `마지막 ${esc(when(r.last))}` : "아직 없음"}</span></td>`
       + `<td class="c">${esc(r.everyLabel)}</td><td class="c${r.due ? " bad" : ""}">${r.due ? "받을 때" : "최신"}</td>`
       + `<td class="c">${r.last ? esc(when(r.last)) : "아직 없음"}</td><td class="c">${r.next === today ? "오늘" : esc(md(r.next))}</td>`
-      + `<td class="n">${got ? cnt(rows) : "-"}</td>`
+      + `<td class="n">${cnt(got ? rows : null)}</td>`
       + `<td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td></tr>`;
   });
   // 확장 밖 자료(엑셀로 올린 것 등): 받기 없이 올린 때·행만.

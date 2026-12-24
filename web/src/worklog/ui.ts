@@ -568,7 +568,7 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.leng
     const t = today(), fixed = !!td.fromRoutine;
     dialog(`<h2>할 일 고치기</h2>
 <label class="ed-field"><span>할 일</span><input name="title" required value="${esc(td.title)}"></label>
-${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"})은 약속한 날이라 바꾸지 않습니다.</p>` : `<div class="ed-field"><span class="lab">기한</span><div class="wl-grid" data-duebox><input type="date" name="due" value="${esc(td.due ?? "")}" aria-label="기한">
+${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"})은 약속한 날이라 바꾸지 않습니다.</p>` : `<div class="ed-field"><span class="lab">기한</span><div class="wl-grid" data-duebox><input type="date" name="due" value="${esc(td.due ?? "")}" aria-label="기한">
 <div class="wl-chips" role="group" aria-label="기한 미루기">${dueChips(["1", "next", "none"], td.due ? "" : "none")}</div></div></div>`}
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn">취소</button></div>`, (f) => {
       const fd = new FormData(f);
@@ -751,7 +751,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     }
     else if (ds.merge) {
       const td = wl.todos.find((x) => x.id === ds.merge)!, ds2 = dupOf(wl, td), gen = wl.entries.find((e) => e.id === td.entryId);
-      dialog(`<h2>하나로 합치기: ${esc(td.title)}</h2><p class="meta">완료할 때 생긴 일지(${gen ? `${md(gen.date)} ${esc(gen.text)}` : "–"})를 지우고, 적어 둔 일지에 할 일 완료를 묶습니다. 결과를 적었으면 옮깁니다.</p>
+      dialog(`<h2>하나로 합치기: ${esc(td.title)}</h2><p class="meta">완료할 때 생긴 일지(${gen ? `${md(gen.date)} ${esc(gen.text)}` : "—"})를 지우고, 적어 둔 일지에 할 일 완료를 묶습니다. 결과를 적었으면 옮깁니다.</p>
 <fieldset class="ed-field wl-bind"><legend>남길 일지</legend>${ds2.map((e, i) => `<label class="ed-check"><input type="radio" name="keep" value="${e.id}"${i === 0 ? " checked" : ""}> ${md(e.date)} ${esc(e.text)}${e.detail?.action?.trim() ? ` · 조치: ${esc(e.detail.action.trim())}` : ""}</label>`).join("")}</fieldset>
 <div class="ed-btns"><button value="ok" class="tool-btn primary">합치기</button><button value="cancel" class="tool-btn">취소</button></div>`, (f) => {
         const k = String(new FormData(f).get("keep") ?? "");

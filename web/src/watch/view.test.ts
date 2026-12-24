@@ -22,7 +22,7 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     expect(unitText(1_234_567, "원", "cell")).toBe("1,234,567");
     expect(unitText(0.65, "%", "sum")).toBe("65.0%");
     expect(unitText(74, "일", "sum")).toBe("74일");
-    expect(unitText(null, "곳", "sum")).toBe("–");
+    expect(unitText(null, "곳", "sum")).toBe("—");
   });
   it("목록: 묶음 머리줄 아래 항목 줄, 고른 줄 표시, 주의 꼬리표", () => {
     const rows = [row({ key: "a", group: "비용", label: "아낄 곳", flag: "주의" }), row({ key: "b", group: "사람·운영과 자금", label: "미수 회수", unit: "일", now: 74, prev: 60 })];

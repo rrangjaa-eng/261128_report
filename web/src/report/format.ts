@@ -30,7 +30,7 @@ export function collectFigures<T>(draw: () => T): { out: T; figs: Figure[] } {
 export const fig = (r: string, n: Won) => (record(r, n), ref(r, amt(n)));
 
 /** 목표 수익률 대비: 「+1.2% 달성」·「<b>−1.2% 미달</b>」(차이는 % 단위). 대표 보고·본인 화면이 함께 쓴다. */
-export const rateGap = (gap: number | null) => (gap == null ? "–" : gap >= 0 ? `${signedPctPt(gap)} 달성` : `<b>${signedPctPt(gap)} 미달</b>`);
+export const rateGap = (gap: number | null) => (gap == null ? "—" : gap >= 0 ? `${signedPctPt(gap)} 달성` : `<b>${signedPctPt(gap)} 미달</b>`);
 
 export const PENDING = `<span class="pending">아직 다 안 입금</span>`;
 

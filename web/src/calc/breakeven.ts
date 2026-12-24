@@ -81,13 +81,13 @@ export function renderBreakeven(b: Breakeven): string {
   const head = b.amount === null
     ? `<p><strong>계산할 수 없음</strong> — ${esc(b.reason ?? "")}</p>`
     : `<p>달 손익분기 매출 <strong>${wonT(b.amount)}</strong></p>`;
-  const gap = b.gap === null ? "–" : b.gap >= 0 ? `${wonT(b.gap)} 위` : `${wonT(-b.gap)} 아래`;
+  const gap = b.gap === null ? "—" : b.gap >= 0 ? `${wonT(b.gap)} 위` : `${wonT(-b.gap)} 아래`;
   const rows = b.used.map((u) => `<tr><td>${+u.month.slice(5, 7)}월</td><td class="n">${amt(u.sga)}</td></tr>`).join("");
   return `<h3>손익분기 매출 (본인용)</h3>${head}<p class="meta">${esc(b.plain)}</p>`
     + `<table><thead><tr><th>사용한 달</th><th class="n">판관비</th></tr></thead><tbody>${rows}</tbody>`
-    + `<tfoot><tr class="sum"><th>달 평균</th><td class="n">${amt(b.sgaAvg === null ? null : Math.round(b.sgaAvg), "–")}</td></tr></tfoot></table>`
-    + `<table><tbody><tr><th>올해 매출총이익률</th><td class="n">${b.grossMargin === null ? "–" : pct(b.grossMargin)}</td></tr>`
-    + `<tr><th>올해 달 평균 매출</th><td class="n">${amt(b.avgRevenue === null ? null : Math.round(b.avgRevenue), "–")}</td></tr>`
+    + `<tfoot><tr class="sum"><th>달 평균</th><td class="n">${amt(b.sgaAvg === null ? null : Math.round(b.sgaAvg), "—")}</td></tr></tfoot></table>`
+    + `<table><tbody><tr><th>올해 매출총이익률</th><td class="n">${b.grossMargin === null ? "—" : pct(b.grossMargin)}</td></tr>`
+    + `<tr><th>올해 달 평균 매출</th><td class="n">${amt(b.avgRevenue === null ? null : Math.round(b.avgRevenue), "—")}</td></tr>`
     + `<tr><th>손익분기 대비</th><td class="n">${gap}</td></tr></tbody></table>`
     + `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(b.how)}</p></details>`;
 }
