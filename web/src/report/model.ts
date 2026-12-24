@@ -100,8 +100,8 @@ export interface Team { id: string; name: string; targetYear: Won; actualYtd: Wo
 /** sgaProject: 판관비 가운데 프로젝트 코드가 붙은 줄(월간 보고 팀 비용 = 원가 + 이것). 없으면 0으로 본다. */
 export interface DeptPL { id: string; name: string; team: boolean; month: DeptPLPeriod; ytd: DeptPLPeriod }
 /** nonOpIn·nonOpOut: 그 부서로 잡힌 영업외 수익·비용(이자·지원금 등). 이익에는 넣지 않고 따로 보인다(경영관리 성과). */
-/** salary: sga 가운데 프로젝트 코드 없는 직원급여(802, 프로젝트 코드 붙은 것은 sgaProject). heads: 평균 인원(달마다 급여 전표 사원 코드 수의 평균, 모르면 null). 둘 다 없으면 월간 팀 표에 급여·인원 칸을 안 보인다. */
-export interface DeptPLPeriod { revenue: Won; cost: Won; sga: Won; sgaProject?: Won; nonOpIn?: Won; nonOpOut?: Won; salary?: Won; heads?: number | null }
+/** salary: sga 가운데 프로젝트 코드 없는 직원급여(802). projectSalary: 프로젝트 코드 붙은 직원급여(팀이면 sgaProject 쪽, 아니면 급여 — calc/teamprofit teamSplit). heads: 평균 인원(달마다 급여 전표 사원 코드 수의 평균, 모르면 null). 둘 다 없으면 월간 팀 표에 급여·인원 칸을 안 보인다. */
+export interface DeptPLPeriod { revenue: Won; cost: Won; sga: Won; sgaProject?: Won; nonOpIn?: Won; nonOpOut?: Won; salary?: Won; projectSalary?: Won; heads?: number | null }
 /** 팀 총이익률(%). 매출 0·비용 0이면 null(calc/profit 이익률 판정 하나). */
 export const teamGrossRate = (x: { revenue: Won; cost: Won; sgaProject?: Won }) => profitPct(x.revenue, teamGp(x));
 

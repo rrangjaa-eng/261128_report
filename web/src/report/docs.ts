@@ -5,7 +5,7 @@ import { lowestMonth } from "../calc/lowestMonth";
 import { LOANS, inAny } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { teamGrossRate } from "./model";
-import { teamGp } from "../calc/teamprofit";
+import { teamGp, teamSplit } from "../calc/teamprofit";
 import { cardTradeOf } from "../calc/keys";
 import { addMonthsIso, expectedCarry, isReqExp, takenReqIds, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
@@ -452,8 +452,9 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   const teams = m.teams.flatMap((t) => { const d = t.id !== "unknown" ? ds.find((x) => x.id === t.id) : undefined; return d ? [{ name: t.name, id: t.id, d }] : []; });
   if (!teams.length) return "";
   type V = { rev: number; gp: number; salary: number; sga: number; op: number; heads: number | null };
-  const v = (x: DeptPLPeriod): V => { const sp = x.sgaProject ?? 0, sal = x.salary ?? 0;
-    return { rev: x.revenue, gp: teamGp(x), salary: sal, sga: x.sga - sal - sp, op: opProfit(x), heads: x.heads === undefined ? null : x.heads }; };
+  // 총이익·급여·그 밖 판관비는 calc/teamprofit teamSplit 한 규칙(팀이 아닌 부서의 프로젝트 코드 붙은 판관비는 급여·그 밖에 남음).
+  const v = (x: DeptPLPeriod, team: boolean): V => { const s = teamSplit(x, team);
+    return { rev: x.revenue, gp: s.gp, salary: s.salary, sga: s.other, op: opProfit(x), heads: x.heads === undefined ? null : x.heads }; };
   const add = (xs: V[]): V => ({ rev: xs.reduce((a, x) => a + x.rev, 0), gp: xs.reduce((a, x) => a + x.gp, 0), salary: xs.reduce((a, x) => a + x.salary, 0),
     sga: xs.reduce((a, x) => a + x.sga, 0), op: xs.reduce((a, x) => a + x.op, 0), heads: xs.some((x) => x.heads == null) ? null : xs.reduce((a, x) => a + x.heads!, 0) });
   const hd = (h: number | null) => (h == null ? "모름" : k === "month" && Number.isInteger(h) ? `${cnt(h)}명` : `${cnt(h, 1)}명`);
@@ -471,14 +472,14 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
     return kids.length ? [{ h, kids }] : [];
   });
   const inHq = new Set(hqs.flatMap((x) => x.kids.map((t) => t.id)));
-  const rows: string[] = teams.filter((t) => !inHq.has(t.id)).map((t) => row(ref(`team-${t.id}`, esc(t.name)), v(t.d[k])));
-  const earners: V[] = teams.filter((t) => !inHq.has(t.id)).map((t) => v(t.d[k]));
+  const rows: string[] = teams.filter((t) => !inHq.has(t.id)).map((t) => row(ref(`team-${t.id}`, esc(t.name)), v(t.d[k], t.d.team)));
+  const earners: V[] = teams.filter((t) => !inHq.has(t.id)).map((t) => v(t.d[k], t.d.team));
   for (const { h, kids } of hqs) {
-    const kv = kids.map((t) => v(t.d[k])), own = v(h[k]);
+    const kv = kids.map((t) => v(t.d[k], t.d.team)), own = v(h[k], h.team);
     rows.push(...kids.map((t, i) => row(ref(`team-${t.id}`, esc(t.name)), kv[i]!)), row(`${esc(h.name)} 자체 비용`, own, "mut", false), row(`${esc(h.name)} 합계`, add([...kv, own]), "sum"));
     earners.push(...kv, own);
   }
-  const all = add(ds.map((d) => v(d[k])));
+  const all = add(ds.map((d) => v(d[k], d.team)));
   const company: V = { ...all, heads: add(earners).heads };
   const who = hqs.length ? hqs.map((x) => esc(x.h.name)).join("·") : "팀";
   rows.push(row(`회사 전체<span class="sub">인원 = ${who}만</span>`, company, "sum"));

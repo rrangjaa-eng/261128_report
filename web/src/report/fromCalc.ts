@@ -559,8 +559,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const deptPL: DeptPL[] = tpY.depts.map((d) => {
     const mo = tpM.depts.find((x) => x.code === d.code);
     return { id: d.code ? teamIdOf(d.code) : "nodept", name: d.name, team: isTeam(d) || teamCodes.some(([c]) => c === d.code),
-      month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0, sgaProject: mo?.sgaProject ?? 0, nonOpIn: mo?.nonOpIn ?? 0, nonOpOut: mo?.nonOpOut ?? 0, salary: mo?.salary ?? 0, heads: mo ? mo.heads : 0 },
-      ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga, sgaProject: d.sgaProject, nonOpIn: d.nonOpIn, nonOpOut: d.nonOpOut, salary: d.salary, heads: d.heads } };
+      month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0, sgaProject: mo?.sgaProject ?? 0, nonOpIn: mo?.nonOpIn ?? 0, nonOpOut: mo?.nonOpOut ?? 0, salary: mo?.salary ?? 0, projectSalary: mo?.projectSalary ?? 0, heads: mo ? mo.heads : 0 },
+      ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga, sgaProject: d.sgaProject, nonOpIn: d.nonOpIn, nonOpOut: d.nonOpOut, salary: d.salary, projectSalary: d.projectSalary, heads: d.heads } };
   });
   if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYear: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
   // 프로젝트 팀이 매출 없는 부서면(원가만 있는 팀) 목록에 더해 이름이 보이게 한다.
