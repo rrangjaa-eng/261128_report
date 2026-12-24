@@ -155,6 +155,7 @@ async function withExtension(vp) {
     if (top === null || top < -2 || top > 400) problems.push(`「다음」 뒤 새 묶음 맨 위가 화면 밖(${top}px)`);
   });
   if (vp.name === "pc") await pagerFill(page, log, vp);
+  if (vp.name === "pc") await printAllRows(page, log, vp);
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
@@ -255,13 +256,47 @@ async function checkActs(page, log, vp) {
 }
 
 /** 오늘 할 일은 쪽으로 나뉘므로(2026-12-02) 찾는 단추가 보일 때까지 「다음 ›」을 누른다. */
-async function todayFind(page, loc) {
+async function todayFind(page, loc0) {
+  // 다른 쪽 줄도 그려져 있고 화면에서만 숨는다(pg-off, 인쇄 = 모든 줄) → 지금 쪽에 보이는 것을 찾을 때까지 넘긴다.
+  const loc = loc0.filter({ visible: true }).first();
   for (let i = 0; i < 40 && !(await loc.count()); i++) {
     const nx = page.locator("#today-list .today-pager [data-tpg]").last();
     if (!(await nx.count()) || (await nx.isDisabled())) break;
     await nx.click(); await page.waitForTimeout(120);
   }
   return loc;
+}
+
+/** 쪽 나눈 표 인쇄 = 모든 줄(사용자 카드 Q9, 2026-12-24): 화면은 한 쪽만, 인쇄하면 거른 결과의 모든 줄. 거르기·찾기로 빠진 줄(ft-off)은 인쇄에도 빠진다. */
+async function printAllRows(page, log, vp) {
+  await step(`쪽 표 인쇄 · ${vp.name} · 모든 줄`, page, log, async (problems) => {
+    let paged = 0;
+    // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
+    // 표는 쪽 넘김 줄을 감싼 칸의 id 로 찾는다(현황 목록은 인쇄 크기에 맞춰 다시 그려지므로 줄·쪽 넘김 줄을 표시해 둘 수 없음).
+    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub")) : [])`;
+    for (const h of ["#today", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
+      const navs = await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
+        // 그 쪽 넘김 줄의 표: 찾기 표(.ft)·현황 목록(.today)은 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
+        const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
+        if (tb) tb.dataset.pt = String(i);
+        return { id: nav.closest(".today") ? "today-box" : `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? NaN) };
+      }));
+      await page.emulateMedia({ media: "print" }); await page.waitForTimeout(400);
+      const prt = await page.evaluate(([ids, src]) => {
+        const rowsOf = new Function(`return ${src}`)();
+        return ids.map((id) => ({ id, shown: rowsOf(id === "today-box" ? document.querySelector("#today-box tbody") : document.querySelector(`tbody${id}`)).filter((r) => getComputedStyle(r).display !== "none").length }));
+      }, [navs.map((x) => x.id), pick]);
+      await page.emulateMedia({ media: "screen" }); await page.waitForTimeout(300);
+      for (const x of navs) {
+        if (!Number.isFinite(x.total)) continue;
+        paged++;
+        const p = prt.find((y) => y.id === x.id);
+        if (!p || p.shown !== x.total) problems.push(`${h} ${x.id}: 인쇄 ${p?.shown ?? "?"}줄 / 거른 결과 ${x.total}건(모든 줄이어야 함)`);
+      }
+    }
+    if (!paged) problems.push("쪽이 나뉜 표가 하나도 없어 인쇄 검사를 못 함(가짜 자료 확인)");
+  });
 }
 
 /** 쪽 나누기 공용 부품(2026-12-17 사용 편의성 3단계): 쪽 글은 한 가지, 칸이 넘치지 않고, 아래가 비지 않게 칸을 채우며, 쪽을 넘겨도 고른 줄이 든 쪽을 지킨다. */

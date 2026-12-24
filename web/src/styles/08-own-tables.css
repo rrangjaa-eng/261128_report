@@ -176,3 +176,5 @@
 tr.clue-zero td { color: var(--faint); }
 /* 원인 줄이 nowrap 이라 칸을 늘리지 않게: 칸 너비는 표에 맡기고 줄은 말줄임 */
 .ft tr.gap-sub > td { max-width: 0; }
+/* 쪽 나누기 한 규칙: 다른 쪽(pg-off — 표 줄·결산 묶음)은 화면에서만 숨긴다 — 인쇄하면 거른 결과의 모든 줄(사용자 카드 Q9, pagePrint.standard.test). */
+@media screen { .pg-off, tr.pg-off + tr.ev-row, tr.pg-off + tr.ft-sub { display: none !important; } }

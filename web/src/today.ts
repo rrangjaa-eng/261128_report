@@ -5,7 +5,7 @@ import { escapeText as esc } from "./escape";
 import { isoAddDays, weekdayOf } from "./calc/util";
 import type { ProfitGapModel } from "./report/model";
 import { gapRows } from "./summary";
-import { cutPages, pagerText } from "./pager";
+import { cutPages, PAGE_OFF, pagerText } from "./pager";
 import { cnt, signedWonT, wonT } from "./calc/money";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
@@ -85,16 +85,22 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
     : a.todo ? `<button type="button" class="btn sm${a.pri === false ? "" : " pri"}" data-todo-done="${esc(a.todo)}"${a.todoHow ? ` data-how="${a.todoHow}"` : ""}>${esc(a.label)}</button>`
     : a.link ? `<a class="today-link" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`
     : `<a class="btn sm${a.pri ? " pri" : ""}" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`;
-  const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
+  const row = (x: TodayItem, off = false) => `<tr${off ? ` class="${PAGE_OFF}"` : ""}><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
   const groups = homeGroups(items, today);
-  const head = (g: HomeGroup, n: number, cont: boolean) => `<tr class="today-g" data-tg="${esc(g)}"><th colspan="3">${esc(g)} <b>${cnt(n)}건</b>${cont ? " <small>이어서</small>" : ""}${notes[g] ? `<span class="today-gn">${notes[g]}</span>` : ""}</th></tr>`;
+  const head = (g: HomeGroup, n: number, cont: boolean, off = false, screenOnly = false) => `<tr class="today-g${off ? ` ${PAGE_OFF}` : ""}${screenOnly ? " no-print" : ""}" data-tg="${esc(g)}"><th colspan="3">${esc(g)} <b>${cnt(n)}건</b>${cont ? " <small>이어서</small>" : ""}${notes[g] ? `<span class="today-gn">${notes[g]}</span>` : ""}</th></tr>`;
   const flat = groups.flatMap((x) => x.rows.map((r) => ({ g: x.g, n: x.rows.length, r })));
   // per: 한 쪽 줄 수, 또는 쪽마다 첫 줄 번호(cutPages, 잰 높이로 나눈 것)
   const cuts = typeof per === "number" ? (per > 0 ? Array.from({ length: Math.max(1, Math.ceil(flat.length / per)) }, (_, i) => i * per) : [0]) : per.length ? per : [0];
   const pages = cuts.length, pg = Math.min(Math.max(0, page), pages - 1);
-  const shown = flat.slice(cuts[pg], cuts[pg + 1] ?? flat.length);
+  // 모든 줄을 그리고 다른 쪽 줄만 화면에서 숨긴다(pg-off, 인쇄 = 모든 줄, 사용자 카드 Q9). 쪽 첫 줄이 묶음 가운데면 화면에만 「이어서」 머리(no-print).
+  const a = cuts[pg]!, b = cuts[pg + 1] ?? flat.length;
   let body = "";
-  shown.forEach((x, i) => { if (i === 0 || shown[i - 1]!.g !== x.g) body += head(x.g, x.n, i === 0 && flat.indexOf(x) > 0 && flat[flat.indexOf(x) - 1]!.g === x.g); body += row(x.r); });
+  flat.forEach((x, i) => {
+    const off = i < a || i >= b;
+    if (i === 0 || flat[i - 1]!.g !== x.g) body += head(x.g, x.n, false, off);
+    if (i === a && i > 0 && flat[i - 1]!.g === x.g) body += head(x.g, x.n, true, false, true);
+    body += row(x.r, off);
+  });
   if (!body) body = `<tr><td colspan="3" class="meta">지금 확인할 것이 없습니다.</td></tr>`;
   const pager = pages > 1 ? `<nav class="ft-pager today-pager" aria-label="쪽"><button type="button" class="tool-btn" data-tpg="${pg - 1}"${pg ? "" : " disabled"}>‹ 이전</button><span class="ft-pn">${pagerText(pg, pages, cuts[pg]!, cuts[pg + 1] ?? flat.length, flat.length)}</span><button type="button" class="tool-btn" data-tpg="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>다음 ›</button></nav>` : "";
   return `<section class="today" id="today-box"><div class="today-h"><h2>확인할 것 <small>한 목록 · 처리하면 빠짐</small></h2>${doneToday ? `<span class="today-done">오늘 끝낸 일 ${cnt(doneToday)}건</span>` : ""}</div>

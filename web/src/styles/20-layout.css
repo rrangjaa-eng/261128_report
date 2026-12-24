@@ -211,15 +211,13 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .cost:has(#cost-ev > *) :is(.cost-scroll, .cost-scroll + .ft-pager, .foot-note, .cost-bar + .cost-bar):not(#cost-ev *) { display: none; }
   #cost-ev > section { margin-top: 6px; }
 }
-@media print { .cost-t tbody tr { display: table-row !important; } }
 
-/* ── 결산·세금: 긴 묶음은 쪽으로 나눈다(closing/blockPager.ts). 숨김은 data-pg-off 로만 ── */
-[data-pg-off] { display: none !important; }
+/* ── 결산·세금: 긴 묶음은 쪽으로 나눈다(closing/blockPager.ts). 숨김은 쪽 표와 같은 pg-off(08-own-tables.css, 화면에서만) ── */
 .csec-pager { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .csec-pager .csec-pager-gap { flex: 1 1 auto; }
 .closing .csec[hidden] + .csec-pager { display: none; }
 @media (min-width: 861px) { .closing .sec-next { margin: 10px 0 0; padding-top: 8px; } }
-@media print { [data-pg-off] { display: revert !important; } .csec-pager { display: none; } }
+@media print { .csec-pager { display: none; } }
 
 /* ── 내려도 붙어 있는 표 제목 줄: 바탕을 채워 아래로 지나가는 내용과 글자가 겹치지 않게(사용자 2026-12-02 「표 제목과 내린 내용이 겹쳐 보인다」).
    19-ink-line 의 background: none 보다 뒤·더 좁게 잡는다. 인쇄는 붙지 않으니 화면에서만. ── */

@@ -1,0 +1,27 @@
+// 쪽 나눈 표 인쇄 = 모든 줄(전수 조사 묶음 8·Q9, 사용자 카드 2026-12-24): 화면에서 다른 쪽 줄은 한 가지 표시(pager.ts PAGE_OFF = pg-off)로만 숨기고,
+// 그 숨김은 화면(@media screen)에서만 듣는다. 거르기·찾기로 빠진 줄(ft-off)은 인쇄에도 빠진다.
+// 예전: 찾기 표(filterTable)는 다른 쪽 줄과 거른 줄을 같은 ft-off 로 숨겨 인쇄에도 한 쪽만 나왔고, 근거 표(secTabs pageTable)는 줄마다 style.display 로 숨겼다.
+import { describe, expect, it } from "vitest";
+import { PAGE_OFF } from "./pager";
+
+type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string[] };
+const fs = (await import("node:" + "fs")) as Fs;
+const read = (f: string) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
+
+describe("쪽 표 인쇄 = 모든 줄", () => {
+  it("다른 쪽 줄 숨김은 pg-off 한 가지", () => {
+    expect(PAGE_OFF).toBe("pg-off");
+    for (const f of ["secTabs.ts", "report/filterTable.ts", "today.ts", "closing/blockPager.ts"]) expect(read(f), f).toMatch(/PAGE_OFF/);
+    expect(read("secTabs.ts")).not.toMatch(/\.style\.display\s*=/);
+    expect(read("closing/blockPager.ts")).not.toMatch(/data-pg-off/);
+  });
+  it("pg-off 는 화면에서만 숨기고, 인쇄에서 숨기는 규칙은 없다", () => {
+    const css = fs.readdirSync(new URL("styles/", import.meta.url)).filter((f) => f.endsWith(".css")).map((f) => read(`styles/${f}`)).join("\n");
+    expect(css).toMatch(/@media screen\s*\{\s*\.pg-off,[^{]*\{\s*display:\s*none !important;/);
+    // pg-off 를 숨기는 규칙은 모두 @media screen 안
+    const outside = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media screen\s*\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "");
+    expect(outside).not.toMatch(/pg-off/);
+    // 인쇄에서 줄을 억지로 다 보이는 사본 규칙 없음(거른 줄까지 나옴): 예전 비용표 「.cost-t tbody tr { display: table-row }」
+    expect(css).not.toMatch(/tbody tr\s*\{\s*display:\s*table-row/);
+  });
+});

@@ -1,7 +1,7 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
 import { keepGet, keepSet } from "./keep";
 import { pageToTop } from "./fit";
-import { cutPages, heightBelow, isNarrow, isSelectedRow, ownOverflow, pageOf, pagerText } from "./pager";
+import { cutPages, heightBelow, isNarrow, isSelectedRow, ownOverflow, PAGE_OFF, pageOf, pagerText } from "./pager";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
@@ -115,7 +115,8 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
   const nav = document.createElement("nav");
   nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "페이지");
   nav.innerHTML = `<button type="button" class="tool-btn" data-tp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-tp="1">다음 ›</button>`;
-  const vis = (r: HTMLElement, on: boolean) => { r.style.display = on ? "" : "none"; tails?.get(r)?.forEach((t) => { t.style.display = on ? "" : "none"; }); };
+  // 다른 쪽 줄은 화면에서만 숨긴다(pg-off, 인쇄 = 모든 줄).
+  const vis = (r: HTMLElement, on: boolean) => { r.classList.toggle(PAGE_OFF, !on); tails?.get(r)?.forEach((t) => t.classList.toggle(PAGE_OFF, !on)); };
   const draw = () => {
     const pages = cuts.length;
     page = Math.min(pageOf(cuts, first), pages - 1);

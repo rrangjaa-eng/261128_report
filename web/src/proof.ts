@@ -4,6 +4,7 @@
 import { escapeText as esc } from "./escape";
 import { pageTable, secTabs, type SecDef } from "./secTabs";
 import { cnt } from "./calc/money";
+import { isRowOff } from "./pager";
 
 
 /** 그 줄의 머리칸 이름 ↔ 값(빈 칸·단추 칸은 뺌). */
@@ -81,7 +82,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   nav.innerHTML = `<button type="button" class="btn sm" data-step="-1" aria-label="이전 행">‹ 앞</button><span class="proof-pos meta"></span><button type="button" class="btn sm" data-step="1" aria-label="다음 행">다음 ›</button>`;
   closeBtn.before(nav);
   let cur: HTMLTableRowElement | null = null, stepping = false;
-  const peers = (row: HTMLTableRowElement) => Array.from(row.parentElement?.querySelectorAll<HTMLTableRowElement>(":scope > tr.row-click") ?? []).filter((r) => !r.classList.contains("ft-off") && !r.hidden && r.offsetParent !== null);
+  const peers = (row: HTMLTableRowElement) => Array.from(row.parentElement?.querySelectorAll<HTMLTableRowElement>(":scope > tr.row-click") ?? []).filter((r) => !isRowOff(r) && !r.hidden && r.offsetParent !== null);
   const step = (d: number) => {
     if (!cur || nav.hidden) return;
     const ps = peers(cur), n = ps[ps.indexOf(cur) + d];
