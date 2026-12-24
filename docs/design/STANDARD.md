@@ -79,6 +79,7 @@
 - 차트는 흑백으로 한다. 굵게는 중요한 숫자만 쓴다. 상세 설명·보충 안내 문구는 넣지 않는다.
 - 인쇄하면 메뉴·단추·안내가 숨는다. 종이 한 장 인쇄는 `printsheet.ts`를 쓴다.
 - 쪽 나눈 표·목록을 인쇄하면 모든 줄을 찍는다(사용자 카드 Q9, 2026-12-24). 거르기·찾기로 뺀 줄(`ft-off`)은 인쇄에서도 빠지고, 다른 쪽이라 숨긴 줄만 다시 나온다. 다른 쪽 숨기기는 한 가지 이름 `pg-off`(`pager.ts` `PAGE_OFF`) 하나로 하고, 숨기는 규칙은 `@media screen` 안에만 둔다(인쇄용 되돌리기 규칙을 따로 두지 않음). 현황 목록의 「이어서」 머리 줄은 화면 전용. `pagePrint.standard.test.ts`·e2e `printAllRows`가 막는다.
+- 딸린 줄(근거 전표 `.ev-row`·펼친 내용 `.ft-sub`·계좌 넣기 칸 `.pay-form-row`, `pager.ts` `TAIL_ROW`)은 몇 개든 윗줄과 같은 숨김 표시(`ft-off`·`pg-off`)를 받는다 — `pager.ts` `markRow`·`tailRows` 한 곳, CSS 는 바로 다음 줄 하나만 숨기는 규칙(`off + tr.…`)을 쓰지 않는다(2026-12-24, `pager.test.ts`·e2e `tailFollow`). 찾기 표 `tbody` 의 줄은 본 줄(`data-ft-row`) 아니면 딸린 줄뿐.
 - 인쇄 규칙(2026-12-17): 인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다 — `@media print` 안과 종이 CSS(03·06·18)의 `@media` 밖 규칙 모두. 코드로 그리는 그림 글씨는 `report/charts.ts`의 `FS`(12) 한 곳에서만 정한다. 10줄 이하 표는 쪽을 넘기지 않고 통째로 옮기며, 긴 표는 쪽을 넘길 때 앞·뒤 쪽에 줄을 셋 이상 남긴다. 「뒤에서 쪽 넘기지 않음」(`break-after: avoid`)은 제목(항목 h2·sub-item 첫 줄·붙임 제목)에만 걸고 표 밑 설명(`.remark`)에는 걸지 않는다. 금액만 숫자 칸(`td.n`, 한 줄), 이름 같은 글 값은 글 칸(길면 줄바꿈). `styles.standard.test.ts`가 막는다.
 
 ## 6. CSS 쓰는 법

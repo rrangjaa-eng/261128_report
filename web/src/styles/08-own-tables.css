@@ -15,7 +15,7 @@
 .ft-sort { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .ft-sort:hover { text-decoration: underline; }
 .ft-dir { font-size: 11px; }
-.ft tr.ft-off, .ft tr.ft-off + tr.ev-row, .ft tr.ft-off + tr.ft-sub { display: none !important; }
+.ft tr.ft-off { display: none !important; }   /* 딸린 줄은 몇 개든 pager.ts markRow 가 같은 표시를 붙인다 */
 .ft-pager { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .ft-pager .ft-pn { font-size: 13px; color: var(--muted); }
 .ft-pager button[disabled] { opacity: .4; cursor: default; }
@@ -176,4 +176,4 @@ tr.clue-zero td { color: var(--faint); }
 /* 원인 줄이 nowrap 이라 칸을 늘리지 않게: 칸 너비는 표에 맡기고 줄은 말줄임 */
 .ft tr.gap-sub > td { max-width: 0; }
 /* 쪽 나누기 한 규칙: 다른 쪽(pg-off — 표 줄·결산 묶음)은 화면에서만 숨긴다 — 인쇄하면 거른 결과의 모든 줄(사용자 카드 Q9, pagePrint.standard.test). */
-@media screen { .pg-off, tr.pg-off + tr.ev-row, tr.pg-off + tr.ft-sub { display: none !important; } }
+@media screen { .pg-off { display: none !important; } }   /* 딸린 줄도 markRow 가 pg-off 를 붙인다 */

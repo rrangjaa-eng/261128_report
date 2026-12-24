@@ -23,6 +23,25 @@ export function unpagedHtml(html: string): string {
 /** 지금 화면에 안 보이는 줄: 거르기·찾기로 빠짐(ft-off) 또는 다른 쪽(pg-off). */
 export const isRowOff = (r: Element) => r.classList.contains("ft-off") || r.classList.contains(PAGE_OFF);
 export const isSelectedRow = (r: Element) => r.classList.contains("is-target") || r.classList.contains("is-sel");
+/** 제 윗줄에 딸린 줄: 근거 전표(.ev-row)·펼친 내용(.ft-sub)·계좌 넣기 칸(.pay-form-row). 쪽 수에 세지 않고 윗줄과 함께 숨는다. */
+export const TAIL_ROW = "tr.ev-row, tr.ft-sub, tr.pay-form-row";
+/** 줄 r 바로 뒤에 이어진 딸린 줄 모두(다음 본 줄에서 멈춤). 하나만 따라가던 CSS(off + tr.…)는 둘째 딸린 줄을 남겼다. */
+export function tailRows(r: Element): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (let n = r.nextElementSibling; n && n.matches(TAIL_ROW); n = n.nextElementSibling) out.push(n as HTMLElement);
+  return out;
+}
+/** 딸린 줄 t 의 주인 줄(딸린 줄 여럿이면 앞으로 거슬러 첫 본 줄). t 가 없으면 null. */
+export function headRow(t: Element | null): HTMLElement | null {
+  let n = t;
+  while (n && n.matches(TAIL_ROW)) n = n.previousElementSibling;
+  return t ? (n as HTMLElement | null) : null;
+}
+/** 줄과 딸린 줄 모두에 숨김 표시(ft-off 거르기·pg-off 다른 쪽)를 붙이거나 뗀다. */
+export function markRow(r: Element, cls: string, on: boolean): void {
+  r.classList.toggle(cls, on);
+  for (const t of tailRows(r)) t.classList.toggle(cls, on);
+}
 
 /** 잰 줄 높이로 쪽을 나눈다: 쪽마다 첫 줄 번호. g(묶음)가 있으면 쪽 첫 줄과 묶음이 바뀌는 줄 앞에 묶음 머리 줄 높이를 더한다.
  *  room = 한 쪽에 줄이 쓸 수 있는 높이, max = 한 쪽 줄 수 상한. 한 줄도 안 들어가도 쪽마다 한 줄은 싣는다. */
