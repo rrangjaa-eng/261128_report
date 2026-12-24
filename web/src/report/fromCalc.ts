@@ -4,7 +4,6 @@
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
 import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, UnreadRequest, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
-import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { payoutKeys, planPairIndex, planActualKeys } from "../payouts/keys";
 import { FIX_NAMES, emptyFixes, type CheckFixes } from "../calc/fixes";
@@ -26,7 +25,7 @@ import { runwayOf } from "../closing/cashshare";
 import { CARD_USED, cardUses, recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
-import { isTeam, teamProfit } from "../calc/teamprofit";
+import { isTeam, teamGp, teamProfit } from "../calc/teamprofit";
 import { AP_LINES, inAny, inGroup } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
@@ -541,10 +540,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
 
   // ── 팀 ──
   // 팀 = 분개장 부서 코드(이름으로 잇지 않음). id 는 코드에서.
-  const tm = teamSales(lines, `${thisMonth}01`, toInMonth), ty = teamSales(lines, yearStart, ytdEnd);
-  const teamCodes = [...new Map([...ty.teams, ...tm.teams].map((t) => [t.code, t.team])).entries()];
-  // 팀 수익: 같은 부서 코드로 매출 − 원가 − 판관비(급여 포함).
+  // 팀 수익: 같은 부서 코드로 매출 − 원가 − 판관비(급여 포함). 팀 매출도 이 한 셈의 부서 매출(teamSales 는 그 결과를 전사 매출과 견줌).
   const tpY = teamProfit(lines, yearStart, ytdEnd), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
+  const tm = teamSales(tpM, salesTotal(lines, `${thisMonth}01`, toInMonth).amount, `${thisMonth}01`, toInMonth), ty = teamSales(tpY, salesTotal(lines, yearStart, ytdEnd).amount, yearStart, ytdEnd);
+  const teamCodes = [...new Map([...ty.teams, ...tm.teams].map((t) => [t.code, t.team])).entries()];
   const profitOfDept = (tp: typeof tpY, code: string) => tp.depts.find((d) => d.code === code)?.profit ?? 0;
   const goal = (id: string) => { const v = targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
   // 목표 수익률(팀 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0 이상 100 미만만(calc/targets.ts).
@@ -1194,7 +1193,7 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
   const teams = m.teams.flatMap((t) => {
     const d = atBasis?.get(t.id);
     if (!d) return [];
-    const ytd = { revenue: d.revenue, gp: teamGross(d) };
+    const ytd = { revenue: d.revenue, gp: teamGp(d) };
     return [{ id: t.id, ...teamYearEnd(ytd, teamRemain(o.projects, (c) => teamOf.get(c) === t.id)) }];
   });
   return { ...o, teams };

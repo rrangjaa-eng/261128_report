@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
-import { teamGross } from "./model";
+import { teamGp } from "../calc/teamprofit";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
 import { expectedCarry, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost } from "./derive";
 import { marginRatio } from "../calc/profit";
@@ -461,7 +461,7 @@ function teamBasis(m: ReportModel, idx: number, id: string, withMonth: boolean, 
     const isT = tid.has(x.id);
     const revM = isT ? fig(`team-${x.id}`, x.month.revenue) : amt(x.month.revenue), revY = isT ? fig(`team-${x.id}`, x.ytd.revenue) : amt(x.ytd.revenue);
     // 팀 총이익(월간 대표 보고 팀 표) = 매출 − 원가 − 프로젝트 코드가 붙은 판관비
-    const spY = x.ytd.sgaProject ?? 0, gY = teamGross(x.ytd);
+    const spY = x.ytd.sgaProject ?? 0, gY = teamGp(x.ytd);
     return `<tr${pick(x.id, esc(x.name), pY)}><td>${esc(x.name)}<span class="sub">부서 ${esc(x.id)}</span></td>${withMonth ? n(revM) : ""}${n(revY)}${n(amt(x.ytd.cost))}${n(amt(spY))}${n(profitTeams.has(x.id) ? fig("o-dept-gp", gY) : amt(gY))}${n(amt(x.ytd.sga - spY))}${n(only || profitTeams.has(x.id) ? fig("o-dept", pY) : amt(pY))}${withMonth ? n(only ? fig("o-dept", pM) : amt(pM)) : ""}</tr>`;
   });
   const unk = only ? null : m.teams.find((t) => t.id === "unknown");
@@ -473,7 +473,7 @@ function teamBasis(m: ReportModel, idx: number, id: string, withMonth: boolean, 
     remark("팀 = 분개장 부서 코드. 프로젝트 판관비 = 판관비 중 프로젝트 코드가 붙은 줄. 팀 총이익 = 매출 − 원가 − 프로젝트 판관비(대표 월간 보고 팀 표). 그 밖 판관비(급여 포함)까지 빼면 올해 이익. 매출 없는 부서(경영관리 등) 비용은 팀에 나누지 않음." +
       (tg.length ? ` 연 목표(본인이 넣은 한 해 목표): ${tg.map((t) => `${esc(t.name)} ${wonT(t.targetYear)}`).join(", ")}.` : "")),
   () => ({ sum: `${cnt(ds.length)}팀 올해 매출 ${wonT(ds.reduce((a, x) => a + x.ytd.revenue, 0))}`,
-    say: `팀 실적은 장부(분개장)의 부서 코드로 나눴습니다. ${ds.map((x) => `${esc(x.name)} 올해 매출 ${eokT(x.ytd.revenue)}, 팀 총이익 ${eokT(teamGross(x.ytd))}`).join(" · ")}.`,
+    say: `팀 실적은 장부(분개장)의 부서 코드로 나눴습니다. ${ds.map((x) => `${esc(x.name)} 올해 매출 ${eokT(x.ytd.revenue)}, 팀 총이익 ${eokT(teamGp(x.ytd))}`).join(" · ")}.`,
     asks: [ask("팀 총이익은 무엇인가요?", "매출 − 원가 − 프로젝트 코드가 붙은 판관비입니다. 대표 월간 보고 팀 표와 같은 값입니다."),
       ask("급여는요?", "프로젝트 코드가 없는 판관비(급여 포함)는 「그 밖 판관비」로 따로 빼고, 다 빼면 「올해 이익」입니다.")] }));
 }

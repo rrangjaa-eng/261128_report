@@ -5,6 +5,7 @@ import { lineId } from "./util";
 import { hasTradeCode, NO_TRADE, tradeKey } from "./keys";
 import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
+import type { TeamProfit } from "./teamprofit";
 
 const EPS = 1e-6;
 /** 기간(from~to 포함)의 손익 줄 가운데 secs 구분만. 금액 방향은 profit.ts plRows 한 곳. */
@@ -59,20 +60,13 @@ export interface TeamSales {
  * 팀별 매출 = 분개장 매출 줄의 부서 코드로 나눔(이름으로 잇지 않음). 예전 프로그램도 팀 = 분개장 부서(사용자 2026-11-04).
  * 실제 자료(2026-11-30): 매출 줄 모두 '[0002]기획1팀'·'[0003]기획2팀' 처럼 부서 코드가 있음. 인트라넷 행사명 [코드]로 팀을 찾던 방식은
  * 분개장 nm_project 가 '[위하고코드][인트라넷코드]' 라 하나도 못 이었고, 3월 이전(예전 인트라넷) 프로젝트는 지금 인트라넷 목록에 없어 팀을 몰랐다.
- * 점검 5: 팀 합 + 모름 = 전사 매출.
+ * 점검 5: 팀 합 + 모름 = 전사 매출. 부서별로 묶는 셈은 팀 손익(teamProfit) 하나 — 여기서는 그 결과를 전사 매출(salesTotal)과 견주기만 한다(전수 조사 묶음 5).
  */
-export function teamSales(lines: JournalLine[], from: string, to: string): TeamSales {
-  const by = new Map<string, Amount & { code: string; team: string }>();
-  const unknown = { amount: 0, evidence: [] as string[] };
-  for (const x of rowsIn(lines, from, to, ["매출"])) {
-    const l = x.line;
-    if (!l.deptCode) { unknown.amount += x.v; unknown.evidence.push(lineId(l)); continue; }
-    let a = by.get(l.deptCode);
-    if (!a) { a = { code: l.deptCode, team: l.deptName || l.deptCode, amount: 0, evidence: [] }; by.set(l.deptCode, a); }
-    a.amount += x.v; a.evidence.push(lineId(l));
-  }
-  const teams = [...by.values()].sort((a, b) => b.amount - a.amount);
-  const total = salesTotal(lines, from, to).amount;
+export function teamSales(tp: TeamProfit, total: number, from: string, to: string): TeamSales {
+  const teams = tp.depts.filter((d) => d.code && d.salesRows.length).map((d) => ({ code: d.code, team: d.name, amount: d.revenue, evidence: d.salesRows }));
+  const none = tp.depts.find((d) => !d.code);
+  const unknown = { amount: none?.revenue ?? 0, evidence: none?.salesRows ?? [] };
+  teams.sort((a, b) => b.amount - a.amount);
   const sum = teams.reduce((s, t) => s + t.amount, 0) + unknown.amount;
   const ok = Math.abs(sum - total) < EPS;
   const hasUnknown = Math.abs(unknown.amount) > EPS;

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { salesTotal, byTrade, teamSales, salesConcentration } from "./sales";
+import { teamProfit } from "./teamprofit";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -47,7 +48,9 @@ describe("teamSales: 팀 = 분개장 부서 코드 (점검 5: 팀 합 + 모름 =
     L("20261201", "6", "40100", 0, 999, d1),          // 기간 밖
     L("20261108", "7", "45100", 400, 0, d1),          // 매출 아님
   ];
-  const r = teamSales(ls, "20261101", "20261130");
+  // 팀 매출은 팀 손익(teamProfit)의 부서 매출 한 셈에서 읽는다(전수 조사 묶음 5: 부서별 매출을 두 번 묶지 않음).
+  const TS = (xs: typeof ls) => teamSales(teamProfit(xs, "20261101", "20261130"), salesTotal(xs, "20261101", "20261130").amount, "20261101", "20261130");
+  const r = TS(ls);
   it("부서 코드로 묶고, 이름은 처음 본 것", () => {
     expect(r.teams.map((t) => [t.code, t.team, t.amount])).toEqual([["0002", "기획1팀", 930], ["0003", "기획2팀", 500]]);
   });
@@ -58,7 +61,11 @@ describe("teamSales: 팀 = 분개장 부서 코드 (점검 5: 팀 합 + 모름 =
     expect(r.check.detail).toMatch(/부서 코드가 없는 매출 1행 70원/);
   });
   it("모두 부서 코드가 있으면 ok", () => {
-    expect(teamSales(ls.filter((l) => l.deptCode), "20261101", "20261130").check.status).toBe("ok");
+    expect(TS(ls.filter((l) => l.deptCode)).check.status).toBe("ok");
+  });
+  it("매출 행 근거는 부서 손익이 모은 매출 줄", () => {
+    expect(r.teams[0]!.evidence.length).toBe(3);
+    expect(r.unknown.evidence.length).toBe(1);
   });
 });
 

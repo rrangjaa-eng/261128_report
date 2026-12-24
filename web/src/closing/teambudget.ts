@@ -20,7 +20,7 @@ export interface TeamPlan {
   /** 올해 연말 전망 매출·팀 총이익(확정 + 확보). */
   baseRevenue: number; baseGp: number;
   growth: number; growthSet: boolean;
-  rate: number; rateFrom: "팀 목표 수익률" | "올해 실적";
+  rate: number; rateFrom: "팀 목표 수익률" | "올해 실적" | "모름";
   revenue: number; gp: number;
   hires: number; hireMonth: number;
   monthly: { revenue: number; gp: number }[];
@@ -98,7 +98,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const lastHeads = sp.count(lastYm), lastWage = sp.wage(lastYm);
   const perHead = sp.perHead(lastYm);
   const teams: TeamPlan[] = [];
-  let noGrowth = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
+  let noGrowth = 0, noRate = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
   for (const d of tp.depts) {
     if (!isTeam(d)) continue;
     const gpNow = teamGp(d);
@@ -107,7 +107,11 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const g = own ?? growthAll;
     if (g === null) noGrowth++;
     const target = d.code ? goalRateOf(i.targets, d.code) : null;
-    const rate = target !== null ? target / 100 : profitRatio(end.revenue, end.gp) ?? 0;
+    // 원가가 아직 없는 팀은 총이익률을 모름(calc/profit 이익률 판정 하나: 100%로 읽히지 않게) → 0%로 세고 「모름」으로 알린다.
+    const actualRate = profitRatio(end.revenue, end.gp);
+    const rateFrom: TeamPlan["rateFrom"] = target !== null ? "팀 목표 수익률" : actualRate !== null ? "올해 실적" : "모름";
+    if (rateFrom === "모름") noRate++;
+    const rate = target !== null ? target / 100 : actualRate ?? 0;
     const baseRevenue = end.revenue, revenue = Math.round(baseRevenue * (1 + (g ?? 0) / 100));
     const hires = Math.max(0, Math.floor(numAns(A, `bg_h_${d.code}`) ?? 0));
     const hm = numAns(A, `bg_hm_${d.code}`);
@@ -115,12 +119,13 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     if (hires > 0) { hiresAsked += hires; if (perHead !== null) for (let k = hireMonth - 1; k < 12; k++) hireCost[k]! += hires * perHead * (1 + raise); }
     const monthly = weights.map((w) => { const r = Math.round(revenue * w); return { revenue: r, gp: Math.round(r * rate) }; });
     teams.push({ code: d.code, name: d.name, actualRevenue: d.revenue, actualGp: gpNow, baseRevenue, baseGp: end.gp, growth: g ?? 0, growthSet: g !== null, rate,
-      rateFrom: target !== null ? "팀 목표 수익률" : "올해 실적", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
+      rateFrom, revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
   }
   if (!teams.length) missing.push("올해 매출이 있는 부서가 없습니다.");
   // 팀을 모르거나(장부 부서 여럿·없음) 올해 매출 없는 부서의 프로젝트 남은 몫은 팀 기준에 넣지 않는다 → 건수를 알린다.
   const left = rm.projects.filter((p) => (p.revenue || p.cost) && !teams.some((t) => t.code === i.teamOf?.(p.code)));
   if (left.length) missing.push(`남은 달 예상 중 팀 예산에 넣지 못한 프로젝트 ${cnt(left.length)}곳(팀을 모르거나 올해 매출 없는 부서)은 팀 매출·총이익 기준에서 빠졌습니다.`);
+  if (noRate) missing.push(`올해 총이익률을 알 수 없는 팀 ${cnt(noRate)}곳(장부 원가가 아직 없음)은 총이익 예산을 0원으로 셌습니다. 팀 목표 수익률을 넣으면 그 값을 씁니다.`);
   if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${cnt(noGrowth)}곳은 0%(올해와 같음)로 셌습니다.`);
   basis.push("팀 매출 예산 = 올해 연말 전망 매출 × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 사용합니다.");
   basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 반영한 팀 목표 수익률이 있으면 그 값, 없으면 올해 연말 전망 총이익률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");

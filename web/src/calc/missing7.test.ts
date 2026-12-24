@@ -36,6 +36,14 @@ describe("teamProfit: 부서 코드로 매출 − 원가 − 판관비", () => {
     expect([t.cost, t.sga, t.sgaProject]).toEqual([800, 140, 40]);
     expect(t.revenue - t.cost - t.sgaProject).toBe(160);
   });
+  it("프로젝트 코드 붙은 급여(802)는 sgaProject(총이익에서 뺌)에만, 급여 칸에는 안 셈(두 번 빼지 않게, 전수 조사 묶음 5)", () => {
+    const P = { ...T1, wehagoProject: "26036", projectCode: "26036" };
+    const t = teamProfit([...ls, L("20261107", "7", "80200", 40, 0, P)], "20261101", "20261130").depts.find((d) => d.code === "0002")!;
+    expect([t.salary, t.sgaProject, t.sga]).toEqual([100, 40, 140]);
+    // 대표 월간 팀 표: 총이익 − 급여 − 그 밖 판관비(= 판관비 − 급여 − 프로젝트 판관비) = 영업이익
+    const gp = t.revenue - t.cost - t.sgaProject, other = t.sga - t.salary - t.sgaProject;
+    expect(gp - t.salary - other).toBe(t.revenue - t.cost - t.sga);
+  });
   it("급여(802)와 평균 인원: 달마다 급여 전표 사원 코드 수의 평균, 사원 코드 없는 급여 줄이 있으면 모름", () => {
     const E = (c: string) => ({ ...T1, empCode: c });
     const ps = [L("20261005", "a", "80200", 100, 0, E("001")), L("20261005", "b", "80200", 100, 0, E("002")), L("20261005", "c", "80200", 50, 0, E("002")),

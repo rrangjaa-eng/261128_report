@@ -4,7 +4,8 @@
 import { lowestMonth } from "../calc/lowestMonth";
 import { LOANS, inAny } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
-import { teamGross, teamGrossRate } from "./model";
+import { teamGrossRate } from "./model";
+import { teamGp } from "../calc/teamprofit";
 import { cardTradeOf } from "../calc/keys";
 import { addMonthsIso, expectedCarry, isReqExp, takenReqIds, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
@@ -418,7 +419,7 @@ function teamGpTable(m: ReportModel, withMonth: boolean) {
   const p = m.profit;
   // 목표 수익률·매출 목표를 넣은 팀이 있을 때만 그 줄을 보인다(없으면 빈 줄을 늘리지 않음).
   const hasRate = ts.some(({ t }) => t.targetRate != null), hasGoal = ts.some(({ t }) => t.targetYear);
-  const per = (x: DeptPLPeriod) => ({ rev: x.revenue, cost: x.cost + (x.sgaProject ?? 0), gp: teamGross(x) });
+  const per = (x: DeptPLPeriod) => ({ rev: x.revenue, cost: x.cost + (x.sgaProject ?? 0), gp: teamGp(x) });
   const rateOf = (x: { rev: number; cost: number }) => marginPct(x.rev, x.cost);
   type Per = ReturnType<typeof per>;
   const add = (a: Per, b: Per): Per => ({ rev: a.rev + b.rev, cost: a.cost + b.cost, gp: a.gp + b.gp });
@@ -452,7 +453,7 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   if (!teams.length) return "";
   type V = { rev: number; gp: number; salary: number; sga: number; op: number; heads: number | null };
   const v = (x: DeptPLPeriod): V => { const sp = x.sgaProject ?? 0, sal = x.salary ?? 0;
-    return { rev: x.revenue, gp: teamGross(x), salary: sal, sga: x.sga - sal - sp, op: opProfit(x), heads: x.heads === undefined ? null : x.heads }; };
+    return { rev: x.revenue, gp: teamGp(x), salary: sal, sga: x.sga - sal - sp, op: opProfit(x), heads: x.heads === undefined ? null : x.heads }; };
   const add = (xs: V[]): V => ({ rev: xs.reduce((a, x) => a + x.rev, 0), gp: xs.reduce((a, x) => a + x.gp, 0), salary: xs.reduce((a, x) => a + x.salary, 0),
     sga: xs.reduce((a, x) => a + x.sga, 0), op: xs.reduce((a, x) => a + x.op, 0), heads: xs.some((x) => x.heads == null) ? null : xs.reduce((a, x) => a + x.heads!, 0) });
   const hd = (h: number | null) => (h == null ? "모름" : k === "month" && Number.isInteger(h) ? `${cnt(h)}명` : `${cnt(h, 1)}명`);
@@ -737,7 +738,7 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
   const ML = month(lm.month), CUM = esc(p.ytd.label);
   const rateY = profitPct(p.ytd.revenue, profitOf(p.ytd));
   // 팀 요지: 매출 목표가 있으면 목표 대비, 없으면 목표 수익률, 그것도 없으면 팀 총이익률(목표 자료가 없어도 볼 것이 있게).
-  const gps = m.teams.flatMap((t) => { const d = t.profitYtd != null ? m.deptPL?.find((x) => x.id === t.id) : undefined; if (!d) return []; const gp = teamGross(d.ytd); return [{ t, gp, rate: teamGrossRate(d.ytd) }]; });
+  const gps = m.teams.flatMap((t) => { const d = t.profitYtd != null ? m.deptPL?.find((x) => x.id === t.id) : undefined; if (!d) return []; const gp = teamGp(d.ytd); return [{ t, gp, rate: teamGrossRate(d.ytd) }]; });
   const withGoal = m.teams.filter((t) => t.targetYear);
   const under = gps.filter((x) => x.t.targetRate != null && x.rate != null && x.rate < x.t.targetRate);
   const teamA = hasTargets(m) ? `${withGoal.map((t) => `${esc(t.name)} ${pct(t.actualYtd / t.targetYear, 0)}`).join(", ")}.`
