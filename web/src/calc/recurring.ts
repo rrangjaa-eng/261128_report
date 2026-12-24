@@ -292,6 +292,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       }
       return left;
     };
+    /** 사용 합계에서 원가 몫을 뺀 금액. 0보다 작지도, 합계보다 크지도 않다(원가 취소가 더 많아도 청구액보다 많이 나가지 않음). */
+    const exCost = (total: number, cost: number) => Math.max(0, total - Math.max(0, cost));
     // 카드 한 장(거래처코드)씩 센다. 사용보다 낸 돈이 두 달 사용보다도 많이 많으면(행사장 임대료 선결제 등
     // 목록·장부 불일치) 그 카드는 목록으로 셀 수 없어 0으로 두고 미리 낸 돈으로도 빼지 않는다(irregular).
     for (const [card, cs] of codes) {
@@ -304,11 +306,12 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         const u1 = bm.get(m1) ?? { all: 0, cost: 0 }, u2 = bm.get(m2) ?? { all: 0, cost: 0 }, left2 = unpaidAtM2(t), u = u1.all + left2;
         const g = u - pd;
         if (g < 0 && -g > Math.max(u1.all + u2.all, SMALL * 10)) { irregular.push(t); continue; } // 100만 원 아래는 결제를 한 달 건너뛴 것(실제 롯데 964·965·1073)
-        const costRate = u > 0 ? Math.min(1, Math.max(0, (u1.cost + (u2.all !== 0 ? (u2.cost * left2) / u2.all : 0)) / u)) : 0;   // 앞 달이 취소로 음수면 원가 취소도 같은 비율로
+        // 앞 달 원가는 앞 달 사용 중 안 낸 비율만큼(하나도 안 냈으면 전부. 합계가 0·음수인 달도 원가 취소를 그대로).
+        const costLeft = u1.cost + (left2 === u2.all ? u2.cost : (u2.cost * left2) / u2.all);
         gross += g; paid += pd; prepaid += Math.max(0, u2.all - left2);
-        net += g > 0 ? g * (1 - costRate) : g;
+        net += g > 0 && u > 0 ? (g * exCost(u, costLeft)) / u : g;
         const c = bm.get(addMonths(m1, 1));
-        if (c && c.all > 0) curUse += c.all - c.cost;
+        if (c) curUse += exCost(c.all, c.cost);
       }
       // 카드 목록에 없는 카드 거래처코드: 앞 석 달 결제액 평균.
       let extra = 0;
