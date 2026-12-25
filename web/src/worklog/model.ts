@@ -140,13 +140,14 @@ export interface SiteEvent {
   keys?: string[];         // 근거 열쇠(지급일, 요청 번호, 프로젝트 코드 등)
 }
 
+export interface DraftLink { id: string; n: number; made?: string; at?: [string, string] }
 export interface Entry {
   id: string;
   kind?: WorkKind;         // 없으면 정기
   redo?: Redo;             // 정기 업무를 다시 작업한 것
   fromEvent?: string;      // 사이트 기록에서 만든 일지(SiteEvent.id)
-  /** 확인한 자동 초안(worklog/drafts.ts)과 그때 건수. 같은 초안을 다시 올리지 않고, 건수가 늘면 는 만큼만 올린다. made = 초안 글로 새로 만든 일지의 그 글(있던 일지에 붙였으면 없음). */
-  drafts?: { id: string; n: number; made?: string }[];
+  /** 확인한 자동 초안(worklog/drafts.ts)과 그때 건수. 같은 초안을 다시 올리지 않고, 건수가 늘면 는 만큼만 올린다. made = 초안 글로 새로 만든 일지의 그 글(있던 일지에 붙였으면 없음). at = 그 전표들의 첫·마지막 입력 시각(전표만, 시각을 모르는 전표가 섞였거나 예전 일지면 없음). */
+  drafts?: DraftLink[];
   endedOn?: string;        // 사안 없는 이슈·개선을 결과 없이 끝낸 날(검토 2026-11-30 나-13)
   areaWhy?: string;        // 사이트가 분야를 정한 근거(사용자 2026-11-30). 없으면 직접 고른 것
   kindWhy?: string;        // 사이트가 업무 구분을 정한 까닭(kind.ts, 사용자 2026-12-25). 없으면 직접 고른 것
