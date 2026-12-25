@@ -5,6 +5,7 @@ import { escapeText as esc } from "./escape";
 import { isoAddDays, weekdayOf } from "./calc/util";
 import type { InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
+import { isCashRef } from "./report/format";
 import { gapRows } from "./summary";
 import { cutPages, PAGE_OFF, pagerText } from "./pager";
 import { cnt, signedWonT, wonT } from "./calc/money";
@@ -120,15 +121,15 @@ function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: To
 export function adviceKind(ref: string): { kind: TodayKind; act: string } {
   if (ref === "mincash") return { kind: "자금", act: "입력" };
   if (/^ar/.test(ref)) return { kind: "미수", act: "근거 보기" };
-  if (/^(fw-|req|ap|pay|acct)/.test(ref)) return { kind: "자금", act: "근거 보기" };
+  if (isCashRef(ref)) return { kind: "자금", act: "근거 보기" };
   if (ref === "o-check" || ref.startsWith("chk-")) return { kind: "점검", act: "해당 행 보기" };
   if (ref.startsWith("proj-")) return { kind: "손익·프로젝트", act: "프로젝트 보기" };
   if (ref === "o-advice") return { kind: "기타", act: "보기" };
   return { kind: "손익·프로젝트", act: "근거 보기" };
 }
 
-/** 본인 확인표 「확인할 것」(model.advice)을 첫 화면 줄로. 판단 보류 줄은 다시 모으기 단추. invoiced = 「계산서 미발행」에 오른 프로젝트 코드. */
-export function adviceTodos(m: ReportModel | null | undefined, today: string): { items: TodayItem[]; invoiced: Set<string> } {
+/** 본인 확인표 「확인할 것」(model.advice)을 첫 화면 줄로. told = 처리할 줄이 이미 올라온 점검의 주소(같은 점검을 문장으로 또 올리지 않음). 판단 보류 줄은 다시 모으기 단추. invoiced = 「계산서 미발행」에 오른 프로젝트 코드. */
+export function adviceTodos(m: ReportModel | null | undefined, today: string, told: ReadonlySet<string> = new Set()): { items: TodayItem[]; invoiced: Set<string> } {
   const invoiced = new Set<string>(), gapCodes = new Set(gapRows(gapToJudge(m)).map((r) => r.code));
   const items = (m?.advice ?? []).flatMap((a, i): TodayItem | TodayItem[] => {
     const inv = a.ref.startsWith("inv-") ? [...m!.monthSales.invoicesDue, ...(m!.monthSales.invoicesOther ?? [])].find((x) => `inv-${x.id}` === a.ref) : undefined;
@@ -136,6 +137,7 @@ export function adviceTodos(m: ReportModel | null | undefined, today: string): {
     if (inv?.billed?.all) return gapCodes.has(inv.code) ? [] : invoiceTodo(inv, a.ref, today);
     if (inv) { invoiced.add(inv.code); return invoiceTodo(inv, a.ref, today); }
     if (a.ref.startsWith("hold-")) return { id: a.ref, kind: "점검", title: a.text, level: "주의", acts: [{ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true }, { label: "수집 자료 보기", hash: "#data/sources", link: true }, ...(m!.holds?.find((h) => `hold-${h.id}` === a.ref)?.checks ? [{ label: "보류한 점검 보기", hash: "#own/o-check", link: true }] : [])] };
+    if (told.has(a.ref)) return [];
     const k = adviceKind(a.ref);
     return { id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] };
   });

@@ -39,5 +39,7 @@ export const PENDING = `<span class="pending">아직 다 안 입금</span>`;
 export const figE = (r: string, n: Won) => (record(r, n), ref(r, eok(n)));
 /** 글 속 근거 숫자: 「98,000원」(뒤에 원을 손으로 붙이지 않음). */
 export const figT = (r: string, n: Won) => (record(r, n), ref(r, wonT(n)));
+/** 「확인할 것」의 ref 가 자금 이야기인지(미수 ar 는 화면마다 따로 부르므로 뺌). 할 일(today.ts)과 본인 확인표(views.ts)의 분야 이름이 함께 쓴다. */
+export const isCashRef = (ref: string) => /^(mincash|fw-|flow-|req|ap|pay|acct)/.test(ref);
 /** 점검 항목 한 줄의 주소 열쇠(#own/chk-…). 제목에서 글자·숫자만 남긴다(주소에 그대로 넣을 수 있게). */
 export const chkRef = (title: string) => "chk-" + title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
