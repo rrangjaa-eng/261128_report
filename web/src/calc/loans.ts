@@ -95,8 +95,6 @@ export function loanBooks(inp: { lines: JournalLine[]; prevLines?: JournalLine[]
   const openOf = (keep: (c: string) => boolean) => { const o = openingTradeBalances(inp.openingRows, keep); return [...o.byTrade.entries(), ...(o.unknown ? [["", { code: "", name: "", bal: o.unknown }] as const] : [])]; };
   for (const [t, x] of openOf((c) => isLoan(c))) { const b = book(t), v = -x.bal + 0; b.opening += v; b.balance += v; if (!b.name) b.name = x.name; }
   for (const [t, x] of openOf((c) => isLoan(c) && isLongLoan(c))) book(t).long += -x.bal + 0;
-  const prevYear = (inp.prevLines ?? []).filter((l) => l.date < `${asOf.slice(0, 4)}0101`).sort((a, b) => a.date.localeCompare(b.date)), prevMoves = loanMoves(prevYear);
-  for (const l of prevYear) if (isLoan(l.account) && l.debit > 0 && !prevMoves.has(l)) book(tradeKey(l.tradeCode)).repayments.push({ date: l.date, amount: l.debit });
   const sorted = inp.lines.filter((l) => l.date <= asOf).sort((a, b) => a.date.localeCompare(b.date));
   const moves = loanMoves(sorted);
   for (const l of sorted) {
@@ -110,6 +108,9 @@ export function loanBooks(inp: { lines: JournalLine[]; prevLines?: JournalLine[]
     if (l.debit > 0) b.repayments.push({ date: l.date, amount: l.debit });
     if (l.tradeName) b.name = l.tradeName;
   }
+  // 작년 상환은 올해 장부(초기이월·분개장)에 있는 차입금에만 앞에 붙인다. 작년에만 있던 거래처를 장부에 있는 차입금으로 만들지 않게.
+  const prevYear = (inp.prevLines ?? []).filter((l) => l.date < `${asOf.slice(0, 4)}0101` && isLoan(l.account)).sort((a, b) => a.date.localeCompare(b.date)), prevMoves = loanMoves(prevYear);
+  for (const [k, b] of m) b.repayments.unshift(...prevYear.filter((l) => l.debit > 0 && !prevMoves.has(l) && tradeKey(l.tradeCode) === k).map((l) => ({ date: l.date, amount: l.debit })));
   const noTrade = m.get("")?.balance ?? 0;
   const booked = new Set([...m.keys()].filter(Boolean));
   m.delete("");

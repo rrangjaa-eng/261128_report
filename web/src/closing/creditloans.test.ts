@@ -34,6 +34,12 @@ describe("차입금별 잔액과 1년 안에 갚을 금액", () => {
     expect(books([l("20270110", "29300", "00012", 1, 0)])).toMatchObject({ status: "분할 일부", within: 36 });
     expect(books([])).toMatchObject({ status: "분할 일부", within: 36 });
   });
+  it("올해 장부에 없고 작년 상환만 있는 차입처는 그대로 차입금현황 잔액으로 센다", () => {
+    const prevLines = [l("20261210", "29300", "00099", 10, 0)];
+    const lb = loanBooks({ lines: [], prevLines, openingRows: [], loanRows: [row("0000000099", "20270601", "일시", 1_000)], asOf: "20270112" });
+    expect(lb.onlyListed.map((x) => x.key)).toEqual(["99"]);
+    expect(loansAt(lb, "20270112", 2027)).toMatchObject([{ trade: "99", balance: 1_000, balanceFrom: "차입금현황", within: 1_000 }]);
+  });
   it("단기차입금은 유동부채로 옮기지 않는다(장기 잔액 0)", () => {
     expect(by("14")).toMatchObject({ long: 0, within: 50 });
     expect(movedToCurrent(out)).toBe(200 + 300 + 36);
