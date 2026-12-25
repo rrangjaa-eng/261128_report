@@ -101,8 +101,9 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
   for (const hidden of [true, false]) for (const l of xs) if (l.hidden === hidden) for (const id of l.item.key.startsWith("o:") ? [l.item.key] : l.item.refs.length ? l.item.refs : [l.item.key.slice(2)])
     if (hidden) said.set(id, null); else if (l.state === "고침" || l.state === "원본 바뀜") said.set(id, saidLine(l)); else said.delete(id);
   // 기한 판정 기준일: 지난 기간이면 끝난 다음 날(마지막 날이 기한인 회차도 판정되게, 검토 2026-11-30).
-  const page = rolePage(wl, r.start, r.end, { today: today <= r.end ? today : addDays(r.end, 1), picks: r.dutyPicks, shown: shownIn(wl, r.kind, r.start).entries, extra, said });
-  return { page, days: r.kind === "day" ? dayRows(wl, lg, r.start, { said, extra }) : undefined };
+  const shown = shownIn(wl, r.kind, r.start).entries;
+  const page = rolePage(wl, r.start, r.end, { today: today <= r.end ? today : addDays(r.end, 1), picks: r.dutyPicks, shown, extra, said });
+  return { page, days: r.kind === "day" ? dayRows(wl, lg, r.start, { said, extra, shown }) : undefined };
 }
 export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean): string {
   const wl = forReport(wl0);
