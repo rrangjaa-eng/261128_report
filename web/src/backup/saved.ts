@@ -56,7 +56,7 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
         const checks = mergePayouts(lv, cv, lt, ct, times);
         if (!same(lv ?? {}, checks)) { next.set(k, checks); changed = true; }
       } else if (k === EST_LOG) {
-        const log = mergeEstLog(lv, cv, !!ra), at = `s:${k}`;
+        const at = `s:${k}`, log = mergeEstLog(lv, cv, lt[at], ct[at], !!ra);
         if (!same(lv ?? [], log)) { next.set(k, log); changed = true; }
         if (ra) { if (changed) times[at] = { at: ra }; }
         else if (ct[at] && (!lt[at] || ct[at].at > lt[at].at)) times[at] = ct[at];

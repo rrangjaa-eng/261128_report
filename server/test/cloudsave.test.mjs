@@ -352,3 +352,10 @@ it.each([2026, 2030])("법인세 연말 추정 기록은 두 기기 것을 달�
   expect(mergeLatest(x, z).backup.settings["closing-estlog"]).toEqual(want);
   expect(mergeLatest(z, x).backup.settings["closing-estlog"]).toEqual(want);
 });
+
+it("연말 추정: 같은 날 다시 남긴 달은 나중에 저장한 값이 어느 방향으로 합쳐도 남는다", async () => {
+  const { mergeLatest } = await import("../cloudsave.mjs");
+  const mk = (pretax, h) => backup({ settings: { "closing-estlog": [{ year: 2026, month: "202612", day: "20261231", pretax }] }, savedAt: { "s:closing-estlog": { at: `2026-12-31T${h}:00:00.000Z` } } });
+  const newer = mk(1000, "05"), older = mk(900, "01");
+  for (const [a, b] of [[newer, older], [older, newer]]) expect(mergeLatest(a, b).backup.settings["closing-estlog"][0].pretax).toBe(1000);
+});

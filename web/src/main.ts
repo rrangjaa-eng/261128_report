@@ -208,7 +208,7 @@ addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(locat
 wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
 // 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·확인표·배지를 다시 그린다(나란히 보이는 왼쪽 목록과 현황 확인표가 옛 상태로 남지 않게).
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { reportsChanged(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); });
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.

@@ -33,7 +33,7 @@ export interface Draft { fields: Record<string, string>; rows?: { id: string; am
 /** 열린 입력 칸: 계좌 넣기(거래처코드) · 고치기(계좌 id) · 나누기(거래처코드). 넣던 값은 칸을 닫거나 새로 열면 함께 없어진다. */
 export type Open = { draft?: Draft } & (
   | { kind: "add"; key: string; code: string; name: string; back?: "split" }
-  | { kind: "edit"; id: string; where: "result" | "list" }
+  | { kind: "edit"; id: string; was: SavedAccount; where: "result" | "list" }
   | { kind: "split"; key: string });
 
 export interface TransferState {
@@ -453,7 +453,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     } else if (o.kind === "edit") {
       const why = checkInput(v("bank"), v("number"), v("holder"), false);
       if (why) { formError(why); return; }
-      await commit((cur) => editAccount(cur, o.id, { bank: bankName(v("bank")), number: v("number"), holder: v("holder") }, nowIso()), "계좌를 수정했습니다.");
+      await commit((cur) => editAccount(cur, o.was, { bank: bankName(v("bank")), number: v("number"), holder: v("holder") }, nowIso()), "계좌를 수정했습니다.");
     } else {
       const need = Number(form.dataset.need);
       const parts = splitRowsOf(form).map((r) => ({ id: r.id, amount: parseWon(r.amount) }));
@@ -505,7 +505,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     if (act === "reload") return void load();
     if (act === "close") s.open = null;
     else if (act === "add") s.open = { kind: "add", key: b.dataset.key!, code: b.dataset.code ?? "", name: b.dataset.name ?? "", ...(b.dataset.back === "split" ? { back: "split" as const } : {}) };
-    else if (act === "edit") s.open = { kind: "edit", id: b.dataset.id!, where: b.dataset.where === "list" ? "list" : "result" };
+    else if (act === "edit") {
+      const was = s.accounts?.accounts.find((a) => a.id === b.dataset.id);
+      if (!was) return;
+      s.open = { kind: "edit", id: was.id, was, where: b.dataset.where === "list" ? "list" : "result" };
+    }
     else if (act === "split") s.open = { kind: "split", key: b.dataset.key! };
     else if (act === "skip-sent") { const sk = (s.skip ??= new Set()); (b.dataset.keys ?? "").split("\u001f").filter(Boolean).forEach((k) => sk.add(k)); }
     else if (act === "unsplit") { s.splits.delete(b.dataset.key!); s.open = null; await keepSplits(); }

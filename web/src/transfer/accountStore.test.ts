@@ -24,7 +24,7 @@ describe("거래처 계좌 저장: 연달아·다른 기기에서 고침(2026-12
     const { st, fetchFn } = server();
     const s = makeAccountStore(fetchFn);
     const [a, b] = live(await s.load());
-    await Promise.all([s.save((f) => setMain(f, b!.id, T(2))), s.save((f) => editAccount(f, a!.id, { holder: "고침" }, T(3)))]);
+    await Promise.all([s.save((f) => setMain(f, b!.id, T(2))), s.save((f) => editAccount(f, a!, { holder: "고침" }, T(3)))]);
     const now = live(st.data);
     expect(now.find((x) => x.id === b!.id)!.main).toBe(true);
     expect(now.find((x) => x.id === a!.id)).toMatchObject({ holder: "고침", main: false });
@@ -34,23 +34,33 @@ describe("거래처 계좌 저장: 연달아·다른 기기에서 고침(2026-12
     const { st, fetchFn } = server((n) => { if (n === 1) { st.data = addAccount(st.data, { code: "300", name: "다른 기기", bank: "우리", number: "3", holder: "" }, T(4)).file; st.gen++; } });
     const s = makeAccountStore(fetchFn);
     const [a] = live(await s.load());
-    const r = await s.save((f) => editAccount(f, a!.id, { holder: "고침" }, T(2)));
+    const r = await s.save((f) => editAccount(f, a!, { holder: "고침" }, T(2)));
     expect(r.merged).toBe(true);
     expect(live(st.data).map((x) => x.name)).toEqual(["가상", "가상", "다른 기기"]);
     expect(live(st.data)[0]!.holder).toBe("고침");
+  });
+  it("그 사이 다른 기기가 은행·계좌번호를 바꿨으면, 옛 은행에 새 번호를 섞지 않는다", async () => {
+    const other = () => { st.data = editAccount(st.data, live(st.data)[0]!, { bank: "신한", number: "999" }, T(4)); st.gen++; };
+    const { st, fetchFn } = server((n) => { if (n === 1 || n === 3) other(); });
+    const s = makeAccountStore(fetchFn);
+    const [a] = live(await s.load());
+    await s.save((f) => editAccount(f, a!, { bank: "국민", number: "", holder: "고침" }, T(5)));   // 예금주만 고침(은행 칸은 처음 보인 그대로)
+    expect(live(st.data)[0]).toMatchObject({ bank: "신한", number: "999", holder: "고침" });
+    await expect(s.save((f) => editAccount(f, a!, { bank: "우리", number: "", holder: "고침" }, T(6)))).rejects.toThrow(/다른 기기에서 바뀐/);
+    expect(live(st.data)[0]).toMatchObject({ bank: "신한", number: "999" });
   });
   it("다른 기기가 지운 계좌를 고치면 저장했다고 하지 않는다", async () => {
     const { st, fetchFn } = server((n) => { if (n === 1) { st.data = removeAccount(st.data, live(st.data)[0]!.id, T(4)); st.gen++; } });
     const s = makeAccountStore(fetchFn);
     const [a] = live(await s.load());
-    await expect(s.save((f) => editAccount(f, a!.id, { holder: "고침" }, T(5)))).rejects.toThrow(/지워진 계좌/);
+    await expect(s.save((f) => editAccount(f, a!, { holder: "고침" }, T(5)))).rejects.toThrow(/지워진 계좌/);
     expect(live(st.data).some((x) => x.id === a!.id)).toBe(false);
   });
   it("앞 저장이 실패하면 앞 고침은 빠지고 뒤 고침만 저장된다", async () => {
     const { st, fetchFn } = server((n) => { if (n === 1) throw new Error("끊김"); });
     const s = makeAccountStore(fetchFn);
     const [a, b] = live(await s.load());
-    const first = s.save((f) => setMain(f, b!.id, T(2))), second = s.save((f) => editAccount(f, a!.id, { holder: "고침" }, T(3)));
+    const first = s.save((f) => setMain(f, b!.id, T(2))), second = s.save((f) => editAccount(f, a!, { holder: "고침" }, T(3)));
     await expect(first).rejects.toThrow("끊김"); await second;
     expect(live(st.data).map((x) => [x.holder, !!x.main])).toEqual([["고침", true], ["나", false]]);
   });

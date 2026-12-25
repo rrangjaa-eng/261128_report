@@ -198,7 +198,7 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
     let f = addAccount(emptyAccounts(), { code: "300", name: "가상새곳", bank: "신한", number: "110-1-2", holder: "가상새곳" }, T).file;
     expect(live(f)[0]).toMatchObject({ number: "11012", main: true });
     const id = live(f)[0]!.id;
-    f = editAccount(f, id, { holder: "가상새", number: "" }, T2);
+    f = editAccount(f, live(f)[0]!, { holder: "가상새", number: "" }, T2);
     expect(live(f)[0]).toMatchObject({ number: "11012", holder: "가상새" });
     const two = addAccount(f, { code: "300", name: "가상새곳", bank: "국민", number: "9", holder: "다른" }, T2);
     f = removeAccount(two.file, id, T2);
@@ -207,7 +207,7 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
   });
   it("지운 계좌는 고치거나 기본으로 정하지 못한다", () => {
     const f = base(), id = live(f)[0]!.id, gone = removeAccount(f, id, T2);
-    expect(() => editAccount(gone, id, { holder: "x" }, T2)).toThrow(/지워진 계좌/);
+    expect(() => editAccount(gone, live(f)[0]!, { holder: "x" }, T2)).toThrow(/지워진 계좌/);
     expect(() => setMain(gone, id, T2)).toThrow(/지워진 계좌/);
   });
 });

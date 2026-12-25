@@ -335,7 +335,7 @@ describe("직접 넣은 값은 모두 백업에 실린다", () => {
     const b = trackedBackend(memoryBackend(), () => BACKUP_NOW, () => { n++; });
     await b.set("watchNotes", { leave: [] , giftAcct: [{ code: "1" }] }); expect(n).toBe(1);
     await b.set("watchNotes", { leave: [] , giftAcct: [{ code: "1" }] }); expect(n).toBe(1);
-    await addLog(b, { madeAt: "2026-12-01BACKUP_NOW0:00:00.000Z", payDate: "20261204", file: "f", items: [] }); expect(n).toBe(2);
+    await addLog(b, { madeAt: "2026-12-01T00:00:00.000Z", payDate: "20261204", file: "f", items: [] }); expect(n).toBe(2);
     await b.set("lastCollectDiff", { a: 1 }); expect(n).toBe(2);
   });
   it("저장에 실패하면 알리지 않는다", async () => {
@@ -351,10 +351,19 @@ describe("법인세 연말 추정 기록은 달마다 합친다(두 기기)", ()
   it.each([2026, 2027, 2030])("다른 기기에만 있는 달을 잃지 않고, 같은 달은 나중 날 것(%i)", async (y) => {
     const a = memoryBackend();
     await a.set("closing-estlog", [est(`${y}10`, `${y}1031`), est(`${y}11`, `${y}1105`, 5)]);
-    await a.set("savedAt", { "s:closing-estlog": { at: `${y}-12-02BACKUP_NOW0:00:00.000Z` } });
+    await a.set("savedAt", { "s:closing-estlog": { at: `${y}-12-02T00:00:00.000Z` } });
     const cloud = [est(`${y}09`, `${y}0930`), est(`${y}11`, `${y}1130`, 7)];
-    await mergeSaved(a, { madeAt: null, checkFixes: {}, reportEdits: {}, settings: { "closing-estlog": cloud }, savedAt: { "s:closing-estlog": { at: `${y}-12-01BACKUP_NOW0:00:00.000Z` } } });
+    await mergeSaved(a, { madeAt: null, checkFixes: {}, reportEdits: {}, settings: { "closing-estlog": cloud }, savedAt: { "s:closing-estlog": { at: `${y}-12-01T00:00:00.000Z` } } });
     expect(await a.get("closing-estlog")).toEqual([est(`${y}09`, `${y}0930`), est(`${y}10`, `${y}1031`), est(`${y}11`, `${y}1130`, 7)]);
+  });
+  it("같은 달을 같은 날 다시 남겼으면 나중에 저장한 값(글자 순서가 아님)", async () => {
+    const at = (h: string) => ({ "s:closing-estlog": { at: `2026-12-31T${h}:00:00.000Z` } });
+    for (const [mine, theirs, mineAt, theirsAt] of [[1000, 900, "05", "01"], [900, 1000, "01", "05"]] as const) {
+      const a = memoryBackend();
+      await a.set("closing-estlog", [est("202612", "20261231", mine)]); await a.set("savedAt", at(mineAt));
+      await mergeSaved(a, { madeAt: null, checkFixes: {}, reportEdits: {}, settings: { "closing-estlog": [est("202612", "20261231", theirs)] }, savedAt: at(theirsAt) });
+      expect(await a.get("closing-estlog")).toEqual([est("202612", "20261231", 1000)]);
+    }
   });
   it("지난 시점 되살리기는 지금 있는 달을 바꾸지 않고 없는 달만 채운다", async () => {
     const a = memoryBackend();
