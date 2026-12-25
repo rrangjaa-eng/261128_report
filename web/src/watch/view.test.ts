@@ -1,17 +1,15 @@
 import { readWatchNotes } from "../calc/watch";
 import { describe, expect, it } from "vitest";
 import { detailHtml, flagCount, listHtml, periodText, unitText } from "./view";
-import { labelOf, MENUS, routeOf } from "../shell";
+import { labelOf, routeOf } from "../shell";
 import type { WatchDetail, WatchRow } from "../calc/watch";
 
 const row = (o: Partial<WatchRow>): WatchRow => ({ key: "k", group: "비용", label: "항목", now: 1, prev: 1, unit: "원", flag: null, ...o });
 
 describe("경영 살핌 메뉴 자리", () => {
-  it("손익·프로젝트 다음 8번째 메뉴, 주소 #watch·#watch/<항목>", () => {
-    expect(MENUS.indexOf("watch")).toBe(MENUS.indexOf("results") + 1);
-    expect(MENUS.length).toBe(8);
-    expect(routeOf("#watch")).toEqual({ menu: "watch", pane: null });
-    expect(routeOf("#watch/cost-save").menu).toBe("watch");
+  it("손익·세금 메뉴의 부분, 주소 #watch·#watch/<항목>", () => {
+    expect(routeOf("#watch")).toEqual({ page: "watch", pane: null });
+    expect(routeOf("#watch/cost-save").page).toBe("watch");
     expect(labelOf("#watch/cost-save")).toBe("경영 살핌");
   });
 });

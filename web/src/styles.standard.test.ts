@@ -20,7 +20,7 @@ const ALLOWED_HEX = new Set(
     "#555 #555a62 #666 #6b6b6b #6f747c #7a4a00 #7c8a86 #8a4b00 #8a5a00 #999 #a12020 " +
     "#a3161a #a61b1b #aaa #b9bec6 #c4ccd6 #c8c8c8 #d5dae0 #d6d6d6 #e2e2e2 " +
     "#e3e7ec #ececec #eef1f4 #efefef #f1f1f1 #f3f3f3 #f4f5f7 #f5f5f5 #f7f8fa " +
-    "#fafafa #fbf6ee #ff8f86 #fff #1c1c1e " +
+    "#fafafa #fbf6ee #fff " +
     // 사용자가 승인한 새 화면 색(2026-12-25, 01-base.css :root 한 곳)
     "#3a2918 #4e4032 #6a5847 #e2cdb6 #f1e4d6 #ffed5c #fff5ea #fff9cc #fff9f4 #fffefd " +
     // 코드로 그리는 그림(report/charts.ts·worklog/paper.ts)이 쓰는 회색(전수 조사 묶음 9에서 검사에 넣음, 새 색 아님)

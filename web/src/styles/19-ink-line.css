@@ -22,16 +22,12 @@
   main td .btn.sm.pri { background: var(--paper); color: var(--ink); border-color: var(--ink); font-weight: 700; }
   .tool-btn:not(.primary):not(.is-main):not(.is-danger):not([aria-pressed="true"]) { border-color: var(--btn-line); font-weight: 500; }
   /* 실행 단추 한 모양(2026-12-02): .btn 과 같이 둥글기 6px·흰 바탕·가는 선, 올리면 먹선. 주 단추만 먹색 채움. 크기·배치는 안 건드림. 보고서 종이 안은 그대로. */
-  .tool-btn:not(.kdoc *), .ev-btn:not(.kdoc *), .fix-btn:not(.kdoc *), .rv-btn, #collect { border-radius: 6px; }
+  .tool-btn:not(.kdoc *), .ev-btn:not(.kdoc *), .fix-btn:not(.kdoc *), .rv-btn { border-radius: 6px; }
   .tool-btn:not(.primary):not(.is-main):not([aria-pressed="true"]):not(.kdoc *), .ev-btn:not(.kdoc *), .fix-btn:not(.pri):not(:disabled):not(.kdoc *) { background: var(--paper); }
   .ev-btn:not(.kdoc *), .fix-btn:not(.pri):not(:disabled):not(.kdoc *), .rv-btn:not(.pri):not([aria-pressed="true"]):not([aria-expanded="true"]) { border-color: var(--btn-line); }
   .tool-btn:not(.primary):not(.is-main):not(.is-danger):not([aria-pressed="true"]):not(:disabled):not(.is-busy):not(.kdoc *):hover, .ev-btn:not(.kdoc *):hover, .ev-btn[aria-expanded="true"]:not(.kdoc *), .fix-btn:not(.pri):not(:disabled):not(.kdoc *):hover, .rv-btn:not(.pri):not(:disabled):hover { border-color: var(--ink); background: var(--paper); }
   .fix-btn.pri:not(.kdoc *), .fix-btn.pri:not(.kdoc *):hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .ft-pager .tool-btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
-  .find input { height: 36px; font-size: 14px; border-color: var(--btn-line); }
-  .find .find-key { top: 8px; }
-  .maincol > .bar { border-bottom-color: var(--line); }
-  .maincol .bar-in { padding-top: 8px; padding-bottom: 8px; }
 
   /* 화면 위쪽 부분 단추(.menu-seg): 상자 한 줄, 고른 것만 노랑(승인 시안 2026-12-25) */
   .menu-seg { border-color: var(--btn-line); background: var(--paper); }
@@ -59,10 +55,6 @@
   .fig dt { font-weight: 500; font-size: 12.5px; }
   .fig dd { font-size: 22px; letter-spacing: -.03em; }
 
-  /* 왼쪽 메뉴 */
-  nav.rail a { font-weight: 400; font-size: 14.5px; }
-  nav.rail a[aria-current="page"] { font-weight: 700; }
-  nav.rail .rn.bad { background: none; color: #ff8f86; padding: 0; }
 }
 /* 좁은 화면: 고르는 단추는 한 줄에 고르게(밑줄 모양은 그대로) */
 @media screen and (max-width: 600px) {
@@ -79,5 +71,3 @@
 .today-tbl tr.today-g:first-child th { border-top: 0; }
 .today-done { color: var(--muted); }
 .today-gn a { color: var(--ink); text-underline-offset: 3px; }
-/* 수집한 지 하루가 넘은 자료(사용자 2026-12-05 휴대폰 시안) */
-.bar .asof.is-stale { color: var(--warn); font-weight: 600; }

@@ -65,7 +65,7 @@ export function renderOverview(summaries: Summary[]): string {
   return `<details class="block more src-cols" open><summary><b>자료별 항목</b> <span class="meta">항목 이름·종류·채움 비율. 값은 보이지 않습니다.</span></summary><div class="src-grid">${items.join("\n")}</div></details>`;
 }
 
-/** 자료 수집 › 수집 자료 표(사용자 2026-12-08 시안): 함께 받는 자료를 묶은 12줄. 줄마다 받는 주기(추천)·상태·마지막 수집·다음·받기.
+/** 자료 › 수집 자료 표(사용자 2026-12-08 시안): 함께 받는 자료를 묶은 12줄. 줄마다 받는 주기(추천)·상태·마지막 수집·다음·받기.
  *  위에 받을 때 된 수와 「받을 때 된 것 받기」·매일·매주·매달 묶음 받기(전부는 위 「자료 수집」 단추). 엑셀로 올린 자료처럼 확장 밖 자료는 받기 없이 뒤에.
  *  now: 기준 시각(테스트용). 주기 규칙은 collectPlan.ts. */
 const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;

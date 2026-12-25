@@ -10,7 +10,7 @@ import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
 import { answersFor, buildClosing, dropCleared, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renumberShareholders } from "./shareholders";
-import { renderClosing, PARTS, type Part } from "./view";
+import { closingMeta, renderClosing, PARTS, type Part } from "./view";
 import { printSheet } from "./printsheet";
 import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
@@ -200,6 +200,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   addEventListener("hashchange", () => { const p = partOf(location.hash) ?? (location.hash === "#closing" ? FIRST : null); if (!p) return; pick(p); const s = secOf(location.hash); if (s) goSec(p, s); });
   let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
+  /** 쪽 제목 줄의 기준일(제목은 메뉴 틀이 그린다). */
+  const setMeta = (html: string) => { const x = el.ownerDocument?.getElementById("closing-meta"); if (x) x.innerHTML = html; };
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
   // 본인 확인표가 계산한 자금 전망(배당 판단·유동성: 가장 낮은 잔액, 오늘 잔액과 곧 나갈 금액). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
   let forecast: ClosingExt["forecast"] = null;
@@ -225,10 +227,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const fixes = readFixes(await readNoted(backend, FIXES_KEY, "점검에서 직접 정한 것")); // 점검에서 직접 이은 프로젝트·거래처
     const budgetStore = readBudgetStore(await readNoted(backend, BUDGET_KEY, "예산 기준"));
     try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecast, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
-    catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
+    catch (e) { model = null; setMeta(""); el.innerHTML = `<section class="closing"><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     forecastStale = false;
-    if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`; return; }
+    if (!m) { setMeta(""); el.innerHTML = `<section class="closing"><p class="meta">분개장을 수집하면 계산합니다.</p></section>`; return; }
     let payHtml: string;
     try { taxesM = buildTaxes(captures, today, m.schedule, fixes); payHtml = renderTaxes(taxesM); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
@@ -251,6 +253,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     model = m;
     const next = taxesM?.soon.first;   // 「30일 안에 낼 세금」은 taxes.ts soonOf 한 규칙
     const payNote = next ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
+    setMeta(closingMeta(m));
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
     // 회계·세법 나란히: 항목별(연말 추정 | 지금까지)·해마다 남은 금액(승용차 | 이월결손금 | 세액공제 이월)을 작은 탭으로.
     function groupTabs(box: HTMLElement, key: string) {

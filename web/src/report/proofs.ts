@@ -100,7 +100,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   const t: string[] = [];
   t.push(proofTemplate("acct", "현재 예금 잔액", "분개장의 보통예금 잔액을 계좌별로 더했습니다. 정기예금은 제외하고 따로 봅니다.",
     [...m.accounts.map((a) => [`${esc(a.bank)} ${esc(a.name)}`, wonT(a.balance)] as Pair), ["합", `<b>${wonT(m.fourWeeks.opening)}</b>`]], `분개장 ${m.asOf}까지`, "#own/acct"));
-  const lowPlain = `가장 적은 날은 ${day(pj.low.date)}입니다(확정분).${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}을 빼면 여유 ${wonT(pj.low.balance - m.minCash)}입니다.` : " 최소 보유현금은 자금 현황 › 주별 예상에서 정합니다."}${m.fourWeeks.expected.length ? ` 예상(추정)까지 넣으면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}입니다.` : ""}`;
+  const lowPlain = `가장 적은 날은 ${day(pj.low.date)}입니다(확정분).${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}을 빼면 여유 ${wonT(pj.low.balance - m.minCash)}입니다.` : " 최소 보유현금은 자금 › 주별 예상에서 정합니다."}${m.fourWeeks.expected.length ? ` 예상(추정)까지 넣으면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}입니다.` : ""}`;
   t.push(proofTemplate("fw-low", "4주 내 최저 잔액(확정)", lowPlain,
     [["현재 예금 잔액", wonT(m.fourWeeks.opening)], ["+ 입금 예정(자금계획 날짜)", wonT(fin)], ["− 출금 예정(자금계획·금요일 출금)", wonT(fout)], [`${day(pj.low.date)} 잔액`, `<b>${wonT(pj.low.balance)}</b>`]],
     "위하고 자금계획 · 계좌 잔액 · 이번 금요일 출금 체크", "#own/fw-low"));
@@ -112,7 +112,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   if (rw) t.push(proofTemplate("runway", "현금 보유 개월 수", `${esc(rw.basis)}.<br>월평균 지출은 ${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월까지 기준입니다. 결산·세금 › 현금흐름표(올해)의 재무 건전성 점검과 같은 계산을 함께 씁니다. 3개월분 이상이면 양호, 1.5개월분보다 적으면 주의로 봅니다(정기예금·적금을 포함해 3개월분 이상이면 참고).`,
     [], "분개장 · 거래처별초기이월"));
   const added = m.unplannedRequests.filter((q) => st.added.has(q.id));
-  t.push(proofTemplate("pay", "이번 주 지급 예정액", `${day(m.fourWeeks.payDate)}에 집행할 출금입니다. 위하고 자금계획의 금요일 출금 중 체크한 것, 자금 현황에서 직접 넣은 그날 출금, 자금계획에 없는 지급 요청 중 더한 것만 계산합니다. 대표 승인까지 완료된 요청은 이미 나간 것이라 반영하지 않습니다.`,
+  t.push(proofTemplate("pay", "이번 주 지급 예정액", `${day(m.fourWeeks.payDate)}에 집행할 출금입니다. 위하고 자금계획의 금요일 출금 중 체크한 것, 자금 화면에서 직접 넣은 그날 출금, 자금계획에 없는 지급 요청 중 더한 것만 계산합니다. 대표 승인까지 완료된 요청은 이미 나간 것이라 반영하지 않습니다.`,
     [...pays.map((x) => [esc(x.client), wonT(x.amount)] as Pair), ...added.map((q) => [`${esc(q.client)} <span class="sub">자금계획에 없는 요청</span>`, wonT(q.amount)] as Pair), ["합", `<b>${wonT(pj.payTotal)}</b>`]],
     "위하고 자금계획 · 인트라넷 지급요청서", "#own/pay"));
   t.push(proofTemplate("ar", "회수 기일 경과 채권", `입금 예정일이 지난 외상매출금입니다. 매출 입금은 보통 세금계산서 작성일로부터 ${AR_DAYS}일 뒤입니다. 금액이 큰 곳부터 연락합니다.`,

@@ -20,7 +20,7 @@ export async function fakeExtension(page, captures) {
       const t = msg && msg.type;
       const v = t === "ping" ? { ok: true, version: "9.9.9" }
         : t === "getAll" ? (window.__getAll = (window.__getAll || 0) + 1, { ok: true, captures: structuredClone(captures) })
-        : t === "status" ? { ok: true, running: false, finishedAt: "", steps: [] }
+        : t === "status" ? window.__status ?? { ok: true, running: false, finishedAt: "", steps: [] }
         : t === "collect" ? (window.__collects = [...(window.__collects || []), msg], { ok: true, started: false })
         : t === "restore" ? { ok: true }
         : t === "law" ? { status: 503, error: "검사용 확장" }

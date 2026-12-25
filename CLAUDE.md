@@ -8,10 +8,11 @@
 | 위치 | 역할 |
 | --- | --- |
 | `web/src` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. |
-| `web/src/shell.ts` | 메뉴 8개(data → today 현황 → reports → log → money → closing → results → watch 경영 살핌, 사용자가 정한 순서)와 주소 규칙. 첫 화면 `#today` 는 주간 보고 전 확인표, `#today/month` 는 월간(`web/src/report/readiness.ts`, 숫자는 대표 보고 모델 그대로), `#today/todo` 는 그 밖의 할 일 목록(`web/src/today.ts`). 메뉴는 여기서 정한다. |
+| `web/src/shell.ts` | 위 메뉴 한 줄(`MENUS`: 현황 · 보고서 · 업무일지 · 자금 · 손익·세금 · 프로젝트 · 자료, 사용자 승인 2026-12-25)과 쪽(`PAGES` 8개)·주소 규칙. 손익·세금 = 월별 손익·비용표·결산·세금·경영 살핌. 첫 화면 `#today` 는 주간 보고 전 확인표, `#today/month` 는 월간(`web/src/report/readiness.ts`, 숫자는 대표 보고 모델 그대로), `#today/todo` 는 그 밖의 할 일 목록(`web/src/today.ts`). 메뉴는 여기서 정한다. |
 | `web/src/pager.ts` | 쪽 나누기 공용 부품(잰 줄 높이로 자르기 `cutPages`, 쪽 글자 `pagerText`). 현황 목록·`filterTable`·`secTabs` 의 쪽 나누기가 모두 이것을 쓴다. |
 | `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
+| `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/RULES.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
 | `web/src/closing` | 결산·세금. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
 | `web/src/worklog` | 업무일지·업무 보고. |

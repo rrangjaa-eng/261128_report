@@ -293,6 +293,8 @@ export type Part = (typeof PARTS)[number][0];
 
 /** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
 /** lawHtml: 「세법 기준」 부분(closing/lawview.ts renderLaw). */
+/** 쪽 제목 줄에 함께 보이는 기준일(인쇄는 결산 머리에). */
+export const closingMeta = (m: ClosingModel) => `${esc(day(m.asOf))} 기준 · 세무사 확인 필요 추정값`;
 /** payNote: 「세금 납부」 단계 목록의 상태 한 줄(다음 낼 세금). */
 export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "", lawHtml = "", log: EstimateLog[] = [], payNote = "", secs: Partial<Record<Part, string>> = {}): string {
   const { st, credits } = m;
@@ -337,7 +339,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
   };
   const bad = m.selfCheck.filter((c) => c.status !== "ok").length;
   const more = renderMore(m);
-  return `<section class="closing"><div class="block-head"><h2>결산·세금</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 추정값</span></div>
+  return `<section class="closing"><div class="block-head"><h2>결산·세금</h2><span class="meta">${closingMeta(m)}</span></div>
 <dl class="figs">
 <div class="fig"><dt>법인세 추가 납부세액<small>연말 추정</small></dt><dd>${wonT(payable, "모름")}</dd></div>
 <div class="fig"><dt>감면·공제<small>해당 · 확인 필요 · 조건부</small></dt><dd>${count("해당")} · ${count("확인 필요")} · ${count("조건 되면 가능")}</dd></div>

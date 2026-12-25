@@ -7,7 +7,7 @@ import { teamGrossRate } from "./model";
 import { teamGp } from "../calc/teamprofit";
 import { budgetOf, hasBudget, isLongLate, isRough, projectBudget, projectRates, shownProjects, sum, LATE_DAYS } from "./derive";
 import { marginRatio, profitRatio, projectMargin, projectMarginPct } from "../calc/profit";
-import { chkRef, day, esc, md, month, rateGap } from "./format";
+import { chkRef, day, esc, isCashRef, md, month, rateGap } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
@@ -227,7 +227,7 @@ ${rs.length ? body : `<p class="meta">지급 요청 자료가 없습니다.</p>`
 </section>`;
 }
 
-/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). 자금 현황 › 자세히의 한 묶음, 긴 표는 쪽으로(ownPage). */
+/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). 자금 › 자세히의 한 묶음, 긴 표는 쪽으로(ownPage). */
 function cardWaitBlock(m: ReportModel): string {
   const xs = m.cardWait;
   if (xs === undefined) return "";
@@ -261,7 +261,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
 
   // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
   const adv = [...m.advice].sort((a, b) => LEVEL_ORDER[a.level ?? "확인"] - LEVEL_ORDER[b.level ?? "확인"]);
-  const areaOf = (r: string) => (/^(fw-|ar|req|ap|pay|acct)/.test(r) ? ["cash", "자금"] : r.startsWith("proj-") ? ["proj", "프로젝트"] : r === "o-check" || r.startsWith("chk-") || r.startsWith("hold-") ? ["check", "점검"] : r === "o-advice" ? ["etc", "기타"] : ["pl", "매출·이익"]) as [string, string];
+  const areaOf = (r: string) => (isCashRef(r) || /^ar/.test(r) ? ["cash", "자금"] : r.startsWith("proj-") ? ["proj", "프로젝트"] : r === "o-check" || r.startsWith("chk-") || r.startsWith("hold-") ? ["check", "점검"] : r === "o-advice" ? ["etc", "기타"] : ["pl", "매출·이익"]) as [string, string];
   const lvCls = (l?: string) => (l === "주의" ? "bad" : l === "참고" ? "info" : "warn");
   const advTr = (a: (typeof adv)[number]) => { const [ak, al] = areaOf(a.ref), lv = a.level ?? "확인";
     return `<tr${ftAttrs({ k: [lv], g: ak, q: `${lv} ${al} ${a.text}`, s: { lv: LEVEL_ORDER[lv], area: al, txt: a.text, amt: a.figure } })} class="todo-row is-${lvCls(lv)}"><td class="c-tag"><span class="todo-tag">${esc(lv)}</span></td><td class="c-area">${esc(al)}</td><td class="todo-text">${esc(a.text)}</td><td class="n c-go">${a.ref.startsWith("hold-") ? `<a class="ref" href="#data/sources">수집 자료</a>` : own(a.ref, a.figure === null ? "보기" : `${wonT(a.figure)}`)}</td></tr>`; };

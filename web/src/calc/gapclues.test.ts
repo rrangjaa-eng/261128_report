@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { afterWithholding, fitsPay as projectFitsPay } from "./projects";
-import { billedElsewhere, gapClues, CLUE_RULES, fitsPay, fitsBundle, type ClueInput, type ClueRow, type CluePay } from "./gapclues";
+import { billedElsewhere, gapClues, CLUE_RULES, fitsPay, fitsBundle, type ClueInput, type ClueRow, type CluePay, type SaleRow } from "./gapclues";
 import type { JournalLine } from "./journal";
+/** 모든 프로젝트의 견적·매출(차이 표에 없는 것도). */
+const P = (code: string, quote: number, revenue: number, client: string | null = null) => ({ code, quote, revenue, client });
 const W = { rates: [0.03, 0.08], local: 0.1 } as const;
 
 let n = 0;
@@ -13,10 +15,10 @@ const L = (o: { kind: "rev" | "cost" | "sga"; amt: number; code?: string | null;
     debit: rev ? (o.amt < 0 ? -o.amt : 0) : o.amt, credit: rev ? (o.amt > 0 ? o.amt : 0) : 0, tradeCode: o.trade ?? "00100", tradeName: `가상거래처${o.trade ?? "00100"}`, remark: "",
     project: o.code ? `[1][${o.code}] 가상` : "", projectCode: o.code === undefined ? "A" : o.code, wehagoProject: null, dept: "", deptCode: null, deptName: "" };
 };
-const row = (o: Partial<ClueRow> = {}): ClueRow => ({ code: "A", quote: 10_000_000, budget: 7_000_000, revenue: 10_000_000, cost: 7_000_000, diff: 0, parts: [], event: "20261001", costScope: true, ...o });
+const row = (o: Partial<ClueRow & SaleRow> = {}): ClueRow & SaleRow => ({ code: "A", quote: 10_000_000, budget: 7_000_000, revenue: 10_000_000, cost: 7_000_000, diff: 0, parts: [], event: "20261001", costScope: true, ...o });
 const pay = (o: Partial<CluePay> & { id: string; amount: number }): CluePay => ({ code: "A", trade: "00100", partner: "가상거래처", status: "matched", ...o });
-const run = (r: ClueRow, lines: JournalLine[], pays: CluePay[] = [], o: Partial<ClueInput> = {}) =>
-  gapClues({ asOf: "20261208", rows: [r], quoteOf: new Map([["A", r.quote]]), revOf: new Map([["A", r.revenue]]), lines, pays, linked: new Set(), ...o }).get("A")!;
+const run = (r: ClueRow & SaleRow, lines: JournalLine[], pays: CluePay[] = [], o: Partial<ClueInput> = {}) =>
+  gapClues({ asOf: "20261208", rows: [r], projects: [r], lines, pays, linked: new Set(), ...o }).get("A")!;
 const rules = (cs: ReturnType<typeof run>) => cs.map((c) => c.rule);
 
 describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () => {
@@ -64,18 +66,18 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
   });
   it("견적보다 더 발행: 한 장이 다른 프로젝트 견적과 같고 그 프로젝트 매출이 모자람", () => {
     const cs = run(row({ revenue: 13_000_000 }), [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: 3_000_000 })], [],
-      { quoteOf: new Map([["A", 10_000_000], ["B", 3_000_000]]), revOf: new Map([["A", 13_000_000], ["B", 0]]) });
+      { projects: [P("A", 10_000_000, 13_000_000), P("B", 3_000_000, 0)] });
     expect(rules(cs)).toEqual(expect.arrayContaining(["rev_over", "rev_other_quote"]));
     expect(cs.find((c) => c.rule === "rev_other_quote")!.text).toContain("[B]");
   });
   it("계산서가 견적보다 더 발행된 다른 프로젝트 코드로 들어감", () => {
     const cs = run(row({ revenue: 6_000_000 }), [L({ kind: "rev", amt: 6_000_000 }), L({ kind: "rev", amt: 4_000_000, code: "B" })], [],
-      { quoteOf: new Map([["A", 10_000_000], ["B", 1_000_000]]), revOf: new Map([["A", 6_000_000], ["B", 5_000_000]]) });
+      { projects: [P("A", 10_000_000, 6_000_000), P("B", 1_000_000, 5_000_000)] });
     expect(rules(cs)).toContain("rev_othercode");
   });
   it("같은 거래처 두 프로젝트가 똑같이 모자라면 어느 쪽 몫인지 몰라 둘 다 「모두 설명됨」이 아니다", () => {
     const B = row({ code: "B", revenue: 6_000_000 }), lines = [L({ kind: "rev", amt: 6_000_000 }), L({ kind: "rev", amt: 6_000_000, code: "B" }), L({ kind: "rev", amt: 4_000_000, code: null })];
-    const out = gapClues({ asOf: "20261208", rows: [row({ revenue: 6_000_000 }), B], quoteOf: new Map([["A", 10_000_000], ["B", 10_000_000]]), revOf: new Map([["A", 6_000_000], ["B", 6_000_000]]), lines, pays: [], linked: new Set() });
+    const out = gapClues({ asOf: "20261208", rows: [row({ revenue: 6_000_000 }), B], projects: [P("A", 10_000_000, 6_000_000), P("B", 10_000_000, 6_000_000)], lines, pays: [], linked: new Set() });
     for (const [k, other] of [["A", "B"], ["B", "A"]] as const) {
       const b = out.get(k)!.find((c) => c.rule === "rev_nocode")!.billed!;
       expect(b.all).toBe(false); expect(b.text).toContain(`[${other}]`);
@@ -93,7 +95,7 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     const v = 4_000_000;
     for (const [bQuote, cQuote] of [[v, 10_000_000], [4_400_000, 10_000_000]] as const) {   // B 견적 = 계산서, B 견적 ÷ 1.1 = 계산서
       const out = gapClues({ asOf: "20261208", rows: [row({ revenue: 10_000_000 + v }), row({ code: "B", quote: bQuote, revenue: 0, client: "00100" }), row({ code: "C", quote: cQuote, revenue: 6_000_000 })],
-        quoteOf: new Map([["A", 10_000_000], ["B", bQuote], ["C", cQuote]]), revOf: new Map([["A", 10_000_000 + v], ["B", 0], ["C", 6_000_000]]),
+        projects: [P("A", 10_000_000, 10_000_000 + v), P("B", bQuote, 0, "00100"), P("C", cQuote, 6_000_000)],
         lines: [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: v }), L({ kind: "rev", amt: 6_000_000, code: "C" })], pays: [], linked: new Set() });
       const b = billedElsewhere(out);
       expect(b.get("B")).toMatchObject({ all: false, text: expect.stringContaining("[C]") });
@@ -101,9 +103,9 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     }
   });
   /** A(견적 1,000만)에 다른 프로젝트 B 의 계산서 v 가 들어간 경우. extra 는 그 밖의 프로젝트와 줄. */
-  const misfiled = (o: { quote: number; v: number; own?: number; client?: string; extra?: { row: ClueRow; line: JournalLine }[] }) => {
+  const misfiled = (o: { quote: number; v: number; own?: number; client?: string; extra?: { row: ClueRow & SaleRow; line: JournalLine }[] }) => {
     const own = o.own ?? 10_000_000, rows = [row({ revenue: own + o.v }), row({ code: "B", quote: o.quote, revenue: 0, client: o.client ?? "00100" }), ...(o.extra ?? []).map((x) => x.row)];
-    return billedElsewhere(gapClues({ asOf: "20261208", rows, quoteOf: new Map(rows.map((r) => [r.code, r.quote])), revOf: new Map(rows.map((r) => [r.code, r.revenue])),
+    return billedElsewhere(gapClues({ asOf: "20261208", rows, projects: rows,
       lines: [L({ kind: "rev", amt: own }), L({ kind: "rev", amt: o.v }), ...(o.extra ?? []).map((x) => x.line)], pays: [], linked: new Set() })).get("B")!;
   };
   it("공급가까지 다 끊긴 프로젝트는 남은 부가세가 계산서와 같아도 그 계산서의 경쟁자가 아니다", () => {
@@ -118,6 +120,43 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     expect(misfiled({ quote: 4_000_000, v: 4_000_000 }).all).toBe(true);
     expect(misfiled({ quote: 4_000_000, v: 4_000_000, client: "00200" })).toMatchObject({ all: false, text: expect.stringContaining("금액만 같음") });
     expect(misfiled({ quote: 4_000_000, v: 4_000_000, own: 6_100_000 }).all).toBe(false);   // 견적보다 10만 원만 더 끊김 = 제 계산서로 봄
+  });
+  it("받을 쪽 프로젝트가 차이 표에 없어도(매출 모자람 = 원가 모자람이라 이익 차이 0) 거래처와 모자란 금액을 안다", () => {
+    const out = gapClues({ asOf: "20261208", rows: [row({ revenue: 14_000_000 })], projects: [P("A", 10_000_000, 14_000_000), P("B", 4_000_000, 0, "00100")],
+      lines: [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: 4_000_000 })], pays: [], linked: new Set() });
+    expect(billedElsewhere(out).get("B")).toMatchObject({ all: true, amount: 4_000_000 });
+  });
+  it("차이 표에 없는 프로젝트도 같은 계산서를 받을 수 있으면 어느 쪽 몫인지 모른다", () => {
+    const out = gapClues({ asOf: "20261208", rows: [row({ revenue: 6_000_000 })], projects: [P("A", 10_000_000, 6_000_000), P("C", 4_000_000, 0, "00100")],
+      lines: [L({ kind: "rev", amt: 6_000_000 }), L({ kind: "rev", amt: 4_000_000, code: null })], pays: [], linked: new Set() });
+    expect(billedElsewhere(out).get("A")).toMatchObject({ all: false, text: expect.stringContaining("[C]") });
+  });
+  it("계산서 한 장이 두 프로젝트를 모두 설명하는 근거로 쓰이지 않는다(한쪽은 그 한 장, 다른 쪽은 여러 장의 합). 표에 놓인 순서와 상관없다", () => {
+    const rs = [row({ revenue: 16_000_000 }), row({ code: "B", quote: 4_000_000, revenue: 0, client: "00100" }), row({ code: "C", quote: 10_000_000, revenue: 4_000_000 })];
+    const lines = [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: 4_000_000 }), L({ kind: "rev", amt: 2_000_000 }), L({ kind: "rev", amt: 4_000_000, code: "C" })];
+    for (const rows of [rs, [...rs].reverse()]) {
+      const b = billedElsewhere(gapClues({ asOf: "20261208", rows, projects: rows, lines, pays: [], linked: new Set() }));
+      expect(b.get("B")).toMatchObject({ all: false, text: expect.stringContaining("[C]") });
+      expect(b.get("C")).toMatchObject({ all: false, text: expect.stringContaining("[B]") });
+    }
+  });
+  it("한 프로젝트를 다 설명하는 계산서는 금액이 안 맞는 다른 프로젝트의 근거로 또 보이지 않는다", () => {
+    const rs = [row({ code: "C", quote: 15_000_000, revenue: 6_000_000 }), row({ code: "B", quote: 4_000_000, revenue: 0, client: "00100" }), row({ revenue: 14_000_000 })];
+    const lines = [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: 4_000_000 }), L({ kind: "rev", amt: 6_000_000, code: "C" })];
+    for (const rows of [rs, [...rs].reverse()]) {
+      const b = billedElsewhere(gapClues({ asOf: "20261208", rows, projects: rows, lines, pays: [], linked: new Set() }));
+      expect(b.get("B")!.all).toBe(true);
+      expect(b.get("C")).toBeUndefined();
+    }
+  });
+  it("계산서를 먼저 가져간 프로젝트를 빼고 남은 것으로 다시 맞춘다: 금액이 안 맞는 프로젝트가 먼저 놓여도 결과가 같다", () => {
+    const X = row({ code: "X", quote: 13_000_000 }), B = row({ code: "B", quote: 19_000_000 }), A = row({ quote: 30_000_000 });
+    const lines = [...["X", "B", "A"].map((code) => L({ kind: "rev", amt: 10_000_000, code })), ...[3, 4, 5].map((n) => L({ kind: "rev", amt: n * 1_000_000, code: null }))];
+    const seen = [[X, B, A], [X, A, B], [B, X, A], [B, A, X], [A, X, B], [A, B, X]].map((rows) => {
+      const b = billedElsewhere(gapClues({ asOf: "20261208", rows, projects: rows, lines, pays: [], linked: new Set() }));
+      return [b.get("X"), b.get("B"), b.get("A")];
+    });
+    for (const [x, b, a] of seen) { expect(x).toMatchObject({ all: true, amount: 3_000_000 }); expect(b).toMatchObject({ all: true, amount: 9_000_000 }); expect(a).toBeUndefined(); }
   });
   it("계산서 중복·매출 취소", () => {
     const cs = run(row({ revenue: 10_000_000, quote: 10_000_000 }), [L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: -1_000_000 }), L({ kind: "rev", amt: 1_000_000 })]);

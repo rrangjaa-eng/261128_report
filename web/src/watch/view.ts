@@ -18,7 +18,7 @@ export function unitText(v: number | null, unit: WatchUnit, where: "sum" | "cell
 const cellText = (v: string | number | null, c: WatchCol) =>
   v === null ? "—" : typeof v === "string" || c.unit === null ? esc(String(v)) : unitText(v, c.unit, "cell");
 
-/** 주의 표시 개수(왼쪽 메뉴 옆 「주의 N」). */
+/** 주의 표시 개수(메뉴 옆 「주의 N」). */
 export const flagCount = (rows: readonly WatchRow[]) => rows.filter((r) => r.flag).length;
 
 /** 왼쪽 요약 목록: 묶음(group) 머리줄 + 항목 줄. 줄을 누르면 #watch/<key>. */

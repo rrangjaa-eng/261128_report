@@ -33,8 +33,8 @@ const heldOf = (c: ReportCheck): Hold[] => [...new Set(c.rows.flatMap((r) => r.h
 /** 확인할 것 수 = 메뉴 배지: 확인할 것이 있는 줄 + 다시 모을 자료(한 자료 때문에 여러 줄이 보류돼도 할 일은 하나). */
 export const needCount = (c: ReportCheck): number => c.rows.filter((r) => r.need.length).length + heldOf(c).length;
 
-/** 줄마다 기대는 자료가 보류됐으면 까닭을 지우고 보류로 둔다. 달리 처리할 일이 없으면 자료 수집으로 보낸다. */
-function withHolds(rows: CheckRow[], m: ReportModel): CheckRow[] {
+/** 줄마다 기대는 자료가 보류됐으면 까닭을 지우고 보류로 둔다. 달리 처리할 일이 없으면 자료 수집으로 보낸다. short = 4주 안 잔액이 모자란다고 이미 판단함. */
+function withHolds(rows: CheckRow[], m: ReportModel, short = false): CheckRow[] {
   const all = m.holds ?? [], book = () => heldFor(["book"], all);
   const by: Record<string, () => Hold[]> = {
     pay: () => heldFor(["requests"], all), cash: book, in4w: () => heldFor(["book", "plan"], all), out4w: () => heldBy("unplanned-requests", all), low: () => heldFor(["book", "plan", "requests"], all), overdue: () => heldBy("aging", all),
@@ -42,7 +42,7 @@ function withHolds(rows: CheckRow[], m: ReportModel): CheckRow[] {
   };
   return rows.map((r) => {
     // 일부만 받은 자료로도 「잔액이 모자란다」는 경고는 끄지 않는다(freshness.ts WARNS). 경고가 없을 때 안심시키지만 않는다.
-    const held = r.id === "low" && r.need.length ? [] : by[r.id]?.() ?? [];
+    const held = r.id === "low" && short ? [] : by[r.id]?.() ?? [];
     if (!held.length) return r;
     const { basis: _, ...x } = r;
     return { ...(r.need.length ? r : { ...x, href: "#data/sources" }), why: [], held };
@@ -87,7 +87,7 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
     return `${x.label} ${eokT(Math.abs(d))}이 ${!x.before ? "새로 잡혔습니다" : !x.after ? "빠졌습니다" : d > 0 ? "늘었습니다" : "줄었습니다"}.`;
   });
   const in4 = sumOf(pj.weeks, "in"), out4 = sumOf(pj.weeks, "out");
-  const plan = advised(m, (r) => r === "ap" || r === "req"), ar = advised(m, (r) => /^ar(-|$)/.test(r));
+  const plan = advised(m, (r) => r === "ap" || r === "req"), ar = advised(m, (r) => /^ar(-|$)/.test(r)), later = advised(m, (r) => r.startsWith("flow-"));
   // 잔액 부족은 고른 요청·고친 금액까지 든 지금 숫자(pj)로 판단한다. 처음 모델의 조언(m.advice)은 고르기 전 숫자다.
   const known = !fw.noBalance, lowText = known ? cashLowText({ date: pj.low.date.replace(/-/g, ""), balance: pj.low.balance }, m.minCash, m.holds ?? []) : null;
   const spare = !known || m.minCash == null ? null : pj.low.balance - m.minCash;
@@ -99,9 +99,9 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
       row("cash", "통장 잔액", "", known ? fw.opening : null, lw?.opening, [], cashWhy, "w-open"),
       row("in4w", "4주 동안 들어올 금액", "", in4, lw?.in4w, [], planWhy("들어옴"), "w-weeks"),
       row("out4w", "4주 동안 나갈 금액", "", out4, lw?.out4w, plan.need, planWhy("나감"), "w-weeks", plan.ref),
-      row("low", "4주 안 가장 적은 잔액", known ? md(pj.low.date) : "", known ? pj.low.balance : null, lw?.low, lowText ? [lowText] : [], spare == null || lowText ? [] : [`최소 보유현금보다 ${eokT(Math.abs(spare))} ${spare < 0 ? "적습니다" : "많습니다"}.`], "w-weeks", lowText ? "fw-low" : null),
+      row("low", "4주 안 가장 적은 잔액", known ? md(pj.low.date) : "", known ? pj.low.balance : null, lw?.low, [...(lowText ? [lowText] : []), ...later.need], spare == null || lowText ? [] : [`최소 보유현금보다 ${eokT(Math.abs(spare))} ${spare < 0 ? "적습니다" : "많습니다"}.`], "w-weeks", lowText ? "fw-low" : later.ref),
       row("overdue", "연체 외상매출금", m.overdue.length ? `${cnt(m.overdue.length)}건` : "", over, lw?.overdue, ar.need, !top ? ["예정일이 지난 미수금이 없습니다."] : ar.need.length ? [] : [`가장 큰 곳은 ${top.client} ${eokT(top.amount)}입니다.`], "w-ar", ar.ref),
-    ], m),
+    ], m, !!lowText),
   };
 }
 const sumOf = <K extends string>(xs: readonly Record<K, number>[], k: K) => xs.reduce((s, x) => s + x[k], 0);
