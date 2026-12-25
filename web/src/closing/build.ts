@@ -16,7 +16,7 @@ import { taxBook } from "./taxview";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { taxLedger, scheduleFromLedger, paidFromLedger, corpTaxPaid, priorTaxSchedule, taxToPay, confirmedTax, type TaxDue } from "./schedule";
+import { taxLedger, scheduleFromLedger, interimRow, interimPaidOffBook, paidFromLedger, corpTaxPaid, priorTaxSchedule, taxToPay, confirmedTax, type TaxDue } from "./schedule";
 import { priorYearCaptures } from "./prioryear";
 import { closingYears, priorYearNeeded, PRIOR_UNTIL_MONTH } from "../calc/viewyear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
@@ -321,7 +321,11 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const adjNow = taxAdjustments(st, lines, taxA);
   const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true, revenueYear, to: st.to });
   // 법인세 예상 조건은 한 벌: 연말 어림(oY)·지금까지(oN). 「장부대로라면」·영업외 뺀 기준도 같은 조건에 세무조정·수익만 달리한다.
-  const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain }, oN = { carryLoss, sme, dep: depNow };
+  // 장부에 아직 없는 중간예납을 냈다고 직접 확인했으면 더 낼 금액에서 뺀다(납부 일정과 같은 한 줄로 판단).
+  const ledger = taxLedger(st.year, lines, prior, ext.taxLimit ?? limit);
+  const interim = interimRow(ledger, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
+  const paidOff = interimPaidOffBook(ledger, interim, stored);
+  const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain, paidOff }, oN = { carryLoss, sme, dep: depNow, paidOff };
   const plainYear = estimateTax(st, adjYear, oY);
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위). 고른 것(cu_)·고친 금액(ca_)을 따른다.
   const use: Record<string, { mode?: UseMode; amount?: number | null }> = {};
@@ -426,8 +430,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve, st.year);
   const distributable = divLimit ?? 0;
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
-  const ledger = taxLedger(st.year, lines, prior, ext.taxLimit ?? limit);
-  const schedule0 = scheduleFromLedger(ledger, yearEnd, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
+  const schedule0 = scheduleFromLedger(ledger, yearEnd, interim);
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
   const divAnswers: DivAnswers = {
     big: strA("dv_big"), bigAmt: numA("dv_bigAmt"), bigDate: strA("dv_bigDate"), loanExtend: strA("dv_loanExtend"),

@@ -121,3 +121,53 @@ describe("위 숫자 칸 금액 꼴(3-나 2026-12-17)", () => {
     expect(t.slice(0, t.indexOf("</template>"))).toContain(`<b>${wonT(m.fourWeeks.opening)}</b>`);
   });
 });
+
+// 흩어진 답 고치기(2026-12-25)
+describe("자금 화면의 답은 한 가지", () => {
+  const draw = async (edit: (m: ReturnType<typeof import("../mock/sample").makeSample>) => void, added: string[] = []) => {
+    const { makeSample } = await import("../mock/sample");
+    const { projection } = await import("./views");
+    const { ownFigures } = await import("./proofs");
+    const m = makeSample(); edit(m);
+    const st = { added: new Set(added) };
+    const pj = projection(m, st);
+    return { m, pj, h: ownFigures(m, st, pj) };
+  };
+  const drawer = (h: string, key: string) => { const t = h.slice(h.indexOf(`data-key="${key}"`)); return t.slice(0, t.indexOf("</template>")); };
+  const lowFig = (h: string) => h.match(/<div class="(fig[^"]*)"><button type="button" class="fig-b" data-proof="fw-low">/)![1]!;
+  it("금요일 출금 근거: 더한 지급 요청은 한 번만 적고, 줄 합계가 합과 같다", async () => {
+    const { h, m } = await draw(() => {}, ["q1"]);
+    const q = m.unplannedRequests.find((x) => x.id === "q1")!, t = drawer(h, "pay");
+    expect(t.split(`<dt>${q.client}`).length - 1).toBe(1 + m.payouts.filter((x) => x.checked && x.client === q.client).length);
+    expect(t).toContain("자금계획에 없는 요청");
+    const amts = [...t.matchAll(/<dd>(?:<b>)?([\d,]+)원/g)].map((x) => +x[1]!.replace(/,/g, ""));
+    expect(amts.slice(0, -1).reduce((a, x) => a + x, 0)).toBe(amts[amts.length - 1]);
+  });
+  it("4주 최저 잔액(확정) 칸의 색은 적힌 숫자(확정분)로 정한다: 예상을 넣어야만 모자라면 부족이 아니다", async () => {
+    const rough = (m: { fourWeeks: { weeks: { from: string }[]; expected: unknown[] } }) => m.fourWeeks.expected.push({ id: "r1", date: m.fourWeeks.weeks[0]!.from, kind: "나감", label: "남은 예산", amount: 400_000_000, cat: "자금계획에 없는 미수" });
+    const { pj } = await draw(rough);
+    expect(pj.lowExp.balance).toBeLessThan(pj.low.balance);
+    expect(lowFig((await draw((m) => { rough(m); m.minCash = pj.low.balance; })).h)).not.toContain("is-bad");
+    expect(lowFig((await draw((m) => { rough(m); m.minCash = pj.low.balance + 1; })).h)).toContain("is-bad");
+  });
+  it("최소 보유현금을 정하지 않아도 0원 아래면 부족", async () => {
+    const { h } = await draw((m) => { m.minCash = null; m.fourWeeks.opening = -1_000_000_000; });
+    expect(lowFig(h)).toContain("is-bad");
+    expect(drawer(h, "fw-low")).toMatch(/잔액이 <b>[\d,]+원<\/b> 부족/);
+  });
+  it("통장 잔액을 모르면 부족을 판단하지 않는다(색도 말도 없음)", async () => {
+    const { h } = await draw((m) => { m.minCash = 1e12; m.fourWeeks.opening = 0; m.fourWeeks.noBalance = true; });
+    expect(lowFig(h)).not.toMatch(/is-bad|is-warn/);
+    expect(drawer(h, "fw-low")).not.toContain("부족");
+  });
+  it("모자라면 「여유 −」가 아니라 「부족」으로 적는다(자금 한 줄·서랍·자세히 모두)", async () => {
+    const { renderOwn } = await import("./views");
+    const { m, pj, h } = await draw((x) => { x.minCash = 1e12; });
+    const t = drawer(h, "fw-low");
+    expect(t).toContain("부족"); expect(t).not.toContain("여유");
+    const own = renderOwn(m, { added: new Set<string>() });
+    const p = own.slice(own.indexOf('<p id="r-fw-low">')); const line = p.slice(0, p.indexOf("</p>"));
+    expect(line).toContain("부족"); expect(line).not.toContain("여유");
+    expect(pj.low.balance).toBeLessThan(m.minCash!);
+  });
+});

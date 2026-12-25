@@ -3,6 +3,7 @@
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
 import { projection } from "./docs";
+import { spareCash } from "./derive";
 import { day, esc, md } from "./format";
 import { isoAddDays as addDays } from "../calc/util";
 import { amt, parseLooseAmount, pctPtT, signedAmt, wonT } from "../calc/money";
@@ -73,7 +74,7 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
   const hasExp = m.fourWeeks.expected.length > 0;
   const lowB = hasExp ? base.lowExp : base.low, lowA = hasExp ? alt.lowExp : alt.low;
   const endOf = (wk: (typeof base.weeks)[number]) => (hasExp ? wk.endExp : wk.end);
-  const short = m.minCash ? lowA.balance - m.minCash : lowA.balance;
+  const short = spareCash(lowA.balance, m.minCash);
   const verdict = lowA.balance < 0
     ? `<b class="bad">이 가정이면 ${day(lowA.date)}에 잔액이 ${wonT(-lowA.balance)} 모자랍니다.</b> 그 전에 입금 독촉·지급일 조정·차입 여부를 정해야 합니다.`
     : m.minCash && short < 0

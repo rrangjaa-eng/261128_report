@@ -181,33 +181,40 @@ export function paidFromLedger(ledger: Ledger, prevLines: readonly JournalLine[]
  */
 /** guess = 그해 신고서 값·답·장부가 모두 없을 때 쓸 그해 중간예납 어림(1~8월에 작년 연말 추정으로 센 값, build.ts). 넣으면 확정 법인세에서도 뺀다. */
 export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn | null, interimPaid: number | null, today: string, lines: JournalLine[] = [], guess: { amount: number; how: string } | null = null): TaxDue[] {
-  return scheduleFromLedger(taxLedger(year, lines, prior, today), e, interimPaid, guess);
+  const ledger = taxLedger(year, lines, prior, today);
+  return scheduleFromLedger(ledger, e, interimRow(ledger, interimPaid, guess));
 }
-export function scheduleFromLedger(ledger: Ledger, e: TaxEstimate, interimPaid: number | null, guess: { amount: number; how: string } | null): TaxDue[] {
-  const { year, today, booked, expected: priorInterim } = ledger;
-  const out: TaxDue[] = [];
-  // 음수는 0으로 자르지 않는다: 낼 돈이 아니라 받을 돈(환급)이다(땜빵 조사 묶음 5 — 법인세 표는 환급세액을 보이는데 일정은 지웠다).
-  const ev = (id: string, date: string, amount: number, label: string, how: string, paid: boolean): TaxDue => {
-    const n = payWon(Math.round(amount));   // 낼·받을 금액 10원 아래 버림(국고금관리법 47조)
-    return { id: `tax:corp:${id}`, date, direction: n < 0 ? "in" : "out", amount: Math.abs(n), source: "tax", label, cat: "법인세", how, paid, ...(n > 0 && date < today ? { overdue: true } : {}) };
-  };
-
-  // 그해 중간예납(8/31): 장부에 낸 전표가 있으면 그 금액(장부가 기준) > 넣은 답 > 작년 신고서로 계산.
-  const { bookedSum, paidSum } = ledger;
-  // 분납 전표가 오늘 앞뒤에 걸치면 납부 일정에는 잔액만 남긴다. 연말 계산은 전표 전체로 한다.
+/** 일정 한 줄. 음수는 0으로 자르지 않는다: 낼 돈이 아니라 받을 돈(환급)이다(땜빵 조사 묶음 5 — 법인세 표는 환급세액을 보이는데 일정은 지웠다). */
+function dueRow(today: string, id: string, date: string, amount: number, label: string, how: string, paid: boolean): TaxDue {
+  const n = payWon(Math.round(amount));   // 낼·받을 금액 10원 아래 버림(국고금관리법 47조)
+  return { id: `tax:corp:${id}`, date, direction: n < 0 ? "in" : "out", amount: Math.abs(n), source: "tax", label, cat: "법인세", how, paid, ...(n > 0 && date < today ? { overdue: true } : {}) };
+}
+type InterimGuess = { amount: number; how: string } | null;
+/** 그해 중간예납(8/31) 한 줄: 장부에 낸 전표가 있으면 그 금액(장부가 기준) > 넣은 답 > 작년 신고서로 계산 > 어림. 최소 금액보다 적으면 null. */
+export function interimRow(ledger: Ledger, interimPaid: number | null, guess: InterimGuess): TaxDue | null {
+  const { year, today, booked, bookedSum, paidSum, expected: priorInterim } = ledger;
   const interim = booked.length ? bookedSum : interimPaid ?? priorInterim ?? guess?.amount ?? null;
-  const applies = interim !== null && interim >= interimMin(year);
-  if (applies) {
-    const balance = taxBalance(interim, booked.length ? ledger.remaining : interim);
-    const how = booked.length
-      ? `장부 선납세금(136) 전표 ${booked.map((l) => `${l.date.slice(4, 6)}/${l.date.slice(6, 8)} ${wonT(l.debit)}`).join(", ")}${!balance.paid && paidSum ? `. 기납부 ${wonT(paidSum)} 제외` : ""}`
-      : interimPaid !== null ? `작년 신고서에 넣은 ${year}년 중간예납 ${wonT(interimPaid)}` : priorInterim !== null ? ledger.how : guess!.how;
-    out.push(ev(`interim:${year}`, interimDue(year), balance.amount, `법인세 중간예납 ${year}`, how, balance.paid));
-  }
+  if (interim === null || interim < interimMin(year)) return null;
+  // 분납 전표가 오늘 앞뒤에 걸치면 납부 일정에는 잔액만 남긴다. 연말 계산은 전표 전체로 한다.
+  const balance = taxBalance(interim, booked.length ? ledger.remaining : interim);
+  const how = booked.length
+    ? `장부 선납세금(136) 전표 ${booked.map((l) => `${l.date.slice(4, 6)}/${l.date.slice(6, 8)} ${wonT(l.debit)}`).join(", ")}${!balance.paid && paidSum ? `. 기납부 ${wonT(paidSum)} 제외` : ""}`
+    : interimPaid !== null ? `작년 신고서에 넣은 ${year}년 중간예납 ${wonT(interimPaid)}` : priorInterim !== null ? ledger.how : guess!.how;
+  return dueRow(today, `interim:${year}`, interimDue(year), balance.amount, `법인세 중간예납 ${year}`, how, balance.paid);
+}
+/** 장부에는 아직 없지만 사용자가 냈다고 직접 확인한 그해 중간예납. 법인세 예상의 「추가 납부세액」에서 뺀다(납부 일정과 같은 답). */
+export function interimPaidOffBook(ledger: Ledger, row: TaxDue | null, records: SavedAnswers): number {
+  return row && !ledger.booked.length && confirmedTax(row, records).paid ? row.amount : 0;
+}
+
+export function scheduleFromLedger(ledger: Ledger, e: TaxEstimate, interim: TaxDue | null): TaxDue[] {
+  const { year, today, booked, bookedSum } = ledger;
+  const out: TaxDue[] = interim ? [interim] : [];
+  const ev = (...a: [id: string, date: string, amount: number, label: string, how: string, paid: boolean]) => dueRow(today, ...a);
 
   // 그해 법인세(다음 해 3/31)·지방소득세(4/30). 법인세 = 감면 뒤 세액 + 농특세 − 선납세금 − 장부에 아직 없는 중간예납.
   // 장부에 없는 중간예납은 선납세금에 들어 있지 않으므로 따로 뺀다(코덱스 검토 H04: 예전엔 중간예납과 확정 신고에 두 번 셈).
-  const pending = !booked.length && applies ? payWon(Math.round(interim)) : 0;   // 중간예납 줄과 같은 금액(10원 아래 버림)
+  const pending = interim && !booked.length ? interim.amount : 0;   // 중간예납 줄과 같은 금액
   const corp = payWon(e.afterCredits - e.prepaid - pending) + payWon(e.nong);   // 법인세·농특세는 따로 납부해 따로 버림
   // 환급이면 날짜는 확정 신고 기한(받는 날은 세무서 결정에 따라 달라 모름) — 자금 전망에는 넣지 않는다(report/fromCalc.ts).
   out.push(ev(`final:${year}`, corpTaxDue(year), corp, corp < 0 ? `법인세 ${year} 환급(확정 신고)` : `법인세 ${year}(확정 신고)`,

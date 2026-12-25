@@ -10,7 +10,7 @@ import { marginRatio, profitRatio, projectMargin, projectMarginPct } from "../ca
 import { chkRef, day, esc, isCashRef, md, month, rateGap } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
-import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
+import { bigMoves, cashLine, ownFigures, weekItems, spareText } from "./proofs";
 import { CAT_HOW, expectedByCat, fridayTransfers, monthCell, pend, profitTable, projection, requestCell, table, teamName, unreadNote, type ViewState } from "./docs";
 import { AUTO_DONE, TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
@@ -250,6 +250,7 @@ function ageRow(overdue: ReportModel["overdue"]): string {
 
 export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo"): string {
   const pj = projection(m, st);
+  const lowSpare = m.fourWeeks.noBalance ? "" : spareText(pj.low.balance, m.minCash);
   const y = m.asOf.slice(0, 4);
   const s = m.monthSales, lm = m.lastMonth, p = m.profit;
   const st3 = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
@@ -374,9 +375,9 @@ ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h
 <div class="cash-grid"><div class="cash-weeks"><h3>주별 예상 <span class="meta">${pj.weeks.length ? `${md(pj.weeks[0]!.from)} ~ ${md(pj.weeks[pj.weeks.length - 1]!.to)} · ${pj.weeks.length}주` : ""}</span></h3>${table(["주", "입금(확정)|n", "출금(확정)|n", "주말 잔액(확정)|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
   `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${amt(w.in)}${w.expIn ? `<span class="sub">예상 ${signedAmt(w.expIn)}</span>` : ""}</td><td class="n">${amt(w.out)}${w.expOut ? `<span class="sub">예상 ${signedAmt(-w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${wonT(w.endExp)} · 누르면 근거"` : ""}>${amt(w.end)}</td>${((t) => `<td class="c-big" title="${t}">${t}</td>`)(bigMoves(m, st, w.from, w.to))}</tr>`))}
 </div>${weekSide(m, st, pj.weeks[0])}</div>
-${cashLine(pj.low, m.minCash, pj.payTotal, m.fourWeeks.payDate, unreadNote(m))}
+${cashLine(pj.low, m.minCash, pj.payTotal, m.fourWeeks.payDate, unreadNote(m), !m.fourWeeks.noBalance)}
 <details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 카드 확정 대기, 매월 자금</summary><div class="cash-more-b">
-<p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${wonT(pj.low.balance)}</strong>(확정분).${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}을 제외하면 여유 <strong>${wonT(pj.low.balance - m.minCash)}</strong>.` : ""}${m.fourWeeks.expected.length ? ` 예상까지 반영하면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}.` : ""}</p>
+<p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${wonT(pj.low.balance)}</strong>(확정분).${lowSpare ? ` ${lowSpare}.` : ""}${m.fourWeeks.expected.length ? ` 예상까지 반영하면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}.` : ""}</p>
 ${expectedBlock(m)}
 
 <h3 id="r-pay-h">이번 금요일 출금 · ${day(m.fourWeeks.payDate)}</h3>

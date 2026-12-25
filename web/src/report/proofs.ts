@@ -4,7 +4,7 @@
 // 값은 같은 모델·같은 계산(projection)을 쓰고 여기서 새로 추정하지 않는다.
 import type { ReportModel } from "./model";
 import type { Projection } from "./derive";
-import { isFridayPlanOut, isRough, payDayIn, takenReqIds, profitOf, projectRates, shownProjects, sum } from "./derive";
+import { isFridayPlanOut, isRough, payDayIn, takenReqIds, profitOf, projectRates, shownProjects, spareCash, sum } from "./derive";
 import { day, esc, md, month } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
@@ -79,10 +79,10 @@ export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projectio
 /** 맨 위 숫자 줄과 그 서랍들. 숫자 줄은 자금 현황에만 보인다(사용자 2026-12-02 「자금 현황의 상단 카드만 놔두고 나머지 메뉴에서는 지워」). */
 export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): string {
   const p = m.profit, y = m.asOf.slice(0, 4);
-  const lowMin = m.fourWeeks.expected.length ? Math.min(pj.low.balance, pj.lowExp.balance) : pj.low.balance;
-  const lowCls = m.minCash && lowMin < m.minCash ? " is-bad" : pj.low.balance < m.fourWeeks.opening * 0.2 ? " is-warn" : "";
+  const known = !m.fourWeeks.noBalance;   // 통장 잔액을 모르면 부족한지 판단하지 않는다
+  const lowCls = !known ? "" : spareCash(pj.low.balance, m.minCash) < 0 ? " is-bad" : pj.low.balance < m.fourWeeks.opening * 0.2 ? " is-warn" : "";
   const fin = sum(pj.weeks.map((w) => ({ amount: w.in }))), fout = sum(pj.weeks.map((w) => ({ amount: w.out })));
-  const pays = payoutsOf(m, st).filter((x) => x.checked);
+  const pays = payoutsOf(m, st).filter((x) => x.checked), unplanned = new Set(m.unplannedRequests.map((q) => q.id));
   const runs = shownProjects(m.projects).filter((x) => !x.done), lowRate = runs.filter((x) => { const r = projectRates(x).ledger; return r != null && r < 10; });
   const ub = m.unbooked ?? [];
   const pYtd = profitOf(p.ytd);
@@ -100,7 +100,8 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   const t: string[] = [];
   t.push(proofTemplate("acct", "현재 예금 잔액", "분개장의 보통예금 잔액을 계좌별로 더했습니다. 정기예금은 제외하고 따로 봅니다.",
     [...m.accounts.map((a) => [`${esc(a.bank)} ${esc(a.name)}`, wonT(a.balance)] as Pair), ["합", `<b>${wonT(m.fourWeeks.opening)}</b>`]], `분개장 ${m.asOf}까지`, "#own/acct"));
-  const lowPlain = `가장 적은 날은 ${day(pj.low.date)}입니다(확정분).${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}을 빼면 여유 ${wonT(pj.low.balance - m.minCash)}입니다.` : " 최소 보유현금은 자금 › 주별 예상에서 정합니다."}${m.fourWeeks.expected.length ? ` 예상(추정)까지 넣으면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}입니다.` : ""}`;
+  const spareT = known ? spareText(pj.low.balance, m.minCash) : "";
+  const lowPlain = `가장 적은 날은 ${day(pj.low.date)}입니다(확정분).${spareT ? ` ${spareT}입니다.` : ""}${m.minCash ? "" : " 최소 보유현금은 자금 › 주별 예상에서 정합니다."}${m.fourWeeks.expected.length ? ` 예상(추정)까지 넣으면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}입니다.` : ""}`;
   t.push(proofTemplate("fw-low", "4주 내 최저 잔액(확정)", lowPlain,
     [["현재 예금 잔액", wonT(m.fourWeeks.opening)], ["+ 입금 예정(자금계획 날짜)", wonT(fin)], ["− 출금 예정(자금계획·금요일 출금)", wonT(fout)], [`${day(pj.low.date)} 잔액`, `<b>${wonT(pj.low.balance)}</b>`]],
     "위하고 자금계획 · 계좌 잔액 · 이번 금요일 출금 체크", "#own/fw-low"));
@@ -111,9 +112,8 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   // 새로 계산하지 않는다: 결산·세금 현금흐름표의 유동성 줄(closing/cashshare.ts)을 그대로 옮긴다.
   if (rw) t.push(proofTemplate("runway", "현금 보유 개월 수", `${esc(rw.basis)}.<br>월평균 지출은 ${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월까지 기준입니다. 결산·세금 › 현금흐름표(올해)의 재무 건전성 점검과 같은 계산을 함께 씁니다. 3개월분 이상이면 양호, 1.5개월분보다 적으면 주의로 봅니다(정기예금·적금을 포함해 3개월분 이상이면 참고).`,
     [], "분개장 · 거래처별초기이월"));
-  const added = m.unplannedRequests.filter((q) => st.added.has(q.id));
   t.push(proofTemplate("pay", "이번 주 지급 예정액", `${day(m.fourWeeks.payDate)}에 집행할 출금입니다. 위하고 자금계획의 금요일 출금 중 체크한 것, 자금 화면에서 직접 넣은 그날 출금, 자금계획에 없는 지급 요청 중 더한 것만 계산합니다. 대표 승인까지 완료된 요청은 이미 나간 것이라 반영하지 않습니다.`,
-    [...pays.map((x) => [esc(x.client), wonT(x.amount)] as Pair), ...added.map((q) => [`${esc(q.client)} <span class="sub">자금계획에 없는 요청</span>`, wonT(q.amount)] as Pair), ["합", `<b>${wonT(pj.payTotal)}</b>`]],
+    [...pays.map((x) => [`${esc(x.client)}${unplanned.has(x.id) ? ` <span class="sub">자금계획에 없는 요청</span>` : ""}`, wonT(x.amount)] as Pair), ["합", `<b>${wonT(pj.payTotal)}</b>`]],
     "위하고 자금계획 · 인트라넷 지급요청서", "#own/pay"));
   t.push(proofTemplate("ar", "회수 기일 경과 채권", `입금 예정일이 지난 외상매출금입니다. 매출 입금은 보통 세금계산서 작성일로부터 ${AR_DAYS}일 뒤입니다. 금액이 큰 곳부터 연락합니다.`,
     [...[...m.overdue].sort((a, b) => b.amount - a.amount).map((r) => [esc(r.client), `${wonT(r.amount)}<span class="sub">약속일 ${md(r.dueDate)} · ${cnt(r.daysLate)}일 지남</span>`] as Pair), ["합", `<b>${wonT(sum(m.overdue))}</b>`]],
@@ -131,11 +131,18 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   return figs + t.join("");
 }
 
+/** 최소 보유현금과 견준 말 한 벌: 남으면 「여유」, 모자라면 「부족」(자금 한 줄·자세히·서랍이 함께 씀). 정하지 않았으면 0원 아래일 때만 「부족」, 아니면 빈 글. */
+export function spareText(low: number, minCash: number | null | undefined, withMin = true): string {
+  const s = spareCash(low, minCash);
+  if (!minCash) return s < 0 ? `잔액이 <b>${wonT(-s)}</b> 부족` : "";
+  const min = `최소 보유현금${withMin ? ` ${wonT(minCash)}` : ""}`;
+  return s >= 0 ? `${min} 제외 시 여유 <b>${wonT(s)}</b>` : `${min}보다 <b>${wonT(-s)}</b> 부족`;
+}
 /** 자금 핵심 한 줄(2026-12-04 제안서 7번): 주별 표 바로 아래. 새 계산 없이 projection 값만 옮겨 적고, 근거는 「자세히」로. */
-export function cashLine(low: { date: string; balance: number }, minCash: number | null, payTotal: number, payDate: string, payNote = ""): string {
-  const cushion = low.balance - (minCash ?? 0);
+export function cashLine(low: { date: string; balance: number }, minCash: number | null, payTotal: number, payDate: string, payNote = "", known = true): string {
   const parts = [`가장 적은 날 ${day(low.date)} <b>${wonT(low.balance)}</b>`];
-  if (minCash) parts.push(cushion >= 0 ? `최소 보유현금 제외 시 여유 <b>${wonT(cushion)}</b>` : `최소 보유현금보다 <b>${wonT(-cushion)}</b> 부족`);
+  const spare = known ? spareText(low.balance, minCash, false) : "";
+  if (spare) parts.push(spare);
   parts.push(`이번 금요일(${md(payDate)}) 출금 <b>${wonT(payTotal)}</b>${payNote}`);
   return `<p class="cash-line">${parts.join(" · ")} <a href="#own/fw-low" class="cash-line-more">자세히</a></p>`;
 }

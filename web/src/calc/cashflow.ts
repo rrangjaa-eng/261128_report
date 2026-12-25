@@ -283,6 +283,67 @@ export const vatDue = (raw: number) => (raw > 0 ? tenWon(raw) : raw);   // 세�
 export const isVatClosingVoucher = (lines: readonly JournalLine[]) => lines.some((x) => inGroup(x.account, "vatReceivable") && x.credit > 0);
 export const hasCashCredit = (lines: readonly JournalLine[]) => lines.some((x) => inGroup(x.account, "cash") && x.credit > 0);
 
+/**
+ * 그 분기 부가세를 냈나(한 곳). 자금 전망의 남은 납부액과 결산 「지난 부가세」가 같이 쓴다.
+ * 낸 것은 예금에서 나간 전표뿐이다. 미지급비용으로 옮긴 전표(실제 2026-10-23: 부가세예수금 차변 / 미지급비용 대변 → 예금 납부)는 옮긴 몫이 예금으로 나가야 낸 것이고, 안 나간 몫(waiting)은 아직 낼 금액이다.
+ * 옮긴 금액은 미지급비용 대변까지만이다(나머지 차변은 끝수·세액공제로 그 자리에서 없어짐). 그래서 옮긴 몫을 내면 예수금 차변 전부를 낸 것으로 본다.
+ * 분기 말 정리 전표(대급금 대변이 같이 있는 전표)는 세지 않는다. 다음 분기 납부와 섞이지 않게 분기 뒤 두 달까지의 부가세예수금 차변만 본다.
+ */
+export function vatSettled(lines: readonly JournalLine[], byVoucher: ReadonlyMap<string, JournalLine[]>, qEnd: string, asOf: string): { paid: number; waiting: number; paidDate: string | null } {
+  const until = endOfMonth(addMonths(monthOf(qEnd), 2));
+  const moves = new Map<string, { debit: number; trade: string }>();
+  let paid = 0, waiting = 0, paidDate: string | null = null;
+  const payOn = (amount: number, date: string) => { paid += amount; if (!paidDate || date > paidDate) paidDate = date; };
+  for (const l of lines) {
+    if (l.date <= qEnd || l.date > asOf || l.date > until || !inGroup(l.account, "vatPayable") || l.debit <= 0) continue;
+    const key = voucherKey(l), v = byVoucher.get(key) ?? [];
+    if (isVatClosingVoucher(v)) continue;
+    if (hasCashCredit(v)) { payOn(l.debit, l.date); continue; }
+    const acc = v.find((x) => isCode(x.account, "accruedExpense") && x.credit > 0);
+    if (!acc) continue;
+    const m = moves.get(key);
+    if (m) m.debit += l.debit; else moves.set(key, { debit: l.debit, trade: tradeKey(acc.tradeCode) });
+  }
+  if (!moves.size) return { paid, waiting, paidDate };
+  const accrued = accruedPaid(lines, byVoucher, new Set([...moves.values()].map((m) => m.trade)), asOf);
+  for (const [key, m] of moves) {
+    const a = accrued.get(`${key}|${m.trade}`);
+    if (!a) continue;
+    const part = Math.min(m.debit, a.amount), left = Math.max(0, part - a.cash);
+    if (a.cash > 0) payOn(m.debit - left, a.date!);
+    if (left > 10) waiting += left;   // 10원 아래는 끝수(세금 끝수 버림)
+  }
+  return { paid, waiting, paidDate };
+}
+/**
+ * 미지급비용으로 옮긴 몫마다 예금으로 얼마 냈나(전표|납부처 → 옮긴 금액·낸 금액·낸 날). 같은 납부처에 원천세 등도 함께 옮겨 두므로 그 납부처의 옮긴 몫을 모두 놓고 센다:
+ * 낸 금액과 똑같은 몫이 하나면 그 몫, 아니면 먼저 옮긴 것부터. 예금이 아닌 전표로 없앤 몫은 낸 것이 아니지만 남은 몫에서는 뺀다.
+ */
+function accruedPaid(lines: readonly JournalLine[], byVoucher: ReadonlyMap<string, JournalLine[]>, trades: ReadonlySet<string>, asOf: string) {
+  const items = new Map<string, { trade: string; amount: number; left: number; cash: number; date: string | null }>();
+  // 같은 날이면 옮긴 줄(대변)이 먼저다.
+  const mine = lines.filter((l) => l.date <= asOf && isCode(l.account, "accruedExpense") && trades.has(tradeKey(l.tradeCode)))
+    .sort((a, b) => a.date.localeCompare(b.date) || b.credit - a.credit);
+  for (const l of mine) {
+    const trade = tradeKey(l.tradeCode);
+    if (l.credit > 0) {
+      const key = `${voucherKey(l)}|${trade}`, it = items.get(key);
+      if (it) { it.amount += l.credit; it.left += l.credit; } else items.set(key, { trade, amount: l.credit, left: l.credit, cash: 0, date: null });
+      continue;
+    }
+    const open = [...items.values()].filter((x) => x.trade === trade && x.left > 0), same = open.filter((x) => x.left === l.debit);
+    const cash = hasCashCredit(byVoucher.get(voucherKey(l)) ?? []);
+    let pay = l.debit;
+    for (const x of same.length === 1 ? same : open) {
+      const take = Math.min(pay, x.left);
+      if (take <= 0) break;
+      x.left -= take; pay -= take;
+      if (cash) { x.cash += take; x.date = l.date; }
+    }
+  }
+  return items;
+}
+
 export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = [], openingRows: RawRow[] | null = null, prevLines: JournalLine[] = []): { items: TaxItem[]; events: CashEvent[]; expected: CashEvent[] } {
   const items: TaxItem[] = [];
   const used = new Set<string>();
@@ -396,24 +457,6 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     return { key, name: g.name, lines: g.lines, balance, payMonths, semiannual, lastCredit, lastMonth, notYet, creditIn, movedBy, movedIn, accBalance, accSeen };
   });
 
-  // 부가세를 분기 뒤에 이미 냈거나 미지급비용으로 옮긴 몫(실제 2026-10-23: 부가세예수금 차변 / 미지급비용 대변 → 사흘 뒤 납부).
-  // 분기 말 정리 전표(대급금 대변이 같이 있는 전표)는 세지 않는다. 옮긴 몫 중 아직 안 낸 돈(waiting)은 그대로 낼 돈.
-  const vatSettled = (qEnd: string) => {
-    let paid = 0, moved = 0, movedPaid = 0;
-    for (const l of lines) {
-      if (l.date <= qEnd || l.date > asOf || !inGroup(l.account, "vatPayable") || l.debit <= 0) continue;
-      const v = byVoucher.get(voucherKey(l))!;
-      if (isVatClosingVoucher(v)) continue;
-      if (cashPaid(l)) { paid += l.debit; continue; }
-      const acc = v.filter((x) => isAcc(x) && x.credit > 0);
-      if (!acc.length) continue;
-      moved += l.debit;
-      const t = tradeKey(acc[0]!.tradeCode);
-      if (t) movedPaid += lines.filter((x) => x.date >= l.date && x.date <= asOf && isAcc(x) && x.debit > 0 && tradeKey(x.tradeCode) === t && cashPaid(x)).reduce((s, x) => s + x.debit, 0);
-    }
-    return { paid, moved, waiting: Math.max(0, moved - movedPaid) };
-  };
-
   // 납부월 범위: 장부일 다음 날의 달 ~ to 의 달. 납부일이 토·일·공휴일이면 다음 영업일.
   const from = addDays(asOf, 1);
   const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
@@ -512,7 +555,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       } else if (qEnd <= asOf) {
         const { raw } = vatQuarterRaw(vatLines, qStart, qEnd, evidence);
         const base = vatDue(raw);
-        const st = vatSettled(qEnd), done = st.paid + st.moved - st.waiting;
+        const st = vatSettled(lines, byVoucher, qEnd, asOf), done = st.paid;
         amount = base > 0 && done > 0 ? Math.max(0, base - done) : base;
         how = `장부 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 부가세예수금(255) 대변 − 부가세대급금(135) 차변${carryText ? "," : ""}${carryText} 10원 미만 버림 = ${wonT(base)}.${done > 0 ? ` 분기 뒤 이미 낸 ${wonT(done)}을 빼 ${wonT(amount)}.` : ""}${st.waiting > 0 ? ` 미지급비용으로 옮겨 둔 ${wonT(st.waiting)}은 아직 안 냄.` : ""} ${+qEnd.slice(4, 6)}월 계산서가 더 들어오면 바뀜. 다음 분기 첫 달 25일 납부.${dueText(due25, `${m}25`)}`;
       } else {
