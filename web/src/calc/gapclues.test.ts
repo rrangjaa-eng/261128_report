@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { afterWithholding, fitsPay as projectFitsPay } from "./projects";
-import { gapClues, CLUE_RULES, fitsPay, fitsBundle, type ClueInput, type ClueRow, type CluePay } from "./gapclues";
+import { billedElsewhere, gapClues, CLUE_RULES, fitsPay, fitsBundle, type ClueInput, type ClueRow, type CluePay } from "./gapclues";
 import type { JournalLine } from "./journal";
 const W = { rates: [0.03, 0.08], local: 0.1 } as const;
 
@@ -86,6 +86,23 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
       { quoteOf: new Map([["A", 10_000_000], ["B", 5_500_000]]), revOf: new Map([["A", 10_000_000 + v], ["B", 0]]) }).find((c) => c.rule === "rev_other_quote")!.billed!;
     expect(of(5_500_000)).toMatchObject({ code: "B", all: true, text: expect.stringContaining("견적과 같은") });
     expect(of(5_000_000)).toMatchObject({ code: "B", all: true, text: expect.stringContaining("견적 ÷ 1.1") });
+  });
+  it("견적에 부가세가 들어 있어도 공급가까지 10만 원 넘게 덜 끊겼으면 다 설명된 것이 아니다", () => {
+    const of = (revenue: number) => run(row({ quote: 110_000_000, revenue }), [L({ kind: "rev", amt: revenue })]).find((c) => c.rule === "rev_vat")!.billed!;
+    expect(of(99_950_000).all).toBe(true);
+    expect(of(100_150_000).all).toBe(true);
+    expect(of(99_800_000)).toMatchObject({ all: false, amount: 10_000_000 });   // 부가세 몫 1,000만 원만 설명되고 20만 원은 남는다
+  });
+  it("다른 코드에 들어간 계산서를 같은 거래처의 다른 프로젝트도 받을 수 있으면 어느 쪽도 다 설명된 것이 아니다", () => {
+    const v = 4_000_000;
+    for (const [bQuote, cQuote] of [[v, 10_000_000], [4_400_000, 10_000_000]] as const) {   // B 견적 = 계산서, B 견적 ÷ 1.1 = 계산서
+      const out = gapClues({ asOf: "20261208", rows: [row({ revenue: 10_000_000 + v }), row({ code: "B", quote: bQuote, revenue: 0, client: "00100" }), row({ code: "C", quote: cQuote, revenue: 6_000_000 })],
+        quoteOf: new Map([["A", 10_000_000], ["B", bQuote], ["C", cQuote]]), revOf: new Map([["A", 10_000_000 + v], ["B", 0], ["C", 6_000_000]]),
+        lines: [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: v }), L({ kind: "rev", amt: 6_000_000, code: "C" })], pays: [], linked: new Set() });
+      const b = billedElsewhere(out);
+      expect(b.get("B")).toMatchObject({ all: false, text: expect.stringContaining("[C]") });
+      expect(b.get("C")).toMatchObject({ all: false, text: expect.stringContaining("[B]") });
+    }
   });
   it("계산서 중복·매출 취소", () => {
     const cs = run(row({ revenue: 10_000_000, quote: 10_000_000 }), [L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: -1_000_000 }), L({ kind: "rev", amt: 1_000_000 })]);

@@ -203,18 +203,22 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
   const sales = new Map(inp.rows.map((r) => {
     const short = r.quote - r.revenue;   // 차이 표(profitgap)의 원 단위 견적·매출로(표의 「매출 차이」와 같은 몫). 결산·보고의 안 낸 매출은 projects.ts plan.unbilled
     const own = new Set(slot(r.code).rev.filter((l) => revA(l)).map((l) => tradeKey(l.tradeCode)).filter(Boolean)), client = r.client ? tradeKey(r.client) : "";
-    return [r.code, { code: r.code, short, trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
+    return [r.code, { code: r.code, short, vat: r.quote - netOfGross(r.quote), trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
   }));
+  /** 이 계산서(줄·합계)를 자기 몫이라 할 수 있는 다른 프로젝트: 거래처가 같고, 모자란 금액이 같거나 견적에 든 부가세를 빼면 같다. 있으면 어느 쪽 몫인지 모른다(코드 없는 매출·다른 코드에 든 매출 모두 이 판정 하나). */
+  const rivalsOf = (codes: readonly string[], lines: JournalLine[], sum: number) => [...sales.values()]
+    .filter((x) => !codes.includes(x.code) && (near(sum, x.short) || near(sum, x.short - x.vat)) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)))).map((x) => `[${x.code}]`);
+  const rivalNote = (rivals: string[]) => rivals.length ? `(${rivals.slice(0, 3).join("·")}도 같은 금액이 모자라 어느 쪽 몫인지 확인)` : "";
   /** 후보 매출 줄에서 이 프로젝트 몫: 모두 합쳐 맞으면 전부, 한 장(전표)만 맞으면 그 장, 아니면 전부 두되 맞지 않는다고 한다. 같은 금액이 모자란 다른 프로젝트가 있으면 어느 쪽 몫인지 모른다. */
   const revPick = (me: { code: string; short: number; trades: Set<string>; byClient: boolean }, cand: JournalLine[]) => {
     const sumOf = (ls: JournalLine[]) => ls.reduce((a, l) => a + revA(l), 0);
     const bills = new Map<string, JournalLine[]>(); for (const l of cand) (bills.get(vk(l)) ?? bills.set(vk(l), []).get(vk(l))!).push(l);
     const one = [...bills.values()].filter((ls) => near(sumOf(ls), me.short));
     const lines = near(sumOf(cand), me.short) || one.length !== 1 ? cand : one[0]!, sum = sumOf(lines), fit = near(sum, me.short);
-    const rivals = fit ? [...sales.values()].filter((x) => x.code !== me.code && near(sum, x.short) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)))).map((x) => `[${x.code}]`) : [];
+    const rivals = fit ? rivalsOf([me.code], lines, sum) : [];
     if (!lines.length || (me.byClient && !fit)) return null;
     if (!rivals.length) lines.forEach((l) => used.add(l));   // 어느 쪽 몫인지 모르면 양쪽에 다 보인다
-    const note = rivals.length ? `(${rivals.slice(0, 3).join("·")}도 같은 금액이 모자라 어느 쪽 몫인지 확인)` : fit ? "" : "(모자란 금액과 맞지 않음)";
+    const note = fit ? rivalNote(rivals) : "(모자란 금액과 맞지 않음)";
     const billed = (where: string) => ({ code: me.code, amount: r0(Math.min(me.short, sum)), all: fit && !rivals.length, text: `같은 거래처 매출 ${wonT(sum)}이 ${where} 들어가 있음${note} → 전표 코드 확인` });
     return { lines, sum, billed };
   };
@@ -231,7 +235,9 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
         ? `행사일(${md(r.event)})이 지났는데 매출 계산서가 없음 → 계산서 발행 누락인지, 계산서에 프로젝트 코드를 안 넣었는지 확인`
         : r.event ? `행사 전(${md(r.event)}) → 행사 뒤 계산서를 내면 맞춰짐` : "행사일을 모르고 매출 계산서가 없음" });
     } else if (r.revenue && Math.abs(r.revenue - netOfGross(r.quote)) <= Math.max(1000, r.quote * 0.002)) {
-      put({ rule: "rev_vat", billed: { code: r.code, amount: r0(Math.abs(short)), all: true, text: "견적을 부가세 포함으로 적은 것으로 보임 → 인트라넷 견적 확인" }, amount: Math.abs(short), lines: revL.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
+      // 다 설명됐다고 하는 것은 공급가까지 끊겼을 때만(더 끊긴 것은 덜 끊긴 것이 아니다). 아니면 부가세 몫만 설명된 것이다.
+      const all = netOfGross(r.quote) - r.revenue <= INVOICE_SLACK;
+      put({ rule: "rev_vat", billed: { code: r.code, amount: r0(all ? Math.abs(short) : me.vat), all, text: "견적을 부가세 포함으로 적은 것으로 보임 → 인트라넷 견적 확인" }, amount: Math.abs(short), lines: revL.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
         text: `장부 매출 ${wonT(r.revenue)} = 견적 ${wonT(r.quote)} ÷ 1.1 → 인트라넷 견적을 부가세 포함으로 적은 것으로 보임(견적을 공급가로 고침)` });
     } else if (short > 1) {
       put({ rule: "rev_partial", amount: short, lines: [...revL].sort((a, b) => revA(b) - revA(a)).slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
@@ -241,16 +247,16 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
         text: `계산서 ${cnt(bills)}장이 견적보다 ${wonT(-short)} 많음 → 추가 작업 계산서인지, 다른 프로젝트 계산서가 이 코드로 들어왔는지 확인` });
       // 계산서 한 장(전표) 금액이 다른 프로젝트 견적과 같고 그 프로젝트 매출이 모자람
       // 받을 쪽 몫: 견적과 같으면 그대로, 견적 ÷ 1.1 과 같으면 남는 것은 견적에 든 부가세 몫이다.
-      const otherBill = ([code, q]: [string, number], v: number) => {
-        const net = !sameWon(q, v), rest = (net ? netOfGross(q) : q) - (inp.revOf.get(code) ?? 0);
-        return { code, amount: r0(v), all: near(v, rest), text: `${net ? "견적 ÷ 1.1과" : "견적과"} 같은 매출 ${wonT(v)}이 [${r.code}] 코드로 들어가 있음 → 전표 코드${net ? "와 견적(부가세 포함인지)" : ""} 확인` };
+      const otherBill = ([code, q]: [string, number], v: number, ls: JournalLine[]) => {
+        const net = !sameWon(q, v), rest = (net ? netOfGross(q) : q) - (inp.revOf.get(code) ?? 0), rivals = rivalsOf([code, r.code], ls, v);
+        return { code, amount: r0(v), all: near(v, rest) && !rivals.length, text: `${net ? "견적 ÷ 1.1과" : "견적과"} 같은 매출 ${wonT(v)}이 [${r.code}] 코드로 들어가 있음${rivalNote(rivals)} → 전표 코드${net ? "와 견적(부가세 포함인지)" : ""} 확인` };
       };
       const perV = new Map<string, JournalLine[]>(); for (const l of revL) (perV.get(vk(l)) ?? perV.set(vk(l), []).get(vk(l))!).push(l);
       for (const ls of perV.values()) {
         const v = ls.reduce((a, l) => a + revA(l), 0);
         if (v <= 0) continue;
         const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (sameWon(q, v) || sameWon(netOfGross(q), v)) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
-        if (hit.length === 1) put({ rule: "rev_other_quote", billed: otherBill(hit[0]!, v), amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
+        if (hit.length === 1) put({ rule: "rev_other_quote", billed: otherBill(hit[0]!, v, ls), amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
           text: `계산서 ${wonT(v)}이 [${hit[0]![0]}] 견적과 같고 그 프로젝트는 매출이 모자람 → 그 프로젝트 계산서가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${hit[0]![0]}](으)로)` });
       }
     }
