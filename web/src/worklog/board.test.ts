@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardCards, dropLine, finishTodo, linesToLog, logLine, moveCard } from "./board";
 import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
-import { reopenTodo } from "./todos";
+import { editTodo, mergeDone, reopenTodo } from "./todos";
 import { mergeWorklog } from "./store";
 
 const T = "2099-03-10", A = "2099-03-05T01:00:00Z", NOW = "2099-03-10T02:00:00Z", LATER = "2099-03-10T03:00:00Z";
@@ -46,7 +46,7 @@ describe("카드 옮기기", () => {
   });
   it("「빼기」를 누르면 일지 없이 줄만 사라진다", () => {
     const w = moveCard(wl, card(), "하는 중", { today: T, now: NOW });
-    const x = dropLine(w, linesToLog(w)[0]!, LATER);
+    const x = dropLine(w, linesToLog(w)[0]!);
     expect(linesToLog(x)).toEqual([]); expect(x.entries).toHaveLength(0); expect(one(x)).toEqual([["임대료 정산서", "하는 중"]]);
   });
   it("끝남으로 옮기면 할 일도 끝나고, 줄은 한 번만 생긴다. 되돌리면 할 일과 줄이 함께 돌아온다", () => {
@@ -110,6 +110,44 @@ describe("되돌리기·기록과 어긋남·두 창(검토 2026-12-25)", () => 
     const m = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW });
     expect(mergeWorklog(put(m), put(m, "2099-03-10T03:00:05Z")).entries).toHaveLength(1);
   });
+  it("다른 창이 같은 줄을 늦게 넣어도 그 사이 고친 일지를 덮지 않는다", () => {
+    const w = moveCard(wl, card(wl), "끝남", { today: T, now: NOW }), a = put(w), late = put(w, "2099-03-10T06:00:00Z");
+    const fixed = { ...a, entries: a.entries.map((e) => ({ ...e, text: "고친 글", updatedAt: "2099-03-10T05:00:00Z" })) };
+    for (const m of [mergeWorklog(fixed, late), mergeWorklog(late, fixed)]) expect(m.entries.map((e) => e.text)).toEqual(["고친 글"]);
+  });
+  it("한 창에서 다시 연 할 일을 다른 창의 늦은 「넣기」·「빼기」가 끝난 것으로 되돌리지 않는다", () => {
+    const w = finishTodo(wl, "t1", T, NOW), back = reopenTodo(put(w), "t1", "2099-03-10T05:00:00Z"), l = linesToLog(w)[0]!, at = "2099-03-10T06:00:00Z";
+    for (const late of [logLine(w, l, at), dropLine(w, l)]) for (const m of [mergeWorklog(back, late), mergeWorklog(late, back)]) {
+      expect(m.todos[0]!.doneOn).toBeUndefined(); expect(m.entries.filter((e) => !e.deleted)).toEqual([]);
+    }
+  });
+  it("넣거나 뺀 할 일 줄은 다른 창의 옛 것과 합쳐도 다시 묻지 않고, 한쪽이 넣었으면 넣은 것", () => {
+    const w = finishTodo(wl, "t1", T, NOW), l = linesToLog(w)[0]!, made = logLine(w, l, LATER), off = dropLine(w, l);
+    for (const x of [made, off]) for (const m of [mergeWorklog(x, w), mergeWorklog(w, x)]) expect(linesToLog(m)).toEqual([]);
+    for (const m of [mergeWorklog(made, off), mergeWorklog(off, made)]) expect(m.todos[0]).toMatchObject({ log: "made", entryId: made.entries[0]!.id });
+  });
+  it("하는 중으로 옮긴 줄을 다른 창이 늦게 넣어도 그 사이 끝낸 할 일이 다시 열리지 않는다", () => {
+    const w = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW }), a = put(w), fin = finishTodo(a, "t1", T, "2099-03-10T05:00:00Z"), late = put(w, "2099-03-10T06:00:00Z");
+    for (const m of [mergeWorklog(fin, late), mergeWorklog(late, fin)]) { expect(m.todos[0]!.doneOn).toBe(T); expect(m.todos[0]!.parts).toHaveLength(1); }
+    for (const m of [mergeWorklog(a, w), mergeWorklog(w, a)]) expect(m.todos[0]!.parts).toHaveLength(1);
+  });
+  it("그 사이 다른 창에서 고친 할 일(끝난 채)에 늦게 답해도 고친 글과 답이 둘 다 남는다", () => {
+    const w = finishTodo(wl, "t1", T, NOW), l = linesToLog(w)[0]!, ed = editTodo(w, "t1", { title: "정산서(고침)" }, "2099-03-10T05:00:00Z");
+    for (const late of [logLine(w, l, "2099-03-10T06:00:00Z"), dropLine(w, l)]) for (const m of [mergeWorklog(ed, late), mergeWorklog(late, ed)]) {
+      expect(m.todos[0]!.title).toBe("정산서(고침)"); expect(linesToLog(m)).toEqual([]); expect(m.todos[0]!.entryId).toBe(late.entries[0]?.id);
+    }
+  });
+  it("답을 옮길 때 「직접 쓴 일지에 묶음」도 함께 옮긴다: 완료를 풀어도 직접 쓴 일지는 지우지 않는다", () => {
+    const w = finishTodo({ ...wl, entries: [en("k", T, "직접 쓴 일지")] }, "t1", T, NOW), kept = mergeDone(put(w), "t1", "k", "2099-03-10T04:00:00Z"), ed = editTodo(w, "t1", { title: "고침" }, "2099-03-10T05:00:00Z");
+    for (const m of [mergeWorklog(kept, ed), mergeWorklog(ed, kept)]) {
+      expect(m.todos[0]).toMatchObject({ entryId: "k", bound: true });
+      expect(reopenTodo(m, "t1", "2099-03-10T06:00:00Z").entries.find((e) => e.id === "k")!.deleted).toBeUndefined();
+    }
+  });
+  it("그 사이 다른 창에서 끝낸 할 일에 옮긴 줄을 늦게 넣어도 그 일지가 할 일에 이어진다", () => {
+    const w = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW }), fin = finishTodo(w, "t1", T, "2099-03-10T05:00:00Z"), late = put(w, "2099-03-10T06:00:00Z");
+    for (const m of [mergeWorklog(fin, late), mergeWorklog(late, fin)]) { expect(m.todos[0]!.doneOn).toBe(T); expect(m.todos[0]!.parts?.map((p) => p.entryId)).toEqual([late.entries[0]!.id]); }
+  });
   it("한 창에서 넣은 줄은 다른 창의 옛 표시와 합쳐도 다시 묻지 않는다", () => {
     const m = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW }), a = put(m);
     for (const x of [mergeWorklog(a, m), mergeWorklog(m, a)]) expect(linesToLog(x)).toEqual([]);
@@ -132,7 +170,7 @@ describe("할 일 「끝남」은 한 번에(일지에 넣을지는 따로)", ()
   });
   it("뺀 줄은 다시 묻지 않고, 예전에 일지 없이 끝난 할 일도 새로 묻지 않는다", () => {
     const w = finishTodo(wl, "t1", T, NOW);
-    expect(linesToLog(dropLine(w, linesToLog(w)[0]!, LATER))).toEqual([]);
+    expect(linesToLog(dropLine(w, linesToLog(w)[0]!))).toEqual([]);
     expect(linesToLog(wl0({ todos: [td("old", "예전 일", { doneOn: "2099-03-01", doneAt: A })] }))).toEqual([]);
   });
 });

@@ -51,7 +51,7 @@ describe("일지 한 줄", () => {
 describe("확인할 줄", () => {
   it("끝낸 할 일과 자동 초안을 한 꼴로, 뺀 초안은 따로", () => {
     const wl = W({ todos: [D({ id: "t1", title: "증빙 요청", doneOn: T, doneAt: at(T, "03"), log: "ask" })] });
-    const rows = askRows(wl, [draft({}), draft({ id: "초안|전표|2099-01-06", off: true })]);
+    const rows = askRows(wl, [draft({}), draft({ id: "초안|전표|2099-01-06", off: true })], []);
     expect(rows.map((r) => [r.id, r.off])).toEqual([["todo:t1", false], ["초안|전표|2099-01-07", false], ["초안|전표|2099-01-06", true]]);
     const h = askHtml(rows, null);
     expect(h.match(/data-ask="ok"/g)).toHaveLength(2);
@@ -84,6 +84,6 @@ describe("한 주", () => {
     expect(h).toContain('data-goday="2099-01-07"');
   });
   it("넣지 않은 확인할 줄 수를 그날 칸에 보인다", () => {
-    expect(weekHtml(C(wl), "2099-01-05", askRows(wl, [draft({})]))).toContain("확인할 줄 1");
+    expect(weekHtml(C(wl), "2099-01-05", askRows(wl, [draft({})], []))).toContain("확인할 줄 1");
   });
 });

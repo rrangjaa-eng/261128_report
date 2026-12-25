@@ -48,6 +48,15 @@ describe("날짜별 초안", () => {
 
 describe("확인·안 씀", () => {
   const lg = ledger(vs(3, "카드"));
+  it("다른 창이 같은 초안을 늦게 넣어도 그 사이 고치거나 지운 일지를 덮지 않는다", () => {
+    const w = emptyWorklog(), d = draftsOf(w, lg, null, T)[0]!, a = addDraft(w, d, NOW), late = addDraft(w, d, "2027-01-06T05:00:00.000Z"), at = "2027-01-06T03:00:00.000Z";
+    const fixed = { ...a, entries: a.entries.map((e) => ({ ...e, text: "고친 글", updatedAt: at })) }, gone = { ...a, entries: a.entries.map((e) => ({ ...e, deleted: true as const, updatedAt: at })) };
+    for (const m of [mergeWorklog(fixed, late), mergeWorklog(late, fixed)]) expect(m.entries.map((e) => e.text)).toEqual(["고친 글"]);
+    for (const m of [mergeWorklog(gone, late), mergeWorklog(late, gone)]) expect(m.entries.map((e) => e.deleted)).toEqual([true]);
+    // 지운 것을 보고 다시 넣은 것은 새로 정한 것이므로 이긴다.
+    const again = addDraft(gone, d, "2027-01-06T06:00:00.000Z");
+    for (const m of [mergeWorklog(gone, again), mergeWorklog(again, gone)]) expect(m.entries.map((e) => e.deleted)).toEqual([undefined]);
+  });
   const add = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: [...wl.entries, e] });
   it("확인 전에는 업무 보고·사이트에서 한 일에 없고, 확인하면 그날 일지 한 건이 된다. 전표 건수는 처리량에 또 넣지 않는다", () => {
     const wl = emptyWorklog(), d = draftsOf(wl, lg, null, T)[0]!;
