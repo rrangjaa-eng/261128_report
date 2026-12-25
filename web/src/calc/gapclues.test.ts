@@ -73,6 +73,20 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
       { quoteOf: new Map([["A", 10_000_000], ["B", 1_000_000]]), revOf: new Map([["A", 6_000_000], ["B", 5_000_000]]) });
     expect(rules(cs)).toContain("rev_othercode");
   });
+  it("같은 거래처 두 프로젝트가 똑같이 모자라면 어느 쪽 몫인지 몰라 둘 다 「모두 설명됨」이 아니다", () => {
+    const B = row({ code: "B", revenue: 6_000_000 }), lines = [L({ kind: "rev", amt: 6_000_000 }), L({ kind: "rev", amt: 6_000_000, code: "B" }), L({ kind: "rev", amt: 4_000_000, code: null })];
+    const out = gapClues({ asOf: "20261208", rows: [row({ revenue: 6_000_000 }), B], quoteOf: new Map([["A", 10_000_000], ["B", 10_000_000]]), revOf: new Map([["A", 6_000_000], ["B", 6_000_000]]), lines, pays: [], linked: new Set() });
+    for (const [k, other] of [["A", "B"], ["B", "A"]] as const) {
+      const b = out.get(k)!.find((c) => c.rule === "rev_nocode")!.billed!;
+      expect(b.all).toBe(false); expect(b.text).toContain(`[${other}]`);
+    }
+  });
+  it("다른 코드에 들어간 계산서가 견적 ÷ 1.1 이면 부가세 몫이 남아도 설명된 것이고, 견적과 같다고 하지 않는다", () => {
+    const of = (v: number) => run(row({ revenue: 10_000_000 + v }), [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: v })], [],
+      { quoteOf: new Map([["A", 10_000_000], ["B", 5_500_000]]), revOf: new Map([["A", 10_000_000 + v], ["B", 0]]) }).find((c) => c.rule === "rev_other_quote")!.billed!;
+    expect(of(5_500_000)).toMatchObject({ code: "B", all: true, text: expect.stringContaining("견적과 같은") });
+    expect(of(5_000_000)).toMatchObject({ code: "B", all: true, text: expect.stringContaining("견적 ÷ 1.1") });
+  });
   it("계산서 중복·매출 취소", () => {
     const cs = run(row({ revenue: 10_000_000, quote: 10_000_000 }), [L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: -1_000_000 }), L({ kind: "rev", amt: 1_000_000 })]);
     expect(rules(cs)).toEqual(expect.arrayContaining(["rev_dup", "rev_cancel"]));
@@ -135,7 +149,7 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     const cancel: JournalLine = { ...b, voucher: "3", seq: "c", debit: 0, credit: -5_000_000 };
     expect(rules(run(row(), [a, b, cancel]))).not.toContain("rev_dup");
     expect(rules(run(row(), [a, b]))).toContain("rev_dup");
-    expect(rules(run(row(), [a, b], [], { dupSeen: { "dup:20261010:1,2": true } }))).not.toContain("rev_dup");
+    expect(rules(run(row(), [a, b], [], { dupSeen: { "dup:20261010:1,2": { at: "" } } }))).not.toContain("rev_dup");
   });
   it("한 요청은 한 추정에만: 묶음 지급에 쓴 요청은 금액이 조금 다름에 다시 안 나옴", () => {
     const ls = [L({ kind: "cost", amt: 3_000_000 }), L({ kind: "cost", amt: 1_950_000 })];

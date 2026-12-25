@@ -102,5 +102,15 @@ export function applyProjectLinks(rows: RawRow[], links: CheckFixes["projects"])
 export const planKey = (p: { ref?: string | null; date: string; tradeCode: string; amount: number; itemCode?: string }) =>
   p.ref ? `ref:${p.ref}` : `row:${p.date}:${tradeKey(p.tradeCode)}:${p.amount}:${p.itemCode ?? ""}`;
 
-/** 확인함으로 내린 건인지: 열쇠가 있고, 확인할 때의 값(sig)이 지금 값과 같을 때만(값이 바뀌면 다시 나온다). */
-export const isSeen = (f: CheckFixes, key: string, sig = "") => { const x = f.seen[key]; return !!x && (x.sig ?? "") === sig; };
+/** 2026-12-25 전에는 값(sig) 없이 저장한 종류: 중복 의심 전표·장부에서 못 찾은 승인 끝난 요청. 값이 없으면 예전에 확인한 것으로 인정하고, stampSeen 이 지금 금액을 적는다. */
+const NO_SIG_BEFORE = /^(dup|stale):/;
+/** 확인함으로 내린 건인지(판정은 여기 한 곳): 열쇠가 있고, 확인할 때의 값(sig)이 지금 값과 같을 때만(값이 바뀌면 다시 나온다). */
+export const isSeen = (f: Pick<CheckFixes, "seen">, key: string, sig = "") => {
+  const x = f.seen[key];
+  return !!x && ((x.sig ?? "") === sig || (x.sig === undefined && NO_SIG_BEFORE.test(key)));
+};
+/** 값 없이 저장된 예전 확인함에 지금 값을 적는다(now: 열쇠 → 지금 금액). 이미 값이 있는 것은 그대로. 바꿀 것이 없으면 받은 것을 그대로 돌려준다. */
+export function stampSeen(f: CheckFixes, now: Record<string, string>): CheckFixes {
+  const add = Object.entries(now).filter(([k, sig]) => sig && f.seen[k] && f.seen[k]!.sig === undefined);
+  return add.length ? { ...f, seen: { ...f.seen, ...Object.fromEntries(add.map(([k, sig]) => [k, { ...f.seen[k]!, sig }])) } } : f;
+}

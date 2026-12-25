@@ -37,7 +37,7 @@ describe("인트라넷 목록: 합계 줄 빼기, 빠진 번호", () => {
       intranet_projects: { label: "인트라넷 프로젝트 목록", parts: { "page=1": { at: "t", rows: [{ 번호: "9,999", 칸1: "합계같은 줄" }, { 번호: "2", pro_num: "5", 행사명: "[1] 가" }] } } },
     } as never);
     expect(e.projectRows).toHaveLength(1);
-    expect(e.listGaps).toEqual([{ label: "인트라넷 프로젝트 목록", max: 2, have: 1, missing: [1] }]);
+    expect(e.listGaps).toEqual([{ source: "intranet_projects", label: "인트라넷 프로젝트 목록", max: 2, have: 1, missing: [1] }]);
   });
 });
 
