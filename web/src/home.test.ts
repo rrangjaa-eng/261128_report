@@ -1,9 +1,9 @@
-// 현황 한 화면(사용 편의성 2단계, 사용자 카드 2026-12-17 「한 화면으로 합치기」):
-// 위 3단계(수집·확인할 것·보고), 왼쪽 「확인할 것」 한 목록(묶음 머리 줄, 프로젝트 차이가 첫 묶음), 오른쪽 대표 보고·법인세·이번 주 자금.
+// 현황(사용자 승인 2026-12-25): #today 주간 보고 확인표 · #today/month 월간 보고 확인표(report/readiness.test.ts)
+// · #today/todo 「확인할 것」 한 목록(묶음 머리 줄, 프로젝트 차이가 첫 묶음 — 이 파일).
 import { describe, expect, it } from "vitest";
 import { groupKey, HOME_GROUPS, projectGapTodos, renderToday, type TodayItem } from "./today";
-import { gapNote, renderSteps } from "./summary";
-import { routeOf } from "./shell";
+import { gapNote } from "./summary";
+import { paneOfGo, routeOf } from "./shell";
 import type { ProfitGapModel } from "./report/model";
 
 const row = (id: string, iProfit: number, bProfit: number, parts: [string, number][]) => ({ id, code: id, name: `프로젝트 ${id}`, quote: 0, budget: 0, revenue: 0, cost: 0, iProfit, bProfit, diff: bProfit - iProfit, parts: parts.map(([name, amount]) => ({ key: name, name, amount })), note: "", closed: false, approval: "승인 전" });
@@ -57,7 +57,7 @@ describe("현황 「확인할 것」 한 목록", () => {
   });
 });
 
-describe("위 3단계와 프로젝트 차이 합계", () => {
+describe("현황 주소와 프로젝트 차이 합계", () => {
   it("합계는 견준 프로젝트 전체, 사유는 금액 큰 순 두 개", () => {
     const n = gapNote(gap);
     expect(n).toContain("3개 중 2개 다름");
@@ -70,25 +70,18 @@ describe("위 3단계와 프로젝트 차이 합계", () => {
     expect(n).toContain('href="#own/gap-rows">차이 표 전부');   // 프로젝트별 차이 표 전체는 그 줄로(2026-12-17 1단계 링크 유지)
     expect(gapNote({ ...gap, rows: [gap.rows[0]!] } as ProfitGapModel)).toContain('href="#results/proj"');
   });
-  it("수집·확인할 것·주간 보고 세 칸, 칸마다 그 일을 하는 곳으로", () => {
-    const h = renderSteps({ have: 7, total: 9, at: "2026-12-17T00:12:00Z", stale: false,
-      groups: [["프로젝트 차이", 5], ["점검", 2]], week: { period: "12월 3주차", status: "제출 전", tone: "warn", open: "#report/week" } });
-    expect(h).toContain("자료 수집");
-    expect(h).toContain("7/9");
-    expect(h).toContain('href="#data/sources"');
-    expect(h).toMatch(/확인할 것 <span[^>]*>7건<\/span>/);
-    expect(h).toContain("12/17 09:12 기준");
-    expect(h.replace(/<[^>]+>/g, "")).toContain("프로젝트 차이 5 · 점검 2");
-    expect(h).toContain('data-home-group="점검"');
-    expect(h).toContain('href="#report/week"');
-    expect(h).toContain("제출 전");
+  it("현황 세 칸: 주간 확인표(첫 화면)·월간 확인표·그 밖의 할 일 목록", () => {
+    for (const h of ["", "#home", "#today", "#모르는주소"]) expect(routeOf(h)).toEqual({ menu: "today", pane: "sum" });
+    expect(routeOf("#today/month")).toEqual({ menu: "today", pane: "month" });
+    expect(routeOf("#today/todo")).toEqual({ menu: "today", pane: "todo" });
   });
-  it("현황은 한 화면: #today/todo 도 같은 화면", () => {
-    expect(routeOf("#today/todo")).toEqual(routeOf("#today"));
+  it("목록의 #own/<항목>(확인할 것 부분)은 목록 칸에 열린다", () => {
+    expect(routeOf("#own/gap-A", () => "todo")).toEqual(routeOf("#today/todo"));
+    expect(routeOf("#own/x")).toEqual(routeOf("#today/todo"));
   });
-  it("목록의 #own/<항목>(확인할 것 부분)도 현황 한 화면 그대로(돌아가기 줄 없음)", () => {
-    expect(routeOf("#own/gap-A", () => "todo")).toEqual(routeOf("#today"));
-    expect(routeOf("#own/x")).toEqual(routeOf("#today"));
+  it("전환 단추 두 개는 주간·월간 칸을 가리킨다", () => {
+    expect(paneOfGo("today")).toBe("sum");
+    expect(paneOfGo("today/month")).toBe("month");
   });
 });
 

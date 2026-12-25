@@ -540,7 +540,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ? { month: isoM(prevM), in: pmv.in, out: pmv.out, sales: salesTotal(span, `${prevM}01`, endOfMonth(prevM)).amount,
         profit: opProfit(prevPl),
         end: cashEndOf(prevM),
-        overdue: null, provisional: provisional(prevM) }
+        overdue: null, provisional: provisional(prevM), sga: prevPl.sga }
     : null;
 
   // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00): 비용표 한 곳(costs/table.ts)에서 이익 표 비용(원가·판관비)만.
@@ -1149,7 +1149,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     lastMonth: lastMonthOut,
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
-      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
+      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense, sga: cur.sga },
       ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },

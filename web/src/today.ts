@@ -160,13 +160,5 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string, how?: "pa
   });
   return {
     show(items: TodayItem[], today: string, done: number, notes: Partial<Record<HomeGroup, string>> = {}) { last = { items, today, done, notes }; draw(); },
-    /** 그 묶음이 시작하는 쪽으로(위 3단계 칸에서). */
-    goGroup(g?: string) {
-      g ??= homeGroups(last.items, last.today)[0]?.g;
-      if (!g) return;
-      if (cuts.length < 2) { el.querySelector(`[data-tg="${CSS.escape(g)}"]`)?.scrollIntoView({ block: "start" }); return; }
-      const i = homeGroups(last.items, last.today).flatMap((x) => x.rows.map(() => x.g)).indexOf(g as HomeGroup);
-      if (i >= 0) { page = cuts.filter((c) => c <= i).length - 1; draw(); }
-    },
   };
 }

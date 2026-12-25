@@ -33,10 +33,14 @@
   .maincol > .bar { border-bottom-color: var(--line); }
   .maincol .bar-in { padding-top: 8px; padding-bottom: 8px; }
 
-  /* 고르는 단추: 채움 대신 밑줄 */
-  .seg, .menu-seg { border: 0; border-radius: 0; background: none; gap: 18px; overflow: visible; }
-  .seg .seg-btn, .menu-seg .seg-btn, .rv-ctl .seg a { flex: 0 0 auto; border: 0; border-radius: 0; background: none; color: var(--muted); min-height: 34px; padding: 0 2px; font-weight: 500; border-bottom: 2px solid transparent; }
-  .seg .seg-btn[aria-pressed="true"], .menu-seg .seg-btn[aria-pressed="true"], .rv-ctl .seg a[aria-current], .rv-ctl .seg a[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+  /* 화면 위쪽 부분 단추(.menu-seg): 상자 한 줄, 고른 것만 노랑(승인 시안 2026-12-25) */
+  .menu-seg { border-color: var(--btn-line); background: var(--paper); }
+  .menu-seg .seg-btn { border-left-color: var(--line); background: none; color: var(--muted); font-weight: 500; }
+  .menu-seg .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); font-weight: 700; }
+  /* 그 밖의 고르는 단추: 채움 대신 밑줄 */
+  .seg:not(.menu-seg) { border: 0; border-radius: 0; background: none; gap: 18px; overflow: visible; }
+  .seg:not(.menu-seg) .seg-btn, .rv-ctl .seg a { flex: 0 0 auto; border: 0; border-radius: 0; background: none; color: var(--muted); min-height: 34px; padding: 0 2px; font-weight: 500; border-bottom: 2px solid transparent; }
+  .seg:not(.menu-seg) .seg-btn[aria-pressed="true"], .rv-ctl .seg a[aria-current], .rv-ctl .seg a[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
   .rv-ctl .seg { border: 0; border-radius: 0; overflow: visible; gap: 6px; }
   /* 탭 한 모양: 밑줄 2px(고른 것만 먹색·굵게). 작은 탭(.stabs)도 상자 대신 밑줄, 결산 탭(.sub-btn)은 3px → 2px. 높이는 안 건드림. */
   .stabs { padding-bottom: 0; gap: 4px 18px; }
@@ -62,22 +66,19 @@
 }
 /* 좁은 화면: 고르는 단추는 한 줄에 고르게(밑줄 모양은 그대로) */
 @media screen and (max-width: 600px) {
-  .seg, .menu-seg { gap: 0; }
-  .seg .seg-btn, .menu-seg .seg-btn, .rv-ctl .seg a { flex: 1 1 0; min-height: 38px; }
+  .seg { gap: 0; }
+  .seg .seg-btn, .rv-ctl .seg a { flex: 1 1 0; min-height: 38px; }
 }
 @media screen and (max-width: 600px) { .pyear-seg { gap: 18px; } .pyear-seg .seg-btn { flex: none; padding: 0 2px; } }
 
-/* 현황 한 화면(2026-12-17): 3단계 칸은 가는 선 상자, 제목 아래 먹선, 묶음 머리 줄 위 먹선. 끝낸 일 수는 흐린 글자 */
-.home-steps { border: 1px solid var(--rule); }
-.home-steps li + li { border-left: 1px solid var(--rule); }
-.home-steps a:hover { background: var(--hover, #f3f3f3); }
-.home-steps .sum-bad, .sum-kv a.sum-bad { color: var(--bad); }
-.sum-h, .today-h { border-bottom: 1.5px solid var(--ink); }
+/* 현황 확인표: 확인할 행만 연노랑. 할 일 목록: 제목 아래 먹선, 묶음 머리 줄 위 먹선, 끝낸 일 수는 흐린 글자 */
+.rck tr[data-ck]:hover td { background: var(--hover, transparent); }
+.rck tr.nd, .rck tr.nd:hover td { background: var(--mark); }
+.today-h { border-bottom: 1.5px solid var(--ink); }
 .sum-kv td { border-bottom: 1px solid var(--line); }
 .today-tbl tr.today-g th { background: none; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); color: var(--ink); }
 .today-tbl tr.today-g:first-child th { border-top: 0; }
 .today-done { color: var(--muted); }
 .today-gn a { color: var(--ink); text-underline-offset: 3px; }
-@media (max-width: 860px) { .home-steps li + li { border-left: 0; border-top: 1px solid var(--rule); } }
 /* 수집한 지 하루가 넘은 자료(사용자 2026-12-05 휴대폰 시안) */
 .bar .asof.is-stale { color: var(--warn); font-weight: 600; }

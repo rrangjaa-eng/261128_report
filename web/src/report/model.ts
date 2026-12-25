@@ -108,7 +108,7 @@ export const teamGrossRate = (x: { revenue: Won; cost: Won; sgaProject?: Won }) 
 
 /** 8. 이익. cost = 원가 + 판관비 전부(감가상각비 포함, 시산표와 같음). depreciation 은 그중 감가상각비 몫(보이기만, 다시 빼지 않음). */
 /** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */
-export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won; provisional?: boolean; /** 영업외수익·영업외비용(장부 값). 이익(영업이익) + 수익 − 비용 = 세전 이익. */ nonOpIncome?: Won; nonOpExpense?: Won }
+export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won; provisional?: boolean; /** 영업외수익·영업외비용(장부 값). 이익(영업이익) + 수익 − 비용 = 세전 이익. */ nonOpIncome?: Won; nonOpExpense?: Won; /** 비용(cost) 가운데 판관비. 매출총이익 = 이익 + 판관비(현황 확인표). */ sga?: Won }
 /** 위하고 합계잔액시산표와 보고서 손익의 대조표(올해 누계, 원 단위). 시산표 기준일이 보고 기준일과 다르면 null. */
 export interface PLRecon { asOf: string; rows: { label: string; trial: Won; report: Won }[] }
 /** 장부에 아직 없는 지급 요청 한 건(이익에 넣지 않고 따로 보이는 참고 목록). approved: 대표 승인까지 끝남(이미 나간 돈). */
@@ -216,12 +216,12 @@ export interface ReportModel {
   overdue: Receivable[];
   monthSales: MonthSales;
   /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */
-  lastWeek: { payTotal: Won; opening: Won; low: Won; end4w: Won; overdue: Won; sales: Won } | null;
+  lastWeek: { payTotal: Won; opening: Won; low: Won; end4w: Won; overdue: Won; sales: Won; /** 지난 보고의 금요일·기준일·4주 확정 입출금(2026-12-25 부터 남김, 옛 기록엔 없음) */ payDate?: string; asOf?: string; in4w?: Won; out4w?: Won } | null;
   // 대표 월간
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number } | null;
   teams: Team[];
   profit: Profit;
   // 대표 연간

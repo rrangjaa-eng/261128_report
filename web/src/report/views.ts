@@ -280,7 +280,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
   // 작년 프로젝트(사용자 2026-12-02 결정: 연도 고르기). 작년 분개장 줄로만 센 그해 매출·원가. 작년 분개장이 없으면 고르는 칸을 두지 않는다.
   const pv = m.projectsPrev?.rows.length ? m.projectsPrev : null;
   const py = pv && st.projYear === "prev" ? "prev" : "cur";
-  const yearSeg = pv ? `<div class="seg menu-seg pyear-seg no-print" role="group" aria-label="프로젝트 연도"><button type="button" class="seg-btn" data-pyear="cur" aria-pressed="${py === "cur"}">${esc(m.asOf.slice(0, 4))}년</button><button type="button" class="seg-btn" data-pyear="prev" aria-pressed="${py === "prev"}">${esc(pv.year)}년</button></div>` : "";
+  const yearSeg = pv ? `<div class="seg pyear-seg no-print" role="group" aria-label="프로젝트 연도"><button type="button" class="seg-btn" data-pyear="cur" aria-pressed="${py === "cur"}">${esc(m.asOf.slice(0, 4))}년</button><button type="button" class="seg-btn" data-pyear="prev" aria-pressed="${py === "prev"}">${esc(pv.year)}년</button></div>` : "";
   const prevPane = pv ? (() => {
     const rows = pv.rows.map((x) => {
       const rate = projectMarginPct(x.revenue, x.cost);   // % (올해 표 projectRates 와 같은 단위)
