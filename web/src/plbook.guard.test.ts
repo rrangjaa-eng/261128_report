@@ -23,6 +23,8 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "report/fromCalcParts.ts": { n: 3, why: "통장·예금 잔액과 상대 계정(현금 흐름)" },
   "collectdiff.ts": { n: 2, why: "새로 받은 전표 차변 합(받기 전·후 견주기)" },
   "calc/unplannedpay.ts": { n: 1, why: "미지급 잔액" },
+  "calc/minusbalance.ts": { n: 1, why: "미지급금·미지급비용·예수금 거래처별 잔액" },
+  "calc/prepaid.ts": { n: 1, why: "선급금(자산)을 낸 것인지 대체한 것인지 가르기" },
   "calc/inflow.ts": { n: 1, why: "자금계획을 받은 뒤 새로 난 매출채권·매입채무(전표·거래처별 순액)" },
   "calc/receivables.ts": { n: 2, why: "매출채권 잔액" },
   "calc/yearview.ts": { n: 1, why: "자산·부채 거래처별 잔액" },
