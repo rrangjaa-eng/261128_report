@@ -65,7 +65,7 @@ describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐�
     expect(p.done).toHaveLength(1); expect(p.done[0]!.how).toMatch(/ 외 2건$/);
   });
   it("장부에서 센 건수는 그 업무 줄에 붙이고, 일지가 없으면 한 건으로 만든다", () => {
-    const extra = { "전표 입력·장부 정리": { text: "전표 7건 입력", n: 3, draft: "전표" as const, first: "2099-01-05", last: "2099-01-05" } };
+    const extra = { "전표 입력·장부 정리": { text: "전표 7건 입력", n: 7, draft: "전표" as const, first: "2099-01-05", last: "2099-01-05" } };
     const a = rolePage(emptyWorklog(), S, E, { today: "2099-02-01", extra });
     expect(a.done.map((x) => [x.duty, x.n, x.how])).toEqual([["회계·세무", 1, "전표 7건 입력"]]);
     const d = en("d", "장부 전표 7건 입력(카드 7)", { drafts: [{ id: "초안|전표|2099-01-05", n: 7, made: "장부 전표 7건 입력(카드 7)" }] });
