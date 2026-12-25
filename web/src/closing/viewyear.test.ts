@@ -5,6 +5,7 @@ import { statementsFrom } from "./statements";
 import { line } from "../calc/testdata";
 import type { JournalLine } from "../calc/journal";
 import { buildClosing } from "./build";
+import { setTaxConfirmation } from "./schedule";
 import { closingYears, periodWord, priorYearNeeded } from "../calc/viewyear";
 import type { Captures } from "../localstore";
 
@@ -69,6 +70,20 @@ describe("올해 중간예납(#18): 올해 신고서·장부 값이 없어도 1~
     expect(fin).toBeDefined();
     expect(fin!.how).toContain(`장부에 아직 없는 중간예납 ${iv.amount.toLocaleString("ko-KR")}원`);
     expect(fin).toMatchObject({ direction: "in", amount: iv.amount });
+  });
+  // 흩어진 답 고치기(2026-12-25): 「더 낼 법인세」와 납부 일정이 같은 답을 내야 한다.
+  for (const y of [2027, 2029]) it(`${y}: 더 낼 법인세 = 납부 일정의 안 낸 줄 합계(중간예납 납부를 직접 확인하기 전에도, 뒤에도)`, () => {
+    const c = cap(rowsOf(y), rowsOf(y - 1)), answers = { byYear: { [y]: { pr_interim: 5_000_000 } } }, today = `${y}1001`;
+    const left = (m: NonNullable<ReturnType<typeof buildClosing>>) => m.schedule.filter((x) => x.id.endsWith(`:${y}`) && !x.paid).reduce((n, x) => n + (x.direction === "in" ? -x.amount : x.amount), 0);
+    const a = buildClosing(c, answers as never, today)!, iv = a.schedule.find((x) => x.id === `tax:corp:interim:${y}`)!;
+    expect(a.yearEnd.payable).toBe(left(a));
+    const b = buildClosing(c, setTaxConfirmation(answers, iv, true) as never, today)!;
+    expect(b.schedule.find((x) => x.id === iv.id)).toMatchObject({ paid: true, manual: true });
+    expect(b.yearEnd.payable).toBe(a.yearEnd.payable - 5_000_000);
+    expect(b.yearEnd.payable).toBe(left(b));
+    expect(b.yearEnd.taxTotal).toBe(a.yearEnd.taxTotal);
+    expect(b.yearEnd.steps.find((x) => x.key === "paidOff")!.amount).toBe(-5_000_000);
+    expect(b.schedule.filter((x) => x.id !== iv.id)).toEqual(a.schedule.filter((x) => x.id !== iv.id));   // 확정 신고·다음 해 줄은 그대로(두 번 빼지 않음)
   });
   it("올해 중간예납을 0으로 답하면 작년 추정을 쓰지 않는다", () => {
     const m = buildClosing(cap(small(2027), rowsOf(2026)), { byYear: { "2027": { pr_interim: 0 } } } as never, "20270215")!;

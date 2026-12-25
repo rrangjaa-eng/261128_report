@@ -93,3 +93,13 @@ describe("「30일 넘게 연체」 한 판정(사용자 카드 2026-12-17: 31�
     expect([29, 30, 31, 60].map((d) => isLongLate({ daysLate: d }))).toEqual([false, false, true, true]);
   });
 });
+
+describe("여유·부족은 spareCash 한 곳(흩어진 곳 고치기 2묶음)", () => {
+  it("보고 화면 코드가 최소 보유현금을 직접 빼거나 잔액과 견주지 않는다", async () => {
+    const { readdirSync, readFileSync } = (await import("node:" + "fs")) as { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string[] };
+    const dir = new URL("./", import.meta.url);
+    const bad = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "derive.ts")
+      .filter((f) => /(?:-|<|<=|>|>=)\s*\(?(?:m\.)?minCash\b|minCash\s*\?\?\s*0/.test(readFileSync(new URL(f, dir), "utf8")));
+    expect(bad).toEqual([]);
+  });
+});

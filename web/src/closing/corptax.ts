@@ -390,7 +390,7 @@ export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<
  * 농어촌특별세 = 쓴 공제 중 nong 인 것 × 20%. 지방소득세 = 감면 전 산출세액 × 기준표 비율(rules.ts localTax, 10원 아래 버림).
  * 2025 실제 신고서로 확인: 산출세액·최저한세·감면·고용공제·농특세·지방세 모두 신고서와 같음.
  */
-export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean; dep?: DepInput; badDebt?: number; remain?: RemainSum } = {}): TaxEstimate {
+export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean; dep?: DepInput; badDebt?: number; remain?: RemainSum; /** 장부에 아직 없지만 냈다고 직접 확인한 중간예납. */ paidOff?: number } = {}): TaxEstimate {
   // 연말 어림 = 장부 누계 + 남은 달 예상(remaining.ts). 남은 달 예상이 없으면 장부 그대로 — 손익을 12달로 늘리지 않는다
   // (늘리면 인트라넷에 등록되지 않은 일감까지 넣는 셈, 사용자 2026-12-17). 예전 「늘림」 값은 쓰지 않는다.
   const rm = o.yearEnd && o.remain && o.remain.method !== "늘림" ? o.remain : null;
@@ -444,7 +444,8 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액 × 기준표 비율(10원 아래 버림).
   const local = localTax(computed, st.year);
   const prepaid = Math.max(0, st.prepaidTax);
-  const payable = payWon(tax - prepaid) + payWon(nong) + local;   // 낼 금액은 세금마다 10원 아래 버림(지방소득세는 이미 버림)
+  const paidOff = o.paidOff ?? 0;
+  const payable = payWon(tax - prepaid - paidOff) + payWon(nong) + local;   // 낼 금액은 세금마다 10원 아래 버림(지방소득세는 이미 버림)
   const brackets = rule<[number, number][]>("법인세율", st.year).value;
   const taxTotal = tax + local + nong, netIncome = pretax - taxTotal;
   const usedSum = computed - tax;
@@ -474,6 +475,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { key: "nong", plain: "일부 공제(고용·투자 공제 등)를 받으면 받은 금액의 일정 비율을 따로 내는 세금입니다.", label: "+ 농어촌특별세", amount: nong, note: nong ? `쓴 고용·투자 공제 등의 ${pctT(rule<number>("농어촌특별세율", st.year).value)}` : "붙는 공제를 사용하지 않음" },
       { key: "local", plain: "법인세와 함께 지방자치단체에 따로 신고·납부하는 세금입니다. 과세표준에 지방세율(법인세율의 10분의 1)을 곱하고, 법인세 감면·공제는 적용되지 않습니다.", label: "+ 지방소득세", amount: local, note: `감면·공제 전 산출세액의 ${pctT(corpLocalRate(st.year))}(지방소득세에는 법인세 감면·공제가 적용되지 않음)` },
       { key: "prepaid", plain: "올해 이미 낸 세금입니다(8월 중간예납, 이자를 받을 때 떼인 원천세). 신고 때 낼 세금에서 뺍니다.", label: "− 기납부 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
+      ...(paidOff ? [{ key: "paidOff", plain: "납부 일정에서 냈다고 직접 확인했지만 장부에는 아직 전표가 없는 중간예납입니다. 전표가 들어오면 이 줄은 없어지고 위 기납부 세금에 들어갑니다.", label: "− 직접 확인한 중간예납(장부에 아직 없음)", amount: -paidOff, note: "납부 일정에서 확인" }] : []),
       { key: "payable", plain: "한 해 세금(법인세 등)에서 이미 낸 세금을 뺀 금액입니다. 신고 때 더 낼 것으로 보는 금액이고, 음수면 환급세액입니다.", label: "= 추가 납부세액", amount: payable, note: payable < 0 ? "환급세액" : "" },
       { key: "taxTotal", plain: "이미 낸 세금까지 합친 올해 한 해 세금 전부입니다. 당기순이익을 셀 때 뺍니다.", label: "− 법인세 등(법인세 + 지방소득세 + 농어촌특별세)", amount: -taxTotal + 0, note: "감면·공제 뒤 법인세 + 지방소득세 + 농어촌특별세. 기납부 세금도 들어간 한 해 세금" },
       { key: "net", plain: "세금을 다 뺀 뒤 남는 올해 이익입니다. 배당·잉여금 판단에 씁니다.", label: "= 당기순이익(세전이익 − 법인세 등)", amount: netIncome, note: "" },

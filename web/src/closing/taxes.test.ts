@@ -54,7 +54,7 @@ describe("세금 납부(결산·세금)", () => {
     expect(x.due.filter((d) => d.date === "20270111").map((d) => [d.label, d.amount, d.state])).toEqual([["공단 2026년 12월분", 250, "자금계획에 있음"]]);
   });
   it("지난 분기 부가세: 계산값(10원 미만 버림)과 실제 납부 전표를 견준다", () => {
-    expect(m.vat).toEqual([{ period: "2026년 3분기", due: "20261026", calc: 700_000, paid: 700_000, paidDate: "20261023", state: "맞음" }]);   // 10/25 일요일 → 10/26
+    expect(m.vat).toEqual([{ period: "2026년 3분기", due: "20261026", calc: 700_000, paid: 700_000, paidDate: "20261023", waiting: 0, state: "맞음" }]);   // 10/25 일요일 → 10/26
     const off = buildTaxes({ wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: rows.map((r) => (r.no_acct === "3" ? { ...r, mn_bungae1: r.mn_bungae1 ? 701_300 : 0, mn_bungae2: r.mn_bungae2 ? 701_300 : 0 } : r)) as never } } } }, "20261130")!;
     expect(off.vat[0]).toMatchObject({ paid: 701_300, state: "차이" });
     expect(off.advice.some((a) => a.level === "확인" && a.text.includes("차이 1,300원"))).toBe(true);
@@ -126,5 +126,53 @@ describe("30일 안에 낼 세금 한 규칙(전수 조사 묶음 6)", () => {
     type Fs = { readFileSync(p: URL, e: "utf8"): string };
     const fs = (await import("node:" + "fs")) as Fs;
     for (const f of ["../main.ts", "./ui.ts"]) expect(fs.readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/[aA]ddDays\([^)]*,\s*30\)/);
+  });
+});
+
+// 흩어진 답 고치기(2026-12-25): 자금 전망은 예금에서 나간 것만 냈다고 보는데, 이 표는 미지급비용으로 옮기기만 해도 「맞음」이었다.
+describe("부가세를 냈나: 자금 전망과 같은 규칙(예금에서 나간 것만)", () => {
+  const base = rows.filter((r) => r.no_acct !== "3");
+  const moved = [j("20261023", "3", "25500", 700_000, 0), j("20261023", "3", "26200", 0, 700_000, "TAX", "세무서")];
+  const paid = [j("20261028", "30", "26200", 700_000, 0, "TAX", "세무서"), j("20261028", "30", "10300", 0, 700_000)];
+  const vat = (xs: unknown[], today = "20261130") => buildTaxes({ wehago_journal: { label: "", parts: { a: { at: "x", rows: [...base, ...xs] as never } } } }, today)!;
+  it("옮기기만 했으면 낸 것이 아니다: 기한이 지났으면 알리고 옮겨 둔 금액을 적는다", () => {
+    const m = vat(moved);
+    expect(m.vat[0]).toMatchObject({ paid: null, paidDate: null, waiting: 700_000, state: "납부 전표 없음" });
+    expect(m.advice.find((a) => a.text.includes("3분기 부가세"))!.text).toContain("미지급비용으로 옮겨 둔 700,000원");
+  });
+  it("옮긴 뒤 예금에서 나가면 「맞음」, 납부일은 예금에서 나간 날", () => {
+    expect(vat([...moved, ...paid]).vat[0]).toMatchObject({ paid: 700_000, paidDate: "20261028", waiting: 0, state: "맞음" });
+  });
+  it("옮길 때 뗀 끝수·세액공제는 안 낸 금액이 아니다: 옮긴 금액은 미지급비용 대변까지", () => {
+    const cut = [j("20261023", "3", "25500", 700_005, 0), j("20261023", "3", "26200", 0, 700_000, "TAX"), j("20261023", "3", "93000", 0, 5)];
+    expect(vat([...cut, ...paid]).vat[0]).toMatchObject({ paid: 700_005, waiting: 0, state: "맞음" });
+    const credit = [j("20261023", "3", "25500", 700_000, 0), j("20261023", "3", "26200", 0, 690_000, "TAX"), j("20261023", "3", "93000", 0, 10_000)];
+    const less = [j("20261028", "30", "26200", 690_000, 0, "TAX"), j("20261028", "30", "10300", 0, 690_000)];
+    expect(vat([...credit, ...less]).vat[0]).toMatchObject({ paid: 700_000, waiting: 0, state: "맞음" });
+    expect(vat(credit).vat[0]).toMatchObject({ paid: null, waiting: 690_000, state: "납부 전표 없음" });
+  });
+  it("한 전표에서 납부처 둘로 나눠 옮겼으면 둘 다 내야 다 낸 것이다", () => {
+    const split = [j("20261023", "3", "25500", 700_000, 0), j("20261023", "3", "26200", 0, 400_000, "TAX"), j("20261023", "3", "26200", 0, 300_000, "TAX2")];
+    const pay = (no: string, date: string, trade: string, v: number) => [j(date, no, "26200", v, 0, trade), j(date, no, "10300", 0, v)];
+    const a = pay("30", "20261028", "TAX", 400_000), b = pay("31", "20261029", "TAX2", 300_000);
+    expect(vat([...split, ...a]).vat[0]).toMatchObject({ paid: 400_000, waiting: 300_000, state: "납부 전표 없음" });
+    expect(vat([...split, ...a, ...b]).vat[0]).toMatchObject({ paid: 700_000, paidDate: "20261029", waiting: 0, state: "맞음" });
+  });
+  it("같은 세무서에 미지급비용으로 낸 원천세는 부가세 납부가 아니다", () => {
+    const wht = [j("20261031", "31", "25400", 50_000, 0, "TAX"), j("20261031", "31", "26200", 0, 50_000, "TAX"), j("20261110", "32", "26200", 50_000, 0, "TAX"), j("20261110", "32", "10300", 0, 50_000)];
+    expect(vat([...moved, ...wht]).vat[0]).toMatchObject({ paid: null, waiting: 700_000 });
+  });
+  it("먼저 옮긴 것부터 갚는다: 앞서 옮긴 몫을 낸 전표를 뒤 분기 납부로 또 세지 않는다", () => {
+    const old = [j("20260925", "33", "25400", 300_000, 0, "TAX"), j("20260925", "33", "26200", 0, 300_000, "TAX")];
+    const part = [j("20261028", "30", "26200", 400_000, 0, "TAX"), j("20261028", "30", "10300", 0, 400_000)];
+    expect(vat([...old, ...moved, ...part]).vat[0]).toMatchObject({ paid: 100_000, waiting: 600_000 });
+  });
+  it("옮긴 줄에도 낸 줄에도 거래처코드가 없으면 코드 없는 것끼리 맞춘다", () => {
+    expect(vat([...moved, ...paid].map((r) => ({ ...r, cd_trade: "" }))).vat[0]).toMatchObject({ paid: 700_000, waiting: 0, state: "맞음" });
+  });
+  it("옮긴 전표의 부가세예수금 줄이 둘이어도 납부는 한 번만 센다", () => {
+    const two = [j("20261023", "3", "25500", 400_000, 0), j("20261023", "3", "25500", 300_000, 0), moved[1]!];
+    const half = [j("20261028", "30", "26200", 350_000, 0, "TAX"), j("20261028", "30", "10300", 0, 350_000)];
+    expect(vat([...two, ...half]).vat[0]).toMatchObject({ paid: 350_000, waiting: 350_000, state: "납부 전표 없음" });
   });
 });

@@ -7,7 +7,7 @@ import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, Repo
 import { teamGrossRate } from "./model";
 import { teamGp, teamSplit } from "../calc/teamprofit";
 import { cardTradeOf } from "../calc/keys";
-import { addMonthsIso, expectedCarry, invoiceHeld, isReqExp, takenReqIds, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection } from "./derive";
+import { addMonthsIso, expectedCarry, invoiceHeld, isReqExp, takenReqIds, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection, spareCash } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
 import { day, docNo, esc, fig, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
@@ -213,16 +213,15 @@ const qTable = (rows: QRow[]) =>
 const vs = (label: string, now: number, prev: number | null | undefined) =>
   prev == null ? "" : now === prev ? ` ${label}와 같음.` : ` ${label}보다 ${eok(Math.abs(now - prev))} ${now > prev ? "많음" : "적음"}.`;
 
-/** 최소 보유현금 기준으로 돈이 모자라는지. 정하지 않았으면(null) 0 아래로 갈 때만 모자람. */
-const spare = (m: ReportModel, low: number) => low - (m.minCash ?? 0);
 /** 판단은 확정분(그래프·표와 같은 값)으로 한다. 어림 예상(남은 예산·미수)은 표 아래 한 줄에만(사용자 2026-12-04 「전부 고쳐」: 요약·그래프·표 숫자를 하나로). */
 interface Low { when: string; bal: number }
 const lowAnswer = (m: ReportModel, w: Low) => {
-  const ok = spare(m, w.bal) >= 0;
+  if (m.fourWeeks.noBalance) return "통장 잔액을 몰라 알 수 없음.";
+  const ok = spareCash(w.bal, m.minCash) >= 0;
   const head = ok ? `<b>부족하지 않음.</b>` : `<b>부족.</b>`;
   // 상세 안내(예상 넣으면·최소 보유현금 포함)는 지움(사용자 2026-12-02).
   const base = `가장 적은 ${w.when}에 ${eokT(w.bal)} 남음.`;
-  const keep = ok ? "" : m.minCash ? ` 최소 보유현금보다 ${eokT(-spare(m, w.bal))} 적음.` : ` ${eokT(-w.bal)} 부족.`;
+  const keep = ok ? "" : m.minCash ? ` 최소 보유현금보다 ${eokT(-spareCash(w.bal, m.minCash))} 적음.` : ` ${eokT(-w.bal)} 부족.`;
   return `${head} ${base}${keep}`;
 };
 
@@ -373,7 +372,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
     gist: qTable([
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${cnt(pays.length)}건${unreadNote(m)}.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
-      { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
+      { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: m.fourWeeks.noBalance ? "—" : figE("fw-low", pj.low.balance) },
       { q: "연체 외상매출금", a: od.length ? `${cnt(od.length)}건.${late30 ? ` ${cnt(late30)}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },
     ]),
