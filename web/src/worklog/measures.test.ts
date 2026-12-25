@@ -2,7 +2,8 @@ import { aggregate } from "./aggregate";
 // 채택 제안(가-1~8, 나-1~3) 시험. 테스트용 가상 자료만.
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
-import { completeTodo, partTodo } from "./todos";
+import { partTodo } from "./todos";
+import { doneAndLogged } from "./testkit";
 import { advanceRoutine, aheadRows, decisionRows, kindMonths, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
 import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
 import { buildHtml } from "./paper";
@@ -25,7 +26,7 @@ describe("반복 업무 틀·지킨 것(나-1·가-6)", () => {
   it("기한 안에 하면 지킴, 지나도 안 했으면 못 지킴, 기한 전은 셈에서 뺌", () => {
     let w = syncRoutineTodos(base, "2099-01-06", t, mk);
     const id = w.todos.find((x) => x.due === "2099-01-08")!.id;
-    w = completeTodo(w, id, { date: "2099-01-09", area: "자금·지급", now: t, entryId: "e1" });
+    w = doneAndLogged(w, id, { date: "2099-01-09", area: "자금·지급", now: t, entryId: "e1" });
     expect(keptRows(w, "2099-01-05", "2099-01-11", "2099-01-12").map((r) => [r.task, r.kept])).toEqual([["주간 자금계획", false]]);
     expect(keptRows(w, "2099-01-01", "2099-01-31", "2099-01-12").find((r) => r.task === "월 마감")!.kept).toBeNull();
     // 1. 31.은 토요일 → 2. 2.(월)까지 기한이라 2. 1.에는 아직 셈에서 뺀다.
@@ -191,7 +192,7 @@ describe("할 일 처리 소요일(사용자 2026-11-30, 테스트 자료)", () 
   });
   it("완료를 누르면 누른 시각이 남고, 풀면 지워짐", () => {
     const w: Worklog = { ...emptyWorklog(), todos: [{ id: "y", title: "직접", createdAt: t, updatedAt: t }] };
-    const c = completeTodo(w, "y", { date: "2099-01-01", area: "기타", now: "2099-01-01T05:00:00Z", entryId: "ey" });
+    const c = doneAndLogged(w, "y", { date: "2099-01-01", area: "기타", now: "2099-01-01T05:00:00Z", entryId: "ey" });
     expect(c.todos[0]!.doneAt).toBe("2099-01-01T05:00:00Z");
   });
 });

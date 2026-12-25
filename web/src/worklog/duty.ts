@@ -2,6 +2,7 @@
 // 역할은 업무 종류(worktype.ts)에서 정해진다: 따로 저장하지 않으므로 종류를 고치면 역할도 함께 바뀐다.
 // 이름표 「무엇을 했나」·「왜 시작했나」는 적어 둔 값 → 전에 고친 같은 표현 → 글의 단어 순서로 읽고, 모르면 비워 둔다(지어내지 않음).
 import { phraseKey } from "./area";
+import { plainDraft } from "./drafts";
 import { looseEvents } from "./events";
 import type { Detail, Entry, Role, SiteEventType, Trigger, Worklog } from "./model";
 import { entryOrder, forReport, TRIGGER_NAME } from "./model";
@@ -101,7 +102,8 @@ export function dutySummary(wl0: Worklog, start: string, end: string, picks: Dut
     const entries = by.get(duty)!.sort(entryOrder);
     const label = (e: Entry) => { const t = guessTrigger(e, wl).trigger; return { e, t, rank: t ? RANK[t] : 3 }; };
     const own = (picks[duty] ?? []).flatMap((id) => entries.filter((e) => e.id === id));
-    const auto = () => entries.map(label).sort((a, b) => a.rank - b.rank || richness(b.e) - richness(a.e) || entryOrder(b.e, a.e)).slice(0, 1).map((x) => x.e);
+    // 전표·관리팀 승인 건수는 인쇄본에 따로 한 문장이 있어(paper.ts) 초안 그대로인 일지는 고르지 않는다(같은 일이 두 번 나오지 않게).
+    const auto = () => entries.filter((e) => !plainDraft(e, ["전표", "관리팀 승인"])).map(label).sort((a, b) => a.rank - b.rank || richness(b.e) - richness(a.e) || entryOrder(b.e, a.e)).slice(0, 1).map((x) => x.e);
     const notes = (own.length ? own.slice(0, 2) : auto()).map((e): DutyNote => { const { t } = label(e); return { entry: e, tag: t ? TRIGGER_NAME[t] : "", text: noteText(e) }; });
     return { duty, why: DUTY_WHY[duty], count: entries.length + evs.filter((ev) => EVENT_DUTY[ev.type] === duty).length, entries, notes };
   });

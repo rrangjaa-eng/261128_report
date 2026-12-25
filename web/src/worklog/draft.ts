@@ -189,7 +189,7 @@ const sumQty = (es: Entry[]) => { const m = new Map<string, Entry["qty"][number]
 const workItem = (wl: Worklog, w: Work, sec: string, start: string, end: string, { pre = "w:", decided = true } = {}) => it(pre + w.key, sec, workLine(wl, w, start, end, decided), w.entries.map((e) => e.id), resOf(w.entries, end));
 /** 지난 보고 뒤 확인된 결과(검토 결정 라-1): 확정한 앞 기간 보고에 없던 결과. 그 확정본은 그대로 둔다. */
 const lateItem = (wl: Worklog, u: Unit, sec: string, end: string) => {
-  const es = u.entries.filter((e) => e.date <= end);
+  const upTo = u.entries.filter((e) => e.date <= end), es = upTo.length ? upTo : u.entries;   // 일한 날이 기간 뒤뿐이면 그대로
   return it(`l:${u.key}`, sec, `${workLine(wl, { key: u.key, title: u.title.trim(), area: u.area, entries: es, before: [], case: !!u.case, rootId: es[0]!.id, open: [], same: false }, "", end)} — 결과 확인일: ${md(u.confirmedOn!)}`, refsOf(u, end), resOf(es, end));
 };
 function openLine(u: Unit, end: string): string {
@@ -309,7 +309,7 @@ export function confirm(r: Report, html: string, now: string): Report {
 /** 확정본을 고치려면 사본(다음 판)을 만든다. 고친 문장·사례 순서는 이어받는다. */
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
   const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items: draftItems(wl, r.kind, r.start, r.end, r.picks), edits: { ...r.edits }, picks: r.picks, generatedAt: now };
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items: draftItems(wl, r.kind, r.start, r.end, r.picks), edits: { ...r.edits }, picks: r.picks, ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
 }
 
 /** 초안을 만든 뒤 일지가 바뀌어 다시 세면 줄이 달라지는지(검토 2026-11-30: 요지·표 어긋남 막기). */

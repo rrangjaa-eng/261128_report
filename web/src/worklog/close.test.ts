@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closeEntry, completeTodo, completeTodoWith, syncNextTodos } from "./todos";
+import { closeEntry, completeTodoWith, syncNextTodos } from "./todos";
+import { doneAndLogged } from "./testkit";
 import { aggregate } from "./aggregate";
 import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
 
@@ -12,14 +13,14 @@ const week = (w: Worklog) => aggregate(w, "week", "2099-01-05", "2099-01-11");
 
 describe("결과를 비우고 끝내기", () => {
   it("할 일을 결과 없이 끝내면 일지가 종료로 남고 후속 관리·성과에 없다", () => {
-    const w = completeTodo(base(), "t1", { date: day, area: "기타", now, entryId: "e1" });
+    const w = doneAndLogged(base(), "t1", { date: day, area: "기타", now, entryId: "e1" });
     expect(w.entries[0]!.endedOn).toBe(day);
     expect(week(w).progressed).toHaveLength(0);
     expect(week(w).open).toHaveLength(0);
     expect(week(w).achievements).toHaveLength(0);
   });
   it("결과를 적으면 종료 표시 없이 성과로 센다", () => {
-    const w = completeTodo(base(), "t1", { date: day, area: "기타", result: "가상 결과", now, entryId: "e1" });
+    const w = doneAndLogged(base(), "t1", { date: day, area: "기타", result: "가상 결과", now, entryId: "e1" });
     expect(w.entries[0]!.endedOn).toBeUndefined();
     expect(week(w).achievements.map((u) => u.key)).toEqual(["e:e1"]);
   });

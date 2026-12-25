@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guessType, setType, typeCounts, WORK_TYPES } from "./worktype";
+import { guessType, setType, WORK_TYPES } from "./worktype";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { mergeWorklog } from "./store";
 
@@ -36,10 +36,6 @@ describe("업무 종류를 시스템이 묶음(사용자 2026-12-25)", () => {
   it("고친 종류는 두 기기에서 고쳐도 나중 것이 남는다", () => {
     const base = wlOf(en("a", "2099-01-05", "가나다라")), x = setType(base, "a", "회의", NOW), y = setType(base, "a", "채용", LATER);
     for (const m of [mergeWorklog(x, y), mergeWorklog(y, x)]) expect(guessType({ text: "가나다라" }, m).type).toBe("채용");
-  });
-  it("기간 안 종류별 건수: 많은 것 먼저, 지운 일지·기간 밖은 뺌", () => {
-    const wl = wlOf(en("a", "2099-01-05", "급여대장 작성"), en("b", "2099-01-06", "급여대장 수정"), en("c", "2099-01-06", "행사 회의 참석"), en("d", "2099-01-06", "급여", { deleted: true }), en("e", "2099-02-01", "급여"));
-    expect(typeCounts(wl, "2099-01-01", "2099-01-31").map((x) => [x.type, x.entries.length])).toEqual([["급여·4대보험·퇴직연금", 2], ["회의", 1]]);
   });
   it("종류 이름은 겹치지 않는다", () => { expect(new Set(WORK_TYPES).size).toBe(WORK_TYPES.length); });
   it("실제 일지에서 잘못 묶이던 말", () => {

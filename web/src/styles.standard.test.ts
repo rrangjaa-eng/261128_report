@@ -232,3 +232,11 @@ describe("디자인 기준: 같은 선택자·속성은 한 곳", () => {
     expect(cssCopies([["a.css", ".x { gap: 1px; } @media print { .x { gap: 2px; } }"]])).toEqual([]);
   });
 });
+
+describe("저장된 문서가 쓰는 모양", () => {
+  it("확정한 지난 업무 보고서의 표 너비(wl-ach)를 지우지 않는다", () => {
+    const all = files.map(css).join("\n");
+    for (const n of [1, 2, 3, 4]) expect(all).toContain(`.wl-doc .wl-ach .grid th:nth-child(${n})`);
+    expect(all).toMatch(/\.wl-doc \.wl-ach \.grid \{ table-layout: fixed/);
+  });
+});

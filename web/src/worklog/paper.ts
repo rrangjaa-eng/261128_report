@@ -6,7 +6,7 @@ import type { Metric, Report, Worklog } from "./model";
 import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
 import { dutySummary, type Duty, type DutyRow } from "./duty";
 import { getPayReviews, payReviewCount } from "./payreview";
-import { cardByUseMonth, getLedger, gotFor, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
+import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Period, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
@@ -122,19 +122,17 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const word = periodWord(r.kind, r.start, r.end, today);
   // 장부 전표(사용자 2026-11-30): 분개장 입력일 기준 건수.
   const lg = getLedger(), lc = lg ? ledgerCount(lg, r.start, r.end) : null;
-  // 장부를 받은 날이 기간 끝(또는 오늘)보다 앞이면 그 뒤 입력한 전표는 빠져 있다(검토 다-3).
-  const lgGot = lg && gotFor(lg, r.end), lgCut = lgGot && lgGot < (today < r.end ? today : r.end) ? lgGot : null;
-  const lgNote = lg ? `분개장 입력일 기준, 전표일자+전표번호 1건, 결산·잉여금 전표 제외${lgGot ? `, ${md(lgGot)} 수집` : ""}${lgCut ? `(${md(lgCut)} 뒤 입력분은 다음 수집 때 반영)` : ""}` : "";
+  const lgNote = lg ? "분개장 입력일 기준, 전표일자+전표번호 1건, 결산·잉여금 전표 제외" : "";   // 언제 받은 장부인지는 화면에서만(ledgerCutNote)
 
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end, wl.payApproved) : null;
-  const prNote = pr ? `승인 확인일 기준(수집에서 처음 관리팀 수락완료로 본 날, 기록 시작 전 승인된 건은 등록일), 삭제 건 뺌${pr.asOf ? `, ${md(pr.asOf)} 수집` : ""}` : "";
+  const prNote = pr ? "승인 확인일 기준, 삭제 건 뺌" : "";
   // 역할 다섯(duty.ts): 화면의 역할별 요약과 같은 함수로 센다. 건수 = 일지 + 일지로 옮기지 않은 처리 기록.
   const duties = dutySummary(wl, r.start, r.end, r.dutyPicks), dutyN = duties.reduce((n, x) => n + x.count, 0), siteN = dutyN - p.entries.length;
   const tail: Partial<Record<Duty, string>> = {   // 장부·인트라넷에서 센 건수는 일지 건수와 섞지 않고 문장으로
     ...(lc?.n ? { "회계·세무": `전표 ${cnt(lc.n)}건 입력` } : {}), ...(pc ? { 자금: `지급요청서 ${cnt(pc)}건 관리팀 승인` } : {}) };
   const dutyRow = (x: DutyRow) => { const t = tail[x.duty];
     const notes = x.notes.map((n) => `<div>${n.tag ? `<b>${esc(n.tag)}</b> ` : ""}${esc(n.text)}</div>`).join("");
-    return `<tr data-duty="${esc(x.duty)}"><td class="q">${esc(x.duty)}<span class="why">${esc(x.why)}</span></td><td class="a">${notes}${t ? `<div>${t}</div>` : ""}${notes || t ? "" : "이 기간 기록 없음"}</td><td class="n">${cnt(x.count)}건</td></tr>`; };
+    return `<tr data-duty="${esc(x.duty)}"><td class="q">${esc(x.duty)}<span class="why">${esc(x.why)}</span></td><td class="a">${notes}${t ? `<div>${t}</div>` : ""}${notes || t ? "" : x.count ? "처리 기록 있음" : "이 기간 기록 없음"}</td><td class="n">${cnt(x.count)}건</td></tr>`; };
   const running = p.open.filter((u) => !need.includes(u));
   // 보고 요약: 구분·내용·건수. 숫자 하나씩.
   const gistRows = [
@@ -252,7 +250,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     const lagOn = ms.some((m) => lagOf(m.month).length);
     const leadOn = ms.some((m) => m.lead);
     return grid(["월", "월 결산 소요일|n", "재작업|n", "오지급 방지|n", "기한 준수|n", ...(dl ? ["자료 늦음|n"] : []), ...(pr ? ["지급요청 승인|n"] : []), ...(lg ? ["장부 전표|n"] : []), ...(lagOn ? ["입력 소요일|n"] : []), ...(leadOn ? ["할 일 처리 소요일|n"] : [])], ms.map((m) => `<tr><td>${+m.month.slice(5, 7)}월</td><td class="n">${m.closeDays == null ? "—" : `${cnt(m.closeDays)}일`}</td><td class="n">${cnt(m.redo)}건</td><td class="n">${cnt(m.corrected)}건</td><td class="n">${m.keptTotal ? `${cnt(m.kept)}/${cnt(m.keptTotal)}` : "—"}</td>${dl ? `<td class="n">${cnt(m.dataLate)}회</td>` : ""}${pr ? `<td class="n">${cnt(payReviewCount(pr, ...monthRange(m.month), wl.payApproved))}건</td>` : ""}${lg ? `<td class="n">${cnt(lgOf(m.month)!)}건</td>` : ""}${lagOn ? `<td class="n sm">${lagOf(m.month).map((x) => `${x.src === "카드" ? "카드" : "계산서"} ${cnt(x.median)}일`).join("<br>") || "—"}</td>` : ""}${leadOn ? `<td class="n">${(() => { const x = m.lead; return x ? `${leadText(x.median)}(${cnt(x.n)}건)` : "—"; })()}</td>` : ""}</tr>`))
-      + `<p class="note">매달 같은 기준으로 셉니다.${lg ? ` 장부 전표: ${lgNote}.` : ""}${lagOn ? " 입력 소요일: 전표일자부터 입력일까지 날수의 중앙값(그 달 전표일자 기준, 장부 받은 날까지 다음 달 말일이 지난 달만)." : ""}${pr ? ` 지급요청 승인: ${prNote}.` : ""}${leadOn ? " 할 일 처리 소요일: 그 달 완료한 할 일의 등록 시각→완료를 누른 시각 중앙값(정기 업무는 자료 받은 날→완료, 자료 받을 곳이 없는 정기 업무와 기한을 정해 둔 할 일은 뺌)." : ""}</p>`;
+      + `<p class="note">매달 같은 기준으로 셉니다.${lg ? ` 장부 전표: ${lgNote}.` : ""}${lagOn ? " 입력 소요일: 전표일자부터 입력일까지 날수의 중앙값(그 달 전표일자 기준, 다음 달 말일이 지난 달만)." : ""}${pr ? ` 지급요청 승인: ${prNote}.` : ""}${leadOn ? " 할 일 처리 소요일: 그 달 완료한 할 일의 등록 시각→완료를 누른 시각 중앙값(정기 업무는 자료 받은 날→완료, 자료 받을 곳이 없는 정기 업무와 기한을 정해 둔 할 일은 뺌)." : ""}</p>`;
   };
   const aheadHtml = () => (ahead.length ? grid(["처리일", "업무", "대표 보고일", "진행 상태"], ahead.map((x) =>
     `<tr><td class="d">${d2(x.did)}</td><td>${esc(x.what)}</td><td class="d">${x.told ? d2(x.told) : "—"}</td><td>${x.asked ? askedText(x.did, x.asked) : esc(STATE_LABEL[x.state] ?? x.state)}</td></tr>`)) : "");

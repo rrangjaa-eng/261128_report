@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
-import { nestByCase, rootOf } from "./aggregate";
 import { draftItems } from "./draft";
 import { buildHtml } from "./paper";
 import { newReport } from "./draft";
@@ -20,16 +19,6 @@ const wl: Worklog = { ...emptyWorklog(),
   ] };
 
 describe("이어서 기록한 일지는 원래 건 아래", () => {
-  it("원래 건 = 같은 사안의 가장 먼저 적은 일지", () => {
-    const by = (id: string) => wl.entries.find((e) => e.id === id)!;
-    expect(rootOf(wl, by("a"))).toBeNull();
-    expect(rootOf(wl, by("c"))!.id).toBe("a");
-    expect(rootOf(wl, by("x"))).toBeNull();
-  });
-  it("같은 사안은 처음 나온 자리에 날짜순으로 모은다", () => {
-    const desc = [...wl.entries].reverse();   // 기록 화면은 최근 것부터
-    expect(nestByCase(desc).map((e) => e.id)).toEqual(["a", "b", "c", "x"]);
-  });
   it("주간: 같은 사안은 한 줄, 처리 내용에 이전 → 진행 경과(사용자 2026-12-01)", () => {
     const tx = draftItems(wl, "week", "2099-01-05", "2099-01-11").filter((i) => i.sec === "1").map((i) => i.text);
     expect(tx).toHaveLength(2);

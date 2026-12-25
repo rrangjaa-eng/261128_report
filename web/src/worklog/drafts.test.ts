@@ -1,6 +1,6 @@
 // 업무일지 자동 초안(사용자 2026-12-25): 위하고 전표 입력·인트라넷 승인 기록 → 날짜별 초안 → 확인한 것만 일지. 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
-import { attachDraft, DRAFT_FROM, draftsOf, entryFromDraft } from "./drafts";
+import { addDraft, attachDraft, DRAFT_FROM, draftsOf, entryFromDraft } from "./drafts";
 import { emptyWorklog, setEvOff, type Entry, type Worklog } from "./model";
 import type { Ledger } from "./ledger";
 import { payReviewsFrom, recordPayApprovals } from "./payreview";
@@ -53,13 +53,13 @@ describe("확인·안 씀", () => {
     const wl = emptyWorklog(), d = draftsOf(wl, lg, null, T)[0]!;
     expect(aggregate(wl, "week", "2027-01-04", "2027-01-10")).toMatchObject({ entries: [], qty: [] });
     expect(candidates(wl, T, 30)).toEqual([]);
-    const w2 = add(wl, entryFromDraft(d, "e9", NOW));
+    const w2 = add(wl, entryFromDraft(d, NOW));
     expect(aggregate(w2, "week", "2027-01-04", "2027-01-10").entries.map((e) => [e.date, e.text, e.area])).toEqual([[D, "장부 전표 3건 입력(카드 3)", "회계·증빙"]]);
     expect(aggregate(w2, "week", "2027-01-04", "2027-01-10").qty).toEqual([]);
     expect(draftsOf(w2, lg, null, T)).toEqual([]);
   });
   it("확인한 뒤 그날 전표가 늘면 늘어난 건수만 새 초안으로, 확인한 일지는 그대로", () => {
-    const w = add(emptyWorklog(), entryFromDraft(draftsOf(emptyWorklog(), lg, null, T)[0]!, "e9", NOW));
+    const w = add(emptyWorklog(), entryFromDraft(draftsOf(emptyWorklog(), lg, null, T)[0]!, NOW));
     const d = draftsOf(w, ledger([...vs(3, "카드"), ...vs(2, "직접 입력", "15")]), null, T);
     expect(d.map((x) => [x.n, x.text])).toEqual([[2, "장부 전표 2건 추가 입력(직접 입력 2)"]]);
     expect(w.entries[0]!.text).toBe("장부 전표 3건 입력(카드 3)");
@@ -70,8 +70,27 @@ describe("확인·안 씀", () => {
     expect(draftsOf(setEvOff(off, [id], false, NOW), lg, null, T).map((x) => x.off)).toEqual([false]);
   });
   it("확인한 일지를 지우면 초안이 돌아온다", () => {
-    const w = add(emptyWorklog(), { ...entryFromDraft(draftsOf(emptyWorklog(), lg, null, T)[0]!, "e9", NOW), deleted: true });
+    const w = add(emptyWorklog(), { ...entryFromDraft(draftsOf(emptyWorklog(), lg, null, T)[0]!, NOW), deleted: true });
     expect(draftsOf(w, lg, null, T)).toHaveLength(1);
+  });
+});
+
+describe("두 창·근거 칸(검토 2026-12-25)", () => {
+  const lg = ledger(vs(3, "카드")), first = (w: Worklog, l = lg) => draftsOf(w, l, null, T)[0]!;
+  it("두 창에서 같은 초안을 넣어도 한 건, 지운 뒤 다시 넣으면 되살아난다. 늘어난 몫은 따로 한 건", () => {
+    const w = emptyWorklog(), a = addDraft(w, first(w), NOW), b = addDraft(w, first(w), "2027-01-06T01:00:05.000Z");
+    expect(mergeWorklog(a, b).entries).toHaveLength(1);
+    const gone = { ...a, entries: a.entries.map((e) => ({ ...e, deleted: true as const })) }, again = addDraft(gone, first(gone), NOW);
+    expect(again.entries).toHaveLength(1); expect(again.entries[0]!.deleted).toBeUndefined();
+    expect(addDraft(a, first(a, ledger([...vs(3, "카드"), ...vs(2, "직접 입력", "15")])), NOW).entries).toHaveLength(2);
+  });
+  it("앞 일지를 지워 시작 건수가 겹쳐도 살아 있는 일지를 덮지 않는다", () => {
+    const l4 = ledger(vs(4, "카드")), w1 = addDraft(emptyWorklog(), first(emptyWorklog(), ledger(vs(2, "카드"))), NOW), w2 = addDraft(w1, first(w1, l4), NOW);
+    const cut = { ...w2, entries: w2.entries.map((e, i) => (i ? e : { ...e, deleted: true as const })) }, w3 = addDraft(cut, first(cut, l4), NOW);
+    expect(w3.entries.filter((e) => !e.deleted)).toHaveLength(2);
+  });
+  it("넣은 일지에는 자료 출처를 적지 않는다(대표용에 수집 과정이 보이지 않게)", () => {
+    expect(entryFromDraft(first(emptyWorklog()), NOW).detail).toBeUndefined();
   });
 });
 
@@ -84,13 +103,13 @@ describe("직접 쓴 일지와 겹칠 때", () => {
     const w2 = attachDraft(wl, d, "e1", T);
     expect(w2.entries).toHaveLength(3);
     expect(w2.entries[0]).toMatchObject({ text: "카드 전표 정리", drafts: [{ id: d.id, n: 3 }] });
-    expect(w2.entries[0]!.detail!.evidence!.map((x) => x.label)).toEqual(["기존 근거", "장부 전표 3건 입력(카드 3) · 위하고 분개장 입력 일시"]);
+    expect(w2.entries[0]!.detail!.evidence!.map((x) => x.label)).toEqual(["기존 근거", "장부 전표 3건 입력(카드 3)"]);
     expect(draftsOf(w2, lg, null, T)).toEqual([]);
   });
 });
 
 describe("하루 흐름(한 일은 한 번만)", () => {
-  const lg = ledger(vs(3, "카드")), base = entryFromDraft(draftsOf(emptyWorklog(), lg, null, T)[0]!, "e9", NOW);
+  const lg = ledger(vs(3, "카드")), base = entryFromDraft(draftsOf(emptyWorklog(), lg, null, T)[0]!, NOW);
   const texts = (e: Entry, day: string) => { const f = dayFlow({ ...emptyWorklog(), entries: [e] }, lg, day); return [...f.items.map((x) => x.kind), ...f.later]; };
   it("전표 초안을 그대로 확인한 일지는 전표 입력 줄이 이미 있으므로 또 적지 않는다", () => {
     expect(texts(base, D)).toEqual(["전표"]);

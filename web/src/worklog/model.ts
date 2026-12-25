@@ -194,6 +194,7 @@ export interface Report {
   edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
   picks?: string[];                      // 연간 대표 사례 순서(사안 열쇠). 없으면 자동 순서.
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
+  dutyAt?: string;                       // dutyPicks 를 고른 때(합칠 때 나중 것이 이기게)
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
   ledgerSeen?: Record<string, string>;   // 확정할 때 근거 전표의 장부 값(열쇠 → 한 줄). 확정 뒤 장부가 바뀌면 알림만.
@@ -242,7 +243,8 @@ export type CheckLog = Record<string, { title: string; days: Record<string, "ok"
 /** 진행 건의 단계. 회신 기다림이면 who = 기다리는 상대. log = 옮긴 날 일지에 넣을 줄: 없으면 물어볼 것, "made" 넣음, "off" 뺌. */
 export const STAGES = ["할 일", "하는 중", "회신 기다림", "끝남"] as const;
 export type Stage = (typeof STAGES)[number];
-export interface StageMark { to: Stage; on: string; at: string; who?: string; log?: "made" | "off" }
+/** ended = 옮긴 직후 기록에서 읽은 단계가 「끝남」이었나(기록과 어긋나게 된 표시를 거르는 데 씀, board.ts). */
+export interface StageMark { to: Stage; on: string; at: string; who?: string; log?: "made" | "off"; ended?: true }
 
 export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput>;
   /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
@@ -301,6 +303,9 @@ export function readWorklog(v: unknown): Worklog | null {
   if (!ok) return null;
   return { ...(v as unknown as Worklog), todos: (v.todos as Todo[] | undefined) ?? [] };
 }
+
+/** 일지 넣기: 같은 번호가 있으면 바꿔 넣는다(두 창에서 같은 줄을 넣어도, 지웠다 다시 넣어도 한 건). */
+export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: wl.entries.some((x) => x.id === e.id) ? wl.entries.map((x) => (x.id === e.id ? e : x)) : [...wl.entries, e] });
 
 /** 저장 전 검사: 꼭 필요한 칸만. 고칠 말을 돌려준다(없으면 빈 배열). */
 export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }, today?: string): string[] {

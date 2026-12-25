@@ -86,6 +86,11 @@ describe("역할별 요약(화면과 인쇄본이 함께 씀)", () => {
     const n = dutySummary(wl, "2099-01-01", "2099-01-31").flatMap((x) => x.notes)[0]!;
     expect(n.text).toBe("1월 급여대장 작성. 결과: 작성 완료");
   });
+  it("전표·승인 초안을 그대로 넣은 일지는 건수로만 세고 눈여겨볼 일로 고르지 않는다(전표 건수 문장이 따로 있음). 직접 고르면 싣는다", () => {
+    const d = en("d1", "2099-01-05", "장부 전표 3건 입력(카드 3)", { drafts: [{ id: "초안|전표|2099-01-05", n: 3, made: "장부 전표 3건 입력(카드 3)" }] });
+    expect(dutySummary(wlOf(d), S, E)[0]).toMatchObject({ count: 1, notes: [] });
+    expect(dutySummary(wlOf(d), S, E, { "회계·세무": ["d1"] })[0]!.notes).toHaveLength(1);
+  });
   it("직접 고른 일이 먼저다. 지운 일지를 고른 것은 무시한다", () => {
     expect(dutySummary(wl, S, E, { "회계·세무": ["a"] })[0]!.notes.map((n) => n.entry.id)).toEqual(["a"]);
     expect(dutySummary(wl, S, E, { 자금: ["x"] })[1]!.notes.map((n) => n.entry.id)).toEqual(["c"]);

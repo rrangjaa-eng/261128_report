@@ -6,7 +6,7 @@
 import { cnt } from "../calc/money";
 import { isoAddDays } from "../calc/util";
 import { ledgerCount, type Ledger, type LedgerVoucher } from "./ledger";
-import { evDismissed, type Area, type Entry, type Evidence, type Worklog } from "./model";
+import { evDismissed, type Area, type Entry, putRow, type Worklog } from "./model";
 import type { PayInfo, PayReviews } from "./payreview";
 
 /** 이날부터 초안을 만든다(기능을 넣은 주의 월요일). 그 앞은 이미 직접 적었거나 승인 확인일이 등록일로 남아 있다. */
@@ -19,7 +19,7 @@ const KINDS: Record<DraftKind, { area: Area; basis: string; like: RegExp }> = {
   "대표 승인": { area: "자금·지급", basis: "인트라넷 지급요청서, 승인을 확인한 날", like: /지급\s*요청|대표\s*승인/ },
 };
 export interface Draft {
-  id: string; kind: DraftKind; date: string; area: Area; n: number; text: string; basis: string;
+  id: string; entryId: string; kind: DraftKind; date: string; area: Area; n: number; text: string; basis: string;   // entryId = 넣으면 될 일지 번호
   vouchers?: LedgerVoucher[]; pays?: PayInfo[];   // 근거(둘 중 하나)
   off: boolean;                                   // 「안 씀」
   same: Entry[];                                  // 같은 날 직접 쓴 일지 중 같은 일로 보이는 것(사용자가 골라 붙임)
@@ -40,7 +40,10 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
     for (const [date, all] of by) {
       const id = `초안|${kind}|${date}`, had = done.get(id) ?? 0, rest = all.slice(had), k = KINDS[kind];
       if (!rest.length) continue;
-      out.push({ id, kind, date, area: k.area, basis: k.basis, n: rest.length, ...make(rest, had > 0, date), off: evDismissed(wl, id),
+      // 번호는 종류·날짜·시작 건수로 정해진다: 두 창에서 같은 초안을 넣어도 한 건. 살아 있는 일지의 번호는 다시 쓰지 않는다.
+      let from = had; const no = () => `d-${kind.replace(" ", "")}-${date}-${from}`;
+      while (entries.some((e) => e.id === no())) from++;
+      out.push({ id, entryId: no(), kind, date, area: k.area, basis: k.basis, n: rest.length, ...make(rest, had > 0, date), off: evDismissed(wl, id),
         same: entries.filter((e) => e.date === date && !e.fromEvent && !e.drafts?.some((d) => d.id === id || d.made) && k.like.test(e.text)) });
     }
   }
@@ -63,14 +66,15 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
   return out.sort((a, b) => Number(a.off) - Number(b.off) || (a.date === b.date ? order.indexOf(a.kind) - order.indexOf(b.kind) : a.date < b.date ? 1 : -1));
 }
 
-const evidenceOf = (d: Draft): Evidence => ({ label: `${d.text} · ${d.basis}`, url: "" });
-/** 확인할 때 일지 칸에 넣는 값(그대로 확인·고쳐서 확인이 함께 쓴다). */
-export const draftFields = (d: Draft) => ({ kind: "정기" as const, date: d.date, area: d.area, text: d.text, detail: { evidence: [evidenceOf(d)] }, drafts: [{ id: d.id, n: d.n, made: d.text }] });
-export const entryFromDraft = (d: Draft, id: string, now: string): Entry => ({ id, ...draftFields(d), qty: [], caseId: null, createdAt: now, updatedAt: now });
+/** 초안 → 일지. 자료 출처(basis)는 화면의 확인할 줄에만 보이고 일지·보고에는 적지 않는다(사용자 2026-12-01 「자료 수집 같은 건 업무에 넣지 마」). */
+export const entryFromDraft = (d: Draft, now: string): Entry => ({ id: d.entryId, kind: "정기", date: d.date, area: d.area, text: d.text, drafts: [{ id: d.id, n: d.n, made: d.text }], qty: [], caseId: null, createdAt: now, updatedAt: now });
+export const addDraft = (wl: Worklog, d: Draft, now: string): Worklog => putRow(wl, entryFromDraft(d, now));
 /** 직접 쓴 일지에 근거로 붙인다. 글·구분·분야는 그대로. */
 export function attachDraft(wl: Worklog, d: Draft, entryId: string, now: string): Worklog {
-  return { ...wl, entries: wl.entries.map((e) => (e.id !== entryId ? e : { ...e, detail: { ...e.detail, evidence: [...(e.detail?.evidence ?? []), evidenceOf(d)] },
+  return { ...wl, entries: wl.entries.map((e) => (e.id !== entryId ? e : { ...e, detail: { ...e.detail, evidence: [...(e.detail?.evidence ?? []), { label: d.text, url: "" }] },
     drafts: [...(e.drafts ?? []), { id: d.id, n: d.n }], updatedAt: now })) };
 }
+/** 초안을 그대로 확인하기만 한 일지(글을 안 고치고 결과도 안 적음)인가. */
+export const plainDraft = (e: Entry, kinds: readonly DraftKind[]): boolean => !e.detail?.result?.trim() && !!e.drafts?.length && e.drafts.every((d) => kinds.some((k) => d.id.startsWith(`초안|${k}|`)) && d.made === e.text);
 /** 전표 초안을 그대로 확인하기만 한 일지: 하루 흐름에는 전표 입력 줄이 이미 있으므로 또 적지 않는다(한 일은 한 번만). */
-export const onlyVoucherDraft = (e: Entry): boolean => !e.detail?.result?.trim() && !!e.drafts?.length && e.drafts.every((d) => d.id.startsWith("초안|전표|") && d.made === e.text);
+export const onlyVoucherDraft = (e: Entry): boolean => plainDraft(e, ["전표"]);

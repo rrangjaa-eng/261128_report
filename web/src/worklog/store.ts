@@ -15,8 +15,8 @@ function byId<T extends Stamped>(a: T[], b: T[]): T[] {
   for (const x of b) { const y = m.get(x.id); if (!y || x.updatedAt >= y.updatedAt) m.set(x.id, x); }
   return [...m.values()];
 }
-/** 보고서는 마지막으로 만든·고친·확정한 때로 비교. */
-const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
+/** 보고서는 마지막으로 만든·고친·눈여겨볼 일을 고른·확정한 때로 비교. */
+const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", r.dutyAt ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
 /** 보고서: 확정본은 늘 이긴다(다른 기기의 늦은 초안 고침이 확정을 풀지 않게, 검토 2026-11-30). 둘 다 확정이면 먼저 확정한 것. */
 function mergeReports(a: Report[], b: Report[]): Report[] {
   const m = new Map(a.map((x) => [x.id, x]));
@@ -40,13 +40,19 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
     for (const [k, v] of Object.entries(b ?? {})) if (!m[k] || v.at >= m[k]!.at) m[k] = v;
     return m;
   };
+  // 같은 때 옮긴 표시는 일지에 넣거나 뺀 쪽이 이긴다(이미 답한 줄을 다시 묻지 않게).
+  const mergeStages = (a: Worklog["stages"], b: Worklog["stages"]) => {
+    const m = later(a, b);
+    for (const [k, v] of Object.entries(m)) { const said = [a?.[k], b?.[k]].find((x) => x?.at === v.at && x.log); if (!v.log && said) m[k] = said; }
+    return m;
+  };
   const evOff = later(theirs.evOff, mine.evOff);
   const ledgerEdits = [...new Map([...(theirs.ledgerEdits ?? []), ...(mine.ledgerEdits ?? [])].map((e) => [e.at, e])).values()].sort((a, b) => (a.at < b.at ? -1 : 1));
   const routines = byId(theirs.routines ?? [], mine.routines ?? []);
   const months = { ...(theirs.months ?? {}) };
   for (const [k, v] of Object.entries(mine.months ?? {})) if (!months[k] || v.updatedAt >= months[k]!.updatedAt) months[k] = v;
   const areaLearn = later(theirs.areaLearn, mine.areaLearn), kindLearn = later(theirs.kindLearn, mine.kindLearn), typeLearn = later(theirs.typeLearn, mine.typeLearn);
-  const roleLearn = later(theirs.roleLearn, mine.roleLearn), triggerLearn = later(theirs.triggerLearn, mine.triggerLearn), stages = later(theirs.stages, mine.stages), routineOff = later(theirs.routineOff, mine.routineOff);
+  const roleLearn = later(theirs.roleLearn, mine.roleLearn), triggerLearn = later(theirs.triggerLearn, mine.triggerLearn), stages = mergeStages(theirs.stages, mine.stages), routineOff = later(theirs.routineOff, mine.routineOff);
   const firstSeen = (a: Record<string, string> | undefined, b: Record<string, string> | undefined) => {   // 먼저 확인한 날이 이김
     const m = { ...(a ?? {}) };
     for (const [k, v] of Object.entries(b ?? {})) keepEarlier(m, k, v);

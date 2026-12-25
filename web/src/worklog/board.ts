@@ -3,7 +3,7 @@
 // 옮기거나 할 일을 끝내면 일지에 넣을 줄이 함께 생긴다. 「넣기」를 눌러야 일지가 된다(본인이 확인한 것만 일지).
 import { isoAddDays, seoulIso } from "../calc/util";
 import type { Entry, Stage, StageMark, Todo, Worklog } from "./model";
-import { nextsOf } from "./model";
+import { nextsOf, putRow } from "./model";
 import { autoArea } from "./area";
 import { autoKind } from "./kind";
 import { threads } from "./thread";
@@ -25,15 +25,25 @@ const dayGap = (from: string, to: string) => Math.max(0, Math.round((Date.parse(
 const markIds = (c: Pick<Card, "todos" | "caseId">) => [...c.todos.map((t) => t.id), ...(c.caseId ? [c.caseId] : [])];
 const latestMark = (wl: Worklog, ids: string[]) => ids.map((id) => wl.stages?.[id]).filter((m): m is StageMark => !!m).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
 
-function toCard(wl: Worklog, today: string, x: Pick<Card, "key" | "title" | "caseId" | "todos" | "entries">): Card {
+type Facts = Pick<Card, "caseId" | "todos" | "entries">;
+/** 기록(할 일·일지·사안)에서 읽은 단계. */
+function recorded(wl: Worklog, x: Facts): { stage: Stage; who?: string; since?: string } {
   const open = x.todos.filter((t) => !t.doneOn), c = x.caseId ? wl.cases.find((y) => y.id === x.caseId) : undefined;
-  const lastEntry = x.entries.at(-1), closed = !!c?.endedOn || !!lastEntry?.endedOn || !!lastEntry?.detail?.result?.trim();
+  const last = x.entries.at(-1), closed = !!c?.endedOn || !!last?.endedOn || !!last?.detail?.result?.trim();
   const waits = open.map((t) => waitsOn(t, wl)), first = waits.every(Boolean) ? waits.filter((w) => w !== null).sort((a, b) => (a.since < b.since ? -1 : 1))[0] : undefined;
-  let stage: Stage = open.length ? (first ? "회신 기다림" : x.entries.length ? "하는 중" : "할 일") : closed || !c ? "끝남" : "하는 중";
-  let who = first?.who, since = first?.since;
-  // 직접 옮긴 뒤에 할 일이 새로 생기거나 끝났으면 기록을 따른다.
-  const moved = latestMark(wl, markIds(x)), changed = x.todos.map((t) => t.doneAt ?? t.createdAt).sort().at(-1) ?? "";
-  if (moved && moved.at >= changed) { stage = moved.to; who = moved.who; since = moved.on; }
+  return { stage: open.length ? (first ? "회신 기다림" : x.entries.length ? "하는 중" : "할 일") : closed || !c ? "끝남" : "하는 중", ...first };
+}
+/** 직접 옮긴 표시를 아직 따를지: 옮긴 뒤 할 일이 새로 생기거나 끝났으면, 또는 끝났는지가 그때와 달라졌으면 기록을 따른다. */
+function holds(m: StageMark, x: Facts, ended: boolean): boolean {
+  if (m.at < (x.todos.map((t) => t.doneAt ?? t.createdAt).sort().at(-1) ?? "")) return false;
+  if (m.to === "끝남") return ended;
+  return m.ended ? !x.entries.some((e) => e.createdAt > m.at && e.detail?.result?.trim()) : !ended;
+}
+
+function toCard(wl: Worklog, today: string, x: Pick<Card, "key" | "title" | "caseId" | "todos" | "entries">): Card {
+  const open = x.todos.filter((t) => !t.doneOn), moved = latestMark(wl, markIds(x));
+  let { stage, who, since } = recorded(wl, x);
+  if (moved && holds(moved, x, stage === "끝남")) { stage = moved.to; who = moved.who; since = moved.on; }
   const last = [...x.entries.map((e) => e.date), ...x.todos.map((t) => t.doneOn ?? seoulIso(t.createdAt)), ...(moved ? [moved.on] : [])].sort().at(-1) ?? today;
   const due = open.map((t) => t.due).filter((d): d is string => !!d).sort()[0];
   return { ...x, stage, last, ...(due ? { due } : {}), ...(stage === "회신 기다림" ? { who: who ?? "", days: dayGap(since ?? last, today) } : {}) };
@@ -71,15 +81,17 @@ export function moveCard(wl: Worklog, c: Card, to: Stage, a: { who?: string; tod
   // 끝남에서 되돌리면 그 옮기기로 끝낸 할 일만 다시 연다.
   if (c.stage === "끝남" && before?.to === "끝남") for (const t of c.todos) if (t.doneAt === before.at) next = reopenTodo(next, t.id, a.now);
   const tellByTodo = next.todos.some((t) => t.doneAt === a.now && t.log === "ask" && c.todos.some((x) => x.id === t.id));
-  const mark: StageMark = { to, on: a.today, at: a.now, ...(to === "회신 기다림" && a.who?.trim() ? { who: a.who.trim() } : {}), ...(to === "할 일" || tellByTodo ? { log: "off" as const } : {}) };
-  // 앞서 옮기고 아직 안 넣은 줄은 거둔다(마지막 옮긴 것만 남김).
-  const stages = { ...(next.stages ?? {}) };
-  for (const m of markIds(c)) if (stages[m] && !stages[m].log) stages[m] = { ...stages[m], log: "off" };
-  return { ...next, stages: { ...stages, [id]: mark }, cases: !c.caseId ? next.cases : next.cases.map((x) => {
+  next = !c.caseId ? next : { ...next, cases: next.cases.map((x) => {
     if (x.id !== c.caseId || (to === "끝남") === !!x.endedOn) return x;
     const { endedOn: _e, ...rest } = x;
     return { ...rest, ...(to === "끝남" ? { endedOn: a.today } : {}), updatedAt: a.now };
   }) };
+  const ended = recorded(next, { ...c, todos: c.todos.map((t) => next.todos.find((x) => x.id === t.id)!) }).stage === "끝남";
+  const mark: StageMark = { to, on: a.today, at: a.now, ...(to === "회신 기다림" && a.who?.trim() ? { who: a.who.trim() } : {}), ...(to === "할 일" || tellByTodo ? { log: "off" as const } : {}), ...(ended ? { ended: true as const } : {}) };
+  // 앞서 옮기고 아직 안 넣은 줄은 거둔다(마지막 옮긴 것만 남김).
+  const stages = { ...(next.stages ?? {}) };
+  for (const m of markIds(c)) if (stages[m] && !stages[m].log) stages[m] = { ...stages[m], log: "off" };
+  return { ...next, stages: { ...stages, [id]: mark } };
 }
 
 /** 일지에 넣을지 물을 줄: 끝낸 할 일, 옮긴 카드. */
@@ -100,14 +112,17 @@ const answer = (wl: Worklog, l: LogLine, v: "made" | "off", now: string): Worklo
   ...(l.markId && wl.stages?.[l.markId] ? { stages: { ...wl.stages, [l.markId]: { ...wl.stages[l.markId]!, log: v } } } : {}) });
 /** 「빼기」: 일지 없이 줄만 거둔다. */
 export const dropLine = (wl: Worklog, l: LogLine, now: string): Worklog => answer(wl, l, "off", now);
+/** 줄이 될 일지의 번호: 줄에서 정해지므로 두 창에서 같은 줄을 넣어도 한 건이다. */
+export const lineEntryId = (l: LogLine) => `e-${`${l.key}-${l.at}`.replace(/[^\p{L}\d-]/gu, "")}`;
 /** 「넣기」: 일지 한 건이 되고 그 할 일·사안에 이어진다. 시각은 누른 때가 아니라 끝내거나 옮긴 때. */
-export function logLine(wl: Worklog, l: LogLine, entryId: string, now: string): Worklog {
+export function logLine(wl: Worklog, l: LogLine, now: string): Worklog {
+  const entryId = lineEntryId(l);
   const t = wl.todos.find((x) => x.id === (l.todoId ?? l.markId)), c = wl.cases.find((x) => x.id === (t?.caseId ?? l.markId) && !x.deleted);
   const from = t?.fromEntry ? wl.entries.find((e) => e.id === t.fromEntry) : undefined, project = t?.project ?? from?.project;
   const e: Entry = { id: entryId, ...(t?.kind ? { kind: t.kind } : {}), date: l.date, area: t?.area ?? "기타", text: l.text, qty: [], caseId: c?.id ?? null,
     ...(project ? { project } : {}), ...(l.todoId ? { endedOn: l.date } : {}), createdAt: l.at, updatedAt: now };
   const next = answer(wl, l, "made", now);
-  const put: Worklog = { ...next, entries: [...next.entries, e], todos: next.todos.map((x) => (x.id !== t?.id ? x : l.todoId ? { ...x, entryId } : { ...x, parts: [...(x.parts ?? []), { date: l.date, entryId }], updatedAt: now })) };
+  const put: Worklog = { ...putRow(next, e), todos: next.todos.map((x) => (x.id !== t?.id ? x : l.todoId ? { ...x, entryId } : { ...x, parts: [...(x.parts ?? []), { date: l.date, entryId }], updatedAt: now })) };
   const areaed = t?.area ? put : autoArea(put, entryId);
   return t?.kind ? areaed : autoKind(areaed, entryId);
 }

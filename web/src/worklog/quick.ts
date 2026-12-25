@@ -24,6 +24,9 @@ export function addTodoLine(wl: Worklog, raw: string, a: { today: string; id: st
   return { ...wl, todos: [...wl.todos, { id: a.id, title: text, ...(due ? { due } : {}), ...(project ? { project } : {}), createdAt: a.now, updatedAt: a.now }] };
 }
 
+/** 결과 확인일을 안 적었을 때: 새로 적는 일지는 그 날짜, 적어 둔 일지에 더하면 오늘. 오늘 뒤 날짜는 되지 않는다. */
+export const resultDay = (date: string, isNew: boolean, today: string): string => (isNew && date <= today ? date : today);
+
 /** 펼친 줄의 칸 셋을 저장한다. 시스템이 정한 분야·구분은 새 글로 다시 정하고, 직접 고친 것(시간·구분·분야)은 그대로 둔다. */
 export function editLineEntry(wl: Worklog, id: string, x: { text: string; project: string; result: string }, today: string, now: string): Worklog {
   const old = wl.entries.find((e) => e.id === id);
@@ -31,7 +34,7 @@ export function editLineEntry(wl: Worklog, id: string, x: { text: string; projec
   const text = x.text.trim() || old.text, project = x.project.trim(), result = x.result.trim(), was = old.detail?.result?.trim() ?? "";
   if (text === old.text && project === (old.project ?? "") && result === was) return wl;
   const { result: _r, resultDate, resultBy, impact, ...kept } = old.detail ?? {};
-  const detail: Detail = result ? { ...kept, result, resultDate: resultDate ?? (old.date > today ? old.date : today), ...(resultBy ? { resultBy } : {}), ...(impact ? { impact } : {}) } : kept;
+  const detail: Detail = result ? { ...kept, result, resultDate: resultDate ?? resultDay(old.date, false, today), ...(resultBy ? { resultBy } : {}), ...(impact ? { impact } : {}) } : kept;
   const { project: _p, detail: _d, ...rest } = old;
   let next: Worklog = { ...wl, entries: wl.entries.map((e) => (e.id === id ? { ...rest, text, ...(project ? { project } : {}), ...(Object.keys(detail).length ? { detail } : {}), updatedAt: now } : e)) };
   if (old.areaWhy || old.areaCheck) next = autoArea(next, id);

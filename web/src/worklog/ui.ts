@@ -21,21 +21,21 @@ import { flowHtml } from "./flow";
 import { minutesOf, timeFixHtml, timeHtml } from "./timePart";
 import { setMinutes } from "./worktime";
 import { guessType, setType, type WorkType } from "./worktype";
-import { attachDraft, draftsOf, entryFromDraft } from "./drafts";
+import { addDraft, attachDraft, draftsOf } from "./drafts";
 import { getPayReviews } from "./payreview";
-import { checkVoucher, getLedger, voucherKey } from "./ledger";
+import { checkVoucher, getLedger, ledgerCutNote, voucherKey } from "./ledger";
 import { advanceRoutine, leadText, todoLead, syncRoutineTodos, lateNexts, reviveNextTodo, textSuggestions } from "./measures";
 import { autoArea, guessArea, learnArea } from "./area";
 import { setKind } from "./kind";
 import { guessRole, guessTrigger, setRole, setTrigger } from "./duty";
-import { addEntryLine, addTodoLine, editLineEntry, putEntry } from "./quick";
-import { boardCards, dropLine, finishTodo, linesToLog, logLine, moveCard } from "./board";
+import { addEntryLine, addTodoLine, editLineEntry, putEntry, resultDay } from "./quick";
+import { boardCards, dropLine, finishTodo, lineEntryId, linesToLog, logLine, moveCard } from "./board";
 import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
 import { askHtml, askRows, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import { monthHtml } from "./monthPart";
 import { boardHtml } from "./boardPart";
-import { keepForms } from "./formKeep";
-import { findProjects, recentProjects, type PickProject } from "./projpick";
+import { formKeeper } from "./formKeep";
+import { findProjects, projectValue, recentProjects, type PickProject } from "./projpick";
 import { evidenceLinks, missField, opt, dueOf, dueChips, pickDue, markDue, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, tidyHtmlOf, todoRowHtml, todoTailHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml, dutyPicksHtml } from "./uiParts";
 import { cnt, wonT } from "../calc/money";
 import { pageList, pageTable, secTabs, stabReveal } from "../secTabs";
@@ -77,6 +77,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let prefill: Partial<Entry> & { detailOpen?: boolean; todoId?: string } = {};
   // 기록 화면 목록: null = 최근 30건, 날짜 = 그날 일지만(사용자 2026-11-30 「전날이나 지정한 날짜의 업무일지는?」).
   let wDay: string | null = null;
+  const forms = formKeeper();                  // 다시 그리거나 다른 탭에 다녀와도 적던 글을 지킴
   let openId: string | null = null;            // 목록에서 펼친 일지
   let tView: "list" | "site" | "flow" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일 | 하루 흐름
   let wkDate = today(), wkTime = false, moDate = today(), moView: "board" | "routine" | "time" = "board";   // 한 주 · 이달
@@ -158,7 +159,7 @@ ${goNext("", "res", "결과 확인 적기")}</fieldset>`;
     const ph = (k: "role" | "trigger", v: string | undefined) => { const g = editing && !v ? (k === "role" ? guessRole(e as Entry, wl).role : guessTrigger(e as Entry, wl).trigger) : null; return g ? `자동(${k === "role" ? ROLE_NAME[g as Role] : TRIGGER_NAME[g as Trigger]})` : "자동"; };
     const resBox = (n: number) => `<fieldset class="wl-sec wl-step wl-res"><legend>${n}. 결과 확인 <small>비워도 됩니다</small></legend>
  <div class="wl-grid"><label class="ed-field"><span>확인해 준 사람</span><input name="resultBy" list="wl-rby" value="${esc(d.resultBy ?? (ceo ? "대표이사" : ""))}" placeholder="예: 대표이사, 기획2팀, 본인"><datalist id="wl-rby">${[...new Set(["대표이사", "본인", ...wl.entries.map((x) => x.detail?.resultBy?.trim()).filter((x): x is string => !!x)])].map((v) => opt(v)).join("")}</datalist></label>
- <label class="ed-field"><span>확인한 날(비우면 날짜)</span><input type="date" name="resultDate" max="${today()}" value="${esc(d.resultDate ?? "")}"></label></div>
+ <label class="ed-field"><span>확인한 날(비우면 ${editing ? "오늘" : "날짜"})</span><input type="date" name="resultDate" max="${today()}" value="${esc(d.resultDate ?? "")}"></label></div>
  <div class="ed-field"><span class="lab">효과(선택 · 비워 둬도 저장됩니다)</span><div class="wl-grid">
   <select name="impType" aria-label="효과">${opt("", "선택 안 함")}${IMPACTS.map((x) => opt(x, IMPACT_TITLE[x], x === d.impact?.type)).join("")}</select>
   <input name="impOther" maxlength="30" placeholder="효과를 직접 작성(예: 거래처 신뢰 회복)" value="${esc(d.impact?.other ?? "")}" aria-label="기타 효과"${d.impact?.type === "기타" ? "" : " hidden"}>
@@ -229,6 +230,7 @@ ${resBox(3)}</div></details>
   function readForm(f: HTMLFormElement): { entry: Entry; newCase: Case | null; areaPicked: boolean; part: boolean } | { errors: string[] } {
     const fd = new FormData(f), s = (k: string) => String(fd.get(k) ?? "").trim(), all = (k: string) => fd.getAll(k).map((v) => String(v).trim());
     const now = isoNow(), old = editing ? wl.entries.find((x) => x.id === editing) : undefined;
+    const project = pickedProject(f, old?.project);
     let kind = s("kind") as WorkKind | "";   // 빈 값 = 자동(putEntry 가 정함)
     const qi = all("qi"), qa = all("qa"), qu = all("qu");
     const qty: Qty[] = qi.map((item, i) => ({ item, amount: Number(qa[i]), unit: qu[i] ?? "" })).filter((q, i) => q.item || qa[i] || q.unit);
@@ -261,7 +263,7 @@ ${resBox(3)}</div></details>
     const nw = all("nextWhat"), nd = all("nextDue"), nwho = all("nextWho"), ni = all("nextIdx");
     Object.assign(d, packNexts(nw.map((what, i) => ({ idx: Number(ni[i] ?? i), what, who: nwho[i] ?? "", due: nd[i] ?? "" }))));
     const nxs = nextsOf(d);
-    if (d.result && !d.resultDate && s("date") <= today()) d.resultDate = s("date");   // 결과 확인일을 비우면 그 날짜
+    if (d.result && !d.resultDate) d.resultDate = resultDay(s("date"), !old, today());
     if (s("decBy") || s("decWhat") || s("decDate")) d.decision = { by: s("decBy"), what: s("decWhat"), outcome: s("decOut") as never, date: s("decDate") };
     if (s("trigger")) d.trigger = s("trigger") as Detail["trigger"];
     if (s("toldOn")) d.toldOn = s("toldOn");
@@ -276,7 +278,7 @@ ${resBox(3)}</div></details>
     }
     const entry: Entry = { id: old?.id ?? newId("e", new Date()), ...(kind ? { kind } : {}), date: s("date"), area: (s("area") || "기타") as Area, text: s("text"), qty, caseId,
       ...(fd.get("redo") ? { redo: { cause: s("redoCause") as never, ...(s("redoDept") ? { dept: s("redoDept") } : {}), ...(s("redoMemo") ? { memo: s("redoMemo") } : {}) } } : {}),
-      ...(s("project") ? { project: s("project") } : {}),
+      ...(project ? { project } : {}),
       ...(Object.keys(d).length ? { detail: d } : {}), createdAt: old?.createdAt ?? now, updatedAt: now };
     const errors = entryProblems(entry, today());
     if (s("decBy") && !s("decWhat")) errors.push("받은 결정은 무엇을 결정했는지도 입력하세요.");
@@ -447,7 +449,8 @@ ${us.length ? `<ul class="wl-list wl-cases" data-page="case">${us.map(row).join(
 ${l.state === "원본 바뀜" ? `<span class="meta wl-sub">지금 자동 문장: ${esc(l.auto)}</span>` : ""}
 ${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(l.item.refs.length)}건</summary><ul>${l.item.refs.map((id) => entries.get(id)).filter((e): e is Entry => !!e).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${evidenceLinks(e.detail.evidence)}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol>
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
-    const picks = conf ? "" : dutyPicksHtml(wl, r) + (rKind === "year" ? yearPicks(r) : "");
+    const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
+    const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r) + (rKind === "year" ? yearPicks(r) : "");
     const dl = deadlineTable(wl, start, end);
     return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t)}</div>${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
@@ -462,7 +465,7 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     if (p === "report") { el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; return; }
     if (p === "flow") { el.innerHTML = `<div class="wl"><p class="wl-back no-print"><a class="btn sm" href="#log/past">← 지난 일지</a></p>${flowPart()}</div>`; return; }
     // 다시 그려도 적던 글·초점은 남긴다(formKeep.ts).
-    const back = keepForms(el), sp = sideOf(p);
+    const back = forms.keep(el), sp = sideOf(p);
     el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
 ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp === "week" ? weekPart() : sp === "month" ? monthPart() : sp === "board" ? boardTab(p) : sp === "past" ? pastPart() : todayPart()}</div>`;
     back(el); if (openId) ppMark(el);
@@ -619,7 +622,8 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
     dialog(`<h2>누구의 회신을 기다리나요?</h2><label class="ed-field"><span>상대 <small>비워도 됩니다</small></span><input name="who" autocomplete="off" value="${esc(c.who ?? "")}" placeholder="예: 기획2팀, 세무 대리인"></label>
 <div class="ed-btns"><button value="ok" class="tool-btn primary">옮기기</button><button value="cancel" class="tool-btn">취소</button></div>`, (f) => { void go(String(new FormData(f).get("who") ?? "").trim()); });
   }
-  const lineVals = (f: HTMLFormElement) => { const d = new FormData(f), g = (k: string) => String(d.get(k) ?? ""); return { text: g("text"), project: g("project"), result: g("result") }; };
+  const pickedProject = (f: HTMLFormElement, was: string | undefined) => projectValue(f.querySelector<HTMLInputElement>("[name=project]")?.value ?? "", f.querySelector<HTMLInputElement>("#wl-proj-q")?.value ?? "", was ?? "");
+  const lineVals = (f: HTMLFormElement) => { const d = new FormData(f), g = (k: string) => String(d.get(k) ?? ""); return { text: g("text"), project: pickedProject(f, wl.entries.find((e) => e.id === f.dataset.id)?.project), result: g("result") }; };
 
   // ───────── 누르기 ─────────
   const roots = [el, dr];
@@ -638,7 +642,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
     const line = b.closest<HTMLFormElement>("#wl-line-form");
     if (line && (ds.lrole ?? ds.ltrig ?? ds.lkind) !== undefined) {   // 이름표: 적던 칸 값과 함께 바로 저장하고 기억. 다시 누르면 비움(역할·계기)
       const id = line.dataset.id!, on = b.getAttribute("aria-pressed") !== "true", base = editLineEntry(wl, id, lineVals(line), t, now);
-      line.removeAttribute("data-keep");
+      forms.drop(line);
       await commit(ds.lrole ? setRole(base, id, on ? ds.lrole as Role : null, now) : ds.ltrig ? setTrigger(base, id, on ? ds.ltrig as Trigger : null, now) : setKind(base, id, ds.lkind as WorkKind, now), "고쳤습니다. 같은 표현은 다음부터 이렇게 정합니다.");
       return;
     }
@@ -679,10 +683,11 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
     else if (ds.part) partDialog(ds.part);
     else if (ds.tedit) editDialog(ds.tedit);
     else if (ds.rtdel) { const id = ds.rtdel; await commit({ ...wl, routines: (wl.routines ?? []).map((r) => (r.id === id ? { ...r, deleted: true as const, updatedAt: now } : r)) }, "반복 업무를 지웠습니다(이미 올라온 할 일은 그대로)."); }
-    else if (ds.open !== undefined) { openId = ds.open || null; render(); if (openId) el.querySelector<HTMLInputElement>("#wl-line-form [name=text]")?.focus(); }
+    else if (ds.open !== undefined) { if (line) forms.drop(line); openId = ds.open || null; render(); if (openId) el.querySelector<HTMLInputElement>("#wl-line-form [name=text]")?.focus(); }
     else if (ds.goday) showEntry(ds.goday, ds.to ?? null);
     else if (ds.edit) {   // 펼친 줄에서 적던 칸을 먼저 저장하고 큰 창으로
       const id = ds.edit, next = line ? editLineEntry(wl, id, lineVals(line), t, now) : wl;
+      if (line) forms.drop(line);
       openId = null; if (next !== wl) void commit(next); else render();
       openDrawer({}, id);
     }
@@ -697,7 +702,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
       else if (ds.ask === "off") await commit(l ? dropLine(wl, l, now) : setEvOff(wl, [r.id], true, now), l ? "일지에 넣지 않습니다." : "일지에 넣지 않습니다(「뺀 줄」에 남음).");
       else if (ds.ask === "join") await commit(attachDraft(wl, r.draft!, ds.to!, now), "적어 둔 일지에 근거로 붙였습니다(글은 그대로).");
       else {
-        const id = newId("e", new Date()), saved = commit(l ? logLine(wl, l, id, now) : { ...wl, entries: [...wl.entries, entryFromDraft(r.draft!, id, now)] }, `${md(r.date)} 일지로 남겼습니다.`);
+        const id = l ? lineEntryId(l) : r.draft!.entryId, saved = commit(l ? logLine(wl, l, now) : addDraft(wl, r.draft!, now), `${md(r.date)} 일지로 남겼습니다.`);
         if (ds.ask === "edit") { showEntry(r.date, id); el.querySelector<HTMLInputElement>("#wl-line-form [name=text]")?.focus(); }
         await saved;
       }
@@ -738,7 +743,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const id = ds.undo, why = reopenGuard(wl, id);
       if (!why) await commit(reopenTodo(wl, id, now), wl.todos.find((x) => x.id === id)?.bound ? "완료를 풀었습니다. 적어 둔 일지는 그대로입니다." : "완료를 풀고 그때 생긴 일지를 지웠습니다.");
       else dialog(`<h2>완료를 풀까요?</h2><p class="meta">그때 생긴 일지는 ${esc(why)}. 일지는 그대로 두고 할 일만 다시 엽니다.</p><div class="ed-btns"><button value="ok" class="tool-btn primary">할 일만 다시 열기</button><button value="cancel" class="tool-btn">취소</button></div>`,
-        () => { commit(reopenTodo(wl, id, isoNow(), true), "할 일을 다시 열었습니다. 일지는 그대로 남겼습니다."); });
+        () => { commit(reopenTodo(wl, id, isoNow()), "할 일을 다시 열었습니다. 일지는 그대로 남겼습니다."); });
     }
     else if (ds.merge) {
       const td = wl.todos.find((x) => x.id === ds.merge)!, ds2 = dupOf(wl, td), gen = wl.entries.find((e) => e.id === td.entryId);
@@ -814,7 +819,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.dataset.dpick !== undefined) {
       const r = curReport()!, duty = x.dataset.dpick, ids = Array.from(el.querySelectorAll<HTMLSelectElement>("[data-dpick]")).filter((y) => y.dataset.dpick === duty && y.value).map((y) => y.value);
       const { [duty]: _was, ...rest } = r.dutyPicks ?? {};
-      setReport({ ...r, dutyPicks: ids.length ? { ...rest, [duty]: [...new Set(ids)] } : rest }); await commit(wl);
+      setReport({ ...r, dutyPicks: ids.length ? { ...rest, [duty]: [...new Set(ids)] } : rest, dutyAt: isoNow() }); await commit(wl);
     }
     else if (x.name === "impType") {
       R.querySelector("#wl-imp-hint")!.textContent = x.value ? IMPACT_HINT[x.value as keyof typeof IMPACT_HINT] : "";
@@ -938,14 +943,14 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       ev.preventDefault();
       const id = f.dataset.id!, v = lineVals(f);
       if (!v.text.trim()) { f.querySelector(".wl-err")!.textContent = "한 일을 입력하세요."; return; }
-      openId = null; f.removeAttribute("data-keep");
+      openId = null; forms.drop(f);
       const next = editLineEntry(wl, id, v, today(), isoNow());
       if (next !== wl) await commit(next, "고쳤습니다."); else render();
     } else if (f.id === "wl-log-add" || f.id === "wl-todo-add") {
       ev.preventDefault();
       const log = f.id === "wl-log-add", raw = String(new FormData(f).get(log ? "text" : "title") ?? ""), a = { now: isoNow(), projects: opts.projects?.() ?? [] };
       if (!raw.trim()) return;
-      f.removeAttribute("data-keep");
+      forms.drop(f);
       const saved = commit(log ? addEntryLine(wl, raw, { ...a, date: today(), id: newId("e", new Date()) }) : addTodoLine(wl, raw, { ...a, today: today(), id: newId("t", new Date()) }), log ? "적었습니다." : "더했습니다.");
       el.querySelector<HTMLInputElement>(`#${f.id} input`)?.focus();   // 이어서 또 적게
       await saved;

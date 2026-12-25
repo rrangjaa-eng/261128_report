@@ -38,8 +38,8 @@ describe("카드 옮기기", () => {
   });
   it("「넣기」를 누르면 일지가 생겨 그 건에 이어지고, 줄은 사라진다. 카드는 하나 그대로", () => {
     const w = moveCard(wl, card(), "회신 기다림", { who: "관리사무소", today: T, now: NOW });
-    const x = logLine(w, linesToLog(w)[0]!, "e1", LATER);
-    expect(x.entries).toMatchObject([{ id: "e1", date: T, text: "임대료 정산서: 관리사무소에 회신 요청", createdAt: NOW }]);
+    const x = logLine(w, linesToLog(w)[0]!, LATER);
+    expect(x.entries).toMatchObject([{ date: T, text: "임대료 정산서: 관리사무소에 회신 요청", createdAt: NOW }]);
     expect(linesToLog(x)).toEqual([]);
     expect(boardCards(x, T)).toHaveLength(1);
     expect(boardCards(x, T)[0]!.stage).toBe("회신 기다림");
@@ -72,9 +72,47 @@ describe("카드 옮기기", () => {
   it("옮긴 뒤 새 다음 할 일이 생기면 다시 계산하고, 다른 기기 것과 합쳐도 단계가 남는다", () => {
     const w = moveCard(wl, card(), "회신 기다림", { who: "총무팀", today: T, now: NOW });
     expect(one(mergeWorklog(wl, w))).toEqual([["임대료 정산서", "회신 기다림"]]);
-    const x = logLine(w, linesToLog(w)[0]!, "e1", LATER);
-    const y = { ...x, todos: [...x.todos, td("t9", "정산서 검산", { fromEntry: "e1", createdAt: LATER })] };
+    const x = logLine(w, linesToLog(w)[0]!, LATER);
+    const y = { ...x, todos: [...x.todos, td("t9", "정산서 검산", { fromEntry: x.entries[0]!.id, createdAt: LATER })] };
     expect(boardCards(y, T)[0]!.stage).toBe("하는 중");
+  });
+});
+
+describe("되돌리기·기록과 어긋남·두 창(검토 2026-12-25)", () => {
+  const wl = wl0({ todos: [td("t1", "임대료 정산서")] }), card = (w: Worklog) => boardCards(w, T)[0]!;
+  const put = (w: Worklog, now = LATER) => logLine(w, linesToLog(w)[0]!, now);
+  const done = put(moveCard(wl, card(wl), "끝남", { today: T, now: NOW }));
+  it("끝난 카드를 되돌려도 결과를 적은 일지는 지우지 않는다. 결과가 없으면 함께 거둔다", () => {
+    const res = { ...done, entries: done.entries.map((e) => ({ ...e, detail: { result: "3건 정산" } })) };
+    const back = (w: Worklog) => moveCard(w, card(w), "하는 중", { today: T, now: "2099-03-10T04:00:00Z" });
+    expect(back(res).entries[0]!.deleted).toBeUndefined(); expect(back(res).todos[0]!.doneOn).toBeUndefined();
+    expect(back(done).entries[0]!.deleted).toBe(true);
+  });
+  it("할 일 목록에서 완료를 풀면 카드도 끝남에 남지 않는다", () => {
+    expect(one(reopenTodo(moveCard(wl, card(wl), "끝남", { today: T, now: NOW }), "t1", LATER))).toEqual([["임대료 정산서", "할 일"]]);
+  });
+  const kase = (x: Partial<Entry> = {}) => wl0({ cases: [{ id: "c1", title: "미지급 확인", area: "기타", createdAt: A, updatedAt: A }], entries: [en("a", "2099-03-05", "찾음", { caseId: "c1", ...x })] });
+  it("옮긴 뒤 사안이 다른 화면에서 끝나면 끝남을 따른다", () => {
+    const w = moveCard(kase(), card(kase()), "회신 기다림", { who: "총무팀", today: T, now: NOW });
+    expect(one({ ...w, cases: w.cases.map((c) => ({ ...c, endedOn: T })) })).toEqual([["미지급 확인", "끝남"]]);
+  });
+  it("결과가 적힌 건을 다시 회신 기다림으로 옮기면 「넣기」 뒤에도 남고, 그 뒤 결과를 적은 일지가 생기면 끝남", () => {
+    const c = kase({ detail: { result: "찾아서 정리" } });
+    expect(one(c)).toEqual([["미지급 확인", "끝남"]]);
+    const w = put(moveCard(c, card(c), "회신 기다림", { who: "총무팀", today: T, now: NOW }));
+    expect(one(w)).toEqual([["미지급 확인", "회신 기다림"]]);
+    const x = { ...w, entries: [...w.entries, en("z", T, "마무리", { caseId: "c1", createdAt: "2099-03-10T05:00:00Z", detail: { result: "회신 받아 정리" } })] };
+    expect(one(x)).toEqual([["미지급 확인", "끝남"]]);
+  });
+  it("두 창에서 같은 줄을 넣어도 일지는 한 건", () => {
+    const w = moveCard(wl, card(wl), "끝남", { today: T, now: NOW }), a = put(w), b = put(w, "2099-03-10T03:00:05Z");
+    expect(mergeWorklog(a, b).entries).toHaveLength(1);
+    const m = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW });
+    expect(mergeWorklog(put(m), put(m, "2099-03-10T03:00:05Z")).entries).toHaveLength(1);
+  });
+  it("한 창에서 넣은 줄은 다른 창의 옛 표시와 합쳐도 다시 묻지 않는다", () => {
+    const m = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW }), a = put(m);
+    for (const x of [mergeWorklog(a, m), mergeWorklog(m, a)]) expect(linesToLog(x)).toEqual([]);
   });
 });
 
@@ -83,9 +121,9 @@ describe("할 일 「끝남」은 한 번에(일지에 넣을지는 따로)", ()
   it("누르면 바로 끝나고 일지에 넣을 줄이 생긴다. 넣으면 누른 시각으로 남고 할 일과 이어진다", () => {
     const w = finishTodo(wl, "t1", T, NOW);
     expect(w.todos[0]).toMatchObject({ doneOn: T, doneAt: NOW }); expect(w.entries).toEqual([]);
-    const x = logLine(w, linesToLog(w)[0]!, "e1", LATER);
-    expect(x.entries[0]).toMatchObject({ id: "e1", text: "잔금 이체", area: "자금·지급", date: T, createdAt: NOW, endedOn: T });
-    expect(x.todos[0]!.entryId).toBe("e1"); expect(linesToLog(x)).toEqual([]);
+    const x = logLine(w, linesToLog(w)[0]!, LATER);
+    expect(x.entries[0]).toMatchObject({ text: "잔금 이체", area: "자금·지급", date: T, createdAt: NOW, endedOn: T });
+    expect(x.todos[0]!.entryId).toBe(x.entries[0]!.id); expect(linesToLog(x)).toEqual([]);
   });
   it("되돌리면 줄도 사라진다. 이미 끝난 것은 다시 바꾸지 않는다", () => {
     const w = finishTodo(wl, "t1", T, NOW);

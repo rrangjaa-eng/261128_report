@@ -38,15 +38,6 @@ export function closeEntry(wl: Worklog, entryId: string, on: string, now: string
   }) };
 }
 
-export function completeTodo(wl: Worklog, id: string, a: { date: string; area: Area; result?: string; resultBy?: string; now: string; entryId: string }): Worklog {
-  const t = wl.todos.find((x) => x.id === id && !x.deleted);
-  if (!t || t.doneOn) return wl;
-  const result = a.result?.trim();
-  const e: Entry = { id: a.entryId, kind: t.kind ?? (t.caseId ? "이슈" : "정기"), date: a.date, area: t.area ?? a.area, text: t.title, qty: [], caseId: t.caseId ?? null,
-    ...(result ? { detail: { result, resultDate: a.date, ...(a.resultBy?.trim() ? { resultBy: a.resultBy.trim() } : {}) } } : {}), createdAt: a.now, updatedAt: a.now };
-  return closeEntry({ ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId: e.id, updatedAt: a.now } : x)) }, e.id, a.date, a.now);
-}
-
 // ───────── 한 일은 한 번만(사용자 2026-12-01 「이어서 한 일과 할 일 완료가 중복」) ─────────
 /** 이 할 일을 묶을 수 있는 이미 적은 일지: 같은 사안, 할 일 등록 뒤에 적음, 다음 조치를 낸 일지 아님, 다른 할 일에 안 묶임. 최근 것부터. */
 export function bindCandidates(wl: Worklog, t: Todo): Entry[] {
@@ -100,12 +91,12 @@ export function reopenGuard(wl: Worklog, id: string): string | null {
   const inConf = wl.reports.some((r) => !r.deleted && r.confirmed?.items.some((x) => x.refs.includes(e.id)));
   return inConf ? "확정한 보고서의 근거입니다" : e.detail?.result?.trim() ? "결과가 적힌 일지입니다" : null;
 }
-/** 체크 풀기: keepEntry 면 일지는 그대로, 아니면 지움 표시(확정 보고서 근거가 사라지지 않게 실제로 지우지는 않음). */
-export function reopenTodo(wl: Worklog, id: string, now: string, keepEntry = false): Worklog {
+/** 체크 풀기: 그때 생긴 일지는 지움 표시. 지우면 안 되는 일지(reopenGuard: 결과가 적힘·확정 보고서 근거)와 직접 적어 둔 일지는 그대로 둔다. */
+export function reopenTodo(wl: Worklog, id: string, now: string): Worklog {
   const t = wl.todos.find((x) => x.id === id);
   if (!t?.doneOn) return wl;
   return { ...wl,
-    entries: keepEntry || t.bound ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
+    entries: t.bound || reopenGuard(wl, id) ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
     todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, carried: _c, log: _l, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
 }
 

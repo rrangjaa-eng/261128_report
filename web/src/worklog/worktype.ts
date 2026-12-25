@@ -59,10 +59,3 @@ export function setType(wl: Worklog, entryId: string, type: WorkType, now: strin
   if (!key || wl.typeLearn?.[key]?.type === type) return wl;
   return { ...wl, typeLearn: { ...(wl.typeLearn ?? {}), [key]: { type, at: now } } };
 }
-
-/** 기간 안에 한 일을 종류별로. 많은 것 먼저, 같으면 WORK_TYPES 순서. */
-export function typeCounts(wl: Worklog, start: string, end: string): { type: WorkType; entries: Entry[] }[] {
-  const by = new Map<WorkType, Entry[]>();
-  for (const e of wl.entries) if (!e.deleted && e.date >= start && e.date <= end) { const { type } = guessType(e, wl), g = by.get(type); if (g) g.push(e); else by.set(type, [e]); }
-  return [...by].map(([type, entries]) => ({ type, entries })).sort((a, b) => b.entries.length - a.entries.length || WORK_TYPES.indexOf(a.type) - WORK_TYPES.indexOf(b.type));
-}

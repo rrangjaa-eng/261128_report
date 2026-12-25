@@ -176,19 +176,21 @@ describe("제안 5·6", () => {
 
 describe("할 일", () => {
   it("체크하면 일지 1건, 결과를 적으면 성과 사례, 안 적으면 기록만", async () => {
-    const { completeTodo, reopenTodo, todoList, syncNextTodos } = await import("./todos");
+    const { doneAndLogged } = await import("./testkit");
+    const { reopenTodo, todoList, syncNextTodos } = await import("./todos");
     let w: Worklog = { ...emptyWorklog(), todos: [
       { id: "t1", title: "12월 법인카드 정산", due: "2026-12-01", createdAt: T, updatedAt: T },
       { id: "t2", kind: "개선", title: "지급 승인 절차 개선안", createdAt: T, updatedAt: T }] };
     expect(todoList(w, "2026-12-02").overdue.map((t) => t.id)).toEqual(["t1"]);
-    w = completeTodo(w, "t1", { date: "2026-12-02", area: "회계·증빙", now: T, entryId: "x1" });
-    w = completeTodo(w, "t2", { date: "2026-12-03", area: "내부통제·개선", result: "대표 결재 단계 1개 줄임", now: T, entryId: "x2" });
+    w = doneAndLogged(w, "t1", { date: "2026-12-02", area: "회계·증빙", now: T, entryId: "x1" });
+    w = doneAndLogged(w, "t2", { date: "2026-12-03", area: "내부통제·개선", result: "대표 결재 단계 1개 줄임", now: T, entryId: "x2" });
     const p = aggregate(w, "week", "2026-11-30", "2026-12-06");
     expect([p.entries.length, p.achievements.length]).toEqual([2, 1]);
     expect(p.achievements[0]!.confirmedOn).toBe("2026-12-03");
-    w = reopenTodo(w, "t2", T);
+    // 체크를 풀면: 결과를 적은 일지는 남고(검토 2026-12-25), 결과 없이 넣은 일지는 함께 거둔다
+    w = reopenTodo(reopenTodo(w, "t2", T), "t1", T);
     const q = aggregate(w, "week", "2026-11-30", "2026-12-06");
-    expect([q.entries.length, q.achievements.length]).toEqual([1, 0]);
+    expect(q.entries.map((e) => e.id)).toEqual(["x2"]);
     // 다음 조치는 할 일로 한 번만
     w.entries.push(entry({ date: "2026-12-04", text: "x", detail: { next: { what: "거래처 확인", who: "구매팀", due: "2026-12-10" } } }));
     let k = 0; const id = () => `n${++k}`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addEntryLine, addTodoLine, editLineEntry, putEntry } from "./quick";
+import { addEntryLine, addTodoLine, editLineEntry, putEntry, resultDay } from "./quick";
 import { finishTodo, linesToLog, logLine } from "./board";
 import { setMinutes } from "./worktime";
 import { setKind } from "./kind";
@@ -31,9 +31,15 @@ describe("할 일 한 줄 적기", () => {
   it("끝낸 뒤 일지에 넣으면 프로젝트가 이어지고 구분은 시스템이 정한다", () => {
     let wl = addTodoLine(emptyWorklog(), "고객 초청 행사 견적 오류 바로잡기", { today: T, id: "t1", now: NOW, projects: ps });
     wl = finishTodo(wl, "t1", T, NOW);
-    wl = logLine(wl, linesToLog(wl)[0]!, "e1", LATER);
+    wl = logLine(wl, linesToLog(wl)[0]!, LATER);
     expect(wl.entries[0]).toMatchObject({ project: "1203" });
     expect(wl.entries[0]!.kindWhy).toBeTruthy();
+  });
+});
+
+describe("결과 확인일 기본값(한 줄·큰 창 한 규칙)", () => {
+  it("새 일지는 그 날짜, 적어 둔 일지에 더하면 오늘, 미래 날짜는 되지 않는다", () => {
+    expect([resultDay("2099-03-05", true, T), resultDay("2099-03-05", false, T), resultDay("2099-03-20", true, T), resultDay("2099-03-20", false, T)]).toEqual(["2099-03-05", T, T, T]);
   });
 });
 
