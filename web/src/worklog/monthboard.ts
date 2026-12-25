@@ -2,7 +2,7 @@
 // 아직 등록하지 않은 일은 지난 기록에서 찾아 제안한다(「등록」만 누름). 「주로 하던 날」은 지난 기록의 날이지 신고 기한이 아니다.
 import { guessArea } from "./area";
 import { addDays, periodOf } from "./aggregate";
-import { keptRows, occurrence, routineIdOf, routineKey, routinePeriodEnd } from "./measures";
+import { keptRows, occurrence, routineIdOf, routinePeriodEnd, routineDayOf } from "./measures";
 import type { Entry, Routine, Worklog } from "./model";
 import { addMonths, seoulIso } from "../calc/util";
 
@@ -63,15 +63,15 @@ export interface BoardRow { id: string; title: string; every: Every; usual: [num
 /** 그 달의 회차들. 지난 회차의 판정은 정기 업무 기한 판정(keptRows)과 같은 값이고, 아직 할 일로 안 올라온 회차는 기한만 보인다. */
 export function monthBoard(wl: Worklog, month: string, today: string): BoardRow[] {
   const { start, end } = periodOf("month", `${month}-01`), weekEnd = periodOf("week", today).end;
-  const kept = new Map(keptRows(wl, start, end, today).map((k) => [`${k.group}|${k.due}`, k]));
+  const kept = new Map(keptRows(wl, start, end, today).map((k) => [`${k.group} ${k.due}`, k]));
   return (wl.routines ?? []).filter((r) => !r.deleted).flatMap((r): BoardRow[] => {
     const mine = wl.todos.filter((t) => routineIdOf(t) === r.id), turns: Turn[] = [], made = seoulIso(r.createdAt);
     const ahead = (d: string): TurnState => (d >= today && d <= weekEnd ? "이번 주" : "기한 전");
     for (const t of mine) {
-      const k = !t.deleted && t.due ? kept.get(`rt:${r.id}|${t.due}`) : undefined;
+      const k = !t.deleted && t.due ? kept.get(`rt:${r.id} ${t.due}`) : undefined;
       if (k) turns.push({ due: k.due, done: k.done, todoId: t.id, state: k.done ? "끝남" : k.waiting ? "자료 대기" : k.kept === false ? "늦음" : ahead(k.due) });
     }
-    const upPeriods = new Set(mine.filter((t) => t.fromRoutine).map((t) => routinePeriodEnd(r, t.fromRoutine!.slice(routineKey(r.id, "").length))));
+    const upPeriods = new Set(mine.filter((t) => t.fromRoutine).map((t) => routinePeriodEnd(r, routineDayOf(t))));
     for (let cur = start; cur <= end; cur = addDays(routinePeriodEnd(r, cur), 1)) {
       const d = occurrence(r, cur);
       if (d >= start && d <= end && d >= made && !upPeriods.has(routinePeriodEnd(r, d))) turns.push({ due: d, done: null, state: ahead(d) });

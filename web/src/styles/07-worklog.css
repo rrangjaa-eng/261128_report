@@ -50,13 +50,7 @@
 .wl-bind label.ed-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; font-size: 14px; min-height: 36px; padding: 6px 0; text-align: left; }
 .wl-bind label.ed-check input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; }
 .wl-bind label[hidden] { display: none; }
-/* 한 가지 일 = 한 줄기(2026-12-01): 진행 중인 일 카드 · 지난 경과 · 메일 요지 · 정리할 것 */
-.wl-cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
-.wl-card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: 14px; }
-.wl-card-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.wl-card .wl-list { border-top: 0; margin-top: 4px; }
-.wl-card .wl-list > li { border-bottom: 0; padding: 4px 0; }
-.wl-card > .wl-acts { margin: 2px 0 0; justify-content: flex-end; }
+/* 한 가지 일 = 한 줄기(2026-12-01): 지난 경과 · 메일 요지 · 정리할 것 */
 .wl-steps { list-style: none; margin: 6px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line); }
 .wl-steps > li { padding: 3px 0; font-size: 13px; }
 .wl-steps .wl-date { display: inline-block; flex: none; width: 3.6em; }
@@ -70,8 +64,6 @@
 .wl-mail[hidden], .wl-ev input[hidden] { display: none; }
 .wl-tidy { border-color: var(--warn); }
 .wl-tidy select { min-height: 40px; max-width: 100%; }
-.wl-box { flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid var(--ink); border-radius: 4px; background: var(--bg); color: var(--ink); font-size: 18px; cursor: pointer; }
-.wl-box.is-on { background: var(--ink); color: #fff; }
 .wl-h3 { font-size: 14px; margin: 16px 0 0; color: var(--muted); }
 .wl-period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
 .wl-period strong { font-size: 16px; }
@@ -151,3 +143,74 @@
 .wl-go { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--hair); }
 .wl-go > .link-btn { margin-left: auto; }
 .wl-tabbox > .stabs { margin-top: 6px; }
+
+/* ── 다시 설계한 화면(2026-12-25): 오늘 | 한 주 | 이달 | 진행 건 ── */
+/* 한 줄 적기 · 줄에서 칸 셋 고치기 */
+.wl-one { display: flex; gap: 8px; margin: 8px 0 0; }
+.wl-one > input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 40px; padding: 0 10px; font: inherit; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); }
+.wl-one > button { flex: none; }
+.wl-lform { flex: 1 1 100%; max-width: none; box-sizing: border-box; padding: 4px 12px 10px; }
+.wl-lform .ed-field { margin: 8px 0 0; }
+.wl-list > li.is-editing > .wl-date { padding-left: 12px; }
+.wl-h3 small { font-weight: 400; }
+.wl-ask > li:not(.wl-off) { background: var(--mark); padding-left: 10px; padding-right: 10px; }
+.wl-off .wl-text { color: var(--muted); }
+.wl-offs { margin-top: 8px; font-size: 14px; }
+.wl-offs > summary { cursor: pointer; color: var(--muted); }
+.wl-date.wl-dt { flex-basis: 7.6em; white-space: nowrap; }
+.wl-day2 { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.wl-views { margin-bottom: 10px; }
+.wl-deep { margin: 12px 0 0; border-top: 1px solid var(--line); }
+.wl-deep > summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+/* 한 주 한 장: 오늘 칸을 넓게 */
+.wl-dsum { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0; font-size: 14px; color: var(--muted); }
+.wl-dsum b { color: var(--ink); font-weight: 600; }
+.wl-week { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 6px; }
+.wl-day { min-width: 0; padding: 6px 10px 10px; }
+.wl-day + .wl-day { border-left: 1px solid var(--line); }
+.wl-day.is-today { background: var(--head); }
+.wl-day h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 14px; }
+.wl-day h3 .link-btn { padding: 0; font-size: 14px; font-weight: 600; text-decoration: none; }
+.wl-day ul { list-style: none; margin: 0; padding: 0; }
+.wl-day li > button { display: block; width: 100%; padding: 5px 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-size: 13px; line-height: 20px; color: var(--ink); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-day.is-today li > button { white-space: normal; }
+.wl-dask { margin: 0 0 6px; padding: 2px 8px; background: var(--mark); font-size: 13px; }
+/* 이달 업무표: 업무 줄 × 날짜 칸 */
+.wl-month { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.wl-month th { font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--rule); }
+.wl-month td { height: 36px; padding: 0 4px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-month th:nth-child(1) { width: 17%; }
+.wl-month th:nth-child(2) { width: 104px; }
+.wl-month th:nth-child(3) { width: 128px; }
+.wl-month .wl-md { padding: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.wl-month .is-off { color: var(--muted); background: var(--head); }
+.wl-month .is-usual, .wl-key { background: var(--mark); }
+.wl-month .is-today { box-shadow: inset 1px 0 0 var(--ink), inset -1px 0 0 var(--ink); }
+.wl-month th.is-today { color: var(--ink); }
+.wl-month .wl-mh td { height: 40px; color: var(--muted); font-size: 13px; }
+.wl-mst .tool-btn { min-height: 28px; height: 28px; padding: 0 10px; }
+.wl-mst .link-btn { min-height: 28px; }
+.wl-key { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line); vertical-align: -2px; }
+/* 진행 건: 네 칸 */
+.wl-kan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.wl-kcol { min-width: 0; min-height: 240px; padding: 8px 10px 10px; background: var(--head); border-radius: 6px; }
+.wl-kcol h3 { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 14px; }
+.wl-kcol > ul { list-style: none; margin: 0; padding: 0; }
+.wl-kcard { margin-bottom: 8px; padding: 8px 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; cursor: grab; }
+.wl-kcard > strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.wl-kcard > .wl-acts { margin: 6px 0 0; justify-content: flex-start; }
+.wl-kcard select { min-height: 32px; }
+/* 대표용 첫 장의 눈여겨볼 일 고르기 */
+.wl-dprow { display: grid; grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.wl-dprow select { width: 100%; min-width: 0; min-height: 36px; font: inherit; }
+.wl-dpick > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+@media (max-width: 1100px) { .wl-day2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .wl-week { grid-auto-flow: row; }
+  .wl-day + .wl-day { border-left: 0; border-top: 1px solid var(--line); }
+  .wl-month .wl-md { display: none; }
+  .wl-month th:nth-child(1) { width: auto; }
+  .wl-kan { grid-template-columns: minmax(0, 1fr); }
+  .wl-kcol { min-height: 0; }
+  .wl-dprow { grid-template-columns: minmax(0, 1fr); }
+}

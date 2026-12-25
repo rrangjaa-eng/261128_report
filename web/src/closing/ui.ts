@@ -265,7 +265,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       groupTabs(cf, "credits");
       const save = cf.querySelector<HTMLElement>(":scope > .stab-body > button[type=submit]");
       if (save) cf.append(save);
-      cf.querySelectorAll<HTMLElement>(".stab-body ul.items").forEach(pageList);
+      cf.querySelectorAll<HTMLElement>(".stab-body ul.items").forEach((u) => pageList(u));
     }
     if (firstSec) { goSec(part, firstSec); firstSec = null; }
     requestAnimationFrame(showStep);

@@ -202,7 +202,6 @@ a.btn { text-decoration: none; }
 :where(input[type="date"]) { font: inherit; font-size: 14px; min-height: 32px; padding: 0 8px; border: 1px solid #7c8a86; border-radius: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
 :where(input[type="date"])::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: pointer; }
 .wl-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-.wl-issue { border-left: 3px solid var(--rule); padding-left: 10px; margin: 6px 0; }
 .wl-btns { align-items: center; }
 .wl-btns .wl-sp { flex: 1; }
 .drawer .wl-form > h2 { display: none; }

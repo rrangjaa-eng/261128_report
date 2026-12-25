@@ -44,15 +44,7 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .find { position: relative; }
 .find > input { padding-left: 36px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231c1c1e' stroke-width='1.8'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M13 13l4 4'/%3E%3C/svg%3E") no-repeat 12px 50% / 16px 16px; }
 
-/* 업무일지 두 칸(시안): 왼쪽 새로 적기, 오른쪽 오늘 적은 것 · 이어지는 일 · 지난 일지 */
-.wl-two:not(.fit-flow), .wl-two > .fit-scroll { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 0 18px; align-items: start; align-content: start; }
-.wl-two > .wl-left > .wl-h { font-size: 15px; margin: 4px 0 8px; }
-.wl-two .wl-left .wl-form > h2 { display: none; }
-.wl-two .wl-right > .wl-parts { margin: 0 0 10px; }
-.wl-two .wl-right .block { margin-top: 0; }
 .wl-back { margin: 0 0 8px; }
-@media (max-width: 1100px) { .wl-two:not(.fit-flow), .wl-two > .fit-scroll { grid-template-columns: minmax(0, 1fr); } .wl-two .wl-right { margin-top: 18px; } }
-
 
 /* 자료 수집: 끌어 놓기 칸 · 문제 있는 자료 먼저(시안) */
 .drop { text-align: center; border: 1.5px dashed #b9bec6; border-radius: 8px; padding: 16px 18px; color: var(--muted); font-size: 14px; background: #fff; margin: 0 0 12px; }
@@ -104,7 +96,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 [data-ft="proj"] .ft-tools, [data-ft="projp"] .ft-tools { display: contents; }
 [data-ft="proj"] .ft-find, [data-ft="projp"] .ft-find { order: -1; flex: 0 0 200px; }
 [data-ft="proj"] .ft-hint, [data-ft="projp"] .ft-hint { margin-left: auto; }
-.wl-left .ed-field > span, .wl-left .ed-field > .lab { font-size: 12.5px; font-weight: 400; color: var(--muted); }
 #r-o-cash td.c-big, #r-o-cash th:last-child { width: 22%; }
 .wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
 .wl-res[open] > summary::before { content: "▾"; }
@@ -148,12 +139,3 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 /* 업무일지 탭 4개(업무 보고 더함, 2026-12-02): 휴대폰은 긴 이름을 줄이고 줄바꿈 없이 */
 .wl-parts .t-short { display: none; }
 @media (max-width: 600px) { .wl-parts .t-long { display: none; } .wl-parts .t-short { display: inline; } .wl-parts a.seg-btn { white-space: nowrap; gap: 4px; } }
-/* 업무일지 「오늘」: 적은 일지(넓게) | 진행 중인 일(좁게). 사용자 2026-12-04 */
-.wl-cols.wl-today { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-@media (max-width: 1100px) { .wl-cols.wl-today { grid-template-columns: minmax(0, 1fr); } }
-.wl-today .wl-card { padding: 8px 10px; }
-.wl-today .wl-card-h > .wl-acts { margin-left: auto; }
-.wl-today .wl-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wl-today .wl-card .wl-list > li { padding: 2px 0; }
-.wl-today .wl-date.wl-dt { flex-basis: 7.6em; white-space: nowrap; }
-.wl-today .wl-off .wl-text { color: var(--muted); }
