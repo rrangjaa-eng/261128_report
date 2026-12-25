@@ -1050,12 +1050,17 @@ async function navChecks(page, log, vp) {
   });
   // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
   await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {
+    let down = true;
     const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
     await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: INBOX, log: log2 });
-    await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 502, contentType: "application/json", body: "{}" }) : r.fallback()));
+    await p2.route("**/api/worklog", (r) => (down ? r.fulfill({ status: 502, contentType: "application/json", body: "{}" }) : r.fallback()));
     const read = p2.waitForResponse("**/api/worklog-inbox");
     await p2.goto(srv.url + "/#log/write"); await read; await p2.locator("#wl-log-add").waitFor(); await p2.waitForTimeout(800);
     if (await p2.locator(".wl-ask [data-ask]").count()) problems.push("일지를 못 읽었는데 초안이 보임");
+    if (!(await p2.getByText("적어 둔 일지를 읽지 못해").count())) problems.push("초안을 안 보이는 까닭이 없음");
+    // 서버가 돌아와 저장되면(서버 것과 합쳐짐) 새로고침 없이 다시 보인다.
+    down = false; await p2.locator("#wl-log-add [name=text]").fill("E2E 직접 적은 일"); await p2.locator("#wl-log-add button").click(); await p2.waitForTimeout(800);
+    if (!(await p2.locator(".wl-ask li", { hasText: "E2E 정산 자료 회신" }).count())) problems.push("저장된 뒤에도 초안이 안 보임");
     await p2.close();
   });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {

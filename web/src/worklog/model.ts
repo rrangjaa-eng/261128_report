@@ -330,7 +330,7 @@ export function newer<T extends { updatedAt: string; putAt?: string }>(a: T, b: 
 export function mergeTodo(a: Todo, b: Todo): Todo {
   const w = newer(a, b), o = w === a ? b : a, said = (x: Todo) => (x.log === "made" ? 2 : x.log === "off" ? 1 : 0), have = new Set((w.parts ?? []).map((p) => p.entryId));
   const more = (o.parts ?? []).filter((p) => !have.has(p.entryId)), ans = w.log && w.doneAt && w.doneAt === o.doneAt && said(o) > said(w);
-  return !ans && !more.length ? w : { ...w, ...(ans ? { log: o.log, ...(o.entryId ? { entryId: o.entryId } : {}) } : {}),
+  return !ans && !more.length ? w : { ...w, ...(ans ? { log: o.log, ...(o.entryId ? { entryId: o.entryId } : {}), ...(o.bound ? { bound: o.bound } : {}) } : {}),
     ...(more.length ? { parts: [...(w.parts ?? []), ...more].sort((x, y) => (`${x.date}|${x.entryId}` < `${y.date}|${y.entryId}` ? -1 : 1)) } : {}) };
 }
 
