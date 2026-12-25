@@ -474,11 +474,18 @@ async function manualOut(page, log, vp) {
     }
     await page.locator(`#r-o-cash tr[data-x="${ids.at(-1)}"] .cs-b`).click(); await page.waitForTimeout(80);
     if ((await opened()).length) problems.push("다시 눌러도 접히지 않음");
+    // 숫자 칸을 눌러도 그 줄만 펼쳐진다(오른쪽 근거 서랍은 안 열림)
+    await page.locator('#r-o-cash tr[data-x="in"] td.tot').click(); await page.waitForTimeout(200);
+    if ((await opened()).join() !== "x-in" || await page.evaluate(() => !!document.querySelector("#proof-drawer.open"))) problems.push(`숫자 칸을 누르면 줄만 펼쳐져야 함(${await opened()})`);
     const panes = () => page.evaluate(() => ["table.csh-w", "table.csh-m"].map((q) => !!document.querySelector(`#r-o-cash ${q}`)?.offsetParent).join());
     await page.locator('#r-o-cash [data-cspan="3m"]').click(); await page.waitForTimeout(150);
     if (await panes() !== "false,true") problems.push(`「3개월」 표가 안 바뀜(${await panes()})`);
     await page.locator('#r-o-cash [data-cspan="4w"]').click(); await page.waitForTimeout(150);
     if (await panes() !== "true,false") problems.push(`「4주」 표로 안 돌아옴(${await panes()})`);
+    // 3개월을 보다가 4주 표의 줄을 찾아온 뒤 다시 그려져도 4주 표가 남는다
+    await page.locator('#r-o-cash [data-cspan="3m"]').click();
+    await page.evaluate(() => { location.hash = "#own/fw-low"; }); await page.waitForTimeout(300);
+    if (await panes() !== "true,false" || (await opened()).join() !== "x-low") problems.push(`찾아온 줄이 안 보임(${await panes()} ${await opened()})`);
   });
   await step(`자금 · ${vp.name} · 예정 출금 직접 넣기`, page, log, async (problems) => {
     await go();
@@ -493,7 +500,11 @@ async function manualOut(page, log, vp) {
     await f.locator('input[name="date"]').fill(date);
     await f.locator('input[name="label"]').fill("시험 예정 출금");
     await f.locator('input[name="amount"]').fill("1234567");
-    await f.locator('button[name="add"]').click(); await page.waitForTimeout(400);
+    await f.locator('button[name="add"]').click(); await page.waitForTimeout(150);
+    await f.locator('input[name="label"]').pressSequentially("이어 적는 글", { delay: 60 }); await page.waitForTimeout(400);   // 저장 뒤 뒤따르는 다시 그리기가 적던 글을 지우지 않는다
+    const kept = await page.evaluate(() => [document.querySelector('#own-manual input[name="label"]')?.value, document.activeElement?.getAttribute("name")].join());
+    if (kept !== "이어 적는 글,label") problems.push(`저장 뒤 적던 글·초점이 사라짐(${kept})`);
+    if (await page.evaluate(() => !document.querySelector("#r-o-cash table.csh-w")?.offsetParent)) problems.push("찾아온 뒤 다시 그리자 3개월 표로 돌아감");
     if (!(await f.isVisible())) problems.push("입력한 뒤 펼친 줄이 접힘");
     const st = await page.evaluate(() => ({ row: [...document.querySelectorAll("#own-manual tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금")),
       week: [...document.querySelectorAll("#x-out tbody tr, #x-pay tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금") && r.textContent.includes("출금") && !r.textContent.includes("예상 출금")) }));

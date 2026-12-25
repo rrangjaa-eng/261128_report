@@ -6,7 +6,7 @@ import { day, esc, md, month } from "./format";
 import { addMonthsIso, isRough, planWindow, sum, withExpected } from "./derive";
 import { CAT_HOW, expectedByCat, fourWeekChart, fridayTransfers, monthCell, pend, projection, requestCell, table, unreadNote, type ViewState } from "./docs";
 import { weekProof, weekRows, type WeekRow } from "./proofs";
-import { changeText, moved, sayOf, weekCheck, type CheckRow } from "./readiness";
+import { changeText, moved, needCount, sayOf, weekCheck, type CheckRow } from "./readiness";
 import { evBtn, row } from "./ownRow";
 import { amt, cnt, signedAmt, wonT } from "../calc/money";
 
@@ -80,27 +80,24 @@ export function cashRows(m: ReportModel, st: ViewState): CashRow[] {
     top("in", "들어올 금액", of("in4w"), inn.rest), ...inn.kids,
     top("out", "나갈 금액", of("out4w"), out.rest), ...out.kids,
     { id: "end", label: "끝 잔액", cells: pj.weeks.map((w) => bal(w.end)), total: last ? bal(last.end) : null, was: m.lastWeek?.end4w ?? null, need: low.need, held: low.held, open: "low",
-      why: [...(known && !low.need.length ? [`가장 적은 날은 ${md(pj.low.date)} ${wonT(pj.low.balance)}입니다.`] : []), ...low.why] },
+      why: low.held || !known ? [] : [...(low.need.length ? [] : [`가장 적은 날은 ${md(pj.low.date)} ${wonT(pj.low.balance)}입니다.`]), ...moved(last?.end, m.lastWeek?.end4w, "지난 보고")] },
     ...(rough ? [{ id: "exp", label: "예상까지 넣으면", cells: pj.weeks.map((w) => bal(w.endExp)), total: last ? bal(last.endExp) : null, was: null, need: [], why: ["남은 예산과 미수 입금까지 더한 추정입니다."], open: "exp" }] : []),
   ];
 }
 
 // ───────── 그리기 ─────────
 
-export interface CashOpt {
-  span?: "4w" | "3m";
-  /** 펼친 줄(panels 의 이름) */
-  open?: string | null;
-  /** 이 화면에서 넣는 값의 칸(ownPage): 최소 보유현금 · 차입금 만기 · 예정 출금 · 가정 */
-  slots?: { minCash?: string; loans?: string; manual?: string; whatIf?: string };
-}
+/** 이 화면에서 넣는 값의 칸(ownPage): 최소 보유현금 · 차입금 만기 · 예정 출금 · 가정 */
+export interface CashSlots { minCash?: string; loans?: string; manual?: string; whatIf?: string }
+/** 이보다 적으면 모자란 것(현황 확인표 cashLowText 와 같은 기준: 정하지 않았으면 0원). */
+const floorOf = (m: ReportModel): Won => m.minCash ?? 0;
 
-const caret = (label: string, x: string, open: boolean) => `<button type="button" class="cs-b" aria-expanded="${open}" aria-controls="x-${x}">${label}</button>`;
+const caret = (label: string, x: string) => `<button type="button" class="cs-b" aria-expanded="false" aria-controls="x-${x}">${label}</button>`;
 const sub = (t?: string) => (t ? `<small>${esc(t)}</small>` : "");
 
 /** 줄 아래 펼칠 내역들. 이름 → HTML. */
-function panels(m: ReportModel, st: ViewState, o: CashOpt): Record<string, string> {
-  const pj = projection(m, st), fw = m.fourWeeks, s = o.slots ?? {};
+function panels(m: ReportModel, st: ViewState, s: CashSlots): Record<string, string> {
+  const pj = projection(m, st), fw = m.fourWeeks;
   const lines = (sign: "+" | "−") => {
     const rows = pj.weeks.flatMap((w) => weekRows(m, st, w)).filter((r) => r.sign === sign), kind = sign === "+" ? "입금" : "출금", rough = rows.filter((r) => r.rough).length;
     return `<div><h3>${kind} 건별 <span class="meta">4주 ${cnt(rows.length)}건${rough ? ` · 그중 예상 ${cnt(rough)}건은 합계에 안 넣음` : ""}</span></h3>${table(["날짜", "구분", "내용", "금액(원)|n"], rows.length ? rows.map((r) =>
@@ -115,7 +112,7 @@ ${table(["거래처", "자금계획에 없는 금액|n"], ap.map((x) =>
   const pay = `<div><h3 id="r-pay-h">${day(fw.payDate)} 출금</h3>
 <p class="meta">체크를 풀면 대표 보고와 4주 잔액에서 빠집니다. 지급요청서와 대조: 요청서 없음 ${cnt(m.payouts.filter((x) => !x.request && !x.manual).length)}건, 금액 불일치 ${cnt(m.payouts.filter((x) => x.request && x.request.amount !== x.amount).length)}건.</p>
 ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.payouts.map((x) => row(m, `pay-${x.id}`,
-    `<td class="chk"><input type="checkbox" data-pay="${esc(x.id)}"${x.checked ? " checked" : ""} aria-label="${esc(x.client)} 출금"></td><td>${esc(x.client)}${x.request ? `<span class="sub">${esc(x.request.reason)}</span>` : ""}</td><td>${requestCell(m, x)}</td><td class="n">${amt(x.amount)}</td><td class="n">${evBtn(m, `pay-${x.id}`)}</td>`, 5)).concat(fridayTransfers(m).map((t) =>
+    `<td class="chk"><input type="checkbox" data-pay="${esc(x.id)}"${x.checked ? " checked" : ""}${x.dropped ? " disabled" : ""} aria-label="${esc(x.client)} 출금"></td><td>${esc(x.client)}${x.request ? `<span class="sub">${esc(x.request.reason)}</span>` : ""}${x.dropped ? `<span class="sub">주간 <a class="ref" href="#report/week">보고서에서 뺐습니다</a></span>` : ""}</td><td>${requestCell(m, x)}</td><td class="n">${amt(x.amount)}</td><td class="n">${evBtn(m, `pay-${x.id}`)}</td>`, 5)).concat(fridayTransfers(m).map((t) =>
     `<tr class="pay-transfer"><td></td><td>${esc(t.from)} → ${esc(t.to)}<span class="sub">통장 간 이체 · 합계에 안 넣음</span></td><td></td><td class="n">${amt(t.amount)}</td><td></td></tr>`)),
     `<tr id="r-pay"><td></td><th colspan="2">출금 예정 합계${unreadNote(m)}</th><td class="n">${amt(pj.payTotal)}</td><td></td></tr>`)}</div>`;
   const what = (q: { reason?: string; requester?: string }) => esc([q.reason, q.requester].filter(Boolean).join(" · "));
@@ -132,7 +129,7 @@ ${table(["요청일", "거래처 · 내용", "금액(원)|n"], m.unreadRequests.
     in: lines("+"),
     out: `<div class="cs-two">${apBox}${lines("−")}</div>${apBox ? "" : `<p class="meta" id="r-ap">장부의 미지급금은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}`,
     pay: `<div class="cs-two">${pay}<div>${unread}${req}</div></div>`,
-    low: `<div class="cs-two"><div><p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${fw.noBalance ? "모름" : wonT(pj.low.balance)}</strong>(확정분).${m.minCash && !fw.noBalance ? ` 최소 보유현금 ${wonT(m.minCash)}을 제외하면 ${pj.low.balance < m.minCash ? `<strong>${wonT(m.minCash - pj.low.balance)}</strong> 부족합니다.` : `여유 <strong>${wonT(pj.low.balance - m.minCash)}</strong>.`}` : ""}${fw.expected.length && !fw.noBalance ? ` 예상까지 반영하면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}.` : ""}</p>${s.minCash ?? `<span id="r-mincash"></span>`}${rw ? `<p id="r-runway">지금 잔액으로 <strong>${cnt(rw.months, 1)}개월</strong> 버틸 수 있습니다${rw.level === "warn" ? "(주의)" : ""}. <span class="meta">${esc(rw.basis)} (${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월까지 기준)</span></p>` : ""}</div><div>${fw.noBalance ? "" : fourWeekChart(m, pj)}</div></div>`,
+    low: `<div class="cs-two"><div><p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${fw.noBalance ? "모름" : wonT(pj.low.balance)}</strong>(확정분).${!fw.noBalance && (m.minCash || pj.low.balance < 0) ? ` ${m.minCash ? `최소 보유현금 ${wonT(m.minCash)}을 제외하면` : "잔액이"} ${pj.low.balance < floorOf(m) ? `<strong>${wonT(floorOf(m) - pj.low.balance)}</strong> 부족합니다.` : `여유 <strong>${wonT(pj.low.balance - floorOf(m))}</strong>.`}` : ""}${fw.expected.length && !fw.noBalance ? ` 예상까지 반영하면 ${day(pj.lowExp.date)} ${wonT(pj.lowExp.balance)}.` : ""}</p>${s.minCash ?? `<span id="r-mincash"></span>`}${rw ? `<p id="r-runway">지금 잔액으로 <strong>${cnt(rw.months, 1)}개월</strong> 버틸 수 있습니다${rw.level === "warn" ? "(주의)" : ""}. <span class="meta">${esc(rw.basis)} (${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월까지 기준)</span></p>` : ""}</div><div>${fw.noBalance ? "" : fourWeekChart(m, pj)}</div></div>`,
     exp: expected(m),
     card: cardWait(m),
     loans: s.loans ?? "",
@@ -154,7 +151,7 @@ function expected(m: ReportModel): string {
 ${later.length ? `<details class="more"><summary>4주 뒤 예상 ${cnt(later.length)}건 보기</summary>${table(["일자", "내용", "금액(원)|n"], later.map((e) => item(e, false)))}</details>` : ""}</div>`;
 }
 
-/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). undefined = 이 모델에 없는 정보, null = 자료 없음. */
+/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). 없으면(null·undefined) 자료 없음. */
 function cardWait(m: ReportModel): string {
   const xs = m.cardWait;
   if (!xs) return `<p class="meta" id="r-cardwait">위하고 신용카드 자료가 없어 장부에 아직 없는 카드 사용을 알 수 없습니다. 자료 수집에서 신용카드를 받으세요.</p>`;
@@ -173,21 +170,21 @@ function flows(m: ReportModel): string {
 <p class="meta">보통예금과 정기예금 사이에 옮긴 금액(예치·해지)은 입금·출금에 반영하지 않고 달 옆에 따로 적었습니다.</p></div>`;
 }
 
-/** 누르면 펼치는 줄과 그 아래 내역 줄. */
-function pair(x: string, head: string, cols: number, body: string, open: boolean, attrs = "", cls = ""): string {
-  return `<tr class="row-click${cls ? ` ${cls}` : ""}" data-x="${x}"${attrs}>${head}</tr><tr class="xr" id="x-${x}"${open ? "" : " hidden"}><td colspan="${cols}">${body}</td></tr>`;
+/** 누르면 펼치는 줄과 그 아래 내역 줄. 늘 접힌 채 그리고, 펼치기·4주 3개월 고르기는 ownPage 가 한다. 서랍을 여는 줄(tr.row-click, proof.ts)과는 다른 줄이다. */
+function pair(x: string, head: string, cols: number, body: string, attrs = "", cls = ""): string {
+  return `<tr class="csh-x${cls ? ` ${cls}` : ""}" data-x="${x}"${attrs}>${head}</tr><tr class="xr" id="x-${x}" hidden><td colspan="${cols}">${body}</td></tr>`;
 }
 
-function fourWeekTable(m: ReportModel, rows: CashRow[], p: Record<string, string>, o: CashOpt, prev: string): string {
+function fourWeekTable(m: ReportModel, rows: CashRow[], p: Record<string, string>, prev: string): string {
   const weeks = projection(m, { added: new Set() }).weeks, cols = weeks.length + 4;
-  const lowAt = (r: CashRow) => (r.id === "end" && m.minCash ? r.cells.map((c) => c !== null && c < m.minCash!) : []);
+  const lowAt = (r: CashRow) => (r.id === "end" ? r.cells.map((c) => c !== null && c < floorOf(m)) : []);
   const body = rows.map((r) => {
-    const say = sayOf(r), bad = lowAt(r), blank = !!r.under, on = o.open === r.open;
-    const name = `<td>${r.open ? caret(esc(r.label), r.open, on) : esc(r.label)}${sub(r.note)}</td>`;
+    const say = sayOf(r), bad = lowAt(r), blank = !!r.under;
+    const name = `<td>${r.open ? caret(esc(r.label), r.open) : esc(r.label)}${sub(r.note)}</td>`;
     const tds = r.cells.map((c, i) => `<td class="n${bad[i] ? " is-low" : ""}" data-l="${weeks[i] ? `${md(weeks[i]!.from)}~` : ""}">${c === null ? "모름" : blank && !c ? "" : amt(c)}</td>`).join("");
     const head = `${name}${tds}<td class="n tot">${amt(r.total, "모름")}</td><td class="n pv">${r.was === null ? (blank && r.id !== "pay" || r.id === "exp" ? "" : "기록 없음") : amt(r.was)}</td><td class="wy">${say ? `<b>${esc(say)}</b> ` : ""}${esc(r.why.join(" "))}</td>`;
     const cls = [r.under ? "kid" : "sum", say ? "nd" : ""].filter(Boolean).join(" "), at = ` data-row="${r.id}"`;
-    return r.open ? pair(r.open, head, cols, p[r.open]!, on, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
+    return r.open ? pair(r.open, head, cols, p[r.open]!, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
   }).join("");
   return `<table class="csh csh-w"><thead><tr><th>원</th>${weeks.map((w, i) => `<th class="n" id="r-fw-w${i}"><button type="button" class="lnk" data-proof="week-${i}" title="이 주의 입출금 보기">${md(w.from)}~${md(w.to)}</button></th>`).join("")}<th class="n tot">4주 합</th><th class="n">${esc(prev)}</th><th class="wy">확인할 것과 달라진 까닭</th></tr></thead><tbody>${body}</tbody></table>`;
 }
@@ -198,7 +195,7 @@ function monthTable(m: ReportModel): string {
   if (!ms.length) return `<p class="meta">자금계획을 수집하면 나옵니다.</p>`;
   const known = !m.fourWeeks.noBalance;
   const line = (id: string, label: string, f: (x: (typeof ms)[number]) => Won, cls = "sum", bal = false) =>
-    `<tr class="${cls}" data-row="${id}"><td>${label}</td>${ms.map((x) => { const v = f(x); return `<td class="n${id === "end" && known && m.minCash && v < m.minCash ? " is-low" : ""}" data-l="${month(x.month, y)}">${bal && !known ? "모름" : amt(v)}</td>`; }).join("")}</tr>`;
+    `<tr class="${cls}" data-row="${id}"><td>${label}</td>${ms.map((x) => { const v = f(x); return `<td class="n${id === "end" && known && v < floorOf(m) ? " is-low" : ""}" data-l="${month(x.month, y)}">${bal && !known ? "모름" : amt(v)}</td>`; }).join("")}</tr>`;
   return `<table class="csh csh-m"><thead><tr><th>원</th>${ms.map((x) => `<th class="n">${monthCell({ ...x, events: [] }, y)}</th>`).join("")}</tr></thead><tbody>${[
     line("open", "시작 잔액", (x) => x.end - x.in + x.out + (x.deposit ?? 0), "sum", true), line("in", "들어올 금액", (x) => x.in), line("out", "나갈 금액", (x) => x.out),
     ...(ms.some((x) => x.deposit) ? [line("dep", "정기예금에 넣는 금액", (x) => x.deposit ?? 0, "kid")] : []),
@@ -208,7 +205,7 @@ function monthTable(m: ReportModel): string {
 }
 
 /** 표 아래 한 줄씩: 이름과 요약, 누르면 내역·입력 칸. */
-function lower(m: ReportModel, rows: CashRow[], p: Record<string, string>, o: CashOpt): string {
+function lower(m: ReportModel, rows: CashRow[], p: Record<string, string>): string {
   const loans = m.loans ?? [], card = m.cardWait, exp = m.expectedAll ?? m.fourWeeks.expected;
   const xs: [string, string, string][] = [
     ["card", "카드 확정 대기", card ? (card.length ? `${cnt(card.length)}건, ${wonT(sum(card))}이 아직 장부에 없습니다.` : "없습니다.") : "신용카드 자료가 없습니다."],
@@ -218,18 +215,18 @@ function lower(m: ReportModel, rows: CashRow[], p: Record<string, string>, o: Ca
     ["flow", "매월 자금", "지난 달은 장부, 이번 달부터는 자금계획을 더한 달별 입금·출금과 월말 잔액입니다."],
     ["whatif", "가정 바꿔 보기", "입금이 늦거나 덜 들어오면 잔액이 어떻게 되는지 봅니다."],
   ];
-  return `<table class="csh csh-l"><tbody>${xs.map(([x, label, text]) => pair(x, `<td>${caret(label, x, o.open === x)}</td><td class="wy">${esc(text)}</td>`, 2, p[x]!, o.open === x)).join("")}</tbody></table>`;
+  return `<table class="csh csh-l"><tbody>${xs.map(([x, label, text]) => pair(x, `<td>${caret(label, x)}</td><td class="wy">${esc(text)}</td>`, 2, p[x]!)).join("")}</tbody></table>`;
 }
 
-export function renderCash(m: ReportModel, st: ViewState, o: CashOpt = {}): string {
-  const rows = cashRows(m, st), p = panels(m, st, o), pj = projection(m, st), span = o.span ?? "4w", c = weekCheck(m, st);
-  const need = rows.filter((r) => sayOf(r)).length;
-  const seg = ([["4w", "4주"], ["3m", "3개월"]] as const).map(([k, t]) => `<button type="button" class="seg-btn" data-cspan="${k}" aria-pressed="${k === span}">${t}</button>`).join("");
-  const pane = (k: "4w" | "3m", html: string) => `<div data-span-pane="${k}"${k === span ? "" : " hidden"}>${html}</div>`;
+export function renderCash(m: ReportModel, st: ViewState, slots: CashSlots = {}): string {
+  const rows = cashRows(m, st), p = panels(m, st, slots), pj = projection(m, st), c = weekCheck(m, st);
+  const need = needCount({ rows });
+  const seg = ([["4w", "4주"], ["3m", "3개월"]] as const).map(([k, t]) => `<button type="button" class="seg-btn" data-cspan="${k}" aria-pressed="${k === "4w"}">${t}</button>`).join("");
+  const pane = (k: "4w" | "3m", html: string) => `<div data-span-pane="${k}"${k === "4w" ? "" : " hidden"}>${html}</div>`;
   return `<section class="doc-sec cash-box" id="r-o-cash" data-fit-root><header><div class="seg cs-seg no-print" role="group" aria-label="보는 기간">${seg}</div>
 <div class="cs-t">${pane("4w", `<h2>주간 보고에 들어가는 4주 자금</h2><p>${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}</p>`)}${pane("3m", `<h2>월간 보고에 들어가는 3개월 자금</h2><p>이번 달부터 ${month(addMonthsIso(m.asOf.slice(0, 7), 3))}까지입니다.</p>`)}</div>
 <div class="cs-go no-print"><button type="button" class="btn" data-xopen="whatif">가정 바꿔 보기</button><a class="btn pri" href="#money/pay">이체 파일 만들기</a></div></header>
-${pane("4w", fourWeekTable(m, rows, p, o, c.prev))}${pane("3m", monthTable(m))}
-${lower(m, rows, p, o)}
+${pane("4w", fourWeekTable(m, rows, p, c.prev))}${pane("3m", monthTable(m))}
+${lower(m, rows, p)}
 ${pj.weeks.map((w, i) => weekProof(m, st, i, w)).join("")}</section>`;
 }

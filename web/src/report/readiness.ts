@@ -30,11 +30,11 @@ export function taxOf(c: { taxByYear: { year: number; payable: number; lawNeeds:
 const own = (ref: string) => `#own/${ref}`;
 /** 행을 누르면 갈 곳: 처리할 일이 있으면 그 화면, 없으면 그 보고서 숫자의 근거 묶음(같은 모델이라 달·기준일이 어긋나지 않는다). */
 const to = (kind: "week" | "month", basis: string, act?: string | null) => (act ? { href: own(act) } : { href: `#mgmt/${kind}`, basis });
-const heldOf = (c: ReportCheck): Hold[] => [...new Set(c.rows.flatMap((r) => r.held ?? []))];
+const heldOf = (c: { rows: Pick<CheckRow, "held">[] }): Hold[] => [...new Set(c.rows.flatMap((r) => r.held ?? []))];
 /** 노란 줄에 굵게 적는 말: 확인할 것, 자료 때문에 미룬 판단. 비면 확인할 것이 없는 줄. */
 export const sayOf = (r: Pick<CheckRow, "need" | "held">): string => [...r.need, ...(r.held ? [`판단 보류(${r.held.map((x) => x.name).join("·")} 다시 모으기)`] : [])].join(" ");
 /** 확인할 것 수 = 메뉴 배지: 확인할 것이 있는 줄 + 다시 모을 자료(한 자료 때문에 여러 줄이 보류돼도 할 일은 하나). */
-export const needCount = (c: ReportCheck): number => c.rows.filter((r) => r.need.length).length + heldOf(c).length;
+export const needCount = (c: { rows: Pick<CheckRow, "need" | "held">[] }): number => c.rows.filter((r) => r.need.length).length + heldOf(c).length;
 
 /** 줄마다 기대는 자료가 보류됐으면 까닭을 지우고 보류로 둔다. 달리 처리할 일이 없으면 자료 수집으로 보낸다. short = 4주 안 잔액이 모자란다고 이미 판단함. */
 function withHolds(rows: CheckRow[], m: ReportModel, short = false): CheckRow[] {

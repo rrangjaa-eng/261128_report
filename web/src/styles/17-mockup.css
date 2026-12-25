@@ -1,19 +1,12 @@
-/* 시안 대조 수정(2026-12-02, 사용자 승인 시안 2026-12-01): 숫자 → 오른쪽 근거 서랍, 화면마다 숫자 4개, 줄 누르면 서랍. */
+/* 시안 대조 수정(2026-12-02, 사용자 승인 시안 2026-12-01): 줄을 누르면 오른쪽 근거 서랍. */
 
 section.closing > dl.figs, section.cost > dl.figs { display: none; }
-
-/* 숫자 카드 = 단추(누르면 서랍). 모양은 예전 링크 카드와 같게. */
-.fig > .fig-b { all: unset; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; cursor: pointer; }
-.fig > .fig-b:hover { background: var(--head); }
-.fig > .fig-b:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.fig.is-proof, .fig:has(.is-proof) { background: var(--head); }
 
 /* 줄 누르기 → 서랍 */
 tr.row-click { cursor: pointer; }
 tr.row-click:hover > td { background: var(--head); }
 tr.is-proof > td { background: #eef1f4; }
 td.is-low b, td.is-low { color: var(--warn); }
-td.c-big { color: var(--muted); font-size: 13.5px; }
 
 /* 근거 서랍 안(시안: 풀이 상자 · 내역 · 쓴 자료).
    너비: 화면 절반도 좁다(사용자 2026-12-02 「여전히 좁다」 → 카드 「화면의 3분의 2」). 640~1280px. 좁은 화면은 꽉 채움. */

@@ -137,7 +137,7 @@ export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
     return {
       ...p,
       amount: has(o, "amount") ? num(o.amount, p.amount) : p.amount,
-      checked: has(o, "drop") && o.drop === true ? false : p.checked,
+      ...(o.drop === true ? { checked: false, dropped: true } : {}),
       ...(has(o, "project") ? { project: projOf(o.project) } : {}),
       ...(has(o, "what") ? { what: String(o.what ?? "") } : {}),
     };

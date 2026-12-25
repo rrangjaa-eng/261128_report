@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
 import { cashRows, renderCash } from "./cashSheet";
 import { payoutsOf, projection } from "./docs";
-import { weekCheck } from "./readiness";
+import { needCount, weekCheck } from "./readiness";
+import { wonT } from "../calc/money";
 import type { PlanFlow, ReportModel } from "./model";
 
 const st = () => ({ added: new Set<string>() });
@@ -71,6 +72,12 @@ describe("자금 4주 표의 줄(cashRows)", () => {
     expect(one.why.join(" ")).toContain("늘었습니다");
     expect(rows.find((r) => r.label === "받을곳2")!.was).toBeNull();
   });
+  it("끝 잔액 줄의 달라진 금액은 그 줄 숫자끼리 견준 것이다(가장 적은 날 차이가 아님)", () => {
+    const m = planned(); m.minCash = null;
+    const r = byId(cashRows(m, st()), "end"), d = Math.abs(r.total! - m.lastWeek!.end4w);
+    expect(d).toBeGreaterThan(0);
+    expect(r.why.filter((x) => /지난 보고보다/.test(x))).toEqual([`지난 보고보다 ${wonT(d)} ${r.total! > m.lastWeek!.end4w ? "늘었습니다" : "줄었습니다"}.`]);
+  });
   it("통장 잔액을 모르면 잔액 줄은 모름(0원으로 보이지 않는다)", () => {
     const m = planned(); m.fourWeeks.noBalance = true; m.fourWeeks.opening = 0;
     const rows = cashRows(m, st());
@@ -86,7 +93,7 @@ describe("자금 4주 표의 줄(cashRows)", () => {
 });
 
 describe("자금 화면(renderCash)", () => {
-  const html = (m = planned(), o: Parameters<typeof renderCash>[2] = {}) => renderCash(m, st(), o);
+  const html = (m = planned()) => renderCash(m, st());
   const pane = (h: string, k: "4w" | "3m") => [...h.matchAll(new RegExp(`<div data-span-pane="${k}"( hidden)?>([\\s\\S]*?)(?=<div data-span-pane|<table class="csh csh-l"|</header>)`, "g"))];
   it("다른 화면·보고서가 찾아오는 자리가 모두 있다", () => {
     const m = planned();
@@ -95,13 +102,14 @@ describe("자금 화면(renderCash)", () => {
     for (const id of ["fw-w0", "fw-w3", "fw-low", "pay-h", "pay", "req", "acct", "ap", "ap-a", "exp", "cardwait", "o-flow", "mincash", "manual", "o-whatif", `flow-${m.sixMonths[0]!.month}`, `acct-${m.accounts[0]!.id}`, `pay-${m.payouts[0]!.id}`])
       expect(h.split(`id="r-${id}"`).length - 1, id).toBe(1);
   });
-  it("줄마다 펼칠 내용이 바로 아래 있고 처음엔 접혀 있다. 고른 줄 하나만 펼친다", () => {
-    const heads = [...html(planned(), { open: "pay" }).matchAll(/<tr class="row-click[^"]*" data-x="([^"]+)"[^>]*>([\s\S]*?)<\/tr>(<tr[^>]*>)/g)];
+  it("줄마다 펼칠 내용이 바로 아래 있고 접혀 있다(펼치기는 ownPage). 서랍을 여는 줄(.row-click)과 섞이지 않는다", () => {
+    const heads = [...html().matchAll(/<tr class="csh-x[^"]*" data-x="([^"]+)"[^>]*>([\s\S]*?)<\/tr>(<tr[^>]*>)/g)];
     expect(heads.length).toBeGreaterThan(6);
     for (const [, x, cells, next] of heads) {
-      expect(next).toBe(`<tr class="xr" id="x-${x}"${x === "pay" ? "" : " hidden"}>`);
-      expect(cells).toContain(`aria-expanded="${x === "pay"}" aria-controls="x-${x}"`);
+      expect(next).toBe(`<tr class="xr" id="x-${x}" hidden>`);
+      expect(cells).toContain(`aria-expanded="false" aria-controls="x-${x}"`);
     }
+    expect(html()).not.toMatch(/row-click[^"]*" data-x/);
   });
   it("노란 줄 수와 머리의 「확인할 것」 수가 같다", () => {
     const m = planned(); m.minCash = 9_000_000_000;
@@ -109,10 +117,29 @@ describe("자금 화면(renderCash)", () => {
     expect(n).toBeGreaterThan(0);
     expect(h).toContain(`확인할 것 ${n}가지`);
   });
+  it("오래된 자료 하나로 여러 줄이 보류돼도 확인할 것은 하나로 센다(현황 needCount 와 같은 셈)", () => {
+    const m = planned(), c = weekCheck(m, st()); m.holds = [{ id: "book", name: "분개장", state: "오래됨", why: "오래됨" }] as ReportModel["holds"];
+    const n = needCount(weekCheck(m, st())) - needCount(c), rows = cashRows(m, st());
+    expect(rows.filter((r) => r.held).length).toBeGreaterThan(1);
+    expect(n).toBe(1);
+    expect(renderCash(m, st())).toContain(`확인할 것 ${needCount({ rows })}가지`);
+    expect(byId(rows, "end").why).toEqual([]);
+  });
+  it("보고서에서 「이번 보고에서 빼기」로 고친 출금은 체크 칸을 잠그고 까닭을 적는다", () => {
+    const m = planned(); m.payouts[0] = { ...m.payouts[0]!, checked: false, dropped: true };
+    const box = html(m).match(new RegExp(`<tr id="r-pay-${m.payouts[0]!.id}"[\\s\\S]*?</tr>`))![0];
+    expect(box).toMatch(/<input type="checkbox"[^>]* disabled/);
+    expect(box).toContain('보고서에서 뺐습니다');
+  });
+  it.each([[0], [null]])("최소 보유현금이 %s 이면 0원 아래 잔액을 붉게, 모자란 금액을 적는다", (v) => {
+    const m = planned(); m.minCash = v; m.fourWeeks.opening = -900_000_000;
+    const h = html(m);
+    expect(h).toContain("is-low");
+    expect(h.match(/<p id="r-fw-low">[\s\S]*?<\/p>/)![0]).toMatch(/부족합니다/);
+  });
   it("3개월은 월간 보고와 같은 달(이번 달부터)이고 끝 잔액이 다음 달 시작 잔액이다", () => {
-    const h = html(planned(), { span: "3m" });
+    const h = html();
     expect(pane(h, "4w").length).toBeGreaterThan(0);
-    expect(pane(h, "4w").every((x) => x[1] === " hidden")).toBe(true);
     const body = pane(h, "3m").map((x) => x[2]).join("");
     const cells = (id: string) => [...body.match(new RegExp(`data-row="${id}">([\\s\\S]*?)</tr>`))![1]!.matchAll(/<td class="n[^>]*>([^<]*)</g)].map((x) => x[1]);
     expect(cells("end").length).toBeGreaterThan(2);
