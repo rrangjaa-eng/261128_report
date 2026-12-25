@@ -791,33 +791,31 @@ async function navChecks(page, log, vp) {
     if (!r.open || !r.form) problems.push(`일지 팝업이 안 열림 open=${r.open} form=${r.form}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
-  // 적기 창 3탭(사용 편의성 5단계, 2026-12-17 코덱스 05): 창 안 작은 탭 「1. 한 일 · 2. 다음 할 일 · 3. 결과 확인」, 한 일 탭은 내용 칸(무엇을 했나)이 맨 앞.
-  // 다른 탭 칸은 숨고, 「다음 할 일 적기 →」로 2번 탭이 열린다. 저장 단추는 탭 밖이라 늘 보인다.
-  await step(`업무일지 · ${vp.name} · 적기 창 3탭`, page, log, async (problems) => {
+  // 적기 창(2026-12-25 다시 설계): 처음에는 한 일·날짜·결과·프로젝트만, 「보고에 쓸 내용 더 적기」를 펴면 3탭. 저장이 막히면 막힌 칸이 든 곳이 열린다.
+  await step(`업무일지 · ${vp.name} · 적기 창`, page, log, async (problems) => {
     await go("#log");
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const f = page.locator("#log-drawer-body #wl-form");
-    const r = await f.evaluate((x) => {
-      const vis = (q) => { const e = x.querySelector(q); return !!e && !!e.getClientRects().length; };
-      const first = [...x.querySelectorAll("fieldset.wl-sec:not(.wl-step) input:not([type=hidden]), fieldset.wl-sec:not(.wl-step) textarea, fieldset.wl-sec:not(.wl-step) button")][0];
-      return { tabs: [...x.querySelectorAll(".stabs [role=tab]")].map((b) => b.textContent.trim()), sel: x.querySelector(".stabs [aria-selected=true]")?.textContent.trim(),
-        text: vis("[name=text]"), next: vis("[name=nextWhat]"), res: vis("[name=result]"), save: vis("button.primary[type=submit]"), first: first?.getAttribute("name") ?? first?.textContent };
+    const look = () => f.evaluate((x) => {
+      const vis = (q) => !!x.querySelector(q)?.getClientRects().length;
+      return { tabs: [...x.querySelectorAll(".stabs [role=tab]")].map((b) => b.textContent.trim()).join("|"), sel: x.querySelector(".stabs [aria-selected=true]")?.textContent.trim(),
+        text: vis("[name=text]"), res: vis("[name=result]"), next: vis("[name=nextWhat]"), save: vis("button.primary[type=submit]"), focus: document.activeElement?.getAttribute("name") };
     });
-    if (r.tabs.join("|") !== "1. 한 일|2. 다음 할 일|3. 결과 확인") problems.push(`탭 ${r.tabs.join("|")}`);
-    if (r.sel !== "1. 한 일" || !r.text || r.next || r.res || !r.save) problems.push(`처음 보이는 것 ${JSON.stringify(r)}`);
-    if (r.first !== "text") problems.push(`한 일 탭 첫 칸 ${r.first}(무엇을 했나여야 함)`);
+    const a = await look();
+    if (!a.text || !a.res || a.next || !a.save || a.focus !== "text") problems.push(`처음 보이는 것 ${JSON.stringify(a)}`);
+    if (a.tabs !== "1. 자세히|2. 다음 할 일|3. 결과 확인") problems.push(`탭 ${a.tabs}`);
+    await f.locator("details.wl-deep > summary").click();
     await f.locator("[data-wlgo=next]").click(); await page.waitForTimeout(150);
-    const r2 = await f.evaluate((x) => ({ next: !!x.querySelector("[name=nextWhat]")?.getClientRects().length, text: !!x.querySelector("[name=text]")?.getClientRects().length, focus: document.activeElement?.getAttribute("name") }));
-    if (!r2.next || r2.text || r2.focus !== "nextWhat") problems.push(`「다음 할 일 적기」 뒤 ${JSON.stringify(r2)}`);
-    // 저장이 막히면 막힌 칸이 든 탭이 열린다: 한 일 탭에서 저장 → 결과 확인 탭의 「결과」가 빠졌다는 오류 → 3번 탭·결과 칸에 초점.
-    const tab = (t) => f.locator(".stabs [role=tab]", { hasText: t }).click();
-    await tab("3. 결과 확인"); await f.locator("[name=resultDate]").fill("2026-01-02");
-    await tab("1. 한 일"); await f.locator("[name=text]").fill("E2E 탭 오류 확인");
+    const b = await look();
+    if (!b.next || b.focus !== "nextWhat") problems.push(`「다음 할 일 적기」 뒤 ${JSON.stringify(b)}`);
+    // 접힌 칸에서 막히면 그 칸이 열리고 초점이 간다.
+    await f.locator(".stabs [role=tab]", { hasText: "1. 자세히" }).click(); await f.locator("details.wl-more > summary").first().click(); await f.locator("[name=decBy]").fill("대표이사");
+    await f.locator("[name=text]").fill("E2E 막힌 칸 확인"); await f.locator("details.wl-deep > summary").click();
     await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(200);
-    const r3 = await f.evaluate((x) => ({ sel: x.querySelector(".stabs [aria-selected=true]")?.textContent.trim(), focus: document.activeElement?.getAttribute("name") }));
-    if (r3.sel !== "3. 결과 확인" || r3.focus !== "result") problems.push(`막힌 칸 탭 ${JSON.stringify(r3)}`);
-    await f.locator("[name=resultDate]").fill(""); await tab("1. 한 일"); await f.locator("[name=text]").fill("");
+    const c = await look();
+    if (c.sel !== "1. 자세히" || c.focus !== "decBy") problems.push(`막힌 칸 ${JSON.stringify(c)} ${await f.locator("#wl-err").textContent()}`);
+    await f.locator("[name=decBy]").fill(""); await f.locator("[name=text]").fill("");
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
   // 다음 할 일 여러 개(사용자 2026-12-07): 줄을 더해 두 건 적고 저장하면 할 일 두 건이 이 일지에서 올라간다.
@@ -826,7 +824,7 @@ async function navChecks(page, log, vp) {
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const f = page.locator("#log-drawer-body #wl-form");
-    await f.locator("[name=text]").fill("E2E 증빙 요청 메일 발송");
+    await f.locator("[name=text]").fill("E2E 증빙 요청 메일 발송"); await f.locator("details.wl-deep > summary").click();
     await f.locator(".stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
     await f.locator(".wl-nrow [name=nextWhat]").first().fill("E2E 증빙 수령 확인");
     await f.locator("[data-add=next]").click();
@@ -845,9 +843,10 @@ async function navChecks(page, log, vp) {
     if (mine.length !== 2 || new Set(mine.map((x) => x.fromEntry)).size !== 1) problems.push(`올라간 할 일 ${JSON.stringify(mine.map((x) => [x.title, x.fromEntry, x.fromIdx]))}`);
     // 고치기: 첫 줄을 지우고 새 줄을 더해도 번호가 밀리지 않아 새 줄이 할 일로 올라간다(검토 지적 2026-12-07).
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
-    await go("#log"); await page.locator(`[data-edit="${mine[0]?.fromEntry}"]`).first().click(); await page.waitForTimeout(500);
+    await go("#log"); await page.locator(`[data-open="${mine[0]?.fromEntry}"]`).first().click(); await page.waitForTimeout(150); await page.locator(`[data-edit="${mine[0]?.fromEntry}"]`).first().click(); await page.waitForTimeout(500);
     const g = page.locator("#log-drawer-body #wl-form");
     if (await g.locator(".wl-nrow").count() !== 2) problems.push(`고치기 창 줄 ${await g.locator(".wl-nrow").count()}개`);
+    if (!(await g.locator("details.wl-deep").evaluate((d) => d.open))) await g.locator("details.wl-deep > summary").click();
     await g.locator(".stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
     await g.locator(".wl-nrow").first().locator("[data-nxdel]").click();
     await g.locator("[data-add=next]").click();
@@ -871,41 +870,48 @@ async function navChecks(page, log, vp) {
     if (mine2.join(",") !== "E2E 대표 결재 올리기#1,E2E 세무사에 전달#2,E2E 증빙 수령 확인#0") problems.push(`고친 뒤 할 일 ${mine2}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
-  // 일지 「완료 처리」(사용자 2026-12-07 「완료 처리 단추를 뜨게 해서 결과 확인을 기재하게 하라고」): 결과도 다음 할 일도 없는 일지에도 단추가 뜨고,
-  // 누르면 결과 확인(필수)을 적는 창이 열린다. 결과 없이 저장하면 막고, 적으면 결과·확인한 날이 저장된다. 「이 일은 오늘 끝났음」 단추는 없다.
-  await step(`업무일지 · ${vp.name} · 일지 완료 처리`, page, log, async (problems) => {
-    await go("#log");
-    await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
-    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
-    let f = page.locator("#log-drawer-body #wl-form");
-    if (await f.locator("[data-donenow]").count()) problems.push("「이 일은 오늘 끝났음」 단추가 남아 있음");
-    await f.locator("[name=text]").fill("E2E 결과 없이 적은 일");
-    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(500);
-    const postN = log.worklogPosts.length;
-    const id = (() => { const b = log.worklogPosts.at(-1) ?? ""; const j = b ? JSON.parse(b) : {}; return (j.data?.entries ?? j.entries ?? []).find((x) => x.text === "E2E 결과 없이 적은 일")?.id; })();
-    if (!id) { problems.push("첫 저장이 안 됨"); return; }
+  // 한 줄만 적어도 끝(사용자 2026-12-25): 한 줄 적기 → 줄을 펼쳐 결과·이름표 → 할 일은 「끝남」 한 번 → 일지에 넣을지 고르기 → 진행 건 옮기기. 한 주·이달에도 같은 기록이 나온다.
+  await step(`업무일지 · ${vp.name} · 한 줄 적기·끝내기·옮기기`, page, log, async (problems) => {
+    const last = () => { const b = log.worklogPosts.at(-1) ?? "{}", j = JSON.parse(b); return j.data ?? j; };
     await go("#log/write"); await page.waitForTimeout(300);
-    const btn = page.locator(`[data-efin="${id}"]`);
-    if (!(await btn.count())) { problems.push("결과 없는 일지에 「완료 처리」 단추가 없음"); return; }
-    await btn.first().click(); await page.waitForTimeout(500);
-    f = page.locator("#log-drawer-body #wl-form");
-    const r = await f.evaluate((x) => ({ h: x.querySelector("h2")?.textContent, open: x.querySelector(".wl-res")?.open, must: x.querySelector(".wl-res")?.hasAttribute("data-must"), focus: document.activeElement?.getAttribute("name") }));
-    if (r.h !== "일지 완료 처리" || !r.open || !r.must || r.focus !== "result") problems.push(`누른 뒤 ${JSON.stringify(r)}`);
-    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(300);
-    const err = await f.locator("#wl-err").textContent();
-    if (log.worklogPosts.length !== postN || !err?.includes("결과")) problems.push(`결과 없이 저장됨 또는 안내 없음: ${err}`);
-    await f.locator("[name=result]").fill("E2E 완료 결과");
-    await f.locator("[name=resultBy]").fill("본인");
-    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(300);
-    const keep = page.locator("dialog[open] [data-k=정기]");
-    if (await keep.count()) { await keep.click(); await page.waitForTimeout(500); }
-    const body = log.worklogPosts.slice(postN).pop() ?? "";
-    const es = body ? (JSON.parse(body).data?.entries ?? JSON.parse(body).entries ?? []) : [];
-    const e = es.find((x) => x.id === id);
-    if (!e?.detail?.result || e.detail.resultDate !== e.date || es.filter((x) => x.text === "E2E 결과 없이 적은 일").length !== 1) problems.push(`저장된 결과 ${JSON.stringify(e?.detail ?? null)}`);
-    await page.waitForTimeout(200);
-    if (await page.locator(`[data-efin="${id}"]`).count()) problems.push("완료 처리 뒤에도 단추가 남음");
-    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    const add = page.locator("#wl-log-add [name=text]");
+    await add.fill("E2E 부가세 신고 자료 확인"); await add.press("Enter"); await page.waitForTimeout(500);
+    const mine = () => last().entries?.filter((x) => x.text === "E2E 부가세 신고 자료 확인") ?? [];
+    if (mine().length !== 1) { problems.push(`한 줄 저장 ${mine().length}건`); return; }
+    const id = mine()[0].id;
+    const after = await page.evaluate(() => ({ v: document.querySelector("#wl-log-add input")?.value, on: document.activeElement?.closest("#wl-log-add") !== null }));
+    if (after.v !== "" || !after.on) problems.push(`적은 뒤 칸 ${JSON.stringify(after)}(비고 초점이 남아야 함)`);
+    await page.locator(`[data-open="${id}"]`).first().click(); await page.waitForTimeout(200);
+    await page.locator("#wl-line-form [name=result]").fill("E2E 결과");
+    await page.locator("#wl-line-form [data-ltrig]").first().click(); await page.waitForTimeout(500);   // 이름표를 눌러도 적던 결과가 남는다
+    if (mine()[0]?.detail?.result !== "E2E 결과") problems.push(`이름표와 함께 저장된 결과 ${JSON.stringify(mine()[0]?.detail)}`);
+    await page.locator("#wl-line-form button.primary").click(); await page.waitForTimeout(400);
+    if (await page.locator("#wl-line-form").count()) problems.push("저장 뒤에도 줄이 펼쳐져 있음");
+    const todo = page.locator("#wl-todo-add [name=title]");
+    await todo.fill("E2E 회신 받을 일"); await todo.press("Enter"); await page.waitForTimeout(500);
+    const t = last().todos?.find((x) => x.title === "E2E 회신 받을 일");
+    if (!t) { problems.push("할 일 한 줄이 저장 안 됨"); return; }
+    const n0 = last().entries.length;
+    await page.locator(`[data-done="${t.id}"]`).first().click(); await page.waitForTimeout(500);
+    if (!last().todos.find((x) => x.id === t.id)?.doneOn || last().entries.length !== n0) problems.push("「끝남」 한 번에 끝나지 않거나 일지가 저절로 생김");
+    const ask = page.locator(`.wl-ask > li`, { hasText: "E2E 회신 받을 일" });
+    if (!(await ask.count())) { problems.push("끝낸 할 일이 「확인할 줄」에 없음"); return; }
+    await ask.locator("[data-ask=ok]").click(); await page.waitForTimeout(500);
+    if (last().entries.filter((x) => x.text.includes("E2E 회신 받을 일")).length !== 1) problems.push("「넣기」 뒤 일지가 한 건이 아님");
+    if (await ask.count()) problems.push("넣은 줄이 「확인할 줄」에 남음");
+    await go("#log/week"); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-week").textContent())?.includes("E2E 부가세 신고 자료 확인")) problems.push("한 주에 오늘 기록이 없음");
+    await go("#log/month"); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-month, .block .meta").count())) problems.push("이달 업무표가 비어 있음");
+    await go("#log/board"); await page.waitForTimeout(300);
+    if (await page.locator(".wl-kcol").count() !== 4) problems.push("진행 건 칸이 넷이 아님");
+    const sel = page.locator("select[data-move]").first();
+    if (await sel.count()) {
+      const key = await sel.getAttribute("data-move");
+      await sel.selectOption("회신 기다림"); await page.waitForTimeout(200);
+      await page.locator("dialog[open] [name=who]").fill("E2E 팀"); await page.locator("dialog[open] button[value=ok]").click(); await page.waitForTimeout(500);
+      if (!(await page.locator(`[data-stage="회신 기다림"] [data-card="${key}"]`).textContent().catch(() => ""))?.includes("E2E 팀")) problems.push("옮긴 카드가 「회신 기다림」에 없음");
+    } else problems.push("진행 건 카드가 하나도 없음");
   });
   // 제안서 2차 6-2 3·5번(2026-12-11): Esc 로 닫은 새 기록은 다시 열면 적던 그대로. 할 일 「고치기」로 제목·기한(다음 주 칩)을 바꾼다.
   await step(`업무일지 · ${vp.name} · Esc 보관·할 일 고치기`, page, log, async (problems) => {
@@ -913,7 +919,7 @@ async function navChecks(page, log, vp) {
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     await page.locator("#log-drawer-body #wl-form [name=text]").fill("E2E 적다 만 글");
-    await page.locator("#log-drawer-body .stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
+    await page.locator("#log-drawer-body details.wl-deep > summary").click(); await page.locator("#log-drawer-body .stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
     await page.locator("#log-drawer-body [data-duechip=none]").first().click();
     await page.keyboard.press("Escape"); await page.waitForTimeout(200);
     await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
@@ -939,21 +945,35 @@ async function navChecks(page, log, vp) {
       if (!want) problems.push("「다음 주」를 눌러도 날짜가 비어 있음");
     }
     const before = log.worklogPosts.length;
-    await dlg.locator("button[value=ok]").click(); await page.waitForTimeout(500);
+    await dlg.locator("button.primary[value=ok]").click(); await page.waitForTimeout(500);
     const body = log.worklogPosts.slice(before).pop() ?? "";
     const t = (body ? JSON.parse(body).data?.todos ?? JSON.parse(body).todos ?? [] : []).find((x) => x.id === id);
     if (t?.title !== "E2E 고친 할 일" || (want !== null && t?.due !== want)) problems.push(`고친 할 일 ${JSON.stringify(t)} (기한 ${want})`);
   });
-  // 오늘 작성분에서 하루 흐름(사용자 2026-12-08): 왼쪽 칸 작은 탭 「작성한 일지 | 하루 흐름」, 하루 흐름은 오늘 날짜 문서.
+  // 오늘 작성분에서 하루 흐름(사용자 2026-12-08): 오른쪽 칸 작은 탭 「오늘 일지 | 사이트에서 한 일 | 하루 흐름」, 하루 흐름은 오늘 날짜 문서.
   await step(`업무일지 · ${vp.name} · 오늘 하루 흐름 탭`, page, log, async (problems) => {
     await go("#log/write"); await page.waitForTimeout(300);
     const t = page.locator("[data-tview=flow]");
     if (!(await t.count())) { problems.push("「하루 흐름」 탭 없음"); return; }
     await t.click(); await page.waitForTimeout(300);
-    const r = await page.evaluate(() => ({ doc: !!document.querySelector(".wl-today-flow"), title: document.querySelector(".wl-today-flow")?.textContent?.includes("일일 업무 흐름"), right: !!document.querySelector(".wl-today > div:nth-child(2)")?.textContent?.trim() }));
+    const r = await page.evaluate(() => ({ doc: !!document.querySelector(".wl-today-flow"), title: document.querySelector(".wl-today-flow")?.textContent?.includes("일일 업무 흐름"), right: !!document.querySelector(".wl-day2 #wl-todo-add") }));
     if (!r.doc || !r.title || !r.right) problems.push(`하루 흐름 탭 ${JSON.stringify(r)}`);
     await page.locator("[data-tview=list]").click(); await page.waitForTimeout(200);
     if (await page.locator(".wl-today-flow").count()) problems.push("작성한 일지 탭으로 돌아가지 않음");
+  });
+  // 자동 초안(사용자 2026-12-25): 확인하면 일지 한 건, 안 씀은 표시로 남음.
+  await step(`업무일지 · ${vp.name} · 확인할 줄(자동 초안)`, page, log, async (problems) => {
+    await go("#log/write"); await page.waitForTimeout(300);
+    const n = await page.locator("[data-ask=ok]").count();
+    if (!n) { problems.push("전표를 입력한 날의 초안이 없음"); return; }
+    await page.locator(".wl-ask details.wl-vlist > summary").first().click(); await page.waitForTimeout(200);
+    if (!(await page.locator(".wl-ask details.wl-vlist[open] tbody tr").count())) problems.push("초안 근거 목록이 비어 있음");
+    const before = log.worklogPosts.length;
+    await page.locator(".wl-ask > li:has(details.wl-vlist) [data-ask=ok]").first().click(); await page.waitForTimeout(500);
+    const body = log.worklogPosts.slice(before).pop() ?? "{}", d = JSON.parse(body).data ?? JSON.parse(body);
+    const e = (d.entries ?? []).filter((x) => x.drafts?.length);
+    if (e.length !== 1 || !/^(장부 전표|지급요청)/.test(e[0].text) || e[0].qty.length) problems.push(`확인한 일지 ${JSON.stringify(e)}`);
+    if ((await page.locator("[data-ask=ok]").count()) !== n - 1) problems.push("확인한 초안이 목록에 남음");
   });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today");

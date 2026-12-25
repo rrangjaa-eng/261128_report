@@ -27,7 +27,7 @@ export function occurrence(r: Routine, today: string): string {
 export const routineIdOf = (t: { fromRoutine?: string }): string | null => (t.fromRoutine ? t.fromRoutine.split("|")[0]! : null);
 /** 정기 업무 회차 열쇠 「틀 id|회차 날」과 그 회차 날. */
 export const routineKey = (id: string, d: string) => `${id}|${d}`;
-const routineDayOf = (t: { fromRoutine?: string }) => (t.fromRoutine ? t.fromRoutine.slice(t.fromRoutine.indexOf("|") + 1) : "");
+export const routineDayOf = (t: { fromRoutine?: string }) => (t.fromRoutine ? t.fromRoutine.slice(t.fromRoutine.indexOf("|") + 1) : "");
 /** 자료 받을 곳이 있는 반복 업무 틀(없거나 받을 곳이 비었으면 undefined). */
 export const sourceRoutineOf = (wl: Worklog, t: { fromRoutine?: string }): Routine | undefined => {
   const id = routineIdOf(t), r = id ? (wl.routines ?? []).find((x) => x.id === id) : undefined;
@@ -259,12 +259,6 @@ export function wrapUp(wl: Worklog, weekStart: string, today: string) {
   const noResult = p.progressed.filter((u: Unit) => u.kind !== "정기");
   const overdue = wl.todos.filter((t) => !t.deleted && !t.doneOn && t.due && t.due < today);
   return { empty, noResult, overdue };
-}
-
-/** 정기 일지에 결과·성과 유형을 적었을 때 「구분을 바꿀까요?」를 물을지. 반복 업무에서 온 할 일을 끝낼 때는 묻지 않는다(정기가 맞음, 제안서 2차 6-2 1번). */
-export function askKindChange(wl: Worklog, e: { kind?: string; caseId?: string | null; detail?: { result?: string; impact?: unknown } }, todoId: string): boolean {
-  if (e.kind !== "정기" || e.caseId || !(e.detail?.result?.trim() || e.detail?.impact)) return false;
-  return !wl.todos.find((t) => t.id === todoId)?.fromRoutine;
 }
 
 /** 「무엇을 했나」 자동 완성 후보(제안서 2차 6-2 6번): 최근 일지 문구(새것부터, 겹침 없이 limit 개) + 반복 업무 이름. */

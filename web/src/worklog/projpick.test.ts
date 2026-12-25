@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findProjects, recentProjects } from "./projpick";
+import { findProjects, projectValue, recentProjects } from "./projpick";
 
 const ps = [
   { id: "26120", name: "가나 행사", client: "다라상사", team: "기획1팀" },
@@ -41,5 +41,8 @@ describe("최근 쓴 프로젝트", () => {
     ];
     expect(recentProjects(entries, ps, 5).map((p) => p.id)).toEqual(["26120", "26111", "99999"]);
     expect(recentProjects(entries, ps, 1).map((p) => p.id)).toEqual(["26120"]);
+  });
+  it("찾는 글자만 치고 고르지 않으면 전 프로젝트를 지키고, 칸을 비워야 지운다", () => {
+    expect([projectValue("", "없는 이름", "26001"), projectValue("", " ", "26001"), projectValue("26002", "26002 행사", "26001")]).toEqual(["26001", "", "26002"]);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
-import { bindCandidates, completeTodo, completeTodoWith, dupOf, mergeDone, reopenTodo } from "./todos";
+import { bindCandidates, completeTodoWith, dupOf, mergeDone, reopenTodo } from "./todos";
+import { doneAndLogged } from "./testkit";
 import { aggregate } from "./aggregate";
 import { dayFlow } from "./flow";
 
@@ -31,7 +32,7 @@ describe("한 일은 한 번만", () => {
     expect(live(reopenTodo(w, "t1", "2099-01-06T05:00:00Z"))).toEqual(["a", "b"]);
   });
   it("이미 생긴 중복은 하나로 합친다(완료로 생긴 일지만 지움, 결과는 옮김)", () => {
-    const w0 = completeTodo(base, "t1", { date: "2099-01-06", area: "자금·지급", result: "확인 끝", now: "2099-01-06T04:00:00Z", entryId: "g" });
+    const w0 = doneAndLogged(base, "t1", { date: "2099-01-06", area: "자금·지급", result: "확인 끝", now: "2099-01-06T04:00:00Z", entryId: "g" });
     expect(dupOf(w0, w0.todos[0]!).map((e) => e.id)).toEqual(["b"]);
     expect(aggregate(w0, "week", "2099-01-05", "2099-01-11").entries.length).toBe(3);
     const w = mergeDone(w0, "t1", "b", "2099-01-06T05:00:00Z");
@@ -41,7 +42,7 @@ describe("한 일은 한 번만", () => {
     expect(aggregate(w, "week", "2099-01-05", "2099-01-11").entries.length).toBe(2);
   });
   it("완료한 뒤 같은 날 따로 적어도 중복으로 알리고, 다른 날 일은 알리지 않는다", () => {
-    const w0 = completeTodo({ ...base, entries: [base.entries[0]!] }, "t1", { date: "2099-01-06", area: "자금·지급", now: "2099-01-06T02:00:00Z", entryId: "g" });
+    const w0 = doneAndLogged({ ...base, entries: [base.entries[0]!] }, "t1", { date: "2099-01-06", area: "자금·지급", now: "2099-01-06T02:00:00Z", entryId: "g" });
     const w = { ...w0, entries: [...w0.entries, base.entries[1]!] };
     expect(dupOf(w, w.todos[0]!).map((e) => e.id)).toEqual(["b"]);
     const w2 = { ...w0, entries: [...w0.entries, { ...base.entries[1]!, date: "2099-01-07" }] };

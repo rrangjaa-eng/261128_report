@@ -50,16 +50,15 @@ export function bookOf(f: AccountsFile): AccountBook {
   return { byCode, rows, noCode: 0 };
 }
 
-/** 두 판을 합친다(id 별로 나중에 고친 것). 기본 계좌가 한 거래처에 둘이 되면 나중에 고친 것만 남긴다. */
-export function mergeAccounts(theirs: AccountsFile, mine: AccountsFile): AccountsFile {
-  const m = new Map(theirs.accounts.map((a) => [a.id, a]));
-  for (const a of mine.accounts) { const b = m.get(a.id); if (!b || a.updatedAt >= b.updatedAt) m.set(a.id, a); }
-  const all = [...m.values()];
-  const lastMain = new Map<string, SavedAccount>();
-  for (const a of all) if (a.main && !a.deleted) { const k = tradeKey(a.code), p = lastMain.get(k); if (!p || a.updatedAt > p.updatedAt) lastMain.set(k, a); }
-  return { version: 1, accounts: all.map((a) => (a.main && lastMain.get(tradeKey(a.code)) !== a ? { ...a, main: false } : a)) };
+/** 고칠 계좌. 그 사이 다른 기기에서 지웠으면 고치지 않고 알린다(지운 계좌를 되살리거나, 안 고쳐졌는데 저장했다고 하지 않게). */
+function target(f: AccountsFile, id: string): SavedAccount {
+  const a = f.accounts.find((x) => x.id === id && !x.deleted);
+  if (!a) throw new AccountChanged("이미 지워진 계좌입니다. 저장된 계좌 목록을 확인해 주세요.");
+  return a;
 }
 
+/** 고치려는 계좌가 그 사이 바뀌었거나 지워짐: 다시 눌러도 되지 않고, 최신 목록을 보고 고쳐야 한다. */
+export class AccountChanged extends Error {}
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 
 export interface AccountInput { code: string; name: string; bank: string; number: string; holder: string; main?: boolean }
@@ -75,21 +74,25 @@ export function addAccount(f: AccountsFile, a: AccountInput, now: string): { fil
   return { file: { version: 1, accounts: [...rest, acc] }, id };
 }
 
-/** 계좌 고치기. number 가 빈칸이면 계좌번호는 그대로 둔다(화면에 원문을 다시 보이지 않으려고). */
-export function editAccount(f: AccountsFile, id: string, p: Partial<Pick<SavedAccount, "bank" | "number" | "holder">>, now: string): AccountsFile {
+/** 계좌 고치기. was = 고치기 칸을 열었을 때 보인 계좌: 그때와 달라진 칸만 최신 판에 적용한다.
+ *  number 가 빈칸이면 계좌번호는 그대로 둔다(화면에 원문을 다시 보이지 않으려고).
+ *  은행과 계좌번호는 한 짝이다 — 그 사이 다른 기기가 바꿨으면 섞지 않고 알린다(옛 은행에 새 번호가 붙으면 잘못 보낸다). */
+export function editAccount(f: AccountsFile, was: SavedAccount, p: Partial<Pick<SavedAccount, "bank" | "number" | "holder">>, now: string): AccountsFile {
+  const cur = target(f, was.id);
+  const bank = p.bank !== undefined && p.bank.trim() !== was.bank ? p.bank.trim() : undefined;
+  const number = p.number && digits(p.number) ? digits(p.number) : undefined;
+  const holder = p.holder !== undefined && p.holder.trim() !== was.holder ? p.holder.trim() : undefined;
+  if ((bank !== undefined || number) && (cur.bank !== was.bank || cur.number !== was.number)) throw new AccountChanged("다른 기기에서 바뀐 계좌입니다. 칸을 닫고 바뀐 내용을 확인한 뒤 고쳐 주세요.");
   return { version: 1, accounts: f.accounts.map((a) => {
-    if (a.id !== id) return a;
-    const next = { ...a, ...(p.bank !== undefined ? { bank: p.bank.trim() } : {}), ...(p.holder !== undefined ? { holder: p.holder.trim() } : {}),
-      ...(p.number && digits(p.number) ? { number: digits(p.number) } : {}), updatedAt: now };
+    if (a !== cur) return a;
+    const next = { ...a, ...(bank !== undefined ? { bank } : {}), ...(holder !== undefined ? { holder } : {}), ...(number ? { number } : {}), updatedAt: now };
     return next.bank !== a.bank || next.number !== a.number ? { ...next, changedAt: now } : next;
   }) };
 }
 
 /** 기본 계좌 바꾸기. */
 export function setMain(f: AccountsFile, id: string, now: string): AccountsFile {
-  const t = f.accounts.find((a) => a.id === id);
-  if (!t) return f;
-  const k = tradeKey(t.code);
+  const k = tradeKey(target(f, id).code);
   return { version: 1, accounts: f.accounts.map((a) => (a.id === id ? { ...a, main: true, updatedAt: now } : a.main && tradeKey(a.code) === k ? { ...a, main: false, updatedAt: now } : a)) };
 }
 

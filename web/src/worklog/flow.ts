@@ -2,6 +2,7 @@
 // 시각이 남는 기록만 시간순으로: 장부 전표 입력(분개장 입력 일시, 한 시간 단위로 묶음) · 할 일 등록·완료(누른 시각) ·
 // 일지(적은 시각) · 사이트 기록(이체 파일·대표 보고 인쇄 등). 누르지 않은 일(통화·회의·확인만 한 것)은 잡히지 않는다.
 import { evDismissed, forReport, type Entry, type LedgerEdit, type Worklog } from "./model";
+import { onlyVoucherDraft } from "./drafts";
 import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
 import { docNo, esc } from "../report/format";
 import { seoulClock } from "../calc/util";
@@ -13,7 +14,7 @@ import { amt, cnt } from "../calc/money";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
-export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string }   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
+export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string; entry?: string }   // entry = 일지 id   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
 /** ISO 시각 → 서울 [YYYY-MM-DD, HH:MM](calc/util seoulClock 에서 자름). */
 export function seoul(iso: string): [string, string] {
   const c = seoulClock(iso);
@@ -21,7 +22,9 @@ export function seoul(iso: string): [string, string] {
 }
 
 export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
-  const wl = forReport(wl0);
+  const wl1 = forReport(wl0);
+  // 전표 초안을 그대로 확인한 일지는 아래 전표 입력 줄과 같은 일이라 또 적지 않는다(장부를 못 읽었으면 일지로 보인다).
+  const wl = lg && wl1.entries.some(onlyVoucherDraft) ? { ...wl1, entries: wl1.entries.filter((e) => !onlyVoucherDraft(e)) } : wl1;
   // 이어진 일지는 원래 건을 먼저 적는다. 이 일지로 끝낸 할 일은 따로 줄을 만들지 않고 이 일지 아래에(사용자 2026-12-01).
   let index: ReturnType<typeof threadIndex> | undefined;
   const segsOf = (e: Entry) => { const r = rootOfThread(wl, e, index ??= threadIndex(wl)); return [...(r ? [rootSeg(r)] : []), ...entryDetailSegs(e).map((g) => g.replace(/^다음 조치:/, "다음 할 일:")),
@@ -65,7 +68,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     if (!c || c[0] !== day) continue;
     const part = entryIds.has(e.id), fin = doneBy(wl, e.id).length > 0;
     const sub = segsOf(e);
-    items.push({ time: c[1], kind: part ? "일부 처리" : fin ? "할 일 완료" : "일지", text: e.text + (e.date !== day ? ` (${e.date} 일)` : ""), ...(sub.length ? { sub } : {}) });
+    items.push({ time: c[1], kind: part ? "일부 처리" : fin ? "할 일 완료" : "일지", text: e.text + (e.date !== day ? ` (${e.date} 일)` : ""), ...(sub.length ? { sub } : {}), entry: e.id });
   }
   // 「처리」 = 사이트에서 한 일 자동 기록. 「안 씀」은 빼고(따로 지우기 단추 없음, 사용자 2026-12-08).
   for (const ev of wl.events ?? []) { const c = at(ev.at); if (c && c[0] === day && !evDismissed(wl, ev.id)) items.push({ time: c[1], kind: "처리", text: ev.label, ev: ev.id }); }
@@ -84,7 +87,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
 // 업무 보고와 같은 결재 양식: 결재란 · 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 흑백.
 
 /** 시간 줄 아래 펼쳐 보는 전표별 목록. 화면에서만(인쇄는 시간 요약만, 사용자 2026-12-01 선택). */
-function voucherList(xs: FlowVoucher[]): string {
+export function voucherList(xs: FlowVoucher[]): string {
   const day = (k: string) => `${+k.slice(4, 6)}. ${+k.slice(6, 8)}.`;
   const rows = xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${day(v.key)} ${+v.key.slice(9)}번</td><td>${esc(v.fact?.account || "—")}</td><td>${esc(v.fact?.trade || "—")}</td><td class="n">${v.fact ? amt(v.fact.amount) : "—"}</td></tr>`);
   return `<details class="wl-vlist no-print"><summary>전표 ${cnt(xs.length)}건 보기</summary>${grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 분개장 원문 값 그대로.</p></details>`;

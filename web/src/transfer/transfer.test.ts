@@ -8,7 +8,7 @@ import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
 import { textSheetXlsx, crc32 } from "./xlsx";
 import { addLog, logItems, readLog, repeats } from "./history";
-import { addAccount, bookOf, editAccount, emptyAccounts, importBook, live, mergeAccounts, removeAccount, setMain } from "./book";
+import { addAccount, bookOf, editAccount, emptyAccounts, importBook, live, removeAccount, setMain } from "./book";
 import { memoryBackend } from "../localstore";
 import { readWorkbook } from "../upload/xlsx";
 
@@ -198,22 +198,17 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
     let f = addAccount(emptyAccounts(), { code: "300", name: "가상새곳", bank: "신한", number: "110-1-2", holder: "가상새곳" }, T).file;
     expect(live(f)[0]).toMatchObject({ number: "11012", main: true });
     const id = live(f)[0]!.id;
-    f = editAccount(f, id, { holder: "가상새", number: "" }, T2);
+    f = editAccount(f, live(f)[0]!, { holder: "가상새", number: "" }, T2);
     expect(live(f)[0]).toMatchObject({ number: "11012", holder: "가상새" });
     const two = addAccount(f, { code: "300", name: "가상새곳", bank: "국민", number: "9", holder: "다른" }, T2);
     f = removeAccount(two.file, id, T2);
     expect(live(f).map((a) => [a.holder, a.main])).toEqual([["다른", true]]);
     expect(f.accounts.find((a) => a.id === id)!.deleted).toBe(true);
   });
-  it("두 기기에서 고친 것 합치기: id 별 나중 것, 지운 것은 되살아나지 않음, 기본은 하나만", () => {
-    const f = base();
-    const [kim, lee] = live(f).filter((a) => a.code === "104");
-    const a = removeAccount(f, live(f).find((x) => x.code === "102")!.id, T2);
-    const b = setMain(f, lee!.id, "2026-12-01T02:00:00.000Z");
-    const m = mergeAccounts(a, b);
-    expect(live(m).some((x) => x.code === "102")).toBe(false);
-    expect(live(m).filter((x) => x.code === "104" && x.main).map((x) => x.id)).toEqual([lee!.id]);
-    expect(kim).toBeTruthy();
+  it("지운 계좌는 고치거나 기본으로 정하지 못한다", () => {
+    const f = base(), id = live(f)[0]!.id, gone = removeAccount(f, id, T2);
+    expect(() => editAccount(gone, live(f)[0]!, { holder: "x" }, T2)).toThrow(/지워진 계좌/);
+    expect(() => setMain(gone, id, T2)).toThrow(/지워진 계좌/);
   });
 });
 

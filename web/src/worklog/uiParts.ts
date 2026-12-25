@@ -1,13 +1,18 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
 import { esc } from "../report/format";
+import { dutySummary } from "./duty";
 import { seoulHm } from "../calc/util";
-import { AREAS, EVIDENCE_KEYS, WORK_KIND_SHORT, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
-import { aggregate, confirmedText, md, periodOf, stateAt, units, type Unit } from "./aggregate";
-import { doneBy, threads, type Thread } from "./thread";
+import { AREAS, EVIDENCE_KEYS, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
+import { aggregate, confirmedText, md, periodOf, units } from "./aggregate";
+import { yearWorks, type Work } from "./draft";
+import { doneBy, type Thread } from "./thread";
 import { tidyList } from "./tidy";
-import { todoList } from "./todos";
-import { checkVoucher, getLedger } from "./ledger";
-import { routineLabel, wrapUp } from "./measures";
+import { liveParts, todoList } from "./todos";
+import { checkVoucher, getLedger, type Ledger } from "./ledger";
+import type { Draft } from "./drafts";
+import { voucherList } from "./flow";
+import { grid } from "../report/docs";
+import { routineLabel, sourceRoutineOf, waitsForSource, wrapUp } from "./measures";
 import { nextBizDay, prevBizDay } from "../calc/bizday";
 import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
@@ -81,14 +86,14 @@ export const evRow = (x?: Evidence) => { const k = x?.mail ? "메일" : x?.key?.
 export const mRow = (x?: Metric) => `<div class="wl-line"><input name="mn" placeholder="지표(예: 마감 소요)" value="${esc(x?.name ?? "")}" aria-label="지표 이름"><input name="mb" type="number" step="any" placeholder="전" value="${x?.before ?? ""}" aria-label="전"><input name="ma" type="number" step="any" placeholder="후(또는 값)" value="${x?.after ?? x?.value ?? ""}" aria-label="후"><input name="mu" placeholder="단위(일)" value="${esc(x?.unit ?? "")}" aria-label="지표 단위"></div>`;
 
 /** 업무일지 탭 옆 작은 숫자(2026-12-02 사용자 「상단 큰 카드를 없애」): 위 숫자 3칸 대신.
- *  기록 = 이번 주 기록 수, 할 일 = 기한 지난 할 일(빨강), 업무 보고 = 이번 달 주요 성과(결과까지 확인된 요청·이슈·개선). */
+ *  기록 = 이번 주 기록 수, 할 일 = 기한 지난 할 일(빨강), 업무 보고 = 이번 달 처리한 업무 기록 수. */
 export function tabCounts(wl: Worklog, today: () => string): Partial<Record<string, { n: number; label?: string; bad?: boolean; title: string }>> {
   const t = today(), w = periodOf("week", t), m = periodOf("month", t);
   const weekE = aggregate(wl, "week", w.start, w.end).entries, weekN = weekE.length;
-  const monthA = aggregate(wl, "month", m.start, m.end).achievements.length;
+  const monthA = aggregate(wl, "month", m.start, m.end).entries.length;
   const over = todoList(wl, t).overdue.length;
   const dayN = weekE.filter((e) => e.date === t).length;   // 이번 주와 같은 목록에서 세어 오늘이 이번 주보다 커지지 않게
-  return { write: { n: weekN, label: `${dayN} · 이번 주 ${weekN}`, title: `오늘 ${cnt(dayN)}건 · 이번 주 기록 ${cnt(weekN)}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${cnt(over)}건` }, report: { n: monthA, title: `당월 주요 성과 ${cnt(monthA)}건(결과까지 확인된 요청·이슈·개선)` } };
+  return { write: { n: dayN, title: `오늘 ${cnt(dayN)}건 · 이번 주 기록 ${cnt(weekN)}건(${md(w.start)}~${md(w.end)})` }, board: { n: over, bad: true, title: `기한 지난 할 일 ${cnt(over)}건` }, report: { n: monthA, title: `이번 달 처리한 업무 ${cnt(monthA)}건` } };
 }
 /** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
@@ -102,25 +107,17 @@ export function caseTodosHtml(wl: Worklog, caseId: string | null) {
   if (!ts.length) return "";
   return `<fieldset class="ed-field wl-bind" id="wl-ctodo"${ts.some((x) => x.caseId === caseId) ? "" : " hidden"}><legend>이 기록으로 끝낸 할 일(체크하면 할 일이 완료되고 일지는 이것 하나만 남습니다)</legend>${ts.map((x) => `<label class="ed-check" data-tcase="${x.caseId}"${x.caseId === caseId ? "" : " hidden"}><input type="checkbox" name="doneTodo" value="${x.id}"> ${esc(x.title)}${x.due ? ` (${md(x.due)}까지)` : ""}</label>`).join("")}</fieldset>`;
 }
-/** 진행 중인 일(기록 맨 위): 안 끝난 사안·할 일을 한 장씩. 끝내기·이어서는 아래 기록 칸을 그 일로 채운다(새 일지 하나, 할 일 완료까지). */
-export function nowHtmlOf(wl: Worklog, today: () => string) {
-  const t = today(), L = todoList(wl, t), over = new Set(L.overdue.map((x) => x.id));
-  const keyOf = new Map<string, string>(), ths = threads(wl);
-  for (const th of ths) for (const x of th.todos) keyOf.set(x.id, th.key);
-  const todoBtn = (x: Todo) => `<li class="${over.has(x.id) ? "is-over" : ""}"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${over.has(x.id) ? " · 기한 지남" : ""}` : "기한 없음"}</span></span><span class="wl-acts"><button type="button" class="tool-btn" data-done="${x.id}" title="기록 창이 이 일로 채워져 열립니다">완료 처리</button></span></li>`;
-  const cards = ths.filter((th) => { const st = th.case ? units(wl).find((u) => u.key === `c:${th.case!.id}`) : undefined; return th.todos.some((x) => !x.doneOn && !x.fromRoutine) || (th.case && !th.case.endedOn && st && !["결과 확인", "완료"].includes(stateAt(st, t))); })
-    .sort((a, b) => ((a.entries.at(-1)?.date ?? "") < (b.entries.at(-1)?.date ?? "") ? 1 : -1));
-  const loose = L.open.filter((x) => !x.fromRoutine && !keyOf.has(x.id));
-  const routine = L.shown.filter((x) => x.fromRoutine);
-  if (!cards.length && !loose.length && !routine.length) return "";
-  // 한 일에 두 줄: 제목 + 마지막 경과 한 줄. 지난 경과 전부는 끝내기·이어서 창 위에 보인다(사용자 2026-12-04 「진행 중인 일이 자리를 많이 차지해 적은 일지가 밀림」).
-  const card = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine), title = th.case?.title ?? th.root?.text ?? "", last = th.entries.at(-1);
-    return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${WORK_KIND_SHORT[th.case.kind ?? "이슈"]}</span>` : ""}${th.case && !th.case.endedOn ? `<span class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></span>` : ""}</div>${last ? `<span class="meta wl-sub wl-last">${md(last.date)} ${esc(last.text)}${th.entries.length > 1 ? ` · 경과 ${cnt(th.entries.length)}건` : ""}</span>` : ""}
-${open.length ? `<ul class="wl-list wl-todos">${open.map(todoBtn).join("")}</ul>` : ""}</li>`; };
-  return `<section class="block wl-now"><div class="block-head"><h2>진행 중인 일</h2><span class="count">${cnt(cards.length + loose.length)}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
-${cards.length ? `<ul class="wl-cards">${cards.map(card).join("")}</ul>` : ""}
-${loose.length ? `<h3 class="wl-h3">따로 더한 할 일</h3><ul class="wl-list wl-todos">${loose.map(todoBtn).join("")}</ul>` : ""}
-${routine.length ? `<h3 class="wl-h3">곧 할 정기 업무</h3><ul class="wl-list wl-todos">${routine.map(todoBtn).join("")}</ul>` : ""}</section>`;
+/** 안 끝난 할 일 한 줄. 「오늘」과 「할 일 전체」가 함께 쓴다. 「끝남」 한 번이면 끝나고, 그 밖의 일은 「고치기」 창에서. */
+export function todoRowHtml(wl: Worklog, x: Todo, t: string, L: { overdue: Todo[]; soon: Todo[] }, all = false): string {
+  const wait = waitsForSource(wl, x, t), over = L.overdue.some((y) => y.id === x.id), c = x.caseId ? wl.cases.find((y) => y.id === x.caseId) : undefined;
+  const why = [x.due ? `${md(x.due)}까지${wait ? " · 자료 대기" : over ? " · 기한 지남" : all && L.soon.some((y) => y.id === x.id) ? " · 곧" : ""}` : "기한 없음", x.fromRoutine ? "반복 업무" : "", c ? `사안: ${esc(c.title)}` : "", x.project ? `프로젝트 ${esc(x.project)}` : "", x.fromEntry ? "일지의 다음 할 일" : ""].filter(Boolean).join(" · ");
+  return `<li class="${over && !wait ? "is-over" : ""}"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${why}</span>${todoTailHtml(wl, x)}</span><span class="wl-acts"><button type="button" class="tool-btn" data-done="${esc(x.id)}" aria-label="끝남: ${esc(x.title)}">끝남</button><button type="button" class="link-btn" data-tedit="${esc(x.id)}" aria-label="고치기: ${esc(x.title)}">고치기</button></span></li>`;
+}
+/** 할 일 줄에 딸린 것: 미리 일부 처리한 날, 자료 받은 날(자료 받을 곳이 있는 반복 업무는 「받은 날 + 처리 날수」로 기한 준수를 판정). */
+export function todoTailHtml(wl: Worklog, x: Todo): string {
+  const ps = liveParts(wl, x), r = sourceRoutineOf(wl, x);
+  return (ps.length ? `<span class="meta wl-sub">미리 일부 처리 ${cnt(ps.length)}회: ${ps.map(md).join("·")}</span>` : "")
+    + (r ? `<label class="wl-got meta">${esc(r.source!.trim())} 자료 받은 날 <input type="date" data-got="${x.id}" value="${x.gotOn ?? ""}" aria-label="${esc(x.title)}: 자료 받은 날"></label>` : "");
 }
 /** 한 번 정리: 새 흐름 전에 생긴 겹침·잃은 결과·잘못 넣은 근거. 고를 것은 본인이 고른다. */
 export function tidyHtmlOf(wl: Worklog) {
@@ -171,30 +168,42 @@ export function ledgerSnapOf(wl: Worklog, r: Report): Record<string, string> {
 /** 금요일 마무리(나-2): 주간 초안 전에 한 화면. */
 export function wrapHtmlOf(wl: Worklog, start: string, today: () => string) {
   const t = today(), w = wrapUp(wl, start, t);
-  if (!w.empty.length && !w.noResult.length && !w.overdue.length) return `<p class="rv-check no-print"><b>확정 전에</b><span>빠진 날·결과 안 적은 일·기한 지난 할 일 없음</span></p>`;
+  if (!w.empty.length && !w.noResult.length && !w.overdue.length) return `<p class="rv-check no-print"><b>확정 전에</b><span>빠진 날·아직 안 끝난 일·기한 지난 할 일 없음</span></p>`;
   return `<p class="rv-check no-print"><b>확정 전에</b>
 ${w.empty.length ? `<span>기록 없는 날 ${w.empty.map((d) => `<button type="button" class="link-btn" data-wday="${d}">${md(d)}</button>`).join(" ")}</span>` : ""}
-${w.noResult.length ? `<span>결과 안 적은 일 ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</span>` : ""}
+${w.noResult.length ? `<span>아직 안 끝난 일 ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</span>` : ""}
 ${w.overdue.length ? `<span>기한 지난 할 일 ${cnt(w.overdue.length)}건 <a href="#log/todo">할 일 보기</a></span>` : ""}</p>`;
 }
+/** 대표용 첫 장의 눈여겨볼 일 고르기(초안만): 역할마다 둘까지. 비워 두면 시스템이 고른다. */
+export function dutyPicksHtml(wl: Worklog, r: Report): string {
+  const rows = dutySummary(wl, r.start, r.end, r.dutyPicks).filter((x) => x.entries.length);
+  if (!rows.length) return "";
+  const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 눈여겨볼 일 ${i + 1}">${opt("", i ? "없음" : `자동${x.notes[0] && !r.dutyPicks?.[x.duty]?.length ? `: ${x.notes[0].entry.text}` : ""}`)}${x.entries.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
+  return `<details class="block wl-dpick no-print"><summary>눈여겨볼 일 고르기</summary><p class="meta">첫 장의 역할마다 두 가지까지 싣습니다. 고르지 않으면 스스로 한 일, 대표 지시, 다른 부서 요청 순서로 시스템이 고릅니다.</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.count)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
+}
 export function yearPicksHtml(wl: Worklog, r: Report) {
-  const p = aggregate(wl, "year", r.start, r.end);
-  if (!p.achievements.length) return "";
-  const order = r.picks ?? p.achievements.map((u) => u.key);
-  const rest = p.achievements.filter((u) => !order.includes(u.key));
-  const row = (u: Unit, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
-  const on = order.map((k) => p.achievements.find((u) => u.key === k)).filter((u): u is Unit => !!u);
-  return `<details class="rv-picks no-print"><summary>대표 사례 선택·순서 (${cnt(on.length)}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
+  const { on, all } = yearWorks(wl, r.start, r.end, r.picks);
+  if (!all.length) return "";
+  const row = (u: Work, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
+  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
 }
 
 /** 저장이 막힌 오류 글 → 그 칸의 이름(적기 창 3탭에서 그 칸이 든 탭을 열고 초점). 위에서부터 먼저 맞는 것. 못 가리면 ""(지금 탭 그대로).
  *  오류 글은 model.entryProblems·ui.readForm 이 낸다. missField.test 가 둘의 오류를 모두 가리는지 막는다. */
 const MISS_FIELD: [string, string][] = [
   ["남은 일을", "nextWhat"], ["다음 할 일 기한만", "nextWhat"], ["다음 조치 기한", "nextDue"],
-  ["확인해 준 사람", "resultBy"], ["확인된 결과도", "result"], ["할 일을 끝내려면", "result"], ["일지를 완료하려면", "result"], ["결과 확인일", "resultDate"],
+  ["확인된 결과도", "result"], ["결과 확인일", "resultDate"],
   ["받은 결정", "decWhat"], ["경영진 결정", "decBy"],
-  ["「기타」 효과", "impOther"], ["성과 유형", "impType"], ["금액은 0 이상", "impAmt"], ["금액은 어느 원자료", "impBasis"], ["금액이 결정인지", "impSt"], ["확정 금액은 근거 번호", "eu"],
+  ["「기타」 효과", "impOther"], ["효과 유형", "impType"], ["금액은 0 이상", "impAmt"], ["금액은 어느 원자료", "impBasis"], ["금액이 결정인지", "impSt"], ["확정 금액은 근거 번호", "eu"],
   ["메일 근거", "mdate"], ["처리량", "qi"], ["대표께 알린 날", "toldOn"], ["대표가 묻거나", "askedOn"], ["다시 작업 원인", "redoCause"],
   ["날짜를", "date"], ["업무 분야", "area"], ["오늘 한 일", "text"], ["계기", "trigger"],
 ];
 export const missField = (msg: string): string => MISS_FIELD.find(([k]) => msg.includes(k))?.[1] ?? "";
+
+// ───────── 확인할 초안(사용자 2026-12-25) ─────────
+/** 초안의 근거: 전표는 하루 흐름과 같은 전표별 목록, 승인은 요청별 목록. 모두 원문 값 그대로. */
+export function draftProof(d: Draft, lg: Ledger | null): string {
+  if (d.vouchers) return voucherList(d.vouchers.filter((v) => v.key).map((v) => ({ time: v.time ?? "", key: v.key!, ...(lg?.facts?.get(v.key!) ? { fact: lg.facts.get(v.key!)! } : {}) })));
+  const xs = d.pays ?? [];
+  return `<details class="wl-vlist no-print"><summary>지급요청 ${cnt(xs.length)}건 보기</summary>${grid(["번호", "거래처", "행사명", "금액|n"], xs.map((p) => `<tr><td class="d">${esc(p.no)}</td><td>${esc(p.partner || "—")}</td><td>${esc(p.event || "—")}</td><td class="n">${esc(p.amount || "—")}</td></tr>`))}<p class="note">인트라넷에 승인 시각이 없어, 자료를 받아 승인을 처음 확인한 날로 적습니다.</p></details>`;
+}

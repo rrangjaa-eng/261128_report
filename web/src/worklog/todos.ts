@@ -1,4 +1,4 @@
-// 할 일(사용자 요청 2026-11-30): 체크하면 그날 일지 1건이 생긴다. 확인된 결과를 적으면 그 일지가 성과 사례가 된다(결과 확인일 = 완료일).
+// 할 일(사용자 요청 2026-11-30): 체크하면 그날 일지 1건이 생긴다. 결과를 적으면 그 일지에 남는다(결과 확인일 = 완료일).
 // 결과를 적지 않으면 업무 기록 1건으로만 센다. 할 일 자체는 어떤 숫자에도 들지 않는다.
 import type { Area, Entry, Next, Todo, Worklog } from "./model";
 import { entryKind, nextsOf } from "./model";
@@ -27,13 +27,15 @@ export function syncNextTodos(wl: Worklog, now: string, mkId: () => string): Wor
   return add.length ? { ...wl, todos: [...wl.todos, ...add] } : wl;
 }
 
-export function completeTodo(wl: Worklog, id: string, a: { date: string; area: Area; result?: string; resultBy?: string; now: string; entryId: string }): Worklog {
-  const t = wl.todos.find((x) => x.id === id && !x.deleted);
-  if (!t || t.doneOn) return wl;
-  const result = a.result?.trim();
-  const e: Entry = { id: a.entryId, kind: t.kind ?? (t.caseId ? "이슈" : "정기"), date: a.date, area: t.area ?? a.area, text: t.title, qty: [], caseId: t.caseId ?? null,
-    ...(result ? { detail: { result, resultDate: a.date, ...(a.resultBy?.trim() ? { resultBy: a.resultBy.trim() } : {}) } } : {}), createdAt: a.now, updatedAt: a.now };
-  return { ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId: e.id, updatedAt: a.now } : x)) };
+/** 끝난 일지로 닫기(사용자 카드 2026-12-25 「비워도 끝낼 수 있게」). 결과가 있으면 결과 확인이 끝을 말하므로 종료 표시를 두지 않고, 안 끝난 다음 할 일이 있으면 닫지 않는다. */
+export function closeEntry(wl: Worklog, entryId: string, on: string, now: string): Worklog {
+  const waits = wl.todos.some((t) => t.fromEntry === entryId && !t.deleted && !t.doneOn);
+  return { ...wl, entries: wl.entries.map((e) => {
+    if (e.id !== entryId || e.deleted) return e;
+    const { endedOn, ...rest } = e;
+    if (e.detail?.result?.trim()) return endedOn ? { ...rest, updatedAt: now } : e;
+    return waits || endedOn ? e : { ...e, endedOn: on, updatedAt: now };
+  }) };
 }
 
 // ───────── 한 일은 한 번만(사용자 2026-12-01 「이어서 한 일과 할 일 완료가 중복」) ─────────
@@ -51,7 +53,8 @@ export function completeTodoWith(wl: Worklog, id: string, entryId: string, a: { 
   if (!t || t.doneOn || !e) return wl;
   const result = a.result?.trim();
   const entries = result && !e.detail?.result?.trim() ? wl.entries.map((x) => (x.id === entryId ? { ...x, detail: { ...x.detail, result, resultDate: a.date, ...(a.resultBy?.trim() ? { resultBy: a.resultBy.trim() } : {}) }, updatedAt: a.now } : x)) : wl.entries;
-  return { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId, bound: true as const, ...(a.carried ? { carried: true as const } : {}), updatedAt: a.now } : x)) };
+  const next: Worklog = { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId, bound: true as const, ...(a.carried ? { carried: true as const } : {}), updatedAt: a.now } : x)) };
+  return a.carried ? next : closeEntry(next, entryId, a.date, a.now);
 }
 /** 이미 생긴 중복: 할 일 완료로 생긴 일지를 지움 표시하고 적어 둔 일지(keepId)에 묶는다. 결과는 옮긴다. */
 export function mergeDone(wl: Worklog, id: string, keepId: string, now: string): Worklog {
@@ -88,13 +91,13 @@ export function reopenGuard(wl: Worklog, id: string): string | null {
   const inConf = wl.reports.some((r) => !r.deleted && r.confirmed?.items.some((x) => x.refs.includes(e.id)));
   return inConf ? "확정한 보고서의 근거입니다" : e.detail?.result?.trim() ? "결과가 적힌 일지입니다" : null;
 }
-/** 체크 풀기: keepEntry 면 일지는 그대로, 아니면 지움 표시(확정 보고서 근거가 사라지지 않게 실제로 지우지는 않음). */
-export function reopenTodo(wl: Worklog, id: string, now: string, keepEntry = false): Worklog {
+/** 체크 풀기: 그때 생긴 일지는 지움 표시. 지우면 안 되는 일지(reopenGuard: 결과가 적힘·확정 보고서 근거)와 직접 적어 둔 일지는 그대로 둔다. */
+export function reopenTodo(wl: Worklog, id: string, now: string): Worklog {
   const t = wl.todos.find((x) => x.id === id);
   if (!t?.doneOn) return wl;
   return { ...wl,
-    entries: keepEntry || t.bound ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
-    todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, carried: _c, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
+    entries: t.bound || reopenGuard(wl, id) ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
+    todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, carried: _c, log: _l, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
 }
 
 /** 「곧 할 일」 = 기한 7일 전부터(사용자 카드 2026-12-17). 오늘 일지·첫 화면·반복 업무 보이기가 이것 하나. */

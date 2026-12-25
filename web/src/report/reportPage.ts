@@ -594,19 +594,19 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     fclog = v && typeof v === "object" ? v : {};
     logLoaded = g.ok(FCLOG);
   }
-  /** 예상 기록(제안 1): 자료를 받을 때마다 지금 보는 4주 예상 잔액을 장부일 한 줄로 남긴다. 새로 남겼으면 true.
+  /** 예상 기록(제안 1): 자료를 받을 때마다 지금 보는 4주 예상 잔액을 장부일 한 줄로 남긴다.
    *  대표 보고를 만들지 못하는 자료(자금계획 없음·오래됨)면 남기지 않는다. 숫자는 대표 보고와 같은 것(고친 값 포함). */
-  async function record(): Promise<boolean> {
+  async function record(): Promise<void> {
     const { data, st, captures } = own.state();
-    if (!data || reportBlocks(captures, data.model.asOf, today(), "ceo").length) return false;
+    if (!data || reportBlocks(captures, data.model.asOf, today(), "ceo").length) return;
     if (!logLoaded) await loadLog();
-    if (!loaded) { const e = await g.get(EDITS_KEY, "보고서 고친 값"); if (!g.ok(EDITS_KEY)) return false; edits = readEdits(e); }
-    if (!g.ok(FCLOG)) return false;   // 예상 기록을 못 읽었으면 남기지 않는다(빈 기록으로 덮지 않게)
+    if (!loaded) { const e = await g.get(EDITS_KEY, "보고서 고친 값"); if (!g.ok(EDITS_KEY)) return; edits = readEdits(e); }
+    if (!g.ok(FCLOG)) return;   // 예상 기록을 못 읽었으면 남기지 않는다(빈 기록으로 덮지 않게)
     const w = weekSnap(applyEdits(data.model, edits), st);
     const snap = { asOf: data.model.asOf, at: new Date().toISOString(), opening: w.opening, fc: w.fc ?? {}, plan: w.plan ?? [] };
-    if (sameSnap(fclog[snap.asOf], snap)) return false;
+    if (sameSnap(fclog[snap.asOf], snap)) return;
     fclog = addSnap(fclog, snap);
-    return g.set(FCLOG, fclog, "예상 기록을 저장하지 못했습니다");
+    await g.set(FCLOG, fclog, "예상 기록을 저장하지 못했습니다");
   }
 
   /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */

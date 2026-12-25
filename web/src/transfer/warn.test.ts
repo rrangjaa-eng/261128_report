@@ -27,12 +27,12 @@ describe("바뀐 날짜(changedAt)", () => {
   it("새로 넣으면 changedAt, 은행·번호를 고치면 새로, 예금주·기본만 바꾸면 그대로", () => {
     const { file, id } = addAccount(emptyAccounts(), { code: "101", name: "가", bank: "신한", number: "100000000001", holder: "" }, T0);
     expect(file.accounts[0]!.changedAt).toBe(T0);
-    const holderOnly = editAccount(file, id, { bank: "신한", number: "", holder: "새이름" }, NOW);
+    const holderOnly = editAccount(file, file.accounts[0]!, { bank: "신한", number: "", holder: "새이름" }, NOW);
     expect(holderOnly.accounts[0]!.changedAt).toBe(T0);
-    const sameNumber = editAccount(file, id, { bank: "신한", number: "100-000-000001", holder: "" }, NOW);
+    const sameNumber = editAccount(file, file.accounts[0]!, { bank: "신한", number: "100-000-000001", holder: "" }, NOW);
     expect(sameNumber.accounts[0]!.changedAt).toBe(T0);
-    expect(editAccount(file, id, { bank: "신한", number: "100000000002", holder: "" }, NOW).accounts[0]!.changedAt).toBe(NOW);
-    expect(editAccount(file, id, { bank: "국민", number: "", holder: "" }, NOW).accounts[0]!.changedAt).toBe(NOW);
+    expect(editAccount(file, file.accounts[0]!, { bank: "신한", number: "100000000002", holder: "" }, NOW).accounts[0]!.changedAt).toBe(NOW);
+    expect(editAccount(file, file.accounts[0]!, { bank: "국민", number: "", holder: "" }, NOW).accounts[0]!.changedAt).toBe(NOW);
     expect(setMain(file, id, NOW).accounts[0]!.changedAt).toBe(T0);
   });
 });

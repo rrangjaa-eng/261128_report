@@ -36,7 +36,7 @@ describe("지급 화면", () => {
   });
   it("고치기 칸은 계좌번호 원문을 보이지 않음", () => {
     const id = saved.accounts[0]!.id;
-    const h = renderTransfer(base({ open: { kind: "edit", id, where: "list" } }));
+    const h = renderTransfer(base({ open: { kind: "edit", id, was: saved.accounts[0]!, where: "list" } }));
     expect(h).toContain("…0001 — 바꿀 때만 입력");
     expect(h).not.toContain("100000000001");
   });
@@ -45,7 +45,7 @@ describe("지급 화면", () => {
     expect(add).toContain('value="국&lt;민"');
     expect(add).toContain('value="110-1"');
     const id = saved.accounts[0]!.id;
-    const edit = renderTransfer(base({ open: { kind: "edit", id, where: "list", draft: { fields: { bank: "", number: "9", holder: "" } } } }));
+    const edit = renderTransfer(base({ open: { kind: "edit", id, was: saved.accounts[0]!, where: "list", draft: { fields: { bank: "", number: "9", holder: "" } } } }));
     expect(edit).toMatch(/name="bank"[^>]*value=""/);   // 지운 칸을 저장된 값으로 되돌리지 않음
     expect(edit).toMatch(/name="number"[^>]*value="9"/);
     const split = renderTransfer(base({ open: { kind: "split", key: "101", draft: { fields: { times: "3" }, rows: [{ id, amount: "4백" }, { id, amount: "300" }, { id, amount: "" }] } } }));
@@ -81,7 +81,7 @@ describe("지급 화면", () => {
   });
   it("열린 입력 칸이 있는 탭을 보이고, 넣을 줄이 없으면 못 넣은 건", () => {
     expect(payTab(base({ open: { kind: "add", key: "202", code: "202", name: "x" } }), [], [{ key: "202" } as never])).toBe("no");
-    expect(payTab(base({ open: { kind: "edit", id: "x", where: "list" } }), [], [])).toBe("saved");
+    expect(payTab(base({ open: { kind: "edit", id: "x", was: saved.accounts[0]!, where: "list" } }), [], [])).toBe("saved");
     expect(payTab(base(), [], [{ key: "1" } as never])).toBe("no");
   });
   it("45일 안에 만든 파일에 이미 있는 지급은 그 줄에 표시(따로 목록 없음)", () => {
