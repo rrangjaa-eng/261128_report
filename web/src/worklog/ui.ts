@@ -18,6 +18,9 @@ import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
 import { flowHtml } from "./flow";
+import { minutesOf, timeFixHtml, timeHtml } from "./timePart";
+import { setMinutes } from "./worktime";
+import { guessType, setType, type WorkType } from "./worktype";
 import { attachDraft, draftFields as draftEntry, draftsOf, entryFromDraft } from "./drafts";
 import { getPayReviews } from "./payreview";
 import { checkVoucher, getLedger, voucherKey } from "./ledger";
@@ -71,6 +74,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let wDay: string | null = null;
   let tView: "list" | "draft" | "site" | "flow" = "list";        // 오늘 작성분 왼쪽 칸: 작성한 일지 | 확인할 초안 | 사이트에서 한 일 | 하루 흐름
   let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, prevKeys: Set<string> | undefined;
+  let rTime = false, tType: string | null = null;   // 업무 보고 탭: 보고서 | 업무 시간(주간·월간), 고른 업무 종류
   let caseQ = "";
   let facts: FactsOf | null = null;
   const dr = opts.drawer?.body ?? null;
@@ -454,9 +458,12 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const step = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
     const ver = rs.length > 1 ? `<label class="rv-ver">판 <select id="wl-rver" aria-label="판">${[...rs].reverse().map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(seoulDayOf(x.confirmed.at))}` : "초안"}`, x.id === r?.id)).join("")}</select></label>` : "";
     const close = rKind === "month" ? `<form class="rv-close" id="wl-close-form"><label>${+start.slice(5, 7)}월 결산 소요일 <input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일">일</label><button type="submit" class="rv-btn">저장</button></form>` : "";
-    const head = `<div class="rv-ctl no-print">${seg}${step}${ver}${close}</div>`;
+    const time = rTime && rKind !== "year";
+    const what = rKind === "year" ? "" : `<div class="seg" role="group" aria-label="볼 것">${([["", "보고서"], ["1", "업무 시간"]] as const).map(([v, n]) => `<a href="#log/report" data-rtime="${v}" aria-pressed="${!!v === time}">${n}</a>`).join("")}</div>`;
+    const head = `<div class="rv-ctl no-print">${seg}${step}${what}${time ? "" : ver + close}</div>`;
     const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><span class="sp"></span>${btns}</div></div>`;
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
+    if (time) return `<div class="rv-bar no-print">${head}</div>${msg}${timeHtml(wl, getLedger(), rKind, start, end, tType)}`;
     const inPeriod = aggregate(wl, rKind, start, end).entries.length;   // 보고서 요약과 같은 거르기(forReport)
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${cnt(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
       + `${msg}<p class="rv-empty">이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).</p><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
@@ -657,9 +664,9 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
   // 초안 근거 목록은 펼칠 때 쪽으로 나눈다(하루 전표 100건이 넘기도 함). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
   el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-today .wl-list details.wl-vlist[open]")) pageTable(d.querySelector("table"), 12); }, true);
   on("click", async (ev, R) => {
-    const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn, a[data-rk]");
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn, a[data-rk], a[data-rtime]");
     if (!b) return;
-    if (b.matches("a[data-rk]")) ev.preventDefault();
+    if (b.matches("a[data-rk], a[data-rtime]")) ev.preventDefault();
     const ds = b.dataset, now = isoNow(), t = today();
     if (ds.wlgo) {   // 「다음 할 일 적기 →」「결과 확인 적기 →」: 그 탭을 열고 첫 칸으로
       const f = b.closest("form")!, sec = f.querySelector<HTMLElement>(ds.wlgo === "res" ? ".wl-res" : ".wl-next");
@@ -775,6 +782,16 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       });
     }
     else if (ds.tdel) { const id = ds.tdel; await commit({ ...wl, todos: wl.todos.map((x) => (x.id === id ? { ...x, deleted: true as const, updatedAt: now } : x)) }); }
+    else if (ds.rtime !== undefined) { rTime = !!ds.rtime; render(); }
+    else if (ds.ttype) { tType = ds.ttype; render(); }
+    else if (ds.tfix) {
+      const e = wl.entries.find((x) => x.id === ds.tfix); if (!e) return;
+      dialog(timeFixHtml(wl, e), (f) => {
+        const d = new FormData(f), get = (k: string) => String(d.get(k) ?? "");
+        const typed = get("type") === guessType(e, wl).type ? wl : setType(wl, e.id, get("type") as WorkType, isoNow());
+        void commit(setMinutes(typed, e.id, minutesOf(get("h"), get("m")), isoNow()), "고쳤습니다.");
+      });
+    }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; prevKeys = undefined; render(); }
     else if (ds.wmove) { const m = Number(ds.wmove); if (!m) wDay = null; else { const nx = addDays(wDay ?? t, m); if (nx <= t) wDay = nx; } render(); }
     else if (ds.tview) { tView = ds.tview === "flow" || ds.tview === "site" || ds.tview === "draft" ? ds.tview : "list"; render(); }
