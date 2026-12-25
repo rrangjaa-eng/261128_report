@@ -90,6 +90,13 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
     expect((main.match(/costLines\(all, fixes\)/g) ?? []).length).toBe(1);   // 장부 줄 정리는 한 번
     for (const c of ["data", "fixes", "settings", "closing"] as const) expect(NEEDS["경영 살핌"]).toContain(c);
   });
+  it("자료 표는 맨 앞에서 받은 때부터 그리고(앞 계산이 늦어도 비지 않게), 맞춰 본 결과는 본인 확인표 뒤에 채운다", () => {
+    const main = code.find((c) => c.p === "main.ts")!.s;
+    const at = (n: string) => main.indexOf(`name: "${n}"`);
+    for (const n of Object.keys(NEEDS)) if (n !== "자료") expect(at("자료"), n).toBeLessThan(at(n));
+    expect(at("본인 확인표")).toBeLessThan(at("맞춰 본 결과"));
+    for (const c of NEEDS["본인 확인표"]!) expect(NEEDS["맞춰 본 결과"]).toContain(c);
+  });
   it("금요일 출금 체크 → 대표 보고·지급(대량이체)", async () => {
     expect(await make().recalc("payouts")).toEqual(expect.arrayContaining(["대표 보고", "지급"]));
   });

@@ -12,7 +12,7 @@
   main table:not(.kdoc *) td { border-bottom-color: var(--hair); }
   main :where(td.n, th.n):where(:not(.kdoc *)), .fig dd { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
   main tr.row-click:hover td, .today-tbl tbody tr:hover td { background: var(--hover); }
-  main .doc.own .sub, .sources .sub { color: var(--faint); }
+  main .doc.own .sub { color: var(--faint); }
 
   /* 단추: 주 단추만 먹색 채움, 나머지는 가는 선 */
   .btn { height: 34px; font-size: 13.5px; transition: background .12s, border-color .12s, color .12s; }

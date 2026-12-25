@@ -5,6 +5,13 @@ import { seoulIso, seoulMidnight } from "./calc/util";
 
 export type Every = "day" | "week" | "month" | "year";
 
+/** 자료가 쓰이는 보고. page = 실제 자료 대조 검사(report/realcheck.ts)의 화면 이름 앞머리: dataSheet.test 가 자료를 빼 보고 달라지는 보고가 use 안에 있는지 본다. */
+export const REPORTS = [
+  { id: "week", name: "주간", page: "대표 주간" }, { id: "month", name: "월간", page: "대표 월간" }, { id: "year", name: "연간", page: "대표 연간" }, { id: "team", name: "팀장", page: "팀-" },
+] as const;
+export type ReportId = (typeof REPORTS)[number]["id"];
+const ALL: ReportId[] = ["week", "month", "year", "team"], CEO: ReportId[] = ["week", "month", "year"];
+
 export interface CollectGroup {
   key: string;
   label: string;
@@ -21,22 +28,24 @@ export interface CollectGroup {
   everyLabel: string;
   /** "newest": 첫 자료만 꼭 있어야 하고, 받은 때는 있는 자료 중 가장 최근(작년 분개장: 시산표가 그대로면 분개장은 다시 받지 않으므로). 없으면 가장 오래된 것. */
   by?: "newest";
+  /** 이 자료를 쓰는 보고. "closing" = 보고서에는 없고 결산·세금 화면에만 쓴다. */
+  use: readonly (ReportId | "closing")[];
 }
 
 export const COLLECT_GROUPS: CollectGroup[] = [
-  { key: "journal", label: "위하고 분개장 · 합계잔액시산표", sub: "함께 받음(같은 때여야 맞춰 봄)", steps: ["journal", "trial_balance"], sources: ["wehago_journal", "wehago_trial_balance"], every: "day", everyLabel: "매일" },
-  { key: "plan", label: "위하고 자금계획", sub: "목록·상세", steps: ["plan"], sources: ["wehago_plan", "wehago_plan_detail"], every: "day", everyLabel: "매일" },
+  { key: "journal", label: "위하고 분개장 · 합계잔액시산표", sub: "함께 받음(같은 때여야 맞춰 봄)", steps: ["journal", "trial_balance"], sources: ["wehago_journal", "wehago_trial_balance"], every: "day", everyLabel: "매일", use: ALL },
+  { key: "plan", label: "위하고 자금계획", sub: "목록·상세", steps: ["plan"], sources: ["wehago_plan", "wehago_plan_detail"], every: "day", everyLabel: "매일", use: CEO },
   // 올해 ± 1년(사용자 2026-12-17): 지급요청은 작년·내년 목록도 매일(상세는 세 해 요청을 함께 읽으므로 맨 뒤), 프로젝트는 작년 목록도 매일(1월에 작년 프로젝트 정산이 이어짐).
-  { key: "pay", label: "인트라넷 지급 요청 · 상세", sub: "작년·올해·내년", steps: ["intranet_payments", "intranet_payments_prev", "intranet_payments_next", "intranet_payment_details"], sources: ["intranet_payments", "intranet_payments_prev", "intranet_payments_next", "intranet_payment_details"], every: "day", everyLabel: "매일" },
-  { key: "proj", label: "인트라넷 프로젝트 목록", sub: "작년·올해", steps: ["intranet_projects", "intranet_projects_prev"], sources: ["intranet_projects", "intranet_projects_prev"], every: "day", everyLabel: "매일" },
-  { key: "card", label: "위하고 신용카드(카드사 매입)", sub: "", steps: ["card"], sources: ["wehago_card"], every: "week", everyLabel: "매주" },
-  { key: "projnext", label: "인트라넷 프로젝트 목록(내년)", sub: "", steps: ["intranet_projects_next"], sources: ["intranet_projects_next"], every: "week", everyLabel: "매주" },
-  { key: "hr", label: "위하고 인사 4종", sub: "급여·사업소득·기타소득·원천세 신고", steps: ["payroll", "biz_income", "other_income", "wht_filings"], sources: ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"], every: "month", everyLabel: "매달 1~9일" },
-  { key: "loans", label: "위하고 차입금현황", sub: "", steps: ["loans"], sources: ["wehago_loans"], every: "month", everyLabel: "매달" },
-  { key: "fixed", label: "위하고 고정자산관리대장", sub: "", steps: ["fixed_assets"], sources: ["wehago_fixed_assets"], every: "month", everyLabel: "매달" },
-  { key: "close", label: "위하고 재무상태표 · 이익잉여금처분계산서", sub: "올해·작년", steps: ["close_bs", "close_surplus"], sources: ["wehago_bs", "wehago_surplus"], every: "month", everyLabel: "매달" },
-  { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "작년 시산표가 그대로면 다시 받지 않음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월", by: "newest" },
-  { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 거래처 값 포함", steps: ["opening"], sources: ["wehago_opening", "wehago_opening_trade"], moved: ["wehago_opening_prev", "wehago_opening_trade_prev"], every: "year", everyLabel: "해마다 1~3월" },
+  { key: "pay", label: "인트라넷 지급 요청 · 상세", sub: "작년·올해·내년", steps: ["intranet_payments", "intranet_payments_prev", "intranet_payments_next", "intranet_payment_details"], sources: ["intranet_payments", "intranet_payments_prev", "intranet_payments_next", "intranet_payment_details"], every: "day", everyLabel: "매일", use: CEO },
+  { key: "proj", label: "인트라넷 프로젝트 목록", sub: "작년·올해", steps: ["intranet_projects", "intranet_projects_prev"], sources: ["intranet_projects", "intranet_projects_prev"], every: "day", everyLabel: "매일", use: ALL },
+  { key: "card", label: "위하고 신용카드(카드사 매입)", sub: "", steps: ["card"], sources: ["wehago_card"], every: "week", everyLabel: "매주", use: CEO },
+  { key: "projnext", label: "인트라넷 프로젝트 목록(내년)", sub: "", steps: ["intranet_projects_next"], sources: ["intranet_projects_next"], every: "week", everyLabel: "매주", use: ["month", "year", "team"] },
+  { key: "hr", label: "위하고 인사 4종", sub: "급여·사업소득·기타소득·원천세 신고", steps: ["payroll", "biz_income", "other_income", "wht_filings"], sources: ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"], every: "month", everyLabel: "매달 1~9일", use: ["closing"] },
+  { key: "loans", label: "위하고 차입금현황", sub: "", steps: ["loans"], sources: ["wehago_loans"], every: "month", everyLabel: "매달", use: CEO },
+  { key: "fixed", label: "위하고 고정자산관리대장", sub: "", steps: ["fixed_assets"], sources: ["wehago_fixed_assets"], every: "month", everyLabel: "매달", use: ["closing"] },
+  { key: "close", label: "위하고 재무상태표 · 이익잉여금처분계산서", sub: "올해·작년", steps: ["close_bs", "close_surplus"], sources: ["wehago_bs", "wehago_surplus"], every: "month", everyLabel: "매달", use: ["closing"] },
+  { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "작년 시산표가 그대로면 다시 받지 않음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월", by: "newest", use: ALL },
+  { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 거래처 값 포함", steps: ["opening"], sources: ["wehago_opening", "wehago_opening_trade"], moved: ["wehago_opening_prev", "wehago_opening_trade_prev"], every: "year", everyLabel: "해마다 1~3월", use: CEO },
 ];
 
 export interface CollectPlanRow extends CollectGroup {
@@ -92,6 +101,9 @@ export function collectPlan(lastBySource: Record<string, string | undefined>, no
 /** 받을 때 된 묶음의 확장 단계 이름(표 순서). */
 export const dueSteps = (rows: CollectPlanRow[]) => rows.filter((r) => r.due).flatMap((r) => r.steps);
 
+
+/** 표에 적는 「쓰는 보고」. */
+export const useText = (g: Pick<CollectGroup, "use">): string => (g.use.includes("closing") ? "결산·세금" : g.use.length === REPORTS.length ? "모든 보고" : REPORTS.filter((r) => g.use.includes(r.id)).map((r) => r.name).join(", "));
 
 /** 묶음 받기(사용자 2026-12-08 「매일·매주·매달 묶음 받기」): 큰 주기 묶음은 작은 주기를 품는다(매주 = 매일 + 매주, 매달 = 매주 + 매달).
  *  해마다 묶음(작년 분개장·초기이월)은 줄 「받기」·「받을 때 된 것 받기」로만. */

@@ -4,8 +4,7 @@ import { CHECK_STATE } from "./checkState";
 import { escapeHtml as esc } from "./escape";
 import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
-import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
-import { seoulWhen, toIso, mdKo as md } from "./calc/util";
+import { seoulWhen, toIso } from "./calc/util";
 import { amt, cnt, pctT } from "./calc/money";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
@@ -35,7 +34,7 @@ export const ALL_SOURCES: Record<string, string> = {
   intranet_payment_details: "인트라넷 지급 요청 상세",
 };
 
-const when = (iso: string) => seoulWhen(iso) ?? "";
+export const when = (iso: string) => seoulWhen(iso) ?? "";
 
 const metaOf = (s: Summary) => {
   const meta = [`${cnt(s.rows)}줄`];
@@ -52,6 +51,7 @@ function section(s: Summary) {
 <table><thead><tr><th>항목</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
+/** 정해 둔 자료 전부 + 그 밖에 올린 자료. */
 const sourceList = (summaries: Summary[]) => {
   const by = new Map(summaries.map((s) => [s.source, s]));
   const base = Object.entries(ALL_SOURCES).map(([key, label]) => ({ label, s: by.get(key) }));
@@ -63,38 +63,7 @@ const sourceList = (summaries: Summary[]) => {
 export function renderOverview(summaries: Summary[]): string {
   const items = sourceList(summaries).map(({ label, s }) => s ? section(s)
     : `<div class="src-cols is-empty"><b>${esc(label)}</b><span class="meta">아직 없음</span></div>`);
-  return `<details class="block more src-cols" open><summary><b>자료별 항목</b> <span class="meta">항목 이름·종류·채움 비율. 값은 보이지 않습니다.</span></summary><div class="src-grid">${items.join("\n")}</div></details>`;
-}
-
-/** 자료 › 수집 자료 표(사용자 2026-12-08 시안): 함께 받는 자료를 묶은 12줄. 줄마다 받는 주기(추천)·상태·마지막 수집·다음·받기.
- *  위에 받을 때 된 수와 「받을 때 된 것 받기」·매일·매주·매달 묶음 받기(전부는 위 「자료 수집」 단추). 엑셀로 올린 자료처럼 확장 밖 자료는 받기 없이 뒤에.
- *  now: 기준 시각(테스트용). 주기 규칙은 collectPlan.ts. */
-/** notes: 자료별 한 줄(엑셀 분개장을 계산에 쓴 달 등). */
-export function renderSources(summaries: Summary[], now: number = Date.now(), notes: Record<string, string> = {}): string {
-  const list = sourceList(summaries);
-  const have = list.filter((x) => x.s).length;
-  const by = new Map(summaries.map((x) => [x.source, x]));
-  const plan = collectPlan(Object.fromEntries(summaries.map((x) => [x.source, x.updatedAt])), new Date(now));
-  const today = seoulDay(now);
-  const due = plan.filter((r) => r.due);
-  const tr = plan.map((r) => {
-    const rows = r.sources.reduce((n, k) => n + (by.get(k)?.rows ?? 0), 0);
-    const got = r.sources.some((k) => by.has(k));
-    return `<tr class="${r.due ? "is-missing" : ""}"><td class="what"><b>${esc(r.label)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}`
-      + `<span class="m-line"><span class="${r.due ? "m-bad" : ""}">${r.due ? "받을 때" : "최신"}</span> · ${esc(r.everyLabel)} · ${r.last ? `마지막 ${esc(when(r.last))}` : "아직 없음"}</span></td>`
-      + `<td class="c">${esc(r.everyLabel)}</td><td class="c${r.due ? " bad" : ""}">${r.due ? "받을 때" : "최신"}</td>`
-      + `<td class="c">${r.last ? esc(when(r.last)) : "아직 없음"}</td><td class="c">${r.next === today ? "오늘" : esc(md(r.next))}</td>`
-      + `<td class="n">${cnt(got ? rows : null)}</td>`
-      + `<td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td></tr>`;
-  });
-  // 확장 밖 자료(엑셀로 올린 것 등): 받기 없이 올린 때·행만.
-  const extra = summaries.filter((x) => !Object.hasOwn(ALL_SOURCES, x.source)).map((x) =>
-    `<tr class="is-upload"><td class="what"><b>${esc(x.label)}</b><span class="m-line">올린 자료 · ${esc(when(x.updatedAt))}${notes[x.source] ? ` · ${esc(notes[x.source]!)}` : ""}</span></td><td class="c">—</td><td class="c">올린 자료</td><td class="c">${esc(when(x.updatedAt))}</td><td class="c">—</td><td class="n">${cnt(x.rows)}</td><td class="act"></td></tr>`);
-  const head = `<div class="src-due">${due.length ? `<b>받을 때 된 자료 ${cnt(due.length)}개</b><span class="names">${esc(due.map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}</span>` : "<b>모두 최신</b>"}`
-    + `<span class="sp"></span>${due.length ? `<button type="button" class="btn sm pri" data-collect-due="${dueSteps(plan).join(",")}">받을 때 된 것 받기(${due.length})</button>` : ""}<span class="bundles">${BUNDLES.map((b) => { const gs = bundleGroups(b.every);
-      return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${bundleSteps(b.every).join(",")}" title="${esc(gs.map((g) => g.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}">${b.label}(${gs.length})</button>`; }).join("")}</span></div>`;
-  return `<section class="block src-block"><h2 class="vh">수집 자료 ${have} / ${list.length}</h2>${head}
-<table class="sources"><thead><tr><th>자료</th><th class="c">받는 주기(추천)</th><th class="c">상태</th><th class="c">마지막 수집</th><th class="c">다음</th><th class="n">행</th><th class="n">처리</th></tr></thead><tbody>${tr.join("")}${extra.join("")}</tbody></table></section>`;
+  return `<div class="src-grid">${items.join("\n")}</div>`;
 }
 
 export interface RunStep { label: string; state: string; note: string }

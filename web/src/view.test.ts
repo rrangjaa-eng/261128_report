@@ -71,50 +71,6 @@ describe("자료 종류 목록(확장 0.4.0)", () => {
   });
 });
 
-import { renderSources } from "./view";
-describe("자료 수집: 받을 때 추천 표(2026-12-08 시안)", () => {
-  const sum = (source: string, updatedAt: string, rows = 10): Summary => ({ ...s, source, label: source, rows, updatedAt });
-  it("묶음마다 한 줄(12줄), 줄마다 받기 단추에 그 묶음 단계", () => {
-    const h = renderSources([s], Date.parse("2026-11-30T03:00:00Z"));
-    expect(h.match(/<tr class/g)?.length).toBe(12);
-    expect(h).toContain('data-collect-steps="journal,trial_balance"');
-    expect(h).toContain('data-collect-steps="intranet_payments,intranet_payments_prev,intranet_payments_next,intranet_payment_details"');
-  });
-  it("올린 엑셀 줄에 자료별 한 줄(계산에 쓴 달)을 붙인다", () => {
-    const h = renderSources([sum("upload_journal", "2026-12-08T00:30:00Z")], Date.parse("2026-12-08T03:00:00Z"), { upload_journal: "계산에 씀: 2026년 11월" });
-    expect(h).toContain("계산에 씀: 2026년 11월");
-  });
-  it("묶음 자료가 다 있고 오늘 받았으면 최신, 하나라도 없으면 받을 때", () => {
-    const t = "2026-12-08T00:30:00Z", now = Date.parse("2026-12-08T03:00:00Z");
-    const h = renderSources([sum("wehago_journal", t, 1234), sum("wehago_trial_balance", t, 66)], now);
-    const journalRow = h.split("<tr").slice(1).find((r) => r.includes("분개장 · 합계잔액시산표"))!;
-    expect(journalRow).toContain("최신");
-    expect(journalRow).toContain("1,300");   // 묶음 자료 행 합
-    const planRow = h.split("<tr").slice(1).find((r) => r.includes("위하고 자금계획"))!;
-    expect(planRow).toContain("받을 때");
-    expect(planRow).toContain("아직 없음");
-  });
-  it("위에 받을 때 된 수와 「받을 때 된 것 받기」·매일·매주·매달 묶음 받기(「전부 받기」는 위 「자료 수집」과 겹쳐 뺌)", () => {
-    const h = renderSources([], Date.parse("2026-12-08T03:00:00Z"));
-    expect(h).toContain("받을 때 된 자료 12개");
-    expect(h).toContain("data-collect-due");
-    expect(h).toContain("받을 때 된 것 받기(12)");
-    expect(h).not.toContain("data-collect-all");
-    expect(h).not.toContain("전부 받기");
-    expect(h).toContain(">매일 묶음(4)<");
-    expect(h).toContain(">매주 묶음(6)<");
-    expect(h).toContain(">매달 묶음(10)<");
-    expect(h).toContain('data-collect-bundle="day" data-collect-steps="journal,trial_balance,plan,');
-  });
-  it("엑셀로 올린 자료처럼 확장 밖 자료는 받기 단추 없이 뒤에", () => {
-    const extra = { ...s, source: "old_csv", label: "예전 인트라넷 프로젝트(CSV)" };
-    const h = renderSources([extra], Date.parse("2026-12-08T03:00:00Z"));
-    const row = h.split("<tr").find((r) => r.includes("예전 인트라넷 프로젝트(CSV)"))!;
-    expect(row).not.toContain("data-collect-steps");
-    expect(h.indexOf("예전 인트라넷")).toBeGreaterThan(h.indexOf("거래처별초기이월"));
-  });
-});
-
 import { homeFigures, renderIntegrity } from "./view";
 describe("현황 맨 위 숫자 줄", () => {
   it("모은 자료 수·점검 문제 수·더 낼 돈", () => {
@@ -130,10 +86,11 @@ describe("현황 맨 위 숫자 줄", () => {
     expect(f).toMatchObject({ problems: 2, unknown: 1 });
     expect(renderIntegrity(r)).toContain("오류 2 · 미확인 1");
   });
-  it("모은 자료 수는 「모은 자료」 표와 같다(정해 둔 자료 밖에 올린 자료 포함)", () => {
+  it("모은 자료 수는 자료별 항목과 같다(정해 둔 자료 밖에 올린 자료 포함)", () => {
     const extra = { ...s, source: "그밖에_올린_자료", label: "그 밖" };
     const f = homeFigures([s, extra], null, null);
-    expect(renderSources([s, extra])).toContain(`${f.have} / ${f.total}`);
+    const h = renderOverview([s, extra]);
+    expect([h.match(/<details/g)!.length, h.match(/class="src-cols/g)!.length]).toEqual([f.have, f.total]);
   });
 });
 
