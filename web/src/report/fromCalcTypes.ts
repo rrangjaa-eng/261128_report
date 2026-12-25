@@ -25,4 +25,6 @@ export interface FixOptions {
 }
 export interface OwnData { model: ReportModel; missing: string[]; fixOptions: FixOptions;
   /** 금액 없이 저장된 예전 확인함(중복 의심 전표·못 찾은 요청) → 지금 금액. 화면이 한 번 적어 저장한다(calc/fixes.ts stampSeen). */
-  seenNow: Record<string, string> }
+  seenNow: Record<string, string>;
+  /** 이번에 시스템이 스스로 끝낸 프로젝트 차이(gap:코드) → 그때 금액. 아직 적지 않은 것만. 화면이 한 번 적어 저장한다(calc/fixes.ts stampSettled). */
+  settledNow: Record<string, string> }
