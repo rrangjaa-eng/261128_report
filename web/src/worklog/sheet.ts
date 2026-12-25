@@ -36,11 +36,11 @@ const span = (a: string, b: string) => (a === b ? md(a) : a.slice(0, 7) === b.sl
 const none = `<p class="plain">해당 없음</p>`;
 
 export function firstPage(p: RolePage, kind: ReportKind, start: string, days?: DayRow[]): string {
-  const sum = (k: "all" | "done" | "ongoing" | "kept" | "keptAll") => p.duties.reduce((n, d) => n + d[k], 0);
+  const sum = (k: "acts" | "done" | "ongoing" | "kept" | "keptAll") => p.duties.reduce((n, d) => n + d[k], 0);
   const kept = (a: number, b: number) => (b ? `${cnt(a)}/${cnt(b)}회` : "—"), n = (x: number) => `<td class="n">${cnt(x)}건</td>`;
-  const total = grid(["업무 구분|q", "담당 업무", "처리|n", "완료|n", "진행 중|n", "정기 업무 기한 준수|c"],
-    p.duties.map((d) => `<tr><td class="q">${esc(d.duty)}</td><td>${DUTY_SCOPE[d.duty]}</td>${n(d.all)}${n(d.done)}${n(d.ongoing)}<td class="c">${kept(d.kept, d.keptAll)}</td></tr>`),
-    `<tr><td class="q">계</td><td></td>${n(sum("all"))}${n(sum("done"))}${n(sum("ongoing"))}<td class="c">${kept(sum("kept"), sum("keptAll"))}</td></tr>`);
+  const total = grid(["업무 구분|q", "담당 업무", "처리 건수|n", "완료 업무|n", "진행 업무|n", "정기 업무 기한 준수|c"],
+    p.duties.map((d) => `<tr><td class="q">${esc(d.duty)}</td><td>${DUTY_SCOPE[d.duty]}</td>${n(d.acts)}${n(d.done)}${n(d.ongoing)}<td class="c">${kept(d.kept, d.keptAll)}</td></tr>`),
+    `<tr><td class="q">계</td><td></td>${n(sum("acts"))}${n(sum("done"))}${n(sum("ongoing"))}<td class="c">${kept(sum("kept"), sum("keptAll"))}</td></tr>`);
   const done = days
     ? grid(["업무 구분|q", "업무", "처리 내용", "처리 시각|c"], days.map((x) => `<tr class="duty"><td class="q">${esc(x.duty)}</td><td>${esc(x.title)}</td><td>${esc(x.how)}</td><td class="c">${x.to ? (x.from ? `${x.from} ~ ${x.to}` : x.to) : "—"}</td></tr>`))
     : grid(["업무 구분|q", "업무", "처리 내용", "완료일|c"], byDuty(p.done, (x) => `<td>${esc(x.title)}</td><td>${esc(x.how)}</td><td class="c">${span(x.first, x.last)}</td>`));

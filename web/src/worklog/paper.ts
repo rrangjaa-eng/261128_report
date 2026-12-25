@@ -95,8 +95,8 @@ function saidLine(l: Line): SaidLine {
 export function buildPage(r: Report, wl: Worklog, today: string) {
   const lg = getLedger(), pr = getPayReviews(), inP = (d: string) => d >= r.start && d <= r.end;
   const vs = (lg?.vouchers ?? []).map((v) => v.inserted).filter(inP).sort(), ps = pr ? approvalDates(pr, wl.payApproved).filter(inP) : [];
-  const extra: Extra = { ...(vs.length ? { "전표 입력·장부 정리": { text: `전표 ${cnt(vs.length)}건 입력`, draft: "전표", first: vs[0]!, last: vs.at(-1)! } } : {}),
-    ...(ps.length ? { "지급요청 확인·지급": { text: `지급요청서 ${cnt(ps.length)}건 관리팀 승인`, draft: "관리팀 승인", first: ps[0]!, last: ps.at(-1)! } } : {}) };
+  const extra: Extra = { ...(vs.length ? { "전표 입력·장부 정리": { text: `전표 ${cnt(vs.length)}건 입력`, n: vs.length, draft: "전표", first: vs[0]!, last: vs.at(-1)! } } : {}),
+    ...(ps.length ? { "지급요청 확인·지급": { text: `지급요청서 ${cnt(ps.length)}건 관리팀 승인`, n: ps.length, draft: "관리팀 승인", first: ps[0]!, last: ps.at(-1)! } } : {}) };
   const said: Said = new Map(), xs = lines(r).filter((l) => isWork(l.item.key) || l.item.key.startsWith("o:"));
   for (const hidden of [true, false]) for (const l of xs) if (l.hidden === hidden) for (const id of l.item.key.startsWith("o:") ? [l.item.key] : l.item.refs.length ? l.item.refs : [l.item.key.slice(2)])
     if (hidden) said.set(id, null); else if (l.state === "고침" || l.state === "원본 바뀜") said.set(id, saidLine(l)); else said.delete(id);

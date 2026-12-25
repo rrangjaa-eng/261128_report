@@ -18,6 +18,7 @@ const page = (wl: Worklog, r: Report = rep(wl)) => buildPage(r, wl, TODAY).page;
 const text = (wl: Worklog, r: Report = rep(wl)) => reportHtml(r, wl, TODAY).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 const first = (s: string) => s.split("|붙임|")[0]!;
 const sum = (wl: Worklog, r?: Report) => { const p = page(wl, r); return [p.duties.reduce((n, d) => n + d.done, 0), p.duties.reduce((n, d) => n + d.ongoing, 0)]; };
+const acts = (wl: Worklog, r?: Report) => page(wl, r).duties.reduce((n, d) => n + d.acts, 0);
 const key = (r: Report, pre: string, has = "") => r.items.find((x) => x.key.startsWith(pre) && x.text.includes(has))!.key;
 const hide = (r: Report, k: string) => editLine(r, k, r.items.find((x) => x.key === k)!.text, t, true);
 const ledger = (n = 3, x = {}) => setLedger({ vouchers: Array.from({ length: n }, (_, i) => ({ inserted: D, time: `09:0${i}`, type: "일반전표", src: "카드", key: `20990105-${i}`, ...x })), noInsert: 0, excluded: 0, asOf: "2099-01-06" } as never);
@@ -36,6 +37,35 @@ describe("건수는 적은 내용이나 고르기에 따라 바뀌지 않는다"
     ledger();
     for (const es of [[], [dv("a")], [dv("a"), dv("b", { date: "2099-01-06" })], [dv("a", { detail: { action: "카드 전표" } }), dv("b")]]) expect(sum(W({ entries: es }))).toEqual([1, 0]);
   });
+});
+
+describe("처리 건수는 실제로 처리한 수(사용자 2026-12-25 「이어진 일도 각각 건수로」)", () => {
+  const link = (id: string, from: string, date: string) => [en(id, "회신 확인", { date }), td(`t-${id}`, "회신 확인", { fromEntry: from, doneOn: date, entryId: id })] as const;
+  it("이어진 일은 날마다 처리한 기록을 각각 세고, 완료 업무는 하나", () => {
+    const [b, tb] = link("b", "a", "2099-01-06"), [c, tc] = link("c", "b", "2099-01-07"), w = W({ entries: [en("a", "임대차 계약 검토"), b, c], todos: [tb, tc] });
+    expect(acts(w)).toBe(3); expect(sum(w)).toEqual([1, 0]);
+  });
+  it("진행 중인 업무도 이 기간에 처리한 만큼 센다", () => {
+    const [b, tb] = link("b", "a", "2099-01-06"), w = W({ entries: [en("a", "임대차 계약 검토"), b], todos: [tb, td("n", "계약서 날인", { fromEntry: "b" })] });
+    expect(acts(w)).toBe(2); expect(sum(w)).toEqual([0, 1]);
+    const next = rep(w, "week", "2099-01-14"); expect(acts(w, next)).toBe(0); expect(sum(w, next)).toEqual([0, 1]);
+  });
+  it("일지 없이 끝낸 할 일은 한 건, 일지로 끝낸 할 일은 일지 한 건만", () => {
+    expect(acts(W({ todos: [td("t", "비품 구매", { doneOn: D })] }))).toBe(1);
+    expect(acts(W({ entries: [en("a", "비품 구매")], todos: [td("t", "비품 구매", { doneOn: D, entryId: "a" })] }))).toBe(1);
+  });
+  it("전표는 입력한 수, 초안을 넣거나 직접 쓴 일지에 붙여도 다시 세지 않는다", () => {
+    ledger();
+    for (const es of [[], [dv("a")], [dv("a", { detail: { action: "카드 전표" } })], [en("m", "장부 전표 정리", { drafts: [{ id: `초안|전표|${D}`, n: 3 }] })]]) { expect(acts(W({ entries: es }))).toBe(3); expect(sum(W({ entries: es }))).toEqual([1, 0]); }
+    expect(acts(W({ entries: [dv("a"), en("b", "거래처 원장 대사")] }))).toBe(4);
+  });
+  it("장부 자료가 없으면 초안에 적힌 건수로 센다", () => { expect(acts(W({ entries: [dv("a")] }))).toBe(3); });
+  it("뺀 줄은 처리 건수에서도 빠지고, 글만 고친 줄은 그대로", () => {
+    ledger();
+    const w = W({ entries: [dv("a"), en("b", "거래처 원장 대사")] }), r = rep(w), a = key(r, "w:e:a"), b = key(r, "w:e:b");
+    expect(acts(w, hide(r, a))).toBe(1); expect(acts(w, hide(r, b))).toBe(3); expect(acts(w, editLine(r, a, "카드 전표 입력", t))).toBe(4);
+  });
+  it("총괄 표의 칸 이름에 단위 차이가 보인다", () => { expect(first(text(W({ entries: [en("a", "비품 구매")] })))).toContain("|처리 건수|완료 업무|진행 업무|"); });
 });
 
 describe("행 수정에서 뺀 줄·고친 줄은 첫 장도 따른다", () => {

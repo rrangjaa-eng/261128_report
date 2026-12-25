@@ -4,7 +4,7 @@
 import { cnt } from "../calc/money";
 import type { Card } from "./board";
 import { works, type Work } from "./draft";
-import { isDraftOf, onlyVoucherDraft, type DraftKind } from "./drafts";
+import { draftKind, isDraftOf, onlyVoucherDraft, type DraftKind } from "./drafts";
 import { DUTIES, DUTY_OF, dutyOf, type Duty, type DutyPicks } from "./duty";
 import { looseEvents } from "./events";
 import { asOf, ongoingAt } from "./matter";
@@ -15,7 +15,8 @@ import type { Ledger } from "./ledger";
 import { dayTimes } from "./worktime";
 import { EVENT_TYPE, guessType, WORK_TYPES, type WorkType } from "./worktype";
 
-export interface DutyCount { duty: Duty; all: number; done: number; ongoing: number; kept: number; keptAll: number }
+/** acts = 처리 건수(이 기간에 실제로 처리한 수: 일지 기록·끝낸 할 일·전표·승인마다 하나), done·ongoing = 업무 수(이어진 일은 몇 번을 처리해도 하나). */
+export interface DutyCount { duty: Duty; acts: number; done: number; ongoing: number; kept: number; keptAll: number }
 export interface DoneRow { duty: Duty; type: WorkType; title: string; how: string; n: number; first: string; last: string; entries: Entry[] }
 export interface OngoingRow { duty: Duty; key: string; title: string; how: string; due?: string; entries: Entry[] }
 export interface RolePage { duties: DutyCount[]; done: DoneRow[]; ongoing: OngoingRow[] }
@@ -43,8 +44,8 @@ function progress(c: Card, how?: string, todo?: string): string {
 export interface SaidLine { line: string; title?: string; how?: string; next?: string }
 /** 일지·할 일 id 또는 줄 열쇠(진행 중 줄 「o:…」) → 고친 글, null = 뺀 줄. 첫 장에도 그대로 따른다. */
 export type Said = Map<string, SaidLine | null>;
-/** 장부·인트라넷에서 센 건수: 건수와 상관없이 업무 한 건. draft = 같은 건수를 적은 초안 일지(따로 세지 않는다). first·last = 실제로 처리한 처음·마지막 날. */
-export interface Fact { text: string; draft: DraftKind; first: string; last: string }
+/** 장부·인트라넷에서 센 건수: 업무로는 한 건, 처리 건수로는 n. draft = 같은 건수를 적은 초안 일지(따로 세지 않는다). first·last = 실제로 처리한 처음·마지막 날. */
+export interface Fact { text: string; n: number; draft: DraftKind; first: string; last: string }
 export type Extra = Partial<Record<WorkType, Fact>>;
 /** 이 사실의 초안 일지를 보고서에서 모두 빼거나 고쳤는지: 뺐으면 사실도 빼고, 고쳤으면 고친 글만 쓴다. */
 function factState(drafts: Entry[], said: Said): "그대로" | "고침" | "뺌" {
@@ -69,11 +70,16 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   // 건수는 여기서 정한다: 업무(줄기) 하나에 한 건 + 처리 기록 + 장부·승인 사실은 묶어서 한 건. 아래에서 줄을 어떻게 나누든 합은 같다.
   const by = new Map<WorkType, Work[]>();
   for (const w of all) if (!going.has(w.key)) { const k = typeOf(w.entries[0] ?? w.before[0] ?? { text: w.title }); by.set(k, [...(by.get(k) ?? []), w]); }
-  const evs = looseEvents(wl, start, end);
+  const evs = looseEvents(wl, start, end), facts = new Map<DraftKind, Fact>();   // facts = 보고서에서 빼지 않은 장부·승인 사실
+  // 초안에서 온 일지와 초안을 근거로 붙인 일지는 장부·승인 건수와 같은 일이다: 건수를 이미 셌으면 0, 자료가 없으면 초안에 적힌 건수.
+  const actsOf = (w: Work) => w.entries.filter((e) => said.get(e.id) !== null).reduce((n, e) => n + (e.drafts?.length ? e.drafts.reduce((m, d) => m + (facts.has(draftKind(d.id)) ? 0 : d.n), 0) : 1), 0)
+    + w.bare.filter((t) => said.get(t.id) !== null).length + (w.closedOn && said.get(w.key) !== null ? 1 : 0);
   const done = WORK_TYPES.flatMap((type): DoneRow[] => {
     const ev = evs.filter((x) => EVENT_TYPE[x.type] === type), fact = extra[type], duty = dutyOfType(type), xs = by.get(type) ?? [];
     const isDraft = (w: Work) => !!fact && w.entries.length > 0 && w.entries.every((e) => isDraftOf(e, fact.draft)), drafts = xs.filter(isDraft);
     const state = fact ? factState(drafts.flatMap((w) => w.entries), said) : "뺌", live = xs.filter((w) => !gone(w)), ex = state === "그대로" ? fact : undefined;
+    if (fact && state !== "뺌") facts.set(fact.draft, fact);
+    const exN = ex && !live.some((w) => w.entries.some((e) => e.drafts?.some((d) => !d.made && draftKind(d.id) === ex.draft))) ? 1 : 0;   // 직접 쓴 일지에 붙였으면 그 일지가 그 업무다
     if (!live.length && !ev.length && !ex) return [];
     const best = (es: Entry[]) => [...es].sort((a, b) => richness(b) - richness(a) || entryOrder(b, a))[0];
     const rich = (w: Work) => Math.max(0, ...w.entries.map((e) => told(e).filter((x) => x?.trim()).length));
@@ -95,16 +101,21 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
     if (rest.length || ev.length || ex) {
       const lead = best(say.flatMap((w) => w.entries)), names = [...new Set(ev.map((x) => EVENT_NAME[x.type]))].map((n) => `${n} ${cnt(ev.filter((x) => EVENT_NAME[x.type] === n).length)}회`);
       const text = lead ? join([lead.text, ...told(lead)]) : say[0] ? join([say[0].title, howOf(say[0])]) : "";
-      rows.push(row(type, join([say.length > 1 ? `${text} 외 ${cnt(say.length - 1)}건` : text, ...names, ex?.text]), count(rest) + ev.length + (ex ? 1 : 0), rest, [...ev.map((x) => x.date), ...(ex ? [ex.first, ex.last] : [])]));
+      rows.push(row(type, join([say.length > 1 ? `${text} 외 ${cnt(say.length - 1)}건` : text, ...names, ex?.text]), count(rest) + ev.length + exN, rest, [...ev.map((x) => x.date), ...(ex ? [ex.first, ex.last] : [])]));
     }
     return rows;
   }).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
 
   const kept = keptSummary(keptRows(full, start, end, today));
+  const acts = new Map<Duty, number>(), act = (d: Duty, n: number) => acts.set(d, (acts.get(d) ?? 0) + n);
+  const cardDuty = new Map(cards.map((c) => [c.key, dutyOfType(typeOf(c.entries[0] ?? { text: c.title }))]));
+  for (const w of all) act(cardDuty.get(w.key) ?? dutyOfType(typeOf(w.entries[0] ?? w.before[0] ?? { text: w.title })), actsOf(w));
+  for (const x of evs) act(DUTY_OF[EVENT_TYPE[x.type]], 1);
+  for (const [type, f] of Object.entries(extra) as [WorkType, Fact][]) if (facts.has(f.draft)) act(dutyOfType(type), f.n);
   const duties = DUTIES.map((duty): DutyCount => {
     const d = done.filter((x) => x.duty === duty).reduce((n, x) => n + x.n, 0), o = ongoing.filter((x) => x.duty === duty).length;
     const ks = kept.filter((k) => dutyOfType(typeOf({ text: k.task })) === duty);
-    return { duty, all: d + o, done: d, ongoing: o, kept: ks.reduce((n, k) => n + k.kept, 0), keptAll: ks.reduce((n, k) => n + k.total, 0) };
+    return { duty, acts: acts.get(duty) ?? 0, done: d, ongoing: o, kept: ks.reduce((n, k) => n + k.kept, 0), keptAll: ks.reduce((n, k) => n + k.total, 0) };
   });
   return { duties, done, ongoing };
 }

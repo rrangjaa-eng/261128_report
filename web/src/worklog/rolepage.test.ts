@@ -12,11 +12,11 @@ const S = "2099-01-01", E = "2099-01-31";
 const page = (x: Partial<Worklog>, s = S, e = E, picks = {}) => rolePage({ ...emptyWorklog(), ...x }, s, e, { today: "2099-02-01", picks });
 
 describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐다는 것만 보여주는 거야」)", () => {
-  it("구분 다섯을 모두 싣고, 구분마다 전체 = 완료 + 진행 중", () => {
+  it("구분 다섯을 모두 싣고, 이어지지 않은 업무는 처리 건수 = 완료 + 진행", () => {
     const p = page({ entries: [en("a", "매출 세금계산서 발행"), en("b", "2월 급여대장 작성"), en("c", "사무실 임대차 계약 검토", { detail: { next: { what: "계약서 회신 확인", who: "", due: "" } } })], todos: [td("t", "계약서 회신 확인", { fromEntry: "c", due: "2099-02-10" })] });
     expect(p.duties.map((d) => d.duty)).toEqual([...DUTIES]);
-    for (const d of p.duties) expect(d.all).toBe(d.done + d.ongoing);
-    expect(p.duties.reduce((n, d) => n + d.all, 0)).toBe(3);
+    for (const d of p.duties) expect(d.acts).toBe(d.done + d.ongoing);
+    expect(p.duties.reduce((n, d) => n + d.acts, 0)).toBe(3);
     expect(p.ongoing.map((x) => [x.title, x.due])).toEqual([["사무실 임대차 계약 검토", "2099-02-10"]]);
     expect(p.done.flatMap((x) => x.entries.map((e) => e.id)).sort()).toEqual(["a", "b"]);
   });
@@ -65,7 +65,7 @@ describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐�
     expect(p.done).toHaveLength(1); expect(p.done[0]!.how).toMatch(/ 외 2건$/);
   });
   it("장부에서 센 건수는 그 업무 줄에 붙이고, 일지가 없으면 한 건으로 만든다", () => {
-    const extra = { "전표 입력·장부 정리": { text: "전표 7건 입력", draft: "전표" as const, first: "2099-01-05", last: "2099-01-05" } };
+    const extra = { "전표 입력·장부 정리": { text: "전표 7건 입력", n: 3, draft: "전표" as const, first: "2099-01-05", last: "2099-01-05" } };
     const a = rolePage(emptyWorklog(), S, E, { today: "2099-02-01", extra });
     expect(a.done.map((x) => [x.duty, x.n, x.how])).toEqual([["회계·세무", 1, "전표 7건 입력"]]);
     const d = en("d", "장부 전표 7건 입력(카드 7)", { drafts: [{ id: "초안|전표|2099-01-05", n: 7, made: "장부 전표 7건 입력(카드 7)" }] });
