@@ -74,9 +74,9 @@ describe("자금 4주 표의 줄(cashRows)", () => {
   });
   it("끝 잔액 줄의 달라진 금액은 그 줄 숫자끼리 견준 것이다(가장 적은 날 차이가 아님)", () => {
     const m = planned(); m.minCash = null;
-    const r = byId(cashRows(m, st()), "end"), d = Math.abs(r.total! - m.lastWeek!.end4w);
+    const r = byId(cashRows(m, st()), "end"), d = Math.abs(r.total! - m.lastWeek!.end4w!);
     expect(d).toBeGreaterThan(0);
-    expect(r.why.filter((x) => /지난 보고보다/.test(x))).toEqual([`지난 보고보다 ${wonT(d)} ${r.total! > m.lastWeek!.end4w ? "늘었습니다" : "줄었습니다"}.`]);
+    expect(r.why.filter((x) => /지난 보고보다/.test(x))).toEqual([`지난 보고보다 ${wonT(d)} ${r.total! > m.lastWeek!.end4w! ? "늘었습니다" : "줄었습니다"}.`]);
   });
   it("통장 잔액을 모르면 잔액 줄은 모름(0원으로 보이지 않는다)", () => {
     const m = planned(); m.fourWeeks.noBalance = true; m.fourWeeks.opening = 0;

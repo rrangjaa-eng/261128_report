@@ -12,7 +12,7 @@ describe("대표 보고: 팀 목표는 연 목표 대비만", () => {
     for (const h of [month, year, team]) expect(h).not.toMatch(/조금 부족|목표 넘음|÷ 12|목표\(누계\)/);
     expect(month).toContain("연 목표");
     expect(month).toContain("10%");
-    expect(year).toMatch(/연 목표\(.*\)의 /);
+    expect(year).toContain("목표의 "); expect(year).toContain("10%");
     expect(team).toContain("연 목표");
   });
 

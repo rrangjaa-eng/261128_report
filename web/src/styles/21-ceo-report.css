@@ -1,0 +1,97 @@
+/* ── 대표 주간·월간·연간 보고(.kdoc-ceo): 괘선 표로 된 결재 문서(사용자 카드 2026-12-25). 대조 기록은 docs/design/checks/2026-12-25-ceo-form.md.
+   사방 괘선 표(바깥 먹선·안쪽 회색), 머리줄 가운데, 묶음 이름 칸(th.g), 막대 그림 줄(tr.fl). 다른 보고(팀장·경영관리·업무)는 그대로. ── */
+.kdoc-ceo .kdoc-head { border-bottom: 0; padding-bottom: 10px; }
+.kdoc-ceo .kdoc-title { letter-spacing: .02em; }
+/* 결재란: 이름 / 서명 / 결재일(「/」) 세 줄 */
+.kdoc-ceo.kdoc .approve th, .kdoc-ceo.kdoc .approve td { border-color: var(--ink); color: var(--ink); }
+.kdoc-ceo.kdoc .kdoc-head .approve tr:nth-child(2) td { height: 38px; }
+.kdoc-ceo.kdoc .kdoc-head .approve tr.sign-day td { height: 18px; padding: 0; color: var(--muted); border-top-color: #b9bec6; }
+/* 문서 정보: 네 칸 격자 */
+.kdoc-ceo .kdoc-info { outline: 1px solid var(--ink); outline-offset: -1px; }
+.kdoc-ceo .kdoc-info tr > th, .kdoc-ceo .kdoc-info tr > td { border: 1px solid #b9bec6; padding: 4px 10px; }
+.kdoc-ceo .kdoc-info tr > th { width: 13%; background: var(--head); color: var(--ink); font-weight: 600; text-align: center; }
+/* 항목 제목(금액 단위는 제목 줄 오른쪽) */
+.kdoc-ceo.kdoc .item > h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 6px; padding: 0; border: 0; font-size: 15px; }
+.kdoc-ceo .item > h2 .unit { margin: 0; font-weight: 400; color: var(--muted); }
+.kdoc-ceo.kdoc .sub-item { margin: 8px 0 0; break-inside: avoid; }
+.kdoc-ceo.kdoc .sub-item > p:first-child { margin: 0 0 5px; font-size: 13px; font-weight: 600; }
+.kdoc-ceo .sub-item > .tw, .kdoc-ceo .sub-item > .remark { margin-left: 0; }
+/* 괘선 표(종이와 넓은 화면) */
+@media print, screen and (min-width: 601px) {
+  .kdoc-ceo.kdoc .grid { border: 0; outline: 1px solid var(--ink); outline-offset: -1px; }
+  .kdoc-ceo.kdoc .grid th, .kdoc-ceo.kdoc .grid td { border: 1px solid #b9bec6; padding: 3.5px 8px; font-size: 12.5px; line-height: 1.4; font-weight: 400; color: var(--ink); }
+  .kdoc-ceo.kdoc .grid thead th { background: #ececec; text-align: center; font-weight: 600; line-height: 1.35; border-bottom-color: var(--ink); }
+  .kdoc-ceo.kdoc .grid th.g { text-align: left; background: none; }
+  .kdoc-ceo.kdoc .grid th.g[rowspan] { text-align: center; vertical-align: middle; }
+  .kdoc-ceo.kdoc .grid tr.in > th.g { padding-left: 20px; }
+  .kdoc-ceo.kdoc .grid tr.g1 > *, .kdoc-ceo.kdoc .grid tr.tot > *, .kdoc-ceo.kdoc .grid tr.strong > * { border-top-color: var(--faint); }
+  .kdoc-ceo.kdoc .grid tr.tot > *, .kdoc-ceo.kdoc .grid tr.strong > *, .kdoc-ceo.kdoc .grid tr.sum > *, .kdoc-ceo.kdoc .grid tr.subtotal > *, .kdoc-ceo.kdoc .grid tr.pay-total > *, .kdoc-ceo.kdoc .grid tfoot tr > * { background: #f3f3f3; font-weight: 700; }
+  .kdoc-ceo.kdoc .grid td .sub { display: inline; margin-left: 6px; }
+  .kdoc-ceo.kdoc .gt th.g { text-align: center; }
+  .kdoc-ceo .grid.sj, .kdoc-ceo .grid.ft { table-layout: fixed; }
+  .kdoc-ceo .s3 thead th:first-child { width: 31%; }
+  .kdoc-ceo .s4 thead th:first-child { width: 15%; }
+  .kdoc-ceo .s5 thead th:first-child { width: 16%; }
+  .kdoc-ceo .s6 thead th:first-child { width: 21%; }
+  .kdoc-ceo.kdoc .s6 thead th:nth-child(3), .kdoc-ceo.kdoc .s6 thead th:nth-child(7) { width: 10.5%; }
+  .kdoc-ceo .ft thead th:first-child { width: 17%; }
+  .kdoc-ceo.kdoc .w5 thead th:nth-child(n+3) { width: 14.5%; }
+  .kdoc-ceo.kdoc .wa thead th:nth-child(3) { width: 14%; }
+  .kdoc-ceo.kdoc .wa thead th:nth-child(4) { width: 18%; }
+  .kdoc-ceo .gt { table-layout: fixed; }
+  .kdoc-ceo .gt thead th:first-child { width: 12%; }
+  .kdoc-ceo .gt thead th:nth-child(2) { width: 18%; }
+  .kdoc-ceo.kdoc .gt thead th:nth-child(3), .kdoc-ceo.kdoc .gt thead th:nth-child(4) { width: 14.5%; }
+  .kdoc-ceo .pt thead th:nth-child(1) { width: 20%; }
+  .kdoc-ceo .pt thead th:nth-child(2) { width: 9%; }
+  .kdoc-ceo .pt thead th:nth-child(3) { width: 24%; }
+  .kdoc-ceo .pt thead th:nth-child(5) { width: 16%; }
+  /* 칸이 많은 표(팀별 영업이익·프로젝트 손익): 글씨 9pt, 좌우 여백만 줄임 */
+  .kdoc-ceo.kdoc .grid.teamop th, .kdoc-ceo.kdoc .grid.teamop td, .kdoc-ceo.kdoc .grid.wp th, .kdoc-ceo.kdoc .grid.wp td { padding: 3.5px 5px; font-size: 12px; }
+  .kdoc-ceo.kdoc .grid.teamop td:first-child .sub { display: block; margin: 0; }
+}
+/* 막대 그림: 표 끝 줄(tr.fl)과 표 바로 아래(.flow-bars) */
+.kdoc-ceo .flow-bars { margin-top: 6px; break-before: avoid; break-inside: avoid; }
+.kdoc-ceo .flow-bars svg, .kdoc-ceo td.pic svg { display: block; height: auto; }
+.kdoc-ceo.kdoc .grid tr.fl > * { vertical-align: middle; }
+.kdoc-ceo.kdoc .grid tr.fl > td.pic { padding: 0; }
+.kdoc-ceo.kdoc .grid tr.fl > td.pic.goal { padding: 4px 8px; }
+.kdoc-ceo.kdoc .grid tr.mb > td.pic { vertical-align: bottom; }
+.kdoc-ceo tr.fl .key { display: block; font-size: 12px; white-space: nowrap; }
+.kdoc-ceo tr.fl .key svg { margin-right: 5px; }
+/* 표 밑 글·붙임: 첫 붙임만 새 쪽, 나머지는 이어서 */
+.kdoc-ceo.kdoc .remark { margin-top: 4px; }
+.kdoc-ceo.kdoc .note { margin-top: 8px; padding-top: 0; border: 0; }
+.kdoc-ceo.kdoc .attach { margin-top: 10px; padding-top: 8px; font-size: 12.5px; line-height: 1.5; }
+.kdoc-ceo.kdoc .annex { margin-top: 26px; padding-top: 0; border: 0; }
+.kdoc-ceo.kdoc .annex-h { display: block; border: 0; padding: 0; font-weight: 400; color: var(--muted); }
+.kdoc-ceo.kdoc .annex-title { margin: 0 0 8px; padding: 0; border: 0; font-size: 15px; }
+@media print {
+  @page ceo { margin: 14mm 14mm 16mm; @bottom-left { content: var(--doc-no, ""); font: 9pt var(--font); color: #555; } @bottom-right { content: counter(page) " / " counter(pages); font: 9pt var(--font); color: #555; } }
+  .kdoc-ceo { page: ceo; }
+  .kdoc-ceo .annex { break-inside: avoid; }
+  .kdoc-ceo.kdoc .attach + .annex { margin-top: 0; }
+  .kdoc-ceo.kdoc .annex ~ .annex { break-before: auto; }
+  .kdoc-ceo .grid tr > *, .kdoc-ceo .kdoc-info th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* 휴대폰: 넓은 표는 09 의 줄마다 쌓기 그대로. 묶음 이름(th.g)은 줄 이름이 되거나(손익·자금수지·전망), 묶음 위 작은 글씨가 된다(총괄 현황·연체·프로젝트). */
+@media screen and (max-width: 600px) {
+  .kdoc-ceo .kdoc-info tr > th, .kdoc-ceo .kdoc-info tr > td { width: auto; }
+  .kdoc-ceo .kdoc-info tr > th { text-align: left; }
+  .kdoc-ceo .grid thead th { text-align: center; }
+  .kdoc-ceo.kdoc .grid th.g { border: 0; padding: 0; text-align: left; font-weight: 700; font-size: 14px; }
+  .kdoc-ceo.kdoc .grid:not(.sj):not(.ft) th.g { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .kdoc-ceo .grid th.g br { display: none; }
+  .kdoc-ceo.kdoc table.grid.stack:not(.sj):not(.ft) > tbody > tr > th.g + td { font-size: 14px; font-weight: 700; }
+  .kdoc-ceo.kdoc table.grid.stack:not(.sj):not(.ft) > tbody > tr > th.g + td::before { content: none; }
+  .kdoc-ceo.kdoc table.grid.stack:not(.sj):not(.ft) > tbody > tr:has(> th.g) > td.key { grid-row: 2; }
+  .kdoc-ceo.kdoc .grid tr.in > th.g { padding-left: 12px; font-weight: 400; }
+  .kdoc-ceo.kdoc .grid tr.pay-total > th { border: 0; padding: 0; font-size: 14px; }
+  .kdoc-ceo.kdoc table.grid.stack > tbody > tr.pay-total > td.n { grid-column: 2; grid-row: 1; font-size: 14.5px; font-weight: 700; }
+  .kdoc-ceo.kdoc table.grid.stack:not(.teamop) > tbody > tr:not(.pay-total) > td ~ td:not(.key) { grid-column: 1 / -1; }   /* 이름 아래 줄은 전체 너비: 금액이 중간에서 꺾이지 않게 */
+  .kdoc-ceo .grid tr.tot, .kdoc-ceo .grid tr.strong, .kdoc-ceo .grid tr.pay-total, .kdoc-ceo .grid tr.subtotal { background: #f3f3f3; }
+  .kdoc-ceo.kdoc .grid.stack > tbody > tr.fl { display: block; }
+  .kdoc-ceo .grid tr.fl .key { display: inline-block; margin-left: 10px; font-weight: 400; }
+  .kdoc-ceo td.pic, .kdoc-ceo .flow-bars { display: block; overflow-x: auto; }
+  .kdoc-ceo td.pic svg, .kdoc-ceo .flow-bars svg { min-width: 580px; }
+}

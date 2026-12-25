@@ -1,6 +1,6 @@
 // 화면 시안용 가짜 자료. 가상 회사 「가나다상사」, 실제 회사·금액과 관계없다.
 // 계산 결과(web/src/calc)가 준비되면 이 파일 대신 그 결과로 ReportModel 을 채운다.
-import type { EvidenceLine, MonthFlow, Project, ReportModel, Won } from "../report/model";
+import type { EvidenceLine, MonthFlow, CashDay, Project, ReportModel, Won } from "../report/model";
 import { BUDGET_CAT } from "../calc/budget";
 
 const M = 1_000_000;
@@ -46,6 +46,23 @@ const months: MonthFlow[] = monthRows.map(([month, i, o, complete]) => {
   const [expIn, expOut] = expected[month] ?? [0, 0];
   return { month, in: i, out: o, end: bal, expIn, expOut, complete, events: events[month] ?? [] };
 });
+
+// 날짜별 잔액: 달마다 들어오고 나가는 돈을 며칠에 나눠 놓는다. 말일은 그 달 월말 잔액과 같다(추정도 같게).
+const DAY_SPLIT: { day: number; in: number; out: number }[] = [{ day: 5, in: 0.1, out: 0.15 }, { day: 10, in: 0.2, out: 0.35 }, { day: 15, in: 0.05, out: 0.1 }, { day: 20, in: 0.25, out: 0 }, { day: 25, in: 0.1, out: 0.4 }, { day: 28, in: 0.3, out: 0 }];
+function sampleDays(): CashDay[] {
+  const out: CashDay[] = [];
+  let rough = 0;
+  for (const f of months.filter((m) => m.month >= "2026-11" && m.month <= "2027-05")) {
+    const start = f.end - f.in + f.out, last = new Date(+f.month.slice(0, 4), +f.month.slice(5), 0).getDate(), before = rough;
+    rough += f.expIn - f.expOut;
+    for (let d = 1; d <= last; d++) {
+      const part = (k: "in" | "out") => DAY_SPLIT.filter((x) => x.day <= d).reduce((a, x) => a + x[k], 0);
+      const bal = d === last ? f.end : Math.round(start + f.in * part("in") - f.out * part("out"));
+      out.push({ date: `${f.month}-${String(d).padStart(2, "0")}`, bal, balExp: bal + before + Math.round((f.expIn - f.expOut) * (d >= 20 ? 1 : 0)) });
+    }
+  }
+  return out;
+}
 
 // 근거 전표: 숫자 하나를 2~3줄로 나눠 만든다(줄 합 = 숫자).
 let voucher = 1000;
@@ -137,7 +154,7 @@ const purchases = [
 
 const profit = {
   month: { label: "11월", complete: false, revenue: 142 * M, cost: 123_100_000, depreciation: 2_100_000 },
-  ytd: { label: "1~11월", complete: false, revenue: 1_521 * M, cost: 1_341_100_000, depreciation: 23_100_000 },
+  ytd: { label: "1~11월 누계", complete: false, revenue: 1_521 * M, cost: 1_341_100_000, depreciation: 23_100_000 },
   depreciationYear: 25_200_000,
 };
 
@@ -181,6 +198,7 @@ export function makeSample(): ReportModel {
     lastMonth: (() => { const inTotal = inItems.reduce((a, x) => a + x.amount, 0), outTotal = outItems.reduce((a, x) => a + x.amount, 0), end = months.find((x) => x.month === "2026-11")?.end ?? accounts.reduce((a, k) => a + k.balance, 0);
       return { month: "2026-11", complete: false, inItems, outItems, inTotal, outTotal, start: end - inTotal + outTotal, end }; })(),
     sixMonths: months.filter((m) => m.month >= "2026-12" && m.month <= "2027-05"),
+    cashDays: sampleDays(),
     teams,
     profit,
     yearMonths: months.filter((m) => m.month.startsWith("2026")),

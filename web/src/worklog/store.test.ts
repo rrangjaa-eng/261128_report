@@ -146,6 +146,23 @@ describe("일지 저장(테스트 자료)", () => {
   });
 });
 
+describe("처음에 못 읽은 일지", () => {
+  it("저장하며 서버 것과 합쳐지면 읽은 것으로 알린다. 못 보냈으면 그대로 못 읽음", async () => {
+    let up = false;
+    const fake = (async (_u: string, o?: RequestInit) => {
+      if (!up) return new Response("{}", { status: 502 });
+      const g = (o!.headers as Record<string, string>)["x-worklog-generation"];
+      return g === "5" ? new Response(JSON.stringify({ generation: "6" }), { status: 200 }) : new Response(JSON.stringify({ data: { ...emptyWorklog(), entries: [e("s", "t1")] }, generation: "5" }), { status: 409 });
+    }) as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), fake);
+    expect((await st.load()).read).toBe(false);
+    expect((await st.save({ ...emptyWorklog(), entries: [e("a", "t2")] })).read).toBe(false);
+    up = true;
+    const r = await st.save(st.current());
+    expect(r.read).toBe(true); expect(r.wl.entries.map((x) => x.id).sort()).toEqual(["a", "s"]);
+  });
+});
+
 describe("일괄 입력분 시각(테스트 자료)", () => {
   it("서버에서 읽을 때 imp26- 일지의 일괄 시각을 일한 날로 바로잡는다", async () => {
     const BAD = "2026-12-11T12:00:00.000Z";

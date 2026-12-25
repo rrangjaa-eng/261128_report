@@ -46,20 +46,20 @@ describe("프로젝트 순위", () => {
 });
 
 describe("월간 보고", () => {
-  it("이익 표는 [그 달 | 누계] 두 칸, 누계 이름은 모델의 것 하나만 쓴다", () => {
+  it("손익 표는 그 달·전월·누계, 누계 이름은 모델의 것 하나만 쓴다", () => {
     const m = makeSample();
     m.profit.ytd.label = "1~11월 누계";
     const t = text(renderCeoMonth(m, st()));
     expect(t).toContain("1~11월 누계");
     expect(t).not.toContain("올해 누계");
-    expect(t).toContain("3. 외상매출금");
+    expect(t).toContain("3. 외상매출금 현황");
   });
 });
 
 describe("연간 보고", () => {
-  it("결산 요약: 작년 같은 기간·작년 말과 견주고, 자본 총계 = 자산 − 부채", () => {
+  it("재무 상태: 작년 말과 견주고, 자본 총계 = 자산 − 부채", () => {
     const t = text(renderCeoYear(withClosing(), st()));
-    expect(t).toContain("결산 요약(결산 전 장부)");
+    expect(t).toContain("재무 상태(결산 전)");
     expect(t).toMatch(/자산 총계 \| ?10억 \| ?12억 \| ?\+2억|자산 총계\s+10억\s+12억\s+\+2억/);
     expect(t).toMatch(/자본 총계\(자산 − 부채\)\s+3억\s+5억 2,000만\s+\+2억 2,000만/);
     expect(t).not.toContain("작년 한 해 전체는");   // 상세 안내 지움(사용자 2026-12-02)
@@ -75,17 +75,16 @@ describe("연간 보고", () => {
     expect(t).toMatch(/매출\s+7억\s+10억\s+\+3억/);
     expect(t).toMatch(/비용[^0-9]*6억 5,000만\s+9억 5,000만\s+\+2억/);   // 증감 = 8억 5,000만 − 6억 5,000만
     expect(t).toMatch(/영업이익률\s+7\.1%\s+5\.0%\s+\+7\.9/);          // 15.0% − 7.1%
-    expect(t).toContain("작년 같은 기간(5,000만)보다 200.0% 많음.");
-    expect(t).toContain("증감은 올해도 12월 24일까지로 견줌");
+    expect(t).toContain("손익 증감은 올해도 12월 24일까지로 비교");
     m.prevYear!.now = { revenue: p.revenue, cost: p.cost, sga: 0, nonOpIncome: p.nonOpIncome ?? 0, nonOpExpense: p.nonOpExpense ?? 0 };
-    expect(text(renderCeoYear(m, st()))).not.toContain("까지로 견줌");
+    expect(text(renderCeoYear(m, st()))).not.toContain("까지로 비교");
   });
-  it("붙임에 재무상태표·손익계산서(원 단위), 올해 이익 = 세전 이익", () => {
+  it("붙임에 재무상태표·손익계산서(원 단위), 올해 이익 = 세전이익", () => {
     const h = renderCeoYear(withClosing(), st()), t = text(h);
     expect(h).toContain(`<h2 class="annex-title">재무상태표(결산 전)</h2>`);
     expect(h).toContain(`<h2 class="annex-title">손익계산서(결산 전)</h2>`);
     expect(t).toMatch(/올해 이익\(결산 전\)\s+220,000,000/);
-    expect(t).toMatch(/세전 이익\s+220,000,000/);
+    expect(t).toMatch(/세전이익\s+220,000,000/);
     expect(t).toMatch(/부채와 자본 총계\s+1,200,000,000/);
   });
   it("차입금: 잔액은 장부가 기준, 차입금현황과 다르면 차이를 적고, 만기 지난 건은 이자 전표로 이어지는지 본다", () => {
@@ -93,9 +92,9 @@ describe("연간 보고", () => {
     m.loans = [{ name: "가은행", balance: 200_000_000, ledger: 200_000_000, due: "2026-04-17", expired: true, kind: "일시", interestAfterDue: "2026-11-17" },
       { name: "나캐피탈", balance: 280_000_000, ledger: 280_000_000, listed: 300_000_000, due: "2030-09-21", expired: false, kind: "분할(원리금)", pay: { amount: 1_232_000, day: 21, how: "근거" } }];
     const t = text(renderCeoYear(m, st()));
-    expect(t).toContain("만기 지난 1건");
-    expect(t).toContain("만기 뒤에도 2026. 11. 17.까지 이자를 내고 있음(이자 납부 중, 만기 확인 필요)");
-    expect(t).toMatch(/합계 2건\s+4억 8,000만/);
+    expect(t).toContain("만기 경과 1건");
+    expect(t).toContain("2026. 11. 17.까지 이자 납부, 만기 확인 필요");
+    expect(t).toMatch(/계 \(2건\)\s+4억 8,000만/);
     // 상세 안내 문구는 지움(사용자 2026-12-02)
     expect(t).not.toContain("장부의 직전 상환액으로 예상 출금에 넣었음");
     expect(t).not.toContain("장부(시산표) 차입금 계정 잔액");
@@ -113,31 +112,32 @@ describe("연간 보고", () => {
     m.loans = [{ name: "가은행", balance: 200_000_000, ledger: 200_000_000, due: "2027-04-17", dueFrom: "입력", dueState: "예정", expired: false, kind: "일시" },
       { name: "다은행", balance: 280_000_000, ledger: 280_000_000, due: "2027-04-21", dueFrom: "입력", dueState: "상환", expired: false, kind: "일시" }];
     const t = text(renderCeoYear(m, st()));
-    expect(t).toContain("연장 예정(미확정) 1건");
-    expect(t).toContain("상환 예정 다은행 2027. 4. 21. 2억 8,000만");
+    expect(t).toMatch(/가은행 .*?연장 예정\(미확정\)/);
+    expect(t).toMatch(/다은행 .*?2027\. 4\. 21\. 상환 예정 2억 8,000만/);
   });
   it("차입금: 차입처별 합계가 시산표와 다르면 차이를 알린다", () => {
     const t = text(renderCeoYear(withClosing(), st()));
-    expect(t).toMatch(/합계 2건\s+5억/);
+    expect(t).toMatch(/계 \(2건\)\s+5억/);
     expect(t).toMatch(/장부\(시산표\) 차입금 계정 잔액\s+4억 8,000만/);
     expect(t).toContain("시산표 차입금 잔액이 차입처별 합계와 20,000,000원 다름");
-    expect(t).toContain("만기 뒤 이자 전표가 없어 상환·연장 여부를 알 수 없음");
+    expect(t).toContain("만기 후 이자 전표 없음, 만기 확인 필요");
   });
   it("결산표·작년 장부·차입금 자료가 없으면 그 항목을 지어내지 않는다", () => {
     const t = text(renderCeoYear(makeSample(), st()));
     expect(t).not.toContain("재무상태표");
-    expect(t).not.toContain("작년 같은 기간");
+    expect(t).not.toContain("전년 동기");
+    expect(t).not.toContain("년 동기");
     expect(t).not.toContain("자산 총계");
   });
 });
 
-describe("연간 결산 요약의 작년 칸 이름(2026-12-07 제안서 24번)", () => {
-  it("손익은 「작년 같은 기간」, 재무 상태 줄 앞에는 「작년 말」 소제목 줄", () => {
+describe("연간 작년 칸 이름(2026-12-07 제안서 24번)", () => {
+  it("손익은 「YYYY년 동기」, 재무 상태는 따로 「YYYY년 말」 표", () => {
     const m = withClosing();
     const t = text(renderCeoYear(m, st()));
     const py = m.prevYear!.year;
-    expect(t).toContain(`구분 ${py}년 같은 기간 `);
-    expect(t).toMatch(new RegExp(`재무 상태 ${py}년 말 .*자산 총계`));
-    expect(t.indexOf("영업이익률")).toBeLessThan(t.indexOf(`재무 상태 ${py}년 말`));
+    expect(t).toContain(`구분 ${py}년 동기 `);
+    expect(t).toMatch(new RegExp(`재무 상태\\(결산 전\\) 구분 ${py}년 말 .*자산 총계`));
+    expect(t.indexOf("영업이익률")).toBeLessThan(t.indexOf(`구분 ${py}년 말`));
   });
 });

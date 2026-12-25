@@ -209,3 +209,12 @@ describe("손익분기 3달이 해를 넘을 때", () => {
     expect(m.breakeven!.used.map((u) => u.month)).toEqual(["2027-01"]);
   });
 });
+
+describe("1월에 여는 12월 보고의 날짜별 잔액", () => {
+  it("12월은 작년 장부, 1월부터는 지금 자금계획으로 이어진다", () => {
+    const m = buildOwn(jan, "20270112", { minCash: null, focus: "month" })!.model;
+    const on = (d: string) => m.cashDays.filter((x) => x.date === d).map((x) => x.bal);
+    expect(m.cashDays[0]!.date).toBe("2026-12-01");
+    expect([on("2026-12-19"), on("2026-12-20"), on("2026-12-31"), on("2027-01-05"), on("2027-01-15")]).toEqual([[1000], [800], [800], [790], [490]]);
+  });
+});
