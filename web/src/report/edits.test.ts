@@ -153,15 +153,15 @@ describe("월간 보고 올해 비용", () => {
     // 한 표에 그 달과 누계 두 칸, 이름은 하나(「올해」「올해 누계」를 섞지 않음)
     expect(h).toMatch(/기획1팀 매출 1억 10억 팀 비용 6,000만 6억 2,000만 팀 총이익 4,000만 3억 8,000만 팀 총이익률 40\.0% 38\.0%/);
     expect(h).not.toContain("팀별(올해)");
-    expect(h).not.toContain("3. 팀별 실적");
-    expect(h).toContain("3. 외상매출금");
+    expect(h).toContain("3. 외상매출금 현황");
+    expect(h).toMatch(/5\. 부서별 실적\([^)]*\) 가\. 팀 총이익/);
     m.teams[0]!.targetRate = 40;
     const h2 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(h2).toMatch(/목표 수익률 — 40% · 미달 \(−?-?2\.0%\)/);
     m.deptPL = [...m.deptPL!, { id: "d4", name: "경영관리", team: false, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 0, cost: 0, sga: 0, nonOpIn: 30_000_000, nonOpOut: 0 } },
       { id: "d5", name: "작은부서", team: false, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 0, cost: 0, sga: 0, nonOpIn: 91, nonOpOut: 1 } }];
     const h3 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(h3).toMatch(/부서별 영업외 손익 .*경영관리 \(매출 없는 부서\) 누계 수익 3,000만 · 비용 0 0 3,000만/);
+    expect(h3).toMatch(/영업외 손익 .*경영관리 \(매출 없는 부서\) 누계 수익 3,000만 · 비용 0 0 3,000만/);
     expect(h3).toContain("그 밖 1곳");   // 1만 원 미만 부서는 한 줄로
     expect(h3).not.toContain("작은부서");
   });
@@ -185,24 +185,24 @@ describe("월간 보고 올해 비용", () => {
     // 본부 합계: 영업이익 2억 5,000만 + 4,000만 − 7,000만 = 2억 2,000만, 인원 5.5
     expect(h).toMatch(/기획본부 합계 15억 4억 8,000만 32\.0% 2억 1,000만 5,000만 2억 2,000만 5\.5명 4,000만 1\.0배/);
     // 회사: 경영관리 비용까지 뺌 → 1억 8,000만, 인원은 기획본부만 5.5
-    expect(h).toMatch(/회사 전체 인원 = 기획본부만 15억 4억 8,000만 32\.0% 2억 4,500만 5,500만 1억 8,000만 5\.5명 3,273만 0\.7배/);
+    expect(h).toMatch(/공통 부서 3,500만 500만 −4,000만 — 회사 전체 인원은 기획본부 합계 15억 4억 8,000만 32\.0% 2억 4,500만 5,500만 1억 8,000만 5\.5명 3,273만 0\.7배/);
     // 매출 없는 부서(본부)의 프로젝트 코드 붙은 판관비는 팀 총이익 쪽이 아니라 급여·판관비에 남는다(sgaKind M08, 전수 조사 묶음 5).
     // 프로젝트 코드 붙은 급여 1,000만이 있어도 본부 자체 비용 줄·회사 전체가 위와 같아야 한다(사라지거나 두 번 빠지지 않음).
     const m2 = { ...m, deptPL: m.deptPL!.map((d) => d.id === "d1" ? { ...d, ytd: { ...d.ytd, sgaProject: 10_000_000, salary: 50_000_000, projectSalary: 10_000_000 } } : d) };
     const h2 = t(renderCeoMonth(m2, { added: new Set() }));
     expect(h2).toMatch(/기획본부 자체 비용 6,000만 1,000만 −7,000만 1\.0명/);
-    expect(h2).toMatch(/회사 전체 인원 = 기획본부만 15억 4억 8,000만 32\.0% 2억 4,500만 5,500만 1억 8,000만 5\.5명 3,273만 0\.7배/);
+    expect(h2).toMatch(/공통 부서 3,500만 500만 −4,000만 — 회사 전체 인원은 기획본부 합계 15억 4억 8,000만 32\.0% 2억 4,500만 5,500만 1억 8,000만 5\.5명 3,273만 0\.7배/);
     // 영업외는 수익과 비용을 따로(순액으로 깎지 않음)
     expect(h).toMatch(/\+ 영업외 수익 \(경영관리 3,000만\) 3,000만/);
     expect(h).toMatch(/− 영업외 비용 \(기획본부 300만\) 300만/);
-    expect(h).toMatch(/세전 이익 2억 700만/);
-    expect(h).not.toContain("부서별 영업외 손익");
+    expect(h).toMatch(/세전이익 2억 700만/);
+    expect(h).not.toMatch(/[가-힣]\. 영업외 손익/);
     // 회사 손익 아래는 간단한 안내만(사용자 2026-12-02)
     expect(h).not.toMatch(/감가상각비는|지난달 이익|넣지 않음\(본인 확인표에 목록\)/);
     // 월간은 누계 표 하나만(사용자 2026-12-02)
-    expect(h.match(/팀별 영업이익\(/g)?.length).toBe(1);
-    expect(h).toContain(`팀별 영업이익(${m.profit.ytd.label}`);
-    // 굵게는 영업이익·1인당·세전 이익만
+    expect(h.match(/[가-힣]\. 영업이익 구분/g)?.length).toBe(1);
+    expect(h).toContain(`부서별 실적(${m.profit.ytd.label}`);
+    // 굵게는 영업이익·1인당·세전이익만
     const raw = renderCeoMonth(m, { added: new Set() });
     expect(raw).toContain('class="grid teamop');
     expect(raw).toContain("<b>2억 5,000만</b>");
@@ -221,7 +221,7 @@ describe("월간 보고 올해 비용", () => {
     const h = renderTeam(m, t.id).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(h).toMatch(/매출 1억 10억 비용\(원가 \+ 판관비\) 7,000만 7억 5,000만 이익 3,000만 2억 5,000만/);
     const y = renderCeoYear(m, { added: new Set() });
-    expect(y).toContain("원가(장부)");
+    expect(y).toContain(`<th class="n">매출</th><th class="n">원가</th><th class="n">이익</th>`);
     expect(y).not.toContain("예상 원가");
   });
 
@@ -319,6 +319,6 @@ describe("본부·팀 겹침", () => {
     const h = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(h).toContain("AB본부 합계");
     expect(h).not.toContain("A본부 합계");
-    expect(h).toMatch(/회사 전체 인원 = AB본부만 .* 2\.0명/);
+    expect(h).toMatch(/회사 전체 인원은 AB본부 합계 .* 2\.0명/);
   });
 });

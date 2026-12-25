@@ -191,6 +191,15 @@ export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms
 export const addMonthsIso = (ym: string, k: number) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + k; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 /** 월간 보고의 앞으로 자금: 이번 달부터 자금계획을 받는 3개월 뒤 달까지(사용자 2026-12-04). */
 export const planWindow = <T extends { month: string }>(m: { asOf: string; sixMonths: T[] }): T[] => m.sixMonths.filter((f) => f.month <= addMonthsIso(m.asOf.slice(0, 7), 3));
+/** 월간 보고 「3개월 최저 잔액」: 장부일 다음 날 ~ 자금계획을 받는 마지막 달 말일 가운데 확정 잔액이 가장 낮은 날(월말이 아니라 날짜별, 사용자 카드 2026-12-25).
+ *  총괄 표·잔액 흐름 막대·경영관리 근거가 이것 하나를 쓴다. 앞날 자료가 없거나 통장 잔액을 모르면 null. */
+export function lowestDay(m: Pick<ReportModel, "asOf" | "sixMonths" | "cashDays" | "fourWeeks">): { date: string; balance: Won } | null {
+  const last = planWindow(m).at(-1)?.month;
+  if (!last || m.fourWeeks.noBalance) return null;
+  const ds = m.cashDays.filter((d) => d.date > m.asOf && d.date.slice(0, 7) <= last);
+  const low = lowestMonth(ds, "bal");
+  return low && { date: low.date, balance: low.bal };
+}
 /** 달 목록(six)에서 first 달보다 앞 달에 쌓인 예상 순액. 내년 달만 잘라 볼 때 올해 남은 달의 예상을 이어 받게 한다
  *  (실제 2026-12-01: 12월 예상 순지급이 빠져 연간 보고의 내년 잔액이 월간 보고보다 많았음). */
 export const expectedCarry = (six: { month: string; expIn: Won; expOut: Won }[], first: string | undefined): Won =>

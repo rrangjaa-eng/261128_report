@@ -24,7 +24,7 @@ const ALLOWED_HEX = new Set(
     // 사용자가 승인한 새 화면 색(2026-12-25, 01-base.css :root 한 곳)
     "#3a2918 #4e4032 #6a5847 #e2cdb6 #f1e4d6 #ffed5c #fff5ea #fff9cc #fff9f4 #fffefd " +
     // 코드로 그리는 그림(report/charts.ts·worklog/paper.ts)이 쓰는 회색(전수 조사 묶음 9에서 검사에 넣음, 새 색 아님)
-    "#3a3a3a #444 #888 #a8a8a8 #b5b5b5").split(" "),
+    "#444 #888 #a8a8a8 #b5b5b5").split(" "),
 );
 
 // TS 안의 색값: 따옴표 안의 「#abc」 꼴(차트·일지 그림의 fill·stroke). 테스트 파일은 뺀다.
@@ -234,6 +234,9 @@ describe("디자인 기준: 같은 선택자·속성은 한 곳", () => {
 });
 
 describe("저장된 문서가 쓰는 모양", () => {
+  it("제출 확정한 지난 대표 주간 보고의 여백·출금 합계 줄 모양(kdoc-week·key-amt)을 지우지 않는다", () => {
+    for (const x of [".kdoc-week .gist-sec.gist-box {", ".kdoc-week .item > h2 {", ".grid tr.key-amt td.n {", ".gist-box .grid tr.key-amt {"]) expect(files.map(css).join("\n")).toContain(x);
+  });
   it("확정한 지난 업무 보고서의 표 너비(wl-ach)를 지우지 않는다", () => {
     const all = files.map(css).join("\n");
     for (const n of [1, 2, 3, 4]) expect(all).toContain(`.wl-doc .wl-ach .grid th:nth-child(${n})`);
