@@ -41,7 +41,7 @@ export function health(cf: CashStatement, soon?: SoonCash | null): Health {
     const withDep = (cash + Math.max(deposit, 0)) / cf.spendMonthly;
     const level: Level = runway >= 3 ? "ok" : runway >= 1.5 || withDep >= 3 ? "info" : "warn";
     rows.push({ q: "유동성 (현금 보유 개월 수)", a: `${cashText} ÷ 최근 ${cnt(cf.spendMonths)}개월 평균 영업활동 지출(월 ${wonT(cf.spendMonthly)}) = ${cnt(runway, 1)}개월분${deposit > 0 ? `. 정기예금·적금 ${wonT(deposit)}을 포함하면 ${cnt(withDep, 1)}개월분` : ""}`, level });
-  } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: soon === null ? "보류: 오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 현황의 6개월 자금 전망이 계산되면 판단합니다." : cashText, level: "info" });
+  } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: soon === null ? "보류: 오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다." : cashText, level: "info" });
   const warn = rows.filter((x) => x.level === "warn");
   if (!warn.length && rows.every((x) => x.level === "ok")) return { verdict: "양호합니다 — 흑자이고, 영업활동 현금흐름이 이익을 뒷받침하며, 현금 보유도 충분합니다.", level: "ok", rows, runway };
   if (!warn.length && soon === null) return { verdict: "수익성과 현금 창출에는 경고 신호가 없습니다 — 유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다.", level: "info", rows, runway };

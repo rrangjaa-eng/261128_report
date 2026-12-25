@@ -94,7 +94,7 @@ export const CAT_HOW: Record<string, string> = {
   "법인세": "결산 칸의 연말 어림 법인세(감면 뒤 + 농어촌특별세 − 선납세금)는 다음 해 3월 31일, 법인지방소득세(산출세액 × 결산 기준표의 법인지방소득세 비율)는 4월 30일, 중간예납은 8월 31일.",
   "차입금 만기": "차입금현황의 일시상환 잔액을 만기일에. 자금계획에 같은 차입처·금액이 있으면 넣지 않음.",
   "차입금 분할 상환": "장부에서 매달 이어진 원금 상환 전표의 직전 상환액을 같은 날짜로. 이자는 고정 지출에 따로 있음.",
-  "직접 넣은 예정 출금": "자금 현황 › 주별 예상 › 자세히에서 직접 넣은 날짜·금액 그대로. 날짜가 지나면 빠짐.",
+  "직접 넣은 예정 출금": "자금 › 주별 예상 › 자세히에서 직접 넣은 날짜·금액 그대로. 날짜가 지나면 빠짐.",
 };
 export interface CatSum { cat: string; count: number; in: number; out: number }
 export function expectedByCat(xs: ExpectedItem[]): CatSum[] {
@@ -538,7 +538,7 @@ const sum2 = (xs: { diff: number }[]) => xs.reduce((a, x) => a + x.diff, 0);
 function profitRemark(m: ReportModel) {
   // 상세 설명(장부 값 그대로·장부에 없는 지급 요청·감가상각·지난달 이익 등)은 지움(사용자 2026-12-02). 시산표와 다를 때 경고 한 줄만.
   const r = m.profit.recon;
-  return r && !r.rows.every((x) => Math.abs(x.trial - x.report) < 1) ? remark("<b>위하고 시산표와 다름, 자료 수집 › 점검 참조.</b>") : "";
+  return r && !r.rows.every((x) => Math.abs(x.trial - x.report) < 1) ? remark("<b>위하고 시산표와 다름, 자료 › 점검 참조.</b>") : "";
 }
 /** 회사 손익 표(월간): 그 달 | 누계. */
 function profitGrid(m: ReportModel) {
@@ -607,7 +607,7 @@ function balanceSheetAnnex(sheet: Sheet): { title: string; body: string } {
     ...acc("유동자산"), subt("유동자산 계", secSum(st, ["유동자산"])), ...acc("비유동자산"), subt("비유동자산 계", secSum(st, ["비유동자산"])), subt("자산 총계", a, true),
     ...acc("유동부채"), subt("유동부채 계", secSum(st, ["유동부채"])), ...acc("비유동부채"), subt("비유동부채 계", secSum(st, ["비유동부채"])), subt("부채 총계", l, true),
     ...acc("자본"), `<tr><td>올해 이익(결산 전)</td>${n(amt(earn))}</tr>`, subt("자본 총계", a - l, true), subt("부채와 자본 총계", a, true),
-  ]) + (Math.abs(earn - plNet) < 1 ? "" : remark(`<b>올해 이익이 붙임 손익계산서와 ${wonT(earn - plNet)} 다름(자료 수집 › 점검 참조)</b>`)) };
+  ]) + (Math.abs(earn - plNet) < 1 ? "" : remark(`<b>올해 이익이 붙임 손익계산서와 ${wonT(earn - plNet)} 다름(자료 › 점검 참조)</b>`)) };
 }
 /** 붙임: 손익계산서(계정별, 원 단위). 위하고 손익계산서 순서. */
 function incomeAnnex(sheet: Sheet): { title: string; body: string } {

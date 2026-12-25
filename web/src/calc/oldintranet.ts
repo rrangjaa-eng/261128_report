@@ -48,7 +48,7 @@ export interface OldInfo { client: string; eventDate: string | null }
  */
 export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, current: Project[], lines: JournalLine[], prevLines: JournalLine[] | null): CheckResult {
   const id = "old-intranet", title = "잇는 키 · 분개장 프로젝트(3월 이전) → 예전 인트라넷";
-  if (!rows) return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief: "예전 인트라넷 프로젝트 파일이 없습니다\n「자료 수집 › 엑셀 업로드·백업」에서 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료 수집 › 엑셀 업로드·백업」에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", evidence: { facts: [["예전 인트라넷 프로젝트 파일", "올리지 않음"]], tables: [] } };
+  if (!rows) return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief: "예전 인트라넷 프로젝트 파일이 없습니다\n「자료 › 엑셀 업로드·백업」에서 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료 › 엑셀 업로드·백업」에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", evidence: { facts: [["예전 인트라넷 프로젝트 파일", "올리지 않음"]], tables: [] } };
   const parsed = parseProjects(rows);
   const count = new Map<string, number>();
   for (const p of parsed.items) count.set(p.code, (count.get(p.code) ?? 0) + 1);

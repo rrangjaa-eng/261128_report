@@ -362,7 +362,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
   const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
-  const cash = cashStatementOf(inp, yearBasis.date);   // 자금 현황의 현금 보유 개월 수와 같은 계산 결과를 함께 쓴다(cashshare.ts)
+  const cash = cashStatementOf(inp, yearBasis.date);   // 자금 화면의 현금 보유 개월 수와 같은 계산 결과를 함께 쓴다(cashshare.ts)
   // 신용평가 미리보기: 재무 12항목(현금흐름표·차입금 만기 포함)·비재무 11항목·작년 평가 비교
   const nonfin: Partial<Record<NonfinKey, string>> = {};
   for (const k of ["ceo", "delinq", "tax", "suit", "exp", "cert", "audit", "site"] as NonfinKey[]) {
@@ -373,7 +373,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const prevFull = coversMonths(prevPl, String(st.year - 1), 1, +st.asOf.slice(4, 6));
   // 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 분개장으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(statements.ts lastYearEnd).
   const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
-  // 거래처별 초기이월은 대표 보고와 같은 한 함수(bookOpeningByTrade)로 나눈다: 미수 회수 습관·차입금 잔액이 자금 현황과 같은 값.
+  // 거래처별 초기이월은 대표 보고와 같은 한 함수(bookOpeningByTrade)로 나눈다: 미수 회수 습관·차입금 잔액이 자금 화면과 같은 값.
   const openingAll = bookOpeningByTrade(inp, prev.lines).rows;
   const { companyDays: collectDays } = collectionHabits(receivables(lines, openingAll.length ? openingAll : null, yearBasis.date, prev.lines).trades,
     `${addMonths(monthOf(yearBasis.date), -2)}01`);   // 최근 3달(기준 달 포함), 회사 평균은 collection.ts 한 셈
@@ -475,7 +475,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const signals: Signal[] = [
       low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
         text: `6개월 자금 전망에서 예상 입출금까지 반영한 가장 낮은 잔액 ${wonT(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${wonT(minCash)} = ${wonT(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
-        : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 현황의 6개월 자금 전망이 계산되면 채워집니다." },
+        : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 화면의 6개월 자금 전망이 계산되면 채워집니다." },
       ...flows,
       { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 비교합니다(내년 예산 확정 기능을 만든 뒤)." },
     ];

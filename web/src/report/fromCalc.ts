@@ -284,7 +284,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const timing = reuse("timing", () => requestPayTiming(res.matched, paidLines, liabStart));
   const eventOf = new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!]));   // 프로젝트 코드 → 행사일(끝나는 날): 요청 등록 시점
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).
-  // 예산 = max(실행가, 사전견적 × 원가율). 원가율의 팀 목표 수익률은 손익·프로젝트 › 매출·이익 › 팀 목표의 "<팀 id>:rate"(팀 id = d<부서 코드>).
+  // 예산 = max(실행가, 사전견적 × 원가율). 원가율의 팀 목표 수익률은 프로젝트 › 팀 목표의 "<팀 id>:rate"(팀 id = d<부서 코드>).
   const teamGoalRate = (code: string) => goalRateOf(targets, code);
   const budget = reuseOut("budget", () => budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]), timing, covered: rvp.matched.map((m) => m.payId), goalRate: teamGoalRate }));
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));

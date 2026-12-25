@@ -5,7 +5,7 @@ import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
 import { agoKo } from "./ago";
 import { isOldData } from "./collectPlan";
-import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
+import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
@@ -291,7 +291,7 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 사이트 틀(shell.ts): 메뉴 8개, 위 줄(찾기·일지 적기·자료 수집·바뀐 점). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
+// 사이트 틀(shell.ts): 위 메뉴 한 줄(메뉴·찾기·일지 작성·자료). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
@@ -300,19 +300,19 @@ const shell = mountShell({
   findIndex,
 });
 // 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
-watchFit(MENUS.map((t) => $(`page-${t}`)));
+watchFit(PAGES.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["현황 · 주간 보고 확인", "#today"], ["현황 · 월간 보고 확인", "#today/month"], ["그 밖의 할 일", "#today/todo"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"], ["경영 살핌", "#watch"],
+  const screens: FindItem[] = ([["현황 · 주간 보고 확인", "#today"], ["현황 · 월간 보고 확인", "#today/month"], ["그 밖의 할 일", "#today/todo"], ["업무일지", "#log"], ["자금", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["월별 손익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"], ["경영 살핌", "#watch"],
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
   screens.splice(2, 0, { kind: "기능", title: "일지 작성", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
-  const fns: FindItem[] = ([[FIX_NAMES.trades.name, "자료 수집 › 점검", "#data/checks"], [FIX_NAMES.projects.name, "자료 수집 › 점검", "#data/checks"], [FIX_NAMES.planPairs.name, "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
-    ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 프로젝트", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 입력·확정")}`],
-    ["세법 기준 값 수정", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 다운로드", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["확장 다운로드", "자료 수집 › 수집 자료", "#data/sources"]] as const)
+  const fns: FindItem[] = ([[FIX_NAMES.trades.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.projects.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.planPairs.name, "자료 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 › 점검", `#own/${chkRef("직접 정한 것")}`],
+    ["최소 보유현금", "자금 › 4주", "#own/mincash"], ["거래처 계좌", "자금 › 대량이체 파일", "#money/pay"], ["팀 목표", "프로젝트", "#own/team-goal"], ["예산 확정", "손익·세금 › 결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 입력·확정")}`],
+    ["세법 기준 값 수정", "손익·세금 › 결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "손익·세금 › 결산·세금", "#closing/pay"], ["백업 다운로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["확장 다운로드", "자료 › 수집 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
   // 「거래처 잇기」는 실제 점검 이름으로(못 찾으면 점검 화면)
@@ -323,7 +323,7 @@ function findIndex(): FindItem[] {
   const pp = m?.checks.find((c) => (c.rows ?? []).some((r) => /^(planPairs|vouchers)\|/.test(String(r._fix ?? ""))));
   if (pp) fns[2] = { ...fns[2]!, hash: `#own/${chkRef(pp.title)}` };
   const st3: Record<string, string> = { fail: "불일치", unknown: "미확인", ok: "통과" };
-  const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 수집 › 점검 · ${st3[c.status] ?? ""}`, hash: `#own/${chkRef(c.title)}` }));
+  const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 › 점검 · ${st3[c.status] ?? ""}`, hash: `#own/${chkRef(c.title)}` }));
   // 결산 단계·묶음: 그려진 화면에서 읽는다(묶음은 자료에 따라 달라짐)
   const closingItems: FindItem[] = [];
   document.querySelectorAll<HTMLElement>("#page-closing .cpart[data-part]").forEach((cp) => {
@@ -345,7 +345,7 @@ function findIndex(): FindItem[] {
   // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로
   const rr = reportPage.list();
   for (const s2 of screens) { const row = rr.find((q) => q.open === s2.hash); if (row) { s2.ans = row.status; s2.detail = [["기간", row.period], ["상태", row.status]]; } }
-  // 핵심 숫자(제안서 13번): 첫 화면 법인세 칸·자금 현황과 같은 값(결산 모델, projection)을 옮겨 적기만.
+  // 핵심 숫자(제안서 13번): 첫 화면 법인세 칸·자금 화면과 같은 값(결산 모델, projection)을 옮겨 적기만.
   const os = own.state(), pj = m && os.st ? projection(m, os.st) : null;
   const figures = figureFindItems({
     tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable } : null,
@@ -509,7 +509,7 @@ const recalc = makeRecalc([
   { name: "점검", run: ({ all, fixes }) => {
     const report = integrityOf(all, fixes);
     lastIntegrity = report;
-    // 점검 목록은 자료 수집 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3). 여기서는 날마다 남기기만.
+    // 점검 목록은 자료 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3). 여기서는 날마다 남기기만.
     // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(failed("업무일지에 기록하지 못했습니다"));
   } },
@@ -547,23 +547,21 @@ const recalc = makeRecalc([
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
     // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
     const cb = checkBadge(ownChecks());
-    const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
-    sn("sn-sources", `${hf.have}/${hf.total}`);
-    sn("sn-checks", cb.text);
-    $("sn-checks").title = cb.title;
+    shell.badge("sources", `${hf.have}/${hf.total}`);
+    shell.badge("checks", cb.text, cb.title);
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     ckSrc = srcText(hf.core, whenKo);
     drawToday();
     drawChecks();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", cb.text, cb.title);
-    // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
+    // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 자료 화면 맨 아래에.
     const at = hf.coreAt, stale = !!at && isOldData(at);
-    const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
+    const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join(" · ");
     // 1월 첫 전표 전·위하고 이월 전이면 무엇을 기준으로 셌는지 한 줄(calc/yearview.ts).
     const book = lastAll ? yearView(lastAll, todaySeoul()).book : null;
     const bookTag = book && book.year !== book.todayYear ? ` · ${book.year}년 말 기준` : book?.selfCarried ? ` · ${+book.year - 1}년 말 잔액으로 이월` : "";
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? `${whenKo(at)} 수집${agoKo(at)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함") + bookTag, (at ? `자료 기준 <b>${whenKo(at)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>` : "") + (book?.note ? `<br>${book.note}` : ""), stale);
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? whenKo(at) : "아직 수집 안 함") + bookTag,
+      [at ? `자료 기준 <b>${whenKo(at)}</b> 수집${agoKo(at)}${stale ? " · <b>자료가 오래됨</b>" : ""}` : "", `<span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>`, book?.note ?? ""].filter(Boolean).join(" · "), stale);
   } },
   // 계산은 해별로 가른 자료로(calc/yearview.ts). 받은 자료(lastAll)는 자료 화면·수집 차이·클라우드에 그대로 쓴다.
 ], () => ({ all: lastAll && yearView(lastAll, todaySeoul()).captures, fixes: own.fixes() }));
@@ -613,6 +611,7 @@ async function watchRun(idleSkip = false) {
     // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
     $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "일부 못 함" || s.state === "멈춤") });
     btn.disabled = r.value.running;
+    shell.collecting(r.value.running);
     syncSrcButtons();
     btn.textContent = r.value.running ? "수집 중…" : "자료 수집";
     // 수집 중단(확장 0.11.5부터): 모으는 동안만 「자료 수집」 옆에. 누르면 받던 단계가 정리될 때까지 「멈추는 중…」.

@@ -224,15 +224,15 @@ function weekPay(m: ReportModel, st: ViewState): string {
     () => {
       const big = biggest(pays);
       return { sum: `${cnt(pays.length)}건 ${wonT(total)}`,
-        say: `이번 ${day(m.fourWeeks.payDate)} 출금은 <b>${cnt(pays.length)}건, ${eokT(total)}</b>입니다. 위하고 자금계획에 이날 지급으로 잡힌 건과, 자금 현황에서 체크한 인트라넷 지급요청을 더했습니다.${big ? ` 가장 큰 건은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}`,
+        say: `이번 ${day(m.fourWeeks.payDate)} 출금은 <b>${cnt(pays.length)}건, ${eokT(total)}</b>입니다. 위하고 자금계획에 이날 지급으로 잡힌 건과, 자금 화면에서 체크한 인트라넷 지급요청을 더했습니다.${big ? ` 가장 큰 건은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}`,
         asks: [ask("이 건은 무엇 때문에 나가나요?", "「내용」 칸이 지급 내용, 「지급요청서」 칸이 요청자·요청일입니다. 원문은 인트라넷 지급요청에서 같은 요청 번호로 찾습니다."),
           ...(noReq ? [ask("요청서 없음은 무엇인가요?", `자금계획에는 있지만 짝지은 인트라넷 지급요청서가 없는 ${cnt(noReq)}건입니다. 「거래처·근거」 칸의 자금계획 번호(거래처코드-날짜번호)로 위하고 전표를 찾습니다.`)] : [])] };
     }) +
     (left.length ? basis(1, "w-pay-left", `넣지 않은 것 ${cnt(left.length)}건(합계에 없음)`, () => g(cols, left.map((p, i) => row(p, i, false)), `<tr><th colspan="5">합계에 넣지 않음</th>${n(amt(sumOf(left)))}</tr>`) +
-      remark("자금계획에 없던 요청 중 자금 현황에서 체크하지 않은 것과, 대표 보고에서 뺀 출금."),
+      remark("자금계획에 없던 요청 중 자금 화면에서 체크하지 않은 것과, 대표 보고에서 뺀 출금."),
     () => ({ sum: `${cnt(left.length)}건 ${wonT(sumOf(left))}(합계에 없음)`,
-      say: `이번 출금 합계에 넣지 않은 ${cnt(left.length)}건(${eokT(sumOf(left))})입니다. 자금계획에 없던 인트라넷 지급요청 중 자금 현황에서 체크하지 않은 것과, 대표 보고에서 뺀 출금입니다.`,
-      asks: [ask("이것도 이번 주에 나가나요?", "체크하지 않은 요청은 이번 금요일 합계에 없습니다. 내보내려면 자금 현황에서 체크하면 대표 보고와 이 근거가 함께 바뀝니다.")] })) : "");
+      say: `이번 출금 합계에 넣지 않은 ${cnt(left.length)}건(${eokT(sumOf(left))})입니다. 자금계획에 없던 인트라넷 지급요청 중 자금 화면에서 체크하지 않은 것과, 대표 보고에서 뺀 출금입니다.`,
+      asks: [ask("이것도 이번 주에 나가나요?", "체크하지 않은 요청은 이번 금요일 합계에 없습니다. 내보내려면 자금 화면에서 체크하면 대표 보고와 이 근거가 함께 바뀝니다.")] })) : "");
 }
 
 

@@ -15,7 +15,7 @@
 
 | 폴더 | 역할 |
 | --- | --- |
-| `web/` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. 메뉴 8개(이 순서, `web/src/shell.ts`): 자료 수집 / 현황 / 보고서 / 업무일지 / 자금 현황 / 결산·세금 / 손익·프로젝트 / 경영 살핌 |
+| `web/` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. 위 메뉴 한 줄(이 순서, `web/src/shell.ts` MENUS): 현황 / 보고서 / 업무일지 / 자금 / 손익·세금 / 프로젝트 / 오른쪽 끝 자료 |
 | `extension/` | 크롬 확장. 위하고·인트라넷에서 읽기만 해 자료를 모은다. |
 | `server/` | Node 서버. 화면 제공, 본인 확인(IAP), 본인 버킷 저장. |
 | `scripts/` | `read-cloud-data.sh`: 버킷 백업 읽기(읽기 전용 계정, 열쇠는 환경 변수) |
@@ -45,10 +45,10 @@ npm start          # node server/server.mjs
 
 0.11.34부터 인트라넷 내년·작년 목록을 2쪽부터도 그 해로 읽고, 0.11.35부터 직접 검색한 인트라넷 목록 화면은 저장하지 않는다. 0.11.33부터 삭제 대기 중인 자료와 소득자 번호가 일부 빠진 달의 처리를 보완했다. 이전 확장 사용자는 아래 갱신 절차를 따른다.
 
-사이트 「자료」 메뉴의 자료 수집 화면 「확장 받기」에서 zip(`/download/report-extension-<버전>.zip`)을 내려받는다. 빌드(`npm run build`)가 `extension/build.mjs`로 `dist-ext/`를 만든 뒤 `scripts/zip-extension.mjs`로 `dist/download/`에 묶는다. 키·`.pem`·`.env`가 섞이면 빌드가 실패한다.
+사이트 「자료」 메뉴의 「확장 받기」에서 zip(`/download/report-extension-<버전>.zip`)을 내려받는다. 빌드(`npm run build`)가 `extension/build.mjs`로 `dist-ext/`를 만든 뒤 `scripts/zip-extension.mjs`로 `dist/download/`에 묶는다. 키·`.pem`·`.env`가 섞이면 빌드가 실패한다.
 
 - 처음 설치: zip을 풀고, 크롬 주소창에 `chrome://extensions` → 「개발자 모드」 켜기 → 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 고른다.
 - 갱신: 같은 폴더에 덮어 풀고 `chrome://extensions`에서 이 확장의 「새로고침」(↻)을 누른 뒤 사이트를 새로고침한다.
 - 로컬에서 직접 만들 때: `node extension/build.mjs`(`dist-ext/`)와 `node scripts/zip-extension.mjs`.
 
-사이트 위 줄의 「자료 수집」 단추가 확장에 수집을 시킨다.
+사이트 자료 화면의 「자료 수집」 단추가 확장에 수집을 시킨다.

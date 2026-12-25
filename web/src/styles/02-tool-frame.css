@@ -1,9 +1,7 @@
-/* ── 업무 도구형(2026-11-30 사용자 선택 B): PC 왼쪽 메뉴, 차가운 회색 바탕에 흰 판 ── */
+/* ── 업무 도구형(2026-11-30 사용자 선택 B):  ── */
 .tools { margin-top: 0; }
 .figs { border: 0; }
 @media (min-width: 1000px) {
-  .bar { left: 0; top: 0; bottom: 0; }
-  .bar .who { overflow-wrap: anywhere; }
   html { scroll-padding-top: 16px; }
 }
 

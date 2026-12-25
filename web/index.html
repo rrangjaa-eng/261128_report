@@ -9,48 +9,33 @@
 </head>
 <body>
   <div class="shell">
-  <nav class="rail" aria-label="화면">
-    <span class="brand">회사 현황</span>
-    <a href="#data" data-tab="data"><span>자료 수집</span><span class="rn bad" id="rn-data" hidden></span></a>
-    <a href="#today" data-tab="today"><span>현황</span><span class="rn bad" id="rn-today" hidden></span></a>
-    <a href="#reports" data-tab="reports"><span>보고서</span><span class="rn" id="rn-reports" hidden></span></a>
-    <a href="#log" data-tab="log"><span>업무일지</span><span class="rn" id="rn-log" hidden></span></a>
-    <a href="#money" data-tab="money"><span>자금 현황</span></a>
-    <a href="#closing" data-tab="closing"><span>결산·세금</span><span class="rn" id="rn-closing" hidden></span></a>
-    <a href="#results" data-tab="results"><span>손익·프로젝트</span></a>
-    <a href="#watch" data-tab="watch"><span>경영 살핌</span><span class="rn" id="rn-watch" hidden></span></a>
-    <span class="rail-foot" id="rail-foot"></span>
-  </nav>
-  <div class="maincol">
-  <header class="bar">
-    <div class="bar-in">
+  <header class="topbar">
+    <nav class="menu" id="menu" aria-label="메뉴"></nav>
+    <div class="top-rt">
+      <a class="newprob" id="newprob" href="#data/checks" hidden></a><a class="newprob" id="cloudfail" href="#data/sources" hidden>클라우드 저장 실패</a>
       <div class="find" role="search">
-        <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트 번호, 거래처, 화면 이름으로 검색" autocomplete="off" aria-label="통합 검색" aria-controls="find-list" aria-expanded="false">
+        <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트·거래처·화면 찾기" autocomplete="off" aria-label="통합 검색" aria-controls="find-list" aria-expanded="false">
         <kbd class="find-key" aria-hidden="true">/</kbd>
         <ul class="find-list" id="find-list" role="listbox" hidden></ul>
       </div>
-      <span class="asof" id="asof"></span><a class="newprob" id="newprob" href="#data/checks" hidden></a><a class="newprob" id="cloudfail" href="#data/sources" hidden>클라우드 저장 실패</a>
-      <button type="button" class="btn pri" id="log-open">+ 일지 작성 <kbd aria-hidden="true">J</kbd></button>
-      <button type="button" class="btn" id="collect" disabled>자료 수집</button>
-      <button type="button" class="btn" id="collect-stop" hidden>수집 중단</button>
-      <button type="button" class="btn ghost" id="changes-open">변경 사항</button>
-      <span class="who" id="who" hidden></span>
+      <button type="button" class="btn" id="log-open"><span>+ 일지<span class="wide"> 작성</span></span> <kbd aria-hidden="true">J</kbd></button>
+      <a class="btn" id="to-data" href="#data" data-tab="data"><b>자료</b> <span class="asof" id="asof"></span><span id="to-data-rn"></span></a>
     </div>
   </header>
   <main>
     <div class="page" id="page-today">
-      <div class="page-head"><h1>현황</h1><span class="meta" id="today-meta"><span id="today-date"></span></span><div class="seg menu-seg no-print" role="group" aria-label="보고 종류"><button type="button" class="seg-btn" data-go="today">주간 보고</button><button type="button" class="seg-btn" data-go="today/month">월간 보고</button></div></div>
+      <div class="page-head"><h1></h1><span class="meta" id="today-meta"><span id="today-date"></span></span><div class="seg menu-seg no-print" role="group"></div></div>
       <div id="wl-alert"></div>
       <div class="pane" data-pane="sum"><div id="check-week"></div></div>
       <div class="pane" data-pane="month" hidden><div id="check-month"></div></div>
       <div class="pane" data-pane="todo" hidden><div class="home-main"><div data-own="todo"><div id="own"></div></div><div id="today-list"></div></div></div>
     </div>
     <div class="page" id="page-log" hidden>
-      <div class="page-head"><h1>업무일지</h1><span class="meta">어느 화면에서든 위 「+ 일지 작성」(J 키)로 바로 적습니다 · 휴대폰은 아래 가운데 「+ 일지」</span></div>
+      <div class="page-head"><h1></h1><span class="meta">어느 화면에서든 위 「+ 일지 작성」(J 키)로 바로 적습니다</span></div>
       <div class="pane"><div id="worklog"></div></div>
     </div>
     <div class="page" id="page-money" hidden>
-      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">주별 예상</button><button type="button" class="seg-btn" data-go="money/pchg">자금계획 변동</button><button type="button" class="seg-btn" data-go="money/in">입금 예정</button><button type="button" class="seg-btn" data-go="money/req">지급 요청</button><button type="button" class="seg-btn" data-go="money/pay">대량이체 파일</button></div></div>
+      <div class="page-head"><h1></h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group"></div></div>
       <div class="pane" data-pane="cash" data-own="cash"></div>
       <div class="pane" data-pane="pchg" hidden><div id="pchg"></div></div>
       <div class="pane" data-pane="pay" hidden><div id="transfer"></div></div>
@@ -58,30 +43,31 @@
       <div class="pane" data-pane="req" data-own="req" hidden></div>
     </div>
     <div class="page" id="page-results" hidden>
-      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 당월·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/clients">거래처</button><button type="button" class="seg-btn" data-go="results/pl">월별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
+      <div class="page-head"><h1></h1><span class="meta">장부 값 그대로 · 당월·전월은 잠정</span><div class="seg menu-seg no-print" role="group"></div></div>
       <div class="pane" data-pane="pl" data-own="pl"></div>
       <div class="pane" data-pane="proj" data-own="proj" hidden></div>
       <div class="pane" data-pane="clients" data-own="client" hidden></div>
       <div class="pane" data-pane="cost" hidden><div id="cost"></div></div>
     </div>
     <div class="page" id="page-watch" hidden>
-      <div class="page-head"><h1>경영 살핌</h1><span class="meta" id="watch-meta">한 줄에 한 항목 · 누르면 오른쪽에 자세히</span></div>
+      <div class="page-head"><h1></h1><span class="meta" id="watch-meta">한 줄에 한 항목 · 누르면 오른쪽에 자세히</span><div class="seg menu-seg no-print" role="group"></div></div>
       <div id="watch"></div>
     </div>
     <div class="page" id="page-reports" hidden>
-      <div class="page-head"><h1>보고서</h1><span class="meta">대표 보고·경영관리 보고·업무 보고를 한곳에서</span><div class="seg menu-seg no-print" role="group" aria-label="보고서 종류"><button type="button" class="seg-btn" data-go="reports/list">목록</button><button type="button" class="seg-btn" data-go="report">대표 보고</button><button type="button" class="seg-btn" data-go="mgmt">경영관리 보고</button></div></div>
+      <div class="page-head"><h1></h1><span class="meta">대표 보고·경영관리 보고·업무 보고를 한곳에서</span><div class="seg menu-seg no-print" role="group"></div></div>
       <div id="report-list"></div>
       <div class="pane" data-pane="list"></div>
       <div class="pane" data-pane="report" hidden><div id="report"></div></div>
       <div class="pane" data-pane="mgmt" hidden><div id="mgmt"></div></div>
     </div>
     <div class="page" id="page-closing" hidden>
+      <div class="page-head"><h1></h1><span class="meta" id="closing-meta"></span><div class="seg menu-seg no-print" role="group"></div></div>
       <div class="pane"><div id="closing"></div></div>
     </div>
     <div class="page" id="page-data" hidden>
-      <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span><div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">수집 자료<span class="sn" id="sn-sources" hidden></span></button><button type="button" class="seg-btn" data-go="data/checks">점검<span class="sn bad" id="sn-checks" hidden></span></button><button type="button" class="seg-btn" data-go="data/upload">엑셀 업로드·백업</button></div></div>
+      <div class="page-head"><h1></h1><span class="meta" id="status">확장 프로그램 확인 중…</span><button type="button" class="btn sm" id="collect" disabled>자료 수집</button><button type="button" class="btn sm" id="collect-stop" hidden>수집 중단</button><div class="seg menu-seg no-print" role="group"></div></div>
       <div id="run"></div>
-      <div class="pane" data-pane="sources"><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 반영합니다 · <label class="lnk">파일 선택<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status" id="extget"><b>확장 다운로드</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 다운로드</a>
+      <div class="pane" data-pane="sources"><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 반영합니다 · <label class="lnk">파일 선택<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status data-foot no-print"><span id="data-foot"></span><span id="who"></span><button type="button" class="link-btn" id="changes-open">변경 사항</button></div><div class="status" id="extget"><b>확장 다운로드</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 다운로드</a>
         <details><summary>설치·갱신 방법</summary>
           <p><b>처음 설치</b>: 내려받은 zip을 풀고, 크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켠 뒤 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 선택하세요.</p>
           <p><b>갱신</b>: 같은 폴더에 덮어 풀고, chrome://extensions 에서 이 확장의 「새로고침」(↻)을 누른 뒤 이 사이트를 새로고침하세요.</p>
@@ -90,17 +76,6 @@
       <div class="pane" data-pane="upload" hidden><div class="tools"><div id="upload"></div><div id="backup"></div></div></div>
     </div>
   </main>
-  </div>
-  </div>
-  <nav class="tabbar no-print" aria-label="휴대폰 메뉴">
-    <a href="#today" data-tab="today">현황</a>
-    <a href="#money" data-tab="money">자금 현황</a>
-    <button type="button" id="log-open-m" class="tb-log">+ 일지</button>
-    <a href="#reports" data-tab="reports">보고서</a>
-    <button type="button" id="more-open" class="tb-more" aria-haspopup="true" aria-expanded="false">더 보기</button>
-  </nav>
-  <div class="more-menu" id="more-menu" hidden>
-    <a href="#data" data-tab="data">자료 수집</a><a href="#log" data-tab="log">업무일지</a><a href="#closing" data-tab="closing">결산·세금</a><a href="#results" data-tab="results">손익·프로젝트</a><a href="#watch" data-tab="watch">경영 살핌</a>
   </div>
   <div class="scrim" id="log-scrim" hidden></div>
   <aside class="drawer" id="log-drawer" aria-hidden="true" aria-label="일지 작성"><div class="drawer-h"><h2>일지 작성</h2><button type="button" class="btn sm" id="log-close">닫기</button></div><div class="drawer-b" id="log-drawer-body"></div></aside>

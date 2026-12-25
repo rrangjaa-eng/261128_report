@@ -1,11 +1,11 @@
 :root { --font: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --bg: #fafafa; --paper: #fff; --ink: #1b1d21; --muted: #555a62; --line: #e2e2e2; --head: #f1f1f1; --rule: #c8c8c8; --tray: #efefef;
   --bad: #a3161a; --warn: #7a4a00; }
-/* 색 변수는 여기 한 곳에만 둔다(STANDARD 1절). 아래 넷은 화면에만 있고, 왼쪽 메뉴는 화면에서 더 짙다. 인쇄는 바탕만 흰색. */
+/* 색 변수는 여기 한 곳에만 둔다(STANDARD 1절). --faint·--hover·--btn-line·--hair 는 화면에만 있다. 인쇄는 바탕만 흰색. */
 @media screen {
   /* 화면 색(사용자 승인 목업 2026-12-25): 짙은 갈색 글자·살구빛 선·노랑 하나(--accent 으뜸 단추·고른 것, --mark 확인할 행). */
   :root { --bg: #fffefd; --ink: #3a2918; --muted: #4e4032; --faint: #6a5847; --hover: #fff9f4; --line: #f1e4d6; --hair: #f1e4d6; --rule: #e2cdb6; --btn-line: #e2cdb6; --head: #fff5ea; --tray: #fff5ea;
-    --accent: #ffed5c; --mark: #fff9cc; --rail: #3a2918; --rail-ink: #f1e4d6; --rail-sub: #e2cdb6; --rail-on: #4e4032; --rail-hover: #4e4032; }
+    --accent: #ffed5c; --mark: #fff9cc; }
   /* 보고서 종이는 화면에서도 인쇄와 같은 흑백 */
   .kdoc { --ink: #1b1d21; --muted: #555a62; --faint: #6f747c; --line: #e2e2e2; --hair: #ececec; --head: #f1f1f1; --rule: #c8c8c8; }
 }
@@ -15,13 +15,6 @@ body { margin: 0; color: var(--ink);
   font: 15px/1.6 var(--font); }
 button, input, select, textarea { font-family: inherit; }
 html { scroll-padding-top: 64px; }
-/* 위 메뉴: 화면 맨 위에 붙어 있는 한 줄(이름 · 메뉴 · 계정) */
-.bar { top: 0; z-index: 10; }
-.bar-in { margin: 0 auto; display: flex; }
-.brand { font-weight: 700; font-size: 16px; white-space: nowrap; }
-@media (max-width: 600px) {
-  .brand, .bar .who { display: none; }
-}
 h1 { font-size: 22px; font-weight: 700; margin: 0; }
 .who, .meta, .status { color: var(--muted); font-size: 13px; margin: 0; }
 .status { margin-bottom: 8px; }
@@ -51,8 +44,6 @@ td:first-child { word-break: break-all; }
 .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .collect { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .collect .status { margin: 0; flex: 1 1 220px; }
-#collect { font: inherit; font-weight: 600; padding: 8px 16px; border: 1px solid var(--ink); border-radius: 4px; cursor: pointer; }
-#collect:disabled { cursor: default; }
 .run { list-style: none; margin: 8px 0 4px; padding: 0; border-top: 1px solid var(--line); }
 .step { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .step-label { font-weight: 600; flex: 0 0 11em; }

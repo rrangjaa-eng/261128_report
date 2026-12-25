@@ -40,9 +40,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .lnk:focus-visible { outline: 2px solid var(--ink); }
 .own-missing-b { color: var(--warn); margin-left: 6px; }
 
-/* 찾기 칸 돋보기(시안) */
-.find { position: relative; }
-.find > input { padding-left: 36px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231c1c1e' stroke-width='1.8'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M13 13l4 4'/%3E%3C/svg%3E") no-repeat 12px 50% / 16px 16px; }
 
 /* 업무일지 두 칸(시안): 왼쪽 새로 적기, 오른쪽 오늘 적은 것 · 이어지는 일 · 지난 일지 */
 .wl-two:not(.fit-flow), .wl-two > .fit-scroll { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 0 18px; align-items: start; align-content: start; }
@@ -93,7 +90,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .today-tbl th.today-a { text-align: right; }
 
 /* 시안 대조 2차(독립 검토 결과) */
-#collect, #collect:not(:disabled) { background: var(--paper); color: var(--ink); border-color: var(--ink); }
 .today-t b { font-size: 15px; font-weight: 700; }
 .today-t small { font-size: 13px; margin-top: 3px; }
 #r-o-cash table td { padding-top: 9px; padding-bottom: 9px; font-size: 14.5px; }

@@ -1,55 +1,80 @@
 import { escapeText as esc } from "./escape";
-// 사이트 틀(2026-12-01 사용자 승인 「쓰기 편한 걸 먼저 생각한 시안」): 메뉴 8개 · 위 줄(찾기·일지 적기·자료 수집·바뀐 점) · 휴대폰 아래 메뉴 5칸.
-// 각 화면 모듈은 그대로 두고, 주소(#…)를 메뉴·부분으로 바꿔 그 부분만 보인다. 본인 확인표(#own) 한 덩어리는 부분마다 필요한 메뉴로 옮겨 단다.
-// 예전 주소(#home·#own/<항목>·#pay·#report/…·#mgmt·#cost)도 그대로 열린다.
+// 사이트 틀(2026-12-25 사용자 승인 목업): 위 메뉴 한 줄(현황·보고서·업무일지·자금·손익·세금·프로젝트, 오른쪽 찾기·일지 작성·자료). 휴대폰은 같은 메뉴 줄이 아래에 붙는다.
+// 화면(쪽 #page-…)은 여덟 개 그대로 두고, 어느 메뉴의 어느 부분인지는 아래 MENUS 한 곳에서만 정한다. 메뉴 줄·부분 단추·쪽 제목·숫자 키를 모두 여기서 그린다.
+// 본인 확인표(#own) 한 덩어리는 부분마다 필요한 쪽으로 옮겨 단다. 예전 주소(#home·#own/<항목>·#pay·#report/…·#mgmt·#cost)도 그대로 열린다.
 
-// 순서(사용자 2026-12-02 「이 시스템의 목적은 결국 보고서」): 요약·할 일 → 보고서 → 보고서의 재료(손익·프로젝트·자금·결산) → 업무일지 → 자료 수집.
-// 경영 살핌(2026-12-17 사용자 「이 기능도 디자인 개선 작업에 포함」): 손익·프로젝트 다음 8번째.
-export const MENUS = ["data", "today", "reports", "log", "money", "closing", "results", "watch"] as const;
-export type Menu = (typeof MENUS)[number];
-export interface Route { menu: Menu; pane: string | null }
+export const PAGES = ["today", "reports", "log", "money", "results", "closing", "watch", "data"] as const;
+export type Page = (typeof PAGES)[number];
+/** 이름 옆 작은 숫자·글(main.ts 가 채운다) */
+export type BadgeId = "today" | "reports" | "log" | "closing" | "watch" | "sources" | "checks";
+export interface Part { go: string; name: string; badge?: BadgeId }
+export interface Menu { id: string; name: string; /** 처음 여는 주소 */ go: string; /** 메뉴 이름 옆에 보일 것 */ badge?: BadgeId; /** 부분 단추. 하나도 없으면 단추 줄이 없다. */ parts: Part[] }
+export const MENUS: readonly Menu[] = [
+  { id: "today", name: "현황", go: "today", badge: "today", parts: [{ go: "today", name: "주간 보고" }, { go: "today/month", name: "월간 보고" }] },
+  { id: "reports", name: "보고서", go: "reports", badge: "reports", parts: [{ go: "reports/list", name: "목록" }, { go: "report", name: "대표 보고" }, { go: "mgmt", name: "경영관리 보고" }] },
+  { id: "log", name: "업무일지", go: "log", badge: "log", parts: [] },
+  { id: "money", name: "자금", go: "money", parts: [{ go: "money/cash", name: "주별 예상" }, { go: "money/pchg", name: "자금계획 변동" }, { go: "money/in", name: "입금 예정" }, { go: "money/req", name: "지급 요청" }, { go: "money/pay", name: "대량이체 파일" }] },
+  { id: "profit", name: "손익·세금", go: "results/pl", badge: "closing", parts: [{ go: "results/pl", name: "월별 손익" }, { go: "results/cost", name: "비용표" }, { go: "closing", name: "결산·세금", badge: "closing" }, { go: "watch", name: "경영 살핌", badge: "watch" }] },
+  { id: "project", name: "프로젝트", go: "results/proj", parts: [{ go: "results/proj", name: "프로젝트" }, { go: "results/clients", name: "거래처" }] },
+  { id: "data", name: "자료", go: "data", badge: "checks", parts: [{ go: "data/sources", name: "수집 자료", badge: "sources" }, { go: "data/checks", name: "점검", badge: "checks" }, { go: "data/upload", name: "엑셀 업로드·백업" }] },
+];
+/** 고쳐야 할 것이 있다는 뜻의 숫자(빨간 글) */
+const BAD: ReadonlySet<BadgeId> = new Set<BadgeId>(["today", "checks"]);
+export interface Route { page: Page; pane: string | null }
 export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check" | "client" | "req";
 
-/** 본인 확인표 부분 → 메뉴·부분 */
+/** 본인 확인표 부분 → 쪽·부분 */
 const OWN_HOME: Record<OwnPart, Route> = {
-  todo: { menu: "today", pane: "todo" }, cash: { menu: "money", pane: "cash" }, in: { menu: "money", pane: "in" }, pl: { menu: "results", pane: "pl" },
-  proj: { menu: "results", pane: "proj" }, client: { menu: "results", pane: "clients" }, req: { menu: "money", pane: "req" }, check: { menu: "data", pane: "checks" },
+  todo: { page: "today", pane: "todo" }, cash: { page: "money", pane: "cash" }, in: { page: "money", pane: "in" }, pl: { page: "results", pane: "pl" },
+  proj: { page: "results", pane: "proj" }, client: { page: "results", pane: "clients" }, req: { page: "money", pane: "req" }, check: { page: "data", pane: "checks" },
 };
 
-/** 주소 → 메뉴·부분. ownPartOf: #own/<항목>이 든 본인 확인표 부분(아직 안 그렸으면 null). */
+/** 주소 → 쪽·부분. ownPartOf: #own/<항목>이 든 본인 확인표 부분(아직 안 그렸으면 null). */
 export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null = () => null): Route {
   const [a = "", b = "", ...rest] = hash.replace(/^#/, "").split("/");
   switch (a) {
-    case "": case "home": return { menu: "today", pane: "sum" };
-    case "today": return { menu: "today", pane: b === "month" || b === "todo" ? b : "sum" };   // 주간 확인표 · 월간 확인표 · 그 밖의 할 일(2026-12-25)
-    case "log": return { menu: "log", pane: null };
-    case "money": return { menu: "money", pane: b === "pay" || b === "in" || b === "req" || b === "pchg" ? b : "cash" };
-    case "pay": return { menu: "money", pane: "pay" };
-    case "results": return { menu: "results", pane: ["pl", "proj", "cost", "clients"].includes(b) ? b : "proj" };
-    case "cost": return { menu: "results", pane: "cost" };
-    case "reports": return { menu: "reports", pane: b === "report" || b === "mgmt" ? b : "list" };
-    case "report": return { menu: "reports", pane: "report" };
-    case "mgmt": return { menu: "reports", pane: "mgmt" };
-    case "closing": return { menu: "closing", pane: null };
-    case "watch": return { menu: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/view.ts)
-    case "data": return { menu: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
+    case "": case "home": return { page: "today", pane: "sum" };
+    case "today": return { page: "today", pane: b === "month" || b === "todo" ? b : "sum" };   // 주간 확인표 · 월간 확인표 · 그 밖의 할 일(2026-12-25)
+    case "log": return { page: "log", pane: null };
+    case "money": return { page: "money", pane: b === "pay" || b === "in" || b === "req" || b === "pchg" ? b : "cash" };
+    case "pay": return { page: "money", pane: "pay" };
+    case "results": return { page: "results", pane: ["pl", "proj", "cost", "clients"].includes(b) ? b : "proj" };
+    case "cost": return { page: "results", pane: "cost" };
+    case "reports": return { page: "reports", pane: b === "report" || b === "mgmt" ? b : "list" };
+    case "report": return { page: "reports", pane: "report" };
+    case "mgmt": return { page: "reports", pane: "mgmt" };
+    case "closing": return { page: "closing", pane: null };
+    case "watch": return { page: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/view.ts)
+    case "data": return { page: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
     case "own": { const ref = decodeURIComponent([b, ...rest].filter(Boolean).join("/")); const p = ref ? ownPartOf(ref) : null; return OWN_HOME[p ?? "todo"]; }
-    default: return { menu: "today", pane: "sum" };
+    default: return { page: "today", pane: "sum" };
   }
 }
 
-/** 메뉴만 누른 주소(bare: "data" 등)에서 마지막 본 곳(last)으로 옮길 주소. 옮기지 않으면 null.
+/** 쪽·부분 → 그것이 든 메뉴. 메뉴에 없는 부분(그 밖의 할 일)은 그 쪽을 여는 메뉴. */
+export function menuOf(r: Route): Menu {
+  const at = (go: string) => { const x = routeOf(`#${go}`); return x.page === r.page && x.pane === r.pane; };
+  return MENUS.find((m) => m.parts.some((p) => at(p.go))) ?? MENUS.find((m) => routeOf(`#${m.go}`).page === r.page)!;
+}
+
+/** 메뉴를 고를 때 마지막 본 곳(last)으로 옮길 주소. 옮기지 않으면 null.
  *  현황은 늘 주간 보고 확인표, 보고서는 늘 목록 탭부터(사용자 2026-12-08). 메뉴를 고를 때만 쓴다(mountShell 의 menuTarget). */
-export const NO_RESTORE: readonly Menu[] = ["today", "reports"];
-export function restoreHash(bare: string, last: string | null): string | null {
-  const m = bare === "" || bare === "home" ? "today" : bare;
-  if (!(MENUS as readonly string[]).includes(m) || NO_RESTORE.includes(m as Menu)) return null;
-  if (!last || last === "#" + m || routeOf(last).menu !== m) return null;
+export const NO_RESTORE: readonly string[] = ["today", "reports"];
+export function restoreHash(menu: string, last: string | null): string | null {
+  const m = MENUS.find((x) => x.id === menu);
+  if (!m || !last || NO_RESTORE.includes(menu) || last === `#${m.go}` || menuOf(routeOf(last)).id !== menu) return null;
   return last;
 }
 
-/** 부분 단추(data-go) → 그 단추가 여는 부분. */
-export const paneOfGo = (go: string) => routeOf(`#${go}`).pane;
+export type Badges = Partial<Record<BadgeId, { text: string; title: string }>>;
+const badgeHtml = (id: BadgeId | undefined, badges: Badges) => { const b = id && badges[id]; return b?.text ? `<span class="rn${BAD.has(id!) ? " bad" : ""}"${b.title ? ` title="${esc(b.title)}"` : ""}>${esc(b.text)}</span>` : ""; };
+const linkHtml = (m: Menu, cur: string, badges: Badges) => `<a href="#${m.go}" data-tab="${m.id}"${m.id === cur ? ' aria-current="page"' : ""}><b>${esc(m.name)}</b>${badgeHtml(m.badge, badges)}</a>`;
+/** 위 메뉴 줄(자료는 오른쪽 단추라 뺀다). */
+export const menuHtml = (cur = "", badges: Badges = {}) => MENUS.filter((m) => m.id !== "data").map((m) => linkHtml(m, cur, badges)).join("");
+/** 쪽 제목 줄의 부분 단추: 이 부분이 든 메뉴의 단추들, 지금 부분만 눌림. */
+export function segHtml(r: Route, badges: Badges = {}): string {
+  return menuOf(r).parts.map((p) => { const x = routeOf(`#${p.go}`); return `<button type="button" class="seg-btn" data-go="${p.go}" aria-pressed="${x.page === r.page && x.pane === r.pane}">${esc(p.name)}${badgeHtml(p.badge, badges)}</button>`; }).join("");
+}
 
 /** 주소 → 돌아가기 줄에 쓰는 이름. */
 export function labelOf(hash: string): string {
@@ -59,9 +84,12 @@ export function labelOf(hash: string): string {
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
-  const P: Record<string, string> = { "today/month": "현황 월간 보고", "today/todo": "그 밖의 할 일", "money/pay": "대량이체 파일", "money/pchg": "자금계획 변동", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 업로드·백업", "reports/list": "보고서 목록" };
-  const M: Record<Menu, string> = { today: "현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집", watch: "경영 살핌" };
-  return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
+  // 메뉴에 없는 부분과, 단추 이름만으로는 어디인지 모르는 것만 따로 적는다
+  const own: Record<string, string> = { "today/month": "현황 월간 보고", "today/todo": "그 밖의 할 일", "reports/list": "보고서 목록" };
+  const m = menuOf(r), first = routeOf(`#${m.go}`);
+  if (own[`${r.page}/${r.pane}`]) return own[`${r.page}/${r.pane}`]!;
+  const part = m.parts.find((p) => { const x = routeOf(`#${p.go}`); return x.page === r.page && x.pane === r.pane; });
+  return part && !(first.page === r.page && first.pane === r.pane && m.id !== "profit") ? part.name : m.name;
 }
 
 /** 찾기: 띄어 쓴 낱말이 모두 들어 있는 것(이름·설명·종류에서). */
@@ -92,24 +120,32 @@ const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = docu
 
 export function mountShell(h: ShellHooks) {
   const ownPartOf = (ref: string): OwnPart | null => (h.ownEl.querySelector<HTMLElement>(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart) ?? null;
-  let cur: Route = { menu: "today", pane: "sum" };
-  /** 메뉴를 고를 때(왼쪽 메뉴·아래 탭·더 보기·숫자 키) 갈 주소: 그 메뉴에서 마지막에 본 곳(제안 7).
+  let cur: Route = { page: "today", pane: "sum" };
+  const badges: Badges = {};
+  /** 메뉴를 고를 때(위 메뉴 줄·자료 단추·숫자 키) 갈 주소: 그 메뉴에서 마지막에 본 곳(제안 7).
    *  주소를 바꾸기 전에 정하므로 모든 화면이 hashchange 한 번에 마지막 주소만 본다. 쪽 안 링크·찾기는 적힌 주소 그대로(2026-12-17). */
-  const menuTarget = (href: string) => { const bare = /^#?([a-z]*)$/.exec(href)?.[1] ?? ""; return restoreHash(bare, (MENUS as readonly string[]).includes(bare) ? lastOf(bare) : null) ?? href; };
+  const menuTarget = (m: Menu) => restoreHash(m.id, lastOf(m.id)) ?? `#${m.go}`;
+
+  /** 메뉴 줄·자료 단추·쪽 제목·부분 단추를 지금 부분에 맞게 그린다(모두 MENUS 에서). */
+  function drawMenu() {
+    const m = menuOf(cur), page = $(`#page-${cur.page}`)!;
+    $("#menu")!.innerHTML = menuHtml(m.id, badges);
+    const data = $("#to-data")!, rn = $("#to-data-rn")!;
+    if (m.id === "data") data.setAttribute("aria-current", "page"); else data.removeAttribute("aria-current");
+    rn.innerHTML = badgeHtml(MENUS.find((x) => x.id === "data")!.badge, badges);
+    $(":scope > .page-head h1", page)!.textContent = m.name;
+    const seg = $(":scope > .page-head > .menu-seg", page);
+    if (seg) { seg.innerHTML = segHtml(cur, badges); seg.setAttribute("aria-label", `${m.name} 부분`); }
+  }
 
   function show() {
     const r = routeOf(location.hash, ownPartOf);
     cur = r;
-    for (const m of MENUS) $(`#page-${m}`)!.hidden = m !== r.menu;
-    // 업무 보고(#log/report)는 업무일지 메뉴의 탭(사용자 2026-12-02). 보고서 목록 줄에서 와도 업무일지에 불을 켠다.
-    const tab = r.menu;
-    $$<HTMLAnchorElement>("[data-tab]").forEach((a) => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    const page = $(`#page-${r.menu}`)!;
+    for (const p of PAGES) $(`#page-${p}`)!.hidden = p !== r.page;
+    const page = $(`#page-${r.page}`)!;
     const panes = $$(":scope > .pane", page);
-    if (panes.length > 1) {
-      for (const p of panes) p.hidden = p.dataset.pane !== r.pane;
-      $$<HTMLButtonElement>(".menu-seg button", page).forEach((b) => b.setAttribute("aria-pressed", String(paneOfGo(b.dataset.go ?? "") === r.pane)));
-    }
+    if (panes.length > 1) for (const p of panes) p.hidden = p.dataset.pane !== r.pane;
+    drawMenu();
     // 본인 확인표를 이 부분에 단다
     const pane = panes.find((p) => !p.hidden) ?? null;
     const slot = pane ? (pane.matches("[data-own]") ? pane : $("[data-own]", pane)) : null;
@@ -117,8 +153,7 @@ export function mountShell(h: ShellHooks) {
       if (h.ownEl.parentElement !== slot) slot.append(h.ownEl);
       h.setOwnPart(slot.dataset.own as OwnPart);
     }
-    $("#more-menu")!.hidden = true;
-    if (!/^#own\//.test(location.hash)) remember(tab, location.hash);
+    if (!/^#own\//.test(location.hash)) remember(menuOf(r).id, location.hash);
     h.onShow(page);
     drawBack(page);
   }
@@ -143,11 +178,12 @@ export function mountShell(h: ShellHooks) {
   document.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='#']");
     // 메뉴를 고름: 마지막 본 곳으로(새 탭으로 여는 누르기는 브라우저에 맡김)
-    if (a?.closest("nav.rail, .tabbar, #more-menu") && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
-      const href = a.getAttribute("href") ?? "", to = menuTarget(href);
-      if (to !== href) { e.preventDefault(); if (location.hash !== to) location.hash = to; }
+    const picked = MENUS.find((m) => m.id === a?.dataset.tab);
+    if (a && picked && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+      const to = menuTarget(picked);
+      if (to !== a.getAttribute("href")) { e.preventDefault(); if (location.hash !== to) location.hash = to; }
     }
-    if (!a || a.closest("nav.rail, .tabbar, #more-menu, .backbar, .menu-seg")) return;
+    if (!a || picked || a.closest(".backbar")) return;
     jump = { from: location.hash || "#today", what: (a.closest("tr")?.querySelector("td, th")?.textContent ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) };
     // 근거 서랍이 받아 주소가 안 바뀐 누르기는 건너가기가 아니다
     setTimeout(() => { if (e.defaultPrevented) jump = null; }, 0);
@@ -157,8 +193,8 @@ export function mountShell(h: ShellHooks) {
     const redirected = redirectFrom !== null && old === redirectFrom;
     if (redirected) redirectFrom = null;
     const a = routeOf(from, ownPartOf), b = routeOf(location.hash, ownPartOf);
-    if (jump && (a.menu !== b.menu || a.pane !== b.pane) && !/^#own\//.test(from)) {
-      back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.menu}`))?.scrollTop || scrollY || 0 };
+    if (jump && (a.page !== b.page || a.pane !== b.pane) && !/^#own\//.test(from)) {
+      back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.page}`))?.scrollTop || scrollY || 0 };
     } else if (!jump && !redirected && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
     jump = null;
   }, true);
@@ -189,13 +225,8 @@ export function mountShell(h: ShellHooks) {
     if (b) { location.hash = `#${b.dataset.go}`; return; }
   });
 
-  // 일지 적기: 위 단추, 휴대폰 아래 「+ 일지」, J 키
+  // 일지 적기: 위 단추(휴대폰도 같은 단추), J 키
   $("#log-open")!.addEventListener("click", () => h.openLog());
-  $("#log-open-m")!.addEventListener("click", () => h.openLog());
-
-  // 휴대폰 「더 보기」
-  const more = $("#more-menu")!, moreBtn = $("#more-open")!;
-  moreBtn.addEventListener("click", () => { more.hidden = !more.hidden; moreBtn.setAttribute("aria-expanded", String(!more.hidden)); });
 
   // 바뀐 점
   const dlg = $<HTMLDialogElement>("#changes")!;
@@ -249,26 +280,29 @@ export function mountShell(h: ShellHooks) {
     const t = e.target as HTMLElement;
     if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
     if (e.key === "/") { e.preventDefault(); find.focus(); }
-    else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); location.hash = menuTarget(`#${MENUS[Number(e.key) - 1]}`); }
+    else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = menuTarget(MENUS[Number(e.key) - 1]!); }
     else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
   });
 
   show();
   return {
     /** 본인 확인표를 다시 그린 뒤(#own/<항목>이면 그 항목이 든 메뉴로) */
-    refresh() { const r = routeOf(location.hash, ownPartOf); if (r.menu !== cur.menu || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },
+    refresh() { const r = routeOf(location.hash, ownPartOf); if (r.page !== cur.page || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },
     route: () => cur,
     /** 화면이 지금 주소를 다른 주소로 바로 바꿀 때(보고서 메뉴 → 먼저 낼 보고): 방문 기록을 늘리지 않고, 돌아가기 줄은 그대로. */
     redirect(to: string) { if (location.hash === to) return; redirectFrom = location.hash; location.replace(to); },
-    /** 메뉴 옆 작은 숫자·글(없으면 숨김) */
-    badge(id: "today" | "log" | "reports" | "closing" | "data" | "watch", text: string, title = "") { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; el.title = text ? title : ""; },
-    /** 위 줄 자료 기준 시각과 왼쪽 메뉴 아래 */
-    asOf(text: string, foot: string, stale = false) { const a = $("#asof")!; a.textContent = text; a.classList.toggle("is-stale", stale); $("#rail-foot")!.innerHTML = foot; },
+    /** 메뉴·부분 이름 옆 작은 숫자·글(빈 글이면 없앰) */
+    badge(id: BadgeId, text: string, title = "") { if (badges[id]?.text === text && badges[id]?.title === title) return; badges[id] = { text, title }; drawMenu(); },
+    /** 자료 단추의 기준 시각과 자료 화면 맨 아래 자료별 시각 */
+    asOf(text: string, foot: string, stale = false) { const a = $("#asof")!; a.innerHTML = `<span class="wide">${esc(text)}</span>${stale ? `<span class="wide"> · </span>오래됨` : ""}`; a.classList.toggle("is-stale", stale); $("#data-foot")!.innerHTML = foot; },
+    /** 모으는 동안은 어느 화면에서든 자료 단추에 보인다 */
+    collecting(on: boolean) { $("#to-data")!.classList.toggle("is-run", on); },
   };
 }
 
 /** 「바뀐 점」 */
 export const CHANGES: [string, string][] = [
+  ["메뉴가 위 한 줄로", "왼쪽 메뉴를 없애 본문이 넓어졌습니다. 현황 · 보고서 · 업무일지 · 자금 · 손익·세금 · 프로젝트, 오른쪽 끝이 자료입니다. 결산·세금과 경영 살핌, 비용표는 「손익·세금」, 거래처는 「프로젝트」 안의 단추로 엽니다. 「자료 수집」 버튼은 「자료」 화면 위에 있습니다. 숫자 키 1~7도 이 순서입니다."],
   ["현황이 보고 전 확인표로", "첫 화면에서 주간·월간 보고에 들어갈 숫자를 보고서 항목 순서대로 지난 보고와 견줍니다. 확인할 것이 남은 행만 노란 바탕이고, 행을 누르면 그 숫자의 근거 화면이 열립니다. 예전 할 일 목록은 확인표 아래 「그 밖의 할 일」에 그대로 있습니다."],
   ["모은 자료가 바로 반영", "다른 탭에서 모으거나 위하고·인트라넷을 보며 저장된 자료도 새로고침 없이 다시 계산합니다(확장 0.11.14). 위 줄 자료 시각은 분개장·자금계획·지급요청서 중 가장 오래된 것입니다. 일부만 못 받은 단계는 「일부 못 함」으로 남고 예전 자료는 그대로 둡니다."],
   ["모든 화면을 더 촘촘하게", "위쪽 행과 표 행 높이를 줄여 한 화면에 더 많은 행이 보입니다. 긴 표는 화면 높이에 맞춘 쪽으로 넘기고, 대량이체는 선택할 행과 파일에 반영할 행을 나란히 봅니다. 차이 사유의 수익률이 100배 작게 나오던 것과 근거 표 행이 안 보이던 것을 수정했습니다."],

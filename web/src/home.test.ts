@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { groupKey, HOME_GROUPS, projectGapTodos, renderToday, type TodayItem } from "./today";
 import { gapNote } from "./summary";
-import { paneOfGo, routeOf } from "./shell";
+import { MENUS, routeOf } from "./shell";
 import type { ProfitGapModel } from "./report/model";
 
 const row = (id: string, iProfit: number, bProfit: number, parts: [string, number][]) => ({ id, code: id, name: `프로젝트 ${id}`, quote: 0, budget: 0, revenue: 0, cost: 0, iProfit, bProfit, diff: bProfit - iProfit, parts: parts.map(([name, amount]) => ({ key: name, name, amount })), note: "", closed: false, approval: "승인 전", clues: [] });
@@ -71,17 +71,16 @@ describe("현황 주소와 프로젝트 차이 합계", () => {
     expect(gapNote({ ...gap, rows: [gap.rows[0]!] } as ProfitGapModel)).toContain('href="#results/proj"');
   });
   it("현황 세 칸: 주간 확인표(첫 화면)·월간 확인표·그 밖의 할 일 목록", () => {
-    for (const h of ["", "#home", "#today", "#모르는주소"]) expect(routeOf(h)).toEqual({ menu: "today", pane: "sum" });
-    expect(routeOf("#today/month")).toEqual({ menu: "today", pane: "month" });
-    expect(routeOf("#today/todo")).toEqual({ menu: "today", pane: "todo" });
+    for (const h of ["", "#home", "#today", "#모르는주소"]) expect(routeOf(h)).toEqual({ page: "today", pane: "sum" });
+    expect(routeOf("#today/month")).toEqual({ page: "today", pane: "month" });
+    expect(routeOf("#today/todo")).toEqual({ page: "today", pane: "todo" });
   });
   it("목록의 #own/<항목>(확인할 것 부분)은 목록 칸에 열린다", () => {
     expect(routeOf("#own/gap-A", () => "todo")).toEqual(routeOf("#today/todo"));
     expect(routeOf("#own/x")).toEqual(routeOf("#today/todo"));
   });
   it("전환 단추 두 개는 주간·월간 칸을 가리킨다", () => {
-    expect(paneOfGo("today")).toBe("sum");
-    expect(paneOfGo("today/month")).toBe("month");
+    expect(MENUS.find((m) => m.id === "today")!.parts.map((p) => routeOf(`#${p.go}`).pane)).toEqual(["sum", "month"]);
   });
 });
 
