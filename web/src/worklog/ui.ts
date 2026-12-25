@@ -93,16 +93,18 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   const cases = () => wl.cases.filter((c) => !c.deleted);
   /** 자동 초안: 저장하지 않고 지금 일지와 받은 자료에서 셈한다. */
   const drafts = () => draftsOf(wl, getLedger(), getPayReviews(), today());
-  /** 메일·드라이브 초안(inbox.ts). null = 못 읽음. 업무일지를 다시 열 때 10분이 지났으면 새로 읽는다. */
-  let inbox: InboxItem[] | null = [], inboxAt = 0;
+  /** 메일·드라이브 초안(inbox.ts). 업무일지를 다시 열 때 10분이 지났으면 새로 읽는다. 못 읽으면 앞서 읽은 목록을 두고 알린다. */
+  let inbox: InboxItem[] = [], inboxBad = false, inboxAt = 0;
   async function loadInbox() {
     if (Date.now() - inboxAt < 600_000) return;
     inboxAt = Date.now();
-    inbox = await readInbox(opts.fetchFn);
-    if (!inbox) inboxAt = 0;
-    if (location.hash.startsWith("#log")) render();
+    const xs = await readInbox(opts.fetchFn);
+    inboxBad = !xs;
+    if (xs) inbox = xs; else inboxAt = 0;
+    if (location.hash.startsWith("#log") && part() === "write") render();   // 확인할 줄은 「오늘」에만 있다: 다른 부분에서 적던 글을 건드리지 않는다
   }
-  const asks = () => askRows(wl, drafts(), inboxOf(wl, inbox ?? [], today()));
+  /** 적어 둔 일지를 읽은 뒤에만 초안을 보인다(읽기 전에는 이미 넣은 줄인지 알 수 없다). */
+  const asks = () => (loaded ? askRows(wl, drafts(), inboxOf(wl, inbox, today())) : askRows(wl, [], []));
   const caseOf = (id: string | null | undefined) => (id ? wl.cases.find((c) => c.id === id) ?? null : null);
 
   async function commit(next: Worklog, msg?: string) {
@@ -327,7 +329,7 @@ ${resBox(3)}</div></details>
     const body = tView === "flow" ? `<div class="report-doc wl-paper wl-today-flow">${flowHtml(wl, getLedger(), t, t)}</div>`
       : tView === "site" ? (cand.length ? `<ul class="wl-list" data-page="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
       : `<form class="wl-one" id="wl-log-add" data-keep="log"><input name="text" autocomplete="off" aria-label="한 일 적기" placeholder="한 일 한 줄, 예: 카드 증빙 확인"><button type="submit" class="tool-btn primary">적기</button></form>
-${inbox ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
+${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
     return `<div class="wl-cols wl-day2"><section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.shown.length)}건${L.overdue.length ? ` · <span class="bad">기한 지남 ${cnt(L.overdue.length)}</span>` : ""}</span></div>${todoHtml(wl, t)}${tidyHtml()}</section>
 <section class="block">${seg("오늘", [["list", "오늘 일지", tView === "list"], ["site", `사이트에서 한 일 ${cnt(cand.length)}`, tView === "site"], ["flow", "하루 흐름", tView === "flow"]], "data-tview")}${body}</section></div>`;
   }

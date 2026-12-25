@@ -164,6 +164,7 @@ export interface Entry {
   detail?: Detail;
   minutes?: number;        // 직접 고친 업무 시간(분). 없으면 찍힌 시각으로 센다(worktime.ts, 사용자 2026-12-25)
   createdAt: string; updatedAt: string;
+  putAt?: string;          // 「확인할 줄」에서 처음 넣은 시각(putIn). updatedAt 과 같으면 넣은 뒤 손대지 않은 것
   deleted?: true;          // 지우지 않고 표시만(확정본 근거가 사라지지 않게)
 }
 
@@ -240,6 +241,7 @@ export interface Todo {
   gotOn?: string;          // 자료 받은 날(반복 업무에 자료 받을 곳이 있을 때)
   parts?: { date: string; entryId: string }[];   // 완료 전에 나눠서 미리 해 둔 날(각각 일지 1건)
   createdAt: string; updatedAt: string; deleted?: true;
+  putAt?: string;          // 일지의 putAt 과 같음
 }
 
 /** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
@@ -312,8 +314,16 @@ export function readWorklog(v: unknown): Worklog | null {
   return { ...(v as unknown as Worklog), todos: (v.todos as Todo[] | undefined) ?? [] };
 }
 
-/** 일지 넣기: 같은 번호가 있으면 바꿔 넣는다(두 창에서 같은 줄을 넣어도, 지웠다 다시 넣어도 한 건). */
-export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: wl.entries.some((x) => x.id === e.id) ? wl.entries.map((x) => (x.id === e.id ? e : x)) : [...wl.entries, e] });
+/** 번호가 줄에서 정해지는 것(확인할 줄) 넣기: 같은 번호가 있으면 바꿔 넣는다(두 창에서 같은 줄을 넣어도, 지웠다 다시 넣어도 한 건).
+ *  처음 넣는 것에는 putAt 을 남긴다: 다른 창이 늦게 넣은 것이 그 사이 고친 것을 덮지 않게(newer). 여기 있던 것을 바꿔 넣는 것은 보고 정한 것이라 남기지 않는다. */
+export const putIn = <T extends { id: string; updatedAt: string; putAt?: string }>(rows: readonly T[], x: T): T[] =>
+  rows.some((y) => y.id === x.id) ? rows.map((y) => (y.id === x.id ? x : y)) : [...rows, { ...x, putAt: x.updatedAt }];
+export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: putIn(wl.entries, e) });
+/** 같은 번호의 두 줄 가운데 남길 것: 넣기만 한 줄보다 손댄 줄, 그 밖은 나중에 고친 줄(같으면 b). */
+export function newer<T extends { updatedAt: string; putAt?: string }>(a: T, b: T): T {
+  const raw = (x: T) => x.putAt === x.updatedAt;
+  return raw(a) !== raw(b) ? (raw(a) ? b : a) : b.updatedAt >= a.updatedAt ? b : a;
+}
 
 /** 저장 전 검사: 꼭 필요한 칸만. 고칠 말을 돌려준다(없으면 빈 배열). */
 export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }, today?: string): string[] {

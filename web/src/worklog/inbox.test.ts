@@ -6,7 +6,8 @@ import { emptyWorklog, setEvOff, type Worklog } from "./model";
 import { mergeWorklog } from "./store";
 import { dayTimes } from "./worktime";
 import { entryDetailSegs } from "./draft";
-import { todoRowHtml } from "./uiParts";
+import { srcLink, todoRowHtml } from "./uiParts";
+import { finishTodo } from "./board";
 
 const T = "2099-01-07", NOW = "2099-01-07T09:00:00.000Z";
 const mail = (o: Record<string, unknown> = {}) => ({ id: "m1", from: "메일", kind: "한 일", at: "2099-01-07T01:20:00Z", text: "4대보험 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/abc", ...o });
@@ -16,9 +17,11 @@ const take = (wl: Worklog, x: InboxItem, now = NOW) => takeInbox(wl, x, { now, p
 
 describe("초안 칸 읽기", () => {
   it("정해진 칸만 꺼내고 다른 칸(본문 등)은 버린다", () => {
-    expect(parseInbox(box(mail({ body: "비밀 본문" })))).toEqual([{ id: "m1", from: "메일", kind: "한 일", at: "2099-01-07T01:20:00Z", date: T, text: "4대보험 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/abc" }]);
+    expect(parseInbox(box(mail({ body: "비밀 본문" })))).toEqual([{ id: "m1", from: "메일", kind: "한 일", at: "2099-01-07T01:20:00.000Z", date: T, text: "4대보험 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/abc" }]);
   });
   it("날짜는 서울 기준", () => expect(one({ at: "2099-01-06T16:00:00Z" }).date).toBe(T));
+  it("시각은 한 꼴(UTC)로 바꿔 둔다: 저장된 시각끼리 글자로 견주므로", () => expect(one({ at: "2099-01-07T10:20:00+09:00" }).at).toBe("2099-01-07T01:20:00.000Z"));
+  it("달력에 없는 날짜의 시각은 밀어 읽지 않고 뺀다", () => expect(parseInbox(box(mail({ at: "2099-02-30T01:00:00Z" })))).toEqual([]));
   it("모양이 어긋난 줄만 빼고 나머지는 읽는다", () => {
     const bad = [null, 3, mail({ id: "" }), mail({ id: "a|b" }), mail({ from: "문자" }), mail({ kind: "기타" }), mail({ at: "어제" }), mail({ at: T }), mail({ text: "  " }), mail({ text: 3 })];
     expect(parseInbox(box(...bad, mail({ id: "ok" }))).map((x) => x.id)).toEqual(["ok"]);
@@ -79,7 +82,7 @@ describe("확인할 줄", () => {
 describe("넣기", () => {
   it("한 일은 보낸 시각의 일지가 되고 다시 올라오지 않는다", () => {
     const wl = take(emptyWorklog(), one({ text: "가을 행사 정산서 회신" })), e = wl.entries[0]!;
-    expect(e).toMatchObject({ date: T, text: "가을 행사 정산서 회신", project: "P1", createdAt: "2099-01-07T01:20:00Z", updatedAt: NOW, src: { from: "메일", id: "m1" } });
+    expect(e).toMatchObject({ date: T, text: "가을 행사 정산서 회신", project: "P1", createdAt: "2099-01-07T01:20:00.000Z", updatedAt: NOW, src: { from: "메일", id: "m1" } });
     expect(inboxOf(wl, [one()], T)).toEqual([]);
   });
   it("보고에 실리는 글에는 메일에서 왔다는 말이 없다", () => {
@@ -110,5 +113,19 @@ describe("넣기", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]!.deleted).toBeUndefined();
     }
+  });
+  it("다른 창이 같은 줄을 늦게 넣어도 고친 일지·끝낸 할 일을 덮지 않는다", () => {
+    const x = one(), a = take(emptyWorklog(), x), late = take(emptyWorklog(), x, "2099-01-07T11:00:00.000Z");
+    const fixed = { ...a, entries: a.entries.map((e) => ({ ...e, text: "고친 글", updatedAt: "2099-01-07T10:00:00.000Z" })) };
+    for (const m of [mergeWorklog(fixed, late), mergeWorklog(late, fixed)]) expect(m.entries.map((e) => e.text)).toEqual(["고친 글"]);
+    const y = one({ kind: "할 일" }), b = finishTodo(take(emptyWorklog(), y), "t-in-m-m1", T, "2099-01-07T10:00:00.000Z"), lateB = take(emptyWorklog(), y, "2099-01-07T11:00:00.000Z");
+    for (const m of [mergeWorklog(b, lateB), mergeWorklog(lateB, b)]) expect(m.todos.map((t) => t.doneOn)).toEqual([T]);
+  });
+});
+
+describe("출처 링크", () => {
+  it("저장된 출처도 구글 주소가 아니면 링크로 만들지 않고, 글은 안전하게 적는다", () => {
+    expect(srcLink({ from: "<b>" as "메일", id: "m", url: "javascript:alert(1)" })).toBe("&lt;b&gt;");
+    expect(srcLink({ from: "메일", id: "m", url: "https://mail.google.com/x" })).toContain('href="https://mail.google.com/x"');
   });
 });

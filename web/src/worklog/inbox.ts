@@ -3,10 +3,11 @@
 // 사이트는 그 칸을 읽기만 해서 「확인할 줄」로 보인다. 사용자가 넣은 것만 일지나 할 일이 된다.
 // 칸 모양: { version: 1, items: [{ id, from: "메일"|"드라이브", kind: "한 일"|"할 일", at, text, url, due? }] }
 //   id = 다시 읽어도 바뀌지 않는 번호(영문·숫자·-·_). 같은 메일에서 두 줄이 나오거나 같은 문서를 다른 날 고쳤으면 번호를 달리한다.
+//   kind = 한 번 적은 번호의 종류는 바꾸지 않는다(이미 일지로 넣은 줄이 할 일로 또 생기지 않게).
 //   at = 메일을 보낸 시각 / 문서를 마지막으로 고친 시각(시간대까지 적은 ISO). 처리 시각으로 쓰므로 실제 시각만 적는다.
 import { isoAddDays, seoulIso } from "../calc/util";
 import { isObj } from "../../../server/worklog.mjs";
-import { evDismissed, isDate, type Source, type Worklog } from "./model";
+import { evDismissed, isDate, putIn, putRow, type Source, type Worklog } from "./model";
 import type { PickProject } from "./projpick";
 import { addEntryLine, addTodoLine } from "./quick";
 
@@ -17,12 +18,14 @@ const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 export interface InboxItem extends Source { kind: (typeof KIND)[number]; at: string; date: string; text: string; due?: string }   // date = at 의 서울 날짜
 export interface InboxRow { id: string; off: boolean; item: InboxItem }
 
-const link = (v: unknown): string => { try { const u = new URL(String(v)); return u.protocol === "https:" && HOSTS.includes(u.host) ? u.href : ""; } catch { return ""; } };
+/** 구글 메일·드라이브 https 주소만. 화면에 링크로 적을 때도 다시 거른다(uiParts srcLink). */
+export const link = (v: unknown): string => { try { const u = new URL(String(v)); return u.protocol === "https:" && HOSTS.includes(u.host) ? u.href : ""; } catch { return ""; } };
 function itemOf(v: unknown): InboxItem | null {
   if (!isObj(v)) return null;
   const from = FROM.find((x) => x === v.from), kind = KIND.find((x) => x === v.kind), text = typeof v.text === "string" ? v.text.replace(/\s+/g, " ").trim().slice(0, TEXT_MAX) : "";
-  if (!from || !kind || !text || typeof v.id !== "string" || !/^[\w-]{1,200}$/.test(v.id) || typeof v.at !== "string" || !AT.test(v.at) || Number.isNaN(Date.parse(v.at))) return null;
-  return { id: v.id, from, kind, at: v.at, date: seoulIso(v.at), text, url: link(v.url), ...(isDate(v.due) ? { due: v.due } : {}) };
+  if (!from || !kind || !text || typeof v.id !== "string" || !/^[\w-]{1,200}$/.test(v.id) || typeof v.at !== "string" || !AT.test(v.at) || !isDate(v.at.slice(0, 10)) || Number.isNaN(Date.parse(v.at))) return null;
+  const at = new Date(v.at).toISOString();   // 저장된 시각은 글자로 견주므로 한 꼴로
+  return { id: v.id, from, kind, at, date: seoulIso(at), text, url: link(v.url), ...(isDate(v.due) ? { due: v.due } : {}) };
 }
 /** 정해진 칸만 꺼낸다. 모양이 어긋난 줄은 빼고, 같은 번호는 앞의 것 하나. */
 export function parseInbox(v: unknown): InboxItem[] {
@@ -53,8 +56,8 @@ export function takeInbox(wl: Worklog, x: InboxItem, a: { now: string; projects:
   const id = inboxRowId(x), src: Source = { from: x.from, id: x.id, url: x.url }, { projects, now } = a;
   if (x.kind === "할 일") {
     const next = addTodoLine({ ...wl, todos: wl.todos.filter((t) => t.id !== id) }, x.text, { today: x.date, id, now, projects });
-    return { ...next, todos: next.todos.map((t) => (t.id === id ? { ...t, ...(x.due ? { due: x.due } : {}), src } : t)) };
+    return { ...next, todos: putIn(wl.todos, { ...next.todos.find((t) => t.id === id)!, ...(x.due ? { due: x.due } : {}), src }) };
   }
   const next = addEntryLine({ ...wl, entries: wl.entries.filter((e) => e.id !== id) }, x.text, { date: x.date, id, now: x.at, projects });
-  return { ...next, entries: next.entries.map((e) => (e.id === id ? { ...e, src, updatedAt: now } : e)) };
+  return putRow({ ...next, entries: wl.entries }, { ...next.entries.find((e) => e.id === id)!, src, updatedAt: now });
 }

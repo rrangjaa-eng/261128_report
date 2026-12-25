@@ -1048,6 +1048,16 @@ async function navChecks(page, log, vp) {
     await page.locator(".wl-offs > summary").click(); await page.locator(".wl-offs li", { hasText: "E2E 계약서 고침" }).locator("[data-evback]").click(); await page.waitForTimeout(500);
     if (!(await row("E2E 계약서 고침").count())) problems.push("뺀 줄이 되돌아오지 않음");
   });
+  // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
+  await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {
+    const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+    await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: INBOX, log: log2 });
+    await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 502, contentType: "application/json", body: "{}" }) : r.fallback()));
+    const read = p2.waitForResponse("**/api/worklog-inbox");
+    await p2.goto(srv.url + "/#log/write"); await read; await p2.locator("#wl-log-add").waitFor(); await p2.waitForTimeout(800);
+    if (await p2.locator(".wl-ask [data-ask]").count()) problems.push("일지를 못 읽었는데 초안이 보임");
+    await p2.close();
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});

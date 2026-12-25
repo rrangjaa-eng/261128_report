@@ -110,6 +110,11 @@ describe("되돌리기·기록과 어긋남·두 창(검토 2026-12-25)", () => 
     const m = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW });
     expect(mergeWorklog(put(m), put(m, "2099-03-10T03:00:05Z")).entries).toHaveLength(1);
   });
+  it("다른 창이 같은 줄을 늦게 넣어도 그 사이 고친 일지를 덮지 않는다", () => {
+    const w = moveCard(wl, card(wl), "끝남", { today: T, now: NOW }), a = put(w), late = put(w, "2099-03-10T06:00:00Z");
+    const fixed = { ...a, entries: a.entries.map((e) => ({ ...e, text: "고친 글", updatedAt: "2099-03-10T05:00:00Z" })) };
+    for (const m of [mergeWorklog(fixed, late), mergeWorklog(late, fixed)]) expect(m.entries.map((e) => e.text)).toEqual(["고친 글"]);
+  });
   it("한 창에서 넣은 줄은 다른 창의 옛 표시와 합쳐도 다시 묻지 않는다", () => {
     const m = moveCard(wl, card(wl), "하는 중", { today: T, now: NOW }), a = put(m);
     for (const x of [mergeWorklog(a, m), mergeWorklog(m, a)]) expect(linesToLog(x)).toEqual([]);

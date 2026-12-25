@@ -2,17 +2,17 @@
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
 import { changeStored, type Backend } from "../localstore";
-import { emptyWorklog, readWorklog as readRaw, type Report, type Worklog } from "./model";
+import { emptyWorklog, newer, readWorklog as readRaw, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { FILE_IDS, fixImportedTimes, type FileIds, type PendingLog } from "./importFile";
 import { keepEarlier } from "./payreview";
 /** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). 2026 일괄 입력분 작성 시각도 바로잡는다(2026-12-11). */
 const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
 
-type Stamped = { id: string; updatedAt: string };
+type Stamped = { id: string; updatedAt: string; putAt?: string };
 function byId<T extends Stamped>(a: T[], b: T[]): T[] {
   const m = new Map(a.map((x) => [x.id, x]));
-  for (const x of b) { const y = m.get(x.id); if (!y || x.updatedAt >= y.updatedAt) m.set(x.id, x); }
+  for (const x of b) { const y = m.get(x.id); m.set(x.id, y ? newer(y, x) : x); }
   return [...m.values()];
 }
 /** 보고서는 마지막으로 만든·고친·눈여겨볼 일을 고른·확정한 때로 비교. */
