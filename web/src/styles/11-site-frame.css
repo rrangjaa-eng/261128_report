@@ -76,7 +76,7 @@ input, select, textarea { background-color: var(--paper); }
 /* 좁아지면 찾기 칸부터, 그다음 알림·자료 시각이 줄고(말줄임표), 「자료」와 「오래됨」·「읽기 전용」은 늘 보인다 */
 .newprob { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 700; color: var(--bad); white-space: nowrap; text-decoration: none; border: 1px solid var(--bad); border-radius: 12px; padding: 2px 10px; }
 .newprob.ok { color: var(--muted); border-color: var(--rule); font-weight: 500; }
-.find { position: relative; flex: 0 1000 240px; min-width: 72px; }
+.find { position: relative; flex: 0 1000 240px; min-width: 56px; }
 .find > input { width: 100%; height: 36px; border: 1px solid var(--rule); border-radius: 6px; padding: 0 30px 0 12px; background: var(--paper); font-size: 14px; }
 .find .find-key { position: absolute; right: 9px; top: 8px; font: 12px/18px var(--font); border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; color: var(--muted); }
 .find input:focus + .find-key { display: none; }
@@ -215,6 +215,7 @@ dialog.changes { max-width: 560px; }
 .changes-list b { display: block; }
 .changes-list span { color: var(--muted); font-size: 14px; }
 @media (max-width: 1100px) { .menu a { padding: 0 9px; font-size: 15px; } .topbar kbd, .topbar .wide { display: none; } #to-data { flex: none; } }   /* 좁으면 자료 시각은 자료 화면에서 */
+@media (max-width: 920px) { .menu a { padding: 0 7px; } }
 @media (max-width: 860px) {
   .topbar { padding: 0 16px; }
   .top-rt { flex: 1; }
