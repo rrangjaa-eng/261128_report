@@ -319,11 +319,19 @@ export function readWorklog(v: unknown): Worklog | null {
 export const putIn = <T extends { id: string; updatedAt: string; putAt?: string }>(rows: readonly T[], x: T): T[] =>
   rows.some((y) => y.id === x.id) ? rows.map((y) => (y.id === x.id ? x : y)) : [...rows, { ...x, putAt: x.updatedAt }];
 export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: putIn(wl.entries, e) });
-/** 같은 번호의 두 줄 가운데 남길 것: 넣기만 한 줄보다 손댄 줄, 그 밖은 나중에 고친 줄(같으면 b). */
-export function newer<T extends { updatedAt: string; putAt?: string }>(a: T, b: T): T {
-  const raw = (x: T) => x.putAt === x.updatedAt;
-  return raw(a) !== raw(b) ? (raw(a) ? b : a) : b.updatedAt >= a.updatedAt ? b : a;
+export interface Mergeable { updatedAt: string; putAt?: string; log?: Todo["log"]; parts?: Todo["parts"] }
+/** 같은 번호의 두 줄 가운데 남길 것: 넣기만 한 줄보다 손댄 줄, 손댄 줄끼리는 나중에 고친 줄, 넣기만 한 줄끼리는 먼저 넣은 줄.
+ *  고친 시각까지 같으면 확인할 줄에 답한 쪽(넣음 > 뺌 > 아직). 답하기는 고친 시각을 바꾸지 않으므로(board.ts) 늦은 답이 그 사이 고친 할 일을 덮지 않는다. */
+export function newer<T extends Mergeable>(a: T, b: T): T {
+  const raw = (x: T) => x.putAt === x.updatedAt, said = (x: T) => (x.log === "made" ? 2 : x.log === "off" ? 1 : 0);
+  if (raw(a) !== raw(b)) return raw(a) ? b : a;
+  if (a.updatedAt !== b.updatedAt) return b.updatedAt > a.updatedAt !== raw(a) ? b : a;
+  return (said(b) - said(a) || (b.parts?.length ?? 0) - (a.parts?.length ?? 0)) >= 0 ? b : a;
 }
+
+const LINK_HOSTS = ["mail.google.com", "drive.google.com", "docs.google.com"];
+/** 메일·드라이브 원본 링크: 구글 https 주소만, 그 밖은 "". 읽을 때(inbox.ts)와 화면에 적을 때(uiParts srcLink) 같이 거른다. */
+export const srcUrl = (v: unknown): string => { try { const u = new URL(String(v)); return u.protocol === "https:" && LINK_HOSTS.includes(u.host) ? u.href : ""; } catch { return ""; } };
 
 /** 저장 전 검사: 꼭 필요한 칸만. 고칠 말을 돌려준다(없으면 빈 배열). */
 export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }, today?: string): string[] {

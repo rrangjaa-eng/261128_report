@@ -107,11 +107,12 @@ export function linesToLog(wl: Worklog): LogLine[] {
   });
   return [...done, ...moved].sort((a, b) => (a.at < b.at ? -1 : 1));
 }
-const answer = (wl: Worklog, l: LogLine, v: "made" | "off", now: string): Worklog => ({ ...wl,
-  todos: l.todoId ? wl.todos.map((t) => (t.id === l.todoId ? { ...t, log: v, updatedAt: now } : t)) : wl.todos,
+/** 줄에 답한 표시. 할 일의 고친 시각은 그대로 둔다: 늦은 답이 다른 창에서 그 사이 고치거나 다시 연 할 일을 덮지 않게(model.ts newer). */
+const answer = (wl: Worklog, l: LogLine, v: "made" | "off"): Worklog => ({ ...wl,
+  todos: l.todoId ? wl.todos.map((t) => (t.id === l.todoId ? { ...t, log: v } : t)) : wl.todos,
   ...(l.markId && wl.stages?.[l.markId] ? { stages: { ...wl.stages, [l.markId]: { ...wl.stages[l.markId]!, log: v } } } : {}) });
 /** 「빼기」: 일지 없이 줄만 거둔다. */
-export const dropLine = (wl: Worklog, l: LogLine, now: string): Worklog => answer(wl, l, "off", now);
+export const dropLine = (wl: Worklog, l: LogLine): Worklog => answer(wl, l, "off");
 /** 줄이 될 일지의 번호: 줄에서 정해지므로 두 창에서 같은 줄을 넣어도 한 건이다. */
 export const lineEntryId = (l: LogLine) => `e-${`${l.key}-${l.at}`.replace(/[^\p{L}\d-]/gu, "")}`;
 /** 「넣기」: 일지 한 건이 되고 그 할 일·사안에 이어진다. 시각은 누른 때가 아니라 끝내거나 옮긴 때. */
@@ -121,8 +122,8 @@ export function logLine(wl: Worklog, l: LogLine, now: string): Worklog {
   const from = t?.fromEntry ? wl.entries.find((e) => e.id === t.fromEntry) : undefined, project = t?.project ?? from?.project;
   const e: Entry = { id: entryId, ...(t?.kind ? { kind: t.kind } : {}), date: l.date, area: t?.area ?? "기타", text: l.text, qty: [], caseId: c?.id ?? null,
     ...(project ? { project } : {}), ...(l.todoId ? { endedOn: l.date } : {}), createdAt: l.at, updatedAt: now };
-  const next = answer(wl, l, "made", now);
-  const put: Worklog = { ...putRow(next, e), todos: next.todos.map((x) => (x.id !== t?.id ? x : l.todoId ? { ...x, entryId } : { ...x, parts: [...(x.parts ?? []), { date: l.date, entryId }], updatedAt: now })) };
+  const next = answer(wl, l, "made");
+  const put: Worklog = { ...putRow(next, e), todos: next.todos.map((x) => (x.id !== t?.id ? x : l.todoId ? { ...x, entryId } : { ...x, parts: [...(x.parts ?? []), { date: l.date, entryId }] })) };
   const areaed = t?.area ? put : autoArea(put, entryId);
   return t?.kind ? areaed : autoKind(areaed, entryId);
 }

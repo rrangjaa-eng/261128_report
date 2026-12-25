@@ -7,7 +7,7 @@ import { mergeWorklog } from "./store";
 import { dayTimes } from "./worktime";
 import { entryDetailSegs } from "./draft";
 import { srcLink, todoRowHtml } from "./uiParts";
-import { finishTodo } from "./board";
+import { boardCards, finishTodo, linesToLog, logLine, moveCard } from "./board";
 
 const T = "2099-01-07", NOW = "2099-01-07T09:00:00.000Z";
 const mail = (o: Record<string, unknown> = {}) => ({ id: "m1", from: "메일", kind: "한 일", at: "2099-01-07T01:20:00Z", text: "4대보험 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/abc", ...o });
@@ -120,6 +120,11 @@ describe("넣기", () => {
     for (const m of [mergeWorklog(fixed, late), mergeWorklog(late, fixed)]) expect(m.entries.map((e) => e.text)).toEqual(["고친 글"]);
     const y = one({ kind: "할 일" }), b = finishTodo(take(emptyWorklog(), y), "t-in-m-m1", T, "2099-01-07T10:00:00.000Z"), lateB = take(emptyWorklog(), y, "2099-01-07T11:00:00.000Z");
     for (const m of [mergeWorklog(b, lateB), mergeWorklog(lateB, b)]) expect(m.todos.map((t) => t.doneOn)).toEqual([T]);
+  });
+  it("둘 다 넣기만 했으면 먼저 넣은 것이 남는다(그 뒤 이어진 일지를 잃지 않게)", () => {
+    const x = one({ kind: "할 일" }), a = take(emptyWorklog(), x), b = moveCard(a, boardCards(a, T)[0]!, "하는 중", { today: T, now: "2099-01-07T09:30:00.000Z" });
+    const c = logLine(b, linesToLog(b)[0]!, "2099-01-07T09:40:00.000Z"), late = take(emptyWorklog(), x, "2099-01-07T11:00:00.000Z");
+    for (const m of [mergeWorklog(c, late), mergeWorklog(late, c)]) expect(m.todos[0]!.parts).toHaveLength(1);
   });
 });
 

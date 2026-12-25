@@ -71,7 +71,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   const today = opts.today ?? todayIso;
   setProjectName((id) => { const p = opts.projects?.().find((x) => x.id === id); return p ? `${p.name}(${id})` : id; });
   const store = makeWorklogStore(backend, opts.fetchFn);
-  let wl: Worklog = emptyWorklog(), loaded = false;
+  let wl: Worklog = emptyWorklog(), loaded = false, tried = false;
   let note = "";
   let editing: string | null = null;           // 고치는 일지 id
   // todoId = 할 일을 끝내며 쓰는 기록(저장하면 그 할 일이 이 일지로 완료, 일지는 하나만).
@@ -101,7 +101,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     const xs = await readInbox(opts.fetchFn);
     inboxBad = !xs;
     if (xs) inbox = xs; else inboxAt = 0;
-    if (location.hash.startsWith("#log") && part() === "write") render();   // 확인할 줄은 「오늘」에만 있다: 다른 부분에서 적던 글을 건드리지 않는다
+    if (location.hash.startsWith("#log") && ["write", "week"].includes(part())) render();   // 확인할 줄과 그 건수가 있는 곳만: 다른 부분에서 적던 글을 건드리지 않는다
   }
   /** 적어 둔 일지를 읽은 뒤에만 초안을 보인다(읽기 전에는 이미 넣은 줄인지 알 수 없다). */
   const asks = () => (loaded ? askRows(wl, drafts(), inboxOf(wl, inbox, today())) : askRows(wl, [], []));
@@ -111,7 +111,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     next = syncRoutineTodos(syncNextTodos(next, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     wl = next; render();
     const r = await store.save(next);
-    wl = r.wl; note = msg && r.note === "저장했습니다." ? msg : r.note;
+    wl = r.wl; loaded = r.read; note = msg && r.note === "저장했습니다." ? msg : r.note;
     render(); opts.onChange?.();
   }
 
@@ -329,7 +329,7 @@ ${resBox(3)}</div></details>
     const body = tView === "flow" ? `<div class="report-doc wl-paper wl-today-flow">${flowHtml(wl, getLedger(), t, t)}</div>`
       : tView === "site" ? (cand.length ? `<ul class="wl-list" data-page="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
       : `<form class="wl-one" id="wl-log-add" data-keep="log"><input name="text" autocomplete="off" aria-label="한 일 적기" placeholder="한 일 한 줄, 예: 카드 증빙 확인"><button type="submit" class="tool-btn primary">적기</button></form>
-${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
+${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.</p>`}${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
     return `<div class="wl-cols wl-day2"><section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.shown.length)}건${L.overdue.length ? ` · <span class="bad">기한 지남 ${cnt(L.overdue.length)}</span>` : ""}</span></div>${todoHtml(wl, t)}${tidyHtml()}</section>
 <section class="block">${seg("오늘", [["list", "오늘 일지", tView === "list"], ["site", `사이트에서 한 일 ${cnt(cand.length)}`, tView === "site"], ["flow", "하루 흐름", tView === "flow"]], "data-tview")}${body}</section></div>`;
   }
@@ -712,7 +712,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
     else if (ds.ask) {
       const r = asks().find((x) => x.id === ds.id), l = linesToLog(wl).find((x) => x.key === ds.id);
       if (!r) { note = "그 사이 자료가 바뀌어 확인할 줄을 다시 만들었습니다. 다시 눌러 주세요."; render(); }
-      else if (ds.ask === "off") await commit(l ? dropLine(wl, l, now) : setEvOff(wl, [r.id], true, now), l ? "일지에 넣지 않습니다." : "일지에 넣지 않습니다(「뺀 줄」에 남음).");
+      else if (ds.ask === "off") await commit(l ? dropLine(wl, l) : setEvOff(wl, [r.id], true, now), l ? "일지에 넣지 않습니다." : "일지에 넣지 않습니다(「뺀 줄」에 남음).");
       else if (ds.ask === "join") await commit(attachDraft(wl, r.draft!, ds.to!, now), "적어 둔 일지에 근거로 붙였습니다(글은 그대로).");
       else {
         const x = r.inbox, todo = x?.kind === "할 일", id = l ? lineEntryId(l) : x ? inboxRowId(x) : r.draft!.entryId;
@@ -998,7 +998,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   render();
   void loadInbox();
   const ready = store.load().then(async (r) => {
-    wl = r.wl; note = r.note; loaded = r.read;   // 서버에서 못 읽었으면 경영 살핌은 「못 읽음」으로(0건으로 보이지 않게)
+    wl = r.wl; note = r.note; loaded = r.read; tried = true;   // 서버에서 못 읽었으면 경영 살핌은 「못 읽음」으로(0건으로 보이지 않게)
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });

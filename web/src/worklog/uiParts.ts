@@ -4,7 +4,7 @@ import { DUTIES } from "./duty";
 import { buildPage } from "./paper";
 import { WHO_DEFAULT } from "./sheet";
 import { seoulHm } from "../calc/util";
-import { AREAS, EVIDENCE_KEYS, entryOrder, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Source, type Todo, type Worklog, type Next } from "./model";
+import { AREAS, EVIDENCE_KEYS, entryOrder, nextsOf, srcUrl, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Source, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, units } from "./aggregate";
 import { yearWorks, type Work } from "./draft";
 import { doneBy, type Thread } from "./thread";
@@ -18,7 +18,6 @@ import { routineLabel, sourceRoutineOf, waitsForSource, wrapUp } from "./measure
 import { nextBizDay, prevBizDay } from "../calc/bizday";
 import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
-import { link } from "./inbox";
 import { cnt } from "../calc/money";
 
 /** 일지 근거 링크(쉼표로 이음): 사이트 안(#)은 같은 창, 밖 주소는 새 창, 주소 없으면 이름만. 일지 목록·사안 근거 일지가 함께 쓴다. */
@@ -110,9 +109,9 @@ export function caseTodosHtml(wl: Worklog, caseId: string | null) {
   if (!ts.length) return "";
   return `<fieldset class="ed-field wl-bind" id="wl-ctodo"${ts.some((x) => x.caseId === caseId) ? "" : " hidden"}><legend>이 기록으로 끝낸 할 일(체크하면 할 일이 완료되고 일지는 이것 하나만 남습니다)</legend>${ts.map((x) => `<label class="ed-check" data-tcase="${x.caseId}"${x.caseId === caseId ? "" : " hidden"}><input type="checkbox" name="doneTodo" value="${x.id}"> ${esc(x.title)}${x.due ? ` (${md(x.due)}까지)` : ""}</label>`).join("")}</fieldset>`;
 }
-/** 안 끝난 할 일 한 줄. 「오늘」과 「할 일 전체」가 함께 쓴다. 「끝남」 한 번이면 끝나고, 그 밖의 일은 「고치기」 창에서. */
 /** 메일·드라이브 초안의 원본 링크. 주소를 모르면 이름만. */
-export const srcLink = (x: Source) => { const u = link(x.url); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(x.from)} 열기</a>` : esc(x.from); };
+export const srcLink = (x: Source) => { const u = srcUrl(x.url); return u ? `<a class="link-btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(x.from)} 열기</a>` : esc(x.from); };
+/** 안 끝난 할 일 한 줄. 「오늘」과 「할 일 전체」가 함께 쓴다. 「끝남」 한 번이면 끝나고, 그 밖의 일은 「고치기」 창에서. */
 export function todoRowHtml(wl: Worklog, x: Todo, t: string, L: { overdue: Todo[]; soon: Todo[] }, all = false): string {
   const wait = waitsForSource(wl, x, t), over = L.overdue.some((y) => y.id === x.id), c = x.caseId ? wl.cases.find((y) => y.id === x.caseId) : undefined;
   const why = [x.due ? `${md(x.due)}까지${wait ? " · 자료 대기" : over ? " · 기한 지남" : all && L.soon.some((y) => y.id === x.id) ? " · 곧" : ""}` : "기한 없음", x.fromRoutine ? "반복 업무" : "", c ? `사안: ${esc(c.title)}` : "", x.project ? `프로젝트 ${esc(x.project)}` : "", x.fromEntry ? "일지의 다음 할 일" : "", x.src ? srcLink(x.src) : ""].filter(Boolean).join(" · ");
