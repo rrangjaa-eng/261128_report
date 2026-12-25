@@ -88,7 +88,8 @@ export function trialTotals(trial: RawRow[] | null): { assets: number; liabiliti
   return { assets: sum(["유동자산", "비유동자산"]), liabilities: sum(["유동부채", "비유동부채"]) };
 }
 
-export interface PLSum { revenue: number; cost: number; nonOpIncome: number; nonOpExpense: number }
+/** cost = 원가 + 판관비, sga = 그 가운데 판관비. */
+export interface PLSum { revenue: number; cost: number; sga: number; nonOpIncome: number; nonOpExpense: number }
 
 /**
  * 마감 대체 전표(결산 때 수익·비용을 손익 계정 400 이나 잉여금 등 자본 계정으로 넘기는 전표)를 뺀 줄. 손익 거래가 아니다.
@@ -115,5 +116,5 @@ export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
 export function prevYearPL(book: JournalLine[], until: string): PLSum {
   const by = plSum(book, { to: until, key: (x) => x.sec });
   const g = (k: PLSection) => by.get(k) ?? 0;
-  return { revenue: g("매출"), cost: g("원가") + g("판관비"), nonOpIncome: g("영업외수익"), nonOpExpense: g("영업외비용") };
+  return { revenue: g("매출"), cost: g("원가") + g("판관비"), sga: g("판관비"), nonOpIncome: g("영업외수익"), nonOpExpense: g("영업외비용") };
 }

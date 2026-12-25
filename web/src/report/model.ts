@@ -248,7 +248,7 @@ export interface ReportModel {
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number } | null;
   teams: Team[];
   profit: Profit;
   // 대표 연간
@@ -259,7 +259,7 @@ export interface ReportModel {
   profitGap?: ProfitGapModel | null;
   /** 작년(장부일의 앞 해) 프로젝트: 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02: 2025년에 끝난 프로젝트도 보이게). 작년 분개장이 없으면 null. */
   projectsPrev?: { year: string; rows: PrevYearProject[] } | null;
-  plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd.cost
+  plMonths: PLMonth[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd.cost
 
   // 본인 화면에만
   advice: Advice[];
@@ -324,9 +324,11 @@ export interface ReportModel {
   planChanges?: PlanChange[] | null;
 }
 
-export interface PLSum { revenue: Won; cost: Won; nonOpIncome: Won; nonOpExpense: Won }
+/** 한 달 손익. sga = cost 가운데 판관비. */
+export interface PLMonth { month: string; revenue: Won; cost: Won; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }
+export interface PLSum { revenue: Won; cost: Won; sga: Won; nonOpIncome: Won; nonOpExpense: Won }
 /** 작년 손익. same = 작년 같은 날(until)까지, now = 올해 같은 날까지(누계 profit.ytd 는 뒤 날짜로 미리 넣은 전표도 세므로, 견줄 때는 now 를 쓴다). */
-export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: string }; now: PLSum }
+export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: string }; now: PLSum; /** 열두 달. 합 = full */ months: PLMonth[] }
 /** 차입금 한 건(차입처 = 거래처코드). balance = ledger = 장부 잔액(초기이월 + 분개장 차입금 계정의 그 거래처코드 줄).
  *  listed: 위하고 차입금현황 잔액(참고). due: 쓰는 만기일(dueFrom: 사이트 입력 → 차입금현황). kind: 차입금현황의 상환 방식.
  *  interestAfterDue: 차입금현황 만기 뒤에도 그 거래처코드로 이자비용 전표가 있으면 마지막 전표 날짜(대출이 이어지고 있다는 장부 근거).

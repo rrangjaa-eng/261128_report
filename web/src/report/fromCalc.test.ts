@@ -136,7 +136,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
   it("지난달 비교는 분개장에서 바로 계산(첫 보고부터 나옴), 그 달 전표가 없으면 null", () => {
     const c = caps(); c.wehago_journal!.parts.a!.rows.push(j("20261202", "3", "5", "81100", "복리후생비", 10, 0), j("20261202", "3", "6", "10300", "보통예금", 0, 10));
     const m = buildOwn(c, "20261203")!.model;
-    expect(m.prevMonth).toEqual({ month: "2026-11", in: 0, out: 200, sales: 500, profit: 300, end: 800, overdue: null, provisional: true, sga: 0 });   // 12/3 기준 11월은 비용 전표가 아직 들어오는 달(잠정)
+    expect(m.prevMonth).toEqual({ month: "2026-11", in: 0, out: 200, sales: 500, profit: 300, end: 800, overdue: null, provisional: true, sga: 0, nonOpIncome: 0, nonOpExpense: 0 });   // 12/3 기준 11월은 비용 전표가 아직 들어오는 달(잠정)
     expect(buildOwn(caps(), "20261130", { minCash: null, focus: "month" })!.model.prevMonth).toBeNull();   // 10월 전표 없음
   });
 
