@@ -5,7 +5,7 @@ import { evDismissed, forReport, type Entry, type LedgerEdit, type Worklog } fro
 import { onlyVoucherDraft } from "./drafts";
 import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
 import { docNo, esc } from "../report/format";
-import { seoulClock } from "../calc/util";
+import { seoulClock, mdDot } from "../calc/util";
 import { grid, item } from "../report/docs";
 import { md, periodLabel, rootSeg } from "./aggregate";
 import { doneBy, rootOfThread, threadIndex } from "./thread";
@@ -89,8 +89,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
 
 /** 시간 줄 아래 펼쳐 보는 전표별 목록. 화면에서만(인쇄는 시간 요약만, 사용자 2026-12-01 선택). */
 export function voucherList(xs: FlowVoucher[]): string {
-  const day = (k: string) => `${+k.slice(4, 6)}. ${+k.slice(6, 8)}.`;
-  const rows = xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${day(v.key)} ${+v.key.slice(9)}번</td><td>${esc(v.fact?.account || "—")}</td><td>${esc(v.fact?.trade || "—")}</td><td class="n">${v.fact ? amt(v.fact.amount) : "—"}</td></tr>`);
+  const rows = xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${mdDot(v.key)} ${+v.key.slice(9)}번</td><td>${esc(v.fact?.account || "—")}</td><td>${esc(v.fact?.trade || "—")}</td><td class="n">${v.fact ? amt(v.fact.amount) : "—"}</td></tr>`);
   return `<details class="wl-vlist no-print"><summary>전표 ${cnt(xs.length)}건 보기</summary>${grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 분개장 원문 값 그대로.</p></details>`;
 }
 /** 고친·지운 전표 펼쳐 보기(화면에서만). */

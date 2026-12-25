@@ -1,6 +1,7 @@
 // 「보는 해」 한 곳(2026-12-17 연도 넘어갈 때 점검 「나」).
 // 보고·결산·법령 대조·팀 목표·인쇄본 보관은 「오늘의 해」가 아니라 지금 보는 보고·결산의 해를 쓴다.
 // 오늘의 해는 기간 이름(「올해」「이번 달」)을 붙일지 정할 때만 쓴다.
+import { mdSlash as md } from "./util";
 import { interimDue } from "../closing/rules";
 
 /** 작년을 함께 보는 마지막 달: 작년 결산·작년 법인세(3/31)·지방소득세(4/30)·성실신고(5/31)까지. */
@@ -27,7 +28,6 @@ export function periodWord(kind: PeriodKind, start: string, end: string, today: 
   if (s <= t && t <= e) return kind === "day" ? "오늘" : kind === "week" ? "이번 주" : kind === "month" ? "이번 달" : "올해";
   if (kind === "year") return `${s.slice(0, 4)}년`;
   if (kind === "month") return s.slice(0, 4) === t.slice(0, 4) ? `${+s.slice(4, 6)}월` : `${s.slice(0, 4)}년 ${+s.slice(4, 6)}월`;
-  const md = (x: string) => `${+x.slice(4, 6)}/${+x.slice(6, 8)}`;
   const yy = s.slice(0, 4) === t.slice(0, 4) ? "" : `${s.slice(0, 4)}년 `;
   return kind === "day" ? `${yy}${md(s)}` : `${yy}${md(s)}~${md(e)} 주`;
 }

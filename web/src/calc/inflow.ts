@@ -13,14 +13,13 @@
 import { inAny, TRADE_PAYABLES, type CodeSet } from "./accounts";
 import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
-import { addDays, daysBetween, weekdayOf } from "./util";
+import { addDays, daysBetween, weekdayOf, mdSlash as md, mdKo } from "./util";
 import { payDayFrom, payFriday } from "./bizday";
 import { linkPlanToJournal, planOrigin, tradeKey, voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 
 /** 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤(사용자 업무 규칙). 회수 가정·늦은 거래처·성적표 「넘김」이 모두 이 값 하나(중복 계산 묶음 12). */
 export const AR_DAYS = 60;
-const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 const weekday = weekdayOf;
 /** 기준일 다음 날부터 첫 출금일(payDayFrom 한 규칙). 예상(어림) 날짜를 놓는 데 쓴다: 장부가 들어온 날은 지난 날로 본다.
  *  금요일 출금 표의 날은 bizday.ts payDayFrom(오늘) — 금요일 당일이면 그날(report/fromCalc.ts payDate). */
@@ -130,8 +129,7 @@ export function openPlan(plan: PlanItem[], asOf: string, book: Book, done: Set<s
 /** 장부와 자금계획을 받은 날이 다르면 알릴 한 줄. 같거나 모르면 null. */
 export function receivedGap(bookDay: string | null, planDay: string | null): string | null {
   if (!bookDay || !planDay || bookDay === planDay) return null;
-  const d = (x: string) => `${+x.slice(4, 6)}월 ${+x.slice(6, 8)}일`;
-  return `장부는 ${d(bookDay)}, 자금계획은 ${d(planDay)}에 받은 것이라 그 사이 입금·출금이 예상에서 빠지거나 두 번 들어갈 수 있습니다. 자료 수집에서 함께 받아 주세요.`;
+  return `장부는 ${mdKo(bookDay)}, 자금계획은 ${mdKo(planDay)}에 받은 것이라 그 사이 입금·출금이 예상에서 빠지거나 두 번 들어갈 수 있습니다. 자료 수집에서 함께 받아 주세요.`;
 }
 
 /**

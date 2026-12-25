@@ -1,6 +1,7 @@
 // 「지급」 화면: 금요일 출금(자금계획 지급 줄)을 체크하고, 본인 버킷에 둔 거래처 계좌로 신한 대량이체 파일을 내려받는다.
 // 계좌가 없거나 여러 계좌로 나눠야 하면 이 화면에서 바로 넣는다(사용자 요청 2026-12-01). 거래처는 거래처코드로만 잇는다.
 // 계좌번호는 입력 칸 말고는 끝 4자리만 보인다. 계좌는 서버(버킷)에만 두고 브라우저 저장소에는 남기지 않는다.
+import { downloadFile, XLSX_TYPE } from "../download";
 import { failed } from "../failNote";
 import { withPlanDirection } from "../calc/plandir";
 import { pageTable } from "../secTabs";
@@ -581,13 +582,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     s.review = "";
     const now = new Date();
     const stamp = seoulClock(now).slice(11).replace(/:/g, "");   // 서울 HHMMSS
-    const file = `shinhan-transfer_${s.payDate}_${stamp}.xlsx`;   // 한글 이름은 크롬이 blob 내려받기에서 "download"로 바꾸는 일이 있어 영문
-    const blob = new Blob([textSheetXlsx(SHEET, [HEADER, ...fileRows(lines)]) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    const file = `shinhan-transfer_${s.payDate}_${stamp}.xlsx`;
+    downloadFile(file, textSheetXlsx(SHEET, [HEADER, ...fileRows(lines)]) as BlobPart, XLSX_TYPE);
     const entry = { madeAt: now.toISOString(), payDate: s.payDate, file, items: logItems(lines) };
     await addLog(d.backend, entry).catch(failed("이체 파일 기록을 저장하지 못했습니다"));
     s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다(「이미 만든 파일에 있음」 표시가 늦을 수 있음)")(e); return s.log; });

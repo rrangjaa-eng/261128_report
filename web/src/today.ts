@@ -2,7 +2,7 @@
 // 묶음 머리 줄(HOME_GROUPS 순서), 묶음 안은 기한 지남·오늘 → 이번 주 → 나중(금액 묶음은 금액 큰 순). 줄마다 그 일을 하는 단추.
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
 import { escapeText as esc } from "./escape";
-import { isoAddDays, weekdayOf } from "./calc/util";
+import { isoAddDays, weekdayOf, mdSlash as md } from "./calc/util";
 import type { InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
 import { isCashRef } from "./report/format";
@@ -20,7 +20,6 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
   grp?: string; amt?: number }
 
-const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 // 프로젝트 차이는 원인마다가 아니라 프로젝트마다 한 줄(projectGapTodos, 사용자 카드 2026-12-17 「프로젝트마다 한 줄」). 원인은 「근거 보기」에서.
 
 /** 계산서 미발행 한 줄(사용자 2026-12-04 「계산서 안 낸 것으로 보이는 것도 전부 계산서 미발행」): 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트.

@@ -1,4 +1,5 @@
 // 백업·복원 화면. 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
+import { downloadFile } from "../download";
 import { changeStored, makeStore, type Backend } from "../localstore";
 import { readBackupSnapshot } from "./snapshot";
 import { goodCaptures, makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
@@ -78,17 +79,6 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
   return result;
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -129,7 +119,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend: Backen
     try {
       const now = new Date();
       const b = await collectBackup({ ask: deps.ask, store, backend: deps.backend, now });
-      download(backupFileName(now), JSON.stringify(b));
+      downloadFile(backupFileName(now), JSON.stringify(b), "application/json");
       say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 확장 자료는 빠졌습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
     } catch (e) {
       say(`백업하지 못했습니다: ${(e as Error).message}`);

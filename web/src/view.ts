@@ -1,10 +1,11 @@
 // 자료 살펴보기 화면의 HTML. 자료 요약(renderOverview)은 값(금액 등)을 받지 않는다.
 // 정합성 점검(renderIntegrity)만 어긋난 계정의 금액을 펼쳐 볼 때 보인다.
+import { CHECK_STATE } from "./checkState";
 import { escapeHtml as esc } from "./escape";
 import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
 import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
-import { seoulWhen, toIso } from "./calc/util";
+import { seoulWhen, toIso, mdKo as md } from "./calc/util";
 import { amt, cnt, pctT } from "./calc/money";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
@@ -68,7 +69,6 @@ export function renderOverview(summaries: Summary[]): string {
 /** 자료 › 수집 자료 표(사용자 2026-12-08 시안): 함께 받는 자료를 묶은 12줄. 줄마다 받는 주기(추천)·상태·마지막 수집·다음·받기.
  *  위에 받을 때 된 수와 「받을 때 된 것 받기」·매일·매주·매달 묶음 받기(전부는 위 「자료 수집」 단추). 엑셀로 올린 자료처럼 확장 밖 자료는 받기 없이 뒤에.
  *  now: 기준 시각(테스트용). 주기 규칙은 collectPlan.ts. */
-const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
 /** notes: 자료별 한 줄(엑셀 분개장을 계산에 쓴 달 등). */
 export function renderSources(summaries: Summary[], now: number = Date.now(), notes: Record<string, string> = {}): string {
   const list = sourceList(summaries);
@@ -120,7 +120,6 @@ export function renderRun(st: RunStatus): string {
 // ── 정합성 점검 칸 ──────────────────────────────────────────────
 // 모은 자료로 브라우저 안에서 계산한 점검 결과. 금액은 어긋난 계정 표를 펼칠 때만 보인다.
 
-const STATE = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 const TABLE_MAX = 30;
 const isoDay = toIso;
 
@@ -153,17 +152,17 @@ function integrityRows(r: IntegrityReport): CheckRow[] {
       }
       more += mismatchTable(r);
     }
-    return row(c.status, STATE[c.status], c.title, c.detail, more);
+    return row(c.status, CHECK_STATE[c.status], c.title, c.detail, more);
   });
 
   items.push(r.duplicates
     ? row("note", "제외", "중복 행", `같은 행 ${cnt(r.duplicates)}행을 한 번만 셌습니다.`)
-    : row("ok", STATE.ok, "중복 행", "없습니다."));
+    : row("ok", CHECK_STATE.ok, "중복 행", "없습니다."));
   const reasons = r.unreadable.slice(0, TABLE_MAX).map((u) => `<li>${esc(u.source)}: ${esc(u.reason)}</li>`).join("");
   items.push(r.unreadable.length
     ? row("fail", "누락", "읽기 실패 행", `${cnt(r.unreadable.length)}행이 계산에서 빠졌습니다.`,
       `<details class="check-more"><summary>사유 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
-    : row("ok", STATE.ok, "읽기 실패 행", "없습니다."));
+    : row("ok", CHECK_STATE.ok, "읽기 실패 행", "없습니다."));
 
   // 잇는 키 점검: 자료끼리 코드·번호로 이어지는 비율. 모두 이어지면 통과, 자료가 없으면 확인 못 함, 아니면 못 이은 것 목록.
   for (const l of r.links ?? []) {
@@ -171,13 +170,13 @@ function integrityRows(r: IntegrityReport): CheckRow[] {
     const note = l.of ? `${cnt(l.ok)} / ${cnt(l.of)} (${pctT(l.of ? l.ok / l.of : null, 1, "—")}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
     const more = l.misses.length
       ? `<details class="check-more"><summary>미연결 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
-    items.push(row(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : STATE[state], l.title, note, more));
+    items.push(row(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : CHECK_STATE[state], l.title, note, more));
   }
   const nc = r.nameChecks ?? [];
   items.push(nc.length
     ? row("fail", "확인", "계정코드 표와 이름", `${cnt(nc.length)}개 계정이 코드 표와 이름이 엇갈립니다. 계산은 코드대로 했습니다.`,
       `<details class="check-more"><summary>계정 보기</summary><ul class="check-reasons">${nc.map((x) => `<li>${esc(x.code)} ${esc(x.name)}: ${esc(x.problem)}</li>`).join("")}</ul></details>`)
-    : row("ok", STATE.ok, "계정코드 표와 이름", "엇갈리는 계정이 없습니다."));
+    : row("ok", CHECK_STATE.ok, "계정코드 표와 이름", "엇갈리는 계정이 없습니다."));
   return items;
 }
 

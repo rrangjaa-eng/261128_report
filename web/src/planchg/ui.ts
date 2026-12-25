@@ -8,7 +8,7 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import { normalizeJournal } from "../calc/journal";
 import { mondayOf, nowPlan, planChanges, seoulDay, type ChangeRow, type PlanLog } from "../calc/planchanges";
 import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filterTable";
-import { shortDate, weekdayOf } from "../calc/util";
+import { shortDate, weekdayOf, mdKo as korDay } from "../calc/util";
 import { amt, cnt } from "../calc/money";
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -19,7 +19,6 @@ const fmtFor = (refYear: number) => ({
   md: (d: string) => shortDate(d, refYear),
 });
 type Fmt = ReturnType<typeof fmtFor>;
-const korDay = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 
 export type LogFetch = () => Promise<{ log: PlanLog | null; error?: string }>;
 

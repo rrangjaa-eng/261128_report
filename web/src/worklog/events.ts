@@ -2,11 +2,10 @@
 // 사이트 기록은 일지 "후보"이고, 처리량 표에는 누르지 않아도 「사이트 기록」으로 들어간다(검토 결정 라-2, 일지로 옮긴 것은 한 번만).
 import type { CheckLog, Entry, Evidence, SiteEvent, Worklog } from "./model";
 import { EVENT_AREA, evDismissed, hiddenEvent } from "./model";
-import { seoulIso, isoAddDays, toIso } from "../calc/util";
+import { seoulIso, isoAddDays, toIso, mdSlash as md } from "../calc/util";
 import { cnt } from "../calc/money";
 
 const day = (iso: string) => seoulIso(iso);
-const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 
 // ───────── 사이트 기록 만들기 ─────────
 export function transferEvent(x: { madeAt: string; payDate: string; file: string; items: { sig: string; amount: number }[] }): SiteEvent {

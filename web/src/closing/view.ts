@@ -1,4 +1,5 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 추정값.
+import { CHECK_STATE } from "../checkState";
 import { escapeHtmlValue as esc } from "../escape";
 import { taxStatus } from "./schedule";
 import { SOON_DAYS } from "./taxes";
@@ -135,7 +136,6 @@ function questionForm(qs: Question[], extra: string, answered: Pick<Question, "k
 <button type="submit" class="tool-btn">답 저장하고 다시 판정</button></form></details>`;
 }
 
-const CHECK_STATE = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 /** 결산 숫자 점검: 어긋남이 먼저 보이게. 회사 숫자를 밖으로 보내지 않고 이 화면에서 맞는지 본다. */
 function selfCheckHtml(m: ClosingModel) {
   const rank = { fail: 0, unknown: 1, ok: 2 } as const;

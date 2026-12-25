@@ -22,11 +22,11 @@ describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고�
 
 describe("휴대폰 표(2026-12-04 제안서 12번, 사용자 「한 쪽 15줄」)", () => {
   it("휴대폰은 한 쪽 15줄(표 상한이 더 작으면 상한), PC는 12줄", async () => {
-    const { rowsPerPage, PHONE_ROWS } = await import("./filterTable");
+    const { perPage, PHONE_ROWS } = await import("../pager");
     expect(PHONE_ROWS).toBe(15);
-    expect(rowsPerPage(true, 50)).toBe(15);
-    expect(rowsPerPage(true, 8)).toBe(8);
-    expect(rowsPerPage(false, 50)).toBe(12);
+    expect(perPage(true, 50, 12)).toBe(15);
+    expect(perPage(true, 8, 12)).toBe(8);
+    expect(perPage(false, 50, 12)).toBe(12);
   });
   it("쌓는 표는 머리줄 정렬 단추를 고르기 상자 하나로도 낸다(휴대폰에서만 보임)", () => {
     // ftSort 로 만든 머리칸 그대로(머리칸 모양이 바뀌면 이 시험이 깨지게)

@@ -31,7 +31,7 @@ import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
 import { payReqKey } from "../calc/payreq";
 import { planMonthOf } from "../../../server/planrow.mjs";
-import { isoAddDays, endOfMonth, toIso } from "../calc/util";
+import { isoAddDays, endOfMonth, toIso, mdDot as md } from "../calc/util";
 import { amt, cnt, eok, isBlank, parseAmount, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
 
@@ -439,7 +439,6 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   ok(L, "지금 자료에 대상이 있음", idle.length ? null : true, idle.length ? `${cnt(idle.length)}건: ${idle.slice(0, 5).map((r) => `${r.종류} ${r.대상}(${r.상태})`).join(", ")}` : `${cnt(want)}건 모두 적용`);
   const facts = factsFrom(all, fixes);
   const byKey = new Map((inp.paymentRows ?? []).map((r) => [payReqKey(r), r]));
-  const md = (d: string) => `${+d.slice(4, 6)}. ${+d.slice(6, 8)}.`;
   const wrong = Object.keys(fixes.payDates).filter((key) => {
     const r = byKey.get(key); if (!r) return false;
     const due = String(r.지급예정일 ?? "").trim() || String(r.지급요청일 ?? "").trim(), d = due.replace(/\D/g, "").slice(0, 8);
