@@ -17,43 +17,42 @@ function withOutlook(m: ReportModel): ReportModel {
     toTarget: 4.8 * E, projects: [], prev: { month: `${year}10`, revenue: 70 * E, payable: null },
     teams: [{ id: team.id, revenue: 11 * E, gp: 3.1 * E, rate: 28.2 }],
   };
-  m.breakeven = { amount: 5.3 * E, reason: null, used: [], sgaAvg: 1.6 * E, grossMargin: 0.3, rateYear: "2026", ytd: { revenue: 65 * E, cost: 45 * E, months: 11 }, avgRevenue: 5.9 * E, gap: 0.6 * E, how: "", brief: "한 달 고정비 = 9~11월 판관비 평균. 손익분기 매출 = 매출총이익(매출 − 원가)으로 한 달 고정비를 메우는 데 필요한 매출(고정비 ÷ 올해 매출총이익률 30.0%).", plain: "" };
+  m.breakeven = { amount: 5.3 * E, reason: null, used: [], sgaAvg: 1.6 * E, grossMargin: 0.3, rateYear: "2026", ytd: { revenue: 65 * E, cost: 45 * E, months: 11 }, avgRevenue: 5.9 * E, gap: 0.6 * E, how: "", brief: "손익분기 매출 5억 3,000만원 = 월 고정비 1억 6,000만원(9~11월 판관비 평균) ÷ 매출총이익률 30.0%.", plain: "" };
   return m;
 }
 
 describe("대표 월간·연간: 올해 전망", () => {
-  it("본문 1번이 올해 전망(막대·확정과 연말 전망·목표·손익분기·지난달), 요약 첫 줄, 붙임 읽는 법 — 새 일감·세 안 없음", () => {
+  it("연말 전망 항목(확정 + 확보 = 연말 전망, 끝 줄은 목표 대비 막대), 총괄 끝 줄, 붙임 산출 기준 — 새 일감·세 안 없음", () => {
     const m = withOutlook(makeSample());
     for (const h of [renderCeoMonth(m, st), renderCeoYear(m, st)]) {
-      expect(h).toMatch(/<h2>1\. 올해 전망<\/h2>/);
+      expect(h).toMatch(/<h2>3\. 연말 전망<\/h2>/);
       expect(h).toContain("확정");
       expect(h).toContain("확보");
       expect(h).not.toContain("새 일감(보통)");
       expect(h).not.toMatch(/낮게|높게/);
-      expect(h).toContain("등록되지 않은 새 일감은 넣지 않음");
+      expect(h).toContain("미등록 수주는 제외");
       expect(h).toContain("연말 전망");
       expect(h).toContain("71억 2,000만");
-      expect(h).toContain("목표까지 더 따야 할 매출");
-      expect(h).toContain("올해 전망 읽는 법");
-      const gist = h.slice(0, h.indexOf("1. 올해 전망"));
-      expect(gist).toContain("올해 연말 전망");
-      expect(gist).toContain("6억 9,000만");
+      expect(h).toContain("목표 대비 −4억 8,000만, 전월 전망 70억");
+      expect(h).toContain("연말 전망 산출 기준</h2>");
+      expect(h).toMatch(/팀별 매출 목표 달성률<\/p>[\s\S]*연말 전망 산출 기준<\/p>/);
+      const gist = h.slice(0, h.indexOf("<h2>2. "));
+      expect(gist).toContain("연말 매출");
+      expect(gist).toContain("연간 목표 76억, 4억 8,000만 미달");
+      expect(h).toContain("6억 9,000만");
     }
     const month = renderCeoMonth(m, st);
-    expect(month).toMatch(/<h2>2\. 자금<\/h2>/);
-    expect(month).toContain("손익분기");
-    expect(month).toContain("지난달 전망과 견줌");
-    // 손익분기 줄 아래 한 줄 설명(사용자 2026-12-17 요청, 보고서 설명 금지의 예외): 월간에만
-    expect(month).toContain("※ 한 달 고정비 = 9~11월 판관비 평균. 손익분기 매출 = 매출총이익(매출 − 원가)으로 한 달 고정비를 메우는 데 필요한 매출");
-    expect(renderCeoYear(m, st)).not.toContain("한 달 고정비 = ");
+    // 손익분기는 뜻과 계산을 한 줄로(사용자 2026-12-17 요청, 보고서 설명 금지의 예외): 월간에만
+    expect(month).toMatch(/※ \d+월 매출 손익분기 (초과|<b>미달<\/b>)\. 손익분기 매출 5억 3,000만원 = /);
+    expect(renderCeoYear(m, st)).not.toContain("손익분기");
   });
 
   it("전망이 없으면(지난 보고 등) 지금과 같다", () => {
     const m = makeSample();
     m.outlook = null;
     const month = renderCeoMonth(m, st);
-    expect(month).not.toContain("올해 전망");
-    expect(month).toMatch(/<h2>1\. 자금<\/h2>/);
+    expect(month).not.toContain("연말 전망");
+    expect(month).toMatch(/<h2>3\. 외상매출금 현황<\/h2>/);
   });
 
   it("팀 목표 수익률이 있으면 연말 예상 수익률과 연말 차이", () => {
@@ -87,12 +86,12 @@ describe("손익·프로젝트 팀별 실적: 수익률 달성", () => {
 });
 
 describe("목표를 이미 넘었을 때", () => {
-  it("「목표까지 더 따야 할 매출 0」 대신 목표 넘음 줄, 막대 범례에 0원 칸 없음", () => {
+  it("미달 0 대신 「달성」, 막대에 목표까지 나머지 칸 없음", () => {
     const m = withOutlook(makeSample());
     m.outlook = { ...m.outlook!, target: 70 * E, toTarget: 0 };
     const h = renderCeoMonth(m, st);
-    expect(h).not.toContain("목표까지 더 따야 할 매출");
-    expect(h).toContain("목표 넘음");
-    expect(h).not.toContain("목표까지 나머지");
+    expect(h).toContain("연간 목표 70억, 달성");
+    expect(h).toContain("목표 대비 +1억 2,000만");
+    expect(h).not.toMatch(/미달 [\d억]/);
   });
 });

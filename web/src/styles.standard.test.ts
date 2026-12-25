@@ -24,7 +24,7 @@ const ALLOWED_HEX = new Set(
     // 사용자가 승인한 새 화면 색(2026-12-25, 01-base.css :root 한 곳)
     "#3a2918 #4e4032 #6a5847 #e2cdb6 #f1e4d6 #ffed5c #fff5ea #fff9cc #fff9f4 #fffefd " +
     // 코드로 그리는 그림(report/charts.ts·worklog/paper.ts)이 쓰는 회색(전수 조사 묶음 9에서 검사에 넣음, 새 색 아님)
-    "#3a3a3a #444 #888 #a8a8a8 #b5b5b5").split(" "),
+    "#444 #888 #a8a8a8 #b5b5b5").split(" "),
 );
 
 // TS 안의 색값: 따옴표 안의 「#abc」 꼴(차트·일지 그림의 fill·stroke). 테스트 파일은 뺀다.

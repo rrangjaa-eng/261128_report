@@ -4,6 +4,7 @@ import type { CashDay, Won } from "./model";
 import { FS } from "./charts";
 import { eok, eokAxis, pct } from "../calc/money";
 import { md } from "./format";
+import { spareCash } from "./derive";
 
 const INK = "#1b1d21", BAR = "#a8a8a8", PART = "#d6d6d6", EDGE = "#6b6b6b", RULE = "#b9bec6", PAPER = "#fff";
 const r1 = (v: number) => +v.toFixed(1);
@@ -12,14 +13,14 @@ type Bar = { date: string; v: Won; e: Won; low: boolean };
 
 /** 잔액 막대들과 0 선·최소 보유현금 점선·최저 글씨. x0~x0+w 안에 같은 폭으로, 위는 top, 바닥은 base. */
 function bars(xs: Bar[], o: { x0: number; w: number; top: number; base: number; gap: number; minCash: Won | null; right: number }) {
-  const all = xs.flatMap((x) => [x.v, x.e]), hi = Math.max(1, ...all, o.minCash ?? 0), lo = Math.min(0, ...all);
+  const all = xs.flatMap((x) => [x.v, x.e]), hi = Math.max(1, ...all, ...(o.minCash ? [o.minCash] : [])), lo = Math.min(0, ...all);
   const s = o.w / xs.length, bw = s - o.gap, Y = (v: number) => o.base - ((v - lo) / (hi - lo)) * (o.base - o.top), X = (i: number) => o.x0 + i * s + o.gap / 2;
   const box = (i: number, a: number, b: number, fill: string) => `x="${r1(X(i))}" y="${r1(Y(Math.max(a, b)))}" width="${r1(bw)}" height="${r1(Math.abs(Y(a) - Y(b)))}" fill="${fill}"`;
   const body = xs.map((x, i) => `<rect class="v" ${box(i, 0, x.v, x.low ? INK : BAR)}><title>${md(x.date)} ${eok(x.v)}${x.e !== x.v ? `, 추정 포함 ${eok(x.e)}` : ""}</title></rect>` +
     (x.e !== x.v ? `<rect ${box(i, x.v, x.e, x.e > x.v ? PAPER : PART)} stroke="${EDGE}"/>` : "")).join("");
   const line = (x1: number, x2: number, y: number, c: string, dash = "") => `<line x1="${r1(x1)}" x2="${r1(x2)}" y1="${r1(y)}" y2="${r1(y)}" stroke="${c}"${dash}/>`, DASH = ` stroke-width="1.5" stroke-dasharray="2 3"`;
   const k = xs.findIndex((x) => x.low);
-  const floor = o.minCash ? line(o.x0, o.x0 + o.w, Y(o.minCash), INK, DASH) + (k >= 0 && xs[k]!.v > o.minCash ? line(X(k), X(k) + bw, Y(o.minCash), PAPER, DASH) : "") : "";
+  const floor = o.minCash ? line(o.x0, o.x0 + o.w, Y(o.minCash), INK, DASH) + (k >= 0 && spareCash(xs[k]!.v, o.minCash) > 0 ? line(X(k), X(k) + bw, Y(o.minCash), PAPER, DASH) : "") : "";
   // 최저 글씨는 둘레 막대에 겹치지 않게 그 자리 가장 높은 막대 위에. 오른쪽 끝을 넘지 않게 당긴다.
   const text = k >= 0 ? `최저 ${md(xs[k]!.date)}` : "", half = FS * 2.6, reach = Math.ceil(half / s);
   const near = xs.slice(Math.max(0, k - reach), k + reach + 1);
@@ -73,5 +74,5 @@ export function goalBar(o: { sure: Won; secured: Won; target: Won | null }, cols
     return `<rect x="${r1(a)}" y="3" width="${r1(z - a)}" height="12" fill="${f}" stroke="${EDGE}"><title>${l} ${eok(v)}</title></rect><rect x="${q + 0.5}" y="22.5" width="9" height="9" fill="${f}" stroke="${EDGE}"/><text x="${q + 15}" y="32">${t}</text>`;
   }).join("");
   const tx = X(o.target);
-  return `<tr class="fl"><th class="g">목표 대비 매출</th><td class="pic goal" colspan="${cols}">${frame(W, H, "목표 대비 매출", `${body}<line x1="${r1(tx)}" x2="${r1(tx)}" y1="0" y2="19" stroke="${INK}" stroke-width="2"/><text x="${r1(Math.min(W - 2, Math.max(tx, lx + 70)))}" y="32" text-anchor="end">목표 ${eokAxis(o.target)}</text>`)}</td></tr>`;
+  return `<tr class="fl"><th class="g">목표 대비 매출</th><td class="pic goal" colspan="${cols}">${frame(W, H, "목표 대비 매출", `${body}<line x1="${r1(tx)}" x2="${r1(tx)}" y1="0" y2="19" stroke="${INK}" stroke-width="2"/><text x="${r1(Math.min(W - 2, Math.max(tx, lx + 100)))}" y="32" text-anchor="end">목표 ${eok(o.target)}</text>`)}</td></tr>`;
 }

@@ -63,11 +63,11 @@ describe("보고 화면 시안", () => {
     for (const [r, ls] of Object.entries(m.evidence)) expect(sum(ls)).toBe(amount(r));
   });
 
-  it("미확정 기간은 * 와 '잠정 숫자' 설명", () => {
+  it("미확정 기간은 * 와 '결산 전 잠정치' 설명", () => {
     const m = makeSample();
-    expect(renderCeoWeek(m, st())).toContain("잠정 숫자");
+    expect(renderCeoWeek(m, st())).toContain("결산 전 잠정치");
     m.monthSales.complete = true;
-    expect(renderCeoWeek(m, st())).not.toContain("잠정 숫자");
+    expect(renderCeoWeek(m, st())).not.toContain("결산 전 잠정치");
   });
 
   it("이익 표: 위하고 손익계산서 순서(영업이익 → 영업외 → 세전 이익), 잠정 표시, 시산표 대조표, 장부에 없는 요청, 예상 계산 방법", () => {
@@ -88,7 +88,7 @@ describe("보고 화면 시안", () => {
     const week = renderCeoWeek(m, st());
     expect(week).not.toContain("예상(추정) 금액 계산 방법");   // 주간 보고 붙임은 뺌(사용자 요청 2026-11-30)
     expect(week).toContain("계산서 미발행");
-    expect(renderCeoMonth(m, st())).toContain("세전 이익");
+    expect(renderCeoMonth(m, st())).toContain("세전이익");
   });
 
   it("글자는 이스케이프된다", () => {
@@ -106,7 +106,7 @@ describe("지급 요청 대조", () => {
     expect(own).toContain("금액 다름 · 요청 12,100,000");
     expect(own).toContain("김민수 <span class=\"nowrap\">11/24</span>");
     const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 지급요청서 칸 없음(사용자 2026-11-30)
-    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td class="pj" title="연말 시상식" data-l="프로젝트"><span class="pj-t"><a class="ref" href="#own/proj-P2611">연말 시상식</a></span></td><td class="wt" title="음향" data-l="내용"><span class="wt-t">음향</span></td>`);
+    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td class="pj" title="연말 시상식" data-l="프로젝트"><span class="pj-t"><a class="ref" href="#own/proj-P2611">연말 시상식</a></span></td><td class="wt" title="음향" data-l="적요"><span class="wt-t">음향</span></td>`);
     expect(h).not.toContain("무대 음향 장비");   // 프로젝트와 품목·세부사항을 나눠서
     expect(h).not.toContain("지급요청서");
     expect(renderCeoWeek(m, { added: new Set() })).not.toContain("확인 필요 사항");   // 대표 보고엔 확인 필요 사항 없음(사용자 2026-11-30)
@@ -153,12 +153,11 @@ describe("대표가 한 번에 알아보는 보고", () => {
     expect(h).not.toContain("최소 보유현금 1억원 포함");   // 상세 안내 지움(사용자 2026-12-02)
     expect(h.replace(/<title>[^<]*<\/title>/g, "")).not.toMatch(/\d{1,3},\d{3},\d{3}/);   // 원 단위 9자리 숫자가 보고서 글에 없음(그림에 올리면 나오는 것만 원 단위)
   });
-  it("최소 보유현금보다 적어지면 판단이 '부족'이고 확인 필요 사항에 오른다", () => {
+  it("최소 보유현금보다 적어지면 총괄의 최저 잔액에 부족한 금액을 적는다", () => {
     const m = makeSample();
     m.minCash = 400_000_000;
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain(`<span class="verdict">부족</span>`);   // 보고 요약: 판단 한 마디를 따로 굵게
-
+    expect(h).toMatch(/최소 보유현금 대비 <b>[\d억만, ]+ 부족<\/b>/);
   });
 });
 
@@ -168,7 +167,7 @@ describe("출금 표: 프로젝트와 내용", () => {
     const p = m.payouts[0];
     p.request!.reason = "[엉뚱] 사유 글자";                 // 사유 글자는 쓰지 않는다
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td class="pj" title="연말 시상식" data-l="프로젝트"><span class="pj-t"><a class="ref" href="#own/proj-P2611">연말 시상식</a></span></td><td class="wt" title="음향" data-l="내용"><span class="wt-t">음향</span></td>`);
+    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td class="pj" title="연말 시상식" data-l="프로젝트"><span class="pj-t"><a class="ref" href="#own/proj-P2611">연말 시상식</a></span></td><td class="wt" title="음향" data-l="적요"><span class="wt-t">음향</span></td>`);
     expect(h).not.toContain("무대 음향 장비");   // 프로젝트 번호는 독립 칸
     expect(h).not.toContain("엉뚱");
     p.request!.project = { code: "X999", name: "모르는 프로젝트" };   // 코드가 없는 프로젝트는 링크 없이 이름만
@@ -381,7 +380,7 @@ describe("금액을 못 읽은 지급 요청(사용자 카드 Q3 2026-12-23: 합
   });
   it("금요일 출금 합계를 보이는 곳마다 못 읽은 건수: 대표 주간 결재 줄·자금 화면 출금 줄", () => {
     const m = { ...makeSample(), unreadRequests: [unread] };
-    expect(renderCeoWeek(m, st())).toMatch(/결재해 주십시오<\/span><span class="why">[^<]{0,20}금액 모름 1건/);
+    expect(renderCeoWeek(m, st())).toMatch(/출금 예정 계 [^<]*금액 모름 1건/);
     expect(renderOwn(m, st()).match(/data-row="pay">[\s\S]*?<\/tr>/)![0]).toContain("금액을 못 읽은 지급 요청 1건이 합계에 없습니다.");
   });
   it("프로젝트 표·경영관리 프로젝트 표: 요청 금액 옆에 「모름 N건」", async () => {

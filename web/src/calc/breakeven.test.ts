@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { breakeven, monthsFromPL, renderBreakeven, type BreakevenMonth } from "./breakeven";
 import type { MonthPL } from "./profit";
+import { eokT } from "./money";
 import { provisionalOf } from "./provisional";
 
 const M = (mo: number, revenue: number, cost: number, sga: number, complete = true): BreakevenMonth =>
@@ -47,7 +48,7 @@ describe("breakeven", () => {
   });
   it("보고용 한 줄 설명: 쓴 달 이름은 자료에서, 손익분기의 뜻", () => {
     const b = breakeven(year, "2026");
-    expect(b.brief).toBe("한 달 고정비 = 2~4월 판관비 평균. 손익분기 매출 = 매출총이익(매출 − 원가)으로 한 달 고정비를 메우는 데 필요한 매출(고정비 ÷ 올해 매출총이익률 40.0%).");
+    expect(b.brief).toBe(`손익분기 매출 ${eokT(b.amount!)} = 월 고정비 ${eokT(Math.round(b.sgaAvg!))}(2~4월 판관비 평균) ÷ 매출총이익률 40.0%.`);
     expect(b.how).not.toContain("대표 보고에는 반영하지 않습니다");
     expect(b.how).toContain("2~4월");
     // 해를 넘는 3달(1월 보고): 「11~1월」이 아니라 「작년 11월~1월」

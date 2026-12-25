@@ -140,7 +140,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .grid tr { break-inside: avoid; }
   /* 표가 쪽을 넘을 때 앞·뒤 쪽에 줄이 셋보다 적게 남지 않게(한 줄만 넘어가는 쪽을 만들지 않음). */
   .grid:not(:has(tr:nth-child(11))) { break-inside: avoid; }   /* 10줄 이하 표는 쪽을 넘기지 않는다 */
-  .grid tbody tr:nth-child(-n+2) { break-after: avoid; }
+  .grid tbody tr:nth-child(-n+2):not(:last-child) { break-after: avoid; }   /* 두 줄짜리 표의 끝 줄이 다음 항목까지 묶지 않게 */
   .grid tbody tr:nth-last-child(-n+2) { break-before: avoid; }
   .tw { overflow: visible; }
 }
@@ -178,6 +178,3 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .grid.teamop tr:not(.mut):not(.sum) td:first-child { white-space: nowrap; }
 .kdoc .grid.teamop th.n { width: auto; }
 @media print { .kdoc .grid.teamop th, .kdoc .grid.teamop td { font-size: 9pt; padding: 3px 3px; letter-spacing: -0.02em; } }
-/* 주간 보고 이번 출금 예정 금액: 보고 요약 줄과 1항 합계 줄의 금액을 크게, 줄 바탕 음영(흑백 인쇄에도 보이게). 사용자 2026-12-02 */
-.grid tr.key-amt td, .grid tr.key-amt th { background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.grid tr.key-amt td.n { font-size: 17px; font-weight: 800; white-space: nowrap; }

@@ -48,7 +48,7 @@ export const eokT = (n: number): string => { const t = eok(n); return t === "—
 /** 부호 붙은 글 금액: 「+3,000원」·「−3,000원」·「0원」. */
 export const signedWonT = (n: Amount, empty = "—"): string => (ok(n) ? `${signedAmt(n)}원` : empty);
 /** 부호 붙은 요약: 「+1억 2,000만」·「−8,410만」·「0」(0 은 부호 없음, signedAmt 와 같게). */
-export const signedEok = (n: number): string => { const t = eok(n); return ok(n) && t !== "0" && n > 0 ? `+${t}` : t; };
+export const signedEok = (n: Amount): string => { const t = eok(n); return ok(n) && t !== "0" && n > 0 ? `+${t}` : t; };
 /** 부호 붙은 글 속 요약: 「+1억 2,000만원」. */
 export const signedEokT = (n: number): string => { const t = signedEok(n); return t === "—" || t.endsWith("원") ? t : `${t}원`; };
 /** 차트 축·끝 이름표 짧은 꼴: 「4.2억」·「15억」·「3,500만」·「900」. d = 억 소수 자리, "만" = 만 단위로만. */

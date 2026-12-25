@@ -54,6 +54,7 @@ describe("목표 대비 매출 줄", () => {
   });
   it("목표를 넘으면 미달 칸이 없고, 목표가 없으면 줄이 없다", () => {
     expect(goalBar({ sure: 90e6, secured: 30e6, target: 100e6 })).not.toContain("미달");
+    expect(goalBar({ sure: 90e7, secured: 30e7, target: 1610e6 })).toContain("목표 16억 1,000만");   // 표의 목표와 같은 글자(억으로 줄이지 않음)
     expect(goalBar({ sure: 1, secured: 1, target: null })).toBe("");
   });
 });

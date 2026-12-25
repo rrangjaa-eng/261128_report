@@ -1,28 +1,27 @@
 // 대표 보고 8종 문서 정리(2026-12-01 승인 목업)의 규칙을 지킨다.
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
-import { grid, verdictSplit } from "./docs";
+import { grid } from "./docs";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear } from "./views";
 import { renderMgmtWeek } from "./mgmtDocs";
 
 describe("문서 공통 양식", () => {
-  it("금액 단위는 문서 정보에 한 번만, 표마다 붙던 (금액: …)은 없음", () => {
+  it("금액 단위는 총괄 현황 제목 옆에 한 번만, 표마다 붙던 (금액: …)은 없음", () => {
     const m = makeSample();
     for (const h of [renderCeoWeek(m, { added: new Set() }), renderCeoMonth(m, { added: new Set() }), renderCeoYear(m, { added: new Set() })]) {
-      expect(h).toContain("<th>금액 단위</th><td>억·만 원</td>");
+      expect(h.match(/금액 단위: 억·만 원/g)).toHaveLength(1);
       expect(h).not.toContain("(금액:");
     }
     const d = renderMgmtWeek(m, { added: new Set() }, { ceo: [], edits: [], missing: [] });
     expect(d.html).toContain("<th>금액 단위</th><td>원</td>");
     expect(d.html).not.toContain("(금액:");
   });
-  it("보고 요약: 상자 + [확인할 것 | 판단 | 금액], 판단 한 마디는 굵게·까닭은 작게", () => {
+  it("총괄 현황: 상자 없이 1번 항목의 괘선 표 [구분 | 항목 | 금액 | 증감 | 내용], 결재 요청 줄은 음영", () => {
     const h = renderCeoWeek(makeSample(), { added: new Set() });
-    expect(h).toContain(`<section class="gist-sec gist-box">`);
-    expect(h).toContain("<th>확인할 것</th><th>판단</th>");
-    expect(verdictSplit("<b>늘었음.</b> 연초 1억 → 2억.")).toBe(`<span class="verdict">늘었음</span><span class="why">연초 1억 → 2억.</span>`);
-    expect(verdictSplit("<b>손해</b>. 매출 1억 − 비용 2억.")).toBe(`<span class="verdict">손해</span><span class="why">매출 1억 − 비용 2억.</span>`);
-    expect(verdictSplit("없음.")).toBe(`<span class="verdict">없음</span>`);
+    expect(h).not.toContain("gist-box");
+    expect(h).toContain("<h2>1. 총괄 현황");
+    expect(h).toContain(`<th>구분</th><th>항목</th><th class="n">금액</th><th class="n">전주 대비</th><th>내용</th>`);
+    expect(h).toContain(`<tr class="g1 tot"><th class="g">결재 요청</th>`);
   });
   it("4칸 이상 표는 휴대폰에서 줄마다 쌓도록 칸 이름을 붙이고, 마지막 금액 칸이 key", () => {
     const h = grid(["이름", "가|n", "나|n", "다"], [`<tr><td>A</td><td class="n">1</td><td class="n">2</td><td>x</td></tr>`]);
@@ -33,28 +32,28 @@ describe("문서 공통 양식", () => {
   });
   it("출금 표: 프로젝트 번호는 독립 칸, 합계 줄도 한 칸 넓힘", () => {
     const h = renderCeoWeek(makeSample(), { added: new Set() });
-    expect(h).toContain("<th>거래처</th><th>번호</th><th>프로젝트</th><th>내용</th>");
-    expect(h).toMatch(/<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 \d+건<\/th>/);
+    expect(h).toContain("<th>거래처</th><th>번호</th><th>프로젝트</th><th>적요</th>");
+    expect(h).toMatch(/<tr class="key-amt pay-total"><th colspan="4">출금 예정 계 \(\d+건\)<\/th>/);
     // 합계 줄은 표 맨 위(머리 바로 아래), 아래 합계(tfoot)는 없음(사용자 2026-12-02)
-    expect(h).toMatch(/<th>내용<\/th><th class="n">금액<\/th><\/tr><\/thead><tbody><tr class="key-amt pay-total">/);
-    expect(h).toMatch(/<tr class="strong key-amt"><td class="q"[^>]*>이번 금요일/);
+    expect(h).toMatch(/<th>적요<\/th><th class="n">금액<\/th><\/tr><\/thead><tbody><tr class="key-amt pay-total">/);
   });
 });
 
 describe("연간 보고", () => {
   const h = renderCeoYear(makeSample(), { added: new Set() });
-  it("결산 요약 표는 한 해 칸만(이번 달 칸 없음)", () => {
-    expect(h).toContain("가.</span>결산 요약");
-    const head = h.slice(h.indexOf("가.</span>결산 요약"), h.indexOf("영업이익"));
+  it("손익 실적 표는 한 해 칸만(이번 달 칸 없음)", () => {
+    const at = h.indexOf("<h2>2. 손익 실적(결산 전)</h2>");
+    expect(at).toBeGreaterThan(0);
+    const head = h.slice(at, h.indexOf("영업이익률", at));
     expect(head).not.toMatch(/<th class="n">\d{1,2}월\*?<\/th>/);
   });
-  it("달마다 돈 표는 붙임 1·2, 본문은 그림과 ※ 한 줄", () => {
+  it("월별 자금수지 표는 본문, 그림은 붙임 한 곳", () => {
     const y = makeSample().asOf.slice(0, 4);
-    expect(h).not.toContain("붙임 1.");   // 다른 곳을 가리키는 안내 지움(사용자 2026-12-02)
-    expect(h).toContain(`<p class="annex-h">붙임 1</p><h2 class="annex-title">${y}년 월별 자금 수지</h2>`);
-    expect(h).toContain(`<p class="annex-h">붙임 2</p><h2 class="annex-title">내년 상반기 월별 자금 수지</h2>`);
-    const body = h.slice(0, h.indexOf(`class="attach"`));
-    expect(body).not.toContain("<th>달</th>");
+    const at = h.indexOf(`<p class="annex-h">붙임 1</p>`), body = h.slice(0, at);
+    expect(body).toContain(`${y}년(12월은 계획)`);
+    expect(body).toContain("내년 상반기 계획");
+    expect(body).not.toContain("<svg");
+    expect(h.slice(at)).toContain(`<h2 class="annex-title">매출·자금 추이</h2>`);
   });
 });
 
