@@ -118,7 +118,7 @@ describe("계산 정의 한 곳", () => {
       [/\/\^법인카드\/|startsWith\(\s*["']법인카드/, "web/src/calc/payreq.ts"],
       [/\$\{str\(\w+\.pro_num\)\}\|\$\{str\(\w+\.quo_num\)\}|pro_num\)\s*\+\s*["']\|["']\s*\+/, "web/src/calc/payreq.ts"],
       [/\(\[\^_\\s\]\+\)_\(\\d\{3,4\}\)/, "web/src/calc/keys.ts"],
-      [/\bNORMAL_DAYS\b|[dD]ays\s*[><]=?\s*60\b|[dD]ays\s*=\s*60\b|[dD]ays\s*(?:\?\?|\|\|)\s*60\b|[dD]ays:\s*60\b|\b(?!STALL_)[A-Z_]*DAYS\s*=\s*60\b|\b60일 넘김|(?:작성일|매출일)[^"`'\n]{0,12}60일/, "web/src/calc/inflow.ts"],
+      [/\bNORMAL_DAYS\b|[dD]ays\s*[><]=?\s*60\b|[dD]ays\s*=\s*60\b|[dD]ays\s*(?:\?\?|\|\|)\s*60\b|[dD]ays:\s*60\b|\b(?!STALL_|PREPAID_)[A-Z_]*DAYS\s*=\s*60\b|\b60일 넘김|(?:작성일|매출일)[^"`'\n]{0,12}60일/, "web/src/calc/inflow.ts"],
       [/\/\s*VAT(?:_IN)?\b|\/\s*1\.1\b|\/\s*\(1 \+ VAT_RATE\)/, "web/src/calc/vat.ts"],
       [/\.find\(\(?\w+\)? => \w+ <= \w+\) \?\? \w+\[\w+\.length - 1\]/, "web/src/closing/rules.ts"],
       [/const (?:STEP|MIN) = 1_000_000/, "web/src/closing/dividend.ts"],   // 배당 파일(payout·divadvice·dividend)의 단위 이름만 본다
