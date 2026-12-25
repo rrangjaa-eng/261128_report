@@ -10,7 +10,7 @@ type Every = Routine["every"];
 /** 되풀이하는 일의 이름과 표현(2026년 실제 일지에 대어 보고 고른 것). 앞 줄이 먼저다. */
 const WORKS: [string, Every, RegExp][] = [
   ["주간 자금 보고", "week", /주간.{0,4}(?:자금|보고)|자금\s?보고서|자금\s?현황/],
-  ["급여대장", "month", /급여\s?(?:대장|명세|이체|자료)/],
+  ["급여대장", "month", /급여\s?대장/],
   ["사업소득 확인증", "month", /(?:사업|기타)소득.{0,8}(?:확인증|신고|자료)/],
   ["카드 증빙 정리", "month", /카드.{0,10}(?:내역|명세|증빙|영수증)/],
   ["원천세 신고", "month", /원천세/],
@@ -24,10 +24,12 @@ const LOOK: Record<Every, number> = { week: 2, month: 12, quarter: 12, year: 36 
 const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() || 7;
 const workOf = (title: string) => WORKS.find(([n, , re]) => n === title || re.test(title));
 
-/** 주로 하던 날(양 끝 열에 하나는 뺀 범위). 매주 하는 일은 요일(1=월). */
+/** 주로 하던 날: 기록 열에 여섯이 드는 가장 좁은 날짜 묶음(드문 날 하나 때문에 한 달로 넓어지지 않게). 매주 하는 일은 요일(1=월). */
 function usualDays(es: readonly Entry[], every: Every): [number, number] {
-  const ds = es.map((e) => (every === "week" ? weekday(e.date) : +e.date.slice(8, 10))).sort((a, b) => a - b), last = ds.length - 1;
-  return [ds[Math.floor(last * 0.1)]!, ds[Math.ceil(last * 0.9)]!];
+  const ds = es.map((e) => (every === "week" ? weekday(e.date) : +e.date.slice(8, 10))).sort((a, b) => a - b), n = Math.ceil(ds.length * 0.6);
+  let best: [number, number] = [ds[0]!, ds.at(-1)!];
+  for (let i = 0; i + n <= ds.length; i++) if (ds[i + n - 1]! - ds[i]! < best[1] - best[0]) best = [ds[i]!, ds[i + n - 1]!];
+  return best;
 }
 const most = (xs: readonly number[]) => [...new Set(xs)].map((x) => [x, xs.filter((y) => y === x).length] as const).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]![0];
 /** 그 일의 지난 기록(보는 기간 안, 오늘까지). */

@@ -13,7 +13,7 @@ const pay = ["01-24", "02-25", "03-26", "04-25", "05-27"].map((d) => en(`2099-${
 describe("이달 업무표: 지난 기록에서 되풀이하는 일 찾기(사용자 2026-12-25)", () => {
   it("여러 달에 되풀이한 일을 주로 하던 날과 함께 제안한다", () => {
     const c = routineCandidates({ ...emptyWorklog(), entries: pay }, T);
-    expect(c).toEqual([{ name: "급여대장", every: "month", from: 24, to: 27, day: 27, months: 5, count: 5 }]);
+    expect(c).toEqual([{ name: "급여대장", every: "month", from: 24, to: 25, day: 25, months: 5, count: 5 }]);
   });
   it("두 달뿐이면 제안하지 않고, 이미 등록했거나 「안 함」을 누른 것도 뺀다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: pay };
@@ -34,7 +34,7 @@ describe("이달 업무표: 지난 기록에서 되풀이하는 일 찾기(사�
   it("「등록」을 누르면 반복 업무가 되고, 같은 이름을 두 번 등록하지 않는다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: pay }, c = routineCandidates(wl, T)[0]!;
     const one = addCandidate(wl, c, "r9", NOW);
-    expect(one.routines).toMatchObject([{ id: "r9", title: "급여대장", every: "month", day: 27, area: "인사·급여·복리" }]);
+    expect(one.routines).toMatchObject([{ id: "r9", title: "급여대장", every: "month", day: 25, area: "인사·급여·복리" }]);
     expect(addCandidate(one, c, "r8", NOW).routines).toHaveLength(1);
   });
 });
@@ -44,7 +44,7 @@ describe("이달 업무표의 줄", () => {
   it("등록한 일의 이달 회차와 주로 하던 날. 이달에 없는 분기 업무와 지운 것은 빼고, 아직 안 올라온 회차도 보인다", () => {
     const rows = monthBoard(wl, "2099-06", T);
     expect(rows.map((r) => r.title)).toEqual(["주간 자금 보고", "급여대장"]);
-    expect(rows[1]).toMatchObject({ usual: [24, 27], turns: [{ due: "2099-06-25", state: "기한 전" }] });
+    expect(rows[1]).toMatchObject({ usual: [24, 25], turns: [{ due: "2099-06-25", state: "기한 전" }] });
     expect(rows[0]!.turns.map((t) => [t.due, t.state])).toEqual([["2099-06-05", "늦음"], ["2099-06-12", "이번 주"], ["2099-06-19", "기한 전"], ["2099-06-26", "기한 전"]]);
   });
   it("끝낸 회차는 한 날과 함께 끝남으로 보인다", () => {

@@ -106,7 +106,7 @@ export function reopenTodo(wl: Worklog, id: string, now: string, keepEntry = fal
   if (!t?.doneOn) return wl;
   return { ...wl,
     entries: keepEntry || t.bound ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
-    todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, carried: _c, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
+    todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, carried: _c, log: _l, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
 }
 
 /** 「곧 할 일」 = 기한 7일 전부터(사용자 카드 2026-12-17). 오늘 일지·첫 화면·반복 업무 보이기가 이것 하나. */
