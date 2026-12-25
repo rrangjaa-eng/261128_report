@@ -21,13 +21,13 @@ describe("마이너스로 남은 채무", () => {
   it("30일이 넘으면 점검 줄로 묻고, 그 거래처 장부 줄을 볼 수 있다. 미지급에서 또 말하지 않는다", () => {
     const d = build(data(old())), r = rows(d, MINUS);
     expect(of(d, "마이너스 잔액")).toEqual([["minus:ap:9", "minus-old", "물어볼 것"]]);
-    expect(r).toHaveLength(1); expect(r[0]).toMatchObject({ 계정: "미지급금", 거래처: "갑", "마이너스 금액(원)": 5_000, "시작한 날": "2026-10-01", _seen: "minus:ap:9", _sig: "5000", _look: "minus:ap:9" });
+    expect(r).toHaveLength(1); expect(r[0]).toMatchObject({ 계정: "미지급금", 거래처: "갑", "마이너스 금액(원)": 5_000, "시작한 날": "2026-10-01", _seen: "minus:ap:9", _sig: "5000:20261001", _look: "minus:ap:9" });
     const look = d.fixOptions.subjects["look|minus:ap:9"]!;
     expect(JSON.stringify(look)).toContain("2026-10-01"); expect(JSON.stringify(look)).toContain("갑");
     expect(d.model.judged!.find((x) => x.topic === "미지급" && x.target === "9")).toMatchObject({ rule: "minus", state: "끝남" });
   });
   it("확인함으로 내리고, 금액이 바뀌면 다시 묻는다", () => {
-    const f = { ...emptyFixes(), seen: { "minus:ap:9": { at: "x", sig: "5000" } } };
+    const f = { ...emptyFixes(), seen: { "minus:ap:9": { at: "x", sig: "5000:20261001" } } };
     expect(rows(build(data(old()), f), MINUS)).toEqual([]);
     expect(of(build(data(old()), f), "마이너스 잔액")[0]![2]).toBe("끝남");
     expect(rows(build(data(old(6_000)), f), MINUS)).toHaveLength(1);
@@ -61,5 +61,20 @@ describe("두 판단 공통", () => {
     const a = build(data([...old(), ...pre])), seen = Object.fromEntries([MINUS, PRE].flatMap((t) => rows(a, t)).map((r) => [String(r._seen), { at: "x", sig: String(r._sig) }]));
     expect(Object.keys(seen)).toHaveLength(2);
     expect(pick(build(data([...old(), ...pre]), { ...emptyFixes(), seen }))).toBe(pick(a));
+  });
+  it("해가 바뀌어도 작년 분개장에서 시작한 날을 찾고, 앞선 해에서 넘어온 선급금은 판단 못 함으로 남긴다", () => {
+    const c = data([]), at = "2027-01-12T00:00:00Z";
+    c.wehago_journal_prev = { label: "작년 분개장", parts: { a: { at, rows: old() } } } as never;
+    c.wehago_journal = { label: "분개장", parts: { a: { at, rows: [j("20270105", "1", "1", "81300", "접대비", 10, 0), j("20270105", "1", "2", "10300", "보통예금", 0, 10)] } } } as never;
+    (c.wehago_opening!.parts.bsflist_01!.rows as unknown[]).push({ cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: -5_000 }, { cd_acctit: "13100", nm_acctit: "선급금", mn_amt: 300 });
+    for (const d of Object.values(c)) for (const p of Object.values((d as { parts: Record<string, { at: string }> }).parts)) p.at = at;
+    const d = buildOwn(c, "20270112", { minCash: null })!;
+    expect(rows(d, MINUS)[0]).toMatchObject({ "시작한 날": "2026-10-01" });
+    expect(of(d, "선급금")).toEqual([["prepaid-carried", "prepaid-carried", "판단 못 함"]]);
+    expect(rows(d, WATCHING)).toContainEqual(expect.objectContaining({ 분야: "선급금", 상태: "판단 못 함" }));
+  });
+  it("자료가 오래되면 점검 줄도 판단 보류로 표시한다", () => {
+    const h = buildOwn(data([...old(), ...pre]), "20261220", { minCash: null })!;
+    for (const t of [MINUS, PRE]) expect(h.model.checks.find((c) => c.title === t)?.held, t).toBeTruthy();
   });
 });

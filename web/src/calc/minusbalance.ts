@@ -7,7 +7,7 @@ import type { JournalLine, RawRow } from "./journal";
 import { ask, done, seenDone, unsure, watch, type Verdict } from "./judge";
 import { NO_TRADE, tradeKey } from "./keys";
 import { cnt } from "./money";
-import { openingTradeBalances } from "./openingtrade";
+import { openingGaps, openingTradeBalances } from "./openingtrade";
 import { daysBetween, toIso } from "./util";
 
 export const MINUS_DAYS = 30;
@@ -21,7 +21,7 @@ const GROUPS: readonly { id: string; name: string; sets: readonly CodeSet[] }[] 
 ];
 
 /** account = 묶음 이름, amount = 마이너스 금액(0보다 큰 수), since = 1,000원 이상 마이너스가 이어진 첫날(끝전이면 빈 글자). */
-export interface MinusBalance { key: string; account: string; tradeCode: string; tradeName: string; amount: number; since: string; days: number; v: Verdict }
+export interface MinusBalance { key: string; account: string; tradeCode: string; tradeName: string; amount: number; since: string; days: number; /** 확인함이 맞는 동안: 금액과 시작한 날. 풀렸다가 같은 금액으로 다시 생긴 것은 새 일이다. */ sig: string; v: Verdict }
 
 function judgeMinus(x: { code: string; amount: number; days: number; since: string }, openingKnown: boolean): Verdict {
   if (!openingKnown) return unsure("minus-opening", "잔액이 마이너스로 보이지만 작년에서 넘어온 거래처별 금액을 몰라 맞는지 알 수 없습니다.");
@@ -37,13 +37,14 @@ export function minusLines(key: string, lines: readonly JournalLine[], asOf: str
   return g ? lines.filter((l) => l.date <= asOf && inAny(l.account, g.sets) && tradeKey(l.tradeCode) === k) : [];
 }
 
-/** openingRows = 거래처별로 나눈 올해 초기이월(openingtrade.ts), 없으면 null. prevLines = 작년 분개장(시작한 날을 찾는 데만 쓴다). seen = 확인함(금액이 그대로인 동안만). */
+/** openingRows = 거래처별로 나눈 올해 초기이월(openingtrade.ts), 없으면 null. prevLines = 작년 분개장(시작한 날을 찾는 데만 쓴다). seen = 확인함(금액과 시작한 날이 그대로인 동안만). */
 export function minusBalances(o: { lines: readonly JournalLine[]; prevLines: readonly JournalLine[] | null; openingRows: readonly RawRow[] | null; asOf: string; seen: Readonly<Record<string, { sig?: string }>> }): MinusBalance[] {
   const year = +o.asOf.slice(0, 4), out: MinusBalance[] = [];
   const from = o.prevLines?.length ? `${year - 1}0101` : `${year}0101`;
   for (const g of GROUPS) {
     const mine = (ls: readonly JournalLine[]) => ls.filter((l) => l.date <= o.asOf && inAny(l.account, g.sets));
     const op = o.openingRows ? openingTradeBalances(o.openingRows, (c) => inAny(c, g.sets)) : null;
+    const known = !!o.openingRows && !openingGaps(o.openingRows, o.prevLines, (c) => inAny(c, g.sets)).size;
     // 잔액은 대변 − 차변(줄 것이 +). 작년 초 잔액 = 올해 초기이월 − 작년 전표 증감.
     const by = new Map<string, { code: string; name: string; start: number; bal: number; days: Map<string, number> }>();
     const of = (code: string, name: string) => { const k = tradeKey(code), x = by.get(k) ?? by.set(k, { code: k ? code : "", name: "", start: 0, bal: 0, days: new Map() }).get(k)!; if (name) x.name = name; return x; };
@@ -57,8 +58,8 @@ export function minusBalances(o: { lines: readonly JournalLine[]; prevLines: rea
       const low = (v: number) => -v > MINUS_MIN - 0.5;
       let run = t.start, since = low(run) ? from : "";
       for (const [d, v] of [...t.days].sort(([a], [b]) => a.localeCompare(b))) { run += v; since = low(run) ? since || d : ""; }
-      const days = since ? daysBetween(since, o.asOf) : 0, key = `minus:${g.id}:${k}`;
-      out.push({ key, account: g.name, tradeCode: t.code, tradeName: t.name || (k ? "" : NO_TRADE), amount, since, days, v: seenDone(judgeMinus({ code: k, amount, days, since }, !!op && Math.abs(op.unknown) < 0.5), o.seen[key]?.sig === String(amount)) });
+      const days = since ? daysBetween(since, o.asOf) : 0, key = `minus:${g.id}:${k}`, sig = `${amount}:${since}`;
+      out.push({ key, account: g.name, tradeCode: t.code, tradeName: t.name || (k ? "" : NO_TRADE), amount, since, days, sig, v: seenDone(judgeMinus({ code: k, amount, days, since }, known), o.seen[key]?.sig === sig) });
     }
   }
   return out.sort((a, b) => b.amount - a.amount);

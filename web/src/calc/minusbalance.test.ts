@@ -40,6 +40,22 @@ describe("마이너스로 남은 채무", () => {
     expect(st(run([L("20260901", "26200", 5_000, 0)], "20261202", { opening: [op("25300", 9_000)] }))[0]!.slice(4)).toEqual(["minus-old", "물어볼 것"]);
     expect(st(run([L("20260901", "25300", 5_000, 0, "")], "20261202"))[0]!.slice(4)).toEqual(["minus-no-code", "판단 못 함"]);
   });
+  it("작년 잔액이 아직 안 넘어온 1월이나 이월 금액을 못 읽은 계정은 판단 못 함: 작년 미지급을 갚은 것을 더 냈다고 묻지 않는다", () => {
+    for (const y of [2027, 2028]) {
+      const prev = [L(`${y - 1}1210`, "25300", 0, 5_000)], paid = [L(`${y}0105`, "25300", 5_000, 0)], asOf = `${y}0210`;
+      const rule = (opening: RawRow[], p: JournalLine[] = prev, ls = paid) => st(run(ls, asOf, { opening, prev: p })).map((x) => x[4]);
+      expect(rule([op("25300", 0)])).toEqual(["minus-opening"]);
+      expect(rule([op("10300", 9_000)])).toEqual(["minus-opening"]);
+      expect(rule([op("25300", 5_000, "7")])).toEqual([]);   // 넘어왔으면 갚아서 0
+      // 한 묶음의 다른 계정은 넘어왔어도 이 계정이 안 넘어왔으면 모른다.
+      expect(rule([op("25100", 300, "8"), op("25300", 0)], [...prev, L(`${y - 1}1201`, "25100", 0, 300, "8")])).toEqual(["minus-opening"]);
+      // 작년에 다 갚아 0으로 끝난 계정은 넘어올 것이 없다.
+      expect(rule([op("25300", 0)], [...prev, L(`${y - 1}1220`, "25300", 5_000, 0)])).toEqual(["minus-old"]);
+    }
+    const ls = [L("20260901", "25300", 5_000, 0)], rule = (opening: RawRow[]) => st(run(ls, "20261202", { opening }))[0]![4];
+    expect(rule([{ ...op("25300", 0), mn_amt: "모름" }])).toBe("minus-opening");
+    expect(rule([op("25100", 700), op("25300", -700)])).toBe("minus-opening");   // 모르는 몫끼리 상쇄돼도 모르는 것
+  });
   it("작년부터 마이너스였으면 작년 전표에서 시작한 날을 찾는다(해가 바뀌어도 날수가 0부터 다시 시작하지 않음)", () => {
     for (const y of [2027, 2028, 2030]) {
       const o = { opening: [op("25300", -5_000, "7")] }, asOf = `${y}0105`;
@@ -50,9 +66,11 @@ describe("마이너스로 남은 채무", () => {
       expect(run([], asOf, o)[0]!.since).toBe(`${y}0101`);
     }
   });
-  it("확인함은 금액이 그대로인 동안만 맞다", () => {
-    const ls = [L("20260901", "25300", 5_000, 0)], k = run(ls, "20261202")[0]!.key;
-    expect(run(ls, "20261202", { seen: { [k]: { sig: "5000" } } })[0]!.v).toMatchObject({ rule: "minus-old", state: "끝남" });
-    expect(run([...ls, L("20261130", "25300", 1_000, 0)], "20261202", { seen: { [k]: { sig: "5000" } } })[0]!.v.state).toBe("물어볼 것");
+  it("확인함은 금액과 시작한 날이 그대로인 동안만 맞다", () => {
+    const ls = [L("20260901", "25300", 5_000, 0)], { key: k, sig } = run(ls, "20261202")[0]!;
+    expect(run(ls, "20261202", { seen: { [k]: { sig } } })[0]!.v).toMatchObject({ rule: "minus-old", state: "끝남" });
+    expect(run([...ls, L("20261130", "25300", 1_000, 0)], "20261202", { seen: { [k]: { sig } } })[0]!.v.state).toBe("물어볼 것");
+    // 풀렸다가 같은 금액으로 다시 마이너스가 되면 새 일이다.
+    expect(run([...ls, L("20260910", "25300", 0, 5_000), L("20261001", "25300", 5_000, 0)], "20261202", { seen: { [k]: { sig } } })[0]!.v.state).toBe("물어볼 것");
   });
 });

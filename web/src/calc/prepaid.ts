@@ -12,14 +12,15 @@
 //   ② 코드가 없으면 금액이 꼭 같은 열린 선급금이 하나뿐일 때 그것 ③ 그 밖엔 오래된 것부터. 거래처별 합계는 늘 맞고, 프로젝트 사이 나눔만 ②·③이 어림이다.
 //   증빙이 대체보다 먼저 들어온 원가 줄은 선급금과 잇지 않는다: 같은 금액의 잔금 계산서와 가를 확실한 열쇠가 없다(사용자: 자료 연결은 확실한 키로).
 //   그동안(보통 며칠) 같은 지출이 두 번 잡힌다(쓴 금액에 원가+선급금, 그 미지급금의 자금계획 지급도 남음) — 진짜 지급을 지우는 쪽보다 낫다.
-//   한계: 작년 초 선급금 잔액은 거래처별로 모른다. 작년 분개장보다 앞서 낸 선급금의 대체가 그 뒤 선급금을 닫으면 쓴 금액을 덜 셀 수 있다.
-//   음수 전표(취소): 같은 거래처·같은 금액의 앞선 전표를 지운 뒤에 맞춘다(지급까지 걸린 날 paytiming.ts 와 같은 규칙). 짝이 없으면 음수 차변은 대체처럼, 음수 대변은 새 선급금처럼 센다.
+//   한계: 작년 초 선급금 잔액은 거래처별로 모른다(전표로 설명 안 되는 금액은 prepaidAsks 가 「판단 못 함」으로 남긴다). 작년 분개장보다 앞서 낸 선급금의 대체가 그 뒤 선급금을 닫으면 쓴 금액을 덜 셀 수 있다.
+//   음수 전표(취소): 같은 거래처·같은 금액의 앞선 전표를 지운 뒤에 맞춘다. 여럿이면 같은 전표 → 같은 프로젝트의 가장 늦은 것 → 가장 늦은 것(오래된 것은 이미 대체됐을 때가 많다). 짝이 없으면 음수 차변은 대체처럼, 음수 대변은 새 선급금처럼 센다.
 //   그래서 늘 열린 금액 − 더 대체한 금액(over) = 장부 선급금 증감이다.
 import { inGroup, isCost } from "./accounts";
-import type { JournalLine } from "./journal";
+import type { JournalLine, RawRow } from "./journal";
 import { ask, seenDone, unsure, watch, type Verdict } from "./judge";
 import { tradeKey, voucherKey, groupByVoucher } from "./keys";
 import { cnt, wonT } from "./money";
+import { openingTradeBalances } from "./openingtrade";
 import { daysBetween, toIso } from "./util";
 
 export interface Prepayment {
@@ -36,6 +37,7 @@ export interface Prepaid {
   over: { tradeCode: string; tradeName: string; amount: number }[];
 }
 
+const paidBy = (l: JournalLine) => l.debit - l.credit;   // + = 먼저 낸 것, − = 원가로 대체한 것
 const byDate = (a: JournalLine, b: JournalLine) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.voucher < b.voucher ? -1 : a.voucher > b.voucher ? 1 : 0);
 
 /** lines: 작년 + 올해 분개장. asOf(포함)까지만 본다. */
@@ -43,11 +45,10 @@ export function prepayments(lines: JournalLine[], asOf: string): Prepaid {
   const ls = lines.filter((l) => l.date <= asOf);
   const isPre = (l: JournalLine) => inGroup(l.account, "prepayment");
   const pre = ls.filter(isPre).sort(byDate), gone = new Set<JournalLine>();
-  const paidBy = (l: JournalLine) => l.debit - l.credit;   // + = 먼저 낸 것, − = 원가로 대체한 것
   for (const n of pre.filter((l) => l.debit < 0 || l.credit < 0)) {
     const side = n.debit < 0 ? "debit" : "credit", t = tradeKey(n.tradeCode);
-    const same = pre.filter((l) => !gone.has(l) && l[side] === -n[side] && l.date <= n.date && tradeKey(l.tradeCode) === t);
-    const hit = same.find((l) => l.projectCode === n.projectCode) ?? same[0];
+    const same = pre.filter((l) => !gone.has(l) && l[side] === -n[side] && l.date <= n.date && tradeKey(l.tradeCode) === t).reverse();
+    const hit = same.find((l) => voucherKey(l) === voucherKey(n)) ?? same.find((l) => l.projectCode === n.projectCode) ?? same[0];
     if (hit) { gone.add(hit); gone.add(n); }
   }
   const live = pre.filter((l) => !gone.has(l));
@@ -87,8 +88,20 @@ export function judgePrepaid(f: { days: number; code: string | null; end: string
   return ask("prepaid-old", `낸 지 ${cnt(f.days)}일이 지났는데 원가로 바뀌지 않았습니다.${f.code && !f.end ? " 행사일을 알 수 없어 낸 날로만 셌습니다." : ""}`);
 }
 export interface PrepaidAsk { key: string; tradeCode: string; tradeName: string; code: string | null; date: string; voucher: string; amount: number; days: number; v: Verdict }
-/** 선급금 대상 전부의 판정: 열린 선급금(같은 전표·거래처·프로젝트는 한 건)과 더 대체한 거래처. seen = 확인함(금액이 그대로인 동안만). */
-export function prepaidAsks(pre: Pick<Prepaid, "open" | "over">, asOf: string, endOf: (code: string) => string | null, seen: Readonly<Record<string, { sig?: string }>>): PrepaidAsk[] {
+/**
+ * 올해 초기이월 선급금 가운데 불러온 작년 전표로 설명되지 않는 몫. 0 이면 다 설명됨, null = 초기이월을 못 받았거나 못 읽어 모름.
+ * + = 작년 분개장보다 앞서 낸 것(작년 분개장이 없으면 이월 전부), − = 아직 이월 전이거나 이월이 전표보다 적음.
+ * 장부 잔액 = 열린 금액 − 더 대체한 금액 + 이 몫. 앞선 해 것을 나중에 대체하면 더 대체한 거래처(over)로 나오므로 그만큼은 뺀다.
+ */
+function carriedLeft(over: Prepaid["over"], openingRows: readonly RawRow[] | null, prevLines: readonly JournalLine[] | null): number | null {
+  const isPre = (c: string) => inGroup(c, "prepayment"), op = openingRows && openingTradeBalances(openingRows, isPre);
+  if (!op || op.unread) return null;
+  const rest = (prevLines ?? []).reduce((a, l) => a - (isPre(l.account) ? paidBy(l) : 0), op.total);
+  return rest > 0 ? Math.max(0, rest - over.reduce((a, x) => a + x.amount, 0)) : rest;
+}
+/** 선급금 대상 전부의 판정: 열린 선급금(같은 전표·거래처·프로젝트는 한 건), 더 대체한 거래처, 전표로 설명되지 않는 이월. seen = 확인함(금액이 그대로인 동안만). */
+export function prepaidAsks(pre: Pick<Prepaid, "open" | "over">, asOf: string, endOf: (code: string) => string | null, seen: Readonly<Record<string, { sig?: string }>>, carried: { openingRows: readonly RawRow[] | null; prevLines: readonly JournalLine[] | null }): PrepaidAsk[] {
+  const rest = carriedLeft(pre.over, carried.openingRows, carried.prevLines);
   const by = new Map<string, Omit<PrepaidAsk, "v">>();
   for (const { line: l, left } of pre.open) {
     const key = `prepaid:${voucherKey(l)}:${tradeKey(l.tradeCode)}:${l.projectCode ?? ""}`;
@@ -99,5 +112,8 @@ export function prepaidAsks(pre: Pick<Prepaid, "open" | "over">, asOf: string, e
     ...[...by.values()].map((x) => ({ ...x, v: seenDone(judgePrepaid({ days: x.days, code: x.code, end: x.code ? endOf(x.code) : null, asOf }), seen[x.key]?.sig === String(Math.round(x.amount))) })),
     ...pre.over.map((o) => ({ key: `prepaid-over:${tradeKey(o.tradeCode)}`, tradeCode: o.tradeCode, tradeName: o.tradeName, code: null, date: "", voucher: "", amount: o.amount, days: 0,
       v: unsure("prepaid-over", `낸 선급금보다 ${wonT(o.amount)} 더 원가로 바꿨습니다. 더 앞선 해에 낸 것인지, 전표가 어긋난 것인지 이 자료로는 알 수 없습니다.`) })),
+    ...(rest !== null && Math.abs(rest) < 1 ? [] : [{ key: "prepaid-carried", tradeCode: "", tradeName: "작년에서 넘어온 선급금", code: null, date: "", voucher: "", amount: Math.abs(rest ?? 0), days: 0,
+      v: unsure("prepaid-carried", rest === null ? "초기이월을 받지 못했거나 금액을 읽지 못해 작년에서 넘어온 선급금이 남았는지 알 수 없습니다."
+        : `초기이월의 선급금이 작년 전표로 센 것보다 ${wonT(Math.abs(rest))} ${rest > 0 ? "많습니다. 더 앞선 해에 낸 것이면 어느 거래처 것인지 이 자료로는 알 수 없습니다." : "적습니다. 아직 이월 전이거나 이월 금액이 전표와 다릅니다."}`) }]),
   ];
 }

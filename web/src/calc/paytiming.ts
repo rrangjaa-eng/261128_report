@@ -7,7 +7,7 @@ import { inAny, inGroup, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey, voucherKey, addVoucherLine, paidOriginDate } from "./keys";
 import { daysBetween, lineId, median } from "./util";
-import { openingTradeBalances, tradeStartCovers, tradeStartRows, type TradeStart } from "./openingtrade";
+import { carriedOver, openingTradeBalances, tradeStartCovers, tradeStartRows, type TradeStart } from "./openingtrade";
 
 export interface PayTiming { byPartner: Map<string, { days: number; count: number }>; company: { days: number; count: number } | null }
 export interface MatchedRequest { payId: string; partner: string; reg: string | null; line: JournalLine }
@@ -20,7 +20,7 @@ export type LiabStart = ReadonlyMap<string, number>;
 /** 초기이월 줄의 거래처별 미지급. 거래처를 모르는 몫이 섞여 있으면 null(모름). */
 function openingLiab(rows: RawRow[]): Map<string, number> | null {
   const op = openingTradeBalances(rows, isLiabAcct);
-  return Math.abs(op.unknown) > 0.5 ? null : new Map([...op.byTrade].map(([t, x]) => [t, -x.bal + 0]));
+  return op.unsure.size ? null : new Map([...op.byTrade].map(([t, x]) => [t, -x.bal + 0]));
 }
 /** openingRows: 올해 초기이월, prevLines: 작년 분개장(있으면 줄이 작년 초부터라 작년 초 잔액을 구한다), prevOpening: 작년 초기이월.
  *  작년 초 잔액 = 올해 초기이월 − 작년 증감. 그렇게 못 구하면(올해 초기이월이 없거나 아직 이월 전, 거래처를 모르는 몫이 있음) 거래처별로 다 나뉜 작년 초기이월. 둘 다 안 되면 null(모름). */
@@ -30,7 +30,7 @@ export function liabStartOf(openingRows: RawRow[] | null, prevLines: readonly Jo
   if (now) {
     const out = new Map(now);
     for (const l of prevLines) { const t = tradeKey(l.tradeCode); if (t && isLiab(l)) out.set(t, (out.get(t) ?? 0) - l.credit + l.debit); }
-    if (now.size || [...out.values()].every((v) => Math.abs(v) <= 0.5)) return out;   // 작년 미지급이 남았는데 올해 초기이월이 0원뿐 = 아직 이월 전
+    if (carriedOver(now.size, out.values())) return out;
   }
   return prevOpening?.byTrade.size && tradeStartCovers(prevOpening.rows, prevOpening.byTrade, isLiabAcct) ? openingLiab(tradeStartRows(prevOpening.byTrade)) : null;
 }

@@ -15,6 +15,7 @@ const L = (d: string, v: string, acct: string, dr: number, cr: number, code: str
   ({ ...line(d, v, acct, dr, cr), projectCode: code, tradeName: trade, tradeCode: C(trade) });
 
 const ASOF = "20261130";
+const NONE = { openingRows: [], prevLines: null };
 const prepay = (d = "20261101", v = "1", amt = 1_000, code: string | null = "P1", trade = "가") =>
   [L(d, v, "13100", amt, 0, code, trade), L(d, v, "13500", amt / 10, 0, null, trade), L(d, v, "25300", 0, amt * 1.1, null, trade)];
 
@@ -156,11 +157,39 @@ describe("오래 남은 선급금 묻기(사용자 카드 2026-12-25 「60일 �
   });
   it("같은 전표·거래처·프로젝트의 줄은 한 건으로 묻고, 남은 금액이 바뀌면 확인함이 풀린다. 더 대체한 것은 판단 못 함", () => {
     const ls = [...prepay("20260801", "1", 1_000), L("20260801", "1", "13100", 500, 0, "P1"), L("20260901", "2", "13100", 0, 200, null, "나")];
-    const r = prepaidAsks(prepayments(ls, "20261101"), "20261101", () => "20260810", {});
+    const r = prepaidAsks(prepayments(ls, "20261101"), "20261101", () => "20260810", {}, NONE);
     expect(r.map((x) => [x.amount, x.v.rule, x.v.state])).toEqual([[1_500, "prepaid-old", "물어볼 것"], [200, "prepaid-over", "판단 못 함"]]);
     const seen = { [r[0]!.key]: { sig: "1500" } };
-    expect(prepaidAsks(prepayments(ls, "20261101"), "20261101", () => "20260810", seen)[0]!.v).toMatchObject({ rule: "prepaid-old", state: "끝남" });
-    expect(prepaidAsks(prepayments([...ls, L("20261001", "9", "13100", 0, 300, null)], "20261101"), "20261101", () => "20260810", seen)[0]!.v.state).toBe("물어볼 것");
+    expect(prepaidAsks(prepayments(ls, "20261101"), "20261101", () => "20260810", seen, NONE)[0]!.v).toMatchObject({ rule: "prepaid-old", state: "끝남" });
+    expect(prepaidAsks(prepayments([...ls, L("20261001", "9", "13100", 0, 300, null)], "20261101"), "20261101", () => "20260810", seen, NONE)[0]!.v.state).toBe("물어볼 것");
     expect(new Set(r.map((x) => x.key)).size).toBe(2);
+  });
+  it("취소 전표는 이미 대체된 옛 전표가 아니라 가장 가까운 앞 전표를 지운다(같은 전표 → 같은 프로젝트 → 거래처)", () => {
+    const paid = [...prepay("20260601", "1", 1_000), L("20260701", "2", "13100", 0, 1_000, null)];
+    const again = [...paid, ...prepay("20261101", "3", 1_000), L("20261102", "4", "13100", -1_000, 0, "P1")];
+    expect(prepayments(again, ASOF)).toMatchObject({ open: [], over: [] });
+    // 프로젝트 둘이 다 대체된 뒤 나중 대체만 취소하면 나중 것이 다시 열린다.
+    const two = [...prepay("20260601", "1", 1_000, "P1"), ...prepay("20260602", "2", 1_000, "P2"), L("20260701", "3", "13100", 0, 1_000, "P1"), L("20260702", "4", "13100", 0, 1_000, "P2"), L("20260703", "5", "13100", 0, -1_000, null)];
+    expect(prepayments(two, ASOF).open.map((x) => x.line.projectCode)).toEqual(["P2"]);
+    // 같은 전표 안의 취소가 먼저다.
+    const same = [...prepay("20261101", "1", 1_000, "P2"), L("20261101", "1", "13100", -1_000, 0, "P1"), ...prepay("20261101", "0", 1_000, "P1")];
+    expect(prepayments(same, ASOF).open.map((x) => x.line.voucher)).toEqual(["0"]);
+  });
+  it("작년보다 앞선 해에서 넘어온 선급금이 전표로 설명되지 않으면 말없이 빼지 않고 판단 못 함으로 남긴다", () => {
+    const op = (amt: unknown) => [{ cd_acctit: "13100", nm_acctit: "선급금", mn_amt: amt }];
+    const cash = { cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 5 };
+    for (const y of [2027, 2028]) {
+      const asOf = `${y}0301`, ask = (lines: JournalLine[], openingRows: Record<string, unknown>[] | null, prevLines: JournalLine[] | null) =>
+        prepaidAsks(prepayments([...(prevLines ?? []), ...lines], asOf), asOf, () => null, {}, { openingRows, prevLines }).filter((x) => x.key === "prepaid-carried").map((x) => [x.amount, x.v.rule, x.v.state]);
+      const prev = prepay(`${y - 1}1101`, "1", 1_000);
+      expect(ask([], [...op(1_000), cash], prev)).toEqual([]);   // 작년 전표로 다 설명됨
+      expect(ask([], op(3_500), prev)).toEqual([[2_500, "prepaid-carried", "판단 못 함"]]);   // 더 앞선 해 몫
+      expect(ask([], op(3_500), null)).toEqual([[3_500, "prepaid-carried", "판단 못 함"]]);   // 작년 분개장 없음
+      expect(ask([L(`${y}0110`, "9", "13100", 0, 2_500, null, "나")], op(3_500), prev)).toEqual([]);   // 앞선 해 몫을 올해 다 대체(더 대체한 거래처로 이미 남음)
+      expect(ask([], op(0), prev)).toEqual([[1_000, "prepaid-carried", "판단 못 함"]]);   // 아직 이월 전
+      expect(ask([], null, prev).map((x) => x[1])).toEqual(["prepaid-carried"]);
+      expect(ask([], op("모름"), prev).map((x) => x[1])).toEqual(["prepaid-carried"]);
+      expect(ask([], [cash], null)).toEqual([]);
+    }
   });
 });

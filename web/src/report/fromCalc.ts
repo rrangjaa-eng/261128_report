@@ -940,12 +940,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       ...seenCols(seenLabels, noVoucherKey(code), noVoucherSig(u), `장부에 전표 없는 프로젝트 [${code}]`, { todo: `[${code}] ${name} 장부 전표 확인` }) })) });
   // 마이너스로 남은 채무·원가로 안 바뀐 선급금(사용자 카드 2026-12-25, 판정 calc/minusbalance.ts·calc/prepaid.ts). 물어볼 것만 줄로, 나머지는 「지켜보는 중·판단 못 함」에. 장부 숫자는 그대로.
   const minus = past ? [] : minusBalances({ lines, prevLines: prev.lines, openingRows: book.openingRows, asOf, seen: fx.seen });
-  const preAsks = past ? [] : prepaidAsks(pre, asOf, (code) => eventProj(code)?.eventDate ?? null, fx.seen);
+  const preAsks = past ? [] : prepaidAsks(pre, asOf, (code) => eventProj(code)?.eventDate ?? null, fx.seen, { openingRows: book.openingRows, prevLines: prev.lines });
   const minusAsk = minus.filter((x) => x.v.state === "물어볼 것"), preAsk = preAsks.filter((x) => x.v.state === "물어볼 것");
   if (minusAsk.length) checks.push({ status: "unknown", title: `마이너스로 ${MINUS_DAYS}일 넘게 남은 채무`, brief: `잔액이 마이너스인 거래처 ${cnt(minusAsk.length)}곳\n비용 전표가 빠졌거나 더 낸 것이면 위하고에서 고치고, 맞으면 「확인함」으로 내립니다.`,
     detail: `줄 금액이나 맡아 둔 금액인데 장부 잔액이 0보다 작은 채로 ${MINUS_DAYS}일이 넘은 거래처 ${cnt(minusAsk.length)}곳입니다. 비용(세금계산서) 전표가 빠졌는지, 더 냈는지, 다른 거래처로 입력됐는지 확인하세요.`,
     rows: minusAsk.map((x) => ({ 계정: x.account, 거래처: x.tradeName, "마이너스 금액(원)": x.amount, "시작한 날": iso(x.since), "지난 날": `${cnt(x.days)}일`,
-      ...seenCols(seenLabels, x.key, x.amount, `마이너스 ${x.account} ${x.tradeName}`, { look: true, todo: `${x.tradeName} ${x.account} 마이너스 ${wonT(x.amount)} 확인` }) })) });
+      ...seenCols(seenLabels, x.key, x.sig, `마이너스 ${x.account} ${x.tradeName}`, { look: true, todo: `${x.tradeName} ${x.account} 마이너스 ${wonT(x.amount)} 확인` }) })) });
   if (preAsk.length) checks.push({ status: "unknown", title: `${PREPAID_DAYS}일 넘게 원가로 안 바뀐 선급금`, brief: `원가로 안 바뀐 선급금 ${cnt(preAsk.length)}건\n증빙을 받았으면 위하고에서 원가로 바꾸고, 아직이 맞으면 「확인함」으로 내립니다.`,
     detail: `먼저 낸 대금(선급금)인데 ${PREPAID_DAYS}일이 넘도록 원가로 바꾸는 전표가 없는 ${cnt(preAsk.length)}건입니다. 증빙(세금계산서)이 왔는지, 돌려받을 금액인지 확인하세요. 행사가 끝나지 않은 프로젝트 것은 묻지 않습니다.`,
     rows: preAsk.map((x) => ({ 거래처: x.tradeName, 프로젝트: x.code ? `[${x.code}] ${projByCode.get(x.code)?.name ?? res.projects.find((r) => r.code === x.code)?.name ?? ""}`.trim() : "없음", "낸 날": iso(x.date), "남은 금액(원)": x.amount, "지난 날": `${cnt(x.days)}일`,

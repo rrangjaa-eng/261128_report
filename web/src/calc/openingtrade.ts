@@ -35,24 +35,52 @@ export function wehagoTradeSplit(rows: RawRow[], amt: number): { code: string; n
  * 초기이월 줄 → 거래처(tradeKey)별 잔액(차변 − 대변). 초기이월 금액을 잔액으로 바꾸는 곳은 여기 한 곳(중복 계산 묶음 8):
  * 미수·미지급·예수금·미지급비용·지급 시기 시작 잔액이 모두 이것을 쓴다. 금액을 못 읽거나 계정 편(차변·대변)을 모르는 줄은 뺀다(금액 그대로 쓰지 않음).
  * keep: 볼 계정. unknown: 거래처 칸이 없는 줄의 잔액 합. total: keep 계정 전부의 잔액 합.
+ * unsure: 거래처별 금액을 모르는 계정(거래처 칸 없는 금액이 있거나 금액을 못 읽음). 「모르는 몫이 없나」는 unknown 합이 아니라 이것으로 본다(계정끼리 부호가 달라 상쇄될 수 있다). unread: 금액을 못 읽은 줄 수.
  */
-export function openingTradeBalances(rows: readonly RawRow[], keep: (code: string) => boolean): { byTrade: Map<string, { code: string; name: string; bal: number }>; unknown: number; total: number } {
+export function openingTradeBalances(rows: readonly RawRow[], keep: (code: string) => boolean): { byTrade: Map<string, { code: string; name: string; bal: number }>; unknown: number; total: number; unsure: Set<string>; unread: number } {
   const byTrade = new Map<string, { code: string; name: string; bal: number }>();
-  let unknown = 0, total = 0;
+  const unsure = new Set<string>();
+  let unknown = 0, total = 0, unread = 0;
   for (const r of rows) {
     const code = str(r.cd_acctit);
     if (!keep(code)) continue;
     const amt = parseAmount(r.mn_amt);
-    if (amt === null) continue;
+    if (amt === null) { unread++; unsure.add(code); continue; }
     const bal = openingToBalance(code, amt, str(r.nm_acctit));
-    if (bal === null) continue;
+    if (bal === null) { unread++; unsure.add(code); continue; }
     total += bal;
     const t = tradeKey(r.cd_trade);
-    if (!t) { unknown += bal; continue; }
+    if (!t) { unknown += bal; if (Math.abs(bal) > 0.5) unsure.add(code); continue; }
     const x = byTrade.get(t) ?? byTrade.set(t, { code: str(r.cd_trade), name: str(r.nm_trade), bal: 0 }).get(t)!;
     x.bal += bal;
   }
-  return { byTrade, unknown, total };
+  return { byTrade, unknown, total, unsure, unread };
+}
+
+/** 전표의 계정 → 거래처 → 순증감(차변 − 대변). start 가 있으면 그 잔액에 더한다. */
+function netByTrade(lines: readonly JournalLine[], keep: (code: string) => boolean, start?: TradeStart | null): TradeStart {
+  const net: TradeStart = new Map([...(start ?? [])].map(([acct, m]) => [acct, new Map([...m].map(([k, x]) => [k, { ...x }]))]));
+  for (const l of lines) {
+    if (!keep(l.account)) continue;
+    const m = net.get(l.account) ?? net.set(l.account, new Map()).get(l.account)!;
+    const k = tradeKey(l.tradeCode);
+    const x = m.get(k) ?? { code: l.tradeCode, name: l.tradeName, v: 0 };
+    x.v += l.debit - l.credit; if (!x.name) x.name = l.tradeName;
+    m.set(k, x);
+  }
+  return net;
+}
+
+/** 작년 잔액이 올해 초기이월로 넘어왔나: 거래처별 이월이 있거나, 작년 증감이 거래처마다 0이라 넘어올 것이 없다. 작년에 남은 것이 있는데 이월이 비었으면 아직 이월 전이다(위하고는 1월에 한동안 그렇다). */
+export const carriedOver = (openTrades: number, prevNets: Iterable<number>): boolean => openTrades > 0 || [...prevNets].every((v) => Math.abs(v) <= 0.5);
+
+/** 올해 초 거래처별 잔액을 믿을 수 없는 계정: 모르는 몫이 있거나 아직 이월 전. 계정마다 따로 본다. */
+export function openingGaps(rows: readonly RawRow[], prevLines: readonly JournalLine[] | null, keep: (code: string) => boolean): Set<string> {
+  const out = new Set(openingTradeBalances(rows, keep).unsure);
+  for (const [acct, m] of netByTrade(prevLines ?? [], keep)) {
+    if (!carriedOver(openingTradeBalances(rows, (c) => c === acct).byTrade.size, [...m.values()].map((x) => x.v))) out.add(acct);
+  }
+  return out;
 }
 
 /** 계정 → 거래처(tradeKey) → 잔액(차변 − 대변). */
@@ -108,16 +136,7 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
   }
   if (!prevLines?.length) return { rows: openingRows, split, kept };
   // 작년 원장: 계정코드(다섯 자리) → 거래처 → 차변 − 대변
-  const net: TradeStart = new Map();
-  for (const [acct, m] of prevStart ?? []) net.set(acct, new Map([...m].map(([k, x]) => [k, { ...x }])));
-  for (const l of prevLines) {
-    if (!inAny(l.account, OPENING_BY_TRADE)) continue;
-    const m = net.get(l.account) ?? net.set(l.account, new Map()).get(l.account)!;
-    const k = tradeKey(l.tradeCode);
-    const x = m.get(k) ?? { code: l.tradeCode, name: l.tradeName, v: 0 };
-    x.v += l.debit - l.credit; if (!x.name) x.name = l.tradeName;
-    m.set(k, x);
-  }
+  const net = netByTrade(prevLines, (c) => inAny(c, OPENING_BY_TRADE), prevStart);
   const rows: RawRow[] = [];
   for (const r of openingRows) {
     const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt);
