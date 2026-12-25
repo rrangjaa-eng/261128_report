@@ -9,7 +9,7 @@ import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
 import { isSeen, type CheckFixes } from "./fixes";
 import { ask, done, REOPENED, type Verdict } from "./judge";
-import type { CardUse } from "./recurring";
+import { CARD_BOOKED, type CardUse } from "./recurring";
 
 export interface DupGroup { date: string; vouchers: string[]; amount: number; tradeName: string; lineIds: string[][] }
 export interface JudgedDup extends DupGroup { v: Verdict }
@@ -19,15 +19,16 @@ export const dupKey = (g: { date: string; vouchers: string[] }) => `dup:${g.date
 
 /** 본인이 확인함(문제 없음)으로 내린 묶음인지: 확인할 때의 금액과 지금 금액이 같을 때만. */
 export const dupSig = (g: { amount: number }) => String(g.amount);
-/** 묶음 하나의 판정. 카드로 낸 전표(미지급비용 줄이 있음)이고 같은 거래처코드·날짜·금액의 카드 승인이 전표 수만큼 있으면 실제로 여러 번 쓴 것이라 끝낸다(사용자 카드 2026-12-25 「시스템이 끝냄」).
- *  need = 그 승인을 쓰는 전표 수(프로젝트만 다른 전표도 함께 셈). 취소된 승인은 뺀다. 카드 자료가 없거나 모자라면 묻는다. */
+/** 묶음 하나의 판정. 카드로 낸 전표(미지급비용 줄이 있음)이고 그 카드로 쓴, 장부에 반영된 같은 거래처코드·날짜·금액의 카드 승인이 전표 수만큼 있으면 실제로 여러 번 쓴 것이라 끝낸다(사용자 카드 2026-12-25 「시스템이 끝냄」).
+ *  need = 그 승인을 쓰는 전표 수(프로젝트만 다른 전표도 함께 셈). 취소는 전표상태(확정제외·삭제 포함)와 상관없이 빼고, 가맹점 코드가 빈 취소도 그 카드 것이면 뺀다. cards = 상태를 가리지 않은 카드 줄. 카드 자료가 없거나 모자라면 묻는다. */
 function judgeDup(g: DupGroup, ls: readonly JournalLine[], need: number, seen: CheckFixes["seen"], cards: readonly CardUse[] | null): Verdict {
   if (isSeen({ seen }, dupKey(g), dupSig(g))) return done("dup-seen", "확인함으로 내렸습니다.");
   if (seen[dupKey(g)]?.sig === REOPENED) return ask("dup-reopened", "직접 다시 연 전표 묶음입니다.");
-  const shops = shopsOf(ls);
-  if (cards && shops.size && ls.some((l) => onCard(l) && l.credit > 0)) {
-    const mine = cards.filter((c) => shops.has(c.shop) && Math.abs(c.amount) === g.amount);
-    const n = mine.filter((c) => c.amount > 0 && c.date === g.date).length - mine.filter((c) => c.amount < 0 && c.date >= g.date).length;
+  const shops = shopsOf(ls), paidBy = cardsOf(ls);
+  if (cards && shops.size && paidBy.size) {
+    const mine = cards.filter((c) => paidBy.has(c.card) && Math.abs(c.amount) === g.amount);
+    const n = mine.filter((c) => c.amount > 0 && CARD_BOOKED.has(c.state) && shops.has(c.shop) && c.date === g.date).length
+      - mine.filter((c) => c.amount < 0 && (shops.has(c.shop) || !c.shop) && c.date >= g.date).length;
     if (n >= need) return done("dup-card", `같은 날·거래처·금액의 카드사 승인 ${cnt(n)}건이 있어 전표 ${cnt(need)}장이 모두 실제로 쓴 것입니다.`);
   }
   return ask("dup", "같은 날·거래처·금액 전표가 두 장 넘게 있습니다.");
@@ -35,6 +36,8 @@ function judgeDup(g: DupGroup, ls: readonly JournalLine[], need: number, seen: C
 const onCard = (l: JournalLine) => inGroup(l.account, "accruedExpense");
 /** 전표의 가맹점 거래처코드(카드 대금 줄의 카드 거래처는 뺌). */
 const shopsOf = (ls: readonly JournalLine[]) => new Set(ls.filter((l) => !onCard(l)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+/** 전표를 낸 카드의 거래처코드(카드 대금 대변 줄). */
+const cardsOf = (ls: readonly JournalLine[]) => new Set(ls.filter((l) => onCard(l) && l.credit > 0).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
 const amountOf = (ls: readonly JournalLine[]) => ls.reduce((s, l) => s + Math.max(l.debit, 0), 0);
 
 /** 중복 입력 묶음 찾기와 판정(기간 거르기 없이). 중복 전표 판정은 여기 한 곳(점검 목록·프로젝트 차이 추정 원인이 함께 씀, 중복 계산 묶음 8).
@@ -73,9 +76,9 @@ export function dupGroupsOf(lines: JournalLine[], seen: CheckFixes["seen"] = {},
     });
   }
   const all: (JudgedDup & { surplus: JournalLine[] })[] = [];
-  // 같은 날·금액이고 거래처가 겹치는, 취소되지 않은 전표 수
-  const claims = (ls: JournalLine[], date: string) => { const shops = shopsOf(ls), amt = amountOf(ls);
-    return [...bySig].reduce((k, [sig, xs]) => k + (xs[0]!.date === date && amountOf(xs[0]!.ls) === amt && [...shopsOf(xs[0]!.ls)].some((t) => shops.has(t)) ? left.get(sig) ?? xs.length : 0), 0); };
+  // 같은 날·금액이고 거래처와 낸 카드가 겹치는, 취소되지 않은 전표 수
+  const claims = (ls: JournalLine[], date: string) => { const shops = shopsOf(ls), paidBy = cardsOf(ls), amt = amountOf(ls);
+    return [...bySig].reduce((k, [sig, xs]) => k + (xs[0]!.date === date && amountOf(xs[0]!.ls) === amt && [...shopsOf(xs[0]!.ls)].some((t) => shops.has(t)) && [...cardsOf(xs[0]!.ls)].some((t) => paidBy.has(t)) ? left.get(sig) ?? xs.length : 0), 0); };
   for (const [sig, xs] of bySig) {
     const n = left.get(sig) ?? xs.length;
     if (n < 2) continue;
@@ -102,7 +105,7 @@ export function duplicateLines(lines: JournalLine[], seen: CheckFixes["seen"] = 
   return out;
 }
 
-/** seen = 본인이 확인함(문제 없음)으로 표시한 묶음(dupKey), cards = 카드 사용 줄(recurring.ts cardUses, null = 자료 없음). groups = 물어볼 것만, all = 판정과 함께 전부. */
+/** seen = 본인이 확인함(문제 없음)으로 표시한 묶음(dupKey), cards = 상태를 가리지 않은 카드 줄(recurring.ts cardUses, null = 자료 없음). groups = 물어볼 것만, all = 판정과 함께 전부. */
 export function duplicateVouchers(lines: JournalLine[], from: string, to: string, seen: CheckFixes["seen"] = {}, cards: readonly CardUse[] | null = null): { all: JudgedDup[]; groups: JudgedDup[]; seenGroups: JudgedDup[]; check: CheckResult } {
   const found = dupGroupsOf(lines.filter((l) => l.date >= from && l.date <= to), seen, cards);
   const all: JudgedDup[] = found.all.map(({ surplus: _s, ...g }) => g);

@@ -91,6 +91,7 @@ describe("지급 요청", () => {
     expect(st({ due: null, reg: "20261117" })[0]).toBe("unplanned");
     expect(st({ due: null, reg: "20261116" })).toEqual(["no-date-old", "물어볼 것"]);
     expect(st({ due: null, reg: null })).toEqual(["no-date-old", "물어볼 것"]);
+    expect(st({ due: null, reg: "20261116", amount: null })).toEqual(["no-date-old", "물어볼 것"]);   // 금액을 못 읽어도 날짜는 물을 수 있다
     expect(st({ due: null, reg: "20261205" })).toEqual(["later", "지켜보는 중"]);
   });
   it("금액을 못 읽으면 견줄 수 없다: 이번 금요일 후보와 나머지를 가른다", () => {

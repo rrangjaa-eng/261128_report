@@ -70,7 +70,7 @@ export function readFixes(v: unknown): CheckFixes {
   each("planPairs", (k, x) => { if (s(x.key)) out.planPairs[k] = { key: s(x.key), at: s(x.at) }; });
   each("vouchers", (k, x) => { if (s(x.key)) out.vouchers[k] = { key: s(x.key), at: s(x.at) }; });
   each("amounts", (k, x) => { const side = x.side === "ledger" || x.side === "request" ? x.side : null; if (side && Number.isFinite(x.request) && Number.isFinite(x.ledger)) out.amounts[k] = { side, request: Number(x.request), ledger: Number(x.ledger), at: s(x.at) }; });
-  each("invoices", (k, x) => { if ((x.answer === "more" || x.answer === "done") && s(x.sig)) out.invoices[k] = { answer: x.answer, sig: s(x.sig), at: s(x.at) }; });
+  each("invoices", (k, x) => { if ((x.answer === "more" || x.answer === "done") && s(x.sig) && Number.isFinite(Date.parse(s(x.at)))) out.invoices[k] = { answer: x.answer, sig: s(x.sig), at: s(x.at) }; });
   each("seen", (k, x) => { out.seen[k] = { at: s(x.at), ...(s(x.sig) ? { sig: s(x.sig) } : {}) }; });
   each("closed", (k, x) => { if (s(x.sig)) out.closed[k] = { at: s(x.at), sig: s(x.sig) }; });
   for (const [from, to, words] of SEEN_MOVES) {

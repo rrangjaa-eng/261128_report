@@ -53,7 +53,7 @@ export interface GapRow {
 }
 
 /** 견주지 않은 프로젝트. 차이 목록에서 뺀 것(gapSkip)은 다시 볼 때를 정하려고 행사 끝난 날(모르면 null)과 견적을 함께 둔다. */
-export interface Uncompared { code: string; name: string; reason: string; end?: string | null; quote?: number }
+export interface Uncompared { code: string; name: string; reason: string; end?: string | null; quote?: number | null }
 export interface ProfitGap {
   rows: GapRow[];
   /** 견주지 않은 프로젝트: 인트라넷 견적이 없거나 인트라넷 목록에 없음, 또는 차이 목록에서 뺀 것(gapSkip: 행사 시작 전·장부에 전표 없음). */
@@ -94,11 +94,12 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
   for (const r of res.projects) {
     const nLines = r.evidence.revenue.length + r.evidence.cost.length + (r.prior?.evidence.length ?? 0);
     if (!r.inIntranet && !r.old) { if (nLines) uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 목록에 없음" }); continue; }
-    if (r.plan.quote === null) { uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 견적금액·사전견적 없음" }); continue; }
     const ev = opts.eventOf(r.code);
     const priorUnknown = !opts.hasPrev && !!ev && ev.end < yearStart;
     const skip = gapSkip({ event: ev, lines: nLines, asOf: opts.asOf, priorUnknown });
-    if (skip) { uncompared.push({ code: r.code, name: r.name, reason: skip, end: ev?.end ?? null, quote: r0(r.plan.quote) }); continue; }
+    // 뺄 까닭이 견적 없음보다 먼저다: 견적까지 빈 끝난 행사도 전표가 없으면 묻는다(judgeNoVoucher).
+    if (skip) { uncompared.push({ code: r.code, name: r.name, reason: skip, end: ev?.end ?? null, quote: r.plan.quote === null ? null : r0(r.plan.quote) }); continue; }
+    if (r.plan.quote === null) { uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 견적금액·사전견적 없음" }); continue; }
     // 견적·실행가(예산 어림은 소수일 수 있음)를 먼저 원 단위로 맞춰, 원인별 금액 합이 차이와 셈으로 같게 한다(끝수를 한 원인에 몰지 않음).
     const quote = r0(r.plan.quote), budget = r0(r.plan.budget ?? 0);
     const revenue = r0(r.whole.revenue), cost = r0(r.whole.cost);

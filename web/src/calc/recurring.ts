@@ -88,12 +88,12 @@ export const CARD_EXCEL = "엑셀";
 /** 위하고 카드 목록 한 줄(카드사 매입). card = 카드 거래처코드(cd_ctrade), shop = 가맹점 거래처코드(cd_trade) — 둘 다 tradeKey(앞 0 뗌), 없으면 "".
  *  acct = 차변 계정코드, cost = 차변이 원가(plSection). state = 전표상태 글자 그대로. */
 export interface CardUse { date: string; card: string; shop: string; shopName: string; acct: string; acctName: string; state: string; amount: number; cost: boolean }
-/** 카드 목록 줄 읽기 한 곳: 전표상태가 states 안이고, 사용일 8자리·기준일(asOf)까지·금액을 읽을 수 있는 줄만. 예상 카드 대금과 경영 살핌 반복 결제가 함께 쓴다. */
-export function cardUses(rows: readonly RawRow[], states: ReadonlySet<string>, asOf: string): CardUse[] {
+/** 카드 목록 줄 읽기 한 곳: 전표상태가 states 안이고(null = 상태를 가리지 않음), 사용일 8자리·기준일(asOf)까지·금액을 읽을 수 있는 줄만. 예상 카드 대금과 경영 살핌 반복 결제가 함께 쓴다. */
+export function cardUses(rows: readonly RawRow[], states: ReadonlySet<string> | null, asOf: string): CardUse[] {
   const out: CardUse[] = [];
   for (const r of rows) {
     const state = cardStateOf(r);
-    if (!states.has(state)) continue;
+    if (states && !states.has(state)) continue;
     const date = String(r.da_sbook ?? "").replace(/\D/g, ""), amount = parseAmount(r.mn_total);
     if (date.length !== 8 || date > asOf || amount === null) continue;
     const acct = String(r.cd_acctit_cha ?? "").trim(), acctName = String(r.nm_acctit_cha ?? "").trim();

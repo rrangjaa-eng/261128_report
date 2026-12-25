@@ -9,6 +9,7 @@ import { monthCheck } from "./readiness";
 import { renderCeoWeek } from "./docs";
 import { renderOwn } from "./views";
 import { WATCHING } from "./checkActs";
+import { mergeStamped } from "../../../server/value-sync.mjs";
 import { caps, j } from "./judge.test.data";
 
 const M = 1_000_000, MORE = "더 끊을 것", DONE = "이 금액으로 끝났음";
@@ -68,9 +69,30 @@ describe("계산서 답", () => {
     expect(mine(model(said("more")))).toMatchObject({ 설정값: MORE, 상태: "적용 중" });
     expect(mine(model(said("more", undefined, "2026-10-25T03:00:00Z")))).toMatchObject({ 상태: "30일이 지나 다시 확인 필요" });
   });
+  it("금액은 그대로인데 답을 쓸 일이 없어진 것은 바뀌었다고 하지 않고 지금 판정을 적는다", () => {
+    const m = model(said("more"), data({ proj: { 행사일: "2026-11-20" } }));
+    expect(m.checks.find((c) => c.title === "직접 정한 것")!.rows![0]!.상태).toBe(rule(m, "계산서").why);
+    const x = model(said("done", `${10 * M}|${3 * M}`), data({ proj: { 행사일: "2026-11-20" } }));
+    expect(x.checks.find((c) => c.title === "직접 정한 것")!.rows![0]!.상태).toBe("금액이 바뀌어 다시 확인 필요");
+  });
+  it("지난 보고 다시 보기는 지금 한 답을 쓰지 않는다", () => {
+    for (const a of ["more", "done"] as const) {
+      const past = build(data(), said(a), { until: "20261125" }).model;
+      expect(past.monthSales.invoicesDue).toEqual(build(data(), emptyFixes(), { until: "20261125" }).model.monthSales.invoicesDue); expect(past.monthSales.invoicesDue).toHaveLength(1);
+    }
+  });
+  it("두 기기에서 답하면 늦은 답이 남고, 다른 프로젝트 답은 둘 다 남는다", () => {
+    const at = (h: string) => `2026-12-01T0${h}:00:00Z`, one = (P: Record<string, ["more" | "done", string]>) => ({
+      checkFixes: { ...emptyFixes(), invoices: Object.fromEntries(Object.entries(P).map(([k, [answer, h]]) => [k, { answer, sig: "1|2", at: at(h) }])) },
+      savedAt: Object.fromEntries(Object.entries(P).map(([k, [, h]]) => [`f:invoices/${k}`, { at: at(h) }])) });
+    const a = one({ P1: ["more", "1"], P2: ["done", "1"] }), b = one({ P1: ["done", "2"], P3: ["more", "1"] });
+    for (const m of [mergeStamped(a, b), mergeStamped(b, a)]) {
+      const f = readFixes(JSON.parse(JSON.stringify(m.checkFixes))).invoices;
+      expect(Object.keys(f).sort()).toEqual(["P1", "P2", "P3"]); expect(f.P1!.answer).toBe("done"); }
+  });
   it("저장값은 꼴이 맞는 것만 읽고, 직접 정한 것으로 센다", () => {
-    const f = readFixes({ invoices: { P1: { answer: "more", sig: "1|2", at: "x" }, P2: { answer: "아무거나", sig: "1|2" }, P3: { answer: "done" } } });
-    expect(f.invoices).toEqual({ P1: { answer: "more", sig: "1|2", at: "x" } }); expect(fixCount(f)).toBe(1); expect(FIXES_KEY).toBe("checkFixes");
+    const AT = "2026-11-30T03:00:00Z", f = readFixes({ invoices: { P1: { answer: "more", sig: "1|2", at: AT }, P2: { answer: "아무거나", sig: "1|2", at: AT }, P3: { answer: "done", at: AT }, P4: { answer: "more", sig: "1|2", at: "x" }, P5: { answer: "more", sig: "1|2" } } });
+    expect(f.invoices).toEqual({ P1: { answer: "more", sig: "1|2", at: AT } }); expect(fixCount(f)).toBe(1); expect(FIXES_KEY).toBe("checkFixes");
     expect(readFixes({ seen: {} }).invoices).toEqual({});
   });
 });
@@ -86,6 +108,11 @@ describe("행사 뒤 30일이 지나도 장부에 전표 없는 프로젝트", (
     expect(rows(n)).toEqual([]); expect(rule(n, "프로젝트 차이")).toMatchObject({ rule: "no-vouchers", state: "끝남" });
     expect(n.checks.find((c) => c.title === "직접 정한 것")!.rows![0]!.대상).toContain("P1");
   });
+  it("견적까지 비어 있어도 묻고, 확인함으로 내린다", () => {
+    const c = () => data({ none: true, proj: { ...closed, 견적금액: "", 사전견적: "" } }), r = rows(model(undefined, c()))[0]!;
+    expect(r).toMatchObject({ "견적(원)": "모름", _sig: "|20261020" });
+    expect(rows(model({ ...emptyFixes(), seen: { "novouchers:P1": { at: "x", sig: String(r._sig) } } }, c()))).toEqual([]);
+  });
   it("30일 안이거나 계산서에서 이미 물으면 점검 줄을 만들지 않는다. 지난 보고도 만들지 않는다", () => {
     expect(rows(model(undefined, data({ none: true, proj: { ...closed, 행사일: "2026-11-10" } })))).toEqual([]);
     const m = model(undefined, data({ none: true }));
@@ -98,9 +125,13 @@ describe("지켜보는 중·판단 못 함의 까닭", () => {
   const rows = (m: ReturnType<typeof model>) => m.checks.find((c) => c.title === WATCHING)?.rows ?? [];
   it("묻지 않는 대상마다 까닭과 함께 점검 목록에서 볼 수 있다", () => {
     const m = model(said("more")), r = rows(m);
-    expect(r).toContainEqual({ 분야: "계산서", 대상: "행사", 상태: "지켜보는 중", 까닭: rule(m, "계산서").why });
+    expect(r).toContainEqual({ 분야: "계산서", 대상: "[P1] 행사", 상태: "지켜보는 중", 까닭: rule(m, "계산서").why });
     expect(r).toHaveLength(m.judged!.filter((x) => (x.state === "지켜보는 중" || x.state === "판단 못 함") && x.rule !== "held").length);
     expect(renderOwn(m, { added: new Set() }, "check")).toContain(WATCHING);
+  });
+  it("먼저 볼 것부터: 판단 못 함이 앞이고, 잔액이 기준 위인 달은 맨 뒤다", () => {
+    const r = rows(model(said("more"))), last = r.findIndex((x) => x.분야 === "4주 뒤 잔액");
+    expect(last).toBeGreaterThan(0); expect(r.slice(last).every((x) => x.분야 === "4주 뒤 잔액")).toBe(true);
   });
   it("자료 때문에 보류한 것은 줄로 늘어놓지 않고 건수만, 지난 보고에는 없다", () => {
     const m = buildOwn(data(), "20261220", { minCash: null, fixes: emptyFixes() })!.model, held = m.judged!.filter((x) => x.rule === "held").length;
@@ -122,5 +153,17 @@ describe("지급요청일이 없는 오래된 요청", () => {
     expect(of(seen).state).toBe("끝남"); expect(seen.checks.find((c) => c.title === T)?.rows ?? []).toEqual([]);
     const dated = model({ ...emptyFixes(), payDates: { q1: { date: "20261230", at: "x" } } }, data({ pays: [pay] }));
     expect(of(dated).rule).toBe("later"); expect(dated.checks.find((c) => c.title === T)?.rows ?? []).toEqual([]);
+  });
+  it("금액까지 못 읽어도 묻고 확인함으로 내린다. 금액이 생기면 다시 묻고, 지난 보고에서는 묻지 않는다", () => {
+    const c = (금액: string) => data({ pays: [{ ...pay, 금액 }] }), T1 = (m: ReturnType<typeof model>) => m.checks.find((x) => x.title === T)?.rows ?? [];
+    const f = { ...emptyFixes(), seen: { "nodate:pay:q1": { at: "x" } } };
+    expect(T1(model(undefined, c("협의")))[0]).toMatchObject({ _seen: "nodate:pay:q1", _sig: "" });
+    expect(of(model(f, c("협의"))).state).toBe("끝남"); expect(T1(model(f, c("협의")))).toEqual([]);
+    expect(of(model(f, c("110"))).state).toBe("물어볼 것");
+    expect(T1(build(c("110"), emptyFixes(), { until: "20261125" }).model)).toEqual([]);
+  });
+  it("지켜보는 요청은 번호로 구별한다", () => {
+    const m = model(undefined, data({ pays: [{ ...pay, 지급요청일: "2026-12-30" }] }));
+    expect(m.checks.find((c) => c.title === WATCHING)!.rows).toContainEqual(expect.objectContaining({ 분야: "지급 요청", 대상: "Z · 요청 1번" }));
   });
 });
