@@ -31,7 +31,8 @@ export function judgeRequest(x: RequestFacts): Verdict {
   if (x.plan === "many") return ask("plan-many", "자금계획에 같은 거래처·금액 지급이 여럿이라 어느 것인지 골라야 합니다.");
   const past = !!x.due && x.due < x.asOf, now = x.due ? !past && x.due <= x.payDate : !!x.reg && x.reg >= addDays(x.asOf, -REG_DAYS) && x.reg <= x.payDate;   // 금요일까지 등록된 것(기준일 뒤 등록도, 지급 주 고르기 2026-12-17)
   if (!now && !x.due && (!x.reg || x.reg < x.payDate)) return ask("no-date-old", "지급요청일이 없고 등록한 지 2주가 넘어 언제 낼지 알 수 없습니다.");   // 금액을 못 읽어도 날짜는 물을 수 있다
-  if (x.amount === null) return unsure(now ? "unread-now" : "unread", "금액을 읽을 수 없어 장부·자금계획과 견줄 수 없습니다.");
+  const unread = "금액을 읽을 수 없어 장부·자금계획과 견줄 수 없습니다.";
+  if (x.amount === null) return now ? unsure("unread-now", unread) : unsure("unread", unread);
   if (now) return ask("unplanned", "이번 금요일까지 낼 요청인데 자금계획에 없습니다.");
   if (past) return ask("past", "지급요청일이 지났는데 자금계획에도 장부 출금에도 없습니다.");
   return watch("later", "이번 금요일 뒤에 낼 요청입니다.");

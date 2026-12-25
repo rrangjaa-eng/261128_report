@@ -152,6 +152,7 @@ describe("오래 남은 선급금 묻기(사용자 카드 2026-12-25 「60일 �
   });
   it("프로젝트 코드가 없거나 행사일을 모르면 60일만 보고 묻는다", () => {
     expect(st(f(61, { code: null, end: null }))).toEqual(["prepaid-old", "물어볼 것"]);
+    expect(judgePrepaid(f(61, { code: null, end: null })).why).not.toContain("행사일을 알 수 없");   // 코드가 없으면 행사도 없다
     expect(st(f(61, { end: null }))).toEqual(["prepaid-old", "물어볼 것"]);
     expect(judgePrepaid(f(61, { end: null })).why).toContain("행사일을 알 수 없");
   });
