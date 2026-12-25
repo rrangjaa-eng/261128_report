@@ -23,8 +23,8 @@ export function timeHtml(wl: Worklog, lg: Ledger | null, kind: ReportKind, start
   return `<section class="wl-cols wl-time no-print">
 <div><div class="block-head"><h2>업무 종류별 시간</h2><span class="count">합계 ${hoursText(t.min)}</span></div>
 <table class="wl-ttype"><thead><tr><th>업무 종류</th><th class="n">건수</th><th class="n">시간</th><th class="n">${was}</th></tr></thead><tbody>${rows.join("")}</tbody>
-<tfoot><tr><td>합계</td><td class="n">${cnt(t.count + t.vouchers)}건</td><td class="n">${hoursText(t.min)}</td><td class="n">${hoursText(prev.min)}</td></tr>${t.apart || prev.apart ? `<tr><td>업무별로 나누지 않은 시간</td><td class="n"></td><td class="n">${hoursText(t.apart)}</td><td class="n">${hoursText(prev.apart)}</td></tr>` : ""}</tfoot></table>
-<p class="note">앞 기록부터 이번 기록까지를 이번 업무의 시간으로 셉니다. 할 일을 끝낸 기록이 앞 기록과 1시간 넘게 떨어지면 합계에만 넣습니다.${t.unknown ? ` 시각으로 알 수 없는 ${cnt(t.unknown)}건은 건수에만 들어갑니다.` : ""}</p></div>
+<tfoot><tr><td>합계</td><td class="n">${cnt(t.count + t.vouchers)}건</td><td class="n">${hoursText(t.min)}</td><td class="n">${hoursText(prev.min)}</td></tr></tfoot></table>
+<p class="note">앞 기록부터 이번 기록까지를 이번 업무의 시간으로 셉니다.${t.unknown ? ` 시각으로 알 수 없는 ${cnt(t.unknown)}건은 건수에만 들어갑니다.` : ""}</p></div>
 <div><div class="block-head"><h2>${esc(cur.type)}</h2><span class="count">${countText(cur)}</span></div>
 ${lines.length ? `<table class="wl-tlines"><thead><tr><th>날짜</th><th>한 일</th><th class="n">시간</th><th></th></tr></thead><tbody>${lines.join("")}</tbody></table>` : `<p class="note">전표 입력 시각으로만 센 시간입니다. 전표 목록은 「하루 흐름」에 있습니다.</p>`}</div>
 </section>`;

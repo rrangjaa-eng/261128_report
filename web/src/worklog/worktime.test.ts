@@ -29,12 +29,11 @@ describe("업무 시간 = 하루 흐름에 찍힌 시각(사용자 2026-12-25)",
     expect(r.rows.find((x) => x.type === "채용")!.min).toBe(360);
     expect(r.min).toBe(360);
   });
-  it("할 일을 끝낸 기록이 앞 기록과 1시간 넘게 떨어지면 시간은 재지 않고 건수만, 그 시간은 합계에만(사용자 2026-12-25)", () => {
-    const run = (hm: string) => { const wl = wlOf(en("a", "10:00", "급여대장 작성"), en("b", hm, "채용공고 검토"));
-      wl.todos = [{ id: "t", title: "채용공고", entryId: "b", doneOn: D, createdAt: "2099-01-02T00:00:00Z", updatedAt: "2099-01-02T00:00:00Z" }];
-      const r = timeTable(wl, null, D, D), x = r.rows.find((q) => q.type === "채용")!; return [x.count, x.min, x.unknown, r.apart, r.min]; };
-    expect(run("13:00")).toEqual([1, 0, 1, 180, 180]);
-    expect(run("11:00")).toEqual([1, 60, 0, 0, 60]);
+  it("할 일을 끝낸 기록도 1시간 넘게 걸린 시간을 빼지 않고 전부 그 업무의 시간으로(사용자 2026-12-25 「1시간 넘게 걸려도 업무 시간에서 안 빼면 되잖아」)", () => {
+    const wl = wlOf(en("a", "10:00", "급여대장 작성"), en("b", "13:00", "채용공고 검토"));
+    wl.todos = [{ id: "t", title: "채용공고", entryId: "b", doneOn: D, createdAt: "2099-01-02T00:00:00Z", updatedAt: "2099-01-02T00:00:00Z" }];
+    expect(row(wl, null, "채용")).toMatchObject({ count: 1, min: 180, unknown: 0 });
+    expect(timeTable(wl, null, D, D).min).toBe(180);
   });
   it("찍힌 시각이 일한 시각이 아닌 일지는 시간을 세지 않고 건수만: 다른 날 적음 · 파일로 넣음 · 초안 그대로 넣음", () => {
     const wl = wlOf(en("a", "10:00", "급여대장 작성"), en("imp26-1", "10:10", "채용공고 검토"), en("z", "10:20", "면접 일정", { drafts: [{ id: "초안|관리팀 승인|2099-01-05", n: 2, made: "x" }] }),
