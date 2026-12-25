@@ -99,6 +99,13 @@ describe("없어진 줄 ↔ 지급 전표: 적요에 적힌 원전표가 먼저(
     const split = [made("20261001"), jl({ date: "20261105", voucher: "7", seq: "1", account: "25300", debit: 200, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "2", account: "25100", debit: 100, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "3", account: "10300", credit: 300, tradeCode: "103" })];
     expect(classifyGone(gone("20261001"), split, new Set()).kind).toBe("입출금됨");
   });
+  it("나눠 적은 한 지급을 통장 줄로 이었으면 그 안의 채무 줄은 다른 계획에 쓰지 않는다(거꾸로도)", () => {
+    const split = [made("20261001"), jl({ date: "20261105", voucher: "7", seq: "1", account: "25300", debit: 200, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "2", account: "25100", debit: 100, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "3", account: "10300", credit: 300, tradeCode: "103" })];
+    const whole = gone("20261001"), part = { ...whole, amount: 100 };
+    const a = new Set<string>(), b = new Set<string>();
+    expect([classifyGone(whole, split, a).kind, classifyGone(part, split, a).kind]).toEqual(["입출금됨", "아직 안 나감"]);
+    expect([classifyGone(part, split, b).kind, classifyGone(whole, split, b).kind]).toEqual(["입출금됨", "아직 안 나감"]);
+  });
   it("다른 원전표를 낸 지급은 이 줄의 지급이 아니다", () => {
     expect(classifyGone(gone("20261001"), j.slice(0, 4), new Set()).kind).toBe("아직 안 나감");
   });

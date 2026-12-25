@@ -156,29 +156,31 @@ function planDiff(b: Captures, a: Captures): PlanDiff {
 
 // ---- 인트라넷 지급요청 ----
 const APPROVAL = ["팀장승인", "관리팀승인", "사장님승인"];
-/** 견줄 요청: 작년·올해·내년 목록을 화면과 같은 규칙(yearListRows)으로 합친 줄. years 에 든 해 목록만(앞 자료에 없던 해는 견줄 수 없음). */
-function payMap(l: YearListResult, years: ReadonlySet<string>): Map<string, RawRow> {
+/** 요청 열쇠 → 줄(같은 열쇠는 앞 줄). */
+function payMap(rows: RawRow[]): Map<string, RawRow> {
   const m = new Map<string, RawRow>();
-  for (const r of l.rows) { if (!years.has(str(r.목록연도))) continue; const k = paymentKey(r); if (!m.has(k)) m.set(k, r); }
+  for (const r of rows) { const k = paymentKey(r); if (!m.has(k)) m.set(k, r); }
   return m;
 }
+/** 작년·올해·내년 목록을 화면과 같은 규칙(yearListRows)으로 견준다. 새로 생김·없어짐은 앞뒤에 다 있는 해 목록의 요청만 세고(앞 자료에 없던 해는 견줄 수 없음),
+ *  있는지는 모든 해에서 찾는다(다른 해 목록에 겹쳐 나온 요청을 없어졌다고 하지 않게). */
 function payDiff(b: Captures, a: Captures): PayDiff {
   const lb = yearListRows(b, "payment"), la = yearListRows(a, "payment"), years = new Set(lb.years.filter((y) => la.years.includes(y)));
-  const mb = payMap(lb, years), ma = payMap(la, years);
+  const inYears = (l: YearListResult) => payMap(l.bySource.flatMap((s) => s.rows).filter((r) => years.has(str(r.목록연도))));
+  const mb = payMap(lb.rows), ma = payMap(la.rows);
   let added = 0, addedAmount = 0, addedUnknown = 0, statusChanged = 0;
   const news: BigItem[] = [];
-  for (const [k, r] of ma) {
-    const o = mb.get(k);
-    if (!o) {
-      added++;
-      const amt = parseLooseAmount(r.금액);
-      if (amt === null) { addedUnknown++; continue; }   // 못 읽은 금액은 합계·큰 요청에 넣지 않고 건수만(사용자 카드 Q3 2026-12-23)
-      addedAmount += amt;
-      news.push({ date: payDue(r) ? ymd(payDue(r)!) : payDueText(r), text: str(r.파트너) || str(r["파트너(페이먼트)"]), amount: amt });
-    } else if (APPROVAL.some((f) => str(o[f]) !== str(r[f]))) statusChanged++;
+  for (const [k, r] of inYears(la)) {
+    if (mb.has(k)) continue;
+    added++;
+    const amt = parseLooseAmount(r.금액);
+    if (amt === null) { addedUnknown++; continue; }   // 못 읽은 금액은 합계·큰 요청에 넣지 않고 건수만(사용자 카드 Q3 2026-12-23)
+    addedAmount += amt;
+    news.push({ date: payDue(r) ? ymd(payDue(r)!) : payDueText(r), text: str(r.파트너) || str(r["파트너(페이먼트)"]), amount: amt });
   }
+  for (const [k, r] of ma) { const o = mb.get(k); if (o && APPROVAL.some((f) => str(o[f]) !== str(r[f]))) statusChanged++; }
   news.sort((x, y) => y.amount - x.amount);
-  const removed = [...mb.keys()].filter((k) => !ma.has(k)).length;
+  const removed = [...inYears(lb).keys()].filter((k) => !ma.has(k)).length;
   return { added, addedAmount, addedUnknown, statusChanged, removed, top: news.slice(0, TOP) };
 }
 

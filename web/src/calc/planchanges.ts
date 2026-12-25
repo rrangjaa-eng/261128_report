@@ -90,13 +90,16 @@ export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; a
   // 줄마다 한 번씩만 쓴다(한 전표로 같은 금액 여러 건을 내기도 함). 그 전표에 같은 금액의 거래처 채무·채권 줄이 있으면 통장 줄은 따로 보지 않는다.
   const mine = byT.get(t) ?? [];
   const from = (l: JournalLine) => paidOriginDate(l.remark), vls = (l: JournalLine) => byV.get(voucherKey(l)) ?? [];
-  const cands = mine.filter((l) => l.date >= p.origin && !used.has(lineId(l)) && (!from(l) || from(l) === p.origin) && (
-    (originAcc(l) && (dir === "out" ? l.debit : l.credit) === p.amount && vls(l).some((x) => DEP(x.account)))
-    || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount && !vls(l).some((x) => originAcc(x) && tradeKey(x.tradeCode) === t && (dir === "out" ? x.debit : x.credit) === p.amount))))
+  const settles = (l: JournalLine) => originAcc(l) && tradeKey(l.tradeCode) === t && (dir === "out" ? l.debit : l.credit) > 0;
+  /** 통장 줄로 이으면 그 전표의 이 거래처 채무·채권 줄도 함께 쓴 것이다: 한 번 나간 금액으로 두 계획을 끝내지 않는다. */
+  const uses = (l: JournalLine) => (DEP(l.account) ? [l, ...vls(l).filter(settles)] : [l]).map(lineId);
+  const cands = mine.filter((l) => l.date >= p.origin && !uses(l).some((id) => used.has(id)) && (!from(l) || from(l) === p.origin) && (
+    (settles(l) && (dir === "out" ? l.debit : l.credit) === p.amount && vls(l).some((x) => DEP(x.account)))
+    || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount && !vls(l).some((x) => settles(x) && (dir === "out" ? x.debit : x.credit) === p.amount))))
     .sort((a, b) => Number(!!from(b)) - Number(!!from(a)) || voucherOrder(a, b));
   const hit = cands[0];
   if (hit) {
-    used.add(lineId(hit));
+    for (const id of uses(hit)) used.add(id);
     const dep = DEP(hit.account) ? hit : (byV.get(voucherKey(hit)) ?? []).find((x) => DEP(x.account));
     return { kind: "입출금됨", note: `${md(hit.date)} ${dep?.accountName || "예금"} ${dir === "out" ? "출금" : "입금"} ${amt(p.amount)}` };
   }

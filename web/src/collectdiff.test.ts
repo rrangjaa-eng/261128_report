@@ -63,6 +63,13 @@ describe("collectDiff", () => {
     expect(gone.payments).toMatchObject({ added: 0, removed: 1 });
     expect(collectDiff({ intranet_payments: a.intranet_payments_next! }, { intranet_payments: b.intranet_payments_next! }).none).toBe(false);
   });
+  it("지급요청: 처음 받은 내년 목록에 올해 요청이 겹쳐 있어도 없어진 것이 아니다. 올해 목록의 새 요청도 놓치지 않는다", () => {
+    const y = (rows: Record<string, unknown>[], year: string, at: string) => ({ label: "지급", parts: { [`gyear=${year}`]: { at, rows } } });
+    const q = (n: string) => pay(n, "1,000", "", { quo_num: n });
+    const b: Captures = { intranet_payments: y([q("11")], "2099", "2099-12-01T00:00:00Z") };
+    const a: Captures = { intranet_payments: y([q("11"), q("12")], "2099", "2099-12-02T00:00:00Z"), intranet_payments_next: y([q("11"), q("12"), q("21")], "2100", "2099-12-02T00:01:00Z") };
+    expect(collectDiff(b, a).payments).toMatchObject({ added: 1, removed: 0 });
+  });
   it("지급요청: 새 요청·금액·승인 상태 바뀜", () => {
     const a = before();
     a.intranet_payments = cap("지급", [pay("2", "2,000"), pay("1", "1,000", "수락완료"), pay("3", "5,000")]);
