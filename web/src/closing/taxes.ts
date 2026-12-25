@@ -11,7 +11,7 @@ import { normalizeJournal, nowBookDate, type JournalLine } from "../calc/journal
 import { normalizeOpening } from "../calc/ledger";
 import { openingByTrade, openingTradeBalances } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
-import { taxPayments, vatBookLines, vatQuarterRaw, vatDue, isVatClosingVoucher, hasCashCredit, type TaxItem } from "../calc/cashflow";
+import { taxPayments, vatBookLines, vatQuarterRaw, vatDue, vatSettled, hasCashCredit, type TaxItem } from "../calc/cashflow";
 import { inAny, inGroup, isCode } from "../calc/accounts";
 import { taxToPay, type TaxDue } from "./schedule";
 import { cnt, pctT, wonT } from "../calc/money";
@@ -47,8 +47,8 @@ export interface VatRow {
   period: string; due: string;
   /** 장부 계산값(예수금 대변 − 대급금 차변, 앞 예정 분기 환급 뺌, 10원 미만 버림). */
   calc: number;
-  /** 분기 뒤 납부·미지급비용으로 옮긴 전표의 부가세예수금 차변 합. 없으면 null. */
-  paid: number | null; paidDate: string | null; state: VatState;
+  /** 분기 뒤 예금에서 나간 부가세(미지급비용을 거친 것 포함). 없으면 null. waiting = 미지급비용으로 옮겨 두고 아직 안 낸 금액. */
+  paid: number | null; paidDate: string | null; waiting: number; state: VatState;
 }
 export interface PayeeRow {
   code: string; name: string; cycle: "매달" | "반기(1·7월)" | "매달(미지급비용으로 옮겨 납부)";
@@ -128,16 +128,9 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
     if (monthOf(first) > addMonths(m, 1)) continue;   // 자료가 분기 셋째 달부터면 견주지 않는다
     const rawSum = vatQuarterRaw(all, `${m}01`, qEnd).raw;
     const calc = vatDue(rawSum);
-    let paid = 0, paidDate: string | null = null;
-    for (const l of all) {
-      if (l.date <= qEnd || l.date > endOfMonth(addMonths(m, 4)) || !inGroup(l.account, "vatPayable") || l.debit <= 0) continue;
-      const v = byVoucher.get(voucherKey(l))!;
-      if (isVatClosingVoucher(v)) continue;
-      if (!v.some((x) => x.credit > 0 && inAny(x.account, ["cash", "accruedExpense"]))) continue;
-      paid += l.debit; paidDate = l.date;
-    }
-    const state: VatState = calc < 0 ? "환급" : calc === 0 ? "납부액 없음" : paid > 0 ? (Math.abs(paid - calc) <= 10 ? "맞음" : "차이") : dueDay > today ? "납부 전" : dueDay === today ? "오늘 납부" : "납부 전표 없음";
-    vat.push({ period: `${qEnd.slice(0, 4)}년 ${q}분기`, due: dueDay, calc, paid: paid > 0 ? paid : null, paidDate, state });
+    const { paid, waiting, paidDate } = vatSettled(all, byVoucher, qEnd, asOf);
+    const state: VatState = calc < 0 ? "환급" : calc === 0 ? "납부액 없음" : paid > 0 && !waiting ? (Math.abs(paid - calc) <= 10 ? "맞음" : "차이") : dueDay > today ? "납부 전" : dueDay === today ? "오늘 납부" : "납부 전표 없음";
+    vat.push({ period: `${qEnd.slice(0, 4)}년 ${q}분기`, due: dueDay, calc, paid: paid > 0 ? paid : null, paidDate, waiting, state });
   }
 
   // ── 납부처별 예수금·미지급비용 ──
@@ -174,7 +167,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   for (const d of due.filter((x) => x.state === "확인 필요")) advice.push({ level: "확인", text: `${d.label} ${wonT(d.amount ?? 0)}: 동월 자금계획에 이 세금일 수도 있는 지급 행이 있어 전망에 더하지 않았습니다.`, todo: "위하고 자금계획에서 그 행이 이 세금인지 보고, 맞으면 거래처를 납부처로 입력해 주세요. 다음 수집부터 자동으로 이어집니다." });
   for (const v of vat.filter((x) => x.state === "차이")) advice.push({ level: "확인", text: `${v.period} 부가세: 장부 계산값 ${wonT(v.calc)}, 실제 납부 ${wonT(v.paid!)}, 차이 ${wonT(Math.abs(v.paid! - v.calc))}.`, todo: "가산세·수정신고·전자신고 세액공제 때문일 수 있습니다. 세무사에게 신고서의 납부할 세액과 사유를 물어보세요." });
   for (const v of vat.filter((x) => x.state === "오늘 납부")) advice.push({ level: "확인", text: `${v.period} 부가세 ${wonT(v.calc)} 납부 기한은 오늘입니다.`, todo: "납부 여부와 장부 반영 여부를 확인하세요." });
-  for (const v of vat.filter((x) => x.state === "납부 전표 없음")) advice.push({ level: "확인", text: `${v.period} 부가세 ${wonT(v.calc)}: 납부일(${md(v.due)})이 지났는데 장부에 납부 전표가 없습니다.`, todo: "실제로 냈다면 전표가 미반영 것입니다. 안 냈다면 바로 내야 가산세가 덜 붙습니다." });
+  for (const v of vat.filter((x) => x.state === "납부 전표 없음")) advice.push({ level: "확인", text: `${v.period} 부가세 ${wonT(v.calc)}: 납부일(${md(v.due)})이 지났는데 ${v.waiting ? `미지급비용으로 옮겨 둔 ${wonT(v.waiting)}이 예금에서 나간 전표가 없습니다` : "장부에 납부 전표가 없습니다"}.`, todo: "실제로 냈다면 전표가 미반영 것입니다. 안 냈다면 바로 내야 가산세가 덜 붙습니다." });
   const res = payees.filter((x) => Math.abs(x.residue) >= 1_000);
   if (res.length) advice.push({ level: "확인", text: `매월 미지급비용으로 대체해 납부하는 납부처 ${cnt(res.length)}곳의 예수금(254)에 잔액이 남아 있습니다: ${res.map((p) => `${p.name} ${wonT(p.residue)}`).join(", ")}.`, todo: "급여 원천징수액과 공단 납부액이 어긋난 채 남은 잔액입니다(보수총액 정산·연말정산 차이 등일 수 있음). 0보다 크면 원천징수액이 더 많고, 작으면 납부액이 더 많은 것입니다. 결산 전에 세무사에게 정리 전표가 필요한지 물어보세요. 자금 전망에는 반영하지 않았습니다." });
   const wht = buildWhtForm(raw, all, asOf, payees.filter((p) => p.cycle === "반기(1·7월)"));

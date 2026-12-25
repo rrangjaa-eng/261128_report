@@ -43,7 +43,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "closing/statements.ts": { n: 1, why: "법인세 결산분개 전 선납세금(계정 잔액은 calc/ledger.ts accountBalances)" },
   "closing/prioryear.ts": { n: 1, why: "작년 말 잔액" },
   "closing/surplusbook.ts": { n: 1, why: "잉여금(자본) 증감" },
-  "closing/taxes.ts": { n: 3, why: "원천세·미지급 세금 잔액, 낸 세금" },
+  "closing/taxes.ts": { n: 2, why: "원천세·미지급 세금 잔액, 낸 세금" },
   "closing/fixedassets.ts": { n: 2, why: "자산 취득 금액, 감가상각누계액(자산 차감) 잔액" },
 };
 

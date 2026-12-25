@@ -9,7 +9,7 @@ import { gapTotals } from "../calc/profitgap";
 import type { PrevEstimate } from "../calc/outlook";
 import { gapDone, gapRows } from "../summary";
 import { gapToJudge } from "../today";
-import { invoiceHeld, profitOf, sum } from "./derive";
+import { invoiceHeld, profitOf, spareCash, sum } from "./derive";
 import { payoutsOf, projection, type ViewState } from "./docs";
 import { dayLong, esc, md, month } from "./format";
 import type { PlanChange } from "./changes";
@@ -95,7 +95,7 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   const plan = advised(m, (r) => r === "ap" || r === "req"), ar = advised(m, (r) => /^ar(-|$)/.test(r)), later = advised(m, (r) => r.startsWith("flow-"));
   // 잔액 부족은 고른 요청·고친 금액까지 든 지금 숫자(pj)로 판단한다. 처음 모델의 조언(m.advice)은 고르기 전 숫자다.
   const known = !fw.noBalance, lowText = known ? cashLowText({ date: pj.low.date.replace(/-/g, ""), balance: pj.low.balance }, m.minCash, m.holds ?? []) : null;
-  const spare = !known || m.minCash == null ? null : pj.low.balance - m.minCash;
+  const spare = !known || m.minCash == null ? null : spareCash(pj.low.balance, m.minCash);
   const over = sum(m.overdue), top = [...m.overdue].sort((a, b) => b.amount - a.amount)[0];
   return {
     kind: "week", title: `주간 보고, ${dayLong(fw.payDate)}까지`, prev: lw?.payDate ? `지난 보고(${md(lw.payDate)})` : "지난 보고", ...checksOf(m),

@@ -17,6 +17,11 @@ describe("대표 보고: 이해하기 쉽게(2026-12-04)", () => {
     expect(row).toContain(`${eok(pj.low.balance)}원 남음`);
     expect(row.trim().endsWith(eok(pj.low.balance))).toBe(true);
   });
+  it("통장 잔액을 모르면 부족 여부도 알 수 없다고 적는다(0원으로 치지 않음)", () => {
+    const m = makeSample(); m.minCash = 1e12; m.fourWeeks = { ...m.fourWeeks, opening: 0, noBalance: true };
+    const row = text(renderCeoWeek(m, st())).match(/4주 안에 자금이 부족한가\? (.*?) 연체 외상매출금/)![1]!;
+    expect(row.trim()).toBe("통장 잔액을 몰라 알 수 없음 —");
+  });
   it("월간: 금액 칸이 월말 잔액인 줄은 「N월 말 잔액」, 팀 줄은 「팀별 매출 목표 달성률」과 매출 누계", () => {
     const m = makeSample();
     m.teams[0]!.targetYear = 1_000_000_000;

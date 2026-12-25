@@ -19,6 +19,8 @@ export const ROUGH_CATS = [BUDGET_CAT, "자금계획에 없는 미수"];
 export const isRough = (e: { cat?: string; kind?: string; direction?: string }) =>
   ROUGH_CATS.includes(e.cat ?? "") || (e.cat === "예정일 지난 자금계획" && (e.kind === "들어옴" || e.direction === "in"));
 export interface WeekRow { from: string; to: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; endExp: Won }
+/** 최소 보유현금보다 얼마나 남나(음수 = 부족). 정하지 않았으면(null) 0원과 견준다. 4주 판단은 확정분(low)으로 한다. */
+export const spareCash = (low: Won, minCash: Won | null | undefined): Won => low - (minCash ?? 0);
 /** end·low = 확정(자금계획 + 확실한 예상), endExp·lowExp = 어림 예상까지 넣었을 때. */
 export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; weeks: WeekRow[]; low: { date: string; balance: Won }; lowExp: { date: string; balance: Won }; payTotal: Won }
 
