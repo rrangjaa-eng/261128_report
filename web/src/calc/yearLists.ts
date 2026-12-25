@@ -33,8 +33,12 @@ export const listYearOf = (partKey: string, at: string, offset = 0): string => {
 export interface YearListResult {
   /** 세 해 목록을 합친 줄(목록연도 붙음, 지급요청은 기본 목록이 아닌 해의 번호에 해를 붙임). */
   rows: RawRow[];
+  /** 합친 줄(겹친 것은 늦게 받은 것 하나)의 원래 번호 꼴 — 앞뒤 자료를 견줄 때 쓴다(고유번호 없는 옛 줄은 번호가 열쇠). */
+  merged: RawRow[];
   /** 목록마다 그 목록에서 쓴 줄(번호는 원래대로) — 번호 빠짐 점검용. 자료가 있는 목록만. */
   bySource: { source: string; rows: RawRow[] }[];
+  /** 받은 목록의 해들(줄이 0이어도). */
+  years: string[];
   /** 기본 목록의 해(가장 늦게 받은 조각 기준). 기본 목록이 없으면 "". */
   baseYear: string;
   /** 조각끼리 겹쳐 뺀 줄 수(자료별). */
@@ -79,5 +83,5 @@ export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
   const baseRows = bySource.find((b) => b.source === sources[0])?.rows ?? [];
   const next = bySource.find((b) => b.source === sources[1])?.rows.filter((r) => String(r.목록연도) > baseYear) ?? [];
   const nextSame = sameYearList(next, baseRows, kind) ? next.length : undefined;
-  return { rows, bySource, baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
+  return { rows, merged, bySource, years: [...owner.keys()], baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
 }

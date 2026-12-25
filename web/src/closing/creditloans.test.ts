@@ -28,6 +28,18 @@ describe("차입금별 잔액과 1년 안에 갚을 금액", () => {
   it("만기가 기준일 전인데 잔액이 남으면 만기 지남(전액)", () => { expect(by("11")).toMatchObject({ status: "만기 지남", within: 200 }); });
   it("결산일부터 1년 안 만기는 전액", () => { expect(by("13")).toMatchObject({ status: "1년 안", within: 300, balance: 300 }); });
   it("분할 상환은 최근 한 달 상환 원금 × 12", () => { expect(by("12")).toMatchObject({ status: "분할 일부", within: 36 }); });
+  it("1월에는 작년 상환까지 보고 한 달 상환액을 정한다(두 번 갚는 달의 첫 번만 보고 반으로 세지 않게)", () => {
+    const prevLines = ["11", "12"].flatMap((m) => [l(`2026${m}10`, "29300", "00012", 1, 0), l(`2026${m}20`, "29300", "00012", 2, 0)]);
+    const books = (ls: JournalLine[]) => loansAt(loanBooks({ lines: ls, prevLines, openingRows: open, loanRows: rows, asOf: "20270112" }), "20270112", 2027).find((x) => x.trade === "12");
+    expect(books([l("20270110", "29300", "00012", 1, 0)])).toMatchObject({ status: "분할 일부", within: 36 });
+    expect(books([])).toMatchObject({ status: "분할 일부", within: 36 });
+  });
+  it("올해 장부에 없고 작년 상환만 있는 차입처는 그대로 차입금현황 잔액으로 센다", () => {
+    const prevLines = [l("20261210", "29300", "00099", 10, 0)];
+    const lb = loanBooks({ lines: [], prevLines, openingRows: [], loanRows: [row("0000000099", "20270601", "일시", 1_000)], asOf: "20270112" });
+    expect(lb.onlyListed.map((x) => x.key)).toEqual(["99"]);
+    expect(loansAt(lb, "20270112", 2027)).toMatchObject([{ trade: "99", balance: 1_000, balanceFrom: "차입금현황", within: 1_000 }]);
+  });
   it("단기차입금은 유동부채로 옮기지 않는다(장기 잔액 0)", () => {
     expect(by("14")).toMatchObject({ long: 0, within: 50 });
     expect(movedToCurrent(out)).toBe(200 + 300 + 36);

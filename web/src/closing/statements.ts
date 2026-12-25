@@ -1,4 +1,5 @@
 // 분개장·초기이월 → 올해 손익과 기준일 재무상태(어림). 결산 전이라 자본 = 자산 − 부채로 센다.
+import { voucherKey } from "../calc/keys";
 import type { JournalLine } from "../calc/journal";
 import { accountBalances, type OpeningEntry } from "../calc/ledger";
 import { debitNormal, groupOf, type Group } from "./classify";
@@ -42,9 +43,9 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const unknown = new Set<string>([...opening.map((o) => o.account), ...bal.keys()].filter((c) => !groupOf(c)));
   const plRaw = new Map<string, { name: string; amount: number }>();
   // 법인세 결산분개(차 법인세비용 / 대 선납세금·미지급세금)가 든 전표: 그 전표의 선납세금 대변은 선납액에서 빼지 않는다(결산분개 전 잔액, 코덱스 검토 H03).
-  const taxVouchers = new Set(lines.filter((l) => l.date <= to && groupOf(l.account, l.accountName) === "법인세").map((l) => `${l.date}|${l.voucher}`));
+  const taxVouchers = new Set(lines.filter((l) => l.date <= to && groupOf(l.account, l.accountName) === "법인세").map((l) => voucherKey(l)));
   let prepaidBack = 0;
-  for (const l of lines) if (l.date <= to && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
+  for (const l of lines) if (l.date <= to && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(voucherKey(l))) prepaidBack += l.credit;
   // 손익 계정 금액(정상 방향)은 calc/profit.ts plRows 한 곳에서.
   for (const x of plRows(lines)) {
     if (x.date < start || x.date > to) continue;

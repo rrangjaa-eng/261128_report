@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "./reconcile";
+import { requestsVsPlan, requestsVsJournal, pastPlan, reconcileCheck, cashMoves } from "./reconcile";
 import { parsePlan } from "./cashflow";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
@@ -72,25 +72,23 @@ describe("requestsVsJournal", () => {
   });
 });
 
-describe("planVsActual (예상과 실제)", () => {
-  const r = planVsActual(plan, lines, "20261101", "20261130");
-  it("지난 계획마다 실제 전표를 찾는다(±7일, 거래처 같음, 금액 달라도 찾고 차이 표시)", () => {
-    expect(r.items).toEqual([
-      { planId: "plan:0", direction: "out", planned: 1_100, actual: 1_100, actualDate: "20261106", daysOff: 1 },
-      { planId: "plan:1", direction: "in", planned: 5_000, actual: 4_800, actualDate: "20261112", daysOff: 2 },
-      { planId: "plan:2", direction: "out", planned: 300, actual: null, actualDate: null, daysOff: null },
-    ]);
-  });
-  it("기간 순현금흐름: 계획 대 실제(분개장 현금 줄 전부)", () => {
-    expect(r.planned).toEqual({ inflow: 5_000, outflow: 1_400, net: 3_600 });
-    expect(r.actual).toEqual({ inflow: 4_800, outflow: 1_190, net: 3_610 });
-    expect(r.unplanned.map((u) => [u.date, u.direction, u.amount])).toEqual([["20261115", "out", 90]]);
+describe("남아 있는 지난 자금계획(pastPlan)", () => {
+  it("장부에서 끝났는지는 예상 출금과 같은 판정(settledPlanIds)만 읽고, 기준일 뒤 줄은 보지 않는다", () => {
+    const r = pastPlan(plan, { done: new Set(["plan:0"]), judged: new Set(["plan:0", "plan:1"]) }, "20261130");
+    expect(r.items.map((p) => p.id)).toEqual(["plan:0", "plan:1", "plan:2"]);
+    expect(r.open.map((p) => p.id)).toEqual(["plan:1"]);
+    expect(r.unknown.map((p) => p.id)).toEqual(["plan:2"]);   // 원전표나 초기이월이 없어 판정할 수 없는 줄은 「못 찾음」이 아니다
   });
   it("점검 8: 대조 안 된 건이 있으면 fail, 건수를 적음", () => {
-    const c = reconcileCheck(requestsVsPlan(payments, plan, lines), requestsVsJournal(payments, lines, "20261130"), r);
+    const c = reconcileCheck(requestsVsPlan(payments, plan, lines), requestsVsJournal(payments, lines, "20261130"), pastPlan(plan, { done: new Set(["plan:0", "plan:1"]), judged: new Set(["plan:0", "plan:1", "plan:2"]) }, "20261130"));
     expect(c.status).toBe("fail");
     expect(c.detail).toMatch(/자금계획에 없는 지급 요청 1건/);
-    expect(c.detail).toMatch(/실제 출금을 못 찾은 계획 1건/);
+    expect(c.detail).toMatch(/실제 입출금을 못 찾은 계획 1건/);
+  });
+  it("점검 8: 판정할 수 없는 지난 계획만 남았으면 어긋남이 아니라 「판단 못 함」", () => {
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, { items: plan.slice(0, 1), open: [], unknown: plan.slice(0, 1) });
+    expect(c.status).toBe("unknown");
+    expect(c.detail).toMatch(/끝났는지 판정할 수 없는 계획 1건/);
   });
 });
 
@@ -102,33 +100,25 @@ describe("맞추기 규칙 점검(2026-12-02)", () => {
     expect(requestsVsJournal([{ ...q, 등록일: "2026-10-01 09:00:00" }], ls, "20261130").paid).toEqual([{ payId: "pay:n7", date: "20261006", voucher: "1" }]);
     expect(requestsVsJournal([q], ls, "20261130").paid).toHaveLength(1);   // 등록일을 모르면 예전처럼
   });
-  it("계획 대비 실제: 지난 계획 줄이 남아 있는 날부터만 「계획에 없던 입출금」을 센다", () => {
-    const r = planVsActual(plan.filter((p) => p.date >= "20261120"), lines, "20261101", "20261130");
-    expect(r.coveredFrom).toBe("20261120");
-    expect(r.unplanned).toEqual([]);                       // 11/15 출금은 견줄 계획이 없던 기간
-    expect(r.actual).toEqual({ inflow: 0, outflow: 0, net: 0 });
-  });
   it("지난 계획 줄이 하나도 없으면 견주지 않고 그렇게 적는다", () => {
-    const r = planVsActual(plan.filter((p) => p.date > "20261130"), lines, "20261101", "20261130");
-    expect(r).toMatchObject({ coveredFrom: null, unplanned: [], items: [] });
+    const r = pastPlan(plan.filter((p) => p.date > "20261130"), { done: new Set(), judged: new Set() }, "20261130");
+    expect(r).toEqual({ items: [], open: [], unknown: [] });
     const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, r);
     expect(c.status).toBe("ok");
     expect(c.detail).toMatch(/입출금이 완료된 행을 목록에/);
-  });
-  it("이미 끝난 입출금은 「계획에 없던 것」으로 알리지 않는다(자금계획은 끝난 줄을 지움)", () => {
-    const r = planVsActual(plan, lines, "20261101", "20261130");
-    expect(r.unplanned).toHaveLength(1);
-    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, { ...r, items: [] });
-    expect(c.status).toBe("ok");
     expect(c.detail).not.toMatch(/계획에 없던/);
   });
 });
 
 describe("reconcile 리뷰 반영", () => {
   it("회사 계좌끼리 옮긴 돈은 입출금으로 세지 않는다", () => {
-    const r = planVsActual([], [L("20261115", "9", "10300", 5_000, 0), L("20261115", "9", "10301", 0, 5_000)], "20261101", "20261130");
-    expect(r.actual).toEqual({ inflow: 0, outflow: 0, net: 0 });
-    expect(r.unplanned).toEqual([]);
+    expect(cashMoves([L("20261115", "9", "10300", 5_000, 0), L("20261115", "9", "10301", 0, 5_000)], "20261101", "20261130")).toEqual([]);
+  });
+  it("정기예금에 넣은 금액은 출금이 아니다: 함께 낸 금액만, 정기예금 은행은 상대 거래처가 아니다", () => {
+    const dep = [L("20261115", "9", "10300", 0, 5_000), L("20261115", "9", "10500", 5_000, 0)];
+    expect(cashMoves(dep, "20261101", "20261130")).toEqual([]);
+    const both = [L("20261115", "9", "10300", 0, 5_300), { ...L("20261115", "9", "10500", 5_000, 0), tradeCode: "B9" }, { ...L("20261115", "9", "25300", 300, 0), tradeCode: "V1" }];
+    expect(cashMoves(both, "20261101", "20261130")).toMatchObject([{ direction: "out", amount: 300, trades: ["V1"] }]);
   });
 });
 
@@ -199,22 +189,12 @@ describe("후보 여럿 — 겹침 처리", () => {
   });
   it("점검 8 요약에 출금 전표 후보 여럿도 적는다", () => {
     const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [], ambiguous: ["pay:n1"] },
-      { items: [], planned: { inflow: 0, outflow: 0, net: 0 }, actual: { inflow: 0, outflow: 0, net: 0 }, unplanned: [], coveredFrom: "20261101" });
+      { items: [], open: [], unknown: [] });
     expect(c.detail).toMatch(/출금 전표 후보가 여럿인 요청 1건/);
   });
 });
 
 describe("거래처는 코드로 맞춤(이름은 코드를 찾는 데만)", () => {
-  it("자금계획 ↔ 실제 입출금: 이름이 달라도 cd_trade 가 같으면 같은 거래처", () => {
-    const p = parsePlan([{ date: "20261105", yn_inout: "지급", nm_trade: "가 상사", cd_trade: "X1", mn_fplan: "100" }]).items;
-    const r = planVsActual(p, [L("20261106", "1", "25300", 100, 0, "다른 이름", "X1"), L("20261106", "1", "10300", 0, 100)], "20261101", "20261130");
-    expect(r.items[0]!.actual).toBe(100);
-  });
-  it("자금계획 ↔ 실제 입출금: 이름이 같아도 코드가 다르면 다른 거래처", () => {
-    const p = parsePlan([{ date: "20261105", yn_inout: "지급", nm_trade: "가", cd_trade: "X1", mn_fplan: "100" }]).items;
-    const r = planVsActual(p, [L("20261106", "1", "25300", 100, 0, "가", "X2"), L("20261106", "1", "10300", 0, 100)], "20261101", "20261130");
-    expect(r.items[0]!.actual).toBeNull();
-  });
   it("지급 요청: 파트너 이름 → 장부의 코드 → 자금계획 cd_trade 로 맞춤", () => {
     const p = parsePlan([{ date: "20261105", yn_inout: "지급", nm_trade: "가 상사", cd_trade: "X1", mn_fplan: "100" }]).items;
     const r = requestsVsPlan([{ 번호: "1", 파트너: "(주)가", 금액: "100" }], p, [L("20261001", "9", "25300", 0, 1, "가", "X1")]);

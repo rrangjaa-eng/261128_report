@@ -80,6 +80,10 @@ export interface PlanItem extends CashEvent {
   ref?: string | null;
 }
 
+/** 자금계획에 이미 잡힌 지급: 그 달(YYYYMM), 그 거래처코드(앞 0 뗀 것)들의 지급 줄. 매달 되풀이되는 예상(차입금 분할 상환·고정 지출)을 겹쳐 넣지 않게 하는 판정 한 곳. */
+export const plannedPays = (plan: readonly PlanItem[], month: string, trades: readonly string[]): PlanItem[] =>
+  plan.filter((p) => p.direction === "out" && monthOf(p.date) === month && trades.includes(tradeKey(p.tradeCode)));
+
 /** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" + 그 줄 거래처코드 → "0000000101-2026100603"(keys.ts planRefOf). */
 export const planRef = (remark: string, cdTrade: unknown): string | null => planRefOf(remark, cdTrade);
 

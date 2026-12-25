@@ -400,7 +400,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${toIso(cash.from)} ~ ${toIso(cash.to)}`,
     collectDays,
-    loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.asOf, st.year),   // 잔액은 센 마지막 날, 만기 지남은 오늘 기준
+    loans: loansAt(loanBooks({ lines, prevLines: prev.lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.asOf, st.year),   // 잔액은 센 마지막 날, 만기 지남은 오늘 기준
     conc: conc ? { n: conc.n, top1: 100 * conc.top1, top3: 100 * conc.top3 } : null,
     staff: staffMonth ? { n: staffPay.count(staffMonth), month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),

@@ -43,10 +43,13 @@ export interface Book { lines: JournalLine[]; openingRows: RawRow[] | null; prev
 /** 장부를 자금계획보다 나중에 받았으면 자금계획을 받은 날(그 뒤 장부는 자금계획이 모름), 아니면 null. */
 const planBehind = (b: Book): string | null => (b.bookDay && b.planDay && b.planDay < b.bookDay ? b.planDay : null);
 
-export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<string> {
+export const settledPlanIds = (plan: PlanItem[], book: Book, asOf: string): Set<string> => planSettlement(plan, book, asOf).done;
+/** done = 끝난 줄, judged = 판정할 수 있었던 줄. judged 에 없는 줄은 「안 끝남」이 아니라 「모름」이다. */
+export interface PlanSettlement { done: Set<string>; judged: Set<string> }
+export function planSettlement(plan: PlanItem[], book: Book, asOf: string): PlanSettlement {
   const { lines, openingRows, prevLines } = book;
-  const done = new Set<string>();
-  if (!openingRows) return done;
+  const done = new Set<string>(), judged = new Set<string>();
+  if (!openingRows) return { done, judged };
   const pay = payables(lines, openingRows, asOf);
   const bal = {
     out: new Map(pay.trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
@@ -100,8 +103,10 @@ export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<
         if (run.reduce((s, p) => s + p.amount, 0) === v) { for (const p of run) done.add(p.id); break search; }
       }
     }
+    for (const p of ps) if (done.has(p.id)) judged.add(p.id);
     let left = bal[dir].get(t) ?? 0;
     if (left < 0 && pay.unknownOpening) continue;   // 초기이월 중 거래처를 모르는 몫이 있어 이 거래처 잔액을 모른다(미지급만 음수가 나온다)
+    for (const p of ps) judged.add(p.id);
     for (const p of byDate.reverse()) {
       if (done.has(p.id)) continue;
       if (left + 1e-6 >= p.amount) { left -= p.amount; continue; }
@@ -110,7 +115,7 @@ export function settledPlanIds(plan: PlanItem[], book: Book, asOf: string): Set<
       done.add(p.id);
     }
   }
-  return done;
+  return { done, judged };
 }
 
 /**

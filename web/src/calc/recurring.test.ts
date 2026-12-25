@@ -288,3 +288,17 @@ describe("cardUses: 위하고 카드 목록 줄 읽기 한 곳(예상 카드 대
     ]);
   });
 });
+
+describe("정기예금 가입은 출금이 아니다", () => {
+  it("정기예금과 함께 적은 전표에서는 실제로 낸 금액만 매달 지출로 센다", () => {
+    const withDep = lines.map((l) => l.voucher === "r" && l.account === "10300" ? { ...l, credit: 1_500_000 } : l)
+      .concat(["07", "08", "09", "10"].map((m) => L(`2026${m}05`, "r", "10500", 1_000_000, 0, "B9", "가은행")));
+    expect(recurringOutflows(withDep, [], "20261110", "20270430").items.find((i) => i.key === "sga:819:R1")).toMatchObject({ average: 500_000 });
+    expect(recurringOutflows(withDep, [], "20261110", "20270430").items).toEqual(recurringOutflows(lines, [], "20261110", "20270430").items);
+  });
+  it("해지한 정기예금으로 낸 금액도 지출이다(통장은 늘었어도)", () => {
+    const fromDep = lines.map((l) => l.voucher === "r" && l.account === "10300" ? { ...l, credit: 0, debit: 700_000 } : l)
+      .concat(["07", "08", "09", "10"].map((m) => L(`2026${m}05`, "r", "10500", 0, 1_200_000, "B9", "가은행")));
+    expect(recurringOutflows(fromDep, [], "20261110", "20270430").items.find((i) => i.key === "sga:819:R1")).toMatchObject({ average: 500_000 });
+  });
+});
