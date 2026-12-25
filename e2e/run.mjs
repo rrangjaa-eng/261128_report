@@ -192,6 +192,7 @@ async function withExtension(vp) {
   await checkActs(page, log, vp);
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
+  await gapTarget(page, log, vp);
   await manualOut(page, log, vp);
   await plTarget(page, log, vp);
   await transferAccount(page, log, vp);
@@ -306,7 +307,7 @@ async function printAllRows(page, log, vp) {
     let paged = 0;
     // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
     // 표는 쪽 넘김 줄을 감싼 칸의 id 로 찾는다(현황 목록은 인쇄 크기에 맞춰 다시 그려지므로 줄·쪽 넘김 줄을 표시해 둘 수 없음).
-    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub")) : [])`;
+    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
       // 앞 화면에서 붙인 표시를 먼저 지운다(남아 있으면 다른 화면의 표를 센다).
@@ -348,12 +349,12 @@ async function tailFollow(page, log, vp) {
       }, 0));
       await page.waitForTimeout(300);
       const r = await page.evaluate(() => {
-        const TAIL = "tr.ev-row, tr.ft-sub, tr.pay-form-row";
+        const TAIL = "tr.ev-row, tr.ft-sub, tr.xr, tr.pay-form-row";
         const shown = (e) => getComputedStyle(e).display !== "none";
         const out = { odd: [], bad: [], n: 0 };
         document.querySelectorAll(".ft tbody > tr").forEach((tr) => { if (tr.parentElement.closest("tr")) return;   // 딸린 줄 안에 든 표의 줄
-          if (!tr.matches("[data-ft-row]") && !tr.matches(TAIL)) out.odd.push(tr.outerHTML.slice(0, 80)); });
-        document.querySelectorAll("tr.ev-row, tr.ft-sub, tr.pay-form-row").forEach((t) => {
+          if (!tr.matches("[data-ft-row], .ft-gh") && !tr.matches(TAIL)) out.odd.push(tr.outerHTML.slice(0, 80)); });
+        document.querySelectorAll(TAIL).forEach((t) => {
           let head = t.previousElementSibling;
           while (head && head.matches(TAIL)) head = head.previousElementSibling;
           if (!head) return;
@@ -387,7 +388,7 @@ async function pagerFill(page, log, vp) {
         return { text: pn && !pn.hidden ? pn.textContent : null, over: sc ? sc.scrollHeight - sc.clientHeight : 0, gap: sc ? Math.round(sc.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom) : 0, tall, below, last };
       }));
       for (const x of ps) {
-        if (x.text != null && !/^\d+ \/ \d+쪽 · [\d,]+–[\d,]+ \/ [\d,]+건$/.test(x.text)) problems.push(`${h} 쪽 글이 다른 꼴: ${x.text}`);
+        if (x.text != null && !/^\d+ \/ \d+쪽( · [\d,]+–[\d,]+ \/ [\d,]+건)?$/.test(x.text)) problems.push(`${h} 쪽 글이 다른 꼴: ${x.text}`);
         if (x.over > 2) problems.push(`${h} 쪽을 나눴는데 칸이 ${x.over}px 넘침`);
         if (!x.below && !x.last && x.tall && x.gap > x.tall + 24) problems.push(`${h} 쪽 아래가 ${x.gap}px 빔(줄 하나 ${Math.round(x.tall)}px)`);
       }
@@ -395,7 +396,9 @@ async function pagerFill(page, log, vp) {
     // 둘째 쪽에서 고른 줄은 정렬을 바꿔도 보이고, 합계 줄은 쪽마다 칸 안에 보인다(2026-12-17 사용자 결정 「고른 줄 유지·합계 늘 보임」).
     // 가짜 자료에서 둘째 쪽이 있는 첫 표(줄 높이가 바뀌면 쪽 수도 바뀌므로 화면을 하나로 정하지 않는다).
     let box = null, at = "";
-    for (const h of ["#money/req", "#results/proj", "#results/cost", "#money/in"]) {
+    // 가짜 자료가 한 쪽에 다 들어가면 낮은 화면(560px)에서 다시 찾는다.
+    for (const [h, tall] of [vp.height, 560].flatMap((y) => ["#money/req", "#results/proj", "#results/cost", "#money/in"].map((x) => [x, y]))) {
+      await page.setViewportSize({ width: vp.width, height: tall });
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
       const b = page.locator(".page:visible .ft:visible").filter({ has: page.locator('.ft-pager:not([hidden]) [data-ftp="1"]:not([disabled])') }).filter({ has: page.locator('.ft-chip[aria-pressed="true"]') }).first();
       // 거르기를 누르면 둘째 쪽 단추 조건이 바뀔 수 있으므로 찾은 표를 표시로 못 박아 다시 찾는다.
@@ -403,7 +406,7 @@ async function pagerFill(page, log, vp) {
     }
     if (!box) { problems.push("둘째 쪽이 있는 표가 없음(가짜 자료)"); return; }
     await box.locator('[data-ftp="1"]').click(); await page.waitForTimeout(200);
-    const key = await box.evaluate((b) => { const r = [...b.querySelectorAll(":scope > .ft-scroll > table > tbody > tr")].find((x) => x.offsetParent && !x.classList.contains("ft-off"));
+    const key = await box.evaluate((b) => { const r = [...b.querySelectorAll(":scope > .ft-scroll > table > tbody > tr:not(.ft-gh)")].find((x) => x.offsetParent && !x.classList.contains("ft-off"));
       if (!r) return null; r.classList.add("is-sel"); r.dataset.e2eSel = "1"; return true; });
     if (!key) { problems.push(`${at} 둘째 쪽에 줄이 없음`); return; }
     // 지금 고른 거르기 단추를 다시 누르면(줄 순서 그대로) 고른 줄이 든 둘째 쪽에 머문다. 정렬을 바꿔도 그 줄이 보인다.
@@ -417,6 +420,7 @@ async function pagerFill(page, log, vp) {
     if (st.foot === false) problems.push(`${at} 합계 줄이 칸 안에 안 보임`);
     // 정렬은 저장되므로 처음 순서로 되돌려 둔다(누를 때마다 처음 방향 → 반대 → 처음 순서).
     for (let i = 0; i < 2; i++) { await box.locator(".ft-sort").first().click(); await page.waitForTimeout(150); }
+    await page.setViewportSize({ width: vp.width, height: vp.height });
   });
 }
 
@@ -425,14 +429,14 @@ async function projYear(page, log, vp) {
   await step(`손익·프로젝트 · ${vp.name} · 작년 프로젝트`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#results/proj"; }); await page.waitForTimeout(300);
     await page.screenshot({ path: `${OUT}proj_cur_${vp.name}.png` });
-    const btn = page.locator('#page-results button[data-pyear="prev"]');
+    const btn = page.locator('#page-results #r-o-proj button[data-span="p"]');
     if (!(await btn.count())) { problems.push("프로젝트 표에 작년 고르는 단추가 없음"); return; }
     await btn.click(); await page.waitForTimeout(200);
     const st = await page.evaluate(() => {
-      const prev = document.querySelector('#page-results [data-pyear-pane="prev"]'), cur = document.querySelector('#page-results [data-pyear-pane="cur"]');
+      const prev = document.querySelector('#r-o-proj > [data-span-pane="p"]'), cur = document.querySelector('#r-o-proj > [data-span-pane="all"]');
       // 표는 쪽으로 나뉘므로(2026-12-02) 줄은 표 안에 있는지, 첫 쪽에 보이는 줄이 있는지 본다.
-      const all = prev ? [...prev.querySelectorAll("tbody tr.row-click")] : [];
-      const rows = all.map((r) => r.querySelector(".c-code")?.textContent);
+      const all = prev ? [...prev.querySelectorAll("tbody tr[data-ft-row]")] : [];
+      const rows = all.map((r) => r.dataset.code);
       return { prevShown: !!prev && visible(prev), curHidden: !cur || !visible(cur), rows, shown: all.filter((r) => visible(r)).length };
     });
     if (!st.prevShown) problems.push("작년을 골라도 작년 표가 안 보임");
@@ -440,7 +444,26 @@ async function projYear(page, log, vp) {
     for (const c of ["071", "084", "092", "P01"]) if (!st.rows.includes(c)) problems.push(`작년 표에 ${c} 없음`);
     if (!st.shown) problems.push("작년 표 첫 쪽에 보이는 줄이 없음");
     await page.screenshot({ path: `${OUT}proj_prev_${vp.name}.png` });
-    await page.locator('#page-results button[data-pyear="cur"]').click();
+    await page.locator('#page-results #r-o-proj button[data-span="all"]').click();
+  });
+}
+
+/** 다른 화면에서 #own/gap-<번호> 로 오면 그 줄이 펴진 채 화면 안에 보인다(숨은 화면에서 먼저 찾아 PC 는 다른 쪽, 휴대폰은 화면 밖이던 것, 2026-12-26). */
+async function gapTarget(page, log, vp) {
+  await step(`프로젝트 · ${vp.name} · 다른 화면에서 차이 줄 찾아가기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#results/proj"; }); await page.waitForTimeout(300);
+    const id = await page.evaluate(() => [...document.querySelectorAll('[data-ft="gap"] tr[data-ft-row][id^="r-"]')].at(-1)?.id.slice(2) ?? null);
+    if (!id) { problems.push("차이 줄이 없어 시험하지 못함"); return; }
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
+    await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
+    const got = await page.evaluate((r) => { const e = document.getElementById(`r-${r}`), b = e?.getBoundingClientRect(); return { shown: !!e?.offsetParent, open: !!e?.nextElementSibling?.getClientRects().length, inView: !!b && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight, top: Math.round(b?.top ?? -1) }; }, id);
+    if (!got.shown || !got.open || !got.inView) problems.push(`찾아간 줄 ${id} 이 화면에 안 보임(${JSON.stringify(got)})`);
+    // 거르거나 찾아 둔 채(그 묶음의 머리 줄도 없음) 링크로 와도 거르기를 풀고 그 묶음을 편다.
+    await page.evaluate(() => { location.hash = "#results/proj"; }); await page.waitForTimeout(300);
+    await page.locator('[data-ft="gap"] tr.ft-gh[data-gh] button[aria-expanded="true"]').first().click();   // 묶음을 접고
+    await page.locator('[data-ft="gap"] .ft-q').fill("없는 말"); await page.waitForTimeout(200);   // 맞는 줄이 없게 찾는다
+    await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
+    if (!await page.evaluate((r) => !!document.getElementById(`r-${r}`)?.offsetParent, id)) problems.push(`찾기를 걸어 둔 채 찾아간 줄 ${id} 이 접힌 묶음에 숨음`);
   });
 }
 
@@ -727,12 +750,12 @@ async function navChecks(page, log, vp) {
   // 할 일 링크는 지난번 본 탭이 아니라 그 숫자가 있는 곳으로(2026-12-17 코덱스 제안서 지적).
   await step(`이동 · ${vp.name} · 할 일 「차이 표 전부」는 지난번 본 탭과 상관없이 그 자리로`, page, log, async (problems) => {
     await go("#closing/credit"); await go("#results/proj");
-    await page.locator('#page-results button[data-pyear="prev"]').click().catch(() => {});
+    await page.locator('#page-results #r-o-proj button[data-span="p"]').click().catch(() => {});
     await go("#today/todo");
     await page.locator('#today-list a:text-is("차이 표 전부")').click(); await page.waitForTimeout(500);
-    const g = await page.evaluate(() => { const b = document.querySelector('#page-results .stabs button[data-stab="차이 사유"][aria-pressed="true"]'), c = document.querySelector('#page-results [data-pyear-pane="cur"]'); return { hash: location.hash, shown: !!b && visible(b) && !!c && visible(c) }; });
+    const g = await page.evaluate(() => { const b = document.querySelector('#r-o-proj button[data-span="d"][aria-pressed="true"]'), c = document.querySelector("#r-gap-rows"); return { hash: location.hash, shown: !!b && visible(b) && !!c && visible(c) }; });
     if (!g.shown) problems.push(`「차이 표 전부」를 누르자 프로젝트별 차이 사유가 안 보임(${g.hash}, 작년 표를 보던 중)`);
-    await page.locator('#page-results button[data-pyear="cur"]').click().catch(() => {});
+    await page.locator('#page-results #r-o-proj button[data-span="d"]').click().catch(() => {});
   });
   // 공용 규칙(2026-12-17): 「마지막 본 탭 기억」은 왼쪽 메뉴·숫자 키로 메뉴를 고를 때만. 쪽 안 링크는 적힌 주소 그대로 연다.
   await step(`이동 · ${vp.name} · 쪽 안 링크는 마지막 본 탭을 되살리지 않고, 메뉴는 되살림`, page, log, async (problems) => {

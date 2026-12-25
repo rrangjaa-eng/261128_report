@@ -15,7 +15,11 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
   Array.from(row.cells).forEach((td, i) => {
     if (td.querySelector(".ev-btn, button") && !td.textContent?.replace(/전표 \d+줄|세목 \d+/g, "").trim()) return;
     const head = td.dataset.l ?? heads[i] ?? "";
-    const html = td.innerHTML.trim();
+    // 펼치는 표의 이름 칸(sheet.ts caret·sub)은 단추를 벗기고 작은 글자를 서랍의 둘째 줄(.sub)로 옮긴다: 서랍 안에서 눌러도 아무 일이 없는 단추가 되고, 제목에 번호가 붙어 나오므로.
+    const cell = td.cloneNode(true) as HTMLElement;
+    cell.querySelectorAll("button.cs-b").forEach((b) => b.replaceWith(...Array.from(b.childNodes)));
+    cell.querySelectorAll("small").forEach((x) => { const s = document.createElement("span"); s.className = "sub"; s.append(...Array.from(x.childNodes)); x.replaceWith(s); });
+    const html = cell.innerHTML.trim();
     if (!html || !td.textContent?.trim()) return;
     out.push({ head, html });
   });
@@ -30,20 +34,19 @@ export function rowBody(o: { pairs: { head: string; html: string }[]; how?: stri
   return `${dl}${why}${o.how ? `<details class="proof-howd"><summary>계산 방법</summary><p class="proof-how">${esc(o.how)}</p></details>` : ""}`;
 }
 
-/** 프로젝트 줄(proj-·gap-)이면 그 프로젝트의 차이 까닭 줄(#r-gap-…)을 찾는다. 번호(첫 칸)로도 찾는다. */
-function gapRowOf(ref: string | null, row: HTMLTableRowElement): HTMLTableRowElement | null {
-  if (!ref) return null;
+/** 프로젝트 줄(proj-·gap-)이면 그 프로젝트의 차이 까닭 줄(#r-gap-…)을 찾는다. 링크가 번호로 오기도 해 번호(data-code)로도 찾는다. */
+function gapRowOf(ref: string, row: HTMLTableRowElement): HTMLTableRowElement | null {
   if (ref.startsWith("gap-")) return row;
-  if (!ref.startsWith("proj-")) return null;
   const code = ref.slice(5);
-  const byId = document.getElementById(`r-gap-${code}`);
-  if (byId instanceof HTMLTableRowElement) return byId;
-  return Array.from(document.querySelectorAll<HTMLTableRowElement>('tr[id^="r-gap-"]')).find((r) => r.querySelector(".c-code")?.textContent?.trim() === code) ?? null;
+  return document.querySelector<HTMLTableRowElement>(`tr#r-gap-${CSS.escape(code)}, tr[id^="r-gap-"][data-code="${CSS.escape(code)}"]`);
 }
 
 /** 서랍으로 열지 않고 그 화면으로 가는 항목. */
 // 값을 넣는 곳(최소 보유현금·팀 목표)과 목록 전체는 그 화면으로 간다. 점검 한 줄(chk-)은 서랍에 연다(사용자 2026-12-02 「오른쪽으로 창이 뜨는 거 맞아?」).
 const NAV_ONLY = /^(o-check$|mincash$|team-goal$|o-advice$)/;
+
+/** 서랍의 앞·다음으로 넘기는 줄: 눌러 서랍을 여는 줄과, 링크로 서랍에 여는 프로젝트 줄. */
+const STEP_ROW = ":is(tr.row-click, tr[data-ft-row][data-x])";
 
 let openHtml: ((title: string, html: string, tabs?: SecDef[]) => HTMLElement) | null = null;
 let closeHtml: (() => void) | null = null;
@@ -65,7 +68,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof"));
     mark?.classList.add("is-proof");
     show(true);
-    cur = mark instanceof HTMLTableRowElement && mark.matches("tr.row-click") ? mark : null;
+    cur = mark instanceof HTMLTableRowElement && mark.matches(STEP_ROW) ? mark : null;
     const ps = cur ? peers(cur) : [], i = cur ? ps.indexOf(cur) : -1;
     nav.hidden = i < 0 || ps.length < 2;
     if (!nav.hidden) {
@@ -82,7 +85,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   nav.innerHTML = `<button type="button" class="btn sm" data-step="-1" aria-label="이전 행">‹ 앞</button><span class="proof-pos meta"></span><button type="button" class="btn sm" data-step="1" aria-label="다음 행">다음 ›</button>`;
   closeBtn.before(nav);
   let cur: HTMLTableRowElement | null = null, stepping = false;
-  const peers = (row: HTMLTableRowElement) => Array.from(row.parentElement?.querySelectorAll<HTMLTableRowElement>(":scope > tr.row-click") ?? []).filter((r) => !isRowOff(r) && !r.hidden && r.offsetParent !== null);
+  const peers = (row: HTMLTableRowElement) => Array.from(row.parentElement?.querySelectorAll<HTMLTableRowElement>(`:scope > ${STEP_ROW}`) ?? []).filter((r) => !isRowOff(r) && !r.hidden && r.offsetParent !== null);
   const step = (d: number) => {
     if (!cur || nav.hidden) return;
     const ps = peers(cur), n = ps[ps.indexOf(cur) + d];
@@ -119,8 +122,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     const proj = !!ref && /^(proj|gap)-/.test(ref);
     const gr = proj ? gapRowOf(ref, row) : null;
     // 건별 추정 원인(사용자 2026-12-08)을 먼저, 그 아래 인트라넷 이익 → 장부 이익 다리표.
-    const sub = gr?.nextElementSibling;
-    const why = [sub?.querySelector(":scope > td > ol.gap-clues")?.outerHTML, sub?.querySelector(":scope > td > details.clue-more")?.outerHTML, sub?.querySelector("table.gap-bridge")?.outerHTML].filter(Boolean).join("") || undefined;
+    const why = gr?.nextElementSibling?.querySelector(".gap-why")?.innerHTML;
     const body = rowBody({ pairs, how, foldHow: proj, why, whyHref: gr && gr !== row ? `#own/${gr.id.slice(2)}` : undefined });
     return reveal(name || h || "근거", `${body}
 ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);

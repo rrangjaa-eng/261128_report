@@ -1,5 +1,4 @@
 import { failed, refuseInput } from "../failNote";
-import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
 import { guardedStore, updateStored, type Backend, type Captures } from "../localstore";
@@ -8,6 +7,7 @@ import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { renderCash } from "./cashSheet";
 import { renderPl, type PlClosing } from "./plSheet";
+import { renderProj } from "./projSheet";
 import type { Soon } from "../closing/taxes";
 import { mountSheet, revealInSheet } from "./sheet";
 import { buildOwn, type OwnData } from "./fromCalc";
@@ -21,7 +21,7 @@ import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
-import { pageTable, pageReveal, secTabs, stabReveal } from "../secTabs";
+import { pageTable, pageReveal, stabReveal } from "../secTabs";
 import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
@@ -58,17 +58,14 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   const el = root.querySelector<HTMLElement>(`#r-${CSS.escape(r)}`);
   if (!el) return null;
   // 찾기·거르기로 숨은 줄이면 그 표의 거르기를 풀어 보이게 한다.
-  reveal(el);
-  // 프로젝트 표를 다른 해로 보고 있었으면 그 줄이 든 해로 바꾼다(현황 「전부 보기」·차이 줄 링크, 2026-12-17).
-  const yp = el.closest<HTMLElement>("[data-pyear-pane]");
-  if (yp?.hidden) root.querySelector<HTMLButtonElement>(`button[data-pyear="${yp.dataset.pyearPane}"]`)?.click();
   const part = el.closest<HTMLElement>(".opart")?.dataset.opart ?? null;
   if (part) showPart(root, part);
+  revealInSheet(el);
+  reveal(el);   // 부분과 기간이 보인 뒤에(표의 쪽은 보이는 높이로 맞춘다)
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
   // 점검 줄이면 바로 아래 「건별로 보기」도 펼친다(제안 1)
   if (el.matches("tr.check")) el.nextElementSibling?.querySelectorAll("details").forEach((d) => { d.open = true; });
   stabReveal(el);
-  revealInSheet(el);
   pageReveal(el);
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
@@ -135,7 +132,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   const goalYear = () => data?.model.asOf.slice(0, 4) ?? today().slice(0, 4);
   const goalsNow = () => goals[goalYear()] ?? {};
   let loaded = false;
-  const st: ViewState = { added: new Set(), projYear: keepGet<"cur" | "prev">("projYear") };
+  const st: ViewState = { added: new Set() };
   let part: OwnPart = "todo";
   // 자금 가정(이 화면에서만 보는 계산): 저장하지 않는다. 다시 그려도 넣은 가정과 펼침은 그대로 둔다.
   let whatIf: WhatIf = NO_WHATIF;
@@ -154,13 +151,17 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   const cash = mountSheet(el, "r-o-cash", "cashSpan", cashNow);
   // 손익 화면(plSheet.ts): 월간 보고와 같은 모델로. 월간 모델은 이 부분을 볼 때만 만든다(안 볼 때는 이 칸의 모델로 자리만 두고, 열 때 다시 그린다).
   const pl = mountSheet(el, "r-o-sales", "plSpan", () => renderPl((part === "pl" ? hooks.monthModel?.()?.m : null) ?? data!.model, data!.model, hooks.closing?.() ?? null, hooks.taxSoon?.() ?? null));
-  /** 주소의 항목으로 간다. 손익이 처음 열리는 것이면 월간 모델로 다시 그린 뒤 그 줄로. */
+  // 프로젝트 화면(projSheet.ts): 이익이 다른 곳은 월간 보고와 같은 모델로. 손익처럼 이 부분을 볼 때만.
+  const proj = mountSheet(el, "r-o-proj", "projSpan", () => renderProj((part === "proj" ? hooks.monthModel?.()?.m : null) ?? data!.model, data!.model));
+  /** 월간 모델로 그리는 부분을 볼 때 그 표만 다시. */
+  const redrawMonth = () => { if (part === "pl") pl.redraw(); if (part === "proj") { proj.redraw(); ft.applyAll(); } };
+  /** 주소의 항목으로 간다. 손익·프로젝트가 처음 열리는 것이면 월간 모델로 다시 그린 뒤 그 줄로. */
   function goRef(r: string) {
     const was = part;
     let p = focusRef(el, r, ft.reveal);
     if (p) part = p as OwnPart;
-    if (part === "pl" && was !== "pl") { pl.redraw(); p = focusRef(el, r, ft.reveal); }
-    if (p) { cash.keep(); pl.keep(); }
+    if (part !== was && (part === "pl" || part === "proj")) { redrawMonth(); p = focusRef(el, r, ft.reveal); }
+    if (p) { cash.keep(); pl.keep(); proj.keep(); }
   }
 
   function draw(keepScroll = false) {
@@ -168,21 +169,16 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`;
       return;
     }
-    const y = scrollY, backs = [cash.hold(), pl.hold()];
-    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh());
+    const y = scrollY, backs = [cash.hold(), pl.hold(), proj.hold()];
+    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh());
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
     const tm = document.getElementById("today-meta");
     tm?.querySelector(".own-missing-b")?.remove();
     if (data.missing.length) tm?.insertAdjacentHTML("beforeend", ` <button type="button" class="lnk own-missing-b" data-proof="missing">계산에 빠진 것 ${cnt(data.missing.length)}가지</button>`);
     ft.applyAll();
-    // 긴 칸은 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
-    secTabs(el.querySelector<HTMLElement>('#r-o-proj [data-pyear-pane="cur"]'), "own-proj", [
-      { title: "프로젝트 표", start: "*" }, { title: "이익 차이", start: "#r-gap" }, { title: "원인 종류", start: "#r-gap-clues" }, { title: "차이 사유", start: "#r-gap-rows" },
-      { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
     // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
-    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-in > table").forEach((t) => pageTable(t));
-    pageTable(el.querySelector<HTMLTableElement>("#r-gap-kinds table"), 12);   // 원인 종류 24줄: 쪽으로
+    el.querySelectorAll<HTMLTableElement>("#r-o-in > table").forEach((t) => pageTable(t));
     backs.forEach((back) => back());
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
@@ -219,15 +215,6 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   wideChk.addEventListener?.("change", syncCheck);
   // 거르기·찾기 칸을 바꿨을 때만 오른쪽 칸을 다시 그린다. 오른쪽 칸 안의 체크(고르기·모두 고르기)까지 다시 그리면 체크가 풀린다(2026-12-02 사용자 제보).
   el.addEventListener("input", (e) => { if (chkRedrawOn(e.target as Element)) setTimeout(syncCheck, 0); });
-  // 프로젝트 표 연도(올해·작년): 다시 그리지 않고 두 표 중 하나만 보인다. 고른 해는 st 에 두어 다시 그려도 그대로.
-  el.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-pyear]");
-    if (!b) return;
-    st.projYear = b.dataset.pyear === "prev" ? "prev" : "cur"; keepSet("projYear", st.projYear);
-    el.querySelectorAll<HTMLButtonElement>("button[data-pyear]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.pyear === st.projYear)));
-    el.querySelectorAll<HTMLElement>("[data-pyear-pane]").forEach((x) => { x.hidden = x.dataset.pyearPane !== st.projYear; });
-    ft.applyAll();
-  });
   el.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, tr = t.closest<HTMLElement>(".chk-md tr.check");
     if (t.closest(".chk-md .ft-chips, .chk-md th")) { setTimeout(syncCheck, 0); return; }
@@ -473,7 +460,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "whatif") { e.preventDefault(); return; }
     if (f?.id === "own-targets") {
       e.preventDefault();
-      const y = f.dataset.year || goalYear(), next: Record<string, number> = {};   // 칸 제목에 보인 해(views.ts teamGoalForm)
+      const y = f.dataset.year || goalYear(), next: Record<string, number> = {};   // 칸 제목에 보인 해(projSheet.ts teamGoalForm)
       let badRate = false, badAmt = false;
       f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => {
         // 수익률(%)은 소수점까지, 0 이상 100 미만(calc/targets.ts 한 곳). 범위 밖이면 저장하지 않고 알린다. 매출 목표(원)는 숫자만, 0보다 클 때.
@@ -534,7 +521,6 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     rebuild();
     onChange("settings");
   });
-  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { goRef(r); syncCheck(); } });
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
@@ -550,10 +536,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     answerInvoice(code: string, answer: "more" | "done", sig: string) { void saveFix("invoices", code, { answer, sig, at: stamp() }); },
     look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
     /** 대표 보고·결산이 바뀐 뒤: 그 모델을 쓰는 자금·손익 표만 다시. */
-    redrawSheets() { if (data) { cash.redraw(); if (part === "pl") pl.redraw(); } },
+    redrawSheets() { if (data) { cash.redraw(); redrawMonth(); } },
     async addTodo(key: string, title: string) { await hooks.todo?.(key, title).catch(failed("할 일을 추가하지 못했습니다")); markTodos(el); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
-    setPart(p: OwnPart) { part = p; if (p === "pl" && data) pl.redraw(); showPart(el, p); },
+    setPart(p: OwnPart) { part = p; if (data) redrawMonth(); showPart(el, p); },
+    /** 주소가 #own/<항목> 이면 그 줄로. 화면이 보인 뒤에 불러야 한다(숨은 채로는 쪽을 못 재고 그 줄로 못 구른다). */
+    toRef() { const r = refOf(); if (r && data) { goRef(r); syncCheck(); } },
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
     reloadSettings() { loaded = false; },
