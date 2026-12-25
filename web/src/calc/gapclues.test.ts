@@ -135,7 +135,7 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     const cancel: JournalLine = { ...b, voucher: "3", seq: "c", debit: 0, credit: -5_000_000 };
     expect(rules(run(row(), [a, b, cancel]))).not.toContain("rev_dup");
     expect(rules(run(row(), [a, b]))).toContain("rev_dup");
-    expect(rules(run(row(), [a, b], [], { dupSeen: { "dup:20261010:1,2": true } }))).not.toContain("rev_dup");
+    expect(rules(run(row(), [a, b], [], { dupSeen: { "dup:20261010:1,2": { at: "" } } }))).not.toContain("rev_dup");
   });
   it("한 요청은 한 추정에만: 묶음 지급에 쓴 요청은 금액이 조금 다름에 다시 안 나옴", () => {
     const ls = [L({ kind: "cost", amt: 3_000_000 }), L({ kind: "cost", amt: 1_950_000 })];

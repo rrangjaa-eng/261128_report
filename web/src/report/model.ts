@@ -4,11 +4,12 @@
 // 합계·잔액 흐름·수익률처럼 다른 값에서 나오는 숫자는 넣지 않는다(report/derive.ts 가 계산).
 import type { StatementRow } from "../calc/statement";
 import type { Evidence } from "../calc/checks";
+import type { Hold } from "../calc/freshness";
 import { profitPct } from "../calc/profit";
 import type { SoonCash } from "../closing/cashread";
 import { teamGp } from "../calc/teamprofit";
 
-import type { Clue } from "../calc/gapclues";
+import type { Billed, Clue } from "../calc/gapclues";
 import type { PlanChange } from "./changes";
 export type Won = number;
 
@@ -76,7 +77,8 @@ export interface Receivable {
 export interface MonthSales extends Completeness {
   month: string; sales: Won;
   /** amount: 인트라넷 견적금액(없으면 사전견적). 둘 다 없으면 null(금액 모름, 0원으로 보이지 않게). */
-  invoicesDue: { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string; amount: Won | null }[];
+  invoicesDue: { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string; amount: Won | null;
+    /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨 → 미발행이 아니라 전표 코드·견적 확인. */ billed?: Billed & { all: boolean } }[];
 }
 
 /** 5. 지난달 들고 남(큰 항목). */
@@ -167,7 +169,9 @@ export interface Advice { text: string; figure: Won | null; ref: string; /** 주
 /** rows = 그 점검에 걸린 건 전체(있으면 화면에서 펼쳐 봄). 칸 이름은 첫 줄의 열쇠. */
 /** title·detail 은 확인함 열쇠·값으로 쓰므로 바꾸지 않는다. 화면에는 label(업무 용어 이름)·brief(두 줄: 한 줄 요약 \n 까닭) 가 있으면 그것을 보인다(2026-12-07). */
 /** evidence = 근거(무엇과 무엇을 견줬나·견준 자료 표), sources = 쓴 자료(이름·받은 때·행 수). 모든 점검에 있어야 한다(2026-12-08 사용자, checkEvidence.test.ts 가 강제). */
-export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; label?: string; brief?: string; rows?: Record<string, string | number | null>[]; evidence?: Evidence; sources?: string[] }
+export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; label?: string; brief?: string; rows?: Record<string, string | number | null>[]; evidence?: Evidence; sources?: string[];
+  /** 이 점검이 기대는 자료가 오래됐거나 일부만 와서 판단을 보류한 까닭(calc/freshness.ts). 있으면 어긋남(fail)이 아니라 미확인(unknown). */
+  held?: string }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */
@@ -196,6 +200,8 @@ export interface ReportModel {
   asOf: string;                 // 기준일(오늘)
   /** 지난 보고(그 달 말일까지 다시 센 것): 지금 장부일. 앞날 숫자(6개월·내년)는 비어 있다. */
   past?: { latest: string };
+  /** 오래됐거나 일부만 받아 판단에 쓰지 않는 자료(calc/freshness.ts). 지난 보고는 비어 있다. */
+  holds?: Hold[];
   sample: boolean;              // 가짜 자료면 true — 화면 위에 "시안" 표시
   /** 최소 보유현금(늘 남겨 둘 돈). 여유 = 가장 적을 때 잔액 − 이것. 빈칸 = 정하지 않음 = null(사용자 카드 2026-12-17):
    *  그때는 최소 보유현금과 견주지 않고, 잔액이 0 아래로 갈 때만 「부족」. 0 을 적으면 0원으로 정한 것. */

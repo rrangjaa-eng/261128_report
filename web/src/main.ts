@@ -34,10 +34,11 @@ import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
 import { projection, summaryWeek, unreadNote } from "./report/docs";
-import { adviceKind, homeGroups, invoiceTodo, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
+import { adviceTodos, gapToJudge, heldCheck, homeGroups, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
+import { heldBy } from "./calc/freshness";
 import { flagCount, mountWatch } from "./watch/view";
 import { writeNotesKind } from "./watch/notesForm";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
@@ -129,12 +130,7 @@ const today = mountToday(document.getElementById("today-list")!, (id, how) => (h
 });
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
-  const items: TodayItem[] = [];
-  const invoiced = new Set<string>();   // 「계산서 미발행」에 오른 프로젝트(프로젝트 차이에서 계산서 쪽 원인만이면 한 줄로)
-  for (const [i, a] of (m?.advice ?? []).entries()) {
-    const inv = a.ref.startsWith("inv-") ? m?.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref) : undefined;
-    if (inv) { invoiced.add(inv.code); items.push(invoiceTodo(inv, a.ref, t)); continue; }
-    const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
+  const { items, invoiced } = adviceTodos(m, t);
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
   if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${cnt(closingModel.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
@@ -149,6 +145,7 @@ function drawToday() {
   for (const c of m?.checks ?? []) {
     if (c.status === "ok" || c.title === "직접 정한 것") continue;
     for (const r of c.rows ?? []) {
+      if (heldCheck(c, r)) continue;
       const fx = typeof r._fix === "string" ? r._fix : "", seen = typeof r._seen === "string" ? r._seen : "";
       const kind = fx ? fx.split("|")[0]! : seen ? seen.split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : "";
       if (!kind || (fx && !isFixKind(kind))) continue;
@@ -179,17 +176,19 @@ function drawToday() {
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
     items.push({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${m.asOf.slice(0, 4)}년 팀 목표 입력`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "입력", hash: "#own/team-goal", pri: true }] });
   // 차입금 만기일(점검 2026-12-02): 잔액이 남았는데 만기일을 모르거나, 차입금현황 만기가 지났거나, 연장 예정으로 넣은 날짜가 지났으면 넣으라고 올린다.
+  // 장부 잔액으로 하는 말이라 분개장이 보류면 하지 않는다(만기일을 모르는 것·연장 예정은 입력 값 이야기라 그대로).
+  const loanHeld = heldBy("loan", m?.holds ?? []).length > 0;
   for (const x of m?.loans ?? []) {
     if (!(x.balance > 0)) continue;
     const why = !x.due ? "만기일을 알 수 없어 자금 전망에 상환이 빠져 있습니다."
-      : x.due < t && x.dueFrom !== "입력" ? `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 입력해 주세요.`
+      : !loanHeld && x.due < t && x.dueFrom !== "입력" ? `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 입력해 주세요.`
       : x.due < t && x.dueState === "예정" ? `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 「연장 완료」로 바꿔 주세요.` : "";
     if (why) items.push({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 입력`, sub: why, level: "확인", acts: [{ label: "입력", hash: "#own/loans", pri: true }] });
   }
   if (closingModel && !closingModel.planConfirmed)
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}`, pri: true }] });
   // 프로젝트 차이(첫 묶음): 장부·인트라넷 이익이 다른 프로젝트마다 한 줄, 손익·프로젝트 화면 판정 그대로(사용자 카드 2026-12-17).
-  const gapItems = projectGapTodos(m?.profitGap, invoiced);
+  const gapItems = projectGapTodos(gapToJudge(m), invoiced);
   items.push(...gapItems);
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] });
@@ -197,7 +196,7 @@ function drawToday() {
   for (const n of worklog.lateNexts()) items.push({ id: `late:${nextTodoKey(n.entryId, n.idx)}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: nextTodoKey(n.entryId, n.idx), todoHow: "cont" }] });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
-  today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap, projectGapTodos(m?.profitGap).length - gapItems.length) });
+  today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(gapToJudge(m), projectGapTodos(gapToJudge(m)).length - gapItems.length, !!m && heldBy("gap", m.holds ?? []).length > 0) });
   // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 확인할 것은 건, 점검은 어긋난 점검 개수
   shell.badge("today", items.length ? `${cnt(items.length)}건` : "", `확인할 것 ${cnt(items.length)}건`);
   homeCount = homeGroups(items, t).map((x) => [x.g, x.rows.length] as [string, number]);

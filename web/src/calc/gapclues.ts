@@ -8,6 +8,7 @@ import { plValue } from "./profit";
 import { tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { lineId, toIso } from "./util";
 import { duplicateLines } from "./dupvouchers";
+import type { CheckFixes } from "./fixes";
 import { isCardPay, payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon } from "./projects";
 import { withholdOf, type Withhold } from "../closing/rules";
@@ -63,10 +64,10 @@ export interface ClueInput {
   /** 지급요청과 이어진 장부 원가 줄. */
   linked: Set<JournalLine>;
   /** 중복 의심 전표 중 본인이 확인함(문제 없음)으로 내린 묶음(dupKey). */
-  dupSeen?: Record<string, unknown>;
+  dupSeen?: CheckFixes["seen"];
 }
 export interface ClueLine { id: string; date: string; account: string; trade: string; project: string; amount: number }
-export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; no?: string; partner: string; amount: number }[] }
+export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; no?: string; partner: string; amount: number }[]; /** 이 단서가 가리키는 다른 프로젝트 코드(rev_other_quote: 계산서의 제 프로젝트). */ to?: string }
 
 const r0 = (v: number) => Math.round(v) + 0;
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
@@ -219,7 +220,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
         const v = ls.reduce((a, l) => a + revA(l), 0);
         if (v <= 0) continue;
         const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (sameWon(q, v) || sameWon(netOfGross(q), v)) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
-        if (hit.length === 1) put({ rule: "rev_other_quote", amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
+        if (hit.length === 1) put({ rule: "rev_other_quote", to: hit[0]![0], amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
           text: `계산서 ${wonT(v)}이 [${hit[0]![0]}] 견적과 같고 그 프로젝트는 매출이 모자람 → 그 프로젝트 계산서가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${hit[0]![0]}](으)로)` });
       }
     }
@@ -291,6 +292,21 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     if (fu.length) put({ rule: "future_date", ...clueAmounts(fu), reqs: [],
       text: `오늘 뒤 날짜 전표 ${cnt(fu.length)}줄 → 그 날이 지나면 셈에 들어가 차이가 바뀜(날짜를 잘못 넣었는지 확인)` });
     out.set(r.code, cs.sort((a, b) => b.amount - a.amount));
+  }
+  return out;
+}
+
+/** 「계산서 미발행」의 반대 근거: 덜 끊긴 것처럼 보이지만 계산서가 다른 곳에 들어가 있거나 견적을 잘못 적은 것으로 보이는 금액. */
+export interface Billed { amount: number; text: string }
+/** 프로젝트 코드 → 반대 근거. 같은 계산서를 두 규칙이 짚을 수 있어(받는 쪽 rev_othercode, 준 쪽 rev_other_quote) 더하지 않고 큰 쪽 하나만 쓴다. */
+export function billedElsewhere(clues: ReadonlyMap<string, readonly Clue[]>): Map<string, Billed> {
+  const out = new Map<string, Billed>();
+  const put = (code: string, amount: number, text: string) => { if (amount > 0 && amount > (out.get(code)?.amount ?? 0)) out.set(code, { amount, text }); };
+  for (const [code, cs] of clues) for (const c of cs) {
+    if (c.rule === "rev_nocode") put(code, c.amount, `같은 거래처 매출 ${wonT(c.amount)}이 프로젝트 코드 없이 들어가 있음 → 전표 코드 확인`);
+    else if (c.rule === "rev_othercode") put(code, c.amount, `같은 거래처 매출 ${wonT(c.amount)}이 다른 프로젝트 코드로 들어가 있음 → 전표 코드 확인`);
+    else if (c.rule === "rev_other_quote" && c.to) put(c.to, c.amount, `견적과 같은 매출 ${wonT(c.amount)}이 [${code}] 코드로 들어가 있음 → 전표 코드 확인`);
+    else if (c.rule === "rev_vat") put(code, c.amount, "견적을 부가세 포함으로 적은 것으로 보임 → 인트라넷 견적 확인");
   }
   return out;
 }

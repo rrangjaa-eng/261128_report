@@ -18,7 +18,7 @@ import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanSt
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
 import { pageTable, secTabs, stabReveal } from "../secTabs";
-import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
+import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
@@ -269,6 +269,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     if (checks) try { await checks.movePayKeys(idx); } catch { /* 알림은 movePayKeys(못 읽음)·updateStored(못 저장) */ }
   }
+  /** 금액 없이 저장된 예전 확인함에 지금 금액을 한 번 적어 저장한다(calc/fixes.ts stampSeen, 2026-12-25). 보이는 것은 그대로라 다시 계산하지 않는다. */
+  async function stampSeenNow() {
+    const now = data?.seenNow ?? {};
+    if (stampSeen(fixes, now) === fixes) return;
+    try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => stampSeen(f, now)); onChange("fixes"); } catch { /* 알림은 updateStored */ }
+  }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
     try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => setFix(f, kind, key, value)); }
@@ -362,7 +368,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (dlg.returnValue !== "ok") return;
       const fd = new FormData(dlg.querySelector("form")!);
       const pick = String(fd.get("pick") ?? ""), at = stamp();
-      if (kind === "seen") { void saveFix("seen", key, { at }); return; }
+      if (kind === "seen") { void saveFix("seen", key, { at, ...(sub?.sig ? { sig: sub.sig } : {}) }); return; }
       if (kind === "amounts") { const a = data?.fixOptions.amounts?.[key], side = String(fd.get("side") ?? ""); if (a && (side === "ledger" || side === "request")) void saveFix("amounts", key, { side, request: a.request, ledger: a.ledger, at }); return; }
       if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
       if (!pick) return;
@@ -557,6 +563,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (!fixesLoaded) await loadFixes();
       await movePayKeys();
       rebuild();
+      await stampSeenNow();
     },
   };
 }
