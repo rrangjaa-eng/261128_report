@@ -190,7 +190,7 @@ ${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ?
     const pf = t.closest<HTMLElement>("[data-proof]");
     if (pf && !t.closest("input, select, textarea, label, .ev-btn") && openKey(pf.dataset.proof!, pf)) { e.preventDefault(); return; }
     const a = t.closest<HTMLAnchorElement>('a[href^="#own/"]');
-    if (a && !a.closest(".find, .backbar, nav.rail, .tabbar, #more-menu")) {
+    if (a && !a.closest(".find, .backbar, .topbar")) {
       const ref = decodeURIComponent(a.getAttribute("href")!.slice(5));
       if (openRef(ref, a.closest("tr") ?? a)) { e.preventDefault(); e.stopPropagation(); }
       return;

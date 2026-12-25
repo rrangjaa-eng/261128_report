@@ -1,7 +1,7 @@
 // 화면 자동 검사: 만든 사이트(dist/)를 실제 브라우저(Chromium)로 열어 주요 화면이 오류 없이 그려지는지 본다.
 //   npm run build && npm run e2e
 // - 자료는 가짜(e2e/fixtures.mjs). 크롬 확장은 chrome.runtime.sendMessage 를 가짜로 넣고, 서버 API(/api/*)는 가짜 응답으로 가로챈다.
-// - PC 1280×800, 휴대폰 390×844 두 크기로, 메뉴 8개·대표 보고 주간·월간·연간·경영관리 보고를 차례로 연다.
+// - PC 1280×800, 휴대폰 390×844 두 크기로, 쪽 8개·대표 보고 주간·월간·연간·경영관리 보고를 차례로 연다.
 // - 화면마다: ① 콘솔 오류·페이지 오류 없음 ② 핵심 제목·표가 있음 ③ 본문이 가로로 넘치지 않음(표 감싸개 안에서 밀리는 것은 허용)
 // - 확장이 없는 경우: 「확장 받기」 안내와 읽기 전용 보기(/api/latest)가 뜨는지.
 // 실패하면 e2e/out/ 에 스크린샷을 남기고 종료 코드 1.
@@ -29,18 +29,19 @@ const ROUTES = [
   { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
   // 업무 보고는 업무일지 메뉴의 탭(사용자 2026-12-02): 업무일지에 불, 탭 줄에서 「업무 보고」가 눌림, 보고서 메뉴 위 단추에는 없음.
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
-  { hash: "#money", page: "money", title: "자금 현황", table: "#page-money" },
-  { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
-  { hash: "#watch", page: "watch", title: "경영 살핌", must: "#watch .md-cols .w-left" },   // 8번째 메뉴(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
-  { hash: "#results/clients", page: "results", title: "손익·프로젝트", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
-  { hash: "#money/req", page: "money", title: "자금 현황", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
+  { hash: "#money", page: "money", title: "자금", table: "#page-money" },
+  { hash: "#results", page: "results", title: "프로젝트", cur: "project", table: "#page-results" },
+  { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", table: "#page-results" },
+  { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#watch .md-cols .w-left" },   // 「경영 살핌」 부분(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
+  { hash: "#results/clients", page: "results", title: "프로젝트", cur: "project", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
+  { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   // 주별 예상 옆 이번 주 건별. has: 접힌 작은 탭 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
-  { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr", has: "h3#r-cardwait" },
-  { hash: "#money/pchg", page: "money", title: "자금 현황", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
+  { hash: "#money/cash", page: "money", title: "자금", must: "#r-o-week0 tbody tr", has: "h3#r-cardwait" },
+  { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
   // 보고서 왼쪽 목록(시안 C): 넓은 화면은 먼저 낼 보고를 오른쪽에 함께 연다. 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']" },
-  { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
-  { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
+  { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing" },
+  { hash: "#data", page: "data", title: "자료", cur: "data", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
   { hash: "#report/month", page: "reports", title: "월간", table: "#report" },
   { hash: "#report/year", page: "reports", title: "연간", table: "#report" },
@@ -129,7 +130,7 @@ async function withExtension(vp) {
       const rows = await page.evaluate((b) => [...document.querySelectorAll(`${b} table.rck tr[data-ck]`)].map((r) => ({ id: r.dataset.ck, href: r.querySelector("a")?.getAttribute("href"), nd: r.classList.contains("nd"), bold: !!r.querySelector("td:last-child b"), bg: getComputedStyle(r).backgroundColor })), box);
       if (rows.length < 6) problems.push(`${hash} 행이 ${rows.length}개`);
       for (const x of rows) if (x.nd !== x.bold || x.nd !== (x.bg === "rgb(255, 249, 204)")) problems.push(`${hash} ${x.id} 노란 바탕과 확인할 것이 어긋남 ${JSON.stringify(x)}`);
-      if (hash === "#today") { const n = rows.filter((x) => x.nd).length, b = await page.evaluate(() => document.querySelector("#rn-today")?.textContent ?? ""); if (b !== (n ? `${n}건` : "")) problems.push(`현황 배지 ${b}, 노란 행 ${n}`); }
+      if (hash === "#today") { const n = rows.filter((x) => x.nd).length, b = await page.evaluate(() => document.querySelector('#menu a[data-tab="today"] .rn')?.textContent ?? ""); if (b !== (n ? `${n}건` : "")) problems.push(`현황 배지 ${b}, 노란 행 ${n}`); }
       for (const x of rows) {
         await open();
         await page.locator(`${box} tr[data-ck="${x.id}"] td.pv`).click(); await page.waitForTimeout(350);
@@ -153,6 +154,17 @@ async function withExtension(vp) {
     const b = await st();
     if (b.sel.join() !== "pretax" || b.shown.join() !== "pretax") problems.push(`세전이익 고른 뒤 ${JSON.stringify(b)}`);
   });
+  await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
+    // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)
+    for (const alarm of [false, true]) {
+      const was = await page.evaluate((on) => [...document.querySelectorAll(".topbar .newprob")].map((a) => { const h = a.hidden; if (on) { a.hidden = false; if (a.id === "newprob") a.textContent ||= "새로 어긋난 점검 1개"; } return h; }), alarm);
+      await page.fill("#find", "프로"); await page.waitForTimeout(400);
+      const r = await page.evaluate(() => { const b = document.getElementById("find-list").getBoundingClientRect(); return { l: b.left, r: b.right, w: document.documentElement.clientWidth, h: b.height }; });
+      if (!r.h || r.l < 0 || r.r > r.w) problems.push(`찾기 목록이 화면 밖으로 나감(알림 ${alarm ? "있음" : "없음"}) ${JSON.stringify(r)}`);
+      await page.fill("#find", ""); await page.keyboard.press("Escape"); await page.waitForTimeout(200);   // 닫힘은 100ms 뒤(shell.ts blur)
+      await page.evaluate((h) => document.querySelectorAll(".topbar .newprob").forEach((a, i) => { a.hidden = h[i]; }), was);
+    }
+  });
   if (vp.name === "phone") await step(`휴대폰 · 작은 탭을 바꾸면 쪽 맨 위로`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo(0, 400)); await page.waitForTimeout(100);
@@ -175,6 +187,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await printAllRows(page, log, vp);
   if (vp.name === "pc") await tailFollow(page, log, vp);
   if (vp.name === "pc") await navChecks(page, log, vp);
+  await topbarFits(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
   await collectEach(page, log, vp);
@@ -669,18 +682,18 @@ async function navChecks(page, log, vp) {
     const l = await closingState();
     if (l.on === "credit" || l.hash === "#closing/credit") problems.push(`쪽 안 링크 #closing 이 마지막 본 ${l.on} 을 되살림(${l.hash})`);
     await go("#closing/credit"); await go("#today");
-    await page.locator('nav.rail a[data-tab="closing"]:visible, .tabbar a[data-tab="closing"]:visible').first().click(); await page.waitForTimeout(400);
+    await page.locator('.menu a[data-tab="profit"]:visible').first().click(); await page.waitForTimeout(400);
     const m = await closingState();
-    if (m.hash !== "#closing/credit" || m.on !== "credit") problems.push(`왼쪽 메뉴 결산·세금이 마지막 본 곳을 못 되살림(${m.hash}, ${m.on})`);
+    if (m.hash !== "#closing/credit" || m.on !== "credit") problems.push(`위 메뉴 손익·세금이 마지막 본 곳을 못 되살림(${m.hash}, ${m.on})`);
     // 단계 단추로 고른 단계도 기억(주소를 바꾸는 길이 하나)
     await page.locator('#page-closing button[data-part="pay"]').click(); await page.waitForTimeout(300);
     await go("#money/cash");
-    await page.locator('nav.rail a[data-tab="closing"]:visible, .tabbar a[data-tab="closing"]:visible').first().click(); await page.waitForTimeout(400);
+    await page.locator('.menu a[data-tab="profit"]:visible').first().click(); await page.waitForTimeout(400);
     const k = await page.evaluate(() => document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part"));
     if (k !== "pay") problems.push(`단계 단추로 고른 납부 단계를 메뉴가 못 되살림(${k})`);
     // 메뉴만 적힌 링크로 본 곳(첫 탭)도 「마지막 본 곳」
     await go("#money/pchg"); await go("#money"); await go("#today");
-    await page.locator('nav.rail a[data-tab="money"]:visible, .tabbar a[data-tab="money"]:visible').first().click(); await page.waitForTimeout(400);
+    await page.locator('.menu a[data-tab="money"]:visible').first().click(); await page.waitForTimeout(400);
     const mh = await page.evaluate(() => location.hash);
     if (mh === "#money/pchg") problems.push(`메뉴만 적힌 주소로 본 뒤에도 메뉴가 그 전 탭(${mh})을 되살림`);
   });
@@ -916,11 +929,54 @@ async function navChecks(page, log, vp) {
     await go("#data/checks"); await go("#today");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
     await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
-    await page.keyboard.press("1"); await page.waitForTimeout(300);
-    const h = await page.evaluate(() => location.hash);
-    if (h !== "#data/checks") problems.push(`1 키 뒤 주소 ${h} (마지막 본 「점검」이어야 함)`);
-    await page.keyboard.press("5"); await page.waitForTimeout(200);
-    if (!(await page.evaluate(() => location.hash)).startsWith("#money")) problems.push("5 키가 자금 현황으로 안 감");
+    const at = () => page.evaluate(() => location.hash);
+    await page.keyboard.press("7"); await page.waitForTimeout(300);
+    if (await at() !== "#data/checks") problems.push(`7 키 뒤 주소 ${await at()} (자료의 마지막 본 「점검」이어야 함)`);
+    await page.keyboard.press("4"); await page.waitForTimeout(200);
+    if (!(await at()).startsWith("#money")) problems.push("4 키가 자금으로 안 감");
+    await page.keyboard.press("1"); await page.waitForTimeout(200);
+    if (await at() !== "#today") problems.push(`1 키가 현황 첫 화면으로 안 감(${await at()})`);
+    // 부분 단추도 그 부분에서 마지막에 본 곳으로(결산·세금의 단계)
+    await go("#closing/credit"); await go("#results/pl");
+    await page.locator('#page-results .menu-seg [data-go="closing"]').click(); await page.waitForTimeout(300);
+    if (await at() !== "#closing/credit") problems.push(`결산·세금 단추가 마지막 본 단계로 안 감(${await at()})`);
+    // 글쇠로 누른 단추·메뉴에 초점이 남는다(다시 그려도 잃지 않음)
+    const focused = () => page.evaluate(() => { const x = document.activeElement; return x?.getClientRects().length ? x.getAttribute("data-go") ?? x.getAttribute("data-tab") : null; });
+    await page.locator('#page-closing .menu-seg [data-go="results/cost"]').focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(300);
+    if (await focused() !== "results/cost") problems.push(`부분 단추를 Enter 로 누른 뒤 초점 ${await focused()}`);
+    await page.locator('#menu [data-tab="money"]').focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(300);
+    if (await focused() !== "money") problems.push(`메뉴를 Enter 로 누른 뒤 초점 ${await focused()}`);
+    await go("#today");
+  });
+  // 모으는 도중 확장이 답을 못 하면 「수집 중…」이 남지 않는다.
+  await step(`자료 수집 · ${vp.name} · 도중에 끊김`, page, log, async (problems) => {
+    await go("#data/sources");
+    await page.evaluate(() => { window.__status = { ok: true, running: true, finishedAt: "", steps: [] }; });
+    await page.locator("#collect").click(); await page.waitForTimeout(400);
+    const st = () => page.evaluate(() => ({ run: document.querySelector("#to-data").classList.contains("is-run"), text: document.querySelector("#collect").textContent, off: document.querySelector("#collect").disabled }));
+    const on = await st(); if (!on.run || on.text !== "수집 중…") problems.push(`모으는 동안 표시 ${JSON.stringify(on)}`);
+    await page.evaluate(() => { window.__status = { ok: false }; }); await page.waitForTimeout(1500);
+    const off = await st(); if (off.run || off.off || off.text !== "자료 수집") problems.push(`끊긴 뒤 표시 ${JSON.stringify(off)}`);
+    await page.evaluate(() => { delete window.__status; });
+  });
+}
+
+/** 위 줄 끝의 「자료」는 어느 너비에서도 화면 안에(PC·휴대폰 모두). */
+async function topbarFits(page, log, vp) {
+  // 알림 둘·오래됨이 함께 떠도 위 줄 끝의 「자료」가 화면 안에 있다(좁은 창까지).
+  await step(`위 줄 · ${vp.name} · 알림이 다 떠도 넘치지 않음`, page, log, async (problems) => {
+    const was = page.viewportSize();
+    await page.evaluate(() => { const n = document.querySelector("#newprob"), a = document.querySelector("#asof"); n.textContent = "새 문제 없음"; n.hidden = false; document.querySelector("#cloudfail").hidden = false;
+      window.__asof = a.innerHTML; a.innerHTML = a.innerHTML.replace(/(\d+:\d\d)/, "$1 · 2025년 말 잔액으로 이월") + (a.textContent.includes("오래됨") ? "" : "<b>오래됨</b>"); });
+    for (const w of vp.name === "phone" ? [390, 360, 320] : [1280, 1100, 1024, 961, 861]) {
+      await page.setViewportSize({ width: w, height: was.height }); await page.waitForTimeout(120);
+      const r = await page.evaluate(() => { const b = { left: document.querySelector("#to-data").getBoundingClientRect().left, right: Math.max(...[...document.querySelectorAll("#to-data, #to-data *")].filter((x) => x.getClientRects().length && !x.closest(".wide")).map((x) => x.getBoundingClientRect().right)) }, l = document.querySelector("#log-open").getBoundingClientRect(), m = [...document.querySelectorAll("#menu a")].pop().getBoundingClientRect(), t = document.querySelector(".top-rt").getBoundingClientRect(), W = document.documentElement.clientWidth;
+        return { W, end: Math.round(b.right), over: b.right > W || document.documentElement.scrollWidth > W, hit: l.right > b.left + 1 || (m.top < t.bottom && m.right > t.left + 1) }; });
+      if (r.over || r.hit) problems.push(`너비 ${w}: 위 줄이 넘치거나 겹침 ${JSON.stringify(r)}`);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}top_${w}.png`, clip: { x: 0, y: 0, width: w, height: 60 } });
+    }
+    await page.setViewportSize(was);
+    await page.evaluate(() => { document.querySelector("#newprob").hidden = true; document.querySelector("#cloudfail").hidden = true; document.querySelector("#asof").innerHTML = window.__asof; });
   });
 }
 
@@ -943,6 +999,7 @@ async function withoutExtension(vp) {
     if (!/\.zip$/.test(s.link)) problems.push(`확장 내려받기 링크가 zip 이 아님: ${s.link}`);
     if (!/읽기 전용 보기/.test(s.status)) problems.push(`읽기 전용 보기 안내가 없음: ${s.status}`);
     if (!/^읽기 전용/.test(s.asof)) problems.push(`위 줄 자료 기준에 「읽기 전용」이 없음: ${s.asof}`);
+    if (!await page.evaluate(() => [...document.querySelectorAll("#asof *")].some((x) => x.getClientRects().length && /읽기 전용/.test(x.textContent)))) problems.push("위 줄에서 「읽기 전용」이 안 보임");
     if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
     await checkRoute(page, ROUTES.find((x) => x.hash === "#data"), problems);
   });
@@ -990,7 +1047,7 @@ async function openPage(vp, { extension, saved = null }) {
 /** 첫 그리기(확장·클라우드 자료 받기 → 다시 계산)가 끝날 때까지: 위 줄 자료 기준 시각이 채워지고 대표 보고가 그려짐. */
 async function waitReady(page, problems) {
   try {
-    await page.waitForFunction(() => /수집|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list .rep-nav"), null, { timeout: 15000 });
+    await page.waitForFunction(() => /\d+:\d\d|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list .rep-nav"), null, { timeout: 15000 });
   } catch { problems.push("15초 안에 첫 화면 계산이 끝나지 않음(위 줄 자료 기준 시각·보고서 목록이 비어 있음)"); }
 }
 
@@ -1012,8 +1069,8 @@ async function checkRoute(page, r, problems) {
     if (r.must) { const el = document.querySelector(r.must); if (!visible(el) || !el.textContent.trim()) out.push(`${r.must} 가 비었거나 안 보임`); }
     if (r.has && !document.querySelector(r.has)?.textContent.trim()) out.push(`${r.has} 가 그려지지 않음`);
     // 메뉴 이름과 화면 제목이 같아야 한다(사용자 2026-12-02 「요약 할일에 회사 현황이 나오잖아」). 보고서 보기처럼 제목 줄을 숨긴 화면은 뺀다.
-    const h1 = [...pg.querySelectorAll(":scope > .page-head h1, :scope .closing > .block-head h2")].filter(visible)[0];
-    const cur = document.querySelector('nav.rail [data-tab][aria-current="page"] span');
+    const h1 = [...pg.querySelectorAll(":scope > .page-head h1")].filter(visible)[0];
+    const cur = document.querySelector('[data-tab][aria-current="page"] b');
     if (h1 && cur && h1.textContent.trim() !== cur.textContent.trim()) out.push(`메뉴 「${cur.textContent.trim()}」과 화면 제목 「${h1.textContent.trim()}」이 다름`);
     if (r.cur && !document.querySelector(`[data-tab="${r.cur}"][aria-current="page"]`)) out.push(`메뉴 「${r.cur}」에 불이 안 켜짐`);
     for (const q of r.notIn ?? []) if (document.querySelector(q)) out.push(`있으면 안 되는 것이 있음: ${q}`);
@@ -1025,7 +1082,8 @@ async function checkRoute(page, r, problems) {
     // 가로 넘침. 이 사이트는 body·main 이 overflow:hidden(화면 높이 고정, fit.ts)이라 문서 scrollWidth 만으로는 넘침이 안 잡히고
     // 넘친 것이 잘려 보이지 않는다. 그래서 ⓐ 문서 scrollWidth ≤ 창 너비 ⓑ 보이는 쪽 안의 요소가 본문(main) 오른쪽 끝을 넘지 않음을 함께 본다.
     // 표 감싸개(.tw 등 overflow-x 가 auto·scroll·hidden 인 칸) 안에서 옆으로 밀리는 것은 허용한다. 높이 맞추기 칸(.fit-scroll)과 main 은 감싸개로 치지 않는다.
-    const W = window.innerWidth, sw = document.documentElement.scrollWidth, slack = r.slack;
+    // 창 너비는 clientWidth: 휴대폰 흉내에서는 넘친 만큼 innerWidth 도 늘어나 넘침이 가려졌다(2026-12-25 위 줄).
+    const W = document.documentElement.clientWidth, sw = document.documentElement.scrollWidth, slack = r.slack;
     if (sw > W + slack) out.push(`문서가 가로로 넘침: scrollWidth ${sw} > 창 ${W}`);
     const main = document.querySelector("main"), mr = main.getBoundingClientRect(), ms = getComputedStyle(main);
     const right = Math.min(W, mr.right - parseFloat(ms.paddingRight)), left = Math.max(0, mr.left + parseFloat(ms.paddingLeft));   // main 의 글 칸(안쪽 여백 뺀 곳)

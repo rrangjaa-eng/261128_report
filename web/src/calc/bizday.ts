@@ -29,7 +29,7 @@ export function prevBizDay(s: string): string {
 /** 출금 금요일: 금요일(YYYYMMDD)이 공휴일이면 그 전 영업일(위하고 자금계획도 그날로 잡힘, 실제 2026-12-24·12-31). */
 export const payFriday = (fri: string) => prevBizDay(toIso(fri)).replace(/-/g, "");
 /** 그날(YYYYMMDD)부터 첫 출금일 = 이번 지급일. 금요일(공휴일이면 그 전 영업일) 당일은 그날(사용자 카드 2026-12-17 「금요일 당일 = 이번 지급일」).
- *  대표 보고·첫 화면·자금 현황의 금요일 출금(fromCalc payDate)과 대량이체 파일이 이 한 규칙을 쓴다. */
+ *  대표 보고·첫 화면·자금 화면의 금요일 출금(fromCalc payDate)과 대량이체 파일이 이 한 규칙을 쓴다. */
 export function payDayFrom(day: string): string {
   const iso = toIso(day), w = new Date(iso + "T00:00:00Z").getUTCDay();
   const fri = new Date(iso + "T00:00:00Z"); fri.setUTCDate(fri.getUTCDate() + ((5 - w + 7) % 7));

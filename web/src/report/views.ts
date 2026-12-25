@@ -227,7 +227,7 @@ ${rs.length ? body : `<p class="meta">지급 요청 자료가 없습니다.</p>`
 </section>`;
 }
 
-/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). 자금 현황 › 자세히의 한 묶음, 긴 표는 쪽으로(ownPage). */
+/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). 자금 › 자세히의 한 묶음, 긴 표는 쪽으로(ownPage). */
 function cardWaitBlock(m: ReportModel): string {
   const xs = m.cardWait;
   if (xs === undefined) return "";

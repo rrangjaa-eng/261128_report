@@ -117,7 +117,7 @@ export function adviseDividend(i: AdviceInput): Advice {
 
   const n = i.now;
   if (!n) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: ["오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 현황의 6개월 자금 전망이 계산되면 판단합니다."] };
+    reasons: ["오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다."] };
 
   const reasons: string[] = [], facts: Fact[] = [];
   const keep = a.retire === "있음" ? a.retireAmt ?? 0 : 0;

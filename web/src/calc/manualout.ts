@@ -1,4 +1,4 @@
-// 장부·인트라넷에 없지만 앞으로 나갈 예정인 출금(사용자 결정 2026-12-04: 자금 현황 › 주별 예상 › 자세히에서 직접 넣음).
+// 장부·인트라넷에 없지만 앞으로 나갈 예정인 출금(사용자 결정 2026-12-04: 자금 › 주별 예상 › 자세히에서 직접 넣음).
 // 넣은 금액 그대로 그 날짜의 예상 출금으로 잡는다. 날짜가 기준일 이전이면 전망에서 빠진다(목록에는 남아 지울 수 있다).
 // 장부의 전표와 잇지 않는다(이을 확실한 키가 없다): 장부에 들어오면 본인이 지운다.
 import { byLocalDateId } from "./util";
@@ -43,7 +43,7 @@ export const isTransfer = (x: ManualOut): x is ManualOut & { from: Bank; to: Ban
 export function manualOutEvents(xs: ManualOut[], asOf: string): CashEvent[] {
   return xs.filter((x) => x.date > asOf && !isTransfer(x)).map((x) => ({
     id: `manual:${x.id}`, date: x.date, direction: "out" as const, amount: x.amount, source: "manual" as const,
-    label: x.label, cat: MANUAL_OUT_CAT, how: `자금 현황에서 직접 입력한 예정 출금 ${wonT(x.amount)}(반영한 금액·날짜 그대로).`,
+    label: x.label, cat: MANUAL_OUT_CAT, how: `자금 화면에서 직접 입력한 예정 출금 ${wonT(x.amount)}(반영한 금액·날짜 그대로).`,
   }));
 }
 
