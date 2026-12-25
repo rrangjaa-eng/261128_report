@@ -7,13 +7,14 @@ import type { InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
 import { isCashRef } from "./report/format";
 import { gapRows } from "./summary";
-import { gapSeenKey } from "./calc/profitgap";
+import { gapSeenKey, invoiceOnly } from "./calc/profitgap";
+import { INVOICE_ANSWERS } from "./calc/unbilled";
 import { cutPages, PAGE_OFF, pagerText } from "./pager";
 import { cnt, signedWonT, wonT } from "./calc/money";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
-/** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
-export interface TodayOwnAct { act: "seen" | "look" | "todo" | "collect"; key: string; sig?: string; todo?: string }
+/** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02), invoice = 계산서 답(todo = 답, sig = 그때 금액). */
+export interface TodayOwnAct { act: "seen" | "look" | "todo" | "collect" | "invoice"; key: string; sig?: string; todo?: string }
 export interface TodayAct { label: string; hash?: string; todo?: string; todoHow?: "part" | "cont"; fix?: string; own?: TodayOwnAct; pri?: boolean; off?: boolean; link?: boolean }
 export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[];
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
@@ -24,11 +25,12 @@ const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
 /** 계산서 미발행 한 줄(사용자 2026-12-04 「계산서 안 낸 것으로 보이는 것도 전부 계산서 미발행」): 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트.
  *  전부 안 낸 것(장부 매출 0)과 일부만 낸 것을 같이 둔다. amount = 견적 − 장부 매출(모르면 null). */
-export function invoiceTodo(x: Pick<InvoiceRow, "client" | "date" | "amount" | "billed">, ref: string, today: string): TodayItem {
+export function invoiceTodo(x: Pick<InvoiceRow, "code" | "client" | "date" | "amount" | "billed" | "sig" | "again">, ref: string, today: string): TodayItem {
   const days = Math.round((Date.parse(today) - Date.parse(x.date)) / 864e5);
   return { id: `inv-${ref}`, kind: "손익·프로젝트", grp: x.billed?.all ? "프로젝트 차이" : "계산서 미발행", amt: x.amount ?? 0, level: "주의", title: x.client,
-    sub: `행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `${x.billed?.all ? "모자란 매출" : "안 낸 금액"} ${wonT(x.amount)}(견적 − 장부 매출)`}${x.billed ? ` · ${x.billed.text}` : ""}`,
-    acts: [{ label: "근거 보기", hash: `#own/${ref}`, pri: true }] };
+    sub: `${x.again ? `${x.again} · ` : ""}행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `${x.billed?.all ? "모자란 매출" : "안 낸 금액"} ${wonT(x.amount)}(견적 − 장부 매출)`}${x.billed ? ` · ${x.billed.text}` : ""}`,
+    acts: [{ label: "근거 보기", hash: `#own/${ref}`, pri: true },
+      ...(x.sig && !x.billed?.all ? (["more", "done"] as const).map((a) => ({ label: INVOICE_ANSWERS[a], own: { act: "invoice" as const, key: x.code, sig: x.sig!, todo: a } })) : [])] };
 }
 
 /** 「확인할 것」 한 목록의 묶음(현황 한 화면, 사용자 카드 2026-12-17). 순서 = 화면 순서, 프로젝트 차이가 첫 묶음.
@@ -41,11 +43,6 @@ export function groupKey(x: Pick<TodayItem, "kind" | "grp">): HomeGroup {
   return x.grp && (HOME_GROUPS as readonly string[]).includes(x.grp) ? (x.grp as HomeGroup) : FILTER[x.kind];
 }
 /** 프로젝트 차이: 장부·인트라넷 이익이 다른 프로젝트마다 한 줄(차이 큰 순, 손익·프로젝트 화면 판정 그대로). 근거 = 그 프로젝트의 차이 줄. */
-/** 계산서 쪽 원인만 있는 차이(행사 지났는데 매출 아직·장부 매출이 적음): 「계산서 미발행」 줄이 같은 일을 말한다. */
-const invoiceOnly = (r: { parts: { key: string; amount: number }[] }) => {
-  const ps = r.parts.filter((p) => p.amount !== 0);
-  return ps.length > 0 && ps.every((p) => p.key === "revenue_not_yet" || (p.key === "revenue_diff" && p.amount < 0));
-};
 /** 프로젝트 차이: 장부·인트라넷 이익이 다른 프로젝트마다 한 줄(사용자 카드 2026-12-17). invoiced = 「계산서 미발행」에 오른 프로젝트 코드:
  *  그 프로젝트의 차이가 계산서 쪽 원인뿐이면 그 줄 하나로 둔다(2026-12-04 「계산서 쪽 원인을 한 줄로만」). 다른 원인도 있으면 남긴다. */
 export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
@@ -175,7 +172,7 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string, how?: "pa
   el.addEventListener("click", (e: Event) => {
     const t = e.target as HTMLElement, d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]"), o = t.closest<HTMLButtonElement>("[data-own-act]");
     const p = t.closest<HTMLElement>("[data-tpg]");
-    if (o) { if (o.dataset.ownAct === "seen" || o.dataset.ownAct === "todo") o.disabled = true; onOwn?.({ act: o.dataset.ownAct as TodayOwnAct["act"], key: o.dataset.key ?? "", sig: o.dataset.sig ?? "", todo: o.dataset.todo ?? "" }); }
+    if (o) { if (o.dataset.ownAct === "seen" || o.dataset.ownAct === "todo" || o.dataset.ownAct === "invoice") o.disabled = true; onOwn?.({ act: o.dataset.ownAct as TodayOwnAct["act"], key: o.dataset.key ?? "", sig: o.dataset.sig ?? "", todo: o.dataset.todo ?? "" }); }
     else if (p) { page = Number(p.dataset.tpg); draw(); }
     else if (x) onFix?.(x.dataset.todoFix!);
     else if (d) onFinishTodo(d.dataset.todoDone!, (d.dataset.how as "part" | "cont" | undefined) || undefined);

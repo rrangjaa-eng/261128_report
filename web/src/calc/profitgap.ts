@@ -4,7 +4,8 @@
 // 프로젝트·요청은 코드로만 잇는다(projects.ts 결과를 그대로 씀). 이름으로 짐작하지 않는다.
 import { type ProjectResults } from "./projects";
 import { netOfGross } from "./vat";
-import { ask, done, unsure, watch, type Verdict } from "./judge";
+import { ask, done, REOPENED, seenDone, unsure, watch, type Verdict } from "./judge";
+import { daysBetween } from "./util";
 
 export type GapCause =
   | "prior_missing" | "intranet_blank"
@@ -51,10 +52,12 @@ export interface GapRow {
   closed: boolean;
 }
 
+/** 견주지 않은 프로젝트. 차이 목록에서 뺀 것(gapSkip)은 다시 볼 때를 정하려고 행사 끝난 날(모르면 null)과 견적을 함께 둔다. */
+export interface Uncompared { code: string; name: string; reason: string; end?: string | null; quote?: number | null }
 export interface ProfitGap {
   rows: GapRow[];
   /** 견주지 않은 프로젝트: 인트라넷 견적이 없거나 인트라넷 목록에 없음, 또는 차이 목록에서 뺀 것(gapSkip: 행사 시작 전·장부에 전표 없음). */
-  uncompared: { code: string; name: string; reason: string }[];
+  uncompared: Uncompared[];
   /** 프로젝트 코드가 없는 장부 매출·원가(회사 전체 금액만, 프로젝트에 나누지 않음). */
   unassigned: { revenue: number; cost: number; lines: number };
   /** 모든 줄에서 원인별 금액 합 = 차이인지(1원 안쪽). */
@@ -91,11 +94,12 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
   for (const r of res.projects) {
     const nLines = r.evidence.revenue.length + r.evidence.cost.length + (r.prior?.evidence.length ?? 0);
     if (!r.inIntranet && !r.old) { if (nLines) uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 목록에 없음" }); continue; }
-    if (r.plan.quote === null) { uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 견적금액·사전견적 없음" }); continue; }
     const ev = opts.eventOf(r.code);
     const priorUnknown = !opts.hasPrev && !!ev && ev.end < yearStart;
     const skip = gapSkip({ event: ev, lines: nLines, asOf: opts.asOf, priorUnknown });
-    if (skip) { uncompared.push({ code: r.code, name: r.name, reason: skip }); continue; }
+    // 뺄 까닭이 견적 없음보다 먼저다: 견적까지 빈 끝난 행사도 전표가 없으면 묻는다(judgeNoVoucher).
+    if (skip) { uncompared.push({ code: r.code, name: r.name, reason: skip, end: ev?.end ?? null, quote: r.plan.quote === null ? null : r0(r.plan.quote) }); continue; }
+    if (r.plan.quote === null) { uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 견적금액·사전견적 없음" }); continue; }
     // 견적·실행가(예산 어림은 소수일 수 있음)를 먼저 원 단위로 맞춰, 원인별 금액 합이 차이와 셈으로 같게 한다(끝수를 한 원인에 몰지 않음).
     const quote = r0(r.plan.quote), budget = r0(r.plan.budget ?? 0);
     const revenue = r0(r.whole.revenue), cost = r0(r.whole.cost);
@@ -155,32 +159,64 @@ export interface GapRecords { seen: Readonly<Record<string, { sig?: string }>>; 
 export const gapSeenKey = (code: string) => `gap:${code}`;
 /** 끝낼 때의 네 금액. 하나라도 바뀌면 다시 연다(차이가 같아도 매출·원가가 함께 바뀌면 다른 일이다). */
 export const gapSig = (r: Pick<GapRow, "quote" | "budget" | "revenue" | "cost">) => [r.quote, r.budget, r.revenue, r.cost].map(Math.round).join("|");
-/** 본인이 「다시 열기」를 누른 표시(sig 자리에 남긴다): 저절로 다시 닫지 않는다. */
-export const REOPENED = "다시 엶";
+
+/** 지금 보는 원인: 승인 단계 때문에 안 보는 금액(out_lead·out_mgmt, gapScope)과 0원은 뺀다. */
+const partsNow = (r: { parts: readonly { key: string; amount: number }[] }) => r.parts.filter((p) => p.amount !== 0 && p.key !== "out_lead" && p.key !== "out_mgmt");
+/** 계산서 쪽 원인만 있는 차이(행사 지났는데 매출 아직·장부 매출이 적음): 계산서 판정(calc/unbilled.ts)이 같은 일을 말한다. */
+export const invoiceOnly = (r: { parts: readonly { key: string; amount: number }[] }): boolean => {
+  const ps = partsNow(r);
+  return ps.length > 0 && ps.every((p) => p.key === "revenue_not_yet" || (p.key === "revenue_diff" && p.amount < 0));
+};
+/** 계산서 판정(프로젝트 코드마다)과 기준일. 지난 보고에는 주지 않는다. */
+export interface GapInvoices { asOf: string; of: ReadonlyMap<string, Verdict> }
+const INVOICE_WAITS: ReadonlySet<string> = new Set(["before", "wait", "more"]), INVOICE_ASKS: ReadonlySet<string> = new Set(["unbilled", "again", "billed"]);
+const invoiceDone = () => done("invoice-done", "계산서를 이 금액으로 끝냈다고 답했습니다.");
+
+/** 행사 뒤 이 날수까지는 전표가 없어도 묻지 않는다(사용자 카드 2026-12-25 「30일 지나면 물어봄」). */
+export const NO_VOUCHER_DAYS = 30;
+export const noVoucherKey = (code: string) => `novouchers:${code}`;
+export const noVoucherSig = (u: Pick<Uncompared, "quote" | "end">) => `${u.quote ?? ""}|${u.end ?? ""}`;
+/** 장부에 전표가 하나도 없어 견주지 못한 프로젝트 하나. 차이 목록에서는 계속 빼고(2026-12-17), 오래되면 따로 묻는다. */
+function judgeNoVoucher(u: Uncompared, inv: GapInvoices | undefined, seen: GapRecords["seen"]): Verdict {
+  if (!inv) return watch("not-started", `${u.reason}이라 아직 견주지 않습니다.`);
+  const iv = inv.of.get(u.code);
+  if (iv?.rule === "inv-done") return invoiceDone();
+  if (iv && (INVOICE_WAITS.has(iv.rule) || INVOICE_ASKS.has(iv.rule))) return watch("no-vouchers-invoice", "장부에 전표가 없습니다. 계산서 판단에서 함께 봅니다.");
+  if (!u.end) return unsure("no-event", "장부에 전표가 없고 행사일도 알 수 없습니다.");
+  const days = daysBetween(u.end, inv.asOf);
+  if (days <= NO_VOUCHER_DAYS) return watch("no-vouchers-wait", `장부에 전표가 없습니다. 행사 뒤 ${NO_VOUCHER_DAYS}일까지는 전표가 들어올 시간으로 봅니다.`);
+  return seenDone(ask("no-vouchers", `행사 뒤 ${days}일이 지났는데 장부에 이 프로젝트 전표가 하나도 없습니다.`), seen[noVoucherKey(u.code)]?.sig === noVoucherSig(u));
+}
 
 /** 차이가 있는 프로젝트 하나(판단 구조 3단계, 사용자 카드 2026-12-25 「스스로 끝내기」 (가)): 관리팀 승인 끝 + 전표 단서 없음이면 끝냄.
  *  지난 16일 치 자료로 되돌려 보니 단서 없는 14곳은 모두 금액이 그대로였고, 단서 있는 11곳 중 4곳은 바뀌었다. */
-function judgeDiff(r: GapRow, f: GapFacts | undefined, mine: { sig?: string } | undefined, closed: { sig: string } | undefined): Verdict {
+function judgeDiff(r: GapRow, f: GapFacts | undefined, mine: { sig?: string } | undefined, closed: { sig: string } | undefined, iv: Verdict | undefined): Verdict {
   const sig = gapSig(r);
   if (mine?.sig === sig) return done("gap-seen", "확인함으로 내렸습니다.");
   if (mine?.sig === REOPENED) return ask("reopened", "직접 다시 연 프로젝트입니다.");
+  if (r.parts.some((p) => p.key === "out_lead" && p.amount !== 0) && !partsNow(r).length) return watch("lead-wait", "원가 차이만 있습니다. 팀장 승인이 끝나면 봅니다.");
+  if (iv && invoiceOnly(r)) {
+    if (INVOICE_WAITS.has(iv.rule)) return watch("invoice-wait", iv.why);
+    if (iv.rule === "inv-done") return invoiceDone();
+  }
   if (!f?.approved || f.clue || f.unread || r.parts.some((p) => p.key === "unknown")) return ask("differs", "인트라넷 이익과 장부 이익이 다릅니다.");
   if ((mine || closed) && closed?.sig !== sig) return ask("changed", "끝낸 뒤 견적·실행가·장부 매출·장부 원가 중 금액이 바뀌었습니다.");
   return done("settled", "관리팀 승인까지 끝났고, 잘못 입력된 전표·지급 요청으로 보이는 단서가 없습니다.");
 }
 
 /** 프로젝트마다 차이 판정(판단 구조 2단계): 견줄 수 있었던 것·뺀 것·못 견준 것이 모두 상태와 까닭을 갖는다. scoped = gapScope 결과.
- *  close 를 주지 않으면(지난 보고·자료 보류) 스스로 끝내지 않는다. */
+ *  close 를 주지 않으면(지난 보고) 스스로 끝내지 않는다. inv = 계산서 판정: 계산서 때문에 난 차이와 전표 없는 프로젝트가 계산서 판정과 다른 말을 하지 않게. */
 export function judgeGaps(projects: readonly { code: string; name: string }[], gap: Pick<ProfitGap, "uncompared">, scoped: { kept: readonly GapRow[]; excluded: readonly GapRow[] },
-  close: { facts: ReadonlyMap<string, GapFacts> } & GapRecords = { facts: new Map(), seen: {}, closed: {} }): { code: string; name: string; v: Verdict }[] {
-  const why = new Map(gap.uncompared.map((u) => [u.code, u.reason])), kept = new Map(scoped.kept.map((r) => [r.code, r])), out = new Set(scoped.excluded.map((r) => r.code));
+  close: { facts: ReadonlyMap<string, GapFacts> } & GapRecords = { facts: new Map(), seen: {}, closed: {} }, inv?: GapInvoices): { code: string; name: string; v: Verdict }[] {
+  const skipped = new Map(gap.uncompared.map((u) => [u.code, u])), kept = new Map(scoped.kept.map((r) => [r.code, r])), out = new Set(scoped.excluded.map((r) => r.code));
   const of = (code: string): Verdict => {
-    const u = why.get(code), r = kept.get(code);
-    if (u === "행사 시작 전" || u === "장부에 전표 없음") return watch("not-started", `${u}이라 아직 견주지 않습니다.`);
+    const un = skipped.get(code), u = un?.reason, r = kept.get(code);
+    if (un && u === "장부에 전표 없음") return judgeNoVoucher(un, inv, close.seen);
+    if (u === "행사 시작 전") return watch("not-started", `${u}이라 아직 견주지 않습니다.`);
     if (u) return unsure("no-base", `${u}이라 견줄 수 없습니다.`);
     if (out.has(code)) return done("mgmt-done", "관리팀 승인까지 끝난 프로젝트입니다.");
     if (!r) return done("no-lines", "인트라넷 목록에도 없고 장부에 전표도 없습니다.");
-    return r.diff ? judgeDiff(r, close.facts.get(code), close.seen[gapSeenKey(code)], close.closed[gapSeenKey(code)]) : done("same", "인트라넷 이익과 장부 이익이 같습니다.");
+    return r.diff ? judgeDiff(r, close.facts.get(code), close.seen[gapSeenKey(code)], close.closed[gapSeenKey(code)], inv?.of.get(code)) : done("same", "인트라넷 이익과 장부 이익이 같습니다.");
   };
   return projects.map((p) => ({ code: p.code, name: p.name, v: of(p.code) }));
 }

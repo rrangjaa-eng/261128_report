@@ -208,7 +208,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
 
   it("겹쳐 받은 줄은 한 번만: 인트라넷 쪽이 한 줄씩 밀려 같은 프로젝트가 여러 쪽에, 같은 자금계획 줄이 두 조각에 있어도", () => {
     // 2026-11-30 실제: page=1,2,3…(줄 수로 읽힘)로 받아 같은 프로젝트가 계산서 낼 것 표에 10번까지 보였음.
-    const prj = (code: string, pro: string, quote: string) => ({ 행사명: `[${code}] 행사`, 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "", 견적금액: quote, 실행가: "300", pro_num: pro });
+    const prj = (code: string, pro: string, quote: string) => ({ 행사명: `[${code}] 행사`, 클라이언트: "A", 팀: "1팀", 행사일: "2026-10-20", 계산서: "", 견적금액: quote, 실행가: "300", pro_num: pro });
     const P1 = prj("P1", "71", "500"), P2 = prj("P2", "72", ""), P3 = prj("P3", "73", "300000");
     const pay = { 번호: "9", 파트너: "B", 금액: "300", 지급예정일: "2026-12-04", 행사명: "[P1] 행사", pro_num: "71", quo_num: "5" };
     const out = { date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" };

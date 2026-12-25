@@ -546,6 +546,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     setHooks(h: OwnHooks) { hooks = h; markTodos(el); },
     /** 오늘 할 일 등 바깥에서 [확인함]·[보기]를 누를 때. */
     seen(key: string, sig: string) { void saveSeen([{ key, sig }]); },
+    /** 계산서 답(더 끊을 것·이 금액으로 끝났음). sig = 답할 때의 견적·장부 매출. */
+    answerInvoice(code: string, answer: "more" | "done", sig: string) { void saveFix("invoices", code, { answer, sig, at: stamp() }); },
     look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
     /** 대표 보고·결산이 바뀐 뒤: 그 모델을 쓰는 자금·손익 표만 다시. */
     redrawSheets() { if (data) { cash.redraw(); if (part === "pl") pl.redraw(); } },

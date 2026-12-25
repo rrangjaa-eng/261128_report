@@ -18,6 +18,8 @@ type Row = NonNullable<Check["rows"]>[number];
 
 /** 시스템이 스스로 끝낸 것을 까닭과 함께 남기는 점검 줄 제목(판단 구조 3단계). 처리할 것으로 세지 않는다. */
 export const AUTO_DONE = "시스템이 스스로 끝낸 것";
+/** 묻지 않고 지켜보거나 판단하지 못한 대상을 까닭과 함께 보이는 점검 줄 제목(판단 구조 4단계). */
+export const WATCHING = "지켜보는 중·판단 못 함";
 /** 점검 줄을 업무일지 할 일로 넘기는 단추 이름(제안서 9번: 「할 일」 화면의 할 일과 헷갈리지 않게). */
 export const TODO_LABEL = "일지 할 일로", TODO_HAVE = "일지 할 일에 있음";
 /** 확인함 칸 묶음(줄에 펼쳐 넣는다). label 은 「직접 정한 것」에 보일 이름. */
@@ -60,7 +62,7 @@ export function seenName(key: string, labels: Record<string, string>): string {
   if (labels[key]) return labels[key]!;
   const [head, ...rest] = key.split(":"), tail = rest.join(":");
   const NAMES: Record<string, string> = { gap: KIND_NAMES.gap, notplan: "자금계획에 없는 지급 요청", unplanned: "계획에 없던 실제 입출금", nodept: "부서 없는 손익 전표", noproj: "프로젝트 코드 없는 전표",
-    apnoplan: "자금계획 없는 미지급 거래처", slow: "입금이 늦은 거래처", nointra: "인트라넷에 없는 장부 프로젝트", old: "예전 인트라넷 대조", unread: "못 읽은 지급 요청 상세", chk: "점검" };
+    apnoplan: "자금계획 없는 미지급 거래처", slow: "입금이 늦은 거래처", nointra: "인트라넷에 없는 장부 프로젝트", novouchers: "장부에 전표 없는 프로젝트", nodate: "지급요청일 없는 요청", old: "예전 인트라넷 대조", unread: "못 읽은 지급 요청 상세", chk: "점검" };
   return `${NAMES[head!] ?? head} ${tail}`.trim();
 }
 
