@@ -2,7 +2,7 @@
 // 지금은 web/src/mock/sample.ts 의 가짜 숫자로 채우고, 나중에 계산(web/src/calc) 결과로 바꿔 끼운다.
 // 모양은 "보고서가 답하는 질문" 그대로: 금액은 모두 원(정수), 날짜는 "YYYY-MM-DD", 달은 "YYYY-MM".
 // 합계·잔액 흐름·수익률처럼 다른 값에서 나오는 숫자는 넣지 않는다(report/derive.ts 가 계산).
-import type { Judgement } from "../calc/judge";
+import type { Judgement, Verdict } from "../calc/judge";
 import type { StatementRow } from "../calc/statement";
 import type { Evidence } from "../calc/checks";
 import type { Hold, HoldOf } from "../calc/freshness";
@@ -165,6 +165,8 @@ export interface ProfitGapRow { id: string; code: string; name: string; quote: W
   billed?: Billed;
   /** 인트라넷 승인 단계: '승인 전' · '대표 승인(관리팀 전)'(예전 인트라넷이면 앞에 '예전 인트라넷 · '). 관리팀 승인 끝난 프로젝트는 rows 에 없다. */
   approval: string;
+  /** 이 차이의 판정(calc/profitgap.ts judgeGaps)과 그때 금액. 끝남이면 확인할 것에서 뺀다. */
+  v?: Verdict; sig?: string;
   /** 행사일(YYYY-MM-DD, 인트라넷). 오늘 할 일 「계산서 미발행」 판정에 쓴다(행사 지났는데 장부 매출 0). */
   event?: string }
 export interface ProfitGapModel {

@@ -38,15 +38,17 @@ export function resolveTrade(idx: TradeIndex, name: string): Resolved {
   return { status: "ok", code: [...s][0]! };
 }
 
+/** auto = 저절로 이은 이름(calc/tradelinks.ts, 근거 표에 어떻게 찾았는지 적는다). */
 /** 정합성 점검: 지급 요청 거래처(파트너, 이름 기준 한 번씩) 중 코드를 하나로 찾은 비율. 다 찾으면 ok, 아니면 unknown(목록). */
-export function tradeCodeCheck(payments: RawRow[], idx: TradeIndex): CheckResult {
+export function tradeCodeCheck(payments: RawRow[], idx: TradeIndex, auto: Readonly<Record<string, unknown>> = {}): CheckResult {
   const names = [...new Set(payments.map((p) => str(p.파트너)).filter(Boolean))];
   const rows: NonNullable<CheckResult["rows"]> = [];
   const all: string[][] = [];
+  const byAmount = new Set(Object.keys(auto).map(normTradeName));
   let ok = 0;
   for (const name of names) {
     const r = resolveTrade(idx, name);
-    all.push([name, String(payments.filter((p) => str(p.파트너) === name).length), r.status === "ok" ? r.code : r.status === "ambiguous" ? r.codes.join(", ") : "", r.status === "ok" ? "찾음" : r.status === "ambiguous" ? "코드 여럿" : "장부·자금계획에 없음"]);
+    all.push([name, String(payments.filter((p) => str(p.파트너) === name).length), r.status === "ok" ? r.code : r.status === "ambiguous" ? r.codes.join(", ") : "", r.status === "ok" ? (byAmount.has(normTradeName(name)) ? "프로젝트·금액으로 찾음" : "찾음") : r.status === "ambiguous" ? "코드 여럿" : "장부·자금계획에 없음"]);
     if (r.status === "ok") ok++;
     else rows.push({ name, result: r.status === "ambiguous" ? "코드 여럿" : "장부·자금계획에 없음", codes: r.status === "ambiguous" ? r.codes.join(", ") : "" });
   }
@@ -55,7 +57,7 @@ export function tradeCodeCheck(payments: RawRow[], idx: TradeIndex): CheckResult
   const detail = `지급 요청 거래처 ${cnt(names.length)}곳 중 ${cnt(ok)}곳의 위하고 거래처코드를 찾았습니다(${pctT(ok / names.length, 0)}).`;
   const evidence: Evidence = {
     facts: [["견준 것", "지급 요청의 거래처 이름(파트너)을 장부·자금계획의 거래처 이름 → 거래처코드 표에서 찾아 코드가 하나로 정해지는지"], ["거래처(이름 기준)", `${cnt(names.length)}곳`], ["코드 하나로 찾음", `${cnt(ok)}곳`], ["못 정함", `${cnt(names.length - ok)}곳`]],
-    tables: [{ title: `거래처 ${cnt(names.length)}곳`, heads: ["지급 요청 거래처", "요청 건수", "찾은 코드", "결과"], rows: all.sort((a, b) => (a[3] === "찾음" ? 1 : 0) - (b[3] === "찾음" ? 1 : 0) || a[0]!.localeCompare(b[0]!)) }],
+    tables: [{ title: `거래처 ${cnt(names.length)}곳`, heads: ["지급 요청 거래처", "요청 건수", "찾은 코드", "결과"], rows: all.sort((a, b) => (a[2] && !a[2].includes(",") ? 1 : 0) - (b[2] && !b[2].includes(",") ? 1 : 0) || a[0]!.localeCompare(b[0]!)) }],
   };
   return rows.length ? { id, title, status: "unknown", detail: detail + " 나머지는 이름으로 정하지 않고 확인 필요로 둡니다.", rows, evidence } : { id, title, status: "ok", detail, evidence };
 }

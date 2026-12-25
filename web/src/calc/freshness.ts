@@ -77,7 +77,7 @@ export const heldBy = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldF
 /** 보류하지 않지만 일부가 빠진 채 쓴 자료. */
 export const partFor = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldFor(NEEDS[kind], holds).filter((h) => !stops(kind, h));
 
-const KIND_NAMES: Record<JudgeKind, string> = {
+export const KIND_NAMES: Record<JudgeKind, string> = {
   "cash-low": "잔액 부족", suspense: "가수금 상환", aging: "오래된 미수", dup: "중복 전표", "unplanned-payables": "계획에 없는 미지급",
   "unplanned-requests": "계획에 없는 지급 요청", invoice: "계산서 미발행", gap: "프로젝트 차이", loan: "차입금 만기",
 };

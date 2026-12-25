@@ -19,7 +19,7 @@ import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanSt
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
 import { pageTable, secTabs, stabReveal } from "../secTabs";
-import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, type CheckFixes, type FixKind } from "../calc/fixes";
+import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
@@ -118,10 +118,11 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
 /** accounts: 거래처 계좌(지급 화면과 같은 /api/accounts). 못 읽었으면 null — 거래처 잇기 후보(계좌 일치) 없이 예전과 같다. */
 /** 점검 줄 처리에 쓰는 바깥 기능. todo: 업무일지 할 일로(열쇠로 한 번만), todoKeys: 이미 넣은 열쇠, collect: 「자료 수집」, upload: 파일 올리기(결과 줄). */
 export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>; todoKeys?: () => Set<string>; collect?: () => void; upload?: (files: File[]) => Promise<string[]>; /** 지금 낼 대표 주간 보고의 모델(고친 값·지난 보고까지). 자금 화면이 현황 확인표와 같은 숫자를 쓰게. */ weekModel?: () => { m: ReportModel; st: ViewState } | null }
-/** 금액 없이 저장된 예전 확인함에 지금 금액을 적어 저장한다. 적을 것이 없거나 저장하지 못하면 받은 것을 그대로 돌려준다. */
-export async function stampStored(backend: Backend, fixes: CheckFixes, now: Record<string, string>): Promise<CheckFixes> {
-  if (stampSeen(fixes, now) === fixes) return fixes;
-  try { return await updateStored(backend, FIXES_KEY, readFixes, (f) => stampSeen(f, now)); } catch { return fixes; /* 알림은 updateStored */ }
+/** 금액 없이 저장된 예전 확인함에 지금 금액을, 시스템이 새로 끝낸 것(settled)에 그때 금액을 적어 저장한다. 적을 것이 없거나 저장하지 못하면 받은 것을 그대로 돌려준다. */
+export async function stampStored(backend: Backend, fixes: CheckFixes, now: Record<string, string>, settled: Record<string, string> = {}): Promise<CheckFixes> {
+  const at = new Date().toISOString(), put = (f: CheckFixes) => stampSettled(stampSeen(f, now), settled, at);
+  if (put(fixes) === fixes) return fixes;
+  try { return await updateStored(backend, FIXES_KEY, readFixes, put); } catch { return fixes; /* 알림은 updateStored */ }
 }
 /** 점검 목록의 거르기·찾기 칸에서 온 입력인가(오른쪽 건별 칸 안의 입력은 아님). */
 export const chkRedrawOn = (t: Element | null): boolean => !!t?.closest?.(".chk-md") && !t.closest(".chk-detail");
@@ -344,11 +345,10 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     if (checks) try { await checks.movePayKeys(idx); } catch { /* 알림은 movePayKeys(못 읽음)·updateStored(못 저장) */ }
   }
-  /** 금액 없이 저장된 예전 확인함에 지금 금액을 한 번 적어 저장한다(calc/fixes.ts stampSeen, 2026-12-25). 보이는 것은 그대로라 다시 계산하지 않는다. */
+  /** 금액 없이 저장된 예전 확인함과 시스템이 새로 끝낸 것에 지금 금액을 한 번 적어 저장한다(calc/fixes.ts stampSeen·stampSettled, 2026-12-25). 보이는 것은 그대로라 다시 계산하지 않는다. */
   async function stampSeenNow() {
-    const now = data?.seenNow ?? {};
-    const f = await stampStored(backend, fixes, now);
-    if (f !== fixes) { fixes = f; onChange("fixes"); }
+    const was = fixes, f = await stampStored(backend, was, data?.seenNow ?? {}, data?.settledNow ?? {});
+    if (f !== was) { fixes = f; onChange("fixes"); }
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
@@ -356,6 +356,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     catch { rebuild(true); return; }   // 못 읽어 저장하지 않음(알림은 updateStored). 화면은 저장된 대로 다시 그린다.
     rebuild(true);
     onChange("fixes");
+    await stampSeenNow();   // 방금 고쳐서 새로 끝난 것도 그때 금액을 적는다
   }
   const stamp = () => new Date().toISOString();
 
@@ -374,6 +375,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     catch { rebuild(true); return; }
     rebuild(true);
     onChange("fixes");
+    await stampSeenNow();   // 방금 고쳐서 새로 끝난 것도 그때 금액을 적는다
   }
   async function toTodo(b: HTMLButtonElement) {
     if (!hooks.todo) return;
