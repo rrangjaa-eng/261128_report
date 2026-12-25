@@ -19,7 +19,7 @@
 | `web/src/report/plSheet.ts` | 손익·세금 첫 표(월간 보고에 들어가는 이번 달 손익, 옆 단추로 달마다). 매출부터 영업외 손익까지는 대표 보고 모델, 결산 조정·법인세·당기순이익은 결산 모델을 읽기만 한다. |
 | `web/src/report/projSheet.ts` | 프로젝트 표(이익이 다른 곳, 옆 단추로 전체 표·작년·원인과 팀 목표). 차이는 `calc` 의 비교 결과를, 확인할 것은 판단 결과를 읽기만 한다. |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추·펼침 안 쪽 나누기). 자금·손익·프로젝트가 함께 쓴다. |
-| `web/src/worklog` | 업무일지·업무 보고. |
+| `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장(`/api/save`·`/api/worklog`·`/api/accounts`). |

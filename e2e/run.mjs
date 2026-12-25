@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fakeApi, fakeExtension, startServer } from "./server.mjs";
-import { makeCaptures, makeLatest, nearDate } from "./fixtures.mjs";
+import { INBOX, makeCaptures, makeLatest, nearDate } from "./fixtures.mjs";
 
 // 저장소 node_modules 의 playwright, 없으면 전역(NODE_PATH) 것을 쓴다(ESM import 는 NODE_PATH 를 보지 않음).
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -1031,6 +1031,23 @@ async function navChecks(page, log, vp) {
     if (e.length !== 1 || !/^(장부 전표|지급요청)/.test(e[0].text) || e[0].qty.length) problems.push(`확인한 일지 ${JSON.stringify(e)}`);
     if ((await page.locator("[data-ask=ok]").count()) !== n - 1) problems.push("확인한 초안이 목록에 남음");
   });
+  // 메일·드라이브 초안(업무일지 2단계): 한 일은 일지로, 할 일 후보는 할 일로, 뺀 줄은 되돌릴 수 있다. 원본은 링크로만.
+  await step(`업무일지 · ${vp.name} · 확인할 줄(메일·드라이브)`, page, log, async (problems) => {
+    await go("#log/write"); await page.waitForTimeout(300);
+    const row = (t) => page.locator(".wl-ask > li", { hasText: t }), last = () => { const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"); return j.data ?? j; };
+    if (!(await row("E2E 정산 자료 회신").locator('a[href^="https://mail.google.com/"]').count())) { problems.push("메일 초안이나 메일 링크가 없음"); return; }
+    await row("E2E 정산 자료 회신").locator("[data-ask=ok]").click(); await page.waitForTimeout(500);
+    const e = last().entries?.filter((x) => x.src?.id === "e2e-mail") ?? [];
+    if (e.length !== 1 || e[0].createdAt !== INBOX.items[0].at) problems.push(`메일에서 넣은 일지 ${JSON.stringify(e)}`);
+    if (await row("E2E 정산 자료 회신").count()) problems.push("넣은 메일 초안이 목록에 남음");
+    await row("E2E 견적서 보내기").locator("[data-ask=edit]").click(); await page.waitForTimeout(500);
+    if (await page.locator("dialog[open] [name=title]").inputValue().catch(() => "") !== "E2E 견적서 보내기") problems.push("「고쳐서 넣기」에 할 일 고치기 창이 안 열림");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    if (last().todos?.filter((x) => x.src?.id === "e2e-todo").length !== 1) problems.push("할 일 후보가 할 일 한 건이 되지 않음");
+    await row("E2E 계약서 고침").locator("[data-ask=off]").click(); await page.waitForTimeout(500);
+    await page.locator(".wl-offs > summary").click(); await page.locator(".wl-offs li", { hasText: "E2E 계약서 고침" }).locator("[data-evback]").click(); await page.waitForTimeout(500);
+    if (!(await row("E2E 계약서 고침").count())) problems.push("뺀 줄이 되돌아오지 않음");
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
@@ -1146,7 +1163,7 @@ async function openPage(vp, { extension, saved = null }) {
     window.visible = (el) => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
   });
   if (extension) await fakeExtension(page, makeCaptures());
-  await fakeApi(page, { latest: makeLatest(), extension, saved, log });
+  await fakeApi(page, { latest: makeLatest(), extension, saved, inbox: INBOX, log });
   return { page, log };
 }
 

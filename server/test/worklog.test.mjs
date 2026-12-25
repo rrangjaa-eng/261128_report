@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { makeWorklogStore, WORKLOG, WORKLOG_MAX } from "../worklog.mjs";
+import { INBOX, makeInboxRead, makeWorklogStore, WORKLOG, WORKLOG_MAX } from "../worklog.mjs";
 import { IMPORT_MAX } from "../../web/src/worklog/importFile.ts";
 
 // 가짜 버킷: 판 번호(generation)가 맞을 때만 쓴다.
@@ -85,5 +85,19 @@ describe("업무일지 저장 한도", () => {
   it("사이트 가져오기 한도와 같은 값(연도 넘어갈 때 점검 #31: 30MB)", () => {
     expect(WORKLOG_MAX).toBe(IMPORT_MAX);
     expect(WORKLOG_MAX).toBe(30 * 1024 * 1024);
+  });
+});
+
+describe("메일·드라이브 초안 칸", () => {
+  it("업무일지와 다른 칸을 읽기만 한다", async () => {
+    const g = fakeGcs(), s = makeInboxRead({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn });
+    expect(INBOX).not.toBe(WORKLOG);
+    expect(Object.keys(s)).toEqual(["get"]);
+    expect(await s.get()).toMatchObject({ status: 200, data: null });
+    g.store.set(INBOX, { text: JSON.stringify({ version: 1, items: [] }), gen: 5 });
+    expect(await s.get()).toMatchObject({ status: 200, data: { version: 1, items: [] } });
+    g.store.set(INBOX, { text: "{", gen: 6 });
+    expect((await s.get()).status).toBe(502);
+    expect(g.calls.every((c) => c.method === "GET")).toBe(true);
   });
 });

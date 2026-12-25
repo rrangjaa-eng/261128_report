@@ -154,6 +154,25 @@ describe("/api/worklog", () => {
   });
 });
 
+describe("/api/worklog-inbox", () => {
+  const open = async (opts) => { const s = createServer(makeHandler({ check, root: dir, ...opts })); await new Promise((r) => s.listen(0, r)); return { s, url: `http://127.0.0.1:${s.address().port}/api/worklog-inbox` }; };
+  it("본인만, 읽기만 된다(쓰는 길은 없음)", async () => {
+    let puts = 0;
+    const { s, url } = await open({ inbox: { get: async () => ({ status: 200, data: { version: 1, items: [] }, generation: "3" }), put: async () => { puts++; return { status: 200 }; } } });
+    const h = { "x-test": "me", "x-report-save": "1", "x-store-generation": "3" };
+    expect((await fetch(url)).status).toBe(403);
+    expect(await (await fetch(url, { headers: h })).json()).toMatchObject({ data: { version: 1, items: [] } });
+    for (const method of ["PUT", "POST", "DELETE"]) expect((await fetch(url, { method, headers: h, body: "{}" })).status).toBe(405);
+    expect(puts).toBe(0);
+    s.close();
+  });
+  it("저장 칸이 없으면 503", async () => {
+    const { s, url } = await open({});
+    expect((await fetch(url, { headers: { "x-test": "me" } })).status).toBe(503);
+    s.close();
+  });
+});
+
 describe("/api/accounts", () => {
   let srv, url; const puts = [];
   const accounts = { max: 1024, get: async () => ({ status: 200, data: null, generation: "0" }), put: async (b, g) => { puts.push([b, g]); return { status: 200, generation: "1" }; } };
