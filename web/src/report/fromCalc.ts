@@ -320,11 +320,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const { events: corpTaxEv, planIds: corpPlanIds } = corpTaxNotInPlan((opts.corpTax ?? []).filter((e) => e.date > asOf && e.direction !== "in"), plan.items.filter((p) => !planDone.has(p.id)), planLinks, bothYears);
   for (const e of (opts.corpTax ?? []).filter((x) => x.date > asOf && x.direction === "in")) missing.push(`${e.label} ${wonT(e.amount)}은 받는 날을 몰라 자금 전망에 넣지 않았습니다`);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
-  const lb = reuseOut("lb", () => loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
+  const lb = reuseOut("lb", () => loanBooks({ lines, prevLines: prev.lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
   const loanFc = loanForecastRows(lb.loans);
   const sixTo = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
-  const loanPay = installments(lb.loans, plan.items, asOf, sixTo, prev.lines ?? []);
+  const loanPay = installments(lb.loans, plan.items, asOf, sixTo);
   for (const b of loanFc.noDue) missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기일을 알 수 없어 상환을 자금 전망에 넣지 못했습니다(자금 화면의 차입금 표에서 만기일을 넣으세요)`);
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanPay.some((x) => x.key === b.key))
     missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된 만기일을 자금 화면의 차입금 표에 넣어야 상환이 자금 전망에 들어갑니다`);

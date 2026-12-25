@@ -54,7 +54,7 @@ export interface LoanBook {
   long: number;
   /** 올해 기초 잔액 · 올해 빌린 금액 · 올해 원금 상환액(기준일까지). */
   opening: number; borrowed: number; repaid: number;
-  /** 원금 상환 전표(차입금 계정 차변), 날짜순. */
+  /** 원금 상환 전표(차입금 계정 차변), 날짜순. 작년 분개장이 있으면 작년 것부터(1~2월에는 올해 것만으로 한 달 상환액·덜 갚은 달을 알 수 없다). repaid 는 올해 것만. */
   repayments: { date: string; amount: number }[];
   /** 올해 이자비용(931) 합계와 마지막 이자 전표 날짜. */
   interest: number; interestLast: string | null;
@@ -84,8 +84,9 @@ export interface LoanBooks {
 /**
  * openingRows: 거래처별로 나눈 초기이월(openingByTrade 결과). 차입금 계정 줄에 거래처코드가 없으면 noTrade 로 간다.
  * dueInput: 사이트에서 넣은 만기일(readLoanDue).
+ * prevLines: 작년 분개장. 상환 내역(repayments)에만 쓴다(잔액은 올해 초기이월에 이미 들어 있음).
  */
-export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; loanRows: RawRow[]; asOf: string; dueInput?: LoanDue | null; stateInput?: LoanStates | null }): LoanBooks {
+export function loanBooks(inp: { lines: JournalLine[]; prevLines?: JournalLine[] | null; openingRows: RawRow[]; loanRows: RawRow[]; asOf: string; dueInput?: LoanDue | null; stateInput?: LoanStates | null }): LoanBooks {
   const { asOf } = inp, dueInput = inp.dueInput ?? {};
   const m = new Map<string, LoanBook>();
   const book = (k: string) => m.get(k) ?? m.set(k, { key: k, name: "", balance: 0, long: 0, opening: 0, borrowed: 0, repaid: 0, repayments: [], interest: 0, interestLast: null,
@@ -94,6 +95,8 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
   const openOf = (keep: (c: string) => boolean) => { const o = openingTradeBalances(inp.openingRows, keep); return [...o.byTrade.entries(), ...(o.unknown ? [["", { code: "", name: "", bal: o.unknown }] as const] : [])]; };
   for (const [t, x] of openOf((c) => isLoan(c))) { const b = book(t), v = -x.bal + 0; b.opening += v; b.balance += v; if (!b.name) b.name = x.name; }
   for (const [t, x] of openOf((c) => isLoan(c) && isLongLoan(c))) book(t).long += -x.bal + 0;
+  const prevYear = (inp.prevLines ?? []).filter((l) => l.date < `${asOf.slice(0, 4)}0101`).sort((a, b) => a.date.localeCompare(b.date)), prevMoves = loanMoves(prevYear);
+  for (const l of prevYear) if (isLoan(l.account) && l.debit > 0 && !prevMoves.has(l)) book(tradeKey(l.tradeCode)).repayments.push({ date: l.date, amount: l.debit });
   const sorted = inp.lines.filter((l) => l.date <= asOf).sort((a, b) => a.date.localeCompare(b.date));
   const moves = loanMoves(sorted);
   for (const l of sorted) {
@@ -193,15 +196,11 @@ export interface Installment { key: string; name: string; amount: number; day: n
  * 이자는 넣지 않는다(이자비용은 고정 지출 추정이 따로 센다). 자금계획에 그 거래처코드의 지급이 그달에 있으면 넣지 않는다.
  * 확정 잔액이 아니라 예상 출금으로만 쓴다.
  */
-export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, to: string, prevLines: JournalLine[] = []): Installment[] {
+export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, to: string): Installment[] {
   const out: Installment[] = [];
-  // 작년 분개장의 원금 상환도 앞에 붙인다: 1~2월에는 올해 상환이 세 번이 안 되어 추정이 빠졌다(사용자 2026-12-04 Q8).
-  const yearStart = `${asOf.slice(0, 4)}0101`;
-  const prevMoves = loanMoves(prevLines);
-  const prevPay = (k: string) => prevLines.filter((l) => l.date < yearStart && isLoan(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === k && !prevMoves.has(l))
-    .sort((x, y) => x.date.localeCompare(y.date)).map((l) => ({ date: l.date, amount: l.debit }));
   for (const b of loans) {
-    const own = monthlyRepay(b.repayments, asOf), reps = own.length >= 3 ? own : [...monthlyRepay(prevPay(b.key), asOf), ...own];
+    // 올해 상환이 석 달이 안 되면 작년 상환도 함께 본다(사용자 2026-12-04 Q8).
+    const whole = monthlyRepay(b.repayments, asOf), own = whole.filter((r) => r.month >= `${asOf.slice(0, 4)}01`), reps = own.length >= 3 ? own : whole;
     const last = reps.slice(-3);
     if (last.length < 3 || b.balance <= 0) continue;
     const ms = last.map((r) => r.month);

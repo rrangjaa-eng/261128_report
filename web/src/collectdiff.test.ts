@@ -63,6 +63,12 @@ describe("collectDiff", () => {
     expect(gone.payments).toMatchObject({ added: 0, removed: 1 });
     expect(collectDiff({ intranet_payments: a.intranet_payments_next! }, { intranet_payments: b.intranet_payments_next! }).none).toBe(false);
   });
+  it("지급요청: 두 해 목록에 겹친 요청은 늦게 받은 목록의 승인 상태로 견준다", () => {
+    const y = (rows: Record<string, unknown>[], year: string, at: string) => ({ label: "지급", parts: { [`gyear=${year}`]: { at, rows } } });
+    const base = y([pay("1", "1,000", "대기", { quo_num: "1001" })], "2026", "2026-12-20T00:00:00Z");
+    const at = (state: string, when: string): Captures => ({ intranet_payments: base, intranet_payments_next: y([pay("1", "1,000", state, { quo_num: "1001" })], "2027", when) });
+    expect(collectDiff(at("대기", "2026-12-21T00:00:00Z"), at("승인완료", "2026-12-22T00:00:00Z")).payments).toMatchObject({ added: 0, removed: 0, statusChanged: 1 });
+  });
   it("지급요청: 처음 받은 내년 목록에 올해 요청이 겹쳐 있어도 없어진 것이 아니다. 올해 목록의 새 요청도 놓치지 않는다", () => {
     const y = (rows: Record<string, unknown>[], year: string, at: string) => ({ label: "지급", parts: { [`gyear=${year}`]: { at, rows } } });
     const q = (n: string) => pay(n, "1,000", "", { quo_num: n });

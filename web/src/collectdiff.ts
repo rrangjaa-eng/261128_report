@@ -167,14 +167,15 @@ function payMap(rows: RawRow[]): Map<string, RawRow> {
 function payDiff(b: Captures, a: Captures): PayDiff | null {
   const lb = yearListRows(b, "payment"), la = yearListRows(a, "payment"), years = new Set(lb.years.filter((y) => la.years.includes(y)));
   if (!years.size) return null;   // 앞뒤에 다 있는 해가 없으면 견줄 수 없다
-  // 번호를 화면용으로 바꾸기 전 줄(bySource)로만 본다: 고유번호 없는 옛 줄은 번호가 열쇠라 바뀐 번호와 섞이면 같은 요청이 다르게 보인다.
-  const rowsOf = (l: YearListResult) => l.bySource.flatMap((s) => s.rows);
-  const inYears = (l: YearListResult) => payMap(rowsOf(l).filter((r) => years.has(str(r.목록연도))));
-  const mb = payMap(rowsOf(lb)), ma = payMap(rowsOf(la));
+  // 내용(승인 상태·금액)은 겹친 해 목록 가운데 늦게 받은 줄(merged). 번호를 화면용으로 바꾸기 전 줄로만 본다: 고유번호 없는 옛 줄은 번호가 열쇠라 바뀐 번호와 섞이면 같은 요청이 다르게 보인다.
+  const mb = payMap(lb.merged), ma = payMap(la.merged);
+  /** 앞뒤에 다 있는 해 목록에 나온 요청의 열쇠. */
+  const inYears = (l: YearListResult) => new Set(l.bySource.flatMap((s) => s.rows).filter((r) => years.has(str(r.목록연도))).map(paymentKey));
   let added = 0, addedAmount = 0, addedUnknown = 0, statusChanged = 0;
   const news: BigItem[] = [];
-  for (const [k, r] of inYears(la)) {
-    if (mb.has(k)) continue;
+  for (const k of inYears(la)) {
+    const r = ma.get(k);
+    if (!r || mb.has(k)) continue;
     added++;
     const amt = parseLooseAmount(r.금액);
     if (amt === null) { addedUnknown++; continue; }   // 못 읽은 금액은 합계·큰 요청에 넣지 않고 건수만(사용자 카드 Q3 2026-12-23)
@@ -183,7 +184,7 @@ function payDiff(b: Captures, a: Captures): PayDiff | null {
   }
   for (const [k, r] of ma) { const o = mb.get(k); if (o && APPROVAL.some((f) => str(o[f]) !== str(r[f]))) statusChanged++; }
   news.sort((x, y) => y.amount - x.amount);
-  const removed = [...inYears(lb).keys()].filter((k) => !ma.has(k)).length;
+  const removed = [...inYears(lb)].filter((k) => !ma.has(k)).length;
   return { added, addedAmount, addedUnknown, statusChanged, removed, top: news.slice(0, TOP) };
 }
 
