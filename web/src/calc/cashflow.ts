@@ -588,6 +588,8 @@ export interface MonthForecast {
   /** 전망에 넣지 못한 것과 이유(금액 모르는 세금, 일정 모르는 분할상환). */
   excluded: { id: string; reason: string }[];
   unreadable: Unreadable[];
+  /** 날마다 들고 남과 잔액(장부일 다음 날 ~ 6달 끝). months 와 같은 줄에서 센다. 월간 보고의 날짜별 잔액. */
+  days: Pick<Day, "date" | "inflow" | "outflow" | "balance">[];
   /** 잔액 계산에 넣은 입출금 한 건 한 건(장부일 다음 날 ~ 6달 끝). 경영관리 보고의 달별 근거. */
   events: CashEvent[];
   /** 자금계획 밖에서 잔액에 넣은 것(차입금 만기·끝난 기간 세금). 4주 전망에도 확정으로 쓴다(같은 계산을 다시 하지 않게). */
@@ -613,7 +615,7 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
     ...tax.items.filter((t) => t.status === "check").map((t) => ({ id: t.id, reason: `${t.period} 세금이 자금계획의 원전표로 못 연결된 지급 줄(${(t.candidates ?? []).join(", ")})에 들어 있을 수 있어 더하지 않았습니다. 확인 필요.` })),
     ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 알 수 없어 반영하지 않았습니다.` })),
   ];
-  return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, taxExpected: tax.expected, excluded, unreadable: loan.unreadable,
+  return { months, days: days.map(({ date, inflow, outflow, balance }) => ({ date, inflow, outflow, balance })), lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, taxExpected: tax.expected, excluded, unreadable: loan.unreadable,
     events: all.filter((e) => e.date >= from && e.date <= to),
     added: [...loan.events.map((e) => ({ ...e, cat: e.cat ?? "차입금 만기" })), ...tax.events.map((e) => ({ ...e, cat: e.cat ?? "세금" }))] };
 }

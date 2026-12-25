@@ -105,6 +105,8 @@ export interface MonthInOut extends Completeness { month: string; inItems: FlowI
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
 /** in·out·end 는 확정(자금계획·실제 + 확실한 예상). expIn·expOut 은 그 달 어림 예상(프로젝트 남은 예산·미수 입금, 잔액에 안 넣음). */
 /** noPlan: 그 달 자금계획 줄이 하나도 없음(잔액은 앞 달 그대로라 '계획 없음'으로 보인다). */
+/** 하루 끝 잔액. bal = 확정, balExp = 추정 입출금까지. */
+export interface CashDay { date: string; bal: Won; balExp: Won }
 export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean;
   /** 그 달 말 정기예금·적금 잔액(장부). 달말 잔액(end)에는 없고, 「정기예금 포함」으로 따로 보인다. 지난 달에만. */
   depositEnd?: Won }
@@ -250,6 +252,9 @@ export interface ReportModel {
   // 대표 월간
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
+  /** 날짜별 잔액: 보고 달 1일 ~ 6개월 전망 끝(지난 보고는 기준일까지). 장부일까지는 장부 잔액, 그 뒤는 확정(bal)과 추정까지(balExp).
+   *  달 말일 = 월말 잔액(end), 추정 말일 = withExpected 의 endExp. 월간 보고의 잔액 흐름·「3개월 최저 잔액」이 함께 쓴다(사용자 카드 2026-12-25). */
+  cashDays: CashDay[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
   prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number } | null;
   teams: Team[];

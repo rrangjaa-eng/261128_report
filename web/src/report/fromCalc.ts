@@ -3,7 +3,7 @@
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
-import type { ProfitGapRow, Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, UnreadRequest, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import type { ProfitGapRow, Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, CashDay, PaymentRequest, Payout, UnreadRequest, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { payoutKeys, planPairIndex, planActualKeys } from "../payouts/keys";
 import { FIX_NAMES, emptyFixes, isSeen, type CheckFixes } from "../calc/fixes";
@@ -76,7 +76,7 @@ import { teamRemain, teamYearEnd, type ReportOutlook } from "../calc/outlook";
 export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fromCalcTypes";
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
 
-import { str, iso, isoM, rid, rows, isCash, isDeposit, reportMonthOf, toExpected } from "./fromCalcUtil";
+import { str, iso, isoM, rid, rows, isCash, isDeposit, planCashDays, reportMonthOf, toExpected } from "./fromCalcUtil";
 import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
 import { accountList, buildCostTable } from "../costs/table";
 
@@ -145,6 +145,9 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   // 계산서 미발행은 첫 화면과 같게 지금 장부로 센다(calc/unbilled.ts). 매출은 보고 달 그대로.
   model.monthSales = { ...pm.model.monthSales, invoicesDue: now.model.monthSales.invoicesDue, invoicesOther: now.model.monthSales.invoicesOther };
   const ny = +target.slice(0, 4) + 1;   // 12월 보고의 「내년」 = 보고 달 다음 해 1~6월
+  // 날짜별 잔액: 보고 달까지는 작년 장부, 그 뒤는 지금 모델.
+  const pmEnd = pm.model.cashDays.at(-1)?.date ?? "";
+  model.cashDays = [...pm.model.cashDays, ...now.model.cashDays.filter((d) => d.date > pmEnd)];
   model.nextYear = now.model.sixMonths.filter((f) => f.month >= `${ny}-01` && f.month <= `${ny}-06`);
   // 프로젝트 차이도 지금 판정을 붙인다(금액은 보고 달 그대로): 끝낸 것을 다시 세지 않게.
   const nowGap = new Map((now.model.profitGap?.rows ?? []).map((r) => [r.code, r]));
@@ -537,7 +540,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 달말 현금·예금 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값(앞 달·올해 달마다·지난달 보고가 함께 씀).
   // 작년 분개장(prevSpan)은 모두 그 달 말 앞이라 lines 만 보면 된다.
   const netAfter = (d: string, matches: (code: string) => boolean) => lines.filter((l) => matches(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
-  const cashEndOf = (ym: string) => (start.balance ?? 0) - netAfter(endOfMonth(ym), isCash);
+  const cashAtEnd = (d: string) => (start.balance ?? 0) - netAfter(d, isCash);   // 그날 끝 장부 잔액. 월말 잔액·날짜별 잔액이 함께 쓴다.
+  const cashEndOf = (ym: string) => cashAtEnd(endOfMonth(ym));
   const prevPl = monthlyPL(span, [prevM], { annualDepreciation: null, asOf, asBooked: true })[0]!;
   const pmv = monthlyMoves(prevM);
   const prevMonth: ReportModel["prevMonth"] = span.some((l) => monthOf(l.date) === prevM)
@@ -720,12 +724,16 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const planGot = new Set(Object.keys((c.wehago_plan ?? c.wehago_plan_detail)?.parts ?? {}).map(planMonthOf).filter((x): x is string => !!x));
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정(입금·출금 예정, 월말 잔액)에 넣고, 어림 예상(프로젝트 남은 예산·미수 입금)만 expIn·expOut 으로(사용자 2026-12-04).
   const roughOf = (mo: string, dir: "in" | "out") => expectedEv.filter((e) => isRough(e) && e.direction === dir && monthOf(e.date) === mo).reduce((a, e) => a + e.amount, 0);
-  let sureAcc = 0;
+  // 날짜별 잔액. 월말 잔액(sixMonths.end)도 여기서 읽는다(같은 셈을 두 번 하지 않게).
+  const planDays = planCashDays(start.balance ?? 0, asOf, mf.days, [...expectedEv, ...mf.taxExpected]);
+  const endOn = new Map(planDays.map((d) => [d.date, d.bal]));
+  const cashDays: CashDay[] = [];
+  for (let d = `${lastMonthM}01`; d <= asOf; d = addDays(d, 1)) { const bal = cashAtEnd(d); cashDays.push({ date: iso(d), bal, balExp: bal }); }
+  if (!past) cashDays.push(...planDays);
   const sixMonths: MonthFlow[] = mf.months.map((m) => {
     const rIn = roughOf(m.month, "in"), rOut = roughOf(m.month, "out"), sIn = m.expectedIn - rIn, sOut = m.expectedOut - rOut;
-    sureAcc += sIn - sOut;
     return {
-    month: isoM(m.month), in: m.inflow + sIn, out: m.outflow + sOut, end: (m.endBalance ?? 0) + sureAcc, expIn: rIn, expOut: rOut,
+    month: isoM(m.month), in: m.inflow + sIn, out: m.outflow + sOut, end: endOn.get(iso(endOfMonth(m.month)))!, expIn: rIn, expOut: rOut,
     events: [
       ...mf.loanMatches.filter((x) => monthOf(x.due) === m.month).map((x) => ({ date: iso(x.due), kind: "대출 상환" as const, label: x.tradeName, amount: x.amount })),
       ...mf.taxes.filter((t) => t.amount !== null && t.amount > 0 && monthOf(t.due) === m.month).map((t) => ({ date: iso(t.due), kind: "세금" as const, label: t.label ?? (t.kind === "vat" ? `부가세 ${t.period}` : `원천세 등 ${t.period}`), amount: t.amount! })),
@@ -1190,7 +1198,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, invoicesOther, complete: monthDone(thisMonth) },
     lastWeek: null,
     lastMonth: lastMonthOut,
-    sixMonths: past ? [] : sixMonths, prevMonth, teams,
+    sixMonths: past ? [] : sixMonths, cashDays, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense, sga: cur.sga },
       ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe, sga: ytd.sga },
