@@ -29,13 +29,12 @@ import type { CashEvent } from "./cashflow";
 
 /** 남은 예산 예상 출금의 추정 종류(보고서 붙임 묶음 이름). 이 이름은 여기 한 곳에서만 정한다. */
 export const BUDGET_CAT = "프로젝트 남은 예산";
-import { addDays, addMonths, endOfMonth, monthOf, weekdayOf } from "./util";
+import { addDays, addMonths, endOfMonth, monthOf, weekdayOf, mdSlash as md } from "./util";
 import type { PayTiming } from "./paytiming";
 import { payDayFrom, payFriday } from "./bizday";
 import { thisWeekFriday } from "./inflow";
 import { cnt, pct, pctPtT, pctT, wonT } from "./money";
 
-const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 
 const VAT = VAT_RATE;
 const weekday = weekdayOf;

@@ -2,6 +2,7 @@
 // 숫자는 보고서가 그리는 바로 그 모델(reportPage.check: 체크·고친 값·지난 기록까지 붙은 것)을 그대로 읽는다. 새 셈·새 판단 없음.
 //   확인할 것(need) = 이미 내린 판단(조언·승인 상태·카드 확정 대기·프로젝트 차이·세법 기준)을 그 숫자가 있는 줄에 붙인 것.
 //   까닭(why) = 지난 보고 뒤 바뀐 일정·들고 난 금액. 알 수 없는 지난 숫자는 「기록 없음」.
+import { mdKo } from "../calc/util";
 import { cashLowText } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
 import { heldBy, heldFor, type Hold } from "../calc/freshness";
@@ -100,7 +101,7 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   return {
     kind: "week", title: `주간 보고, ${dayLong(fw.payDate)}까지`, prev: lw?.payDate ? `지난 보고(${md(lw.payDate)})` : "지난 보고", ...checksOf(m),
     rows: withHolds([
-      row("pay", `${+fw.payDate.slice(5, 7)}월 ${+fw.payDate.slice(8, 10)}일 출금`, `${cnt(pays.length)}건`, pj.payTotal, lw?.payTotal, payNeed, payWhy, "w-pay", payNeed.length ? "pay" : null),
+      row("pay", `${mdKo(fw.payDate)} 출금`, `${cnt(pays.length)}건`, pj.payTotal, lw?.payTotal, payNeed, payWhy, "w-pay", payNeed.length ? "pay" : null),
       row("cash", "통장 잔액", "", known ? fw.opening : null, lw?.opening, [], cashWhy, "w-open"),
       row("in4w", "4주 동안 들어올 금액", "", in4, lw?.in4w, [], planWhy("들어옴"), "w-weeks"),
       row("out4w", "4주 동안 나갈 금액", "", out4, lw?.out4w, plan.need, planWhy("나감"), "w-weeks", plan.ref),

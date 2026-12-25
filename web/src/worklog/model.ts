@@ -2,6 +2,7 @@
 // 일지(활동 1건) → 사안(여러 일지를 잇는 일) → 기간별 업무 보고(초안 → 고치기 → 확정).
 // 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 결과가 확인된 고유 건 / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
+import { mdDot } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import { goodWorklog, isObj } from "../../../server/worklog.mjs";
 import type { WorkType } from "./worktype";
@@ -30,7 +31,7 @@ export type EvidenceKey = (typeof EVIDENCE_KEYS)[number];
  *  보고서 붙임 「근거 메일」 표에 이것만 싣는다. 메일 주소(url)는 본인 확인용이라 인쇄하지 않는다. Gmail 자동 연동은 하지 않음(2026-11-30). */
 export interface MailNote { date: string; dir: "받음" | "보냄"; who: string; subject: string; gist: string }
 export interface Evidence { label: string; url: string; key?: { kind: EvidenceKey; id: string; seen?: { text: string; at: string } }; mail?: MailNote }
-export const mailLabel = (m: MailNote) => `메일(${m.dir}) ${+m.date.slice(5, 7)}. ${+m.date.slice(8, 10)}. ${m.who.trim()} 「${m.subject.trim()}」`;
+export const mailLabel = (m: MailNote) => `메일(${m.dir}) ${mdDot(m.date)} ${m.who.trim()} 「${m.subject.trim()}」`;
 /** 다른 사람(경영진)이 내린 결정. 내가 한 일과 따로 적는다. */
 export interface Decision { by: string; what: string; outcome: DecisionOutcome; date: string }
 

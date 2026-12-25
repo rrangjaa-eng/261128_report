@@ -6,7 +6,7 @@ import type { RawRow } from "./journal";
 import { leadDate, normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
-import { addMonths, isoMonthEnd, median, toIso } from "./util";
+import { addMonths, isoMonthEnd, median, toIso, mdKo as dateKo } from "./util";
 import { cnt, pctPt, withUnit } from "./money";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
@@ -118,7 +118,6 @@ export function entryLag(rows: RawRow[], asOfIn: string): EntryLagResult {
 }
 
 const mon = (m: string) => `${+m.slice(5, 7)}월`;
-const dateKo = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
 
 function sentence(label: string, e: MonthEst, asOf: string): string {
   const when = e.p90Date === null ? "" : e.p90Date <= asOf ? `보통 ${dateKo(e.p90Date)}쯤 90%가 들어오는데 그 시점은 이미 지났습니다.` : `보통 ${dateKo(e.p90Date)}쯤 90%가 들어옵니다.`;

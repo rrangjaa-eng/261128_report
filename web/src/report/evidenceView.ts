@@ -1,11 +1,11 @@
 // 점검 [근거] 서랍의 HTML(2026-12-08 사용자: 점검은 전부 근거를 누르면 화면에서 보이게).
 // 탭: 계산(판정·견준 것·숫자·쓴 자료) → 근거 표들 → 걸린 건. 계산은 다시 하지 않고 점검이 가진 근거만 그린다.
+import { CHECK_STATE } from "../checkState";
 import type { SecDef } from "../secTabs";
 import type { Check } from "./model";
 import { esc } from "./format";
 import { amt, cnt } from "../calc/money";
 
-const ST = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 const cell = (v: unknown) => (typeof v === "number" ? `<td class="n">${amt(v)}</td>` : `<td title="${esc(String(v ?? ""))}">${esc(String(v ?? ""))}</td>`);
 export const evidenceHead = (h: string) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`;
 export const evidenceTable = (heads: string[], rows: unknown[][]) =>
@@ -22,7 +22,7 @@ export function hitTable(c: Check): { heads: string[]; rows: unknown[][] } | nul
 
 export function evidenceHtml(c: Check): { title: string; html: string; tabs: SecDef[] } {
   const ev = c.evidence ?? { facts: [], tables: [] };
-  const facts: [string, string][] = [["판정", ST[c.status]], ...ev.facts, ["결과", c.detail]];
+  const facts: [string, string][] = [["판정", CHECK_STATE[c.status]], ...ev.facts, ["결과", c.detail]];
   const src = c.sources?.length ? `<h3 class="proof-h">쓴 자료</h3><ul class="ev-src">${c.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
   const parts = [`<div class="ev-sum"><dl class="proof-dl">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${src}</div>`];
   const tabs: SecDef[] = [{ title: "계산", start: ".ev-sum" }];

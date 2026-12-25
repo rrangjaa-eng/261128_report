@@ -1,6 +1,8 @@
 // 「비용표」 화면(#cost): 계정과목별 비용을 기간·부서로 골라 달별로 보고, 첨부 양식 엑셀로 내려받는다.
 // 숫자는 분개장 값 그대로(차변 − 대변). 위하고 시산표와 비용 계정 묶음별로 원 단위 대조해 위에 보인다.
 // 칸 숫자를 누르면 그 칸을 이루는 전표 줄이 아래에 열린다(줄 합 = 그 숫자).
+import { downloadFile, XLSX_TYPE } from "../download";
+import { hasWords } from "../find";
 import { escapeValue as esc } from "../escape";
 import { pageTable } from "../secTabs";
 import { plValue } from "../calc/profit";
@@ -22,7 +24,7 @@ function sorted<T extends CostRow>(rows: T[], s: State, t: CostTable): T[] {
   return [...rows].sort((a, b) => (val(b) - val(a)) * (s.dir === -1 ? 1 : -1) || a.code.localeCompare(b.code));
 }
 
-const hit = (q: string, ...xs: string[]) => !q || xs.some((x) => x.toLowerCase().includes(q.toLowerCase()));
+const hit = (q: string, ...xs: string[]) => hasWords(xs.join(" "), q);
 
 export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string; name: string; n: number }[]; years: string[]; today: string; book?: string | null; trial: TrialCheck | null; lines: JournalLine[] }): string {
   const deptLabel = s.dept === null ? "전체" : ctx.depts.find((d) => d.code === s.dept)?.name ?? s.dept;
@@ -168,11 +170,8 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     if (b.dataset.act === "xlsx") {
       const ls = linesOf(s.year), t = buildCostTable(ls, s);
       const deptLabel = s.dept === null ? "전체" : deptsOf(ls, s.year).find((d) => d.code === s!.dept)?.name ?? s.dept;
-      const blob = new Blob([costXlsx(t, { deptLabel, hideSalary: s.hideSalary }) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-      // 한글 파일 이름은 크롬이 blob 내려받기에서 "download"로 바꾸는 일이 있어 영문(transfer/ui.ts 와 같음)
       const file = `costs_${t.months[0]}-${t.months.at(-1)}${s.dept === null ? "" : `_dept${s.dept || "none"}`}.xlsx`;
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file });
-      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadFile(file, costXlsx(t, { deptLabel, hideSalary: s.hideSalary }) as BlobPart, XLSX_TYPE);
     }
   });
   return {

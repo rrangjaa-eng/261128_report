@@ -14,7 +14,7 @@ import { inGroup } from "./accounts";
 import { amt, signedAmt } from "./money";
 import { voucherOrder, isOriginAccount, paidOriginDate, planOriginKey, tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { planDirection, planLines } from "../../../server/planrow.mjs";
-import { daysBetween, lineId, seoulYmd } from "./util";
+import { daysBetween, lineId, seoulYmd, mdPad as md } from "./util";
 
 export interface PlanLogLine { t: string; tn: string; f: string; io: string; h: [string, string, number][]; x?: string }
 export interface PlanLog { version: 1; from: string | null; at: string | null; last: string; lines: Record<string, PlanLogLine> }
@@ -50,7 +50,6 @@ export interface ChangeRow {
 
 /** ISO 시각 → 서울 날짜 YYYYMMDD. */
 export const seoulDay = (iso: string) => seoulYmd(iso);
-const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
 
 /** 앞 값 → 뒤 값 한 줄 설명. */
 export function stepNote(p: { d: string; a: number } | null, n: { d: string; a: number }): string {

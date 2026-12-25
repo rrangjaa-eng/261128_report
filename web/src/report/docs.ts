@@ -13,7 +13,7 @@ import { day, docNo, esc, figE, md, month, PENDING, rateGap, record, ref } from 
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart } from "./charts";
 import { cashDayBars, cashMonthBars, goalBar } from "./tableBars";
-import { dottedDate as dot, isoMonthEnd as monthEnd, toIso } from "../calc/util";
+import { dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, signedEok, signedPct, signedPctPt, wonT } from "../calc/money";
@@ -560,7 +560,7 @@ function yearPL(m: ReportModel): string {
     { name: "영업이익률", cells: py ? [pctPt(rWas), pctPt(profitPct(p.revenue, op)), rWas == null || rSame == null ? "—" : signedPctPt(rSame - rWas)] : [pctPt(profitPct(p.revenue, op))] },
     ...(p.nonOpIncome == null ? [] : [line("영업외수익", p.nonOpIncome, s?.nonOpIncome, t?.nonOpIncome), line("영업외비용", p.nonOpExpense ?? 0, s?.nonOpExpense, t?.nonOpExpense),
       line("세전이익", preTaxOf(p), s && opWas! + s.nonOpIncome - s.nonOpExpense, t && opSame! + t.nonOpIncome - t.nonOpExpense, "tot")]),
-  ], "s3", "", py ? 1 : 0) + (cutDay ? remark(`손익 증감은 올해도 ${+s.until.slice(5, 7)}월 ${+s.until.slice(8, 10)}일까지로 비교.`) : "") + profitRemark(m);
+  ], "s3", "", py ? 1 : 0) + (cutDay ? remark(`손익 증감은 올해도 ${mdKo(s.until)}까지로 비교.`) : "") + profitRemark(m);
 }
 /** 연간 재무 상태(결산 전 장부): 작년 말과 견줌. 결산표가 없으면 빈 글자. 계정별은 붙임 재무상태표. */
 function yearBS(m: ReportModel, sheet: Sheet | null): string {

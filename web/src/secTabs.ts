@@ -1,7 +1,7 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
 import { keepGet, keepSet } from "./keep";
 import { pageToTop } from "./fit";
-import { cutPages, headRow, heightBelow, isNarrow, isSelectedRow, markRow, ownOverflow, PAGE_OFF, pageOf, pagerText, tailRows, TAIL_ROW } from "./pager";
+import { cutPages, headRow, heightBelow, isNarrow, isSelectedRow, markRow, ownOverflow, PAGE_OFF, pageOf, pagerText, perPage, tailRows, TAIL_ROW } from "./pager";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
@@ -62,7 +62,7 @@ export function stabReveal(el: Element): void {
   stabReveal(box);
 }
 
-/** 긴 표를 쪽으로 나눈다(서랍의 근거 전표 등). 쪽 크기: PC 는 화면 높이에 맞춤(처음 값 15줄), 휴대폰 6줄.
+/** 긴 표를 쪽으로 나눈다(서랍의 근거 전표 등). 쪽 크기: PC 는 화면 높이에 맞춤(처음 값 15줄), 휴대폰 15줄(fixed 면 정한 줄 수까지, pager.ts perPage).
  *  key: 표를 다시 그려도(innerHTML) 보던 쪽을 기억한다. */
 /** fixed: 화면 높이에 맞추지 않고 정한 줄 수로(자금 표의 펼친 줄 안 표처럼, 2026-12-02 점검 5). */
 export type PageOpt = { key?: string; fixed?: boolean };
@@ -71,7 +71,8 @@ export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageO
   if (!table || !tb || table.dataset.paged) return;
   table.dataset.paged = "1";
   // forEach(pageTable) 처럼 불려 pcPer 에 순번(0, 1…)이 들어와도 줄이 사라지지 않게(「1 / Infinity쪽」으로 줄이 모두 숨던 오류).
-  const per = isNarrow() ? 6 : Number.isFinite(pcPer) && pcPer >= 2 ? Math.floor(pcPer) : 15;
+  const pc = Number.isFinite(pcPer) && pcPer >= 2 ? Math.floor(pcPer) : 15;
+  const per = perPage(isNarrow(), opt?.fixed ? pc : Infinity, pc);
   // 딸린 줄(pager.ts TAIL_ROW)은 쪽 수에 세지 않고 윗줄과 함께 숨긴다(markRow).
   const main = Array.from(tb.rows).filter((r) => !r.matches(TAIL_ROW));
   pageRows(main, table.closest(".tw, .proof-ev, .cost-scroll") ?? table, per, opt && typeof opt === "object" ? opt : {});

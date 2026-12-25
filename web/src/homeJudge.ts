@@ -5,7 +5,7 @@ import { ask, done, unsure, watch, type Judgement, type Verdict } from "./calc/j
 import { heldBy, sameAsHold, SAME_AS_HOLD } from "./calc/freshness";
 import { FIX_NAMES, isFixKind } from "./calc/fixes";
 import { amt, cnt, wonT } from "./calc/money";
-import { toIso } from "./calc/util";
+import { toIso, mdKo } from "./calc/util";
 import { chkRef } from "./report/format";
 import { heldCheck, TODO_HAVE, TODO_LABEL } from "./report/checkActs";
 import type { Check, ReportModel } from "./report/model";
@@ -109,7 +109,7 @@ export function judgeHome(inp: HomeIn): Home {
   const pd = m?.fourWeeks.payDate ?? "";
   put("대량이체", pd || "출금일", "이번 금요일 이체 파일", !m ? noModel : !m.payouts.some((x) => x.checked) ? done("no-payout", "이번 금요일에 나갈 건이 없습니다.")
     : pd < t ? done("pay-past", "출금일이 지났습니다.") : inp.madeTransfer(pd) ? done("pay-made", "이체 파일을 만들었습니다.") : ask("pay-file", "이체 파일을 아직 만들지 않았습니다."),
-    () => ({ id: "pay", kind: "자금", title: `${+pd.slice(5, 7)}월 ${+pd.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: pd, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] }));
+    () => ({ id: "pay", kind: "자금", title: `${mdKo(pd)} 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: pd, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] }));
 
   put("세법 기준", "law", "법인세 세율·한도", !cl ? noClosing : cl.lawNeeds ? ask("law-needs", `확인할 기준이 ${cnt(cl.lawNeeds)}개 있습니다.`) : done("law-ok", "모두 확인했습니다."),
     () => ({ id: "law", kind: "세금", title: `세법 기준 ${cnt(cl!.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] }));

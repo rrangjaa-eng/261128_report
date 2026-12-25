@@ -1,4 +1,5 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
+import { CHECK_STATE } from "./checkState";
 import { seoulHm, seoulWhen, seoulYmd, seoulIso, toIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, receivedAt, type Capture } from "./profile";
@@ -264,8 +265,7 @@ function findIndex(): FindItem[] {
   if (pc) fns[1] = { ...fns[1]!, hash: `#own/${chkRef(pc.title)}` };
   const pp = m?.checks.find((c) => (c.rows ?? []).some((r) => /^(planPairs|vouchers)\|/.test(String(r._fix ?? ""))));
   if (pp) fns[2] = { ...fns[2]!, hash: `#own/${chkRef(pp.title)}` };
-  const st3: Record<string, string> = { fail: "불일치", unknown: "미확인", ok: "통과" };
-  const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 › 점검 · ${st3[c.status] ?? ""}`, hash: `#own/${chkRef(c.title)}` }));
+  const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 › 점검 · ${CHECK_STATE[c.status]}`, hash: `#own/${chkRef(c.title)}` }));
   // 결산 단계·묶음: 그려진 화면에서 읽는다(묶음은 자료에 따라 달라짐)
   const closingItems: FindItem[] = [];
   document.querySelectorAll<HTMLElement>("#page-closing .cpart[data-part]").forEach((cp) => {

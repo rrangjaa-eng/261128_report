@@ -17,7 +17,7 @@ import { taxToPay, type TaxDue } from "./schedule";
 import { cnt, pctT, wonT } from "../calc/money";
 import { personLocalRate, vatDueDate } from "./rules";
 import { tradeKey, voucherKey, groupByVoucher } from "../calc/keys";
-import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
+import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso, mdKo as md } from "../calc/util";
 import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./whtform";
 import { openPlan } from "../calc/inflow";
@@ -159,7 +159,6 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const soon = soonOf(due, today);
   const vi = tax.items.find((i) => i.kind === "vat" && i.accrued !== undefined);
   const vatNow = vi ? { period: vi.period.replace("Q", "년 ") + "분기", accrued: vi.accrued!, due: vi.due } : null;
-  const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
   const advice: TaxAdvice[] = [];
   if (soon.count) advice.push({ level: "주의", text: `앞으로 ${SOON_DAYS}일 안에 납부할 세금·4대보험이 ${cnt(soon.count)}건 ${wonT(soon.amount)}입니다. 가장 가까운 것은 ${md(soon.first!.date)} ${soon.first!.label} ${wonT(soon.first!.amount ?? 0)}.`, todo: soon.first!.date === today ? "오늘 납부할 금액과 실제 납부 여부를 확인하세요." : "납부일 전날까지 보통예금에 이 금액이 남아 있는지 현황의 자금 전망에서 확인하세요. 늦으면 납부지연 가산세(하루 0.022%)가 붙습니다." });
   if (vatNow) advice.push({ level: "참고", text: `${vatNow.period} 부가세가 지금까지 넣은 전표로 ${wonT(vatNow.accrued)} 쌓였습니다. ${md(vatNow.due)}에 납부합니다.`, todo: "부가세는 고객에게 받아 둔 세금이라 회사 자금이 아닙니다. 예금 잔액에 있어도 이만큼은 납부 재원으로 남겨 두세요. 분기 말까지 매입 세금계산서를 빠짐없이 받으면 납부세액이 줄어듭니다." });

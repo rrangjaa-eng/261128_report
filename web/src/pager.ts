@@ -3,6 +3,10 @@ import { cnt } from "./calc/money";
 // 같은 셈(잰 줄 높이로 칸을 꽉 채움)으로 쪽을 나누고, 같은 글(「1 / 11쪽 · 1–12 / 111건」)로 쪽을 알린다.
 
 export const isNarrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
+/** 휴대폰 표 한 쪽 줄 수(사용자 2026-12-04 「한 쪽 15줄」). 휴대폰은 위아래 스크롤을 허용하므로 화면 높이에 맞춰 줄이지 않는다. 모든 쪽 나누기 표가 쓴다. */
+export const PHONE_ROWS = 15;
+/** 화면 높이에 맞추기 전 한 쪽 줄 수: 휴대폰 15줄, PC 는 pc 줄, 표가 정한 상한(lim)을 넘지 않게. */
+export const perPage = (narrow: boolean, lim: number, pc: number) => Math.max(1, Math.min(lim, narrow ? PHONE_ROWS : pc));
 /** 다른 쪽이라 화면에서만 숨긴 줄의 표시(인쇄 = 모든 줄, 사용자 카드 Q9). 숨김 규칙은 styles 의 @media screen 안에만 있다(pagePrint.standard.test). */
 export const PAGE_OFF = "pg-off";
 /** 한 쪽 나누기가 단 다른 쪽 표시만 기억했다가 그것만 지운다: 안쪽에 든 다른 쪽 나누기(결산 묶음 안 목록 등)의 표시는 건드리지 않는다. */
