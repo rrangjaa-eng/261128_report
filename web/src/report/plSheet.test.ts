@@ -134,6 +134,13 @@ describe("손익 표 그리기(renderPl)", () => {
     const year = html.match(/<table class="csh csh-y">.*?<\/thead>/s)![0];
     expect(year).toContain("올해 지금까지");
   });
+  it("뒤 분기 날짜로 미리 넣은 전표가 있어도 이번 달이 든 분기를 달별로 나누고, 보고서 링크 자리를 지킨다", () => {
+    const now = month11(), rep = month11();
+    now.asOf = "2026-03-20"; now.monthSales.month = "2026-03"; rep.monthSales.month = "2026-02"; rep.profit.month = { ...rep.profit.month, label: "2월" };
+    const html = renderPl(rep, now, null), year = html.slice(html.indexOf('class="csh csh-y"'));
+    expect(ids(html)).toEqual(expect.arrayContaining(["r-sales", "r-profit-month", "r-profit-ytd"]));
+    expect([...year.slice(0, year.indexOf("</thead>")).matchAll(/<th class="n[^>]*>([^<]*)/g)].map((x) => x[1]!.replace(/ .*/, ""))).toEqual(expect.arrayContaining(["1월", "2월", "3월", "4~6월", "7~9월", "10~12월"]));
+  });
   it("잠정 달이 든 분기·누계·작년에도 (잠정)을 붙인다", () => {
     const m = month12(); m.plMonths = m.plMonths.slice(0, 10).map((x, i) => ({ ...x, provisional: i >= 8 }));
     m.monthSales.month = "2026-10"; m.profit.ytd = { ...m.profit.ytd, provisional: true };

@@ -237,14 +237,14 @@ const nums = (now: ReportModel, r: { id: string; cells: Cell[] }, cols: Col[], i
 const headTr = (cols: Col[], more = "") => `<thead><tr><th>원</th>${cols.map((c) => `<th class="n${c.tot ? " tot" : ""}">${esc(c.head)}</th>`).join("")}${more}</tr></thead>`;
 
 const prov = (x: { provisional?: boolean }) => (x.provisional ? " (잠정)" : "");
-/** 달마다: 지난 분기는 묶고 이번 분기는 달별로. 작년처럼 다 끝난 해는 네 분기. */
-function quarters(ms: PLMonth[], split: boolean): { head: string; at?: string; p: Period }[] {
-  const q = (x: PLMonth) => Math.floor((+x.month.slice(5, 7) - 1) / 3), last = ms.length ? q(ms[ms.length - 1]!) : 0;
+/** 달마다: cur(이번 달 "YYYY-MM")가 든 분기는 달별로, 나머지는 묶는다. 이번 달은 장부의 마지막 달이 아니라 모델의 달이다(뒤 날짜로 미리 넣은 전표가 있다). 다 끝난 해는 cur 없이 네 분기. */
+function quarters(ms: PLMonth[], cur: string | null): { head: string; at?: string; p: Period }[] {
+  const qOf = (ym: string) => Math.floor((+ym.slice(5, 7) - 1) / 3), q = (x: PLMonth) => qOf(x.month);
   const add = (xs: PLMonth[]): Period => xs.map(book).reduce((a, b) => ({ revenue: plus(a.revenue, b.revenue), cost: plus(a.cost, b.cost), sga: plus(a.sga, b.sga), nonOp: plus(a.nonOp, b.nonOp) }));
   return [0, 1, 2, 3].flatMap((i) => {
     const xs = ms.filter((x) => q(x) === i);
     if (!xs.length) return [];
-    return split && i === last ? xs.map((x) => ({ head: `${month(x.month)}${prov(x)}`, at: x.month, p: book(x) })) : [{ head: `${i * 3 + 1}~${i * 3 + 3}월${prov({ provisional: xs.some((x) => x.provisional) })}`, p: add(xs) }];
+    return cur && i === qOf(cur) ? xs.map((x) => ({ head: `${month(x.month)}${prov(x)}`, at: x.month, p: book(x) })) : [{ head: `${i * 3 + 1}~${i * 3 + 3}월${prov({ provisional: xs.some((x) => x.provisional) })}`, p: add(xs) }];
   });
 }
 function yearTable(now: ReportModel, parts: { head: string; at?: string; p: Period }[], ends: (Col & { p: Period })[], ids: (at: string) => boolean): string {
@@ -284,12 +284,12 @@ export function renderPl(rep: ReportModel, now: ReportModel, c: PlClosing | null
     return r.open ? pair(r.open, head, cols.length + 2, p[r.open]!, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
   }).join("");
   const ny = yearOf(now.monthSales.month), cn = closingOf(c, ny), py = now.prevYear;
-  const thisYear = yearTable(now, quarters(now.plMonths, true), [{ head: `올해 지금까지${prov(now.profit.ytd)}`, at: String(ny), tot: true, p: ytdOf(now, cn) }, { head: "연말 예상", p: yearEndOf(cn, taxOf(c, ny)) }, { head: `작년${prevProv(now)}`, blank: "기록 없음", p: prevYearOf(now, cn) }], (a) => !here.has(a));
-  const lastYear = py ? yearTable(now, quarters(py.months, false), [{ head: `${py.year}년${prevProv(now)}`, tot: true, blank: "기록 없음", p: prevYearOf(now, cn) }], () => false) : `<p class="meta">작년 분개장을 수집하면 나옵니다.</p>`;
+  const thisYear = yearTable(now, quarters(now.plMonths, now.monthSales.month), [{ head: `올해 지금까지${prov(now.profit.ytd)}`, at: String(ny), tot: true, p: ytdOf(now, cn) }, { head: "연말 예상", p: yearEndOf(cn, taxOf(c, ny)) }, { head: `작년${prevProv(now)}`, blank: "기록 없음", p: prevYearOf(now, cn) }], (a) => !here.has(a));
+  const lastYear = py ? yearTable(now, quarters(py.months, null), [{ head: `${py.year}년${prevProv(now)}`, tot: true, blank: "기록 없음", p: prevYearOf(now, cn) }], () => false) : `<p class="meta">작년 분개장을 수집하면 나옵니다.</p>`;
   const lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${rep.profit.month.provisional ? ` ${rep.profit.month.label}은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`;
   return sheetBox("r-o-sales", [
     { k: "m", name: `${rep.profit.month.label} 보고`, title: `월간 보고에 들어가는 ${rep.profit.month.label} 손익`, lead, html: `<table class="csh csh-r">${headTr(cols, `<th class="wy">확인할 것과 달라진 까닭</th>`)}<tbody>${body}</tbody></table>` },
-    { k: "y", name: `${ny}년 달마다`, title: `${ny}년 달마다 손익`, lead: "지난 분기는 묶고 이번 분기는 달별로 적었습니다. 당월과 전월은 장부 입력이 덜 끝난 잠정 숫자입니다.", html: thisYear },
+    { k: "y", name: `${ny}년 달마다`, title: `${ny}년 달마다 손익`, lead: "이번 분기는 달별로, 나머지는 분기로 묶었습니다. 당월과 전월은 장부 입력이 덜 끝난 잠정 숫자입니다.", html: thisYear },
     { k: "p", name: `${ny - 1}년 달마다`, title: `${ny - 1}년 달마다 손익`, lead: "작년 장부를 분기로 묶었습니다.", html: lastYear },
   ], `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, lower(rep, now, c, soon, p));
 }
