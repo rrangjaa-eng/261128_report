@@ -32,7 +32,7 @@ describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내�
     expect(text(doc("year"))).toContain("업무 처리 현황 1부");
   });
   it("처리 시각은 일일에만, 걸린 시간은 어디에도 싣지 않는다(사용자 2026-12-25)", () => {
-    expect(text(doc("day"))).toMatch(/\|10:03 ~ 11:20\|/);
+    expect(text(doc("day"))).toMatch(/\|11:20\|/); expect(text(doc("day"))).not.toContain("~ 11:20");
     for (const k of ["week", "month", "year"] as const) expect(text(doc(k))).not.toMatch(/11:20|처리 시각/);
     for (const k of ["day", "week", "month", "year"] as const) expect(text(doc(k))).not.toMatch(/1시간 17분|걸린 시간/);
   });

@@ -12,7 +12,7 @@ import { asOf, ongoingAt } from "./matter";
 import { keptRows, keptSummary } from "./measures";
 import type { Entry, SiteEventType, Worklog } from "./model";
 import { entryOrder, forReport } from "./model";
-import type { Ledger } from "./ledger";
+import { ledgerCount, type Ledger } from "./ledger";
 import { dayTimes } from "./worktime";
 import { EVENT_TYPE, guessType, WORK_TYPES, type WorkType } from "./worktype";
 
@@ -123,43 +123,44 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
 }
 
 export interface DayRow { duty: Duty; title: string; how: string; from: string | null; to: string | null }
-const minOf = (hm: string) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5), hmOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const BATCH_TITLE: Record<DraftKind, string> = { 전표: "전표 입력", "관리팀 승인": "지급요청 확인", "대표 승인": "지급요청 대표 승인" };
-type When = Pick<DayRow, "from" | "to">;
-/** 일일 업무 보고의 처리 내역: 업무마다 시작·끝 시각. 시각은 업무 시간 표와 같은 계산(worktime.ts)이고, 시각을 모르는 일은 뒤에 시각 없이. */
+/** 일일 업무 보고의 처리 내역: 업무마다 한 줄. 시각은 실제로 기록된 시각만(사용자 2026-12-25 「추천안대로 해」): 여러 번 기록했으면 첫 기록 ~ 마지막 기록, 한 번이면 그 시각.
+ *  동시에 한 업무는 겹친 그대로 나온다. 시작 시각을 짐작하지 않는다(앞 기록부터 세는 업무 시간은 본인 화면 worktime.ts 에서만). 시각을 모르는 일은 뒤에. */
 export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = new Map(), extra = {} }: { said?: Said; extra?: Extra } = {}): DayRow[] {
-  const wl = forReport(wl0), byId = new Map(wl.entries.map((e) => [e.id, e])), loose = new Map(looseEvents(wl, day, day).map((x) => [x.id, x]));
-  const { spans } = dayTimes(wl, lg, day), rows: DayRow[] = [], seen = new Set<string>(), none: When = { from: null, to: null };
-  const cards = ongoingAt(wl, day), going = new Set(cards.map((c) => c.key)), open = new Set(cards.flatMap((c) => c.entries.map((e) => e.id))), ws = works(wl, day, day), bare = new Map(ws.flatMap((w) => w.bare).map((t) => [t.id, t]));
-  const mine = wl.entries.filter((e) => !e.deleted && e.date === day);
-  const pure = new Set(ws.filter((w) => pureKind(w, going.has(w.key))).flatMap((w) => w.entries.map((e) => e.id)));
-  const batch = new Map(KINDS.map((k) => [k, batchOf(k, extra[k], mine, day, day, (id) => said.get(id) === null)]));
+  const wl = forReport(wl0), ws = works(wl, day, day), going = new Set(ongoingAt(wl, day).map((c) => c.key)), hidden = (id: string) => said.get(id) === null;
+  const pures = new Set(ws.filter((w) => pureKind(w, going.has(w.key)))), entries = ws.flatMap((w) => w.entries);
+  const batch = new Map(KINDS.map((k) => [k, batchOf(k, extra[k], entries, day, day, hidden)]));
   const leftOf = (k: DraftKind) => batch.get(k)!.left.get(day) ?? 0, inEntry = (k: DraftKind, e: Entry) => batch.get(k)!.of.get(e.id) ?? 0;
-  const put = (id: string, x: { duty: Duty; title: string; how: string }, t: When) => { seen.add(id); const y = said.get(id); if (y !== null) rows.push({ duty: x.duty, title: y?.title ?? x.title, how: y?.how ?? x.how, from: t.from, to: t.to }); };
-  // 전표 줄은 초안을 그대로 넣은 일지와 짝 없는 건수만. 다른 일지에 짝지은 전표는 그 일지 줄에 입력 시각과 함께.
-  const vItems = [...spans].filter(([x]) => x.kind === "전표"), vs = vItems.map(([, t]) => t), whole: When | null = vs.length ? { from: vs[0]!.from, to: vs.at(-1)!.to } : null;
-  const inVoucher = (e: Entry) => !!whole && pure.has(e.id) && onlyVoucherDraft(e) && said.get(e.id) === undefined;
-  const vAll = vItems.reduce((n, [x]) => n + (x.n ?? 0), 0), vMine = leftOf("전표") + mine.filter(inVoucher).reduce((n, e) => n + inEntry("전표", e), 0);
-  const add = (e: Entry, t: When) => {
-    const v = whole && inEntry("전표", e) && !vMine ? whole : null, starts = [t, v].filter((x): x is When => !!x?.to);
-    const at: When = v && starts.length > 1 ? { from: starts.some((x) => !x.from) ? null : starts.map((x) => x.from!).sort()[0]!, to: starts.map((x) => x.to!).sort().at(-1)! } : v ?? t;
-    const fixed = e.minutes, from = fixed !== undefined && at.to && minOf(at.to) >= fixed ? hmOf(minOf(at.to) - fixed) : at.from;
-    const did = pure.has(e.id) ? [] : KINDS.map((k) => (inEntry(k, e) ? batchText(k, inEntry(k, e)) : "")).filter((x) => x && !same(e.text).includes(same(x)));
-    put(e.id, { duty: dutyOf(e, wl), title: e.text.trim(), how: join([...told(e), ...did]) || (open.has(e.id) ? "진행 중" : "처리 완료") }, { from, to: at.to });
-  };
-  const voucherRow = (n: number, src: string, t: When) => rows.push({ duty: "회계·세무", title: BATCH_TITLE.전표, how: `${batchText("전표", n)}${src}`, from: t.from, to: t.to });
-  if (vMine && whole && vMine !== vAll) voucherRow(vMine, "", whole);
-  for (const [x, t] of spans) {
-    const e = x.entry ? byId.get(x.entry) : undefined;
-    if (x.kind === "전표") { if (vMine && vMine === vAll) voucherRow(x.n ?? 0, `(${x.text.split(" · ").slice(1).join(" · ")})`, t); }
-    else if (e) add(e, t);
-    else if (x.kind === "처리") { const ev = x.ev ? loose.get(x.ev) : undefined; if (ev) rows.push({ duty: DUTY_OF[EVENT_TYPE[ev.type]], title: EVENT_NAME[ev.type], how: "처리 완료", from: t.from, to: t.to }); }
-    else if (x.todo && bare.has(x.todo)) put(x.todo, { duty: dutyOf({ text: x.text }, wl), title: x.text.trim(), how: "처리 완료" }, t);
+  // 기록된 시각(다른 날 적었거나 파일로 넣은 일지처럼 시각이 일한 시각이 아닌 것은 dayTimes 가 뺀다).
+  const at = new Map<string, string>(), evAt = new Map<string, string>();
+  for (const [x, t] of dayTimes(wl, lg, day).spans) { const id = x.entry ?? x.todo; if (id) at.set(id, t.to); else if (x.ev) evAt.set(x.ev, t.to); }
+  const vTimes = (lg?.vouchers ?? []).filter((v) => v.inserted === day && v.time).map((v) => v.time!);
+  const rows: (DayRow & { times: string[] })[] = [], byLine = new Map<string, DayRow & { times: string[] }>();
+  const add = (duty: Duty, title: string, how: string, times: (string | undefined)[]) => { const r = { duty, title, how, from: null, to: null, times: times.filter((x): x is string => !!x) }; rows.push(r); return r; };
+
+  // 전표 줄은 초안을 그대로 넣은 일지와 짝 없는 건수. 다른 일지에 짝지은 전표는 그 일지 줄에 입력 시각과 함께.
+  const inVoucher = (w: Work) => vTimes.length > 0 && pures.has(w) && w.entries.every((e) => onlyVoucherDraft(e) && !said.has(e.id));
+  const vN = leftOf("전표") + ws.filter(inVoucher).flatMap((w) => w.entries).reduce((n, e) => n + inEntry("전표", e), 0);
+  if (vN) {
+    const c = lg ? ledgerCount(lg, day, day) : undefined;
+    add("회계·세무", BATCH_TITLE.전표, `${batchText("전표", vN)}${c?.n === vN ? `(${c.bySrc.map((x) => `${x.src} ${cnt(x.n)}`).join(" · ")})` : ""}`, vTimes);
   }
-  for (const e of mine.filter((e) => !seen.has(e.id) && !inVoucher(e)).sort(entryOrder)) add(e, none);
-  for (const t of bare.values()) if (!seen.has(t.id)) put(t.id, { duty: dutyOf({ text: t.title }, wl), title: t.title.trim(), how: "처리 완료" }, none);
-  for (const w of ws) if (w.closedOn) put(w.key, { duty: dutyOf(w.before[0] ?? { text: w.title }, wl), title: w.title, how: "처리 완료" }, none);
-  // 시각을 모르는 장부 전표·지급요청 승인 가운데 짝 없는 건수.
-  for (const k of KINDS) if (leftOf(k) && !(k === "전표" && whole)) rows.push({ duty: DUTY_OF[KIND_TYPE[k]], title: BATCH_TITLE[k], how: batchText(k, leftOf(k)), ...none });
-  return rows;
+  for (const w of ws) {
+    const es = w.entries.filter((e) => !hidden(e.id)), bare = w.bare.filter((t) => !hidden(t.id)), closed = !!w.closedOn && !hidden(w.key);
+    if (inVoucher(w) || !es.length && !bare.length && !closed) continue;
+    const times = [...es.map((e) => at.get(e.id)), ...bare.map((t) => at.get(t.id)), ...(!vN && es.some((e) => inEntry("전표", e)) ? vTimes : [])];
+    const x = [...es.map((e) => e.id), ...bare.map((t) => t.id), w.key].map((id) => said.get(id)).find(Boolean), line = x && byLine.get(x.line);
+    if (line) { line.times.push(...times.filter((v): v is string => !!v)); continue; }   // 보고서에서 한 줄로 모은 일은 여기서도 한 줄
+    const title = es.length + bare.length === 1 ? (es[0]?.text ?? bare[0]!.title).trim() : w.title, not = (v: string) => (same(v) === same(title) ? "" : v);
+    const did = pures.has(w) ? [] : KINDS.map((k) => es.reduce((n, e) => n + inEntry(k, e), 0)).map((n, i) => (n ? batchText(KINDS[i]!, n) : "")).filter((v) => v && !same(title).includes(same(v)));
+    const how = join([...es.flatMap((e) => [not(e.text), ...told(e)]), ...bare.map((t) => not(t.title)), ...did]) || (going.has(w.key) ? "진행 중" : "처리 완료");
+    const r = add(dutyOf(es[0] ?? w.before[0] ?? { text: title }, wl), x?.title ?? title, x?.how ?? how, times);
+    if (x) byLine.set(x.line, r);
+  }
+  const evs = looseEvents(wl, day, day);
+  for (const type of new Set(evs.map((x) => x.type))) { const xs = evs.filter((x) => x.type === type); add(DUTY_OF[EVENT_TYPE[type]], EVENT_NAME[type], xs.length > 1 ? `${cnt(xs.length)}회 처리` : "처리 완료", xs.map((x) => evAt.get(x.id))); }
+  for (const k of KINDS) if (k !== "전표" && leftOf(k)) add(DUTY_OF[KIND_TYPE[k]], BATCH_TITLE[k], batchText(k, leftOf(k)), []);
+
+  return rows.map(({ times, ...r }): DayRow => { const t = [...times].sort(), a = t[0] ?? null, b = t.at(-1) ?? null; return { ...r, from: a !== b ? a : null, to: b }; })
+    .sort((a, b) => (a.from ?? a.to ?? "99").localeCompare(b.from ?? b.to ?? "99") || (a.to ?? "99").localeCompare(b.to ?? "99"));
 }

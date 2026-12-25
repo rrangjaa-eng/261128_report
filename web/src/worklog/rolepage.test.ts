@@ -82,12 +82,26 @@ describe("일일 업무 보고의 처리 내역(사용자 2026-12-25 「일일�
   const D = "2099-01-05", at = (hm: string) => new Date(`${D}T${hm}:00+09:00`).toISOString();
   const e = (id: string, hm: string, text: string, x: Partial<Entry> = {}) => en(id, text, { createdAt: at(hm), ...x });
   const rows = (es: Entry[], x: Partial<Worklog> = {}, lg: Ledger | null = null) => dayRows({ ...emptyWorklog(), entries: es, ...x }, lg, D, lg ? { extra: { 전표: { [D]: lg.vouchers.length } } } : {});
-  it("업무마다 시작·끝 시각. 첫 기록은 시작 시각을 모른다", () => {
-    expect(rows([e("a", "10:00", "매출 세금계산서 발행"), e("b", "11:20", "2월 급여대장 작성")]).map((r) => [r.duty, r.title, r.from, r.to])).toEqual([
-      ["회계·세무", "매출 세금계산서 발행", null, "10:00"], ["인사·급여", "2월 급여대장 작성", "10:00", "11:20"]]);
+  const times = (rs: ReturnType<typeof rows>) => rs.map((r) => [r.title, r.from, r.to]);
+  const book = (...hm: string[]): Ledger => ({ vouchers: hm.map((time, i) => ({ inserted: D, time, type: "일반전표", src: i % 2 ? "직접 입력" : "카드", key: `20990105-${i}` })), noInsert: 0, excluded: 0, asOf: D }) as never;
+  it("기록이 한 번이면 그 시각만 적고, 앞 기록을 시작 시각으로 짐작하지 않는다(사용자 2026-12-25)", () => {
+    const r = rows([e("a", "10:00", "매출 세금계산서 발행"), e("b", "11:20", "2월 급여대장 작성", { minutes: 30 })]);
+    expect(r.map((x) => [x.duty, x.title, x.from, x.to])).toEqual([["회계·세무", "매출 세금계산서 발행", null, "10:00"], ["인사·급여", "2월 급여대장 작성", null, "11:20"]]);
   });
-  it("직접 고친 시간이면 시작 시각도 그 시간에 맞춘다", () => {
-    expect(rows([e("a", "10:00", "가"), e("b", "11:20", "나", { minutes: 30 })])[1]).toMatchObject({ from: "10:50", to: "11:20" });
+  it("동시에 한 업무는 첫 기록 ~ 마지막 기록이 겹친 그대로", () => {
+    const r = rows([e("b", "10:10", "2월 급여대장 작성")], {}, book("09:40", "10:33", "14:05"));
+    expect(times(r)).toEqual([["전표 입력", "09:40", "14:05"], ["2월 급여대장 작성", null, "10:10"]]);
+    expect(r[0]!.how).toBe("전표 3건 입력(카드 2 · 직접 입력 1)");
+  });
+  it("같은 업무를 하루에 여러 번 기록하면 한 줄", () => {
+    const x = { entries: [e("a", "10:00", "임대차 계약 검토"), e("b", "15:00", "회신 확인")], todos: [td("t", "회신 확인", { fromEntry: "a", entryId: "b", doneOn: D, doneAt: at("15:00") })] };
+    const r = rows(x.entries, { todos: x.todos });
+    expect(times(r)).toEqual([["임대차 계약 검토", "10:00", "15:00"]]); expect(r[0]!.how).toBe("회신 확인");
+    const ev = (id: string, hm: string) => ({ id: `이체 파일|${id}`, type: "이체 파일" as const, at: at(hm), date: D, label: "이체" });
+    expect(rows([], { events: [ev("1", "13:00"), ev("2", "16:30")] })).toMatchObject([{ title: "대량이체", how: "2회 처리", from: "13:00", to: "16:30" }]);
+  });
+  it("앞서 적은 일의 결과를 오늘 확인하면 오늘 처리 내역에도 나온다", () => {
+    expect(rows([en("a", "지원금 신청", { date: "2099-01-02", createdAt: "2099-01-02T01:00:00Z", detail: { result: "승인 확인", resultDate: D } })])).toMatchObject([{ title: "지원금 신청", how: "승인 확인", to: null }]);
   });
   it("전표 입력은 장부의 입력 시각으로 한 줄. 다른 날 적은 일은 시각 없이 뒤에", () => {
     const lg: Ledger = { vouchers: ["09:00", "09:30"].map((time, i) => ({ inserted: D, time, type: "일반전표", src: "카드", key: `20990105-${i}` })), noInsert: 0, excluded: 0, asOf: D } as never;
