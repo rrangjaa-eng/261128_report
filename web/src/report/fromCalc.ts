@@ -458,11 +458,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     const k = (t: { tradeCode: string; tradeName: string }) => tradeKey(t.tradeCode) || t.tradeName;
     const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [k(t), t.amount]));
     const all = byTrade(lines, yearStart, ytdEnd, side);
-    const head = all.slice(0, 15), rest = all.slice(15);
-    const rows: TradeRow[] = head.map((t) => ({ id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount }));
-    // 15곳 밖은 한 줄로 더해 표 합이 회사 전체와 같게(예전엔 잘라 버려 합이 모자랐음).
-    if (rest.length) rows.push({ id: "rest", client: `그 밖 ${cnt(rest.length)}곳`, month: rest.reduce((s, t) => s + (m.get(k(t)) ?? 0), 0), ytd: rest.reduce((s, t) => s + t.amount, 0) });
-    return rows;
+    // 거래처는 모두 넘긴다. 큰 곳만 추리는 것은 그 표를 그리는 쪽이 한다(여기서 추리면 달이 다른 두 모델의 「그 밖」이 서로 다른 거래처라 이을 수 없다).
+    return all.map((t) => ({ id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount }));
   };
 
   // 지난달 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
@@ -526,6 +523,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   //   기준일 뒤 날짜로 미리 넣은 전표만 있는 달은 확정이 아니다(손익을 넣은 전표 전부로 셈, provisionalOf → isMonthOpen).
   const provisional = provisionalOf(asOf, opts.focus === "month" ? thisMonth : undefined);
   const costAll = (p: (typeof pl)[number]) => p.cost + p.sga;   // 이익 표 「비용」 = 원가 + 판관비 전부(감가상각 포함, 시산표와 같음)
+  const plMonthOf = (p: (typeof pl)[number]) => ({ month: isoM(p.month), revenue: p.revenue, cost: costAll(p), sga: p.sga, nonOpIncome: p.nonOpIncome, nonOpExpense: p.nonOpExpense });
   const cur = pl.find((p) => p.month === thisMonth)!;
   const ytdOf = (ps: typeof pl) => ps.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + costAll(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
   const ytd = ytdOf(pl);
@@ -546,7 +544,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ? { month: isoM(prevM), in: pmv.in, out: pmv.out, sales: salesTotal(span, `${prevM}01`, endOfMonth(prevM)).amount,
         profit: opProfit(prevPl),
         end: cashEndOf(prevM),
-        overdue: null, provisional: provisional(prevM), sga: prevPl.sga }
+        overdue: null, provisional: provisional(prevM), sga: prevPl.sga, nonOpIncome: prevPl.nonOpIncome, nonOpExpense: prevPl.nonOpExpense }
     : null;
 
   // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00): 비용표 한 곳(costs/table.ts)에서 이익 표 비용(원가·판관비)만.
@@ -1195,13 +1193,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense, sga: cur.sga },
-      ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
+      ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe, sga: ytd.sga },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },
     ...(past ? { past: { latest: iso(nowBook) } } : {}),
     holds,
     yearMonths, nextYear: past ? [] : sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, projectsPrev, profitGap: profitGapOut && { ...profitGapOut, rows: gapRowsOut },
-    plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: p.cost + p.sga, nonOpIncome: p.nonOpIncome, nonOpExpense: p.nonOpExpense, provisional: provisional(p.month) })),
+    plMonths: pl.map((p) => ({ ...plMonthOf(p), provisional: provisional(p.month) })),
     advice: [], checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
     costAccounts, unplannedRequests, unreadRequests, evidence, deptPL,
@@ -1212,7 +1210,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...(planGot.size ? { planUntil: isoM([...planGot].sort().at(-1)!) } : {}),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
-    prevYear: prev.book ? { year: +year - 1, full: prevYearPL(prev.book, `${+year - 1}1231`), same: { until: `${+year - 1}-${sameEnd.slice(4, 6)}-${sameEnd.slice(6, 8)}`, ...prevYearPL(prev.book, `${+year - 1}${sameEnd.slice(4)}`) }, now: { revenue: sameYtd.revenue, cost: sameYtd.cost, nonOpIncome: sameYtd.noi, nonOpExpense: sameYtd.noe } } : null,
+    prevYear: prev.book ? { year: +year - 1, full: prevYearPL(prev.book, `${+year - 1}1231`), same: { until: `${+year - 1}-${sameEnd.slice(4, 6)}-${sameEnd.slice(6, 8)}`, ...prevYearPL(prev.book, `${+year - 1}${sameEnd.slice(4)}`) }, now: { revenue: sameYtd.revenue, cost: sameYtd.cost, sga: sameYtd.sga, nonOpIncome: sameYtd.noi, nonOpExpense: sameYtd.noe },
+      months: monthlyPL(prev.book, Array.from({ length: 12 }, (_, i) => `${+year - 1}${String(i + 1).padStart(2, "0")}`), { annualDepreciation: null, asOf: `${+year - 1}1231`, asBooked: true }).map((p) => ({ ...plMonthOf(p), provisional: provisional(p.month) })) } : null,
     arTotal: ar.accountBalance,
     // 차입금: 장부(차입금 계정 × 거래처코드)에 잔액이 있는 차입처. balance = ledger = 장부 잔액, listed = 차입금현황 잔액(참고).
     // 만기는 사이트 입력값이 우선. 만기가 기준일보다 앞인데 잔액이 남았으면 expired.

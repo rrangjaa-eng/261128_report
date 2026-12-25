@@ -57,6 +57,10 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     expect(mon.invoicesDue).toEqual(own.invoicesDue); expect(mon.invoicesOther).toEqual(own.invoicesOther);
     expect(mon.sales).toBe(700);
   });
+  it("작년 12월도 아직 잠정이면 작년 달 손익에 표시한다", () => {
+    const months = buildOwn(jan, "20270112", { minCash: null })!.model.prevYear!.months;
+    expect(months.filter((x) => x.provisional).map((x) => x.month)).toEqual(["2026-12"]);
+  });
   it("앞으로의 숫자(이번 금요일 출금·잔액)는 지금 장부로", () => {
     expect(m.past).toBeUndefined();
     expect(m.asOf).toBe("2027-01-12");
@@ -152,8 +156,15 @@ describe("견주는 두 숫자는 같은 날까지", () => {
   const m = buildOwn(c, "20270112", { minCash: null })!.model;
   it("작년 같은 기간 비교의 올해 값(now)은 기준일까지, 누계는 넣은 전표 전부", () => {
     expect(m.prevYear!.same.until).toBe("2026-01-12");
-    expect(m.prevYear!.now).toEqual({ revenue: 0, cost: 10, nonOpIncome: 0, nonOpExpense: 0 });
+    expect(m.prevYear!.now).toEqual({ revenue: 0, cost: 10, sga: 10, nonOpIncome: 0, nonOpExpense: 0 });
     expect(m.profit.ytd).toMatchObject({ revenue: 90, cost: 50 });
+  });
+  it("달마다: 올해도 작년도 비용 가운데 판관비를 따로 두고, 작년 열두 달의 합은 작년 한 해와 같다", () => {
+    expect(m.plMonths.map((x) => [x.month, x.cost, x.sga])).toEqual([["2027-01", 50, 50]]);
+    const py = m.prevYear!;
+    expect(py.months.map((x) => x.month)).toEqual(Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`));
+    expect(py.months[11]).toMatchObject({ revenue: 700, cost: 200, sga: 0 });
+    for (const k of ["revenue", "cost", "sga", "nonOpIncome", "nonOpExpense"] as const) expect(py.months.reduce((a, x) => a + (x[k] ?? 0), 0)).toBe(py.full[k]);
   });
   it("거래처 한눈에: 매출·매입도 미수·미지급과 같이 기준일까지", () => {
     const a = m.clients!.find((x) => x.client === "A")!;

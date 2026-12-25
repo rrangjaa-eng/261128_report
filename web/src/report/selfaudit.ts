@@ -15,6 +15,7 @@ import { isCode } from "../calc/accounts";
 import { statementRows } from "../calc/statement";
 import { normalizeJournal } from "../calc/journal";
 import { renderOwn } from "./views";
+import { plRows, renderPl } from "./plSheet";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
 import { renderIntegrity } from "../view";
 import { collectFigures } from "./format";
@@ -305,6 +306,10 @@ if (mm) {
 {
   const t = "본인·자금 / 당월 매출·계산서";
   ok(t, "당월 매출 = 이익 표 당월 매출", eq(m.monthSales.sales, m.profit.month.revenue), `${amt(m.monthSales.sales)}`);
+  // 손익 화면의 표(장부 누계에 결산의 조정·세금을 이어 셈)와 결산 표가 같은 순이익·같은 더 낼 세금에 닿는가.
+  const pl = plRows(mm ?? m, m, closing), cell = (id: string, i: number) => pl.find((r) => r.id === id)?.cells[i], step = (e: typeof closing.now, k: string) => e.steps.find((x) => x.key === k)?.amount;
+  const same = closing.st.year === +(mm ?? m).monthSales.month.slice(0, 4);
+  ok(t, "손익 화면 지금까지·연말 예상의 세전 이익·당기순이익 = 결산", same ? ([["pretax", "pretax"], ["net", "net"]] as const).every(([a, b]) => [closing.now, closing.yearEnd].every((e, i) => eq(cell(a, i + 2) ?? NaN, step(e, b) ?? NaN))) : null, "");
   const u = uniq([...m.monthSales.invoicesDue, ...(m.monthSales.invoicesOther ?? [])].map((x) => x.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "금액 0 없음(모르면 '견적 없음')", m.monthSales.invoicesDue.every((x) => x.amount === null || x.amount > 0));
   ok(t, "기간 경계: 행사일 < 오늘", m.monthSales.invoicesDue.every((x) => x.date < iso(T)));
@@ -347,7 +352,7 @@ if (mm) {
 const st: any = { added: new Set<string>() };
 const pages: Record<string, string> = {};
 const tryR = (k: string, f: () => string) => { try { pages[k] = f(); } catch (e) { pages[k] = "THROW " + String((e as Error).message); } };
-for (const part of ["cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part));
+for (const part of ["cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part, undefined, renderPl(mm ?? m, m, closing)));   // 손익은 사이트처럼 월간 보고 모델 + 결산
 tryR("대표 주간", () => (renderCeoWeek as any)(m, st));
 if (mm) tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
 tryR("대표 연간", () => (renderCeoYear as any)(m, st));
