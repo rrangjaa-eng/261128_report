@@ -151,6 +151,7 @@ export interface Entry {
   drafts?: { id: string; n: number; made?: string }[];
   endedOn?: string;        // 사안 없는 이슈·개선을 성과 없이 끝낸 날(검토 2026-11-30 나-13)
   areaWhy?: string;        // 사이트가 분야를 정한 근거(사용자 2026-11-30). 없으면 직접 고른 것
+  kindWhy?: string;        // 사이트가 업무 구분을 정한 까닭(kind.ts, 사용자 2026-12-25). 없으면 직접 고른 것
   areaCheck?: true;        // 사이트가 분야를 못 정함 → 「분야 확인 필요」(분야 칸은 임시로 기타)
   date: string;            // YYYY-MM-DD
   area: Area;
@@ -237,6 +238,8 @@ export type CheckLog = Record<string, { title: string; days: Record<string, "ok"
 export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput>;
   /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
   areaLearn?: Record<string, { area: Area; at: string }>;
+  /** 사용자가 고친 업무 구분(표현 → 구분). 같은 표현이 다시 나오면 그 구분으로 정한다(사용자 2026-12-25). */
+  kindLearn?: Record<string, { kind: WorkKind; at: string }>;
   /** 지급요청 번호 → 관리팀 수락완료를 처음 확인한 날(수집한 날, 서울). 사용자 2026-12-01. */
   payApproved?: Record<string, string>;
   /** 지급요청 열쇠 → 대표 승인을 처음 확인한 날(수집한 날, 서울). "" = 기록을 시작할 때 이미 승인돼 있던 것(날짜 모름). 사용자 2026-12-25. */

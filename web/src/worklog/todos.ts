@@ -27,13 +27,24 @@ export function syncNextTodos(wl: Worklog, now: string, mkId: () => string): Wor
   return add.length ? { ...wl, todos: [...wl.todos, ...add] } : wl;
 }
 
+/** 끝난 일지로 닫기(사용자 카드 2026-12-25 「비워도 끝낼 수 있게」). 결과가 있으면 결과 확인이 끝을 말하므로 종료 표시를 두지 않고, 안 끝난 다음 할 일이 있으면 닫지 않는다. */
+export function closeEntry(wl: Worklog, entryId: string, on: string, now: string): Worklog {
+  const waits = wl.todos.some((t) => t.fromEntry === entryId && !t.deleted && !t.doneOn);
+  return { ...wl, entries: wl.entries.map((e) => {
+    if (e.id !== entryId || e.deleted) return e;
+    const { endedOn, ...rest } = e;
+    if (e.detail?.result?.trim()) return endedOn ? { ...rest, updatedAt: now } : e;
+    return waits || endedOn ? e : { ...e, endedOn: on, updatedAt: now };
+  }) };
+}
+
 export function completeTodo(wl: Worklog, id: string, a: { date: string; area: Area; result?: string; resultBy?: string; now: string; entryId: string }): Worklog {
   const t = wl.todos.find((x) => x.id === id && !x.deleted);
   if (!t || t.doneOn) return wl;
   const result = a.result?.trim();
   const e: Entry = { id: a.entryId, kind: t.kind ?? (t.caseId ? "이슈" : "정기"), date: a.date, area: t.area ?? a.area, text: t.title, qty: [], caseId: t.caseId ?? null,
     ...(result ? { detail: { result, resultDate: a.date, ...(a.resultBy?.trim() ? { resultBy: a.resultBy.trim() } : {}) } } : {}), createdAt: a.now, updatedAt: a.now };
-  return { ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId: e.id, updatedAt: a.now } : x)) };
+  return closeEntry({ ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId: e.id, updatedAt: a.now } : x)) }, e.id, a.date, a.now);
 }
 
 // ───────── 한 일은 한 번만(사용자 2026-12-01 「이어서 한 일과 할 일 완료가 중복」) ─────────
@@ -51,7 +62,8 @@ export function completeTodoWith(wl: Worklog, id: string, entryId: string, a: { 
   if (!t || t.doneOn || !e) return wl;
   const result = a.result?.trim();
   const entries = result && !e.detail?.result?.trim() ? wl.entries.map((x) => (x.id === entryId ? { ...x, detail: { ...x.detail, result, resultDate: a.date, ...(a.resultBy?.trim() ? { resultBy: a.resultBy.trim() } : {}) }, updatedAt: a.now } : x)) : wl.entries;
-  return { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId, bound: true as const, ...(a.carried ? { carried: true as const } : {}), updatedAt: a.now } : x)) };
+  const next: Worklog = { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId, bound: true as const, ...(a.carried ? { carried: true as const } : {}), updatedAt: a.now } : x)) };
+  return a.carried ? next : closeEntry(next, entryId, a.date, a.now);
 }
 /** 이미 생긴 중복: 할 일 완료로 생긴 일지를 지움 표시하고 적어 둔 일지(keepId)에 묶는다. 결과는 옮긴다. */
 export function mergeDone(wl: Worklog, id: string, keepId: string, now: string): Worklog {
