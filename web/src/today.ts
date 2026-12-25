@@ -3,7 +3,7 @@
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
 import { escapeText as esc } from "./escape";
 import { isoAddDays, weekdayOf } from "./calc/util";
-import type { ProfitGapModel, ReportModel } from "./report/model";
+import type { InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
 import { gapRows } from "./summary";
 import { cutPages, PAGE_OFF, pagerText } from "./pager";
@@ -22,7 +22,7 @@ const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
 /** 계산서 미발행 한 줄(사용자 2026-12-04 「계산서 안 낸 것으로 보이는 것도 전부 계산서 미발행」): 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트.
  *  전부 안 낸 것(장부 매출 0)과 일부만 낸 것을 같이 둔다. amount = 견적 − 장부 매출(모르면 null). */
-export function invoiceTodo(x: Pick<ReportModel["monthSales"]["invoicesDue"][number], "client" | "date" | "amount" | "billed">, ref: string, today: string): TodayItem {
+export function invoiceTodo(x: Pick<InvoiceRow, "client" | "date" | "amount" | "billed">, ref: string, today: string): TodayItem {
   const days = Math.round((Date.parse(today) - Date.parse(x.date)) / 864e5);
   return { id: `inv-${ref}`, kind: "손익·프로젝트", grp: x.billed?.all ? "프로젝트 차이" : "계산서 미발행", amt: x.amount ?? 0, level: "주의", title: x.client,
     sub: `행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `${x.billed?.all ? "모자란 매출" : "안 낸 금액"} ${wonT(x.amount)}(견적 − 장부 매출)`}${x.billed ? ` · ${x.billed.text}` : ""}`,
@@ -131,7 +131,7 @@ export function adviceKind(ref: string): { kind: TodayKind; act: string } {
 export function adviceTodos(m: ReportModel | null | undefined, today: string): { items: TodayItem[]; invoiced: Set<string> } {
   const invoiced = new Set<string>(), gapCodes = new Set(gapRows(gapToJudge(m)).map((r) => r.code));
   const items = (m?.advice ?? []).flatMap((a, i): TodayItem | TodayItem[] => {
-    const inv = a.ref.startsWith("inv-") ? m!.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref) : undefined;
+    const inv = a.ref.startsWith("inv-") ? [...m!.monthSales.invoicesDue, ...(m!.monthSales.invoicesOther ?? [])].find((x) => `inv-${x.id}` === a.ref) : undefined;
     // 모자란 금액이 모두 다른 곳에 있으면 미발행이 아니다: 프로젝트 차이 줄이 같은 일을 말하면 그 줄 하나로 둔다.
     if (inv?.billed?.all) return gapCodes.has(inv.code) ? [] : invoiceTodo(inv, a.ref, today);
     if (inv) { invoiced.add(inv.code); return invoiceTodo(inv, a.ref, today); }

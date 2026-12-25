@@ -10,6 +10,7 @@ import type { SoonCash } from "../closing/cashread";
 import { teamGp } from "../calc/teamprofit";
 
 import type { Billed, Clue } from "../calc/gapclues";
+import type { NotDue } from "../calc/unbilled";
 import type { PlanChange } from "./changes";
 export type Won = number;
 
@@ -73,12 +74,17 @@ export interface Receivable {
   keyAlt?: string | null;
 }
 
+/** 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트 한 줄. */
+export interface InvoiceRow { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string;
+  /** 인트라넷 견적금액(없으면 사전견적) − 장부 매출. 견적이 없으면 null(금액 모름, 0원으로 보이지 않게). */ amount: Won | null;
+  /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨. */ billed?: Billed }
 /** 4. 이번 달 매출과 계산서 날 것. */
 export interface MonthSales extends Completeness {
   month: string; sales: Won;
-  /** amount: 인트라넷 견적금액(없으면 사전견적). 둘 다 없으면 null(금액 모름, 0원으로 보이지 않게). */
-  invoicesDue: { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string; amount: Won | null;
-    /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨 → 미발행이 아니라 전표 코드·견적 확인. */ billed?: Billed }[];
+  /** 계산서 미발행(calc/unbilled.ts 판정). 첫 화면·대표 보고·경영관리 보고가 모두 이 목록의 건수·합계를 쓴다. */
+  invoicesDue: InvoiceRow[];
+  /** 매출이 모자라지만 미발행으로 세지 않은 것과 그 까닭. 본인 확인표에만 보인다. */
+  invoicesOther?: (InvoiceRow & { why: NotDue })[];
 }
 
 /** 5. 지난달 들고 남(큰 항목). */
