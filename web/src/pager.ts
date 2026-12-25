@@ -90,7 +90,7 @@ export function ownOverflow(last: Element, sc: Element, below: number): number {
 /** last 부터 sc 까지 감싼 것들의 아래 여백(감싼 것의 안쪽 여백·테두리 + 그 안 끝 것의 아래 바깥 여백)을 더한다.
  *  heightBelow 는 형제 높이만 세므로 이 몫이 빠지면 칸 아래가 몇 px 넘친다(2026-12-17 #own/gap-rows). */
 export function trailGap(last: Element, sc: Element): number {
-  // 감싼 것의 아래 끝 − 안의 것 아래 끝으로 재면 격자·줄 맞춤으로 늘어난 칸(.two 의 짧은 쪽)까지 세므로, 여백·테두리 값만 더한다(리뷰 2026-12-17).
+  // 감싼 것의 아래 끝 − 안의 것 아래 끝으로 재면 격자·줄 맞춤으로 늘어난 칸(나란히 놓인 표의 짧은 쪽)까지 세므로, 여백·테두리 값만 더한다(리뷰 2026-12-17).
   const px = (e: Element, k: "paddingBottom" | "borderBottomWidth" | "marginBottom") => parseFloat(getComputedStyle(e)[k]) || 0;
   let gap = 0;
   for (let c: Element = last, p = c.parentElement; p && p !== sc; c = p, p = p.parentElement) {

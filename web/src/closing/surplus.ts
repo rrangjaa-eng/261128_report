@@ -62,7 +62,7 @@ export function surplusPlan(i: SurplusInput) {
     warnings.push(`이익준비금이 자본금의 절반에 거의 차서 현금배당의 ${pctT(reserveRate(i.year))}보다 적게 쌓았습니다.`);
   }
 
-  return { rows, warnings };
+  return { rows, warnings, unappropriated };
 }
 
 /** 장부 잔액에서 전기이월·자본금·이익준비금을 읽는다. 이익잉여금 계정이 없으면 전기이월은 null(모름). */

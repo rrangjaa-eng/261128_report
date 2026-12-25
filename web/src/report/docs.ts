@@ -9,7 +9,7 @@ import { teamGp, teamSplit } from "../calc/teamprofit";
 import { cardTradeOf } from "../calc/keys";
 import { addMonthsIso, expectedCarry, invoiceHeld, isReqExp, takenReqIds, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection, spareCash } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
-import { day, docNo, esc, fig, figE, md, month, PENDING, rateGap, record, ref } from "./format";
+import { day, docNo, esc, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, stackBar } from "./charts";
 import { dottedDate as dot, isoMonthEnd as monthEnd, toIso } from "../calc/util";
@@ -65,23 +65,8 @@ export function requestCell(m: ReportModel, p: Payout): string {
   return `${esc(q.requester)} <span class="nowrap">${md(q.date)}</span>${diff}${extra}`;
 }
 
-// ───────── 손익 표(본인 화면도 씀) ─────────
-
 /** 이익 표의 달 표시: 비용 전표가 아직 들어오는 달은 '잠정'(숫자는 장부 값 그대로). */
 const provMark = (x: { complete: boolean; provisional?: boolean }) => mark(x.complete && !x.provisional);
-/** 본인 화면 이익 표: 위하고 손익계산서 순서(매출 → 비용 → 영업이익 → 영업외 → 세전 이익). 모두 장부 값 그대로. */
-export function profitTable(p: ReportModel["profit"], link: boolean) {
-  const cols = [p.month, p.ytd];
-  const keys = ["profit-month", "profit-ytd"];
-  const line = (label: string, v: (x: typeof p.month) => number) => `<tr><td>${label}</td>${cols.map((x) => `<td class="n">${amt(v(x))}</td>`).join("")}</tr>`;
-  const op = `<tr class="strong"><th>영업이익</th>${cols.map((x, i) => `<td class="n"${link ? "" : ` id="r-${keys[i]}"`}>${link ? fig(keys[i], profitOf(x)) : `<b>${amt(profitOf(x))}</b>`}</td>`).join("")}</tr>`;
-  const hasNonOp = cols.some((x) => x.nonOpIncome != null);
-  return table(["구분", ...cols.map((x) => `${esc(x.label)}${x.provisional ? " (잠정)" : ""}|n`)],
-    [line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost), line("그중 감가상각비", (x) => x.depreciation), op,
-      ...(hasNonOp ? [line("영업외수익", (x) => x.nonOpIncome ?? 0), line("영업외비용", (x) => x.nonOpExpense ?? 0)] : [])],
-    hasNonOp ? `<tr><th>세전 이익</th>${cols.map((x) => `<td class="n">${amt(preTaxOf(x))}</td>`).join("")}</tr>` : "");
-}
-
 /** 예상(추정) 금액의 구분별 계산 방법(대표 보고 붙임·본인 화면 공통). 항목마다의 식·숫자는 본인 확인표에서 펼쳐 본다. */
 export const CAT_HOW: Record<string, string> = {
   "지급 요청(장부에 없음)": "인트라넷 지급요청서 금액 그대로. 대표 승인 전이고 장부·자금계획에 없는 요청만. 날짜는 지급예정일, 없으면 등록일에 그 거래처가 받아 온 날 수를 더함.",

@@ -378,14 +378,14 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     return { screen, arg: decodeURIComponent(rest.join("/")) };
   };
 
-  // 따로 세는 모델: 월간(지금·지난 달 말일까지)과 고른 지급 주(그 출금일 전날 기준). 자료·입력값이 바뀌면 비운다.
+  // 따로 세는 모델: 월간(지금·지난 달 말일까지)과 고른 지급 주(그 출금일 전날 기준). 자료·입력값이 바뀌면 비운다(날이 바뀌면 따로 셈).
   let modelCache: { key: unknown; mc: string; data: Map<string, OwnData | null> } = { key: null, mc: "", data: new Map() };
   function cachedModel(k: string, day: string, extra: { focus?: "month"; until?: string }): ReportModel | null {
-    const s = own.state();
+    const s = own.state(), at = `${k}|${day}`;
     const key = `${s.minCash}|${JSON.stringify(s.goals ?? s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}|${JSON.stringify(s.outlooks ?? [])}|${JSON.stringify(s.loanDue ?? {})}|${JSON.stringify(s.loanState ?? {})}|${JSON.stringify(s.manualOut ?? [])}`;
     if (modelCache.key !== s.captures || modelCache.mc !== key) modelCache = { key: s.captures, mc: key, data: new Map() };
-    if (!modelCache.data.has(k)) modelCache.data.set(k, buildOwn(s.captures, day, { minCash: s.minCash, targets: s.targets, ...(s.goals ? { targetsByYear: s.goals } : {}), fixes: s.fixes, corpTax: s.corpTax, outlooks: s.outlooks, loanDue: s.loanDue, loanState: s.loanState, manualOut: s.manualOut, ...extra }));
-    return modelCache.data.get(k)?.model ?? null;
+    if (!modelCache.data.has(at)) modelCache.data.set(at, buildOwn(s.captures, day, { minCash: s.minCash, targets: s.targets, ...(s.goals ? { targetsByYear: s.goals } : {}), fixes: s.fixes, corpTax: s.corpTax, outlooks: s.outlooks, loanDue: s.loanDue, loanState: s.loanState, manualOut: s.manualOut, ...extra }));
+    return modelCache.data.get(at)?.model ?? null;
   }
   const monthModel = (until?: string) => cachedModel(`m|${until ?? ""}`, today(), { focus: "month", ...(until ? { until } : {}) });
   /** 고른 달(YYYY-MM)이 지금 월간 보고 달보다 앞이면 그 달 말일(그때 기준으로 다시 셈), 아니면 지금 것(undefined). 월간 고르기·인쇄본 다시 셈이 함께 쓴다. */
@@ -758,7 +758,6 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         await loadLog();
         loaded = [HIST, ARCH, EDITS_KEY, FCLOG].every(g.ok);   // 못 읽은 것이 있으면 다음에 다시 읽는다
       }
-      modelCache = { key: null, mc: "", data: new Map() };
       draw();
       drawMgmt();
     },

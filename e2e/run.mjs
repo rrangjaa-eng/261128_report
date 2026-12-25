@@ -31,7 +31,7 @@ const ROUTES = [
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
   { hash: "#money", page: "money", title: "자금", table: "#page-money" },
   { hash: "#results", page: "results", title: "프로젝트", cur: "project", table: "#page-results" },
-  { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", table: "#page-results" },
+  { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", must: "#r-o-sales table.csh-r tbody tr[data-row='net']" },
   { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#watch .md-cols .w-left" },   // 「경영 살핌」 부분(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
   { hash: "#results/clients", page: "results", title: "프로젝트", cur: "project", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
@@ -58,7 +58,7 @@ const started = Date.now();
 
 if (!existsSync(DIST)) { console.error("dist/index.html 이 없습니다. 먼저 npm run build"); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
-for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f);
+for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f, { force: true });   // PC·휴대폰 검사를 함께 돌리면 다른 쪽이 먼저 지울 수 있다
 
 const srv = await startServer(ROOT);
 const browser = await chromium.launch();
@@ -193,6 +193,7 @@ async function withExtension(vp) {
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
   await manualOut(page, log, vp);
+  await plTarget(page, log, vp);
   await transferAccount(page, log, vp);
   await payWeek(page, log, vp);
   if (vp.name === "pc") await expNotes(page, log, vp);
@@ -307,7 +308,8 @@ async function printAllRows(page, log, vp) {
     const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub")) : [])`;
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
-      const navs = await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
+      // 앞 화면에서 붙인 표시를 먼저 지운다(남아 있으면 다른 화면의 표를 센다).
+      const navs = await page.evaluate(() => (document.querySelectorAll("[data-pt]").forEach((x) => x.removeAttribute("data-pt")), [...document.querySelectorAll(".ft-pager")]).filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
         // 그 쪽 넘김 줄의 표: 찾기 표(.ft)·현황 목록(.today)은 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
         const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
         if (tb) tb.dataset.pt = String(i);
@@ -459,6 +461,18 @@ async function payWeek(page, log, vp) {
   });
 }
 
+/** 손익 표: 펼친 칸의 다른 쪽에 있는 줄도 주소로 찾아가면 그 쪽이 열려 보인다(STANDARD 「스크롤」). */
+async function plTarget(page, log, vp) {
+  await step(`손익 · ${vp.name} · 다른 쪽에 있는 줄 찾아가기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#results/pl"; }); await page.waitForTimeout(300);
+    const id = await page.evaluate(() => document.querySelector("#r-o-sales .xr tr.pg-off[id^='r-']")?.id.slice(2) ?? null);
+    if (!id) { problems.push("쪽으로 나뉜 표가 없어 시험하지 못함(가짜 자료의 줄 수를 늘릴 것)"); return; }
+    await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(300);
+    const got = await page.evaluate((r) => { const e = document.getElementById(`r-${r}`); return { shown: !!e?.offsetParent, mark: !!e?.classList.contains("is-target") }; }, id);
+    if (!got.shown || !got.mark) problems.push(`찾아간 줄 ${id} 이 안 보임(${JSON.stringify(got)})`);
+  });
+}
+
 async function manualOut(page, log, vp) {
   const go = async () => { await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(300); };
   await step(`자금 · ${vp.name} · 줄 펼치기와 4주·3개월`, page, log, async (problems) => {
@@ -478,12 +492,12 @@ async function manualOut(page, log, vp) {
     await page.locator('#r-o-cash tr[data-x="in"] td.tot').click(); await page.waitForTimeout(200);
     if ((await opened()).join() !== "x-in" || await page.evaluate(() => !!document.querySelector("#proof-drawer.open"))) problems.push(`숫자 칸을 누르면 줄만 펼쳐져야 함(${await opened()})`);
     const panes = () => page.evaluate(() => ["table.csh-w", "table.csh-m"].map((q) => !!document.querySelector(`#r-o-cash ${q}`)?.offsetParent).join());
-    await page.locator('#r-o-cash [data-cspan="3m"]').click(); await page.waitForTimeout(150);
+    await page.locator('#r-o-cash [data-span="3m"]').click(); await page.waitForTimeout(150);
     if (await panes() !== "false,true") problems.push(`「3개월」 표가 안 바뀜(${await panes()})`);
-    await page.locator('#r-o-cash [data-cspan="4w"]').click(); await page.waitForTimeout(150);
+    await page.locator('#r-o-cash [data-span="4w"]').click(); await page.waitForTimeout(150);
     if (await panes() !== "true,false") problems.push(`「4주」 표로 안 돌아옴(${await panes()})`);
     // 3개월을 보다가 4주 표의 줄을 찾아온 뒤 다시 그려져도 4주 표가 남는다
-    await page.locator('#r-o-cash [data-cspan="3m"]').click();
+    await page.locator('#r-o-cash [data-span="3m"]').click();
     await page.evaluate(() => { location.hash = "#own/fw-low"; }); await page.waitForTimeout(300);
     if (await panes() !== "true,false" || (await opened()).join() !== "x-low") problems.push(`찾아온 줄이 안 보임(${await panes()} ${await opened()})`);
   });
