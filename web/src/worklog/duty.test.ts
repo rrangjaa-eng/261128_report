@@ -81,6 +81,11 @@ describe("역할별 요약(화면과 인쇄본이 함께 씀)", () => {
     expect(n.entry.id).toBe("b"); expect(n.tag).toBe("자체 수행");
     expect(n.text).toBe("매입 계산서 중복 발견. 조치: 정리를 요청. 결과: 취소됨");
   });
+  it("한 일과 똑같이 적은 칸은 되풀이하지 않는다", () => {
+    const wl = wlOf(en("a", "2099-01-05", "1월 급여대장 작성", { detail: { action: " 1월 급여대장  작성. ", result: "작성 완료" } }));
+    const n = dutySummary(wl, "2099-01-01", "2099-01-31").flatMap((x) => x.notes)[0]!;
+    expect(n.text).toBe("1월 급여대장 작성. 결과: 작성 완료");
+  });
   it("직접 고른 일이 먼저다. 지운 일지를 고른 것은 무시한다", () => {
     expect(dutySummary(wl, S, E, { "회계·세무": ["a"] })[0]!.notes.map((n) => n.entry.id)).toEqual(["a"]);
     expect(dutySummary(wl, S, E, { 자금: ["x"] })[1]!.notes.map((n) => n.entry.id)).toEqual(["c"]);

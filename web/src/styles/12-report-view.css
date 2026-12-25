@@ -71,6 +71,7 @@
 .gist-box .grid td { border-left: 0; padding: 7px 10px; font-size: 13.5px; line-height: 1.45; vertical-align: top; }
 .gist-box .grid tr:last-child td { border-bottom: 0; }
 .gist-box .grid td.q { color: var(--ink); font-weight: 600; width: 24%; }
+.gist-box .grid td.q .why { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); }
 .gist-box .grid td.a .verdict { font-size: 13.5px; font-weight: 700; display: inline; }
 .gist-box .grid td.a .why { display: inline; margin: 0 0 0 8px; font-size: 12.5px; color: var(--muted); }
 .gist-box .grid td.n, .gist-box .grid:has(td.a) td.n { font-size: 14px; font-weight: 700; width: 15%; white-space: nowrap; }

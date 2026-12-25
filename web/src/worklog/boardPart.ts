@@ -14,6 +14,6 @@ export function boardHtml(wl: Worklog, today: string): string {
     return `<li class="wl-kcard" draggable="true" data-card="${esc(c.key)}"><strong>${esc(c.title)}</strong><span class="meta wl-sub">${sub}</span><span class="wl-acts"><select data-move="${esc(c.key)}" aria-label="옮기기: ${esc(c.title)}">${STAGES.map((s) => opt(s, s, s === c.stage)).join("")}</select>${todo ? `<button type="button" class="link-btn" data-tedit="${esc(todo.id)}">고치기</button>` : ""}${c.caseId && c.stage !== "끝남" ? `<button type="button" class="link-btn" data-cont="${esc(c.caseId)}">이어서 기록</button>` : ""}</span></li>`;
   };
   return `<div class="wl-kan">${STAGES.map((s) => { const xs = cards.filter((c) => c.stage === s);
-    return `<section class="wl-kcol" data-stage="${s}"><h3>${s} <span class="count">${cnt(xs.length)}</span></h3>${xs.length ? `<ul data-page="k${STAGES.indexOf(s)}">${xs.map(card).join("")}</ul>` : `<p class="meta">없음</p>`}</section>`; }).join("")}</div>
-<p class="note">며칠 이어지는 일만 나옵니다. 옮기면 「오늘」에 일지로 넣을 줄이 생깁니다. 끝남은 ${DONE_DAYS}일 동안 보입니다.</p>`;
+    return `<div class="wl-kcol" data-stage="${s}"><h3>${s} <span class="count">${cnt(xs.length)}</span></h3>${xs.length ? `<ul data-page="k${STAGES.indexOf(s)}">${xs.map(card).join("")}</ul>` : `<p class="meta">없음</p>`}</div>`; }).join("")}</div>
+<p class="meta">며칠 이어지는 일만 나옵니다. 옮기면 「오늘」에 일지로 넣을 줄이 생깁니다. 끝남은 ${DONE_DAYS}일 동안 보입니다.</p>`;
 }

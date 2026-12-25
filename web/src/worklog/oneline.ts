@@ -2,6 +2,7 @@
 // 틀리게 읽느니 읽지 않는다: 기한은 「까지」가 붙은 말만, 프로젝트는 이름이 그대로 들어 있고 하나로 정해질 때만.
 import { isoAddDays, weekdayOf } from "../calc/util";
 import type { PickProject } from "./projpick";
+import { isDate } from "./model";
 import { dueOf } from "./uiParts";
 
 export interface Line { text: string; due?: string; project?: string }
@@ -9,10 +10,7 @@ export interface Line { text: string; due?: string; project?: string }
 const DAYS = "일월화수목금토";
 const DUE = /(?:^|\s)(오늘|내일|모레|이번\s?주|다음\s?주|(?:(이번|다음)\s?주\s?)?([일월화수목금토])요일|(?:(\d{4})[-.년]\s?)?(\d{1,2})(?:월\s?|[-/.])(\d{1,2})일?)\s?까지(?=\s|$)/;
 
-const real = (y: number, m: number, d: number): string | null => {
-  const x = new Date(Date.UTC(y, m - 1, d));
-  return x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? x.toISOString().slice(0, 10) : null;
-};
+const real = (y: number, m: number, d: number): string | null => { const s = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`; return isDate(s) ? s : null; };
 
 function dueFrom(m: RegExpExecArray, today: string): string | null {
   const word = m[1].replace(/\s/g, "");

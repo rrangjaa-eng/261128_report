@@ -85,9 +85,10 @@ export interface DutyRow { duty: Duty; why: string; count: number; entries: Entr
 
 const RANK: Record<Trigger, number> = { 스스로: 0, "대표 지시": 1, "다른 부서 요청": 2 };
 const PARTS: [string, (d: Detail) => string | undefined][] = [["까닭", (d) => d.problem], ["조치", (d) => d.action], ["결과", (d) => d.result]];
-/** 한 일 + 적어 둔 칸만. 안 적은 칸은 말하지 않는다. */
+/** 한 일 + 적어 둔 칸만. 안 적은 칸은 말하지 않고, 한 일과 똑같은 글은 되풀이하지 않는다. */
 function noteText(e: Entry): string {
-  const xs = PARTS.map(([n, f]) => { const v = e.detail && f(e.detail)?.trim(); return v ? `${n}: ${v}` : ""; }).filter(Boolean);
+  const same = (x: string) => x.replace(/[.\s]/g, "");
+  const xs = PARTS.map(([n, f]) => { const v = e.detail && f(e.detail)?.trim(); return v && same(v) !== same(e.text) ? `${n}: ${v}` : ""; }).filter(Boolean);
   return [e.text.trim(), ...xs].map((x) => x.replace(/[.\s]+$/, "")).join(". ");
 }
 const richness = (e: Entry) => PARTS.filter(([, f]) => e.detail && f(e.detail)?.trim()).length + (e.detail?.impact ? 1 : 0);
