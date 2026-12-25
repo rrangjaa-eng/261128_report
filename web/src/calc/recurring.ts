@@ -29,9 +29,10 @@
 // - 자금계획에 같은 거래처코드의 지급이 그달에 있으면 넣지 않는다(inPlan). 거래처코드가 없는 돈(급여 등)은
 //   그달 자금계획에 원전표·거래처코드가 없는 지급 줄이 평균의 50~150% 금액으로 있으면 그 줄일 수 있어 넣지 않고 확인 필요(check).
 // - 확정 잔액에는 넣지 않는다. forecastWeeks·forecastMonths 의 expected 로만 넘긴다.
+import { voucherCash } from "./transfers";
 import { groupOf, inAny, inGroup, isCode, OWED, plSection, SALARY, type CodeSet } from "./accounts";
 import { parseAmount, pctT, wonT } from "./money";
-import type { CashEvent, PlanItem } from "./cashflow";
+import { plannedPays, type CashEvent, type PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
 import { cardCompanyOf, tradeKey, groupByVoucher } from "./keys";
 import { thisWeekFriday } from "./inflow";
@@ -150,7 +151,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   const histFrom = addMonths(cur, -12) + "01"; // 작년 같은 달(계절 따라 다른 돈)
 
   const vouchers = groupByVoucher(all.filter((l) => l.date >= histFrom));
-  const cashOutOf = (ls: JournalLine[]) => ls.reduce((s, l) => s + (inGroup(l.account, "cash") ? l.credit - l.debit : 0), 0);
+  const cashOutOf = (ls: JournalLine[]) => -voucherCash(ls).moved; // 통장 간 이체·정기예금 몫은 뺀다
   // 월초엔 지난달 출금 전표가 덜 들어와 있을 수 있다(실제 2026-03-01~02). 출금 전표 수가 그 앞 석 달 평균의 절반이 안 되면
   // 지난달은 아직 안 들어온 것으로 보고 그 앞 석 달로 「매달 나가는 돈」을 고른다(통째로 빠지지 않게).
   const outCount = new Map<string, number>();
@@ -180,7 +181,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     // 돈이 나간 전표.
     const cashOut = cashOutOf(ls);
     if (cashOut <= 0) continue;
-    const debits = ls.filter((l) => l.debit > 0 && !inGroup(l.account, "cash"));
+    const debits = ls.filter((l) => l.debit > 0 && !inGroup(l.account, "cash") && !inGroup(l.account, "deposit"));
     const total = debits.reduce((s, l) => s + l.debit, 0);
     if (total <= 0) continue;
     const m = monthOf(ls[0]!.date), day = +ls[0]!.date.slice(6, 8);
@@ -321,7 +322,6 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   }
 
   const m1s = lastClosed, m2s = addMonths(lastClosed, -1);
-  const outs = plan.filter((p) => p.direction === "out");
   const unkeyed = new Set<string>();
   const fri = thisWeekFriday(asOf);
   const items: RecurringItem[] = [], events: CashEvent[] = [], skipped: RecurringSkip[] = [];
@@ -420,8 +420,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (amount < SMALL / 10 || amount <= 0) continue;
       if (m === cur && date <= asOf) date = fri;
       if (date > to) continue;
-      const inMonth = outs.filter((p) => monthOf(p.date) === m);
-      const same = trades.length ? inMonth.filter((p) => trades.includes(tradeKey(p.tradeCode))) : [];
+      const same = plannedPays(plan, m, trades);
       if (same.length) { skipped.push({ key, label: s.label, month: m, amount, reason: "inPlan", planIds: same.map((p) => p.id) }); continue; }
       const paidText = paid.map((p) => `${+p.month.slice(4, 6)}월 ${wonT(p.amount)}`).join(", ");
       const cut = costShare > 0.005 ? ` 원가(프로젝트 예산과 겹침)분 ${pctT(costShare, 0)}는 제외.` : "";
@@ -434,7 +433,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
       events.push(ev);
       // 거래처 없는 고정 출금을 넣은 달에, 같은 달 거래처코드 없는 자금계획 지급 줄이 있으면 둘이 같은 돈인지 이을 열쇠가 없다(둘 다 예상에 들어감).
-      if (!trades.length) for (const p of inMonth) if (!tradeKey(p.tradeCode)) unkeyed.add(p.id);
+      if (!trades.length) for (const p of plannedPays(plan, m, [""])) unkeyed.add(p.id);
     }
   }
   events.sort(byDateId);

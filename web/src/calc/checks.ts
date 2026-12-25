@@ -1,4 +1,5 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
+import { voucherKey } from "./keys";
 import type { HoldOf } from "./freshness";
 import { cnt, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
@@ -92,7 +93,7 @@ export function voucherBalanced(lines: JournalLine[]): CheckResult {
   if (!lines.length) return { id, status: "unknown", title, detail: "분개장 행이 없습니다.", evidence: { facts: [["분개장 행", "없음"]], tables: [] } };
   const by = new Map<string, { date: string; voucher: string; debit: number; credit: number }>();
   for (const l of lines) {
-    const k = `${l.date}\u0000${l.voucher}`;
+    const k = voucherKey(l);
     let v = by.get(k);
     if (!v) { v = { date: l.date, voucher: l.voucher, debit: 0, credit: 0 }; by.set(k, v); }
     v.debit += l.debit; v.credit += l.credit;
