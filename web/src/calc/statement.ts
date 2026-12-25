@@ -2,6 +2,7 @@
 //  - 결산표: 위하고 합계잔액시산표의 계정별 잔액. 시산표 기준일이 보고 기준일과 다르면 그 사이 분개장 줄을 더하고 뺀다(잔액 칸과 같은 방법).
 //  - 작년 손익: 작년 분개장에서 결산 대체 전표(손익을 잉여금으로 넘기는 전표 등 자본 계정 줄이 낀 전표)를 통째로 빼고 손익 계정을 더한다.
 //    그 전표를 넣으면 손익 계정이 0으로 지워져 매출·비용이 사라진다. 전표는 날짜 + 전표번호(코드)로만 가른다.
+import { voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 import { groupOf, isCode, kindOf, plSection, type PLSection, parentCode } from "./accounts";
 import { plSum } from "./profit";
@@ -98,17 +99,16 @@ export interface PLSum { revenue: number; cost: number; nonOpIncome: number; non
  * 마감 전 해(올해)에는 이런 전표가 없어 줄이 그대로다. 판별 규칙은 여기 한 곳뿐(결산·보고·비용표가 함께 씀).
  */
 export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
-  const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
   const has400 = new Set<string>(), hasEq = new Set<string>(), hasPL = new Set<string>(), hasOther = new Set<string>();
   for (const l of lines) {
-    const k = key(l);
+    const k = voucherKey(l);
     if (isCode(l.account, "plSummary")) has400.add(k);
     else if (kindOf(l.account) === "자본") hasEq.add(k);
     else if (plSection(l.account)) hasPL.add(k);
     else hasOther.add(k);
   }
   const closing = new Set([...has400, ...[...hasEq].filter((k) => hasPL.has(k) && !hasOther.has(k))]);
-  return closing.size ? lines.filter((l) => !closing.has(key(l))) : lines;
+  return closing.size ? lines.filter((l) => !closing.has(voucherKey(l))) : lines;
 }
 
 /** 작년 손익. book = 마감 대체 전표를 뺀 작년 줄(calc/prev.ts prevYearJournal 의 book, 여기서 다시 빼지 않음). until(YYYYMMDD)까지. cost = 원가 + 판관비(법인세 빼고). */

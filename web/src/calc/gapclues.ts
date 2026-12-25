@@ -5,7 +5,7 @@
 import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { plValue } from "./profit";
-import { tradeKey, voucherKey, addVoucherLine } from "./keys";
+import { tradeKey, voucherKey, addVoucherLine, groupByVoucher } from "./keys";
 import { lineId, toIso } from "./util";
 import { duplicateLines } from "./dupvouchers";
 import type { CheckFixes } from "./fixes";
@@ -113,7 +113,6 @@ export function fitsBundle(line: number, pays: number[], w: Withhold): boolean {
 }
 const projLabel = (l: JournalLine) => l.projectCode ? `[${l.projectCode}]` : "코드 없음";
 const isoD = (d: string) => /^\d{8}$/.test(d) ? toIso(d) : d;
-const vk = (l: JournalLine) => `${l.date}|${l.voucher}`;   // 전표번호는 날마다 새로 매김
 const asLine = (l: JournalLine, amount: number): ClueLine => ({ id: lineId(l), date: isoD(l.date), account: l.accountName, trade: l.tradeName, project: projLabel(l), amount: r0(amount) });
 const clueAmounts = (rows: JournalLine[]) => ({
   amount: rows.reduce((a, l) => a + Math.abs(plValue(l)), 0),
@@ -223,7 +222,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     .filter((x) => !codes.includes(x.code) && !x.netDone && (near(sum, x.short) || near(sum, x.net)) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)))).map((x) => `[${x.code}]`);
   type Sale = NonNullable<ReturnType<typeof sales.get>>;
   const sumOf = (ls: readonly JournalLine[]) => ls.reduce((a, l) => a + revA(l), 0);
-  const billsOf = (ls: readonly JournalLine[]) => { const m = new Map<string, JournalLine[]>(); for (const l of ls) (m.get(vk(l)) ?? m.set(vk(l), []).get(vk(l))!).push(l); return [...m.values()]; };
+  const billsOf = (ls: readonly JournalLine[]) => [...groupByVoucher(ls).values()];
   const over = (code: string) => { const x = sales.get(code); return x ? -x.short : -Infinity; };
   const could = (me: Sale) => (l: JournalLine) => revA(l) > 0 && revA(l) <= me.short + 1 && me.trades.has(tradeKey(l.tradeCode));
   /** 이 프로젝트 몫일 수 있는 매출 줄: 코드 없는 것, 견적보다 더 끊긴 다른 코드에 든 것. */
@@ -276,7 +275,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     const put = (c: Clue) => { c.amount = r0(c.amount); if (c.amount || c.lines.length || c.reqs.length) cs.push(c); };
     // ── 매출 ──
     const revL = s.rev.filter((l) => revA(l));
-    const bills = new Set(revL.filter((l) => revA(l) > 0).map(vk)).size;
+    const bills = new Set(revL.filter((l) => revA(l) > 0).map(voucherKey)).size;
     const me = sales.get(r.code)!, short = me.short;
     if (r.revenue === 0 && r.quote > 0) {
       put({ rule: "rev_none", amount: r.quote, lines: [], reqs: [], text: r.event && r.event < inp.asOf

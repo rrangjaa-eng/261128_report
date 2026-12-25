@@ -41,6 +41,25 @@ describe("collectDiff", () => {
     const p = collectDiff(before(), a).plan!;
     expect(p).toMatchObject({ added: 1, removed: 1, dateChanged: 1, amountChanged: 1, addedAmount: 700, removedAmount: 50, amountDelta: 50 });
   });
+  it("자금계획: 비고의 원전표가 있으면 그것으로 같은 줄을 따라간다(자금계획 변동 화면과 같은 열쇠)", () => {
+    const rmk = (o: string) => ({ rmk_fplan: `매입 - 0000000101 - ${o} - [지급예정일]` });
+    const P = (o: string, date: string, amt: number) => plan("0000000101", "201", date, amt, rmk(o));
+    const D = (b: Record<string, unknown>[], a: Record<string, unknown>[]) => collectDiff({ wehago_plan_detail: cap("자금계획", b) }, { wehago_plan_detail: cap("자금계획", a) }).plan!;
+    // 일자와 금액이 함께 바뀌어도 같은 줄: 새로 생김·없어짐이 아니다
+    expect(D([P("2098120101", "2099-02-01", 100)], [P("2098120101", "2099-02-20", 150)])).toMatchObject({ added: 0, removed: 0, changed: 1, dateChanged: 1, amountChanged: 1, amountDelta: 50, top: [{ kind: "일자·금액 바뀜", beforeDate: "20990201", date: "20990220" }] });
+    // 거래처·금액이 같아도 원전표가 다르면 다른 줄: 하나는 없어지고 하나는 새로 생김
+    expect(D([P("2098120101", "2099-02-01", 100)], [P("2098120502", "2099-02-20", 100)])).toMatchObject({ added: 1, removed: 1, changed: 0, dateChanged: 0 });
+  });
+  it("지급요청: 작년·내년 목록의 요청도 본다. 처음 받은 해 목록은 새 요청으로 세지 않는다", () => {
+    const y = (rows: Record<string, unknown>[], year: string) => cap("지급", rows, `gyear=${year}`);
+    const q = (n: string, st = "") => pay(n, "1,000", st, { quo_num: n });
+    const b: Captures = { intranet_payments: y([q("11")], "2099"), intranet_payments_next: y([q("21")], "2100") };
+    const a: Captures = { intranet_payments: y([q("11")], "2099"), intranet_payments_next: y([q("21", "수락완료"), q("22")], "2100"), intranet_payments_prev: y([q("1"), q("2")], "2098") };
+    const d = collectDiff(b, a);
+    expect(d.payments).toMatchObject({ added: 1, addedAmount: 1000, statusChanged: 1 });
+    expect(d.others).toEqual([]);
+    expect(d.newSources).toEqual(["인트라넷 지급 요청(작년)"]);
+  });
   it("지급요청: 새 요청·금액·승인 상태 바뀜", () => {
     const a = before();
     a.intranet_payments = cap("지급", [pay("2", "2,000"), pay("1", "1,000", "수락완료"), pay("3", "5,000")]);

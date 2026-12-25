@@ -35,6 +35,8 @@ export interface YearListResult {
   rows: RawRow[];
   /** 목록마다 그 목록에서 쓴 줄(번호는 원래대로) — 번호 빠짐 점검용. 자료가 있는 목록만. */
   bySource: { source: string; rows: RawRow[] }[];
+  /** 받은 목록의 해들(줄이 0이어도). */
+  years: string[];
   /** 기본 목록의 해(가장 늦게 받은 조각 기준). 기본 목록이 없으면 "". */
   baseYear: string;
   /** 조각끼리 겹쳐 뺀 줄 수(자료별). */
@@ -79,5 +81,5 @@ export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
   const baseRows = bySource.find((b) => b.source === sources[0])?.rows ?? [];
   const next = bySource.find((b) => b.source === sources[1])?.rows.filter((r) => String(r.목록연도) > baseYear) ?? [];
   const nextSame = sameYearList(next, baseRows, kind) ? next.length : undefined;
-  return { rows, bySource, baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
+  return { rows, bySource, years: [...owner.keys()], baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
 }

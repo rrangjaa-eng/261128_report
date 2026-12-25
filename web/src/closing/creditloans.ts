@@ -5,7 +5,7 @@
 //   · 1년 안에 갚을 장기차입금(291·293)은 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨진다 → 유동비율 계산에 넣는다.
 import { str } from "../calc/str";
 import { normDate, type RawRow } from "../calc/journal";
-import type { LoanBooks } from "../calc/loans";
+import { monthlyRepay, type LoanBooks } from "../calc/loans";
 import { parseAmount } from "../calc/money";
 
 export type LoanStatus = "만기 지남" | "1년 안" | "분할 일부" | "1년 넘음" | "만기 모름";
@@ -44,8 +44,7 @@ export function loansAt(lb: LoanBooks, asOf: string, year: number): LoanAt[] {
   }
   for (const b of lb.loans) {
     if ((lb.listedRows.get(b.key)?.length ?? 0) > 1) continue;
-    const last = b.repayments.at(-1)?.date.slice(0, 6);
-    const lastRepay = last ? b.repayments.filter((x) => x.date.startsWith(last)).reduce((a, x) => a + x.amount, 0) : 0;
+    const lastRepay = monthlyRepay(b.repayments).at(-1)?.amount ?? 0;
     one(b.name || `거래처 코드 ${b.key}`, b.key, b.balance, "장부", b.long, b.due, b.kind, lastRepay);
   }
   return out.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));

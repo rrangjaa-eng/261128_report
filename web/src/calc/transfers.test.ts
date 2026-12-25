@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JournalLine } from "./journal";
-import { bankTransfers, cashBanks, isBankTransfer, transferState } from "./transfers";
+import { bankTransfers, cashBanks, isBankTransfer, transferState, voucherCash } from "./transfers";
 
 const L = (p: Partial<JournalLine>): JournalLine => ({
   date: "20261215", voucher: "00001", seq: null, account: "10300", accountName: "보통예금", debit: 0, credit: 0,
@@ -15,6 +15,17 @@ describe("통장 간 이체(공통 규칙 한 곳)", () => {
     // 정기예금으로 옮긴 것은 통장 간 이체가 아니다(따로 센다)
     expect(isBankTransfer([L({ ...A, credit: 100 }), L({ account: "10500", debit: 100 })])).toBe(false);
     expect(isBankTransfer([L({ ...A, credit: 100 })])).toBe(false);
+  });
+
+  it("전표 하나로 들고 난 금액: 이체는 0, 정기예금에 넣고 뺀 몫은 따로, 나머지만 입출금", () => {
+    expect(voucherCash([L({ ...A, credit: 100 }), L({ ...B, debit: 100 })])).toEqual({ moved: 0, deposit: 0 });
+    expect(voucherCash([L({ ...A, credit: 130 }), L({ account: "25300", debit: 130 })])).toEqual({ moved: -130, deposit: 0 });
+    // 정기예금 가입만, 가입하면서 함께 낸 30, 만기 해지와 이자 5
+    expect(voucherCash([L({ ...A, credit: 100 }), L({ account: "10500", debit: 100 })])).toEqual({ moved: 0, deposit: 100 });
+    expect(voucherCash([L({ ...A, credit: 130 }), L({ account: "10500", debit: 100 }), L({ account: "25300", debit: 30 })])).toEqual({ moved: -30, deposit: 100 });
+    expect(voucherCash([L({ ...A, debit: 105 }), L({ account: "10500", credit: 100 }), L({ account: "90100", credit: 5 })])).toEqual({ moved: 5, deposit: -100 });
+    // 통장 줄이 없으면 입출금이 아니다
+    expect(voucherCash([L({ account: "10500", debit: 5 }), L({ account: "90100", credit: 5 })])).toEqual({ moved: 0, deposit: 0 });
   });
 
   it("대변 통장 = 보낸 통장, 차변 통장 = 받는 통장. 거래처코드로 가르고 같은 통장 줄은 합친다", () => {

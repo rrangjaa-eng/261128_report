@@ -6,7 +6,7 @@ import type { JournalLine, RawRow } from "./journal";
 import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import { type CheckResult } from "./checks";
-import { isBankTransfer } from "./transfers";
+import { voucherCash } from "./transfers";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planPairIndex } from "../payouts/keys";
 import { tradeKey, linkPlanToJournal, voucherKey, groupByVoucher } from "./keys";
@@ -139,18 +139,15 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
 }
 
 export interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 행의 거래처코드 */ trades: string[]; /** 같은 전표 줄들의 인트라넷 프로젝트 코드 */ projects: string[] }
-/** 전표 하나 = 돈이 오간 한 건(현금·예금 줄 합). 같은 전표의 다른 줄 거래처코드를 붙인다. */
+/** 전표 하나 = 입출금 한 건(금액은 transfers.ts voucherCash). 같은 전표의 다른 줄 거래처코드를 붙인다. */
 export function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   const byV = groupByVoucher(lines.filter((l) => l.date >= from && l.date <= to));
   const out: CashMove[] = [];
   for (const ls of byV.values()) {
-    const trades = ls.filter((l) => !inGroup(l.account, "cash") && l.tradeCode).map((l) => tradeKey(l.tradeCode));
-    if (isBankTransfer(ls)) continue; // 통장 간 이체(규칙은 calc/transfers.ts 한 곳)
-    // 전표 안 현금·예금 줄은 합쳐 한 건으로.
-    const cash = ls.filter((l) => inGroup(l.account, "cash"));
-    const net = cash.reduce((s, l) => s + l.debit - l.credit, 0);
+    const net = voucherCash(ls).moved; // 통장 간 이체·정기예금 몫은 뺀다(규칙은 calc/transfers.ts 한 곳)
     if (Math.abs(net) < 1e-6) continue;
-    const l = cash[0]!;
+    const trades = ls.filter((l) => !inGroup(l.account, "cash") && !inGroup(l.account, "deposit") && l.tradeCode).map((l) => tradeKey(l.tradeCode));
+    const l = ls[0]!;
     out.push({ key: voucherKey(l), date: l.date, voucher: l.voucher, direction: net > 0 ? "in" : "out", amount: Math.abs(net), trades, projects: [...new Set(ls.map((x) => x.projectCode).filter((x): x is string => !!x))] });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
