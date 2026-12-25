@@ -6,14 +6,18 @@
 //   _look  열쇠  [보기] — 그 건의 원자료(장부 줄 등)를 창으로 본다(fixOptions.subjects["look|열쇠"]).
 //   _collect 1  [지금 모으기] — 확장으로 다시 받으면 풀리는 건.
 //   _upload 자료 종류  [파일 올리기] — 그 자리에서 파일을 올린다.
+//   _reopen 열쇠  [다시 열기] — 시스템이 스스로 끝낸 건을 본인이 다시 연다(「다시 엶」 표시로 저장, 저절로 다시 닫지 않음).
 //   _info  1  참고 줄: 이 줄만 남아도 점검은 통과로 본다(확인함으로 다른 줄을 다 내렸을 때).
 // 계산(숫자)은 바꾸지 않는다. 확인함은 점검 표시만 내린다.
 import type { Check } from "./model";
 import { isSeen, type CheckFixes } from "../calc/fixes";
 import { cnt } from "../calc/money";
+import { KIND_NAMES } from "../calc/freshness";
 
 type Row = NonNullable<Check["rows"]>[number];
 
+/** 시스템이 스스로 끝낸 것을 까닭과 함께 남기는 점검 줄 제목(판단 구조 3단계). 처리할 것으로 세지 않는다. */
+export const AUTO_DONE = "시스템이 스스로 끝낸 것";
 /** 점검 줄을 업무일지 할 일로 넘기는 단추 이름(제안서 9번: 「할 일」 화면의 할 일과 헷갈리지 않게). */
 export const TODO_LABEL = "일지 할 일로", TODO_HAVE = "일지 할 일에 있음";
 /** 확인함 칸 묶음(줄에 펼쳐 넣는다). label 은 「직접 정한 것」에 보일 이름. */
@@ -55,7 +59,7 @@ export function applySeen(checks: Check[], fx: CheckFixes): Check[] {
 export function seenName(key: string, labels: Record<string, string>): string {
   if (labels[key]) return labels[key]!;
   const [head, ...rest] = key.split(":"), tail = rest.join(":");
-  const NAMES: Record<string, string> = { notplan: "자금계획에 없는 지급 요청", unplanned: "계획에 없던 실제 입출금", nodept: "부서 없는 손익 전표", noproj: "프로젝트 코드 없는 전표",
+  const NAMES: Record<string, string> = { gap: KIND_NAMES.gap, notplan: "자금계획에 없는 지급 요청", unplanned: "계획에 없던 실제 입출금", nodept: "부서 없는 손익 전표", noproj: "프로젝트 코드 없는 전표",
     apnoplan: "자금계획 없는 미지급 거래처", slow: "입금이 늦은 거래처", nointra: "인트라넷에 없는 장부 프로젝트", old: "예전 인트라넷 대조", unread: "못 읽은 지급 요청 상세", chk: "점검" };
   return `${NAMES[head!] ?? head} ${tail}`.trim();
 }
