@@ -319,14 +319,19 @@ export function readWorklog(v: unknown): Worklog | null {
 export const putIn = <T extends { id: string; updatedAt: string; putAt?: string }>(rows: readonly T[], x: T): T[] =>
   rows.some((y) => y.id === x.id) ? rows.map((y) => (y.id === x.id ? x : y)) : [...rows, { ...x, putAt: x.updatedAt }];
 export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: putIn(wl.entries, e) });
-export interface Mergeable { updatedAt: string; putAt?: string; log?: Todo["log"]; parts?: Todo["parts"] }
-/** 같은 번호의 두 줄 가운데 남길 것: 넣기만 한 줄보다 손댄 줄, 손댄 줄끼리는 나중에 고친 줄, 넣기만 한 줄끼리는 먼저 넣은 줄.
- *  고친 시각까지 같으면 확인할 줄에 답한 쪽(넣음 > 뺌 > 아직). 답하기는 고친 시각을 바꾸지 않으므로(board.ts) 늦은 답이 그 사이 고친 할 일을 덮지 않는다. */
-export function newer<T extends Mergeable>(a: T, b: T): T {
-  const raw = (x: T) => x.putAt === x.updatedAt, said = (x: T) => (x.log === "made" ? 2 : x.log === "off" ? 1 : 0);
+/** 같은 번호의 두 줄 가운데 남길 것: 넣기만 한 줄보다 손댄 줄, 손댄 줄끼리는 나중에 고친 줄, 넣기만 한 줄끼리는 먼저 넣은 줄(같으면 b). */
+export function newer<T extends { updatedAt: string; putAt?: string }>(a: T, b: T): T {
+  const raw = (x: T) => x.putAt === x.updatedAt;
   if (raw(a) !== raw(b)) return raw(a) ? b : a;
-  if (a.updatedAt !== b.updatedAt) return b.updatedAt > a.updatedAt !== raw(a) ? b : a;
-  return (said(b) - said(a) || (b.parts?.length ?? 0) - (a.parts?.length ?? 0)) >= 0 ? b : a;
+  return a.updatedAt === b.updatedAt || b.updatedAt > a.updatedAt !== raw(a) ? b : a;
+}
+/** 할 일 합치기: 줄은 newer 대로. 일지에 넣을지 답한 것(같은 때 끝낸 것끼리, 넣음 > 뺌 > 아직)과 이어진 일지(parts)는 양쪽 것을 모두 남긴다.
+ *  답하기는 고친 시각을 바꾸지 않는다(board.ts): 늦은 답이 그 사이 고치거나 다시 연 할 일을 덮지 않고, 고친 할 일이 답을 지우지도 않는다. */
+export function mergeTodo(a: Todo, b: Todo): Todo {
+  const w = newer(a, b), o = w === a ? b : a, said = (x: Todo) => (x.log === "made" ? 2 : x.log === "off" ? 1 : 0), have = new Set((w.parts ?? []).map((p) => p.entryId));
+  const more = (o.parts ?? []).filter((p) => !have.has(p.entryId)), ans = w.log && w.doneAt && w.doneAt === o.doneAt && said(o) > said(w);
+  return !ans && !more.length ? w : { ...w, ...(ans ? { log: o.log, ...(o.entryId ? { entryId: o.entryId } : {}) } : {}),
+    ...(more.length ? { parts: [...(w.parts ?? []), ...more].sort((x, y) => (`${x.date}|${x.entryId}` < `${y.date}|${y.entryId}` ? -1 : 1)) } : {}) };
 }
 
 const LINK_HOSTS = ["mail.google.com", "drive.google.com", "docs.google.com"];

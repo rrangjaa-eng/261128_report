@@ -107,7 +107,7 @@ export function linesToLog(wl: Worklog): LogLine[] {
   });
   return [...done, ...moved].sort((a, b) => (a.at < b.at ? -1 : 1));
 }
-/** 줄에 답한 표시. 할 일의 고친 시각은 그대로 둔다: 늦은 답이 다른 창에서 그 사이 고치거나 다시 연 할 일을 덮지 않게(model.ts newer). */
+/** 줄에 답한 표시. 할 일의 고친 시각은 그대로 둔다: 늦은 답이 다른 창에서 그 사이 고치거나 다시 연 할 일을 덮지 않게(model.ts mergeTodo). */
 const answer = (wl: Worklog, l: LogLine, v: "made" | "off"): Worklog => ({ ...wl,
   todos: l.todoId ? wl.todos.map((t) => (t.id === l.todoId ? { ...t, log: v } : t)) : wl.todos,
   ...(l.markId && wl.stages?.[l.markId] ? { stages: { ...wl.stages, [l.markId]: { ...wl.stages[l.markId]!, log: v } } } : {}) });

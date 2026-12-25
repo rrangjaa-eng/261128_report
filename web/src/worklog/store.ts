@@ -2,16 +2,16 @@
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
 import { changeStored, type Backend } from "../localstore";
-import { emptyWorklog, newer, readWorklog as readRaw, type Mergeable, type Report, type Worklog } from "./model";
+import { emptyWorklog, mergeTodo, newer, readWorklog as readRaw, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { FILE_IDS, fixImportedTimes, type FileIds, type PendingLog } from "./importFile";
 import { keepEarlier } from "./payreview";
 /** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). 2026 일괄 입력분 작성 시각도 바로잡는다(2026-12-11). */
 const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
 
-function byId<T extends Mergeable & { id: string }>(a: T[], b: T[]): T[] {
+function byId<T extends { id: string; updatedAt: string; putAt?: string }>(a: T[], b: T[], one: (x: T, y: T) => T = newer): T[] {
   const m = new Map(a.map((x) => [x.id, x]));
-  for (const x of b) { const y = m.get(x.id); m.set(x.id, y ? newer(y, x) : x); }
+  for (const x of b) { const y = m.get(x.id); m.set(x.id, y ? one(y, x) : x); }
   return [...m.values()];
 }
 /** 보고서는 마지막으로 만든·고친·눈여겨볼 일을 고른·확정한 때로 비교. */
@@ -60,7 +60,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const paper = later(theirs.paper, mine.paper);
   const payApproved = firstSeen(theirs.payApproved, mine.payApproved);
   return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
-    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
+    todos: byId(theirs.todos, mine.todos, mergeTodo), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
 
 /** 최신본의 기존 번호는 가져온 줄보다 우선한다. 일반 편집은 기존 수정 시각 비교를 따른다. */
