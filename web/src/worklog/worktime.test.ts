@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayTimes, hoursText, setMinutes, timeTable } from "./worktime";
+import { hoursText } from "./aggregate";
+import { dayTimes, setMinutes, timeTable } from "./worktime";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
 import type { Ledger } from "./ledger";
 

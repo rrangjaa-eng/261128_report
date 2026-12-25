@@ -55,7 +55,7 @@ describe("검토 오류 고침(테스트 자료)", () => {
     const rt: Routine = { id: "rm", title: "월말 마감", area: "회계·증빙", every: "month", day: 31, createdAt: t, updatedAt: t };
     const wl: Worklog = { ...emptyWorklog(), routines: [rt], todos: [{ id: "x", title: "월말 마감", due: "2099-03-31", area: "회계·증빙", kind: "정기", fromRoutine: "rm|2099-03-31", createdAt: t, updatedAt: t }] };
     const h = buildHtml(newReport(wl, "month", "2099-03-05", "r6", t), wl, "2099-04-10", true);
-    expect(h).toMatch(/월말 마감 0\/1/);
+    expect(h).toMatch(/<td class="c"[^>]*>0\/1회/);
     expect(keptRows(wl, "2099-03-01", "2099-03-31", "2099-03-31")[0]!.kept).toBeNull();   // 그날 당일은 아직 기한 전
   });
   it("7. 월간 대표 결정 줄을 빼면 표에서도 빠진다", () => {

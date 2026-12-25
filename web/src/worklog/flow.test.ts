@@ -19,11 +19,11 @@ describe("하루 흐름(테스트 자료)", () => {
     expect(f.later).toEqual(["중복 지급 확인"]);
     expect([f.vouchers, f.done, f.first, f.last]).toEqual([3, 1, "09:05", "15:00"]);
   });
-  it("결재 양식 문서로 인쇄", () => {
+  it("업무 보고와 같은 문서 머리로 인쇄", () => {
     const h = flowHtml(wl, lg, "2099-03-05", "2099-03-07");
     expect(h).toContain("일일 업무 흐름");
     expect(h).toContain("대상 일자");
-    expect(h).toContain("2099. 3. 5. (목)");
+    expect(h).toContain("2099. 3. 5.(목)");
     expect(h).toContain("통화·회의·확인만 한 일은 들어가지 않습니다");
   });
 });

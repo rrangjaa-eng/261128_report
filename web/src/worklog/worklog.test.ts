@@ -119,7 +119,7 @@ describe("6. 수치 없는 의사결정 지원", () => {
     expect(wk.achievements.length).toBe(1);
     const before = aggregate(w, "week", "2026-12-01", "2026-12-02");
     expect(before.open.map((u) => u.key)).toEqual(["c:c3"]);
-    expect(draftItems(w, "week", "2026-12-01", "2026-12-02").some((x) => x.key === "q:c:c3" && x.text.includes("결재 요청: 변경안 승인 여부"))).toBe(true);
+    expect(draftItems(w, "week", "2026-12-01", "2026-12-02").some((x) => /결재 요청/.test(x.text))).toBe(false);
   });
 });
 

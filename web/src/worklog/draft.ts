@@ -3,7 +3,7 @@
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Area, Entry, Evidence, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
 import { AREAS, ROLE_NAME, TRIGGER_NAME, impactName, STATE_LABEL, entryOrder, forReport, nextsOf } from "./model";
-import { aggregate, resultOrder, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, shownIn, stateAt, units, type Period, type Unit } from "./aggregate";
+import { aggregate, resultOrder, compareQty, confirmedText, latestNext, md, periodOf, prevPeriod, shownIn, stateAt, units, type Period, type Unit } from "./aggregate";
 import { guessRole, guessTrigger } from "./duty";
 import { doneBy, threadIndex } from "./thread";
 import { cnt, withUnit, wonT } from "../calc/money";
@@ -164,7 +164,7 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
     ...seg("범위", uniq(s.scope)),
     ...seg("문제", uniq(s.problem)),
     ...seg("예정돼 있던 사실", s.problem.length || money.length ? s.facts : []),
-    ...seg("계기", uniq([...w.before, ...es].map((e) => { const x = guessTrigger(e, wl).trigger, on = e.detail?.askedOn; return x && `${TRIGGER_NAME[x]}${x === "대표 지시" && on ? `(${md(on)})` : ""}`; })), ", "),
+    ...seg("계기", uniq([...w.before, ...es].map((e) => { const x = guessTrigger(e, wl).trigger, on = e.detail?.askedOn; return x && `${TRIGGER_NAME[x] ?? x}${x === "대표 지시" && on ? `(${md(on)})` : ""}`; })), ", "),
     ...seg("대표 지시", uniq(es.map((e) => e.detail?.askedOn && guessTrigger(e, wl).trigger !== "대표 지시" && md(e.detail.askedOn))), ", "),
     ...(w.before.length ? [`이전: ${md(w.before[0]!.date)} ${clip(w.before[0]!.text, 40)}${w.before.length > 1 ? ` 외 ${cnt(w.before.length - 1)}건` : ""}`] : []),
     ...how,
@@ -194,10 +194,11 @@ const lateItem = (wl: Worklog, u: Unit, sec: string, end: string) => {
   const upTo = u.entries.filter((e) => e.date <= end), es = upTo.length ? upTo : u.entries;   // 일한 날이 기간 뒤뿐이면 그대로
   return it(`l:${u.key}`, sec, `${workLine(wl, { key: u.key, title: u.title.trim(), area: u.area, entries: es, before: [], case: !!u.case, rootId: es[0]!.id, open: [], same: false }, "", end)} — 결과 확인일: ${md(u.confirmedOn!)}`, refsOf(u, end), resOf(es, end));
 };
+/** 업무 보고에는 대표가 정할 것을 싣지 않으므로(사용자 2026-12-25) 결정 대기도 진행 중으로 적는다. */
+export const reportState = (x: string) => (x === STATE_LABEL["결정 대기"] ? STATE_LABEL["진행 중"]! : x);
 function openLine(u: Unit, end: string): string {
-  const st = stateAt(u, end), nx = latestNext(u, end), need = pendingDecision(u, end);
-  const parts = [`[${STATE_LABEL[st] ?? st}] ${u.title.trim()}`];
-  if (need) parts.push(`결재 요청: ${need}`);
+  const st = stateAt(u, end), nx = latestNext(u, end);
+  const parts = [`[${reportState(STATE_LABEL[st] ?? st)}] ${u.title.trim()}`];
   if (nx) parts.push(`다음 조치: ${nx.what.trim()}${nx.who.trim() ? ` · ${nx.who.trim()}` : ""}${nx.due ? ` · ${md(nx.due)}까지` : ""}`);
   return parts.join(" — ");
 }
@@ -229,16 +230,11 @@ export function yearWorks(wl: Worklog, start: string, end: string, picks: string
 export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: string, picks?: string[]): Item[] {
   const p = aggregate(wl, kind, start, end);
   const out: Item[] = [], shown = shownIn(wl, kind, start).entries;
-  if (kind === "week") {
+  if (kind === "day" || kind === "week") {
     // 한 가지 일은 한 줄(사용자 2026-12-01), 모든 업무를 육하원칙으로(사용자 2026-12-25).
     for (const w of works(wl, start, end, { shown })) out.push(workItem(wl, w, "1", start, end));
     for (const u of p.late) out.push(lateItem(wl, u, "1l", end));
     for (const u of p.open) out.push(it(`o:${u.key}`, "3", openLine(u, end), refsOf(u, end)));
-    for (const u of p.open) {
-      const need = pendingDecision(u, end), nx = latestNext(u, end);
-      const other = nx && nx.who.trim() && !/^(나|본인|내가)$/.test(nx.who.trim());
-      if (need || other) out.push(it(`q:${u.key}`, "4", `${u.title.trim()} — ${need ? `결재 요청: ${need}` : `협조 필요: ${nx!.who.trim()} ${nx!.what.trim()}`}${nx?.due ? ` · ${md(nx.due)}까지` : ""}`, refsOf(u, end)));
-    }
   } else if (kind === "month") {
     for (const a of AREAS) {
       const es = p.entries.filter((e) => e.area === a);

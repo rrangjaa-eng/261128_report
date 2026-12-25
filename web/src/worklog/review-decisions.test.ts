@@ -118,10 +118,10 @@ describe("분야 목록 바꿈(2026-11-30)", () => {
 });
 
 describe("업무 범위(분야를 나눠도 처리량은 전체로)", () => {
-  it("보고 요약에 맡은 역할 수와 전체 건수", () => {
+  it("첫 장 계에 전체 건수", () => {
     const w: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", date: "2099-01-05" }), E({ id: "b", date: "2099-01-06", area: "세무·신고" })] };
     const h = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
-    expect(h).toMatch(/처리한 업무<\/td><td class="a" data-l="내용">역할 \d가지<\/td><td class="n key" data-l="건수·금액">2건/);
+    expect(h).toMatch(/>계<\/td>[\s\S]*?>2건</);
   });
 });
 

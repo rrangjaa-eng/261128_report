@@ -218,7 +218,39 @@
 .wl-kcard > strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .wl-kcard > .wl-acts { margin: 6px 0 0; justify-content: flex-start; }
 .wl-kcard select { min-height: 32px; }
-/* 대표용 첫 장의 눈여겨볼 일 고르기 */
+/* 업무 보고 문서 머리와 첫 장(sheet.ts, 사용자 승인 시안 2026-12-25): 결재란이 없어 제목이 가운데 */
+.wl-doc > .kdoc-head.wl-head { display: block; position: relative; }
+.wl-doc .wl-head > .wl-draft { position: absolute; left: 0; top: 0; }
+.wl-doc .wl-sheet .item { margin: 0; padding: 0; border: 0; }
+.wl-doc .wl-sheet .item > h2 { margin: 20px 0 6px; padding: 0; border: 0; }
+.wl-sheet .grid { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.wl-doc .wl-sheet .grid th, .wl-doc .wl-sheet .grid td { padding: 4px 9px; }
+.wl-doc .wl-sheet .grid thead th { color: var(--ink); border-bottom-color: var(--ink); }
+.wl-doc .wl-sheet .grid tr > * + * { border-left: 1px solid var(--line); }
+.wl-doc .wl-sheet .grid tbody tr:not(.duty) > td:first-child:not(.q) { border-left: 1px solid var(--line); }
+.wl-doc .wl-sheet .grid tfoot td { background: var(--head); }
+.wl-sheet .grid .q { font-weight: 600; text-align: left; vertical-align: top; }
+.wl-sheet .grid .c { text-align: center; white-space: nowrap; }
+.wl-doc .wl-sheet .grid tbody tr:has(+ tr.duty) > td, .wl-doc .wl-sheet .grid tbody tr.duty > td.q { border-bottom-color: var(--rule); }
+.wl-doc .wl-sheet .grid:not(:has(tfoot)) tbody tr:last-child > td, .wl-doc .wl-sheet .grid:not(:has(tfoot)) tbody tr.duty:not(:has(~ tr.duty)) > td.q { border-bottom-color: var(--ink); }
+.wl-sheet .grid tfoot td { font-weight: 700; border-top: 1px solid var(--ink); }
+.wl-sheet .plain { margin: 4px 0 0; }
+@media (min-width: 600px), print {
+  .wl-sheet .grid { table-layout: fixed; width: 100%; }
+  .wl-sheet .grid thead th.q { width: 13%; }
+  .wl-sheet .item:nth-child(1) thead th.n { width: 9%; }
+  .wl-sheet .item:nth-child(1) thead th.c { width: 17%; }
+  .wl-sheet .item:nth-child(n + 2) thead th:nth-child(2) { width: 25%; }
+  .wl-sheet .item:nth-child(n + 2) thead th.c { width: 15%; }
+  .wl-sheet.is-day .item:nth-child(2) thead th.n { width: 13%; }
+}
+.wl-doc .wl-enc { margin: 22px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; }
+.wl-doc .wl-enc b { margin-right: 6px; }
+/* 작성·수신 정보 창 */
+.wl-who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; border: 0; }
+.wl-who legend { font-weight: 600; padding: 0; }
+.wl-who input { width: 100%; box-sizing: border-box; }
+/* 처리 내역에 따로 실을 업무 고르기 */
 .wl-dprow { display: grid; grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .wl-dprow select { width: 100%; min-width: 0; min-height: 36px; font: inherit; }
 .wl-dpick > summary { cursor: pointer; font-weight: 600; font-size: 14px; }

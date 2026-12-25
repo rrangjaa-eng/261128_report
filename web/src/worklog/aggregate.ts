@@ -11,8 +11,9 @@ export const addDays = isoAddDays;
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 export const weekday = (s: string) => WD[weekdayOf(s)]!;
 
-/** 그 날짜가 든 기간(주 = 월~일). */
+/** 그 날짜가 든 기간(하루, 주 = 월~일). */
 export function periodOf(kind: ReportKind, date: string): { start: string; end: string } {
+  if (kind === "day") return { start: date, end: date };
   if (kind === "week") { const start = toIso(mondayOf(date)); return { start, end: addDays(start, 6) }; }
   if (kind === "month") return { start: date.slice(0, 8) + "01", end: isoMonthEnd(date.slice(0, 7)) };
   return { start: date.slice(0, 4) + "-01-01", end: date.slice(0, 4) + "-12-31" };
@@ -21,7 +22,13 @@ export function periodOf(kind: ReportKind, date: string): { start: string; end: 
 export const prevPeriod = (kind: ReportKind, start: string) => periodOf(kind, addDays(start, -1));
 export { dot };
 export const md = (d: string) => `${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+/** 걸린 시간 글: 「1시간 17분」. */
+export function hoursText(min: number): string {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${cnt(h)}시간${m ? ` ${m}분` : ""}` : `${m}분`;
+}
 export function periodLabel(kind: ReportKind, start: string, end: string): string {
+  if (kind === "day") return `${dot(start)}(${weekday(start)})`;
   if (kind === "week") return `${dot(start)}(${weekday(start)}) ~ ${md(end)}(${weekday(end)})`;
   if (kind === "month") return `${start.slice(0, 4)}년 ${+start.slice(5, 7)}월`;
   return `${start.slice(0, 4)}년`;
