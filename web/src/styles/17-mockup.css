@@ -1,14 +1,5 @@
 /* 시안 대조 수정(2026-12-02, 사용자 승인 시안 2026-12-01): 숫자 → 오른쪽 근거 서랍, 화면마다 숫자 4개, 줄 누르면 서랍. */
 
-/* 위쪽 숫자 카드는 자금 현황(주별 예상·입금 예정)에만(사용자 2026-12-02). 다른 메뉴의 위쪽 카드는 두지 않는다. */
-/* 칸 수(4칸, 현금 보유 개월 수가 있으면 5칸)만큼 같은 너비로 한 줄에. */
-.own-figs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); display: none; }
-[data-own="cash"] .own-figs, [data-own="in"] .own-figs { display: grid; }
-.own-figs .fig { border-left: 1px solid var(--line); }
-.own-figs .fig:first-child { border-left: 0; }
-/* 다섯 칸은 좁은 PC·태블릿 너비에서 금액이 넘치므로 세 칸씩 두 줄로. */
-@media (min-width: 861px) and (max-width: 1240px) { .own-figs:has(.fig:nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; } }
-@media (max-width: 860px) { .own-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; } }
 section.closing > dl.figs, section.cost > dl.figs { display: none; }
 
 /* 숫자 카드 = 단추(누르면 서랍). 모양은 예전 링크 카드와 같게. */
@@ -92,7 +83,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 /* 시안 대조 2차(독립 검토 결과) */
 .today-t b { font-size: 15px; font-weight: 700; }
 .today-t small { font-size: 13px; margin-top: 3px; }
-#r-o-cash table td { padding-top: 9px; padding-bottom: 9px; font-size: 14.5px; }
 .rl-st { font-weight: 400; }
 #r-o-proj td.c-code { font-weight: 400; }
 [data-ft="proj"] .ft-n, [data-ft="proj"] .ft-count, [data-ft="projp"] .ft-n, [data-ft="projp"] .ft-count { display: none; }
@@ -101,7 +91,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 [data-ft="proj"] .ft-find, [data-ft="projp"] .ft-find { order: -1; flex: 0 0 200px; }
 [data-ft="proj"] .ft-hint, [data-ft="projp"] .ft-hint { margin-left: auto; }
 .wl-left .ed-field > span, .wl-left .ed-field > .lab { font-size: 12.5px; font-weight: 400; color: var(--muted); }
-#r-o-cash td.c-big, #r-o-cash th:last-child { width: 22%; }
 .wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
 .wl-res[open] > summary::before { content: "▾"; }
 .wl-res .wl-more { margin-top: 10px; }

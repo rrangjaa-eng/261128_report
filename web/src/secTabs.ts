@@ -64,7 +64,7 @@ export function stabReveal(el: Element): void {
 
 /** 긴 표를 쪽으로 나눈다(서랍의 근거 전표 등). 쪽 크기: PC 는 화면 높이에 맞춤(처음 값 15줄), 휴대폰 6줄.
  *  key: 표를 다시 그려도(innerHTML) 보던 쪽을 기억한다. */
-/** fixed: 화면 높이에 맞추지 않고 정한 줄 수로(펼친 「자세히」처럼 원래 내려 보는 칸 안의 표, 2026-12-02 점검 5). */
+/** fixed: 화면 높이에 맞추지 않고 정한 줄 수로(자금 표의 펼친 줄 안 표처럼, 2026-12-02 점검 5). */
 export type PageOpt = { key?: string; fixed?: boolean };
 export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageOpt = {}): void {
   const tb = table?.tBodies[0];

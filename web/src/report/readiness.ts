@@ -12,6 +12,7 @@ import { gapToJudge } from "../today";
 import { invoiceHeld, profitOf, sum } from "./derive";
 import { payoutsOf, projection, type ViewState } from "./docs";
 import { dayLong, esc, md, month } from "./format";
+import type { PlanChange } from "./changes";
 import type { Advice, ReportModel, Won } from "./model";
 
 export interface CheckRow { id: string; label: string; note: string; now: Won | null; was: Won | null; /** 지난 값이 금액이 아닐 때(「7곳」) */ wasText?: string; need: string[]; why: string[]; href: string; /** 확인할 것이 없는 행: 그 숫자의 근거 묶음(경영관리 보고, mgmtDocs) */ basis?: string;
@@ -30,6 +31,8 @@ const own = (ref: string) => `#own/${ref}`;
 /** 행을 누르면 갈 곳: 처리할 일이 있으면 그 화면, 없으면 그 보고서 숫자의 근거 묶음(같은 모델이라 달·기준일이 어긋나지 않는다). */
 const to = (kind: "week" | "month", basis: string, act?: string | null) => (act ? { href: own(act) } : { href: `#mgmt/${kind}`, basis });
 const heldOf = (c: ReportCheck): Hold[] => [...new Set(c.rows.flatMap((r) => r.held ?? []))];
+/** 노란 줄에 굵게 적는 말: 확인할 것, 자료 때문에 미룬 판단. 비면 확인할 것이 없는 줄. */
+export const sayOf = (r: Pick<CheckRow, "need" | "held">): string => [...r.need, ...(r.held ? [`판단 보류(${r.held.map((x) => x.name).join("·")} 다시 모으기)`] : [])].join(" ");
 /** 확인할 것 수 = 메뉴 배지: 확인할 것이 있는 줄 + 다시 모을 자료(한 자료 때문에 여러 줄이 보류돼도 할 일은 하나). */
 export const needCount = (c: ReportCheck): number => c.rows.filter((r) => r.need.length).length + heldOf(c).length;
 
@@ -54,8 +57,14 @@ function advised(m: ReportModel, mine: (ref: string) => boolean): { need: string
   const xs = m.advice.filter((a) => a.level !== "참고" && mine(a.ref));
   return { need: xs.length > 1 && xs.every((x) => x.ref === xs[0]!.ref || /^ar/.test(x.ref)) ? [xs[0]!.text, `그 밖에 ${cnt(xs.length - 1)}건 더 있습니다.`] : xs.map((x) => x.text), ref: xs[0]?.ref ?? null };
 }
+/** 지난 보고 뒤 바뀐 자금계획 한 건을 문장으로. 현황 확인표와 자금 화면이 함께 쓴다. */
+export function changeText(x: PlanChange): string {
+  const d = x.after - x.before;
+  if (x.early) return `${x.label} ${eokT(x.early)}은 일찍 ${x.kind === "들어옴" ? "들어왔습니다" : "나갔습니다"}.`;
+  return `${x.label} ${eokT(Math.abs(d))}이 ${!x.before ? "새로 잡혔습니다" : !x.after ? "빠졌습니다" : d > 0 ? "늘었습니다" : "줄었습니다"}.`;
+}
 /** 달라진 까닭을 모를 때만 차이 금액을 적는다. */
-const moved = (now: Won | null, was: Won | null | undefined, than: string): string[] =>
+export const moved = (now: Won | null, was: Won | null | undefined, than: string): string[] =>
   now == null || was == null ? [] : now === was ? [`${than}${than === "지난달" ? "과" : "와"} 같습니다.`] : [`${than}보다 ${wonT(Math.abs(now - was))} ${now > was ? "늘었습니다" : "줄었습니다"}.`];
 const checksOf = (m: ReportModel) => ({ failed: m.checks.filter((c) => c.status === "fail").length, unknown: m.checks.filter((c) => c.status === "unknown" && !c.held).length });
 
@@ -81,11 +90,7 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   const got = sum(moves.filter((x) => x.kind === "들어옴")), paid = sum(moves.filter((x) => x.kind === "나감"));
   const cashWhy = since && (got || paid) ? [`${md(since)} 뒤 ${eokT(got)}이 들어오고 ${eokT(paid)}이 나갔습니다.`] : [];
 
-  const planWhy = (kind: "들어옴" | "나감") => (m.planChanges ?? []).filter((x) => x.kind === kind).slice(0, 2).map((x) => {
-    const d = x.after - x.before;
-    if (x.early) return `${x.label} ${eokT(x.early)}은 일찍 ${kind === "들어옴" ? "들어왔습니다" : "나갔습니다"}.`;
-    return `${x.label} ${eokT(Math.abs(d))}이 ${!x.before ? "새로 잡혔습니다" : !x.after ? "빠졌습니다" : d > 0 ? "늘었습니다" : "줄었습니다"}.`;
-  });
+  const planWhy = (kind: PlanChange["kind"]) => (m.planChanges ?? []).filter((x) => x.kind === kind).slice(0, 2).map(changeText);
   const in4 = sumOf(pj.weeks, "in"), out4 = sumOf(pj.weeks, "out");
   const plan = advised(m, (r) => r === "ap" || r === "req"), ar = advised(m, (r) => /^ar(-|$)/.test(r)), later = advised(m, (r) => r.startsWith("flow-"));
   // 잔액 부족은 고른 요청·고친 금액까지 든 지금 숫자(pj)로 판단한다. 처음 모델의 조언(m.advice)은 고르기 전 숫자다.
@@ -162,7 +167,6 @@ export function srcText(core: { label: string; at?: string | null }[], fmt: (iso
 export function renderCheck(c: ReportCheck, x: CheckExtra): string {
   const foot = `<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
   if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.</p></div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>${foot}</div>`;
-  const say = (r: CheckRow) => [...r.need, ...(r.held ? [`판단 보류(${r.held.map((x) => x.name).join("·")} 다시 모으기)`] : [])].join(" ");
-  const rows = c.rows.map((r) => `<tr${say(r) ? ` class="nd"` : ""} data-ck="${r.id}"><td><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td class="n"><b>${amt(r.now, "모름")}</b></td><td class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td><td>${say(r) ? `<b>${esc(say(r))}</b>` : ""}${say(r) && r.why.length ? " " : ""}${esc(r.why.join(" "))}</td></tr>`).join("");
+  const rows = c.rows.map((r) => `<tr${sayOf(r) ? ` class="nd"` : ""} data-ck="${r.id}"><td><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td class="n"><b>${amt(r.now, "모름")}</b></td><td class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td><td>${sayOf(r) ? `<b>${esc(sayOf(r))}</b>` : ""}${sayOf(r) && r.why.length ? " " : ""}${esc(r.why.join(" "))}</td></tr>`).join("");
   return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${esc(lead(c, x))}</p></div><a class="btn pri" href="#report/${c.kind}">보고서 열기</a></header><table class="rck"><thead><tr><th>보고서 항목</th><th class="n">이번 숫자</th><th class="n">${esc(c.prev)}</th><th>확인할 것과 달라진 까닭</th></tr></thead><tbody>${rows}</tbody></table>${foot}</div>`;
 }
