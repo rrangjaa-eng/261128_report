@@ -32,6 +32,8 @@ import { corpTax, rule, RULE_KEYS, ruleStateText } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
 import { loanBooks } from "../calc/loans";
+import { planItems } from "../calc/parts";
+import { tradeLinksFor } from "../calc/tradelinks";
 import { bookOpeningByTrade } from "../calc/openingtrade";
 import { headcountOf, staffPayOf } from "./headcount";
 import { receivables } from "../calc/receivables";
@@ -251,8 +253,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [];
   // 1월처럼 끝난 달이 없어도(closedOnly false) 기준일까지 장부로 남은 달을 예상한다(사용자 카드 2026-12-17: 며칠 치를 12달로 늘리지 않음).
   if (projects.length) {
-    // 점검에서 직접 이은 거래처도 쓴다(대표 보고와 같은 맞추기, 사용자 카드 2026-12-16).
-    res = projectResults(lines, projects, inp.paymentRows ?? [], st.to, prev.lines, ext.fixes?.trades ?? {});
+    // 거래처 연결은 대표 보고와 같은 한 곳에서(본인이 이은 것 + 저절로 이은 것, calc/tradelinks.ts, 사용자 카드 2026-12-16·25).
+    const pays = inp.paymentRows ?? [], { links } = tradeLinksFor({ payments: pays, projects, lines, prevLines: prev.lines, plan: planItems(c).items, links: ext.fixes?.trades ?? {}, year: st.year });
+    res = projectResults(lines, projects, pays, st.to, prev.lines, links);
     applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);
     budgetRows = budgetOutlook(res, projects, st.to).projects;
   }

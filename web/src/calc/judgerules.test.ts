@@ -4,7 +4,7 @@ import { heldVerdict, JUDGE_STATES, judgeAll, seenDone, ask, watch } from "./jud
 import { judgeInvoice, type InvoiceFacts } from "./unbilled";
 import { judgeRequest, type RequestFacts } from "./requestjudge";
 import { payablesNotInPlan } from "./unplannedpay";
-import { judgeGaps, type ProfitGap } from "./profitgap";
+import { gapSig, judgeGaps, REOPENED, type GapFacts, type ProfitGap } from "./profitgap";
 import type { PlanItem } from "./cashflow";
 
 describe("공통", () => {
@@ -89,5 +89,34 @@ describe("프로젝트 차이", () => {
     const j = judgeGaps([..."abcdefgh"].map((code) => ({ code, name: code })), gap, { kept: [row("a", 5), row("f", 0)], excluded: [row("g", 3)] } as never);
     expect(j.map((x) => [x.code, x.v.state])).toEqual([["a", "물어볼 것"], ["b", "지켜보는 중"], ["c", "지켜보는 중"], ["d", "판단 못 함"], ["e", "판단 못 함"], ["f", "끝남"], ["g", "끝남"], ["h", "끝남"]]);
     for (const x of j) { expect(JUDGE_STATES).toContain(x.v.state); expect(x.v.why).toBeTruthy(); }
+  });
+  // 사용자 카드 2026-12-25 「스스로 끝내기」 (가): 관리팀 승인 끝 + 전표 단서 없음 → 끝냄, 금액이 바뀌면 다시 엶.
+  const r = { code: "a", name: "a", diff: 5, quote: 100, budget: 40, revenue: 100, cost: 35, parts: [{ key: "cost_less", amount: 5 }] };
+  const one = (facts: Partial<GapFacts> | null, seen: Record<string, { at: string; sig?: string; by?: "auto" }> = {}, row: object = r) => {
+    const v = judgeGaps([{ code: "a", name: "a" }], { uncompared: [] }, { kept: [row], excluded: [] } as never,
+      { facts: new Map(facts ? [["a", { approved: true, clue: false, unread: false, ...facts }]] : []), seen })[0]!.v;
+    return [v.rule, v.state];
+  };
+  const sig = gapSig(r);
+  it("승인 끝·전표 단서 없음이면 스스로 끝내고, 하나라도 모자라면 묻는다", () => {
+    expect(one({})).toEqual(["settled", "끝남"]);
+    expect(one({ approved: false })).toEqual(["differs", "물어볼 것"]);
+    expect(one({ clue: true })).toEqual(["differs", "물어볼 것"]);
+    expect(one({ unread: true })).toEqual(["differs", "물어볼 것"]);
+    expect(one(null)).toEqual(["differs", "물어볼 것"]);
+    expect(one({}, {}, { ...r, parts: [{ key: "unknown", amount: 5 }] })).toEqual(["differs", "물어볼 것"]);
+  });
+  it("끝낸 뒤 네 금액 중 하나라도 바뀌면 다시 열고, 차이가 같아도 연다", () => {
+    const auto = { "gap:a": { at: "x", sig, by: "auto" as const } };
+    expect(one({}, auto)).toEqual(["settled", "끝남"]);
+    expect(one({}, auto, { ...r, revenue: 110, cost: 45 })).toEqual(["changed", "물어볼 것"]);
+    expect(one({ clue: true }, auto)).toEqual(["differs", "물어볼 것"]);
+    expect(one({ approved: false }, auto)).toEqual(["differs", "물어볼 것"]);
+  });
+  it("본인이 다시 연 것은 저절로 닫지 않고, 확인함을 누르면 그 금액 동안만 끝남", () => {
+    expect(one({}, { "gap:a": { at: "x", sig: REOPENED } })).toEqual(["reopened", "물어볼 것"]);
+    expect(one({}, { "gap:a": { at: "x", sig } })).toEqual(["gap-seen", "끝남"]);
+    expect(one({ clue: true }, { "gap:a": { at: "x", sig } })).toEqual(["gap-seen", "끝남"]);
+    expect(one({}, { "gap:a": { at: "x", sig } }, { ...r, cost: 36 })).toEqual(["changed", "물어볼 것"]);
   });
 });

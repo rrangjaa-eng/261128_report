@@ -7,6 +7,7 @@ import type { InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
 import { isCashRef } from "./report/format";
 import { gapRows } from "./summary";
+import { gapSeenKey } from "./calc/profitgap";
 import { cutPages, PAGE_OFF, pagerText } from "./pager";
 import { cnt, signedWonT, wonT } from "./calc/money";
 
@@ -50,8 +51,9 @@ const invoiceOnly = (r: { parts: { key: string; amount: number }[] }) => {
 export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
   const skip = new Set((gap?.rows ?? []).filter((r) => invoiced.has(r.code) && invoiceOnly(r)).map((r) => r.id));
   return gapRows(gap).filter((r) => !skip.has(r.id)).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
-    sub: `차이 ${signedWonT(r.diff)}${r.why ? ` · ${r.why}` : ""}${r.billed ? ` · ${r.billed.text}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
-    acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true }] }));
+    sub: `${r.v && r.v.rule !== "differs" ? `${r.v.why} · ` : ""}차이 ${signedWonT(r.diff)}${r.why ? ` · ${r.why}` : ""}${r.billed ? ` · ${r.billed.text}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
+    acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true },
+      ...(r.sig && (r.v?.rule === "changed" || r.v?.rule === "reopened") ? [{ label: "확인함", own: { act: "seen" as const, key: gapSeenKey(r.code), sig: r.sig } }] : [])] }));
 }
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
 

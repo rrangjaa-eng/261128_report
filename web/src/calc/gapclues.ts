@@ -49,6 +49,14 @@ export const CLUE_RULES: { key: ClueRule; side: "매출" | "원가" | "기간"; 
   { key: "future_date", side: "기간", name: "오늘 뒤 날짜 전표", how: "이 코드의 매출·원가 줄 중 날짜가 오늘 뒤(아직 셈에 안 들어감)" },
 ];
 
+/** 잘못 입력됐거나 아직 덜 들어온 것으로 보이는 단서인가. 하나라도 있으면 시스템이 그 프로젝트의 차이를 스스로 끝내지 않는다(calc/profitgap.ts judgeDiff).
+ *  원인 종류를 더하면 여기서 꼭 정해야 한다(빠지면 형 검사가 막는다). 매출·원가가 견적·실행가와 다른 것 자체는 단서가 아니다. */
+export const CLUE_SUSPECT: Record<ClueRule, boolean> = {
+  rev_none: false, rev_vat: false, rev_partial: false, rev_over: false, rev_cancel: false, cost_unreq: false, cost_sga: false, card_vat: false, req_not_yet: false,
+  rev_other_quote: true, rev_nocode: true, rev_othercode: true, rev_dup: true, cost_other_req: true, req_elsewhere: true, voucher_nocode: true, req_bundle: true,
+  req_amount_off: true, cost_dup: true, req_pending: true, req_stale: true, req_ambiguous: true, same_amount: true, future_date: true,
+};
+
 export interface ClueRow { code: string; quote: number; budget: number; revenue: number; cost: number; diff: number; parts: { key: string; amount: number }[];
   event: string | null; /** 원가 쪽 원인을 보는 프로젝트(팀장 승인, 사용자 2026-12-04). */ costScope: boolean }
 /** client = 인트라넷 클라이언트의 거래처코드(trades.ts 표가 하나로 정한 것만). 이 코드 매출이 없을 때만 쓴다. */

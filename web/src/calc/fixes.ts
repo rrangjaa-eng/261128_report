@@ -1,6 +1,6 @@
 // 점검에서 본인이 직접 정한 것(사용자 2026-12-01: "점검이 있으면 내가 수정할 수도 있어야").
 // 원자료(위하고·인트라넷)와 장부 값(금액·계정·전표)은 그대로 두고, 자료끼리 잇는 방법과 확인 표시만 따로 저장해 계산에 쓴다.
-// 이름으로 짐작해 잇지 않는다. 여기 든 것은 모두 본인이 화면에서 고른 것이고, 새로 모은 자료에도 매번 그대로 적용된다.
+// 이름으로 짐작해 잇지 않는다. 여기 든 것은 본인이 화면에서 고른 것이고(하나 예외: seen 의 by "auto"), 새로 모은 자료에도 매번 그대로 적용된다.
 //   trades    인트라넷 지급 요청 거래처 이름(적힌 그대로) → 위하고 거래처코드(cd_trade). 인트라넷에 거래처 코드가 없어 열쇠는 이름.
 //   projects  장부 프로젝트 코드 → 인트라넷 프로젝트(pro_num). 그 프로젝트의 행사명 [코드]를 장부 코드로 읽는다.
 //   지급 요청 열쇠는 quo_num(요청 고유번호, payreq.ts): 요청 id = pay:q<quo_num>. 목록 「번호」는 다시 매겨져 쓰지 않는다(2026-12-17).
@@ -11,6 +11,7 @@
 //   amounts   지급 요청(pay:q<quo_num>) → 「이 금액으로 확인함」: 요청서 금액과 장부(원장) 금액이 다를 때 본인이 어느 쪽을 맞다고 보는지(side)와 그때의 두 금액. 금액이 바뀌면 다시 점검에 나온다. 계산은 그대로.
 //   seen      확인함(문제 없음): 중복 의심 전표 묶음(dup:날짜:전표들)·장부에서 못 찾은 승인 끝난 요청(stale:pay:q<quo_num>),
 //             그 밖에 점검 줄마다 「확인함」(사용자 2026-12-02 「점검을 했으면 처리를 바로」). sig = 확인할 때의 금액·날짜 등. 지금 값과 다르면 다시 점검에 나온다.
+//             프로젝트 차이(gap:코드)는 시스템이 스스로 끝낸 것도 그때 금액과 함께 여기 적는다(by "auto"): 뒤에 금액이 바뀐 것을 알아보려고. 본인이 정한 것으로는 세지 않는다.
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
 import { isObj } from "../../../server/worklog.mjs";
@@ -24,7 +25,7 @@ export type CheckFixes = {
   planPairs: Record<string, { key: string; at: string }>;
   vouchers: Record<string, { key: string; at: string }>;
   amounts: Record<string, { side: "ledger" | "request"; request: number; ledger: number; at: string }>;
-  seen: Record<string, { at: string; sig?: string }>;
+  seen: Record<string, { at: string; sig?: string; by?: "auto" }>;
 };
 export type FixKind = keyof CheckFixes;
 export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "seen"];
@@ -62,7 +63,7 @@ export function readFixes(v: unknown): CheckFixes {
   each("planPairs", (k, x) => { if (s(x.key)) out.planPairs[k] = { key: s(x.key), at: s(x.at) }; });
   each("vouchers", (k, x) => { if (s(x.key)) out.vouchers[k] = { key: s(x.key), at: s(x.at) }; });
   each("amounts", (k, x) => { const side = x.side === "ledger" || x.side === "request" ? x.side : null; if (side && Number.isFinite(x.request) && Number.isFinite(x.ledger)) out.amounts[k] = { side, request: Number(x.request), ledger: Number(x.ledger), at: s(x.at) }; });
-  each("seen", (k, x) => { out.seen[k] = { at: s(x.at), ...(s(x.sig) ? { sig: s(x.sig) } : {}) }; });
+  each("seen", (k, x) => { out.seen[k] = { at: s(x.at), ...(s(x.sig) ? { sig: s(x.sig) } : {}), ...(x.by === "auto" ? { by: "auto" as const } : {}) }; });
   for (const [from, to, words] of SEEN_MOVES) {
     const x = out.seen[from];
     if (!x) continue;
@@ -73,7 +74,8 @@ export function readFixes(v: unknown): CheckFixes {
   return out;
 }
 
-export const fixCount = (f: CheckFixes) => FIX_KINDS.reduce((n, k) => n + Object.keys(f[k]).length, 0);
+/** 본인이 직접 정한 것의 수(시스템이 스스로 끝낸 기록은 빼고). */
+export const fixCount = (f: CheckFixes) => FIX_KINDS.reduce((n, k) => n + Object.keys(f[k]).length, 0) - Object.values(f.seen).filter((x) => x.by === "auto").length;
 
 /** 한 건을 넣거나(value) 지운(null) 새 묶음. */
 export function setFix<K extends FixKind>(f: CheckFixes, kind: K, key: string, value: CheckFixes[K][string] | null): CheckFixes {
@@ -109,6 +111,11 @@ export const isSeen = (f: Pick<CheckFixes, "seen">, key: string, sig = "") => {
   const x = f.seen[key];
   return !!x && ((x.sig ?? "") === sig || (x.sig === undefined && NO_SIG_BEFORE.test(key)));
 };
+/** 시스템이 새로 끝낸 것(열쇠 → 그때 금액)을 적는다. 이미 적힌 열쇠는 고치지 않는다(본인이 확인했거나 다시 연 것, 끝낸 뒤 금액이 바뀐 것을 덮지 않게). */
+export function stampSettled(f: CheckFixes, settled: Record<string, string>, at: string): CheckFixes {
+  const add = Object.entries(settled).filter(([k]) => !f.seen[k]);
+  return add.length ? { ...f, seen: { ...f.seen, ...Object.fromEntries(add.map(([k, sig]) => [k, { at, sig, by: "auto" as const }])) } } : f;
+}
 /** 값 없이 저장된 예전 확인함에 지금 값을 적는다(now: 열쇠 → 지금 금액). 이미 값이 있는 것은 그대로. 바꿀 것이 없으면 받은 것을 그대로 돌려준다. */
 export function stampSeen(f: CheckFixes, now: Record<string, string>): CheckFixes {
   const add = Object.entries(now).filter(([k, sig]) => sig && f.seen[k] && f.seen[k]!.sig === undefined);
