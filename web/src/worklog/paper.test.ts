@@ -16,7 +16,7 @@ describe("업무 보고 문서(테스트 자료)", () => {
     expect(h).toContain("초안");
     expect(h).toContain("처리한 업무");
     expect(h.indexOf("처리한 업무")).toBeLessThan(h.indexOf("정기 업무 기한 준수"));
-    expect(h.indexOf("정기 업무 기한 준수")).toBeLessThan(h.indexOf("결재·결정 요청"));
+    expect(h.indexOf("정기 업무 기한 준수")).toBeLessThan(h.indexOf("대표님이 정하실 것"));
     expect(h).not.toMatch(/지킨 것|대표께 필요한 것|받아 온 돈|돈을 지킴/);
     expect(h).toContain("전표 100건");
     expect(h).not.toContain("mail.example");

@@ -2,8 +2,9 @@
 // 역할은 업무 종류(worktype.ts)에서 정해진다: 따로 저장하지 않으므로 종류를 고치면 역할도 함께 바뀐다.
 // 이름표 「무엇을 했나」·「왜 시작했나」는 적어 둔 값 → 전에 고친 같은 표현 → 글의 단어 순서로 읽고, 모르면 비워 둔다(지어내지 않음).
 import { phraseKey } from "./area";
-import type { Detail, Entry, Role, SiteEvent, SiteEventType, Trigger, Worklog } from "./model";
-import { entryOrder, evDismissed, forReport, TRIGGER_NAME } from "./model";
+import { looseEvents } from "./events";
+import type { Detail, Entry, Role, SiteEventType, Trigger, Worklog } from "./model";
+import { entryOrder, forReport, TRIGGER_NAME } from "./model";
 import { guessType, type WorkType } from "./worktype";
 
 export const DUTIES = ["회계·세무", "자금", "인사·급여", "구매·카드", "총무"] as const;
@@ -82,11 +83,6 @@ export type DutyPicks = Partial<Record<Duty, string[]>>;
 export interface DutyNote { entry: Entry; tag: string; text: string }
 export interface DutyRow { duty: Duty; why: string; count: number; entries: Entry[]; notes: DutyNote[] }
 
-/** 일지로 옮기지 않았고 「안 씀」도 아닌 처리 기록(이체·대표 보고 작성 등). 이미 일지가 된 것은 일지로 센다. */
-export function looseEvents(wl: Worklog, start: string, end: string): SiteEvent[] {
-  const used = new Set(wl.entries.filter((e) => !e.deleted).map((e) => e.fromEvent).filter(Boolean));
-  return (wl.events ?? []).filter((ev) => ev.date >= start && ev.date <= end && !used.has(ev.id) && !evDismissed(wl, ev.id));
-}
 const RANK: Record<Trigger, number> = { 스스로: 0, "대표 지시": 1, "다른 부서 요청": 2 };
 const PARTS: [string, (d: Detail) => string | undefined][] = [["까닭", (d) => d.problem], ["조치", (d) => d.action], ["결과", (d) => d.result]];
 /** 한 일 + 적어 둔 칸만. 안 적은 칸은 말하지 않는다. */

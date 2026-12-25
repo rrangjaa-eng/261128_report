@@ -55,7 +55,7 @@ describe("보고서(가-1·2·3)", () => {
     const h = buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true);
     expect(h).toMatch(/오지급 방지<\/td><td class="a" data-l="내용">지급 전에 바로잡은 금액<\/td><td class="n[^"]*" data-l="건수·금액">1,000/);
     expect(h).toContain("오지급 방지 1,000원(R-9)");
-    expect(h).toContain("결재·결정 요청");
+    expect(h).toContain("대표님이 정하실 것");
     setFacts(null);
   });
   it("결과를 안 적은 일도 그대로 실리고 「없음」이라 쓰지 않는다", () => {
