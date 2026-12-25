@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { closeEntry, completeTodoWith, syncNextTodos } from "./todos";
 import { doneAndLogged } from "./testkit";
 import { aggregate } from "./aggregate";
+import { ongoingAt } from "./matter";
 import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
 
 // 사용자 카드 2026-12-25 「비워도 끝낼 수 있게」: 결과 없이 끝내면 그 일지는 끝난 일로 남고 성과로는 세지 않는다.
@@ -16,7 +17,7 @@ describe("결과를 비우고 끝내기", () => {
     const w = doneAndLogged(base(), "t1", { date: day, area: "기타", now, entryId: "e1" });
     expect(w.entries[0]!.endedOn).toBe(day);
     expect(week(w).progressed).toHaveLength(0);
-    expect(week(w).open).toHaveLength(0);
+    expect(ongoingAt(w, "2099-01-11")).toHaveLength(0);
     expect(week(w).achievements).toHaveLength(0);
   });
   it("결과를 적으면 종료 표시 없이 성과로 센다", () => {

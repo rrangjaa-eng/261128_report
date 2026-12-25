@@ -1,7 +1,7 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
 import { esc } from "../report/format";
 import { DUTIES } from "./duty";
-import { rolePage } from "./rolepage";
+import { buildPage } from "./paper";
 import { WHO_DEFAULT } from "./sheet";
 import { seoulHm } from "../calc/util";
 import { AREAS, EVIDENCE_KEYS, entryOrder, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
@@ -179,7 +179,7 @@ ${w.overdue.length ? `<span>기한 지난 할 일 ${cnt(w.overdue.length)}건 <a
 /** 첫 장 「주요 업무 처리 내역」에 따로 실을 일지 고르기(초안만): 업무 구분마다 둘까지. 비워 두면 시스템이 고른다. 일일은 모든 업무가 나오므로 없다. */
 export function dutyPicksHtml(wl: Worklog, r: Report, today: string): string {
   if (r.kind === "day") return "";
-  const done = rolePage(wl, r.start, r.end, { today }).done;
+  const done = buildPage(r, wl, today).page.done;
   const rows = DUTIES.map((duty) => ({ duty, es: done.filter((x) => x.duty === duty).flatMap((x) => x.entries).sort(entryOrder) })).filter((x) => x.es.length);
   if (!rows.length) return "";
   const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 따로 실을 업무 ${i + 1}">${opt("", i ? "없음" : "자동")}${x.es.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
@@ -192,8 +192,10 @@ export function whoHtml(wl: Worklog): string {
   return `<h2>작성·수신 정보</h2><p class="meta">업무 보고의 「작성 / 수신」 칸에 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.</p>${row("from", "작성")}${row("to", "수신")}
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn" formnovalidate>취소</button></div>`;
 }
-export function whoOf(fd: FormData, at: string): NonNullable<Worklog["paper"]> {
-  const one = (k: "from" | "to") => { const v = (n: string) => String(fd.get(`${k}-${n}`) ?? "").trim(); return { dept: v("dept"), name: v("name"), title: v("title"), at }; };
+/** 안 바뀐 쪽은 앞에 적은 시각을 그대로 둔다: 두 기기에서 한쪽씩 고쳐도 합칠 때 둘 다 남게. */
+export function whoOf(fd: FormData, at: string, was: Worklog["paper"]): NonNullable<Worklog["paper"]> {
+  const one = (k: "from" | "to") => { const v = (n: string) => String(fd.get(`${k}-${n}`) ?? "").trim(), x = { dept: v("dept"), name: v("name"), title: v("title"), at }, y = was?.[k];
+    return y && y.dept === x.dept && y.name === x.name && y.title === x.title ? y : x; };
   return { from: one("from"), to: one("to") };
 }
 export function yearPicksHtml(wl: Worklog, r: Report) {

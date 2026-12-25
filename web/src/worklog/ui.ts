@@ -441,13 +441,13 @@ ${us.length ? `<ul class="wl-list wl-cases" data-page="case">${us.map(row).join(
     const moved = lgMoved.length ? `<p class="rv-check no-print"><span class="bad">확정 뒤 장부 변경(확정본은 그대로)</span> ${lgMoved.map((x) => `${esc(x.was)} → ${x.now ? esc(x.now) : "장부에서 삭제됨"}`).join("; ")}</p>` : "";
     const pre = rKind === "week" && !conf ? wrapHtml(start) : "";
     const ls = lines(r, prevKeys);
-    const entries = new Map(wl.entries.map((e) => [e.id, e]));
+    const entries = new Map(wl.entries.map((e) => [e.id, e])), refs = (l: Line) => l.item.refs.flatMap((id) => entries.get(id) ?? []);
     const editor = !conf && rEdit ? `<section class="report-edits wl-edits no-print"><h2>행 수정</h2><p class="meta">수정한 문장은 다시 만들어도 남습니다. 근거가 바뀌면 「원본 변경」으로 알려 드립니다.</p>
 <ol class="wl-lines">${ls.map((l) => `<li data-key="${esc(l.item.key)}"><span class="wl-tag${l.state === "원본 바뀜" ? " is-warn" : ""}">${l.state}</span>
 <textarea rows="${Math.min(6, Math.ceil(l.text.length / 60) + l.text.split("\n").length - 1)}" aria-label="보고 행">${esc(l.text)}</textarea>
 <span class="wl-acts"><label class="ed-check"><input type="checkbox" data-hide${l.hidden ? " checked" : ""}> 이 행 빼기</label>${l.state !== "자동" && l.state !== "새 항목" ? `<button type="button" class="link-btn" data-orig>자동 문장으로</button>` : ""}</span>
 ${l.state === "원본 바뀜" ? `<span class="meta wl-sub">지금 자동 문장: ${esc(l.auto)}</span>` : ""}
-${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(l.item.refs.length)}건</summary><ul>${l.item.refs.map((id) => entries.get(id)).filter((e): e is Entry => !!e).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${evidenceLinks(e.detail.evidence)}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol>
+${refs(l).length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(refs(l).length)}건</summary><ul>${refs(l).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${evidenceLinks(e.detail.evidence)}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol>
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
@@ -783,7 +783,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, newId("r", new Date()), now)); await commit(wl, "초안을 만들었습니다."); }
       else if (!r) return;
       else if (ds.ract === "print") window.print();
-      else if (ds.ract === "who") dialog(whoHtml(wl), (f) => { wl = { ...wl, paper: whoOf(new FormData(f), isoNow()) }; void commit(wl, "작성·수신 정보를 저장했습니다."); });
+      else if (ds.ract === "who") dialog(whoHtml(wl), (f) => { wl = { ...wl, paper: whoOf(new FormData(f), isoNow(), wl.paper) }; void commit(wl, "작성·수신 정보를 저장했습니다."); });
       else if (ds.ract === "edit") { rEdit = !rEdit; render(); }
       else if (ds.ract === "regen") { const x = regenerate(r, wl, now); prevKeys = x.prevKeys; setReport(x.report); await commit(wl, "일지에서 다시 셌습니다. 수정한 행은 그대로입니다."); }
       else if (ds.ract === "copy") { setReport(copyReport(r, wl, newId("r", new Date()), now)); await commit(wl, `${r.version + 1}판 사본을 만들었습니다.`); }

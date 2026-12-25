@@ -70,10 +70,10 @@ it("두 기기에서 적은 작성·수신 정보는 나중에 적은 것이 남
 
 it("작성·수신 정보 창: 적은 값이 다시 열 때 그대로 채워지고, 비우면 기본 이름으로 돌아간다", () => {
   const fd = new FormData(); fd.set("from-dept", " 가상팀 "); fd.set("from-name", "가나다"); fd.set("from-title", ""); fd.set("to-title", "사장");
-  const w = { ...wl, paper: whoOf(fd, t) };
+  const w = { ...wl, paper: whoOf(fd, t, undefined) };
   expect(w.paper.from).toEqual({ dept: "가상팀", name: "가나다", title: "", at: t });
   expect(whoHtml(w)).toMatch(/name="from-dept" value="가상팀"/); expect(whoHtml(w)).toMatch(/name="from-title" value=""/);
   expect(whoHtml(wl)).toMatch(/name="to-title" value="대표이사"/);
   expect(text(doc("day", w))).toContain("가상팀 가나다 / 사장");
-  expect(text(doc("day", { ...wl, paper: whoOf(new FormData(), t) }))).toContain("재무 담당 / 대표이사");
+  expect(text(doc("day", { ...wl, paper: whoOf(new FormData(), t, undefined) }))).toContain("재무 담당 / 대표이사");
 });

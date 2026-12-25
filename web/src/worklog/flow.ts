@@ -15,7 +15,7 @@ import { docHead } from "./sheet";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
-export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string; entry?: string }   // entry = 일지 id   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
+export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string; entry?: string; todo?: string }   // entry = 일지 id   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
 /** ISO 시각 → 서울 [YYYY-MM-DD, HH:MM](calc/util seoulClock 에서 자름). */
 export function seoul(iso: string): [string, string] {
   const c = seoulClock(iso);
@@ -60,7 +60,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     if (c && c[0] === day && !t.fromRoutine && !t.fromEntry) items.push({ time: c[1], kind: "할 일 등록", text: t.title });
     // 완료 줄은 끝낸 일지가 없을 때만(일지가 있으면 그 일지 줄에 「끝낸 할 일」로).
     const d = at(t.doneAt);
-    if (d && d[0] === day && !(t.entryId && live.has(t.entryId))) items.push({ time: d[1], kind: "할 일 완료", text: t.title });
+    if (d && d[0] === day && !(t.entryId && live.has(t.entryId))) items.push({ time: d[1], kind: "할 일 완료", text: t.title, todo: t.id });
     for (const p of t.parts ?? []) entryIds.add(p.entryId);
   }
   for (const e of wl.entries) {

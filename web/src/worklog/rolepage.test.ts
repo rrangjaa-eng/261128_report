@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
 import { DUTIES } from "./duty";
 import type { Ledger } from "./ledger";
-import { asOf, dayRows, rolePage } from "./rolepage";
+import { asOf } from "./matter";
+import { dayRows, rolePage } from "./rolepage";
 
 const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
 const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...x });
@@ -64,7 +65,7 @@ describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐�
     expect(p.done).toHaveLength(1); expect(p.done[0]!.how).toMatch(/ 외 2건$/);
   });
   it("장부에서 센 건수는 그 업무 줄에 붙이고, 일지가 없으면 한 건으로 만든다", () => {
-    const extra = { "전표 입력·장부 정리": { text: "전표 7건 입력", draft: "전표" as const } };
+    const extra = { "전표 입력·장부 정리": { text: "전표 7건 입력", draft: "전표" as const, first: "2099-01-05", last: "2099-01-05" } };
     const a = rolePage(emptyWorklog(), S, E, { today: "2099-02-01", extra });
     expect(a.done.map((x) => [x.duty, x.n, x.how])).toEqual([["회계·세무", 1, "전표 7건 입력"]]);
     const d = en("d", "장부 전표 7건 입력(카드 7)", { drafts: [{ id: "초안|전표|2099-01-05", n: 7, made: "장부 전표 7건 입력(카드 7)" }] });
@@ -72,7 +73,7 @@ describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐�
   });
   it("보고서에서 뺀 줄은 첫 장에서도 빠지고, 고친 문장은 첫 장에도 쓴다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [en("a", "매출 세금계산서 발행"), en("b", "사무실 청소 점검")] };
-    const p = rolePage(wl, S, E, { today: "2099-02-01", said: new Map([["a", null], ["b", { title: "사무실 환경 점검", how: "이상 없음" }]]) });
+    const p = rolePage(wl, S, E, { today: "2099-02-01", said: new Map([["a", null], ["b", { line: "w:e:b", title: "사무실 환경 점검", how: "이상 없음" }]]) });
     expect(p.done.map((x) => [x.title, x.how])).toEqual([["사무실 환경 점검", "이상 없음"]]);
   });
 });

@@ -599,7 +599,7 @@ async function dailyReport(page, log) {
     if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
     await page.locator('[data-ract="who"]').click();
     await page.locator('input[name="from-name"]').fill("가나다");
-    await page.locator('dialog button[value="ok"]').click(); await page.waitForTimeout(500);
+    await page.locator('dialog[open]:has(input[name="from-name"]) button[value="ok"]').click(); await page.waitForTimeout(500);
     const t = await page.locator(".wl-doc").innerText();
     if (!t.includes("일일 업무 보고") || !t.includes("가나다 재무 담당")) problems.push("일일 업무 보고에 작성자가 안 나옴");
     if (/결재/.test(t)) problems.push("업무 보고에 결재란이 남음");

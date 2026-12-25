@@ -5,13 +5,13 @@ import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
 import { dutyOf } from "./duty";
-import { dayRows, rolePage, type Extra, type Said } from "./rolepage";
+import { dayRows, rolePage, type Extra, type Said, type SaidLine } from "./rolepage";
 import { docHead, firstPage, paperPeriod } from "./sheet";
-import { getPayReviews, payReviewCount } from "./payreview";
+import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
-import { impactOf, lines, priorityCheck, reportState, story, type Line } from "./draft";
-import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
+import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
+import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
 import { docNo, esc } from "../report/format";
 import { addMonths } from "../calc/util";
@@ -81,6 +81,29 @@ export function reportHtml(r: Report, wl: Worklog, today: string): string {
   return buildHtml(r, wl, today, true);
 }
 
+/** 업무 줄: w: 이 기간 업무, s: 연간에 실은 업무, l: 지난 보고 뒤 확인된 결과(검토 결정 라-1). a: 는 예전 초안의 줄. */
+const isWork = (k: string) => /^(w|s|l|a|e|g):/.test(k);
+const DATED = /^\d{1,2}\. \d{1,2}\. (?:시작|진행|완료)$/;
+/** 고친 문장에서 바뀐 칸만 읽는다(안 바뀐 칸은 첫 장의 자동 글 그대로). */
+function saidLine(l: Line): SaidLine {
+  const q = parse(l.text), was = parse(l.auto), segs = (p: Parsed) => p.segs.map((x) => x.raw).join("\n");
+  const how = q.segs.filter((x) => !x.name || x.name === "조치" || x.name === "결과" || DATED.test(x.name)).map((x) => (x.name ? x.raw.slice(x.raw.indexOf(":") + 1).trim() : x.raw)).join(", ");
+  const next = q.f["다음 조치"]?.[0]?.split(" · ")[0];
+  return { line: l.item.key, ...(q.title !== was.title ? { title: q.title } : {}), ...(segs(q) !== segs(was) ? { how, ...(next && next !== was.f["다음 조치"]?.[0]?.split(" · ")[0] ? { next } : {}) } : {}) };
+}
+/** 첫 장의 계산: 장부·승인 사실과, 이 보고서에서 뺀 줄·고친 줄(보이는 줄이 이긴다)을 그대로 따른다. 업무 고르기 목록도 이것을 쓴다. */
+export function buildPage(r: Report, wl: Worklog, today: string) {
+  const lg = getLedger(), pr = getPayReviews(), inP = (d: string) => d >= r.start && d <= r.end;
+  const vs = (lg?.vouchers ?? []).map((v) => v.inserted).filter(inP).sort(), ps = pr ? approvalDates(pr, wl.payApproved).filter(inP) : [];
+  const extra: Extra = { ...(vs.length ? { "전표 입력·장부 정리": { text: `전표 ${cnt(vs.length)}건 입력`, draft: "전표", first: vs[0]!, last: vs.at(-1)! } } : {}),
+    ...(ps.length ? { "지급요청 확인·지급": { text: `지급요청서 ${cnt(ps.length)}건 관리팀 승인`, draft: "관리팀 승인", first: ps[0]!, last: ps.at(-1)! } } : {}) };
+  const said: Said = new Map(), xs = lines(r).filter((l) => isWork(l.item.key) || l.item.key.startsWith("o:"));
+  for (const hidden of [true, false]) for (const l of xs) if (l.hidden === hidden) for (const id of l.item.key.startsWith("o:") ? [l.item.key] : l.item.refs.length ? l.item.refs : [l.item.key.slice(2)])
+    if (hidden) said.set(id, null); else if (l.state === "고침" || l.state === "원본 바뀜") said.set(id, saidLine(l)); else said.delete(id);
+  // 기한 판정 기준일: 지난 기간이면 끝난 다음 날(마지막 날이 기한인 회차도 판정되게, 검토 2026-11-30).
+  const page = rolePage(wl, r.start, r.end, { today: today <= r.end ? today : addDays(r.end, 1), picks: r.dutyPicks, shown: shownIn(wl, r.kind, r.start).entries, extra, said });
+  return { page, days: r.kind === "day" ? dayRows(wl, lg, r.start, { said, extra }) : undefined };
+}
 export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean): string {
   const wl = forReport(wl0);
   const p = aggregate(wl, r.kind, r.start, r.end);
@@ -93,8 +116,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const allLines = lines(r);
   const ls = allLines.filter((l) => !l.hidden);
   const sec = (...ss: string[]) => ls.filter((l) => ss.includes(l.item.sec));
-  // 업무 줄: w: 이 기간 업무, s: 연간에 실은 업무, l: 지난 보고 뒤 확인된 결과(검토 결정 라-1). a: 는 예전 초안의 줄.
-  const isWork = (k: string) => /^(w|s|l|a|e|g):/.test(k), work = ls.filter((l) => isWork(l.item.key));
+  const work = ls.filter((l) => isWork(l.item.key));
   const shown = new Set(work.flatMap((l) => l.item.refs));
   // 기한 판정 기준일: 지난 기간이면 끝난 다음 날(마지막 날이 기한인 회차도 판정되게, 검토 2026-11-30).
   const kAsOf = today <= r.end ? today : addDays(r.end, 1);
@@ -127,24 +149,15 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
 
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end, wl.payApproved) : null;
   const prNote = pr ? "승인 확인일 기준, 삭제 건 뺌" : "";
-  // 첫 장: 이 보고서에서 뺀 줄·고친 줄을 그대로 따른다(보이는 줄이 이긴다).
-  const saidOf = (xs: Line[]): Said => {
-    const m: Said = new Map();
-    for (const l of xs) if (l.hidden) for (const id of l.item.refs) m.set(id, null);
-    for (const l of xs) if (!l.hidden) for (const id of l.item.refs) if (l.state === "고침" || l.state === "원본 바뀜") { const q = parse(l.text); m.set(id, { title: q.title, how: [...(q.f.조치 ?? []), ...(q.f.결과 ?? [])].join(", ") }); } else m.delete(id);
-    return m;
-  };
-  const payText = pc ? `지급요청서 ${cnt(pc)}건 관리팀 승인` : "", said = saidOf(allLines.filter((l) => isWork(l.item.key)));
-  const facts: Extra = { ...(lc?.n ? { "전표 입력·장부 정리": { text: `전표 ${cnt(lc.n)}건 입력`, draft: "전표" } } : {}), ...(payText ? { "지급요청 확인·지급": { text: payText, draft: "관리팀 승인" } } : {}) };
-  const page = rolePage(wl, r.start, r.end, { today: kAsOf, picks: r.dutyPicks, shown: shownIn(wl, r.kind, r.start).entries, extra: facts, said, saidOpen: saidOf(allLines.filter((l) => l.item.key.startsWith("o:"))) });
-  const first = firstPage(page, r.kind, r.start, r.kind === "day" ? dayRows(wl, lg, r.start, { said, payText }) : undefined);
+  const { page, days } = buildPage(r, wl, today);
+  const first = firstPage(page, r.kind, r.start, days);
 
   const body: string[] = [];
   let no = 0;
   const KO = "가나다라마바사아자차카타파하";
   const add = (title: string, html: string) => { if (!html) return; let k = 0; body.push(item(++no, title, html.replace(/<span class="ko">[^<]*\.<\/span>/g, () => `<span class="ko">${KO[k++] ?? k}.</span>`))); };
   const check = () => {
-    const pc = priorityCheck(wl, p, previous);
+    const pc = priorityCheck(wl, p);
     if (!pc.length) return "";
     return sub(9, `지난 ${r.kind === "week" ? "주" : "달"} 계획 진행 결과`, grid(["업무", "결과"], pc.map((x) => `<tr><td>${esc(x.title)}</td><td>${PRI[x.result] ?? x.result}</td></tr>`)));
   };
@@ -160,14 +173,14 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
       }
       for (const a of new Set(l.item.refs.map((id) => askedBy.get(id)).filter(Boolean))) cell.결과.push(`<div>${esc(a!)}</div>`);
       // 첫 장과 같은 역할 이름으로(분야 「기타」가 첫 장의 「총무」와 다르게 보이지 않게). 원래 일지를 못 찾으면 문장의 분야.
-      const from = wl.entries.find((e) => l.item.refs.includes(e.id)), part = from ? dutyOf(from, wl) : q.tags.find((t) => (AREAS as readonly string[]).includes(t));
+      const from = wl.entries.find((e) => l.item.refs.includes(e.id)), part = from || /^w:[tc]:/.test(l.item.key) ? dutyOf(from ?? { text: q.title }, wl) : q.tags.find((t) => (AREAS as readonly string[]).includes(t));
       if (part) cell["어느 건"].unshift(`<div>${esc(part)}</div>`);
       const td = (c: WorkCell) => `<td>${cell[c].join("") || "—"}</td>`;
       return `<tr><td>${esc(q.date) || "—"}${cell.언제.join("")}</td>${td("누가")}${td("어느 건")}<td>${esc(q.title)}</td>${td("왜")}${td("어떻게")}${td("결과")}</tr>`;
     })).replace('<table class="grid">', '<table class="grid stack">') + `</div>` + bars(shownUnits, r.end);
   };
   const lateTable = (xs: Line[]) => (xs.length ? sub(2, "지난 보고 뒤 결과가 확인된 업무", workTable(xs)) : "");
-  const openTable = (xs: Line[]) => (xs.length ? grid(["상태", "업무", "다음 조치"], xs.map((l) => { const q = parse(l.text); return `<tr><td>${esc(reportState(q.tags[0] ?? "—"))}</td><td>${esc(q.title)}</td><td>${lab("", q.f["다음 조치"])}${extra(q, ["결재 요청", "다음 조치"])}</td></tr>`; })) : "");
+  const openTable = (xs: Line[]) => (xs.length ? grid(["상태", "업무", "다음 조치"], xs.map((l) => { const q = parse(l.text); return `<tr><td>${esc(q.tags[0] ?? "—")}</td><td>${esc(q.title)}</td><td>${lab("", q.f["다음 조치"])}${extra(q, ["결재 요청", "다음 조치"])}</td></tr>`; })) : "");
   const kvTable = (xs: Line[], h: [string, string]) => (xs.length ? grid(h, xs.map((l) => { const t = l.text, i = t.search(/: | — /); return `<tr><td>${esc(i > 0 ? t.slice(0, i) : t)}</td><td>${i > 0 ? esc(t.slice(i).replace(/^(: | — )/, "")) : ""}</td></tr>`; })) : "");
   // 자료 받을 곳이 있는 업무(사용자 2026-11-30 결정): 자료가 기한 뒤에 오면 받은 날 + 처리 날수까지면 준수. 탓하는 말은 쓰지 않는다.
   const keptState = (k: (typeof kept)[number]) => (k.waiting ? "자료 대기" : k.kept === null ? "기한 전" : k.kept ? (k.late ? "준수(자료 늦음)" : "준수") : "지연");

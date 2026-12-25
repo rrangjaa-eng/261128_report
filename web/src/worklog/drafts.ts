@@ -74,7 +74,7 @@ export function attachDraft(wl: Worklog, d: Draft, entryId: string, now: string)
   return { ...wl, entries: wl.entries.map((e) => (e.id !== entryId ? e : { ...e, detail: { ...e.detail, evidence: [...(e.detail?.evidence ?? []), { label: d.text, url: "" }] },
     drafts: [...(e.drafts ?? []), { id: d.id, n: d.n }], updatedAt: now })) };
 }
-/** 초안을 그대로 확인하기만 한 일지(글을 안 고치고 결과도 안 적음)인가. */
-export const plainDraft = (e: Entry, kinds: readonly DraftKind[]): boolean => !e.detail?.result?.trim() && !!e.drafts?.length && e.drafts.every((d) => kinds.some((k) => d.id.startsWith(`초안|${k}|`)) && d.made === e.text);
+/** 이 종류의 초안을 「넣기」로 만든 일지인가(글·조치를 고쳤어도 같은 일). */
+export const isDraftOf = (e: Entry, k: DraftKind): boolean => !!e.drafts?.length && e.drafts.every((d) => !!d.made && d.id.startsWith(`초안|${k}|`));
 /** 전표 초안을 그대로 확인하기만 한 일지: 하루 흐름에는 전표 입력 줄이 이미 있으므로 또 적지 않는다(한 일은 한 번만). */
-export const onlyVoucherDraft = (e: Entry): boolean => plainDraft(e, ["전표"]);
+export const onlyVoucherDraft = (e: Entry): boolean => isDraftOf(e, "전표") && !e.detail?.result?.trim() && e.drafts!.every((d) => d.made === e.text);
