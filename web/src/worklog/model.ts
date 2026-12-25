@@ -225,6 +225,7 @@ export function packNexts(rows: (Next & { idx: number })[]): Pick<Detail, "next"
 /** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 업무로 세지 않는다. */
 export interface Todo {
   id: string; title: string; due?: string; area?: Area; caseId?: string | null; kind?: WorkKind;
+  project?: string;        // 한 줄에서 읽은 관련 프로젝트(일지에 넣으면 그 일지로 이어짐)
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
   fromIdx?: number;        // 그 일지의 몇째 다음 할 일인지(0 = 첫 줄, 없으면 0)
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)

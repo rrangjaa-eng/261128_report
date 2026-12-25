@@ -4,7 +4,8 @@
 import { isoAddDays, seoulIso } from "../calc/util";
 import type { Entry, Stage, StageMark, Todo, Worklog } from "./model";
 import { nextsOf } from "./model";
-import { guessArea } from "./area";
+import { autoArea } from "./area";
+import { autoKind } from "./kind";
 import { threads } from "./thread";
 import { reopenTodo } from "./todos";
 
@@ -102,10 +103,11 @@ export const dropLine = (wl: Worklog, l: LogLine, now: string): Worklog => answe
 /** 「넣기」: 일지 한 건이 되고 그 할 일·사안에 이어진다. 시각은 누른 때가 아니라 끝내거나 옮긴 때. */
 export function logLine(wl: Worklog, l: LogLine, entryId: string, now: string): Worklog {
   const t = wl.todos.find((x) => x.id === (l.todoId ?? l.markId)), c = wl.cases.find((x) => x.id === (t?.caseId ?? l.markId) && !x.deleted);
-  const g = t?.area ? null : guessArea({ text: l.text, caseId: c?.id ?? null }, wl);
-  const from = t?.fromEntry ? wl.entries.find((e) => e.id === t.fromEntry) : undefined;
-  const e: Entry = { id: entryId, kind: t?.kind ?? (c ? c.kind ?? "이슈" : "정기"), date: l.date, area: t?.area ?? g?.area ?? "기타", ...(g ? (g.area ? { areaWhy: g.why } : { areaCheck: true as const }) : {}),
-    text: l.text, qty: [], caseId: c?.id ?? null, ...(from?.project ? { project: from.project } : {}), ...(l.todoId ? { endedOn: l.date } : {}), createdAt: l.at, updatedAt: now };
+  const from = t?.fromEntry ? wl.entries.find((e) => e.id === t.fromEntry) : undefined, project = t?.project ?? from?.project;
+  const e: Entry = { id: entryId, ...(t?.kind ? { kind: t.kind } : {}), date: l.date, area: t?.area ?? "기타", text: l.text, qty: [], caseId: c?.id ?? null,
+    ...(project ? { project } : {}), ...(l.todoId ? { endedOn: l.date } : {}), createdAt: l.at, updatedAt: now };
   const next = answer(wl, l, "made", now);
-  return { ...next, entries: [...next.entries, e], todos: next.todos.map((x) => (x.id !== t?.id ? x : l.todoId ? { ...x, entryId } : { ...x, parts: [...(x.parts ?? []), { date: l.date, entryId }], updatedAt: now })) };
+  const put: Worklog = { ...next, entries: [...next.entries, e], todos: next.todos.map((x) => (x.id !== t?.id ? x : l.todoId ? { ...x, entryId } : { ...x, parts: [...(x.parts ?? []), { date: l.date, entryId }], updatedAt: now })) };
+  const areaed = t?.area ? put : autoArea(put, entryId);
+  return t?.kind ? areaed : autoKind(areaed, entryId);
 }

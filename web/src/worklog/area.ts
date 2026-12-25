@@ -52,6 +52,14 @@ export function guessArea(e: { text: string; qty?: Qty[]; detail?: Detail; caseI
   return { area: null, why: "맞는 단어 없음" };
 }
 
+/** 일지 하나의 분야를 사이트가 정한다. 못 정하면 임시로 기타 + 「분야 확인 필요」. */
+export function autoArea(wl: Worklog, entryId: string): Worklog {
+  return { ...wl, entries: wl.entries.map((e) => {
+    if (e.id !== entryId) return e;
+    const g = guessArea(e, wl), { areaWhy: _w, areaCheck: _c, ...rest } = e;
+    return g.area ? { ...rest, area: g.area, areaWhy: g.why } : { ...rest, area: "기타" as Area, areaCheck: true as const };
+  }) };
+}
 /** 고친 분야를 기억한다(같은 표현이 다시 나오면 그 분야). */
 export function learnArea(wl: Worklog, text: string, area: Area, now: string): Worklog {
   const key = phraseKey(text);
