@@ -478,12 +478,12 @@ async function manualOut(page, log, vp) {
     await page.locator('#r-o-cash tr[data-x="in"] td.tot').click(); await page.waitForTimeout(200);
     if ((await opened()).join() !== "x-in" || await page.evaluate(() => !!document.querySelector("#proof-drawer.open"))) problems.push(`숫자 칸을 누르면 줄만 펼쳐져야 함(${await opened()})`);
     const panes = () => page.evaluate(() => ["table.csh-w", "table.csh-m"].map((q) => !!document.querySelector(`#r-o-cash ${q}`)?.offsetParent).join());
-    await page.locator('#r-o-cash [data-cspan="3m"]').click(); await page.waitForTimeout(150);
+    await page.locator('#r-o-cash [data-span="3m"]').click(); await page.waitForTimeout(150);
     if (await panes() !== "false,true") problems.push(`「3개월」 표가 안 바뀜(${await panes()})`);
-    await page.locator('#r-o-cash [data-cspan="4w"]').click(); await page.waitForTimeout(150);
+    await page.locator('#r-o-cash [data-span="4w"]').click(); await page.waitForTimeout(150);
     if (await panes() !== "true,false") problems.push(`「4주」 표로 안 돌아옴(${await panes()})`);
     // 3개월을 보다가 4주 표의 줄을 찾아온 뒤 다시 그려져도 4주 표가 남는다
-    await page.locator('#r-o-cash [data-cspan="3m"]').click();
+    await page.locator('#r-o-cash [data-span="3m"]').click();
     await page.evaluate(() => { location.hash = "#own/fw-low"; }); await page.waitForTimeout(300);
     if (await panes() !== "true,false" || (await opened()).join() !== "x-low") problems.push(`찾아온 줄이 안 보임(${await panes()} ${await opened()})`);
   });

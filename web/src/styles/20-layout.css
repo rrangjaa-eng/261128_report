@@ -40,10 +40,10 @@
   .ck-src a { display: block; margin: 10px 0 0; }
 }
 /* ── 자금(사용자 승인 2026-12-25): 4주 표 한 장(.csh, report/cashSheet.ts). 줄을 누르면 바로 아래(tr.xr) 펼침 ── */
-.cash-box > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 0 12px; }
-.cash-box > header > .cs-seg { flex: 1 1 auto; }
-.cash-box > header > .cs-go { display: flex; gap: 8px; }
-.cash-box > header > .cs-t { order: 3; flex: 1 0 100%; padding-top: 14px; }
+.sheet-box > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 0 12px; }
+.sheet-box > header > .cs-seg { flex: 1 1 auto; }
+.sheet-box > header > .cs-go { display: flex; gap: 8px; }
+.sheet-box > header > .cs-t { order: 3; flex: 1 0 100%; padding-top: 14px; }
 .cs-t h2 { margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; }
 .cs-t p { margin: 2px 0 0; font-size: 15.5px; }
 .csh { width: 100%; margin: 0; table-layout: fixed; font-size: 14.5px; }
@@ -82,8 +82,8 @@
   .csh-w > tbody > tr.xr:not([hidden]), .csh-w > tbody > tr.xr > td { display: block; }
 }
 @media (max-width: 860px) {   /* 휴대폰: 한 줄 = 이름·4주 합 / 네 주 / 까닭 */
-  .cash-box > header > .cs-go { width: 100%; margin-top: 10px; }
-  .cash-box > header > .cs-go > .btn { flex: 1 1 0; justify-content: center; }
+  .sheet-box > header > .cs-go { width: 100%; margin-top: 10px; }
+  .sheet-box > header > .cs-go > .btn { flex: 1 1 0; justify-content: center; }
   .csh, .csh > tbody, .csh > tbody > tr.xr > td { display: block; }
   .csh > thead { display: none; }
   .csh > tbody > tr.xr:not([hidden]) { display: block; }

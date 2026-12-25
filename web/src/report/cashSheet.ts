@@ -8,6 +8,7 @@ import { CAT_HOW, expectedByCat, fourWeekChart, fridayTransfers, monthCell, pend
 import { weekProof, weekRows, type WeekRow } from "./proofs";
 import { changeText, moved, needCount, sayOf, weekCheck, type CheckRow } from "./readiness";
 import { evBtn, row } from "./ownRow";
+import { caret, lowerTable, pair, sheetBox, sub } from "./sheet";
 import { amt, cnt, signedAmt, wonT } from "../calc/money";
 
 type Cell = Won | null;
@@ -93,8 +94,6 @@ export interface CashSlots { minCash?: string; loans?: string; manual?: string; 
 /** 최소 보유현금과 견준 여유(모자라면 음수). 견주는 식은 derive.ts spareCash 한 곳. */
 const spareOf = (m: ReportModel, low: Won): Won => spareCash(low, m.minCash);
 
-const caret = (label: string, x: string) => `<button type="button" class="cs-b" aria-expanded="false" aria-controls="x-${x}">${label}</button>`;
-const sub = (t?: string) => (t ? `<small>${esc(t)}</small>` : "");
 
 /** 줄 아래 펼칠 내역들. 이름 → HTML. */
 function panels(m: ReportModel, st: ViewState, s: CashSlots): Record<string, string> {
@@ -171,11 +170,6 @@ function flows(m: ReportModel): string {
 <p class="meta">보통예금과 정기예금 사이에 옮긴 금액(예치·해지)은 입금·출금에 반영하지 않고 달 옆에 따로 적었습니다.</p></div>`;
 }
 
-/** 누르면 펼치는 줄과 그 아래 내역 줄. 늘 접힌 채 그리고, 펼치기·4주 3개월 고르기는 ownPage 가 한다. 서랍을 여는 줄(tr.row-click, proof.ts)과는 다른 줄이다. */
-function pair(x: string, head: string, cols: number, body: string, attrs = "", cls = ""): string {
-  return `<tr class="csh-x${cls ? ` ${cls}` : ""}" data-x="${x}"${attrs}>${head}</tr><tr class="xr" id="x-${x}" hidden><td colspan="${cols}">${body}</td></tr>`;
-}
-
 function fourWeekTable(m: ReportModel, rows: CashRow[], p: Record<string, string>, prev: string): string {
   const weeks = projection(m, { added: new Set() }).weeks, cols = weeks.length + 4;
   const lowAt = (r: CashRow) => (r.id === "end" ? r.cells.map((c) => c !== null && spareOf(m, c) < 0) : []);
@@ -216,18 +210,16 @@ function lower(m: ReportModel, rows: CashRow[], p: Record<string, string>): stri
     ["flow", "매월 자금", "지난 달은 장부, 이번 달부터는 자금계획을 더한 달별 입금·출금과 월말 잔액입니다."],
     ["whatif", "가정 바꿔 보기", "입금이 늦거나 덜 들어오면 잔액이 어떻게 되는지 봅니다."],
   ];
-  return `<table class="csh csh-l"><tbody>${xs.map(([x, label, text]) => pair(x, `<td>${caret(label, x)}</td><td class="wy">${esc(text)}</td>`, 2, p[x]!)).join("")}</tbody></table>`;
+  return lowerTable(xs.map(([x, label, text]) => ({ x, label, text, body: p[x]! })));
 }
 
 export function renderCash(m: ReportModel, st: ViewState, slots: CashSlots = {}): string {
   const rows = cashRows(m, st), p = panels(m, st, slots), pj = projection(m, st), c = weekCheck(m, st);
   const need = needCount({ rows });
-  const seg = ([["4w", "4주"], ["3m", "3개월"]] as const).map(([k, t]) => `<button type="button" class="seg-btn" data-cspan="${k}" aria-pressed="${k === "4w"}">${t}</button>`).join("");
-  const pane = (k: "4w" | "3m", html: string) => `<div data-span-pane="${k}"${k === "4w" ? "" : " hidden"}>${html}</div>`;
-  return `<section class="doc-sec cash-box" id="r-o-cash" data-fit-root><header><div class="seg cs-seg no-print" role="group" aria-label="보는 기간">${seg}</div>
-<div class="cs-t">${pane("4w", `<h2>주간 보고에 들어가는 4주 자금</h2><p>${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}</p>`)}${pane("3m", `<h2>월간 보고에 들어가는 3개월 자금</h2><p>이번 달부터 ${month(addMonthsIso(m.asOf.slice(0, 7), 3))}까지입니다.</p>`)}</div>
-<div class="cs-go no-print"><button type="button" class="btn" data-xopen="whatif">가정 바꿔 보기</button><a class="btn pri" href="#money/pay">이체 파일 만들기</a></div></header>
-${pane("4w", fourWeekTable(m, rows, p, c.prev))}${pane("3m", monthTable(m))}
-${lower(m, rows, p)}
-${pj.weeks.map((w, i) => weekProof(m, st, i, w)).join("")}</section>`;
+  return sheetBox("r-o-cash", [
+    { k: "4w", name: "4주", title: "주간 보고에 들어가는 4주 자금", lead: need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다.", html: fourWeekTable(m, rows, p, c.prev) },
+    { k: "3m", name: "3개월", title: "월간 보고에 들어가는 3개월 자금", lead: `이번 달부터 ${month(addMonthsIso(m.asOf.slice(0, 7), 3))}까지입니다.`, html: monthTable(m) },
+  ], `<button type="button" class="btn" data-xopen="whatif">가정 바꿔 보기</button><a class="btn pri" href="#money/pay">이체 파일 만들기</a>`,
+  `${lower(m, rows, p)}
+${pj.weeks.map((w, i) => weekProof(m, st, i, w)).join("")}`);
 }
