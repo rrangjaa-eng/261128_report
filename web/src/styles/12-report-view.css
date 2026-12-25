@@ -5,16 +5,16 @@
 .rv-head .back { border: 0; background: none; padding: 0; border-bottom: 1px solid var(--muted); font-size: 13px; color: var(--ink); text-decoration: none; }
 .rv-head h1 { font-size: 24px; margin: 0; }
 .rv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 12px 0 8px; }
-.rv-ctl .seg { margin: 0; flex: none; display: flex; border: 1px solid var(--ink); border-radius: 6px; overflow: hidden; }
-.rv-ctl .seg a { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; border: 0; border-left: 1px solid var(--ink); background: var(--paper); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; }
-.rv-ctl .seg a:first-child { border-left: 0; }
-.rv-ctl .seg a[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.rv-ctl .rv-kinds { margin: 0; flex: none; display: flex; border: 1px solid var(--ink); border-radius: 6px; overflow: hidden; }
+.rv-ctl .rv-kinds a { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; border: 0; border-left: 1px solid var(--ink); background: var(--paper); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; }
+.rv-ctl .rv-kinds a:first-child { border-left: 0; }
+.rv-ctl .rv-kinds a[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .rv-step { display: flex; align-items: center; gap: 10px; }
 .rv-per select { height: 34px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 0 8px; font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .kdoc b.bad { color: var(--bad); }
 .rv-btn { height: 32px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rv-btn.ink { border-color: var(--ink); font-weight: 600; }
-.rv-btn.pri { background: var(--ink); border-color: var(--ink); font-weight: 600; }
+.rv-btn.pri { background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .rv-btn:disabled { opacity: .45; cursor: default; }
 .rv-state { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--rule); margin-bottom: 16px; font-size: 13px; color: var(--muted); }
 .rv-state b { color: var(--ink); }
@@ -22,10 +22,8 @@
 .rv-state a { color: var(--ink); text-underline-offset: 3px; }
 .rv-team { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .rv-btn { color: var(--ink); font-family: inherit; }
-.rv-btn.pri { color: var(--paper); }
 
-/* 보고서 왼쪽 목록(시안 C, 2026-12-17): 이번에 낼 것·낸 것·다른 보고. 넓은 화면은 목록 | 보고(A4) 두 칸, 휴대폰은 목록 칸에서만 한 화면.
-   경영관리 보고는 자기 왼쪽 목차(.mg-side)가 있어 이 목록을 두지 않는다. */
+/* 보고서 목록 한 화면(휴대폰, 낼 보고가 없을 때): 이번에 낼 것·낸 것·다른 보고. 넓은 화면은 위 종류 단추와 옆 칸 「낸 것」이 대신한다. */
 #page-reports > #report-list { display: none; }
 #page-reports:has(> .pane[data-pane="list"]:not([hidden])) > #report-list { display: block; }
 .rn-h { margin: 16px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
@@ -39,15 +37,42 @@
 .rn-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rn-i .rl-st, .rn-d { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; }
 .rn-d { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 종류 단추(승인 시안 2026-12-25): 대표 보고 넷·경영관리·업무 한 줄. 아직 안 낸 보고는 상태를 옆에 작게. */
+.rv-tabs { margin: 0; }
+.rv-tabs .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; white-space: nowrap; }
+.rv-tabs small { font-size: 12px; font-weight: 400; color: var(--muted); }
+/* 보고 | 옆 칸(내기 전 확인표·낸 것). 확인표 줄 모양은 현황(.rck, 20-layout)과 같고, 좁은 칸이라 까닭만 아래 줄로 내린다. */
+.ck-side h2 { margin: 0; font-size: 17px; font-weight: 800; }
+.ck-side p { margin: 6px 0 10px; font-size: 14px; }
+#report-side .rep-nav { margin-top: 20px; }
+#report-side .rn-i { padding-left: 6px; }
 @media screen and (min-width: 861px) {
-  #page-reports:has(> .pane[data-pane="list"]:not([hidden]), > .pane[data-pane="report"]:not([hidden])) { display: grid; grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "back back" "nav head" "nav pane"; column-gap: 24px; }
-  #page-reports:has(> .pane[data-pane="report"]:not([hidden])) > #report-list { display: block; }
-  #page-reports > #report-list { grid-area: nav; padding-top: 4px; }
-  #page-reports > .page-head { grid-area: head; }
-  #page-reports > .pane { grid-area: pane; }
-  #page-reports > .backbar { grid-area: back; }   /* 돌아가기 줄(shell 이 쪽 맨 앞에 붙임)은 목록·보고 위 한 줄 */
-  /* 목록이 옆에 있으니 보고 위 종류 고르기·「← 보고서 목록」은 두지 않는다(휴대폰은 그대로). */
-  #page-reports > .pane[data-pane="report"] .rv-kinds, #page-reports > .pane[data-pane="report"] .rv-head .back { display: none; }
+  #page-reports .rv-head { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* 고른 단추가 이름이다. 읽어 주는 프로그램에는 남긴다 */
+  #page-reports .rv-head .back { display: none; }
+  .rv-tabs .seg-btn { flex: none; height: 30px; padding: 0 11px; font-size: 13.5px; }
+  .ck-side .rck, .ck-side .rck thead, .ck-side .rck tbody { display: block; }
+  .ck-side .rck { font-size: 14px; }
+  .ck-side .rck tr { display: grid; grid-template-columns: minmax(0, 1fr) 108px 108px; align-items: baseline; border-bottom: 1px solid var(--line); }
+  .ck-side .rck th, .ck-side .rck td, .ck-side .rck th:last-child, .ck-side .rck td:last-child { padding: 8px 6px; border: 0; }
+  .ck-side .rck td:first-child { white-space: normal; }
+  .ck-side .rck td.n b { font-size: 14.5px; }
+  .ck-side .rck td.say { grid-column: 1 / -1; padding-top: 0; font-size: 13.5px; }
+}
+@media screen and (min-width: 1101px) {
+  .rp-wrap { display: grid; grid-template-columns: minmax(0, 820px) minmax(320px, 560px); gap: 28px; align-items: start; }
+  #report-side { position: sticky; top: 0; max-height: calc(100dvh - 116px); overflow: auto; }   /* 보고를 내려 봐도 그 자리에 */
+}
+@media screen and (max-width: 1100px) {   /* 두 칸이 비좁으면 확인표를 보고 위에 */
+  .rp-wrap { display: flex; flex-direction: column; }
+  .rp-main { min-width: 0; }
+  #report-side { order: -1; width: 100%; max-width: 860px; margin: 0 auto; padding: 6px 0 14px; }
+  .rv-tabs small { display: none; }
+}
+@media screen and (max-width: 860px) {
+  #page-reports .rv-state .sp { flex: 1 1 100%; height: 0; }
+  #page-reports .rv-state .sp ~ .rv-btn { flex: 1; }
+  .rv-tabs { flex: 1 1 100%; }
+  #report-side .rep-nav { display: none; }   /* 휴대폰은 「← 보고서 목록」에 있다 */
 }
 
 /* 종이: 거의 흰 바탕 위 흰 종이, 회색 괘선 한 줄 테두리(둥근 모서리·그림자 없음) */
@@ -93,7 +118,7 @@
 @media screen and (max-width: 860px) {
   .rv-head { gap: 10px; } .rv-head h1 { font-size: 18px; }
   .rv-ctl { margin: 8px 0 4px; gap: 6px; }
-  .rv-ctl .seg { flex: 1 1 100%; } .rv-ctl .seg a { flex: 1; padding: 0 6px; height: 34px; }
+  .rv-ctl .rv-kinds { flex: 1 1 100%; } .rv-ctl .rv-kinds a { flex: 1; padding: 0 6px; height: 34px; }
   .rv-step { gap: 6px; flex: 1 1 100%; } .rv-step .t { display: none; } .rv-step .rv-btn { width: 40px; height: 34px; }
   .rv-per { flex: 1; } .rv-per select { width: 100%; font-size: 14px; }
   .rv-state { padding: 4px 0 6px; margin-bottom: 0; gap: 6px; } .rv-state .s { flex: 1 1 100%; font-size: 12px; }

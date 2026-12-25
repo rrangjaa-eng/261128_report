@@ -147,7 +147,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
 /** 이름 뒤 「이/가」: 한글 받침이 있으면 「이」. */
 const josa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
 
-export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ other: number; /** 보고서를 만들 수 없는 까닭(gate.ts) */ blocks?: string[]; /** 제출 확정한 날(「12/4」) */ submitted?: string; /** 쓴 자료 */ src?: string }
+export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ other: number; /** 보고서를 만들 수 없는 까닭(gate.ts) */ blocks?: string[]; /** 제출 확정한 날(「12/4」) */ submitted?: string; /** 쓴 자료 */ src?: string; /** 보고서 옆 좁은 칸: 까닭은 노란 줄에만, 「보고서 열기」 없음 */ side?: boolean }
 
 /** 머리 한 줄: 확인할 것 수와, 나머지가 정말 맞는지(맞지 않은 점검이 있으면 맞다고 하지 않는다). */
 function lead(c: ReportCheck, x: CheckExtra): string {
@@ -168,6 +168,11 @@ export function srcText(core: { label: string; at?: string | null }[], fmt: (iso
 export function renderCheck(c: ReportCheck, x: CheckExtra): string {
   const foot = `<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
   if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.</p></div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>${foot}</div>`;
-  const rows = c.rows.map((r) => `<tr${sayOf(r) ? ` class="nd"` : ""} data-ck="${r.id}"><td><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td class="n"><b>${amt(r.now, "모름")}</b></td><td class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td><td>${sayOf(r) ? `<b>${esc(sayOf(r))}</b>` : ""}${sayOf(r) && r.why.length ? " " : ""}${esc(r.why.join(" "))}</td></tr>`).join("");
+  // 현황(넷째 칸 = 확인할 것과 까닭)과 보고서 옆 칸(확인할 줄 아래에만 한 줄)이 같은 줄을 쓴다.
+  const rows = c.rows.map((r) => {
+    const say = sayOf(r), said = `${say ? `<b>${esc(say)}</b>` : ""}${say && r.why.length ? " " : ""}${esc(r.why.join(" "))}`;
+    return `<tr${say ? ` class="nd"` : ""} data-ck="${r.id}"><td><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td class="n"><b>${amt(r.now, "모름")}</b></td><td class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td>${x.side ? (say ? `<td class="say">${said}</td>` : "") : `<td>${said}</td>`}</tr>`;
+  }).join("");
+  if (x.side) return `<div class="ck-side"><h2>내기 전에 확인할 것</h2><p>${esc(lead(c, x))}</p><table class="rck"><thead><tr><th>항목</th><th class="n">이번 숫자</th><th class="n">${esc(c.prev)}</th></tr></thead><tbody>${rows}</tbody></table>${foot}</div>`;
   return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${esc(lead(c, x))}</p></div><a class="btn pri" href="#report/${c.kind}">보고서 열기</a></header><table class="rck"><thead><tr><th>보고서 항목</th><th class="n">이번 숫자</th><th class="n">${esc(c.prev)}</th><th>확인할 것과 달라진 까닭</th></tr></thead><tbody>${rows}</tbody></table>${foot}</div>`;
 }

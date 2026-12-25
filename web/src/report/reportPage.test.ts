@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { withHistory, weekSnap, monthSnap, accuracyNote, reportBar, reportNav, printedList, type History, type ReportRow } from "./reportPage";
+import { withHistory, weekSnap, monthSnap, accuracyNote, reportBar, checkKind, printedNav, reportNav, printedList, type History, type ReportRow } from "./reportPage";
 import { MATURE_DAYS } from "../calc/fclog";
 import { isoAddDays } from "../calc/util";
 import { makeSample } from "../mock/sample";
@@ -167,11 +167,26 @@ describe("보고서 조작 줄(사이트 디자인 2026-12-01)", () => {
   it("← 보고서 목록 · 종류 · ◀ 기간 ▶ · 상태 · 수정 · PDF·인쇄", () => {
     const h = reportBar({ tab: "report", screen: "month", periodId: "report-period", options: opts, sel: "", state: "<b>지금 보고</b>", edit: false, printId: "report-print" });
     expect(h).toContain(`href="#reports/list"`);
-    expect(h).toContain(`<a href="#report/month" aria-pressed="true">월간</a>`);
+    expect(h).toMatch(/href="#report\/month" aria-pressed="true">월간</);
     expect(h).toContain(`data-step="report-period|2026-10"`);            // ◀ = 더 지난 달
     expect(h).toMatch(/data-step="report-period\|" aria-label="다음 기간" disabled/);   // 지금이 가장 최근
     expect(h).toContain(`id="report-edit" aria-pressed="false">수정<`);
     expect(h).toContain(`id="report-print">PDF·인쇄<`);
+  });
+  it("종류 단추 한 줄: 대표 보고 넷·경영관리·업무, 고른 것 하나만 눌림, 아직 안 낸 보고는 상태를 옆에(승인 시안 2026-12-25)", () => {
+    const rows: ReportRow[] = [
+      { kind: "대표 주간 보고", period: "12/31 지급 주", status: "금요일 제출 · 제출 전", tone: "warn", open: "#report/week" },
+      { kind: "대표 월간 보고", period: "11월", status: "제출함 12/2", tone: "ok", open: "#report/month" },
+    ];
+    const names = (h: string) => [...h.matchAll(/<a class="seg-btn" href="([^"]+)" aria-pressed="(true|false)"[^>]*>([^<]+)/g)].map((x) => `${x[3]} ${x[1]}${x[2] === "true" ? " *" : ""}`);
+    const h = reportBar({ tab: "report", screen: "week", state: "", rows });
+    expect(names(h)).toEqual(["주간 #report/week *", "월간 #report/month", "연간 #report/year", "팀장 #report/team", "경영관리 #mgmt/week", "업무 #log/report"]);
+    expect(h).toContain('title="12/31 지급 주 · 금요일 제출 · 제출 전">주간<small>금요일 제출</small>');
+    expect(h).toContain('title="11월 · 제출함 12/2">월간</a>');   // 낸 보고는 옆 글 없이
+    expect(h).not.toContain("rv-kinds");
+    const g = reportBar({ tab: "mgmt", screen: "month", state: "" });
+    expect(names(g).filter((x) => x.endsWith("*"))).toEqual(["경영관리 #mgmt/month *"]);   // 보던 종류의 근거
+    expect(g).toMatch(/rv-kinds[\s\S]*href="#mgmt\/month" aria-pressed="true">월간</);
   });
   it("◀▶는 인쇄본을 건너뛰고, 인쇄본을 보는 중이면 옆 칸으로", () => {
     const a = reportBar({ tab: "report", screen: "month", periodId: "p", options: opts, sel: "2026-10", state: "" });
@@ -252,6 +267,21 @@ describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
       ["연간 · 2026년", "11/28", "#report/year/2026/p"],
     ]);
     expect(printedList({ month: { "2025-12": { ...x, at: at("2026-01-03") } } })[0]!.label).toBe("월간 · 2025년 12월");
+  });
+  it("보고 옆 「낸 것」: 목록과 같은 줄, 지금 보는 제출본 표시, 없으면 없다고", () => {
+    const p = printedList({ week: { "2026-12-12": { html: "", asOf: "", at: "2026-12-12T03:00:00.000Z" } } });
+    const h = printedNav(p, "#report/week/2026-12-12/p");
+    expect(h).toContain(">낸 것</h2>");
+    expect(h).toMatch(/href="#report\/week\/2026-12-12\/p" aria-current="page"/);
+    expect(printedNav(p, "#report/week")).not.toContain("aria-current");
+    expect(printedNav([], "#report/week")).toContain("아직 제출을 확정한 보고가 없습니다");
+  });
+  it("확인표는 지금 낼 주간·월간 보고에만: 지난 기간·제출본·연간·팀장은 없음", () => {
+    expect(checkKind("#report/week", rows)).toBe("week");
+    expect(checkKind("#report", rows)).toBe("week");
+    expect(checkKind("#report/week/2026-12-18", rows)).toBe("week");   // 이번 기간을 기간 칸으로 연 주소
+    expect(checkKind("#report/month", rows)).toBe("month");
+    for (const h of ["#report/week/2026-12-11", "#report/week/2026-12-18/p", "#report/month/2026-10", "#report/year", "#report/team", "#mgmt/week", "#today"]) expect(checkKind(h, rows)).toBeNull();
   });
   it("세 묶음(이번에 낼 것·낸 것·다른 보고), 상태는 앞 토막만, 지금 보는 것 표시", () => {
     const h = reportNav(rows, printedList({ week: { "2026-12-12": { html: "", asOf: "", at: "2026-12-12T03:00:00.000Z" } } }), "#report/week/2026-12-12/p");

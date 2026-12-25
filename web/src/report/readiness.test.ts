@@ -192,6 +192,15 @@ describe("확인표 그리기", () => {
     expect(h).toContain('href="#report/week"');
     expect(text(h)).toContain("보고서 열기");
   });
+  it("보고서 옆 확인표: 현황과 같은 줄·같은 숫자, 보고서 열기 단추 없이 까닭은 노란 줄에만", () => {
+    const c = weekCheck(makeSample(), st), home = renderCheck(c, { other: 0 }), side = renderCheck(c, { other: 0, side: true });
+    expect(text(side)).toContain("내기 전에 확인할 것");
+    expect(side).not.toContain("보고서 열기");
+    const cells = (h: string) => [...h.matchAll(/<tr[^>]*data-ck="([^"]+)"><td>(.*?)<\/td><td class="n">(.*?)<\/td><td class="n pv">(.*?)<\/td>/g)].map((x) => x.slice(1));
+    expect(cells(side)).toEqual(cells(home));
+    expect(cells(side).length).toBe(c.rows.length);
+    for (const x of side.matchAll(/<tr( class="nd")? data-ck.*?<\/tr>/g)) expect(/<td class="say">/.test(x[0])).toBe(!!x[1]);
+  });
   it("머리 한 줄은 정직하게: 맞지 않은 점검이 있으면 「맞습니다」라고 하지 않는다", () => {
     const m = makeSample();
     m.checks = m.checks.filter((c) => c.status === "ok");
