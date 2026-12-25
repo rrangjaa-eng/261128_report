@@ -18,15 +18,16 @@ export function closingYears(today: string, bookYear: number): number[] {
 /** 작년을 다시 결산해야 하는 날인가(작년 세금 일정·작년 결산 고르기): 올해 중간예납 기한(8/31, 쉬는 날이면 다음 영업일)까지. */
 export const priorYearNeeded = (today: string) => today <= interimDue(+today.slice(0, 4));
 
-export type PeriodKind = "week" | "month" | "year";
-/** 기간 이름: 오늘이 그 기간 안이면 「이번 주」「이번 달」「올해」, 아니면 「2026년」「12월」「12/1~12/5 주」처럼 그 기간 자체.
+export type PeriodKind = "day" | "week" | "month" | "year";
+/** 기간 이름: 오늘이 그 기간 안이면 「오늘」「이번 주」「이번 달」「올해」, 아니면 「2026년」「12월」「12/1~12/5 주」처럼 그 기간 자체.
  *  start·end·today = YYYY-MM-DD 또는 YYYYMMDD. 해가 다르면 달 이름에 해를 붙인다. */
 export function periodWord(kind: PeriodKind, start: string, end: string, today: string): string {
   const d = (x: string) => x.replace(/-/g, "");
   const s = d(start), e = d(end), t = d(today);
-  if (s <= t && t <= e) return kind === "week" ? "이번 주" : kind === "month" ? "이번 달" : "올해";
+  if (s <= t && t <= e) return kind === "day" ? "오늘" : kind === "week" ? "이번 주" : kind === "month" ? "이번 달" : "올해";
   if (kind === "year") return `${s.slice(0, 4)}년`;
   if (kind === "month") return s.slice(0, 4) === t.slice(0, 4) ? `${+s.slice(4, 6)}월` : `${s.slice(0, 4)}년 ${+s.slice(4, 6)}월`;
   const md = (x: string) => `${+x.slice(4, 6)}/${+x.slice(6, 8)}`;
-  return `${s.slice(0, 4) === t.slice(0, 4) ? "" : `${s.slice(0, 4)}년 `}${md(s)}~${md(e)} 주`;
+  const yy = s.slice(0, 4) === t.slice(0, 4) ? "" : `${s.slice(0, 4)}년 `;
+  return kind === "day" ? `${yy}${md(s)}` : `${yy}${md(s)}~${md(e)} 주`;
 }

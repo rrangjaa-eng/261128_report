@@ -10,22 +10,21 @@ const wl: Worklog = { ...emptyWorklog(), entries: [
   { id: "e2", date: "2099-01-06", area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], caseId: null, createdAt: t, updatedAt: t },
 ] };
 describe("업무 보고 문서(테스트 자료)", () => {
-  it("처리한 업무가 요지 첫 줄, 초안 표시, 증빙 주소는 안 나감", () => {
+  it("총괄이 맨 앞, 초안 표시, 증빙 주소는 안 나감", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = reportHtml(r, wl, "2099-01-07");
     expect(h).toContain("초안");
-    expect(h).toContain("처리한 업무");
-    expect(h.indexOf("처리한 업무")).toBeLessThan(h.indexOf("정기 업무 기한 준수"));
-    expect(h.indexOf("정기 업무 기한 준수")).toBeLessThan(h.indexOf("대표님이 정하실 것"));
+    expect(h.indexOf("업무 총괄")).toBeGreaterThan(0);
+    expect(h.indexOf("업무 총괄")).toBeLessThan(h.indexOf("전표 100건"));
     expect(h).not.toMatch(/지킨 것|대표께 필요한 것|받아 온 돈|돈을 지킴/);
     expect(h).toContain("전표 100건");
     expect(h).not.toContain("mail.example");
   });
   it("제목: 주간·월간·연간 모두 업무 보고", () => {
     const h = (k: "week" | "month" | "year") => reportHtml(newReport(wl, k, "2099-01-05", "rt" + k, t), wl, "2099-01-07");
-    expect(h("week")).toContain("업무 보고(주간)");
-    expect(h("month")).toContain("업무 보고(월간)");
-    expect(h("year")).toContain("업무 보고(연간)");
+    expect(h("week")).toContain(">주간 업무 보고<");
+    expect(h("month")).toContain(">월간 업무 보고<");
+    expect(h("year")).toContain(">연간 업무 보고<");
   });
   it("확정본은 얼린 문서 그대로", () => {
     const r = newReport(wl, "month", "2099-01-05", "r2", t);
@@ -38,13 +37,13 @@ describe("업무 보고 문서(테스트 자료)", () => {
     const r = newReport(wl, "week", "2099-03-02", "r3", t);
     expect(reportHtml(r, wl, "2099-03-03")).toContain("이 기간 기록 없음");
   });
-  it("양식 B(기본): 업무 내역 뒤에 붙임, A는 붙임 없이 이어서", () => {
+  it("첫 장(총괄·처리 내역·진행 중) 뒤에 붙임, 날짜별 업무 내역은 붙임에", () => {
     const wl2: Worklog = { ...wl, entries: [...wl.entries, { ...wl.entries[1]!, id: "o", kind: "이슈", text: "아직 진행 중인 일" }] };
     const r = newReport(wl2, "week", "2099-01-05", "r3", t);
-    const b = buildHtml(r, wl2, "2099-01-07", true), a = buildHtml(r, wl2, "2099-01-07", true, { layout: "A" });
+    const b = buildHtml(r, wl2, "2099-01-07", true);
     expect(b).toContain('<h2 class="wl-attach">붙임</h2>');
-    expect(b.indexOf("주간 업무 내역")).toBeLessThan(b.indexOf("wl-attach"));
-    expect(a).not.toContain("wl-attach");
+    expect(b.indexOf("진행 중인 업무")).toBeLessThan(b.indexOf("wl-attach"));
+    expect(b.indexOf("wl-attach")).toBeLessThan(b.indexOf("주간 업무 내역"));
   });
   it("자료 늦음·미리 처리 표시(탓하는 말 없음)", () => {
     const w: Worklog = { ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·증빙", every: "month", day: 15, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t }],

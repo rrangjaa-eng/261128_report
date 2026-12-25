@@ -7,14 +7,15 @@ import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
 import { docNo, esc } from "../report/format";
 import { seoulClock } from "../calc/util";
 import { grid, item } from "../report/docs";
-import { dot, md, rootSeg } from "./aggregate";
+import { md, periodLabel, rootSeg } from "./aggregate";
 import { doneBy, rootOfThread, threadIndex } from "./thread";
 import { entryDetailSegs } from "./draft";
 import { amt, cnt } from "../calc/money";
+import { docHead } from "./sheet";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
-export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string; entry?: string }   // entry = 일지 id   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
+export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string; entry?: string; todo?: string }   // entry = 일지 id   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
 /** ISO 시각 → 서울 [YYYY-MM-DD, HH:MM](calc/util seoulClock 에서 자름). */
 export function seoul(iso: string): [string, string] {
   const c = seoulClock(iso);
@@ -59,7 +60,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     if (c && c[0] === day && !t.fromRoutine && !t.fromEntry) items.push({ time: c[1], kind: "할 일 등록", text: t.title });
     // 완료 줄은 끝낸 일지가 없을 때만(일지가 있으면 그 일지 줄에 「끝낸 할 일」로).
     const d = at(t.doneAt);
-    if (d && d[0] === day && !(t.entryId && live.has(t.entryId))) items.push({ time: d[1], kind: "할 일 완료", text: t.title });
+    if (d && d[0] === day && !(t.entryId && live.has(t.entryId))) items.push({ time: d[1], kind: "할 일 완료", text: t.title, todo: t.id });
     for (const p of t.parts ?? []) entryIds.add(p.entryId);
   }
   for (const e of wl.entries) {
@@ -84,7 +85,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
 }
 
 // ───────── 인쇄 문서(사용자 2026-11-30 「인쇄해서 대표에게 전달할 수도」) ─────────
-// 업무 보고와 같은 결재 양식: 결재란 · 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 흑백.
+// 업무 보고와 같은 양식(결재란 없음): 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 흑백.
 
 /** 시간 줄 아래 펼쳐 보는 전표별 목록. 화면에서만(인쇄는 시간 요약만, 사용자 2026-12-01 선택). */
 export function voucherList(xs: FlowVoucher[]): string {
@@ -100,10 +101,8 @@ function editList(e: LedgerEdit): string {
     ...e.removed.map((x) => `<tr><td class="d">${day(x.key)}</td><td>지움</td><td>${esc(rest(x.was))}</td><td>-</td></tr>`)];
   return `<details class="wl-vlist no-print"><summary>전표 ${cnt(rows.length)}건 보기</summary>${grid(["전표(일자·번호)", "구분", "전 값", "지금 값"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 계정·차변·대변·거래처·프로젝트·적요 중 하나라도 다르면 고침.</p></details>`;
 }
-const WD = "일월화수목금토";
 export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: string): string {
   const f = dayFlow(wl, lg, day);
-  const wd = WD[new Date(`${day}T00:00:00Z`).getUTCDay()];
   const gist = grid(["구분", "내용", "건수|n"], [
     `<tr><td class="q">업무 시간대</td><td class="a">${f.first ? `첫 기록 ${f.first} · 마지막 기록 ${f.last}` : "시각이 남은 기록 없음"}</td><td class="n">${cnt(f.items.length)}건</td></tr>`,
     `<tr><td class="q">장부 전표 입력</td><td class="a">${f.vouchers ? "분개장 입력 일시 기준" : "없음"}</td><td class="n">${cnt(f.vouchers)}건</td></tr>`,
@@ -118,14 +117,8 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
   if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}${x.edits ? editList(x.edits) : ""}</td></tr>`))));
   if (f.later.length) body.push(item(++no, "이날 한 일(나중에 적어 시각 없음)", grid(["내용"], f.later.map((t) => `<tr><td>${esc(t)}</td></tr>`))));
   if (!body.length) body.push(item(++no, "기록 없음", `<p class="plain">이날 시각이 남은 기록이 없습니다.</p>`));
-  const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   return `<article class="doc kdoc wl-doc">
-<header class="kdoc-head"><h1 class="kdoc-title">일일 업무 흐름</h1><div class="kdoc-top">${approve}</div></header>
-<table class="kdoc-info">
-<tr><th>문서번호</th><td>${docNo("업무", day, "D")}</td><th>작성일</th><td>${dot(today)}</td></tr>
-<tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
-<tr><th>대상 일자</th><td colspan="3">${dot(day)} (${wd})${day === today ? ` ${seoul(new Date().toISOString())[1]} 기준` : ""}</td></tr>
-</table>
+${docHead(wl, { title: "일일 업무 흐름", no: docNo("업무", day, "F"), written: today, periodName: "대상 일자", period: `${periodLabel("day", day, day)}${day === today ? ` ${seoul(new Date().toISOString())[1]} 기준` : ""}` })}
 <section class="gist-sec"><h2>요지</h2>${gist}<p class="note">시각이 남는 기록만 계산합니다: 분개장 입력 일시, 고친·지운 전표는 분개장을 받은 시각, 할 일 등록·완료를 누른 시각, 일지를 적은 시각, 대량이체 처리·대표 보고 작성·근거 대조 시각. 통화·회의·확인만 한 일은 들어가지 않습니다.</p></section>
 ${body.join("\n")}
 </article>`;

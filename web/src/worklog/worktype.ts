@@ -3,7 +3,7 @@
 // 저장하지 않고 그때그때 판단한다: 지난 일지도 같은 규칙으로 묶이고, 규칙이나 고친 표현이 바뀌면 함께 바뀐다.
 // 규칙은 2026년 실제 일지 1,000건에 대어 보고 다듬었다. 외부 AI 없이 규칙으로만.
 import { phraseKey } from "./area";
-import type { Entry, Worklog } from "./model";
+import type { Entry, Worklog, SiteEventType } from "./model";
 
 export const WORK_TYPES = ["매출 세금계산서 발행", "매입 계산서·증빙 확인", "법인카드 내역·영수증 정리", "카드 결제·반출 지원", "지급요청 확인·지급", "입금·미수 확인",
   "은행·대출·예금", "전표 입력·장부 정리", "자금계획·대표 보고", "세금 신고", "사업·기타소득 확인증", "연말정산", "급여·4대보험·퇴직연금", "입퇴사 서류·증명서", "채용", "정부 지원금 신청",
@@ -59,3 +59,6 @@ export function setType(wl: Worklog, entryId: string, type: WorkType, now: strin
   if (!key || wl.typeLearn?.[key]?.type === type) return wl;
   return { ...wl, typeLearn: { ...(wl.typeLearn ?? {}), [key]: { type, at: now } } };
 }
+
+/** 처리 기록(대량이체·보고 작성 등)의 업무 종류: 역할·건수·처리 내역이 모두 이것으로 나눈다. */
+export const EVENT_TYPE: Record<SiteEventType, WorkType> = { "이체 파일": "지급요청 확인·지급", "대표 보고 인쇄": "자금계획·대표 보고", "경영관리 보고 인쇄": "자금계획·대표 보고", "대표 보고 고침": "자금계획·대표 보고", "자료 수집": "전표 입력·장부 정리" };

@@ -11,8 +11,9 @@ export const addDays = isoAddDays;
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 export const weekday = (s: string) => WD[weekdayOf(s)]!;
 
-/** 그 날짜가 든 기간(주 = 월~일). */
+/** 그 날짜가 든 기간(하루, 주 = 월~일). */
 export function periodOf(kind: ReportKind, date: string): { start: string; end: string } {
+  if (kind === "day") return { start: date, end: date };
   if (kind === "week") { const start = toIso(mondayOf(date)); return { start, end: addDays(start, 6) }; }
   if (kind === "month") return { start: date.slice(0, 8) + "01", end: isoMonthEnd(date.slice(0, 7)) };
   return { start: date.slice(0, 4) + "-01-01", end: date.slice(0, 4) + "-12-31" };
@@ -21,7 +22,13 @@ export function periodOf(kind: ReportKind, date: string): { start: string; end: 
 export const prevPeriod = (kind: ReportKind, start: string) => periodOf(kind, addDays(start, -1));
 export { dot };
 export const md = (d: string) => `${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+/** 걸린 시간 글: 「1시간 17분」. */
+export function hoursText(min: number): string {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${cnt(h)}시간${m ? ` ${m}분` : ""}` : `${m}분`;
+}
 export function periodLabel(kind: ReportKind, start: string, end: string): string {
+  if (kind === "day") return `${dot(start)}(${weekday(start)})`;
   if (kind === "week") return `${dot(start)}(${weekday(start)}) ~ ${md(end)}(${weekday(end)})`;
   if (kind === "month") return `${start.slice(0, 4)}년 ${+start.slice(5, 7)}월`;
   return `${start.slice(0, 4)}년`;
@@ -115,7 +122,6 @@ export interface Period {
   late: Unit[];                   // 지난 보고 뒤 확인된 결과: 결과 확인일은 앞 기간인데, 그 기간을 확정한 뒤 이 기간에 적은 것(주간·월간만, 검토 결정 라-1)
   followUps: Unit[];              // 기간 안 기록이 있지만 이미 결과 확인됐거나 끝낸 사안(후속 기록, 검토 나-3)
   progressed: Unit[];             // 기간 안에 기록이 있으나 기간 끝까지 결과 확인 전(발견·진행)
-  open: Unit[];                   // 기간 끝날 기준 진행 중·결정 대기(후속 관리)
   decisions: { unit: Unit | null; entry: Entry }[];   // 기간 안에 받은 경영진 결정
   byArea: { area: Area; entries: number }[];
   byKind: Record<WorkKind, number>;   // 업무 구분별 일지 수(entryKind, 사안 구분 따름)
@@ -151,7 +157,6 @@ export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: st
     if (ev.amount != null && ev.qty) addQ({ item: `${ev.qty.item} 금액`, unit: "원", amount: ev.amount }, EVENT_AREA[ev.type], true);
   }
   const touched = (u: Unit) => u.entries.some((e) => inP(e.date, start, end));
-  const started = (u: Unit) => (u.entries[0]?.date ?? u.case?.createdAt.slice(0, 10) ?? "9999") <= end;
   const unitOf = new Map<string, Unit>();
   for (const u of all) for (const e of u.entries) unitOf.set(e.id, u);
   return {
@@ -161,7 +166,6 @@ export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: st
     late: kind === "year" ? [] : lateUnits(wl, all, kind, start, end),
     followUps: all.filter((u) => touched(u) && !inP(u.confirmedOn ?? undefined, start, end) && ((u.confirmedOn && u.confirmedOn < start) || (u.endedOn && u.endedOn <= end))),
     progressed: all.filter((u) => touched(u) && !(u.confirmedOn && u.confirmedOn <= end) && !(u.endedOn && u.endedOn <= end)),
-    open: all.filter((u) => started(u) && ["진행 중", "결정 대기"].includes(stateAt(u, end))),
     decisions: live(wl.entries).filter((e) => e.detail?.decision && inP(e.detail.decision.date, start, end)).sort((a, b) => (a.detail!.decision!.date < b.detail!.decision!.date ? -1 : 1))
       .map((e) => ({ unit: unitOf.get(e.id) ?? null, entry: e })),
     redo: redoTotals(entries),
