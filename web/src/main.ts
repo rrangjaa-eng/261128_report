@@ -1,5 +1,5 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
-import { seoulHm, seoulWhen, seoulYmd, seoulIso } from "./calc/util";
+import { seoulHm, seoulWhen, seoulYmd, seoulIso, toIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
@@ -29,16 +29,16 @@ import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
-import { gapNote, mountSummary, type StepsIn } from "./summary";
+import { mountSummary, type StepsIn } from "./summary";
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
 import { projection, summaryWeek, unreadNote } from "./report/docs";
-import { adviceTodos, gapToJudge, homeGroups, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
+import { homeGroups, mountToday } from "./today";
+import { judgeHome } from "./homeJudge";
 import { mountProof } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
-import { heldBy } from "./calc/freshness";
 import { flagCount, mountWatch } from "./watch/view";
 import { writeNotesKind } from "./watch/notesForm";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
@@ -50,7 +50,7 @@ import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/pay
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";
 import { checkArea } from "./worklog/area";
-import { nextTodoKey, splitNextKey } from "./worklog/todos";
+import { splitNextKey } from "./worklog/todos";
 import { makeRecalc, type Change } from "./recalc";
 import { failed, setFailSink } from "./failNote";
 import { makePayoutChecks } from "./payouts/checks";
@@ -61,12 +61,12 @@ import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
-import { FIXES_KEY, FIX_NAMES, isFixKind, type FixKind } from "./calc/fixes";
+import { FIXES_KEY, FIX_NAMES, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
-import { checkBadge, heldCheck, knownFails, newFails, TODO_HAVE, TODO_LABEL } from "./report/checkActs";
-import { amt, cnt, wonT } from "./calc/money";
+import { checkBadge, knownFails, newFails } from "./report/checkActs";
+import { cnt, wonT } from "./calc/money";
 setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화면 아래 한 줄로(failNote.ts)
 mountEllipsisTitle();
 
@@ -129,74 +129,14 @@ const today = mountToday(document.getElementById("today-list")!, (id, how) => (h
   else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
 });
 function drawToday() {
-  const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
-  const { items, invoiced } = adviceTodos(m, t);
-  if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
-    items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
-  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${cnt(closingModel.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
-  for (const x of closing.taxes()?.soon.rows ?? []) {   // 「30일 안에 낼 세금」은 closing/taxes.ts soonOf 한 규칙
-    const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
-    items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : `${wonT(x.amount)}`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
-  }
-  // 점검에서 바로 처리할 건(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로 한 줄씩.
-  // 종류(고치기 종류, 없으면 확인함 열쇠 앞머리)마다 3건까지, 나머지는 점검마다 「n건 더」 한 줄(규칙 10). 고르는 것은 본인(이름으로 짐작하지 않음).
-  const per: Record<string, number> = {}, restBy: Record<string, number> = {}, nameBy: Record<string, string> = {};
-  const have = new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean));
-  for (const c of m?.checks ?? []) {
-    if (c.status === "ok" || c.title === "직접 정한 것") continue;
-    for (const r of c.rows ?? []) {
-      if (heldCheck(c, r)) continue;
-      const fx = typeof r._fix === "string" ? r._fix : "", seen = typeof r._seen === "string" ? r._seen : "";
-      const kind = fx ? fx.split("|")[0]! : seen ? seen.split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : "";
-      if (!kind || (fx && !isFixKind(kind))) continue;
-      per[kind] = (per[kind] ?? 0) + 1;
-      if (per[kind]! > 3) { restBy[c.title] = (restBy[c.title] ?? 0) + 1; nameBy[c.title] = c.label ?? c.title; continue; }
-      // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
-      const whole = r.내용 === "이 점검 전체";
-      const vis = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim()))).slice(0, 3)
-        .map(([, v]) => (typeof v === "number" ? amt(v) : String(v)));
-      const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
-      const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
-      if (fx && isFixKind(kind)) acts.push({ label: FIX_NAMES[kind].act, fix: fx });
-      if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
-      if (r._upload) acts.push({ label: "파일 업로드", hash: `#own/${chkRef(c.title)}`, pri: true });
-      if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
-      else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
-      if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
-      acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, link: true });
-      // 할 일 제목 앞머리 = 수정 종류 이름(calc/fixes FIX_NAMES 한 곳). 확인함(seen)은 여러 점검에 쓰여 그 점검 이름 + 「확인」.
-      const head = !fx ? "" : kind === "seen" ? `${c.label ?? c.title} 확인` : isFixKind(kind) ? FIX_NAMES[kind].name : kind;
-      const title = fx ? `${head}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`;
-      items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts });
-    }
-  }
-  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${nameBy[title] ?? title}: 바로 처리할 건 ${cnt(rest)}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
-  // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
-  const tg = own.state().targets;
-  if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
-    items.push({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${m.asOf.slice(0, 4)}년 팀 목표 입력`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "입력", hash: "#own/team-goal", pri: true }] });
-  // 차입금 만기일(점검 2026-12-02): 잔액이 남았는데 만기일을 모르거나, 차입금현황 만기가 지났거나, 연장 예정으로 넣은 날짜가 지났으면 넣으라고 올린다.
-  // 장부 잔액으로 하는 말이라 분개장이 보류면 하지 않는다(만기일을 모르는 것·연장 예정은 입력 값 이야기라 그대로).
-  const loanHeld = heldBy("loan", m?.holds ?? []).length > 0;
-  for (const x of m?.loans ?? []) {
-    if (!(x.balance > 0)) continue;
-    const why = !x.due ? "만기일을 알 수 없어 자금 전망에 상환이 빠져 있습니다."
-      : !loanHeld && x.due < t && x.dueFrom !== "입력" ? `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 입력해 주세요.`
-      : x.due < t && x.dueState === "예정" ? `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 「연장 완료」로 바꿔 주세요.` : "";
-    if (why) items.push({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 입력`, sub: why, level: "확인", acts: [{ label: "입력", hash: "#own/loans", pri: true }] });
-  }
-  if (closingModel && !closingModel.planConfirmed)
-    items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}`, pri: true }] });
-  // 프로젝트 차이(첫 묶음): 장부·인트라넷 이익이 다른 프로젝트마다 한 줄, 손익·프로젝트 화면 판정 그대로(사용자 카드 2026-12-17).
-  const gapItems = projectGapTodos(gapToJudge(m), invoiced);
-  items.push(...gapItems);
-  const wt = worklog.todos();
-  for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] });
-  // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
-  for (const n of worklog.lateNexts()) items.push({ id: `late:${nextTodoKey(n.entryId, n.idx)}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: nextTodoKey(n.entryId, n.idx), todoHow: "cont" }] });
+  // 무엇을 확인할지는 homeJudge.ts 한 곳에서 판단하고, 여기서는 값을 모아 넘기고 결과를 그리기만 한다.
+  const t = toIso(todaySeoul()), wt = worklog.todos();
+  const { items, notes } = judgeHome({ today: t, model: own.state().data?.model, targets: own.state().targets, madeTransfer: (d) => worklog.madeTransfer(d),
+    closing: closingModel ? { lawNeeds: closingModel.lawNeeds ?? 0, planConfirmed: !!closingModel.planConfirmed, planYear: closingModel.plan.year } : null,
+    taxes: closing.taxes()?.soon.rows ?? null, todos: wt.open, lateNexts: worklog.lateNexts() });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
-  today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(gapToJudge(m), projectGapTodos(gapToJudge(m)).length - gapItems.length, !!m && heldBy("gap", m.holds ?? []).length > 0) });
+  today.show(items, t, wt.doneToday, notes);
   // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 확인할 것은 건, 점검은 어긋난 점검 개수
   shell.badge("today", items.length ? `${cnt(items.length)}건` : "", `확인할 것 ${cnt(items.length)}건`);
   homeCount = homeGroups(items, t).map((x) => [x.g, x.rows.length] as [string, number]);

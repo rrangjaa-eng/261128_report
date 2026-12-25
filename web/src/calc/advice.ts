@@ -1,94 +1,129 @@
-// 조언: 계산 결과에 규칙을 대어 PC(브라우저) 안에서 만든다. 자료를 밖으로 보내지 않는다.
-// 모르는 값(null)은 규칙을 건너뛴다. 0 으로 보지 않는다.
-import type { CheckResult } from "./checks";
-import { heldBy, heldNames, partFor, type Hold, type JudgeKind } from "./freshness";
+// 장부·자금 쪽 판단 한 곳(판단 구조 2단계, 2026-12-25). 계산 결과에 규칙을 대어 PC(브라우저) 안에서 만든다. 자료를 밖으로 보내지 않는다.
+// judgeBook 이 주제마다 대상 전체를 판단해 상태와 까닭을 남기고, 「확인할 것」 문장(adviseFrom)은 그 「물어볼 것」에서만 나온다.
+// 모르는 값(null)은 「판단 못 함」이다. 0 으로 보지 않는다.
+import { heldNames, partFor, type Hold, type HoldOf } from "./freshness";
 import { AR_DAYS } from "./inflow";
 import type { Billed } from "./gapclues";
+import { ask, done, heldVerdict, judgeAll, unsure, watch, type Judgement, type Verdict } from "./judge";
 import { tradeKey } from "./keys";
 import { cnt, wonT } from "./money";
 
 export type Level = "주의" | "확인" | "참고";
-export interface Advice { id: string; level: Level; text: string }
+/** id = 「갈래:대상」. 화면 주소는 갈래로 정한다(report/fromCalc.ts). */
+export interface Advice { id: string; level: Level; text: string; figure: number | null }
 
 export interface AdviceInput {
   weeks?: { lowest: { date: string; balance: number } | null };
+  /** 4주 창이 끝난 뒤 6개월까지 달마다 확정 월말 잔액(통장 잔액을 모르면 null). month = YYYY-MM, complete = 그 달 자금계획이 다 들어왔는지. */
+  later?: { month: string; end: number | null; complete: boolean }[];
   months?: { lowest: { date: string; balance: number } | null };
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
   receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
-  /** 행사 뒤 7일이 넘은 것만(calc/unbilled.ts 가 가린다) */
-  uninvoiced?: { code: string; name: string; eventDate: string; days: number; /** 미발행의 반대 근거(gapclues.ts billedElsewhere) */ billed?: Billed }[];
-  requestsNotInPlan?: { payId: string; partner: string; amount: number }[];
-  /** 본인이 확인함으로 내려 위 목록에서 뺀 건수. */
-  requestsSeen?: number;
-  checks?: CheckResult[];
+  /** v = 대상마다 제 계산 파일이 낸 판정: 계산서 calc/unbilled, 지급 요청 calc/requestjudge, 미지급 calc/unplannedpay, 프로젝트 차이 calc/profitgap */
+  invoices?: { code: string; name: string; days: number | null; rest: number | null; /** 미발행의 반대 근거(gapclues.ts billedElsewhere) */ billed?: Billed; v: Verdict }[];
+  requests?: { payId: string; partner: string; amount: number | null; v: Verdict }[];
+  payables?: { tradeCode: string; tradeName: string; gap: number; v: Verdict }[];
+  projects?: { code: string; name: string; v: Verdict }[];
+  /** 중복 입력 의심 전표 묶음(dupvouchers.ts). seen = 확인함으로 내린 묶음. */
+  duplicates?: { key?: string; date: string; amount: number; tradeName: string; vouchers: string[]; seen?: boolean }[];
+  /** 본인 확인표의 점검 전부(확인함을 반영한 뒤). */
+  checks?: { title: string; status: "ok" | "fail" | "unknown"; detail: string; held?: string; rows?: readonly Record<string, unknown>[]; /** 이 점검이 일부만 다시 보는 더 넓은 점검의 제목 */ partOf?: string; /** 자료 자체를 보는 점검이면 그 자료와 까닭 */ holdOf?: HoldOf }[];
   /** 판단에 쓰지 않을 자료(freshness.ts). 이 자료에 기대는 판단은 하지 않고 자료마다 「판단 보류」 한 줄만 낸다. */
   holds?: readonly Hold[];
-  /** 중복 입력 의심 전표 묶음(dupvouchers.ts). */
-  duplicates?: { date: string; amount: number; tradeName: string; vouchers: string[] }[];
-  /** 장부에 갚을 돈이 있는데 자금계획에 없는 거래처(unplannedpay.ts). */
-  unplannedPayables?: { items: { tradeName: string; gap: number }[]; total: number; seen?: number };
-}
-
-export interface AdviceRules {
   /** 지켜야 할 최저 잔액. 본인이 정함. null = 정하지 않음: 0원 아래로 갈 때만 알림. */
   minCash: number | null;
 }
 
 const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
+const ym = (m: string) => `${m.slice(0, 4)}년 ${+m.slice(5, 7)}월`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
+// 이름 끝 글자에 받침이 있으면 「이」, 없으면 「가」(한글이 아니면 「이」).
+const iGa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
+const dupId = (d: { key?: string; date: string; vouchers: string[] }) => d.key ?? `${d.date}-${d.vouchers.join("·")}`;
 
-export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
-  // 미수 확인 = 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫.
-  const agingDays = AR_DAYS;
-  // 이름 끝 글자에 받침이 있으면 「이」, 없으면 「가」(한글이 아니면 「이」).
-  const iGa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
-  const less = (n: number | undefined, unit: string) => (n ? ` 확인함으로 내린 ${cnt(n)}${unit}은 뺐습니다.` : "");
-  const out: Advice[] = [];
-  const checkAdvice: Advice[] = [];
-  const holds = inp.holds ?? [], can = (k: JudgeKind) => !heldBy(k, holds).length;
-  for (const h of holds) out.push({ id: `hold:${h.id}`, level: "주의", text: `판단 보류: ${h.why} 그때까지 이 자료로 하는 판단(${heldNames(h).join("·")})은 하지 않습니다.${h.checks ? ` 이 자료에 기대는 점검 ${cnt(h.checks)}개${h.rows ? `(처리할 것 ${cnt(h.rows)}건)` : ""}도 보류합니다.` : ""}` });
+/** 미수: 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫이 있으면 묻는다. */
+function judgeAging(t: NonNullable<AdviceInput["receivables"]>[number]): Verdict {
+  if (!t.open.length) return done("ar-none", "받을 금액이 없습니다.");
+  const late = t.open.filter((o) => o.ageDays !== null && o.ageDays > AR_DAYS);
+  if (late.length) return ask("ar-late", `${t.tradeName} 미수 ${wonT(late.reduce((s, o) => s + o.amount, 0))}이 ${AR_DAYS}일 넘게 남아 있습니다(가장 오래된 것 ${Math.max(...late.map((o) => o.ageDays!))}일).`);
+  return t.open.some((o) => o.ageDays === null) ? unsure("ar-no-date", "언제 매출인지 알 수 없는 미수가 있습니다.") : watch("ar-young", `매출 뒤 ${AR_DAYS}일이 아직 지나지 않았습니다.`);
+}
+
+function judgeCheck(c: NonNullable<AdviceInput["checks"]>[number], holds: readonly Hold[], failed: ReadonlySet<string>): Verdict {
+  if (c.status === "ok") return done("check-ok", "맞습니다.");
+  if (c.held) return unsure("held", c.held);
+  if (c.status === "fail" && c.partOf && failed.has(c.partOf)) return done("check-part", `「${c.partOf}」 점검이 같은 줄을 이미 묻습니다.`);
+  // 자료가 오래됐다·빠졌다는 말은 보류 줄이 이미 했으므로 같은 자료·같은 까닭이면 또 묻지 않는다.
+  if (c.status === "fail" && c.holdOf && holds.some((h) => h.id === c.holdOf!.id && h.state === c.holdOf!.state)) return unsure("held", "그 자료의 판단 보류 줄과 같은 말입니다.");
+  if (c.status === "fail") return ask("check-fail", `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.`);
+  return c.rows?.some((r) => r._fix || r._seen || r._collect || r._upload) ? ask("check-rows", "점검에 처리할 건이 있습니다.") : unsure("check-unknown", c.detail || "맞는지 알 수 없습니다.");
+}
+
+/** 장부·자금 주제마다 대상 전체의 판단. 넣은 대상은 하나도 빠지지 않는다(calc/judge.ts judgeAll). */
+export function judgeBook(inp: AdviceInput): Judgement[] {
+  const holds = inp.holds ?? [], min = inp.minCash, floor = min ?? 0;
   const part = partFor("cash-low", holds), partNote = part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : "";
-
-  // 분개장이 오래돼 보류 줄이 있으면 「분개장 최신 여부」 점검은 같은 말이라 따로 내지 않는다.
-  for (const c of inp.checks ?? []) if (c.status === "fail" && !(c.id === "freshness" && holds.some((h) => h.id === "book" && h.state === "오래됨"))) checkAdvice.push({ id: `check:${c.id}`, level: "주의", text: `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.` });
+  const failed = new Set((inp.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
+  const out: Judgement[] = [];
+  const one = (topic: string, v: Verdict) => out.push({ topic, target: topic, name: topic, ...v });
 
   // 빈칸 = 정하지 않음(사용자 카드 2026-12-17): 최소 보유현금과 견주지 않고, 잔액이 0 아래로 갈 때만 알린다(보고서 「부족」과 같은 기준).
-  if (rules.minCash === null) {
-    out.push({ id: "min-cash-unset", level: "참고", text: "최소 보유현금을 정하지 않아 잔액이 0원 아래로 갈 때만 알립니다." });
-    const low = inp.weeks?.lowest;
-    if (can("cash-low") && low && low.balance < 0) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.${partNote}` });
-  } else {
-    const low = inp.weeks?.lowest;
-    if (can("cash-low") && low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(rules.minCash)})보다 낮아집니다.${partNote}` });
-    const m = inp.months?.lowest;
-    if (can("suspense") && m && inp.suspense && inp.suspense > 0 && m.balance - inp.suspense >= rules.minCash) {
-      out.push({ id: "suspense", level: "참고", text: `가수금 ${wonT(inp.suspense)}을 지금 상환해도 6개월 최저 잔액이 ${wonT(m.balance - inp.suspense)}으로 기준 위입니다.` });
-    }
+  one("최소 보유현금", min === null ? ask("min-unset", "최소 보유현금을 정하지 않아 잔액이 0원 아래로 갈 때만 알립니다.") : done("min-set", "정해 두었습니다."));
+  const low = inp.weeks?.lowest, cashHeld = heldVerdict("cash-low", holds);
+  if (inp.weeks) one("4주 잔액", cashHeld ?? (!low ? unsure("no-balance", "통장 잔액을 모릅니다.")
+    : low.balance >= floor ? watch("cash-ok", "4주 안에는 잔액이 기준 위입니다.")
+      : ask("cash-low", (min === null ? `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.` : `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(min)})보다 낮아집니다.`) + partNote)));
+  out.push(...judgeAll("4주 뒤 잔액", inp.later ?? [], (m) => ({ target: m.month, name: ym(m.month) }),
+    (m) => (m.end === null ? unsure("no-balance", "통장 잔액을 모릅니다.") : m.end < floor ? ask("later-low", `월말 잔액이 기준보다 ${wonT(floor - m.end)} 적습니다.${partNote}`) : watch("later-ok", "월말 잔액이 기준 위입니다.")), cashHeld));
+  const m6 = inp.months?.lowest;
+  if (inp.suspense && inp.suspense > 0) one("가수금", heldVerdict("suspense", holds) ?? (min === null || !m6 ? unsure("suspense-unknown", "최소 보유현금이나 6개월 잔액을 몰라 상환할 수 있는지 알 수 없습니다.")
+    : m6.balance - inp.suspense >= min ? ask("suspense-ok", `가수금 ${wonT(inp.suspense)}을 지금 상환해도 6개월 최저 잔액이 ${wonT(m6.balance - inp.suspense)}으로 기준 위입니다.`) : watch("suspense-wait", "지금 상환하면 6개월 안에 잔액이 기준 아래로 갑니다.")));
+
+  out.push(
+    ...judgeAll("미수", inp.receivables ?? [], (t) => ({ target: tradeKey(t.tradeCode) || t.tradeName, name: t.tradeName }), judgeAging, heldVerdict("aging", holds)),
+    ...judgeAll("계산서", inp.invoices ?? [], (u) => ({ target: u.code, name: u.name }), (u) => u.v, heldVerdict("invoice", holds)),
+    ...judgeAll("중복 전표", inp.duplicates ?? [], (d) => ({ target: dupId(d), name: d.tradeName }), (d) => (d.seen ? done("dup-seen", "확인함으로 내렸습니다.") : ask("dup", "같은 날·거래처·금액 전표가 두 장 넘게 있습니다.")), heldVerdict("dup", holds)),
+    ...judgeAll("미지급", inp.payables ?? [], (p) => ({ target: tradeKey(p.tradeCode) || p.tradeName, name: p.tradeName }), (p) => p.v, heldVerdict("unplanned-payables", holds)),
+    ...judgeAll("지급 요청", inp.requests ?? [], (r) => ({ target: r.payId, name: r.partner }), (r) => r.v, heldVerdict("unplanned-requests", holds)),
+    ...judgeAll("프로젝트 차이", inp.projects ?? [], (p) => ({ target: p.code, name: p.name }), (p) => p.v, heldVerdict("gap", holds)),
+    ...judgeAll("점검", inp.checks ?? [], (c) => ({ target: c.title, name: c.title }), (c) => judgeCheck(c, holds, failed)),
+  );
+  return out;
+}
+
+/** 「확인할 것」 문장: judgeBook 의 「물어볼 것」에서만. 대상이 많은 주제(중복 전표·미지급·지급 요청·4주 뒤 잔액)는 한 줄로 묶는다. */
+export function adviseFrom(judged: readonly Judgement[], inp: AdviceInput): Advice[] {
+  const asks = new Map<string, Map<string, Judgement>>();
+  for (const j of judged) if (j.state === "물어볼 것") (asks.get(j.topic) ?? asks.set(j.topic, new Map()).get(j.topic)!).set(j.target, j);
+  const of = (topic: string, target = topic) => asks.get(topic)?.get(target);
+  const rows = <T>(xs: readonly T[] | undefined, topic: string, id: (x: T) => string, rule?: string) => (xs ?? []).filter((x) => { const j = of(topic, id(x)); return !!j && (!rule || j.rule === rule); });
+  const seen = (topic: string, rule: string) => judged.filter((j) => j.topic === topic && j.rule === rule && j.state === "끝남").length;
+  const less = (n: number, unit: string) => (n ? ` 확인함으로 내린 ${cnt(n)}${unit}은 뺐습니다.` : "");
+  const sum = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0);
+  const out: Advice[] = [];
+  const add = (id: string, level: Level, text: string, figure: number | null = null) => { out.push({ id, level, text, figure }); };
+
+  for (const h of inp.holds ?? []) add(`hold:${h.id}`, "주의", `판단 보류: ${h.why} 그때까지 이 자료로 하는 판단(${heldNames(h).join("·")})은 하지 않습니다.${h.checks ? ` 이 자료에 기대는 점검 ${cnt(h.checks)}개${h.rows ? `(처리할 것 ${cnt(h.rows)}건)` : ""}도 보류합니다.` : ""}`);
+  const min = of("최소 보유현금"); if (min) add("min-cash-unset", "참고", min.why);
+  const low = of("4주 잔액"); if (low) add("cash-low", "주의", low.why, inp.weeks!.lowest!.balance);
+  const sus = of("가수금"); if (sus) add("suspense", "참고", sus.why);
+  // 4주 뒤~6개월 안의 자금 부족은 달이 여럿이어도 한 줄(사용자 카드 2026-12-25 「한 줄로 알림」).
+  const later = rows(inp.later, "4주 뒤 잔액", (m) => m.month).flatMap((m) => (m.end === null ? [] : [{ ...m, end: m.end }]));
+  if (later.length) {
+    const worst = later.reduce((a, b) => (b.end < a.end ? b : a)), part = partFor("cash-low", inp.holds ?? []);
+    add(`later-low:${worst.month}`, "확인", `4주 뒤부터 6개월 안에 월말 잔액이 ${inp.minCash === null ? "0원" : `기준(${wonT(inp.minCash)})`}보다 낮은 달이 ${cnt(later.length)}개월 있습니다. 가장 적은 달은 ${ym(worst.month)} 말 ${wonT(worst.end)}입니다(확정분).${worst.complete ? "" : " 그 달 자금계획이 다 들어오지 않아 바뀔 수 있습니다."}${part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : ""}`, worst.end);
   }
-
-
-  if (can("aging")) for (const t of inp.receivables ?? []) {
-    const late = t.open.filter((o) => o.ageDays !== null && o.ageDays > agingDays);
-    if (!late.length) continue;
-    const sum = late.reduce((s, o) => s + o.amount, 0);
-    const oldest = Math.max(...late.map((o) => o.ageDays!));
-    out.push({ id: `aging:${tradeKey(t.tradeCode)}`, level: "확인", text: `${t.tradeName} 미수 ${wonT(sum)}이 ${agingDays}일 넘게 남아 있습니다(가장 오래된 것 ${oldest}일).` });
-  }
-
-  if (can("invoice")) for (const u of inp.uninvoiced ?? []) {
-    out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다${u.billed?.all ? `. 계산서를 안 낸 것이 아닐 수 있습니다: ${u.billed.text}` : `(계산서 미발행으로 보임).${u.billed ? ` 다만 ${u.billed.text}` : ""}`}` });
-  }
-
-  const dups = inp.duplicates ?? [];
-  if (can("dup") && dups.length) out.push({ id: "dup", level: "확인", text: `두 번 입력된 것 같은 전표 ${cnt(dups.length)}묶음(${wonT(dups.reduce((s, d) => s + d.amount, 0))}). 가장 큰 것: ${md(dups[0]!.date)} ${dups[0]!.tradeName} ${wonT(dups[0]!.amount)}(전표 ${dups[0]!.vouchers.join("·")}).` });
-
-  const up = inp.unplannedPayables;
-  if (can("unplanned-payables") && up && up.items.length) out.push({ id: "unplanned-payables", level: "확인", text: `장부에 미지급 채무가 남았는데 자금계획에 없는 거래처 ${cnt(up.items.length)}곳(${wonT(up.total)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up.items[0]!.tradeName} ${wonT(up.items[0]!.gap)}.${less(up.seen, "곳")}` });
-
-  const rq = inp.requestsNotInPlan ?? [];
-  if (can("unplanned-requests") && rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${cnt(rq.length)}건(${wonT(rq.reduce((s, r) => s + r.amount, 0))}). 반영할 것만 체크하세요.${less(inp.requestsSeen, "건")}` });
+  for (const t of rows(inp.receivables, "미수", (x) => tradeKey(x.tradeCode) || x.tradeName)) add(`aging:${tradeKey(t.tradeCode)}`, "확인", of("미수", tradeKey(t.tradeCode) || t.tradeName)!.why);
+  for (const u of rows(inp.invoices, "계산서", (x) => x.code)) add(`invoice:${u.code}`, "확인", `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다${u.billed?.all ? `. 계산서를 안 낸 것이 아닐 수 있습니다: ${u.billed.text}` : `(계산서 미발행으로 보임).${u.billed ? ` 다만 ${u.billed.text}` : ""}`}`, u.rest);
+  const dups = rows(inp.duplicates, "중복 전표", dupId);
+  if (dups.length) { const t = sum(dups.map((d) => d.amount)); add("dup", "확인", `두 번 입력된 것 같은 전표 ${cnt(dups.length)}묶음(${wonT(t)}). 가장 큰 것: ${md(dups[0]!.date)} ${dups[0]!.tradeName} ${wonT(dups[0]!.amount)}(전표 ${dups[0]!.vouchers.join("·")}).`, t); }
+  const up = rows(inp.payables, "미지급", (x) => tradeKey(x.tradeCode) || x.tradeName).sort((a, b) => b.gap - a.gap);
+  if (up.length) { const t = sum(up.map((x) => x.gap)); add("unplanned-payables", "확인", `장부에 미지급 채무가 남았는데 자금계획에 없는 거래처 ${cnt(up.length)}곳(${wonT(t)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up[0]!.tradeName} ${wonT(up[0]!.gap)}.${less(seen("미지급", "short"), "곳")}`, t); }
+  const rq = rows(inp.requests, "지급 요청", (x) => x.payId, "unplanned");
+  if (rq.length) { const t = sum(rq.map((r) => r.amount ?? 0)); add("unplanned-requests", "확인", `자금계획에 없는 지급 요청 ${cnt(rq.length)}건(${wonT(t)}). 반영할 것만 체크하세요.${less(seen("지급 요청", "unplanned"), "건")}`, t); }
 
   out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
-  return [...checkAdvice, ...out];
+  const checks = rows(inp.checks, "점검", (c) => c.title, "check-fail").map((c): Advice => ({ id: `check:${c.title}`, level: "주의", text: of("점검", c.title)!.why, figure: null }));
+  return [...checks, ...out];
 }

@@ -50,14 +50,16 @@ export const CLUE_RULES: { key: ClueRule; side: "매출" | "원가" | "기간"; 
 ];
 
 export interface ClueRow { code: string; quote: number; budget: number; revenue: number; cost: number; diff: number; parts: { key: string; amount: number }[];
-  event: string | null; /** 인트라넷 클라이언트의 거래처코드(trades.ts 표가 하나로 정한 것만). 이 코드 매출이 없을 때만 쓴다. */ client?: string | null; /** 원가 쪽 원인을 보는 프로젝트(팀장 승인, 사용자 2026-12-04). */ costScope: boolean }
+  event: string | null; /** 원가 쪽 원인을 보는 프로젝트(팀장 승인, 사용자 2026-12-04). */ costScope: boolean }
+/** client = 인트라넷 클라이언트의 거래처코드(trades.ts 표가 하나로 정한 것만). 이 코드 매출이 없을 때만 쓴다. */
+export interface SaleRow { code: string; quote: number; revenue: number; client?: string | null }
 export interface CluePay { id: string; /** 화면에 보이는 목록 번호 */ no?: string; code: string | null; trade: string | null; amount: number; partner: string;
   status: "matched" | "liab" | "stale" | "pending" | "ambiguous" | "rejected" | "other" }
 export interface ClueInput {
   asOf: string;
   rows: ClueRow[];
-  /** 모든 프로젝트 코드 → 견적·장부 매출(다른 프로젝트 계산서를 짚을 때). */
-  quoteOf: Map<string, number>; revOf: Map<string, number>;
+  /** 견적이 있는 모든 프로젝트의 견적·장부 매출·클라이언트 거래처코드. 차이 표(rows)에 없는 프로젝트도 계산서를 받을 쪽이 될 수 있다. */
+  projects: readonly SaleRow[];
   /** 올해 + 작년 분개장(오늘 뒤 날짜 포함). */
   lines: JournalLine[];
   pays: CluePay[];
@@ -200,29 +202,60 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
 
   // 프로젝트마다 모자란 매출과 매출 거래처. 매출이 하나도 없으면 인트라넷 클라이언트의 거래처코드로 찾고, 그때는 금액이 맞을 때만 짚는다.
   const near = (a: number, b: number) => Math.abs(a - b) <= INVOICE_SLACK;
-  const sales = new Map(inp.rows.map((r) => {
+  const sales = new Map(inp.projects.map((r) => {
     const short = r.quote - r.revenue;   // 차이 표(profitgap)의 원 단위 견적·매출로(표의 「매출 차이」와 같은 몫). 결산·보고의 안 낸 매출은 projects.ts plan.unbilled
-    const own = new Set(slot(r.code).rev.filter((l) => revA(l)).map((l) => tradeKey(l.tradeCode)).filter(Boolean)), client = r.client ? tradeKey(r.client) : "";
+    const own = new Set((by.get(r.code)?.rev ?? []).filter((l) => revA(l)).map((l) => tradeKey(l.tradeCode)).filter(Boolean)), client = r.client ? tradeKey(r.client) : "";
     const vat = r.quote - netOfGross(r.quote), net = short - vat;   // net = 견적을 부가세 포함으로 볼 때 공급가까지 모자란 금액
     // vatQuote: 견적을 부가세 포함으로 적은 것으로 보임. netDone: 그 공급가까지 다 끊김(더 끊긴 것은 덜 끊긴 것이 아니다) → 남은 금액은 부가세뿐
     const vatQuote = !!r.revenue && Math.abs(net) <= Math.max(1000, r.quote * 0.002);
-    return [r.code, { code: r.code, short, vat, net, vatQuote, netDone: vatQuote && net <= INVOICE_SLACK, trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
+    return [r.code, { code: r.code, quote: r.quote, revenue: r.revenue, short, vat, net, vatQuote, netDone: vatQuote && net <= INVOICE_SLACK, trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
   }));
   /** 이 계산서(줄·합계)를 자기 몫이라 할 수 있는 다른 프로젝트: 거래처가 같고, 모자란 금액이 같거나 견적에 든 부가세를 빼면 같다(남은 것이 부가세뿐이면 뺀다). 있으면 어느 쪽 몫인지 모른다(코드 없는 매출·다른 코드에 든 매출 모두 이 판정 하나). */
   const rivalsOf = (codes: readonly string[], lines: JournalLine[], sum: number) => [...sales.values()]
     .filter((x) => !codes.includes(x.code) && !x.netDone && (near(sum, x.short) || near(sum, x.net)) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)))).map((x) => `[${x.code}]`);
+  type Sale = NonNullable<ReturnType<typeof sales.get>>;
+  const sumOf = (ls: readonly JournalLine[]) => ls.reduce((a, l) => a + revA(l), 0);
+  const billsOf = (ls: readonly JournalLine[]) => { const m = new Map<string, JournalLine[]>(); for (const l of ls) (m.get(vk(l)) ?? m.set(vk(l), []).get(vk(l))!).push(l); return [...m.values()]; };
+  const over = (code: string) => { const x = sales.get(code); return x ? -x.short : -Infinity; };
+  const could = (me: Sale) => (l: JournalLine) => revA(l) > 0 && revA(l) <= me.short + 1 && me.trades.has(tradeKey(l.tradeCode));
+  /** 이 프로젝트 몫일 수 있는 매출 줄: 코드 없는 것, 견적보다 더 끊긴 다른 코드에 든 것. */
+  const noCode = (me: Sale) => (by.get(null)?.rev ?? []).filter(could(me));
+  const inOther = (me: Sale) => revAll.filter((l) => could(me)(l) && l.projectCode && l.projectCode !== me.code && over(l.projectCode) >= revA(l) - 1);
+  /** 모자란 금액과 맞는 줄: 모두 합쳐 맞으면 전부, 한 장(전표)만 맞으면 그 장. 없으면 null. */
+  const fitOf = (me: Sale, cand: JournalLine[]): JournalLine[] | null => {
+    if (cand.length && near(sumOf(cand), me.short)) return cand;
+    const one = billsOf(cand).filter((ls) => near(sumOf(ls), me.short));
+    return one.length === 1 ? one[0]! : null;
+  };
+  /** 견적보다 더 끊긴 프로젝트의 계산서 한 장(전표)이 매출이 모자란 다른 프로젝트 하나의 견적(또는 ÷ 1.1)과 같은 것.
+   *  sure = 거래처가 같고 이 코드가 그 계산서만큼 더 끊겼음. 아니면 금액만 같은 것이다. */
+  const otherQuote = (me: Sale) => (me.short < -1 ? billsOf((by.get(me.code)?.rev ?? []).filter((l) => revA(l))) : []).flatMap((ls) => {
+    const v = sumOf(ls);
+    const hit = v > 0 ? [...sales.values()].filter((x) => x.code !== me.code && x.quote > 0 && (sameWon(x.quote, v) || sameWon(netOfGross(x.quote), v)) && x.revenue + v <= x.quote + 1) : [];
+    if (hit.length !== 1) return [];
+    const to = hit[0]!, net = !sameWon(to.quote, v), sure = ls.every((l) => to.trades.has(tradeKey(l.tradeCode))) && v <= -me.short + INVOICE_SLACK;
+    return [{ ls, v, to, net, sure, fits: near(v, (net ? netOfGross(to.quote) : to.quote) - to.revenue) }];
+  });
+  // 계산서 줄마다 그것으로 모자란 매출이 다 설명되는 프로젝트. 둘 이상이면 어느 쪽 몫인지 모르고, 하나면 그 프로젝트 몫이라 다른 프로젝트의 근거로 다시 쓰지 않는다(표에 놓인 순서와 상관없이 먼저 모두 센다).
+  const claims = new Map<JournalLine, Set<string>>();
+  const claim = (code: string, ls: readonly JournalLine[] | null) => { for (const l of ls ?? []) (claims.get(l) ?? claims.set(l, new Set()).get(l)!).add(code); };
+  for (const x of sales.values()) {
+    if (x.short > 1 && !x.netDone) { claim(x.code, fitOf(x, noCode(x))); claim(x.code, fitOf(x, inOther(x))); }
+    for (const o of otherQuote(x)) if (o.sure && o.fits) claim(o.to.code, o.ls);
+  }
+  const claimants = (codes: readonly string[], ls: readonly JournalLine[]) => [...new Set(ls.flatMap((l) => [...(claims.get(l) ?? [])]))].filter((c) => !codes.includes(c)).map((c) => `[${c}]`);
+  const others = (codes: readonly string[], ls: JournalLine[], sum: number) => [...new Set([...rivalsOf(codes, ls, sum), ...claimants(codes, ls)])];
+  /** 다른 프로젝트를 다 설명하는 계산서(이 프로젝트는 아님). */
+  const taken = (l: JournalLine, code: string) => { const c = claims.get(l); return !!c && !c.has(code); };
   const rivalNote = (rivals: string[]) => rivals.length ? `(${rivals.slice(0, 3).join("·")}도 그만큼 모자라 어느 쪽 몫인지 확인)` : "";
   /** 후보 매출 줄에서 이 프로젝트 몫: 모두 합쳐 맞으면 전부, 한 장(전표)만 맞으면 그 장, 아니면 전부 두되 맞지 않는다고 한다. 같은 금액이 모자란 다른 프로젝트가 있으면 어느 쪽 몫인지 모른다. */
-  const revPick = (me: { code: string; short: number; trades: Set<string>; byClient: boolean }, cand: JournalLine[]) => {
-    const sumOf = (ls: JournalLine[]) => ls.reduce((a, l) => a + revA(l), 0);
-    const bills = new Map<string, JournalLine[]>(); for (const l of cand) (bills.get(vk(l)) ?? bills.set(vk(l), []).get(vk(l))!).push(l);
-    const one = [...bills.values()].filter((ls) => near(sumOf(ls), me.short));
-    const lines = near(sumOf(cand), me.short) || one.length !== 1 ? cand : one[0]!, sum = sumOf(lines), fit = near(sum, me.short);
-    const rivals = fit ? rivalsOf([me.code], lines, sum) : [];
-    if (!lines.length || (me.byClient && !fit)) return null;
+  const revPick = (me: Sale, all: JournalLine[]) => {
+    const cand = all.filter((l) => !used.has(l) && !taken(l, me.code)), fits = fitOf(me, cand), lines = fits ?? cand, sum = sumOf(lines);
+    if (!lines.length || (me.byClient && !fits)) return null;
+    const rivals = fits ? others([me.code], lines, sum) : [];
     if (!rivals.length) lines.forEach((l) => used.add(l));   // 어느 쪽 몫인지 모르면 양쪽에 다 보인다
-    const note = fit ? rivalNote(rivals) : "(모자란 금액과 맞지 않음)";
-    const billed = (where: string) => ({ code: me.code, amount: r0(Math.min(me.short, sum)), all: fit && !rivals.length, text: `같은 거래처 매출 ${wonT(sum)}이 ${where} 들어가 있음${note} → 전표 코드 확인` });
+    const note = fits ? rivalNote(rivals) : "(모자란 금액과 맞지 않음)";
+    const billed = (where: string) => ({ code: me.code, amount: r0(Math.min(me.short, sum)), all: !!fits && !rivals.length, text: `같은 거래처 매출 ${wonT(sum)}이 ${where} 들어가 있음${note} → 전표 코드 확인` });
     return { lines, sum, billed };
   };
 
@@ -247,30 +280,19 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     } else if (short < -1) {
       put({ rule: "rev_over", amount: -short, lines: [...revL].sort((a, b) => revA(b) - revA(a)).slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
         text: `계산서 ${cnt(bills)}장이 견적보다 ${wonT(-short)} 많음 → 추가 작업 계산서인지, 다른 프로젝트 계산서가 이 코드로 들어왔는지 확인` });
-      // 계산서 한 장(전표) 금액이 다른 프로젝트 견적과 같고 그 프로젝트 매출이 모자람
-      // 받을 쪽 몫: 견적과 같으면 그대로, 견적 ÷ 1.1 과 같으면 남는 것은 견적에 든 부가세 몫이다.
-      const otherBill = ([code, q]: [string, number], v: number, ls: JournalLine[]) => {
-        const net = !sameWon(q, v), rest = (net ? netOfGross(q) : q) - (inp.revOf.get(code) ?? 0), rivals = rivalsOf([code, r.code], ls, v);
-        // 거래처가 같고 이 코드가 그 계산서만큼 더 끊겼을 때만 그 프로젝트의 계산서라고 한다. 아니면 금액만 같은 것이다.
-        const to = sales.get(code), sure = !!to && ls.every((l) => to.trades.has(tradeKey(l.tradeCode))) && v <= -short + INVOICE_SLACK;
-        const only = sure ? "" : "(금액만 같음: 거래처나 더 끊긴 금액은 맞지 않아 우연일 수 있음)";
-        const billed = { code, amount: r0(v), all: sure && near(v, rest) && !rivals.length, text: `${net ? "견적 ÷ 1.1과" : "견적과"} 같은 매출 ${wonT(v)}이 [${r.code}] 코드로 들어가 있음${only}${rivalNote(rivals)} → 전표 코드${net ? "와 견적(부가세 포함인지)" : ""} 확인` };
-        return { billed, text: `계산서 ${wonT(v)}이 [${code}] 견적과 같고 그 프로젝트는 매출이 모자람 → ${sure ? `그 프로젝트 계산서가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${code}](으)로)` : `그 프로젝트 계산서인지 확인${only}`}` };
-      };
-      const perV = new Map<string, JournalLine[]>(); for (const l of revL) (perV.get(vk(l)) ?? perV.set(vk(l), []).get(vk(l))!).push(l);
-      for (const ls of perV.values()) {
-        const v = ls.reduce((a, l) => a + revA(l), 0);
-        if (v <= 0) continue;
-        const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (sameWon(q, v) || sameWon(netOfGross(q), v)) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
-        if (hit.length === 1) put({ rule: "rev_other_quote", ...otherBill(hit[0]!, v, ls), amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [] });
+      // 계산서 한 장(전표) 금액이 다른 프로젝트 견적과 같고 그 프로젝트 매출이 모자람(견적 ÷ 1.1 과 같으면 남는 것은 견적에 든 부가세 몫).
+      for (const { ls, v, to: { code }, net, sure, fits } of otherQuote(me)) {
+        const rivals = others([code, r.code], ls, v), only = sure ? "" : "(금액만 같음: 거래처나 더 끊긴 금액은 맞지 않아 우연일 수 있음)";
+        put({ rule: "rev_other_quote", amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
+          billed: { code, amount: r0(v), all: sure && fits && !rivals.length, text: `${net ? "견적 ÷ 1.1과" : "견적과"} 같은 매출 ${wonT(v)}이 [${r.code}] 코드로 들어가 있음${only}${rivalNote(rivals)} → 전표 코드${net ? "와 견적(부가세 포함인지)" : ""} 확인` },
+          text: `계산서 ${wonT(v)}이 [${code}] 견적과 같고 그 프로젝트는 매출이 모자람 → ${sure ? `그 프로젝트 계산서가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${code}](으)로)` : `그 프로젝트 계산서인지 확인${only}`}` });
       }
     }
     if (short > 1) {
-      const mine = (l: JournalLine) => !used.has(l) && revA(l) > 0 && revA(l) <= short + 1 && me.trades.has(tradeKey(l.tradeCode));
-      const nc = revPick(me, (by.get(null)?.rev ?? []).filter(mine));
+      const nc = revPick(me, noCode(me));
       if (nc) put({ rule: "rev_nocode", billed: nc.billed("프로젝트 코드 없이"), amount: Math.min(short, nc.sum), lines: nc.lines.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
         text: `같은 거래처의 프로젝트 코드 없는 매출 ${cnt(nc.lines.length)}줄 ${wonT(nc.sum)} → 이 프로젝트 계산서라면 전표에 프로젝트 [${r.code}] 넣기` });
-      const oc = revPick(me, revAll.filter((l) => mine(l) && l.projectCode && l.projectCode !== r.code && (inp.revOf.get(l.projectCode) ?? 0) - (inp.quoteOf.get(l.projectCode) ?? Infinity) >= revA(l) - 1));
+      const oc = revPick(me, inOther(me));
       if (oc) put({ rule: "rev_othercode", billed: oc.billed("다른 프로젝트 코드로"), amount: Math.min(short, oc.sum), lines: oc.lines.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
         text: `같은 거래처 계산서 ${cnt(oc.lines.length)}줄이 견적보다 더 발행된 다른 프로젝트(${[...new Set(oc.lines.map(projLabel))].slice(0, 3).join(", ")})에 들어감 → 이 프로젝트 몫이면 전표 프로젝트를 [${r.code}](으)로` });
     }

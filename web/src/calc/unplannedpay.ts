@@ -9,13 +9,23 @@ import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 import { toIso } from "./util";
 import { cnt, wonT } from "./money";
+import { ask, done, unsure, watch, type Verdict } from "./judge";
 
 export interface UnplannedPayable { tradeCode: string; tradeName: string; balance: number; planned: number; gap: number }
+
+/** 거래처 하나의 판정. pl = 자금계획 지급 합. */
+function judgePayable(t: { tradeCode: string; balance: number }, k: string, monthly: boolean, pl: number): Verdict {
+  if (t.balance === 0) return done("none", "남은 잔액이 없습니다.");
+  if (t.balance < 0) return unsure("minus", "잔액이 마이너스입니다. 더 낸 것인지, 전표가 덜 들어온 것인지 이 자료로는 알 수 없습니다.");
+  if (!k) return unsure("no-code", "거래처코드가 없어 자금계획과 견줄 수 없습니다.");
+  if (monthly) return watch("monthly", "매달 나가는 지출로 예상 출금에 이미 들어 있습니다.");
+  return t.balance - pl > 0.5 ? ask("short", "자금계획에 지급이 없거나 모자랍니다.") : watch("planned", "자금계획에 지급이 모두 잡혀 있습니다.");
+}
 
 export function payablesNotInPlan(
   payables: { tradeCode: string; tradeName: string; balance: number }[],
   plan: PlanItem[], settledPlanIds: Set<string> | string[], skipTrades: Set<string> = new Set(),
-): { items: UnplannedPayable[]; total: number; check: CheckResult } {
+): { items: UnplannedPayable[]; total: number; check: CheckResult; /** 거래처 전부의 판정(calc/judge.ts). items = 물어볼 것. */ judged: (UnplannedPayable & { v: Verdict })[] } {
   const settled = settledPlanIds instanceof Set ? settledPlanIds : new Set(settledPlanIds);
   const planned = new Map<string, number>();
   for (const p of plan) {
@@ -23,15 +33,12 @@ export function payablesNotInPlan(
     const k = tradeKey(p.tradeCode);
     if (k) planned.set(k, (planned.get(k) ?? 0) + p.amount);
   }
-  const items: UnplannedPayable[] = [];
-  for (const t of payables) {
+  const judged = payables.map((t) => {
     // 장부 잔액은 코드가 없으면 이름을 열쇠로 쓰므로(receivables.ts payables) 숫자 거래처코드만 본다.
-    const k = codedTradeKey(t.tradeCode);
-    if (!k || skipTrades.has(k) || t.balance <= 0) continue;
-    const pl = planned.get(k) ?? 0;
-    const gap = t.balance - pl;
-    if (gap > 0.5) items.push({ tradeCode: t.tradeCode, tradeName: t.tradeName, balance: t.balance, planned: pl, gap });
-  }
+    const k = codedTradeKey(t.tradeCode), pl = k ? planned.get(k) ?? 0 : 0;
+    return { tradeCode: t.tradeCode, tradeName: t.tradeName, balance: t.balance, planned: pl, gap: t.balance - pl, v: judgePayable(t, k, skipTrades.has(k), pl) };
+  });
+  const items: UnplannedPayable[] = judged.filter((x) => x.v.rule === "short").map(({ v: _v, ...x }) => x);
   items.sort((a, b) => b.gap - a.gap);
   const total = items.reduce((s, x) => s + x.gap, 0);
   const check: CheckResult = {
@@ -46,7 +53,7 @@ export function payablesNotInPlan(
       tables: [{ title: `잔액이 남은 거래처 ${cnt(payables.filter((t) => t.balance > 0).length)}곳`, heads: ["거래처코드", "거래처", "장부 잔액(원)", "자금계획 지급(원)", "자금계획에 없는 몫(원)"], rows: payables.filter((t) => t.balance > 0).map((t) => { const k = codedTradeKey(t.tradeCode), pl = k ? planned.get(k) ?? 0 : 0; return [t.tradeCode, t.tradeName, t.balance, pl, Math.max(t.balance - pl, 0)] as (string | number)[]; }).sort((a, b) => (b[4] as number) - (a[4] as number)) }],
     },
   };
-  return { items, total, check };
+  return { items, total, check, judged };
 }
 
 // ── 점검 근거(사용자 2026-12-08 「어디서 차이가 나는지 보여줘」): 한 거래처의 잔액을 나누고, 자금계획에 없는 몫이 어느 전표인지 찾는다 ──

@@ -2,9 +2,10 @@
 // 지금은 web/src/mock/sample.ts 의 가짜 숫자로 채우고, 나중에 계산(web/src/calc) 결과로 바꿔 끼운다.
 // 모양은 "보고서가 답하는 질문" 그대로: 금액은 모두 원(정수), 날짜는 "YYYY-MM-DD", 달은 "YYYY-MM".
 // 합계·잔액 흐름·수익률처럼 다른 값에서 나오는 숫자는 넣지 않는다(report/derive.ts 가 계산).
+import type { Judgement } from "../calc/judge";
 import type { StatementRow } from "../calc/statement";
 import type { Evidence } from "../calc/checks";
-import type { Hold } from "../calc/freshness";
+import type { Hold, HoldOf } from "../calc/freshness";
 import { profitPct } from "../calc/profit";
 import type { SoonCash } from "../closing/cashread";
 import { teamGp } from "../calc/teamprofit";
@@ -181,7 +182,11 @@ export interface Check { status: "ok" | "fail" | "unknown"; title: string; detai
   /** 이 점검이 기대는 자료가 오래됐거나 일부만 와서 판단을 보류한 까닭(calc/freshness.ts). 있으면 어긋남(fail)이 아니라 미확인(unknown). */
   held?: string;
   /** 보류하지 않았으면 어긋남(fail)이었을 점검: 다시 모아 보류가 풀려도 새 문제로 세지 않는다. */
-  heldFail?: true }
+  heldFail?: true;
+  /** 더 넓은 점검의 일부만 다시 보는 점검이면 그 점검 제목(같은 줄을 두 번 묻지 않게). */
+  partOf?: string;
+  /** 자료 자체를 보는 점검이면 그 자료와 까닭(보류 줄이 같은 말을 이미 하면 또 묻지 않게). */
+  holdOf?: HoldOf }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */
@@ -252,6 +257,8 @@ export interface ReportModel {
 
   // 본인 화면에만
   advice: Advice[];
+  /** 장부·자금 주제마다 대상 전체의 판단(calc/advice.ts judgeBook). 첫 화면(homeJudge)이 이어 쓴다. 지난 보고는 빈 목록. */
+  judged?: Judgement[];
   checks: Check[];
   accounts: Account[];
   trades: { monthLabel: string; ytdLabel: string; sales: TradeRow[]; purchases: TradeRow[] };
