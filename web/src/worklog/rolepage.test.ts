@@ -109,6 +109,45 @@ describe("일일 업무 보고의 처리 내역(사용자 2026-12-25 「일일�
     expect(r.map((x) => [x.title, x.from, x.to])).toEqual([["전표 입력", "09:00", "09:30"], ["계약서 보관", null, null]]);
     expect(r[0]!.how).toBe("전표 2건 입력(카드 2)");
   });
+  const vd = (n: number, x: { made?: string; date?: string } = {}) => ({ id: `초안|전표|${x.date ?? D}`, n, ...(x.made ? { made: x.made } : {}) });
+  const five = book("09:00", "09:30", "09:40", "15:00", "15:10");
+  it("처리 기록을 일지로 옮기면 옮긴 시각이 아니라 처리한 시각", () => {
+    const events = [{ id: "이체 파일|1", type: "이체 파일" as const, at: at("13:00"), date: D, label: "대량이체 파일 작성" }];
+    expect(times(rows([e("a", "18:00", "대량이체 파일 작성", { fromEvent: "이체 파일|1" })], { events }))).toEqual([["대량이체 파일 작성", null, "13:00"]]);
+    expect(times(rows([en("a", "대량이체 파일 작성", { fromEvent: "이체 파일|1", createdAt: "2099-01-06T01:00:00Z" })], { events }))).toEqual([["대량이체 파일 작성", null, "13:00"]]);
+    expect(times(rows([e("a", "18:00", "대량이체 파일 작성", { fromEvent: "이체 파일|없음" })], { events: [] }))).toEqual([["대량이체 파일 작성", null, null]]);
+  });
+  it("전표를 나눠 가진 줄은 저마다 제 전표의 입력 시각만", () => {
+    expect(times(rows([e("a", "10:00", "카드 전표 정리", { drafts: [vd(3)] })], {}, five))).toEqual([["카드 전표 정리", "09:00", "10:00"], ["전표 입력", "15:00", "15:10"]]);
+    const edited = e(`d-전표-${D}-0`, "18:00", "카드 전표 정리", { drafts: [vd(3, { made: "장부 전표 3건 입력" })] });
+    expect(times(rows([edited], {}, five))).toEqual([["카드 전표 정리", "09:00", "09:40"], ["전표 입력", "15:00", "15:10"]]);
+    // 나중 것(3번째부터)을 고친 일지는 나중 전표의 시각.
+    const later = e(`d-전표-${D}-3`, "18:00", "법인카드 전표 마감", { drafts: [vd(2, { made: "장부 전표 2건 추가 입력" })] });
+    expect(times(rows([later], {}, five))).toEqual([["전표 입력", "09:00", "09:40"], ["법인카드 전표 마감", "15:00", "15:10"]]);
+  });
+  it("뺀 줄이 가져간 전표의 시각은 남은 전표 줄에 섞이지 않는다", () => {
+    const d = (from: number, n: number) => { const text = `장부 전표 ${n}건 입력`; return e(`d-전표-${D}-${from}`, "18:00", text, { drafts: [vd(n, { made: text })] }); };
+    const es = [d(0, 3), d(3, 2)], opt = { extra: { 전표: { [D]: 5 } } };
+    expect(dayRows({ ...emptyWorklog(), entries: es }, five, D, opt)).toMatchObject([{ title: "전표 입력", from: "09:00", to: "15:10" }]);
+    expect(dayRows({ ...emptyWorklog(), entries: es }, five, D, { ...opt, said: new Map([[es[1]!.id, null]]) })).toMatchObject([{ title: "전표 입력", how: "전표 3건 입력", from: "09:00", to: "09:40" }]);
+  });
+  it("앞 날짜 전표를 붙인 일지의 결과를 오늘 확인해도 오늘 전표로 적지 않는다", () => {
+    const old = en("a", "카드 전표 정리", { date: "2099-01-02", createdAt: "2099-01-02T01:00:00Z", drafts: [vd(2, { date: "2099-01-02" })], detail: { result: "대사 확인", resultDate: D } });
+    expect(rows([old])).toMatchObject([{ title: "카드 전표 정리", how: "대사 확인", from: null, to: null }]);
+    const r = rows([old, e("b", "12:00", "통장 전표 정리", { drafts: [vd(2)] })], {}, book("09:00", "11:00"));
+    expect(times(r)).toEqual([["통장 전표 정리", "09:00", "12:00"], ["카드 전표 정리", null, null]]);
+    const p = page({ entries: [old] }, D, D);
+    expect(p.done.map((x) => x.how).join()).not.toContain("전표 1건"); expect(p.duties.reduce((n, d) => n + d.acts, 0)).toBe(1);
+  });
+  it("다른 날로 옮긴 전표 초안은 그날 장부 전표 수에 더하지 않는다", () => {
+    const text = "장부 전표 2건 입력", moved = e("d-전표-2099-01-04-0", "18:00", text, { drafts: [vd(2, { date: "2099-01-04", made: text })] });
+    const r = rows([moved], {}, five);
+    expect(r[0]!.how).toBe("전표 5건 입력(카드 3 · 직접 입력 2)"); expect(times(r)).toEqual([["전표 입력", "09:00", "15:10"], [text, null, null]]);
+  });
+  it("이미 확정한 보고서에 결과까지 실린 일지는 처리 내역에도 다시 싣지 않는다", () => {
+    const a = en("a", "지원금 신청", { date: "2099-01-02", createdAt: "2099-01-02T01:00:00Z", detail: { result: "승인", resultDate: D } });
+    expect(dayRows({ ...emptyWorklog(), entries: [a] }, null, D, { shown: new Set(["a"]) })).toEqual([]);
+  });
   it("자료 수집·할 일 등록·그날 적은 다른 날 일은 싣지 않는다", () => {
     expect(rows([e("a", "10:00", "어제 한 일", { date: "2099-01-04" })], { todos: [td("t", "비품 구매", { createdAt: at("11:00") })], events: [{ id: "자료 수집|1", type: "자료 수집", at: at("12:00"), date: D, label: "수집" }] })).toEqual([]);
   });

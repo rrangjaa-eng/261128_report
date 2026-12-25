@@ -75,6 +75,8 @@ export function attachDraft(wl: Worklog, d: Draft, entryId: string, now: string)
     drafts: [...(e.drafts ?? []), { id: d.id, n: d.n }], updatedAt: now })) };
 }
 export const draftKind = (id: string) => (id.split("|")[1] ?? "") as DraftKind;
+/** 초안의 날짜 = 전표를 넣거나 승인한 날. */
+export const draftDate = (id: string) => id.split("|")[2] ?? "";
 /** 이 종류의 초안을 「넣기」로 만든 일지인가(글·조치를 고쳤어도 같은 일). */
 export const isDraftOf = (e: Entry, k: DraftKind): boolean => !!e.drafts?.length && e.drafts.every((d) => !!d.made && draftKind(d.id) === k);
 /** 전표 초안을 그대로 확인하기만 한 일지: 하루 흐름에는 전표 입력 줄이 이미 있으므로 또 적지 않는다(한 일은 한 번만). */
