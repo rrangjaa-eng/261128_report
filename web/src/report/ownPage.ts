@@ -6,6 +6,7 @@ import { guardedStore, updateStored, type Backend, type Captures } from "../loca
 import type { CashEvent } from "../calc/cashflow";
 import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
+import { renderCash } from "./cashSheet";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { esc } from "./format";
 import { ftMount, type FtState } from "./filterTable";
@@ -48,6 +49,41 @@ function showPart(root: ParentNode, part: string) {
   root.querySelectorAll<HTMLElement>(".opart").forEach((d) => { d.hidden = d.dataset.opart !== part; });
   root.querySelectorAll<HTMLButtonElement>("button[data-opart]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.opart === part)));
 }
+/** 자금 표의 줄 하나만 펼친다(null = 모두 접음). */
+function openCashRow(box: ParentNode, x: string | null) {
+  box.querySelectorAll<HTMLElement>("tr[data-x]").forEach((tr) => {
+    const on = tr.dataset.x === x;
+    (tr.nextElementSibling as HTMLElement).hidden = !on;
+    tr.querySelector("button[aria-expanded]")?.setAttribute("aria-expanded", String(on));
+  });
+}
+/** 다시 그려도 초점을, values 면 적던 값까지 지킨다. 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다. */
+function holdInputs(root: ParentNode | null, values: boolean): (fresh: ParentNode | null) => void {
+  type Field = HTMLInputElement | HTMLSelectElement;
+  const selOf = (e: HTMLElement): string | null => {
+    const q = CSS.escape, d = e.dataset, form = e.closest("form")?.id, name = (e as Field).name;
+    if (d.pay) return `[data-pay="${q(d.pay)}"]`;
+    if (d.req) return `[data-req="${q(d.req)}"]`;
+    if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
+    return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
+  };
+  const typed = values && root ? Array.from(root.querySelectorAll<Field>("form :is(input, select)")).flatMap((e) => {
+    const was = e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue, sel = selOf(e);
+    return sel && e.value !== was ? [[sel, e.value] as const] : [];
+  }) : [];
+  const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null;
+  const caret = act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;
+  return (fresh) => {
+    for (const [sel, v] of typed) { const e = fresh?.querySelector<Field>(sel); if (e) e.value = v; }
+    const e = at ? fresh?.querySelector<HTMLInputElement>(at) : null;
+    e?.focus({ preventScroll: true });
+    if (e && caret && caret[0] !== null) e.setSelectionRange(caret[0], caret[1]);
+  };
+}
+function showCashSpan(box: ParentNode, k: string) {
+  box.querySelectorAll<HTMLElement>("[data-span-pane]").forEach((d) => { d.hidden = d.dataset.spanPane !== k; });
+  box.querySelectorAll<HTMLElement>("button[data-cspan]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cspan === k)));
+}
 /** #own/<항목>: 그 항목이 든 부분으로 바꾸고, 접힌 칸은 펼쳐서 그 줄로 간다. 바뀐 부분을 돌려준다. */
 function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void = () => {}): string | null {
   root.querySelectorAll(".is-target").forEach((e) => e.classList.remove("is-target"));
@@ -64,6 +100,12 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   // 점검 줄이면 바로 아래 「건별로 보기」도 펼친다(제안 1)
   if (el.matches("tr.check")) el.nextElementSibling?.querySelectorAll("details").forEach((d) => { d.open = true; });
   stabReveal(el);
+  const xr = el.closest<HTMLElement>("tr.xr"), cash = el.closest<HTMLElement>("#r-o-cash");
+  if (cash) {
+    const pane = el.closest<HTMLElement>("[data-span-pane]");
+    if (xr) openCashRow(cash, xr.id.slice(2));
+    if (pane) showCashSpan(cash, pane.dataset.spanPane!);
+  }
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
   el.scrollIntoView?.({ block: "center" });
@@ -75,7 +117,7 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
 /** corpTax: 결산 칸이 만든 법인세·지방소득세·중간예납 납부 일정(예상 출금). */
 /** accounts: 거래처 계좌(지급 화면과 같은 /api/accounts). 못 읽었으면 null — 거래처 잇기 후보(계좌 일치) 없이 예전과 같다. */
 /** 점검 줄 처리에 쓰는 바깥 기능. todo: 업무일지 할 일로(열쇠로 한 번만), todoKeys: 이미 넣은 열쇠, collect: 「자료 수집」, upload: 파일 올리기(결과 줄). */
-export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>; todoKeys?: () => Set<string>; collect?: () => void; upload?: (files: File[]) => Promise<string[]> }
+export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>; todoKeys?: () => Set<string>; collect?: () => void; upload?: (files: File[]) => Promise<string[]>; /** 지금 낼 대표 주간 보고의 모델(고친 값·지난 보고까지). 자금 화면이 현황 확인표와 같은 숫자를 쓰게. */ weekModel?: () => { m: ReportModel; st: ViewState } | null }
 /** 금액 없이 저장된 예전 확인함에 지금 금액을, 시스템이 새로 끝낸 것(settled)에 그때 금액을 적어 저장한다. 적을 것이 없거나 저장하지 못하면 받은 것을 그대로 돌려준다. */
 export async function stampStored(backend: Backend, fixes: CheckFixes, now: Record<string, string>, settled: Record<string, string> = {}): Promise<CheckFixes> {
   const at = new Date().toISOString(), put = (f: CheckFixes) => stampSettled(stampSeen(f, now), settled, at);
@@ -91,6 +133,13 @@ function syncPicks(box: ParentNode) {
   const all = box.querySelectorAll("input.seen-pick").length, pa = box.querySelector<HTMLInputElement>("input.seen-pick-all");
   if (pa) { pa.checked = !!all && n === all; pa.indeterminate = n > 0 && n < all; }
 }
+const minCashForm = (minCash: number | null): string =>
+  `<form class="own-set no-print" id="own-set"><label for="own-min" id="r-mincash">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : amt(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`;
+/** 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선). */
+const loansForm = (ls: NonNullable<ReportModel["loans"]>): string =>
+  `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption id="r-loans">차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
+        `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${amt(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
+          x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 입력한 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 미확인"}${x.pay ? ` · 매월 ${x.pay.day}일 원금 ${wonT(x.pay.amount)} 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 사용합니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`;
 /** 직접 넣은 예정 출금 표와 넣는 줄. asOf = YYYY-MM-DD(장부 기준일): 그날까지는 전망에서 빠진다.
  *  통장 칸에서 보낸 → 받는 통장을 고르면 통장 간 이체: 예상 출금에 안 넣고 금요일 출금 표에 줄로만(사용자 2026-12-17). 상태는 장부와 맞춘 결과(model.plannedTransfers). */
 function manualOutForm(xs: ManualOut[], asOf: string, banks: ReportModel["banks"], planned: ReportModel["plannedTransfers"]): string {
@@ -132,31 +181,54 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   const refOf = () => { const [t, ...r] = location.hash.slice(1).split("/"); return t === "own" ? decodeURIComponent(r.join("/")) : null; };
 
+  // 자금 화면(cashSheet.ts): 현황 확인표와 같은 주간 보고 모델로. 보고가 아직 준비 전이면 이 칸의 모델로 그리고, 준비되면 redrawCash 가 다시 그린다.
+  let cashOpen: string | null = null, cashHtml = "";
+  let cashSpan: "4w" | "3m" = keepGet<"4w" | "3m">("cashSpan") === "3m" ? "3m" : "4w";
+  const cashModel = () => hooks.weekModel?.() ?? { m: data!.model, st };
+  const cashNow = (): string => {
+    const { m, st: s } = cashModel();
+    return renderCash(m, s, { minCash: minCashForm(minCash), loans: loansForm(m.loans ?? []), manual: manualOutForm(manualOut, m.asOf, m.banks, m.plannedTransfers), whatIf: whatIfBlock(m, s, whatIf) });
+  };
+  const cashBox = () => el.querySelector<HTMLElement>("#r-o-cash");
+  /** 그린 뒤: 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표는 그대로), 보던 줄·기간은 그대로. */
+  const settleCash = () => {
+    const box = cashBox();
+    if (!box) return;
+    box.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t)").forEach((t) => pageTable(t, 10, { fixed: true }));
+    openCashRow(box, cashOpen); showCashSpan(box, cashSpan);
+  };
+  /** 대표 보고의 값(고친 값·지난 기록·체크)이 바뀐 뒤 자금 부분만. 같은 내용이면 그대로 두고, 달라졌으면 적던 값과 초점을 옮긴다. */
+  function redrawCash() {
+    const box = cashBox();
+    if (!data || !box) return;
+    const next = cashNow();
+    if (next === cashHtml) return;
+    cashHtml = next;
+    const back = holdInputs(box, true);
+    box.outerHTML = next;
+    settleCash();
+    back(cashBox());
+  }
+  /** 다른 화면에서 찾아와(#own/…) 펼친 줄과 바뀐 기간을 기억한다. */
+  const keepCashOpen = () => {
+    cashOpen = cashBox()?.querySelector<HTMLElement>(".xr:not([hidden])")?.id.slice(2) ?? null;
+    if (cashBox()) cashSpan = cashBox()!.querySelector('[data-cspan="3m"][aria-pressed="true"]') ? "3m" : "4w";
+  };
+  function openCash(x: string | null) { cashOpen = x; const b = cashBox(); if (b) openCashRow(b, x); }
+
   function draw(keepScroll = false) {
     if (!data) {
       el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`;
       return;
     }
-    const y = scrollY;
-    const wiOpen = !!el.querySelector<HTMLDetailsElement>("#r-o-whatif")?.open;
-    el.innerHTML = renderOwn(data.model, st, part);
-    // 빠진 것은 「할 일」 맨 위(먼저 보는 부분), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
+    const y = scrollY, back = holdInputs(cashBox(), false);
+    cashHtml = cashNow();
+    el.innerHTML = renderOwn(data.model, st, part, cashHtml);
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
     const tm = document.getElementById("today-meta");
     tm?.querySelector(".own-missing-b")?.remove();
     if (data.missing.length) tm?.insertAdjacentHTML("beforeend", ` <button type="button" class="lnk own-missing-b" data-proof="missing">계산에 빠진 것 ${cnt(data.missing.length)}가지</button>`);
-    el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
-      `<form class="own-set no-print" id="own-set"><label for="own-min" id="r-mincash">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : amt(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
-    // 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선).
-    const ls = data.model.loans ?? [];
-    if (ls.length) el.querySelector("#own-set")?.insertAdjacentHTML("afterend",
-      `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption id="r-loans">차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
-        `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${amt(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
-          x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 입력한 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 미확인"}${x.pay ? ` · 매월 ${x.pay.day}일 원금 ${wonT(x.pay.amount)} 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 사용합니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
-    // 장부·인트라넷에 없는 예정 출금(사용자 결정 2026-12-04): 날짜·내용·금액을 직접 넣는다. 넣은 그대로 예상 출금, 날짜가 지나면 전망에서 빠진다.
-    (el.querySelector("#own-loans") ?? el.querySelector("#own-set"))?.insertAdjacentHTML("afterend", manualOutForm(manualOut, data.model.asOf, data.model.banks, data.model.plannedTransfers));
-    el.querySelector('.opart[data-opart="cash"] section')?.insertAdjacentHTML("beforeend", whatIfBlock(data.model, st, whatIf, wiOpen));
     ft.applyAll();
     // 긴 칸은 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     secTabs(el.querySelector<HTMLElement>("#r-o-sales"), "own-pl", [
@@ -168,16 +240,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
     // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
     el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-sales .stab-body > table, #r-cost > table, #r-o-sales .two table, #r-o-in > table").forEach((t) => pageTable(t));
-    pageTable(el.querySelector<HTMLTableElement>("#r-o-week0 table"), 15, { key: "week0" });
     pageTable(el.querySelector<HTMLTableElement>("#r-gap-kinds table"), 12);   // 원인 종류 24줄: 쪽으로
-    // 자금 「자세히」: 펼치면 3,700px 넘게 길어졌다 → 작은 탭으로 나누고 긴 표는 쪽으로(2026-12-02 점검 5).
-    secTabs(el.querySelector<HTMLElement>("#r-o-cash-more > .cash-more-b"), "own-cash-more", [
-      { title: "가장 적은 날", start: "*" }, { title: "이번 금요일 출금", start: "#r-pay-h" }, { title: "계획에 없는 요청", start: "#r-req" },
-      { title: "계좌 잔액", start: "#r-acct-h" }, { title: "계획에 없는 미지급금", start: "#r-ap" }, { title: "카드 확정 대기", start: "#r-cardwait" }, { title: "매월 자금", start: "#r-o-flow" }]);
-    el.querySelectorAll<HTMLTableElement>("#r-o-cash-more .stab-body > table, #r-o-flow table").forEach((t) => pageTable(t, 10, { fixed: true }));   // 이번 주 건별: 전부 보이되 쪽으로(사용자 2026-12-02 「주별 예상은 왜 스크롤이 안 되는데」)
+    settleCash();
+    back(cashBox());
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
-    else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }
+    else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; keepCashOpen(); }
     syncCheck();
   }
 
@@ -207,13 +275,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     markTodos(aside);
     aside.scrollTop = 0;
   }
-  // 「자세히」를 펼치면 그 칸을 화면 위로 올린다: 아래쪽에서 펼치면 쪽마다 2줄만 들어갔다(2026-12-02 점검 5).
-  el.addEventListener("toggle", (e) => {
-    const d = e.target as HTMLDetailsElement;
-    if (d.id !== "r-o-cash-more" || !d.open) return;
-    const sc = d.closest<HTMLElement>(".fit-scroll");
-    if (sc) sc.scrollTop += d.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4;
-  }, true);
+  // 자금 표: 줄을 누르면 바로 아래 펼침(하나만), 4주·3개월, 위 「가정 바꿔 보기」.
+  el.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement, box = t.closest<HTMLElement>("#r-o-cash");
+    if (!box) return;
+    const sp = t.closest<HTMLElement>("[data-cspan]"), go = t.closest<HTMLElement>("[data-xopen]"), tr = t.closest<HTMLElement>("tr[data-x]");
+    if (sp) { cashSpan = sp.dataset.cspan === "3m" ? "3m" : "4w"; keepSet("cashSpan", cashSpan); showCashSpan(box, cashSpan); }
+    else if (go) { openCash(go.dataset.xopen!); box.querySelector(`#x-${go.dataset.xopen}`)?.scrollIntoView({ block: "nearest" }); }
+    else if (tr && (t.closest(".cs-b") || !t.closest("a, button, input, select, summary"))) openCash(tr.dataset.x === cashOpen ? null : tr.dataset.x!);
+  });
   wideChk.addEventListener?.("change", syncCheck);
   // 거르기·찾기 칸을 바꿨을 때만 오른쪽 칸을 다시 그린다. 오른쪽 칸 안의 체크(고르기·모두 고르기)까지 다시 그리면 체크가 풀린다(2026-12-02 사용자 제보).
   el.addEventListener("input", (e) => { if (chkRedrawOn(e.target as Element)) setTimeout(syncCheck, 0); });
@@ -427,7 +497,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (!data) return;
     whatIf = w;
     const out = el.querySelector("#whatif-out");
-    if (out) out.innerHTML = whatIfResult(data.model, st, whatIf);
+    if (out) { const c = cashModel(); out.innerHTML = whatIfResult(c.m, c.st, whatIf); }
   };
   el.addEventListener("input", (e) => {
     const f = (e.target as HTMLElement).closest<HTMLFormElement>("form#whatif");
@@ -532,7 +602,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     rebuild();
     onChange("settings");
   });
-  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; syncCheck(); } });
+  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; keepCashOpen(); syncCheck(); } });
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
@@ -545,6 +615,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 오늘 할 일 등 바깥에서 [확인함]·[보기]를 누를 때. */
     seen(key: string, sig: string) { void saveSeen([{ key, sig }]); },
     look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
+    redrawCash,
     async addTodo(key: string, title: string) { await hooks.todo?.(key, title).catch(failed("할 일을 추가하지 못했습니다")); markTodos(el); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
     setPart(p: OwnPart) { part = p; showPart(el, p); },

@@ -39,6 +39,80 @@
   .ck-src { margin: 10px 0; font-size: 13.5px; }
   .ck-src a { display: block; margin: 10px 0 0; }
 }
+/* ── 자금(사용자 승인 2026-12-25): 4주 표 한 장(.csh, report/cashSheet.ts). 줄을 누르면 바로 아래(tr.xr) 펼침 ── */
+.cash-box > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 0 12px; }
+.cash-box > header > .cs-seg { flex: 1 1 auto; }
+.cash-box > header > .cs-go { display: flex; gap: 8px; }
+.cash-box > header > .cs-t { order: 3; flex: 1 0 100%; padding-top: 14px; }
+.cs-t h2 { margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; }
+.cs-t p { margin: 2px 0 0; font-size: 15.5px; }
+.csh { width: 100%; margin: 0; table-layout: fixed; font-size: 14.5px; }
+.csh > thead > tr > th { width: 114px; padding: 6px 8px; white-space: nowrap; }
+.csh-w > thead > tr > th:nth-last-child(2) { width: 112px; }
+.csh > thead > tr > th:first-child { width: 190px; }
+.csh > thead > tr > th.wy { width: auto; }
+.csh > tbody > tr:not(.xr) > td { padding: 5px 8px; line-height: 1.4; vertical-align: baseline; }
+.csh > tbody > tr.kid > td:first-child { padding-left: 28px; }
+.csh > tbody > tr.sum > td:not(.wy, .pv), .csh .tot { font-weight: 700; }
+.csh > tbody > tr > td.wy, .csh > thead > tr > th.wy { padding-left: 22px; }
+.csh > tbody > tr > td:first-child > small { margin-left: 6px; font-size: 12.5px; font-weight: 400; color: var(--faint); }
+.csh .pv { color: var(--faint); }
+.csh > tbody > tr.csh-x { cursor: pointer; }
+.cs-b { all: unset; cursor: pointer; }
+.cs-b::before { content: "▸"; display: inline-block; width: 14px; margin-left: -14px; font-size: 13px; color: var(--faint); }
+.cs-b[aria-expanded="true"]::before { content: "▾"; }
+.csh > tbody > tr > td:first-child:has(> .cs-b) { padding-left: 24px; }
+.csh > tbody > tr.kid > td:first-child:has(> .cs-b) { padding-left: 42px; }
+.cs-b:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.csh > tbody > tr.xr > td { padding: 14px 10px 20px 24px; white-space: normal; }
+.xr h3 { margin: 0 0 6px; font-size: 15px; }
+.xr h3 ~ h3 { margin-top: 18px; }
+.cs-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
+.csh-m { width: auto; }
+.csh-m > thead > tr > th { width: 150px; }
+.csh-l { margin-top: 18px; }
+.csh-l > tbody > tr:not(.xr) > td:first-child { width: 190px; font-weight: 700; }
+@media (min-width: 861px) and (max-width: 1180px) {   /* 좁은 PC: 까닭은 숫자 아래 줄에 */
+  .csh-w, .csh-w > thead, .csh-w > tbody { display: block; }
+  .csh-w > thead > tr, .csh-w > tbody > tr:not(.xr) { display: grid; grid-template-columns: minmax(150px, 1.4fr) repeat(6, minmax(0, 1fr)); }
+  .csh-w > thead > tr > th:nth-child(n) { width: auto; }
+  .csh-w > thead > tr > th.wy, .csh-w > tbody > tr > td.wy:empty { display: none; }
+  .csh-w > tbody > tr > td.wy { grid-column: 1 / -1; padding: 0 8px 6px 24px; }
+  .csh-w > tbody > tr:has(> td.wy:not(:empty)) > td:not(.wy) { border-bottom: 0; }
+  .csh-w > tbody > tr.xr:not([hidden]), .csh-w > tbody > tr.xr > td { display: block; }
+}
+@media (max-width: 860px) {   /* 휴대폰: 한 줄 = 이름·4주 합 / 네 주 / 까닭 */
+  .cash-box > header > .cs-go { width: 100%; margin-top: 10px; }
+  .cash-box > header > .cs-go > .btn { flex: 1 1 0; justify-content: center; }
+  .csh, .csh > tbody, .csh > tbody > tr.xr > td { display: block; }
+  .csh > thead { display: none; }
+  .csh > tbody > tr.xr:not([hidden]) { display: block; }
+  .csh > tbody > tr:not(.xr) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 6px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .csh > tbody > tr:not(.xr) > td, .csh > tbody > tr.kid:not(.xr) > td { border: 0; padding: 0; }
+  .csh > tbody > tr:not(.xr) > td:first-child, .csh > tbody > tr:not(.xr) > td:first-child:has(> .cs-b) { grid-column: 1 / 4; padding: 0 0 0 14px; }
+  .csh > tbody > tr:not(.xr) > td.tot { grid-column: 4; grid-row: 1; }
+  .csh > tbody > tr:not(.xr) > td.n:nth-child(2) { grid-column: 1; }
+  .csh > tbody > tr:not(.xr) > td.n:nth-child(3) { grid-column: 2; }
+  .csh > tbody > tr:not(.xr) > td.n:nth-child(4) { grid-column: 3; }
+  .csh > tbody > tr:not(.xr) > td.n:nth-child(5) { grid-column: 4; }
+  .csh > tbody > tr:not(.xr) > td.n:not(.tot) { font-size: 12.5px; letter-spacing: -.03em; }
+  .csh > tbody > tr > td.n[data-l]::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 400; color: var(--faint); }
+  .csh > tbody > tr:not(.xr) > td.pv, .csh > tbody > tr:not(.xr) > td.wy { grid-column: 1 / -1; padding-left: 14px; font-size: 13.5px; text-align: left; }
+  .csh > tbody > tr:not(.xr) > td.pv:not(:empty)::before { content: "지난 보고 "; }
+  .csh > tbody > tr:not(.xr) > td.wy:empty, .csh > tbody > tr:not(.xr) > td.n:empty { display: none; }
+  .csh > tbody > tr.xr > td { padding: 10px 4px 18px; overflow-x: auto; }
+  .cs-two { grid-template-columns: minmax(0, 1fr); }
+  .xr p, .xr .sub, .xr .meta { white-space: normal; }
+  .xr .own-loans-t, .xr .own-loans-t > tbody { display: block; }
+  .xr .own-loans-t > caption { display: block; text-align: left; }
+  .xr .own-loans-t > thead { display: none; }
+  .xr .own-loans-t > tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .xr .own-loans-t > tbody > tr > td { border: 0; padding: 0; min-width: 0; }
+  .xr .own-loans-t input, .xr .own-loans-t select { display: block; width: 100%; max-width: none; margin: 0; }
+  .xr .own-loans-t td > * + select { margin-top: 6px; }
+  .xr table:not(.own-loans-t) :is(td, th):not(.n) { white-space: normal; }
+  .xr table:not(.own-loans-t) :is(td, th) { width: auto; min-width: 0; padding-left: 4px; padding-right: 4px; }
+}
 .home-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .home-main > #today-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #today-list > .today { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; }
@@ -75,20 +149,7 @@
 @media (max-width: 1279px) { .find-side { display: none; } }
 .find-list li[data-i] { align-items: center; }
 
-/* ── 주별 예상 | 이번 주 건별: 1:1(사용자 2026-12-04). 나란히 견주는 두 표는 제목 줄 높이를 같게 해 표가 같은 높이에서 시작한다. ── */
-.cash-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.cash-grid > * { min-width: 0; }
-.cash-grid > * > h3 { margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cash-side table { width: 100%; }
-.cash-side td, .cash-side th { white-space: nowrap; }
-@media (min-width: 1101px) {   /* 두 칸으로 나란할 때만(좁은 화면은 위아래로 쌓고 예전 그대로) */
-  .cash-weeks table { width: 100%; }
-  .cash-weeks td, .cash-weeks th { white-space: nowrap; }
-  .cash-weeks td.c-big, .cash-weeks th:last-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .page .cash-weeks table:not(.grid) td > .sub { display: block; margin: 0; line-height: 1.3; }   /* 「예상 ±」는 금액 아래 줄: 반 폭에서도 칸이 넘치지 않게 */
-}
-.cash-side td.c-name { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cash-side a, #r-o-req td a { color: inherit; }
+#r-o-req td a { color: inherit; }
 /* 점검 오른쪽 칸 건별 표: 가로 스크롤 없이 칸 안에 맞춘다. 긴 글 칸(.c-long)은 말줄임표, 전체 글은 마우스를 올리면(title). 사용자 2026-12-04 */
 @media (min-width: 1100px) {
   .chk-detail .check-rows { overflow-x: visible; }
@@ -113,11 +174,6 @@
   .chk-detail .check-rows td.c-act .acts { gap: 2px; }
   .chk-detail .check-rows td.c-act .link-btn { padding: 0 3px; }
 }
-@media (max-width: 1100px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }
-/* 자금 핵심 한 줄(제안서 7번): 주별 표 아래. 카드 아님, 글 한 줄. */
-.cash-line { margin: 10px 0 6px; padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; }
-.cash-line b { font-variant-numeric: tabular-nums; }
-.cash-line-more { margin-left: 6px; color: var(--muted); }
 
 /* ── 프로젝트 표: 표가 위에서 바로 시작, 줄은 한 줄(35px) ── */
 @media (min-width: 861px) {
@@ -165,7 +221,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .today-tbl td { padding: 6px 10px; }
   .today-tbl td.today-t { width: 100%; max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .today-tbl td.today-t > b { display: inline; margin-right: 8px; }
-  #r-o-cash > .cash-grid td { padding-top: 6px; padding-bottom: 6px; }
   /* 지급 요청: 거래처·프로젝트 이름은 한 줄(줄임표), 상태 옆 결재 단계도 같은 줄 */
   [data-ft="rq"] td:nth-child(2), [data-ft="rq"] td:nth-child(3) { max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   [data-ft="rq"] td:nth-child(2) { width: 24%; } [data-ft="rq"] td:nth-child(3) { width: 34%; }
@@ -243,12 +298,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 #today-box .today-tbl { margin-top: 0; }
 @media (min-width: 861px) { .today-tbl thead th { padding: 5px 10px; } }
 /* ── 2026-12-02 사용성 점검 수정 ── */
-/* 2. 휴대폰 주별 예상: 「크게 움직이는 것」 칸이 25px로 눌려 줄이 수백 px로 늘었다 → 휴대폰에선 그 칸을 빼고(줄을 누르면 근거에 건별로 나옴) 주 칸은 한 줄 */
-@media (max-width: 860px) {
-  #r-o-cash .cash-weeks td.c-big, #r-o-cash .cash-weeks th:last-child { display: none; }
-  #r-o-cash .cash-weeks td:first-child { width: 3.4em; }
-  #r-o-cash .cash-weeks td, #r-o-cash .cash-weeks th { padding-left: 3px; padding-right: 3px; font-size: 13px; }
-}
 /* 15. 휴대폰 프로젝트 표: 한 줄이 4층(약 178px)이라 한 쪽에 3줄, 70쪽이었다 → 번호·이름 한 층 + 상태·매출·원가·수익률 한 층.
    팀·견적·예산·남은 예산·거래처는 줄을 누르면 열리는 근거에 그대로 있다. */
 @media (max-width: 860px) {

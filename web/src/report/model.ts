@@ -37,6 +37,8 @@ export interface Payout {
   item?: string; itemName?: string;
   /** 자금 화면에서 직접 넣은 예정 출금(calc/manualout fridayManualOut). 자금계획·대량이체에는 없는 줄. */
   manual?: boolean;
+  /** 보고서에서 「이번 보고에서 빼기」로 고친 건(edits.ts). 체크로는 다시 넣을 수 없다. */
+  dropped?: boolean;
 }
 
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */

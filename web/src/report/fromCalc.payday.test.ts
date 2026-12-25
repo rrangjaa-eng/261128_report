@@ -8,7 +8,7 @@ import { payDayFrom } from "../calc/bizday";
 import { thisWeekFriday } from "../calc/inflow";
 import { renderCeoWeek } from "./docs";
 import { renderMgmtWeek } from "./mgmtDocs";
-import { bigMoves, weekRows } from "./proofs";
+import { weekRows } from "./proofs";
 import { collectFigures } from "./format";
 
 const at = "2026-12-11T00:00:00Z";
@@ -91,6 +91,6 @@ describe("금요일 당일 = 이번 지급일", () => {
     const m = buildOwn(c, "20261212", { minCash: null, loanDue: null, loanState: null } as never)!.model;
     const w = projectFourWeeks(m.fourWeeks, m.payouts).weeks.find((x) => x.from <= "2026-12-18" && "2026-12-18" <= x.to)!;
     expect(m.fourWeeks.payDate).toBe("2026-12-18");
-    expect(bigMoves(m, { added: new Set() }, w.from, w.to)).toContain("입금");
+    expect(weekRows(m, { added: new Set() }, w).some((r) => r.sign === "+")).toBe(true);
   });
 });
