@@ -56,6 +56,12 @@ describe("마이너스로 남은 채무", () => {
     expect(rule([{ ...op("25300", 0), mn_amt: "모름" }])).toBe("minus-opening");
     expect(rule([op("25100", 700), op("25300", -700)])).toBe("minus-opening");   // 모르는 몫끼리 상쇄돼도 모르는 것
   });
+  it("거래처별로 안 나뉜 이월이 마이너스면 전표가 하나도 없어도 판단 못 함으로 남긴다(말없이 빼지 않음)", () => {
+    const r = (opening: RawRow[]) => run([], "20270105", { opening }).map((x) => [x.account, x.amount, x.v.rule, x.v.state]);
+    expect(r([op("25300", -5_000)])).toEqual([["미지급금", 5_000, "minus-opening", "판단 못 함"]]);
+    expect(r([op("25100", 9_000), op("25300", -5_000)])).toEqual([["미지급금", 5_000, "minus-opening", "판단 못 함"]]);
+    expect(r([op("25300", 5_000), op("26200", 0)])).toEqual([]);
+  });
   it("작년부터 마이너스였으면 작년 전표에서 시작한 날을 찾는다(해가 바뀌어도 날수가 0부터 다시 시작하지 않음)", () => {
     for (const y of [2027, 2028, 2030]) {
       const o = { opening: [op("25300", -5_000, "7")] }, asOf = `${y}0105`;

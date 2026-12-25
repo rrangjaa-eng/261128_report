@@ -52,6 +52,12 @@ export function minusBalances(o: { lines: readonly JournalLine[]; prevLines: rea
     const add = (l: JournalLine, prev: boolean) => { const t = of(l.tradeCode, l.tradeName), v = l.credit - l.debit; if (prev) t.start -= v; else t.bal += v; t.days.set(l.date, (t.days.get(l.date) ?? 0) + v); };
     for (const l of mine(o.prevLines ?? [])) add(l, true);
     for (const l of mine(o.lines)) add(l, false);
+    // 거래처별로 안 나뉜 이월이 마이너스인 몫: 전표가 없으면 위에서 어느 거래처로도 나오지 않으므로 따로 남긴다. 계정끼리 상쇄하지 않는다.
+    const loose = Math.round([...(op?.unsure.values() ?? [])].reduce((a, v) => a + Math.max(0, v), 0));
+    if (loose >= 1) {
+      const since = `${year}0101`, days = daysBetween(since, o.asOf);
+      out.push({ key: `minus:${g.id}:이월`, account: g.name, tradeCode: "", tradeName: "거래처를 모르는 이월", amount: loose, since, days, sig: `${loose}:${since}`, v: judgeMinus({ code: "", amount: loose, days, since }, false) });
+    }
     for (const [k, t] of by) {
       const amount = Math.round(-t.bal);
       if (amount < 1) continue;
