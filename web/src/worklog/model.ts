@@ -147,6 +147,8 @@ export interface Entry {
   kind?: WorkKind;         // 없으면 정기
   redo?: Redo;             // 정기 업무를 다시 작업한 것
   fromEvent?: string;      // 사이트 기록에서 만든 일지(SiteEvent.id)
+  /** 확인한 자동 초안(worklog/drafts.ts)과 그때 건수. 같은 초안을 다시 올리지 않고, 건수가 늘면 는 만큼만 올린다. made = 초안 글로 새로 만든 일지의 그 글(있던 일지에 붙였으면 없음). */
+  drafts?: { id: string; n: number; made?: string }[];
   endedOn?: string;        // 사안 없는 이슈·개선을 성과 없이 끝낸 날(검토 2026-11-30 나-13)
   areaWhy?: string;        // 사이트가 분야를 정한 근거(사용자 2026-11-30). 없으면 직접 고른 것
   areaCheck?: true;        // 사이트가 분야를 못 정함 → 「분야 확인 필요」(분야 칸은 임시로 기타)
@@ -237,6 +239,8 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   areaLearn?: Record<string, { area: Area; at: string }>;
   /** 지급요청 번호 → 관리팀 수락완료를 처음 확인한 날(수집한 날, 서울). 사용자 2026-12-01. */
   payApproved?: Record<string, string>;
+  /** 지급요청 열쇠 → 대표 승인을 처음 확인한 날(수집한 날, 서울). "" = 기록을 시작할 때 이미 승인돼 있던 것(날짜 모름). 사용자 2026-12-25. */
+  paidSeen?: Record<string, string>;
   /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 하루 흐름·업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
   evOff?: Record<string, { off: boolean; at: string }>;
   /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 하루 흐름에만. */

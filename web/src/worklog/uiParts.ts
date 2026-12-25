@@ -6,7 +6,10 @@ import { aggregate, confirmedText, md, periodOf, stateAt, units, type Unit } fro
 import { doneBy, threads, type Thread } from "./thread";
 import { tidyList } from "./tidy";
 import { todoList } from "./todos";
-import { checkVoucher, getLedger } from "./ledger";
+import { checkVoucher, getLedger, type Ledger } from "./ledger";
+import type { Draft } from "./drafts";
+import { voucherList } from "./flow";
+import { grid } from "../report/docs";
 import { routineLabel, wrapUp } from "./measures";
 import { nextBizDay, prevBizDay } from "../calc/bizday";
 import { suggestAreas, type AreaGuess } from "./area";
@@ -198,3 +201,22 @@ const MISS_FIELD: [string, string][] = [
   ["날짜를", "date"], ["업무 분야", "area"], ["오늘 한 일", "text"], ["계기", "trigger"],
 ];
 export const missField = (msg: string): string => MISS_FIELD.find(([k]) => msg.includes(k))?.[1] ?? "";
+
+// ───────── 확인할 초안(사용자 2026-12-25) ─────────
+/** 초안의 근거: 전표는 하루 흐름과 같은 전표별 목록, 승인은 요청별 목록. 모두 원문 값 그대로. */
+function draftProof(d: Draft, lg: Ledger | null): string {
+  if (d.vouchers) return voucherList(d.vouchers.filter((v) => v.key).map((v) => ({ time: v.time ?? "", key: v.key!, ...(lg?.facts?.get(v.key!) ? { fact: lg.facts.get(v.key!)! } : {}) })));
+  const xs = d.pays ?? [];
+  return `<details class="wl-vlist no-print"><summary>지급요청 ${cnt(xs.length)}건 보기</summary>${grid(["번호", "거래처", "행사명", "금액|n"], xs.map((p) => `<tr><td class="d">${esc(p.no)}</td><td>${esc(p.partner || "—")}</td><td>${esc(p.event || "—")}</td><td class="n">${esc(p.amount || "—")}</td></tr>`))}<p class="note">인트라넷에 승인 시각이 없어, 자료를 받아 승인을 처음 확인한 날로 적습니다.</p></details>`;
+}
+export function draftsHtml(xs: Draft[], lg: Ledger | null): string {
+  if (!xs.length) return `<p class="meta">확인할 초안이 없습니다. 자료를 받으면 전표 입력과 지급요청 승인 기록으로 초안이 만들어집니다.</p>`;
+  const row = (d: Draft) => {
+    const id = esc(d.id);
+    const same = d.off ? "" : d.same.map((e) => `<span class="meta wl-sub">같은 날 직접 쓴 일지: ${esc(e.text)} <button type="button" class="link-btn" data-dfjoin="${id}" data-to="${esc(e.id)}">이 일지에 붙이기</button></span>`).join("");
+    const acts = d.off ? `<button type="button" class="link-btn" data-evback="${id}">다시 넣기</button>`
+      : `<button type="button" class="tool-btn" data-dfok="${id}">확인</button><button type="button" class="link-btn" data-dfedit="${id}">고쳐서 확인</button><button type="button" class="link-btn" data-evx="${id}" title="일지에 넣지 않음(목록엔 남음)">안 씀</button>`;
+    return `<li${d.off ? ' class="wl-off"' : ""}><span class="wl-date">${md(d.date)}</span><span class="wl-text">${esc(d.text)}${d.off ? ` <span class="wl-tag">안 씀</span>` : ""}<span class="meta wl-sub">${esc(d.area)} · ${esc(d.basis)}</span>${same}${draftProof(d, lg)}</span><span class="wl-acts">${acts}</span></li>`;
+  };
+  return `<p class="meta">확인한 것만 일지와 업무 보고에 들어갑니다.</p><ul class="wl-list">${xs.map(row).join("")}</ul>`;
+}

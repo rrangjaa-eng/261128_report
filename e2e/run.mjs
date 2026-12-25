@@ -899,6 +899,21 @@ async function navChecks(page, log, vp) {
     await page.locator("[data-tview=list]").click(); await page.waitForTimeout(200);
     if (await page.locator(".wl-today-flow").count()) problems.push("작성한 일지 탭으로 돌아가지 않음");
   });
+  // 자동 초안(사용자 2026-12-25): 확인하면 일지 한 건, 안 씀은 표시로 남음.
+  await step(`업무일지 · ${vp.name} · 확인할 초안`, page, log, async (problems) => {
+    await go("#log/write"); await page.waitForTimeout(300);
+    await page.locator("[data-tview=draft]").click(); await page.waitForTimeout(200);
+    const n = await page.locator("[data-dfok]").count();
+    if (!n) { problems.push("전표를 입력한 날의 초안이 없음"); return; }
+    await page.locator(".wl-today details.wl-vlist > summary").first().click(); await page.waitForTimeout(200);
+    if (!(await page.locator(".wl-today details.wl-vlist[open] tbody tr").count())) problems.push("초안 근거 목록이 비어 있음");
+    const before = log.worklogPosts.length;
+    await page.locator("[data-dfok]").first().click(); await page.waitForTimeout(500);
+    const body = log.worklogPosts.slice(before).pop() ?? "{}", d = JSON.parse(body).data ?? JSON.parse(body);
+    const e = (d.entries ?? []).filter((x) => x.drafts?.length);
+    if (e.length !== 1 || !/^(장부 전표|지급요청)/.test(e[0].text) || e[0].qty.length) problems.push(`확인한 일지 ${JSON.stringify(e)}`);
+    if ((await page.locator("[data-dfok]").count()) !== n - 1) problems.push("확인한 초안이 목록에 남음");
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
