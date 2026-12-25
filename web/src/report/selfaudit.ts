@@ -430,7 +430,7 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   const mine = m.checks.find((c) => c.title === "직접 정한 것")?.rows ?? [];
   const want = fixCount(fixes);
   ok(L, "저장된 것이 모두 본인 확인표 계산에 들어감", mine.length === want, `저장 ${cnt(want)}건, 본인 확인표 ${cnt(mine.length)}건`);
-  const idle = mine.filter((r) => !["적용 중", "점검에서 내림"].includes(String(r.상태)));
+  const idle = mine.filter((r) => !["적용 중", "점검에서 내림", "다시 엶"].includes(String(r.상태)));
   ok(L, "지금 자료에 대상이 있음", idle.length ? null : true, idle.length ? `${cnt(idle.length)}건: ${idle.slice(0, 5).map((r) => `${r.종류} ${r.대상}(${r.상태})`).join(", ")}` : `${cnt(want)}건 모두 적용`);
   const facts = factsFrom(all, fixes);
   const byKey = new Map((inp.paymentRows ?? []).map((r) => [payReqKey(r), r]));

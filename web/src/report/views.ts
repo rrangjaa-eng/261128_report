@@ -12,14 +12,14 @@ import { chkRef, day, esc, isCashRef, md, month, rateGap } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
 import { CAT_HOW, expectedByCat, fridayTransfers, monthCell, pend, profitTable, projection, requestCell, table, teamName, unreadNote, type ViewState } from "./docs";
-import { TODO_LABEL } from "./checkActs";
+import { AUTO_DONE, TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
 import { INVOICE_DAYS, NOT_DUE_LABEL } from "../calc/unbilled";
 import { payLabel } from "../calc/payreq";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
 import { pct, amt, cnt, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
-import { gapTotals } from "../calc/profitgap";
+import { gapTotals, REOPENED } from "../calc/profitgap";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 /** 올해 프로젝트 표의 계산 방법: 화면엔 그리지 않고(표가 위에서 바로 시작, 시안) 줄을 누르면 서랍에 보인다. */
@@ -174,7 +174,7 @@ ${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("인트라넷 이익", "ip")}|n`, `${ftSort("장부 이익", "bp")}|n`, `${ftSort("수익 금액 차이(장부−인트라넷)", "diff")}|n`, ""], diffRows.map((r) => {
   const why = r.parts.map((p) => `${p.name} ${signedAmt(p.amount)}`).join(" · ");
   const k = [...r.parts.map((p) => p.key), ...r.clues.map((c) => `c-${c.rule}`), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];
-  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}</span></td><td class="n" data-l="인트라넷 이익">${amt(r.iProfit)}<span class="sub">수익률 ${pct(profitRatio(r.quote, r.iProfit))}</span></td><td class="n" data-l="장부 이익">${amt(r.bProfit)}<span class="sub">수익률 ${pct(projectMargin(r.revenue, r.cost))}</span></td><td class="n" data-l="수익 금액 차이"><b>${signedAmt(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
+  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}${r.v?.state === "끝남" ? (r.v.rule === "settled" ? " · 시스템이 끝냄" : " · 확인함") : ""}</span></td><td class="n" data-l="인트라넷 이익">${amt(r.iProfit)}<span class="sub">수익률 ${pct(profitRatio(r.quote, r.iProfit))}</span></td><td class="n" data-l="장부 이익">${amt(r.bProfit)}<span class="sub">수익률 ${pct(projectMargin(r.revenue, r.cost))}</span></td><td class="n" data-l="수익 금액 차이"><b>${signedAmt(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
 <tr class="ft-sub gap-sub"><td colspan="6">${r.clues.length ? clueList(r.clues) : ""}<details class="gap-calc"><summary>${r.clues.length ? "계산" : "사유"}: ${esc(why)}</summary>${bridge(r)}</details></td></tr>`;
 })))}` : ""}
 <details class="more"><summary>장부를 다 정리해도 인트라넷 이익과 회사 영업이익이 기타 사유</summary>
@@ -309,7 +309,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
-  const rowActs = (r: Record<string, unknown>) => !!(r._fix || r._undo || r._seen || r._collect || r._upload || r._look || r._todo);
+  const rowActs = (r: Record<string, unknown>) => !!(r._fix || r._undo || r._seen || r._collect || r._upload || r._look || r._todo || r._reopen);
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";
@@ -333,6 +333,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
       if (r._upload) out.push(`<label class="link-btn pri">파일 업로드<input type="file" hidden multiple accept=".xlsx,.xls,.csv" data-upload="${esc(String(r._upload))}"></label>`);
       if (r._collect) out.push(`<button type="button" class="link-btn pri" data-collect="1">지금 모으기</button>`);
       if (r._seen) out.push(`<button type="button" class="link-btn" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">확인함</button>`);
+      if (r._reopen) out.push(`<button type="button" class="link-btn" data-seen="${esc(String(r._reopen))}" data-sig="${REOPENED}">다시 열기</button>`);
       if (r._todo) out.push(`<button type="button" class="link-btn" data-todo="${esc(String(r._todo))}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">${TODO_LABEL}</button>`);
       return `<td class="c-act"><div class="acts">${out.join("")}</div></td>`;
     };
@@ -343,8 +344,8 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
       if (i === 0 && r._look) return `<td class="c-look">${look(r, t || "보기")}</td>`;
       return longCol(h) ? `<td class="${midCol(h) ? "c-mid" : "c-long"}" title="${esc(t)}">${esc(t)}</td>` : `<td>${esc(t)}</td>`;
     };
-    const acts = rs.some((r) => r._fix || r._undo || r._seen || r._collect || r._upload || r._todo);
-    const fixable = rs.filter(rowActs).length;
+    const acts = rs.some((r) => r._fix || r._undo || r._seen || r._collect || r._upload || r._todo || r._reopen);
+    const fixable = c.title === AUTO_DONE ? 0 : rs.filter(rowActs).length;
     const bar = many ? `<div class="seen-bar"><label><input type="checkbox" class="seen-pick-all"> 모두 선택</label><button type="button" class="fix-btn" data-seen-many disabled>선택한 것 확인함</button></div>` : "";
     return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${cnt(rs.length)}건${fixable ? ` · 바로 처리 ${cnt(fixable)}건` : ""})</summary>${bar}<div class="check-rows">${table([...(many ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h)), ...(act && acts ? ["처리"] : [])], rs.map((r) => `<tr>${many ? pick(r) : ""}${heads.map((h, i) => cell(r, h, i)).join("")}${act && acts ? btn(r) : ""}</tr>`))}</div></details>`;
   };
@@ -357,7 +358,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
   };
   // 점검 한 줄: 상태·항목·내용·걸린 건. 「건별로 보기」는 바로 아래 줄(.ft-sub)에 그대로 둔다.
   const checkTr = (c: (typeof m.checks)[number]) => {
-    const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = mine ? 0 : (c.rows ?? []).filter(rowActs).length;
+    const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = mine || c.title === AUTO_DONE ? 0 : (c.rows ?? []).filter(rowActs).length;
     const k = [c.status, ...(c.status === "ok" ? [] : ["issue"]), ...(mine ? ["mine"] : []), ...(fixable ? ["fix"] : [])];
     const more = checkRows(c);
     return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.label ?? ""} ${c.title} ${c.brief ?? ""} ${c.detail}`, s: { n, title: c.label ?? c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.label ?? c.title)}</td><td class="check-note">${noteHtml(c, fixable)}</td><td class="n c-cnt">${n ? `${cnt(n)}건${fixable ? `<span class="sub">바로 처리 ${cnt(fixable)}</span>` : ""}` : "—"}<button type="button" class="link-btn chk-ev-btn no-print" data-chk-ev="${esc(c.title)}">근거</button></td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
