@@ -7,7 +7,7 @@ export function repeatedKeys(m: ReportModel): { table: string; keys: string[] }[
   const lists: [string, string[]][] = [
     ["이번 금요일 출금 + 자금계획에 없는 요청", [...m.payouts.map((x) => x.id), ...m.unplannedRequests.map((x) => x.id)]],
     ["연체 외상매출금", m.overdue.map((x) => x.id)],
-    ["계산서 낼 것", m.monthSales.invoicesDue.map((x) => x.id)],
+    ["계산서 낼 것", [...m.monthSales.invoicesDue, ...(m.monthSales.invoicesOther ?? [])].map((x) => x.id)],
     ["예상 금액", m.fourWeeks.expected.map((x) => x.id)],
     ["4주 날마다 자금계획", m.fourWeeks.flows.map((x) => x.date)],
     ["계좌 잔액", m.accounts.map((x) => x.id)],

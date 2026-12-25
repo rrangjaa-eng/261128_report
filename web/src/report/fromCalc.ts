@@ -138,6 +138,8 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   const now = buildOwnYear(raw, today, { ...opts, focus: undefined }) ?? cur;
   const model = { ...pm.model } as Record<string, unknown>;
   for (const k of NOW_KEYS) { if (k in now.model) model[k] = (now.model as unknown as Record<string, unknown>)[k]; else delete model[k]; }
+  // 계산서 미발행은 첫 화면과 같게 지금 장부로 센다(calc/unbilled.ts). 매출은 보고 달 그대로.
+  model.monthSales = { ...pm.model.monthSales, invoicesDue: now.model.monthSales.invoicesDue, invoicesOther: now.model.monthSales.invoicesOther };
   const ny = +target.slice(0, 4) + 1;   // 12월 보고의 「내년」 = 보고 달 다음 해 1~6월
   model.nextYear = now.model.sixMonths.filter((f) => f.month >= `${ny}-01` && f.month <= `${ny}-06`);
   delete model.past;

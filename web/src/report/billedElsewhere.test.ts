@@ -4,12 +4,14 @@ import { describe, expect, it } from "vitest";
 import { billedElsewhere, type Clue } from "../calc/gapclues";
 import { buildOwn } from "./fromCalc";
 import { renderOwn } from "./views";
+import { renderCeoWeek } from "./docs";
+import { renderMgmtWeek } from "./mgmtDocs";
 import { caps, j } from "./judge.test.data";
 import { adviceTodos, gapToJudge, projectGapTodos } from "../today";
 
 const M = 1_000_000;
 /** 견적 1,000만, [P1] 매출 400만 + 같은 거래처 매출 nocode(코드 없음). */
-const make = (nocode: number, rev = 4 * M, stale = false, more: [string, number][] = [], proj: Record<string, string> = {}) => {
+const make = (nocode: number, rev = 4 * M, stale = false, more: [string, number][] = [], proj: Record<string, string> = {}, projAt = "") => {
   const c = caps();
   const rows = c.wehago_journal!.parts.a!.rows as Record<string, unknown>[];
   rows.splice(0, 2, ...(rev ? [] : [j("20261110", "1", "1", "45500", "외주용역비", 10, 0, "2", "B", "[W1][P1] 행사"), j("20261110", "1", "2", "25300", "미지급금", 0, 10, "2", "B")]));
@@ -17,6 +19,7 @@ const make = (nocode: number, rev = 4 * M, stale = false, more: [string, number]
   if (nocode) rows.push(j("20261112", "8", "1", "10800", "외상매출금", nocode, 0, "0001", "A"), j("20261112", "8", "2", "40100", "용역매출", 0, nocode, "0001", "A"));
   more.forEach(([d, x], i) => rows.push(j(d, `9${i}`, "1", "10800", "외상매출금", x, 0, "1", "A"), j(d, `9${i}`, "2", "40100", "용역매출", 0, x, "1", "A")));
   Object.assign(c.intranet_projects!.parts.p!.rows[0] as Record<string, unknown>, { 견적금액: String(10 * M) }, proj);
+  if (projAt) c.intranet_projects!.parts.p!.at = projAt;
   if (stale) c.intranet_payments!.parts.p!.at = "2026-11-20T00:00:00Z";
   return buildOwn(c, "20261201", { minCash: null })!.model;
 };
@@ -89,6 +92,20 @@ describe("계산서 미발행의 반대 근거", () => {
     expect(due(make(0, 4 * M, false, [], { 관리팀: "승인완료" }))).toEqual([0, []]);
     for (const m of [make(0), make(2 * M), make(6 * M), make(0, 4 * M, false, [], { 행사일: "2026-11-24" })])
       expect(screen(m).filter((x) => x.grp === "계산서 미발행")).toHaveLength(m.monthSales.invoicesDue.length);
+  });
+  it("대표·경영관리 주간 보고에 찍힌 건수가 첫 화면 줄 수와 같다. 기대는 자료가 보류면 셋 다 세지 않는다", () => {
+    const count = (h: string) => Number(h.replace(/<[^>]+>/g, "").match(/계산서 미발행(\d+)건/)?.[1] ?? 0);
+    for (const [m, want] of [[make(0), 1], [make(2 * M), 1], [make(6 * M), 0]] as const) {
+      expect(count(renderCeoWeek(m, { added: new Set() }))).toBe(want);
+      expect(screen(m).filter((x) => x.grp === "계산서 미발행")).toHaveLength(want);
+      expect(renderMgmtWeek(m, { added: new Set() }, { ceo: [], edits: [], missing: [] }).html).toContain(`계산서 미발행 ${want}건`);
+    }
+    const m = make(0, 4 * M, false, [], {}, "2026-11-20T00:00:00Z");
+    expect(m.holds!.map((h) => h.id)).toContain("projects");
+    expect(screen(m).filter((x) => x.grp === "계산서 미발행")).toHaveLength(0);
+    const ceo = renderCeoWeek(m, { added: new Set() }), mg = renderMgmtWeek(m, { added: new Set() }, { ceo: [], edits: [], missing: [] }).html;
+    expect(count(ceo)).toBe(0); expect(ceo).toContain("계산서 미발행은 판단 보류");
+    expect(mg).toContain("계산서 미발행 판단 보류"); expect(mg).not.toContain("계산서 미발행 1건");
   });
   it("본인 확인표에 뺀 프로젝트와 까닭이 남는다", () => {
     const h = renderOwn(make(0, 4 * M, false, [], { 행사일: "2026-11-24" }), { added: new Set() }, "pl");

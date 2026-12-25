@@ -6,7 +6,7 @@ import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGp } from "../calc/teamprofit";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
-import { expectedCarry, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost } from "./derive";
+import { expectedCarry, invoiceHeld, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost } from "./derive";
 import { marginRatio } from "../calc/profit";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
 import { editId, editValueText, FIELDS, type EditKind, type EditStatus } from "./edits";
@@ -333,14 +333,14 @@ function receivables(m: ReportModel, pre: string): string {
       asks: [ask("입금 예정일은 어떻게 정했나요?", "자금계획의 입금 예정일입니다. 자금계획에 없으면 그 거래처가 지금까지 입금해 온 평균 날 수로 어림했습니다."),
         ask("근거는요?", "줄마다 「근거 전표」를 펼치면 매출(외상) 전표가 나옵니다. 일부 받은 건은 받은 만큼 뺀 금액입니다.")] };
   });
-  const inv = m.monthSales.invoicesDue;
+  const held = invoiceHeld(m), inv = held ? [] : m.monthSales.invoicesDue;
   const invT = inv.reduce((s, v) => s + (v.amount ?? 0), 0);
-  const b = basis(1, `${pre}-inv`, `계산서 미발행 ${cnt(inv.length)}건`, () => g(["프로젝트", "계산서 낼 날", "안 낸 금액|n"], inv.map((v) =>
+  const b = basis(1, `${pre}-inv`, held ? "계산서 미발행 판단 보류" : `계산서 미발행 ${cnt(inv.length)}건`, () => held ? `<p>기대는 자료가 보류라 세지 않았습니다(${esc(held)}).</p>` : g(["프로젝트", "계산서 낼 날", "안 낸 금액|n"], inv.map((v) =>
     `<tr${pick(v.id, esc(v.client), v.amount ?? 0)}><td class="cl">${clT(ref(`inv-${v.id}`, esc(v.client)), v.client)}</td><td class="nowrap">${dot(v.date)}${edMark(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : fig(`inv-${v.id}`, v.amount)) + edMark(m, "inv", v.id, "amount", "drop"))}</tr>`),
     inv.length ? `<tr><th colspan="2">합계 ${cnt(inv.length)}건</th>${n(fig("inv", invT))}</tr>` : "") +
     remark(`행사 뒤 ${INVOICE_DAYS}일이 넘었는데 장부 매출이 견적보다 적은 프로젝트. 금액은 인트라넷 견적 − 장부 매출. 계산서가 다른 코드로 들어가 있거나 견적을 확인할 것은 뺌.`),
-  () => ({ sum: `${cnt(inv.length)}건 ${wonT(invT)}`,
-    say: inv.length ? `행사가 끝났는데 장부 매출이 견적보다 적은 프로젝트가 <b>${cnt(inv.length)}건, ${eokT(invT)}</b>입니다. 계산서를 내야 매출과 입금 일정이 잡힙니다.` : "행사가 끝났는데 계산서를 내지 않은 프로젝트는 없습니다.",
+  () => held ? { sum: "판단 보류", say: `계산서 미발행은 세지 않았습니다(${esc(held)}).`, asks: [] } : ({ sum: `${cnt(inv.length)}건 ${wonT(invT)}`,
+    say: inv.length ? `행사 뒤 ${INVOICE_DAYS}일이 넘었는데 장부 매출이 견적보다 적은 프로젝트가 <b>${cnt(inv.length)}건, ${eokT(invT)}</b>입니다. 계산서를 내야 매출과 입금 일정이 잡힙니다.` : `행사 뒤 ${INVOICE_DAYS}일이 넘도록 계산서를 내지 않은 것으로 보이는 프로젝트는 없습니다.`,
     asks: [ask("금액은 확정인가요?", "인트라넷 견적에서 장부 매출을 뺀 금액이라 실제로 낼 계산서와 다를 수 있습니다.")] }));
   return a + b;
 }
