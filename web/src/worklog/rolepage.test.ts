@@ -82,17 +82,17 @@ describe("일일 업무 보고의 처리 내역(사용자 2026-12-25 「일일�
   const D = "2099-01-05", at = (hm: string) => new Date(`${D}T${hm}:00+09:00`).toISOString();
   const e = (id: string, hm: string, text: string, x: Partial<Entry> = {}) => en(id, text, { createdAt: at(hm), ...x });
   const rows = (es: Entry[], x: Partial<Worklog> = {}, lg: Ledger | null = null) => dayRows({ ...emptyWorklog(), entries: es, ...x }, lg, D);
-  it("업무마다 시작·끝 시각과 걸린 시간. 첫 기록은 시작 시각을 모른다", () => {
-    expect(rows([e("a", "10:00", "매출 세금계산서 발행"), e("b", "11:20", "2월 급여대장 작성")]).map((r) => [r.duty, r.title, r.from, r.to, r.min])).toEqual([
-      ["회계·세무", "매출 세금계산서 발행", null, "10:00", null], ["인사·급여", "2월 급여대장 작성", "10:00", "11:20", 80]]);
+  it("업무마다 시작·끝 시각. 첫 기록은 시작 시각을 모른다", () => {
+    expect(rows([e("a", "10:00", "매출 세금계산서 발행"), e("b", "11:20", "2월 급여대장 작성")]).map((r) => [r.duty, r.title, r.from, r.to])).toEqual([
+      ["회계·세무", "매출 세금계산서 발행", null, "10:00"], ["인사·급여", "2월 급여대장 작성", "10:00", "11:20"]]);
   });
   it("직접 고친 시간이면 시작 시각도 그 시간에 맞춘다", () => {
-    expect(rows([e("a", "10:00", "가"), e("b", "11:20", "나", { minutes: 30 })])[1]).toMatchObject({ from: "10:50", to: "11:20", min: 30 });
+    expect(rows([e("a", "10:00", "가"), e("b", "11:20", "나", { minutes: 30 })])[1]).toMatchObject({ from: "10:50", to: "11:20" });
   });
   it("전표 입력은 장부의 입력 시각으로 한 줄. 다른 날 적은 일은 시각 없이 뒤에", () => {
     const lg: Ledger = { vouchers: ["09:00", "09:30"].map((time, i) => ({ inserted: D, time, type: "일반전표", src: "카드", key: `20990105-${i}` })), noInsert: 0, excluded: 0, asOf: D } as never;
     const r = rows([en("z", "계약서 보관", { createdAt: "2099-01-06T01:00:00Z" })], {}, lg);
-    expect(r.map((x) => [x.title, x.from, x.to, x.min])).toEqual([["전표 입력", "09:00", "09:30", 30], ["계약서 보관", null, null, null]]);
+    expect(r.map((x) => [x.title, x.from, x.to])).toEqual([["전표 입력", "09:00", "09:30"], ["계약서 보관", null, null]]);
     expect(r[0]!.how).toBe("전표 2건 입력(카드 2)");
   });
   it("자료 수집·할 일 등록·그날 적은 다른 날 일은 싣지 않는다", () => {

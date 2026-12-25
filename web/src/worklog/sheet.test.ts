@@ -31,9 +31,10 @@ describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내�
     for (const k of ["week", "month"] as const) expect(text(doc(k))).toMatch(/업무 처리 내역\(날짜별\) 1부\|\s*\|붙임\|\s*\|1\. (주간|월간) 업무 내역/);
     expect(text(doc("year"))).toContain("업무 처리 현황 1부");
   });
-  it("시각과 걸린 시간은 일일에만", () => {
-    expect(text(doc("day"))).toMatch(/\|10:03 ~ 11:20\|1시간 17분\|/);
-    for (const k of ["week", "month", "year"] as const) expect(text(doc(k))).not.toMatch(/11:20|1시간 17분|걸린 시간/);
+  it("처리 시각은 일일에만, 걸린 시간은 어디에도 싣지 않는다(사용자 2026-12-25)", () => {
+    expect(text(doc("day"))).toMatch(/\|10:03 ~ 11:20\|/);
+    for (const k of ["week", "month", "year"] as const) expect(text(doc(k))).not.toMatch(/11:20|처리 시각/);
+    for (const k of ["day", "week", "month", "year"] as const) expect(text(doc(k))).not.toMatch(/1시간 17분|걸린 시간/);
   });
   it("적은 부서·이름·직함이 작성과 수신에, 안 적으면 기본값", () => {
     expect(text(doc("week"))).toContain("|재무 담당 / 대표이사|");

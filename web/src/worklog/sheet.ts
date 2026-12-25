@@ -1,9 +1,9 @@
 // 업무 보고(일일·주간·월간·연간)의 문서 머리와 첫 장: 업무 총괄 · 처리 내역 · 진행 중(사용자 승인 시안 2026-12-25 「1안」).
-// 결재란·대표가 정할 것은 없다. 숫자는 rolepage.ts 에서만 센다. 시각과 걸린 시간은 일일에만.
+// 결재란·대표가 정할 것은 없다. 숫자는 rolepage.ts 에서만 센다. 처리 시각은 일일에만, 걸린 시간은 본인 화면에만.
 import { cnt } from "../calc/money";
 import { grid, item, weekLabel } from "../report/docs";
 import { esc } from "../report/format";
-import { dot, hoursText, md, periodLabel } from "./aggregate";
+import { dot, md, periodLabel } from "./aggregate";
 import { DUTY_SCOPE } from "./duty";
 import type { PaperWho, ReportKind, Worklog } from "./model";
 import type { DayRow, RolePage } from "./rolepage";
@@ -42,10 +42,9 @@ export function firstPage(p: RolePage, kind: ReportKind, start: string, days?: D
     p.duties.map((d) => `<tr><td class="q">${esc(d.duty)}</td><td>${DUTY_SCOPE[d.duty]}</td>${n(d.all)}${n(d.done)}${n(d.ongoing)}<td class="c">${kept(d.kept, d.keptAll)}</td></tr>`),
     `<tr><td class="q">계</td><td></td>${n(sum("all"))}${n(sum("done"))}${n(sum("ongoing"))}<td class="c">${kept(sum("kept"), sum("keptAll"))}</td></tr>`);
   const done = days
-    ? grid(["업무 구분|q", "업무", "처리 내용", "처리 시각|c", "걸린 시간|n"], days.map((x) => `<tr class="duty"><td class="q">${esc(x.duty)}</td><td>${esc(x.title)}</td><td>${esc(x.how)}</td><td class="c">${x.to ? (x.from ? `${x.from} ~ ${x.to}` : x.to) : "—"}</td><td class="n">${x.min === null ? "—" : hoursText(x.min)}</td></tr>`),
-        days.some((x) => x.min !== null) ? `<tr><td class="q">계</td><td></td><td></td><td></td><td class="n">${hoursText(days.reduce((m, x) => m + (x.min ?? 0), 0))}</td></tr>` : "")
+    ? grid(["업무 구분|q", "업무", "처리 내용", "처리 시각|c"], days.map((x) => `<tr class="duty"><td class="q">${esc(x.duty)}</td><td>${esc(x.title)}</td><td>${esc(x.how)}</td><td class="c">${x.to ? (x.from ? `${x.from} ~ ${x.to}` : x.to) : "—"}</td></tr>`))
     : grid(["업무 구분|q", "업무", "처리 내용", "완료일|c"], byDuty(p.done, (x) => `<td>${esc(x.title)}</td><td>${esc(x.how)}</td><td class="c">${span(x.first, x.last)}</td>`));
   const due = (d: string | undefined) => (!d ? "—" : d.slice(0, 4) === start.slice(0, 4) ? md(d) : dot(d));
   const going = grid(["업무 구분|q", "업무", "진행 상황", "완료 예정일|c"], byDuty(p.ongoing, (x) => `<td>${esc(x.title)}</td><td>${esc(x.how) || "진행 중"}</td><td class="c">${due(x.due)}</td>`));
-  return `<div class="wl-sheet${days ? " is-day" : ""}">${item(1, "업무 총괄", total)}${item(2, days ? "업무 처리 내역" : "주요 업무 처리 내역", (days ?? p.done).length ? done : none)}${item(3, "진행 중인 업무", p.ongoing.length ? going : none)}</div>`;
+  return `<div class="wl-sheet">${item(1, "업무 총괄", total)}${item(2, days ? "업무 처리 내역" : "주요 업무 처리 내역", (days ?? p.done).length ? done : none)}${item(3, "진행 중인 업무", p.ongoing.length ? going : none)}</div>`;
 }

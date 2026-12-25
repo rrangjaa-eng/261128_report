@@ -242,7 +242,6 @@
   .wl-sheet .item:nth-child(1) thead th.c { width: 17%; }
   .wl-sheet .item:nth-child(n + 2) thead th:nth-child(2) { width: 25%; }
   .wl-sheet .item:nth-child(n + 2) thead th.c { width: 15%; }
-  .wl-sheet.is-day .item:nth-child(2) thead th.n { width: 13%; }
 }
 .wl-doc .wl-enc { margin: 22px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; }
 .wl-doc .wl-enc b { margin-right: 6px; }

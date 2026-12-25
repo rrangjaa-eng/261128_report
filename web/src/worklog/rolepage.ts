@@ -109,32 +109,32 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   return { duties, done, ongoing };
 }
 
-export interface DayRow { duty: Duty; title: string; how: string; from: string | null; to: string | null; min: number | null }
+export interface DayRow { duty: Duty; title: string; how: string; from: string | null; to: string | null }
 const minOf = (hm: string) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5), hmOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const FACT_TITLE: Partial<Record<DraftKind, string>> = { 전표: "전표 입력", "관리팀 승인": "지급요청 확인" };
-type When = Pick<DayRow, "from" | "to" | "min">;
-/** 일일 업무 보고의 처리 내역: 업무마다 시작·끝 시각과 걸린 시간. 시각은 업무 시간 표와 같은 계산(worktime.ts)이고, 시각을 모르는 일은 뒤에 시각 없이. */
+type When = Pick<DayRow, "from" | "to">;
+/** 일일 업무 보고의 처리 내역: 업무마다 시작·끝 시각. 시각은 업무 시간 표와 같은 계산(worktime.ts)이고, 시각을 모르는 일은 뒤에 시각 없이. */
 export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = new Map(), extra = {} }: { said?: Said; extra?: Extra } = {}): DayRow[] {
   const wl = forReport(wl0), byId = new Map(wl.entries.map((e) => [e.id, e])), loose = new Map(looseEvents(wl, day, day).map((x) => [x.id, x]));
-  const { spans } = dayTimes(wl, lg, day), rows: DayRow[] = [], seen = new Set<string>(), none: When = { from: null, to: null, min: null };
+  const { spans } = dayTimes(wl, lg, day), rows: DayRow[] = [], seen = new Set<string>(), none: When = { from: null, to: null };
   const open = new Set(ongoingAt(wl, day).flatMap((c) => c.entries.map((e) => e.id))), ws = works(wl, day, day), bare = new Map(ws.flatMap((w) => w.bare).map((t) => [t.id, t]));
   const mine = wl.entries.filter((e) => !e.deleted && e.date === day), draftsOf = (k: DraftKind) => mine.filter((e) => isDraftOf(e, k));
-  const put = (id: string, x: { duty: Duty; title: string; how: string }, t: When) => { seen.add(id); const y = said.get(id); if (y !== null) rows.push({ duty: x.duty, title: y?.title ?? x.title, how: y?.how ?? x.how, from: t.from, to: t.to, min: t.min }); };
+  const put = (id: string, x: { duty: Duty; title: string; how: string }, t: When) => { seen.add(id); const y = said.get(id); if (y !== null) rows.push({ duty: x.duty, title: y?.title ?? x.title, how: y?.how ?? x.how, from: t.from, to: t.to }); };
   const add = (e: Entry, t: When) => {
     const fixed = e.minutes, from = fixed !== undefined && t.to && minOf(t.to) >= fixed ? hmOf(minOf(t.to) - fixed) : t.from;
-    put(e.id, { duty: dutyOf(e, wl), title: e.text.trim(), how: join(told(e)) || (open.has(e.id) ? "진행 중" : "처리 완료") }, { from, to: t.to, min: fixed ?? t.min });
+    put(e.id, { duty: dutyOf(e, wl), title: e.text.trim(), how: join(told(e)) || (open.has(e.id) ? "진행 중" : "처리 완료") }, { from, to: t.to });
   };
   const voucher = factState(draftsOf("전표"), said), vs = [...spans].filter(([x]) => x.kind === "전표").map(([, t]) => t);
   for (const [x, t] of spans) {
     const e = x.entry ? byId.get(x.entry) : undefined;
-    if (x.kind === "전표") { if (voucher === "그대로") rows.push({ duty: "회계·세무", title: FACT_TITLE.전표!, how: `전표 ${cnt(x.n ?? 0)}건 입력(${x.text.split(" · ").slice(1).join(" · ")})`, ...t }); }
+    if (x.kind === "전표") { if (voucher === "그대로") rows.push({ duty: "회계·세무", title: FACT_TITLE.전표!, how: `전표 ${cnt(x.n ?? 0)}건 입력(${x.text.split(" · ").slice(1).join(" · ")})`, from: t.from, to: t.to }); }
     else if (e) add(e, t);
-    else if (x.kind === "처리") { const ev = x.ev ? loose.get(x.ev) : undefined; if (ev) rows.push({ duty: DUTY_OF[EVENT_TYPE[ev.type]], title: EVENT_NAME[ev.type], how: "처리 완료", ...t }); }
+    else if (x.kind === "처리") { const ev = x.ev ? loose.get(x.ev) : undefined; if (ev) rows.push({ duty: DUTY_OF[EVENT_TYPE[ev.type]], title: EVENT_NAME[ev.type], how: "처리 완료", from: t.from, to: t.to }); }
     else if (x.todo && bare.has(x.todo)) put(x.todo, { duty: dutyOf({ text: x.text }, wl), title: x.text.trim(), how: "처리 완료" }, t);
   }
   // 전표 초안 일지는 위의 전표 입력 줄과 같은 일이라 적지 않는다. 보고서에서 글을 고쳤으면 그 글을 전표 입력 시각으로.
   for (const e of mine.filter((e) => !seen.has(e.id) && !(lg && voucher === "그대로" && onlyVoucherDraft(e))).sort(entryOrder))
-    add(e, isDraftOf(e, "전표") && vs.length ? { from: vs[0]!.from, to: vs.at(-1)!.to, min: vs.reduce((n: number | null, t) => (t.min === null ? n : (n ?? 0) + t.min), null) } : none);
+    add(e, isDraftOf(e, "전표") && vs.length ? { from: vs[0]!.from, to: vs.at(-1)!.to } : none);
   for (const t of bare.values()) if (!seen.has(t.id)) put(t.id, { duty: dutyOf({ text: t.title }, wl), title: t.title.trim(), how: "처리 완료" }, none);
   for (const w of ws) if (w.closedOn) put(w.key, { duty: dutyOf(w.before[0] ?? { text: w.title }, wl), title: w.title, how: "처리 완료" }, none);
   // 시각을 모르는 장부 전표·지급요청 승인.
