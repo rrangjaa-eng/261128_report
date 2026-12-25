@@ -57,6 +57,10 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     expect(mon.invoicesDue).toEqual(own.invoicesDue); expect(mon.invoicesOther).toEqual(own.invoicesOther);
     expect(mon.sales).toBe(700);
   });
+  it("작년 12월도 아직 잠정이면 작년 달 손익에 표시한다", () => {
+    const months = buildOwn(jan, "20270112", { minCash: null })!.model.prevYear!.months;
+    expect(months.filter((x) => x.provisional).map((x) => x.month)).toEqual(["2026-12"]);
+  });
   it("앞으로의 숫자(이번 금요일 출금·잔액)는 지금 장부로", () => {
     expect(m.past).toBeUndefined();
     expect(m.asOf).toBe("2027-01-12");

@@ -4,6 +4,8 @@ import { needCount, monthCheck, taxOf } from "./readiness";
 import { profitOf } from "./derive";
 import { amt } from "../calc/money";
 import { plRows, renderPl, type PlClosing } from "./plSheet";
+import { buildOwn } from "./fromCalc";
+import type { Captures } from "../localstore";
 import type { ReportModel } from "./model";
 
 const M = 1_000_000;
@@ -37,6 +39,12 @@ function closing(m: ReportModel, year = 2026): PlClosing {
   };
   return { st: { year }, now: est(0, 0), yearEnd: est(200 * M, 2 * M), prior: { total: 10 * M, local: 1 * M, nong: 0.5 * M }, taxByYear: [{ year, payable: 9 * M, lawNeeds: 2 }], outlooks: [], lawNeeds: 2,
     cash: { year, start: 10 * M, end: 40 * M }, credit: { grade: { hi: "BBB", lo: "BB+" } }, surplus: { unappropriated: 300 * M }, plan: { year: year + 1 }, planConfirmed: null };
+}
+/** 거래처 17곳: 11월에는 1~15번이, 12월에는 16·17번이 큼. */
+function manyClients(): Captures {
+  const at = "2026-12-10T00:00:00Z", v = (d: string, no: number, i: number, won: number) => [["10800", "외상매출금", won, 0], ["40100", "용역매출", 0, won]].map(([a, n, dr, cr], k) => ({ da_date: d, no_acct: String(no), sq_acttax2: `${d}-${no}-${k}`, cd_acctit: a, nm_acctit: n, mn_bungae1: dr, mn_bungae2: cr, cd_trade: String(100 + i), nm_trade: `거래처${String(i).padStart(2, "0")}`, nm_project: "", nm_remark: "" }));
+  const rows = [...Array.from({ length: 15 }, (_, i) => v("20261110", i + 1, i + 1, 1001 + i)).flat(), ...[16, 17].flatMap((i) => [...v("20261111", i, i, 34 + i), ...v("20261205", i, i, 9000)])];
+  return { wehago_journal: { label: "분개장", parts: { a: { at, rows } } } } as unknown as Captures;
 }
 const of = (rows: ReturnType<typeof plRows>, id: string) => rows.find((r) => r.id === id)!;
 const ids = (html: string) => [...html.matchAll(/ id="([^"]+)"/g)].map((x) => x[1]!);
@@ -109,6 +117,44 @@ describe("손익 표 그리기(renderPl)", () => {
     const html = renderPl(rep, now, null), tr = html.match(/<tr id="r-sale-s1">.*?<\/tr>/)![0];
     expect(tr).toContain(amt(60 * M)); expect(tr).toContain(amt(7 * M));
     expect(html).toContain("하늘전자");   // 보고 달에만 있는 거래처도 빠지지 않는다
+  });
+  it("거래처가 많고 달마다 큰 곳이 달라도 거래처마다 제 금액(없는 것과 모르는 것을 0으로 섞지 않는다)", () => {
+    const rep = buildOwn(manyClients(), "20261210", { minCash: null, focus: "month" })!.model, now = buildOwn(manyClients(), "20261210", { minCash: null })!.model;
+    const html = renderPl(rep, now, null), row = (name: string) => html.match(new RegExp(`<tr id="r-sale-[^"]+"><td>${name}</td>(.*?)</tr>`))?.[1]?.replace(/<[^>]+>/g, " ").trim().split(/\s+/);
+    expect(rep.monthSales.month).toBe("2026-11"); expect(now.monthSales.month).toBe("2026-12");
+    expect(row("거래처16")).toEqual(["50", "9,000", "9,050"]);   // 11월에 작았다가 12월에 커진 곳
+    expect(row("거래처01")).toEqual(["1,001", "0", "1,001"]);   // 12월 순위에서 밀린 곳
+    expect(html).not.toContain("그 밖 2곳");
+    expect(html.match(/id="r-sale-/g)).toHaveLength(17);
+  });
+  it("1월: 작년 손익을 보는 표의 칸 이름은 해로 적는다(올해 지금까지 = 2027년과 섞이지 않게)", () => {
+    const html = renderPl(month11(), month12(2027), closing(month11())), main = html.match(/<table class="csh csh-r">.*?<\/thead>/s)![0];
+    expect(main).toContain("2026년"); expect(main).toContain("2025년"); expect(main).not.toContain("올해 지금까지"); expect(main).not.toContain("작년");
+    for (const x of ["x-pl-nonop", "x-pl-tax"]) { const p = html.match(new RegExp(`id="${x}".*?</table>`, "s"))![0]; expect(p, x).toContain("2026년"); expect(p, x).not.toContain("올해 지금까지"); }
+    const year = html.match(/<table class="csh csh-y">.*?<\/thead>/s)![0];
+    expect(year).toContain("올해 지금까지");
+  });
+  it("잠정 달이 든 분기·누계·작년에도 (잠정)을 붙인다", () => {
+    const m = month12(); m.plMonths = m.plMonths.slice(0, 10).map((x, i) => ({ ...x, provisional: i >= 8 }));
+    m.monthSales.month = "2026-10"; m.profit.ytd = { ...m.profit.ytd, provisional: true };
+    const heads = (h: string, i: number) => [...h.matchAll(/<table class="csh csh-y">(.*?)<\/thead>/gs)][i]![1]!.replace(/<[^>]+>/g, "|");
+    expect(heads(renderPl(m, m, null), 0)).toMatch(/4~6월\|.*7~9월 \(잠정\)\|.*10월 \(잠정\)\|.*올해 지금까지 \(잠정\)/);
+    const jan = month12(2027); jan.prevYear!.months = jan.prevYear!.months.map((x, i) => ({ ...x, month: x.month.replace("2025", "2026"), provisional: i === 11 }));
+    const h = renderPl(month11(), jan, null);
+    expect(heads(h, 0)).toContain("작년 (잠정)");
+    expect(heads(h, 1)).toMatch(/7~9월\|.*10~12월 \(잠정\)\|.*2026년 \(잠정\)/);
+  });
+  it("결산 화면이 다른 해를 보고 있어도 더 낼 법인세는 현황 확인표와 같은 값", () => {
+    const m = month11(), c = { ...closing(m, 2025), taxByYear: [{ year: 2025, payable: 1, lawNeeds: 0 }, { year: 2026, payable: 9 * M, lawNeeds: 2 }] };
+    expect(of(plRows(m, m, c), "due").cells[3]).toBe(9 * M);
+  });
+  it("접힌 줄 안의 시산표 불일치·장부에 없는 지급 요청을 줄에서 알린다", () => {
+    const m = month11();
+    m.profit.recon = { asOf: "2026-11-30", rows: [{ label: "매출", trial: 10, report: 12 }, { label: "원가", trial: 5, report: 5 }] } as ReportModel["profit"]["recon"];
+    m.unbooked = [{ id: "u1", date: "2026-11-20", client: "가", project: "P", amount: 100, approved: true }] as ReportModel["unbooked"];
+    const rows = plRows(m, m, null);
+    expect(of(rows, "op").why.join(" ")).toContain("시산표와 1줄이 다릅니다.");
+    expect(of(rows, "cogs").why.join(" ")).toContain("장부에 없는 지급 요청 1건은 들어 있지 않습니다.");
   });
   it("계정별 합 = 표의 매출원가·판관비", () => {
     const m = month11(), rows = plRows(m, m, null), html = renderPl(m, m, null);

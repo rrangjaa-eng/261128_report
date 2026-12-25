@@ -96,7 +96,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
     const b = box();
     if (!b) return;
     // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
-    b.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t, .ev, .cs-calc table)").forEach((t) => pageTable(t, 10, { fixed: true }));
+    b.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t, .ev, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: `${id}|${t.closest(".xr")!.id}|${i}` }));
     openRow(b, open);
     if (span && b.querySelector(`[data-span="${CSS.escape(span)}"]`)) showSpan(b, span);
   };
@@ -117,8 +117,9 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
       const b = box(), next = b ? draw() : "";
       if (!b || next === html) return;
       html = next;
-      const back = holdInputs(b, true);
+      const back = holdInputs(b, true), target = b.querySelector(".is-target")?.id;
       b.outerHTML = next;
+      if (target) box()?.querySelector(`#${CSS.escape(target)}`)?.classList.add("is-target");   // 찾아온 줄 표시도 그대로(쪽은 pageTable 이 연다)
       settle();
       back(box());
     },

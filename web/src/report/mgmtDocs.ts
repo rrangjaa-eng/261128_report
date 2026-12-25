@@ -3,7 +3,7 @@
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import { lowestMonth } from "../calc/lowestMonth";
-import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
+import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, TradeRow, Won } from "./model";
 import { teamGp } from "../calc/teamprofit";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
 import { expectedCarry, invoiceHeld, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, spareCash, withExpected, ledgerRevenue, ledgerCost } from "./derive";
@@ -355,9 +355,14 @@ function receivables(m: ReportModel, pre: string): string {
   return a + b;
 }
 
+/** 큰 15곳만 줄로, 나머지는 한 줄로 더한다(표 합 = 회사 전체). */
+function topTrades(ts: TradeRow[]): TradeRow[] {
+  const rest = ts.slice(15);
+  return rest.length ? [...ts.slice(0, 15), { id: "rest", client: `그 밖 ${cnt(rest.length)}곳`, month: rest.reduce((s, t) => s + t.month, 0), ytd: rest.reduce((s, t) => s + t.ytd, 0) }] : ts;
+}
 /** 매출 근거: 거래처별(분개장 매출 계정). 합 = 대표 보고 매출. */
 function salesBasis(m: ReportModel, idx: number, id: string): string {
-  const rows = m.trades.sales.filter((t) => t.month);
+  const rows = topTrades(m.trades.sales).filter((t) => t.month);
   const total = rows.reduce((s, t) => s + t.month, 0);
   const s = m.monthSales;
   return basis(idx, id, `${month(s.month)} 매출 거래처별${s.complete ? "" : "(마감 전)"}`, () => g(["거래처", "매출|n"], rows.map((t) => `<tr${pick(t.id, esc(t.client), t.month)}><td class="cl">${clT(esc(t.client), t.client)}<span class="sub">${esc(t.id)}</span></td>${n(amt(t.month))}</tr>`),

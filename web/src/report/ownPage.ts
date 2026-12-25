@@ -21,7 +21,7 @@ import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
-import { pageTable, secTabs, stabReveal } from "../secTabs";
+import { pageTable, pageReveal, secTabs, stabReveal } from "../secTabs";
 import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
@@ -69,6 +69,7 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   if (el.matches("tr.check")) el.nextElementSibling?.querySelectorAll("details").forEach((d) => { d.open = true; });
   stabReveal(el);
   revealInSheet(el);
+  pageReveal(el);
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
   el.scrollIntoView?.({ block: "center" });

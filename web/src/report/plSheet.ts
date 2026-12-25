@@ -16,7 +16,7 @@ import { esc, md, month, rateGap } from "./format";
 import { pend, table } from "./docs";
 import { evBtn, row } from "./ownRow";
 import { caret, lowerTable, pair, sheetBox, sub, type LowerRow } from "./sheet";
-import { monthCheck, moved, needCount, sayOf, taxOf, type CheckRow } from "./readiness";
+import { monthCheck, moved, needCount, sayOf, taxOf, type CheckRow, type CheckTax } from "./readiness";
 
 /** 결산 모델에서 이 화면이 읽는 것(closing/build.ts ClosingModel 의 일부). */
 export interface PlClosing {
@@ -53,10 +53,11 @@ const closingOf = (c: PlClosing | null, year: number): PlClosing | null => (c?.s
 function ytdOf(m: ReportModel, c: PlClosing | null): Period {
   return { ...book(m.profit.ytd), ...(c ? { adj: stepOf(c.now.steps, "dep") + stepOf(c.now.steps, "baddebt"), tax: -stepOf(c.now.steps, "taxTotal") } : { tax: null }) };
 }
-function yearEndOf(c: PlClosing | null): Period {
-  if (!c) return UNKNOWN;
+/** 더 낼 법인세만은 결산 화면이 다른 해를 보고 있어도 현황 확인표와 같은 값(taxOf)을 쓴다. */
+function yearEndOf(c: PlClosing | null, tax: CheckTax | null): Period {
+  if (!c) return { ...UNKNOWN, due: tax?.payable ?? null };
   const s = (k: string) => stepOf(c.yearEnd.steps, k);
-  return { revenue: s("revenue"), cost: -(s("cogs") + s("sga")), sga: -s("sga"), nonOp: s("nonOpIn") + s("nonOpOut"), adj: s("dep") + s("baddebt"), tax: -s("taxTotal"), due: c.yearEnd.payable };
+  return { revenue: s("revenue"), cost: -(s("cogs") + s("sga")), sga: -s("sga"), nonOp: s("nonOpIn") + s("nonOpOut"), adj: s("dep") + s("baddebt"), tax: -s("taxTotal"), due: tax?.payable ?? null };
 }
 /** 작년: 분개장 한 해 합, 세금은 작년 신고서(결산에 넣은 값)가 있을 때만. */
 function prevYearOf(m: ReportModel, c: PlClosing | null): Period {
@@ -85,15 +86,18 @@ const linesOf = (ps: Period[]) => LINES.map(({ of, ...l }) => ({ ...l, cells: ps
 export function plRows(rep: ReportModel, now: ReportModel, c: PlClosing | null): PlRow[] {
   const year = yearOf(rep.monthSales.month), cy = closingOf(c, year), pm = rep.prevMonth, k = monthCheck(rep, taxOf(c, year));
   const was: Period = pm ? book({ ...pm, revenue: pm.sales, cost: pm.sales - pm.profit }) : { ...UNKNOWN, tax: undefined, due: undefined };
-  const rows = linesOf([book(rep.profit.month), was, ytdOf(sameYear(rep, now) ? now : rep, cy), yearEndOf(cy), prevYearOf(rep, cy)]);
+  const rows = linesOf([book(rep.profit.month), was, ytdOf(sameYear(rep, now) ? now : rep, cy), yearEndOf(cy, taxOf(c, year)), prevYearOf(rep, cy)]);
   const ck = (id: string) => k.rows.find((r) => r.id === id)!, gross = ck("gross");
+  // 접힌 줄 안에 있어 밖에서는 안 보이는 것: 시산표와 다른 줄, 장부에 없는 지급 요청
+  const bad = reconBad(now), late = now.unbooked?.length ?? 0;
+  const and = <T extends { why: string[] }>(r: T, t: string | false | 0): T => (t ? { ...r, why: [...r.why, t] } : r);
   const say = (id: string, cells: Cell[]): Pick<PlRow, "need" | "held" | "why"> => {
     const take = (r: CheckRow) => ({ need: r.need, ...(r.held ? { held: r.held } : {}), why: r.why });
     if (id === "sales" || id === "sga") return take(ck(id));
-    if (id === "op") return take(ck("profit"));
+    if (id === "op") return and(take(ck("profit")), bad && `시산표와 ${cnt(bad)}줄이 다릅니다.`);
     if (id === "due") return take(ck("tax"));
     // 매출총이익을 흔드는 카드·자료 보류는 매출원가 줄에서 한 번만 말한다.
-    if (id === "cogs") return { need: gross.need, ...(gross.held ? { held: gross.held } : {}), why: gross.held ? [] : moved(cells[0] ?? null, cells[1], "지난달") };
+    if (id === "cogs") return { need: gross.need, ...(gross.held ? { held: gross.held } : {}), why: [...(gross.held ? [] : moved(cells[0] ?? null, cells[1], "지난달")), ...(late ? [`장부에 없는 지급 요청 ${cnt(late)}건은 들어 있지 않습니다.`] : [])] };
     return { need: [], why: id === "gross" && !gross.held ? gross.why : [] };
   };
   const open: Record<string, string> = { sales: "pl-sales", cogs: "pl-cogs", sga: "pl-sga", op: "pl-op", nonop: "pl-nonop", tax: "pl-tax" };
@@ -109,9 +113,14 @@ function sided<T>(rep: T[], now: T[], key: (x: T) => string): Sided<T>[] {
   const r = new Map(rep.map((x) => [key(x), x])), seen = new Set(now.map(key));
   return [...now.map((x) => ({ key: key(x), now: x, ...(r.has(key(x)) ? { rep: r.get(key(x))! } : {}) })), ...rep.filter((x) => !seen.has(key(x))).map((x) => ({ key: key(x), rep: x }))];
 }
+/** 보고하는 해의 칸 이름. 1월에 12월 보고를 볼 때는 「올해」가 작년을 가리키므로 해로 적는다. */
+function yearHeads(rep: ReportModel, now: ReportModel): { ytd: string; prev: string } {
+  const y = yearOf(rep.monthSales.month);
+  return sameYear(rep, now) ? { ytd: "올해 지금까지", prev: "작년" } : { ytd: `${y}년`, prev: `${y - 1}년` };
+}
 function periods(rep: ReportModel, now: ReportModel) {
   const one = rep.monthSales.month === now.monthSales.month, same = sameYear(rep, now), side = same ? "now" as const : "rep" as const;
-  const heads = [rep.profit.month.label, ...(one ? [] : [now.profit.month.label]), same ? "올해 지금까지" : `${yearOf(rep.monthSales.month)}년`];
+  const heads = [rep.profit.month.label, ...(one ? [] : [now.profit.month.label]), yearHeads(rep, now).ytd];
   return { heads: heads.map((h) => `${esc(h)}|n`), cols: heads.length,
     vals: <T extends { month: Won; ytd: Won }>(x: Pick<Sided<T>, "rep" | "now">): Won[] => [x.rep?.month ?? 0, ...(one ? [] : [x.now?.month ?? 0]), x[side]?.ytd ?? 0] };
 }
@@ -159,11 +168,12 @@ ${table(["부서", "매출|n", "원가 + 판관비|n", "팀 총이익|n", "이�
   return `<h3 id="r-o-team">팀별 실적 <span class="meta">팀 목표(매출·수익률)는 <a href="#own/team-goal">프로젝트</a>에서 넣습니다</span></h3>${table(head, body)}${depts}`;
 }
 
+const reconBad = (m: ReportModel): number => m.profit.recon?.rows.filter((r) => Math.abs(r.trial - r.report) >= 1).length ?? 0;
 /** 위하고 시산표 대조표(올해 누계, 원 단위). */
 function reconBlock(m: ReportModel): string {
   const rc = m.profit.recon;
   if (!rc) return `<p class="meta" id="r-recon">위하고 시산표와 대조: 시산표 기준일이 달라(또는 자료가 없어) 맞춰 보지 못했습니다.</p>`;
-  const bad = rc.rows.filter((r) => Math.abs(r.trial - r.report) >= 1).length, un = m.profit.unassigned;
+  const bad = reconBad(m), un = m.profit.unassigned;
   return `<h3 id="r-recon">위하고 시산표와 대조 <span class="meta">${rc.asOf} · ${bad ? `<span class="warn">${cnt(bad)}행 불일치</span>` : "7행 모두 일치"}</span></h3>
 ${table(["구분(올해 누계)", "위하고 시산표|n", "이 화면|n", "차이|n"], rc.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${amt(r.trial)}</td><td class="n">${amt(r.report)}</td><td class="n">${Math.abs(r.report - r.trial) < 1 ? "0" : `<b class="bad">${amt(r.report - r.trial)}</b>`}</td></tr>`))}
 <p class="meta">시산표 계정을 손익 구분(계정코드)으로 더한 값과 맞춥니다. 월별 합·부서별 합·거래처별 합·계정과목별 합도 이 누계와 같은지 「점검」에서 늘 확인합니다.${un ? ` 프로젝트에 붙지 않은 매출 ${wonT(un.revenue)}·원가 ${wonT(un.cost)}은 프로젝트 표에 없고 회사 합계에만 있습니다.` : ""}</p>`;
@@ -192,7 +202,7 @@ ${s.invoicesOther?.length ? `<h3>미발행으로 세지 않은 것 ${cnt(s.invoi
 
 const two = (a: string, b: string) => `<div class="cs-two">${a}${b}</div>`;
 function panels(rep: ReportModel, now: ReportModel, c: PlClosing | null): Record<string, string> {
-  const p = now.profit, pm = now.prevMonth, year = yearOf(rep.monthSales.month), cy = closingOf(c, year), lm = now.lastMonth, y = sameYear(rep, now) ? now : rep;
+  const p = now.profit, pm = now.prevMonth, year = yearOf(rep.monthSales.month), cy = closingOf(c, year), lm = now.lastMonth, y = sameYear(rep, now) ? now : rep, h = yearHeads(rep, now);
   const non = (k: "nonOpIncome" | "nonOpExpense", step: string, sign: 1 | -1) => [rep.profit.month[k], y.profit.ytd[k], cy ? sign * stepOf(cy.yearEnd.steps, step) : null, rep.prevYear?.full[k]].map((v) => `<td class="n">${amt(v, "모름")}</td>`).join("");
   const taxRows = cy ? pairSteps(cy.now, cy.yearEnd).filter((_, i, xs) => i >= xs.findIndex((r) => r.key === "pretax")) : [];
   const lag = now.extra?.entryLag, bep = now.extra?.breakeven;
@@ -202,8 +212,8 @@ function panels(rep: ReportModel, now: ReportModel, c: PlClosing | null): Record
     "pl-sga": `${accounts(rep, now, false)}<p class="meta">달마다 계정별로 나란히 보려면 <a href="#results/cost">비용표</a>를 보세요.</p>`,
     "pl-op": two(`<div class="cs-calc">${reconBlock(now)}</div>`, `<div>${bep ? `<div id="r-o-bep">${bep}</div>` : ""}
 <h3>숫자의 기준</h3><p class="meta">모든 숫자는 위하고 장부(원장) 값 그대로이고 추정·보정하지 않습니다. 비용은 매입 계산서가 장부에 반영된 만큼이라, 당월과 전월은 '잠정'(비용 입력 진행 중)입니다${pm?.provisional ? `(${month(pm.month)} 이익 ${wonT(pm.profit)}도 잠정)` : ""}. ${p.depreciationYear > 0 ? `감가상각비는 장부에 반영된 ${wonT(p.depreciationYear)}입니다(${esc(p.month.label)} ${wonT(p.month.depreciation)}).` : "감가상각비는 올해 장부에 아직 없습니다(결산 때 반영)."}</p></div>`),
-    "pl-nonop": table(["구분", `${esc(rep.profit.month.label)}|n`, "올해 지금까지|n", "연말 예상|n", "작년|n"], [`<tr><td>영업외수익</td>${non("nonOpIncome", "nonOpIn", 1)}</tr>`, `<tr><td>영업외비용</td>${non("nonOpExpense", "nonOpOut", -1)}</tr>`]),
-    "pl-tax": taxRows.length ? `<div class="cs-calc"><h3>법인세 계산 <span class="meta"><a href="#closing/tax">결산·세금에서 고치기</a></span></h3>${table(["구분", "올해 지금까지|n", "연말 예상|n"], taxRows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${amt(r.a?.amount, "")}</td><td class="n">${amt(r.b?.amount, "")}</td></tr>`))}</div>`
+    "pl-nonop": table(["구분", `${esc(rep.profit.month.label)}|n`, `${h.ytd}|n`, "연말 예상|n", `${h.prev}|n`], [`<tr><td>영업외수익</td>${non("nonOpIncome", "nonOpIn", 1)}</tr>`, `<tr><td>영업외비용</td>${non("nonOpExpense", "nonOpOut", -1)}</tr>`]),
+    "pl-tax": taxRows.length ? `<div class="cs-calc"><h3>법인세 계산 <span class="meta"><a href="#closing/tax">결산·세금에서 고치기</a></span></h3>${table(["구분", `${h.ytd}|n`, "연말 예상|n"], taxRows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${amt(r.a?.amount, "")}</td><td class="n">${amt(r.b?.amount, "")}</td></tr>`))}</div>`
       : `<p class="meta"><a href="#closing">결산·세금</a>에서 ${year}년을 고르면 나옵니다.</p>`,
     "pl-inout": `<h3 id="r-inout">${month(lm.month)} 입금·출금${pend(lm.complete)}</h3>
 ${table(["내용", "금액(원)|n", ""], (["in", "out"] as const).flatMap((k) => (k === "in" ? lm.inItems : lm.outItems).map((x) => row(now, `${k}-${x.id}`, `<td>${k === "in" ? "입금" : "출금"} · ${esc(x.label)}</td><td class="n">${amt(x.amount)}</td><td class="n">${evBtn(now, `${k}-${x.id}`)}</td>`, 3))),
@@ -226,6 +236,7 @@ const nums = (now: ReportModel, r: { id: string; cells: Cell[] }, cols: Col[], i
 }).join("");
 const headTr = (cols: Col[], more = "") => `<thead><tr><th>원</th>${cols.map((c) => `<th class="n${c.tot ? " tot" : ""}">${esc(c.head)}</th>`).join("")}${more}</tr></thead>`;
 
+const prov = (x: { provisional?: boolean }) => (x.provisional ? " (잠정)" : "");
 /** 달마다: 지난 분기는 묶고 이번 분기는 달별로. 작년처럼 다 끝난 해는 네 분기. */
 function quarters(ms: PLMonth[], split: boolean): { head: string; at?: string; p: Period }[] {
   const q = (x: PLMonth) => Math.floor((+x.month.slice(5, 7) - 1) / 3), last = ms.length ? q(ms[ms.length - 1]!) : 0;
@@ -233,7 +244,7 @@ function quarters(ms: PLMonth[], split: boolean): { head: string; at?: string; p
   return [0, 1, 2, 3].flatMap((i) => {
     const xs = ms.filter((x) => q(x) === i);
     if (!xs.length) return [];
-    return split && i === last ? xs.map((x) => ({ head: `${month(x.month)}${x.provisional ? " (잠정)" : ""}`, at: x.month, p: book(x) })) : [{ head: `${i * 3 + 1}~${i * 3 + 3}월`, p: add(xs) }];
+    return split && i === last ? xs.map((x) => ({ head: `${month(x.month)}${prov(x)}`, at: x.month, p: book(x) })) : [{ head: `${i * 3 + 1}~${i * 3 + 3}월${prov({ provisional: xs.some((x) => x.provisional) })}`, p: add(xs) }];
   });
 }
 function yearTable(now: ReportModel, parts: { head: string; at?: string; p: Period }[], ends: (Col & { p: Period })[], ids: (at: string) => boolean): string {
@@ -259,11 +270,12 @@ function lower(rep: ReportModel, now: ReportModel, c: PlClosing | null, soon: So
 
 /** rep = 지금 낼 월간 보고의 모델, now = 본인 모델(이번 달), c = 결산, soon = 곧 낼 세금(closing/taxes.ts soonOf). */
 export function renderPl(rep: ReportModel, now: ReportModel, c: PlClosing | null, soon: Soon | null = null): string {
-  const ym = rep.monthSales.month, year = yearOf(ym), rows = plRows(rep, now, c), p = panels(rep, now, c), need = needCount({ rows }), prov = (x: { provisional?: boolean }) => (x.provisional ? " (잠정)" : "");
+  const ym = rep.monthSales.month, year = yearOf(ym), rows = plRows(rep, now, c), p = panels(rep, now, c), need = needCount({ rows }), h = yearHeads(rep, now);
+  const prevProv = (m: ReportModel) => prov({ provisional: !!m.prevYear?.months.some((x) => x.provisional) });
   const cols: Col[] = [
     { head: `${rep.profit.month.label}${prov(rep.profit.month)}`, at: ym, tot: true },
     { head: rep.prevMonth ? `지난달(${month(rep.prevMonth.month)})` : "지난달", blank: "기록 없음" },
-    { head: `올해 지금까지${prov((sameYear(rep, now) ? now : rep).profit.ytd)}`, at: String(year) }, { head: "연말 예상" }, { head: "작년", blank: "기록 없음" },
+    { head: `${h.ytd}${prov((sameYear(rep, now) ? now : rep).profit.ytd)}`, at: String(year) }, { head: "연말 예상" }, { head: `${h.prev}${prevProv(rep)}`, blank: "기록 없음" },
   ];
   const here = new Set([ym, ...(sameYear(rep, now) ? [String(year)] : [])]);
   const body = rows.map((r) => {
@@ -272,8 +284,8 @@ export function renderPl(rep: ReportModel, now: ReportModel, c: PlClosing | null
     return r.open ? pair(r.open, head, cols.length + 2, p[r.open]!, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
   }).join("");
   const ny = yearOf(now.monthSales.month), cn = closingOf(c, ny), py = now.prevYear;
-  const thisYear = yearTable(now, quarters(now.plMonths, true), [{ head: "올해 지금까지", at: String(ny), tot: true, p: ytdOf(now, cn) }, { head: "연말 예상", p: yearEndOf(cn) }, { head: "작년", blank: "기록 없음", p: prevYearOf(now, cn) }], (a) => !here.has(a));
-  const lastYear = py ? yearTable(now, quarters(py.months, false), [{ head: `${py.year}년`, tot: true, blank: "기록 없음", p: prevYearOf(now, cn) }], () => false) : `<p class="meta">작년 분개장을 수집하면 나옵니다.</p>`;
+  const thisYear = yearTable(now, quarters(now.plMonths, true), [{ head: `올해 지금까지${prov(now.profit.ytd)}`, at: String(ny), tot: true, p: ytdOf(now, cn) }, { head: "연말 예상", p: yearEndOf(cn, taxOf(c, ny)) }, { head: `작년${prevProv(now)}`, blank: "기록 없음", p: prevYearOf(now, cn) }], (a) => !here.has(a));
+  const lastYear = py ? yearTable(now, quarters(py.months, false), [{ head: `${py.year}년${prevProv(now)}`, tot: true, blank: "기록 없음", p: prevYearOf(now, cn) }], () => false) : `<p class="meta">작년 분개장을 수집하면 나옵니다.</p>`;
   const lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${rep.profit.month.provisional ? ` ${rep.profit.month.label}은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`;
   return sheetBox("r-o-sales", [
     { k: "m", name: `${rep.profit.month.label} 보고`, title: `월간 보고에 들어가는 ${rep.profit.month.label} 손익`, lead, html: `<table class="csh csh-r">${headTr(cols, `<th class="wy">확인할 것과 달라진 까닭</th>`)}<tbody>${body}</tbody></table>` },

@@ -457,11 +457,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     const k = (t: { tradeCode: string; tradeName: string }) => tradeKey(t.tradeCode) || t.tradeName;
     const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [k(t), t.amount]));
     const all = byTrade(lines, yearStart, ytdEnd, side);
-    const head = all.slice(0, 15), rest = all.slice(15);
-    const rows: TradeRow[] = head.map((t) => ({ id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount }));
-    // 15곳 밖은 한 줄로 더해 표 합이 회사 전체와 같게(예전엔 잘라 버려 합이 모자랐음).
-    if (rest.length) rows.push({ id: "rest", client: `그 밖 ${cnt(rest.length)}곳`, month: rest.reduce((s, t) => s + (m.get(k(t)) ?? 0), 0), ytd: rest.reduce((s, t) => s + t.amount, 0) });
-    return rows;
+    // 거래처는 모두 넘긴다. 큰 곳만 추리는 것은 그 표를 그리는 쪽이 한다(여기서 추리면 달이 다른 두 모델의 「그 밖」이 서로 다른 거래처라 이을 수 없다).
+    return all.map((t) => ({ id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount }));
   };
 
   // 지난달 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
@@ -1193,7 +1190,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
     prevYear: prev.book ? { year: +year - 1, full: prevYearPL(prev.book, `${+year - 1}1231`), same: { until: `${+year - 1}-${sameEnd.slice(4, 6)}-${sameEnd.slice(6, 8)}`, ...prevYearPL(prev.book, `${+year - 1}${sameEnd.slice(4)}`) }, now: { revenue: sameYtd.revenue, cost: sameYtd.cost, sga: sameYtd.sga, nonOpIncome: sameYtd.noi, nonOpExpense: sameYtd.noe },
-      months: monthlyPL(prev.book, Array.from({ length: 12 }, (_, i) => `${+year - 1}${String(i + 1).padStart(2, "0")}`), { annualDepreciation: null, asOf: `${+year - 1}1231`, asBooked: true }).map(plMonthOf) } : null,
+      months: monthlyPL(prev.book, Array.from({ length: 12 }, (_, i) => `${+year - 1}${String(i + 1).padStart(2, "0")}`), { annualDepreciation: null, asOf: `${+year - 1}1231`, asBooked: true }).map((p) => ({ ...plMonthOf(p), provisional: provisional(p.month) })) } : null,
     arTotal: ar.accountBalance,
     // 차입금: 장부(차입금 계정 × 거래처코드)에 잔액이 있는 차입처. balance = ledger = 장부 잔액, listed = 차입금현황 잔액(참고).
     // 만기는 사이트 입력값이 우선. 만기가 기준일보다 앞인데 잔액이 남았으면 expired.

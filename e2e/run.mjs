@@ -193,6 +193,7 @@ async function withExtension(vp) {
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
   await manualOut(page, log, vp);
+  await plTarget(page, log, vp);
   await transferAccount(page, log, vp);
   await payWeek(page, log, vp);
   if (vp.name === "pc") await expNotes(page, log, vp);
@@ -307,7 +308,8 @@ async function printAllRows(page, log, vp) {
     const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub")) : [])`;
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
-      const navs = await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
+      // 앞 화면에서 붙인 표시를 먼저 지운다(남아 있으면 다른 화면의 표를 센다).
+      const navs = await page.evaluate(() => (document.querySelectorAll("[data-pt]").forEach((x) => x.removeAttribute("data-pt")), [...document.querySelectorAll(".ft-pager")]).filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
         // 그 쪽 넘김 줄의 표: 찾기 표(.ft)·현황 목록(.today)은 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
         const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
         if (tb) tb.dataset.pt = String(i);
@@ -456,6 +458,18 @@ async function payWeek(page, log, vp) {
     if (!st.doc) problems.push("고른 주 보고서가 없음");
     await page.screenshot({ path: `${OUT}payweek_${vp.name}.png` }).catch(() => {});
     await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(300);
+  });
+}
+
+/** 손익 표: 펼친 칸의 다른 쪽에 있는 줄도 주소로 찾아가면 그 쪽이 열려 보인다(STANDARD 「스크롤」). */
+async function plTarget(page, log, vp) {
+  await step(`손익 · ${vp.name} · 다른 쪽에 있는 줄 찾아가기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#results/pl"; }); await page.waitForTimeout(300);
+    const id = await page.evaluate(() => document.querySelector("#r-o-sales .xr tr.pg-off[id^='r-']")?.id.slice(2) ?? null);
+    if (!id) { problems.push("쪽으로 나뉜 표가 없어 시험하지 못함(가짜 자료의 줄 수를 늘릴 것)"); return; }
+    await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(300);
+    const got = await page.evaluate((r) => { const e = document.getElementById(`r-${r}`); return { shown: !!e?.offsetParent, mark: !!e?.classList.contains("is-target") }; }, id);
+    if (!got.shown || !got.mark) problems.push(`찾아간 줄 ${id} 이 안 보임(${JSON.stringify(got)})`);
   });
 }
 
