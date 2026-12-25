@@ -3,6 +3,7 @@ import { esc } from "../report/format";
 import { seoulHm } from "../calc/util";
 import { AREAS, EVIDENCE_KEYS, WORK_KIND_SHORT, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, stateAt, units, type Unit } from "./aggregate";
+import { yearWorks, type Work } from "./draft";
 import { doneBy, threads, type Thread } from "./thread";
 import { tidyList } from "./tidy";
 import { todoList } from "./todos";
@@ -84,14 +85,14 @@ export const evRow = (x?: Evidence) => { const k = x?.mail ? "메일" : x?.key?.
 export const mRow = (x?: Metric) => `<div class="wl-line"><input name="mn" placeholder="지표(예: 마감 소요)" value="${esc(x?.name ?? "")}" aria-label="지표 이름"><input name="mb" type="number" step="any" placeholder="전" value="${x?.before ?? ""}" aria-label="전"><input name="ma" type="number" step="any" placeholder="후(또는 값)" value="${x?.after ?? x?.value ?? ""}" aria-label="후"><input name="mu" placeholder="단위(일)" value="${esc(x?.unit ?? "")}" aria-label="지표 단위"></div>`;
 
 /** 업무일지 탭 옆 작은 숫자(2026-12-02 사용자 「상단 큰 카드를 없애」): 위 숫자 3칸 대신.
- *  기록 = 이번 주 기록 수, 할 일 = 기한 지난 할 일(빨강), 업무 보고 = 이번 달 주요 성과(결과까지 확인된 요청·이슈·개선). */
+ *  기록 = 이번 주 기록 수, 할 일 = 기한 지난 할 일(빨강), 업무 보고 = 이번 달 처리한 업무 기록 수. */
 export function tabCounts(wl: Worklog, today: () => string): Partial<Record<string, { n: number; label?: string; bad?: boolean; title: string }>> {
   const t = today(), w = periodOf("week", t), m = periodOf("month", t);
   const weekE = aggregate(wl, "week", w.start, w.end).entries, weekN = weekE.length;
-  const monthA = aggregate(wl, "month", m.start, m.end).achievements.length;
+  const monthA = aggregate(wl, "month", m.start, m.end).entries.length;
   const over = todoList(wl, t).overdue.length;
   const dayN = weekE.filter((e) => e.date === t).length;   // 이번 주와 같은 목록에서 세어 오늘이 이번 주보다 커지지 않게
-  return { write: { n: weekN, label: `${dayN} · 이번 주 ${weekN}`, title: `오늘 ${cnt(dayN)}건 · 이번 주 기록 ${cnt(weekN)}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${cnt(over)}건` }, report: { n: monthA, title: `당월 주요 성과 ${cnt(monthA)}건(결과까지 확인된 요청·이슈·개선)` } };
+  return { write: { n: weekN, label: `${dayN} · 이번 주 ${weekN}`, title: `오늘 ${cnt(dayN)}건 · 이번 주 기록 ${cnt(weekN)}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${cnt(over)}건` }, report: { n: monthA, title: `이번 달 처리한 업무 ${cnt(monthA)}건` } };
 }
 /** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
@@ -181,13 +182,10 @@ ${w.noResult.length ? `<span>결과 안 적은 일 ${w.noResult.map((u) => u.cas
 ${w.overdue.length ? `<span>기한 지난 할 일 ${cnt(w.overdue.length)}건 <a href="#log/todo">할 일 보기</a></span>` : ""}</p>`;
 }
 export function yearPicksHtml(wl: Worklog, r: Report) {
-  const p = aggregate(wl, "year", r.start, r.end);
-  if (!p.achievements.length) return "";
-  const order = r.picks ?? p.achievements.map((u) => u.key);
-  const rest = p.achievements.filter((u) => !order.includes(u.key));
-  const row = (u: Unit, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
-  const on = order.map((k) => p.achievements.find((u) => u.key === k)).filter((u): u is Unit => !!u);
-  return `<details class="rv-picks no-print"><summary>대표 사례 선택·순서 (${cnt(on.length)}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
+  const { on, all } = yearWorks(wl, r.start, r.end, r.picks);
+  if (!all.length) return "";
+  const row = (u: Work, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
+  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
 }
 
 /** 저장이 막힌 오류 글 → 그 칸의 이름(적기 창 3탭에서 그 칸이 든 탭을 열고 초점). 위에서부터 먼저 맞는 것. 못 가리면 ""(지금 탭 그대로).
@@ -196,7 +194,7 @@ const MISS_FIELD: [string, string][] = [
   ["남은 일을", "nextWhat"], ["다음 할 일 기한만", "nextWhat"], ["다음 조치 기한", "nextDue"],
   ["확인해 준 사람", "resultBy"], ["확인된 결과도", "result"], ["할 일을 끝내려면", "result"], ["일지를 완료하려면", "result"], ["결과 확인일", "resultDate"],
   ["받은 결정", "decWhat"], ["경영진 결정", "decBy"],
-  ["「기타」 효과", "impOther"], ["성과 유형", "impType"], ["금액은 0 이상", "impAmt"], ["금액은 어느 원자료", "impBasis"], ["금액이 결정인지", "impSt"], ["확정 금액은 근거 번호", "eu"],
+  ["「기타」 효과", "impOther"], ["효과 유형", "impType"], ["금액은 0 이상", "impAmt"], ["금액은 어느 원자료", "impBasis"], ["금액이 결정인지", "impSt"], ["확정 금액은 근거 번호", "eu"],
   ["메일 근거", "mdate"], ["처리량", "qi"], ["대표께 알린 날", "toldOn"], ["대표가 묻거나", "askedOn"], ["다시 작업 원인", "redoCause"],
   ["날짜를", "date"], ["업무 분야", "area"], ["오늘 한 일", "text"], ["계기", "trigger"],
 ];

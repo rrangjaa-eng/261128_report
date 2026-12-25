@@ -11,7 +11,7 @@ import {
 import { aggregate, ceoInvolved, confirmedText, confirmedWith, md, needsResultBy, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
 import { doneBy, nestByThread, nextTodosOf, rootOfThread, threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy";
-import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate } from "./draft";
+import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate, setProjectName, yearWorks } from "./draft";
 import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { bindCandidates, completeTodoWith, dupOf, liveParts, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
@@ -59,6 +59,7 @@ export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(m
 
 export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: () => string; fetchFn?: typeof fetch; onChange?: () => void; drawer?: LogDrawer; projects?: () => PickProject[] } = {}): WorklogPage {
   const today = opts.today ?? todayIso;
+  setProjectName((id) => { const p = opts.projects?.().find((x) => x.id === id); return p ? `${p.name}(${id})` : id; });
   const store = makeWorklogStore(backend, opts.fetchFn);
   let wl: Worklog = emptyWorklog(), loaded = false;
   let note = "";
@@ -380,7 +381,7 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
 <label class="ed-field"><span>기한(선택)</span><input type="date" name="due"></label></div>
 <div class="wl-grid"><label class="ed-field"><span>구분</span><select name="kind">${KINDS.map((k) => opt(k)).join("")}</select></label>
 <label class="ed-field"><span>분야</span><select name="area">${opt("", "자동(사이트가 정함)")}${AREAS.map((a) => opt(a)).join("")}</select></label></div>
-<p class="meta">끝낼 때 기록 칸에서 한 일·결과를 입력하면 일지 하나로 남습니다. 할 일 자체는 성과로 세지 않습니다.</p>
+<p class="meta">끝낼 때 기록 칸에서 한 일·결과를 입력하면 일지 하나로 남습니다. </p>
 <div class="ed-btns"><button type="submit" class="tool-btn primary">더하기</button></div></form></section>
 <section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.open.length)}건${L.overdue.length ? ` · 기한 지남 ${L.overdue.length}` : ""}</span></div>
 ${L.open.length ? `<ul class="wl-list wl-todos">${L.open.map(row).join("")}</ul>` : `<p class="meta">남은 할 일이 없습니다.</p>`}
@@ -780,7 +781,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (ds.fmove) { const nx = addDays(fDay, Number(ds.fmove)); if (nx <= t) { fDay = nx; render(); } }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; prevKeys = undefined; render(); }
     else if (ds.up || ds.down) {
-      const r = curReport()!, p = aggregate(wl, "year", r.start, r.end), order = [...(r.picks ?? p.achievements.map((u) => u.key))];
+      const r = curReport()!, order = yearWorks(wl, r.start, r.end, r.picks).on.map((w) => w.key);
       const i = Number(ds.up ?? ds.down), j = ds.up ? i - 1 : i + 1;
       if (j < 0 || j >= order.length) return;
       [order[i], order[j]] = [order[j]!, order[i]!];
@@ -837,7 +838,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.id === "wl-rver") { rId = x.value; render(); }
     else if (x.id === "wl-rper") { rDate = x.value; rId = null; rEdit = false; prevKeys = undefined; render(); }
     else if (x.dataset.pick !== undefined) {
-      const r = curReport()!, p = aggregate(wl, "year", r.start, r.end), order = (r.picks ?? p.achievements.map((u) => u.key)).filter((k) => k !== x.dataset.pick);
+      const r = curReport()!, order = yearWorks(wl, r.start, r.end, r.picks).on.map((w) => w.key).filter((k) => k !== x.dataset.pick);
       if ((x as HTMLInputElement).checked) order.push(x.dataset.pick!);
       const { report } = regenerate({ ...r, picks: order }, wl, now); setReport(report); await commit(wl);
     } else if (x.matches("[data-hide]") || x.matches(".wl-lines textarea")) {
@@ -936,7 +937,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
         const was = editing, wasFin = finishing && !!was;
         editing = null; finishing = false; prefill = more ? { date: entry.date } : {};   // 「하나 더」는 같은 날짜로(제안서 2차 6-2 2번)
         const u = units({ ...wl, entries: [...wl.entries.filter((e) => e.id !== entry.id), entry] }).find((x) => x.entries.some((e) => e.id === entry.id));
-        const conf = u ? confirmedWith(wl, u.key) : [];
+        const conf = u ? confirmedWith(wl, u) : [];
         const warn = conf.length ? ` 이 성과는 확정한 ${conf.map((c) => `${KIND_LABEL[c.kind]} ${periodLabel(c.kind, c.start, c.end)}`).join(", ")} 보고에 실려 있어 다른 기간에서 다시 세지 않습니다.` : "";
         // 직접 고른 분야가 사이트 판단과 다르면 이 표현을 기억한다(다음에 같은 표현이면 그 분야).
         const g = r.picked && !entry.caseId ? guessArea(entry, wl) : null;

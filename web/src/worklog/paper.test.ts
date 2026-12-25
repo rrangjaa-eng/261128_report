@@ -10,21 +10,22 @@ const wl: Worklog = { ...emptyWorklog(), entries: [
   { id: "e2", date: "2099-01-06", area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], caseId: null, createdAt: t, updatedAt: t },
 ] };
 describe("업무 보고 문서(테스트 자료)", () => {
-  it("성과가 요지 첫 줄, 초안 표시, 증빙 주소는 안 나감", () => {
+  it("처리한 업무가 요지 첫 줄, 초안 표시, 증빙 주소는 안 나감", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = reportHtml(r, wl, "2099-01-07");
     expect(h).toContain("초안");
-    expect(h.indexOf("주요 성과")).toBeLessThan(h.indexOf("정기 업무 기한 준수"));
+    expect(h).toContain("처리한 업무");
+    expect(h.indexOf("처리한 업무")).toBeLessThan(h.indexOf("정기 업무 기한 준수"));
     expect(h.indexOf("정기 업무 기한 준수")).toBeLessThan(h.indexOf("결재·결정 요청"));
     expect(h).not.toMatch(/지킨 것|대표께 필요한 것|받아 온 돈|돈을 지킴/);
     expect(h).toContain("전표 100건");
     expect(h).not.toContain("mail.example");
   });
-  it("제목: 주간은 업무 보고, 월간·연간은 업무 실적 및 성과 보고", () => {
+  it("제목: 주간·월간·연간 모두 업무 보고", () => {
     const h = (k: "week" | "month" | "year") => reportHtml(newReport(wl, k, "2099-01-05", "rt" + k, t), wl, "2099-01-07");
     expect(h("week")).toContain("업무 보고(주간)");
-    expect(h("month")).toContain("업무 실적 및 성과 보고(월간)");
-    expect(h("year")).toContain("업무 실적 및 성과 보고(연간)");
+    expect(h("month")).toContain("업무 보고(월간)");
+    expect(h("year")).toContain("업무 보고(연간)");
   });
   it("확정본은 얼린 문서 그대로", () => {
     const r = newReport(wl, "month", "2099-01-05", "r2", t);
@@ -37,11 +38,12 @@ describe("업무 보고 문서(테스트 자료)", () => {
     const r = newReport(wl, "week", "2099-03-02", "r3", t);
     expect(reportHtml(r, wl, "2099-03-03")).toContain("이 기간 기록 없음");
   });
-  it("양식 B(기본): 요지·주요 성과 뒤에 붙임, A는 붙임 없이 이어서", () => {
-    const r = newReport(wl, "week", "2099-01-05", "r3", t);
-    const b = buildHtml(r, wl, "2099-01-07", true), a = buildHtml(r, wl, "2099-01-07", true, { layout: "A" });
+  it("양식 B(기본): 업무 내역 뒤에 붙임, A는 붙임 없이 이어서", () => {
+    const wl2: Worklog = { ...wl, entries: [...wl.entries, { ...wl.entries[1]!, id: "o", kind: "이슈", text: "아직 진행 중인 일" }] };
+    const r = newReport(wl2, "week", "2099-01-05", "r3", t);
+    const b = buildHtml(r, wl2, "2099-01-07", true), a = buildHtml(r, wl2, "2099-01-07", true, { layout: "A" });
     expect(b).toContain('<h2 class="wl-attach">붙임</h2>');
-    expect(b.indexOf("주요 성과")).toBeLessThan(b.indexOf("wl-attach"));
+    expect(b.indexOf("주간 업무 내역")).toBeLessThan(b.indexOf("wl-attach"));
     expect(a).not.toContain("wl-attach");
   });
   it("자료 늦음·미리 처리 표시(탓하는 말 없음)", () => {
@@ -64,17 +66,17 @@ describe("기간 이름은 오늘이 든 기간만 「올해·이번 달」", ()
     const w: Worklog = { ...emptyWorklog(), entries: [{ id: "x1", date: `${y - 1}-12-10`, area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 3, unit: "건" }], caseId: null, createdAt: at, updatedAt: at }] };
     it(`${y}년 1월에 쓰는 ${y - 1}년 연간 보고`, () => {
       const h = reportHtml(newReport(w, "year", `${y - 1}-12-10`, "ry", at), w, `${y}-01-10`);
-      expect(h).toContain(`${y - 1}년 결과가 확인된 성과 없음`);
-      expect(h).not.toMatch(/올해 결과가|>올해</);
+      expect(h).toContain(`<th class="n">${y - 1}년</th>`);
+      expect(h).not.toContain("올해");
     });
     it(`${y}년 1월에 쓰는 ${y - 1}년 12월 보고`, () => {
       const h = reportHtml(newReport(w, "month", `${y - 1}-12-10`, "rm", at), w, `${y}-01-05`);
-      expect(h).toContain(`${y - 1}년 12월 결과가 확인된 성과 없음`);
-      expect(h).not.toMatch(/이번 달 결과가|>이번 달</);
+      expect(h).toContain(`<th class="n">${y - 1}년 12월</th>`);
+      expect(h).not.toContain("이번 달");
     });
     it(`${y - 1}년 12월 안에 쓰면 그대로 「올해·이번 달」`, () => {
-      expect(reportHtml(newReport(w, "year", `${y - 1}-12-10`, "ry2", at), w, `${y - 1}-12-20`)).toContain("올해 결과가 확인된 성과 없음");
-      expect(reportHtml(newReport(w, "month", `${y - 1}-12-10`, "rm2", at), w, `${y - 1}-12-20`)).toContain("이번 달 결과가 확인된 성과 없음");
+      expect(reportHtml(newReport(w, "year", `${y - 1}-12-10`, "ry2", at), w, `${y - 1}-12-20`)).toContain('<th class="n">올해</th>');
+      expect(reportHtml(newReport(w, "month", `${y - 1}-12-10`, "rm2", at), w, `${y - 1}-12-20`)).toContain('<th class="n">이번 달</th>');
     });
   }
 });

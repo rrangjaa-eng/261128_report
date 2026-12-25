@@ -47,20 +47,20 @@ describe("계기·결정·지표(가-4·5·7)", () => {
 });
 
 describe("보고서(가-1·2·3)", () => {
-  it("요지 세 줄, 돈을 지킴 묶음과 지급 전에 바로잡은 금액, 예정돼 있던 사실", () => {
+  it("요약에 지급 전에 바로잡은 금액, 업무 줄에 예정돼 있던 사실", () => {
     setFacts((k, id) => (k === "지급요청" && id === "R-9" ? "지급요청 R-9: 1. 15. 지급 예정 1,000원" : null));
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", kind: "이슈", text: "중복 요청", date: "2099-01-12", detail: { result: "취소", resultDate: "2099-01-12", impact: { type: "돈을 지킴", amount: 1000, basis: "R-9" }, evidence: [{ label: "요청", url: "", key: { kind: "지급요청", id: "R-9" } }] } })] };
     const items = draftItems(wl, "week", "2099-01-12", "2099-01-18");
-    expect(items.find((x) => x.key === "a:e:a")!.text).toContain("예정돼 있던 사실: 지급요청 R-9: 1. 15. 지급 예정 1,000원");
+    expect(items.find((x) => x.key === "w:e:a")!.text).toContain("예정돼 있던 사실: 지급요청 R-9: 1. 15. 지급 예정 1,000원");
     const h = buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true);
-    expect(h).toContain(`<td data-l="구분">오지급 방지<br>`);
-    expect(h).toContain("오지급 방지 금액 1,000원");
+    expect(h).toMatch(/오지급 방지<\/td><td class="a" data-l="내용">지급 전에 바로잡은 금액<\/td><td class="n[^"]*" data-l="건수·금액">1,000/);
+    expect(h).toContain("오지급 방지 1,000원(R-9)");
     expect(h).toContain("결재·결정 요청");
     setFacts(null);
   });
-  it("성과가 없으면 '이번 주 확인된 성과 없음'", () => {
+  it("결과를 안 적은 일도 그대로 실리고 「없음」이라 쓰지 않는다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "x", date: "2099-01-12" })] };
-    expect(buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true)).toContain("이번 주 결과가 확인된 성과 없음");
+    expect(buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true)).toContain(`<td data-l="무엇을">x</td>`);
   });
 });
 
@@ -115,7 +115,7 @@ describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)"
     for (const [st, flagged] of [["확정", false], ["결정", true]] as const) {
       const ww = mk2(st);
       let r = newReport(ww, "month", "2099-05-01", "r", t);
-      const k = r.items.find((x) => x.key.startsWith("a:"))!.key;
+      const k = r.items.find((x) => x.key.startsWith("w:"))!.key;
       r = editLine(r, k, r.items.find((x) => x.key === k)!.text + " 세액 절감", t);
       expect(lint(r, ww).some((x) => x.key === k && /절감/.test(x.why))).toBe(flagged);
     }
@@ -134,7 +134,8 @@ describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
       ["인증 만료 전 갱신 신청", "2099-01-06", "2099-01-09", "완료"],
       ["예금 만기 운용안", null, null, "진행 중"]]);
     const html = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
-    expect(html).toContain("자체 수행 업무");
+    expect(html).toMatch(/<td data-l="무엇을">예금 만기 운용안<\/td><td data-l="왜"><div>자체 수행<\/div>/);
+    expect(html).toContain("<b>대표 보고</b> 1. 6.");
     expect(html).toContain("1. 5. 처리, 1. 9. 대표 문의 때 이미 완료");
     expect(html).not.toMatch(/지시했어야|먼저 챙김/);
   });

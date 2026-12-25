@@ -115,22 +115,27 @@
 .wl-bar figcaption { font-size: 12.5px; }
 .wl-bar svg { max-width: 100%; height: auto; }
 @media (max-width: 600px) { #wl-ev .wl-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } #wl-ev .wl-line input[name="el"] { grid-column: 1 / -1; } }
-/* 업무 성과 보고 표 칸(2026-11-30 양식 다시 만들기) */
+/* 업무 보고 표 칸(2026-11-30 양식 다시 만들기) */
 .wl-doc .grid td b { font-weight: 600; }
 .wl-doc .grid td div + div { margin-top: 2px; }
 .wl-doc h2.wl-attach { margin: 2em 0 0.4em; padding-top: 0.6em; border-top: 1px solid #000; font-size: 1.05em; }
 @media print { .wl-doc h2.wl-attach { break-before: page; border-top: 0; } }
 .wl-doc .grid td.d { white-space: nowrap; }
 .wl-doc .grid td .sm { font-size: 12px; margin-top: 2px; }   /* 인쇄 최소 9pt(STANDARD 5절) — em 으로 줄이면 인쇄 표 9.5pt 에서 8.4pt */
-@media (min-width: 600px), print { .wl-doc .wl-ach .grid { table-layout: fixed; width: 100%; } }
-.wl-doc .wl-ach .grid th:nth-child(1) { width: 19%; }
-.wl-doc .wl-ach .grid th:nth-child(2) { width: 21%; }
-.wl-doc .wl-ach .grid th:nth-child(3) { width: 33%; }
-.wl-doc .wl-ach .grid th:nth-child(4) { width: 27%; }
-/* 「구분」 칸이 비어 빠지면 3칸: 업무 칸이 좁아 줄이 세 줄로 늘어 인쇄 1쪽을 넘던 것(2026-12-01) */
-.wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(1) { width: 34%; }
-.wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(2) { width: 38%; }
-.wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(3) { width: 28%; }
+/* 업무 표(육하원칙 7칸): 언제·누가·어느 건·무엇을·왜·어떻게·결과 */
+@media (min-width: 600px), print { .wl-doc .wl-work .grid { table-layout: fixed; width: 100%; } }
+.wl-doc .wl-work .grid th:nth-child(1) { width: 9%; }
+.wl-doc .wl-work .grid th:nth-child(2) { width: 7%; }
+.wl-doc .wl-work .grid th:nth-child(3) { width: 12%; }
+.wl-doc .wl-work .grid th:nth-child(4) { width: 18%; }
+.wl-doc .wl-work .grid th:nth-child(5) { width: 10%; }
+.wl-doc .wl-work .grid th:nth-child(6) { width: 29%; }
+.wl-doc .wl-work .grid th:nth-child(7) { width: 15%; }
+/* 업무 표는 줄이 높아 쪽을 넘겨 이어 싣는다(통째로 다음 쪽으로 밀려 앞 쪽이 비던 것) */
+@media print {
+  .wl-doc .wl-work .grid { break-inside: auto; }
+  .wl-doc .wl-work .grid tbody tr { break-before: auto; break-after: auto; }
+}
 /* 하루 흐름: 시간 줄 아래 전표별 목록(화면 전용) */
 .wl-vlist { margin-top: 4px; }
 .wl-vlist > summary { cursor: pointer; font-size: 0.9em; text-decoration: underline; text-underline-offset: 2px; }

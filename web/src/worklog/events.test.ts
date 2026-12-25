@@ -40,14 +40,14 @@ describe("사이트 기록 잇기(테스트 자료)", () => {
 
 import { draftItems, lint, newReport } from "./draft";
 import { keptRows } from "./measures";
-describe("대표가 알아보는 성과 줄(테스트 자료)", () => {
-  it("성과 줄 앞에 의미 꼬리표, 문제→조치→결과; 정기 기한 줄", () => {
+describe("대표가 알아보는 업무 줄(테스트 자료)", () => {
+  it("문제→조치→결과→금액(근거) 순서, 정기 기한 줄", () => {
     const t = "2099-01-05T01:00:00Z";
     let wl = addEvents(emptyWorklog(), [transferEvent({ madeAt: t, payDate: "20990106", file: "x", items: [{ sig: "a", amount: 1 }] })], t);
     wl = { ...wl, entries: [{ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "중복 지급 요청 발견", qty: [], caseId: null, createdAt: t, updatedAt: t,
       detail: { problem: "같은 계산서로 요청 2건", action: "한 건 반려 요청", result: "1건 지급 전 취소", resultDate: "2099-01-05", impact: { type: "돈을 지킴", amount: 3300000, basis: "요청 R-1" } } }] };
     const items = draftItems(wl, "week", "2099-01-05", "2099-01-11");
-    expect(items.find((x) => x.key === "a:e:e1")!.text).toBe("[오지급 방지 · 3,300,000원(요청 R-1)] 중복 지급 요청 발견 — 문제: 같은 계산서로 요청 2건 — 조치: 한 건 반려 요청 — 결과: 1건 지급 전 취소 (1. 5. 확인)");
+    expect(items.find((x) => x.key === "w:e:e1")!.text).toBe("1. 5. [자금·지급] 중복 지급 요청 발견 — 문제: 같은 계산서로 요청 2건 — 조치: 한 건 반려 요청 — 결과: 1건 지급 전 취소 (1. 5. 확인) — 금액: 오지급 방지 3,300,000원(요청 R-1)");
     expect(keptRows(wl, "2099-01-05", "2099-01-11", "2099-01-07")).toMatchObject([{ task: "대량이체 파일 작성", due: "2099-01-06", done: "2099-01-05", kept: true }]);
     expect(lint(newReport(wl, "week", "2099-01-05", "r1", t), wl)).toEqual([]);
   });

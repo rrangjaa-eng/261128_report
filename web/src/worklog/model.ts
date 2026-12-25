@@ -1,6 +1,6 @@
 // 경영관리 업무일지 · 업무 보고(사용자 요청 2026-11-30).
 // 일지(활동 1건) → 사안(여러 일지를 잇는 일) → 기간별 업무 보고(초안 → 고치기 → 확정).
-// 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 성과 사례(결과가 확인된 고유 건) / 후속 관리(진행 중·결정 대기).
+// 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 결과가 확인된 고유 건 / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
 import { normDate } from "../../../server/ymd.mjs";
 import { goodWorklog, isObj } from "../../../server/worklog.mjs";
@@ -37,7 +37,7 @@ export interface Detail {
   action?: string;         // 내가 한 판단·조치
   role?: Role;             // 내 역할
   result?: string;         // 확인된 결과
-  resultDate?: string;     // 결과 확인일(YYYY-MM-DD). 결과 글과 함께 있어야 성과로 센다.
+  resultDate?: string;     // 결과 확인일(YYYY-MM-DD). 결과 글과 함께 있어야 결과가 확인된 일로 센다.
   resultBy?: string;       // 결과를 확인해 준 사람(사용자 2026-12-01: 대표께 알린·지시받은 일은 누구에게 확인받았는지)
   metrics?: Metric[];
   evidence?: Evidence[];
@@ -48,7 +48,7 @@ export interface Detail {
   trigger?: Trigger;       // 시작 계기(가-4, 모든 구분에서 선택)
   toldOn?: string;         // 대표께 알린 날
   askedOn?: string;        // 대표가 나중에 묻거나 지시한 날
-  impact?: Impact;         // 대표에게 주는 의미(사용자 2026-11-30: 대표가 성과로 알아보게)
+  impact?: Impact;         // 대표에게 주는 의미(사용자 2026-11-30: 대표가 뜻을 알아보게)
 }
 
 /** 대표가 신경 쓰는 쪽. 금액은 원자료 값 그대로만(절감·수익으로 바꾸지 않고, 여러 건을 합치지 않는다). */
@@ -95,7 +95,7 @@ export interface MonthInput { closeDays?: number; updatedAt: string }
 export interface Impact { type: ImpactType; amount?: number; basis?: string; status?: "결정" | "확정"; other?: string }   // other = 「기타」일 때 직접 적은 효과   // status 는 받아 온 돈·줄어든 세금·비용만   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
 
 /** 처음 구분(사용자 2026-11-30): 정기 = 운영 실적(처리량·기한), 이슈 = 문제 발견·대응, 개선 = 방식·절차를 바꾸거나 제안.
- *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
+ *  이슈·개선은 끝날 때까지 이어서 살핀다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
 export const KINDS = ["정기", "이슈", "개선"] as const;
 export type WorkKind = (typeof KINDS)[number];
 /** 화면에 보이는 구분 이름(사용자 2026-12-01). 저장 값(정기·이슈·개선)은 그대로 둔다. */
@@ -149,7 +149,7 @@ export interface Entry {
   fromEvent?: string;      // 사이트 기록에서 만든 일지(SiteEvent.id)
   /** 확인한 자동 초안(worklog/drafts.ts)과 그때 건수. 같은 초안을 다시 올리지 않고, 건수가 늘면 는 만큼만 올린다. made = 초안 글로 새로 만든 일지의 그 글(있던 일지에 붙였으면 없음). */
   drafts?: { id: string; n: number; made?: string }[];
-  endedOn?: string;        // 사안 없는 이슈·개선을 성과 없이 끝낸 날(검토 2026-11-30 나-13)
+  endedOn?: string;        // 사안 없는 이슈·개선을 결과 없이 끝낸 날(검토 2026-11-30 나-13)
   areaWhy?: string;        // 사이트가 분야를 정한 근거(사용자 2026-11-30). 없으면 직접 고른 것
   kindWhy?: string;        // 사이트가 업무 구분을 정한 까닭(kind.ts, 사용자 2026-12-25). 없으면 직접 고른 것
   areaCheck?: true;        // 사이트가 분야를 못 정함 → 「분야 확인 필요」(분야 칸은 임시로 기타)
@@ -169,7 +169,7 @@ export const entryOrder = (a: Entry, b: Entry) => (a.date < b.date ? -1 : a.date
 
 export interface Case {
   id: string; title: string; area: Area; kind?: WorkKind;   // 이슈 또는 개선(없으면 이슈)
-  /** 성과 없이 끝낸 날(그날부터 후속 관리에서 빠짐). */
+  /** 결과 없이 끝낸 날(그날부터 후속 관리에서 빠짐). */
   endedOn?: string;
   /** 이은 정합성 점검(제안 3). 점검 이력의 발견일·해소일을 후보로 보인다(저절로 결과가 되지 않음). */
   checkId?: string;
@@ -181,7 +181,9 @@ export type ReportKind = "week" | "month" | "year";
 export const KIND_LABEL: Record<ReportKind, string> = { week: "주간", month: "월간", year: "연간" };
 
 /** 보고서 한 줄(자동 초안). key 는 근거에서 만든 고정 열쇠라 다시 만들어도 같다. */
-export interface Item { key: string; sec: string; text: string; refs: string[] }
+export interface Item { key: string; sec: string; text: string; refs: string[];
+  res?: string[];         // 이 줄에 결과가 실린 일지 번호(다른 기간 보고에서 같은 결과를 다시 세지 않게)
+}
 /** 직접 고친 문장: 고칠 때의 자동 문장(orig)을 같이 둔다. hide = 이 줄 빼기. */
 export interface ItemEdit { text: string; orig: string; at: string; hide?: boolean }
 
@@ -215,7 +217,7 @@ export function packNexts(rows: (Next & { idx: number })[]): Pick<Detail, "next"
   return out;
 }
 
-/** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 성과로 세지 않는다. */
+/** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 업무로 세지 않는다. */
 export interface Todo {
   id: string; title: string; due?: string; area?: Area; caseId?: string | null; kind?: WorkKind;
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
@@ -299,7 +301,7 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   for (const x of d?.evidence ?? []) if (x.mail && (!isDate(x.mail.date) || !x.mail.who.trim() || !x.mail.subject.trim() || !x.mail.gist.trim())) p.push("메일 근거는 날짜·상대·제목·요지를 모두 입력하세요(대표가 읽는 칸입니다).");
   if ([d?.next, ...(d?.nextMore ?? [])].some((x) => x && !x.what.trim() && x.due)) p.push("다음 할 일 기한만 있고 할 일이 비었습니다.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
-  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 선택하세요.");
+  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("효과 유형을 선택하세요.");
   if (d?.impact?.type === "기타" && !d.impact.other?.trim()) p.push("「기타」 효과를 직접 입력하세요.");
   if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.askedOn && !isDate(d.askedOn)) p.push("대표가 묻거나 지시한 날을 YYYY-MM-DD로 넣으세요.");

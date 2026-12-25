@@ -34,7 +34,7 @@ describe("이어서 기록한 일지는 원래 건 아래", () => {
     const tx = draftItems(wl, "week", "2099-01-05", "2099-01-11").filter((i) => i.sec === "1").map((i) => i.text);
     expect(tx).toHaveLength(2);
     expect(tx[0]).toContain("다른 일");
-    expect(tx[1]).toMatch(/^1\. 6\. \[회계·증빙\] 가상 거래처 대금 차이 — 이전: 1\. 2\. 가상 대금 차이 발견 — 1\. 6\. 진행: 가상 거래처에 확인 요청/);
+    expect(tx[1]).toMatch(/^1\. 6\. ~ 1\. 8\. \[회계·증빙\] 가상 거래처 대금 차이 — 이전: 1\. 2\. 가상 대금 차이 발견 — 1\. 6\. 진행: 가상 거래처에 확인 요청/);
     expect(tx[1]).toContain("1. 8. 진행: 가상 거래처 답 받아 정리");
     const h = buildHtml(newReport(wl, "week", "2099-01-05", "r1", t), wl, "2099-01-11", true);
     expect(h).toContain("<b>이전</b> 1. 2. 가상 대금 차이 발견");

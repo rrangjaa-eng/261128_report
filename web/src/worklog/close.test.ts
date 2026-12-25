@@ -28,7 +28,7 @@ describe("결과를 비우고 끝내기", () => {
     expect(completeTodoWith(base([en("e1")]), "t1", "e1", { date: day, now, carried: true }).entries[0]!.endedOn).toBeUndefined();
   });
   it("안 끝난 다음 할 일이 있으면 닫지 않는다", () => {
-    const w = syncNextTodos(base([en("e1", { next: { what: "가상 다음" } })]), now, () => "t2");
+    const w = syncNextTodos(base([en("e1", { next: { what: "가상 다음", who: "", due: "" } })]), now, () => "t2");
     expect(closeEntry(w, "e1", day, now).entries[0]!.endedOn).toBeUndefined();
   });
   it("종료한 뒤 결과를 적으면 종료 표시를 지운다", () => {
