@@ -2,6 +2,7 @@
 import type { FourWeeks, Payout, Project, ProfitPeriod, ReportModel, Won } from "./model";
 import { lowestMonth } from "../calc/lowestMonth";
 import { isoAddDays } from "../calc/util";
+import { heldBy } from "../calc/freshness";
 import { BUDGET_CAT, budgetLeft, budgetOfParts } from "../calc/budget";
 import { marginPct, noProjectCost, profitRatio, projectMarginPct } from "../calc/profit";
 
@@ -210,3 +211,6 @@ export function closingForecast(m: Pick<ReportModel, "sixMonths" | "soon"> | nul
   const low = lowestMonth(withExpected(m?.sixMonths ?? []), "endExp");
   return { low: low ? { month: low.month, balance: low.endExp } : null, soon: m?.soon ?? null };
 }
+
+/** 계산서 미발행을 판단하지 않는 까닭(기대는 자료가 보류). 비면 센다. 첫 화면도 같은 판정(calc/freshness.ts)으로 줄을 내지 않는다. */
+export const invoiceHeld = (m: Pick<ReportModel, "holds">): string => heldBy("invoice", m.holds ?? []).map((h) => `${h.name} ${h.state}`).join(", ");

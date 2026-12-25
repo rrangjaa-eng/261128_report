@@ -50,6 +50,13 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     expect(m.profit.ytd).toMatchObject({ revenue: 1200, cost: ref.profit.ytd.cost });
     expect(m.yearMonths.map((f) => f.month)).toEqual(ref.yearMonths.map((f) => f.month));
   });
+  it("계산서 미발행은 첫 화면과 같게 지금 장부로 센다", () => {
+    const c = { ...jan, intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 행사명: "[P1] 행사", 클라이언트: "A", 행사일: "2026-12-28", 견적금액: "5000000", 실행가: "300", pro_num: "77" }] } } } } as Captures;
+    const own = buildOwn(c, "20270112", { minCash: null })!.model.monthSales, mon = buildOwn(c, "20270112", { minCash: null, focus: "month" })!.model.monthSales;
+    expect(own.invoicesDue).toHaveLength(1);
+    expect(mon.invoicesDue).toEqual(own.invoicesDue); expect(mon.invoicesOther).toEqual(own.invoicesOther);
+    expect(mon.sales).toBe(700);
+  });
   it("앞으로의 숫자(이번 금요일 출금·잔액)는 지금 장부로", () => {
     expect(m.past).toBeUndefined();
     expect(m.asOf).toBe("2027-01-12");

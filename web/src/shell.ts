@@ -12,7 +12,7 @@ export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check" | "client
 
 /** 본인 확인표 부분 → 메뉴·부분 */
 const OWN_HOME: Record<OwnPart, Route> = {
-  todo: { menu: "today", pane: "sum" }, cash: { menu: "money", pane: "cash" }, in: { menu: "money", pane: "in" }, pl: { menu: "results", pane: "pl" },
+  todo: { menu: "today", pane: "todo" }, cash: { menu: "money", pane: "cash" }, in: { menu: "money", pane: "in" }, pl: { menu: "results", pane: "pl" },
   proj: { menu: "results", pane: "proj" }, client: { menu: "results", pane: "clients" }, req: { menu: "money", pane: "req" }, check: { menu: "data", pane: "checks" },
 };
 
@@ -21,7 +21,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
   const [a = "", b = "", ...rest] = hash.replace(/^#/, "").split("/");
   switch (a) {
     case "": case "home": return { menu: "today", pane: "sum" };
-    case "today": return { menu: "today", pane: "sum" };   // 한 화면(2026-12-17): 예전 #today/todo 도 여기
+    case "today": return { menu: "today", pane: b === "month" || b === "todo" ? b : "sum" };   // 주간 확인표 · 월간 확인표 · 그 밖의 할 일(2026-12-25)
     case "log": return { menu: "log", pane: null };
     case "money": return { menu: "money", pane: b === "pay" || b === "in" || b === "req" || b === "pchg" ? b : "cash" };
     case "pay": return { menu: "money", pane: "pay" };
@@ -39,7 +39,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
 }
 
 /** 메뉴만 누른 주소(bare: "data" 등)에서 마지막 본 곳(last)으로 옮길 주소. 옮기지 않으면 null.
- *  현황은 늘 요약, 보고서는 늘 목록 탭부터(사용자 2026-12-08). 메뉴를 고를 때만 쓴다(mountShell 의 menuTarget). */
+ *  현황은 늘 주간 보고 확인표, 보고서는 늘 목록 탭부터(사용자 2026-12-08). 메뉴를 고를 때만 쓴다(mountShell 의 menuTarget). */
 export const NO_RESTORE: readonly Menu[] = ["today", "reports"];
 export function restoreHash(bare: string, last: string | null): string | null {
   const m = bare === "" || bare === "home" ? "today" : bare;
@@ -47,6 +47,9 @@ export function restoreHash(bare: string, last: string | null): string | null {
   if (!last || last === "#" + m || routeOf(last).menu !== m) return null;
   return last;
 }
+
+/** 부분 단추(data-go) → 그 단추가 여는 부분. */
+export const paneOfGo = (go: string) => routeOf(`#${go}`).pane;
 
 /** 주소 → 돌아가기 줄에 쓰는 이름. */
 export function labelOf(hash: string): string {
@@ -56,7 +59,7 @@ export function labelOf(hash: string): string {
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
-  const P: Record<string, string> = { "money/pay": "대량이체 파일", "money/pchg": "자금계획 변동", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 업로드·백업", "reports/list": "보고서 목록" };
+  const P: Record<string, string> = { "today/month": "현황 월간 보고", "today/todo": "그 밖의 할 일", "money/pay": "대량이체 파일", "money/pchg": "자금계획 변동", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 업로드·백업", "reports/list": "보고서 목록" };
   const M: Record<Menu, string> = { today: "현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집", watch: "경영 살핌" };
   return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
 }
@@ -178,7 +181,6 @@ export function mountShell(h: ShellHooks) {
     // 보던 자리로(높이 맞추기가 끝난 뒤)
     setTimeout(() => { const box = scrollBox(curPage()); if (box) { box.scrollTop = to.y; box.dataset.y = String(to.y); } if (to.y && (!box || box.scrollHeight <= box.clientHeight + 1)) scrollTo(0, to.y); }, 60);
   });
-  const paneOfGo = (go: string) => routeOf(`#${go}`).pane;
   addEventListener("hashchange", show);
 
   // 부분 단추: 주소를 바꾼다(뒤로 가기 됨)
@@ -267,6 +269,7 @@ export function mountShell(h: ShellHooks) {
 
 /** 「바뀐 점」 */
 export const CHANGES: [string, string][] = [
+  ["현황이 보고 전 확인표로", "첫 화면에서 주간·월간 보고에 들어갈 숫자를 보고서 항목 순서대로 지난 보고와 견줍니다. 확인할 것이 남은 행만 노란 바탕이고, 행을 누르면 그 숫자의 근거 화면이 열립니다. 예전 할 일 목록은 확인표 아래 「그 밖의 할 일」에 그대로 있습니다."],
   ["모은 자료가 바로 반영", "다른 탭에서 모으거나 위하고·인트라넷을 보며 저장된 자료도 새로고침 없이 다시 계산합니다(확장 0.11.14). 위 줄 자료 시각은 분개장·자금계획·지급요청서 중 가장 오래된 것입니다. 일부만 못 받은 단계는 「일부 못 함」으로 남고 예전 자료는 그대로 둡니다."],
   ["모든 화면을 더 촘촘하게", "위쪽 행과 표 행 높이를 줄여 한 화면에 더 많은 행이 보입니다. 긴 표는 화면 높이에 맞춘 쪽으로 넘기고, 대량이체는 선택할 행과 파일에 반영할 행을 나란히 봅니다. 차이 사유의 수익률이 100배 작게 나오던 것과 근거 표 행이 안 보이던 것을 수정했습니다."],
   ["첫 화면이 「현황 › 요약」", "프로젝트별 장부·인트라넷 차이, 대표 보고 상태, 법인세 예상, 이번 주 자금을 한 화면에 모았습니다. 할 일은 옆 「할 일」 탭에 그대로 있습니다."],

@@ -2,7 +2,7 @@
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import { AR_DAYS } from "../calc/inflow";
 import { termShow } from "../termShow";
-import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
+import type { ClientRow, InvoiceRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
 import { teamGrossRate } from "./model";
 import { teamGp } from "../calc/teamprofit";
 import { budgetOf, hasBudget, isLongLate, isRough, projectBudget, projectRates, shownProjects, sum, LATE_DAYS } from "./derive";
@@ -14,6 +14,7 @@ import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
 import { CAT_HOW, expectedByCat, fridayTransfers, monthCell, pend, profitTable, projection, requestCell, table, teamName, unreadNote, type ViewState } from "./docs";
 import { TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
+import { INVOICE_DAYS, NOT_DUE_LABEL } from "../calc/unbilled";
 import { payLabel } from "../calc/payreq";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
 import { pct, amt, cnt, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
@@ -126,6 +127,9 @@ ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], u
 }
 
 const CLUE = new Map(CLUE_RULES.map((c) => [c.key, c]));
+/** 계산서 낼 것 한 줄. why = 미발행으로 세지 않은 까닭. */
+const invoiceTr = (v: InvoiceRow, why = "") =>
+  `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}${why ? `<br><small class="meta">${esc(why)}</small>` : ""}${v.billed ? `<br><small class="meta">${esc(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`;
 /** 건별 추정 원인(calc/gapclues.ts, 사용자 2026-12-08): 앞 3개는 늘 보이고 나머지는 「다른 추정」으로 접는다. 원인마다 근거(장부 줄·요청)를 펼쳐 본다. */
 export function clueList(cs: ProfitGapRow["clues"], show = 3): string {
   if (!cs.length) return "";
@@ -280,7 +284,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
   // 작년 프로젝트(사용자 2026-12-02 결정: 연도 고르기). 작년 분개장 줄로만 센 그해 매출·원가. 작년 분개장이 없으면 고르는 칸을 두지 않는다.
   const pv = m.projectsPrev?.rows.length ? m.projectsPrev : null;
   const py = pv && st.projYear === "prev" ? "prev" : "cur";
-  const yearSeg = pv ? `<div class="seg menu-seg pyear-seg no-print" role="group" aria-label="프로젝트 연도"><button type="button" class="seg-btn" data-pyear="cur" aria-pressed="${py === "cur"}">${esc(m.asOf.slice(0, 4))}년</button><button type="button" class="seg-btn" data-pyear="prev" aria-pressed="${py === "prev"}">${esc(pv.year)}년</button></div>` : "";
+  const yearSeg = pv ? `<div class="seg pyear-seg no-print" role="group" aria-label="프로젝트 연도"><button type="button" class="seg-btn" data-pyear="cur" aria-pressed="${py === "cur"}">${esc(m.asOf.slice(0, 4))}년</button><button type="button" class="seg-btn" data-pyear="prev" aria-pressed="${py === "prev"}">${esc(pv.year)}년</button></div>` : "";
   const prevPane = pv ? (() => {
     const rows = pv.rows.map((x) => {
       const rate = projectMarginPct(x.revenue, x.cost);   // % (올해 표 projectRates 와 같은 단위)
@@ -438,8 +442,9 @@ ${reconBlock(m)}
 ${unbookedBlock(m)}
 </div>
 <h3 id="r-inv">계산서 낼 것</h3>
-<p class="meta">행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트(장부 기준). 금액 = 인트라넷 견적 − 장부 매출.</p>
-${s.invoicesDue.length ? table(["일자", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}${v.billed ? `<br><small class="meta">${esc(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
+<p class="meta">행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트(장부 기준). 금액 = 인트라넷 견적 − 장부 매출. 행사 뒤 ${INVOICE_DAYS}일 안이거나 계산서가 다른 곳에 들어간 것은 아래에 따로 둡니다.</p>
+${s.invoicesDue.length ? table(["일자", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => invoiceTr(v))) : `<p>없습니다.</p>`}
+${s.invoicesOther?.length ? `<h4>미발행으로 세지 않은 것 ${cnt(s.invoicesOther.length)}건</h4>${table(["일자", "거래처", "금액(원)|n"], s.invoicesOther.map((v) => invoiceTr(v, NOT_DUE_LABEL[v.why])))}` : ""}
 <h3 id="r-o-team">팀별 실적</h3>
 ${teamSection(m)}
 <h3 id="r-inout">${month(lm.month)} 입금·출금${pend(lm.complete)}</h3>

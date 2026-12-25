@@ -6,7 +6,7 @@ import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGp } from "../calc/teamprofit";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
-import { expectedCarry, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost } from "./derive";
+import { expectedCarry, invoiceHeld, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost } from "./derive";
 import { marginRatio } from "../calc/profit";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
 import { editId, editValueText, FIELDS, type EditKind, type EditStatus } from "./edits";
@@ -14,6 +14,7 @@ import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
+import { INVOICE_DAYS } from "../calc/unbilled";
 import { opProfit } from "../calc/profit";
 import { gapSummary, gapTotals } from "../calc/profitgap";
 
@@ -140,7 +141,11 @@ function cashTable(sp: CashSpan, head: string, endRef: string | null, open = fal
 // 목차·고른 것만 인쇄(mgmtPick·reportPage)는 이 목록만 쓴다. 근거 숫자는 아래 표를 그리며 낸 그 값이라 다시 계산하지 않는다.
 
 export interface BasisRow { key: string; label: string; amount: Won }
-export interface Basis { id: string; no: string; item: string; title: string; refs: string[]; sum: string; say: string; asks: [string, string][]; rows: BasisRow[] }
+export interface Basis {
+  /** 이 묶음의 본문(현황 확인표에서 서랍에 보일 때). */
+  html: string;
+  id: string; no: string; item: string; title: string; refs: string[]; sum: string; say: string; asks: [string, string][]; rows: BasisRow[];
+}
 interface BasisText { sum: string; say: string; asks?: [string, string][] }
 
 let built: Basis[] | null = null;   // finish() 안에서만 모은다
@@ -159,7 +164,7 @@ function itm(no: number, title: string, body: () => string): string {
 
 /** 근거 묶음 하나. body 안의 대조 숫자(fig)가 refs, pick() 줄이 rows. 설명(text)은 body 를 그린 뒤 그 합계·건수로 만든다. */
 function basis(idx: number, id: string, title: string, body: () => string, text: (b: Basis) => BasisText): string {
-  const b: Basis = { id, no: `${curItem.no}-${KO[idx]}`, item: `${curItem.no}. ${plain(curItem.title)}`, title: plain(title), refs: [], sum: "", say: "", asks: [], rows: [] };
+  const b: Basis = { id, no: `${curItem.no}-${KO[idx]}`, item: `${curItem.no}. ${plain(curItem.title)}`, title: plain(title), refs: [], html: "", sum: "", say: "", asks: [], rows: [] };
   const up = cur;
   cur = b;
   let out: string;
@@ -172,7 +177,13 @@ function basis(idx: number, id: string, title: string, body: () => string, text:
   Object.assign(b, { asks: [], ...text(b) });
   built?.push(b);
   const asks = b.asks.length ? `<dl class="mg-asks">${b.asks.map(([q, a]) => `<dt>물으시면 「${q}」</dt><dd>${a}</dd>`).join("")}</dl>` : "";
-  return `<section class="mg-basis" id="mgb-${id}" data-basis="${id}">${sub(idx, title, `<aside class="mg-say no-print"><p class="mg-say-h">대표님께 이렇게 설명</p><p>${b.say}</p>${asks}</aside>${out}`)}</section>`;
+  b.html = `<aside class="mg-say no-print"><p class="mg-say-h">대표님께 이렇게 설명</p><p>${b.say}</p>${asks}</aside>${out}`;
+  return `<section class="mg-basis" id="mgb-${id}" data-basis="${id}">${sub(idx, title, b.html)}</section>`;
+}
+/** 근거 묶음 하나만(현황 확인표 행 → 오른쪽 서랍). 문서에 그린 그대로. */
+export function basisHtml(doc: MgmtDoc, id: string): { title: string; html: string } | null {
+  const b = doc.bases.find((x) => x.id === id);
+  return b ? { title: b.title, html: b.html } : null;
 }
 
 /** 건별 줄 하나를 골라 인쇄할 수 있게(<tr 뒤에 붙인다). 열쇠 = 묶음 id + 줄 열쇠(코드). */
@@ -332,15 +343,15 @@ function receivables(m: ReportModel, pre: string): string {
       asks: [ask("입금 예정일은 어떻게 정했나요?", "자금계획의 입금 예정일입니다. 자금계획에 없으면 그 거래처가 지금까지 입금해 온 평균 날 수로 어림했습니다."),
         ask("근거는요?", "줄마다 「근거 전표」를 펼치면 매출(외상) 전표가 나옵니다. 일부 받은 건은 받은 만큼 뺀 금액입니다.")] };
   });
-  const inv = m.monthSales.invoicesDue;
+  const held = invoiceHeld(m), inv = held ? [] : m.monthSales.invoicesDue;
   const invT = inv.reduce((s, v) => s + (v.amount ?? 0), 0);
-  const b = basis(1, `${pre}-inv`, `계산서 아직 안 낸 것 ${cnt(inv.length)}건`, () => g(["프로젝트", "계산서 낼 날", "금액(견적)|n"], inv.map((v) =>
+  const b = basis(1, `${pre}-inv`, held ? "계산서 미발행 판단 보류" : `계산서 미발행 ${cnt(inv.length)}건`, () => held ? `<p>기대는 자료가 보류라 세지 않았습니다(${esc(held)}).</p>` : g(["프로젝트", "계산서 낼 날", "안 낸 금액|n"], inv.map((v) =>
     `<tr${pick(v.id, esc(v.client), v.amount ?? 0)}><td class="cl">${clT(ref(`inv-${v.id}`, esc(v.client)), v.client)}</td><td class="nowrap">${dot(v.date)}${edMark(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : fig(`inv-${v.id}`, v.amount)) + edMark(m, "inv", v.id, "amount", "drop"))}</tr>`),
     inv.length ? `<tr><th colspan="2">합계 ${cnt(inv.length)}건</th>${n(fig("inv", invT))}</tr>` : "") +
-    remark("행사가 끝났는데 인트라넷에 계산서 발행이 없는 프로젝트(프로젝트 코드). 금액은 인트라넷 견적금액."),
-  () => ({ sum: `${cnt(inv.length)}건 ${wonT(invT)}`,
-    say: inv.length ? `행사가 끝났는데 인트라넷에 계산서 발행 기록이 없는 프로젝트가 <b>${cnt(inv.length)}건, 견적 기준 ${eokT(invT)}</b>입니다. 계산서를 내야 매출과 입금 일정이 잡힙니다.` : "행사가 끝났는데 계산서를 내지 않은 프로젝트는 없습니다.",
-    asks: [ask("금액은 확정인가요?", "인트라넷 견적금액이라 실제 계산서 금액과 다를 수 있습니다.")] }));
+    remark(`행사 뒤 ${INVOICE_DAYS}일이 넘었는데 장부 매출이 견적보다 적은 프로젝트. 금액은 인트라넷 견적 − 장부 매출. 계산서가 다른 코드로 들어가 있거나 견적을 확인할 것은 뺌.`),
+  () => held ? { sum: "판단 보류", say: `계산서 미발행은 세지 않았습니다(${esc(held)}).`, asks: [] } : ({ sum: `${cnt(inv.length)}건 ${wonT(invT)}`,
+    say: inv.length ? `행사 뒤 ${INVOICE_DAYS}일이 넘었는데 장부 매출이 견적보다 적은 프로젝트가 <b>${cnt(inv.length)}건, ${eokT(invT)}</b>입니다. 계산서를 내야 매출과 입금 일정이 잡힙니다.` : `행사 뒤 ${INVOICE_DAYS}일이 넘도록 계산서를 내지 않은 것으로 보이는 프로젝트는 없습니다.`,
+    asks: [ask("금액은 확정인가요?", "인트라넷 견적에서 장부 매출을 뺀 금액이라 실제로 낼 계산서와 다를 수 있습니다.")] }));
   return a + b;
 }
 

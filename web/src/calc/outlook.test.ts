@@ -30,7 +30,7 @@ describe("확정 값과 지난달 전망", () => {
       { year: 2026, month: "202609", revenue: 700 }, { year: 2026, month: "202610", revenue: 880 },
       { year: 2026, month: "202612", revenue: 910 }, { year: 2025, month: "202511", revenue: 1 },
     ];
-    expect(prevEstimate(log, 2026, "202612")).toEqual({ month: "202610", revenue: 880 });
+    expect(prevEstimate(log, 2026, "202612")).toEqual({ month: "202610", revenue: 880, payable: null });
     expect(prevEstimate(log, 2026, "202609")).toBeNull();
   });
   it("예전 「늘림」(12달로 늘려 새 일감까지 넣은) 기록은 지난달 전망으로 쓰지 않음 — 2027년에도", () => {
@@ -38,7 +38,7 @@ describe("확정 값과 지난달 전망", () => {
       { year: 2027, month: "202703", revenue: 500, method: "예상" },
       { year: 2027, month: "202704", revenue: 990, method: "늘림" },
     ];
-    expect(prevEstimate(log, 2027, "202705")).toEqual({ month: "202703", revenue: 500 });
+    expect(prevEstimate(log, 2027, "202705")).toEqual({ month: "202703", revenue: 500, payable: null });
   });
 });
 

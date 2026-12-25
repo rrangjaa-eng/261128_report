@@ -18,7 +18,7 @@ const VPS = [{ name: "pc", width: 1280, height: 800 }, { name: "wide", width: 19
   { name: "low", width: 1280, height: 480 },
   // 종이(A4)는 약 700px 너비로 인쇄되므로, 인쇄 모양만 이 너비에서 따로 본다.
   { name: "paper", width: 700, height: 1000, printOnly: true }];
-const HASHES = ["#today", "#log", "#log/todo", "#log/past", "#log/flow", "#log/report",
+const HASHES = ["#today", "#today/month", "#today/todo", "#log", "#log/todo", "#log/past", "#log/flow", "#log/report",
   "#money", "#money/req", "#money/cash", "#money/in", "#money/pay", "#money/pchg", "#results", "#results/proj", "#results/pl", "#results/cost", "#results/clients",
   "#reports", "#closing", "#closing/pay", "#closing/law", "#data", "#data/checks", "#data/sources", "#data/upload",
   "#report/week", "#report/month", "#report/year", "#report/team", "#mgmt/week", "#mgmt/month",

@@ -16,11 +16,13 @@ const decls = (f: string) =>
 
 // 2026-12-04 지금 쓰는 색값(CSS와 TS 그림, 2026-12-24 안 쓰는 6개 뺌). 줄이는 것은 괜찮지만 더하려면 사용자 결정(STANDARD.md 4줄)이 먼저다.
 const ALLOWED_HEX = new Set(
-  ("#000 #1b1d21 #1d6b3a #1e2125 #1f2731 #272b30 #272b31 #2d3137 #333 #33383f #33404f #3a4048 " +
-    "#555 #555a62 #666 #6b6b6b #6f747c #7a4a00 #7c8a86 #8a4b00 #8a5a00 #999 #9aa1ab #a12020 " +
-    "#a3161a #a61b1b #aaa #b9bec6 #c4ccd6 #c8c8c8 #cfd2d6 #d5dae0 #d6d6d6 #dfe2e6 #e2e2e2 " +
+  ("#000 #1b1d21 #1d6b3a #1f2731 #333 #33404f " +
+    "#555 #555a62 #666 #6b6b6b #6f747c #7a4a00 #7c8a86 #8a4b00 #8a5a00 #999 #a12020 " +
+    "#a3161a #a61b1b #aaa #b9bec6 #c4ccd6 #c8c8c8 #d5dae0 #d6d6d6 #e2e2e2 " +
     "#e3e7ec #ececec #eef1f4 #efefef #f1f1f1 #f3f3f3 #f4f5f7 #f5f5f5 #f7f8fa " +
     "#fafafa #fbf6ee #ff8f86 #fff #1c1c1e " +
+    // 사용자가 승인한 새 화면 색(2026-12-25, 01-base.css :root 한 곳)
+    "#3a2918 #4e4032 #6a5847 #e2cdb6 #f1e4d6 #ffed5c #fff5ea #fff9cc #fff9f4 #fffefd " +
     // 코드로 그리는 그림(report/charts.ts·worklog/paper.ts)이 쓰는 회색(전수 조사 묶음 9에서 검사에 넣음, 새 색 아님)
     "#3a3a3a #444 #888 #a8a8a8 #b5b5b5").split(" "),
 );

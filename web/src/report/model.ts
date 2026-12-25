@@ -10,6 +10,7 @@ import type { SoonCash } from "../closing/cashread";
 import { teamGp } from "../calc/teamprofit";
 
 import type { Billed, Clue } from "../calc/gapclues";
+import type { NotDue } from "../calc/unbilled";
 import type { PlanChange } from "./changes";
 export type Won = number;
 
@@ -40,6 +41,8 @@ export interface Payout {
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */
 export interface FourWeeks {
   opening: Won;                                   // 오늘 아침 잔액(계좌 합)
+  /** 통장 잔액을 모른다(시산표 없음): opening 0 은 자리만 채운 값이다. 잔액으로 보이거나 판단에 쓰지 않는다. */
+  noBalance?: true;
   payDate: string;                                // 이번 금요일
   weeks: { from: string; to: string }[];          // 4개
   flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)
@@ -73,12 +76,17 @@ export interface Receivable {
   keyAlt?: string | null;
 }
 
+/** 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트 한 줄. */
+export interface InvoiceRow { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string;
+  /** 인트라넷 견적금액(없으면 사전견적) − 장부 매출. 견적이 없으면 null(금액 모름, 0원으로 보이지 않게). */ amount: Won | null;
+  /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨. */ billed?: Billed }
 /** 4. 이번 달 매출과 계산서 날 것. */
 export interface MonthSales extends Completeness {
   month: string; sales: Won;
-  /** amount: 인트라넷 견적금액(없으면 사전견적). 둘 다 없으면 null(금액 모름, 0원으로 보이지 않게). */
-  invoicesDue: { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string; amount: Won | null;
-    /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨 → 미발행이 아니라 전표 코드·견적 확인. */ billed?: Billed }[];
+  /** 계산서 미발행(calc/unbilled.ts 판정). 첫 화면·대표 보고·경영관리 보고가 모두 이 목록의 건수·합계를 쓴다. */
+  invoicesDue: InvoiceRow[];
+  /** 매출이 모자라지만 미발행으로 세지 않은 것과 그 까닭. 본인 확인표에만 보인다. */
+  invoicesOther?: (InvoiceRow & { why: NotDue })[];
 }
 
 /** 5. 지난달 들고 남(큰 항목). */
@@ -110,7 +118,7 @@ export const teamGrossRate = (x: { revenue: Won; cost: Won; sgaProject?: Won }) 
 
 /** 8. 이익. cost = 원가 + 판관비 전부(감가상각비 포함, 시산표와 같음). depreciation 은 그중 감가상각비 몫(보이기만, 다시 빼지 않음). */
 /** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */
-export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won; provisional?: boolean; /** 영업외수익·영업외비용(장부 값). 이익(영업이익) + 수익 − 비용 = 세전 이익. */ nonOpIncome?: Won; nonOpExpense?: Won }
+export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won; provisional?: boolean; /** 영업외수익·영업외비용(장부 값). 이익(영업이익) + 수익 − 비용 = 세전 이익. */ nonOpIncome?: Won; nonOpExpense?: Won; /** 비용(cost) 가운데 판관비. 매출총이익 = 이익 + 판관비(현황 확인표). */ sga?: Won }
 /** 위하고 합계잔액시산표와 보고서 손익의 대조표(올해 누계, 원 단위). 시산표 기준일이 보고 기준일과 다르면 null. */
 export interface PLRecon { asOf: string; rows: { label: string; trial: Won; report: Won }[] }
 /** 장부에 아직 없는 지급 요청 한 건(이익에 넣지 않고 따로 보이는 참고 목록). approved: 대표 승인까지 끝남(이미 나간 돈). */
@@ -226,12 +234,12 @@ export interface ReportModel {
   overdue: Receivable[];
   monthSales: MonthSales;
   /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */
-  lastWeek: { payTotal: Won; opening: Won; low: Won; end4w: Won; overdue: Won; sales: Won } | null;
+  lastWeek: { payTotal: Won; opening: Won; low: Won; end4w: Won; overdue: Won; sales: Won; /** 지난 보고의 금요일·기준일·4주 확정 입출금(2026-12-25 부터 남김, 옛 기록엔 없음) */ payDate?: string; asOf?: string; in4w?: Won; out4w?: Won } | null;
   // 대표 월간
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number } | null;
   teams: Team[];
   profit: Profit;
   // 대표 연간

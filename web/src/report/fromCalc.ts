@@ -46,6 +46,7 @@ import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, gapScope, gapTotals, GAP_CAUSES } from "../calc/profitgap";
+import { notDue } from "../calc/unbilled";
 import { billedElsewhere, gapClues, INVOICE_SLACK, type Clue, type CluePay } from "../calc/gapclues";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
@@ -137,6 +138,8 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   const now = buildOwnYear(raw, today, { ...opts, focus: undefined }) ?? cur;
   const model = { ...pm.model } as Record<string, unknown>;
   for (const k of NOW_KEYS) { if (k in now.model) model[k] = (now.model as unknown as Record<string, unknown>)[k]; else delete model[k]; }
+  // 계산서 미발행은 첫 화면과 같게 지금 장부로 센다(calc/unbilled.ts). 매출은 보고 달 그대로.
+  model.monthSales = { ...pm.model.monthSales, invoicesDue: now.model.monthSales.invoicesDue, invoicesOther: now.model.monthSales.invoicesOther };
   const ny = +target.slice(0, 4) + 1;   // 12월 보고의 「내년」 = 보고 달 다음 해 1~6월
   model.nextYear = now.model.sixMonths.filter((f) => f.month >= `${ny}-01` && f.month <= `${ny}-06`);
   delete model.past;
@@ -540,7 +543,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ? { month: isoM(prevM), in: pmv.in, out: pmv.out, sales: salesTotal(span, `${prevM}01`, endOfMonth(prevM)).amount,
         profit: opProfit(prevPl),
         end: cashEndOf(prevM),
-        overdue: null, provisional: provisional(prevM) }
+        overdue: null, provisional: provisional(prevM), sga: prevPl.sga }
     : null;
 
   // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00): 비용표 한 곳(costs/table.ts)에서 이익 표 비용(원가·판관비)만.
@@ -645,7 +648,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 계산서 미발행의 반대 근거: 차이 표의 단서와 같은 한 벌에서(첫 화면·확인할 것이 차이 표와 반대로 말하지 않게, 2026-12-25).
   const billed = billedElsewhere(clues);
   const billedOf = (u: { code: string; rest: number | null }) => { const b = billed.get(u.code); return b && u.rest !== null ? { billed: b } : {}; };
-  const invoicesDue: ReportModel["monthSales"]["invoicesDue"] = uninv.map((u) => ({ id: rid(u.code), code: u.code, date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: u.rest, ...billedOf(u) }));
+  const shortInv = uninv.map((u) => { const b = billedOf(u); return { u: { ...u, ...b }, why: notDue({ ...u, ...b }), row: { id: rid(u.code), code: u.code, date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: u.rest, ...b } }; });
+  const invoicesDue = shortInv.filter((x) => !x.why).map((x) => x.row);
+  const invoicesOther = shortInv.flatMap((x) => (x.why ? [{ ...x.row, why: x.why }] : []));
   const profitGapOut = gap && gapKept ? {
     excluded: (({ n, diffN, iProfit, bProfit }) => ({ n, diffN, iProfit, bProfit }))(gapTotals(gapOut)),
     rows: gapKept.rows.map((g) => ({
@@ -1124,7 +1129,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }).filter((x): x is RequestRow => !!x).sort(requestOrder);
 
   // ── 조언 ──
-  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) };
+  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) };
   // 잔액 조언은 대표 보고 「4주 중 가장 적은 잔액」과 같은 한 벌(projectFourWeeks: 자금계획 + 확실한 예상 + 금요일 출금)에서. 통장 잔액을 모르면 하지 않음.
   const fwLow = start.balance === null ? null : projectFourWeeks(fourWeeks, payouts).low;
   // 오래됐거나 일부만 받은 자료(calc/freshness.ts): 그 자료에 기대는 판단은 보류한다. 지난 보고는 그때 자료로 센 것이라 보지 않는다.
@@ -1134,7 +1139,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const holds = past ? [] : holdChecks(checks, sourceHolds({ today, book: asOf, plan: receivedOn(c, "wehago_plan_detail"), requests: receivedOn(c, "intranet_payments"), projects: receivedOn(c, "intranet_projects"), partial }));
   const adv = advise({
     holds,
-    weeks: { lowest: fwLow && { date: fwLow.date.replace(/-/g, ""), balance: fwLow.balance } }, months: mf, receivables: ar.trades, uninvoiced: uninv.filter((u) => !mgmtOf(u.code)).map((u) => ({ ...u, ...billedOf(u) })),   // 손익·프로젝트 할 일(계산서): 관리팀 승인 전 프로젝트 전부(사용자 2026-12-04)
+    weeks: { lowest: fwLow && { date: fwLow.date.replace(/-/g, ""), balance: fwLow.balance } }, months: mf, receivables: ar.trades, uninvoiced: shortInv.filter((x) => x.why !== "wait").map((x) => x.u),   // 손익·프로젝트 할 일(계산서): 관리팀 승인 전 프로젝트 전부(사용자 2026-12-04)
     // 확인함으로 내린 것은 뺀다(점검 목록과 같은 수). 점검은 확인함을 반영한 뒤의 상태로 본다.
     requestsNotInPlan: openRequests, requestsSeen: pickReq.length - openRequests.length, checks: calcChecks.map((x) => ({ ...x, status: checks.find((k) => k.title === x.title)?.status ?? x.status })),   // 승인·출금 끝난 요청은 빼고 이번 금요일에 넣을 후보만(대표 보고 체크 목록과 같은 셈, 2026-12-02 점검 1)
     duplicates: dup.groups, unplannedPayables: { items: openPayables, total: openPayTotal, seen: unpaid.items.length - openPayables.length },
@@ -1163,12 +1168,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     plannedTransfers, banks,
     fourWeeks,
     overdue,
-    monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },
+    monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, invoicesOther, complete: monthDone(thisMonth) },
     lastWeek: null,
     lastMonth: lastMonthOut,
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
-      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
+      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense, sga: cur.sga },
       ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },

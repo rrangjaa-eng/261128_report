@@ -18,6 +18,9 @@ export function yearOutlook(i: { ytd: OutlookCase; remain: { revenue: number; co
   return { ytd: i.ytd, end, toTarget: i.target ? Math.max(0, i.target - end.revenue) : null };
 }
 
+/** 지난 연말 어림 기록 한 건. payable = 그때의 더 낼 법인세(연말 예상). */
+export interface PrevEstimate { month: string; revenue: number; payable: number | null }
+
 /** 대표 보고에 넘기는 올해 전망(결산 모델 outlook + 확보 프로젝트 + 지난달 전망). */
 export interface ReportOutlook extends YearOutlook {
   /** basis: 확정을 센 마지막 날(결산 st.to). */
@@ -26,15 +29,15 @@ export interface ReportOutlook extends YearOutlook {
   /** 확보(남은 달 예상)를 프로젝트별로: 팀 연말 수익률에 쓴다. */
   projects: { code: string; revenue: number; cost: number }[];
   /** 지난달 결산 「연말 어림」 기록의 연말 매출(확정 + 확보). 같은 셈이라 end.revenue 와 견준다. */
-  prev: { month: string; revenue: number } | null;
+  prev: PrevEstimate | null;
 }
 
 /** 결산 연말 어림 기록(closing-estlog)에서 같은 해·이번 달(YYYYMM) 앞의 마지막 기록.
  *  예전 「늘림」 기록(12달로 늘려 등록되지 않은 일감까지 넣은 값)은 지금 전망(확정 + 확보)과 셈이 달라 견주지 않는다. */
-export function prevEstimate(log: { year: number; month: string; revenue: number; method?: string }[], year: number, month: string): { month: string; revenue: number } | null {
+export function prevEstimate(log: { year: number; month: string; revenue: number; payable?: number | null; method?: string }[], year: number, month: string): PrevEstimate | null {
   const xs = log.filter((x) => x.year === year && x.month < month && x.method !== "늘림").sort((a, b) => a.month.localeCompare(b.month));
   const x = xs[xs.length - 1];
-  return x ? { month: x.month, revenue: x.revenue } : null;
+  return x ? { month: x.month, revenue: x.revenue, payable: x.payable ?? null } : null;
 }
 
 /** 팀 연말 예상 수익률: 확정(팀 매출·총이익) + 그 팀 프로젝트의 확보(새 일감 없음, 사용자 2026-12-17). */
