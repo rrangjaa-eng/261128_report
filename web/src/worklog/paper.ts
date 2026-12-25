@@ -5,7 +5,8 @@ import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
 import { dutyOf } from "./duty";
-import { dayRows, rolePage, type Extra, type Said, type SaidLine } from "./rolepage";
+import type { Extra } from "./batch";
+import { dayRows, rolePage, type Said, type SaidLine } from "./rolepage";
 import { docHead, firstPage, paperPeriod } from "./sheet";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
@@ -94,9 +95,8 @@ function saidLine(l: Line): SaidLine {
 /** 첫 장의 계산: 장부·승인 사실과, 이 보고서에서 뺀 줄·고친 줄(보이는 줄이 이긴다)을 그대로 따른다. 업무 고르기 목록도 이것을 쓴다. */
 export function buildPage(r: Report, wl: Worklog, today: string) {
   const lg = getLedger(), pr = getPayReviews(), inP = (d: string) => d >= r.start && d <= r.end;
-  const vs = (lg?.vouchers ?? []).map((v) => v.inserted).filter(inP).sort(), ps = pr ? approvalDates(pr, wl.payApproved).filter(inP) : [];
-  const extra: Extra = { ...(vs.length ? { "전표 입력·장부 정리": { text: `전표 ${cnt(vs.length)}건 입력`, n: vs.length, draft: "전표", first: vs[0]!, last: vs.at(-1)! } } : {}),
-    ...(ps.length ? { "지급요청 확인·지급": { text: `지급요청서 ${cnt(ps.length)}건 관리팀 승인`, n: ps.length, draft: "관리팀 승인", first: ps[0]!, last: ps.at(-1)! } } : {}) };
+  const byDay = (xs: string[]) => { const m: Record<string, number> = {}; for (const d of xs) if (inP(d)) m[d] = (m[d] ?? 0) + 1; return Object.keys(m).length ? m : undefined; };
+  const extra: Extra = { 전표: byDay((lg?.vouchers ?? []).map((v) => v.inserted)), "관리팀 승인": byDay(pr ? approvalDates(pr, wl.payApproved) : []) };
   const said: Said = new Map(), xs = lines(r).filter((l) => isWork(l.item.key) || l.item.key.startsWith("o:"));
   for (const hidden of [true, false]) for (const l of xs) if (l.hidden === hidden) for (const id of l.item.key.startsWith("o:") ? [l.item.key] : l.item.refs.length ? l.item.refs : [l.item.key.slice(2)])
     if (hidden) said.set(id, null); else if (l.state === "고침" || l.state === "원본 바뀜") said.set(id, saidLine(l)); else said.delete(id);

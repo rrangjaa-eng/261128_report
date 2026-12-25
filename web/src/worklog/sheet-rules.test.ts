@@ -22,7 +22,7 @@ const acts = (wl: Worklog, r?: Report) => page(wl, r).duties.reduce((n, d) => n 
 const key = (r: Report, pre: string, has = "") => r.items.find((x) => x.key.startsWith(pre) && x.text.includes(has))!.key;
 const hide = (r: Report, k: string) => editLine(r, k, r.items.find((x) => x.key === k)!.text, t, true);
 const ledger = (n = 3, x = {}) => setLedger({ vouchers: Array.from({ length: n }, (_, i) => ({ inserted: D, time: `09:0${i}`, type: "일반전표", src: "카드", key: `20990105-${i}`, ...x })), noInsert: 0, excluded: 0, asOf: "2099-01-06" } as never);
-const dv = (id: string, x: Partial<Entry> = {}) => en(id, "장부 전표 3건 입력", { area: "회계·증빙" as never, drafts: [{ id: `초안|전표|${id}`, n: 3, made: "장부 전표 3건 입력" }], ...x });
+const dv = (id: string, x: Partial<Entry> = {}) => en(id, "장부 전표 3건 입력", { area: "회계·증빙" as never, drafts: [{ id: `초안|전표|${x.date ?? D}`, n: 3, made: "장부 전표 3건 입력" }], ...x });
 afterEach(() => setLedger(null as never));
 
 describe("건수는 적은 내용이나 고르기에 따라 바뀌지 않는다", () => {
@@ -58,6 +58,40 @@ describe("처리 건수는 실제로 처리한 수(사용자 2026-12-25 「이�
     ledger();
     for (const es of [[], [dv("a")], [dv("a", { detail: { action: "카드 전표" } })], [en("m", "장부 전표 정리", { drafts: [{ id: `초안|전표|${D}`, n: 3 }] })]]) { expect(acts(W({ entries: es }))).toBe(3); expect(sum(W({ entries: es }))).toEqual([1, 0]); }
     expect(acts(W({ entries: [dv("a"), en("b", "거래처 원장 대사")] }))).toBe(4);
+  });
+  // 두 날치 장부: 5일 3건, 6일 2건
+  const two = () => setLedger({ vouchers: [D, D, D, "2099-01-06", "2099-01-06"].map((d, i) => ({ inserted: d, time: `09:0${i}`, type: "일반전표", src: "카드", key: `2099-${i}` })), noInsert: 0, excluded: 0, asOf: "2099-01-07" } as never);
+  const link2 = [{ id: `초안|전표|${D}`, n: 3 }];
+  const duties = (w: Worklog, r?: Report) => page(w, r).duties.filter((d) => d.acts || d.done || d.ongoing).map((d) => [d.duty, d.acts, d.done, d.ongoing]);
+  it("하루치 전표 줄만 빼면 그날 건수만 빠진다", () => {
+    two(); const w = W({ entries: [dv("a"), dv("b", { date: "2099-01-06", drafts: [{ id: "초안|전표|2099-01-06", n: 2, made: "장부 전표 3건 입력" }] })] }), r = rep(w);
+    expect(duties(w)).toEqual([["회계·세무", 5, 1, 0]]);
+    const h = hide(r, key(r, "w:e:a")); expect(duties(w, h)).toEqual([["회계·세무", 2, 1, 0]]); expect(first(text(w, h))).toContain("전표 2건 입력");
+  });
+  it("전표를 근거로 붙인 일지를 빼면 전표도 빠지고, 이어진 초안도 같다", () => {
+    ledger();
+    for (const w of [W({ entries: [en("m", "장부 전표 정리", { drafts: link2 })] }), W({ entries: [dv("m")], todos: [td("t", "증빙 확인", { fromEntry: "m" })] }), W({ entries: [dv("m", { caseId: "c" })], cases: [kase("c", "장부 정리")] })]) {
+      const r = rep(w); expect(duties(w, hide(r, key(r, "w:")))).toEqual([]);
+    }
+  });
+  it("전표를 붙인 일지는 종류가 다르거나 진행 중이어도 그 일지 한 업무", () => {
+    ledger();
+    expect(duties(W({ entries: [en("m", "급여 전표 입력", { drafts: link2 })] }))).toEqual([["인사·급여", 3, 1, 0]]);
+    expect(duties(W({ entries: [en("m", "장부 전표 정리", { drafts: link2 })], todos: [td("t", "증빙 확인", { fromEntry: "m" })] }))).toEqual([["회계·세무", 3, 0, 1]]);
+    expect(first(text(W({ entries: [en("m", "급여 전표 입력", { drafts: link2 })] })))).toContain("전표 3건 입력");
+  });
+  it("장부가 없거나 대표 승인이어도 같은 종류 초안은 업무 하나", () => {
+    const pay = (id: string, date: string, n: number) => en(id, `지급요청 대표 승인 ${n}건(출금 완료 뒤)`, { date, drafts: [{ id: `초안|대표 승인|${date}`, n, made: "x" }] });
+    expect(duties(W({ entries: [pay("a", D, 1), pay("b", "2099-01-06", 2)] }))).toEqual([["자금", 3, 1, 0]]);
+    expect(duties(W({ entries: [dv("a"), dv("b", { date: "2099-01-06" })] }))).toEqual([["회계·세무", 6, 1, 0]]);
+  });
+  it("초안 일지의 날짜를 다른 주로 옮겨도 전표 건수는 입력한 주에서만", () => {
+    ledger(); const w = W({ entries: [dv("a", { date: "2099-01-12", drafts: [{ id: `초안|전표|${D}`, n: 3, made: "장부 전표 3건 입력" }] })] });
+    expect(acts(w)).toBe(3); expect(acts(w, rep(w, "week", "2099-01-12"))).toBe(1);
+  });
+  it("일일 처리 내역도 붙인 전표를 두 줄로 적지 않는다", () => {
+    ledger(); const w = W({ entries: [en("m", "장부 전표 정리", { drafts: link2 })] }), s = first(text(w, rep(w, "day")));
+    expect(s.match(/전표 3건 입력/g)).toHaveLength(1); expect(s).toContain("|장부 전표 정리|전표 3건 입력|"); expect(s).not.toContain("|전표 입력|");
   });
   it("장부 자료가 없으면 초안에 적힌 건수로 센다", () => { expect(acts(W({ entries: [dv("a")] }))).toBe(3); });
   it("뺀 줄은 처리 건수에서도 빠지고, 글만 고친 줄은 그대로", () => {
