@@ -35,8 +35,8 @@ const ROUTES = [
   { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#watch .md-cols .w-left" },   // 「경영 살핌」 부분(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
   { hash: "#results/clients", page: "results", title: "프로젝트", cur: "project", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
-  // 주별 예상 옆 이번 주 건별. has: 접힌 작은 탭 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
-  { hash: "#money/cash", page: "money", title: "자금", must: "#r-o-week0 tbody tr", has: "h3#r-cardwait" },
+  // 4주 자금 표. has: 접힌 펼침 줄 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
+  { hash: "#money/cash", page: "money", title: "자금", must: "#r-o-cash table.csh-w tbody tr[data-row]", has: "h3#r-cardwait" },
   { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
   // 보고서 왼쪽 목록(시안 C): 넓은 화면은 먼저 낼 보고를 오른쪽에 함께 연다. 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']" },
@@ -168,7 +168,7 @@ async function withExtension(vp) {
   if (vp.name === "phone") await step(`휴대폰 · 작은 탭을 바꾸면 쪽 맨 위로`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo(0, 400)); await page.waitForTimeout(100);
-    if (!(await page.evaluate(() => scrollY))) { problems.push("휴대폰 자금 현황이 위아래로 구르지 않음"); return; }
+    if (!(await page.evaluate(() => scrollY))) { problems.push("휴대폰 자금 화면이 위아래로 구르지 않음"); return; }
     await page.locator("#page-money .menu-seg [data-go='money/in']").click(); await page.waitForTimeout(400);
     const y = await page.evaluate(() => scrollY);
     if (y) problems.push(`작은 탭을 바꿔도 쪽이 ${y}px 내려가 있음`);
@@ -460,26 +460,56 @@ async function payWeek(page, log, vp) {
 }
 
 async function manualOut(page, log, vp) {
-  const openCashDetails = () => page.evaluate(() => { const d = document.querySelector("#r-o-cash-more"); if (d) d.open = true; });
-  await step(`자금 현황 · ${vp.name} · 예정 출금 직접 넣기`, page, log, async (problems) => {
-    await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(300);
-    await openCashDetails();
+  const go = async () => { await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(300); };
+  await step(`자금 · ${vp.name} · 줄 펼치기와 4주·3개월`, page, log, async (problems) => {
+    await go();
+    const opened = () => page.evaluate(() => [...document.querySelectorAll("#r-o-cash tr.xr")].filter((x) => x.offsetParent).map((x) => x.id));
+    const ids = await page.evaluate(() => [...document.querySelectorAll("#r-o-cash tr[data-x]")].map((x) => x.dataset.x));
+    for (const id of ids) {   // 줄마다: 눌러 그 줄 하나만 펼쳐지고, 펼친 내용이 창 너비를 넘지 않는다
+      await page.locator(`#r-o-cash tr[data-x="${id}"] .cs-b`).click(); await page.waitForTimeout(80);
+      const on = await opened();
+      if (on.join() !== `x-${id}`) problems.push(`「${id}」 줄을 눌렀는데 펼친 줄이 ${on.join() || "없음"}`);
+      const wide = await page.evaluate((k) => { const b = document.querySelector(`#x-${k} > td`); return b ? b.scrollWidth - b.clientWidth : 0; }, id);
+      if (wide > 1) problems.push(`「${id}」 펼친 내용이 옆으로 ${wide}px 넘침`);
+    }
+    await page.locator(`#r-o-cash tr[data-x="${ids.at(-1)}"] .cs-b`).click(); await page.waitForTimeout(80);
+    if ((await opened()).length) problems.push("다시 눌러도 접히지 않음");
+    // 숫자 칸을 눌러도 그 줄만 펼쳐진다(오른쪽 근거 서랍은 안 열림)
+    await page.locator('#r-o-cash tr[data-x="in"] td.tot').click(); await page.waitForTimeout(200);
+    if ((await opened()).join() !== "x-in" || await page.evaluate(() => !!document.querySelector("#proof-drawer.open"))) problems.push(`숫자 칸을 누르면 줄만 펼쳐져야 함(${await opened()})`);
+    const panes = () => page.evaluate(() => ["table.csh-w", "table.csh-m"].map((q) => !!document.querySelector(`#r-o-cash ${q}`)?.offsetParent).join());
+    await page.locator('#r-o-cash [data-cspan="3m"]').click(); await page.waitForTimeout(150);
+    if (await panes() !== "false,true") problems.push(`「3개월」 표가 안 바뀜(${await panes()})`);
+    await page.locator('#r-o-cash [data-cspan="4w"]').click(); await page.waitForTimeout(150);
+    if (await panes() !== "true,false") problems.push(`「4주」 표로 안 돌아옴(${await panes()})`);
+    // 3개월을 보다가 4주 표의 줄을 찾아온 뒤 다시 그려져도 4주 표가 남는다
+    await page.locator('#r-o-cash [data-cspan="3m"]').click();
+    await page.evaluate(() => { location.hash = "#own/fw-low"; }); await page.waitForTimeout(300);
+    if (await panes() !== "true,false" || (await opened()).join() !== "x-low") problems.push(`찾아온 줄이 안 보임(${await panes()} ${await opened()})`);
+  });
+  await step(`자금 · ${vp.name} · 예정 출금 직접 넣기`, page, log, async (problems) => {
+    await go();
+    await page.locator('#r-o-cash tr[data-x="manual"] .cs-b').click(); await page.waitForTimeout(100);
     const f = page.locator("#own-manual");
     if (!(await f.count())) { problems.push("예정 출금 넣는 칸(#own-manual)이 없음"); return; }
-    // 이번 주 안 날짜: 이번 주 제목(「12/5 ~ 12/6 · …」)의 끝날. 해는 오늘(서울)에 가장 가까운 해(주가 해를 넘으면 12/28 ~ 1/3).
-    const day = await page.evaluate(() => document.querySelector("#r-o-week0 h3 .meta")?.textContent ?? "");
+    // 이번 주 안 날짜: 4주 표 첫 주 머리(「12/5~12/6」)의 끝날. 해는 오늘(서울)에 가장 가까운 해(주가 해를 넘으면 12/28 ~ 1/3).
+    const day = await page.evaluate(() => document.querySelector("#r-fw-w0")?.textContent ?? "");
     const mt = /~\s*(\d{1,2})\/(\d{1,2})/.exec(day);
     const date = mt ? nearDate(+mt[1], +mt[2]) : "";
     if (!date) { problems.push(`이번 주 날짜를 못 찾음(${day})`); return; }
     await f.locator('input[name="date"]').fill(date);
     await f.locator('input[name="label"]').fill("시험 예정 출금");
     await f.locator('input[name="amount"]').fill("1234567");
-    await f.locator('button[name="add"]').click(); await page.waitForTimeout(400);
-    await openCashDetails();
+    await f.locator('button[name="add"]').click(); await page.waitForTimeout(150);
+    await f.locator('input[name="label"]').pressSequentially("이어 적는 글", { delay: 60 }); await page.waitForTimeout(400);   // 저장 뒤 뒤따르는 다시 그리기가 적던 글을 지우지 않는다
+    const kept = await page.evaluate(() => [document.querySelector('#own-manual input[name="label"]')?.value, document.activeElement?.getAttribute("name")].join());
+    if (kept !== "이어 적는 글,label") problems.push(`저장 뒤 적던 글·초점이 사라짐(${kept})`);
+    if (await page.evaluate(() => !document.querySelector("#r-o-cash table.csh-w")?.offsetParent)) problems.push("찾아온 뒤 다시 그리자 3개월 표로 돌아감");
+    if (!(await f.isVisible())) problems.push("입력한 뒤 펼친 줄이 접힘");
     const st = await page.evaluate(() => ({ row: [...document.querySelectorAll("#own-manual tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금")),
-      week: [...document.querySelectorAll("#r-o-week0 tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금") && r.textContent.includes("출금") && !r.textContent.includes("예상 출금")) }));
+      week: [...document.querySelectorAll("#x-out tbody tr, #x-pay tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금") && r.textContent.includes("출금") && !r.textContent.includes("예상 출금")) }));
     if (!st.row) problems.push("넣은 예정 출금이 목록에 없음");
-    if (!st.week) problems.push("넣은 예정 출금이 이번 주 건별에 확정 출금으로 없음");
+    if (!st.week) problems.push("넣은 예정 출금이 나갈 금액 내역에 확정 출금으로 없음");
     await page.locator("#own-manual").screenshot({ path: `${OUT}manual_${vp.name}.png` }).catch(() => {});
     await page.locator('#own-manual button[name="del"]').first().click(); await page.waitForTimeout(400);
     const gone = await page.evaluate(() => ![...document.querySelectorAll("#own-manual tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금")));

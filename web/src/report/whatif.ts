@@ -95,10 +95,10 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
 <p class="meta">계산: 지금 4주 전망(자금계획${hasExp ? " + 예상 입출금" : ""}, 체크한 금요일 출금 포함)에서 ${esc(parts)} 바꿔 다시 더했습니다.${x.moved ? ` 4주 밖으로 밀려 이 기간에 안 들어오는 입금 ${wonT(x.moved)}.` : ""}${x.less ? ` 덜 들어오는 것으로 본 금액 ${wonT(x.less)}.` : ""} 출금 예정은 그대로 두었습니다. 이 화면에서만 보는 계산이며 장부·자금계획·대표 보고는 바뀌지 않고, 가정은 저장되지 않습니다.</p>`;
 }
 
-/** 가정 넣는 칸 + 결과 자리. 본인 확인표 「자금」 부분 맨 아래에 접어 둔다. */
-export function whatIfBlock(m: ReportModel, st: ViewState, w: WhatIf, open: boolean): string {
+/** 가정 넣는 칸 + 결과 자리. 자금 화면의 「가정 바꿔 보기」 줄에 펼친다. */
+export function whatIfBlock(m: ReportModel, st: ViewState, w: WhatIf): string {
   const from = m.fourWeeks.weeks[0]?.from ?? m.asOf, to = m.fourWeeks.weeks.at(-1)?.to ?? m.asOf;
-  return `<details class="more no-print" id="r-o-whatif"${open ? " open" : ""}><summary>자금 가정 바꿔 보기 (입금이 늦어지거나 덜 들어오면 4주 잔액은?)</summary>
+  return `<div class="no-print" id="r-o-whatif">
 <form class="own-set" id="whatif">
 <label for="wi-delay">입금이 모두</label><input id="wi-delay" name="delayDays" type="number" min="0" max="60" step="1" inputmode="numeric" value="${w.delayDays || ""}" placeholder="0"><span>일 늦어짐</span>
 <label for="wi-pct">입금 예정의</label><input id="wi-pct" name="inPct" type="number" min="0" max="100" step="5" inputmode="numeric" value="${w.inPct === 100 ? "" : w.inPct}" placeholder="100"><span>%만 입금</span>
@@ -107,5 +107,5 @@ export function whatIfBlock(m: ReportModel, st: ViewState, w: WhatIf, open: bool
 <button type="reset" class="tool-btn">가정 삭제</button>
 </form>
 <div id="whatif-out" aria-live="polite">${whatIfResult(m, st, w)}</div>
-</details>`;
+</div>`;
 }

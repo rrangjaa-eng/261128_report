@@ -25,7 +25,7 @@ export const spareCash = (low: Won, minCash: Won | null | undefined): Won => low
 export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; weeks: WeekRow[]; low: { date: string; balance: Won }; lowExp: { date: string; balance: Won }; payTotal: Won }
 
 /** 금요일 출금이 4주 잔액에서 빠지는 날. 금요일 당일(지급일 = 장부일)이면 4주 첫날(장부일 잔액에는 아직 없음, 사용자 카드 2026-12-17).
- *  4주 표(projectFourWeeks)·주 서랍 건별 줄(proofs weekRows·bigMoves)·경영관리 4주 근거(mgmtDocs)가 모두 이 날을 쓴다. */
+ *  4주 표(projectFourWeeks)·자금 화면·주 서랍 건별 줄(proofs weekRows)·경영관리 4주 근거(mgmtDocs)가 모두 이 날을 쓴다. */
 const fourWeekStart = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => fw.weeks[0]?.from ?? fw.payDate;
 /** 계획 없는 지급 요청의 예상 출금 id(budget 「req:요청」을 fromCalc rid 로 바꾼 꼴). 체크해 금요일 출금에 넣은 요청을 예상에서 빼는 열쇠는 이것 하나(중복 계산 묶음 12). */
 export const reqExpId = (reqId: string) => `req_${reqId}`;

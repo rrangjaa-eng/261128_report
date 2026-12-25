@@ -747,6 +747,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   }
 
   return {
+    nowModel,
     async show() {
       if (!loaded) {
         const v = (await g.get(HIST, "보고 숫자 기록")) as History | null;

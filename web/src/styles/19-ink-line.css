@@ -65,6 +65,13 @@
 /* 현황 확인표: 확인할 행만 연노랑. 할 일 목록: 제목 아래 먹선, 묶음 머리 줄 위 먹선, 끝낸 일 수는 흐린 글자 */
 .rck tr[data-ck]:hover td { background: var(--hover, transparent); }
 .rck tr.nd, .rck tr.nd:hover td { background: var(--mark); }
+/* 자금 4주 표: 합계 줄·4주 합 연한 바탕, 확인할 줄 연노랑, 최소 보유현금보다 적은 칸 붉은 글자 */
+.csh > tbody > tr.sum > td:not(.wy), .csh .tot { background: var(--head); }
+.csh > tbody > tr.csh-x:hover > td { background: var(--hover, transparent); }
+.csh > tbody > tr.nd > td, .csh > tbody > tr.nd:hover > td { background: var(--mark); }
+.csh td.is-low { color: var(--bad); }
+@media (max-width: 860px) { .csh > tbody > tr.sum { background: var(--head); } .csh > tbody > tr.nd { background: var(--mark); } .csh > tbody > tr:not(.xr) > td { background: none; } }
+.csh-l > tbody > tr:first-child > td { border-top: 1px solid var(--rule); }
 .today-h { border-bottom: 1.5px solid var(--ink); }
 .sum-kv td { border-bottom: 1px solid var(--line); }
 .today-tbl tr.today-g th { background: none; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); color: var(--ink); }

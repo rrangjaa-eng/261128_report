@@ -94,7 +94,7 @@ export const CAT_HOW: Record<string, string> = {
   "법인세": "결산 칸의 연말 어림 법인세(감면 뒤 + 농어촌특별세 − 선납세금)는 다음 해 3월 31일, 법인지방소득세(산출세액 × 결산 기준표의 법인지방소득세 비율)는 4월 30일, 중간예납은 8월 31일.",
   "차입금 만기": "차입금현황의 일시상환 잔액을 만기일에. 자금계획에 같은 차입처·금액이 있으면 넣지 않음.",
   "차입금 분할 상환": "장부에서 매달 이어진 원금 상환 전표의 직전 상환액을 같은 날짜로. 이자는 고정 지출에 따로 있음.",
-  "직접 넣은 예정 출금": "자금 › 주별 예상 › 자세히에서 직접 넣은 날짜·금액 그대로. 날짜가 지나면 빠짐.",
+  "직접 넣은 예정 출금": "자금의 「예정 출금 직접 입력」에서 넣은 날짜·금액 그대로. 날짜가 지나면 빠짐.",
 };
 export interface CatSum { cat: string; count: number; in: number; out: number }
 export function expectedByCat(xs: ExpectedItem[]): CatSum[] {
@@ -292,18 +292,20 @@ export function fcLine(m: ReportModel): string {
   const r = f.predicted ? `, 오차 ${pct(Math.abs(d) / Math.abs(f.predicted), 1)}` : "";
   return `지난 예상과 실제: ${md(f.made)}에 예상한 ${md(f.on)} 잔액 ${eokT(f.predicted)}, 실제 ${eokT(f.actual)}${d === 0 ? "(예상과 같음)" : `(예상보다 ${eokT(Math.abs(d))} ${d > 0 ? "많음" : "적음"}${r})`}.`;
 }
-function fourWeeks(m: ReportModel, pj: Projection) {
-  const hasExp = m.fourWeeks.expected.length > 0;
+/** 앞으로 4주 날마다 잔액 그림: 대표 주간 보고와 자금 화면이 함께 쓴다. */
+export function fourWeekChart(m: ReportModel, pj: Projection): string {
   const lowI = pj.days.findIndex((d) => d.date === pj.low.date);
-  const chart = lineChart({ label: "앞으로 4주 날마다 잔액", x: pj.days.map((d) => md(d.date)), xEvery: 7, height: 150,
-    series: [{ label: "확정 잔액", values: pj.days.map((d) => d.bal) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: pj.days.map((d) => d.balExp) }] : [])],
+  return lineChart({ label: "앞으로 4주 날마다 잔액", x: pj.days.map((d) => md(d.date)), xEvery: 7, height: 150,
+    series: [{ label: "확정 잔액", values: pj.days.map((d) => d.bal) }, ...(m.fourWeeks.expected.length ? [{ label: "예상까지 넣으면", values: pj.days.map((d) => d.balExp) }] : [])],
     floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${eokAxis(m.minCash)}` } : undefined,
     low: lowI >= 0 ? { i: lowI, text: `가장 적음 ${md(pj.low.date)} ${eokAxis(pj.low.balance)}` } : undefined });
+}
+function fourWeeks(m: ReportModel, pj: Projection) {
   const wk = (w: { from: string; to: string }) => `<td>${weekName(w.from)} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
   // 확정 = 자금계획 + 확실한 예상(지급 요청·고정 지출·세금 등), 「예상까지」 = 어림 예상(프로젝트 남은 예산·미수 입금)까지(사용자 2026-12-04).
   // 「예상까지」는 표 칸이 아니라 표 아래 한 줄(마지막 주)로(사용자 2026-12-04).
   const lw = lastOf(pj.weeks);
-  return chart + grid(["기간", "입금 예정|n", "출금 예정|n", "주말 잔액|n"],
+  return fourWeekChart(m, pj) + grid(["기간", "입금 예정|n", "출금 예정|n", "주말 잔액|n"],
     pj.weeks.map((w, i) => `<tr>${wk(w)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
     (lw && lw.endExp !== lw.end ? remark(`예상까지 계산한 ${weekName(lw.from)} 주말 잔액 ${eokT(lw.endExp)}.`) : "") +
     (fcLine(m) ? remark(fcLine(m)) : "");

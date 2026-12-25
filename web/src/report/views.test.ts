@@ -264,11 +264,6 @@ describe("거래처 탭", () => {
     m.clients = [c("a", 0)];
     expect(renderOwn(m, st(), "client")).toContain('data-ft="client" data-def="all"');
   });
-  it("자금: 주별 표 아래 핵심 한 줄(제안서 7번)", () => {
-    const html = renderOwn(makeSample(), st(), "cash");
-    expect(html).toContain('class="cash-line"');
-    expect(html.indexOf('class="cash-line"')).toBeLessThan(html.indexOf('id="r-o-cash-more"'));
-  });
 });
 
 describe("확인할 것 분야(2026-12-07 제안서 23번)", () => {
@@ -323,7 +318,7 @@ describe("자금 현황: 카드 확정 대기 건별 목록(2026-12-07 제안서
   it("장부에 아직 없는 카드 사용을 건별 표와 합계로 보인다", () => {
     const m = makeSample(); m.cardWait = [w("2026-11-08", 100_000, "미추천"), w("2026-11-05", 500_000)];
     const html = renderOwn(m, st(), "cash");
-    const sec = html.slice(html.indexOf('id="r-cardwait"'), html.indexOf('id="r-o-flow"')).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const sec = html.slice(html.indexOf('id="r-cardwait"'), html.indexOf('id="x-manual"')).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(sec).toContain("장부에 아직 없는 카드 사용");
     expect(sec).toContain("11/8 가상카드 가게 복리후생비 미추천 100,000");
     expect(sec).toContain("합계 2건 600,000");
@@ -384,10 +379,10 @@ describe("금액을 못 읽은 지급 요청(사용자 카드 Q3 2026-12-23: 합
     expect(renderCeoWeek({ ...m, unreadRequests: [unread] }, st())).toContain("금액 모름 1건");
     expect(renderCeoWeek(m, st())).not.toContain("금액 모름");
   });
-  it("금요일 출금 합계를 보이는 곳마다 「금액 모름 N건」: 대표 주간 결재 줄·자금 현황 위 한 줄", () => {
+  it("금요일 출금 합계를 보이는 곳마다 못 읽은 건수: 대표 주간 결재 줄·자금 화면 출금 줄", () => {
     const m = { ...makeSample(), unreadRequests: [unread] };
     expect(renderCeoWeek(m, st())).toMatch(/결재해 주십시오<\/span><span class="why">[^<]{0,20}금액 모름 1건/);
-    expect(renderOwn(m, st()).match(/<p class="cash-line">[\s\S]*?<\/p>/)![0]).toContain("금액 모름 1건");
+    expect(renderOwn(m, st()).match(/data-row="pay">[\s\S]*?<\/tr>/)![0]).toContain("금액을 못 읽은 지급 요청 1건이 합계에 없습니다.");
   });
   it("프로젝트 표·경영관리 프로젝트 표: 요청 금액 옆에 「모름 N건」", async () => {
     const m = makeSample(), p = m.projects.find((x) => !x.done && x.requested > 0)!;

@@ -15,6 +15,7 @@
 | `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/RULES.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
 | `web/src/closing` | 결산·세금. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
+| `web/src/report/cashSheet.ts` | 자금 화면 4주 표(3개월은 월간 보고와 같은 달 합계). 줄·확인할 것은 대표 보고 모델과 `readiness.ts` 를 읽기만 한다. |
 | `web/src/worklog` | 업무일지·업무 보고. |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |

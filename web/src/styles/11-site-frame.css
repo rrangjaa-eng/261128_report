@@ -241,9 +241,6 @@ dialog.changes { max-width: 560px; }
 .fig > a { color: inherit; text-decoration: none; }
 .fig > a:hover { background: var(--head); }
 @media (max-width: 860px) { .fig dd { font-size: 17px; } .fig dt small { display: none; } }
-/* 메뉴마다 그 일에 맞는 숫자 4개만(시안): 17-mockup.css 의 for-<부분> */
-.own-figs .fig { border-top: 0; }
-@media (max-width: 860px) { .pane .own-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* 보고서 목록 상태 글자(왼쪽 목록·현황 오른쪽 요약이 함께 씀) */
 .rl-st { font-size: 13px; }
 .rl-st.is-ok { color: var(--ok, #1d6b3a); } .rl-st.is-warn { color: var(--warn, #8a5a00); } .rl-st.is-bad { color: var(--bad, #a61b1b); } .rl-st.is-info { color: var(--muted); font-weight: 400; }
