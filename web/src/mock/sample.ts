@@ -154,7 +154,7 @@ const purchases = [
 
 const profit = {
   month: { label: "11월", complete: false, revenue: 142 * M, cost: 123_100_000, depreciation: 2_100_000 },
-  ytd: { label: "1~11월", complete: false, revenue: 1_521 * M, cost: 1_341_100_000, depreciation: 23_100_000 },
+  ytd: { label: "1~11월 누계", complete: false, revenue: 1_521 * M, cost: 1_341_100_000, depreciation: 23_100_000 },
   depreciationYear: 25_200_000,
 };
 

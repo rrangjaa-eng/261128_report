@@ -234,6 +234,9 @@ describe("디자인 기준: 같은 선택자·속성은 한 곳", () => {
 });
 
 describe("저장된 문서가 쓰는 모양", () => {
+  it("제출 확정한 지난 대표 주간 보고의 여백·출금 합계 줄 모양(kdoc-week·key-amt)을 지우지 않는다", () => {
+    for (const x of [".kdoc-week .gist-sec.gist-box {", ".kdoc-week .item > h2 {", ".grid tr.key-amt td.n {", ".gist-box .grid tr.key-amt {"]) expect(files.map(css).join("\n")).toContain(x);
+  });
   it("확정한 지난 업무 보고서의 표 너비(wl-ach)를 지우지 않는다", () => {
     const all = files.map(css).join("\n");
     for (const n of [1, 2, 3, 4]) expect(all).toContain(`.wl-doc .wl-ach .grid th:nth-child(${n})`);

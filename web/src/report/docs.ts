@@ -160,8 +160,8 @@ export function paper(o: Paper): string {
     ? `<div class="attach"><span class="attach-h">붙임</span><ol>${o.attach.map((a, i) => `<li>${i + 1}. ${a.title} 1부.</li>`).join("")}</ol></div>`
     : "";
   const annex = o.attach.map((a, i) => `<section class="annex"><p class="annex-h">붙임 ${i + 1}</p><h2 class="annex-title">${a.title}</h2>${a.body}</section>`).join("");
-  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}${o.kind === "주간" ? " kdoc-week" : ""}${o.ceo ? " kdoc-ceo" : ""}${o.cls ? ` ${o.cls}` : ""}">
-${o.ceo ? `<style>@page ceo { @bottom-left { content: "${no}"; } }</style>` : ""}${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
+  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}${o.ceo ? " kdoc-ceo" : ""}${o.cls ? ` ${o.cls}` : ""}"${o.ceo ? ` data-no="${no}"` : ""}>
+${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${noCell}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>
 ${o.ceo ? `<tr><th>보고 기간</th><td>${o.period}</td><th>작성 / 수신</th><td>재무 담당 / ${o.to}</td></tr>
@@ -267,7 +267,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
     rows.push(one(p));
   }
   // 합계를 표 맨 위(머리 바로 아래)에: 총 출금액이 먼저 보이고, 인쇄로 여러 쪽에 걸쳐도 첫 쪽 위에 있다(사용자 2026-12-02).
-  const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 계 (${cnt(pays.length)}건)${unreadNote(m)}</th>${n(figE("pay", pj.payTotal))}</tr>`;
+  const total = `<tr class="pay-total"><th colspan="4">출금 예정 계 (${cnt(pays.length)}건)${unreadNote(m)}</th>${n(figE("pay", pj.payTotal))}</tr>`;
   // 그 금요일 예정 이체(장부에 아직 안 들어온 것): 표 맨 아래 줄로만, 합계·건수·잔액에는 넣지 않는다(사용자 카드 2026-12-17).
   const tr = fridayTransfers(m).map((t) =>
     `<tr class="pay-transfer"><td class="cl"><span class="cl-t">통장 간 이체</span></td><td class="pno-c"></td><td class="pj"></td><td class="wt" title="${esc(`${t.from} → ${t.to}`)}"><span class="wt-t">${esc(t.from)} → ${esc(t.to)}</span></td>${n(eok(t.amount))}</tr>`);
@@ -360,7 +360,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   return paper({ m, kind: "주간", ceo: true, title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(lastOf(pj.weeks).to)} (4주)`,
     gist: gistTable("전주 대비", [
-      { g: "결재 요청", name: "금요일 출금", amt: figE("pay", pj.payTotal), diff: dif(pj.payTotal, lw?.payTotal), note: `${payDay} 지급분 ${cnt(pays.length)}건${unreadNote(m)} 승인 요청`, ask: true },
+      { g: "결재 요청", name: "금요일 출금", amt: figE("pay", pj.payTotal), diff: dif(pj.payTotal, lw?.payTotal), note: pays.length ? `${payDay} 지급분 ${cnt(pays.length)}건${unreadNote(m)} 승인 요청` : `${payDay} 지급 예정 없음${unreadNote(m)}`, ask: true },
       { g: "자금", name: "현재 잔액", amt: none ? "—" : eok(m.fourWeeks.opening), diff: none ? "—" : dif(m.fourWeeks.opening, lw?.opening), note: none ? NO_BAL : `${md(m.asOf)} 장부 기준` },
       { g: "자금", name: "4주 최저 잔액", amt: none ? "—" : figE("fw-low", pj.low.balance), diff: none ? "—" : dif(pj.low.balance, lw?.low), note: none ? NO_BAL : `${md(pj.low.date)}, ${lowNote(m, pj.low.balance)}` },
       { g: "채권", name: "연체 외상매출금", amt: figE("ar", sum(od)), diff: dif(sum(od), lw?.overdue), note: od.length ? `${cnt(od.length)}건${late ? `, 30일 초과 ${cnt(late)}건` : ""}` : "없음" },
@@ -651,9 +651,9 @@ type Outlook = NonNullable<ReportModel["outlook"]>;
 function outlookTable(m: ReportModel, o: Outlook): string {
   const rest = (f: (c: Outlook["end"]) => number) => [eok(f(o.ytd)), eok(f(o.end) - f(o.ytd)), eok(f(o.end))], rate = (c: Outlook["end"]) => pct(profitRatio(c.revenue, c.operating));
   const goal = [o.target && `목표 대비 ${signedEok(o.end.revenue - o.target)}`, o.prev && `전월 전망 ${eok(o.prev.revenue)}`].filter(Boolean).join(", ");
-  return groupTable(["구분", "내용", `${esc(m.profit.ytd.label)} 확정|n`, "잔여 확보|n", "연말 전망|n"], [
+  return groupTable(["구분", "내용", "확정|n", "잔여 확보|n", "연말 전망|n"], [
     { g: "매출", cells: [goal || "확정 및 확보 매출", ...rest((c) => c.revenue)] },
-    { g: "영업이익", cells: [`이익률 ${rate(o.end)}(${esc(m.profit.ytd.label)} ${rate(o.ytd)})`, ...rest((c) => c.operating)] },
+    { g: "영업이익", cells: [`이익률 ${rate(o.end)}(확정 ${rate(o.ytd)})`, ...rest((c) => c.operating)] },
   ], "ft w5", goalBar({ sure: o.ytd.revenue, secured: Math.max(0, o.end.revenue - o.ytd.revenue), target: o.target }));
 }
 /** 총괄의 전망 줄. */
@@ -694,7 +694,7 @@ function monthPL(m: ReportModel): string {
   };
   const less = (a: number | undefined, b: number | undefined) => (a == null || b == null ? undefined : a - b), op = (x: P) => x.revenue - x.cost;
   const be = m.breakeven;
-  return flowTable(["구분", `${esc(mo.label)}${provMark(mo)}|n`, "매출 대비|n", `${pm ? month(pm.month) : "전월"}|n`, "증감|n", `${esc(ytd.label)} 누계${provMark(ytd)}|n`, "매출 대비|n"], [
+  return flowTable(["구분", `${esc(mo.label)}${provMark(mo)}|n`, "매출 대비|n", `${pm ? month(pm.month) : "전월"}|n`, "증감|n", `${esc(ytd.label)}${provMark(ytd)}|n`, "매출 대비|n"], [
     line("매출", sales),
     ...(mo.sga != null && ytd.sga != null ? [line("매출원가", (x) => less(x.cost, x.sga), "in"), line("매출총이익", (x) => (x.sga == null ? undefined : op(x) + x.sga)), line("판매비와관리비", (x) => x.sga, "in")] : [line("비용(원가 + 판관비)", (x) => x.cost)]),
     line("영업이익", op, "tot", ["profit-month", "profit-ytd"]),
@@ -730,7 +730,7 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
   return paper({ m, kind: "월간", ceo: true, title: `${lm.month.slice(0, 4)}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${lm.month}-01`)} ~ ${dot(periodEnd(lm.month, m.asOf))}`,
     gist: gistTable("전월 대비", [
-      { g: "손익", name: `매출${mark(m.monthSales.complete)}`, amt: figE("sales", m.monthSales.sales), diff: dif(m.monthSales.sales, pm?.sales), note: `${CUM} 누계 ${eok(p.ytd.revenue)}` },
+      { g: "손익", name: `매출${mark(m.monthSales.complete)}`, amt: figE("sales", m.monthSales.sales), diff: dif(m.monthSales.sales, pm?.sales), note: `${CUM} ${eok(p.ytd.revenue)}` },
       { g: "손익", name: `영업이익${provMark(p.month)}`, amt: figE("profit-month", profitOf(p.month)), diff: dif(profitOf(p.month), pm?.profit), note: `누계 ${eok(profitOf(p.ytd))}, 이익률 ${pctPt(profitPct(p.ytd.revenue, profitOf(p.ytd)))}` },
       { g: "자금", name: `${ML} 말 잔액${mark(lm.complete)}`, amt: none && !m.past ? "—" : figE(`flow-${lm.month}`, lm.end), diff: none && !m.past ? "—" : dif(lm.end, lm.start), note: none && !m.past ? NO_BAL : "장부 기준" },
       !m.past && { g: "자금", name: "3개월 최저 잔액", amt: low ? eok(low.balance) : "—", diff: "—", note: low ? `${md(low.date)}, ${lowNote(m, low.balance)}` : none ? NO_BAL : "자금계획 없음" },

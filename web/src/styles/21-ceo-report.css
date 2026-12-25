@@ -25,7 +25,7 @@
   .kdoc-ceo.kdoc .grid th.g[rowspan] { text-align: center; vertical-align: middle; }
   .kdoc-ceo.kdoc .grid tr.in > th.g { padding-left: 20px; }
   .kdoc-ceo.kdoc .grid tr.g1 > *, .kdoc-ceo.kdoc .grid tr.tot > *, .kdoc-ceo.kdoc .grid tr.strong > * { border-top-color: var(--faint); }
-  .kdoc-ceo.kdoc .grid tr.tot > *, .kdoc-ceo.kdoc .grid tr.strong > *, .kdoc-ceo.kdoc .grid tr.sum > *, .kdoc-ceo.kdoc .grid tr.subtotal > *, .kdoc-ceo.kdoc .grid tr.key-amt > *, .kdoc-ceo.kdoc .grid tfoot tr > * { background: #f3f3f3; font-weight: 700; }
+  .kdoc-ceo.kdoc .grid tr.tot > *, .kdoc-ceo.kdoc .grid tr.strong > *, .kdoc-ceo.kdoc .grid tr.sum > *, .kdoc-ceo.kdoc .grid tr.subtotal > *, .kdoc-ceo.kdoc .grid tr.pay-total > *, .kdoc-ceo.kdoc .grid tfoot tr > * { background: #f3f3f3; font-weight: 700; }
   .kdoc-ceo.kdoc .grid td .sub { display: inline; margin-left: 6px; }
   .kdoc-ceo.kdoc .gt th.g { text-align: center; }
   .kdoc-ceo .grid.sj, .kdoc-ceo .grid.ft { table-layout: fixed; }
@@ -67,7 +67,7 @@
 .kdoc-ceo.kdoc .annex-h { display: block; border: 0; padding: 0; font-weight: 400; color: var(--muted); }
 .kdoc-ceo.kdoc .annex-title { margin: 0 0 8px; padding: 0; border: 0; font-size: 15px; }
 @media print {
-  @page ceo { margin: 14mm 14mm 16mm; @bottom-left { font: 9pt var(--font); color: #555; } @bottom-right { content: counter(page) " / " counter(pages); font: 9pt var(--font); color: #555; } }
+  @page ceo { margin: 14mm 14mm 16mm; @bottom-left { content: var(--doc-no, ""); font: 9pt var(--font); color: #555; } @bottom-right { content: counter(page) " / " counter(pages); font: 9pt var(--font); color: #555; } }
   .kdoc-ceo { page: ceo; }
   .kdoc-ceo .annex { break-inside: avoid; }
   .kdoc-ceo.kdoc .attach + .annex { margin-top: 0; }
@@ -88,7 +88,8 @@
   .kdoc-ceo.kdoc .grid tr.in > th.g { padding-left: 12px; font-weight: 400; }
   .kdoc-ceo.kdoc .grid tr.pay-total > th { border: 0; padding: 0; font-size: 14px; }
   .kdoc-ceo.kdoc table.grid.stack > tbody > tr.pay-total > td.n { grid-column: 2; grid-row: 1; font-size: 14.5px; font-weight: 700; }
-  .kdoc-ceo .grid tr.tot, .kdoc-ceo .grid tr.strong, .kdoc-ceo .grid tr.key-amt, .kdoc-ceo .grid tr.subtotal { background: #f3f3f3; }
+  .kdoc-ceo.kdoc table.grid.stack:not(.teamop) > tbody > tr:not(.pay-total) > td ~ td:not(.key) { grid-column: 1 / -1; }   /* 이름 아래 줄은 전체 너비: 금액이 중간에서 꺾이지 않게 */
+  .kdoc-ceo .grid tr.tot, .kdoc-ceo .grid tr.strong, .kdoc-ceo .grid tr.pay-total, .kdoc-ceo .grid tr.subtotal { background: #f3f3f3; }
   .kdoc-ceo.kdoc .grid.stack > tbody > tr.fl { display: block; }
   .kdoc-ceo .grid tr.fl .key { display: inline-block; margin-left: 10px; font-weight: 400; }
   .kdoc-ceo td.pic, .kdoc-ceo .flow-bars { display: block; overflow-x: auto; }

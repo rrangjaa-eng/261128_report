@@ -118,7 +118,8 @@
 .kdoc .grid tfoot th { text-align: left; }
 
 
-/* 대표 주간: 보고 요약·1.·2.·3. 항목 사이 여백 줄이기(사용자 2026-12-03, 인쇄 쪽수 줄이기) */
+/* 대표 주간: 보고 요약·1.·2.·3. 항목 사이 여백 줄이기(사용자 2026-12-03, 인쇄 쪽수 줄이기).
+   2026-12-25 전에 제출 확정한 문서(저장된 글)만 쓴다: 지우면 지난 보고서 모양이 바뀐다. */
 .kdoc-week .gist-sec.gist-box { margin: 14px 0 4px; }
 .kdoc-week .item > h2 { margin: 18px 0 8px; }
 .kdoc-week .sub-item { margin: 8px 0; }
@@ -144,6 +145,8 @@
   .gist-box .grid td.a { grid-column: 1 / -1; grid-row: 2; }
   .gist-box .grid td.a:empty { display: none; }
   .gist-box .grid td.a .why { display: block; margin: 2px 0 0; }
+  .gist-box .grid tr.key-amt { background: #ececec; }   /* 강조 줄 바탕은 칸마다가 아니라 줄 한 덩어리로 */
+  .gist-box .grid tr.key-amt > td { background: none; }
   .kdoc .gist-box table.grid.stack > tbody > tr > td:first-child { grid-column: 1; grid-row: 1; }
   .kdoc .gist-box table.grid.stack > tbody > tr > td.n:not(.key) { grid-column: 1; grid-row: auto; font-size: 14px; }
   .kdoc .gist-box table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1 / span 3; align-self: center; }

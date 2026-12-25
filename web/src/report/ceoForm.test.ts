@@ -6,7 +6,7 @@ import { PAST_NOTE, renderCeoMonth, renderCeoWeek, renderCeoYear } from "./docs"
 import { eok, signedEok } from "../calc/money";
 
 const st = () => ({ added: new Set<string>() });
-const text = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const text = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const heads = (h: string) => [...h.matchAll(/<h2>(\d+\. [^<]*)/g)].map((x) => x[1]!);
 /** 첫 칸이 name 인 줄의 나머지 칸 글자(그 이름의 줄이 여럿이면 첫 줄). */
 const row = (h: string, name: string): string[] => {
@@ -18,12 +18,28 @@ const won = (s: string) => { const neg = /^[−-]/.test(s) ? -1 : 1; const t = s
   return neg * ((+(t.match(/([\d,]+)억/)?.[1] ?? "0").replace(/,/g, "")) * 1e8 + (+(t.match(/([\d,]+)만/)?.[1] ?? "0").replace(/,/g, "")) * 1e4); };
 const all = (m: ReportModel) => [renderCeoWeek(m, st()), renderCeoMonth(m, st()), renderCeoYear(m, st())];
 
+describe("실제 자료로 본 뒤 고친 것(2026-12-25)", () => {
+  it("누계 이름을 두 번 쓰지 않는다", () => { for (const h of all(makeSample())) expect(text(h)).not.toContain("누계 누계"); });
+  it("연말 전망의 확정은 그해 전표 전부라 「1~11월」 누계와 같은 값이 아니다: 칸 이름은 「확정」", () => {
+    const h = renderCeoMonth(makeSample(), st());
+    expect(h).toMatch(/<th[^>]*>확정<\/th><th[^>]*>잔여 확보<\/th>/);
+    expect(text(h)).toMatch(/이익률 [\d.]+%\(확정 [\d.]+%\)/);
+  });
+  it("출금할 것이 없는 주는 승인 요청이라고 적지 않는다", () => {
+    const m = makeSample(); m.payouts = [];
+    const t = text(renderCeoWeek(m, st()));
+    expect(t).toContain("지급 예정 없음");
+    expect(t).not.toContain("승인 요청");
+  });
+});
+
 describe("결재 문서 틀", () => {
   it("결재란(담당·대표이사)에 결재일 줄, 인쇄 쪽 아래 문서번호", () => {
     for (const h of all(makeSample())) {
       expect(h).toMatch(/<th rowspan="3" class="approve-side">결<br>재<\/th><th>담당<\/th><th>대표이사<\/th>/);
       expect(h).toContain(`<tr class="sign-day"><td>/</td><td>/</td></tr>`);
-      expect(h).toMatch(/@page ceo \{ @bottom-left \{ content: "재무-261130-(주간|월간|연간)"/);
+      expect(h).toMatch(/<article [^>]*data-no="재무-261130-(주간|월간|연간)"/);
+      expect(h).not.toMatch(/<style|style="/);   // 사이트 보안 규칙(CSP)이 글 속 스타일을 막는다
     }
   });
   it("항목 번호는 「1. 총괄 현황」부터 빠짐없이 이어진다. 없는 자료의 항목은 건너뛴다", () => {

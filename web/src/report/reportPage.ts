@@ -439,6 +439,10 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     return cur ? periodOptions(screen, cur, arch, prevYear ? { prevYear } : {}) : [];
   }
 
+  // 종이 아래 문서번호: @page 는 글 속 값을 못 읽고, 글 속 <style> 은 보안 규칙(CSP)이 막으므로 인쇄 직전에 변수로 넘긴다.
+  window.addEventListener("beforeprint", () => {
+    document.documentElement.style.setProperty("--doc-no", JSON.stringify(el.querySelector<HTMLElement>(".kdoc-ceo")?.dataset.no ?? ""));
+  });
   // 제출 확정할 수 있는 지금 보고(submittable)와 인쇄 창을 닫은 보고(printedKeys). 인쇄 단추든 브라우저 메뉴든 afterprint 로 안다.
   let submittable: { screen: Screen; key: string } | null = null;
   const printedKeys = new Set<string>();

@@ -178,3 +178,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .grid.teamop tr:not(.mut):not(.sum) td:first-child { white-space: nowrap; }
 .kdoc .grid.teamop th.n { width: auto; }
 @media print { .kdoc .grid.teamop th, .kdoc .grid.teamop td { font-size: 9pt; padding: 3px 3px; letter-spacing: -0.02em; } }
+/* 아래 key-amt 는 2026-12-25 전에 제출 확정한 대표 주간 보고(저장된 문서)만 쓴다. 지금 양식은 21-ceo-report.css. */
+/* 주간 보고 이번 출금 예정 금액: 보고 요약 줄과 1항 합계 줄의 금액을 크게, 줄 바탕 음영(흑백 인쇄에도 보이게). 사용자 2026-12-02 */
+.grid tr.key-amt td, .grid tr.key-amt th { background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.grid tr.key-amt td.n { font-size: 17px; font-weight: 800; white-space: nowrap; }
