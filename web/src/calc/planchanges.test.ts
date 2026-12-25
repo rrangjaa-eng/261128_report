@@ -84,3 +84,23 @@ describe("방향 모르는 계획 줄(중복 계산 묶음 7)", () => {
     expect(classifyGone(p, [], new Set()).kind).toBe("모름");
   });
 });
+
+describe("없어진 줄 ↔ 지급 전표: 적요에 적힌 원전표가 먼저(지급까지 걸린 날과 같은 짝, 2026-12-25)", () => {
+  const paid = (date: string, voucher: string, from: string) => [jl({ date, voucher, account: "25300", debit: 300, tradeCode: "103", remark: `0000000103${from}01-[지급]` }), jl({ date, voucher, account: "10300", credit: 300 })];
+  const made = (date: string) => jl({ date, voucher: "1", account: "25300", credit: 300, tradeCode: "103" });
+  const j = [made("20261001"), made("20261010"), ...paid("20261105", "7", "20261010"), ...paid("20261120", "8", "20261001")];
+  const gone = (origin: string) => ({ tradeCode: "103", dir: "out" as const, amount: 300, origin });
+  it("같은 거래처·같은 금액이 둘이어도 적요의 원전표 날짜대로 잇는다", () => {
+    const used = new Set<string>();
+    expect(classifyGone(gone("20261001"), j, used).note).toMatch(/^11\/20/);
+    expect(classifyGone(gone("20261010"), j, used).note).toMatch(/^11\/05/);
+  });
+  it("다른 원전표를 낸 지급은 이 줄의 지급이 아니다", () => {
+    expect(classifyGone(gone("20261001"), j.slice(0, 4), new Set()).kind).toBe("아직 안 나감");
+  });
+  it("한 전표로 같은 금액 두 건을 냈으면 두 줄 모두 나간 것", () => {
+    const one = [made("20261001"), made("20261010"), jl({ date: "20261105", voucher: "7", seq: "1", account: "25300", debit: 300, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "2", account: "25300", debit: 300, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "3", account: "10300", credit: 600 })];
+    const used = new Set<string>();
+    expect([classifyGone(gone("20261001"), one, used).kind, classifyGone(gone("20261010"), one, used).kind, classifyGone(gone("20261010"), one, used).kind]).toEqual(["입출금됨", "입출금됨", "아직 안 나감"]);
+  });
+});
