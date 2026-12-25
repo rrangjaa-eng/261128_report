@@ -48,8 +48,10 @@ it("대표 월간의 최저 잔액(총괄·막대)과 경영관리 근거는 날
   const mm = { ...m, sixMonths, cashDays }, html = renderCeoMonth(mm, st);
   expect(html.replace(/<[^>]+>/g, " ")).toMatch(/3개월 최저 잔액\s+5,000만\s+—\s+1\/14,/);
   expect(html).toContain(">최저 1/14<");
-  const mg = renderMgmtMonth(withHistory(mm, hist), { ceo: [], edits: [], missing: [] } as never).html;
-  expect(mg).toContain("잔액이 가장 적은 날: 2027. 1. 14. 50,000,000원(대표 보고의 「3개월 최저 잔액」)");
+  // 경영관리 근거는 건별 줄로 다시 낸다: 같으면 그대로, 대표 보고 값이 다르면 다르다고 적는다.
+  const mg = (x: typeof m) => renderMgmtMonth(withHistory(x, hist), { ceo: [], edits: [], missing: [] } as never).html;
+  expect(mg(m)).toContain("잔액이 가장 적은 날: 2026. 12. 4. 500원(대표 보고의 「3개월 최저 잔액」).</p>");
+  expect(mg(mm)).toContain("대표 보고는 2027. 1. 14. 50,000,000원로 다름.");
 });
 
 function both(edits: Edits) {

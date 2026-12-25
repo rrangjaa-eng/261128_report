@@ -1,5 +1,5 @@
 // 경영관리 보고(사용자 요청 2026-11-30): 대표 보고 숫자마다 원 단위 근거를 붙인 결재 문서.
-// 대표 보고와 같은 모델(본인 확인표 체크 + 대표 보고에서 고친 값)을 쓰고, 항목 번호도 대표 보고와 같다(대표 보고 1항의 근거 = 경영관리 보고 1항).
+// 대표 보고와 같은 모델(본인 확인표 체크 + 대표 보고에서 고친 값)을 쓴다. 대표 보고 항목은 번호가 아니라 이름으로 가리킨다(대표 보고의 항목 수는 자료에 따라 달라짐).
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import { lowestMonth } from "../calc/lowestMonth";
@@ -120,11 +120,12 @@ function runCash(opening: Won, rows: CashRow[], spans: { from: string; to: strin
   for (const r of rows) delta.set(r.date, (delta.get(r.date) ?? 0) + (r.kind === "들어옴" ? r.amount : -r.amount));
   const from = spans[0]?.from ?? "", to = spans.at(-1)?.to ?? "";
   const bal = new Map<string, Won>();
-  let b = opening, low = { date: from, balance: opening };
+  if (from && !delta.has(from)) delta.set(from, 0);   // 가장 적은 날은 그날 끝 잔액끼리 견준다(대표 보고와 같은 뜻): 첫날도 하루로
+  let b = opening, low: { date: string; balance: Won } | null = null;
   for (const d of [...delta.keys()].sort()) {
     if (d < from || d > to) continue;
     b += delta.get(d)!; bal.set(d, b);
-    if (b < low.balance) low = { date: d, balance: b };
+    if (!low || b < low.balance) low = { date: d, balance: b };
   }
   return { spans: listCash(opening, rows, spans, (d) => bal.get(d)!), low };
 }
@@ -413,8 +414,8 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   const rows: CashRow[] = fl.map((l) => ({ date: l.date, kind: l.kind, label: l.label, src: src(l), amount: l.amount }));
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정에 넣는다(사용자 2026-12-04, 대표 보고와 같게).
   for (const e of m.expectedAll ?? []) if (!isRough(e)) rows.push({ date: e.date, kind: e.kind, label: e.label, src: e.cat ?? "예상", amount: e.amount });
-  // 6개월 전체를 처음부터 돌려야 뒤 달 잔액이 맞는다. 보일 달만 고른다.
-  const all = m.sixMonths.map((f) => ({ from: `${f.month}-01`, to: monthLast(f.month) }));
+  // 처음부터 보일 마지막 달까지 돌려야 뒤 달 잔액이 맞는다. 보일 달만 고른다.
+  const all = m.sixMonths.filter((f) => f.month <= ms.at(-1)!.month).map((f) => ({ from: `${f.month}-01`, to: monthLast(f.month) }));
   const first = isoAddDays(m.asOf, 1);
   if (all[0]) all[0].from = first;
   const r = runCash(m.fourWeeks.opening, rows, all);
@@ -428,8 +429,8 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   // 대표 월간은 날짜별 최저일(사용자 카드 2026-12-25), 대표 연간은 월말 잔액이 가장 적은 달. 둘 다 확정 잔액(사용자 2026-12-04)
   const low = () => {
     if (!lowRef || !lowM) return "";
-    const lowD = lowRef === "day" ? lowestDay(m) : null;
-    const day = lowD ? remark(`3개월 가운데 잔액이 가장 적은 날: ${dot(lowD.date)} ${wonT(lowD.balance)}(대표 보고의 「3개월 최저 잔액」).`) : "";
+    const ceo = lowRef === "day" ? lowestDay(m) : null, lowD = ceo && r.low;   // 금액은 건별 줄로 다시 낸 값, 대표 보고 값과 대조
+    const day = lowD ? remark(`3개월 가운데 잔액이 가장 적은 날: ${dot(lowD.date)} ${wonT(lowD.balance)}(대표 보고의 「3개월 최저 잔액」).${lowD.date === ceo.date && Math.abs(lowD.balance - ceo.balance) < 0.5 ? "" : `<br><span class="warn">대표 보고는 ${dot(ceo.date)} ${wonT(ceo.balance)}로 다름.</span>`}`) : "";
     // 보일 달보다 앞 달(예: 내년 달만 볼 때 올해 12월)에 쌓인 예상도 이어 받는다(대표 보고와 같게).
     const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })), expectedCarry(m.sixMonths, ms[0]?.month));
     const hasExp = ex.some((f) => f.endExp !== f.end);
@@ -658,7 +659,7 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
       itm(2, "자금", () => yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, "y-rest", null) : "") + monthsBasis(m, m.nextYear, "내년(자금계획 건별)", 2, "y-next", "month") +
         budgetBasis(m, 3, "y-budget", expectedIn(m, span), span.length ? `${month(span[0]!.month, y)}~${month(span.at(-1)!.month, y)}` : "앞으로")) +
       itm(3, "프로젝트 이익", () => projectsAll(m, shownProjects(m.projects), 0, "y-proj", `프로젝트 전체 ${cnt(shownProjects(m.projects).length)}개`) + profitGapBasis(m, 1, "y-gap")) +
-      itm(4, "외상매출금(대표 보고 2항 다.)", () => receivables(m, "y")) });
+      itm(4, "외상매출금(대표 보고 「외상매출금 및 차입금 현황」)", () => receivables(m, "y")) });
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {

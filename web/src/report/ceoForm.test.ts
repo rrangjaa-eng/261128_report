@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
 import type { ReportModel } from "./model";
+import { withHistory, weekSnap } from "./reportPage";
 import { PAST_NOTE, renderCeoMonth, renderCeoWeek, renderCeoYear } from "./docs";
 import { eok, signedEok } from "../calc/money";
 
@@ -132,5 +133,39 @@ describe("자료가 없을 때", () => {
     const h = renderCeoMonth(m, st());
     expect(row(h, "차월 이월")).toHaveLength(1);
     expect(text(h)).toContain("3개월 최저 잔액 — — 자금계획 없음");
+  });
+});
+
+describe("자료가 비었을 때 틀린 말을 적지 않는다(코드 검토 2026-12-25)", () => {
+  const debt = (m: ReportModel, amount: number) => { m.loans = []; m.statement = { asOf: m.asOf, rows: amount ? [{ code: "293", name: "장기차입금", section: "비유동부채", amount }] : [], prevEnd: null } as unknown as ReportModel["statement"]; return m; };
+  it("차입처별 내역이 없어도 장부에 차입금이 있으면 없음이라 하지 않는다(작년 연간 보고)", () => {
+    const h = renderCeoYear(debt(makeSample(), 3e8), st());
+    expect(row(h, "채권·채무").join("|")).toBeTruthy();
+    expect(text(h)).toMatch(/차입금 3억 — 장부 기준/);
+    expect(text(h)).toContain("장부 잔액 3억(차입처별 내역 없음)");
+    expect(text(renderCeoYear(debt(makeSample(), 0), st()))).toMatch(/차입금 — — 없음/);
+  });
+  it("날짜별 잔액이 없거나 달 중간에 끊겨도 월간 보고가 나온다", () => {
+    const m = makeSample(); m.cashDays = [];
+    expect(renderCeoMonth(m, st())).not.toContain("잔액 흐름");
+    const c = makeSample(); c.cashDays = c.cashDays.slice(0, -40);
+    expect(renderCeoMonth(c, st())).toContain("잔액 흐름");
+  });
+  it("잔액을 모르던 지난 보고와는 잔액을 견주지 않는다", () => {
+    const old = makeSample(); old.fourWeeks.noBalance = true; old.fourWeeks.opening = 0;
+    const snap = weekSnap(old, st());
+    expect(snap).toMatchObject({ opening: null, low: null, end4w: null });
+    expect(snap.fc).toBeUndefined();   // 0원에서 시작한 예상은 정확도 채점에도 쓰지 않는다
+    const h = renderCeoWeek(withHistory(makeSample(), { weeks: { "2026-11-27": { ...snap, payDate: "2026-11-27" } }, months: {} }), st());
+    expect(text(h)).toMatch(/현재 잔액 [^+−]*? — /);
+    expect(text(h)).toMatch(/4주 최저 잔액 [^+−]*? — /);
+  });
+  it("연간: 통장 잔액을 모르면 달별 표와 붙임 그림에도 잔액을 찍지 않는다", () => {
+    const m = makeSample(); m.fourWeeks.noBalance = true;
+    const h = renderCeoYear(m, st());
+    expect(h).not.toContain('aria-label="2026년 월말 잔액"');
+    const cells = [...h.matchAll(/data-l="월말 잔액">([\s\S]*?)<\/td>/g)].map((x) => x[1]!);
+    expect(cells.length).toBeGreaterThan(0);
+    expect(new Set(cells)).toEqual(new Set(["—"]));
   });
 });

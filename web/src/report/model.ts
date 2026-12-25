@@ -248,7 +248,7 @@ export interface ReportModel {
   overdue: Receivable[];
   monthSales: MonthSales;
   /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */
-  lastWeek: { payTotal: Won; opening: Won; low: Won; end4w: Won; overdue: Won; sales: Won; /** 지난 보고의 금요일·기준일·4주 확정 입출금(2026-12-25 부터 남김, 옛 기록엔 없음) */ payDate?: string; asOf?: string; in4w?: Won; out4w?: Won } | null;
+  lastWeek: { payTotal: Won; /** 잔액 셋: 그때 통장 잔액을 몰랐으면 null(견주지 않음) */ opening: Won | null; low: Won | null; end4w: Won | null; overdue: Won; sales: Won; /** 지난 보고의 금요일·기준일·4주 확정 입출금(2026-12-25 부터 남김, 옛 기록엔 없음) */ payDate?: string; asOf?: string; in4w?: Won; out4w?: Won } | null;
   // 대표 월간
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
@@ -322,7 +322,7 @@ export interface ReportModel {
   cardUses?: import("../calc/recurring").CardUse[] | null;
   /** 본인 확인표 각 부분 맨 아래에 접어 두는 참고 표(그려 둔 HTML). 대표 보고·자금 전망 숫자에는 쓰지 않는다. */
   extra?: { scorecard?: string; backlog?: string; breakeven?: string; stages?: string; entryLag?: string };
-  /** 올해 전망(결산 모델 outlook 그대로, 대표 월간·연간 본문 1번) + 팀 연말 예상 수익률. 지난 보고·결산 모델이 없으면 null. */
+  /** 올해 전망(결산 모델 outlook 그대로, 대표 월간·연간 「연말 전망」 항목) + 팀 연말 예상 수익률. 지난 보고·결산 모델이 없으면 null. */
   outlook?: (import("../calc/outlook").ReportOutlook & { teams: { id: string; revenue: Won; gp: Won; rate: number | null }[] }) | null;
   /** 손익분기(calc/breakeven.ts, 본인 참고 표와 같은 값). 지난 보고면 null. */
   breakeven?: import("../calc/breakeven").Breakeven | null;

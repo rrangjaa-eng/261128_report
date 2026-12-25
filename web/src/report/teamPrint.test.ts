@@ -32,11 +32,11 @@ describe("팀장 보고 순서와 영업이익률", () => {
     const h = txt(renderTeam(x, x.teams[0]!.id));
     expect(h).toContain("2026. 11. 1. ~ 2026. 11. 30.");
     expect(h).toContain("구분 11월* 올해 누계*");
-    expect(h).toContain("* 결산 전 잠정치");
+    expect(h).toContain("* 잠정 숫자");
     x.profit.month.provisional = false; x.profit.ytd.provisional = false;
     const done = txt(renderTeam(x, x.teams[0]!.id));
     expect(done).toContain("구분 11월 올해 누계 ");
-    expect(done).not.toContain("* 결산 전 잠정치");
+    expect(done).not.toContain("* 잠정 숫자");
     x.asOf = "2026-11-20";
     expect(txt(renderTeam(x, x.teams[0]!.id))).toContain("2026. 11. 1. ~ 2026. 11. 20.");
   });

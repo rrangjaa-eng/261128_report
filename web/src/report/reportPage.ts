@@ -126,9 +126,11 @@ export const weekBefore = (payDate: string) => toIso(prevPayFriday(payDate.repla
 /** 지금 보고의 숫자(다음 보고에서 비교할 것). */
 export function weekSnap(m: ReportModel, st: ViewState): WeekSnap {
   const pj = projection(m, st);
+  // 통장 잔액을 모르면 잔액·예상을 남기지 않는다: 0원에서 센 값이 다음 보고의 「전주 대비」와 예상 채점에 섞이지 않게.
+  const known = !m.fourWeeks.noBalance;
   const fc: Record<string, number> = {};
   for (const d of pj.days) fc[d.date] = d.balExp;   // 그날 끝 예상 잔액(예상 입출금 포함)
-  return { payDate: m.fourWeeks.payDate, asOf: m.asOf, fc, plan: m.fourWeeks.plan, payTotal: pj.payTotal, opening: m.fourWeeks.opening, low: pj.low.balance, end4w: pj.weeks.at(-1)?.end ?? m.fourWeeks.opening, overdue: sum(m.overdue), sales: m.monthSales.sales,
+  return { payDate: m.fourWeeks.payDate, asOf: m.asOf, ...(known ? { fc } : {}), plan: m.fourWeeks.plan, payTotal: pj.payTotal, opening: known ? m.fourWeeks.opening : null, low: known ? pj.low.balance : null, end4w: known ? pj.weeks.at(-1)?.end ?? m.fourWeeks.opening : null, overdue: sum(m.overdue), sales: m.monthSales.sales,
     in4w: pj.weeks.reduce((s, w) => s + w.in, 0), out4w: pj.weeks.reduce((s, w) => s + w.out, 0) };
 }
 export function monthSnap(m: ReportModel): MonthSnap {
@@ -163,7 +165,7 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
 /** 채점에 쓸 예상 기록: 수집 때마다 남긴 예상 기록, 그 장부일 것이 없으면 그날 인쇄한 주간 보고의 예상(같은 꼴로). 지난 주를 다시 센 인쇄 기록은 뺌. */
 function scoreLog(log: FcLog, h: History): FcLog {
   const out: FcLog = {};
-  for (const w of Object.values(h.weeks)) if (w.asOf && w.fc && !w.rebuilt) out[w.asOf] = { asOf: w.asOf, at: "", opening: w.opening, fc: w.fc, ...(w.plan ? { plan: w.plan } : {}) };
+  for (const w of Object.values(h.weeks)) if (w.asOf && w.fc && w.opening != null && !w.rebuilt) out[w.asOf] = { asOf: w.asOf, at: "", opening: w.opening, fc: w.fc, ...(w.plan ? { plan: w.plan } : {}) };
   return { ...out, ...log };
 }
 /** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
@@ -607,7 +609,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (!loaded) { const e = await g.get(EDITS_KEY, "보고서 고친 값"); if (!g.ok(EDITS_KEY)) return; edits = readEdits(e); }
     if (!g.ok(FCLOG)) return;   // 예상 기록을 못 읽었으면 남기지 않는다(빈 기록으로 덮지 않게)
     const w = weekSnap(applyEdits(data.model, edits), st);
-    const snap = { asOf: data.model.asOf, at: new Date().toISOString(), opening: w.opening, fc: w.fc ?? {}, plan: w.plan ?? [] };
+    if (!w.fc || w.opening == null) return;   // 통장 잔액을 모르는 자료
+    const snap = { asOf: data.model.asOf, at: new Date().toISOString(), opening: w.opening, fc: w.fc, plan: w.plan ?? [] };
     if (sameSnap(fclog[snap.asOf], snap)) return;
     fclog = addSnap(fclog, snap);
     await g.set(FCLOG, fclog, "예상 기록을 저장하지 못했습니다");
