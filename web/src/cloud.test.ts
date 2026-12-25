@@ -57,6 +57,19 @@ describe("읽기 전용 보기(확장이 없는 기기)", () => {
     expect(await b.get("minCash")).toBe(9);
     expect(await disk.get("minCash")).toBe(2);       // 저장소는 안 바뀜
   });
+  // 저장 점검(2026-12-25): 휴대폰(보기)에서 서버에 못 보낸 일지는 백업 값이 아니라 이 기기 것이다. 메모리에만 두면 창을 닫을 때 사라진다.
+  it("보기에서도 못 보낸 일지는 이 기기에 남고, 백업하는 값은 이 기기에 쓰지 않는다", async () => {
+    const disk = memoryBackend(), b = viewBackend(disk);
+    b.viewOnly(viewValues(backup, { edits: "reportEdits", fixes: "checkFixes" }));
+    await b.atomic!(["worklogUnsent", "worklogUnsentUnreadable"], () => new Map([["worklogUnsent", { rev: "1" }]]));
+    await b.set("worklogUnsentUnreadable", [1]);
+    await b.set("watchNotes", { leave: [] });
+    expect(await disk.get("worklogUnsent")).toEqual({ rev: "1" });
+    expect(await disk.get("worklogUnsentUnreadable")).toEqual([1]);
+    expect(await disk.get("watchNotes")).toBeUndefined();
+    b.viewOnly(viewValues(backup, { edits: "reportEdits", fixes: "checkFixes" }));   // 다시 열어도
+    expect(await b.get("worklogUnsent")).toEqual({ rev: "1" });
+  });
 });
 
 describe("다시 열 때 같은 자료는 다시 올리지 않음(2026-12-04 느림 고침)", () => {

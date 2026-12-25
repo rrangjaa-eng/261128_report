@@ -9,6 +9,7 @@ import { changeStored, type Backend, type Atomic } from "../localstore";
 import { failed } from "../failNote";
 import { FIXES_KEY, FIX_KINDS } from "../calc/fixes";
 import { EDITS_KEY } from "../report/edits";
+import { TRANSFER_KEY } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
 import { payoutMembers } from "../../../server/value-sync.mjs";
 import { isObj } from "../../../server/worklog.mjs";
@@ -82,29 +83,34 @@ export function restoredStamps(stamps: SavedAt, now: (key: string) => unknown, b
   return out;
 }
 
-/** 저장소 감싸기: 직접 정한 값이 바뀌면 바뀐 칸마다 지금 시각을 savedAt 에 적는다. 읽기는 그대로. */
-export function trackedBackend(inner: Backend, now: () => Date = () => new Date()): Backend {
-  const atomic: Atomic = (keys, change) => {
-    if (!keys.some(isTracked)) return changeStored(inner, keys, change);
+/** 저장소 감싸기: 직접 정한 값이 바뀌면 바뀐 칸마다 지금 시각을 savedAt 에 적는다. 읽기는 그대로.
+ *  onSaved: 백업하는 값(직접 정한 값·이체 파일 기록)이 실제로 바뀌어 저장이 끝나면 부른다. 클라우드에 다시 올리는 일은 여기 한 곳에서만 시작한다
+ *  (화면마다 따로 부르면 새 입력 칸에서 빠진다). */
+export function trackedBackend(inner: Backend, now: () => Date = () => new Date(), onSaved: () => void = () => {}): Backend {
+  const atomic: Atomic = async (keys, change) => {
+    if (!keys.some(k => isTracked(k) || k === TRANSFER_KEY)) return changeStored(inner, keys, change);
+    let touched = false;
     // 설정과 그 설정의 수정 시각은 다른 탭에서도 한 번에 바뀌어야 한다.
-    return changeStored(inner, [...new Set([...keys, SAVED_AT_KEY])], old => {
+    await changeStored(inner, [...new Set([...keys, SAVED_AT_KEY])], old => {
       const next = change(old);
       const stamps = readSavedAt(old.get(SAVED_AT_KEY));
       const t = now(), at = t.toISOString(), cut = new Date(t.getTime() - KEEP_DELETED_DAYS * DAY).toISOString();
-      let touched = false;
+      let stamped = false;
       for (const [k, v] of next) {
+        if (k === TRANSFER_KEY && !same(old.get(k), v)) touched = true;
         if (!isTracked(k)) continue;
         for (const [path, del] of changedPaths(k, old.get(k), v)) {
           stamps[path] = del ? { at, del: true } : { at };
-          touched = true;
+          stamped = touched = true;
         }
       }
-      if (touched) {
+      if (stamped) {
         for (const [path, st] of Object.entries(stamps)) if (st.del && st.at < cut) delete stamps[path];
         next.set(SAVED_AT_KEY, stamps);
       }
       return next;
     });
+    if (touched) onSaved();
   };
   return {
     get: k => inner.get(k), atomic,

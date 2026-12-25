@@ -86,6 +86,20 @@ export function mergePayouts(local, cloud, lt, ct, times) {
   return result;
 }
 
+// 법인세 연말 추정 기록은 한 달에 한 줄이고 지우지 않는다. 목록 통째로 한쪽을 고르면 다른 기기의 달이 사라지므로 달마다 합친다.
+// 같은 달은 나중 날 것. keepLocal(지난 시점 되살리기)이면 지금 있는 달은 그대로 두고 없는 달만 채운다.
+export const EST_LOG = "closing-estlog";
+export function mergeEstLog(local, cloud, keepLocal = false) {
+  const months = new Map();
+  for (const [list, mine] of [[local, true], [cloud, false]]) for (const e of Array.isArray(list) ? list : []) {
+    if (!isObj(e)) continue;
+    const id = e.year + "/" + e.month, old = months.get(id);
+    const rank = x => String(x.day ?? "") + JSON.stringify(x);
+    if (!old || (!(keepLocal && !mine) && rank(e) > rank(old))) months.set(id, e);
+  }
+  return [...months.values()].sort((a, b) => a.year - b.year || String(a.month).localeCompare(String(b.month)));
+}
+
 // 서버는 전송된 본문을 바탕으로 최신본에만 있거나 더 최근인 변경을 보존한다.
 // 시각 없는 옛 설정은 기존 업로드 의미를 유지한다.
 export function mergeStamped(sent, latest) {
@@ -120,6 +134,9 @@ export function mergeStamped(sent, latest) {
   if (settings.payoutChecks || latest?.settings?.payoutChecks || Object.keys(incoming).some(p=>p.startsWith("p:") || p.startsWith("s:payoutChecks/"))) {
     const checks = mergePayouts(settings.payoutChecks,latest?.settings?.payoutChecks,sent.savedAt ?? {},incoming,times);
     if (Object.keys(checks).length) settings.payoutChecks=checks; else delete settings.payoutChecks;
+  }
+  if (Array.isArray(settings[EST_LOG]) || Array.isArray(latest?.settings?.[EST_LOG])) {
+    settings[EST_LOG] = mergeEstLog(sent.settings?.[EST_LOG], latest?.settings?.[EST_LOG]);
   }
   const out = {...sent};
   for (const [k,v] of Object.entries({settings,checkFixes,reportEdits,savedAt:times})) {

@@ -43,7 +43,7 @@ export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
 export interface WatchNoteForm { kind: NoteKind; options?: { value: string; label: string }[] }
 export interface WatchDetail extends WatchTable { pickWhy?: { hint: string; title: string }; notes?: WatchNoteForm[]; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
 
-/** 장부에 없어 직접 넣는 칸(사용자 카드 2026-12-17: 장부 + 직접 넣는 칸). 저장은 이 브라우저 설정의 WATCH_NOTES 한 값. */
+/** 장부에 없어 직접 넣는 칸(사용자 카드 2026-12-17: 장부 + 직접 넣는 칸). 저장은 이 브라우저에 두고 버킷에도 백업(backup/settings.ts), WATCH_NOTES 한 값. */
 export const WATCH_NOTES = "watchNotes";
 /** 칸 꼴: text 글, month 달(YYYYMM), date 날(YYYYMMDD), number 0 이상 숫자, select 보기에서 고름(글). */
 export type NoteType = "text" | "month" | "date" | "number" | "select";

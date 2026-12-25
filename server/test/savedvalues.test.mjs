@@ -41,7 +41,7 @@ describe("직접 정한 값 꺼내기", () => {
   it("시점 목록: 값이 바뀐 곳만, 최근 것부터", async () => {
     const r = await fake(objs).points();
     expect(r.points.map((p) => p.name)).toEqual(["history/2026-12-02T00-44-06.json.gz", "history/2026-12-01T20-15-40.json.gz"]);
-    expect(r.points[1].counts).toEqual({ fixes: { trades: 1 }, settings: ["closing-answers"], edits: 0 });
+    expect(r.points[1].counts).toEqual({ fixes: { trades: 1 }, settings: ["closing-answers"], edits: 0, transfers: 0 });
     const g = await fake(objs).get("history/2026-12-01T20-20-11.json.gz");
     expect(g.checkFixes.trades.가.code).toBe("1");
   });
@@ -82,4 +82,14 @@ it("일별 기록을 다시 못 읽으면 앞서 담은 옛 시점을 선택할 
   expect((await service.points()).points).toHaveLength(0);
   bad = false;
   expect((await service.points()).points[0].madeAt).toBe(objs[name].madeAt);
+});
+
+it("이체 파일 기록만 바뀐 시점도 목록에 나오고 건수가 보인다", async () => {
+  const log = [{ madeAt: "2026-12-02T00:00:00.000Z", payDate: "20261204", file: "f", items: [] }];
+  const objs = {
+    "history/2026-12-01T20-15-40.json.gz": bk({ trades: {} }),
+    "history/2026-12-02T09-00-00.json.gz": { ...bk({ trades: {} }), madeAt: "2026-12-02T00:00:00.000Z", transferLog: log },
+  };
+  const { points } = await fake(objs).points();
+  expect(points.map(p => [p.name, p.counts.transfers])).toEqual([["history/2026-12-02T09-00-00.json.gz", 1], ["history/2026-12-01T20-15-40.json.gz", 0]]);
 });

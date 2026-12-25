@@ -290,7 +290,7 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
 }
 
 /** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. accounts: 거래처 계좌 저장소(기본 /api/accounts). */
-export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore; onSplits?: () => void }) {
+export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore }) {
   const store = d.accounts ?? makeAccountStore();
   let all: Captures = {};
   const s: TransferState = { payDate: payDayFrom(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), accounts: null, accError: "",
@@ -307,8 +307,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   const splitsReady = readSplits();
   const keepSplits = async () => {
     try { saved = await saveSplits(d.backend, s.payDate, s.splits, d.today()); splitsOk = true; }
-    catch { return; }   // 못 읽어 저장하지 않음(알림은 saveSplits 가 띄움)
-    d.onSplits?.();
+    catch { /* 못 읽어 저장하지 않음(알림은 saveSplits 가 띄움) */ }
   };
   const formInputs = () => Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".pay-form input, .pay-form select"));
   /** 나누기 칸에 지금 적힌 줄(계좌 id · 적은 그대로의 금액). */
@@ -368,10 +367,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     if (!p) { p = Object.assign(document.createElement("p"), { className: "tool-warn" }); p.setAttribute("role", "alert"); Array.from(f.querySelectorAll(".tool-row")).pop()!.before(p); }
     p.textContent = msg;
   };
-  /** 고친 판을 서버에 보낸다. 실패하면 고치기 전 그대로 두고 입력 칸에 알린다. */
-  const commit = async (next: AccountsFile, msg: string, keepOpen = false) => {
+  /** 고치는 일(change)을 저장소에 넘긴다(저장소가 최신 판에 적용). 실패하면 고치기 전 그대로 두고 입력 칸에 알린다. */
+  const commit = async (change: (cur: AccountsFile) => AccountsFile, msg: string, keepOpen = false) => {
     try {
-      const r = await store.save(next);
+      const r = await store.save(change);
       s.accounts = r.file;
       if (!keepOpen) s.open = null;
       s.formError = ""; s.confirmDel = "";
@@ -416,7 +415,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
         const book = readAccountBook(decodeText(await f.arrayBuffer()));
         const r = importBook(s.accounts, book, nowIso());
         if (!r.added) { s.done = `가져올 새 거래처가 없습니다(이미 저장된 ${cnt(r.skipped)}곳 건너뜀${book.noCode ? `, 거래처코드 없는 ${cnt(book.noCode)}줄 안 씀` : ""}).`; draw(); return; }
-        await commit(r.file, `예전 계좌 파일에서 ${cnt(r.added)}곳을 가져왔습니다${r.skipped ? `(이미 있는 ${cnt(r.skipped)}곳 건너뜀)` : ""}${book.noCode ? `. 거래처코드 없는 ${cnt(book.noCode)}줄은 안 씀` : ""}.`);
+        await commit((cur) => importBook(cur, book, nowIso()).file, `예전 계좌 파일에서 ${cnt(r.added)}곳을 가져왔습니다${r.skipped ? `(이미 있는 ${cnt(r.skipped)}곳 건너뜀)` : ""}${book.noCode ? `. 거래처코드 없는 ${cnt(book.noCode)}줄은 안 씀` : ""}.`);
       } catch (err) { s.done = err instanceof AccountFileError ? err.message : `계좌 파일을 읽지 못했습니다(${(err as Error).message ?? err}).`; draw(); }
       return;
     } else return;
@@ -448,13 +447,13 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     if (o.kind === "add") {
       const why = checkInput(v("bank"), v("number"), v("holder"), true);
       if (why) { formError(why); return; }
-      const { file } = addAccount(s.accounts, { code: o.code, name: o.name, bank: bankName(v("bank")), number: v("number"), holder: v("holder"), main: f.get("main") === "on" }, nowIso());
+      const input = { code: o.code, name: o.name, bank: bankName(v("bank")), number: v("number"), holder: v("holder"), main: f.get("main") === "on" };
       const back = o.back === "split" ? o.key : "";
-      if (await commit(file, `${o.name || o.code} 계좌를 저장했습니다.`) && back) { s.open = { kind: "split", key: back }; draw(); }
+      if (await commit((cur) => addAccount(cur, input, nowIso()).file, `${o.name || o.code} 계좌를 저장했습니다.`) && back) { s.open = { kind: "split", key: back }; draw(); }
     } else if (o.kind === "edit") {
       const why = checkInput(v("bank"), v("number"), v("holder"), false);
       if (why) { formError(why); return; }
-      await commit(editAccount(s.accounts, o.id, { bank: bankName(v("bank")), number: v("number"), holder: v("holder") }, nowIso()), "계좌를 수정했습니다.");
+      await commit((cur) => editAccount(cur, o.id, { bank: bankName(v("bank")), number: v("number"), holder: v("holder") }, nowIso()), "계좌를 수정했습니다.");
     } else {
       const need = Number(form.dataset.need);
       const parts = splitRowsOf(form).map((r) => ({ id: r.id, amount: parseWon(r.amount) }));
@@ -467,7 +466,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
         // 한 계좌에 전액이면 나누기가 아니라 그 계좌를 기본으로 쓰는 것.
         s.splits.delete(o.key);
         await keepSplits();
-        await commit(setMain(s.accounts, use[0]!.id, nowIso()), "그 계좌를 기본으로 정했습니다.");
+        await commit((cur) => setMain(cur, use[0]!.id, nowIso()), "그 계좌를 기본으로 정했습니다.");
         return;
       }
       s.splits.set(o.key, use);
@@ -510,10 +509,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     else if (act === "split") s.open = { kind: "split", key: b.dataset.key! };
     else if (act === "skip-sent") { const sk = (s.skip ??= new Set()); (b.dataset.keys ?? "").split("\u001f").filter(Boolean).forEach((k) => sk.add(k)); }
     else if (act === "unsplit") { s.splits.delete(b.dataset.key!); s.open = null; await keepSplits(); }
-    else if (act === "main" && s.accounts) { await commit(setMain(s.accounts, b.dataset.id!, nowIso()), "기본 계좌를 바꿨습니다.", true); return; }
+    else if (act === "main" && s.accounts) { await commit((cur) => setMain(cur, b.dataset.id!, nowIso()), "기본 계좌를 바꿨습니다.", true); return; }
     else if (act === "del" && s.accounts) {
       if (s.confirmDel !== b.dataset.id) { s.confirmDel = b.dataset.id!; draw(); return; }
-      await commit(removeAccount(s.accounts, b.dataset.id!, nowIso()), "계좌를 지웠습니다.");
+      await commit((cur) => removeAccount(cur, b.dataset.id!, nowIso()), "계좌를 지웠습니다.");
       return;
     } else return;
     draw();

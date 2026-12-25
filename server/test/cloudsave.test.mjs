@@ -341,3 +341,14 @@ it("같은 자료를 가진 오래된 기기가 최신 제출본과 비교용 �
   expect(mergeLatest(sent,latest).backup.settings).toEqual(settings);
   expect(needMerge({editSizes:editSizes(latest),srcSig:sourceSigs(latest)},sent)).toBe(true);
 });
+
+it.each([2026, 2030])("법인세 연말 추정 기록은 두 기기 것을 달마다 합친다(%i)", async (y) => {
+  const { mergeLatest } = await import("../cloudsave.mjs");
+  const est = (m, d, pretax) => ({ year: y, month: `${y}${m}`, day: `${y}${m}${d}`, pretax });
+  const at = t => ({ savedAt: { "s:closing-estlog": { at: `${y}-12-0${t}T00:00:00.000Z` } } });
+  const x = backup({ settings: { "closing-estlog": [est("10", "31", 1), est("11", "05", 2)] }, ...at(1) });
+  const z = backup({ settings: { "closing-estlog": [est("09", "30", 3), est("11", "30", 4)] }, ...at(2) });
+  const want = [est("09", "30", 3), est("10", "31", 1), est("11", "30", 4)];
+  expect(mergeLatest(x, z).backup.settings["closing-estlog"]).toEqual(want);
+  expect(mergeLatest(z, x).backup.settings["closing-estlog"]).toEqual(want);
+});

@@ -1,6 +1,7 @@
 // 모은 자료를 본인 구글 클라우드 버킷에 둔다(서버 /api/save, 본인 로그인만).
 // Claude 가 읽기 전용 계정으로 직접 확인하려는 것. 내용은 「백업 파일 받기」와 같다(계좌는 은행·끝 4자리만, 거래처계좌.csv 는 안 올림).
 import { BACKUP_KEYS } from "./backup/snapshot";
+import { DEVICE_KEYS } from "./backup/settings";
 import { changeStored, UPLOADS, type Backend, type Captures } from "./localstore";
 import { makeBackup, readBackup, type Backup } from "./backup/format";
 import { SAVED_AT_KEY, type SavedAt } from "./backup/savedAt";
@@ -98,15 +99,17 @@ export function viewValues(b: Backup, keys: { edits: string; fixes: string }): M
   return m;
 }
 
-/** 읽기 전용 저장소: 백업 대상은 백업 값만, 그 밖의 키는 이 기기 값, 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다). */
+/** 읽기 전용 저장소: 백업 대상은 백업 값만, 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다).
+ *  이 기기만의 열쇠(DEVICE_KEYS: 못 보낸 일지 등)는 보기에서도 이 기기에 읽고 쓴다(메모리에만 두면 창을 닫을 때 사라진다). */
 export function viewBackend<B extends Backend>(disk: B): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
   let mem: Map<string, unknown> | null = null;
+  const local = (k: string) => !mem || Object.hasOwn(DEVICE_KEYS, k);
   const overlay: Backend = {
     get: async (k: string) => (mem?.has(k) ? structuredClone(mem.get(k)) : disk.get(k)),
-    set: async (k: string, v: unknown) => { if (mem) mem.set(k, structuredClone(v)); else await disk.set(k, v); },
+    set: async (k: string, v: unknown) => { if (local(k)) await disk.set(k, v); else mem!.set(k, structuredClone(v)); },
   };
   return { ...disk, ...overlay,
-    atomic: (keys: string[], change: Parameters<NonNullable<Backend["atomic"]>>[1]) => changeStored(mem ? overlay : disk, keys, change),
+    atomic: (keys: string[], change: Parameters<NonNullable<Backend["atomic"]>>[1]) => changeStored(keys.every(local) ? disk : overlay, keys, change),
     viewOnly(values: Map<string, unknown>) { mem = new Map(values); },
     isView: () => mem !== null,
   };
