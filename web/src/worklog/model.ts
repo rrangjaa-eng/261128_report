@@ -12,6 +12,8 @@ export const AREAS = ["자금·지급", "회계·증빙", "세무·신고", "인
 export type Area = (typeof AREAS)[number];
 export const ROLES = ["직접 처리", "검토", "제안", "조율", "최종 승인"] as const;
 export type Role = (typeof ROLES)[number];
+/** 화면·보고서에 보이는 「무엇을 했나」 이름(저장 값은 그대로, 사용자 2026-12-25 처리/확인/조율/제안/승인). */
+export const ROLE_NAME: Record<Role, string> = { "직접 처리": "처리", 검토: "확인", 제안: "제안", 조율: "조율", "최종 승인": "승인" };
 export const DECISION_OUTCOMES = ["승인", "적용", "보류", "반려"] as const;
 export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
 
@@ -196,6 +198,7 @@ export interface Report {
   items: Item[];                         // 마지막으로 만든 자동 초안
   edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
   picks?: string[];                      // 연간 대표 사례 순서(사안 열쇠). 없으면 자동 순서.
+  dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
   ledgerSeen?: Record<string, string>;   // 확정할 때 근거 전표의 장부 값(열쇠 → 한 줄). 확정 뒤 장부가 바뀌면 알림만.
@@ -239,6 +242,11 @@ export interface Todo {
 /** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
 export type CheckLog = Record<string, { title: string; days: Record<string, "ok" | "fail" | "unknown"> }>;
 
+/** 진행 건의 단계. 회신 기다림이면 who = 기다리는 상대. log = 옮긴 날 일지에 넣을 줄: 없으면 물어볼 것, "made" 넣음, "off" 뺌. */
+export const STAGES = ["할 일", "하는 중", "회신 기다림", "끝남"] as const;
+export type Stage = (typeof STAGES)[number];
+export interface StageMark { to: Stage; on: string; at: string; who?: string; log?: "made" | "off" }
+
 export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput>;
   /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
   areaLearn?: Record<string, { area: Area; at: string }>;
@@ -246,6 +254,13 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   kindLearn?: Record<string, { kind: WorkKind; at: string }>;
   /** 사용자가 고친 업무 종류(표현 → 종류). 같은 표현의 일지가 모두 그 종류가 된다(worktype.ts, 사용자 2026-12-25). */
   typeLearn?: Record<string, { type: WorkType; at: string }>;
+  /** 고친 이름표 「무엇을 했나」·「왜 시작했나」(표현 → 값, null = 비움). duty.ts, 사용자 2026-12-25. */
+  roleLearn?: Record<string, { role: Role | null; at: string }>;
+  triggerLearn?: Record<string, { trigger: Trigger | null; at: string }>;
+  /** 진행 건에서 옮긴 단계(할 일·사안 id → 단계). 나중에 옮긴 것이 이긴다(board.ts). */
+  stages?: Record<string, StageMark>;
+  /** 이달 업무표에서 「안 함」을 누른 제안(제안 이름 → 누른 시각). */
+  routineOff?: Record<string, { at: string }>;
   /** 지급요청 번호 → 관리팀 수락완료를 처음 확인한 날(수집한 날, 서울). 사용자 2026-12-01. */
   payApproved?: Record<string, string>;
   /** 지급요청 열쇠 → 대표 승인을 처음 확인한 날(수집한 날, 서울). "" = 기록을 시작할 때 이미 승인돼 있던 것(날짜 모름). 사용자 2026-12-25. */
