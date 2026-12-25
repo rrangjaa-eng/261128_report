@@ -143,7 +143,8 @@
 .kdoc .grid tfoot th { text-align: left; }
 
 
-/* 대표 주간: 보고 요약·1.·2.·3. 항목 사이 여백 줄이기(사용자 2026-12-03, 인쇄 쪽수 줄이기) */
+/* 대표 주간: 보고 요약·1.·2.·3. 항목 사이 여백 줄이기(사용자 2026-12-03, 인쇄 쪽수 줄이기).
+   2026-12-25 전에 제출 확정한 문서(저장된 글)만 쓴다: 지우면 지난 보고서 모양이 바뀐다. */
 .kdoc-week .gist-sec.gist-box { margin: 14px 0 4px; }
 .kdoc-week .item > h2 { margin: 18px 0 8px; }
 .kdoc-week .sub-item { margin: 8px 0; }

@@ -5,7 +5,7 @@
 import type { MonthPL } from "./profit";
 import { marginRatio } from "./profit";
 import { esc } from "../report/format";
-import { amt, cnt, pct, wonT } from "./money";
+import { amt, cnt, eokT, pct, wonT } from "./money";
 
 /** month: "YYYY-MM"(또는 YYYYMM). complete: 그 달 장부가 다 들어온 달. */
 export interface BreakevenMonth { month: string; revenue: number; cost: number; sga: number; complete: boolean }
@@ -74,7 +74,7 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
     + `사용한 3개월(장부가 다 들어온 최근 달${usedSpan ? `, ${usedSpan}` : ""}; 전표가 아직 덜 들어온 잠정 달은 뺐습니다): ${usedTxt}${sgaAvg === null ? "" : ` → 평균 ${wonT(sgaAvg)}`}. `
     + `올해 달 평균 매출은 장부가 다 들어온 ${cnt(doneYr.length)}개월 평균. 감가상각은 장부 금액 그대로 원가·판관비에 들어 있습니다. 영업외 손익(이자 등)·세금은 반영하지 않았습니다. 대표 월간 보고는 보고하는 달까지 장부가 다 들어온 것으로 보고 같은 식으로 셉니다(그래서 이 화면과 쓴 달이 다를 수 있습니다).`;
   const brief = amount === null || gm === null ? ""
-    : `한 달 고정비 = ${usedSpan} 판관비 평균. 손익분기 매출 = 매출총이익(매출 − 원가)으로 한 달 고정비를 메우는 데 필요한 매출(고정비 ÷ ${rateYear === year ? "올해" : `${rateYear}년`} 매출총이익률 ${pct(gm)}).`;
+    : `손익분기 매출 ${eokT(amount)} = 월 고정비 ${eokT(Math.round(sgaAvg!))}(${usedSpan} 판관비 평균) ÷ ${rateYear === year ? "" : `${rateYear}년 `}매출총이익률 ${pct(gm)}.`;
   return { amount, reason, used, sgaAvg, grossMargin: gm, rateYear, ytd: { revenue, cost, months: rated.length }, avgRevenue, gap, how, brief,
     plain: "이 매출을 넘어야 판관비(월급·임대료 같은 고정 비용)를 내고도 남습니다. 그보다 적으면 그 달은 손실입니다." };
 }

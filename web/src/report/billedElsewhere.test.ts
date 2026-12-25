@@ -94,7 +94,7 @@ describe("계산서 미발행의 반대 근거", () => {
       expect(screen(m).filter((x) => x.grp === "계산서 미발행")).toHaveLength(m.monthSales.invoicesDue.length);
   });
   it("대표·경영관리 주간 보고에 찍힌 건수가 첫 화면 줄 수와 같다. 기대는 자료가 보류면 셋 다 세지 않는다", () => {
-    const count = (h: string) => Number(h.replace(/<[^>]+>/g, "").match(/계산서 미발행(\d+)건/)?.[1] ?? 0);
+    const count = (h: string) => Number(h.replace(/<[^>]+>/g, "").match(/계산서 미발행\s*(\d+)건/)?.[1] ?? 0);
     for (const [m, want] of [[make(0), 1], [make(2 * M), 1], [make(6 * M), 0]] as const) {
       expect(count(renderCeoWeek(m, { added: new Set() }))).toBe(want);
       expect(screen(m).filter((x) => x.grp === "계산서 미발행")).toHaveLength(want);
@@ -104,7 +104,7 @@ describe("계산서 미발행의 반대 근거", () => {
     expect(m.holds!.map((h) => h.id)).toContain("projects");
     expect(screen(m).filter((x) => x.grp === "계산서 미발행")).toHaveLength(0);
     const ceo = renderCeoWeek(m, { added: new Set() }), mg = renderMgmtWeek(m, { added: new Set() }, { ceo: [], edits: [], missing: [] }).html;
-    expect(count(ceo)).toBe(0); expect(ceo).toContain("계산서 미발행은 판단 보류");
+    expect(count(ceo)).toBe(0); expect(ceo).toMatch(/계산서 미발행<\/th><td colspan="3"[^>]*>판단 보류\(/);
     expect(mg).toContain("계산서 미발행 판단 보류"); expect(mg).not.toContain("계산서 미발행 1건");
   });
   it("본인 확인표에 뺀 프로젝트와 까닭이 남는다", () => {

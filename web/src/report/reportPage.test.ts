@@ -202,11 +202,13 @@ describe("보고서 조작 줄(사이트 디자인 2026-12-01)", () => {
   });
 });
 
-describe("문서: 「보고 요약」 이름, 맨 아래 「끝.」 없음(사용자 2026-12-01)", () => {
+describe("문서: 대표 보고는 「1. 총괄 현황」, 팀장은 「보고 요약」, 맨 아래 「끝.」 없음(사용자 2026-12-01)", () => {
   it("주간·월간·연간·팀장", () => {
     const m = makeSample(), st = { added: new Set<string>() };
-    for (const h of [renderCeoWeek(m, st), renderCeoMonth(m, st), renderCeoYear(m, st), renderTeam(m, m.teams[0]!.id)]) {
-      expect(h).toContain("<h2>보고 요약</h2>");
+    const team = renderTeam(m, m.teams[0]!.id);
+    expect(team).toContain("<h2>보고 요약</h2>");
+    for (const h of [renderCeoWeek(m, st), renderCeoMonth(m, st), renderCeoYear(m, st), team]) {
+      if (h !== team) { expect(h).toContain("<h2>1. 총괄 현황"); expect(h).not.toContain("보고 요약"); }
       expect(h).not.toContain("끝.");
     }
   });

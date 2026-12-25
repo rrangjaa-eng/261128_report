@@ -71,7 +71,7 @@ const checksOf = (m: ReportModel) => ({ failed: m.checks.filter((c) => c.status 
 export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   const pj = projection(m, st), lw = m.lastWeek, fw = m.fourWeeks, than = "지난 보고";
   const pays = payoutsOf(m, st).filter((p) => p.checked);
-  const row = (id: string, label: string, note: string, now: Won | null, was: Won | undefined, need: string[], why: string[], basis: string, act?: string | null): CheckRow =>
+  const row = (id: string, label: string, note: string, now: Won | null, was: Won | null | undefined, need: string[], why: string[], basis: string, act?: string | null): CheckRow =>
     ({ id, label, note, now, was: was ?? null, need, why: why.length ? why : moved(now, was, than), ...to("week", basis, act) });
 
   // 이번 출금: 내보내기로 고른 건의 승인 상태와 요청서.
