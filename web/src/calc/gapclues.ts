@@ -8,6 +8,7 @@ import { plValue } from "./profit";
 import { tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { lineId, toIso } from "./util";
 import { duplicateLines } from "./dupvouchers";
+import type { CardUse } from "./recurring";
 import type { CheckFixes } from "./fixes";
 import { isCardPay, payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon } from "./projects";
@@ -75,6 +76,8 @@ export interface ClueInput {
   linked: Set<JournalLine>;
   /** 중복 의심 전표 중 본인이 확인함(문제 없음)으로 내린 묶음(dupKey). */
   dupSeen?: CheckFixes["seen"];
+  /** 카드 사용 줄: 카드 승인으로 확인된 묶음은 중복 단서가 아니다(calc/dupvouchers.ts). */
+  cards?: readonly CardUse[] | null;
 }
 export interface ClueLine { id: string; date: string; account: string; trade: string; project: string; amount: number }
 export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; no?: string; partner: string; amount: number }[]; /** 「계산서 미발행」의 반대 근거가 되는 단서: 계산서의 제 프로젝트(code)와 그 몫(billedElsewhere 가 모은다). */ billed?: Billed & { code: string } }
@@ -132,7 +135,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
   const out = new Map<string, Clue[]>();
   const want = new Set(inp.rows.map((r) => r.code));
   // 중복 입력 판정은 calc/dupvouchers.ts 한 곳(같은 날·같은 줄 묶음·취소 전표 반영, 확인함으로 내린 묶음 뺌, 중복 계산 묶음 8).
-  const dups = duplicateLines(inp.lines, inp.dupSeen);
+  const dups = duplicateLines(inp.lines, inp.dupSeen, inp.cards ?? null);
   const by = new Map<string | null, { rev: JournalLine[]; cost: JournalLine[]; sga: JournalLine[]; future: JournalLine[] }>();
   const slot = (c: string | null) => by.get(c) ?? by.set(c, { rev: [], cost: [], sga: [], future: [] }).get(c)!;
   const byVoucher = new Map<string, JournalLine[]>();

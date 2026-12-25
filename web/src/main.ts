@@ -116,6 +116,7 @@ mountProof(document.getElementById("proof-drawer")!, [document.getElementById("p
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
 const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
   if (a.act === "seen") own.seen(a.key, a.sig ?? "");
+  else if (a.act === "invoice" && (a.todo === "more" || a.todo === "done")) own.answerInvoice(a.key, a.todo, a.sig ?? "");
   else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
   else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
   else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);

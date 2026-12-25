@@ -26,7 +26,7 @@ export interface AdviceInput {
   payables?: { tradeCode: string; tradeName: string; gap: number; v: Verdict }[];
   projects?: { code: string; name: string; v: Verdict }[];
   /** 중복 입력 의심 전표 묶음(dupvouchers.ts). seen = 확인함으로 내린 묶음. */
-  duplicates?: { key?: string; date: string; amount: number; tradeName: string; vouchers: string[]; seen?: boolean }[];
+  duplicates?: { key?: string; date: string; amount: number; tradeName: string; vouchers: string[]; v: Verdict }[];
   /** 본인 확인표의 점검 전부(확인함을 반영한 뒤). */
   checks?: { title: string; status: "ok" | "fail" | "unknown"; detail: string; held?: string; rows?: readonly Record<string, unknown>[]; /** 이 점검이 일부만 다시 보는 더 넓은 점검의 제목 */ partOf?: string; /** 자료 자체를 보는 점검이면 그 자료와 까닭 */ holdOf?: HoldOf }[];
   /** 판단에 쓰지 않을 자료(freshness.ts). 이 자료에 기대는 판단은 하지 않고 자료마다 「판단 보류」 한 줄만 낸다. */
@@ -96,7 +96,7 @@ export function judgeBook(inp: AdviceInput): Judgement[] {
   out.push(
     ...judgeAll("미수", inp.receivables ?? [], (t) => ({ target: tradeKey(t.tradeCode) || t.tradeName, name: t.tradeName }), judgeAging, heldVerdict("aging", holds)),
     ...judgeAll("계산서", inp.invoices ?? [], (u) => ({ target: u.code, name: u.name }), (u) => u.v, heldVerdict("invoice", holds)),
-    ...judgeAll("중복 전표", inp.duplicates ?? [], (d) => ({ target: dupId(d), name: d.tradeName }), (d) => (d.seen ? done("dup-seen", "확인함으로 내렸습니다.") : ask("dup", "같은 날·거래처·금액 전표가 두 장 넘게 있습니다.")), heldVerdict("dup", holds)),
+    ...judgeAll("중복 전표", inp.duplicates ?? [], (d) => ({ target: dupId(d), name: d.tradeName }), (d) => d.v, heldVerdict("dup", holds)),
     ...judgeAll("미지급", inp.payables ?? [], (p) => ({ target: tradeKey(p.tradeCode) || p.tradeName, name: p.tradeName }), (p) => p.v, heldVerdict("unplanned-payables", holds)),
     ...judgeAll("지급 요청", inp.requests ?? [], (r) => ({ target: r.payId, name: r.partner }), (r) => r.v, heldVerdict("unplanned-requests", holds)),
     ...judgeAll("프로젝트 차이", inp.projects ?? [], (p) => ({ target: p.code, name: p.name }), (p) => p.v, heldVerdict("gap", holds)),
@@ -128,7 +128,7 @@ export function adviseFrom(judged: readonly Judgement[], inp: AdviceInput): Advi
     add(`later-low:${worst.month}`, "확인", `4주 뒤부터 6개월 안에 월말 잔액이 ${inp.minCash === null ? "0원" : `기준(${wonT(inp.minCash)})`}보다 낮은 달이 ${cnt(later.length)}개월 있습니다. 가장 적은 달은 ${ym(worst.month)} 말 ${wonT(worst.end)}입니다(확정분).${worst.complete ? "" : " 그 달 자금계획이 다 들어오지 않아 바뀔 수 있습니다."}${part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : ""}`, worst.end);
   }
   for (const t of rows(inp.receivables, "미수", (x) => tradeKey(x.tradeCode) || x.tradeName)) add(`aging:${tradeKey(t.tradeCode)}`, "확인", of("미수", tradeKey(t.tradeCode) || t.tradeName)!.why);
-  for (const u of rows(inp.invoices, "계산서", (x) => x.code)) add(`invoice:${u.code}`, "확인", `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다${u.billed?.all ? `. 계산서를 안 낸 것이 아닐 수 있습니다: ${u.billed.text}` : `(계산서 미발행으로 보임).${u.billed ? ` 다만 ${u.billed.text}` : ""}`}`, u.rest);
+  for (const u of rows(inp.invoices, "계산서", (x) => x.code)) add(`invoice:${u.code}`, "확인", `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다${u.v.rule === "again" ? `. ${u.v.why}` : u.billed?.all ? `. 계산서를 안 낸 것이 아닐 수 있습니다: ${u.billed.text}` : `(계산서 미발행으로 보임).${u.billed ? ` 다만 ${u.billed.text}` : ""}`}`, u.rest);
   const dups = rows(inp.duplicates, "중복 전표", dupId);
   if (dups.length) { const t = sum(dups.map((d) => d.amount)); add("dup", "확인", `두 번 입력된 것 같은 전표 ${cnt(dups.length)}묶음(${wonT(t)}). 가장 큰 것: ${md(dups[0]!.date)} ${dups[0]!.tradeName} ${wonT(dups[0]!.amount)}(전표 ${dups[0]!.vouchers.join("·")}).`, t); }
   const up = rows(inp.payables, "미지급", (x) => tradeKey(x.tradeCode) || x.tradeName).sort((a, b) => b.gap - a.gap);

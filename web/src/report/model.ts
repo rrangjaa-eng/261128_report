@@ -82,7 +82,10 @@ export interface Receivable {
 /** 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트 한 줄. */
 export interface InvoiceRow { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string;
   /** 인트라넷 견적금액(없으면 사전견적) − 장부 매출. 견적이 없으면 null(금액 모름, 0원으로 보이지 않게). */ amount: Won | null;
-  /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨. */ billed?: Billed }
+  /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨. */ billed?: Billed;
+  /** 답할 때 함께 적을 금액(calc/unbilled.ts invoiceSig). */ sig?: string;
+  /** 「더 끊을 것」이라고 답해 기다리는 중: 보고서에는 세고, 묻지는 않는다. */ more?: true;
+  /** 「더 끊을 것」이라고 답했는데 오래 안 끊겨 다시 묻는 까닭. */ again?: string }
 /** 4. 이번 달 매출과 계산서 날 것. */
 export interface MonthSales extends Completeness {
   month: string; sales: Won;

@@ -7,7 +7,7 @@ import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
 import { heldBy, heldFor, type Hold } from "../calc/freshness";
 import { gapTotals } from "../calc/profitgap";
 import type { PrevEstimate } from "../calc/outlook";
-import { gapDone, gapRows } from "../summary";
+import { gapDone, gapRows, gapWait } from "../summary";
 import { gapToJudge } from "../today";
 import { invoiceHeld, profitOf, sum } from "./derive";
 import { payoutsOf, projection, type ViewState } from "./docs";
@@ -124,11 +124,12 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
   const cardNeed = (cost: boolean) => { const xs = cards.filter((c) => !!c.cost === cost); return xs.length ? [`카드 ${cnt(xs.length)}건, ${eokT(sum(xs))}이 아직 장부에 없습니다.`] : []; };
   const costCard = cardNeed(true), sgaCard = cardNeed(false);
 
-  // 계산서 미발행: 보고서가 적는 건수·금액과 같은 목록(monthSales.invoicesDue, 판정 calc/unbilled.ts).
-  const inv = invoiceHeld(m) ? [] : [...m.monthSales.invoicesDue].sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)), big = inv[0];
-  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다.${big.amount ? ` 가장 큰 곳은 ${big.client} ${eokT(big.amount)}입니다.` : ""}`] : [];
+  // 계산서 미발행: 보고서가 적는 건수·금액과 같은 목록(monthSales.invoicesDue, 판정 calc/unbilled.ts). 「더 끊을 것」으로 답한 것은 보고서에는 세고 여기서는 묻지 않는다.
+  const dueAll = invoiceHeld(m) ? [] : m.monthSales.invoicesDue, more = dueAll.filter((x) => x.more).length;
+  const inv = dueAll.filter((x) => !x.more).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)), big = inv[0];
+  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다${more ? `(더 끊을 것으로 답한 ${cnt(more)}곳 제외)` : ""}.${big.amount ? ` 가장 큰 곳은 ${big.client} ${eokT(big.amount)}입니다.` : ""}`] : [];
 
-  const pg = gapToJudge(m), gaps = gapRows(pg), g = gaps[0], tot = gapTotals(gaps), ended = gapDone(pg), endedNote = ended ? [`확인이 끝난 ${cnt(ended)}곳은 뺐습니다.`] : [];
+  const pg = gapToJudge(m), gaps = gapRows(pg), g = gaps[0], tot = gapTotals(gaps), ended = gapDone(pg), waits = gapWait(pg), left = [ended ? `확인이 끝난 ${cnt(ended)}곳` : "", waits ? `계산서나 팀장 승인을 기다리는 ${cnt(waits)}곳` : ""].filter(Boolean), endedNote = left.length ? [`${left.join("과 ")}은 뺐습니다.`] : [];
   return {
     kind: "month", title: `${month(ym)} 월간 보고`, prev: pm ? `지난달(${month(pm.month)})` : "지난달", ...checksOf(m),
     rows: withHolds([
@@ -137,7 +138,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
       row("sga", "판관비", "", sga, pmSga, sgaCard, [], to("month", "m-pl", sgaCard.length ? "cardwait" : null)),
       row("profit", "영업이익", p.provisional ? "잠정" : "", profit, pm?.profit, [], cards.length ? [`위 카드가 장부에 들어오면 ${eokT(sum(cards))} 줄어듭니다.`] : [], to("month", "m-pl")),
       row("gap", "이익이 다른 프로젝트", pg ? `${cnt(gaps.length)}곳` : "", pg ? tot.bProfit - tot.iProfit : null, null,
-        g ? [`${g.name}${josa(g.name)} ${signedEokT(g.diff)}으로 가장 많이 다릅니다${g.why ? `(${g.why})` : ""}.`] : [], pg ? (g || ended ? endedNote : [pg.rows.length ? "장부와 인트라넷이 모두 같습니다." : "견줄 수 있는 프로젝트가 없습니다."]) : ["인트라넷 프로젝트 목록을 수집하면 나옵니다."], { href: own(g ? `gap-${g.id}` : "gap-rows") }, pm?.gapN == null ? undefined : `${cnt(pm.gapN)}곳`),
+        g ? [`${g.name}${josa(g.name)} ${signedEokT(g.diff)}으로 가장 많이 다릅니다${g.why ? `(${g.why})` : ""}.`] : [], pg ? (g || left.length ? endedNote : [pg.rows.length ? "장부와 인트라넷이 모두 같습니다." : "견줄 수 있는 프로젝트가 없습니다."]) : ["인트라넷 프로젝트 목록을 수집하면 나옵니다."], { href: own(g ? `gap-${g.id}` : "gap-rows") }, pm?.gapN == null ? undefined : `${cnt(pm.gapN)}곳`),
       row("tax", "더 낼 법인세", "연말 예상", tax?.payable ?? null, tax?.prev?.payable, tax?.lawNeeds ? [`세법 기준 ${cnt(tax.lawNeeds)}개를 확인해야 합니다.`] : [], tax ? [] : [`결산·세금에서 ${ym.slice(0, 4)}년을 고르면 나옵니다.`], { href: tax?.lawNeeds ? "#closing/law" : "#closing/tax" }),
       row("cash", "통장 잔액", `${month(ym)} 말`, m.lastMonth.end, pm?.end, [], [], to("month", "m-flow")),
     ], m),

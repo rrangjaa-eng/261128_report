@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Captures } from "../localstore";
 import { memoryBackend } from "../localstore";
 import { emptyFixes, fixCount, FIXES_KEY, readFixes, type CheckFixes } from "../calc/fixes";
-import { REOPENED } from "../calc/profitgap";
+import { REOPENED } from "../calc/judge";
 import { gapRows, gapNote } from "../summary";
 import { projectGapTodos } from "../today";
 import { AUTO_DONE } from "./checkActs";
