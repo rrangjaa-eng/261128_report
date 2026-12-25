@@ -141,6 +141,8 @@ export interface SiteEvent {
   keys?: string[];         // 근거 열쇠(지급일, 요청 번호, 프로젝트 코드 등)
 }
 
+/** 메일·드라이브 초안에서 온 일지·할 일의 출처(inbox.ts). 본인 화면에서 링크로만 보이고 보고에는 싣지 않는다. */
+export interface Source { from: "메일" | "드라이브"; id: string; url: string }
 export interface DraftLink { id: string; n: number; made?: string; at?: [string, string] }
 export interface Entry {
   id: string;
@@ -149,6 +151,7 @@ export interface Entry {
   fromEvent?: string;      // 사이트 기록에서 만든 일지(SiteEvent.id)
   /** 확인한 자동 초안(worklog/drafts.ts)과 그때 건수. 같은 초안을 다시 올리지 않고, 건수가 늘면 는 만큼만 올린다. made = 초안 글로 새로 만든 일지의 그 글(있던 일지에 붙였으면 없음). at = 그 전표들의 첫·마지막 입력 시각(전표만, 시각을 모르는 전표가 섞였거나 예전 일지면 없음). */
   drafts?: DraftLink[];
+  src?: Source;            // 메일·드라이브 초안을 넣은 것
   endedOn?: string;        // 사안 없는 이슈·개선을 결과 없이 끝낸 날(검토 2026-11-30 나-13)
   areaWhy?: string;        // 사이트가 분야를 정한 근거(사용자 2026-11-30). 없으면 직접 고른 것
   kindWhy?: string;        // 사이트가 업무 구분을 정한 까닭(kind.ts, 사용자 2026-12-25). 없으면 직접 고른 것
@@ -162,6 +165,7 @@ export interface Entry {
   detail?: Detail;
   minutes?: number;        // 직접 고친 업무 시간(분). 없으면 찍힌 시각으로 센다(worktime.ts, 사용자 2026-12-25)
   createdAt: string; updatedAt: string;
+  putAt?: string;          // 「확인할 줄」에서 처음 넣은 시각(putIn). updatedAt 과 같으면 넣은 뒤 손대지 않은 것
   deleted?: true;          // 지우지 않고 표시만(확정본 근거가 사라지지 않게)
 }
 
@@ -228,6 +232,7 @@ export interface Todo {
   fromIdx?: number;        // 그 일지의 몇째 다음 할 일인지(0 = 첫 줄, 없으면 0)
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
   fromCheck?: string;      // 점검 줄 [할 일로]에서 온 것: 그 줄의 열쇠(같은 줄을 두 번 넣지 않음, 사용자 2026-12-02)
+  src?: Source;            // 메일·드라이브 초안을 넣은 것
   doneOn?: string; entryId?: string;
   carried?: true;          // 일부만 됨: 남은 일을 그 일지의 다음 할 일로 넘기고 닫음(사용자 2026-12-02)
   bound?: true;            // 완료를 이미 적어 둔 일지에 묶음(새 일지를 만들지 않음, 사용자 2026-12-01 중복 지적). 완료를 풀어도 그 일지는 지우지 않는다
@@ -237,6 +242,7 @@ export interface Todo {
   gotOn?: string;          // 자료 받은 날(반복 업무에 자료 받을 곳이 있을 때)
   parts?: { date: string; entryId: string }[];   // 완료 전에 나눠서 미리 해 둔 날(각각 일지 1건)
   createdAt: string; updatedAt: string; deleted?: true;
+  putAt?: string;          // 일지의 putAt 과 같음
 }
 
 /** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
@@ -309,8 +315,29 @@ export function readWorklog(v: unknown): Worklog | null {
   return { ...(v as unknown as Worklog), todos: (v.todos as Todo[] | undefined) ?? [] };
 }
 
-/** 일지 넣기: 같은 번호가 있으면 바꿔 넣는다(두 창에서 같은 줄을 넣어도, 지웠다 다시 넣어도 한 건). */
-export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: wl.entries.some((x) => x.id === e.id) ? wl.entries.map((x) => (x.id === e.id ? e : x)) : [...wl.entries, e] });
+/** 번호가 줄에서 정해지는 것(확인할 줄) 넣기: 같은 번호가 있으면 바꿔 넣는다(두 창에서 같은 줄을 넣어도, 지웠다 다시 넣어도 한 건).
+ *  처음 넣는 것에는 putAt 을 남긴다: 다른 창이 늦게 넣은 것이 그 사이 고친 것을 덮지 않게(newer). 여기 있던 것을 바꿔 넣는 것은 보고 정한 것이라 남기지 않는다. */
+export const putIn = <T extends { id: string; updatedAt: string; putAt?: string }>(rows: readonly T[], x: T): T[] =>
+  rows.some((y) => y.id === x.id) ? rows.map((y) => (y.id === x.id ? x : y)) : [...rows, { ...x, putAt: x.updatedAt }];
+export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: putIn(wl.entries, e) });
+/** 같은 번호의 두 줄 가운데 남길 것: 넣기만 한 줄보다 손댄 줄, 손댄 줄끼리는 나중에 고친 줄, 넣기만 한 줄끼리는 먼저 넣은 줄(같으면 b). */
+export function newer<T extends { updatedAt: string; putAt?: string }>(a: T, b: T): T {
+  const raw = (x: T) => x.putAt === x.updatedAt;
+  if (raw(a) !== raw(b)) return raw(a) ? b : a;
+  return a.updatedAt === b.updatedAt || b.updatedAt > a.updatedAt !== raw(a) ? b : a;
+}
+/** 할 일 합치기: 줄은 newer 대로. 일지에 넣을지 답한 것(같은 때 끝낸 것끼리, 넣음 > 뺌 > 아직)과 이어진 일지(parts)는 양쪽 것을 모두 남긴다.
+ *  답하기는 고친 시각을 바꾸지 않는다(board.ts): 늦은 답이 그 사이 고치거나 다시 연 할 일을 덮지 않고, 고친 할 일이 답을 지우지도 않는다. */
+export function mergeTodo(a: Todo, b: Todo): Todo {
+  const w = newer(a, b), o = w === a ? b : a, said = (x: Todo) => (x.log === "made" ? 2 : x.log === "off" ? 1 : 0), have = new Set((w.parts ?? []).map((p) => p.entryId));
+  const more = (o.parts ?? []).filter((p) => !have.has(p.entryId)), ans = w.log && w.doneAt && w.doneAt === o.doneAt && said(o) > said(w);
+  return !ans && !more.length ? w : { ...w, ...(ans ? { log: o.log, ...(o.entryId ? { entryId: o.entryId } : {}), ...(o.bound ? { bound: o.bound } : {}) } : {}),
+    ...(more.length ? { parts: [...(w.parts ?? []), ...more].sort((x, y) => (`${x.date}|${x.entryId}` < `${y.date}|${y.entryId}` ? -1 : 1)) } : {}) };
+}
+
+const LINK_HOSTS = ["mail.google.com", "drive.google.com", "docs.google.com"];
+/** 메일·드라이브 원본 링크: 구글 https 주소만, 그 밖은 "". 읽을 때(inbox.ts)와 화면에 적을 때(uiParts srcLink) 같이 거른다. */
+export const srcUrl = (v: unknown): string => { try { const u = new URL(String(v)); return u.protocol === "https:" && LINK_HOSTS.includes(u.host) ? u.href : ""; } catch { return ""; } };
 
 /** 저장 전 검사: 꼭 필요한 칸만. 고칠 말을 돌려준다(없으면 빈 배열). */
 export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }, today?: string): string[] {

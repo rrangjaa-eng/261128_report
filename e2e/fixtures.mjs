@@ -129,3 +129,11 @@ export function nearDate(m, d, now = new Date()) {
   const c = [y - 1, y, y + 1].map((yy) => `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
   return c.reduce((a, b) => (Math.abs(Date.parse(b) - t) < Math.abs(Date.parse(a) - t) ? b : a));
 }
+
+/** 메일·드라이브 초안 칸(worklog/inbox.json 모양). */
+const inboxAt = new Date(Date.now() - 1000).toISOString();
+export const INBOX = { version: 1, items: [
+  { id: "e2e-mail", from: "메일", kind: "한 일", at: inboxAt, text: "E2E 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/e2e" },
+  { id: "e2e-todo", from: "메일", kind: "할 일", at: inboxAt, text: "E2E 견적서 보내기", url: "https://mail.google.com/mail/u/0/#all/e2e2", due: "2099-01-09" },
+  { id: "e2e-doc", from: "드라이브", kind: "한 일", at: inboxAt, text: "E2E 계약서 고침", url: "https://docs.google.com/document/d/e2e" },
+] };
