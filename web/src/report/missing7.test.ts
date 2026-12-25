@@ -64,16 +64,16 @@ describe("대표 보고에 붙인 칸", () => {
     expect(renderCeoMonth(m, { added: new Set() })).not.toContain("팀 총이익</p>");
     expect(renderCeoMonth(m, { added: new Set() })).toContain("팀별 매출</p>");
   });
-  it("바뀐 일정이 있으면 주간 2항에 표", () => {
+  it("바뀐 일정이 있으면 주간 보고에 표", () => {
     const html = renderCeoWeek({ ...m, planChanges: [{ key: "t:1", kind: "나감", label: "가나", before: 0, after: 3_000_000, diff: -3_000_000, early: 0 }] }, { added: new Set() });
-    expect(html).toContain("지난주 보고보다 바뀐 일정");
-    expect(html).toContain("가나 새로 생김");
-    expect(renderCeoWeek(m, { added: new Set() })).not.toContain("지난주 보고보다 바뀐 일정");
+    expect(html).toContain("전주 보고 대비 변동 내역");
+    expect(html).toContain("가나 신규");
+    expect(renderCeoWeek(m, { added: new Set() })).not.toContain("전주 보고 대비 변동 내역");
   });
   it("일찍 들어온 입금은 「일찍 들어옴」, 잔액에 0", () => {
     const html = renderCeoWeek({ ...m, planChanges: [{ key: "t:2", kind: "들어옴", label: "다라", before: 3_000_000, after: 0, diff: 0, early: 3_000_000 }] }, { added: new Set() });
     expect(html).toContain("다라 일찍 들어옴");
-    expect(html).not.toContain("다라 빠짐");
+    expect(html).not.toContain("다라 제외");
   });
 });
 

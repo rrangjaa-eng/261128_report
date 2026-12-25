@@ -1,6 +1,5 @@
 // 경영관리 보고: 대표 보고의 누르는 숫자를 모두 근거 합계와 원 단위로 대조한다.
 import { describe, it, expect } from "vitest";
-import { eokAxis } from "../calc/money";
 import { buildOwn } from "./fromCalc";
 import { renderCeoWeek, renderCeoMonth, renderCeoYear, renderTeam } from "./docs";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, reconcile } from "./mgmtDocs";
@@ -34,16 +33,25 @@ const caps = {
 const st = { added: new Set<string>() };
 const hist = { weeks: {}, months: {} };
 
-it("대표 월간 요약과 그림은 예상 출금이나 기간 밖 잔액에 흔들리지 않는다", () => {
+it("대표 월간의 최저 잔액(총괄·막대)과 경영관리 근거는 날짜별 최저일, 추정 출금이나 기간 밖 잔액에 흔들리지 않는다", () => {
   const m = buildOwn(caps, "20261130", { minCash: null, focus: "month" })!.model;
   const unit = 100_000_000;
   const sixMonths = [3, 1, 1, 0].map((value, i) => ({
     ...m.sixMonths[0], month: ["2026-12", "2027-01", "2027-02", "2027-03"][i],
     end: value * unit, expOut: i === 0 ? 4 * unit : 0, expIn: i === 1 ? 4 * unit : 0,
   }));
-  const html = renderCeoMonth({ ...m, sixMonths }, st);
-  expect(html).toContain("가장 적은 달(2027년 1월 말)");
-  expect(html).toContain(`가장 적음 ${eokAxis(unit)}`);
+  // 1/14 가 가장 적고(월말은 모두 더 많음), 추정까지는 12/31 이 더 적고, 기간 밖 3월은 0원
+  const cashDays = m.cashDays.map((d) => {
+    const bal = d.date === "2027-01-14" ? unit / 2 : d.date > "2027-02-28" ? 0 : 2 * unit;
+    return { ...d, bal, balExp: d.date === "2026-12-31" ? -unit : bal };
+  });
+  const mm = { ...m, sixMonths, cashDays }, html = renderCeoMonth(mm, st);
+  expect(html.replace(/<[^>]+>/g, " ")).toMatch(/3개월 최저 잔액\s+5,000만\s+—\s+1\/14,/);
+  expect(html).toContain(">최저 1/14<");
+  // 경영관리 근거는 건별 줄로 다시 낸다: 같으면 그대로, 대표 보고 값이 다르면 다르다고 적는다.
+  const mg = (x: typeof m) => renderMgmtMonth(withHistory(x, hist), { ceo: [], edits: [], missing: [] } as never).html;
+  expect(mg(m)).toContain("잔액이 가장 적은 날: 2026. 12. 4. 500원(대표 보고의 「3개월 최저 잔액」).</p>");
+  expect(mg(mm)).toContain("대표 보고는 2027. 1. 14. 50,000,000원으로 다름.");
 });
 
 function both(edits: Edits) {

@@ -23,7 +23,7 @@ describe("금요일 출금 표 · 통장 간 이체", () => {
     expect(t).not.toContain("700만");
     expect(projectFourWeeks(m.fourWeeks, m.payouts).payTotal).toBe(pay);
     // 합계 줄 그대로(건수·금액)
-    const tot = (s: string) => s.match(/출금 예정 합계 \d+건 [^ ]+( [^ ]+)?/)?.[0];
+    const tot = (s: string) => s.match(/출금 예정 계 \(\d+건\) [^ ]+( [^ ]+)?/)?.[0];
     expect(tot(t)).toBe(tot(before));
   });
   it("요약에는 통장 간 이체 줄이 없다", () => {
@@ -35,7 +35,7 @@ describe("금요일 출금 표 · 통장 간 이체", () => {
     m.payouts.push({ id: "manual-a", client: "행사장 계약금", amount: 9_000_000, key: null, pick: "manual:a", request: null, checked: true, project: null, what: "직접 넣은 예정 출금", manual: true });
     const t = text(renderCeoWeek(m, st()));
     expect(t).toContain("행사장 계약금 직접 넣은 예정 출금 900만");
-    expect(t).toContain(`출금 예정 합계 ${n0 + 1}건`);
+    expect(t).toContain(`출금 예정 계 (${n0 + 1}건)`);
     expect(projectFourWeeks(m.fourWeeks, m.payouts).payTotal).toBe(pay + 9_000_000);
   });
 });

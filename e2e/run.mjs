@@ -472,6 +472,9 @@ async function gapTarget(page, log, vp) {
 async function payWeek(page, log, vp) {
   await step(`대표 주간 · ${vp.name} · 앞 지급 주 고르기`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(500);
+    // 종이 아래 문서번호: 인쇄 직전에 @page 가 읽을 변수로 넘어간다(글 속 <style> 은 CSP 가 막음, 2026-12-25).
+    const no = await page.evaluate(() => { dispatchEvent(new Event("beforeprint")); return { set: document.documentElement.style.getPropertyValue("--doc-no"), info: document.querySelector("#page-reports .kdoc-info td")?.textContent ?? "" }; });
+    if (!no.info || !no.set || !no.info.startsWith(JSON.parse(no.set)) || JSON.parse(no.set) === "") problems.push(`종이 아래 문서번호가 안 넘어감(${no.set} / ${no.info})`);
     const opt = await page.evaluate(() => [...document.querySelectorAll("#report-period option")].map((o) => [o.value, o.textContent]).find(([v, t]) => /^\d{4}-\d{2}-\d{2}$/.test(v) && t.includes("기준 재계산")));
     if (!opt) { problems.push("보고 기간에 앞 지급 주가 없음"); return; }
     await page.selectOption("#report-period", opt[0]); await page.waitForTimeout(600);
