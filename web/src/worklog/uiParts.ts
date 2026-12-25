@@ -1,8 +1,10 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
 import { esc } from "../report/format";
-import { dutySummary } from "./duty";
+import { DUTIES } from "./duty";
+import { buildPage } from "./paper";
+import { WHO_DEFAULT } from "./sheet";
 import { seoulHm } from "../calc/util";
-import { AREAS, EVIDENCE_KEYS, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
+import { AREAS, EVIDENCE_KEYS, entryOrder, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, units } from "./aggregate";
 import { yearWorks, type Work } from "./draft";
 import { doneBy, type Thread } from "./thread";
@@ -174,12 +176,27 @@ ${w.empty.length ? `<span>기록 없는 날 ${w.empty.map((d) => `<button type="
 ${w.noResult.length ? `<span>아직 안 끝난 일 ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</span>` : ""}
 ${w.overdue.length ? `<span>기한 지난 할 일 ${cnt(w.overdue.length)}건 <a href="#log/todo">할 일 보기</a></span>` : ""}</p>`;
 }
-/** 대표용 첫 장의 눈여겨볼 일 고르기(초안만): 역할마다 둘까지. 비워 두면 시스템이 고른다. */
-export function dutyPicksHtml(wl: Worklog, r: Report): string {
-  const rows = dutySummary(wl, r.start, r.end, r.dutyPicks).filter((x) => x.entries.length);
+/** 첫 장 「주요 업무 처리 내역」에 따로 실을 일지 고르기(초안만): 업무 구분마다 둘까지. 비워 두면 시스템이 고른다. 일일은 모든 업무가 나오므로 없다. */
+export function dutyPicksHtml(wl: Worklog, r: Report, today: string): string {
+  if (r.kind === "day") return "";
+  const done = buildPage(r, wl, today).page.done;
+  const rows = DUTIES.map((duty) => ({ duty, es: done.filter((x) => x.duty === duty).flatMap((x) => x.entries).sort(entryOrder) })).filter((x) => x.es.length);
   if (!rows.length) return "";
-  const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 눈여겨볼 일 ${i + 1}">${opt("", i ? "없음" : `자동${x.notes[0] && !r.dutyPicks?.[x.duty]?.length ? `: ${x.notes[0].entry.text}` : ""}`)}${x.entries.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
-  return `<details class="block wl-dpick no-print"><summary>눈여겨볼 일 고르기</summary><p class="meta">첫 장의 역할마다 두 가지까지 싣습니다. 고르지 않으면 스스로 한 일, 대표 지시, 다른 부서 요청 순서로 시스템이 고릅니다.</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.count)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
+  const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 따로 실을 업무 ${i + 1}">${opt("", i ? "없음" : "자동")}${x.es.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
+  return `<details class="block wl-dpick no-print"><summary>처리 내역에 따로 실을 업무 고르기</summary><p class="meta">업무 구분마다 두 가지까지 따로 한 줄로 싣습니다. 고르지 않으면 조치나 결과를 적은 업무를 시스템이 고릅니다.</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.es.length)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
+}
+/** 작성·수신에 적을 부서·이름·직함(사용자 2026-12-25). 한 번 적으면 다음 보고에도 쓴다. */
+export function whoHtml(wl: Worklog): string {
+  const row = (k: "from" | "to", name: string) => { const w = wl.paper?.[k]; const f = (n: "dept" | "name" | "title", label: string, d = "") => `<label class="ed-field">${label}<input name="${k}-${n}" value="${esc(w ? w[n] : d)}" maxlength="40" autocomplete="off"></label>`;
+    return `<fieldset class="wl-who"><legend>${name}</legend>${f("dept", "부서")}${f("name", "이름")}${f("title", "직함", WHO_DEFAULT[k])}</fieldset>`; };
+  return `<h2>작성·수신 정보</h2><p class="meta">업무 보고의 「작성 / 수신」 칸에 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.</p>${row("from", "작성")}${row("to", "수신")}
+<div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn" formnovalidate>취소</button></div>`;
+}
+/** 안 바뀐 쪽은 앞에 적은 시각을 그대로 둔다: 두 기기에서 한쪽씩 고쳐도 합칠 때 둘 다 남게. */
+export function whoOf(fd: FormData, at: string, was: Worklog["paper"]): NonNullable<Worklog["paper"]> {
+  const one = (k: "from" | "to") => { const v = (n: string) => String(fd.get(`${k}-${n}`) ?? "").trim(), x = { dept: v("dept"), name: v("name"), title: v("title"), at }, y = was?.[k];
+    return y && y.dept === x.dept && y.name === x.name && y.title === x.title ? y : x; };
+  return { from: one("from"), to: one("to") };
 }
 export function yearPicksHtml(wl: Worklog, r: Report) {
   const { on, all } = yearWorks(wl, r.start, r.end, r.picks);

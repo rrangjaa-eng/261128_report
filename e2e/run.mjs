@@ -200,6 +200,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await expNotes(page, log, vp);
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
+  await dailyReport(page, log);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -604,6 +605,21 @@ async function expNotes(page, log, vp) {
     if (st.note > 1) problems.push(`「예상까지 계산한」 안내가 ${st.note}줄(한 줄이어야 함)`);
     if (st.months) problems.push("「앞으로 6개월」이 남아 있음(3개월 뒤까지만)");
     await page.locator("#report .report-doc").screenshot({ path: `${OUT}exp_${hash.slice(8)}_${vp.name}.png` }).catch(() => {});
+  });
+}
+
+/** 일일 업무 보고(2026-12-25): 초안을 만들고 작성·수신 정보를 적으면 문서에 바로 나온다. 결재란은 없다. */
+async function dailyReport(page, log) {
+  await step("일일 업무 보고 · 작성·수신 정보", page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#log/report"; }); await page.waitForTimeout(500);
+    await page.locator('[data-rk="day"]').click();
+    if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
+    await page.locator('[data-ract="who"]').click();
+    await page.locator('input[name="from-name"]').fill("가나다");
+    await page.locator('dialog[open]:has(input[name="from-name"]) button[value="ok"]').click(); await page.waitForTimeout(500);
+    const t = await page.locator(".wl-doc").innerText();
+    if (!t.includes("일일 업무 보고") || !t.includes("가나다 재무 담당")) problems.push("일일 업무 보고에 작성자가 안 나옴");
+    if (/결재/.test(t)) problems.push("업무 보고에 결재란이 남음");
   });
 }
 
