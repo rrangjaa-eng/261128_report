@@ -67,11 +67,11 @@
     <div class="page" id="page-data" hidden>
       <div class="page-head"><h1></h1><span class="meta" id="status">확장 프로그램 확인 중…</span><button type="button" class="btn sm" id="collect" disabled>자료 수집</button><button type="button" class="btn sm" id="collect-stop" hidden>수집 중단</button><div class="seg menu-seg no-print" role="group"></div></div>
       <div id="run"></div>
-      <div class="pane" data-pane="sources"><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 반영합니다 · <label class="lnk">파일 선택<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status data-foot no-print"><span id="data-foot"></span><span id="who"></span><button type="button" class="link-btn" id="changes-open">변경 사항</button></div><div class="status" id="extget"><b>확장 다운로드</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 다운로드</a>
+      <div class="pane" data-pane="sources"><div id="collectdiff"></div><div id="sources"></div><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 반영합니다 · <label class="lnk">파일 선택<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div class="src-foot"><p class="status" id="cloud"></p><div class="status data-foot no-print"><span id="data-foot"></span><span id="who"></span><button type="button" class="link-btn" id="changes-open">변경 사항</button></div><div class="status" id="extget"><b>확장 다운로드</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 다운로드</a>
         <details><summary>설치·갱신 방법</summary>
           <p><b>처음 설치</b>: 내려받은 zip을 풀고, 크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켠 뒤 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 선택하세요.</p>
           <p><b>갱신</b>: 같은 폴더에 덮어 풀고, chrome://extensions 에서 이 확장의 「새로고침」(↻)을 누른 뒤 이 사이트를 새로고침하세요.</p>
-        </details></div></div>
+        </details></div></div></div>
       <div class="pane" data-pane="checks" hidden><div class="own-slot" data-own="check"></div></div>
       <div class="pane" data-pane="upload" hidden><div class="tools"><div id="upload"></div><div id="backup"></div></div></div>
     </div>

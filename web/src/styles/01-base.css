@@ -23,9 +23,6 @@ h1 { font-size: 22px; font-weight: 700; margin: 0; }
 .count { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .count.is-warn { color: var(--warn); }
 .count.is-bad { color: var(--bad); }
-.sources td:first-child { font-weight: 600; }
-.sources .sub { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
-.sources tr.is-missing td { color: var(--muted); font-weight: 400; }
 .src-cols { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .src-cols > summary, .src-cols.is-empty { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
 .src-cols > summary { cursor: pointer; list-style: none; }
@@ -135,8 +132,6 @@ td:first-child { word-break: break-all; }
 .closing .year select { width: auto; min-width: 160px; min-height: 40px; }
 .closing .year .tool-btn { margin: 0; }
 .closing .year .meta { flex: 1 1 100%; }
-.sources th.n, .sources td.n { width: 7.5em; }
-.sources td.n:last-child, .sources th.n:last-child { width: 9em; }
 
 /* ── 맨 위 숫자 줄(현황·결산 공통) ── */
 .figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }

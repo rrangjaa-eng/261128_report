@@ -3,6 +3,7 @@
 // 대표 보고 막기(report/gate.ts)·첫 화면 판단(calc/advice.ts·homeJudge.ts)·점검(report/checkEvidence.ts)이 모두 이 판정을 쓴다.
 import type { Captures } from "../localstore";
 import { dataParts, receivedAt } from "../profile";
+import { josa } from "./str";
 import { daysBetween, seoulDayOf, mdKo as md } from "./util";
 
 /** 자료가 이만큼(날) 넘게 오래되면 쓰지 않는다. 예전 프로그램 '위험_자료경과일' 기본값과 같다. */
@@ -30,8 +31,6 @@ const NAMES: Record<SourceId, string> = { book: "분개장", plan: "자금계획
 const SCREEN: Record<SourceId, string> = { book: "위하고 분개장", plan: "위하고 자금계획", requests: "인트라넷 지급 요청", projects: "인트라넷 프로젝트" };
 const IDS: readonly SourceId[] = ["book", "plan", "requests", "projects"];
 const ymd = (s: string) => s.replace(/\D/g, "").slice(0, 8);
-/** 받침이 있으면 앞 글자, 없으면 뒤 글자. */
-const josa = (s: string, a: string, b: string) => ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? a : b);
 
 /** 자료를 받은 날(YYYYMMDD, 가장 늦게 받은 조각의 서울 날짜). 받은 자료 조각이 없으면 null, 날짜를 모르면 "". */
 export function receivedOn(c: Captures, source: string): string | null {

@@ -230,13 +230,13 @@ async function withExtension(vp) {
   await page.context().close();
 }
 
-/** 자료 수집 항목별 받기(2026-12-08): 수집 자료 표 12줄, 줄 「받기」는 그 묶음 단계만, 매일·매주·매달 묶음은 그 주기까지(「전부 받기」는 위 「자료 수집」과 겹쳐 뺌). 휴대폰은 이름+한 줄. */
+/** 자료 수집 항목별 받기(2026-12-08): 수집 자료 표 12줄, 줄 「받기」는 그 묶음 단계만, 매일·매주·매달 묶음은 그 주기까지(「전부 받기」는 위 「자료 수집」과 겹쳐 뺌). 줄마다 쓰는 보고, 누르면 맞춰 본 것·받은 기록. */
 async function collectEach(page, log, vp) {
   await step(`자료 수집 항목별 받기 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/sources"; window.__collects = []; }); await page.waitForTimeout(400);
-    const n = await page.evaluate(() => document.querySelectorAll("#sources table button[data-collect-steps]").length);
+    const n = await page.evaluate(() => document.querySelectorAll("#sources tr[data-x] button[data-collect-steps]").length);
     if (n !== 12) problems.push(`받기 단추 ${n}개(12개여야 함)`);
-    const row = page.locator("#sources table button[data-collect-steps]").filter({ visible: true }).first();
+    const row = page.locator("#sources tr[data-x] button[data-collect-steps]").filter({ visible: true }).first();
     const want = await row.getAttribute("data-collect-steps");
     await row.click(); await page.waitForTimeout(200);
     const got = await page.evaluate(() => window.__collects.at(-1)?.only ?? null);
@@ -245,11 +245,20 @@ async function collectEach(page, log, vp) {
     await page.locator('#sources button[data-collect-bundle="week"]').click(); await page.waitForTimeout(200);
     const week = await page.evaluate(() => window.__collects.at(-1)?.only ?? null);
     if (!week || !week.includes("journal") || !week.includes("card") || week.includes("loans")) problems.push(`매주 묶음이 보낸 단계 ${JSON.stringify(week)}`);
-    const bx = await page.evaluate(() => { const r = document.querySelector("#sources .bundles")?.getBoundingClientRect(); return r ? { right: r.right, w: innerWidth } : null; });
-    if (!bx || bx.right > bx.w + 1) problems.push("묶음 받기 단추가 화면 밖으로 넘침");
-    const shape = await page.evaluate(() => ({ head: visible(document.querySelector("#sources thead")), line: visible(document.querySelector("#sources .m-line")), wide: document.documentElement.scrollWidth - innerWidth }));
-    if (vp.width <= 600 && (shape.head || !shape.line)) problems.push("휴대폰: 머리줄이 보이거나 한 줄 요약이 안 보임");
-    if (vp.width > 600 && (!shape.head || shape.line)) problems.push("PC: 머리줄이 안 보이거나 한 줄 요약이 보임");
+    const shape = await page.evaluate(() => ({ head: visible(document.querySelector("#sources thead")), wide: document.documentElement.scrollWidth - innerWidth,
+      out: [...document.querySelectorAll("#sources .btn")].filter((b) => visible(b) && b.getBoundingClientRect().right > innerWidth + 1).length,
+      use: [...document.querySelectorAll('#sources tr[data-x] > td[data-l="쓰는 보고"]')].filter((t) => visible(t) && t.textContent).length }));
+    if (shape.out) problems.push(`화면 밖으로 넘친 단추 ${shape.out}개`);
+    if (shape.head !== vp.width > 860) problems.push(`머리줄 보임 ${shape.head}`);
+    if (shape.use !== 12) problems.push(`쓰는 보고가 적힌 줄 ${shape.use}개(12개여야 함)`);
+    if (!await page.evaluate(() => /불일치|미확인|모두 맞음/.test(document.querySelector("#sources")?.textContent ?? ""))) problems.push("맞춰 본 결과가 안 채워짐");
+    // 줄을 누르면 맞춰 본 것·받은 기록, 다시 그려도(자동 계산) 편 줄 그대로. 옆 단추는 자료별 항목.
+    await page.locator("#sources tr[data-x] .cs-b").filter({ visible: true }).first().click(); await page.waitForTimeout(200);
+    const open = await page.evaluate(() => [...document.querySelectorAll("#sources tr.xr")].filter((r) => visible(r)).map((r) => [...r.querySelectorAll("h3")].map((h) => h.textContent).join()));
+    if (open.length !== 1 || !open[0].includes("받은 기록")) problems.push(`펼친 줄 ${JSON.stringify(open)}`);
+    await page.locator("#sources .cs-seg button", { hasText: "자료별 항목" }).click(); await page.waitForTimeout(200);
+    if (!await page.locator("#sources .src-grid").isVisible()) problems.push("자료별 항목이 안 열림");
+    await page.locator("#sources .cs-seg button", { hasText: "받은 자료" }).click();
     if (shape.wide > 1) problems.push(`가로 넘침 ${shape.wide}px`);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}collect_each_${vp.name}.png` });
   });

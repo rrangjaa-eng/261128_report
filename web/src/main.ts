@@ -7,7 +7,7 @@ import { watchFit, resetFit, fitPage } from "./fit";
 import { agoKo } from "./ago";
 import { isOldData } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
-import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
+import { renderRun, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, type Captures } from "./localstore";
@@ -29,7 +29,9 @@ import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
-import { pageTable, secTabs } from "./secTabs";
+import { pageTable } from "./secTabs";
+import { mountSheet } from "./report/sheet";
+import { renderData } from "./dataSheet";
 import { needCount, renderCheck, srcText } from "./report/readiness";
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
@@ -417,17 +419,25 @@ function excelNotes(c: Captures | null): Record<string, string> {
 let summaries: Summary[] = [];
 let lastIntegrity: ReturnType<typeof integrityOf> = null;
 
+/** 자료 › 수집 자료 표 한 장(dataSheet.ts). 맞춰 본 결과는 본인 확인표의 점검을 읽기만 한다.
+ *  새 자료로 다시 맞춰 보기 전(checked = false)에는 앞 자료의 결과를 붙이지 않는다. */
+let checked = false;
+const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
+  const m = checked ? own.state().data?.model : undefined;
+  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll) });
+});
+function drawData() {
+  if (document.getElementById("data-sheet")) dataSheet.redraw();
+  else { const back = dataSheet.hold(); $("sources").innerHTML = dataSheet.fresh(); back(); }
+  syncSrcButtons();
+}
+// 자료별 항목을 펼치면 칸 표를 쪽으로(한 번에 하나만 열린다). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
+$("sources").addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.matches(".src-grid > details")) pageTable(d.querySelector("table"), 12); }, true);
+
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
 const recalc = makeRecalc([
-  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries, Date.now(), excelNotes(lastAll)); syncSrcButtons();   // 함께 받는 자료 묶음 12줄 + 받을 때 추천(2026-12-08)
-    $("overview").innerHTML = renderOverview(summaries);
-    // 자료를 펼치면 칸 표를 화면 높이에 맞춘 쪽으로(한 번에 하나만 열린다).
-    $("overview").querySelectorAll<HTMLDetailsElement>(".src-grid > details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) pageTable(d.querySelector("table"), 12); }));
-    // 받은 자료와 자료별 칸을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
-    const sp = ($("sources").closest(".stab-body")?.parentElement ?? $("sources").parentElement) as HTMLElement | null;   // 두 번째부터는 묶음 안에 있다
-    // 「확장 받기」·저장 상태는 받은 자료 탭에 둔다(자료별 칸 앞으로 옮긴 뒤 나눔, 처음 한 번).
-    if (sp && !sp.querySelector(":scope > .stabs")) $("overview").before($("cloud"), $("extget"));
-    secTabs(sp, "data-sources", [{ title: "수집 자료", start: "#src-drop" }, { title: "자료별 항목", start: "#overview" }]); } },
+  // 받은 때·받기부터 그린다(뒤 계산이 늦거나 실패해도 비지 않게). 맞춰 본 결과는 본인 확인표 뒤에 채운다.
+  { name: "자료", run: () => { checked = false; drawData(); } },
   // 지급(대량이체): 자금계획 원문과 금요일 출금 체크를 쓴다.
   { name: "지급", run: ({ all }) => transfer.show(all) },
   { name: "업무일지", run: ({ all, fixes }) => {
@@ -462,10 +472,11 @@ const recalc = makeRecalc([
   // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
   { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch((e) => { failed("결산을 다시 계산하지 못했습니다")(e); return null; }); } },
   { name: "본인 확인표", run: async ({ all }) => {
-    await own.show(all).catch(failed("현황을 다시 계산하지 못했습니다"));
+    checked = await own.show(all).then(() => true, (e) => { failed("현황을 다시 계산하지 못했습니다")(e); return false; });
     shell.refresh();
     await pushForecast();
   } },
+  { name: "맞춰 본 결과", run: drawData },
   // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표·프로젝트·팀 목록 + 업무일지 화면이 읽은 일지 + 업무일지 단계가 만든 장부 전표 목록(getLedger). 모두 이미 계산·읽은 것을 받기만 한다.
   // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
   { name: "경영 살핌", run: async () => {
@@ -724,7 +735,7 @@ async function start() {
     note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
     $("status").closest(".page-head")!.after(note);
   }
-  $("status").textContent = "오류 있는 것부터 보입니다"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
+  $("status").textContent = "확장 연결됨"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   // 확장 자료가 바뀌면(다른 탭 수집·평소 조회·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },

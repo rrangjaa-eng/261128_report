@@ -6,9 +6,5 @@
 }
 
 @media (max-width: 600px) {
-  .sources th.n:last-child, .sources td.n:last-child { display: none; }
-  .sources th.n, .sources td.n { width: 6em; }
-}
-@media (max-width: 600px) {
   .figs { border: 1px solid #d5dae0; }
 }

@@ -1,5 +1,5 @@
 // 「메뉴마다 표 한 장」의 공용 부품(사용자 승인 2026-12-25): 줄을 누르면 바로 아래 펼침 · 기간 단추 · 표 아래 한 줄 목록.
-// 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
+// 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)·자료(dataSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
 import { esc } from "./format";
 import { keepGet, keepSet } from "../keep";
 import { pageTable } from "../secTabs";

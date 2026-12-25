@@ -1,6 +1,7 @@
 // 장부·자금 쪽 판단 한 곳(판단 구조 2단계, 2026-12-25). 계산 결과에 규칙을 대어 PC(브라우저) 안에서 만든다. 자료를 밖으로 보내지 않는다.
 // judgeBook 이 주제마다 대상 전체를 판단해 상태와 까닭을 남기고, 「확인할 것」 문장(adviseFrom)은 그 「물어볼 것」에서만 나온다.
 // 모르는 값(null)은 「판단 못 함」이다. 0 으로 보지 않는다.
+import { josa } from "./str";
 import { mdKo as md } from "./util";
 import { heldNames, partFor, sameAsHold, SAME_AS_HOLD, type Hold, type HoldOf } from "./freshness";
 import { AR_DAYS } from "./inflow";
@@ -41,8 +42,7 @@ export interface AdviceInput {
 
 const ym = (m: string) => `${m.slice(0, 4)}년 ${+m.slice(5, 7)}월`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
-// 이름 끝 글자에 받침이 있으면 「이」, 없으면 「가」(한글이 아니면 「이」).
-const iGa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
+const iGa = (s: string) => josa(s, "이", "가");
 const dupId = (d: { key?: string; date: string; vouchers: string[] }) => d.key ?? `${d.date}-${d.vouchers.join("·")}`;
 
 /** 미수: 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫이 있으면 묻는다. */

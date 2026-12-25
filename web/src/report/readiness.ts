@@ -5,6 +5,7 @@
 import { mdKo } from "../calc/util";
 import { cashLowText } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
+import { josa } from "../calc/str";
 import { heldBy, heldFor, type Hold } from "../calc/freshness";
 import { gapTotals } from "../calc/profitgap";
 import type { PrevEstimate } from "../calc/outlook";
@@ -139,14 +140,12 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
       row("sga", "판관비", "", sga, pmSga, sgaCard, [], to("month", "m-pl", sgaCard.length ? "cardwait" : null)),
       row("profit", "영업이익", p.provisional ? "잠정" : "", profit, pm?.profit, [], cards.length ? [`위 카드가 장부에 들어오면 ${eokT(sum(cards))} 줄어듭니다.`] : [], to("month", "m-pl")),
       row("gap", "이익이 다른 프로젝트", pg ? `${cnt(gaps.length)}곳` : "", pg ? tot.bProfit - tot.iProfit : null, null,
-        g ? [`${g.name}${josa(g.name)} ${signedEokT(g.diff)}으로 가장 많이 다릅니다${g.why ? `(${g.why})` : ""}.`] : [], pg ? (g || left.length ? endedNote : [pg.rows.length ? "장부와 인트라넷이 모두 같습니다." : "견줄 수 있는 프로젝트가 없습니다."]) : ["인트라넷 프로젝트 목록을 수집하면 나옵니다."], { href: own(g ? `gap-${g.id}` : "gap-rows") }, pm?.gapN == null ? undefined : `${cnt(pm.gapN)}곳`),
+        g ? [`${g.name}${josa(g.name, "이", "가")} ${signedEokT(g.diff)}으로 가장 많이 다릅니다${g.why ? `(${g.why})` : ""}.`] : [], pg ? (g || left.length ? endedNote : [pg.rows.length ? "장부와 인트라넷이 모두 같습니다." : "견줄 수 있는 프로젝트가 없습니다."]) : ["인트라넷 프로젝트 목록을 수집하면 나옵니다."], { href: own(g ? `gap-${g.id}` : "gap-rows") }, pm?.gapN == null ? undefined : `${cnt(pm.gapN)}곳`),
       row("tax", "더 낼 법인세", "연말 예상", tax?.payable ?? null, tax?.prev?.payable, tax?.lawNeeds ? [`세법 기준 ${cnt(tax.lawNeeds)}개를 확인해야 합니다.`] : [], tax ? [] : [`결산·세금에서 ${ym.slice(0, 4)}년을 고르면 나옵니다.`], { href: tax?.lawNeeds ? "#closing/law" : "#closing/tax" }),
       row("cash", "통장 잔액", `${month(ym)} 말`, m.lastMonth.end, pm?.end, [], [], to("month", "m-flow")),
     ], m),
   };
 }
-/** 이름 뒤 「이/가」: 한글 받침이 있으면 「이」. */
-const josa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
 
 export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ other: number; /** 보고서를 만들 수 없는 까닭(gate.ts) */ blocks?: string[]; /** 제출 확정한 날(「12/4」) */ submitted?: string; /** 쓴 자료 */ src?: string; /** 보고서 옆 좁은 칸: 까닭은 노란 줄에만, 「보고서 열기」 없음 */ side?: boolean }
 
