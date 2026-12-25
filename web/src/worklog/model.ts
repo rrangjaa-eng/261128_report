@@ -4,6 +4,7 @@
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
 import { normDate } from "../../../server/ymd.mjs";
 import { goodWorklog, isObj } from "../../../server/worklog.mjs";
+import type { WorkType } from "./worktype";
 
 // 분개장 근거로 묶은 5개 분야 + 기타(직접 고르는 다른 업무). 사용자 2026-11-30, 제안 문서 https://claude.ai/artifact/Sqjtg38CtPW1cvC6yQHsio
 /** 업무 분야 8개(사용자 승인 2026-12-01 사이트 디자인 시안). 예전 이름은 area.ts migrateAreas가 옮긴다. */
@@ -160,6 +161,7 @@ export interface Entry {
   caseId: string | null;
   project?: string;        // 관련 프로젝트 번호(선택, 어떤 구분이든, 사용자 2026-12-01)
   detail?: Detail;
+  minutes?: number;        // 직접 고친 업무 시간(분). 없으면 찍힌 시각으로 센다(worktime.ts, 사용자 2026-12-25)
   createdAt: string; updatedAt: string;
   deleted?: true;          // 지우지 않고 표시만(확정본 근거가 사라지지 않게)
 }
@@ -242,6 +244,8 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   areaLearn?: Record<string, { area: Area; at: string }>;
   /** 사용자가 고친 업무 구분(표현 → 구분). 같은 표현이 다시 나오면 그 구분으로 정한다(사용자 2026-12-25). */
   kindLearn?: Record<string, { kind: WorkKind; at: string }>;
+  /** 사용자가 고친 업무 종류(표현 → 종류). 같은 표현의 일지가 모두 그 종류가 된다(worktype.ts, 사용자 2026-12-25). */
+  typeLearn?: Record<string, { type: WorkType; at: string }>;
   /** 지급요청 번호 → 관리팀 수락완료를 처음 확인한 날(수집한 날, 서울). 사용자 2026-12-01. */
   payApproved?: Record<string, string>;
   /** 지급요청 열쇠 → 대표 승인을 처음 확인한 날(수집한 날, 서울). "" = 기록을 시작할 때 이미 승인돼 있던 것(날짜 모름). 사용자 2026-12-25. */

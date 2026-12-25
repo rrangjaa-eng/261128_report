@@ -14,7 +14,7 @@ import { amt, cnt } from "../calc/money";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
-export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string }   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
+export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리" | "전표 고침"; text: string; n?: number; list?: FlowVoucher[]; edits?: LedgerEdit; sub?: string[]; ev?: string; entry?: string }   // entry = 일지 id   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
 /** ISO 시각 → 서울 [YYYY-MM-DD, HH:MM](calc/util seoulClock 에서 자름). */
 export function seoul(iso: string): [string, string] {
   const c = seoulClock(iso);
@@ -68,7 +68,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     if (!c || c[0] !== day) continue;
     const part = entryIds.has(e.id), fin = doneBy(wl, e.id).length > 0;
     const sub = segsOf(e);
-    items.push({ time: c[1], kind: part ? "일부 처리" : fin ? "할 일 완료" : "일지", text: e.text + (e.date !== day ? ` (${e.date} 일)` : ""), ...(sub.length ? { sub } : {}) });
+    items.push({ time: c[1], kind: part ? "일부 처리" : fin ? "할 일 완료" : "일지", text: e.text + (e.date !== day ? ` (${e.date} 일)` : ""), ...(sub.length ? { sub } : {}), entry: e.id });
   }
   // 「처리」 = 사이트에서 한 일 자동 기록. 「안 씀」은 빼고(따로 지우기 단추 없음, 사용자 2026-12-08).
   for (const ev of wl.events ?? []) { const c = at(ev.at); if (c && c[0] === day && !evDismissed(wl, ev.id)) items.push({ time: c[1], kind: "처리", text: ev.label, ev: ev.id }); }
