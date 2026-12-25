@@ -238,7 +238,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (!/^#own\//.test(location.hash)) resetFit(page); },
+  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });

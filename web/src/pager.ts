@@ -27,8 +27,8 @@ export function unpagedHtml(html: string): string {
 /** 지금 화면에 안 보이는 줄: 거르기·찾기로 빠짐(ft-off) 또는 다른 쪽(pg-off). */
 export const isRowOff = (r: Element) => r.classList.contains("ft-off") || r.classList.contains(PAGE_OFF);
 export const isSelectedRow = (r: Element) => r.classList.contains("is-target") || r.classList.contains("is-sel");
-/** 제 윗줄에 딸린 줄: 근거 전표(.ev-row)·펼친 내용(.ft-sub)·계좌 넣기 칸(.pay-form-row). 쪽 수에 세지 않고 윗줄과 함께 숨는다. */
-export const TAIL_ROW = "tr.ev-row, tr.ft-sub, tr.pay-form-row";
+/** 제 윗줄에 딸린 줄: 근거 전표(.ev-row)·펼친 내용(.ft-sub, 표 한 장의 .xr)·계좌 넣기 칸(.pay-form-row). 쪽 수에 세지 않고 윗줄과 함께 숨는다. */
+export const TAIL_ROW = "tr.ev-row, tr.ft-sub, tr.xr, tr.pay-form-row";
 /** 줄 r 바로 뒤에 이어진 딸린 줄 모두(다음 본 줄에서 멈춤). 하나만 따라가던 CSS(off + tr.…)는 둘째 딸린 줄을 남겼다. */
 export function tailRows(r: Element): HTMLElement[] {
   const out: HTMLElement[] = [];
@@ -65,9 +65,11 @@ export function cutPages(rows: readonly { g?: string; h: number }[], headH: (g: 
 /** 줄 번호 i 가 든 쪽(0부터). */
 export const pageOf = (cuts: readonly number[], i: number): number => { let p = 0; cuts.forEach((c, k) => { if (c <= i) p = k; }); return p; };
 
+/** 쪽 번호만(묶음을 접고 펴는 표처럼 줄 번호가 뜻이 없을 때). pg 는 0부터. */
+export const pageText = (pg: number, pages: number): string => `${cnt(pg + 1)} / ${cnt(pages)}쪽`;
 /** 쪽 글: pg 는 0부터, from 은 0부터(보이는 첫 줄), to 는 보이는 끝 줄 다음 번호. */
 export const pagerText = (pg: number, pages: number, from: number, to: number, total: number): string =>
-  `${cnt(pg + 1)} / ${cnt(pages)}쪽 · ${cnt((from + 1))}–${cnt(to)} / ${cnt(total)}건`;
+  `${pageText(pg, pages)} · ${cnt((from + 1))}–${cnt(to)} / ${cnt(total)}건`;
 
 /** 표(anchor) 아래, 감싼 스크롤 칸(sc) 안에 실제로 놓인 것의 높이(옆에 나란히 놓인 것은 빼고 아래 것만). skip 은 세지 않는다(쪽 넘기기 줄 등). */
 export function heightBelow(anchor: Element, sc: Element, skip?: Element | null): number {

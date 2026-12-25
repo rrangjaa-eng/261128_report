@@ -261,8 +261,6 @@ dialog.changes { max-width: 560px; }
   .cstep { flex: none; border-bottom: 0; border-right: 1px solid var(--line); min-width: 150px; }
 }
 
-.pyear-seg { width: max-content; margin: 0 0 8px; }
-.pyear-seg .seg-btn { flex: none; white-space: nowrap; padding: 0 18px; height: 32px; font-size: 13px; }
 @media (max-width: 600px) {
   .wl-nhead { display: none; }
   .wl-nrow { grid-template-columns: minmax(0, 1fr) 28px; row-gap: 6px; }

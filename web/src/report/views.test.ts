@@ -335,30 +335,28 @@ describe("자금 현황: 카드 확정 대기 건별 목록(2026-12-07 제안서
 });
 
 describe("프로젝트 표의 안내·계산 방법(묶음 7: 그린 뒤 CSS로 숨기던 것)", () => {
-  const paneOf = (h: string, k: string) => h.match(new RegExp(`<div class="pyear-pane" data-pyear-pane="${k}"[^>]*>`))?.[0] ?? "";
-  it("올해 표: 화면에 안 보일 안내 문단·계산 방법 접기는 그리지 않고, 계산 방법은 서랍이 읽을 data-how 로만 둔다", () => {
+  const howOf = (h: string, ft: string) => h.slice(0, h.indexOf(`data-ft="${ft}"`)).match(/data-how="[^"]*"/g)?.at(-1) ?? "";
+  it("올해 표: 화면에 안 보일 안내 문단·계산 방법 접기는 그리지 않고, 서랍이 읽을 계산 방법을 표가 갖는다", () => {
     const h = renderOwn(makeSample(), { added: new Set<string>() }, "proj");
     expect(h).not.toContain("살펴볼 것 = 장부 원가가 장부 매출보다 많음");
-    const sec = h.slice(h.indexOf('id="r-o-proj"'), h.indexOf("data-ft=\"proj\""));
-    expect(sec).not.toContain('<details class="how">');
-    expect(paneOf(h, "cur")).toMatch(/data-how="예산 = 인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽/);
+    expect(h.slice(h.indexOf('id="r-o-proj"'), h.indexOf('data-ft="proj"'))).not.toContain('<details class="how">');
+    expect(howOf(h, "proj")).toMatch(/^data-how="예산 = 인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽/);
   });
-  it("작년 표: 계산 방법은 화면에 보이고, 서랍도 작년 것(data-how)을 읽는다(올해 것을 읽던 것)", () => {
+  it("작년 표: 서랍은 작년 계산 방법(data-how)을 읽는다(올해 것을 읽던 것)", () => {
     const m = makeSample();
     m.projectsPrev = { year: "2025", rows: [{ id: "p1", code: "P1", name: "가", client: "나", team: "다", revenue: 100, cost: 50, quote: null, budget: null, carried: false }] } as never;
-    const h = renderOwn(m, { added: new Set<string>() }, "proj");
-    expect(paneOf(h, "prev")).toMatch(/data-how="2025년 분개장 행의 프로젝트 항목/);
+    expect(howOf(renderOwn(m, { added: new Set<string>() }, "proj"), "projp")).toMatch(/^data-how="2025년 분개장 행의 프로젝트 항목/);
   });
   it("작년 표·이익 차이 표: 장부 원가가 0원 이하인 프로젝트의 수익률은 「–」(100% 넘게 보이지 않음, 사용자 카드 2026-12-23)", () => {
     const m = makeSample();
     m.projectsPrev = { year: "2025", rows: [{ id: "p1", code: "P1", name: "가", client: "나", team: "다", revenue: 100, cost: -50, quote: null, budget: null, carried: false }] } as never;
-    const h = renderOwn(m, { added: new Set<string>() }, "proj"), row = h.slice(h.indexOf('data-pyear-pane="prev"'));
-    expect(row.match(/<tr id="r-[^>]*row-click[^]*?<\/tr>/)![0]).not.toMatch(/150(\.0)?%/);
+    const h = renderOwn(m, { added: new Set<string>() }, "proj");
+    expect(h.match(/id="r-projp-p1"[^]*?<\/tr>/)![0]).toMatch(/data-l="수익률">[–—]</);
     const g = makeSample();
-    g.profitGap = { excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0 }, summary: [], uncompared: [], unassigned: { revenue: 0, cost: 0, lines: 0 }, balanced: true,
+    g.profitGap = { excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0, rows: [] }, summary: [], uncompared: [], unassigned: { revenue: 0, cost: 0, lines: 0 }, balanced: true,
       rows: [{ id: "g1", code: "G1", name: "가", quote: 100, budget: 50, revenue: 200, cost: -100, iProfit: 50, bProfit: 300, diff: 250, parts: [], note: "", closed: false, clues: [], approval: "승인 전" }] };
     const gap = (["proj", "check", "pl", "todo"] as const).map((part) => renderOwn(g, { added: new Set<string>() }, part)).join("");
-    expect(gap.match(/<tr id="r-gap-g1"[^]*?<\/tr>/)![0]).not.toMatch(/150(\.0)?%/);
+    expect(gap.match(/수익률은 인트라넷 [^<]*장부 [^<]*입니다/)![0]).toMatch(/장부 [–—]입니다/);
   });
 });
 
@@ -387,7 +385,7 @@ describe("금액을 못 읽은 지급 요청(사용자 카드 Q3 2026-12-23: 합
   it("프로젝트 표·경영관리 프로젝트 표: 요청 금액 옆에 「모름 N건」", async () => {
     const m = makeSample(), p = m.projects.find((x) => !x.done && x.requested > 0)!;
     const mm = { ...m, projects: m.projects.map((x) => (x.id === p.id ? { ...x, requestUnknown: 2 } : x)) };
-    expect(renderOwn(mm, st(), "proj").match(new RegExp(`<tr id="r-proj-${p.id}"[\\s\\S]*?</tr>`))![0]).toMatch(/요청 [^<]*· 모름 2건/);
+    expect(renderOwn(mm, st(), "proj").match(new RegExp(`id="r-proj-${p.id}"[\\s\\S]*?</tr>`))![0]).toMatch(/data-l="낼 금액"[^>]*>[^<]*· 모름 2건/);
     const { renderMgmtYear } = await import("./mgmtDocs");
     expect(renderMgmtYear(mm, { ceo: [], edits: [], missing: [] } as never).html).toMatch(new RegExp(`${p.id}[\\s\\S]{0,1500}· 모름 2건`));
   });

@@ -69,18 +69,9 @@ td.is-low b, td.is-low { color: var(--warn); }
 .today-t b { font-size: 15px; font-weight: 700; }
 .today-t small { font-size: 13px; margin-top: 3px; }
 .rl-st { font-weight: 400; }
-#r-o-proj td.c-code { font-weight: 400; }
-[data-ft="proj"] .ft-n, [data-ft="proj"] .ft-count, [data-ft="projp"] .ft-n, [data-ft="projp"] .ft-count { display: none; }
-[data-ft="proj"] .ft-bar, [data-ft="projp"] .ft-bar { display: flex; align-items: center; gap: 8px; }
-[data-ft="proj"] .ft-tools, [data-ft="projp"] .ft-tools { display: contents; }
-[data-ft="proj"] .ft-find, [data-ft="projp"] .ft-find { order: -1; flex: 0 0 200px; }
-[data-ft="proj"] .ft-hint, [data-ft="projp"] .ft-hint { margin-left: auto; }
 .wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
 .wl-res[open] > summary::before { content: "▾"; }
 .wl-res .wl-more { margin-top: 10px; }
-/* 시안: 프로젝트 표는 수익률 낮은 순이 처음이고 머리칸에 「▼」(정렬 중 표시). */
-[data-ft="proj"] th[aria-sort="ascending"] .ft-dir, [data-ft="projp"] th[aria-sort="ascending"] .ft-dir { font-size: 0; }
-[data-ft="proj"] th[aria-sort="ascending"] .ft-dir::after, [data-ft="projp"] th[aria-sort="ascending"] .ft-dir::after { content: " ▼"; font-size: 11px; }
 /* 오늘 할 일 안의 본인 확인표는 보이는 내용이 없다. 점검 화면에 갔다 오면 남는 스크롤 칸(최소 120px)이 빈칸을 만들지 않게 접는다. */
 [data-own="todo"] .fit-flow { flex: none; }
 [data-own="todo"] .fit-flow > .fit-scroll { flex: none; min-height: 0; margin-top: 0; overflow: visible; }

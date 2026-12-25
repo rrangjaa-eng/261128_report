@@ -231,7 +231,7 @@ describe("보고 기록과 확인표", () => {
     const h: History = { weeks: { "2026-11-27": { ...now, payDate: "2026-11-27", asOf: "2026-11-26" } }, months: { [m.prevMonth!.month]: { ...monthSnap(m), month: m.prevMonth!.month } } };
     const r = withHistory(m, h);
     expect(r.lastWeek).toMatchObject({ payDate: "2026-11-27", asOf: "2026-11-26", in4w: now.in4w, out4w: now.out4w });
-    expect(r.prevMonth!.gapN).toBe(1);
+    expect(r.prevMonth).toMatchObject({ gapN: 1, gaps: { A: 1 } });
     expect(monthSnap({ ...m, profitGap: null })).not.toHaveProperty("gapN");
   });
   it("reportPage.check: 보고서와 같은 준비(고친 값·지난 기록)를 거친 모델, 못 만들면 까닭, 낸 것은 제출한 날", async () => {
@@ -324,7 +324,7 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     expect(row(monthCheck(m, tax), "sales").need).toEqual([]);
   });
   it("견준 프로젝트가 없으면 「모두 같습니다」라고 하지 않는다", () => {
-    const m = makeSample(); m.profitGap = { rows: [], summary: [], uncompared: [{ id: "a", name: "a", reason: "" }], excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0 } } as unknown as ProfitGapModel;
+    const m = makeSample(); m.profitGap = { rows: [], summary: [], uncompared: [{ id: "a", name: "a", reason: "" }], excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0, rows: [] } } as unknown as ProfitGapModel;
     expect(row(monthCheck(m, tax), "gap").why).toEqual(["견줄 수 있는 프로젝트가 없습니다."]);
   });
   it("보류한 점검은 「확인하지 못한 점검」에 또 세지 않는다", () => {
