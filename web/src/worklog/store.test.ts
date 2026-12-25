@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { memoryBackend } from "../localstore";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { makeWorklogStore, mergeWorklog } from "./store";
+import { copyReport, newReport } from "./draft";
 
 const e = (id: string, at: string, text = id): Entry => ({ id, date: "2099-01-01", area: "기타", text, qty: [], caseId: null, createdAt: at, updatedAt: at });
 describe("일지 저장(테스트 자료)", () => {
@@ -152,5 +153,14 @@ describe("일괄 입력분 시각(테스트 자료)", () => {
     const fake = (async () => new Response(JSON.stringify({ data, generation: "1" }), { status: 200 })) as typeof fetch;
     const { wl } = await makeWorklogStore(memoryBackend(), fake).load();
     expect(wl.entries[0]!.createdAt).toBe("2026-04-01T00:00:00.000Z");
+  });
+});
+
+describe("눈여겨볼 일 고르기도 합칠 때 남는다(검토 2026-12-25)", () => {
+  it("나중에 고른 쪽이 이기고, 고친 새 판에도 이어진다", () => {
+    const wl = { ...emptyWorklog(), entries: [e("a", "2099-01-01T00:00:00Z")] }, r = newReport(wl, "week", "2099-01-01", "r", "2099-01-02T00:00:00Z");
+    const mine = { ...r, dutyPicks: { 총무: ["a"] }, dutyAt: "2099-01-03T00:00:00Z" };
+    for (const m of [mergeWorklog({ ...wl, reports: [r] }, { ...wl, reports: [mine] }), mergeWorklog({ ...wl, reports: [mine] }, { ...wl, reports: [r] })]) expect(m.reports[0]!.dutyPicks).toEqual({ 총무: ["a"] });
+    expect(copyReport(mine, { ...wl, reports: [mine] }, "r2", "2099-01-04T00:00:00Z").dutyPicks).toEqual({ 총무: ["a"] });
   });
 });

@@ -9,7 +9,7 @@ import { plRows } from "../calc/profit";
 import { leadDate, normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { bookYears, joinYears } from "../calc/prev";
-import { isoAddDays, isoMonthEnd, median, seoulDayOf, toIso } from "../calc/util";
+import { dottedDate, isoAddDays, isoMonthEnd, median, seoulDayOf, toIso } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import type { LedgerEdit } from "./model";
 
@@ -157,6 +157,11 @@ export function cardByUseMonth(l: Ledger, start: string, end: string, gotOf: (ym
 }
 
 let current: Ledger | null = null;
+/** 확정 전에 화면에서만: 장부를 받은 날이 기간 끝(또는 오늘)보다 앞이면 그 뒤 입력한 전표가 빠져 있다. 없으면 "". */
+export function ledgerCutNote(l: Ledger | null, end: string, today: string): string {
+  const got = l && gotFor(l, end);
+  return got && got < (today < end ? today : end) ? `장부는 ${dottedDate(got)}에 받은 것입니다. 그 뒤 입력한 전표는 장부를 다시 받으면 들어갑니다.` : "";
+}
 export const setLedger = (l: Ledger | null) => { current = l; };
 export const getLedger = () => current;
 

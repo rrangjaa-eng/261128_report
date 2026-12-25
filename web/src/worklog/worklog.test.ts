@@ -17,8 +17,8 @@ describe("1. 한 줄 정기 업무", () => {
     const e = entry({ date: "2026-11-30", text: "법인카드 사용 내역 정리" });
     expect(entryProblems(e)).toEqual([]);
     const items = draftItems(wl([e]), "week", "2026-11-30", "2026-12-06");
-    expect(items.find((x) => x.key === `e:${e.id}`)?.text).toContain("법인카드 사용 내역 정리");
-    expect(items.every((x) => x.sec === "1")).toBe(true);   // 성과·이슈 칸을 억지로 만들지 않음
+    expect(items.find((x) => x.key === `w:e:${e.id}`)?.text).toContain("법인카드 사용 내역 정리");
+    expect(items.every((x) => x.sec === "1")).toBe(true);
   });
   it("한 일이 비면 저장 안 됨", () => {
     expect(entryProblems({ date: "2026-11-30", area: "기타", text: " ", qty: [] })).toContain("오늘 한 일을 입력하세요.");
@@ -61,7 +61,8 @@ describe("3. 한 이슈를 세 날짜에", () => {
     const text = draftItems(dupCase(), "year", "2026-01-01", "2026-12-31").map((x) => x.text).join("\n");
     expect(text).toContain("중복 청구 420만 원을 지급 전에 발견해 정정");
     expect(text).not.toMatch(/절감|창출|수익|%/);
-    expect(text).toContain("(역할: 제안)");
+    expect(text).toContain("역할: 처리, 제안");
+    expect(text).toContain("지급 전 계산서 번호 중복 확인 절차 제안(제안)");
   });
 });
 
@@ -110,9 +111,9 @@ describe("6. 수치 없는 의사결정 지원", () => {
     const t = draftItems(w, "month", "2026-12-01", "2026-12-31").map((x) => x.text).join("\n");
     expect(t).toContain("(역할: 제안)".replace("(역할: 제안)", "결과: 1월 지급부터 적용하기로 결정"));
     expect(t).toContain("대표 결정: 대표이사 「지급 일정 변경안」 승인 (12. 3.)");
-    expect(t).not.toMatch(/수치:/);
+    expect(t).not.toMatch(/전→후:/);
     const y = draftItems(w, "year", "2026-01-01", "2026-12-31").map((x) => x.text).join("\n");
-    expect(y).toContain("조치: 12. 1. 월말 일괄 지급을 15일·말일 두 번으로 나누는 안 제안(역할: 제안)");
+    expect(y).toContain("역할: 제안 — 12. 1. 시작: 월말 일괄 지급을 15일·말일 두 번으로 나누는 안 제안");
     // 결정 전 주간에는 결정 대기
     const wk = agg(w, "week", "2026-11-30");
     expect(wk.achievements.length).toBe(1);
@@ -131,7 +132,7 @@ describe("7. 빈 기간 · 다시 만들기 · 확정 보존", () => {
   it("고친 문장은 다시 만들어도 남고, 원본이 바뀌면 표시된다", () => {
     const w = dupCase();
     let r = newReport(w, "week", "2026-12-02", "r2", T);
-    const key = r.items.find((x) => x.key.startsWith("a:"))!.key;
+    const key = r.items.find((x) => x.key.startsWith("w:"))!.key;
     r = editLine(r, key, "거래처 A 중복 청구 420만 원 지급 전 정정", T);
     w.entries[1]!.detail!.result = "중복 청구 420만 원 정정 완료";
     const { report, prevKeys } = regenerate(r, w, T);
@@ -139,7 +140,7 @@ describe("7. 빈 기간 · 다시 만들기 · 확정 보존", () => {
     expect(l.text).toBe("거래처 A 중복 청구 420만 원 지급 전 정정");
     expect(l.state).toBe("원본 바뀜");
     // 근거 일지를 지우면 고친 문장은 따로 남는다
-    w.entries[1]!.deleted = true; w.entries[2]!.deleted = true;
+    for (const e of w.entries) e.deleted = true;
     const r3 = regenerate(report, w, T).report;
     expect(orphanEdits(r3).map((x) => x.key)).toEqual([key]);
   });
@@ -167,7 +168,7 @@ describe("제안 5·6", () => {
   it("과장 문구를 알려 준다", () => {
     const w = dupCase();
     let r = newReport(w, "week", "2026-12-02", "r6", T);
-    const key = r.items.find((x) => x.key.startsWith("a:"))!.key;
+    const key = r.items.find((x) => x.key.startsWith("w:"))!.key;
     r = editLine(r, key, "연간 5,040만 원 절감", T);
     expect(lint(r, w).map((x) => x.why)[0]).toContain("절감");
   });
@@ -175,19 +176,21 @@ describe("제안 5·6", () => {
 
 describe("할 일", () => {
   it("체크하면 일지 1건, 결과를 적으면 성과 사례, 안 적으면 기록만", async () => {
-    const { completeTodo, reopenTodo, todoList, syncNextTodos } = await import("./todos");
+    const { doneAndLogged } = await import("./testkit");
+    const { reopenTodo, todoList, syncNextTodos } = await import("./todos");
     let w: Worklog = { ...emptyWorklog(), todos: [
       { id: "t1", title: "12월 법인카드 정산", due: "2026-12-01", createdAt: T, updatedAt: T },
       { id: "t2", kind: "개선", title: "지급 승인 절차 개선안", createdAt: T, updatedAt: T }] };
     expect(todoList(w, "2026-12-02").overdue.map((t) => t.id)).toEqual(["t1"]);
-    w = completeTodo(w, "t1", { date: "2026-12-02", area: "회계·증빙", now: T, entryId: "x1" });
-    w = completeTodo(w, "t2", { date: "2026-12-03", area: "내부통제·개선", result: "대표 결재 단계 1개 줄임", now: T, entryId: "x2" });
+    w = doneAndLogged(w, "t1", { date: "2026-12-02", area: "회계·증빙", now: T, entryId: "x1" });
+    w = doneAndLogged(w, "t2", { date: "2026-12-03", area: "내부통제·개선", result: "대표 결재 단계 1개 줄임", now: T, entryId: "x2" });
     const p = aggregate(w, "week", "2026-11-30", "2026-12-06");
     expect([p.entries.length, p.achievements.length]).toEqual([2, 1]);
     expect(p.achievements[0]!.confirmedOn).toBe("2026-12-03");
-    w = reopenTodo(w, "t2", T);
+    // 체크를 풀면: 결과를 적은 일지는 남고(검토 2026-12-25), 결과 없이 넣은 일지는 함께 거둔다
+    w = reopenTodo(reopenTodo(w, "t2", T), "t1", T);
     const q = aggregate(w, "week", "2026-11-30", "2026-12-06");
-    expect([q.entries.length, q.achievements.length]).toEqual([1, 0]);
+    expect(q.entries.map((e) => e.id)).toEqual(["x2"]);
     // 다음 조치는 할 일로 한 번만
     w.entries.push(entry({ date: "2026-12-04", text: "x", detail: { next: { what: "거래처 확인", who: "구매팀", due: "2026-12-10" } } }));
     let k = 0; const id = () => `n${++k}`;
@@ -205,7 +208,7 @@ describe("처음 구분: 정기 / 개선·이슈", () => {
     const p = agg(w, "month", "2026-12-01");
     expect(p.achievements.map((u) => u.title)).toEqual(["증빙 누락 점검표"]);
     expect(p.open.map((u) => u.title)).toEqual(["마감 체크리스트 도입"]);   // 결과 미확인으로 남음
-    expect(draftItems(w, "month", "2026-12-01", "2026-12-31").find((x) => x.sec === "1")!.text).toContain("결과: 3영업일에 마감");
+    expect(draftItems(w, "month", "2026-12-01", "2026-12-31").find((x) => x.text.includes("] 월 마감"))!.text).toContain("결과: 3영업일에 마감");
   });
 });
 

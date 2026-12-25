@@ -20,26 +20,27 @@ describe("검토 오류 고침(테스트 자료)", () => {
     expect(lint(r, wl2)[0]!.why).toContain("다시 만들기");
     expect(isStale(regenerate(r, wl2, t).report, wl2)).toBe(false);
   });
-  it("2. 요지 주요 성과 건수 = 보이는 줄 수(뺀 줄은 안 셈)", () => {
+  it("2. 뺀 줄은 업무 표에 안 나온다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [ach("a1", "2099-01-05", "첫째"), ach("a2", "2099-01-06", "둘째"), ach("a3", "2099-01-07", "셋째")] };
     let r = newReport(wl, "month", "2099-01-05", "r2", t);
-    const k = r.items.find((x) => x.key.startsWith("a:") && x.text.includes("셋째"))!.key;
+    const k = r.items.find((x) => x.key.startsWith("w:") && x.text.includes("셋째"))!.key;
     r = editLine(r, k, "", t, true);
     const h = buildHtml(r, wl, "2099-02-01", true);
-    expect(h).toMatch(/주요 성과<\/td>[\s\S]*?2건/);
+    expect(h).not.toContain(`<td data-l="무엇을">셋째`);
+    expect(h.match(/data-l="무엇을"/g)).toHaveLength(2);
   });
   it("3. 같은 일지에 필요한 결정과 받은 결정을 함께 적으면 결재 대기가 아니다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "d1", date: "2099-01-05", kind: "개선", detail: { decisionNeeded: "절차 승인", decision: { by: "대표", what: "절차", outcome: "승인", date: "2099-01-05" } } })] };
     expect(pendingDecision(units(wl)[0]!, "2099-01-31")).toBeNull();
   });
-  it("4. 연간 사례: 구분 칸과 금액 꼬리표, 고른 순서 유지", () => {
+  it("4. 연간 업무: 결과 칸에 금액, 고른 순서 유지", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [
       E({ id: "y1", date: "2099-03-01", kind: "개선", text: "정확성 건", detail: { result: "맞춤", resultDate: "2099-03-01", impact: { type: "정확하게 맞춤" } } }),
       E({ id: "y2", date: "2099-04-01", kind: "개선", text: "감면 건", detail: { result: "환급", resultDate: "2099-04-01", impact: { type: "세금·비용을 줄임", amount: 1000, status: "확정", basis: "통지서" } } }),
     ] };
     const r = { ...newReport(wl, "year", "2099-06-01", "r4", t), picks: ["e:y1", "e:y2"] };
     const h = buildHtml(regenerate(r, wl, t).report, wl, "2099-12-31", true);
-    const tbl = h.slice(h.indexOf("구분</th><th>업무"));
+    const tbl = h.slice(h.indexOf("연간 업무 내역"));
     expect(tbl).toContain("세액·비용 감면");
     expect(tbl).toContain("1,000원");
     expect(tbl.indexOf("정확성 건")).toBeLessThan(tbl.indexOf("감면 건"));
@@ -47,8 +48,8 @@ describe("검토 오류 고침(테스트 자료)", () => {
   it("5. 표가 모르는 「이름: 값」 조각도 인쇄에 남는다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "w1", date: "2099-01-05", text: "전표 검토" })] };
     let r = newReport(wl, "week", "2099-01-05", "r5", t);
-    r = editLine(r, r.items[0]!.key, `${r.items[0]!.text} — 사유: 거래처 요청`, t);
-    expect(buildHtml(r, wl, "2099-01-11", true)).toContain("<b>사유</b> 거래처 요청");
+    r = editLine(r, r.items[0]!.key, `${r.items[0]!.text} — 사유: 거래처 요청 — 비고: 다음 달 재확인`, t);
+    expect(buildHtml(r, wl, "2099-01-11", true)).toMatch(/data-l="왜"><div>거래처 요청<\/div>[\s\S]*<b>비고<\/b> 다음 달 재확인/);
   });
   it("6. 지난 기간 마지막 날(평일)이 기한인 회차는 안 했으면 지연", () => {
     const rt: Routine = { id: "rm", title: "월말 마감", area: "회계·증빙", every: "month", day: 31, createdAt: t, updatedAt: t };

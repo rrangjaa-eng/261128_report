@@ -1,9 +1,10 @@
 // 경영관리 업무일지 · 업무 보고(사용자 요청 2026-11-30).
 // 일지(활동 1건) → 사안(여러 일지를 잇는 일) → 기간별 업무 보고(초안 → 고치기 → 확정).
-// 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 성과 사례(결과가 확인된 고유 건) / 후속 관리(진행 중·결정 대기).
+// 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 결과가 확인된 고유 건 / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
 import { normDate } from "../../../server/ymd.mjs";
 import { goodWorklog, isObj } from "../../../server/worklog.mjs";
+import type { WorkType } from "./worktype";
 
 // 분개장 근거로 묶은 5개 분야 + 기타(직접 고르는 다른 업무). 사용자 2026-11-30, 제안 문서 https://claude.ai/artifact/Sqjtg38CtPW1cvC6yQHsio
 /** 업무 분야 8개(사용자 승인 2026-12-01 사이트 디자인 시안). 예전 이름은 area.ts migrateAreas가 옮긴다. */
@@ -11,6 +12,8 @@ export const AREAS = ["자금·지급", "회계·증빙", "세무·신고", "인
 export type Area = (typeof AREAS)[number];
 export const ROLES = ["직접 처리", "검토", "제안", "조율", "최종 승인"] as const;
 export type Role = (typeof ROLES)[number];
+/** 화면·보고서에 보이는 「무엇을 했나」 이름(저장 값은 그대로, 사용자 2026-12-25 처리/확인/조율/제안/승인). */
+export const ROLE_NAME: Record<Role, string> = { "직접 처리": "처리", 검토: "확인", 제안: "제안", 조율: "조율", "최종 승인": "승인" };
 export const DECISION_OUTCOMES = ["승인", "적용", "보류", "반려"] as const;
 export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
 
@@ -37,7 +40,7 @@ export interface Detail {
   action?: string;         // 내가 한 판단·조치
   role?: Role;             // 내 역할
   result?: string;         // 확인된 결과
-  resultDate?: string;     // 결과 확인일(YYYY-MM-DD). 결과 글과 함께 있어야 성과로 센다.
+  resultDate?: string;     // 결과 확인일(YYYY-MM-DD). 결과 글과 함께 있어야 결과가 확인된 일로 센다.
   resultBy?: string;       // 결과를 확인해 준 사람(사용자 2026-12-01: 대표께 알린·지시받은 일은 누구에게 확인받았는지)
   metrics?: Metric[];
   evidence?: Evidence[];
@@ -48,7 +51,7 @@ export interface Detail {
   trigger?: Trigger;       // 시작 계기(가-4, 모든 구분에서 선택)
   toldOn?: string;         // 대표께 알린 날
   askedOn?: string;        // 대표가 나중에 묻거나 지시한 날
-  impact?: Impact;         // 대표에게 주는 의미(사용자 2026-11-30: 대표가 성과로 알아보게)
+  impact?: Impact;         // 대표에게 주는 의미(사용자 2026-11-30: 대표가 뜻을 알아보게)
 }
 
 /** 대표가 신경 쓰는 쪽. 금액은 원자료 값 그대로만(절감·수익으로 바꾸지 않고, 여러 건을 합치지 않는다). */
@@ -95,17 +98,12 @@ export interface MonthInput { closeDays?: number; updatedAt: string }
 export interface Impact { type: ImpactType; amount?: number; basis?: string; status?: "결정" | "확정"; other?: string }   // other = 「기타」일 때 직접 적은 효과   // status 는 받아 온 돈·줄어든 세금·비용만   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
 
 /** 처음 구분(사용자 2026-11-30): 정기 = 운영 실적(처리량·기한), 이슈 = 문제 발견·대응, 개선 = 방식·절차를 바꾸거나 제안.
- *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
+ *  이슈·개선은 끝날 때까지 이어서 살핀다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
 export const KINDS = ["정기", "이슈", "개선"] as const;
 export type WorkKind = (typeof KINDS)[number];
 /** 화면에 보이는 구분 이름(사용자 2026-12-01). 저장 값(정기·이슈·개선)은 그대로 둔다. */
 export const WORK_KIND_NAME: Record<WorkKind, string> = { 정기: "정기 업무", 이슈: "요청·이슈 대응", 개선: "개선" };
 export const WORK_KIND_SHORT: Record<WorkKind, string> = { 정기: "정기", 이슈: "요청·이슈", 개선: "개선" };
-export const KIND_HINT: Record<WorkKind, string> = {
-  정기: "매번 하는 일. 예) 주간 자금계획, 월 마감, 법인카드 정산, 주간 대표 보고",
-  이슈: "요청을 받았거나 문제가 먼저 보인 일. 예) 같은 계산서로 지급요청 2건 발견 → 지급 보류",
-  개선: "더 낫게 바꾸려 한 일. 예) 지급 전 계산서 번호 중복 확인 절차 추가",
-};
 export const entryKind = (e: { caseId?: string | null; kind?: WorkKind }, c?: { kind?: WorkKind } | null): WorkKind =>
   e.kind && e.kind !== "정기" ? e.kind : e.caseId ? (c?.kind && c.kind !== "정기" ? c.kind : "이슈") : e.kind ?? "정기";
 
@@ -147,8 +145,11 @@ export interface Entry {
   kind?: WorkKind;         // 없으면 정기
   redo?: Redo;             // 정기 업무를 다시 작업한 것
   fromEvent?: string;      // 사이트 기록에서 만든 일지(SiteEvent.id)
-  endedOn?: string;        // 사안 없는 이슈·개선을 성과 없이 끝낸 날(검토 2026-11-30 나-13)
+  /** 확인한 자동 초안(worklog/drafts.ts)과 그때 건수. 같은 초안을 다시 올리지 않고, 건수가 늘면 는 만큼만 올린다. made = 초안 글로 새로 만든 일지의 그 글(있던 일지에 붙였으면 없음). */
+  drafts?: { id: string; n: number; made?: string }[];
+  endedOn?: string;        // 사안 없는 이슈·개선을 결과 없이 끝낸 날(검토 2026-11-30 나-13)
   areaWhy?: string;        // 사이트가 분야를 정한 근거(사용자 2026-11-30). 없으면 직접 고른 것
+  kindWhy?: string;        // 사이트가 업무 구분을 정한 까닭(kind.ts, 사용자 2026-12-25). 없으면 직접 고른 것
   areaCheck?: true;        // 사이트가 분야를 못 정함 → 「분야 확인 필요」(분야 칸은 임시로 기타)
   date: string;            // YYYY-MM-DD
   area: Area;
@@ -157,6 +158,7 @@ export interface Entry {
   caseId: string | null;
   project?: string;        // 관련 프로젝트 번호(선택, 어떤 구분이든, 사용자 2026-12-01)
   detail?: Detail;
+  minutes?: number;        // 직접 고친 업무 시간(분). 없으면 찍힌 시각으로 센다(worktime.ts, 사용자 2026-12-25)
   createdAt: string; updatedAt: string;
   deleted?: true;          // 지우지 않고 표시만(확정본 근거가 사라지지 않게)
 }
@@ -166,7 +168,7 @@ export const entryOrder = (a: Entry, b: Entry) => (a.date < b.date ? -1 : a.date
 
 export interface Case {
   id: string; title: string; area: Area; kind?: WorkKind;   // 이슈 또는 개선(없으면 이슈)
-  /** 성과 없이 끝낸 날(그날부터 후속 관리에서 빠짐). */
+  /** 결과 없이 끝낸 날(그날부터 후속 관리에서 빠짐). */
   endedOn?: string;
   /** 이은 정합성 점검(제안 3). 점검 이력의 발견일·해소일을 후보로 보인다(저절로 결과가 되지 않음). */
   checkId?: string;
@@ -178,7 +180,9 @@ export type ReportKind = "week" | "month" | "year";
 export const KIND_LABEL: Record<ReportKind, string> = { week: "주간", month: "월간", year: "연간" };
 
 /** 보고서 한 줄(자동 초안). key 는 근거에서 만든 고정 열쇠라 다시 만들어도 같다. */
-export interface Item { key: string; sec: string; text: string; refs: string[] }
+export interface Item { key: string; sec: string; text: string; refs: string[];
+  res?: string[];         // 이 줄에 결과가 실린 일지 번호(다른 기간 보고에서 같은 결과를 다시 세지 않게)
+}
 /** 직접 고친 문장: 고칠 때의 자동 문장(orig)을 같이 둔다. hide = 이 줄 빼기. */
 export interface ItemEdit { text: string; orig: string; at: string; hide?: boolean }
 
@@ -189,6 +193,8 @@ export interface Report {
   items: Item[];                         // 마지막으로 만든 자동 초안
   edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
   picks?: string[];                      // 연간 대표 사례 순서(사안 열쇠). 없으면 자동 순서.
+  dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
+  dutyAt?: string;                       // dutyPicks 를 고른 때(합칠 때 나중 것이 이기게)
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
   ledgerSeen?: Record<string, string>;   // 확정할 때 근거 전표의 장부 값(열쇠 → 한 줄). 확정 뒤 장부가 바뀌면 알림만.
@@ -212,9 +218,10 @@ export function packNexts(rows: (Next & { idx: number })[]): Pick<Detail, "next"
   return out;
 }
 
-/** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 성과로 세지 않는다. */
+/** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 업무로 세지 않는다. */
 export interface Todo {
   id: string; title: string; due?: string; area?: Area; caseId?: string | null; kind?: WorkKind;
+  project?: string;        // 한 줄에서 읽은 관련 프로젝트(일지에 넣으면 그 일지로 이어짐)
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
   fromIdx?: number;        // 그 일지의 몇째 다음 할 일인지(0 = 첫 줄, 없으면 0)
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
@@ -223,6 +230,7 @@ export interface Todo {
   carried?: true;          // 일부만 됨: 남은 일을 그 일지의 다음 할 일로 넘기고 닫음(사용자 2026-12-02)
   bound?: true;            // 완료를 이미 적어 둔 일지에 묶음(새 일지를 만들지 않음, 사용자 2026-12-01 중복 지적). 완료를 풀어도 그 일지는 지우지 않는다
   doneAt?: string;         // 완료를 누른 시각(사용자 2026-11-30 「완료를 누르는 시점으로」). doneOn = 그 시각의 서울 날짜
+  log?: "ask" | "made" | "off";   // 끝낸 일을 일지에 넣을지: 물어봄·넣음·뺌(board.ts, 사용자 2026-12-25). 없으면 예전 방식으로 끝낸 것
   doneFor?: string;        // 기한 판정용 처리일(사용자 2026-11-30 검토 결정). 누른 시각은 그대로 두고 판정에만 쓴다(「고침」 표시)
   gotOn?: string;          // 자료 받은 날(반복 업무에 자료 받을 곳이 있을 때)
   parts?: { date: string; entryId: string }[];   // 완료 전에 나눠서 미리 해 둔 날(각각 일지 1건)
@@ -232,11 +240,30 @@ export interface Todo {
 /** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
 export type CheckLog = Record<string, { title: string; days: Record<string, "ok" | "fail" | "unknown"> }>;
 
+/** 진행 건의 단계. 회신 기다림이면 who = 기다리는 상대. log = 옮긴 날 일지에 넣을 줄: 없으면 물어볼 것, "made" 넣음, "off" 뺌. */
+export const STAGES = ["할 일", "하는 중", "회신 기다림", "끝남"] as const;
+export type Stage = (typeof STAGES)[number];
+/** ended = 옮긴 직후 기록에서 읽은 단계가 「끝남」이었나(기록과 어긋나게 된 표시를 거르는 데 씀, board.ts). */
+export interface StageMark { to: Stage; on: string; at: string; who?: string; log?: "made" | "off"; ended?: true }
+
 export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput>;
   /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
   areaLearn?: Record<string, { area: Area; at: string }>;
+  /** 사용자가 고친 업무 구분(표현 → 구분). 같은 표현이 다시 나오면 그 구분으로 정한다(사용자 2026-12-25). */
+  kindLearn?: Record<string, { kind: WorkKind; at: string }>;
+  /** 사용자가 고친 업무 종류(표현 → 종류). 같은 표현의 일지가 모두 그 종류가 된다(worktype.ts, 사용자 2026-12-25). */
+  typeLearn?: Record<string, { type: WorkType; at: string }>;
+  /** 고친 이름표 「무엇을 했나」·「왜 시작했나」(표현 → 값, null = 비움). duty.ts, 사용자 2026-12-25. */
+  roleLearn?: Record<string, { role: Role | null; at: string }>;
+  triggerLearn?: Record<string, { trigger: Trigger | null; at: string }>;
+  /** 진행 건에서 옮긴 단계(할 일·사안 id → 단계). 나중에 옮긴 것이 이긴다(board.ts). */
+  stages?: Record<string, StageMark>;
+  /** 이달 업무표에서 「안 함」을 누른 제안(제안 이름 → 누른 시각). */
+  routineOff?: Record<string, { at: string }>;
   /** 지급요청 번호 → 관리팀 수락완료를 처음 확인한 날(수집한 날, 서울). 사용자 2026-12-01. */
   payApproved?: Record<string, string>;
+  /** 지급요청 열쇠 → 대표 승인을 처음 확인한 날(수집한 날, 서울). "" = 기록을 시작할 때 이미 승인돼 있던 것(날짜 모름). 사용자 2026-12-25. */
+  paidSeen?: Record<string, string>;
   /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 하루 흐름·업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
   evOff?: Record<string, { off: boolean; at: string }>;
   /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 하루 흐름에만. */
@@ -277,6 +304,9 @@ export function readWorklog(v: unknown): Worklog | null {
   return { ...(v as unknown as Worklog), todos: (v.todos as Todo[] | undefined) ?? [] };
 }
 
+/** 일지 넣기: 같은 번호가 있으면 바꿔 넣는다(두 창에서 같은 줄을 넣어도, 지웠다 다시 넣어도 한 건). */
+export const putRow = (wl: Worklog, e: Entry): Worklog => ({ ...wl, entries: wl.entries.some((x) => x.id === e.id) ? wl.entries.map((x) => (x.id === e.id ? e : x)) : [...wl.entries, e] });
+
 /** 저장 전 검사: 꼭 필요한 칸만. 고칠 말을 돌려준다(없으면 빈 배열). */
 export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }, today?: string): string[] {
   const p: string[] = [];
@@ -292,7 +322,7 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   for (const x of d?.evidence ?? []) if (x.mail && (!isDate(x.mail.date) || !x.mail.who.trim() || !x.mail.subject.trim() || !x.mail.gist.trim())) p.push("메일 근거는 날짜·상대·제목·요지를 모두 입력하세요(대표가 읽는 칸입니다).");
   if ([d?.next, ...(d?.nextMore ?? [])].some((x) => x && !x.what.trim() && x.due)) p.push("다음 할 일 기한만 있고 할 일이 비었습니다.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
-  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 선택하세요.");
+  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("효과 유형을 선택하세요.");
   if (d?.impact?.type === "기타" && !d.impact.other?.trim()) p.push("「기타」 효과를 직접 입력하세요.");
   if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.askedOn && !isDate(d.askedOn)) p.push("대표가 묻거나 지시한 날을 YYYY-MM-DD로 넣으세요.");

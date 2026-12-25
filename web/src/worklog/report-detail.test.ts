@@ -19,12 +19,11 @@ const wl: Worklog = { ...emptyWorklog(), events: [coll, tr],
   ] };
 
 describe("주간 보고·하루 흐름에 일지 내용", () => {
-  it("주간 업무 내역에 처리 내용 칸(적힌 칸만, 입력 그대로)", () => {
+  it("주간 업무 내역에 적힌 칸만, 입력 그대로", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = buildHtml(r, wl, "2099-01-11", true);
-    expect(h).toContain("<th>처리 내용</th>");
-    expect(h).not.toContain("이슈 및 조치");   // 정기 업무 조치는 처리 내용에만
-    for (const s of ["<b>범위</b> 협력사 대금 3건", "<b>조치</b> 금액 대조 후 이체(역할: 직접 처리)", "<b>계기</b> 대표 지시", "<b>대표 보고</b> 1. 6.", "<b>근거</b> 지급요청서 12"]) expect(h).toContain(s);
+    expect(h).not.toContain("이슈 및 조치");
+    for (const s of ["<div>협력사 대금 3건</div>", "<div>금액 대조 후 이체</div>", "<div>처리</div>", "<div>대표 지시</div>", "<b>대표 보고</b> 1. 6.", "<b>근거</b> 지급요청서 12"]) expect(h).toContain(s);
   });
   it("하루 흐름 일지 줄 아래 같은 내용", () => {
     const f = dayFlow(wl, null, "2099-01-06");

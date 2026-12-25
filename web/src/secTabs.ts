@@ -76,11 +76,11 @@ export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageO
   const main = Array.from(tb.rows).filter((r) => !r.matches(TAIL_ROW));
   pageRows(main, table.closest(".tw, .proof-ev, .cost-scroll") ?? table, per, opt && typeof opt === "object" ? opt : {});
 }
-/** 긴 카드 목록(ul.items 등)을 쪽으로. 쪽 크기: PC 5개, 휴대폰 3개. */
-export function pageList(ul: HTMLElement | null): void {
+/** 긴 카드 목록(ul.items 등)을 쪽으로. 쪽 크기: PC 5개, 휴대폰 3개. key: 다시 그려도 보던 쪽을 기억한다. */
+export function pageList(ul: HTMLElement | null, opt: PageOpt = {}): void {
   if (!ul || ul.dataset.paged) return;
   ul.dataset.paged = "1";
-  pageRows(Array.from(ul.children) as HTMLElement[], ul, isNarrow() ? 3 : 5);
+  pageRows(Array.from(ul.children) as HTMLElement[], ul, isNarrow() ? 3 : 5, opt);
 }
 /** 이 칸을 감싼 스크롤 칸(.fit-scroll·서랍). 겹쳐 있으면(화면 칸 안의 내 화면 칸) 실제로 넘치는 쪽, 없으면 바깥쪽을 준다. */
 export function fitBox(el: Element): HTMLElement | null {

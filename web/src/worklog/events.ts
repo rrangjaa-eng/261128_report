@@ -48,9 +48,16 @@ export function addEvents(wl: Worklog, evs: SiteEvent[], now: string): Worklog {
 // ───────── 오늘 한 일 후보(제안 1) ─────────
 /** 이날까지 「안 씀」으로 뺀 줄은 목록에서 숨긴다(사용자 2026-12-09 「12/4까지 안 쓰기로 한 목록들은 숨기고」). 그 뒤 안 씀은 표시만 붙어 남는다. */
 export const OLD_OFF_UNTIL = "2026-12-04";
+/** 이미 일지로 옮긴 사이트 기록. */
+const usedEvents = (wl: Worklog) => new Set(wl.entries.filter((e) => !e.deleted && e.fromEvent).map((e) => e.fromEvent));
+/** 기간 안에 일지로 옮기지 않았고 「안 씀」도 아닌 처리 기록(이미 일지가 된 것은 일지로 센다). */
+export const looseEvents = (wl: Worklog, start: string, end: string): SiteEvent[] => {
+  const used = usedEvents(wl);
+  return (wl.events ?? []).filter((e) => e.date >= start && e.date <= end && !used.has(e.id) && !evDismissed(wl, e.id));
+};
 /** 최근 days일 사이트 기록 중 아직 일지로 만들지 않은 것(최근 것 먼저). 「안 씀」 누른 것도 숨기지 않는다(사용자 2026-12-08). 단 OLD_OFF_UNTIL 까지의 안 씀은 숨김. */
 export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
-  const used = new Set(wl.entries.filter((e) => !e.deleted && e.fromEvent).map((e) => e.fromEvent));
+  const used = usedEvents(wl);
   const from = isoAddDays(today, -(days - 1));
   return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !hiddenEvent(e.id) && !(e.date <= OLD_OFF_UNTIL && evDismissed(wl, e.id))).sort((a, b) => (a.at < b.at ? 1 : -1));
 }

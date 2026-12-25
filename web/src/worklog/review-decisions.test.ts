@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
 import { aggregate, periodOf } from "./aggregate";
-import { confirm, impactTag, newReport } from "./draft";
+import { confirm, draftItems, newReport } from "./draft";
 import { buildHtml } from "./paper";
 import { addEvents, transferEvent } from "./events";
 import { keptRows } from "./measures";
@@ -63,7 +63,8 @@ describe("저장 검사·꼬리표", () => {
     expect(entryProblems({ date: "2099-01-05", area: "기타", text: "x", qty: [], detail: { result: "r", resultDate: "2099-01-06" } }, "2099-01-05").join()).toMatch(/오늘 뒤/);
   });
   it("금액 근거가 없으면 근거 번호를 쓴다", () => {
-    expect(impactTag({ type: "돈을 지킴", amount: 1000 }, ["전표 V-1"])).toContain("(전표 V-1)");
+    const w: Worklog = { ...emptyWorklog(), entries: [E({ id: "k", date: "2099-01-05", kind: "이슈", detail: { result: "r", resultDate: "2099-01-05", impact: { type: "돈을 지킴", amount: 1000 }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-1" } }] } })] };
+    expect(draftItems(w, "week", "2099-01-05", "2099-01-11")[0]!.text).toContain("오지급 방지 1,000원(전표 V-1)");
   });
 });
 
@@ -117,10 +118,10 @@ describe("분야 목록 바꿈(2026-11-30)", () => {
 });
 
 describe("업무 범위(분야를 나눠도 처리량은 전체로)", () => {
-  it("보고 요약에 담당 분야 수와 전체 건수", () => {
+  it("보고 요약에 맡은 역할 수와 전체 건수", () => {
     const w: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", date: "2099-01-05" }), E({ id: "b", date: "2099-01-06", area: "세무·신고" })] };
     const h = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
-    expect(h).toMatch(/업무 범위<\/td><td class="a" data-l="내용">담당 분야 2개: 자금·지급, 세무·신고<\/td><td class="n key" data-l="건수·금액">2건/);
+    expect(h).toMatch(/처리한 업무<\/td><td class="a" data-l="내용">역할 \d가지<\/td><td class="n key" data-l="건수·금액">2건/);
   });
 });
 
