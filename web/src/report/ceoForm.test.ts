@@ -168,4 +168,15 @@ describe("자료가 비었을 때 틀린 말을 적지 않는다(코드 검토 2
     expect(cells.length).toBeGreaterThan(0);
     expect(new Set(cells)).toEqual(new Set(["—"]));
   });
+  it("지난 보고라도 통장 잔액을 모르면 잔액을 찍지 않고, 장부 차입금도 모르면 미확인이라고 적는다", () => {
+    const m = makeSample(); m.past = { latest: m.asOf }; m.fourWeeks.noBalance = true; m.loans = []; m.statement = null;
+    const y = renderCeoYear(m, st()), mo = renderCeoMonth(m, st());
+    expect(text(y)).toMatch(/연말 잔액\(계획\) — — 통장 잔액 미확인/);
+    expect(text(mo)).toMatch(/11월 말 잔액\*? — — 통장 잔액 미확인/);
+    expect(text(y)).toMatch(/차입금 — — 미확인/);
+  });
+  it("달의 첫날이나 말일이 빠진 날짜별 잔액으로는 막대를 그리지 않는다", () => {
+    const m = makeSample(); m.cashDays = m.cashDays.slice(4);
+    expect(renderCeoMonth(m, st())).not.toContain("잔액 흐름");
+  });
 });

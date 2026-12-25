@@ -217,8 +217,6 @@ const dif = (now: number, prev: number | null | undefined) => signedEok(prev == 
 /** 최저 잔액 판정: 최소 보유현금과 견준다(정하지 않았으면 0원). */
 const lowNote = (m: ReportModel, bal: number) => (spareCash(bal, m.minCash) >= 0 ? (m.minCash ? `최소 보유현금(${eok(m.minCash)}) 충족` : "부족 없음") : `${m.minCash ? "최소 보유현금 대비 " : ""}<b>${eok(-spareCash(bal, m.minCash))} 부족</b>`);
 const NO_BAL = "통장 잔액 미확인";
-/** 통장 잔액을 모르는 지금 보고(지난 보고의 월말 잔액은 장부로 낸 값이라 그대로 보인다). 월간·연간이 함께 쓴다. */
-const noBal = (m: ReportModel) => !!m.fourWeeks.noBalance && !m.past;
 
 // ───────── 확인 필요 사항 ─────────
 
@@ -334,7 +332,7 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   const hasExp = rows.some((f) => f.endExp !== f.end);
   const ev = ms.flatMap((f) => f.events).filter((e) => e.amount >= BIG_EVENT);
   const low = lowestMonth(rows, "end");
-  const none = noBal(m), chart = !none && low && rows.length > 1 ? lineChart({ label: chartLabel, x: rows.map((f) => `${+f.month.slice(5)}월`)   /* 「27.1월」 대신 「1월」(사용자 2026-12-04), 해는 아래 표에 */, height: 190,
+  const none = m.fourWeeks.noBalance, chart = !none && low && rows.length > 1 ? lineChart({ label: chartLabel, x: rows.map((f) => `${+f.month.slice(5)}월`)   /* 「27.1월」 대신 「1월」(사용자 2026-12-04), 해는 아래 표에 */, height: 190,
     series: [{ label: "월말 잔액", values: rows.map((f) => f.end) }, ...(hasExp ? [{ label: "추정 포함", values: rows.map((f) => f.endExp) }] : []),
       // 정기예금 포함: 표의 정기예금 잔액 칸이 있는 달만(장부 달). 넣은 달에 자금이 준 것처럼 보이지 않게(사용자 2026-12-01).
       ...(rows.some((f) => f.depositEnd) ? [{ label: "정기예금 포함", values: rows.map((f) => (f.depositEnd ? f.end + f.depositEnd : null)), dotted: true }] : [])],
@@ -610,6 +608,8 @@ function arTable(m: ReportModel) {
 function ledgerLoans(m: ReportModel): number | null {
   return m.statement ? m.statement.rows.filter((r) => inAny(r.code.slice(0, 3), LOANS)).reduce((a, r) => a + r.amount, 0) : null;
 }
+/** 지난 보고는 차입처별 목록을 비우므로, 결산표까지 없으면 차입금이 있는지 알 수 없다. */
+const loansUnknown = (m: ReportModel) => !!m.past && ledgerLoans(m) === null;
 /** 차입금 한 건의 잔액: 장부(그 거래처코드의 차입금 계정) 잔액. */
 const loanBal = (x: Loan) => x.ledger ?? x.balance;
 /** 만기가 지났는데 잔액이 남은 차입금: 새 만기일을 넣기 전에는 이자 전표(장부 근거)가 이어지는지와 「만기 확인 필요」. */
@@ -618,7 +618,7 @@ function loanTable(m: ReportModel) {
   const ls = m.loans ?? [];
   const sum = ls.reduce((a, x) => a + loanBal(x), 0), led = ledgerLoans(m);
   // 지난 보고는 차입처별 목록이 없다: 「없음」은 장부 잔액도 0일 때만.
-  if (!ls.length) return `<p class="plain">${led ? `장부 잔액 ${eok(led)}(차입처별 내역 없음)` : "없음"}</p>`;
+  if (!ls.length) return `<p class="plain">${led ? `장부 잔액 ${eok(led)}(차입처별 내역 없음)` : loansUnknown(m) ? "미확인" : "없음"}</p>`;
   const rest = led === null ? 0 : led - sum;
   return grid(["차입처", "만기", "잔액(장부)|n"], ls.map((x) =>
     `<tr><td>${esc(x.name)}<span class="sub">${x.kind ? `${esc(x.kind)} 상환` : x.pay ? "분할 상환(장부 상환 기록)" : "상환 방식 모름"}</span></td><td>${x.due ? dot(x.due) : "모름"}${x.expired ? ` <b>지남</b><span class="sub">${loanExpNote(x)}</span>` : x.dueFrom === "입력" ? `<span class="sub">${x.dueState === "예정" ? "연장 예정(미확정)" : x.dueState === "상환" ? "상환 예정" : "연장 만기(직접 입력)"}</span>` : ""}</td>${n(eok(loanBal(x)))}</tr>`),
@@ -709,7 +709,7 @@ function monthPL(m: ReportModel): string {
 }
 /** 월간 자금수지: 지난달 실적과 자금계획을 받는 3개월 뒤 달까지(사용자 2026-12-04) 계획을 한 표로. 끝 줄은 날짜별 잔액 막대(사용자 카드 2026-12-25). */
 function monthFlow(m: ReportModel): string {
-  const lm = m.lastMonth, y = m.asOf.slice(0, 4), fs = m.past ? [] : withExpected(planWindow(m), 0), none = noBal(m), bal = (v: string) => (none ? "—" : v);
+  const lm = m.lastMonth, y = m.asOf.slice(0, 4), fs = m.past ? [] : withExpected(planWindow(m), 0), none = m.fourWeeks.noBalance, bal = (v: string) => (none ? "—" : v);
   const dep = lm.deposit ?? 0;   // 정기예금에 넣은 금액(뺀 금액 −): 입금·출금에 없음
   // 장부일이 달 중간이면 첫 계획 달의 입금·출금은 장부일 뒤 것만이라, 월초부터 장부일까지 든 몫을 한 줄로 적어 이월 + 입금 − 출금 = 차월 이월이 맞게 한다.
   const f0 = fs[0], booked = f0 ? f0.end - f0.in + f0.out + (f0.deposit ?? 0) - lm.end : 0;
@@ -729,7 +729,7 @@ function monthFlow(m: ReportModel): string {
 }
 export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
   const lm = m.lastMonth, p = m.profit, pm = m.prevMonth, od = m.overdue, ol = m.outlook ?? null;
-  const ML = month(lm.month), CUM = esc(p.ytd.label), low = lowestDay(m), none = noBal(m);
+  const ML = month(lm.month), CUM = esc(p.ytd.label), low = lowestDay(m), none = m.fourWeeks.noBalance;
   return paper({ m, kind: "월간", ceo: true, title: `${lm.month.slice(0, 4)}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${lm.month}-01`)} ~ ${dot(periodEnd(lm.month, m.asOf))}`,
     gist: gistTable("전월 대비", [
@@ -779,7 +779,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState): string {
   // 장부 원가가 장부 매출보다 많은 프로젝트: 끝난 것(손해 확정)과 진행 중(매출이 아직 덜 잡힌 것)을 가른다.
   const weak = shownProjects(m.projects).filter((x) => { const r = projectRates(x); return r.ledger != null && r.ledger < 0; });
   const lossDone = weak.filter((x) => x.done), lossOpen = weak.filter((x) => !x.done);
-  const none = noBal(m);
+  const none = m.fourWeeks.noBalance;
   const loans = m.loans ?? [], loanExp = loans.filter((x) => x.expired);
   const opWas = py ? py.same.revenue - py.same.cost : null;
   const yr = monthsParts(m, yearRows, y, `${y}년 월말 잔액`, { mixed: true }), nx = monthsParts(m, m.nextYear, y, "월말 잔액", { carry });
@@ -795,7 +795,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState): string {
       { g: "자금", name: "연말 잔액(계획)", amt: none ? "—" : figE(`flow-${dec.month}`, dec.end), diff: none ? "—" : dif(dec.end, start), note: none ? NO_BAL : start == null ? "자금계획 기준" : `연초 ${eok(start)} 대비` },
       { g: "자금", name: `${nyLabel} 최저 잔액`, amt: low && !none ? figE(`flow-${low.month}`, low.end) : "—", diff: "—", note: none ? NO_BAL : low ? `${month(low.month, y)} 말, ${lowNote(m, low.end)}` : "자금계획 없음" },
       { g: "채권·채무", name: "연체 외상매출금", amt: figE("ar", sum(od)), diff: "—", note: od.length ? `${cnt(od.length)}건` : "없음" },
-      { g: "채권·채무", name: "차입금", amt: debt ? eok(debt) : "—", diff: "—", note: loans.length ? `${cnt(loans.length)}건, ${loanExp.length ? `<b>만기 경과 ${cnt(loanExp.length)}건</b>` : "만기 경과 없음"}` : debt ? "장부 기준" : "없음" },
+      { g: "채권·채무", name: "차입금", amt: debt ? eok(debt) : "—", diff: "—", note: loans.length ? `${cnt(loans.length)}건, ${loanExp.length ? `<b>만기 경과 ${cnt(loanExp.length)}건</b>` : "만기 경과 없음"}` : debt ? "장부 기준" : loansUnknown(m) ? "미확인" : "없음" },
       { g: "프로젝트", name: "완료 건 손실", amt: lossDone.length ? eok(lossDone.reduce((a, x) => a + ledgerProfit(x), 0)) : "—", diff: "—", note: [lossDone.length ? `${cnt(lossDone.length)}건` : "없음", lossOpen.length && `진행 중 원가 초과 ${cnt(lossOpen.length)}건`].filter(Boolean).join(", ") },
       outlookGist(ol),
     ]),

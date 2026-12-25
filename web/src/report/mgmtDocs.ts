@@ -430,7 +430,7 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   const low = () => {
     if (!lowRef || !lowM) return "";
     const ceo = lowRef === "day" ? lowestDay(m) : null, lowD = ceo && r.low;   // 금액은 건별 줄로 다시 낸 값, 대표 보고 값과 대조
-    const day = lowD ? remark(`3개월 가운데 잔액이 가장 적은 날: ${dot(lowD.date)} ${wonT(lowD.balance)}(대표 보고의 「3개월 최저 잔액」).${lowD.date === ceo.date && Math.abs(lowD.balance - ceo.balance) < 0.5 ? "" : `<br><span class="warn">대표 보고는 ${dot(ceo.date)} ${wonT(ceo.balance)}로 다름.</span>`}`) : "";
+    const day = lowD ? remark(`3개월 가운데 잔액이 가장 적은 날: ${dot(lowD.date)} ${wonT(lowD.balance)}(대표 보고의 「3개월 최저 잔액」).${lowD.date === ceo.date && Math.abs(lowD.balance - ceo.balance) < 0.5 ? "" : `<br><span class="warn">대표 보고는 ${dot(ceo.date)} ${wonT(ceo.balance)}으로 다름.</span>`}`) : "";
     // 보일 달보다 앞 달(예: 내년 달만 볼 때 올해 12월)에 쌓인 예상도 이어 받는다(대표 보고와 같게).
     const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })), expectedCarry(m.sixMonths, ms[0]?.month));
     const hasExp = ex.some((f) => f.endExp !== f.end);

@@ -5,6 +5,7 @@ import { FS } from "./charts";
 import { eok, eokAxis, pct } from "../calc/money";
 import { md } from "./format";
 import { spareCash } from "./derive";
+import { isoMonthEnd } from "../calc/util";
 
 const INK = "#1b1d21", BAR = "#a8a8a8", PART = "#d6d6d6", EDGE = "#6b6b6b", RULE = "#b9bec6", PAPER = "#fff";
 const r1 = (v: number) => +v.toFixed(1);
@@ -44,16 +45,17 @@ const TICK_DAYS = [5, 10, 15, 20, 25];
 /** 월간: 자금수지 표의 끝 줄. 달마다 여섯 칸(5·10·15·20·25·말일)이 달을 넘어 이어진다. 최저일이 든 칸은 그날 금액으로 그린다. */
 export function cashMonthBars(o: { days: CashDay[]; months: string[]; low: Low; minCash: Won | null }): string {
   const W = 585, H = 88, base = 70, col = W / o.months.length;
-  const xs = o.months.flatMap((mo) => {
+  // 달마다 1일부터 말일까지 다 있어야 칸이 날짜와 맞는다. 빠진 날이 있으면 그리지 않는다.
+  if (o.months.some((mo) => o.days.filter((d) => d.date.startsWith(mo)).length !== +isoMonthEnd(mo).slice(8))) return "";
+  const xs: Bar[] = o.months.flatMap((mo) => {
     const ds = o.days.filter((d) => d.date.startsWith(mo));
     let from = 0;
     return [...TICK_DAYS, ds.length].map((to) => {
-      const span = ds.slice(from, to), low = span.find((d) => d.date === o.low?.date), d = low ?? span.at(-1);
+      const span = ds.slice(from, to), low = span.find((d) => d.date === o.low?.date), d = low ?? span.at(-1)!;
       from = to;
-      return d && { date: d.date, v: d.bal, e: d.balExp, low: !!low } satisfies Bar;
+      return { date: d.date, v: d.bal, e: d.balExp, low: !!low };
     });
-  }).filter((x) => !!x);
-  if (xs.length < o.months.length * (TICK_DAYS.length + 1)) return "";   // 날짜별 잔액이 달을 다 덮지 못하면 칸이 달과 어긋나므로 그리지 않는다
+  });
   const b = bars(xs, { x0: 0, w: W, top: 18, base, gap: 5, minCash: o.minCash, right: W });
   const edges = o.months.slice(1).map((_, i) => `<line x1="${r1((i + 1) * col)}" x2="${r1((i + 1) * col)}" y1="0" y2="${H}" stroke="${RULE}"/>`).join("");
   const ends = o.months.map((mo, i) => `<text x="${r1((i + 1) * col - 4)}" y="${base + 14}" text-anchor="end">${md(o.days.filter((d) => d.date.startsWith(mo)).at(-1)!.date)}</text>`).join("");
