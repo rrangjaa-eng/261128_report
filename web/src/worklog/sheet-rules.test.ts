@@ -98,6 +98,10 @@ describe("첫 장과 붙임의 진행 중이 같다", () => {
       expect(sum(w, r)).toEqual([2, 1]);
     }
   });
+  it("순서도 같다: 업무 구분 차례", () => {
+    const w = W({ entries: [en("a", "사무실 청소 점검"), en("b", "매출 세금계산서 발행")], todos: [td("x", "확인", { fromEntry: "a" }), td("y", "회신 확인", { fromEntry: "b" })] }), r = rep(w), o = r.items.filter((x) => x.key.startsWith("o:")).map((x) => x.key.slice(2));
+    expect(o).toEqual(["e:b", "e:a"]); expect(page(w, r).ongoing.map((x) => x.key)).toEqual(o);
+  });
   it("진행 중 줄에 남은 일과 기한을 적는다", () => {
     const w = W({ todos: [td("t", "회신 확인", { fromEntry: "c", due: "2099-01-20" })], entries: [en("c", "계약 검토")] });
     expect(draftItems(w, "week", D, "2099-01-11").find((x) => x.key === "o:e:c")!.text).toBe("[진행 중] 계약 검토 — 다음 조치: 회신 확인 · 1. 20.까지");

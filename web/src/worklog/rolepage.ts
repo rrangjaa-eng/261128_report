@@ -64,7 +64,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   const ongoing = cards.filter((c) => said.get(`o:${c.key}`) !== null && !(byKey.has(c.key) && gone(byKey.get(c.key)!))).map((c): OngoingRow => {
     const o = said.get(`o:${c.key}`), w = byKey.has(c.key) ? edited(byKey.get(c.key)!) : undefined;
     return { duty: dutyOfType(typeOf(c.entries[0] ?? { text: c.title })), key: c.key, title: o?.title ?? w?.title ?? c.title.trim(), how: progress(c, w?.how, o?.next), ...(c.due ? { due: c.due } : {}), entries: c.entries };
-  }).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
+  });
 
   // 건수는 여기서 정한다: 업무(줄기) 하나에 한 건 + 처리 기록 + 장부·승인 사실은 묶어서 한 건. 아래에서 줄을 어떻게 나누든 합은 같다.
   const by = new Map<WorkType, Work[]>();

@@ -2,6 +2,7 @@
 // 규칙은 진행 건 카드(board.ts)와 같다: 남은 할 일이 있거나, 결과를 적지도 끝내지도 않은 사안이면 진행 중. 이어지는 것이 없는 일지는 처리한 일이다.
 import { seoulIso } from "../calc/util";
 import { boardCards, type Card } from "./board";
+import { DUTIES, dutyOf } from "./duty";
 import type { Entry, Todo, Worklog } from "./model";
 import { forReport } from "./model";
 
@@ -27,6 +28,8 @@ export function asOf(wl: Worklog, end: string): Worklog {
   return { ...wl, entries, todos, cases, ...(wl.stages ? { stages: Object.fromEntries(Object.entries(wl.stages).filter(([, m]) => m.on <= end)) } : {}) };
 }
 
-/** end 기준 진행 중인 업무(시작하지 않은 할 일은 뺀다). 열쇠는 업무 줄(draft.ts works)과 같다. */
-export const ongoingAt = (wl: Worklog, end: string): Card[] =>
-  boardCards(asOf(forReport(wl), end), end).filter((c) => c.stage !== "끝남" && (c.entries.length > 0 || c.stage !== "할 일"));
+/** end 기준 진행 중인 업무(시작하지 않은 할 일은 뺀다), 업무 구분 차례. 열쇠는 업무 줄(draft.ts works)과 같다. */
+export function ongoingAt(wl0: Worklog, end: string): Card[] {
+  const wl = asOf(forReport(wl0), end), at = (c: Card) => DUTIES.indexOf(dutyOf(c.entries[0] ?? { text: c.title }, wl));
+  return boardCards(wl, end).filter((c) => c.stage !== "끝남" && (c.entries.length > 0 || c.stage !== "할 일")).sort((a, b) => at(a) - at(b));
+}
