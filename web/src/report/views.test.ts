@@ -279,6 +279,12 @@ describe("확인할 것 분야(2026-12-07 제안서 23번)", () => {
     const row = h.match(/<tr[^>]*class="todo-row[^"]*">.*?<\/tr>/s)![0];
     expect(row).toContain('<td class="c-area">점검</td>');
   });
+  it("4주 뒤~6개월 안 자금 부족(flow-)과 최소 보유현금(mincash)은 분야 「자금」", () => {
+    for (const ref of ["flow-2027-03", "mincash"]) {
+      const m = makeSample(); m.advice = [{ text: "가", figure: null, ref, level: "확인" }];
+      expect(renderOwn(m, st(), "todo").match(/<tr[^>]*class="todo-row[^"]*">.*?<\/tr>/s)![0]).toContain('<td class="c-area">자금</td>');
+    }
+  });
 });
 
 describe("입금 예정: 미수 경과 구간 합계(2026-12-07 제안서 1번)", () => {

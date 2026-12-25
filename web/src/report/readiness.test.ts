@@ -34,6 +34,12 @@ describe("주간 보고 확인표", () => {
     expect(row(c, "out4w").href).toBe("#own/req");
     expect(needCount(c)).toBe(2);
   });
+  it("4주 뒤~6개월 안 자금 부족 한 줄은 가장 적은 잔액 줄에(사용자 카드 2026-12-25 「한 줄로 알림」)", () => {
+    const m = makeSample(); m.advice.push({ text: "4주 뒤부터 6개월 안에 모자란 달이 1개월 있습니다.", figure: -1, ref: "flow-2027-03", level: "확인" });
+    expect(row(weekCheck(m, st), "low")).toMatchObject({ need: ["4주 뒤부터 6개월 안에 모자란 달이 1개월 있습니다."], href: "#own/flow-2027-03" });
+    m.minCash = projection(m, st).low.balance + 1;   // 4주 안도 모자라면 그 말이 먼저, 가는 곳도 4주 표
+    const r = row(weekCheck(m, st), "low"); expect(r.need).toHaveLength(2); expect(r.need[0]).toContain("낮아집니다"); expect(r.href).toBe("#own/fw-low");
+  });
   it("「참고」 조언은 확인할 것이 아니다", () => {
     const m = makeSample(); m.advice = m.advice.map((a) => ({ ...a, level: "참고" as const }));
     expect(needCount(weekCheck(m, st))).toBe(0);
@@ -303,6 +309,11 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     m.minCash = 1e12;
     expect(row(weekCheck(m, st), "low")).toMatchObject({ need: [expect.stringContaining("분개장 일부가 빠진 값입니다.")], href: "#own/fw-low" });
     expect(row(weekCheck(m, st), "low").held).toBeUndefined();
+  });
+  it("분개장이 보류면 6개월 안 부족 한 줄이 있어도 4주 최저 잔액은 보류로 둔다(그 줄은 4주 안의 말이 아니다)", () => {
+    const m = makeSample(); m.holds = [{ id: "book", name: "분개장", state: "일부", why: "분개장에 빠진 행이 있습니다." }];
+    m.advice.push({ text: "4주 뒤부터 6개월 안에 모자란 달이 1개월 있습니다.", figure: -1, ref: "flow-2027-03", level: "확인" });
+    expect(row(weekCheck(m, st), "low")).toMatchObject({ need: ["4주 뒤부터 6개월 안에 모자란 달이 1개월 있습니다."], why: [], held: [{ id: "book" }], href: "#own/flow-2027-03" });
   });
   it("계산서 미발행 건수는 보고서가 적는 목록 그대로(미발행으로 세지 않은 것은 뺌)", () => {
     const m = makeSample(), x = m.monthSales.invoicesDue[0]!;

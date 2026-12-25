@@ -4,6 +4,7 @@
 // 프로젝트·요청은 코드로만 잇는다(projects.ts 결과를 그대로 씀). 이름으로 짐작하지 않는다.
 import { type ProjectResults } from "./projects";
 import { netOfGross } from "./vat";
+import { ask, done, unsure, watch, type Verdict } from "./judge";
 
 export type GapCause =
   | "prior_missing" | "intranet_blank"
@@ -145,6 +146,20 @@ export function gapScope<R extends { code: string; parts: { key: GapCause; amoun
     kept.push(outs.length ? { ...r, parts: [...ins, ...(out ? [{ key: (mgmt ? "out_mgmt" : "out_lead") as GapCause, amount: out }] : [])] } : r);
   }
   return { kept, excluded };
+}
+
+/** 프로젝트마다 차이 판정(판단 구조 2단계): 견줄 수 있었던 것·뺀 것·못 견준 것이 모두 상태와 까닭을 갖는다. scoped = gapScope 결과. */
+export function judgeGaps(projects: readonly { code: string; name: string }[], gap: Pick<ProfitGap, "uncompared">, scoped: { kept: readonly GapRow[]; excluded: readonly GapRow[] }): { code: string; name: string; v: Verdict }[] {
+  const why = new Map(gap.uncompared.map((u) => [u.code, u.reason])), kept = new Map(scoped.kept.map((r) => [r.code, r])), out = new Set(scoped.excluded.map((r) => r.code));
+  const of = (code: string): Verdict => {
+    const u = why.get(code), r = kept.get(code);
+    if (u === "행사 시작 전" || u === "장부에 전표 없음") return watch("not-started", `${u}이라 아직 견주지 않습니다.`);
+    if (u) return unsure("no-base", `${u}이라 견줄 수 없습니다.`);
+    if (out.has(code)) return done("mgmt-done", "관리팀 승인까지 끝난 프로젝트입니다.");
+    if (!r) return done("no-lines", "인트라넷 목록에도 없고 장부에 전표도 없습니다.");
+    return r.diff ? ask("differs", "인트라넷 이익과 장부 이익이 다릅니다.") : done("same", "인트라넷 이익과 장부 이익이 같습니다.");
+  };
+  return projects.map((p) => ({ code: p.code, name: p.name, v: of(p.code) }));
 }
 
 /** 원인별 합계: 프로젝트 수(겹침), 금액. 금액 합 = 모든 줄 차이 합. */

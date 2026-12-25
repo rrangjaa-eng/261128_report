@@ -1,4 +1,5 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
+import type { HoldOf } from "./freshness";
 import { cnt, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { parentCode } from "./accounts";
@@ -16,6 +17,8 @@ export interface CheckResult {
   /** 화면 이름·짧은 설명(report/model.ts Check 와 같음). title·detail 은 확인함 열쇠라 그대로 둔다. */
   label?: string;
   brief?: string;
+  /** 자료 자체를 보는 점검이면 그 자료와 까닭(보류 줄과 같은 말). */
+  holdOf?: HoldOf;
   rows?: Record<string, string | number | null>[];
   /** 근거(2026-12-08 사용자 「점검건은 전부 근거를 누르면 화면에서」): 무엇과 무엇을 견줬나(facts)와 견준 자료 표(tables). */
   evidence?: Evidence;
@@ -150,5 +153,5 @@ export function freshness(lines: JournalLine[], today: string, holidays: string[
     facts: [["견준 것", "분개장 마지막 날짜(오늘·장부 받은 날 뒤 날짜 행은 뺌)부터 오늘까지 영업일(토·일 뺌)이 2일 넘으면 오래됨"], ["오늘", iso(today)], ["마지막 날짜", iso(last)], ["영업일 차이", `${gap}일`], ["오늘·장부 받은 날 뒤 날짜 행(뺌)", `${cnt(later)}행`]],
     tables: [{ title: "최근 날짜 10개", heads: ["날짜", "행 수"], rows: [...byDay].sort(([a], [b]) => b.localeCompare(a)).slice(0, 10).map(([d, n]) => [iso(d), String(n)]) }],
   };
-  return { id, status: gap > 2 ? "fail" : "ok", title, detail, evidence };
+  return { id, status: gap > 2 ? "fail" : "ok", title, detail, evidence, holdOf: { id: "book", state: "오래됨" } };
 }

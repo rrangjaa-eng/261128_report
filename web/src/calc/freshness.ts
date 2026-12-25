@@ -1,6 +1,6 @@
 // 자료를 판단에 써도 되는지 한 곳(2026-12-25 판단 구조 1단계, 사용자 카드 「7일」).
 // 자료가 7일 넘게 오래됐거나 일부만 받았으면 그 자료에 기대는 판단은 하지 않고(보류) 까닭을 알린다. 「없음」과 「모름」은 다르다.
-// 대표 보고 막기(report/gate.ts)·첫 화면 조언(calc/advice.ts)·점검(report/checkEvidence.ts)이 모두 이 판정을 쓴다.
+// 대표 보고 막기(report/gate.ts)·첫 화면 판단(calc/advice.ts·homeJudge.ts)·점검(report/checkEvidence.ts)이 모두 이 판정을 쓴다.
 import type { Captures } from "../localstore";
 import { dataParts, receivedAt } from "../profile";
 import { daysBetween, seoulDayOf } from "./util";
@@ -8,6 +8,12 @@ import { daysBetween, seoulDayOf } from "./util";
 /** 자료가 이만큼(날) 넘게 오래되면 쓰지 않는다. 예전 프로그램 '위험_자료경과일' 기본값과 같다. */
 export const STALE_DAYS = 7;
 
+/** 점검이 자료 자체를 보는 것이면(오래됨·빠진 행) 그 자료와 까닭. 보류 줄이 같은 말을 이미 하면 또 묻지 않는다(sameAsHold). */
+export type HoldOf = Pick<Hold, "id" | "state">;
+export const SAME_AS_HOLD = "그 자료의 판단 보류 줄과 같은 말입니다.";
+/** 어긋난 점검이 자료 보류 줄과 같은 말인지: 점검 문장(calc/advice.ts)과 점검 줄(homeJudge.ts)이 함께 쓴다. */
+export const sameAsHold = (c: { status: string; holdOf?: HoldOf }, holds: readonly Hold[]): boolean =>
+  c.status === "fail" && !!c.holdOf && holds.some((h) => h.id === c.holdOf!.id && h.state === c.holdOf!.state);
 export type SourceId = "book" | "plan" | "requests" | "projects";
 export interface Hold { id: SourceId; name: string; state: "없음" | "모름" | "오래됨" | "일부"; why: string;
   /** 이 자료 때문에 보류한 점검 수와 그 안의 처리할 건수(report/checkEvidence.ts holdChecks 가 센다). */ checks?: number; rows?: number }
@@ -72,7 +78,7 @@ export const heldBy = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldF
 export const partFor = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldFor(NEEDS[kind], holds).filter((h) => !stops(kind, h));
 
 const KIND_NAMES: Record<JudgeKind, string> = {
-  "cash-low": "4주 잔액 부족", suspense: "가수금 상환", aging: "오래된 미수", dup: "중복 전표", "unplanned-payables": "계획에 없는 미지급",
+  "cash-low": "잔액 부족", suspense: "가수금 상환", aging: "오래된 미수", dup: "중복 전표", "unplanned-payables": "계획에 없는 미지급",
   "unplanned-requests": "계획에 없는 지급 요청", invoice: "계산서 미발행", gap: "프로젝트 차이", loan: "차입금 만기",
 };
 /** 이 자료가 보류되면 하지 않는 판단 이름. */

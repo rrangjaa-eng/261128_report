@@ -178,6 +178,7 @@ export interface LinkRaw {
 export interface LinkStat { id: string; title: string; key: string; ok: number; of: number; note: string; misses: string[];
   /** 화면에 보일 업무 용어 이름(label), 「무엇이 몇 개 이어졌나」 앞말(what), 한 줄 까닭(why). title·key·note 는 확인함 열쇠·근거로 그대로 둔다(2026-12-07). */
   label: string; what: string; why: string;
+  /** 이 비율이 일부만 다시 보는 더 넓은 비율의 id */ partOf?: string;
   /** 점검에서 줄마다 처리할 때 쓰는 전체 목록(misses 는 앞 20개 글). all = 못 이은 것 전부, lines = 금액이 남는 못 이은 장부 줄 전부. */
   all?: string[]; lines?: JournalLine[] }
 
@@ -222,7 +223,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).
   const rev = pl.filter((l) => plSection(l.account) === "매출");
   const revNo = rev.filter((l) => !l.projectCode);
-  out.push({ id: "journal-revenue-project", title: "분개장 매출 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", label: "장부 매출 줄 → 프로젝트 코드", what: "프로젝트 코드가 붙은 매출 줄",
+  out.push({ id: "journal-revenue-project", partOf: "journal-project", title: "분개장 매출 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", label: "장부 매출 줄 → 프로젝트 코드", what: "프로젝트 코드가 붙은 매출 줄",
     why: revNo.length ? "코드가 없는 매출은 팀별 매출에서 「부서 미지정」으로 빠집니다." : "", ok: rev.length - revNo.length, of: rev.length,
     note: "코드가 없는 매출은 팀별 매출에서 '부서 미지정'으로 빠짐", misses: revNo.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
 

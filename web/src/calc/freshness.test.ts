@@ -46,8 +46,8 @@ describe("판단마다 기대는 자료", () => {
     const part = sourceHolds({ ...ok, partial: ["requests"] }), aged = sourceHolds({ ...ok, requests: old });
     expect(heldBy("cash-low", part)).toEqual([]);
     expect(partFor("cash-low", part).map((h) => h.id)).toEqual(["requests"]);
-    expect(heldNames(part[0]!)).not.toContain("4주 잔액 부족");
-    expect(heldNames(aged[0]!)).toContain("4주 잔액 부족");
+    expect(heldNames(part[0]!)).not.toContain("잔액 부족");
+    expect(heldNames(aged[0]!)).toContain("잔액 부족");
     expect(partFor("cash-low", aged)).toEqual([]);
     expect(heldBy("unplanned-requests", part)).toHaveLength(1);
   });
