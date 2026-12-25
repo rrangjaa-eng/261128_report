@@ -71,6 +71,11 @@ describe("프로젝트 이익 차이: 원인별 금액을 더하면 차이", () 
     expect(g.uncompared.map((x) => x.reason)).toEqual(["인트라넷 견적금액·사전견적 없음", "인트라넷 목록에 없음"]);
     expect(g.unassigned).toEqual({ revenue: 0, cost: 500, lines: 1 });
   });
+  it("견적이 없어도 전표가 없거나 시작 전이면 그 까닭이 먼저다(끝난 행사에 전표가 없으면 묻게)", () => {
+    const none = { quote: null, budget: null, rev: 0, cost: 0, lines: 0 };
+    const g = profitGap(R([P("H", none), P("S", none)]), opt({ H: "20261001", S: "20991231" }));
+    expect(g.uncompared.map((x) => [x.code, x.reason, x.quote])).toEqual([["H", "장부에 전표 없음", null], ["S", "행사 시작 전", null]]);
+  });
   it("원인별 합계 = 차이 합", () => {
     const g = profitGap(R([P("A", { quote: 15, budget: 10, rev: 14, cost: 6 }), P("D", { quote: 15, budget: 10, rev: 15, cost: 12 })]), opt({}));
     expect(gapSummary(g.rows).reduce((s, c) => s + c.amount, 0)).toBe(g.rows.reduce((s, r) => s + r.diff, 0));

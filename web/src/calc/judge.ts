@@ -15,6 +15,8 @@ export const watch = (rule: string, why: string): Verdict => ({ rule, state: "�
 export const ask = (rule: string, why: string): Verdict => ({ rule, state: "물어볼 것", why });
 export const unsure = (rule: string, why: string): Verdict => ({ rule, state: "판단 못 함", why });
 
+/** 시스템이 끝낸 것을 본인이 다시 열 때 확인함 칸에 금액 대신 적는 표시. */
+export const REOPENED = "다시 엶";
 /** 본인이 확인함(문제 없음)으로 내린 대상: 물어볼 것이었으면 끝남. 규칙 이름은 남겨 목록(점검 줄)이 같은 대상을 찾을 수 있게 한다. */
 export const seenDone = (v: Verdict, seen: boolean): Verdict => (seen && v.state === "물어볼 것" ? done(v.rule, "확인함으로 내렸습니다.") : v);
 

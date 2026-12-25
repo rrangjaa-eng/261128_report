@@ -9,12 +9,14 @@
 //   planPairs 지급 요청(pay:q<quo_num>) → 자금계획 지급 줄(planKey). 후보가 여럿이던 요청.
 //   vouchers  지급 요청(pay:q<quo_num>) → 출금 전표(YYYYMMDD-전표번호). 후보가 여럿이던 요청.
 //   amounts   지급 요청(pay:q<quo_num>) → 「이 금액으로 확인함」: 요청서 금액과 장부(원장) 금액이 다를 때 본인이 어느 쪽을 맞다고 보는지(side)와 그때의 두 금액. 금액이 바뀌면 다시 점검에 나온다. 계산은 그대로.
+//   invoices  프로젝트 코드 → 계산서 답(calc/unbilled.ts): 더 끊을 것 / 이 금액으로 끝났음. sig = 답할 때의 견적·장부 매출, 바뀌면 다시 묻는다. 「더 끊을 것」은 30일 뒤 다시 묻는다.
 //   seen      확인함(문제 없음): 중복 의심 전표 묶음(dup:날짜:전표들)·장부에서 못 찾은 승인 끝난 요청(stale:pay:q<quo_num>),
 //             그 밖에 점검 줄마다 「확인함」(사용자 2026-12-02 「점검을 했으면 처리를 바로」). sig = 확인할 때의 금액·날짜 등. 지금 값과 다르면 다시 점검에 나온다.
 //   closed    시스템이 스스로 끝낸 프로젝트 차이(gap:코드) → 처음 끝낼 때의 금액. 뒤에 금액이 바뀐 것을 알아보려고 적는다. 본인이 정한 것이 아니다.
 //             seen 과 칸을 나눈 까닭: 확인함을 되돌리거나 다른 기기 기록과 합칠 때 본인 결정과 서로 덮지 않게.
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
+import type { InvoiceAnswer } from "./unbilled";
 import { isObj } from "../../../server/worklog.mjs";
 
 export const FIXES_KEY = "checkFixes";
@@ -26,11 +28,12 @@ export type CheckFixes = {
   planPairs: Record<string, { key: string; at: string }>;
   vouchers: Record<string, { key: string; at: string }>;
   amounts: Record<string, { side: "ledger" | "request"; request: number; ledger: number; at: string }>;
+  invoices: Record<string, InvoiceAnswer>;
   seen: Record<string, { at: string; sig?: string }>;
   closed: Record<string, { at: string; sig: string }>;
 };
 export type FixKind = keyof CheckFixes;
-export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "seen", "closed"];
+export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "invoices", "seen", "closed"];
 /** 수정 종류 이름(name)과 고치기 단추 글자(act) 한 곳. 첫 화면 할 일·점검 단추·고르기 창·「직접 정한 것」 표·저장점 목록이 모두 이것을 쓴다
  *  (사용자 카드 2026-12-18 「첫 화면 할 일 이름으로」). seen 은 중복 의심 전표만이 아니라 점검 줄마다의 「확인함」 전부라 그 뜻의 이름. */
 export const FIX_NAMES: Record<FixKind, { name: string; act: string }> = {
@@ -40,12 +43,13 @@ export const FIX_NAMES: Record<FixKind, { name: string; act: string }> = {
   planPairs: { name: "자금계획 대응 전표 선택", act: "대응 전표 선택" },
   vouchers: { name: "출금 대응 전표 선택", act: "대응 전표 선택" },
   amounts: { name: "금액 다른 지급 요청 확인", act: "금액 확인" },
+  invoices: { name: "계산서 답", act: "답하기" },
   seen: { name: "확인함(문제 없음)", act: "내용 보고 확인" },
   closed: { name: "시스템이 끝낸 기록", act: "다시 열기" },
 };
 export const isFixKind = (k: string): k is FixKind => (FIX_KINDS as string[]).includes(k);
 
-export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, amounts: {}, seen: {}, closed: {} });
+export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, amounts: {}, invoices: {}, seen: {}, closed: {} });
 
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -66,6 +70,7 @@ export function readFixes(v: unknown): CheckFixes {
   each("planPairs", (k, x) => { if (s(x.key)) out.planPairs[k] = { key: s(x.key), at: s(x.at) }; });
   each("vouchers", (k, x) => { if (s(x.key)) out.vouchers[k] = { key: s(x.key), at: s(x.at) }; });
   each("amounts", (k, x) => { const side = x.side === "ledger" || x.side === "request" ? x.side : null; if (side && Number.isFinite(x.request) && Number.isFinite(x.ledger)) out.amounts[k] = { side, request: Number(x.request), ledger: Number(x.ledger), at: s(x.at) }; });
+  each("invoices", (k, x) => { if ((x.answer === "more" || x.answer === "done") && s(x.sig) && Number.isFinite(Date.parse(s(x.at)))) out.invoices[k] = { answer: x.answer, sig: s(x.sig), at: s(x.at) }; });
   each("seen", (k, x) => { out.seen[k] = { at: s(x.at), ...(s(x.sig) ? { sig: s(x.sig) } : {}) }; });
   each("closed", (k, x) => { if (s(x.sig)) out.closed[k] = { at: s(x.at), sig: s(x.sig) }; });
   for (const [from, to, words] of SEEN_MOVES) {

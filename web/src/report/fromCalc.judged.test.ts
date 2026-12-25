@@ -1,5 +1,6 @@
 // 판단 구조 2단계: 넣은 대상은 하나도 빠지지 않고 모두 상태와 까닭을 갖는다. 새 갈래에서 대상을 말없이 빼면 여기서 실패한다.
 import { describe, expect, it } from "vitest";
+import { WATCHING } from "./checkActs";
 import { buildOwn } from "./fromCalc";
 import { caps } from "./judge.test.data";
 import { payIdOf } from "../calc/payreq";
@@ -18,7 +19,7 @@ describe("모델의 판단(judged)은 대상 전부", () => {
     const inv = targets(m, "계산서"), listed = parseProjects(rowsOf(c, "intranet_projects")).items.map((p) => p.code);
     expect(listed.length).toBeGreaterThan(0);
     expect(inv).toEqual([...new Set(listed)].sort());
-    expect(targets(m, "점검")).toEqual(m.checks.map((k) => k.title).sort());
+    expect(targets(m, "점검")).toEqual(m.checks.map((k) => k.title).filter((t) => t !== WATCHING).sort());   // 판단 목록 그 자체인 줄은 판단 대상이 아니다
     for (const x of m.unplannedPayables ?? []) expect(m.judged!.some((j) => j.topic === "미지급" && x.id.includes(tradeKey(j.target)))).toBe(true);
     for (const j of m.judged!) expect(j.why, `${j.topic} ${j.target}`).toBeTruthy();
     expect(new Set(m.judged!.map((j) => `${j.topic}|${j.target}`)).size).toBe(m.judged!.length);

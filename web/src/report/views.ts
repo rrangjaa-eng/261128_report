@@ -20,7 +20,8 @@ import { payLabel } from "../calc/payreq";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
 import { pct, amt, cnt, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
-import { gapTotals, REOPENED } from "../calc/profitgap";
+import { REOPENED } from "../calc/judge";
+import { gapTotals } from "../calc/profitgap";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 /** 올해 프로젝트 표의 계산 방법: 화면엔 그리지 않고(표가 위에서 바로 시작, 시안) 줄을 누르면 서랍에 보인다. */
