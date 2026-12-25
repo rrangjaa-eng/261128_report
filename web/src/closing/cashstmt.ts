@@ -8,7 +8,7 @@
 import { groupOf, inAny, inGroup, isCode, isCost, isFixedAsset, isNonCurrentAsset, kindOf, LOANS, OWED, openingToBalance, plSection, SALARY, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
-import { cardCompanyOf, tradeKey } from "../calc/keys";
+import { cardCompanyOf, groupByVoucher, tradeKey } from "../calc/keys";
 import { withoutClosingTransfer } from "./statements";
 
 export type Section = "op" | "inv" | "fin";
@@ -151,12 +151,12 @@ export function cashStatement(opening: OpeningEntry[], all: JournalLine[], asOf:
   const year = Number(asOf.slice(0, 4)), from = `${year}0101`;
   const lines = withoutClosingTransfer(all).filter((l) => l.date <= asOf);
   let start = opening.reduce((n, o) => n + (inGroup(o.account, "cash") ? openingToBalance(o.account, o.amount, o.name) ?? 0 : 0), 0);
-  const byV = new Map<string, JournalLine[]>();
+  const inYear: JournalLine[] = [];
   for (const l of lines) {
     if (l.date < from) { if (inGroup(l.account, "cash")) start += l.debit - l.credit; continue; }
-    const k = `${l.date}|${l.voucher}`; (byV.get(k) ?? byV.set(k, []).get(k)!).push(l);
+    inYear.push(l);
   }
-  const vouchers = [...byV.values()], roles = rolesOf(vouchers);
+  const vouchers = [...groupByVoucher(inYear).values()], roles = rolesOf(vouchers);
   const mk = (): Period => ({ cash: zeroCash(), op: 0, inv: 0, fin: 0, total: 0, rec: zeroRec() });
   const Y = mk(), byMonth = new Map<number, Period>(), alone: CashStatement["alone"] = [];
   const REC_OF: Partial<Record<Kind, RecKey>> = { pl: "profit", ar: "ar", ap: "ap", pre: "pre", tax: "tax" };

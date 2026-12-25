@@ -144,7 +144,7 @@ describe("관리팀 칸 「반려」 = 관리팀이 승인한 요청(단추 글�
     expect(html).not.toContain("반려");
     expect(html).toContain("관리팀 승인함 · 대표 승인 전");
   });
-  it("실제 출금이 없는 같은 전표 두 지급 중 하나를 확인해도 다른 항목은 남는다", () => {
+  it("원전표를 장부에서 못 찾은 같은 전표 두 지급 중 하나를 확인해도 다른 항목은 남는다", () => {
     const c = caps();
     const rows = ["F1", "F2"].map(cd_fitem => ({
       date: "20261102", yn_inout: "지급", cd_fitem, nm_fitem: cd_fitem, cd_trade: "2", nm_trade: "B", mn_fplan: "70",
@@ -152,7 +152,7 @@ describe("관리팀 칸 「반려」 = 관리팀이 승인한 요청(단추 글�
     }));
     c.wehago_plan_detail!.parts = { "date=202611": { at, rows } };
     const missing = (fixes = emptyFixes()) => buildOwn(c, "20261130", { minCash: null, fixes })!.model.checks
-      .flatMap(x => x.rows ?? []).filter(r => r.구분 === "실제 출금 못 찾음");
+      .flatMap(x => x.rows ?? []).filter(r => r.구분 === "끝났는지 판정 못 함");
     const before = missing();
     expect(before).toHaveLength(2);
     const first = before[0]!;

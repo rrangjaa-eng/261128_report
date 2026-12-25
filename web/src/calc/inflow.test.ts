@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { expectedInflows, latePlanOutflows, openPlan, receivedGap, settledPlanIds, type Book } from "./inflow";
+import { expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, settledPlanIds, type Book } from "./inflow";
 import { parsePlan, forecastWeeks } from "./cashflow";
 import { receivables } from "./receivables";
 import { line } from "./testdata";
@@ -316,5 +316,18 @@ describe("자금계획이 장부보다 먼저 받은 것일 때", () => {
     expect(receivedGap("20261217", "20261224")).toContain("장부는 12월 17일, 자금계획은 12월 24일");
     expect(receivedGap("20261224", "20261224")).toBeNull();
     expect(receivedGap(null, "20261224")).toBeNull();
+  });
+});
+
+describe("지난 자금계획 판정(planSettlement): 끝남·안 끝남·판정 못 함", () => {
+  const P = parsePlan([
+    { date: "20261110", yn_inout: "지급", cd_fitem: "1", nm_fitem: "지급", cd_trade: "0000000301", nm_trade: "가", mn_fplan: 100, rmk_fplan: "매입 - 0000000301-2026100101-[지급예정일:2026.11.10]" },
+    { date: "20261111", yn_inout: "지급", cd_fitem: "1", nm_fitem: "지급", cd_trade: "0000000302", nm_trade: "나", mn_fplan: 200, rmk_fplan: "" },
+  ]).items;
+  const J = [L("20261001", "1", "25300", 0, 100, "0000000301", "가"), L("20261001", "1", "81100", 100, 0, "", "")];
+  it("원전표를 못 이은 줄과 초기이월이 없을 때의 모든 줄은 판정 못 함", () => {
+    const s = planSettlement(P, { lines: J, openingRows: [] }, "20261130");
+    expect([[...s.done], [...s.judged]]).toEqual([[], [P[0]!.id]]);
+    expect(planSettlement(P, { lines: J, openingRows: null }, "20261130").judged.size).toBe(0);
   });
 });

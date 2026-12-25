@@ -5,7 +5,7 @@
 // 파트너별 습관은 인트라넷 파트너 칸 글자가 똑같은 요청끼리만 묶는다(인트라넷 안의 같은 값, 장부 거래처와 이름으로 잇지 않음).
 import { inAny, inGroup, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
-import { tradeKey, voucherKey, addVoucherLine, paidOriginDate } from "./keys";
+import { tradeKey, voucherKey, addVoucherLine, originPairs } from "./keys";
 import { daysBetween, lineId, median } from "./util";
 import { openingTradeBalances, tradeStartCovers, tradeStartRows, type TradeStart } from "./openingtrade";
 
@@ -62,14 +62,8 @@ function settleTrade(ls: readonly JournalLine[], start: number | null, paidOn: M
       if (q.left <= EPS) settle(q);
     }
   };
-  const done = new Set<JournalLine>(), byOrigin = new Map<string, { owed: JournalLine[]; pays: JournalLine[] }>();
-  for (const l of ls) {
-    const from = l.credit > 0 ? l.date : l.debit > 0 ? paidOriginDate(l.remark) : "", amt = l.credit > 0 ? l.credit : l.debit;
-    if (!from) continue;
-    const k = `${from}|${Math.round(amt * 100)}`, g = byOrigin.get(k) ?? byOrigin.set(k, { owed: [], pays: [] }).get(k)!;
-    (l.credit > 0 ? g.owed : g.pays).push(l);
-  }
-  for (const { owed, pays } of byOrigin.values()) {
+  const done = new Set<JournalLine>();
+  for (const { owed, pays } of originPairs(ls)) {
     if (pays.length < owed.length) continue;   // 가리키는 지급이 모자라면 어느 전표를 낸 것인지 모른다: 날짜순 짝짓기에 맡긴다
     owed.forEach((q, i) => { const p = pays[i]!; done.add(p).add(q); paidOn.set(lineId(q), p.date); });
   }

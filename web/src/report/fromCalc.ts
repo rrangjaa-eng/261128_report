@@ -16,7 +16,7 @@ import { planItems, planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
-import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, settledPlanIds, thisWeekFriday, type Book } from "../calc/inflow";
+import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, thisWeekFriday, type Book } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
@@ -50,7 +50,7 @@ import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, S
 import { amountSig, judgeRequest } from "../calc/requestjudge";
 import { REOPENED, seenDone, type Judgement } from "../calc/judge";
 import { billedElsewhere, CLUE_SUSPECT, gapClues, type Clue, type CluePay } from "../calc/gapclues";
-import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
+import { requestsVsPlan, requestsVsJournal, pastPlan, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, AUTO_DONE, WATCHING, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
 import { tradeHints, hintText, type HintAccount, type TradeHint } from "../calc/tradehints";
@@ -235,7 +235,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const book: Book = { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev.lines, bookDay: inp.bookDay, planDay: inp.planDay };
   // 장부가 자금계획보다 나중에 받은 것이면 그 사이 끝난 줄을 뺀다(inflow.ts openPlan). 지난 보고는 앞날 숫자를 내지 않아 그대로.
   // 끝난 줄 판정은 받은 계획 전체로 한 번만 하고 앞날 줄·지난 입금·지난 지급이 함께 쓴다(다시 판정하면 한 지급을 두 번 씀).
-  const planAll = planItems(c), planDone = reuse("planDone", () => settledPlanIds(planAll.items, book, asOf)), plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book, planDone) };
+  const planAll = planItems(c), planSettle = reuse("planSettle", () => planSettlement(planAll.items, book, asOf)), planDone = planSettle.done, plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book, planDone) };
   const dayGap = past ? null : receivedGap(inp.bookDay, inp.planDay);
   if (dayGap) missing.push(dayGap);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");
@@ -323,11 +323,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const { events: corpTaxEv, planIds: corpPlanIds } = corpTaxNotInPlan((opts.corpTax ?? []).filter((e) => e.date > asOf && e.direction !== "in"), plan.items.filter((p) => !planDone.has(p.id)), planLinks, bothYears);
   for (const e of (opts.corpTax ?? []).filter((x) => x.date > asOf && x.direction === "in")) missing.push(`${e.label} ${wonT(e.amount)}은 받는 날을 몰라 자금 전망에 넣지 않았습니다`);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
-  const lb = reuseOut("lb", () => loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
+  const lb = reuseOut("lb", () => loanBooks({ lines, prevLines: prev.lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
   const loanFc = loanForecastRows(lb.loans);
   const sixTo = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
-  const loanPay = installments(lb.loans, plan.items, asOf, sixTo, prev.lines ?? []);
+  const loanPay = installments(lb.loans, plan.items, asOf, sixTo);
   for (const b of loanFc.noDue) missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기일을 알 수 없어 상환을 자금 전망에 넣지 못했습니다(자금 화면의 차입금 표에서 만기일을 넣으세요)`);
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanPay.some((x) => x.key === b.key))
     missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된 만기일을 자금 화면의 차입금 표에 넣어야 상환이 자금 전망에 들어갑니다`);
@@ -766,7 +766,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const coll = collectionHabits(ar.trades, yearStart);
   const recurringTrades = new Set(recurring.items.flatMap((x) => x.trades).map(tradeKey).filter(Boolean));
   const unpaid = payablesNotInPlan(calcPayables(lines, book.openingRows, asOf).trades, plan.items, lateOut.paid, recurringTrades);
-  const pa = planVsActual(plan.items, span, `${lastMonthM}01`, asOf);
+  const pastLeft = pastPlan(plan.items, planSettle, asOf);
   const tradeCheck = tradeCodeCheck(payRows, idx, tradeLinks.auto);
   // 지급 요청 거래처 연결 후보(계좌 일치): 요청 상세의 (은행, 끝 4자리) = 거래처 계좌의 (은행, 끝 4자리). 후보로만 보이고 잇지 않는다.
   // 거래처 계좌가 없거나 아직 못 읽었으면 칸을 만들지 않는다(예전과 같음).
@@ -816,7 +816,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }
   const noDept = [...noDeptBy.values()].filter((x) => Math.abs(x.amount) >= 1).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const calcChecks: CheckResult[] = [
-    ...integ.checks, ty.check, res.check, ar.check, reconcileCheck({ ...rvp, requestsNotInPlan: pickReq }, { ...rj, unpaid: rj.unpaid.filter((id) => pickReq.some((q) => q.payId === id)) }, pa), tradeCheck,
+    ...integ.checks, ty.check, res.check, ar.check, reconcileCheck({ ...rvp, requestsNotInPlan: pickReq }, { ...rj, unpaid: rj.unpaid.filter((id) => pickReq.some((q) => q.payId === id)) }, pastLeft), tradeCheck,
     tpY.check, dup.check, unpaid.check, coll.check,
     prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year),
   ];
@@ -845,7 +845,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
         ...seenCols(seenLabels, reqKey(q), q.amount, `자금계획에 없는 지급 요청 ${noOf(q.payId)}번`, { todo: `위하고 자금계획에 지급 요청 ${noOf(q.payId)}번 입력` }) })),
       ...rvp.ambiguous.map((id) => ({ 구분: fx.planPairs[id] ? "계획 선택 재확인" : "계획 후보 여럿", ...reqRow(id), ...(rvp.candidates[id]?.some(pid => planPairs.byId.has(pid)) ? { _fix: `planPairs|${id}` } : {}) })),
       ...(rj.ambiguous ?? []).map((id) => ({ 구분: "전표 후보 여럿", ...reqRow(id), ...(rj.candidates[id]?.length ? { _fix: `vouchers|${id}` } : {}) })),
-      ...pa.items.filter((i) => i.actual === null).map((i) => { const p = planById.get(i.planId)!; const key = actualKeys.get(p.id); return { 구분: `실제 ${p.direction === "in" ? "입금" : "출금"} 못 찾음`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
+      ...[...pastLeft.open, ...pastLeft.unknown].map((p) => { const key = actualKeys.get(p.id); return { 구분: pastLeft.unknown.includes(p) ? "끝났는지 판정 못 함" : `실제 ${p.direction === "in" ? "입금" : "출금"} 못 찾음`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
         ...(key ? seenCols(seenLabels, key, `${p.date}:${p.amount}`, `실제를 못 찾은 자금계획 ${iso(p.date)} ${p.tradeName || p.itemName}`, { todo: `자금계획 ${iso(p.date)} ${p.tradeName || p.itemName} ${wonT(p.amount)} 실제 입출금 확인` }) : {}) }; }),
     ],
   };

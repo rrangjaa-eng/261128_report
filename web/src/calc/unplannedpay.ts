@@ -4,7 +4,7 @@
 // 매달 꼭 나갈 돈(recurring.ts)으로 이미 예상 출금에 든 거래처는 뺀다(카드 대금 등, 두 번 알리지 않게).
 import type { PlanItem } from "./cashflow";
 import { type CheckResult } from "./checks";
-import { codedTradeKey, paidOriginDate, tradeKey } from "./keys";
+import { codedTradeKey, originPairs, tradeKey } from "./keys";
 import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 import { toIso } from "./util";
@@ -104,16 +104,15 @@ export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalL
   const open = new Set(all.filter((l) => l.credit > 0));
   // 원전표 후보가 여럿(같은 날·같은 금액)이면 아직 안 지운 앞 줄 하나를 자금계획 몫으로 본다.
   for (const p of inp.plan) { const x = p.linked.find((l) => open.has(l)); if (x) open.delete(x); }
-  for (const n of all.filter((l) => l.credit < 0)) { const x = [...open].find((l) => l.credit === -n.credit && l.date <= n.date); if (x) open.delete(x); }
-  const debits = all.filter((l) => l.debit > 0);
-  // 출금 적요에 원전표 날짜가 있으면 그 날짜·같은 금액 줄 먼저. 세운 전표보다 먼저 들어온 출금은 어느 전표를 낸 것인지
-  // 정할 수 없어(옛 미지급·나눠 낸 것일 수 있음) 뒤 전표를 지우지 않고 후보로 둔다.
-  for (const d of debits) {
-    const key = paidOriginDate(d.remark);
-    const byKey = key ? [...open].find((l) => l.date === key && l.credit === d.debit) : undefined;
-    const x = byKey ?? [...open].find((l) => l.credit === d.debit && l.date <= d.date);
-    if (x) open.delete(x);
-  }
+  const drop = (l: JournalLine | undefined) => { if (l) open.delete(l); };
+  // 취소(음수 대변)는 그 앞의 가장 가까운 같은 금액 줄을, 되돌린 지급(음수 차변)은 그 지급을 없앤다(지급까지 걸린 날과 같은 규칙).
+  for (const n of all.filter((l) => l.credit < 0)) drop([...open].filter((l) => l.credit === -n.credit && l.date <= n.date).at(-1));
+  const debits = new Set(all.filter((l) => l.debit > 0));
+  for (const n of all.filter((l) => l.debit < 0)) { const x = [...debits].filter((l) => l.debit === -n.debit && l.date <= n.date).at(-1); if (x) debits.delete(x); }
+  // 출금 적요에 원전표가 적혀 있으면 그 줄 먼저(keys.ts originPairs, 자금계획 몫으로 이미 뺀 줄은 빼고).
+  // 세운 전표보다 먼저 들어온 출금은 어느 전표를 낸 것인지 정할 수 없어(옛 미지급·나눠 낸 것일 수 있음) 뒤 전표를 지우지 않고 후보로 둔다.
+  for (const { owed, pays } of originPairs([...open, ...debits])) owed.slice(0, pays.length).forEach((l, i) => { drop(l); debits.delete(pays[i]!); });
+  for (const d of debits) drop([...open].find((l) => l.credit === d.debit && l.date <= d.date));
   const cands = [...open];
   if (split.gap < 0.5 || !inp.prevLines && !cands.length) return { split, planRows, gapLines: { status: "none", lines: cands } };
   const got = pickSum(cands, split.gap);

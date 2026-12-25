@@ -12,7 +12,7 @@ import { opProfit, opProfitCogs } from "../calc/profit";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { lineId } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
-import { isBankTransfer } from "../calc/transfers";
+import { isBankTransfer, voucherCash } from "../calc/transfers";
 
 export type Moves = Map<string, { label: string; amount: number; ids: string[] }>;
 
@@ -36,11 +36,9 @@ export function cashMoveList(lines: JournalLine[], byVoucher: Map<string, Journa
       // 정기예금이 낀 전표는 전표 하나로 본다: 정기예금 몫은 deposit, 나머지(만기 이자 등)만 들고 난 돈.
       if (doneV.has(vk)) continue;
       doneV.add(vk);
-      const cashNet = vls.filter((x) => isCash(x.account)).reduce((t, x) => t + x.debit - x.credit, 0);
-      const dep = vls.filter((x) => isDeposit(x.account)).reduce((t, x) => t + x.debit - x.credit, 0);
-      deposit += dep;
-      const rest = cashNet + dep;
-      if (rest && others[0]) add(l, rest, keyOf(others[0]));
+      const v = voucherCash(vls);
+      deposit += v.deposit;
+      if (v.moved && others[0]) add(l, v.moved, keyOf(others[0]));
       continue;
     }
     if (isBankTransfer(vls)) continue; // 통장 간 이체(규칙은 calc/transfers.ts 한 곳)

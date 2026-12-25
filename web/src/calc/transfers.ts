@@ -10,8 +10,22 @@ import { voucherOrder, tradeKey, groupByVoucher } from "./keys";
 import { daysBetween, lineId } from "./util";
 
 /** 전표 한 장(같은 날짜·전표번호 줄들)이 통장 간 이체인가. */
-export function isBankTransfer(vls: JournalLine[]): boolean {
+export function isBankTransfer(vls: readonly JournalLine[]): boolean {
   return vls.length >= 2 && vls.every((l) => inGroup(l.account, "cash"));
+}
+
+/**
+ * 전표 한 장으로 실제 들고 난 금액(들어오면 +, 나가면 −). 입출금을 세는 곳은 모두 이것을 읽는다.
+ * 통장 간 이체와 통장 줄 없는 전표는 0. 정기예금·적금에 넣은 몫(뺀 몫은 −)은 입출금에 넣지 않고 deposit 으로 따로 둔다(사용자 결정 2026-11-30).
+ */
+export function voucherCash(vls: readonly JournalLine[]): { moved: number; deposit: number } {
+  if (!vls.some((l) => inGroup(l.account, "cash")) || isBankTransfer(vls)) return { moved: 0, deposit: 0 };
+  let cash = 0, deposit = 0;
+  for (const l of vls) {
+    if (inGroup(l.account, "cash")) cash += l.debit - l.credit;
+    else if (inGroup(l.account, "deposit")) deposit += l.debit - l.credit;
+  }
+  return { moved: cash + deposit, deposit };
 }
 
 export interface Bank { key: string; name: string }

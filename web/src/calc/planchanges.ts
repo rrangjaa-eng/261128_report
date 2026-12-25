@@ -12,9 +12,9 @@ import type { RawRow } from "./journal";
 import type { JournalLine } from "./journal";
 import { inGroup } from "./accounts";
 import { amt, signedAmt } from "./money";
-import { voucherOrder, isOriginAccount, planOriginKey, tradeKey, voucherKey, addVoucherLine } from "./keys";
+import { voucherOrder, isOriginAccount, paidOriginDate, planOriginKey, tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { planDirection, planLines } from "../../../server/planrow.mjs";
-import { daysBetween, seoulYmd } from "./util";
+import { daysBetween, lineId, seoulYmd } from "./util";
 
 export interface PlanLogLine { t: string; tn: string; f: string; io: string; h: [string, string, number][]; x?: string }
 export interface PlanLog { version: 1; from: string | null; at: string | null; last: string; lines: Record<string, PlanLogLine> }
@@ -79,22 +79,27 @@ function indexOf(lines: JournalLine[]) {
   return x;
 }
 
-/** 없어진 줄을 분개장으로 구분. used: 이미 다른 줄에 쓴 반제 전표(같은 거래처·같은 금액이 여럿일 때 한 번씩만). */
+/** 없어진 줄을 분개장으로 구분. used: 이미 다른 줄에 쓴 반제 줄(같은 거래처·같은 금액이 여럿일 때 한 번씩만). */
 export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; amount: number; origin: string }, lines: JournalLine[], used: Set<string>): { kind: GoneKind; note: string } {
   if (!p.dir) return { kind: "모름", note: "입금·지급을 모름(자금항목의 입금·지급이 자금계획 목록에 없음)" };
   const dir = p.dir;
   const t = p.tradeCode;
   const { byV, byT, first } = indexOf(lines);
   const originAcc = (l: JournalLine) => isOriginAccount(l, dir);
-  // 반제: 원전표일 뒤(같은 날 포함), 같은 거래처코드, 같은 금액.
+  // 반제: 원전표일 뒤(같은 날 포함), 같은 거래처코드, 같은 금액. 적요에 원전표가 적힌 지급은 그 원전표 것이다: 이 줄 것이면 먼저, 다른 원전표 것이면 뺀다.
+  // 줄마다 한 번씩만 쓴다(한 전표로 같은 금액 여러 건을 내기도 함). 그 전표에 같은 금액의 거래처 채무·채권 줄이 있으면 통장 줄은 따로 보지 않는다.
   const mine = byT.get(t) ?? [];
-  const cands = mine.filter((l) => l.date >= p.origin && !used.has(voucherKey(l)) && (
-    (originAcc(l) && (dir === "out" ? l.debit : l.credit) === p.amount && (byV.get(voucherKey(l)) ?? []).some((x) => DEP(x.account)))
-    || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount)))
-    .sort(voucherOrder);
+  const from = (l: JournalLine) => paidOriginDate(l.remark), vls = (l: JournalLine) => byV.get(voucherKey(l)) ?? [];
+  const settles = (l: JournalLine) => originAcc(l) && tradeKey(l.tradeCode) === t && (dir === "out" ? l.debit : l.credit) > 0;
+  /** 통장 줄로 이으면 그 전표의 이 거래처 채무·채권 줄도 함께 쓴 것이다: 한 번 나간 금액으로 두 계획을 끝내지 않는다. */
+  const uses = (l: JournalLine) => (DEP(l.account) ? [l, ...vls(l).filter(settles)] : [l]).map(lineId);
+  const cands = mine.filter((l) => l.date >= p.origin && !uses(l).some((id) => used.has(id)) && (!from(l) || from(l) === p.origin) && (
+    (settles(l) && (dir === "out" ? l.debit : l.credit) === p.amount && vls(l).some((x) => DEP(x.account)))
+    || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount && !vls(l).some((x) => settles(x) && (dir === "out" ? x.debit : x.credit) === p.amount))))
+    .sort((a, b) => Number(!!from(b)) - Number(!!from(a)) || voucherOrder(a, b));
   const hit = cands[0];
   if (hit) {
-    used.add(voucherKey(hit));
+    for (const id of uses(hit)) used.add(id);
     const dep = DEP(hit.account) ? hit : (byV.get(voucherKey(hit)) ?? []).find((x) => DEP(x.account));
     return { kind: "입출금됨", note: `${md(hit.date)} ${dep?.accountName || "예금"} ${dir === "out" ? "출금" : "입금"} ${amt(p.amount)}` };
   }
