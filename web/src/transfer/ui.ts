@@ -11,7 +11,7 @@ import { dataParts, receivedAt } from "../profile";
 import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filterTable";
 import { AccountFileError, readAccountBook } from "./accounts";
 import { decodeText } from "../upload/csv";
-import { addAccount, bookOf, editAccount, importBook, live, removeAccount, setMain, type AccountsFile, type SavedAccount } from "./book";
+import { AccountChanged, addAccount, bookOf, editAccount, importBook, live, removeAccount, setMain, type AccountsFile, type SavedAccount } from "./book";
 import { makeAccountStore, type AccountStore } from "./accountStore";
 import { accountWarnings, kstMmDd } from "./warn";
 import { BANK_CODES, HEADER, SHEET, MAX_BYTES, acctDigits, acctNumberOk, bankCode, bankNear, holderOk } from "./bank";
@@ -378,7 +378,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       draw();
       return true;
     } catch (e) {
-      formError(`저장하지 못했습니다(${(e as Error).message}). 다시 눌러 주세요.`);
+      if (s.accounts) s.accounts = store.current();   // 다른 기기가 먼저 고쳤으면 저장소는 그 판을 받아 두었다: 칸을 닫으면 바뀐 계좌가 보인다
+      formError(e instanceof AccountChanged ? `저장하지 못했습니다. ${e.message}` : `저장하지 못했습니다(${(e as Error).message}). 다시 눌러 주세요.`);
       if (!el.querySelector(".pay-form")) { s.done = s.formError; draw(); }
       return false;
     }

@@ -53,10 +53,12 @@ export function bookOf(f: AccountsFile): AccountBook {
 /** 고칠 계좌. 그 사이 다른 기기에서 지웠으면 고치지 않고 알린다(지운 계좌를 되살리거나, 안 고쳐졌는데 저장했다고 하지 않게). */
 function target(f: AccountsFile, id: string): SavedAccount {
   const a = f.accounts.find((x) => x.id === id && !x.deleted);
-  if (!a) throw new Error("이미 지워진 계좌입니다. 새로고침한 뒤 확인해 주세요");
+  if (!a) throw new AccountChanged("이미 지워진 계좌입니다. 저장된 계좌 목록을 확인해 주세요.");
   return a;
 }
 
+/** 고치려는 계좌가 그 사이 바뀌었거나 지워짐: 다시 눌러도 되지 않고, 최신 목록을 보고 고쳐야 한다. */
+export class AccountChanged extends Error {}
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 
 export interface AccountInput { code: string; name: string; bank: string; number: string; holder: string; main?: boolean }
@@ -80,7 +82,7 @@ export function editAccount(f: AccountsFile, was: SavedAccount, p: Partial<Pick<
   const bank = p.bank !== undefined && p.bank.trim() !== was.bank ? p.bank.trim() : undefined;
   const number = p.number && digits(p.number) ? digits(p.number) : undefined;
   const holder = p.holder !== undefined && p.holder.trim() !== was.holder ? p.holder.trim() : undefined;
-  if ((bank !== undefined || number) && (cur.bank !== was.bank || cur.number !== was.number)) throw new Error("다른 기기에서 바뀐 계좌입니다. 칸을 닫고 바뀐 내용을 확인한 뒤 고쳐 주세요");
+  if ((bank !== undefined || number) && (cur.bank !== was.bank || cur.number !== was.number)) throw new AccountChanged("다른 기기에서 바뀐 계좌입니다. 칸을 닫고 바뀐 내용을 확인한 뒤 고쳐 주세요.");
   return { version: 1, accounts: f.accounts.map((a) => {
     if (a !== cur) return a;
     const next = { ...a, ...(bank !== undefined ? { bank } : {}), ...(holder !== undefined ? { holder } : {}), ...(number ? { number } : {}), updatedAt: now };
