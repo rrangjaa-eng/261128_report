@@ -5,7 +5,7 @@ import { makeSample } from "../mock/sample";
 import { projection } from "./docs";
 import { ARCH, monthSnap, mountReport, weekSnap, withHistory, type History } from "./reportPage";
 import type { OwnData } from "./fromCalc";
-import { monthCheck, needCount, renderCheck, srcText, weekCheck } from "./readiness";
+import { monthCheck, needCount, renderCheck, srcText, taxOf, weekCheck } from "./readiness";
 import { basisHtml, renderMgmtMonth, renderMgmtWeek } from "./mgmtDocs";
 import type { ProfitGapModel, ReportModel } from "./model";
 
@@ -256,5 +256,55 @@ describe("판단 보류(자료가 7일 넘게 오래됐거나 일부만 받음)"
     expect(c.rows.filter((r) => r.held).map((r) => r.id)).toEqual(["sales", "gap"]);
     expect(row(c, "gap")).toMatchObject({ now: null, why: [], href: "#data/sources" });
     expect(text(renderCheck(c, { other: 0 }))).not.toContain("맞습니다");
+  });
+});
+
+describe("검토에서 나온 것(2026-12-25)", () => {
+  const ok = (m: ReportModel) => { m.checks = m.checks.filter((c) => c.status === "ok"); m.advice = []; m.cardWait = []; return m; };
+  it("모르는 숫자가 있으면 「맞습니다」·「지금 낼 수 있습니다」라고 하지 않는다", () => {
+    const m = ok(makeSample()); m.profitGap = null;
+    const h = text(renderCheck(monthCheck(m, null), { other: 0 }));
+    expect(h).toMatch(/아직 모르는 숫자 \d+개/);
+    expect(h).not.toMatch(/맞습니다|지금 낼 수/);
+  });
+  it("법인세는 보고하는 해의 것만: 결산이 다른 해를 보고 있으면 모름이라 하고 고를 해를 알려 준다", () => {
+    const c = { taxByYear: [{ year: 2027, payable: 5, lawNeeds: 1 }], outlooks: [] };
+    expect(taxOf(c, 2027)).toEqual({ payable: 5, prev: null, lawNeeds: 1 });
+    expect(taxOf(c, 2026)).toBeNull();
+    expect(taxOf(null, 2026)).toBeNull();
+    expect(row(monthCheck(makeSample(), null), "tax").why.join(" ")).toMatch(/결산·세금에서 20\d\d년/);
+  });
+  it("일부만 받은 분개장: 부족 경고가 없으면 최저 잔액·법인세도 보류, 경고가 있으면 경고를 남긴다", () => {
+    const part = { id: "book" as const, name: "분개장", state: "일부" as const, why: "분개장에 빠진 행이 있습니다." };
+    const m = makeSample(); m.holds = [part];
+    expect(row(weekCheck(m, st), "low").held).toHaveLength(1);
+    expect(row(monthCheck(m, tax), "tax").held).toHaveLength(1);
+    m.advice.push({ text: "잔액이 모자랍니다. 분개장 일부가 빠진 값입니다.", figure: -1, ref: "fw-low", level: "주의" });
+    expect(row(weekCheck(m, st), "low")).toMatchObject({ need: ["잔액이 모자랍니다. 분개장 일부가 빠진 값입니다."], href: "#own/fw-low" });
+    expect(row(weekCheck(m, st), "low").held).toBeUndefined();
+  });
+  it("모자란 매출이 모두 다른 곳에 있는 프로젝트는 계산서를 덜 냈다고 하지 않는다", () => {
+    const m = makeSample(), x = m.monthSales.invoicesDue[0]!;
+    m.advice = [{ text: "계산서", figure: 1, ref: `inv-${x.id}`, level: "확인" }];
+    m.monthSales.invoicesDue = [{ ...x, billed: undefined }] as typeof m.monthSales.invoicesDue;
+    expect(row(monthCheck(m, tax), "sales").need).toHaveLength(1);
+    m.monthSales.invoicesDue = [{ ...x, billed: { amount: 1, text: "다른 코드", all: true } }] as typeof m.monthSales.invoicesDue;
+    expect(row(monthCheck(m, tax), "sales").need).toEqual([]);
+  });
+  it("견준 프로젝트가 없으면 「모두 같습니다」라고 하지 않는다", () => {
+    const m = makeSample(); m.profitGap = { rows: [], summary: [], uncompared: [{ id: "a", name: "a", reason: "" }], excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0 } } as unknown as ProfitGapModel;
+    expect(row(monthCheck(m, tax), "gap").why).toEqual(["견줄 수 있는 프로젝트가 없습니다."]);
+  });
+  it("보류한 점검은 「확인하지 못한 점검」에 또 세지 않는다", () => {
+    const m = ok(makeSample()); m.checks.push({ status: "unknown", title: "a", detail: "", held: "오래됨" });
+    expect(weekCheck(m, st).unknown).toBe(0);
+  });
+  it("출금 줄에 확인할 것이 있으면 출금 고르는 화면으로 간다", () => {
+    const m = makeSample(); m.unreadRequests = [{ ...m.unplannedRequests[0]!, raw: "?" }];
+    expect(row(weekCheck(m, st), "pay").href).toBe("#own/pay");
+  });
+  it("같은 숫자: 조사를 맞춘다(지난달과·지난 보고와)", () => {
+    const m = makeSample(); m.profit.month.sga = 7; m.prevMonth = { ...m.prevMonth!, sga: 7 }; m.cardWait = [];
+    expect(row(monthCheck(m, tax), "sga").why).toEqual(["지난달과 같습니다."]);
   });
 });

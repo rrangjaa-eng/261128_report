@@ -211,10 +211,11 @@ function paintChecks() {
   };
   put("check-week", ckWeek);
   if (ckWeek !== undefined && ckMonth === undefined && monthShown())
-    ckMonth = reportPage.check("month", closingModel ? { payable: closingModel.yearEnd.payable, prev: closingModel.outlook.prev, lawNeeds: closingModel.lawNeeds ?? 0 } : null);
+    ckMonth = reportPage.check("month", closingModel);
   put("check-month", ckMonth);
-  const n = ckWeek && !ckWeek.blocks.length ? needCount(ckWeek.check) : 0;
-  shell.badge("today", n ? `${cnt(n)}건` : "", `주간 보고 전에 확인할 것 ${cnt(n)}건`);
+  const n = ckWeek ? needCount(ckWeek.check) : 0;
+  if (ckWeek?.blocks.length) shell.badge("today", "보류", "자료가 없거나 오래돼 주간 보고를 만들 수 없습니다");
+  else shell.badge("today", n ? `${cnt(n)}건` : "", `주간 보고 전에 확인할 것 ${cnt(n)}건`);
 }
 addEventListener("hashchange", () => { if (monthShown() && ckMonth === undefined) paintChecks(); });
 // 확인표 행 어디를 눌러도 첫 칸 링크처럼 그 숫자의 근거로 간다. 근거 묶음(data-basis)은 현황을 떠나지 않고 오른쪽 서랍에 연다.
@@ -266,7 +267,7 @@ const reportsChanged = () => { drawReportList(); drawChecks(); };
 addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportNav(); });
 wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
-// 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·요약·배지를 다시 그린다(나란히 보이는 왼쪽 목록과 현황 확인표가 옛 상태로 남지 않게).
+// 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·확인표·배지를 다시 그린다(나란히 보이는 왼쪽 목록과 현황 확인표가 옛 상태로 남지 않게).
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { reportsChanged(); saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); void saveCloudAgain(); });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); }, onSplits: () => { void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });

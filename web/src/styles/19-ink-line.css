@@ -66,10 +66,9 @@
 }
 /* 좁은 화면: 고르는 단추는 한 줄에 고르게(밑줄 모양은 그대로) */
 @media screen and (max-width: 600px) {
-  .seg { gap: 0; }
-  .seg .seg-btn, .rv-ctl .seg a { flex: 1 1 0; min-height: 38px; }
+  .seg:not(.menu-seg, .pyear-seg) { gap: 0; }
+  .seg:not(.pyear-seg) .seg-btn, .rv-ctl .seg a { flex: 1 1 0; min-height: 38px; }
 }
-@media screen and (max-width: 600px) { .pyear-seg { gap: 18px; } .pyear-seg .seg-btn { flex: none; padding: 0 2px; } }
 
 /* 현황 확인표: 확인할 행만 연노랑. 할 일 목록: 제목 아래 먹선, 묶음 머리 줄 위 먹선, 끝낸 일 수는 흐린 글자 */
 .rck tr[data-ck]:hover td { background: var(--hover, transparent); }

@@ -12,7 +12,7 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, t
 import { buildOwn, type OwnData } from "./fromCalc";
 import { profitOf, sum } from "./derive";
 import { gapRows } from "../summary";
-import { monthCheck, weekCheck, type CheckTax, type ReportCheck } from "./readiness";
+import { monthCheck, taxOf, weekCheck, type ReportCheck } from "./readiness";
 import { esc, md, collectFigures } from "./format";
 import { basisHtml, renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type MgmtCtx, type MgmtDoc } from "./mgmtDocs";
 import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtPick";
@@ -783,11 +783,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       return rows;
     },
     /** 현황 「보고 전 확인표」: 지금 낼 대표 주간·월간 보고와 같은 모델(고친 값·지난 기록까지)로. 월간은 부를 때 모델을 만든다(화면을 볼 때만 부를 것). */
-    check(kind: "week" | "month", tax: CheckTax | null): { check: ReportCheck; blocks: string[]; submitted?: string } | null {
+    check(kind: "week" | "month", closing: Parameters<typeof taxOf>[0]): { check: ReportCheck; blocks: string[]; submitted?: string } | null {
       const { data, captures } = own.state(), now = nowModel(kind);
       if (!data || !now) return null;
       const { m, st } = now, done = arch[kind]?.[currentPeriod(kind, data)];
-      return { check: kind === "week" ? weekCheck(m, st) : monthCheck(m, tax), blocks: reportBlocks(captures, data.model.asOf, today(), "ceo"), ...(done?.confirmed ? { submitted: md(seoulDayOf(done.at)) } : {}) };
+      return { check: kind === "week" ? weekCheck(m, st) : monthCheck(m, taxOf(closing, +m.lastMonth.month.slice(0, 4))), blocks: reportBlocks(captures, data.model.asOf, today(), "ceo"), ...(done?.confirmed ? { submitted: md(seoulDayOf(done.at)) } : {}) };
     },
     /** 확인표 행의 근거: 경영관리 보고(대표 보고 근거)의 그 묶음만. 확인표와 같은 모델. */
     basis(kind: "week" | "month", id: string): { title: string; html: string } | null {

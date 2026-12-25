@@ -26,7 +26,7 @@ export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; w
 const fourWeekStart = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => fw.weeks[0]?.from ?? fw.payDate;
 /** 계획 없는 지급 요청의 예상 출금 id(budget 「req:요청」을 fromCalc rid 로 바꾼 꼴). 체크해 금요일 출금에 넣은 요청을 예상에서 빼는 열쇠는 이것 하나(중복 계산 묶음 12). */
 export const reqExpId = (reqId: string) => `req_${reqId}`;
-export const isReqExp = (e: { id: string }) => e.id.startsWith("req_");
+const isReqExp = (e: { id: string }) => e.id.startsWith("req_");
 /** 체크해 금요일 출금에 넣은 요청 → 예상에서 뺄 id. */
 export const takenReqIds = (ps: readonly { id: string; checked?: boolean }[]) => new Set(ps.filter((p) => p.checked).map((p) => reqExpId(p.id)));
 export const payDayIn = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => {

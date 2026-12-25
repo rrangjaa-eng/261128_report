@@ -108,7 +108,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>무엇</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table>${pager}</div></section>`;
 }
 /** 묶음별 줄(빈 묶음은 뺌). 위 3단계 칸의 「묶음별 건수」도 이것으로 센다. */
-export function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: TodayItem[] }[] {
+function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: TodayItem[] }[] {
   const byAmt = (g: HomeGroup) => g === "프로젝트 차이" || g === "계산서 미발행";
   return HOME_GROUPS.map((g) => {
     const xs = items.filter((x) => groupKey(x) === g);
@@ -133,7 +133,7 @@ export function adviceTodos(m: ReportModel | null | undefined, today: string): {
   const items = (m?.advice ?? []).flatMap((a, i): TodayItem | TodayItem[] => {
     const inv = a.ref.startsWith("inv-") ? m!.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref) : undefined;
     // 모자란 금액이 모두 다른 곳에 있으면 미발행이 아니다: 프로젝트 차이 줄이 같은 일을 말하면 그 줄 하나로 둔다.
-    if (inv?.billed?.all) return gapCodes.has(inv.code) ? [] : invoiceTodo(inv, a.ref, today);
+    if (inv && billedElsewhere(inv)) return gapCodes.has(inv.code) ? [] : invoiceTodo(inv, a.ref, today);
     if (inv) { invoiced.add(inv.code); return invoiceTodo(inv, a.ref, today); }
     if (a.ref.startsWith("hold-")) return { id: a.ref, kind: "점검", title: a.text, level: "주의", acts: [{ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true }, { label: "수집 자료 보기", hash: "#data/sources", link: true }, ...(m!.holds?.find((h) => `hold-${h.id}` === a.ref)?.checks ? [{ label: "보류한 점검 보기", hash: "#own/o-check", link: true }] : [])] };
     const k = adviceKind(a.ref);
@@ -141,6 +141,8 @@ export function adviceTodos(m: ReportModel | null | undefined, today: string): {
   });
   return { items, invoiced };
 }
+/** 모자란 매출이 모두 다른 곳(다른 코드 등)에 있음: 계산서 미발행이 아니다. 할 일 목록과 확인표가 함께 쓴다. */
+export const billedElsewhere = (inv: { billed?: { all?: boolean } | null } | undefined): boolean => !!inv?.billed?.all;
 /** 프로젝트 차이로 판단할 것. 기대는 자료(분개장·인트라넷 프로젝트·지급 요청)가 보류면 판단하지 않는다(null). */
 export const gapToJudge = (m: ReportModel | null | undefined): ProfitGapModel | null => (m && !heldBy("gap", m.holds ?? []).length ? m.profitGap ?? null : null);
 
