@@ -2,10 +2,10 @@
 // 그리기는 paper.ts. 한 건 = 한 줄기(thread.ts)이고, 진행 중인지는 진행 건 카드(board.ts)와 같은 규칙으로 정한다. 적힌 글만 쓰고 지어내지 않는다.
 // 대표가 정할 것·결재 요청은 싣지 않는다.
 import { cnt } from "../calc/money";
-import { batchOf, batchText, KIND_TYPE, KINDS, pureKind, voucherTimes, type Extra } from "./batch";
+import { batchOf, batchText, KIND_TYPE, KINDS, pureKind, type Extra } from "./batch";
 import type { Card } from "./board";
 import { works, type Work } from "./draft";
-import { onlyVoucherDraft, type DraftKind } from "./drafts";
+import { byTime, draftDate, draftKind, onlyVoucherDraft, splitVouchers, type DraftKind } from "./drafts";
 import { DUTIES, DUTY_OF, dutyOf, type Duty, type DutyPicks } from "./duty";
 import { looseEvents } from "./events";
 import { asOf, ongoingAt } from "./matter";
@@ -138,7 +138,10 @@ export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = n
   // 처리 기록을 옮긴 일지는 옮긴 시각이 아니라 처리한 시각. 그 기록이 없거나 다른 날이면 모르는 것.
   const evById = new Map((wl.events ?? []).map((x) => [x.id, x]));
   for (const e of entries) if (e.fromEvent) { const x = evById.get(e.fromEvent), [d, hm] = x ? seoul(x.at) : []; if (hm && d === day && e.date === day) at.set(e.id, hm); else at.delete(e.id); }
-  const vs = (lg?.vouchers ?? []).filter((v) => v.inserted === day).map((v) => v.time ?? "").sort(), vTimes = voucherTimes(vs, entries, day);
+  const vs = (lg?.vouchers ?? []).filter((v) => v.inserted === day).sort(byTime), allTimes = vs.map((v) => v.time);
+  const linksOf = (es: Entry[]) => es.flatMap((e) => (e.drafts ?? []).filter((d) => draftKind(d.id) === "전표" && draftDate(d.id) === day));
+  // 일지가 가져간 전표의 입력 시각. 시각이 없는 예전 연결은 그날 전표를 혼자 다 가져갔을 때만 안다.
+  const linkTimes = (es: Entry[]) => { const ls = linksOf(es); return ls.every((l) => l.at) ? ls.flatMap((l) => l.at!) : ls.reduce((n, l) => n + l.n, 0) >= vs.length ? allTimes : []; };
   const rows: (DayRow & { times: string[] })[] = [], byLine = new Map<string, DayRow & { times: string[] }>();
   const add = (duty: Duty, title: string, how: string, times: (string | undefined)[]) => { const r = { duty, title, how, from: null, to: null, times: times.filter((x): x is string => !!x) }; rows.push(r); return r; };
 
@@ -147,12 +150,14 @@ export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = n
   const vEntries = ws.filter(inVoucher).flatMap((w) => w.entries), vN = leftOf("전표") + vEntries.reduce((n, e) => n + inEntry("전표", e), 0);
   if (vN) {
     const c = lg ? ledgerCount(lg, day, day) : undefined;
-    add("회계·세무", BATCH_TITLE.전표, `${batchText("전표", vN)}${c?.n === vN ? `(${c.bySrc.map((x) => `${x.src} ${cnt(x.n)}`).join(" · ")})` : ""}`, [...vTimes.left, ...vEntries.flatMap((e) => vTimes.of.get(e.id) ?? [])]);
+    // 남이 가져간 전표가 있으면 그 몫을 뺀 시각만. 어느 전표인지 분명하지 않으면 적지 않는다.
+    const others = linksOf(entries.filter((e) => !vEntries.includes(e))), mine = splitVouchers(vs, others);
+    add("회계·세무", BATCH_TITLE.전표, `${batchText("전표", vN)}${c?.n === vN ? `(${c.bySrc.map((x) => `${x.src} ${cnt(x.n)}`).join(" · ")})` : ""}`, mine.sure ? mine.left.map((v) => v.time) : []);
   }
   for (const w of ws) {
     const es = w.entries.filter((e) => !hidden(e.id)), bare = w.bare.filter((t) => !hidden(t.id)), closed = !!w.closedOn && !hidden(w.key);
     if (inVoucher(w) || !es.length && !bare.length && !closed) continue;
-    const times = [...es.map((e) => at.get(e.id)), ...bare.map((t) => at.get(t.id)), ...es.flatMap((e) => vTimes.of.get(e.id) ?? [])];
+    const times = [...es.map((e) => at.get(e.id)), ...bare.map((t) => at.get(t.id)), ...linkTimes(es)];
     const x = [...es.map((e) => e.id), ...bare.map((t) => t.id), w.key].map((id) => said.get(id)).find(Boolean), line = x && byLine.get(x.line);
     if (line) { line.times.push(...times.filter((v): v is string => !!v)); continue; }   // 보고서에서 한 줄로 모은 일은 여기서도 한 줄
     const title = es.length + bare.length === 1 ? (es[0]?.text ?? bare[0]!.title).trim() : w.title, not = (v: string) => (same(v) === same(title) ? "" : v);

@@ -25,16 +25,6 @@ export function batchOf(kind: DraftKind, days: Record<string, number> | undefine
   }
   return { left: new Map([...left].filter(([, n]) => n > 0)), of };
 }
-/** 그날 전표의 입력 시각(시각 순서, 모르면 빈 글)을 일지마다 제 몫으로 나눈다. 초안은 전표를 시각 순서로 건네므로(drafts.ts draftsOf)
- *  넣은 초안은 일지 번호 끝의 시작 순번부터, 근거로 붙인 것은 남은 앞자리부터. left = 어느 일지에도 짝이 없는 전표의 시각. */
-export function voucherTimes(sorted: string[], entries: Entry[], day: string): { left: string[]; of: Map<string, string[]> } {
-  const free = sorted.map(() => true), of = new Map<string, string[]>(), made = `d-전표-${day}-`;
-  const links = entries.flatMap((e) => (e.drafts ?? []).filter((d) => draftKind(d.id) === "전표" && draftDate(d.id) === day)
-    .map((d) => ({ id: e.id, n: d.n, from: d.made && e.id.startsWith(made) ? +e.id.slice(made.length) || 0 : null })));
-  for (const l of links.sort((a, b) => Number(a.from === null) - Number(b.from === null)))
-    for (let i = l.from ?? 0, n = l.n; n > 0 && i < free.length; i++) if (free[i]) { free[i] = false; n--; of.set(l.id, [...(of.get(l.id) ?? []), sorted[i]!]); }
-  return { left: sorted.filter((_, i) => free[i]), of };
-}
 /** 초안을 넣기만 한 업무(이어진 일도 사안도 아님, 이 기간에 처리한 것)면 그 종류: 같은 종류끼리 업무 한 건으로 묶는다. 그 밖의 일지는 저마다 한 업무. */
 export const pureKind = (w: Work, going: boolean, start: string, end: string): DraftKind | undefined =>
   going || w.case || w.before.length || w.bare.length || !w.entries.length ? undefined : KINDS.find((k) => w.entries.every((e) => isDraftOf(e, k) && e.drafts!.every((d) => draftDate(d.id) >= start && draftDate(d.id) <= end)));

@@ -6,7 +6,7 @@
 import { cnt } from "../calc/money";
 import { isoAddDays } from "../calc/util";
 import { ledgerCount, type Ledger, type LedgerVoucher } from "./ledger";
-import { evDismissed, type Area, type Entry, putRow, type Worklog } from "./model";
+import { evDismissed, type Area, type DraftLink, type Entry, putRow, type Worklog } from "./model";
 import type { PayInfo, PayReviews } from "./payreview";
 
 /** 이날부터 초안을 만든다(기능을 넣은 주의 월요일). 그 앞은 이미 직접 적었거나 승인 확인일이 등록일로 남아 있다. */
@@ -25,20 +25,41 @@ export interface Draft {
   same: Entry[];                                  // 같은 날 직접 쓴 일지 중 같은 일로 보이는 것(사용자가 골라 붙임)
 }
 
+/** 그날 전표를 일지가 이미 가져간 것과 남은 것으로 나누는 한 곳(남은 초안 만들기와 일일 업무 보고의 처리 시각이 함께 쓴다).
+ *  가져간 전표는 연결에 남긴 시각(at)으로 찾는다: 앞의 일지를 지워 순서가 밀려도 다른 전표를 집지 않는다. 시각이 없는 예전 연결은 앞에서부터.
+ *  sure = 어느 전표를 가져갔는지 분명한가(아니면 남은 전표의 시각을 적지 않는다). */
+export function splitVouchers<T extends { time?: string }>(sorted: T[], links: DraftLink[]): { left: T[]; sure: boolean } {
+  let left = sorted, sure = true;
+  const inside = (l: DraftLink) => left.filter((v) => v.time && v.time >= l.at![0] && v.time <= l.at![1]);
+  const take = (xs: T[]) => { const gone = new Set(xs); left = left.filter((v) => !gone.has(v)); };
+  const timed = links.filter((l) => l.at), plain = links.filter((l) => !l.at);
+  while (timed.length) {   // 좁은 것부터: 넓은 것 안에 든 남의 몫이 먼저 빠진다.
+    const l = timed.sort((a, b) => inside(a).length - inside(b).length).shift()!, xs = inside(l);
+    if (xs.length !== l.n) sure = false;
+    take(xs.slice(0, l.n));
+    if (xs.length < l.n) plain.push({ ...l, n: l.n - xs.length });
+  }
+  for (const l of plain) { if (left.length > l.n) sure = false; take(left.slice(0, l.n)); }
+  return { left, sure: sure || !left.length };
+}
+export const byTime = (a: { time?: string; key?: string }, b: { time?: string; key?: string }) => (`${a.time ?? ""}|${a.key ?? ""}` < `${b.time ?? ""}|${b.key ?? ""}` ? -1 : 1);
+/** 초안 → 일지에 남기는 연결. */
+const linkOf = (d: Draft): DraftLink => { const ts = (d.vouchers ?? []).map((v) => v.time).sort(); return { id: d.id, n: d.n, ...(ts.length && ts.every(Boolean) ? { at: [ts[0]!, ts.at(-1)!] as [string, string] } : {}) }; };
+
 const live = (wl: Worklog) => wl.entries.filter((e) => !e.deleted);
 
 /** 최근 30일 초안: 「안 씀」은 맨 아래, 그 안에서 최근 날짜 먼저. 확인한 뒤 같은 날 건수가 늘면 는 만큼만. */
 export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, today: string): Draft[] {
   const back = isoAddDays(today, -(DAYS - 1)), from = back > DRAFT_FROM ? back : DRAFT_FROM;
   const inRange = (d: string | undefined): d is string => !!d && d >= from && d <= today;
-  const entries = live(wl), done = new Map<string, number>();
-  for (const e of entries) for (const d of e.drafts ?? []) done.set(d.id, (done.get(d.id) ?? 0) + d.n);
+  const entries = live(wl), done = new Map<string, DraftLink[]>();
+  for (const e of entries) for (const d of e.drafts ?? []) done.set(d.id, [...(done.get(d.id) ?? []), d]);
   const out: Draft[] = [];
-  function group<T>(kind: DraftKind, xs: [string, T][], make: (rest: T[], more: boolean, date: string) => Pick<Draft, "text" | "vouchers" | "pays">) {
+  function group<T>(kind: DraftKind, xs: [string, T][], make: (rest: T[], more: boolean, date: string) => Pick<Draft, "text" | "vouchers" | "pays">, restOf = (all: T[], links: DraftLink[]) => all.slice(links.reduce((n, l) => n + l.n, 0))) {
     const by = new Map<string, T[]>();
     for (const [d, x] of xs) { const g = by.get(d); if (g) g.push(x); else by.set(d, [x]); }
     for (const [date, all] of by) {
-      const id = `초안|${kind}|${date}`, had = done.get(id) ?? 0, rest = all.slice(had), k = KINDS[kind];
+      const id = `초안|${kind}|${date}`, links = done.get(id) ?? [], had = links.reduce((n, l) => n + l.n, 0), rest = restOf(all, links), k = KINDS[kind];
       if (!rest.length) continue;
       // 번호는 종류·날짜·시작 건수로 정해진다: 두 창에서 같은 초안을 넣어도 한 건. 살아 있는 일지의 번호는 다시 쓰지 않는다.
       let from = had; const no = () => `d-${kind.replace(" ", "")}-${date}-${from}`;
@@ -48,9 +69,9 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
     }
   }
   if (lg) {
-    const vs = lg.vouchers.filter((v) => inRange(v.inserted)).sort((a, b) => (`${a.time ?? ""}${a.key ?? ""}` < `${b.time ?? ""}${b.key ?? ""}` ? -1 : 1));
+    const vs = lg.vouchers.filter((v) => inRange(v.inserted)).sort(byTime);
     group("전표", vs.map((v) => [v.inserted, v]), (rest, more, date) => ({ vouchers: rest,
-      text: `장부 전표 ${cnt(rest.length)}건 ${more ? "추가 " : ""}입력(${ledgerCount({ ...lg, vouchers: rest }, date, date).bySrc.map((x) => `${x.src} ${cnt(x.n)}`).join(" · ")})` }));
+      text: `장부 전표 ${cnt(rest.length)}건 ${more ? "추가 " : ""}입력(${ledgerCount({ ...lg, vouchers: rest }, date, date).bySrc.map((x) => `${x.src} ${cnt(x.n)}`).join(" · ")})` }), (all, links) => splitVouchers(all, links).left);
   }
   if (pr) {
     // 지금 목록에 있는 요청만(업무 보고 승인 건수 approvalDates 와 같게).
@@ -67,12 +88,12 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
 }
 
 /** 초안 → 일지. 자료 출처(basis)는 화면의 확인할 줄에만 보이고 일지·보고에는 적지 않는다(사용자 2026-12-01 「자료 수집 같은 건 업무에 넣지 마」). */
-export const entryFromDraft = (d: Draft, now: string): Entry => ({ id: d.entryId, kind: "정기", date: d.date, area: d.area, text: d.text, drafts: [{ id: d.id, n: d.n, made: d.text }], qty: [], caseId: null, createdAt: now, updatedAt: now });
+export const entryFromDraft = (d: Draft, now: string): Entry => ({ id: d.entryId, kind: "정기", date: d.date, area: d.area, text: d.text, drafts: [{ ...linkOf(d), made: d.text }], qty: [], caseId: null, createdAt: now, updatedAt: now });
 export const addDraft = (wl: Worklog, d: Draft, now: string): Worklog => putRow(wl, entryFromDraft(d, now));
 /** 직접 쓴 일지에 근거로 붙인다. 글·구분·분야는 그대로. */
 export function attachDraft(wl: Worklog, d: Draft, entryId: string, now: string): Worklog {
   return { ...wl, entries: wl.entries.map((e) => (e.id !== entryId ? e : { ...e, detail: { ...e.detail, evidence: [...(e.detail?.evidence ?? []), { label: d.text, url: "" }] },
-    drafts: [...(e.drafts ?? []), { id: d.id, n: d.n }], updatedAt: now })) };
+    drafts: [...(e.drafts ?? []), linkOf(d)], updatedAt: now })) };
 }
 export const draftKind = (id: string) => (id.split("|")[1] ?? "") as DraftKind;
 /** 초안의 날짜 = 전표를 넣거나 승인한 날. */
