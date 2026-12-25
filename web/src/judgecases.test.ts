@@ -113,7 +113,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "advice:ar-young": ["지켜보는 중", () => ar(60), () => ar(61), () => ar(60, null)],
   "advice:min-unset": ["물어볼 것", () => bookOne("최소 보유현금", { minCash: null }), () => bookOne("최소 보유현금", { minCash: 0 })],
   "advice:min-set": ["끝남", () => bookOne("최소 보유현금", { minCash: 0 }), () => bookOne("최소 보유현금", { minCash: null })],
-  "advice:no-balance": ["판단 못 함", () => low(null), () => low(0), () => later(0)],
+  "advice:no-balance": ["판단 못 함", [() => low(null), () => later(null)], () => low(0), () => later(0)],
   "advice:cash-ok": ["지켜보는 중", () => low(100), () => low(99), () => low(-1, { minCash: null }), () => low(100, { holds: [book] })],
   "advice:cash-low": ["물어볼 것", () => low(99), () => low(100), () => low(0, { minCash: null }), () => low(99, { holds: [book] })],
   "advice:later-ok": ["지켜보는 중", () => later(100), () => later(99), () => later(null)],
@@ -122,7 +122,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "advice:suspense-ok": ["물어볼 것", () => sus(5, 105), () => sus(5, 104), () => sus(5, 105, null)],
   "advice:suspense-wait": ["지켜보는 중", () => sus(5, 104), () => sus(5, 105)],
   "advice:check-ok": ["끝남", () => chk({ status: "ok" }), () => chk({ status: "unknown" })],
-  "advice:held": ["판단 못 함", () => chk({ held: "오래됨" }), () => chk({}), () => chk({ status: "ok", held: "오래됨" })],
+  "advice:held": ["판단 못 함", [() => chk({ held: "오래됨" }), () => chk({ holdOf: { id: "book", state: "오래됨" } } as Partial<Chk>, "ok", [book])], () => chk({ holdOf: { id: "book", state: "없음" } } as Partial<Chk>, "ok", [book]), () => chk({}), () => chk({ status: "ok", held: "오래됨" })],
   "advice:check-part": ["끝남", () => chk({ partOf: "넓은" }, "fail"), () => chk({ partOf: "넓은" }), () => chk({ partOf: "넓은" }, "unknown"), () => chk({}, "fail")],
   "advice:check-fail": ["물어볼 것", () => chk({}), () => chk({ status: "unknown" }), () => chk({ holdOf: book }, "ok", [book])],
   "advice:check-rows": ["물어볼 것", ["_fix", "_seen", "_collect", "_upload"].map((k) => () => chk({ status: "unknown", rows: [{ 값: 1 }, { [k]: "k" }] })), () => chk({ status: "unknown", rows: [{ 값: 1 }] })],
@@ -146,7 +146,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   // 프로젝트 차이
   "profitgap:invoice-done": ["끝남", () => gapOf({ row: noRev, inv: "inv-done" }), () => gapOf({ inv: "inv-done", facts: { clue: true } }), () => gapOf({ row: noRev, inv: "unbilled" })],
   "profitgap:invoice-wait": ["지켜보는 중", [() => gapOf({ row: noRev, inv: "wait" }), () => gapOf({ row: { parts: [{ key: "revenue_diff", amount: -5 }] }, inv: "wait" })], () => gapOf({ inv: "wait" }), () => gapOf({ row: { parts: [{ key: "cost_more", amount: -5 }] }, inv: "wait" }), () => gapOf({ row: noRev, inv: "unbilled" })],
-  "profitgap:not-started": ["지켜보는 중", () => gapOf({ skip: "행사 시작 전" }), () => gapOf({ skip: NV, inv: "closed" })],
+  "profitgap:not-started": ["지켜보는 중", [() => gapOf({ skip: "행사 시작 전" }), () => gapOf({ skip: NV })], () => gapOf({ skip: NV, inv: "closed" })],
   "profitgap:no-vouchers-invoice": ["지켜보는 중", () => gapOf({ skip: NV, inv: "unbilled" }), () => gapOf({ skip: NV, inv: "enough" })],
   "profitgap:no-event": ["판단 못 함", () => gapOf({ skip: NV, inv: "closed", end: null }), () => gapOf({ skip: NV, inv: "closed" })],
   "profitgap:no-vouchers-wait": ["지켜보는 중", () => gapOf({ skip: NV, inv: "closed", end: "20261101" }), () => gapOf({ skip: NV, inv: "closed" })],
@@ -163,7 +163,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "profitgap:settled": ["끝남", () => gapOf(), () => gapOf({ facts: { approved: false } }), () => gapOf({ facts: { clue: true } }), () => gapOf({ facts: { unread: true } }), () => gapOf({ row: { parts: [{ key: "unknown", amount: 5 }] } })],
   // 입력 대기·업무일지(첫 화면)
   "homeJudge:no-data": ["판단 못 함", [() => home("팀 목표", null), () => home("대량이체", null), ...["세법 기준", "세금 납부", "내년 예산"].map((t) => () => home(t, {}, { closing: null, taxes: null }))], () => goal([]), () => home("세금 납부", {})],
-  "homeJudge:held": ["판단 못 함", () => loan({}, [book]), () => loan({}), () => loan({ due: null }, [book])],
+  "homeJudge:held": ["판단 못 함", [() => loan({}, [book]), () => rowOf({ _seen: "k:1" }, { held: "오래됨" }), () => rowOf({ _seen: "k:1" }, { holdOf: { id: "book", state: "오래됨" } }, [book])], () => rowOf({ _seen: "k:1" }, { holdOf: { id: "book", state: "없음" } }, [book]), () => loan({}), () => loan({ due: null }, [book])],
   "homeJudge:info": ["끝남", () => rowOf({ _info: 1 }), () => rowOf({}), () => rowOf({ _info: 1, _seen: "k:1" })],
   "homeJudge:no-act": ["판단 못 함", () => rowOf({}), () => rowOf({ _info: 1 }), () => rowOf({ _collect: 1 })],
   "homeJudge:row-*": ["물어볼 것", () => rowOf({ _seen: "k:1" }), () => rowOf({}), () => rowOf({ _seen: "k:1" }, { held: "오래됨" }), () => rowOf({ _seen: "k:1" }, { status: "ok" })],
@@ -185,16 +185,26 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "homeJudge:loan-answered": ["끝남", () => mine({ dueState: "완료" }), () => mine({ dueState: "예정" }), () => loan({ dueState: "완료" })],
   "homeJudge:budget-open": ["물어볼 것", () => home("내년 예산", {}, cl(0, false)), () => home("내년 예산", {}, cl(0, true)), () => home("내년 예산", {}, { closing: null })],
   "homeJudge:budget-set": ["끝남", () => home("내년 예산", {}, cl(0, true)), () => home("내년 예산", {}, cl(0, false))],
-  "homeJudge:todo-open": ["물어볼 것", () => home("업무일지", {}, { todos: [todo] }), () => home("업무일지", {})],
-  "homeJudge:next-late": ["물어볼 것", () => home("업무일지", {}, { lateNexts: [next] }), () => home("업무일지", {})],
+  "homeJudge:todo-open": ["물어볼 것", () => home("업무일지", {}, { todos: [todo] }), () => home("업무일지", {})],   // 조건 없이 묻는 규칙이라, 안 나오는 경우는 대상이 없을 때뿐
+  "homeJudge:next-late": ["물어볼 것", () => home("업무일지", {}, { lateNexts: [next] }), () => home("업무일지", {})],   // 위와 같음
 };
 
-const CALL = /(?<![.\w])(done|watch|ask|unsure)\(\s*(?:(["'])(.*?)\2|(`row-\$\{kind\}`)|([^)\s][^,]*))/g;
+const CALL = /(?<![.\w])(done|watch|ask|unsure)\(\s*(?:(["'])([^"']*)\2(?=\s*[,)])|(`row-\$\{kind\}`)|([^)\s][^,]*))/g;
+const WORDS = "끝남|지켜보는 중|물어볼 것|판단 못 함", FN = /\b(done|watch|ask|unsure)\b/;
 const STATE_OF: Record<string, JudgeState> = { done: "끝남", watch: "지켜보는 중", ask: "물어볼 것", unsure: "판단 못 함" };
+/** 주석을 뺀 코드. */
+const bare = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+/** judge.ts 에서 무엇을 어떻게 가져오는지. bad = 판정 함수를 다른 이름으로 부르게 되어 아래 검사가 못 보는 꼴. */
+function judgeUse(code: string): { judging: boolean; bad: boolean } {
+  const uses = [...bare(code).matchAll(/(?:import|export)\s+(?!type\b)([^;"']*?)\s*from\s*["'][^"']*\/judge["']/g)].map((m) => m[1]!);
+  return { judging: uses.some((u) => FN.test(u)), bad: uses.some((u) => u.includes("*") || new RegExp(`${FN.source}\\s+as\\b`).test(u)) || /import\(\s*["'][^"']*\/judge["']/.test(code) };
+}
+/** 판정 함수를 거치지 않고 상태를 적는 곳(견주는 === 는 괜찮다). */
+const makesState = (code: string) => new RegExp(`\\bstate["']?\\s*[:=]\\s*["'\`](${WORDS})["'\`]`).test(bare(code));
 /** 코드에 있는 규칙 전부: 판정 함수를 부르는 곳마다 「파일:규칙」과 상태. odd = 규칙 이름을 바로 읽을 수 없는 곳. */
 function rulesIn(name: string, code: string): { found: [string, JudgeState][]; odd: string[] } {
   const found: [string, JudgeState][] = [], odd: string[] = [];
-  for (const m of code.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "").matchAll(CALL)) {
+  for (const m of bare(code).matchAll(CALL)) {
     if (m[5] !== undefined) odd.push(`${name}: ${m[0]}`);
     else found.push([`${name}:${m[3] ?? "row-*"}`, STATE_OF[m[1]!]!]);
   }
@@ -202,7 +212,7 @@ function rulesIn(name: string, code: string): { found: [string, JudgeState][]; o
 }
 const RAW = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const files = Object.entries(RAW).map(([p, code]) => ({ name: p.split("/").pop()!.replace(/\.ts$/, ""), code }));
-const judging = files.filter((f) => /import \{[^}]*\b(done|watch|ask|unsure)\b[^}]*\} from "[^"]*\/judge"/.test(f.code));
+const judging = files.filter((f) => judgeUse(f.code).judging);
 
 describe("판단 규칙마다 맞음·틀림", () => {
   for (const [key, [state, hit, ...miss]] of Object.entries(CASES)) it(key, () => {
@@ -224,10 +234,19 @@ describe("빠진 규칙 없음", () => {
     expect(all.flatMap((r) => r.odd)).toEqual(["judge: done(v.rule"]);   // 확인함으로 내릴 때 같은 규칙 이름을 잇는 곳
   });
   it("상태는 판정 함수로만 만든다", () => {
-    const by = files.filter((f) => f.name !== "judge" && /state:\s*"(끝남|지켜보는 중|물어볼 것|판단 못 함)"/.test(f.code)).map((f) => f.name);
+    const by = files.filter((f) => f.name !== "judge" && makesState(f.code)).map((f) => f.name);
     expect(by).toEqual([]);
   });
+  it("판정 함수는 제 이름 그대로 가져온다", () => {
+    expect(files.filter((f) => judgeUse(f.code).bad).map((f) => f.name)).toEqual([]);
+  });
   it("이 검사가 실제로 잡는지", () => {
+    expect(rulesIn("x", '/* c */ ask("a" + x, "w"); // 끝')).toEqual({ found: [], odd: ['x: ask("a" + x'] });
+    for (const c of ['import { ask as q } from "./judge";', "import * as J from './judge';", 'export * from "../calc/judge";', 'const j = await import("./judge");']) expect(judgeUse(c).bad, c).toBe(true);
+    expect(judgeUse("import { ask,\n  done } from './judge';")).toEqual({ judging: true, bad: false });
+    expect(judgeUse('import type { Verdict } from "./judge";')).toEqual({ judging: false, bad: false });
+    for (const c of ["({ state: '끝남' })", 'const state = "물어볼 것";']) expect(makesState(c), c).toBe(true);
+    expect(makesState('v.state === "끝남" || v.state !== "물어볼 것"')).toBe(false);
     expect(rulesIn("x", 'return a ? ask("new", "w") : unsure(b ? "p" : "q", "w");')).toEqual({ found: [["x:new", "물어볼 것"]], odd: ['x: unsure(b ? "p" : "q"'] });
   });
 });
