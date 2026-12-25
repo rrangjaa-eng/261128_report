@@ -1,5 +1,5 @@
 // 「메뉴마다 표 한 장」의 공용 부품(사용자 승인 2026-12-25): 줄을 누르면 바로 아래 펼침 · 기간 단추 · 표 아래 한 줄 목록.
-// 자금(cashSheet.ts)과 손익(plSheet.ts)이 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
+// 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
 import { esc } from "./format";
 import { keepGet, keepSet } from "../keep";
 import { pageTable } from "../secTabs";
@@ -25,7 +25,7 @@ export interface Span { k: string; name: string; title: string; lead: string; ht
 /** 표 한 장: 위 단추와 제목, 기간마다 표, 그 아래(foot). go = 오른쪽 단추들. */
 export function sheetBox(id: string, spans: Span[], go: string, foot: string): string {
   const pane = (s: Span, i: number, html: string) => `<div data-span-pane="${s.k}"${i ? " hidden" : ""}>${html}</div>`;
-  return `<section class="doc-sec sheet-box" id="${id}" data-fit-root><header><div class="seg cs-seg no-print" role="group" aria-label="보는 기간">${spans.map((s, i) => `<button type="button" class="seg-btn" data-span="${s.k}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div>
+  return `<section class="doc-sec sheet-box" id="${id}" data-fit-root><header><div class="seg cs-seg no-print" role="group" aria-label="보는 표">${spans.map((s, i) => `<button type="button" class="seg-btn" data-span="${s.k}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div>
 <div class="cs-t">${spans.map((s, i) => pane(s, i, `<h2>${esc(s.title)}</h2><p>${esc(s.lead)}</p>`)).join("")}</div>
 <div class="cs-go no-print">${go}</div></header>
 ${spans.map((s, i) => pane(s, i, s.html)).join("")}
@@ -48,9 +48,9 @@ function showSpan(box: ParentNode, k: string) {
 }
 /** #own/<항목> 으로 찾아온 줄이 표 안에 있으면 그 줄이 든 펼침과 기간을 연다. */
 export function revealInSheet(el: HTMLElement): void {
-  const box = el.closest<HTMLElement>(".sheet-box"), xr = el.closest<HTMLElement>("tr.xr"), pane = el.closest<HTMLElement>("[data-span-pane]");
+  const box = el.closest<HTMLElement>(".sheet-box"), xr = el.closest<HTMLElement>("tr.xr"), own = el.closest<HTMLElement>("tr[data-ft-row][data-x]"), pane = el.closest<HTMLElement>("[data-span-pane]");
   if (!box) return;
-  if (xr) openRow(box, xr.id.slice(2));
+  if (xr || own) openRow(box, xr ? xr.id.slice(2) : own!.dataset.x!);   // 프로젝트처럼 줄 자체를 찾아오면 그 줄을 편다
   if (pane) showSpan(box, pane.dataset.spanPane!);
 }
 
