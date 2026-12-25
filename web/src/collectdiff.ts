@@ -164,10 +164,13 @@ function payMap(rows: RawRow[]): Map<string, RawRow> {
 }
 /** 작년·올해·내년 목록을 화면과 같은 규칙(yearListRows)으로 견준다. 새로 생김·없어짐은 앞뒤에 다 있는 해 목록의 요청만 세고(앞 자료에 없던 해는 견줄 수 없음),
  *  있는지는 모든 해에서 찾는다(다른 해 목록에 겹쳐 나온 요청을 없어졌다고 하지 않게). */
-function payDiff(b: Captures, a: Captures): PayDiff {
+function payDiff(b: Captures, a: Captures): PayDiff | null {
   const lb = yearListRows(b, "payment"), la = yearListRows(a, "payment"), years = new Set(lb.years.filter((y) => la.years.includes(y)));
-  const inYears = (l: YearListResult) => payMap(l.bySource.flatMap((s) => s.rows).filter((r) => years.has(str(r.목록연도))));
-  const mb = payMap(lb.rows), ma = payMap(la.rows);
+  if (!years.size) return null;   // 앞뒤에 다 있는 해가 없으면 견줄 수 없다
+  // 번호를 화면용으로 바꾸기 전 줄(bySource)로만 본다: 고유번호 없는 옛 줄은 번호가 열쇠라 바뀐 번호와 섞이면 같은 요청이 다르게 보인다.
+  const rowsOf = (l: YearListResult) => l.bySource.flatMap((s) => s.rows);
+  const inYears = (l: YearListResult) => payMap(rowsOf(l).filter((r) => years.has(str(r.목록연도))));
+  const mb = payMap(rowsOf(lb)), ma = payMap(rowsOf(la));
   let added = 0, addedAmount = 0, addedUnknown = 0, statusChanged = 0;
   const news: BigItem[] = [];
   for (const [k, r] of inYears(la)) {
@@ -195,7 +198,7 @@ export function collectDiff(before: Captures, after: Captures): Diff {
   const comparable = (s: string) => !first && has(before, s) && has(after, s);
   const journal = comparable("wehago_journal") ? journalDiff(before, after) : null;
   const plan = comparable("wehago_plan_detail") ? planDiff(before, after) : null;
-  const payments = comparable("intranet_payments") ? payDiff(before, after) : null;
+  const payments = first ? null : payDiff(before, after);
   const others: CountDiff[] = [];
   if (!first) for (const s of Object.keys(after)) {
     if (SPECIAL.has(s) || !has(after, s) || !has(before, s)) continue;

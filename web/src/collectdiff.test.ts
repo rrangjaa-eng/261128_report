@@ -70,6 +70,16 @@ describe("collectDiff", () => {
     const a: Captures = { intranet_payments: y([q("11"), q("12")], "2099", "2099-12-02T00:00:00Z"), intranet_payments_next: y([q("11"), q("12"), q("21")], "2100", "2099-12-02T00:01:00Z") };
     expect(collectDiff(b, a).payments).toMatchObject({ added: 1, removed: 0 });
   });
+  it("지급요청: 고유번호 없는 옛 줄은 해와 번호로 본다. 올해 목록이 없어도 내년 목록끼리 견준다", () => {
+    const y = (rows: Record<string, unknown>[], year: string) => cap("지급", rows, `gyear=${year}`);
+    const b: Captures = { intranet_payments: y([pay("5", "1,000")], "2099"), intranet_payments_next: y([pay("5", "1,000")], "2100") };
+    expect(collectDiff(b, structuredClone(b)).payments).toMatchObject({ added: 0, removed: 0, statusChanged: 0 });
+    const a: Captures = { ...b, intranet_payments_next: y([pay("5", "1,000"), pay("6", "2,000")], "2100") };
+    expect(collectDiff(b, a).payments).toMatchObject({ added: 1, addedAmount: 2000, removed: 0 });
+    const only = (c: Captures): Captures => ({ intranet_payments_next: c.intranet_payments_next! });
+    expect(collectDiff(only(b), only(a)).payments).toMatchObject({ added: 1, removed: 0 });
+    expect(collectDiff(only(b), only(a)).none).toBe(false);
+  });
   it("지급요청: 새 요청·금액·승인 상태 바뀜", () => {
     const a = before();
     a.intranet_payments = cap("지급", [pay("2", "2,000"), pay("1", "1,000", "수락완료"), pay("3", "5,000")]);
