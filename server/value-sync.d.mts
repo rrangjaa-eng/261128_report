@@ -6,3 +6,5 @@ export function mergeCells(local: Dict, cloud: Dict, prefix: string, lt: Stamps,
 export function payoutMembers(checks: unknown): Dict;
 export function mergePayouts(local: unknown, cloud: unknown, lt: Stamps, ct: Stamps, times: Stamps): Record<string,{off:string[];add:string[]}>;
 export function mergeStamped<T extends {savedAt?: Stamps; settings?: Dict; checkFixes?: Dict; reportEdits?: Dict}>(sent: T, latest?: unknown): T;
+export const EST_LOG: "closing-estlog";
+export function mergeEstLog(local: unknown, cloud: unknown, ls?: Stamp, cs?: Stamp, keepLocal?: boolean): Dict[];

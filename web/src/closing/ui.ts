@@ -75,11 +75,9 @@ export async function confirmRules(
     if (value === null) return { ok: false, error: `「${ruleLabel(k)}」 값이 비었거나 맞지 않습니다. 숫자를 넣고, 구간은 위 줄보다 큰 상한으로, 세율은 0~100%로 입력해 주세요. (지금 값: ${showRule(k, rule(k, year).value)})` };
     add[k] = { ...base, src: meta.src.trim(), who: meta.who.trim(), value, ...memo };
   }
-  // 읽기에 실패하면 빈 값으로 보고 저장하지 않는다(그러면 예전 확인 값이 모두 지워진다).
-  let all: Confirms;
-  try { all = ((await b.get(RULES)) as Confirms | undefined) ?? {}; }
-  catch { return { ok: false, error: "저장된 확인 값을 읽지 못해 저장하지 않았습니다. 새로고침한 뒤 다시 해 주세요." }; }
-  await b.set(RULES, { ...all, [String(year)]: { ...(all[String(year)] ?? {}), ...add } });
+  // 저장 직전 값에 더한다(다른 탭에서 확인한 값을 지우지 않게). 읽지 못하면 저장하지 않는다(그러면 예전 확인 값이 모두 지워진다).
+  try { await updateStored<Confirms>(b, RULES, (v) => (v as Confirms | undefined) ?? {}, (all) => ({ ...all, [String(year)]: { ...(all[String(year)] ?? {}), ...add } })); }
+  catch { return { ok: false, error: "확인 값을 저장하지 못했습니다. 새로고침한 뒤 다시 해 주세요." }; }
   return { ok: true, n: picks.length };
 }
 const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcYouth", "hcYouthPrev", "hcPrevPrev", "hcPrev3", "hcYouthPrev2", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
@@ -124,6 +122,7 @@ export function lawStateText(r: ArticleResult, cmp?: ReturnType<typeof compareAr
 }
 
 type Saved = Record<string, { hash: string; effective: string }>;
+const readArticles = (v: unknown) => (v as Saved | undefined) ?? {};
 const keyOf = (r: { law: string; jo: number; sub: number }) => `${r.law}|${r.jo}|${r.sub}`;
 
 /**
@@ -132,11 +131,13 @@ const keyOf = (r: { law: string; jo: number; sub: number }) => `${r.law}|${r.jo}
  */
 export async function recordArticle(b: Backend, r: ArticleResult): Promise<{ text: string; changed: boolean }> {
   if (!r.ok) return { text: lawStateText(r), changed: false };
-  const all = ((await b.get(ARTICLES)) as Saved | undefined) ?? {};
-  const cmp = compareArticle(all[keyOf(r)], r);
+  // 견주기와 「처음 받음」 저장을 한 번에 한다(조문을 연달아 받거나 다른 탭에서 확인해도 서로 지우지 않게).
+  let cmp!: ReturnType<typeof compareArticle>;
+  await updateStored<Saved>(b, ARTICLES, readArticles, (all) => {
+    cmp = compareArticle(all[keyOf(r)], r);
+    return cmp === "처음 받음" ? { ...all, [keyOf(r)]: { hash: r.hash, effective: r.effective } } : all;
+  });
   if (cmp === "처음 받음") {
-    all[keyOf(r)] = { hash: r.hash, effective: r.effective };
-    await b.set(ARTICLES, all);
     return { text: `${day(r.effective)} 시행 · 처음 받음(이 글을 기준으로 둠)`, changed: false };
   }
   return { text: lawStateText(r, cmp), changed: cmp === "바뀜" };
@@ -144,9 +145,7 @@ export async function recordArticle(b: Backend, r: ArticleResult): Promise<{ tex
 
 /** 바뀐 조문을 세무사와 확인한 뒤 새 글을 기준으로 둔다. */
 export async function confirmArticle(b: Backend, r: { law: string; jo: number; sub: number; hash: string; effective: string }) {
-  const all = ((await b.get(ARTICLES)) as Saved | undefined) ?? {};
-  all[keyOf(r)] = { hash: r.hash, effective: r.effective };
-  await b.set(ARTICLES, all);
+  await updateStored<Saved>(b, ARTICLES, readArticles, (all) => ({ ...all, [keyOf(r)]: { hash: r.hash, effective: r.effective } }));
 }
 
 /** 오늘(서울) YYYYMMDD. */
@@ -243,7 +242,11 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (got.ok && est) {
       const e: EstimateLog = { ...est, month: today.slice(0, 6), day: today };
       const old = log.find((x) => x.year === e.year && x.month === e.month);
-      if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) { log = logEstimate(log, e); await backend.set(ESTLOG, log).catch(failed("법인세 예상 기록을 저장하지 못했습니다")); }
+      if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) {
+        log = logEstimate(log, e);
+        try { await updateStored<EstimateLog[] | undefined>(backend, ESTLOG, (v) => v as EstimateLog[] | undefined, (cur) => logEstimate(cur, e)); }
+        catch { /* updateStored 가 알렸다 — 이번 화면은 그대로 그린다 */ }
+      }
     }
     // 대표 월간·연간 「지난달 전망과 견줌」: 같은 해 이번 달 앞의 마지막 연말 어림(확정 + 확보 매출).
     // 계산 결과는 같은 입력이면 함께 쓰는 값이라 고치지 않고 사본에 붙인다.
@@ -429,8 +432,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
     if (t.closest("[data-budget-confirm]") && model) {
       try {
-        const all = readBudgetStore(await backend.get(BUDGET_KEY)); // 못 읽으면 덮어쓰지 않고 아래 catch 로
-        await backend.set(BUDGET_KEY, { ...all, [String(model.plan.year)]: confirmBudget(model.plan, today) });
+        const plan = model.plan;
+        await updateStored(backend, BUDGET_KEY, readBudgetStore, (all) => ({ ...all, [String(plan.year)]: confirmBudget(plan, today) })); // 못 읽으면 덮어쓰지 않고 아래 catch 로
         await redraw();
       } catch { const s = el.querySelector<HTMLElement>("[data-budget-msg]"); if (s) s.textContent = "이 브라우저에 저장하지 못했습니다."; }
       return;

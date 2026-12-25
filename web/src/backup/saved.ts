@@ -14,11 +14,11 @@ import { SETTINGS_KEYS, type SettingKey } from "./settings";
 import { SAVED_AT_KEY, TRACKED_KEYS, emptyValue, objectMode, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
-import { mergeCells, mergePayouts, payoutMembers, pickSide } from "../../../server/value-sync.mjs";
+import { EST_LOG, mergeCells, mergeEstLog, mergePayouts, payoutMembers, pickSide } from "../../../server/value-sync.mjs";
 export { pickSide } from "../../../server/value-sync.mjs";
 
 export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }
-export interface SavedPoint { name: string; madeAt: string | null; counts: { fixes: Record<string, number>; settings: string[]; edits: number } }
+export interface SavedPoint { name: string; madeAt: string | null; counts: { fixes: Record<string, number>; settings: string[]; edits: number; transfers?: number } }
 export interface MergeResult { fixes: number; settings: string[]; edits: number; transfers: number }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -55,6 +55,11 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
       if (!ra && k === "payoutChecks") {
         const checks = mergePayouts(lv, cv, lt, ct, times);
         if (!same(lv ?? {}, checks)) { next.set(k, checks); changed = true; }
+      } else if (k === EST_LOG) {
+        const at = `s:${k}`, log = mergeEstLog(lv, cv, lt[at], ct[at], !!ra);
+        if (!same(lv ?? [], log)) { next.set(k, log); changed = true; }
+        if (ra) { if (changed) times[at] = { at: ra }; }
+        else if (ct[at] && (!lt[at] || ct[at].at > lt[at].at)) times[at] = ct[at];
       } else if (objectMode(lv, cv) || (lv === undefined && cv === undefined && Object.keys(ct).some(p => p.startsWith(prefix) && ct[p].del))) {
         const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
         if (mergeCells(obj, isObj(cv) ? cv : {}, prefix, lt, ct, times, ra)) {
@@ -170,5 +175,5 @@ export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<{ poin
 export function describePoint(p: SavedPoint): string {
   const f = Object.entries(p.counts.fixes).filter(([, n]) => n > 0).map(([k, n]) => `${isFixKind(k) ? FIX_NAMES[k].name : k} ${cnt(n)}건`);
   const s = p.counts.settings.map((k) => SETTINGS_KEYS[k as SettingKey] ?? k);
-  return [...f, ...s, ...(p.counts.edits ? [`대표 보고 수정값 ${p.counts.edits}항목`] : [])].join(" · ") || "직접 정한 값 없음";
+  return [...f, ...s, ...(p.counts.edits ? [`대표 보고 수정값 ${p.counts.edits}항목`] : []), ...(p.counts.transfers ? [`이체 파일 기록 ${cnt(p.counts.transfers)}건`] : [])].join(" · ") || "직접 정한 값 없음";
 }

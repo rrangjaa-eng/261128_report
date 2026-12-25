@@ -72,14 +72,15 @@ mountEllipsisTitle();
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
 const disk = indexedDbBackend();
-const backend = viewBackend(trackedBackend(disk));   // 직접 정한 값이 바뀔 때마다 칸별 바뀐 시각을 적는다(backup/savedAt.ts)
+// 직접 정한 값이 바뀔 때마다 칸별 바뀐 시각을 적고, 저장이 끝나면 본인 클라우드에 다시 올린다(화면마다 따로 부르지 않는다, backup/savedAt.ts).
+const backend = viewBackend(trackedBackend(disk, undefined, () => saveCloudAgain()));
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
 const payChecks = makePayoutChecks(backend);
 let closingModel: ClosingModel | null = null;
 let lastCost: ReturnType<typeof costLines> | null = null;   // 비용표 단계가 정리한 장부 줄(경영 살핌이 이어 씀)
-const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); void saveCloudAgain(); });
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); });
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
@@ -90,12 +91,12 @@ let accRead = false;
 const accStore: AccountStore = {
   current: () => accBase.current(),
   async load() { const f = await accBase.load(); accRead = true; void recalc("accounts"); return f; },
-  async save(next) { const r = await accBase.save(next); accRead = true; void recalc("accounts"); return r; },
+  async save(change) { const r = await accBase.save(change); accRead = true; void recalc("accounts"); return r; },
 };
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => {
   // 팀 목표가 바뀌면 결산이 올해 전망(목표 합)을 다시 세므로, 이 칸이 먼저 쓴 옛 전망이면 한 번 더 그린다(대표 연간·팀장 보고가 옛 목표로 남지 않게).
   void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.show(own.state().captures).catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); reportsChanged(); } return pushForecast(); });
-  void saveCloudAgain(); }, payChecks,
+  }, payChecks,
   () => taxForReport(closingModel?.schedule ?? []), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!, logScrim = document.getElementById("log-scrim")!;
@@ -207,8 +208,8 @@ addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(locat
 wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
 // 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·확인표·배지를 다시 그린다(나란히 보이는 왼쪽 목록과 현황 확인표가 옛 상태로 남지 않게).
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { reportsChanged(); saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); void saveCloudAgain(); });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); }, onSplits: () => { void saveCloudAgain(); },
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); });
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
@@ -389,8 +390,8 @@ async function showOverview(extensionOk = true) {
   await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
   await recalc("data");
-  // 예상 기록: 확장에서 자료를 받았을 때만 남기고, 새로 남겼으면 클라우드에도 올린다.
-  if (extensionOk && ok && (await reportPage.record().catch((e) => { failed("예상 기록을 남기지 못했습니다")(e); return false; }))) void saveCloudAgain();
+  // 예상 기록: 확장에서 자료를 받았을 때만 남긴다.
+  if (extensionOk && ok) await reportPage.record().catch(failed("예상 기록을 남기지 못했습니다"));
   return ok;
 }
 

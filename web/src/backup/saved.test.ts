@@ -7,6 +7,7 @@ import { SAVED_AT_KEY, trackedBackend, readSavedAt } from "./savedAt";
 import { TRANSFER_KEY, addLog, readLog, type LogEntry } from "../transfer/history";
 import { makeBackup, readBackup } from "./format";
 import type { Captures } from "../localstore";
+import { readBackupSnapshot } from "./snapshot";
 
 describe("클라우드 값 더하기", () => {
   it("빈 브라우저에 거래처 잇기·결산 답을 채운다", async () => {
@@ -29,11 +30,13 @@ describe("클라우드 값 더하기", () => {
     expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { trades: 93, seen: 7, projects: 0 }, settings: ["closing-answers"], edits: 0 } })).toBe("거래처 연결 93건 · 확인함(문제 없음) 7건 · 결산 질문 답");
     // 수정 종류 이름은 첫 화면 할 일과 같은 이름표 하나(calc/fixes.ts FIX_NAMES, 사용자 카드 2026-12-18)
     expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { planPairs: 2, vouchers: 1, amounts: 3 }, settings: [], edits: 0 } })).toBe("자금계획 대응 전표 선택 2건 · 출금 대응 전표 선택 1건 · 금액 다른 지급 요청 확인 3건");
+    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: {}, settings: [], edits: 0, transfers: 3 } })).toBe("이체 파일 기록 3건");
   });
 });
 
 const EMPTY = { madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} };
 const T1 = "2026-12-01T09:00:00.000Z", T2 = "2026-12-02T09:00:00.000Z";
+const BACKUP_NOW = new Date(T1);
 
 describe("칸마다 더 최근 값", () => {
   it("클라우드가 더 최근이면 클라우드 값이 이긴다", async () => {
@@ -312,4 +315,60 @@ it("옛 제외 기록을 사용자가 복원하면 예전 삭제 표시 대신 �
   await mergeSaved(b,EMPTY);
   expect(await b.get("payoutChecks")).toEqual(checks);
   expect((await localExtras(b)).savedAt[key]).toEqual({at});
+});
+
+// 저장 점검(2026-12-25): 직접 넣은 칸·조문 확인 기록도 백업, 저장하면 한 곳에서 클라우드에 다시 올린다.
+describe("직접 넣은 값은 모두 백업에 실린다", () => {
+  it("경영 살핌 직접 넣는 칸·조문 확인 기록을 다른 기기에서 되살린다", async () => {
+    const pc = trackedBackend(memoryBackend(), () => BACKUP_NOW);
+    await pc.set("watchNotes", { leave: [{ month: "2026-11", days: "3" }] });
+    await pc.set("closing-articles", { "법|1|0": { hash: "h", effective: "20260101" } });
+    const snap = await readBackupSnapshot(pc);
+    const other = memoryBackend();
+    const r = await mergeSaved(other, { madeAt: null, ...snap });
+    expect(await other.get("watchNotes")).toEqual({ leave: [{ month: "2026-11", days: "3" }] });
+    expect(await other.get("closing-articles")).toEqual({ "법|1|0": { hash: "h", effective: "20260101" } });
+    expect(r.settings).toHaveLength(2);
+  });
+  it("백업하는 값이 바뀔 때만 알린다(이체 기록 포함, 같은 값·이 기기만의 값은 아님)", async () => {
+    let n = 0;
+    const b = trackedBackend(memoryBackend(), () => BACKUP_NOW, () => { n++; });
+    await b.set("watchNotes", { leave: [] , giftAcct: [{ code: "1" }] }); expect(n).toBe(1);
+    await b.set("watchNotes", { leave: [] , giftAcct: [{ code: "1" }] }); expect(n).toBe(1);
+    await addLog(b, { madeAt: "2026-12-01T00:00:00.000Z", payDate: "20261204", file: "f", items: [] }); expect(n).toBe(2);
+    await b.set("lastCollectDiff", { a: 1 }); expect(n).toBe(2);
+  });
+  it("저장에 실패하면 알리지 않는다", async () => {
+    let n = 0;
+    const b = trackedBackend({ get: async () => undefined, set: async () => { throw new Error("꽉 참"); } }, () => BACKUP_NOW, () => { n++; });
+    await expect(b.set("minCash", 1)).rejects.toThrow();
+    expect(n).toBe(0);
+  });
+});
+
+describe("법인세 연말 추정 기록은 달마다 합친다(두 기기)", () => {
+  const est = (month: string, day: string, pretax = 1) => ({ year: +month.slice(0, 4), month, day, pretax });
+  it.each([2026, 2027, 2030])("다른 기기에만 있는 달을 잃지 않고, 같은 달은 나중 날 것(%i)", async (y) => {
+    const a = memoryBackend();
+    await a.set("closing-estlog", [est(`${y}10`, `${y}1031`), est(`${y}11`, `${y}1105`, 5)]);
+    await a.set("savedAt", { "s:closing-estlog": { at: `${y}-12-02T00:00:00.000Z` } });
+    const cloud = [est(`${y}09`, `${y}0930`), est(`${y}11`, `${y}1130`, 7)];
+    await mergeSaved(a, { madeAt: null, checkFixes: {}, reportEdits: {}, settings: { "closing-estlog": cloud }, savedAt: { "s:closing-estlog": { at: `${y}-12-01T00:00:00.000Z` } } });
+    expect(await a.get("closing-estlog")).toEqual([est(`${y}09`, `${y}0930`), est(`${y}10`, `${y}1031`), est(`${y}11`, `${y}1130`, 7)]);
+  });
+  it("같은 달을 같은 날 다시 남겼으면 나중에 저장한 값(글자 순서가 아님)", async () => {
+    const at = (h: string) => ({ "s:closing-estlog": { at: `2026-12-31T${h}:00:00.000Z` } });
+    for (const [mine, theirs, mineAt, theirsAt] of [[1000, 900, "05", "01"], [900, 1000, "01", "05"]] as const) {
+      const a = memoryBackend();
+      await a.set("closing-estlog", [est("202612", "20261231", mine)]); await a.set("savedAt", at(mineAt));
+      await mergeSaved(a, { madeAt: null, checkFixes: {}, reportEdits: {}, settings: { "closing-estlog": [est("202612", "20261231", theirs)] }, savedAt: at(theirsAt) });
+      expect(await a.get("closing-estlog")).toEqual([est("202612", "20261231", 1000)]);
+    }
+  });
+  it("지난 시점 되살리기는 지금 있는 달을 바꾸지 않고 없는 달만 채운다", async () => {
+    const a = memoryBackend();
+    await a.set("closing-estlog", [est("202611", "20261105", 5)]);
+    await mergeSaved(a, { madeAt: null, checkFixes: {}, reportEdits: {}, settings: { "closing-estlog": [est("202610", "20261031"), est("202611", "20261130", 7)] } }, { restore: true, now: BACKUP_NOW });
+    expect(await a.get("closing-estlog")).toEqual([est("202610", "20261031"), est("202611", "20261105", 5)]);
+  });
 });

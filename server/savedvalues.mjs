@@ -26,7 +26,7 @@ export function valuesOf(b) {
 export function countsOf(v) {
   const fixes = {};
   for (const [k, m] of Object.entries(v.checkFixes)) if (isObj(m)) fixes[k] = Object.keys(m).length;
-  return { fixes, settings: Object.keys(v.settings), edits: Object.keys(v.reportEdits).length };
+  return { fixes, settings: Object.keys(v.settings), edits: Object.keys(v.reportEdits).length, transfers: v.transferLog.length };
 }
 
 export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max = 400 }) {
@@ -81,7 +81,8 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
         for (const n of byTime) {   // 오래된 것부터 보며 값이 바뀐 시점만 남긴다
           const v = available.get(n);
           if (!v) continue;
-          const fp = JSON.stringify([v.checkFixes, v.settings, v.reportEdits]);
+          const { madeAt: _at, savedAt: _stamps, ...values } = v;   // 만든 때·고친 시각 말고는 모두 값(값 종류가 늘어도 빠지지 않게)
+          const fp = JSON.stringify(values);
           if (fp === prev) continue;
           prev = fp;
           points.push({ name: n, madeAt: v.madeAt, counts: countsOf(v) });

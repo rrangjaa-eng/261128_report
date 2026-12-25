@@ -341,3 +341,21 @@ it("같은 자료를 가진 오래된 기기가 최신 제출본과 비교용 �
   expect(mergeLatest(sent,latest).backup.settings).toEqual(settings);
   expect(needMerge({editSizes:editSizes(latest),srcSig:sourceSigs(latest)},sent)).toBe(true);
 });
+
+it.each([2026, 2030])("법인세 연말 추정 기록은 두 기기 것을 달마다 합친다(%i)", async (y) => {
+  const { mergeLatest } = await import("../cloudsave.mjs");
+  const est = (m, d, pretax) => ({ year: y, month: `${y}${m}`, day: `${y}${m}${d}`, pretax });
+  const at = t => ({ savedAt: { "s:closing-estlog": { at: `${y}-12-0${t}T00:00:00.000Z` } } });
+  const x = backup({ settings: { "closing-estlog": [est("10", "31", 1), est("11", "05", 2)] }, ...at(1) });
+  const z = backup({ settings: { "closing-estlog": [est("09", "30", 3), est("11", "30", 4)] }, ...at(2) });
+  const want = [est("09", "30", 3), est("10", "31", 1), est("11", "30", 4)];
+  expect(mergeLatest(x, z).backup.settings["closing-estlog"]).toEqual(want);
+  expect(mergeLatest(z, x).backup.settings["closing-estlog"]).toEqual(want);
+});
+
+it("연말 추정: 같은 날 다시 남긴 달은 나중에 저장한 값이 어느 방향으로 합쳐도 남는다", async () => {
+  const { mergeLatest } = await import("../cloudsave.mjs");
+  const mk = (pretax, h) => backup({ settings: { "closing-estlog": [{ year: 2026, month: "202612", day: "20261231", pretax }] }, savedAt: { "s:closing-estlog": { at: `2026-12-31T${h}:00:00.000Z` } } });
+  const newer = mk(1000, "05"), older = mk(900, "01");
+  for (const [a, b] of [[newer, older], [older, newer]]) expect(mergeLatest(a, b).backup.settings["closing-estlog"][0].pretax).toBe(1000);
+});

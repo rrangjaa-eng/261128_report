@@ -11,14 +11,22 @@ export const SETTINGS_KEYS = {
   manualOut: "직접 입력한 예정 출금(장부·인트라넷에 없는 것)",
   "closing-answers": "결산 질문 답",
   "closing-rules": "세법 기준 확인 값",
+  "closing-articles": "조문별 확인한 글(바뀌었는지 견주는 기준)",
   "closing-lawwatch": "세법 조문 확인 기록",
   "closing-estlog": "매월 남긴 법인세 연말 추정",
   "closing-budget": "확정한 연간 예산",
   reportHistory: "대표 보고 비교 기록(예상과 실제 비교)",
   forecastLog: "수집 때마다 남긴 4주 예상 잔액(예상 정확도 표)",
   reportArchive: "대표 보고 제출본과 이전 인쇄본",
+  watchNotes: "경영 살핌에 직접 넣은 칸(지원금 조건·남은 연차·경품 계정·남은 상품권)",
   payoutChecks: "금요일 출금 체크",
   transferSplits: "지급 나누기(지급일별 계좌 id·금액)",
+} as const;
+/** 백업에 싣지 않고 이 기기에만 두는 열쇠와 까닭. 새 열쇠는 위 목록이나 여기 가운데 하나에 꼭 적는다(keys.test.ts). */
+export const DEVICE_KEYS = {
+  lastCollectDiff: "이 브라우저의 마지막 수집 전후 비교(다시 수집하면 새로 만듦)",
+  worklogUnsent: "서버에 못 보낸 일지(다음에 열 때 업무일지 서버로 보내고 지움)",
+  worklogUnsentUnreadable: "모양이 이상해 읽지 못한 안 보낸 일지(옮겨 둠)",
 } as const;
 export type SettingKey = keyof typeof SETTINGS_KEYS;
 const KEYS = Object.keys(SETTINGS_KEYS) as SettingKey[];
