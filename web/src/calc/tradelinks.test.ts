@@ -32,6 +32,16 @@ describe("거래처 저절로 잇기", () => {
     expect(run({ ...two, lines: [two.lines[0]!, line("P2", 2000, "00101", { account: "81100" })] })).toEqual({});
     expect(run({ ...two, lines: [line("P1", 1000, ""), line("P2", 2000, "")] })).toEqual({});
   });
+  it("다른 거래처의 요청이 설명하는 전표는 근거가 아니다(이름을 아는 거래처든 모르는 거래처든)", () => {
+    const b = [req("P1", 1000, "거래처00101"), req("P2", 2000, "거래처00101")];
+    expect(run({ ...two, payments: [...two.payments, ...b] })).toEqual({});
+    expect(run({ ...two, payments: [...two.payments, req("P1", 1000, "딴사람")] })).toEqual({});
+    expect(run({ payments: [...two.payments, ...b, req("P3", 3000), req("P4", 4000)], lines: [...two.lines, line("P3", 3000, "00101"), line("P4", 4000, "00101")] })["새봄"]).toMatchObject({ code: "101", n: 2 });
+    // 근거에서 뺀 전표라도 거래처코드가 다르면 갈린 것이다(뺐다고 남은 것만으로 잇지 않는다).
+    expect(run({ payments: [...two.payments, req("P3", 3000), req("P3", 3000, "딴사람")], lines: [...two.lines, line("P3", 3000, "00202")] })).toEqual({});
+    // 다른 코드로 이름이 정해진 거래처의 요청은 이 전표를 설명하지 않는다.
+    expect(run({ payments: [...two.payments, req("P1", 1000, "거래처00909")], lines: [...two.lines, line("P9", 5, "00909")] })["새봄"]).toMatchObject({ code: "101" });
+  });
   it("여러 사람을 한 코드로 묶은 거래처(사업소득·기타소득)로는 잇지 않는다", () => {
     expect(run({ ...two, lines: two.lines.map((l) => ({ ...l, tradeName: "사업소득" })) })).toEqual({});
   });

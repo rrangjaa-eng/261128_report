@@ -92,9 +92,9 @@ describe("프로젝트 차이", () => {
   });
   // 사용자 카드 2026-12-25 「스스로 끝내기」 (가): 관리팀 승인 끝 + 전표 단서 없음 → 끝냄, 금액이 바뀌면 다시 엶.
   const r = { code: "a", name: "a", diff: 5, quote: 100, budget: 40, revenue: 100, cost: 35, parts: [{ key: "cost_less", amount: 5 }] };
-  const one = (facts: Partial<GapFacts> | null, seen: Record<string, { at: string; sig?: string; by?: "auto" }> = {}, row: object = r) => {
+  const one = (facts: Partial<GapFacts> | null, seen: Record<string, { at: string; sig?: string }> = {}, row: object = r, closed: Record<string, { at: string; sig: string }> = {}) => {
     const v = judgeGaps([{ code: "a", name: "a" }], { uncompared: [] }, { kept: [row], excluded: [] } as never,
-      { facts: new Map(facts ? [["a", { approved: true, clue: false, unread: false, ...facts }]] : []), seen })[0]!.v;
+      { facts: new Map(facts ? [["a", { approved: true, clue: false, unread: false, ...facts }]] : []), seen, closed })[0]!.v;
     return [v.rule, v.state];
   };
   const sig = gapSig(r);
@@ -107,16 +107,20 @@ describe("프로젝트 차이", () => {
     expect(one({}, {}, { ...r, parts: [{ key: "unknown", amount: 5 }] })).toEqual(["differs", "물어볼 것"]);
   });
   it("끝낸 뒤 네 금액 중 하나라도 바뀌면 다시 열고, 차이가 같아도 연다", () => {
-    const auto = { "gap:a": { at: "x", sig, by: "auto" as const } };
-    expect(one({}, auto)).toEqual(["settled", "끝남"]);
-    expect(one({}, auto, { ...r, revenue: 110, cost: 45 })).toEqual(["changed", "물어볼 것"]);
-    expect(one({ clue: true }, auto)).toEqual(["differs", "물어볼 것"]);
-    expect(one({ approved: false }, auto)).toEqual(["differs", "물어볼 것"]);
+    const auto = { "gap:a": { at: "x", sig } };
+    expect(one({}, {}, r, auto)).toEqual(["settled", "끝남"]);
+    expect(one({}, {}, { ...r, revenue: 110, cost: 45 }, auto)).toEqual(["changed", "물어볼 것"]);
+    expect(one({ clue: true }, {}, r, auto)).toEqual(["differs", "물어볼 것"]);
+    expect(one({ approved: false }, {}, r, auto)).toEqual(["differs", "물어볼 것"]);
   });
   it("본인이 다시 연 것은 저절로 닫지 않고, 확인함을 누르면 그 금액 동안만 끝남", () => {
     expect(one({}, { "gap:a": { at: "x", sig: REOPENED } })).toEqual(["reopened", "물어볼 것"]);
     expect(one({}, { "gap:a": { at: "x", sig } })).toEqual(["gap-seen", "끝남"]);
     expect(one({ clue: true }, { "gap:a": { at: "x", sig } })).toEqual(["gap-seen", "끝남"]);
     expect(one({}, { "gap:a": { at: "x", sig } }, { ...r, cost: 36 })).toEqual(["changed", "물어볼 것"]);
+    const auto = { "gap:a": { at: "x", sig } }, now = { ...r, cost: 36 };   // 끝낸 뒤 바뀐 금액을 확인했다가 되돌리면 다시 묻는다(스스로 닫지 않음)
+    expect(one({}, { "gap:a": { at: "y", sig: gapSig(now) } }, now, auto)).toEqual(["gap-seen", "끝남"]);
+    expect(one({}, {}, now, auto)).toEqual(["changed", "물어볼 것"]);
+    expect(one({}, { "gap:a": { at: "x", sig: REOPENED } }, r, auto)).toEqual(["reopened", "물어볼 것"]);
   });
 });

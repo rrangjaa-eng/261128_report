@@ -146,6 +146,9 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   model.monthSales = { ...pm.model.monthSales, invoicesDue: now.model.monthSales.invoicesDue, invoicesOther: now.model.monthSales.invoicesOther };
   const ny = +target.slice(0, 4) + 1;   // 12월 보고의 「내년」 = 보고 달 다음 해 1~6월
   model.nextYear = now.model.sixMonths.filter((f) => f.month >= `${ny}-01` && f.month <= `${ny}-06`);
+  // 프로젝트 차이도 지금 판정을 붙인다(금액은 보고 달 그대로): 끝낸 것을 다시 세지 않게.
+  const nowGap = new Map((now.model.profitGap?.rows ?? []).map((r) => [r.code, r]));
+  if (pm.model.profitGap) model.profitGap = { ...pm.model.profitGap, rows: pm.model.profitGap.rows.map((r) => { const n = nowGap.get(r.code); return n?.v ? { ...r, v: n.v, sig: n.sig } : r; }) };
   delete model.past;
   const m = model as unknown as ReportModel;
   m.evidence = { ...now.model.evidence, ...pm.model.evidence };
@@ -972,7 +975,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planPairs.resolve(x.key); return { 종류: FIX_NAMES.planPairs.name, 대상: `요청 ${noOf(id)}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : planPairs.candidates.has(x.key) ? "선택 재확인" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
     ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: FIX_NAMES.vouchers.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && voucherKey(m) === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
     ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: FIX_NAMES.amounts.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${wonT((a.side === "ledger" ? a.ledger : a.request))}`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
-    ...Object.entries(fx.seen).filter(([, x]) => x.by !== "auto").map(([k, x]) => ({ 종류: FIX_NAMES.seen.name, 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": x.sig === REOPENED ? REOPENED : "확인함", 상태: x.sig === REOPENED ? REOPENED : "점검에서 내림", _undo: `seen|${k}` })),
+    ...Object.entries(fx.seen).map(([k, x]) => ({ 종류: FIX_NAMES.seen.name, 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": x.sig === REOPENED ? REOPENED : "확인함", 상태: x.sig === REOPENED ? REOPENED : "점검에서 내림", _undo: `seen|${k}` })),
   ];
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${cnt(mine.length)}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 행마다 되돌릴 수 있습니다.`, rows: mine });
   // 「없음」으로 끝난 점검도 무엇을 몇 건 살펴봤는지 근거에 남긴다(2026-12-08).
@@ -1148,13 +1151,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const partial = HOLD_SOURCES.filter(([, s]) => short(s)).map(([id]) => id);
   const holds = past ? [] : holdChecks(checks, sourceHolds({ today, book: asOf, plan: receivedOn(c, "wehago_plan_detail"), requests: receivedOn(c, "intranet_payments"), projects: receivedOn(c, "intranet_projects"), partial }));
   // 프로젝트 차이 판정: 지난 보고는 그때 차이를 그대로 보이고(끝내지 않음), 자료가 보류면 새로 끝내지 않는다(본인이 확인한 것만 그대로).
-  const gapJudged = gap && scoped ? judgeGaps(res.projects, gap, scoped, past ? undefined : { facts: heldBy("gap", holds).length ? new Map() : gapFacts, seen: fx.seen }) : [];
+  const gapJudged = gap && scoped ? judgeGaps(res.projects, gap, scoped, past ? undefined : { facts: heldBy("gap", holds).length ? new Map() : gapFacts, seen: fx.seen, closed: fx.closed }) : [];
   const gapV = new Map(gapJudged.map((x) => [x.code, x.v]));
   const gapRowsOut: ProfitGapRow[] = (profitGapOut?.rows ?? []).map((r) => { const v = gapV.get(r.code); return v && r.diff && !past ? { ...r, v, sig: gapSig(r) } : r; });
   const ended = gapRowsOut.filter((r) => r.v?.rule === "settled");
-  const settledNow = Object.fromEntries(ended.filter((r) => !fx.seen[gapSeenKey(r.code)]).map((r) => [gapSeenKey(r.code), gapSig(r)]));
+  const settledNow = Object.fromEntries(ended.filter((r) => !fx.closed[gapSeenKey(r.code)]).map((r) => [gapSeenKey(r.code), gapSig(r)]));
   // 스스로 끝낸 것은 지우지 않고 까닭과 함께 남긴다. 줄마다 다르게 연결하거나 다시 열 수 있다.
-  const autoTrades = past ? [] : Object.entries(tradeLinks.auto);
+  const autoTrades = Object.entries(tradeLinks.auto);
   if (autoTrades.length || ended.length) checks.push({ status: "ok", title: AUTO_DONE, detail: `자료로 확인돼 묻지 않고 끝낸 ${cnt(autoTrades.length + ended.length)}건입니다(거래처 연결 ${cnt(autoTrades.length)}건 · 프로젝트 차이 ${cnt(ended.length)}건). 금액·승인·전표가 바뀌면 다시 판단하고, 행마다 직접 바꿀 수 있습니다.`,
     rows: [...autoTrades.map(([name, x]) => ({ 종류: FIX_NAMES.trades.name, 대상: name, 내용: `${x.code} ${x.tradeName}`, 까닭: `같은 프로젝트·같은 금액의 장부 원가 ${cnt(x.n)}건이 모두 이 거래처입니다.`, _fix: `trades|${name}` })),
       ...ended.map((r) => ({ 종류: KIND_NAMES.gap, 대상: `[${r.code}] ${r.name}`, 내용: `차이 ${signedWonT(r.diff)}`, 까닭: r.v!.why, _reopen: gapSeenKey(r.code) }))] });

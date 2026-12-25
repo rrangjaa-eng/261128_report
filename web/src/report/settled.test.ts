@@ -10,6 +10,8 @@ import { AUTO_DONE } from "./checkActs";
 import { buildOwn } from "./fromCalc";
 import { caps, j } from "./judge.test.data";
 import { stampStored } from "./ownPage";
+import { buildClosing } from "../closing/build";
+import { mergeStamped } from "../../../server/value-sync.mjs";
 import { renderOwn } from "./views";
 
 type P = Record<string, { label: string; parts: Record<string, { at: string; rows: Record<string, unknown>[] }> }>;
@@ -29,6 +31,7 @@ const build = (c: Captures, fixes: CheckFixes = emptyFixes(), o: object = {}) =>
 const verdict = (d: ReturnType<typeof build>) => d.model.judged!.find((x) => x.topic === "프로젝트 차이" && x.target === "P1")!;
 const autoRows = (d: ReturnType<typeof build>) => d.model.checks.find((c) => c.title === AUTO_DONE)?.rows ?? [];
 const seen = (x: CheckFixes["seen"][string]): CheckFixes => ({ ...emptyFixes(), seen: { "gap:P1": x } });
+const closed = (sig: string): CheckFixes => ({ ...emptyFixes(), closed: { "gap:P1": { at: "x", sig } } });
 
 describe("승인 끝·전표 단서 없는 프로젝트 차이", () => {
   it("끝내고, 차이 표에는 그대로 두며, 까닭과 함께 목록에 남긴다", () => {
@@ -60,8 +63,8 @@ describe("승인 끝·전표 단서 없는 프로젝트 차이", () => {
     const d = build(settledCaps());
     expect(d.settledNow).toEqual({ "gap:P1": "500|300|500|350" });
     const b = memoryBackend(), f = await stampStored(b, emptyFixes(), {}, d.settledNow);
-    expect(f.seen["gap:P1"]).toMatchObject({ sig: "500|300|500|350", by: "auto" });
-    expect(readFixes(await b.get(FIXES_KEY)).seen["gap:P1"]!.by).toBe("auto");
+    expect(f.closed["gap:P1"]).toMatchObject({ sig: "500|300|500|350" }); expect(f.seen).toEqual({});   // 본인 결정(seen)과 다른 칸: 기기끼리 합칠 때도 본인 것을 덮지 않는다
+    expect(readFixes(await b.get(FIXES_KEY)).closed["gap:P1"]!.sig).toBe("500|300|500|350");
     expect(build(settledCaps(), f).settledNow).toEqual({});
     expect(await stampStored(b, f, {}, { "gap:P1": "9|9|9|9" })).toBe(f);   // 이미 적은 것은 고치지 않는다
     const next = build(settledCaps({ cost: 360 }), f), todo = projectGapTodos(next.model.profitGap)[0]!;
@@ -70,7 +73,7 @@ describe("승인 끝·전표 단서 없는 프로젝트 차이", () => {
     expect(todo.acts).toContainEqual({ label: "확인함", own: { act: "seen", key: "gap:P1", sig: "500|300|500|360" } });
   });
   it("시스템이 끝낸 기록은 「직접 정한 것」으로 세지 않고, 본인이 다시 연 것은 「다시 엶」으로 되돌릴 수 있다", () => {
-    const auto = seen({ at: "x", sig: "500|300|500|350", by: "auto" });
+    const auto = closed("500|300|500|350");
     expect(fixCount(auto)).toBe(0);
     expect(build(settledCaps(), auto).model.checks.some((c) => c.title === "직접 정한 것")).toBe(false);
     const d = build(settledCaps(), seen({ at: "x", sig: REOPENED }));
@@ -78,6 +81,29 @@ describe("승인 끝·전표 단서 없는 프로젝트 차이", () => {
     expect(gapRows(d.model.profitGap)).toHaveLength(1);
     expect(d.model.checks.find((c) => c.title === "직접 정한 것")!.rows![0]).toMatchObject({ 대상: "프로젝트 차이 P1", 상태: "다시 엶", _undo: "seen|gap:P1" });
     expect(d.settledNow).toEqual({});
+  });
+});
+
+describe("끝낸 기록과 본인 결정", () => {
+  it("다른 기기의 끝냄 기록이 더 늦어도 「다시 엶」이 남는다", () => {
+    const a = { checkFixes: { ...emptyFixes(), seen: { "gap:P1": { at: "2026-12-01T01:00:00Z", sig: REOPENED } } }, savedAt: { "f:seen/gap:P1": { at: "2026-12-01T01:00:00Z" } } };
+    const b = { checkFixes: closed("500|300|500|350"), savedAt: { "f:closed/gap:P1": { at: "2026-12-01T02:00:00Z" } } };
+    for (const m of [mergeStamped(a, b), mergeStamped(b, a)]) {
+      const f = readFixes(m.checkFixes);
+      expect(verdict(build(settledCaps(), f)).rule).toBe("reopened");
+      expect(f.closed["gap:P1"]).toBeTruthy();
+    }
+  });
+  it("1월에 여는 12월 월간 확인표도 지금 판정으로 센다", () => {
+    const c = settledCaps() as unknown as P;
+    const old = c.wehago_journal!; c.wehago_journal_prev = { ...old, label: "작년 분개장" };
+    c.wehago_journal = { label: "분개장", parts: { a: { at: "2027-01-05T00:00:00Z", rows: [j("20270105", "1", "1", "83100", "지급수수료", 1, 0), j("20270105", "1", "2", "10300", "보통예금", 0, 1)] } } };
+    for (const k of Object.keys(c)) for (const p of Object.values(c[k]!.parts)) p.at = "2027-01-05T00:00:00Z";
+    c.wehago_journal_prev!.parts = { a: { ...c.wehago_journal_prev!.parts.a!, at: "2027-01-05T00:00:00Z" } };
+    const d = buildOwn(c as unknown as Captures, "20270106", { minCash: null, fixes: emptyFixes(), focus: "month" })!;
+    expect(d.model.monthSales.month).toBe("2026-12");
+    expect(verdict(d).rule).toBe("settled");
+    expect(gapRows(d.model.profitGap)).toEqual([]);
   });
 });
 
@@ -100,5 +126,19 @@ describe("거래처 저절로 잇기가 계산에 쓰인다", () => {
   it("본인이 이은 것이 먼저다", () => {
     const d = build(data(), { ...emptyFixes(), trades: { 새봄: { code: "3", name: "C", at: "x" } } });
     expect(autoRows(d).filter((r) => r.종류 === "거래처 연결")).toEqual([]);
+  });
+  it("지난 보고에서도 이은 것은 목록에 남긴다", () => {
+    const d = build(data(), emptyFixes(), { until: "20261129" });
+    expect(autoRows(d).map((r) => r.대상)).toEqual(["새봄"]);
+  });
+  it("이은 거래처로 요청과 장부를 맞춘다: 본인 확인표와 결산이 본인이 이은 것과 같은 답을 낸다", () => {
+    // 금액이 같은 승인 전 요청 두 건(3·4)에 원가 줄은 하나: 거래처를 알아야 3은 장부에 있고 4가 앞으로 나갈 금액이 된다(결산은 10만원 이하 남은 원가를 세지 않으므로 큰 금액).
+    const c = settledCaps({ mgmt: "미승인", journal: [...book(), j("20261117", "8", "1", "45500", "외주용역비", 600000, 0, "2", "B", "[W1][P1] 행사"), j("20261117", "8", "2", "25300", "미지급금", 0, 600000, "2", "B")],
+      pays: [p("1", "350"), p("2", "80"), { ...p("3", "600000"), 사장님승인: "미승인" }, { ...p("4", "600000"), 파트너: "처음 보는 곳", 사장님승인: "미승인" }] });
+    const mine = { ...emptyFixes(), trades: { 새봄: { code: "2", name: "B", at: "x" } } }, off = { ...emptyFixes(), trades: { 새봄: { code: "999", name: "없음", at: "x" } } };
+    const own = (f: CheckFixes) => { const m = build(c, f).model; return JSON.stringify([m.unplannedRequests, m.requests, m.judged!.filter((x) => x.topic.includes("요청"))]); };
+    const close = (f: CheckFixes) => JSON.stringify(buildClosing(c, { remainCost: "요청" } as never, "20261201", { fixes: f })!.remain);
+    expect(own(emptyFixes())).toBe(own(mine)); expect(own(off)).not.toBe(own(mine));
+    expect(close(emptyFixes())).toBe(close(mine)); expect(close(off)).not.toBe(close(mine));
   });
 });

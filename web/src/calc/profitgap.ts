@@ -150,8 +150,8 @@ export function gapScope<R extends { code: string; parts: { key: GapCause; amoun
 
 /** 스스로 끝내도 되는지 따질 사실(프로젝트 코드마다). approved = 인트라넷 관리팀 승인까지 끝남, clue = 잘못 입력됐을 단서가 있음(gapclues), unread = 금액을 못 읽은 지급 요청이 있음. */
 export interface GapFacts { approved: boolean; clue: boolean; unread: boolean }
-/** 끝냄 기록(calc/fixes.ts seen 의 한 줄). by "auto" = 시스템이 끝낸 것. */
-export type GapSeen = Readonly<Record<string, { sig?: string; by?: "auto" }>>;
+/** seen = 본인이 정한 것(확인함·다시 엶), closed = 시스템이 처음 끝낼 때의 금액(calc/fixes.ts). */
+export interface GapRecords { seen: Readonly<Record<string, { sig?: string }>>; closed: Readonly<Record<string, { sig: string }>> }
 export const gapSeenKey = (code: string) => `gap:${code}`;
 /** 끝낼 때의 네 금액. 하나라도 바뀌면 다시 연다(차이가 같아도 매출·원가가 함께 바뀌면 다른 일이다). */
 export const gapSig = (r: Pick<GapRow, "quote" | "budget" | "revenue" | "cost">) => [r.quote, r.budget, r.revenue, r.cost].map(Math.round).join("|");
@@ -160,19 +160,19 @@ export const REOPENED = "다시 엶";
 
 /** 차이가 있는 프로젝트 하나(판단 구조 3단계, 사용자 카드 2026-12-25 「스스로 끝내기」 (가)): 관리팀 승인 끝 + 전표 단서 없음이면 끝냄.
  *  지난 16일 치 자료로 되돌려 보니 단서 없는 14곳은 모두 금액이 그대로였고, 단서 있는 11곳 중 4곳은 바뀌었다. */
-function judgeDiff(r: GapRow, f: GapFacts | undefined, rec: GapSeen[string] | undefined): Verdict {
-  const same = rec?.sig === gapSig(r);
-  if (rec && !rec.by && same) return done("gap-seen", "확인함으로 내렸습니다.");
-  if (rec?.sig === REOPENED) return ask("reopened", "직접 다시 연 프로젝트입니다.");
+function judgeDiff(r: GapRow, f: GapFacts | undefined, mine: { sig?: string } | undefined, closed: { sig: string } | undefined): Verdict {
+  const sig = gapSig(r);
+  if (mine?.sig === sig) return done("gap-seen", "확인함으로 내렸습니다.");
+  if (mine?.sig === REOPENED) return ask("reopened", "직접 다시 연 프로젝트입니다.");
   if (!f?.approved || f.clue || f.unread || r.parts.some((p) => p.key === "unknown")) return ask("differs", "인트라넷 이익과 장부 이익이 다릅니다.");
-  if (rec && !same) return ask("changed", "끝낸 뒤 견적·실행가·장부 매출·장부 원가 중 금액이 바뀌었습니다.");
+  if ((mine || closed) && closed?.sig !== sig) return ask("changed", "끝낸 뒤 견적·실행가·장부 매출·장부 원가 중 금액이 바뀌었습니다.");
   return done("settled", "관리팀 승인까지 끝났고, 잘못 입력된 전표·지급 요청으로 보이는 단서가 없습니다.");
 }
 
 /** 프로젝트마다 차이 판정(판단 구조 2단계): 견줄 수 있었던 것·뺀 것·못 견준 것이 모두 상태와 까닭을 갖는다. scoped = gapScope 결과.
  *  close 를 주지 않으면(지난 보고·자료 보류) 스스로 끝내지 않는다. */
 export function judgeGaps(projects: readonly { code: string; name: string }[], gap: Pick<ProfitGap, "uncompared">, scoped: { kept: readonly GapRow[]; excluded: readonly GapRow[] },
-  close: { facts: ReadonlyMap<string, GapFacts>; seen: GapSeen } = { facts: new Map(), seen: {} }): { code: string; name: string; v: Verdict }[] {
+  close: { facts: ReadonlyMap<string, GapFacts> } & GapRecords = { facts: new Map(), seen: {}, closed: {} }): { code: string; name: string; v: Verdict }[] {
   const why = new Map(gap.uncompared.map((u) => [u.code, u.reason])), kept = new Map(scoped.kept.map((r) => [r.code, r])), out = new Set(scoped.excluded.map((r) => r.code));
   const of = (code: string): Verdict => {
     const u = why.get(code), r = kept.get(code);
@@ -180,7 +180,7 @@ export function judgeGaps(projects: readonly { code: string; name: string }[], g
     if (u) return unsure("no-base", `${u}이라 견줄 수 없습니다.`);
     if (out.has(code)) return done("mgmt-done", "관리팀 승인까지 끝난 프로젝트입니다.");
     if (!r) return done("no-lines", "인트라넷 목록에도 없고 장부에 전표도 없습니다.");
-    return r.diff ? judgeDiff(r, close.facts.get(code), close.seen[gapSeenKey(code)]) : done("same", "인트라넷 이익과 장부 이익이 같습니다.");
+    return r.diff ? judgeDiff(r, close.facts.get(code), close.seen[gapSeenKey(code)], close.closed[gapSeenKey(code)]) : done("same", "인트라넷 이익과 장부 이익이 같습니다.");
   };
   return projects.map((p) => ({ code: p.code, name: p.name, v: of(p.code) }));
 }

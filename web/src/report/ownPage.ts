@@ -277,8 +277,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
   /** 금액 없이 저장된 예전 확인함과 시스템이 새로 끝낸 것에 지금 금액을 한 번 적어 저장한다(calc/fixes.ts stampSeen·stampSettled, 2026-12-25). 보이는 것은 그대로라 다시 계산하지 않는다. */
   async function stampSeenNow() {
-    const f = await stampStored(backend, fixes, data?.seenNow ?? {}, data?.settledNow ?? {});
-    if (f !== fixes) { fixes = f; onChange("fixes"); }
+    const was = fixes, f = await stampStored(backend, was, data?.seenNow ?? {}, data?.settledNow ?? {});
+    if (f !== was) { fixes = f; onChange("fixes"); }
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
@@ -286,6 +286,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     catch { rebuild(true); return; }   // 못 읽어 저장하지 않음(알림은 updateStored). 화면은 저장된 대로 다시 그린다.
     rebuild(true);
     onChange("fixes");
+    await stampSeenNow();   // 방금 고쳐서 새로 끝난 것도 그때 금액을 적는다
   }
   const stamp = () => new Date().toISOString();
 
@@ -304,6 +305,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     catch { rebuild(true); return; }
     rebuild(true);
     onChange("fixes");
+    await stampSeenNow();   // 방금 고쳐서 새로 끝난 것도 그때 금액을 적는다
   }
   async function toTodo(b: HTMLButtonElement) {
     if (!hooks.todo) return;
