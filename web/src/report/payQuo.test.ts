@@ -35,16 +35,16 @@ const shown = (c: Captures) => { const m = buildOwn(c, "20261130")!.model; retur
 
 describe("같은 견적 번호 지급요청 두 줄", () => {
   it("내용이 같으면 금요일 출금·계획에 없는 요청을 통틀어 한 번만 나온다", () => {
-    expect(shown(withPays([req("7"), req("8", { 관리팀승인: "반려" })]))).toBe(1);
+    expect(shown(withPays([req("1"), req("2", { 관리팀승인: "반려" })]))).toBe(1);
   });
   it("내용이 다르면 「확인 필요」로 두 줄을 보인다", () => {
-    const k = check(withPays([req("7"), req("8", { 금액: "500" })]))!;
+    const k = check(withPays([req("1"), req("2", { 금액: "500" })]))!;
     expect(k.status).toBe("fail");
-    expect(k.rows?.map((r) => r["번호"])).toEqual(["7 · 8"]);
+    expect(k.rows?.map((r) => r["번호"])).toEqual(["1 · 2"]);
     expect(k.rows?.[0]["다른 칸"]).toBe("금액");
   });
   it("내용이 같으면 한 건만 세고 점검은 통과", () => {
-    const own = buildOwn(withPays([req("7"), req("8", { 관리팀승인: "반려" })]), "20261130")!;
+    const own = buildOwn(withPays([req("1"), req("2", { 관리팀승인: "반려" })]), "20261130")!;
     expect(own.model.checks.find((k) => k.title === "지급 요청 · 같은 견적 번호 두 줄")!.status).toBe("ok");
   });
 });

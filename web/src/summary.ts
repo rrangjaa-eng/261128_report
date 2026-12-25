@@ -8,11 +8,12 @@ import { gapTotals } from "./calc/profitgap";
 /** 차이 큰 순. 가장 큰 까닭 = 그 프로젝트의 까닭 가운데 금액이 가장 큰 것. */
 export function gapRows(gap: ProfitGapModel | null | undefined) {
   return [...(gap?.rows ?? [])].filter((r) => r.diff !== 0).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || (a.code < b.code ? -1 : 1))
-    .map((r) => ({ id: r.id, code: r.code, name: r.name, iProfit: r.iProfit, bProfit: r.bProfit, diff: r.diff, why: [...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0]?.name ?? "" }));
+    .map((r) => ({ id: r.id, code: r.code, name: r.name, iProfit: r.iProfit, bProfit: r.bProfit, diff: r.diff, billed: r.billed, why: [...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0]?.name ?? "" }));
 }
 
-/** 프로젝트 차이 묶음 머리 설명: 견준 프로젝트 전체 합계와 금액 큰 사유 두 개(예전 요약 표 아래 줄). invoicedOnly = 계산서 미발행 묶음에만 둔 프로젝트 수. */
-export function gapNote(gap: ProfitGapModel | null | undefined, invoicedOnly = 0): string {
+/** 프로젝트 차이 묶음 머리 설명: 견준 프로젝트 전체 합계와 금액 큰 사유 두 개(예전 요약 표 아래 줄). invoicedOnly = 계산서 미발행 묶음에만 둔 프로젝트 수. held = 기대는 자료가 판단 보류. */
+export function gapNote(gap: ProfitGapModel | null | undefined, invoicedOnly = 0, held = false): string {
+  if (held) return "자료가 오래됐거나 일부만 와서 판단 보류 중입니다. 자료를 다시 모으면 나옵니다.";
   if (!gap) return "분개장과 인트라넷 프로젝트 목록을 수집하면 나옵니다.";
   const all = gap.rows ?? [], n = gapRows(gap).length;
   const { iProfit: ip, bProfit: bp } = gapTotals(all);

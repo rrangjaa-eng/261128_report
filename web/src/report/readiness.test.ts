@@ -232,3 +232,29 @@ describe("쓴 자료 한 줄", () => {
   it("때가 다르면 자료마다, 없는 자료는 「없음」", () => expect(srcText([{ label: "분개장", at: "A" }, { label: "자금계획", at: "B" }, { label: "지급요청서" }], f)).toBe("분개장 A, 자금계획 B, 지급요청서 없음"));
   it("아무것도 없으면 빈 글", () => expect(srcText([{ label: "분개장" }], f)).toBe(""));
 });
+
+describe("판단 보류(자료가 7일 넘게 오래됐거나 일부만 받음)", () => {
+  const old = { id: "requests" as const, name: "지급 요청", state: "오래됨" as const, why: "지급 요청을 받은 지 9일 지났습니다(11월 24일). 다시 모으세요." };
+  const proj = { id: "projects" as const, name: "인트라넷 프로젝트", state: "오래됨" as const, why: "인트라넷 프로젝트를 받은 지 9일 지났습니다(11월 24일). 다시 모으세요." };
+  it("그 자료에 기대는 줄은 확인할 것이 없다고 하지 않고 보류라고 하며, 자료 수집으로 간다", () => {
+    const m = makeSample(); m.advice = []; m.holds = [old];
+    m.requests = [{ id: "w1", date: "2026-11-24", client: "한빛음향", project: null, amount: 18_400_000, state: "승인 전", approval: "관리팀 승인 전", due: null, inPlan: true }];
+    const c = weekCheck(m, st);
+    expect(c.rows.filter((r) => r.held).map((r) => r.id)).toEqual(["pay", "out4w", "low"]);
+    expect(row(c, "pay")).toMatchObject({ need: [], href: "#data/sources" });   // 오래된 승인 상태로 「승인 전」이라 하지 않는다
+    expect(row(c, "low").why).toEqual([]);
+    const h = text(renderCheck(c, { other: 0 }));
+    expect(h.split(old.why)).toHaveLength(2);   // 까닭은 한 번만
+    expect(h).toContain("판단 보류");
+    expect(h).not.toMatch(/맞습니다|지금 낼 수/);
+    expect(needCount(c)).toBe(1);   // 할 일은 자료 하나 다시 모으기
+  });
+  it("월간: 프로젝트 목록이 오래되면 이익 차이와 계산서를 판단하지 않는다", () => {
+    const m = makeSample(); m.holds = [proj];
+    m.profitGap = { rows: [], summary: [] } as unknown as ProfitGapModel;
+    const c = monthCheck(m, tax);
+    expect(c.rows.filter((r) => r.held).map((r) => r.id)).toEqual(["sales", "gap"]);
+    expect(row(c, "gap")).toMatchObject({ now: null, why: [], href: "#data/sources" });
+    expect(text(renderCheck(c, { other: 0 }))).not.toContain("맞습니다");
+  });
+});

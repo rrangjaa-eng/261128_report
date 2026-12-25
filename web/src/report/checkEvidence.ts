@@ -4,11 +4,13 @@
 import type { Evidence } from "../calc/checks";
 import type { Captures } from "../localstore";
 import type { Check } from "./model";
+import { heldCheck, isCollectCheck } from "./checkActs";
 import { AR_DAYS } from "../calc/inflow";
 import { ALL_SOURCES } from "../view";
 import { seoulWhen } from "../calc/util";
 import { dataParts, receivedAt } from "../profile";
 import { cnt } from "../calc/money";
+import { heldFor, type Hold, type SourceId } from "../calc/freshness";
 
 interface Rule { test: RegExp; how: string; src: string[] }
 const J = "wehago_journal", JP = "wehago_journal_prev", TB = "wehago_trial_balance", TBP = "wehago_trial_balance_prev", PL = "wehago_plan", PLD = "wehago_plan_detail";
@@ -78,6 +80,27 @@ export function sourceLine(c: Captures, key: string): string {
 }
 
 export const ruleOf = (title: string) => RULES.find((r) => r.test.test(title));
+
+/** 자료 이름 → 오래됨을 보는 자료(freshness.ts). 해마다 한 번 받는 자료(작년 분개장·초기이월 등)는 날수로 보지 않는다. */
+const AGED: Record<string, SourceId> = { [J]: "book", [PL]: "plan", [PLD]: "plan", [PAY]: "requests", [IP]: "projects" };
+/** 기대는 자료가 보류된 점검: 맞지 않는다고 하지 않고 「미확인」으로 두고 까닭을 단다. 줄·자세한 글(확인함 값)은 그대로.
+ *  자료마다 보류한 점검 수·처리할 건수를 단 holds 를 돌려준다(첫 화면 보류 줄이 숨긴 줄의 수를 말하게). */
+export function holdChecks(checks: Check[], holds: readonly Hold[]): Hold[] {
+  const by = new Map(holds.map((h) => [h, { checks: 0, rows: 0 }]));
+  for (const k of checks) {
+    const r = ruleOf(k.title);
+    if (!r || isCollectCheck(k.title) || k.status === "ok") continue;   // 받은 자료 자체를 보는 점검은 오래돼도 하는 말이 맞다
+    const h = heldFor(r.src.flatMap((s) => AGED[s] ?? []), holds);
+    if (!h.length) continue;
+    k.held = h.map((x) => x.why).join(" ");
+    if (k.status === "fail") k.heldFail = true;
+    const rows = (k.rows ?? []).filter((x) => (x._fix || x._seen) && heldCheck(k, x)).length;
+    for (const x of h) { const n = by.get(x)!; n.checks++; n.rows += rows; }
+    k.status = "unknown";
+    k.brief = `판단 보류 · ${h.map((x) => x.name).join("·")} 다시 모으기\n${k.held}`;
+  }
+  return holds.map((h) => ({ ...h, ...by.get(h)! }));
+}
 
 /** 모든 점검에 근거를 붙인다(계산 모듈이 준 것은 그대로 두고 앞에 「견준 것」, 뒤에 쓴 자료). */
 export function attachEvidence(checks: Check[], c: Captures): void {
