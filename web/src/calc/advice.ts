@@ -1,7 +1,7 @@
 // 조언: 계산 결과에 규칙을 대어 PC(브라우저) 안에서 만든다. 자료를 밖으로 보내지 않는다.
 // 모르는 값(null)은 규칙을 건너뛴다. 0 으로 보지 않는다.
 import type { CheckResult } from "./checks";
-import { heldBy, heldNames, type Hold, type JudgeKind } from "./freshness";
+import { heldBy, heldNames, partFor, type Hold, type JudgeKind } from "./freshness";
 import { AR_DAYS } from "./inflow";
 import type { Billed } from "./gapclues";
 import { tradeKey } from "./keys";
@@ -16,7 +16,7 @@ export interface AdviceInput {
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
   receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
-  uninvoiced?: { code: string; name: string; eventDate: string; days: number; /** 미발행의 반대 근거(gapclues.ts billedElsewhere) */ billed?: Billed & { all: boolean } }[];
+  uninvoiced?: { code: string; name: string; eventDate: string; days: number; /** 미발행의 반대 근거(gapclues.ts billedElsewhere) */ billed?: Billed }[];
   requestsNotInPlan?: { payId: string; partner: string; amount: number }[];
   /** 본인이 확인함으로 내려 위 목록에서 뺀 건수. */
   requestsSeen?: number;
@@ -47,7 +47,8 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   const out: Advice[] = [];
   const checkAdvice: Advice[] = [];
   const holds = inp.holds ?? [], can = (k: JudgeKind) => !heldBy(k, holds).length;
-  for (const h of holds) out.push({ id: `hold:${h.id}`, level: "주의", text: `판단 보류: ${h.why} 그때까지 이 자료로 하는 판단(${heldNames(h.id).join("·")})은 하지 않습니다.` });
+  for (const h of holds) out.push({ id: `hold:${h.id}`, level: "주의", text: `판단 보류: ${h.why} 그때까지 이 자료로 하는 판단(${heldNames(h).join("·")})은 하지 않습니다.${h.checks ? ` 이 자료에 기대는 점검 ${cnt(h.checks)}개${h.rows ? `(처리할 것 ${cnt(h.rows)}건)` : ""}도 보류합니다.` : ""}` });
+  const part = partFor("cash-low", holds), partNote = part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : "";
 
   // 분개장이 오래돼 보류 줄이 있으면 「분개장 최신 여부」 점검은 같은 말이라 따로 내지 않는다.
   for (const c of inp.checks ?? []) if (c.status === "fail" && !(c.id === "freshness" && holds.some((h) => h.id === "book" && h.state === "오래됨"))) checkAdvice.push({ id: `check:${c.id}`, level: "주의", text: `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.` });
@@ -56,10 +57,10 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   if (rules.minCash === null) {
     out.push({ id: "min-cash-unset", level: "참고", text: "최소 보유현금을 정하지 않아 잔액이 0원 아래로 갈 때만 알립니다." });
     const low = inp.weeks?.lowest;
-    if (can("cash-low") && low && low.balance < 0) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.` });
+    if (can("cash-low") && low && low.balance < 0) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.${partNote}` });
   } else {
     const low = inp.weeks?.lowest;
-    if (can("cash-low") && low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(rules.minCash)})보다 낮아집니다.` });
+    if (can("cash-low") && low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(rules.minCash)})보다 낮아집니다.${partNote}` });
     const m = inp.months?.lowest;
     if (can("suspense") && m && inp.suspense && inp.suspense > 0 && m.balance - inp.suspense >= rules.minCash) {
       out.push({ id: "suspense", level: "참고", text: `가수금 ${wonT(inp.suspense)}을 지금 상환해도 6개월 최저 잔액이 ${wonT(m.balance - inp.suspense)}으로 기준 위입니다.` });

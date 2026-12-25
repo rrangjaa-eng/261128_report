@@ -6,6 +6,9 @@ import { emptyFixes, isSeen, readFixes, setFix, stampSeen, type CheckFixes } fro
 import { dupKey, duplicateLines, duplicateVouchers } from "../calc/dupvouchers";
 import { line } from "../calc/testdata";
 import { caps } from "./judge.test.data";
+import { stampStored } from "./ownPage";
+import { FIXES_KEY } from "../calc/fixes";
+import { memoryBackend } from "../localstore";
 
 const at = "2026-12-01T00:00:00Z";
 const seen = (key: string, sig?: string, f: CheckFixes = emptyFixes()) => setFix(f, "seen", key, { at, ...(sig ? { sig } : {}) });
@@ -85,5 +88,23 @@ describe("장부에서 못 찾은 승인 끝난 요청", () => {
   });
   it("고르는 창에서 저장할 때 쓸 금액이 그 건에 붙어 있다", () => {
     expect(build().fixOptions.subjects["seen|dup:20261115:3,4"]).toMatchObject({ sig: "200" });
+  });
+});
+
+describe("예전 확인함에 금액을 적어 저장하기", () => {
+  const old = seen("stale:pay:q1"), now = { "stale:pay:q1": "55" };
+  it("한 번 저장하고, 두 번째는 저장하지 않는다", async () => {
+    const b = memoryBackend(); await b.set(FIXES_KEY, old);
+    let writes = 0; const c = { ...b, set: async (k: string, v: unknown) => { writes++; await b.set(k, v); } };
+    const f = await stampStored(c, old, now);
+    expect(f.seen["stale:pay:q1"]).toEqual({ at, sig: "55" });
+    expect(readFixes(await b.get(FIXES_KEY)).seen).toEqual(f.seen);
+    expect(writes).toBe(1);
+    expect(await stampStored(c, f, now)).toBe(f);
+    expect(writes).toBe(1);
+  });
+  it("저장하지 못하면 예전 값 그대로 둔다(다음에 다시)", async () => {
+    const b = { ...memoryBackend(), set: async () => { throw new Error("full"); } };
+    expect(await stampStored(b, old, now)).toBe(old);
   });
 });

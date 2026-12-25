@@ -78,7 +78,7 @@ export interface MonthSales extends Completeness {
   month: string; sales: Won;
   /** amount: 인트라넷 견적금액(없으면 사전견적). 둘 다 없으면 null(금액 모름, 0원으로 보이지 않게). */
   invoicesDue: { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string; amount: Won | null;
-    /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨 → 미발행이 아니라 전표 코드·견적 확인. */ billed?: Billed & { all: boolean } }[];
+    /** 미발행이 아니라는 반대 근거(calc/gapclues.ts billedElsewhere). all = 모자란 금액이 모두 설명됨 → 미발행이 아니라 전표 코드·견적 확인. */ billed?: Billed }[];
 }
 
 /** 5. 지난달 들고 남(큰 항목). */
@@ -150,6 +150,8 @@ export interface PrevYearProject {
 export interface ProfitGapRow { id: string; code: string; name: string; quote: Won; budget: Won; revenue: Won; cost: Won; iProfit: Won; bProfit: Won; diff: Won; parts: { key: string; name: string; amount: Won }[]; note: string; closed: boolean;
   /** 건별 추정 원인(calc/gapclues.ts, 사용자 2026-12-08). 영향 금액 큰 순. 차이 없는 줄은 빈 목록. */
   clues: Clue[];
+  /** 매출이 모자란 까닭이 미발행이 아니라는 근거(calc/gapclues.ts billedElsewhere, monthSales.invoicesDue 와 같은 값). */
+  billed?: Billed;
   /** 인트라넷 승인 단계: '승인 전' · '대표 승인(관리팀 전)'(예전 인트라넷이면 앞에 '예전 인트라넷 · '). 관리팀 승인 끝난 프로젝트는 rows 에 없다. */
   approval: string;
   /** 행사일(YYYY-MM-DD, 인트라넷). 오늘 할 일 「계산서 미발행」 판정에 쓴다(행사 지났는데 장부 매출 0). */
@@ -171,7 +173,9 @@ export interface Advice { text: string; figure: Won | null; ref: string; /** 주
 /** evidence = 근거(무엇과 무엇을 견줬나·견준 자료 표), sources = 쓴 자료(이름·받은 때·행 수). 모든 점검에 있어야 한다(2026-12-08 사용자, checkEvidence.test.ts 가 강제). */
 export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; label?: string; brief?: string; rows?: Record<string, string | number | null>[]; evidence?: Evidence; sources?: string[];
   /** 이 점검이 기대는 자료가 오래됐거나 일부만 와서 판단을 보류한 까닭(calc/freshness.ts). 있으면 어긋남(fail)이 아니라 미확인(unknown). */
-  held?: string }
+  held?: string;
+  /** 보류하지 않았으면 어긋남(fail)이었을 점검: 다시 모아 보류가 풀려도 새 문제로 세지 않는다. */
+  heldFail?: true }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */

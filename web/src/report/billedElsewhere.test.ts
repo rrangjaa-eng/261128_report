@@ -9,11 +9,13 @@ import { adviceTodos, gapToJudge, projectGapTodos } from "../today";
 
 const M = 1_000_000;
 /** 견적 1,000만, [P1] 매출 400만 + 같은 거래처 매출 nocode(코드 없음). */
-const make = (nocode: number, rev = 4 * M, stale = false) => {
+const make = (nocode: number, rev = 4 * M, stale = false, more: [string, number][] = []) => {
   const c = caps();
   const rows = c.wehago_journal!.parts.a!.rows as Record<string, unknown>[];
-  rows.splice(0, 2, j("20261110", "1", "1", "10800", "외상매출금", rev, 0, "1", "A", "[W1][P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, rev, "1", "A", "[W1][P1] 행사"));
+  rows.splice(0, 2, ...(rev ? [] : [j("20261110", "1", "1", "45500", "외주용역비", 10, 0, "2", "B", "[W1][P1] 행사"), j("20261110", "1", "2", "25300", "미지급금", 0, 10, "2", "B")]));
+  if (rev) rows.unshift(j("20261110", "1", "1", "10800", "외상매출금", rev, 0, "1", "A", "[W1][P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, rev, "1", "A", "[W1][P1] 행사"));
   if (nocode) rows.push(j("20261112", "8", "1", "10800", "외상매출금", nocode, 0, "0001", "A"), j("20261112", "8", "2", "40100", "용역매출", 0, nocode, "0001", "A"));
+  more.forEach(([d, x], i) => rows.push(j(d, `9${i}`, "1", "10800", "외상매출금", x, 0, "1", "A"), j(d, `9${i}`, "2", "40100", "용역매출", 0, x, "1", "A")));
   (c.intranet_projects!.parts.p!.rows[0] as Record<string, unknown>).견적금액 = String(10 * M);
   if (stale) c.intranet_payments!.parts.p!.at = "2026-11-20T00:00:00Z";
   return buildOwn(c, "20261201", { minCash: null })!.model;
@@ -54,10 +56,31 @@ describe("계산서 미발행의 반대 근거", () => {
     expect(s).toHaveLength(1);
     expect(s[0]!.grp).toBe("프로젝트 차이");
   });
-  it("다른 프로젝트 쪽에서 찾은 근거도 받는 프로젝트에 붙이고, 같은 계산서를 두 번 세지 않는다", () => {
-    const c = (rule: Clue["rule"], amount: number, to?: string): Clue => ({ rule, amount, text: "", lines: [], reqs: [], ...(to ? { to } : {}) });
-    const b = billedElsewhere(new Map([["B", [c("rev_other_quote", 5, "A")]], ["A", [c("rev_othercode", 5), c("rev_partial", 9)]]]));
+  it("금액이 맞지 않으면 모두 설명된 것이라 하지 않고 실제 합을 적는다", () => {
+    const m = make(6 * M + 200_000), a = inv(make(5 * M))!;   // 600만 모자란데 500만뿐
+    expect(a.text).toContain("계산서 미발행으로 보임"); expect(a.text).toContain("5,000,000원");
+    expect(inv(m)!.text).toContain("계산서 미발행으로 보임");
+  });
+  it("후보가 여럿이면 모두 합쳐 맞거나 한 장만 맞을 때 설명된 것이다", () => {
+    const two = (x: number, y: number) => make(x, 4 * M, false, [["20261113", y]]);
+    expect(inv(two(4 * M, 2 * M))!.text).not.toContain("미발행으로 보임");
+    expect(inv(two(6 * M, 3 * M))!.text).not.toContain("미발행으로 보임");
+    const t = inv(two(5 * M, 3 * M))!.text;   // 합 800만, 한 장도 안 맞음
+    expect(t).toContain("미발행으로 보임"); expect(t).toContain("8,000,000원");
+  });
+  it("매출이 하나도 없으면 인트라넷 클라이언트의 거래처코드로 찾되 금액이 맞을 때만 근거로 삼는다", () => {
+    expect(inv(make(10 * M, 0))!.text).toContain("코드 없이");
+    expect(inv(make(10 * M, 0))!.text).not.toContain("미발행으로 보임");
+    expect(inv(make(7 * M, 0))!.text).not.toContain("코드 없이");
+  });
+  it("차이 표의 줄에 실린 근거를 첫 화면이 그대로 읽는다", () => {
+    const m = make(6 * M);
+    expect(m.profitGap!.rows[0]!.billed).toEqual(m.monthSales.invoicesDue[0]!.billed);
+  });
+  it("다른 프로젝트 쪽에서 찾은 근거도 받는 프로젝트에 붙이고, 같은 계산서를 두 번 세지 않는다. 다 맞는 근거가 먼저다", () => {
+    const c = (code: string, amount: number, all: boolean): Clue => ({ rule: "rev_nocode", amount, text: "", lines: [], reqs: [], billed: { code, amount, all, text: `${amount}` } });
+    const b = billedElsewhere(new Map([["B", [c("A", 5, true)]], ["A", [c("A", 7, false), { rule: "rev_partial" as const, amount: 9, text: "", lines: [], reqs: [] }]]]));
     expect([...b.keys()]).toEqual(["A"]);
-    expect(b.get("A")!.amount).toBe(5);
+    expect(b.get("A")).toEqual({ amount: 5, all: true, text: "5" });
   });
 });

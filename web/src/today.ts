@@ -3,12 +3,11 @@
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
 import { escapeText as esc } from "./escape";
 import { isoAddDays, weekdayOf } from "./calc/util";
-import type { Check, ProfitGapModel, ReportModel } from "./report/model";
+import type { ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
 import { gapRows } from "./summary";
 import { cutPages, PAGE_OFF, pagerText } from "./pager";
 import { cnt, signedWonT, wonT } from "./calc/money";
-import { billedElsewhere } from "./calc/gapclues";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
@@ -49,9 +48,8 @@ const invoiceOnly = (r: { parts: { key: string; amount: number }[] }) => {
  *  그 프로젝트의 차이가 계산서 쪽 원인뿐이면 그 줄 하나로 둔다(2026-12-04 「계산서 쪽 원인을 한 줄로만」). 다른 원인도 있으면 남긴다. */
 export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
   const skip = new Set((gap?.rows ?? []).filter((r) => invoiced.has(r.code) && invoiceOnly(r)).map((r) => r.id));
-  const billed = billedElsewhere(new Map((gap?.rows ?? []).map((r) => [r.code, r.clues])));
   return gapRows(gap).filter((r) => !skip.has(r.id)).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
-    sub: `차이 ${signedWonT(r.diff)}${r.why ? ` · ${r.why}` : ""}${billed.has(r.code) ? ` · ${billed.get(r.code)!.text}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
+    sub: `차이 ${signedWonT(r.diff)}${r.why ? ` · ${r.why}` : ""}${r.billed ? ` · ${r.billed.text}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
     acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true }] }));
 }
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
@@ -137,7 +135,7 @@ export function adviceTodos(m: ReportModel | null | undefined, today: string): {
     // 모자란 금액이 모두 다른 곳에 있으면 미발행이 아니다: 프로젝트 차이 줄이 같은 일을 말하면 그 줄 하나로 둔다.
     if (inv?.billed?.all) return gapCodes.has(inv.code) ? [] : invoiceTodo(inv, a.ref, today);
     if (inv) { invoiced.add(inv.code); return invoiceTodo(inv, a.ref, today); }
-    if (a.ref.startsWith("hold-")) return { id: a.ref, kind: "점검", title: a.text, level: "주의", acts: [{ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true }, { label: "수집 자료 보기", hash: "#data/sources", link: true }] };
+    if (a.ref.startsWith("hold-")) return { id: a.ref, kind: "점검", title: a.text, level: "주의", acts: [{ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true }, { label: "수집 자료 보기", hash: "#data/sources", link: true }, ...(m!.holds?.find((h) => `hold-${h.id}` === a.ref)?.checks ? [{ label: "보류한 점검 보기", hash: "#own/o-check", link: true }] : [])] };
     const k = adviceKind(a.ref);
     return { id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] };
   });
@@ -145,8 +143,6 @@ export function adviceTodos(m: ReportModel | null | undefined, today: string): {
 }
 /** 프로젝트 차이로 판단할 것. 기대는 자료(분개장·인트라넷 프로젝트·지급 요청)가 보류면 판단하지 않는다(null). */
 export const gapToJudge = (m: ReportModel | null | undefined): ProfitGapModel | null => (m && !heldBy("gap", m.holds ?? []).length ? m.profitGap ?? null : null);
-/** 보류한 점검의 줄은 첫 화면에 내지 않는다. 다시 모으기·파일 업로드 줄은 자료를 새로 받는 일이라 남긴다. */
-export const heldCheck = (c: Pick<Check, "held">, row: Record<string, unknown>): boolean => !!c.held && !row._collect && !row._upload;
 
 /** 화면 붙이기: 쪽 넘기기·「끝내기」(일지 서랍)는 여기서 받는다. 한 쪽 줄 수 = 지금 화면에 다 들어가는 줄 수(그려 보고 잰다). */
 export function mountToday(el: HTMLElement, onFinishTodo: (id: string, how?: "part" | "cont") => void, onFix?: (kindKey: string) => void, onOwn?: (a: TodayOwnAct) => void) {

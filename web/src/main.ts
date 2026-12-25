@@ -34,7 +34,7 @@ import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
 import { projection, summaryWeek, unreadNote } from "./report/docs";
-import { adviceTodos, gapToJudge, heldCheck, homeGroups, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
+import { adviceTodos, gapToJudge, homeGroups, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
@@ -65,7 +65,7 @@ import { FIXES_KEY, FIX_NAMES, isFixKind, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
-import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
+import { checkBadge, heldCheck, knownFails, newFails, TODO_HAVE, TODO_LABEL } from "./report/checkActs";
 import { amt, cnt, wonT } from "./calc/money";
 setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화면 아래 한 줄로(failNote.ts)
 mountEllipsisTitle();
@@ -540,16 +540,16 @@ const recalc = makeRecalc([
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
     // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
-    const fails = own.state().data ? ownFails().length : null;
+    const cb = checkBadge(ownChecks());
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
-    sn("sn-checks", fails ? `불일치 ${cnt(fails)}개` : "");
-    $("sn-checks").title = fails ? `불일치 점검 ${cnt(fails)}개` : "";
+    sn("sn-checks", cb.text);
+    $("sn-checks").title = cb.title;
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     homeCollect = { have: hf.have, total: hf.total, at: hf.coreAt ?? null, stale: !!hf.coreAt && isOldData(hf.coreAt) };
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", fails ? `불일치 ${cnt(fails)}개` : "", `불일치 점검 ${cnt(fails)}개`);
+    shell.badge("data", cb.text, cb.title);
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
     const at = hf.coreAt, stale = !!at && isOldData(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
@@ -640,13 +640,12 @@ async function watchRun(idleSkip = false) {
 
 const COLLECT_DIFF = "lastCollectDiff";
 let failsBefore: Set<string> | null = null;
-/** 본인 확인 점검 중 어긋남(점검 표 「불일치」): 메뉴 옆 숫자·수집 뒤 「새 문제」가 함께 쓴다. */
-function ownFails() { return (own.state().data?.model.checks ?? []).filter((c) => c.status === "fail"); }
-const failTitles = () => new Set(ownFails().map((c) => c.title));
+/** 본인 확인 점검: 메뉴 옆 숫자·수집 뒤 「새 문제」가 함께 쓴다(세는 법은 report/checkActs.ts). */
+const ownChecks = () => own.state().data?.model.checks ?? [];
 /** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
 function showNewProblems(before: Set<string>) {
   failsBefore = null;
-  const a = $("newprob") as HTMLAnchorElement, n = [...failTitles()].filter((t) => !before.has(t)).length;
+  const a = $("newprob") as HTMLAnchorElement, n = newFails(ownChecks(), before);
   a.textContent = n ? `새 문제 ${cnt(n)}건` : "새 문제 없음";
   a.classList.toggle("ok", !n);
   a.hidden = false;
@@ -677,7 +676,7 @@ async function collect(only?: string[]) {
   btn.disabled = true;
   syncSrcButtons();
   beforeCollect = lastAll;
-  failsBefore = failTitles();
+  failsBefore = knownFails(ownChecks());
   const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only } : { type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).

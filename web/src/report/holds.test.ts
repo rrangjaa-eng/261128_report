@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildOwn } from "./fromCalc";
 import { caps } from "./judge.test.data";
 import { reportBlocks } from "./gate";
-import { adviceTodos, gapToJudge, heldCheck } from "../today";
+import { adviceTodos, gapToJudge } from "../today";
+import { checkBadge, heldCheck, knownFails, newFails } from "./checkActs";
 import { gapNote } from "../summary";
 import type { Captures } from "../localstore";
 
@@ -60,6 +61,48 @@ describe("첫 화면 목록", () => {
     expect(m.holds!.map((h) => [h.id, h.state])).toEqual([["requests", "일부"]]);
     expect(refs(m)).toContain("ap"); expect(refs(m)).not.toContain("req");
     expect(gapToJudge(m)).toBeNull();
+    // 모자란다는 경고는 끄지 않고 일부가 빠진 값이라고 적는다.
+    expect(m.advice.find((a) => a.ref === "fw-low")!.text).toContain("지급 요청 일부가 빠진 값");
+  });
+  it("작년·내년 목록이나 시산표가 모자란 것은 올해 판단을 막지 않는다", () => {
+    const c = caps(), rows = c.intranet_payments!.parts.p!.rows as Record<string, string>[];
+    c.intranet_payments_prev = { label: "작년 지급", parts: { p: { at: "2026-12-01T00:00:00Z", rows: [{ ...rows[0]!, 번호: "1", quo_num: "901", 지급요청일: "2025.12.01", 등록일: "2025-11-25 10:00:00" }, { ...rows[0]!, 번호: "4", quo_num: "904", 지급요청일: "2025.12.01", 등록일: "2025-11-25 10:00:00" }] } } } as never;
+    (c.wehago_trial_balance!.parts.t!.info as Record<string, unknown>).전체건수 = 9;
+    expect(own(c).holds).toEqual([]);
+  });
+  it("분개장은 원본보다 적게 받았을 때만 일부다. 더 받은 것은 빠진 것이 아니다", () => {
+    const n = caps().wehago_journal!.parts.a!.rows.length;
+    const at = (all: number) => { const c = caps(); c.wehago_journal!.parts.a!.info = { 전체건수: all } as never; return own(c).holds!.map((h) => [h.id, h.state]); };
+    expect(at(n + 1)).toEqual([["book", "일부"]]);
+    expect(at(n)).toEqual([]); expect(at(n - 1)).toEqual([]);
+  });
+  it("숨긴 줄이 있으면 보류 줄이 점검 수와 처리할 건수를 말하고 점검 화면으로 이어 준다", () => {
+    const m = own(caps(), "20261220");
+    for (const h of m.holds!) {
+      const held = m.checks.filter((c) => c.held?.includes(h.why)), rows = held.flatMap((c) => (c.rows ?? []).filter((r) => (r._fix || r._seen) && heldCheck(c, r)));
+      expect([h.checks, h.rows]).toEqual([held.length, rows.length]);
+      if (held.length) expect(m.advice.find((a) => a.ref === `hold-${h.id}`)!.text).toContain(`점검 ${held.length}개${rows.length ? `(처리할 것 ${rows.length}건)` : ""}도 보류`);
+    }
+    expect(m.holds!.find((h) => h.id === "book")!.rows).toBeGreaterThan(0);
+    const { items } = adviceTodos(m, "2026-12-20");
+    expect(items.find((x) => x.id === "hold-book")!.acts.map((a) => a.hash)).toContain("#own/o-check");
+  });
+  it("해가 바뀐 뒤 여는 12월 보고에는 보류가 없고, 1월의 지금 화면은 나이를 센다", () => {
+    expect(buildOwn(caps(), "20270115", { minCash: null, until: "20261231" })!.model.holds).toEqual([]);
+    expect(own(caps(), "20270115").holds!.map((h) => h.id)).toContain("book");
+  });
+  it("보류가 풀려 다시 나온 옛 불일치는 새 문제로 세지 않고, 메뉴 설명은 보류 수를 함께 말한다", () => {
+    const old = own(caps(), "20261220").checks, now = own(caps()).checks, known = knownFails(old);
+    expect(old.some((c) => c.held)).toBe(true);
+    expect(now.filter((c) => c.status === "fail").length).toBeGreaterThan(0);
+    expect(newFails(now, known)).toBe(0);
+    expect(newFails([...now, { status: "fail", title: "처음 보는 점검", detail: "" }], known)).toBe(1);
+    // 원래 모르던 것(미확인)이 보류였다가 어긋난 것으로 밝혀지면 새 문제다.
+    expect(newFails([{ status: "fail", title: "가", detail: "" }], knownFails([{ status: "unknown", title: "가", detail: "", held: "x" }]))).toBe(1);
+    const n = old.filter((c) => c.held).length;
+    expect(checkBadge(old).title).toContain(`판단 보류 ${n}개`);
+    expect(checkBadge([{ status: "unknown", title: "가", detail: "", held: "x" }]).text).toBe("보류 1개");
+    expect(checkBadge([{ status: "ok", title: "가", detail: "" }])).toEqual({ text: "", title: "" });
   });
   it("보류 줄에는 「지금 모으기」 단추가 있다", () => {
     const { items } = adviceTodos(own(caps(), "20261220"), "2026-12-20");

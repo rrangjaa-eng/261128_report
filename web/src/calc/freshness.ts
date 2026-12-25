@@ -9,7 +9,8 @@ import { daysBetween, seoulDayOf } from "./util";
 export const STALE_DAYS = 7;
 
 export type SourceId = "book" | "plan" | "requests" | "projects";
-export interface Hold { id: SourceId; name: string; state: "없음" | "모름" | "오래됨" | "일부"; why: string }
+export interface Hold { id: SourceId; name: string; state: "없음" | "모름" | "오래됨" | "일부"; why: string;
+  /** 이 자료 때문에 보류한 점검 수와 그 안의 처리할 건수(report/checkEvidence.ts holdChecks 가 센다). */ checks?: number; rows?: number }
 export interface AgeInput {
   /** 오늘 YYYYMMDD(서울). */
   today: string;
@@ -63,11 +64,16 @@ const NEEDS = {
 export type JudgeKind = keyof typeof NEEDS;
 
 export const heldFor = (needs: readonly SourceId[], holds: readonly Hold[]): Hold[] => holds.filter((h) => needs.includes(h.id));
-export const heldBy = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldFor(NEEDS[kind], holds);
+/** 잔액이 모자란다는 경고는 자료 일부가 빠졌다고 끄지 않는다. 결론을 내되 일부가 빠진 값이라고 적는다(partFor). */
+const WARNS: ReadonlySet<JudgeKind> = new Set<JudgeKind>(["cash-low"]);
+const stops = (kind: JudgeKind, h: Hold) => !(h.state === "일부" && WARNS.has(kind));
+export const heldBy = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldFor(NEEDS[kind], holds).filter((h) => stops(kind, h));
+/** 보류하지 않지만 일부가 빠진 채 쓴 자료. */
+export const partFor = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldFor(NEEDS[kind], holds).filter((h) => !stops(kind, h));
 
 const KIND_NAMES: Record<JudgeKind, string> = {
   "cash-low": "4주 잔액 부족", suspense: "가수금 상환", aging: "오래된 미수", dup: "중복 전표", "unplanned-payables": "계획에 없는 미지급",
   "unplanned-requests": "계획에 없는 지급 요청", invoice: "계산서 미발행", gap: "프로젝트 차이", loan: "차입금 만기",
 };
 /** 이 자료가 보류되면 하지 않는 판단 이름. */
-export const heldNames = (id: SourceId): string[] => (Object.keys(NEEDS) as JudgeKind[]).filter((k) => (NEEDS[k] as readonly SourceId[]).includes(id)).map((k) => KIND_NAMES[k]);
+export const heldNames = (h: Hold): string[] => (Object.keys(NEEDS) as JudgeKind[]).filter((k) => heldBy(k, [h]).length).map((k) => KIND_NAMES[k]);

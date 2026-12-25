@@ -1,6 +1,6 @@
 // 자료 나이 판정은 calc/freshness.ts 한 곳(2026-12-25 판단 구조 1단계, 사용자 카드 「7일」).
 import { describe, expect, it } from "vitest";
-import { heldBy, sourceHolds, type AgeInput } from "./freshness";
+import { heldBy, heldNames, partFor, sourceHolds, type AgeInput } from "./freshness";
 
 const ok: AgeInput = { today: "20261224", book: "20261223", plan: "20261224", requests: "20261224", projects: "20261224" };
 const ids = (x: Partial<AgeInput>) => sourceHolds({ ...ok, ...x }).map((h) => h.id);
@@ -39,5 +39,16 @@ describe("판단마다 기대는 자료", () => {
     expect(held("gap", { projects: old })).toEqual(["projects"]);
     expect(held("invoice", { projects: old })).toEqual(["projects"]);
     expect(held("cash-low", { plan: old })).toEqual(["plan"]);
+    expect(held("loan", { book: old })).toEqual(["book"]);
+    expect(held("loan", { plan: old })).toEqual([]);
+  });
+  it("4주 잔액 부족은 자료 일부만 빠졌으면 끄지 않고 표시를 단다(모자란다는 경고를 숨기지 않는다). 오래되면 보류한다", () => {
+    const part = sourceHolds({ ...ok, partial: ["requests"] }), aged = sourceHolds({ ...ok, requests: old });
+    expect(heldBy("cash-low", part)).toEqual([]);
+    expect(partFor("cash-low", part).map((h) => h.id)).toEqual(["requests"]);
+    expect(heldNames(part[0]!)).not.toContain("4주 잔액 부족");
+    expect(heldNames(aged[0]!)).toContain("4주 잔액 부족");
+    expect(partFor("cash-low", aged)).toEqual([]);
+    expect(heldBy("unplanned-requests", part)).toHaveLength(1);
   });
 });
