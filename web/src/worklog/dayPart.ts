@@ -6,7 +6,7 @@ import { esc } from "../report/format";
 import { addDays, confirmedText, md, stateAt, units } from "./aggregate";
 import { linesToLog } from "./board";
 import type { Draft } from "./drafts";
-import { DUTIES, dutyOf, dutySummary, guessRole, guessTrigger } from "./duty";
+import { DUTIES, dutyOf, dutyCounts, guessRole, guessTrigger } from "./duty";
 import type { Ledger } from "./ledger";
 import { todoLead, writtenLater, leadText } from "./measures";
 import { entryKind, KINDS, ROLES, ROLE_NAME, TRIGGERS, TRIGGER_NAME, WORK_KIND_NAME, type Entry, type Worklog } from "./model";
@@ -95,7 +95,7 @@ export function weekHtml(c: RowCtx, start: string, asks: AskRow[]): string {
     .filter((x) => x.i < 5 || x.es.length || x.ask);
   const col = (x: (typeof days)[number]) => `<div class="wl-day${x.day === today ? " is-today" : ""}"><h3><button type="button" class="link-btn" data-goday="${x.day}">${x.w} ${md(x.day)}</button><span class="count">${x.es.length ? `${cnt(x.es.length)}건` : ""}</span></h3>
 ${x.ask ? `<p class="wl-dask">확인할 줄 ${cnt(x.ask)}</p>` : ""}${x.es.length ? `<ul>${x.es.slice(0, DAY_MAX).map((e) => `<li><button type="button" data-goday="${x.day}" data-to="${esc(e.id)}" title="${esc(e.text)}"><span class="meta">${seoulHm(e.createdAt)}</span> ${esc(e.text)}</button></li>`).join("")}</ul>${x.es.length > DAY_MAX ? `<button type="button" class="link-btn" data-goday="${x.day}">외 ${cnt(x.es.length - DAY_MAX)}건</button>` : ""}` : x.ask ? "" : `<p class="meta">${x.day > today ? "" : "기록 없음"}</p>`}</div>`;
-  const sum = new Map(dutySummary(wl, start, end).map((r) => [r.duty, r.count]));
+  const sum = dutyCounts(wl, start, end);
   return `<p class="wl-dsum">${DUTIES.map((d) => `<span>${d} <b>${cnt(sum.get(d) ?? 0)}건</b></span>`).join("")}</p>
 <div class="wl-week">${days.map(col).join("")}</div>`;
 }

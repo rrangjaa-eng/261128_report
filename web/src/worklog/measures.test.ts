@@ -48,15 +48,15 @@ describe("계기·결정·지표(가-4·5·7)", () => {
 });
 
 describe("보고서(가-1·2·3)", () => {
-  it("요약에 지급 전에 바로잡은 금액, 업무 줄에 예정돼 있던 사실", () => {
+  it("지급 전에 바로잡은 금액, 업무 줄에 예정돼 있던 사실", () => {
     setFacts((k, id) => (k === "지급요청" && id === "R-9" ? "지급요청 R-9: 1. 15. 지급 예정 1,000원" : null));
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", kind: "이슈", text: "중복 요청", date: "2099-01-12", detail: { result: "취소", resultDate: "2099-01-12", impact: { type: "돈을 지킴", amount: 1000, basis: "R-9" }, evidence: [{ label: "요청", url: "", key: { kind: "지급요청", id: "R-9" } }] } })] };
     const items = draftItems(wl, "week", "2099-01-12", "2099-01-18");
     expect(items.find((x) => x.key === "w:e:a")!.text).toContain("예정돼 있던 사실: 지급요청 R-9: 1. 15. 지급 예정 1,000원");
     const h = buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true);
-    expect(h).toMatch(/오지급 방지<\/td><td class="a" data-l="내용">지급 전에 바로잡은 금액<\/td><td class="n[^"]*" data-l="건수·금액">1,000/);
+    expect(h).toContain("오지급 방지: 지급 전에 바로잡은 금액 1,000원");
     expect(h).toContain("오지급 방지 1,000원(R-9)");
-    expect(h).toContain("대표님이 정하실 것");
+    expect(h).not.toContain("대표님이 정하실 것");
     setFacts(null);
   });
   it("결과를 안 적은 일도 그대로 실리고 「없음」이라 쓰지 않는다", () => {

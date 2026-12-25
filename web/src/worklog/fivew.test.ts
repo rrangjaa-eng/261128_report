@@ -67,8 +67,8 @@ describe("업무 보고: 한 업무를 육하원칙으로", () => {
     expect(draftItems(wl, "year", "2099-01-01", "2099-12-31").filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:b"]);
     expect(draftItems(wl, "year", "2099-01-01", "2099-12-31", ["e:c", "e:a"]).filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:c", "s:e:a"]);
   });
-  it("보고 요약 첫 줄은 처리한 업무 건수(일지 수)", () => {
-    expect(html("week")).toMatch(/처리한 업무<\/td>[\s\S]*?3건/);
+  it("첫 장 계의 처리 건수는 일지 수", () => {
+    expect(html("week")).toMatch(/>계<\/td>[\s\S]*?3건/);
   });
 });
 

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Case, type Entry, type Worklog } from "./model";
 import { aggregate, periodOf } from "./aggregate";
+import { ongoingAt } from "./matter";
 import { confirm, copyReport, draftItems, editLine, lines, lint, newReport, orphanEdits, priorityCheck, regenerate } from "./draft";
 
 const T = "2026-11-30T00:00:00Z";
@@ -75,7 +76,7 @@ describe("4. 기간에 걸친 사안", () => {
     const dec = agg(w(), "month", "2026-12-15"), jan = agg(w(), "month", "2027-01-15");
     expect(dec.achievements.length).toBe(0);
     expect(dec.progressed.map((u) => u.key)).toEqual(["c:c2"]);
-    expect(dec.open.length).toBe(1);
+    expect(ongoingAt(w(), dec.end).map((c) => c.key)).toEqual(["c:c2"]);
     expect(jan.achievements.map((u) => u.key)).toEqual(["c:c2"]);
     expect(agg(w(), "year", "2026-06-01").achievements.length).toBe(0);
     expect(agg(w(), "year", "2027-06-01").achievements.length).toBe(1);
@@ -118,8 +119,8 @@ describe("6. 수치 없는 의사결정 지원", () => {
     const wk = agg(w, "week", "2026-11-30");
     expect(wk.achievements.length).toBe(1);
     const before = aggregate(w, "week", "2026-12-01", "2026-12-02");
-    expect(before.open.map((u) => u.key)).toEqual(["c:c3"]);
-    expect(draftItems(w, "week", "2026-12-01", "2026-12-02").some((x) => x.key === "q:c:c3" && x.text.includes("결재 요청: 변경안 승인 여부"))).toBe(true);
+    expect(ongoingAt(w, before.end).map((c) => c.key)).toEqual(["c:c3"]);
+    expect(draftItems(w, "week", "2026-12-01", "2026-12-02").some((x) => /결재 요청/.test(x.text))).toBe(false);
   });
 });
 
@@ -160,7 +161,7 @@ describe("제안 5·6", () => {
     const w = dupCase();
     const p = aggregate(w, "week", "2026-12-07", "2026-12-13");
     const prev = aggregate(w, "week", "2026-11-30", "2026-12-06");
-    expect(prev.open.length).toBe(0);
+    expect(ongoingAt(w, prev.end)).toHaveLength(0);
     const w2 = wl([entry({ date: "2026-11-24", text: "예산 초과 프로젝트 확인", caseId: "c9" })], [kase("c9", "예산 초과")]);
     expect(priorityCheck(w2, aggregate(w2, "week", "2026-11-30", "2026-12-06"))).toEqual([{ key: "c:c9", title: "예산 초과", result: "기록 없음" }]);
     expect(p.kind).toBe("week");
@@ -207,7 +208,7 @@ describe("처음 구분: 정기 / 개선·이슈", () => {
       entry({ date: "2026-12-02", kind: "개선", text: "증빙 누락 점검표", detail: { result: "누락 0건", resultDate: "2026-12-02" } })]);
     const p = agg(w, "month", "2026-12-01");
     expect(p.achievements.map((u) => u.title)).toEqual(["증빙 누락 점검표"]);
-    expect(p.open.map((u) => u.title)).toEqual(["마감 체크리스트 도입"]);   // 결과 미확인으로 남음
+    expect(ongoingAt(w, p.end)).toEqual([]);   // 이어지는 것이 없는 일지는 결과를 비워도 처리한 일(사용자 2026-12-25)
     expect(draftItems(w, "month", "2026-12-01", "2026-12-31").find((x) => x.text.includes("] 월 마감"))!.text).toContain("결과: 3영업일에 마감");
   });
 });
