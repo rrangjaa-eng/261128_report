@@ -14,7 +14,7 @@ function withOutlook(m: ReportModel): ReportModel {
   m.outlook = {
     year, basis: m.asOf.replace(/-/g, ""), method: "예상", target: 76 * E,
     ytd: { revenue: 65 * E, operating: 6.4 * E }, end: { revenue: 71.2 * E, operating: 6.9 * E },
-    toTarget: 4.8 * E, projects: [], prev: { month: `${year}10`, revenue: 70 * E },
+    toTarget: 4.8 * E, projects: [], prev: { month: `${year}10`, revenue: 70 * E, payable: null },
     teams: [{ id: team.id, revenue: 11 * E, gp: 3.1 * E, rate: 28.2 }],
   };
   m.breakeven = { amount: 5.3 * E, reason: null, used: [], sgaAvg: 1.6 * E, grossMargin: 0.3, rateYear: "2026", ytd: { revenue: 65 * E, cost: 45 * E, months: 11 }, avgRevenue: 5.9 * E, gap: 0.6 * E, how: "", brief: "한 달 고정비 = 9~11월 판관비 평균. 손익분기 매출 = 매출총이익(매출 − 원가)으로 한 달 고정비를 메우는 데 필요한 매출(고정비 ÷ 올해 매출총이익률 30.0%).", plain: "" };

@@ -34,19 +34,8 @@ export function payoutsOf(m: ReportModel, st: ViewState): Payout[] {
   return [...m.payouts, ...extra];
 }
 export const projection = (m: ReportModel, st: ViewState): Projection => projectFourWeeks(m.fourWeeks, payoutsOf(m, st));
-/** 첫 화면 「이번 주 자금」: 자금 현황과 같은 전망(체크해 넣은 계획 없는 지급 요청까지)의 첫 주, 아직 금요일 출금에 넣지 않은 지급 요청(사용자 카드 2026-12-16). */
 /** 금액을 못 읽은 지급 요청은 출금 합계에 넣지 않고 합계 옆에 건수만(사용자 카드 Q3 2026-12-23). 자금 현황·대표 주간 보고가 함께 씀. */
 export const unreadNote = (m: ReportModel): string => (m.unreadRequests.length ? ` · 금액 모름 ${cnt(m.unreadRequests.length)}건` : "");
-export function summaryWeek(m: ReportModel, st: ViewState) {
-  const ps = payoutsOf(m, st), w = projectFourWeeks(m.fourWeeks, ps).weeks[0];
-  const taken = takenReqIds(ps);
-  const reqs = (m.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && isReqExp(e) && !taken.has(e.id));
-  return {
-    week: w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening, expIn: w.expIn, expOut: w.expOut } : null,
-    req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) },
-  };
-}
-
 /** 이번 금요일 예정 이체 중 장부에 아직 안 들어온 것. 금요일 출금 표(대표 주간·자금 현황)에 줄로만, 합계에는 안 넣는다. */
 export const fridayTransfers = (m: ReportModel) => m.plannedTransfers.filter((t) => t.state === "todo" && t.date === m.fourWeeks.payDate);
 const payRef = (m: ReportModel, id: string) => (m.unplannedRequests.some((q) => q.id === id) ? `req-${id}` : `pay-${id}`);

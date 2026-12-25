@@ -1,8 +1,14 @@
 :root { --font: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --bg: #fafafa; --paper: #fff; --ink: #1b1d21; --muted: #555a62; --line: #e2e2e2; --head: #f1f1f1; --rule: #c8c8c8; --tray: #efefef;
-  --bad: #a3161a; --warn: #7a4a00; --rail: #272b31; --rail-ink: #dfe2e6; --rail-sub: #9aa1ab; --rail-on: #3a4048; --rail-hover: #33383f; }
+  --bad: #a3161a; --warn: #7a4a00; }
 /* 색 변수는 여기 한 곳에만 둔다(STANDARD 1절). 아래 넷은 화면에만 있고, 왼쪽 메뉴는 화면에서 더 짙다. 인쇄는 바탕만 흰색. */
-@media screen { :root { --faint: #6f747c; --hover: #f3f3f3; --btn-line: #cfd2d6; --hair: #ececec; --rail: #1e2125; --rail-on: #2d3137; --rail-hover: #272b30; } }
+@media screen {
+  /* 화면 색(사용자 승인 목업 2026-12-25): 짙은 갈색 글자·살구빛 선·노랑 하나(--accent 으뜸 단추·고른 것, --mark 확인할 행). */
+  :root { --bg: #fffefd; --ink: #3a2918; --muted: #4e4032; --faint: #6a5847; --hover: #fff9f4; --line: #f1e4d6; --hair: #f1e4d6; --rule: #e2cdb6; --btn-line: #e2cdb6; --head: #fff5ea; --tray: #fff5ea;
+    --accent: #ffed5c; --mark: #fff9cc; --rail: #3a2918; --rail-ink: #f1e4d6; --rail-sub: #e2cdb6; --rail-on: #4e4032; --rail-hover: #4e4032; }
+  /* 보고서 종이는 화면에서도 인쇄와 같은 흑백 */
+  .kdoc { --ink: #1b1d21; --muted: #555a62; --faint: #6f747c; --line: #e2e2e2; --hair: #ececec; --head: #f1f1f1; --rule: #c8c8c8; }
+}
 @media print { :root { --bg: #fff; } }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink);

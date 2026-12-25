@@ -543,7 +543,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ? { month: isoM(prevM), in: pmv.in, out: pmv.out, sales: salesTotal(span, `${prevM}01`, endOfMonth(prevM)).amount,
         profit: opProfit(prevPl),
         end: cashEndOf(prevM),
-        overdue: null, provisional: provisional(prevM) }
+        overdue: null, provisional: provisional(prevM), sga: prevPl.sga }
     : null;
 
   // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00): 비용표 한 곳(costs/table.ts)에서 이익 표 비용(원가·판관비)만.
@@ -1129,7 +1129,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }).filter((x): x is RequestRow => !!x).sort(requestOrder);
 
   // ── 조언 ──
-  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) };
+  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) };
   // 잔액 조언은 대표 보고 「4주 중 가장 적은 잔액」과 같은 한 벌(projectFourWeeks: 자금계획 + 확실한 예상 + 금요일 출금)에서. 통장 잔액을 모르면 하지 않음.
   const fwLow = start.balance === null ? null : projectFourWeeks(fourWeeks, payouts).low;
   // 오래됐거나 일부만 받은 자료(calc/freshness.ts): 그 자료에 기대는 판단은 보류한다. 지난 보고는 그때 자료로 센 것이라 보지 않는다.
@@ -1173,7 +1173,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     lastMonth: lastMonthOut,
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
-      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
+      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: costAll(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense, sga: cur.sga },
       ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },

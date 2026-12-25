@@ -141,7 +141,11 @@ function cashTable(sp: CashSpan, head: string, endRef: string | null, open = fal
 // 목차·고른 것만 인쇄(mgmtPick·reportPage)는 이 목록만 쓴다. 근거 숫자는 아래 표를 그리며 낸 그 값이라 다시 계산하지 않는다.
 
 export interface BasisRow { key: string; label: string; amount: Won }
-export interface Basis { id: string; no: string; item: string; title: string; refs: string[]; sum: string; say: string; asks: [string, string][]; rows: BasisRow[] }
+export interface Basis {
+  /** 이 묶음의 본문(현황 확인표에서 서랍에 보일 때). */
+  html: string;
+  id: string; no: string; item: string; title: string; refs: string[]; sum: string; say: string; asks: [string, string][]; rows: BasisRow[];
+}
 interface BasisText { sum: string; say: string; asks?: [string, string][] }
 
 let built: Basis[] | null = null;   // finish() 안에서만 모은다
@@ -160,7 +164,7 @@ function itm(no: number, title: string, body: () => string): string {
 
 /** 근거 묶음 하나. body 안의 대조 숫자(fig)가 refs, pick() 줄이 rows. 설명(text)은 body 를 그린 뒤 그 합계·건수로 만든다. */
 function basis(idx: number, id: string, title: string, body: () => string, text: (b: Basis) => BasisText): string {
-  const b: Basis = { id, no: `${curItem.no}-${KO[idx]}`, item: `${curItem.no}. ${plain(curItem.title)}`, title: plain(title), refs: [], sum: "", say: "", asks: [], rows: [] };
+  const b: Basis = { id, no: `${curItem.no}-${KO[idx]}`, item: `${curItem.no}. ${plain(curItem.title)}`, title: plain(title), refs: [], html: "", sum: "", say: "", asks: [], rows: [] };
   const up = cur;
   cur = b;
   let out: string;
@@ -173,7 +177,13 @@ function basis(idx: number, id: string, title: string, body: () => string, text:
   Object.assign(b, { asks: [], ...text(b) });
   built?.push(b);
   const asks = b.asks.length ? `<dl class="mg-asks">${b.asks.map(([q, a]) => `<dt>물으시면 「${q}」</dt><dd>${a}</dd>`).join("")}</dl>` : "";
-  return `<section class="mg-basis" id="mgb-${id}" data-basis="${id}">${sub(idx, title, `<aside class="mg-say no-print"><p class="mg-say-h">대표님께 이렇게 설명</p><p>${b.say}</p>${asks}</aside>${out}`)}</section>`;
+  b.html = `<aside class="mg-say no-print"><p class="mg-say-h">대표님께 이렇게 설명</p><p>${b.say}</p>${asks}</aside>${out}`;
+  return `<section class="mg-basis" id="mgb-${id}" data-basis="${id}">${sub(idx, title, b.html)}</section>`;
+}
+/** 근거 묶음 하나만(현황 확인표 행 → 오른쪽 서랍). 문서에 그린 그대로. */
+export function basisHtml(doc: MgmtDoc, id: string): { title: string; html: string } | null {
+  const b = doc.bases.find((x) => x.id === id);
+  return b ? { title: b.title, html: b.html } : null;
 }
 
 /** 건별 줄 하나를 골라 인쇄할 수 있게(<tr 뒤에 붙인다). 열쇠 = 묶음 id + 줄 열쇠(코드). */
