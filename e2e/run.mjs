@@ -155,10 +155,15 @@ async function withExtension(vp) {
     if (b.sel.join() !== "pretax" || b.shown.join() !== "pretax") problems.push(`세전이익 고른 뒤 ${JSON.stringify(b)}`);
   });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
-    await page.fill("#find", "프로"); await page.waitForTimeout(400);
-    const r = await page.evaluate(() => { const b = document.getElementById("find-list").getBoundingClientRect(); return { l: b.left, r: b.right, w: document.documentElement.clientWidth, h: b.height }; });
-    if (!r.h || r.l < 0 || r.r > r.w) problems.push(`찾기 목록이 화면 밖으로 나감 ${JSON.stringify(r)}`);
-    await page.fill("#find", ""); await page.keyboard.press("Escape");
+    // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)
+    for (const alarm of [false, true]) {
+      const was = await page.evaluate((on) => [...document.querySelectorAll(".topbar .newprob")].map((a) => { const h = a.hidden; if (on) { a.hidden = false; if (a.id === "newprob") a.textContent ||= "새로 어긋난 점검 1개"; } return h; }), alarm);
+      await page.fill("#find", "프로"); await page.waitForTimeout(400);
+      const r = await page.evaluate(() => { const b = document.getElementById("find-list").getBoundingClientRect(); return { l: b.left, r: b.right, w: document.documentElement.clientWidth, h: b.height }; });
+      if (!r.h || r.l < 0 || r.r > r.w) problems.push(`찾기 목록이 화면 밖으로 나감(알림 ${alarm ? "있음" : "없음"}) ${JSON.stringify(r)}`);
+      await page.fill("#find", ""); await page.keyboard.press("Escape"); await page.waitForTimeout(200);   // 닫힘은 100ms 뒤(shell.ts blur)
+      await page.evaluate((h) => document.querySelectorAll(".topbar .newprob").forEach((a, i) => { a.hidden = h[i]; }), was);
+    }
   });
   if (vp.name === "phone") await step(`휴대폰 · 작은 탭을 바꾸면 쪽 맨 위로`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(400);
