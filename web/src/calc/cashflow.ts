@@ -291,7 +291,7 @@ export const hasCashCredit = (lines: readonly JournalLine[]) => lines.some((x) =
  */
 export function vatSettled(lines: readonly JournalLine[], byVoucher: ReadonlyMap<string, JournalLine[]>, qEnd: string, asOf: string): { paid: number; waiting: number; paidDate: string | null } {
   const until = endOfMonth(addMonths(monthOf(qEnd), 2));
-  const moves = new Map<string, { debit: number; trade: string }>();
+  const moves = new Map<string, { debit: number; trades: Set<string> }>();   // 전표마다 옮긴 납부처 모두
   let paid = 0, waiting = 0, paidDate: string | null = null;
   const payOn = (amount: number, date: string) => { paid += amount; if (!paidDate || date > paidDate) paidDate = date; };
   for (const l of lines) {
@@ -299,18 +299,17 @@ export function vatSettled(lines: readonly JournalLine[], byVoucher: ReadonlyMap
     const key = voucherKey(l), v = byVoucher.get(key) ?? [];
     if (isVatClosingVoucher(v)) continue;
     if (hasCashCredit(v)) { payOn(l.debit, l.date); continue; }
-    const acc = v.find((x) => isCode(x.account, "accruedExpense") && x.credit > 0);
-    if (!acc) continue;
+    const acc = v.filter((x) => isCode(x.account, "accruedExpense") && x.credit > 0);
+    if (!acc.length) continue;
     const m = moves.get(key);
-    if (m) m.debit += l.debit; else moves.set(key, { debit: l.debit, trade: tradeKey(acc.tradeCode) });
+    if (m) m.debit += l.debit; else moves.set(key, { debit: l.debit, trades: new Set(acc.map((x) => tradeKey(x.tradeCode))) });
   }
   if (!moves.size) return { paid, waiting, paidDate };
-  const accrued = accruedPaid(lines, byVoucher, new Set([...moves.values()].map((m) => m.trade)), asOf);
+  const accrued = accruedPaid(lines, byVoucher, new Set([...moves.values()].flatMap((m) => [...m.trades])), asOf);
   for (const [key, m] of moves) {
-    const a = accrued.get(`${key}|${m.trade}`);
-    if (!a) continue;
-    const part = Math.min(m.debit, a.amount), left = Math.max(0, part - a.cash);
-    if (a.cash > 0) payOn(m.debit - left, a.date!);
+    const parts = [...m.trades].flatMap((t) => accrued.get(`${key}|${t}`) ?? []);
+    const cash = parts.reduce((s, x) => s + x.cash, 0), left = Math.max(0, Math.min(m.debit, parts.reduce((s, x) => s + x.amount, 0)) - cash);
+    if (cash > 0) payOn(m.debit - left, parts.reduce((d, x) => (x.date && x.date > d ? x.date : d), ""));
     if (left > 10) waiting += left;   // 10원 아래는 끝수(세금 끝수 버림)
   }
   return { paid, waiting, paidDate };

@@ -151,6 +151,13 @@ describe("부가세를 냈나: 자금 전망과 같은 규칙(예금에서 나�
     expect(vat([...credit, ...less]).vat[0]).toMatchObject({ paid: 700_000, waiting: 0, state: "맞음" });
     expect(vat(credit).vat[0]).toMatchObject({ paid: null, waiting: 690_000, state: "납부 전표 없음" });
   });
+  it("한 전표에서 납부처 둘로 나눠 옮겼으면 둘 다 내야 다 낸 것이다", () => {
+    const split = [j("20261023", "3", "25500", 700_000, 0), j("20261023", "3", "26200", 0, 400_000, "TAX"), j("20261023", "3", "26200", 0, 300_000, "TAX2")];
+    const pay = (no: string, date: string, trade: string, v: number) => [j(date, no, "26200", v, 0, trade), j(date, no, "10300", 0, v)];
+    const a = pay("30", "20261028", "TAX", 400_000), b = pay("31", "20261029", "TAX2", 300_000);
+    expect(vat([...split, ...a]).vat[0]).toMatchObject({ paid: 400_000, waiting: 300_000, state: "납부 전표 없음" });
+    expect(vat([...split, ...a, ...b]).vat[0]).toMatchObject({ paid: 700_000, paidDate: "20261029", waiting: 0, state: "맞음" });
+  });
   it("같은 세무서에 미지급비용으로 낸 원천세는 부가세 납부가 아니다", () => {
     const wht = [j("20261031", "31", "25400", 50_000, 0, "TAX"), j("20261031", "31", "26200", 0, 50_000, "TAX"), j("20261110", "32", "26200", 50_000, 0, "TAX"), j("20261110", "32", "10300", 0, 50_000)];
     expect(vat([...moved, ...wht]).vat[0]).toMatchObject({ paid: null, waiting: 700_000 });
