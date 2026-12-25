@@ -21,7 +21,7 @@ describe("수정 종류 이름표 한 곳", () => {
   });
   it("fixes.ts 밖에서 종류 이름표를 다시 적지 않는다", () => {
     // 옛 사본의 이름(짧은 이름·고르기 창 이름)과 「종류: 이름」 꼴 표, 「종류: "이름"」 표 줄
-    const bad = /자금계획 짝|출금 전표 짝|확인 완료\(|금액 확인\(이 금액|중복 의심 전표 확인|(?:trades|planPairs|vouchers|payDates|amounts):\s*\[?"[^"]+"|종류: "/;
+    const bad = /자금계획 짝|출금 전표 짝|확인 완료\(|금액 확인\(이 금액|중복 의심 전표 확인|\b(?:trades|planPairs|vouchers|payDates|amounts):\s*\[?"[^"]+"|종류: "/;
     const hits = files.filter((p) => p !== "web/src/calc/fixes.ts" && bad.test(fs.readFileSync(path.join(ROOT, p), "utf8")));
     expect(hits).toEqual([]);
   });

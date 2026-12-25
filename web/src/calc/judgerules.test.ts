@@ -1,10 +1,10 @@
 // 주제마다 대상 하나의 판정(판단 구조 2단계): 규칙마다 맞는 경우와 경계. 대상은 어느 갈래로 가도 상태와 까닭을 얻는다.
 import { describe, expect, it } from "vitest";
-import { heldVerdict, JUDGE_STATES, judgeAll, seenDone, ask, watch } from "./judge";
-import { judgeInvoice, type InvoiceFacts } from "./unbilled";
+import { REOPENED, heldVerdict, JUDGE_STATES, judgeAll, seenDone, ask, watch } from "./judge";
+import { INVOICE_DUE, invoiceSig, judgeInvoice, SHORT_RULES, type InvoiceFacts } from "./unbilled";
 import { judgeRequest, type RequestFacts } from "./requestjudge";
 import { payablesNotInPlan } from "./unplannedpay";
-import { gapSig, judgeGaps, REOPENED, type GapFacts, type ProfitGap } from "./profitgap";
+import { gapSig, invoiceOnly, judgeGaps, noVoucherKey, noVoucherSig, type GapFacts, type ProfitGap } from "./profitgap";
 import type { PlanItem } from "./cashflow";
 
 describe("공통", () => {
@@ -22,7 +22,7 @@ describe("공통", () => {
 });
 
 describe("계산서 미발행", () => {
-  const f = (o: Partial<InvoiceFacts> = {}): InvoiceFacts => ({ known: true, closed: false, eventDate: "20261101", asOf: "20261201", quote: 1_000_000, revenue: 0, rest: 1_000_000, ...o });
+  const f = (o: Partial<InvoiceFacts> = {}): InvoiceFacts => ({ known: true, closed: false, eventDate: "20261001", asOf: "20261201", quote: 1_000_000, revenue: 0, rest: 1_000_000, ...o });
   const st = (o: Partial<InvoiceFacts>) => { const v = judgeInvoice(f(o)); return [v.rule, v.state]; };
   it("규칙마다", () => {
     expect(st({})).toEqual(["unbilled", "물어볼 것"]);
@@ -33,11 +33,39 @@ describe("계산서 미발행", () => {
     expect(st({ quote: null, rest: null })).toEqual(["unbilled", "물어볼 것"]);
     expect(st({ quote: null, revenue: 5, rest: 0 })).toEqual(["no-quote", "판단 못 함"]);
   });
-  it("경계: 10만 원까지는 끝남, 7일까지는 지켜봄, 모두 다른 곳에 있으면 견적 확인", () => {
+  it("경계: 10만 원까지는 끝남, 30일까지는 지켜봄(사용자 2026-12-25 「기준을 한달로 바꿔」), 모두 다른 곳에 있으면 견적 확인", () => {
     expect(st({ rest: 100_000 })).toEqual(["enough", "끝남"]); expect(st({ rest: 100_001 })[0]).toBe("unbilled");
-    expect(st({ eventDate: "20261124" })).toEqual(["wait", "지켜보는 중"]); expect(st({ eventDate: "20261123" })[0]).toBe("unbilled");
+    expect(st({ eventDate: "20261101" })).toEqual(["wait", "지켜보는 중"]); expect(st({ eventDate: "20261031" })[0]).toBe("unbilled");
     expect(st({ billed: { all: true, text: "x" } as never })).toEqual(["billed", "물어볼 것"]);
     expect(st({ billed: { all: false, text: "x" } as never })[0]).toBe("unbilled");
+  });
+  // 「더 끊을 것 / 이 금액으로 끝났음」(사용자 2026-12-25): 답은 그때의 견적·장부 매출에만 맞고, 「더 끊을 것」은 30일 뒤 다시 묻는다.
+  const ans = (answer: "more" | "done", at: string, o: Partial<InvoiceFacts> = {}) => ({ answer: { answer, at, sig: invoiceSig(f(o)) } });
+  it("더 끊을 것: 30일 동안 지켜보고, 넘으면 까닭과 함께 다시 묻는다(답한 날은 한국 날짜)", () => {
+    expect(st(ans("more", "2026-11-20T03:00:00.000Z"))).toEqual(["more", "지켜보는 중"]);
+    expect(st(ans("more", "2026-10-31T15:00:00.000Z"))).toEqual(["more", "지켜보는 중"]);   // 한국 11/1 = 30일
+    expect(st(ans("more", "2026-10-31T14:59:00.000Z"))).toEqual(["again", "물어볼 것"]);    // 한국 10/31 = 31일
+    expect(judgeInvoice(f(ans("more", "2026-10-31T14:59:00.000Z"))).why).toContain("31일");
+    expect(st(ans("more", "2026-12-05T00:00:00.000Z"))[0]).toBe("more");
+  });
+  it("이 금액으로 끝났음: 끝남. 행사일을 몰라도 답은 듣는다", () => {
+    expect(st(ans("done", "2026-01-01T00:00:00.000Z"))).toEqual(["inv-done", "끝남"]);
+    expect(st({ ...ans("done", "2026-01-01T00:00:00.000Z"), eventDate: null })).toEqual(["inv-done", "끝남"]);
+  });
+  it("답한 뒤 견적이나 장부 매출이 바뀌면 답을 쓰지 않고 다시 묻는다", () => {
+    for (const a of ["more", "done"] as const) {
+      expect(st({ ...ans(a, "2026-11-20T03:00:00.000Z"), revenue: 300_000, rest: 700_000 })).toEqual(["unbilled", "물어볼 것"]);
+      expect(st({ ...ans(a, "2026-11-20T03:00:00.000Z"), quote: 2_000_000, rest: 2_000_000 })).toEqual(["unbilled", "물어볼 것"]);
+    }
+  });
+  it("「더 끊을 것」이어도 모자란 금액이 모두 다른 곳에서 나오면 견적을 묻고, 다 끊기면 끝남", () => {
+    expect(st({ ...ans("more", "2026-11-20T03:00:00.000Z"), billed: { all: true, text: "x" } as never })).toEqual(["billed", "물어볼 것"]);
+    expect(st({ ...ans("more", "2026-11-20T03:00:00.000Z"), revenue: 1_000_000, rest: 0 })).toEqual(["enough", "끝남"]);
+  });
+  it("보고서 미발행으로 세는 규칙: 물은 것과 「더 끊을 것」, 끝났다고 답한 것은 뺀다", () => {
+    expect([...INVOICE_DUE].sort()).toEqual(["again", "more", "unbilled"]);
+    for (const r of INVOICE_DUE) expect(SHORT_RULES.has(r)).toBe(true);
+    expect(SHORT_RULES.has("inv-done")).toBe(false);
   });
 });
 
@@ -59,10 +87,11 @@ describe("지급 요청", () => {
     expect(st({ due: "20261205" })).toEqual(["later", "지켜보는 중"]);
     expect(st({ due: "20261130" })).toEqual(["past", "물어볼 것"]);
   });
-  it("지급요청일이 없으면 등록일로: 2주 안이면 이번 금요일 후보, 더 오래되면 판단 못 함(예전엔 말없이 빠짐)", () => {
+  it("지급요청일이 없으면 등록일로: 2주 안이면 이번 금요일 후보, 더 오래되면 날짜를 묻는다(예전엔 말없이 빠짐)", () => {
     expect(st({ due: null, reg: "20261117" })[0]).toBe("unplanned");
-    expect(st({ due: null, reg: "20261116" })).toEqual(["no-date-old", "판단 못 함"]);
-    expect(st({ due: null, reg: null })).toEqual(["no-date-old", "판단 못 함"]);
+    expect(st({ due: null, reg: "20261116" })).toEqual(["no-date-old", "물어볼 것"]);
+    expect(st({ due: null, reg: null })).toEqual(["no-date-old", "물어볼 것"]);
+    expect(st({ due: null, reg: "20261116", amount: null })).toEqual(["no-date-old", "물어볼 것"]);   // 금액을 못 읽어도 날짜는 물을 수 있다
     expect(st({ due: null, reg: "20261205" })).toEqual(["later", "지켜보는 중"]);
   });
   it("금액을 못 읽으면 견줄 수 없다: 이번 금요일 후보와 나머지를 가른다", () => {
@@ -122,5 +151,44 @@ describe("프로젝트 차이", () => {
     expect(one({}, { "gap:a": { at: "y", sig: gapSig(now) } }, now, auto)).toEqual(["gap-seen", "끝남"]);
     expect(one({}, {}, now, auto)).toEqual(["changed", "물어볼 것"]);
     expect(one({}, { "gap:a": { at: "x", sig: REOPENED } }, r, auto)).toEqual(["reopened", "물어볼 것"]);
+  });
+  // 계산서 때문에 난 차이는 계산서 판정을 따른다: 같은 프로젝트를 한쪽은 기다리고 한쪽은 묻지 않게(2026-12-25).
+  it("원인이 계산서뿐이면 계산서가 기다리는 동안 함께 기다리고, 끝났다고 답하면 함께 끝남", () => {
+    const inv = { ...r, parts: [{ key: "revenue_not_yet", amount: -5 }] }, mixed = { ...r, parts: [...inv.parts, { key: "cost_less", amount: 10 }] };
+    const by = (row: object, rule: string, seen: Record<string, { sig?: string }> = {}) => { const v = judgeGaps([{ code: "a", name: "a" }], { uncompared: [] }, { kept: [row], excluded: [] } as never,
+      { facts: new Map(), seen, closed: {} }, { asOf: "20261201", of: new Map([["a", { rule, state: "물어볼 것", why: "까닭" }]]) })[0]!.v; return [v.rule, v.state]; };
+    for (const w of ["wait", "more", "before"]) expect(by(inv, w)).toEqual(["invoice-wait", "지켜보는 중"]);
+    expect(by(inv, "inv-done")).toEqual(["invoice-done", "끝남"]);
+    for (const w of ["unbilled", "again", "billed", "closed"]) expect(by(inv, w)).toEqual(["differs", "물어볼 것"]);
+    for (const w of ["wait", "more", "inv-done"]) expect(by(mixed, w)).toEqual(["differs", "물어볼 것"]);
+    expect(by(inv, "wait", { "gap:a": { sig: REOPENED } })).toEqual(["reopened", "물어볼 것"]);
+    // 승인 단계 때문에 지금 안 보는 금액(팀장 승인 전 원가 등)은 원인으로 세지 않는다.
+    const early = { ...r, parts: [...inv.parts, { key: "out_lead", amount: -3 }] }, onlyLead = { ...r, parts: [{ key: "out_lead", amount: -3 }] };
+    expect(by(early, "wait")).toEqual(["invoice-wait", "지켜보는 중"]); expect(by(early, "unbilled")).toEqual(["differs", "물어볼 것"]);
+    expect(invoiceOnly(early)).toBe(true); expect(invoiceOnly(onlyLead)).toBe(false);
+    expect(by(onlyLead, "enough")).toEqual(["lead-wait", "지켜보는 중"]);
+    expect(invoiceOnly({ parts: [] })).toBe(false);
+    expect(invoiceOnly({ parts: [{ key: "revenue_diff", amount: 5 }] })).toBe(false);   // 매출이 견적보다 많은 것은 계산서를 기다릴 일이 아니다
+  });
+  // 사용자 카드 2026-12-25 「30일 지나면 물어봄」: 행사 뒤 30일이 지나도록 장부에 전표가 하나도 없는 프로젝트.
+  const nov = (end: string | null, rule: string | null, seen: Record<string, { at: string; sig?: string }> = {}) => {
+    const u = { code: "a", name: "a", reason: "장부에 전표 없음", end, quote: 100 };
+    const v = judgeGaps([{ code: "a", name: "a" }], { uncompared: [u] }, { kept: [], excluded: [] }, { facts: new Map(), seen, closed: {} },
+      rule === null ? undefined : { asOf: "20261201", of: new Map([["a", { rule, state: "끝남", why: "까닭" }]]) })[0]!.v;
+    return [v.rule, v.state];
+  };
+  it("전표 없음: 30일까지 지켜보고, 넘으면 묻는다. 계산서에서 이미 묻는 것은 두 번 묻지 않는다", () => {
+    expect(nov("20261101", "closed")).toEqual(["no-vouchers-wait", "지켜보는 중"]);
+    expect(nov("20261031", "closed")).toEqual(["no-vouchers", "물어볼 것"]);
+    expect(nov("20261031", "enough")).toEqual(["no-vouchers", "물어볼 것"]);
+    for (const w of ["unbilled", "again", "more", "wait", "billed", "before"]) expect(nov("20261031", w)).toEqual(["no-vouchers-invoice", "지켜보는 중"]);
+    expect(nov("20261031", "inv-done")).toEqual(["invoice-done", "끝남"]);
+    expect(nov(null, "no-event")).toEqual(["no-event", "판단 못 함"]);
+    expect(nov("20261031", null)).toEqual(["not-started", "지켜보는 중"]);   // 지난 보고
+  });
+  it("전표 없음을 확인함으로 내리면 견적·행사일이 그대로인 동안만 끝남", () => {
+    const sig = noVoucherSig({ quote: 100, end: "20261031" });
+    expect(nov("20261031", "closed", { [noVoucherKey("a")]: { at: "x", sig } })).toEqual(["no-vouchers", "끝남"]);
+    expect(nov("20261030", "closed", { [noVoucherKey("a")]: { at: "x", sig } })).toEqual(["no-vouchers", "물어볼 것"]);
   });
 });

@@ -18,7 +18,7 @@ const make = (nocode: number, rev = 4 * M, stale = false, more: [string, number]
   if (rev) rows.unshift(j("20261110", "1", "1", "10800", "외상매출금", rev, 0, "1", "A", "[W1][P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, rev, "1", "A", "[W1][P1] 행사"));
   if (nocode) rows.push(j("20261112", "8", "1", "10800", "외상매출금", nocode, 0, "0001", "A"), j("20261112", "8", "2", "40100", "용역매출", 0, nocode, "0001", "A"));
   more.forEach(([d, x], i) => rows.push(j(d, `9${i}`, "1", "10800", "외상매출금", x, 0, "1", "A"), j(d, `9${i}`, "2", "40100", "용역매출", 0, x, "1", "A")));
-  Object.assign(c.intranet_projects!.parts.p!.rows[0] as Record<string, unknown>, { 견적금액: String(10 * M) }, proj);
+  Object.assign(c.intranet_projects!.parts.p!.rows[0] as Record<string, unknown>, { 견적금액: String(10 * M), 행사일: "2026-10-20" }, proj);
   if (projAt) c.intranet_projects!.parts.p!.at = projAt;
   if (stale) c.intranet_payments!.parts.p!.at = "2026-11-20T00:00:00Z";
   return buildOwn(c, "20261201", { minCash: null })!.model;
@@ -82,13 +82,13 @@ describe("계산서 미발행의 반대 근거", () => {
     expect(m.profitGap!.rows[0]!.billed!.all).toBe(true);
   });
   // 대표·경영관리 보고 건수도 첫 화면과 같게(사용자 카드 2026-12-25 「첫 화면과 맞추기」): 같은 판정 한 번(calc/unbilled.ts).
-  it("모두 설명된 것·행사 뒤 7일 안·끝난 프로젝트는 보고서에서도 미발행으로 세지 않고, 뺀 까닭을 남긴다(기준일 11/30)", () => {
+  it("모두 설명된 것·행사 뒤 30일 안·끝난 프로젝트는 보고서에서도 미발행으로 세지 않고, 뺀 까닭을 남긴다(기준일 11/30)", () => {
     const due = (m: ReturnType<typeof make>) => [m.monthSales.invoicesDue.length, (m.monthSales.invoicesOther ?? []).map((x) => x.why)];
     expect(due(make(0))).toEqual([1, []]);
     expect(due(make(2 * M))).toEqual([1, []]);
     expect(due(make(6 * M))).toEqual([0, ["billed"]]);
-    expect(due(make(0, 4 * M, false, [], { 행사일: "2026-11-23" }))).toEqual([0, ["wait"]]);
-    expect(due(make(0, 4 * M, false, [], { 행사일: "2026-11-22" }))).toEqual([1, []]);
+    expect(due(make(0, 4 * M, false, [], { 행사일: "2026-10-31" }))).toEqual([0, ["wait"]]);
+    expect(due(make(0, 4 * M, false, [], { 행사일: "2026-10-30" }))).toEqual([1, []]);
     expect(due(make(0, 4 * M, false, [], { 관리팀: "승인완료" }))).toEqual([0, []]);
     for (const m of [make(0), make(2 * M), make(6 * M), make(0, 4 * M, false, [], { 행사일: "2026-11-24" })])
       expect(screen(m).filter((x) => x.grp === "계산서 미발행")).toHaveLength(m.monthSales.invoicesDue.length);
@@ -109,7 +109,7 @@ describe("계산서 미발행의 반대 근거", () => {
   });
   it("본인 확인표에 뺀 프로젝트와 까닭이 남는다", () => {
     const h = renderOwn(make(0, 4 * M, false, [], { 행사일: "2026-11-24" }), { added: new Set() }, "pl");
-    expect(h).toContain("미발행으로 세지 않은 것 1건"); expect(h).toContain("행사 뒤 7일 안");
+    expect(h).toContain("미발행으로 세지 않은 것 1건"); expect(h).toContain("행사 뒤 30일 안");
   });
   it("다른 프로젝트 쪽에서 찾은 근거도 받는 프로젝트에 붙이고, 같은 계산서를 두 번 세지 않는다. 다 맞는 근거가 먼저다", () => {
     const c = (code: string, amount: number, all: boolean): Clue => ({ rule: "rev_nocode", amount, text: "", lines: [], reqs: [], billed: { code, amount, all, text: `${amount}` } });
