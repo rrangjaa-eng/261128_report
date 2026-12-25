@@ -1,6 +1,6 @@
 // 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
 // 결과 확인 건 = "업무 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
-import { dottedDate as dot, seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd } from "../calc/util";
+import { dottedDate as dot, seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd, mdDot } from "../calc/util";
 import type { Case, Detail, Entry, Item, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES, entryOrder } from "./model";
 import { AREAS, EVENT_AREA, KINDS, evDismissed, entryKind, forReport, nextsOf } from "./model";
@@ -21,7 +21,7 @@ export function periodOf(kind: ReportKind, date: string): { start: string; end: 
 /** 바로 앞 기간. */
 export const prevPeriod = (kind: ReportKind, start: string) => periodOf(kind, addDays(start, -1));
 export { dot };
-export const md = (d: string) => `${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+export const md = mdDot;
 /** 걸린 시간 글: 「1시간 17분」. */
 export function hoursText(min: number): string {
   const h = Math.floor(min / 60), m = min % 60;

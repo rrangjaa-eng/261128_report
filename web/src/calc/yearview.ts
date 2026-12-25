@@ -19,7 +19,7 @@ const RET = ACCOUNT_CODES.retained.prefixes[0];
 import { openingTradesOf, tradeStartOf } from "./openingtrade";
 import { parseAmount } from "./money";
 import { tradeKey } from "./keys";
-import { seoulYmd, toIso } from "./util";
+import { seoulYmd, toIso, mdKo } from "./util";
 
 export interface BookYear {
   /** 계산할 해(YYYY). */
@@ -194,7 +194,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   const ly = `${+todayYear - 1}`, lj = jByYear.get(ly);
   if (lj && seoulYmd(lj.part.at) < `${todayYear}0101` && yearEndMark(lj.part.info) !== `${ly}1231`) {
     const d = seoulYmd(lj.part.at);
-    notes.push(`${ly}년 분개장은 ${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일에 받은 것이라 그 뒤 전표가 빠져 있을 수 있습니다. 자료 수집에서 작년 분개장을 받으면 맞춰집니다.`);
+    notes.push(`${ly}년 분개장은 ${mdKo(d)}에 받은 것이라 그 뒤 전표가 빠져 있을 수 있습니다. 자료 수집에서 작년 분개장을 받으면 맞춰집니다.`);
   }
   return { captures: out, book: { year, todayYear, selfCarried, note: notes.join(" ") } };
 }

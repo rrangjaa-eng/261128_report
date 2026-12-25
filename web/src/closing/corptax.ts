@@ -1,5 +1,6 @@
 // 세무조정과 법인세 예상(어림). 장부로 셀 수 있는 것만 넣고, 사람이 판단할 것은 '확인 필요'로 보이기만 한다.
 // 모든 결과는 세무사 확인 전 어림값이다.
+import { toIso as iso } from "../calc/util";
 import type { JournalLine } from "../calc/journal";
 import { opProfitCogs, plValue } from "../calc/profit";
 import type { ArticleRef } from "./lawcheck";
@@ -76,7 +77,6 @@ export const taxLineRef = (l: JournalLine, amount: number): LineRef =>
   ({ date: l.date, voucher: l.voucher, account: l.account, accountName: l.accountName, remark: l.remark, amount });
 const yearLines = (st: Statements, lines: JournalLine[]) =>
   lines.filter((l) => l.date >= (st.from ?? `${st.year}0101`) && l.date <= (st.to ?? st.asOf));
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 /** 연말 어림의 기간 말: 최근 1년 장부(1월)면 그 기간, 아니면 지금 추세로 12개월. */
 const yearEndWhen = (st: Statements) => (st.from ? `연말 추정(최근 1년 장부 ${iso(st.from)} ~ ${iso(st.asOf)})` : "연말 추정(현재 추세로 12개월)");
 const isExpense = (l: JournalLine) => EXPENSE.has(groupOf(l.account, l.accountName) ?? "");

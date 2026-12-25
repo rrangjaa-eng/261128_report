@@ -1,7 +1,7 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import { failed } from "../failNote";
-import { seoulYmd, toIso } from "../calc/util";
+import { seoulYmd, toIso, mdSlash } from "../calc/util";
 import { pageList, secTabs } from "../secTabs";
 import { watchBlocks } from "./blockPager";
 import { pageToTop } from "../fit";
@@ -255,7 +255,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.outlook.year, ym) }, outlooks: m.outlooks.map((o) => ({ ...o, prev: prevEstimate(log, o.year, ym) })) };
     model = m;
     const next = taxesM?.soon.first;   // 「30일 안에 낼 세금」은 taxes.ts soonOf 한 규칙
-    const payNote = next ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
+    const payNote = next ? `${mdSlash(next.date)} ${next.label}` : "";
     setMeta(closingMeta(m));
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
     // 회계·세법 나란히: 항목별(연말 추정 | 지금까지)·해마다 남은 금액(승용차 | 이월결손금 | 세액공제 이월)을 작은 탭으로.

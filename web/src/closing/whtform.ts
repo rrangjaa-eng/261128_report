@@ -3,7 +3,7 @@
 // 사용자 결정(2026-12-01): 「신고서 내용을 채우기 위한 정도만」. 급여 점검·4대보험 계산에는 쓰지 않는다.
 // 근로 소득세는 화면에서 받지 않는다(사원을 한 명씩 눌러야 하는 화면): 장부 예수금에서 사업·기타 몫을 뺀 값으로 보고 「어림」이라고 적는다.
 import { escapeHtmlValue as esc } from "../escape";
-import { seoulDayOf, toIso } from "../calc/util";
+import { seoulDayOf, toIso, addMonths as addM } from "../calc/util";
 import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
 import { DIAG_PART, receivedAt, type Part } from "../profile";
@@ -61,7 +61,6 @@ const yearsGot = (c: Captures, s: string): Set<string> => {
 };
 const num = (v: unknown) => parseAmount(v as string | number | null | undefined) ?? 0;
 
-const addM = (ym: string, n: number) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(4, 6) - 1 + n; return `${Math.floor(t / 12)}${String((t % 12) + 1).padStart(2, "0")}`; };
 
 // 총지급액 칸 이름은 실제 수집으로 확인해야 한다(예전 프로그램은 소득세·지방소득세만 썼다). 후보 중 있는 것을 쓴다.
 const PAY_KEYS = ["am_pay", "am_jigub", "am_jigup", "am_jigeup", "am_give", "am_total", "am_tot", "am_payment"];

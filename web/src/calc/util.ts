@@ -71,6 +71,15 @@ export const isoMonthEnd = (m: string) => toIso(endOfMonth(m.replace("-", "").sl
 export const yearPrefix = (d: string, refYear: number) => (+d.slice(0, 4) === refYear ? "" : `${d.slice(0, 4)}/`);
 /** 짧은 날짜 "MM/DD", 기준 해와 다르면 "YYYY/MM/DD". */
 export const shortDate = (d: string, refYear: number) => { const s = toYmd(d); return `${yearPrefix(s, refYear)}${s.slice(4, 6)}/${s.slice(6, 8)}`; };
+// 해 없는 짧은 날짜 네 꼴(YYYYMMDD·YYYY-MM-DD 모두 받음). 화면마다 따로 만들지 않는다(oneSource.standard.test).
+/** 「12/5」 */
+export const mdSlash = (d: string) => { const s = toYmd(d); return `${+s.slice(4, 6)}/${+s.slice(6, 8)}`; };
+/** 「12/05」(자리를 맞추는 표·근거 글) */
+export const mdPad = (d: string) => { const s = toYmd(d); return `${s.slice(4, 6)}/${s.slice(6, 8)}`; };
+/** 「12월 5일」 */
+export const mdKo = (d: string) => { const s = toYmd(d); return `${+s.slice(4, 6)}월 ${+s.slice(6, 8)}일`; };
+/** 「12. 5.」 */
+export const mdDot = (d: string) => { const s = toYmd(d); return `${+s.slice(4, 6)}. ${+s.slice(6, 8)}.`; };
 /** 근거 줄 id. seq 가 있으면 jl:seq, 없으면 jl:날짜-전표-계정-차변-대변. */
 export const lineId = (l: JournalLine) =>
   l.seq ? `jl:${l.seq}` : `jl:${l.date}-${l.voucher}-${l.account}-${l.debit}-${l.credit}`;

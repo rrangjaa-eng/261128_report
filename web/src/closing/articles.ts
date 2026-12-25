@@ -1,5 +1,6 @@
 // 회사 정관(2025-01-13 시행본, 사용자 제공) 가운데 결산·배당·임원 보수에 쓰는 조항과 이익잉여금 처리 안내(옛 ceo_report/articles.py·surplus.py CHOICES·STEPS).
 // 정관이 바뀌면 이 표만 고친다. 개인정보는 넣지 않는다.
+import { mdKo } from "../calc/util";
 import { pctT, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
 import { agmDay, corpLocalDue, corpTaxDue, rule } from "./rules";
@@ -38,7 +39,7 @@ export const surplusChoices = (y: number): [string, string, string, string][] =>
   ["일부 배당 + 나머지 이월", "일부 감소", "해마다 나눠 배당해 세금과 주식 가치를 고르게 관리합니다.", "주주별 다른 소득과 함께 보고 금액을 정해야 합니다."],
 ];
 
-const ko = (d: string) => `${+d.slice(0, 4)}년 ${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
+const ko = (d: string) => `${+d.slice(0, 4)}년 ${mdKo(d)}`;
 /** 결산 때 처리 순서 5단계(신고 일정 표와 같은 날짜: rules.ts 기한). */
 export const closingSteps = (year: number, dividend: boolean): [string, string][] => [
   [`${year}년 12월 31일`, "장부 마감: 올해 손익을 미처분이익잉여금으로 대체합니다(위하고 잉여금 관련 전표)."],

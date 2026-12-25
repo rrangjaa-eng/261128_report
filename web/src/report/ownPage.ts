@@ -1,3 +1,4 @@
+import { findWords, hasWords } from "../find";
 import { failed, refuseInput } from "../failNote";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
@@ -341,10 +342,10 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 거래처: 계좌가 일치한 후보(있으면)를 맨 위에, 나머지 거래처는 그 아래(같은 코드는 한 번만).
     const hints = kind === "trades" ? opt.tradeHints?.[key] ?? [] : [];
     const items = kind === "trades" ? [...hints, ...opt.trades.filter((t) => !hints.some((h) => h.v === t.v))] : kind === "projects" ? opt.projects : kind === "planPairs" ? opt.plans[key] ?? [] : kind === "vouchers" ? opt.vouchers[key] ?? [] : [];
-    const find = items.map((i) => `${i.label} ${i.sub ?? ""}`.toLowerCase());
+    const find = items.map((i) => `${i.label} ${i.sub ?? ""}`);
     const MAX = 30;
     const list = (q: string) => {
-      const hit = items.filter((_, n) => !q || find[n]!.includes(q));
+      const words = findWords(q), hit = items.filter((_, n) => hasWords(find[n]!, words));
       if (!hit.length) return `<p class="meta">${items.length ? "찾는 것이 없습니다." : "선택할 수 있는 후보가 지금 자료에 없습니다."}</p>`;
       return hit.slice(0, MAX).map((i) => `<label class="fix-opt"><input type="radio" name="pick" value="${esc(i.v)}" required><span><b>${esc(i.label)}</b>${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ""}</span></label>`).join("")
         + (hit.length > MAX ? `<p class="meta">${cnt(hit.length)}건 중 ${cnt(MAX)}건만 보입니다. 이름·코드·적요를 더 넣어 좁히세요.</p>` : "");
@@ -359,7 +360,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       : kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
       : `${search ? `<div class="ed-field"><label for="fix-q">검색</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름·코드·적요"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`;
     dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${FIX_NAMES[kind].name}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : kind === "amounts" ? "이 금액으로 확인함" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
-    dlg.querySelector<HTMLInputElement>("#fix-q")?.addEventListener("input", (e) => { dlg.querySelector("#fix-list")!.innerHTML = list((e.target as HTMLInputElement).value.trim().toLowerCase()); });
+    dlg.querySelector<HTMLInputElement>("#fix-q")?.addEventListener("input", (e) => { dlg.querySelector("#fix-list")!.innerHTML = list((e.target as HTMLInputElement).value); });
     dlg.onclose = () => {
       if (dlg.returnValue !== "ok") return;
       const fd = new FormData(dlg.querySelector("form")!);

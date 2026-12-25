@@ -4,7 +4,7 @@
 import { inGroup, isRevenue, plSection } from "./accounts";
 import type { JournalLine } from "./journal";
 import { tradeKey, groupByVoucher } from "./keys";
-import { lineId } from "./util";
+import { lineId, mdSlash as md } from "./util";
 import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
 import { isSeen, type CheckFixes } from "./fixes";
@@ -115,7 +115,6 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
   const all: JudgedDup[] = found.all.map(({ surplus: _s, ...g }) => g);
   const by = (f: (v: Verdict) => boolean) => all.filter((g) => f(g.v));
   const groups = by((v) => v.state === "물어볼 것"), seenGroups = by((v) => v.rule === "dup-seen"), onCards = by((v) => v.rule === "dup-card");
-  const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
   const check: CheckResult = {
     id: "dup-vouchers", title: "중복 입력 의심 전표",
     status: groups.length ? "unknown" : "ok",

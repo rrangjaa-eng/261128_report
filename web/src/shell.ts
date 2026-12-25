@@ -1,3 +1,4 @@
+import { findWords, hasWords } from "./find";
 import { escapeText as esc } from "./escape";
 // 사이트 틀(2026-12-25 사용자 승인 목업): 위 메뉴 한 줄(현황·보고서·업무일지·자금·손익·세금·프로젝트, 오른쪽 찾기·일지 작성·자료). 휴대폰은 같은 메뉴 줄이 아래에 붙는다.
 // 화면(쪽 #page-…)은 여덟 개 그대로 두고, 어느 메뉴의 어느 부분인지는 아래 MENUS 한 곳에서만 정한다. 메뉴 줄·부분 단추·쪽 제목·숫자 키를 모두 여기서 그린다.
@@ -101,10 +102,10 @@ export function labelOf(hash: string): string {
 
 /** 찾기: 띄어 쓴 낱말이 모두 들어 있는 것(이름·설명·종류에서). */
 export function findHits(items: FindItem[], q: string, max = 10): FindItem[] {
-  const ws = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const ws = findWords(q);
   if (!ws.length) return [];
-  const hay = (x: FindItem) => `${x.title} ${x.sub ?? ""} ${x.kind}`.toLowerCase();
-  const hit = items.filter((x) => ws.every((w) => hay(x).includes(w)));
+  const hay = (x: FindItem) => `${x.title} ${x.sub ?? ""} ${x.kind}`;
+  const hit = items.filter((x) => hasWords(hay(x), ws));
   // 이름 앞이 맞는 것 먼저
   return hit.map((x, i) => ({ x, i, s: x.title.toLowerCase().startsWith(ws[0]!) ? 0 : x.title.toLowerCase().includes(ws[0]!) ? 1 : 2 })).sort((p, q2) => p.s - q2.s || p.i - q2.i).slice(0, max).map((y) => y.x);
 }

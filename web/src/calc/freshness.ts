@@ -3,7 +3,7 @@
 // 대표 보고 막기(report/gate.ts)·첫 화면 판단(calc/advice.ts·homeJudge.ts)·점검(report/checkEvidence.ts)이 모두 이 판정을 쓴다.
 import type { Captures } from "../localstore";
 import { dataParts, receivedAt } from "../profile";
-import { daysBetween, seoulDayOf } from "./util";
+import { daysBetween, seoulDayOf, mdKo as md } from "./util";
 
 /** 자료가 이만큼(날) 넘게 오래되면 쓰지 않는다. 예전 프로그램 '위험_자료경과일' 기본값과 같다. */
 export const STALE_DAYS = 7;
@@ -30,7 +30,6 @@ const NAMES: Record<SourceId, string> = { book: "분개장", plan: "자금계획
 const SCREEN: Record<SourceId, string> = { book: "위하고 분개장", plan: "위하고 자금계획", requests: "인트라넷 지급 요청", projects: "인트라넷 프로젝트" };
 const IDS: readonly SourceId[] = ["book", "plan", "requests", "projects"];
 const ymd = (s: string) => s.replace(/\D/g, "").slice(0, 8);
-const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 /** 받침이 있으면 앞 글자, 없으면 뒤 글자. */
 const josa = (s: string, a: string, b: string) => ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? a : b);
 

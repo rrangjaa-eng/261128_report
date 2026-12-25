@@ -1,4 +1,5 @@
 // 보고 화면 공통 표기: 금액은 원 단위 쉼표, 날짜는 "12월 4일(금)".
+import { mdKo } from "../calc/util";
 import { escapeHtml as esc } from "../escape";
 import type { Won } from "./model";
 import { amt, eok, signedPctPt, wonT } from "../calc/money";
@@ -7,13 +8,13 @@ export { esc };
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (d: string) => DOW[new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay()];
 /** "12월 4일(금)" */
-export const day = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일(${dow(d)})`;
+export const day = (d: string) => `${mdKo(d)}(${dow(d)})`;
 /** "12월 4일 금요일" — 현황 머리(오늘·보고 날) */
-export const dayLong = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 ${dow(d)}요일`;
+export const dayLong = (d: string) => `${mdKo(d)} ${dow(d)}요일`;
 /** 결재 문서 번호 「머리-YYMMDD-종류」(대표 보고 재무-, 업무 보고·하루 흐름 업무-). */
 export const docNo = (head: string, date: string, kind: string) => `${head}-${date.replace(/-/g, "").slice(2, 8)}-${kind}`;
 /** "12/4" — 표 안 짧은 날짜 */
-export const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+export { mdSlash as md } from "../calc/util";
 /** "11월", 해가 다르면 "2027년 1월" */
 export const month = (m: string, baseYear?: string) => (baseYear && m.slice(0, 4) !== baseYear ? `${m.slice(0, 4)}년 ` : "") + `${+m.slice(5, 7)}월`;
 

@@ -1,5 +1,6 @@
 // 「업무일지」 메뉴: 기록 · 할 일 · 사안 · 업무 보고. 맨 위에 요약 숫자(서로 더하지 않음).
 // 흐름(사용자 요청): 짧게 기록 → 같은 사안에 이어서 기록 → 기간 고르면 초안 → 고치기 → 확정(사본으로만 다시 고침).
+import { hasWords } from "../find";
 import { seoulDayOf, seoulHm, seoulIso } from "../calc/util";
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
@@ -384,7 +385,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
   // ───────── 사안 ─────────
   function casePart() {
     const t = today(), checks = Object.entries(wl.checks ?? {});
-    const us = units(wl).filter((u) => u.case && (!caseQ || u.title.includes(caseQ)))
+    const us = units(wl).filter((u) => u.case && hasWords(u.title, caseQ))
       .sort((a, b) => ({ "결정 대기": 0, "진행 중": 1, "결과 확인": 2, 끝남: 3 })[stateAt(a, t)] - ({ "결정 대기": 0, "진행 중": 1, "결과 확인": 2, 끝남: 3 })[stateAt(b, t)]);
     const row = (u: Unit) => {
       const c = u.case!, st = stateAt(u, t), need = pendingDecision(u, t), nx = latestNext(u, t), span = c.checkId ? checkSpan(wl, c.checkId) : null;
@@ -870,7 +871,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.id === "wl-proj-q") ppOpen(R, true);
     else if (x.id === "wl-case-q") {
       const q = x.value.trim(), sel = R.querySelector<HTMLSelectElement>("[name=caseId]")!;
-      for (const o of Array.from(sel.options)) o.hidden = !!q && !!o.value && o.value !== "__new" && !o.text.includes(q);
+      for (const o of Array.from(sel.options)) o.hidden = !!o.value && o.value !== "__new" && !hasWords(o.text, q);
       const first = Array.from(sel.options).find((o) => !o.hidden && o.value && o.value !== "__new");
       if (q && first) sel.value = first.value;
     }

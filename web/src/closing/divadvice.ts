@@ -5,7 +5,7 @@
 //   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·배당 세율 선(dividendLineRate) 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
 import type { JournalLine } from "../calc/journal";
 import { plRows } from "../calc/profit";
-import { toIso } from "../calc/util";
+import { toIso, addDays, addMonths } from "../calc/util";
 import type { SoonCash } from "./cashread";
 import { cnt, pctT, signedPct, wonT } from "../calc/money";
 import { DIV_STEP, dividendLineRate } from "./dividend";
@@ -41,10 +41,6 @@ const LOOK_DAYS = 183; // 배당 지급일 뒤 6달 안에 만기인 차입금�
 const MIN = DIV_STEP;
 const iso = toIso;
 const ymd = (s: string | undefined) => { const t = (s ?? "").replace(/\D/g, ""); return t.length === 8 ? t : null; };
-const addDays = (d: string, n: number) => {
-  const t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + n));
-  return `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, "0")}${String(t.getUTCDate()).padStart(2, "0")}`;
-};
 
 /** 꼭 넣을 값 가운데 빈 것(답에 따라 함께 넣을 칸 포함). */
 export function missingAnswers(a: DivAnswers): string[] {
@@ -67,14 +63,13 @@ export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | nul
     if (x.sec === "매출") r.rev += x.v; else r.cost += x.v;
     by.set(x.ym, r);
   }
-  const shift = (ym: string, k: number) => { const t = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(4, 6) - 1 + k, 1)); return `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, "0")}`; };
   const last = basis.slice(0, 6);
   const sum3 = (end: string) => {
-    const ms = [0, -1, -2].map((k) => by.get(shift(end, k)));
+    const ms = [0, -1, -2].map((k) => by.get(addMonths(end, k)));
     return ms.some((x) => !x) ? null : { rev: ms.reduce((n, x) => n + x!.rev, 0), cost: ms.reduce((n, x) => n + x!.cost, 0) };
   };
-  const now = sum3(last), before = sum3(shift(last, -3)), ly = sum3(shift(last, -12));
-  const span = `${shift(last, -2).slice(4)}~${last.slice(4)}월`;
+  const now = sum3(last), before = sum3(addMonths(last, -3)), ly = sum3(addMonths(last, -12));
+  const span = `${addMonths(last, -2).slice(4)}~${last.slice(4)}월`;
   const out: Signal[] = [];
   if (now && before && before.rev > 0) {
     const ch = now.rev / before.rev - 1;

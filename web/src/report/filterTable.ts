@@ -1,9 +1,10 @@
 // 본인 확인표의 긴 목록을 「찾기·거르기·정렬」되는 표로(2026-12-01 사용자 요청: "그냥 나열하지 말고 표로, 필터·검색").
 // 다시 그리지 않고 줄에 class 만 붙였다 뗀다(ft-off). 딸린 줄(근거 전표·펼친 내용)은 몇 개든 윗줄과 같은 표시를 받는다(pager.ts markRow).
+import { findWords, hasWords } from "../find";
 import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
-import { cutPages, heightBelow, isNarrow, isRowOff, isSelectedRow, markRow, ownOverflow, PAGE_OFF, pageOf, pagerText, headRow, pageText, tailRows, TAIL_ROW } from "../pager";
+import { cutPages, heightBelow, isNarrow, isRowOff, isSelectedRow, markRow, ownOverflow, PAGE_OFF, pageOf, pagerText, perPage, headRow, pageText, tailRows, TAIL_ROW } from "../pager";
 import { amt, cnt, pct, signedAmt, sumWithUnknown, unknownNote } from "../calc/money";
 import { projectMargin } from "../calc/profit";
 
@@ -100,13 +101,8 @@ export function toggleGroup(s: FtState, def: string, names: readonly string[], n
   else s.open = next;
 }
 
-/** 휴대폰 한 쪽 줄 수(사용자 2026-12-04 「한 쪽 15줄」). 휴대폰은 위아래 스크롤을 허용하므로 화면 높이에 맞춰 줄이지 않는다. */
-export const PHONE_ROWS = 15;
-/** 화면에 맞추기 전 한 쪽 줄 수: 휴대폰 15줄, PC 12줄, 표가 정한 상한을 넘지 않게. */
-export const rowsPerPage = (narrow: boolean, lim: number) => Math.max(1, Math.min(lim, narrow ? PHONE_ROWS : 12));
-
 const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(g);
-const okOfState = (r: HTMLElement, s: FtState) => { const w = s.q.trim().toLowerCase().split(/\s+/).filter(Boolean); return (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && w.every((x) => (r.dataset.q ?? "").includes(x)); };
+const okOfState = (r: HTMLElement, s: FtState, words = findWords(s.q)) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && hasWords(r.dataset.q ?? "", words);
 const rowsOf = (t: HTMLElement) => Array.from(t.querySelectorAll<HTMLTableRowElement>("tbody > tr[data-ft-row]"));
 
 /** 찾은 글자 굵게(사용자 선택 2026-12-02): 보이는 줄의 글자 칸에서 찾는 말을 <mark class="ft-hl">로 감싼다. 단추·입력 칸 안은 건드리지 않는다. */
@@ -212,16 +208,16 @@ export function ftApply(box: HTMLElement, s: FtState) {
   // 줄과 그 줄을 따르는 줄(근거 전표·펼친 내용)을 함께 옮긴다.
   for (const r of ord) tbody.append(r, ...tailRows(r));
   const q = s.q.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
+  const words = findWords(q);
   const lim = Number(box.dataset.limit ?? 50);
-  const hits = ord.filter((r) => okOfState(r, s)), hit = hits.length;
+  const hits = ord.filter((r) => okOfState(r, s, words)), hit = hits.length;
   const heads = drawHeads(box, by ? hits : [], grp);
   const names = [...heads.keys()], def = box.dataset.def ?? "all", shutG = new Set(names.filter((n) => !groupOpen(s, def, names, n)));
   heads.forEach((h, n) => { const b = h.querySelector("button"); b?.setAttribute("aria-expanded", String(!shutG.has(n))); });
   const units: Unit[] = by ? names.flatMap<Unit>((n) => (shutG.has(n) ? [{ el: null, g: n }] : hits.filter((r) => grp(r) === n).map((el) => ({ el, g: n })))) : hits.map((el) => ({ el }));
   // 쪽 나누기(공용 pager.ts): PC는 줄마다 잰 높이로 칸을 꽉 채운다(딸린 줄·합계 줄·쪽 넘기기 줄 몫까지). 휴대폰과 아직 안 보이는 표는 정한 줄 수.
   if (!box.dataset.fitFix) delete box.dataset.fitCut;
-  const cuts = cutsOf(box, units, heads, rowsPerPage(isNarrow(), lim), lim);
+  const cuts = cutsOf(box, units, heads, perPage(isNarrow(), lim, 12), lim);
   const pages = cuts.length;
   // 고른 줄을 지킨다: #own/<항목>으로 온 줄(want), 없으면 지금 고른 줄(is-target·is-sel)이 든 쪽. 거르기·정렬·찾기를 바꿔도(page = -1) 그 줄이 보인다.
   const ask = s.page;   // 한 번 더 맞출 때도 같은 요청(-1 = 고른 줄이 든 쪽)으로 쪽을 다시 고른다

@@ -6,7 +6,7 @@ import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { plValue } from "./profit";
 import { tradeKey, voucherKey, addVoucherLine, groupByVoucher } from "./keys";
-import { lineId, toIso } from "./util";
+import { lineId, toIso, mdPad as md } from "./util";
 import { duplicateLines } from "./dupvouchers";
 import type { CardUse } from "./recurring";
 import type { CheckFixes } from "./fixes";
@@ -88,7 +88,6 @@ export interface Billed { amount: number; text: string; all: boolean }
 export const INVOICE_SLACK = 100_000;
 
 const r0 = (v: number) => Math.round(v) + 0;
-const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
 const revA = plValue, costA = plValue;   // 정상 방향 금액은 profit.ts 한 곳
 /** 원천세(rate)를 뗀 뒤 net 이 되는 지급 총액들(끝수 때문에 여럿이거나 없을 수 있음). */
 function grossesOf(net: number, rate: number, local: number): number[] {

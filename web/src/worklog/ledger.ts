@@ -9,7 +9,7 @@ import { plRows } from "../calc/profit";
 import { leadDate, normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { bookYears, joinYears } from "../calc/prev";
-import { dottedDate, isoAddDays, isoMonthEnd, median, seoulDayOf, toIso } from "../calc/util";
+import { dottedDate, isoAddDays, isoMonthEnd, median, seoulDayOf, toIso, mdDot } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import type { LedgerEdit } from "./model";
 
@@ -173,7 +173,7 @@ export function voucherKey(id: string): string | null {
   return ledgerVoucherId(`${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}`, m[4]);
 }
 /** 장부 값 한 줄(보고서·화면 공용). */
-export const voucherText = (f: VoucherFact) => `전표 ${+f.date.slice(5, 7)}. ${+f.date.slice(8, 10)}. ${+f.no}번 · ${f.account}${f.trade ? ` · ${f.trade}` : ""} · ${wonT(f.amount)}`;
+export const voucherText = (f: VoucherFact) => `전표 ${mdDot(f.date)} ${+f.no}번 · ${f.account}${f.trade ? ` · ${f.trade}` : ""} · ${wonT(f.amount)}`;
 export type VoucherState = "있음" | "바뀜" | "삭제됨" | "없음" | "장부 없음" | "번호 모양";
 export interface VoucherCheck { key: string | null; state: VoucherState; text: string | null; note: string | null; fact: VoucherFact | null }
 /** 근거 전표 하나를 지금 장부와 대조한다. seen = 처음 연결할 때 본 장부 값(있으면 바뀜·삭제를 알 수 있다). 장부가 늘 우선. */
@@ -204,7 +204,7 @@ export function ledgerEditsOf(before: RawRow[], after: RawRow[], at: string): Le
     return new Map([...m].map(([k, xs]) => [k, xs.sort().join("\u0001")]));
   };
   const sb = sigs(before), sa = sigs(after), fb = ledgerFrom(before), fa = ledgerFrom(after);
-  const text = (lg: Ledger, k: string) => { const f = lg.facts?.get(k); return f ? voucherText(f) : `전표 ${+k.slice(4, 6)}. ${+k.slice(6, 8)}. ${+k.slice(9)}번`; };
+  const text = (lg: Ledger, k: string) => { const f = lg.facts?.get(k); return f ? voucherText(f) : `전표 ${mdDot(k)} ${+k.slice(9)}번`; };
   const changed: LedgerEdit["changed"] = [], removed: LedgerEdit["removed"] = [];
   for (const [k, s] of sb) {
     const n = sa.get(k);
