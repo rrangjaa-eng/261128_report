@@ -458,6 +458,12 @@ async function gapTarget(page, log, vp) {
     await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
     const got = await page.evaluate((r) => { const e = document.getElementById(`r-${r}`), b = e?.getBoundingClientRect(); return { shown: !!e?.offsetParent, open: !!e?.nextElementSibling?.getClientRects().length, inView: !!b && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight, top: Math.round(b?.top ?? -1) }; }, id);
     if (!got.shown || !got.open || !got.inView) problems.push(`찾아간 줄 ${id} 이 화면에 안 보임(${JSON.stringify(got)})`);
+    // 거르거나 찾아 둔 채(그 묶음의 머리 줄도 없음) 링크로 와도 거르기를 풀고 그 묶음을 편다.
+    await page.evaluate(() => { location.hash = "#results/proj"; }); await page.waitForTimeout(300);
+    await page.locator('[data-ft="gap"] tr.ft-gh[data-gh] button[aria-expanded="true"]').first().click();   // 묶음을 접고
+    await page.locator('[data-ft="gap"] .ft-q').fill("없는 말"); await page.waitForTimeout(200);   // 맞는 줄이 없게 찾는다
+    await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
+    if (!await page.evaluate((r) => !!document.getElementById(`r-${r}`)?.offsetParent, id)) problems.push(`찾기를 걸어 둔 채 찾아간 줄 ${id} 이 접힌 묶음에 숨음`);
   });
 }
 

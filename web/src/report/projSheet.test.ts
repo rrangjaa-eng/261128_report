@@ -11,7 +11,7 @@ const gap = (id: string, diff: number, keys: string[], o: Partial<ProfitGapRow> 
   id, code: id, name: `행사 ${id}`, quote: 1000, budget: 500, revenue: 1000 + diff, cost: 500, iProfit: 500, bProfit: 500 + diff, diff,
   parts: keys.map((key, i) => ({ key, name: nameOf(key), amount: i ? 0 : diff })), note: "", closed: false, clues: [], approval: "팀장 승인", v: ask("ask", "물어봄"), ...o });
 function model(rows: ProfitGapRow[], o: Partial<ReportModel> = {}): ReportModel {
-  return { ...makeSample(), profitGap: { excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0 }, rows, uncompared: [], unassigned: { revenue: 0, cost: 0, lines: 0 }, balanced: true,
+  return { ...makeSample(), profitGap: { excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0, rows: [] }, rows, uncompared: [], unassigned: { revenue: 0, cost: 0, lines: 0 }, balanced: true,
     summary: GAP_CAUSES.map((c) => ({ ...c, n: rows.filter((r) => r.parts.some((p) => p.key === c.key)).length, amount: 0 })).filter((c) => c.n) }, ...o };
 }
 const trOf = (h: string, id: string) => h.match(new RegExp(`<tr[^>]*id="r-${id}"[\\s\\S]*?</tr>`))?.[0] ?? "";
@@ -49,10 +49,16 @@ describe("이익이 다른 곳: 묶음은 이미 내린 판정과 원인만 읽�
     expect(trOf(pane(renderProj(w, w), "d"), "gap-a")).toContain('data-l="지난달 차이">−500<');
   });
   it("펼치면 추정 원인과 인트라넷에서 장부까지 계산표, 시스템이 끝낸 것인지, 전표 링크가 있다", () => {
-    const m = model(rows), h = renderProj(m, m), x = (id: string) => h.slice(h.indexOf(`id="x-g-${id}"`)).split("</table>")[0]!;
+    const m = model(rows, { projects: [{ ...makeSample().projects[0]!, id: "a" }] }), h = renderProj(m, m), x = (id: string) => h.slice(h.indexOf(`id="x-g-${id}"`)).split("</table>")[0]!;
     expect(x("a")).toContain("gap-bridge");
     expect(x("a")).toContain('href="#own/proj-a"');
     expect(x("d")).toContain("시스템이 끝냄");
+  });
+  it("전체 표에 없는 프로젝트(팀장 승인 전)에는 전표 링크를 걸지 않는다", () => {
+    const s = makeSample(), id = s.projects[0]!.id, m = model([gap(id, -300, ["cost_less"])]), x = () => renderProj(m, m).split(`id="x-g-${id}"`)[1]!.split("</table>")[0]!;
+    expect(x()).toContain(`#own/proj-${id}"`);
+    m.projects[0]!.leadPending = true;
+    expect(x()).not.toContain("#own/proj-");
   });
   it("장부 원가가 0원 이하인 프로젝트의 수익률은 「—」", () => {
     const m = model([gap("a", 250, ["revenue_diff"], { quote: 100, budget: 50, revenue: 200, cost: -100, bProfit: 300 })]);
@@ -68,11 +74,13 @@ describe("전체 표", () => {
   it("이익 차이는 「이익이 다른 곳」의 숫자를 그대로 쓰고, 같으면 「맞음」, 견줄 수 없으면 「—」", () => {
     const s = makeSample(), [p, q, r] = s.projects.filter((x) => !x.leadPending);
     const m = model([gap(p!.id, -300, ["revenue_diff"], { code: p!.id }), gap(q!.id, 0, [], { code: q!.id })]);
-    m.profitGap!.uncompared = [{ id: r!.id, name: r!.name, reason: "행사 시작 전" }];
+    m.profitGap!.excluded.rows = [{ id: r!.id, iProfit: 7, diff: 70 }];
+    const none = s.projects.filter((x) => !x.leadPending)[3]!;
     const h = pane(renderProj(m, m), "all"), cell = (id: string) => trOf(h, `proj-${id}`).match(/data-l="이익 차이">([^<]*)</)![1];
     expect(cell(p!.id)).toBe("−300");
     expect(cell(q!.id)).toBe("맞음");
-    expect(cell(r!.id)).toBe("—");
+    expect(cell(r!.id)).toBe("+70");
+    expect(cell(none.id)).toBe("—");   // 모델이 비교하지 않은 것은 화면이 세지 않는다
   });
   it("행사 달은 최근 달부터, 행사일 없는 것은 맨 끝에 묶인다", () => {
     const m = makeSample(), ps = m.projects.filter((x) => !x.leadPending);

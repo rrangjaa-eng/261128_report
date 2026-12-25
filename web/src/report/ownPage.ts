@@ -460,7 +460,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "whatif") { e.preventDefault(); return; }
     if (f?.id === "own-targets") {
       e.preventDefault();
-      const y = f.dataset.year || goalYear(), next: Record<string, number> = {};   // 칸 제목에 보인 해(views.ts teamGoalForm)
+      const y = f.dataset.year || goalYear(), next: Record<string, number> = {};   // 칸 제목에 보인 해(projSheet.ts teamGoalForm)
       let badRate = false, badAmt = false;
       f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => {
         // 수익률(%)은 소수점까지, 0 이상 100 미만(calc/targets.ts 한 곳). 범위 밖이면 저장하지 않고 알린다. 매출 목표(원)는 숫자만, 0보다 클 때.

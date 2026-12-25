@@ -57,6 +57,8 @@ describe("표 합계 줄: 값이 빈 칸(모름)은 합계에서 빼고 「모�
     expect(ftSumText(["100", "-50"], { sign: true })).toBe("+50");
     expect(ftSumText(["100", ""], { sign: true, known: true })).toBe("+100");
     expect(ftSumText(["100", ""], { known: true })).toBe("100");
+    expect(ftSumText(["", ""], { known: true })).toBe("—");   // 견준 것이 하나도 없으면 0 이 아니다
+    expect(ftSumText([], { known: true })).toBe("0");
   });
 });
 

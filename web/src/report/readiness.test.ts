@@ -324,7 +324,7 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     expect(row(monthCheck(m, tax), "sales").need).toEqual([]);
   });
   it("견준 프로젝트가 없으면 「모두 같습니다」라고 하지 않는다", () => {
-    const m = makeSample(); m.profitGap = { rows: [], summary: [], uncompared: [{ id: "a", name: "a", reason: "" }], excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0 } } as unknown as ProfitGapModel;
+    const m = makeSample(); m.profitGap = { rows: [], summary: [], uncompared: [{ id: "a", name: "a", reason: "" }], excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0, rows: [] } } as unknown as ProfitGapModel;
     expect(row(monthCheck(m, tax), "gap").why).toEqual(["견줄 수 있는 프로젝트가 없습니다."]);
   });
   it("보류한 점검은 「확인하지 못한 점검」에 또 세지 않는다", () => {

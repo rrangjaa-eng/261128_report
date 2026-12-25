@@ -175,8 +175,8 @@ export interface ProfitGapRow { id: string; code: string; name: string; quote: W
   /** 행사일(YYYY-MM-DD, 인트라넷). 오늘 할 일 「계산서 미발행」 판정에 쓴다(행사 지났는데 장부 매출 0). */
   event?: string }
 export interface ProfitGapModel {
-  /** 관리팀 승인까지 끝나 분석에서 뺀 프로젝트(수, 차이 있는 수, 인트라넷·장부 이익 합). */
-  excluded: { n: number; diffN: number; iProfit: Won; bProfit: Won };
+  /** 관리팀 승인까지 끝나 분석에서 뺀 프로젝트(수, 차이 있는 수, 인트라넷·장부 이익 합)와 그 줄의 값. 전체 표는 rows 와 이것만 읽고, 둘 다에 없으면 비교하지 않은 것이다. */
+  excluded: { n: number; diffN: number; iProfit: Won; bProfit: Won; rows: { id: string; iProfit: Won; diff: Won }[] };
   rows: ProfitGapRow[];
   summary: { key: string; name: string; stays: string; todo: string; n: number; amount: Won }[];
   uncompared: { id: string; name: string; reason: string }[];

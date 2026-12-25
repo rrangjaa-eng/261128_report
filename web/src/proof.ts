@@ -15,7 +15,11 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
   Array.from(row.cells).forEach((td, i) => {
     if (td.querySelector(".ev-btn, button") && !td.textContent?.replace(/전표 \d+줄|세목 \d+/g, "").trim()) return;
     const head = td.dataset.l ?? heads[i] ?? "";
-    const html = td.innerHTML.trim();
+    // 펼치는 표의 이름 칸(sheet.ts caret·sub)은 단추를 벗기고 작은 글자를 서랍의 둘째 줄(.sub)로 옮긴다: 서랍 안에서 눌러도 아무 일이 없는 단추가 되고, 제목에 번호가 붙어 나오므로.
+    const cell = td.cloneNode(true) as HTMLElement;
+    cell.querySelectorAll("button.cs-b").forEach((b) => b.replaceWith(...Array.from(b.childNodes)));
+    cell.querySelectorAll("small").forEach((x) => { const s = document.createElement("span"); s.className = "sub"; s.append(...Array.from(x.childNodes)); x.replaceWith(s); });
+    const html = cell.innerHTML.trim();
     if (!html || !td.textContent?.trim()) return;
     out.push({ head, html });
   });

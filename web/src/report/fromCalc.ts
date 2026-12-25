@@ -676,7 +676,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     past ? undefined : { facts: heldBy("gap", srcHolds).length ? new Map() : gapFacts, seen: fx.seen, closed: fx.closed },
     past ? undefined : { asOf, of: new Map(invJudged.map((u) => [u.code, u.v])) }) : [];
   const profitGapOut = gap && gapKept ? {
-    excluded: (({ n, diffN, iProfit, bProfit }) => ({ n, diffN, iProfit, bProfit }))(gapTotals(gapOut)),
+    excluded: { ...(({ n, diffN, iProfit, bProfit }) => ({ n, diffN, iProfit, bProfit }))(gapTotals(gapOut)), rows: gapOut.map((r) => ({ id: rid(r.code), iProfit: r.iProfit, diff: r.diff })) },
     rows: gapKept.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,

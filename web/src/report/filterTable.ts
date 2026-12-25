@@ -77,6 +77,7 @@ export function ftAttrs(a: { k?: string[]; g?: string; q: string; s?: Record<str
 /** 합계 줄 글자: 읽은 값만 더하고, 빈 값(모름)은 「모름 N건」으로 붙인다(0으로 세지 않음, 사용자 카드 Q3 2026-12-23). */
 export const ftSumText = (vals: readonly (string | undefined)[], o: { sign?: boolean; known?: boolean } = {}): string => {
   const xs = vals.map((v) => (v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v)));
+  if (o.known && xs.length && xs.every((v) => v === null)) return "—";   // 비교한 것이 하나도 없음
   return sumWithUnknown(o.known ? xs.filter((v) => v !== null) : xs, o.sign ? (n) => signedAmt(n) : undefined);
 };
 
@@ -157,7 +158,7 @@ function cutsOf(box: HTMLElement, units: Unit[], heads: Map<string, HTMLElement>
 }
 
 const cap = (c: string) => `${c.charAt(0).toUpperCase()}${c.slice(1)}`;
-/** 합계 칸을 채운다: [data-ft-sum="칸"] 합(data-ft-sign = 부호를 붙임, data-ft-known = 빈 값은 견줄 것이 없는 줄이라 세지 않음, data-ft-unk="칸" = 못 읽은 건수를 뒤에), [data-ft-less="앞칸,뒤칸"] 앞 합 − 뒤 합, [data-ft-margin="매출칸,원가칸"] 수익률(원가가 0원 이하면 —), [data-ft-n] 건수. 합계 줄과 묶음 소계 줄이 함께 쓴다. */
+/** 합계 칸을 채운다: [data-ft-sum="칸"] 합(data-ft-sign = 부호를 붙임, data-ft-known = 빈 값은 견줄 것이 없는 줄이라 세지 않음, data-ft-unk="칸" = 못 읽은 건수를 뒤에), [data-ft-less="앞칸,뒤칸"] 앞 합 − 뒤 합, [data-ft-margin="매출칸,원가칸"] 수익률(원가가 0원 이하면 —), [data-ft-n] 건수, [data-ft-miss="칸"] 그 칸이 빈 줄 수. 합계 줄과 묶음 소계 줄이 함께 쓴다. */
 function fillSums(cells: (sel: string) => NodeListOf<HTMLElement>, rows: readonly HTMLElement[]) {
   const vals = (col: string) => rows.map((r) => r.dataset[`s${cap(col)}`]);
   const total = (col: string) => vals(col).reduce((a, v) => a + (Number(v) || 0), 0);
@@ -165,6 +166,7 @@ function fillSums(cells: (sel: string) => NodeListOf<HTMLElement>, rows: readonl
   cells("[data-ft-less]").forEach((c) => { const [a, b] = c.dataset.ftLess!.split(","); c.textContent = amt(total(a!) - total(b!)); });
   cells("[data-ft-margin]").forEach((c) => { const [rev, cost] = c.dataset.ftMargin!.split(","); c.textContent = pct(projectMargin(total(rev!), total(cost!))); });
   cells("[data-ft-n]").forEach((c) => { c.textContent = cnt(rows.length); });
+  cells("[data-ft-miss]").forEach((c) => { const n = vals(c.dataset.ftMiss!).filter((v) => !v).length; c.textContent = n ? ` · ${c.dataset.ftLabel} ${cnt(n)}` : ""; });
 }
 
 /** 묶음마다 소계 줄 하나(이름 → 줄)를 그 묶음 첫 줄 앞에 놓는다. rows 는 묶음 순서로 놓인, 거르고 남은 줄. 있던 소계 줄은 다시 쓴다(누른 단추의 초점 유지). */
@@ -212,8 +214,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   const q = s.q.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const lim = Number(box.dataset.limit ?? 50);
-  const okOf = (r: HTMLElement) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && words.every((w) => (r.dataset.q ?? "").includes(w));
-  const hits = ord.filter(okOf), hit = hits.length;
+  const hits = ord.filter((r) => okOfState(r, s)), hit = hits.length;
   const heads = drawHeads(box, by ? hits : [], grp);
   const names = [...heads.keys()], def = box.dataset.def ?? "all", shutG = new Set(names.filter((n) => !groupOpen(s, def, names, n)));
   heads.forEach((h, n) => { const b = h.querySelector("button"); b?.setAttribute("aria-expanded", String(!shutG.has(n))); });
@@ -291,6 +292,8 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
       // 남겨 둔 거르기가 이제 없는 것(자료가 바뀌어 그 까닭이 사라짐)이면 처음 고른 것으로(빈 표가 되지 않게).
       const ks = [...Array.from(box.querySelectorAll<HTMLElement>(".ft-chip:not(.ft-chip2)")).map((b) => b.dataset.ftk ?? ""), ...Array.from(box.querySelector<HTMLSelectElement>(".ft-more")?.options ?? []).map((o) => o.value)];
       if (ks.length && s.k !== "all" && !ks.includes(s.k)) s.k = ftDefault(box).k;
+      // 정렬하던 칸이 표에서 없어졌으면(머리칸·정렬 고르기에 없음) 처음 순서로: 안 보이는 정렬이 남지 않게.
+      if (s.sort && s.sort !== box.dataset.sort && !box.querySelector(`.ft-sort[data-col="${CSS.escape(s.sort)}"]`)) { s.sort = ftDefault(box).sort; s.dir = ftDefault(box).dir; }
       if (s.by && !box.querySelector(`[data-ftby="${CSS.escape(s.by)}"]`)) { delete s.by; delete s.open; }
       states.set(id, s);
     }
@@ -347,8 +350,9 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
       const own = headRow(el.closest<HTMLElement>(TAIL_ROW)) ?? el.closest<HTMLElement>("tr[data-ft-row]");
       if (!own || (!isRowOff(own) && box.dataset.fitW)) return;   // 아직 쪽을 안 잰 표는 지금 보여도 재고 나면 다른 쪽일 수 있다
       const s = stateOf(box);
+      // 거르기를 풀면 먼저 다시 그린다: 묶음 머리 줄은 거르고 남은 묶음만 있어, 그대로는 찾는 묶음을 펼 수 없다.
+      if (!okOfState(own, s)) { Object.assign(s, { k: "all", q: "", g: "" }); ftApply(box, s); }
       own.dataset.want = "1";
-      if (!okOfState(own, s)) Object.assign(s, { k: "all", q: "", g: "" });
       const by = s.by ?? box.dataset.by, names = Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), g = by ? own.dataset[`by${cap(by)}`] : undefined;
       if (g !== undefined && !groupOpen(s, ftDefault(box).k, names, g)) toggleGroup(s, ftDefault(box).k, names, g);
       s.page = -1;

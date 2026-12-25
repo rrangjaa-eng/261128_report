@@ -78,16 +78,20 @@ const day = (iso: string | undefined) => (iso ? md(iso) : "—");
 const nTd = (label: string, html: string, cls = "") => `<td class="n${cls}" data-l="${label}">${html}</td>`;
 const sumTd = (label: string, col: string, cls = "", attrs = "") => `<td class="n${cls}" data-l="${label}" data-ft-sum="${col}"${attrs}></td>`;
 /** 소계 줄의 이름 칸: 누르면 그 묶음을 펴고 접는다(filterTable.ts). */
-const ghName = (unit: string) => `<td><button type="button" class="cs-b" aria-expanded="false"><span data-ft-g></span></button><small><span data-ft-n></span>${unit}</small></td>`;
+const ghName = (unit: string, miss = "") => `<td><button type="button" class="cs-b" aria-expanded="false"><span data-ft-g></span></button><small><span data-ft-n></span>${unit}${miss}</small></td>`;
+/** 전체 표 소계·합계의 이름 칸: 인트라넷과 비교하지 않은 수(이익 합에는 들고 차이 합에는 안 든다). */
+const MISS = `<span data-ft-miss="diff" data-ft-label="비교 안 함"></span>`;
 const th = (label: string, cls = "") => `<th${cls ? ` class="${cls}"` : ""}>${label}</th>`;
 
-function gapBody(r: ProfitGapRow): string {
+/** listed = 전체 표에 그 프로젝트 줄이 있음(팀장 승인 전은 없음). */
+function gapBody(r: ProfitGapRow, listed: boolean): string {
   const state = r.v?.state === "끝남" ? (r.v.rule === "settled" ? "시스템이 끝냄" : "확인함") : r.v?.state === "지켜보는 중" || r.v?.state === "판단 못 함" ? r.v.why : "";
-  return `<p>${esc([r.code, r.approval, r.closed ? "완료" : "", state].filter(Boolean).join(" · "))}. 수익률은 인트라넷 ${pct(profitRatio(r.quote, r.iProfit))}, 장부 ${pct(projectMargin(r.revenue, r.cost))}입니다. <a href="#own/proj-${encodeURIComponent(r.id)}">장부 전표</a></p>
+  return `<p>${esc([r.code, r.approval, r.closed ? "완료" : "", state].filter(Boolean).join(" · "))}. 수익률은 인트라넷 ${pct(profitRatio(r.quote, r.iProfit))}, 장부 ${pct(projectMargin(r.revenue, r.cost))}입니다.${listed ? ` <a href="#own/proj-${encodeURIComponent(r.id)}">장부 전표</a>` : ""}</p>
 <div class="gap-why cs-calc">${clueList(r.clues)}${bridge(r)}</div>`;
 }
 
-function gapTable(rep: ReportModel, g: ProfitGapModel): string {
+function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
+  const listed = new Set(shownProjects(m.projects).map((x) => x.id));
   const diffs = g.rows.filter((r) => r.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.code.localeCompare(b.code)), same = g.rows.filter((r) => !r.diff);
   const was = rep.prevMonth?.gaps, cols = was ? 7 : 6;
   const n = (f: (r: ProfitGapRow) => boolean) => diffs.filter(f).length;
@@ -100,7 +104,7 @@ function gapTable(rep: ReportModel, g: ProfitGapModel): string {
     const attrs = ` id="r-gap-${esc(r.id)}" data-code="${esc(r.code)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`,
       s: { name: r.name, ev: r.event ?? null, ip: r.iProfit, bp: r.bProfit, diff: r.diff, abs: Math.abs(r.diff), was: was ? was[r.id] ?? null : null }, by: { state: `${GROUPS.indexOf(grp)}|${grp.name}` } })}`;
     const say = act ? `<b>${esc(TODO.get(act.key) ?? "")}.</b> ` : r.v?.rule === REOPENED ? "<b>다시 연 것입니다.</b> " : "";
-    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event)}</td>${nTd("인트라넷 이익", amt(r.iProfit))}${nTd("장부 이익", amt(r.bProfit))}${nTd("이익 차이", signedAmt(r.diff), " tot")}${was ? nTd("지난달 차이", signedAmt(was[r.id])) : ""}<td class="wy">${say}${esc(why)}</td>`, cols, gapBody(r), attrs, `kid${nd ? " nd" : ""}`);
+    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event)}</td>${nTd("인트라넷 이익", amt(r.iProfit))}${nTd("장부 이익", amt(r.bProfit))}${nTd("이익 차이", signedAmt(r.diff), " tot")}${was ? nTd("지난달 차이", signedAmt(was[r.id])) : ""}<td class="wy">${say}${esc(why)}</td>`, cols, gapBody(r, listed.has(r.id)), attrs, `kid${nd ? " nd" : ""}`);
   }).join("");
   const fixed = (label: string, xs: ProfitGapRow[], open = "") => { const t = gapTotals(xs);
     return `<tr class="sum"><td>${open || label}<small>${cnt(xs.length)}곳</small></td><td></td>${nTd("인트라넷 이익", amt(t.iProfit))}${nTd("장부 이익", amt(t.bProfit))}${nTd("이익 차이", signedAmt(t.diff), " tot")}${was ? "<td></td>" : ""}<td class="wy"></td></tr>`; };
@@ -113,11 +117,11 @@ function gapTable(rep: ReportModel, g: ProfitGapModel): string {
 
 // ───────── 전체 표 ─────────
 
-/** 이 프로젝트의 이익 차이: 견준 것은 다른 곳 표와 같은 값, 견주지 않은 것(행사 시작 전 등)과 견적 없는 것은 null, 관리팀 승인까지 끝나 표에서 뺀 것은 같은 식으로. */
-/* why = 다른 곳 표에 까닭 줄이 있음(링크를 걸 수 있음). */
+/** 이 프로젝트의 이익 차이. 모델이 비교한 값(다른 곳 표의 줄, 관리팀 승인까지 끝나 표에서 뺀 줄)만 읽고, 비교하지 않은 것(행사 시작 전·전표 없음·견적 없음)은 null.
+ *  why = 다른 곳 표에 까닭 줄이 있음(링크를 걸 수 있음). */
 function gapOf(x: Project, g: ProfitGapModel | null | undefined): { ip: number | null; diff: number | null; why: boolean } {
-  const r = g?.rows.find((q) => q.id === x.id), ip = r ? r.iProfit : x.planRevenue ? x.planRevenue - x.planCost : null;
-  return { ip, diff: r ? r.diff : ip == null || g?.uncompared.some((u) => u.id === x.id) ? null : ledgerProfit(x) - ip, why: !!r?.diff };
+  const r = g?.rows.find((q) => q.id === x.id), c = r ?? g?.excluded.rows.find((q) => q.id === x.id);
+  return { ip: c ? c.iProfit : x.planRevenue ? x.planRevenue - x.planCost : null, diff: c ? c.diff : null, why: !!r?.diff };
 }
 const monthKey = (iso?: string) => (iso ? `${999999 - Number(iso.slice(0, 7).replace("-", ""))}|${iso.slice(0, 4)}년 ${+iso.slice(5, 7)}월` : "999999|행사일 없음");
 const clientKey = (c: string) => (c ? `1|${c}` : "2|거래처 없음");
@@ -148,9 +152,9 @@ function allTable(m: ReportModel): string {
   return `<div data-how="${esc(PROJ_HOW)}">${ftWrap("proj", { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀", limit: 40,
     chips: [{ k: "all", label: "전부", n: rows.length }, { k: "run", label: "진행 중", n: n((q) => !q.x.done) }, { k: "done", label: "완료", n: n((q) => q.x.done) }, { k: "low", label: "수익률 10% 아래", n: n(low) }],
     group: { label: "팀", options: m.teams.filter((t) => ps.some((x) => x.teamId === t.id)).map((t) => [t.id, t.name] as [string, string]) },
-    by: { options: [{ k: "month", label: "행사 달" }, { k: "team", label: "팀" }, { k: "client", label: "거래처" }], head: `<tr class="ft-gh sum">${ghName("개")}${sums}</tr>` } },
+    by: { options: [{ k: "month", label: "행사 달" }, { k: "team", label: "팀" }, { k: "client", label: "거래처" }], head: `<tr class="ft-gh sum">${ghName("개", MISS)}${sums}</tr>` } },
   `<table class="csh csh-p"><thead><tr>${th(ftSort("프로젝트", "name", 1))}${th(ftSort("행사", "ev", 1), "d")}${([["견적", "quote"], ["장부 매출", "rev"], ["실행가", "plan"], ["장부 원가", "cost"], ["인트라넷 이익", "ip"], ["장부 이익", "bp"]] as const).map(([l, c]) => th(ftSort(l, c), "n")).join("")}${th(ftSort("이익 차이", "abs"), "n tot")}${th(ftSort("수익률", "rate", 1), "n")}${th(ftSort("낼 금액", "pay"), "n")}</tr></thead><tbody>${body}</tbody>
-<tfoot><tr class="sum"><td>합계<small><span data-ft-n></span>개</small></td>${sums}</tr></tfoot></table>`)}</div>`;
+<tfoot><tr class="sum"><td>합계<small><span data-ft-n></span>개${MISS}</small></td>${sums}</tr></tfoot></table>`)}</div>`;
 }
 
 // ───────── 작년 표 ─────────
@@ -211,7 +215,7 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
     : `이익이 다른 ${cnt(diffN)}곳 가운데 확인이 안 끝난 것은 ${cnt(left)}곳입니다.${fix ? ` 노란 줄 ${cnt(fix)}곳은 고치면 맞춰집니다.` : " 고칠 것은 없습니다."}`;
   const bad = g && !g.balanced ? " 원인별 합이 차이와 어긋난 줄이 있습니다." : "", pv = m.projectsPrev?.rows.length ? m.projectsPrev : null, p = pv && prevTable(m, pv), n = shownProjects(m.projects).length;
   const spans: Span[] = [
-    { k: "d", name: "이익이 다른 곳", title: "월간 보고에 들어가는 프로젝트 이익 차이", lead: lead + bad, html: g ? gapTable(rep, g) : `<p class="meta">인트라넷 프로젝트 목록이 없어 비교하지 못했습니다.</p>` },
+    { k: "d", name: "이익이 다른 곳", title: "월간 보고에 들어가는 프로젝트 이익 차이", lead: lead + bad, html: g ? gapTable(rep, g, m) : `<p class="meta">인트라넷 프로젝트 목록이 없어 비교하지 못했습니다.</p>` },
     { k: "all", name: "전체 표", title: `${m.asOf.slice(0, 4)}년 프로젝트 ${cnt(n)}개`, lead: "견적·실행가는 인트라넷, 매출·원가는 장부 값입니다. 해를 넘긴 프로젝트는 작년분까지 더했습니다.", html: allTable(m) },
     ...(pv && p ? [{ k: "p", name: `${pv.year}년`, title: `${pv.year}년 프로젝트`, lead: p.lead, html: p.html }] : []),
     { k: "etc", name: "원인·팀 목표", title: "원인별로 모아 보기와 팀 목표", lead: "차이를 원인별로 모은 표, 팀 목표 넣기, 진행 단계와 수주 잔고입니다.", html: lower(m) },

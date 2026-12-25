@@ -353,7 +353,7 @@ describe("프로젝트 표의 안내·계산 방법(묶음 7: 그린 뒤 CSS로 
     const h = renderOwn(m, { added: new Set<string>() }, "proj");
     expect(h.match(/id="r-projp-p1"[^]*?<\/tr>/)![0]).toMatch(/data-l="수익률">[–—]</);
     const g = makeSample();
-    g.profitGap = { excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0 }, summary: [], uncompared: [], unassigned: { revenue: 0, cost: 0, lines: 0 }, balanced: true,
+    g.profitGap = { excluded: { n: 0, diffN: 0, iProfit: 0, bProfit: 0, rows: [] }, summary: [], uncompared: [], unassigned: { revenue: 0, cost: 0, lines: 0 }, balanced: true,
       rows: [{ id: "g1", code: "G1", name: "가", quote: 100, budget: 50, revenue: 200, cost: -100, iProfit: 50, bProfit: 300, diff: 250, parts: [], note: "", closed: false, clues: [], approval: "승인 전" }] };
     const gap = (["proj", "check", "pl", "todo"] as const).map((part) => renderOwn(g, { added: new Set<string>() }, part)).join("");
     expect(gap.match(/수익률은 인트라넷 [^<]*장부 [^<]*입니다/)![0]).toMatch(/장부 [–—]입니다/);
