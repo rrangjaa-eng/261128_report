@@ -165,8 +165,8 @@ export function mountShell(h: ShellHooks) {
       h.setOwnPart(slot.dataset.own as OwnPart);
     }
     if (!/^#own\//.test(location.hash)) { const m = menuOf(r), at = m.parts.find((p) => { const x = routeOf(`#${p.go}`); return x.page === r.page && x.pane === r.pane; }); remember([m.id, ...(at ? [at.go] : [])], location.hash); }
+    drawBack(page);   // 높이를 재기 전에
     h.onShow(page);
-    drawBack(page);
   }
 
   // ── 마지막 본 곳(메뉴마다·부분마다, 이 브라우저에만) ──

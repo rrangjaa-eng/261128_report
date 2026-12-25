@@ -136,7 +136,7 @@ export function weekSnap(m: ReportModel, st: ViewState): WeekSnap {
 export function monthSnap(m: ReportModel): MonthSnap {
   const lm = m.lastMonth;
   return { month: lm.month, in: lm.inTotal, out: lm.outTotal, sales: m.monthSales.sales, profit: profitOf(m.profit.month), end: lm.end, overdue: sum(m.overdue),
-    ...(m.profit.month.sga == null ? {} : { sga: m.profit.month.sga }), ...(m.profitGap ? { gapN: gapRows(m.profitGap).length } : {}) };
+    ...(m.profit.month.sga == null ? {} : { sga: m.profit.month.sga }), ...(m.profitGap ? { gapN: gapRows(m.profitGap).length, gaps: Object.fromEntries(m.profitGap.rows.filter((r) => r.diff).map((r) => [r.id, r.diff])) } : {}) };
 }
 /** 지금 것보다 앞선 것 중 가장 늦은 것. */
 const before = <T>(xs: Record<string, T>, key: string): T | null => {
@@ -148,7 +148,7 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   const lw = before(h.weeks, m.fourWeeks.payDate);
   const pmSnap = m.prevMonth ? h.months[m.prevMonth.month] ?? null : before(h.months, m.lastMonth.month);
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
-  const prevMonth = m.prevMonth ? { ...m.prevMonth, overdue: m.prevMonth.overdue ?? pmSnap?.overdue ?? null, ...(pmSnap?.gapN == null ? {} : { gapN: pmSnap.gapN }) } : pmSnap;
+  const prevMonth = m.prevMonth ? { ...m.prevMonth, overdue: m.prevMonth.overdue ?? pmSnap?.overdue ?? null, ...(pmSnap?.gapN == null ? {} : { gapN: pmSnap.gapN }), ...(pmSnap?.gaps ? { gaps: pmSnap.gaps } : {}) } : pmSnap;
   // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교.
   const lwEnd = lw?.plan?.length ? lw.plan.reduce((a, x) => (x.date > a ? x.date : a), "") : "";
   const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd,

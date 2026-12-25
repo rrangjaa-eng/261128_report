@@ -13,6 +13,7 @@ import { stampStored } from "./ownPage";
 import { buildClosing } from "../closing/build";
 import { mergeStamped } from "../../../server/value-sync.mjs";
 import { renderOwn } from "./views";
+import { renderProj } from "./projSheet";
 
 type P = Record<string, { label: string; parts: Record<string, { at: string; rows: Record<string, unknown>[] }> }>;
 /** 관리팀 승인까지 끝난 P1: 장부 원가 350(중복 없음)이 실행가 300보다 많다. */
@@ -50,6 +51,18 @@ describe("승인 끝·전표 단서 없는 프로젝트 차이", () => {
     expect(verdict(build(settledCaps({ journal: dup }))).rule).toBe("differs");
     const unread = [{ 번호: "1", 파트너: "Z", 금액: "협의", 지급요청일: "2026.12.04", 등록일: "2026-11-25 10:00:00", 행사명: "[P1] 행사", pro_num: "77", quo_num: "9", 사장님승인: "미승인" }];
     expect(verdict(build(settledCaps({ pays: unread }))).rule).toBe("differs");
+  });
+  it("표에서 뺀 것(고치면 없어질 까닭이 없음)도 모델이 준 차이를 전체 표에 그대로 쓰고, 비교하지 않은 것은 화면이 따로 세지 않는다(2026-12-26)", () => {
+    const cell = (d: ReturnType<typeof build>) => renderProj(d.model, d.model).split('id="r-proj-P1"')[1]!.match(/data-l="이익 차이">([^<]*)</)![1];
+    const out = build(settledCaps({ cost: 280 }));
+    expect(out.model.profitGap!.rows).toEqual([]);
+    expect(out.model.profitGap!.excluded.rows).toEqual([{ id: "P1", iProfit: 200, diff: 20 }]);
+    expect(cell(out)).toBe("+20");
+    const c = settledCaps() as unknown as P;   // 장부 전표가 하나도 없는 승인 끝 프로젝트
+    c.wehago_journal!.parts.a!.rows = c.wehago_journal!.parts.a!.rows.filter((r) => !JSON.stringify(r).includes("[P1]"));
+    const none = build(c as unknown as Captures);
+    expect(none.model.profitGap!.excluded.rows).toEqual([]);
+    expect(cell(none)).toBe("—");
   });
   it("자료가 오래돼 보류면 끝내지도 기록하지도 않고, 지난 보고도 그대로 전부 보인다", () => {
     const held = buildOwn(settledCaps(), "20261220", { minCash: null, fixes: emptyFixes() })!;
