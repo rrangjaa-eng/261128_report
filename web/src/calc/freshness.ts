@@ -8,8 +8,12 @@ import { daysBetween, seoulDayOf } from "./util";
 /** 자료가 이만큼(날) 넘게 오래되면 쓰지 않는다. 예전 프로그램 '위험_자료경과일' 기본값과 같다. */
 export const STALE_DAYS = 7;
 
-/** 점검이 자료 자체를 보는 것이면(오래됨·빠진 행) 그 자료와 까닭. 보류 줄이 같은 말을 이미 하면 또 묻지 않는다(advice.ts judgeCheck). */
+/** 점검이 자료 자체를 보는 것이면(오래됨·빠진 행) 그 자료와 까닭. 보류 줄이 같은 말을 이미 하면 또 묻지 않는다(sameAsHold). */
 export type HoldOf = Pick<Hold, "id" | "state">;
+export const SAME_AS_HOLD = "그 자료의 판단 보류 줄과 같은 말입니다.";
+/** 어긋난 점검이 자료 보류 줄과 같은 말인지: 점검 문장(calc/advice.ts)과 점검 줄(homeJudge.ts)이 함께 쓴다. */
+export const sameAsHold = (c: { status: string; holdOf?: HoldOf }, holds: readonly Hold[]): boolean =>
+  c.status === "fail" && !!c.holdOf && holds.some((h) => h.id === c.holdOf!.id && h.state === c.holdOf!.state);
 export type SourceId = "book" | "plan" | "requests" | "projects";
 export interface Hold { id: SourceId; name: string; state: "없음" | "모름" | "오래됨" | "일부"; why: string;
   /** 이 자료 때문에 보류한 점검 수와 그 안의 처리할 건수(report/checkEvidence.ts holdChecks 가 센다). */ checks?: number; rows?: number }

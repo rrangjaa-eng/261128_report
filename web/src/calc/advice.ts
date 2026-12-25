@@ -1,7 +1,7 @@
 // 장부·자금 쪽 판단 한 곳(판단 구조 2단계, 2026-12-25). 계산 결과에 규칙을 대어 PC(브라우저) 안에서 만든다. 자료를 밖으로 보내지 않는다.
 // judgeBook 이 주제마다 대상 전체를 판단해 상태와 까닭을 남기고, 「확인할 것」 문장(adviseFrom)은 그 「물어볼 것」에서만 나온다.
 // 모르는 값(null)은 「판단 못 함」이다. 0 으로 보지 않는다.
-import { heldNames, partFor, type Hold, type HoldOf } from "./freshness";
+import { heldNames, partFor, sameAsHold, SAME_AS_HOLD, type Hold, type HoldOf } from "./freshness";
 import { AR_DAYS } from "./inflow";
 import type { Billed } from "./gapclues";
 import { ask, done, heldVerdict, judgeAll, unsure, watch, type Judgement, type Verdict } from "./judge";
@@ -55,7 +55,7 @@ function judgeCheck(c: NonNullable<AdviceInput["checks"]>[number], holds: readon
   if (c.held) return unsure("held", c.held);
   if (c.status === "fail" && c.partOf && failed.has(c.partOf)) return done("check-part", `「${c.partOf}」 점검이 같은 줄을 이미 묻습니다.`);
   // 자료가 오래됐다·빠졌다는 말은 보류 줄이 이미 했으므로 같은 자료·같은 까닭이면 또 묻지 않는다.
-  if (c.status === "fail" && c.holdOf && holds.some((h) => h.id === c.holdOf!.id && h.state === c.holdOf!.state)) return unsure("held", "그 자료의 판단 보류 줄과 같은 말입니다.");
+  if (sameAsHold(c, holds)) return unsure("held", SAME_AS_HOLD);
   if (c.status === "fail") return ask("check-fail", `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.`);
   return c.rows?.some((r) => r._fix || r._seen || r._collect || r._upload) ? ask("check-rows", "점검에 처리할 건이 있습니다.") : unsure("check-unknown", c.detail || "맞는지 알 수 없습니다.");
 }

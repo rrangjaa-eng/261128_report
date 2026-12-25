@@ -149,6 +149,15 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
       expect(b.get("C")).toBeUndefined();
     }
   });
+  it("계산서를 먼저 가져간 프로젝트를 빼고 남은 것으로 다시 맞춘다: 금액이 안 맞는 프로젝트가 먼저 놓여도 결과가 같다", () => {
+    const X = row({ code: "X", quote: 13_000_000 }), B = row({ code: "B", quote: 19_000_000 }), A = row({ quote: 30_000_000 });
+    const lines = [...["X", "B", "A"].map((code) => L({ kind: "rev", amt: 10_000_000, code })), ...[3, 4, 5].map((n) => L({ kind: "rev", amt: n * 1_000_000, code: null }))];
+    const seen = [[X, B, A], [X, A, B], [B, X, A], [B, A, X], [A, X, B], [A, B, X]].map((rows) => {
+      const b = billedElsewhere(gapClues({ asOf: "20261208", rows, projects: rows, lines, pays: [], linked: new Set() }));
+      return [b.get("X"), b.get("B"), b.get("A")];
+    });
+    for (const [x, b, a] of seen) { expect(x).toMatchObject({ all: true, amount: 3_000_000 }); expect(b).toMatchObject({ all: true, amount: 9_000_000 }); expect(a).toBeUndefined(); }
+  });
   it("계산서 중복·매출 취소", () => {
     const cs = run(row({ revenue: 10_000_000, quote: 10_000_000 }), [L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: -1_000_000 }), L({ kind: "rev", amt: 1_000_000 })]);
     expect(rules(cs)).toEqual(expect.arrayContaining(["rev_dup", "rev_cancel"]));

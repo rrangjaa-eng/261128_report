@@ -310,6 +310,11 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     expect(row(weekCheck(m, st), "low")).toMatchObject({ need: [expect.stringContaining("분개장 일부가 빠진 값입니다.")], href: "#own/fw-low" });
     expect(row(weekCheck(m, st), "low").held).toBeUndefined();
   });
+  it("분개장이 보류면 6개월 안 부족 한 줄이 있어도 4주 최저 잔액은 보류로 둔다(그 줄은 4주 안의 말이 아니다)", () => {
+    const m = makeSample(); m.holds = [{ id: "book", name: "분개장", state: "일부", why: "분개장에 빠진 행이 있습니다." }];
+    m.advice.push({ text: "4주 뒤부터 6개월 안에 모자란 달이 1개월 있습니다.", figure: -1, ref: "flow-2027-03", level: "확인" });
+    expect(row(weekCheck(m, st), "low")).toMatchObject({ need: ["4주 뒤부터 6개월 안에 모자란 달이 1개월 있습니다."], why: [], held: [{ id: "book" }], href: "#own/flow-2027-03" });
+  });
   it("계산서 미발행 건수는 보고서가 적는 목록 그대로(미발행으로 세지 않은 것은 뺌)", () => {
     const m = makeSample(), x = m.monthSales.invoicesDue[0]!;
     m.monthSales.invoicesOther = [{ ...x, id: "o", why: "elsewhere" as never }];

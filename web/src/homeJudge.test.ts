@@ -77,6 +77,20 @@ describe("첫 화면 판단", () => {
     expect(Object.values(st)).toContain("끝남"); expect(Object.values(st)).toContain("판단 못 함");
     expect(Object.keys(st)).toHaveLength(8);
   });
+  it("줄이 하나라도 올라온 점검만 문장을 뺀다. 「n건 더」로만 남을 점검은 문장 한 줄로 둔다(같은 일은 한 번만)", () => {
+    const rows = (p: string) => [1, 2, 3].map((n) => ({ 거래처: `${p}${n}`, _seen: `dup:${p}${n}`, _sig: "s" }));
+    const say = (t: string) => ({ text: `「${t}」이 맞지 않습니다.`, figure: null, ref: chkRef(t), level: "주의" });
+    const m = { ...own(), checks: ["첫째", "둘째"].map((t) => ({ status: "fail", title: t, detail: "d", rows: rows(t) })), advice: ["첫째", "둘째"].map(say) } as unknown as ReportModel;
+    const about = judgeHome(inp({ model: m })).items.filter((x) => x.kind === "점검");
+    expect(about.map((x) => x.title)).toEqual(["「둘째」이 맞지 않습니다.", "첫째1", "첫째2", "첫째3"]);
+  });
+  it("자료 보류 줄이 이미 말한 점검(오래됨·빠진 행)의 줄은 또 올리지 않는다", () => {
+    const hold = { id: "book", name: "분개장", state: "일부", why: "분개장에 빠진 행이 있습니다." };
+    const m = (state: string) => ({ ...own(), advice: [], holds: [hold], checks: [{ status: "fail", title: "빠진 행 · 분개장", detail: "d", holdOf: { id: "book", state }, rows: [{ 달: "11월", _collect: 1 }] }] }) as unknown as ReportModel;
+    const at = (state: string) => of({ model: m(state) }, "점검 줄")[0]!;
+    expect(at("일부")).toMatchObject({ state: "판단 못 함", rule: "held" }); expect(at("일부").item).toBeUndefined();
+    expect(at("오래됨").state).toBe("물어볼 것");
+  });
   it("업무일지 할 일과 지난 다음 조치", () => {
     const h = judgeHome(inp({ todos: [{ id: "t1", title: "증빙", due: "2026-12-02", fromRoutine: "r|1", createdAt: "", updatedAt: "" }, { id: "t2", title: "정리", createdAt: "", updatedAt: "" }], lateNexts: [{ entryId: "e", idx: 1, title: "일지", what: "회신", due: "2026-11-01" }] }));
     expect(h.items.find((x) => x.id === "t1")!.acts.map((a) => a.label)).toEqual(["완료 처리", "일부 처리"]);

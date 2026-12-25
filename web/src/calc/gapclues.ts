@@ -236,17 +236,21 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     const to = hit[0]!, net = !sameWon(to.quote, v), sure = ls.every((l) => to.trades.has(tradeKey(l.tradeCode))) && v <= -me.short + INVOICE_SLACK;
     return [{ ls, v, to, net, sure, fits: near(v, (net ? netOfGross(to.quote) : to.quote) - to.revenue) }];
   });
-  // 계산서 줄마다 그것으로 모자란 매출이 다 설명되는 프로젝트. 둘 이상이면 어느 쪽 몫인지 모르고, 하나면 그 프로젝트 몫이라 다른 프로젝트의 근거로 다시 쓰지 않는다(표에 놓인 순서와 상관없이 먼저 모두 센다).
+  // 계산서 줄마다 그것으로 모자란 매출이 다 설명되는 프로젝트. 둘 이상이면 어느 쪽 몫인지 모르고, 하나면 그 프로젝트 몫이라 다른 프로젝트의 근거로 다시 쓰지 않는다.
+  // 한 번 셀 때마다 그때까지 정해진 것만 보고 모두 센 뒤 한꺼번에 적고, 남은 계산서로 새로 맞는 프로젝트가 없을 때까지 되풀이한다(표에 놓인 순서와 상관없음).
   const claims = new Map<JournalLine, Set<string>>();
-  const claim = (code: string, ls: readonly JournalLine[] | null) => { for (const l of ls ?? []) (claims.get(l) ?? claims.set(l, new Set()).get(l)!).add(code); };
-  for (const x of sales.values()) {
-    if (x.short > 1 && !x.netDone) { claim(x.code, fitOf(x, noCode(x))); claim(x.code, fitOf(x, inOther(x))); }
-    for (const o of otherQuote(x)) if (o.sure && o.fits) claim(o.to.code, o.ls);
+  const claim = (code: string, ls: readonly JournalLine[]) => { for (const l of ls) (claims.get(l) ?? claims.set(l, new Set()).get(l)!).add(code); };
+  /** 다른 프로젝트를 다 설명하는 계산서(이 프로젝트는 아님). */
+  const taken = (l: JournalLine, code: string) => { const c = claims.get(l); return !!c && !c.has(code); };
+  let open = [...sales.values()].filter((x) => x.short > 1 && !x.netDone);
+  const fitting = () => open.flatMap((x) => [noCode(x), inOther(x)].map((c) => ({ code: x.code, ls: fitOf(x, c.filter((l) => !taken(l, x.code))) ?? [] }))).filter((h) => h.ls.length);
+  const given = [...sales.values()].flatMap((x) => otherQuote(x).filter((o) => o.sure && o.fits).map((o) => ({ code: o.to.code, ls: o.ls })));
+  for (let hits = [...fitting(), ...given]; hits.length; hits = fitting()) {
+    for (const h of hits) claim(h.code, h.ls);
+    open = open.filter((x) => !hits.some((h) => h.code === x.code));
   }
   const claimants = (codes: readonly string[], ls: readonly JournalLine[]) => [...new Set(ls.flatMap((l) => [...(claims.get(l) ?? [])]))].filter((c) => !codes.includes(c)).map((c) => `[${c}]`);
   const others = (codes: readonly string[], ls: JournalLine[], sum: number) => [...new Set([...rivalsOf(codes, ls, sum), ...claimants(codes, ls)])];
-  /** 다른 프로젝트를 다 설명하는 계산서(이 프로젝트는 아님). */
-  const taken = (l: JournalLine, code: string) => { const c = claims.get(l); return !!c && !c.has(code); };
   const rivalNote = (rivals: string[]) => rivals.length ? `(${rivals.slice(0, 3).join("·")}도 그만큼 모자라 어느 쪽 몫인지 확인)` : "";
   /** 후보 매출 줄에서 이 프로젝트 몫: 모두 합쳐 맞으면 전부, 한 장(전표)만 맞으면 그 장, 아니면 전부 두되 맞지 않는다고 한다. 같은 금액이 모자란 다른 프로젝트가 있으면 어느 쪽 몫인지 모른다. */
   const revPick = (me: Sale, all: JournalLine[]) => {

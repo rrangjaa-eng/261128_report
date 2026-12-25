@@ -79,9 +79,9 @@ import { str, iso, isoM, rid, rows, isCash, isDeposit, reportMonthOf, toExpected
 import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
 import { accountList, buildCostTable } from "../costs/table";
 
-/** 지급 요청 목록 상태 아래 작은 글자. 인트라넷 칸 글자(단추 글자)를 그대로 보이지 않는다(「반려」 단추가 반려로 읽힘, 2026-12-04). */
 /** 일부만 받으면 판단을 보류하는 자료(calc/freshness.ts)와 그 수집 칸. */
 const HOLD_SOURCES: [SourceId, string][] = [["book", "wehago_journal"], ["requests", "intranet_payments"], ["projects", "intranet_projects"]];
+/** 지급 요청 목록 상태 아래 작은 글자. 인트라넷 칸 글자(단추 글자)를 그대로 보이지 않는다(「반려」 단추가 반려로 읽힘, 2026-12-04). */
 const APPROVAL_TEXT: Record<PayStage, string> = { "승인 끝남": "", "관리팀 승인함": "관리팀 승인함 · 대표 승인 전", "관리팀 승인 전": "관리팀 승인 전", "모름": "승인 항목 글자 미확인" };
 export { reportMonthOf };
 

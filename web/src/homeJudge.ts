@@ -2,7 +2,7 @@
 // 들어온 값만 보는 계산이라 시험할 수 있고, 목록과 확인표 아래 건수가 모두 이 결과(items)를 읽는다.
 // 대상마다 상태와 까닭이 남는다(calc/judge.ts). 장부·자금 쪽 판단은 모델이 이미 한 것(model.judged)을 그대로 잇는다.
 import { ask, done, unsure, watch, type Judgement, type Verdict } from "./calc/judge";
-import { heldBy } from "./calc/freshness";
+import { heldBy, sameAsHold, SAME_AS_HOLD } from "./calc/freshness";
 import { FIX_NAMES, isFixKind } from "./calc/fixes";
 import { amt, cnt, wonT } from "./calc/money";
 import { toIso } from "./calc/util";
@@ -76,14 +76,33 @@ export function judgeHome(inp: HomeIn): Home {
   const { today: t, model: m, closing: cl } = inp;
   const judged: HomeJudgement[] = [...(m?.judged ?? [])], items: TodayItem[] = [];
   /** 대상 하나의 판단을 적고, 「물어볼 것」이면 줄을 올린다. */
-  const put = (topic: string, target: string, name: string, v: Verdict, item?: () => TodayItem) => {
+  const put = (topic: string, target: string, name: string, v: Verdict, item?: () => TodayItem, to = items) => {
     const j: HomeJudgement = { topic, target, name, ...v };
-    if (v.state === "물어볼 것" && item) items.push((j.item = item()));
+    if (v.state === "물어볼 것" && item) to.push((j.item = item()));
     judged.push(j);
   };
   const noModel = unsure("no-data", "분개장을 받지 않았습니다."), noClosing = unsure("no-data", "결산 자료가 없습니다.");
 
-  const told = new Set((m?.checks ?? []).filter((c) => c.status !== "ok" && c.rows?.some((r) => !heldCheck(c, r) && rowKind(r))).map((c) => chkRef(c.title)));
+  // 점검 줄을 먼저 정한다: 제 줄이 하나라도 올라온 점검은 「맞지 않습니다」 문장을 또 올리지 않는다(놓이는 자리는 아래 그대로).
+  const fromChecks: TodayItem[] = [], told = new Set<string>(), holds = m?.holds ?? [];
+  const per: Record<string, number> = {}, rest = new Map<Check, number>(), have = new Set(inp.todos.map((x) => x.fromCheck ?? "").filter(Boolean));
+  for (const c of m?.checks ?? []) {
+    if (c.status === "ok") continue;   // 통과한 점검은 점검 하나로 이미 「끝남」(model.judged)
+    const same = sameAsHold(c, holds);
+    (c.rows ?? []).forEach((r, i) => {
+      const kind = rowKind(r), at = `${c.title}|${i + 1}`, name = c.label ?? c.title;
+      if (same) return put("점검 줄", at, name, unsure("held", SAME_AS_HOLD));
+      if (heldCheck(c, r)) return put("점검 줄", at, name, unsure("held", c.held!));
+      if (!kind) return put("점검 줄", at, name, r._info ? done("info", "참고로 보이는 줄입니다.") : unsure("no-act", "여기서 바로 처리할 방법이 없는 줄입니다. 점검 화면에서 보입니다."));
+      const v = ask(`row-${kind}`, "점검에서 바로 처리할 건입니다.");
+      if ((per[kind] = (per[kind] ?? 0) + 1) > PER_KIND) { rest.set(c, (rest.get(c) ?? 0) + 1); return put("점검 줄", at, name, v); }
+      told.add(chkRef(c.title));
+      put("점검 줄", at, name, v, () => checkItem(c, r, kind, have), fromChecks);
+    });
+  }
+  // 줄이 하나도 못 올라온 점검은 문장이 있으면 문장 한 줄, 없으면 「n건 더」 한 줄.
+  const said = new Set((m?.advice ?? []).map((a) => a.ref).filter((ref) => !told.has(ref)));
+  for (const [c, n] of rest) if (!said.has(chkRef(c.title))) fromChecks.push({ id: `fixmore-${c.title}`, kind: "점검", title: `${c.label ?? c.title}: 바로 처리할 건 ${cnt(n)}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}` }] });
   const adv = adviceTodos(m, t, told);
   items.push(...adv.items);
 
@@ -99,19 +118,7 @@ export function judgeHome(inp: HomeIn): Home {
   for (const x of inp.taxes ?? []) put("세금 납부", x.id, x.label, ask("tax-soon", "30일 안에 내야 합니다."),
     () => ({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : wonT(x.amount)} · ${x.state}`, due: toIso(x.date), acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] }));
 
-  const per: Record<string, number> = {}, rest = new Map<Check, number>(), have = new Set(inp.todos.map((x) => x.fromCheck ?? "").filter(Boolean));
-  for (const c of m?.checks ?? []) {
-    if (c.status === "ok") continue;   // 통과한 점검은 점검 하나로 이미 「끝남」(model.judged)
-    (c.rows ?? []).forEach((r, i) => {
-      const kind = rowKind(r), at = `${c.title}|${i + 1}`, name = c.label ?? c.title;
-      if (heldCheck(c, r)) return put("점검 줄", at, name, unsure("held", c.held!));
-      if (!kind) return put("점검 줄", at, name, r._info ? done("info", "참고로 보이는 줄입니다.") : unsure("no-act", "여기서 바로 처리할 방법이 없는 줄입니다. 점검 화면에서 보입니다."));
-      const v = ask(`row-${kind}`, "점검에서 바로 처리할 건입니다.");
-      if ((per[kind] = (per[kind] ?? 0) + 1) > PER_KIND) { rest.set(c, (rest.get(c) ?? 0) + 1); return put("점검 줄", at, name, v); }
-      put("점검 줄", at, name, v, () => checkItem(c, r, kind, have));
-    });
-  }
-  for (const [c, n] of rest) items.push({ id: `fixmore-${c.title}`, kind: "점검", title: `${c.label ?? c.title}: 바로 처리할 건 ${cnt(n)}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}` }] });
+  items.push(...fromChecks);
 
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 모델의 판단(ref mincash)에서 온다.
   put("팀 목표", "team-goal", "올해 팀 목표", !m ? noModel : !m.teams?.length ? done("no-team", "팀이 없습니다.") : Object.values(inp.targets ?? {}).some((v) => Number(v) > 0) ? done("goal-set", "입력했습니다.") : ask("goal-missing", "팀별 매출 목표가 없습니다."),

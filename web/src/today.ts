@@ -5,6 +5,7 @@ import { escapeText as esc } from "./escape";
 import { isoAddDays, weekdayOf } from "./calc/util";
 import type { InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
+import { isCashRef } from "./report/format";
 import { gapRows } from "./summary";
 import { cutPages, PAGE_OFF, pagerText } from "./pager";
 import { cnt, signedWonT, wonT } from "./calc/money";
@@ -120,7 +121,7 @@ function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: To
 export function adviceKind(ref: string): { kind: TodayKind; act: string } {
   if (ref === "mincash") return { kind: "자금", act: "입력" };
   if (/^ar/.test(ref)) return { kind: "미수", act: "근거 보기" };
-  if (/^(fw-|flow-|req|ap|pay|acct)/.test(ref)) return { kind: "자금", act: "근거 보기" };
+  if (isCashRef(ref)) return { kind: "자금", act: "근거 보기" };
   if (ref === "o-check" || ref.startsWith("chk-")) return { kind: "점검", act: "해당 행 보기" };
   if (ref.startsWith("proj-")) return { kind: "손익·프로젝트", act: "프로젝트 보기" };
   if (ref === "o-advice") return { kind: "기타", act: "보기" };
