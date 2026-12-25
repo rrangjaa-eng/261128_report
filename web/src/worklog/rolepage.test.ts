@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
+import { DUTIES } from "./duty";
+import type { Ledger } from "./ledger";
+import { asOf } from "./matter";
+import { dayRows, rolePage } from "./rolepage";
+
+const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
+const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...x });
+const td = (id: string, title: string, x: Partial<Todo> = {}): Todo => ({ id, title, createdAt: t, updatedAt: t, ...x });
+const S = "2099-01-01", E = "2099-01-31";
+const page = (x: Partial<Worklog>, s = S, e = E, picks = {}) => rolePage({ ...emptyWorklog(), ...x }, s, e, { today: "2099-02-01", picks });
+
+describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐다는 것만 보여주는 거야」)", () => {
+  it("구분 다섯을 모두 싣고, 이어지지 않은 업무는 처리 건수 = 완료 + 진행", () => {
+    const p = page({ entries: [en("a", "매출 세금계산서 발행"), en("b", "2월 급여대장 작성"), en("c", "사무실 임대차 계약 검토", { detail: { next: { what: "계약서 회신 확인", who: "", due: "" } } })], todos: [td("t", "계약서 회신 확인", { fromEntry: "c", due: "2099-02-10" })] });
+    expect(p.duties.map((d) => d.duty)).toEqual([...DUTIES]);
+    for (const d of p.duties) expect(d.acts).toBe(d.done + d.ongoing);
+    expect(p.duties.reduce((n, d) => n + d.acts, 0)).toBe(3);
+    expect(p.ongoing.map((x) => [x.title, x.due])).toEqual([["사무실 임대차 계약 검토", "2099-02-10"]]);
+    expect(p.done.flatMap((x) => x.entries.map((e) => e.id)).sort()).toEqual(["a", "b"]);
+  });
+  it("같은 업무 종류는 한 줄로 모아 건수와 처음·마지막 날을 적는다", () => {
+    const p = page({ entries: [en("a", "갑 거래처 세금계산서 발행"), en("b", "을 거래처 세금계산서 발행", { date: "2099-01-20" })] });
+    expect(p.done).toHaveLength(1);
+    expect(p.done[0]).toMatchObject({ duty: "회계·세무", type: "매출 세금계산서 발행", n: 2, first: "2099-01-05", last: "2099-01-20" });
+  });
+  it("처리 내용은 적힌 글·조치·결과만 쓴다", () => {
+    const p = page({ entries: [en("a", "중복 매입 계산서 발견", { detail: { action: "발행처에 취소 요청", result: "정정 완료", resultDate: "2099-01-06" } })] });
+    expect(p.done[0]!.how).toBe("중복 매입 계산서 발견, 발행처에 취소 요청, 정정 완료");
+  });
+  it("기간 뒤에 끝난 일은 그 기간에는 진행 중, 기간 뒤에 생긴 일은 없다", () => {
+    const x: Partial<Worklog> = { entries: [en("a", "사무실 이전 검토", { caseId: "c" }), en("z", "계약 체결", { date: "2099-02-03", caseId: "c", detail: { result: "체결", resultDate: "2099-02-03" } })],
+      cases: [{ id: "c", title: "사무실 이전", area: "총무", endedOn: "2099-02-03", createdAt: t, updatedAt: t } as never], todos: [td("n", "2월에 생긴 할 일", { createdAt: "2099-02-02T01:00:00Z" })] };
+    expect(page(x).ongoing.map((o) => o.title)).toEqual(["사무실 이전"]);
+    const feb = page(x, "2099-02-01", "2099-02-28");
+    expect(feb.ongoing).toEqual([]); expect(feb.duties.reduce((n, d) => n + d.done, 0)).toBe(1);
+  });
+  it("아직 시작하지 않은 할 일과 반복 업무 할 일은 진행 중에 넣지 않는다", () => {
+    expect(page({ todos: [td("a", "비품 구매"), td("b", "월 결산", { fromRoutine: "r|2099-01-31", due: "2099-01-31" })] }).ongoing).toEqual([]);
+  });
+  it("진행 상황에 대표의 결정을 재촉하는 말이 없다", () => {
+    const p = page({ entries: [en("a", "복합기 교체 견적 비교", { kind: "이슈", caseId: "c", detail: { decisionNeeded: "업체 선정" } })], cases: [{ id: "c", title: "복합기 교체", area: "총무", createdAt: t, updatedAt: t } as never] });
+    expect(p.ongoing).toHaveLength(1); expect(JSON.stringify(p.ongoing.map((o) => [o.title, o.how]))).not.toMatch(/결정|결재|선정/);
+  });
+  it("정기 업무 기한 준수를 구분마다 나눈다", () => {
+    const p = page({ routines: [{ id: "r", title: "원천세 신고", every: "month", day: 10 } as never], todos: [td("b", "원천세 신고", { fromRoutine: "r|2099-01-12", due: "2099-01-12", doneOn: "2099-01-09" })] });
+    expect(p.duties.find((d) => d.duty === "회계·세무")).toMatchObject({ kept: 1, keptAll: 1 });
+  });
+  it("일지로 옮기지 않은 처리 기록은 완료로 세고, 자료 수집은 넣지 않는다", () => {
+    const p = page({ events: [{ id: "이체 파일|1", type: "이체 파일", at: t, date: "2099-01-05", label: "이체" }, { id: "자료 수집|1", type: "자료 수집", at: t, date: "2099-01-05", label: "수집" }] });
+    expect(p.done.map((x) => [x.duty, x.type, x.n, x.how])).toEqual([["자금", "지급요청 확인·지급", 1, "대량이체 1회"]]);
+  });
+  it("직접 고른 일지를 그 업무의 처리 내용으로 먼저 쓴다", () => {
+    const es = [en("a", "갑 거래처 세금계산서 발행"), en("b", "을 거래처 세금계산서 발행", { detail: { result: "전송 확인", resultDate: "2099-01-05" } })];
+    expect(page({ entries: es }).done.map((x) => [x.title, x.n, x.how])).toEqual([["을 거래처 세금계산서 발행", 1, "전송 확인"], ["매출 세금계산서 발행", 1, "갑 거래처 세금계산서 발행"]]);
+    expect(page({ entries: es }, S, E, { "회계·세무": ["a"] }).done[0]).toMatchObject({ title: "갑 거래처 세금계산서 발행", n: 1 });
+  });
+  it("asOf 는 원본을 바꾸지 않는다", () => {
+    const wl: Worklog = { ...emptyWorklog(), todos: [td("a", "x", { doneOn: "2099-02-03" })] }, copy = JSON.stringify(wl);
+    expect(asOf(wl, E).todos[0]!.doneOn).toBeUndefined(); expect(JSON.stringify(wl)).toBe(copy);
+  });
+  it("따로 싣지 않은 같은 종류의 일은 「외 N건」으로 센다", () => {
+    const p = page({ entries: ["갑", "을", "병"].map((x, i) => en(`e${i}`, `${x} 거래처 세금계산서 발행`)) });
+    expect(p.done).toHaveLength(1); expect(p.done[0]!.how).toMatch(/ 외 2건$/);
+  });
+  it("장부에서 센 건수는 그 업무 줄에 붙이고, 일지가 없으면 한 건으로 만든다", () => {
+    const extra = { 전표: { "2099-01-05": 7 } };
+    const a = rolePage(emptyWorklog(), S, E, { today: "2099-02-01", extra });
+    expect(a.done.map((x) => [x.duty, x.n, x.how])).toEqual([["회계·세무", 1, "전표 7건 입력"]]);
+    const d = en("d", "장부 전표 7건 입력(카드 7)", { drafts: [{ id: "초안|전표|2099-01-05", n: 7, made: "장부 전표 7건 입력(카드 7)" }] });
+    expect(rolePage({ ...emptyWorklog(), entries: [d] }, S, E, { today: "2099-02-01", extra }).done.map((x) => [x.n, x.how])).toEqual([[1, "전표 7건 입력"]]);
+  });
+  it("보고서에서 뺀 줄은 첫 장에서도 빠지고, 고친 문장은 첫 장에도 쓴다", () => {
+    const wl: Worklog = { ...emptyWorklog(), entries: [en("a", "매출 세금계산서 발행"), en("b", "사무실 청소 점검")] };
+    const p = rolePage(wl, S, E, { today: "2099-02-01", said: new Map([["a", null], ["b", { line: "w:e:b", title: "사무실 환경 점검", how: "이상 없음" }]]) });
+    expect(p.done.map((x) => [x.title, x.how])).toEqual([["사무실 환경 점검", "이상 없음"]]);
+  });
+});
+
+describe("일일 업무 보고의 처리 내역(사용자 2026-12-25 「일일은 시간도 다 보이게 해」)", () => {
+  const D = "2099-01-05", at = (hm: string) => new Date(`${D}T${hm}:00+09:00`).toISOString();
+  const e = (id: string, hm: string, text: string, x: Partial<Entry> = {}) => en(id, text, { createdAt: at(hm), ...x });
+  const rows = (es: Entry[], x: Partial<Worklog> = {}, lg: Ledger | null = null) => dayRows({ ...emptyWorklog(), entries: es, ...x }, lg, D, lg ? { extra: { 전표: { [D]: lg.vouchers.length } } } : {});
+  const times = (rs: ReturnType<typeof rows>) => rs.map((r) => [r.title, r.from, r.to]);
+  const book = (...hm: string[]): Ledger => ({ vouchers: hm.map((time, i) => ({ inserted: D, time, type: "일반전표", src: i % 2 ? "직접 입력" : "카드", key: `20990105-${i}` })), noInsert: 0, excluded: 0, asOf: D }) as never;
+  it("기록이 한 번이면 그 시각만 적고, 앞 기록을 시작 시각으로 짐작하지 않는다(사용자 2026-12-25)", () => {
+    const r = rows([e("a", "10:00", "매출 세금계산서 발행"), e("b", "11:20", "2월 급여대장 작성", { minutes: 30 })]);
+    expect(r.map((x) => [x.duty, x.title, x.from, x.to])).toEqual([["회계·세무", "매출 세금계산서 발행", null, "10:00"], ["인사·급여", "2월 급여대장 작성", null, "11:20"]]);
+  });
+  it("동시에 한 업무는 첫 기록 ~ 마지막 기록이 겹친 그대로", () => {
+    const r = rows([e("b", "10:10", "2월 급여대장 작성")], {}, book("09:40", "10:33", "14:05"));
+    expect(times(r)).toEqual([["전표 입력", "09:40", "14:05"], ["2월 급여대장 작성", null, "10:10"]]);
+    expect(r[0]!.how).toBe("전표 3건 입력(카드 2 · 직접 입력 1)");
+  });
+  it("같은 업무를 하루에 여러 번 기록하면 한 줄", () => {
+    const x = { entries: [e("a", "10:00", "임대차 계약 검토"), e("b", "15:00", "회신 확인")], todos: [td("t", "회신 확인", { fromEntry: "a", entryId: "b", doneOn: D, doneAt: at("15:00") })] };
+    const r = rows(x.entries, { todos: x.todos });
+    expect(times(r)).toEqual([["임대차 계약 검토", "10:00", "15:00"]]); expect(r[0]!.how).toBe("회신 확인");
+    const ev = (id: string, hm: string) => ({ id: `이체 파일|${id}`, type: "이체 파일" as const, at: at(hm), date: D, label: "이체" });
+    expect(rows([], { events: [ev("1", "13:00"), ev("2", "16:30")] })).toMatchObject([{ title: "대량이체", how: "2회 처리", from: "13:00", to: "16:30" }]);
+  });
+  it("앞서 적은 일의 결과를 오늘 확인하면 오늘 처리 내역에도 나온다", () => {
+    expect(rows([en("a", "지원금 신청", { date: "2099-01-02", createdAt: "2099-01-02T01:00:00Z", detail: { result: "승인 확인", resultDate: D } })])).toMatchObject([{ title: "지원금 신청", how: "승인 확인", to: null }]);
+  });
+  it("전표 입력은 장부의 입력 시각으로 한 줄. 다른 날 적은 일은 시각 없이 뒤에", () => {
+    const lg: Ledger = { vouchers: ["09:00", "09:30"].map((time, i) => ({ inserted: D, time, type: "일반전표", src: "카드", key: `20990105-${i}` })), noInsert: 0, excluded: 0, asOf: D } as never;
+    const r = rows([en("z", "계약서 보관", { createdAt: "2099-01-06T01:00:00Z" })], {}, lg);
+    expect(r.map((x) => [x.title, x.from, x.to])).toEqual([["전표 입력", "09:00", "09:30"], ["계약서 보관", null, null]]);
+    expect(r[0]!.how).toBe("전표 2건 입력(카드 2)");
+  });
+  it("자료 수집·할 일 등록·그날 적은 다른 날 일은 싣지 않는다", () => {
+    expect(rows([e("a", "10:00", "어제 한 일", { date: "2099-01-04" })], { todos: [td("t", "비품 구매", { createdAt: at("11:00") })], events: [{ id: "자료 수집|1", type: "자료 수집", at: at("12:00"), date: D, label: "수집" }] })).toEqual([]);
+  });
+});

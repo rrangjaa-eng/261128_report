@@ -1,11 +1,11 @@
 // 업무 보고 탭의 「업무 시간」 화면(본인용, 인쇄 안 됨): 주간·월간의 업무 종류별 건수와 시간(사용자 2026-12-25).
 import { esc } from "../report/format";
 import { cnt } from "../calc/money";
-import { addDays, md, periodOf } from "./aggregate";
+import { addDays, hoursText, md, periodOf } from "./aggregate";
 import type { Ledger } from "./ledger";
 import type { Entry, ReportKind, Worklog } from "./model";
 import { opt } from "./uiParts";
-import { hoursText, timeTable, type TimeRow } from "./worktime";
+import { timeTable, type TimeRow } from "./worktime";
 import { guessType, WORK_TYPES } from "./worktype";
 
 /** 하나도 못 잰 종류는 0분이 아니라 모름(—). */

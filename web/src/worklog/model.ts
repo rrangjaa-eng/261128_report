@@ -176,8 +176,8 @@ export interface Case {
   deleted?: true;
 }
 
-export type ReportKind = "week" | "month" | "year";
-export const KIND_LABEL: Record<ReportKind, string> = { week: "주간", month: "월간", year: "연간" };
+export type ReportKind = "day" | "week" | "month" | "year";
+export const KIND_LABEL: Record<ReportKind, string> = { day: "일일", week: "주간", month: "월간", year: "연간" };
 
 /** 보고서 한 줄(자동 초안). key 는 근거에서 만든 고정 열쇠라 다시 만들어도 같다. */
 export interface Item { key: string; sec: string; text: string; refs: string[];
@@ -246,6 +246,7 @@ export type Stage = (typeof STAGES)[number];
 /** ended = 옮긴 직후 기록에서 읽은 단계가 「끝남」이었나(기록과 어긋나게 된 표시를 거르는 데 씀, board.ts). */
 export interface StageMark { to: Stage; on: string; at: string; who?: string; log?: "made" | "off"; ended?: true }
 
+export interface PaperWho { dept: string; name: string; title: string; at: string }
 export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput>;
   /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
   areaLearn?: Record<string, { area: Area; at: string }>;
@@ -256,6 +257,8 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   /** 고친 이름표 「무엇을 했나」·「왜 시작했나」(표현 → 값, null = 비움). duty.ts, 사용자 2026-12-25. */
   roleLearn?: Record<string, { role: Role | null; at: string }>;
   triggerLearn?: Record<string, { trigger: Trigger | null; at: string }>;
+  /** 업무 보고의 작성·수신에 적는 부서·이름·직함. 한 번 적으면 다음 보고에도 쓴다(사용자 2026-12-25). 비면 sheet.ts 의 기본값. */
+  paper?: Partial<Record<"from" | "to", PaperWho>>;
   /** 진행 건에서 옮긴 단계(할 일·사안 id → 단계). 나중에 옮긴 것이 이긴다(board.ts). */
   stages?: Record<string, StageMark>;
   /** 이달 업무표에서 「안 함」을 누른 제안(제안 이름 → 누른 시각). */

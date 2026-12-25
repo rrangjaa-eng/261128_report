@@ -35,9 +35,9 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const checks = { ...(theirs.checks ?? {}) };
   for (const [k, v] of Object.entries(mine.checks ?? {})) checks[k] = { title: v.title, days: { ...(checks[k]?.days ?? {}), ...v.days } };
   const dismissed = [...new Set([...(theirs.dismissed ?? []), ...(mine.dismissed ?? [])])];
-  const later = <T extends { at: string }>(a: Record<string, T> | undefined, b: Record<string, T> | undefined): Record<string, T> => {   // 나중에 누른 것이 이김
-    const m = { ...(a ?? {}) };
-    for (const [k, v] of Object.entries(b ?? {})) if (!m[k] || v.at >= m[k]!.at) m[k] = v;
+  const later = <T extends { at: string }>(a: Partial<Record<string, T>> | undefined, b: Partial<Record<string, T>> | undefined): Record<string, T> => {   // 나중에 누른 것이 이김
+    const m = { ...(a ?? {}) } as Record<string, T>;
+    for (const [k, v] of Object.entries(b ?? {})) if (v && (!m[k] || v.at >= m[k]!.at)) m[k] = v;
     return m;
   };
   // 같은 때 옮긴 표시는 일지에 넣거나 뺀 쪽이 이긴다(이미 답한 줄을 다시 묻지 않게).
@@ -58,9 +58,10 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
     for (const [k, v] of Object.entries(b ?? {})) keepEarlier(m, k, v);
     return m;
   };
+  const paper = later(theirs.paper, mine.paper);
   const payApproved = firstSeen(theirs.payApproved, mine.payApproved);
   return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
-    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
+    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
 
 /** 최신본의 기존 번호는 가져온 줄보다 우선한다. 일반 편집은 기존 수정 시각 비교를 따른다. */

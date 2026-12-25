@@ -2,18 +2,17 @@
 // 역할은 업무 종류(worktype.ts)에서 정해진다: 따로 저장하지 않으므로 종류를 고치면 역할도 함께 바뀐다.
 // 이름표 「무엇을 했나」·「왜 시작했나」는 적어 둔 값 → 전에 고친 같은 표현 → 글의 단어 순서로 읽고, 모르면 비워 둔다(지어내지 않음).
 import { phraseKey } from "./area";
-import { plainDraft } from "./drafts";
 import { looseEvents } from "./events";
-import type { Detail, Entry, Role, SiteEventType, Trigger, Worklog } from "./model";
-import { entryOrder, forReport, TRIGGER_NAME } from "./model";
-import { guessType, type WorkType } from "./worktype";
+import type { Detail, Entry, Role, Trigger, Worklog } from "./model";
+import { forReport } from "./model";
+import { EVENT_TYPE, guessType, type WorkType } from "./worktype";
 
 export const DUTIES = ["회계·세무", "자금", "인사·급여", "구매·카드", "총무"] as const;
 export type Duty = (typeof DUTIES)[number];
-/** 하는 까닭: 늘 하는 일도 작아 보이지 않게 역할마다 한 번만 적는다. */
-export const DUTY_WHY: Record<Duty, string> = {
-  "회계·세무": "회사 숫자를 정확히 맞춥니다", 자금: "줄 것은 주고 받을 것은 받습니다", "인사·급여": "급여, 채용, 지원금을 챙깁니다",
-  "구매·카드": "필요한 것을 제때, 규정대로 삽니다", 총무: "사무실과 서류, 교육을 관리합니다",
+/** 담당 업무: 업무 보고 첫 장의 「업무 총괄」 표에 적는 글(사용자 승인 시안 2026-12-25). */
+export const DUTY_SCOPE: Record<Duty, string> = {
+  "회계·세무": "전표 입력, 계산서 발행·증빙 확인, 세금 신고", 자금: "지급요청 확인·이체, 입금·미수 확인, 자금 보고", "인사·급여": "급여·4대보험, 입퇴사 서류, 채용, 지원금",
+  "구매·카드": "법인카드 증빙, 구매, 임대·계약", 총무: "사무실·차량·보험, 서류 발급, 교육",
 };
 export const DUTY_OF: Record<WorkType, Duty> = {
   "매출 세금계산서 발행": "회계·세무", "매입 계산서·증빙 확인": "회계·세무", "전표 입력·장부 정리": "회계·세무", "세금 신고": "회계·세무", "사업·기타소득 확인증": "회계·세무", 연말정산: "회계·세무",
@@ -22,7 +21,6 @@ export const DUTY_OF: Record<WorkType, Duty> = {
   "법인카드 내역·영수증 정리": "구매·카드", "카드 결제·반출 지원": "구매·카드", "구매·대관·계약": "구매·카드",
   "사무실·차량·보험": "총무", "회사 서류 발급·제출": "총무", "내부 절차·교육·안내": "총무", 회의: "총무", "그 밖의 업무": "총무",
 };
-const EVENT_DUTY: Record<SiteEventType, Duty> = { "이체 파일": "자금", "대표 보고 인쇄": "자금", "경영관리 보고 인쇄": "자금", "대표 보고 고침": "자금", "자료 수집": "회계·세무" };
 
 type Target = Pick<Entry, "text"> & Partial<Pick<Entry, "drafts" | "detail">>;
 type Learnt = Pick<Worklog, "typeLearn" | "roleLearn" | "triggerLearn">;
@@ -79,32 +77,12 @@ export function setTrigger(wl: Worklog, id: string, trigger: Trigger | null, now
   return key ? { ...next, triggerLearn: { ...(wl.triggerLearn ?? {}), [key]: { trigger, at: now } } } : next;
 }
 
-// ───────── 역할별 요약: 화면(업무 보고 탭)과 인쇄본(대표용 첫 장)이 이것 하나로 센다 ─────────
+/** 업무 보고 첫 장의 처리 내역에 먼저 쓸 일지(업무 구분 → 일지 id). 비우면 시스템이 고른다. */
 export type DutyPicks = Partial<Record<Duty, string[]>>;
-export interface DutyNote { entry: Entry; tag: string; text: string }
-export interface DutyRow { duty: Duty; why: string; count: number; entries: Entry[]; notes: DutyNote[] }
-
-const RANK: Record<Trigger, number> = { 스스로: 0, "대표 지시": 1, "다른 부서 요청": 2 };
-const PARTS: [string, (d: Detail) => string | undefined][] = [["까닭", (d) => d.problem], ["조치", (d) => d.action], ["결과", (d) => d.result]];
-/** 한 일 + 적어 둔 칸만. 안 적은 칸은 말하지 않고, 한 일과 똑같은 글은 되풀이하지 않는다. */
-function noteText(e: Entry): string {
-  const same = (x: string) => x.replace(/[.\s]/g, "");
-  const xs = PARTS.map(([n, f]) => { const v = e.detail && f(e.detail)?.trim(); return v && same(v) !== same(e.text) ? `${n}: ${v}` : ""; }).filter(Boolean);
-  return [e.text.trim(), ...xs].map((x) => x.replace(/[.\s]+$/, "")).join(". ");
-}
-const richness = (e: Entry) => PARTS.filter(([, f]) => e.detail && f(e.detail)?.trim()).length + (e.detail?.impact ? 1 : 0);
-
-export function dutySummary(wl0: Worklog, start: string, end: string, picks: DutyPicks = {}): DutyRow[] {
-  const wl = forReport(wl0), evs = looseEvents(wl, start, end);
-  const by = new Map<Duty, Entry[]>(DUTIES.map((d) => [d, []]));
-  for (const e of wl.entries) if (!e.deleted && e.date >= start && e.date <= end) by.get(dutyOf(e, wl))!.push(e);
-  return DUTIES.map((duty) => {
-    const entries = by.get(duty)!.sort(entryOrder);
-    const label = (e: Entry) => { const t = guessTrigger(e, wl).trigger; return { e, t, rank: t ? RANK[t] : 3 }; };
-    const own = (picks[duty] ?? []).flatMap((id) => entries.filter((e) => e.id === id));
-    // 전표·관리팀 승인 건수는 인쇄본에 따로 한 문장이 있어(paper.ts) 초안 그대로인 일지는 고르지 않는다(같은 일이 두 번 나오지 않게).
-    const auto = () => entries.filter((e) => !plainDraft(e, ["전표", "관리팀 승인"])).map(label).sort((a, b) => a.rank - b.rank || richness(b.e) - richness(a.e) || entryOrder(b.e, a.e)).slice(0, 1).map((x) => x.e);
-    const notes = (own.length ? own.slice(0, 2) : auto()).map((e): DutyNote => { const { t } = label(e); return { entry: e, tag: t ? TRIGGER_NAME[t] : "", text: noteText(e) }; });
-    return { duty, why: DUTY_WHY[duty], count: entries.length + evs.filter((ev) => EVENT_DUTY[ev.type] === duty).length, entries, notes };
-  });
+/** 역할별 건수(한 주 화면): 그 기간 일지 + 일지로 옮기지 않은 처리 기록. */
+export function dutyCounts(wl0: Worklog, start: string, end: string): Map<Duty, number> {
+  const wl = forReport(wl0), n = new Map<Duty, number>(DUTIES.map((d) => [d, 0])), add = (d: Duty) => n.set(d, n.get(d)! + 1);
+  for (const e of wl.entries) if (!e.deleted && e.date >= start && e.date <= end) add(dutyOf(e, wl));
+  for (const ev of looseEvents(wl, start, end)) add(DUTY_OF[EVENT_TYPE[ev.type]]);
+  return n;
 }
