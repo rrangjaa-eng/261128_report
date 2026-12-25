@@ -7,8 +7,8 @@ import { heldBy, heldFor, type Hold } from "../calc/freshness";
 import { gapTotals } from "../calc/profitgap";
 import type { PrevEstimate } from "../calc/outlook";
 import { gapRows } from "../summary";
-import { billedElsewhere, gapToJudge } from "../today";
-import { profitOf, sum } from "./derive";
+import { gapToJudge } from "../today";
+import { invoiceHeld, profitOf, sum } from "./derive";
 import { projection, type ViewState } from "./docs";
 import { dayLong, esc, md, month } from "./format";
 import type { Advice, ReportModel, Won } from "./model";
@@ -116,15 +116,15 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
   const cardNeed = (cost: boolean) => { const xs = cards.filter((c) => !!c.cost === cost); return xs.length ? [`카드 ${cnt(xs.length)}건, ${eokT(sum(xs))}이 아직 장부에 없습니다.`] : []; };
   const costCard = cardNeed(true), sgaCard = cardNeed(false);
 
-  const inv = m.advice.filter((a) => a.level !== "참고" && a.ref.startsWith("inv-") && !billedElsewhere(m.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref))).sort((a, b) => (b.figure ?? 0) - (a.figure ?? 0)), big = inv[0];
-  const bigName = big && (m.monthSales.invoicesDue.find((x) => `inv-${x.id}` === big.ref)?.client ?? "");
-  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다.${big.figure ? ` 가장 큰 곳은 ${bigName ? `${bigName} ` : ""}${eokT(big.figure)}입니다.` : ""}`] : [];
+  // 계산서 미발행: 보고서가 적는 건수·금액과 같은 목록(monthSales.invoicesDue, 판정 calc/unbilled.ts).
+  const inv = invoiceHeld(m) ? [] : [...m.monthSales.invoicesDue].sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)), big = inv[0];
+  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다.${big.amount ? ` 가장 큰 곳은 ${big.client} ${eokT(big.amount)}입니다.` : ""}`] : [];
 
   const pg = gapToJudge(m), gaps = gapRows(pg), g = gaps[0], tot = gapTotals(pg?.rows ?? []);
   return {
     kind: "month", title: `${month(ym)} 월간 보고`, prev: pm ? `지난달(${month(pm.month)})` : "지난달", ...checksOf(m),
     rows: withHolds([
-      row("sales", "매출", "", m.monthSales.sales, pm?.sales, invNeed, [], to("month", "m-sales", big?.ref)),
+      row("sales", "매출", "", m.monthSales.sales, pm?.sales, invNeed, [], to("month", "m-sales", big ? `inv-${big.id}` : null)),
       row("gross", "매출총이익", "", gross, pm && pmSga != null ? pm.profit + pmSga : null, costCard, [], to("month", "m-pl", costCard.length ? "cardwait" : null)),
       row("sga", "판관비", "", sga, pmSga, sgaCard, [], to("month", "m-pl", sgaCard.length ? "cardwait" : null)),
       row("profit", "영업이익", p.provisional ? "잠정" : "", profit, pm?.profit, [], cards.length ? [`위 카드가 장부에 들어오면 ${eokT(sum(cards))} 줄어듭니다.`] : [], to("month", "m-pl")),

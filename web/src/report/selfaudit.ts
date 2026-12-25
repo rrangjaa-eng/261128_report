@@ -305,7 +305,7 @@ if (mm) {
 {
   const t = "본인·자금 / 당월 매출·계산서";
   ok(t, "당월 매출 = 이익 표 당월 매출", eq(m.monthSales.sales, m.profit.month.revenue), `${amt(m.monthSales.sales)}`);
-  const u = uniq(m.monthSales.invoicesDue.map((x) => x.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
+  const u = uniq([...m.monthSales.invoicesDue, ...(m.monthSales.invoicesOther ?? [])].map((x) => x.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "금액 0 없음(모르면 '견적 없음')", m.monthSales.invoicesDue.every((x) => x.amount === null || x.amount > 0));
   ok(t, "기간 경계: 행사일 < 오늘", m.monthSales.invoicesDue.every((x) => x.date < iso(T)));
 }

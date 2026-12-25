@@ -2,6 +2,7 @@
 import type { FourWeeks, Payout, Project, ProfitPeriod, ReportModel, Won } from "./model";
 import { lowestMonth } from "../calc/lowestMonth";
 import { isoAddDays } from "../calc/util";
+import { heldBy } from "../calc/freshness";
 import { BUDGET_CAT, budgetLeft, budgetOfParts } from "../calc/budget";
 import { marginPct, noProjectCost, profitRatio, projectMarginPct } from "../calc/profit";
 
@@ -26,7 +27,7 @@ export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; w
 const fourWeekStart = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => fw.weeks[0]?.from ?? fw.payDate;
 /** 계획 없는 지급 요청의 예상 출금 id(budget 「req:요청」을 fromCalc rid 로 바꾼 꼴). 체크해 금요일 출금에 넣은 요청을 예상에서 빼는 열쇠는 이것 하나(중복 계산 묶음 12). */
 export const reqExpId = (reqId: string) => `req_${reqId}`;
-const isReqExp = (e: { id: string }) => e.id.startsWith("req_");
+export const isReqExp = (e: { id: string }) => e.id.startsWith("req_");
 /** 체크해 금요일 출금에 넣은 요청 → 예상에서 뺄 id. */
 export const takenReqIds = (ps: readonly { id: string; checked?: boolean }[]) => new Set(ps.filter((p) => p.checked).map((p) => reqExpId(p.id)));
 export const payDayIn = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => {
@@ -210,3 +211,6 @@ export function closingForecast(m: Pick<ReportModel, "sixMonths" | "soon"> | nul
   const low = lowestMonth(withExpected(m?.sixMonths ?? []), "endExp");
   return { low: low ? { month: low.month, balance: low.endExp } : null, soon: m?.soon ?? null };
 }
+
+/** 계산서 미발행을 판단하지 않는 까닭(기대는 자료가 보류). 비면 센다. 첫 화면도 같은 판정(calc/freshness.ts)으로 줄을 내지 않는다. */
+export const invoiceHeld = (m: Pick<ReportModel, "holds">): string => heldBy("invoice", m.holds ?? []).map((h) => `${h.name} ${h.state}`).join(", ");

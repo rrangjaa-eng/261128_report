@@ -7,7 +7,7 @@ import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, Repo
 import { teamGrossRate } from "./model";
 import { teamGp, teamSplit } from "../calc/teamprofit";
 import { cardTradeOf } from "../calc/keys";
-import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection } from "./derive";
+import { addMonthsIso, expectedCarry, invoiceHeld, isReqExp, takenReqIds, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
 import { day, docNo, esc, fig, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
@@ -319,6 +319,8 @@ function overdueTable(m: ReportModel) {
 }
 /** 계산서 미발행: 합계만(사용자 요청 2026-11-30). 건별 내역은 본인 확인표·경영관리 보고. */
 function invoiceTable(m: ReportModel) {
+  const held = invoiceHeld(m);
+  if (held) return `<p class="plain">계산서 미발행은 판단 보류(${esc(held)})</p>`;
   const inv = m.monthSales.invoicesDue;
   if (!inv.length) return `<p class="plain">없음</p>`;
   return grid(["구분", "건수|n", "금액|n"], [`<tr><td>계산서 미발행</td>${n(`${cnt(inv.length)}건`)}${n(figE("inv", inv.reduce((a, v) => a + (v.amount ?? 0), 0)))}</tr>`]);

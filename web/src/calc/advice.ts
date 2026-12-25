@@ -16,6 +16,7 @@ export interface AdviceInput {
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
   receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
+  /** 행사 뒤 7일이 넘은 것만(calc/unbilled.ts 가 가린다) */
   uninvoiced?: { code: string; name: string; eventDate: string; days: number; /** 미발행의 반대 근거(gapclues.ts billedElsewhere) */ billed?: Billed }[];
   requestsNotInPlan?: { payId: string; partner: string; amount: number }[];
   /** 본인이 확인함으로 내려 위 목록에서 뺀 건수. */
@@ -32,7 +33,6 @@ export interface AdviceInput {
 export interface AdviceRules {
   /** 지켜야 할 최저 잔액. 본인이 정함. null = 정하지 않음: 0원 아래로 갈 때만 알림. */
   minCash: number | null;
-  invoiceDays?: number;    // 기본 7일
 }
 
 const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
@@ -40,7 +40,7 @@ const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
 export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   // 미수 확인 = 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫.
-  const agingDays = AR_DAYS, invoiceDays = rules.invoiceDays ?? 7;
+  const agingDays = AR_DAYS;
   // 이름 끝 글자에 받침이 있으면 「이」, 없으면 「가」(한글이 아니면 「이」).
   const iGa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
   const less = (n: number | undefined, unit: string) => (n ? ` 확인함으로 내린 ${cnt(n)}${unit}은 뺐습니다.` : "");
@@ -76,7 +76,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
     out.push({ id: `aging:${tradeKey(t.tradeCode)}`, level: "확인", text: `${t.tradeName} 미수 ${wonT(sum)}이 ${agingDays}일 넘게 남아 있습니다(가장 오래된 것 ${oldest}일).` });
   }
 
-  if (can("invoice")) for (const u of inp.uninvoiced ?? []) if (u.days > invoiceDays) {
+  if (can("invoice")) for (const u of inp.uninvoiced ?? []) {
     out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다${u.billed?.all ? `. 계산서를 안 낸 것이 아닐 수 있습니다: ${u.billed.text}` : `(계산서 미발행으로 보임).${u.billed ? ` 다만 ${u.billed.text}` : ""}`}` });
   }
 

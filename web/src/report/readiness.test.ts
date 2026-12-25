@@ -109,8 +109,8 @@ describe("월간 보고 확인표", () => {
     expect(row(c, "sga").href).toBe("#own/cardwait");
   });
   it("계산서를 안 낸 것으로 보이는 프로젝트는 한 줄로 묶어 매출 줄에", () => {
-    const c = month((m) => { m.advice = [{ text: "[S1] …", figure: 5_000_000, ref: "inv-i1", level: "확인" }, { text: "[S3] …", figure: 90_000_000, ref: "inv-i3", level: "확인" }]; });
-    expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다. 가장 큰 곳은 별빛자동차 9,000만원입니다."]);
+    const c = month((m) => { m.monthSales.invoicesDue = m.monthSales.invoicesDue.slice(1); });
+    expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다. 가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
     expect(row(c, "sales").href).toBe("#own/inv-i3");
   });
   it("이익이 다른 프로젝트: 곳 수·차이 합·가장 큰 곳과 까닭", () => {
@@ -135,7 +135,7 @@ describe("월간 보고 확인표", () => {
 
 describe("행의 근거: 확인할 것이 있으면 그 일을 처리하는 곳, 없으면 그 보고서 숫자의 근거(경영관리 보고 묶음)", () => {
   it("모든 행에 근거가 있고, 묶음 이름은 그 보고의 근거 문서에 실제로 있다", () => {
-    const m = makeSample(); m.profit.month.sga = 1; m.advice = [];
+    const m = makeSample(); m.profit.month.sga = 1; m.advice = []; m.monthSales.invoicesDue = [];
     const ctx = { ceo: [], edits: [], missing: [] };
     for (const [c, doc] of [[weekCheck(m, st), renderMgmtWeek(m, st, ctx)], [monthCheck(m, tax), renderMgmtMonth(m, ctx)]] as const)
       for (const r of c.rows) {
@@ -283,12 +283,12 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     expect(row(weekCheck(m, st), "low")).toMatchObject({ need: ["잔액이 모자랍니다. 분개장 일부가 빠진 값입니다."], href: "#own/fw-low" });
     expect(row(weekCheck(m, st), "low").held).toBeUndefined();
   });
-  it("모자란 매출이 모두 다른 곳에 있는 프로젝트는 계산서를 덜 냈다고 하지 않는다", () => {
+  it("계산서 미발행 건수는 보고서가 적는 목록 그대로(미발행으로 세지 않은 것은 뺌)", () => {
     const m = makeSample(), x = m.monthSales.invoicesDue[0]!;
-    m.advice = [{ text: "계산서", figure: 1, ref: `inv-${x.id}`, level: "확인" }];
-    m.monthSales.invoicesDue = [{ ...x, billed: undefined }] as typeof m.monthSales.invoicesDue;
-    expect(row(monthCheck(m, tax), "sales").need).toHaveLength(1);
-    m.monthSales.invoicesDue = [{ ...x, billed: { amount: 1, text: "다른 코드", all: true } }] as typeof m.monthSales.invoicesDue;
+    m.monthSales.invoicesOther = [{ ...x, id: "o", why: "elsewhere" as never }];
+    m.advice = [{ text: "계산서", figure: 1, ref: "inv-o", level: "확인" }];
+    expect(row(monthCheck(m, tax), "sales").need[0]).toContain(`${m.monthSales.invoicesDue.length}곳`);
+    m.monthSales.invoicesDue = [];
     expect(row(monthCheck(m, tax), "sales").need).toEqual([]);
   });
   it("견준 프로젝트가 없으면 「모두 같습니다」라고 하지 않는다", () => {
