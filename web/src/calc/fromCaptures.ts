@@ -53,7 +53,7 @@ export interface CheckInputs {
   /** 인트라넷 목록 번호(1..가장 큰 번호) 중 빠진 것. 자료가 없거나 번호 칸이 없으면 목록에 없음. */
   /** 지급 요청 날짜를 등록일 근거로 바로잡은 것과 정할 수 없는 것(paydate.ts). 계산은 고친 줄을 쓴다. */
   payDateFixes?: PayDateFix[];
-  listGaps?: { label: string; max: number; have: number; missing: number[] }[];
+  listGaps?: { source: string; label: string; max: number; have: number; missing: number[] }[];
   /** 내년 인트라넷 목록이라고 받은 것이 올해 목록과 같을 때 그 줄 수(내년 목록을 못 받은 것). 아니면 없음. */
   nextListSame?: number;
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
@@ -177,7 +177,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   const lists = (kind: "project" | "payment") => {
     const r = yearListRows(c, kind);
     for (const [s, n] of Object.entries(r.dropped)) overlap.push({ source: s, label: c[s]!.label, dropped: n });
-    for (const b of r.bySource) { const g = listGaps(b.rows); if (g) gaps.push({ label: c[b.source]!.label, ...g }); }
+    for (const b of r.bySource) { const g = listGaps(b.rows); if (g) gaps.push({ source: b.source, label: c[b.source]!.label, ...g }); }
     return r;
   };
   const proj = lists("project");

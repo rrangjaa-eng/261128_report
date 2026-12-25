@@ -59,3 +59,16 @@ export function seenName(key: string, labels: Record<string, string>): string {
     apnoplan: "자금계획 없는 미지급 거래처", slow: "입금이 늦은 거래처", nointra: "인트라넷에 없는 장부 프로젝트", old: "예전 인트라넷 대조", unread: "못 읽은 지급 요청 상세", chk: "점검" };
   return `${NAMES[head!] ?? head} ${tail}`.trim();
 }
+
+/** 보류한 점검의 줄은 첫 화면에 내지 않는다. 다시 모으기·파일 업로드 줄은 자료를 새로 받는 일이라 남긴다. */
+export const heldCheck = (c: Pick<Check, "held">, row: Record<string, unknown>): boolean => !!c.held && !row._collect && !row._upload;
+
+/** 자료를 모으기 전에 이미 알던 불일치(보류로 가려 둔 것 포함). */
+export const knownFails = (checks: readonly Check[]): Set<string> => new Set(checks.filter((c) => c.status === "fail" || c.heldFail).map((c) => c.title));
+/** 모은 뒤 새로 생긴 불일치 수. 보류가 풀려 다시 나온 옛 불일치는 새 문제가 아니다. */
+export const newFails = (checks: readonly Check[], known: ReadonlySet<string>): number => checks.filter((c) => c.status === "fail" && !known.has(c.title)).length;
+/** 메뉴·탭 옆 점검 표시: 불일치가 있으면 그 수, 없고 보류만 있으면 보류 수. 설명은 둘 다. */
+export function checkBadge(checks: readonly Check[]): { text: string; title: string } {
+  const f = checks.filter((c) => c.status === "fail").length, h = checks.filter((c) => c.held).length;
+  return { text: f ? `불일치 ${cnt(f)}개` : h ? `보류 ${cnt(h)}개` : "", title: [f ? `불일치 점검 ${cnt(f)}개` : "", h ? `판단 보류 ${cnt(h)}개` : ""].filter(Boolean).join(" · ") };
+}

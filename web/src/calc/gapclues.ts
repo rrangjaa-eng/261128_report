@@ -8,6 +8,7 @@ import { plValue } from "./profit";
 import { tradeKey, voucherKey, addVoucherLine } from "./keys";
 import { lineId, toIso } from "./util";
 import { duplicateLines } from "./dupvouchers";
+import type { CheckFixes } from "./fixes";
 import { isCardPay, payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon } from "./projects";
 import { withholdOf, type Withhold } from "../closing/rules";
@@ -49,7 +50,7 @@ export const CLUE_RULES: { key: ClueRule; side: "매출" | "원가" | "기간"; 
 ];
 
 export interface ClueRow { code: string; quote: number; budget: number; revenue: number; cost: number; diff: number; parts: { key: string; amount: number }[];
-  event: string | null; /** 원가 쪽 원인을 보는 프로젝트(팀장 승인, 사용자 2026-12-04). */ costScope: boolean }
+  event: string | null; /** 인트라넷 클라이언트의 거래처코드(trades.ts 표가 하나로 정한 것만). 이 코드 매출이 없을 때만 쓴다. */ client?: string | null; /** 원가 쪽 원인을 보는 프로젝트(팀장 승인, 사용자 2026-12-04). */ costScope: boolean }
 export interface CluePay { id: string; /** 화면에 보이는 목록 번호 */ no?: string; code: string | null; trade: string | null; amount: number; partner: string;
   status: "matched" | "liab" | "stale" | "pending" | "ambiguous" | "rejected" | "other" }
 export interface ClueInput {
@@ -63,10 +64,15 @@ export interface ClueInput {
   /** 지급요청과 이어진 장부 원가 줄. */
   linked: Set<JournalLine>;
   /** 중복 의심 전표 중 본인이 확인함(문제 없음)으로 내린 묶음(dupKey). */
-  dupSeen?: Record<string, unknown>;
+  dupSeen?: CheckFixes["seen"];
 }
 export interface ClueLine { id: string; date: string; account: string; trade: string; project: string; amount: number }
-export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; no?: string; partner: string; amount: number }[] }
+export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; no?: string; partner: string; amount: number }[]; /** 「계산서 미발행」의 반대 근거가 되는 단서: 계산서의 제 프로젝트(code)와 그 몫(billedElsewhere 가 모은다). */ billed?: Billed & { code: string } }
+/** 「계산서 미발행」의 반대 근거: 덜 끊긴 것처럼 보이지만 계산서가 다른 곳에 들어가 있거나 견적을 잘못 적은 것으로 보이는 금액.
+ *  all = 모자란 금액이 모두 설명됨(금액이 INVOICE_SLACK 안에서 맞고 다른 프로젝트 몫일 수 없음). */
+export interface Billed { amount: number; text: string; all: boolean }
+/** 견적과 장부 매출이 이 안쪽으로 다르면 같은 것으로 본다(계산서 미발행 판정·반대 근거가 함께 쓴다). */
+export const INVOICE_SLACK = 100_000;
 
 const r0 = (v: number) => Math.round(v) + 0;
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
@@ -192,20 +198,40 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     }
   }
 
+  // 프로젝트마다 모자란 매출과 매출 거래처. 매출이 하나도 없으면 인트라넷 클라이언트의 거래처코드로 찾고, 그때는 금액이 맞을 때만 짚는다.
+  const near = (a: number, b: number) => Math.abs(a - b) <= INVOICE_SLACK;
+  const sales = new Map(inp.rows.map((r) => {
+    const short = r.quote - r.revenue;   // 차이 표(profitgap)의 원 단위 견적·매출로(표의 「매출 차이」와 같은 몫). 결산·보고의 안 낸 매출은 projects.ts plan.unbilled
+    const own = new Set(slot(r.code).rev.filter((l) => revA(l)).map((l) => tradeKey(l.tradeCode)).filter(Boolean)), client = r.client ? tradeKey(r.client) : "";
+    return [r.code, { code: r.code, short, trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
+  }));
+  /** 후보 매출 줄에서 이 프로젝트 몫: 모두 합쳐 맞으면 전부, 한 장(전표)만 맞으면 그 장, 아니면 전부 두되 맞지 않는다고 한다. 같은 금액이 모자란 다른 프로젝트가 있으면 어느 쪽 몫인지 모른다. */
+  const revPick = (me: { code: string; short: number; trades: Set<string>; byClient: boolean }, cand: JournalLine[]) => {
+    const sumOf = (ls: JournalLine[]) => ls.reduce((a, l) => a + revA(l), 0);
+    const bills = new Map<string, JournalLine[]>(); for (const l of cand) (bills.get(vk(l)) ?? bills.set(vk(l), []).get(vk(l))!).push(l);
+    const one = [...bills.values()].filter((ls) => near(sumOf(ls), me.short));
+    const lines = near(sumOf(cand), me.short) || one.length !== 1 ? cand : one[0]!, sum = sumOf(lines), fit = near(sum, me.short);
+    const rivals = fit ? [...sales.values()].filter((x) => x.code !== me.code && near(sum, x.short) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)))).map((x) => `[${x.code}]`) : [];
+    if (!lines.length || (me.byClient && !fit)) return null;
+    if (!rivals.length) lines.forEach((l) => used.add(l));   // 어느 쪽 몫인지 모르면 양쪽에 다 보인다
+    const note = rivals.length ? `(${rivals.slice(0, 3).join("·")}도 같은 금액이 모자라 어느 쪽 몫인지 확인)` : fit ? "" : "(모자란 금액과 맞지 않음)";
+    const billed = (where: string) => ({ code: me.code, amount: r0(Math.min(me.short, sum)), all: fit && !rivals.length, text: `같은 거래처 매출 ${wonT(sum)}이 ${where} 들어가 있음${note} → 전표 코드 확인` });
+    return { lines, sum, billed };
+  };
+
   for (const r of inp.rows) {
     const s = slot(r.code), cs: Clue[] = [];
     const put = (c: Clue) => { c.amount = r0(c.amount); if (c.amount || c.lines.length || c.reqs.length) cs.push(c); };
     // ── 매출 ──
     const revL = s.rev.filter((l) => revA(l));
     const bills = new Set(revL.filter((l) => revA(l) > 0).map(vk)).size;
-    const trades = new Set(revL.map((l) => tradeKey(l.tradeCode)).filter(Boolean));
-    const short = r.quote - r.revenue;   // 차이 표(profitgap)의 원 단위 견적·매출로(표의 「매출 차이」와 같은 몫). 결산·보고의 안 낸 매출은 projects.ts plan.unbilled
+    const me = sales.get(r.code)!, short = me.short;
     if (r.revenue === 0 && r.quote > 0) {
       put({ rule: "rev_none", amount: r.quote, lines: [], reqs: [], text: r.event && r.event < inp.asOf
         ? `행사일(${md(r.event)})이 지났는데 매출 계산서가 없음 → 계산서 발행 누락인지, 계산서에 프로젝트 코드를 안 넣었는지 확인`
         : r.event ? `행사 전(${md(r.event)}) → 행사 뒤 계산서를 내면 맞춰짐` : "행사일을 모르고 매출 계산서가 없음" });
     } else if (r.revenue && Math.abs(r.revenue - netOfGross(r.quote)) <= Math.max(1000, r.quote * 0.002)) {
-      put({ rule: "rev_vat", amount: Math.abs(short), lines: revL.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
+      put({ rule: "rev_vat", billed: { code: r.code, amount: r0(Math.abs(short)), all: true, text: "견적을 부가세 포함으로 적은 것으로 보임 → 인트라넷 견적 확인" }, amount: Math.abs(short), lines: revL.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
         text: `장부 매출 ${wonT(r.revenue)} = 견적 ${wonT(r.quote)} ÷ 1.1 → 인트라넷 견적을 부가세 포함으로 적은 것으로 보임(견적을 공급가로 고침)` });
     } else if (short > 1) {
       put({ rule: "rev_partial", amount: short, lines: [...revL].sort((a, b) => revA(b) - revA(a)).slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
@@ -214,25 +240,28 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       put({ rule: "rev_over", amount: -short, lines: [...revL].sort((a, b) => revA(b) - revA(a)).slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
         text: `계산서 ${cnt(bills)}장이 견적보다 ${wonT(-short)} 많음 → 추가 작업 계산서인지, 다른 프로젝트 계산서가 이 코드로 들어왔는지 확인` });
       // 계산서 한 장(전표) 금액이 다른 프로젝트 견적과 같고 그 프로젝트 매출이 모자람
+      // 받을 쪽 몫: 견적과 같으면 그대로, 견적 ÷ 1.1 과 같으면 남는 것은 견적에 든 부가세 몫이다.
+      const otherBill = ([code, q]: [string, number], v: number) => {
+        const net = !sameWon(q, v), rest = (net ? netOfGross(q) : q) - (inp.revOf.get(code) ?? 0);
+        return { code, amount: r0(v), all: near(v, rest), text: `${net ? "견적 ÷ 1.1과" : "견적과"} 같은 매출 ${wonT(v)}이 [${r.code}] 코드로 들어가 있음 → 전표 코드${net ? "와 견적(부가세 포함인지)" : ""} 확인` };
+      };
       const perV = new Map<string, JournalLine[]>(); for (const l of revL) (perV.get(vk(l)) ?? perV.set(vk(l), []).get(vk(l))!).push(l);
       for (const ls of perV.values()) {
         const v = ls.reduce((a, l) => a + revA(l), 0);
         if (v <= 0) continue;
         const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (sameWon(q, v) || sameWon(netOfGross(q), v)) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
-        if (hit.length === 1) put({ rule: "rev_other_quote", amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
+        if (hit.length === 1) put({ rule: "rev_other_quote", billed: otherBill(hit[0]!, v), amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
           text: `계산서 ${wonT(v)}이 [${hit[0]![0]}] 견적과 같고 그 프로젝트는 매출이 모자람 → 그 프로젝트 계산서가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${hit[0]![0]}](으)로)` });
       }
     }
-    if (short > 1 && trades.size) {
-      const nc = (by.get(null)?.rev ?? []).filter((l) => !used.has(l) && revA(l) > 0 && revA(l) <= short + 1 && trades.has(tradeKey(l.tradeCode)));
-      nc.forEach((l) => used.add(l));
-      if (nc.length) put({ rule: "rev_nocode", amount: Math.min(short, nc.reduce((a, l) => a + revA(l), 0)), lines: nc.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
-        text: `같은 거래처의 프로젝트 코드 없는 매출 ${cnt(nc.length)}줄 ${wonT(nc.reduce((a, l) => a + revA(l), 0))} → 이 프로젝트 계산서라면 전표에 프로젝트 [${r.code}] 넣기` });
-      const oc = revAll.filter((l) => !used.has(l) && l.projectCode && l.projectCode !== r.code && revA(l) > 0 && revA(l) <= short + 1 && trades.has(tradeKey(l.tradeCode))
-        && (inp.revOf.get(l.projectCode) ?? 0) - (inp.quoteOf.get(l.projectCode) ?? Infinity) >= revA(l) - 1);
-      oc.forEach((l) => used.add(l));
-      if (oc.length) put({ rule: "rev_othercode", amount: Math.min(short, oc.reduce((a, l) => a + revA(l), 0)), lines: oc.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
-        text: `같은 거래처 계산서 ${cnt(oc.length)}줄이 견적보다 더 발행된 다른 프로젝트(${[...new Set(oc.map(projLabel))].slice(0, 3).join(", ")})에 들어감 → 이 프로젝트 몫이면 전표 프로젝트를 [${r.code}](으)로` });
+    if (short > 1) {
+      const mine = (l: JournalLine) => !used.has(l) && revA(l) > 0 && revA(l) <= short + 1 && me.trades.has(tradeKey(l.tradeCode));
+      const nc = revPick(me, (by.get(null)?.rev ?? []).filter(mine));
+      if (nc) put({ rule: "rev_nocode", billed: nc.billed("프로젝트 코드 없이"), amount: Math.min(short, nc.sum), lines: nc.lines.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
+        text: `같은 거래처의 프로젝트 코드 없는 매출 ${cnt(nc.lines.length)}줄 ${wonT(nc.sum)} → 이 프로젝트 계산서라면 전표에 프로젝트 [${r.code}] 넣기` });
+      const oc = revPick(me, revAll.filter((l) => mine(l) && l.projectCode && l.projectCode !== r.code && (inp.revOf.get(l.projectCode) ?? 0) - (inp.quoteOf.get(l.projectCode) ?? Infinity) >= revA(l) - 1));
+      if (oc) put({ rule: "rev_othercode", billed: oc.billed("다른 프로젝트 코드로"), amount: Math.min(short, oc.sum), lines: oc.lines.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
+        text: `같은 거래처 계산서 ${cnt(oc.lines.length)}줄이 견적보다 더 발행된 다른 프로젝트(${[...new Set(oc.lines.map(projLabel))].slice(0, 3).join(", ")})에 들어감 → 이 프로젝트 몫이면 전표 프로젝트를 [${r.code}](으)로` });
     }
     const rd = revL.filter((l) => revA(l) > 0 && dups.has(l));
     if (rd.length) put({ rule: "rev_dup", amount: rd.reduce((a, l) => a + revA(l), 0), lines: rd.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
@@ -291,6 +320,17 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     if (fu.length) put({ rule: "future_date", ...clueAmounts(fu), reqs: [],
       text: `오늘 뒤 날짜 전표 ${cnt(fu.length)}줄 → 그 날이 지나면 셈에 들어가 차이가 바뀜(날짜를 잘못 넣었는지 확인)` });
     out.set(r.code, cs.sort((a, b) => b.amount - a.amount));
+  }
+  return out;
+}
+
+/** 프로젝트 코드 → 「계산서 미발행」의 반대 근거. 같은 계산서를 두 규칙이 짚을 수 있어(받는 쪽 rev_othercode, 준 쪽 rev_other_quote) 더하지 않고 하나만 쓴다(모두 설명하는 것 먼저, 그다음 큰 것). */
+export function billedElsewhere(clues: ReadonlyMap<string, readonly Clue[]>): Map<string, Billed> {
+  const out = new Map<string, Billed>();
+  for (const cs of clues.values()) for (const { billed } of cs) {
+    if (!billed || !(billed.amount > 0)) continue;
+    const { code, ...b } = billed, was = out.get(code);
+    if (!was || +b.all > +was.all || (b.all === was.all && b.amount > was.amount)) out.set(code, b);
   }
   return out;
 }

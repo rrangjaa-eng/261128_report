@@ -6,7 +6,7 @@ import { gapNote, renderSteps } from "./summary";
 import { routeOf } from "./shell";
 import type { ProfitGapModel } from "./report/model";
 
-const row = (id: string, iProfit: number, bProfit: number, parts: [string, number][]) => ({ id, code: id, name: `프로젝트 ${id}`, quote: 0, budget: 0, revenue: 0, cost: 0, iProfit, bProfit, diff: bProfit - iProfit, parts: parts.map(([name, amount]) => ({ key: name, name, amount })), note: "", closed: false, approval: "승인 전" });
+const row = (id: string, iProfit: number, bProfit: number, parts: [string, number][]) => ({ id, code: id, name: `프로젝트 ${id}`, quote: 0, budget: 0, revenue: 0, cost: 0, iProfit, bProfit, diff: bProfit - iProfit, parts: parts.map(([name, amount]) => ({ key: name, name, amount })), note: "", closed: false, approval: "승인 전", clues: [] });
 const gap = { rows: [row("A", 100, 100, []), row("B", 100, 400, [["매출 다름", 500], ["원가 많음", -200]]), row("C", 900, 100, [["원가 많음", -800]])],
   summary: [{ key: "r", name: "매출 다름", n: 1, amount: 500 }, { key: "c", name: "원가 많음", n: 2, amount: -1000 }] } as unknown as ProfitGapModel;
 const t = "2026-12-01";
