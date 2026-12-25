@@ -58,11 +58,11 @@
   .ck-side .rck td.n b { font-size: 14.5px; }
   .ck-side .rck td.say { grid-column: 1 / -1; padding-top: 0; font-size: 13.5px; }
 }
-@media screen and (min-width: 1101px) {
-  .rp-wrap { display: grid; grid-template-columns: minmax(0, 820px) minmax(320px, 560px); gap: 28px; align-items: start; }
-  #report-side { position: sticky; top: 0; max-height: calc(100dvh - 116px); overflow: auto; }   /* 보고를 내려 봐도 그 자리에 */
+@media screen and (min-width: 1181px) {
+  .rp-wrap { display: grid; grid-template-columns: minmax(0, 820px) minmax(320px, 1fr); gap: 28px; align-items: start; }
+  #report-side { position: sticky; top: 0; max-width: 560px; max-height: calc(100dvh - 160px); overflow: auto; }   /* 보고를 내려 봐도 그 자리에. 160px = 위 메뉴·돌아가기 줄·조작 줄 */
 }
-@media screen and (max-width: 1100px) {   /* 두 칸이 비좁으면 확인표를 보고 위에 */
+@media screen and (max-width: 1180px) {   /* 두 칸이 비좁으면 확인표를 보고 위에 */
   .rp-wrap { display: flex; flex-direction: column; }
   .rp-main { min-width: 0; }
   #report-side { order: -1; width: 100%; max-width: 860px; margin: 0 auto; padding: 6px 0 14px; }

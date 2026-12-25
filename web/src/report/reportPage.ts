@@ -308,13 +308,9 @@ export function reportNav(rows: ReportRow[], printed: PrintedRow[], here: string
     + `</nav>`;
 }
 
-/** 이 주소 옆에 둘 내기 전 확인표: 지금 낼 주간·월간 보고에만. 지난 기간·제출본·연간·팀장·경영관리 보고는 null. */
-export function checkKind(hash: string, rows: ReportRow[]): "week" | "month" | null {
-  const [tab, k = "week", ...arg] = hash.replace(/^#/, "").split("/");
-  if (tab !== "report" || (k !== "week" && k !== "month")) return null;
-  const a = arg.join("/");
-  return !a || a === rows.find((r) => r.open === `#report/${k}`)?.key ? k : null;
-}
+/** 내기 전 확인표를 둘 보고: 지금 낼 주간·월간. 지난 기간·보관본은 이미 낸 것이라 없다. sel 은 보고를 그릴 때와 같은 고른 기간(chosen). */
+export const checkKind = (screen: Screen, sel: { period: string; printed: unknown }): "week" | "month" | null =>
+  (screen === "week" || screen === "month") && !sel.period && !sel.printed ? screen : null;
 /** 종류 단추(승인 시안 2026-12-25): 대표 보고 넷 · 경영관리 · 업무. 아직 안 낸 보고는 상태를 옆에 작게, 전체는 title. */
 function kindTabs(o: BarOpts): string {
   const tab = (href: string, name: string, on: boolean, r?: ReportRow) =>
@@ -376,7 +372,8 @@ export function checkedReport(model: ReportModel, st: ViewState, checks: PayoutC
 }
 
 export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void,
-  /** 보고 옆 칸(내기 전 확인표·낸 것). 쓰는 쪽이 현황과 같은 결과로 만든다. */ side: () => string = () => "") {
+  /** side: 보고 옆 칸(내기 전 확인표·낸 것, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. */
+  ui: { side: () => string; logToday: () => number } = { side: () => "", logToday: () => 0 }) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
   let fclog: FcLog = {};
@@ -472,8 +469,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (ask) ask.innerHTML = askHtml();
   });
   /** 조작 줄 아래 두 칸: 보고 | 옆 칸. 옆 칸은 확인표를 다시 셀 때 따로 갈아 끼운다(drawSide). */
-  const withSide = (bar: string, main: string) => `${bar}<div class="rp-wrap"><div class="rp-main">${main}</div><aside id="report-side" class="no-print" aria-label="내기 전에 확인할 것과 낸 보고서">${side()}</aside></div>`;
-  function drawSide() { const box = el.querySelector("#report-side"); if (box) box.innerHTML = side(); }
+  const withSide = (bar: string, main: string) => `${bar}<div class="rp-wrap"><div class="rp-main">${main}</div><aside id="report-side" class="no-print" aria-label="보고서 옆 칸">${ui.side()}</aside></div>`;
+  function drawSide() { const box = el.querySelector("#report-side"); if (box) box.innerHTML = ui.side(); }
   function draw() {
     const r = route();
     if (!r) return;
@@ -628,7 +625,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     });
     const mg = lastMgmt as { rec: { ok: boolean }[] } | null;
     rows.push({ kind: "경영관리 보고", period: "대표 보고 근거", status: mg ? `근거 대조 ${mg.rec.filter((x) => x.ok).length}/${mg.rec.length} 맞음` : "열면 장부와 대조", tone: mg ? (mg.rec.every((x) => x.ok) ? "ok" : "warn") : "info", open: "#mgmt/week" });
-    rows.push({ kind: "업무 보고", period: "주간·월간·연간", status: "업무일지 메뉴에서 만듦", tone: "info", open: "#log/report", log: true });
+    const n = ui.logToday();   // 업무 보고 상태: 오늘 일지를 적었는지
+    rows.push({ kind: "업무 보고", period: "주간·월간·연간", status: n ? `오늘 ${cnt(n)}건 적음` : "오늘 일 아직 안 적음", tone: n ? "ok" : "warn", open: "#log/report", log: true });
     return rows;
   }
 
@@ -809,6 +807,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     drawSide,
     drawMgmt,
     list: listRows,
+    /** 지금 보는 것이 이번에 낼 주간·월간이면 그 종류(옆 확인표를 둘지). */
+    due: () => { const r = route(); return r && checkKind(r.screen, chosen(r)); },
     /** 현황 「보고 전 확인표」: 지금 낼 대표 주간·월간 보고와 같은 모델(고친 값·지난 기록까지)로. 월간은 부를 때 모델을 만든다(화면을 볼 때만 부를 것). */
     check(kind: "week" | "month", closing: Parameters<typeof taxOf>[0]): { check: ReportCheck; blocks: string[]; submitted?: string } | null {
       const { data, captures } = own.state(), now = nowModel(kind);

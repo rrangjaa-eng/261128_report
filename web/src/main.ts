@@ -17,7 +17,7 @@ import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
 import { closingForecast } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
-import { mountReport, reportNav, checkKind, printedNav } from "./report/reportPage";
+import { mountReport, reportNav, printedNav } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
@@ -138,7 +138,7 @@ function drawToday() {
 type Checked = ReturnType<typeof reportPage.check>;
 let ckWeek: Checked | undefined, ckMonth: Checked | undefined;   // undefined = 아직 안 셈, null = 분개장 없음
 let ckOther = 0, ckSrc = "";
-const sideKind = () => checkKind(location.hash, reportPage.list());   // 보고서 옆 확인표(지금 낼 주간·월간만)
+const sideKind = () => reportPage.due();   // 보고서 옆 확인표(지금 낼 주간·월간만)
 const monthShown = () => location.hash === "#today/month" || sideKind() === "month";
 function drawChecks() {
   ckWeek = reportPage.check("week", null);
@@ -187,15 +187,8 @@ const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) =>
 /** 보고서 목록(이번에 낼 것·낸 것·다른 보고). 안 낸 대표 보고 수를 메뉴에.
  *  넓은 화면은 메뉴로 오면(#reports·#reports/list) 먼저 낼 보고를 바로 연다(위 종류 단추와 옆 칸이 목록을 대신함, 승인 시안 2026-12-25). 휴대폰은 목록 한 화면. */
 const wideReports = matchMedia("(min-width: 861px)");
-function reportRowsNow() {
-  const rows = reportPage.list();
-  // 업무 보고 상태: 오늘 일지를 적었는지(시안 「어제 일 안 적음」 자리)
-  const wr = rows.find((r) => r.log), n = worklog.todayCount();
-  if (wr) Object.assign(wr, n ? { status: `오늘 ${cnt(n)}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
-  return rows;
-}
-/** 왼쪽 목록만(보고서 주소를 오갈 때). 넓은 화면에서 메뉴로 오면 먼저 낼 보고로 바로 간다. */
-function drawReportNav(rows = reportRowsNow()): boolean {
+/** 목록만(보고서 주소를 오갈 때). 넓은 화면에서 메뉴로 오면 먼저 낼 보고로 바로 간다. */
+function drawReportNav(rows = reportPage.list()): boolean {
   if (/^#reports(\/(?!report|mgmt)[^/]*)?$/.test(location.hash) && wideReports.matches && rows.length) {   // 목록 칸 주소(#reports·#reports/list·모르는 하위)
     const first = rows.find((r) => r.open.startsWith("#report/") && r.tone !== "ok") ?? rows[0]!;
     shell.redirect(first.open);
@@ -206,7 +199,7 @@ function drawReportNav(rows = reportRowsNow()): boolean {
 }
 /** 목록·메뉴 배지(계산이 끝났을 때). 인쇄·고친 값 저장 뒤에는 현황 확인표까지(reportsChanged). */
 function drawReportList() {
-  const rows = reportRowsNow();
+  const rows = reportPage.list();
   if (!drawReportNav(rows)) return;
   // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
   const wk = rows.find((r) => r.open === "#report/week");
@@ -216,8 +209,8 @@ const reportsChanged = () => { drawReportList(); drawChecks(); };
 addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportNav(); });
 wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
-// 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·확인표·배지를 다시 그린다(나란히 보이는 왼쪽 목록과 현황 확인표가 옛 상태로 남지 않게).
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, reportSide);
+// 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·확인표(현황과 보고서 옆)·배지를 다시 그린다.
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount() });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.

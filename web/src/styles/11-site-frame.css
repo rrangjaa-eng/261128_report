@@ -240,7 +240,7 @@ dialog.changes { max-width: 560px; }
 .fig > a { color: inherit; text-decoration: none; }
 .fig > a:hover { background: var(--head); }
 @media (max-width: 860px) { .fig dd { font-size: 17px; } .fig dt small { display: none; } }
-/* 보고서 목록 상태 글자(왼쪽 목록·현황 오른쪽 요약이 함께 씀) */
+/* 보고서 목록 상태 글자 */
 .rl-st { font-size: 13px; }
 .rl-st.is-ok { color: var(--ok, #1d6b3a); } .rl-st.is-warn { color: var(--warn, #8a5a00); } .rl-st.is-bad { color: var(--bad, #a61b1b); } .rl-st.is-info { color: var(--muted); font-weight: 400; }
 /* 결산·세금 단계(시안 2026-12-01): 왼쪽 단계 목록 + 오른쪽 상세 */

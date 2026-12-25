@@ -126,6 +126,9 @@ async function withExtension(vp) {
     const m = await page.evaluate(() => ({ nd: document.querySelectorAll("#report-side tr.nd").length, say: document.querySelectorAll("#report-side td.say").length }));
     if (!m.nd || m.say !== m.nd) problems.push(`월간 옆 확인표에 까닭 줄이 노란 줄마다 있지 않음: ${JSON.stringify(m)}`);
     await page.evaluate(() => { location.hash = "#report/year"; }); await page.waitForTimeout(500);
+    // 폭(검토 지적: 옆 칸이 먼저 넓어져 1280px 에서 보고서가 634px 로 줄고 표가 종이 밖으로 나감)
+    const wide = await page.evaluate(() => { const d = document.querySelector("#report .report-doc").getBoundingClientRect(); return { w: Math.round(d.width), out: [...document.querySelectorAll("#report .report-doc table")].filter((t) => t.getBoundingClientRect().right > d.right + 1).length }; });
+    if (wide.w < 800 || wide.out) problems.push(`보고서 폭·표 넘침 ${JSON.stringify(wide)}`);
     if (await page.evaluate(() => !!document.querySelector("#report-side .rck") || !document.querySelector("#report-side .rep-nav"))) problems.push("연간 보고 옆 칸은 「낸 것」만 있어야 함");
     // 다른 화면의 보고서 목록 링크로 오면 먼저 낼 보고로 바로 가도 돌아가기 줄은 남는다(검토 지적: replace 가 돌아가기 줄을 지움), 줄은 보고 조작 줄 위.
     await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(500);

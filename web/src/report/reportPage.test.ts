@@ -248,7 +248,7 @@ describe("보고서 위 안내 두 줄 정리(2026-12-04 제안서 14번)", () =
   });
 });
 
-describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
+describe("보고서 목록과 옆 칸", () => {
   const rows: ReportRow[] = [
     { kind: "대표 주간 보고", period: "12/18 지급 주", status: "금요일 제출 · 제출 전", tone: "warn", open: "#report/week", key: "2026-12-18" },
     { kind: "대표 월간 보고", period: "11월", status: "제출함 12/2", tone: "ok", open: "#report/month" },
@@ -277,11 +277,13 @@ describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
     expect(printedNav([], "#report/week")).toContain("아직 제출을 확정한 보고가 없습니다");
   });
   it("확인표는 지금 낼 주간·월간 보고에만: 지난 기간·제출본·연간·팀장은 없음", () => {
-    expect(checkKind("#report/week", rows)).toBe("week");
-    expect(checkKind("#report", rows)).toBe("week");
-    expect(checkKind("#report/week/2026-12-18", rows)).toBe("week");   // 이번 기간을 기간 칸으로 연 주소
-    expect(checkKind("#report/month", rows)).toBe("month");
-    for (const h of ["#report/week/2026-12-11", "#report/week/2026-12-18/p", "#report/month/2026-10", "#report/year", "#report/team", "#mgmt/week", "#today"]) expect(checkKind(h, rows)).toBeNull();
+    const now = { period: "", printed: null };
+    expect(checkKind("week", now)).toBe("week");
+    expect(checkKind("month", now)).toBe("month");
+    expect(checkKind("year", now)).toBeNull();
+    expect(checkKind("team", now)).toBeNull();
+    expect(checkKind("week", { period: "2026-12-11", printed: null })).toBeNull();
+    expect(checkKind("week", { period: "2026-12-18", printed: { doc: null } })).toBeNull();
   });
   it("세 묶음(이번에 낼 것·낸 것·다른 보고), 상태는 앞 토막만, 지금 보는 것 표시", () => {
     const h = reportNav(rows, printedList({ week: { "2026-12-12": { html: "", asOf: "", at: "2026-12-12T03:00:00.000Z" } } }), "#report/week/2026-12-12/p");
