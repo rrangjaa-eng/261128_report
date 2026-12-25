@@ -66,6 +66,13 @@ export function restoreHash(menu: string, last: string | null): string | null {
   return last;
 }
 
+/** 부분 단추(결산·세금, 경영 살핌 …)로 갈 때 그 부분에서 마지막에 본 곳(last). 늘 처음부터 여는 메뉴(NO_RESTORE)이거나 다른 부분이면 null. */
+export function restorePart(go: string, last: string | null): string | null {
+  if (!last) return null;
+  const a = routeOf(`#${go}`), b = routeOf(last);
+  return a.page === b.page && a.pane === b.pane && !NO_RESTORE.includes(menuOf(a).id) ? last : null;
+}
+
 export type Badges = Partial<Record<BadgeId, { text: string; title: string }>>;
 const badgeHtml = (id: BadgeId | undefined, badges: Badges) => { const b = id && badges[id]; return b?.text ? `<span class="rn${BAD.has(id!) ? " bad" : ""}"${b.title ? ` title="${esc(b.title)}"` : ""}>${esc(b.text)}</span>` : ""; };
 const linkHtml = (m: Menu, cur: string, badges: Badges) => `<a href="#${m.go}" data-tab="${m.id}"${m.id === cur ? ' aria-current="page"' : ""}><b>${esc(m.name)}</b>${badgeHtml(m.badge, badges)}</a>`;
@@ -129,6 +136,9 @@ export function mountShell(h: ShellHooks) {
   /** 메뉴 줄·자료 단추·쪽 제목·부분 단추를 지금 부분에 맞게 그린다(모두 MENUS 에서). */
   function drawMenu() {
     const m = menuOf(cur), page = $(`#page-${cur.page}`)!;
+    // 다시 그려도 글쇠 초점은 같은 메뉴·부분 단추에 남긴다
+    const el = document.activeElement?.closest<HTMLElement>("#menu a, .menu-seg button");
+    const keep = el && (el.dataset.go ? `[data-go="${el.dataset.go}"]` : `[data-tab="${el.dataset.tab}"]`), inMenu = !!el?.dataset.tab;
     $("#menu")!.innerHTML = menuHtml(m.id, badges);
     const data = $("#to-data")!, rn = $("#to-data-rn")!;
     if (m.id === "data") data.setAttribute("aria-current", "page"); else data.removeAttribute("aria-current");
@@ -136,6 +146,7 @@ export function mountShell(h: ShellHooks) {
     $(":scope > .page-head h1", page)!.textContent = m.name;
     const seg = $(":scope > .page-head > .menu-seg", page);
     if (seg) { seg.innerHTML = segHtml(cur, badges); seg.setAttribute("aria-label", `${m.name} 부분`); }
+    if (keep) $(keep, inMenu ? $("#menu")! : seg ?? page)?.focus({ preventScroll: true });
   }
 
   function show() {
@@ -153,18 +164,18 @@ export function mountShell(h: ShellHooks) {
       if (h.ownEl.parentElement !== slot) slot.append(h.ownEl);
       h.setOwnPart(slot.dataset.own as OwnPart);
     }
-    if (!/^#own\//.test(location.hash)) remember(menuOf(r).id, location.hash);
+    if (!/^#own\//.test(location.hash)) { const m = menuOf(r), at = m.parts.find((p) => { const x = routeOf(`#${p.go}`); return x.page === r.page && x.pane === r.pane; }); remember([m.id, ...(at ? [at.go] : [])], location.hash); }
     h.onShow(page);
     drawBack(page);
   }
 
-  // ── 마지막 본 곳(메뉴마다, 이 브라우저에만) ──
+  // ── 마지막 본 곳(메뉴마다·부분마다, 이 브라우저에만) ──
   const LAST = "navLast";
   const lastMap = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {}; } catch { return {}; } };
   function lastOf(menu: string): string | null { const v = lastMap()[menu]; return typeof v === "string" && v.startsWith("#") ? v : null; }
-  function remember(menu: string, hash: string) {
+  function remember(keys: string[], hash: string) {
     if (!hash) return;   // 메뉴만 적힌 주소(첫 탭)도 본 곳이다 — 메뉴로 다시 오면 restoreHash 가 그 첫 탭을 연다
-    try { const m = lastMap(); m[menu] = hash; localStorage.setItem(LAST, JSON.stringify(m)); } catch { /* 저장 못 해도 괜찮음 */ }
+    try { const m = lastMap(); for (const k of keys) m[k] = hash; localStorage.setItem(LAST, JSON.stringify(m)); } catch { /* 저장 못 해도 괜찮음 */ }
   }
 
   // ── 돌아가기 줄(제안 5): 쪽 안의 링크·찾기·오늘 할 일로 다른 화면에 건너갔을 때만 ──
@@ -222,7 +233,7 @@ export function mountShell(h: ShellHooks) {
   // 부분 단추: 주소를 바꾼다(뒤로 가기 됨)
   document.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".menu-seg button[data-go]");
-    if (b) { location.hash = `#${b.dataset.go}`; return; }
+    if (b) { const go = b.dataset.go!; location.hash = restorePart(go, lastOf(go)) ?? `#${go}`; }
   });
 
   // 일지 적기: 위 단추(휴대폰도 같은 단추), J 키
@@ -294,7 +305,7 @@ export function mountShell(h: ShellHooks) {
     /** 메뉴·부분 이름 옆 작은 숫자·글(빈 글이면 없앰) */
     badge(id: BadgeId, text: string, title = "") { if (badges[id]?.text === text && badges[id]?.title === title) return; badges[id] = { text, title }; drawMenu(); },
     /** 자료 단추의 기준 시각과 자료 화면 맨 아래 자료별 시각 */
-    asOf(text: string, foot: string, stale = false) { const a = $("#asof")!; a.innerHTML = `<span class="wide">${esc(text)}</span>${stale ? `<span class="wide"> · </span>오래됨` : ""}`; a.classList.toggle("is-stale", stale); $("#data-foot")!.innerHTML = foot; },
+    asOf(text: string, foot: string, { stale = false, view = false } = {}) { const a = $("#asof")!; a.innerHTML = `${view ? `<b>읽기 전용</b>` : ""}<span class="wide" title="${esc(text)}">${esc(text)}</span>${stale ? `<b class="old">오래됨</b>` : ""}`; $("#data-foot")!.innerHTML = foot; },
     /** 모으는 동안은 어느 화면에서든 자료 단추에 보인다 */
     collecting(on: boolean) { $("#to-data")!.classList.toggle("is-run", on); },
   };

@@ -560,8 +560,8 @@ const recalc = makeRecalc([
     // 1월 첫 전표 전·위하고 이월 전이면 무엇을 기준으로 셌는지 한 줄(calc/yearview.ts).
     const book = lastAll ? yearView(lastAll, todaySeoul()).book : null;
     const bookTag = book && book.year !== book.todayYear ? ` · ${book.year}년 말 기준` : book?.selfCarried ? ` · ${+book.year - 1}년 말 잔액으로 이월` : "";
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? whenKo(at) : "아직 수집 안 함") + bookTag,
-      [at ? `자료 기준 <b>${whenKo(at)}</b> 수집${agoKo(at)}${stale ? " · <b>자료가 오래됨</b>" : ""}` : "", `<span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>`, book?.note ?? ""].filter(Boolean).join(" · "), stale);
+    shell.asOf((at ? whenKo(at) : "아직 수집 안 함") + bookTag,
+      [at ? `자료 기준 <b>${whenKo(at)}</b> 수집${agoKo(at)}${stale ? " · <b>자료가 오래됨</b>" : ""}` : "", `<span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>`, book?.note ?? ""].filter(Boolean).join(" · "), { stale, view: !!cloudView });
   } },
   // 계산은 해별로 가른 자료로(calc/yearview.ts). 받은 자료(lastAll)는 자료 화면·수집 차이·클라우드에 그대로 쓴다.
 ], () => ({ all: lastAll && yearView(lastAll, todaySeoul()).captures, fixes: own.fixes() }));
@@ -604,16 +604,15 @@ function typing(el: Element | null): boolean {
 // 처음 열 때(idleSkip)는 막 그렸으므로 수집 중이 아니었으면 다시 그리지 않는다(같은 계산 두 번, 2026-12-16 점검).
 async function watchRun(idleSkip = false) {
   const btn = $("collect") as HTMLButtonElement;
+  // 모으는 중 표시(단추 글·자료 단추)는 여기 한 곳에서 켜고 끈다. 도중에 확장이 답을 못 해도 남지 않는다.
+  const mark = (on: boolean) => { btn.disabled = on; btn.textContent = on ? "수집 중…" : "자료 수집"; shell.collecting(on); syncSrcButtons(); };
   let sawRunning = false;
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
-    if (!r.ok || !r.value?.ok) { btn.disabled = false; ($("collect-stop") as HTMLButtonElement).hidden = true; syncSrcButtons(); return; }
+    if (!r.ok || !r.value?.ok) { mark(false); ($("collect-stop") as HTMLButtonElement).hidden = true; return; }
     // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
     $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "일부 못 함" || s.state === "멈춤") });
-    btn.disabled = r.value.running;
-    shell.collecting(r.value.running);
-    syncSrcButtons();
-    btn.textContent = r.value.running ? "수집 중…" : "자료 수집";
+    mark(r.value.running);
     // 수집 중단(확장 0.11.5부터): 모으는 동안만 「자료 수집」 옆에. 누르면 받던 단계가 정리될 때까지 「멈추는 중…」.
     const stop = $("collect-stop") as HTMLButtonElement;
     stop.hidden = !r.value.running || isOlder(extVersion, "0.11.5");
@@ -653,6 +652,7 @@ function showNewProblems(before: Set<string>) {
   failsBefore = null;
   const a = $("newprob") as HTMLAnchorElement, n = newFails(ownChecks(), before);
   a.textContent = n ? `새 문제 ${cnt(n)}건` : "새 문제 없음";
+  a.title = a.textContent;
   a.classList.toggle("ok", !n);
   a.hidden = false;
   clearTimeout(Number(a.dataset.timer));

@@ -15,7 +15,7 @@ describe("저장 값 읽기 실패를 삼키지 않는다", () => {
   // 읽기·저장 약속의 실패를 .catch(() => {}) 로 버리지 않는다(전수 조사 묶음 9: 위 검사는 get(…) 꼴만 봤다). 알릴 곳은 failNote failed(…).
   // 남는 곳: 차례 줄(chain = p.catch…: 오류는 p 를 기다리는 쪽이 받음)과 아래 ALLOW(그 줄 글자 그대로, 까닭).
   const ALLOW: { file: string; text: string; why: string }[] = [
-    { file: "./main.ts", text: 'fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $("who").textContent = me.email; }).catch(() => {});', why: "왼쪽 아래 계정 글자만 그림, 계산·저장 없음" },
+    { file: "./main.ts", text: 'fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $("who").textContent = me.email; }).catch(() => {});', why: "자료 화면 아래 계정 글자만 그림, 계산·저장 없음" },
     { file: "./localstore.ts", text: "queues.set(b, next.catch(() => undefined)); // 뒤의 작업은 계속하고 이번 오류는 호출자에게 넘긴다.", why: "차례 줄: 오류는 next 를 기다리는 호출자가 받음" },
   ];
   it("약속 실패를 빈 함수로 버리지 않는다(차례 줄·정한 곳 말고)", () => {

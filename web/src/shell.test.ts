@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import indexHtml from "../index.html?raw";
-import { labelOf, menuOf, MENUS, menuHtml, PAGES, restoreHash, routeOf, segHtml } from "./shell";
+import { labelOf, menuOf, MENUS, menuHtml, PAGES, restorePart, restoreHash, routeOf, segHtml } from "./shell";
 
 describe("메뉴만 누른 주소 → 마지막 본 곳", () => {
   it("보고서 메뉴는 마지막에 대표 보고를 봤어도 목록 탭부터 연다", () => {
@@ -22,6 +22,17 @@ describe("메뉴만 누른 주소 → 마지막 본 곳", () => {
     expect(restoreHash("data", "#money/pay")).toBeNull();
     expect(restoreHash("data", null)).toBeNull();
     expect(restoreHash("data", "#data")).toBeNull();
+  });
+});
+
+describe("부분 단추 → 그 부분에서 마지막 본 곳", () => {
+  it("결산·세금은 보던 단계, 다른 부분의 기억·보고서·현황은 그대로 둔다", () => {
+    expect(restorePart("closing", "#closing/credit")).toBe("#closing/credit");
+    expect(restorePart("watch", "#watch/cost-save")).toBe("#watch/cost-save");
+    expect(restorePart("closing", "#results/pl")).toBeNull();
+    expect(restorePart("closing", null)).toBeNull();
+    expect(restorePart("report", "#report/month")).toBeNull();
+    expect(restorePart("today", "#today/month")).toBeNull();
   });
 });
 
