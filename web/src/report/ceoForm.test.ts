@@ -21,7 +21,9 @@ const all = (m: ReportModel) => [renderCeoWeek(m, st()), renderCeoMonth(m, st())
 describe("실제 자료로 본 뒤 고친 것(2026-12-25)", () => {
   it("누계 이름을 두 번 쓰지 않는다", () => { for (const h of all(makeSample())) expect(text(h)).not.toContain("누계 누계"); });
   it("연말 전망의 확정은 그해 전표 전부라 「1~11월」 누계와 같은 값이 아니다: 칸 이름은 「확정」", () => {
-    const h = renderCeoMonth(makeSample(), st());
+    const m = makeSample();
+    m.outlook = { year: 2026, basis: "20261231", method: "예상", target: 16e8, ytd: { revenue: 15e8, operating: 15e7 }, end: { revenue: 16e8, operating: 2e8 }, toTarget: 0, projects: [], prev: null, teams: [] };
+    const h = renderCeoMonth(m, st());
     expect(h).toMatch(/<th[^>]*>확정<\/th><th[^>]*>잔여 확보<\/th>/);
     expect(text(h)).toMatch(/이익률 [\d.]+%\(확정 [\d.]+%\)/);
   });
