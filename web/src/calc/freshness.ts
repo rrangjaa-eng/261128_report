@@ -63,6 +63,8 @@ const NEEDS = {
   dup: ["book"],
   "unplanned-payables": ["book", "plan"],
   "unplanned-requests": ["book", "plan", "requests"],
+  minus: ["book"],
+  prepaid: ["book", "projects"],
   invoice: ["book", "projects"],
   gap: ["book", "projects", "requests"],
   loan: ["book"],
@@ -78,7 +80,7 @@ export const heldBy = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldF
 export const partFor = (kind: JudgeKind, holds: readonly Hold[]): Hold[] => heldFor(NEEDS[kind], holds).filter((h) => !stops(kind, h));
 
 export const KIND_NAMES: Record<JudgeKind, string> = {
-  "cash-low": "잔액 부족", suspense: "가수금 상환", aging: "오래된 미수", dup: "중복 전표", "unplanned-payables": "계획에 없는 미지급",
+  "cash-low": "잔액 부족", suspense: "가수금 상환", aging: "오래된 미수", dup: "중복 전표", "unplanned-payables": "계획에 없는 미지급", minus: "마이너스로 남은 채무", prepaid: "오래된 선급금",
   "unplanned-requests": "계획에 없는 지급 요청", invoice: "계산서 미발행", gap: "프로젝트 차이", loan: "차입금 만기",
 };
 /** 이 자료가 보류되면 하지 않는 판단 이름. */

@@ -19,7 +19,7 @@ export const dupKey = (g: { date: string; vouchers: string[] }) => `dup:${g.date
 
 /** 본인이 확인함(문제 없음)으로 내린 묶음인지: 확인할 때의 금액과 지금 금액이 같을 때만. */
 export const dupSig = (g: { amount: number }) => String(g.amount);
-/** 묶음 하나의 판정. 카드로 낸 전표(미지급비용 줄이 있음)이고 그 카드로 쓴, 장부에 반영된 같은 거래처코드·날짜·금액의 카드 승인이 전표 수만큼 있으면 실제로 여러 번 쓴 것이라 끝낸다(사용자 카드 2026-12-25 「시스템이 끝냄」).
+/** 묶음 하나의 판정. 전표 금액 전부를 카드로 냈고(미지급비용 대변 합 = 전표 금액) 그 카드로 쓴, 장부에 반영된 같은 거래처코드·날짜·금액의 카드 승인이 전표 수만큼 있으면 실제로 여러 번 쓴 것이라 끝낸다(사용자 카드 2026-12-25 「시스템이 끝냄」).
  *  need = 그 승인을 쓰는 전표 수(프로젝트만 다른 전표도 함께 셈). 취소는 전표상태(확정제외·삭제 포함)와 상관없이 빼고, 가맹점 코드가 빈 취소도 그 카드 것이면 뺀다. cards = 상태를 가리지 않은 카드 줄. 카드 자료가 없거나 모자라면 묻는다. */
 function judgeDup(g: DupGroup, ls: readonly JournalLine[], need: number, seen: CheckFixes["seen"], cards: readonly CardUse[] | null): Verdict {
   if (isSeen({ seen }, dupKey(g), dupSig(g))) return done("dup-seen", "확인함으로 내렸습니다.");
@@ -36,9 +36,13 @@ function judgeDup(g: DupGroup, ls: readonly JournalLine[], need: number, seen: C
 const onCard = (l: JournalLine) => inGroup(l.account, "accruedExpense");
 /** 전표의 가맹점 거래처코드(카드 대금 줄의 카드 거래처는 뺌). */
 const shopsOf = (ls: readonly JournalLine[]) => new Set(ls.filter((l) => !onCard(l)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
-/** 전표를 낸 카드의 거래처코드(카드 대금 대변 줄). */
-const cardsOf = (ls: readonly JournalLine[]) => new Set(ls.filter((l) => onCard(l) && l.credit > 0).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
 const amountOf = (ls: readonly JournalLine[]) => ls.reduce((s, l) => s + Math.max(l.debit, 0), 0);
+/** 전표 금액 전부를 낸 카드의 거래처코드(카드 대금 대변 줄의 합 = 전표 금액). 일부만 카드로 낸 전표는 카드 승인 금액과 견줄 수 없어 넣지 않는다. */
+const cardsOf = (ls: readonly JournalLine[]) => {
+  const by = new Map<string, number>();
+  for (const l of ls) { const t = tradeKey(l.tradeCode); if (t && onCard(l) && l.credit > 0) by.set(t, (by.get(t) ?? 0) + l.credit); }
+  return new Set([...by].filter(([, v]) => v === amountOf(ls)).map(([t]) => t));
+};
 
 /** 중복 입력 묶음 찾기와 판정(기간 거르기 없이). 중복 전표 판정은 여기 한 곳(점검 목록·프로젝트 차이 추정 원인이 함께 씀, 중복 계산 묶음 8).
  *  surplus = 원본 한 장을 뺀, 취소되지 않고 남은 나머지 전표들의 줄. */
