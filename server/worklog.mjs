@@ -42,6 +42,13 @@ export function makeWorklogStore({ bucket, token, fetchFn, now }) {
   return makeJsonStore({ bucket, token, fetchFn, now, name: WORKLOG, max: WORKLOG_MAX, valid: goodWorklog, historyName: worklogHistoryName, what: "일지" });
 }
 
+/** 메일·드라이브 초안 칸(업무일지 2단계). 사이트는 읽기만 하고, 쓰기는 Claude 예약 작업이 한다. 칸 모양은 화면 worklog/inbox.ts 가 검사한다. */
+export const INBOX = "worklog/inbox.json";
+export function makeInboxRead({ bucket, token, fetchFn }) {
+  const { get } = makeJsonStore({ bucket, token, fetchFn, name: INBOX, what: "메일·드라이브 초안" });
+  return { get };
+}
+
 /** 버킷의 JSON 파일 하나를 판 번호로 지키며 읽고 쓰는 칸(업무일지·거래처 계좌가 함께 씀). */
 export function makeJsonStore({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date(), name: FILE, max, valid, historyName, what }) {
   const b = encodeURIComponent(bucket);

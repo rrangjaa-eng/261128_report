@@ -31,8 +31,8 @@ export async function fakeExtension(page, captures) {
   }, captures);
 }
 
-/** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, log = {unknownApi, worklogPosts}. */
-export async function fakeApi(page, { latest, extension, saved = null, log }) {
+/** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, inbox = 메일·드라이브 초안 칸, log = {unknownApi, worklogPosts}. */
+export async function fakeApi(page, { latest, extension, saved = null, inbox = null, log }) {
   await page.route("**/api/**", (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname, get = req.method() === "GET";
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body) });
@@ -42,6 +42,7 @@ export async function fakeApi(page, { latest, extension, saved = null, log }) {
       case "/api/worklog": case "/api/accounts":
         if (p === "/api/worklog" && !get) log.worklogPosts.push(req.postData() ?? "");
         return json(get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" });
+      case "/api/worklog-inbox": return json({ status: 200, data: inbox, generation: inbox ? "1" : "0" });
       case "/api/latest": return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);
       case "/api/law": {
         const q = u.searchParams;

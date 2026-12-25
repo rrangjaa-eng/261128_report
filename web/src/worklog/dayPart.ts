@@ -7,13 +7,14 @@ import { addDays, confirmedText, md, stateAt, units } from "./aggregate";
 import { linesToLog } from "./board";
 import type { Draft } from "./drafts";
 import { DUTIES, dutyOf, dutyCounts, guessRole, guessTrigger } from "./duty";
+import type { InboxItem, InboxRow } from "./inbox";
 import type { Ledger } from "./ledger";
 import { todoLead, writtenLater, leadText } from "./measures";
 import { entryKind, KINDS, ROLES, ROLE_NAME, TRIGGERS, TRIGGER_NAME, WORK_KIND_NAME, type Entry, type Worklog } from "./model";
 import { recentProjects, type PickProject } from "./projpick";
 import { doneBy, nestByThread, nextTodosOf, rootOfThread, threadIndex } from "./thread";
 import { todoList } from "./todos";
-import { areaCellHtml, draftProof, projPickHtml, todoRowHtml } from "./uiParts";
+import { areaCellHtml, draftProof, projPickHtml, srcLink, todoRowHtml } from "./uiParts";
 
 /** 그리는 데 드는 바깥 값. warn·proof 는 장부·인트라넷 대조(ui.ts factLines). */
 export interface RowCtx { wl: Worklog; today: string; openId: string | null; projects: PickProject[]; warn: (e: Entry) => string; proof: (e: Entry) => string }
@@ -26,7 +27,7 @@ function lineForm(e: Entry, c: RowCtx): string {
   const { wl } = c, d = e.detail ?? {}, kase = e.caseId ? wl.cases.find((x) => x.id === e.caseId) : undefined, kind = entryKind(e, kase);
   const role = guessRole(e, wl), trig = guessTrigger(e, wl), cur = e.project ? c.projects.find((p) => p.id === e.project) ?? { id: e.project, name: "", client: "", team: "" } : null;
   const unit = units(wl).find((u) => u.entries.some((x) => x.id === e.id)), st = unit ? stateAt(unit, c.today) : null, fin = doneBy(wl, e.id);
-  const about = [kase ? `사안: ${esc(kase.title)}` : "", st && st !== "진행 중" ? st : "", e.fromEvent ? "사이트 기록" : "", e.drafts?.length ? "자동 초안" : "", writtenLater(e) ? "나중에 적음" : ""].filter(Boolean).join(" · ");
+  const about = [kase ? `사안: ${esc(kase.title)}` : "", st && st !== "진행 중" ? st : "", e.fromEvent ? "사이트 기록" : "", e.drafts?.length ? "자동 초안" : "", e.src ? srcLink(e.src) : "", writtenLater(e) ? "나중에 적음" : ""].filter(Boolean).join(" · ");
   return `<form class="wl-form wl-lform" id="wl-line-form" data-keep="${esc(e.id)}" data-id="${esc(e.id)}" novalidate>
 <label class="ed-field"><span>한 일</span><input name="text" value="${esc(e.text)}" autocomplete="off"></label>
 <label class="ed-field"><span>결과 <small>비워도 됩니다</small></span><input name="result" value="${esc(d.result ?? "")}" autocomplete="off"></label>
@@ -65,16 +66,17 @@ export function logList(es: Entry[], c: RowCtx, when: "time" | "date"): string {
 }
 
 // ───────── 확인할 줄: 끝낸 할 일·옮긴 진행 건·자동 초안. 「넣기」를 누른 것만 일지가 된다 ─────────
-export interface AskRow { id: string; date: string; time: string; text: string; why: string; off: boolean; join: Entry[]; draft?: Draft }
-export function askRows(wl: Worklog, drafts: Draft[]): AskRow[] {
+export interface AskRow { id: string; date: string; time: string; text: string; why: string; off: boolean; join: Entry[]; draft?: Draft; inbox?: InboxItem }
+export function askRows(wl: Worklog, drafts: Draft[], inbox: InboxRow[]): AskRow[] {
   return [...linesToLog(wl).map((l): AskRow => ({ id: l.key, date: l.date, time: seoulHm(l.at), text: l.text, why: l.todoId ? "할 일을 끝냄" : "진행 건을 옮김", off: false, join: [] })),
-    ...drafts.map((d): AskRow => ({ id: d.id, date: d.date, time: "", text: d.text, why: d.basis, off: d.off, join: d.off ? [] : d.same, draft: d }))];
+    ...drafts.map((d): AskRow => ({ id: d.id, date: d.date, time: "", text: d.text, why: d.basis, off: d.off, join: d.off ? [] : d.same, draft: d })),
+    ...inbox.map(({ id, off, item: x }): AskRow => ({ id, date: x.date, time: seoulHm(x.at), text: x.text, why: x.kind === "할 일" ? `할 일 후보${x.due ? ` · ${md(x.due)}까지` : ""}` : x.from === "메일" ? "보낸 메일" : "고친 문서", off, join: [], inbox: x }))];
 }
 export function askHtml(rows: AskRow[], lg: Ledger | null): string {
   const on = rows.filter((r) => !r.off), off = rows.filter((r) => r.off);
   if (!rows.length) return "";
-  const row = (r: AskRow) => `<li${r.off ? ' class="wl-off"' : ""}><span class="wl-date">${md(r.date)}</span><span class="wl-text">${esc(r.text)}<span class="meta wl-sub">${r.time ? `${r.time} · ` : ""}${esc(r.why)}</span>${r.join.map((e) => `<span class="meta wl-sub">같은 날 직접 쓴 일지: ${esc(e.text)} <button type="button" class="link-btn" data-ask="join" data-id="${esc(r.id)}" data-to="${esc(e.id)}">이 일지와 합치기</button></span>`).join("")}${r.draft ? draftProof(r.draft, lg) : ""}</span><span class="wl-acts">${r.off ? `<button type="button" class="link-btn" data-evback="${esc(r.id)}">다시 보기</button>` : `<button type="button" class="tool-btn" data-ask="ok" data-id="${esc(r.id)}">넣기</button><button type="button" class="link-btn" data-ask="edit" data-id="${esc(r.id)}">고쳐서 넣기</button><button type="button" class="link-btn" data-ask="off" data-id="${esc(r.id)}">빼기</button>`}</span></li>`;
-  return `${on.length ? `<h3 class="wl-h3">확인할 줄 ${cnt(on.length)}건 <small>넣은 것만 일지가 됩니다</small></h3><ul class="wl-list wl-ask" data-page="ask">${on.map(row).join("")}</ul>` : ""}${off.length ? `<details class="wl-offs"><summary>뺀 줄 ${cnt(off.length)}건</summary><ul class="wl-list" data-page="askoff">${off.map(row).join("")}</ul></details>` : ""}`;
+  const row = (r: AskRow) => `<li${r.off ? ' class="wl-off"' : ""}><span class="wl-date">${md(r.date)}</span><span class="wl-text">${esc(r.text)}<span class="meta wl-sub">${r.time ? `${r.time} · ` : ""}${esc(r.why)}${r.inbox ? ` · ${srcLink(r.inbox)}` : ""}</span>${r.join.map((e) => `<span class="meta wl-sub">같은 날 직접 쓴 일지: ${esc(e.text)} <button type="button" class="link-btn" data-ask="join" data-id="${esc(r.id)}" data-to="${esc(e.id)}">이 일지와 합치기</button></span>`).join("")}${r.draft ? draftProof(r.draft, lg) : ""}</span><span class="wl-acts">${r.off ? `<button type="button" class="link-btn" data-evback="${esc(r.id)}">다시 보기</button>` : `<button type="button" class="tool-btn" data-ask="ok" data-id="${esc(r.id)}">${r.inbox?.kind === "할 일" ? "할 일에 넣기" : "넣기"}</button><button type="button" class="link-btn" data-ask="edit" data-id="${esc(r.id)}">고쳐서 넣기</button><button type="button" class="link-btn" data-ask="off" data-id="${esc(r.id)}">빼기</button>`}</span></li>`;
+  return `${on.length ? `<h3 class="wl-h3">확인할 줄 ${cnt(on.length)}건 <small>넣은 것만 일지${on.some((r) => r.inbox?.kind === "할 일") ? "·할 일이" : "가"} 됩니다</small></h3><ul class="wl-list wl-ask" data-page="ask">${on.map(row).join("")}</ul>` : ""}${off.length ? `<details class="wl-offs"><summary>뺀 줄 ${cnt(off.length)}건</summary><ul class="wl-list" data-page="askoff">${off.map(row).join("")}</ul></details>` : ""}`;
 }
 
 // ───────── 오늘 왼쪽: 할 일 ─────────

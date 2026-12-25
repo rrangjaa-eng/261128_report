@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fakeApi, fakeExtension, startServer } from "./server.mjs";
-import { makeCaptures, makeLatest, nearDate } from "./fixtures.mjs";
+import { INBOX, makeCaptures, makeLatest, nearDate } from "./fixtures.mjs";
 
 // 저장소 node_modules 의 playwright, 없으면 전역(NODE_PATH) 것을 쓴다(ESM import 는 NODE_PATH 를 보지 않음).
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -1046,6 +1046,38 @@ async function navChecks(page, log, vp) {
     if (e.length !== 1 || !/^(장부 전표|지급요청)/.test(e[0].text) || e[0].qty.length) problems.push(`확인한 일지 ${JSON.stringify(e)}`);
     if ((await page.locator("[data-ask=ok]").count()) !== n - 1) problems.push("확인한 초안이 목록에 남음");
   });
+  // 메일·드라이브 초안(업무일지 2단계): 한 일은 일지로, 할 일 후보는 할 일로, 뺀 줄은 되돌릴 수 있다. 원본은 링크로만.
+  await step(`업무일지 · ${vp.name} · 확인할 줄(메일·드라이브)`, page, log, async (problems) => {
+    await go("#log/write"); await page.waitForTimeout(300);
+    const row = (t) => page.locator(".wl-ask > li", { hasText: t }), last = () => { const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"); return j.data ?? j; };
+    if (!(await row("E2E 정산 자료 회신").locator('a[href^="https://mail.google.com/"]').count())) { problems.push("메일 초안이나 메일 링크가 없음"); return; }
+    await row("E2E 정산 자료 회신").locator("[data-ask=ok]").click(); await page.waitForTimeout(500);
+    const e = last().entries?.filter((x) => x.src?.id === "e2e-mail") ?? [];
+    if (e.length !== 1 || e[0].createdAt !== INBOX.items[0].at) problems.push(`메일에서 넣은 일지 ${JSON.stringify(e)}`);
+    if (await row("E2E 정산 자료 회신").count()) problems.push("넣은 메일 초안이 목록에 남음");
+    await row("E2E 견적서 보내기").locator("[data-ask=edit]").click(); await page.waitForTimeout(500);
+    if (await page.locator("dialog[open] [name=title]").inputValue().catch(() => "") !== "E2E 견적서 보내기") problems.push("「고쳐서 넣기」에 할 일 고치기 창이 안 열림");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    if (last().todos?.filter((x) => x.src?.id === "e2e-todo").length !== 1) problems.push("할 일 후보가 할 일 한 건이 되지 않음");
+    await row("E2E 계약서 고침").locator("[data-ask=off]").click(); await page.waitForTimeout(500);
+    await page.locator(".wl-offs > summary").click(); await page.locator(".wl-offs li", { hasText: "E2E 계약서 고침" }).locator("[data-evback]").click(); await page.waitForTimeout(500);
+    if (!(await row("E2E 계약서 고침").count())) problems.push("뺀 줄이 되돌아오지 않음");
+  });
+  // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
+  await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {
+    let down = true;
+    const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+    await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: INBOX, log: log2 });
+    await p2.route("**/api/worklog", (r) => (down ? r.fulfill({ status: 502, contentType: "application/json", body: "{}" }) : r.fallback()));
+    const read = p2.waitForResponse("**/api/worklog-inbox");
+    await p2.goto(srv.url + "/#log/write"); await read; await p2.locator("#wl-log-add").waitFor(); await p2.waitForTimeout(800);
+    if (await p2.locator(".wl-ask [data-ask]").count()) problems.push("일지를 못 읽었는데 초안이 보임");
+    if (!(await p2.getByText("적어 둔 일지를 읽지 못해").count())) problems.push("초안을 안 보이는 까닭이 없음");
+    // 서버가 돌아와 저장되면(서버 것과 합쳐짐) 새로고침 없이 다시 보인다.
+    down = false; await p2.locator("#wl-log-add [name=text]").fill("E2E 직접 적은 일"); await p2.locator("#wl-log-add button").click(); await p2.waitForTimeout(800);
+    if (!(await p2.locator(".wl-ask li", { hasText: "E2E 정산 자료 회신" }).count())) problems.push("저장된 뒤에도 초안이 안 보임");
+    await p2.close();
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
@@ -1161,7 +1193,7 @@ async function openPage(vp, { extension, saved = null }) {
     window.visible = (el) => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
   });
   if (extension) await fakeExtension(page, makeCaptures());
-  await fakeApi(page, { latest: makeLatest(), extension, saved, log });
+  await fakeApi(page, { latest: makeLatest(), extension, saved, inbox: INBOX, log });
   return { page, log };
 }
 
