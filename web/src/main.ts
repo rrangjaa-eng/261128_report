@@ -142,7 +142,7 @@ function drawChecks() {
   ckWeek = reportPage.check("week", null);
   ckMonth = undefined;
   paintChecks();
-  own.redrawCash();   // 자금 화면도 같은 주간 보고 모델을 쓴다
+  own.redrawSheets();   // 자금·손익 화면도 같은 보고 모델을 쓴다
 }
 function paintChecks() {
   const put = (id: string, c: Checked | undefined) => {
@@ -671,6 +671,8 @@ async function start() {
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
+    monthModel: () => reportPage.nowModel("month"),
+    closing: () => closingModel, taxSoon: () => closing.taxes()?.soon ?? null,
     todo: (key, title) => worklog.update((wl) => {
       if (wl.todos.some((x) => !x.deleted && !x.doneOn && x.fromCheck === key)) return wl;
       const now = new Date().toISOString();

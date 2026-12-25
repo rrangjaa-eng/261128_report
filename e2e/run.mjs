@@ -31,7 +31,7 @@ const ROUTES = [
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
   { hash: "#money", page: "money", title: "자금", table: "#page-money" },
   { hash: "#results", page: "results", title: "프로젝트", cur: "project", table: "#page-results" },
-  { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", table: "#page-results" },
+  { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", must: "#r-o-sales table.csh-r tbody tr[data-row='net']" },
   { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#watch .md-cols .w-left" },   // 「경영 살핌」 부분(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
   { hash: "#results/clients", page: "results", title: "프로젝트", cur: "project", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
@@ -58,7 +58,7 @@ const started = Date.now();
 
 if (!existsSync(DIST)) { console.error("dist/index.html 이 없습니다. 먼저 npm run build"); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
-for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f);
+for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f, { force: true });   // PC·휴대폰 검사를 함께 돌리면 다른 쪽이 먼저 지울 수 있다
 
 const srv = await startServer(ROOT);
 const browser = await chromium.launch();

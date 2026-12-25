@@ -7,6 +7,8 @@ import type { CashEvent } from "../calc/cashflow";
 import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { renderCash } from "./cashSheet";
+import { renderPl, type PlClosing } from "./plSheet";
+import type { Soon } from "../closing/taxes";
 import { mountSheet, revealInSheet } from "./sheet";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { esc } from "./format";
@@ -78,7 +80,7 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
 /** corpTax: 결산 칸이 만든 법인세·지방소득세·중간예납 납부 일정(예상 출금). */
 /** accounts: 거래처 계좌(지급 화면과 같은 /api/accounts). 못 읽었으면 null — 거래처 잇기 후보(계좌 일치) 없이 예전과 같다. */
 /** 점검 줄 처리에 쓰는 바깥 기능. todo: 업무일지 할 일로(열쇠로 한 번만), todoKeys: 이미 넣은 열쇠, collect: 「자료 수집」, upload: 파일 올리기(결과 줄). */
-export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>; todoKeys?: () => Set<string>; collect?: () => void; upload?: (files: File[]) => Promise<string[]>; /** 지금 낼 대표 주간 보고의 모델(고친 값·지난 보고까지). 자금 화면이 현황 확인표와 같은 숫자를 쓰게. */ weekModel?: () => { m: ReportModel; st: ViewState } | null }
+export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>; todoKeys?: () => Set<string>; collect?: () => void; upload?: (files: File[]) => Promise<string[]>; /** 지금 낼 대표 주간 보고의 모델(고친 값·지난 보고까지). 자금 화면이 현황 확인표와 같은 숫자를 쓰게. */ weekModel?: () => { m: ReportModel; st: ViewState } | null; /** 지금 낼 대표 월간 보고의 모델. 손익 화면이 현황 확인표와 같은 숫자를 쓰게. */ monthModel?: () => { m: ReportModel } | null; /** 결산 모델과 곧 낼 세금(손익 화면의 연말 예상·세금 줄). */ closing?: () => PlClosing | null; taxSoon?: () => Soon | null }
 /** 금액 없이 저장된 예전 확인함에 지금 금액을, 시스템이 새로 끝낸 것(settled)에 그때 금액을 적어 저장한다. 적을 것이 없거나 저장하지 못하면 받은 것을 그대로 돌려준다. */
 export async function stampStored(backend: Backend, fixes: CheckFixes, now: Record<string, string>, settled: Record<string, string> = {}): Promise<CheckFixes> {
   const at = new Date().toISOString(), put = (f: CheckFixes) => stampSettled(stampSeen(f, now), settled, at);
@@ -142,21 +144,31 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   const refOf = () => { const [t, ...r] = location.hash.slice(1).split("/"); return t === "own" ? decodeURIComponent(r.join("/")) : null; };
 
-  // 자금 화면(cashSheet.ts): 현황 확인표와 같은 주간 보고 모델로. 보고가 아직 준비 전이면 이 칸의 모델로 그리고, 준비되면 redrawCash 가 다시 그린다.
+  // 자금 화면(cashSheet.ts): 현황 확인표와 같은 주간 보고 모델로. 보고가 아직 준비 전이면 이 칸의 모델로 그리고, 준비되면 redrawSheets 가 다시 그린다.
   const cashModel = () => hooks.weekModel?.() ?? { m: data!.model, st };
   const cashNow = (): string => {
     const { m, st: s } = cashModel();
     return renderCash(m, s, { minCash: minCashForm(minCash), loans: loansForm(m.loans ?? []), manual: manualOutForm(manualOut, m.asOf, m.banks, m.plannedTransfers), whatIf: whatIfBlock(m, s, whatIf) });
   };
   const cash = mountSheet(el, "r-o-cash", "cashSpan", cashNow);
+  // 손익 화면(plSheet.ts): 월간 보고와 같은 모델로. 월간 모델은 이 부분을 볼 때만 만든다(안 볼 때는 이 칸의 모델로 자리만 두고, 열 때 다시 그린다).
+  const pl = mountSheet(el, "r-o-sales", "plSpan", () => renderPl((part === "pl" ? hooks.monthModel?.()?.m : null) ?? data!.model, data!.model, hooks.closing?.() ?? null, hooks.taxSoon?.() ?? null));
+  /** 주소의 항목으로 간다. 손익이 처음 열리는 것이면 월간 모델로 다시 그린 뒤 그 줄로. */
+  function goRef(r: string) {
+    const was = part;
+    let p = focusRef(el, r, ft.reveal);
+    if (p) part = p as OwnPart;
+    if (part === "pl" && was !== "pl") { pl.redraw(); p = focusRef(el, r, ft.reveal); }
+    if (p) { cash.keep(); pl.keep(); }
+  }
 
   function draw(keepScroll = false) {
     if (!data) {
       el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`;
       return;
     }
-    const y = scrollY, back = cash.hold();
-    el.innerHTML = renderOwn(data.model, st, part, cash.fresh());
+    const y = scrollY, backs = [cash.hold(), pl.hold()];
+    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh());
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
     const tm = document.getElementById("today-meta");
@@ -164,20 +176,16 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (data.missing.length) tm?.insertAdjacentHTML("beforeend", ` <button type="button" class="lnk own-missing-b" data-proof="missing">계산에 빠진 것 ${cnt(data.missing.length)}가지</button>`);
     ft.applyAll();
     // 긴 칸은 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
-    secTabs(el.querySelector<HTMLElement>("#r-o-sales"), "own-pl", [
-      { title: "매출·이익", start: "h2" }, { title: "계산서 낼 것", start: "#r-inv" }, { title: "팀별 실적", start: "#r-o-team" },
-      { title: "입금·출금", start: "#r-inout" }, { title: "비용 계정별", start: "#r-cost" }, { title: "거래처별", start: "#r-cost + details" },
-      { title: "입력 지연", start: "#r-o-lag" }, { title: "손익분기", start: "#r-o-bep" }]);
     secTabs(el.querySelector<HTMLElement>('#r-o-proj [data-pyear-pane="cur"]'), "own-proj", [
       { title: "프로젝트 표", start: "*" }, { title: "이익 차이", start: "#r-gap" }, { title: "원인 종류", start: "#r-gap-clues" }, { title: "차이 사유", start: "#r-gap-rows" },
       { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
     // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
-    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-sales .stab-body > table, #r-cost > table, #r-o-sales .two table, #r-o-in > table").forEach((t) => pageTable(t));
+    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-in > table").forEach((t) => pageTable(t));
     pageTable(el.querySelector<HTMLTableElement>("#r-gap-kinds table"), 12);   // 원인 종류 24줄: 쪽으로
-    back();
+    backs.forEach((back) => back());
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
-    else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; cash.keep(); }
+    else if (r) goRef(r);
     syncCheck();
   }
 
@@ -525,7 +533,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     rebuild();
     onChange("settings");
   });
-  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; cash.keep(); syncCheck(); } });
+  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { goRef(r); syncCheck(); } });
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
@@ -538,10 +546,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 오늘 할 일 등 바깥에서 [확인함]·[보기]를 누를 때. */
     seen(key: string, sig: string) { void saveSeen([{ key, sig }]); },
     look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
-    redrawCash() { if (data) cash.redraw(); },
+    /** 대표 보고·결산이 바뀐 뒤: 그 모델을 쓰는 자금·손익 표만 다시. */
+    redrawSheets() { if (data) { cash.redraw(); if (part === "pl") pl.redraw(); } },
     async addTodo(key: string, title: string) { await hooks.todo?.(key, title).catch(failed("할 일을 추가하지 못했습니다")); markTodos(el); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
-    setPart(p: OwnPart) { part = p; showPart(el, p); },
+    setPart(p: OwnPart) { part = p; if (p === "pl" && data) pl.redraw(); showPart(el, p); },
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
     reloadSettings() { loaded = false; },

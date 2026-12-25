@@ -39,7 +39,7 @@
   .ck-src { margin: 10px 0; font-size: 13.5px; }
   .ck-src a { display: block; margin: 10px 0 0; }
 }
-/* ── 자금(사용자 승인 2026-12-25): 4주 표 한 장(.csh, report/cashSheet.ts). 줄을 누르면 바로 아래(tr.xr) 펼침 ── */
+/* ── 자금·손익(사용자 승인 2026-12-25): 표 한 장(.csh, report/sheet.ts). 줄을 누르면 바로 아래(tr.xr) 펼침 ── */
 .sheet-box > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 0 12px; }
 .sheet-box > header > .cs-seg { flex: 1 1 auto; }
 .sheet-box > header > .cs-go { display: flex; gap: 8px; }
@@ -67,19 +67,29 @@
 .csh > tbody > tr.xr > td { padding: 14px 10px 20px 24px; white-space: normal; }
 .xr h3 { margin: 0 0 6px; font-size: 15px; }
 .xr h3 ~ h3 { margin-top: 18px; }
+.cs-two + h3 { margin-top: 22px; }
 .cs-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
 .csh-m { width: auto; }
 .csh-m > thead > tr > th { width: 150px; }
+.csh-y > thead > tr > th:nth-child(n) { width: auto; padding: 6px; }
+.csh-y > thead > tr > th:first-child { width: 150px; }
+.csh-y > tbody > tr:not(.xr) > td { padding: 5px 6px; font-size: 13.5px; letter-spacing: -.02em; }
+.sheet-box :is(td, h3, p) a:not(.btn) { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--faint); }
 .csh-l { margin-top: 18px; }
 .csh-l > tbody > tr:not(.xr) > td:first-child { width: 190px; font-weight: 700; }
 @media (min-width: 861px) and (max-width: 1180px) {   /* 좁은 PC: 까닭은 숫자 아래 줄에 */
-  .csh-w, .csh-w > thead, .csh-w > tbody { display: block; }
-  .csh-w > thead > tr, .csh-w > tbody > tr:not(.xr) { display: grid; grid-template-columns: minmax(150px, 1.4fr) repeat(6, minmax(0, 1fr)); }
-  .csh-w > thead > tr > th:nth-child(n) { width: auto; }
-  .csh-w > thead > tr > th.wy, .csh-w > tbody > tr > td.wy:empty { display: none; }
-  .csh-w > tbody > tr > td.wy { grid-column: 1 / -1; padding: 0 8px 6px 24px; }
-  .csh-w > tbody > tr:has(> td.wy:not(:empty)) > td:not(.wy) { border-bottom: 0; }
-  .csh-w > tbody > tr.xr:not([hidden]), .csh-w > tbody > tr.xr > td { display: block; }
+  .csh:is(.csh-w, .csh-r), .csh:is(.csh-w, .csh-r) > thead, .csh:is(.csh-w, .csh-r) > tbody { display: block; }
+  .csh:is(.csh-w, .csh-r) > thead > tr, .csh:is(.csh-w, .csh-r) > tbody > tr:not(.xr) { display: grid; grid-template-columns: minmax(150px, 1.4fr) repeat(var(--n, 6), minmax(0, 1fr)); }
+  .csh-r { --n: 5; }
+  .csh-y { table-layout: auto; }
+  .csh-y > thead > tr > th:nth-child(n) { width: auto; padding: 6px 4px; font-size: 12px; }
+  .csh-y > tbody > tr:not(.xr) > td { padding: 5px 4px; font-size: 12px; letter-spacing: -.04em; }
+  .csh-y > tbody > tr > td:first-child > small { display: none; }
+  .csh:is(.csh-w, .csh-r) > thead > tr > th:nth-child(n) { width: auto; }
+  .csh:is(.csh-w, .csh-r) > thead > tr > th.wy, .csh:is(.csh-w, .csh-r) > tbody > tr > td.wy:empty { display: none; }
+  .csh:is(.csh-w, .csh-r) > tbody > tr > td.wy { grid-column: 1 / -1; padding: 0 8px 6px 24px; }
+  .csh:is(.csh-w, .csh-r) > tbody > tr:has(> td.wy:not(:empty)) > td:not(.wy) { border-bottom: 0; }
+  .csh:is(.csh-w, .csh-r) > tbody > tr.xr:not([hidden]), .csh:is(.csh-w, .csh-r) > tbody > tr.xr > td { display: block; }
 }
 @media (max-width: 860px) {   /* 휴대폰: 한 줄 = 이름·4주 합 / 네 주 / 까닭 */
   .sheet-box > header > .cs-go { width: 100%; margin-top: 10px; }
@@ -95,8 +105,16 @@
   .csh > tbody > tr:not(.xr) > td.n:nth-child(3) { grid-column: 2; }
   .csh > tbody > tr:not(.xr) > td.n:nth-child(4) { grid-column: 3; }
   .csh > tbody > tr:not(.xr) > td.n:nth-child(5) { grid-column: 4; }
+  .csh:is(.csh-r, .csh-y) > tbody > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / 3; }
+  .csh:is(.csh-r, .csh-y) > tbody > tr:not(.xr) > td.n { align-self: end; }
+  .csh-y > tbody > tr:not(.xr) > td.tot:nth-child(n) { grid-column: 3 / 5; }
+  .csh-r > tbody > tr:not(.xr) > td.n:nth-child(2) { grid-column: 3 / 5; }
+  .csh-r > tbody > tr:not(.xr) > td.n:nth-child(3) { grid-column: 1; }
+  .csh-r > tbody > tr:not(.xr) > td.n:nth-child(4) { grid-column: 2; }
+  .csh-r > tbody > tr:not(.xr) > td.n:nth-child(5) { grid-column: 3; }
+  .csh-r > tbody > tr:not(.xr) > td.n:nth-child(6) { grid-column: 4; }
   .csh > tbody > tr:not(.xr) > td.n:not(.tot) { font-size: 12.5px; letter-spacing: -.03em; }
-  .csh > tbody > tr > td.n[data-l]::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 400; color: var(--faint); }
+  .csh > tbody > tr > td.n[data-l]::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 400; line-height: 1.25; white-space: normal; color: var(--faint); }
   .csh > tbody > tr:not(.xr) > td.pv, .csh > tbody > tr:not(.xr) > td.wy { grid-column: 1 / -1; padding-left: 14px; font-size: 13.5px; text-align: left; }
   .csh > tbody > tr:not(.xr) > td.pv:not(:empty)::before { content: "지난 보고 "; }
   .csh > tbody > tr:not(.xr) > td.wy:empty, .csh > tbody > tr:not(.xr) > td.n:empty { display: none; }

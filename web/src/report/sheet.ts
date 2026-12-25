@@ -95,8 +95,8 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   const settle = () => {
     const b = box();
     if (!b) return;
-    // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표와 근거로 펼친 표는 그대로)
-    b.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t, .ev)").forEach((t) => pageTable(t, 10, { fixed: true }));
+    // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
+    b.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t, .ev, .cs-calc table)").forEach((t) => pageTable(t, 10, { fixed: true }));
     openRow(b, open);
     if (span && b.querySelector(`[data-span="${CSS.escape(span)}"]`)) showSpan(b, span);
   };
