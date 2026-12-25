@@ -1,6 +1,7 @@
 // 분야를 사이트가 정한다(사용자 2026-11-30 「분야를 사이트가 측정해서 정하게 해」). 외부 AI 없이 규칙으로만.
 // 순서: 이은 사안의 분야 → 전에 고쳐 준 같은 표현 → 적은 글의 단어 → 근거 번호 종류 → 처리량 항목. 못 정하면 「분야 확인 필요」(기타로 넘기지 않음).
 // 사용자가 고치면 그 표현(숫자·날짜를 뺀 글)을 기억해 다음에 같은 표현이 나오면 그 분야로 정한다.
+import { mdSlash } from "../calc/util";
 import type { Area, Detail, Entry, Qty, Worklog } from "./model";
 import { AREAS, EVENT_AREA } from "./model";
 
@@ -79,7 +80,7 @@ export function suggestAreas(e: { id?: string; text: string; date: string; creat
     const o = toks(x.text), common = [...mine].filter((w) => o.has(w));
     if (!common.length) continue;
     const s = common.length / new Set([...mine, ...o]).size;
-    bump(x.area, s, `비슷한 기록 「${x.text.trim().slice(0, 30)}」(${+x.date.slice(5, 7)}/${+x.date.slice(8, 10)})`);
+    bump(x.area, s, `비슷한 기록 「${x.text.trim().slice(0, 30)}」(${mdSlash(x.date)})`);
   }
   if (e.createdAt) {
     const at = Date.parse(e.createdAt);

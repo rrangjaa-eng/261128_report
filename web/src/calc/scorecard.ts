@@ -4,6 +4,7 @@
 //   - 올해 매출: sales.ts byTrade(매출 계정 대변−차변, 장부 값 그대로)
 //   - 거래처는 거래처코드로만 묶는다(keys.ts tradeKey). 코드 없는 거래처는 표에서 빼고 수만 알린다(collection.ts 와 같은 기준).
 // 점수·등급은 없다. 숫자를 그대로 보인다.
+import { mdKo } from "./util";
 import { AR_DAYS } from "./inflow";
 import type { JournalLine } from "./journal";
 import type { TradeReceivable } from "./receivables";
@@ -94,7 +95,7 @@ export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearS
     overRatio: allAmt > EPS ? all.filter((x) => x.days > AR_DAYS).reduce((s, x) => s + x.amount, 0) / allAmt : null,
     openBalance: rows.reduce((s, r) => s + r.openBalance, 0), oldestAge: ages.length ? Math.max(...ages) : null,
   };
-  const how = `기간 ${yearStart.slice(0, 4)}년 ${+yearStart.slice(4, 6)}월 ${+yearStart.slice(6, 8)}일 ~ ${+asOf.slice(4, 6)}월 ${+asOf.slice(6, 8)}일, 거래처코드(숫자)로 묶음. `
+  const how = `기간 ${yearStart.slice(0, 4)}년 ${mdKo(yearStart)} ~ ${mdKo(asOf)}, 거래처코드(숫자)로 묶음. `
     + `올해 매출 = 매출 계정 대변 − 차변(장부 값). 다 받은 건 = 먼저 난 매출부터 입금액으로 지웠을 때 올해 다 받은 매출(매출일부터 마지막 입금일까지 걸린 날). `
     + `평균 회수일 = Σ(걸린 날 × 금액) ÷ Σ금액(금액 가중). ${AR_DAYS}일 넘김 비율 = 걸린 날이 ${AR_DAYS}일을 넘긴 다 받은 금액 ÷ 다 받은 금액. `
     + `남은 잔액·가장 오래된 경과일 = 아직 안 지워진 매출(기준일까지, 날짜를 아는 것만 경과일). `

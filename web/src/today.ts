@@ -54,7 +54,7 @@ export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
-const mdw = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${WD[new Date(s + "T00:00:00Z").getUTCDay()]})`;
+const mdw = (s: string) => `${md(s)}(${WD[new Date(s + "T00:00:00Z").getUTCDay()]})`;
 
 export type TodayGroup = "오늘" | "이번 주" | "나중";
 /** 묶음: 기한이 있으면 기한으로, 없으면 급한 정도로. */

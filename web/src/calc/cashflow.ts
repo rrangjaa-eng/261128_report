@@ -9,7 +9,7 @@ import { normDate, type JournalLine, type RawRow, type Unreadable } from "./jour
 import type { OpeningEntry } from "./ledger";
 import { planDirection, planDue } from "../../../server/planrow.mjs";
 import { rollLines, trialNets } from "./statement";
-import { byLocalDateId, addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
+import { byLocalDateId, addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf, mdPad, mdSlash } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey, groupByVoucher } from "./keys";
 import { openingTradeBalances } from "./openingtrade";
 
@@ -373,7 +373,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       const unlinked = outs.filter((p) => sameMonth(p, it.due) && !["하나", "여럿"].includes(links.get(p.id)!.status) && (!trade || !tradeKey(p.tradeCode)));
       if (hit) {
         used.add(hit.id); planId = hit.id; status = "inPlan";
-        if (it.amount === null) it = { ...it, amount: hit.amount, how: `자금계획 ${+hit.date.slice(4, 6)}/${+hit.date.slice(6, 8)} 지급 ${wonT(hit.amount)}을 씀. ${it.how ?? ""}` };
+        if (it.amount === null) it = { ...it, amount: hit.amount, how: `자금계획 ${mdSlash(hit.date)} 지급 ${wonT(hit.amount)}을 씀. ${it.how ?? ""}` };
       }
       else if (it.amount === null) status = "unknown";
       else if (unlinked.length) { status = "check"; candidates = unlinked.map((p) => p.id); }
@@ -462,7 +462,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
 
   // 납부월 범위: 장부일 다음 날의 달 ~ to 의 달. 납부일이 토·일·공휴일이면 다음 영업일.
   const from = addDays(asOf, 1);
-  const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
+  const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${mdSlash(d)}로 잡음.`);
   for (let m = monthOf(from); m <= monthOf(to); m = addMonths(m, 1)) {
     // 예수금(원천세·지방소득세·4대보험): 거래처(납부처)별로, 그 거래처의 실제 납부 주기대로.
     const due10 = whtDueDate(m);
@@ -510,7 +510,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
           const bal = g.balance(end);
           amount = paid > 0 ? Math.max(0, bal - paid) + 0 : bal;
           for (const l of g.lines) if (l.date >= pStart && l.date <= end) evidence.push(lineId(l));
-          how = `장부 예수금(254) ${who} ${end.slice(4, 6)}/${end.slice(6, 8)} 잔액 ${wonT(bal)}${paid > 0 ? ` − 그 뒤 납부액 ${wonT(paid)}` : ""}. ${half ? `이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.` : "익월 10일 납부."}${moveOn}`;
+          how = `장부 예수금(254) ${who} ${mdPad(end)} 잔액 ${wonT(bal)}${paid > 0 ? ` − 그 뒤 납부액 ${wonT(paid)}` : ""}. ${half ? `이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.` : "익월 10일 납부."}${moveOn}`;
         } else if (pStart <= asOf) {
           // 기간이 안 끝남: 그 기간 날짜로 이미 넣은 전표까지 센다. 반기 납부처는 잔액(지금까지 쌓인 것. 뒤 날짜로 미리 넣은 납부 전표는 아직 나가지 않은 금액이라 빼지 않음), 매달 납부처는 그달에 새로 쌓인 대변만(그달 차변은 전달 몫 납부).
           const b = half ? g.balance(end) + g.lines.filter((l) => l.date > asOf && l.date <= end && l.debit > 0 && cashPaid(l)).reduce((s, l) => s + l.debit, 0) : g.lines.filter((l) => l.date >= pStart && l.date <= end).reduce((s, l) => s + l.credit, 0);

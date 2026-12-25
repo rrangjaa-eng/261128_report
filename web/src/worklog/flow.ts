@@ -94,7 +94,7 @@ export function voucherList(xs: FlowVoucher[]): string {
 }
 /** 고친·지운 전표 펼쳐 보기(화면에서만). */
 function editList(e: LedgerEdit): string {
-  const day = (k: string) => `${+k.slice(4, 6)}. ${+k.slice(6, 8)}. ${+k.slice(9)}번`;
+  const day = (k: string) => `${mdDot(k)} ${+k.slice(9)}번`;
   const rest = (t: string) => t.replace(/^전표 [^·]+· /, "");
   const rows = [...e.changed.map((x) => `<tr><td class="d">${day(x.key)}</td><td>고침</td><td>${esc(rest(x.was))}</td><td>${x.now === x.was ? "계정·거래처·금액 같음(다른 칸 바뀜)" : esc(rest(x.now))}</td></tr>`),
     ...e.removed.map((x) => `<tr><td class="d">${day(x.key)}</td><td>지움</td><td>${esc(rest(x.was))}</td><td>-</td></tr>`)];

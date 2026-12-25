@@ -4,7 +4,7 @@ import { planTaxKind, tradeKey, type PlanLink } from "../calc/keys";
 import { isCode } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { CashEvent, PlanItem } from "../calc/cashflow";
-import { daysBetween, monthOf } from "../calc/util";
+import { daysBetween, monthOf, mdPad, mdSlash } from "../calc/util";
 import type { TaxEstimate } from "./corptax";
 import type { PriorReturn } from "./credits";
 import { wonT, pctT } from "../calc/money";
@@ -168,7 +168,7 @@ export function paidFromLedger(ledger: Ledger, prevLines: readonly JournalLine[]
     const expected = kind === "법인세" ? expCorp : prior?.local ?? null;
     const how = (kind === "법인세" && expCorp !== null ? `작년 신고서 총부담세액 ${wonT(prior!.total!)} + 농어촌특별세 ${wonT(prior!.nong ?? 0)} − 기납부 세금 ${wonT(prior!.paid ?? 0)}`
       : kind === "법인지방소득세" && expected !== null ? "작년 신고서의 법인지방소득세" : "작년 신고서 값이 없어 비교하지 못했습니다")
-      + (byDate ? `. 중간예납 납부처(세무서)를 몰라 날짜로 가름: 법인세 기한 ${+corpDue.slice(4, 6)}/${+corpDue.slice(6)}까지 낸 것은 법인세` : "");
+      + (byDate ? `. 중간예납 납부처(세무서)를 몰라 날짜로 가름: 법인세 기한 ${mdSlash(corpDue)}까지 낸 것은 법인세` : "");
     return { date: l.date, voucher: l.voucher, kind, forYear: year - 1, amount: l.debit, expected, how, ...(byDate ? { byDate: true as const } : {}) };
   });
   for (const l of settled) out.push({ date: l.date, voucher: l.voucher, kind: "법인세 중간예납", forYear: year, amount: l.debit, expected: ledger.expected, how: ledger.how });
@@ -198,7 +198,7 @@ export function interimRow(ledger: Ledger, interimPaid: number | null, guess: In
   // 분납 전표가 오늘 앞뒤에 걸치면 납부 일정에는 잔액만 남긴다. 연말 계산은 전표 전체로 한다.
   const balance = taxBalance(interim, booked.length ? ledger.remaining : interim);
   const how = booked.length
-    ? `장부 선납세금(136) 전표 ${booked.map((l) => `${l.date.slice(4, 6)}/${l.date.slice(6, 8)} ${wonT(l.debit)}`).join(", ")}${!balance.paid && paidSum ? `. 기납부 ${wonT(paidSum)} 제외` : ""}`
+    ? `장부 선납세금(136) 전표 ${booked.map((l) => `${mdPad(l.date)} ${wonT(l.debit)}`).join(", ")}${!balance.paid && paidSum ? `. 기납부 ${wonT(paidSum)} 제외` : ""}`
     : interimPaid !== null ? `작년 신고서에 넣은 ${year}년 중간예납 ${wonT(interimPaid)}` : priorInterim !== null ? ledger.how : guess!.how;
   return dueRow(today, `interim:${year}`, interimDue(year), balance.amount, `법인세 중간예납 ${year}`, how, balance.paid);
 }

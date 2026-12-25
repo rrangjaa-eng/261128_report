@@ -64,7 +64,7 @@ import { tradeLinksFor } from "../calc/tradelinks";
 import { bookedTo, prevYearPL, rollLines, statementRows, trialNets, trialTotals, withoutClosingTransfer } from "../calc/statement";
 import { amt, cnt, parseLooseAmount, pctT, signedWonT, sumWithUnknown, wonT } from "../calc/money";
 import { payProject } from "../calc/payments";
-import { byDateId, addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
+import { byDateId, addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso, mdPad } from "../calc/util";
 import type { CheckResult, Evidence } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
 import { clientRows } from "./clients";
@@ -984,7 +984,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 예정일 지난 자금계획 지급 중 장부에서 이미 낸 것으로 확인돼 예상 출금에서 뺀 줄(다시 세지 않음)
     const byId = new Map(plan.items.map((x) => [x.id, x]));
     const gone = lateOut.paid.map((id) => byId.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
-    checks.push({ status: "ok", title: "지난 자금계획 지급 · 기납부분 제외", label: "지난 자금계획 지급 · 이미 지급한 건 제외", detail: `${cnt(gone.length)}건 ${wonT(gone.reduce((t, x) => t + x.amount, 0))}: ${gone.slice(0, 3).map((x) => `${x.date.slice(4, 6)}/${x.date.slice(6, 8)} ${x.tradeName || x.itemName}`).join(", ")}${gone.length > 3 ? ` 외 ${cnt(gone.length - 3)}건` : ""}` });
+    checks.push({ status: "ok", title: "지난 자금계획 지급 · 기납부분 제외", label: "지난 자금계획 지급 · 이미 지급한 건 제외", detail: `${cnt(gone.length)}건 ${wonT(gone.reduce((t, x) => t + x.amount, 0))}: ${gone.slice(0, 3).map((x) => `${mdPad(x.date)} ${x.tradeName || x.itemName}`).join(", ")}${gone.length > 3 ? ` 외 ${cnt(gone.length - 3)}건` : ""}` });
   }
 
   // 줄이 없는데 통과가 아닌 점검: 점검 전체 한 줄로 [확인함]과, 풀 수 있는 곳(다시 모으기·파일 올리기)을 붙인다.

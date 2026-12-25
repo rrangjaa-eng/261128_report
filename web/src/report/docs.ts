@@ -12,7 +12,7 @@ import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
 import { day, docNo, esc, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, stackBar } from "./charts";
-import { dottedDate as dot, isoMonthEnd as monthEnd, toIso } from "../calc/util";
+import { dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, signedEok, signedPctPt, wonT } from "../calc/money";
@@ -582,7 +582,7 @@ function closingSummary(m: ReportModel, sheet: Sheet | null) {
   }
   // 올해 칸은 뒤 날짜로 미리 넣은 전표도 세어 증감이 두 칸의 차이와 다를 때만 한 줄.
   const cut = s && t && (t.revenue !== p.revenue || t.cost !== p.cost || t.nonOpIncome !== (p.nonOpIncome ?? 0) || t.nonOpExpense !== (p.nonOpExpense ?? 0));
-  return grid(cols, rows) + (cut ? remark(`손익 증감은 올해도 ${+s.until.slice(5, 7)}월 ${+s.until.slice(8, 10)}일까지로 견줌.`) : "") + profitRemark(m);
+  return grid(cols, rows) + (cut ? remark(`손익 증감은 올해도 ${mdKo(s.until)}까지로 견줌.`) : "") + profitRemark(m);
 }
 /** 붙임: 재무상태표(계정별, 원 단위). 올해 이익(결산 전) = 자산 − 부채 − 자본 계정. */
 function balanceSheetAnnex(sheet: Sheet): { title: string; body: string } {

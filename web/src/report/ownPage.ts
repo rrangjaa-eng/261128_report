@@ -1,4 +1,4 @@
-import { hasWords } from "../find";
+import { findWords, hasWords } from "../find";
 import { failed, refuseInput } from "../failNote";
 import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
@@ -358,7 +358,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const find = items.map((i) => `${i.label} ${i.sub ?? ""}`);
     const MAX = 30;
     const list = (q: string) => {
-      const hit = items.filter((_, n) => hasWords(find[n]!, q));
+      const words = findWords(q), hit = items.filter((_, n) => hasWords(find[n]!, words));
       if (!hit.length) return `<p class="meta">${items.length ? "찾는 것이 없습니다." : "선택할 수 있는 후보가 지금 자료에 없습니다."}</p>`;
       return hit.slice(0, MAX).map((i) => `<label class="fix-opt"><input type="radio" name="pick" value="${esc(i.v)}" required><span><b>${esc(i.label)}</b>${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ""}</span></label>`).join("")
         + (hit.length > MAX ? `<p class="meta">${cnt(hit.length)}건 중 ${cnt(MAX)}건만 보입니다. 이름·코드·적요를 더 넣어 좁히세요.</p>` : "");
