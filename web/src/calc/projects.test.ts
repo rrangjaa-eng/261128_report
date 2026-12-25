@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { afterWithholding, parseProjects, projectResults, uninvoiced } from "./projects";
+import { afterWithholding, parseProjects, projectResults } from "./projects";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -82,17 +82,6 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
     expect(r.totals).toEqual({ revenue: 1_070, cost: 460 });
     expect(r.check.status).toBe("ok");
     expect(r.unassignedShare).toEqual({ revenue: 70 / 1_070, cost: 40 / 460 });
-  });
-});
-
-describe("uninvoiced (행사일 지났는데 계산서 칸 빔)", () => {
-  it("계산서 칸이 비었거나 0 이면 대상, 지난 날 수", () => {
-    const r = uninvoiced(parseProjects(rows).items, "20261130");
-    expect(r).toEqual([{ code: "P1", name: "봄 행사", eventDate: "20261001", days: 60 }]);
-  });
-  it("행사일이 안 지났으면 빼고, 계산서 칸 값은 금액이든 글자든 발행으로 본다", () => {
-    const r = uninvoiced(parseProjects([{ 행사명: "[A]a", 행사일: "20261201", 계산서: "" }, { 행사명: "[B]b", 행사일: "20261001", 계산서: "발행" }]).items, "20261130");
-    expect(r).toEqual([]);
   });
 });
 

@@ -431,11 +431,3 @@ export function afterWithholding(gross: number, rate: number, local: number): nu
   const tax = tenWon(gross * rate);
   return gross - tax - localOf(tax, local);
 }
-
-/** 행사일이 asOf 전인데 계산서 칸이 비었거나 0 인 프로젝트. 오래된 것부터. */
-export function uninvoiced(projects: Project[], asOf: string): { code: string; name: string; eventDate: string; days: number }[] {
-  return projects
-    .filter((p) => p.eventDate !== null && p.eventDate < asOf && (p.invoicedRaw === "" || parseLooseAmount(p.invoicedRaw) === 0))
-    .map((p) => ({ code: p.code, name: p.name, eventDate: p.eventDate!, days: daysBetween(p.eventDate!, asOf) }))
-    .sort((a, b) => b.days - a.days);
-}
