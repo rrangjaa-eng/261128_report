@@ -35,9 +35,9 @@
   .menu-seg .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); font-weight: 700; }
   /* 그 밖의 고르는 단추: 채움 대신 밑줄 */
   .seg:not(.menu-seg) { border: 0; border-radius: 0; background: none; gap: 18px; overflow: visible; }
-  .seg:not(.menu-seg) .seg-btn, .rv-ctl .seg a { flex: 0 0 auto; border: 0; border-radius: 0; background: none; color: var(--muted); min-height: 34px; padding: 0 2px; font-weight: 500; border-bottom: 2px solid transparent; }
-  .seg:not(.menu-seg) .seg-btn[aria-pressed="true"], .rv-ctl .seg a[aria-current], .rv-ctl .seg a[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
-  .rv-ctl .seg { border: 0; border-radius: 0; overflow: visible; gap: 6px; }
+  .seg:not(.menu-seg) .seg-btn, .rv-ctl .rv-kinds a { flex: 0 0 auto; border: 0; border-radius: 0; background: none; color: var(--muted); min-height: 34px; padding: 0 2px; font-weight: 500; border-bottom: 2px solid transparent; }
+  .seg:not(.menu-seg) .seg-btn[aria-pressed="true"], .rv-ctl .rv-kinds a[aria-current], .rv-ctl .rv-kinds a[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+  .rv-ctl .rv-kinds { border: 0; border-radius: 0; overflow: visible; gap: 6px; }
   /* 탭 한 모양: 밑줄 2px(고른 것만 먹색·굵게). 작은 탭(.stabs)도 상자 대신 밑줄, 결산 탭(.sub-btn)은 3px → 2px. 높이는 안 건드림. */
   .stabs { padding-bottom: 0; gap: 4px 18px; }
   .stabs > button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding-left: 2px; padding-right: 2px; background: none; color: var(--muted); font-weight: 500; }
@@ -59,7 +59,7 @@
 /* 좁은 화면: 고르는 단추는 한 줄에 고르게(밑줄 모양은 그대로) */
 @media screen and (max-width: 600px) {
   .seg:not(.menu-seg) { gap: 14px; }
-  .seg .seg-btn, .rv-ctl .seg a { flex: 1 1 0; min-height: 38px; }
+  .seg .seg-btn, .rv-ctl .rv-kinds a { flex: 1 1 0; min-height: 38px; }
 }
 
 /* 현황 확인표: 확인할 행만 연노랑. 할 일 목록: 제목 아래 먹선, 묶음 머리 줄 위 먹선, 끝낸 일 수는 흐린 글자 */

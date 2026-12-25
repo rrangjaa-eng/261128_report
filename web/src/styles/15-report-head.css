@@ -22,7 +22,7 @@
   .rv-bar > .rv-head, .rv-bar > .rv-ctl, .rv-bar > .rv-state { display: contents; }
   .rv-bar .rv-head .back { font-size: 12.5px; white-space: nowrap; }
   .rv-bar .rv-head h1 { font-size: 18px; white-space: nowrap; margin-right: 4px; }
-  .rv-bar .rv-ctl .seg a { height: 30px; padding: 0 11px; font-size: 13px; }
+  .rv-bar .rv-ctl .rv-kinds a { height: 30px; padding: 0 11px; font-size: 13px; }
   .rv-bar .rv-step { gap: 4px; }
   .rv-bar .rv-step .t { display: none; }
   .rv-bar .rv-step .rv-btn { width: 30px; padding: 0; }
@@ -89,7 +89,7 @@
 /* 좁은 PC(861~1100px): 「고친 것」 단추가 늘어 PDF·인쇄가 둘째 줄로 밀리지 않게 조작 줄을 조금 줄인다. */
 @media screen and (min-width: 861px) and (max-width: 1100px) {
   .rv-bar { column-gap: 6px; }
-  .rv-bar .rv-ctl .seg a { padding: 0 8px; }
+  .rv-bar .rv-ctl .rv-kinds a { padding: 0 8px; }
   .rv-bar .rv-step .rv-btn { width: 26px; }
   .rv-bar .rv-per select { max-width: 130px; }
   .rv-bar .rv-state .s { min-width: 28px; }

@@ -38,8 +38,8 @@ const ROUTES = [
   // 4주 자금 표. has: 접힌 펼침 줄 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
   { hash: "#money/cash", page: "money", title: "자금", must: "#r-o-cash table.csh-w tbody tr[data-row]", has: "h3#r-cardwait" },
   { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
-  // 보고서 왼쪽 목록(시안 C): 넓은 화면은 먼저 낼 보고를 오른쪽에 함께 연다. 업무 보고 줄은 업무일지 탭으로 연다
-  { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']" },
+  // 보고서: 넓은 화면은 먼저 낼 보고를 바로 열고 위 종류 단추에서, 휴대폰은 목록에서 업무 보고(업무일지 탭)로 간다
+  { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']", pc: { title: "주간", must: "#report .rv-tabs a[href='#log/report']" } },
   { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing" },
   { hash: "#data", page: "data", title: "자료", cur: "data", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
@@ -105,21 +105,36 @@ async function withExtension(vp) {
       await checkRoute(page, r, problems);
     });
   }
-  // 보고서 시안 C: 넓은 화면은 메뉴로 오면 먼저 낼 보고를 오른쪽에 열고 왼쪽 목록에 그 줄을 표시, 휴대폰은 목록 한 화면.
-  await step(`보고서 · ${vp.name} · 왼쪽 목록과 보고`, page, log, async (problems) => {
+  // 보고서(승인 시안 2026-12-25): 넓은 화면은 메뉴로 오면 먼저 낼 보고 + 오른쪽 내기 전 확인표·낸 것, 종류는 위 단추 한 줄. 휴대폰은 목록 한 화면.
+  await step(`보고서 · ${vp.name} · 종류 단추·보고·내기 전 확인표`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#reports"; }); await page.waitForTimeout(600);
     const s = await page.evaluate(() => {
-      const nav = document.querySelector("#report-list .rep-nav"), on = nav?.querySelector('a[aria-current="page"]');
-      const vis = (el) => !!el && el.getClientRects().length > 0;
-      return { hash: location.hash, nav: vis(nav), on: on?.getAttribute("href") ?? null, kinds: vis(document.querySelector("#report .rv-kinds")), doc: vis(document.querySelector("#report .report-doc")) };
+      const vis = (el) => !!el && el.getClientRects().length > 0, box = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const doc = box("#report .report-doc"), side = box("#report-side");
+      return { hash: location.hash, nav: vis(document.querySelector("#report-list .rep-nav")), on: document.querySelector('#report .rv-tabs [aria-pressed="true"]')?.getAttribute("href") ?? null, tabs: document.querySelectorAll("#report .rv-tabs a").length,
+        doc: vis(document.querySelector("#report .report-doc")), rows: document.querySelectorAll("#report-side .rck tr[data-ck]").length, home: document.querySelectorAll("#check-week .rck tr[data-ck]").length, printed: vis(document.querySelector("#report-side .rep-nav")), beside: !!doc && !!side && side.left >= doc.right && side.right <= innerWidth };
     });
     if (vp.name === "phone") { if (s.hash !== "#reports" || !s.nav || s.doc) problems.push(`휴대폰 보고서 메뉴가 목록 한 화면이 아님: ${JSON.stringify(s)}`); return; }
-    if (!/^#report\//.test(s.hash) || !s.nav || !s.doc || s.on !== s.hash || s.kinds) problems.push(`넓은 화면 보고서 메뉴가 목록+보고가 아님: ${JSON.stringify(s)}`);
-    // 다른 화면의 보고서 목록 링크로 오면 먼저 낼 보고로 바로 가도 돌아가기 줄은 남는다(검토 지적: replace 가 돌아가기 줄을 지움), 줄은 목록·보고 위.
+    if (!/^#report\//.test(s.hash) || s.nav || !s.doc || s.on !== s.hash || s.tabs !== 6 || !s.printed || !s.beside) problems.push(`넓은 화면 보고서 메뉴가 보고+옆 칸이 아님: ${JSON.stringify(s)}`);
+    if (s.hash === "#report/week" && (!s.rows || s.rows !== s.home)) problems.push(`보고서 옆 확인표 줄 수가 현황과 다름: ${JSON.stringify(s)}`);
+    // 옆 확인표의 근거는 보고를 떠나지 않고 서랍에 열린다. 연간에는 확인표 없이 낸 것만.
+    await page.locator("#report-side a[data-basis]").first().click(); await page.waitForTimeout(400);
+    const d = await page.evaluate(() => ({ hash: location.hash, proof: [...document.querySelectorAll(".ck-proof")].some((x) => x.getClientRects().length > 0) }));
+    if (d.hash !== s.hash || !d.proof) problems.push(`옆 확인표 근거가 서랍에 열리지 않음: ${JSON.stringify(d)}`);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    await page.evaluate(() => { location.hash = "#report/month"; }); await page.waitForTimeout(500);
+    const m = await page.evaluate(() => ({ nd: document.querySelectorAll("#report-side tr.nd").length, say: document.querySelectorAll("#report-side td.say").length }));
+    if (!m.nd || m.say !== m.nd) problems.push(`월간 옆 확인표에 까닭 줄이 노란 줄마다 있지 않음: ${JSON.stringify(m)}`);
+    await page.evaluate(() => { location.hash = "#report/year"; }); await page.waitForTimeout(500);
+    // 폭(검토 지적: 옆 칸이 먼저 넓어져 1280px 에서 보고서가 634px 로 줄고 표가 종이 밖으로 나감)
+    const wide = await page.evaluate(() => { const d = document.querySelector("#report .report-doc").getBoundingClientRect(); return { w: Math.round(d.width), out: [...document.querySelectorAll("#report .report-doc table")].filter((t) => t.getBoundingClientRect().right > d.right + 1).length }; });
+    if (wide.w < 800 || wide.out) problems.push(`보고서 폭·표 넘침 ${JSON.stringify(wide)}`);
+    if (await page.evaluate(() => !!document.querySelector("#report-side .rck") || !document.querySelector("#report-side .rep-nav"))) problems.push("연간 보고 옆 칸은 「낸 것」만 있어야 함");
+    // 다른 화면의 보고서 목록 링크로 오면 먼저 낼 보고로 바로 가도 돌아가기 줄은 남는다(검토 지적: replace 가 돌아가기 줄을 지움), 줄은 보고 조작 줄 위.
     await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(500);
     await page.evaluate(() => { const a = document.createElement("a"); a.href = "#reports/list"; a.id = "e2e-list"; a.textContent = "보고서 목록"; document.querySelector("#check-week")?.append(a); });
     await page.locator("#e2e-list").click(); await page.waitForTimeout(700);
-    const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report-list"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
+    const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report .rv-tabs"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
     if (!/^#report\//.test(b.hash) || !b.back.includes("현황") || !b.above) problems.push(`현황에서 온 보고서 돌아가기 줄 ${JSON.stringify(b)}`);
   });
   // 현황 보고 전 확인표(사용자 승인 2026-12-25): 행마다 근거 화면이 실제로 열리고, 확인할 것이 있는 행만 노란 바탕, 배지 = 주간 노란 행 수.
@@ -1189,7 +1204,8 @@ async function waitReady(page, problems) {
   } catch { problems.push("15초 안에 첫 화면 계산이 끝나지 않음(위 줄 자료 기준 시각·보고서 목록이 비어 있음)"); }
 }
 
-async function checkRoute(page, r, problems) {
+async function checkRoute(page, route, problems) {
+  const r = page.viewportSize().width > 860 ? { ...route, ...route.pc } : route;
   try {
     await page.waitForFunction((r) => {
       const pg = document.getElementById(`page-${r.page}`);
