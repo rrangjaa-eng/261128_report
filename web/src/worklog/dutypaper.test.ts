@@ -47,4 +47,15 @@ describe("대표용 첫 장: 맡은 역할 다섯(사용자 2026-12-25)", () => 
     expect(g.lastIndexOf("<tr")).toBe(g.lastIndexOf("<tr", g.indexOf("대표님이 정하실 것")));
     expect(g.indexOf("진행 중인 일")).toBeLessThan(g.indexOf("대표님이 정하실 것"));
   });
+  it("업무 내역의 누가·왜·어느 건은 화면 이름표와 같은 값이다(적은 칸이 없어도 시스템이 붙인 것, 모르면 비움)", () => {
+    const w: Worklog = { ...emptyWorklog(), entries: [en("p", "대표 지시로 통장 잔액 확인", { area: "자금·지급" }), en("q", "복합기 임대 계약서 보관", { createdAt: "2099-01-05T02:00:00Z" })] };
+    const row = (id: string) => { const h = reportHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-09"), e = w.entries.find((x) => x.id === id)!; return [...h.matchAll(/<tr><td.*?<\/tr>/gs)].map((m) => m[0].replace(/<[^>]+>/g, "|")).find((x) => x.includes(e.text) && x.includes("1. 5."))!; };
+    expect(row("p")).toMatch(/\|확인\|.*\|자금\|.*\|대표 지시\|/);
+    expect(row("q")).toMatch(/\|총무\|/); expect(row("q")).not.toContain("기타");
+  });
+  it("지난주에 시작한 건은 시작할 때 적은 까닭을 「왜」에 잇는다", () => {
+    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "증빙 누락 정리", area: "기타", createdAt: t, updatedAt: t }],
+      entries: [en("p", "누락 목록 정리", { date: "2098-12-30", caseId: "c", detail: { trigger: "다른 부서 요청" } }), en("q", "4건 첨부", { caseId: "c" })] };
+    expect(newReport(w, "week", "2099-01-05", "r", t).items.find((x) => x.key === "w:c:c")!.text).toContain("계기: 다른 부서 요청");
+  });
 });

@@ -4,7 +4,7 @@
 import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
-import { dutySummary, type Duty, type DutyRow } from "./duty";
+import { dutyOf, dutySummary, type Duty, type DutyRow } from "./duty";
 import { getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Period, type Unit } from "./aggregate";
@@ -145,7 +145,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     `<tr><td class="q">대표님이 정하실 것</td><td class="a">${need.length ? need.slice(0, 3).map((u) => `${esc(u.title)}: ${esc(pendingDecision(u, r.end)!)}`).join("<br>") : "없음"}</td><td class="n">${cnt(need.length)}건</td></tr>`,
   ];
   const gist = grid(["구분", "내용", "건수·금액|n"], gistRows)
-    + `<p class="note">업무일지 ${cnt(p.entries.length)}건${siteN ? `·처리 기록 ${cnt(siteN)}건` : ""}${lc ? ` 장부 전표: ${lgNote}.` : ""}</p>`;
+    + `<p class="note">업무일지 ${cnt(p.entries.length)}건${siteN ? `·처리 기록 ${cnt(siteN)}건` : ""}${lc ? ` · 장부 전표: ${lgNote}.` : ""}</p>`;
 
   const body: string[] = [];
   let no = 0, attachAt = -1;
@@ -170,8 +170,9 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
         cell[c].push(`<div>${x.name && !PLAIN.has(x.name) ? `<b>${esc(x.raw.slice(0, x.raw.indexOf(":")))}</b> ` : ""}${esc(v)}</div>`);
       }
       for (const a of new Set(l.item.refs.map((id) => askedBy.get(id)).filter(Boolean))) cell.결과.push(`<div>${esc(a!)}</div>`);
-      const area = q.tags.find((t) => (AREAS as readonly string[]).includes(t));
-      if (area) cell["어느 건"].unshift(`<div>${esc(area)}</div>`);
+      // 첫 장과 같은 역할 이름으로(분야 「기타」가 첫 장의 「총무」와 다르게 보이지 않게). 원래 일지를 못 찾으면 문장의 분야.
+      const from = wl.entries.find((e) => l.item.refs.includes(e.id)), part = from ? dutyOf(from, wl) : q.tags.find((t) => (AREAS as readonly string[]).includes(t));
+      if (part) cell["어느 건"].unshift(`<div>${esc(part)}</div>`);
       const td = (c: WorkCell) => `<td>${cell[c].join("") || "—"}</td>`;
       return `<tr><td>${esc(q.date) || "—"}${cell.언제.join("")}</td>${td("누가")}${td("어느 건")}<td>${esc(q.title)}</td>${td("왜")}${td("어떻게")}${td("결과")}</tr>`;
     })).replace('<table class="grid">', '<table class="grid stack">') + `</div>` + bars(shownUnits, r.end);

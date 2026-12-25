@@ -61,7 +61,7 @@ describe("3. 한 이슈를 세 날짜에", () => {
     const text = draftItems(dupCase(), "year", "2026-01-01", "2026-12-31").map((x) => x.text).join("\n");
     expect(text).toContain("중복 청구 420만 원을 지급 전에 발견해 정정");
     expect(text).not.toMatch(/절감|창출|수익|%/);
-    expect(text).toContain("역할: 직접 처리, 제안");
+    expect(text).toContain("역할: 처리, 제안");
     expect(text).toContain("지급 전 계산서 번호 중복 확인 절차 제안(제안)");
   });
 });

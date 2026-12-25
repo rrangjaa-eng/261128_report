@@ -2,8 +2,9 @@
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Area, Entry, Evidence, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
-import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryOrder, forReport, nextsOf } from "./model";
+import { AREAS, ROLE_NAME, TRIGGER_NAME, impactName, STATE_LABEL, entryOrder, forReport, nextsOf } from "./model";
 import { aggregate, resultOrder, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, shownIn, stateAt, units, type Period, type Unit } from "./aggregate";
+import { guessRole, guessTrigger } from "./duty";
 import { doneBy, threadIndex } from "./thread";
 import { cnt, withUnit, wonT } from "../calc/money";
 
@@ -136,8 +137,9 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
   const multi = !w.same && (es.length > 1 || w.case || w.before.length > 0 || w.rootId !== es[0]!.id);
   const s = story({ entries: es }, end);
   // 역할이 하나면 「누가」 칸 하나로, 날마다 다르면 그 조치 옆에도 적는다.
-  const roles = uniq(ds.map((d) => d?.role));
-  const act = (e: Entry) => { const a = e.detail?.action?.trim(); return a && roles.length > 1 && e.detail?.role ? `${a}(${e.detail.role})` : a; };
+  // 이름표는 화면과 같은 한 곳(duty.ts): 적어 둔 값, 고친 표현, 글에서 읽은 것 차례. 모르면 비운다.
+  const roleOf = (e: Entry) => { const x = guessRole(e, wl).role; return x && ROLE_NAME[x]; }, roles = uniq(es.map(roleOf));
+  const act = (e: Entry) => { const a = e.detail?.action?.trim(), x = roleOf(e); return a && roles.length > 1 && x ? `${a}(${x})` : a; };
   // 여러 날 이어진 일을 여러 주에 걸쳐 싣는 보고(월간·연간)는 처음과 마지막 두 번만. 전부는 일지에 남아 있다.
   const long = !decided && es.length > 3, seen = long ? [es[0]!, ...es.slice(-2)] : es;
   const how = multi
@@ -162,8 +164,8 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
     ...seg("범위", uniq(s.scope)),
     ...seg("문제", uniq(s.problem)),
     ...seg("예정돼 있던 사실", s.problem.length || money.length ? s.facts : []),
-    ...seg("계기", uniq(ds.map((d) => d?.trigger && `${TRIGGER_NAME[d.trigger] ?? d.trigger}${d.trigger === "대표 지시" && d.askedOn ? `(${md(d.askedOn)})` : ""}`)), ", "),
-    ...seg("대표 지시", uniq(ds.map((d) => d?.askedOn && d.trigger !== "대표 지시" && md(d.askedOn))), ", "),
+    ...seg("계기", uniq([...w.before, ...es].map((e) => { const x = guessTrigger(e, wl).trigger, on = e.detail?.askedOn; return x && `${TRIGGER_NAME[x]}${x === "대표 지시" && on ? `(${md(on)})` : ""}`; })), ", "),
+    ...seg("대표 지시", uniq(es.map((e) => e.detail?.askedOn && guessTrigger(e, wl).trigger !== "대표 지시" && md(e.detail.askedOn))), ", "),
     ...(w.before.length ? [`이전: ${md(w.before[0]!.date)} ${clip(w.before[0]!.text, 40)}${w.before.length > 1 ? ` 외 ${cnt(w.before.length - 1)}건` : ""}`] : []),
     ...how,
     ...seg("대표 보고", uniq(ds.map((d) => d?.toldOn && md(d.toldOn))), ", "),

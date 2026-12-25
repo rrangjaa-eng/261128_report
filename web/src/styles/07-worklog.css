@@ -2,6 +2,7 @@
 .wl-parts { margin-top: 0; }
 .wl-parts a.seg-btn, .wl-views a.seg-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .wl-parts .sn { margin-left: 6px; font-weight: 400; color: var(--muted); }
+@media (max-width: 600px) { .wl-parts .sn { margin-left: 0; } }   /* 휴대폰은 탭 안 간격(gap)만 */
 .wl-parts .sn.bad { color: var(--warn); }
 .wl-form h2, .wl h2 { font-size: 17px; margin: 0 0 6px; }
 .wl-form .ed-field > span, .wl-form .ed-field .lab { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
@@ -162,6 +163,8 @@
 .wl-one > button { flex: none; }
 .wl-lform { flex: 1 1 100%; box-sizing: border-box; padding: 4px 12px 10px; }
 .wl-form > .ed-field { margin: 10px 0 0; }
+.wl-form > label.ed-field { display: block; }   /* label 은 글줄이라 위 간격이 먹지 않던 것 */
+.wl-form .ed-field > span > small { font-weight: 400; font-size: 13px; color: var(--muted); }
 .wl-list > li.is-editing > .wl-date { padding-left: 12px; }
 .wl-h3 small { font-weight: 400; }
 .wl-ask > li:not(.wl-off) { background: var(--mark); padding-left: 10px; padding-right: 10px; }

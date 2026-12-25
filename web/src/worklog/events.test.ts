@@ -47,7 +47,7 @@ describe("대표가 알아보는 업무 줄(테스트 자료)", () => {
     wl = { ...wl, entries: [{ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "중복 지급 요청 발견", qty: [], caseId: null, createdAt: t, updatedAt: t,
       detail: { problem: "같은 계산서로 요청 2건", action: "한 건 반려 요청", result: "1건 지급 전 취소", resultDate: "2099-01-05", impact: { type: "돈을 지킴", amount: 3300000, basis: "요청 R-1" } } }] };
     const items = draftItems(wl, "week", "2099-01-05", "2099-01-11");
-    expect(items.find((x) => x.key === "w:e:e1")!.text).toBe("1. 5. [자금·지급] 중복 지급 요청 발견 — 문제: 같은 계산서로 요청 2건 — 조치: 한 건 반려 요청 — 결과: 1건 지급 전 취소 (1. 5. 확인) — 금액: 오지급 방지 3,300,000원(요청 R-1)");
+    expect(items.find((x) => x.key === "w:e:e1")!.text).toBe("1. 5. [자금·지급] 중복 지급 요청 발견 — 문제: 같은 계산서로 요청 2건 — 계기: 자체 수행 — 조치: 한 건 반려 요청 — 결과: 1건 지급 전 취소 (1. 5. 확인) — 금액: 오지급 방지 3,300,000원(요청 R-1)");
     expect(keptRows(wl, "2099-01-05", "2099-01-11", "2099-01-07")).toMatchObject([{ task: "대량이체 파일 작성", due: "2099-01-06", done: "2099-01-05", kept: true }]);
     expect(lint(newReport(wl, "week", "2099-01-05", "r1", t), wl)).toEqual([]);
   });

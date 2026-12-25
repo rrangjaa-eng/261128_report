@@ -23,7 +23,7 @@ describe("주간 보고·하루 흐름에 일지 내용", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = buildHtml(r, wl, "2099-01-11", true);
     expect(h).not.toContain("이슈 및 조치");
-    for (const s of ["<div>협력사 대금 3건</div>", "<div>금액 대조 후 이체</div>", "<div>직접 처리</div>", "<div>대표 지시</div>", "<b>대표 보고</b> 1. 6.", "<b>근거</b> 지급요청서 12"]) expect(h).toContain(s);
+    for (const s of ["<div>협력사 대금 3건</div>", "<div>금액 대조 후 이체</div>", "<div>처리</div>", "<div>대표 지시</div>", "<b>대표 보고</b> 1. 6.", "<b>근거</b> 지급요청서 12"]) expect(h).toContain(s);
   });
   it("하루 흐름 일지 줄 아래 같은 내용", () => {
     const f = dayFlow(wl, null, "2099-01-06");

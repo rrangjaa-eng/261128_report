@@ -53,6 +53,7 @@ describe("무엇을 했나·왜 시작했나 이름표", () => {
     wl = setTrigger(setRole(wl, "a", "조율", LATER), "a", "대표 지시", LATER);
     expect(wl.entries[0]!.detail).toEqual({ role: "조율", trigger: "대표 지시" });
     expect(guessRole(wl.entries[1]!, wl).role).toBe("조율");
+    expect([role("중복 지급 요청 발견"), role("팀에 지급 요청 서류 요청")]).toEqual([null, "조율"]);   // 지급 요청은 서류 이름
     expect(guessTrigger(wl.entries[1]!, wl).trigger).toBe("대표 지시");
     wl = setRole(wl, "a", null, "2099-01-07T01:00:00Z");
     expect(wl.entries[0]!.detail).toEqual({ trigger: "대표 지시" });
