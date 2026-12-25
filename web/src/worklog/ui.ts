@@ -11,7 +11,7 @@ import {
 import { aggregate, ceoInvolved, confirmedWith, md, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
 import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy";
-import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate, setProjectName, yearWorks, setFacts, type FactsOf } from "./draft";
+import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate, setProjectName, yearWorks, setFacts, type FactsOf, type Line } from "./draft";
 import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { bindCandidates, completeTodoWith, dupOf, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
