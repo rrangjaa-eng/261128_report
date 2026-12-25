@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftSort, ftSumText, ftWrap } from "./filterTable";
+import { ftAttrs, ftSort, ftSumText, ftWrap, groupOpen, toggleGroup, type FtState } from "./filterTable";
 
 describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고르기 상자(2026-12-04 제안서 3번)", () => {
   const chips = [{ k: "all", label: "전체", n: 9 }, { k: "a", label: "가", n: 5 }, { k: "b", label: "나", n: 3 }, { k: "c", label: "다", n: 2 }, { k: "d", label: "라", n: 1 }];
@@ -52,5 +52,37 @@ describe("표 합계 줄: 값이 빈 칸(모름)은 합계에서 빼고 「모�
   it("읽은 값만 더하고 빈 값 개수를 붙임", () => {
     expect(ftSumText(["100", "", "50", undefined])).toBe("150 · 모름 2건");
     expect(ftSumText(["100", "50"])).toBe("150");
+  });
+  it("차이 칸은 + 를 붙이고, 비교 안 한 줄이 있을 수 있는 칸은 「모름」을 적지 않음", () => {
+    expect(ftSumText(["100", "-50"], { sign: true })).toBe("+50");
+    expect(ftSumText(["100", ""], { sign: true, known: true })).toBe("+100");
+    expect(ftSumText(["100", ""], { known: true })).toBe("100");
+  });
+});
+
+describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶음마다 소계 줄, 접고 펴기", () => {
+  const by = { options: [{ k: "month", label: "행사 달" }, { k: "team", label: "팀" }], head: `<tr class="ft-gh"><td><button type="button" class="cs-b"><span data-ft-g></span></button></td></tr>` };
+  it("기준 단추와 소계 줄 틀을 낸다. 기준이 하나뿐이면 단추는 없다", () => {
+    const h = ftWrap("x", { find: "이름", by }, "<table></table>");
+    expect(h).toContain('data-by="month"');
+    expect(h).toContain('data-ftby="month" aria-pressed="true">행사 달</button>');
+    expect(h).toContain('data-ftby="team" aria-pressed="false">팀</button>');
+    expect(h).toContain(`<template class="ft-gh-t">${by.head}</template>`);
+    expect(ftWrap("x", { find: "이름", by: { ...by, options: [by.options[0]!] } }, "<table></table>")).not.toContain("data-ftby");
+    expect(ftWrap("x", { find: "이름" }, "<table></table>")).not.toMatch(/data-by|ft-gh-t/);
+  });
+  it("줄은 기준마다 제 묶음(순서|이름)을 갖는다", () => {
+    expect(ftAttrs({ q: "가", by: { month: "03|12월", team: "1|기획" } })).toContain(' data-by-month="03|12월" data-by-team="1|기획"');
+  });
+  it("처음에는 첫 묶음만 펴고, 누른 것을 기억하며, 거르거나 찾는 동안에는 모두 편다(그때 접은 것만 빼고)", () => {
+    const s: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, page: 0 }, names = ["가", "나", "다"];
+    const open = () => names.filter((n) => groupOpen(s, "all", names, n));
+    expect(open()).toEqual(["가"]);
+    toggleGroup(s, "all", names, "나"); expect(open()).toEqual(["가", "나"]);
+    toggleGroup(s, "all", names, "가"); expect(open()).toEqual(["나"]);
+    s.q = "무대"; expect(open()).toEqual(names);
+    toggleGroup(s, "all", names, "다"); expect(open()).toEqual(["가", "나"]);
+    s.q = ""; expect(open()).toEqual(["나"]);
+    s.open = []; expect(open()).toEqual([]);
   });
 });

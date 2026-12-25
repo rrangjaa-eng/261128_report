@@ -231,7 +231,7 @@ describe("보고 기록과 확인표", () => {
     const h: History = { weeks: { "2026-11-27": { ...now, payDate: "2026-11-27", asOf: "2026-11-26" } }, months: { [m.prevMonth!.month]: { ...monthSnap(m), month: m.prevMonth!.month } } };
     const r = withHistory(m, h);
     expect(r.lastWeek).toMatchObject({ payDate: "2026-11-27", asOf: "2026-11-26", in4w: now.in4w, out4w: now.out4w });
-    expect(r.prevMonth!.gapN).toBe(1);
+    expect(r.prevMonth).toMatchObject({ gapN: 1, gaps: { A: 1 } });
     expect(monthSnap({ ...m, profitGap: null })).not.toHaveProperty("gapN");
   });
   it("reportPage.check: 보고서와 같은 준비(고친 값·지난 기록)를 거친 모델, 못 만들면 까닭, 낸 것은 제출한 날", async () => {

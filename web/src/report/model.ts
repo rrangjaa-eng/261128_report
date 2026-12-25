@@ -149,6 +149,8 @@ export interface Project {
   prior?: { revenue: Won; cost: Won } | null;
   /** 인트라넷 팀장 승인 전 프로젝트(사용자 2026-12-02: 손익·프로젝트에는 팀장 승인까지 끝난 것만). 장부 숫자는 그대로 두고 손익·프로젝트 화면·할 일에서만 뺀다. */
   leadPending?: boolean;
+  /** 행사일(YYYY-MM-DD, 인트라넷). 모르면 없음. */
+  event?: string;
 }
 
 /** 작년 프로젝트 한 줄. 잇는 키는 분개장 nm_project 두 번째 [코드]. 계획(견적·실행가)·거래처는 지금 인트라넷, 없으면 예전 인트라넷 목록. */
@@ -251,7 +253,7 @@ export interface ReportModel {
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number; /** 그때 프로젝트마다의 이익 차이(id → 금액, 2026-12-25 부터 남김) */ gaps?: Record<string, Won> } | null;
   teams: Team[];
   profit: Profit;
   // 대표 연간

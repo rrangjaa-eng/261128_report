@@ -581,6 +581,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     { const id = teamIdOf(r.teamCode), g = goal(id); teams.push({ id, name: r.team, targetYear: g, actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
 
   // ── 프로젝트 ──
+  /** 행사일(YYYY-MM-DD): 지금 인트라넷, 없으면 예전 인트라넷 목록. 날짜 꼴이 아니면 넣지 않는다. */
+  const eventDay = (code: string, old?: string | null): { event?: string } => { const ev = projByCode.get(code)?.eventDate ?? old; return ev && /^\d{8}$/.test(ev) ? { event: toIso(ev) } : {}; };
   // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).
   const projectsOut: Project[] = res.projects.filter((r) => r.inIntranet || r.evidence.revenue.length || r.evidence.cost.length).map((r) => {
     const p = projByCode.get(r.code), b = bRow.get(r.code);
@@ -593,6 +595,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, ...(b ? { budgetSpent: b.spent } : {}), ...(b?.requestUnknown ? { requestUnknown: b.requestUnknown } : {}), done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
       ...(leadOk(r.code) ? {} : { leadPending: true }),
+      ...eventDay(r.code, r.old?.eventDate),
     };
   });
 
@@ -677,7 +680,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     rows: gapKept.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
-      ...(() => { const ev = projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate; return ev && /^\d{8}$/.test(ev) ? { event: toIso(ev) } : {}; })(),
+      ...eventDay(g.code, res.projects.find((r) => r.code === g.code)?.old?.eventDate),
       approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
         // 인트라넷 승인 순서 = 팀장 → 관리팀 → 대표(실제 자료 2026-12-04). 원인별 대상이 이 단계로 갈린다.
         return (o ? "예전 인트라넷 · " : "") + (mgmtOf(g.code) ? "관리팀 승인 끝" : (p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : leadOk(g.code) ? "팀장 승인" : "팀장 승인 전"); })(),
