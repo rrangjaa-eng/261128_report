@@ -41,8 +41,29 @@ describe("주간 보고 확인표", () => {
   it("4주 최저 잔액: 부족 조언은 확인할 것, 평소엔 최소 보유현금과의 차이를 까닭에", () => {
     const m = makeSample();
     expect(row(weekCheck(m, st), "low").why.join(" ")).toMatch(/최소 보유현금보다 .+원 많습니다/);
-    m.advice.push({ text: "12/20 잔액이 모자랍니다.", figure: -1, ref: "fw-low", level: "주의" });
-    expect(row(weekCheck(m, st), "low").need).toEqual(["12/20 잔액이 모자랍니다."]);
+    const pj = projection(m, st); m.minCash = pj.low.balance + 1;
+    expect(row(weekCheck(m, st), "low")).toMatchObject({ need: [expect.stringMatching(/^\d+월 \d+일 잔액이 .+보다 낮아집니다\.$/)], href: "#own/fw-low" });
+  });
+  it("더 넣기로 고른 계획 밖 요청도 건수·승인 전 확인·잔액 부족에 함께 센다(보고서 표와 같은 목록)", () => {
+    const m = makeSample(), q = m.unplannedRequests[0]!, on = { added: new Set([q.id]) };
+    m.requests = [{ id: q.id, approval: "관리팀 승인 전" } as never];
+    const a = weekCheck(m, st), b = weekCheck(m, on);
+    expect(row(b, "pay").note).toBe("7건");
+    expect(row(b, "pay").now! - row(a, "pay").now!).toBe(q.amount);
+    expect(row(a, "pay").need.join()).not.toContain(q.client);
+    expect(row(b, "pay").need.join()).toContain(`${q.client} `);
+    // 고르기 전에는 기준과 같고, 넣으면 그만큼 모자란다. 거꾸로 예전 조언이 남아 있어도 지금 숫자로 판단한다.
+    m.minCash = row(a, "low").now!;
+    expect(row(weekCheck(m, st), "low").need).toEqual([]);
+    expect(row(weekCheck(m, on), "low").need).toHaveLength(1);
+    m.advice.push({ text: "옛 조언", figure: -1, ref: "fw-low", level: "주의" });
+    expect(row(weekCheck(m, st), "low").need).toEqual([]);
+  });
+  it("통장 잔액을 모르면 0원으로 치지 않는다: 잔액·최저 잔액은 모름, 부족하다고 하지 않음", () => {
+    const m = makeSample(); m.fourWeeks = { ...m.fourWeeks, opening: 0, noBalance: true }; m.minCash = 1e12;
+    const c = weekCheck(m, st);
+    expect([row(c, "cash").now, row(c, "low").now]).toEqual([null, null]);
+    expect(row(c, "low").need).toEqual([]);
   });
   it("출금: 내보낼 건 가운데 관리팀 승인 전인 것과 금액을 못 읽은 요청은 확인할 것", () => {
     const m = makeSample();
@@ -279,8 +300,8 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     const m = makeSample(); m.holds = [part];
     expect(row(weekCheck(m, st), "low").held).toHaveLength(1);
     expect(row(monthCheck(m, tax), "tax").held).toHaveLength(1);
-    m.advice.push({ text: "잔액이 모자랍니다. 분개장 일부가 빠진 값입니다.", figure: -1, ref: "fw-low", level: "주의" });
-    expect(row(weekCheck(m, st), "low")).toMatchObject({ need: ["잔액이 모자랍니다. 분개장 일부가 빠진 값입니다."], href: "#own/fw-low" });
+    m.minCash = 1e12;
+    expect(row(weekCheck(m, st), "low")).toMatchObject({ need: [expect.stringContaining("분개장 일부가 빠진 값입니다.")], href: "#own/fw-low" });
     expect(row(weekCheck(m, st), "low").held).toBeUndefined();
   });
   it("계산서 미발행 건수는 보고서가 적는 목록 그대로(미발행으로 세지 않은 것은 뺌)", () => {

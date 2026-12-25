@@ -41,6 +41,8 @@ export interface Payout {
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */
 export interface FourWeeks {
   opening: Won;                                   // 오늘 아침 잔액(계좌 합)
+  /** 통장 잔액을 모른다(시산표 없음): opening 0 은 자리만 채운 값이다. 잔액으로 보이거나 판단에 쓰지 않는다. */
+  noBalance?: true;
   payDate: string;                                // 이번 금요일
   weeks: { from: string; to: string }[];          // 4개
   flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)

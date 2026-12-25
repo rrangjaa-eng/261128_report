@@ -2,6 +2,7 @@
 // 숫자는 보고서가 그리는 바로 그 모델(reportPage.check: 체크·고친 값·지난 기록까지 붙은 것)을 그대로 읽는다. 새 셈·새 판단 없음.
 //   확인할 것(need) = 이미 내린 판단(조언·승인 상태·카드 확정 대기·프로젝트 차이·세법 기준)을 그 숫자가 있는 줄에 붙인 것.
 //   까닭(why) = 지난 보고 뒤 바뀐 일정·들고 난 금액. 알 수 없는 지난 숫자는 「기록 없음」.
+import { cashLowText } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
 import { heldBy, heldFor, type Hold } from "../calc/freshness";
 import { gapTotals } from "../calc/profitgap";
@@ -9,7 +10,7 @@ import type { PrevEstimate } from "../calc/outlook";
 import { gapRows } from "../summary";
 import { gapToJudge } from "../today";
 import { invoiceHeld, profitOf, sum } from "./derive";
-import { projection, type ViewState } from "./docs";
+import { payoutsOf, projection, type ViewState } from "./docs";
 import { dayLong, esc, md, month } from "./format";
 import type { Advice, ReportModel, Won } from "./model";
 
@@ -60,8 +61,8 @@ const checksOf = (m: ReportModel) => ({ failed: m.checks.filter((c) => c.status 
 
 export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   const pj = projection(m, st), lw = m.lastWeek, fw = m.fourWeeks, than = "지난 보고";
-  const pays = m.payouts.filter((p) => p.checked);
-  const row = (id: string, label: string, note: string, now: Won, was: Won | undefined, need: string[], why: string[], basis: string, act?: string | null): CheckRow =>
+  const pays = payoutsOf(m, st).filter((p) => p.checked);
+  const row = (id: string, label: string, note: string, now: Won | null, was: Won | undefined, need: string[], why: string[], basis: string, act?: string | null): CheckRow =>
     ({ id, label, note, now, was: was ?? null, need, why: why.length ? why : moved(now, was, than), ...to("week", basis, act) });
 
   // 이번 출금: 내보내기로 고른 건의 승인 상태와 요청서.
@@ -86,17 +87,19 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
     return `${x.label} ${eokT(Math.abs(d))}이 ${!x.before ? "새로 잡혔습니다" : !x.after ? "빠졌습니다" : d > 0 ? "늘었습니다" : "줄었습니다"}.`;
   });
   const in4 = sumOf(pj.weeks, "in"), out4 = sumOf(pj.weeks, "out");
-  const plan = advised(m, (r) => r === "ap" || r === "req"), low = advised(m, (r) => r === "fw-low" || r === "mincash"), ar = advised(m, (r) => /^ar(-|$)/.test(r));
-  const spare = m.minCash == null ? null : pj.low.balance - m.minCash;
+  const plan = advised(m, (r) => r === "ap" || r === "req"), ar = advised(m, (r) => /^ar(-|$)/.test(r));
+  // 잔액 부족은 고른 요청·고친 금액까지 든 지금 숫자(pj)로 판단한다. 처음 모델의 조언(m.advice)은 고르기 전 숫자다.
+  const known = !fw.noBalance, lowText = known ? cashLowText({ date: pj.low.date.replace(/-/g, ""), balance: pj.low.balance }, m.minCash, m.holds ?? []) : null;
+  const spare = !known || m.minCash == null ? null : pj.low.balance - m.minCash;
   const over = sum(m.overdue), top = [...m.overdue].sort((a, b) => b.amount - a.amount)[0];
   return {
     kind: "week", title: `주간 보고, ${dayLong(fw.payDate)}까지`, prev: lw?.payDate ? `지난 보고(${md(lw.payDate)})` : "지난 보고", ...checksOf(m),
     rows: withHolds([
       row("pay", `${+fw.payDate.slice(5, 7)}월 ${+fw.payDate.slice(8, 10)}일 출금`, `${cnt(pays.length)}건`, pj.payTotal, lw?.payTotal, payNeed, payWhy, "w-pay", payNeed.length ? "pay" : null),
-      row("cash", "통장 잔액", "", fw.opening, lw?.opening, [], cashWhy, "w-open"),
+      row("cash", "통장 잔액", "", known ? fw.opening : null, lw?.opening, [], cashWhy, "w-open"),
       row("in4w", "4주 동안 들어올 금액", "", in4, lw?.in4w, [], planWhy("들어옴"), "w-weeks"),
       row("out4w", "4주 동안 나갈 금액", "", out4, lw?.out4w, plan.need, planWhy("나감"), "w-weeks", plan.ref),
-      row("low", "4주 안 가장 적은 잔액", md(pj.low.date), pj.low.balance, lw?.low, low.need, spare == null || low.need.length ? [] : [`최소 보유현금보다 ${eokT(Math.abs(spare))} ${spare < 0 ? "적습니다" : "많습니다"}.`], "w-weeks", low.ref),
+      row("low", "4주 안 가장 적은 잔액", known ? md(pj.low.date) : "", known ? pj.low.balance : null, lw?.low, lowText ? [lowText] : [], spare == null || lowText ? [] : [`최소 보유현금보다 ${eokT(Math.abs(spare))} ${spare < 0 ? "적습니다" : "많습니다"}.`], "w-weeks", lowText ? "fw-low" : null),
       row("overdue", "연체 외상매출금", m.overdue.length ? `${cnt(m.overdue.length)}건` : "", over, lw?.overdue, ar.need, !top ? ["예정일이 지난 미수금이 없습니다."] : ar.need.length ? [] : [`가장 큰 곳은 ${top.client} ${eokT(top.amount)}입니다.`], "w-ar", ar.ref),
     ], m),
   };

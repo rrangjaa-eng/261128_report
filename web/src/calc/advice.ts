@@ -38,6 +38,13 @@ export interface AdviceRules {
 const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
+/** 4주 잔액 부족 판단(이 한 곳): 최소 보유현금을 정했으면 그보다 낮을 때, 빈칸이면 0원 아래로 갈 때(사용자 카드 2026-12-17). 조언과 현황 확인표가 함께 쓴다. null = 부족하지 않거나 판단 보류. */
+export function cashLowText(low: { date: string; balance: number } | null | undefined, minCash: number | null, holds: readonly Hold[]): string | null {
+  if (!low || heldBy("cash-low", holds).length || low.balance >= (minCash ?? 0)) return null;
+  const part = partFor("cash-low", holds), note = part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : "";
+  return minCash === null ? `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.${note}` : `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(minCash)})보다 낮아집니다.${note}`;
+}
+
 export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   // 미수 확인 = 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫.
   const agingDays = AR_DAYS;
@@ -48,7 +55,6 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   const checkAdvice: Advice[] = [];
   const holds = inp.holds ?? [], can = (k: JudgeKind) => !heldBy(k, holds).length;
   for (const h of holds) out.push({ id: `hold:${h.id}`, level: "주의", text: `판단 보류: ${h.why} 그때까지 이 자료로 하는 판단(${heldNames(h).join("·")})은 하지 않습니다.${h.checks ? ` 이 자료에 기대는 점검 ${cnt(h.checks)}개${h.rows ? `(처리할 것 ${cnt(h.rows)}건)` : ""}도 보류합니다.` : ""}` });
-  const part = partFor("cash-low", holds), partNote = part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : "";
 
   // 분개장이 오래돼 보류 줄이 있으면 「분개장 최신 여부」 점검은 같은 말이라 따로 내지 않는다.
   for (const c of inp.checks ?? []) if (c.status === "fail" && !(c.id === "freshness" && holds.some((h) => h.id === "book" && h.state === "오래됨"))) checkAdvice.push({ id: `check:${c.id}`, level: "주의", text: `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.` });
@@ -56,11 +62,10 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   // 빈칸 = 정하지 않음(사용자 카드 2026-12-17): 최소 보유현금과 견주지 않고, 잔액이 0 아래로 갈 때만 알린다(보고서 「부족」과 같은 기준).
   if (rules.minCash === null) {
     out.push({ id: "min-cash-unset", level: "참고", text: "최소 보유현금을 정하지 않아 잔액이 0원 아래로 갈 때만 알립니다." });
-    const low = inp.weeks?.lowest;
-    if (can("cash-low") && low && low.balance < 0) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.${partNote}` });
-  } else {
-    const low = inp.weeks?.lowest;
-    if (can("cash-low") && low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(rules.minCash)})보다 낮아집니다.${partNote}` });
+  }
+  const cashLow = cashLowText(inp.weeks?.lowest, rules.minCash, holds);
+  if (cashLow) out.push({ id: "cash-low", level: "주의", text: cashLow });
+  if (rules.minCash !== null) {
     const m = inp.months?.lowest;
     if (can("suspense") && m && inp.suspense && inp.suspense > 0 && m.balance - inp.suspense >= rules.minCash) {
       out.push({ id: "suspense", level: "참고", text: `가수금 ${wonT(inp.suspense)}을 지금 상환해도 6개월 최저 잔액이 ${wonT(m.balance - inp.suspense)}으로 기준 위입니다.` });
