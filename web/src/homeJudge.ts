@@ -1,5 +1,5 @@
-// 첫 화면 「확인할 것」의 판단 한 곳(판단 구조 2단계, 2026-12-25). 예전에는 화면을 그리는 main.ts 안에서 조건을 따졌다.
-// 들어온 값만 보는 계산이라 시험할 수 있고, 목록·메뉴 숫자·위 3단계 건수가 모두 이 결과(items)를 읽는다.
+// 「그 밖의 할 일」(#today/todo) 목록의 판단 한 곳(판단 구조 2단계, 2026-12-25). 예전에는 화면을 그리는 main.ts 안에서 조건을 따졌다.
+// 들어온 값만 보는 계산이라 시험할 수 있고, 목록과 확인표 아래 건수가 모두 이 결과(items)를 읽는다.
 // 대상마다 상태와 까닭이 남는다(calc/judge.ts). 장부·자금 쪽 판단은 모델이 이미 한 것(model.judged)을 그대로 잇는다.
 import { ask, done, unsure, watch, type Judgement, type Verdict } from "./calc/judge";
 import { heldBy } from "./calc/freshness";

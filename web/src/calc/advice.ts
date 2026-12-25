@@ -60,10 +60,25 @@ function judgeCheck(c: NonNullable<AdviceInput["checks"]>[number], holds: readon
   return c.rows?.some((r) => r._fix || r._seen || r._collect || r._upload) ? ask("check-rows", "점검에 처리할 건이 있습니다.") : unsure("check-unknown", c.detail || "맞는지 알 수 없습니다.");
 }
 
+const cashPartNote = (holds: readonly Hold[]) => { const part = partFor("cash-low", holds); return part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : ""; };
+/** 4주 잔액(이 한 곳): 최소 보유현금을 정했으면 그보다 낮을 때, 빈칸이면 0원 아래로 갈 때 묻는다(사용자 카드 2026-12-17). */
+function judgeCashLow(low: { date: string; balance: number } | null | undefined, min: number | null, holds: readonly Hold[]): Verdict {
+  const held = heldVerdict("cash-low", holds);
+  if (held) return held;
+  if (!low) return unsure("no-balance", "통장 잔액을 모릅니다.");
+  if (low.balance >= (min ?? 0)) return watch("cash-ok", "4주 안에는 잔액이 기준 위입니다.");
+  return ask("cash-low", (min === null ? `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.` : `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(min)})보다 낮아집니다.`) + cashPartNote(holds));
+}
+/** 현황 확인표의 「가장 적은 잔액」 줄: 고른 요청·고친 금액까지 든 숫자로 같은 판단을 한다. 물어볼 것이 아니면 null. */
+export function cashLowText(low: { date: string; balance: number } | null | undefined, minCash: number | null, holds: readonly Hold[]): string | null {
+  const v = judgeCashLow(low, minCash, holds);
+  return v.state === "물어볼 것" ? v.why : null;
+}
+
 /** 장부·자금 주제마다 대상 전체의 판단. 넣은 대상은 하나도 빠지지 않는다(calc/judge.ts judgeAll). */
 export function judgeBook(inp: AdviceInput): Judgement[] {
   const holds = inp.holds ?? [], min = inp.minCash, floor = min ?? 0;
-  const part = partFor("cash-low", holds), partNote = part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : "";
+  const partNote = cashPartNote(holds);
   const failed = new Set((inp.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
   const out: Judgement[] = [];
   const one = (topic: string, v: Verdict) => out.push({ topic, target: topic, name: topic, ...v });
@@ -71,9 +86,7 @@ export function judgeBook(inp: AdviceInput): Judgement[] {
   // 빈칸 = 정하지 않음(사용자 카드 2026-12-17): 최소 보유현금과 견주지 않고, 잔액이 0 아래로 갈 때만 알린다(보고서 「부족」과 같은 기준).
   one("최소 보유현금", min === null ? ask("min-unset", "최소 보유현금을 정하지 않아 잔액이 0원 아래로 갈 때만 알립니다.") : done("min-set", "정해 두었습니다."));
   const low = inp.weeks?.lowest, cashHeld = heldVerdict("cash-low", holds);
-  if (inp.weeks) one("4주 잔액", cashHeld ?? (!low ? unsure("no-balance", "통장 잔액을 모릅니다.")
-    : low.balance >= floor ? watch("cash-ok", "4주 안에는 잔액이 기준 위입니다.")
-      : ask("cash-low", (min === null ? `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.` : `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(min)})보다 낮아집니다.`) + partNote)));
+  if (inp.weeks) one("4주 잔액", judgeCashLow(low, min, holds));
   out.push(...judgeAll("4주 뒤 잔액", inp.later ?? [], (m) => ({ target: m.month, name: ym(m.month) }),
     (m) => (m.end === null ? unsure("no-balance", "통장 잔액을 모릅니다.") : m.end < floor ? ask("later-low", `월말 잔액이 기준보다 ${wonT(floor - m.end)} 적습니다.${partNote}`) : watch("later-ok", "월말 잔액이 기준 위입니다.")), cashHeld));
   const m6 = inp.months?.lowest;

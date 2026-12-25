@@ -108,7 +108,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>무엇</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table>${pager}</div></section>`;
 }
 /** 묶음별 줄(빈 묶음은 뺌). 위 3단계 칸의 「묶음별 건수」도 이것으로 센다. */
-export function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: TodayItem[] }[] {
+function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: TodayItem[] }[] {
   const byAmt = (g: HomeGroup) => g === "프로젝트 차이" || g === "계산서 미발행";
   return HOME_GROUPS.map((g) => {
     const xs = items.filter((x) => groupKey(x) === g);
@@ -179,13 +179,5 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string, how?: "pa
   });
   return {
     show(items: TodayItem[], today: string, done: number, notes: Partial<Record<HomeGroup, string>> = {}) { last = { items, today, done, notes }; draw(); },
-    /** 그 묶음이 시작하는 쪽으로(위 3단계 칸에서). */
-    goGroup(g?: string) {
-      g ??= homeGroups(last.items, last.today)[0]?.g;
-      if (!g) return;
-      if (cuts.length < 2) { el.querySelector(`[data-tg="${CSS.escape(g)}"]`)?.scrollIntoView({ block: "start" }); return; }
-      const i = homeGroups(last.items, last.today).flatMap((x) => x.rows.map(() => x.g)).indexOf(g as HomeGroup);
-      if (i >= 0) { page = cuts.filter((c) => c <= i).length - 1; draw(); }
-    },
   };
 }

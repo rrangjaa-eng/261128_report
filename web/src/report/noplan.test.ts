@@ -46,18 +46,3 @@ describe("프로젝트 수익률은 원장 기준", () => {
     expect(projectRates({ ...base, done: false, actualRevenue: 0, prior: null }).ledger).toBeNull();   // 장부 매출 전
   });
 });
-
-describe("첫 화면 이번 주 자금 = 자금 현황(체크해 넣은 계획 없는 지급 요청까지)", () => {
-  it("summaryWeek 은 projection(m, st) 의 첫 주를 쓰고, 넣은 요청은 「승인 전 요청」 건수에서 뺀다", async () => {
-    const { summaryWeek } = await import("./docs");
-    const fw = { opening: 1000, payDate: "2026-12-04", weeks: [{ from: "2026-12-01", to: "2026-12-07" }], flows: [],
-      expected: [{ id: "req_q1", date: "2026-12-04", kind: "나감" as const, label: "요청", amount: 50, cat: "지급 요청(장부에 없음)" }] };
-    const m = { fourWeeks: fw, payouts: [], unplannedRequests: [{ id: "q2", client: "Y", amount: 200 }] } as never;
-    const none = summaryWeek(m, { added: new Set() });
-    expect(none.week!.out).toBe(50);
-    expect(none.req).toEqual({ n: 1, amount: 50 });
-    const on = summaryWeek(m, { added: new Set(["q2"]) });
-    expect(on.week!.out).toBe(250);
-    expect(on.week!.end).toBe(750);
-  });
-});

@@ -157,7 +157,9 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   // 대표 보고는 보고하는 해의 전망을 고른다(본인 확인표·대표 보고 = 장부의 해. 1월에 여는 작년 12월 보고는 지난 보고라 전망을 넣지 않음). 해마다 하나, 작년 먼저.
   const outlooks = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => x.outlook)
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i).sort((a, b) => a.year - b.year);
-  return { ...model, thisYearEst, outlooks, yearPicked: picked !== null && picked === model.closingYear };
+  const taxByYear = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => ({ year: x.st.year, payable: x.yearEnd.payable, lawNeeds: x.lawNeeds }))
+    .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i);   // 현황 확인표가 보고하는 해의 것을 고른다
+  return { ...model, thisYearEst, outlooks, taxByYear, yearPicked: picked !== null && picked === model.closingYear };
 }
 /** 법인세 예상 기록(closing-estlog) 한 줄에 넣을 값. 남은 달이 없으면(한 해가 끝난 장부) null. */
 function estOf(m: ReturnType<Finish>) {

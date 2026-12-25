@@ -1,20 +1,48 @@
 /* 배치·구조·밀도(2026-12-02 사용자 선택). 색·선·단추 모양은 여기서 정하지 않는다(19-ink-line.css 몫). */
 
-/* ── 현황 한 화면(2026-12-17 사용자 「한 화면으로 합치기」): 위 3단계 · 왼쪽 확인할 것 · 오른쪽 요약 ── */
-.home-steps { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.home-steps li { min-width: 0; }
-.home-steps a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: baseline; padding: 8px 12px; text-decoration: none; color: var(--ink); height: 100%; box-sizing: border-box; }
-.home-steps .hs-n { grid-row: span 2; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.home-steps b { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.home-steps small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.home-steps [data-home-group] { cursor: pointer; }
-.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; align-items: stretch; height: 100%; min-height: 0; }
+/* ── 현황(사용자 승인 2026-12-25): 보고 전 확인표(.rck, report/readiness.ts) · 그 밖의 할 일 목록(.home-main) ── */
+.ck-box > header { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 18px 0 20px; }
+.ck-box h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; }
+.ck-box header p { margin: 4px 0 0; font-size: 16.5px; }
+.ck-box header .btn { height: 48px; padding: 0 24px; font-size: 17px; flex: none; }
+.rck { margin: 0; font-size: 15px; }
+.rck td { padding: 12px 14px 12px 10px; vertical-align: baseline; line-height: 1.5; }
+.rck td:first-child { white-space: nowrap; word-break: keep-all; }
+.rck td:first-child a { color: inherit; font-weight: 700; text-decoration: none; }
+.rck td.n b { font-size: 16px; }
+.rck td:last-child, .rck th:last-child { padding-left: 26px; }
+.rck small { margin-left: 7px; font-size: 13px; color: var(--faint); }
+.rck td.pv, .ck-src { color: var(--faint); }
+.rck tr[data-ck] { cursor: pointer; }
+.ck-src { margin: 12px 10px 0; font-size: 14px; }
+.ck-src a { margin-left: 14px; color: var(--ink); text-underline-offset: 3px; }
+.ck-block { margin: 0; padding: 0 0 0 20px; font-size: 15px; line-height: 1.8; }
+/* 행의 근거(오른쪽 서랍): 경영관리 보고 묶음 그대로, 표만 화면 모양(가는 가로줄) */
+.ck-proof table.grid { border: 0; font-size: 13.5px; }
+.ck-proof table.grid th, .ck-proof table.grid td { border: 0; border-bottom: 1px solid var(--line); background: none; }
+.ck-proof table.grid thead th { border-top: 1.5px solid var(--ink); color: var(--muted); font-size: 12px; }
+.ck-proof .mg-fold { border-top-color: var(--line); }
+@media (max-width: 860px) {   /* 휴대폰: 한 행 = 이름·숫자 / 지난번 / 까닭 */
+  .ck-box > header { display: block; padding: 16px 0 20px; }
+  .ck-box h2 { font-size: 23px; }
+  .ck-box header p { font-size: 15.5px; }
+  .ck-box header .btn { width: 100%; margin-top: 14px; justify-content: center; }
+  .rck, .rck tbody { display: block; }
+  .rck thead { display: none; }
+  .rck tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 12px 8px; border-bottom: 1px solid var(--line); }
+  .rck td, .rck td:last-child { border: 0; padding: 0; }
+  .rck td:first-child { white-space: normal; }
+  .rck td.pv, .rck td:last-child { grid-column: 1 / -1; }
+  .rck td.pv { text-align: left; font-size: 13.5px; }
+  .rck td.pv::before { content: "지난번 "; }
+  .rck td:last-child { margin-top: 2px; font-size: 14.5px; }
+  .ck-src { margin: 10px 0; font-size: 13.5px; }
+  .ck-src a { display: block; margin: 10px 0 0; }
+}
 .home-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .home-main > #today-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #today-list > .today { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; }
 #today-list .today-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
-#summary { min-width: 0; min-height: 0; overflow: auto; }
-.home-grid section { border-bottom: 0; padding: 0; }
 .today-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 5px; }
 .today-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
 .today-h h2 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
@@ -23,25 +51,11 @@
 .today-tbl tr.today-g th small { font-weight: 400; font-size: 12px; color: var(--muted); }
 .today-gn { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .today-pager { margin-top: 6px; }
-.sum-side { display: grid; gap: 14px; align-content: start; min-width: 0; }
-.sum-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 5px; }
-.sum-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
-.sum-h h2 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
-.sum-h a { font-size: 12px; color: var(--ink); text-underline-offset: 3px; white-space: nowrap; }
 .sum-mut { color: var(--muted); }
 .sum-kv { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .sum-kv td { padding: 6px 4px; vertical-align: middle; }
 .sum-kv td:last-child { text-align: right; white-space: nowrap; }
 .sum-kv a:not(.btn) { color: var(--ink); text-underline-offset: 3px; }
-.sum-kv a.sum-bad { font-weight: 700; }
-@media (max-width: 1100px) { .home-grid { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px; } }
-@media (max-width: 860px) {
-  .home-steps { grid-template-columns: minmax(0, 1fr); }
-  .home-grid { grid-template-columns: minmax(0, 1fr); height: auto; }
-  /* 휴대폰 첫 화면 순서(2026-12-17 디자인 개선 6단계, 코덱스 휴대폰 흐름): 위 3단계 → 요약(대표 보고·법인세·이번 주 자금) → 확인할 것 목록.
-     넓은 화면은 목록 왼쪽·요약 오른쪽 그대로. */
-  #summary { overflow: visible; order: -1; }
-}
 
 /* ── 찾기에서 바로 답 ── */
 .find-list li { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -60,7 +74,6 @@
 .find-side .fs-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 @media (max-width: 1100px) { .find-side { display: none; } }
 .find-list li[data-i] { align-items: center; }
-#summary .ft-pn { white-space: nowrap; }
 
 /* ── 주별 예상 | 이번 주 건별: 1:1(사용자 2026-12-04). 나란히 견주는 두 표는 제목 줄 높이를 같게 해 표가 같은 높이에서 시작한다. ── */
 .cash-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -297,7 +310,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 /* 19(이어서). 휴대폰: 표 머리줄 정렬 단추·표 안 이름 링크·비용 이름 단추도 누를 자리를 위아래로 넓힌다(줄 배치는 그대로: 안쪽 여백만). */
 @media screen and (max-width: 860px) {
   main .ft-sort, main button.cn { min-height: 28px; }
-  main td a, main .sum-h > a, main li a { padding-top: 5px; padding-bottom: 5px; }
+  main td a, main li a { padding-top: 5px; padding-bottom: 5px; }
   main .ft-sort { min-width: 24px; }
 }
 /* 자금계획 변동(시안3 2026-12-04, 사용자 「구분·거래처 칸이 너무 좁다」): 구분·날짜·금액은 한 줄, 거래처는 정한 너비에서 말줄임, 차이·까닭만 남는 너비를 씀. */
