@@ -47,6 +47,11 @@ describe("중복 의심 전표와 카드 승인", () => {
   it("카드로 낸 전표가 아니면 카드 승인으로 끝내지 않는다", () => {
     expect(rules([...V("1", { by: "25300" }), ...V("2", { by: "25300" })], [use(), use()])).toEqual([["dup", "물어볼 것"]]);
   });
+  it("일부만 카드로 낸 전표는 승인 금액과 견줄 수 없어 묻는다. 카드 대금 줄이 나뉘어도 합이 전표 금액이면 끝낸다", () => {
+    const split = (no: string, second: string) => { const [cost, pay] = V(no) as [ReturnType<typeof V>[0], ReturnType<typeof V>[0]]; return [cost, { ...pay, credit: 50 }, { ...pay, account: second, credit: 50 }]; };
+    expect(rules([...split("1", "10300"), ...split("2", "10300")], [use(), use()])).toEqual([["dup", "물어볼 것"]]);
+    expect(rules([...split("1", "26200"), ...split("2", "26200")], [use(), use()])).toEqual([["dup-card", "끝남"]]);
+  });
   it("본인이 다시 연 묶음은 묻고, 확인함은 그대로 끝난 것이다", () => {
     const key = dupKey({ date: "20261105", vouchers: ["1", "2"] });
     expect(rules(two, [use(), use()], { [key]: { at: "x", sig: REOPENED } })).toEqual([["dup-reopened", "물어볼 것"]]);

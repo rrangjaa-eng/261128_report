@@ -62,7 +62,7 @@ export function seenName(key: string, labels: Record<string, string>): string {
   if (labels[key]) return labels[key]!;
   const [head, ...rest] = key.split(":"), tail = rest.join(":");
   const NAMES: Record<string, string> = { gap: KIND_NAMES.gap, notplan: "자금계획에 없는 지급 요청", unplanned: "계획에 없던 실제 입출금", nodept: "부서 없는 손익 전표", noproj: "프로젝트 코드 없는 전표",
-    apnoplan: "자금계획 없는 미지급 거래처", slow: "입금이 늦은 거래처", nointra: "인트라넷에 없는 장부 프로젝트", novouchers: "장부에 전표 없는 프로젝트", nodate: "지급요청일 없는 요청", old: "예전 인트라넷 대조", unread: "못 읽은 지급 요청 상세", chk: "점검" };
+    apnoplan: "자금계획 없는 미지급 거래처", minus: KIND_NAMES.minus, prepaid: KIND_NAMES.prepaid, slow: "입금이 늦은 거래처", nointra: "인트라넷에 없는 장부 프로젝트", novouchers: "장부에 전표 없는 프로젝트", nodate: "지급요청일 없는 요청", old: "예전 인트라넷 대조", unread: "못 읽은 지급 요청 상세", chk: "점검" };
   return `${NAMES[head!] ?? head} ${tail}`.trim();
 }
 

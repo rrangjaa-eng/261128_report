@@ -16,7 +16,7 @@ export interface UnplannedPayable { tradeCode: string; tradeName: string; balanc
 /** 거래처 하나의 판정. pl = 자금계획 지급 합. */
 function judgePayable(t: { tradeCode: string; balance: number }, k: string, monthly: boolean, pl: number): Verdict {
   if (t.balance === 0) return done("none", "남은 잔액이 없습니다.");
-  if (t.balance < 0) return unsure("minus", "잔액이 마이너스입니다. 더 낸 것인지, 전표가 덜 들어온 것인지 이 자료로는 알 수 없습니다.");
+  if (t.balance < 0) return done("minus", "갚을 금액이 없습니다. 마이너스로 남은 까닭은 「마이너스 잔액」에서 따로 판단합니다.");
   if (!k) return unsure("no-code", "거래처코드가 없어 자금계획과 견줄 수 없습니다.");
   if (monthly) return watch("monthly", "매달 나가는 지출로 예상 출금에 이미 들어 있습니다.");
   return t.balance - pl > 0.5 ? ask("short", "자금계획에 지급이 없거나 모자랍니다.") : watch("planned", "자금계획에 지급이 모두 잡혀 있습니다.");

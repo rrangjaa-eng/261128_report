@@ -25,6 +25,9 @@ export interface AdviceInput {
   requests?: { payId: string; partner: string; amount: number | null; v: Verdict }[];
   payables?: { tradeCode: string; tradeName: string; gap: number; v: Verdict }[];
   projects?: { code: string; name: string; v: Verdict }[];
+  /** 마이너스로 남은 채무(calc/minusbalance)·원가로 안 바뀐 선급금(calc/prepaid). key = 확인함 열쇠. */
+  minus?: { key: string; tradeName: string; v: Verdict }[];
+  prepaid?: { key: string; tradeName: string; v: Verdict }[];
   /** 중복 입력 의심 전표 묶음(dupvouchers.ts). seen = 확인함으로 내린 묶음. */
   duplicates?: { key?: string; date: string; amount: number; tradeName: string; vouchers: string[]; v: Verdict }[];
   /** 본인 확인표의 점검 전부(확인함을 반영한 뒤). */
@@ -98,6 +101,8 @@ export function judgeBook(inp: AdviceInput): Judgement[] {
     ...judgeAll("계산서", inp.invoices ?? [], (u) => ({ target: u.code, name: u.name }), (u) => u.v, heldVerdict("invoice", holds)),
     ...judgeAll("중복 전표", inp.duplicates ?? [], (d) => ({ target: dupId(d), name: d.tradeName }), (d) => d.v, heldVerdict("dup", holds)),
     ...judgeAll("미지급", inp.payables ?? [], (p) => ({ target: tradeKey(p.tradeCode) || p.tradeName, name: p.tradeName }), (p) => p.v, heldVerdict("unplanned-payables", holds)),
+    ...judgeAll("마이너스 잔액", inp.minus ?? [], (m) => ({ target: m.key, name: m.tradeName }), (m) => m.v, heldVerdict("minus", holds)),
+    ...judgeAll("선급금", inp.prepaid ?? [], (p) => ({ target: p.key, name: p.tradeName }), (p) => p.v, heldVerdict("prepaid", holds)),
     ...judgeAll("지급 요청", inp.requests ?? [], (r) => ({ target: r.payId, name: r.partner }), (r) => r.v, heldVerdict("unplanned-requests", holds)),
     ...judgeAll("프로젝트 차이", inp.projects ?? [], (p) => ({ target: p.code, name: p.name }), (p) => p.v, heldVerdict("gap", holds)),
     ...judgeAll("점검", inp.checks ?? [], (c) => ({ target: c.title, name: c.title }), (c) => judgeCheck(c, holds, failed)),

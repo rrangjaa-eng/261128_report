@@ -106,7 +106,7 @@ describe("계획에 없는 미지급", () => {
     const plan = [{ id: "p", date: "20261204", direction: "out", amount: 100, tradeCode: "2" }] as PlanItem[];
     const pays = [["1", 500], ["2", 100], ["3", 80], ["가나", 50], ["4", -30], ["5", 0]].map(([c, b]) => ({ tradeCode: String(c), tradeName: String(c), balance: Number(b) }));
     const r = payablesNotInPlan(pays, plan, new Set<string>(), new Set(["3"]));
-    expect(r.judged.map((x) => [x.tradeCode, x.v.rule, x.v.state])).toEqual([["1", "short", "물어볼 것"], ["2", "planned", "지켜보는 중"], ["3", "monthly", "지켜보는 중"], ["가나", "no-code", "판단 못 함"], ["4", "minus", "판단 못 함"], ["5", "none", "끝남"]]);
+    expect(r.judged.map((x) => [x.tradeCode, x.v.rule, x.v.state])).toEqual([["1", "short", "물어볼 것"], ["2", "planned", "지켜보는 중"], ["3", "monthly", "지켜보는 중"], ["가나", "no-code", "판단 못 함"], ["4", "minus", "끝남"], ["5", "none", "끝남"]]);
     expect(r.items.map((x) => x.tradeCode)).toEqual(["1"]);
   });
 });
