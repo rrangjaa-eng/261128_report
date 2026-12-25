@@ -87,12 +87,12 @@ export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; a
   const { byV, byT, first } = indexOf(lines);
   const originAcc = (l: JournalLine) => isOriginAccount(l, dir);
   // 반제: 원전표일 뒤(같은 날 포함), 같은 거래처코드, 같은 금액. 적요에 원전표가 적힌 지급은 그 원전표 것이다: 이 줄 것이면 먼저, 다른 원전표 것이면 뺀다.
-  // 줄마다 한 번씩만 쓴다(한 전표로 같은 금액 여러 건을 내기도 함). 그 전표에 거래처 채무·채권 줄이 있으면 통장 줄은 따로 보지 않는다.
+  // 줄마다 한 번씩만 쓴다(한 전표로 같은 금액 여러 건을 내기도 함). 그 전표에 같은 금액의 거래처 채무·채권 줄이 있으면 통장 줄은 따로 보지 않는다.
   const mine = byT.get(t) ?? [];
   const from = (l: JournalLine) => paidOriginDate(l.remark), vls = (l: JournalLine) => byV.get(voucherKey(l)) ?? [];
   const cands = mine.filter((l) => l.date >= p.origin && !used.has(lineId(l)) && (!from(l) || from(l) === p.origin) && (
     (originAcc(l) && (dir === "out" ? l.debit : l.credit) === p.amount && vls(l).some((x) => DEP(x.account)))
-    || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount && !vls(l).some((x) => originAcc(x) && tradeKey(x.tradeCode) === t))))
+    || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount && !vls(l).some((x) => originAcc(x) && tradeKey(x.tradeCode) === t && (dir === "out" ? x.debit : x.credit) === p.amount))))
     .sort((a, b) => Number(!!from(b)) - Number(!!from(a)) || voucherOrder(a, b));
   const hit = cands[0];
   if (hit) {

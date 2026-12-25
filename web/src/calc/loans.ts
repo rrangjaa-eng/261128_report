@@ -167,20 +167,28 @@ export function planPrincipal(amount: number, voucher: readonly JournalLine[], t
   return Math.min(amount, loans.reduce((s, l) => s + l.debit, 0));
 }
 
-/** 달마다 갚은 원금(그 달 상환 줄의 합, date 는 그 달 마지막 상환일). 앞으로의 상환 예상과 결산의 1년 안 몫이 같은 값을 쓴다. */
-export function monthlyRepay(repayments: readonly { date: string; amount: number }[]): { month: string; amount: number; date: string }[] {
-  const m = new Map<string, { month: string; amount: number; date: string }>();
+/** 한 달 상환: 그 달 상환 줄의 합(amount)과 횟수(n), date 는 그 달 마지막 상환일. */
+export interface MonthRepay { month: string; amount: number; n: number; date: string }
+/**
+ * 달마다 갚은 원금. 앞으로의 상환 예상과 결산의 1년 안 몫이 같은 값을 쓴다.
+ * 기준일의 달이 아직 안 끝났고 상환 횟수가 앞 달보다 적으면 그 달은 덜 갚은 달이라 뺀다(한 달에 두 번 갚는 차입금의 첫 번만 보고 반으로 세지 않게).
+ */
+export function monthlyRepay(repayments: readonly { date: string; amount: number }[], asOf: string): MonthRepay[] {
+  const m = new Map<string, MonthRepay>();
   for (const r of repayments) {
     const month = monthOf(r.date), x = m.get(month);
-    if (!x) m.set(month, { month, amount: r.amount, date: r.date });
-    else { x.amount += r.amount; if (r.date > x.date) x.date = r.date; }
+    if (!x) m.set(month, { month, amount: r.amount, n: 1, date: r.date });
+    else { x.amount += r.amount; x.n++; if (r.date > x.date) x.date = r.date; }
   }
-  return [...m.values()].sort((a, b) => a.month.localeCompare(b.month));
+  const out = [...m.values()].sort((a, b) => a.month.localeCompare(b.month));
+  const last = out.at(-1), before = out.at(-2);
+  if (last && before && last.month === monthOf(asOf) && asOf < endOfMonth(last.month) && last.n < before.n) out.pop();
+  return out;
 }
 
 export interface Installment { key: string; name: string; amount: number; day: number; count: number; how: string; events: CashEvent[] }
 /**
- * 분할 상환 추정(장부의 상환 패턴): 원금 상환이 이어진 세 달에 있고(한 달에 여러 번이면 그 달 합, monthlyRepay), 마지막 상환이 기준월 − 2 이후이면
+ * 분할 상환 추정(장부의 상환 패턴): 원금 상환이 이어진 세 달에 있고(한 달에 여러 번이면 그 달 합, 달마다 횟수가 같을 때, monthlyRepay), 마지막 상환이 기준월 − 2 이후이면
  * 그 뒤 달마다 같은 날(세 달 상환일의 가운데 값)에 직전 달 상환액만큼 원금이 나간다고 본다. 만기일이 있으면 그날까지, 장부 잔액을 넘지 않게.
  * 이자는 넣지 않는다(이자비용은 고정 지출 추정이 따로 센다). 자금계획에 그 거래처코드의 지급이 그달에 있으면 넣지 않는다.
  * 확정 잔액이 아니라 예상 출금으로만 쓴다.
@@ -193,21 +201,25 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
   const prevPay = (k: string) => prevLines.filter((l) => l.date < yearStart && isLoan(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === k && !prevMoves.has(l))
     .sort((x, y) => x.date.localeCompare(y.date)).map((l) => ({ date: l.date, amount: l.debit }));
   for (const b of loans) {
-    const own = monthlyRepay(b.repayments), reps = own.length >= 3 ? own : [...monthlyRepay(prevPay(b.key)), ...own];
+    const own = monthlyRepay(b.repayments, asOf), reps = own.length >= 3 ? own : [...monthlyRepay(prevPay(b.key), asOf), ...own];
     const last = reps.slice(-3);
     if (last.length < 3 || b.balance <= 0) continue;
     const ms = last.map((r) => r.month);
     if (ms[1] !== addMonths(ms[0], 1) || ms[2] !== addMonths(ms[1], 1)) continue;
     if (ms[2] < addMonths(monthOf(asOf), -2)) continue;   // 규칙: 마지막 상환이 기준월 − 2보다 앞이면 멈춤(RULES 「차입금 분할 상환」)
+    if (last.some((r) => r.n !== last[2].n)) continue;   // 달마다 상환 횟수가 다르면(한 번 더 앞당겨 갚은 달 등) 매달 되풀이로 보지 않는다
+    /** 기준월에 이미 갚은 몫(덜 갚은 달이라 last 에서 빠졌을 때 남은 몫만 예상). */
+    const paidNow = ms[2] === monthOf(asOf) ? 0 : b.repayments.reduce((a, r) => a + (monthOf(r.date) === monthOf(asOf) ? r.amount : 0), 0);
     const amount = last[2].amount, day = last.map((r) => +r.date.slice(6, 8)).sort((x, y) => x - y)[1];
     const events: CashEvent[] = [];
     let left = b.balance;
-    const how = `장부의 원금 상환 ${cnt(reps.length)}개월${reps.length > own.length ? `(작년 ${cnt(reps.length - own.length)}개월 포함)` : ""} 중 최근 3개월(${last.map((r) => `${+r.date.slice(4, 6)}/${+r.date.slice(6, 8)} ${wonT(r.amount)}`).join(", ")})가 매월 이어져, 직전 상환액을 매월 ${day}일에 상환한다고 봄. 이자는 고정 지출에 따로 있음.`;
+    const how = `장부의 원금 상환 ${cnt(reps.length)}개월${reps.length > own.length ? `(작년 ${cnt(reps.length - own.length)}개월 포함)` : ""} 중 최근 3개월(${last.map((r) => `${+r.date.slice(4, 6)}/${+r.date.slice(6, 8)} ${wonT(r.amount)}`).join(", ")})이 매월 이어져, 직전 상환액을 매월 ${day}일에 상환한다고 봄. 이자는 고정 지출에 따로 있음.`;
     for (let mo = addMonths(ms[2], 1); mo <= monthOf(to) && left >= 0.5; mo = addMonths(mo, 1)) {
       const end = endOfMonth(mo), date = `${mo}${String(day).padStart(2, "0")}` > end ? end : `${mo}${String(day).padStart(2, "0")}`;
       if (date <= asOf || date > to) continue;
       if (b.due && date > b.due) break;
-      const amt = Math.min(amount, left);
+      const amt = Math.min(mo === monthOf(asOf) ? amount - paidNow : amount, left);
+      if (amt < 0.5) continue;
       left -= amt;
       if (plannedPays(plan, mo, [b.key]).length) continue;
       events.push({ id: `loanpay:${b.key}:${mo}`, date, direction: "out", amount: amt, source: "loan", label: `${b.name} 차입금 분할 상환`, cat: "차입금 분할 상환", how });

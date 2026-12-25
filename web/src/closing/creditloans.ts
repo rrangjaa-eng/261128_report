@@ -44,7 +44,7 @@ export function loansAt(lb: LoanBooks, asOf: string, year: number): LoanAt[] {
   }
   for (const b of lb.loans) {
     if ((lb.listedRows.get(b.key)?.length ?? 0) > 1) continue;
-    const lastRepay = monthlyRepay(b.repayments).at(-1)?.amount ?? 0;
+    const lastRepay = monthlyRepay(b.repayments, asOf).at(-1)?.amount ?? 0;
     one(b.name || `거래처 코드 ${b.key}`, b.key, b.balance, "장부", b.long, b.due, b.kind, lastRepay);
   }
   return out.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));

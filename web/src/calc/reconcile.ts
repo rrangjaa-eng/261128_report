@@ -217,29 +217,31 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
   return { paid, unpaid, ambiguous, byProject, byDate, candidates };
 }
 
-/** 예정일이 지났는데(asOf 포함) 자금계획에 남아 있는 줄(items)과 그중 장부에서 끝난 것으로 확인되지 않는 줄(open).
- *  끝났는지는 예상 출금·입금이 쓰는 판정(inflow.ts settledPlanIds) 하나만 읽는다: 여기서 따로 전표를 찾으면 한 줄을 두 곳이 다르게 답한다(2026-12-25). */
-export interface PastPlan { items: PlanItem[]; open: PlanItem[] }
-export function pastPlan(plan: PlanItem[], done: ReadonlySet<string>, asOf: string): PastPlan {
+/** 예정일이 지났는데(asOf 포함) 자금계획에 남아 있는 줄(items)과 그중 장부에서 안 끝난 줄(open), 원전표·초기이월이 없어 판정할 수 없는 줄(unknown).
+ *  끝났는지는 예상 출금·입금이 쓰는 판정(inflow.ts planSettlement) 하나만 읽는다: 여기서 따로 전표를 찾으면 한 줄을 두 곳이 다르게 답한다(2026-12-25). */
+export interface PastPlan { items: PlanItem[]; open: PlanItem[]; unknown: PlanItem[] }
+export function pastPlan(plan: PlanItem[], s: { done: ReadonlySet<string>; judged: ReadonlySet<string> }, asOf: string): PastPlan {
   const items = plan.filter((p) => p.date <= asOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { items, open: items.filter((p) => !done.has(p.id)) };
+  const left = items.filter((p) => !s.done.has(p.id));
+  return { items, open: left.filter((p) => s.judged.has(p.id)), unknown: left.filter((p) => !s.judged.has(p.id)) };
 }
 
 /** 점검 8 요약: 대조 안 된 건이 하나라도 있으면 fail(목록은 각 결과에). */
 export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambiguous?: string[] }, past: PastPlan): CheckResult {
   const missingActual = past.open.length;
-  const parts = [
+  const bad = [
     rp.requestsNotInPlan.length ? `자금계획에 없는 지급 요청 ${cnt(rp.requestsNotInPlan.length)}건` : "",
     rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${cnt(rp.ambiguous.length)}건` : "",
     rj.ambiguous?.length ? `출금 전표 후보가 여럿인 요청 ${cnt(rj.ambiguous.length)}건` : "",
-    missingActual ? `실제 출금을 못 찾은 계획 ${cnt(missingActual)}건` : "",
+    missingActual ? `실제 입출금을 못 찾은 계획 ${cnt(missingActual)}건` : "",
   ].filter(Boolean);
+  const parts = [...bad, ...(past.unknown.length ? [`끝났는지 판정할 수 없는 계획 ${cnt(past.unknown.length)}건`] : [])];
   // 「계획에 없던 실제 입출금」과 계획 대 실제 순현금흐름은 세지 않는다(2026-12-02 사용자 지적): 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로,
   // 이미 출금된 건은 계획에 있었어도 「계획에 없던 것」으로 보인다. 남아 있는 지난 계획 줄(아직 안 끝난 것)만 알린다.
   const tail = ` 위하고 자금계획은 입출금이 완료된 행을 목록에서 지우므로 이미 완료된 입출금은 계획과 비교하지 않습니다. 아직 안 나간 요청 ${cnt(rj.unpaid.length)}건.`;
   return {
     id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조",
-    status: parts.length ? "fail" : "ok",
+    status: bad.length ? "fail" : parts.length ? "unknown" : "ok",
     detail: (parts.length ? parts.join(", ") + "." : "모두 짝이 맞습니다.") + tail,
     evidence: {
       facts: [
@@ -249,7 +251,7 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
         ["자금계획 후보가 여럿", `${cnt(rp.ambiguous.length)}건`],
         ["출금 전표 후보가 여럿", `${cnt(rj.ambiguous?.length ?? 0)}건`],
         ["요청과 짝이 없는 자금계획 지급", `${cnt(rp.planNotInRequests.length)}건(요청 없이 잡힌 지급이라 점검하지 않음)`],
-        ["남아 있는 지난 자금계획", `${cnt(past.items.length)}건 중 실제를 찾은 것 ${cnt(past.items.length - missingActual)}건`],
+        ["남아 있는 지난 자금계획", `${cnt(past.items.length)}건 중 끝난 것 ${cnt(past.items.length - missingActual - past.unknown.length)}건, 안 끝난 것 ${cnt(missingActual)}건, 판정할 수 없는 것 ${cnt(past.unknown.length)}건(원전표나 초기이월을 못 찾음)`],
       ],
       tables: [],
     },

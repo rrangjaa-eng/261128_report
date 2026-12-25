@@ -44,6 +44,8 @@ export interface PlanDiff {
 export interface PayDiff {
   /** addedAmount: 금액을 읽은 새 요청만 더함. addedUnknown: 금액을 못 읽은 새 요청 건수(합계에 안 넣음). */
   added: number; addedAmount: number; addedUnknown: number; statusChanged: number;
+  /** 앞뒤 자료에 다 있는 해 목록에서 없어진 요청. */
+  removed: number;
   top: BigItem[];
 }
 export interface CountDiff { source: string; label: string; before: number; after: number }
@@ -161,7 +163,7 @@ function payMap(l: YearListResult, years: ReadonlySet<string>): Map<string, RawR
   return m;
 }
 function payDiff(b: Captures, a: Captures): PayDiff {
-  const lb = yearListRows(b, "payment"), la = yearListRows(a, "payment"), years = new Set(lb.years);
+  const lb = yearListRows(b, "payment"), la = yearListRows(a, "payment"), years = new Set(lb.years.filter((y) => la.years.includes(y)));
   const mb = payMap(lb, years), ma = payMap(la, years);
   let added = 0, addedAmount = 0, addedUnknown = 0, statusChanged = 0;
   const news: BigItem[] = [];
@@ -176,7 +178,8 @@ function payDiff(b: Captures, a: Captures): PayDiff {
     } else if (APPROVAL.some((f) => str(o[f]) !== str(r[f]))) statusChanged++;
   }
   news.sort((x, y) => y.amount - x.amount);
-  return { added, addedAmount, addedUnknown, statusChanged, top: news.slice(0, TOP) };
+  const removed = [...mb.keys()].filter((k) => !ma.has(k)).length;
+  return { added, addedAmount, addedUnknown, statusChanged, removed, top: news.slice(0, TOP) };
 }
 
 const SPECIAL = new Set(["wehago_journal", "wehago_plan_detail", ...YEAR_LIST_SOURCES.payment]);
@@ -200,7 +203,7 @@ export function collectDiff(before: Captures, after: Captures): Diff {
   const none = !first && newSources.length === 0 && others.length === 0
     && !(journal && (journal.added || journal.removed || journal.changed))
     && !(plan && (plan.added || plan.removed || plan.changed))
-    && !(payments && (payments.added || payments.statusChanged));
+    && !(payments && (payments.added || payments.removed || payments.statusChanged));
   return { first, newSources, journal, plan, payments, others, none };
 }
 
@@ -217,6 +220,7 @@ function oneLine(d: Diff): string {
   if (l) { const t = l.added + l.removed + l.changed; if (t) p.push(`자금계획 일정 ${cnt(t)}건 변경`); }
   const y = d.payments;
   if (y?.added) p.push(`새 지급요청 ${cnt(y.added)}건`);
+  if (y?.removed) p.push(`없어진 지급요청 ${cnt(y.removed)}건`);
   if (y?.statusChanged) p.push(`승인 상태 바뀐 지급요청 ${cnt(y.statusChanged)}건`);
   for (const s of d.newSources) p.push(`${s} 처음 받음`);
   for (const o of d.others) p.push(`${o.label} ${cnt(Math.abs(o.after - o.before))}행 ${o.after > o.before ? "늘음" : "줄음"}`);
@@ -242,7 +246,7 @@ export function renderCollectDiff(d: Diff, at: string): string {
   }
   if (d.payments) {
     const y = d.payments;
-    sections.push(`<h3>인트라넷 지급 요청</h3><table><tbody><tr><td>새 요청</td><td class="n">${cnt(y.added)}건</td><td class="n">${amt(y.addedAmount)}${y.addedUnknown ? ` · 모름 ${cnt(y.addedUnknown)}건` : ""}</td></tr><tr><td>승인 상태가 바뀐 요청</td><td class="n">${cnt(y.statusChanged)}건</td><td class="n"></td></tr></tbody></table>${big(y.top, "큰 새 요청 · 요청일", mdY)}`);
+    sections.push(`<h3>인트라넷 지급 요청</h3><table><tbody><tr><td>새 요청</td><td class="n">${cnt(y.added)}건</td><td class="n">${amt(y.addedAmount)}${y.addedUnknown ? ` · 모름 ${cnt(y.addedUnknown)}건` : ""}</td></tr><tr><td>없어진 요청</td><td class="n">${cnt(y.removed)}건</td><td class="n"></td></tr><tr><td>승인 상태가 바뀐 요청</td><td class="n">${cnt(y.statusChanged)}건</td><td class="n"></td></tr></tbody></table>${big(y.top, "큰 새 요청 · 요청일", mdY)}`);
   }
   if (d.others.length) sections.push(`<h3>기타 자료</h3><table><thead><tr><th>자료</th><th class="n">전</th><th class="n">후</th></tr></thead><tbody>${d.others.map((o) => `<tr><td>${esc(o.label)}</td><td class="n">${cnt(o.before)}줄</td><td class="n">${cnt(o.after)}줄</td></tr>`).join("")}</tbody></table>`);
   const how = "받기 전 자료와 받은 뒤 자료를 코드로 견줬습니다(이름으로 맞추지 않음, 행 순서 무관). 분개장은 전표일+전표번호가 열쇠, 행의 계정·차변·대변·거래처코드·프로젝트 중 하나라도 다르면 내용이 바뀐 전표. "

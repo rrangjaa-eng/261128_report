@@ -74,15 +74,21 @@ describe("requestsVsJournal", () => {
 
 describe("남아 있는 지난 자금계획(pastPlan)", () => {
   it("장부에서 끝났는지는 예상 출금과 같은 판정(settledPlanIds)만 읽고, 기준일 뒤 줄은 보지 않는다", () => {
-    const r = pastPlan(plan, new Set(["plan:0"]), "20261130");
+    const r = pastPlan(plan, { done: new Set(["plan:0"]), judged: new Set(["plan:0", "plan:1"]) }, "20261130");
     expect(r.items.map((p) => p.id)).toEqual(["plan:0", "plan:1", "plan:2"]);
-    expect(r.open.map((p) => p.id)).toEqual(["plan:1", "plan:2"]);
+    expect(r.open.map((p) => p.id)).toEqual(["plan:1"]);
+    expect(r.unknown.map((p) => p.id)).toEqual(["plan:2"]);   // 원전표나 초기이월이 없어 판정할 수 없는 줄은 「못 찾음」이 아니다
   });
   it("점검 8: 대조 안 된 건이 있으면 fail, 건수를 적음", () => {
-    const c = reconcileCheck(requestsVsPlan(payments, plan, lines), requestsVsJournal(payments, lines, "20261130"), pastPlan(plan, new Set(["plan:0", "plan:1"]), "20261130"));
+    const c = reconcileCheck(requestsVsPlan(payments, plan, lines), requestsVsJournal(payments, lines, "20261130"), pastPlan(plan, { done: new Set(["plan:0", "plan:1"]), judged: new Set(["plan:0", "plan:1", "plan:2"]) }, "20261130"));
     expect(c.status).toBe("fail");
     expect(c.detail).toMatch(/자금계획에 없는 지급 요청 1건/);
-    expect(c.detail).toMatch(/실제 출금을 못 찾은 계획 1건/);
+    expect(c.detail).toMatch(/실제 입출금을 못 찾은 계획 1건/);
+  });
+  it("점검 8: 판정할 수 없는 지난 계획만 남았으면 어긋남이 아니라 「판단 못 함」", () => {
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, { items: plan.slice(0, 1), open: [], unknown: plan.slice(0, 1) });
+    expect(c.status).toBe("unknown");
+    expect(c.detail).toMatch(/끝났는지 판정할 수 없는 계획 1건/);
   });
 });
 
@@ -95,8 +101,8 @@ describe("맞추기 규칙 점검(2026-12-02)", () => {
     expect(requestsVsJournal([q], ls, "20261130").paid).toHaveLength(1);   // 등록일을 모르면 예전처럼
   });
   it("지난 계획 줄이 하나도 없으면 견주지 않고 그렇게 적는다", () => {
-    const r = pastPlan(plan.filter((p) => p.date > "20261130"), new Set(), "20261130");
-    expect(r).toEqual({ items: [], open: [] });
+    const r = pastPlan(plan.filter((p) => p.date > "20261130"), { done: new Set(), judged: new Set() }, "20261130");
+    expect(r).toEqual({ items: [], open: [], unknown: [] });
     const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, r);
     expect(c.status).toBe("ok");
     expect(c.detail).toMatch(/입출금이 완료된 행을 목록에/);
@@ -183,7 +189,7 @@ describe("후보 여럿 — 겹침 처리", () => {
   });
   it("점검 8 요약에 출금 전표 후보 여럿도 적는다", () => {
     const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [], ambiguous: ["pay:n1"] },
-      { items: [], open: [] });
+      { items: [], open: [], unknown: [] });
     expect(c.detail).toMatch(/출금 전표 후보가 여럿인 요청 1건/);
   });
 });

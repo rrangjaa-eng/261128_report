@@ -63,6 +63,9 @@ describe("loanBooks: 차입금은 장부(차입금 계정 × 거래처코드)로
   });
 });
 
+const repay777 = (date: string, debit: number) => ({ ...lines[0]!, date, voucher: date, account: "29300", debit, credit: 0, tradeCode: "777", tradeName: "가은행" });
+const open777 = [{ cd_acctit: "29300", cd_trade: "0000000777", mn_amt: 10_000 }];
+
 describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () => {
   const r = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130" });
   it("이어진 세 달 상환이 있으면 직전 상환액을 매달 같은 날에", () => {
@@ -76,10 +79,20 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
     expect(installments(r.loans, plan, "20261130", "20270531")[0].events.map((e) => e.date)[0]).toBe("20270121");
   });
   it("한 달에 두 번 갚으면 그 달 합계가 한 달 상환액이다(결산의 1년 안 몫과 같은 셈)", () => {
-    const L2 = (date: string, debit: number) => ({ ...lines[0]!, date, voucher: date, account: "29300", debit, credit: 0, tradeCode: "777", tradeName: "가은행" });
-    const b = loanBooks({ lines: ["09", "10", "11"].flatMap((m) => [L2(`2026${m}10`, 100), L2(`2026${m}20`, 200)]), openingRows: [{ cd_acctit: "29300", cd_trade: "0000000777", mn_amt: 10_000 }], loanRows: [], asOf: "20261130" });
-    expect(monthlyRepay(b.loans[0]!.repayments)).toEqual([{ month: "202609", amount: 300, date: "20260920" }, { month: "202610", amount: 300, date: "20261020" }, { month: "202611", amount: 300, date: "20261120" }]);
+    const L2 = (date: string, debit: number) => repay777(date, debit);
+    const b = loanBooks({ lines: ["09", "10", "11"].flatMap((m) => [L2(`2026${m}10`, 100), L2(`2026${m}20`, 200)]), openingRows: open777, loanRows: [], asOf: "20261130" });
+    expect(monthlyRepay(b.loans[0]!.repayments, "20261130")).toEqual([{ month: "202609", amount: 300, n: 2, date: "20260920" }, { month: "202610", amount: 300, n: 2, date: "20261020" }, { month: "202611", amount: 300, n: 2, date: "20261120" }]);
     expect(installments(b.loans, [], "20261130", "20270131").map((i) => [i.amount, i.day, i.events.map((e) => e.date)])).toEqual([[300, 20, ["20261220", "20270120"]]]);
+  });
+  it("이번 달 두 번째 상환 전이면 지난달까지로 보고, 이번 달은 남은 몫만 예상한다", () => {
+    const ls = [...["09", "10", "11"].flatMap((m) => [repay777(`2026${m}10`, 100), repay777(`2026${m}20`, 200)]), repay777("20261210", 100)];
+    const b = loanBooks({ lines: ls, openingRows: open777, loanRows: [], asOf: "20261212" });
+    expect(monthlyRepay(b.loans[0]!.repayments, "20261212").at(-1)).toMatchObject({ month: "202611", amount: 300 });
+    expect(installments(b.loans, [], "20261212", "20270131")[0]!.events.map((e) => [e.date, e.amount])).toEqual([["20261220", 200], ["20270120", 300]]);
+  });
+  it("달마다 상환 횟수가 다르면(한 번 더 앞당겨 갚은 달) 매달 되풀이로 보지 않는다", () => {
+    const ls = [repay777("20260910", 100), repay777("20261010", 100), repay777("20261110", 100), repay777("20261115", 3_000)];
+    expect(installments(loanBooks({ lines: ls, openingRows: open777, loanRows: [], asOf: "20261130" }).loans, [], "20261130", "20270131")).toEqual([]);
   });
   it("상환이 끊겼으면(두 달 넘게 없음) 추정하지 않음", () => expect(installments(r.loans, [], "20270228", "20270831")).toEqual([]));
 });

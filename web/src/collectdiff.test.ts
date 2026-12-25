@@ -59,6 +59,9 @@ describe("collectDiff", () => {
     expect(d.payments).toMatchObject({ added: 1, addedAmount: 1000, statusChanged: 1 });
     expect(d.others).toEqual([]);
     expect(d.newSources).toEqual(["인트라넷 지급 요청(작년)"]);
+    const gone = collectDiff(a, b);   // 거꾸로: 내년 목록에서 한 건 없어짐(작년 목록은 뒤 자료에 없어 견주지 않음)
+    expect(gone.payments).toMatchObject({ added: 0, removed: 1 });
+    expect(collectDiff({ intranet_payments: a.intranet_payments_next! }, { intranet_payments: b.intranet_payments_next! }).none).toBe(false);
   });
   it("지급요청: 새 요청·금액·승인 상태 바뀜", () => {
     const a = before();

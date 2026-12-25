@@ -95,6 +95,10 @@ describe("없어진 줄 ↔ 지급 전표: 적요에 적힌 원전표가 먼저(
     expect(classifyGone(gone("20261001"), j, used).note).toMatch(/^11\/20/);
     expect(classifyGone(gone("20261010"), j, used).note).toMatch(/^11\/05/);
   });
+  it("미지급 두 줄로 나눠 적은 한 지급은 통장 줄 금액으로 잇는다", () => {
+    const split = [made("20261001"), jl({ date: "20261105", voucher: "7", seq: "1", account: "25300", debit: 200, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "2", account: "25100", debit: 100, tradeCode: "103" }), jl({ date: "20261105", voucher: "7", seq: "3", account: "10300", credit: 300, tradeCode: "103" })];
+    expect(classifyGone(gone("20261001"), split, new Set()).kind).toBe("입출금됨");
+  });
   it("다른 원전표를 낸 지급은 이 줄의 지급이 아니다", () => {
     expect(classifyGone(gone("20261001"), j.slice(0, 4), new Set()).kind).toBe("아직 안 나감");
   });
