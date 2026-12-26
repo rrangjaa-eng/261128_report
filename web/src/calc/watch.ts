@@ -2,6 +2,7 @@
 // 화면 틀(디자인 작업)은 이 파일의 WatchRow·WatchDetail 꼴과 buildWatch 하나만 읽는다.
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
+import { firstMonthOf } from "./prev";
 import { cnt } from "./money";
 import { AR_DAYS } from "./inflow";
 import type { JournalLine } from "./journal";
@@ -95,6 +96,8 @@ export interface WatchInput {
   lines: JournalLine[];
   /** 작년 분개장 줄: costLines 의 prevLines. 없으면 null(작년 칸은 모름으로). */
   prevLines: JournalLine[] | null;
+  /** 설립일(YYYYMMDD, 결산 모델의 founded). 작년 중간에 세운 회사의 설립 전 달을 빠진 자료로 보지 않는다. 답하지 않았으면 null. */
+  founded: string | null;
   /** 보는 해와 달 범위(1~12). 보통 1월 ~ 끝난 달. */
   year: string; from: number; to: number;
   /** 결산 계산이 이미 낸 남은 달 예상(closing/build.ts 모델의 remain). 계정별 연말 예상은 이것을 나누기만 한다. 결산을 못 냈으면 null(연말 예상 비움). */
@@ -136,14 +139,19 @@ const WHY: { by: WhyBy; label: string }[] = [{ by: "trade", label: "거래처" }
 const col = (label: string, unit: WatchUnit | null): WatchCol => ({ label, unit });
 
 export function buildWatch(i: WatchInput): Watch {
-  const p: Period = { year: i.year, from: i.from, to: i.to };
+  const p: Period = { year: i.year, from: i.from, to: i.to, founded: i.founded };
   const pair = costPair(i.lines, i.prevLines, p);   // 비용표 한 벌을 두 탭이 같이 씀
   const save = costSavings(pair), trend = costTrend(pair, i.remain);
   const span = i.from === i.to ? `${i.from}월` : `${i.from}~${i.to}월`;
   // 팀별: 팀 이익 계산 한 곳(teamProfit, 대표 월간 팀 표·결산 팀 예산과 같은 규칙)을 같은 기간으로. 작년은 비용표가 작년 장부로 그 달들을 다 덮을 때만.
   const py = String(+i.year - 1);
   const tp = teamProfit(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31"));
-  const tpPrev = pair.prev && i.prevLines ? teamProfit(i.prevLines, ymd(py, i.from, "01"), ymd(py, i.to, "31")) : null;
+  // 평균 인원을 회사가 있던 달로만 내려고 설립 전 달은 기간에서 뺀다(금액 합은 같음).
+  const prevFrom = firstMonthOf(py, i.from, i.founded);
+  // 자세히 표 「계산 방법」의 작년 칸 설명 한 곳: 비운 까닭, 또는 어디서 온 값이고 몇 월부터인지.
+  const prevHow = (known: boolean, from = "작년은 작년 분개장 같은 달.") => !known ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."
+    : from + (prevFrom > i.from ? ` 회사를 ${py}년 ${prevFrom}월에 세워 작년 금액은 ${prevFrom}월부터입니다.` : "");
+  const tpPrev = pair.prev && i.prevLines ? teamProfit(i.prevLines, ymd(py, prevFrom, "01"), ymd(py, i.to, "31")) : null;
   const team = teamCosts(tp);
   // 운영 효율 나: 팀 1인당 매출총이익 = 팀 총이익(teamCosts gp) ÷ 인원(teamProfit heads). 팀 = 올해 isTeam(자세히 표 줄과 같은 팀, 작년 칸도 그 팀들).
   // 합계는 그 팀들의 총이익 합 ÷ 인원 합. 인원을 모르거나 0명인 팀(줄에서 비우는 팀)이 하나라도 있으면 합계도 모름.
@@ -293,7 +301,7 @@ export function buildWatch(i: WatchInput): Watch {
       rows: (conc?.rows ?? []).map((r, k) => ({ key: r.tradeCode, cells: [r.tradeName, r.amount, r.amount / conc!.sum, cum[k]!, concPrev ? prevBy.get(tradeKey(r.tradeCode)) ?? 0 : null], flag: null })),
       how: `${i.year}년 ${span} 장부 매출(매출 계정 대변 − 차변)을 거래처 코드로 묶음(코드 없는 매출·0 이하는 뺌). 몫 = 그 거래처 매출 ÷ 합계. `
         + `「주의」 = 상위 1곳 몫 30% 이상(신용평가 집중도 기준: 20% 미만 좋음 · 30% 미만 보통 · 50% 미만 주의 · 그 위 나쁨). `
-        + (concPrev ? "작년은 작년 분개장 같은 달(같은 거래처 코드)." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+        + prevHow(!!concPrev, "작년은 작년 분개장 같은 달(같은 거래처 코드)."),
     }),
     "event-gap": () => ({
       cols: [col("달", null), col("장부 매출", "원"), col("장부 원가", "원"), col("고객 입금", "원"), col("업체 지급(외주·매입·경비)", "원"), col("입금 − 지급", "원"), col("본업 현금 증감", "원"), col("달 말 통장 잔액", "원")],
@@ -322,7 +330,7 @@ export function buildWatch(i: WatchInput): Watch {
       }),
       how: `${i.year}년 ${span} 달별. 인건비 = 급여·상여·퇴직급여(계정 801~806, 팀별 비용의 인건비와 같은 묶음, 퇴직연금 DC 부담금은 퇴직급여에 들어감) — 4대보험 회사 부담(세금과공과·보험료·복리후생비 계정)은 넣지 않음(계정별 추이에서 봄). `
         + `직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(임원급여 801 뺌; 상시근로자 수와 달리 주주 사원은 빼지 않음) — 급여 줄이 없거나 사원 코드 없는 급여가 있는 달은 모름. 직원 1인당 급여 = 그 사람들 급여 합 ÷ 직원 수. 매출 대비 = 인건비 ÷ 그 달 장부 매출. `
-        + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 오름(아낄 곳과 같은 규칙). ` + (labor.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+        + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 오름(아낄 곳과 같은 규칙). ` + prevHow(labor.prev !== null),
     }),
     subsidy: () => ({
       cols: [col("달", null), col("받은 금액", "원"), col("작년 같은 달", "원"), col("직원 수", "명")],
@@ -332,7 +340,7 @@ export function buildWatch(i: WatchInput): Watch {
       how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(인건비 추세와 같음). `
         + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 마지막으로 급여를 받은 달(${latestPay ? latestPay.slice(0, 4) + "-" + latestPay.slice(4) : "급여 자료 없음"})의 인원. 모르면 비움. 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
-        + (subPrev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+        + prevHow(subPrev !== null),
     }),
     dc: () => ({
       cols: [col("달", null), col("직원 급여(802~805)", "원"), col("퇴직급여(806)", "원"), col("급여의 12분의 1", "원"), col("작년 같은 달 퇴직급여", "원")],
@@ -340,7 +348,7 @@ export function buildWatch(i: WatchInput): Watch {
         { key: "total", cells: ["기간", wage.total, retire.total, Math.round(wage.total / 12), retire.prevTotal], flag: dcFlag }],
       how: `${i.year}년 ${span} 장부 퇴직급여(계정 806)와 직원 급여(802~805, 임원급여 801 뺌) 달별(비용표 값). 퇴직연금이 DC형이라 회사 부채는 없고, 볼 것은 부담금을 제때 냈는지(사용자: 한 해에 한 번). `
         + `DC형 최소 부담금 = 한 해 임금 총액의 12분의 1 이상(근로자퇴직급여 보장법). 「주의」 = 1~12월을 보고 그 해가 끝났는데 퇴직급여가 직원 급여의 12분의 1보다 적음 — 해 중간에는 표시하지 않음. `
-        + `급여에 상여·수당이 섞여 있고 임원 부담금도 퇴직급여에 들어갈 수 있어 어림 비교이며, 정확한 부담금은 퇴직연금 사업자 납입 내역으로 확인. ` + (retire.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+        + `급여에 상여·수당이 섞여 있고 임원 부담금도 퇴직급여에 들어갈 수 있어 어림 비교이며, 정확한 부담금은 퇴직연금 사업자 납입 내역으로 확인. ` + prevHow(retire.prev !== null),
     }),
     leave: () => ({
       cols: [col("부서", null), col("남은 연차", "일"), col("기준일", null), col("1일 임금(어림)", "원"), col("미사용 수당(어림)", "원")],
@@ -357,7 +365,7 @@ export function buildWatch(i: WatchInput): Watch {
         rows: i.notes.giftStock.map((n, k) => ({ key: String(k), cells: [toIso(n.asOf), n.amount, n.memo || null], flag: null })) }],
       how: `${i.year}년 ${span} 고른 계정(비용표 세목, 아래에서 고름) 장부 금액 달별. 경품·상품권 계정은 회사마다 달라 직접 고르고, 고르지 않으면 비움. `
         + `남은 상품권은 장부에 없어 직접 넣은 값 — 산 금액(장부)과 나눠 준 기록·남은 것을 맞춰 두면 비용 근거가 됨. 경품은 받는 사람 기타소득으로 원천징수 대상일 수 있어 세무 대리인과 확인. `
-        + (!gift ? "" : gift.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+        + (!gift ? "" : prevHow(gift.prev !== null)),
     }),
     "team-gp-head": () => {
       const ms = teamMonths(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31")).map((m) => ({ ym: m.ym, by: new Map(teamCosts(m.tp).map((t) => [t.code, t])) }));
@@ -366,7 +374,7 @@ export function buildWatch(i: WatchInput): Watch {
         rows: teamRows.map((t) => ({ key: t.code, cells: [t.name, ...ms.map((m) => perGp(m.by.get(t.code))), perGp(t), t.heads, tpPrev ? perGp(prevTeam.get(t.code)) : null], flag: null })),
         how: `${i.year}년 ${span} 장부를 부서 코드로 나눈 팀(매출 있는 부서)마다 달별. 1인당 매출총이익 = 팀 총이익(매출 − 원가 − 프로젝트 코드 붙은 판관비, 대표 월간 팀 표와 같음) ÷ 인원. `
           + `인원 = 그 달 그 부서 직원 인건비(802~805)를 받은 사원 수, 기간은 달 평균(팀별 비용의 평균 인원과 같음). 사원 코드 없는 급여가 있거나 0명이면 비움(그런 팀이 있으면 목록의 합계도 모름). 작년 칸은 올해 팀과 같은 부서 코드. `
-          + (tpPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+          + prevHow(!!tpPrev),
       };
     },
     "vendor-compare": (pick) => {
@@ -379,7 +387,7 @@ export function buildWatch(i: WatchInput): Watch {
           rows: v.vs.map((t) => ({ key: t.key, cells: [t.name, t.now, t.n, t.n ? t.now / t.n : null, share(t.now, v.total), t.prev], flag: null })) }] } : {}),
         how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(아낄 곳과 같은 비용, 계정과목 = 앞 세 자리 묶음)을 계정 × 거래처 코드로 나눔. 같은 계정에 거래처 코드 있는 곳이 둘 이상인 계정만(거래처 코드 없는 줄은 뺌). `
           + `몫 = 그 거래처 ÷ 그 계정의 거래처 합. 건수 = 서로 다른 전표 수(되돌림 전표도 1건), 1건당 = 올해 ÷ 건수. 계정을 고르면 거래처별로 보임 — 같은 일을 묶어 단가를 맞출 곳을 찾는 근거(일의 내용은 장부에 없어 계정으로만 묶음). `
-          + (save.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+          + prevHow(save.prev !== null),
       };
     },
     "ledger-speed": () => ({
@@ -416,7 +424,7 @@ export function buildWatch(i: WatchInput): Watch {
         + (cf ? "달 말 통장 잔액 = 결산·세금 현금흐름표(정기예금·적금은 통장 잔액에 안 들어감). " : "결산·세금 현금흐름표가 그 해 것이 아니거나 없어 잔액 칸은 비움. ")
         + (i.minCash !== null ? "최소 보유현금 넘는 잔액 = 달 말 잔액 − 설정의 최소 보유현금(0 아래는 0). " : "최소 보유현금을 정하지 않아 그 칸은 비움. ")
         + `차입금 표는 대표 보고 차입금과 같은 값(장부 잔액·올해 1월 1일~기준일 이자, 고른 달과 상관없음; 잔액 남은 차입만이고 거래처코드 없는 이자는 빠져 위 달별 이자비용 합과 다를 수 있음). 남는 현금으로 이자가 높은 차입을 먼저 갚을지 보는 근거 — 갚을 금액·순서 기준은 정하지 않아 주의 표시는 없음. `
-        + (intPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+        + prevHow(!!intPrev),
     }),
     "card-repeat": (pick) => {
       const x = repeat.find((r) => r.shop === pick);
@@ -471,7 +479,7 @@ export function buildWatch(i: WatchInput): Watch {
       })) } : {}),
       how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(계정마다 차변 − 대변, 계정과목 = 앞 세 자리 묶음)을 ${+i.year - 1}년 같은 달과 견줌. `
         + `매출 대비 = 비용 ÷ 그 기간 장부 매출. 「주의」 = 늘었고 매출 대비 비율도 오른 계정(매출이 는 만큼 는 것은 뺌). `
-        + (save.prev === null ? "작년 장부가 없어 작년 칸은 비움." : "작년은 작년 분개장."),
+        + prevHow(save.prev !== null, "작년은 작년 분개장."),
     }),
     "cost-trend": () => ({
       cols: [col("계정", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("작년 같은 기간", "원"), col("작년 한 해", "원"), col("연말 예상", "원")],
@@ -483,7 +491,7 @@ export function buildWatch(i: WatchInput): Watch {
         + (trend.basis
           ? `연말 예상 = ${trend.basis.slice(0, 4)}-${trend.basis.slice(4, 6)}-${trend.basis.slice(6)}까지 장부 + 결산·세금의 남은 판관비(직전 달 − 이미 넣은 것)를 아직 덜 들어온 계정 비율로 나눈 것(판관비만, 감가상각비 뺌, 「올해」 칸과 끝 날이 다를 수 있음). 원가는 프로젝트별 남은 달 예상 한 줄, 영업외비용·감가상각비는 결산 연말 어림에 계정별로 없어 비움. `
           : "결산·세금의 남은 달 예상이 없어 연말 예상은 비움. ")
-        + (trend.rows.some((r) => r.prev === null) ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장."),
+        + prevHow(pair.prev !== null, "작년은 작년 분개장."),
     }),
     "cost-team": () => ({
       cols: [col("팀", null), col("매출", "원"), col("인건비", "원"), col("행사 원가", "원"), col("팀 경비", "원"), col("합계", "원"), col("매출 대비", "%"), col("평균 인원", "명"), col("1인당", "원"), col("팀 총이익", "원")],
@@ -495,18 +503,18 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("거래처", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("쓴 달", "달"), col("달 평균", "원")],
       rows: trades.map((t) => ({ key: t.key, cells: [t.name, t.now, t.prev, t.diff, t.used, t.used ? Math.round(t.now / t.used) : null], flag: null })),
       how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(아낄 곳과 같은 비용)을 거래처 코드로 나눔(코드 앞 0 무시, 코드 없는 줄은 「거래처 코드 없음」 한 줄). `
-        + `작년에만 비용이 있던 거래처도 함께 표시. 쓴 달 = 그 거래처 비용이 0보다 큰 달 수, 달 평균 = 올해 ÷ 쓴 달. 거래처 코드 없는 줄은 「곳」 수에서 뺌. ` + (save.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+        + `작년에만 비용이 있던 거래처도 함께 표시. 쓴 달 = 그 거래처 비용이 0보다 큰 달 수, 달 평균 = 올해 ÷ 쓴 달. 거래처 코드 없는 줄은 「곳」 수에서 뺌. ` + prevHow(save.prev !== null),
     }),
     "cost-monthly": () => ({
       cols: [col("거래처", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("달 평균", "원"), col("작년 같은 기간", "원")],
       rows: monthly.map((t) => ({ key: t.key, cells: [t.name, ...t.months, t.now, Math.round(t.now / nMonths), t.prev], flag: null })),
-      how: `${i.year}년 ${span} 모든 달에 비용(원가·판관비·영업외비용)이 0보다 큰 거래처(거래처 코드 없는 줄은 뺌). 임차·리스·정기 구독·용역 계약처럼 해지·재협상을 살필 곳을 찾는 데 씀(금액 기준 없음, 큰 순).`,
+      how: `${i.year}년 ${span} 모든 달에 비용(원가·판관비·영업외비용)이 0보다 큰 거래처(거래처 코드 없는 줄은 뺌). 임차·리스·정기 구독·용역 계약처럼 해지·재협상을 살필 곳을 찾는 데 씀(금액 기준 없음, 큰 순). ` + prevHow(save.prev !== null),
     }),
     "cost-fixed": () => ({
       cols: [col("구분", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("작년 같은 기간", "원"), col("매출 대비(올해)", "%")],
       rows: fv.map((r) => ({ key: r.kind, cells: [r.kind, ...r.months, r.now, r.prev, r.share], flag: null })),
       how: `${i.year}년 ${span} 비용을 손익분기와 같은 규칙으로 나눔: 고정비 = 판관비 전부(급여·임차료·보험료 등, 프로젝트 코드 붙은 판관비 포함), 변동비 = 원가(행사 원가), 영업외비용(이자 등)은 따로. `
-        + `금액은 비용표 계정 값을 구분별로 모은 것. 매출 대비 = 그 기간 장부 매출에 대한 비율.`,
+        + `금액은 비용표 계정 값을 구분별로 모은 것. 매출 대비 = 그 기간 장부 매출에 대한 비율. ` + prevHow(save.prev !== null),
     }),
     "cost-breakeven": () => ({
       cols: [col("한 달 고정비", "원"), col(be && be.rateYear !== i.year ? `매출총이익률(${be.rateYear}년)` : "매출총이익률", "%"), col("손익분기 매출", "원"), col("올해 달 평균 매출", "원"), col("차이", "원")],

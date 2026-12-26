@@ -54,6 +54,10 @@ describe("결산 칸 모델", () => {
 });
 
 describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", () => {
+  it("설립일 답을 날짜 글자(YYYYMMDD)로 모델에 싣는다(경영 살핌이 작년 장부의 설립 전 달을 가리는 데 씀)", () => {
+    expect(buildClosing(caps, { founded: "2025-03-02" }, "20261130")!.founded).toBe("20250302");
+    expect(buildClosing(caps, {}, "20261130")!.founded).toBeNull();
+  });
   it("신용평가 등급 범위와 대표용 요약(등급 범위와 할 일만)", () => {
     const m = buildClosing(caps, { founded: "2025-03-02", cr_delinq: "없음" }, "20261130")!;
     expect(m.credit.grade.hi).toBeTruthy();

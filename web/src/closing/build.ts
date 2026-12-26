@@ -377,6 +377,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     if (v !== undefined && v !== "") nonfin[k] = String(v);
   }
   const prevPl = prev.book?.length ? prev.book : null;
+  // 신용평가 증가율은 설립한 해를 「빠진 달 없음」으로 보지 않는다(설립일을 주지 않음): 달 수가 다른 두 기간을 그대로 나누지 않고 creditrating.ts 가 12개월로 환산해 견준다.
   const prevFull = coversMonths(prevPl, String(st.year - 1), 1, +st.asOf.slice(4, 6));
   // 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 분개장으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(statements.ts lastYearEnd).
   const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
@@ -410,7 +411,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   });
   const si = surplusInputsFrom(st);
   const book = surplusBook({
-    lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: foundedOf(answers.founded)?.y ?? null,
+    lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: founded?.y ?? null,
     estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 추정은 ${wonT(estIncome)}` }
       : { amount: estIncome, why: `${st.year}년 연말 추정: 세전이익 ${wonT(yearEnd.pretax)} − 법인세 ${wonT(yearEnd.afterCredits)} − 법인지방소득세 ${wonT(yearEnd.local)}` },
   });
@@ -499,6 +500,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     return {
       cash, soon, cashAsOf: cashNow?.date ?? null,   // 배당 판단에 쓴 잔액의 날
       lawNeeds,
+      founded: founded?.ymd ?? null,   // 설립일(YYYYMMDD) — 경영 살핌이 작년 장부의 설립 전 달을 가릴 때 씀
       asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, taxBookYear, taxBookNow, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
       depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
       credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,

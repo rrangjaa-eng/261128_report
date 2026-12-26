@@ -145,11 +145,12 @@ export function accountList(t: CostTable, ym: string): CostAccount[] {
 // ───────── 경영 살핌 ① 아낄 곳(사용자 2026-12-17, 설계 https://claude.ai/artifact/KWd4bzAXPszehzdE5DunXt) ─────────
 /** 아낄 곳에서 보는 비용: 원가·판관비·영업외비용(법인세는 줄일 비용이 아니라 뺌). */
 export const SAVE_SECS: readonly PLSection[] = ["원가", "판관비", "영업외비용"];
-export interface Period { year: string; from: number; to: number }
+/** founded = 설립일(YYYYMMDD, 결산 답). 작년 장부에 세우기 전 달이 없는 것을 빠진 자료로 보지 않으려고. 모르면 비움. */
+export interface Period { year: string; from: number; to: number; founded?: string | null }
 /** 해·달·날 글자 → YYYYMMDD(달은 두 자리). 비용 탭이 기간 끝을 「31」로 쓴다(글자 비교라 그 달 끝까지). */
 export const ymd = (year: string, m: number, d: string) => `${year}${String(m).padStart(2, "0")}${d}`;
 /** 작년 장부: 그 달들을 다 덮지 않으면 모름(null). 0원과 가른다. */
-const prevOf = (prevLines: JournalLine[] | null, py: string, o: Period) => (coversMonths(prevLines, py, o.from, o.to) ? prevLines : null);
+const prevOf = (prevLines: JournalLine[] | null, py: string, o: Period) => (coversMonths(prevLines, py, o.from, o.to, o.founded) ? prevLines : null);
 /** 그 기간 장부 매출(calc/sales.ts salesTotal 한 곳). */
 const salesOf = (lines: JournalLine[], year: string, o: Period) => Math.round(salesTotal(lines, ymd(year, o.from, "01"), ymd(year, o.to, "31")).amount);
 /** 매출 대비. 매출이 0 이하(반품이 더 많은 기간)면 비율이 뜻이 없어 null. */
@@ -177,7 +178,7 @@ export interface Saving {
 /** 경영 살핌 비용 탭이 같이 쓰는 비용표 한 벌: 올해 from~to, 작년 같은 기간·작년 한 해(작년 장부가 그 달들을 다 덮을 때만), 세 표를 합친 계정 묶음 목록과 이름.
  *  아낄 곳(costSavings)·계정별 추이(costTrend)는 이것을 받아 쓴다(표를 두 번 만들지 않음). */
 export function costPair(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period) {
-  const py = String(+o.year - 1), pl = prevOf(prevLines, py, o), plYear = prevOf(prevLines, py, { year: py, from: 1, to: 12 });
+  const py = String(+o.year - 1), pl = prevOf(prevLines, py, o), plYear = prevOf(prevLines, py, { year: py, from: 1, to: 12, founded: o.founded });
   const tNow = buildCostTable(lines, { ...o, secs: SAVE_SECS });
   const tPrev = pl ? buildCostTable(pl, { ...o, year: py, secs: SAVE_SECS }) : null;
   const tYear = plYear ? buildCostTable(plYear, { year: py, from: 1, to: 12, secs: SAVE_SECS }) : null;
