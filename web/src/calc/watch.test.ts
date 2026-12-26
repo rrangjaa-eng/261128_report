@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "./journal";
 import { emptyWorklog } from "../worklog/model";
 import { ledgerFrom } from "../worklog/ledger";
-import { monthCols, buildWatch, NOTE_SPECS, readWatchNotes } from "./watch";
+import { bigChange, monthCols, buildWatch, NOTE_SPECS, readWatchNotes, type WatchInput, type WatchRow } from "./watch";
 import { breakeven } from "./breakeven";
 import { ITEMS, type CashKey, type CashStatement } from "../closing/cashstmt";
 
@@ -15,31 +15,31 @@ const prev = normalizeJournal([r("20250110", "83100", "지급수수료(판)", 20
 describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(WatchRow·WatchDetail)", () => {
   const w = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
   it("비용 줄: 아낄 곳(올해·작년 같은 기간 비용 합, 주의 계정이 있으면 주의), 계정별 추이·연말 예상", () => {
-    expect(w.rows).toEqual([
-      { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: 1, prev: 1, unit: "%", flag: "주의" },
-      { key: "event-gap", group: "매출", label: "행사 대금 시차(업체 지급이 고객 입금보다 많은 달)", now: null, prev: null, unit: "달", flag: null },
-      { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: null, prev: null, unit: "일", flag: null },
-      { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: 0, prev: 0, unit: "원", flag: null },
-      { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: 0, prev: 0, unit: "원", flag: null },
-      { key: "dc", group: "인건비", label: "퇴직연금(DC) 부담금(퇴직급여)", now: 0, prev: 0, unit: "원", flag: null },
-      { key: "leave", group: "인건비", label: "남은 연차 미사용 수당(어림)", now: null, prev: null, unit: "원", flag: null },
-      { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: null, prev: null, unit: "%", flag: null },
-      { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: null, prev: null, unit: "원", flag: null },
-      { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: null, prev: null, unit: "%", flag: null },
-      { key: "vendor-compare", group: "운영 효율", label: "같은 계정을 여러 거래처에 맡김(계정 수)", now: 0, prev: null, unit: "개", flag: null },
-      { key: "work-kind", group: "운영 효율", label: "업무일지 중 요청·이슈 대응 몫", now: null, prev: null, unit: "%", flag: null },
-      { key: "ledger-speed", group: "운영 효율", label: "장부 정리 속도(계산서 입력까지 걸린 날, 끝난 마지막 달)", now: null, prev: null, unit: "일", flag: null },
-      { key: "pay-late", group: "운영 효율", label: "행사가 끝난 뒤 등록한 지급 요청 몫", now: null, prev: null, unit: "%", flag: null },
-      { key: "interest", group: "운영 효율", label: "순이자(이자비용 − 이자수익)", now: 0, prev: 0, unit: "원", flag: null },
-      { key: "card-repeat", group: "운영 효율", label: "매달 같은 가맹점에 낸 카드 결제(가맹점 수)", now: null, prev: null, unit: "곳", flag: null },
-      { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: 1000, prev: 350, unit: "원", flag: "주의" },
-      { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: 1000, prev: 350, unit: "원", flag: null },
+    expect(w.rows.map(({ why, say, ...x }) => x)).toEqual([
+      { key: "sales-conc", group: "매출과 입금", label: "가장 큰 거래처의 매출 비율", now: 1, prev: 1, unit: "%", flag: "주의" },
+      { key: "event-gap", group: "매출과 입금", label: "업체 지급이 고객 입금보다 많은 달", now: null, prev: null, unit: "달", flag: null },
+      { key: "sales-days", group: "매출과 입금", label: "입금까지 걸린 날", now: null, prev: null, unit: "일", flag: null },
+      { key: "labor", group: "사람", label: "인건비", now: 0, prev: 0, unit: "원", flag: null },
+      { key: "subsidy", group: "사람", label: "정부지원금", now: 0, prev: 0, unit: "원", flag: null },
+      { key: "dc", group: "사람", label: "퇴직연금(DC) 부담금", now: 0, prev: 0, unit: "원", flag: null },
+      { key: "leave", group: "사람", label: "남은 연차 수당(어림)", now: null, prev: null, unit: "원", flag: null },
+      { key: "proj-size", group: "일하는 방식", label: "작은 프로젝트의 수익률", now: null, prev: null, unit: "%", flag: null },
+      { key: "team-gp-head", group: "일하는 방식", label: "팀 1인당 매출총이익", now: null, prev: null, unit: "원", flag: null },
+      { key: "proj-costrate", group: "일하는 방식", label: "끝난 프로젝트의 장부 원가율", now: null, prev: null, unit: "%", flag: null },
+      { key: "vendor-compare", group: "일하는 방식", label: "여러 거래처에 맡긴 계정", now: 0, prev: null, unit: "개", flag: null },
+      { key: "work-kind", group: "일하는 방식", label: "요청·이슈 대응 비율", now: null, prev: null, unit: "%", flag: null },
+      { key: "ledger-speed", group: "일하는 방식", label: "계산서를 장부에 넣기까지 걸린 날", now: null, prev: null, unit: "일", flag: null },
+      { key: "pay-late", group: "일하는 방식", label: "행사 뒤에 등록한 지급 요청 비율", now: null, prev: null, unit: "%", flag: null },
+      { key: "interest", group: "일하는 방식", label: "순이자(이자비용 − 이자수익)", now: 0, prev: 0, unit: "원", flag: null },
+      { key: "card-repeat", group: "일하는 방식", label: "매달 결제한 카드 가맹점", now: null, prev: null, unit: "곳", flag: null },
+      { key: "cost-save", group: "비용", label: "비용 합계와 늘어난 계정", now: 1000, prev: 350, unit: "원", flag: "주의" },
+      { key: "cost-trend", group: "비용", label: "계정별 추이와 연말 예상", now: 1000, prev: 350, unit: "원", flag: null },
       { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: 1000, prev: 350, unit: "원", flag: null },
-      { key: "cost-trade", group: "비용", label: "거래처별 비용", now: 1, prev: 1, unit: "곳", flag: null },
-      { key: "cost-monthly", group: "비용", label: "매달 나간 거래처", now: 1, prev: null, unit: "곳", flag: null },
-      { key: "cost-fixed", group: "비용", label: "고정비(판관비)·변동비(원가)", now: 1000, prev: 350, unit: "원", flag: null },
-      { key: "cost-breakeven", group: "비용", label: "한 달 고정비·손익분기 매출", now: null, prev: null, unit: "원", flag: null },
-      { key: "gift", group: "비용", label: "경품·상품권 비용(고른 계정)", now: null, prev: null, unit: "원", flag: null },
+      { key: "cost-trade", group: "비용", label: "비용이 나간 거래처", now: 1, prev: 1, unit: "곳", flag: null },
+      { key: "cost-monthly", group: "비용", label: "매달 비용이 나간 거래처", now: 1, prev: null, unit: "곳", flag: null },
+      { key: "cost-fixed", group: "비용", label: "고정비(판관비)", now: 1000, prev: 350, unit: "원", flag: null },
+      { key: "cost-breakeven", group: "비용", label: "한 달 손익분기 매출", now: null, prev: null, unit: "원", flag: null },
+      { key: "gift", group: "비용", label: "경품·상품권 비용", now: null, prev: null, unit: "원", flag: null },
     ]);
   });
   it("매출 거래처 쏠림 자세히: 거래처·올해 매출·몫·누적 몫·작년 같은 기간(salesConcentration 한 값, 등급은 신용평가 집중도 기준)", () => {
@@ -171,7 +171,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       { tradeCode: "1", tradeName: "거래처1", sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30, recentAvg: 70, slowing: true },
     ], total: { sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30 }, noCode: 0, how: "성적표 설명" };
     const x = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: sc, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
-    expect(x.rows.find((q) => q.key === "sales-days")).toEqual({ key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: 40, prev: null, unit: "일", flag: "주의" });
+    expect(x.rows.find((q) => q.key === "sales-days")).toEqual({ key: "sales-days", group: "매출과 입금", label: "입금까지 걸린 날", now: 40, prev: null, unit: "일", flag: "주의", say: "최근 입금이 느려진 거래처가 1곳 있습니다.", why: "거래처1입니다." });
     const d = x.detail("sales-days")!;
     expect(d.cols.map((c) => c.label)).toEqual(["거래처", "올해 매출", "다 받은 건", "평균 회수일", "가장 오래 걸린 날", "60일 넘김 비율", "남은 외상매출금", "가장 오래된 경과일", "최근 3건 평균", "최근 느려짐"]);
     expect(d.rows).toEqual([{ key: "1", cells: ["거래처1", 5000, 6, 40, 90, 0.2, 1000, 30, 70, "느려짐"], flag: "주의" }]);
@@ -473,4 +473,35 @@ describe("달 칸 묶음(monthCols, 2026-12-26)", () => {
     expect(monthCols(["202603"], "명")).toEqual([{ label: "3월", unit: "명", part: "달마다" }]);
     expect(monthCols([], "원")).toEqual([]);
   });
+});
+
+describe("확인할 것과 까닭: 주의 줄은 무엇을 확인할지 말하고, 나머지는 까닭이나 빈 까닭을 적는다(자세히 표와 같은 값)", () => {
+  const E: WatchInput = { founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null };
+  const of = (o: Partial<WatchInput> = {}) => new Map(buildWatch({ ...E, ...o }).rows.map((x) => [x.key, x]));
+  it("주의 줄에만 확인할 말이 있다", () => {
+    for (const x of of().values()) expect(!!x.say, x.key).toBe(x.flag === "주의");
+    expect(of().get("sales-conc")).toMatchObject({ say: "매출의 100.0%가 한 거래처에서 나옵니다.", why: "거래처1입니다." });
+    expect(of().get("cost-save")).toMatchObject({ say: "매출보다 빨리 늘어난 계정이 1개 있습니다.", why: "지급수수료가 700원 늘어 가장 많이 늘었습니다." });
+  });
+  it("숫자가 비면 까닭을 적는다", () => {
+    const m = of();
+    for (const x of m.values()) if (x.now === null) expect(x.why, x.key).not.toBe("");
+    expect(m.get("leave")!.why).toBe("남은 연차를 적으면 계산합니다.");
+    expect(m.get("gift")!.why).toBe("경품·상품권으로 볼 계정을 고르면 나옵니다.");
+  });
+  it("적은 값이 있으면 까닭도 바뀐다", () => {
+    const m = of({ notes: readWatchNotes({ giftAcct: [{ code: "83100" }], leave: [{ dept: "가", days: 2, asOf: "" }] }) });
+    expect(m.get("gift")!.why).toBe("지급수수료 · (세목 없음) 계정입니다.");
+    expect(m.get("leave")!.why).toBe("1월 직원 급여를 몰라 계산하지 못했습니다.");
+  });
+});
+
+describe("눈에 띄게 달라진 것(bigChange)", () => {
+  const x = (now: number | null, prev: number | null, unit: WatchRow["unit"], flag: WatchRow["flag"] = null) => bigChange({ now, prev, unit, flag });
+  it("비율은 3%p, 나머지는 10% 넘게 달라지면", () => {
+    expect([x(0.33, 0.3, "%"), x(0.329, 0.3, "%"), x(0.27, 0.3, "%")]).toEqual([true, false, true]);
+    expect([x(110, 100, "원"), x(109, 100, "원"), x(90, 100, "원"), x(4, 2, "달")]).toEqual([true, false, true, true]);
+  });
+  it("작년이 0이었는데 생겼으면 달라진 것, 둘 다 0이면 아님", () => { expect([x(5, 0, "원"), x(0, 0, "원"), x(-5, 0, "원")]).toEqual([true, false, true]); });
+  it("주의 줄은 늘, 작년 값을 모르면 견줄 수 없음(null)", () => { expect([x(1, null, "원", "주의"), x(1, 1, "원", "주의"), x(1, null, "원"), x(null, 1, "원")]).toEqual([true, true, null, null]); });
 });

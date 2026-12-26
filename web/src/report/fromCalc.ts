@@ -703,9 +703,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // ── 달마다 자금 ──
   // 올해 실제: 달마다 현금·예금 들고 남(계좌 간 이체 빼고). 달말 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값.
   // 정기예금·적금 잔액(달말): 시산표의 정기예금 계정 잔액에서 그 뒤 분개장 움직임을 거꾸로 뺀다(달말 잔액과 같은 방법). 시산표가 없으면 모름.
-  const stmtAll = statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, asOf);
+  // 시산표에는 마감·원가 대체 전표도 들어 있으므로 되돌릴 때는 그 전표까지 든 장부 그대로(j.lines).
+  const stmtAll = statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, j.lines, asOf);
   // 보고서 재무 상태 표: 손익과 같은 끝 날(넣은 그해 전표 전부). 정기예금 달말 잔액(depositNow)은 기준일 것으로.
-  const stmtBook = ytdEnd === asOf || opts.focus === "month" ? stmtAll : statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, ytdEnd);
+  const stmtBook = ytdEnd === asOf || opts.focus === "month" ? stmtAll : statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, j.lines, ytdEnd);
   const depositNow = stmtAll ? stmtAll.filter((r) => isDeposit(r.code)).reduce((a, r) => a + r.amount, 0) : null;
   const yearMonths: MonthFlow[] = months.map((m) => {
     const mv = monthlyMoves(m);

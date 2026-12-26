@@ -113,7 +113,8 @@ export function toggleGroup(s: FtState, def: FtDef, names: readonly string[], na
 const gToken = (g: string) => g.replace(/\s+/g, "\u00a0");
 export const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(gToken(g));
 const okOfState = (r: HTMLElement, s: FtState, words = findWords(s.q)) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && hasWords(r.dataset.q ?? "", words);
-const rowsOf = (t: HTMLElement) => Array.from(t.querySelectorAll<HTMLTableRowElement>("tbody > tr[data-ft-row]"));
+/** 이 칸의 표 줄만(펼친 줄 안에 든 표의 줄은 세지 않는다). */
+const rowsOf = (box: HTMLElement) => Array.from(box.querySelectorAll<HTMLTableRowElement>(":scope > .ft-scroll > table > tbody > tr[data-ft-row]"));
 
 /** 찾은 글자 굵게(사용자 선택 2026-12-02): 보이는 줄의 글자 칸에서 찾는 말을 <mark class="ft-hl">로 감싼다. 단추·입력 칸 안은 건드리지 않는다. */
 function markWords(box: HTMLElement, rows: HTMLElement[], words: string[]) {
@@ -146,7 +147,7 @@ function cutsOf(box: HTMLElement, units: Unit[], heads: Map<string, HTMLElement>
   const on = new Set(units.map((u) => u.el));
   for (const r of rowsOf(box)) { markRow(r, "ft-off", !on.has(r)); markRow(r, PAGE_OFF, false); }
   heads.forEach((h) => h.classList.remove(PAGE_OFF));
-  const table = box.querySelector<HTMLElement>("table"), pager = box.querySelector<HTMLElement>(".ft-pager");
+  const table = box.querySelector<HTMLElement>("table"), pager = box.querySelector<HTMLElement>(":scope > .ft-pager");
   if (table) table.hidden = false;
   if (pager) pager.hidden = false;
   const height = (e: Element) => e.getBoundingClientRect().height;
@@ -203,6 +204,18 @@ function drawHeads(box: HTMLElement, body: HTMLElement, names: readonly string[]
   return out;
 }
 
+/** 지금 화면에 보인 줄(줄 이름). 표를 다시 그리면 줄이 새것이라, 보던 줄인지는 이것으로 안다. */
+const shown = new WeakMap<FtState, ReadonlySet<string>>();
+const rowName = (r: HTMLElement) => r.dataset.x ?? r.id;
+/** 쪽을 다시 나누기 전에(너비가 바뀜·표를 다시 그림): 보던 줄이 든 쪽을 다시 연다(펴 둔 줄 → 고른 줄 → 지금 쪽 첫 줄). 쪽 번호만 지키면 보던 줄이 다른 쪽으로 숨는다.
+ *  새로 그린 표는 앞서 보이던 줄 가운데서 고른다: 줄을 펴 두고 다른 쪽을 보고 있었으면 그 쪽 그대로. */
+function keepPlace(box: HTMLElement, s: FtState): void {
+  if (s.page < 0) return;
+  const was = shown.get(s), on = rowsOf(box).filter((r) => (box.dataset.fitW ? !isRowOff(r) : was?.has(rowName(r))));
+  const row = on.find((r) => tailRows(r).some((t) => t.matches("tr.xr") && !t.hidden)) ?? on.find(isSelectedRow) ?? (box.dataset.fitW ? on[0] : undefined);
+  if (row) { row.dataset.want = "1"; s.page = -1; }
+}
+
 /** 한 표에 지금 상태를 입힌다. */
 export function ftApply(box: HTMLElement, s: FtState) {
   const rows = rowsOf(box);
@@ -254,10 +267,11 @@ export function ftApply(box: HTMLElement, s: FtState) {
   // 거른 줄(ft-off)은 인쇄에도 빠지고, 다른 쪽 줄과 접힌 묶음의 줄(pg-off)은 화면에서만 숨긴다(인쇄 = 거른 결과 모든 줄, 사용자 카드 Q9).
   const hitSet = new Set(hits);
   for (const r of ord) { markRow(r, "ft-off", !hitSet.has(r)); markRow(r, PAGE_OFF, hitSet.has(r) && !on.has(r)); }
+  shown.set(s, new Set([...on].map(rowName).filter(Boolean)));
   const total = rows.length;
-  const count = box.querySelector<HTMLElement>(".ft-count");
+  const count = box.querySelector<HTMLElement>(":scope > .ft-count");
   if (count) count.textContent = hit === total ? `${cnt(total)}건` : `${cnt(total)}건 중 ${cnt(hit)}건`;
-  const empty = box.querySelector<HTMLElement>(".ft-empty");
+  const empty = box.querySelector<HTMLElement>(":scope > .ft-empty");
   if (empty) empty.hidden = hit > 0;
   const table = box.querySelector<HTMLElement>("table");
   if (table) table.hidden = hit === 0;
@@ -267,12 +281,12 @@ export function ftApply(box: HTMLElement, s: FtState) {
   // 맞춘 뒤에도 칸이 넘치면(재는 사이 모양이 바뀜) 넘친 만큼 덜고 한 번 더 맞춘다.
   // 덜어 낼 높이는 맞출 때마다 새로 잰다(쌓지 않음). 이 표 몫(쪽 넘김 줄·바로 아래 짧은 것)이 넘친 만큼만.
   if (!isNarrow() && pages > 1 && box.dataset.fitW && !box.dataset.fitFix) {
-    const sc = fitBox(box), pg = box.querySelector<HTMLElement>(".ft-pager");
+    const sc = fitBox(box), pg = box.querySelector<HTMLElement>(":scope > .ft-pager");
     const over = sc ? ownOverflow(pg && !pg.hidden ? pg : box, sc, heightBelow(box, sc)) : 0;
     if (over > 2) { box.dataset.fitCut = String(Math.round(over)); box.dataset.fitFix = "1"; s.page = ask; ftApply(box, s); delete box.dataset.fitFix; return; }
   }
   for (const r of ord) delete r.dataset.want;   // 한 번 더 맞춘 뒤에 지운다(그 전에 지우면 #own 으로 온 줄을 다시 못 찾음)
-  const pager = box.querySelector<HTMLElement>(".ft-pager");
+  const pager = box.querySelector<HTMLElement>(":scope > .ft-pager");
   if (pager) {
     pager.hidden = pages <= 1;
     const pn = pager.querySelector(".ft-pn");
@@ -354,13 +368,14 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     ftApply(box, s);
     keepSet(`ft:${box.dataset.ft}`, s);
   });
+  const refit = (b: HTMLElement) => { const s = stateOf(b); keepPlace(b, s); ftApply(b, s); };
   // 숨어 있던 표(다른 메뉴·작은 탭)가 처음 보이면 그때 쪽 크기를 잰다.
   // 너비가 바뀌면(창 크기·휴대폰↔PC) 덜어 낸 높이를 버리고 다시 잰다. 쪽을 넘겨 높이만 바뀐 것에는 반응하지 않는다.
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if (e.contentRect.height > 0 && b.isConnected && String(Math.round(b.getBoundingClientRect().width)) !== (b.dataset.fitW ?? "")) { delete b.dataset.fitCut; ftApply(b, stateOf(b)); } })) : null;
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if (e.contentRect.height > 0 && b.isConnected && String(Math.round(b.getBoundingClientRect().width)) !== (b.dataset.fitW ?? "")) { delete b.dataset.fitCut; refit(b); } })) : null;
   root.addEventListener("stab-show", () => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { if (!b.dataset.fitW && b.offsetParent) ftApply(b, stateOf(b)); }));
   return {
     /** 다시 그린 뒤 모든 표에 상태를 입힌다. */
-    applyAll() { root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { ftApply(b, stateOf(b)); ro?.observe(b); }); },
+    applyAll() { root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { refit(b); ro?.observe(b); }); },
     /** #own/<항목>으로 온 줄이 걸러져 안 보이면, 그 표의 거르기를 풀어 보이게 한다. */
     reveal(el: HTMLElement) {
       const box = el.closest<HTMLElement>(".ft");

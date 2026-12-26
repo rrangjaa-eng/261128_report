@@ -72,7 +72,7 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     }
     expect(bad).toEqual([]);
   });
-  it("목록 1 : 오른쪽 자세히 2 격자는 .md-cols 한 곳(점검·대량이체·경영 살핌, 사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」)", () => {
+  it("목록 1 : 오른쪽 자세히 2 격자는 .md-cols 한 곳(점검, 사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」)", () => {
     const all = files.map(css).join("\n");
     expect(all).toMatch(/\.md-cols\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/);
     // 같은 격자를 다른 이름으로 또 적지 않는다(두 벌이 되어 간격·비율이 갈라짐)
