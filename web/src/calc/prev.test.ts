@@ -37,6 +37,17 @@ describe("prevYearJournal (작년 분개장 점검)", () => {
     expect(coversMonths(ls, "2025", 1, 3)).toBe(false);
     expect(coversMonths(null, "2025", 1, 1)).toBe(false);
   });
+  it("coversMonths: 회사를 세우기 전 달은 빠진 달로 보지 않음(그 뒤 빈 달은 그대로 빠진 달, 기간이 모두 세우기 전이면 견줄 것이 없어 거짓)", () => {
+    const at = (...ds: string[]) => ds.map((d) => L(d, "1", "10300", 1, 0));
+    const ls = at("20250210", "20250310");
+    expect(coversMonths(ls, "2025", 1, 3)).toBe(false);
+    expect(coversMonths(ls, "2025", 1, 3, "20250201")).toBe(true);
+    expect(coversMonths(ls, "2025", 1, 4, "20250201")).toBe(false);
+    expect(coversMonths(at("20250310"), "2025", 1, 3, "20250201")).toBe(false);
+    expect(coversMonths(ls, "2025", 1, 1, "20250201")).toBe(false);
+    expect(coversMonths(ls, "2025", 1, 3, "20260201")).toBe(false);
+    expect(coversMonths(ls, "2025", 1, 3, "20190315")).toBe(false);
+  });
   it("joinYears: 작년 줄은 올해 1/1 전만, 올해 줄은 올해 날짜만(올해 분개장에 섞인 작년 줄을 두 번 세지 않음)", () => {
     const p = [line("20251210", "1", "81100", 1, 0)];
     const c = [line("20251215", "2", "81100", 7, 0), line("20260105", "3", "81100", 2, 0)];
