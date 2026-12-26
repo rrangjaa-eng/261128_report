@@ -21,7 +21,7 @@ export interface FtOpt {
   /** 처음 고른 버튼. */
   def?: string;
   /** 고르는 칸(예: 팀). 줄의 data-g 와 같으면 보인다. */
-  group?: { label: string; options: [string, string][] };
+  group?: { label: string; options: [string, string][]; /** 처음 고른 값(예: 최근 90일). 있으면 「전체」는 options 에 직접 넣는다. */ def?: string };
   /** 고르는 칸 대신 두 번째 버튼 묶음(예: 바뀐 때 이번 주·이번 달·전부). k = "" 이면 전부. 줄의 data-g(빈칸으로 여러 개)에 그 k 가 있으면 보인다. */
   chips2?: { label: string; chips: FtChip[] };
   /** 찾기 칸 안내(무엇으로 찾는지). */
@@ -32,7 +32,7 @@ export interface FtOpt {
   stack?: boolean;
   /** 묶어 보기: 고를 기준들(첫 것이 처음 기준)과 묶음마다 들어갈 소계 줄 <tr class="ft-gh">의 틀. 줄의 data-by-<기준>("순서|이름")으로 묶는다.
    *  틀 안의 [data-ft-g] 에 묶음 이름, [data-ft-n] 에 건수, [data-ft-sum]·[data-ft-margin] 에 그 묶음의 합을 채운다. */
-  by?: { options: { k: string; label: string }[]; head: string };
+  by?: { options: { k: string; label: string }[]; head: string; /** 처음에 접어 둘 묶음("순서|이름"). 적으면 나머지는 모두 편다(안 적으면 첫 묶음만 편다). */ shut?: string[]; /** 줄이 없어도 소계 줄을 보일 묶음. 거르거나 찾는 동안에는 안 보인다. */ always?: string[] };
 }
 
 /** 찾기·거르기 줄 + 표를 감싼다. table 은 docs.table 로 만든 HTML. */
@@ -47,7 +47,7 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
     ? `<div class="ft-chips" role="group" aria-label="필터">${shown.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${cnt(c.n)}</span></button>`).join("")}</div>`
     : "";
   const group = o.group
-    ? `<label class="ft-group"><span class="vh">${esc(o.group.label)}</span><select class="ft-g"><option value="">${esc(o.group.label)} 전체</option>${o.group.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`
+    ? `<label class="ft-group"><span class="vh">${esc(o.group.label)}</span><select class="ft-g">${o.group.def === undefined ? `<option value="">${esc(o.group.label)} 전체</option>` : ""}${o.group.options.map(([v, l]) => `<option value="${esc(v)}"${o.group!.def === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`
     : "";
   const chips2 = o.chips2
     ? `<div class="ft-chips ft-chips2" role="group" aria-label="${esc(o.chips2.label)}">${o.chips2.chips.map((c) => `<button type="button" class="ft-chip ft-chip2" data-ftg="${esc(c.k)}" aria-pressed="${c.k === ""}">${esc(c.label)} <span class="ft-n">${cnt(c.n)}</span></button>`).join("")}</div>`
@@ -60,7 +60,7 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const sortSel = sorts.length
     ? `<label class="ft-group ft-sortsel-l"><span class="vh">정렬</span><select class="ft-sortsel" aria-label="정렬"><option value="">정렬: 처음 순서</option>${sorts.map(([, c, f, l]) => [f, String(-Number(f))].map((d) => `<option value="${c}|${d}">${l} ${d === "1" ? "▲" : "▼"}</option>`).join("")).join("")}</select></label>`
     : "";
-  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}${o.by ? ` data-by="${esc(o.by.options[0]!.k)}"` : ""}>
+  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}${o.group?.def ? ` data-gdef="${esc(o.group.def)}"` : ""}${o.by ? ` data-by="${esc(o.by.options[0]!.k)}"${o.by.shut ? ` data-shut="${esc(JSON.stringify(o.by.shut))}"` : ""}${o.by.always ? ` data-always="${esc(JSON.stringify(o.by.always))}"` : ""}` : ""}>
 <div class="ft-bar no-print">${by}${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}${sortSel}<label class="ft-find"><span class="vh">검색</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `검색: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>${o.by ? `<template class="ft-gh-t">${o.by.head}</template>` : ""}
@@ -89,13 +89,20 @@ export interface FtState { k: string; q: string; g: string; sort: string; dir: 1
   /** 묶어 보기 기준. */ by?: string; /** 펴 둔 묶음(없으면 첫 묶음만). */ open?: string[]; /** 거르거나 찾는 동안 접은 묶음(at = 그때의 거르기). */ shut?: { at: string; xs: string[] } }
 
 const filterSig = (s: FtState) => `${s.k}\n${s.g}\n${s.q.trim()}`;
-const filtering = (s: FtState, def: string) => s.k !== def || !!s.g || !!s.q.trim();
+/** 표의 처음 모습: 고른 단추·고른 칸·처음 접어 둘 묶음. 이와 다르게 고르면 「거르는 중」이다. */
+export interface FtDef { k: string; g?: string; shut?: readonly string[] }
+const listOf = (v: string | undefined): string[] | undefined => (v === undefined ? undefined : JSON.parse(v) as string[]);
+const defOf = (box: HTMLElement): FtDef => ({ k: box.dataset.def ?? "all", g: box.dataset.gdef, shut: listOf(box.dataset.shut) });
+const filtering = (s: FtState, def: FtDef) => s.k !== def.k || s.g !== (def.g ?? "") || !!s.q.trim();
+/** 보일 묶음 이름(순서대로): 줄이 있는 묶음 + 거르는 중이 아니면 늘 보일 묶음. */
+export const groupNames = (having: readonly string[], always: readonly string[], filtered: boolean): string[] =>
+  [...new Set([...having, ...(filtered ? [] : always)])].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
 /** 이 묶음을 펴서 보일지. 거르거나 찾는 동안에는 맞는 줄이 안 숨게 모두 편다. */
-export function groupOpen(s: FtState, def: string, names: readonly string[], name: string): boolean {
+export function groupOpen(s: FtState, def: FtDef, names: readonly string[], name: string): boolean {
   if (filtering(s, def)) return !(s.shut?.at === filterSig(s) && s.shut.xs.includes(name));
-  return s.open ? s.open.includes(name) : names[0] === name;
+  return s.open ? s.open.includes(name) : def.shut ? !def.shut.includes(name) : names[0] === name;
 }
-export function toggleGroup(s: FtState, def: string, names: readonly string[], name: string): void {
+export function toggleGroup(s: FtState, def: FtDef, names: readonly string[], name: string): void {
   const next = names.filter((n) => (n === name) !== groupOpen(s, def, names, n));
   if (filtering(s, def)) s.shut = { at: filterSig(s), xs: names.filter((n) => !next.includes(n)) };
   else s.open = next;
@@ -165,21 +172,28 @@ function fillSums(cells: (sel: string) => NodeListOf<HTMLElement>, rows: readonl
   cells("[data-ft-miss]").forEach((c) => { const n = vals(c.dataset.ftMiss!).filter((v) => !v).length; c.textContent = n ? ` · ${c.dataset.ftLabel} ${cnt(n)}` : ""; });
 }
 
-/** 묶음마다 소계 줄 하나(이름 → 줄)를 그 묶음 첫 줄 앞에 놓는다. rows 는 묶음 순서로 놓인, 거르고 남은 줄. 있던 소계 줄은 다시 쓴다(누른 단추의 초점 유지). */
-function drawHeads(box: HTMLElement, rows: HTMLElement[], grp: (r: HTMLElement) => string): Map<string, HTMLElement> {
+/** 줄을 옮기면 브라우저가 그 안의 초점을 놓친다(쪽을 다시 재기만 해도). 옮기기 전에 부르고, 돌려받은 함수로 되살린다. */
+export function holdFocus(box: HTMLElement): () => void {
+  const act = document.activeElement;
+  return () => { if (act instanceof HTMLElement && act !== document.activeElement && box.contains(act)) act.focus({ preventScroll: true }); };
+}
+/** 묶음마다 소계 줄 하나(이름 → 줄)를 그 묶음 첫 줄 앞(줄이 없는 묶음은 다음 묶음 앞이나 맨 끝)에 놓는다. rows 는 묶음 순서로 놓인, 거르고 남은 줄. 있던 소계 줄은 다시 쓴다(누른 단추의 초점 유지). */
+function drawHeads(box: HTMLElement, body: HTMLElement, names: readonly string[], rows: HTMLElement[], grp: (r: HTMLElement) => string): Map<string, HTMLElement> {
   const old = new Map(Array.from(box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tbody > tr.ft-gh")).map((h) => [h.dataset.gh!, h]));
-  const act = document.activeElement, tpl = box.querySelector<HTMLTemplateElement>(".ft-gh-t"), out = new Map<string, HTMLElement>();
-  for (const g of new Set(rows.map(grp))) {
+  const back = holdFocus(box), tpl = box.querySelector<HTMLTemplateElement>(".ft-gh-t"), out = new Map<string, HTMLElement>();
+  let next: HTMLElement | null = null;
+  for (const g of [...names].reverse()) {
     const h = old.get(g) ?? (tpl!.content.firstElementChild!.cloneNode(true) as HTMLElement), xs = rows.filter((r) => grp(r) === g);
     old.delete(g);
     h.dataset.gh = g;
     h.querySelectorAll("[data-ft-g]").forEach((c) => { c.textContent = g.slice(g.indexOf("|") + 1); });
     fillSums((sel) => h.querySelectorAll<HTMLElement>(sel), xs);
-    xs[0]!.before(h);
+    if (xs[0]) xs[0].before(h); else if (next) next.before(h); else body.append(h);
+    next = h;
     out.set(g, h);
   }
   old.forEach((h) => h.remove());
-  if (act instanceof HTMLElement && act !== document.activeElement && box.contains(act)) act.focus({ preventScroll: true });
+  back();
   return out;
 }
 
@@ -206,15 +220,17 @@ export function ftApply(box: HTMLElement, s: FtState) {
     return +a.dataset.o! - +b.dataset.o!;
   });
   // 줄과 그 줄을 따르는 줄(근거 전표·펼친 내용)을 함께 옮긴다.
+  const back = holdFocus(box);
   for (const r of ord) tbody.append(r, ...tailRows(r));
+  back();
   const q = s.q.trim().toLowerCase();
   const words = findWords(q);
   const lim = Number(box.dataset.limit ?? 50);
   const hits = ord.filter((r) => okOfState(r, s, words)), hit = hits.length;
-  const heads = drawHeads(box, by ? hits : [], grp);
-  const names = [...heads.keys()], def = box.dataset.def ?? "all", shutG = new Set(names.filter((n) => !groupOpen(s, def, names, n)));
+  const def = defOf(box), names = by ? groupNames(hits.map(grp), listOf(box.dataset.always) ?? [], filtering(s, def)) : [];
+  const heads = drawHeads(box, tbody, names, hits, grp), shutG = new Set(names.filter((n) => !groupOpen(s, def, names, n)));
   heads.forEach((h, n) => { const b = h.querySelector("button"); b?.setAttribute("aria-expanded", String(!shutG.has(n))); });
-  const units: Unit[] = by ? names.flatMap<Unit>((n) => (shutG.has(n) ? [{ el: null, g: n }] : hits.filter((r) => grp(r) === n).map((el) => ({ el, g: n })))) : hits.map((el) => ({ el }));
+  const units: Unit[] = by ? names.flatMap<Unit>((n) => (shutG.has(n) || !hits.some((r) => grp(r) === n) ? [{ el: null, g: n }] : hits.filter((r) => grp(r) === n).map((el) => ({ el, g: n })))) : hits.map((el) => ({ el }));
   // 쪽 나누기(공용 pager.ts): PC는 줄마다 잰 높이로 칸을 꽉 채운다(딸린 줄·합계 줄·쪽 넘기기 줄 몫까지). 휴대폰과 아직 안 보이는 표는 정한 줄 수.
   if (!box.dataset.fitFix) delete box.dataset.fitCut;
   const cuts = cutsOf(box, units, heads, perPage(isNarrow(), lim, 12), lim);
@@ -276,7 +292,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (si) { const v = s.sort ? `${s.sort}|${s.dir}` : ""; if (si.value !== v) si.value = v; }
 }
 
-export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: "", sort: box.dataset.sort ?? "", dir: box.dataset.dir === "-1" ? -1 : 1, page: 0 });
+export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: box.dataset.gdef ?? "", sort: box.dataset.sort ?? "", dir: box.dataset.dir === "-1" ? -1 : 1, page: 0 });
 
 /** 표 묶음을 움직인다. 상태는 states 에 남아 다시 그려도 그대로다. 표 안의 다른 버튼(전표·잇기)은 건드리지 않는다. */
 export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
@@ -304,7 +320,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     const sort = t.closest<HTMLButtonElement>(".ft-sort");
     const pg = t.closest<HTMLButtonElement>("[data-ftp]"), gh = t.closest<HTMLElement>("tr.ft-gh"), byB = t.closest<HTMLElement>("[data-ftby]");
     if (byB) { s.by = byB.dataset.ftby!; delete s.open; delete s.shut; s.page = -1; }
-    else if (gh) { toggleGroup(s, ftDefault(box).k, Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), gh.dataset.gh!); s.page = Math.max(0, s.page); }
+    else if (gh) { toggleGroup(s, defOf(box), Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), gh.dataset.gh!); s.page = Math.max(0, s.page); }
     else if (chip?.classList.contains("ft-chip2")) { s.g = chip.dataset.ftg ?? ""; s.page = -1; }
     else if (chip) { s.k = chip.dataset.ftk ?? "all"; s.page = -1; }
     else if (sort) {
@@ -350,7 +366,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
       if (!okOfState(own, s)) { Object.assign(s, { k: "all", q: "", g: "" }); ftApply(box, s); }
       own.dataset.want = "1";
       const by = s.by ?? box.dataset.by, names = Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), g = by ? own.dataset[`by${cap(by)}`] : undefined;
-      if (g !== undefined && !groupOpen(s, ftDefault(box).k, names, g)) toggleGroup(s, ftDefault(box).k, names, g);
+      if (g !== undefined && !groupOpen(s, defOf(box), names, g)) toggleGroup(s, defOf(box), names, g);
       s.page = -1;
       ftApply(box, s);
     },

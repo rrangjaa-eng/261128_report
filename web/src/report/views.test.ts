@@ -292,16 +292,16 @@ describe("입금 예정: 미수 경과 구간 합계(2026-12-07 제안서 1번)"
     expect(row).toContain("31~60일 2건 32,000");
     expect(row).toContain("61일 넘음 1건 400,000");
   });
-  it("굵게 = 약속일이 30일 넘게 지난 것(대표 보고 「30일 넘게 연체」와 같은 isLongLate), 설명도 약속일 기준", () => {
+  it("굵게 = 약속일이 30일 넘게 지난 것(대표 보고 「30일 넘게 연체」와 같은 isLongLate)", () => {
     const m = makeSample();
     const r = (id: string, daysLate: number) => ({ id, key: id, client: id, amount: 1_000, dueDate: "2026-10-01", daysLate });
     m.overdue = [r("a", 30), r("b", 31)];
     const html = renderOwn(m, st(), "in");
-    const cell = (id: string) => html.match(new RegExp(`<tr id="r-ar-${id}"[\\s\\S]*?data-l="경과일"[^>]*>`))?.[0] ?? "";
-    expect(cell("a")).not.toContain(" bad");
-    expect(cell("b")).toContain(" bad");
-    expect(html).toContain("약속일이 30일 넘게 지난 것은 굵게");
-    expect(html).not.toContain("60일이 넘으면 굵게");
+    const row = (id: string) => html.match(new RegExp(`<tr class="([^"]*)"[^>]* id="r-ar-${id}"[\\s\\S]*?</tr>`)) ?? [];
+    expect(row("a")[1]).not.toContain("nd");
+    expect(row("a")[0]).toContain("30일 늦었습니다.");
+    expect(row("b")[1]).toContain("nd");   // 노란 줄
+    expect(row("b")[0]).toContain("<b>31일 늦었습니다.</b>");
     const age = html.match(/<tr id="r-ar-age">[\s\S]*?<\/tr>/)?.[0] ?? "";
     expect(age).toContain("31~60일 1건 <b>1,000</b>");
     expect(age).toContain("30일 이하 1건 1,000");
@@ -390,7 +390,7 @@ describe("금액을 못 읽은 지급 요청(사용자 카드 Q3 2026-12-23: 합
   });
   it("지급 요청 탭: 금액 칸 「모름」, 정렬 값은 비움", () => {
     const m = makeSample();
-    const h = renderOwn({ ...m, requests: [{ id: "pay_q9", date: "2026-12-03", client: "가나상사", project: null, amount: null, state: "승인 전", approval: "", due: null, inPlan: false }] }, st());
+    const h = renderOwn({ ...m, requests: [{ id: "pay_q9", date: "2026-12-03", client: "가나상사", project: null, amount: null, state: "승인 전", approval: "", due: null, inPlan: false, what: "" }] }, st());
     expect(h).toMatch(/id="r-rq-pay_q9"[^>]*data-s-amt=""[\s\S]{0,600}>모름</);
   });
 });

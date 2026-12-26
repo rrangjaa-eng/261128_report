@@ -27,8 +27,8 @@ export function unpagedHtml(html: string): string {
 /** 지금 화면에 안 보이는 줄: 거르기·찾기로 빠짐(ft-off) 또는 다른 쪽(pg-off). */
 export const isRowOff = (r: Element) => r.classList.contains("ft-off") || r.classList.contains(PAGE_OFF);
 export const isSelectedRow = (r: Element) => r.classList.contains("is-target") || r.classList.contains("is-sel");
-/** 제 윗줄에 딸린 줄: 근거 전표(.ev-row)·펼친 내용(.ft-sub, 표 한 장의 .xr)·계좌 넣기 칸(.pay-form-row). 쪽 수에 세지 않고 윗줄과 함께 숨는다. */
-export const TAIL_ROW = "tr.ev-row, tr.ft-sub, tr.xr, tr.pay-form-row";
+/** 제 윗줄에 딸린 줄: 근거 전표(.ev-row)·펼친 내용(.ft-sub, 표 한 장의 .xr). 쪽 수에 세지 않고 윗줄과 함께 숨는다. */
+export const TAIL_ROW = "tr.ev-row, tr.ft-sub, tr.xr";
 /** 줄 r 바로 뒤에 이어진 딸린 줄 모두(다음 본 줄에서 멈춤). 하나만 따라가던 CSS(off + tr.…)는 둘째 딸린 줄을 남겼다. */
 export function tailRows(r: Element): HTMLElement[] {
   const out: HTMLElement[] = [];

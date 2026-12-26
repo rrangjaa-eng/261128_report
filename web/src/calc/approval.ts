@@ -18,6 +18,8 @@ export const isPaidApproval = (pay: Record<string, unknown>) => CEO[s(pay.사장
 export const isCeoRejected = (pay: Record<string, unknown>) => CEO[s(pay.사장님승인)] === "rejected";
 
 export type PayStage = "승인 끝남" | "관리팀 승인함" | "관리팀 승인 전" | "모름";
+/** 결재 단계를 화면에 적는 말. 인트라넷 칸 글자(단추 글자)를 그대로 보이지 않는다(「반려」 단추가 반려로 읽힘, 2026-12-04). */
+export const APPROVAL_TEXT: Record<PayStage, string> = { "승인 끝남": "", "관리팀 승인함": "관리팀 승인함 · 대표 승인 전", "관리팀 승인 전": "관리팀 승인 전", "모름": "승인 항목 글자 미확인" };
 /** 지급 요청서 결재 단계. 모르는 글자는 "모름"(oddPayApproval 이 같은 표로 알린다). */
 export function payStage(pay: Record<string, unknown>): PayStage {
   if (isPaidApproval(pay)) return "승인 끝남";

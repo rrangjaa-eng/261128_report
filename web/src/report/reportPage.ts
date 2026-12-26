@@ -17,7 +17,7 @@ import { esc, md, collectFigures } from "./format";
 import { basisHtml, renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type MgmtCtx, type MgmtDoc } from "./mgmtDocs";
 import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtPick";
 import { planReceivedOn, reportBlocks } from "./gate";
-import { planChanges } from "./changes";
+import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
 import { applyEdits, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type Edits, type Val } from "./edits";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
@@ -150,7 +150,7 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
   const prevMonth = m.prevMonth ? { ...m.prevMonth, overdue: m.prevMonth.overdue ?? pmSnap?.overdue ?? null, ...(pmSnap?.gapN == null ? {} : { gapN: pmSnap.gapN }), ...(pmSnap?.gaps ? { gaps: pmSnap.gaps } : {}) } : pmSnap;
   // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교.
-  const lwEnd = lw?.plan?.length ? lw.plan.reduce((a, x) => (x.date > a ? x.date : a), "") : "";
+  const lwEnd = planEnd(lw);
   const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd,
     // 지난 보고 뒤 장부에 일찍 들고 난 몫은 잔액 차이가 아니다. 기준일을 남기지 않은 옛 기록은 금요일 7일 전으로 본다.
     m.fourWeeks.settled ? { since: lw.asOf ?? isoAddDays(lw.payDate, -7), moves: m.fourWeeks.settled } : undefined) : null;
@@ -158,7 +158,7 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
   const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
   return { ...m, fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
-    payDate: lw.payDate, asOf: lw.asOf, in4w: lw.in4w, out4w: lw.out4w } : null, prevMonth };
+    payDate: lw.payDate, asOf: lw.asOf, at: lw.at, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
 }
 
 
@@ -592,7 +592,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const html = el.querySelector(".report-doc")?.innerHTML;
     if (!model || !html || !g.ok(HIST) || !g.ok(ARCH) || !g.ok(EDITS_KEY) || backend.isView?.()) return null;
     const m = applyEdits(model, edits);
-    const w = r.screen === "week" ? { ...weekSnap(m, st), ...(wk ? {rebuilt: true as const} : {}) } : null;
+    const w = r.screen === "week" ? { ...weekSnap(m, st), ...(wk ? { rebuilt: true as const } : { at: new Date().toISOString() }) } : null;
     const month = r.screen === "month" ? monthSnap(m) : null;
     const team = r.screen === "team" ? teamOf(m, r.arg) : null;
     if (w) out.payDate = w.payDate;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftAttrs, ftSort, ftSumText, ftWrap, groupOpen, toggleGroup, type FtState } from "./filterTable";
+import { ftAttrs, ftSort, ftSumText, ftWrap, groupNames, groupOpen, toggleGroup, type FtState } from "./filterTable";
 
 describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고르기 상자(2026-12-04 제안서 3번)", () => {
   const chips = [{ k: "all", label: "전체", n: 9 }, { k: "a", label: "가", n: 5 }, { k: "b", label: "나", n: 3 }, { k: "c", label: "다", n: 2 }, { k: "d", label: "라", n: 1 }];
@@ -78,13 +78,33 @@ describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶�
   });
   it("처음에는 첫 묶음만 펴고, 누른 것을 기억하며, 거르거나 찾는 동안에는 모두 편다(그때 접은 것만 빼고)", () => {
     const s: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, page: 0 }, names = ["가", "나", "다"];
-    const open = () => names.filter((n) => groupOpen(s, "all", names, n));
+    const open = () => names.filter((n) => groupOpen(s, { k: "all" }, names, n));
     expect(open()).toEqual(["가"]);
-    toggleGroup(s, "all", names, "나"); expect(open()).toEqual(["가", "나"]);
-    toggleGroup(s, "all", names, "가"); expect(open()).toEqual(["나"]);
+    toggleGroup(s, { k: "all" }, names, "나"); expect(open()).toEqual(["가", "나"]);
+    toggleGroup(s, { k: "all" }, names, "가"); expect(open()).toEqual(["나"]);
     s.q = "무대"; expect(open()).toEqual(names);
-    toggleGroup(s, "all", names, "다"); expect(open()).toEqual(["가", "나"]);
+    toggleGroup(s, { k: "all" }, names, "다"); expect(open()).toEqual(["가", "나"]);
     s.q = ""; expect(open()).toEqual(["나"]);
     s.open = []; expect(open()).toEqual([]);
+  });
+  it("처음 접어 둘 묶음을 정하면 나머지는 모두 펴고, 처음 고른 칸(예: 최근 90일)은 거르는 중으로 보지 않는다", () => {
+    const s: FtState = { k: "all", q: "", g: "90", sort: "", dir: 1, page: 0 }, names = ["가", "나", "다"], def = { k: "all", g: "90", shut: ["다"] };
+    const open = () => names.filter((n) => groupOpen(s, def, names, n));
+    expect(open()).toEqual(["가", "나"]);
+    toggleGroup(s, def, names, "다"); expect(open()).toEqual(names);
+    delete s.open;
+    s.g = "year"; expect(open()).toEqual(names);
+  });
+  it("줄이 없어도 보일 묶음은 제 순서 자리에 놓인다. 거르거나 찾는 동안에는 줄이 있는 묶음만", () => {
+    expect(groupNames(["2|나"], ["1|가", "3|다"], false)).toEqual(["1|가", "2|나", "3|다"]);
+    expect(groupNames(["2|나"], ["1|가", "3|다"], true)).toEqual(["2|나"]);
+  });
+  it("접어 둘 묶음·늘 보일 묶음·처음 고른 칸을 표에 적는다", () => {
+    const h = ftWrap("x", { find: "이름", group: { label: "등록한 때", def: "90", options: [["90", "최근 90일"], ["", "모두"]] }, by: { ...by, shut: ["3|다"], always: ["1|가"] } }, "<table></table>");
+    expect(h).toContain('data-gdef="90"');
+    expect(h).toContain('data-shut="[&quot;3|다&quot;]"');
+    expect(h).toContain('data-always="[&quot;1|가&quot;]"');
+    expect(h).toContain('<option value="90" selected>최근 90일</option><option value="">모두</option>');
+    expect(h).not.toContain("등록한 때 전체");
   });
 });

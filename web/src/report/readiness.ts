@@ -6,6 +6,7 @@ import { mdKo } from "../calc/util";
 import { cashLowText } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
 import { josa } from "../calc/str";
+import { APPROVAL_TEXT } from "../calc/approval";
 import { heldBy, heldFor, type Hold } from "../calc/freshness";
 import { gapTotals } from "../calc/profitgap";
 import type { PrevEstimate } from "../calc/outlook";
@@ -15,7 +16,7 @@ import { invoiceHeld, profitOf, spareCash, sum } from "./derive";
 import { payoutsOf, projection, type ViewState } from "./docs";
 import { dayLong, esc, md, month } from "./format";
 import type { PlanChange } from "./changes";
-import type { Advice, ReportModel, Won } from "./model";
+import type { Advice, Payout, ReportModel, Won } from "./model";
 
 export interface CheckRow { id: string; label: string; note: string; now: Won | null; was: Won | null; /** 지난 값이 금액이 아닐 때(「7곳」) */ wasText?: string; need: string[]; why: string[]; href: string; /** 확인할 것이 없는 행: 그 숫자의 근거 묶음(경영관리 보고, mgmtDocs) */ basis?: string;
   /** 오래됐거나 일부만 받아 이 줄을 판단하지 못한 자료(calc/freshness.ts). 있으면 「이상 없음」이 아니라 「판단 보류」다. */ held?: Hold[] }
@@ -70,6 +71,22 @@ export const moved = (now: Won | null, was: Won | null | undefined, than: string
   now == null || was == null ? [] : now === was ? [`${than}${than === "지난달" ? "과" : "와"} 같습니다.`] : [`${than}보다 ${wonT(Math.abs(now - was))} ${now > was ? "늘었습니다" : "줄었습니다"}.`];
 const checksOf = (m: ReportModel) => ({ failed: m.checks.filter((c) => c.status === "fail").length, unknown: m.checks.filter((c) => c.status === "unknown" && !c.held).length });
 
+/** 관리팀 승인 전인 요청을 내는 출금인지. 현황 확인표와 지급 요청·이체 화면이 함께 읽는다. */
+const approvalWait = (m: ReportModel) => { const at = new Map((m.requests ?? []).map((r) => [r.id, r.approval])); return (p: Payout) => !!p.request && at.get(p.request.id) === APPROVAL_TEXT["관리팀 승인 전"]; };
+/** 이번 출금으로 고른 것 중 관리팀 승인 전인 요청. */
+export const waitingPays = (m: ReportModel, st: ViewState): Payout[] => { const wait = approvalWait(m); return payoutsOf(m, st).filter((p) => p.checked && wait(p)); };
+/** 이번 출금 한 건의 요청서 내용과 승인. known = 요청서에서 승인을 읽었는지(요청서가 없거나 자료를 믿을 수 없으면 거짓 → 승인됐다고도 전이라고도 하지 않는다). */
+export interface PayInfo { what: string; waiting: boolean; known: boolean }
+/** 이번 출금 모두(체크와 상관없이), 체크 열쇠(payouts/keys.ts)마다. */
+export function payInfo(m: ReportModel, st: ViewState): Map<string, PayInfo> {
+  const wait = approvalWait(m), by = new Map((m.requests ?? []).map((r) => [r.id, r])), ok = !heldFor(["requests"], m.holds ?? []).length;
+  return new Map(payoutsOf(m, st).flatMap((p) => {
+    if (!p.pick) return [];
+    const r = p.request ? by.get(p.request.id) : undefined, known = ok && !!r && r.approval !== APPROVAL_TEXT["모름"];
+    return [[p.pick, { what: p.what || r?.what || "", waiting: known && wait(p), known }] as const];
+  }));
+}
+
 export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   const pj = projection(m, st), lw = m.lastWeek, fw = m.fourWeeks, than = "지난 보고";
   const pays = payoutsOf(m, st).filter((p) => p.checked);
@@ -77,8 +94,7 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
     ({ id, label, note, now, was: was ?? null, need, why: why.length ? why : moved(now, was, than), ...to("week", basis, act) });
 
   // 이번 출금: 내보내기로 고른 건의 승인 상태와 요청서.
-  const reqOf = new Map((m.requests ?? []).map((r) => [r.id, r]));
-  const wait = pays.filter((p) => p.request && reqOf.get(p.request.id)?.approval === "관리팀 승인 전");
+  const wait = waitingPays(m, st);
   const unread = m.unreadRequests ?? [];
   const payNeed = heldFor(["requests"], m.holds ?? []).length ? [] : [
     ...(wait.length ? [`${wait[0]!.client} ${wait.length > 1 ? `외 ${cnt(wait.length - 1)}건, ` : ""}${eokT(sum(wait))}이 아직 관리팀 승인 전입니다.`] : []),
