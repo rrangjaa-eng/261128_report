@@ -4,6 +4,7 @@
 import { cnt, eok, pct, pctPt, pctT, signedEok } from "../calc/money";
 import { profitPct } from "../calc/profit";
 import { endedEvents } from "../calc/ended";
+import { workload } from "../calc/workload";
 import type { Filing } from "../closing/calendar";
 import { deadlines, type DeadlineHint, type OwnDate } from "../closing/deadlines";
 import { clT, flowTable, grid, n, pjT, projName, remark } from "./docs";
@@ -12,8 +13,8 @@ import type { ReportModel } from "./model";
 
 export type ExtraScreen = "week" | "month" | "year";
 export type ExtraId = "usable" | "workload" | "deadlines" | "ended" | "card" | "clients" | "staff";
-/** 모델 밖에서 오는 것. filings = 결산의 신고 일정(아직 계산 전이면 null), hints = 업무일지에서 찾은 기한 후보. */
-export interface ExtraCtx { filings: readonly Filing[] | null; dates: readonly OwnDate[]; hints: readonly DeadlineHint[] }
+/** 모델 밖에서 오는 것. filings = 결산의 신고 일정(아직 계산 전이면 null), hints = 업무일지에서 찾은 기한 후보, projects = 지금 장부로 센 프로젝트(대표 보고에서 고친 값 포함). 승인 상태가 지금 것이라, 보고 달 말에서 끊은 장부와 섞으면 뒤에 들어온 원가가 빠진다. */
+export interface ExtraCtx { filings: readonly Filing[] | null; dates: readonly OwnDate[]; hints: readonly DeadlineHint[]; projects: ReportModel["projects"] }
 interface Extra {
   id: ExtraId; name: string; screens: ExtraScreen[];
   /** 옆 칸에 보일 지금 값과 보고서에 들어갈 표. 자료가 없으면 null. */
@@ -29,23 +30,23 @@ const notes = (...xs: (string | false | 0)[]) => { const t = xs.filter(Boolean).
 
 export const EXTRAS: Extra[] = [
   { id: "usable", name: "실제로 쓸 수 있는 자금", screens: ["week", "month"],
-    how: "통장 잔액 − 행사 전에 받은 선수금 가운데 아직 쓰지 않은 금액(선수금 잔액 − 그 행사에 먼저 지급한 선급금) − 다음 달 말까지 납부할 부가세·원천세. 기간이 끝나지 않은 세금은 자금 전망의 추정액입니다. 개월 수는 한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값입니다.",
+    how: "통장 잔액 − 행사 전에 받은 선수금 가운데 아직 쓰지 않은 금액(선수금 잔액 − 그 행사에 먼저 지급한 선급금) − 다음 달 말까지 납부할 부가세·원천세·4대보험(회사 부담분 포함). 기간이 끝나지 않은 세금은 자금 전망의 추정액입니다. 개월 수는 한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값입니다.",
     draw: (m) => {
       const u = m.usable;
       if (!u) return null;
-      const tax = [`${md(u.until)}까지 부가세·원천세`, u.taxRough ? `추정 ${cnt(u.taxRough)}건` : "", u.taxUnknown ? `금액 미정 ${cnt(u.taxUnknown)}건 제외` : ""].filter(Boolean).join(", ");
+      const tax = [`${md(u.until)}까지 부가세·원천세·4대보험`, u.taxRough ? `추정 ${cnt(u.taxRough)}건` : "", u.taxUnknown ? `금액 미정 ${cnt(u.taxUnknown)}건 제외` : ""].filter(Boolean).join(", ");
       return { value: eok(u.amount), body: grid(["구분", "금액|n", "내용"], [
         tr(td("통장 잔액") + n(eok(u.balance)) + td(`${md(m.asOf)} 장부 기준`)),
         tr(td("행사 전에 받은 선수금") + n(less(u.advance.held)) + td(u.advance.prepaid ? `선수금 ${eok(u.advance.total)} 중 먼저 지급한 ${eok(u.advance.prepaid)} 제외` : "아직 쓰지 않은 금액")),
-        tr(td("납부할 세금") + n(less(u.tax)) + td(tax)),
+        tr(td("납부할 세금·보험료") + n(less(u.tax)) + td(tax)),
         tr(td("실제로 쓸 수 있는 자금") + n(eok(u.amount)) + td(u.months === null || !u.fixed ? "고정비 미확인" : `한 달 고정비 ${eok(u.fixed)}의 ${cnt(u.months, 1)}개월분`), "tot"),
       ]) };
     } },
   { id: "workload", name: "앞으로 석 달 일감과 고정비", screens: ["month"],
-    how: "인트라넷에 등록된 행사를 행사 시작 달로 나눕니다. 예상 이익 = 사전 견적 − 예산(실행가와 견적 × 원가율 중 큰 쪽). 아직 등록되지 않은 일감은 넣지 않습니다. 고정비 = 장부가 다 들어온 최근 3달 판관비 평균. 자금 전망 숫자에는 쓰지 않습니다.",
-    draw: (m) => {
-      const w = m.workload;
-      if (!w) return null;
+    how: "인트라넷에 등록된 행사를 행사 시작 달로 나눕니다. 예상 이익 = 사전 견적 − 예산(실행가와 견적 × 원가율 중 큰 쪽). 아직 등록되지 않은 일감은 넣지 않고, 이번 달은 세지 않습니다. 고정비 = 장부가 다 들어온 최근 3달 판관비 평균. 자금 전망 숫자에는 쓰지 않습니다.",
+    draw: (m, c) => {
+      if (m.past || m.fixedAvg === undefined) return null;
+      const w = workload(c.projects, m.asOf, m.fixedAvg);
       const short = w.months.filter((x) => x.rate !== null && x.rate < 1), unknown = w.months.reduce((s, x) => s + x.unknown, 0);
       return { value: w.fixed === null ? `${cnt(w.months.reduce((s, x) => s + x.count, 0))}건` : short.length ? `${short.map((x) => month(x.month)).join("·")} 부족` : "고정비 충족",
         body: flowTable(["구분", ...w.months.map((x) => `${month(x.month, m.asOf.slice(0, 4))}|n`)], [
@@ -63,9 +64,9 @@ export const EXTRAS: Extra[] = [
       return { value: `${cnt(rows.length)}건`, body: rows.length ? grid(["기한", "내용", "할 일"], rows.map((r) => tr(`<td class="nowrap">${day(r.date)}</td>` + td(esc(r.what)) + td(esc(r.todo) || "—")))) : `<p class="none">석 달 안 기한 없음</p>` };
     } },
   { id: "ended", name: "끝난 행사 결산", screens: ["month"],
-    how: "보고 달에 끝난 행사 가운데 관리팀 또는 팀장 승인으로 정산이 끝난 것만 장부 매출·원가·이익을 보입니다. 나머지는 정산 중 건수로만 셉니다.",
-    draw: (m) => {
-      const e = endedEvents(m.projects, m.lastMonth.month, m.asOf), team = new Map(m.teams.map((t) => [t.id, t.name]));
+    how: "보고 달에 끝난 행사 가운데 관리팀 또는 팀장 승인으로 정산이 끝난 것만 장부 매출·원가·이익을 보입니다. 보고 달 뒤에 들어온 원가도 지금 장부까지 넣습니다. 나머지는 정산 중 건수로만 셉니다.",
+    draw: (m, c) => {
+      const e = endedEvents(c.projects, m.lastMonth.month, m.asOf), team = new Map(m.teams.map((t) => [t.id, t.name]));
       return { title: `${month(m.lastMonth.month)} 끝난 행사 결산`, value: e.loss ? `손실 ${cnt(e.loss)}건` : `${cnt(e.count)}건`,
         body: (e.rows.length ? grid(["프로젝트", "팀", "매출|n", "원가|n", "이익|n", "이익률|n"],
           e.rows.map((r) => tr(td(pjT(projName(r.id, r.name), r.name)) + td(esc(team.get(r.teamId) ?? "—")) + n(eok(r.revenue)) + n(eok(r.cost)) + n(r.profit < 0 ? `<b>${eok(r.profit)}</b>` : eok(r.profit)) + n(pctPt(r.rate)))),
@@ -139,22 +140,25 @@ export function chosenExtras(s: ExtraStore, screen: ExtraScreen, m: ReportModel,
   return EXTRAS.filter((x) => x.screens.includes(screen) && s.on[slot(x.id, screen)]).flatMap((x) => { const d = x.draw(m, c); return d ? [[d.title ?? x.name, d.body] as [string, string]] : []; });
 }
 
+/** 넣는 칸에 적던 글. 다시 그려도, 저장하지 못해도 남는다. */
+export type DateDraft = Partial<Record<"date" | "what" | "todo", string>>;
 /** 회사 기한을 펼친 자리: 직접 넣은 기한과 넣는 칸, 업무일지에서 찾은 후보. */
-function dateBox(c: ExtraCtx, readonly: boolean): string {
+function dateBox(c: ExtraCtx, readonly: boolean, draft: DateDraft): string {
   const list = [...c.dates].sort((a, b) => a.date.localeCompare(b.date));
   const own = list.length ? `<ul class="ex-dates">${list.map((d) => `<li><span class="nowrap">${esc(d.date)}</span><span>${esc(d.what)}${d.todo ? ` · ${esc(d.todo)}` : ""}</span>${readonly ? "" : `<button type="button" class="btn ghost sm" data-date-del="${esc(d.id)}" aria-label="${esc(d.what)} 기한 지우기">지우기</button>`}</li>`).join("")}</ul>` : "";
   if (readonly) return own ? `<h4>직접 넣은 기한</h4>${own}` : "";
   const hints = c.hints.map((h) => `<li><span>${esc(h.kind)}<span class="sub" title="${esc(h.text)}">업무일지 ${md(h.date)} · ${esc(h.text)}</span></span><button type="button" class="btn ghost sm" data-date-fill="${esc(h.kind)}">날짜 넣기</button></li>`).join("");
-  return `<h4>직접 넣은 기한</h4>${own}<form class="ex-form" autocomplete="off" data-extra-date><label>기한<input type="date" name="date" required></label><label>내용<input type="text" name="what" required maxlength="40" placeholder="임대차 계약 만료"></label><label>할 일<input type="text" name="todo" maxlength="40" placeholder="연장 여부 결정"></label><button class="btn sm">넣기</button></form>` +
+  const val = (k: keyof DateDraft) => (draft[k] ? ` value="${esc(draft[k])}"` : "");
+  return `<h4>직접 넣은 기한</h4>${own}<form class="ex-form" autocomplete="off" data-extra-date><label>기한<input type="date" name="date" required${val("date")}></label><label>내용<input type="text" name="what" required maxlength="40"${val("what")} placeholder="임대차 계약 만료"></label><label>할 일<input type="text" name="todo" maxlength="40"${val("todo")} placeholder="연장 여부 결정"></label><button class="btn sm">넣기</button></form>` +
     (hints ? `<h4>업무일지에서 찾은 것</h4><ul class="ex-dates">${hints}</ul>` : "");
 }
 
 /** 보고서 옆 칸 맨 위의 목록: 넣을지 고르는 칸 + 지금 값. 이름을 누르면 보고서에 들어갈 표와 계산 방법이 펼쳐진다. */
-export function extrasPanel(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx, ui: { open: ReadonlySet<string>; readonly: boolean }): string {
+export function extrasPanel(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx, ui: { open: ReadonlySet<string>; readonly: boolean; draft?: DateDraft }): string {
   const rows = EXTRAS.filter((x) => x.screens.includes(screen)).map((x) => {
     const d = x.draw(m, c), on = !!s.on[slot(x.id, screen)];
     return `<li data-extra="${x.id}"><input type="checkbox" aria-label="${x.name} 보고서에 넣기"${on ? " checked" : ""}${ui.readonly ? " disabled" : ""}>` +
-      `<details${ui.open.has(x.id) ? " open" : ""}><summary><span>${x.name}</span><b>${d ? d.value : "자료 없음"}</b></summary>${d ? `<div class="kdoc kdoc-ceo">${d.body}</div>` : ""}${x.id === "deadlines" ? dateBox(c, ui.readonly) : ""}<p class="ex-how">${x.how}</p></details></li>`;
+      `<details${ui.open.has(x.id) ? " open" : ""}><summary><span>${x.name}</span><b>${d ? d.value : "자료 없음"}</b></summary>${d ? `<div class="kdoc kdoc-ceo">${d.body}</div>` : ""}${x.id === "deadlines" ? dateBox(c, ui.readonly, ui.draft ?? {}) : ""}<p class="ex-how">${x.how}</p></details></li>`;
   });
   return `<section class="ex-side"><h2>보고서에 넣을 항목</h2><ul>${rows.join("")}</ul></section>`;
 }

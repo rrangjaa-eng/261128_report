@@ -158,6 +158,8 @@ export interface Project {
   leadPending?: boolean;
   /** 행사일(YYYY-MM-DD, 인트라넷). 모르면 없음. */
   event?: string;
+  /** 여러 날 행사의 시작일(YYYY-MM-DD). 하루짜리면 없음(event 와 같음). */
+  eventStart?: string;
 }
 
 /** 작년 프로젝트 한 줄. 잇는 키는 분개장 nm_project 두 번째 [코드]. 계획(견적·실행가)·거래처는 지금 인트라넷, 없으면 예전 인트라넷 목록. */
@@ -337,7 +339,8 @@ export interface ReportModel {
   breakeven?: import("../calc/breakeven").Breakeven | null;
   /** 대표에게 알릴 새 항목(사용자 2026-12-27). 보고서에 넣을지는 본인이 고른다(report/extras.ts). 앞의 둘은 오늘 기준이라 지난 보고에는 null. */
   usable?: import("../calc/usable").Usable | null;
-  workload?: import("../calc/workload").Workload | null;
+  /** 한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균, breakeven.sgaAvg). 앞으로 석 달 일감과 견준다. */
+  fixedAvg?: Won | null;
   cardTeams?: import("../calc/cardteam").CardMonth | null;
   /** 작년 분개장이 없으면 null. */
   clientChange?: import("../calc/clientchange").ClientChange | null;

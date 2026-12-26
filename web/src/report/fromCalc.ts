@@ -74,7 +74,6 @@ import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequests
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
 import { advanceHeld, usableCash } from "../calc/usable";
-import { workload } from "../calc/workload";
 import { clientChange } from "../calc/clientchange";
 import { cardByTeam } from "../calc/cardteam";
 import { staffCost } from "../closing/staffcost";
@@ -129,7 +128,7 @@ type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<strin
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
-  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "workload"] as const;
+  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "fixedAvg"] as const;
 export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null {
   const cur = buildOwnYear(raw, today, opts);
   if (opts.focus !== "month") return cur;
@@ -589,6 +588,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
 
   // ── 프로젝트 ──
   /** 행사일(YYYY-MM-DD): 지금 인트라넷, 없으면 예전 인트라넷 목록. 날짜 꼴이 아니면 넣지 않는다. */
+  /** 여러 날 행사의 시작일(하루짜리는 두지 않음). */
+  const startDay = (code: string, old?: { eventDate: string | null; eventStart: string | null } | null): { eventStart?: string } => { const p = projByCode.get(code), e = p?.eventDate ? p : old; return e?.eventStart && e.eventStart !== e.eventDate && /^\d{8}$/.test(e.eventStart) ? { eventStart: toIso(e.eventStart) } : {}; };
   const eventDay = (code: string, old?: string | null): { event?: string } => { const ev = projByCode.get(code)?.eventDate ?? old; return ev && /^\d{8}$/.test(ev) ? { event: toIso(ev) } : {}; };
   // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).
   const projectsOut: Project[] = res.projects.filter((r) => r.inIntranet || r.evidence.revenue.length || r.evidence.cost.length).map((r) => {
@@ -602,7 +603,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, ...(b ? { budgetSpent: b.spent } : {}), ...(b?.requestUnknown ? { requestUnknown: b.requestUnknown } : {}), done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
       ...(leadOk(r.code) ? {} : { leadPending: true }),
-      ...eventDay(r.code, r.old?.eventDate),
+      ...eventDay(r.code, r.old?.eventDate), ...startDay(r.code, r.old),
     };
   });
 
@@ -786,15 +787,16 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const seenLabels: Record<string, string> = {};
   const planById = new Map(plan.items.map((p) => [p.id, p]));
   const linesOfVoucher = groupByVoucher(bothYears);
+  const next = addMonths(monthOf(asOf), 1), nextEnd = endOfMonth(next);   // 「곧 나갈」의 끝: 다음 달 말일
+  // 자금계획 줄이 전망에서 나가는 날: 예정일이 지난 줄은 전망이 옮겨 센 날(lateOut, 이번 금요일).
+  const lateOn = new Map(lateOut.events.map((e) => [e.planId, e.date])), outOn = (p: PlanItem) => lateOn.get(p.id) ?? p.date;
+  const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(outOn(p));
   // 행사 전에 받아 아직 쓰지 않은 선수금: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
-  const advance = advanceHeld({ asOf, opening, lines, allLines: bothYears, prepaid: pre, payables: apTrades });
+  const advance = advanceHeld({ asOf, opening, lines, allLines: bothYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut) });
   // 오늘 잔액과 곧 나갈 확실한 출금: 6개월 전망의 이번 달(나머지)·다음 달 출금 그대로. 기준일이 달 말일이면 이번 달 몫은 없다.
   const soon: SoonCash | null = past || start.balance === null ? null : (() => {
-    const cur = monthOf(asOf), next = addMonths(cur, 1), nextEnd = endOfMonth(next);
+    const cur = monthOf(asOf);
     const of = (m: string) => sixMonths.find((x) => x.month === isoM(m));
-    // 자금계획 줄이 전망에서 나가는 날: 예정일이 지난 줄은 전망이 옮겨 센 날(lateOut, 이번 금요일).
-    const lateOn = new Map(lateOut.events.map((e) => [e.planId, e.date])), outOn = (p: PlanItem) => lateOn.get(p.id) ?? p.date;
-    const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(outOn(p));
     // 차입금 원금: 만기(자금계획에 이미 있으면 그 줄의 날짜로) · 장부 상환 패턴의 분할 상환 · 자금계획의 그 차입처 지급 가운데 원전표가 차입금 차변인 몫(이자는 빼지 않고 출금에 남긴다).
     const linkOf = new Map(planLinks.map((l) => [l.planId, l]));
     const originOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? linesOfVoucher.get(l.vouchers[0]!) ?? [] : []; };   // 금액까지 맞은 원전표만
@@ -1305,7 +1307,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   model.breakeven = past ? null : be;
   // 대표에게 알릴 새 항목(사용자 2026-12-27, 보고서에 넣을지는 본인이 고른다: report/extras.ts). 오늘 기준인 둘은 지난 보고에 없다.
   model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, taxes: mf.taxes, fixed: be.sgaAvg }) : null;
-  model.workload = past ? null : workload(model.projects, asOf, be.sgaAvg);
+  model.fixedAvg = past ? null : be.sgaAvg;
   model.cardTeams = cardByTeam(span, isoM(thisMonth));
   model.clientChange = clientChange(prevSpan, lines, year, ytdEnd);
   // 이번 달 급여는 달이 끝나야 다 들어온다: 끝난 달까지만 센다.

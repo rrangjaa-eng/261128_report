@@ -7,8 +7,8 @@ import { line } from "./testdata";
 
 const L = (d: string, v: string, a: string, dr: number, cr: number, code: string | null, trade = "0000000007"): JournalLine => ({ ...line(d, v, a, dr, cr), projectCode: code, tradeCode: trade });
 const ASOF = "20261130";
-const held = (ls: JournalLine[], opening: { account: string; name: string; amount: number }[] = [], owed: { tradeCode: string; balance: number }[] = []) =>
-  advanceHeld({ asOf: ASOF, opening, lines: ls, allLines: ls, prepaid: prepayments(ls, ASOF), payables: owed });
+const held = (ls: JournalLine[], opening: { account: string; name: string; amount: number }[] = [], owed: { tradeCode: string; balance: number }[] = [], planned: { tradeCode: string; amount: number }[] = []) =>
+  advanceHeld({ asOf: ASOF, opening, lines: ls, allLines: ls, prepaid: prepayments(ls, ASOF), payables: owed, planned });
 const tax = (due: string, amount: number | null, status: TaxItem["status"] = "added") => ({ id: due, kind: "vat", period: "", due, amount, status, planId: null }) as TaxItem;
 
 describe("advanceHeld (행사 전에 미리 받아 둔 자금 가운데 아직 쓰지 않은 몫)", () => {
@@ -21,7 +21,11 @@ describe("advanceHeld (행사 전에 미리 받아 둔 자금 가운데 아직 �
   });
   it("전표만 있고 아직 지급하지 않은 선급금은 빼지 않는다(그 거래처의 미지급금이 남아 있음)", () => {
     const ls = [L("20261101", "1", "25900", 0, 1000, "A"), L("20261102", "2", "13100", 300, 0, "A", "8")];
-    expect(held(ls, [], [{ tradeCode: "8", balance: 100 }])).toMatchObject({ prepaid: 200, pending: 100, held: 800 });
+    expect(held(ls, [], [{ tradeCode: "8", balance: 100 }])).toMatchObject({ prepaid: 200, pending: 0, held: 800 });
+    // 예정 출금에 든 몫(pending)은 그 거래처의 지급 예정이 있을 때만, 다른 미지급금을 먼저 채우고 남은 만큼.
+    expect(held(ls, [], [{ tradeCode: "8", balance: 100 }], [{ tradeCode: "9", amount: 500 }]).pending).toBe(0);
+    expect(held(ls, [], [{ tradeCode: "8", balance: 100 }], [{ tradeCode: "8", amount: 60 }]).pending).toBe(60);
+    expect(held(ls, [], [{ tradeCode: "8", balance: 900 }], [{ tradeCode: "8", amount: 700 }]).pending).toBe(100);
     expect(held(ls, [], [{ tradeCode: "8", balance: 900 }]).prepaid).toBe(0);
   });
   it("행사 코드를 모르는 선수금(앞선 해 이월)은 전부 남긴다", () => {

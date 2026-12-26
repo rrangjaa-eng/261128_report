@@ -119,9 +119,13 @@ async function withExtension(vp) {
     if (!has(await see(), "회사 기한")) problems.push("고른 항목이 보고서에 들어가지 않음");
     await page.locator('#report-side li[data-extra="deadlines"] summary').click();
     const due = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 40); return d.toISOString().slice(0, 10); });
-    await page.locator('[data-extra-date] [name="date"]').fill(due); await page.locator('[data-extra-date] [name="what"]').fill("사무실 계약 만료"); await page.locator("[data-extra-date] button").click(); await page.waitForTimeout(400);
+    await page.locator('[data-extra-date] [name="date"]').fill(due); await page.locator('[data-extra-date] [name="what"]').fill("사무실 계약 만료");
+    await page.locator('#report-side li[data-extra="card"] > input').check(); await page.waitForTimeout(400); await page.locator('#report-side li[data-extra="card"] > input').uncheck(); await page.waitForTimeout(400);
+    if ((await page.locator('[data-extra-date] [name="what"]').inputValue()) !== "사무실 계약 만료") problems.push("다른 항목을 고르면 적던 기한이 사라짐");
+    await page.locator("[data-extra-date] button").click(); await page.waitForTimeout(400);
     const inDoc = () => page.evaluate(() => document.querySelector("#report .report-doc").textContent.includes("사무실 계약 만료"));
     if (!(await inDoc())) problems.push("직접 넣은 기한이 보고서 표에 없음");
+    if (await page.locator('[data-extra-date] [name="what"]').inputValue()) problems.push("저장한 뒤 기한 칸이 비지 않음");
     if (!(await page.evaluate(() => document.querySelector('#report-side li[data-extra="deadlines"] details').open))) problems.push("다시 그리면 펼쳐 둔 항목이 닫힘");
     await page.reload(); await waitReady(page, problems); await at();
     const b = await see();

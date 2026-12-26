@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { EXTRAS, chosenExtras, extrasPanel, readExtras, setExtra, type ExtraCtx } from "./extras";
-import type { ReportModel } from "./model";
+import type { Project, ReportModel } from "./model";
 
 const m = {
   asOf: "2026-12-27", lastMonth: { month: "2026-11" }, teams: [{ id: "t1", name: "가팀" }], projects: [], loans: [],
   usable: { balance: 860_000_000, advance: { total: 550_000_000, prepaid: 40_000_000, pending: 0, held: 510_000_000 }, tax: 110_000_000, taxRough: 1, taxUnknown: 0, until: "2027-01-31", amount: 240_000_000, fixed: 90_000_000, months: 240 / 90 },
-  workload: { fixed: 90_000_000, noDate: 0, months: [{ month: "2027-01", count: 4, unknown: 0, profit: 50_000_000, rate: 5 / 9 }, { month: "2027-02", count: 6, unknown: 1, profit: 120_000_000, rate: 12 / 9 }, { month: "2027-03", count: 1, unknown: 0, profit: 10_000_000, rate: 1 / 9 }] },
+fixedAvg: 90_000_000,
   cardTeams: { month: "2026-11", amount: 30_000_000, before: 20_000_000, depts: [{ code: "1", name: "가팀", amount: 30_000_000, before: 20_000_000, up: { name: "<b>여비</b>", diff: 9_000_000 } }] },
   clientChange: null, staffCost: { year: "2026", now: { heads: 8.5, total: 330_000_000, perHead: 3_000_000, months: 11, unknown: 0 }, before: null, raise: [{ rate: 0.03, amount: 10_000_000 }], hire: 36_000_000 },
 } as unknown as ReportModel;
-const ctx: ExtraCtx = { filings: [{ date: "20270125", what: "부가세 2기 확정", who: "세무사" }] as unknown as ExtraCtx["filings"], dates: [{ id: "d1", date: "2027-02-28", what: "임대차 계약 만료", todo: "연장 여부 결정" }], hints: [] };
+const P = (id: string, event: string, x: Partial<Project>): Project => ({ id, name: id, teamId: "t1", client: "", planRevenue: 0, planCost: 0, actualRevenue: 0, actualCost: 0, requested: 0, done: false, event, ...x }) as Project;
+const projects = [P("a", "2027-01-10", { planRevenue: 150_000_000, planCost: 100_000_000 }), P("b", "2027-02-10", { planRevenue: 220_000_000, planCost: 100_000_000 }), P("c", "2027-03-10", { planRevenue: 20_000_000, planCost: 10_000_000 })];
+const ctx: ExtraCtx = { projects, filings: [{ date: "20270125", what: "부가세 2기 확정", who: "세무사" }] as unknown as ExtraCtx["filings"], dates: [{ id: "d1", date: "2027-02-28", what: "임대차 계약 만료", todo: "연장 여부 결정" }], hints: [] };
 
 describe("보고서에 넣을 항목", () => {
   it("일곱 항목이고, 실제로 쓸 수 있는 자금만 주간·월간 둘 다에 있다", () => {
@@ -27,6 +29,19 @@ describe("보고서에 넣을 항목", () => {
   it("자금 표: 잔액에서 선수금·세금을 빼고 고정비 개월 수로 끝난다", () => {
     const [, html] = chosenExtras(setExtra(readExtras(null), "usable", "month", true), "month", m, ctx)[0]!;
     for (const s of ["8억 6,000만", "−5억 1,000만", "−1억 1,000만", "2억 4,000만", "2.7개월분", "추정 1건"]) expect(html).toContain(s);
+  });
+  it("끝난 행사 결산은 보고 달에서 끊은 장부가 아니라 지금 장부의 원가를 쓴다(승인 상태도 지금 것)", () => {
+    const at = (cost: number) => [P("e", "2026-11-05", { done: true, actualRevenue: 200_000_000, actualCost: cost })];
+    const [, html] = chosenExtras(setExtra(readExtras(null), "ended", "month", true), "month", { ...m, projects: at(50_000_000) }, { ...ctx, projects: at(230_000_000) })[0]!;
+    expect(html).toContain("−3,000만"); expect(html).not.toContain("1억 5,000만");
+  });
+  it("지난 보고에는 일감 표를 만들지 않는다", () => {
+    const old = { ...m, past: { latest: "2026-12-27" }, fixedAvg: null } as unknown as ReportModel;
+    expect(chosenExtras(setExtra(readExtras(null), "workload", "month", true), "month", old, ctx)).toEqual([]);
+  });
+  it("기한을 적던 글은 다시 그려도 남는다", () => {
+    const html = extrasPanel(readExtras(null), "month", m, ctx, { open: new Set(), readonly: false, draft: { date: "2027-03-01", what: '보험 "갱신"' } });
+    expect(html).toContain('name="date" required value="2027-03-01"'); expect(html).toContain('value="보험 &quot;갱신&quot;"');
   });
   it("모양이 깨진 저장 값은 버린다", () => {
     expect(readExtras({ on: { "usable:week": true, "nope:week": true, "card:week": true, "card:month": 1 }, dates: [{ id: "a", date: "2027-02-28", what: "x", todo: "" }, { id: "b", date: "글", what: "x" }, null] }))
