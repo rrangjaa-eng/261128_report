@@ -43,8 +43,8 @@ try {
   });
   await page.goto(server.url + "/#money/pay");
   await page.reload();
-  await page.locator('.pay-tabs button', { hasText: "저장된 계좌 1곳" }).click();
-  const edit = async () => { await page.locator('[data-act="edit"][data-id="a1"][data-where="list"]').click(); return page.locator('form[data-form="edit"]'); };
+  await page.locator('#r-pay [data-span]', { hasText: "저장된 계좌 1곳" }).click();
+  const edit = async () => { await page.locator('#r-acc-a1 [data-act="edit"]').click(); return page.locator('form[data-form="edit"]'); };
   let f = await edit();
   await f.locator('[name="bank"]').fill("우리");
   await f.locator('button[type="submit"]').click();

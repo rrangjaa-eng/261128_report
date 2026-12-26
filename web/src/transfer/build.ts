@@ -109,4 +109,4 @@ export const fileRows = (lines: TransferLine[]): string[][] =>
   lines.map((l) => [l.bank, l.number, l.holder, String(l.amount), "", "", "", "", ""]);
 
 /** 화면 확인용 계좌 표시: 앞을 가리고 끝 4자리만. */
-export const maskNumber = (n: string) => (n.length > 4 ? `…${n.slice(-4)}` : n);
+export const maskNumber = (n: string) => (n.length > 4 ? `끝 ${n.slice(-4)}` : n);

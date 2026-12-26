@@ -1,6 +1,7 @@
 // 모은 자료(확장 + 올린 엑셀) → 본인 확인표 ReportModel. 계산은 모두 web/src/calc 를 쓰고 여기서는 모양만 바꾼다.
 // 가짜 숫자는 넣지 않는다. 자료가 없어 못 구한 값은 0/빈 목록으로 두고 missing 에 이유를 남긴다(화면 맨 위에 보임).
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
+import { incomingOf } from "./incoming";
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
 import type { ProfitGapRow, Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, CashDay, PaymentRequest, Payout, UnreadRequest, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
@@ -125,7 +126,7 @@ type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<strin
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
-  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients"] as const;
+  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming"] as const;
 export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null {
   const cur = buildOwnYear(raw, today, opts);
   if (opts.focus !== "month") return cur;
@@ -454,6 +455,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     arEvidence(id, openEv.get(x.id), x.amount);
     overdue.push({ id, key: keyOfAr(x.id), keyAlt: altOfAr(x.id), client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf), notExpected: true });
   }
+
+  const incoming = incomingOf({ plan: plan.items, done: planDone, links: planLinks, vouchers: groupByVoucher(bothYears), trades: ar.trades, asOf, end4, rid, projectName: (code) => projByCode.get(code)?.name ?? "",
+    late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ id: rid(e.id), src: e.id })) });
 
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);
@@ -1189,14 +1193,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     planIn: plan.items.filter((p) => p.direction === "in" && p.date >= asOf).map((p) => ({ tradeCode: p.tradeCode, date: p.date, amount: p.amount })),
     habits: coll.habits,
   }, rid, iso);
-  const reqFrom = addDays(asOf, -90);
   const requests: RequestRow[] = payRows.map((r): RequestRow | null => {
     const payId = payIdOf(r), q = reqSeen(payId);
     if (!q) return null;
     const paid = isPaidApproval(r), reg = payReg(r), due = payDue(r);
-    if (paid && (!reg || reg < reqFrom)) return null;
     return { id: q.id, date: reg ? iso(reg) : q.date, client: q.client, project: q.project, amount: q.amount, state: paid ? "승인 끝남" : "승인 전",
-      approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId) };
+      approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId), what: [q.item, q.detail].filter(Boolean).join(" ") || q.reason };
   }).filter((x): x is RequestRow => !!x).sort(requestOrder);
 
   // ── 조언 ──
@@ -1238,7 +1240,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     advice: [], checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
     costAccounts, unplannedRequests, unreadRequests, evidence, deptPL,
-    clients, requests,
+    clients, requests, ...(past ? {} : { incoming }),
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     cardWait: recurring.cardPending ? recurring.cardPending.rows.map((r) => ({ ...r, date: iso(r.date) })) : null,
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),

@@ -1,22 +1,73 @@
 import { describe, it, expect } from "vitest";
-import { fetchPlanLog, renderPlanChanges } from "./ui";
-import type { ChangeRow } from "../calc/planchanges";
+import { fetchPlanLog } from "./ui";
+import { planBridge, renderPlanChanges, type PlanCtx, type WeekNow } from "./sheet";
+import type { PlanLog } from "../calc/planchanges";
+import { projection } from "../report/docs";
+import { makeSample } from "../mock/sample";
 
-const row: ChangeRow = {
-  key: "101-2026122801", kind: "일자 바뀜", dir: "out", trade: "가상처", tradeCode: "T1",
-  firstDate: "20261228", nowDate: "20270104", firstAmt: 100, nowAmt: 100, note: "7일 미뤄짐", times: 1, lastDay: "20261230",
-  origin: "101-2026122801", steps: [{ at: "2026-12-20T01:00:00Z", d: "20261228", a: 100, note: "처음 본 날" }, { at: "2026-12-30T01:00:00Z", d: "20270104", a: 100, note: "7일 미뤄짐" }],
-};
+const T0 = "2026-12-20T01:00:00Z", T1 = "2026-12-30T01:00:00Z";
+const L = (t: string, io: string, h: [string, string, number][], x?: string) => ({ t, tn: `가상 ${t}`, f: "102", io, h, ...(x ? { x } : {}) });
+const log: PlanLog = { version: 1, from: "2026-12-01T00:00:00Z", at: T1, last: "", lines: {
+  "1-2026120101": L("1", "입금", [[T0, "20261224", 500]], T1),
+  "2-2026120101": L("2", "지급", [[T0, "20261228", 100], [T1, "20270104", 130]]),
+  "3-2026120101": L("3", "입금", [[T0, "20270125", 900]]),
+  "4-2026122901": L("4", "지급", [[T1, "20270108", 70]]),
+  "5-2026120101": L("5", "지급", [[T0, "20270105", 40], [T1, "20270315", 40]]),
+  "6-2026120101": L("6", "지급", [[T0, "20270106", 60]]),
+} };
+const nowOf = () => ({ at: T1, lines: Object.fromEntries(Object.entries(log.lines).filter(([, v]) => !v.x).map(([k, v]) => { const e = v.h.at(-1)!; return [k, { t: v.t, tn: v.tn, f: v.f, io: v.io, d: e[1], a: e[2] }]; })) });
+const paid = [{ date: "20261224", voucher: "9", account: "10800", accountName: "외상매출금", debit: 0, credit: 500 }, { date: "20261224", voucher: "9", account: "10300", accountName: "보통예금", debit: 500, credit: 0 }]
+  .map((x) => ({ seq: null, tradeCode: "1", tradeName: "", remark: "", project: "", projectCode: null, wehagoProject: null, ...x })) as never;
+const ctx = (today = "20261230"): PlanCtx => ({ log, now: nowOf(), journal: paid, today });
+/** 지난 보고: 12/20 기준, 4주 끝 1/16. 지금: 12/30 기준, 4주 끝 1/30. */
+function week(): NonNullable<WeekNow> {
+  const s = makeSample(), st = { added: new Set<string>() }, plan = [["들어옴", "2026-12-24", 500], ["나감", "2026-12-28", 100], ["나감", "2027-01-05", 40], ["나감", "2027-01-06", 60]] as const;
+  s.asOf = "2026-12-30"; s.fourWeeks.weeks = s.fourWeeks.weeks.slice(0, 4).map((w, i) => ({ ...w, ...(i === 3 ? { to: "2027-01-30" } : {}) }));
+  s.lastWeek = { payTotal: 0, opening: s.fourWeeks.opening - 400, low: 0, end4w: projection(s, st).weeks.at(-1)!.end - 1000, overdue: 0, sales: 0, payDate: "2026-12-24", asOf: "2026-12-20", plan: plan.map(([kind, date, amount], i) => ({ key: `t:${i}`, kind, date, amount, label: "" })) };
+  return { m: s, st };
+}
 
-describe("자금계획 변동 표: 해를 넘긴 날짜(연도 넘어갈 때 점검 #32)", () => {
-  it("오늘과 다른 해의 날짜에만 해를 붙인다", () => {
-    const dec = renderPlanChanges([row], { nowAt: "2026-12-30T01:00:00Z", from: "2026-12-01T00:00:00Z", today: "20261230" });
-    expect(dec).toContain("12/28(월)");
-    expect(dec).toContain("2027/01/04(월)");
-    const jan = renderPlanChanges([row], { nowAt: "2027-01-02T01:00:00Z", from: "2026-12-01T00:00:00Z", today: "20270102" });
-    expect(jan).toContain("2026/12/28(월)");
-    expect(jan).toContain("01/04(월)");
-    expect(jan).toContain("2026/12/30");
+describe("지난 보고와 견주기: 4주 끝 잔액이 줄마다 이어진다", () => {
+  const b = planBridge(ctx(), week())!, of = (k: string) => b.rows.find((r) => r.tradeCode === k)!;
+  it("들어와 빠진 것·미뤄진 것·새로 든 것·4주 밖으로 나간 것", () => {
+    expect(of("1")).toMatchObject({ effect: -500, gone: "입출금됨", open: false, why: "12월 24일 통장에 들어와 예정에서 빠졌습니다." });
+    expect(of("2")).toMatchObject({ effect: -30, why: "7일 미뤄졌습니다. 금액이 30원 늘었습니다." });
+    expect(of("3")).toMatchObject({ effect: 900, kind: "그대로", why: "한 주가 지나 4주 안에 들어왔습니다." });
+    expect(of("4")).toMatchObject({ effect: -70, why: "새로 잡혔습니다." });
+    expect(of("5")).toMatchObject({ effect: 40, why: "69일 미뤄졌습니다. 4주 밖으로 나갔습니다." });
+    expect(of("6")).toBeUndefined();   // 양쪽 4주 안에서 그대로
+  });
+  it("시작 잔액 차이 + 줄마다의 변화 + 줄 없는 나머지 = 4주 끝 잔액 차이", () => {
+    const sum = b.rows.reduce((s, r) => s + r.effect, 0);
+    expect(sum).toBe(340);
+    expect(b.now!.open - b.was!.open + sum + b.rest!).toBe(b.now!.end - b.was!.end);
+    expect(b.rest).toBe(1000 - 400 - 340);
+  });
+  it("장부에서 까닭을 못 찾은 줄은 노란 줄과 한 줄 글로 알린다", () => {
+    const html = renderPlanChanges({ ...ctx(), journal: [] }, week());
+    expect(html).toContain("바뀐 5건 중 1건은 까닭을 찾지 못했습니다.");
+    expect(html).toMatch(/class="csh-x kid nd" data-x="c-1-/);
+    expect(renderPlanChanges(ctx(), week())).toContain("바뀐 5건 모두 까닭을 찾았습니다.");
+  });
+  it("견줄 지난 보고가 없으면 그 말만 하고, 처음 계획과 견주기는 그대로 보인다", () => {
+    const html = renderPlanChanges(ctx(), null);
+    expect(html).toContain("견줄 지난 주간 보고의 일정이 없습니다.");
+    expect(html).toContain("처음 적힌 계획과 달라진 것");
+  });
+});
+
+describe("처음 계획과 견주기", () => {
+  it("없어진 것의 구분과 기록 시작일, 바뀐 횟수·원전표까지 보인다", () => {
+    const html = renderPlanChanges(ctx(), null);
+    expect(html).toContain("삭제됨 1건(입출금됨 1)");
+    expect(html).toContain("12/01부터 남긴 기록");
+    expect(html).toMatch(/data-l="바뀐 횟수">1번/);
+    expect(html).toContain("원전표 2-2026120101");
+  });
+  it("오늘과 다른 해의 날짜에만 해를 붙인다(연도 넘어갈 때 점검 #32)", () => {
+    const dec = renderPlanChanges(ctx(), null), jan = renderPlanChanges(ctx("20270102"), null);
+    expect(dec).toContain("2027/01/04(월)"); expect(dec).toContain("12/28(월)");
+    expect(jan).toContain("2026/12/28(월)"); expect(jan).toContain("2026/12/30");
   });
 });
 

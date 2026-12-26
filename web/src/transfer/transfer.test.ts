@@ -7,7 +7,8 @@ import { parseCsv } from "../upload/csv";
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
 import { textSheetXlsx, crc32 } from "./xlsx";
-import { addLog, logItems, readLog, repeats } from "./history";
+import { addLog, lastSent, logItems, readLog, repeats, tradeOfSig } from "./history";
+import { tradeKey } from "../calc/keys";
 import { addAccount, bookOf, editAccount, emptyAccounts, importBook, live, removeAccount, setMain } from "./book";
 import { memoryBackend } from "../localstore";
 import { readWorkbook } from "../upload/xlsx";
@@ -83,7 +84,7 @@ describe("이체 줄 만들기", () => {
     expect(lines).toEqual([]);
     expect(blocked[0]!.reason).toContain("777");
   });
-  it("화면에는 계좌 끝 4자리만", () => expect(maskNumber("100000000001")).toBe("…0001"));
+  it("화면에는 계좌 끝 4자리만", () => expect(maskNumber("100000000001")).toBe("끝 0001"));
 });
 
 describe("금요일 출금 고르기", () => {
@@ -256,4 +257,18 @@ it("중복 경고는 시간대 표기가 달라도 45일 경계의 실제 시각
   expect(warn("2026-10-19T19:00:00-05:00")).toHaveLength(1);
   expect(warn("2026-10-20T00:00:00Z")).toHaveLength(1);
   expect(warn("2026-10-20T08:59:59+09:00")).toHaveLength(0);
+});
+
+describe("마지막 이체: 만든 파일 기록에서 거래처코드로", () => {
+  const e = (payDate: string, ...sigs: string[]) => ({ madeAt: `${payDate.slice(0, 4)}-${payDate.slice(4, 6)}-${payDate.slice(6)}T00:00:00.000Z`, payDate, file: "f.xlsx", items: sigs.map((sig) => ({ sig, tradeName: "가상", amount: 1 })) });
+  it("지급 표의 네 꼴 모두에서 거래처코드를 읽는다", () => {
+    for (const sig of ["ref:0000000101-2026110101@1000", "row:20261204:101:1000:F1@1000", "20261204|101|1000|F1|1", `part:${encodeURIComponent("ref:0000000101-2026110101")}:1000:F1:2`])
+      expect(tradeOfSig(sig), sig).toBe(tradeKey("101"));
+    expect(tradeOfSig("모르는 꼴")).toBe("");
+  });
+  it("가장 늦은 지급일, 이번 지급일 앞의 것만", () => {
+    const log = [e("20261120", "ref:0000000101-1@1"), e("20261204", "ref:0000000101-2@1"), e("20261113", "ref:0000000101-3@1")];
+    expect(lastSent(log).get(tradeKey("101"))).toBe("20261204");
+    expect(lastSent(log, "20261204").get(tradeKey("101"))).toBe("20261120");
+  });
 });

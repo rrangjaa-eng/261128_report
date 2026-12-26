@@ -9,6 +9,8 @@ import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { renderCash } from "./cashSheet";
 import { renderPl, type PlClosing } from "./plSheet";
 import { renderProj } from "./projSheet";
+import { renderIncome } from "./incomeSheet";
+import { renderRequests } from "./requestSheet";
 import type { Soon } from "../closing/taxes";
 import { mountSheet, revealInSheet } from "./sheet";
 import { buildOwn, type OwnData } from "./fromCalc";
@@ -154,6 +156,10 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   const pl = mountSheet(el, "r-o-sales", "plSpan", () => renderPl((part === "pl" ? hooks.monthModel?.()?.m : null) ?? data!.model, data!.model, hooks.closing?.() ?? null, hooks.taxSoon?.() ?? null));
   // 프로젝트 화면(projSheet.ts): 이익이 다른 곳은 월간 보고와 같은 모델로. 손익처럼 이 부분을 볼 때만.
   const proj = mountSheet(el, "r-o-proj", "projSpan", () => renderProj((part === "proj" ? hooks.monthModel?.()?.m : null) ?? data!.model, data!.model));
+  // 입금 예정·지급 요청(incomeSheet.ts·requestSheet.ts): 자금과 같은 주간 보고 모델로.
+  const income = mountSheet(el, "r-o-in", "inSpan", () => renderIncome(cashModel().m));
+  const req = mountSheet(el, "r-o-req", "reqSpan", () => { const c = cashModel(); return renderRequests(c.m, c.st); });
+  const sheets = [cash, pl, proj, income, req];
   /** 월간 모델로 그리는 부분을 볼 때 그 표만 다시. */
   const redrawMonth = () => { if (part === "pl") pl.redraw(); if (part === "proj") { proj.redraw(); ft.applyAll(); } };
   /** 주소의 항목으로 간다. 손익·프로젝트가 처음 열리는 것이면 월간 모델로 다시 그린 뒤 그 줄로. */
@@ -162,7 +168,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     let p = focusRef(el, r, ft.reveal);
     if (p) part = p as OwnPart;
     if (part !== was && (part === "pl" || part === "proj")) { redrawMonth(); p = focusRef(el, r, ft.reveal); }
-    if (p) { cash.keep(); pl.keep(); proj.keep(); }
+    if (p) sheets.forEach((x) => x.keep());
   }
 
   function draw(keepScroll = false) {
@@ -170,16 +176,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`;
       return;
     }
-    const y = scrollY, backs = [cash.hold(), pl.hold(), proj.hold()];
-    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh());
+    const y = scrollY, backs = sheets.map((x) => x.hold());
+    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh(), income.fresh(), req.fresh());
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
     const tm = document.getElementById("today-meta");
     tm?.querySelector(".own-missing-b")?.remove();
     if (data.missing.length) tm?.insertAdjacentHTML("beforeend", ` <button type="button" class="lnk own-missing-b" data-proof="missing">계산에 빠진 것 ${cnt(data.missing.length)}가지</button>`);
     ft.applyAll();
-    // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
-    el.querySelectorAll<HTMLTableElement>("#r-o-in > table").forEach((t) => pageTable(t));
     backs.forEach((back) => back());
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
@@ -537,7 +541,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     answerInvoice(code: string, answer: "more" | "done", sig: string) { void saveFix("invoices", code, { answer, sig, at: stamp() }); },
     look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
     /** 대표 보고·결산이 바뀐 뒤: 그 모델을 쓰는 자금·손익 표만 다시. */
-    redrawSheets() { if (data) { cash.redraw(); redrawMonth(); } },
+    redrawSheets() { if (data) { cash.redraw(); income.redraw(); req.redraw(); redrawMonth(); ft.applyAll(); } },
     async addTodo(key: string, title: string) { await hooks.todo?.(key, title).catch(failed("할 일을 추가하지 못했습니다")); markTodos(el); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
     setPart(p: OwnPart) { part = p; if (data) redrawMonth(); showPart(el, p); },

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyGone, mondayOf, nowPlan, planChanges, planLineKey, stepNote, type PlanLog } from "./planchanges";
+import { classifyGone, logTimeOf, mondayOf, nowPlan, planChanges, planLineKey, stepNote, type PlanLog } from "./planchanges";
 import type { JournalLine } from "./journal";
 
 const jl = (o: Partial<JournalLine>): JournalLine => ({ date: "20261201", voucher: "1", seq: null, account: "10300", accountName: "보통예금", debit: 0, credit: 0, tradeCode: "", tradeName: "", remark: "", project: "", projectCode: null, wehagoProject: null, dept: "", deptCode: null, deptName: "", ...o });
@@ -45,6 +45,26 @@ describe("처음 값 ↔ 지금", () => {
   });
   it("새로 생김: 기록 시작 뒤 처음 본 줄", () => {
     expect(by("104-2026120101")).toMatchObject({ kind: "새로 생김", firstDate: null, nowAmt: 700 });
+  });
+  it("since: 그때의 예정일·금액과 지금을 견준다(그 전에 바뀐 것은 세지 않고, 그 뒤 처음 본 줄은 새로 생김)", () => {
+    const r = planChanges(log, now, journal, { since: T1 }), of = (k: string) => r.find((x) => x.key === k);
+    expect(of("101-2026110101")).toBeUndefined();   // T1 에 이미 바뀜
+    expect(of("102-2026110201")).toMatchObject({ kind: "금액 바뀜", firstAmt: 500, nowAmt: 450, times: 1 });
+    expect(of("103-2026110301")).toBeUndefined();   // T1 에 이미 없어짐
+    expect(of("104-2026120101")).toBeUndefined();
+    const early = planChanges(log, now, journal, { since: T0 });
+    expect(early.find((x) => x.key === "104-2026120101")).toMatchObject({ kind: "새로 생김" });
+    expect(early.find((x) => x.key === "103-2026110301")).toMatchObject({ kind: "없어짐", gone: "입출금됨", goneOn: "20261203" });
+  });
+  it("keep: 그대로인 줄도 고른 것은 남긴다", () => {
+    const r = planChanges(log, now, journal, { since: T1, keep: (x) => x.d === "20261218" });
+    expect(r.find((x) => x.key === "104-2026120101")).toMatchObject({ kind: "그대로", firstDate: "20261218", nowDate: "20261218", times: 0 });
+  });
+  it("logTimeOf: 저장해 둔 일정과 날짜·금액이 가장 잘 맞는 기록 시각(같으면 늦은 것)", () => {
+    const out = (d: string, a: number) => ({ dir: "out" as const, d, a });
+    expect(logTimeOf(log, [out("20261226", 1000), out("20261211", 500), out("20261204", 300)], "20261130", "20261231")).toBe(T0);
+    expect(logTimeOf(log, [out("20261211", 500), out("20261218", 700)], "20261130", "20261231")).toBe(T1);
+    expect(logTimeOf({ ...log, lines: {} }, [], "20261130", "20261231")).toBeNull();
   });
   it("지금 자료보다 늦게 받은 기록은 쓰지 않는다(지금 조회하는 기준)", () => {
     const old = nowPlan(caps([{ cd_trade: "101", cd_fitem: "102", date: "20261226", mn_fplan: 1000, rmk_fplan: rmk("101", "2026110101") }], T0));

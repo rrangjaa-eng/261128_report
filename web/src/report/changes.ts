@@ -4,6 +4,9 @@
 // 일찍 들어온·나간 것(사용자 2026-12-17): 지난 보고 뒤 장부에 실제로 들어온(나간) 몫 중 지난 보고가 그 사이 날짜로 잡지 않았던 몫은
 // 앞날 일정이 앞당겨져 이미 오늘 잔액에 들어간 것이다. 자금계획에서 빠져도 잔액 차이로 세지 않는다(early).
 import type { PlanFlow, SettledFlow } from "./model";
+import { daysBetween, toIso, toYmd } from "../calc/util";
+import { forecastWeeks } from "../calc/cashflow";
+import { wonT } from "../calc/money";
 
 export interface PlanChange { key: string; kind: "들어옴" | "나감"; label: string; before: number; after: number; diff: number; early: number }
 
@@ -40,3 +43,37 @@ export function planChanges(prev: PlanFlow[], cur: PlanFlow[], from: string, to:
 
 /** 일찍 들고 난 줄의 글자(대표 주간·경영관리 보고 공통). 아니면 빈 글자. */
 export const earlyWord = (x: { kind: PlanFlow["kind"]; early?: number }) => (x.early ? (x.kind === "들어옴" ? "일찍 들어옴" : "일찍 나감") : "");
+
+/** 지난 보고의 일정 한 줄과 지금 일정 한 줄. 한쪽만 있으면 빠졌거나 새로 생긴 것. */
+export interface FlowPair { was: PlanFlow | null; now: PlanFlow | null }
+const flowKey = (x: Pick<PlanFlow, "kind" | "key">) => `${x.kind}|${x.key}`;
+/** 거래처(입금·출금 따로) 안에서 줄과 줄을 잇는다: 날짜·금액이 같은 것 → (지난 보고 뒤 장부로 이미 들고 난 줄은 뺌) → 금액이 같은 것(이른 날부터) → 양쪽에 하나씩만 남은 것(금액이 바뀐 것).
+ *  그래도 남으면 어느 줄이 어느 줄인지 모르므로 잇지 않고 unsure 에 거래처를 남긴다. 줄 번호는 받을 때마다 바뀌어 쓰지 않는다.
+ *  done: 지난 보고 기준일(since) 뒤 장부로 실제 들고 난 것. 없으면 이미 끝난 줄을 가리지 않는다. */
+export function flowPairs(was: readonly PlanFlow[], now: readonly PlanFlow[], done?: { since: string; moves: readonly SettledFlow[] }): { pairs: FlowPair[]; unsure: Set<string> } {
+  const by = new Map<string, { a: PlanFlow[]; b: PlanFlow[] }>(), of = (x: PlanFlow) => by.get(flowKey(x)) ?? by.set(flowKey(x), { a: [], b: [] }).get(flowKey(x))!;
+  const early = (x: PlanFlow, y: PlanFlow) => x.date.localeCompare(y.date);
+  for (const x of [...was].sort(early)) of(x).a.push(x);
+  for (const x of [...now].sort(early)) of(x).b.push(x);
+  const gone = done ? done.moves.filter((x) => x.date > done.since) : [];
+  const pairs: FlowPair[] = [], unsure = new Set<string>();
+  for (const [k, { a, b }] of by) {
+    const take = (same: (x: PlanFlow, y: PlanFlow) => boolean) => { for (const x of [...a]) { const j = b.findIndex((y) => same(x, y)); if (j >= 0) { pairs.push({ was: x, now: b[j]! }); a.splice(a.indexOf(x), 1); b.splice(j, 1); } } };
+    take((x, y) => x.amount === y.amount && x.date === y.date);
+    for (const g of gone) { const i = flowKey(g) === k ? a.findIndex((x) => x.amount === g.amount) : -1; if (i >= 0) pairs.push({ was: a.splice(i, 1)[0]!, now: null }); }
+    take((x, y) => x.amount === y.amount);
+    if (a.length === 1 && b.length === 1) take(() => true);
+    if (a.length && b.length) unsure.add(k);
+    pairs.push(...a.map((x) => ({ was: x, now: null })), ...b.map((y) => ({ was: null, now: y })));
+  }
+  return { pairs, unsure };
+}
+/** 지난 보고의 4주 끝날. 그 일정에 더 늦은 날이 있으면(기준일이나 4주를 다르게 세던 옛 기록) 그날까지. */
+export const planEnd = (w: { asOf?: string; plan?: readonly PlanFlow[] } | null | undefined): string =>
+  (w?.plan ?? []).reduce((a, x) => (x.date > a ? x.date : a), w?.plan && w.asOf ? toIso(forecastWeeks({ asOf: toYmd(w.asOf) }).weeks[3]!.to) : "");
+/** 달라진 까닭 한 줄(바뀐 것이 없으면 빈 글자). wasEnd = 지난 보고의 4주 끝날: 그 뒤 날짜면 새로 잡힌 것이 아니라 4주 안으로 들어온 것. */
+export function flowWhy(was: PlanFlow | null, now: PlanFlow, o: { wasEnd: string }): string {
+  if (!was) return now.date > o.wasEnd ? "한 주가 지나 4주 안에 들어왔습니다." : "새로 잡혔습니다.";
+  const d = daysBetween(toYmd(was.date), toYmd(now.date)), a = now.amount - was.amount;
+  return [d > 0 ? `${d}일 미뤄졌습니다.` : d < 0 ? `${-d}일 앞당겨졌습니다.` : "", a ? `금액이 ${wonT(Math.abs(a))} ${a > 0 ? "늘었습니다" : "줄었습니다"}.` : ""].filter(Boolean).join(" ");
+}

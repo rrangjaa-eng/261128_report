@@ -1,6 +1,6 @@
 // 「메뉴마다 표 한 장」의 공용 부품(사용자 승인 2026-12-25): 줄을 누르면 바로 아래 펼침 · 기간 단추 · 표 아래 한 줄 목록.
 // 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)·자료(dataSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
-import { esc } from "./format";
+import { esc, md } from "./format";
 import { keepGet, keepSet } from "../keep";
 import { pageTable } from "../secTabs";
 
@@ -8,6 +8,19 @@ import { pageTable } from "../secTabs";
 
 export const caret = (label: string, x: string) => `<button type="button" class="cs-b" aria-expanded="false" aria-controls="x-${x}">${label}</button>`;
 export const sub = (t?: string) => (t ? `<small>${esc(t)}</small>` : "");
+
+// 칸 하나씩: 날짜 글자 · 숫자 칸 · 거른 줄의 합 칸 · 묶음 소계 줄의 이름 칸 · 머리 칸
+export const day = (iso: string | undefined) => (iso ? md(iso) : "—");
+export const nTd = (label: string, html: string, cls = "") => `<td class="n${cls}" data-l="${label}">${html}</td>`;
+export const sumTd = (label: string, col: string, cls = "", attrs = "") => `<td class="n${cls}" data-l="${label}" data-ft-sum="${col}"${attrs}></td>`;
+/** 소계 줄의 이름 칸: 누르면 그 묶음을 펴고 접는다(filterTable.ts). */
+export const ghName = (unit: string, miss = "") => `<td><button type="button" class="cs-b" aria-expanded="false"><span data-ft-g></span></button><small><span data-ft-n></span>${unit}${miss}</small></td>`;
+/** 글자 칸: 한 줄로 두고 넘치면 말줄임표(전체 글자는 title). */
+export const tTd = (label: string, text: string, html = esc(text)) => `<td class="t" data-l="${label}"${text ? ` title="${esc(text)}"` : ""}>${html}</td>`;
+export const dTd = (label: string, text: string, cls = "") => `<td class="d${cls}" data-l="${label}">${text}</td>`;
+/** 프로젝트 이름들(없으면 —). 누르면 프로젝트 화면의 그 줄로. */
+export const projLinks = (xs: readonly { code: string; name: string }[], short = false) => xs.map((p) => `<a href="#own/proj-${encodeURIComponent(p.code)}">${esc(short ? p.name || p.code : `${p.code} ${p.name}`.trim())}</a>`).join(", ") || "—";
+export const th = (label: string, cls = "") => `<th${cls ? ` class="${cls}"` : ""}>${label}</th>`;
 
 /** 누르면 펼치는 줄과 그 아래 내역 줄. 늘 접힌 채 그리고, 펼치기·기간 고르기는 mountSheet 가 한다. 서랍을 여는 줄(tr.row-click, proof.ts)과는 다른 줄이다. */
 export function pair(x: string, head: string, cols: number, body: string, attrs = "", cls = ""): string {
@@ -21,13 +34,13 @@ export const lowerTable = (xs: LowerRow[]): string => `<table class="csh csh-l">
   : pair(r.x, `<td>${caret(esc(r.label), r.x)}</td><td class="wy">${esc(r.text)}</td>`, 2, r.body))).join("")}</tbody></table>`;
 
 /** 기간(또는 보는 틀) 하나: 단추 이름 · 제목과 한 줄 · 표. 첫 것이 처음 보이는 것. */
-export interface Span { k: string; name: string; title: string; lead: string; html: string }
+export interface Span { k: string; name: string; title: string; lead: string; html: string; /** 이 기간에서만 보이는 오른쪽 단추 */ go?: string }
 /** 표 한 장: 위 단추와 제목, 기간마다 표, 그 아래(foot). go = 오른쪽 단추들. */
 export function sheetBox(id: string, spans: Span[], go: string, foot: string): string {
   const pane = (s: Span, i: number, html: string) => `<div data-span-pane="${s.k}"${i ? " hidden" : ""}>${html}</div>`;
-  return `<section class="doc-sec sheet-box" id="${id}" data-fit-root><header><div class="seg cs-seg no-print" role="group" aria-label="보는 표">${spans.map((s, i) => `<button type="button" class="seg-btn" data-span="${s.k}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div>
+  return `<section class="doc-sec sheet-box" id="${id}" data-fit-root><header>${spans.length > 1 ? `<div class="seg cs-seg no-print" role="group" aria-label="보는 표">${spans.map((s, i) => `<button type="button" class="seg-btn" data-span="${s.k}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div>` : ""}
 <div class="cs-t">${spans.map((s, i) => pane(s, i, `<h2>${esc(s.title)}</h2><p>${esc(s.lead)}</p>`)).join("")}</div>
-<div class="cs-go no-print">${go}</div></header>
+<div class="cs-go no-print">${go}${spans.map((s, i) => (s.go ? pane(s, i, s.go) : "")).join("")}</div></header>
 ${spans.map((s, i) => pane(s, i, s.html)).join("")}
 ${foot}</section>`;
 }
@@ -61,6 +74,8 @@ function holdInputs(root: ParentNode | null, values: boolean): (fresh: ParentNod
     const q = CSS.escape, d = e.dataset, form = e.closest("form")?.id, name = (e as Field).name;
     if (d.pay) return `[data-pay="${q(d.pay)}"]`;
     if (d.req) return `[data-req="${q(d.req)}"]`;
+    if (d.pick) return `[data-pick="${q(d.pick)}"]`;
+    if (d.use) return `[data-use="${q(d.use)}"]`;
     if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
     return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
   };
@@ -69,7 +84,7 @@ function holdInputs(root: ParentNode | null, values: boolean): (fresh: ParentNod
     return sel && e.value !== was ? [[sel, e.value] as const] : [];
   }) : [];
   const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null;
-  const caretAt = act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;
+  const caretAt = at && act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;
   return (fresh) => {
     for (const [sel, v] of typed) { const e = fresh?.querySelector<Field>(sel); if (e) e.value = v; }
     const e = at ? fresh?.querySelector<HTMLInputElement>(at) : null;
@@ -96,7 +111,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
     const b = box();
     if (!b) return;
     // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
-    b.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t, .ev, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: `${id}|${t.closest(".xr")!.id}|${i}` }));
+    b.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: `${id}|${t.closest(".xr")!.id}|${i}` }));
     openRow(b, open);
     if (span && b.querySelector(`[data-span="${CSS.escape(span)}"]`)) showSpan(b, span);
   };

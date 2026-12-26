@@ -21,6 +21,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "report/selfaudit.ts": { n: 1, why: "스스로 점검: 시산표 잔액에 시산표 날 뒤 전표를 차변 + 꼴로 더함(손익 계산과 따로 세는 대조)" },
   "report/fromCalc.ts": { n: 7, why: "근거 줄 원문 표시(차변−대변), 통장·예금 잔액, 미지급 잔액" },
   "report/fromCalcParts.ts": { n: 1, why: "통장 줄 하나의 들고 남(근거 줄). 전표 단위 셈은 calc/transfers.ts voucherCash" },
+  "report/incoming.ts": { n: 1, why: "매출 전표 한 장의 부가세예수금(부채) 몫" },
   "collectdiff.ts": { n: 2, why: "새로 받은 전표 차변 합(받기 전·후 견주기)" },
   "calc/unplannedpay.ts": { n: 1, why: "미지급 잔액" },
   "calc/minusbalance.ts": { n: 1, why: "미지급금·미지급비용·예수금 거래처별 잔액" },
