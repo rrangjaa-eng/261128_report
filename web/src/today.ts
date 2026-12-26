@@ -12,7 +12,7 @@ import { signedWonT, wonT } from "./calc/money";
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02), invoice = 계산서 답(todo = 답, sig = 그때 금액). */
 export interface TodayOwnAct { act: "seen" | "look" | "todo" | "collect" | "invoice"; key: string; sig?: string; todo?: string }
-export interface TodayAct { label: string; hash?: string; todo?: string; todoHow?: "part" | "cont"; fix?: string; own?: TodayOwnAct; off?: boolean }
+export interface TodayAct { label: string; hash?: string; todo?: string; todoHow?: "part" | "cont"; fix?: string; own?: TodayOwnAct; off?: boolean; /** 가 볼 화면이지만 그 줄을 끝내는 처리(파일 올리기)라 줄에 바로 보인다 */ now?: boolean }
 export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[];
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 걸린 금액(모르면 없음). */
   grp?: string; amt?: number;

@@ -511,7 +511,7 @@ async function pagerFill(page, log, vp) {
         const tall = Math.max(0, ...rows.map((r) => r.getBoundingClientRect().height));
         let below = 0;   // 쪽 넘기기 줄 아래에 그 칸 안에서 보이는 것
         for (let e = nav; sc && e && e !== sc; e = e.parentElement) for (let n = e.nextElementSibling; n; n = n.nextElementSibling) if (n.offsetParent && n.getBoundingClientRect().height > 0) below++;
-        const last = nav.querySelector('[data-ftp="1"], [data-tp="1"], [data-tpg]:last-child')?.disabled;
+        const last = nav.querySelector('[data-ftp="1"], [data-tp="1"]')?.disabled;
         return { text: pn && !pn.hidden ? pn.textContent : null, over: sc ? sc.scrollHeight - sc.clientHeight : 0, gap: sc ? Math.round(sc.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom) : 0, tall, below, last };
       }));
       for (const x of ps) {

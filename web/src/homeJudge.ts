@@ -40,7 +40,7 @@ const rowKind = (r: Row) => { const fx = txt(r._fix), kind = fx ? fx.split("|")[
 const PER_KIND = 3;
 
 /** 점검에서 바로 처리할 건 한 줄(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로. */
-function checkItem(c: Check, r: Row, kind: string, have: ReadonlySet<string>): TodayItem {
+export function checkItem(c: Check, r: Row, kind: string, have: ReadonlySet<string>): TodayItem {
   const fx = txt(r._fix), seen = txt(r._seen), whole = r.내용 === "이 점검 전체";
   // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
   const cells = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim())));
@@ -50,17 +50,24 @@ function checkItem(c: Check, r: Row, kind: string, have: ReadonlySet<string>): T
   const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [], here = `#own/${chkRef(c.title)}`;
   if (fx && isFixKind(kind)) acts.push({ label: FIX_NAMES[kind].act, fix: fx });
   if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" } });
-  if (r._upload) acts.push({ label: "파일 업로드", hash: here });
+  if (r._upload) acts.push({ label: "파일 업로드", hash: here, now: true });
   if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
   else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
   if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
   acts.push({ label: "해당 행 보기", hash: here });
   // 할 일 제목 앞머리 = 수정 종류 이름(calc/fixes FIX_NAMES 한 곳). 확인함(seen)은 여러 점검에 쓰여 그 점검 이름 + 「확인」.
   const head = !fx ? "" : kind === "seen" ? `${c.label ?? c.title} 확인` : isFixKind(kind) ? FIX_NAMES[kind].name : kind;
-  // 줄을 펴면 그 줄의 보이는 칸 전부, 걸린 금액 = 이름이 「금액」으로 시작하는 칸
-  const money = cells.find(([k, v]) => k.startsWith("금액") && typeof v === "number")?.[1] as number | undefined;
-  return { id: `fix-${fx || seen || c.title}`, ...(money === undefined ? {} : { amt: Math.abs(money) }), facts: cells.map(([k, v]) => [k, typeof v === "number" ? amt(v) : String(v)]), kind: "점검", title: fx ? `${head}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`,
+  // 줄을 펴면 그 줄의 보이는 칸 전부(점검 전체 한 줄이면 까닭 전문). 걸린 금액 = 「차이(원)」, 없으면 첫 금액 칸(이름이 「(원)」으로 끝나는 숫자).
+  const won = cells.filter(([k, v]) => k.endsWith("(원)") && typeof v === "number"), money = (won.find(([k]) => k === "차이(원)") ?? won[0])?.[1] as number | undefined;
+  const facts: [string, string][] = whole ? c.detail.split("\n").filter(Boolean).map((l) => ["까닭", l]) : cells.map(([k, v]) => [k, typeof v === "number" ? amt(v) : String(v)]);
+  return { id: `fix-${fx || seen || c.title}`, ...(money === undefined ? {} : { amt: Math.abs(money) }), facts, kind: "점검", title: fx ? `${head}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`,
     sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts };
+}
+
+/** 열쇠가 같은 줄(한 전표의 같은 계정 두 줄 등)은 둘째부터 번호를 붙인다. 줄 이름이 같으면 하나를 눌러도 둘 다 펴진다. */
+export function uniqueIds(items: readonly TodayItem[]): TodayItem[] {
+  const n = new Map<string, number>();
+  return items.map((x) => { const k = (n.get(x.id) ?? 0) + 1; n.set(x.id, k); return k > 1 ? { ...x, id: `${x.id}~${k}` } : x; });
 }
 
 type LoanRow = NonNullable<ReportModel["loans"]>[number];
@@ -139,10 +146,10 @@ export function judgeHome(inp: HomeIn): Home {
   items.push(...gapItems);
 
   for (const x of inp.todos) put("업무일지", x.id, x.title, ask("todo-open", "아직 끝내지 않은 할 일입니다."),
-    () => ({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] }));
+    () => ({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const }] : [])] }));
   // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
   for (const n of inp.lateNexts) { const key = nextTodoKey(n.entryId, n.idx); put("업무일지", `late:${key}`, n.what, ask("next-late", "다음 조치의 기한이 지났습니다."),
     () => ({ id: `late:${key}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: key, todoHow: "cont" }] })); }
 
-  return { judged, items, notes: { "프로젝트 차이": gapNote(gap, all - gapItems.length, !!m && heldBy("gap", m.holds ?? []).length > 0) } };
+  return { judged, items: uniqueIds(items), notes: { "프로젝트 차이": gapNote(gap, all - gapItems.length, !!m && heldBy("gap", m.holds ?? []).length > 0) } };
 }

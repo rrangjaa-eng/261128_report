@@ -1,5 +1,5 @@
 import { cnt } from "./calc/money";
-// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 「확인할 것」·찾기 표(filterTable)·근거 표(secTabs pageTable)가
+// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 찾기 표(filterTable)·근거 표(secTabs pageTable)가
 // 같은 셈(잰 줄 높이로 칸을 꽉 채움)으로 쪽을 나누고, 같은 글(「1 / 11쪽 · 1–12 / 111건」)로 쪽을 알린다.
 
 export const isNarrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;

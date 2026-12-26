@@ -49,6 +49,7 @@ describe("그 밖의 할 일", () => {
     const acts = [{ label: "근거 보기", hash: "#own/inv-1" }, { label: "더 끊을 것", own: { act: "invoice" as const, key: "P1", sig: "s", todo: "more" } }, { label: "이 금액으로 끝났음", own: { act: "invoice" as const, key: "P1", sig: "s", todo: "done" } },
       { label: TODO_LABEL, own: { act: "todo" as const, key: "k", todo: "t" } }];
     expect(cellActs(acts).map((a) => a.label)).toEqual(["더 끊을 것", "이 금액으로 끝났음"]);
+    expect(cellActs([{ label: "파일 업로드", hash: "#own/chk", now: true }, { label: "확인함", own: { act: "seen", key: "k" } }]).map((a) => a.label)).toEqual(["파일 업로드", "확인함"]);
     expect(cellActs([acts[0]!, { label: "표 보기", hash: "#x" }]).map((a) => a.label)).toEqual(["근거 보기"]);
     const h = draw([it1({ acts })]);
     for (const l of ["더 끊을 것", "이 금액으로 끝났음"]) expect(trOf(h, "a")).toContain(`>${l}</button>`);
@@ -67,7 +68,7 @@ describe("그 밖의 할 일", () => {
     expect(draw([it1({ kind: "손익·프로젝트", grp: "프로젝트 차이" })], 0, n)).toContain('프로젝트 차이: 합계 <a href="#own/gap-rows">차이 표 전부</a>');
     expect(draw([it1({})], 0, n)).not.toContain("차이 표 전부");
   });
-  it("줄 이름이 겹쳐도 펼치는 칸은 줄마다 하나, 특수 글자는 막는다", () => {
+  it("특수 글자는 막는다", () => {
     const h = draw([it1({ id: 'fix-trades|"<x>', title: "<b>" })]);
     expect(h).not.toContain("<x>"); expect(h).toContain("&lt;b&gt;");
   });

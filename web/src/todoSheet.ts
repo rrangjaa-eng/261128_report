@@ -23,7 +23,7 @@ export function sortTodo(items: readonly TodayItem[], today: string): TodayItem[
 }
 /** 줄에 바로 보일 단추 두 개까지: 그 자리에서 끝나는 처리(고르기·확인함·끝내기 …), 없으면 가 볼 화면 하나. 나머지는 펼친 칸에. */
 export function cellActs(acts: readonly TodayAct[]): TodayAct[] {
-  const now = acts.filter((a) => a.fix || a.own || a.todo);
+  const now = acts.filter((a) => a.fix || a.own || a.todo || a.now);
   return now.length ? now.slice(0, 2) : acts.slice(0, 1);
 }
 
