@@ -1,26 +1,26 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import { failed } from "../failNote";
-import { seoulYmd, toIso, mdSlash } from "../calc/util";
-import { pageList, secTabs } from "../secTabs";
-import { watchBlocks } from "./blockPager";
-import { pageToTop } from "../fit";
+import { seoulYmd, toIso } from "../calc/util";
+import { secTabs } from "../secTabs";
+import { mountSheet } from "../report/sheet";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
 import { answersFor, buildClosing, dropCleared, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renumberShareholders } from "./shareholders";
-import { closingMeta, renderClosing, PARTS, type Part } from "./view";
+import { closingMeta, PARTS, type Part } from "./view";
+import { SHEET_ID, openPlace, renderClosing, showPart } from "./sheet";
 import { printSheet } from "./printsheet";
 import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
 import { taxStatus, setTaxConfirmation, type TaxDue } from "./schedule";
-import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
+import { buildTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, fetchDelegated, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, proofsOf, storeYears, tablesUnchecked, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
 import { BUDGET_KEY, confirmBudget, readBudgetStore } from "./teambudget";
 import { creditLaws, creditLawMissing, setCreditLaw } from "./creditlaw";
-import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
+import { lawModel, readRuleInput, wireLaw } from "./lawview";
 import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
 import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, readLoanDue, readLoanState } from "../calc/loans";
@@ -162,41 +162,28 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   const partOf = (h: string): Part | null => { const k = /^#closing\/(\w+)/.exec(h)?.[1]; return PARTS.some(([p]) => p === k) ? (k as Part) : null; };
   /** 주소에 단계가 없으면(#closing) 늘 이 단계. 마지막 본 단계 기억은 메뉴를 고를 때 shell 이 주소로 바꿔 준다. */
   const FIRST: Part = "tax";
-  let part: Part = partOf(location.hash) ?? FIRST;
-  /** 단계마다 고른 묶음(다시 그려도 그 묶음에 머문다). */
-  const secs: Partial<Record<Part, string>> = {};
-  const pickSec = (cp: HTMLElement, id: string) => {
-    secs[cp.dataset.part as Part] = id;
-    cp.querySelectorAll<HTMLElement>("[data-sec-body]").forEach((d) => { d.hidden = d.dataset.secBody !== id; });
-    cp.querySelectorAll<HTMLButtonElement>(".sub-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sec === id)));
-    const nav = cp.querySelector<HTMLElement>(".subnav"), on = cp.querySelector<HTMLElement>('.sub-btn[aria-pressed="true"]');
-    if (nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.offsetLeft - nav.offsetLeft - 8); // 좁은 화면: 고른 묶음 이름이 보이게
-    cp.querySelector<HTMLElement>(`[data-sec-body="${id}"]`)?.scrollTo?.(0, 0);
-    pageToTop(nav ?? cp.querySelector(`[data-sec-body="${id}"]`));
-    repage();
-  };
-  const pick = (p: Part) => {
+  let part: Part | null = partOf(location.hash) ?? FIRST;
+  /** 표 한 장: 줄 펼치기·쪽 나누기·초점 지키기는 공용 부품(report/sheet.ts), 단계 펼치기는 여기. */
+  let view: () => string = () => "";
+  const sheet = mountSheet(el, SHEET_ID, "closing-span", () => view());
+  const pick = (p: Part | null) => {
     part = p;
-    el.querySelectorAll<HTMLElement>(".cpart").forEach((d) => { d.hidden = d.dataset.part !== part; });
-    el.querySelectorAll<HTMLButtonElement>("button[data-part]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.part === part)));
-    el.querySelector<HTMLElement>(".cdetail")?.closest(".fit-scroll")?.scrollTo?.(0, 0);
-    pageToTop(el.querySelector(`.cpart[data-part="${part}"]`));
-    requestAnimationFrame(showStep);
-    repage();
+    showPart(el, p);
+    // 고른 단계 줄이 화면 아래쪽에 걸리면(휴대폰·낮은 창) 위로 올려 편 줄이 보이게 한다
+    const at = p && el.querySelector(`tr[data-step="${p}"]`);
+    if (at && at.getBoundingClientRect().bottom > innerHeight * 0.75) at.scrollIntoView({ block: "start" });
   };
-  /** 휴대폰: 가로로 늘어선 단계 목록에서 고른 단계가 보이게. */
-  const showStep = () => { const nav = el.querySelector<HTMLElement>(".csteps"), b = nav?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (nav && b && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - nav.offsetLeft - 8; };
-  /** 주소 #closing/<단계>/<묶음 이름> → 그 묶음(찾기·오늘 할 일에서 바로 옴, 제안 4·9). */
+  /** 주소 #closing/<단계>/<묶음 이름> → 그 줄(찾기·오늘 할 일에서 바로 옴, 제안 4·9). */
   const secOf = (h: string) => { const k = /^#closing\/\w+\/(.+)$/.exec(h)?.[1]; if (!k) return null; try { return decodeURIComponent(k); } catch { return k; } };
   const goSec = (p: Part, name: string) => {
-    const cp = el.querySelector<HTMLElement>(`.cpart[data-part="${p}"]`);
-    const b = cp ? Array.from(cp.querySelectorAll<HTMLButtonElement>(".subnav .sub-btn")).find((x) => x.dataset.sec === name || x.textContent?.trim() === name) : null;
-    if (cp && b) pickSec(cp, b.dataset.sec!);
+    const at = openPlace(el, p, name);
+    waiting = at ? null : name;
+    if (at) { sheet.keep(); at.scrollIntoView({ block: "start" }); }
   };
-  /** 긴 묶음을 쪽으로(화면 안 스크롤 없애기). 그린 뒤·단계나 묶음을 바꾼 뒤에 부른다. */
-  const repage = watchBlocks(el);
-  let firstSec = partOf(location.hash) ? secOf(location.hash) : null;   // 처음 열 때 주소에 묶음이 있으면 첫 그리기 뒤 한 번
-  addEventListener("hashchange", () => { const p = partOf(location.hash) ?? (location.hash === "#closing" ? FIRST : null); if (!p) return; pick(p); const s = secOf(location.hash); if (s) goSec(p, s); });
+  /** 아직 못 연 줄. 계산이 끝나기 전에 주소로 들어오면 그 줄이 없으니, 그린 뒤 한 번 더 연다. */
+  let waiting = partOf(location.hash) ? secOf(location.hash) : null;
+  /** 주소가 가리키는 단계·줄을 편다. 화면 틀(shell)이 쪽을 보이고 맨 위로 올린 뒤에 부른다: 먼저 하면 휴대폰에서 자리가 풀린다. */
+  const toPlace = () => { const p = partOf(location.hash) ?? (location.hash === "#closing" ? FIRST : null); waiting = null; if (!p) return; pick(p); const s = secOf(location.hash); if (s) goSec(p, s); };
   let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
   /** 쪽 제목 줄의 기준일(제목은 메뉴 틀이 그린다). */
@@ -230,9 +217,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     model = m;
     forecastStale = false;
     if (!m) { setMeta(""); el.innerHTML = `<section class="closing"><p class="meta">분개장을 수집하면 계산합니다.</p></section>`; return; }
-    let payHtml: string;
-    try { taxesM = buildTaxes(captures, today, m.schedule, fixes); payHtml = renderTaxes(taxesM); }
-    catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
+    let payError = "";
+    try { taxesM = buildTaxes(captures, today, m.schedule, fixes); }
+    catch (e) { taxesM = null; payError = `세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e)}`; }
     // 예상과 실제 대조: 한 해가 안 끝난 장부일 때 그달의 연말 어림을 한 줄 남긴다(같은 달은 마지막 값, 값이 같으면 다시 쓰지 않음).
     // 읽기에 실패하면 기록을 건너뛴다(빈 기록으로 덮어쓰면 지난 전망이 모두 지워진다).
     const got = await backend.get(ESTLOG).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: undefined }));
@@ -254,28 +241,19 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const ym = today.slice(0, 6);
     m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.outlook.year, ym) }, outlooks: m.outlooks.map((o) => ({ ...o, prev: prevEstimate(log, o.year, ym) })) };
     model = m;
-    const next = taxesM?.soon.first;   // 「30일 안에 낼 세금」은 taxes.ts soonOf 한 규칙
-    const payNote = next ? `${mdSlash(next.date)} ${next.label}` : "";
     setMeta(closingMeta(m));
-    el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
-    // 회계·세법 나란히: 항목별(연말 추정 | 지금까지)·해마다 남은 금액(승용차 | 이월결손금 | 세액공제 이월)을 작은 탭으로.
-    function groupTabs(box: HTMLElement, key: string) {
+    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold();
+    view = () => renderClosing(shownM, { part, taxes: taxesM, payError, law, busy, log });
+    el.innerHTML = sheet.fresh();
+    // 한 줄 안에서 갈라 보는 것(계산·남은 달 예상…, 항목별 연말 추정 | 지금까지)은 작은 탭으로. 안쪽 탭부터 묶어야 바깥 탭이 통째로 옮긴다.
+    el.querySelectorAll<HTMLElement>(".tb-scope").forEach((box) => {
       const gs = Array.from(box.querySelectorAll<HTMLElement>(":scope > .grp"));
       gs.forEach((g, i) => { g.dataset.g = String(i); });
-      secTabs(box, key, gs.map((g, i) => ({ title: g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
-    }
-    el.querySelectorAll<HTMLElement>(".tb-scope").forEach((box, bi) => groupTabs(box, `taxbook-${bi}`));
-    // 감면·공제 판정 묶음(해당·확인 필요·조건·해당 없음)을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
-    const cf = el.querySelector<HTMLElement>("form.credits-use");
-    if (cf) {
-      groupTabs(cf, "credits");
-      const save = cf.querySelector<HTMLElement>(":scope > .stab-body > button[type=submit]");
-      if (save) cf.append(save);
-      cf.querySelectorAll<HTMLElement>(".stab-body ul.items").forEach((u) => pageList(u));
-    }
-    if (firstSec) { goSec(part, firstSec); firstSec = null; }
-    requestAnimationFrame(showStep);
-    repage();
+      const name = box.parentElement?.closest<HTMLElement>("[data-tab]")?.dataset.tab ?? "";
+      secTabs(box, `closing-${box.closest(".xr")?.id}-${name}`, gs.map((g, i) => ({ title: g.dataset.tab ?? g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
+    });
+    back();
+    if (waiting && part) { goSec(part, waiting); waiting = null; }
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
@@ -347,6 +325,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   // 예전 프로그램 파일 고르기: 이 브라우저에서만 읽어 답에 합친다.
   el.addEventListener("change", async (ev) => {
     const input = ev.target as HTMLInputElement;
+    if (input.closest("form.year")) { input.form!.requestSubmit(); return; }   // 결산할 해는 고르면 바로 다시 계산
     const kind = input.dataset?.import;
     if (!kind || !input.files?.length) return;
     const note = (t: string) => { const n = (el.querySelector<HTMLElement>(`[data-import="${kind}"]`) ?? input).closest(".import")?.querySelector<HTMLElement>("[data-import-note]"); if (n) n.textContent = t; };
@@ -371,18 +350,6 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       if (changed) { await saveAnswers(backend, storeAnswers(stored, next, year)); await draw(); onModel(model); }
       note(notes.join(" "));
     } catch { note("파일을 읽거나 저장하지 못했습니다."); }
-  });
-  /** 법인세 예상 표에서 줄 하나 고르기: 고른 줄 표시(.is-sel)와 오른쪽 풀이 하나만 보이기. 좁은 화면은 풀이가 표 아래라 그쪽으로 옮겨 보여 준다. */
-  const pickStep = (tr: HTMLElement) => {
-    const box = tr.closest<HTMLElement>(".est-cols")!, k = tr.dataset.step!;
-    box.querySelectorAll<HTMLElement>("tr.pick[data-step]").forEach((x) => x.classList.toggle("is-sel", x === tr));
-    box.querySelectorAll<HTMLElement>(".est-help[data-step]").forEach((x) => { x.hidden = x.dataset.step !== k; });
-    const shown = box.querySelector<HTMLElement>(`.est-help[data-step="${CSS.escape(k)}"]`);
-    if (shown && shown.getBoundingClientRect().top > innerHeight) shown.scrollIntoView({ block: "nearest" });
-  };
-  el.addEventListener("keydown", (ev) => {
-    const k = ev as KeyboardEvent, tr = (k.target as HTMLElement).closest?.<HTMLElement>(".est-cols tr.pick[data-step]");
-    if (tr && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); pickStep(tr); }
   });
   el.addEventListener("click", async (ev) => {
     const t = ev.target as HTMLElement;
@@ -415,9 +382,6 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
-    // 법인세 예상 표 줄: 고르면 오른쪽 「선택한 항목」에 그 줄 풀이(코덱스 04).
-    const pk = t.closest<HTMLElement>(".est-cols tr.pick[data-step]");
-    if (pk) { pickStep(pk); return; }
     // 회계·세법 나란히 항목 줄: 누르면 아래에 풀이·근거 줄을 연다.
     const tb = t.closest<HTMLButtonElement>("button.tb-open");
     if (tb) {
@@ -425,8 +389,6 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       if (more) { more.hidden = !more.hidden; tb.setAttribute("aria-expanded", String(!more.hidden)); }
       return;
     }
-    const sb = t.closest<HTMLButtonElement>("button[data-sec]");
-    if (sb) { pickSec(sb.closest<HTMLElement>(".cpart")!, sb.dataset.sec!); return; }
     // 배당 설명 한 장: 결재 보고서 양식 A4 한 장만 인쇄한다(화면은 그대로).
     if (t.closest("[data-div-print]") && model) { printSheet(dividendSheet(model)); return; }
     // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
@@ -438,9 +400,14 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       } catch { const s = el.querySelector<HTMLElement>("[data-budget-msg]"); if (s) s.textContent = "이 브라우저에 저장하지 못했습니다."; }
       return;
     }
-    const seg = t.closest<HTMLButtonElement>("button[data-part]");
-    // 주소만 바꾼다: 단계 고르기·마지막 본 곳 기억은 hashchange 한 길로(다른 메뉴의 부분 단추와 같게, 뒤로 가기 됨)
-    if (seg) { location.hash = `#closing/${seg.dataset.part}`; return; }
+    const step = t.closest<HTMLElement>("tr[data-step]")?.dataset.step as Part | undefined;
+    if (step) {
+      // 펴진 단계를 다시 누르면 접는다. 다른 단계는 주소로 바꾼다(마지막 본 곳 기억·뒤로 가기는 hashchange 한 길).
+      if (step === part) pick(null);
+      else if (location.hash === `#closing/${step}`) pick(step);
+      else location.hash = `#closing/${step}`;
+      return;
+    }
     const ok = t.closest<HTMLButtonElement>("button.law-ok");
     if (ok) {
       ok.disabled = true;
@@ -470,7 +437,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     } finally { btn.disabled = false; }
   });
   /** 그린 뒤 결산 모델(없으면 null)을 돌려준다 — 현황 화면 요약 숫자에 씀. */
-  return { taxes: () => taxesM, show: async (c: Captures, day = todaySeoul()) => {
+  return { taxes: () => taxesM, toPlace, show: async (c: Captures, day = todaySeoul()) => {
     captures = c; today = day; await draw();
     // 스스로 확인: 1월·7월 첫 열기, 또는 결산 해 값이 「확인 필요」인데 그 해로 전부 받은 적이 없을 때(하루 한 번까지).
     if (model) {
@@ -480,6 +447,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     return model;
   },
+  /** 표에서 확인할 줄 수(제목의 「확인할 것 N가지」와 같은 셈). 메뉴 옆 표시가 읽는다. */
+  needs: () => el.querySelectorAll("[data-part-body] > tr.nd").length,
   /** 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)이 바뀐 뒤: 저장하지 않은 칸의 글을 지키며 다시 계산한다(onModel 은 부르지 않음). */
   async refresh() { if (model || Object.keys(captures).length) await draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); return model; },
   /** 자금 전망(가장 낮은 잔액, 오늘 잔액·곧 나갈 금액)이 바뀌었으면 다시 그린다(세금 숫자는 그대로라 onModel 은 부르지 않는다). */

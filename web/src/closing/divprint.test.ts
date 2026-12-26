@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
 import { dividendSheet } from "./divprint";
 import { printSheet } from "./printsheet";
-import { renderClosing } from "./view";
+import { renderClosing } from "./sheet";
 import type { Captures } from "../localstore";
 
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -38,7 +38,7 @@ describe("배당 설명 한 장", () => {
     expect(nums.length).toBeGreaterThanOrEqual(3);
   });
   it("화면에 인쇄 단추가 있다", () => {
-    expect(renderClosing(m, "credit")).toContain("data-div-print");
+    expect(renderClosing(m, { part: "credit" })).toContain("data-div-print");
   });
 });
 

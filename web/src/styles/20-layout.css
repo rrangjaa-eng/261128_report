@@ -123,6 +123,20 @@
 .csh-ac > tbody > tr:not(.xr) > td:nth-child(n) { padding-top: 2px; padding-bottom: 2px; vertical-align: middle; }
 .csh td.wy .tool-btn { margin-left: 6px; }
 .cs-go > [data-span-pane]:not([hidden]) { display: contents; }
+/* 결산·세금(.csh-cl): 단계가 줄, 펴면 그 단계의 줄. 펼침(.cl-x) 안에는 표·입력 칸·글이 섞여 있다 */
+.csh-cl > thead > tr > th:first-child { width: 330px; }
+.csh-cl > tbody > tr:not(.xr) > td:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.csh-cl > tbody > tr { scroll-margin-top: 36px; }   /* 붙어 있는 제목 줄 아래로 */
+.csh-cl > thead > tr > th.n { width: 124px; }
+.csh-cl > thead > tr > th > small { margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--faint); }
+.cl-x .closing-form, .cl-x .closing-form fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 20px; align-items: start; }
+.cl-x :is(.closing-form, fieldset) > :not(.q), .cl-x .q:has(textarea) { grid-column: 1 / -1; max-width: 100%; }
+.cl-x :is(.closing-form, fieldset) > :is(button, .btn, .tool-btn) { justify-self: start; }
+.cl-x .figs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.cl-x td.how { white-space: normal; }
+.cl-x td.how p { margin: 0; }
+.cl-x > :first-child, .cl-x .grp > :first-child { margin-top: 0; }
+.cl-x > h3:first-child, .cl-x .grp[data-tab] > h3:first-child { display: none; }   /* 줄 이름·작은 탭 이름이 제목이다 */
 /* 고르기 칸들(.cs-pick, 비용표): 팀·기간·체크·받기 */
 .cs-pick { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 10px; }
 .cs-pick select { font: inherit; font-size: 13.5px; height: 32px; padding: 0 6px; border: 1px solid var(--rule); border-radius: 4px; }
@@ -169,6 +183,8 @@
   .sheet-box .csh-p > thead > tr > th:is(:nth-child(3), :nth-child(5), :nth-child(7)), .sheet-box .csh-p > :is(tbody, tfoot) > tr:not(.xr) > td:is(:nth-child(3), :nth-child(5), :nth-child(7)) { width: 0; padding: 0; font-size: 0; overflow: hidden; }
 }
 @media (min-width: 861px) and (max-width: 1180px) {   /* 좁은 PC: 까닭은 숫자 아래 줄에 */
+  .csh-cl > thead > tr > th:first-child { width: 270px; }
+  .csh-cl > thead > tr > th.n { width: 112px; }
   .csh-c > thead > tr > th:first-child { width: 220px; }
   .csh-c > thead > tr > th:nth-child(4) { width: 128px; }
   .csh-c > thead > tr > th.act { width: 104px; }
@@ -223,11 +239,11 @@
   .csh:is(.csh-g, .csh-p, .csh-q) > :is(tbody, tfoot) > tr:not(.xr) > td:not(:first-child, .tot, .wy) { grid-column: auto; align-self: end; font-size: 12.5px; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td:not(:first-child, .tot, .wy) { grid-column: auto; min-width: 0; align-self: end; font-size: 12.5px; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td.t { grid-column: 1 / -1; padding-left: 14px; }
-  /* 비용표: 억 단위가 셋씩 */
-  .csh:is(.csh-cost, .csh-costy) > :is(tbody, tfoot) > tr:not(.xr) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .csh:is(.csh-cost, .csh-costy) > :is(tbody, tfoot) > tr:not(.xr) > td.n:not(.tot) { grid-column: auto; align-self: end; }
-  .csh:is(.csh-cost, .csh-costy) > :is(tbody, tfoot) > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / 3; }
-  .csh:is(.csh-cost, .csh-costy) > :is(tbody, tfoot) > tr:not(.xr) > td.tot:nth-child(n) { grid-column: 3; grid-row: 1; justify-self: end; }
+  /* 비용표·결산: 억 단위가 셋씩 */
+  .csh:is(.csh-cost, .csh-costy, .csh-cl) > :is(tbody, tfoot) > tr:not(.xr) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .csh:is(.csh-cost, .csh-costy, .csh-cl) > :is(tbody, tfoot) > tr:not(.xr) > td.n:not(.tot) { grid-column: auto; align-self: end; }
+  .csh:is(.csh-cost, .csh-costy, .csh-cl) > :is(tbody, tfoot) > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / 3; }
+  .csh:is(.csh-cost, .csh-costy, .csh-cl) > :is(tbody, tfoot) > tr:not(.xr) > td.tot:nth-child(n) { grid-column: 3; grid-row: 1; justify-self: end; }
   /* 지급 요청: 낼 날·승인·자금계획을 한 줄에 */
   .csh-rq > tbody > tr:not(.xr) > td.t:is([data-l="승인"], [data-l="자금계획"]), .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t[data-l] { grid-column: auto; padding-left: 0; }
   .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t:is([data-l="내용"], [data-l="은행과 계좌"]) { grid-column: span 2; padding-left: 14px; }
@@ -242,8 +258,8 @@
   .csh > :is(tbody, tfoot) > tr > td.d:empty { display: block; }
   .csh > :is(tbody, tfoot) > tr:not(.xr) > td.n:not(.tot) { font-size: 12.5px; letter-spacing: -.03em; }
   .csh > :is(tbody, tfoot) > tr > td.n[data-l]::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 400; line-height: 1.25; white-space: normal; color: var(--faint); }
-  .csh > :is(tbody, tfoot) > tr:not(.xr) > td.pv, .csh > :is(tbody, tfoot) > tr:not(.xr) > td.wy { grid-column: 1 / -1; padding-left: 14px; font-size: 13.5px; text-align: left; }
-  .csh > :is(tbody, tfoot) > tr:not(.xr) > td.pv:not(:empty)::before { content: "지난 보고 "; }
+  .csh > :is(tbody, tfoot) > tr:not(.xr) > td.pv:not([data-l]), .csh > :is(tbody, tfoot) > tr:not(.xr) > td.wy { grid-column: 1 / -1; padding-left: 14px; font-size: 13.5px; text-align: left; }
+  .csh > :is(tbody, tfoot) > tr:not(.xr) > td.pv:not([data-l], :empty)::before { content: "지난 보고 "; }
   .csh > :is(tbody, tfoot) > tr:not(.xr) > td.wy:empty, .csh > :is(tbody, tfoot) > tr:not(.xr) > td.n:empty { display: none; }
   /* 자료: 이름·받기 / 받은 때·다음·쓰는 보고 / 맞춰 본 결과. 묶음 줄은 이름·묶음 받기만 */
   .csh-c > tbody > tr:not(.xr) { grid-template-columns: 1.3fr 1fr 1.3fr; }
@@ -376,10 +392,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   /* 자료 하나를 펼치면 그 자료의 칸 표만 보인다(목록은 접어 둠). 이름 줄을 다시 누르면 목록으로. */
   .src-grid:has(> details[open]) > :not([open]) { display: none; }
   .src-grid > details[open] > summary::after { content: "‹ 자료 목록으로"; margin-left: auto; font-size: 13px; color: var(--muted); }
-  /* 결산·세금: 묶음 탭과 같은 이름의 제목은 숨기고, 묶음 탭 줄은 낮게 */
-  .closing .cpart > .subnav ~ .csec > h3:first-child { display: none; }
-  .closing .sub-btn { font-size: 13px; padding: 0 7px; min-height: 32px; }
-  .closing .subnav { margin-bottom: 6px; }
 }
 @media (min-width: 1100px) {
   /* 진행 단계: 한 줄에 한 프로젝트(긴 까닭은 줄임표, 마우스를 올리면 전체) */
@@ -391,13 +403,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   [data-ft="stages"] td details.how { display: inline-block; vertical-align: top; margin: 0 0 0 8px; }
   [data-ft="stages"] td details.how[open] p { white-space: normal; width: 280px; margin: 2px 0 0; }
 }
-/* ── 결산·세금: 긴 묶음은 쪽으로 나눈다(closing/blockPager.ts). 숨김은 쪽 표와 같은 pg-off(08-own-tables.css, 화면에서만) ── */
-.csec-pager { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-.csec-pager .csec-pager-gap { flex: 1 1 auto; }
-.closing .csec[hidden] + .csec-pager { display: none; }
-@media (min-width: 861px) { .closing .sec-next { margin: 10px 0 0; padding-top: 8px; } }
-@media print { .csec-pager { display: none; } }
-
 /* ── 내려도 붙어 있는 표 제목 줄: 바탕을 채워 아래로 지나가는 내용과 글자가 겹치지 않게(사용자 2026-12-02 「표 제목과 내린 내용이 겹쳐 보인다」).
    19-ink-line 의 background: none 보다 뒤·더 좁게 잡는다. 인쇄는 붙지 않으니 화면에서만. ── */
 @media screen {
@@ -434,8 +439,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 /* 16. 화면 글씨는 12px 아래로 내리지 않는다(2026-12-02 점검: 바로 처리 N·예상 금액·견적·칸 이름·차트 눈금·「고침」이 10~11.5px). 인쇄는 그대로. */
 @media screen {
-  .doc td.n .sub, .ed-tbl .sub, .ed-tbl .ed-kind, .ft-dir, .ft-stack td[data-l]::before, .cstep-n,
-  .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub { font-size: 12px; }
+  .doc td.n .sub, .ed-tbl .sub, .ed-tbl .ed-kind, .ft-dir, .ft-stack td[data-l]::before, .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub { font-size: 12px; }
   figure.chart svg text { font-size: 12px; }
 }
 /* 19. 휴대폰: 누르는 것이 24px보다 작았다(뒤로·근거 링크·글자 단추·접는 제목·체크 상자). 누를 자리만 넓히고 글씨·배치는 그대로. */
@@ -497,13 +501,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 @media screen and (max-width: 860px) {
   body { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
   .drawer-b { overscroll-behavior: contain; }   /* 근거 서랍 안을 끝까지 굴려도 뒤 쪽이 따라 구르지 않게 */
-  /* 결산 단계: 옆으로 밀던 한 줄 → 두 칸 격자(7단계가 한눈에) */
-  .closing .csteps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .closing .cstep { min-width: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .closing .cstep:nth-child(2n) { border-right: 0; }
-  .closing .cstep:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }   /* 홀수 개면 마지막 단계는 한 줄 전체 */
-  .closing .cstep-t { min-width: 0; }
-  .closing .cstep-t b, .closing .cstep-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* 주별 예상 날짜 칸은 한 줄 */
   body [data-own="cash"] table tbody td:first-child { white-space: nowrap; }
 }
@@ -513,13 +510,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
    좁은 화면(1100px 미만)은 위아래로 쌓는다. 두 칸은 같은 높이에서 시작(STANDARD 「견주는 두 칸」). */
 @media (min-width: 1100px) {
   .md-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
-  /* 본 표가 왼쪽 2, 고른 줄 풀이가 오른쪽 1(법인세 예상, 2026-12-17 코덱스 04). 같은 격자에 비율만 바꿈. */
-  .md-cols.md-main { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 }
-/* 법인세 예상 오른쪽 「선택한 항목」: 고른 줄 이름·쉬운 풀이·계산식, 그 아래 계산에 쓴 자료 */
-.est-side > h4, .est-help > h4 { margin: 14px 0 6px; font-size: 15px; }
-.est-help > p { margin: 0 0 8px; }
-.est-side > p.meta:first-child { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
 /* 고를 수 있는 줄(.pick)·고른 줄(.is-sel): 점검 목록·경영 살핌 목록과 자세히 표가 한 모양. 줄을 고를 수 있는지는 그리는 쪽이 .pick 으로 정한다
    (점검은 나란히 볼 때만 — 좁은 화면은 줄 아래 펼침이라 고르지 않음, 경영 살핌은 모든 너비). */
 .md-cols tr.pick { cursor: pointer; }

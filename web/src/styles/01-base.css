@@ -144,12 +144,10 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
   .fig > a { justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; }
   .fig dd { text-align: right; }
 }
-/* ── 결산 네 부분 버튼 ── */
-.closing .figs { margin-top: 12px; }
+/* ── 이어진 단추 줄 ── */
 .seg { display: flex; gap: 0; border: 1px solid var(--ink); border-radius: 4px; overflow: hidden; }
 .seg-btn { flex: 1 1 0; font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 8px; border: 0; border-left: 1px solid var(--ink); color: var(--ink); cursor: pointer; }
 .seg-btn:first-child { border-left: 0; }
 .seg-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 @media (max-width: 600px) { .seg-btn { font-size: 13px; padding: 0 4px; } }
-.closing .cpart > h3:first-child { border-top: 0; margin-top: 12px; }
 

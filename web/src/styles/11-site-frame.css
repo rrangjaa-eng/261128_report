@@ -16,7 +16,7 @@ main { max-width: none; margin: 0; }
   .fit-flow > * { flex: none; }
   .fit-flow > .fit-flow { flex: 1; }
   .fit-flow > .fit-scroll { flex: 1 1 auto; min-height: 120px; overflow: auto; overscroll-behavior: contain; }
-  .fit-scroll thead th { position: sticky; top: 0; z-index: 1; }
+  .fit-scroll thead th { position: sticky; top: -2px; z-index: 1; }   /* 겹친 괘선 두께만큼 위로: 붙은 제목 줄 위로 지나간 글이 비치지 않게 */
 }
 /* 휴대폰(860px 이하 화면)만 빼고(낮은 화면·인쇄 포함) 본문 칸과 부분 칸은 세로 flex — 자식 여백이 겹치지 않는다. 높이 채우기는 위 고정 틀에서만. */
 @media not screen, screen and (min-width: 861px) { .shell, .page > .pane { display: flex; flex-direction: column; } }
@@ -243,22 +243,6 @@ dialog.changes { max-width: 560px; }
 /* 보고서 목록 상태 글자 */
 .rl-st { font-size: 13px; }
 .rl-st.is-ok { color: var(--ok, #1d6b3a); } .rl-st.is-warn { color: var(--warn, #8a5a00); } .rl-st.is-bad { color: var(--bad, #a61b1b); } .rl-st.is-info { color: var(--muted); font-weight: 400; }
-/* 결산·세금 단계(시안 2026-12-01): 왼쪽 단계 목록 + 오른쪽 상세 */
-.csteps { position: sticky; top: 0; display: flex; flex-direction: column; border: 1px solid var(--rule); background: #fff; }
-.cstep { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; cursor: pointer; font: inherit; color: inherit; min-height: 44px; }
-.cstep:last-child { border-bottom: 0; }
-.cstep:hover { background: #f5f5f5; }
-.cstep[aria-pressed="true"] { background: var(--ink, #1b1d21); color: #fff; }
-.cstep[aria-pressed="true"] small { color: #d6d6d6; }
-.cstep-n { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid currentColor; font-size: 11.5px; display: grid; place-items: center; margin-top: 1px; }
-.cstep-t b { display: block; font-size: 14px; font-weight: 600; }
-.cstep-t small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-.cstep-t small.is-warn { color: var(--warn, #8a5a00); font-weight: 600; } .cstep-t small.is-ok { color: var(--ok, #1d6b3a); }
-.cdetail > .cpart > h3:first-child, .cdetail > .cpart > :first-child h3:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
-@media (max-width: 860px) {
-  .csteps { margin-bottom: 12px; z-index: 2; }
-  .cstep { flex: none; border-bottom: 0; border-right: 1px solid var(--line); min-width: 150px; }
-}
 
 @media (max-width: 600px) {
   .wl-nhead { display: none; }
