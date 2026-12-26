@@ -244,7 +244,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
+  onShow: (page, kept) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });

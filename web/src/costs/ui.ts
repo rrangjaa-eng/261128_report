@@ -70,7 +70,7 @@ export function mountCosts(root: HTMLElement, today: () => string, model: { rep:
     /** c = costLines(all, fixes) 한 번 정리한 분개장 줄. 다시 계산 단계가 한 번 만들어 비용표·경영 살핌에 함께 넘긴다(같은 정리 되풀이 금지). */
     show(c: CostLines) {
       got = c;
-      trial = trialCheck(c.lines, c.trial ? { rows: c.trial.rows, asOf: c.trial.asOf } : null);
+      trial = trialCheck(c.raw, c.trial ? { rows: c.trial.rows, asOf: c.trial.asOf } : null);
       // 해는 shownYear 하나(경영 살핌과 같음). 장부 해가 바뀌면(1월 새 분개장) 처음 해에 머물러 있던 비용표도 따라간다.
       const year = shownYear(c);
       if (!year) { s = null; root.innerHTML = `<p class="meta">위하고 분개장을 수집하면 계정과목별 비용표가 나옵니다.</p>`; return; }

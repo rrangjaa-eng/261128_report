@@ -29,7 +29,7 @@ export function mountWatch(root: HTMLElement, save: { write: <K extends NoteKind
   const goRow = (key: string) => {
     const q = (id: string) => box()?.querySelector<HTMLElement>(`tr[data-x="${CSS.escape(`${id}-${key}`)}"]`) ?? null, now = q("c");
     const tr = now && !now.closest<HTMLElement>("[data-span-pane]")!.hidden ? now : q("a");
-    waiting = c ? null : key;
+    waiting = c?.w ? null : key;
     if (!tr) return;
     revealInSheet(tr);
     sheet.keep();

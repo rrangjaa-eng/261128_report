@@ -204,6 +204,16 @@ describe("비용을 셀 장부 줄 한 곳(costLines): 비용표 메뉴·경영 
     expect(costSavings(costPair(c.lines, c.prevLines, { year: "2026", from: 1, to: 1 })).prev).toBe(70);
     expect(costLines(cap(false), null).prevLines).toBeNull();
   });
+  it("시산표와는 마감·원가 대체 전표까지 든 장부 그대로(raw)로 견준다: 시산표에도 그 전표가 들어 있다", () => {
+    const cap = { wehago_journal: { label: "분개장", parts: { a: { at, rows: [
+      j("20260510", "1", "63300", "행사외주비", 1000, 0), j("20260510", "1", "10300", "보통예금", 0, 1000),
+      j("20261231", "8", "17000", "진행중행사", 1000, 0), j("20261231", "8", "63300", "행사외주비", 0, 1000),
+      j("20261231", "9", "45200", "행사매출원가", 1000, 0), j("20261231", "9", "17000", "진행중행사", 0, 1000),
+    ] } } } } as unknown as Captures;
+    const c = costLines(cap, null), trial = { asOf: "20261231", rows: [{ cd_acctit: "45200", nm_acctitpr: "행사매출원가", llp: 1000, rrp: 0 }] };
+    expect(c.lines.length).toBe(2);   // 비용표 금액은 계정별 원가 그대로
+    expect(trialCheck(c.raw, trial)!.status).toBe("ok");
+  });
 });
 
 describe("경영 살핌 ② 계정별 추이·연말 예상(costTrend)", () => {

@@ -84,6 +84,20 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     const y = buildOwn(closed, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model;
     expect(y.profit.ytd.revenue).toBe(1200);
   });
+  it("재무 상태 표는 마감·원가 대체 전표까지 든 장부 그대로 되돌린다(시산표에도 그 전표가 들어 있음)", () => {
+    const moved = [
+      j("20261231", "95", "1", "17000", "진행중행사", 200, 0), j("20261231", "95", "2", "63300", "행사외주비", 0, 200),
+      j("20261231", "96", "1", "45200", "행사매출원가", 200, 0), j("20261231", "96", "2", "17000", "진행중행사", 0, 200),
+    ];
+    const buy = [j("20261120", "4", "1", "63300", "행사외주비", 200, 0), j("20261120", "4", "2", "10300", "보통예금", 0, 200)];
+    const c = { ...dec, wehago_journal: { label: "분개장", parts: { a: { at, rows: [...y2026.slice(0, 4), ...buy, ...moved] } } },
+      wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [
+        { cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 }, { cd_acctit: "10800", nm_acctit: "외상매출금", llp: 1200, rrp: 0 }, { cd_acctit: "45200", nm_acctit: "행사매출원가", llp: 200, rrp: 0 },
+      ], info: { 기준일: "20261231" } } } } } as Captures;
+    const rows = buildOwn(c, "20270112", { minCash: null, focus: "month", until: "20261130" })!.model.statement!.rows;
+    const cost = rows.filter((r) => /^(63300|633|45200|452)/.test(r.code)).map((r) => [r.code.slice(0, 3), r.amount]);
+    expect(cost).toEqual([["633", 200]]);
+  });
   // 코덱스 검토 보고 M03: 1월에 연 12월 보고의 제목 해·팀 목표 해는 보고 달의 해(지금 해가 아님). 여러 해로 확인.
   it("제목은 보고 달의 해(2026년 12월), 팀 목표도 그해 것", () => {
     expect(text(renderCeoMonth(m, { added: new Set<string>() }))).toContain("2026년 12월 월간 보고");

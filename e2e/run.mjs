@@ -1250,6 +1250,21 @@ async function navChecks(page, log, vp) {
     await go("#closing/credit"); await go("#results/pl");
     await page.locator('#page-results .menu-seg [data-go="closing"]').click(); await page.waitForTimeout(300);
     if (await at() !== "#closing/credit") problems.push(`결산·세금 단추가 마지막 본 단계로 안 감(${await at()})`);
+    // 돌아오면 두고 간 그대로: 주소로 연 줄을 접고 다른 줄을 폈으면, 부분 단추로 돌아와도 편 줄이 그대로이고 접은 줄이 다시 펴지지 않는다
+    for (const [part, hash] of [["watch", "#watch/cost-trend"], ["closing", "#closing/credit"]]) {
+      await go(hash); await page.waitForTimeout(200);
+      const open = () => page.evaluate((p) => [...document.querySelectorAll(`#page-${p} .csh-x button[aria-expanded="true"]`)].map((x) => x.dataset.part ?? x.getAttribute("aria-controls")).join(), part);
+      const first = await open();
+      await page.evaluate((p) => document.querySelectorAll(`#page-${p} .csh-x button[aria-expanded="true"]`).forEach((x) => x.click()), part);
+      const left = await open();
+      if (first === left) problems.push(`${part}: 편 줄을 접지 못함(${first})`);
+      await go("#results/pl");
+      await page.locator(`#page-results .menu-seg [data-go="${part}"]`).click(); await page.waitForTimeout(400);
+      if (await at() !== hash) problems.push(`${part}: 주소 ${await at()}`);
+      if (await open() !== left) problems.push(`${part}: 돌아오니 두고 간 화면이 아님(두고 감 [${left}] → 돌아옴 [${await open()}])`);
+      await go("#today"); await go(hash);   // 링크·주소로 오면 그 줄을 다시 편다
+      if (await open() !== first) problems.push(`${part}: 링크로 왔는데 그 줄이 안 펴짐([${await open()}])`);
+    }
     // 글쇠로 누른 단추·메뉴에 초점이 남는다(다시 그려도 잃지 않음)
     const focused = () => page.evaluate(() => { const x = document.activeElement; return x?.getClientRects().length ? x.getAttribute("data-go") ?? x.getAttribute("data-tab") : null; });
     await page.locator('#page-closing .menu-seg [data-go="results/cost"]').focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(300);

@@ -23,7 +23,7 @@ export function costLines(all: Captures, fixes: CheckFixes | null) {
   const inp = inputsFromCaptures(all, fixes);
   // 작년 줄은 대표 보고·결산과 같은 점검(calc/prev.ts: 모두 작년 날짜·못 읽는 줄 없음·차변 = 대변)을 거친 book 만. 어긋나면 모름.
   const b = bookYears(inp.journalRows, inp.prevJournalRows);
-  return { lines: b.lines, prevLines: b.prev?.book ?? null, trial: inp.trial, bookDay: inp.bookDay, year: b.year };   // year = 장부의 해(1월 초 결산 전에도 작년 장부면 작년)
+  return { lines: b.lines, raw: b.raw, prevLines: b.prev?.book ?? null, trial: inp.trial, bookDay: inp.bookDay, year: b.year };   // year = 장부의 해(1월 초 결산 전에도 작년 장부면 작년)
 }
 
 /** costLines 결과(비용표·경영 살핌이 함께 씀). */
@@ -324,6 +324,7 @@ export interface TrialCheck { asOf: string; status: "ok" | "fail" | "unknown"; c
 export interface TrialRow { code: string; name: string; journal: number; trial: number | null }
 
 /** 위하고 시산표(올해 1/1~기준일 누계)와 비용 계정 묶음별 원 단위 대조. 비용 계정은 초기이월이 없다. */
+/** lines = 마감·원가 대체 전표까지 든 장부 그대로(costLines 의 raw). 시산표에도 그 전표가 들어 있다. */
 export function trialCheck(lines: JournalLine[], trial: { rows: RawRow[]; asOf: string | null } | null): TrialCheck | null {
   if (!trial?.asOf) return null;
   const year = trial.asOf.slice(0, 4);
