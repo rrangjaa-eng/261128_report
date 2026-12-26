@@ -425,15 +425,35 @@ describe("작년 중간에 세운 회사(2025-02-01 설립, 1월 전표 없음)"
     expect([at("작년 같은 기간"), at("작년 한 해")]).toEqual([1000, 1100]);
     expect(w.detail("cost-save", "83100")!.why![0]!.rows[0]!.cells).toEqual(["거래처1", 2200, 1000, 1200]);
   });
-  it("작년 칸을 낸 표는 작년이 몇 월부터의 금액인지 적는다(설립 전 달이 기간에 들 때만)", () => {
+  it("작년 칸이 있는 표는 작년이 몇 월부터의 금액인지 표 바로 위에 알린다(설립 전 달이 기간에 들 때만)", () => {
     const w = buildWatch({ ...input, founded: "20250201" }), note = "회사를 2025년 2월에 세워 작년 금액은 2월부터입니다.";
-    for (const k of ["cost-save", "cost-trend", "cost-trade", "cost-monthly", "cost-fixed", "labor"]) expect(w.detail(k)!.how, k).toContain(note);
-    expect(buildWatch({ ...input, from: 2, founded: "20250201" }).detail("cost-save")!.how).not.toContain("세워");
+    for (const k of ["cost-save", "cost-trend", "cost-trade", "cost-monthly", "cost-fixed", "labor"]) expect(w.detail(k)!.caution, k).toBe(note);
+    expect(w.detail("cost-breakeven")!.caution).toBeUndefined();   // 작년 칸 없는 표
+    expect(buildWatch({ ...input, from: 2, founded: "20250201" }).detail("cost-save")!.caution).toBeUndefined();
+    expect(buildWatch({ ...input, founded: null }).detail("cost-save")!.caution).toBeUndefined();
+  });
+  it("「주의」는 두 해에 다 있는 달끼리 견줘 붙인다: 매달 똑같이 쓴 비용은 작년이 한 달 짧아도 주의 아님", () => {
+    const flat = (y: string, from: number, sales: (m: number) => number, v = 100) => normalizeJournal(Array.from({ length: 12 - from }, (_, k) => from + k).flatMap((m) => ((mm) => [
+      r(`${y}${mm}10`, "83100", "지급수수료(판)", v), r(`${y}${mm}15`, "80200", "직원급여(판)", v), r(`${y}${mm}20`, "41200", "용역매출", 0, sales(m))])(String(m).padStart(2, "0")))).lines;
+    const flags = (v: number) => { const w = buildWatch({ ...input, lines: flat("2026", 1, (m) => (m === 1 ? 200 : 1000), v), prevLines: flat("2025", 2, () => 1000), founded: "20250201" });
+      return ["cost-save", "labor"].map((k) => w.rows.find((x) => x.key === k)!.flag); };
+    expect(flags(100)).toEqual([null, null]);
+    expect(flags(110)).toEqual(["주의", "주의"]);
+  });
+  it("업무일지 작년 칸도 설립한 달부터 일지가 있으면 나온다", () => {
+    const e = (date: string) => ({ id: date, date, kind: "이슈" as const, area: "자금·지급" as const, text: date, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" });
+    const worklog = { ...emptyWorklog(), entries: [e("2025-02-03"), e("2026-03-03")] };
+    expect(prevOfRow(buildWatch({ ...input, worklog, founded: "20250201" }), "work-kind")).not.toBeNull();
+    expect(prevOfRow(buildWatch({ ...input, worklog, founded: null }), "work-kind")).toBeNull();
+  });
+  it("설립일을 몰라 비운 때는 어디에 답하면 채워지는지 알린다", () => {
+    expect(buildWatch({ ...input, founded: null }).detail("cost-save")!.how).toContain("결산·세금의 설립일");
+    expect(buildWatch({ ...input, prevLines: null, founded: "20250201" }).detail("cost-save")!.how).not.toContain("설립일");
   });
   it("팀 1인당 매출총이익의 작년 인원은 회사가 있던 달로만 평균 낸다", () => {
     const team = (ls: typeof input.lines) => ls.map((l) => ({ ...l, deptCode: "0001", deptName: "행사1팀", ...(l.account === "80200" ? { empCode: "1", empName: "가" } : {}) }));
     const w = buildWatch({ ...input, lines: team(input.lines), prevLines: team(input.prevLines), founded: "20250201" });
-    expect(prevOfRow(w, "team-gp-head")).toBe(10 * (1000 - 0));   // 매출 1,000 × 10달 ÷ 1명
+    expect(prevOfRow(w, "team-gp-head")).toBe(10000);   // 매출 1,000 × 10달 ÷ 1명
   });
   it("설립일을 모르면 예전처럼 비운다(빠진 자료와 가를 수 없음)", () => {
     expect(prevOfRow(buildWatch({ ...input, founded: null }), "cost-save")).toBeNull();

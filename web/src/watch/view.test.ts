@@ -62,6 +62,11 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     expect(h).not.toContain("줄을 누르면");
     expect(h).toContain('<tr data-ft-row>');
   });
+  it("먼저 알아야 할 것(caution)은 접지 않고 표 바로 위에 보인다", () => {
+    const d: WatchDetail = { cols: [{ label: "계정", unit: null }], rows: [{ key: "1", cells: ["임차료"], flag: null }], how: "계산", caution: "작년 금액은 2월부터입니다." };
+    expect(detailHtml(row({}), d, null)).toContain('</h2><p class="meta">작년 금액은 2월부터입니다.</p><div class="ft-stack">');
+    expect(detailHtml(row({}), { ...d, caution: undefined }, null)).toContain('</h2><div class="ft-stack">');
+  });
   it("덧붙는 표(extra)는 자세히 표 아래에 제목과 함께, 계산 방법보다 앞", () => {
     const d: WatchDetail = { cols: [{ label: "달", unit: null }, { label: "직원 수", unit: "명" }], rows: [{ key: "m", cells: ["11월", 12], flag: null }],
       extra: [{ title: "직접 넣은 지원금 조건", cols: [{ label: "지원금", unit: null }, { label: "남은 날", unit: "일" }], rows: [{ key: "s", cells: ["가상 지원금", 30], flag: null }] }], how: "직원 수" };

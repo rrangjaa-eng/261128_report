@@ -9,7 +9,7 @@ import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
 import { trialNets } from "../calc/statement";
 import { voucherOrder, NO_TRADE, tradeKey, voucherKey } from "../calc/keys";
-import { bookYears, coversMonths } from "../calc/prev";
+import { bookYears, coversMonths, firstMonthOf } from "../calc/prev";
 import { salesTotal } from "../calc/sales";
 import type { Remaining } from "../closing/remaining";
 import { inputsFromCaptures } from "../calc/fromCaptures";
@@ -156,11 +156,13 @@ const salesOf = (lines: JournalLine[], year: string, o: Period) => Math.round(sa
 /** 매출 대비. 매출이 0 이하(반품이 더 많은 기간)면 비율이 뜻이 없어 null. */
 export const share = (v: number | null, sales: number | null) => (v === null || sales === null || sales <= 0 ? null : v / sales);
 
-/** 아낄 곳 「주의」 규칙 한 곳: 작년보다 늘었고 매출 대비 비율도 올랐나(매출이 는 만큼 는 것은 아님). 계정마다(costSavings)·인건비 합(costLabor)이 함께 쓴다. */
+/** 아낄 곳 「주의」 규칙 한 곳: 작년보다 늘었고 매출 대비 비율도 올랐나(매출이 는 만큼 는 것은 아님). 올해 값은 작년에도 회사가 있던 달끼리(costPair since)의 것을 넣는다. 계정마다(costSavings)·인건비 합(costLabor)이 함께 쓴다. */
 export function outpaces(now: number, prev: number | null, salesNow: number | null, salesPrev: number | null): boolean {
   const a = share(now, salesNow), b = share(prev, salesPrev);
   return prev !== null && now - prev > 0 && a !== null && b !== null && a - b > 1e-9;
 }
+/** 달별 금액을 k번째 달부터 더함. */
+const sumFrom = (months: readonly number[], k: number) => months.slice(k).reduce((a, b) => a + b, 0);
 /** 달별 장부 매출(salesTotal, 달 YYYYMM 마다). 경영 살핌 달별 표(인건비·행사 대금 시차)가 함께 쓴다. */
 export const monthSales = (lines: JournalLine[], months: readonly string[]): number[] =>
   months.map((m) => salesTotal(lines, `${m}01`, `${m}31`).amount);
@@ -179,6 +181,8 @@ export interface Saving {
  *  아낄 곳(costSavings)·계정별 추이(costTrend)는 이것을 받아 쓴다(표를 두 번 만들지 않음). */
 export function costPair(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period) {
   const py = String(+o.year - 1), pl = prevOf(prevLines, py, o), plYear = prevOf(prevLines, py, { year: py, from: 1, to: 12, founded: o.founded });
+  // 두 해를 견줄 수 있는 첫 달(작년 중간에 세웠으면 세운 달). 「주의」는 이 달부터만 견준다: 달 수가 다르면 똑같이 써도 는 것으로 보인다.
+  const since = pl ? firstMonthOf(py, o.from, o.founded) : o.from;
   const tNow = buildCostTable(lines, { ...o, secs: SAVE_SECS });
   const tPrev = pl ? buildCostTable(pl, { ...o, year: py, secs: SAVE_SECS }) : null;
   const tYear = plYear ? buildCostTable(plYear, { year: py, from: 1, to: 12, secs: SAVE_SECS }) : null;
@@ -186,31 +190,33 @@ export function costPair(lines: JournalLine[], prevLines: JournalLine[] | null, 
   const seen = new Set<string>(), parents: CostParent[] = [];
   for (const p of [...ps(tNow), ...ps(tPrev), ...ps(tYear)]) if (!seen.has(p.code)) { seen.add(p.code); parents.push(p); }
   const totals = (t: CostTable | null) => (t ? new Map(ps(t).map((p) => [p.code, p.total])) : null);
-  return { o, py, lines, pl, tNow, tPrev, tYear, parents, nameOf: listNames(parents), now: totals(tNow)!, prev: totals(tPrev), prevYear: totals(tYear) };
+  return { o, py, since, lines, pl, tNow, tPrev, tYear, parents, nameOf: listNames(parents), now: totals(tNow)!, prev: totals(tPrev), prevYear: totals(tYear) };
 }
 export type CostPair = ReturnType<typeof costPair>;
 
 /** 같은 달(from~to) 올해 비용표 ↔ 작년 비용표를 계정(묶음)마다 견준다. 늘어난 금액 큰 순(작년 모르면 올해 큰 순). */
 export function costSavings(c: CostPair) {
-  const { o, py, pl } = c;
+  const { o, py, pl, since } = c;
   const salesNow = salesOf(c.lines, o.year, o), salesPrev = pl ? salesOf(pl, py, o) : null;
+  const salesSame = since === o.from ? salesNow : salesOf(c.lines, o.year, { ...o, from: since });
+  const same = new Map(c.tNow.groups.flatMap((g) => g.parents).map((p) => [p.code, sumFrom(p.months, since - o.from)]));
   const rows: Saving[] = c.parents.filter((p) => c.now.has(p.code) || c.prev?.has(p.code)).map((p): Saving => {
     const now = c.now.get(p.code) ?? 0;
     const prev = c.prev ? c.prev.get(p.code) ?? 0 : null;
     const diff = prev === null ? null : now - prev;
     const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev);
-    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: outpaces(now, prev, salesNow, salesPrev) ? "주의" : null };
+    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: outpaces(same.get(p.code) ?? 0, prev, salesSame, salesPrev) ? "주의" : null };
   }).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
-  return { rows, salesNow, salesPrev, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null };
+  return { rows, salesNow, salesSame, salesPrev, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null };
 }
 
 /** 경영 살핌 ⑤ 고정·변동: 손익분기(calc/breakeven.ts)와 같은 규칙 — 고정비 = 판관비 전부, 변동비 = 원가, 영업외비용은 따로.
  *  비용표 한 벌(costPair)의 계정 묶음 값을 구분별로 모으기만 한다(장부를 다시 읽지 않음). salesNow = costSavings 가 낸 그 기간 매출. */
 /** 인건비(급여·상여·퇴직급여 801~806, 팀별 인건비와 같은 묶음) 달별: 비용표 계정 값을 모으기만 한다. 작년은 같은 달(비용표가 작년 장부로 그 달들을 다 덮을 때만). */
-export function costLabor(c: CostPair, s: { salesNow: number; salesPrev: number | null }) {
+export function costLabor(c: CostPair, s: { salesSame: number; salesPrev: number | null }) {
   const m = costMonths(c, isSalary), labor = m.now, prevLabor = m.prev;
   const n = m.total, p = m.prevTotal;
-  return { months: c.tNow.months, labor, prevLabor, now: n, prev: p, flag: outpaces(n, p, s.salesNow, s.salesPrev) ? "주의" as const : null };
+  return { months: c.tNow.months, labor, prevLabor, now: n, prev: p, flag: outpaces(sumFrom(labor, c.since - c.o.from), p, s.salesSame, s.salesPrev) ? "주의" as const : null };
 }
 /** 비용표 세목(장부 계정 코드 그대로) 한 줄씩, 묶음 이름과 함께. 경영 살핌 경품·상품권(고른 계정)이 쓴다. */
 export const costLeaves = (t: CostTable | null): (CostRow & { parentName: string })[] =>

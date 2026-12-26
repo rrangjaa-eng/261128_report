@@ -42,7 +42,8 @@ export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
 /** pickWhy: 표에서 줄을 고르면 why(원인 표)가 나오는 항목. hint = 고르기 전 안내, title = 고른 뒤 표 제목(「<줄 이름> · title」). 없으면 화면은 줄을 고르게 하지 않는다. */
 /** notes: 자세히 아래에 붙일 직접 넣는 칸 입력 표(종류마다 하나, 화면 watch/notesForm.ts). options = 고르는 칸(select)의 보기. */
 export interface WatchNoteForm { kind: NoteKind; options?: { value: string; label: string }[] }
-export interface WatchDetail extends WatchTable { pickWhy?: { hint: string; title: string }; notes?: WatchNoteForm[]; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
+export interface WatchDetail extends WatchTable { pickWhy?: { hint: string; title: string }; notes?: WatchNoteForm[]; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string;
+  /** 숫자를 읽기 전에 알아야 할 것(표 바로 위에 보임): 작년 중간에 세워 작년 금액의 달 수가 적을 때. */ caution?: string }
 
 /** 장부에 없어 직접 넣는 칸(사용자 카드 2026-12-17: 장부 + 직접 넣는 칸). 저장은 이 브라우저에 두고 버킷에도 백업(backup/settings.ts), WATCH_NOTES 한 값. */
 export const WATCH_NOTES = "watchNotes";
@@ -146,11 +147,11 @@ export function buildWatch(i: WatchInput): Watch {
   // 팀별: 팀 이익 계산 한 곳(teamProfit, 대표 월간 팀 표·결산 팀 예산과 같은 규칙)을 같은 기간으로. 작년은 비용표가 작년 장부로 그 달들을 다 덮을 때만.
   const py = String(+i.year - 1);
   const tp = teamProfit(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31"));
-  // 평균 인원을 회사가 있던 달로만 내려고 설립 전 달은 기간에서 뺀다(금액 합은 같음).
+  // 평균 인원을 회사가 있던 달로만 내려고 설립 전 달은 기간에서 뺀다.
   const prevFrom = firstMonthOf(py, i.from, i.founded);
-  // 자세히 표 「계산 방법」의 작년 칸 설명 한 곳: 비운 까닭, 또는 어디서 온 값이고 몇 월부터인지.
-  const prevHow = (known: boolean, from = "작년은 작년 분개장 같은 달.") => !known ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."
-    : from + (prevFrom > i.from ? ` 회사를 ${py}년 ${prevFrom}월에 세워 작년 금액은 ${prevFrom}월부터입니다.` : "");
+  // 자세히 표 「계산 방법」의 작년 칸 설명 한 곳: 비운 까닭 또는 어디서 온 값인지.
+  const prevHow = (known: boolean, from = "작년은 작년 분개장 같은 달.") => known ? from
+    : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." + (i.founded ? "" : ` ${py}년 중간에 세운 회사면 결산·세금의 설립일을 답하면 세운 달부터 견줌.`);
   const tpPrev = pair.prev && i.prevLines ? teamProfit(i.prevLines, ymd(py, prevFrom, "01"), ymd(py, i.to, "31")) : null;
   const team = teamCosts(tp);
   // 운영 효율 나: 팀 1인당 매출총이익 = 팀 총이익(teamCosts gp) ÷ 인원(teamProfit heads). 팀 = 올해 isTeam(자세히 표 줄과 같은 팀, 작년 칸도 그 팀들).
@@ -217,10 +218,10 @@ export function buildWatch(i: WatchInput): Watch {
     return { code, name: acctName.get(code) ?? code, vs: sorted, total };
   }).sort((a, b) => b.total - a.total);
   // 운영 효율 마: 업무일지 구분별 일지 수·재작업·할 일 처리 소요일 — 업무 보고 「월별 관리 지표」와 같은 셈(worklog/measures kindMonths). 작년 같은 달은 그 달들에 일지가 있을 때만.
-  // 작년은 작년 첫 달(from) 안에 이미 일지가 있을 때만 — 일지를 쓰기 시작한 달이 기간 중간이면 일부 달만으로 견주게 되므로 비움(다른 줄의 「그 달들을 다 덮을 때만」과 같은 뜻).
+  // 작년은 작년 첫 달(from, 작년 중간에 세웠으면 세운 달) 안에 이미 일지가 있을 때만 — 일지를 쓰기 시작한 달이 기간 중간이면 일부 달만으로 견주게 되므로 비움(다른 줄의 「그 달들을 다 덮을 때만」과 같은 뜻).
   const firstLog = i.worklog?.entries.filter((e) => !e.deleted).reduce<string | null>((a, e) => (a === null || e.date < a ? e.date : a), null) ?? null;
   const km = i.worklog ? kindMonths(i.worklog, i.year, i.from, i.to) : null;
-  const kmPrev = i.worklog && firstLog && firstLog <= `${py}-${String(i.from).padStart(2, "0")}-31` ? kindMonths(i.worklog, py, i.from, i.to) : null;
+  const kmPrev = i.worklog && firstLog && prevFrom <= i.to && firstLog <= `${py}-${String(prevFrom).padStart(2, "0")}-31` ? kindMonths(i.worklog, py, i.from, i.to) : null;
   const issueShare = (ms: KindMonth[] | null) => { const t = ms?.reduce((n, m) => n + m.total, 0) ?? 0; return t ? ms!.reduce((n, m) => n + m.kinds.이슈, 0) / t : null; };
   // 운영 효율 바: 장부 정리 속도 — 업무 보고 「월별 관리 지표」·「장부 전표 처리」와 같은 셈(ledger.ts inputLag·cardByUseMonth), 고친·지운 전표는 업무일지에 남은 기록(분개장 받을 때 앞 자료와 견줌).
   const ym = (y: string, m: number) => `${y}-${String(m).padStart(2, "0")}`;
@@ -522,5 +523,7 @@ export function buildWatch(i: WatchInput): Watch {
       how: be ? (be.reason ? `${be.reason} ${be.how}` : be.how) : "손익분기 계산(본인 확인표)이 없어 비움.",
     }),
   };
-  return { rows, detail: (key, pick) => details[key]?.(pick) ?? null };
+  const caution = pair.prev && prevFrom > i.from ? `회사를 ${py}년 ${prevFrom}월에 세워 작년 금액은 ${prevFrom}월부터입니다.` : null;
+  const hasPrevCol = (d: WatchDetail) => [d, ...(d.why ?? []), ...(d.extra ?? [])].some((t) => t.cols.some((c) => c.label.startsWith("작년")));
+  return { rows, detail: (key, pick) => { const d = details[key]?.(pick); return d ? (caution && hasPrevCol(d) ? { ...d, caution } : d) : null; } };
 }
