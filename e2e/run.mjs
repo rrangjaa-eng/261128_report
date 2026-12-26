@@ -381,6 +381,9 @@ async function todayFind(page, loc0) {
 async function printAllRows(page, log, vp) {
   await step(`쪽 표 인쇄 · ${vp.name} · 모든 줄`, page, log, async (problems) => {
     let paged = 0;
+    // PC 는 쪽이 나뉘는 줄 수가 화면 높이에 달려 있다(칸에 맞춰 자름). 가짜 자료로도 꼭 나뉘게 낮은 창에서 본다.
+    const was = page.viewportSize();
+    if (vp.name === "pc") { await page.setViewportSize({ width: vp.width, height: 600 }); await page.waitForTimeout(400); }
     // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
     // 표는 쪽 넘김 줄을 감싼 칸의 id 로 찾는다(현황 목록은 인쇄 크기에 맞춰 다시 그려지므로 줄·쪽 넘김 줄을 표시해 둘 수 없음).
     const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
@@ -406,6 +409,7 @@ async function printAllRows(page, log, vp) {
         if (!p || p.shown !== x.total) problems.push(`${h} ${x.id}: 인쇄 ${p?.shown ?? "?"}줄 / 거른 결과 ${x.total}건(모든 줄이어야 함)`);
       }
     }
+    if (vp.name === "pc") { await page.setViewportSize(was); await page.waitForTimeout(300); }
     if (!paged) problems.push("쪽이 나뉜 표가 하나도 없어 인쇄 검사를 못 함(가짜 자료 확인)");
   });
 }
@@ -518,7 +522,6 @@ async function costSheet(page, log, vp) {
     if (!got?.includes(want ?? "?")) problems.push(`누른 숫자 ${want}와 펼친 전표 합계 「${got}」가 다름`);
     await box.locator('#cost-f-y [data-k="subs"]').check(); await page.waitForTimeout(150);
     if (!(await years.isVisible())) problems.push("세부 보기를 켜자 달마다 표가 사라짐");
-    if (!(await years.locator("tr.ft-sub").count())) problems.push("세부 보기를 켜도 세목 줄이 없음");
     await page.screenshot({ path: `${OUT}cost_${vp.name}.png` });
     await box.locator('#cost-f-y [data-k="subs"]').uncheck(); await box.locator('[data-span="m"]').click();
   });

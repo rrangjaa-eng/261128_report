@@ -82,7 +82,7 @@ const NONE = "기록 없음";
 const code = (c: string) => `<small>${esc(c)}</small>`;
 const ftOpt = { find: "계정 이름·코드", ph: "계정 이름·코드", limit: 200 };
 
-const diffTd = (d: Won | null) => `<td class="n${d !== null && d < 0 ? " neg" : ""}" data-l="달라진 금액">${d === null ? NONE : amt(d)}</td>`;
+const diffTd = (d: Won | null) => `<td class="n${d !== null && d < 0 ? " neg" : ""}" data-l="달라진 금액">${amt(d, NONE)}</td>`;
 const option = (v: string, label: string, on: boolean) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
 const pick = (k: string, label: string, options: string) => `<label><span class="vh">${label}</span><select name="${k}" data-k="${k}" aria-label="${label}">${options}</select></label>`;
 const check = (k: string, label: string, on: boolean) => `<label class="cs-ck"><input type="checkbox" name="${k}" data-k="${k}"${on ? " checked" : ""}> ${label}</label>`;
@@ -97,9 +97,8 @@ function reportSpan(c: CostCtx, s: CostState): Span {
   const notes = Object.fromEntries((["cogs", "sga"] as const).map((id, i) => { const x = pl.find((y) => y.id === id), say = x ? sayOf(x) : "";
     return [`${i + 1}|${SECS[i]![1]}`, { html: `${say ? `<b>${esc(say)}</b> ` : ""}${esc(x?.why.join(" ") ?? "")}`, nd: !!say }]; }));
   const same = r.year === c.today.slice(0, 4), H = { month: `${r.m}월${prov(r.m)}`, last: `${r.m > 1 ? r.m - 1 : 12}월(지난달)`, ytd: same ? "올해 지금까지" : `${r.year}년`, prev: same ? "작년" : `${+r.year - 1}년` };
-  const opt = (v: Won | null) => (v === null ? NONE : amt(v));
   const tr = r.rows.map((x) => { const id = `m-${x.code}`, d = x.last === null ? null : x.month - x.last;
-    return pair(id, `<td>${caret(esc(x.name), id)}${code(x.code)}</td>${nTd(H.month, amt(x.month), " tot")}${nTd(H.last, opt(x.last))}${diffTd(d)}${nTd(H.ytd, amt(x.ytd))}${nTd("비율", pct(r.total.ytd ? x.ytd / r.total.ytd : null))}${nTd(H.prev, opt(x.prev))}<td class="wy">${esc(x.why)}</td>`, 8, "",
+    return pair(id, `<td>${caret(esc(x.name), id)}${code(x.code)}</td>${nTd(H.month, amt(x.month), " tot")}${nTd(H.last, amt(x.last, NONE))}${diffTd(d)}${nTd(H.ytd, amt(x.ytd))}${nTd("비율", pct(r.total.ytd ? x.ytd / r.total.ytd : null))}${nTd(H.prev, amt(x.prev, NONE))}<td class="wy">${esc(x.why)}</td>`, 8, "",
       ftAttrs({ q: qOf(x), by: { sec: groupOf(x.code) }, s: { name: x.name, month: x.month, last: x.last, diff: d, ytd: x.ytd, prev: x.prev } }), "kid"); }).join("");
   const sums = (last: string) => `${sumTd(H.month, "month", " tot")}${r.total.last === null ? nTd(H.last, NONE) + nTd("달라진 금액", NONE) : sumTd(H.last, "last") + sumTd("달라진 금액", "diff")}${sumTd(H.ytd, "ytd")}<td class="n" data-l="비율" data-ft-pct="ytd" data-ft-of="${r.total.ytd}"></td>${r.total.prev === null ? nTd(H.prev, NONE) : sumTd(H.prev, "prev")}${last}`;
   const html = ftWrap("cost-m", { ...ftOpt, by: { options: [{ k: "sec", label: "구분" }], shut: [], notes, head: `<tr class="ft-gh sum">${ghName("개")}${sums(`<td class="wy" data-ft-note></td>`)}</tr>` } },
