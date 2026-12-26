@@ -1,4 +1,4 @@
-// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 목록·찾기 표·근거 표가 같은 셈으로 쪽을 나누고 같은 글로 쪽을 알린다.
+// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 찾기 표·근거 표가 같은 셈으로 쪽을 나누고 같은 글로 쪽을 알린다.
 import { describe, expect, it } from "vitest";
 import { cutPages, pageOf, pagerText, unpagedHtml } from "./pager";
 

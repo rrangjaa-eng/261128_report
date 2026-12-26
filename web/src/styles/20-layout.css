@@ -97,6 +97,13 @@
 .csh-t > thead > tr > th.t { width: 20%; text-align: left; }
 .csh-t > thead > tr > th.d { width: 86px; text-align: left; }
 .csh-t > thead > tr > th.n { width: 122px; }
+.csh-todo > thead > tr > th:first-child { width: 28%; }
+.csh-todo > thead > tr > th.d { width: 118px; }
+.csh-todo > thead > tr > th.n { width: 122px; }
+.csh-todo > thead > tr > th.act { width: 236px; }
+.csh-todo > tbody > tr > td.act { text-align: right; white-space: nowrap; }
+.csh-todo .btn + .btn { margin-left: 6px; }
+.csh-todo .cs-calc > table { width: auto; min-width: min(100%, 460px); }
 .csh-rq > thead > tr > th.t:nth-child(4) { width: 16%; }
 .csh-rq > thead > tr > th.d { width: 70px; }
 .csh-rq > thead > tr > th.t:nth-child(6) { width: 118px; }
@@ -208,6 +215,9 @@
   .csh-cost { --n: 6; }
   .csh-rq { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px 74px 112px; }
   .csh-tr { --n: 5; }
+  .csh-todo { --cols: minmax(150px, 1fr) 112px 112px 214px; }
+  .csh.csh-todo > tbody > tr:not(.xr) > td.act { grid-area: 1 / 4; }
+  .csh-todo > tbody > tr.ft-gh > td[colspan] { grid-column: 2 / -1; }
   .csh-watch { --n: 3; }
   .csh-wn { --n: 1; }
   .csh-ac { --n: 5; }
@@ -268,6 +278,10 @@
   :is(.csh-rq, .csh-tr) > tbody > tr:not(.xr) > td.d:nth-child(n), .csh.csh-tr > tbody > tr:not(.xr) > td.t[data-l="예금주"] { padding-left: 14px; }
   .csh-t > tbody > tr:not(.xr) > td.act:nth-child(n) { grid-column: 1 / -1; justify-self: end; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td.t:empty, .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td:not([data-l], .wy, :first-child) { display: none; }
+  /* 그 밖의 할 일: 이름 / 언제까지·걸린 금액 / 까닭 / 단추 */
+  .csh-todo > tbody > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / -1; }
+  .csh.csh-todo > tbody > tr:not(.xr) > td:is(.d, .n):nth-child(n) { grid-column: span 2; padding-left: 14px; text-align: left; }
+  .csh.csh-todo > tbody > tr:not(.xr) > td.d:empty { display: none; }
   .csh-p > :is(tbody, tfoot) > tr:not(.xr) > td:is([data-l="견적"], [data-l="실행가"], [data-l="인트라넷 이익"], [data-l="장부 이익"], [data-l="낼 금액"]), .csh-q > :is(tbody, tfoot) > tr:not(.xr) > td:is([data-l="견적"], [data-l="예산"]) { display: none; }   /* 나머지 칸은 줄을 펼치면 */
   .csh > :is(tbody, tfoot) > tr > td.d::before { content: attr(data-l); display: block; font-size: 11px; line-height: 1.25; color: var(--faint); }
   .csh > :is(tbody, tfoot) > tr > td.d:empty { display: block; }
@@ -298,17 +312,6 @@
   .xr table:not(.own-loans-t) :is(td, th) { width: auto; min-width: 0; padding-left: 4px; padding-right: 4px; }
 }
 .home-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.home-main > #today-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-#today-list > .today { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; }
-#today-list .today-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.today-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 5px; }
-.today-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
-.today-h h2 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
-.today-tbl tr.today-g th { text-align: left; font-size: 13px; font-weight: 700; padding: 10px 10px 5px; position: static; }
-.today-tbl tr.today-g th b { font-weight: 700; margin-left: 2px; }
-.today-tbl tr.today-g th small { font-weight: 400; font-size: 12px; color: var(--muted); }
-.today-gn { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.today-pager { margin-top: 6px; }
 .sum-mut { color: var(--muted); }
 .sum-kv { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .sum-kv td { padding: 6px 4px; vertical-align: middle; }
@@ -375,8 +378,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .page-head h1 { flex: none; white-space: nowrap; }
   .page-head .meta { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .page-head .menu-seg { flex: none; }
-  /* 할 일: 「미처리 n건」 줄을 분류 탭 줄 오른쪽으로 */
-  #today-box { position: relative; }
   /* 작은 탭 아래 같은 이름 제목은 숨기고, 펼친 칸 제목 줄은 낮게 */
   .stab-body > h3:first-child { display: none; }
   .stab-body > details.stab-open > summary { padding-top: 2px; padding-bottom: 2px; min-height: 0; font-size: 13px; color: var(--muted); }
@@ -387,9 +388,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   /* 줄 높이: 둘째 줄(작은 글씨)은 같은 줄 옆으로, 칸 안쪽 여백은 6px */
   .page table:not(.grid, .ed-tbl) td > .sub, .page table:not(.grid) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }   /* .ed-tbl(고친 것 보기)은 보조 글을 따로 줄에 둔다 */
   .page table:not(.grid) td.n > .sub { white-space: nowrap; }
-  .today-tbl td { padding: 6px 10px; }
-  .today-tbl td.today-t { width: 100%; max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .today-tbl td.today-t > b { display: inline; margin-right: 8px; }
   /* 차이 까닭: 프로젝트 이름 한 줄 */
   [data-ft="gap"] td.c-name { max-width: 0; width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
@@ -421,14 +419,10 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 /* ── 내려도 붙어 있는 표 제목 줄: 바탕을 채워 아래로 지나가는 내용과 글자가 겹치지 않게(사용자 2026-12-02 「표 제목과 내린 내용이 겹쳐 보인다」).
    19-ink-line 의 background: none 보다 뒤·더 좁게 잡는다. 인쇄는 붙지 않으니 화면에서만. ── */
 @media screen {
-  main .fit-scroll table:not(.kdoc *) thead th, main table.today-tbl:not(.kdoc *) thead th { background: var(--bg); background-clip: padding-box; }
+  main .fit-scroll table:not(.kdoc *) thead th { background: var(--bg); background-clip: padding-box; }
   .drawer .fit-scroll thead th, .drawer-b thead th { background: var(--paper); }
 }
 
-/* 현황 「확인할 것」 머리·표(2026-12-17 한 화면). 크기·배치만, 선·색은 19번 파일. */
-.today-done { margin-left: auto; align-self: center; font-size: 12.5px; white-space: nowrap; }
-#today-box .today-tbl { margin-top: 0; }
-@media (min-width: 861px) { .today-tbl thead th { padding: 5px 10px; } }
 /* ── 2026-12-02 사용성 점검 수정 ── */
 /* 14. 휴대폰 결산 법인세 표: 첫 칸(항목 이름)이 좁은 칸에 여러 줄로 꺾였다 → 항목은 한 층 전체, 두 금액은 그 아래 나란히. */
 @media (max-width: 860px) {
@@ -494,8 +488,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 .wk-rough { margin: 14px 0 0; }
 .wk-rough summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .wk-rough summary small { color: var(--muted); font-weight: 400; margin-left: 6px; }
-/* 할 일 줄: 「그 줄 보기」는 단추가 아닌 글 링크(제안서 9번). 처리 단추와 무게를 나눈다. */
-.today-a .today-link { margin-left: 10px; color: var(--muted); font-size: 13px; text-decoration: underline; }
 
 /* 보고서 도구 줄 「계산에 빠진 것」(2026-12-04 제안서 14번: 따로 한 줄 대신 도구 줄 안 글자 단추). PDF·인쇄가 둘째 줄로 밀리지 않게 상태 글이 먼저 줄어든다. */
 .rv-bar .rv-state .rv-miss { font-size: 12.5px; white-space: nowrap; color: var(--ink); }

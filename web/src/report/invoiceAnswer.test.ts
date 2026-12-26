@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import type { Captures } from "../localstore";
 import { emptyFixes, FIXES_KEY, fixCount, readFixes, type CheckFixes } from "../calc/fixes";
-import { adviceTodos, gapToJudge, projectGapTodos, renderToday } from "../today";
+import { adviceTodos, gapToJudge, projectGapTodos } from "../today";
+import { renderTodo } from "../todoSheet";
 import { gapNote } from "../summary";
 import { buildOwn } from "./fromCalc";
 import { monthCheck } from "./readiness";
@@ -38,7 +39,7 @@ describe("계산서 답", () => {
     expect(s).toHaveLength(1); expect(s[0]!.grp).toBe("계산서 미발행");
     expect(s[0]!.acts.filter((a) => a.own).map((a) => [a.label, a.own])).toEqual([
       [MORE, { act: "invoice", key: "P1", sig: `${10 * M}|${4 * M}`, todo: "more" }], [DONE, { act: "invoice", key: "P1", sig: `${10 * M}|${4 * M}`, todo: "done" }]]);
-    expect(renderToday(s, "2026-12-01", 0)).toContain(`data-own-act="invoice" data-key="P1" data-sig="${10 * M}|${4 * M}" data-todo="more"`);
+    expect(renderTodo({ items: s, today: "2026-12-01", done: 0, notes: {} })).toContain(`data-own-act="invoice" data-key="P1" data-sig="${10 * M}|${4 * M}" data-todo="more"`);
     expect(count(m)).toBe(1);
   });
   it("더 끊을 것: 묻지 않고 지켜보되 보고서 미발행에는 그대로 센다", () => {

@@ -15,7 +15,7 @@ describe("쪽 표 인쇄 = 모든 줄", () => {
     expect(PAGE_OFF).toBe("pg-off");
     // 가져오기만 하고 안 쓰는 것도 잡게, 주석을 뺀 코드에서 실제로 표시를 다는지 본다.
     for (const f of ["secTabs.ts", "report/filterTable.ts"]) expect(code(f), f).toMatch(/markRow\([^)]*PAGE_OFF,/);   // 줄과 딸린 줄 모두(pager.ts markRow)
-    expect(code("today.ts")).toMatch(/class="\$\{PAGE_OFF\}"/);
+    expect(code("todoSheet.ts")).toMatch(/ftWrap\(/);   // 현황 「그 밖의 할 일」도 찾기 표 한 벌로 나눈다
     expect(read("secTabs.ts")).not.toMatch(/\.style\.display\s*=/);
   });
   it("pg-off 는 화면에서만 숨기고, 인쇄에서 숨기는 규칙은 없다", () => {

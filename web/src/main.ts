@@ -37,7 +37,7 @@ import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
 import { projection, unreadNote } from "./report/docs";
-import { mountToday } from "./today";
+import { mountTodo } from "./todoSheet";
 import { judgeHome } from "./homeJudge";
 import { mountProof, openProofHtml } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
@@ -120,12 +120,16 @@ document.getElementById("log-close")!.addEventListener("click", () => worklog.cl
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
 mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
-const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
-  if (a.act === "seen") own.seen(a.key, a.sig ?? "");
-  else if (a.act === "invoice" && (a.todo === "more" || a.todo === "done")) own.answerInvoice(a.key, a.todo, a.sig ?? "");
-  else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
-  else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
-  else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
+const today = mountTodo(document.getElementById("today-list")!, {
+  finish: (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)),
+  fix: (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); },
+  own: (a) => {
+    if (a.act === "seen") own.seen(a.key, a.sig ?? "");
+    else if (a.act === "invoice" && (a.todo === "more" || a.todo === "done")) own.answerInvoice(a.key, a.todo, a.sig ?? "");
+    else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
+    else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
+    else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
+  },
 });
 function drawToday() {
   // 무엇을 확인할지는 homeJudge.ts 한 곳에서 판단하고, 여기서는 값을 모아 넘기고 결과를 그리기만 한다.
@@ -135,7 +139,7 @@ function drawToday() {
     taxes: closing.taxes()?.soon.rows ?? null, todos: wt.open, lateNexts: worklog.lateNexts() });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = dayLong(t);
-  today.show(items, t, wt.doneToday, notes);
+  today.show({ items, today: t, done: wt.doneToday, notes });
   ckOther = items.length;
   paintChecks();
 }
