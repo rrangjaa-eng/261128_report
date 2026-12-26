@@ -32,7 +32,7 @@ async function add(tmp) {
   const out = join(tmp, "out.json"); writeFileSync(out, JSON.stringify(r.file));
   gcloud("storage", "cp", out, OBJ, `--if-generation-match=${gen}`, "--content-type=application/json", "--quiet");
   console.log(`더함 ${r.added} · 이미 있음 ${r.same} · 30일 지나 지움 ${r.expired} · 지금 ${r.file.items.length}줄`);
-  if (r.rejected.length) { console.error(`${r.rejected.map((n) => `${n}번째`).join(", ")} 줄은 모양·링크·시각이 어긋나 넣지 않았습니다. 읽은 때를 옮기지 않았으니 고쳐서 다시 넣으세요.`); process.exitCode = 1; }
+  if (r.rejected.length) { console.error(`${r.rejected.map((n) => `${n}번째`).join(", ")} 줄은 넣지 않았습니다(모양·링크·시각·기한이 어긋나거나 글에 메일 주소·금액·번호가 있음). 읽은 때를 옮기지 않았으니 그 줄을 고쳐 목록 전체를 다시 넣으세요.`); process.exitCode = 1; }
 }
 
 if (!(cmd === "show" && !listFile) && !(cmd === "add" && listFile && readAt)) { console.error("쓰기: worklog-inbox.mjs show | add <새 줄 목록.json> <읽은 때>"); process.exit(2); }

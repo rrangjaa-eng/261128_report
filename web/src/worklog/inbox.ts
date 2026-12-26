@@ -34,23 +34,28 @@ export function parseInbox(v: unknown): InboxItem[] {
 }
 export interface InboxFile { version: 1; readAt?: string; items: Omit<InboxItem, "date">[] }   // readAt = 여기까지 다 읽었다는 때(다음 번은 여기부터)
 const timeOf = (v: unknown) => (typeof v === "string" && AT.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+/** 저장하면 안 되는 것: 메일 주소, 금액, 계좌·카드·주민·전화번호. 날짜(2026-12-24)·프로젝트 번호·발주 번호(10자리)는 된다. */
+const PRIVATE = /\S@\S+\.\S|₩|\d{1,3}(,\d{3})+|\d\s*[십백천만억]*\s*원(?!가|천|본)|\d{2,6}-\d{2,7}-\d{3,}|\d{6}-\d{7}|\d{11,}/;
+/** 적어 둔 줄이 정해진 모양 그대로인가(다시 저장해도 바뀌는 칸이 없음). */
+const asSaved = (v: unknown) => { const x = itemOf(v); return !!x && isObj(v) && Object.entries(v).every(([k, w]) => (k === "at" ? timeOf(w) === x.at : k !== "date" && x[k as keyof InboxItem] === w)); };
 const firstDay = (today: string) => isoAddDays(today, -(DAYS - 1));
 /** 예약 작업의 저장(scripts/worklog-inbox.mjs): 적어 둔 칸에 새 줄을 더한다. 있는 번호는 그대로 두고, 화면에 안 보이는 지난 줄은 지운다.
  *  어긋난 줄은 빼고 몇 번째인지 알린다(그때는 readAt 을 옮기지 않아 다음에 다시 읽는다). 적어 둔 칸을 다 읽지 못하면 덮어쓰지 않게 던진다. */
 export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: string; readAt: string }): { file: InboxFile; added: number; same: number; expired: number; rejected: number[] } {
   const old = parseInbox(prev), readAt = timeOf(a.readAt);
-  if (!isObj(prev) || prev.version !== 1 || !Array.isArray(prev.items) || old.length !== prev.items.length) throw new Error("적어 둔 초안 칸의 모양이 다릅니다. 덮어쓰지 않았습니다.");
-  if (!readAt || Date.parse(readAt) > Date.parse(a.now)) throw new Error("읽은 때는 시간대까지 적은 지난 시각이어야 합니다.");
+  if (!isObj(prev) || prev.version !== 1 || !Array.isArray(prev.items) || old.length !== prev.items.length || !prev.items.every(asSaved)) throw new Error("적어 둔 초안 칸의 모양이 다릅니다. 덮어쓰지 않았습니다.");
+  const before = prev.readAt === undefined ? null : timeOf(prev.readAt), past = (x: string | null) => !!x && Date.parse(x) <= Date.parse(a.now);
+  if (!past(readAt) || (prev.readAt !== undefined && !past(before))) throw new Error("읽은 때는 시간대까지 적은 지난 시각이어야 합니다.");
   const by = new Map(old.map((x) => [keyOf(x), x])), rejected: number[] = [];
   let added = 0, same = 0;
   add.forEach((v, n) => {
     const x = itemOf(v);
-    if (!x || !x.url || Date.parse(x.at) > Date.parse(a.now)) rejected.push(n + 1);
+    if (!x || !x.url || !past(x.at) || PRIVATE.test(x.text) || (isObj(v) && v.due !== undefined && !x.due)) rejected.push(n + 1);
     else if (by.has(keyOf(x))) same++;
     else { by.set(keyOf(x), x); added++; }
   });
-  const from = firstDay(seoulIso(a.now)), all = [...by.values()], keep = all.filter((x) => x.date >= from), before = timeOf(prev.readAt);
-  const upTo = rejected.length || (before && before > readAt) ? before : readAt;
+  const from = firstDay(seoulIso(a.now)), all = [...by.values()], keep = all.filter((x) => x.date >= from);
+  const upTo = rejected.length || (before && before > readAt!) ? before : readAt;
   return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, expired: all.length - keep.length, rejected };
 }
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */

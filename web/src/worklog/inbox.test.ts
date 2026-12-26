@@ -167,4 +167,18 @@ describe("초안 칸에 더하기(예약 작업이 쓰는 저장 도구)", () =>
   it("적어 둔 칸이 읽을 수 없는 모양이면 덮어쓰지 않는다", () => {
     for (const x of [null, [], { version: 2, items: [] }, { version: 1 }, box(mail({ at: "?" }))]) expect(() => add(x, [mail()])).toThrow();
   });
+  it("적어 둔 줄이 저장하면서 바뀌게 되거나 읽은 때가 이상하면 덮어쓰지 않는다", () => {
+    for (const x of [box(mail({ url: "https://evil.example/" })), box(mail({ due: "12/30" })), box(mail({ text: "가".repeat(121) })), box(mail({ memo: "모르는 칸" })), { ...box(), readAt: "어제" }, { ...box(), readAt: "2099-01-07T09:00:01Z" }])
+      expect(() => add(x, [])).toThrow();
+  });
+  it("기한 모양이 틀린 새 줄은 기한만 버리지 않고 알린다", () => {
+    const r = add(box(), [mail({ due: "12/30" }), mail({ id: "m2", kind: "할 일", due: "2099-01-09" })]);
+    expect(r.rejected).toEqual([1]); expect(r.file.items.map((x) => x.due)).toEqual(["2099-01-09"]);
+  });
+  it("메일 주소·금액·계좌·카드·주민번호가 적힌 새 줄은 넣지 않는다", () => {
+    const bad = ["a@b.co.kr 회신", "대금 1,200,000 확인", "대금 300만원 송금", "대금 5000 원 송금", "₩5000 송금", "123-456-789012 이체", "1234-5678-9012-3456 결제", "990101-1234567 확인", "12345678901 이체"];
+    expect(add(box(), bad.map((text, n) => mail({ id: `b${n}`, text }))).rejected).toEqual(bad.map((_, n) => n + 1));
+    const ok = ["[26249] 부스 세금계산서 발행", "12/24 결제 3건 확인", "2026-12-24 회의 자료", "2026년 4분기 원천세 신고", "B#26200 원가 확인", "매출 세금계산서 발행(PO 1234567890)"];
+    expect(add(box(), ok.map((text, n) => mail({ id: `g${n}`, text }))).added).toBe(ok.length);
+  });
 });
