@@ -90,8 +90,8 @@
 .csh-p > :is(tbody, tfoot) > tr:not(.xr) > td { padding: 5px 6px; font-size: 13.5px; letter-spacing: -.02em; }
 .csh-q > thead > tr > th:nth-child(n) { width: auto; }
 .csh-q > thead > tr > th:first-child { width: 26%; }
-.csh:is(.csh-g, .csh-p, .csh-q) > tbody > tr.kid > td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.csh:is(.csh-g, .csh-p, .csh-q) > tbody > tr.kid > td:first-child > .cs-b { display: inline-block; max-width: 100%; margin-left: -14px; padding-left: 14px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }   /* 단추는 글자째 잘려 말줄임표가 안 나오므로 단추 안에서 줄인다 */
+.csh:is(.csh-g, .csh-p, .csh-q, .csh-cost, .csh-costy) > tbody > tr.kid > td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csh:is(.csh-g, .csh-p, .csh-q, .csh-cost, .csh-costy) > tbody > tr.kid > td:first-child > .cs-b { display: inline-block; max-width: 100%; margin-left: -14px; padding-left: 14px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }   /* 단추는 글자째 잘려 말줄임표가 안 나오므로 단추 안에서 줄인다 */
 /* 건별 표(.csh-t): 입금 예정(.csh-in)·지급 요청(.csh-rq)·자금계획 변동(.csh-chg). 글자 칸은 한 줄, 넘치면 말줄임표. 까닭 칸이 남는 폭을 쓴다 */
 .csh-t > thead > tr > th:first-child { width: 17%; }
 .csh-t > thead > tr > th.t { width: 20%; text-align: left; }
@@ -135,7 +135,8 @@
 .csh-cost > thead > tr > th.n { width: 116px; }
 .csh-cost > thead > tr > th.n:nth-child(6) { width: 64px; }
 .csh-cost > thead > tr > th.n:is(:nth-child(5), :nth-child(7)) { width: 126px; }
-.csh-costy > thead > tr > th:first-child { width: 206px; }
+.csh-costy > thead > tr > th:first-child { width: 224px; }
+.csh:is(.csh-cost, .csh-costy) > tbody > tr.kid > td:first-child > .cs-b { max-width: calc(100% - 44px); }   /* 긴 세목 이름은 줄여도 계정 번호는 보인다 */
 .cost-ev { table-layout: fixed; }
 .cost-ev th.d { width: 64px; }
 .cost-ev th.t { width: 15%; }
