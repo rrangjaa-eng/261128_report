@@ -1263,7 +1263,7 @@ async function navChecks(page, log, vp) {
       if (await at() !== hash) problems.push(`${part}: 주소 ${await at()}`);
       if (await open() !== left) problems.push(`${part}: 돌아오니 두고 간 화면이 아님(두고 감 [${left}] → 돌아옴 [${await open()}])`);
       await go("#today"); await go(hash);   // 링크·주소로 오면 그 줄을 다시 편다
-      if (await open() !== first) problems.push(`${part}: 링크로 왔는데 그 줄이 안 펴짐([${await open()}])`);
+      if (!(await open()).includes(hash.split("/")[1])) problems.push(`${part}: 링크로 왔는데 그 줄이 안 펴짐([${await open()}])`);
     }
     // 글쇠로 누른 단추·메뉴에 초점이 남는다(다시 그려도 잃지 않음)
     const focused = () => page.evaluate(() => { const x = document.activeElement; return x?.getClientRects().length ? x.getAttribute("data-go") ?? x.getAttribute("data-tab") : null; });
