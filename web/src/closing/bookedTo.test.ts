@@ -2,7 +2,7 @@
 // 위하고 결산자료입력 당기순이익과 같게. 연말 추정도 그 장부에서 시작해 아직 없는 몫만 더한다(사용자 카드 2026-12-24).
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
-import { renderClosing } from "./view";
+import { renderClosing } from "./sheet";
 import type { Captures } from "../localstore";
 
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -103,7 +103,7 @@ describe("연말 추정은 진행 중인 달 장부까지 반영한다", () => {
     expect(m.employees.map((e) => [e.code, e.paid])).toEqual([["0001", 41_000_000], ["0002", 2_000_000]]);
   });
   it("예산 화면의 달 표시는 금액을 센 달(12월)까지", () => {
-    const h = renderClosing(buildClosing(mk(2026, p(2026, "1207", "21", "P1", 30_000_000)), {}, "20261217")!, "budget");
+    const h = renderClosing(buildClosing(mk(2026, p(2026, "1207", "21", "P1", 30_000_000)), {}, "20261217")!, { part: "budget" });
     expect(h).toContain("2026년 1~12월 매출");
     expect(h).not.toContain("2026년 1~11월 매출");
   });

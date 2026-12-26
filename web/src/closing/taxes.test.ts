@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTaxes, renderTaxes } from "./taxes";
+import { buildTaxes, taxParts } from "./taxes";
 import type { Captures } from "../localstore";
 import { emptyFixes } from "../calc/fixes";
 
@@ -28,7 +28,6 @@ describe("세금 납부(결산·세금)", () => {
   });
   it("분개장이 없으면 null, 화면은 안내 한 줄", () => {
     expect(buildTaxes({}, "20261130")).toBeNull();
-    expect(renderTaxes(null)).toContain("분개장을 수집하면");
   });
   const m = buildTaxes(caps, "20261130", [{ id: "tax:corp:final:2026", date: "20270331", amount: 9_000, label: "법인세 2026(확정 신고)", paid: false, direction: "out" as const }])!;
   it("납부 일정: 공단 12/10 은 미지급비용 잔액(직원 몫 + 회사 몫), 뒤 달은 어림, 부가세는 쌓인 금액, 법인세 일정도 같은 표에", () => {
@@ -65,13 +64,15 @@ describe("세금 납부(결산·세금)", () => {
     // 예수금 100 − 100 + 130 − 120 = 10 남음. 미지급비용 200 − 200 + 240 = 240.
     expect(m.payees).toEqual([{ code: "N1", name: "공단", cycle: "매달(미지급비용으로 옮겨 납부)", withheld: 10, accrued: 240, lastPaid: { date: "20261110", amount: 200 }, residue: 10 }]);
   });
-  it("화면: 한 줄 결론 → 할 일과 까닭 → 표 셋 → 쉬운 뜻 → 세무사 확인", () => {
-    const h = renderTaxes(m);
-    const at = (t: string) => { const i = h.indexOf(t); expect(i, t).toBeGreaterThan(-1); return i; };
-    const order = ["30일 안에 납부할 세금", "할 일과 사유", "납부 일정", "지난 부가세", "원천세·4대보험 납부처", "용어 설명", "세무사에게 확인할 것"].map(at);
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(h).toContain("계산 방법");
-    expect(h).toContain("공단 2026년 11월분");
+  it("화면 조각: 할 일과 까닭·납부 일정·신고 일정·부가세·내는 곳·신고서 숫자가 제 칸에 하나씩", () => {
+    const x = taxParts(m);
+    expect(x.advice).toContain("할 일과 사유");
+    expect(x.vat).toContain("지난 부가세");
+    expect(x.payees).toContain("원천세·4대보험 납부처");
+    expect(x.payees).toContain("공단");
+    expect(x.calendar).toMatch(/data-key="tax-calendar" open>/);
+    expect(x.words).toContain("세무사에게 확인할 것");
+    expect([...x.near, ...x.far].length).toBe(m.due.length);
   });
 });
 

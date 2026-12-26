@@ -95,8 +95,8 @@
 .taxpay .tax-head { font-size: 17px; margin: 6px 0 2px; }
 .taxpay .tax-advice { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .taxpay .tax-advice li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.taxpay .tax-words dt, .payout .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
-.taxpay .tax-words dd, .payout .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.closing .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
+.closing .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .taxpay td .lines { margin-top: 2px; }
 .taxpay .wht-months td.c-code { white-space: nowrap; }
 .taxpay tfoot td { font-weight: 600; border-top: 1px solid var(--ink); }

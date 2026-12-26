@@ -466,7 +466,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { key: "baddebt", plain: "못 받을 수도 있는 매출채권에 대비해 비용으로 쌓는 금액입니다. 「쌓음」을 고를 때만 이익에서 뺍니다.", label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? `결산 때 쌓기로 고름: 매출채권 × ${pctT(rule<number>("대손충당금률", st.year).value)} − 이미 쌓은 것` : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
       { key: "pretax", plain: "법인세를 빼기 전의 이익입니다. 장부(회계) 기준 이익이고, 세금 계산은 여기서 시작합니다.", label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? ` + 남은 몫 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
-      { key: "adj", plain: "장부에는 비용이지만 세법이 비용으로 인정하지 않는 몫(접대비 한도를 넘은 금액 등)을 이익에 다시 더합니다. 항목은 「세무조정」 탭에 있습니다.", label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
+      { key: "adj", plain: "장부에는 비용이지만 세법이 비용으로 인정하지 않는 몫(접대비 한도를 넘은 금액 등)을 이익에 다시 더합니다. 항목은 이 줄을 펴면 있습니다.", label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
       ...(exclusion ? [{ key: "exclusion", plain: "장부에는 수익이지만 세법은 수익으로 보지 않아 세금 계산에서 빼는 금액입니다.", label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${wonT(c.amount)}`).join(", ") }] : []),
       { key: "carryLoss", plain: "앞 해에 난 손실 중 아직 쓰지 않은 것을 올해 이익에서 빼 줍니다(생긴 해에 따라 10년·15년 안, 일반 기업은 한도 있음).", label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },
       { key: "base", plain: "세율을 곱하는 금액입니다. 세전이익에 세무조정을 더하고 익금불산입·이월결손금을 뺀 값입니다.", label: "= 과세표준", amount: base, note: "" },

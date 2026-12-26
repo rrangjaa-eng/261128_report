@@ -1,25 +1,18 @@
-// 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 추정값.
+// 결산·세금 준비 칸(본인 화면, 손익·세금 메뉴). 한 장으로 엮는 곳은 sheet.ts, 여기는 줄을 펴면 나오는 조각들. 모든 숫자는 세무사 확인 필요 추정값.
 import { CHECK_STATE } from "../checkState";
 import { escapeHtmlValue as esc } from "../escape";
 import { taxStatus } from "./schedule";
-import { SOON_DAYS } from "./taxes";
 import { termShow } from "../termShow";
 import { qField, qForm } from "./field";
 import { profitRatio } from "../calc/profit";
-import { renderCash } from "./cashview";
-import { renderCredit } from "./creditview";
-import { renderSurplus } from "./surplusview";
 import type { ClosingModel } from "./build";
 import type { LineRef, CarryYear } from "./corptax";
 import { GROUPS, type BookRow, type TaxBook } from "./taxview";
-import type { CreditResult, Question, Verdict } from "./credits";
+import type { CreditResult, Question } from "./credits";
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { PRIOR_FIELDS } from "./oldinput";
 import { NO_WAGE, OWN_WAGE } from "./shareholders";
 import { sameEmp } from "./headcount";
-import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
-import { estimateHtml } from "./estview";
-import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
 import { amt, cnt, pct, pctPtT, pctT, signedAmt, signedPct, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
@@ -27,7 +20,7 @@ import { corpLocalRate, interimMin, rule } from "./rules";
 
 const day = toIso;
 
-function lawBtn(ref: ArticleRef) {
+export function lawBtn(ref: ArticleRef) {
   return `<button type="button" class="law" data-law="${esc(ref.law)}" data-jo="${ref.jo}" data-sub="${ref.sub ?? 0}">${esc(articleLabel(ref))}</button><span class="law-state"></span>`;
 }
 export function lineTableHtml(all: LineRef[], max = 20) {
@@ -52,7 +45,7 @@ function taxResultHtml(b: TaxBook) {
   const rows = b.result.map((r) => `<tr${r.label === "당기순이익" ? ' class="tb-net"' : ""}><td>${r.strong ? `<b>${esc(r.label)}</b>` : esc(r.label)}</td><td class="n">${amt(r.book)}</td><td class="n">${r.strong ? `<b>${amt(r.tax)}</b>` : amt(r.tax)}</td><td class="n">${r.diff ? signedAmt(r.diff) : "—"}</td></tr>`).join("");
   return `${sum}
 <table class="tb-result"><thead><tr><th>단계</th><th class="n">장부대로라면(원)</th><th class="n">세법 기준(실제 신고)(원)</th><th class="n">차이(원)</th></tr></thead><tbody>${rows}</tbody></table>
-<p class="meta">세법 기준 칸은 「법인세 예상」 탭의 연말 추정과 같은 값입니다. 차이가 어느 항목에서 생겼는지는 「항목별」.</p>`;
+<p class="meta">세법 기준 칸은 법인세 줄의 연말 예상과 같은 값입니다. 차이가 어느 항목에서 생겼는지는 「항목별」.</p>`;
 }
 
 // 칸 이름은 한 곳에: 머리줄(원 단위 붙임)과 휴대폰 세로 쌓기의 칸 이름(data-l)이 같은 글자를 쓴다. 글 칸(class)은 숫자 칸이 아님.
@@ -94,7 +87,7 @@ function carryOneHtml(r: BookRow) {
 }
 
 /** 세무조정 탭 셋: 결과 · 항목별(연말 추정 | 지금까지) · 해마다 남은 금액. */
-function taxBookHtml(m: ClosingModel, carForm: string) {
+export function taxBookHtml(m: ClosingModel, carForm: string) {
   const y = m.taxBookYear, n = m.taxBookNow;
   const carYears = y.rows.find((r) => r.key === "car-dep")?.carry?.years;
   const carries = [
@@ -112,32 +105,32 @@ ${carForm}
 }
 
 const MARK = { true: "✓", false: "✗", null: "?" } as const;
-function creditItem(r: CreditResult) {
+/** 판정 근거(조건마다 맞음·안 맞음·미확인), 조문, 근거 전표. */
+export function creditWhy(r: CreditResult) {
   const checks = r.checks.map((c) =>
     `<li class="ck ck-${c.ok === null ? "unk" : c.ok ? "ok" : "no"}"><span class="ck-mark">${MARK[String(c.ok) as "true"]}</span>${esc(c.label)} <span class="src">${esc(c.source)}</span> <span class="meta">${esc(c.detail)}</span></li>`).join("");
-  const amt = r.amount !== null && r.verdict !== "해당 없음" ? `<span class="n">${wonT(r.amount, "모름")}</span>` : "";
-  return `<li class="item"><div class="item-head"><b>${esc(r.name)}</b>${amt}</div>
-<p class="item-plain">${esc(r.plain)}</p><details class="lines more" data-key="cr-${esc(r.id)}"><summary>판정 근거${r.verdict === "해당 없음" ? "" : " · 계산에 입력·금액 수정"}</summary><ul class="cks">${checks}</ul>
+  return `<p class="item-plain">${esc(r.plain)}</p><ul class="cks">${checks}</ul>
 ${r.verdict === "조건 되면 가능" && r.howTo ? `<p class="howto">이렇게 하면 됩니다: ${esc(r.howTo)}</p>` : ""}
-<p class="meta">${r.amount !== null ? esc(r.amountNote) + " " : ""}${lawBtn(r.ref)}</p>${lineTableHtml(r.lines)}
-${r.verdict === "해당 없음" ? "" : `<div class="use-row">${qField({ key: `cu_${r.id}`, label: "계산에", options: ["넣음", "안 넣음"], empty: `자동(${termShow(r.inCalc ? "넣음" : "안 넣음")})` })}
-${qField({ key: `ca_${r.id}`, label: "금액 수정(원, 비우면 계산값)", kind: "int" })}</div>`}</details></li>`;
+<p class="meta">${r.amount !== null ? `${r.verdict === "해당 없음" ? "" : `계산한 금액 ${wonT(r.amount, "모름")}. `}${esc(r.amountNote)} ` : ""}${lawBtn(r.ref)}</p>${lineTableHtml(r.lines)}`;
 }
+/** 후보 하나를 계산에 넣을지·금액을 얼마로 할지. 후보마다 제 폼이라 그것만 저장한다. */
+export const creditUse = (r: CreditResult) => qForm("계산에 넣기", qField({ key: `cu_${r.id}`, label: "계산에", options: ["넣음", "안 넣음"], empty: `자동(${termShow(r.inCalc ? "넣음" : "안 넣음")})` })
+  + qField({ key: `ca_${r.id}`, label: "금액 수정(원, 비우면 계산값)", kind: "int" }));
 
 /** 모르는 조건 한 칸: 금액·명은 원 단위 숫자 키패드, 까닭과 걸린 후보는 칸 아래 한 줄. */
 const askField = (q: Pick<Question, "key" | "label" | "options" | "input"> & { why?: string; affects?: string[] }) =>
   qField({ key: q.key, label: q.label, options: q.options, kind: q.input === "date" ? "date" : "int", hint: q.why ? `${q.why}${q.affects ? ` · 걸린 후보: ${q.affects.join(", ")}` : ""}` : undefined });
 
-function questionForm(qs: Question[], extra: string, answered: Pick<Question, "key" | "label" | "options" | "input">[]) {
+export function questionForm(qs: Question[], extra: string, answered: Pick<Question, "key" | "label" | "options" | "input">[]) {
   if (!qs.length && !extra && !answered.length) return "";
   const done = answered.length ? `<details class="lines" data-key="answered"><summary>답한 조건 ${cnt(answered.length)}개 — 수정</summary>${answered.map(askField).join("")}</details>` : "";
   const fields = qs.map(askField).join("");
-  return `<details class="ask" data-key="questions"><summary>모르는 조건 ${cnt(qs.length)}개 답하기</summary><form class="closing-form questions">${fields}${extra}${done}
-<button type="submit" class="tool-btn">답 저장하고 다시 판정</button></form></details>`;
+  return `<form class="closing-form questions">${fields}${extra}${done}
+<button type="submit" class="tool-btn">답 저장하고 다시 판정</button></form>`;
 }
 
 /** 결산 숫자 점검: 어긋남이 먼저 보이게. 회사 숫자를 밖으로 보내지 않고 이 화면에서 맞는지 본다. */
-function selfCheckHtml(m: ClosingModel) {
+export function selfCheckHtml(m: ClosingModel) {
   const rank = { fail: 0, unknown: 1, ok: 2 } as const;
   const items = [...m.selfCheck].sort((a, b) => rank[a.status] - rank[b.status]).map((c) =>
     `<li class="check is-${c.status}"><span class="check-state">${CHECK_STATE[c.status]}</span><span class="check-title">${esc(c.title)}</span><span class="check-note">${esc(c.detail)}</span></li>`).join("");
@@ -158,7 +151,7 @@ export function shortTitle(t: string): string {
 }
 
 /** 감가상각비: 어디서 온 금액인지·자산·점검과 직접 넣기. */
-function depHtml(m: ClosingModel) {
+export function depHtml(m: ClosingModel) {
   const d = m.depChoice;
   const rows = d.assets.map((a) => `<tr><td>${esc(a.name)}</td><td>${esc(a.account ?? "미확인")}</td><td>${esc(day(a.acquired))}</td><td class="n">${wonT(a.cost, "모름")}</td><td class="n">${wonT(a.annual, "모름")}</td></tr>`).join("");
   return `<h3 id="c-dep">감가상각비</h3>
@@ -170,7 +163,7 @@ ${qForm("감가상각비 직접 입력(비우면 위 순서대로 자동)", qFie
 }
 
 /** 작년 법인세 신고서 칸: 감면율·넘어온 공제·승용차 넘은 감가상각비·중간예납에 씀. 예전 프로그램 파일로 채울 수 있다. */
-function priorHtml(m: ClosingModel) {
+export function priorHtml(m: ClosingModel) {
   const fields = PRIOR_FIELDS.map(([k, , label]) => qField({ key: `pr_${k}`, label: label, kind: "number" })).join("") + qField({ key: "pr_interim", label: `${m.st.year}년 중간예납세액(원)`, kind: "number" });
   return `<h3 id="c-prior">작년(${m.st.year - 1}) 법인세 신고서</h3>
 <p class="meta">${m.prior ? "넣은 칸으로 감면율·넘어온 공제·승용차 넘은 감가상각비·중간예납을 셉니다." : "비어 있습니다. 신고서 숫자를 넣거나 예전 프로그램 파일을 선택하세요."} 파일은 이 브라우저에서만 읽습니다.</p>
@@ -181,7 +174,7 @@ function priorHtml(m: ClosingModel) {
 }
 
 /** 납부 일정(자금 예상 출금에 같이 들어감). */
-function scheduleHtml(m: ClosingModel) {
+export function scheduleHtml(m: ClosingModel) {
   if (!m.schedule.length && !m.paidTax.length) return "";
   const status = (x: ClosingModel["schedule"][number]) => {
     const { label, confirm } = taxStatus(x);
@@ -197,7 +190,7 @@ function scheduleHtml(m: ClosingModel) {
   const paid = m.paidTax.length ? `<h4>올해 실제로 낸 법인세</h4>
 <p class="meta">장부의 납부 전표(미지급세금 261, 선납세금 136)에서 읽은 금액과, 작년 신고서 값으로 계산한 금액을 비교합니다. 법인세와 지방소득세는 납부처 코드로 가릅니다.</p>
 <table><thead><tr><th>납부일</th><th>세금</th><th class="n">실제 납부</th><th class="n">신고서로 계산</th><th>상태</th></tr></thead><tbody>${paidRows}</tbody></table>
-${m.paidTax.some((x) => x.expected === null) ? `<p class="meta">아래 「작년 신고서」에 총부담세액·기납부세액·지방소득세를 입력하면 비교합니다.</p>` : ""}` : "";
+${m.paidTax.some((x) => x.expected === null) ? `<p class="meta">「작년 신고서와 대조」 줄에 총부담세액·기납부세액·지방소득세를 입력하면 비교합니다.</p>` : ""}` : "";
   return `<h3 id="c-schedule">납부 일정</h3>${m.schedule.length ? `<table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
     `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${wonT(x.amount, "모름")}</td><td class="d">${status(x)}</td></tr>`).join("")}</tbody></table>
 <p class="meta" role="status" data-tax-msg>실제 납부한 금액을 확인한 뒤 「납부했음」을 누르세요. 기한이 지났더라도 납부 전표나 직접 확인이 없으면 「납부 확인 필요」로 표시하고 예상 출금에서는 뺍니다.</p>
@@ -206,7 +199,7 @@ ${paid}`;
 }
 
 /** 감면·공제 계산 결과(쓴 것·다음 해로 넘어가는 것). */
-function creditCalcHtml(m: ClosingModel) {
+export function creditCalcHtml(m: ClosingModel) {
   const e = m.yearEnd;
   if (!e.creditLines.length) return `<p class="meta">계산에 반영한 감면·공제가 없습니다.</p>`;
   return `<table><thead><tr><th>계산에 반영한 것</th><th class="n">금액</th><th class="n">사용액</th><th>농특세</th></tr></thead><tbody>${e.creditLines.map((c) =>
@@ -215,7 +208,7 @@ function creditCalcHtml(m: ClosingModel) {
 }
 
 /** 주주 칸: 한 줄에 한 명. 회사 급여는 장부 급여 줄의 사원 코드로 고른다. */
-function shareholderHtml(m: ClosingModel) {
+export function shareholderHtml(m: ClosingModel) {
   const wageOpts = [NO_WAGE, ...m.employees.map((e) => [e.code, `[${e.code}] ${e.name} · 연 ${wonT(e.paid, "모름")}`] as const), OWN_WAGE] as const;
   const wageOf = (sel: string) => (sel === NO_WAGE || sel === OWN_WAGE ? sel : m.employees.find((e) => sameEmp(sel, e.code))?.code ?? "");
   const v = (n: number | null) => (n === null ? "" : String(n));
@@ -231,7 +224,7 @@ ${qField({ key: `sh_${i}_other`, label: "기타 종합소득(원)", kind: "int",
   const rows = m.shareholderForm.map((r, i) => row(i, r)).join("");
   return `<form class="closing-form shareholders" data-clear="sh_,shareholders"><h4>주주</h4>
 <p class="import"><label class="tool-btn">주주.csv 선택<input type="file" accept=".csv,text/csv" data-import="shareholders" hidden></label> <span class="meta" data-import-note></span></p>
-<div class="sh-rows">${rows}</div><template data-sh-template>${row(999, null)}</template>
+<div class="sh-rows" data-hold="sh-rows">${rows}</div><template data-sh-template>${row(999, null)}</template>
 <button type="button" class="tool-btn" data-sh-add>주주 더하기</button>
 ${m.shareholderWarnings.map((w) => `<p class="tool-warn">${esc(w)}</p>`).join("")}
 ${qField({ key: "cashDividend", label: "실제로 할 현금배당(원, 비우면 권장액)", kind: "number" })}
@@ -285,99 +278,14 @@ ${tr("주주 세후 수령액", (s) => s.net, true)}
 <details class="lines" data-key="payout-ask"><summary>세무사에게 확인할 것 ${cnt(PAYOUT_ASK.length)}개</summary>${list(PAYOUT_ASK)}</details></div>`;
 }
 
-const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
-
-/** 결산 단계(사이트 틀 2 시안: 왼쪽 단계 목록, 한 번에 하나만 보임). 순서 = 결산하는 순서. */
+/** 결산 단계: 표 한 장의 줄(closing/sheet.ts). 순서 = 결산하는 순서. */
 export const PARTS = [["law", "세법 기준"], ["tax", "법인세"], ["credits", "감면·공제"], ["cash", "현금흐름"], ["credit", "잉여금·배당·신용평가"], ["budget", "예산·보고"], ["pay", "세금 납부·신고 일정"]] as const;
 export type Part = (typeof PARTS)[number][0];
 
-/** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
-/** lawHtml: 「세법 기준」 부분(closing/lawview.ts renderLaw). */
-/** 쪽 제목 줄에 함께 보이는 기준일(인쇄는 결산 머리에). */
+/** 쪽 제목 줄에 함께 보이는 기준일. */
 export const closingMeta = (m: ClosingModel) => `${esc(day(m.asOf))} 기준 · 세무사 확인 필요 추정값`;
-/** payNote: 「세금 납부」 단계 목록의 상태 한 줄(다음 낼 세금). */
-export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "", lawHtml = "", log: EstimateLog[] = [], payNote = "", secs: Partial<Record<Part, string>> = {}): string {
-  const { st, credits } = m;
-  const groups = ORDER.map((v) => {
-    const xs = credits.results.filter((r) => r.verdict === v);
-    if (!xs.length) return "";
-    const body = `<ul class="items">${xs.map(creditItem).join("")}</ul>`;
-    return v === "해당 없음"
-      ? `<details class="grp"><summary><h4>해당 없음 ${cnt(xs.length)}개</h4></summary>${body}</details>`
-      : `<div class="grp"><h4>${v} ${cnt(xs.length)}개</h4>${body}</div>`;
-  }).join("");
-  const taxQs = [
-    qField({ key: "carryLoss", label: "앞 해에서 넘어온 결손금(원, 없으면 0)", kind: "int", hint: "과세표준에서 제외합니다(법인세법 13조)." }),
-    st.officerLoan > 0 ? qField({ key: "officerLoan", label: "가지급금이 대표·임직원 대여금인가요?", options: ["예", "아니오"], hint: "그렇다면 인정이자를 이익에 더합니다." }) : "",
-  ].join("");
-  const warn = [
-    m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(매출채권·차입금·선납세금)가 덜 맞을 수 있습니다.",
-  ].filter(Boolean).map((t) => `<p class="tool-warn">${t}</p>`).join("");
-  const count = (v: Verdict) => credits.results.filter((r) => r.verdict === v).length;
-  const payable = m.yearEnd.payable;
-  const note: Record<Part, [string, "ok" | "warn" | "info"]> = {
-    law: m.lawNeeds ? [`확인 필요 ${cnt(m.lawNeeds)}개`, "warn"] : ["모두 확인함", "ok"],
-    tax: [`추가 납부 ${wonT(payable, "모름")}`, "info"],
-    credits: count("확인 필요") ? [`해당 ${count("해당")} · 확인 필요 ${count("확인 필요")}`, "warn"] : [`해당 ${count("해당")}`, "info"],
-    cash: m.cash ? [`${m.cash.year}년 현금흐름표`, "info"] : ["보류: 분개장 없음", "warn"],
-    credit: [`신용등급 ${m.credit.grade.hi} ~ ${m.credit.grade.lo}`, "info"],
-    budget: m.planConfirmed ? [`${m.plan.year}년 예산 확정함`, "ok"] : [`${m.plan.year}년 예산 초안(확정 전)`, "info"],
-    pay: payNote ? [payNote, "warn"] : [`${SOON_DAYS}일 안에 낼 세금 없음`, "ok"],
-  };
-  const seg = PARTS.map(([k, t], i) => `<button type="button" class="cstep" data-part="${k}" aria-pressed="${k === part}" title="${i + 1}. ${t} · ${esc(note[k][0])}"><span class="cstep-n">${i + 1}</span><span class="cstep-t"><b>${t}</b><small class="is-${note[k][1]}">${esc(note[k][0])}</small></span></button>`).join("");
-  // 단계 안을 제목(h3)마다 묶음으로 나눠 한 번에 하나만 보인다. 묶음 이름 줄은 위에 고정, 묶음 안만 스크롤(style.css .csec).
-  const cpart = (k: Part, raw: string) => {
-    // 「세금 납부」는 바깥 묶음(.taxpay)을 풀어 묶음마다 다시 씌운다.
-    const wrap = /^\s*<div class="taxpay">/.test(raw) ? "taxpay" : "";
-    const body = wrap ? raw.replace(/^\s*<div class="taxpay">/, "").replace(/<\/div>\s*$/, "") : raw;
-    const ss = splitSecs(body);
-    if (ss.length < 2) return `<div class="cpart" data-part="${k}"${k === part ? "" : " hidden"}><div class="csec${wrap ? " " + wrap : ""}">${body}</div></div>`;
-    const cur = ss.some((x) => x.id === secs[k]) ? secs[k]! : ss[0]!.id;
-    const nav = `<div class="subnav" role="group" aria-label="${PARTS.find(([p]) => p === k)![1]} 안 묶음">${ss.map((x) => `<button type="button" class="sub-btn" data-sec="${x.id}" aria-pressed="${x.id === cur}">${esc(x.title)}</button>`).join("")}</div>`;
-    const body2 = ss.map((x, i) => `<div class="csec${wrap ? " " + wrap : ""}" data-sec-body="${x.id}"${x.id === cur ? "" : " hidden"}>${x.html}${ss[i + 1] ? `<p class="sec-next"><button type="button" class="tool-btn" data-sec="${ss[i + 1]!.id}">다음: ${esc(ss[i + 1]!.title)}</button></p>` : ""}</div>`).join("");
-    return `<div class="cpart" data-part="${k}"${k === part ? "" : " hidden"}>${nav}${body2}</div>`;
-  };
-  const bad = m.selfCheck.filter((c) => c.status !== "ok").length;
-  const more = renderMore(m);
-  return `<section class="closing"><div class="block-head"><h2>결산·세금</h2><span class="meta">${closingMeta(m)}</span></div>
-<dl class="figs">
-<div class="fig"><dt>법인세 추가 납부세액<small>연말 추정</small></dt><dd>${wonT(payable, "모름")}</dd></div>
-<div class="fig"><dt>감면·공제<small>해당 · 확인 필요 · 조건부</small></dt><dd>${count("해당")} · ${count("확인 필요")} · ${count("조건 되면 가능")}</dd></div>
-<div class="fig"><dt>신용등급<small>추정 범위</small></dt><dd>${esc(m.credit.grade.hi)} ~ ${esc(m.credit.grade.lo)}</dd></div>
-</dl>
-<details class="lines chead" data-key="closing-head"><summary>${st.year}년 결산 · ${m.sme ? "중소기업" : "일반 기업"}으로 계산 · 결산 숫자 점검 ${bad ? `<b class="is-warn">${cnt(bad)}개 확인 필요</b>` : `${cnt(m.selfCheck.length)}개 통과`}${warn ? ` · <b class="is-warn">알림 있음</b>` : ""}</summary>
-${selfCheckHtml(m)}${warn}
-<form class="closing-form year">${qField({ key: "closingYear", label: "결산할 해", options: m.years.map(String), empty: m.years.length > 1 ? "기본(1월은 작년)" : "올해 지금까지", value: m.yearPicked ? String(m.closingYear) : null })}<button type="submit" class="tool-btn">재계산</button>
-<span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 반영한 추정값, 신고 전 세무사 확인</span></form></details>
-<div class="csteps-wrap"><nav class="csteps" role="group" aria-label="결산 단계">${seg}</nav><div class="cdetail">
-${cpart("law", lawHtml)}
-${cpart("pay", payHtml)}
-${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateHtml(m.now, m.yearEnd, st.months, remainHow(m))}
-${opsHtml(m)}
-${remainHtml(m)}
-${scheduleHtml(m)}
-${depHtml(m)}
-${taxBookHtml(m, m.adjNow.some((a) => a.id === "car") ? qForm("업무용 승용차", qField({ key: "carKind", label: "장부의 차량", options: ["승용차", "승용차 아님"], hint: "화물차·9인승 이상 승합차 등은 한도가 없습니다." }) + qField({ key: "carLog", label: "운행기록부를 쓰나요?", options: ["예", "아니오"], hint: "없으면 차 비용이 1대 연 15,000,000원까지만 비용입니다." })) : "")}
-<h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
-<p class="meta">매출채권(외상매출금·받을어음·미수금) ${wonT(m.badDebt.receivables, "모름")} × ${pct(m.badDebt.rate, 0)} − 이미 쌓은 ${wonT(m.badDebt.allowance, "모름")}. 쌓기로 고를 때만 법인세 연말 추정에서 제외합니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>
-${m.badDebt.amount ? qForm("대손충당금", qField({ key: "badDebtBook", label: "결산 때 쌓나요?", options: ["안 쌓음", "쌓음"] })) : ""}
-${priorHtml(m)}
-${compareHtml(m, log)}`)}
-${cpart("credits", `<h3 id="c-credits">감면·공제 후보</h3>
-<p class="meta">회사 자료와 답으로 판정합니다. ✓ 맞음 · ✗ 안 맞음 · ? 미확인</p>
-${creditCalcHtml(m)}
-<form class="closing-form credits-use">${groups}<button type="submit" class="tool-btn">반영할 것·금액 저장하고 재계산</button></form>
-<ul class="notes">${credits.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
-<h3 id="c-cq">조건 질문</h3><p class="meta">답할수록 「확인 필요」가 「해당」이나 「해당 없음」으로 정해집니다.</p>
-${questionForm(credits.questions, taxQs, m.answeredQuestions) || `<p class="meta">더 물을 조건이 없습니다.</p>`}`)}
-${cpart("cash", renderCash(m.cash, m.soon))}
-${cpart("credit", more.creditHtml + more.surplusHtml + more.divHtml)}
-${cpart("budget", more.budgetHtml + more.annualHtml)}
-</div></div></section>`;
-}
-
 /** 내년 예산(순서 6): 결론 → 팀 표 → 달별 표 → 기준 넣기 → 확정 → 확정 예산과 실적 비교 → 계산 방법. */
-function renderBudget(m: ClosingModel) {
+export function renderBudget(m: ClosingModel) {
   const p = m.plan, c = m.planConfirmed, cmp = m.budgetCompare;
   const same = c ? JSON.stringify(c.months) === JSON.stringify(p.months) : false;
   const teamRows = p.teams.map((t) => `<tr><td class="d">${esc(t.name)}</td><td class="n">${amt(t.actualRevenue)}</td><td class="n">${amt(t.baseRevenue)}</td><td class="n">${t.growthSet ? pctPtT(t.growth, 4) : "0%(제외)"}</td><td class="n">${amt(t.revenue)}</td><td class="n">${pct(t.rateFrom === "모름" ? null : t.rate)}<div class="meta">${t.rateFrom}</div></td><td class="n">${amt(t.gp)}</td><td class="n">${t.hires ? `${cnt(t.hires)}명(${t.hireMonth}월부터)` : "—"}</td></tr>`).join("");
@@ -400,12 +308,12 @@ ${p.missing.map((t) => `<p class="tool-warn">${esc(t)}</p>`).join("")}
 <div class="tw"><table class="budget"><thead><tr><th>팀(원)</th><th class="n">${p.baseYear}년 1~${p.bookedMonths}월 매출</th><th class="n">올해 연말 전망</th><th class="n">성장률</th><th class="n">${p.year}년 매출</th><th class="n">총이익률</th><th class="n">팀 총이익</th><th class="n">늘릴 인원</th></tr></thead><tbody>${teamRows}</tbody></table></div>
 <details class="lines" data-key="bg-months"><summary>월별 예산 12개월</summary><div class="tw"><table class="budget"><thead><tr><th>월(원)</th><th class="n">매출</th><th class="n">팀 총이익</th><th class="n">급여</th><th class="n">기타 판관비</th><th class="n">영업이익</th></tr></thead><tbody>${monthRows}
 <tr class="sum"><td class="d">합계</td><td class="n">${amt(p.total.revenue)}</td><td class="n">${amt(p.total.gp)}</td><td class="n">${amt(p.total.salary)}</td><td class="n">${amt(p.total.other)}</td><td class="n">${amt(p.total.profit)}</td></tr></tbody></table></div></details>
+<details class="lines" data-key="bg-basis"><summary>계산 방법 ${cnt(p.basis.length)}가지</summary><ul class="notes">${p.basis.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>
 <h4 data-sec="기준 입력·확정">할 일</h4>
 <ul class="notes"><li>팀마다 성장률과 늘릴 인원을 넣고 저장하면 바로 재계산합니다.</li><li>숫자가 맞으면 「이 예산으로 확정」을 누르세요. 확정한 예산은 ${p.year}년 장부가 모일 때 매월 실적과 비교합니다.</li></ul>
 ${qForm("예산 기준", [qField({ key: "bg_growth", label: "회사 매출 성장률(%)", kind: "number", hint: "팀 성장률이 빈 팀에 사용합니다." }), qField({ key: "bg_raise", label: "급여 인상률(%)", kind: "number" }), qField({ key: "bg_inflation", label: "물가 상승률(%)", kind: "number" })].join("") + teamFields)}
 <p><button type="button" class="tool-btn" data-budget-confirm>${c ? "이 예산으로 다시 확정" : "이 예산으로 확정"}</button> <span class="meta" data-budget-msg>${c ? `${esc(day(c.at))} 확정` : ""}</span></p>
-${compare}
-<details class="lines" data-key="bg-basis"><summary>계산 방법 ${cnt(p.basis.length)}가지</summary><ul class="notes">${p.basis.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`;
+${compare}`;
 }
 
 /** 배당 총액별 세금표: 총액마다 늘어나는 소득세·건강보험료와 주주 실수령액, 주주별(옛 dividend.render 의 둘째 표). */
@@ -418,29 +326,21 @@ export function divLevelsHtml(d: NonNullable<ClosingModel["dividend"]>, cls = ""
     `<tr${t.best ? ' class="sum"' : ""}><td class="n">${wonT(t.total, "모름")}${t.best ? ` <span class="tag">권장</span>` : ""}</td><td class="n">${wonT(t.tax, "모름")}</td><td class="n">${wonT(t.health, "모름")}</td><td class="n">${wonT(t.cost, "모름")}</td><td class="n">${pct(t.rate, 1)}</td><td class="n">${wonT(t.net, "모름")}</td>${t.rows.map((r) => `<td class="n">${wonT(r.amount, "모름")}<div class="meta">세금 ${wonT(r.tax, "모름")}${r.health ? ` · 건보 ${wonT(r.health, "모름")}` : ""}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
-function renderMore(m: ClosingModel) {
-  const creditHtml = renderCredit(m);
-
-  const surplusHtml = renderSurplus(m);
-
+/** 배당 권장: 배당과 급여 견줌 · 배당 금액 · 총액별 세금. */
+export function dividendHtml(m: ClosingModel) {
   const d = m.dividend;
-  const divHtml = `<h3 id="c-dividend">배당 권장</h3>
+  return `<h3 id="c-dividend">배당 권장</h3>
 ${d ? `${payoutHtml(m)}
 <h4 data-sec="배당 금액">배당 금액</h4>
-<p><b>세율 ${pctT(d.lineRate)} 선 배당 총액 ${wonT(d.recommended, "모름")}</b> <span class="meta">(배당 한도 ${wonT(m.distributable, "모름")}. 현금 사정까지 본 제안은 위 「이익잉여금·배당 판단」)</span> <button type="button" class="tool-btn" data-div-print>설명 한 장 인쇄</button></p>
+<p><b>세율 ${pctT(d.lineRate)} 선 배당 총액 ${wonT(d.recommended, "모름")}</b> <span class="meta">(배당 한도 ${wonT(m.distributable, "모름")}. 현금 사정까지 본 제안은 「이익잉여금」 줄)</span> <button type="button" class="tool-btn" data-div-print>설명 한 장 인쇄</button></p>
 <table><thead><tr><th>주주</th><th class="n">배당</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">비율</th></tr></thead><tbody>${d.perPerson.map((p) =>
     `<tr><td>${esc(p.name)}</td><td class="n">${wonT(p.amount, "모름")}</td><td class="n">${wonT(p.tax, "모름")}</td><td class="n">${wonT(p.health, "모름")}</td><td class="n">${pct(p.effRate, 1)}</td></tr>`).join("")}</tbody></table>
 <ul class="notes">${d.why.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul>
 ${divLevelsHtml(d)}
 <details class="lines" data-key="div-basis"><summary>계산에 사용한 가정 ${cnt(d.assumptions.length)}개</summary><ul class="notes">${d.assumptions.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`
-    : `<p class="meta">주주를 반영하면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 ${pctT(dividendLineRate(m.st.year))}를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}
-<h3 id="c-sh">주주 정보</h3>
-${shareholderHtml(m)}`;
+    : `<p class="meta">주주를 반영하면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 ${pctT(dividendLineRate(m.st.year))}를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}`;
+}
 
-  const budgetHtml = renderBudget(m);
-
-  const annualHtml = `<h3 id="c-annual">대표 연간 보고에 들어갈 것</h3>
+export const annualHtml = (m: ClosingModel) => `<h3 id="c-annual">대표 연간 보고에 들어갈 것</h3>
 <p>신용등급 추정 ${esc(m.annual.gradeRange)}</p><ol class="notes">${m.annual.todo.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
 <p class="meta">대표에게는 등급 범위와 할 일만 보입니다. 세금 금액·근거는 이 화면에만 둡니다.</p>`;
-  return { creditHtml, surplusHtml, divHtml, budgetHtml, annualHtml };
-}

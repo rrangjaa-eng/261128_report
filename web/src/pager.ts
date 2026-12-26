@@ -9,14 +9,6 @@ export const PHONE_ROWS = 15;
 export const perPage = (narrow: boolean, lim: number, pc: number) => Math.max(1, Math.min(lim, narrow ? PHONE_ROWS : pc));
 /** 다른 쪽이라 화면에서만 숨긴 줄의 표시(인쇄 = 모든 줄, 사용자 카드 Q9). 숨김 규칙은 styles 의 @media screen 안에만 있다(pagePrint.standard.test). */
 export const PAGE_OFF = "pg-off";
-/** 한 쪽 나누기가 단 다른 쪽 표시만 기억했다가 그것만 지운다: 안쪽에 든 다른 쪽 나누기(결산 묶음 안 목록 등)의 표시는 건드리지 않는다. */
-export function pageMarks() {
-  const mine = new Set<Element>();
-  return {
-    set(el: Element, off: boolean) { el.classList.toggle(PAGE_OFF, off); if (off) mine.add(el); else mine.delete(el); },
-    clear() { mine.forEach((el) => el.classList.remove(PAGE_OFF)); mine.clear(); },
-  };
-}
 /** 화면 표를 서랍·오른쪽 칸에 옮겨 보일 때: 다른 쪽 표시(pg-off)·쪽 나눔 표시(data-paged)·쪽 넘기기 줄·style(CSP 인라인 금지)을 뺀다. 거르기(ft-off)는 둔다. */
 export function unpagedHtml(html: string): string {
   return html

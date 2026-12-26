@@ -83,10 +83,6 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .check-reasons { margin: 4px 0 0; padding-left: 1.2em; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .check-title { flex-basis: auto; } .check-more th, .check-more td { padding: 6px 4px; } }
 /* 결산·세금 준비 칸: 맨 위 요약 표·목차, 정합성 점검과 같은 선·색만 씀 */
-.closing .ask { margin: 10px 0; border: 1px solid var(--line); border-radius: 4px; }
-.closing .ask > summary { cursor: pointer; padding: 10px 12px; font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
-.closing .ask[open] > summary { border-bottom: 1px solid var(--line); }
-.closing .ask .closing-form { margin: 0; border: 0; }
 .closing h3 { font-size: 17px; margin: 28px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .closing h4 { font-size: 14px; margin: 14px 0 4px; }
 .closing .est tr.sum td { font-weight: 700; }
@@ -116,10 +112,6 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .closing-form textarea { max-width: none; }
 .closing-form .meta { display: block; }
 .closing-form .tool-btn { margin-top: 6px; }
-.closing-form.credits-use { border: 0; padding: 0; }
-.closing .use-row { display: flex; flex-wrap: wrap; gap: 0 16px; border-top: 1px dashed var(--line); margin-top: 6px; }
-.closing .use-row .q { margin: 6px 0; }
-.closing .use-row input, .closing .use-row select { max-width: 200px; }
 .closing .sh-row { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 8px; }
 .closing .sh-row legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
 .closing .import { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -129,8 +121,6 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .closing .year { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; padding: 10px 12px; }
 .closing .year .q { margin: 0; }
 .closing .year select { width: auto; min-width: 160px; min-height: 40px; }
-.closing .year .tool-btn { margin: 0; }
-.closing .year .meta { flex: 1 1 100%; }
 
 /* ── 맨 위 숫자 줄(현황·결산 공통) ── */
 .figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -144,12 +134,10 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
   .fig > a { justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; }
   .fig dd { text-align: right; }
 }
-/* ── 결산 네 부분 버튼 ── */
-.closing .figs { margin-top: 12px; }
+/* ── 이어진 단추 줄 ── */
 .seg { display: flex; gap: 0; border: 1px solid var(--ink); border-radius: 4px; overflow: hidden; }
 .seg-btn { flex: 1 1 0; font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 8px; border: 0; border-left: 1px solid var(--ink); color: var(--ink); cursor: pointer; }
 .seg-btn:first-child { border-left: 0; }
 .seg-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 @media (max-width: 600px) { .seg-btn { font-size: 13px; padding: 0 4px; } }
-.closing .cpart > h3:first-child { border-top: 0; margin-top: 12px; }
 

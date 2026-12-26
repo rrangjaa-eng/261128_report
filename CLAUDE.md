@@ -14,6 +14,7 @@
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
 | `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/RULES.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
 | `web/src/closing` | 결산·세금. |
+| `web/src/closing/sheet.ts` | 결산·세금 표 한 장(일곱 단계 줄 → 항목 줄 → 펼치면 계산·근거·입력 칸). 숫자는 결산 모델, 펼친 안쪽 그리기는 `closing/view.ts`·`taxes.ts`·`cashview.ts`, 저장은 `closing/ui.ts`. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
 | `web/src/report/cashSheet.ts` | 자금 화면 4주 표(3개월은 월간 보고와 같은 달 합계). 줄·확인할 것은 대표 보고 모델과 `readiness.ts` 를 읽기만 한다. |
 | `web/src/report/incomeSheet.ts` · `requestSheet.ts` · `web/src/planchg/sheet.ts` · `web/src/transfer/sheet.ts` | 자금 안쪽 표 넷(입금 예정·지급 요청·자금계획 변동·대량이체 파일). 그리기만. 입금 목록은 `report/incoming.ts`, 확인할 것은 `readiness.ts`, 계좌·나누기·저장은 `transfer/ui.ts` 에 있다. |

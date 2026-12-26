@@ -67,37 +67,46 @@ export function revealInSheet(el: HTMLElement): void {
   if (pane) showSpan(box, pane.dataset.spanPane!);
 }
 
-/** 다시 그려도 초점을, values 면 적던 값까지 지킨다. 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다. */
-function holdInputs(root: ParentNode | null, values: boolean): (fresh: ParentNode | null) => void {
-  type Field = HTMLInputElement | HTMLSelectElement;
+/** 다시 그려도 초점을, values 면 적던 값까지 지킨다(함수면 그 칸만). 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
+ *  줄을 더하고 빼는 묶음([data-hold])은 고쳤으면(data-dirty) 칸마다 옮기지 않고 그 묶음을 통째로 옮긴다. */
+function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentNode | null) => void {
+  type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  const wants = (e: Element) => (typeof values === "function" ? values(e) : values);
   const selOf = (e: HTMLElement): string | null => {
     const q = CSS.escape, d = e.dataset, form = e.closest("form")?.id, name = (e as Field).name;
     if (d.pay) return `[data-pay="${q(d.pay)}"]`;
     if (d.req) return `[data-req="${q(d.req)}"]`;
     if (d.pick) return `[data-pick="${q(d.pick)}"]`;
     if (d.use) return `[data-use="${q(d.use)}"]`;
+    if (d.q) return `[data-q="${q(d.q)}"]`;
+    const law = e.getAttributeNames().find((n) => n.startsWith("data-law-"));
+    if (law) return `[${law}]`;
     if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
     return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
   };
-  const typed = values && root ? Array.from(root.querySelectorAll<Field>("form :is(input, select)")).flatMap((e) => {
+  const blocks = values && root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants) : [];
+  const typed = values && root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !blocks.some((b) => b.contains(e))).flatMap((e) => {
     const was = e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue, sel = selOf(e);
     return sel && e.value !== was ? [[sel, e.value] as const] : [];
   }) : [];
   const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null;
-  const caretAt = at && act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;
+  const caretAt = act && root?.contains(act) && act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;
   return (fresh) => {
     for (const [sel, v] of typed) { const e = fresh?.querySelector<Field>(sel); if (e) e.value = v; }
-    const e = at ? fresh?.querySelector<HTMLInputElement>(at) : null;
+    for (const b of blocks) fresh?.querySelector(`[data-hold="${CSS.escape(b.dataset.hold!)}"]`)?.replaceWith(b);
+    const e = act && blocks.some((b) => b.contains(act)) ? (act as HTMLInputElement) : at ? fresh?.querySelector<HTMLInputElement>(at) : null;
     e?.focus({ preventScroll: true });
     if (e && caretAt && caretAt[0] !== null) e.setSelectionRange(caretAt[0], caretAt[1]);
   };
 }
 
+/** 적던 값을 지킬까: 전부·안 지킴·칸마다. */
+type KeepTyped = boolean | ((e: Element) => boolean);
 export interface Sheet {
   /** 지금 내용으로 다시 만든 HTML(통째로 그릴 때). 이어서 settle 을 부른다. */
   fresh(): string;
-  /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 긴 표를 쪽으로, 보던 줄·기간·초점 그대로. */
-  hold(): () => void;
+  /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 긴 표를 쪽으로, 보던 줄·기간·초점 그대로. typed 면 적던 값도. */
+  hold(typed?: KeepTyped): () => void;
   /** 이 표만 다시. 내용이 같으면 그대로 두고, 달라졌으면 적던 값과 초점을 옮긴다. */
   redraw(): void;
   /** 바깥에서(찾아와서) 바뀐 펼침·기간을 기억한다. */
@@ -132,9 +141,10 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
     else if (tr && (t.closest(".cs-b") || !t.closest("a, button, input, select, summary"))) setOpen(tr.dataset.x === open ? null : tr.dataset.x!);
     else if (link && !t.closest("a")) link.click();
   });
+  root.addEventListener("input", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-hold]"); if (b) b.dataset.dirty = ""; });
   return {
     fresh: () => (html = draw()),
-    hold() { const back = holdInputs(box(), false); return () => { settle(); back(box()); }; },
+    hold(typed = false) { const back = holdInputs(box(), typed); return () => { settle(); back(box()); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
       if (!b || next === html) return;

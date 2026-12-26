@@ -113,7 +113,7 @@ describe("작년 자료 메모", () => {
   });
 });
 
-import { renderClosing } from "./view";
+import { renderClosing } from "./sheet";
 import { setTaxConfirmation } from "./schedule";
 it("기한이 지난 전년도 법인세는 직접 확인하거나 전표가 있어야 납부 완료", () => {
   const c = jan(cur2027);

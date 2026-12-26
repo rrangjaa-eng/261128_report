@@ -67,6 +67,7 @@ import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extver
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY, FIX_NAMES, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
+import { placesIn } from "./closing/sheet";
 import { chkRef, dayLong } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { checkBadge, knownFails, newFails } from "./report/checkActs";
@@ -242,7 +243,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); },
+  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (page.id === "page-closing") closing.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -272,11 +273,11 @@ function findIndex(): FindItem[] {
   const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 › 점검 · ${CHECK_STATE[c.status]}`, hash: `#own/${chkRef(c.title)}` }));
   // 결산 단계·묶음: 그려진 화면에서 읽는다(묶음은 자료에 따라 달라짐)
   const closingItems: FindItem[] = [];
-  document.querySelectorAll<HTMLElement>("#page-closing .cpart[data-part]").forEach((cp) => {
-    const part = cp.dataset.part!, name = CLOSING_PARTS.find(([p]) => p === part)?.[1] ?? part;
+  const closingEl = document.getElementById("closing")!;
+  for (const [part, name] of closingEl.querySelector("[data-part-body]") ? CLOSING_PARTS : []) {
     closingItems.push({ kind: "결산", title: name, sub: "결산·세금", hash: `#closing/${part}` });
-    cp.querySelectorAll<HTMLElement>(".subnav .sub-btn").forEach((b) => { const t = b.textContent?.trim(); if (t) closingItems.push({ kind: "결산", title: t, sub: `결산·세금 › ${name}`, hash: `#closing/${part}/${encodeURIComponent(t)}` }); });
-  });
+    for (const x of placesIn(closingEl, part)) closingItems.push({ kind: "결산", title: x.name, sub: `결산·세금 › ${name}`, hash: `#closing/${part}/${encodeURIComponent(x.name)}` });
+  }
   // 보고서 표 이름: 마지막으로 연 보고(대표·경영관리)의 제목들
   const reportItems: FindItem[] = [];
   for (const [id, hash, label] of [["report", lastReportHash, "보고서"], ["mgmt", "#mgmt", "경영관리 보고"]] as const) {
@@ -512,7 +513,8 @@ const recalc = makeRecalc([
     ckSrc = srcText(hf.core, whenKo);
     drawToday();
     drawChecks();
-    shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
+    const need = closing.needs();
+    shell.badge("closing", need ? `확인 ${need}` : "", `결산·세금에서 확인할 것 ${cnt(need)}가지`);
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 자료 화면 맨 아래에.
     const at = hf.coreAt, stale = !!at && isOldData(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join(" · ");

@@ -16,10 +16,7 @@ describe("쪽 표 인쇄 = 모든 줄", () => {
     // 가져오기만 하고 안 쓰는 것도 잡게, 주석을 뺀 코드에서 실제로 표시를 다는지 본다.
     for (const f of ["secTabs.ts", "report/filterTable.ts"]) expect(code(f), f).toMatch(/markRow\([^)]*PAGE_OFF,/);   // 줄과 딸린 줄 모두(pager.ts markRow)
     expect(code("today.ts")).toMatch(/class="\$\{PAGE_OFF\}"/);
-    // 결산 묶음은 자기가 단 표시만 기억해 지운다(안쪽 목록 쪽 나누기 표시를 지우지 않게, Codex PR 345).
-    expect(code("closing/blockPager.ts")).toMatch(/pageMarks\(\)/);
     expect(read("secTabs.ts")).not.toMatch(/\.style\.display\s*=/);
-    expect(read("closing/blockPager.ts")).not.toMatch(/data-pg-off/);
   });
   it("pg-off 는 화면에서만 숨기고, 인쇄에서 숨기는 규칙은 없다", () => {
     const css = fs.readdirSync(new URL("styles/", import.meta.url)).filter((f) => f.endsWith(".css")).map((f) => read(`styles/${f}`)).join("\n");

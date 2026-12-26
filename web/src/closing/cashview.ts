@@ -16,13 +16,17 @@ const ASK = [
   "「기타 자산·부채 증감」이 큰 경우 어떤 계정 때문인지",
 ];
 
+const itemRows = (cf: CashStatement, s: Section) => ITEMS.filter(([k, sec]) => sec === s && cf.Y.cash[k] !== 0)
+  .map(([k, , label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="meta">${esc(desc)}</div></td><td class="n">${signedWonT(cf.Y.cash[k])}</td></tr>`).join("");
+/** 세 갈래(영업·투자·재무활동) 가운데 하나의 항목별 표. */
+export const sectionHtml = (cf: CashStatement, s: Section) => `<p class="meta">${esc(SEC.find(([k]) => k === s)![2])}</p><div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">${cf.year}년 1~${cf.months.length}월</th></tr></thead><tbody>${itemRows(cf, s)}</tbody></table></div>`;
+
 export function renderCash(cf: CashStatement | null, soon?: SoonCash | null): string {
   if (!cf) return `<h3 id="c-cash">현금흐름</h3><p class="meta">보류: 분개장이 없어 현금흐름표를 만들 수 없습니다.</p>`;
   const P = cf.Y, h = health(cf, soon), d = diagnose(cf), ins = insights(cf), imp = improve(cf);
   const span = `${cf.year}년 1월 1일~${day(cf.to)}`;
   const body = SEC.map(([s, title, sub]) => {
-    const rows = ITEMS.filter(([k, sec]) => sec === s && P.cash[k] !== 0)
-      .map(([k, , label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="meta">${esc(desc)}</div></td><td class="n">${signedWonT(P.cash[k])}</td></tr>`).join("");
+    const rows = itemRows(cf, s);
     return `<tr class="sum"><td class="lbl">${esc(title)}<div class="meta">${esc(sub)}</div></td><td class="n">${signedWonT(P[s])}</td></tr>${rows}`;
   }).join("");
   const table = `<div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">${cf.year}년 1~${cf.months.length}월</th></tr></thead><tbody>
