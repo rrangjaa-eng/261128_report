@@ -323,11 +323,12 @@ export function copyReport(r: Report, wl: Worklog, id: string, now: string): Rep
   return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items: draftItems(wl, r.kind, r.start, r.end, r.picks), edits: { ...r.edits }, picks: r.picks, ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
 }
 
-/** 초안을 만든 뒤 일지가 바뀌어 다시 세면 줄이 달라지는지(검토 2026-11-30: 요지·표 어긋남 막기). */
-export function isStale(r: Report, wl: Worklog): boolean {
-  if (r.confirmed) return false;
-  const now = draftItems(wl, r.kind, r.start, r.end, r.picks);
-  return now.length !== r.items.length || now.some((x, i) => x.key !== r.items[i]!.key || x.text !== r.items[i]!.text);
+/** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).
+ *  달라진 것이 없으면 같은 객체. 고치거나 확정할 때 이 줄이 저장된다. */
+export function freshReport(r: Report, wl: Worklog, now: string): Report {
+  if (r.confirmed) return r;
+  const x = regenerate(r, wl, now).report;
+  return x.items.length === r.items.length && x.items.every((y, i) => y.key === r.items[i]!.key && y.text === r.items[i]!.text) ? r : x;
 }
 
 // ───────── 과장 문구 점검(제안 6) ─────────
@@ -339,7 +340,6 @@ const APPROVED = /(승인|결정됨|적용됨|채택)/;
 export function lint(r: Report, wl: Worklog): { key: string; text: string; why: string }[] {
   const all = new Map(units(wl).map((u) => [u.key, u])), going = new Set(ongoingAt(wl, r.end).map((c) => c.key));
   const out: { key: string; text: string; why: string }[] = [];
-  if (isStale(r, wl)) out.push({ key: "", text: "", why: "초안을 만든 뒤 일지가 바뀌었습니다. 「다시 만들기」를 눌러 재계산한 뒤 확정하세요." });
   for (const l of lines(r)) {
     if (l.hidden) continue;
     const unitKey = l.item.key.replace(/^[a-z0-9]+:/, "");

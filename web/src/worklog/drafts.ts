@@ -1,26 +1,29 @@
 // 업무일지 자동 초안(사용자 2026-12-25 「위하고 작업과 인트라넷 작업기록으로 자동 작성되고 내가 체크해서 수정하게만」).
 // 본인 업무로 세는 것(사용자 2026-12-25): 위하고 전표 입력 전부, 인트라넷 지급요청 관리팀 승인, 출금 완료 뒤 누르는 대표 승인.
+// (사용자 2026-12-26) 인트라넷 프로젝트 목록의 관리팀 승인 = 프로젝트별 인트라넷 수익 확인.
 // 초안은 저장하지 않는다. 받은 자료에서 그때그때 셈하고, 확인한 것만 일지가 된다(확인 전에는 업무 보고·하루 흐름에 없음).
 // 건수는 처리량(qty)에 넣지 않는다: 업무 보고가 전표·승인 건수를 이미 자료에서 세므로(paper.ts) 두 번 세지 않게.
-// 승인은 인트라넷에 시각이 없어 자료를 받아 처음 확인한 날로만 적는다(payreview.ts).
+// 승인은 인트라넷에 시각이 없어 자료를 받아 처음 확인한 날로만 적는다(payreview.ts·projreview.ts).
 import { cnt } from "../calc/money";
 import { isoAddDays } from "../calc/util";
 import { ledgerCount, type Ledger, type LedgerVoucher } from "./ledger";
 import { evDismissed, type Area, type DraftLink, type Entry, putRow, type Worklog } from "./model";
 import type { PayInfo, PayReviews } from "./payreview";
+import { seenProjects, type ProjInfo, type ProjReviews } from "./projreview";
 
 /** 이날부터 초안을 만든다(기능을 넣은 주의 월요일). 그 앞은 이미 직접 적었거나 승인 확인일이 등록일로 남아 있다. */
 export const DRAFT_FROM = "2026-12-21";
 const DAYS = 30;
-export type DraftKind = "전표" | "관리팀 승인" | "대표 승인";
+export type DraftKind = "전표" | "관리팀 승인" | "대표 승인" | "프로젝트 수익 확인";
 const KINDS: Record<DraftKind, { area: Area; basis: string; like: RegExp }> = {
   전표: { area: "회계·증빙", basis: "위하고 분개장 입력 일시", like: /전표|분개/ },
   "관리팀 승인": { area: "자금·지급", basis: "인트라넷 지급요청서, 승인을 확인한 날", like: /지급\s*요청|관리팀\s*승인/ },
   "대표 승인": { area: "자금·지급", basis: "인트라넷 지급요청서, 승인을 확인한 날", like: /지급\s*요청|대표\s*승인/ },
+  "프로젝트 수익 확인": { area: "회계·증빙", basis: "인트라넷 프로젝트 목록, 승인을 확인한 날", like: /프로젝트.{0,15}(?:수익|손익)|수익률/ },
 };
 export interface Draft {
   id: string; entryId: string; kind: DraftKind; date: string; area: Area; n: number; text: string; basis: string;   // entryId = 넣으면 될 일지 번호
-  vouchers?: LedgerVoucher[]; pays?: PayInfo[];   // 근거(둘 중 하나)
+  vouchers?: LedgerVoucher[]; pays?: PayInfo[]; projs?: ProjInfo[];   // 근거(셋 중 하나)
   off: boolean;                                   // 「안 씀」
   same: Entry[];                                  // 같은 날 직접 쓴 일지 중 같은 일로 보이는 것(사용자가 골라 붙임)
 }
@@ -49,13 +52,13 @@ const linkOf = (d: Draft): DraftLink => { const ts = (d.vouchers ?? []).map((v) 
 const live = (wl: Worklog) => wl.entries.filter((e) => !e.deleted);
 
 /** 최근 30일 초안: 「안 씀」은 맨 아래, 그 안에서 최근 날짜 먼저. 확인한 뒤 같은 날 건수가 늘면 는 만큼만. */
-export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, today: string): Draft[] {
+export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, today: string, projs: ProjReviews | null = null): Draft[] {
   const back = isoAddDays(today, -(DAYS - 1)), from = back > DRAFT_FROM ? back : DRAFT_FROM;
   const inRange = (d: string | undefined): d is string => !!d && d >= from && d <= today;
   const entries = live(wl), done = new Map<string, DraftLink[]>();
   for (const e of entries) for (const d of e.drafts ?? []) done.set(d.id, [...(done.get(d.id) ?? []), d]);
   const out: Draft[] = [];
-  function group<T>(kind: DraftKind, xs: [string, T][], make: (rest: T[], more: boolean, date: string) => Pick<Draft, "text" | "vouchers" | "pays">, restOf = (all: T[], links: DraftLink[]) => all.slice(links.reduce((n, l) => n + l.n, 0))) {
+  function group<T>(kind: DraftKind, xs: [string, T][], make: (rest: T[], more: boolean, date: string) => Pick<Draft, "text" | "vouchers" | "pays" | "projs">, restOf = (all: T[], links: DraftLink[]) => all.slice(links.reduce((n, l) => n + l.n, 0))) {
     const by = new Map<string, T[]>();
     for (const [d, x] of xs) { const g = by.get(d); if (g) g.push(x); else by.set(d, [x]); }
     for (const [date, all] of by) {
@@ -83,6 +86,8 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
     group("관리팀 승인", seen(Object.keys(pr.regs ?? {}), wl.payApproved), pays("관리팀", ""));
     group("대표 승인", seen(pr.paid ?? [], wl.paidSeen), pays("대표", "(출금 완료 뒤)"));
   }
+  if (projs) group("프로젝트 수익 확인", seenProjects(projs, wl.projSeen).filter(([, d]) => inRange(d)).map(([k, d]): [string, ProjInfo] => [d, projs.get(k)!.info]),
+    (rest, more) => ({ projs: rest, text: `프로젝트별 인트라넷 수익 확인 ${cnt(rest.length)}건${more ? " 추가" : ""}` }));
   const order = Object.keys(KINDS);
   return out.sort((a, b) => Number(a.off) - Number(b.off) || (a.date === b.date ? order.indexOf(a.kind) - order.indexOf(b.kind) : a.date < b.date ? 1 : -1));
 }
@@ -98,6 +103,8 @@ export function attachDraft(wl: Worklog, d: Draft, entryId: string, now: string)
 export const draftKind = (id: string) => (id.split("|")[1] ?? "") as DraftKind;
 /** 초안의 날짜 = 전표를 넣거나 승인한 날. */
 export const draftDate = (id: string) => id.split("|")[2] ?? "";
+/** 「넣기」로 만든 일지의 자료 종류. 직접 쓴 일지에 근거로 붙인 것(made 없음)은 아니다. */
+export const madeKind = (e: Partial<Pick<Entry, "drafts">>): DraftKind | undefined => { const d = e.drafts?.find((x) => x.made); return d && draftKind(d.id); };
 /** 이 종류의 초안을 「넣기」로 만든 일지인가(글·조치를 고쳤어도 같은 일). */
 export const isDraftOf = (e: Entry, k: DraftKind): boolean => !!e.drafts?.length && e.drafts.every((d) => !!d.made && draftKind(d.id) === k);
 /** 전표 초안을 그대로 확인하기만 한 일지: 하루 흐름에는 전표 입력 줄이 이미 있으므로 또 적지 않는다(한 일은 한 번만). */

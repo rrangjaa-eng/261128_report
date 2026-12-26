@@ -45,8 +45,9 @@ describe("초안 칸 읽기", () => {
 describe("서버에서 읽기", () => {
   const f = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
   it("칸이 아직 없으면 빈 목록, 못 읽은 것과 구분한다", async () => {
-    expect(await readInbox(f(200, { status: 200, data: null }))).toEqual([]);
-    expect(await readInbox(f(200, { status: 200, data: box(mail()) }))).toHaveLength(1);
+    expect(await readInbox(f(200, { status: 200, data: null }))).toEqual({ items: [], projSeen: {} });
+    expect(await readInbox(f(200, { status: 200, data: box(mail()) }))).toMatchObject({ items: [{ id: mail().id }] });
+    expect((await readInbox(f(200, { status: 200, data: { ...box(mail()), projSeen: { "7": "2099-01-05", "8": "모름", "9": "2099-02-31", "x y": "2099-01-05", "10": 3 } } })))!.projSeen).toEqual({ "7": "2099-01-05" });
     expect(await readInbox(f(502, { error: "x" }))).toBeNull();
     expect(await readInbox((async () => { throw new Error("끊김"); }) as unknown as typeof fetch)).toBeNull();
   });
@@ -181,4 +182,13 @@ describe("초안 칸에 더하기(예약 작업이 쓰는 저장 도구)", () =>
     const ok = ["[26249] 부스 세금계산서 발행", "12/24 결제 3건 확인", "2026-12-24 회의 자료", "2026년 4분기 원천세 신고", "B#26200 원가 확인", "매출 세금계산서 발행(PO 1234567890)"];
     expect(add(box(), ok.map((text, n) => mail({ id: `g${n}`, text }))).added).toBe(ok.length);
   });
+});
+
+describe("프로젝트 승인을 확인한 날(지난 백업에서 찾은 것)", () => {
+  const now = "2099-01-10T00:00:00.000Z", add = (prev: unknown) => mergeInbox(prev, [], { now, readAt: now }).file;
+  it("예약 작업이 새 줄을 더해도 그대로 남고, 없으면 칸을 만들지 않는다", () => {
+    expect(add({ ...box(), projSeen: { "7": "2099-01-05" } }).projSeen).toEqual({ "7": "2099-01-05" });
+    expect(add(box())).not.toHaveProperty("projSeen");
+  });
+  it("모양이 어긋나면 지우지 않고 던진다", () => { for (const bad of [{ "7": "모름" }, [], "x"]) expect(() => add({ ...box(), projSeen: bad })).toThrow("덮어쓰지"); });
 });

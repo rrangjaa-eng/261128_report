@@ -103,10 +103,11 @@ export function makeCaptures(now = new Date()) {
       { ty_trade: "15", ty_jungstat: "2", da_sbook: ymd(curM, 2), mn_total: String(110000), cd_ctrade: "99601", nm_trade: "가상식당", cd_acctit_cha: "81100", nm_acctit_cha: "복리후생비" },
       { ty_trade: "15", ty_jungstat: "1", da_sbook: ymd(curM, 3), mn_total: String(55000), cd_ctrade: "99601", nm_trade: "가상문구", cd_acctit_cha: "83000", nm_acctit_cha: "소모품비" },
     ] } } },
-    intranet_projects: { label: "프로젝트", parts: { p: { at, rows: PROJECTS.map((p, i) => ({
+    intranet_projects: { label: "프로젝트", parts: { p: { at, rows: PROJECTS.map((p, i) => ({ 번호: String(i + 1),
       행사명: `[${p.code}] ${p.name}`, 클라이언트: p.client, 팀: p.dept.replace(/^\[\d+\]/, ""), 행사일: `${Y}-${pad(Math.min(curM, 1 + i * 2))}-10`,
       계산서: "발행", 견적금액: String(p.rev), 실행가: String(p.cost), pro_num: String(100 + i),
-    })) } } },
+      // 관리팀 승인까지 끝난 프로젝트(장부 전표 없음): 본인이 인트라넷 수익을 확인한 것으로 업무일지에 올라온다(사용자 2026-12-26).
+    })).concat({ 번호: "6", 행사명: "[P06] 사내 교육 영상", 클라이언트: "바다건설", 팀: "디자인팀", 행사일: `${Y}-01-20`, 계산서: "발행", 견적금액: "2,000,000", 실행가: "1,500,000", 수익률: "25%", 관리팀: "승인완료", pro_num: "105" }) } } },
     intranet_payments: { label: "지급", parts: { p: { at, rows: [
       { 번호: "1", 파트너: VENDOR.name, 금액: String(3 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "1" },
       // 장부·자금계획에 없는 거래처(이름으로 잇지 않음) → 점검 「거래처 잇기」와 오늘 할 일 [잇기]
@@ -131,8 +132,8 @@ export function nearDate(m, d, now = new Date()) {
 }
 
 /** 메일·드라이브 초안 칸(worklog/inbox.json 모양). */
-const inboxAt = new Date(Date.now() - 1000).toISOString();
-export const INBOX = { version: 1, items: [
+const inboxAt = new Date(Date.now() - 1000).toISOString(), seoulIsoOf = (t) => new Date(Date.parse(t) + 9 * 3600 * 1000).toISOString().slice(0, 10);
+export const INBOX = { version: 1, projSeen: { 105: seoulIsoOf(inboxAt) }, items: [
   { id: "e2e-mail", from: "메일", kind: "한 일", at: inboxAt, text: "E2E 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/e2e" },
   { id: "e2e-todo", from: "메일", kind: "할 일", at: inboxAt, text: "E2E 견적서 보내기", url: "https://mail.google.com/mail/u/0/#all/e2e2", due: "2099-01-09" },
   { id: "e2e-doc", from: "드라이브", kind: "한 일", at: inboxAt, text: "E2E 계약서 고침", url: "https://docs.google.com/document/d/e2e" },

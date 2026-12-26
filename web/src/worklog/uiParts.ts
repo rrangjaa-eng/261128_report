@@ -223,6 +223,7 @@ export const missField = (msg: string): string => MISS_FIELD.find(([k]) => msg.i
 /** 초안의 근거: 전표는 하루 흐름과 같은 전표별 목록, 승인은 요청별 목록. 모두 원문 값 그대로. */
 export function draftProof(d: Draft, lg: Ledger | null): string {
   if (d.vouchers) return voucherList(d.vouchers.filter((v) => v.key).map((v) => ({ time: v.time ?? "", key: v.key!, ...(lg?.facts?.get(v.key!) ? { fact: lg.facts.get(v.key!)! } : {}) })));
+  if (d.projs) return `<details class="wl-vlist no-print"><summary>프로젝트 ${cnt(d.projs.length)}건 보기</summary>${grid(["번호", "행사명", "팀", "견적금액|n", "실행가|n", "수익률|n"], d.projs.map((p) => `<tr><td class="d">${esc(p.no)}</td><td>${esc(p.name || "—")}</td><td>${esc(p.team || "—")}</td><td class="n">${esc(p.quote || "—")}</td><td class="n">${esc(p.cost || "—")}</td><td class="n">${esc(p.rate || "—")}</td></tr>`))}<p class="note">인트라넷에 승인 시각이 없어, 자료를 받아 승인을 처음 확인한 날로 적습니다.</p></details>`;
   const xs = d.pays ?? [];
   return `<details class="wl-vlist no-print"><summary>지급요청 ${cnt(xs.length)}건 보기</summary>${grid(["번호", "거래처", "행사명", "금액|n"], xs.map((p) => `<tr><td class="d">${esc(p.no)}</td><td>${esc(p.partner || "—")}</td><td>${esc(p.event || "—")}</td><td class="n">${esc(p.amount || "—")}</td></tr>`))}<p class="note">인트라넷에 승인 시각이 없어, 자료를 받아 승인을 처음 확인한 날로 적습니다.</p></details>`;
 }

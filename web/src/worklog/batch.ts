@@ -6,9 +6,13 @@ import { draftDate, draftKind, isDraftOf, type DraftKind } from "./drafts";
 import type { Entry } from "./model";
 import type { WorkType } from "./worktype";
 
-export const KIND_TYPE: Record<DraftKind, WorkType> = { 전표: "전표 입력·장부 정리", "관리팀 승인": "지급요청 확인·지급", "대표 승인": "지급요청 확인·지급" };
+export const KIND_TYPE: Record<DraftKind, WorkType> = { 전표: "전표 입력·장부 정리", "관리팀 승인": "지급요청 확인·지급", "대표 승인": "지급요청 확인·지급", "프로젝트 수익 확인": "프로젝트 수익 확인" };
 export const KINDS = Object.keys(KIND_TYPE) as DraftKind[];
-export const batchText = (k: DraftKind, n: number) => (k === "전표" ? `전표 ${cnt(n)}건 입력` : k === "관리팀 승인" ? `지급요청서 ${cnt(n)}건 관리팀 승인` : `지급요청서 ${cnt(n)}건 대표 승인 처리`);
+const TEXT: Record<DraftKind, (n: number) => string> = {
+  전표: (n) => `전표 ${cnt(n)}건 입력`, "관리팀 승인": (n) => `지급요청서 ${cnt(n)}건 관리팀 승인`,
+  "대표 승인": (n) => `지급요청서 ${cnt(n)}건 대표 승인 처리`, "프로젝트 수익 확인": (n) => `프로젝트 ${cnt(n)}건 인트라넷 수익 확인`,
+};
+export const batchText = (k: DraftKind, n: number) => TEXT[k](n);
 /** 자료에서 센 건수: 종류마다 날짜별. */
 export type Extra = Partial<Record<DraftKind, Record<string, number>>>;
 /** left = 어느 일지에도 짝이 없는 날짜별 건수, of = 일지마다 이 기간 자료와 짝지은 건수(다른 기간에 처리한 몫은 그 기간에서 센다). */

@@ -9,6 +9,7 @@ import type { Extra } from "./batch";
 import { dayRows, rolePage, type Said, type SaidLine } from "./rolepage";
 import { docHead, firstPage, paperPeriod } from "./sheet";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
+import { getProjReviews, projReviewDates } from "./projreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
@@ -94,9 +95,9 @@ function saidLine(l: Line): SaidLine {
 }
 /** 첫 장의 계산: 장부·승인 사실과, 이 보고서에서 뺀 줄·고친 줄(보이는 줄이 이긴다)을 그대로 따른다. 업무 고르기 목록도 이것을 쓴다. */
 export function buildPage(r: Report, wl: Worklog, today: string) {
-  const lg = getLedger(), pr = getPayReviews(), inP = (d: string) => d >= r.start && d <= r.end;
+  const lg = getLedger(), pr = getPayReviews(), projs = getProjReviews(), inP = (d: string) => d >= r.start && d <= r.end;
   const byDay = (xs: string[]) => { const m: Record<string, number> = {}; for (const d of xs) if (inP(d)) m[d] = (m[d] ?? 0) + 1; return Object.keys(m).length ? m : undefined; };
-  const extra: Extra = { 전표: byDay((lg?.vouchers ?? []).map((v) => v.inserted)), "관리팀 승인": byDay(pr ? approvalDates(pr, wl.payApproved) : []) };
+  const extra: Extra = { 전표: byDay((lg?.vouchers ?? []).map((v) => v.inserted)), "관리팀 승인": byDay(pr ? approvalDates(pr, wl.payApproved) : []), "프로젝트 수익 확인": byDay(projs ? projReviewDates(projs, wl.projSeen) : []) };
   const said: Said = new Map(), xs = lines(r).filter((l) => isWork(l.item.key) || l.item.key.startsWith("o:"));
   for (const hidden of [true, false]) for (const l of xs) if (l.hidden === hidden) for (const id of l.item.key.startsWith("o:") ? [l.item.key] : l.item.refs.length ? l.item.refs : [l.item.key.slice(2)])
     if (hidden) said.set(id, null); else if (l.state === "고침" || l.state === "원본 바뀜") said.set(id, saidLine(l)); else said.delete(id);

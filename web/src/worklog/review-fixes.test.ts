@@ -1,7 +1,7 @@
 // 검토 스레드(2026-11-30)가 찾은 오류의 재발 막기. 모두 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Routine, type Worklog } from "./model";
-import { editLine, isStale, lint, newReport, regenerate } from "./draft";
+import { confirm, editLine, freshReport, newReport, regenerate } from "./draft";
 import { buildHtml } from "./paper";
 import { aggregate, latestNext, pendingDecision, units } from "./aggregate";
 import { decisionRows, keptRows, occurrence, routineLabel, syncRoutineTodos } from "./measures";
@@ -11,14 +11,18 @@ const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: 
 const ach = (id: string, date: string, title = id) => E({ id, date, kind: "개선", text: title, detail: { result: "적용", resultDate: date, action: "조치함" } });
 
 describe("검토 오류 고침(테스트 자료)", () => {
-  it("1. 초안 뒤 일지가 바뀌면 다시 만들기 필요로 알리고, 확정 전 점검에 나온다", () => {
+  it("1. 초안 뒤 일지가 바뀌면 열 때 저절로 새로 만든다. 고친 문장은 남고, 확정본은 그대로(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」)", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [ach("a1", "2099-01-05")] };
     const r = newReport(wl, "month", "2099-01-05", "r1", t);
-    expect(isStale(r, wl)).toBe(false);
+    expect(freshReport(r, wl, "2099-01-03T00:00:00Z")).toBe(r);
     const wl2 = { ...wl, entries: [...wl.entries, ach("a2", "2099-01-06")] };
-    expect(isStale(r, wl2)).toBe(true);
-    expect(lint(r, wl2)[0]!.why).toContain("다시 만들기");
-    expect(isStale(regenerate(r, wl2, t).report, wl2)).toBe(false);
+    const k = r.items.find((x) => x.key.startsWith("w:"))!.key, now = "2099-01-07T00:00:00Z", x = freshReport(editLine(r, k, "고친 문장", t), wl2, now);
+    expect(x.items).toEqual(newReport(wl2, "month", "2099-01-05", "r1", now).items);
+    expect([x.generatedAt, x.edits[k]!.text]).toEqual([now, "고친 문장"]);
+    const done = confirm(r, "<p></p>", t);
+    expect(freshReport(done, wl2, now)).toBe(done);
+    // 예전 양식으로 만든 빈 초안(줄이 하나도 없음)도 채워진다.
+    expect(freshReport({ ...r, items: [] }, wl, now).items).toEqual(r.items);
   });
   it("2. 뺀 줄은 업무 표에 안 나온다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [ach("a1", "2099-01-05", "첫째"), ach("a2", "2099-01-06", "둘째"), ach("a3", "2099-01-07", "셋째")] };

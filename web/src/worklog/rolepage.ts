@@ -124,7 +124,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
 }
 
 export interface DayRow { duty: Duty; title: string; how: string; from: string | null; to: string | null }
-const BATCH_TITLE: Record<DraftKind, string> = { 전표: "전표 입력", "관리팀 승인": "지급요청 확인", "대표 승인": "지급요청 대표 승인" };
+const BATCH_TITLE: Record<DraftKind, string> = { 전표: "전표 입력", "관리팀 승인": "지급요청 확인", "대표 승인": "지급요청 대표 승인", "프로젝트 수익 확인": "프로젝트 수익 확인" };
 /** 일일 업무 보고의 처리 내역: 업무마다 한 줄. 시각은 실제로 기록된 시각만(사용자 2026-12-25 「추천안대로 해」): 여러 번 기록했으면 첫 기록 ~ 마지막 기록, 한 번이면 그 시각.
  *  동시에 한 업무는 겹친 그대로 나온다. 시작 시각을 짐작하지 않는다(앞 기록부터 세는 업무 시간은 본인 화면 worktime.ts 에서만). 시각을 모르는 일은 뒤에. */
 export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = new Map(), extra = {}, shown }: Pick<RoleOpts, "said" | "extra" | "shown"> = {}): DayRow[] {
