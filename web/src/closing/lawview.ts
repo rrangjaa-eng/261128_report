@@ -74,7 +74,7 @@ function valueInput(r: LawRow): string {
 function item(r: LawRow): string {
   const cls = r.status === "확인 필요" ? "is-check" : "is-in";
   const input = valueInput(r);
-  return `<li class="law-item"><label class="item-head"><input type="checkbox" data-rk="${r.key}"><span class="tag ${cls}">${r.status}</span><b>${esc(r.label)}</b></label>
+  return `<li class="law-item" data-hold="law-${r.key}"><label class="item-head"><input type="checkbox" data-rk="${r.key}"><span class="tag ${cls}">${r.status}</span><b>${esc(r.label)}</b></label>
 <p class="law-shown">${esc(r.shown)}</p>
 <details class="lines more" data-key="law-${r.key}"><summary>${esc(r.article)} · 근거 보기 · 값 수정</summary><div class="law-val">${input}</div><p class="meta">${esc(r.watch)}${r.note ? ` · ${esc(r.note)}` : ""}</p></details></li>`;
 }
@@ -82,7 +82,7 @@ function item(r: LawRow): string {
 type CreditRow = LawModel["credits"][number];
 /** 감면·공제 후보(조문에 값이 안 보인 것·확인한 것): 값은 고치지 않고 확인 근거만 남긴다. */
 function creditItem(c: CreditRow): string {
-  return `<li class="law-item"><label class="item-head"><input type="checkbox" data-rk="credit:${esc(c.id)}"><span class="tag ${c.ok ? "is-in" : "is-check"}">${c.ok ? "확인함" : "확인 필요"}</span><b>${esc(c.name)} 금액</b></label>
+  return `<li class="law-item" data-hold="law-credit-${esc(c.id)}"><label class="item-head"><input type="checkbox" data-rk="credit:${esc(c.id)}"><span class="tag ${c.ok ? "is-in" : "is-check"}">${c.ok ? "확인함" : "확인 필요"}</span><b>${esc(c.name)} 금액</b></label>
 <p class="law-shown">${esc(c.numbers || "금액은 세무사 계산")}</p>
 <details class="lines more" data-key="law-credit-${esc(c.id)}"><summary>감면·공제 · 조문 대조 결과 보기</summary><p class="meta">${esc(c.text)}</p></details></li>`;
 }
@@ -159,9 +159,9 @@ export function wireLaw(el: HTMLElement): void {
   });
   el.addEventListener("click", (ev) => {
     const t = ev.target as HTMLElement;
-    const li = t.closest?.(".law-form .law-item");
+    const li = t.closest?.<HTMLElement>(".law-form .law-item");
     if (!li) return;
-    const tick = () => { const c = li.querySelector<HTMLInputElement>("input[data-rk]"); if (c) c.checked = true; };
+    const tick = () => { li.dataset.dirty = ""; const c = li.querySelector<HTMLInputElement>("input[data-rk]"); if (c) c.checked = true; };
     if (t.closest("[data-br-add]")) {
       const body = li.querySelector("tbody"), last = body?.querySelector("tr[data-br-last]");
       if (!body || !last) return;

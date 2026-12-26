@@ -193,12 +193,19 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   let forecast: ClosingExt["forecast"] = null;
   let forecastStale = false;   // 6개월 자금 전망이 바뀌었는데 결산 화면이 안 보여 아직 다시 그리지 않음
   const shown = () => !el.closest<HTMLElement>(".page")?.hidden;
-  window.addEventListener("hashchange", () => setTimeout(() => { if (forecastStale && model && shown()) void draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); }, 0));
+  window.addEventListener("hashchange", () => setTimeout(() => { if (forecastStale && model && shown()) void draw(); }, 0));
   type F = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const fieldsIn = (root: ParentNode) => Array.from(root.querySelectorAll<F>("[data-q]"));
 
-  /** keep: 저장하지 않은 칸의 글(제출한 폼 밖). 펼친 칸(details)은 순서로 기억해 다시 펼친다. */
-  const draw = async (keep: Record<string, string> = {}) => {
+  /** 저장된 값을 칸에 넣고, 그 값을 「고치지 않은 값」으로 삼는다(적던 값인지는 이것과 견줘 안다). */
+  const fill = (f: F, v: string) => {
+    f.value = v;
+    if (f instanceof HTMLSelectElement) Array.from(f.options).forEach((o) => { o.defaultSelected = o.selected; });
+    else f.defaultValue = f.value;
+  };
+  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(해를 바꿈·파일을 가져옴 — 앞 해의 글이 다른 해에 들어가면 안 된다).
+   *  펼친 칸(details)은 순서로 기억해 다시 펼친다. */
+  const draw = async (done?: Element | "all") => {
     // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
     const all = () => Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));
     const openKeys = new Set(all().filter((d) => d.dataset.key && d.open).map((d) => d.dataset.key!));
@@ -242,7 +249,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.outlook.year, ym) }, outlooks: m.outlooks.map((o) => ({ ...o, prev: prevEstimate(log, o.year, ym) })) };
     model = m;
     setMeta(closingMeta(m));
-    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold();
+    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold(done !== "all" && ((e) => !done?.contains(e)));
     view = () => renderClosing(shownM, { part, taxes: taxesM, payError, law, busy, log });
     el.innerHTML = sheet.fresh();
     // 한 줄 안에서 갈라 보는 것(계산·남은 달 예상…, 항목별 연말 추정 | 지금까지)은 작은 탭으로. 안쪽 탭부터 묶어야 바깥 탭이 통째로 옮긴다.
@@ -252,20 +259,19 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const name = box.parentElement?.closest<HTMLElement>("[data-tab]")?.dataset.tab ?? "";
       secTabs(box, `closing-${box.closest(".xr")?.id}-${name}`, gs.map((g, i) => ({ title: g.dataset.tab ?? g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
     });
-    back();
-    if (waiting && part) { goSec(part, waiting); waiting = null; }
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
     for (const f of fieldsIn(el)) {
       const k = f.dataset.q!;
       // 주주 칸은 화면이 저장된 값으로 이미 그렸다(번호가 화면 순서라 저장 번호로 채우면 다른 줄에 옮겨 붙을 수 있음).
-      const v = k in keep ? keep[k] : /^sh_\d+_/.test(k) ? undefined : (answers as Record<string, unknown>)[k];
-      if (v !== undefined) f.value = String(v);
+      const v = /^sh_\d+_/.test(k) ? undefined : (answers as Record<string, unknown>)[k];
+      if (v !== undefined) fill(f, String(v));
     }
+    back();
+    if (waiting && part) { goSec(part, waiting); waiting = null; }
   };
-  /** 저장하지 않은 칸의 글을 지키며 다시 그린다. */
-  const redraw = async () => { await draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); onModel(model); };
+  const redraw = async (done?: Element | "all") => { await draw(done); onModel(model); };
   /** 조문을 전부 받아 견준다(단추 또는 스스로). 한 번에 하나만. */
   const runWatch = async () => {
     if (busy || !model) return;
@@ -300,7 +306,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       try { r = await confirmRules(backend, year, picks, { by: val("[data-law-by]") === "자료" ? "자료" : "세무사", src: val("[data-law-src]"), who: val("[data-law-who]"), effective: val("[data-law-eff]"), memo: val("[data-law-memo]"), at: today }); }
       catch { r = { ok: false, error: "이 브라우저에 저장하지 못했습니다." }; }
       if (!r.ok) { msg.textContent = r.error; return; }
-      await redraw();
+      await redraw(formEl);
       const m2 = el.querySelector<HTMLElement>("[data-law-msg]");
       if (m2) m2.textContent = `${cnt(r.n)}개 저장했습니다. 계산에 바로 반영했습니다.`;
       return;
@@ -308,8 +314,6 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (!formEl.matches("form.closing-form")) return;
     ev.preventDefault();
     const fields = fieldsIn(formEl);
-    const keep: Record<string, string> = {};
-    for (const f of fieldsIn(el)) if (!formEl.contains(f)) keep[f.dataset.q!] = f.value;
     const stored = await loadAnswers(backend);
     const year = model?.st.year ?? Number(today.slice(0, 4));
     const next = { ...answersFor(stored, year) } as Record<string, unknown>;
@@ -319,8 +323,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     dropCleared(next, clear);
     try { await saveAnswers(backend, storeAnswers(stored, { ...next, ...parseAnswers(renumberShareholders(fields.map((f) => [f.dataset.q!, f.value]))) }, year)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
-    await draw(keep);
-    onModel(model);
+    await redraw(formEl.matches(".year") ? "all" : formEl);
   });
   // 예전 프로그램 파일 고르기: 이 브라우저에서만 읽어 답에 합친다.
   el.addEventListener("change", async (ev) => {
@@ -347,7 +350,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         for (const [sk, sv] of Object.entries(r.store ?? {})) await backend.set(sk, sv);
         changed = true;
       }
-      if (changed) { await saveAnswers(backend, storeAnswers(stored, next, year)); await draw(); onModel(model); }
+      if (changed) { await saveAnswers(backend, storeAnswers(stored, next, year)); await redraw("all"); }
       note(notes.join(" "));
     } catch { note("파일을 읽거나 저장하지 못했습니다."); }
   });
@@ -375,12 +378,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (t.closest("[data-sh-add]")) {
       const formEl = t.closest("form")!;
       const tpl = formEl.querySelector<HTMLTemplateElement>("template[data-sh-template]")!;
-      const rows = formEl.querySelector(".sh-rows")!;
+      const rows = formEl.querySelector<HTMLElement>(".sh-rows")!;
       const next = Math.max(-1, ...Array.from(rows.querySelectorAll<HTMLElement>("[data-sh-row]")).map((r) => Number(r.dataset.shRow))) + 1;
+      rows.dataset.dirty = "";
       rows.insertAdjacentHTML("beforeend", tpl.innerHTML.replace(/sh_999_/g, `sh_${next}_`).replace('data-sh-row="999"', `data-sh-row="${next}"`).replace("주주 1000", `주주 ${next + 1}`));
       return;
     }
-    if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
+    if (t.closest("[data-sh-del]")) { const r = t.closest("[data-sh-row]"), b = r?.closest<HTMLElement>(".sh-rows"); if (b) b.dataset.dirty = ""; r?.remove(); return; }
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
     // 회계·세법 나란히 항목 줄: 누르면 아래에 풀이·근거 줄을 연다.
     const tb = t.closest<HTMLButtonElement>("button.tb-open");
@@ -448,9 +452,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     return model;
   },
   /** 표에서 확인할 줄 수(제목의 「확인할 것 N가지」와 같은 셈). 메뉴 옆 표시가 읽는다. */
-  needs: () => el.querySelectorAll("[data-part-body] > tr.nd").length,
+  needs: () => Number(el.querySelector<HTMLElement>(".closing[data-needs]")?.dataset.needs ?? 0),
   /** 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)이 바뀐 뒤: 저장하지 않은 칸의 글을 지키며 다시 계산한다(onModel 은 부르지 않음). */
-  async refresh() { if (model || Object.keys(captures).length) await draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); return model; },
+  async refresh() { if (model || Object.keys(captures).length) await draw(); return model; },
   /** 자금 전망(가장 낮은 잔액, 오늘 잔액·곧 나갈 금액)이 바뀌었으면 다시 그린다(세금 숫자는 그대로라 onModel 은 부르지 않는다). */
   async setForecast(f: ClosingExt["forecast"]) {
     if (JSON.stringify(f ?? null) === JSON.stringify(forecast ?? null)) return;

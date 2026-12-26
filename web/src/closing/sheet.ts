@@ -81,7 +81,7 @@ ${m.badDebt.amount ? qForm("대손충당금", qField({ key: "badDebtBook", label
     const [name, small] = nameOf(s), x = more[s.key];
     return { key: s.key, name, ...(small ? { small } : {}), now: s.a ? amt(s.a.amount, "모름") : DASH, end: s.b ? amt(s.b.amount, "모름") : DASH, prior: amt(prior[s.key]), why: first(s.plain), ...x, body: `${help(s)}${x?.body ?? ""}` };
   });
-  const pay = steps.find((s) => s.key === "payable")!, paid = steps.find((s) => s.key === "prepaid")?.b?.amount ?? 0;
+  const pay = steps.find((s) => s.key === "payable")!, paid = ["prepaid", "paidOff"].reduce((n, k) => n + (steps.find((s) => s.key === k)?.b?.amount ?? 0), 0);
   return { now: amt(pay.a?.amount, "모름"), end: amt(pay.b?.amount, "모름"), why: paid ? `이미 낸 ${wonT(Math.abs(paid))}을 뺀 금액입니다.` : "이미 낸 세금이 없습니다.", rows: [...rows,
     { key: "prior", name: "작년 신고서와 대조", small: "예상과 실제", why: m.prior ? "작년에 신고한 금액과 이 계산을 견줍니다." : "작년 신고서를 넣으면 감면율·넘어온 공제까지 계산합니다.", body: tabs([["작년 신고서", priorHtml(m)], ["예상과 실제", compareHtml(m, log)]]) }] };
 }
@@ -144,13 +144,13 @@ function budgetStep(m: ClosingModel): Step {
 
 function payStep(t: TaxesModel | null | undefined, error = ""): Step {
   if (!t) return { why: error || "분개장을 모으면 낼 세금을 계산합니다.", rows: [] };
-  const x = taxParts(t), n = t.soon.first, next = t.calendar[0], vatNeed = t.vat.filter((v) => v.state === "차이" || v.state === "납부 전표 없음").length;
+  const x = taxParts(t), n = t.soon.first, next = t.calendar[0], vatNeed = t.vat.filter((v) => v.state === "차이" || v.state === "납부 전표 없음").length, vatSame = t.vat.filter((v) => v.state === "맞음").length;
   return { end: t.soon.count ? amt(t.soon.amount) : DASH, why: `${n ? `${SOON_DAYS}일 안에 ${cnt(t.soon.count)}건, 다음은 ${mdSlash(n.date)} ${n.label}입니다.` : `${SOON_DAYS}일 안에 낼 세금이 없습니다.`}${x.near.length ? ` 두 달 안은 모두 ${cnt(x.near.length)}건 ${wonT(x.near.reduce((s, d) => s + (d.amount ?? 0), 0))}입니다.` : ""}`, rows: [
     ...x.near.map((d): Row => ({ key: d.id, name: d.label, small: mdSlash(d.date), end: amt(d.amount, "모름"), need: d.state === "확인 필요" ? "자금계획에 같은 세금일 수 있는 줄이 있습니다." : "", why: `${d.kind} · ${termShow(d.state)}`, body: `<p>${esc(d.how)}</p>` })),
     ...(x.far.length ? [{ key: "far", name: "그 뒤에 낼 것", small: `${cnt(x.far.length)}건`, end: amt(x.far.reduce((s, d) => s + (d.amount ?? 0), 0)), why: `${mdSlash(x.far[0]!.date)}부터 ${mdSlash(x.far.at(-1)!.date)}까지입니다.`, body: x.farHtml }] : []),
     { key: "advice", name: "챙길 것과 까닭", small: `${cnt(t.advice.length)}가지`, why: t.advice[0]?.text ?? "지금 따로 챙길 것은 없습니다.", body: x.advice },
     { key: "calendar", name: "신고 일정", small: "앞으로 1년", why: next ? `다음은 ${mdSlash(next.date)}까지 ${next.what}입니다.` : "", body: x.calendar },
-    { key: "vat", name: "지난 부가세 대조", need: vatNeed ? `계산과 납부가 다른 분기가 ${cnt(vatNeed)}개 있습니다.` : "", why: "장부로 계산한 부가세와 실제로 낸 금액이 같습니다.", body: x.vat },
+    { key: "vat", name: "지난 부가세 대조", need: vatNeed ? `계산과 납부가 다른 분기가 ${cnt(vatNeed)}개 있습니다.` : "", why: vatSame ? `장부로 계산한 부가세와 실제로 낸 금액이 ${cnt(vatSame)}개 분기 모두 같습니다.` : "아직 견줄 수 있는 납부가 없습니다.", body: x.vat },
     { key: "payees", name: "원천세·4대보험 내는 곳", small: `${cnt(t.payees.length)}곳`, why: "내는 곳마다 남은 예수금과 마지막 납부를 봅니다.", body: x.payees },
     { key: "wht", name: "원천세 신고서에 적을 숫자", why: "신고서 칸 순서대로 적어 둔 금액입니다.", body: `${x.wht}${x.words}` },
   ] };
@@ -169,15 +169,16 @@ function stepHtml(m: ClosingModel, p: Part, title: string, i: number, s: Step, o
 export function renderClosing(m: ClosingModel, v: ClosingView = {}): string {
   const part = v.part === undefined ? "tax" : v.part, pay = m.yearEnd.payable;
   const steps: Record<Part, Step> = { law: lawStep(m, v.law, v.busy), tax: taxStep(m, v.log ?? []), credits: creditsStep(m), cash: cashStep(m), credit: creditStep(m), budget: budgetStep(m), pay: payStep(v.taxes, v.payError) };
-  const needs = Object.values(steps).reduce((n, s) => n + s.rows.filter((r) => r.need).length, 0);
+  const bad = m.selfCheck.filter((c) => c.status !== "ok").length, warn = m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(매출채권·차입금·선납세금)가 덜 맞을 수 있습니다.";
+  // 제목과 메뉴 옆 표시가 함께 읽는 하나의 수 = 노란 줄 수(단계 안의 줄 + 표 아래 점검 줄)
+  const checkNeed = bad > 0 || !!warn, needs = Object.values(steps).reduce((n, s) => n + s.rows.filter((r) => r.need).length, checkNeed ? 1 : 0);
   const years = qField({ key: "closingYear", label: "결산할 해", options: m.years.filter((y) => m.yearPicked || y !== m.st.year).map((y) => [String(y), `${y}년 결산`] as const), empty: m.yearPicked ? "자동으로 고르기" : `${m.st.year}년 결산`, value: m.yearPicked ? String(m.st.year) : null });
   const go = `<form class="closing-form cs-pick year">${years}</form>${m.answeredQuestions.length ? `<a class="btn" href="#closing/credits/c-cq">답한 것 모두 보기</a>` : ""}`;
   const table = `<table class="csh csh-cl"><thead><tr>${th("항목")}${th(`지금까지<small>1~${m.st.months}월</small>`, "n")}${th("연말 예상", "n tot")}${th("작년", "n pv")}${th("확인할 것과 까닭", "wy")}</tr></thead>${PARTS.map(([p, t], i) => stepHtml(m, p, t, i, steps[p], p === part)).join("")}</table>`;
-  const bad = m.selfCheck.filter((c) => c.status !== "ok").length, warn = m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(매출채권·차입금·선납세금)가 덜 맞을 수 있습니다.";
   const size = m.sme ? "중소기업으로 계산했습니다." : "일반 기업으로 계산했습니다(매출이 중소기업 기준을 넘거나 계열사라고 답함).";
-  const foot = lowerTable([{ x: "cl-check", label: "결산 숫자 점검", nd: bad > 0 || !!warn, text: `${bad ? `${cnt(m.selfCheck.length)}가지 가운데 ${cnt(bad)}가지를 확인해야 합니다.` : `${cnt(m.selfCheck.length)}가지가 모두 맞습니다.`} ${size}`,
+  const foot = lowerTable([{ x: "cl-check", label: "결산 숫자 점검", nd: checkNeed, text: `${bad ? `${cnt(m.selfCheck.length)}가지 가운데 ${cnt(bad)}가지를 확인해야 합니다.` : `${cnt(m.selfCheck.length)}가지가 모두 맞습니다.`} ${size}`,
     body: `${selfCheckHtml(m)}${warn ? `<p class="tool-warn">${warn}</p>` : ""}<p class="meta">${size} 장부로 셀 수 있는 것만 반영한 추정값이라 신고 전에 세무사 확인이 필요합니다.</p>` }]);
-  return `<div class="closing">${sheetBox(SHEET_ID, [{ k: "all", name: "", title: pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
+  return `<div class="closing" data-needs="${needs}">${sheetBox(SHEET_ID, [{ k: "all", name: "", title: pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
     lead: `${needs ? `확인할 것 ${cnt(needs)}가지가 남았습니다.` : "확인할 것을 모두 확인했습니다."} 세무사 확인 전 예상 금액입니다.`, html: table }], go, foot)}</div>`;
 }
 

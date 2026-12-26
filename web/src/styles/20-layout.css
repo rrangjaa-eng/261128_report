@@ -127,6 +127,7 @@
 .csh-cl > thead > tr > th:first-child { width: 330px; }
 .csh-cl > tbody > tr:not(.xr) > td:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .csh-cl > tbody > tr { scroll-margin-top: 36px; }   /* 붙어 있는 제목 줄 아래로 */
+@media print { .csh-cl > tbody:not([hidden]) > tr.xr[hidden] { display: table-row !important; } }   /* 인쇄는 펴 둔 단계의 내역을 모두 */
 .csh-cl > thead > tr > th.n { width: 124px; }
 .csh-cl > thead > tr > th > small { margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--faint); }
 .cl-x .closing-form, .cl-x .closing-form fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 20px; align-items: start; }

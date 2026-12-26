@@ -54,9 +54,24 @@ describe("결산·세금 표 한 장", () => {
       if (r.verdict === "해당 없음") expect(c, r.id).not.toContain(`data-x="cl-credits-${r.id}"`);
       else expect(rowOf(c, `cl-credits-${r.id}`).includes(" nd"), r.id).toBe(r.verdict === "확인 필요");
     }
-    const n = [...h.matchAll(/<tr class="csh-x kid nd"/g)].length;
+    const n = [...h.matchAll(/<tr class="csh-x (?:kid )?nd"/g)].length;   // 단계 안의 노란 줄 + 표 아래 점검 줄
+    expect(h).toContain(`data-needs="${n}"`);   // 메뉴 옆 표시가 읽는 수
     expect(n).toBeGreaterThan(0);
     expect(text(h)).toContain(`확인할 것 ${n}가지가 남았습니다`);
+  });
+  it("점검 줄만 노랗더라도 「모두 확인했습니다」라고 하지 않는다", () => {
+    const only = renderClosing({ ...m, hasOpening: false }, full), one = [...only.matchAll(/<tr class="csh-x (?:kid )?nd"/g)].length;
+    expect(/<tr class="[^"]*nd" data-x="cl-check"/.test(only)).toBe(true);
+    expect(only).toContain(`data-needs="${one}"`);
+  });
+  it("견준 분기가 없으면 부가세가 같다고 하지 않는다", () => {
+    const vat = (state: string) => text(rowOf(renderClosing(m, { ...full, taxes: { ...full.taxes!, vat: [{ period: "2026년 3분기", due: "20261025", calc: 1, paid: 1, paidDate: null, waiting: 0, state }] } as never }), "cl-pay-vat"));
+    expect(vat("납부 전")).toContain("아직 견줄 수 있는 납부가 없습니다");
+    expect(vat("맞음")).toContain("1개 분기 모두 같습니다");
+  });
+  it("직접 확인한 중간예납만 있어도 이미 낸 세금으로 말한다", () => {
+    const steps = m.yearEnd.steps.filter((s) => s.key !== "prepaid" && s.key !== "paidOff"), paid = { ...steps[0]!, key: "paidOff", amount: -5_000_000 };
+    expect(text(renderClosing({ ...m, yearEnd: { ...m.yearEnd, steps: [...steps.slice(0, -3), paid, ...steps.slice(-3)] } } as never, full))).toContain("이미 낸 5,000,000원을 뺀 금액입니다");
   });
   it("접힌 단계만 노랗고 확인할 것을 말한다. 펴면 까닭을 말한다", () => {
     const step = (html: string) => /<tr class="csh-x sum[^"]*" data-step="credits"[\s\S]*?<\/tr>/.exec(html)![0];

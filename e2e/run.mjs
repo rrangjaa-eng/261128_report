@@ -238,6 +238,19 @@ async function withExtension(vp) {
     await page.evaluate((x) => { location.hash = x; }, `#closing/budget/${encodeURIComponent("기준 입력·확정")}`);
     await page.locator("#closing-sheet").waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
     await want("계산 전에 주소로 예산 기준", { on: "budget", rows: "x-cl-budget-base" });
+    // 적던 값: 화면을 다시 그려도 값과 초점이 남고, 해를 바꾸면 앞 해의 글이 따라가지 않는다
+    const q = (k) => page.locator(`#closing [data-q="${k}"]`);
+    const again = () => page.evaluate(async () => { const f = document.querySelector("#closing form.closing-form:not(.year):not(.law-form):not(:has([data-q='bg_growth']))"); f.requestSubmit(); await new Promise((r) => setTimeout(r, 1500)); });
+    await q("bg_growth").fill("7"); await q("bg_growth").focus(); await again();
+    const kept = await page.evaluate(() => [document.querySelector('#closing [data-q="bg_growth"]').value, document.activeElement?.dataset?.q ?? document.activeElement?.tagName]);
+    if (kept.join() !== "7,bg_growth") problems.push(`다시 그린 뒤 적던 값·초점: ${kept.join()} (기대 7,bg_growth)`);
+    await page.evaluate(() => document.querySelector("#closing form.year").requestSubmit()); await page.waitForTimeout(1500);   // 해를 고르면 나가는 제출(가짜 자료는 한 해뿐)
+    const v = await q("bg_growth").inputValue();
+    if (v !== "") problems.push(`해를 바꿨는데 앞 해의 글이 남음(${v})`);
+    await page.emulateMedia({ media: "print" });
+    const printed = await page.evaluate(() => { const b = [...document.querySelectorAll("#closing tbody[data-part-body]")].find(visible); return [...b.querySelectorAll(":scope > tr.xr")].filter((x) => !visible(x)).length; });
+    await page.emulateMedia({ media: null });
+    if (printed) problems.push(`인쇄에서 빠지는 내역 ${printed}개`);
     await go("#closing/tax");
   });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {

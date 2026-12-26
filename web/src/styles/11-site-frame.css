@@ -35,7 +35,6 @@ input, select, textarea { background-color: var(--paper); }
 .closing-form.year .q { display: flex; align-items: center; gap: 8px; margin: 0; }
 .closing-form.year .q-label { white-space: nowrap; margin: 0; }
 .closing-form.year select { width: auto; }
-.closing-form.year .tool-btn { width: auto; flex: none; }
 @media (max-width: 860px) {
   .fig, .fig:first-child { border-left: 0; border-top: 1px solid var(--line); }
   .fig:nth-child(-n+2) { border-top: 0; }
@@ -53,7 +52,6 @@ input, select, textarea { background-color: var(--paper); }
   .fig, .fig:first-child, .fig > a { display: block; padding: 5px 8px; }
   .fig dd { text-align: left; }
   .seg-btn { min-height: 38px; font-size: 13.5px; padding: 0 4px; }
-  .closing-form.year > .meta { display: none; }
   .block-head .meta { display: none; }
 }
 .own-missing > summary { cursor: pointer; }

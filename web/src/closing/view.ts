@@ -224,7 +224,7 @@ ${qField({ key: `sh_${i}_other`, label: "기타 종합소득(원)", kind: "int",
   const rows = m.shareholderForm.map((r, i) => row(i, r)).join("");
   return `<form class="closing-form shareholders" data-clear="sh_,shareholders"><h4>주주</h4>
 <p class="import"><label class="tool-btn">주주.csv 선택<input type="file" accept=".csv,text/csv" data-import="shareholders" hidden></label> <span class="meta" data-import-note></span></p>
-<div class="sh-rows">${rows}</div><template data-sh-template>${row(999, null)}</template>
+<div class="sh-rows" data-hold="sh-rows">${rows}</div><template data-sh-template>${row(999, null)}</template>
 <button type="button" class="tool-btn" data-sh-add>주주 더하기</button>
 ${m.shareholderWarnings.map((w) => `<p class="tool-warn">${esc(w)}</p>`).join("")}
 ${qField({ key: "cashDividend", label: "실제로 할 현금배당(원, 비우면 권장액)", kind: "number" })}
