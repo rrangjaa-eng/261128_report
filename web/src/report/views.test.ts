@@ -254,17 +254,6 @@ describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
   });
 });
 
-describe("거래처 탭", () => {
-  it("거래처 탭은 「미수 있음」이 기본, 미수 있는 곳이 없으면 「전부」(제안서 8번)", () => {
-    const m = makeSample();
-    const c = (id: string, ar: number) => ({ id, client: id, sales: 1, purchases: 0, ar, arLate: 0, ap: 0, nextIn: null, avgDays: null }) as unknown as NonNullable<typeof m.clients>[number];
-    m.clients = [c("a", 100), c("b", 0)];
-    expect(renderOwn(m, st(), "client")).toContain('data-ft="client" data-def="ar"');
-    m.clients = [c("a", 0)];
-    expect(renderOwn(m, st(), "client")).toContain('data-ft="client" data-def="all"');
-  });
-});
-
 describe("확인할 것 분야(2026-12-07 제안서 23번)", () => {
   it("정합성 점검에서 온 조언(chk-)은 분야 「점검」(「매출·이익」 아님)", () => {
     const m = makeSample();

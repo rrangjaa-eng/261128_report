@@ -1,7 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import { CHECK_STATE } from "../checkState";
-import type { ClientRow, ReportModel } from "./model";
+import type { ReportModel } from "./model";
 import { sum } from "./derive";
 import { chkRef, esc, isCashRef, md } from "./format";
 
@@ -11,6 +11,7 @@ import { renderPl } from "./plSheet";
 import { renderProj } from "./projSheet";
 import { renderIncome } from "./incomeSheet";
 import { renderRequests } from "./requestSheet";
+import { renderClients } from "./clientSheet";
 import { table, type ViewState } from "./docs";
 import { AUTO_DONE, TODO_LABEL } from "./checkActs";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
@@ -27,22 +28,8 @@ export const OWN_PARTS = [["todo", "할 일"], ["cash", "자금"], ["in", "입�
 export type OwnPart = (typeof OWN_PARTS)[number][0];
 const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 
-/** 거래처 한눈에(사용자 선택 2026-12-02 「거래처 탭」). */
-function clientPart(m: ReportModel): string {
-  const cs: ClientRow[] = m.clients ?? [];
-  const body = ftWrap("client", { ph: "거래처", def: cs.some((c) => c.ar > 0) ? "ar" : "all", sort: ["ar", -1], find: "거래처", limit: 30, stack: true,
-    chips: [{ k: "all", label: "전부", n: cs.length }, { k: "ar", label: "미수 있음", n: cs.filter((c) => c.ar > 0).length }, { k: "late", label: "약속일 지남", n: cs.filter((c) => c.arLate > 0).length }, { k: "ap", label: "미지급 있음", n: cs.filter((c) => c.ap > 0).length }] },
-    table([ftSort("거래처", "name", 1), `${ftSort("올해 매출", "sales")}|n`, `${ftSort("올해 매입", "buy")}|n`, `${ftSort("미수", "ar")}|n`, `${ftSort("약속일 지남", "late")}|n`, `${ftSort("미지급", "ap")}|n`, ftSort("다음 입금 예정", "next", 1), `${ftSort("평균 회수일", "days")}|n`],
-      cs.map((c) => `<tr id="r-cl-${esc(c.id)}"${ftAttrs({ k: [...(c.ar > 0 ? ["ar"] : []), ...(c.arLate > 0 ? ["late"] : []), ...(c.ap > 0 ? ["ap"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, late: c.arLate, ap: c.ap, next: c.nextIn?.date ?? null, days: c.avgDays } })}><td class="c-name">${esc(c.client)}</td><td class="n" data-l="올해 매출">${c.sales ? amt(c.sales) : "—"}</td><td class="n" data-l="올해 매입">${c.purchases ? amt(c.purchases) : "—"}</td><td class="n" data-l="미수">${c.ar ? amt(c.ar) : "—"}</td><td class="n${c.arLate ? " bad" : ""}" data-l="약속일 지남">${c.arLate ? amt(c.arLate) : "—"}</td><td class="n" data-l="미지급">${c.ap ? amt(c.ap) : "—"}</td><td data-l="다음 입금 예정">${c.nextIn ? `${md(c.nextIn.date)} · ${amt(c.nextIn.amount)}` : "—"}</td><td class="n" data-l="평균 회수일">${c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`}</td></tr>`),
-      `<tr class="ft-total"><th>합계 <span data-ft-n></span>곳</th><td class="n" data-ft-sum="sales"></td><td class="n" data-ft-sum="buy"></td><td class="n" data-ft-sum="ar"></td><td class="n" data-ft-sum="late"></td><td class="n" data-ft-sum="ap"></td><td colspan="2"></td></tr>`));
-  return `<section class="doc-sec" id="r-o-client"><h2 class="vh">거래처</h2>
-${cs.length ? body : `<p class="meta">거래처 자료가 없습니다.</p>`}
-<p class="meta">단위 원. 올해 매출·매입은 부가세를 제외한 장부 금액, 미수·미지급은 부가세를 더한 장부 잔액입니다. 거래처코드로 연결된 것만 반영했습니다.</p>
-</section>`;
-}
-
-/** cash: 자금 부분(cashSheet.ts), pl: 월별 손익(plSheet.ts), proj: 프로젝트(projSheet.ts), income: 입금 예정(incomeSheet.ts), req: 지급 요청(requestSheet.ts). 사이트는 주간·월간 보고와 같은 모델로 그린 것을 넘긴다. */
-export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo", cash = renderCash(m, st), pl = renderPl(m, m, null), proj = renderProj(m, m), income = renderIncome(m), req = renderRequests(m, st)): string {
+/** cash: 자금 부분(cashSheet.ts), pl: 월별 손익(plSheet.ts), proj: 프로젝트(projSheet.ts), income: 입금 예정(incomeSheet.ts), req: 지급 요청(requestSheet.ts), client: 거래처(clientSheet.ts). 사이트는 주간·월간 보고와 같은 모델로 그린 것을 넘긴다. */
+export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo", cash = renderCash(m, st), pl = renderPl(m, m, null), proj = renderProj(m, m), income = renderIncome(m), req = renderRequests(m, st), client = renderClients(m)): string {
   const fails = m.checks.filter((c) => c.status === "fail"), unknowns = m.checks.filter((c) => c.status === "unknown"), mineChecks = m.checks.filter((c) => c.title === "직접 정한 것"), oks = m.checks.filter((c) => c.status === "ok" && c.title !== "직접 정한 것");
 
   // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
@@ -125,7 +112,7 @@ ${opart("cash", cash)}
 
 ${opart("in", income)}
 
-${opart("client", clientPart(m))}
+${opart("client", client)}
 
 ${opart("req", req)}
 

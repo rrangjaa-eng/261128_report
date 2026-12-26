@@ -305,6 +305,7 @@ async function withExtension(vp) {
   await projYear(page, log, vp);
   await costSheet(page, log, vp);
   await gapTarget(page, log, vp);
+  await clientSheet(page, log, vp);
   await manualOut(page, log, vp);
   await plTarget(page, log, vp);
   await transferAccount(page, log, vp);
@@ -614,6 +615,23 @@ async function gapTarget(page, log, vp) {
     await page.locator('[data-ft="gap"] .ft-q').fill("없는 말"); await page.waitForTimeout(200);   // 맞는 줄이 없게 찾는다
     await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
     if (!await page.evaluate((r) => !!document.getElementById(`r-${r}`)?.offsetParent, id)) problems.push(`찾기를 걸어 둔 채 찾아간 줄 ${id} 이 접힌 묶음에 숨음`);
+  });
+}
+
+/** 거래처 표(새 배치 2026-12-27): 줄을 펴면 받을 것·낼 것 내역이 그때 생기고, 다른 화면에서 #own/cl-<거래처> 로 와도 그 줄이 펴져 보인다. */
+async function clientSheet(page, log, vp) {
+  await step(`프로젝트 · ${vp.name} · 거래처 줄 펴기와 찾아가기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#results/clients"; }); await page.waitForTimeout(400);
+    const row = page.locator("#r-o-client tr[id^='r-cl-']:visible").first(), id = (await row.getAttribute("id")).slice(2);
+    await row.locator("button.csh-t, button[aria-controls], button").first().click(); await page.waitForTimeout(200);
+    const body = await page.evaluate((r) => document.getElementById(`x-${r}`)?.innerText ?? "", id);
+    if (!body.includes("올해 프로젝트")) problems.push(`편 줄에 내역이 없음(${body.slice(0, 80)})`);
+    await page.locator('#r-o-client [data-ft="client"] .ft-chip:visible, [data-ft="client"] button:has-text("모두")').last().click(); await page.waitForTimeout(200);
+    const last = await page.evaluate(() => [...document.querySelectorAll("#r-o-client tr[id^='r-cl-']")].at(-1).id.slice(2));
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
+    await page.evaluate((r) => { location.hash = `#own/${r}`; }, last); await page.waitForTimeout(500);
+    const got = await page.evaluate((r) => ({ row: !!document.getElementById(`r-${r}`)?.offsetParent, open: !!document.getElementById(`x-${r}`)?.innerText.trim() }), last);
+    if (!got.row || !got.open) problems.push(`찾아간 거래처 ${last} 가 펴져 보이지 않음(${JSON.stringify(got)})`);
   });
 }
 
