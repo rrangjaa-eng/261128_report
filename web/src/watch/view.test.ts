@@ -78,7 +78,7 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
   it("글 칸도 둘째 칸부터는 칸 이름(data-l)을 달아 휴대폰에서 무슨 칸인지 보인다(첫 칸 = 줄 이름은 빼고)", () => {
     const d: WatchDetail = { cols: [{ label: "지원금", unit: null }, { label: "조건", unit: null }, { label: "남은 날", unit: "일" }], rows: [{ key: "s", cells: ["가상 지원금", "고용 유지", 30], flag: null }], how: "x" };
     const h = detailHtml(row({ key: "subsidy", label: "정부지원금" }), d, null);
-    expect(h).toContain('<td class="c-name">가상 지원금');
+    expect(h).toContain('<td class="c-name" title="가상 지원금">가상 지원금');
     expect(h).toContain('<td class="c-name" data-l="조건">고용 유지');
   });
   it("머리 줄: 기간 끝 달 말일 마감 기준", () => {

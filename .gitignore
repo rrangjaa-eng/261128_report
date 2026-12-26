@@ -5,3 +5,13 @@ dist-ext/
 .claude/worktrees/
 e2e/out/
 latest.json*
+# 화면 사진·받은 자료 사본: 실제 회사 자료가 보일 수 있어 올리지 않는다(2026-12-26, repoFiles.guard.test.ts 가 막음)
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.pdf
+*.xls
+*.xlsx
+*.csv

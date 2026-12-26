@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "./journal";
 import { emptyWorklog } from "../worklog/model";
 import { ledgerFrom } from "../worklog/ledger";
-import { buildWatch, NOTE_SPECS, readWatchNotes } from "./watch";
+import { monthCols, buildWatch, NOTE_SPECS, readWatchNotes } from "./watch";
 import { breakeven } from "./breakeven";
 import { ITEMS, type CashKey, type CashStatement } from "../closing/cashstmt";
 
@@ -229,6 +229,8 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   });
   it("계정별 추이 자세히: 계정·달별·올해·작년 같은 기간·작년 한 해·연말 예상, 결산 남은 달 예상이 없으면 연말 예상 비움", () => {
     const d = w.detail("cost-trend")!;
+    // 달 칸은 묶음 이름(part)을 가진다: 칸이 좁으면 화면이 묶음마다 탭으로 나눈다. 이름·합계 칸은 묶음이 없다.
+    expect(d.cols.map((c) => c.part)).toEqual([undefined, "달마다", undefined, undefined, undefined, undefined]);
     expect(d.cols.map((c) => c.label)).toEqual(["계정", "1월", "올해", "작년 같은 기간", "작년 한 해", "연말 예상"]);
     expect(d.rows.map((x) => x.cells)).toEqual([["지급수수료", 900, 900, 200, null, null], ["복리후생비", 100, 100, 150, null, null]]);
     expect(d.how).toContain("연말 예상");
@@ -457,5 +459,18 @@ describe("작년 중간에 세운 회사(2025-02-01 설립, 1월 전표 없음)"
   });
   it("설립일을 모르면 예전처럼 비운다(빠진 자료와 가를 수 없음)", () => {
     expect(prevOfRow(buildWatch({ ...input, founded: null }), "cost-save")).toBeNull();
+  });
+});
+
+describe("달 칸 묶음(monthCols, 2026-12-26)", () => {
+  const parts = (yms: string[]) => monthCols(yms, "원").map((c) => c.part);
+  const year = (n: number) => Array.from({ length: n }, (_, k) => `2026${String(k + 1).padStart(2, "0")}`);
+  it("여섯 달까지는 한 묶음, 넘으면 여섯 달씩", () => {
+    expect(new Set(parts(year(6)))).toEqual(new Set(["달마다"]));
+    expect([...new Set(parts(year(11)))]).toEqual(["1~6월", "7~11월"]);
+    expect([...new Set(parts(year(7)))]).toEqual(["1~6월", "7월"]);
+    expect([...new Set(parts(year(12)))]).toEqual(["1~6월", "7~12월"]);
+    expect(monthCols(["202603"], "명")).toEqual([{ label: "3월", unit: "명", part: "달마다" }]);
+    expect(monthCols([], "원")).toEqual([]);
   });
 });

@@ -20,4 +20,14 @@ describe("저장소 파일", () => {
     const links = cp.execFileSync("git", ["ls-files", "-s", "-z"], { cwd: repo, encoding: "utf8" }).split("\0").filter((l) => l.startsWith("120000 ")).map((l) => l.split("\t")[1]);
     expect(links).toEqual([]);
   });
+  // 화면 사진·받은 엑셀·pdf 에는 실제 회사 자료가 보일 수 있다. 2026-12-26 확인용 화면 사진이 커밋에 섞여 올라간 일을 다시 막는다.
+  const KINDS = ["png", "jpg", "jpeg", "webp", "gif", "pdf", "xls", "xlsx", "csv"];
+  it("화면 사진·자료 사본이 올라가 있지 않다", () => {
+    const files = cp.execFileSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8" }).split("\0");
+    expect(files.filter((f) => new RegExp(`\\.(${KINDS.join("|")})$`, "i").test(f) || /(^|\/)latest\.json/.test(f))).toEqual([]);
+  });
+  it("git add 로 통째로 담아도 화면 사진·자료 사본은 섞이지 않는다(.gitignore)", () => {
+    const names = [...KINDS.map((k) => `v/shot.${k}`), "latest.json"];
+    expect(cp.execFileSync("git", ["check-ignore", "--no-index", ...names], { cwd: repo, encoding: "utf8" }).trim().split("\n")).toEqual(names);
+  });
 });

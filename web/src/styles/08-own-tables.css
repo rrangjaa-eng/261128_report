@@ -104,9 +104,10 @@
 .cost-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; background: #fff; }
 .cost-t { margin-top: 0; font-size: 13px; min-width: max-content; }
 .cost-t th, .cost-t td { border: 1px solid var(--line); padding: 4px 8px; white-space: nowrap; }
+@media screen and (min-width: 861px) and (max-width: 1500px) { .cost-t { font-size: 12.5px; letter-spacing: -.02em; } .cost-t th, .cost-t td { padding: 4px 3px; } }   /* 1280px 부터 열두 달이 옆으로 밀지 않고 들어가게 */
 .cost-t thead th { position: sticky; top: 0; vertical-align: bottom; }
 .cost-t thead .pending { display: block; font-size: 11px; }
-.cost-t tbody th, .cost-t tfoot th { font-weight: 400; text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; max-width: 16em; white-space: normal; word-break: keep-all; }
+.cost-t tbody th, .cost-t tfoot th { font-weight: 400; text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; max-width: 16em; white-space: normal; }
 .cost-t thead th:first-child { position: sticky; left: 0; z-index: 2; }
 .cost-t .code { display: none; }
 .cost-t .subn { color: var(--muted); font-size: 12px; }
@@ -172,4 +173,4 @@
 .clue-more > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 tr.clue-zero td { color: var(--faint); }
 /* 쪽 나누기 한 규칙: 다른 쪽(pg-off — 표 줄·결산 묶음)은 화면에서만 숨긴다 — 인쇄하면 거른 결과의 모든 줄(사용자 카드 Q9, pagePrint.standard.test). */
-@media screen { .pg-off { display: none !important; } }   /* 딸린 줄도 markRow 가 pg-off 를 붙인다 */
+@media screen { .pg-off, .part-off { display: none !important; } }   /* 딸린 줄도 markRow 가 pg-off 를 붙인다 */

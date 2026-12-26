@@ -5,7 +5,7 @@ import { formKind, notesFormHtml, notesFromFields, notesProblems, readNotesField
 import { esc } from "../report/format";
 import { refuseInput } from "../failNote";
 import { amt, eok, pct, withUnit } from "../calc/money";
-import { pageTable, secTabs } from "../secTabs";
+import { pageTable, partTabs, secTabs } from "../secTabs";
 
 const tag = (f: string | null) => (f ? ` <span class="tag">${esc(f)}</span>` : "");
 
@@ -30,13 +30,14 @@ export function listHtml(rows: readonly WatchRow[], sel: string | null): string 
   return `<table class="w-list"><thead><tr><th>항목</th><th class="n">지금</th><th class="n">작년</th><th><span class="vh">표시</span></th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
+const partOf = (c: WatchCol) => (c.part ? ` data-part="${esc(c.part)}"` : c.unit === null ? "" : ' data-part=""');   // "" = 합계 칸(이름 칸은 늘 보여 묶음 없음)
 // 휴대폰(600px 이하)은 공용 줄마다 쌓기(.ft-stack: 줄 data-ft-row, 칸 data-l) — 넓은 표의 이름 칸이 글자 하나 너비로 세로가 되지 않게.
 const tableHtml = (cls: string, d: { cols: WatchCol[]; rows: WatchDetail["rows"] }, pick: string | null, pickable: boolean) =>
-  `<div class="ft-stack"><table class="${cls}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
+  `<div class="ft-stack"><table class="${cls}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}${partOf(c)}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
     `<tr data-ft-row${pickable ? ` class="w-pick pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"` : ""}>${l.cells.map((v, i) => {
       const c = d.cols[i]!;
-      // 글 칸: 첫 칸은 줄 이름(칸 이름 없이), 둘째부터는 휴대폰에서도 무슨 칸인지 보이게 칸 이름(data-l).
-      return c.unit === null ? `<td class="c-name"${i === 0 ? "" : ` data-l="${esc(c.label)}"`}>${cellText(v, c)}${i === 0 ? tag(l.flag) : ""}</td>` : `<td class="n" data-l="${esc(c.label)}">${cellText(v, c)}</td>`;
+      // 글 칸: 첫 칸은 줄 이름(칸 이름 없이, 주의 표시는 말줄임표에 잘리지 않게 이름 앞), 둘째부터는 휴대폰에서도 무슨 칸인지 보이게 칸 이름(data-l).
+      return c.unit === null ? `<td class="c-name"${i === 0 ? ` title="${cellText(v, c)}"` : ` data-l="${esc(c.label)}"`}>${i === 0 && l.flag ? `${tag(l.flag)} ` : ""}${cellText(v, c)}</td>` : `<td class="n" data-l="${esc(c.label)}"${partOf(c)}>${cellText(v, c)}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 
 /** 입력 표 상태: 종류마다 쓰던 값(draft)·저장 알림(msg) — 그 종류 표에만 붙는다(한 화면에 표가 여럿이어도 저마다). */
@@ -79,6 +80,7 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: { write: 
     root.innerHTML = `<div class="md-cols"><div class="w-left">${listHtml(rows, key)}</div><div class="w-right">${detailHtml(row, d, pick, notes, form)}</div></div>`;
     // 긴 표는 화면 높이에 맞춘 쪽으로(공용 pager). 다시 그려도 보던 쪽을 기억한다.
     pageTable(root.querySelector<HTMLTableElement>("table.w-list"), 15, { key: "w-list" });
+    partTabs(root.querySelector<HTMLTableElement>("table.w-detail"), "w-part", "합계·작년");
     // 줄을 고르면 아래에 왜 늘었나 표가 붙으므로 자세히 표는 6줄씩(고른 줄이 든 쪽), 아니면 화면 높이만큼.
     pageTable(root.querySelector<HTMLTableElement>("table.w-detail"), pick ? 6 : 15, { key: `w-detail-${key ?? ""}`, fixed: !!pick });
     const box = root.querySelector<HTMLElement>(".w-why-box");
