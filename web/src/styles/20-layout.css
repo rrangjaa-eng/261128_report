@@ -7,7 +7,7 @@
 .ck-box header .btn { height: 48px; padding: 0 24px; font-size: 17px; flex: none; }
 .rck { margin: 0; font-size: 15px; }
 .rck td { padding: 12px 14px 12px 10px; vertical-align: baseline; line-height: 1.5; }
-.rck td:first-child { white-space: nowrap; word-break: keep-all; }
+.rck td:first-child { white-space: nowrap; }
 .rck td:first-child a { color: inherit; font-weight: 700; text-decoration: none; }
 .rck td.n b { font-size: 16px; }
 .rck td:last-child, .rck th:last-child { padding-left: 26px; }
@@ -277,7 +277,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 @media (min-width: 1100px) {
   /* 줄 높이: 둘째 줄(작은 글씨)은 같은 줄 옆으로, 칸 안쪽 여백은 6px */
-  .page table:not(.grid) td > .sub, .page table:not(.grid) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }
+  .page table:not(.grid, .ed-tbl) td > .sub, .page table:not(.grid) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }   /* .ed-tbl(고친 것 보기)은 보조 글을 따로 줄에 둔다 */
   .page table:not(.grid) td.n > .sub { white-space: nowrap; }
   .today-tbl td { padding: 6px 10px; }
   .today-tbl td.today-t { width: 100%; max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -320,9 +320,9 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .pay-out .tool-btn.is-small { min-height: 28px; }
   .pay-out .sub { display: inline; margin-left: 6px; }
   /* 진행 단계: 한 줄에 한 프로젝트(긴 까닭은 줄임표, 마우스를 올리면 전체) */
-  [data-ft="stages"] td, [data-ft="stages"] th { white-space: nowrap; }
+  [data-ft="stages"] :is(td, th, td > .sub) { white-space: nowrap; }
   [data-ft="stages"] td.c-name { max-width: 0; width: 24%; overflow: hidden; text-overflow: ellipsis; }
-  [data-ft="stages"] td[data-l="단계"] .sub { display: none; }   /* 단계 까닭은 말풍선(title)으로 */
+  .page [data-ft="stages"] td[data-l="단계"] > .sub { display: none; }   /* 단계 까닭은 말풍선(title)으로 */
   #r-o-stages > p.meta:first-child { display: none; }
   #r-o-stages > details.how { display: inline-block; vertical-align: top; margin-right: 18px; }
   /* 대량이체 오른쪽 표: 한 줄에 한 건 */
@@ -428,12 +428,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 .proof-howd summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .proof-howd .proof-how { margin-top: 6px; }
 
-/* 보고서 「고친 것」 서랍(2026-12-04 제안서 5번): 넓은 화면의 「표 칸 보조 글은 한 줄로(inline)」 규칙이 이 표에도 걸려
-   숨겨야 할 「원래 …」까지 고친 값 옆에 붙어 칸 밖으로 겹쳤다. 이 표는 보조 글을 따로 줄에 두고, 넘치면 말줄임표(전체 글은 칸 title). */
-@media (min-width: 1100px) {
-  .page table.ed-tbl td > .sub { display: block; }
-  .page table.ed-tbl td > .sub.ed-was { display: none; }
-}
 /* 차이 까닭 「다른 까닭」 고르기 상자(제안서 3번): 가장 긴 까닭 이름만큼 넓어지지 않게. 단추 줄과 한 줄에 들어간다. */
 .ft-more { max-width: 11em; }
 /* 주 서랍 묶음(제안서 6번) */
@@ -499,6 +493,13 @@ tr.grp > th { text-align: left; font-size: 12px; font-weight: 600; color: var(--
 .w-list td.c-name { max-width: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-list td.c-name a { color: inherit; text-decoration: none; }
 .w-list td.w-f { width: 1%; white-space: nowrap; }
+/* 자세히 표의 이름 칸: 한 줄 + 말줄임표(마우스를 올리면 전체). 머리글은 두 줄까지 접어 숫자 칸을 좁힌다. 달 칸이 많아 넘치면 묶음 탭(secTabs.ts partTabs) */
+@media (min-width: 601px) {
+  .w-right td.c-name:first-child { max-width: 15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-right th.n { white-space: normal; }
+  .w-right :is(th, td).n { padding-left: 5px; padding-right: 5px; }
+}
+@media (min-width: 601px) and (max-width: 1480px) { .w-right .w-detail { font-size: 13px; letter-spacing: -.02em; } .w-right .w-detail :is(th, td).n { padding-left: 4px; padding-right: 4px; } }
 .w-h { margin: 0 0 6px; font-size: 15px; }
 .w-h3 { margin: 16px 0 6px; font-size: 13px; }
 .w-right > .meta, .w-how { margin: 6px 0 0; }

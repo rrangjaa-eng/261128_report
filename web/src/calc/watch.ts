@@ -34,7 +34,8 @@ export type WatchFlag = "주의" | null;
 /** 왼쪽 목록 한 줄: 항목 · 지금 · 작년(모르면 null) · 주의. */
 export interface WatchRow { key: string; group: string; label: string; now: number | null; prev: number | null; unit: WatchUnit; flag: WatchFlag }
 /** 표 칸 머리. unit null = 글자 칸. */
-export interface WatchCol { label: string; unit: WatchUnit | null }
+/** part = 달 칸의 묶음 이름(monthCols). 표가 칸보다 넓으면 화면이 묶음마다 탭으로 나눈다. 없으면 이름·합계 칸. */
+export interface WatchCol { label: string; unit: WatchUnit | null; part?: string }
 /** 표 한 줄. cells 는 cols 순서, 모르는 값은 null. key 는 그 줄을 고를 때(원인 표) 넘기는 값. */
 export interface WatchLine { key: string; cells: (string | number | null)[]; flag: WatchFlag }
 export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
@@ -138,6 +139,14 @@ export interface Watch {
 
 const WHY: { by: WhyBy; label: string }[] = [{ by: "trade", label: "거래처" }, { by: "dept", label: "팀" }, { by: "project", label: "프로젝트" }];
 const col = (label: string, unit: WatchUnit | null): WatchCol => ({ label, unit });
+/** 달마다 한 칸(yyyymm 순서). 여섯 달까지는 「달마다」 한 묶음, 넘으면 여섯 달씩(「1~6월」「7~11월」). */
+export function monthCols(yms: readonly string[], unit: WatchUnit): WatchCol[] {
+  const m = yms.map((ym) => +ym.slice(4));
+  return m.map((x, k) => {
+    const six = m.slice(k - (k % 6), k - (k % 6) + 6), a = six[0]!, b = six[six.length - 1]!;
+    return { ...col(`${x}월`, unit), part: m.length <= 6 ? "달마다" : a === b ? `${a}월` : `${a}~${b}월` };
+  });
+}
 
 export function buildWatch(i: WatchInput): Watch {
   const p: Period = { year: i.year, from: i.from, to: i.to, founded: i.founded };
@@ -359,7 +368,7 @@ export function buildWatch(i: WatchInput): Watch {
         + `상여·수당이 섞인 평균이라 실제 통상임금과 다르고, 연차 사용 촉진을 했으면 수당을 주지 않을 수 있어 연말에 생길 수 있는 비용의 크기만 봄. ` + (dayPay === null ? "그 달 직원 수를 몰라 1일 임금은 비움." : ""),
     }),
     gift: () => ({
-      cols: [col("계정", null), ...pair.tNow.months.map((ym) => col(`${+ym.slice(4)}월`, "원")), col("기간", "원"), col("작년 같은 기간", "원")],
+      cols: [col("계정", null), ...monthCols(pair.tNow.months, "원"), col("기간", "원"), col("작년 같은 기간", "원")],
       rows: giftBy.map((g) => ({ key: g.code, cells: [g.name, ...g.m.now, g.m.total, g.m.prevTotal], flag: null })),
       notes: [{ kind: "giftAcct", options: giftOptions }, { kind: "giftStock" }],
       extra: [{ title: "남은 상품권(직접 넣은 것)", cols: [col("확인한 날", null), col("남은 금액", "원"), col("메모", null)],
@@ -371,7 +380,7 @@ export function buildWatch(i: WatchInput): Watch {
     "team-gp-head": () => {
       const ms = teamMonths(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31")).map((m) => ({ ym: m.ym, by: new Map(teamCosts(m.tp).map((t) => [t.code, t])) }));
       return {
-        cols: [col("팀", null), ...ms.map((m) => col(`${+m.ym.slice(4)}월`, "원")), col("기간", "원"), col("평균 인원", "명"), col("작년 같은 기간", "원")],
+        cols: [col("팀", null), ...monthCols(ms.map((m) => m.ym), "원"), col("기간", "원"), col("평균 인원", "명"), col("작년 같은 기간", "원")],
         rows: teamRows.map((t) => ({ key: t.code, cells: [t.name, ...ms.map((m) => perGp(m.by.get(t.code))), perGp(t), t.heads, tpPrev ? perGp(prevTeam.get(t.code)) : null], flag: null })),
         how: `${i.year}년 ${span} 장부를 부서 코드로 나눈 팀(매출 있는 부서)마다 달별. 1인당 매출총이익 = 팀 총이익(매출 − 원가 − 프로젝트 코드 붙은 판관비, 대표 월간 팀 표와 같음) ÷ 인원. `
           + `인원 = 그 달 그 부서 직원 인건비(802~805)를 받은 사원 수, 기간은 달 평균(팀별 비용의 평균 인원과 같음). 사원 코드 없는 급여가 있거나 0명이면 비움(그런 팀이 있으면 목록의 합계도 모름). 작년 칸은 올해 팀과 같은 부서 코드. `
@@ -483,7 +492,7 @@ export function buildWatch(i: WatchInput): Watch {
         + prevHow(save.prev !== null, "작년은 작년 분개장."),
     }),
     "cost-trend": () => ({
-      cols: [col("계정", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("작년 같은 기간", "원"), col("작년 한 해", "원"), col("연말 예상", "원")],
+      cols: [col("계정", null), ...monthCols(trend.months, "원"), col("올해", "원"), col("작년 같은 기간", "원"), col("작년 한 해", "원"), col("연말 예상", "원")],
       rows: [
         ...trend.rows.map((r) => ({ key: r.code, cells: [r.name, ...r.months, r.now, r.prev, r.prevYear, r.yearEnd], flag: null })),
         ...(trend.cogsRest !== null ? [{ key: "cogs-rest", cells: ["원가 남은 달 예상(프로젝트별, 남은 달만)", ...trend.months.map(() => null), null, null, null, trend.cogsRest], flag: null }] : []),
@@ -507,12 +516,12 @@ export function buildWatch(i: WatchInput): Watch {
         + `작년에만 비용이 있던 거래처도 함께 표시. 쓴 달 = 그 거래처 비용이 0보다 큰 달 수, 달 평균 = 올해 ÷ 쓴 달. 거래처 코드 없는 줄은 「곳」 수에서 뺌. ` + prevHow(save.prev !== null),
     }),
     "cost-monthly": () => ({
-      cols: [col("거래처", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("달 평균", "원"), col("작년 같은 기간", "원")],
+      cols: [col("거래처", null), ...monthCols(trend.months, "원"), col("올해", "원"), col("달 평균", "원"), col("작년 같은 기간", "원")],
       rows: monthly.map((t) => ({ key: t.key, cells: [t.name, ...t.months, t.now, Math.round(t.now / nMonths), t.prev], flag: null })),
       how: `${i.year}년 ${span} 모든 달에 비용(원가·판관비·영업외비용)이 0보다 큰 거래처(거래처 코드 없는 줄은 뺌). 임차·리스·정기 구독·용역 계약처럼 해지·재협상을 살필 곳을 찾는 데 씀(금액 기준 없음, 큰 순). ` + prevHow(save.prev !== null),
     }),
     "cost-fixed": () => ({
-      cols: [col("구분", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("작년 같은 기간", "원"), col("매출 대비(올해)", "%")],
+      cols: [col("구분", null), ...monthCols(trend.months, "원"), col("올해", "원"), col("작년 같은 기간", "원"), col("매출 대비(올해)", "%")],
       rows: fv.map((r) => ({ key: r.kind, cells: [r.kind, ...r.months, r.now, r.prev, r.share], flag: null })),
       how: `${i.year}년 ${span} 비용을 손익분기와 같은 규칙으로 나눔: 고정비 = 판관비 전부(급여·임차료·보험료 등, 프로젝트 코드 붙은 판관비 포함), 변동비 = 원가(행사 원가), 영업외비용(이자 등)은 따로. `
         + `금액은 비용표 계정 값을 구분별로 모은 것. 매출 대비 = 그 기간 장부 매출에 대한 비율. ` + prevHow(save.prev !== null),

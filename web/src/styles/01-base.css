@@ -35,9 +35,9 @@ h1 { font-size: 22px; font-weight: 700; margin: 0; }
 section { padding: 18px 0; border-bottom: 1px solid var(--line); }
 h2 { font-size: 18px; font-weight: 700; margin: 0 0 2px; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+/* 줄바꿈은 낱말 사이에서만(모든 표). 칸보다 긴 덩어리만 넘칠 때 끊는다. 칸의 가장 좁은 너비 = 가장 긴 낱말이라 이름이 한 글자씩 세로로 눌리지 않는다. */
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); word-break: keep-all; overflow-wrap: break-word; }
 th { background: var(--head); font-weight: 600; font-size: 13px; }
-td:first-child { word-break: break-all; }
 .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .collect { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .collect .status { margin: 0; flex: 1 1 220px; }
@@ -78,7 +78,6 @@ td:first-child { word-break: break-all; }
 .check-more summary { cursor: pointer; color: var(--ink); padding: 4px 0; }
 .check-more table { margin-top: 4px; }
 .check-more .meta { margin-top: 2px; }
-.mm td:first-child { word-break: normal; overflow-wrap: break-word; }
 .mm-kind { display: block; color: var(--muted); font-size: 12px; }
 .mm.is-flip .mm-kind { color: #8a4b00; }
 .check-reasons { margin: 4px 0 0; padding-left: 1.2em; color: var(--muted); overflow-wrap: anywhere; }

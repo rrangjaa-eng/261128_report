@@ -102,7 +102,7 @@ td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
 .ed-tbl th { position: sticky; top: 0; z-index: 1; background: var(--paper); text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
 .ed-tbl td { padding: 2px 8px; height: 30px; border-bottom: 1px solid var(--line); vertical-align: middle; line-height: 1.3; }
 .ed-tbl .n { text-align: right; }
-.ed-tbl th:nth-child(1) { width: 25%; } .ed-tbl th:nth-child(2) { width: 23%; } .ed-tbl th:nth-child(3), .ed-tbl th:nth-child(4) { width: 26%; } .ed-tbl th:nth-child(5) { width: 78px; }
+.ed-tbl th:nth-child(1) { width: 25%; } .ed-tbl th:nth-child(2) { width: 110px; } .ed-tbl th:nth-child(5) { width: 88px; }   /* 남는 너비는 원래 값·수정값이 반씩(다 더해 100%를 넘으면 단추가 밀려난다) */
 .ed-tbl tr.ed-first > td { border-top: 1px solid var(--rule); }
 .ed-tbl .ed-row { vertical-align: top; padding-top: 6px; border-bottom-color: var(--rule); }
 .ed-tbl .ed-kind { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
