@@ -5,7 +5,7 @@ import type { ReportModel } from "../report/model";
 import { ftMount } from "../report/filterTable";
 import { mountSheet } from "../report/sheet";
 import { buildCostTable, deptsOf, trialCheck, type CostLines, type TrialCheck } from "./table";
-import { costPanel, renderCosts, reportYm, SHEET_ID, yearLines, type CostCtx, type CostPick, type CostState } from "./sheet";
+import { costPanel, renderCosts, reportYm, SHEET_ID, yearLines, REPORT_SECS, type CostCtx, type CostState } from "./sheet";
 import { costXlsx } from "./xlsx";
 
 /** 비용표·경영 살핌이 여는 해: 올해 줄이 있으면 장부 해(costLines year), 1월 초처럼 올해 분개장이 비어 작년 줄만 있으면 그 줄의 가장 늦은 해(빈 해를 열지 않음). 줄이 없으면 null. */
@@ -24,7 +24,7 @@ export function defaultPeriod(year: string, today: string): { from: number; to: 
 
 /** model.rep = 지금 낼 월간 보고 모델, model.now = 본인 모델(아직 없으면 null). */
 export function mountCosts(root: HTMLElement, today: () => string, model: { rep: () => ReportModel | null; now: () => ReportModel | null }) {
-  let got: CostLines | null = null, trial: TrialCheck | null = null, s: CostState | null = null, bookYear = "", pick: (CostPick & { x: string }) | null = null;
+  let got: CostLines | null = null, trial: TrialCheck | null = null, s: CostState | null = null, bookYear = "", pick: { x: string; months: string[] } | null = null;
   const ctx = (): CostCtx | null => {
     const rep = model.rep(), now = model.now();
     return got && rep && now ? { lines: got.lines, prevLines: got.prevLines, trial, rep, now, today: today(), asOf: nowBookDate(got.lines, trial?.asOf, today(), { book: got.bookDay, trial: got.trial?.day }) ?? today() } : null;
@@ -32,11 +32,11 @@ export function mountCosts(root: HTMLElement, today: () => string, model: { rep:
   // 누른 숫자는 표가 줄을 펴기 전에 기억해야 하므로 표(mountSheet)보다 먼저 듣는다.
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, cell = t.closest<HTMLElement>("[data-ev]");
-    if (cell?.dataset.xopen) { const [code, ms, p] = cell.dataset.ev!.split("|"); pick = { x: cell.dataset.xopen, code: code!, months: ms!.split(","), parent: p === "1" }; }
+    if (cell?.dataset.xopen) pick = { x: cell.dataset.xopen, months: cell.dataset.ev!.split(",") };
     else if (t.closest("tr[data-x]")) pick = null;
   });
   const sheet = mountSheet(root, SHEET_ID, "costSpan", () => { const c = ctx(); return c && s ? renderCosts(c, s) : ""; },
-    (x) => { const c = ctx(); return c && s ? costPanel(c, s, x, pick?.x === x ? pick : null) : null; });
+    (x) => { const c = ctx(); return c && s ? costPanel(c, s, x, pick?.x === x ? pick.months : null) : null; });
   const ft = ftMount(root, new Map());
   const draw = () => {
     const back = sheet.hold();
@@ -47,7 +47,9 @@ export function mountCosts(root: HTMLElement, today: () => string, model: { rep:
   /** 처음 열 때는 분개장이 보고 모델보다 먼저 준비된다. 모델이 나오면 그때 통째로 그린다. */
   const redraw = () => { if (!s || !ctx()) return; if (!root.querySelector(`#${SHEET_ID}`)) return draw(); sheet.redraw(); ft.applyAll(); };
   const xlsx = (c: CostCtx, span: string) => {
-    const ym = reportYm(c), o = span === "m" ? { ...s!, year: ym.slice(0, 4), from: 1, to: +ym.slice(4) } : s!, ls: JournalLine[] = yearLines(c, o.year), t = buildCostTable(ls, o);
+    // 화면의 표와 같은 범위: 보고 달 표는 매출원가·판관비만, 「올해 지금까지」와 같게 그해 장부에 있는 마지막 달까지.
+    const ym = reportYm(c), year = span === "m" ? ym.slice(0, 4) : s!.year, ls: JournalLine[] = yearLines(c, year);
+    const o = span === "m" ? { ...s!, year, from: 1, to: ls.reduce((m, l) => Math.max(m, +l.date.slice(4, 6)), +ym.slice(4)), secs: REPORT_SECS } : s!, t = buildCostTable(ls, o);
     const deptLabel = o.dept === null ? "전체" : deptsOf(ls, o.year).find((d) => d.code === o.dept)?.name ?? o.dept;
     downloadFile(`costs_${t.months[0]}-${t.months.at(-1)}${o.dept === null ? "" : `_dept${o.dept || "none"}`}.xlsx`, costXlsx(t, { deptLabel, hideSalary: o.hideSalary }) as BlobPart, XLSX_TYPE);
   };

@@ -136,8 +136,6 @@
 .csh-cost > thead > tr > th.n:nth-child(6) { width: 64px; }
 .csh-cost > thead > tr > th.n:is(:nth-child(5), :nth-child(7)) { width: 126px; }
 .csh-costy > thead > tr > th:first-child { width: 206px; }
-.csh-costy > tbody > tr.ft-sub > td { padding-top: 4px; padding-bottom: 4px; color: var(--muted); }
-.csh-costy > tbody > tr.ft-sub > td:first-child { padding-left: 38px; }
 .cost-ev { table-layout: fixed; }
 .cost-ev th.d { width: 64px; }
 .cost-ev th.t { width: 15%; }
@@ -392,10 +390,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   [data-ft="stages"] td details.how { display: inline-block; vertical-align: top; margin: 0 0 0 8px; }
   [data-ft="stages"] td details.how[open] p { white-space: normal; width: 280px; margin: 2px 0 0; }
 }
-/* 비용표: 숫자를 눌러 근거 전표를 열면 근거 표만 보인다(「닫기」로 비용표로). 두 표를 위아래로 쌓으면 화면 안에서 다시 스크롤해야 했다. */
-@media screen and (min-width: 861px) {
-}
-
 /* ── 결산·세금: 긴 묶음은 쪽으로 나눈다(closing/blockPager.ts). 숨김은 쪽 표와 같은 pg-off(08-own-tables.css, 화면에서만) ── */
 .csec-pager { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .csec-pager .csec-pager-gap { flex: 1 1 auto; }

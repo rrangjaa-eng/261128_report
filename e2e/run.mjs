@@ -384,7 +384,7 @@ async function printAllRows(page, log, vp) {
     // PC 는 쪽이 나뉘는 줄 수가 화면 높이에 달려 있다(칸에 맞춰 자름). 가짜 자료로도 꼭 나뉘게 낮은 창에서 본다.
     const was = page.viewportSize();
     if (vp.name === "pc") { await page.setViewportSize({ width: vp.width, height: 600 }); await page.waitForTimeout(400); }
-    // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
+    // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 묶어 보는 표는 쪽 글에 N이 없어 거르기에 남은 본 줄을 센다. 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
     // 표는 쪽 넘김 줄을 감싼 칸의 id 로 찾는다(현황 목록은 인쇄 크기에 맞춰 다시 그려지므로 줄·쪽 넘김 줄을 표시해 둘 수 없음).
     const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
@@ -394,7 +394,7 @@ async function printAllRows(page, log, vp) {
         // 그 쪽 넘김 줄의 표: 찾기 표(.ft)·현황 목록(.today)은 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
         const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
         if (tb) tb.dataset.pt = String(i);
-        return { id: nav.closest(".today") ? "today-box" : `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? NaN) };
+        return { id: nav.closest(".today") ? "today-box" : `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? (tb?.querySelectorAll(":scope > tr[data-ft-row]:not(.ft-off)").length || NaN)) };
       }));
       await page.emulateMedia({ media: "print" }); await page.waitForTimeout(400);
       const prt = await page.evaluate(([ids, src]) => {
