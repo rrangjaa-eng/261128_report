@@ -366,21 +366,22 @@ async function collectEach(page, log, vp) {
 async function checkActs(page, log, vp) {
   await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
-    const n = await page.evaluate(() => ({ acts: document.querySelectorAll("td.c-act button, td.c-act label").length, seen: document.querySelectorAll("button[data-seen]").length }));
-    if (!n.acts) { problems.push("점검 표에 처리 단추가 하나도 없음"); return; }
+    // 접힌 묶음(맞는 것)을 펴고, 처리할 줄이 있는 점검을 하나씩 펼쳐 [확인함] 단추가 보이는 데서 멈춘다.
+    const box = page.locator("#r-o-check"), rows = box.locator("tr.csh-x[data-check]");
+    if (!(await rows.count())) { problems.push("점검 줄이 하나도 없음"); return; }
+    const heads = await page.evaluate(() => ({ groups: [...document.querySelectorAll("#r-o-check tr.ft-gh")].filter((r) => visible(r)).map((r) => r.textContent.replace(/\s+/g, " ").trim()), yellow: document.querySelectorAll("#r-o-check tr.csh-x.nd").length }));
+    if (!heads.groups[0]?.startsWith("내가 할 것") || !heads.yellow) problems.push(`묶음 ${JSON.stringify(heads.groups)}`);
     const shot = async (name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}acts_${vp.name}_${name}.png` }); };
-    const b = page.locator("button[data-seen]").filter({ visible: true }).first();
-    if (!(await b.count())) {   // PC: 왼쪽 목록에서 [확인함] 줄이 있는 점검을 골라 오른쪽 칸에 연다. 휴대폰: 접힌 「건별로 보기」를 펼친다.
-      const rows = page.locator("tr.check").filter({ visible: true });
-      for (let i = 0, k = await rows.count(); i < k; i++) {
-        await rows.nth(i).click(); await page.waitForTimeout(150);
-        if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
-      }
-      await page.evaluate(() => { const btn = [...document.querySelectorAll("button[data-seen]")].find((x) => visible(x)) ?? document.querySelector("button[data-seen]"); btn?.closest("details")?.setAttribute("open", ""); btn?.scrollIntoView({ block: "center" }); });
-      await page.waitForTimeout(200);
+    for (let i = 0, k = await rows.count(); i < k; i++) {
+      if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
+      const r = rows.nth(i);
+      if (!(await r.isVisible())) continue;
+      const x = r.locator(".cs-b"); await x.click(); await page.waitForTimeout(120);
+      if (await x.getAttribute("aria-expanded") !== "true") { problems.push(`점검 줄 ${i + 1}이 안 펴짐`); return; }
+      if (!(await page.locator("button[data-seen]").filter({ visible: true }).count())) { await x.click(); await page.waitForTimeout(60); }
     }
     const seen = page.locator("button[data-seen]").filter({ visible: true }).first();
-    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임(전체 ${n.seen}개)`); return; }
+    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임`); return; }
     await seen.scrollIntoViewIfNeeded(); await shot("1_list");
     const key = await seen.getAttribute("data-seen");
     const look = page.locator(`button[data-look]`).filter({ visible: true }).first();
@@ -965,10 +966,10 @@ async function navChecks(page, log, vp) {
     if (d.hash !== "#today/todo") problems.push(`「해당 행 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
     if (!d.open) { problems.push("「해당 행 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
     await page.locator("#proof-drawer .proof-go a").first().click(); await page.waitForTimeout(400);
-    const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
+    const r = await page.evaluate(() => { const t = document.querySelector("tr[data-check].is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !!sub?.matches("tr.xr") && visible(sub) && !!sub.querySelector(".chk-b"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
     if (!r.hash.startsWith("#own/chk-")) problems.push(`주소가 ${r.hash}`);
     if (!r.row) problems.push("강조된 점검 줄이 안 보임");
-    if (!r.open) problems.push("점검 줄 아래 「건별로 보기」가 안 펼쳐짐");
+    if (!r.open) problems.push("점검 줄이 안 펼쳐짐");
     if (!r.back) problems.push("돌아가기 줄이 안 보임");
     const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
     if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today/todo") problems.push(`돌아가기 뒤 주소 ${h}`);

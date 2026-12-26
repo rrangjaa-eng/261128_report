@@ -104,6 +104,17 @@
 .csh-todo > tbody > tr > td.act { text-align: right; white-space: nowrap; }
 .csh-todo .btn + .btn { margin-left: 6px; }
 .csh-todo .cs-calc > table { width: auto; min-width: min(100%, 460px); }
+/* 자료 점검: 맞춰 본 결과(.csh-chk)·직접 정한 것(.csh-mine) */
+.csh-chk > thead > tr > th:first-child { width: 26%; }
+.csh-chk > thead > tr > th.t { width: 110px; }
+.csh-chk > thead > tr > th.n { width: 118px; }
+.csh-chk > thead > tr > th.n:nth-child(3) { width: 84px; }
+.csh-chk > thead > tr > th.act { width: 176px; }
+.csh-mine > thead > tr > th.t:nth-child(n) { width: auto; }
+.csh-mine > thead > tr > th.act { width: 96px; }
+.csh:is(.csh-chk, .csh-mine) > tbody > tr > td.act { text-align: right; white-space: nowrap; }
+.csh-chk td.act .btn + .btn { margin-left: 6px; }
+.chk-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* 거래처(.csh-cli) */
 .csh-cli > thead > tr > th:first-child { width: 218px; }
 .csh-cli > thead > tr > th.n { width: 122px; }
@@ -224,6 +235,10 @@
   .csh-todo { --cols: minmax(150px, 1fr) 112px 112px 214px; }
   .csh.csh-todo > tbody > tr:not(.xr) > td.act { grid-area: 1 / 4; }
   .csh-todo > tbody > tr.ft-gh > td[colspan] { grid-column: 2 / -1; }
+  .csh-chk { --cols: minmax(190px, 1fr) 120px 80px 112px 168px; }
+  .csh.csh-chk > tbody > tr:not(.xr) > td.act { grid-area: 1 / 5; }
+  .csh-chk > tbody > tr.ft-gh > td[colspan] { grid-column: 2 / -1; }
+  .csh-mine { --cols: minmax(0, 1.6fr) minmax(0, 1fr) 90px 90px; }
   .csh-watch { --n: 3; }
   .csh-wn { --n: 1; }
   .csh-ac { --n: 5; }
@@ -346,31 +361,20 @@
 @media (max-width: 1279px) { .find-side { display: none; } }
 .find-list li[data-i] { align-items: center; }
 
-/* 점검 오른쪽 칸 건별 표: 가로 스크롤 없이 칸 안에 맞춘다. 긴 글 칸(.c-long)은 말줄임표, 전체 글은 마우스를 올리면(title). 사용자 2026-12-04 */
-@media (min-width: 1100px) {
-  .chk-detail .check-rows { overflow-x: visible; }
-  .chk-detail .check-rows table { width: 100%; }
-  .chk-detail .check-rows th { white-space: nowrap; }   /* 머리글은 한 줄: 값이 짧거나 빈 칸에서 「번호」「지급요청일」이 한 글자씩 세로로 쪼개졌다(2026-12-08) */
-  .chk-detail .check-rows td, .chk-detail .check-rows th { padding-left: 5px; padding-right: 5px; font-size: 13.5px; }
-  .chk-detail .check-rows td.c-act .fix-btn { padding: 0 6px; }
-  .chk-detail .check-rows td.c-pick { padding-right: 0; }
-  .chk-detail .check-rows td.c-act .link-btn, .chk-detail .check-rows td.c-look .link-btn { min-height: 0; line-height: 1.4; }   /* 넓은 화면은 줄 높이 그대로(휴대폰은 누르기 쉬운 40px) */
-  .chk-detail .check-rows td { width: 1%; }   /* 짧은 칸(처리·번호·날짜·금액)은 글 너비만큼만 */
-  .chk-detail .check-rows td.c-long { width: auto; min-width: 4em; max-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 남는 너비는 긴 글 칸끼리 나눔 */
-  .chk-detail .check-rows td.c-mid { width: auto; min-width: 4em; max-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 좁은 칸에서는 12자까지 글 칸(구분 등)도 긴 글 칸과 너비를 나눔 */
+/* 점검 건별 표: 가로 스크롤 없이 펼친 칸 안에 맞춘다. 짧은 칸은 글 너비만큼, 긴 글 칸(.c-long)이 남는 너비를 나누고 말줄임표(전체 글은 title). 사용자 2026-12-04·12-08 */
+.chk-b > p { margin: 0 0 8px; }
+@media (min-width: 861px) {
+  .chk-b .check-rows { overflow-x: visible; }
+  .chk-b .check-rows table { width: 100%; }
+  .chk-b .check-rows th { white-space: nowrap; }   /* 머리글은 한 줄: 값이 짧거나 빈 칸에서 한 글자씩 세로로 쪼개졌다(2026-12-08) */
+  .chk-b .check-rows :is(td, th) { padding-left: 5px; padding-right: 5px; font-size: 13.5px; }
+  .chk-b .check-rows td { width: 1%; }
+  .chk-b .check-rows td.c-pick { padding-right: 0; }
+  .chk-b .check-rows td:is(.c-act, .c-look) .link-btn { min-height: 0; line-height: 1.4; }
+  .chk-b .check-rows td:is(.c-long, .c-mid) { overflow: hidden; text-overflow: ellipsis; }
+  .chk-b .check-rows td.c-long { width: auto; min-width: 4em; max-width: 0; }
+  .chk-b .check-rows td.c-mid { max-width: 12em; }
 }
-/* 오른쪽 칸이 넉넉하면(1600px 넘는 화면) 12자까지 글 칸은 제 너비(넘치면 12em에서 말줄임표), 남는 너비는 더 긴 글 칸(행사명 등)에게(사용자 2026-12-08 사진: 「구분」만 넓고 행사명이 잘림) */
-@media (min-width: 1600px) {
-  .chk-detail .check-rows td.c-mid { width: 1%; min-width: 0; max-width: 12em; }
-}
-/* 1100~1279px: 오른쪽 칸이 좁아 긴 글 칸 최소 너비를 줄여 가로로 넘치지 않게 */
-@media (min-width: 1100px) and (max-width: 1279px) {
-  .chk-detail .check-rows td.c-long, .chk-detail .check-rows td.c-mid { min-width: 2em; }
-  .chk-detail .check-rows td, .chk-detail .check-rows th { padding-left: 4px; padding-right: 4px; }
-  .chk-detail .check-rows td.c-act .acts { gap: 2px; }
-  .chk-detail .check-rows td.c-act .link-btn { padding: 0 3px; }
-}
-
 
 /* ── 서랍에서 앞·뒤 줄로, 표의 합계 줄, 찾은 글자 ── */
 .proof-nav { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -403,7 +407,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 @media (min-width: 1100px) {
   /* 표 안 단추는 24px: 단추 때문에 줄이 41px 로 커지지 않게(줄 35px) */
-  .page table:not(.grid) td .ev-btn, .page table:not(.grid) td .btn.sm, .page table:not(.grid) td .fix-btn, .page table:not(.grid) td .tool-btn.is-small { min-height: 24px; height: 24px; padding-top: 0; padding-bottom: 0; line-height: 22px; }
+  .page table:not(.grid) td .ev-btn, .page table:not(.grid) td .btn.sm, .page table:not(.grid) td .tool-btn.is-small { min-height: 24px; height: 24px; padding-top: 0; padding-bottom: 0; line-height: 22px; }
 }
 
 /* ── 화면 안 스크롤 없애기(2026-12-02 전수 조사 2차): 자료별 칸·진행 단계·결산 ── */
@@ -468,7 +472,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   main input[type="checkbox"], main input[type="radio"] { min-width: 20px; min-height: 20px; }
 }
 /* 16(이어서). 점검 「바로 처리 N」은 회색 칸(#f1f1f1) 위라 흐린 글자색으로는 대비 4.2 → 한 단계 진한 회색. */
-@media screen { main .doc.own .c-cnt .sub, .c-cnt .sub { color: var(--muted); } }
 /* 19(이어서). 휴대폰: 표 머리줄 정렬 단추·표 안 이름 링크·비용 이름 단추도 누를 자리를 위아래로 넓힌다(줄 배치는 그대로: 안쪽 여백만). */
 @media screen and (max-width: 860px) {
   main .ft-sort, main button.cn { min-height: 28px; }
@@ -522,16 +525,9 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   body [data-own="cash"] table tbody td:first-child { white-space: nowrap; }
 }
 
-/* ══════ 목록 1 : 오른쪽 자세히 2 — 한 곳(2026-12-17) ══════
-   점검(.chk-md)이 쓰는 격자.
-   좁은 화면(1100px 미만)은 위아래로 쌓는다. 두 칸은 같은 높이에서 시작(STANDARD 「견주는 두 칸」). */
-@media (min-width: 1100px) {
-  .md-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
-}
-/* 고를 수 있는 줄(.pick)·고른 줄(.is-sel): 점검 목록과 자세히 표, 경영 살핌의 펼친 표가 한 모양. 줄을 고를 수 있는지는 그리는 쪽이 .pick 으로 정한다
-   (점검은 나란히 볼 때만 — 좁은 화면은 줄 아래 펼침이라 고르지 않음). */
-:is(.md-cols, .w-t) tr.pick { cursor: pointer; }
-:is(.md-cols, .w-t) tr.pick:hover > td, :is(.md-cols, .w-t) tr.is-sel > td { background: var(--head); }
-:is(.md-cols, .w-t) tr.is-sel > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+/* 고를 수 있는 줄(.pick)·고른 줄(.is-sel): 경영 살핌의 펼친 표 */
+.w-t tr.pick { cursor: pointer; }
+.w-t tr.pick:hover > td, .w-t tr.is-sel > td { background: var(--head); }
+.w-t tr.is-sel > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
 /* 표 안 묶음 머리줄(세무조정 항목별): 한 모양 */
 tr.grp > th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 10px; }

@@ -81,7 +81,12 @@ describe("advise (규칙 조언, PC 안에서)", () => {
       expect(run({ later: [{ month: "2027-04", end: 50, complete: true }] })).toHaveLength(1);
       expect(run({ later: [{ month: "2027-04", end: 100, complete: true }] })).toEqual([]);
     });
-    it("자금 자료가 보류면 하지 않고, 일부만 왔으면 적고 낸다", () => {
+    it("점검 이름은 화면에 보이는 이름(label)으로 말한다", () => {
+    const j = judgeBook({ minCash: 0, checks: [{ title: "잇는 키 · 넓은 것", label: "장부 줄 → 코드", status: "fail", detail: "" }, { title: "잇는 키 · 좁은 것", label: "매출 줄 → 코드", status: "fail", detail: "", partOf: "잇는 키 · 넓은 것" }] } as never).filter((x) => x.topic === "점검");
+    expect(j.map((x) => x.why).join()).toContain("「장부 줄 → 코드」 점검이 같은 줄을 이미 묻습니다.");
+    expect(j.map((x) => x.why).join()).not.toContain("잇는 키 ·");
+  });
+  it("자금 자료가 보류면 하지 않고, 일부만 왔으면 적고 낸다", () => {
       const h = (state: string) => ({ holds: [{ id: "plan", name: "자금계획", state, why: "w" }] });
       expect(run(h("오래됨"))).toEqual([]);
       expect(run(h("일부"))[0]!.text).toContain("일부가 빠진 값");

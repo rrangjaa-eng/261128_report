@@ -33,7 +33,7 @@ export interface AdviceInput {
   /** 중복 입력 의심 전표 묶음(dupvouchers.ts). seen = 확인함으로 내린 묶음. */
   duplicates?: { key?: string; date: string; amount: number; tradeName: string; vouchers: string[]; v: Verdict }[];
   /** 본인 확인표의 점검 전부(확인함을 반영한 뒤). */
-  checks?: { title: string; status: "ok" | "fail" | "unknown"; detail: string; held?: string; rows?: readonly Record<string, unknown>[]; /** 이 점검이 일부만 다시 보는 더 넓은 점검의 제목 */ partOf?: string; /** 자료 자체를 보는 점검이면 그 자료와 까닭 */ holdOf?: HoldOf }[];
+  checks?: { title: string; /** 화면에 보일 이름(없으면 title) */ label?: string; status: "ok" | "fail" | "unknown"; detail: string; held?: string; rows?: readonly Record<string, unknown>[]; /** 이 점검이 일부만 다시 보는 더 넓은 점검의 제목 */ partOf?: string; /** 자료 자체를 보는 점검이면 그 자료와 까닭 */ holdOf?: HoldOf }[];
   /** 판단에 쓰지 않을 자료(freshness.ts). 이 자료에 기대는 판단은 하지 않고 자료마다 「판단 보류」 한 줄만 낸다. */
   holds?: readonly Hold[];
   /** 지켜야 할 최저 잔액. 본인이 정함. null = 정하지 않음: 0원 아래로 갈 때만 알림. */
@@ -53,13 +53,16 @@ function judgeAging(t: NonNullable<AdviceInput["receivables"]>[number]): Verdict
   return t.open.some((o) => o.ageDays === null) ? unsure("ar-no-date", "언제 매출인지 알 수 없는 미수가 있습니다.") : watch("ar-young", `매출 뒤 ${AR_DAYS}일이 아직 지나지 않았습니다.`);
 }
 
-function judgeCheck(c: NonNullable<AdviceInput["checks"]>[number], holds: readonly Hold[], failed: ReadonlySet<string>): Verdict {
+/** 맞지 않는 점검: 제목 → 화면에 보일 이름. */
+export const failedChecks = (cs: NonNullable<AdviceInput["checks"]>) => new Map(cs.filter((c) => c.status === "fail").map((c) => [c.title, c.label ?? c.title]));
+/** 점검 한 줄의 판단. 점검 표(report/checkSheet.ts)도 판단 뒤에 더해진 점검을 같은 규칙으로 본다. */
+export function judgeCheck(c: NonNullable<AdviceInput["checks"]>[number], holds: readonly Hold[], failed: ReadonlyMap<string, string>): Verdict {
   if (c.status === "ok") return done("check-ok", "맞습니다.");
   if (c.held) return unsure("held", c.held);
-  if (c.status === "fail" && c.partOf && failed.has(c.partOf)) return done("check-part", `「${c.partOf}」 점검이 같은 줄을 이미 묻습니다.`);
+  if (c.status === "fail" && c.partOf && failed.has(c.partOf)) return done("check-part", `「${failed.get(c.partOf)}」 점검이 같은 줄을 이미 묻습니다.`);
   // 자료가 오래됐다·빠졌다는 말은 보류 줄이 이미 했으므로 같은 자료·같은 까닭이면 또 묻지 않는다.
   if (sameAsHold(c, holds)) return unsure("held", SAME_AS_HOLD);
-  if (c.status === "fail") return ask("check-fail", `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.`);
+  if (c.status === "fail") return ask("check-fail", `정합성 점검 「${c.label ?? c.title}」${iGa(c.label ?? c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.`);
   return c.rows?.some((r) => r._fix || r._seen || r._collect || r._upload) ? ask("check-rows", "점검에 처리할 건이 있습니다.") : unsure("check-unknown", c.detail || "맞는지 알 수 없습니다.");
 }
 
@@ -82,7 +85,7 @@ export function cashLowText(low: { date: string; balance: number } | null | unde
 export function judgeBook(inp: AdviceInput): Judgement[] {
   const holds = inp.holds ?? [], min = inp.minCash, floor = min ?? 0;
   const partNote = cashPartNote(holds);
-  const failed = new Set((inp.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
+  const failed = failedChecks(inp.checks ?? []);
   const out: Judgement[] = [];
   const one = (topic: string, v: Verdict) => out.push({ topic, target: topic, name: topic, ...v });
 

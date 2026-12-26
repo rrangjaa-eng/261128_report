@@ -54,7 +54,8 @@ let closeHtml: (() => void) | null = null;
 export function openProofHtml(title: string, html: string, tabs?: SecDef[]): HTMLElement | null { return openHtml ? openHtml(title, html, tabs) : null; }
 export function closeProof(): void { closeHtml?.(); }
 
-export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
+/** checkOf = 점검 줄(chk-…)의 서랍 내용(report/checkSheet.ts checkProof). 건별 표는 펼 때 만들어져 화면에서 옮겨 올 수 없다. */
+export function mountProof(drawer: HTMLElement, scopes: HTMLElement[], checkOf: (ref: string) => { title: string; html: string } | null = () => null) {
   const title = drawer.querySelector<HTMLElement>(".drawer-h h2")!, body = drawer.querySelector<HTMLElement>(".drawer-b")!;
   const show = (on: boolean) => { drawer.classList.toggle("open", on); drawer.setAttribute("aria-hidden", String(!on)); if (!on) { body.innerHTML = ""; document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof")); } };
   const goLink = (hash?: string | null) => hash ? `<p class="proof-go"><a class="btn sm" href="${esc(hash)}">화면에서 보기</a></p>` : "";
@@ -131,35 +132,13 @@ ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · 
     box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
     box.querySelectorAll("details").forEach((d) => { d.open = true; });
   }
-  /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */
-  function openCheck(row: HTMLTableRowElement, ref: string) {
-    // 내용 칸은 두 줄(<br>)일 수 있어 줄마다 띄어 잇는다.
-    const cell = (c: string) => Array.from(row.querySelector(`.${c}`)?.childNodes ?? []).map((n) => n.textContent?.trim() ?? "").filter(Boolean).join(" ");
-    const box = document.createElement("div");
-    const sub = row.nextElementSibling?.matches(".check-sub-row") ? row.nextElementSibling.querySelector("details") : null;
-    if (sub) box.append(sub.cloneNode(true));
-    prepareClone(box);
-    box.querySelectorAll("button[data-look]").forEach((x) => x.replaceWith(x.textContent ?? ""));   // 첫 칸 글 링크(날짜·전표)는 글만 남긴다
-    box.querySelectorAll(".fix-btn, .link-btn, input, select, textarea, form, button, td.c-act").forEach((x) => x.remove());
-    box.querySelectorAll("thead tr").forEach((r) => { const l = r.lastElementChild; if (l?.textContent === "처리") l.remove(); });
-    // 고치기 단추를 뺀 뒤 머리와 값이 모두 빈 칸(첫 칸 「잇기」 자리)은 없앤다.
-    box.querySelectorAll("table").forEach((t) => {
-      const rows = Array.from(t.querySelectorAll("tr"));
-      if (rows.length && rows.every((r) => !r.cells[0] || (r.cells[0].colSpan === 1 && !r.cells[0].textContent?.trim()))) rows.forEach((r) => r.cells[0]?.remove());
-    });
-    let cut = 0;
-    box.querySelectorAll("tbody").forEach((tb) => { Array.from((tb as HTMLTableSectionElement).rows).slice(100).forEach((tr) => { tr.remove(); cut++; }); });
-    const fixable = row.querySelector(".c-cnt .sub")?.textContent?.trim();
-    return reveal(cell("check-title") || "점검", `<dl class="proof-dl"><dt>상태</dt><dd>${esc(cell("check-state"))}</dd><dt>내용</dt><dd>${esc(cell("check-note"))}</dd><dt>건수</dt><dd>${esc(cell("c-cnt").replace(fixable ?? "", "").trim() || "—")}${fixable ? ` · ${esc(fixable)}` : ""}</dd></dl>
-${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ? `<p class="meta">나머지 ${cnt(cut)}행은 화면에서 봅니다.</p>` : ""}${fixable ? `<p class="meta">직접 수정는 「화면에서 보기」에서 합니다.</p>` : ""}${goLink(`#own/${ref}`)}`, row);
-  }
   /** #own/<항목>: 서랍에 열 수 있으면 연다(못 열면 false — 그 화면으로 간다). */
   function openRef(ref: string, mark?: Element | null) {
     if (NAV_ONLY.test(ref)) return false;
     if (openKey(ref, mark)) return true;
-    const el = document.getElementById(`r-${ref}`);
+    const el = document.getElementById(`r-${ref}`), chk = checkOf(ref);
+    if (chk) return reveal(chk.title, `${chk.html}${goLink(`#own/${ref}`)}`, el);
     if (!el) return false;
-    if (el.matches("tr.check")) return openCheck(el as HTMLTableRowElement, ref);
     if (el.tagName === "TR") return openRow(el as HTMLTableRowElement, ref);
     // 제목(h3)이면 다음 제목까지, 그 밖은 그 덩어리를 복사해 보인다. 값을 넣는 칸이 있으면 그 화면으로 간다.
     const parts: Element[] = [];
@@ -167,7 +146,7 @@ ${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ?
     else parts.push(el);
     const box = document.createElement("div");
     for (const x of parts) box.append(x.cloneNode(true));
-    if (box.querySelector("input, select, textarea, form, .fix-btn")) return false;
+    if (box.querySelector("input, select, textarea, form")) return false;
     prepareClone(box);
     box.querySelectorAll<HTMLElement>("tr.ev-row").forEach((x) => { x.hidden = true; });
     box.querySelectorAll(".ev-btn, .c-ev").forEach((x) => x.remove());

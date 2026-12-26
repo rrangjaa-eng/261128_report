@@ -175,71 +175,7 @@ describe("출금 표: 프로젝트와 내용", () => {
   });
 });
 
-describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
-  it("rows 가 있는 점검은 항목 아래에 건별 표가 붙는다(없으면 안 붙음)", () => {
-    const m = makeSample();
-    m.checks = [
-      { status: "fail", title: "가", detail: "2건", rows: [{ 번호: "471", "금액(원)": 3575000 }, { 번호: "469", "금액(원)": 2062500 }] },
-      { status: "ok", title: "나", detail: "없음" },
-    ];
-    const html = renderOwn(m, st(), "check");
-    expect(html).toContain("건별로 보기 (2건)");
-    expect(html).toContain("<td>471</td>");
-    expect(html).toContain("3,575,000");
-    expect(html.match(/check-more/g)?.length).toBe(1);
-  });
-  it("점검 줄은 화면 이름·짧은 설명(label·brief)을 쓰고, 열쇠(data-check)는 원래 이름 그대로", () => {
-    const m = makeSample();
-    m.checks = [{ status: "fail", title: "잇는 키 · 분개장 매출·원가 행 → 프로젝트 코드", label: "장부 매출·원가 줄 → 프로젝트 코드", detail: "nm_project 맨 앞 [코드]: 1/2", brief: "프로젝트 코드가 붙은 줄 1/2 (50%)\n코드가 없는 줄은 빠집니다.",
-      rows: [{ 날짜: "2026-10-05", 전표: "11", "금액(원)": 1000, _seen: "noproj:x", _sig: "1000", _look: "noproj:x", _todo: "할 일" }] }];
-    const html = renderOwn(m, st(), "check");
-    expect(html).toContain('data-check="잇는 키 · 분개장 매출·원가 행 → 프로젝트 코드"');
-    expect(html).toContain('<td class="check-title">장부 매출·원가 줄 → 프로젝트 코드</td>');
-    expect(html).not.toMatch(/<td class="check-note">[^<]*nm_project/);
-    expect(html).toContain("프로젝트 코드가 붙은 줄 1/2 (50%) · 처리할 것 1건");
-    expect(html).toContain("<br>코드가 없는 줄은 빠집니다.");
-  });
-  it("점검 거르기 칩: 불일치+미확인 묶음은 「검토할 것」(「오류만」은 불일치 수와 헷갈림, 2026-12-17)", () => {
-    const m = makeSample();
-    m.checks = [{ status: "fail", title: "가", detail: "" }, { status: "unknown", title: "나", detail: "" }];
-    const html = renderOwn(m, st(), "check");
-    expect(html).toContain("검토할 것");
-    expect(html).not.toContain("오류만");
-  });
-  it("건별 표: 처리 단추는 오른쪽 끝, 보기는 첫 칸 글 링크, 단추는 글 단추(사용자 2026-12-07 시안)", () => {
-    const m = makeSample();
-    m.checks = [{ status: "fail", title: "가", detail: "2건", rows: [
-      { 날짜: "2026-10-05", 전표: "11", "금액(원)": 1000, _seen: "a", _sig: "1", _look: "a", _todo: "할 일 a" },
-      { 날짜: "2026-10-06", 전표: "12", "금액(원)": 2000, _seen: "b", _sig: "2", _look: "b" }] }];
-    const html = renderOwn(m, st(), "check");
-    const tbl = html.slice(html.indexOf('class="check-rows"'));
-    const body = tbl.slice(tbl.indexOf("<tbody>") + 7);
-    const row = body.slice(0, body.indexOf("</tr>"));
-    expect(row).toMatch(/^<tr><td class="c-pick"><input type="checkbox" class="seen-pick"/);
-    expect(row).toMatch(/<button type="button" class="link-btn" data-look="a"[^>]*>2026-10-05<\/button>/);
-    expect(row).not.toContain(">보기</button>");
-    expect(row).toMatch(/<td class="c-act"><div class="acts">.*<\/div><\/td>$/);
-    expect(row).not.toContain("fix-btn");
-    expect(tbl).not.toContain("확인함은 장부를 바꾸지 않고");
-  });
-  it("건별 표 칸 너비: 12자까지 글 칸은 제 너비(c-mid), 더 긴 글 칸만 남는 너비를 나눔(c-long), 번호·날짜(「없음(등록 …)」 포함)는 그냥(2026-12-08 머리글 쪼개짐)", () => {
-    const m = makeSample();
-    m.checks = [{ status: "fail", title: "가", detail: "2건", rows: [
-      { 구분: "계획에 없는 요청", 번호: "716", 행사명: "[26272] Manufacturing AI Day", 지급요청일: "없음(등록 11-26)", "금액(원)": 1000 },
-      { 구분: "전표 후보 여럿", 번호: "714", 행사명: "[26259] AWS", 지급요청일: "2026-12-04", "금액(원)": 2000 }] }];
-    const html = renderOwn(m, st(), "check");
-    const tbl = html.slice(html.indexOf('class="check-rows"'));
-    const row = tbl.slice(tbl.indexOf("<tbody>") + 7, tbl.indexOf("</tr>", tbl.indexOf("<tbody>")));
-    expect(row).toContain('<td class="c-mid" title="계획에 없는 요청">계획에 없는 요청</td>');
-    expect(row).toContain("<td>716</td>");
-    expect(row).toContain('<td class="c-long" title="[26272] Manufacturing AI Day">');
-    expect(row).toContain("<td>없음(등록 11-26)</td>");   // 날짜 칸은 줄이지 않는다
-  });
-  it("맨 위 안내 줄은 지금 화면대로(옛 단추 이름 없이)", () => {
-    const html = renderOwn(makeSample(), st(), "check");
-    expect(html).not.toContain("[내용 보고 확인]");
-    expect(html).toContain("점검 줄을 고르면 오른쪽에서 바로 처리합니다.");
-  });
+describe("자금계획에 없는 미지급금", () => {
   it("자금계획에 없는 미지급금: 금액 칸은 자금계획에 없는 몫만, 장부 잔액은 근거 글로(사용자 2026-12-02)", () => {
     const m = makeSample();
     m.unplannedPayables = [{ id: "123", client: "가나상사", balance: 47_002_100, planned: 45_144_000, gap: 1_858_100 }];

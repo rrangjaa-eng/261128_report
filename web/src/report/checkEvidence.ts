@@ -7,7 +7,7 @@ import type { Check } from "./model";
 import { heldCheck, isCollectCheck } from "./checkActs";
 import { AR_DAYS } from "../calc/inflow";
 import { ALL_SOURCES } from "../view";
-import { COLLECT_GROUPS } from "../collectPlan";
+import { COLLECT_GROUPS, REPORTS, useText } from "../collectPlan";
 import { seoulWhen } from "../calc/util";
 import { dataParts, receivedAt } from "../profile";
 import { cnt } from "../calc/money";
@@ -94,6 +94,13 @@ export const ruleOf = (title: string) => RULES.find((r) => r.test.test(title));
 export function groupOf(title: string): string | null {
   const r = ruleOf(title);
   return r?.at !== undefined ? r.at : COLLECT_GROUPS.find((g) => g.sources.includes(r?.src[0] ?? ""))?.key ?? null;
+}
+
+/** 점검이 닿는 보고: 받는 묶음 하나로 가를 수 있으면 그 묶음의 것, 아니면 쓰는 자료들의 것을 합친다(자료 하나로 가를 수 없는 점검은 모든 보고). */
+export function reachOf(title: string): string {
+  const key = groupOf(title), src = ruleOf(title)?.src ?? [], gs = COLLECT_GROUPS.filter((g) => (key ? g.key === key : g.sources.some((s) => src.includes(s))));
+  const use = REPORTS.map((r) => r.id).filter((id) => !gs.length || gs.some((g) => g.use.includes(id)));
+  return useText({ use: use.length ? use : ["closing"] });
 }
 
 /** 자료 이름 → 오래됨을 보는 자료(freshness.ts). 해마다 한 번 받는 자료(작년 분개장·초기이월 등)는 날수로 보지 않는다. */
