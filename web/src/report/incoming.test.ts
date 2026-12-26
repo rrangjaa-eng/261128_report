@@ -48,6 +48,23 @@ describe("flowPairs: 지난 보고의 줄과 지금 줄을 하나씩 잇는다",
     const r = flowPairs([f("t:1", "2026-12-30", 50)], [f("t:1", "2026-12-30", 50)], { since: "2026-12-17", moves: [f("t:1", "2026-12-18", 50)] });
     expect(r.pairs).toMatchObject([{ was: { date: "2026-12-30" }, now: { date: "2026-12-30" } }]);
   });
+  it("원전표가 같으면 날짜·금액이 다 바뀌어도 그 줄이고, 원전표가 다르면 금액이 같아도 다른 줄이다", () => {
+    const r = (ref: string, date: string, amount: number) => ({ ...f("t:1", date, amount), ref });
+    const was = [r("a", "2026-12-20", 50), r("b", "2026-12-30", 70)], now = [r("b", "2027-01-05", 50), r("a", "2027-01-08", 90)];
+    const x = flowPairs(was, now);
+    expect(x.pairs).toEqual([{ was: was[0], now: now[1] }, { was: was[1], now: now[0] }]);
+    const y = flowPairs([r("a", "2026-12-20", 50)], [r("c", "2026-12-20", 50)]);
+    expect(y.pairs).toEqual([{ was: r("a", "2026-12-20", 50), now: null }, { was: null, now: r("c", "2026-12-20", 50) }]);
+    expect(y.unsure.size).toBe(0);
+    // 옛 기록(원전표 없음)은 날짜·금액으로 잇는다
+    expect(flowPairs([f("t:1", "2026-12-20", 50)], [r("c", "2026-12-27", 50)]).pairs).toHaveLength(1);
+  });
+  it("여러 줄을 한 번에 받은 입금은 이른 줄부터의 합으로 이미 들어온 줄을 가린다", () => {
+    const was = [f("t:1", "2026-12-18", 30), f("t:1", "2026-12-20", 50), f("t:1", "2026-12-30", 50)], now = [f("t:1", "2027-01-05", 50)];
+    const x = flowPairs(was, now, { since: "2026-12-17", moves: [f("t:1", "2026-12-20", 80)] });
+    expect(x.pairs).toContainEqual({ was: was[2], now: now[0] });
+    expect(x.pairs.filter((q) => q.was && !q.now)).toHaveLength(2);
+  });
   it("입금과 출금은 거래처가 같아도 잇지 않는다", () => {
     expect(flowPairs([f("t:1", "2026-12-20", 50)], [f("t:1", "2026-12-20", 50, "나감")]).pairs.length).toBe(2);
   });
@@ -92,7 +109,14 @@ describe("모델의 입금 예정", () => {
   });
   it("원전표로 이어진 계산서만 날짜와 금액을 적고, 못 이으면 비운다", () => {
     const x = model([plan("20261211", "330", "매출 - 0000000005-2026112003-[입금예정일:2026.12.11]-"), plan("20261212", "77", "")]).incoming!;
-    expect(x.rows.map((r) => x.of[r.id])).toEqual([{ invoice: "2026-11-20", net: 300, vat: 30, projects: [], key: "t:5" }, { invoice: null, net: null, vat: null, projects: [], key: "t:5" }]);
+    expect(x.rows.map((r) => x.of[r.id])).toEqual([{ invoice: "2026-11-20", net: 300, vat: 30, projects: [], key: "t:5", ref: "0000000005-2026112003" }, { invoice: null, net: null, vat: null, projects: [], key: "t:5" }]);
+  });
+  it("원전표가 4주 일정과 입금 줄에 함께 실린다", () => {
+    const x = model([plan("20261211", "330", "매출 - 0000000005-2026112003-[입금예정일:2026.12.11]-")]);
+    expect(x.fourWeeks.plan![0]!.ref).toMatch(/2026112003$/);
+    expect(x.incoming!.of[x.incoming!.rows[0]!.id]!.ref).toBe(x.fourWeeks.plan![0]!.ref);
+    const y = model([plan("20261201", "330", "매출 - 0000000005-2026112003-[입금예정일:2026.12.01]-")]);
+    expect(y.incoming!.of[y.overdue[0]!.id]!.ref).toMatch(/2026112003$/);
   });
   it("약속한 날이 지난 입금도 같은 자료를 가진다", () => {
     const y = model([plan("20261201", "330", "매출 - 0000000005-2026112003-[입금예정일:2026.12.01]-")]);

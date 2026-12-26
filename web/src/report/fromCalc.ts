@@ -42,7 +42,7 @@ import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, projectFourWeeks, shownProjects } from "./derive";
 import { monthlyPL, opProfit, plRows } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
-import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
+import { APPROVAL_TEXT, isCeoRejected, isPaidApproval, oddPayApproval, payStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
 import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
@@ -84,8 +84,6 @@ import { accountList, buildCostTable } from "../costs/table";
 
 /** 일부만 받으면 판단을 보류하는 자료(calc/freshness.ts)와 그 수집 칸. */
 const HOLD_SOURCES: [SourceId, string][] = [["book", "wehago_journal"], ["requests", "intranet_payments"], ["projects", "intranet_projects"]];
-/** 지급 요청 목록 상태 아래 작은 글자. 인트라넷 칸 글자(단추 글자)를 그대로 보이지 않는다(「반려」 단추가 반려로 읽힘, 2026-12-04). */
-const APPROVAL_TEXT: Record<PayStage, string> = { "승인 끝남": "", "관리팀 승인함": "관리팀 승인함 · 대표 승인 전", "관리팀 승인 전": "관리팀 승인 전", "모름": "승인 항목 글자 미확인" };
 export { reportMonthOf };
 
 // 본인 확인표(buildOwn)와 월간 보고(buildOwn focus month)는 같은 자료·같은 기준일로 두 번 계산된다(2026-12-04 사용자 「계산을 왜 되풀이」).
@@ -424,7 +422,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }
   const planFlows: PlanFlow[] = plan.items.filter((p) => p.date > asOf && p.date <= end4).map((p) => ({
     key: tradeKey(p.tradeCode) ? `t:${tradeKey(p.tradeCode)}` : `item:${p.itemCode}`, date: iso(p.date), kind: p.direction === "in" ? "들어옴" : "나감",
-    label: p.tradeName || p.itemName || p.label, amount: p.amount,
+    label: p.tradeName || p.itemName || p.label, amount: p.amount, ...(p.ref ? { ref: p.ref } : {}),
   }));
   const expected: ExpectedItem[] = fw.expected.map(toExpected);
 
@@ -503,13 +501,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     }
     return items;
   };
-  // 최근 두 달 장부로 실제 들고 난 것(날짜·열쇠별 합): 지난주 보고보다 바뀐 일정에서 일찍 들고 난 몫을 가린다(report/changes.ts, 사용자 2026-12-17).
-  const settledBy = new Map<string, SettledFlow>();
-  for (const x of cashMoveList(span, byVoucher, addDays(asOf, -62), asOf).moves) {
-    const kind = x.net >= 0 ? "들어옴" : "나감", k = `${x.date}|${kind}|${x.key}`;
-    const v = settledBy.get(k) ?? settledBy.set(k, { key: x.key, date: iso(x.date), kind, amount: 0 }).get(k)!;
-    v.amount += Math.abs(x.net);
-  }
+  // 최근 두 달 장부로 실제 들고 난 것(한 건씩): 지난 보고의 어느 줄이 이미 들고 났는지 가린다(report/changes.ts, 사용자 2026-12-17). 같은 날 같은 거래처라도 합치지 않아야 금액으로 줄을 찾는다.
+  const settledMoves = cashMoveList(span, byVoucher, addDays(asOf, -62), asOf).moves.map((x): SettledFlow => ({ key: x.key, date: iso(x.date), kind: x.net >= 0 ? "들어옴" : "나감", amount: Math.abs(x.net) }));
   const inItems = top(lm.ins, "in"), outItems = top(lm.outs, "out");
   // 예정 이체(직접 넣은 예정 출금 중 통장을 고른 것): 장부의 실제 이체와 앞뒤 3일로 맞춘다(calc/transfers.ts). 금요일 출금 표에 줄로만(합계·잔액에 안 넣음).
   const ledgerTr = bankTransfers(lines, addDays(asOf, -400), addDays(asOf, 400));
@@ -1198,11 +1191,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     if (!q) return null;
     const paid = isPaidApproval(r), reg = payReg(r), due = payDue(r);
     return { id: q.id, date: reg ? iso(reg) : q.date, client: q.client, project: q.project, amount: q.amount, state: paid ? "승인 끝남" : "승인 전",
-      approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId), what: [q.item, q.detail].filter(Boolean).join(" ") || q.reason };
+      rule: reqJudged.get(payId)?.rule, approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId), what: [q.item, q.detail].filter(Boolean).join(" ") || q.reason };
   }).filter((x): x is RequestRow => !!x).sort(requestOrder);
 
   // ── 조언 ──
-  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) };
+  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: settledMoves, ...(cashAt ? { cashAt } : {}) };
   // 잔액 조언은 대표 보고 「4주 중 가장 적은 잔액」과 같은 한 벌(projectFourWeeks: 자금계획 + 확실한 예상 + 금요일 출금)에서. 통장 잔액을 모르면 하지 않음.
   const fwLow = start.balance === null ? null : projectFourWeeks(fourWeeks, payouts).low;
   const holds = holdChecks(checks, srcHolds);

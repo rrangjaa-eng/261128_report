@@ -29,11 +29,11 @@ const PAID_SHOWN = 5;
 export function incomingOf(x: IncomingInput): NonNullable<ReportModel["incoming"]> {
   const link = new Map(x.links.map((l) => [l.planId, l])), item = new Map(x.plan.map((p) => [p.id, p]));
   const trade = (code: string | undefined) => { const t = tradeKey(code ?? ""); return t ? `t:${t}` : ""; };
-  const info = (lines: readonly JournalLine[], key: string, day: string | null = null): InvoiceInfo => {
+  const info = (lines: readonly JournalLine[], key: string, day: string | null = null, ref: string | null = null): InvoiceInfo => {
     const { codes, ...v } = invoiceOf(lines);
-    return { ...v, invoice: v.invoice ?? (day && toIso(day)), projects: codes.map((c) => ({ code: x.rid(c), name: x.projectName(c) })), key };
+    return { ...v, invoice: v.invoice ?? (day && toIso(day)), projects: codes.map((c) => ({ code: x.rid(c), name: x.projectName(c) })), key, ...(ref ? { ref } : {}) };
   };
-  const ofPlan = (id: string) => { const l = link.get(id); return info(l?.status === "하나" ? x.vouchers.get(l.vouchers[0]!) ?? [] : [], trade(item.get(id)?.tradeCode), l?.originDate ?? null); };
+  const ofPlan = (id: string) => { const l = link.get(id); return info(l?.status === "하나" ? x.vouchers.get(l.vouchers[0]!) ?? [] : [], trade(item.get(id)?.tradeCode), l?.originDate ?? null, item.get(id)?.ref); };
   const voucherOfLine = new Map<string, JournalLine[]>();
   for (const ls of x.vouchers.values()) for (const l of ls) if (l.debit > 0 && inAny(l.account, TRADE_RECEIVABLE)) voucherOfLine.set(lineId(l), ls);
   const open = new Map<string, { o: TradeReceivable["open"][number]; key: string }>(x.trades.flatMap((t) => t.open.map((o, i) => [`ar:${t.tradeCode}:${i}`, { o, key: trade(t.tradeCode) }] as const)));

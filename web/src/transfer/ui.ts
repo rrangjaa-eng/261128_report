@@ -153,8 +153,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     if (t.dataset.use !== undefined || t.hasAttribute("data-use-all")) {
       s.review = "";
       const sk = (s.skip ??= new Set());
-      if (t.hasAttribute("data-use-all")) { sk.clear(); if (!t.checked) el.querySelectorAll<HTMLInputElement>("input[data-use]").forEach((i) => sk.add(i.dataset.use!)); }
-      else if (t.checked) sk.delete(t.dataset.use!); else sk.add(t.dataset.use!);
+      const all = t.hasAttribute("data-use-all"), keys = (all ? Array.from(el.querySelectorAll<HTMLInputElement>("input[data-use]")) : [t]).flatMap((i) => i.dataset.use!.split("\u001f"));
+      for (const k of keys) if (t.checked) sk.delete(k); else sk.add(k);
       draw();
       return;
     }
@@ -318,7 +318,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     const latest = excluded(before);
     const changed = before.filter(p => previous.has(p.id) !== latest.has(p.id));
     s.unchecked = latest;
-    const lines = buildTransfer(before.filter(p => !latest.has(p.id)), bookOf(accounts), s.splits).lines.filter(l => !s.skip?.has(l.key));
+    const lines = buildTransfer(before.filter(p => !latest.has(p.id) && !s.skip?.has(p.key)), bookOf(accounts), s.splits).lines;
     const unmatched = unmatchedPayouts(d.checks?.off(s.payDate) ?? new Set<string>(), before);
     const unclear = [...new Set(lines.flatMap(l => l.picks))].filter(p => p.ambiguous || unmatched.has(p.key));
     // 직전 확인 대상의 거래·분할이 바뀌면 새 대상에 다시 확인받는다.

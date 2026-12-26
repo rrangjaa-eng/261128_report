@@ -6,6 +6,7 @@ import { mdKo } from "../calc/util";
 import { cashLowText } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
 import { josa } from "../calc/str";
+import { APPROVAL_TEXT } from "../calc/approval";
 import { heldBy, heldFor, type Hold } from "../calc/freshness";
 import { gapTotals } from "../calc/profitgap";
 import type { PrevEstimate } from "../calc/outlook";
@@ -71,15 +72,19 @@ export const moved = (now: Won | null, was: Won | null | undefined, than: string
 const checksOf = (m: ReportModel) => ({ failed: m.checks.filter((c) => c.status === "fail").length, unknown: m.checks.filter((c) => c.status === "unknown" && !c.held).length });
 
 /** 관리팀 승인 전인 요청을 내는 출금인지. 현황 확인표와 지급 요청·이체 화면이 함께 읽는다. */
-const approvalWait = (m: ReportModel) => { const at = new Map((m.requests ?? []).map((r) => [r.id, r.approval])); return (p: Payout) => !!p.request && at.get(p.request.id) === "관리팀 승인 전"; };
+const approvalWait = (m: ReportModel) => { const at = new Map((m.requests ?? []).map((r) => [r.id, r.approval])); return (p: Payout) => !!p.request && at.get(p.request.id) === APPROVAL_TEXT["관리팀 승인 전"]; };
 /** 이번 출금으로 고른 것 중 관리팀 승인 전인 요청. */
 export const waitingPays = (m: ReportModel, st: ViewState): Payout[] => { const wait = approvalWait(m); return payoutsOf(m, st).filter((p) => p.checked && wait(p)); };
-/** 이번 출금 한 건의 요청서 내용과 승인 전 여부. */
-export interface PayInfo { what: string; waiting: boolean }
+/** 이번 출금 한 건의 요청서 내용과 승인. known = 요청서에서 승인을 읽었는지(요청서가 없거나 자료를 믿을 수 없으면 거짓 → 승인됐다고도 전이라고도 하지 않는다). */
+export interface PayInfo { what: string; waiting: boolean; known: boolean }
 /** 이번 출금 모두(체크와 상관없이), 체크 열쇠(payouts/keys.ts)마다. */
 export function payInfo(m: ReportModel, st: ViewState): Map<string, PayInfo> {
-  const wait = approvalWait(m), what = new Map((m.requests ?? []).map((r) => [r.id, r.what]));
-  return new Map(payoutsOf(m, st).flatMap((p) => (p.pick ? [[p.pick, { what: p.what || (p.request && what.get(p.request.id)) || "", waiting: wait(p) }] as const] : [])));
+  const wait = approvalWait(m), by = new Map((m.requests ?? []).map((r) => [r.id, r])), ok = !heldFor(["requests"], m.holds ?? []).length;
+  return new Map(payoutsOf(m, st).flatMap((p) => {
+    if (!p.pick) return [];
+    const r = p.request ? by.get(p.request.id) : undefined, known = ok && !!r && r.approval !== APPROVAL_TEXT["모름"];
+    return [[p.pick, { what: p.what || r?.what || "", waiting: known && wait(p), known }] as const];
+  }));
 }
 
 export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {

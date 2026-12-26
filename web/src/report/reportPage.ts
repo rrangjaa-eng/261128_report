@@ -158,7 +158,7 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
   const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
   return { ...m, fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
-    payDate: lw.payDate, asOf: lw.asOf, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
+    payDate: lw.payDate, asOf: lw.asOf, at: lw.at, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
 }
 
 
@@ -592,7 +592,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const html = el.querySelector(".report-doc")?.innerHTML;
     if (!model || !html || !g.ok(HIST) || !g.ok(ARCH) || !g.ok(EDITS_KEY) || backend.isView?.()) return null;
     const m = applyEdits(model, edits);
-    const w = r.screen === "week" ? { ...weekSnap(m, st), ...(wk ? {rebuilt: true as const} : {}) } : null;
+    const w = r.screen === "week" ? { ...weekSnap(m, st), ...(wk ? { rebuilt: true as const } : { at: new Date().toISOString() }) } : null;
     const month = r.screen === "month" ? monthSnap(m) : null;
     const team = r.screen === "team" ? teamOf(m, r.arg) : null;
     if (w) out.payDate = w.payDate;

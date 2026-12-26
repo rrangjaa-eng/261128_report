@@ -357,6 +357,12 @@ describe("이번 출금마다 요청서 내용과 승인 전 여부(이체 화�
     m.requests = [a!, b!].map((p, i) => ({ id: p.request!.id, approval: i ? "관리팀 승인함 · 대표 승인 전" : "관리팀 승인 전", what: `가상 내용 ${i}` }) as never);
     const got = payInfo(m, st);
     expect(got.get("A")).toMatchObject({ waiting: true, what: a!.what || "가상 내용 0" });
-    expect(got.get("B")!.waiting).toBe(false);
+    expect(got.get("B")).toMatchObject({ waiting: false, known: true });
+    // 요청서가 없거나 지급요청 자료를 믿을 수 없으면 승인을 안다고 하지 않는다.
+    m.requests = m.requests!.slice(0, 1);
+    expect(payInfo(m, st).get("B")!.known).toBe(false);
+    m.requests = [{ id: b!.request!.id, approval: "관리팀 승인함 · 대표 승인 전", what: "" } as never];
+    m.holds = [{ id: "requests", name: "지급요청서", state: "일부", why: "" }];
+    expect(payInfo(m, st).get("B")!.known).toBe(false);
   });
 });

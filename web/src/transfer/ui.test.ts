@@ -14,6 +14,7 @@ const base = (o: Partial<TransferState> = {}): TransferState => ({
 });
 
 const two = importBook(saved, readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n202,가상새곳,신한,100-000-000002,가상새곳"), "2026-10-01T00:00:00.000Z").file;
+const ok = (...ids: string[]) => new Map(ids.map((id) => [id, { what: "", waiting: false, known: true }] as const));
 /** 그 지급의 줄 하나(체크 칸이 든 tr). */
 const rowOf = (h: string, id: string) => h.match(/<tr class="csh-x[^>]*>(?:(?!<\/tr>).)*?<\/tr>/gs)!.find((r) => r.includes(`data-pick="${id}"`))!;
 /** 그 지급의 줄을 펼친 칸. */
@@ -41,7 +42,7 @@ describe("대량이체 화면: 표 한 장(사용자 승인 2026-12-26)", () => 
     expect(["b", "c", "a"].map((x) => h.indexOf(`data-pick="${x}"`))).toEqual(["b", "c", "a"].map((x) => h.indexOf(`data-pick="${x}"`)).sort((x, y) => x - y));
   });
   it("체크를 뺀 줄은 노랗지 않고 합계와 파일에서 빠진다(자리는 그대로)", () => {
-    const h = renderTransfer(base({ unchecked: new Set(["b", "c"]) }));
+    const h = renderTransfer(base({ unchecked: new Set(["b", "c"]), pays: ok("a") }));
     expect(rowOf(h, "b")).not.toMatch(/\bnd\b/);
     expect(h.indexOf('data-pick="b"')).toBeLessThan(h.indexOf('data-pick="a"'));
     expect(h).toMatch(/고른 것<small>1건<\/small>/);
@@ -49,9 +50,17 @@ describe("대량이체 화면: 표 한 장(사용자 승인 2026-12-26)", () => 
     expect(renderTransfer(base({ unchecked: new Set(["a", "b", "c"]) }))).toMatch(/id="pay-make" disabled/);
   });
   it("관리팀 승인 전인 지급과 요청서 내용은 대표 보고에서 받아 보인다", () => {
-    const h = renderTransfer(base({ pays: new Map([["a", { what: "무대 제작", waiting: true }]]) }));
+    const h = renderTransfer(base({ pays: new Map([["a", { what: "무대 제작", waiting: true, known: true }]]) }));
     expect(rowOf(h, "a")).toMatch(/무대 제작.*아직 관리팀 승인 전입니다/s);
     expect(rowOf(h, "b")).toContain("외주비");   // 요청서가 없으면 자금항목
+  });
+  it("요청서로 승인을 확인한 지급만 있을 때만 「승인이 맞다」고 한다", () => {
+    const o = { unchecked: new Set(["b", "c"]) };
+    for (const pays of [undefined, new Map([["a", { what: "", waiting: false, known: false }]])]) {
+      const h = renderTransfer(base({ ...o, ...(pays ? { pays } : {}) }));
+      expect(h).not.toContain("승인이 모두 맞습니다");
+      expect(h).toContain("계좌는 모두 맞습니다. 승인을 확인하지 못한 지급이 1건 있습니다");
+    }
   });
   it("마지막 이체 날은 거래처코드로 찾은 지난 파일의 지급일", () => {
     const log = [{ madeAt: "2026-10-28T01:00:00.000Z", payDate: "20261030", file: "f.xlsx", items: [{ sig: "ref:0000000101-2026102001@700", tradeName: "옛이름", amount: 700 }] }];
@@ -116,18 +125,39 @@ describe("대량이체 화면: 표 한 장(사용자 승인 2026-12-26)", () => 
   it("45일 안에 만든 파일에 이미 있는 지급은 그 줄에 표시하고 이번 파일에서 뺄 수 있다", () => {
     const log = [{ madeAt: "2026-11-28T01:00:00.000Z", payDate: "20261204", file: "f.xlsx", items: [{ sig: "a", tradeName: "가상무대", amount: 1000 }] }];
     const h = renderTransfer(base({ log }));
-    expect(rowOf(h, "a")).toMatch(/\bnd\b.*11\/28에 만든 파일에 이미 있습니다.*data-act="skip-sent" data-keys="101"/s);
-    expect(h).toContain("만든 파일에 있는 1행 빼기");
+    expect(rowOf(h, "a")).toMatch(/\bnd\b.*11\/28에 만든 파일에 이미 있습니다.*data-act="skip-sent" data-keys="a"/s);
+    expect(h).toContain("만든 파일에 있는 1건 빼기");
     expect(h).toMatch(/지난 이체 파일<\/button><\/td><td class="wy">11\/28에 1건, 1,000원/);
   });
   it("이번 파일에 넣을 줄만 고르기: 뺀 줄은 만들기 줄 수·합계에서 빠지고 금요일 출금 체크는 그대로", () => {
-    const h = renderTransfer(base({ accounts: two, skip: new Set(["202"]) }));
-    expect(h).toContain('data-use="202"');
-    expect(h).toContain("2행 중 1행만 넣습니다");
+    const h = renderTransfer(base({ accounts: two, skip: new Set(["c"]) }));
+    expect(h).toContain('data-use="c"');
+    expect(h).toContain("1행을 넣고 1건은 뺍니다");
     expect(h).toContain("이체 파일 만들기 (1행)");
     expect(rowOf(h, "c")).toMatch(/이번 파일에서 뺐습니다/);
     expect(rowOf(h, "c")).toContain("checked");
     expect(h).toMatch(/고른 것<small>3건<\/small>/);
+  });
+  it("같은 거래처 두 건 중 이미 보낸 한 건만 뺄 수 있다: 새 지급은 그대로 파일에 남는다", () => {
+    const picks = [pk("a", "101", "가상무대", 1_000), pk("d", "101", "가상무대", 400)], h = renderTransfer(base({ picks, skip: new Set(["a"]) }));
+    expect(h).toContain("12월 4일 이체 1건, 400원");
+    expect(rowOf(h, "a")).toContain("이번 파일에서 뺐습니다");
+    expect(rowOf(h, "d")).not.toContain("뺐습니다");
+    expect(h).toMatch(/data-use="a" aria/);           // 뺀 줄은 체크가 꺼진 채 남아 되돌릴 수 있다
+    expect(h).toMatch(/data-use="d" checked/);
+  });
+  it("뺀 지급은 나누기 지급액에서도 빠진다", () => {
+    const picks = [pk("a", "101", "가상무대", 1_000), pk("d", "101", "가상무대", 400)];
+    expect(renderTransfer(base({ picks, skip: new Set(["a"]), open: { kind: "split", key: "101", x: "pay-d" } }))).toContain('data-need="400"');
+  });
+  it("자료를 새로 받아 줄 번호가 바뀌어도 열린 칸은 같은 지급에 남는다", () => {
+    const at = (id: string, key: string) => ({ ...pk(id, "101", "가상무대", 1_000), key, sig: key });
+    const open = { kind: "split" as const, key: "101", x: "pay-k2" };
+    const a = renderTransfer(base({ picks: [at("0", "k1"), at("1", "k2")], open })), b = renderTransfer(base({ picks: [at("0", "k2"), at("1", "k1")], open }));
+    expect(openOf(a, "1")).toContain('data-form="split"');
+    expect(openOf(b, "0")).toContain('data-form="split"');
+    // 그 지급이 없어졌으면 같은 거래처의 첫 줄로
+    expect(openOf(renderTransfer(base({ picks: [at("0", "k1")], open })), "0")).toContain('data-form="split"');
   });
   it("계좌를 못 읽으면 다시 읽기, 읽기 전에는 만들기 단추 없음", () => {
     expect(renderTransfer(base({ accounts: null, accError: "502" }))).toContain('data-act="reload"');
@@ -148,7 +178,7 @@ describe("대량이체 화면: 표 한 장(사용자 승인 2026-12-26)", () => 
 
 describe("계좌 확인 필요 표시(2026-12-16)", () => {
   const twin = importBook(emptyAccounts(), readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n101,가상무대,신한,100-000-000001,\n202,가상새곳,신한,100-000-000001,"), "2026-12-10T00:00:00.000Z").file;
-  const accRow = (h: string, code: string) => h.match(/<tr class="csh-x[^>]*id="r-acc-[^>]*>.*?<\/tr>/gs)!.find((r) => r.includes(`<small>${code}`))!;
+  const accRow = (h: string, code: string) => h.match(/<tr class="csh-x[^>]*id="r-acc-[^>]*>.*?<\/tr>/gs)!.find((r) => new RegExp(`data-l="거래처코드"[^>]*>${code}<`).test(r))!;
   it("그 줄에 사유를 붙이고, 파일에서는 빼지 않음", () => {
     const h = renderTransfer(base({ accounts: twin, now: "2026-12-16T00:00:00.000Z" }));
     expect(h).toContain("이체 파일 만들기 (2행)");

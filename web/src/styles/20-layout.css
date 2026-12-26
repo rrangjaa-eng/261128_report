@@ -97,10 +97,10 @@
 .csh-t > thead > tr > th.t { width: 20%; text-align: left; }
 .csh-t > thead > tr > th.d { width: 86px; text-align: left; }
 .csh-t > thead > tr > th.n { width: 122px; }
-.csh-rq > thead > tr > th.t:nth-child(3) { width: 17%; }
+.csh-rq > thead > tr > th.t:nth-child(4) { width: 16%; }
 .csh-rq > thead > tr > th.d { width: 70px; }
-.csh-rq > thead > tr > th.t:nth-child(5) { width: 118px; }
-.csh-rq > thead > tr > th.t:nth-child(6) { width: 78px; }
+.csh-rq > thead > tr > th.t:nth-child(6) { width: 118px; }
+.csh-rq > thead > tr > th.t:nth-child(7) { width: 78px; }
 .csh-chg > thead > tr > th:first-child { width: 20%; }
 .csh-chg > thead > tr > th.d { width: 96px; }
 .csh-chg > thead > tr > th.n.tot { width: 132px; }
@@ -115,9 +115,9 @@
 .csh-tr > thead > tr > th.n { width: 116px; }
 .csh-tr > tbody > tr.csh-x > td:first-child > input { width: 16px; height: 16px; margin: 0 20px 0 0; vertical-align: -2px; }
 .csh-tr > tbody > tr.csh-x > td:first-child > .cs-b { max-width: calc(100% - 36px); }
-.csh-ac > thead > tr > th:first-child { width: 230px; }
-.csh-ac > thead > tr > th.t { width: 180px; }
-.csh-ac > thead > tr > th.t:nth-child(3) { width: 150px; }
+.csh-ac > thead > tr > th:first-child { width: 220px; }
+.csh-ac > thead > tr > th.t { width: 150px; }
+.csh-ac > thead > tr > th.t:nth-child(2) { width: 112px; }
 .csh-ac > thead > tr > th.d { width: 110px; }
 .csh-ac > thead > tr > th.act { width: 150px; }
 .csh-ac > tbody > tr:not(.xr) > td:nth-child(n) { padding-top: 2px; padding-bottom: 2px; vertical-align: middle; }
@@ -153,11 +153,12 @@
   .csh-c > thead > tr > th:nth-child(4) { width: 128px; }
   .csh-c > thead > tr > th.act { width: 104px; }
   .csh:is(.csh-w, .csh-r, .csh-g, .csh-t), .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > thead, .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > :is(tbody, tfoot) { display: block; }
-  .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > thead > tr, .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > :is(tbody, tfoot) > tr:not(.xr) { display: grid; grid-template-columns: minmax(150px, 1.4fr) repeat(var(--n, 6), minmax(0, 1fr)); }
+  .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > thead > tr, .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > :is(tbody, tfoot) > tr:not(.xr) { display: grid; grid-template-columns: var(--cols, minmax(150px, 1.4fr) repeat(var(--n, 6), minmax(0, 1fr))); }
   .csh-r, .csh-g7, .csh-in, .csh-chg { --n: 5; }
   .csh-chg2 { --n: 7; }
+  .csh-rq { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px 74px 112px; }
   .csh-tr { --n: 5; }
-  .csh-ac { --n: 4; }
+  .csh-ac { --n: 5; }
   .csh-g:not(.csh-g7) { --n: 4; }
   .csh-p > thead > tr > th:first-child { width: 132px; }
   .csh-p > thead > tr > th { padding: 6px 4px; }
@@ -205,6 +206,8 @@
   .csh-rq > tbody > tr:not(.xr) > td.t:is([data-l="승인"], [data-l="자금계획"]), .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t[data-l] { grid-column: auto; padding-left: 0; }
   .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t:is([data-l="내용"], [data-l="은행과 계좌"]) { grid-column: span 2; padding-left: 14px; }
   .csh-rq > tbody > tr:not(.xr) > td.t:is([data-l="승인"], [data-l="자금계획"])::before, .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t::before { content: attr(data-l); display: block; font-size: 11px; line-height: 1.25; color: var(--faint); }
+  .csh-rq > tbody > tr:not(.xr) > td:is(.d, [data-l="승인"], [data-l="자금계획"]) { order: 1; }   /* 등록일·낼 날·승인·자금계획을 한 줄에 */
+  .csh-rq > tbody > tr:not(.xr) > td.wy { order: 2; }
   :is(.csh-rq, .csh-tr) > tbody > tr:not(.xr) > td.d:nth-child(n), .csh.csh-tr > tbody > tr:not(.xr) > td.t[data-l="예금주"] { padding-left: 14px; }
   .csh-t > tbody > tr:not(.xr) > td.act:nth-child(n) { grid-column: 1 / -1; justify-self: end; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td.t:empty, .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td:not([data-l], .wy, :first-child) { display: none; }

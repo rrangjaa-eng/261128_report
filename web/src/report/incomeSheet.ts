@@ -22,8 +22,8 @@ interface Row { id: string; g: 0 | 1 | 2; client: string; due: string; amount: n
 export function incomeRows(m: ReportModel): Row[] {
   const inc = m.incoming ?? { rows: [], of: {}, paid: {} }, lw = m.lastWeek, was = lw?.plan?.filter((x) => x.kind === "들어옴"), wasEnd = planEnd(lw);
   const late = [...m.overdue].sort((a, b) => b.daysLate - a.daysLate);
-  const flow = (key: string, date: string, amount: number): PlanFlow => ({ key, date, kind: "들어옴", label: "", amount });
-  const flows = [...late.map((r) => [r.id, flow(inc.of[r.id]?.key ?? "", r.dueDate, r.amount)] as const), ...inc.rows.map((r) => [r.id, flow(r.key, r.due, r.amount)] as const)];
+  const flow = (id: string, key: string, date: string, amount: number): PlanFlow => ({ key, date, kind: "들어옴", label: "", amount, ref: inc.of[id]?.ref });
+  const flows = [...late.map((r) => [r.id, flow(r.id, inc.of[r.id]?.key ?? "", r.dueDate, r.amount)] as const), ...inc.rows.map((r) => [r.id, flow(r.id, r.key, r.due, r.amount)] as const)];
   const { pairs, unsure } = flowPairs(was ?? [], flows.map(([, f]) => f), lw?.asOf ? { since: lw.asOf, moves: m.fourWeeks.settled ?? [] } : undefined), wasOf = new Map(pairs.flatMap((p) => (p.now ? [[p.now, p.was] as const] : [])));
   const prev = new Map(flows.map(([id, f]) => [id, { f, was: wasOf.get(f) ?? null }]));
   const why = (id: string, g: number): string => {

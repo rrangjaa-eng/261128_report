@@ -17,6 +17,11 @@ describe("지급 요청 묶음", () => {
     expect(requestGroup(req("b", { due: "2026-12-05" }), pick, pay)).toBe(2);
     expect(requestGroup(req("b", { state: "승인 끝남", due: "2027-01-05" }), pick, pay)).toBe(3);
   });
+  it("대표가 반려한 것은 따로, 장부에 이미 있는 것은 이미 낸 것", () => {
+    expect(requestGroup(req("r", { rule: "rejected", due: "2026-12-04" }), pick, pay)).toBe(4);
+    for (const rule of ["booked", "paid-unbooked", "paid-unclear"]) expect(requestGroup(req("b", { rule, due: "2026-12-05" }), pick, pay)).toBe(3);
+    expect(requestGroup(req("a", { rule: "booked" }), pick, pay)).toBe(0);
+  });
 });
 
 describe("지급 요청 화면", () => {
@@ -40,6 +45,18 @@ describe("지급 요청 화면", () => {
     m.requests = [req(p.request!.id, { approval: "관리팀 승인 전" })];
     expect(waitingPays(m, st).map((w) => w.id)).toEqual([p.id]);
     expect(renderRequests(m, st)).toMatch(new RegExp(`<tr class="[^"]*nd[^"]*"[^>]* id="r-rq-${p.request!.id}"`));
+  });
+  it("승인 전·승인 완료·전부로 거르고 등록일 칸과 정렬이 있다", () => {
+    const m = makeSample(); m.requests = [req("o"), req("d", { state: "승인 끝남" })];
+    const h = renderRequests(m, st);
+    for (const [k, l, n] of [["open", "승인 전", 1], ["done", "승인 완료", 1], ["all", "전부", 2]] as const) expect(h).toMatch(new RegExp(`data-ftk="${k}"[^>]*>${l} <span class="ft-n">${n}<`));
+    expect(h).toMatch(/data-l="등록일">12\/1</);
+    expect(h).toMatch(/id="r-rq-o"[^>]*data-k="open"/);
+    expect(h).toMatch(/<th[^>]*>[^<]*<button[^>]*>등록일/);
+  });
+  it("반려된 요청은 낼 금액으로 읽히지 않게 묶음 이름과 까닭에 적는다", () => {
+    const m = makeSample(); m.requests = [req("r", { rule: "rejected", approval: "대표 반려" })];
+    expect(renderRequests(m, st)).toContain("대표가 반려한 것");
   });
   it("이름·내용의 특수 글자는 글자로 보인다", () => {
     const m = makeSample(); m.requests = [req("h", { client: "<b>가</b>", what: "<i>x" })];

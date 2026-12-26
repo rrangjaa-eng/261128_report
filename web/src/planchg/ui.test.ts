@@ -43,6 +43,26 @@ describe("지난 보고와 견주기: 4주 끝 잔액이 줄마다 이어진다"
     expect(b.now!.open - b.was!.open + sum + b.rest!).toBe(b.now!.end - b.was!.end);
     expect(b.rest).toBe(1000 - 400 - 340);
   });
+  it("출금 날이 기준일과 같은 보고: 그날 출금도 4주 안이다", () => {
+    const w = week(), l2: PlanLog = { ...log, lines: { ...log.lines, "7-2026120101": L("7", "지급", [[T0, "20261220", 25]]), "8-2026120101": L("8", "지급", [[T0, "20270301", 15], [T1, "20261230", 15]]) } };
+    w.m.lastWeek!.payDate = "2026-12-20"; w.m.fourWeeks.payDate = "2026-12-30";
+    const c = { ...ctx(), log: { ...l2, lines: { ...l2.lines, "7-2026120101": { ...l2.lines["7-2026120101"]!, x: T1 } } } };
+    c.now = { ...c.now, lines: { ...c.now.lines, "8-2026120101": { t: "8", tn: "가상 8", f: "102", io: "지급", d: "20261230", a: 15 } } };
+    const r = planBridge(c, w)!.rows, at = (k: string) => r.find((x) => x.tradeCode === k)!;
+    expect(at("7")).toMatchObject({ in4: true, effect: 25 });
+    expect(at("8")).toMatchObject({ in4: true, effect: -15 });
+    expect(at("8").why).not.toContain("지났는데");
+  });
+  it("예정일이 장부 기준일과 같으면 지났다고 하지 않고, 하루라도 앞서면 지났다고 한다", () => {
+    const c = ctx(), put = (d: string) => planBridge({ ...c, now: { ...c.now, lines: { ...c.now.lines, "2-2026120101": { ...c.now.lines["2-2026120101"]!, d } } } }, week())!.rows.find((x) => x.tradeCode === "2")!.why;
+    expect(put("20261230")).not.toContain("지났는데"); expect(put("20261230")).toContain("장부 기준일");
+    expect(put("20261229")).toContain("예정일이 지났는데 아직 나가지 않았습니다.");
+  });
+  it("입금인지 출금인지 모르는 줄은 잔액 변화 0, 들어온다·나간다고 쓰지 않는다", () => {
+    const c = ctx(), k = "2-2026120101", lines = { ...log.lines, [k]: { ...log.lines[k]!, io: "" } };
+    const r = planBridge({ ...c, log: { ...log, lines }, now: { ...c.now, lines: { ...c.now.lines, [k]: { ...c.now.lines[k]!, io: "", d: "20261229" } } } }, week())!.rows.find((x) => x.key === k)!;
+    expect(r.dir).toBeNull(); expect(r.effect).toBe(0); expect(r.why).not.toMatch(/들어오지|나가지/); expect(r.why).toContain("입금인지 출금인지 몰라");
+  });
   it("장부에서 까닭을 못 찾은 줄은 노란 줄과 한 줄 글로 알린다", () => {
     const html = renderPlanChanges({ ...ctx(), journal: [] }, week());
     expect(html).toContain("바뀐 5건 중 1건은 까닭을 찾지 못했습니다.");

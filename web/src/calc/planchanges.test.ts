@@ -66,6 +66,13 @@ describe("처음 값 ↔ 지금", () => {
     expect(logTimeOf(log, [out("20261211", 500), out("20261218", 700)], "20261130", "20261231")).toBe(T1);
     expect(logTimeOf({ ...log, lines: {} }, [], "20261130", "20261231")).toBeNull();
   });
+  it("logTimeOf: 맞는 정도가 같으면 보고를 저장한 때를 넘지 않는 가장 늦은 기록", () => {
+    const x = [{ dir: "out" as const, d: "20261211", a: 500 }];
+    const two: PlanLog = { ...log, lines: { "102-2026110201": log.lines["102-2026110201"]!, "9-2026110201": { t: "9", tn: "", f: "102", io: "지급", h: [[T1, "20270501", 1], [T2, "20270601", 1]] } } };
+    expect(logTimeOf(two, x, "20261130", "20261231", "2026-12-02T09:00:00.000Z")).toBe(T1);
+    expect(logTimeOf(two, x, "20261130", "20261231", "2026-12-09T00:00:00.000Z")).toBe(T2);
+    expect(logTimeOf(two, x, "20261130", "20261231", "2026-01-01T00:00:00.000Z")).toBe(T0);   // 저장한 때보다 앞선 기록이 없으면 가장 이른 것
+  });
   it("지금 자료보다 늦게 받은 기록은 쓰지 않는다(지금 조회하는 기준)", () => {
     const old = nowPlan(caps([{ cd_trade: "101", cd_fitem: "102", date: "20261226", mn_fplan: 1000, rmk_fplan: rmk("101", "2026110101") }], T0));
     const r = planChanges(log, old, []);

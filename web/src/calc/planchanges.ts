@@ -108,9 +108,9 @@ export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; a
   return { kind: "모름", note: lines.length ? "원전표 날짜가 분개장 기간보다 앞섬" : "분개장 없음" };
 }
 
-/** 저장해 둔 일정(지난 보고)과 같은 자료였던 기록 시각: from 뒤 ~ to 까지의 줄이 입출금·날짜·금액으로 가장 잘 맞는 때(같으면 늦은 것). 기록이 없으면 null.
+/** 저장해 둔 일정(지난 보고)과 같은 자료였던 기록 시각: from 뒤 ~ to 까지의 줄이 입출금·날짜·금액으로 가장 잘 맞는 때. 맞는 정도가 같으면 보고를 저장한 때(by)까지의 가장 늦은 기록(그 뒤 받은 자료로 낸 보고일 수 없음), by 앞의 기록이 없으면 가장 이른 것. 기록이 없으면 null.
  *  지난 보고는 줄 번호 없이 날짜·금액만 남겨서, 그 시각을 찾아야 그때의 줄을 원전표 열쇠로 따라갈 수 있다. */
-export function logTimeOf(log: PlanLog, was: readonly { dir: "in" | "out"; d: string; a: number }[], from: string, to: string): string | null {
+export function logTimeOf(log: PlanLog, was: readonly { dir: "in" | "out"; d: string; a: number }[], from: string, to: string, by = "9999"): string | null {
   const lines = Object.values(log.lines), times = [...new Set(lines.flatMap((L) => [...L.h.map((e) => e[0]), ...(L.x ? [L.x] : [])]))].sort();
   const sig = (dir: string | null, d: string, a: number) => `${dir}|${d}|${a}`;
   let best: string | null = null, miss = Infinity;
@@ -122,7 +122,7 @@ export function logTimeOf(log: PlanLog, was: readonly { dir: "in" | "out"; d: st
       if (e && e[1] > from && e[1] <= to) { const k = sig(planDirection(L.io), e[1], e[2]); left.set(k, (left.get(k) ?? 0) - 1); }
     }
     const n = [...left.values()].reduce((s, v) => s + Math.abs(v), 0);
-    if (n <= miss) { best = t; miss = n; }
+    if (n < miss || (n === miss && t <= by)) { best = t; miss = n; }
   }
   return best;
 }
@@ -130,8 +130,8 @@ export function logTimeOf(log: PlanLog, was: readonly { dir: "in" | "out"; d: st
 const stateAt = (L: PlanLogLine, t: string) => (L.x && L.x <= t ? undefined : L.h.filter((e) => e[0] <= t).at(-1));
 
 /** 줄 기록 + 지금 자금계획 + 분개장 → 바뀐 줄. 지금 자료(now.at)보다 늦게 받은 기록은 쓰지 않는다(지금 조회하는 기준).
- *  since 를 주면 처음 기록 대신 그 시각의 값과 견준다(steps 는 늘 처음부터). keep: 그대로인 줄도 남길 것(지난번 값, 지금 값). */
-export function planChanges(log: PlanLog, now: { at: string; lines: Record<string, NowLine> }, journal: JournalLine[], o: { since?: string; keep?: (was: { d: string; a: number }, now: { d: string; a: number }) => boolean } = {}): ChangeRow[] {
+ *  since 를 주면 처음 기록 대신 그 시각의 값과 견준다(steps 는 늘 처음부터). keep: 그대로인 줄도 남길 것(지난번 값, 지금 값, 입금·출금). */
+export function planChanges(log: PlanLog, now: { at: string; lines: Record<string, NowLine> }, journal: JournalLine[], o: { since?: string; keep?: (was: { d: string; a: number }, now: { d: string; a: number }, dir: "in" | "out" | null) => boolean } = {}): ChangeRow[] {
   const at = now.at || log.at || "";
   const from = log.from ?? "";
   const rows: ChangeRow[] = [];
@@ -158,7 +158,7 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
     });
     const dChg = first.d !== c.d, aChg = first.a !== c.a;
     const isNew = o.since ? !was : !!from && first.at > from;
-    if (!dChg && !aChg && !isNew && !o.keep?.(first, c)) continue;
+    if (!dChg && !aChg && !isNew && !o.keep?.(first, c, planDirection(c.io || L?.io))) continue;
     const kind: ChangeKind = isNew && o.since ? "새로 생김" : dChg && aChg ? "일자·금액 바뀜" : dChg ? "일자 바뀜" : aChg ? "금액 바뀜" : isNew ? "새로 생김" : "그대로";
     rows.push({
       key, kind, dir: planDirection(c.io || L?.io), trade: c.tn || L?.tn || "", tradeCode: c.t,
