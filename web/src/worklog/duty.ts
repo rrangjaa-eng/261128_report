@@ -2,6 +2,7 @@
 // 역할은 업무 종류(worktype.ts)에서 정해진다: 따로 저장하지 않으므로 종류를 고치면 역할도 함께 바뀐다.
 // 이름표 「무엇을 했나」·「왜 시작했나」는 적어 둔 값 → 전에 고친 같은 표현 → 글의 단어 순서로 읽고, 모르면 비워 둔다(지어내지 않음).
 import { phraseKey } from "./area";
+import { madeKind } from "./drafts";
 import { looseEvents } from "./events";
 import type { Detail, Entry, Role, Trigger, Worklog } from "./model";
 import { forReport } from "./model";
@@ -11,11 +12,11 @@ export const DUTIES = ["회계·세무", "자금", "인사·급여", "구매·�
 export type Duty = (typeof DUTIES)[number];
 /** 담당 업무: 업무 보고 첫 장의 「업무 총괄」 표에 적는 글(사용자 승인 시안 2026-12-25). */
 export const DUTY_SCOPE: Record<Duty, string> = {
-  "회계·세무": "전표 입력, 계산서 발행·증빙 확인, 세금 신고", 자금: "지급요청 확인·이체, 입금·미수 확인, 자금 보고", "인사·급여": "급여·4대보험, 입퇴사 서류, 채용, 지원금",
+  "회계·세무": "전표 입력, 계산서 발행·증빙 확인, 프로젝트 수익 확인, 세금 신고", 자금: "지급요청 확인·이체, 입금·미수 확인, 자금 보고", "인사·급여": "급여·4대보험, 입퇴사 서류, 채용, 지원금",
   "구매·카드": "법인카드 증빙, 구매, 임대·계약", 총무: "사무실·차량·보험, 서류 발급, 교육",
 };
 export const DUTY_OF: Record<WorkType, Duty> = {
-  "매출 세금계산서 발행": "회계·세무", "매입 계산서·증빙 확인": "회계·세무", "전표 입력·장부 정리": "회계·세무", "세금 신고": "회계·세무", "사업·기타소득 확인증": "회계·세무", 연말정산: "회계·세무",
+  "매출 세금계산서 발행": "회계·세무", "매입 계산서·증빙 확인": "회계·세무", "전표 입력·장부 정리": "회계·세무", "프로젝트 수익 확인": "회계·세무", "세금 신고": "회계·세무", "사업·기타소득 확인증": "회계·세무", 연말정산: "회계·세무",
   "지급요청 확인·지급": "자금", "입금·미수 확인": "자금", "은행·대출·예금": "자금", "자금계획·대표 보고": "자금",
   "급여·4대보험·퇴직연금": "인사·급여", "입퇴사 서류·증명서": "인사·급여", 채용: "인사·급여", "정부 지원금 신청": "인사·급여",
   "법인카드 내역·영수증 정리": "구매·카드", "카드 결제·반출 지원": "구매·카드", "구매·대관·계약": "구매·카드",
@@ -38,8 +39,8 @@ export function guessRole(e: Target, wl: Learnt): { role: Role | null; why: stri
   if (e.detail?.role) return { role: e.detail.role, why: "적어 둔 값" };
   const learnt = wl.roleLearn?.[phraseKey(e.text)];
   if (learnt) return { role: learnt.role, why: "전에 고친 같은 표현" };
-  const made = e.drafts?.find((d) => d.made)?.id;
-  if (made) return { role: made.startsWith("초안|전표|") ? "직접 처리" : "최종 승인", why: "전표·승인 기록" };
+  const made = madeKind(e);
+  if (made) return { role: made === "전표" ? "직접 처리" : made === "프로젝트 수익 확인" ? "검토" : "최종 승인", why: "전표·승인 기록" };
   let best: { role: Role; at: number; word: string } | null = null;
   for (const [role, re] of ACTS) for (const m of e.text.matchAll(re)) if (!best || m.index > best.at) best = { role, at: m.index, word: m[0] };
   return best ? { role: best.role, why: `「${best.word}」` } : { role: null, why: "맞는 단어 없음" };

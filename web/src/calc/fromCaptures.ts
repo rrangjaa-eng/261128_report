@@ -56,6 +56,8 @@ export interface CheckInputs {
   listGaps?: { source: string; label: string; max: number; have: number; missing: number[] }[];
   /** 내년 인트라넷 목록이라고 받은 것이 올해 목록과 같을 때 그 줄 수(내년 목록을 못 받은 것). 아니면 없음. */
   nextListSame?: number;
+  /** 인트라넷 목록의 해 → 그 목록을 받은 때(yearLists.ts). */
+  listAt?: Record<"project" | "payment", Record<string, string>>;
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
   overlap?: { source: string; label: string; dropped: number }[];
   /** 같은 견적 번호인데 금액·거래처·프로젝트·지급요청일 중 다른 것이 있어 두 건으로 센 지급요청(payreq.ts sameQuoRows). 「확인 필요」. */
@@ -183,7 +185,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   const proj = lists("project");
   const projectRows = applyProjectLinks(proj.rows, fixes?.projects ?? {});
   const nextListSame = proj.nextSame;
-  const payRaw = lists("payment").rows;
+  const payLists = lists("payment"), payRaw = payLists.rows;
   // 신용카드: 카드사 목록(줄의 조회 조건 값 ty_trade 15)만 쓴다. 다른 조건 목록(국세청 등)이 섞였으면 통째로 쓰지 않는다 — 전표상태가 장부와 달라 확정 대기·카드 대금이 틀린다(2026-12-08 실제).
   const card = c.wehago_card ? cardRowsOf(c.wehago_card) : null;
   if (card?.dropped) overlap.push({ source: "wehago_card", label: c.wehago_card!.label, dropped: card.dropped });
@@ -203,7 +205,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     openingTrades: openingTradesOf(entries(c, "wehago_opening_trade")),
     prevOpening: prevOpeningOf(c),
     projectRows, paymentRows: pay.rows, payDateFixes: pay.fixes, oldProjectRows: oldProjectRows(c),
-    listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}), ...(quo.conflicts.length ? { payQuoConflicts: quo.conflicts } : {}),
+    ...(proj.years.length || payLists.years.length ? { listAt: { project: proj.yearAt, payment: payLists.yearAt } } : {}), listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}), ...(quo.conflicts.length ? { payQuoConflicts: quo.conflicts } : {}),
   };
 }
 

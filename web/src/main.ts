@@ -50,6 +50,7 @@ import { factsFrom } from "./worklog/facts";
 import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
 import { type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
+import { projReviewsFrom, recordProjReviews, setProjReviews } from "./worklog/projreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";
 import { checkArea } from "./worklog/area";
@@ -451,11 +452,15 @@ const recalc = makeRecalc([
       if (lg) lg.nonOp = nonOpOfBooks(inp.journalRows, inp.prevJournalRows);
       setLedger(lg);
       const pat = receivedAt(all.intranet_payments) || null;
-      const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
+      const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat, inp.listAt?.payment) : null;
       setPayReviews(pr);
       // 승인 확인일 남기기(사용자 2026-12-01): 수집한 날(서울)에 처음 수락완료로 본 번호.
-      if (pr && pat) { const seen = seoulIso(pat); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
-    } catch (e) { setLedger(null); setPayReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
+      if (pr && pat) { const seen = seoulIso(pat); worklog.updateRead((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
+      // 프로젝트 관리팀 승인 = 인트라넷 수익 확인(사용자 2026-12-26). 날은 프로젝트마다 그 해 목록을 받은 날.
+      const projs = inp.projectRows?.length ? projReviewsFrom(inp.projectRows, inp.listAt?.project) : null;
+      setProjReviews(projs);
+      if (projs) worklog.updateRead((wl) => recordProjReviews(wl, projs)).catch(failed("업무일지에 기록하지 못했습니다"));
+    } catch (e) { setLedger(null); setPayReviews(null); setProjReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
     worklog.setData(factsFrom(all, fixes));
   } },
   { name: "점검", run: ({ all, fixes }) => {

@@ -1106,6 +1106,19 @@ async function navChecks(page, log, vp) {
     if (e.length !== 1 || !/^(장부 전표|지급요청)/.test(e[0].text) || e[0].qty.length) problems.push(`확인한 일지 ${JSON.stringify(e)}`);
     if ((await page.locator("[data-ask=ok]").count()) !== n - 1) problems.push("확인한 초안이 목록에 남음");
   });
+  // 프로젝트 관리팀 승인(사용자 2026-12-26): 본인이 인트라넷 수익을 확인한 일로 올라오고, 근거에 그 프로젝트가 보인다.
+  await step(`업무일지 · ${vp.name} · 확인할 줄(프로젝트 수익 확인)`, page, log, async (problems) => {
+    await go("#log/write"); await page.waitForTimeout(300);
+    const li = page.locator(".wl-ask > li", { hasText: "프로젝트별 인트라넷 수익 확인 1건" });
+    if (!(await li.count())) { problems.push("관리팀 승인 초안이 없음"); return; }
+    await li.locator("details.wl-vlist > summary").click(); await page.waitForTimeout(200);
+    if (!/사내 교육 영상/.test(await li.locator("details.wl-vlist tbody").innerText())) problems.push("근거에 프로젝트가 없음");
+    await page.screenshot({ path: `${OUT}wl_proj_${vp.name}.png` });
+    await li.locator("[data-ask=ok]").click(); await page.waitForTimeout(500);
+    const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"), e = ((j.data ?? j).entries ?? []).filter((x) => x.drafts?.some((d) => d.id.startsWith("초안|프로젝트 수익 확인|")));
+    if (e.length !== 1) problems.push(`넣은 일지 ${JSON.stringify(e)}`);
+    if (await li.count()) problems.push("넣은 초안이 목록에 남음");
+  });
   // 메일·드라이브 초안(업무일지 2단계): 한 일은 일지로, 할 일 후보는 할 일로, 뺀 줄은 되돌릴 수 있다. 원본은 링크로만.
   await step(`업무일지 · ${vp.name} · 확인할 줄(메일·드라이브)`, page, log, async (problems) => {
     await go("#log/write"); await page.waitForTimeout(300);
@@ -1122,6 +1135,15 @@ async function navChecks(page, log, vp) {
     await row("E2E 계약서 고침").locator("[data-ask=off]").click(); await page.waitForTimeout(500);
     await page.locator(".wl-offs > summary").click(); await page.locator(".wl-offs li", { hasText: "E2E 계약서 고침" }).locator("[data-evback]").click(); await page.waitForTimeout(500);
     if (!(await row("E2E 계약서 고침").count())) problems.push("뺀 줄이 되돌아오지 않음");
+  });
+  // 업무 보고 왜·어떻게(사용자 2026-12-26): 초안의 까닭·방법이 붙임의 두 칸에. 「다시 만들기」 없이 열 때 지금 일지로.
+  await step(`업무 보고 · ${vp.name} · 왜·어떻게`, page, log, async (problems) => {
+    await go("#log/report"); await page.waitForTimeout(400);
+    await page.locator('[data-rk="week"]').click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
+    const tr = page.locator(".wl-doc tr", { has: page.locator('td[data-l="무엇을"]', { hasText: "E2E 정산 자료 회신" }) });
+    for (const [l, v] of [["왜", "공단의 정산 자료 제출 요청"], ["어떻게", "가입자별 내역을 대조해 회신"]]) { const t = (await tr.locator(`td[data-l="${l}"]`).allTextContents()).join(); if (!t.includes(v)) problems.push(`「${l}」 칸이 「${t}」`); }
+    await tr.locator("xpath=ancestor::table").screenshot({ path: `e2e/out/wl_why_${vp.name}.png` }).catch(() => problems.push("업무 보고 사진을 못 찍음"));
   });
   // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
   await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {

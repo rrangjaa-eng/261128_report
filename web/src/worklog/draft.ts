@@ -5,6 +5,8 @@ import type { Area, Entry, Evidence, EvidenceKey, Impact, Item, ItemEdit, Metric
 import { AREAS, ROLE_NAME, TRIGGER_NAME, impactName, STATE_LABEL, entryOrder, forReport, nextsOf } from "./model";
 import { aggregate, resultOrder, compareQty, confirmedText, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
 import { guessRole, guessTrigger } from "./duty";
+import { BATCH_HOW } from "./batch";
+import { madeKind } from "./drafts";
 import type { Card } from "./board";
 import { asOf, ongoingAt } from "./matter";
 import { doneBy, threadIndex } from "./thread";
@@ -27,6 +29,7 @@ export function entryDetailSegs(e: Entry, withIssue = true): string[] {
   const s: string[] = [], t = (x?: string) => x?.trim() ?? "";
   if (t(d.scope)) s.push(`범위: ${t(d.scope)}`);
   if (withIssue && t(d.problem)) s.push(`문제: ${t(d.problem)}`);
+  if (t(d.cause)) s.push(`사유: ${t(d.cause)}`);
   if (withIssue && t(d.action)) s.push(`조치: ${t(d.action)}${d.role ? `(역할: ${d.role})` : ""}`);
   else if (d.role && !(t(d.action) || t(d.problem))) s.push(`역할: ${d.role}`);
   if (t(d.result)) s.push(`결과: ${t(d.result)}${d.resultDate || t(d.resultBy) ? ` (${confirmedText(d)})` : ""}`);
@@ -158,23 +161,30 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
         const body = uniq(decided || !act(e) ? [own, act(e)] : [act(e)]).join(" · ");   // 월간·연간은 조치를 적었으면 조치만(제목과 겹치는 글을 줄임)
         return [...(long && i === 1 ? [`중간: ${cnt(es.length - seen.length)}회 더 진행`] : []), `${md(e.date)} ${what}${body ? `: ${body}` : ""}`];
       }), ...w.bare.map((t) => `${md(t.doneOn!)} 완료${t.title.trim() === w.title ? "" : `: ${t.title.trim()}`}`), ...(w.closedOn ? [`${md(w.closedOn)} 완료`] : [])]
-    : seg("조치", uniq(es.map(act)).filter((x) => x !== w.title));
+    : seg("조치", uniq(es.map((e) => { const k = madeKind(e); return act(e) || (k && BATCH_HOW[k]); })).filter((x) => x !== w.title));
   const results = es.filter((e) => e.detail?.result?.trim() && (!e.detail.resultDate || e.detail.resultDate <= end))
     .map((e) => `${e.detail!.result!.trim()}${e.detail!.resultDate || e.detail!.resultBy?.trim() ? ` (${confirmedText(e.detail!)})` : ""}`);
   const money = es.filter((e) => e.detail?.impact && (!e.detail.resultDate || e.detail.resultDate <= end)).map((e) => e.detail!);
   const nexts = multi || w.open.length ? w.open.map((t) => `${t.title}${t.due ? `(${md(t.due)}까지)` : ""}`)
     : es.flatMap((e) => nextsOf(e.detail).filter((n) => !wl.todos.some((t) => !t.deleted && t.fromEntry === e.id && (t.fromIdx ?? 0) === n.idx && t.doneOn)).map((n) => `${n.what.trim()}${n.who.trim() ? ` · ${n.who.trim()}` : ""}${n.due ? ` · ${md(n.due)}까지` : ""}`));
   const labels = proofOf(ds.flatMap((d) => d?.evidence ?? []), !decided);
+  const why = [
+    ...seg("문제", uniq(s.problem)),
+    ...seg("예정돼 있던 사실", s.problem.length || money.length ? s.facts : []),
+    ...seg("계기", uniq([...w.before, ...es].map((e) => { const x = guessTrigger(e, wl).trigger, on = e.detail?.askedOn; return x && `${TRIGGER_NAME[x] ?? x}${x === "대표 지시" && on ? `(${md(on)})` : ""}`; })), ", "),
+    ...seg("대표 지시", uniq(es.map((e) => e.detail?.askedOn && guessTrigger(e, wl).trigger !== "대표 지시" && md(e.detail.askedOn))), ", "),
+    ...seg("사유", uniq(es.map((e) => e.detail?.cause?.trim()))),
+  ];
+  // 적힌 까닭이 하나도 없으면, 정기로 정해진 업무(반복 업무의 할 일 포함)만 「정기 업무」. 그 밖은 지어내지 않고 비운다(사용자 2026-12-26).
+  // 구분(kind)이 없는 예전 일지는 정해진 적이 없으므로 비운 채로 둔다.
+  const routine = !w.case && es.length + w.bare.length > 0 && es.every((e) => e.kind === "정기") && w.bare.every((t) => t.fromRoutine);
   return [
     `${md(first)}${last !== first ? ` ~ ${md(last)}` : ""} [${w.area}] ${w.same || multi || !es[0] ? w.title : entryText(es[0])}`,
     ...(w.same ? [`횟수: ${cnt(es.length + w.bare.length)}회`, ...seg("처리량", sumQty(es).map(qtyText), ", ")] : []),
     ...seg("역할", roles, ", "),
     ...seg("프로젝트", some(uniq(es.flatMap((e) => [e.project, ...(e.detail?.evidence ?? []).map((x) => x.key?.kind === "프로젝트" && x.key.id.trim())]).map((id) => id && (projectName?.(id) || id)))), ", "),
     ...seg("범위", uniq(s.scope)),
-    ...seg("문제", uniq(s.problem)),
-    ...seg("예정돼 있던 사실", s.problem.length || money.length ? s.facts : []),
-    ...seg("계기", uniq([...w.before, ...es].map((e) => { const x = guessTrigger(e, wl).trigger, on = e.detail?.askedOn; return x && `${TRIGGER_NAME[x] ?? x}${x === "대표 지시" && on ? `(${md(on)})` : ""}`; })), ", "),
-    ...seg("대표 지시", uniq(es.map((e) => e.detail?.askedOn && guessTrigger(e, wl).trigger !== "대표 지시" && md(e.detail.askedOn))), ", "),
+    ...(why.length || !routine ? why : ["사유: 정기 업무"]),
     ...(w.before.length ? [`이전: ${md(w.before[0]!.date)} ${clip(w.before[0]!.text, 40)}${w.before.length > 1 ? ` 외 ${cnt(w.before.length - 1)}건` : ""}`] : []),
     ...how,
     ...seg("대표 보고", uniq(ds.map((d) => d?.toldOn && md(d.toldOn))), ", "),
@@ -185,8 +195,10 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
     ...seg("대표 결정", decided ? s.decisions : []),
     ...seg("근거", labels, ", "),
     ...seg("남은 일", nexts),
-  ].join(" — ");
+  ].map(oneCell).join(" — ");
 }
+/** 적은 글 안의 줄표·줄바꿈은 보고서가 칸을 나누는 표시(paper.ts parse)와 같아, 이을 때 쉼표로 바꾼다. */
+const oneCell = (x: string) => x.trim().replace(/\s+—\s+|\s*\n\s*/g, ", ");
 /** 앞 3개와 「외 N건」. */
 const some = (xs: string[]) => (xs.length > 3 ? [...xs.slice(0, 3), `외 ${cnt(xs.length - 3)}건`] : xs);
 /** 마지막 n개만, 앞의 것은 건수로. */
@@ -289,11 +301,24 @@ export function lines(r: Report, prevKeys?: Set<string>): Line[] {
 /** 근거가 없어져 초안에 없는 줄의 고친 문장(지우지 않고 남겨 보인다). */
 export const orphanEdits = (r: Report) => Object.entries(r.edits).filter(([k]) => !r.items.some((x) => x.key === k)).map(([key, e]) => ({ key, ...e }));
 
+/** 고친 문장·뺀 줄을 새로 만든 줄에 잇는다. 같은 일을 한 줄로 모으면 열쇠가 첫 일지라 일지를 더하거나 지울 때 바뀐다 → 열쇠가 없어졌으면 같은 일지가 든 줄로.
+ *  뺀 줄이 빼지 않은 줄과 한 줄로 모였으면 뺀 것은 잇지 않는다. 이을 줄이 없으면 그대로 남는다(orphanEdits). */
+function followEdits(r: Report, items: Item[]): Report["edits"] {
+  const keys = new Set(items.map((x) => x.key)), old = new Map(r.items.map((x) => [x.key, x])), meet = (a: Item, b: Item) => a.key[0] === b.key[0] && a.refs.some((id) => b.refs.includes(id));
+  if (Object.keys(r.edits).every((k) => keys.has(k))) return r.edits;
+  const edits: Report["edits"] = {};
+  for (const [k, e] of Object.entries(r.edits)) {
+    const was = keys.has(k) || !matterOf(k) ? undefined : old.get(k), to = was && items.find((x) => meet(was, x) && !r.edits[x.key] && !edits[x.key]);
+    edits[to && !(e.hide && r.items.some((x) => meet(x, to) && !r.edits[x.key]?.hide)) ? to.key : k] = e;
+  }
+  return edits;
+}
 /** 다시 만들기: 자동 줄만 바꾸고 고친 문장은 그대로 둔다. 확정본은 다시 만들지 않는다. */
 export function regenerate(r: Report, wl: Worklog, now: string): { report: Report; prevKeys: Set<string> } {
   if (r.confirmed) throw new Error("확정한 보고서는 다시 만들 수 없습니다. 사본을 만들어 수정하세요.");
   const prevKeys = new Set(r.items.map((x) => x.key));
-  return { report: { ...r, items: draftItems(wl, r.kind, r.start, r.end, r.picks), generatedAt: now }, prevKeys };
+  const items = draftItems(wl, r.kind, r.start, r.end, r.picks);
+  return { report: { ...r, items, edits: followEdits(r, items), generatedAt: now }, prevKeys };
 }
 export function editLine(r: Report, key: string, text: string, now: string, hide = false): Report {
   if (r.confirmed) throw new Error("확정한 보고서는 수정할 수 없습니다.");
@@ -320,14 +345,16 @@ export function confirm(r: Report, html: string, now: string): Report {
 /** 확정본을 고치려면 사본(다음 판)을 만든다. 고친 문장·사례 순서는 이어받는다. */
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
   const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items: draftItems(wl, r.kind, r.start, r.end, r.picks), edits: { ...r.edits }, picks: r.picks, ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
+  const items = draftItems(wl, r.kind, r.start, r.end, r.picks);
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, picks: r.picks, ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
 }
 
-/** 초안을 만든 뒤 일지가 바뀌어 다시 세면 줄이 달라지는지(검토 2026-11-30: 요지·표 어긋남 막기). */
-export function isStale(r: Report, wl: Worklog): boolean {
-  if (r.confirmed) return false;
-  const now = draftItems(wl, r.kind, r.start, r.end, r.picks);
-  return now.length !== r.items.length || now.some((x, i) => x.key !== r.items[i]!.key || x.text !== r.items[i]!.text);
+/** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).
+ *  달라진 것이 없으면 같은 객체. 고치거나 확정할 때 이 줄이 저장된다. */
+export function freshReport(r: Report, wl: Worklog, now: string): Report {
+  if (r.confirmed) return r;
+  const x = regenerate(r, wl, now).report;
+  return x.items.length === r.items.length && x.items.every((y, i) => y.key === r.items[i]!.key && y.text === r.items[i]!.text) ? r : x;
 }
 
 // ───────── 과장 문구 점검(제안 6) ─────────
@@ -339,7 +366,6 @@ const APPROVED = /(승인|결정됨|적용됨|채택)/;
 export function lint(r: Report, wl: Worklog): { key: string; text: string; why: string }[] {
   const all = new Map(units(wl).map((u) => [u.key, u])), going = new Set(ongoingAt(wl, r.end).map((c) => c.key));
   const out: { key: string; text: string; why: string }[] = [];
-  if (isStale(r, wl)) out.push({ key: "", text: "", why: "초안을 만든 뒤 일지가 바뀌었습니다. 「다시 만들기」를 눌러 재계산한 뒤 확정하세요." });
   for (const l of lines(r)) {
     if (l.hidden) continue;
     const unitKey = l.item.key.replace(/^[a-z0-9]+:/, "");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listYearOf, yearListRows } from "./yearLists";
+import { listDayOf, listYearOf, yearListRows } from "./yearLists";
 import type { Captures } from "../localstore";
 
 const src = (label: string, parts: Record<string, { at: string; rows: Record<string, unknown>[] }>) => ({ label, at: "", parts });
@@ -27,6 +27,10 @@ describe("연도별 목록 공통 규칙", () => {
     const r = yearListRows(c, "payment");
     expect(r.baseYear).toBe("2026");
     expect(r.rows.map((x) => [x.quo_num, x.목록연도])).toEqual([["100", "2026"], ["300", "2027"]]);
+    // 해마다 쓴 목록을 받은 때: 승인을 처음 본 날을 요청마다 그 목록의 날로 남긴다(업무일지).
+    expect(r.yearAt).toEqual({ "2026": "2026-12-31T15:05:00Z", "2027": "2026-12-31T15:06:00Z" });
+    expect(listDayOf(r.rows[1]!, r.yearAt)).toBe("2027-01-01");
+    expect(listDayOf({}, r.yearAt)).toBeUndefined();
   });
   it("세 해 목록을 합치고 줄마다 목록연도를 붙인다", () => {
     const c: Captures = {

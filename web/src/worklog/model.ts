@@ -38,6 +38,7 @@ export interface Decision { by: string; what: string; outcome: DecisionOutcome; 
 export interface Detail {
   scope?: string;          // 대상과 범위
   problem?: string;        // 발견한 문제 또는 판단이 필요했던 이유
+  cause?: string;          // 시작한 까닭(사용자 2026-12-26). 문제(problem)와 달리 업무 구분을 이슈로 바꾸지 않는다
   action?: string;         // 내가 한 판단·조치
   role?: Role;             // 내 역할
   result?: string;         // 확인된 결과
@@ -142,8 +143,9 @@ export interface SiteEvent {
 }
 
 /** 메일·드라이브 초안에서 온 일지·할 일의 출처(inbox.ts). 본인 화면에서 링크로만 보이고 보고에는 싣지 않는다. */
-export interface Source { from: "메일" | "드라이브"; id: string; url: string }
-export interface DraftLink { id: string; n: number; made?: string; at?: [string, string] }
+export interface Source { from: "메일" | "드라이브"; id: string; url: string; filled?: true }   // filled = 초안의 까닭·방법을 옮겨 적음(본인이 지운 칸을 다시 채우지 않게)
+/** keys = 가져간 프로젝트의 고유번호(같은 날 뒤에 확인된 것만 다시 올리려고). */
+export interface DraftLink { id: string; n: number; made?: string; at?: [string, string]; keys?: string[] }
 export interface Entry {
   id: string;
   kind?: WorkKind;         // 없으면 정기
@@ -275,6 +277,8 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   payApproved?: Record<string, string>;
   /** 지급요청 열쇠 → 대표 승인을 처음 확인한 날(수집한 날, 서울). "" = 기록을 시작할 때 이미 승인돼 있던 것(날짜 모름). 사용자 2026-12-25. */
   paidSeen?: Record<string, string>;
+  /** 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날(목록을 받은 날, 서울). 「미승인」 = 아직, 「모름」 = 처음 볼 때 이미 승인(projreview.ts). 사용자 2026-12-26. */
+  projSeen?: Record<string, string>;
   /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 하루 흐름·업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
   evOff?: Record<string, { off: boolean; at: string }>;
   /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 하루 흐름에만. */

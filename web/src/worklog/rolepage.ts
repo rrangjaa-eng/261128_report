@@ -2,10 +2,10 @@
 // 그리기는 paper.ts. 한 건 = 한 줄기(thread.ts)이고, 진행 중인지는 진행 건 카드(board.ts)와 같은 규칙으로 정한다. 적힌 글만 쓰고 지어내지 않는다.
 // 대표가 정할 것·결재 요청은 싣지 않는다.
 import { cnt } from "../calc/money";
-import { batchOf, batchText, KIND_TYPE, KINDS, pureKind, type Extra } from "./batch";
+import { BATCH_HOW, batchOf, batchText, KIND_TYPE, KINDS, pureKind, type Extra } from "./batch";
 import type { Card } from "./board";
 import { works, type Work } from "./draft";
-import { byTime, draftDate, draftKind, onlyVoucherDraft, splitVouchers, type DraftKind } from "./drafts";
+import { byTime, draftDate, draftKind, madeKind, onlyVoucherDraft, splitVouchers, type DraftKind } from "./drafts";
 import { DUTIES, DUTY_OF, dutyOf, type Duty, type DutyPicks } from "./duty";
 import { looseEvents } from "./events";
 import { asOf, ongoingAt } from "./matter";
@@ -124,7 +124,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
 }
 
 export interface DayRow { duty: Duty; title: string; how: string; from: string | null; to: string | null }
-const BATCH_TITLE: Record<DraftKind, string> = { 전표: "전표 입력", "관리팀 승인": "지급요청 확인", "대표 승인": "지급요청 대표 승인" };
+const BATCH_TITLE: Record<DraftKind, string> = { 전표: "전표 입력", "관리팀 승인": "지급요청 확인", "대표 승인": "지급요청 대표 승인", "프로젝트 수익 확인": "프로젝트 수익 확인" };
 /** 일일 업무 보고의 처리 내역: 업무마다 한 줄. 시각은 실제로 기록된 시각만(사용자 2026-12-25 「추천안대로 해」): 여러 번 기록했으면 첫 기록 ~ 마지막 기록, 한 번이면 그 시각.
  *  동시에 한 업무는 겹친 그대로 나온다. 시작 시각을 짐작하지 않는다(앞 기록부터 세는 업무 시간은 본인 화면 worktime.ts 에서만). 시각을 모르는 일은 뒤에. */
 export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = new Map(), extra = {}, shown }: Pick<RoleOpts, "said" | "extra" | "shown"> = {}): DayRow[] {
@@ -162,7 +162,7 @@ export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = n
     if (line) { line.times.push(...times.filter((v): v is string => !!v)); continue; }   // 보고서에서 한 줄로 모은 일은 여기서도 한 줄
     const title = es.length + bare.length === 1 ? (es[0]?.text ?? bare[0]!.title).trim() : w.title, not = (v: string) => (same(v) === same(title) ? "" : v);
     const did = pures.has(w) ? [] : KINDS.map((k) => es.reduce((n, e) => n + inEntry(k, e), 0)).map((n, i) => (n ? batchText(KINDS[i]!, n) : "")).filter((v) => v && !same(title).includes(same(v)));
-    const how = join([...es.flatMap((e) => [not(e.text), ...told(e)]), ...bare.map((t) => not(t.title)), ...did]) || (going.has(w.key) ? "진행 중" : "처리 완료");
+    const how = join([...es.flatMap((e) => [not(e.text), ...told(e)]), ...bare.map((t) => not(t.title)), ...did]) || join(es.map((e) => { const k = madeKind(e); return k && BATCH_HOW[k]; })) || (going.has(w.key) ? "진행 중" : "처리 완료");
     const r = add(dutyOf(es[0] ?? w.before[0] ?? { text: title }, wl), x?.title ?? title, x?.how ?? how, times);
     if (x) byLine.set(x.line, r);
   }

@@ -1,7 +1,7 @@
 // 메일·드라이브 초안(업무일지 2단계). 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
 import { askHtml, askRows } from "./dayPart";
-import { inboxOf, parseInbox, readInbox, takeInbox, type InboxItem } from "./inbox";
+import { fillFromInbox, inboxOf, mergeInbox, parseInbox, readInbox, takeInbox, type InboxItem } from "./inbox";
 import { emptyWorklog, setEvOff, type Worklog } from "./model";
 import { mergeWorklog } from "./store";
 import { dayTimes } from "./worktime";
@@ -45,8 +45,9 @@ describe("초안 칸 읽기", () => {
 describe("서버에서 읽기", () => {
   const f = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
   it("칸이 아직 없으면 빈 목록, 못 읽은 것과 구분한다", async () => {
-    expect(await readInbox(f(200, { status: 200, data: null }))).toEqual([]);
-    expect(await readInbox(f(200, { status: 200, data: box(mail()) }))).toHaveLength(1);
+    expect(await readInbox(f(200, { status: 200, data: null }))).toEqual({ items: [], projSeen: {} });
+    expect(await readInbox(f(200, { status: 200, data: box(mail()) }))).toMatchObject({ items: [{ id: mail().id }] });
+    expect((await readInbox(f(200, { status: 200, data: { ...box(mail()), projSeen: { "7": "2099-01-05", "8": "모름", "9": "2099-02-31", "x y": "2099-01-05", "10": 3 } } })))!.projSeen).toEqual({ "7": "2099-01-05" });
     expect(await readInbox(f(502, { error: "x" }))).toBeNull();
     expect(await readInbox((async () => { throw new Error("끊김"); }) as unknown as typeof fetch)).toBeNull();
   });
@@ -132,5 +133,116 @@ describe("출처 링크", () => {
   it("저장된 출처도 구글 주소가 아니면 링크로 만들지 않고, 글은 안전하게 적는다", () => {
     expect(srcLink({ from: "<b>" as "메일", id: "m", url: "javascript:alert(1)" })).toBe("&lt;b&gt;");
     expect(srcLink({ from: "메일", id: "m", url: "https://mail.google.com/x" })).toContain('href="https://mail.google.com/x"');
+  });
+});
+
+describe("초안 칸에 더하기(예약 작업이 쓰는 저장 도구)", () => {
+  const add = (prev: unknown, items: unknown[], now = NOW, readAt = NOW) => mergeInbox(prev, items, { now, readAt });
+  it("정해진 칸만 저장하고 본문은 버린다", () => {
+    const r = add(box(), [mail({ body: "비밀 본문" })]);
+    expect(r.file).toEqual({ version: 1, readAt: NOW, items: [{ id: "m1", from: "메일", kind: "한 일", at: "2099-01-07T01:20:00.000Z", text: "4대보험 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/abc" }] });
+    expect(r.added).toBe(1);
+  });
+  it("이미 있는 번호는 종류도 글도 바꾸지 않는다", () => {
+    const r = add(box(mail()), [mail({ kind: "할 일", text: "다른 글" }), mail({ id: "m2" })]);
+    expect(r.file.items.map((x) => [x.id, x.kind, x.text])).toEqual([["m1", "한 일", "4대보험 정산 자료 회신"], ["m2", "한 일", "4대보험 정산 자료 회신"]]);
+    expect([r.added, r.same]).toEqual([1, 1]);
+  });
+  it("모양이 어긋나거나 링크가 없거나 앞날 시각인 줄은 빼고 몇 번째인지 알린다", () => {
+    const r = add(box(), [mail({ at: "2099-01-07" }), mail({ id: "ok" }), mail({ id: "n", url: "https://evil.example/" }), mail({ id: "f", at: "2099-01-07T09:00:01Z" })]);
+    expect(r.file.items.map((x) => x.id)).toEqual(["ok"]);
+    expect(r.rejected).toEqual([1, 3, 4]);
+  });
+  it("화면에 안 보이는 30일 지난 줄은 지운다", () => {
+    const r = add(box(mail({ id: "old", at: "2098-12-08T14:59:00Z" }), mail({ id: "edge", at: "2098-12-08T15:00:00Z" })), []);
+    expect(r.file.items.map((x) => x.id)).toEqual(["edge"]);
+    expect(r.expired).toBe(1);
+  });
+  it("읽은 때는 뒤로 가지 않고, 새 줄이 없어도 남는다", () => {
+    expect(add({ ...box(), readAt: "2099-01-07T08:00:00.000Z" }, [], NOW, "2099-01-07T07:00:00Z").file.readAt).toBe("2099-01-07T08:00:00.000Z");
+    expect(add(box(), [], NOW, "2099-01-07T07:00:00Z").file.readAt).toBe("2099-01-07T07:00:00.000Z");
+  });
+  it("앞날이거나 시각이 아닌 읽은 때는 거절한다", () => {
+    for (const x of ["2099-01-07T09:00:01Z", "오늘", "2099-01-07"]) expect(() => add(box(), [], NOW, x)).toThrow();
+  });
+  it("적어 둔 칸이 읽을 수 없는 모양이면 덮어쓰지 않는다", () => {
+    for (const x of [null, [], { version: 2, items: [] }, { version: 1 }, box(mail({ at: "?" }))]) expect(() => add(x, [mail()])).toThrow();
+  });
+  it("적어 둔 줄이 저장하면서 바뀌게 되거나 읽은 때가 이상하면 덮어쓰지 않는다", () => {
+    for (const x of [box(mail({ url: "https://evil.example/" })), box(mail({ due: "12/30" })), box(mail({ text: "가".repeat(121) })), box(mail({ memo: "모르는 칸" })), { ...box(), readAt: "어제" }, { ...box(), readAt: "2099-01-07T09:00:01Z" }])
+      expect(() => add(x, [])).toThrow();
+  });
+  it("기한 모양이 틀린 새 줄은 기한만 버리지 않고 알린다", () => {
+    const r = add(box(), [mail({ due: "12/30" }), mail({ id: "m2", kind: "할 일", due: "2099-01-09" })]);
+    expect(r.rejected).toEqual([1]); expect(r.file.items.map((x) => x.due)).toEqual(["2099-01-09"]);
+  });
+  it("메일 주소·금액·계좌·카드·주민번호가 적힌 새 줄은 넣지 않는다", () => {
+    const bad = ["a@b.co.kr 회신", "대금 1,200,000 확인", "대금 300만원 송금", "대금 5000 원 송금", "₩5000 송금", "123-456-789012 이체", "1234-5678-9012-3456 결제", "990101-1234567 확인", "12345678901 이체"];
+    expect(add(box(), bad.map((text, n) => mail({ id: `b${n}`, text }))).rejected).toEqual(bad.map((_, n) => n + 1));
+    const ok = ["[10001] 가상 부스 세금계산서 발행", "12/24 결제 3건 확인", "2026-12-24 회의 자료", "2026년 4분기 원천세 신고", "B#26200 원가 확인", "매출 세금계산서 발행(PO 1234567890)"];
+    expect(add(box(), ok.map((text, n) => mail({ id: `g${n}`, text }))).added).toBe(ok.length);
+  });
+});
+
+describe("프로젝트 승인을 확인한 날(지난 백업에서 찾은 것)", () => {
+  const now = "2099-01-10T00:00:00.000Z", add = (prev: unknown) => mergeInbox(prev, [], { now, readAt: now }).file;
+  it("예약 작업이 새 줄을 더해도 그대로 남고, 없으면 칸을 만들지 않는다", () => {
+    expect(add({ ...box(), projSeen: { "7": "2099-01-05" } }).projSeen).toEqual({ "7": "2099-01-05" });
+    expect(add(box())).not.toHaveProperty("projSeen");
+  });
+  it("모양이 어긋나면 지우지 않고 던진다", () => { for (const bad of [{ "7": "모름" }, [], "x"]) expect(() => add({ ...box(), projSeen: bad })).toThrow("덮어쓰지"); });
+});
+
+describe("까닭과 방법(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」)", () => {
+  const WHY = "공단 정산 자료 제출 요청", HOW = "가입자별 정산 내역을 대조해 회신", full = { why: WHY, how: HOW };
+  const add = (prev: unknown, ...items: unknown[]) => mergeInbox(prev, items, { now: NOW, readAt: NOW });
+  it("한 일에만 한 줄씩 읽고, 글이 아니거나 비었으면 칸을 두지 않는다", () => {
+    expect(one(full)).toMatchObject(full);
+    expect(one({ why: "가\n나" }).why).toBe("가 나");
+    for (const x of [one({ why: " ", how: 3 }), one({ kind: "할 일", ...full })]) { expect(x).not.toHaveProperty("why"); expect(x).not.toHaveProperty("how"); }
+  });
+  it("넣으면 시작한 까닭과 처리 내용이 되고 업무 구분은 바뀌지 않는다", () => {
+    const e = take(emptyWorklog(), one(full)).entries[0]!, plain = take(emptyWorklog(), one()).entries[0]!;
+    expect(e.detail).toMatchObject({ cause: WHY, action: HOW }); expect(e.kind).toBe(plain.kind);
+    expect(entryDetailSegs(e).join()).toContain(`사유: ${WHY}`);
+  });
+  it("넣기 전에 확인할 줄에서 까닭과 방법을 볼 수 있다", () => {
+    const show = (o: Record<string, unknown>) => askHtml(askRows(emptyWorklog(), [], inboxOf(emptyWorklog(), [one(o)], T)), null);
+    expect(show(full)).toContain(`왜: ${WHY} · 어떻게: ${HOW}`);
+    expect(show({ why: "<b>" })).toContain("왜: &lt;b&gt;"); expect(show({})).not.toContain("왜:");
+  });
+  it("이미 있는 줄은 빈 까닭·방법만 채우고 글과 적힌 까닭은 그대로 둔다", () => {
+    const r = add(box(mail({ why: "먼저 적은 까닭" })), mail({ text: "다른 글", ...full }));
+    expect(r.file.items[0]).toMatchObject({ text: "4대보험 정산 자료 회신", why: "먼저 적은 까닭", how: HOW });
+    expect([r.added, r.same, r.filled]).toEqual([0, 0, 1]);
+    expect(add(r.file, mail(full))).toMatchObject({ same: 1, filled: 0 });
+  });
+  it("까닭·방법에도 메일 주소·금액은 넣지 않는다", () => {
+    expect(add(box(), mail({ why: "a@b.co.kr 요청" }), mail({ id: "m2", how: "300만원 송금" })).rejected).toEqual([1, 2]);
+    expect(add(box(mail()), mail({ why: "대금 5,000 확인" })).file.items[0]).not.toHaveProperty("why");
+  });
+  it("이미 넣은 일지의 빈 칸을 한 번만 채운다", () => {
+    const wl = take(emptyWorklog(), one()), done = fillFromInbox(wl, [one(full)]), e = done.entries[0]!;
+    expect(e).toMatchObject({ text: wl.entries[0]!.text, createdAt: wl.entries[0]!.createdAt, detail: { cause: WHY, action: HOW }, updatedAt: wl.entries[0]!.updatedAt });
+    expect(fillFromInbox(done, [one(full)])).toBe(done);
+    const cleared = { ...done, entries: [{ ...e, detail: {} }] };   // 본인이 지운 칸은 다시 채우지 않는다
+    expect(fillFromInbox(cleared, [one(full)])).toBe(cleared);
+    const taken = take(emptyWorklog(), one(full));
+    expect(fillFromInbox(taken, [one(full)])).toBe(taken);
+  });
+  it("저절로 채운 것은 고친 때를 바꾸지 않아, 다른 기기에서 고치거나 지운 것이 이긴다", () => {
+    const wl = take(emptyWorklog(), one()), e = wl.entries[0]!, here = fillFromInbox(wl, [one(full)]), at = "2099-01-07T10:00:00.000Z";
+    for (const there of [{ ...e, text: "다른 기기에서 고친 글", updatedAt: at }, { ...e, deleted: true as const, updatedAt: at }]) {
+      const other: Worklog = { ...wl, entries: [there] };
+      expect(mergeWorklog(other, here).entries).toEqual([there]);
+      expect(mergeWorklog(here, other).entries).toEqual([there]);
+    }
+  });
+  it("직접 적은 처리 내용은 덮지 않고, 지운 일지와 까닭 없는 초안은 그대로", () => {
+    const wl = take(emptyWorklog(), one()), mine = { ...wl, entries: [{ ...wl.entries[0]!, detail: { action: "직접 적음" } }] };
+    expect(fillFromInbox(mine, [one(full)]).entries[0]!.detail).toEqual({ action: "직접 적음", cause: WHY });
+    expect(fillFromInbox(wl, [one()])).toBe(wl);
+    const gone: Worklog = { ...wl, entries: [{ ...wl.entries[0]!, deleted: true }] };
+    expect(fillFromInbox(gone, [one(full)])).toBe(gone);
   });
 });

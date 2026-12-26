@@ -7,7 +7,8 @@
 //   · 해 목록끼리 같은 것(열쇠가 같음)은 한 번만, 늦게 받은 것. 열쇠는 프로젝트 pro_num, 지급요청 quo_num(payreq.ts).
 //   · 줄마다 목록연도를 붙인다. 지급요청 번호는 해 목록마다 1번부터라 기본 목록이 아닌 해는 「2027-5」처럼 해를 붙여 보인다(구분은 열쇠로만).
 //   · 「진단」 조각(못 받은 까닭)은 자료가 아니다.
-import { seoulDayOf } from "./util";
+import { str } from "./str";
+import { seoulDayOf, seoulIso } from "./util";
 import type { Captures } from "../localstore";
 import { dataParts } from "../profile";
 import type { RawRow } from "./journal";
@@ -39,6 +40,8 @@ export interface YearListResult {
   bySource: { source: string; rows: RawRow[] }[];
   /** 받은 목록의 해들(줄이 0이어도). */
   years: string[];
+  /** 해 → 그 해에 쓴 목록을 가장 늦게 받은 때. 해마다 따로 받아 날이 다를 수 있다. */
+  yearAt: Record<string, string>;
   /** 기본 목록의 해(가장 늦게 받은 조각 기준). 기본 목록이 없으면 "". */
   baseYear: string;
   /** 조각끼리 겹쳐 뺀 줄 수(자료별). */
@@ -46,6 +49,9 @@ export interface YearListResult {
   /** 내년 목록이 기본 목록과 같은 줄뿐일 때 그 줄 수(내년 목록을 못 받은 것). */
   nextSame?: number;
 }
+
+/** 그 줄이 든 해 목록을 받은 날(서울). 모르면 없음. */
+export const listDayOf = (r: RawRow, yearAt: Record<string, string> | undefined): string | undefined => { const at = yearAt?.[str(r.목록연도)]; return at ? seoulIso(at) : undefined; };
 
 const keyOfKind = { project: projectKey, payment: paymentKey } as const;
 /** 한 목록 안 쪽끼리 겹친 줄 열쇠. 지급요청은 번호 밖 내용까지 봐서 같은 견적 번호의 다른 줄을 남긴다(parts.ts paymentPageKey). */
@@ -60,10 +66,11 @@ export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
   const base = parts.filter((p) => p.source === sources[0]);
   const baseYear = base.length ? base.reduce((m, p) => (p.at > m.at ? p : m)).year : "";
   // 해마다 가장 늦게 받은 자료 하나.
-  const owner = new Map<string, string>();
+  const owner = new Map<string, string>(), yearAt: Record<string, string> = {};
   for (const y of new Set(parts.map((p) => p.year))) {
     const by = sources.map((s) => ({ s, at: newest(parts.filter((p) => p.year === y && p.source === s)) })).filter((x) => x.at);
-    owner.set(y, by.reduce((m, x) => (x.at > m.at ? x : m)).s);
+    const last = by.reduce((m, x) => (x.at > m.at ? x : m));
+    owner.set(y, last.s); yearAt[y] = last.at;
   }
   const used = parts.filter((p) => owner.get(p.year) === p.source);
   // 줄마다 목록연도(조각마다 새 줄 객체: 원자료는 그대로).
@@ -83,5 +90,5 @@ export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
   const baseRows = bySource.find((b) => b.source === sources[0])?.rows ?? [];
   const next = bySource.find((b) => b.source === sources[1])?.rows.filter((r) => String(r.목록연도) > baseYear) ?? [];
   const nextSame = sameYearList(next, baseRows, kind) ? next.length : undefined;
-  return { rows, merged, bySource, years: [...owner.keys()], baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
+  return { rows, merged, bySource, years: [...owner.keys()], yearAt, baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
 }

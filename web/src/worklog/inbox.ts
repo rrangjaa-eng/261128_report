@@ -1,28 +1,32 @@
 // 메일·드라이브 초안(업무일지 2단계, 사용자 2026-12-25 「클로드가 읽어온 걸로 이 시스템이 업무일지로 기록하게」).
 // 매일 정한 시각에 Claude 예약 작업이 버킷 worklog/inbox.json 에 업무 한 줄과 링크만 적어 두고(메일 본문·문서 내용은 저장하지 않음),
 // 사이트는 그 칸을 읽기만 해서 「확인할 줄」로 보인다. 사용자가 넣은 것만 일지나 할 일이 된다.
-// 칸 모양: { version: 1, items: [{ id, from: "메일"|"드라이브", kind: "한 일"|"할 일", at, text, url, due? }] }
+// 칸 모양: { version: 1, items: [{ id, from: "메일"|"드라이브", kind: "한 일"|"할 일", at, text, url, due?, why?, how? }] }
+//   why·how = 한 일의 까닭과 처리 방법 한 줄씩. 메일·문서에 적힌 사실만, 없으면 칸을 뺀다(사용자 2026-12-26).
 //   id = 다시 읽어도 바뀌지 않는 번호(영문·숫자·-·_). 같은 메일에서 두 줄이 나오거나 같은 문서를 다른 날 고쳤으면 번호를 달리한다.
 //   kind = 한 번 적은 번호의 종류는 바꾸지 않는다(이미 일지로 넣은 줄이 할 일로 또 생기지 않게).
+//   readAt = 여기까지 다 읽었다는 때(예약 작업만 쓴다). 쓰기는 scripts/worklog-inbox.mjs 한 길(mergeInbox).
+//   projSeen = 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날. 이 기능 전의 백업에서 찾은 날만 한 번 적었고(공개 저장소에 번호를 두지 않으려고), 사이트가 업무일지에 옮긴다(projreview.ts).
 //   at = 메일을 보낸 시각 / 문서를 마지막으로 고친 시각(시간대까지 적은 ISO). 처리 시각으로 쓰므로 실제 시각만 적는다.
 import { isoAddDays, seoulIso } from "../calc/util";
 import { isObj } from "../../../server/worklog.mjs";
-import { evDismissed, isDate, putIn, putRow, srcUrl, type Source, type Worklog } from "./model";
+import { evDismissed, isDate, putIn, putRow, srcUrl, type Entry, type Source, type Worklog } from "./model";
 import type { PickProject } from "./projpick";
 import { addEntryLine, addTodoLine } from "./quick";
 
 const DAYS = 30, TEXT_MAX = 120;
 const FROM = ["메일", "드라이브"] as const, KIND = ["한 일", "할 일"] as const;
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-export interface InboxItem extends Source { kind: (typeof KIND)[number]; at: string; date: string; text: string; due?: string }   // date = at 의 서울 날짜
+export interface InboxItem extends Source { kind: (typeof KIND)[number]; at: string; date: string; text: string; due?: string; why?: string; how?: string }   // date = at 의 서울 날짜
 export interface InboxRow { id: string; off: boolean; item: InboxItem }
 
+const lineOf = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, TEXT_MAX) : "");
 function itemOf(v: unknown): InboxItem | null {
   if (!isObj(v)) return null;
-  const from = FROM.find((x) => x === v.from), kind = KIND.find((x) => x === v.kind), text = typeof v.text === "string" ? v.text.replace(/\s+/g, " ").trim().slice(0, TEXT_MAX) : "";
+  const from = FROM.find((x) => x === v.from), kind = KIND.find((x) => x === v.kind), text = lineOf(v.text), why = kind === "한 일" && lineOf(v.why), how = kind === "한 일" && lineOf(v.how);
   if (!from || !kind || !text || typeof v.id !== "string" || !/^[\w-]{1,200}$/.test(v.id) || typeof v.at !== "string" || !AT.test(v.at) || !isDate(v.at.slice(0, 10)) || Number.isNaN(Date.parse(v.at))) return null;
   const at = new Date(v.at).toISOString();   // 저장된 시각은 글자로 견주므로 한 꼴로
-  return { id: v.id, from, kind, at, date: seoulIso(at), text, url: srcUrl(v.url), ...(isDate(v.due) ? { due: v.due } : {}) };
+  return { id: v.id, from, kind, at, date: seoulIso(at), text, url: srcUrl(v.url), ...(isDate(v.due) ? { due: v.due } : {}), ...(why ? { why } : {}), ...(how ? { how } : {}) };
 }
 /** 정해진 칸만 꺼낸다. 모양이 어긋난 줄은 빼고, 같은 번호는 앞의 것 하나. */
 export function parseInbox(v: unknown): InboxItem[] {
@@ -31,18 +35,50 @@ export function parseInbox(v: unknown): InboxItem[] {
   for (const x of v.items) { const i = itemOf(x); if (i && !by.has(keyOf(i))) by.set(keyOf(i), i); }
   return [...by.values()];
 }
+export interface InboxFile { version: 1; readAt?: string; projSeen?: Record<string, string>; items: Omit<InboxItem, "date">[] }   // readAt = 여기까지 다 읽었다는 때(다음 번은 여기부터)
+const timeOf = (v: unknown) => (typeof v === "string" && AT.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+/** 저장하면 안 되는 것: 메일 주소, 금액, 계좌·카드·주민·전화번호. 날짜(2026-12-24)·프로젝트 번호·발주 번호(10자리)는 된다. */
+const PRIVATE = /\S@\S+\.\S|₩|\d{1,3}(,\d{3})+|\d\s*[십백천만억]*\s*원(?!가|천|본)|\d{2,6}-\d{2,7}-\d{3,}|\d{6}-\d{7}|\d{11,}/;
+/** 적어 둔 줄이 정해진 모양 그대로인가(다시 저장해도 바뀌는 칸이 없음). */
+const asSaved = (v: unknown) => { const x = itemOf(v); return !!x && isObj(v) && Object.entries(v).every(([k, w]) => (k === "at" ? timeOf(w) === x.at : k !== "date" && x[k as keyof InboxItem] === w)); };
+const isDays = (v: unknown): v is Record<string, string> => isObj(v) && Object.entries(v).every(([k, d]) => /^\d+$/.test(k) && isDate(d));
+const firstDay = (today: string) => isoAddDays(today, -(DAYS - 1));
+/** 예약 작업의 저장(scripts/worklog-inbox.mjs): 적어 둔 칸에 새 줄을 더한다. 있는 번호는 빈 까닭·방법만 채우고 나머지는 그대로 두며, 화면에 안 보이는 지난 줄은 지운다.
+ *  어긋난 줄은 빼고 몇 번째인지 알린다(그때는 readAt 을 옮기지 않아 다음에 다시 읽는다). 적어 둔 칸을 다 읽지 못하면 덮어쓰지 않게 던진다. */
+export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: string; readAt: string }): { file: InboxFile; added: number; same: number; filled: number; expired: number; rejected: number[] } {
+  const old = parseInbox(prev), readAt = timeOf(a.readAt);
+  if (!isObj(prev) || prev.version !== 1 || !Array.isArray(prev.items) || old.length !== prev.items.length || !prev.items.every(asSaved) || (prev.projSeen !== undefined && !isDays(prev.projSeen))) throw new Error("적어 둔 초안 칸의 모양이 다릅니다. 덮어쓰지 않았습니다.");
+  const before = prev.readAt === undefined ? null : timeOf(prev.readAt), past = (x: string | null) => !!x && Date.parse(x) <= Date.parse(a.now);
+  if (!past(readAt) || (prev.readAt !== undefined && !past(before))) throw new Error("읽은 때는 시간대까지 적은 지난 시각이어야 합니다.");
+  const by = new Map(old.map((x) => [keyOf(x), x])), rejected: number[] = [];
+  let added = 0, same = 0, filled = 0;
+  add.forEach((v, n) => {
+    const x = itemOf(v);
+    if (!x || !x.url || !past(x.at) || [x.text, x.why, x.how].some((s) => s && PRIVATE.test(s)) || (isObj(v) && v.due !== undefined && !x.due)) rejected.push(n + 1);
+    else if (by.has(keyOf(x))) {
+      const was = by.get(keyOf(x))!, why = was.kind === "한 일" && !was.why && x.why, how = was.kind === "한 일" && !was.how && x.how;
+      if (why || how) { by.set(keyOf(x), { ...was, ...(why ? { why } : {}), ...(how ? { how } : {}) }); filled++; } else same++;
+    }
+    else { by.set(keyOf(x), x); added++; }
+  });
+  const from = firstDay(seoulIso(a.now)), all = [...by.values()], keep = all.filter((x) => x.date >= from);
+  const upTo = rejected.length || (before && before > readAt!) ? before : readAt;
+  return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), ...(isDays(prev.projSeen) ? { projSeen: prev.projSeen } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, filled, expired: all.length - keep.length, rejected };
+}
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */
-export async function readInbox(fetchFn: typeof fetch = fetch): Promise<InboxItem[] | null> {
+export async function readInbox(fetchFn: typeof fetch = fetch): Promise<{ items: InboxItem[]; projSeen: Record<string, string> } | null> {
   try {
     const r = await fetchFn("/api/worklog-inbox", { headers: { accept: "application/json" } });
-    return r.ok ? parseInbox((await r.json()).data) : null;
+    if (!r.ok) return null;
+    const data = (await r.json()).data, days = isObj(data) && isObj(data.projSeen) ? data.projSeen : {};
+    return { items: parseInbox(data), projSeen: Object.fromEntries(Object.entries(days).filter((x): x is [string, string] => isDays({ [x[0]]: x[1] }))) };
   } catch { return null; }
 }
 
 const keyOf = (x: Source) => `${x.from}|${x.id}`;
 /** 확인할 줄에 올릴 것: 최근 30일, 최근 것 먼저. 이미 일지나 할 일로 넣은 것은 빼고, 「빼기」한 것은 표시만. */
 export function inboxOf(wl: Worklog, items: readonly InboxItem[], today: string): InboxRow[] {
-  const from = isoAddDays(today, -(DAYS - 1)), used = new Set([...wl.entries, ...wl.todos].filter((x) => !x.deleted && x.src).map((x) => keyOf(x.src!)));
+  const from = firstDay(today), used = new Set([...wl.entries, ...wl.todos].filter((x) => !x.deleted && x.src).map((x) => keyOf(x.src!)));
   return items.filter((x) => x.date >= from && x.date <= today && !used.has(keyOf(x))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .map((item) => { const id = `초안|${keyOf(item)}`; return { id, off: evDismissed(wl, id), item }; });
 }
@@ -56,5 +92,18 @@ export function takeInbox(wl: Worklog, x: InboxItem, a: { now: string; projects:
     return { ...next, todos: putIn(wl.todos, { ...next.todos.find((t) => t.id === id)!, ...(x.due ? { due: x.due } : {}), src }) };
   }
   const next = addEntryLine({ ...wl, entries: wl.entries.filter((e) => e.id !== id) }, x.text, { date: x.date, id, now: x.at, projects });
-  return putRow({ ...next, entries: wl.entries }, { ...next.entries.find((e) => e.id === id)!, src, updatedAt: now });
+  return putRow({ ...next, entries: wl.entries }, { ...withWhy({ ...next.entries.find((e) => e.id === id)!, src }, x), updatedAt: now });
+}
+/** 초안의 까닭·방법을 일지의 빈 칸에만 옮긴다. 옮겼다는 표시를 남긴다. */
+function withWhy(e: Entry, x: InboxItem): Entry {
+  if (!x.why && !x.how) return e;
+  const d = e.detail ?? {};
+  return { ...e, detail: { ...d, ...(x.why && !d.cause?.trim() ? { cause: x.why } : {}), ...(x.how && !d.action?.trim() ? { action: x.how } : {}) }, src: { ...e.src!, filled: true } };
+}
+/** 까닭·방법 없이 먼저 넣은 일지에 뒤늦게 온 것을 한 번만 채운다. 바뀔 것이 없으면 같은 객체.
+ *  고친 때(updatedAt)는 바꾸지 않는다: 본인이 고친 것이 아니라서, 다른 기기에서 고치거나 지운 것이 합칠 때 이겨야 한다. */
+export function fillFromInbox(wl: Worklog, items: readonly InboxItem[]): Worklog {
+  const by = new Map(items.filter((x) => x.why || x.how).map((x) => [keyOf(x), x]));
+  const of = (e: Entry) => (!e.deleted && e.src && !e.src.filled ? by.get(keyOf(e.src)) : undefined);
+  return wl.entries.some(of) ? { ...wl, entries: wl.entries.map((e) => { const x = of(e); return x ? withWhy(e, x) : e; }) } : wl;
 }

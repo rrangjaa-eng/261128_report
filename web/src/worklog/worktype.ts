@@ -3,10 +3,12 @@
 // 저장하지 않고 그때그때 판단한다: 지난 일지도 같은 규칙으로 묶이고, 규칙이나 고친 표현이 바뀌면 함께 바뀐다.
 // 규칙은 2026년 실제 일지 1,000건에 대어 보고 다듬었다. 외부 AI 없이 규칙으로만.
 import { phraseKey } from "./area";
+import { KIND_TYPE } from "./batch";
+import { madeKind } from "./drafts";
 import type { Entry, Worklog, SiteEventType } from "./model";
 
 export const WORK_TYPES = ["매출 세금계산서 발행", "매입 계산서·증빙 확인", "법인카드 내역·영수증 정리", "카드 결제·반출 지원", "지급요청 확인·지급", "입금·미수 확인",
-  "은행·대출·예금", "전표 입력·장부 정리", "자금계획·대표 보고", "세금 신고", "사업·기타소득 확인증", "연말정산", "급여·4대보험·퇴직연금", "입퇴사 서류·증명서", "채용", "정부 지원금 신청",
+  "은행·대출·예금", "전표 입력·장부 정리", "자금계획·대표 보고", "프로젝트 수익 확인", "세금 신고", "사업·기타소득 확인증", "연말정산", "급여·4대보험·퇴직연금", "입퇴사 서류·증명서", "채용", "정부 지원금 신청",
   "구매·대관·계약", "사무실·차량·보험", "회사 서류 발급·제출", "내부 절차·교육·안내", "회의", "그 밖의 업무"] as const;
 export type WorkType = (typeof WORK_TYPES)[number];
 export interface TypeGuess { type: WorkType; why: string }
@@ -15,6 +17,7 @@ export interface TypeGuess { type: WorkType; why: string }
 const RULES: [WorkType, RegExp][] = [
   ["자금계획·대표 보고", /대표 보고|주간\s?보고|자금\s?현황/],
   ["전표 입력·장부 정리", /전표\s?정리/],
+  ["프로젝트 수익 확인", /프로젝트.{0,12}(?:수익(?!금)|손익)/],
   ["정부 지원금 신청", /지원금|장려금|인턴십|일경험|고용안정|지원사업/],
   ["연말정산", /연말정산|간소화\s?자료|인적공제/],
   ["매입 계산서·증빙 확인", /매입\s?(?:세금)?\s?계산서|매입매출|미수취/],
@@ -47,8 +50,8 @@ export function guessType(e: Target, wl: Pick<Worklog, "typeLearn">): TypeGuess 
   const learnt = wl.typeLearn?.[phraseKey(e.text)];
   if (learnt) return { type: learnt.type, why: "전에 고친 같은 표현" };
   // 초안 그대로 만든 일지만 자료 종류로. 직접 쓴 일지에 근거로 붙인 초안(made 없음)은 쓴 글을 따른다.
-  const made = e.drafts?.find((d) => d.made)?.id;
-  if (made) return { type: made.startsWith("초안|전표|") ? "전표 입력·장부 정리" : "지급요청 확인·지급", why: "전표·승인 기록" };
+  const made = madeKind(e);
+  if (made) return { type: KIND_TYPE[made], why: "전표·승인 기록" };
   for (const [type, re] of RULES) { const m = re.exec(e.text); if (m) return { type, why: `「${m[0].length > 12 ? `${m[0].slice(0, 11)}…` : m[0]}」` }; }
   return { type: "그 밖의 업무", why: "맞는 단어 없음" };
 }
