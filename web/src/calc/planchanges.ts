@@ -134,7 +134,7 @@ const stateAt = (L: PlanLogLine, t: string) => (L.x && L.x <= t ? undefined : L.
 export interface SentPlan { dir: "in" | "out"; d: string; a: number; /** 원전표(PlanFlow.ref) */ ref?: string; /** 거래처코드(앞 0 뗌) */ trade?: string }
 export function notInReport(lines: readonly { key: string; dir: "in" | "out" | null; d: string; a: number }[], was: readonly SentPlan[], from: string, to: string): Set<string> {
   type Line = (typeof lines)[number];
-  const left = [...was], base = (l: Line) => l.key.split("#")[0]!;
+  const left = [...was], base = (l: Line) => l.key.replace(/#\d+$/, "");   // 같은 원전표가 둘 이상이면 #2 가 붙는다(server/planrow.mjs)
   const mine = (l: Line, x: SentPlan) => l.dir === x.dir && (x.ref ? originKeyOfRef(x.ref) === base(l) : !x.trade || x.trade === base(l).split("-")[0]);
   let rest = lines.filter((l) => l.dir && l.d > from && l.d <= to);
   for (const same of [(l: Line, x: SentPlan) => x.d === l.d && x.a === l.a, (l: Line, x: SentPlan) => x.d === l.d || x.a === l.a, (_: Line, x: SentPlan) => !!x.ref])
