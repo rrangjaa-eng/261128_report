@@ -14,15 +14,16 @@ try {
   const sent = [];
   await page.route("**/api/save", (r) => { sent.push(JSON.parse(gunzipSync(r.request().postDataBuffer()).toString("utf8"))); return r.fulfill({ contentType: "application/json", body: JSON.stringify({ saved: true }) }); });
   await page.goto(server.url + "/#watch/leave");
-  const form = page.locator('form[data-wn-kind="leave"]');
-  await form.waitFor({ state: "attached", timeout: 90000 });
+  await page.locator('#x-a-leave [data-wnote="leave"]').click({ timeout: 90000 });   // 「남은 연차 적기」 → 「직접 적는 값」의 그 줄이 펴진다
+  const form = page.locator("#x-n-leave form[data-wn-form]");
+  await form.waitFor({ state: "visible" });
   while (!sent.length) await page.waitForTimeout(200);   // 처음 올리기가 끝난 뒤에 넣는다
   await page.waitForTimeout(3000);
   assert.equal(sent.some((b) => b.settings?.watchNotes), false);
   const row = form.locator("tbody tr").first();
   await row.locator('[name="dept"]').fill("시험팀");
   await row.locator('[name="days"]').fill("3");
-  await form.locator('button[type="submit"]').click();
+  await form.locator('button[name="save"]').click();
   for (let i = 0; i < 100 && !sent.some((b) => b.settings?.watchNotes); i++) await page.waitForTimeout(100);
   const last = sent.at(-1);
   assert.equal(last.settings?.watchNotes?.leave?.length, 1, "넣은 칸이 클라우드로 올라가지 않음");

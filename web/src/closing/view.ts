@@ -41,7 +41,7 @@ function taxResultHtml(b: TaxBook) {
 <tr><td>세법 기준이면 더 내는 법인세 등 <span class="sum-mut">${b.year}년 연말 추정</span></td><td><b>${wonT(s.more)}</b></td></tr>
 <tr><td>그중 뒤 해에 비용으로 인정돼 그해 세금이 줄어드는 몫${s.laterFrom ? ` <span class="sum-mut">${s.laterFrom}년부터</span>` : ""}</td><td>${wonT(s.later)}</td></tr>
 <tr><td>다시 비용으로 인정되지 않는 몫</td><td>${wonT(s.never)}</td></tr></tbody></table>
-<p class="meta">읽는 법 ① 장부(결산)에는 비용을 전부 넣습니다. 장부는 고치지 않습니다.<br>② 법인세 신고서에서만 세법 한도를 넘은 비용을 이익에 더해 세금을 셉니다. 그래서 올해 세금이 늘 수 있습니다.<br>③ 「뒤 해에 비용으로 인정」 항목은 더한 금액이 뒤 해에 비용으로 인정돼 그해 세금을 줄여 줍니다. 없어지는 돈이 아니라 세금 내는 때가 늦춰지는 것입니다.</p>`;
+<p class="meta">읽는 법 ① 장부(결산)에는 비용을 전부 넣습니다. 장부는 고치지 않습니다.<br>② 법인세 신고서에서만 세법 한도를 넘은 비용을 이익에 더해 세금을 셉니다. 그래서 올해 세금이 늘 수 있습니다.<br>③ 「뒤 해에 비용으로 인정」 항목은 더한 금액이 뒤 해에 비용으로 인정돼 그해 세금을 줄여 줍니다. 없어지는 금액이 아니라 세금 내는 때가 늦춰지는 것입니다.</p>`;
   const rows = b.result.map((r) => `<tr${r.label === "당기순이익" ? ' class="tb-net"' : ""}><td>${r.strong ? `<b>${esc(r.label)}</b>` : esc(r.label)}</td><td class="n">${amt(r.book)}</td><td class="n">${r.strong ? `<b>${amt(r.tax)}</b>` : amt(r.tax)}</td><td class="n">${r.diff ? signedAmt(r.diff) : "—"}</td></tr>`).join("");
   return `${sum}
 <table class="tb-result"><thead><tr><th>단계</th><th class="n">장부대로라면(원)</th><th class="n">세법 기준(실제 신고)(원)</th><th class="n">차이(원)</th></tr></thead><tbody>${rows}</tbody></table>

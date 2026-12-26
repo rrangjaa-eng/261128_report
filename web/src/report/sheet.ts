@@ -84,17 +84,19 @@ function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentN
     if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
     return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
   };
+  // 줄마다 같은 이름의 칸이 되풀이되는 표가 있어, 같은 칸 가운데 몇 번째인지도 함께 기억한다
+  const nth = (sel: string, e: Element) => Array.from(root!.querySelectorAll(sel)).indexOf(e);
   const blocks = values && root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants) : [];
-  const typed = values && root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !blocks.some((b) => b.contains(e))).flatMap((e) => {
+  const typed = values && root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
     const was = e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue, sel = selOf(e);
-    return sel && e.value !== was ? [[sel, e.value] as const] : [];
+    return sel && e.value !== was ? [[sel, nth(sel, e), e.value] as const] : [];
   }) : [];
-  const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null;
+  const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null, atN = at ? nth(at, act!) : 0;
   const caretAt = act && root?.contains(act) && act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;
   return (fresh) => {
-    for (const [sel, v] of typed) { const e = fresh?.querySelector<Field>(sel); if (e) e.value = v; }
+    for (const [sel, n, v] of typed) { const e = fresh?.querySelectorAll<Field>(sel)[n]; if (e) e.value = v; }
     for (const b of blocks) fresh?.querySelector(`[data-hold="${CSS.escape(b.dataset.hold!)}"]`)?.replaceWith(b);
-    const e = act && blocks.some((b) => b.contains(act)) ? (act as HTMLInputElement) : at ? fresh?.querySelector<HTMLInputElement>(at) : null;
+    const e = act && blocks.some((b) => b.contains(act)) ? (act as HTMLInputElement) : at ? fresh?.querySelectorAll<HTMLInputElement>(at)[atN] : null;
     e?.focus({ preventScroll: true });
     if (e && caretAt && caretAt[0] !== null) e.setSelectionRange(caretAt[0], caretAt[1]);
   };
@@ -113,16 +115,18 @@ export interface Sheet {
   keep(): void;
 }
 /** 표 한 장의 움직임. root 는 다시 그려도 남는 바깥 칸, draw 는 #id 표의 HTML. 고른 기간은 keepKey 로 이 브라우저에 기억.
- *  fill(줄 x) = 펼칠 때 만드는 내역(계정마다 전표 수백 줄처럼 미리 다 그리면 무거운 것). null 이면 이미 그려 둔 내역 그대로. */
-export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw: () => string, fill?: (x: string) => string | null): Sheet {
+ *  fill(줄 x) = 펼칠 때 만드는 내역(계정마다 전표 수백 줄처럼 미리 다 그리면 무거운 것). null 이면 이미 그려 둔 내역 그대로.
+ *  after(내역 줄) = 만든 내역에 작은 탭을 다는 일(보인 뒤, 쪽으로 나누기 전). 표의 data-pk = 보던 쪽을 기억하는 이름(없으면 그 줄의 몇 번째 표인지). */
+export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw: () => string, fill?: (x: string) => string | null, after?: (xr: HTMLElement) => void): Sheet {
   let open: string | null = null, html = "", span = keepGet<string>(keepKey) ?? null;
   const box = () => root.querySelector<HTMLElement>(`#${id}`);
   // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
-  const pages = (xr: HTMLElement) => xr.querySelectorAll<HTMLTableElement>("table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: `${id}|${xr.id}|${i}` }));
+  const pages = (xr: HTMLElement) => xr.querySelectorAll<HTMLTableElement>("table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: t.dataset.pk ?? `${id}|${xr.id}|${i}` }));
+  const filled = new WeakMap<HTMLElement, string>();   // 같은 내역이면 다시 만들지 않는다(보던 쪽·펴 둔 설명 그대로)
   const show = (b: HTMLElement) => {
     const xr = open === null ? null : b.querySelector<HTMLElement>(`#${CSS.escape(`x-${open}`)}`), body = xr && fill ? fill(open!) : null;
-    if (xr && body !== null) { xr.querySelector("td")!.innerHTML = body; pages(xr); }
     openRow(b, open);
+    if (xr && body !== null && filled.get(xr) !== body) { filled.set(xr, body); xr.querySelector("td")!.innerHTML = body; after?.(xr); pages(xr); }
   };
   const settle = () => {
     const b = box();
@@ -147,7 +151,8 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
     hold(typed = false) { const back = holdInputs(box(), typed); return () => { settle(); back(box()); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
-      if (!b || next === html) return;
+      if (!b) return;
+      if (next === html) { if (fill) { const back = holdInputs(b, false); show(b); back(b); } return; }   // 표는 같아도 펼친 내역(전표·까닭)은 달라졌을 수 있다
       html = next;
       const back = holdInputs(b, true), target = b.querySelector(".is-target")?.id;
       b.outerHTML = next;

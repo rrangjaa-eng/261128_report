@@ -42,7 +42,8 @@ import { judgeHome } from "./homeJudge";
 import { mountProof, openProofHtml } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
-import { flagCount, mountWatch } from "./watch/view";
+import { flagCount } from "./watch/sheet";
+import { mountWatch } from "./watch/ui";
 import { writeNotesKind } from "./watch/notesForm";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
@@ -221,10 +222,10 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul(), { rep: () => reportPage.nowModel("month")?.m ?? null, now: () => own.state().data?.model ?? null });
-// 경영 살핌(#watch): 왼쪽 요약 목록 + 오른쪽 자세히·왜 늘었나. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
+// 경영 살핌(#watch): 작년과 견주는 표 한 장. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
 // 경영 살핌 직접 넣는 칸: 저장 직전 값에 고친 종류만 바꿔 쓰고(writeNotesKind), 경영 살핌만 다시 계산한다.
 const watchStore = guardedStore(backend);
-const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!, {
+const watch = mountWatch(document.getElementById("watch")!, {
   write: (kind, list) => writeNotesKind(backend, kind, list),
   refresh: () => recalc("notes"),
 });
@@ -243,7 +244,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (page.id === "page-closing") closing.toPlace(); },
+  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -485,10 +486,10 @@ const recalc = makeRecalc([
   } },
   { name: "맞춰 본 결과", run: drawData },
   // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표·프로젝트·팀 목록 + 업무일지 화면이 읽은 일지 + 업무일지 단계가 만든 장부 전표 목록(getLedger). 모두 이미 계산·읽은 것을 받기만 한다.
-  // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
+  // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수), 화면에서 끝 달을 고르면 그 달까지. 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
   { name: "경영 살핌", run: async () => {
     const c = lastCost;
-    const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
+    const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), def = defaultPeriod(year, todaySeoul()), per = watch.period(year, def);
     const om = own.state().data?.model;
     // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나.
     // 못 읽었으면(null) 계산은 빈 값, 입력 표는 잠근다(빈 표를 저장해 저장된 조건을 지우지 않게). 못 읽음 판정은 guardedStore 한 곳.
@@ -497,7 +498,7 @@ const recalc = makeRecalc([
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, founded: closingModel?.founded ?? null, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
       ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams, requests: om.requestVsEvent ?? null, loans: om.loans ?? null, minCash: om.minCash, cards: om.cardUses ?? null } : { breakeven: null, scorecard: null, projects: null, teams: null, requests: null, loans: null, minCash: null, cards: null }), worklog: worklog.current(), ledger: getLedger() }) : null;
-    watch.show(w, { year, ...per }, shownNotes);
+    watch.show({ w, notes: shownNotes, year, to: per.to, last: def.to });
     const n = w ? flagCount(w.rows) : 0;
     shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
   } },

@@ -53,13 +53,13 @@
   .ft-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .ft-chip { flex: 0 0 auto; }
   /* 줄을 세로로 쌓는다: 머리줄은 정렬 버튼만 남기고, 숫자 칸은 칸 이름(data-l)과 함께. */
-  /* 쌓는 것은 바깥 표 하나(T): 칸 안에 든 표(근거 전표 등)는 표 모양 그대로 둔다. */
-  .ft-stack table:not(td table), .ft-stack table:not(td table) > tbody { display: block; }
-  .ft-stack table:not(td table) > thead tr { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-  .ft-stack table:not(td table) > thead th { background: none; border: 0; padding: 4px 0; }
-  .ft-stack table:not(td table) > thead th:not(:has(.ft-sort)) { display: none; }
-  .ft-stack table:not(td table) > thead tr::before { content: "정렬"; color: var(--muted); font-size: 13px; padding: 4px 0; }
-  .ft-stack table:not(td table) > thead tr:not(:has(.ft-sort)) { display: none; }   /* 정렬 단추 없는 표는 「정렬」 글만 남지 않게 머리줄째 */
+  /* 쌓는 것은 바깥 표 하나(T): 칸 안에 든 표(근거 전표 등)는 표 모양 그대로 둔다. 펼친 줄 안이라도 .ft-stack 으로 바로 감싼 표는 쌓는다. */
+  :is(.ft-stack table:not(td table), .ft-stack > table), :is(.ft-stack table:not(td table), .ft-stack > table) > tbody { display: block; }
+  :is(.ft-stack table:not(td table), .ft-stack > table) > thead tr { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  :is(.ft-stack table:not(td table), .ft-stack > table) > thead th { background: none; border: 0; padding: 4px 0; }
+  :is(.ft-stack table:not(td table), .ft-stack > table) > thead th:not(:has(.ft-sort)) { display: none; }
+  :is(.ft-stack table:not(td table), .ft-stack > table) > thead tr::before { content: "정렬"; color: var(--muted); font-size: 13px; padding: 4px 0; }
+  :is(.ft-stack table:not(td table), .ft-stack > table) > thead tr:not(:has(.ft-sort)) { display: none; }   /* 정렬 단추 없는 표는 「정렬」 글만 남지 않게 머리줄째 */
   .ft-stack tbody > tr.grp, .ft-stack tbody > tr.grp > th { display: block; }   /* 묶음 머리줄은 한 줄 가득 */
   .ft-stack tbody > tr[data-ft-row] > td:empty { display: none; }   /* 빈 칸은 자리를 차지하지 않게 */
   .ft-stack tbody > tr[data-ft-row] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }

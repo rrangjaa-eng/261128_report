@@ -33,7 +33,7 @@ const ROUTES = [
   { hash: "#results", page: "results", title: "프로젝트", cur: "project", table: "#page-results" },
   { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", must: "#r-o-sales table.csh-r tbody tr[data-row='net']" },
   { hash: "#results/cost", page: "results", title: "손익·세금", cur: "profit", must: "#r-cost-t table.csh-cost tbody tr.csh-x[data-ft-row]" },   // 비용표(보고 달)
-  { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#watch .md-cols .w-left" },   // 「경영 살핌」 부분(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
+  { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#r-watch-t table.csh-watch tbody tr.csh-x[data-ft-row]" },   // 「경영 살핌」 부분(새 배치 2026-12-27): 표 한 장, 줄을 펴면 자세히
   { hash: "#results/clients", page: "results", title: "프로젝트", cur: "project", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   // 4주 자금 표. has: 접힌 펼침 줄 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
@@ -139,22 +139,44 @@ async function withExtension(vp) {
     const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report .rv-tabs"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
     if (!/^#report\//.test(b.hash) || !b.back.includes("현황") || !b.above) problems.push(`현황에서 온 보고서 돌아가기 줄 ${JSON.stringify(b)}`);
   });
+  // 펼친 줄이 든 표를 다시 그려도(자료가 바뀌어 다시 계산) 그 줄이 다른 쪽으로 숨지 않고, 나뉜 쪽이 있으면 쪽 넘기는 단추가 보인다(펼친 칸 안 표의 단추와 섞이지 않게).
+  if (vp.name === "pc") await step(`표 한 장 · ${vp.name} · 다시 그려도 펴 둔 줄이 보임`, page, log, async (problems) => {
+    const look = () => page.evaluate(() => {
+      const box = [...document.querySelectorAll("#r-watch-t [data-ft]")].find((b) => b.offsetParent), row = box.querySelector(":scope > .ft-scroll > table > tbody > tr.xr:not([hidden])");
+      return { open: !!row?.offsetHeight, off: box.querySelectorAll(":scope > .ft-scroll > table > tbody > tr[data-ft-row].pg-off").length, nav: !box.querySelector(":scope > .ft-pager").hidden };
+    });
+    const check = async (when) => { const r = await look(); if (!r.open) problems.push(`${when}: 펴 둔 줄이 안 보임`); if (r.off && !r.nav) problems.push(`${when}: 다른 쪽에 ${r.off}줄이 있는데 쪽 넘기는 단추가 없음`); };
+    await page.evaluate(() => { location.hash = "#watch"; }); await page.waitForTimeout(300);
+    await page.locator("#r-watch-t button[data-span]").nth(1).click();   // 줄이 많아 쪽이 나뉘는 「모두」 보기
+    await page.evaluate(() => { location.hash = "#watch/cost-trend"; }); await page.waitForTimeout(300);
+    await check("주소로 폄");
+    const to = page.locator('#watch select[data-k="to"]:visible'), was = await to.inputValue(), opts = await to.locator("option").evaluateAll((os) => os.map((o) => o.value));
+    await to.selectOption(opts.find((v) => v !== was)); await page.waitForTimeout(700);
+    await check("견주는 달을 바꿈");
+    await to.selectOption(was); await page.waitForTimeout(700);
+    await check("견주는 달을 되돌림");
+  });
   // 경영 살핌: 항목마다 자세히 표가 칸 안에 들어가고(달 칸이 많으면 작은 탭), 이름이 세로로 쪼개지지 않는다(사용자 2026-12-26 「계정이 세로로 나오는 것도 불편한데」).
   await step(`경영 살핌 · ${vp.name} · 모든 항목 표가 칸 안에`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#watch"; }); await page.waitForTimeout(400);
-    const keys = await page.evaluate(() => [...document.querySelectorAll('#watch .w-list a[href^="#watch/"]')].map((a) => a.getAttribute("href")));
+    const keys = await page.evaluate(() => [...document.querySelectorAll('#watch tr[data-x^="a-"]')].map((t) => `#watch/${t.dataset.x.slice(2)}`));
     if (keys.length < 20) problems.push(`경영 살핌 항목이 ${keys.length}개뿐`);
     for (const k of keys) {
       await page.evaluate((h) => { location.hash = h; }, k); await page.waitForTimeout(120);
-      const r = await page.evaluate(() => {
-        const box = document.querySelector("#watch .w-right"), end = box.getBoundingClientRect().right;
+      const r = await page.evaluate((key) => {
+        // 그 주소가 가리키는 줄이 펴져 있어야 한다(달라진 것에 있으면 거기, 없으면 모두에서).
+        const box = ["c", "a"].map((id) => document.getElementById(`x-${id}-${key}`)).find((x) => x && !x.hidden && visible(x));
+        if (!box) return { closed: true };
+        const end = box.getBoundingClientRect().right;
         // 실제 금액 너비(열 자리)로 넓혀 본다: 가짜 자료는 금액이 짧아 넘침이 안 드러났다.
         document.querySelectorAll("#watch .w-detail td.n").forEach((td) => { if (/^[\u2212\d,]{4,}$/.test(td.textContent)) td.textContent = "123,456,789"; });
-        const wr = document.querySelector("#watch .w-right"); wr.style.paddingRight = "1px"; setTimeout(() => { wr.style.paddingRight = ""; }, 20);   // 너비를 한 번 흔들어 탭 나눔을 다시 재게
+        const wr = box.firstElementChild, pad = getComputedStyle(wr).paddingRight; wr.style.paddingRight = `${parseFloat(pad) + 1}px`; setTimeout(() => { wr.style.paddingRight = ""; }, 20);   // 너비를 한 번 흔들어 탭 나눔을 다시 재게
         return new Promise((ok) => setTimeout(() => ok({ over: [...box.querySelectorAll("table")].filter((t) => visible(t) && t.getBoundingClientRect().right > end + 2).map((t) => Math.round(t.getBoundingClientRect().right - end)), split: window.__splitCells(box),
           narrow: [...box.querySelectorAll(".w-detail tbody td:first-child")].filter((td) => visible(td) && !/^\d+월/.test(td.textContent) && td.clientWidth < 80 && td.scrollWidth > td.clientWidth + 1).length,
-          tabs: [...box.querySelectorAll(".stabs button")].map((b) => b.textContent) }), 60));
-      });
+          how: !!box.querySelector(".w-how") }), 60));
+      }, k.slice("#watch/".length));
+      if (r.closed) { problems.push(`${k} 줄이 안 펴짐`); continue; }
+      if (!r.how) problems.push(`${k} 계산 방법이 없음`);
       if (r.over.length) problems.push(`${k} 표가 칸 밖으로 ${r.over.join(",")}px`);
       if (r.split.length) problems.push(`${k} 낱말 쪼개짐 ${r.split.slice(0, 2).join(" / ")}`);
       if (r.narrow) problems.push(`${k} 이름이 80px 도 못 되게 잘림 ${r.narrow}칸`);
@@ -162,12 +184,12 @@ async function withExtension(vp) {
     if (vp.name !== "pc") return;
     // 탭을 누르면 그 묶음 칸만, 이름 칸은 늘 보인다. 넓은 화면이면 탭 없이 모두.
     await page.evaluate(() => { location.hash = "#watch/cost-trend"; }); await page.waitForTimeout(200);
-    await page.evaluate(() => document.querySelectorAll("#watch .w-detail td.n").forEach((td) => { td.textContent = "123,456,789"; }));
-    const heads = () => page.evaluate(() => [...document.querySelectorAll("#watch .w-detail thead th")].filter(visible).map((x) => x.textContent));
+    await page.evaluate(() => document.querySelectorAll("#x-a-cost-trend .w-detail td.n").forEach((td) => { td.textContent = "123,456,789"; }));
+    const heads = () => page.evaluate(() => [...document.querySelectorAll("#x-a-cost-trend .w-detail thead th")].filter(visible).map((x) => x.textContent));
     await page.setViewportSize({ width: 1240, height: 800 }); await page.waitForTimeout(400);
     const sum = await heads();
     if (sum[0] !== "계정" || !sum.includes("올해") || sum.some((x) => /^\d+월$/.test(x))) problems.push(`좁을 때 첫 탭은 합계 칸이어야 함: ${sum}`);
-    await page.locator("#watch .w-right .stabs button").nth(1).click();
+    await page.locator("#x-a-cost-trend .stabs button").nth(1).click();
     const mon = await heads();
     if (mon[0] !== "계정" || mon.length < 2 || !mon.slice(1).every((x) => /^\d+월$/.test(x))) problems.push(`달 탭은 이름과 달 칸만: ${mon}`);
     // 고르지 않은 칸은 화면에서만 숨긴다(인쇄 = 모든 칸).
@@ -175,7 +197,7 @@ async function withExtension(vp) {
     if (!paper.includes("올해") || !paper.includes("1월")) problems.push(`인쇄에서 칸이 빠짐: ${paper}`);
     // 지금 쪽의 금액이 짧아도 다른 쪽에 긴 금액이 있으면 탭을 그대로 둔다.
     const kept = await page.evaluate(async () => {
-      const t = document.querySelector("#watch .w-detail"), row = t.tBodies[0].rows[0], c = row.cloneNode(true);
+      const t = document.querySelector("#x-a-cost-trend .w-detail"), row = t.tBodies[0].rows[0], c = row.cloneNode(true);
       t.querySelectorAll("tbody td.n").forEach((td) => { td.textContent = "1"; });
       c.classList.add("pg-off"); c.querySelectorAll("td.n").forEach((td) => { td.textContent = "123,456,789"; }); t.tBodies[0].append(c);
       const box = t.parentElement; box.style.paddingRight = "1px"; await new Promise((ok) => setTimeout(ok, 80));
@@ -185,7 +207,7 @@ async function withExtension(vp) {
     if (!kept.nav || !kept.off) problems.push(`다른 쪽의 긴 금액을 안 재고 탭을 거둠 ${JSON.stringify(kept)}`);
     await page.setViewportSize({ width: 3200, height: 800 }); await page.waitForTimeout(400);
     const all = await heads();
-    if (!all.includes("올해") || !all.includes("1월") || await page.locator("#watch .w-right .stabs:visible").count()) problems.push(`넓으면 모든 칸을 탭 없이: ${all}`);
+    if (!all.includes("올해") || !all.includes("1월") || await page.locator("#x-a-cost-trend .stabs:visible").count()) problems.push(`넓으면 모든 칸을 탭 없이: ${all}`);
     await page.setViewportSize({ width: vp.width, height: vp.height }); await page.waitForTimeout(200);
   });
   // 현황 보고 전 확인표(사용자 승인 2026-12-25): 행마다 근거 화면이 실제로 열리고, 확인할 것이 있는 행만 노란 바탕, 배지 = 주간 노란 행 수.

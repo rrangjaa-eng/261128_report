@@ -45,7 +45,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
     case "report": return { page: "reports", pane: "report" };
     case "mgmt": return { page: "reports", pane: "mgmt" };
     case "closing": return { page: "closing", pane: null };
-    case "watch": return { page: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/view.ts)
+    case "watch": return { page: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/ui.ts)
     case "data": return { page: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
     case "own": { const ref = decodeURIComponent([b, ...rest].filter(Boolean).join("/")); const p = ref ? ownPartOf(ref) : null; return OWN_HOME[p ?? "todo"]; }
     default: return { page: "today", pane: "sum" };

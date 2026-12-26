@@ -34,11 +34,8 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
     expect(h).toMatch(/<button[^>]*type="submit"[^>]*>저장/);
   });
 
-  it("넣은 것이 없으면 빈 줄 하나를 펼쳐 두고, 있으면 접어 둔다", () => {
-    const empty = notesFormHtml("subsidy", E);
-    expect(empty).toMatch(/<details class="w-notes" open>/);
-    expect((empty.split("<template")[0]!.match(/data-wn-row/g) ?? []).length).toBe(1);
-    expect(notesFormHtml("subsidy", sub([{ name: "a", start: "", until: "", terms: "" }]))).toMatch(/<details class="w-notes">/);
+  it("넣은 것이 없으면 빈 줄 하나", () => {
+    expect((notesFormHtml("subsidy", E).split("<template")[0]!.match(/data-wn-row/g) ?? []).length).toBe(1);
   });
 
   it("못 읽는 칸은 버리지 않고 막는다: 이름 없이 다른 칸만 넣은 줄, 달·날 꼴이 틀린 칸(빈 줄은 괜찮음)", () => {
@@ -55,15 +52,9 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
     ]);
   });
 
-  it("다시 그릴 때 저장 안 한 입력은 그대로(입력 칸 값 그대로 줄로), 막 저장했으면 펼쳐 두고 「저장했습니다」", () => {
-    const h = notesFormHtml("subsidy", sub([{ name: "a", start: "", until: "", terms: "" }]), { draft: [{ name: "쓰던 것", start: "2026.3", until: "", terms: "x" }] });
-    expect(h).toMatch(/<details class="w-notes" open>/);
-    expect(h).toContain('value="쓰던 것"');
-    expect(h).toContain('value="2026.3"');
-    expect(h).not.toContain('value="a"');
-    const s = notesFormHtml("subsidy", sub([{ name: "a", start: "", until: "", terms: "" }]), { msg: "저장했습니다." });
-    expect(s).toMatch(/<details class="w-notes" open>/);
-    expect(s).toContain("저장했습니다.");
+  it("다시 그려도 적던 묶음을 통째로 지키게 이름(data-hold)이 있고, 막 저장했으면 「저장했습니다」", () => {
+    expect(notesFormHtml("subsidy", E)).toContain('data-hold="wn-subsidy"');
+    expect(notesFormHtml("subsidy", E, { msg: "저장했습니다." })).toContain("저장했습니다.");
   });
 
   it("저장된 조건을 못 읽었으면(null) 입력 표 대신 안내만: 빈 표로 저장해 지우지 않게", () => {

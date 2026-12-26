@@ -84,6 +84,20 @@ describe("마감 대체 전표 판별(한 곳)", () => {
     ];
     expect(withoutClosingTransfer(ls).map((l) => l.voucher)).toEqual(["7", "7", "7", "7", "8", "8", "8"]);
   });
+  it.each([2025, 2027, 2030])("%i: 원가 대체 전표(원가 → 진행중행사 → 행사매출원가)는 빼서 계정별 원가가 그대로 남고 원가 합은 같다", (y) => {
+    const d = `${y}1231`, buy = [L(`${y}0510`, "1", "63300", 700, 0), L(`${y}0510`, "1", "25300", 0, 700), L(`${y}0610`, "2", "64301", 300, 0), L(`${y}0610`, "2", "10300", 0, 300)];
+    const ls = [...buy, L(d, "19", "17000", 1000, 0), L(d, "19", "63300", 0, 700), L(d, "19", "64301", 0, 300), L(d, "20", "45200", 1000, 0), L(d, "20", "17000", 0, 1000)];
+    expect(withoutClosingTransfer(ls)).toEqual(buy);
+    expect(prevYearPL(withoutClosingTransfer(ls), d).cost).toBe(prevYearPL(ls, d).cost);
+  });
+  it("진행 중인 행사가 남아 원가로 다 넘기지 않은 해는 장부 원가가 달라지므로 그대로 둔다", () => {
+    const d = "20251231", ls = [L(d, "19", "17000", 1000, 0), L(d, "19", "63300", 0, 1000), L(d, "20", "45200", 600, 0), L(d, "20", "17000", 0, 600)];
+    expect(withoutClosingTransfer(ls)).toEqual(ls);
+  });
+  it("선급금을 원가로 대체한 전표·재고를 산 전표는 원가 대체 전표가 아니다", () => {
+    const d = "20251231", ls = [L(d, "3", "63300", 500, 0), L(d, "3", "13100", 0, 500), L(d, "4", "17000", 200, 0), L(d, "4", "10300", 0, 200)];
+    expect(withoutClosingTransfer(ls)).toEqual(ls);
+  });
 });
 
 describe("시산표 읽기 한 곳(trialNets·rollLines, 중복 계산 묶음 6)", () => {

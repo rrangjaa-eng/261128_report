@@ -4,7 +4,7 @@
 //    그 전표를 넣으면 손익 계정이 0으로 지워져 매출·비용이 사라진다. 전표는 날짜 + 전표번호(코드)로만 가른다.
 import { voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
-import { groupOf, isCode, kindOf, plSection, type PLSection, parentCode } from "./accounts";
+import { groupOf, isCode, isInventory, kindOf, plSection, type PLSection, parentCode } from "./accounts";
 import { plSum } from "./profit";
 import { groupOf as sectionOf, debitNormal, type Group } from "../closing/classify";
 import { readPair } from "./money";
@@ -97,6 +97,9 @@ export interface PLSum { revenue: number; cost: number; sga: number; nonOpIncome
  * 전표(날짜 + 전표번호)에 손익 계정(400…) 줄이 있거나, 손익 계정 줄과 자본 계정 줄만 있으면(현금·다른 자산·부채 줄 없음) 그 전표를 통째로 뺀다.
  * 현금 등이 함께 있는 전표(투자증권 처분·증자 수수료 등)는 일반 거래라 남긴다.
  * 손익 줄이 없는 자본 전표(자본금 납입·잉여금끼리 대체)와 결산 때 넣는 다른 전표(감가상각비 등)는 그대로 둔다.
+ * 원가 대체 전표(그해 원가 계정을 진행중행사 같은 재고자산에 모았다가 행사매출원가 한 줄로 넘기는 전표)도 뺀다. 그대로 두면 계정별 원가가 모두 0원이 되고
+ * 행사매출원가 한 줄만 남는다. 같은 날 그런 전표들의 재고자산이 계정마다 들어온 만큼 나갔을 때만 뺀다(원가 합은 그대로).
+ * 진행 중인 행사가 남아 일부만 넘긴 해는 빼면 장부 원가가 달라지므로 둔다.
  * 마감 전 해(올해)에는 이런 전표가 없어 줄이 그대로다. 판별 규칙은 여기 한 곳뿐(결산·보고·비용표가 함께 씀).
  */
 export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
@@ -108,8 +111,24 @@ export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
     else if (plSection(l.account)) hasPL.add(k);
     else hasOther.add(k);
   }
-  const closing = new Set([...has400, ...[...hasEq].filter((k) => hasPL.has(k) && !hasOther.has(k))]);
+  const closing = new Set([...has400, ...[...hasEq].filter((k) => hasPL.has(k) && !hasOther.has(k)), ...costTransfers(lines)]);
   return closing.size ? lines.filter((l) => !closing.has(voucherKey(l))) : lines;
+}
+
+/** 원가 대체 전표 열쇠: 원가 줄과 재고자산 줄만 있는 전표들. 같은 날 것을 모아 재고자산 계정마다 차변 = 대변인 날만(위 withoutClosingTransfer). */
+function costTransfers(lines: JournalLine[]): string[] {
+  const stock = new Set<string>(), other = new Set<string>(), cost = new Set<string>();
+  for (const l of lines) (isInventory(l.account) ? stock : plSection(l.account) === "원가" ? cost : other).add(voucherKey(l));
+  const net = new Map<string, Map<string, number>>(), days = new Map<string, Set<string>>();
+  for (const l of lines) {
+    const k = voucherKey(l);
+    if (!stock.has(k) || !cost.has(k) || other.has(k)) continue;
+    (days.get(l.date) ?? days.set(l.date, new Set()).get(l.date)!).add(k);
+    if (!isInventory(l.account)) continue;
+    const m = net.get(l.date) ?? net.set(l.date, new Map()).get(l.date)!;
+    m.set(l.account, (m.get(l.account) ?? 0) + l.debit - l.credit);
+  }
+  return [...days].flatMap(([d, ks]) => ([...net.get(d)!.values()].every((v) => Math.round(v) === 0) ? [...ks] : []));
 }
 
 /** 작년 손익. book = 마감 대체 전표를 뺀 작년 줄(calc/prev.ts prevYearJournal 의 book, 여기서 다시 빼지 않음). until(YYYYMMDD)까지. cost = 원가 + 판관비(법인세 빼고). */

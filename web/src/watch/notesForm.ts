@@ -69,15 +69,14 @@ const rowHtml = (kind: NoteKind, r: NoteFields | null, options: readonly Option[
   `<tr data-wn-row data-ft-row>${fieldsOf(kind).map((f, i) => cell(f, i, r?.[f.key] ?? "", options)).join("")}<td class="act"><button type="button" class="btn sm" data-wn-del>지우기</button></td></tr>`;
 
 /** 입력 표 하나(종류 kind). n = null 이면 저장된 값을 못 읽은 것: 빈 표로 저장해 지우지 않게 입력 표를 내지 않는다.
- *  draft = 다시 그리기 전 저장 안 한 입력(그대로 되살림), msg = 막 저장했을 때 알림(펼쳐 둠), options = 고르는 칸의 보기. 넣은 것이 없으면 빈 줄 하나를 펼쳐 둔다. */
-export function notesFormHtml(kind: NoteKind, n: WatchNotes | null, o: { draft?: NoteFields[]; msg?: string; options?: readonly Option[] } = {}): string {
-  if (!n) return `<p class="meta w-notes">저장된 값을 읽지 못해 고칠 수 없습니다. 새로고침한 뒤 다시 해 주세요.</p>`;
-  const rows = o.draft ?? toFields(kind, n), options = o.options ?? [];
-  const open = !n[kind].length || !!o.draft || !!o.msg;
-  return `<details class="w-notes"${open ? " open" : ""}><summary>${esc(NOTE_SPECS[kind].summary)}</summary><form class="w-notes-form" data-wn-form data-wn-kind="${kind}"${o.draft ? " data-dirty" : ""}>`
+ *  msg = 막 저장했을 때 알림, options = 고르는 칸의 보기. 넣은 것이 없으면 빈 줄 하나. 적던 값은 data-hold 묶음째 지킨다(report/sheet.ts). */
+export function notesFormHtml(kind: NoteKind, n: WatchNotes | null, o: { msg?: string; options?: readonly Option[] } = {}): string {
+  if (!n) return `<p class="meta">저장된 값을 읽지 못해 고칠 수 없습니다. 새로고침한 뒤 다시 해 주세요.</p>`;
+  const rows = toFields(kind, n), options = o.options ?? [];
+  return `<form class="w-notes-form" id="wn-${kind}" data-wn-form data-wn-kind="${kind}" data-hold="wn-${kind}">`
     + `<div class="ft-stack"><table class="own-loans-t"><thead><tr>${fieldsOf(kind).map((f) => `<th>${esc(f.label)}</th>`).join("")}<th><span class="vh">지우기</span></th></tr></thead><tbody>${(rows.length ? rows : [null]).map((r) => rowHtml(kind, r, options)).join("")}</tbody></table></div>`
     + `<template data-wn-template>${rowHtml(kind, null, options)}</template>`
-    + `<p><button type="button" class="btn sm" data-wn-add>줄 더하기</button> <button type="submit" class="btn sm pri">저장</button> <span class="meta" data-wn-msg role="status">${esc(o.msg ?? "")}</span></p></form></details>`;
+    + `<p><button type="button" class="btn sm" data-wn-add>줄 더하기</button> <button type="submit" name="save" class="btn sm pri">저장</button> <span class="meta" data-wn-msg role="status">${esc(o.msg ?? "")}</span></p></form>`;
 }
 
 /** 화면의 입력 표 종류. */
@@ -94,12 +93,12 @@ export function readNotesFields(form: HTMLFormElement): NoteFields[] {
   return Array.from(form.querySelectorAll("tbody tr[data-wn-row]")).map((tr) => Object.fromEntries(fieldsOf(kind).map((f) => [f.key, v(tr, f.key)])));
 }
 
-/** 저장 순서: 쓰기(write)가 끝난 뒤에만 「저장됨」(done)을 표시하고 다시 계산(refresh)한다.
- *  쓰기가 실패하면 fail 만 — 넣던 값(dirty)은 그대로 두고, 저장 전 값으로 다시 그리지 않는다. */
 /** 한 종류만 저장: 저장 직전 값(updateStored)에 그 종류만 바꿔 쓴다. 화면이 들고 있던 값은 다시 계산 전이면 옛 것이라 합치는 기준으로 쓰지 않는다. */
 export async function writeNotesKind<K extends NoteKind>(backend: Backend, kind: K, list: WatchNotes[K]): Promise<void> {
   await updateStored(backend, WATCH_NOTES, readWatchNotes, (cur) => ({ ...cur, [kind]: list }));
 }
+/** 저장 순서: 쓰기(write)가 끝난 뒤에만 「저장됨」(done)을 표시하고 다시 계산(refresh)한다.
+ *  쓰기가 실패하면 fail 만 — 넣던 값(dirty)은 그대로 두고, 저장 전 값으로 다시 그리지 않는다. */
 export async function saveNotes<K extends NoteKind>(kind: K, list: WatchNotes[K], o: { write: <J extends NoteKind>(kind: J, list: WatchNotes[J]) => Promise<void>; refresh: () => Promise<unknown>; done: () => void; fail: () => void }): Promise<boolean> {
   try { await o.write(kind, list); } catch { o.fail(); return false; }
   o.done();

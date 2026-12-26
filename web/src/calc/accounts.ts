@@ -201,6 +201,11 @@ export function plSection(code: string, _name = ""): PLSection | null {
 export function isNonCurrentAsset(code: string): boolean {
   return kindOf(code) === "자산" && Number(groupOf(code)) >= 176;
 }
+/** 재고자산(146~175: 상품·원재료·재공품·진행중행사 등). */
+export function isInventory(code: string): boolean {
+  const n = Number(groupOf(code));
+  return kindOf(code) === "자산" && n >= 146 && n <= 175;
+}
 /** 비유동부채(291~). */
 export function isNonCurrentLiab(code: string): boolean {
   return kindOf(code) === "부채" && Number(groupOf(code)) >= 291;
