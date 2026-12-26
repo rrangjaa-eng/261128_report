@@ -98,8 +98,8 @@ export function planTaxKind(link: PlanLink, journal?: JournalLine[]): "vat" | "w
   if (isCode(link.account ?? "", "vatPayable")) return "vat";
   if (isCode(link.account ?? "", "withholding")) return "wht";
   if (inAny(link.account ?? "", ["taxPayable", "accrued"]) && journal) {
-    const vs = new Set(link.vouchers);
-    const same = journal.filter((l) => vs.has(voucherKey(l)) && l.debit > 0);
+    const groups = groupByVoucher(journal);
+    const same = link.vouchers.flatMap((v) => groups.get(v) ?? []).filter((l) => l.debit > 0);
     if (same.some((l) => isCode(l.account, "vatPayable"))) return "vat";
     if (same.some((l) => isCode(l.account, "withholding"))) return "wht";
     if (same.some((l) => plSection(l.account) === "법인세" || isCode(l.account, "prepaidTax"))) return "corp";
@@ -122,10 +122,17 @@ export function addVoucherLine(groups: Map<string, JournalLine[]>, line: Journal
   else groups.set(key, [line]);
 }
 
-/** 날짜·전표번호별 분개장 줄. 전표와 전표 안의 줄 모두 처음 나온 순서를 유지한다. */
-export function groupByVoucher(lines: readonly JournalLine[]): Map<string, JournalLine[]> {
+const voucherGroups = new WeakMap<readonly JournalLine[], ReadonlyMap<string, readonly JournalLine[]>>();
+/**
+ * 날짜·전표번호별 분개장 줄. 전표와 전표 안의 줄 모두 처음 나온 순서를 유지한다.
+ * 같은 분개장(배열)이면 한 번 묶은 것을 함께 쓴다. 그래서 돌려준 묶음은 읽기만 하고, 넘긴 배열도 그 뒤에 바꾸지 않는다.
+ */
+export function groupByVoucher(lines: readonly JournalLine[]): ReadonlyMap<string, readonly JournalLine[]> {
+  const known = voucherGroups.get(lines);
+  if (known) return known;
   const groups = new Map<string, JournalLine[]>();
   for (const line of lines) addVoucherLine(groups, line);
+  voucherGroups.set(lines, groups);
   return groups;
 }
 

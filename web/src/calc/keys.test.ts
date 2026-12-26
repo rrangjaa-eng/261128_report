@@ -157,6 +157,30 @@ describe("planTaxKind: 분기 부가세 정리 전표(255 차변 / 135 대변 / 
   });
 });
 
+describe("분개장 전표 묶음은 분개장마다 한 번만 만든다", () => {
+  /** 전표번호를 읽은 횟수를 세는 분개장. 줄 수보다 많이 읽으면 분개장을 되풀이해 훑은 것이다. */
+  const counted = (rows: ReturnType<typeof jl>[]) => {
+    const c = { reads: 0 };
+    const lines = rows.map((r) => Object.defineProperty({ ...r }, "voucher", { enumerable: true, get: () => (c.reads++, r.voucher) }));
+    return { c, lines };
+  };
+  const rows = [jl("20261011", "32", "26100", 0, 4_000, "61"), jl("20261011", "32", "99800", 4_000, 0, ""),
+    ...Array.from({ length: 50 }, (_, i) => jl("20261012", String(100 + i), "81100", 10, 0, "70"))];
+  it("세금 줄을 여러 번 판단해도 분개장 전체는 한 번만 훑는다", () => {
+    const { c, lines } = counted(rows);
+    const [link] = linkPlanToJournal([{ id: "c", direction: "out", amount: 4_000, tradeCode: "61", remark: rmk("0000000061", "20261011") }], lines);
+    c.reads = 0;
+    expect(Array.from({ length: 20 }, () => planTaxKind(link!, lines))).toEqual(Array(20).fill("corp"));
+    expect(c.reads).toBeLessThanOrEqual(rows.length);
+  });
+  it("다른 분개장(새로 받은 자료)이면 새로 묶는다", () => {
+    const a = [jl("20261011", "32", "26100", 0, 4_000, "61"), jl("20261011", "32", "99800", 4_000, 0, "")];
+    const b = [jl("20261011", "32", "26100", 0, 4_000, "61"), jl("20261011", "32", "25500", 4_000, 0, "")];
+    const [link] = linkPlanToJournal([{ id: "c", direction: "out", amount: 4_000, tradeCode: "61", remark: rmk("0000000061", "20261011") }], a);
+    expect([planTaxKind(link!, a), planTaxKind(link!, b)]).toEqual(["corp", "vat"]);
+  });
+});
+
 describe("새로 들어온 자료도 코드로 자동으로 이어진다", () => {
   const base = { planRows: [], loanRows: [], openingRows: [], paymentRows: [] };
   const pj = (ls: ReturnType<typeof jl>[], cur: string[], old: string[] = []) => linkStats({ ...base, journal: ls,

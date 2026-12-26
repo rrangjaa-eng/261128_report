@@ -220,7 +220,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     return [r.code, { code: r.code, quote: r.quote, revenue: r.revenue, short, vat, net, vatQuote, netDone: vatQuote && net <= INVOICE_SLACK, trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
   }));
   /** 이 계산서(줄·합계)를 자기 몫이라 할 수 있는 다른 프로젝트: 거래처가 같고, 모자란 금액이 같거나 견적에 든 부가세를 빼면 같다(남은 것이 부가세뿐이면 뺀다). 있으면 어느 쪽 몫인지 모른다(코드 없는 매출·다른 코드에 든 매출 모두 이 판정 하나). */
-  const rivalsOf = (codes: readonly string[], lines: JournalLine[], sum: number) => [...sales.values()]
+  const rivalsOf = (codes: readonly string[], lines: readonly JournalLine[], sum: number) => [...sales.values()]
     .filter((x) => !codes.includes(x.code) && !x.netDone && (near(sum, x.short) || near(sum, x.net)) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)))).map((x) => `[${x.code}]`);
   type Sale = NonNullable<ReturnType<typeof sales.get>>;
   const sumOf = (ls: readonly JournalLine[]) => ls.reduce((a, l) => a + revA(l), 0);
@@ -231,7 +231,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
   const noCode = (me: Sale) => (by.get(null)?.rev ?? []).filter(could(me));
   const inOther = (me: Sale) => revAll.filter((l) => could(me)(l) && l.projectCode && l.projectCode !== me.code && over(l.projectCode) >= revA(l) - 1);
   /** 모자란 금액과 맞는 줄: 모두 합쳐 맞으면 전부, 한 장(전표)만 맞으면 그 장. 없으면 null. */
-  const fitOf = (me: Sale, cand: JournalLine[]): JournalLine[] | null => {
+  const fitOf = (me: Sale, cand: readonly JournalLine[]): readonly JournalLine[] | null => {
     if (cand.length && near(sumOf(cand), me.short)) return cand;
     const one = billsOf(cand).filter((ls) => near(sumOf(ls), me.short));
     return one.length === 1 ? one[0]! : null;
@@ -259,7 +259,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     open = open.filter((x) => !hits.some((h) => h.code === x.code));
   }
   const claimants = (codes: readonly string[], ls: readonly JournalLine[]) => [...new Set(ls.flatMap((l) => [...(claims.get(l) ?? [])]))].filter((c) => !codes.includes(c)).map((c) => `[${c}]`);
-  const others = (codes: readonly string[], ls: JournalLine[], sum: number) => [...new Set([...rivalsOf(codes, ls, sum), ...claimants(codes, ls)])];
+  const others = (codes: readonly string[], ls: readonly JournalLine[], sum: number) => [...new Set([...rivalsOf(codes, ls, sum), ...claimants(codes, ls)])];
   const rivalNote = (rivals: string[]) => rivals.length ? `(${rivals.slice(0, 3).join("·")}도 그만큼 모자라 어느 쪽 몫인지 확인)` : "";
   /** 후보 매출 줄에서 이 프로젝트 몫: 모두 합쳐 맞으면 전부, 한 장(전표)만 맞으면 그 장, 아니면 전부 두되 맞지 않는다고 한다. 같은 금액이 모자란 다른 프로젝트가 있으면 어느 쪽 몫인지 모른다. */
   const revPick = (me: Sale, all: JournalLine[]) => {

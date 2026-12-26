@@ -12,7 +12,7 @@ import type { RawRow } from "./journal";
 import type { JournalLine } from "./journal";
 import { inGroup } from "./accounts";
 import { amt, signedAmt } from "./money";
-import { voucherOrder, isOriginAccount, paidOriginDate, planOriginKey, tradeKey, voucherKey, addVoucherLine } from "./keys";
+import { voucherOrder, isOriginAccount, paidOriginDate, planOriginKey, tradeKey, voucherKey, groupByVoucher } from "./keys";
 import { planDirection, planLines } from "../../../server/planrow.mjs";
 import { daysBetween, lineId, seoulYmd, mdPad as md } from "./util";
 
@@ -62,14 +62,13 @@ export function stepNote(p: { d: string; a: number } | null, n: { d: string; a: 
 
 const DEP = (code: string) => inGroup(code, "cash") || inGroup(code, "deposit");
 
-const IDX = new WeakMap<JournalLine[], { byV: Map<string, JournalLine[]>; byT: Map<string, JournalLine[]>; first: string }>();
+const IDX = new WeakMap<JournalLine[], { byV: ReturnType<typeof groupByVoucher>; byT: Map<string, JournalLine[]>; first: string }>();
 function indexOf(lines: JournalLine[]) {
   let x = IDX.get(lines);
   if (x) return x;
-  const byV = new Map<string, JournalLine[]>(), byT = new Map<string, JournalLine[]>();
+  const byV = groupByVoucher(lines), byT = new Map<string, JournalLine[]>();
   let first = "99999999";
   for (const l of lines) {
-    addVoucherLine(byV, l);
     const t = tradeKey(l.tradeCode); if (t) (byT.get(t) ?? byT.set(t, []).get(t)!).push(l);
     if (l.date < first) first = l.date;
   }

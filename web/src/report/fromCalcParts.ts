@@ -20,7 +20,7 @@ export type Moves = Map<string, { label: string; amount: number; ids: string[] }
 export interface CashMove { date: string; key: string; label: string; net: number; id: string }
 /** 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
  *  byVoucher: 날짜-전표번호 → 그 전표의 줄(buildOwn 이 lines 로 만든 것). 지난달 들고 남(cashMovesIn)과 바뀐 일정의 일찍 들고 난 것이 같이 쓴다. */
-export function cashMoveList(lines: JournalLine[], byVoucher: Map<string, JournalLine[]>, from: string, to: string): { moves: CashMove[]; deposit: number } {
+export function cashMoveList(lines: JournalLine[], byVoucher: ReadonlyMap<string, readonly JournalLine[]>, from: string, to: string): { moves: CashMove[]; deposit: number } {
   const moves: CashMove[] = [];
   let deposit = 0;   // 정기예금에 넣은 돈(뺀 돈은 −): 들어온·나간 돈에 넣지 않는다(사용자 결정 2026-11-30)
   const add = (l: JournalLine, net: number, [key, label]: string[]) => { if (net) moves.push({ date: l.date, key: key!, label: label!, net, id: lineId(l) }); };
@@ -49,7 +49,7 @@ export function cashMoveList(lines: JournalLine[], byVoucher: Map<string, Journa
 }
 
 /** 들고 남을 열쇠별로 더한 것(지난달 들고 남 표). */
-export function cashMovesIn(lines: JournalLine[], byVoucher: Map<string, JournalLine[]>, from: string, to: string): { ins: Moves; outs: Moves; deposit: number } {
+export function cashMovesIn(lines: JournalLine[], byVoucher: ReadonlyMap<string, readonly JournalLine[]>, from: string, to: string): { ins: Moves; outs: Moves; deposit: number } {
   const ins: Moves = new Map(), outs: Moves = new Map();
   const { moves, deposit } = cashMoveList(lines, byVoucher, from, to);
   for (const x of moves) {

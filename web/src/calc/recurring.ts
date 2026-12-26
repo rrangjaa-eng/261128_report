@@ -151,7 +151,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   const histFrom = addMonths(cur, -12) + "01"; // 작년 같은 달(계절 따라 다른 돈)
 
   const vouchers = groupByVoucher(all.filter((l) => l.date >= histFrom));
-  const cashOutOf = (ls: JournalLine[]) => -voucherCash(ls).moved; // 통장 간 이체·정기예금 몫은 뺀다
+  const cashOutOf = (ls: readonly JournalLine[]) => -voucherCash(ls).moved; // 통장 간 이체·정기예금 몫은 뺀다
   // 월초엔 지난달 출금 전표가 덜 들어와 있을 수 있다(실제 2026-03-01~02). 출금 전표 수가 그 앞 석 달 평균의 절반이 안 되면
   // 지난달은 아직 안 들어온 것으로 보고 그 앞 석 달로 「매달 나가는 돈」을 고른다(통째로 빠지지 않게).
   const outCount = new Map<string, number>();
