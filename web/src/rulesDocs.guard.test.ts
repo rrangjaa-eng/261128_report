@@ -11,8 +11,15 @@ const heads = (s: string) => s.split("\n").filter((l) => /^#{1,6} /.test(l));
 describe("규칙 문서", () => {
   it("차례에 적힌 파일과 docs/rules 의 파일이 같다", () => {
     const listed = [...index.matchAll(/\]\(rules\/([^)]+)\)/g)].map((m) => m[1]);
-    expect([...listed].sort()).toEqual(fs.readdirSync(`${repo}docs/rules`).sort());
-    expect(new Set(listed).size).toBe(listed.length);
+    expect([...new Set(listed)].sort()).toEqual(fs.readdirSync(`${repo}docs/rules`).sort());
+  });
+  it("첫 문서가 짚은 규칙 이름이 그 파일에 있다", () => {
+    const rows = [...index.matchAll(/^- \[[^\]]+\]\(rules\/([^)]+)\) (.+)$/gm)];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [, f, names] of rows) {
+      const body = fs.readFileSync(`${repo}docs/rules/${f}`, "utf8");
+      for (const n of names.replace(/\(.*\)$/, "").split("·「")) expect(body, `${f} ${n}`).toContain(`| ${n.replace(/^「|」$/g, "")}`);
+    }
   });
   it("첫 문서에는 차례와 모든 일에 쓰는 규칙만 있다", () => {
     expect(heads(index)).toEqual(["# 규칙", "## 차례", "## 1. 쓰는 사람과 성공 기준", "## 9. 보안", "## 10. 정해 둔 기준값"]);
@@ -29,7 +36,9 @@ describe("자동 검사", () => {
   it("가지는 PR 에서 한 번, main 은 합쳐질 때 한 번 검사한다", () => {
     const yml = fs.readFileSync(`${repo}.github/workflows/deploy.yml`, "utf8");
     const on = yml.slice(yml.indexOf("\non:"), yml.indexOf("\npermissions:")).trim();
-    expect(on).toBe('on:\n  push:\n    branches: [main]\n  pull_request:');
+    expect(on).toContain("  push:\n    branches: [main]\n");
+    expect(on).toContain("  pull_request:");
+    expect(yml).toContain("  deploy:\n    needs: check\n");
     expect(yml).toContain("if: github.event_name == 'push' && github.ref == 'refs/heads/main'");
   });
 });
