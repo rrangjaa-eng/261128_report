@@ -32,6 +32,7 @@ const ROUTES = [
   { hash: "#money", page: "money", title: "자금", table: "#page-money" },
   { hash: "#results", page: "results", title: "프로젝트", cur: "project", table: "#page-results" },
   { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", must: "#r-o-sales table.csh-r tbody tr[data-row='net']" },
+  { hash: "#results/cost", page: "results", title: "손익·세금", cur: "profit", must: "#r-cost-t table.csh-cost tbody tr.csh-x[data-ft-row]" },   // 비용표(보고 달)
   { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#watch .md-cols .w-left" },   // 「경영 살핌」 부분(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
   { hash: "#results/clients", page: "results", title: "프로젝트", cur: "project", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
@@ -257,6 +258,7 @@ async function withExtension(vp) {
   await checkActs(page, log, vp);
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
+  await costSheet(page, log, vp);
   await gapTarget(page, log, vp);
   await manualOut(page, log, vp);
   await plTarget(page, log, vp);
@@ -495,6 +497,30 @@ async function pagerFill(page, log, vp) {
     // 정렬은 저장되므로 처음 순서로 되돌려 둔다(누를 때마다 처음 방향 → 반대 → 처음 순서).
     for (let i = 0; i < 2; i++) { await box.locator(".ft-sort").first().click(); await page.waitForTimeout(150); }
     await page.setViewportSize({ width: vp.width, height: vp.height });
+  });
+}
+
+/** 비용표: 줄을 펴면 그달 전표, 「달마다」의 숫자를 누르면 그 기간 전표, 묶음 소계의 비율, 고른 것을 바꿔도 표가 남음. */
+async function costSheet(page, log, vp) {
+  await step(`비용표 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#results/cost"; }); await page.waitForTimeout(300);
+    const box = page.locator("#r-cost-t"), month = box.locator("table.csh-cost"), years = box.locator("table.csh-costy");
+    const row = month.locator("tbody tr.csh-x[data-ft-row]:visible").first();
+    await row.locator(".cs-b").click(); await page.waitForTimeout(150);
+    if (!(await month.locator("tr.xr:visible table.cost-ev, tr.xr:visible p.meta").count())) problems.push("줄을 펴도 그달 전표가 안 보임");
+    const heads = await month.locator("tbody tr.ft-gh [data-ft-pct]").allTextContents();
+    if (!heads.length || heads.some((t) => !/%$/.test(t))) problems.push(`묶음 소계의 비율이 비었음: ${heads.join(", ")}`);
+    if (!(await month.locator("tbody tr.ft-gh [data-ft-note]").first().textContent())) problems.push("매출원가 줄에 까닭이 없음");
+    await box.locator('[data-span="y"]').click(); await page.waitForTimeout(150);
+    const cell = years.locator("tbody tr[data-ft-row] button.cn:visible").first(), want = await cell.textContent();
+    await cell.click(); await page.waitForTimeout(150);
+    const got = await years.locator("tr.xr:visible h3 .meta").first().textContent().catch(() => "");
+    if (!got?.includes(want ?? "?")) problems.push(`누른 숫자 ${want}와 펼친 전표 합계 「${got}」가 다름`);
+    await box.locator('#cost-f-y [data-k="subs"]').check(); await page.waitForTimeout(150);
+    if (!(await years.isVisible())) problems.push("세부 보기를 켜자 달마다 표가 사라짐");
+    if (!(await years.locator("tr.ft-sub").count())) problems.push("세부 보기를 켜도 세목 줄이 없음");
+    await page.screenshot({ path: `${OUT}cost_${vp.name}.png` });
+    await box.locator('#cost-f-y [data-k="subs"]').uncheck(); await box.locator('[data-span="m"]').click();
   });
 }
 

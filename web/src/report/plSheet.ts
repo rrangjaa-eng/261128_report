@@ -13,7 +13,7 @@ import { INVOICE_DAYS, NOT_DUE_LABEL } from "../calc/unbilled";
 import { pairSteps, type Step } from "../closing/corptax";
 import type { PriorReturn } from "../closing/credits";
 import type { Soon } from "../closing/taxes";
-import { esc, md, month, rateGap } from "./format";
+import { byQuarter, esc, md, month, rateGap } from "./format";
 import { pend, table } from "./docs";
 import { evBtn, row } from "./ownRow";
 import { caret, lowerTable, pair, sheetBox, sub, type LowerRow } from "./sheet";
@@ -240,13 +240,9 @@ const headTr = (cols: Col[], more = "") => `<thead><tr><th>원</th>${cols.map((c
 const prov = (x: { provisional?: boolean }) => (x.provisional ? " (잠정)" : "");
 /** 달마다: cur(이번 달 "YYYY-MM")가 든 분기는 달별로, 나머지는 묶는다. 이번 달은 장부의 마지막 달이 아니라 모델의 달이다(뒤 날짜로 미리 넣은 전표가 있다). 다 끝난 해는 cur 없이 네 분기. */
 function quarters(ms: PLMonth[], cur: string | null): { head: string; at?: string; p: Period }[] {
-  const qOf = (ym: string) => Math.floor((+ym.slice(5, 7) - 1) / 3), q = (x: PLMonth) => qOf(x.month);
   const add = (xs: PLMonth[]): Period => xs.map(book).reduce((a, b) => ({ revenue: plus(a.revenue, b.revenue), cost: plus(a.cost, b.cost), sga: plus(a.sga, b.sga), nonOp: plus(a.nonOp, b.nonOp) }));
-  return [0, 1, 2, 3].flatMap((i) => {
-    const xs = ms.filter((x) => q(x) === i);
-    if (!xs.length) return [];
-    return cur && i === qOf(cur) ? xs.map((x) => ({ head: `${month(x.month)}${prov(x)}`, at: x.month, p: book(x) })) : [{ head: `${i * 3 + 1}~${i * 3 + 3}월${prov({ provisional: xs.some((x) => x.provisional) })}`, p: add(xs) }];
-  });
+  return byQuarter(ms, (x) => +x.month.slice(5, 7), cur ? +cur.slice(5, 7) : null)
+    .map(({ head, q, items, one }) => ({ head: `${one ? head : `${q * 3 + 1}~${q * 3 + 3}월`}${prov({ provisional: items.some((x) => x.provisional) })}`, ...(one ? { at: items[0]!.month } : {}), p: add(items) }));
 }
 function yearTable(now: ReportModel, parts: { head: string; at?: string; p: Period }[], ends: (Col & { p: Period })[], ids: (at: string) => boolean): string {
   const cols: Col[] = [...parts, ...ends];

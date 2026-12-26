@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { normalizeJournal, type RawRow } from "../calc/journal";
+import { makeSample } from "../mock/sample";
+import { costPanel, periodCols, renderCosts, reportCosts, type CostCtx, type CostState } from "./sheet";
+import { trialCheck } from "./table";
+
+let sq = 0;
+const row = (date: string, code: string, name: string, debit: number, trade = "가상무대", dept = "[0002]기획1팀"): RawRow =>
+  ({ da_date: date, no_acct: "1", sq_acttax2: ++sq, cd_acctit: code, nm_acctit: name, mn_bungae1: debit, mn_bungae2: 0, nm_dept: dept, cd_trade: trade === "가상무대" ? "00101" : "00102", nm_trade: trade, nm_remark: `${trade} 적요` });
+const L = (rows: RawRow[]) => normalizeJournal(rows).lines;
+const lines = L([
+  row("20261005", "63300", "행사외주비(도)", 100), row("20261105", "63300", "행사외주비(도)", 900), row("20261110", "63300", "행사외주비(도)", 40, "가상조명"),
+  row("20261006", "64301", "행사진행비_현장F&B(도)", 500), row("20261106", "64302", "행사진행비_식대(도)", 300, "가상조명", "[0003]기획2팀"),
+  row("20261020", "80200", "직원급여(판)", 3000), row("20261120", "80200", "직원급여(판)", 3000), row("20261120", "93100", "이자비용", 70),
+  row("20261205", "81100", "복리후생비(판)", 11),
+]);
+const prevLines = L([row("20251105", "63300", "행사외주비(도)", 700), row("20251220", "83100", "지급수수료(판)", 60)]);
+const model = () => { const m = makeSample(); m.monthSales.month = "2026-11"; return m; };
+const ctx = (o: Partial<CostCtx> = {}): CostCtx => ({ lines, prevLines, trial: null, asOf: "20261210", today: "20261210", rep: model(), now: model(), ...o });
+const S = (o: Partial<CostState> = {}): CostState => ({ year: "2026", from: 1, to: 11, dept: null, subs: false, hideSalary: true, ...o });
+
+describe("비용표 · 보고 달", () => {
+  const r = reportCosts(ctx(), null);
+  const of = (code: string) => r.rows.find((x) => x.code === code)!;
+  it("보고 달 · 지난달 · 올해 지금까지 · 작년을 장부 값 그대로, 원가와 판관비만", () => {
+    expect([of("63300").month, of("63300").last, of("63300").ytd, of("63300").prev]).toEqual([940, 100, 1040, 700]);
+    expect([of("64300").month, of("64300").last]).toEqual([300, 500]);
+    expect(r.rows.some((x) => x.code === "93100")).toBe(false);   // 이자는 매출원가·판관비가 아니다
+    expect(r.total).toEqual({ month: 4240, last: 3600, ytd: 7851, prev: 760 });
+  });
+  it("작년에만 있던 계정도 줄로 남는다", () => expect([of("83100").ytd, of("83100").prev]).toEqual([0, 60]));
+  it("가장 많이 달라진 거래처를 까닭으로: 그 거래처가 달라진 금액의 절반을 넘을 때만", () => {
+    expect(of("63300").why).toBe("가상무대 비용이 800원 늘었습니다.");
+    expect(of("64300").why).toContain("가상무대 비용 500원");
+    expect(of("80200").why).toBe("");
+  });
+  it("작년 장부가 없으면 0이 아니라 기록 없음", () => {
+    expect(reportCosts(ctx({ prevLines: null }), null).rows[0]!.prev).toBeNull();
+    expect(renderCosts(ctx({ prevLines: null }), S())).toContain("기록 없음");
+  });
+  it("1월 보고의 지난달은 작년 장부의 12월", () => {
+    const m = model(); m.monthSales.month = "2027-01";
+    const x = reportCosts(ctx({ lines: L([row("20270105", "63300", "행사외주비(도)", 5)]), prevLines: lines, rep: m, now: m }), null);
+    expect([x.rows.find((a) => a.code === "81100")!.last, x.rows.find((a) => a.code === "63300")!.ytd]).toEqual([11, 5]);
+  });
+  it("팀을 고르면 그 팀 것만", () => expect(reportCosts(ctx(), "0003").total.ytd).toBe(300));
+  it("확인할 것은 매출원가·판관비 줄에 월별 손익과 같은 말로", () => {
+    const h = renderCosts(ctx(), S());
+    expect(h).toContain("data-notes="); expect(h).toMatch(/1\|매출원가/);
+    expect(renderCosts(ctx(), S({ dept: "0003" }))).toContain("확인할 것은 전체로 볼 때 나옵니다");
+  });
+});
+
+describe("비용표 · 달마다", () => {
+  it("여섯 달까지는 달별로, 넘으면 끝 달이 든 분기만 달별로", () => {
+    expect(periodCols("2026", 6, 11).map((p) => p.head)).toEqual(["6월", "7월", "8월", "9월", "10월", "11월"]);
+    expect(periodCols("2026", 2, 11).map((p) => p.head)).toEqual(["2~3월", "4~6월", "7~9월", "10월", "11월"]);
+    expect(periodCols("2026", 2, 11).flatMap((p) => p.months)).toHaveLength(10);
+  });
+  it("칸을 누르면 그 기간의 전표, 영업외비용까지 모두, 세부 보기는 세목 줄", () => {
+    const h = renderCosts(ctx(), S());
+    expect(h).toContain('data-ev="63300|202610|1"'); expect(h).toContain("이자비용"); expect(h).not.toContain("ft-sub");
+    expect(renderCosts(ctx(), S({ subs: true }))).toMatch(/ft-sub[\s\S]*현장F&amp;B/);
+  });
+  it("기준일의 달과 전월은 잠정", () => expect(renderCosts(ctx(), S())).toMatch(/11월 \(잠정\)/));
+});
+
+describe("비용표 · 펼침", () => {
+  it("보고 달 줄을 펴면 그달 전표와 합계, 팀별·세목별", () => {
+    const h = costPanel(ctx(), S(), "m-64300", null);
+    expect(h).toContain("가상조명 적요"); expect(h).not.toContain("가상무대 적요");
+    expect(h).toContain("기획2팀"); expect(h).toContain("현장F&amp;B");
+  });
+  it("달마다의 칸을 누르면 그 달들만", () => {
+    const h = costPanel(ctx(), S(), "y-63300", { code: "63300", months: ["202610"], parent: true });
+    expect(h).toContain("1행"); expect(h).toContain("100");
+  });
+});
+
+describe("시산표", () => {
+  it("계정마다 분개장과 시산표를 나란히, 다르면 그 줄이 노랗다", () => {
+    const tb = [{ cd_acctit: "63300", nm_acctit: "행사외주비", mn_bungae1: 1040, mn_bungae2: 0 }] as unknown as RawRow[];
+    const trial = trialCheck(lines, { rows: tb, asOf: "20261231" });
+    expect(trial!.rows.length).toBe(trial!.checked);
+    expect(renderCosts(ctx({ trial }), S())).toMatch(/csh-x nd[^>]*data-x="cost-trial"/);
+    expect(renderCosts(ctx(), S())).toContain("위하고 시산표가 없어");
+  });
+});

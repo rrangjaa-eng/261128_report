@@ -308,19 +308,20 @@ export function deptsOf(lines: JournalLine[], year: string): { code: string; nam
   return [...m.values()].sort((a, b) => (a.code || "~").localeCompare(b.code || "~"));
 }
 
-/** 그 칸(계정 또는 묶음, 달)의 근거 전표 줄. code 가 'XXX00' 묶음이면 세목까지. ym 이 null 이면 기간 전체. */
-export function evidenceOf(lines: JournalLine[], t: CostTable, code: string, ym: string | null, parent: boolean): JournalLine[] {
+/** 그 칸(계정 또는 묶음, 달)의 근거 전표 줄. code 가 'XXX00' 묶음이면 세목까지. yms = 고른 달들, null 이면 기간 전체. */
+export function evidenceOf(lines: JournalLine[], t: CostTable, code: string, yms: readonly string[] | null, parent: boolean): JournalLine[] {
   const g = groupOf(code);
   return lines.filter((l) => {
     if (!isExpense(l.account)) return false;
     if (parent ? groupOf(l.account) !== g : l.account !== code) return false;
     const lm = l.date.slice(0, 6);
-    if (ym ? lm !== ym : !t.months.includes(lm)) return false;
+    if (!(yms ?? t.months).includes(lm)) return false;
     return t.dept === null || (l.deptCode ?? "") === t.dept;
   }).sort(voucherOrder);
 }
 
-export interface TrialCheck { asOf: string; status: "ok" | "fail" | "unknown"; checked: number; diffs: { code: string; name: string; journal: number; trial: number | null }[] }
+export interface TrialCheck { asOf: string; status: "ok" | "fail" | "unknown"; checked: number; /** 견준 계정 묶음 모두(다른 것 먼저). */ rows: TrialRow[]; diffs: TrialRow[] }
+export interface TrialRow { code: string; name: string; journal: number; trial: number | null }
 
 /** 위하고 시산표(올해 1/1~기준일 누계)와 비용 계정 묶음별 원 단위 대조. 비용 계정은 초기이월이 없다. */
 export function trialCheck(lines: JournalLine[], trial: { rows: RawRow[]; asOf: string | null } | null): TrialCheck | null {
@@ -329,14 +330,13 @@ export function trialCheck(lines: JournalLine[], trial: { rows: RawRow[]; asOf: 
   const j = new Map<string, number>(), t = new Map<string, number | null>(), names = new Map<string, string>();
   for (const [p, v] of plSum(lines, { from: `${year}0101`, to: trial.asOf, secs: EXPENSE_SECS, key: (x) => parentCode(x.line.account) })) j.set(p, v);
   for (const [p, n] of trialNets(trial.rows, { key: parentCode, keep: isExpense })) { t.set(p, n.net); names.set(p, n.name || p); }
-  const diffs: TrialCheck["diffs"] = [];
-  let unknown = false;
-  for (const p of [...new Set([...j.keys(), ...t.keys()])].sort()) {
-    const a = round(j.get(p) ?? 0), b = t.has(p) ? t.get(p)! : 0;
-    if (b === null) { unknown = true; diffs.push({ code: p, name: names.get(p) ?? p, journal: a, trial: null }); continue; }
-    if (round(b) !== a) diffs.push({ code: p, name: names.get(p) ?? p, journal: a, trial: round(b) });
-  }
-  return { asOf: trial.asOf, status: diffs.some((d) => d.trial !== null) ? "fail" : unknown ? "unknown" : "ok", checked: new Set([...j.keys(), ...t.keys()]).size, diffs };
+  // 이름: 시산표에 없으면(장부에만 있는 계정) 장부의 계정 이름.
+  const all = [...new Set([...j.keys(), ...t.keys()])].sort().map((p): TrialRow => {
+    const b = t.has(p) ? t.get(p)! : 0;
+    return { code: p, name: names.get(p) ?? nameIn(lines, p), journal: round(j.get(p) ?? 0), trial: b === null ? null : round(b) };
+  });
+  const diffs = all.filter((r) => r.trial !== r.journal);
+  return { asOf: trial.asOf, status: diffs.some((d) => d.trial !== null) ? "fail" : diffs.length ? "unknown" : "ok", checked: all.length, rows: [...diffs, ...all.filter((r) => !diffs.includes(r))], diffs };
 }
 
 function round(v: number) { return Math.round(v); }

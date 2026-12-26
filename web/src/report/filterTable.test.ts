@@ -73,6 +73,10 @@ describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶�
     expect(ftWrap("x", { find: "이름", by: { ...by, options: [by.options[0]!] } }, "<table></table>")).not.toContain("data-ftby");
     expect(ftWrap("x", { find: "이름" }, "<table></table>")).not.toMatch(/data-by|ft-gh-t/);
   });
+  it("묶음마다 적을 말은 표에 싣고, 따옴표가 있어도 속성이 깨지지 않는다", () => {
+    const h = ftWrap("x", { find: "이름", by: { options: [{ k: "sec", label: "구분" }], notes: { "1|매출원가": { html: '<b class="q">확인</b>', nd: true } }, head: `<tr class="ft-gh"><td data-ft-note></td></tr>` } }, "<table></table>");
+    expect(JSON.parse(/data-notes="([^"]*)"/.exec(h)![1]!.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">"))).toEqual({ "1|매출원가": { html: '<b class="q">확인</b>', nd: true } });
+  });
   it("줄은 기준마다 제 묶음(순서|이름)을 갖는다", () => {
     expect(ftAttrs({ q: "가", by: { month: "03|12월", team: "1|기획" } })).toContain(' data-by-month="03|12월" data-by-team="1|기획"');
   });

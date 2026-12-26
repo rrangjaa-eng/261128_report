@@ -25,17 +25,9 @@ describe("화면 부품 한 곳", () => {
   it("찾기 칸이 있는 파일은 find.ts 로 찾고, 찾는 말을 통째로 견주지 않는다", () => {
     const text = (f: string) => fs.readFileSync(new URL(f, src), "utf8");
     const boxes = walk("").filter((f) => text(f).includes('type="search"')).map((f) => (f === "worklog/uiParts.ts" ? "worklog/projpick.ts" : f));   // uiParts 는 칸만 그리고 찾기는 projpick
-    expect(boxes.sort()).toEqual(["costs/ui.ts", "report/filterTable.ts", "report/ownPage.ts", "worklog/projpick.ts", "worklog/ui.ts"]);
+    expect(boxes.sort()).toEqual(["report/filterTable.ts", "report/ownPage.ts", "worklog/projpick.ts", "worklog/ui.ts"]);
     for (const f of [...boxes, "shell.ts"]) expect(/import \{[^}]*hasWords[^}]*\} from "\.{1,2}\/find"/.test(text(f)), f).toBe(true);
     expect(hits("find.ts", /\.includes\((q|caseQ|query|norm\(q\)|q\.toLowerCase\(\))\)/)).toEqual([]);
-  });
-  it("비용표 찾기: 낱말 순서·대소문자를 가리지 않는다", async () => {
-    vi.stubGlobal("window", { addEventListener() {} });
-    const { buildCostTable } = await import("./costs/table"), { normalizeJournal } = await import("./calc/journal"), { renderCosts } = await import("./costs/ui");
-    const row = (cd_acctit: string, nm_acctit: string, n: number) => ({ da_date: "20260105", no_acct: "1", sq_acttax2: n, cd_acctit, nm_acctit, mn_bungae1: 1000, mn_bungae2: 0, nm_dept: "[0002]기획1팀" });
-    const t = buildCostTable(normalizeJournal([row("63300", "행사외주비 AV(도)", 1), row("80200", "직원급여(판)", 2)]).lines, { year: "2026", from: 1, to: 1 });
-    const html = renderCosts(t, { year: "2026", from: 1, to: 1, dept: null, q: "av 외주비", subs: false, sort: "code", dir: 1, ev: null } as never, { depts: [], years: ["2026"], today: "20260110", book: "20260105", trial: null, lines: [] });
-    expect(html).toContain("행사외주비 AV"); expect(html).not.toContain("직원급여");
   });
   it("낱말 나누기는 find.ts, 내려받기는 download.ts, 점검 상태 이름은 checkState.ts 만 한다", () => {
     expect(hits("find.ts", /toLowerCase\(\)\.split\(\/\\s/)).toEqual([]);
