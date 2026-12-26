@@ -23,7 +23,7 @@ import { opProfit } from "../calc/profit";
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
 export const pjT = (h: string, full: string) => `<span class="pj-t" title="${esc(full)}">${h}</span>`;
 export const clT = (h: string, full: string) => `<span class="cl-t" title="${esc(full)}">${h}</span>`;
-const projName = (code: string, name: string) => `<span class="pno">[${esc(code)}]</span> ${esc(name)}`;
+export const projName = (code: string, name: string) => `<span class="pno">[${esc(code)}]</span> ${esc(name)}`;
 /** 프로젝트 번호 칸(독립 칸: 본인 확인표와 같게). */
 const pnoCell = (code: string | null | undefined) => `<td class="pno-c">${code ? esc(code) : ""}</td>`;
 
@@ -209,7 +209,7 @@ const gistTable = (diffLabel: string, rows: (Gist | Falsy)[]) =>
   groupTable(["구분", "항목", "금액|n", `${diffLabel}|n`, "내용"], rows.map((r) => r && { g: r.g, cells: [r.name, r.amt, r.diff, r.note], tot: r.ask, key: 1 }), "gt");
 /** 이월·입금·출금처럼 줄이 더하고 빼는 차례인 표. kind: tot = 계(음영·굵게), in = 들여쓴 내역. key: 휴대폰에서 크게 보일 칸(없으면 마지막 칸). */
 interface FlowRow { name: string; cells: string[]; kind?: "tot" | "in" }
-const flowTable = (cols: string[], rows: (FlowRow | Falsy)[], cls: string, tail = "", key = -1) =>
+export const flowTable = (cols: string[], rows: (FlowRow | Falsy)[], cls: string, tail = "", key = -1) =>
   grid(cols, [...rows.filter((x): x is FlowRow => !!x).map((x) => `<tr${x.kind ? ` class="${x.kind}"` : ""}><th class="g">${x.name}</th>${x.cells.map((v, j) => (j === key ? `<td class="n key">${v}</td>` : n(v))).join("")}</tr>`), tail], "", `sj ${cls}`);
 /** 증감 칸: 지난 값이 없으면 「—」 */
 const dif = (now: number, prev: number | null | undefined) => signedEok(prev == null ? null : now - prev);
@@ -351,7 +351,9 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
 // ───────── 대표 주간 ─────────
 // 대표의 질문: ①금요일에 얼마 나가나(결재) ②4주 동안 돈이 모자라지 않나 ③못 받은 돈은 ④이번 달 매출은(달 목표는 대표 보고에 넣지 않음, 사용자 2026-12-01)
 
-export function renderCeoWeek(m: ReportModel, st: ViewState): string {
+/** 본인이 넣기로 고른 항목(extras.ts chosenExtras): 정해진 항목 뒤에 이어지는 번호로. */
+type Added = [title: string, body: string][];
+export function renderCeoWeek(m: ReportModel, st: ViewState, added: Added = []): string {
   const pj = projection(m, st), none = m.fourWeeks.noBalance;
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   const s = m.monthSales, od = m.overdue, lw = m.lastWeek, late = od.filter(isLongLate).length;
@@ -370,6 +372,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
       ["향후 4주 자금수지 계획", weekFlow(m, pj)],
       ["전주 보고 대비 변동 내역", changesTable(m)],
       ["외상매출금 현황", weekReceivables(m)],
+      ...added,
     ]),
     attach: [], pending: !s.complete });
 }
@@ -726,7 +729,7 @@ function monthFlow(m: ReportModel): string {
   ], "s4", none ? "" : cashMonthBars({ days: m.cashDays, months: [lm.month, ...fs.map((f) => f.month)], low, minCash: m.minCash })) +
     (!none && last && last.endExp !== last.end ? remark(`추정 입출금 포함 시 ${month(last.month, y)} 말 잔액 ${eokT(last.endExp)}.`) : "") + (m.past ? remark(PAST_NOTE) : "");
 }
-export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
+export function renderCeoMonth(m: ReportModel, _st: ViewState, added: Added = []): string {
   const lm = m.lastMonth, p = m.profit, pm = m.prevMonth, od = m.overdue, ol = m.outlook ?? null;
   const ML = month(lm.month), CUM = esc(p.ytd.label), low = lowestDay(m), none = m.fourWeeks.noBalance;
   return paper({ m, kind: "월간", ceo: true, title: `${lm.month.slice(0, 4)}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
@@ -745,6 +748,7 @@ export function renderCeoMonth(m: ReportModel, _st: ViewState): string {
       ["외상매출금 현황", arTable(m)],
       [m.past ? "자금수지 실적" : "자금수지 실적 및 계획", monthFlow(m)],
       [`부서별 실적(${CUM}${provMark(p.ytd)})`, deptBody(m, true)],
+      ...added,
     ]),
     // 붙임의 예상(추정) 금액은 지움(사용자 2026-12-02)
     attach: [...goalAnnex(m), { title: `${ML} 주요 입출금 내역`, body: inOutAnnex(m) }], pending: anyPending(m) });
@@ -758,7 +762,7 @@ function projRow(m: ReportModel, p: Project, lead = "") {
   const r = projectRates(p), b = projectBudget(p);
   return `<tr${lead ? ` class="g1"` : ""}${edRow("proj", p.id)}>${lead}${pnoCell(p.id)}<td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edTag(m, "proj", p.id, "name")}</td><td>${esc(teamName(m, p.teamId))}${edTag(m, "proj", p.id, "teamId")}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(ledgerRevenue(p)))}${n(eok(b.spent))}${n(eok(ledgerProfit(p)))}${n(pctPt(r.ledger))}<td>${edTag(m, "proj", p.id, "done")}${p.done ? "완료" : "진행"}${edTag(m, "proj", p.id, "planCost")}</td></tr>`;
 }
-export function renderCeoYear(m: ReportModel, _st: ViewState): string {
+export function renderCeoYear(m: ReportModel, _st: ViewState, added: Added = []): string {
   const y = m.asOf.slice(0, 4), p = m.profit, py = m.prevYear ?? null;
   const dec = m.sixMonths.find((f) => f.month === `${y}-12`) ?? lastOf(m.yearMonths);
   const low = lowestMonth(m.nextYear, "end");
@@ -806,6 +810,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState): string {
       ["자금수지 실적 및 계획", subs([[`${y}년(12월은 계획)`, yr.table], m.nextYear.length > 0 && [`${nyLabel} 계획`, nx.table]])],
       ["외상매출금 및 차입금 현황", subs([["외상매출금", arTable(m)], ["차입금", loanTable(m)]])],
       top.length + bottom.length > 0 && ["프로젝트 손익 현황", grid(["구분", "번호", "프로젝트", "팀", "계약 금액|n", "매출|n", "원가|n", "이익|n", "수익률|n", "상태"], [...group("상위", top), ...group("하위", bottom)], "", "wp")],
+      ...added,
     ]),
     attach: [{ title: "매출·자금 추이", body: subs([
       ["월별 매출과 영업이익", columnsChart({ label: "월별 매출과 이익", x: m.plMonths.map((x) => `${+x.month.slice(5)}월`), pendingLast: !p.ytd.complete || !!p.month.provisional,

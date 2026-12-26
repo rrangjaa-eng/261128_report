@@ -33,6 +33,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "calc/cashflow.ts": { n: 7, why: "현금·부가세·미지급 잔액" },
   "calc/openingtrade.ts": { n: 1, why: "거래처별 초기 잔액" },
   "calc/recurring.ts": { n: 3, why: "미지급 잔액, 미지급금 세운 전표의 원가 비율" },
+  "calc/cardteam.ts": { n: 2, why: "카드 전표의 대변 합과 그중 카드 몫(미지급금) 비율. 손익 금액은 plRows 값에 이 비율만 곱한다" },
   "calc/keys.ts": { n: 3, why: "넣었다 되돌린 줄 찾기(계정 무관)" },
   "calc/ledger.ts": { n: 3, why: "계정별 원장 잔액" },
   "calc/transfers.ts": { n: 4, why: "전표 하나의 입출금·정기예금 몫(voucherCash), 통장 간 이체 금액" },

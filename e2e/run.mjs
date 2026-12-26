@@ -107,6 +107,36 @@ async function withExtension(vp) {
       await checkRoute(page, r, problems);
     });
   }
+  // 보고서에 넣을 항목(사용자 2026-12-27): 처음에는 보고서에 없고, 고르면 들어가고, 다시 열어도 남고, 빼면 없어진다. 기한은 직접 넣고 지운다.
+  await step(`보고서에 넣을 항목 · ${vp.name}`, page, log, async (problems) => {
+    const at = async () => { await page.evaluate(() => { location.hash = "#report/month"; }); await page.waitForSelector("#report-side li[data-extra]"); await page.waitForTimeout(400); };
+    const see = () => page.evaluate(() => ({ items: [...document.querySelectorAll("#report-side li[data-extra]")].map((x) => x.dataset.extra).join(), on: [...document.querySelectorAll("#report-side li[data-extra] > input:checked")].length,
+      heads: [...document.querySelectorAll("#report .report-doc h2")].map((h) => h.textContent), wide: document.documentElement.scrollWidth > innerWidth }));
+    const has = (s, w) => s.heads.some((h) => /^\d+\. /.test(h) && h.includes(w));
+    await at();
+    const a = await see();
+    if (a.items !== "usable,workload,deadlines,ended,card" || a.on || has(a, "회사 기한")) problems.push(`처음 상태가 「모두 넣지 않음」이 아님: ${JSON.stringify(a)}`);
+    await page.locator('#report-side li[data-extra="deadlines"] > input').check(); await page.waitForTimeout(400);
+    if (!has(await see(), "회사 기한")) problems.push("고른 항목이 보고서에 들어가지 않음");
+    await page.locator('#report-side li[data-extra="deadlines"] summary').click();
+    const due = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 40); return d.toISOString().slice(0, 10); });
+    await page.locator('[data-extra-date] [name="date"]').fill(due); await page.locator('[data-extra-date] [name="what"]').fill("사무실 계약 만료");
+    await page.locator('#report-side li[data-extra="card"] > input').check(); await page.waitForTimeout(400); await page.locator('#report-side li[data-extra="card"] > input').uncheck(); await page.waitForTimeout(400);
+    if ((await page.locator('[data-extra-date] [name="what"]').inputValue()) !== "사무실 계약 만료") problems.push("다른 항목을 고르면 적던 기한이 사라짐");
+    await page.locator("[data-extra-date] button").click(); await page.waitForTimeout(400);
+    const inDoc = () => page.evaluate(() => document.querySelector("#report .report-doc").textContent.includes("사무실 계약 만료"));
+    if (!(await inDoc())) problems.push("직접 넣은 기한이 보고서 표에 없음");
+    if (await page.locator('[data-extra-date] [name="what"]').inputValue()) problems.push("저장한 뒤 기한 칸이 비지 않음");
+    if (!(await page.evaluate(() => document.querySelector('#report-side li[data-extra="deadlines"] details').open))) problems.push("다시 그리면 펼쳐 둔 항목이 닫힘");
+    await page.reload(); await waitReady(page, problems); await at();
+    const b = await see();
+    if (b.on !== 1 || !has(b, "회사 기한") || !(await inDoc())) problems.push(`새로고침 뒤 고른 상태가 남지 않음: ${JSON.stringify(b)}`);
+    if (b.wide) problems.push("가로로 넘침");
+    await page.locator('#report-side li[data-extra="deadlines"] summary').click(); await page.locator("[data-date-del]").click(); await page.waitForTimeout(400);
+    await page.locator('#report-side li[data-extra="deadlines"] > input').uncheck(); await page.waitForTimeout(400);
+    const c = await see();
+    if (c.on || has(c, "회사 기한") || (await page.locator("[data-date-del]").count())) problems.push(`뺀 항목·지운 기한이 남음: ${JSON.stringify(c)}`);
+  });
   // 보고서(승인 시안 2026-12-25): 넓은 화면은 메뉴로 오면 먼저 낼 보고 + 오른쪽 내기 전 확인표·낸 것, 종류는 위 단추 한 줄. 휴대폰은 목록 한 화면.
   await step(`보고서 · ${vp.name} · 종류 단추·보고·내기 전 확인표`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#reports"; }); await page.waitForTimeout(600);

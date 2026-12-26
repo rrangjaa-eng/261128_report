@@ -45,7 +45,7 @@ const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
 const isAccrual = (l: JournalLine) => inAny(l.account, OWED);
 /** 카드 전표 줄: 미지급금(253) 또는 미지급비용(262, 예전 프로그램 실제 자료는 이쪽) 중 거래처 이름이 '카드사_끝번호'. */
-const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompanyOf(l.tradeName) : null);
+export const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompanyOf(l.tradeName) : null);
 
 /** 금액을 정한 근거. lastMonth 직전 달 실제 · lastYear 작년 같은 달 실제 · cardUnpaid 장부의 안 낸 카드 대금 · average 앞 석 달 평균. */
 export type RecurringBasis = "lastMonth" | "lastYear" | "cardUnpaid" | "cardList" | "average" | "accrualBalance";
