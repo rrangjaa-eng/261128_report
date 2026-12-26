@@ -456,11 +456,11 @@ const recalc = makeRecalc([
       const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
       setPayReviews(pr);
       // 승인 확인일 남기기(사용자 2026-12-01): 수집한 날(서울)에 처음 수락완료로 본 번호.
-      if (pr && pat) { const seen = seoulIso(pat); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
+      if (pr && pat) { const seen = seoulIso(pat); worklog.updateRead((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
       // 프로젝트 관리팀 승인 = 인트라넷 수익 확인(사용자 2026-12-26). 받은 날 = 세 해 목록 가운데 가장 늦게 받은 때.
       const projs = inp.projectRows?.length ? projReviewsFrom(inp.projectRows) : null, projAt = YEAR_LIST_SOURCES.project.map((k) => receivedAt(all[k])).filter(Boolean).sort().at(-1);
       setProjReviews(projs);
-      if (projs && projAt) { const seen = seoulIso(projAt); worklog.update((wl) => recordProjReviews(wl, projs, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
+      if (projs && projAt) { const seen = seoulIso(projAt); worklog.updateRead((wl) => recordProjReviews(wl, projs, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
     } catch (e) { setLedger(null); setPayReviews(null); setProjReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
     worklog.setData(factsFrom(all, fixes));
   } },

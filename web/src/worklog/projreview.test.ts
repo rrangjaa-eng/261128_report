@@ -53,6 +53,12 @@ describe("업무일지 초안", () => {
     expect(guessType(w.entries[0]!, w).type).toBe("프로젝트 수익 확인");
     expect(DUTY_OF["프로젝트 수익 확인"]).toBe("회계·세무");
   });
+  it("같은 날 뒤에 확인된 프로젝트는 번호가 앞서도 그것만 근거로 올린다", () => {
+    const late = recordProjReviews(recordProjReviews(emptyWorklog(), from(row("1", "미승인"), row("3", "미승인")), "2027-01-04"), from(row("1", "미승인"), row("3", "승인완료")), D);
+    const w = addDraft(late, draftsOf(late, null, null, T, from(row("3", "승인완료")))[0]!, NOW), now = from(row("1", "승인완료"), row("3", "승인완료"));
+    const [d] = draftsOf(recordProjReviews(w, now, D), null, null, T, now);
+    expect([d!.n, d!.projs!.map((x) => x.name)]).toEqual([1, ["가상행사1"]]);
+  });
   it("업무 보고: 넣기 전후로 처리 건수가 같고(확인한 프로젝트 수), 업무는 한 건", () => {
     const page = (w: Worklog) => rolePage(w, "2027-01-04", "2027-01-08", { today: "2027-01-09", extra: { "프로젝트 수익 확인": { [D]: 2 } } });
     for (const w of [wl, addDraft(wl, drafts(wl)[0]!, NOW)]) {

@@ -176,6 +176,7 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
     ...seg("사유", uniq(es.map((e) => e.detail?.cause?.trim()))),
   ];
   // 적힌 까닭이 하나도 없으면, 정기로 정해진 업무(반복 업무의 할 일 포함)만 「정기 업무」. 그 밖은 지어내지 않고 비운다(사용자 2026-12-26).
+  // 구분(kind)이 없는 예전 일지는 정해진 적이 없으므로 비운 채로 둔다.
   const routine = !w.case && es.length + w.bare.length > 0 && es.every((e) => e.kind === "정기") && w.bare.every((t) => t.fromRoutine);
   return [
     `${md(first)}${last !== first ? ` ~ ${md(last)}` : ""} [${w.area}] ${w.same || multi || !es[0] ? w.title : entryText(es[0])}`,
@@ -194,8 +195,10 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
     ...seg("대표 결정", decided ? s.decisions : []),
     ...seg("근거", labels, ", "),
     ...seg("남은 일", nexts),
-  ].join(" — ");
+  ].map(oneCell).join(" — ");
 }
+/** 적은 글 안의 줄표·줄바꿈은 보고서가 칸을 나누는 표시(paper.ts parse)와 같아, 이을 때 쉼표로 바꾼다. */
+const oneCell = (x: string) => x.trim().replace(/\s+—\s+|\s*\n\s*/g, ", ");
 /** 앞 3개와 「외 N건」. */
 const some = (xs: string[]) => (xs.length > 3 ? [...xs.slice(0, 3), `외 ${cnt(xs.length - 3)}건`] : xs);
 /** 마지막 n개만, 앞의 것은 건수로. */
@@ -298,11 +301,24 @@ export function lines(r: Report, prevKeys?: Set<string>): Line[] {
 /** 근거가 없어져 초안에 없는 줄의 고친 문장(지우지 않고 남겨 보인다). */
 export const orphanEdits = (r: Report) => Object.entries(r.edits).filter(([k]) => !r.items.some((x) => x.key === k)).map(([key, e]) => ({ key, ...e }));
 
+/** 고친 문장·뺀 줄을 새로 만든 줄에 잇는다. 같은 일을 한 줄로 모으면 열쇠가 첫 일지라 일지를 더하거나 지울 때 바뀐다 → 열쇠가 없어졌으면 같은 일지가 든 줄로.
+ *  뺀 줄이 빼지 않은 줄과 한 줄로 모였으면 뺀 것은 잇지 않는다. 이을 줄이 없으면 그대로 남는다(orphanEdits). */
+function followEdits(r: Report, items: Item[]): Report["edits"] {
+  const keys = new Set(items.map((x) => x.key)), old = new Map(r.items.map((x) => [x.key, x])), meet = (a: Item, b: Item) => a.key[0] === b.key[0] && a.refs.some((id) => b.refs.includes(id));
+  if (Object.keys(r.edits).every((k) => keys.has(k))) return r.edits;
+  const edits: Report["edits"] = {};
+  for (const [k, e] of Object.entries(r.edits)) {
+    const was = keys.has(k) || !matterOf(k) ? undefined : old.get(k), to = was && items.find((x) => meet(was, x) && !r.edits[x.key] && !edits[x.key]);
+    edits[to && !(e.hide && r.items.some((x) => meet(x, to) && !r.edits[x.key]?.hide)) ? to.key : k] = e;
+  }
+  return edits;
+}
 /** 다시 만들기: 자동 줄만 바꾸고 고친 문장은 그대로 둔다. 확정본은 다시 만들지 않는다. */
 export function regenerate(r: Report, wl: Worklog, now: string): { report: Report; prevKeys: Set<string> } {
   if (r.confirmed) throw new Error("확정한 보고서는 다시 만들 수 없습니다. 사본을 만들어 수정하세요.");
   const prevKeys = new Set(r.items.map((x) => x.key));
-  return { report: { ...r, items: draftItems(wl, r.kind, r.start, r.end, r.picks), generatedAt: now }, prevKeys };
+  const items = draftItems(wl, r.kind, r.start, r.end, r.picks);
+  return { report: { ...r, items, edits: followEdits(r, items), generatedAt: now }, prevKeys };
 }
 export function editLine(r: Report, key: string, text: string, now: string, hide = false): Report {
   if (r.confirmed) throw new Error("확정한 보고서는 수정할 수 없습니다.");
@@ -329,7 +345,8 @@ export function confirm(r: Report, html: string, now: string): Report {
 /** 확정본을 고치려면 사본(다음 판)을 만든다. 고친 문장·사례 순서는 이어받는다. */
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
   const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items: draftItems(wl, r.kind, r.start, r.end, r.picks), edits: { ...r.edits }, picks: r.picks, ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
+  const items = draftItems(wl, r.kind, r.start, r.end, r.picks);
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, picks: r.picks, ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
 }
 
 /** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).

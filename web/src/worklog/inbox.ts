@@ -100,9 +100,10 @@ function withWhy(e: Entry, x: InboxItem): Entry {
   const d = e.detail ?? {};
   return { ...e, detail: { ...d, ...(x.why && !d.cause?.trim() ? { cause: x.why } : {}), ...(x.how && !d.action?.trim() ? { action: x.how } : {}) }, src: { ...e.src!, filled: true } };
 }
-/** 까닭·방법 없이 먼저 넣은 일지에 뒤늦게 온 것을 한 번만 채운다. 바뀔 것이 없으면 같은 객체. */
-export function fillFromInbox(wl: Worklog, items: readonly InboxItem[], now: string): Worklog {
+/** 까닭·방법 없이 먼저 넣은 일지에 뒤늦게 온 것을 한 번만 채운다. 바뀔 것이 없으면 같은 객체.
+ *  고친 때(updatedAt)는 바꾸지 않는다: 본인이 고친 것이 아니라서, 다른 기기에서 고치거나 지운 것이 합칠 때 이겨야 한다. */
+export function fillFromInbox(wl: Worklog, items: readonly InboxItem[]): Worklog {
   const by = new Map(items.filter((x) => x.why || x.how).map((x) => [keyOf(x), x]));
   const of = (e: Entry) => (!e.deleted && e.src && !e.src.filled ? by.get(keyOf(e.src)) : undefined);
-  return wl.entries.some(of) ? { ...wl, entries: wl.entries.map((e) => { const x = of(e); return x ? { ...withWhy(e, x), updatedAt: now } : e; }) } : wl;
+  return wl.entries.some(of) ? { ...wl, entries: wl.entries.map((e) => { const x = of(e); return x ? withWhy(e, x) : e; }) } : wl;
 }

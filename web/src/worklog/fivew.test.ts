@@ -111,4 +111,9 @@ describe("업무 보고: 왜·어떻게(사용자 2026-12-26 「왜 어떻게의
     expect(cells(only(e), "가상 처리")["어떻게"]).toBe(how);
     expect(cells(only({ ...e, detail: { action: "직접 적은 방법" } }), "가상 처리")["어떻게"]).toBe("직접 적은 방법");
   });
+  it("적은 글 안의 줄표·줄바꿈은 새 칸이 되지 않는다", () => {
+    const one: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", date: "2099-01-06", text: "가상 정산", detail: { cause: "가상 요청 — 결과: 없음", action: "대조\n문제: 없음 — 회신" } })] };
+    const c = cells(html("month", one), "가상 정산");
+    expect([c.왜, c.어떻게, c.결과]).toEqual(["가상 요청, 결과: 없음", "대조, 문제: 없음, 회신", "—"]);
+  });
 });

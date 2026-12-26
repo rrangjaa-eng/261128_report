@@ -4,6 +4,7 @@ import { DUTIES } from "./duty";
 import type { Ledger } from "./ledger";
 import { addDraft, attachDraft, draftsOf } from "./drafts";
 import { asOf } from "./matter";
+import { BATCH_HOW } from "./batch";
 import { dayRows, rolePage } from "./rolepage";
 
 const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
@@ -166,5 +167,12 @@ describe("일일 업무 보고의 처리 내역(사용자 2026-12-25 「일일�
   });
   it("자료 수집·할 일 등록·그날 적은 다른 날 일은 싣지 않는다", () => {
     expect(rows([e("a", "10:00", "어제 한 일", { date: "2099-01-04" })], { todos: [td("t", "비품 구매", { createdAt: at("11:00") })], events: [{ id: "자료 수집|1", type: "자료 수집", at: at("12:00"), date: D, label: "수집" }] })).toEqual([]);
+  });
+});
+
+describe("일일 업무 보고의 처리 내용", () => {
+  it("승인·전표로 넣은 일은 주간과 같은 정해진 방법을 적는다", () => {
+    const text = "지급요청 관리팀 승인 2건", x: Entry = { id: "p", kind: "정기", date: "2099-01-06", area: "자금·지급", text, drafts: [{ id: "초안|관리팀 승인|2099-01-06", n: 2, made: text }], qty: [], caseId: null, createdAt: "2099-01-06T01:00:00Z", updatedAt: "2099-01-06T01:00:00Z" };
+    expect(dayRows({ ...emptyWorklog(), entries: [x] }, null, "2099-01-06").map((r) => r.how)).toEqual([BATCH_HOW["관리팀 승인"]]);
   });
 });

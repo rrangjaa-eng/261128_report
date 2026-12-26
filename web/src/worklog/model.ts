@@ -144,7 +144,8 @@ export interface SiteEvent {
 
 /** 메일·드라이브 초안에서 온 일지·할 일의 출처(inbox.ts). 본인 화면에서 링크로만 보이고 보고에는 싣지 않는다. */
 export interface Source { from: "메일" | "드라이브"; id: string; url: string; filled?: true }   // filled = 초안의 까닭·방법을 옮겨 적음(본인이 지운 칸을 다시 채우지 않게)
-export interface DraftLink { id: string; n: number; made?: string; at?: [string, string] }
+/** keys = 가져간 프로젝트의 고유번호(같은 날 뒤에 확인된 것만 다시 올리려고). */
+export interface DraftLink { id: string; n: number; made?: string; at?: [string, string]; keys?: string[] }
 export interface Entry {
   id: string;
   kind?: WorkKind;         // 없으면 정기

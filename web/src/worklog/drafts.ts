@@ -23,7 +23,7 @@ const KINDS: Record<DraftKind, { area: Area; basis: string; like: RegExp }> = {
 };
 export interface Draft {
   id: string; entryId: string; kind: DraftKind; date: string; area: Area; n: number; text: string; basis: string;   // entryId = 넣으면 될 일지 번호
-  vouchers?: LedgerVoucher[]; pays?: PayInfo[]; projs?: ProjInfo[];   // 근거(셋 중 하나)
+  vouchers?: LedgerVoucher[]; pays?: PayInfo[]; projs?: ProjInfo[]; keys?: string[];   // 근거(셋 중 하나). keys = 그 프로젝트들의 고유번호
   off: boolean;                                   // 「안 씀」
   same: Entry[];                                  // 같은 날 직접 쓴 일지 중 같은 일로 보이는 것(사용자가 골라 붙임)
 }
@@ -47,7 +47,7 @@ export function splitVouchers<T extends { time?: string }>(sorted: T[], links: D
 }
 export const byTime = (a: { time?: string; key?: string }, b: { time?: string; key?: string }) => (`${a.time ?? ""}|${a.key ?? ""}` < `${b.time ?? ""}|${b.key ?? ""}` ? -1 : 1);
 /** 초안 → 일지에 남기는 연결. */
-const linkOf = (d: Draft): DraftLink => { const ts = (d.vouchers ?? []).map((v) => v.time).sort(); return { id: d.id, n: d.n, ...(ts.length && ts.every(Boolean) ? { at: [ts[0]!, ts.at(-1)!] as [string, string] } : {}) }; };
+const linkOf = (d: Draft): DraftLink => { const ts = (d.vouchers ?? []).map((v) => v.time).sort(); return { id: d.id, n: d.n, ...(ts.length && ts.every(Boolean) ? { at: [ts[0]!, ts.at(-1)!] as [string, string] } : {}), ...(d.keys ? { keys: d.keys } : {}) }; };
 
 const live = (wl: Worklog) => wl.entries.filter((e) => !e.deleted);
 
@@ -58,7 +58,7 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
   const entries = live(wl), done = new Map<string, DraftLink[]>();
   for (const e of entries) for (const d of e.drafts ?? []) done.set(d.id, [...(done.get(d.id) ?? []), d]);
   const out: Draft[] = [];
-  function group<T>(kind: DraftKind, xs: [string, T][], make: (rest: T[], more: boolean, date: string) => Pick<Draft, "text" | "vouchers" | "pays" | "projs">, restOf = (all: T[], links: DraftLink[]) => all.slice(links.reduce((n, l) => n + l.n, 0))) {
+  function group<T>(kind: DraftKind, xs: [string, T][], make: (rest: T[], more: boolean, date: string) => Pick<Draft, "text" | "vouchers" | "pays" | "projs" | "keys">, restOf = (all: T[], links: DraftLink[]) => all.slice(links.reduce((n, l) => n + l.n, 0))) {
     const by = new Map<string, T[]>();
     for (const [d, x] of xs) { const g = by.get(d); if (g) g.push(x); else by.set(d, [x]); }
     for (const [date, all] of by) {
@@ -86,8 +86,9 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
     group("관리팀 승인", seen(Object.keys(pr.regs ?? {}), wl.payApproved), pays("관리팀", ""));
     group("대표 승인", seen(pr.paid ?? [], wl.paidSeen), pays("대표", "(출금 완료 뒤)"));
   }
-  if (projs) group("프로젝트 수익 확인", seenProjects(projs, wl.projSeen).filter(([, d]) => inRange(d)).map(([k, d]): [string, ProjInfo] => [d, projs.get(k)!.info]),
-    (rest, more) => ({ projs: rest, text: `프로젝트별 인트라넷 수익 확인 ${cnt(rest.length)}건${more ? " 추가" : ""}` }));
+  if (projs) group("프로젝트 수익 확인", seenProjects(projs, wl.projSeen).filter(([, d]) => inRange(d)).map(([k, d]): [string, string] => [d, k]),
+    (rest, more) => ({ projs: rest.map((k) => projs.get(k)!.info), keys: rest, text: `프로젝트별 인트라넷 수익 확인 ${cnt(rest.length)}건${more ? " 추가" : ""}` }),
+    (all, links) => { const had = new Set(links.flatMap((l) => l.keys ?? [])); return all.filter((k) => !had.has(k)); });
   const order = Object.keys(KINDS);
   return out.sort((a, b) => Number(a.off) - Number(b.off) || (a.date === b.date ? order.indexOf(a.kind) - order.indexOf(b.kind) : a.date < b.date ? 1 : -1));
 }

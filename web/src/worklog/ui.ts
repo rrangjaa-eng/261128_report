@@ -54,7 +54,7 @@ const todayIso = () => seoulIso(Date.now());
 
 const FIN_ALL = "한 일을 적고 저장하면 이 할 일이 끝나고 일지는 이것 하나만 남습니다.";
 
-export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>;
+export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; updateRead(f: (wl: Worklog) => Worklog): Promise<void>;
   /** 어느 화면에서든 일지 적기(서랍). 업무일지 기록 화면이면 그 칸으로 간다. */
   openDrawer(): void; closeDrawer(keep?: boolean): void; todayCount(): number;
   /** 오늘 할 일 화면에 올릴 할 일(안 끝난 것)과 오늘 끝낸 수. */
@@ -103,7 +103,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     const x = await readInbox(opts.fetchFn);
     inboxBad = !x;
     if (x) inbox = x.items; else inboxAt = 0;
-    if (x) void update((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items, isoNow()));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
+    if (x) void updateRead((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
     if (location.hash.startsWith("#log") && ["write", "week"].includes(part())) render();   // 확인할 줄과 그 건수가 있는 곳만: 다른 부분에서 적던 글을 건드리지 않는다
   }
   /** 적어 둔 일지를 읽은 뒤에만 초안을 보인다(읽기 전에는 이미 넣은 줄인지 알 수 없다). */
@@ -461,11 +461,11 @@ ${us.length ? `<ul class="wl-list wl-cases" data-page="case">${us.map(row).join(
     const ls = lines(r, new Set(savedReport()?.items.map((x) => x.key)));   // 저장된 초안에 없던 줄은 「새 항목」
     const entries = new Map(wl.entries.map((e) => [e.id, e])), refs = (l: Line) => l.item.refs.flatMap((id) => entries.get(id) ?? []);
     const editor = !conf && rEdit ? `<section class="report-edits wl-edits no-print"><h2>행 수정</h2><p class="meta">보고서는 열 때마다 지금 일지로 새로 만들고, 수정한 문장은 그대로 남습니다. 근거가 바뀌면 「원본 변경」으로 알려 드립니다.</p>
-<ol class="wl-lines">${ls.map((l) => `<li data-key="${esc(l.item.key)}"><span class="wl-tag${l.state === "원본 바뀜" ? " is-warn" : ""}">${l.state}</span>
-<textarea rows="${Math.min(6, Math.ceil(l.text.length / 60) + l.text.split("\n").length - 1)}" aria-label="보고 행">${esc(l.text)}</textarea>
+<form data-keep="lines-${esc(r.id)}"><ol class="wl-lines">${ls.map((l) => `<li data-key="${esc(l.item.key)}"><span class="wl-tag${l.state === "원본 바뀜" ? " is-warn" : ""}">${l.state}</span>
+<textarea name="${esc(l.item.key)}" rows="${Math.min(6, Math.ceil(l.text.length / 60) + l.text.split("\n").length - 1)}" aria-label="보고 행">${esc(l.text)}</textarea>
 <span class="wl-acts"><label class="ed-check"><input type="checkbox" data-hide${l.hidden ? " checked" : ""}> 이 행 빼기</label>${l.state !== "자동" && l.state !== "새 항목" ? `<button type="button" class="link-btn" data-orig>자동 문장으로</button>` : ""}</span>
 ${l.state === "원본 바뀜" ? `<span class="meta wl-sub">지금 자동 문장: ${esc(l.auto)}</span>` : ""}
-${refs(l).length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(refs(l).length)}건</summary><ul>${refs(l).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${evidenceLinks(e.detail.evidence)}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol>
+${refs(l).length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(refs(l).length)}건</summary><ul>${refs(l).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${evidenceLinks(e.detail.evidence)}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol></form>
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
@@ -808,7 +808,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       else if (ds.ract === "copy") { setReport(copyReport(r, wl, newId("r", new Date()), now)); await commit(wl, `${r.version + 1}판 사본을 만들었습니다.`); }
       else if (ds.ract === "confirm") {
         const warn = lint(r, wl);
-        const go = () => { const snap = ledgerSnap(r); setReport({ ...confirm(r, buildHtml(r, wl, t, false), isoNow()), ...(Object.keys(snap).length ? { ledgerSeen: snap } : {}) }); rEdit = false; commit(wl, "확정했습니다. 이 판은 이제 바뀌지 않습니다."); };
+        const go = () => { const r = curReport(); if (!r) return; const snap = ledgerSnap(r); setReport({ ...confirm(r, buildHtml(r, wl, t, false), isoNow()), ...(Object.keys(snap).length ? { ledgerSeen: snap } : {}) }); rEdit = false; commit(wl, "확정했습니다. 이 판은 이제 바뀌지 않습니다."); };
         if (!warn.length) dialog(`<h2>확정할까요?</h2><p class="meta">확정하면 지금 문서 그대로 얼립니다. 나중에 수정하려면 사본(다음 판)을 만듭니다.</p><div class="ed-btns"><button value="ok" class="tool-btn primary">확정</button><button value="cancel" class="tool-btn">취소</button></div>`, go);
         else dialog(`<h2>확정 전에 볼 문구 ${cnt(warn.length)}개</h2><ul class="wl-lint">${warn.map((w) => `<li><strong>${esc(w.why)}</strong>${w.text ? `<span class="sub">${esc(w.text.slice(0, 120))}</span>` : ""}</li>`).join("")}</ul><div class="ed-btns"><button value="ok" class="tool-btn primary">그래도 확정</button><button value="cancel" class="tool-btn">돌아가서 수정</button></div>`, go);
       }
@@ -941,6 +941,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   on("keydown", (ev) => { const k = ev as KeyboardEvent, f = (k.target as HTMLElement).closest?.("form"); if (k.key === "Enter" && (k.ctrlKey || k.metaKey) && (f?.id === "wl-form" || f?.id === "wl-line-form")) { k.preventDefault(); (f as HTMLFormElement).requestSubmit(); } });
   on("submit", async (ev, R) => {
     const f = ev.target as HTMLFormElement;
+    if (f.dataset.keep?.startsWith("lines-")) { ev.preventDefault(); return; }   // 행 수정은 칸을 나갈 때 저장
     if (f.id === "wl-form") {
       ev.preventDefault();
       const more = ((ev as SubmitEvent).submitter as HTMLButtonElement | null)?.name === "more";
@@ -1007,6 +1008,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });
   async function update(f: (wl: Worklog) => Worklog) { await ready; const next = f(wl); if (next !== wl) await commit(next); }
+  /** 적어 둔 것과 견주어 「처음」「전부터」를 가리는 기록은 서버의 일지를 읽었을 때만. 못 읽은 빈 일지에 적으면 합칠 때 알던 것을 덮는다. 다음에 읽었을 때 다시 적힌다. */
+  async function updateRead(f: (wl: Worklog) => Worklog) { await ready; if (loaded) await update(f); }
   return {
     store, ready, openDrawer: () => openDrawer(), closeDrawer,
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.shown, doneToday: L.done.filter((x) => x.doneOn === t).length }; },
@@ -1016,6 +1019,6 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     finishTodo(id) { void finishNow(id); },
     todayCount: () => wl.entries.filter((e) => !e.deleted && e.date === today()).length,
     setData(f: FactsOf | null) { facts = f; setFacts(f); if (location.hash.startsWith("#log")) render(); },
-    update,
+    update, updateRead,
   };
 }

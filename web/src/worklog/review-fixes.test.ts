@@ -1,7 +1,7 @@
 // 검토 스레드(2026-11-30)가 찾은 오류의 재발 막기. 모두 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Routine, type Worklog } from "./model";
-import { confirm, editLine, freshReport, newReport, regenerate } from "./draft";
+import { confirm, copyReport, editLine, freshReport, lines, newReport, orphanEdits, regenerate } from "./draft";
 import { buildHtml } from "./paper";
 import { aggregate, latestNext, pendingDecision, units } from "./aggregate";
 import { decisionRows, keptRows, occurrence, routineLabel, syncRoutineTodos } from "./measures";
@@ -93,5 +93,27 @@ describe("검토 오류 고침(테스트 자료)", () => {
     expect([routineLabel(vat), routineLabel(corp)]).toEqual(["분기마다 첫째 달 25일", "매년 3월 31일"]);
     const wl = syncRoutineTodos({ ...emptyWorklog(), routines: [vat, corp] }, "2099-01-03", t, (() => { let i = 0; return () => `k${++i}`; })());
     expect(wl.todos.map((x) => x.due).sort()).toEqual(["2099-01-25", "2099-03-31"]);
+  });
+});
+
+describe("한 줄로 모은 같은 일: 고치거나 뺀 것이 일지를 더하거나 지워도 남는다", () => {
+  const T0 = "2099-01-10T00:00:00Z", e = (id: string, date: string, text = "가상 정기 확인"): Entry => ({ id, kind: "정기", date, area: "자금·지급", text, qty: [], caseId: null, createdAt: `${date}T01:00:00Z`, updatedAt: T0 });
+  const of = (...es: Entry[]): Worklog => ({ ...emptyWorklog(), entries: es });
+  const base = of(e("b", "2099-01-06"), e("c", "2099-01-07")), r = newReport(base, "month", "2099-01-06", "r", T0), key = r.items.find((x) => x.key.startsWith("w:"))!.key;
+  const work = (x: ReturnType<typeof freshReport>) => lines(x).filter((l) => l.item.key.startsWith("w:"));
+  const more = of(e("a", "2099-01-05"), ...base.entries), less = of(base.entries[1]!);
+  it.each([["앞 날짜 일지를 더함", more], ["첫 일지를 지움", less]] as const)("%s", (_n, wl) => {
+    const hid = freshReport(editLine(r, key, r.items.find((x) => x.key === key)!.text, T0, true), wl, T0);
+    expect(work(hid).map((l) => l.hidden)).toEqual([true]);
+    const fixed = editLine(r, key, "고친 문장", T0);
+    for (const x of [freshReport(fixed, wl, T0), copyReport(fixed, { ...wl, reports: [fixed] }, "r2", T0)]) {
+      expect(work(x).map((l) => l.text)).toEqual(["고친 문장"]);
+      expect(orphanEdits(x)).toEqual([]);
+    }
+  });
+  it("빼지 않은 줄과 하나로 모이면 빼지 않는다", () => {
+    const two = of(e("b", "2099-01-06", "가상 다른 일"), e("c", "2099-01-07")), r2 = newReport(two, "month", "2099-01-06", "r", T0), k = r2.items.find((x) => x.refs[0] === "c" && x.key.startsWith("w:"))!.key;
+    const x = freshReport(editLine(r2, k, "뺀 줄", T0, true), base, T0);
+    expect(work(x).map((l) => l.hidden)).toEqual([false]);
   });
 });

@@ -179,7 +179,7 @@ describe("초안 칸에 더하기(예약 작업이 쓰는 저장 도구)", () =>
   it("메일 주소·금액·계좌·카드·주민번호가 적힌 새 줄은 넣지 않는다", () => {
     const bad = ["a@b.co.kr 회신", "대금 1,200,000 확인", "대금 300만원 송금", "대금 5000 원 송금", "₩5000 송금", "123-456-789012 이체", "1234-5678-9012-3456 결제", "990101-1234567 확인", "12345678901 이체"];
     expect(add(box(), bad.map((text, n) => mail({ id: `b${n}`, text }))).rejected).toEqual(bad.map((_, n) => n + 1));
-    const ok = ["[26249] 부스 세금계산서 발행", "12/24 결제 3건 확인", "2026-12-24 회의 자료", "2026년 4분기 원천세 신고", "B#26200 원가 확인", "매출 세금계산서 발행(PO 1234567890)"];
+    const ok = ["[10001] 가상 부스 세금계산서 발행", "12/24 결제 3건 확인", "2026-12-24 회의 자료", "2026년 4분기 원천세 신고", "B#26200 원가 확인", "매출 세금계산서 발행(PO 1234567890)"];
     expect(add(box(), ok.map((text, n) => mail({ id: `g${n}`, text }))).added).toBe(ok.length);
   });
 });
@@ -222,19 +222,27 @@ describe("까닭과 방법(사용자 2026-12-26 「왜 어떻게의 내용이 �
     expect(add(box(mail()), mail({ why: "대금 5,000 확인" })).file.items[0]).not.toHaveProperty("why");
   });
   it("이미 넣은 일지의 빈 칸을 한 번만 채운다", () => {
-    const later = "2099-01-07T10:00:00.000Z", wl = take(emptyWorklog(), one()), done = fillFromInbox(wl, [one(full)], later), e = done.entries[0]!;
-    expect(e).toMatchObject({ text: wl.entries[0]!.text, createdAt: wl.entries[0]!.createdAt, detail: { cause: WHY, action: HOW }, updatedAt: later });
-    expect(fillFromInbox(done, [one(full)], later)).toBe(done);
+    const wl = take(emptyWorklog(), one()), done = fillFromInbox(wl, [one(full)]), e = done.entries[0]!;
+    expect(e).toMatchObject({ text: wl.entries[0]!.text, createdAt: wl.entries[0]!.createdAt, detail: { cause: WHY, action: HOW }, updatedAt: wl.entries[0]!.updatedAt });
+    expect(fillFromInbox(done, [one(full)])).toBe(done);
     const cleared = { ...done, entries: [{ ...e, detail: {} }] };   // 본인이 지운 칸은 다시 채우지 않는다
-    expect(fillFromInbox(cleared, [one(full)], later)).toBe(cleared);
+    expect(fillFromInbox(cleared, [one(full)])).toBe(cleared);
     const taken = take(emptyWorklog(), one(full));
-    expect(fillFromInbox(taken, [one(full)], later)).toBe(taken);
+    expect(fillFromInbox(taken, [one(full)])).toBe(taken);
+  });
+  it("저절로 채운 것은 고친 때를 바꾸지 않아, 다른 기기에서 고치거나 지운 것이 이긴다", () => {
+    const wl = take(emptyWorklog(), one()), e = wl.entries[0]!, here = fillFromInbox(wl, [one(full)]), at = "2099-01-07T10:00:00.000Z";
+    for (const there of [{ ...e, text: "다른 기기에서 고친 글", updatedAt: at }, { ...e, deleted: true as const, updatedAt: at }]) {
+      const other: Worklog = { ...wl, entries: [there] };
+      expect(mergeWorklog(other, here).entries).toEqual([there]);
+      expect(mergeWorklog(here, other).entries).toEqual([there]);
+    }
   });
   it("직접 적은 처리 내용은 덮지 않고, 지운 일지와 까닭 없는 초안은 그대로", () => {
     const wl = take(emptyWorklog(), one()), mine = { ...wl, entries: [{ ...wl.entries[0]!, detail: { action: "직접 적음" } }] };
-    expect(fillFromInbox(mine, [one(full)], NOW).entries[0]!.detail).toEqual({ action: "직접 적음", cause: WHY });
-    expect(fillFromInbox(wl, [one()], NOW)).toBe(wl);
+    expect(fillFromInbox(mine, [one(full)]).entries[0]!.detail).toEqual({ action: "직접 적음", cause: WHY });
+    expect(fillFromInbox(wl, [one()])).toBe(wl);
     const gone: Worklog = { ...wl, entries: [{ ...wl.entries[0]!, deleted: true }] };
-    expect(fillFromInbox(gone, [one(full)], NOW)).toBe(gone);
+    expect(fillFromInbox(gone, [one(full)])).toBe(gone);
   });
 });
