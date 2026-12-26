@@ -360,6 +360,7 @@ async function saveCloudNow() {
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
 let cloudView: import("./backup/format").Backup | null = null;
+let pinged = false;   // 확장이 있는지 물어본 답을 받았는지
 
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
@@ -418,8 +419,8 @@ function bookJournal(c: Captures): Captures {
 function excelNotes(c: Captures | null): { notes: Record<string, string>; held: boolean } {
   if (!c) return { notes: {}, held: false };
   const b = bookJournal(c);
-  const { months, issues } = journalWithExcel(b.wehago_journal, b.upload_journal);
-  const notes = [...issues];
+  const { months, issues, unused } = journalWithExcel(b.wehago_journal, b.upload_journal);
+  const notes = [...issues, ...unused];
   if (months.length) notes.push(`계산에 씀: ${months.map(m => `${m.slice(0, 4)}년 ${+m.slice(4)}월`).join(", ")}`);
   return { notes: notes.length ? { upload_journal: notes.join(" · ") } : {}, held: issues.length > 0 };
 }
@@ -696,7 +697,7 @@ async function start() {
     settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
-    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: lastUploads ?? {}, checks: checked ? ownChecks() : [], extension: extensionReady || !!cloudView, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
+    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? cloudView.uploads : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
@@ -721,6 +722,7 @@ async function start() {
   });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
+  pinged = true;
   extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 업로드·백업」 탭에서 올리세요.";

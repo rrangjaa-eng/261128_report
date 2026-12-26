@@ -81,6 +81,10 @@ function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentN
     if (d.q) return `[data-q="${q(d.q)}"]`;
     const law = e.getAttributeNames().find((n) => n.startsWith("data-law-"));
     if (law) return `[${law}]`;
+    if (d.point) return `[data-point="${q(d.point)}"]`;
+    if (d.bk) return `[data-bk="${q(d.bk)}"]`;
+    if (d.upDel) return `[data-up-del="${q(d.upDel)}"]${d.file === undefined ? ":not([data-file])" : `[data-file="${q(d.file)}"]`}`;
+    if (d.upPick !== undefined) return `[data-up-pick="${q(d.upPick)}"]`;
     if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
     return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
   };

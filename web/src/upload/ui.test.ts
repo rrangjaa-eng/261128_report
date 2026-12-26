@@ -38,11 +38,13 @@ describe("올린 것 지우기", () => {
     const store = makeStore(memoryBackend());
     const cap = { label: "x", parts: { a: { at: "1", rows: [] }, b: { at: "2", rows: [] } } };
     await store.replaceAll({ upload_journal: cap, upload_fundplan: cap });
-    await store.removeUpload("upload_journal", "a");
+    expect(await store.removeUpload("upload_journal", [{ name: "a", at: "1" }])).toBe(1);
     expect(Object.keys((await store.loadUploads()).upload_journal!.parts)).toEqual(["b"]);
-    await store.removeUpload("upload_journal", "b");   // 마지막 파일이면 자료도 없앤다
+    await store.removeUpload("upload_journal", [{ name: "b", at: "2" }]);   // 마지막 파일이면 자료도 없앤다
     expect(Object.keys(await store.loadUploads())).toEqual(["upload_fundplan"]);
-    await store.removeUpload("upload_fundplan");
-    expect(await store.loadUploads()).toEqual({});
+    // 물어보는 사이 다른 탭에서 새로 올린 것(이름은 같아도 시각이 다름)은 지우지 않는다
+    expect(await store.removeUpload("upload_fundplan", [{ name: "a", at: "0" }, { name: "b", at: "2" }, { name: "없음", at: "1" }])).toBe(1);
+    expect(Object.keys((await store.loadUploads()).upload_fundplan!.parts)).toEqual(["a"]);
+    expect(await store.removeUpload("upload_journal", [{ name: "a", at: "1" }])).toBe(0);
   });
 });

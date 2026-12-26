@@ -36,8 +36,10 @@ const toDo = (c: Check): Row[] => (c.title === AUTO_DONE ? [] : (c.rows ?? []).f
 
 /** 걸린 금액(칸은 calc/money hitWonHead): 부호 없이 더하고, 못 읽은 것은 몇 건인지 센다. 금액 칸이 없으면 null. */
 function amountOf(c: Check): { sum: number | null; unknown: number } | null {
-  const h = hitWonHead(hitTable(c)?.heads ?? []), vs = h ? c.rows!.map((r) => r[h]) : [];
-  const xs = vs.filter((v): v is number => typeof v === "number"), unknown = vs.filter((v) => typeof v === "string" && v.trim()).length;
+  const h = hitWonHead(hitTable(c)?.heads ?? []);
+  // 한 줄이 여러 건의 합이면 아는 금액(_sum)과 못 읽은 건수(_unknown)를 줄이 따로 준다.
+  const parts = h ? c.rows!.map((r) => (typeof r._sum === "number" ? { v: r._sum, un: Number(r._unknown) } : { v: r[h], un: typeof r[h] === "string" && r[h].trim() ? 1 : 0 })) : [];
+  const xs = parts.map((p) => p.v).filter((v): v is number => typeof v === "number"), unknown = parts.reduce((n, p) => n + p.un, 0);
   return xs.length || unknown ? { sum: xs.length ? xs.reduce((s, x) => s + Math.abs(x), 0) : null, unknown } : null;
 }
 /** 한 줄로 이은 설명: 마침표 없이 끝난 줄 뒤에는 가운뎃점을 넣어 문장이 붙어 읽히지 않게 한다. */

@@ -124,7 +124,8 @@
 .csh.csh-up > tbody > tr > td.act, .csh-up .xr td.act { text-align: right; white-space: nowrap; }
 .csh-up td.act .btn + .btn { margin-left: 6px; }
 .csh-up > tbody > tr.kid > td.wy > b { font-weight: 600; }
-.up-say { margin: 0 0 10px; }
+.up-say:has(> p:not(:empty)) { margin: 0 0 10px; }
+#upload[aria-busy="true"] .btn { color: var(--muted); cursor: progress; }
 .up-say > p { margin: 0; }
 #upload.is-over .sheet-box { outline: 2px solid var(--ink); outline-offset: 4px; }
 /* 거래처(.csh-cli) */

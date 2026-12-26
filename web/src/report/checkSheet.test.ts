@@ -48,6 +48,8 @@ describe("점검 표", () => {
   it("걸린 금액을 못 읽은 건은 0으로 세지 않고 「모름 N건」을 붙인다", () => {
     const won = (...xs: (number | string)[]) => cell(row(renderChecks(model([{ status: "fail", title: "가", detail: "", rows: xs.map((x) => ({ "차이(원)": x })) }])), "가"), "걸린 금액");
     expect([won(-100, "모름", 50), won("모름", "모름"), won("", 5)]).toEqual(["150 · 모름 1건", "모름 2건", "5"]);
+    const mixed = renderChecks(model([{ status: "fail", title: "가", detail: "", rows: [{ "요청 합계(원)": "1,000 · 모름 2건", _sum: 1000, _unknown: 2 }, { "요청 합계(원)": 5 }] }]));
+    expect(cell(row(mixed, "가"), "걸린 금액")).toBe("1,005 · 모름 2건");   // 여러 건을 합한 줄도 아는 금액은 더한다
   });
   it("제목의 확인할 것 수에 위 메뉴 배지와 같은 불일치 수를 함께 적는다", () => {
     const h = renderChecks(model([{ status: "fail", title: "가", detail: "" }, { status: "unknown", title: "나", detail: "" }], [v("가", "물어볼 것"), v("나", "물어볼 것")]));

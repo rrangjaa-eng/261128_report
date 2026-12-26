@@ -30,7 +30,7 @@ function toRaw(r: RawRow, lastDate: string | null): RawRow | null {
 
 /** lastDay: 이 줄들로 장부를 아는 마지막 날(YYYYMMDD) = 확장 분개장을 받은 날과 엑셀로 아는 날 중 늦은 날. 모르면 null.
  *  엑셀로 아는 날은 올린 날까지, 다만 엑셀이 담은 마지막 달이 끝난 다음 날까지(지난달만 담은 파일을 늦게 올려도 그 뒤 달을 받은 것이 되지 않게). */
-type Out = { rows: RawRow[]; months: string[]; issues: string[]; lastDay: string | null };
+type Out = { rows: RawRow[]; months: string[]; issues: string[]; /** 확장보다 늦게 올렸지만 확장 분개장에 없는 해라 안 쓴 것. */ unused: string[]; lastDay: string | null };
 const memo = new WeakMap<object, WeakMap<object, Out>>();
 const NONE = {};
 
@@ -65,7 +65,8 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
   // 늦게 받은 엑셀부터: 한 달은 그 달을 담은 가장 늦은 엑셀 파일 하나만 쓴다. 바꾸는 날짜는 그 파일이 담은 첫~마지막 날짜.
   const files = Object.entries(excel?.parts ?? {}).filter(([, p]) => p.at > newest).sort(([, x], [, y]) => y.at.localeCompare(x.at));
   const issues: string[] = [];
-  const original = { rows: extRows, months: [], issues, lastDay: receivedDay(newest) };
+  const unused: string[] = [];
+  const original = { rows: extRows, months: [], issues, unused, lastDay: receivedDay(newest) };
   if (!files.length) return original;
   const match = journalMatcher(extRows);
   const byMonth = new Map<string, { rows: RawRow[]; from: string; to: string; at: string }>();
@@ -74,12 +75,13 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
     const pending: { row: RawRow; index: number }[] = [];
     const errors = new Map<string, number[]>();
     const error = (why: string, index: number) => (errors.get(why) ?? errors.set(why, []).get(why)!).push(index + 1);
+    const other = new Set<string>();
     let last: string | null = null;
     f.rows.forEach((r, i) => {
       const x = toRaw(r, last);
       if (!x) { last = null; error("날짜 확인", i); return; }
       last = x.da_date as string;
-      if (years.size && !years.has(last.slice(0, 4))) return;
+      if (years.size && !years.has(last.slice(0, 4))) { other.add(last.slice(0, 4)); return; }
       const mo = last.slice(0, 6);
       if (byMonth.has(mo)) return;
       if (!x.cd_acctit) { error("계정코드 확인", i); return; }
@@ -89,6 +91,7 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
       x.sq_acttax2 = `x:${name}:${i}`;
       (got.get(mo) ?? got.set(mo, []).get(mo)!).push(x);
     });
+    if (other.size) unused.push(`${name}의 ${[...other].sort().join("·")}년 전표는 자동으로 받은 장부에 없는 해라 쓰지 않음`);
     for (const index of match(pending)) error("거래처·소속 확인", index);
     // 자료 줄 번호는 머리글·합계 등을 뺀 저장 자료 기준이다.
     if (errors.size) {
@@ -108,5 +111,5 @@ function build(ext: Src | undefined, excel: Src | undefined): Out {
   const kept = extRows.filter((r) => !replaced(r));
   const days = months.map((mo) => { const d = receivedDay(byMonth.get(mo)!.at); return d && receivedLimit(d, `${addMonths(mo, 1)}01`); });
   const lastDay = [receivedDay(newest), ...days].filter((d): d is string => !!d).sort().at(-1) ?? null;
-  return { rows: [...kept, ...fromExcel], months, issues, lastDay };
+  return { rows: [...kept, ...fromExcel], months, issues, unused, lastDay };
 }

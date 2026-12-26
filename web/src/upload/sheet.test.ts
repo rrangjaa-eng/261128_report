@@ -13,7 +13,7 @@ describe("엑셀 올리기·백업 표", () => {
   it("올리는 자료 여섯 줄과 백업 세 줄. 올릴 것이 없으면 그렇게 말한다", () => {
     const h = renderUpload(view());
     expect([...h.matchAll(/<tr[^>]* data-up="([^"]+)"/g)].map((m) => m[1])).toEqual(["upload_journal", "upload_sales_purchase", "upload_tax_invoice", "upload_fundplan", "card", "upload_old_projects", "save", "restore", "saved"]);
-    expect(text(h)).toContain("지금 올릴 파일은 없습니다 자료는 모두 자동으로 받고 있습니다. 자동으로 못 받을 때만 여기서 올립니다.");
+    expect(text(h)).toContain("지금 올릴 파일은 없습니다 롯데카드만 위하고에 올리고, 나머지는 자동으로 받고 있습니다. 자동으로 못 받을 때만 여기서 올립니다.");
     expect(h).not.toMatch(/class="[^"]*\bnd\b/);
     expect(h).not.toContain("data-up-del");   // 올린 것이 없으면 지울 것도 없다
   });
@@ -27,7 +27,10 @@ describe("엑셀 올리기·백업 표", () => {
     expect(text(r)).toContain("그 뒤 자동으로 받은 자료를 씁니다.");
   });
   it("클라우드 자료를 보는 중(읽기 전용)이면 지우기 단추가 없다", () => {
-    expect(renderUpload(view({ uploads: J, readOnly: true }))).not.toContain("data-up-del");
+    const h = renderUpload(view({ uploads: J, readOnly: true, points: [{ name: "x", madeAt: "2026-12-25T05:10:00Z", counts: { fixes: {}, settings: [], edits: 0 } }] }));
+    expect(h).not.toContain("data-up-del");
+    for (const b of h.match(/<button[^>]*data-(?:up-pick|bk="restore"|point)[^>]*>/g)!) expect(b).toContain(" disabled");   // 바꿔도 저장되지 않는 일은 누를 수 없다
+    expect(text(h)).toContain("읽기 전용 보기라 여기서는 올릴 수 없습니다");
   });
   it("분개장이 계산에 쓰이면 어느 달인지, 보류면 노란 줄과 제목", () => {
     expect(text(row(renderUpload(view({ uploads: J, note: "계산에 씀: 2026년 10월" })), "upload_journal"))).toContain("계산에 씀: 2026년 10월");
@@ -54,6 +57,11 @@ describe("엑셀 올리기·백업 표", () => {
   });
   it("확장이 없으면 자동으로 받지 못한다고 말한다", () => {
     expect(text(renderUpload(view({ extension: false })))).toContain("확장 프로그램이 없어 자동으로 받지 못합니다");
+  });
+  it("확장이 있는지 아직 모르면 없다고도 받고 있다고도 하지 않는다", () => {
+    const h = text(renderUpload(view({ extension: null })));
+    expect(h).toContain("확장 프로그램을 확인하고 있습니다");
+    expect(h).not.toContain("자동으로 받지 못합니다");
   });
   it("백업: 언제 받고 되돌렸는지, 이 PC 밖으로 옮기지 말라는 말", () => {
     const h = renderUpload(view({ backup: { save: "2026-12-18T01:00:00Z" } }));

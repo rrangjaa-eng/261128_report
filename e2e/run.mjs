@@ -1378,6 +1378,13 @@ async function withoutExtension(vp) {
     if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
     await checkRoute(page, ROUTES.find((x) => x.hash === "#data"), problems);
   });
+  await step(`확장 없음 · ${vp.name} · 엑셀 올리기는 읽기 전용`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
+    const s = await page.evaluate(() => ({ title: document.querySelector("#upload-sheet h2")?.textContent ?? "", row: document.querySelector('#upload-sheet tr[data-up="upload_fundplan"]')?.textContent ?? "",
+      on: document.querySelectorAll('#upload [data-up-pick]:enabled, #upload [data-bk="restore"]:enabled, #upload [data-up-del]').length }));
+    if (!/읽기 전용/.test(s.title) || s.on) problems.push(`저장되지 않는 일을 막지 않음 ${JSON.stringify(s)}`);
+    if (!/보관만 합니다/.test(s.row)) problems.push(`클라우드에 올려 둔 자료가 「없음」으로 보임: ${s.row}`);
+  });
   for (const hash of ["#today", "#today/month", "#today/todo", "#report/month"]) {
     await step(`확장 없음 · ${vp.name} · ${hash}`, page, log, async (problems) => {
       await page.evaluate((h) => { location.hash = h; }, hash);

@@ -35,11 +35,12 @@ export async function uploadFiles(files: FileLike[], store: Store, read: Reader 
   return lines;
 }
 
-/** el 어디에나 끌어다 놓은 파일을 받는다(파일을 끌 때만). */
-function takeDrop(el: HTMLElement, take: (files: File[]) => unknown): void {
-  el.addEventListener("dragover", (e) => { if (!e.dataTransfer?.types.includes("Files")) return; e.preventDefault(); el.classList.add("is-over"); });
-  el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget as Node | null)) el.classList.remove("is-over"); });
-  el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("is-over"); void take(Array.from(e.dataTransfer?.files ?? [])); });
+/** el 에 끌어다 놓은 파일을 받는다(파일을 끌 때만). area 를 넓히면 그 안 어디에 놓아도 받고, 표시는 el 에 한다. el 이 안 보이면 받지 않는다. */
+function takeDrop(el: HTMLElement, take: (files: File[]) => unknown, area: HTMLElement = el): void {
+  const mine = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && el.offsetParent !== null;
+  area.addEventListener("dragover", (e) => { if (!mine(e)) return; e.preventDefault(); el.classList.add("is-over"); });
+  area.addEventListener("dragleave", (e) => { if (!area.contains(e.relatedTarget as Node | null)) el.classList.remove("is-over"); });
+  area.addEventListener("drop", (e) => { if (!mine(e)) return; e.preventDefault(); el.classList.remove("is-over"); void take(Array.from(e.dataTransfer?.files ?? [])); });
 }
 
 /** 받은 자료 쪽 끌어 놓기 칸(2026-12-01 시안): 엑셀 올리기와 같은 길(uploadFiles)로 저장한다. */
@@ -61,11 +62,10 @@ type Deps = BackupDeps & { /** 자료가 바뀜(올리기·지우기·되돌리�
 
 /** 자료 › 엑셀 올리기·백업(#data/upload). 결과 글과 파일 고르기는 표 밖에 두어 표를 다시 그려도 남는다. */
 export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
-  root.innerHTML = `<div class="up-say" role="status" hidden><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.xls,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
-  const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup"), box = q(".up-say");
+  root.innerHTML = `<div class="up-say" role="status"><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.xls,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
+  const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup");
   let points: SavedPoint[] | undefined, last: UploadView["backup"], busy = false;
   const say: Say = (t, lines = []) => {
-    box.hidden = !t;
     q(".tool-msg").textContent = t;
     q(".tool-list").replaceChildren(...lines.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
   };
@@ -76,24 +76,29 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   };
   /** 한 번에 하나만(누른 것이 끝나기 전에 또 누르지 않게). */
   const once = async (run: () => Promise<unknown>) => {
-    if (busy) return;
+    if (busy) return say(q(".tool-msg").textContent ?? "", ["앞 일이 아직 끝나지 않았습니다. 끝난 뒤 다시 해 주세요."]);
     busy = true; root.setAttribute("aria-busy", "true");
     try { await run(); } catch (e) { say(`하지 못했습니다: ${(e as Error)?.message ?? e}`); } finally { busy = false; root.removeAttribute("aria-busy"); draw(); }
   };
   const readLast = async () => { last = readBackupTimes(await readNoted(d.backend, BACKUP_TIMES, "백업한 때")); };
-  const mark = (k: "save" | "restore") => updateStored(d.backend, BACKUP_TIMES, readBackupTimes, (t) => ({ ...t, [k]: new Date().toISOString() })).then((t) => { last = t; }).catch(() => undefined);   // 못 적어도 한 일은 끝난 것(알림은 updateStored 가 냄)
+  const mark = async (k: "save" | "restore") => {
+    try { last = await updateStored(d.backend, BACKUP_TIMES, readBackupTimes, (t) => ({ ...t, [k]: new Date().toISOString() })); }
+    catch { /* 알림은 updateStored 가 냈다. 때를 못 적어도 백업·되돌리기는 끝난 일이므로 이어 간다. */ }
+  };
 
   const upload = (fs: File[]) => (fs.length ? once(async () => {
+    if (d.view().readOnly) return say("읽기 전용 보기라 올리지 않았습니다. 수집 확장이 있는 PC에서 올리세요.");
     say("읽는 중…");
     const lines = await uploadFiles(fs, d.store);
     say(`파일 ${cnt(fs.length)}개를 읽었습니다.`, lines);
     d.onChange();
   }) : undefined);
   const remove = (kind: UploadKind, file?: string) => once(async () => {
-    const parts = (await d.store.loadUploads())[kind]?.parts ?? {}, names = file === undefined ? Object.keys(parts) : [file], n = names.reduce((s, f) => s + (parts[f]?.rows.length ?? 0), 0);
+    const parts = (await d.store.loadUploads())[kind]?.parts ?? {}, names = Object.keys(parts).filter((f) => file === undefined || f === file), n = names.reduce((s, f) => s + (parts[f]?.rows.length ?? 0), 0);
+    if (!names.length) { say("이미 지워졌습니다."); return d.onChange(); }
     if (!confirm(`올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웁니다.\n${names.join("\n")}\n\n자동으로 받은 자료는 그대로입니다. 다시 쓰려면 파일을 다시 올려야 합니다.`)) return say("지우지 않았습니다.");
-    await d.store.removeUpload(kind, file);
-    say(`올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웠습니다.`);
+    const gone = await d.store.removeUpload(kind, names.map((f) => ({ name: f, at: parts[f]!.at })));
+    say(gone === names.length ? `올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웠습니다.` : `파일 ${cnt(names.length)}개 가운데 ${cnt(gone)}개를 지웠습니다. 나머지는 그 사이 바뀌어 그대로 두었습니다.`);
     d.onChange();
   });
   const look = () => once(async () => {
@@ -118,16 +123,17 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   });
   root.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
-    if (!b || busy) return;
+    if (!b) return;
     const s = b.dataset;
-    if (s.upPick !== undefined) files.click();
+    if (busy && (s.upPick !== undefined || s.upDel || s.bk || s.point)) void once(async () => undefined);   // 알림만
+    else if (s.upPick !== undefined) files.click();
     else if (s.upDel) void remove(s.upDel as UploadKind, s.file);
     else if (s.bk === "save") void once(async () => { if (await saveBackupFile(d, say)) await mark("save"); });
     else if (s.bk === "restore") back.click();
     else if (s.bk === "look") void look();
     else if (s.point) { const p = points?.[Number(s.point)]; if (p) void add(p); }
   });
-  takeDrop(root, upload);
+  takeDrop(root, upload, document.body);   // 제목 줄·표 아래 빈 곳에 놓아도 브라우저가 파일을 열지 않게
   void readLast().then(draw);
   draw();
   return { draw };
