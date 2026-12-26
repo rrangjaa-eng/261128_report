@@ -18,7 +18,7 @@ export function invoiceOf(lines: readonly JournalLine[]): Pick<InvoiceInfo, "inv
 }
 
 export interface IncomingInput {
-  plan: PlanItem[]; done: ReadonlySet<string>; links: PlanLink[]; vouchers: ReadonlyMap<string, JournalLine[]>; trades: TradeReceivable[];
+  plan: PlanItem[]; done: ReadonlySet<string>; links: PlanLink[]; vouchers: ReadonlyMap<string, readonly JournalLine[]>; trades: TradeReceivable[];
   /** 약속한 날이 지난 입금(미수): 화면 id 와 계산에서 쓰는 id(late:계획 줄 · ar:거래처:순번). */
   late: { id: string; src: string }[];
   asOf: string; end4: string; rid: (id: string) => string; projectName: (code: string) => string;
@@ -34,7 +34,7 @@ export function incomingOf(x: IncomingInput): NonNullable<ReportModel["incoming"
     return { ...v, invoice: v.invoice ?? (day && toIso(day)), projects: codes.map((c) => ({ code: x.rid(c), name: x.projectName(c) })), key, ...(ref ? { ref } : {}) };
   };
   const ofPlan = (id: string) => { const l = link.get(id); return info(l?.status === "하나" ? x.vouchers.get(l.vouchers[0]!) ?? [] : [], trade(item.get(id)?.tradeCode), l?.originDate ?? null, item.get(id)?.ref); };
-  const voucherOfLine = new Map<string, JournalLine[]>();
+  const voucherOfLine = new Map<string, readonly JournalLine[]>();
   for (const ls of x.vouchers.values()) for (const l of ls) if (l.debit > 0 && inAny(l.account, TRADE_RECEIVABLE)) voucherOfLine.set(lineId(l), ls);
   const open = new Map<string, { o: TradeReceivable["open"][number]; key: string }>(x.trades.flatMap((t) => t.open.map((o, i) => [`ar:${t.tradeCode}:${i}`, { o, key: trade(t.tradeCode) }] as const)));
   const ofLate = (src: string) => { const a = open.get(src); return a ? info(voucherOfLine.get(a.o.evidence) ?? [], a.key, a.o.date) : ofPlan(src.replace(/^late:/, "")); };
