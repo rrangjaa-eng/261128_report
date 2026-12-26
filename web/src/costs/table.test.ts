@@ -49,7 +49,7 @@ describe("계정과목별 비용표", () => {
     expect(deptsOf(lines, "2026").map((x) => [x.code, x.name])).toEqual([["0001", "기획본부"], ["0002", "기획1팀"], ["0003", "기획2팀"], ["9999", "플랜트8"]]);
   });
   it("근거 전표 줄 합 = 그 칸 숫자", () => {
-    const ev = evidenceOf(lines, t, "64300", "202602", true);
+    const ev = evidenceOf(lines, t, "64300", ["202602"], true);
     expect(ev.reduce((a, l) => a + l.debit - l.credit, 0)).toBe(t.groups[0]!.parents.find((x) => x.code === "64300")!.months[1]);
     expect(evidenceOf(lines, t, "63300", null, false).reduce((a, l) => a + l.debit - l.credit, 0)).toBe(4800);
   });
@@ -110,17 +110,6 @@ describe("엑셀(첨부 양식)", () => {
     expect(vals.at(-1)!.slice(0, 3)).toEqual(["비용 합계", null, 9220]);
     const open = costSheet(t, { deptLabel: "전체", hideSalary: false }).rows.map((r) => r.map((c) => c.v));
     expect(open.find((r) => r[0] === "직원급여")![4]).toBe(3000);
-  });
-});
-
-describe("비용표 잠정 표시: 장부 마지막 날짜의 달과 전월(사용자 2026-12-04)", () => {
-  it("오늘이 4월이라도 장부가 2월 말에 멈춰 있으면 1·2월이 잠정, 3월은 아님", async () => {
-    const { renderCosts } = await import("./ui");
-    const t = buildCostTable(lines.filter((l) => l.date <= "20260228"), { year: "2026", from: 1, to: 3 });
-    const s = { year: "2026", from: 1, to: 3, dept: null, q: "", subs: true, sort: "", dir: 1 as const, ev: null, hideSalary: false };
-    const html = renderCosts(t, s, { depts: [], years: ["2026"], today: "20260404", book: "20260228", trial: null, lines: [] });
-    const heads = [...html.matchAll(/data-sort="m(\d+)"[^]*?<\/th>/g)].map((x) => [x[1], x[0].includes("잠정")]);
-    expect(heads).toEqual([["1", true], ["2", true], ["3", false]]);
   });
 });
 

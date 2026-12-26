@@ -1,14 +1,15 @@
 // 자금계획 변동 화면 한 장(사용자 승인 2026-12-26): 지난 주간 보고의 4주 끝 잔액에서 지금 4주 끝 잔액까지 줄마다 잇고, 옆 단추로 처음 계획과 견준다.
 // 줄은 자금계획 기록의 원전표 열쇠로만 따라간다(calc/planchanges.ts). 잔액은 대표 보고 모델(projection·lastWeek) 그대로 읽는다.
-import type { ReportModel } from "../report/model";
+import type { PlanFlow, ReportModel } from "../report/model";
 import { projection, type ViewState } from "../report/docs";
 import { movedWhy, planEnd } from "../report/changes";
 import { esc } from "../report/format";
 import { ftAttrs, ftSort, ftWrap, type FtOpt } from "../report/filterTable";
 import { caret, dTd, ghName, nTd, pair, sheetBox, sumTd, th, type Span } from "../report/sheet";
 import type { JournalLine } from "../calc/journal";
-import { logTimeOf, mondayOf, planChanges, seoulDay, type ChangeRow, type NowLine, type PlanLog } from "../calc/planchanges";
+import { linesAt, logTimeOf, mondayOf, notInReport, planChanges, seoulDay, type ChangeRow, type NowLine, type PlanLog } from "../calc/planchanges";
 import { mdKo, shortDate, toYmd, weekdayOf } from "../calc/util";
+import { planDirection } from "../../../server/planrow.mjs";
 import { amt, cnt, eokT, wonT } from "../calc/money";
 
 export interface PlanCtx { log: PlanLog; now: { at: string; lines: Record<string, NowLine> }; journal: JournalLine[]; today: string }
@@ -35,13 +36,17 @@ export function planBridge(c: PlanCtx, w: WeekNow): Bridge | null {
   // 4주 안: 기준일 다음 날부터. 출금 날이 기준일과 같으면 그날 출금도 보고에 든다(docs.ts payoutsOf 가 따로 더함).
   const inside = (a: string, z: string, pay: string) => (dir: ChangeRow["dir"], d: string | null) => !!d && d <= z && (d > a || (dir === "out" && d === a && d === toYmd(pay)));
   const wasIn = inside(from, to, lw.payDate), nowIn = inside(asOf, end, fw.payDate);
-  const since = logTimeOf(c.log, lw.plan.map((x) => ({ dir: x.kind === "들어옴" ? "in" as const : "out" as const, d: toYmd(x.date), a: x.amount })), from, to, lw.at ?? `${lw.payDate}T15:00:00Z`);   // 저장한 때를 안 남긴 옛 기록은 그 출금 날이 끝날 때까지(서울)
+  const planOf = (plan: readonly PlanFlow[]) => plan.map((x) => ({ dir: x.kind === "들어옴" ? "in" as const : "out" as const, d: toYmd(x.date), a: x.amount, ref: x.ref, trade: x.key.startsWith("t:") ? x.key.slice(2) : undefined })), sent = planOf(lw.plan);
+  const since = logTimeOf(c.log, sent, from, to, lw.at ?? `${lw.payDate}T15:00:00Z`);   // 저장한 때를 안 남긴 옛 기록은 그 출금 날이 끝날 때까지(서울)
   if (!since) return null;
-  const rows = planChanges(c.log, c.now, c.journal, { since, keep: (a, b, dir) => wasIn(dir, a.d) !== nowIn(dir, b.d) }).map((r): BridgeRow => {
-    const a = wasIn(r.dir, r.firstDate), b = nowIn(r.dir, r.nowDate), sign = r.dir === "in" ? 1 : r.dir === "out" ? -1 : 0;   // 입금·출금을 모르면 잔액에 더하지도 빼지도 않는다
+  // 보고는 장부에서 이미 끝난 줄을 뺀 일정을 쓴다(inflow.ts openPlan). 그때도 지금도 보고에 없는 줄은 자금계획에 남아 있어도 4주 밖으로 본다.
+  const absent = notInReport(linesAt(c.log, since), sent, from, to);
+  const done = fw.plan ? notInReport(Object.entries(c.now.lines).map(([key, l]) => ({ key, dir: planDirection(l.io), d: l.d, a: l.a })), planOf(fw.plan), asOf, end) : new Set<string>();
+  const rows = planChanges(c.log, c.now, c.journal, { since, absent, keep: (a, b, dir, key) => wasIn(dir, a.d) !== (nowIn(dir, b.d) && !done.has(key)) }).filter((r) => !(absent.has(r.key) && done.has(r.key))).map((r): BridgeRow => {
+    const a = wasIn(r.dir, r.firstDate), b = nowIn(r.dir, r.nowDate) && !done.has(r.key), sign = r.dir === "in" ? 1 : r.dir === "out" ? -1 : 0;   // 입금·출금을 모르면 잔액에 더하지도 빼지도 않는다
     const why = r.kind === "없어짐" ? goneWhy(r) : [
       r.kind === "새로 생김" ? "새로 잡혔습니다." : movedWhy({ date: r.firstDate!, amount: r.firstAmt! }, { date: r.nowDate!, amount: r.nowAmt! }),
-      r.nowDate! < asOf ? pastWhy(r) : r.nowDate === asOf && !b ? "예정일이 장부 기준일이라 4주 합계에는 없습니다."
+      done.has(r.key) ? `장부에서 이미 ${r.dir === "in" ? "들어온" : "나간"} 것으로 확인되어 이번 보고 일정에서 뺐습니다.` : r.nowDate! < asOf ? pastWhy(r) : r.nowDate === asOf && !b ? "예정일이 장부 기준일이라 4주 합계에는 없습니다."
         : r.kind === "그대로" ? "한 주가 지나 4주 안에 들어왔습니다." : a && !b ? "4주 밖으로 나갔습니다." : !a && b && r.kind !== "새로 생김" ? "4주 안에 들어왔습니다." : "",
       r.dir ? "" : "입금인지 출금인지 몰라 잔액에는 넣지 않았습니다.",
     ].filter(Boolean).join(" ");
@@ -68,7 +73,7 @@ function steps(r: ChangeRow, year: number): string {
 <p class="meta">원전표 ${esc(r.key)} · 거래처코드 ${esc(r.tradeCode)}${r.kind === "없어짐" ? ` · ${esc(r.note)}` : ""}</p></div>`;
 }
 const nameCell = (r: ChangeRow, x: string) => `<td>${caret(esc(r.trade || r.tradeCode), esc(x))}</td>`;
-const attrsOf = (r: ChangeRow, k: string[], g: string[], s: Record<string, number | string | null>) => ftAttrs({ k, g: g.join(" "), q: `${r.trade} ${r.tradeCode} ${r.key}`, by: { side: `${sideOf(r)}|${SIDES[sideOf(r)]}` },
+const attrsOf = (r: ChangeRow, k: string[], g: string[], s: Record<string, number | string | null>) => ftAttrs({ k, g, q: `${r.trade} ${r.tradeCode} ${r.key}`, by: { side: `${sideOf(r)}|${SIDES[sideOf(r)]}` },
   s: { name: r.trade || r.tradeCode, was: r.firstDate, now: r.nowDate, wasA: r.firstAmt, nowA: r.nowAmt, ...s } });
 const wrap = (id: string, o: Omit<FtOpt, "find" | "ph" | "limit" | "by">, headCells: string, html: string) => ftWrap(id, { find: "거래처·코드", ph: "거래처·코드", limit: 200, ...o,
   by: { options: [{ k: "side", label: "입금·출금" }], shut: [], always: [`0|${SIDES[0]}`, `1|${SIDES[1]}`], head: `<tr class="ft-gh sum">${ghName("건")}${headCells}</tr>` } }, html);

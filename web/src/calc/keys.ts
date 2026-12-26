@@ -65,6 +65,9 @@ export function planRefOf(rmk: unknown, cdTrade: unknown): string | null {
   return o.ok ? `${o.code10}-${o.date}${o.seq}` : null;
 }
 
+/** 원전표 열쇠 두 꼴을 잇는다: planRefOf(거래처코드 10자리) → planOriginKey(앞 0 뗌). */
+export const originKeyOfRef = (ref: string): string => { const [code = "", rest = ""] = ref.split("-"); return `${tradeKey(code)}-${rest}`; };
+
 /** 자금계획 줄을 이을 때 필요한 칸만. cashflow.ts PlanItem 과 원문 줄 모두에서 만들 수 있다. */
 export interface PlanKeyRow { id: string; direction: "in" | "out"; amount: number; tradeCode: string; remark: string }
 

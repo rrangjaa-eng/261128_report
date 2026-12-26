@@ -1,6 +1,6 @@
 /* 시안 대조 수정(2026-12-02, 사용자 승인 시안 2026-12-01): 줄을 누르면 오른쪽 근거 서랍. */
 
-section.closing > dl.figs, section.cost > dl.figs { display: none; }
+section.closing > dl.figs { display: none; }
 
 /* 줄 누르기 → 서랍 */
 tr.row-click { cursor: pointer; }

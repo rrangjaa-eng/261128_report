@@ -44,3 +44,12 @@ export const figT = (r: string, n: Won) => (record(r, n), ref(r, wonT(n)));
 export const isCashRef = (ref: string) => /^(mincash|fw-|flow-|req|ap|pay|acct)/.test(ref);
 /** 점검 항목 한 줄의 주소 열쇠(#own/chk-…). 제목에서 글자·숫자만 남긴다(주소에 그대로 넣을 수 있게). */
 export const chkRef = (title: string) => "chk-" + title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+
+/** 달마다 표의 칸: 고른 달(open, 1~12)이 든 분기는 달별로, 나머지는 분기로 묶는다. open 이 null 이면 모두 분기로. head 는 줄이 있는 달까지, q 는 몇째 분기(0~3). 월별 손익·비용표가 함께 쓴다. */
+export function byQuarter<T>(xs: readonly T[], monthOf: (x: T) => number, open: number | null): { head: string; q: number; items: T[]; one: boolean }[] {
+  const q = (m: number) => Math.floor((m - 1) / 3), at = open === null ? -1 : q(open);
+  return [0, 1, 2, 3].flatMap<{ head: string; q: number; items: T[]; one: boolean }>((i) => {
+    const mine = xs.filter((x) => q(monthOf(x)) === i), a = mine.length ? monthOf(mine[0]!) : 0, z = mine.length ? monthOf(mine.at(-1)!) : 0;
+    return !mine.length ? [] : i === at ? mine.map((x) => ({ head: `${monthOf(x)}월`, q: i, items: [x], one: true })) : [{ head: a === z ? `${a}월` : `${a}~${z}월`, q: i, items: mine, one: false }];
+  });
+}

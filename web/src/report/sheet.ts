@@ -28,10 +28,10 @@ export function pair(x: string, head: string, cols: number, body: string, attrs 
 }
 
 /** 표 아래 한 줄: 이름과 요약. body 가 있으면 눌러 펼치고, href 면 그 화면으로 간다. */
-export type LowerRow = { label: string; text: string } & ({ x: string; body: string } | { href: string });
+export type LowerRow = { label: string; text: string; /** 확인할 것이 있는 줄(노란 바탕) */ nd?: boolean } & ({ x: string; body: string } | { href: string });
 export const lowerTable = (xs: LowerRow[]): string => `<table class="csh csh-l"><tbody>${xs.map((r) => ("href" in r
   ? `<tr class="csh-x"><td><a href="${esc(r.href)}">${esc(r.label)}</a></td><td class="wy">${esc(r.text)}</td></tr>`
-  : pair(r.x, `<td>${caret(esc(r.label), r.x)}</td><td class="wy">${esc(r.text)}</td>`, 2, r.body))).join("")}</tbody></table>`;
+  : pair(r.x, `<td>${caret(esc(r.label), r.x)}</td><td class="wy">${esc(r.text)}</td>`, 2, r.body, "", r.nd ? "nd" : ""))).join("")}</tbody></table>`;
 
 /** 기간(또는 보는 틀) 하나: 단추 이름 · 제목과 한 줄 · 표. 첫 것이 처음 보이는 것. */
 export interface Span { k: string; name: string; title: string; lead: string; html: string; /** 이 기간에서만 보이는 오른쪽 단추 */ go?: string }
@@ -103,25 +103,32 @@ export interface Sheet {
   /** 바깥에서(찾아와서) 바뀐 펼침·기간을 기억한다. */
   keep(): void;
 }
-/** 표 한 장의 움직임. root 는 다시 그려도 남는 바깥 칸, draw 는 #id 표의 HTML. 고른 기간은 keepKey 로 이 브라우저에 기억. */
-export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw: () => string): Sheet {
+/** 표 한 장의 움직임. root 는 다시 그려도 남는 바깥 칸, draw 는 #id 표의 HTML. 고른 기간은 keepKey 로 이 브라우저에 기억.
+ *  fill(줄 x) = 펼칠 때 만드는 내역(계정마다 전표 수백 줄처럼 미리 다 그리면 무거운 것). null 이면 이미 그려 둔 내역 그대로. */
+export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw: () => string, fill?: (x: string) => string | null): Sheet {
   let open: string | null = null, html = "", span = keepGet<string>(keepKey) ?? null;
   const box = () => root.querySelector<HTMLElement>(`#${id}`);
+  // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
+  const pages = (xr: HTMLElement) => xr.querySelectorAll<HTMLTableElement>("table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: `${id}|${xr.id}|${i}` }));
+  const show = (b: HTMLElement) => {
+    const xr = open === null ? null : b.querySelector<HTMLElement>(`#${CSS.escape(`x-${open}`)}`), body = xr && fill ? fill(open!) : null;
+    if (xr && body !== null) { xr.querySelector("td")!.innerHTML = body; pages(xr); }
+    openRow(b, open);
+  };
   const settle = () => {
     const b = box();
     if (!b) return;
-    // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
-    b.querySelectorAll<HTMLTableElement>(".xr table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: `${id}|${t.closest(".xr")!.id}|${i}` }));
-    openRow(b, open);
+    b.querySelectorAll<HTMLElement>("tr.xr").forEach(pages);
+    show(b);
     if (span && b.querySelector(`[data-span="${CSS.escape(span)}"]`)) showSpan(b, span);
   };
-  const setOpen = (x: string | null) => { open = x; const b = box(); if (b) openRow(b, x); };
+  const setOpen = (x: string | null) => { open = x; const b = box(); if (b) show(b); };
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>(`#${id}`);
     if (!b) return;
     const sp = t.closest<HTMLElement>("[data-span]"), go = t.closest<HTMLElement>("[data-xopen]"), tr = t.closest<HTMLElement>("tr[data-x]"), link = t.closest("tr.csh-x")?.querySelector<HTMLAnchorElement>("td:first-child > a");
     if (sp) { span = sp.dataset.span!; keepSet(keepKey, span); showSpan(b, span); }
-    else if (go) { setOpen(go.dataset.xopen!); b.querySelector(`#x-${go.dataset.xopen}`)?.scrollIntoView({ block: "nearest" }); }
+    else if (go) { setOpen(go.dataset.xopen!); b.querySelector(`#${CSS.escape(`x-${go.dataset.xopen}`)}`)?.scrollIntoView({ block: "nearest" }); }
     else if (tr && (t.closest(".cs-b") || !t.closest("a, button, input, select, summary"))) setOpen(tr.dataset.x === open ? null : tr.dataset.x!);
     else if (link && !t.closest("a")) link.click();
   });
@@ -142,6 +149,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
       const b = box();
       open = b?.querySelector<HTMLElement>(".xr:not([hidden])")?.id.slice(2) ?? null;
       span = b?.querySelector<HTMLElement>('[data-span][aria-pressed="true"]')?.dataset.span ?? span;
+      if (b) show(b);
     },
   };
 }

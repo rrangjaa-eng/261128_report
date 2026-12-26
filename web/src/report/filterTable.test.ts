@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftAttrs, ftSort, ftSumText, ftWrap, groupNames, groupOpen, toggleGroup, type FtState } from "./filterTable";
+import { ftAttrs, gOk, ftSort, ftSumText, ftWrap, groupNames, groupOpen, toggleGroup, type FtState } from "./filterTable";
 
 describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고르기 상자(2026-12-04 제안서 3번)", () => {
   const chips = [{ k: "all", label: "전체", n: 9 }, { k: "a", label: "가", n: 5 }, { k: "b", label: "나", n: 3 }, { k: "c", label: "다", n: 2 }, { k: "d", label: "라", n: 1 }];
@@ -73,6 +73,10 @@ describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶�
     expect(ftWrap("x", { find: "이름", by: { ...by, options: [by.options[0]!] } }, "<table></table>")).not.toContain("data-ftby");
     expect(ftWrap("x", { find: "이름" }, "<table></table>")).not.toMatch(/data-by|ft-gh-t/);
   });
+  it("묶음마다 적을 말은 표에 싣고, 따옴표가 있어도 속성이 깨지지 않는다", () => {
+    const h = ftWrap("x", { find: "이름", by: { options: [{ k: "sec", label: "구분" }], notes: { "1|매출원가": { html: '<b class="q">확인</b>', nd: true } }, head: `<tr class="ft-gh"><td data-ft-note></td></tr>` } }, "<table></table>");
+    expect(JSON.parse(/data-notes="([^"]*)"/.exec(h)![1]!.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">"))).toEqual({ "1|매출원가": { html: '<b class="q">확인</b>', nd: true } });
+  });
   it("줄은 기준마다 제 묶음(순서|이름)을 갖는다", () => {
     expect(ftAttrs({ q: "가", by: { month: "03|12월", team: "1|기획" } })).toContain(' data-by-month="03|12월" data-by-team="1|기획"');
   });
@@ -106,5 +110,16 @@ describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶�
     expect(h).toContain('data-always="[&quot;1|가&quot;]"');
     expect(h).toContain('<option value="90" selected>최근 90일</option><option value="">모두</option>');
     expect(h).not.toContain("등록한 때 전체");
+  });
+});
+
+describe("고르는 값에 빈칸이 있어도 한 덩어리(거래처코드 없는 「기타 입금」, 팀 이름)", () => {
+  it("줄의 값과 고른 값이 같은 규칙으로 견줘진다", () => {
+    const row = (g: string | string[]) => ({ dataset: { g: /data-g="([^"]*)"/.exec(ftAttrs({ q: "", g }))![1]! } }) as unknown as HTMLElement;
+    expect(gOk(row("기타 입금"), "기타 입금")).toBe(true);
+    expect(gOk(row("기타 입금"), "기타")).toBe(false);
+    expect(gOk(row(["90", "year"]), "year")).toBe(true);
+    expect(gOk(row([]), "year")).toBe(false);
+    expect(gOk(row([]), "")).toBe(true);
   });
 });

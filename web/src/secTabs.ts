@@ -112,7 +112,7 @@ export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageO
   const per = perPage(isNarrow(), opt?.fixed ? pc : Infinity, pc);
   // 딸린 줄(pager.ts TAIL_ROW)은 쪽 수에 세지 않고 윗줄과 함께 숨긴다(markRow).
   const main = Array.from(tb.rows).filter((r) => !r.matches(TAIL_ROW));
-  pageRows(main, table.closest(".tw, .proof-ev, .cost-scroll") ?? table, per, opt && typeof opt === "object" ? opt : {});
+  pageRows(main, table.closest(".tw, .proof-ev") ?? table, per, opt && typeof opt === "object" ? opt : {});
 }
 /** 긴 카드 목록(ul.items 등)을 쪽으로. 쪽 크기: PC 5개, 휴대폰 3개. key: 다시 그려도 보던 쪽을 기억한다. */
 export function pageList(ul: HTMLElement | null, opt: PageOpt = {}): void {
