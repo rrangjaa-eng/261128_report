@@ -21,10 +21,10 @@ const paid = [{ date: "20261224", voucher: "9", account: "10800", accountName: "
 const ctx = (today = "20261230"): PlanCtx => ({ log, now: nowOf(), journal: paid, today });
 /** 지난 보고: 12/20 기준, 4주 끝 1/16. 지금: 12/30 기준, 4주 끝 1/30. */
 function week(): NonNullable<WeekNow> {
-  const s = makeSample(), st = { added: new Set<string>() }, plan = [["들어옴", "2026-12-24", 500], ["나감", "2026-12-28", 100], ["나감", "2027-01-05", 40], ["나감", "2027-01-06", 60]] as const;
+  const s = makeSample(), st = { added: new Set<string>() }, plan = [["들어옴", "2026-12-24", 500, 1], ["나감", "2026-12-28", 100, 2], ["나감", "2027-01-05", 40, 5], ["나감", "2027-01-06", 60, 6]] as const;
   s.asOf = "2026-12-30"; s.fourWeeks.weeks = s.fourWeeks.weeks.slice(0, 4).map((w, i) => ({ ...w, ...(i === 3 ? { to: "2027-01-30" } : {}) }));
   delete s.fourWeeks.plan;
-  s.lastWeek = { payTotal: 0, opening: s.fourWeeks.opening - 400, low: 0, end4w: projection(s, st).weeks.at(-1)!.end - 1000, overdue: 0, sales: 0, payDate: "2026-12-24", asOf: "2026-12-20", plan: plan.map(([kind, date, amount], i) => ({ key: `t:${i}`, kind, date, amount, label: "" })) };
+  s.lastWeek = { payTotal: 0, opening: s.fourWeeks.opening - 400, low: 0, end4w: projection(s, st).weeks.at(-1)!.end - 1000, overdue: 0, sales: 0, payDate: "2026-12-24", asOf: "2026-12-20", plan: plan.map(([kind, date, amount, t]) => ({ key: `t:${t}`, kind, date, amount, label: "" })) };
   return { m: s, st };
 }
 
@@ -63,11 +63,21 @@ describe("지난 보고와 견주기: 4주 끝 잔액이 줄마다 이어진다"
     expect(r.reduce((s, x) => s + x.effect, 0)).toBe(340 + 15);
   });
   it("지금 보고가 이미 끝난 것으로 뺀 줄은 자금계획에 남아 있어도 4주 안으로 세지 않는다", () => {
-    const w = week(), plan = [["들어옴", "2027-01-25", 900], ["나감", "2027-01-04", 130], ["나감", "2027-01-08", 70]] as const;
-    w.m.fourWeeks.plan = plan.map(([kind, date, amount], i) => ({ key: `t:${i}`, kind, date, amount, label: "" }));   // 6번(1/6 지급 60)이 빠짐
+    const w = week(), plan = [["들어옴", "2027-01-25", 900, 3], ["나감", "2027-01-04", 130, 2], ["나감", "2027-01-08", 70, 4]] as const;
+    w.m.fourWeeks.plan = plan.map(([kind, date, amount, t]) => ({ key: `t:${t}`, kind, date, amount, label: "" }));   // 6번(1/6 지급 60)이 빠짐
     const r = planBridge(ctx(), w)!.rows.find((x) => x.tradeCode === "6");
     expect(r).toMatchObject({ kind: "그대로", in4: true, effect: 60 });
     expect(r!.why).toBe("장부에서 이미 나간 것으로 확인되어 이번 보고 일정에서 뺐습니다.");
+  });
+  it("날짜와 금액이 같은 줄이 둘이면 보고 일정의 원전표(없으면 거래처)로 가려, 실제로 빠진 줄만 빠졌다고 한다", () => {
+    for (const ref of [undefined, "0000000009-2026120101"]) {
+      const c = ctx(), w = week(), one = (t: string) => ({ t, tn: `가상 ${t}`, f: "102", io: "지급", d: "20270108", a: 70 });
+      const now = { ...c.now, lines: { ...c.now.lines, "9-2026120101": one("9") } };   // 4번과 9번이 같은 날 같은 금액, 보고에는 9번만 남음
+      w.m.fourWeeks.plan = [{ key: "t:9", ...(ref ? { ref } : {}), kind: "나감", date: "2027-01-08", amount: 70, label: "" }];
+      const at = (k: string) => planBridge({ ...c, now }, w)!.rows.find((x) => x.tradeCode === k);
+      expect(at("9")).toMatchObject({ effect: -70, kind: "새로 생김" });
+      expect(at("4")?.in4 ?? false).toBe(false);
+    }
   });
   it("예정일이 장부 기준일과 같으면 지났다고 하지 않고, 하루라도 앞서면 지났다고 한다", () => {
     const c = ctx(), put = (d: string) => planBridge({ ...c, now: { ...c.now, lines: { ...c.now.lines, "2-2026120101": { ...c.now.lines["2-2026120101"]!, d } } } }, week())!.rows.find((x) => x.tradeCode === "2")!.why;

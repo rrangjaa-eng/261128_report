@@ -36,7 +36,7 @@ export function planBridge(c: PlanCtx, w: WeekNow): Bridge | null {
   // 4주 안: 기준일 다음 날부터. 출금 날이 기준일과 같으면 그날 출금도 보고에 든다(docs.ts payoutsOf 가 따로 더함).
   const inside = (a: string, z: string, pay: string) => (dir: ChangeRow["dir"], d: string | null) => !!d && d <= z && (d > a || (dir === "out" && d === a && d === toYmd(pay)));
   const wasIn = inside(from, to, lw.payDate), nowIn = inside(asOf, end, fw.payDate);
-  const planOf = (plan: readonly PlanFlow[]) => plan.map((x) => ({ dir: x.kind === "들어옴" ? "in" as const : "out" as const, d: toYmd(x.date), a: x.amount })), sent = planOf(lw.plan);
+  const planOf = (plan: readonly PlanFlow[]) => plan.map((x) => ({ dir: x.kind === "들어옴" ? "in" as const : "out" as const, d: toYmd(x.date), a: x.amount, ref: x.ref, trade: x.key.startsWith("t:") ? x.key.slice(2) : undefined })), sent = planOf(lw.plan);
   const since = logTimeOf(c.log, sent, from, to, lw.at ?? `${lw.payDate}T15:00:00Z`);   // 저장한 때를 안 남긴 옛 기록은 그 출금 날이 끝날 때까지(서울)
   if (!since) return null;
   // 보고는 장부에서 이미 끝난 줄을 뺀 일정을 쓴다(inflow.ts openPlan). 그때도 지금도 보고에 없는 줄은 자금계획에 남아 있어도 4주 밖으로 본다.

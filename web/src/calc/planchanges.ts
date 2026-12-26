@@ -12,7 +12,7 @@ import type { RawRow } from "./journal";
 import type { JournalLine } from "./journal";
 import { inGroup } from "./accounts";
 import { amt, signedAmt } from "./money";
-import { voucherOrder, isOriginAccount, paidOriginDate, planOriginKey, tradeKey, voucherKey, groupByVoucher } from "./keys";
+import { voucherOrder, isOriginAccount, originKeyOfRef, paidOriginDate, planOriginKey, tradeKey, voucherKey, groupByVoucher } from "./keys";
 import { planDirection, planLines } from "../../../server/planrow.mjs";
 import { daysBetween, lineId, seoulYmd, mdPad as md } from "./util";
 
@@ -129,13 +129,17 @@ export function logTimeOf(log: PlanLog, was: readonly { dir: "in" | "out"; d: st
 const stateAt = (L: PlanLogLine, t: string) => (L.x && L.x <= t ? undefined : L.h.filter((e) => e[0] <= t).at(-1));
 
 /** 보고에 실린 일정(was)에 없는 자금계획 줄: 보고는 장부에서 이미 끝난 줄을 뺀 일정을 쓴다(inflow.ts openPlan).
- *  같은 입출금·날짜·금액으로 짝을 지어 남은 줄. 보고에서 날짜나 금액을 고친 줄(짝 없는 일정과 날짜나 금액 하나가 같음)은 실린 것으로 본다. from 뒤 ~ to 까지만. */
-export function notInReport(lines: readonly { key: string; dir: "in" | "out" | null; d: string; a: number }[], was: readonly { dir: "in" | "out"; d: string; a: number }[], from: string, to: string): Set<string> {
-  const left = [...was], out = new Set<string>();
-  const take = (hit: (x: (typeof left)[number]) => boolean) => { const i = left.findIndex(hit); if (i >= 0) left.splice(i, 1); return i >= 0; };
-  const rest = lines.filter((l) => l.dir && l.d > from && l.d <= to).filter((l) => !take((x) => x.dir === l.dir && x.d === l.d && x.a === l.a));
-  for (const l of rest) if (!take((x) => x.dir === l.dir && (x.d === l.d || x.a === l.a))) out.add(l.key);
-  return out;
+ *  일정에 원전표가 있으면 그 원전표 줄하고만, 없으면(옛 기록) 거래처가 같은 줄하고만 짝을 짓는다. 거래처까지 모르는 일정만 입출금·날짜·금액으로 짝짓는다.
+ *  짝 후보가 여럿이면 날짜·금액이 다 같은 것 먼저, 그다음 하나가 같은 것(보고에서 고친 줄). from 뒤 ~ to 까지만. */
+export interface SentPlan { dir: "in" | "out"; d: string; a: number; /** 원전표(PlanFlow.ref) */ ref?: string; /** 거래처코드(앞 0 뗌) */ trade?: string }
+export function notInReport(lines: readonly { key: string; dir: "in" | "out" | null; d: string; a: number }[], was: readonly SentPlan[], from: string, to: string): Set<string> {
+  type Line = (typeof lines)[number];
+  const left = [...was], base = (l: Line) => l.key.split("#")[0]!;
+  const mine = (l: Line, x: SentPlan) => l.dir === x.dir && (x.ref ? originKeyOfRef(x.ref) === base(l) : !x.trade || x.trade === base(l).split("-")[0]);
+  let rest = lines.filter((l) => l.dir && l.d > from && l.d <= to);
+  for (const same of [(l: Line, x: SentPlan) => x.d === l.d && x.a === l.a, (l: Line, x: SentPlan) => x.d === l.d || x.a === l.a, (_: Line, x: SentPlan) => !!x.ref])
+    rest = rest.filter((l) => { const i = left.findIndex((x) => mine(l, x) && same(l, x)); if (i >= 0) left.splice(i, 1); return i < 0; });
+  return new Set(rest.map((l) => l.key));
 }
 /** 그 시각에 자금계획에 있던 줄 모두(열쇠와 값). 오래 남은 줄부터: 값이 같은 줄이 여럿이면 먼저 사라진 줄이 그때 이미 끝난 줄이다. */
 export const linesAt = (log: PlanLog, t: string) => Object.entries(log.lines).sort(([, a], [, b]) => (b.x ?? "9999").localeCompare(a.x ?? "9999")).flatMap(([key, L]) => { const e = stateAt(L, t); return e ? [{ key, dir: planDirection(L.io), d: e[1], a: e[2] }] : []; });
