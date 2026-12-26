@@ -293,7 +293,7 @@ export const hasCashCredit = (lines: readonly JournalLine[]) => lines.some((x) =
  * 옮긴 금액은 미지급비용 대변까지만이다(나머지 차변은 끝수·세액공제로 그 자리에서 없어짐). 그래서 옮긴 몫을 내면 예수금 차변 전부를 낸 것으로 본다.
  * 분기 말 정리 전표(대급금 대변이 같이 있는 전표)는 세지 않는다. 다음 분기 납부와 섞이지 않게 분기 뒤 두 달까지의 부가세예수금 차변만 본다.
  */
-export function vatSettled(lines: readonly JournalLine[], byVoucher: ReadonlyMap<string, JournalLine[]>, qEnd: string, asOf: string): { paid: number; waiting: number; paidDate: string | null } {
+export function vatSettled(lines: readonly JournalLine[], byVoucher: ReadonlyMap<string, readonly JournalLine[]>, qEnd: string, asOf: string): { paid: number; waiting: number; paidDate: string | null } {
   const until = endOfMonth(addMonths(monthOf(qEnd), 2));
   const moves = new Map<string, { debit: number; trades: Set<string> }>();   // 전표마다 옮긴 납부처 모두
   let paid = 0, waiting = 0, paidDate: string | null = null;
@@ -322,7 +322,7 @@ export function vatSettled(lines: readonly JournalLine[], byVoucher: ReadonlyMap
  * 미지급비용으로 옮긴 몫마다 예금으로 얼마 냈나(전표|납부처 → 옮긴 금액·낸 금액·낸 날). 같은 납부처에 원천세 등도 함께 옮겨 두므로 그 납부처의 옮긴 몫을 모두 놓고 센다:
  * 낸 금액과 똑같은 몫이 하나면 그 몫, 아니면 먼저 옮긴 것부터. 예금이 아닌 전표로 없앤 몫은 낸 것이 아니지만 남은 몫에서는 뺀다.
  */
-function accruedPaid(lines: readonly JournalLine[], byVoucher: ReadonlyMap<string, JournalLine[]>, trades: ReadonlySet<string>, asOf: string) {
+function accruedPaid(lines: readonly JournalLine[], byVoucher: ReadonlyMap<string, readonly JournalLine[]>, trades: ReadonlySet<string>, asOf: string) {
   const items = new Map<string, { trade: string; amount: number; left: number; cash: number; date: string | null }>();
   // 같은 날이면 옮긴 줄(대변)이 먼저다.
   const mine = lines.filter((l) => l.date <= asOf && isCode(l.account, "accruedExpense") && trades.has(tradeKey(l.tradeCode)))

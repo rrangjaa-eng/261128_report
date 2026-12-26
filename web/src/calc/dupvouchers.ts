@@ -51,9 +51,9 @@ export function dupGroupsOf(lines: JournalLine[], seen: CheckFixes["seen"] = {},
   // 프로젝트(nm_project)가 다르면 다른 건이다(실제: 같은 날 같은 거래처·같은 금액 두 장이 [26049]·[26020] 다른 행사).
   // 마이너스(취소) 전표: 줄마다 금액이 원 전표의 음수. 같은 날 같은 전표 3장 + 취소 2장이면 남는 건 1장이라 중복이 아니다
   // (2026-11-30 실제 자료: 80묶음 대부분이 이렇게 취소된 것이었음).
-  const linesSig = (ls: JournalLine[], sign: 1 | -1) => ls.map((l) => `${l.account}:${tradeKey(l.tradeCode)}:${l.project}:${sign * l.debit}:${sign * l.credit}`).sort().join(",");
+  const linesSig = (ls: readonly JournalLine[], sign: 1 | -1) => ls.map((l) => `${l.account}:${tradeKey(l.tradeCode)}:${l.project}:${sign * l.debit}:${sign * l.credit}`).sort().join(",");
   const reversals = new Map<string, string[]>();   // 원 전표 줄 묶음 → 취소 전표 날짜들
-  const bySig = new Map<string, { date: string; voucher: string; ls: JournalLine[] }[]>();
+  const bySig = new Map<string, { date: string; voucher: string; ls: readonly JournalLine[] }[]>();
   for (const ls of vs.values()) {
     const first = ls[0]!;
     const pl = ls.some((l) => isRevenue(l.account) || plSection(l.account) === "원가" || plSection(l.account) === "판관비");
@@ -81,7 +81,7 @@ export function dupGroupsOf(lines: JournalLine[], seen: CheckFixes["seen"] = {},
   }
   const all: (JudgedDup & { surplus: JournalLine[] })[] = [];
   // 같은 날·금액이고 거래처와 낸 카드가 겹치는, 취소되지 않은 전표 수
-  const claims = (ls: JournalLine[], date: string) => { const shops = shopsOf(ls), paidBy = cardsOf(ls), amt = amountOf(ls);
+  const claims = (ls: readonly JournalLine[], date: string) => { const shops = shopsOf(ls), paidBy = cardsOf(ls), amt = amountOf(ls);
     return [...bySig].reduce((k, [sig, xs]) => k + (xs[0]!.date === date && amountOf(xs[0]!.ls) === amt && [...shopsOf(xs[0]!.ls)].some((t) => shops.has(t)) && [...cardsOf(xs[0]!.ls)].some((t) => paidBy.has(t)) ? left.get(sig) ?? xs.length : 0), 0); };
   for (const [sig, xs] of bySig) {
     const n = left.get(sig) ?? xs.length;

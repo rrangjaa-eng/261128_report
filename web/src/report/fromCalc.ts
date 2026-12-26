@@ -1093,7 +1093,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     };
   };
   // [보기] 창: 그 건의 원자료(장부 줄). 이름이 아니라 코드·전표 번호로 고른 줄만.
-  const tableOf = (ls: JournalLine[]): FixSubject["table"] => ({ heads: LINE_HEADS, rows: ls.slice(-TOP * 2).map(lineRow), ...(ls.length > TOP * 2 ? { more: ls.length - TOP * 2 } : {}) });
+  const tableOf = (ls: readonly JournalLine[]): FixSubject["table"] => ({ heads: LINE_HEADS, rows: ls.slice(-TOP * 2).map(lineRow), ...(ls.length > TOP * 2 ? { more: ls.length - TOP * 2 } : {}) });
   const byDate = (a: JournalLine, b: JournalLine) => a.date.localeCompare(b.date);
   const lookOf = (key: string): FixSubject | null => {
     const [head, ...rest] = key.split(":"), k = rest.join(":");
