@@ -4,7 +4,7 @@ import type { InvoiceInfo, ReportModel } from "./model";
 import type { JournalLine } from "../calc/journal";
 import type { PlanItem } from "../calc/cashflow";
 import { TRADE_RECEIVABLE, inAny, isCode, kindOf } from "../calc/accounts";
-import { tradeKey, voucherKey, type PlanLink } from "../calc/keys";
+import { soleVoucherLines, tradeKey, voucherKey, type PlanLink } from "../calc/keys";
 import type { TradeReceivable } from "../calc/receivables";
 import { plValue } from "../calc/profit";
 import { lineId, toIso } from "../calc/util";
@@ -33,7 +33,7 @@ export function incomingOf(x: IncomingInput): NonNullable<ReportModel["incoming"
     const { codes, ...v } = invoiceOf(lines);
     return { ...v, invoice: v.invoice ?? (day && toIso(day)), projects: codes.map((c) => ({ code: x.rid(c), name: x.projectName(c) })), key, ...(ref ? { ref } : {}) };
   };
-  const ofPlan = (id: string) => { const l = link.get(id); return info(l?.status === "하나" ? x.vouchers.get(l.vouchers[0]!) ?? [] : [], trade(item.get(id)?.tradeCode), l?.originDate ?? null, item.get(id)?.ref); };
+  const ofPlan = (id: string) => { const l = link.get(id); return info(soleVoucherLines(l, x.vouchers), trade(item.get(id)?.tradeCode), l?.originDate ?? null, item.get(id)?.ref); };
   const voucherOfLine = new Map<string, readonly JournalLine[]>();
   for (const ls of x.vouchers.values()) for (const l of ls) if (l.debit > 0 && inAny(l.account, TRADE_RECEIVABLE)) voucherOfLine.set(lineId(l), ls);
   const open = new Map<string, { o: TradeReceivable["open"][number]; key: string }>(x.trades.flatMap((t) => t.open.map((o, i) => [`ar:${t.tradeCode}:${i}`, { o, key: trade(t.tradeCode) }] as const)));
