@@ -50,4 +50,9 @@ describe("화면 부품 한 곳", () => {
   it("휴대폰 줄 수를 화면에서 따로 정하지 않는다(카드 목록 pageList 하나만 예외)", () => {
     expect(hits("pager.ts", /isNarrow\(\) \? \d/).length).toBe(1);
   });
+  it("전표의 줄은 groupByVoucher 묶음에서 찾는다: 분개장 전체를 전표마다 다시 훑지 않는다", () => {
+    const scan = /\.filter\(\((\w+)\) => (\1\.date === [\w.]+ && \1\.voucher === |\w+\.has\(voucherKey\(\1\)\))/;
+    expect(scan.test("journal.filter((l) => vs.has(voucherKey(l)) && l.debit > 0)")).toBe(true);
+    expect(hits("", scan)).toEqual([]);
+  });
 });

@@ -69,7 +69,7 @@ function kindOfLine(code: string): Kind {
 
 interface Roles { payees: Set<string>; salary: Set<string>; fee: Set<string> }
 /** 거래처 코드의 구실: 예수금 줄이 있는 거래처 = 납부처(공단·세무서), 미지급 거래처의 전표 상대 줄이 급여 계정이면 급여, 예수금을 뗐으면 보수. */
-function rolesOf(vouchers: JournalLine[][]): Roles {
+function rolesOf(vouchers: readonly (readonly JournalLine[])[]): Roles {
   const payees = new Set<string>(), sal = new Map<string, [number, number]>(), fee = new Set<string>();
   for (const ls of vouchers) {
     const salaryDebit = ls.reduce((n, l) => n + (inAny(l.account, SALARY) ? l.debit : 0), 0);
