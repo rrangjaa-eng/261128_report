@@ -80,7 +80,7 @@ export interface Receivable {
 }
 
 /** 입금 한 건의 계산서(매출 전표)에서 읽은 것. 전표 하나로 이어지지 않으면 비운다. key = 거래처(PlanFlow.key 와 같은 꼴). */
-export interface InvoiceInfo { /** 자금계획 줄의 원전표 열쇠 */ ref?: string; invoice: string | null; net: Won | null; vat: Won | null; projects: { code: string; name: string }[]; key: string }
+export interface InvoiceInfo { /** 자금계획에 없는 장부 미수: 날짜는 평균 회수일로 본 날 */ guess?: true; /** 자금계획 줄의 원전표 열쇠 */ ref?: string; invoice: string | null; net: Won | null; vat: Won | null; projects: { code: string; name: string }[]; key: string }
 /** 앞으로 들어올 자금계획 입금 한 줄(오늘 것부터). in4w = 주간 보고의 4주 안. */
 export interface Incoming { id: string; key: string; client: string; due: string; amount: Won; in4w: boolean }
 

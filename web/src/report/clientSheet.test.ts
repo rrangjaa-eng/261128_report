@@ -9,7 +9,16 @@ const tr = (html: string, id: string) => html.match(new RegExp(`<tr[^>]* id="r-c
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const ask = (target: string, state: "물어볼 것" | "끝남" = "물어볼 것", why = "자금계획에 지급이 없거나 모자랍니다.") => ({ topic: "미지급", target, name: "", rule: "short", state, why }) as const;
 
+/** 늦은 입금 40원(자금계획에 없어 평균 회수일로 본 날). */
+const late = (over: Partial<ClientRow> = {}) => model([row("a", { ar: 100, ...over })], { overdue: [{ id: "z", client: "가", amount: 40, dueDate: "2026-12-01", daysLate: 5 }], incoming: { rows: [], of: { z: { invoice: "2026-10-01", net: null, vat: null, projects: [], key: "t:a", guess: true } }, paid: {} } });
+
 describe("거래처 표", () => {
+  it("장부 잔액이 0이어도 자금계획에 오갈 것이 있거나 잔액이 마이너스면 「오갈 금액이 없는 곳」이 아니다", () => {
+    const o = { date: "2026-12-31", amount: 5, projects: [] };
+    const h = renderClients(model([row("a", { nextIn: { date: "2027-01-15", amount: 10 } }), row("b", { outs: [o] }), row("c", { ar: -3 }), row("d", { ap: -3 }), row("e", { ap: 4, ar: -3 })]));
+    expect(["a", "b", "c", "d", "e"].map((x) => tr(h, x).match(/data-by-side="(\d)/)![1])).toEqual(["0", "1", "0", "1", "1"]);
+    expect(["a", "b", "c", "d", "e"].every((x) => tr(h, x).includes('data-k="open"'))).toBe(true);
+  });
   it("받을 금액이 있는 곳 · 낼 금액이 있는 곳 · 오갈 금액이 없는 곳으로 묶고, 처음에는 받거나 낼 것이 있는 곳만", () => {
     const h = renderClients(model([row("a", { ar: 100 }), row("b", { ap: 50 }), row("c", { sales: 7 }), row("d", { ar: 1, ap: 2 })]));
     const by = (id: string) => tr(h, id).match(/data-by-side="([^"]*)"/)![1];
@@ -37,13 +46,23 @@ describe("거래처 표", () => {
     expect(text(h)).toContain("확인할 것 1가지");
   });
   it("약속한 날이 지난 입금은 금액과 함께 적는다", () => {
-    const h = renderClients(model([row("a", { ar: 100, arLate: 40 })]));
+    const h = renderClients(late());
     expect(text(tr(h, "a"))).toContain("약속한 날이 지난 입금 40원");
     expect(tr(h, "a")).toContain('data-k="open late"');
   });
 });
 
 describe("거래처 한 줄의 내역", () => {
+  it("장부 잔액이 마이너스면 자금계획 탓으로 말하지 않고 잔액을 확인하라고 한다", () => {
+    const t = text(clientBody(model([row("a", { ap: -50 })]), "cl-a")!);
+    expect(t).toContain("장부 잔액이 마이너스(−50원)입니다");
+    expect(t).not.toContain("자금계획이 장부 잔액보다");
+  });
+  it("자금계획에 없이 예상한 날로 늦은 미수는 자금계획에 없다고 적는다", () => {
+    const t = text(clientBody(late(), "cl-a")!);
+    expect(t).toContain("자금계획에 없음(예상 12/1) 40");
+    expect(t).toContain("합계 100");
+  });
   it("받을 것은 입금 예정과 같은 줄이고, 장부 잔액에서 남는 몫은 날짜 없음으로 적어 합이 받을 금액과 같다", () => {
     const m = model([row("a", { ar: 100 })], { incoming: { rows: [{ id: "x", key: "t:a", client: "가", due: "2027-01-15", amount: 70, in4w: true }], of: { x: { invoice: "2026-11-20", net: null, vat: null, projects: [{ code: "P1", name: "행사" }], key: "t:a" } }, paid: {} } });
     const t = text(clientBody(m, "cl-a")!);

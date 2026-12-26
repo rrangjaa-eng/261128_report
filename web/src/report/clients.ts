@@ -12,9 +12,9 @@ export interface ClientIn {
   /** 약속일 지난 미수(거래처코드, 금액). */
   late: { tradeCode: string; amount: number }[];
   /** 앞으로 들어올 것: 입금 예정 표와 같은 줄(incoming.ts, key = "t:거래처코드"). */
-  planIn: { key: string; due: string; amount: number }[];
+  planIn: { key: string; client: string; due: string; amount: number }[];
   /** 앞으로 낼 것: 자금계획 출금 가운데 아직 안 낸 줄. */
-  planOut: ({ tradeCode: string } & ClientOut)[];
+  planOut: (Named & ClientOut)[];
   habits: { tradeCode: string; avgDays: number }[];
   projectName: (code: string) => string;
 }
@@ -39,8 +39,9 @@ export function clientRows(x: ClientIn, id: (k: string) => string): ClientRow[] 
     if (!r) continue;
     r[side] += t.amount;
     for (const p of t.byProject) {
-      let q = r.projects.find((y) => y.code === p.code);
-      if (!q) r.projects.push(q = { code: p.code, name: x.projectName(p.code), sales: 0, purchases: 0 });
+      const code = p.code && id(p.code);   // 프로젝트 줄 이름(#own/proj-…)과 같은 꼴
+      let q = r.projects.find((y) => y.code === code);
+      if (!q) r.projects.push(q = { code, name: x.projectName(p.code), sales: 0, purchases: 0 });
       q[side] += p.amount;
     }
   } };
@@ -48,9 +49,10 @@ export function clientRows(x: ClientIn, id: (k: string) => string): ClientRow[] 
   for (const t of x.ar) { if (!t.balance || !tradeKey(t.tradeCode)) continue; const r = get(t); if (r) r.ar += t.balance; }
   for (const t of x.ap) { if (!t.balance || !tradeKey(t.tradeCode)) continue; const r = get(t); if (r) r.ap += t.balance; }
   for (const l of x.late) { const r = byCode(l.tradeCode); if (r) r.arLate += l.amount; }
-  const keyed = new Map([...m.values()].filter((r) => r.key).map((r) => [r.key, r]));
-  for (const p of [...x.planIn].sort((a, b) => a.due.localeCompare(b.due))) { const r = keyed.get(p.key); if (r && !r.nextIn) r.nextIn = { date: p.due, amount: p.amount }; }
-  for (const { tradeCode, ...o } of [...x.planOut].sort((a, b) => a.date.localeCompare(b.date))) byCode(tradeCode)?.outs.push(o);
+  // 자금계획에만 있는 거래처(이자·세금·새 거래처 선급금 등)도 줄을 만든다: 다음에 오갈 날을 보이는 표라 빠지면 모른다.
+  for (const p of [...x.planIn].sort((a, b) => a.due.localeCompare(b.due))) { const r = p.key.startsWith("t:") ? get({ tradeCode: p.key.slice(2), tradeName: p.client }) : null; if (r && !r.nextIn) r.nextIn = { date: p.due, amount: p.amount }; }
+  for (const { tradeCode, tradeName, ...o } of [...x.planOut].sort((a, b) => a.date.localeCompare(b.date))) { if (tradeKey(tradeCode)) get({ tradeCode, tradeName })?.outs.push(o); }
   for (const h of x.habits) { const r = byCode(h.tradeCode); if (r) r.avgDays = Math.round(h.avgDays); }
+  for (const r of m.values()) r.projects = r.projects.filter((p) => p.sales || p.purchases);   // 매출과 취소가 상쇄된 프로젝트
   return [...m.values()].sort((a, b) => b.ar - a.ar || b.sales - a.sales || b.purchases - a.purchases);
 }

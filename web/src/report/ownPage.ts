@@ -160,8 +160,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   // 입금 예정·지급 요청(incomeSheet.ts·requestSheet.ts): 자금과 같은 주간 보고 모델로.
   const income = mountSheet(el, "r-o-in", "inSpan", () => renderIncome(cashModel().m));
   const req = mountSheet(el, "r-o-req", "reqSpan", () => { const c = cashModel(); return renderRequests(c.m, c.st); });
-  // 거래처(clientSheet.ts): 내역은 줄을 펼 때 만든다(거래처가 수백 곳).
-  const client = mountSheet(el, "r-o-client", "clientSpan", () => renderClients(data!.model), (x) => clientBody(data!.model, x));
+  // 거래처(clientSheet.ts): 받을 것이 입금 예정과 같은 줄이 되게 같은 주간 보고 모델로. 내역은 줄을 펼 때 만든다(거래처가 수백 곳).
+  const client = mountSheet(el, "r-o-client", "clientSpan", () => renderClients(cashModel().m), (x) => clientBody(cashModel().m, x));
   const sheets = [cash, pl, proj, income, req, client];
   /** 월간 모델로 그리는 부분을 볼 때 그 표만 다시. */
   const redrawMonth = () => { if (part === "pl") pl.redraw(); if (part === "proj") { proj.redraw(); ft.applyAll(); } };

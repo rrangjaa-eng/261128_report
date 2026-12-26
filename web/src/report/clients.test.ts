@@ -10,8 +10,8 @@ describe("clientRows", () => {
     ar: [{ tradeCode: "10", tradeName: "가", balance: 40 }, { tradeCode: "30", tradeName: "다", balance: 9 }],
     ap: [{ tradeCode: "20", tradeName: "나", balance: 50 }],
     late: [{ tradeCode: "010", amount: 15 }, { tradeCode: "99", amount: 1 }],
-    planIn: [{ key: "t:10", due: "2026-12-20", amount: 7 }, { key: "t:10", due: "2026-12-10", amount: 3 }, { key: "item:9", due: "2026-12-01", amount: 1 }],
-    planOut: [{ tradeCode: "20", date: "2026-12-31", amount: 30, projects: [{ code: "P1", name: "행사" }] }, { tradeCode: "20", date: "2026-12-25", amount: 5, projects: [] }, { tradeCode: "", date: "2026-12-01", amount: 1, projects: [] }],
+    planIn: [{ key: "t:10", client: "가", due: "2026-12-20", amount: 7 }, { key: "t:10", client: "가", due: "2026-12-10", amount: 3 }, { key: "item:9", client: "가", due: "2026-12-01", amount: 1 }],
+    planOut: [{ tradeCode: "20", tradeName: "나", date: "2026-12-31", amount: 30, projects: [{ code: "P1", name: "행사" }] }, { tradeCode: "20", tradeName: "나", date: "2026-12-25", amount: 5, projects: [] }, { tradeCode: "", tradeName: "나", date: "2026-12-01", amount: 1, projects: [] }],
     habits: [{ tradeCode: "10", avgDays: 61.6 }], projectName: (c) => (c === "P1" ? "행사" : ""),
   }, id);
   const by = (c: string) => rows.find((r) => r.client === c)!;
@@ -24,6 +24,13 @@ describe("clientRows", () => {
     expect(by("나").outs.map((o) => [o.date, o.amount])).toEqual([["2026-12-25", 5], ["2026-12-31", 30]]);
     expect(by("나").outs[1]!.projects).toEqual([{ code: "P1", name: "행사" }]);
     expect(rows.flatMap((r) => r.outs)).toHaveLength(2);
+  });
+  it("자금계획에만 있는 거래처도 줄이 생기고, 매출과 취소가 상쇄된 프로젝트는 적지 않는다", () => {
+    const base = { sales: [], purchases: [], ar: [], ap: [], late: [], planIn: [], planOut: [], habits: [], projectName: () => "" };
+    const r = clientRows({ ...base, sales: [{ tradeCode: "1", tradeName: "가", amount: 5, byProject: [{ code: "P1", amount: 0 }, { code: "P2", amount: 5 }] }],
+      planIn: [{ key: "t:8", client: "입", due: "2026-12-20", amount: 7 }, { key: "item:3", client: "항목", due: "2026-12-20", amount: 7 }], planOut: [{ tradeCode: "007", tradeName: "은행", date: "2026-12-31", amount: 9, projects: [] }] }, id);
+    expect(r.map((x) => [x.client, x.key, x.outs.length, x.nextIn?.amount ?? null])).toEqual([["가", "t:1", 0, null], ["입", "t:8", 0, 7], ["은행", "t:7", 1, null]]);
+    expect(r[0]!.projects.map((p) => p.code)).toEqual(["P2"]);
   });
   it("올해 거래가 없어도 미수가 남은 거래처는 줄이 생긴다", () => { expect(by("다")).toMatchObject({ sales: 0, ar: 9 }); });
   it("코드 없는 줄은 이름으로만 묶고, 모르는 코드의 지난 미수는 버리지 않고 잇지도 않는다", () => {

@@ -626,8 +626,8 @@ async function clientSheet(page, log, vp) {
     await row.locator("button.csh-t, button[aria-controls], button").first().click(); await page.waitForTimeout(200);
     const body = await page.evaluate((r) => document.getElementById(`x-${r}`)?.innerText ?? "", id);
     if (!body.includes("올해 프로젝트")) problems.push(`편 줄에 내역이 없음(${body.slice(0, 80)})`);
-    await page.locator('#r-o-client [data-ft="client"] .ft-chip:visible, [data-ft="client"] button:has-text("모두")').last().click(); await page.waitForTimeout(200);
-    const last = await page.evaluate(() => [...document.querySelectorAll("#r-o-client tr[id^='r-cl-']")].at(-1).id.slice(2));
+    // 처음 거르기에서 숨은 줄(없으면 끝 줄)로 바로 와도 거르기를 풀고 편다.
+    const last = await page.evaluate(() => { const rs = [...document.querySelectorAll("#r-o-client tr[id^='r-cl-']")]; return (rs.find((r) => r.classList.contains("ft-off")) ?? rs.at(-1)).id.slice(2); });
     await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
     await page.evaluate((r) => { location.hash = `#own/${r}`; }, last); await page.waitForTimeout(500);
     const got = await page.evaluate((r) => ({ row: !!document.getElementById(`r-${r}`)?.offsetParent, open: !!document.getElementById(`x-${r}`)?.innerText.trim() }), last);

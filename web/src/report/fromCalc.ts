@@ -1184,7 +1184,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ar: ar.trades, ap: calcPayables(lines, book.openingRows, asOf).trades,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ tradeCode: lateCode(e.id), amount: e.amount })),
     planIn: past ? [] : incoming.rows,
-    planOut: past ? [] : openOuts.map((p) => ({ tradeCode: p.tradeCode, date: iso(planOutOn(p)), amount: p.amount, projects: costProjects(originOf(p.id)).map((code) => ({ code, name: projName(code) })) })),
+    planOut: past ? [] : openOuts.map((p) => ({ tradeCode: p.tradeCode, tradeName: p.tradeName || p.itemName || p.label, date: iso(planOutOn(p)), amount: p.amount, projects: costProjects(originOf(p.id)).map((code) => ({ code: rid(code), name: projName(code) })) })),
     habits: coll.habits, projectName: projName,
   }, rid);
   const requests: RequestRow[] = payRows.map((r): RequestRow | null => {
