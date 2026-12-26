@@ -168,6 +168,19 @@ async function withExtension(vp) {
     await page.locator("#watch .w-right .stabs button").nth(1).click();
     const mon = await heads();
     if (mon[0] !== "계정" || mon.length < 2 || !mon.slice(1).every((x) => /^\d+월$/.test(x))) problems.push(`달 탭은 이름과 달 칸만: ${mon}`);
+    // 고르지 않은 칸은 화면에서만 숨긴다(인쇄 = 모든 칸).
+    await page.emulateMedia({ media: "print" }); const paper = await heads(); await page.emulateMedia({ media: "screen" });
+    if (!paper.includes("올해") || !paper.includes("1월")) problems.push(`인쇄에서 칸이 빠짐: ${paper}`);
+    // 지금 쪽의 금액이 짧아도 다른 쪽에 긴 금액이 있으면 탭을 그대로 둔다.
+    const kept = await page.evaluate(async () => {
+      const t = document.querySelector("#watch .w-detail"), row = t.tBodies[0].rows[0], c = row.cloneNode(true);
+      t.querySelectorAll("tbody td.n").forEach((td) => { td.textContent = "1"; });
+      c.classList.add("pg-off"); c.querySelectorAll("td.n").forEach((td) => { td.textContent = "123,456,789"; }); t.tBodies[0].append(c);
+      const box = t.parentElement; box.style.paddingRight = "1px"; await new Promise((ok) => setTimeout(ok, 80));
+      const nav = box.parentElement.querySelector(".stabs"), r = { nav: !!nav && visible(nav), off: c.classList.contains("pg-off") };
+      c.remove(); box.style.paddingRight = ""; return r;
+    });
+    if (!kept.nav || !kept.off) problems.push(`다른 쪽의 긴 금액을 안 재고 탭을 거둠 ${JSON.stringify(kept)}`);
     await page.setViewportSize({ width: 3200, height: 800 }); await page.waitForTimeout(400);
     const all = await heads();
     if (!all.includes("올해") || !all.includes("1월") || await page.locator("#watch .w-right .stabs:visible").count()) problems.push(`넓으면 모든 칸을 탭 없이: ${all}`);

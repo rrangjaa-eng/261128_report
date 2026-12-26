@@ -36,8 +36,8 @@ const tableHtml = (cls: string, d: { cols: WatchCol[]; rows: WatchDetail["rows"]
   `<div class="ft-stack"><table class="${cls}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}${partOf(c)}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
     `<tr data-ft-row${pickable ? ` class="w-pick pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"` : ""}>${l.cells.map((v, i) => {
       const c = d.cols[i]!;
-      // 글 칸: 첫 칸은 줄 이름(칸 이름 없이), 둘째부터는 휴대폰에서도 무슨 칸인지 보이게 칸 이름(data-l).
-      return c.unit === null ? `<td class="c-name"${i === 0 ? ` title="${cellText(v, c)}"` : ` data-l="${esc(c.label)}"`}>${cellText(v, c)}${i === 0 ? tag(l.flag) : ""}</td>` : `<td class="n" data-l="${esc(c.label)}"${partOf(c)}>${cellText(v, c)}</td>`;
+      // 글 칸: 첫 칸은 줄 이름(칸 이름 없이, 주의 표시는 말줄임표에 잘리지 않게 이름 앞), 둘째부터는 휴대폰에서도 무슨 칸인지 보이게 칸 이름(data-l).
+      return c.unit === null ? `<td class="c-name"${i === 0 ? ` title="${cellText(v, c)}"` : ` data-l="${esc(c.label)}"`}>${i === 0 && l.flag ? `${tag(l.flag)} ` : ""}${cellText(v, c)}</td>` : `<td class="n" data-l="${esc(c.label)}"${partOf(c)}>${cellText(v, c)}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 
 /** 입력 표 상태: 종류마다 쓰던 값(draft)·저장 알림(msg) — 그 종류 표에만 붙는다(한 화면에 표가 여럿이어도 저마다). */

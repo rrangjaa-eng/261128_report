@@ -495,7 +495,7 @@ tr.grp > th { text-align: left; font-size: 12px; font-weight: 600; color: var(--
 .w-list td.w-f { width: 1%; white-space: nowrap; }
 /* 자세히 표의 이름 칸: 한 줄 + 말줄임표(마우스를 올리면 전체). 머리글은 두 줄까지 접어 숫자 칸을 좁힌다. 달 칸이 많아 넘치면 묶음 탭(secTabs.ts partTabs) */
 @media (min-width: 601px) {
-  .w-right td.c-name:first-child { max-width: 15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-right :is(.w-detail, .w-why, .w-extra) td.c-name:first-child { max-width: 15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .w-right th.n { white-space: normal; }
   .w-right :is(th, td).n { padding-left: 5px; padding-right: 5px; }
 }
