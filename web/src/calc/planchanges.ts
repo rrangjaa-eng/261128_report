@@ -129,9 +129,21 @@ export function logTimeOf(log: PlanLog, was: readonly { dir: "in" | "out"; d: st
 /** 그 시각에 자금계획에 있던 줄의 값(없었으면 undefined). */
 const stateAt = (L: PlanLogLine, t: string) => (L.x && L.x <= t ? undefined : L.h.filter((e) => e[0] <= t).at(-1));
 
+/** 보고에 실린 일정(was)에 없는 자금계획 줄: 보고는 장부에서 이미 끝난 줄을 뺀 일정을 쓴다(inflow.ts openPlan).
+ *  같은 입출금·날짜·금액으로 짝을 지어 남은 줄. 보고에서 날짜나 금액을 고친 줄(짝 없는 일정과 날짜나 금액 하나가 같음)은 실린 것으로 본다. from 뒤 ~ to 까지만. */
+export function notInReport(lines: readonly { key: string; dir: "in" | "out" | null; d: string; a: number }[], was: readonly { dir: "in" | "out"; d: string; a: number }[], from: string, to: string): Set<string> {
+  const left = [...was], out = new Set<string>();
+  const take = (hit: (x: (typeof left)[number]) => boolean) => { const i = left.findIndex(hit); if (i >= 0) left.splice(i, 1); return i >= 0; };
+  const rest = lines.filter((l) => l.dir && l.d > from && l.d <= to).filter((l) => !take((x) => x.dir === l.dir && x.d === l.d && x.a === l.a));
+  for (const l of rest) if (!take((x) => x.dir === l.dir && (x.d === l.d || x.a === l.a))) out.add(l.key);
+  return out;
+}
+/** 그 시각에 자금계획에 있던 줄 모두(열쇠와 값). 오래 남은 줄부터: 값이 같은 줄이 여럿이면 먼저 사라진 줄이 그때 이미 끝난 줄이다. */
+export const linesAt = (log: PlanLog, t: string) => Object.entries(log.lines).sort(([, a], [, b]) => (b.x ?? "9999").localeCompare(a.x ?? "9999")).flatMap(([key, L]) => { const e = stateAt(L, t); return e ? [{ key, dir: planDirection(L.io), d: e[1], a: e[2] }] : []; });
+
 /** 줄 기록 + 지금 자금계획 + 분개장 → 바뀐 줄. 지금 자료(now.at)보다 늦게 받은 기록은 쓰지 않는다(지금 조회하는 기준).
  *  since 를 주면 처음 기록 대신 그 시각의 값과 견준다(steps 는 늘 처음부터). keep: 그대로인 줄도 남길 것(지난번 값, 지금 값, 입금·출금). */
-export function planChanges(log: PlanLog, now: { at: string; lines: Record<string, NowLine> }, journal: JournalLine[], o: { since?: string; keep?: (was: { d: string; a: number }, now: { d: string; a: number }, dir: "in" | "out" | null) => boolean } = {}): ChangeRow[] {
+export function planChanges(log: PlanLog, now: { at: string; lines: Record<string, NowLine> }, journal: JournalLine[], o: { since?: string; /** since 때 보고에 없던 줄: 없던 것으로 본다 */ absent?: ReadonlySet<string>; keep?: (was: { d: string; a: number }, now: { d: string; a: number }, dir: "in" | "out" | null, key: string) => boolean } = {}): ChangeRow[] {
   const at = now.at || log.at || "";
   const from = log.from ?? "";
   const rows: ChangeRow[] = [];
@@ -141,12 +153,12 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
     const L = log.lines[key], c = now.lines[key];
     const hh = (L?.h ?? []).filter((e) => e[0] <= at);
     const origin = key.split("-")[1]?.slice(0, 8) ?? "";
-    if (!c) { if (hh.length && (!o.since || stateAt(L!, o.since))) gone.push({ key, L: L!, hh }); continue; }
+    if (!c) { if (hh.length && (!o.since || (stateAt(L!, o.since) && !o.absent?.has(key)))) gone.push({ key, L: L!, hh }); continue; }
     // 지금 값까지 이은 단계(기록이 지금 자료보다 늦게 채워졌으면 지금 값을 끝에 더함).
     const seq: { at: string; d: string; a: number }[] = hh.map((e) => ({ at: e[0], d: e[1], a: e[2] }));
     const last = seq.at(-1);
     if (!last || last.d !== c.d || last.a !== c.a) seq.push({ at, d: c.d, a: c.a });
-    const was = o.since ? seq.filter((s) => s.at <= o.since!).at(-1) : seq[0]!, first = was ?? seq[0]!;
+    const was = o.since ? (o.absent?.has(key) ? undefined : seq.filter((s) => s.at <= o.since!).at(-1)) : seq[0]!, first = was ?? seq[0]!;
     const steps: HistStep[] = [];
     let times = 0, lastAt = first.at;
     seq.forEach((s, i) => {
@@ -158,7 +170,7 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
     });
     const dChg = first.d !== c.d, aChg = first.a !== c.a;
     const isNew = o.since ? !was : !!from && first.at > from;
-    if (!dChg && !aChg && !isNew && !o.keep?.(first, c, planDirection(c.io || L?.io))) continue;
+    if (!dChg && !aChg && !isNew && !o.keep?.(first, c, planDirection(c.io || L?.io), key)) continue;
     const kind: ChangeKind = isNew && o.since ? "새로 생김" : dChg && aChg ? "일자·금액 바뀜" : dChg ? "일자 바뀜" : aChg ? "금액 바뀜" : isNew ? "새로 생김" : "그대로";
     rows.push({
       key, kind, dir: planDirection(c.io || L?.io), trade: c.tn || L?.tn || "", tradeCode: c.t,

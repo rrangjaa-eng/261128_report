@@ -69,10 +69,10 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
 </div>`;
 }
 
-/** 거를 줄의 속성. k = 상태 열쇠들, g = 고르는 칸 값, q = 찾을 글자, s = 정렬 값(열 이름 → 숫자/글자), by = 묶어 보기 기준마다 "순서|묶음 이름". */
-export function ftAttrs(a: { k?: string[]; g?: string; q: string; s?: Record<string, number | string | null>; by?: Record<string, string> }): string {
+/** 거를 줄의 속성. k = 상태 열쇠들, g = 고르는 칸 값(여러 개면 배열), q = 찾을 글자, s = 정렬 값(열 이름 → 숫자/글자), by = 묶어 보기 기준마다 "순서|묶음 이름". */
+export function ftAttrs(a: { k?: string[]; g?: string | string[]; q: string; s?: Record<string, number | string | null>; by?: Record<string, string> }): string {
   const s = Object.entries(a.s ?? {}).map(([c, v]) => ` data-s-${c}="${esc(v == null ? "" : String(v))}"`).join("");
-  return ` data-ft-row data-k="${esc((a.k ?? []).join(" "))}" data-g="${esc(a.g ?? "")}" data-q="${esc(a.q.toLowerCase())}"${s}${Object.entries(a.by ?? {}).map(([k, v]) => ` data-by-${k}="${esc(v)}"`).join("")}`;
+  return ` data-ft-row data-k="${esc((a.k ?? []).join(" "))}" data-g="${esc([a.g ?? ""].flat().map(gToken).join(" "))}" data-q="${esc(a.q.toLowerCase())}"${s}${Object.entries(a.by ?? {}).map(([k, v]) => ` data-by-${k}="${esc(v)}"`).join("")}`;
 }
 
 /** 합계 줄 글자: 읽은 값만 더하고, 빈 값(모름)은 「모름 N건」으로 붙인다(0으로 세지 않음, 사용자 카드 Q3 2026-12-23). */
@@ -108,7 +108,9 @@ export function toggleGroup(s: FtState, def: FtDef, names: readonly string[], na
   else s.open = next;
 }
 
-const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(g);
+/** 고르는 값 하나: 거래처·팀 이름처럼 빈칸이 든 값도 한 덩어리로(줄의 data-g 는 빈칸으로 여러 값을 나눈다). */
+const gToken = (g: string) => g.replace(/\s+/g, "\u00a0");
+export const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(gToken(g));
 const okOfState = (r: HTMLElement, s: FtState, words = findWords(s.q)) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && hasWords(r.dataset.q ?? "", words);
 const rowsOf = (t: HTMLElement) => Array.from(t.querySelectorAll<HTMLTableRowElement>("tbody > tr[data-ft-row]"));
 

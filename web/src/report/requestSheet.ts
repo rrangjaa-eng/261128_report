@@ -28,7 +28,7 @@ export function renderRequests(m: ReportModel, st: ViewState): string {
   const row = (r: RequestRow): string => {
     const g = requestGroup(r, picked, payDate), x = `rq-${esc(r.id)}`, done = r.state === "승인 끝남", out = done || g === 3;
     const bold = unread.has(r.id) ? "금액을 못 읽었습니다." : wait.has(r.id) ? "아직 관리팀 승인 전입니다." : "", why = unread.has(r.id) ? "출금 합계에 없습니다." : wait.has(r.id) ? "이번에 안 내면 이체 파일에서 체크를 뺍니다." : "";
-    const attrs = ` id="r-rq-${esc(r.id)}"${ftAttrs({ k: [done ? "done" : "open"], g: ["all", ...(!done || r.date >= from ? ["recent"] : []), ...(!done || r.date.startsWith(year) ? ["year"] : [])].join(" "), q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""} ${r.what}`,
+    const attrs = ` id="r-rq-${esc(r.id)}"${ftAttrs({ k: [done ? "done" : "open"], g: ["all", ...(!done || r.date >= from ? ["recent"] : []), ...(!done || r.date.startsWith(year) ? ["year"] : [])], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""} ${r.what}`,
       s: { date: r.date, name: r.client, proj: r.project?.code ?? null, what: r.what, due: r.due, st: r.approval || r.state, amt: r.amount }, by: { when: key(g) } })}`;
     const tr = (l: string, v: string) => `<tr><td>${l}</td><td>${v}</td></tr>`;
     const body = `<div class="cs-calc"><table><tbody>${tr("프로젝트", projLinks(r.project ? [r.project] : []))}${tr("내용", esc(r.what) || "—")}${tr("등록일", md(r.date))}${tr("지급 요청일", day(r.due ?? undefined))}${tr("승인", esc(r.approval || r.state))}${out ? "" : tr("자금계획", r.inPlan ? "있음" : "없음")}</tbody></table></div>`;

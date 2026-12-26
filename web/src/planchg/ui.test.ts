@@ -23,6 +23,7 @@ const ctx = (today = "20261230"): PlanCtx => ({ log, now: nowOf(), journal: paid
 function week(): NonNullable<WeekNow> {
   const s = makeSample(), st = { added: new Set<string>() }, plan = [["들어옴", "2026-12-24", 500], ["나감", "2026-12-28", 100], ["나감", "2027-01-05", 40], ["나감", "2027-01-06", 60]] as const;
   s.asOf = "2026-12-30"; s.fourWeeks.weeks = s.fourWeeks.weeks.slice(0, 4).map((w, i) => ({ ...w, ...(i === 3 ? { to: "2027-01-30" } : {}) }));
+  delete s.fourWeeks.plan;
   s.lastWeek = { payTotal: 0, opening: s.fourWeeks.opening - 400, low: 0, end4w: projection(s, st).weeks.at(-1)!.end - 1000, overdue: 0, sales: 0, payDate: "2026-12-24", asOf: "2026-12-20", plan: plan.map(([kind, date, amount], i) => ({ key: `t:${i}`, kind, date, amount, label: "" })) };
   return { m: s, st };
 }
@@ -52,6 +53,21 @@ describe("지난 보고와 견주기: 4주 끝 잔액이 줄마다 이어진다"
     expect(at("7")).toMatchObject({ in4: true, effect: 25 });
     expect(at("8")).toMatchObject({ in4: true, effect: -15 });
     expect(at("8").why).not.toContain("지났는데");
+  });
+  it("보고가 이미 끝난 것으로 빼 둔 줄은 그 보고에 없던 줄이다: 뒤에 사라져도 변화로 세지 않고, 지금 보고에 남으면 새로 든 것으로 센다", () => {
+    const c = ctx(), lines = { ...log.lines, "7-2026120101": L("7", "지급", [[T0, "20270107", 25]], T1), "8-2026120101": L("8", "입금", [[T0, "20270108", 15]]) };
+    const nowLines = { ...c.now.lines, "8-2026120101": { t: "8", tn: "가상 8", f: "102", io: "입금", d: "20270108", a: 15 } };
+    const r = planBridge({ ...c, log: { ...log, lines }, now: { ...c.now, lines: nowLines } }, week())!.rows, at = (k: string) => r.find((x) => x.tradeCode === k);
+    expect(at("7")).toBeUndefined();
+    expect(at("8")).toMatchObject({ kind: "새로 생김", firstAmt: null, effect: 15 });
+    expect(r.reduce((s, x) => s + x.effect, 0)).toBe(340 + 15);
+  });
+  it("지금 보고가 이미 끝난 것으로 뺀 줄은 자금계획에 남아 있어도 4주 안으로 세지 않는다", () => {
+    const w = week(), plan = [["들어옴", "2027-01-25", 900], ["나감", "2027-01-04", 130], ["나감", "2027-01-08", 70]] as const;
+    w.m.fourWeeks.plan = plan.map(([kind, date, amount], i) => ({ key: `t:${i}`, kind, date, amount, label: "" }));   // 6번(1/6 지급 60)이 빠짐
+    const r = planBridge(ctx(), w)!.rows.find((x) => x.tradeCode === "6");
+    expect(r).toMatchObject({ kind: "그대로", in4: true, effect: 60 });
+    expect(r!.why).toBe("장부에서 이미 나간 것으로 확인되어 이번 보고 일정에서 뺐습니다.");
   });
   it("예정일이 장부 기준일과 같으면 지났다고 하지 않고, 하루라도 앞서면 지났다고 한다", () => {
     const c = ctx(), put = (d: string) => planBridge({ ...c, now: { ...c.now, lines: { ...c.now.lines, "2-2026120101": { ...c.now.lines["2-2026120101"]!, d } } } }, week())!.rows.find((x) => x.tradeCode === "2")!.why;
