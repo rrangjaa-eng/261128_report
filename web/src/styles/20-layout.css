@@ -104,6 +104,11 @@
 .csh-todo > tbody > tr > td.act { text-align: right; white-space: nowrap; }
 .csh-todo .btn + .btn { margin-left: 6px; }
 .csh-todo .cs-calc > table { width: auto; min-width: min(100%, 460px); }
+/* 거래처(.csh-cli) */
+.csh-cli > thead > tr > th:first-child { width: 218px; }
+.csh-cli > thead > tr > th.n { width: 122px; }
+.csh-cli > thead > tr > th.t { width: 112px; }
+.csh-cli > thead > tr > th.n:nth-child(7) { width: 82px; }
 .csh-rq > thead > tr > th.t:nth-child(4) { width: 16%; }
 .csh-rq > thead > tr > th.d { width: 70px; }
 .csh-rq > thead > tr > th.t:nth-child(6) { width: 118px; }
@@ -215,6 +220,7 @@
   .csh-cost { --n: 6; }
   .csh-rq { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px 74px 112px; }
   .csh-tr { --n: 5; }
+  .csh-cli { --cols: minmax(150px, 1.4fr) repeat(4, minmax(0, 1fr)) 100px 74px; }
   .csh-todo { --cols: minmax(150px, 1fr) 112px 112px 214px; }
   .csh.csh-todo > tbody > tr:not(.xr) > td.act { grid-area: 1 / 4; }
   .csh-todo > tbody > tr.ft-gh > td[colspan] { grid-column: 2 / -1; }
@@ -278,6 +284,10 @@
   :is(.csh-rq, .csh-tr) > tbody > tr:not(.xr) > td.d:nth-child(n), .csh.csh-tr > tbody > tr:not(.xr) > td.t[data-l="예금주"] { padding-left: 14px; }
   .csh-t > tbody > tr:not(.xr) > td.act:nth-child(n) { grid-column: 1 / -1; justify-self: end; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td.t:empty, .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td:not([data-l], .wy, :first-child) { display: none; }
+  /* 거래처: 이름 / 금액 넷 / 다음에 오갈 날·입금까지 / 확인할 것 */
+  .csh.csh-cli > tbody > tr:not(.xr) > td.t { grid-column: 1 / 3; }
+  .csh.csh-cli > tbody > tr:not(.xr) > td.n:nth-child(7) { grid-column: 3 / 5; }
+  .csh.csh-cli > tbody > tr:not(.xr) > td.n:nth-child(7)::before { display: inline; margin-right: 6px; }
   /* 그 밖의 할 일: 이름 / 언제까지·걸린 금액 / 까닭 / 단추 */
   .csh-todo > tbody > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / -1; }
   .csh.csh-todo > tbody > tr:not(.xr) > td:is(.d, .n):nth-child(n) { grid-column: span 2; padding-left: 14px; text-align: left; }

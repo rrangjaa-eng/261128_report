@@ -11,6 +11,7 @@ import { renderPl, type PlClosing } from "./plSheet";
 import { renderProj } from "./projSheet";
 import { renderIncome } from "./incomeSheet";
 import { renderRequests } from "./requestSheet";
+import { clientBody, renderClients } from "./clientSheet";
 import type { Soon } from "../closing/taxes";
 import { mountSheet, revealInSheet } from "./sheet";
 import { buildOwn, type OwnData } from "./fromCalc";
@@ -159,7 +160,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   // 입금 예정·지급 요청(incomeSheet.ts·requestSheet.ts): 자금과 같은 주간 보고 모델로.
   const income = mountSheet(el, "r-o-in", "inSpan", () => renderIncome(cashModel().m));
   const req = mountSheet(el, "r-o-req", "reqSpan", () => { const c = cashModel(); return renderRequests(c.m, c.st); });
-  const sheets = [cash, pl, proj, income, req];
+  // 거래처(clientSheet.ts): 받을 것이 입금 예정과 같은 줄이 되게 같은 주간 보고 모델로. 내역은 줄을 펼 때 만든다(거래처가 수백 곳).
+  const client = mountSheet(el, "r-o-client", "clientSpan", () => renderClients(cashModel().m), (x) => clientBody(cashModel().m, x));
+  const sheets = [cash, pl, proj, income, req, client];
   /** 월간 모델로 그리는 부분을 볼 때 그 표만 다시. */
   const redrawMonth = () => { if (part === "pl") pl.redraw(); if (part === "proj") { proj.redraw(); ft.applyAll(); } };
   /** 주소의 항목으로 간다. 손익·프로젝트가 처음 열리는 것이면 월간 모델로 다시 그린 뒤 그 줄로. */
@@ -177,7 +180,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       return;
     }
     const y = scrollY, backs = sheets.map((x) => x.hold());
-    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh(), income.fresh(), req.fresh());
+    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh(), income.fresh(), req.fresh(), client.fresh());
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
     const tm = document.getElementById("today-meta");

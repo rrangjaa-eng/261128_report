@@ -22,6 +22,7 @@
 | `web/src/costs/sheet.ts` | 비용표(보고 달·달마다). 숫자는 `costs/table.ts`, 확인할 것은 월별 손익(`plRows`)과 같은 말을 읽기만 한다. 줄의 전표는 펼칠 때 만든다(`report/sheet.ts` `mountSheet` 의 `fill`). |
 | `web/src/watch/sheet.ts` · `ui.ts` | 경영 살핌 표(달라진 것·모두·직접 적는 값). 숫자와 확인할 것은 `calc/watch.ts` 를 읽기만 한다. `ui.ts` 는 줄 펴기·견주는 달·직접 적는 값 저장. |
 | `web/src/report/projSheet.ts` | 프로젝트 표(이익이 다른 곳, 옆 단추로 전체 표·작년·원인과 팀 목표). 차이는 `calc` 의 비교 결과를, 확인할 것은 판단 결과를 읽기만 한다. |
+| `web/src/report/clientSheet.ts` | 거래처 표(받을 곳·낼 곳·오갈 것 없는 곳). 금액은 `clients.ts`, 받을 줄은 `incomeSheet.ts` `incomeRows`, 확인할 것은 판단 결과를 읽기만 한다. 펼친 내역은 펼 때 만든다. |
 | `web/src/dataSheet.ts` | 자료 표(받는 때·쓰는 보고·맞춰 본 결과, 옆 단추로 자료별 항목). 받을 때는 `collectPlan.ts`, 맞춰 본 결과는 점검 결과를 읽기만 한다. |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추·펼침 안 쪽 나누기). 자금·손익·프로젝트·자료가 함께 쓴다. |
 | `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |

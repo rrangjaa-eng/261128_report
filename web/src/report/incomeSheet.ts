@@ -16,10 +16,10 @@ const groupKey = (g: number) => `${g}|${GROUPS[g]}`;
 const COLS = 7;
 const NONE: InvoiceInfo = { invoice: null, net: null, vat: null, projects: [], key: "" };
 
-interface Row { id: string; g: 0 | 1 | 2; client: string; due: string; amount: number; info: InvoiceInfo; was: string | null; late?: Receivable; bold: string; why: string }
+export interface IncomeRow { id: string; g: 0 | 1 | 2; client: string; due: string; amount: number; info: InvoiceInfo; was: string | null; late?: Receivable; bold: string; why: string }
 
 /** 표의 줄. 지난 보고의 어느 줄인지 정해질 때만 지난 날짜를 적는다. */
-export function incomeRows(m: ReportModel): Row[] {
+export function incomeRows(m: ReportModel): IncomeRow[] {
   const inc = m.incoming ?? { rows: [], of: {}, paid: {} }, lw = m.lastWeek, was = lw?.plan?.filter((x) => x.kind === "들어옴"), wasEnd = planEnd(lw);
   const late = [...m.overdue].sort((a, b) => b.daysLate - a.daysLate);
   const flow = (id: string, key: string, date: string, amount: number): PlanFlow => ({ key, date, kind: "들어옴", label: "", amount, ref: inc.of[id]?.ref });
@@ -33,13 +33,13 @@ export function incomeRows(m: ReportModel): Row[] {
     return !x.was && g !== 1 ? "" : flowWhy(x.was, x.f, { wasEnd });   // 지난 보고는 4주까지만 남아, 그 밖의 날짜는 견줄 것이 없다
   };
   return [
-    ...late.map((r): Row => ({ id: `r-ar-${r.id}`, g: 0, client: r.client, due: r.dueDate, amount: r.amount, info: inc.of[r.id] ?? NONE, was: prev.get(r.id)!.was?.date ?? null, late: r,
+    ...late.map((r): IncomeRow => ({ id: `r-ar-${r.id}`, g: 0, client: r.client, due: r.dueDate, amount: r.amount, info: inc.of[r.id] ?? NONE, was: prev.get(r.id)!.was?.date ?? null, late: r,
       bold: isLongLate(r) ? `${cnt(r.daysLate)}일 늦었습니다.` : "", why: [isLongLate(r) ? "" : `${cnt(r.daysLate)}일 늦었습니다.`, r.notExpected ? "이 거래처가 받아 온 것보다 더 밀려 예상 입금에서 뺐습니다." : ""].filter(Boolean).join(" ") })),
-    ...inc.rows.map((r): Row => { const g = r.in4w ? 1 : 2; return { id: `r-in-${r.id}`, g, client: r.client, due: r.due, amount: r.amount, info: inc.of[r.id] ?? NONE, was: prev.get(r.id)!.was?.date ?? null, bold: "", why: why(r.id, g) }; }),
+    ...inc.rows.map((r): IncomeRow => { const g = r.in4w ? 1 : 2; return { id: `r-in-${r.id}`, g, client: r.client, due: r.due, amount: r.amount, info: inc.of[r.id] ?? NONE, was: prev.get(r.id)!.was?.date ?? null, bold: "", why: why(r.id, g) }; }),
   ];
 }
 
-function body(m: ReportModel, r: Row): string {
+function body(m: ReportModel, r: IncomeRow): string {
   const { info } = r, paid = m.incoming?.paid[info.key] ?? [], ref = r.late ? `ar-${r.late.id}` : "", ev = ref ? evRow(m, ref, 1) : "";
   const tr = (label: string, v: string) => `<tr><td>${label}</td><td class="n">${v}</td></tr>`;
   const mine = `<h3>이 계산서</h3>${info.net == null ? `<p class="meta">자금계획의 원전표로 장부 전표 하나를 찾지 못해 금액을 나누지 않았습니다.</p>` : `<table><tbody>${tr("부가세 뺀 금액", amt(info.net))}${tr("부가세", amt(info.vat))}</tbody></table>`}
@@ -67,7 +67,7 @@ function lower(m: ReportModel): string {
 }
 
 export function renderIncome(m: ReportModel): string {
-  const rows = incomeRows(m), of = (g: number) => rows.filter((r) => r.g === g), said = (xs: Row[]) => `${cnt(xs.length)}건, ${wonT(sum(xs))}`;
+  const rows = incomeRows(m), of = (g: number) => rows.filter((r) => r.g === g), said = (xs: IncomeRow[]) => `${cnt(xs.length)}건, ${wonT(sum(xs))}`;
   const late = of(0), in4 = of(1), clients = [...new Map(rows.map((r) => [r.info.key || r.client, r.client]))].sort((a, b) => a[1].localeCompare(b[1], "ko"));
   const tr = rows.map((r) => { const x = r.id.slice(2), p = r.info.projects;
     const attrs = ` id="${esc(r.id)}"${ftAttrs({ g: r.info.key || r.client, q: `${r.client} ${p.map((q) => `${q.code} ${q.name}`).join(" ")}`, s: { name: r.client, proj: p[0]?.name ?? null, inv: r.info.invoice, due: r.due, was: r.was, amt: r.amount }, by: { when: groupKey(r.g) } })}`;

@@ -139,6 +139,10 @@ export function groupByVoucher(lines: readonly JournalLine[]): ReadonlyMap<strin
   return groups;
 }
 
+/** 원전표가 하나로 정해진 자금계획 줄만 그 전표의 줄들. 후보가 여럿이면 프로젝트가 서로 다를 수 있어 고르지 않는다. */
+export const soleVoucherLines = (link: Pick<PlanLink, "status" | "vouchers"> | undefined, vouchers: ReadonlyMap<string, readonly JournalLine[]>): readonly JournalLine[] =>
+  (link?.status === "하나" ? vouchers.get(link.vouchers[0]!) : undefined) ?? [];
+
 /**
  * 자금계획 줄 ↔ 분개장 원전표: (방향, 원전표 일자, 거래처코드, 금액)이 같은 외상매출금 차변·미지급금 대변 줄.
  * 이름은 보지 않는다. 같은 키 전표가 여럿이면 '여럿'(금액은 같음), 같은 날·거래처는 있는데 금액이 다르면 '금액 다름'(일부 반제 등).

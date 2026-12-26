@@ -27,6 +27,12 @@ describe("salesTotal", () => {
 });
 
 describe("byTrade", () => {
+  it("거래처마다 프로젝트별 금액의 합이 그 거래처 금액과 같다(프로젝트 없는 줄은 빈 코드)", () => {
+    const r = byTrade(lines, "20261101", "20261130", "sales");
+    expect(r.find((x) => x.tradeCode === "A")!.byProject).toEqual([{ code: "P1", amount: 900 }]);
+    expect(r.find((x) => x.tradeCode === "C")!.byProject).toEqual([{ code: "", amount: 70 }]);
+    for (const x of r) expect(x.byProject.reduce((a, p) => a + p.amount, 0)).toBe(x.amount);
+  });
   it("매출은 거래처별 대변−차변, 큰 것부터", () => {
     const r = byTrade(lines, "20261101", "20261130", "sales");
     expect(r.map((x) => [x.tradeName, x.amount])).toEqual([["가", 900], ["나", 500], ["다", 70], ["라", 30]]);
