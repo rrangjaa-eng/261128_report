@@ -349,7 +349,8 @@ async function collectEach(page, log, vp) {
     if (shape.out) problems.push(`화면 밖으로 넘친 단추 ${shape.out}개`);
     if (shape.head !== vp.width > 860) problems.push(`머리줄 보임 ${shape.head}`);
     if (shape.use !== 12) problems.push(`쓰는 보고가 적힌 줄 ${shape.use}개(12개여야 함)`);
-    if (!await page.evaluate(() => /불일치|미확인|모두 맞음/.test(document.querySelector("#sources")?.textContent ?? ""))) problems.push("맞춰 본 결과가 안 채워짐");
+    // 자료가 바뀌면(앞 검사의 올리기·받기) 다시 맞춰 볼 때까지 이 칸은 일부러 비워 둔다(main.ts checked). 느린 기기에서 그 사이를 읽지 않게 채워질 때까지 기다린다.
+    await page.waitForFunction(() => /불일치|미확인|모두 맞음/.test(document.querySelector("#sources")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => problems.push("맞춰 본 결과가 안 채워짐"));
     // 줄을 누르면 맞춰 본 것·받은 기록, 다시 그려도(자동 계산) 편 줄 그대로. 옆 단추는 자료별 항목.
     await page.locator("#sources tr[data-x] .cs-b").filter({ visible: true }).first().click(); await page.waitForTimeout(200);
     const open = await page.evaluate(() => [...document.querySelectorAll("#sources tr.xr")].filter((r) => visible(r)).map((r) => [...r.querySelectorAll("h3")].map((h) => h.textContent).join()));
