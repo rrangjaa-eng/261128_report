@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { addDraft, attachDraft, draftsOf } from "./drafts";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
-import { keepKnownDays, projReviewDates, projReviewsFrom, recordProjReviews } from "./projreview";
+import { keepKnownDays, projReviewsFrom, recordProjReviews, seenProjects } from "./projreview";
 import { rolePage } from "./rolepage";
 import { mergeWorklog } from "./store";
 import { DUTY_OF } from "./duty";
@@ -13,6 +13,7 @@ const row = (pro: string, mgmt: string) => ({ 번호: `1${pro}`, pro_num: pro, �
 const from = (...r: ReturnType<typeof row>[]) => projReviewsFrom(r as never);
 const before = from(row("1", "승인완료"), row("2", "미승인"), row("3", "미승인"));
 const after = from(row("1", "승인완료"), row("2", "승인완료"), row("3", "승인완료"), row("4", "미승인"));
+const projReviewDates = (...a: Parameters<typeof seenProjects>) => seenProjects(...a).map(([, d]) => d).sort();
 const start = recordProjReviews(emptyWorklog(), before, "2027-01-04"), wl = recordProjReviews(start, after, D);
 
 describe("승인을 처음 확인한 날", () => {
@@ -30,6 +31,11 @@ describe("승인을 처음 확인한 날", () => {
     const want = { "1": D, "2": T, "3": D, "4": "모름" };
     expect(mergeWorklog(a, b).projSeen).toEqual(want);
     expect(mergeWorklog(b, a).projSeen).toEqual(want);
+  });
+  it("프로젝트마다 그 해 목록을 받은 날(서울)로 남긴다. 다른 해 목록을 오늘 받았어도 옮겨 적지 않는다", () => {
+    const y = (pro: string, year: string) => ({ ...row(pro, "승인완료"), 목록연도: year });
+    const p = projReviewsFrom([y("2", "2026"), y("3", "2027")] as never, { "2026": "2027-01-04T16:00:00.000Z", "2027": "2027-01-06T01:00:00.000Z" });
+    expect(recordProjReviews(start, p).projSeen).toEqual({ "1": "모름", "2": D, "3": T });
   });
   it("지난 백업에서 찾은 날을 채운다. 이미 아는 이른 날은 그대로, 바뀔 것이 없으면 같은 객체", () => {
     const k = keepKnownDays(wl, { "1": "2027-01-03", "2": T });
@@ -60,7 +66,7 @@ describe("업무일지 초안", () => {
     expect([d!.n, d!.projs!.map((x) => x.name)]).toEqual([1, ["가상행사1"]]);
   });
   it("업무 보고: 넣기 전후로 처리 건수가 같고(확인한 프로젝트 수), 업무는 한 건", () => {
-    const page = (w: Worklog) => rolePage(w, "2027-01-04", "2027-01-08", { today: "2027-01-09", extra: { "프로젝트 수익 확인": { [D]: 2 } } });
+    const page = (w: Worklog) => rolePage(w, "2027-01-04", "2027-01-08", { today: "2027-01-09", extra: { "프로젝트 수익 확인": { [D]: ["2", "3"] } } });
     for (const w of [wl, addDraft(wl, drafts(wl)[0]!, NOW)]) {
       const p = page(w), a = p.duties.find((x) => x.duty === "회계·세무")!;
       expect([a.acts, a.done]).toEqual([2, 1]);
@@ -73,5 +79,10 @@ describe("업무일지 초안", () => {
     expect(d.same.map((x) => x.id)).toEqual(["e1"]);
     const p = rolePage(attachDraft(w, d, "e1", NOW), "2027-01-04", "2027-01-08", { today: "2027-01-09", extra: { "프로젝트 수익 확인": { [D]: 2 } } });
     expect(p.duties.find((x) => x.duty === "회계·세무")!.acts).toBe(2);
+  });
+  it("같은 날 따로 넣은 두 일지 중 하나를 보고서에서 빼고 다른 프로젝트의 승인이 풀리면, 뺀 프로젝트가 되살아나지 않는다", () => {
+    const e = (id: string, key: string): Entry => ({ id, kind: "정기", date: D, area: "회계·증빙", text: "프로젝트별 인트라넷 수익 확인 1건", qty: [], caseId: null, createdAt: NOW, updatedAt: NOW, drafts: [{ id: `초안|프로젝트 수익 확인|${D}`, n: 1, keys: [key] }] });
+    const told = (left: string[]) => rolePage({ ...emptyWorklog(), entries: [e("a", "2"), e("b", "3")] }, "2027-01-04", "2027-01-08", { today: "2027-01-09", said: new Map([["a", null]]), extra: { "프로젝트 수익 확인": { [D]: left } } }).done.some((x) => x.how.includes("프로젝트 1건 인트라넷 수익 확인"));
+    expect([told(["2", "3"]), told(["3"]), told(["2"])]).toEqual([true, true, false]);
   });
 });

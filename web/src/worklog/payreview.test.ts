@@ -37,4 +37,10 @@ describe("지급요청 승인 확인일(사용자 2026-12-01 「승인 확인한
     const p2 = payReviewsFrom([q("4", "4836", "2026-11-30"), q("5", "4900", "2026-11-30"), q("6", "4950", "2026-12-10")] as never);
     expect(recordPayApprovals(wl, p2, "2026-12-18")).toBe(wl);
   });
+  it("요청마다 그 해 목록을 받은 날로 남긴다(내년 목록을 어제 받고 올해 목록을 오늘 받은 때)", () => {
+    const y = (no: string, year: string) => ({ 번호: no, quo_num: `9${no}`, 등록일: "2099-01-02 10:00:00", 관리팀승인: "수락완료", 사장님승인: "수락완료", 삭제: "", 목록연도: year });
+    const p = payReviewsFrom([y("1", "2099"), y("2", "2100")] as never, null, { "2099": "2099-01-06T01:00:00.000Z", "2100": "2099-01-04T16:00:00.000Z" });
+    const [a, b] = Object.keys(p.regs!), wl = recordPayApprovals({ ...emptyWorklog(), payApproved: {}, paidSeen: {} }, p, "2099-01-06");
+    expect([a, b].map((k) => [wl.payApproved![k!], wl.paidSeen![k!]])).toEqual([["2099-01-06", "2099-01-06"], ["2099-01-05", "2099-01-05"]]);
+  });
 });

@@ -18,17 +18,20 @@ export const BATCH_HOW: Record<DraftKind, string> = {
   "대표 승인": "출금 완료 확인 후 승인 처리", "프로젝트 수익 확인": "견적금액·실행가·수익률 확인 후 승인",
 };
 export const batchText = (k: DraftKind, n: number) => TEXT[k](n);
-/** 자료에서 센 건수: 종류마다 날짜별. */
-export type Extra = Partial<Record<DraftKind, Record<string, number>>>;
+/** 자료에서 센 것: 종류마다 날짜별 건수, 하나하나 구분되는 것(프로젝트)은 고유번호 목록. */
+export type Extra = Partial<Record<DraftKind, Record<string, number | string[]>>>;
 /** left = 어느 일지에도 짝이 없는 날짜별 건수, of = 일지마다 이 기간 자료와 짝지은 건수(다른 기간에 처리한 몫은 그 기간에서 센다). */
 export interface Batch { left: Map<string, number>; of: Map<string, number> }
 
-export function batchOf(kind: DraftKind, days: Record<string, number> | undefined, entries: Entry[], start: string, end: string, hidden: (id: string) => boolean): Batch {
-  const left = new Map(Object.entries(days ?? {})), of = new Map<string, number>();
-  const links = entries.flatMap((e) => (e.drafts ?? []).filter((d) => draftKind(d.id) === kind).map((d) => ({ id: e.id, n: d.n, date: draftDate(d.id) }))).filter((l) => l.date >= start && l.date <= end);
+export function batchOf(kind: DraftKind, days: Record<string, number | string[]> | undefined, entries: Entry[], start: string, end: string, hidden: (id: string) => boolean): Batch {
+  const left = new Map(Object.entries(days ?? {}).map(([d, x]) => [d, typeof x === "number" ? x : x.length]));
+  // 고유번호를 아는 날: 일지가 가져간 바로 그 프로젝트만 센다(뺀 일지의 것이 다른 일지의 몫으로 되살아나지 않게).
+  const open = new Map(Object.entries(days ?? {}).flatMap(([d, x]) => (typeof x === "number" ? [] : [[d, new Set(x)] as const])));
+  const of = new Map<string, number>();
+  const links = entries.flatMap((e) => (e.drafts ?? []).filter((d) => draftKind(d.id) === kind).map((d) => ({ id: e.id, n: d.n, keys: d.keys, date: draftDate(d.id) }))).filter((l) => l.date >= start && l.date <= end);
   // 보고서에 남은 일지가 먼저 가져간다. 뺀 일지가 가져간 건수는 보고서에서도 빠진다.
   for (const l of links.sort((a, b) => Number(hidden(a.id)) - Number(hidden(b.id)))) {
-    const n = !days ? l.n : Math.min(l.n, left.get(l.date) ?? 0);
+    const now = open.get(l.date), n = !days ? l.n : now && l.keys ? l.keys.filter((k) => now.delete(k)).length : Math.min(l.n, left.get(l.date) ?? 0);
     of.set(l.id, (of.get(l.id) ?? 0) + n);
     if (days) left.set(l.date, (left.get(l.date) ?? 0) - n);
   }
