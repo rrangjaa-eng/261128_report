@@ -830,10 +830,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const apKey = (u: { tradeCode: string }) => `apnoplan:${tradeKey(u.tradeCode)}`, reqKey = (q: { payId: string }) => `notplan:${q.payId}`;
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
     // 시산표 어긋난 계정: 한글 머리·쉼표(점검 목록 하나로 합침, 2026-12-02). 잔액은 차변 +, 대변 −.
-    "trial-balance": integ.mismatches.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), 구분: `${x.kind ?? "분류 미확인"}${x.flip ? " · 초기이월 부호 반대" : ""}`, "계산 잔액(원)": amt(x.computed, "모름"), "시산표(원)": amt(x.trial, "모름"), "차이(원)": amt(x.diff, "모름") })),
+    "trial-balance": integ.mismatches.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), 구분: `${x.kind ?? "분류 미확인"}${x.flip ? " · 초기이월 부호 반대" : ""}`, "계산 잔액(원)": x.computed, "시산표(원)": x.trial ?? "모름", "차이(원)": x.diff ?? "모름" })),
     "dup-vouchers": dup.groups.map((g) => ({ 날짜: iso(g.date), 거래처: g.tradeName, 전표번호: g.vouchers.join(" · "), "금액(원)": g.amount, _fix: `seen|${dupKey(g)}` })),
     // 이름으로 코드를 못 찾은 지급 요청 거래처: 본인이 위하고 거래처를 골라 잇는다(열쇠 = 인트라넷에 적힌 이름 그대로).
-    "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": ((vs) => (vs.includes(null) ? sumWithUnknown(vs) : vs.reduce<number>((t, v) => t + (v ?? 0), 0)))(rs.map((x) => parseLooseAmount(x.금액))), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
+    "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); const vs = rs.map((x) => parseLooseAmount(x.금액)), sum = vs.reduce<number>((t, v) => t + (v ?? 0), 0), unknown = vs.filter((v) => v === null).length; return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": unknown ? sumWithUnknown(vs) : sum, ...(unknown ? { _sum: sum, _unknown: unknown } : {}), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
     // 자금계획에 없는 몫만 금액 칸으로 보인다(사용자 2026-12-02: 거래처 전체 채무가 보이면 안 됨). 장부 잔액·자금계획 지급은 계산 칸에 글로만.
     "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "자금계획에 없는 금액(원)": u.gap, 계산: `장부 잔액 ${amt(u.balance)} − 자금계획 ${amt(u.planned)}`,
       ...seenCols(seenLabels, apKey(u), u.gap, `자금계획 없는 미지급 ${u.tradeName}`, { look: true, todo: `위하고 자금계획에 ${u.tradeName} 지급 입력(모자란 ${wonT(u.gap)})` }) })),
@@ -912,7 +912,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     : { status: "ok", title: "지급 요청 · 원장 금액과 다름", detail: diffsDone ? `없음(직접 확인함 ${cnt(diffsDone)}건은 「직접 정한 것」에서 되돌릴 수 있음)` : "없음" });
   // 출금 전표 후보가 여럿이던 요청 중 프로젝트 코드·날짜로 정한 것(사용자 결정 2026-12-01): 무엇으로 정했는지 건별로 보이고, 틀리면 [짝 고르기]로 바꾼다.
   const settled = [...rj.byProject.map((id) => [id, "프로젝트 코드"] as const), ...rj.byDate.map((id) => [id, "지급요청일"] as const)];
-  if (settled.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 코드·날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${cnt(settled.length)}건을 정했습니다. 프로젝트 코드가 같은 전표가 하나뿐인 것 ${cnt(rj.byProject.length)}건, 전표 날짜가 지급요청일과 같은 전표가 하나뿐인 것 ${cnt(rj.byDate.length)}건. 다르면 「건별로 보기」에서 바꾸세요.`,
+  if (settled.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 코드·날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${cnt(settled.length)}건을 정했습니다. 프로젝트 코드가 같은 전표가 하나뿐인 것 ${cnt(rj.byProject.length)}건, 전표 날짜가 지급요청일과 같은 전표가 하나뿐인 것 ${cnt(rj.byDate.length)}건. 다르면 줄을 펼쳐 바꾸세요.`,
     rows: settled.map(([id, why]) => { const m = rj.paid.find((x) => x.payId === id); return { ...reqRow(id), "설정 근거": why, "지정 전표": m ? `${iso(m.date)} 전표 ${m.voucher}` : "", "후보 수": String(rj.candidates[id]?.length ?? 0), _fix: `vouchers|${id}` }; }) });
   // 승인 끝난 요청의 출금 전표 후보: 요청일 앞뒤 60일 안 출금 전표 중 거래처코드나 프로젝트 코드가 같은 것(금액은 달라도 보임).
   const outMoves = cashMovesAll(span, "00000000", asOf).filter((m) => m.direction === "out");

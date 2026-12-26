@@ -7,6 +7,8 @@ import { REOPENED } from "../calc/judge";
 import { gapRows, gapNote } from "../summary";
 import { projectGapTodos } from "../today";
 import { AUTO_DONE } from "./checkActs";
+import { checkBody } from "./checkSheet";
+import { chkRef } from "./format";
 import { buildOwn } from "./fromCalc";
 import { caps, j } from "./judge.test.data";
 import { stampStored } from "./ownPage";
@@ -43,7 +45,7 @@ describe("승인 끝·전표 단서 없는 프로젝트 차이", () => {
     expect(gapNote(d.model.profitGap)).toContain("확인이 끝난 1개 제외");
     expect(projectGapTodos(d.model.profitGap)).toEqual([]);
     expect(autoRows(d)).toEqual([expect.objectContaining({ 종류: "프로젝트 차이", 대상: "[P1] 행사", 까닭: expect.stringContaining("관리팀 승인"), _reopen: "gap:P1" })]);
-    expect(renderOwn(d.model, { added: new Set() }, "check")).toContain(`data-seen="gap:P1" data-sig="${REOPENED}"`);
+    expect(checkBody(d.model, chkRef(AUTO_DONE))).toContain(`data-seen="gap:P1" data-sig="${REOPENED}"`);
   });
   it("승인 전이거나, 전표 단서가 있거나, 금액을 못 읽은 요청이 있으면 끝내지 않는다", () => {
     expect(verdict(build(settledCaps({ mgmt: "미승인" }))).rule).toBe("differs");

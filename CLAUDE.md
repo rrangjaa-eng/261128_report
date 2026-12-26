@@ -23,7 +23,9 @@
 | `web/src/watch/sheet.ts` · `ui.ts` | 경영 살핌 표(달라진 것·모두·직접 적는 값). 숫자와 확인할 것은 `calc/watch.ts` 를 읽기만 한다. `ui.ts` 는 줄 펴기·견주는 달·직접 적는 값 저장. |
 | `web/src/report/projSheet.ts` | 프로젝트 표(이익이 다른 곳, 옆 단추로 전체 표·작년·원인과 팀 목표). 차이는 `calc` 의 비교 결과를, 확인할 것은 판단 결과를 읽기만 한다. |
 | `web/src/report/clientSheet.ts` | 거래처 표(받을 곳·낼 곳·오갈 것 없는 곳). 금액은 `clients.ts`, 받을 줄은 `incomeSheet.ts` `incomeRows`, 확인할 것은 판단 결과를 읽기만 한다. 펼친 내역은 펼 때 만든다. |
+| `web/src/report/checkSheet.ts` | 자료 점검 표(내가 할 것·기다리면 맞춰지는 것·맞는 것, 옆 단추로 직접 정한 것). 맞는지는 점검 결과, 물어볼 것인지는 판단 결과(`calc/advice.ts` `judgeCheck`)를 읽기만 한다. 건별 표와 처리 단추는 펼칠 때 만든다. |
 | `web/src/dataSheet.ts` | 자료 표(받는 때·쓰는 보고·맞춰 본 결과, 옆 단추로 자료별 항목). 받을 때는 `collectPlan.ts`, 맞춰 본 결과는 점검 결과를 읽기만 한다. |
+| `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 올리기·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추·펼침 안 쪽 나누기). 자금·손익·프로젝트·자료가 함께 쓴다. |
 | `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |

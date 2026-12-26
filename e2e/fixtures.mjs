@@ -120,7 +120,8 @@ export function makeCaptures(now = new Date()) {
 
 /** /api/latest 가 돌려주는 백업 파일(web/src/backup/format.ts Backup) — 읽기 전용 보기용. */
 export function makeLatest(now = new Date()) {
-  return { kind: "report-261128-backup", version: 1, madeAt: now.toISOString(), extension: makeCaptures(now), uploads: {} };
+  return { kind: "report-261128-backup", version: 1, madeAt: now.toISOString(), extension: makeCaptures(now),
+    uploads: { upload_fundplan: { label: "자금계획서(엑셀)", parts: { "검사.xlsx": { at: now.toISOString(), rows: [{ a: "1" }, { a: "2" }] } } } } };
 }
 
 /** 월/일 → 오늘(서울)에 가장 가까운 해의 YYYY-MM-DD(작년·올해·내년 중). */

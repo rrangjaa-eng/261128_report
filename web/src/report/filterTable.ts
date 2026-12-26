@@ -121,7 +121,7 @@ function markWords(box: HTMLElement, rows: HTMLElement[], words: string[]) {
   box.querySelectorAll("mark.ft-hl").forEach((m) => { const p = m.parentNode!; p.replaceChild(document.createTextNode(m.textContent ?? ""), m); p.normalize(); });
   if (!words.length || typeof document.createTreeWalker !== "function") return;
   for (const r of rows) {
-    const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("button, input, select, textarea, mark") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("button, label, input, select, textarea, mark") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     const texts: Text[] = [];
     for (let n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
     for (const t of texts) {
@@ -314,19 +314,30 @@ export function ftApply(box: HTMLElement, s: FtState) {
 
 export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: box.dataset.gdef ?? "", sort: box.dataset.sort ?? "", dir: box.dataset.dir === "-1" ? -1 : 1, page: 0 });
 
+/** 이 표에서 고를 수 있는 것(거르기 단추·고르는 칸 값·정렬 칸·묶어 보기 기준). */
+export interface FtHas { k: string[]; g: string[]; sort: string[]; by: string[] }
+/** 남겨 둔 거르기 중 이 표에 이제 없는 것은 처음 모습으로(안 보이는 거르기·정렬이 남아 빈 표가 되지 않게). 단추가 하나도 없는 표도 같다. */
+export function keepUsable(s: FtState, d: FtState, has: FtHas): FtState {
+  const n = { ...s };
+  if (n.k !== "all" && !has.k.includes(n.k)) n.k = d.k;
+  if (n.g !== "" && !has.g.includes(n.g)) n.g = d.g;
+  if (n.sort && n.sort !== d.sort && !has.sort.includes(n.sort)) { n.sort = d.sort; n.dir = d.dir; }
+  if (n.by && !has.by.includes(n.by)) { delete n.by; delete n.open; }
+  return n;
+}
+const hasOf = (box: HTMLElement): FtHas => {
+  const data = (sel: string, key: string) => Array.from(box.querySelectorAll<HTMLElement>(sel)).map((b) => b.dataset[key] ?? ""), opts = (sel: string) => Array.from(box.querySelector<HTMLSelectElement>(sel)?.options ?? []).map((o) => o.value);
+  return { k: [...data(".ft-chip:not(.ft-chip2)", "ftk"), ...opts(".ft-more")], g: [...data(".ft-chip2[data-ftg]", "ftg"), ...opts(".ft-g")], sort: data(".ft-sort", "col"), by: data("[data-ftby]", "ftby") };
+};
+
 /** 표 묶음을 움직인다. 상태는 states 에 남아 다시 그려도 그대로다. 표 안의 다른 버튼(전표·잇기)은 건드리지 않는다. */
 export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
   const stateOf = (box: HTMLElement) => {
     const id = box.dataset.ft!;
     let s = states.get(id);
     if (!s) {
-      s = { ...ftDefault(box), ...(keepGet<Partial<FtState>>(`ft:${id}`) ?? {}) };
-      // 남겨 둔 거르기가 이제 없는 것(자료가 바뀌어 그 까닭이 사라짐)이면 처음 고른 것으로(빈 표가 되지 않게).
-      const ks = [...Array.from(box.querySelectorAll<HTMLElement>(".ft-chip:not(.ft-chip2)")).map((b) => b.dataset.ftk ?? ""), ...Array.from(box.querySelector<HTMLSelectElement>(".ft-more")?.options ?? []).map((o) => o.value)];
-      if (ks.length && s.k !== "all" && !ks.includes(s.k)) s.k = ftDefault(box).k;
-      // 정렬하던 칸이 표에서 없어졌으면(머리칸·정렬 고르기에 없음) 처음 순서로: 안 보이는 정렬이 남지 않게.
-      if (s.sort && s.sort !== box.dataset.sort && !box.querySelector(`.ft-sort[data-col="${CSS.escape(s.sort)}"]`)) { s.sort = ftDefault(box).sort; s.dir = ftDefault(box).dir; }
-      if (s.by && !box.querySelector(`[data-ftby="${CSS.escape(s.by)}"]`)) { delete s.by; delete s.open; }
+      const d = ftDefault(box);
+      s = keepUsable({ ...d, ...(keepGet<Partial<FtState>>(`ft:${id}`) ?? {}) }, d, hasOf(box));
       states.set(id, s);
     }
     return s;

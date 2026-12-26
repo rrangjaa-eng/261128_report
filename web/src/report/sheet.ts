@@ -81,6 +81,10 @@ function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentN
     if (d.q) return `[data-q="${q(d.q)}"]`;
     const law = e.getAttributeNames().find((n) => n.startsWith("data-law-"));
     if (law) return `[${law}]`;
+    if (d.point) return `[data-point="${q(d.point)}"]`;
+    if (d.bk) return `[data-bk="${q(d.bk)}"]`;
+    if (d.upDel) return `[data-up-del="${q(d.upDel)}"]${d.file === undefined ? ":not([data-file])" : `[data-file="${q(d.file)}"]`}`;
+    if (d.upPick !== undefined) return `[data-up-pick="${q(d.upPick)}"]`;
     if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
     return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
   };
@@ -142,7 +146,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
     const sp = t.closest<HTMLElement>("[data-span]"), go = t.closest<HTMLElement>("[data-xopen]"), tr = t.closest<HTMLElement>("tr[data-x]"), link = t.closest("tr.csh-x")?.querySelector<HTMLAnchorElement>("td:first-child > a");
     if (sp) { span = sp.dataset.span!; keepSet(keepKey, span); showSpan(b, span); }
     else if (go) { setOpen(go.dataset.xopen!); b.querySelector(`#${CSS.escape(`x-${go.dataset.xopen}`)}`)?.scrollIntoView({ block: "nearest" }); }
-    else if (tr && (t.closest(".cs-b") || !t.closest("a, button, input, select, summary"))) setOpen(tr.dataset.x === open ? null : tr.dataset.x!);
+    else if (tr && (t.closest(".cs-b") || !t.closest("a, button, input, label, select, summary"))) setOpen(tr.dataset.x === open ? null : tr.dataset.x!);
     else if (link && !t.closest("a")) link.click();
   });
   root.addEventListener("input", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-hold]"); if (b) b.dataset.dirty = ""; });

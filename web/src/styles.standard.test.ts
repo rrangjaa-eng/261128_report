@@ -16,10 +16,10 @@ const decls = (f: string) =>
 
 // 2026-12-04 지금 쓰는 색값(CSS와 TS 그림, 2026-12-24 안 쓰는 6개 뺌). 줄이는 것은 괜찮지만 더하려면 사용자 결정(STANDARD.md 4줄)이 먼저다.
 const ALLOWED_HEX = new Set(
-  ("#000 #1b1d21 #1d6b3a #1f2731 #333 #33404f " +
+  ("#000 #1b1d21 #1d6b3a #1f2731 #333 " +
     "#555 #555a62 #666 #6b6b6b #6f747c #7a4a00 #7c8a86 #8a4b00 #8a5a00 #999 #a12020 " +
     "#a3161a #a61b1b #aaa #b9bec6 #c4ccd6 #c8c8c8 #d5dae0 #d6d6d6 #e2e2e2 " +
-    "#e3e7ec #ececec #eef1f4 #efefef #f1f1f1 #f3f3f3 #f4f5f7 #f7f8fa " +
+    "#e3e7ec #ececec #eef1f4 #efefef #f1f1f1 #f3f3f3 #f7f8fa " +
     "#fafafa #fbf6ee #fff " +
     // 사용자가 승인한 새 화면 색(2026-12-25, 01-base.css :root 한 곳)
     "#3a2918 #4e4032 #6a5847 #e2cdb6 #f1e4d6 #ffed5c #fff5ea #fff9cc #fff9f4 #fffefd " +
@@ -71,13 +71,6 @@ describe("디자인 기준: CSS 쓰는 법", () => {
       }
     }
     expect(bad).toEqual([]);
-  });
-  it("목록 1 : 오른쪽 자세히 2 격자는 .md-cols 한 곳(점검, 사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」)", () => {
-    const all = files.map(css).join("\n");
-    expect(all).toMatch(/\.md-cols\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/);
-    // 같은 격자를 다른 이름으로 또 적지 않는다(두 벌이 되어 간격·비율이 갈라짐)
-    const dup = [...all.matchAll(/([^{}]+)\{[^{}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/g)].map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, "").trim()).filter((sel) => sel !== ".md-cols");
-    expect(dup).toEqual([]);
   });
   it("표 첫 칸(팀·구분 이름)은 글자마다 끊지 않는다(사용자 2026-12-17 「팀 이름이 세로로 나와서 표가 뚱뚱해졌잖아」)", () => {
     // overflow-wrap: anywhere 는 칸의 가장 좁은 너비를 글자 하나로 만든다. 숫자 칸이 많은 표에서 첫 칸이 글자 하나 너비로 줄어

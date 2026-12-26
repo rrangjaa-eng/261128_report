@@ -364,23 +364,50 @@ async function collectEach(page, log, vp) {
 
 /** 점검 줄 바로 처리(2026-12-02 사용자 「점검을 했으면 처리를 바로」): 처리 칸 단추, [확인함] 누르면 그 줄이 내려가고 「직접 정한 것」에 생김, [보기] 창. */
 async function checkActs(page, log, vp) {
+  await step(`엑셀 올리기 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
+    const row = page.locator('#upload-sheet tr[data-up="upload_old_projects"]'), said = page.locator("#upload .up-say");
+    if (await page.locator("#upload-sheet tr[data-up]").count() !== 9) problems.push("줄이 9개가 아님");
+    const csv = (n) => ({ name: `old_projects_${n}.csv`, mimeType: "text/csv", buffer: Buffer.from(`내부번호,행사명,사전견적,견적금액,실행가,수익율\n${n},검사 행사,100,100,80,20\n`) });
+    await page.locator("#up-files").setInputFiles([csv(1), csv(2)]);
+    await page.waitForFunction(() => /파일 2개를 읽었습니다/.test(document.querySelector("#upload .up-say")?.textContent ?? ""), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
+    if (!/쓰는 중/.test(await row.innerText())) problems.push(`올린 뒤 줄: ${await row.innerText()}`);
+    // 하나만 지우기 → 전부 지우기. 먼저 묻고, 아니라고 하면 그대로다.
+    await row.locator(".cs-b").click();
+    page.once("dialog", (d) => d.dismiss()); await page.locator('#upload-sheet [data-file="old_projects_1.csv"]').click(); await page.waitForTimeout(300);
+    if (!/지우지 않았습니다/.test(await said.innerText())) problems.push("아니라고 했는데 지움");
+    page.once("dialog", (d) => d.accept()); await page.locator('#upload-sheet [data-file="old_projects_1.csv"]').click();
+    await page.waitForFunction(() => !document.querySelector("#upload-sheet [data-file]"), null, { timeout: 8000 });
+    page.once("dialog", (d) => d.accept()); await row.locator("[data-up-del]").click();
+    await page.waitForFunction(() => /올린 것 없음|올리면/.test(document.querySelector('#upload-sheet tr[data-up="upload_old_projects"]')?.textContent ?? ""), null, { timeout: 8000 });
+    // 백업 파일을 받으면 받은 때가 적힌다. 「기록 보기」는 줄을 펴고 읽는다.
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.locator('#upload [data-bk="save"]').click()]);
+    if (!/\.json$/.test(file.suggestedFilename())) problems.push(`백업 파일 이름 ${file.suggestedFilename()}`);
+    await page.waitForFunction(() => /\d+월 \d+일/.test(document.querySelector('#upload-sheet tr[data-up="save"]')?.textContent ?? ""), null, { timeout: 8000 });
+    await page.locator('#upload [data-bk="look"]').click(); await page.waitForTimeout(500);
+    if (!/기록이 없습니다/.test(await said.innerText()) || !(await page.locator("#x-saved").isVisible())) problems.push("「기록 보기」가 줄을 펴지 않거나 결과를 말하지 않음");
+    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.scrollingElement.scrollHeight - innerHeight]);
+    if (over[0] > 1 || (vp.width > 860 && over[1] > 2)) problems.push(`넘침 ${over}`);
+  });
   await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
-    const n = await page.evaluate(() => ({ acts: document.querySelectorAll("td.c-act button, td.c-act label").length, seen: document.querySelectorAll("button[data-seen]").length }));
-    if (!n.acts) { problems.push("점검 표에 처리 단추가 하나도 없음"); return; }
+    // 접힌 묶음(맞는 것)을 펴고, 처리할 줄이 있는 점검을 하나씩 펼쳐 [확인함] 단추가 보이는 데서 멈춘다.
+    const box = page.locator("#r-o-check"), rows = box.locator("tr.csh-x[data-check]");
+    if (!(await rows.count())) { problems.push("점검 줄이 하나도 없음"); return; }
+    const heads = await page.evaluate(() => ({ groups: [...document.querySelectorAll("#r-o-check tr.ft-gh")].filter((r) => visible(r)).map((r) => r.textContent.replace(/\s+/g, " ").trim()), yellow: document.querySelectorAll("#r-o-check tr.csh-x.nd").length }));
+    if (!heads.groups[0]?.startsWith("내가 할 것") || !heads.yellow) problems.push(`묶음 ${JSON.stringify(heads.groups)}`);
     const shot = async (name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}acts_${vp.name}_${name}.png` }); };
-    const b = page.locator("button[data-seen]").filter({ visible: true }).first();
-    if (!(await b.count())) {   // PC: 왼쪽 목록에서 [확인함] 줄이 있는 점검을 골라 오른쪽 칸에 연다. 휴대폰: 접힌 「건별로 보기」를 펼친다.
-      const rows = page.locator("tr.check").filter({ visible: true });
-      for (let i = 0, k = await rows.count(); i < k; i++) {
-        await rows.nth(i).click(); await page.waitForTimeout(150);
-        if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
-      }
-      await page.evaluate(() => { const btn = [...document.querySelectorAll("button[data-seen]")].find((x) => visible(x)) ?? document.querySelector("button[data-seen]"); btn?.closest("details")?.setAttribute("open", ""); btn?.scrollIntoView({ block: "center" }); });
-      await page.waitForTimeout(200);
+    for (let i = 0, k = await rows.count(); i < k; i++) {
+      if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
+      const r = rows.nth(i);
+      if (!(await r.isVisible())) continue;
+      const x = r.locator(".cs-b"); await x.click(); await page.waitForTimeout(120);
+      if (await x.getAttribute("aria-expanded") !== "true") { problems.push(`점검 줄 ${i + 1}이 안 펴짐`); return; }
+      if (!(await page.locator("button[data-seen]").filter({ visible: true }).count())) { await x.click(); await page.waitForTimeout(60); }
     }
     const seen = page.locator("button[data-seen]").filter({ visible: true }).first();
-    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임(전체 ${n.seen}개)`); return; }
+    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임`); return; }
     await seen.scrollIntoViewIfNeeded(); await shot("1_list");
     const key = await seen.getAttribute("data-seen");
     const look = page.locator(`button[data-look]`).filter({ visible: true }).first();
@@ -965,10 +992,10 @@ async function navChecks(page, log, vp) {
     if (d.hash !== "#today/todo") problems.push(`「해당 행 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
     if (!d.open) { problems.push("「해당 행 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
     await page.locator("#proof-drawer .proof-go a").first().click(); await page.waitForTimeout(400);
-    const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
+    const r = await page.evaluate(() => { const t = document.querySelector("tr[data-check].is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !!sub?.matches("tr.xr") && visible(sub) && !!sub.querySelector(".chk-b"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
     if (!r.hash.startsWith("#own/chk-")) problems.push(`주소가 ${r.hash}`);
     if (!r.row) problems.push("강조된 점검 줄이 안 보임");
-    if (!r.open) problems.push("점검 줄 아래 「건별로 보기」가 안 펼쳐짐");
+    if (!r.open) problems.push("점검 줄이 안 펼쳐짐");
     if (!r.back) problems.push("돌아가기 줄이 안 보임");
     const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
     if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today/todo") problems.push(`돌아가기 뒤 주소 ${h}`);
@@ -1350,6 +1377,13 @@ async function withoutExtension(vp) {
     if (!await page.evaluate(() => [...document.querySelectorAll("#asof *")].some((x) => x.getClientRects().length && /읽기 전용/.test(x.textContent)))) problems.push("위 줄에서 「읽기 전용」이 안 보임");
     if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
     await checkRoute(page, ROUTES.find((x) => x.hash === "#data"), problems);
+  });
+  await step(`확장 없음 · ${vp.name} · 엑셀 올리기는 읽기 전용`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
+    const s = await page.evaluate(() => ({ title: document.querySelector("#upload-sheet h2")?.textContent ?? "", row: document.querySelector('#upload-sheet tr[data-up="upload_fundplan"]')?.textContent ?? "",
+      on: document.querySelectorAll('#upload [data-up-pick]:enabled, #upload [data-bk="restore"]:enabled, #upload [data-up-del]').length }));
+    if (!/읽기 전용/.test(s.title) || s.on) problems.push(`저장되지 않는 일을 막지 않음 ${JSON.stringify(s)}`);
+    if (!/보관만 합니다/.test(s.row)) problems.push(`클라우드에 올려 둔 자료가 「없음」으로 보임: ${s.row}`);
   });
   for (const hash of ["#today", "#today/month", "#today/todo", "#report/month"]) {
     await step(`확장 없음 · ${vp.name} · ${hash}`, page, log, async (problems) => {

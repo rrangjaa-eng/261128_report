@@ -12,8 +12,7 @@ import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
-import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
-import { mountBackup } from "./backup/ui";
+import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
 import { closingForecast } from "./report/derive";
@@ -118,7 +117,7 @@ const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
 });
 document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
-mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
+mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!], own.checkProof);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
 const today = mountTodo(document.getElementById("today-list")!, {
   finish: (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)),
@@ -361,6 +360,7 @@ async function saveCloudNow() {
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
 let cloudView: import("./backup/format").Backup | null = null;
+let pinged = false;   // 확장이 있는지 물어본 답을 받았는지
 
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
@@ -416,13 +416,13 @@ function bookJournal(c: Captures): Captures {
   return out;
 }
 /** 올린 엑셀 분개장을 계산에 쓴 달(확장 것보다 늦게 받은 달만, 사용자 카드 2026-12-11). */
-function excelNotes(c: Captures | null): Record<string, string> {
-  if (!c) return {};
+function excelNotes(c: Captures | null): { notes: Record<string, string>; held: boolean } {
+  if (!c) return { notes: {}, held: false };
   const b = bookJournal(c);
-  const { months, issues } = journalWithExcel(b.wehago_journal, b.upload_journal);
-  const notes = [...issues];
+  const { months, issues, unused } = journalWithExcel(b.wehago_journal, b.upload_journal);
+  const notes = [...issues, ...unused];
   if (months.length) notes.push(`계산에 씀: ${months.map(m => `${m.slice(0, 4)}년 ${+m.slice(4)}월`).join(", ")}`);
-  return notes.length ? { upload_journal: notes.join(" · ") } : {};
+  return { notes: notes.length ? { upload_journal: notes.join(" · ") } : {}, held: issues.length > 0 };
 }
 let summaries: Summary[] = [];
 let lastIntegrity: ReturnType<typeof integrityOf> = null;
@@ -432,11 +432,13 @@ let lastIntegrity: ReturnType<typeof integrityOf> = null;
 let checked = false;
 const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
   const m = checked ? own.state().data?.model : undefined;
-  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll) });
+  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes });
 });
+let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
 function drawData() {
   if (document.getElementById("data-sheet")) dataSheet.redraw();
   else { const back = dataSheet.hold(); $("sources").innerHTML = dataSheet.fresh(); back(); }
+  uploadPage?.draw();
   syncSrcButtons();
 }
 // 자료별 항목을 펼치면 칸 표를 쪽으로(한 번에 하나만 열린다). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
@@ -691,7 +693,11 @@ async function start() {
   // 못 받았으면(서버 오류) 올리기 전에 다시 받아 본다. 그래도 못 받으면 올리지 않는다(cloudBase).
   await cloudBase.ready();
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
-  mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
+  uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
+    settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
+    // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
+    saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
+    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? cloudView.uploads : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
@@ -714,12 +720,9 @@ async function start() {
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
     void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
   });
-  mountBackup($("backup"), { backend, ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
-    settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
-    // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
-    saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
+  pinged = true;
   extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 업로드·백업」 탭에서 올리세요.";

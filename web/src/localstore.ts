@@ -143,6 +143,19 @@ export function makeStore(b: Backend) {
         ...all, [source]: typeof c === "function" ? c(all[source]) : c,
       }));
     },
+    /** 올린 파일을 지우고 지운 개수를 준다. 이름과 올린 시각이 같은 것만(물어보는 사이 다른 탭에서 새로 올린 것은 남긴다). 남은 파일이 없으면 자료도 없앤다. */
+    async removeUpload(source: string, files: readonly { name: string; at: string }[]): Promise<number> {
+      let gone = 0;
+      await updateStored(b, UPLOADS, v => (v ?? {}) as Captures, all => {
+        const { [source]: cur, ...rest } = all, parts = { ...(cur?.parts ?? {}) };
+        const hit = files.filter(f => parts[f.name]?.at === f.at);
+        gone = hit.length;
+        if (!cur || !gone) return all;
+        for (const f of hit) delete parts[f.name];
+        return Object.keys(parts).length ? { ...all, [source]: { ...cur, parts } } : rest;
+      });
+      return gone;
+    },
     /** 올린 자료 전체를 바꾼다(백업 복원). */
     async replaceAll(all: Captures) { await b.set(UPLOADS, all); },
   };

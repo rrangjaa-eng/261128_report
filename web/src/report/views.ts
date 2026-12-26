@@ -1,9 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
-import { CHECK_STATE } from "../checkState";
 import type { ReportModel } from "./model";
-import { sum } from "./derive";
-import { chkRef, esc, isCashRef, md } from "./format";
+import { esc, isCashRef } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { renderCash } from "./cashSheet";
@@ -12,11 +10,9 @@ import { renderProj } from "./projSheet";
 import { renderIncome } from "./incomeSheet";
 import { renderRequests } from "./requestSheet";
 import { renderClients } from "./clientSheet";
+import { renderChecks } from "./checkSheet";
 import { table, type ViewState } from "./docs";
-import { AUTO_DONE, TODO_LABEL } from "./checkActs";
-import { FIX_NAMES, isFixKind } from "../calc/fixes";
-import { amt, cnt, wonT } from "../calc/money";
-import { REOPENED } from "../calc/judge";
+import { amt, wonT } from "../calc/money";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 // ───────── 본인 확인표: 모든 숫자 + 근거 전표 + 조언 ─────────
@@ -28,9 +24,9 @@ export const OWN_PARTS = [["todo", "할 일"], ["cash", "자금"], ["in", "입�
 export type OwnPart = (typeof OWN_PARTS)[number][0];
 const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 
-/** cash: 자금 부분(cashSheet.ts), pl: 월별 손익(plSheet.ts), proj: 프로젝트(projSheet.ts), income: 입금 예정(incomeSheet.ts), req: 지급 요청(requestSheet.ts), client: 거래처(clientSheet.ts). 사이트는 주간·월간 보고와 같은 모델로 그린 것을 넘긴다. */
-export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo", cash = renderCash(m, st), pl = renderPl(m, m, null), proj = renderProj(m, m), income = renderIncome(m), req = renderRequests(m, st), client = renderClients(m)): string {
-  const fails = m.checks.filter((c) => c.status === "fail"), unknowns = m.checks.filter((c) => c.status === "unknown"), mineChecks = m.checks.filter((c) => c.title === "직접 정한 것"), oks = m.checks.filter((c) => c.status === "ok" && c.title !== "직접 정한 것");
+/** cash: 자금 부분(cashSheet.ts), pl: 월별 손익(plSheet.ts), proj: 프로젝트(projSheet.ts), income: 입금 예정(incomeSheet.ts), req: 지급 요청(requestSheet.ts), client: 거래처(clientSheet.ts), check: 자료 점검(checkSheet.ts). 사이트는 주간·월간 보고와 같은 모델로 그린 것을 넘긴다. */
+export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo", cash = renderCash(m, st), pl = renderPl(m, m, null), proj = renderProj(m, m), income = renderIncome(m), req = renderRequests(m, st), client = renderClients(m), check = renderChecks(m)): string {
+  const fails = m.checks.filter((c) => c.status === "fail");
 
   // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
   const adv = [...m.advice].sort((a, b) => LEVEL_ORDER[a.level ?? "확인"] - LEVEL_ORDER[b.level ?? "확인"]);
@@ -45,63 +41,6 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo",
 
   const seg = OWN_PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-opart="${k}" aria-pressed="${k === part}">${t}${k === "todo" && adv.length ? ` <span class="seg-n">${adv.length}</span>` : ""}${k === "check" && fails.length ? ` <span class="seg-n">${fails.length}</span>` : ""}</button>`).join("");
   const opart = (k: OwnPart, body: string) => `<div class="opart" data-opart="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
-
-  // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
-  // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
-  const rowActs = (r: Record<string, unknown>) => !!(r._fix || r._undo || r._seen || r._collect || r._upload || r._look || r._todo || r._reopen);
-  const checkRows = (c: (typeof m.checks)[number]) => {
-    const rs = c.rows ?? [];
-    if (!rs.length) return "";
-    const heads = Object.keys(rs[0]).filter((h) => !h.startsWith("_"));
-    const numCol = (h: string) => rs.every((r) => typeof r[h] === "number");
-    // 긴 글 칸(거래처·행사명·적요 등, 7자 넘는 글이 있는 칸. 날짜·번호 칸은 빼고): PC 오른쪽 칸에서는 말줄임표로 줄이고 전체 글은 마우스를 올리면 보인다(사용자 2026-12-04 「가로 스크롤 없이」).
-    const longCol = (h: string) => !numCol(h) && rs.some((r) => String(r[h] ?? "").length > 6) && !rs.every((r) => /^([\d\s\-.:/~]*|없음(\(등록 [\d-]+\))?)$/.test(String(r[h] ?? "")));   // 「없음(등록 11-26)」도 날짜 칸(2026-12-08)
-    // 긴 글 칸 중 가장 긴 글이 12자까지인 칸(구분·짧은 상태 등)은 제 너비만큼(c-mid), 더 긴 칸만 남는 너비를 나눈다(c-long).
-    // 예전에는 모두 똑같이 나눠 짧은 「구분」이 넓고 「행사명」은 잘렸다(사용자 2026-12-08 사진).
-    const midCol = (h: string) => rs.every((r) => String(r[h] ?? "").length <= 12);
-    // 처리 단추(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 고치기·보기·확인함·할 일로·지금 모으기·파일 올리기. 줄마다 그 자리에서.
-    const act = rs.some(rowActs);
-    const many = rs.filter((r) => r._seen).length >= 2;
-    // 사용자 2026-12-07 시안: 고르기 칸은 맨 앞(좁게), 「보기」는 첫 칸 글(날짜·전표 등)을 누르는 링크, 처리 단추는 오른쪽 끝 글 단추.
-    const pick = (r: (typeof rs)[number]) => `<td class="c-pick">${r._seen ? `<input type="checkbox" class="seen-pick" aria-label="선택" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">` : ""}</td>`;
-    const btn = (r: (typeof rs)[number]) => {
-      const out: string[] = [];
-      const [kind, ...k] = String(r._fix ?? r._undo ?? "").split("|");
-      if (kind) out.push(r._undo ? `<button type="button" class="link-btn" data-undo="${esc(kind)}" data-key="${esc(k.join("|"))}">되돌리기</button>`
-        : `<button type="button" class="link-btn pri" data-fix="${esc(kind)}" data-key="${esc(k.join("|"))}">${isFixKind(kind) ? FIX_NAMES[kind].act : "수정"}</button>`);
-      if (r._upload) out.push(`<label class="link-btn pri">파일 업로드<input type="file" hidden multiple accept=".xlsx,.xls,.csv" data-upload="${esc(String(r._upload))}"></label>`);
-      if (r._collect) out.push(`<button type="button" class="link-btn pri" data-collect="1">지금 모으기</button>`);
-      if (r._seen) out.push(`<button type="button" class="link-btn" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">확인함</button>`);
-      if (r._reopen) out.push(`<button type="button" class="link-btn" data-seen="${esc(String(r._reopen))}" data-sig="${REOPENED}">다시 열기</button>`);
-      if (r._todo) out.push(`<button type="button" class="link-btn" data-todo="${esc(String(r._todo))}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">${TODO_LABEL}</button>`);
-      return `<td class="c-act"><div class="acts">${out.join("")}</div></td>`;
-    };
-    const look = (r: (typeof rs)[number], text: string) => `<button type="button" class="link-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""} title="누르면 원자료 보기">${esc(text)}</button>`;
-    const cell = (r: (typeof rs)[number], h: string, i: number) => {
-      if (numCol(h)) return `<td class="n">${amt(r[h] as number)}</td>`;
-      const t = String(r[h] ?? "");
-      if (i === 0 && r._look) return `<td class="c-look">${look(r, t || "보기")}</td>`;
-      return longCol(h) ? `<td class="${midCol(h) ? "c-mid" : "c-long"}" title="${esc(t)}">${esc(t)}</td>` : `<td>${esc(t)}</td>`;
-    };
-    const acts = rs.some((r) => r._fix || r._undo || r._seen || r._collect || r._upload || r._todo || r._reopen);
-    const fixable = c.title === AUTO_DONE ? 0 : rs.filter(rowActs).length;
-    const bar = many ? `<div class="seen-bar"><label><input type="checkbox" class="seen-pick-all"> 모두 선택</label><button type="button" class="fix-btn" data-seen-many disabled>선택한 것 확인함</button></div>` : "";
-    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${cnt(rs.length)}건${fixable ? ` · 바로 처리 ${cnt(fixable)}건` : ""})</summary>${bar}<div class="check-rows">${table([...(many ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h)), ...(act && acts ? ["처리"] : [])], rs.map((r) => `<tr>${many ? pick(r) : ""}${heads.map((h, i) => cell(r, h, i)).join("")}${act && acts ? btn(r) : ""}</tr>`))}</div></details>`;
-  };
-  // 내용 칸: 짧은 설명(brief)이 있으면 두 줄(첫 줄 = 몇 개가 이어졌나 · 처리할 것, 둘째 줄 = 까닭), 없으면 원래 내용(사용자 2026-12-07 「긴 설명」).
-  const noteHtml = (c: (typeof m.checks)[number], fixable: number) => {
-    if (!c.brief) return esc(c.detail);
-    const [h, ...rest] = c.brief.split("\n");
-    const head = `${h}${c.status !== "ok" && fixable ? ` · 처리할 것 ${cnt(fixable)}건` : ""}`;
-    return `<span class="cn-head">${esc(head)}</span>${rest.length ? `<br>${esc(rest.join(" "))}` : ""}`;
-  };
-  // 점검 한 줄: 상태·항목·내용·걸린 건. 「건별로 보기」는 바로 아래 줄(.ft-sub)에 그대로 둔다.
-  const checkTr = (c: (typeof m.checks)[number]) => {
-    const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = mine || c.title === AUTO_DONE ? 0 : (c.rows ?? []).filter(rowActs).length;
-    const k = [c.status, ...(c.status === "ok" ? [] : ["issue"]), ...(mine ? ["mine"] : []), ...(fixable ? ["fix"] : [])];
-    const more = checkRows(c);
-    return `<tr${ftAttrs({ k, q: `${CHECK_STATE[c.status]} ${c.label ?? ""} ${c.title} ${c.brief ?? ""} ${c.detail}`, s: { n, title: c.label ?? c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : CHECK_STATE[c.status]}</td><td class="check-title">${esc(c.label ?? c.title)}</td><td class="check-note">${noteHtml(c, fixable)}</td><td class="n c-cnt">${n ? `${cnt(n)}건${fixable ? `<span class="sub">바로 처리 ${cnt(fixable)}</span>` : ""}` : "—"}<button type="button" class="link-btn chk-ev-btn no-print" data-chk-ev="${esc(c.title)}">근거</button></td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
-  };
 
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>자금·손익 계산</h1></div></header>
 <dl class="paper-meta"><div><dt>기준일</dt><dd>${m.asOf}</dd></div><div><dt>금액 단위</dt><dd>원</dd></div><div><dt>계산</dt><dd>이 브라우저 안에서만</dd></div></dl>
@@ -120,11 +59,7 @@ ${opart("pl", pl)}
 
 ${opart("proj", proj)}
 
-${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
-<p class="meta no-print">점검 줄을 고르면 오른쪽에서 바로 처리합니다. 장부는 바뀌지 않고, 「직접 정한 것」에서 되돌립니다.</p>
-<div class="chk-md md-cols">${ftWrap("check", { chips: [{ k: "issue", label: "검토할 것", n: fails.length + unknowns.length }, { k: "fail", label: "불일치", n: fails.length }, { k: "unknown", label: "미확인", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
-  table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용|c-note", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}<aside class="chk-detail no-print" aria-live="polite"></aside></div>
-<dialog id="fix-dialog" class="fix-dialog"></dialog>
-</section>`)}
+${opart("check", `${check}
+<dialog id="fix-dialog" class="fix-dialog"></dialog>`)}
 </article>`;
 }
