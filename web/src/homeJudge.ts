@@ -4,7 +4,7 @@
 import { ask, done, unsure, watch, type Judgement, type Verdict } from "./calc/judge";
 import { heldBy, sameAsHold, SAME_AS_HOLD } from "./calc/freshness";
 import { FIX_NAMES, isFixKind } from "./calc/fixes";
-import { amt, cnt, wonT } from "./calc/money";
+import { hitWonHead, amt, cnt, wonT } from "./calc/money";
 import { toIso, mdKo } from "./calc/util";
 import { chkRef } from "./report/format";
 import { heldCheck, TODO_HAVE, TODO_LABEL } from "./report/checkActs";
@@ -39,7 +39,7 @@ const rowKind = (r: Row) => { const fx = txt(r._fix), kind = fx ? fx.split("|")[
 /** 처리 종류마다 첫 화면에 한 줄씩 올리는 수. 나머지는 점검마다 「n건 더」 한 줄(규칙 10). */
 const PER_KIND = 3;
 
-/** 점검에서 바로 처리할 건 한 줄(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로. */
+/** 점검에서 바로 처리할 건 한 줄(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 줄을 펼친 건별 표의 단추를 그대로. */
 export function checkItem(c: Check, r: Row, kind: string, have: ReadonlySet<string>): TodayItem {
   const fx = txt(r._fix), seen = txt(r._seen), whole = r.내용 === "이 점검 전체";
   // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
@@ -57,8 +57,8 @@ export function checkItem(c: Check, r: Row, kind: string, have: ReadonlySet<stri
   acts.push({ label: "해당 행 보기", hash: here });
   // 할 일 제목 앞머리 = 수정 종류 이름(calc/fixes FIX_NAMES 한 곳). 확인함(seen)은 여러 점검에 쓰여 그 점검 이름 + 「확인」.
   const head = !fx ? "" : kind === "seen" ? `${c.label ?? c.title} 확인` : isFixKind(kind) ? FIX_NAMES[kind].name : kind;
-  // 줄을 펴면 그 줄의 보이는 칸 전부(점검 전체 한 줄이면 까닭 전문). 걸린 금액 = 「차이(원)」, 없으면 첫 금액 칸(이름이 「(원)」으로 끝나는 숫자).
-  const won = cells.filter(([k, v]) => k.endsWith("(원)") && typeof v === "number"), money = (won.find(([k]) => k === "차이(원)") ?? won[0])?.[1] as number | undefined;
+  // 줄을 펴면 그 줄의 보이는 칸 전부(점검 전체 한 줄이면 까닭 전문). 걸린 금액 칸은 점검 표와 같다(calc/money hitWonHead). 모르면 빈칸.
+  const wonCol = hitWonHead(cells.map(([k]) => k)), won = wonCol ? r[wonCol] : undefined, money = typeof won === "number" ? won : undefined;
   const facts: [string, string][] = whole ? c.detail.split("\n").filter(Boolean).map((l) => ["까닭", l]) : cells.map(([k, v]) => [k, typeof v === "number" ? amt(v) : String(v)]);
   return { id: `fix-${fx || seen || c.title}`, ...(money === undefined ? {} : { amt: Math.abs(money) }), facts, kind: "점검", title: fx ? `${head}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`,
     sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts };

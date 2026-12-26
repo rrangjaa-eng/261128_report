@@ -115,6 +115,18 @@
 .csh:is(.csh-chk, .csh-mine) > tbody > tr > td.act { text-align: right; white-space: nowrap; }
 .csh-chk td.act .btn + .btn { margin-left: 6px; }
 .chk-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* 엑셀 올리기·백업(.csh-up) */
+.csh-up > thead > tr > th:first-child { width: 210px; }
+.csh-up > thead > tr > th.t { width: 27%; }
+.csh-up > thead > tr > th.d { width: 124px; }
+.csh-up > thead > tr > th.n { width: 84px; }
+.csh-up > thead > tr > th.act { width: 146px; }
+.csh.csh-up > tbody > tr > td.act, .csh-up .xr td.act { text-align: right; white-space: nowrap; }
+.csh-up td.act .btn + .btn { margin-left: 6px; }
+.csh-up > tbody > tr.kid > td.wy > b { font-weight: 600; }
+.up-say { margin: 0 0 10px; }
+.up-say > p { margin: 0; }
+#upload.is-over .sheet-box { outline: 2px solid var(--ink); outline-offset: 4px; }
 /* 거래처(.csh-cli) */
 .csh-cli > thead > tr > th:first-child { width: 218px; }
 .csh-cli > thead > tr > th.n { width: 122px; }
@@ -239,6 +251,12 @@
   .csh.csh-chk > tbody > tr:not(.xr) > td.act { grid-area: 1 / 5; }
   .csh-chk > tbody > tr.ft-gh > td[colspan] { grid-column: 2 / -1; }
   .csh-mine { --cols: minmax(0, 1.6fr) minmax(0, 1fr) 90px 90px; }
+  .csh-up { --cols: 176px minmax(0, 1.2fr) 112px 52px minmax(0, 1fr) 140px; }
+  .csh.csh-up > :is(thead, tbody) > tr:not(.xr) > .wy:nth-child(n) { display: block; grid-area: 1 / 5; padding-left: 8px; }
+  .csh.csh-up > tbody > tr[data-up] > td:nth-child(n) { padding-top: 6px; padding-bottom: 6px; border-bottom: 0; align-self: start; font-size: 13.5px; }
+  .csh.csh-up > tbody > tr[data-up] { border-bottom: 1px solid var(--line); }
+  .csh.csh-up > tbody > tr:not(.xr) > td.act { grid-area: 1 / 6; }
+  .csh-up > tbody > tr.sum > td[colspan] { grid-column: 2 / -1; }
   .csh-watch { --n: 3; }
   .csh-wn { --n: 1; }
   .csh-ac { --n: 5; }
@@ -307,6 +325,11 @@
   .csh-todo > tbody > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / -1; }
   .csh.csh-todo > tbody > tr:not(.xr) > td:is(.d, .n):nth-child(n) { grid-column: span 2; padding-left: 14px; text-align: left; }
   .csh.csh-todo > tbody > tr:not(.xr) > td.d:empty { display: none; }
+  /* 엑셀 올리기·백업: 이름 / 언제 쓰나 / 마지막·줄 수 / 상태 / 단추 */
+  .csh.csh-up > tbody > tr:not(.xr) > td:is(.d, .n):nth-child(n) { grid-column: span 2; padding-left: 14px; text-align: left; }
+  .csh.csh-up > tbody > tr:not(.xr) > td.d:empty { display: none; }
+  .csh.csh-up > tbody > tr[data-up] > td:first-child:nth-child(1) { grid-column: 1 / 3; }
+  .csh.csh-up > tbody > tr[data-up] > td.act:nth-child(n) { grid-area: 1 / 3 / 2 / -1; padding-bottom: 0; }
   .csh-p > :is(tbody, tfoot) > tr:not(.xr) > td:is([data-l="견적"], [data-l="실행가"], [data-l="인트라넷 이익"], [data-l="장부 이익"], [data-l="낼 금액"]), .csh-q > :is(tbody, tfoot) > tr:not(.xr) > td:is([data-l="견적"], [data-l="예산"]) { display: none; }   /* 나머지 칸은 줄을 펼치면 */
   .csh > :is(tbody, tfoot) > tr > td.d::before { content: attr(data-l); display: block; font-size: 11px; line-height: 1.25; color: var(--faint); }
   .csh > :is(tbody, tfoot) > tr > td.d:empty { display: block; }
@@ -471,7 +494,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   details > summary { min-height: 28px; display: list-item; padding-top: 4px; padding-bottom: 4px; }
   main input[type="checkbox"], main input[type="radio"] { min-width: 20px; min-height: 20px; }
 }
-/* 16(이어서). 점검 「바로 처리 N」은 회색 칸(#f1f1f1) 위라 흐린 글자색으로는 대비 4.2 → 한 단계 진한 회색. */
 /* 19(이어서). 휴대폰: 표 머리줄 정렬 단추·표 안 이름 링크·비용 이름 단추도 누를 자리를 위아래로 넓힌다(줄 배치는 그대로: 안쪽 여백만). */
 @media screen and (max-width: 860px) {
   main .ft-sort, main button.cn { min-height: 28px; }

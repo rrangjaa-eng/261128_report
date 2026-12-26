@@ -23,7 +23,7 @@ describe("점검 표", () => {
     expect(row(h, "나")).not.toMatch(/class="[^"]*\bnd\b/);
     expect(row(h, "나")).toContain('data-by-result="1|미확인"');
     expect(h).toContain("2|맞는 것&quot;");   // 처음에 접어 둘 묶음
-    expect(text(h)).toContain("확인할 것 1가지가 남았습니다. 나머지는 기다리면 맞춰지거나 이미 맞습니다.");
+    expect(text(h)).toContain("확인할 것 1가지(그중 불일치 1개)가 남았습니다. 나머지는 기다리면 맞춰지거나 이미 맞습니다.");
   });
   it("판단이 아직 없는 점검은 같은 규칙(calc/advice.ts)으로 가른다", () => {
     const h = renderChecks(model([{ status: "fail", title: "가", detail: "" }, { status: "unknown", title: "나", detail: "" }, { status: "unknown", title: "다", detail: "", rows: [{ 값: 1, _seen: "x" }] }], undefined));
@@ -44,6 +44,14 @@ describe("점검 표", () => {
   it("걸린 금액: 차이 칸이 있으면 그 칸, 금액 칸이 없으면 줄표", () => {
     const h = renderChecks(model([{ status: "fail", title: "가", detail: "", rows: [{ "장부(원)": 100, "계획(원)": 70, "차이(원)": 30 }] }, { status: "fail", title: "나", detail: "", rows: [{ 이름: "x" }] }]));
     expect([cell(row(h, "가"), "걸린 금액"), cell(row(h, "나"), "걸린 금액")]).toEqual(["30", "—"]);
+  });
+  it("걸린 금액을 못 읽은 건은 0으로 세지 않고 「모름 N건」을 붙인다", () => {
+    const won = (...xs: (number | string)[]) => cell(row(renderChecks(model([{ status: "fail", title: "가", detail: "", rows: xs.map((x) => ({ "차이(원)": x })) }])), "가"), "걸린 금액");
+    expect([won(-100, "모름", 50), won("모름", "모름"), won("", 5)]).toEqual(["150 · 모름 1건", "모름 2건", "5"]);
+  });
+  it("제목의 확인할 것 수에 위 메뉴 배지와 같은 불일치 수를 함께 적는다", () => {
+    const h = renderChecks(model([{ status: "fail", title: "가", detail: "" }, { status: "unknown", title: "나", detail: "" }], [v("가", "물어볼 것"), v("나", "물어볼 것")]));
+    expect(text(h)).toContain("확인할 것 2가지(그중 불일치 1개)가 남았습니다.");
   });
   it("맞는 점검은 걸린 것이 0건, 볼 줄이 있으면 펼치면 몇 건인지", () => {
     const r = row(renderChecks(model([{ status: "ok", title: "가", detail: "맞음", rows: [{ 이름: "x", "금액(원)": 5 }] }])), "가");

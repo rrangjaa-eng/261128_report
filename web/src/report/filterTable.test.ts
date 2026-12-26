@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftAttrs, gOk, ftSort, ftSumText, ftWrap, groupNames, groupOpen, toggleGroup, type FtState } from "./filterTable";
+import { ftAttrs, gOk, ftSort, ftSumText, ftWrap, groupNames, groupOpen, keepUsable, toggleGroup, type FtState } from "./filterTable";
 
 describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고르기 상자(2026-12-04 제안서 3번)", () => {
   const chips = [{ k: "all", label: "전체", n: 9 }, { k: "a", label: "가", n: 5 }, { k: "b", label: "나", n: 3 }, { k: "c", label: "다", n: 2 }, { k: "d", label: "라", n: 1 }];
@@ -121,5 +121,20 @@ describe("고르는 값에 빈칸이 있어도 한 덩어리(거래처코드 없
     expect(gOk(row(["90", "year"]), "year")).toBe(true);
     expect(gOk(row([]), "year")).toBe(false);
     expect(gOk(row([]), "")).toBe(true);
+  });
+});
+
+describe("남겨 둔 거르기가 이 표에 이제 없으면 처음 모습으로(빈 표가 되지 않게)", () => {
+  const d: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, page: 0 }, none = { k: [], g: [], sort: [], by: [] };
+  it("거르기 단추가 하나도 없는 표에 예전 단추·고르는 칸·정렬·묶음이 남아 있어도", () => {
+    expect(keepUsable({ ...d, k: "issue", g: "영업", sort: "old", dir: -1, by: "gone", open: ["x"], q: "찾기" }, d, none)).toEqual({ ...d, q: "찾기" });
+  });
+  it("있는 것은 그대로", () => {
+    const s: FtState = { ...d, k: "a", g: "영업", sort: "amt", dir: -1, by: "team", open: ["x"] };
+    expect(keepUsable(s, d, { k: ["all", "a"], g: ["", "영업"], sort: ["amt"], by: ["side", "team"] })).toEqual(s);
+  });
+  it("처음 고른 것이 따로 있으면 그것으로", () => {
+    const def: FtState = { ...d, k: "late", g: "90", sort: "date", dir: -1 };
+    expect(keepUsable({ ...def, k: "x", g: "y", sort: "z", dir: 1 }, def, none)).toEqual(def);
   });
 });

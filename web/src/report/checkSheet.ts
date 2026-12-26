@@ -4,7 +4,7 @@ import { CHECK_STATE } from "../checkState";
 import { failedChecks, judgeCheck } from "../calc/advice";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
 import { REOPENED, type Verdict } from "../calc/judge";
-import { amt, cnt } from "../calc/money";
+import { amt, cnt, hitWonHead, unknownNote } from "../calc/money";
 import { AUTO_DONE, TODO_LABEL, WATCHING } from "./checkActs";
 import { reachOf } from "./checkEvidence";
 import { evidenceTable, hitTable } from "./evidenceView";
@@ -34,11 +34,11 @@ function actsOf(r: Row, cls: string): string[] {
 /** 처리할 줄(시스템이 스스로 끝낸 것은 다시 열 수 있을 뿐 처리할 것이 아니다). */
 const toDo = (c: Check): Row[] => (c.title === AUTO_DONE ? [] : (c.rows ?? []).filter((r) => actsOf(r, "").length));
 
-/** 걸린 금액: 차이·없는 몫을 적은 칸이 있으면 그 칸, 없으면 첫 금액 칸. 부호 없이 더한다. 금액 칸이 없으면 null. */
-function amountOf(c: Check): number | null {
-  const won = (hitTable(c)?.heads ?? []).filter((h) => h.endsWith("(원)")), h = won.find((x) => /차이|없는|마이너스|남은/.test(x)) ?? won[0];
-  const xs = h ? c.rows!.map((r) => r[h]).filter((v): v is number => typeof v === "number") : [];
-  return xs.length ? xs.reduce((s, x) => s + Math.abs(x), 0) : null;
+/** 걸린 금액(칸은 calc/money hitWonHead): 부호 없이 더하고, 못 읽은 것은 몇 건인지 센다. 금액 칸이 없으면 null. */
+function amountOf(c: Check): { sum: number | null; unknown: number } | null {
+  const h = hitWonHead(hitTable(c)?.heads ?? []), vs = h ? c.rows!.map((r) => r[h]) : [];
+  const xs = vs.filter((v): v is number => typeof v === "number"), unknown = vs.filter((v) => typeof v === "string" && v.trim()).length;
+  return xs.length || unknown ? { sum: xs.length ? xs.reduce((s, x) => s + Math.abs(x), 0) : null, unknown } : null;
 }
 /** 한 줄로 이은 설명: 마침표 없이 끝난 줄 뒤에는 가운뎃점을 넣어 문장이 붙어 읽히지 않게 한다. */
 const noteOf = (c: Check) => (c.brief ?? c.detail).split("\n").filter(Boolean).reduce((a, l) => (a ? `${a}${/[.!?)]$/.test(a) ? " " : " · "}${l}` : l), "");
@@ -46,20 +46,21 @@ const noteOf = (c: Check) => (c.brief ?? c.detail).split("\n").filter(Boolean).r
 export function renderChecks(m: ReportModel): string {
   const cs = m.checks.filter((c) => c.title !== MINE).sort((a, b) => RESULTS[a.status] - RESULTS[b.status]), mine = m.checks.find((c) => c.title === MINE)?.rows ?? [];
   const judged = new Map((m.judged ?? []).filter((j) => j.topic === "점검").map((j) => [j.target, j as Verdict])), failed = failedChecks(cs);
+  const fails = cs.filter((c) => c.status === "fail").length;   // 위 메뉴 배지와 같은 수
   let asks = 0;
   const row = (c: Check): string => {
     const v = judged.get(c.title) ?? judgeCheck(c, [], failed), x = chkRef(c.title), name = c.label ?? c.title, ok = c.status === "ok", rows = c.rows?.length ?? 0;
     const side = v.state === "물어볼 것" ? 0 : ok && c.title !== WATCHING ? 2 : 1, n = ok && side === 2 ? 0 : rows, sum = side === 2 ? null : amountOf(c), todo = ok ? [] : toDo(c), note = v.rule === "check-part" ? v.why : noteOf(c), state = CHECK_STATE[c.status];
     if (!side) asks++;
     const acts = todo.length > 1 ? `<button type="button" class="btn sm" data-xopen="${esc(x)}">${cnt(todo.length)}건 처리</button>` : todo.length ? actsOf(todo[0]!, "btn sm").slice(0, 2).join("") : "";
-    const attrs = ftAttrs({ q: `${state} ${name} ${c.title} ${note} ${c.detail}`, s: { name, n, amt: sum }, by: { side: `${side}|${SIDES[side]}`, result: `${RESULTS[c.status]}|${state}` } });
-    return pair(esc(x), `<td title="${esc(name)}">${caret(esc(name), esc(x))}</td>${tTd("닿는 보고", reachOf(c.title))}${nTd("걸린 건수", rows || ok ? `${cnt(n)}건` : "—")}${nTd("걸린 금액", sum === null ? "—" : amt(sum))}<td class="wy" title="${esc(note)}"><span class="chk-why">${ok ? "" : `<b>${state}</b> `}${esc(note)}${ok && rows && side === 2 ? ` <small>펼치면 ${cnt(rows)}건</small>` : ""}</span></td><td class="act" data-l="처리">${acts}</td>`,
+    const attrs = ftAttrs({ q: `${state} ${name} ${c.title} ${note} ${c.detail}`, s: { name, n, amt: sum?.sum ?? null }, by: { side: `${side}|${SIDES[side]}`, result: `${RESULTS[c.status]}|${state}` } });
+    return pair(esc(x), `<td title="${esc(name)}">${caret(esc(name), esc(x))}</td>${tTd("닿는 보고", reachOf(c.title))}${nTd("걸린 건수", rows || ok ? `${cnt(n)}건` : "—")}${nTd("걸린 금액", sum === null ? "—" : sum.sum === null ? `모름 ${cnt(sum.unknown)}건` : amt(sum.sum) + unknownNote(sum.unknown))}<td class="wy" title="${esc(note)}"><span class="chk-why">${ok ? "" : `<b>${state}</b> `}${esc(note)}${ok && rows && side === 2 ? ` <small>펼치면 ${cnt(rows)}건</small>` : ""}</span></td><td class="act" data-l="처리">${acts}</td>`,
       COLS, "", `${attrs} id="r-${esc(x)}" data-check="${esc(c.title)}"`, side ? "" : "nd");
   };
   const body = cs.map(row).join("");
   const table = `<table class="csh csh-t csh-chk"><thead><tr>${th(ftSort("맞춰 본 것", "name", 1))}${th("닿는 보고", "t")}${th(ftSort("걸린 건수", "n"), "n")}${th(ftSort("걸린 금액", "amt"), "n")}${th("확인할 것과 까닭", "wy")}${th("", "act")}</tr></thead><tbody>${body}</tbody></table>`, why = `<p class="meta">걸린 금액은 건마다 차이(차이 칸이 없으면 그 건의 금액)를 부호 없이 더한 값입니다. 여기서 처리해도 장부는 바뀌지 않고, 「${MINE}」에서 되돌립니다.</p>`;
   const spans: Span[] = [{ k: "check", name: "맞춰 본 결과", title: "장부와 자료를 맞춰 본 결과",
-    lead: asks ? `확인할 것 ${cnt(asks)}가지가 남았습니다. 나머지는 기다리면 맞춰지거나 이미 맞습니다.` : `${cnt(cs.length)}가지 모두 맞거나, 기다리면 맞춰집니다.`,
+    lead: asks ? `확인할 것 ${cnt(asks)}가지${fails ? `(그중 불일치 ${cnt(fails)}개)` : ""}가 남았습니다. 나머지는 기다리면 맞춰지거나 이미 맞습니다.` : `${cnt(cs.length)}가지 모두 맞거나, 기다리면 맞춰집니다.`,
     html: ftWrap("check", { find: "점검 이름·내용", ph: "점검 이름·내용 찾기", by: { options: [{ k: "side", label: "할 일" }, { k: "result", label: "결과" }], shut: [`2|${SIDES[2]}`, `2|${CHECK_STATE.ok}`], head: `<tr class="ft-gh sum">${ghName("가지")}<td colspan="${COLS - 1}"></td></tr>` } }, table) + why }];
   if (mine.length) spans.push(mineSpan(mine));
   return sheetBox(CHECK_SHEET, spans, "", "");

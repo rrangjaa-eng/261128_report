@@ -1,4 +1,4 @@
-// 백업·복원 화면. 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
+// 백업·복원. 화면은 upload/ui.ts(자료 › 엑셀 올리기·백업). 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
 import { downloadFile } from "../download";
 import { changeStored, makeStore, type Backend } from "../localstore";
 import { readBackupSnapshot } from "./snapshot";
@@ -7,8 +7,6 @@ import { readSavedAt, restoredStamps, SAVED_AT_KEY, TRACKED_KEYS } from "./saved
 import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
-import { describePoint, fetchPoints, type MergeResult } from "./saved";
-import { cnt } from "../calc/money";
 import { seoulWhen } from "../calc/util";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
@@ -79,127 +77,34 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
   return result;
 }
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.textContent = text;
-  return e;
-};
+/** 결과 글: 한 줄과 그 아래 목록(upload/ui.ts 가 보여 준다). */
+export type Say = (text: string, lines?: string[]) => void;
+export type BackupDeps = Omit<RestoreDeps, "store" | "backend"> & { store: ReturnType<typeof makeStore>; backend: Backend };
 
-export function mountBackup(root: HTMLElement, deps: { ask: Ask; backend: Backend; onRestored: () => void; store?: Store; edits?: { restore: (v: unknown) => Promise<void> }; fixes?: { restore: (v: unknown) => Promise<void> }; settings?: { restore: (v: unknown) => Promise<void> }; saved?: { apply: (name: string, madeAt: string | null) => Promise<MergeResult | null> } }) {
-  const store = deps.store ?? makeStore(deps.backend);
-  const box = el("section", "tool");
-  const save = el("button", "tool-btn", "백업 파일 받기");
-  save.type = "button";
-  const pick = el("label", "tool-btn", "백업에서 복원");
-  const file = document.createElement("input");
-  file.type = "file";
-  file.accept = ".json,application/json";
-  pick.append(file);
-  const msg = el("p", "tool-msg");
-  msg.setAttribute("role", "status");
-  const list = el("ul", "tool-list");
-  const row = el("div", "tool-row");
-  row.append(save, pick);
-  box.append(
-    el("h2", "", "백업·복원"),
-    el("p", "tool-hint tool-warn", "백업 파일에는 회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요."),
-    row, msg, list,
-  );
-  root.append(box);
-  if (deps.saved) mountSavedPoints(root, deps.saved);
-
-  const say = (t: string, lines: string[] = []) => {
-    msg.textContent = t;
-    list.replaceChildren(...lines.map((l) => el("li", "", l)));
-  };
-
-  save.addEventListener("click", async () => {
-    save.disabled = true;
-    try {
-      const now = new Date();
-      const b = await collectBackup({ ask: deps.ask, store, backend: deps.backend, now });
-      downloadFile(backupFileName(now), JSON.stringify(b), "application/json");
-      say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 확장 자료는 빠졌습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
-    } catch (e) {
-      say(`백업하지 못했습니다: ${(e as Error).message}`);
-    } finally {
-      save.disabled = false;
-    }
-  });
-
-  file.addEventListener("change", async () => {
-    const f = file.files?.[0];
-    file.value = "";
-    if (!f) return;
-    file.disabled = true;
-    pick.classList.add("is-busy");
-    try {
-      const r = readBackup(await f.text());
-      if (!r.ok) return say(r.error);
-      const lines = describeBackup(r.backup);
-      say(`이 백업에 든 것(${seoulWhen(r.backup.madeAt) ?? r.backup.madeAt} 만듦):`, lines);
-      if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("복원을 그만두었습니다.");
-      const done = await restoreBackup(r.backup, { ...deps, store });
-      say({
-        restored: "백업에서 되살렸습니다.",
-        notInBackup: "백업을 복원했습니다. 이 백업에 없는 확장 자료는 그대로 두었습니다.",
-        unreachable: "확장 자료 외의 백업 내용을 되살렸습니다. 확장 프로그램이 없어 확장 자료는 되살리지 못했습니다.",
-      }[done.extension], lines);
-      deps.onRestored();
-    } catch (e) {
-      say(`되살리지 못했습니다: ${(e as Error).message}`);
-    } finally {
-      file.disabled = false;
-      pick.classList.remove("is-busy");
-    }
-  });
+/** 백업 파일을 이 PC에 내려받는다. 받았으면 true. */
+export async function saveBackupFile(d: BackupDeps, say: Say): Promise<boolean> {
+  try {
+    const now = new Date(), b = await collectBackup({ ask: d.ask, store: d.store, backend: d.backend, now });
+    downloadFile(backupFileName(now), JSON.stringify(b), "application/json");
+    say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 확장 자료는 빠졌습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
+    return true;
+  } catch (e) { say(`백업하지 못했습니다: ${(e as Error).message}`); return false; }
 }
 
-/** 백업 시각 → 「12월 17일 09:30」(서울, calc/util seoulWhen 과 같은 꼴). 시각이 없으면 파일 이름의 시각. */
-const when = (iso: string | null, name: string) => {
-  const w = iso ? seoulWhen(iso) : null;
-  if (w) return w;
-  const m = name.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})/); return m ? `${+m[2]}월 ${+m[3]}일 ${m[4]}:${m[5]}` : name;
-};
-
-/** 클라우드 기록에서 직접 정한 값 되살리기(사용자 2026-12-01: 브라우저를 지워 거래처 잇기가 사라짐).
- *  고른 시점의 값을 지금 값에 더한다. 지금 값은 지우지 않고, 받은 자료는 건드리지 않는다. */
-function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string, madeAt: string | null) => Promise<MergeResult | null> }) {
-  const box = el("section", "tool");
-  const look = el("button", "tool-btn", "클라우드 기록 보기");
-  look.type = "button";
-  const msg = el("p", "tool-msg"); msg.setAttribute("role", "status");
-  const tbl = el("div", "saved-points");
-  box.append(el("h2", "", "직접 설정값 복원"),
-    el("p", "tool-hint", "거래처 연결·결산 답·최소 보유현금처럼 직접 설정값은 저장할 때마다 본인 클라우드에 기록이 남습니다. 시점을 선택하면 그때 값을 지금 값에 더합니다(지금 값은 그대로, 수집 자료는 안 변경)."),
-    look, msg, tbl);
-  root.append(box);
-  look.addEventListener("click", async () => {
-    look.disabled = true; tbl.replaceChildren(); msg.textContent = "기록을 읽는 중입니다(처음엔 조금 걸립니다)…";
-    const got = await fetchPoints();
-    look.disabled = false;
-    if (typeof got === "string") { msg.textContent = `기록을 읽지 못했습니다: ${got}`; return; }
-    const ps = got.points;
-    msg.textContent = (ps.length ? `값이 바뀐 시점 ${cnt(ps.length)}곳(최근 것부터).` : "기록이 없습니다.") + (got.warn ? ` ${got.warn}.` : "");
-    const t = document.createElement("table");
-    t.innerHTML = `<thead><tr><th>시점</th><th>그때 직접 설정값</th><th></th></tr></thead>`;
-    const tb = document.createElement("tbody");
-    for (const p of ps) {
-      const tr = document.createElement("tr");
-      const b = el("button", "tool-btn is-small", "이 값 더하기"); b.type = "button";
-      tr.append(el("td", "", when(p.madeAt, p.name)), el("td", "", describePoint(p)), el("td", ""));
-      tr.lastElementChild!.append(b);
-      b.addEventListener("click", async () => {
-        b.disabled = true; msg.textContent = "되살리는 중…";
-        const r = await saved.apply(p.name, p.madeAt).catch(() => null);
-        if (!r) { msg.textContent = "기록이 바뀌었거나 읽지 못했습니다. 목록을 다시 조회해 주세요."; return; }
-        const parts = [r.fixes ? `직접 정한 것 ${cnt(r.fixes)}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${r.edits}항목` : ""].filter(Boolean);
-        msg.textContent = parts.length ? `되살렸습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.` : "더할 값이 없습니다(이미 다 있음).";
-      });
-      tb.append(tr);
-    }
-    t.append(tb);
-    tbl.replaceChildren(t);
-  });
+/** 고른 백업 파일로 되돌린다. 무엇이 들었는지 보여 주고 먼저 묻는다. 되돌렸으면 true. */
+export async function restoreBackupFile(f: { text(): Promise<string> }, d: BackupDeps, say: Say, sure: (t: string) => boolean = (t) => confirm(t)): Promise<boolean> {
+  try {
+    const r = readBackup(await f.text());
+    if (!r.ok) { say(r.error); return false; }
+    const lines = describeBackup(r.backup), made = seoulWhen(r.backup.madeAt) ?? r.backup.madeAt;
+    say(`이 백업에 든 것(${made} 만듦):`, lines);
+    if (!sure(`지금 자료를 이 백업(${made} 만듦)으로 바꿉니다.\n\n${lines.join("\n")}`)) { say("되돌리지 않았습니다."); return false; }
+    const done = await restoreBackup(r.backup, d);
+    say({
+      restored: "백업에서 되살렸습니다.",
+      notInBackup: "백업을 복원했습니다. 이 백업에 없는 확장 자료는 그대로 두었습니다.",
+      unreachable: "확장 자료 외의 백업 내용을 되살렸습니다. 확장 프로그램이 없어 확장 자료는 되살리지 못했습니다.",
+    }[done.extension], lines);
+    return true;
+  } catch (e) { say(`되살리지 못했습니다: ${(e as Error).message}`); return false; }
 }

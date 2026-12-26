@@ -26,7 +26,7 @@ import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
-import { pageTable, pageReveal, stabReveal } from "../secTabs";
+import { pageReveal, stabReveal } from "../secTabs";
 import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";

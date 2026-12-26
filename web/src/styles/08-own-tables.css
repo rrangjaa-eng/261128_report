@@ -20,7 +20,6 @@
 .ft-pager .ft-pn { font-size: 13px; color: var(--muted); }
 .ft-pager button[disabled] { opacity: .4; cursor: default; }
 .ft-empty { margin: 10px 0; }
-.ft tr.ft-sub > td { padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
 /* 확인할 것 */
 .own-todo h2 { margin-bottom: 0; }
 .own-todo td { vertical-align: top; font-size: 14px; }
@@ -64,9 +63,9 @@
   .ft-stack .c-ev, .ft-stack .c-go { grid-column: 3; grid-row: 1; text-align: right; }
   .ft-stack .c-tag { grid-column: 1; grid-row: 1; }
   .ft-stack .c-area { grid-column: 2; grid-row: 1; font-size: 12px; }
-  .ft-stack tr.ev-row, .ft-stack tr.ft-sub { display: block; }
+  .ft-stack tr.ev-row { display: block; }
   .ft-stack tr.ev-row[hidden] { display: none; }
-  .ft-stack tr.ev-row > td, .ft-stack tr.ft-sub > td { display: block; padding: 0 0 8px; }
+  .ft-stack tr.ev-row > td { display: block; padding: 0 0 8px; }
   /* 합계(tfoot): 거르는 표(.ft)는 거른 줄과 합계가 안 맞아 숨기고, 거르지 않는 표는 한 줄(이름 … 금액)로 보인다. */
   .ft.ft-stack tfoot { display: none; }
   .ft-stack:not(.ft) table:not(td table) > tfoot { display: block; font-weight: 600; padding: 8px 0; border-top: 1px solid var(--ink); }

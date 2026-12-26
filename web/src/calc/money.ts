@@ -100,3 +100,9 @@ export const sumWithUnknown = (vals: readonly (number | null)[], fmt: (n: number
 };
 /** 합계 뒤에 붙이는 「 · 모름 N건」(N=0이면 빈 글자). 못 읽은 금액 건수만 아는 곳(프로젝트 요청 등)도 이것을 쓴다. */
 export const unknownNote = (n: number): string => (n ? ` · 모름 ${cnt(n)}건` : "");
+
+/** 걸린 줄에서 「걸린 금액」으로 볼 칸: 차이·없는 몫을 적은 칸, 없으면 첫 금액 칸(「(원)」으로 끝나는 이름). 점검 표와 할 일이 함께 쓴다. */
+export const hitWonHead = (heads: readonly string[]): string | undefined => {
+  const won = heads.filter((h) => h.endsWith("(원)"));
+  return won.find((h) => /차이|없는|마이너스|남은/.test(h)) ?? won[0];
+};

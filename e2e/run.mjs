@@ -364,6 +364,32 @@ async function collectEach(page, log, vp) {
 
 /** 점검 줄 바로 처리(2026-12-02 사용자 「점검을 했으면 처리를 바로」): 처리 칸 단추, [확인함] 누르면 그 줄이 내려가고 「직접 정한 것」에 생김, [보기] 창. */
 async function checkActs(page, log, vp) {
+  await step(`엑셀 올리기 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
+    const row = page.locator('#upload-sheet tr[data-up="upload_old_projects"]'), said = page.locator("#upload .up-say");
+    if (await page.locator("#upload-sheet tr[data-up]").count() !== 9) problems.push("줄이 9개가 아님");
+    const csv = (n) => ({ name: `old_projects_${n}.csv`, mimeType: "text/csv", buffer: Buffer.from(`내부번호,행사명,사전견적,견적금액,실행가,수익율\n${n},검사 행사,100,100,80,20\n`) });
+    await page.locator("#up-files").setInputFiles([csv(1), csv(2)]);
+    await page.waitForFunction(() => /파일 2개를 읽었습니다/.test(document.querySelector("#upload .up-say")?.textContent ?? ""), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
+    if (!/쓰는 중/.test(await row.innerText())) problems.push(`올린 뒤 줄: ${await row.innerText()}`);
+    // 하나만 지우기 → 전부 지우기. 먼저 묻고, 아니라고 하면 그대로다.
+    await row.locator(".cs-b").click();
+    page.once("dialog", (d) => d.dismiss()); await page.locator('#upload-sheet [data-file="old_projects_1.csv"]').click(); await page.waitForTimeout(300);
+    if (!/지우지 않았습니다/.test(await said.innerText())) problems.push("아니라고 했는데 지움");
+    page.once("dialog", (d) => d.accept()); await page.locator('#upload-sheet [data-file="old_projects_1.csv"]').click();
+    await page.waitForFunction(() => !document.querySelector("#upload-sheet [data-file]"), null, { timeout: 8000 });
+    page.once("dialog", (d) => d.accept()); await row.locator("[data-up-del]").click();
+    await page.waitForFunction(() => /올린 것 없음|올리면/.test(document.querySelector('#upload-sheet tr[data-up="upload_old_projects"]')?.textContent ?? ""), null, { timeout: 8000 });
+    // 백업 파일을 받으면 받은 때가 적힌다. 「기록 보기」는 줄을 펴고 읽는다.
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.locator('#upload [data-bk="save"]').click()]);
+    if (!/\.json$/.test(file.suggestedFilename())) problems.push(`백업 파일 이름 ${file.suggestedFilename()}`);
+    await page.waitForFunction(() => /\d+월 \d+일/.test(document.querySelector('#upload-sheet tr[data-up="save"]')?.textContent ?? ""), null, { timeout: 8000 });
+    await page.locator('#upload [data-bk="look"]').click(); await page.waitForTimeout(500);
+    if (!/기록이 없습니다/.test(await said.innerText()) || !(await page.locator("#x-saved").isVisible())) problems.push("「기록 보기」가 줄을 펴지 않거나 결과를 말하지 않음");
+    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.scrollingElement.scrollHeight - innerHeight]);
+    if (over[0] > 1 || (vp.width > 860 && over[1] > 2)) problems.push(`넘침 ${over}`);
+  });
   await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
     // 접힌 묶음(맞는 것)을 펴고, 처리할 줄이 있는 점검을 하나씩 펼쳐 [확인함] 단추가 보이는 데서 멈춘다.

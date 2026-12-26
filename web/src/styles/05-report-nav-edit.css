@@ -44,7 +44,6 @@
 .ed-btns button[value="cancel"] { margin-left: auto; }
 /* 점검 건별 표의 처리 칸: 글 단추 여럿, 첫 단추가 주 단추 */
 td.c-act .acts { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
-td.c-act .seen-pick { margin: 0 4px 0 0; width: 16px; height: 16px; }
 /* 점검 건별 표(2026-12-07 시안): 고르기 칸은 맨 앞, 처리는 오른쪽 끝 글 단추, 첫 칸 글(날짜·전표)을 누르면 원자료 보기. */
 td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
 .check-rows td.c-act .link-btn, .check-rows td.c-look .link-btn { white-space: nowrap; }

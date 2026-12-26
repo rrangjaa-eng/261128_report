@@ -143,6 +143,14 @@ export function makeStore(b: Backend) {
         ...all, [source]: typeof c === "function" ? c(all[source]) : c,
       }));
     },
+    /** 올린 것을 지운다: 파일 하나만, 없으면 그 자료 전부. 남은 파일이 없으면 자료도 없앤다. */
+    async removeUpload(source: string, file?: string) {
+      await updateStored(b, UPLOADS, v => (v ?? {}) as Captures, all => {
+        const { [source]: cur, ...rest } = all, parts = { ...(cur?.parts ?? {}) };
+        if (file !== undefined) delete parts[file];
+        return cur && file !== undefined && Object.keys(parts).length ? { ...all, [source]: { ...cur, parts } } : rest;
+      });
+    },
     /** 올린 자료 전체를 바꾼다(백업 복원). */
     async replaceAll(all: Captures) { await b.set(UPLOADS, all); },
   };

@@ -1,8 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import type { ReportModel } from "./model";
-import { sum } from "./derive";
-import { esc, isCashRef, md } from "./format";
+import { esc, isCashRef } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { renderCash } from "./cashSheet";
@@ -13,7 +12,7 @@ import { renderRequests } from "./requestSheet";
 import { renderClients } from "./clientSheet";
 import { renderChecks } from "./checkSheet";
 import { table, type ViewState } from "./docs";
-import { amt, cnt, wonT } from "../calc/money";
+import { amt, wonT } from "../calc/money";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 // ───────── 본인 확인표: 모든 숫자 + 근거 전표 + 조언 ─────────
