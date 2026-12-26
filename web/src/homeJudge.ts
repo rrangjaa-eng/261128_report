@@ -43,20 +43,23 @@ const PER_KIND = 3;
 function checkItem(c: Check, r: Row, kind: string, have: ReadonlySet<string>): TodayItem {
   const fx = txt(r._fix), seen = txt(r._seen), whole = r.내용 === "이 점검 전체";
   // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
-  const vis = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim()))).slice(0, 3)
+  const cells = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim())));
+  const vis = cells.slice(0, 3)
     .map(([, v]) => (typeof v === "number" ? amt(v) : String(v)));
   const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
   const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [], here = `#own/${chkRef(c.title)}`;
   if (fx && isFixKind(kind)) acts.push({ label: FIX_NAMES[kind].act, fix: fx });
-  if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
-  if (r._upload) acts.push({ label: "파일 업로드", hash: here, pri: true });
+  if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" } });
+  if (r._upload) acts.push({ label: "파일 업로드", hash: here });
   if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
   else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
   if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
-  acts.push({ label: "해당 행 보기", hash: here, link: true });
+  acts.push({ label: "해당 행 보기", hash: here });
   // 할 일 제목 앞머리 = 수정 종류 이름(calc/fixes FIX_NAMES 한 곳). 확인함(seen)은 여러 점검에 쓰여 그 점검 이름 + 「확인」.
   const head = !fx ? "" : kind === "seen" ? `${c.label ?? c.title} 확인` : isFixKind(kind) ? FIX_NAMES[kind].name : kind;
-  return { id: `fix-${fx || seen || c.title}`, kind: "점검", title: fx ? `${head}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`,
+  // 줄을 펴면 그 줄의 보이는 칸 전부, 걸린 금액 = 이름이 「금액」으로 시작하는 칸
+  const money = cells.find(([k, v]) => k.startsWith("금액") && typeof v === "number")?.[1] as number | undefined;
+  return { id: `fix-${fx || seen || c.title}`, ...(money === undefined ? {} : { amt: Math.abs(money) }), facts: cells.map(([k, v]) => [k, typeof v === "number" ? amt(v) : String(v)]), kind: "점검", title: fx ? `${head}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`,
     sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts };
 }
 
@@ -109,27 +112,27 @@ export function judgeHome(inp: HomeIn): Home {
   const pd = m?.fourWeeks.payDate ?? "";
   put("대량이체", pd || "출금일", "이번 금요일 이체 파일", !m ? noModel : !m.payouts.some((x) => x.checked) ? done("no-payout", "이번 금요일에 나갈 건이 없습니다.")
     : pd < t ? done("pay-past", "출금일이 지났습니다.") : inp.madeTransfer(pd) ? done("pay-made", "이체 파일을 만들었습니다.") : ask("pay-file", "이체 파일을 아직 만들지 않았습니다."),
-    () => ({ id: "pay", kind: "자금", title: `${mdKo(pd)} 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: pd, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] }));
+    () => ({ id: "pay", kind: "자금", title: `${mdKo(pd)} 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다.", due: pd, acts: [{ label: "대량이체 파일", hash: "#money/pay" }] }));
 
   put("세법 기준", "law", "법인세 세율·한도", !cl ? noClosing : cl.lawNeeds ? ask("law-needs", `확인할 기준이 ${cnt(cl.lawNeeds)}개 있습니다.`) : done("law-ok", "모두 확인했습니다."),
-    () => ({ id: "law", kind: "세금", title: `세법 기준 ${cnt(cl!.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] }));
+    () => ({ id: "law", kind: "세금", title: `세법 기준 ${cnt(cl!.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law" }] }));
 
   if (!inp.taxes) put("세금 납부", "taxes", "세금 납부", noClosing);
   for (const x of inp.taxes ?? []) put("세금 납부", x.id, x.label, ask("tax-soon", "30일 안에 내야 합니다."),
-    () => ({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : wonT(x.amount)} · ${x.state}`, due: toIso(x.date), acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] }));
+    () => ({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : "30일 안에 낼 세금"} · ${x.state}`, due: toIso(x.date), ...(x.amount == null ? {} : { amt: x.amount }), acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] }));
 
   items.push(...fromChecks);
 
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 모델의 판단(ref mincash)에서 온다.
   put("팀 목표", "team-goal", "올해 팀 목표", !m ? noModel : !m.teams?.length ? done("no-team", "팀이 없습니다.") : Object.values(inp.targets ?? {}).some((v) => Number(v) > 0) ? done("goal-set", "입력했습니다.") : ask("goal-missing", "팀별 매출 목표가 없습니다."),
-    () => ({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${m!.asOf.slice(0, 4)}년 팀 목표 입력`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "입력", hash: "#own/team-goal", pri: true }] }));
+    () => ({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${m!.asOf.slice(0, 4)}년 팀 목표 입력`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "입력", hash: "#own/team-goal" }] }));
   const loanHeld = heldBy("loan", m?.holds ?? []).length > 0;
   for (const x of m?.loans ?? []) {
     const v = judgeLoan(x, t, loanHeld);
-    put("차입금 만기", x.key ?? x.name, x.name, v, () => ({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 입력`, sub: v.why, level: "확인", acts: [{ label: "입력", hash: "#own/loans", pri: true }] }));
+    put("차입금 만기", x.key ?? x.name, x.name, v, () => ({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 입력`, sub: v.why, level: "확인", acts: [{ label: "입력", hash: "#own/loans" }] }));
   }
   put("내년 예산", "budget", "내년 예산 확정", !cl ? noClosing : cl.planConfirmed ? done("budget-set", "확정했습니다.") : ask("budget-open", "아직 확정하지 않았습니다."),
-    () => ({ id: "need-budget", kind: "보고", title: `${cl!.planYear}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}`, pri: true }] }));
+    () => ({ id: "need-budget", kind: "보고", title: `${cl!.planYear}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}` }] }));
 
   // 프로젝트 차이(첫 묶음): 판단은 모델이 한 것 그대로, 여기서는 줄로 옮긴다. 계산서 원인뿐이고 「계산서 미발행」에 오른 것은 그 줄 하나로 둔다.
   const gap = gapToJudge(m), all = projectGapTodos(gap).length, gapItems = projectGapTodos(gap, adv.invoiced);

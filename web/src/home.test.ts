@@ -1,7 +1,7 @@
 // 현황(사용자 승인 2026-12-25): #today 주간 보고 확인표 · #today/month 월간 보고 확인표(report/readiness.test.ts)
-// · #today/todo 「확인할 것」 한 목록(묶음 머리 줄, 프로젝트 차이가 첫 묶음 — 이 파일).
+// · #today/todo 「확인할 것」 한 목록(줄 만들기는 이 파일, 표는 todoSheet.test.ts).
 import { describe, expect, it } from "vitest";
-import { groupKey, HOME_GROUPS, projectGapTodos, renderToday, type TodayItem } from "./today";
+import { groupKey, HOME_GROUPS, projectGapTodos } from "./today";
 import { gapNote } from "./summary";
 import { MENUS, routeOf } from "./shell";
 import type { ProfitGapModel } from "./report/model";
@@ -9,15 +9,16 @@ import type { ProfitGapModel } from "./report/model";
 const row = (id: string, iProfit: number, bProfit: number, parts: [string, number][]) => ({ id, code: id, name: `프로젝트 ${id}`, quote: 0, budget: 0, revenue: 0, cost: 0, iProfit, bProfit, diff: bProfit - iProfit, parts: parts.map(([name, amount]) => ({ key: name, name, amount })), note: "", closed: false, approval: "승인 전", clues: [] });
 const gap = { rows: [row("A", 100, 100, []), row("B", 100, 400, [["매출 다름", 500], ["원가 많음", -200]]), row("C", 900, 100, [["원가 많음", -800]])],
   summary: [{ key: "r", name: "매출 다름", n: 1, amount: 500 }, { key: "c", name: "원가 많음", n: 2, amount: -1000 }] } as unknown as ProfitGapModel;
-const t = "2026-12-01";
 
 describe("현황 「확인할 것」 한 목록", () => {
   it("프로젝트 차이는 다른 프로젝트마다 한 줄, 차이 큰 순, 근거는 그 프로젝트 차이 줄", () => {
     const xs = projectGapTodos(gap);
     expect(xs.map((x) => x.title)).toEqual(["[C] 프로젝트 C", "[B] 프로젝트 B"]);
-    expect(xs[0]!.sub).toContain("차이 −800원");
-    expect(xs[0]!.sub).toContain("원가 많음");
-    expect(xs[0]!.sub).toContain("인트라넷 이익 900원 · 장부 이익 100원");
+    expect(xs[0]!.sub).toBe("장부 이익이 적음 · 원가 많음");
+    expect(xs[1]!.sub).toContain("장부 이익이 많음");
+    expect(xs[0]!.amt).toBe(800);
+    expect(xs[0]!.facts).toEqual([["인트라넷 이익", "900원"], ["장부 이익", "100원"], ["차이", "−800원"], ["까닭: 원가 많음", "−800원"]]);
+    expect(HOME_GROUPS[0]).toBe("프로젝트 차이");
     expect(xs[0]!.acts[0]).toMatchObject({ hash: "#own/gap-C" });
     expect(groupKey(xs[0]!)).toBe("프로젝트 차이");
   });
@@ -29,31 +30,6 @@ describe("현황 「확인할 것」 한 목록", () => {
     expect(xs.map((x) => x.id)).toContain("pgap-E");   // 다른 원인도 있으면 남김
     expect(projectGapTodos(g2).map((x) => x.id)).toContain("pgap-D");
     expect(gapNote(g2, 1).replace(/<[^>]+>/g, "")).toContain("계산서 미발행 1개는 그 묶음에");
-  });
-  it("묶음 머리 줄로 한 목록, 프로젝트 차이가 첫 묶음, 묶음 이름에 건수", () => {
-    const items: TodayItem[] = [{ id: "j", kind: "일지", title: "증빙 받기", due: "2026-11-28", acts: [] }, { id: "s", kind: "세금", title: "원천세 납부", due: "2026-12-10", acts: [] }, ...projectGapTodos(gap)];
-    const h = renderToday(items, t, 0, 0, 0, { "프로젝트 차이": "합계 줄" });
-    const order = ["프로젝트 차이 <b>2건</b>", "보고·세금 <b>1건</b>", "내 할 일 <b>1건</b>"].map((s) => h.indexOf(s));
-    expect(order.every((i) => i >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(h).toContain("합계 줄");
-    expect(h).not.toContain("data-tf");   // 분류 탭 없음(한 목록)
-    expect(HOME_GROUPS[0]).toBe("프로젝트 차이");
-  });
-  it("쪽을 나누면 쪽 첫 줄에 묶음 머리를 다시 단다(이어서)", () => {
-    const items: TodayItem[] = ["1", "2", "3"].map((i) => ({ id: i, kind: "점검" as const, title: `점검 ${i}`, acts: [] }));
-    const h = renderToday(items, t, 0, 1, 2);
-    expect(h).toMatch(/<tr class="today-g no-print"[^>]*><th colspan="3">점검 <b>3건<\/b> <small>이어서<\/small>/);   // 이어서 머리는 화면만
-    expect(h).toContain("점검 3");
-    expect(h).toContain("2 / 2쪽");
-    // 다른 쪽 줄도 그려 두고 화면에서만 숨긴다(인쇄 = 모든 줄, 사용자 카드 Q9): 첫 묶음 머리·1·2번 줄은 pg-off
-    expect(h).toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 1<\/b>/);
-    expect(h).toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 2<\/b>/);
-    expect(h).not.toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 3<\/b>/);
-    expect(h).toMatch(/<tr class="today-g pg-off"[^>]*><th colspan="3">점검 <b>3건<\/b><\/th>/);
-  });
-  it("할 일이 없으면 안내", () => {
-    expect(renderToday([], t, 0)).toContain("지금 확인할 것이 없습니다");
   });
 });
 
@@ -93,12 +69,5 @@ describe("쪽 나누기는 잰 줄 높이로(묶음 머리 줄 몫까지, 2026-1
     expect(cutPages(rows, () => 20, 1000)).toEqual([0]);
     expect(cutPages(rows, () => 20, 10)).toEqual([0, 1, 2, 3, 4]);   // 한 줄도 안 들어가도 쪽마다 한 줄은
     expect(cutPages([], () => 20, 100)).toEqual([0]);
-  });
-  it("쪽 시작 줄 목록으로 그린다", () => {
-    const items: TodayItem[] = ["1", "2", "3"].map((i) => ({ id: i, kind: "점검" as const, title: `점검 ${i}`, acts: [] }));
-    const h = renderToday(items, t, 0, 1, [0, 2]);
-    expect(h).toContain("점검 3");
-    expect(h).toMatch(/<tr class="pg-off"><td class="today-t"><b>점검 2<\/b>/);   // 다른 쪽 줄은 화면에서만 숨김
-    expect(h).toContain("2 / 2쪽");
   });
 });

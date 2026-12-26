@@ -25,7 +25,7 @@ const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 const ROUTES = [
   { hash: "#today", page: "today", title: "주간 보고", must: '#check-week table.rck tr[data-ck="pay"]' },   // 첫 화면 = 보고 전 확인표(2026-12-25)
   { hash: "#today/month", page: "today", title: "월간 보고", must: '#check-month table.rck tr[data-ck="sales"]' },
-  { hash: "#today/todo", page: "today", title: "현황", must: "#today-list .today-tbl tbody tr.today-g" },   // 그 밖의 할 일(예전 첫 화면 목록 그대로)
+  { hash: "#today/todo", page: "today", title: "현황", must: "#todo-sheet table.csh-todo tbody tr.csh-x[data-ft-row]" },   // 그 밖의 할 일(새 배치 2026-12-27): 표 한 장, 줄을 펴면 근거
   { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
   // 업무 보고는 업무일지 메뉴의 탭(사용자 2026-12-02): 업무일지에 불, 탭 줄에서 「업무 보고」가 눌림, 보고서 메뉴 위 단추에는 없음.
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
@@ -413,9 +413,11 @@ async function checkActs(page, log, vp) {
 /** 오늘 할 일은 쪽으로 나뉘므로(2026-12-02) 찾는 단추가 보일 때까지 「다음 ›」을 누른다. */
 async function todayFind(page, loc0) {
   // 다른 쪽 줄도 그려져 있고 화면에서만 숨는다(pg-off, 인쇄 = 모든 줄) → 지금 쪽에 보이는 것을 찾을 때까지 넘긴다.
-  const loc = loc0.filter({ visible: true }).first();
+  const loc = loc0.filter({ visible: true }).first(), back = page.locator('#todo-sheet .ft-pager [data-ftp="-1"]').filter({ visible: true }).first();
+  // 화면을 떠났다 와도 보던 쪽 그대로이므로 첫 쪽부터 찾는다.
+  for (let i = 0; i < 40 && (await back.count()) && !(await back.isDisabled()); i++) await back.click();
   for (let i = 0; i < 40 && !(await loc.count()); i++) {
-    const nx = page.locator("#today-list .today-pager [data-tpg]").last();
+    const nx = page.locator('#todo-sheet .ft-pager [data-ftp="1"]').filter({ visible: true }).first();
     if (!(await nx.count()) || (await nx.isDisabled())) break;
     await nx.click(); await page.waitForTimeout(120);
   }
@@ -430,21 +432,21 @@ async function printAllRows(page, log, vp) {
     const was = page.viewportSize();
     if (vp.name === "pc") { await page.setViewportSize({ width: vp.width, height: 600 }); await page.waitForTimeout(400); }
     // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 묶어 보는 표는 쪽 글에 N이 없어 거르기에 남은 본 줄을 센다. 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
-    // 표는 쪽 넘김 줄을 감싼 칸의 id 로 찾는다(현황 목록은 인쇄 크기에 맞춰 다시 그려지므로 줄·쪽 넘김 줄을 표시해 둘 수 없음).
-    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
+    // 표는 쪽 넘김 줄을 감싼 칸에 붙인 표시로 찾는다.
+    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
       // 앞 화면에서 붙인 표시를 먼저 지운다(남아 있으면 다른 화면의 표를 센다).
       const navs = await page.evaluate(() => (document.querySelectorAll("[data-pt]").forEach((x) => x.removeAttribute("data-pt")), [...document.querySelectorAll(".ft-pager")]).filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
-        // 그 쪽 넘김 줄의 표: 찾기 표(.ft)·현황 목록(.today)은 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
-        const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
+        // 그 쪽 넘김 줄의 표: 찾기 표(.ft)는 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
+        const tb = nav.closest(".ft")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
         if (tb) tb.dataset.pt = String(i);
-        return { id: nav.closest(".today") ? "today-box" : `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? (tb?.querySelectorAll(":scope > tr[data-ft-row]:not(.ft-off)").length || NaN)) };
+        return { id: `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? (tb?.querySelectorAll(":scope > tr[data-ft-row]:not(.ft-off)").length || NaN)) };
       }));
       await page.emulateMedia({ media: "print" }); await page.waitForTimeout(400);
       const prt = await page.evaluate(([ids, src]) => {
         const rowsOf = new Function(`return ${src}`)();
-        return ids.map((id) => ({ id, shown: rowsOf(id === "today-box" ? document.querySelector("#today-box tbody") : document.querySelector(`tbody${id}`)).filter((r) => getComputedStyle(r).display !== "none").length }));
+        return ids.map((id) => ({ id, shown: rowsOf(document.querySelector(`tbody${id}`)).filter((r) => getComputedStyle(r).display !== "none").length }));
       }, [navs.map((x) => x.id), pick]);
       await page.emulateMedia({ media: "screen" }); await page.waitForTimeout(300);
       for (const x of navs) {
@@ -503,8 +505,8 @@ async function pagerFill(page, log, vp) {
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
       const ps = await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).map((nav) => {
-        const pn = nav.querySelector(".ft-pn"), sc = nav.closest(".fit-scroll, .drawer-b, .today-scroll");
-        const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
+        const pn = nav.querySelector(".ft-pn"), sc = nav.closest(".fit-scroll, .drawer-b");
+        const tb = nav.closest(".ft")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
         const rows = tb ? [...tb.children].filter((r) => r.offsetParent && getComputedStyle(r).display !== "none" && !r.classList.contains("ft-off")) : [];
         const tall = Math.max(0, ...rows.map((r) => r.getBoundingClientRect().height));
         let below = 0;   // 쪽 넘기기 줄 아래에 그 칸 안에서 보이는 것
@@ -935,12 +937,15 @@ async function navChecks(page, log, vp) {
   });
   await step(`이동 · ${vp.name} · 확인할 것 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today/todo");
-    const a = await todayFind(page, page.locator('#today-list a.today-link[href^="#own/chk-"]').first());
-    if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
+    const link = '.acts a[href^="#own/chk-"]', c = await todayFind(page, page.locator(`#todo-sheet tr.csh-x:has(+ tr.xr ${link}) .cs-b`).first());
+    if (!(await c.count())) { problems.push("그 밖의 할 일에 「해당 행 보기」(#own/chk-…)가 없음"); return; }
+    await c.click(); await page.waitForTimeout(200);
+    const a = page.locator(`#todo-sheet tr.xr ${link}`).filter({ visible: true }).first();
+    if (!(await a.count())) { problems.push("줄을 펴도 「해당 행 보기」가 안 보임"); return; }
     await a.click(); await page.waitForTimeout(400);
     const d = await page.evaluate(() => ({ hash: location.hash, open: !!document.querySelector("#proof-drawer.open") }));
-    if (d.hash !== "#today/todo") problems.push(`「그 줄 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
-    if (!d.open) { problems.push("「그 줄 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
+    if (d.hash !== "#today/todo") problems.push(`「해당 행 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
+    if (!d.open) { problems.push("「해당 행 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
     await page.locator("#proof-drawer .proof-go a").first().click(); await page.waitForTimeout(400);
     const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
     if (!r.hash.startsWith("#own/chk-")) problems.push(`주소가 ${r.hash}`);
