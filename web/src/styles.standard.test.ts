@@ -90,6 +90,13 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     for (const f of files) for (const m of css(f).matchAll(/([^{}]*\btd\b[^{}]*)\{([^{}]*)\}/g)) if (/overflow-wrap:\s*anywhere/.test(m[2]) && !OK.has(m[1].trim())) bad.push(`${f}: ${m[1].trim()}`);
     expect(bad).toEqual([]);
   });
+  it("표 칸은 어디서도 글자마다 끊지 않는다: 기본 규칙(01-base.css) 한 곳이 낱말 단위(사용자 2026-12-26 「계정이 세로로 나오는 것도 불편한데」)", () => {
+    // 기본 규칙이 break-all 이라 따로 막은 표(보고서)만 멀쩡하고, 막지 않은 표(경영 살핌·근거 표 등)는 이름이 한 글자씩 세로로 쪼개졌다.
+    const bad: string[] = [];
+    for (const f of files) for (const m of css(f).matchAll(/([^{}]*\bt[dh]\b[^{}]*)\{([^{}]*)\}/g)) if (/word-break:\s*break-all/.test(m[2])) bad.push(`${f}: ${m[1].trim()}`);
+    expect(bad).toEqual([]);
+    expect(css("01-base.css")).toMatch(/(^|\})\s*th, td \{[^}]*word-break: keep-all; overflow-wrap: break-word;/);
+  });
 });
 
 describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절, 2026-12-17)", () => {

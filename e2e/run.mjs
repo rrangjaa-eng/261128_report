@@ -137,6 +137,55 @@ async function withExtension(vp) {
     const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report .rv-tabs"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
     if (!/^#report\//.test(b.hash) || !b.back.includes("현황") || !b.above) problems.push(`현황에서 온 보고서 돌아가기 줄 ${JSON.stringify(b)}`);
   });
+  // 경영 살핌: 항목마다 자세히 표가 칸 안에 들어가고(달 칸이 많으면 작은 탭), 이름이 세로로 쪼개지지 않는다(사용자 2026-12-26 「계정이 세로로 나오는 것도 불편한데」).
+  await step(`경영 살핌 · ${vp.name} · 모든 항목 표가 칸 안에`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#watch"; }); await page.waitForTimeout(400);
+    const keys = await page.evaluate(() => [...document.querySelectorAll('#watch .w-list a[href^="#watch/"]')].map((a) => a.getAttribute("href")));
+    if (keys.length < 20) problems.push(`경영 살핌 항목이 ${keys.length}개뿐`);
+    for (const k of keys) {
+      await page.evaluate((h) => { location.hash = h; }, k); await page.waitForTimeout(120);
+      const r = await page.evaluate(() => {
+        const box = document.querySelector("#watch .w-right"), end = box.getBoundingClientRect().right;
+        // 실제 금액 너비(열 자리)로 넓혀 본다: 가짜 자료는 금액이 짧아 넘침이 안 드러났다.
+        document.querySelectorAll("#watch .w-detail td.n").forEach((td) => { if (/^[\u2212\d,]{4,}$/.test(td.textContent)) td.textContent = "123,456,789"; });
+        const wr = document.querySelector("#watch .w-right"); wr.style.paddingRight = "1px"; setTimeout(() => { wr.style.paddingRight = ""; }, 20);   // 너비를 한 번 흔들어 탭 나눔을 다시 재게
+        return new Promise((ok) => setTimeout(() => ok({ over: [...box.querySelectorAll("table")].filter((t) => visible(t) && t.getBoundingClientRect().right > end + 2).map((t) => Math.round(t.getBoundingClientRect().right - end)), split: window.__splitCells(box),
+          narrow: [...box.querySelectorAll(".w-detail tbody td:first-child")].filter((td) => visible(td) && !/^\d+월/.test(td.textContent) && td.clientWidth < 80 && td.scrollWidth > td.clientWidth + 1).length,
+          tabs: [...box.querySelectorAll(".stabs button")].map((b) => b.textContent) }), 60));
+      });
+      if (r.over.length) problems.push(`${k} 표가 칸 밖으로 ${r.over.join(",")}px`);
+      if (r.split.length) problems.push(`${k} 낱말 쪼개짐 ${r.split.slice(0, 2).join(" / ")}`);
+      if (r.narrow) problems.push(`${k} 이름이 80px 도 못 되게 잘림 ${r.narrow}칸`);
+    }
+    if (vp.name !== "pc") return;
+    // 탭을 누르면 그 묶음 칸만, 이름 칸은 늘 보인다. 넓은 화면이면 탭 없이 모두.
+    await page.evaluate(() => { location.hash = "#watch/cost-trend"; }); await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelectorAll("#watch .w-detail td.n").forEach((td) => { td.textContent = "123,456,789"; }));
+    const heads = () => page.evaluate(() => [...document.querySelectorAll("#watch .w-detail thead th")].filter(visible).map((x) => x.textContent));
+    await page.setViewportSize({ width: 1240, height: 800 }); await page.waitForTimeout(400);
+    const sum = await heads();
+    if (sum[0] !== "계정" || !sum.includes("올해") || sum.some((x) => /^\d+월$/.test(x))) problems.push(`좁을 때 첫 탭은 합계 칸이어야 함: ${sum}`);
+    await page.locator("#watch .w-right .stabs button").nth(1).click();
+    const mon = await heads();
+    if (mon[0] !== "계정" || mon.length < 2 || !mon.slice(1).every((x) => /^\d+월$/.test(x))) problems.push(`달 탭은 이름과 달 칸만: ${mon}`);
+    // 고르지 않은 칸은 화면에서만 숨긴다(인쇄 = 모든 칸).
+    await page.emulateMedia({ media: "print" }); const paper = await heads(); await page.emulateMedia({ media: "screen" });
+    if (!paper.includes("올해") || !paper.includes("1월")) problems.push(`인쇄에서 칸이 빠짐: ${paper}`);
+    // 지금 쪽의 금액이 짧아도 다른 쪽에 긴 금액이 있으면 탭을 그대로 둔다.
+    const kept = await page.evaluate(async () => {
+      const t = document.querySelector("#watch .w-detail"), row = t.tBodies[0].rows[0], c = row.cloneNode(true);
+      t.querySelectorAll("tbody td.n").forEach((td) => { td.textContent = "1"; });
+      c.classList.add("pg-off"); c.querySelectorAll("td.n").forEach((td) => { td.textContent = "123,456,789"; }); t.tBodies[0].append(c);
+      const box = t.parentElement; box.style.paddingRight = "1px"; await new Promise((ok) => setTimeout(ok, 80));
+      const nav = box.parentElement.querySelector(".stabs"), r = { nav: !!nav && visible(nav), off: c.classList.contains("pg-off") };
+      c.remove(); box.style.paddingRight = ""; return r;
+    });
+    if (!kept.nav || !kept.off) problems.push(`다른 쪽의 긴 금액을 안 재고 탭을 거둠 ${JSON.stringify(kept)}`);
+    await page.setViewportSize({ width: 3200, height: 800 }); await page.waitForTimeout(400);
+    const all = await heads();
+    if (!all.includes("올해") || !all.includes("1월") || await page.locator("#watch .w-right .stabs:visible").count()) problems.push(`넓으면 모든 칸을 탭 없이: ${all}`);
+    await page.setViewportSize({ width: vp.width, height: vp.height }); await page.waitForTimeout(200);
+  });
   // 현황 보고 전 확인표(사용자 승인 2026-12-25): 행마다 근거 화면이 실제로 열리고, 확인할 것이 있는 행만 노란 바탕, 배지 = 주간 노란 행 수.
   await step(`현황 · ${vp.name} · 확인표 행마다 근거로`, page, log, async (problems) => {
     for (const [hash, box] of [["#today", "#check-week"], ["#today/month", "#check-month"]]) {
@@ -760,6 +809,8 @@ async function editsDrawer(page, log, vp) {
     await btn.click(); await page.waitForSelector("#ed-drawer.open", { timeout: 5000 }); await settled(page, "#ed-drawer");
     const d = await page.evaluate(() => { const el = document.querySelector("#ed-drawer"); const r = el?.getBoundingClientRect(); return { open: !!el?.classList.contains("open"), inView: !!r && r.top >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1, rows: el?.querySelectorAll("tbody tr").length ?? 0, doc: document.scrollingElement.scrollHeight - innerHeight }; });
     if (!d.open || !d.inView) problems.push(`서랍이 안 열리거나 화면 밖(${JSON.stringify(d)})`);
+    const wide = await page.evaluate(() => { const b = document.querySelector("#ed-drawer .drawer-b"); return b.scrollWidth - b.clientWidth; });
+    if (wide > 1) problems.push(`고친 것 표가 옆으로 ${wide}px 넘침`);
     if (d.rows !== 1) problems.push(`서랍 줄 수 ${d.rows}(1이어야 함)`);
     if (d.doc > 2) problems.push(`쪽 전체가 ${d.doc}px 구름`);
     await page.click("#ed-drawer [data-undo]"); await page.waitForTimeout(300);
@@ -1221,6 +1272,18 @@ async function openPage(vp, { extension, saved = null }) {
   page.on("pageerror", (e) => log.errors.push(`페이지 오류: ${e.message}`));
   // 화면 공통 함수(검사 쪽 evaluate 에서 씀)
   await page.addInitScript(() => {
+    // 표 칸에서 한 낱말이 두 줄로 쪼개진 칸(글자마다 끊김). 낱말 = 한글·영문이 이어진 덩어리. 화면의 표만(보고서 종이·입력 칸은 뺌).
+    // 칸 하나보다 긴 낱말(긴 상호 등, 열 자 넘음)은 넘칠 때만 끊는 것이 맞으므로 세지 않는다.
+    window.__splitCells = (root) => [...root.querySelectorAll("th, td")].filter((c) => window.visible(c) && !c.closest(".kdoc, .report-doc") && !c.querySelector("table, input, select, textarea")).flatMap((c) => {
+      const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let x; (x = w.nextNode()); ) for (const m of x.data.matchAll(/[가-힣A-Za-z]{2,10}(?![가-힣A-Za-z])/g)) {
+        if (m.index && /[가-힣A-Za-z]/.test(x.data[m.index - 1])) continue;
+        const r = document.createRange(); r.setStart(x, m.index); r.setEnd(x, m.index + m[0].length);
+        const rs = [...r.getClientRects()].filter((q) => q.width > 0);
+        if (rs.length > 1 && rs.some((q) => q.top >= rs[0].bottom - 2)) return [`${c.closest("table")?.className ?? ""}「${c.textContent.trim().slice(0, 14)}」`];
+      }
+      return [];
+    });
     window.visible = (el) => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
   });
   if (extension) await fakeExtension(page, makeCaptures());
@@ -1296,6 +1359,9 @@ async function checkRoute(page, route, problems) {
     // 내려도 붙어 있는 표 제목 줄(position: sticky)은 바탕이 차 있어야 한다: 비어 있으면 내릴 때 아래 내용과 글자가 겹쳐 보인다(2026-12-02 대량이체 파일).
     const clear = (c) => c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c);
     const bare = [...pg.querySelectorAll("thead th")].filter((th) => visible(th) && getComputedStyle(th).position === "sticky" && clear(getComputedStyle(th).backgroundColor));
+    // 표 칸의 낱말이 글자 단위로 쪼개지면 안 된다(이름 칸이 한 글자 너비로 눌려 세로로 쌓이던 오류, 사용자 2026-12-26).
+    const split = window.__splitCells(pg);
+    if (split.length) out.push(`표 칸의 낱말이 줄 사이에서 쪼개짐 ${split.length}칸: ${split.slice(0, 3).join(" / ")}`);
     if (bare.length) out.push(`붙어 있는 표 제목 줄에 바탕이 없음(내리면 내용과 겹침): ${name(bare[0].closest("table"))} 등 ${bare.length}칸`);
     return out;
   }, { ...r, slack: SLACK });

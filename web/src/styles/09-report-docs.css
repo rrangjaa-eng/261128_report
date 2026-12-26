@@ -20,7 +20,7 @@
 .kdoc .sub-item > p:first-child { font-weight: 700; font-size: 15px; margin: 0 0 6px; }
 .kdoc .sub-item > .chart { margin-left: 1.7em; }
 /* 괘선 표: 위·아래 굵은 선, 안쪽 가는 회색 선, 머리줄 옅은 회색. 숫자 칸은 내용만큼 */
-.kdoc .grid th, .kdoc .grid td { border: 0; border-bottom: 1px solid var(--rule); padding: 7px 10px; word-break: keep-all; }
+.kdoc .grid th, .kdoc .grid td { border: 0; border-bottom: 1px solid var(--rule); padding: 7px 10px; }
 .kdoc .grid th:first-child, .kdoc .grid td:first-child { border-left: 0; }
 .kdoc .grid thead th { padding: 6px 10px; white-space: nowrap; }
 .kdoc .grid td.n { white-space: nowrap; text-align: right; }
@@ -104,5 +104,5 @@
 @media print { .kdoc .grid th.n { width: auto; } }
 .kdoc .grid .mg-evt td, .kdoc .grid .mg-evt th { word-break: normal; }
 .closing td.d { white-space: nowrap; }
-.closing td.lbl { min-width: 7.5em; word-break: keep-all; }
+.closing td.lbl { min-width: 7.5em; }
 

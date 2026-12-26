@@ -53,6 +53,43 @@ function show(box: HTMLElement, key: string, title: string) {
 }
 const nav0 = (box: HTMLElement) => Math.max(0, (box.querySelector<HTMLElement>(":scope > .stabs")?.offsetTop ?? 0) - 8);
 
+/** 고르지 않은 칸 묶음의 표시. 08-own-tables.css 가 화면에서만 숨긴다. */
+const PART_OFF = "part-off";
+
+/** 칸이 많은 표(달마다 한 칸 등): 감싼 칸보다 넓을 때만 칸 묶음(data-part)마다 작은 탭으로 나눈다. 이름 칸(data-part 없음)은 늘 보인다.
+ *  rest = 묶음 이름이 빈 칸(합계 등)의 탭 이름, 맨 앞 탭. 칸을 옆으로 밀어 보지 않게 한다(사용자 2026-12-26). 휴대폰은 줄마다 쌓아 넘치지 않으므로 나누지 않는다. */
+export function partTabs(table: HTMLTableElement | null, key: string, rest: string): void {
+  const box = table?.parentElement;
+  if (!table || !box) return;
+  const cells = Array.from(table.querySelectorAll<HTMLElement>("[data-part]")).filter((c) => c.closest("table") === table);
+  const parts = [...new Set(cells.map((c) => c.dataset.part!))].sort((a, b) => Number(a !== "") - Number(b !== ""));
+  if (parts.length < 2) return;
+  const nav = document.createElement("div");
+  nav.className = "stabs no-print"; nav.setAttribute("role", "tablist"); nav.hidden = true;
+  nav.append(...parts.map((p) => { const b = document.createElement("button"); b.type = "button"; b.dataset.part = p; b.setAttribute("role", "tab"); b.textContent = p || rest; return b; }));
+  box.before(nav);
+  // 화면에서만 숨긴다(part-off, 인쇄 = 모든 칸. 다른 쪽 줄 pg-off 와 같은 규칙).
+  const only = (p: string | null) => cells.forEach((c) => { c.classList.toggle(PART_OFF, p !== null && c.dataset.part !== p); });
+  const pick = () => {
+    const want = pickedOf(key) ?? "", cur = parts.includes(want) ? want : parts[0]!;
+    only(cur);
+    nav.querySelectorAll("button").forEach((b) => { const on = String(b.dataset.part === cur); b.setAttribute("aria-pressed", on); b.setAttribute("aria-selected", on); });
+  };
+  // 넘치는지는 모든 칸·모든 쪽의 줄을 펴고 잰다(보이는 쪽만 재면 금액이 긴 쪽에서 다시 넘친다).
+  const fit = () => {
+    if (!box.clientWidth) return;   // 아직 안 보이는 화면
+    const off = Array.from(table.querySelectorAll<HTMLElement>(`.${PAGE_OFF}`));
+    only(null); off.forEach((r) => r.classList.remove(PAGE_OFF));
+    const wide = getComputedStyle(table).display === "table" && table.offsetWidth > box.clientWidth + 1;
+    off.forEach((r) => r.classList.add(PAGE_OFF));
+    nav.hidden = !wide;
+    if (wide) pick();
+  };
+  nav.addEventListener("click", (e) => { const p = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-part]")?.dataset.part; if (p === undefined) return; picked.set(key, p); keepSet(`stab:${key}`, p); pick(); });
+  fit();
+  if (typeof ResizeObserver === "function") { let w = -1; new ResizeObserver(() => { if (box.clientWidth !== w) { w = box.clientWidth; fit(); } }).observe(box); }
+}
+
 /** 숨은 묶음 안의 줄로 가야 하면(#own/<항목> 등) 그 묶음을 연다. */
 export function stabReveal(el: Element): void {
   const body = el.closest<HTMLElement>(".stab-body");

@@ -43,7 +43,8 @@
 | 단추 | `.tool-btn` 14px, `.btn` 13.5px, 작은 단추 12.5~13px |
 | 숫자 칸(`td.n`) | 오른쪽 정렬, 같은 너비 숫자(`tabular-nums`) |
 | 금액 꼴(2026-12-17) | `calc/money.ts` 한 곳만 쓴다(그 밖에서 `toLocaleString`·「…원」 꼴을 만들면 `moneyFormat.standard.test` 가 막음). 표 칸 = `amt`(숫자만, 음수 「−」), 글 속 = `wonT`(「N원」), 부호 붙임 = `signedAmt`, 요약·위 숫자 칸·현황 오른쪽 = `eok`(「3억 5,089만」, 1만 원 아래는 「N원」), 보고서 글 속 억·만 = `eokT`(「3억 5,089만원」 — `${eok(x)}원` 처럼 뒤에 원을 붙이지 않음), 부호 붙임 글 = `signedWonT`·`signedEok`·`signedEokT`, 차트 축 = `eokAxis`, 건수 = `cnt`, 단위 붙은 수량 = `withUnit`, 보고서 근거 숫자 = `fig`(표)·`figT`(글)·`figE`(요약). 다른 이름으로 다시 부르기(`won`·`W`·`nf`…)·손으로 「+」·「원」 붙이기 금지(`moneyFormat.standard.test`). 한 칸에 값 하나(「A / B」 금지). 비율(3-라)도 같은 파일: 값은 비율(0.123)로 넘겨 표·보고 = `pct`(「12.3%」, 자릿수 고정, 음수 「−」), 글 속 = `pctT`(끝 0 없이 「12%」, 세율은 `pctT(r, 4)`), 증감 = `signedPct`(「+1.2%」, 0 은 부호 없음), 이미 % 단위인 값(목표 수익률 등)만 `pctPt`·`signedPctPt`. 손으로 「…%」·「+」 붙이기 금지(저장 글은 「(금액 꼴 아님)」 표시). 값이 없으면 금액·비율·건수·글 모두 「—」 하나이고 0 은 0 으로 둔다(짧은 줄표 「–」·「-」를 빈 값으로 쓰지 않음, `emptyMark.standard.test`, 전수 조사 묶음 7·사용자 카드 2026-12-24). |
-| 표 첫 칸(팀·구분 이름) | 낱말 안에서 끊지 않는다(`word-break: keep-all` + `overflow-wrap: break-word`). `overflow-wrap: anywhere` 는 칸이 글자 하나 너비까지 줄어 이름이 세로로 쌓이므로 표 칸에 쓰지 않는다(예외: 업무일지 긴 글 칸, 휴대폰 쌓는 표)(2026-12-17, styles.standard.test.ts 가 막음) |
+| 표 칸 글(모든 표) | 낱말 안에서 끊지 않는다. 규칙은 `01-base.css` 의 `th, td`(`word-break: keep-all` + `overflow-wrap: break-word`) 한 곳에서 정하고 새 표에 따로 적지 않는다. `word-break: break-all`·`overflow-wrap: anywhere` 는 칸이 글자 하나 너비까지 줄어 이름이 세로로 쌓이므로 표 칸에 쓰지 않는다(예외: 업무일지 표, 할 일·점검의 긴 글 칸, 휴대폰 쌓는 표)(2026-12-17, 모든 표로 넓힘 2026-12-26, styles.standard.test.ts 와 e2e 가 막음) |
+| 달 칸이 많은 표 | 칸 안에 다 안 들어가면 이름 칸은 두고 묶음(합계·작년 / 1~6월 / 7월~)을 작은 탭으로 나눈다(`secTabs.ts` `partTabs`). 다 들어가면 탭 없이 모두 보이고, 인쇄에는 늘 모든 칸이 나온다. 이름 칸은 한 줄 + 말줄임표(전체는 `title`)(2026-12-26) |
 
 ## 3. 화면 틀
 
