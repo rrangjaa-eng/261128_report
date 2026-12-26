@@ -24,7 +24,8 @@
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장(`/api/save`·`/api/worklog`·`/api/accounts`). |
-| `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다(읽기 전용 계정). |
+| `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다. 자료 읽기 계정은 읽기만 하고, 쓰기는 `worklog/inbox.json` 하나만 된다. 계정으로 들어가는 길은 `scripts/data-gcloud.sh` 하나. |
+| `scripts/worklog-inbox.mjs` | 메일·드라이브 초안을 버킷 `worklog/inbox.json`에 더하는 유일한 길. 예약 작업이 따르는 순서는 `docs/worklog-inbox.md`. |
 | `docs/design/STANDARD.md` | 디자인 기준 한 쪽(색·글자·화면 틀·표·인쇄·CSS 쓰는 법). 화면을 만들거나 고칠 때는 이 기준만 쓴다. |
 | `docs/design/checks` | 작업별 점검 기록(날짜순). |
 

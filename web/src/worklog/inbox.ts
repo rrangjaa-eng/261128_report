@@ -4,6 +4,7 @@
 // 칸 모양: { version: 1, items: [{ id, from: "메일"|"드라이브", kind: "한 일"|"할 일", at, text, url, due? }] }
 //   id = 다시 읽어도 바뀌지 않는 번호(영문·숫자·-·_). 같은 메일에서 두 줄이 나오거나 같은 문서를 다른 날 고쳤으면 번호를 달리한다.
 //   kind = 한 번 적은 번호의 종류는 바꾸지 않는다(이미 일지로 넣은 줄이 할 일로 또 생기지 않게).
+//   readAt = 여기까지 다 읽었다는 때(예약 작업만 쓴다). 쓰기는 scripts/worklog-inbox.mjs 한 길(mergeInbox).
 //   at = 메일을 보낸 시각 / 문서를 마지막으로 고친 시각(시간대까지 적은 ISO). 처리 시각으로 쓰므로 실제 시각만 적는다.
 import { isoAddDays, seoulIso } from "../calc/util";
 import { isObj } from "../../../server/worklog.mjs";
@@ -31,6 +32,27 @@ export function parseInbox(v: unknown): InboxItem[] {
   for (const x of v.items) { const i = itemOf(x); if (i && !by.has(keyOf(i))) by.set(keyOf(i), i); }
   return [...by.values()];
 }
+export interface InboxFile { version: 1; readAt?: string; items: Omit<InboxItem, "date">[] }   // readAt = 여기까지 다 읽었다는 때(다음 번은 여기부터)
+const timeOf = (v: unknown) => (typeof v === "string" && AT.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+const firstDay = (today: string) => isoAddDays(today, -(DAYS - 1));
+/** 예약 작업의 저장(scripts/worklog-inbox.mjs): 적어 둔 칸에 새 줄을 더한다. 있는 번호는 그대로 두고, 화면에 안 보이는 지난 줄은 지운다.
+ *  어긋난 줄은 빼고 몇 번째인지 알린다(그때는 readAt 을 옮기지 않아 다음에 다시 읽는다). 적어 둔 칸을 다 읽지 못하면 덮어쓰지 않게 던진다. */
+export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: string; readAt: string }): { file: InboxFile; added: number; same: number; expired: number; rejected: number[] } {
+  const old = parseInbox(prev), readAt = timeOf(a.readAt);
+  if (!isObj(prev) || prev.version !== 1 || !Array.isArray(prev.items) || old.length !== prev.items.length) throw new Error("적어 둔 초안 칸의 모양이 다릅니다. 덮어쓰지 않았습니다.");
+  if (!readAt || Date.parse(readAt) > Date.parse(a.now)) throw new Error("읽은 때는 시간대까지 적은 지난 시각이어야 합니다.");
+  const by = new Map(old.map((x) => [keyOf(x), x])), rejected: number[] = [];
+  let added = 0, same = 0;
+  add.forEach((v, n) => {
+    const x = itemOf(v);
+    if (!x || !x.url || Date.parse(x.at) > Date.parse(a.now)) rejected.push(n + 1);
+    else if (by.has(keyOf(x))) same++;
+    else { by.set(keyOf(x), x); added++; }
+  });
+  const from = firstDay(seoulIso(a.now)), all = [...by.values()], keep = all.filter((x) => x.date >= from), before = timeOf(prev.readAt);
+  const upTo = rejected.length || (before && before > readAt) ? before : readAt;
+  return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, expired: all.length - keep.length, rejected };
+}
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */
 export async function readInbox(fetchFn: typeof fetch = fetch): Promise<InboxItem[] | null> {
   try {
@@ -42,7 +64,7 @@ export async function readInbox(fetchFn: typeof fetch = fetch): Promise<InboxIte
 const keyOf = (x: Source) => `${x.from}|${x.id}`;
 /** 확인할 줄에 올릴 것: 최근 30일, 최근 것 먼저. 이미 일지나 할 일로 넣은 것은 빼고, 「빼기」한 것은 표시만. */
 export function inboxOf(wl: Worklog, items: readonly InboxItem[], today: string): InboxRow[] {
-  const from = isoAddDays(today, -(DAYS - 1)), used = new Set([...wl.entries, ...wl.todos].filter((x) => !x.deleted && x.src).map((x) => keyOf(x.src!)));
+  const from = firstDay(today), used = new Set([...wl.entries, ...wl.todos].filter((x) => !x.deleted && x.src).map((x) => keyOf(x.src!)));
   return items.filter((x) => x.date >= from && x.date <= today && !used.has(keyOf(x))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .map((item) => { const id = `초안|${keyOf(item)}`; return { id, off: evDismissed(wl, id), item }; });
 }
