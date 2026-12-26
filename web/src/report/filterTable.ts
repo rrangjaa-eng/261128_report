@@ -31,8 +31,9 @@ export interface FtOpt {
   /** 휴대폰에서 줄을 칸 이름과 함께 세로로 쌓는다(가로 넘침 없이). */
   stack?: boolean;
   /** 묶어 보기: 고를 기준들(첫 것이 처음 기준)과 묶음마다 들어갈 소계 줄 <tr class="ft-gh">의 틀. 줄의 data-by-<기준>("순서|이름")으로 묶는다.
-   *  틀 안의 [data-ft-g] 에 묶음 이름, [data-ft-n] 에 건수, [data-ft-sum]·[data-ft-margin] 에 그 묶음의 합을 채운다. */
-  by?: { options: { k: string; label: string }[]; head: string; /** 처음에 접어 둘 묶음("순서|이름"). 적으면 나머지는 모두 편다(안 적으면 첫 묶음만 편다). */ shut?: string[]; /** 줄이 없어도 소계 줄을 보일 묶음. 거르거나 찾는 동안에는 안 보인다. */ always?: string[] };
+   *  틀 안의 [data-ft-g] 에 묶음 이름, [data-ft-n] 에 건수, [data-ft-sum]·[data-ft-margin]·[data-ft-pct] 에 그 묶음의 합을 채운다. */
+  by?: { options: { k: string; label: string }[]; head: string; /** 처음에 접어 둘 묶음("순서|이름"). 적으면 나머지는 모두 편다(안 적으면 첫 묶음만 편다). */ shut?: string[]; /** 줄이 없어도 소계 줄을 보일 묶음. 거르거나 찾는 동안에는 안 보인다. */ always?: string[];
+    /** 묶음("순서|이름")마다 소계 줄의 [data-ft-note] 칸에 적을 말(이미 만든 HTML). nd = 확인할 것이 있는 줄(노란 바탕). */ notes?: Record<string, { html: string; nd?: boolean }> };
 }
 
 /** 찾기·거르기 줄 + 표를 감싼다. table 은 docs.table 로 만든 HTML. */
@@ -60,7 +61,7 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const sortSel = sorts.length
     ? `<label class="ft-group ft-sortsel-l"><span class="vh">정렬</span><select class="ft-sortsel" aria-label="정렬"><option value="">정렬: 처음 순서</option>${sorts.map(([, c, f, l]) => [f, String(-Number(f))].map((d) => `<option value="${c}|${d}">${l} ${d === "1" ? "▲" : "▼"}</option>`).join("")).join("")}</select></label>`
     : "";
-  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}${o.group?.def ? ` data-gdef="${esc(o.group.def)}"` : ""}${o.by ? ` data-by="${esc(o.by.options[0]!.k)}"${o.by.shut ? ` data-shut="${esc(JSON.stringify(o.by.shut))}"` : ""}${o.by.always ? ` data-always="${esc(JSON.stringify(o.by.always))}"` : ""}` : ""}>
+  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}${o.group?.def ? ` data-gdef="${esc(o.group.def)}"` : ""}${o.by ? ` data-by="${esc(o.by.options[0]!.k)}"${o.by.shut ? ` data-shut="${esc(JSON.stringify(o.by.shut))}"` : ""}${o.by.always ? ` data-always="${esc(JSON.stringify(o.by.always))}"` : ""}${o.by.notes ? ` data-notes="${esc(JSON.stringify(o.by.notes))}"` : ""}` : ""}>
 <div class="ft-bar no-print">${by}${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}${sortSel}<label class="ft-find"><span class="vh">검색</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `검색: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>${o.by ? `<template class="ft-gh-t">${o.by.head}</template>` : ""}
@@ -69,10 +70,10 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
 </div>`;
 }
 
-/** 거를 줄의 속성. k = 상태 열쇠들, g = 고르는 칸 값, q = 찾을 글자, s = 정렬 값(열 이름 → 숫자/글자), by = 묶어 보기 기준마다 "순서|묶음 이름". */
-export function ftAttrs(a: { k?: string[]; g?: string; q: string; s?: Record<string, number | string | null>; by?: Record<string, string> }): string {
+/** 거를 줄의 속성. k = 상태 열쇠들, g = 고르는 칸 값(여러 개면 배열), q = 찾을 글자, s = 정렬 값(열 이름 → 숫자/글자), by = 묶어 보기 기준마다 "순서|묶음 이름". */
+export function ftAttrs(a: { k?: string[]; g?: string | string[]; q: string; s?: Record<string, number | string | null>; by?: Record<string, string> }): string {
   const s = Object.entries(a.s ?? {}).map(([c, v]) => ` data-s-${c}="${esc(v == null ? "" : String(v))}"`).join("");
-  return ` data-ft-row data-k="${esc((a.k ?? []).join(" "))}" data-g="${esc(a.g ?? "")}" data-q="${esc(a.q.toLowerCase())}"${s}${Object.entries(a.by ?? {}).map(([k, v]) => ` data-by-${k}="${esc(v)}"`).join("")}`;
+  return ` data-ft-row data-k="${esc((a.k ?? []).join(" "))}" data-g="${esc([a.g ?? ""].flat().map(gToken).join(" "))}" data-q="${esc(a.q.toLowerCase())}"${s}${Object.entries(a.by ?? {}).map(([k, v]) => ` data-by-${k}="${esc(v)}"`).join("")}`;
 }
 
 /** 합계 줄 글자: 읽은 값만 더하고, 빈 값(모름)은 「모름 N건」으로 붙인다(0으로 세지 않음, 사용자 카드 Q3 2026-12-23). */
@@ -108,7 +109,9 @@ export function toggleGroup(s: FtState, def: FtDef, names: readonly string[], na
   else s.open = next;
 }
 
-const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(g);
+/** 고르는 값 하나: 거래처·팀 이름처럼 빈칸이 든 값도 한 덩어리로(줄의 data-g 는 빈칸으로 여러 값을 나눈다). */
+const gToken = (g: string) => g.replace(/\s+/g, "\u00a0");
+export const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(gToken(g));
 const okOfState = (r: HTMLElement, s: FtState, words = findWords(s.q)) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && hasWords(r.dataset.q ?? "", words);
 const rowsOf = (t: HTMLElement) => Array.from(t.querySelectorAll<HTMLTableRowElement>("tbody > tr[data-ft-row]"));
 
@@ -161,13 +164,14 @@ function cutsOf(box: HTMLElement, units: Unit[], heads: Map<string, HTMLElement>
 }
 
 const cap = (c: string) => `${c.charAt(0).toUpperCase()}${c.slice(1)}`;
-/** 합계 칸을 채운다: [data-ft-sum="칸"] 합(data-ft-sign = 부호를 붙임, data-ft-known = 빈 값은 견줄 것이 없는 줄이라 세지 않음, data-ft-unk="칸" = 못 읽은 건수를 뒤에), [data-ft-less="앞칸,뒤칸"] 앞 합 − 뒤 합, [data-ft-margin="매출칸,원가칸"] 수익률(원가가 0원 이하면 —), [data-ft-n] 건수, [data-ft-miss="칸"] 그 칸이 빈 줄 수. 합계 줄과 묶음 소계 줄이 함께 쓴다. */
+/** 합계 칸을 채운다: [data-ft-sum="칸"] 합(data-ft-sign = 부호를 붙임, data-ft-known = 빈 값은 견줄 것이 없는 줄이라 세지 않음, data-ft-unk="칸" = 못 읽은 건수를 뒤에), [data-ft-less="앞칸,뒤칸"] 앞 합 − 뒤 합, [data-ft-margin="매출칸,원가칸"] 수익률(원가가 0원 이하면 —), [data-ft-pct="칸"] 그 합이 data-ft-of(전체)에서 차지하는 비율, [data-ft-n] 건수, [data-ft-miss="칸"] 그 칸이 빈 줄 수. 합계 줄과 묶음 소계 줄이 함께 쓴다. */
 function fillSums(cells: (sel: string) => NodeListOf<HTMLElement>, rows: readonly HTMLElement[]) {
   const vals = (col: string) => rows.map((r) => r.dataset[`s${cap(col)}`]);
   const total = (col: string) => vals(col).reduce((a, v) => a + (Number(v) || 0), 0);
   cells("[data-ft-sum]").forEach((c) => { c.textContent = `${ftSumText(vals(c.dataset.ftSum!), { sign: "ftSign" in c.dataset, known: "ftKnown" in c.dataset })}${c.dataset.ftUnk ? unknownNote(total(c.dataset.ftUnk)) : ""}`; });
   cells("[data-ft-less]").forEach((c) => { const [a, b] = c.dataset.ftLess!.split(","); c.textContent = amt(total(a!) - total(b!)); });
   cells("[data-ft-margin]").forEach((c) => { const [rev, cost] = c.dataset.ftMargin!.split(","); c.textContent = pct(projectMargin(total(rev!), total(cost!))); });
+  cells("[data-ft-pct]").forEach((c) => { const of = Number(c.dataset.ftOf); c.textContent = pct(of ? total(c.dataset.ftPct!) / of : null); });
   cells("[data-ft-n]").forEach((c) => { c.textContent = cnt(rows.length); });
   cells("[data-ft-miss]").forEach((c) => { const n = vals(c.dataset.ftMiss!).filter((v) => !v).length; c.textContent = n ? ` · ${c.dataset.ftLabel} ${cnt(n)}` : ""; });
 }
@@ -180,13 +184,15 @@ export function holdFocus(box: HTMLElement): () => void {
 /** 묶음마다 소계 줄 하나(이름 → 줄)를 그 묶음 첫 줄 앞(줄이 없는 묶음은 다음 묶음 앞이나 맨 끝)에 놓는다. rows 는 묶음 순서로 놓인, 거르고 남은 줄. 있던 소계 줄은 다시 쓴다(누른 단추의 초점 유지). */
 function drawHeads(box: HTMLElement, body: HTMLElement, names: readonly string[], rows: HTMLElement[], grp: (r: HTMLElement) => string): Map<string, HTMLElement> {
   const old = new Map(Array.from(box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tbody > tr.ft-gh")).map((h) => [h.dataset.gh!, h]));
-  const back = holdFocus(box), tpl = box.querySelector<HTMLTemplateElement>(".ft-gh-t"), out = new Map<string, HTMLElement>();
+  const back = holdFocus(box), tpl = box.querySelector<HTMLTemplateElement>(".ft-gh-t"), notes = JSON.parse(box.dataset.notes ?? "{}") as Record<string, { html: string; nd?: boolean }>, out = new Map<string, HTMLElement>();
   let next: HTMLElement | null = null;
   for (const g of [...names].reverse()) {
     const h = old.get(g) ?? (tpl!.content.firstElementChild!.cloneNode(true) as HTMLElement), xs = rows.filter((r) => grp(r) === g);
     old.delete(g);
     h.dataset.gh = g;
     h.querySelectorAll("[data-ft-g]").forEach((c) => { c.textContent = g.slice(g.indexOf("|") + 1); });
+    h.querySelectorAll("[data-ft-note]").forEach((c) => { c.innerHTML = notes[g]?.html ?? ""; });
+    h.classList.toggle("nd", !!notes[g]?.nd);
     fillSums((sel) => h.querySelectorAll<HTMLElement>(sel), xs);
     if (xs[0]) xs[0].before(h); else if (next) next.before(h); else body.append(h);
     next = h;
