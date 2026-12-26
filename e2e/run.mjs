@@ -1085,6 +1085,15 @@ async function navChecks(page, log, vp) {
     await page.locator(".wl-offs > summary").click(); await page.locator(".wl-offs li", { hasText: "E2E 계약서 고침" }).locator("[data-evback]").click(); await page.waitForTimeout(500);
     if (!(await row("E2E 계약서 고침").count())) problems.push("뺀 줄이 되돌아오지 않음");
   });
+  // 업무 보고 왜·어떻게(사용자 2026-12-26): 초안의 까닭·방법이 붙임의 두 칸에. 「다시 만들기」 없이 열 때 지금 일지로.
+  await step(`업무 보고 · ${vp.name} · 왜·어떻게`, page, log, async (problems) => {
+    await go("#log/report"); await page.waitForTimeout(400);
+    await page.locator('[data-rk="week"]').click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
+    const tr = page.locator(".wl-doc tr", { has: page.locator('td[data-l="무엇을"]', { hasText: "E2E 정산 자료 회신" }) });
+    for (const [l, v] of [["왜", "공단의 정산 자료 제출 요청"], ["어떻게", "가입자별 내역을 대조해 회신"]]) { const t = (await tr.locator(`td[data-l="${l}"]`).allTextContents()).join(); if (!t.includes(v)) problems.push(`「${l}」 칸이 「${t}」`); }
+    await tr.locator("xpath=ancestor::table").screenshot({ path: `e2e/out/wl_why_${vp.name}.png` }).catch(() => problems.push("업무 보고 사진을 못 찍음"));
+  });
   // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
   await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {
     let down = true;

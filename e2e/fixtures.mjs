@@ -134,7 +134,7 @@ export function nearDate(m, d, now = new Date()) {
 /** 메일·드라이브 초안 칸(worklog/inbox.json 모양). */
 const inboxAt = new Date(Date.now() - 1000).toISOString(), seoulIsoOf = (t) => new Date(Date.parse(t) + 9 * 3600 * 1000).toISOString().slice(0, 10);
 export const INBOX = { version: 1, projSeen: { 105: seoulIsoOf(inboxAt) }, items: [
-  { id: "e2e-mail", from: "메일", kind: "한 일", at: inboxAt, text: "E2E 정산 자료 회신", url: "https://mail.google.com/mail/u/0/#all/e2e" },
+  { id: "e2e-mail", from: "메일", kind: "한 일", at: inboxAt, text: "E2E 정산 자료 회신", why: "공단의 정산 자료 제출 요청", how: "가입자별 내역을 대조해 회신", url: "https://mail.google.com/mail/u/0/#all/e2e" },
   { id: "e2e-todo", from: "메일", kind: "할 일", at: inboxAt, text: "E2E 견적서 보내기", url: "https://mail.google.com/mail/u/0/#all/e2e2", due: "2099-01-09" },
   { id: "e2e-doc", from: "드라이브", kind: "한 일", at: inboxAt, text: "E2E 계약서 고침", url: "https://docs.google.com/document/d/e2e" },
 ] };

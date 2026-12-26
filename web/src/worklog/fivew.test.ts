@@ -94,3 +94,21 @@ describe("업무 줄 분량", () => {
     expect(t).not.toContain("긴 제목");
   });
 });
+
+describe("업무 보고: 왜·어떻게(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」)", () => {
+  const only = (...entries: Entry[]) => html("week", { ...emptyWorklog(), entries });
+  it("시작한 까닭은 왜, 처리 내용은 어떻게", () => {
+    expect(cells(only(E({ id: "a", date: "2099-01-06", kind: "정기", text: "가상 자료 회신", detail: { cause: "공단 요청", action: "내역 대조 뒤 회신" } })), "가상 자료 회신")).toMatchObject({ 왜: "공단 요청", 어떻게: "내역 대조 뒤 회신" });
+  });
+  it("정기로 정해진 업무에 적힌 까닭이 없으면 왜는 「정기 업무」, 어떻게는 비워 둔다", () => {
+    expect(cells(only(E({ id: "a", date: "2099-01-06", kind: "정기", text: "가상 대장 정리" })), "가상 대장 정리")).toMatchObject({ 왜: "정기 업무", 어떻게: "—" });
+  });
+  it("이슈·개선은 까닭이 없으면 비워 둔다", () => {
+    for (const kind of ["이슈", "개선"] as const) expect(cells(only(E({ id: "a", date: "2099-01-06", kind, text: "가상 확인" })), "가상 확인")["왜"]).toBe("—");
+  });
+  it.each([["전표", "회계 프로그램에 전표 입력"], ["관리팀 승인", "지급요청 내용 확인 후 승인"], ["대표 승인", "출금 완료 확인 후 승인 처리"], ["프로젝트 수익 확인", "견적금액·실행가·수익률 확인 후 승인"]])("%s 초안을 넣은 일지는 정해진 처리 방법이 어떻게에", (k, how) => {
+    const e = E({ id: "a", date: "2099-01-06", kind: "정기", text: "가상 처리", drafts: [{ id: `d|${k}|2099-01-06`, n: 2, made: "가상 처리" }] });
+    expect(cells(only(e), "가상 처리")["어떻게"]).toBe(how);
+    expect(cells(only({ ...e, detail: { action: "직접 적은 방법" } }), "가상 처리")["어떻게"]).toBe("직접 적은 방법");
+  });
+});

@@ -5,6 +5,8 @@ import type { Area, Entry, Evidence, EvidenceKey, Impact, Item, ItemEdit, Metric
 import { AREAS, ROLE_NAME, TRIGGER_NAME, impactName, STATE_LABEL, entryOrder, forReport, nextsOf } from "./model";
 import { aggregate, resultOrder, compareQty, confirmedText, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
 import { guessRole, guessTrigger } from "./duty";
+import { BATCH_HOW } from "./batch";
+import { madeKind } from "./drafts";
 import type { Card } from "./board";
 import { asOf, ongoingAt } from "./matter";
 import { doneBy, threadIndex } from "./thread";
@@ -27,6 +29,7 @@ export function entryDetailSegs(e: Entry, withIssue = true): string[] {
   const s: string[] = [], t = (x?: string) => x?.trim() ?? "";
   if (t(d.scope)) s.push(`범위: ${t(d.scope)}`);
   if (withIssue && t(d.problem)) s.push(`문제: ${t(d.problem)}`);
+  if (t(d.cause)) s.push(`사유: ${t(d.cause)}`);
   if (withIssue && t(d.action)) s.push(`조치: ${t(d.action)}${d.role ? `(역할: ${d.role})` : ""}`);
   else if (d.role && !(t(d.action) || t(d.problem))) s.push(`역할: ${d.role}`);
   if (t(d.result)) s.push(`결과: ${t(d.result)}${d.resultDate || t(d.resultBy) ? ` (${confirmedText(d)})` : ""}`);
@@ -158,23 +161,29 @@ export function workLine(wl: Worklog, w: Work, start: string, end: string, decid
         const body = uniq(decided || !act(e) ? [own, act(e)] : [act(e)]).join(" · ");   // 월간·연간은 조치를 적었으면 조치만(제목과 겹치는 글을 줄임)
         return [...(long && i === 1 ? [`중간: ${cnt(es.length - seen.length)}회 더 진행`] : []), `${md(e.date)} ${what}${body ? `: ${body}` : ""}`];
       }), ...w.bare.map((t) => `${md(t.doneOn!)} 완료${t.title.trim() === w.title ? "" : `: ${t.title.trim()}`}`), ...(w.closedOn ? [`${md(w.closedOn)} 완료`] : [])]
-    : seg("조치", uniq(es.map(act)).filter((x) => x !== w.title));
+    : seg("조치", uniq(es.map((e) => { const k = madeKind(e); return act(e) || (k && BATCH_HOW[k]); })).filter((x) => x !== w.title));
   const results = es.filter((e) => e.detail?.result?.trim() && (!e.detail.resultDate || e.detail.resultDate <= end))
     .map((e) => `${e.detail!.result!.trim()}${e.detail!.resultDate || e.detail!.resultBy?.trim() ? ` (${confirmedText(e.detail!)})` : ""}`);
   const money = es.filter((e) => e.detail?.impact && (!e.detail.resultDate || e.detail.resultDate <= end)).map((e) => e.detail!);
   const nexts = multi || w.open.length ? w.open.map((t) => `${t.title}${t.due ? `(${md(t.due)}까지)` : ""}`)
     : es.flatMap((e) => nextsOf(e.detail).filter((n) => !wl.todos.some((t) => !t.deleted && t.fromEntry === e.id && (t.fromIdx ?? 0) === n.idx && t.doneOn)).map((n) => `${n.what.trim()}${n.who.trim() ? ` · ${n.who.trim()}` : ""}${n.due ? ` · ${md(n.due)}까지` : ""}`));
   const labels = proofOf(ds.flatMap((d) => d?.evidence ?? []), !decided);
+  const why = [
+    ...seg("문제", uniq(s.problem)),
+    ...seg("예정돼 있던 사실", s.problem.length || money.length ? s.facts : []),
+    ...seg("계기", uniq([...w.before, ...es].map((e) => { const x = guessTrigger(e, wl).trigger, on = e.detail?.askedOn; return x && `${TRIGGER_NAME[x] ?? x}${x === "대표 지시" && on ? `(${md(on)})` : ""}`; })), ", "),
+    ...seg("대표 지시", uniq(es.map((e) => e.detail?.askedOn && guessTrigger(e, wl).trigger !== "대표 지시" && md(e.detail.askedOn))), ", "),
+    ...seg("사유", uniq(es.map((e) => e.detail?.cause?.trim()))),
+  ];
+  // 적힌 까닭이 하나도 없으면, 정기로 정해진 업무(반복 업무의 할 일 포함)만 「정기 업무」. 그 밖은 지어내지 않고 비운다(사용자 2026-12-26).
+  const routine = !w.case && es.length + w.bare.length > 0 && es.every((e) => e.kind === "정기") && w.bare.every((t) => t.fromRoutine);
   return [
     `${md(first)}${last !== first ? ` ~ ${md(last)}` : ""} [${w.area}] ${w.same || multi || !es[0] ? w.title : entryText(es[0])}`,
     ...(w.same ? [`횟수: ${cnt(es.length + w.bare.length)}회`, ...seg("처리량", sumQty(es).map(qtyText), ", ")] : []),
     ...seg("역할", roles, ", "),
     ...seg("프로젝트", some(uniq(es.flatMap((e) => [e.project, ...(e.detail?.evidence ?? []).map((x) => x.key?.kind === "프로젝트" && x.key.id.trim())]).map((id) => id && (projectName?.(id) || id)))), ", "),
     ...seg("범위", uniq(s.scope)),
-    ...seg("문제", uniq(s.problem)),
-    ...seg("예정돼 있던 사실", s.problem.length || money.length ? s.facts : []),
-    ...seg("계기", uniq([...w.before, ...es].map((e) => { const x = guessTrigger(e, wl).trigger, on = e.detail?.askedOn; return x && `${TRIGGER_NAME[x] ?? x}${x === "대표 지시" && on ? `(${md(on)})` : ""}`; })), ", "),
-    ...seg("대표 지시", uniq(es.map((e) => e.detail?.askedOn && guessTrigger(e, wl).trigger !== "대표 지시" && md(e.detail.askedOn))), ", "),
+    ...(why.length || !routine ? why : ["사유: 정기 업무"]),
     ...(w.before.length ? [`이전: ${md(w.before[0]!.date)} ${clip(w.before[0]!.text, 40)}${w.before.length > 1 ? ` 외 ${cnt(w.before.length - 1)}건` : ""}`] : []),
     ...how,
     ...seg("대표 보고", uniq(ds.map((d) => d?.toldOn && md(d.toldOn))), ", "),

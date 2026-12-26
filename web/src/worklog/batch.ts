@@ -12,6 +12,11 @@ const TEXT: Record<DraftKind, (n: number) => string> = {
   전표: (n) => `전표 ${cnt(n)}건 입력`, "관리팀 승인": (n) => `지급요청서 ${cnt(n)}건 관리팀 승인`,
   "대표 승인": (n) => `지급요청서 ${cnt(n)}건 대표 승인 처리`, "프로젝트 수익 확인": (n) => `프로젝트 ${cnt(n)}건 인트라넷 수익 확인`,
 };
+/** 자료에서 만든 업무의 정해진 처리 방법(업무 보고 「어떻게」). 직접 적은 처리 내용이 있으면 그것을 쓴다. */
+export const BATCH_HOW: Record<DraftKind, string> = {
+  전표: "회계 프로그램에 전표 입력", "관리팀 승인": "지급요청 내용 확인 후 승인",
+  "대표 승인": "출금 완료 확인 후 승인 처리", "프로젝트 수익 확인": "견적금액·실행가·수익률 확인 후 승인",
+};
 export const batchText = (k: DraftKind, n: number) => TEXT[k](n);
 /** 자료에서 센 건수: 종류마다 날짜별. */
 export type Extra = Partial<Record<DraftKind, Record<string, number>>>;

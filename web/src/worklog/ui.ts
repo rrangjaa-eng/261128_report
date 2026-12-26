@@ -33,7 +33,7 @@ import { guessRole, guessTrigger, setRole, setTrigger } from "./duty";
 import { addEntryLine, addTodoLine, editLineEntry, putEntry, resultDay } from "./quick";
 import { boardCards, dropLine, finishTodo, lineEntryId, linesToLog, logLine, moveCard } from "./board";
 import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
-import { inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
+import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
 import { askHtml, askRows, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import { monthHtml } from "./monthPart";
 import { boardHtml } from "./boardPart";
@@ -103,7 +103,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     const x = await readInbox(opts.fetchFn);
     inboxBad = !x;
     if (x) inbox = x.items; else inboxAt = 0;
-    if (x) void update((w) => keepKnownDays(w, x.projSeen));   // 지난 백업에서 찾은 프로젝트 승인 확인일
+    if (x) void update((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items, isoNow()));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
     if (location.hash.startsWith("#log") && ["write", "week"].includes(part())) render();   // 확인할 줄과 그 건수가 있는 곳만: 다른 부분에서 적던 글을 건드리지 않는다
   }
   /** 적어 둔 일지를 읽은 뒤에만 초안을 보인다(읽기 전에는 이미 넣은 줄인지 알 수 없다). */
@@ -188,6 +188,7 @@ ${goNext("", "res", "결과 확인 적기")}</fieldset>`;
     const projCur = e.project ? projs.find((p) => p.id === e.project) ?? { id: e.project, name: "", client: "", team: "" } : null;
     const one = `<fieldset class="wl-sec"><legend>1. 자세히</legend>
 <label class="ed-field"><span>처리 내용</span><textarea name="action" rows="3" placeholder="무엇이 문제였고 어떻게 했는지. 대표 보고에 이 글이 그대로 나갑니다.">${esc(d.action ?? "")}</textarea></label>
+<label class="ed-field"><span>시작한 까닭</span><input name="cause" value="${esc(d.cause ?? "")}" placeholder="예: 공단의 자료 제출 요청" autocomplete="off"></label>
 <div class="wl-grid"><label class="ed-field"><span>무엇을 했나</span><select name="role">${opt("", ph("role", d.role))}${ROLES.map((r) => opt(r, ROLE_NAME[r], r === d.role)).join("")}</select></label>
 <label class="ed-field"><span>왜 시작했나</span><select name="trigger">${opt("", ph("trigger", d.trigger))}${TRIGGERS.map((x) => opt(x, TRIGGER_NAME[x], x === d.trigger)).join("")}</select></label></div>
 <div class="ed-field"><span class="lab">업무 구분</span><div class="wl-chips" role="group" aria-label="업무 구분">${(["", ...KINDS] as const).map((k) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${k === kindSel}">${k ? WORK_KIND_NAME[k] : "자동"}</button>`).join("")}</div>
@@ -271,7 +272,7 @@ ${resBox(3)}</div></details>
     const mn = all("mn"), mb = all("mb"), ma = all("ma"), mu = all("mu");
     const metrics: Metric[] = mn.map((name, i) => ({ name, before: mb[i] ? Number(mb[i]) : null, after: ma[i] && mb[i] ? Number(ma[i]) : null, value: ma[i] && !mb[i] ? Number(ma[i]) : null, unit: mu[i] ?? "" })).filter((m) => m.name);
     const d: Detail = {};
-    for (const k of ["scope", "problem", "action", "result", "resultDate", "decisionNeeded"] as const) if (s(k)) d[k] = s(k);
+    for (const k of ["scope", "problem", "cause", "action", "result", "resultDate", "decisionNeeded"] as const) if (s(k)) d[k] = s(k);
     if (s("role")) d.role = s("role") as Detail["role"];
     if (metrics.length) d.metrics = metrics;
     if (evidence.length) d.evidence = evidence;

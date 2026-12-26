@@ -38,6 +38,7 @@ export interface Decision { by: string; what: string; outcome: DecisionOutcome; 
 export interface Detail {
   scope?: string;          // 대상과 범위
   problem?: string;        // 발견한 문제 또는 판단이 필요했던 이유
+  cause?: string;          // 시작한 까닭(사용자 2026-12-26). 문제(problem)와 달리 업무 구분을 이슈로 바꾸지 않는다
   action?: string;         // 내가 한 판단·조치
   role?: Role;             // 내 역할
   result?: string;         // 확인된 결과
@@ -142,7 +143,7 @@ export interface SiteEvent {
 }
 
 /** 메일·드라이브 초안에서 온 일지·할 일의 출처(inbox.ts). 본인 화면에서 링크로만 보이고 보고에는 싣지 않는다. */
-export interface Source { from: "메일" | "드라이브"; id: string; url: string }
+export interface Source { from: "메일" | "드라이브"; id: string; url: string; filled?: true }   // filled = 초안의 까닭·방법을 옮겨 적음(본인이 지운 칸을 다시 채우지 않게)
 export interface DraftLink { id: string; n: number; made?: string; at?: [string, string] }
 export interface Entry {
   id: string;

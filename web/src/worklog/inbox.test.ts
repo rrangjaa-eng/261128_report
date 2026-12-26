@@ -1,7 +1,7 @@
 // 메일·드라이브 초안(업무일지 2단계). 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
 import { askHtml, askRows } from "./dayPart";
-import { inboxOf, mergeInbox, parseInbox, readInbox, takeInbox, type InboxItem } from "./inbox";
+import { fillFromInbox, inboxOf, mergeInbox, parseInbox, readInbox, takeInbox, type InboxItem } from "./inbox";
 import { emptyWorklog, setEvOff, type Worklog } from "./model";
 import { mergeWorklog } from "./store";
 import { dayTimes } from "./worktime";
@@ -191,4 +191,50 @@ describe("프로젝트 승인을 확인한 날(지난 백업에서 찾은 것)",
     expect(add(box())).not.toHaveProperty("projSeen");
   });
   it("모양이 어긋나면 지우지 않고 던진다", () => { for (const bad of [{ "7": "모름" }, [], "x"]) expect(() => add({ ...box(), projSeen: bad })).toThrow("덮어쓰지"); });
+});
+
+describe("까닭과 방법(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」)", () => {
+  const WHY = "공단 정산 자료 제출 요청", HOW = "가입자별 정산 내역을 대조해 회신", full = { why: WHY, how: HOW };
+  const add = (prev: unknown, ...items: unknown[]) => mergeInbox(prev, items, { now: NOW, readAt: NOW });
+  it("한 일에만 한 줄씩 읽고, 글이 아니거나 비었으면 칸을 두지 않는다", () => {
+    expect(one(full)).toMatchObject(full);
+    expect(one({ why: "가\n나" }).why).toBe("가 나");
+    for (const x of [one({ why: " ", how: 3 }), one({ kind: "할 일", ...full })]) { expect(x).not.toHaveProperty("why"); expect(x).not.toHaveProperty("how"); }
+  });
+  it("넣으면 시작한 까닭과 처리 내용이 되고 업무 구분은 바뀌지 않는다", () => {
+    const e = take(emptyWorklog(), one(full)).entries[0]!, plain = take(emptyWorklog(), one()).entries[0]!;
+    expect(e.detail).toMatchObject({ cause: WHY, action: HOW }); expect(e.kind).toBe(plain.kind);
+    expect(entryDetailSegs(e).join()).toContain(`사유: ${WHY}`);
+  });
+  it("넣기 전에 확인할 줄에서 까닭과 방법을 볼 수 있다", () => {
+    const show = (o: Record<string, unknown>) => askHtml(askRows(emptyWorklog(), [], inboxOf(emptyWorklog(), [one(o)], T)), null);
+    expect(show(full)).toContain(`왜: ${WHY} · 어떻게: ${HOW}`);
+    expect(show({ why: "<b>" })).toContain("왜: &lt;b&gt;"); expect(show({})).not.toContain("왜:");
+  });
+  it("이미 있는 줄은 빈 까닭·방법만 채우고 글과 적힌 까닭은 그대로 둔다", () => {
+    const r = add(box(mail({ why: "먼저 적은 까닭" })), mail({ text: "다른 글", ...full }));
+    expect(r.file.items[0]).toMatchObject({ text: "4대보험 정산 자료 회신", why: "먼저 적은 까닭", how: HOW });
+    expect([r.added, r.same, r.filled]).toEqual([0, 0, 1]);
+    expect(add(r.file, mail(full))).toMatchObject({ same: 1, filled: 0 });
+  });
+  it("까닭·방법에도 메일 주소·금액은 넣지 않는다", () => {
+    expect(add(box(), mail({ why: "a@b.co.kr 요청" }), mail({ id: "m2", how: "300만원 송금" })).rejected).toEqual([1, 2]);
+    expect(add(box(mail()), mail({ why: "대금 5,000 확인" })).file.items[0]).not.toHaveProperty("why");
+  });
+  it("이미 넣은 일지의 빈 칸을 한 번만 채운다", () => {
+    const later = "2099-01-07T10:00:00.000Z", wl = take(emptyWorklog(), one()), done = fillFromInbox(wl, [one(full)], later), e = done.entries[0]!;
+    expect(e).toMatchObject({ text: wl.entries[0]!.text, createdAt: wl.entries[0]!.createdAt, detail: { cause: WHY, action: HOW }, updatedAt: later });
+    expect(fillFromInbox(done, [one(full)], later)).toBe(done);
+    const cleared = { ...done, entries: [{ ...e, detail: {} }] };   // 본인이 지운 칸은 다시 채우지 않는다
+    expect(fillFromInbox(cleared, [one(full)], later)).toBe(cleared);
+    const taken = take(emptyWorklog(), one(full));
+    expect(fillFromInbox(taken, [one(full)], later)).toBe(taken);
+  });
+  it("직접 적은 처리 내용은 덮지 않고, 지운 일지와 까닭 없는 초안은 그대로", () => {
+    const wl = take(emptyWorklog(), one()), mine = { ...wl, entries: [{ ...wl.entries[0]!, detail: { action: "직접 적음" } }] };
+    expect(fillFromInbox(mine, [one(full)], NOW).entries[0]!.detail).toEqual({ action: "직접 적음", cause: WHY });
+    expect(fillFromInbox(wl, [one()], NOW)).toBe(wl);
+    const gone: Worklog = { ...wl, entries: [{ ...wl.entries[0]!, deleted: true }] };
+    expect(fillFromInbox(gone, [one(full)], NOW)).toBe(gone);
+  });
 });
