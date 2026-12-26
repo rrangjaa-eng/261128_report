@@ -58,9 +58,9 @@ export interface FourWeeks {
   settled?: SettledFlow[];
 }
 
-/** 자금계획 한 줄. key = 거래처코드(없으면 item:자금항목 코드) — 받을 때마다 바뀌는 줄 번호 대신 쓰는 묶음 열쇠. */
-export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
-/** 장부로 실제 들고 난 것(날짜·거래처별 합, 통장 간 이체·정기예금 뺌). key 는 PlanFlow 와 같은 꼴(t:거래처코드, 없으면 a:계정). */
+/** 자금계획 한 줄. key = 거래처코드(없으면 item:자금항목 코드) — 받을 때마다 바뀌는 줄 번호 대신 쓰는 묶음 열쇠. ref = 원전표 열쇠(2026-12-27 부터 남김, 원전표를 모르는 줄과 옛 기록엔 없음): 있으면 지난 보고의 줄과 이것으로 잇는다. */
+export interface PlanFlow { ref?: string; key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
+/** 장부로 실제 들고 난 것 한 건(통장 줄 하나, 통장 간 이체·정기예금 뺌). key 는 PlanFlow 와 같은 꼴(t:거래처코드, 없으면 a:계정). */
 export interface SettledFlow { key: string; date: string; kind: "들어옴" | "나감"; amount: Won }
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
@@ -78,6 +78,11 @@ export interface Receivable {
   /** 같은 줄을 가리키는 다른 열쇠(fromCalc planEditKeys alt). */
   keyAlt?: string | null;
 }
+
+/** 입금 한 건의 계산서(매출 전표)에서 읽은 것. 전표 하나로 이어지지 않으면 비운다. key = 거래처(PlanFlow.key 와 같은 꼴). */
+export interface InvoiceInfo { /** 자금계획 줄의 원전표 열쇠 */ ref?: string; invoice: string | null; net: Won | null; vat: Won | null; projects: { code: string; name: string }[]; key: string }
+/** 앞으로 들어올 자금계획 입금 한 줄(오늘 것부터). in4w = 주간 보고의 4주 안. */
+export interface Incoming { id: string; key: string; client: string; due: string; amount: Won; in4w: boolean }
 
 /** 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트 한 줄. */
 export interface InvoiceRow { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string;
@@ -205,7 +210,7 @@ export interface Account { id: string; bank: string; name: string; balance: Won 
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */
 export interface ClientRow { id: string; client: string; sales: Won; purchases: Won; ar: Won; arLate: Won; ap: Won; nextIn: { date: string; amount: Won } | null; avgDays: number | null }
 /** 지급 요청 한 줄(지급 요청 탭). 승인 전 요청만 앞으로 나갈 출금이다. */
-export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; /** 못 읽으면 null(모름) */ amount: Won | null; state: "승인 전" | "승인 끝남"; approval: string; due: string | null; inPlan: boolean }
+export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; /** 못 읽으면 null(모름) */ amount: Won | null; state: "승인 전" | "승인 끝남"; /** 요청 하나의 판단 규칙 이름(calc/requestjudge.ts) */ rule?: string; approval: string; due: string | null; inPlan: boolean; /** 무엇에 대한 요청인지(상세의 품목·세부사항, 없으면 사유) */ what: string }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }
 /** 근거 전표 한 줄(위하고 분개장). 본인 화면에서 숫자 아래 펼쳐 본다. */
 export interface EvidenceLine { date: string; no: string; account: string; client: string; memo: string; amount: Won }
@@ -250,7 +255,7 @@ export interface ReportModel {
   overdue: Receivable[];
   monthSales: MonthSales;
   /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */
-  lastWeek: { payTotal: Won; /** 잔액 셋: 그때 통장 잔액을 몰랐으면 null(견주지 않음) */ opening: Won | null; low: Won | null; end4w: Won | null; overdue: Won; sales: Won; /** 지난 보고의 금요일·기준일·4주 확정 입출금(2026-12-25 부터 남김, 옛 기록엔 없음) */ payDate?: string; asOf?: string; in4w?: Won; out4w?: Won } | null;
+  lastWeek: { payTotal: Won; /** 잔액 셋: 그때 통장 잔액을 몰랐으면 null(견주지 않음) */ opening: Won | null; low: Won | null; end4w: Won | null; overdue: Won; sales: Won; /** 보고를 저장한 시각(ISO, 2026-12-27 부터 남김) */ at?: string; /** 지난 보고의 금요일·기준일·4주 확정 입출금(2026-12-25 부터 남김, 옛 기록엔 없음) */ payDate?: string; asOf?: string; in4w?: Won; out4w?: Won; /** 그때의 4주 일정(줄마다). 입금 예정·자금계획 변동이 지금 일정과 잇는다(changes.ts flowPairs) */ plan?: PlanFlow[] } | null;
   // 대표 월간
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
@@ -280,7 +285,9 @@ export interface ReportModel {
   trades: { monthLabel: string; ytdLabel: string; sales: TradeRow[]; purchases: TradeRow[] };
   /** 거래처 한눈에(코드로 이은 것만). */
   clients?: ClientRow[];
-  /** 지급 요청 한눈에: 승인 전 전부 + 최근 90일에 등록된 승인 끝난 요청. */
+  /** 입금 예정 표(incoming.ts): 앞으로 들어올 줄, 그 줄과 늦은 입금(overdue)의 계산서(id 로), 거래처가 지금까지 준 날(최근 것부터). */
+  incoming?: { rows: Incoming[]; of: Record<string, InvoiceInfo>; paid: Record<string, { date: string; paidOn: string; days: number; amount: Won }[]> };
+  /** 지급 요청 한눈에: 받은 요청 전부. 언제 등록한 것까지 볼지는 화면에서 고른다(requestSheet.ts). */
   requests?: RequestRow[];
   costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
   /** 금액을 못 읽은 승인 전 지급 요청(이번 금요일 몫): 합계에서 빼고 「금액 모름 N건」. */

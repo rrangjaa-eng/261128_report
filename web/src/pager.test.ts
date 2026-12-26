@@ -60,7 +60,7 @@ describe("딸린 줄(근거·펼친 내용·계좌 넣기 칸)은 몇 개든 제
   };
   it("딸린 줄이 둘 이상이어도 모두 따라가고, 다음 본 줄에서 멈춘다", async () => {
     const { tailRows, markRow } = await import("./pager");
-    const [a, t1, t2, t3, b, bt] = rowsOf(["", "ev-row", "ft-sub", "pay-form-row", "", "ft-sub"]);
+    const [a, t1, t2, t3, b, bt] = rowsOf(["", "ev-row", "ft-sub", "xr", "", "ft-sub"]);
     expect(tailRows(a!)).toEqual([t1, t2, t3]);
     markRow(a!, "pg-off", true);
     expect([a, t1, t2, t3].every((r) => r!.s.has("pg-off"))).toBe(true);
@@ -89,7 +89,7 @@ describe("딸린 줄 숨김은 한 곳(pager.ts tailRows·markRow)만", () => {
     const tsFiles = (d = ""): string[] => fs.readdirSync(new URL(`./${d}`, import.meta.url)).flatMap((n: string) => /\.test\.ts$/.test(n) ? [] : n.endsWith(".ts") ? [d + n] : n.includes(".") ? [] : tsFiles(`${d}${n}/`));
     for (const f of tsFiles().filter((x) => x !== "pager.ts")) {
       const src = fs.readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
-      expect(src, f).not.toMatch(/classList\.contains\("(?:ev-row|pay-form-row|ft-sub)"\)/);
+      expect(src, f).not.toMatch(/classList\.contains\("(?:ev-row|ft-sub)"\)/);
       expect(src, f).not.toMatch(/hasAttribute\("data-ft-row"\)/);
     }
   });

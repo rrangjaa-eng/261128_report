@@ -1,17 +1,16 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import { CHECK_STATE } from "../checkState";
-import { AR_DAYS } from "../calc/inflow";
-import { termShow } from "../termShow";
 import type { ClientRow, ReportModel } from "./model";
-import { isLongLate, sum, LATE_DAYS } from "./derive";
+import { sum } from "./derive";
 import { chkRef, esc, isCashRef, md } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { renderCash } from "./cashSheet";
 import { renderPl } from "./plSheet";
 import { renderProj } from "./projSheet";
-import { evBtn, evRow } from "./ownRow";
+import { renderIncome } from "./incomeSheet";
+import { renderRequests } from "./requestSheet";
 import { table, type ViewState } from "./docs";
 import { AUTO_DONE, TODO_LABEL } from "./checkActs";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
@@ -42,32 +41,8 @@ ${cs.length ? body : `<p class="meta">거래처 자료가 없습니다.</p>`}
 </section>`;
 }
 
-/** 지급 요청 한눈에(사용자 선택 2026-12-02 「지급 요청 탭」). 승인 전 요청만 앞으로 나갈 출금이다. */
-function requestPart(m: ReportModel): string {
-  const rs = m.requests ?? [], of = (s: string) => rs.filter((r) => r.state === s), open = of("승인 전");
-  const key = { "승인 전": "open", "승인 끝남": "done" } as const;
-  const body = ftWrap("rq", { ph: "거래처·프로젝트", sort: ["date", -1], def: open.length ? "open" : "all", find: "거래처·프로젝트 번호·이름", limit: 30, stack: true,
-    chips: [{ k: "open", label: "승인 전", n: open.length }, { k: "done", label: "승인 완료 (최근 90일)", n: of("승인 끝남").length }, { k: "all", label: "전부", n: rs.length }] },
-    table([ftSort("등록일", "date"), ftSort("거래처", "name", 1), ftSort("프로젝트", "proj", 1), `${ftSort("금액", "amt")}|n`, ftSort("상태", "st", 1), ftSort("지급 예정일", "due", 1), "자금계획"],
-      rs.map((r) => `<tr id="r-rq-${esc(r.id)}"${ftAttrs({ k: [key[r.state]], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""}`, s: { date: r.date, name: r.client, proj: r.project?.code ?? null, amt: r.amount, st: r.state, due: r.due } })}><td class="d">${md(r.date)}</td><td class="c-name">${esc(r.client)}</td><td data-l="프로젝트">${r.project ? `<a href="#own/proj-${esc(r.project.code)}">${esc(r.project.code)}</a> ${esc(r.project.name)}` : "—"}</td><td class="n" data-l="금액">${amt(r.amount, "모름")}</td><td data-l="상태">${termShow(r.state)}${r.approval ? `<span class="sub">${esc(r.approval)}</span>` : ""}</td><td class="d" data-l="지급 예정일">${r.due ? md(r.due) : "—"}</td><td data-l="자금계획">${r.state === "승인 끝남" ? "—" : r.inPlan ? "있음" : "없음"}</td></tr>`),
-      `<tr class="ft-total"><th colspan="3">합계 <span data-ft-n></span>건</th><td class="n" data-ft-sum="amt"></td><td colspan="3"></td></tr>`));
-  return `<section class="doc-sec" id="r-o-req"><h2 class="vh">지급 요청</h2>
-${rs.length ? body : `<p class="meta">지급 요청 자료가 없습니다.</p>`}
-<p class="meta">단위 원. 인트라넷 지급요청서 그대로입니다. 대표 승인이 완료된 요청은 이미 출금된 것으로 봅니다.</p>
-</section>`;
-}
-
-/** 약속일이 지난 미수를 경과 구간으로 나눈 합계 한 줄(입금 예정 표 아래). LATE_DAYS 넘은 구간 합계는 굵게(줄의 굵게와 같은 기준). 지난 미수가 없으면 빈 글. */
-function ageRow(overdue: ReportModel["overdue"]): string {
-  if (!overdue.length) return "";
-  const cut = [{ name: `${LATE_DAYS}일 이하`, to: LATE_DAYS }, { name: `${LATE_DAYS + 1}~${LATE_DAYS * 2}일`, to: LATE_DAYS * 2 }, { name: `${LATE_DAYS * 2 + 1}일 넘음`, to: Infinity }];
-  const part = cut.map((c, i) => { const xs = overdue.filter((r) => r.daysLate <= c.to && r.daysLate > (i ? cut[i - 1].to : -Infinity));
-    return `${c.name} ${cnt(xs.length)}건 ${i >= 1 && xs.length ? `<b>${amt(sum(xs))}</b>` : amt(sum(xs))}`; });
-  return `<tr id="r-ar-age"><td colspan="5" class="meta">지난 것 경과일별 · ${part.join(" · ")}</td></tr>`;
-}
-
-/** cash: 자금 부분(cashSheet.ts), pl: 월별 손익(plSheet.ts), proj: 프로젝트(projSheet.ts). 사이트는 주간·월간 보고와 같은 모델로 그린 것을 넘긴다. */
-export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo", cash = renderCash(m, st), pl = renderPl(m, m, null), proj = renderProj(m, m)): string {
+/** cash: 자금 부분(cashSheet.ts), pl: 월별 손익(plSheet.ts), proj: 프로젝트(projSheet.ts), income: 입금 예정(incomeSheet.ts), req: 지급 요청(requestSheet.ts). 사이트는 주간·월간 보고와 같은 모델로 그린 것을 넘긴다. */
+export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo", cash = renderCash(m, st), pl = renderPl(m, m, null), proj = renderProj(m, m), income = renderIncome(m), req = renderRequests(m, st)): string {
   const fails = m.checks.filter((c) => c.status === "fail"), unknowns = m.checks.filter((c) => c.status === "unknown"), mineChecks = m.checks.filter((c) => c.title === "직접 정한 것"), oks = m.checks.filter((c) => c.status === "ok" && c.title !== "직접 정한 것");
 
   // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
@@ -148,26 +123,11 @@ ${opart("todo", todo || `<p class="meta own-none">지금 확인할 것이 없습
 
 ${opart("cash", cash)}
 
-${opart("in", `<section class="doc-sec" id="r-o-in"><h2 class="vh">입금 예정</h2>
-<h3 class="vh">입금 예정</h3>
-${(() => { const up = (m.fourWeeks.plan ?? []).filter((p) => p.kind === "들어옴").sort((a, b) => a.date.localeCompare(b.date));
-  const rows = [...[...m.overdue].sort((a, b) => b.daysLate - a.daysLate).map((r) => `<tr id="r-ar-${esc(r.id)}" class="row-click"><td>${esc(r.client)}</td><td class="d" data-l="약속일">${md(r.dueDate)}</td><td class="n" data-l="금액">${amt(r.amount)}</td><td class="n${isLongLate(r) ? " bad" : ""}" data-l="경과일">${cnt(r.daysLate)}일</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td></tr>${evRow(m, `ar-${r.id}`, 5)}`),
-    ...up.map((p, i) => `<tr id="r-in-up${i}"><td>${esc(p.label)}<span class="sub">자금계획</span></td><td class="d" data-l="약속일">${md(p.date)}</td><td class="n" data-l="금액">${amt(p.amount)}</td><td class="n" data-l="경과일">아직</td><td></td></tr>`)];
-  return table(["거래처", "약정일", "금액(원)|n", "경과일|n", ""], rows.length ? rows : [`<tr><td colspan="5" class="meta">입금 예정이 없습니다.</td></tr>`], `<tr id="r-ar"><th colspan="2">지난 것 ${cnt(m.overdue.length)}건 · 4주 안 ${cnt(up.length)}건</th><td class="n">${amt(sum(m.overdue) + up.reduce((a, p) => a + p.amount, 0))}</td><td colspan="2"></td></tr>${ageRow(m.overdue)}`); })()}
-<p class="meta">약속일이 지난 외상매출금(분개장 · 자금계획 날짜)을 먼저, 그다음 4주 안 자금계획 입금을 적었습니다. 약속일이 ${LATE_DAYS}일 넘게 지난 것은 굵게(대표 보고 「${LATE_DAYS}일 넘게 연체」와 같은 기준).</p>
-${m.collection?.length ? `<details class="more" id="r-o-coll"><summary>거래처별 입금까지 걸린 날 (올해 다 받은 매출 ${cnt(m.collection.reduce((a, c) => a + c.count, 0))}건)</summary>
-<p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 이 거래처 평균(받은 기록 2건 이상)으로, 기록이 입력하면 회사 평균으로 예상 입금일을 잡습니다. ${AR_DAYS}일보다 늦는 곳은 굵게.</p>
-${table(["거래처", "건수|n", "입금액|n", "평균|n", "가장 늦음|n"], m.collection.map((c) =>
-  `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${cnt(c.count)}</td><td class="n">${amt(c.amount)}</td><td class="n">${c.avgDays > AR_DAYS ? `<b>${cnt(c.avgDays)}일</b>` : `${cnt(c.avgDays)}일`}</td><td class="n">${cnt(c.maxDays)}일</td></tr>`))}
-</details>` : ""}
-
-${m.extra?.scorecard ? `<details class="more" id="r-o-score"><summary>거래처별 회수 성적표 (올해 매출·회수일·남은 외상매출금)</summary><p class="meta">올해 매출은 부가세를 제외한 장부 매출이고, 다 받은 금액과 남은 외상매출금은 부가세를 더한 청구 금액입니다(작년에 발행해 올해 받은 것 포함).</p>${m.extra.scorecard}</details>` : ""}
-
-</section>`)}
+${opart("in", income)}
 
 ${opart("client", clientPart(m))}
 
-${opart("req", requestPart(m))}
+${opart("req", req)}
 
 ${opart("pl", pl)}
 

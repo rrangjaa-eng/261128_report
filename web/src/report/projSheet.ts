@@ -5,7 +5,7 @@ import { budgetOf, hasBudget, ledgerCost, ledgerProfit, ledgerRevenue, projectBu
 import { profitRatio, projectMargin, projectMarginPct, marginRatio } from "../calc/profit";
 import { esc, md } from "./format";
 import { ftAttrs, ftSort, ftWrap, type FtChip } from "./filterTable";
-import { caret, lowerTable, pair, sheetBox, sub, type LowerRow, type Span } from "./sheet";
+import { caret, day, ghName, lowerTable, nTd, pair, sheetBox, sub, sumTd, th, type LowerRow, type Span } from "./sheet";
 import { evBtn, evRow } from "./ownRow";
 import { table, teamName } from "./docs";
 import { CLUE_RULES } from "../calc/gapclues";
@@ -74,14 +74,8 @@ export function gapGroup(r: ProfitGapRow): (typeof GROUPS)[number] {
   return of(COMING.includes(STAYS.get(biggest(r)[0]?.key ?? "") ?? "") ? "come" : "why");
 }
 
-const day = (iso: string | undefined) => (iso ? md(iso) : "—");
-const nTd = (label: string, html: string, cls = "") => `<td class="n${cls}" data-l="${label}">${html}</td>`;
-const sumTd = (label: string, col: string, cls = "", attrs = "") => `<td class="n${cls}" data-l="${label}" data-ft-sum="${col}"${attrs}></td>`;
-/** 소계 줄의 이름 칸: 누르면 그 묶음을 펴고 접는다(filterTable.ts). */
-const ghName = (unit: string, miss = "") => `<td><button type="button" class="cs-b" aria-expanded="false"><span data-ft-g></span></button><small><span data-ft-n></span>${unit}${miss}</small></td>`;
 /** 전체 표 소계·합계의 이름 칸: 인트라넷과 비교하지 않은 수(이익 합에는 들고 차이 합에는 안 든다). */
 const MISS = `<span data-ft-miss="diff" data-ft-label="비교 안 함"></span>`;
-const th = (label: string, cls = "") => `<th${cls ? ` class="${cls}"` : ""}>${label}</th>`;
 
 /** listed = 전체 표에 그 프로젝트 줄이 있음(팀장 승인 전은 없음). */
 function gapBody(r: ProfitGapRow, listed: boolean): string {

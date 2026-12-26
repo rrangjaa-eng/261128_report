@@ -5,7 +5,7 @@ import { makeSample } from "../mock/sample";
 import { projection } from "./docs";
 import { ARCH, monthSnap, mountReport, weekSnap, withHistory, type History } from "./reportPage";
 import type { OwnData } from "./fromCalc";
-import { monthCheck, needCount, renderCheck, srcText, taxOf, weekCheck } from "./readiness";
+import { monthCheck, needCount, payInfo, renderCheck, srcText, taxOf, weekCheck } from "./readiness";
 import { basisHtml, renderMgmtMonth, renderMgmtWeek } from "./mgmtDocs";
 import type { ProfitGapModel, ReportModel } from "./model";
 
@@ -73,8 +73,8 @@ describe("주간 보고 확인표", () => {
   });
   it("출금: 내보낼 건 가운데 관리팀 승인 전인 것과 금액을 못 읽은 요청은 확인할 것", () => {
     const m = makeSample();
-    m.requests = [{ id: "w1", date: "2026-11-24", client: "한빛음향", project: null, amount: 18_400_000, state: "승인 전", approval: "관리팀 승인 전", due: null, inPlan: true },
-      { id: "w2", date: "2026-11-25", client: "도담무대", project: null, amount: 32_750_000, state: "승인 전", approval: "관리팀 승인함 · 대표 승인 전", due: null, inPlan: true }];
+    m.requests = [{ id: "w1", date: "2026-11-24", client: "한빛음향", project: null, amount: 18_400_000, state: "승인 전", approval: "관리팀 승인 전", due: null, inPlan: true, what: "" },
+      { id: "w2", date: "2026-11-25", client: "도담무대", project: null, amount: 32_750_000, state: "승인 전", approval: "관리팀 승인함 · 대표 승인 전", due: null, inPlan: true, what: "" }];
     expect(row(weekCheck(m, st), "pay").need).toEqual(["한빛음향 1,840만원이 아직 관리팀 승인 전입니다."]);
     m.payouts[0]!.checked = false;
     expect(row(weekCheck(m, st), "pay").need).toEqual([]);
@@ -274,7 +274,7 @@ describe("판단 보류(자료가 7일 넘게 오래됐거나 일부만 받음)"
   const proj = { id: "projects" as const, name: "인트라넷 프로젝트", state: "오래됨" as const, why: "인트라넷 프로젝트를 받은 지 9일 지났습니다(11월 24일). 다시 모으세요." };
   it("그 자료에 기대는 줄은 확인할 것이 없다고 하지 않고 보류라고 하며, 자료 수집으로 간다", () => {
     const m = makeSample(); m.advice = []; m.holds = [old];
-    m.requests = [{ id: "w1", date: "2026-11-24", client: "한빛음향", project: null, amount: 18_400_000, state: "승인 전", approval: "관리팀 승인 전", due: null, inPlan: true }];
+    m.requests = [{ id: "w1", date: "2026-11-24", client: "한빛음향", project: null, amount: 18_400_000, state: "승인 전", approval: "관리팀 승인 전", due: null, inPlan: true, what: "" }];
     const c = weekCheck(m, st);
     expect(c.rows.filter((r) => r.held).map((r) => r.id)).toEqual(["pay", "out4w", "low"]);
     expect(row(c, "pay")).toMatchObject({ need: [], href: "#data/sources" });   // 오래된 승인 상태로 「승인 전」이라 하지 않는다
@@ -347,5 +347,22 @@ describe("검토에서 나온 것(2026-12-25)", () => {
   it("같은 숫자: 조사를 맞춘다(지난달과·지난 보고와)", () => {
     const m = makeSample(); m.profit.month.sga = 7; m.prevMonth = { ...m.prevMonth!, sga: 7 }; m.cardWait = [];
     expect(row(monthCheck(m, tax), "sga").why).toEqual(["지난달과 같습니다."]);
+  });
+});
+
+describe("이번 출금마다 요청서 내용과 승인 전 여부(이체 화면이 읽음)", () => {
+  it("체크를 뺀 출금도 알려 주고, 승인 전 판정은 확인표와 같다", () => {
+    const m = makeSample(), [a, b] = m.payouts.filter((p) => p.request);
+    a!.pick = "A"; a!.checked = false; b!.pick = "B";
+    m.requests = [a!, b!].map((p, i) => ({ id: p.request!.id, approval: i ? "관리팀 승인함 · 대표 승인 전" : "관리팀 승인 전", what: `가상 내용 ${i}` }) as never);
+    const got = payInfo(m, st);
+    expect(got.get("A")).toMatchObject({ waiting: true, what: a!.what || "가상 내용 0" });
+    expect(got.get("B")).toMatchObject({ waiting: false, known: true });
+    // 요청서가 없거나 지급요청 자료를 믿을 수 없으면 승인을 안다고 하지 않는다.
+    m.requests = m.requests!.slice(0, 1);
+    expect(payInfo(m, st).get("B")!.known).toBe(false);
+    m.requests = [{ id: b!.request!.id, approval: "관리팀 승인함 · 대표 승인 전", what: "" } as never];
+    m.holds = [{ id: "requests", name: "지급요청서", state: "일부", why: "" }];
+    expect(payInfo(m, st).get("B")!.known).toBe(false);
   });
 });

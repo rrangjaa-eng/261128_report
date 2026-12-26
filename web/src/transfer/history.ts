@@ -1,6 +1,7 @@
 // 이체 파일을 만든 기록(브라우저와 백업 공통). 계좌번호는 남기지 않고 지급 표(sig)·거래처·금액만.
 // 같은 지급을 45일 안에 다시 파일에 담으면 알린다(두 번 보내지 않게).
 import { updateStored, type Backend } from "../localstore";
+import { tradeKey } from "../calc/keys";
 import { matchesPayout } from "../payouts/keys";
 import type { TransferLine } from "./build";
 
@@ -34,6 +35,21 @@ export function repeats(log: LogEntry[], lines: TransferLine[], now: string, day
     seen.add(p.sig);
     const hit = recent.find((e) => e.items.some((i) => matchesPayout(p, i.sig)));
     if (hit) out.push({ sig: p.sig, tradeName: p.tradeName, amount: p.amount, madeAt: hit.madeAt, file: hit.file });
+  }
+  return out;
+}
+
+/** 지급 표(sig)의 거래처코드(tradeKey). 세 꼴: 원전표 ref:코드-날짜순번@금액 · 원전표 없음 row:날짜:코드:… · 2026-12-17 전 날짜|코드|…. 겹친 지급은 part: 안에 앞의 꼴이 들어 있다. */
+export function tradeOfSig(sig: string): string {
+  const s = sig.startsWith("part:") ? decodeURIComponent(sig.split(":")[1]!) : sig;
+  return tradeKey((s.startsWith("ref:") ? /^ref:([^-@]+)-/.exec(s)?.[1] : s.startsWith("row:") ? s.split(":")[2] : s.split("|")[1]) ?? "");
+}
+/** 거래처코드(tradeKey) → 만든 파일에서 가장 늦은 지급일(YYYYMMDD). before 를 주면 그 날보다 앞선 것만. */
+export function lastSent(log: LogEntry[], before = "99999999"): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of log) if (e.payDate < before) for (const i of e.items) {
+    const k = tradeOfSig(i.sig);
+    if (k && e.payDate > (out.get(k) ?? "")) out.set(k, e.payDate);
   }
   return out;
 }

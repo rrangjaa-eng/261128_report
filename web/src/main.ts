@@ -32,7 +32,7 @@ import { EDITS_KEY } from "./report/edits";
 import { pageTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
-import { needCount, renderCheck, srcText } from "./report/readiness";
+import { needCount, payInfo, renderCheck, srcText } from "./report/readiness";
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
@@ -148,7 +148,7 @@ function drawChecks() {
   ckWeek = reportPage.check("week", null);
   ckMonth = undefined;
   paintChecks();
-  own.redrawSheets();   // 자금·손익 화면도 같은 보고 모델을 쓴다
+  own.redrawSheets(); planChg.redraw(); transfer.redraw();   // 자금·손익 화면도 같은 보고 모델을 쓴다
 }
 function paintChecks() {
   const put = (id: string, c: Checked | undefined) => {
@@ -216,6 +216,7 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { if ((
 // 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·확인표(현황과 보고서 옆)·배지를 다시 그린다.
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount() });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
+  pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
@@ -226,8 +227,8 @@ const watch = mountWatch(document.getElementById("watch")!, document.getElementB
   write: (kind, list) => writeNotesKind(backend, kind, list),
   refresh: () => recalc("notes"),
 });
-// 자금계획 변동(#pchg): 줄마다 처음 기록된 예정일·금액 ↔ 지금(서버 줄 기록 /api/planlog).
-const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul() });
+// 자금계획 변동(#pchg): 지난 주간 보고·처음 기록 ↔ 지금(서버 줄 기록 /api/planlog + 주간 보고 모델).
+const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul(), week: () => reportPage.nowModel("week") });
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */

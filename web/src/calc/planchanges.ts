@@ -32,11 +32,11 @@ export function nowPlan(all: Captures): { at: string; lines: Record<string, NowL
   return { at: s.at, lines: s.lines, months: Object.keys(s.months).sort() };
 }
 
-export type ChangeKind = "일자 바뀜" | "금액 바뀜" | "일자·금액 바뀜" | "새로 생김" | "없어짐";
+export type ChangeKind = "일자 바뀜" | "금액 바뀜" | "일자·금액 바뀜" | "새로 생김" | "없어짐" | "그대로";
 export type GoneKind = "입출금됨" | "아직 안 나감" | "취소 추정" | "모름";
 export interface HistStep { at: string; d: string | null; a: number | null; note: string }
 export interface ChangeRow {
-  key: string; kind: ChangeKind; gone?: GoneKind; /** 입금·지급, 모르면 null(지급으로 짐작하지 않음, server/planrow.mjs planDirection). */ dir: "in" | "out" | null; trade: string; tradeCode: string;
+  key: string; kind: ChangeKind; gone?: GoneKind; /** 입출금됨: 장부에서 실제로 들고 난 날 YYYYMMDD. */ goneOn?: string; /** 입금·지급, 모르면 null(지급으로 짐작하지 않음, server/planrow.mjs planDirection). */ dir: "in" | "out" | null; trade: string; tradeCode: string;
   firstDate: string | null; nowDate: string | null; firstAmt: number | null; nowAmt: number | null;
   /** 차이·까닭 한 줄. */
   note: string;
@@ -78,7 +78,7 @@ function indexOf(lines: JournalLine[]) {
 }
 
 /** 없어진 줄을 분개장으로 구분. used: 이미 다른 줄에 쓴 반제 줄(같은 거래처·같은 금액이 여럿일 때 한 번씩만). */
-export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; amount: number; origin: string }, lines: JournalLine[], used: Set<string>): { kind: GoneKind; note: string } {
+export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; amount: number; origin: string }, lines: JournalLine[], used: Set<string>): { kind: GoneKind; note: string; on?: string } {
   if (!p.dir) return { kind: "모름", note: "입금·지급을 모름(자금항목의 입금·지급이 자금계획 목록에 없음)" };
   const dir = p.dir;
   const t = p.tradeCode;
@@ -99,7 +99,7 @@ export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; a
   if (hit) {
     for (const id of uses(hit)) used.add(id);
     const dep = DEP(hit.account) ? hit : (byV.get(voucherKey(hit)) ?? []).find((x) => DEP(x.account));
-    return { kind: "입출금됨", note: `${md(hit.date)} ${dep?.accountName || "예금"} ${dir === "out" ? "출금" : "입금"} ${amt(p.amount)}` };
+    return { kind: "입출금됨", on: hit.date, note: `${md(hit.date)} ${dep?.accountName || "예금"} ${dir === "out" ? "출금" : "입금"} ${amt(p.amount)}` };
   }
   const orig = mine.some((l) => l.date === p.origin && originAcc(l) && (dir === "out" ? l.credit : l.debit) > 0);
   if (orig) return { kind: "아직 안 나감", note: "원전표 장부에 있음 · 입출금 없음 · 예정일이 수집 범위 밖일 수 있음" };
@@ -107,8 +107,30 @@ export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; a
   return { kind: "모름", note: lines.length ? "원전표 날짜가 분개장 기간보다 앞섬" : "분개장 없음" };
 }
 
-/** 줄 기록 + 지금 자금계획 + 분개장 → 바뀐 줄. 지금 자료(now.at)보다 늦게 받은 기록은 쓰지 않는다(지금 조회하는 기준). */
-export function planChanges(log: PlanLog, now: { at: string; lines: Record<string, NowLine> }, journal: JournalLine[]): ChangeRow[] {
+/** 저장해 둔 일정(지난 보고)과 같은 자료였던 기록 시각: from 뒤 ~ to 까지의 줄이 입출금·날짜·금액으로 가장 잘 맞는 때. 맞는 정도가 같으면 보고를 저장한 때(by)까지의 가장 늦은 기록(그 뒤 받은 자료로 낸 보고일 수 없음), by 앞의 기록이 없으면 가장 이른 것. 기록이 없으면 null.
+ *  지난 보고는 줄 번호 없이 날짜·금액만 남겨서, 그 시각을 찾아야 그때의 줄을 원전표 열쇠로 따라갈 수 있다. */
+export function logTimeOf(log: PlanLog, was: readonly { dir: "in" | "out"; d: string; a: number }[], from: string, to: string, by = "9999"): string | null {
+  const lines = Object.values(log.lines), times = [...new Set(lines.flatMap((L) => [...L.h.map((e) => e[0]), ...(L.x ? [L.x] : [])]))].sort();
+  const sig = (dir: string | null, d: string, a: number) => `${dir}|${d}|${a}`;
+  let best: string | null = null, miss = Infinity;
+  for (const t of times) {
+    const left = new Map<string, number>();
+    for (const x of was) left.set(sig(x.dir, x.d, x.a), (left.get(sig(x.dir, x.d, x.a)) ?? 0) + 1);
+    for (const L of lines) {
+      const e = stateAt(L, t);
+      if (e && e[1] > from && e[1] <= to) { const k = sig(planDirection(L.io), e[1], e[2]); left.set(k, (left.get(k) ?? 0) - 1); }
+    }
+    const n = [...left.values()].reduce((s, v) => s + Math.abs(v), 0);
+    if (n < miss || (n === miss && t <= by)) { best = t; miss = n; }
+  }
+  return best;
+}
+/** 그 시각에 자금계획에 있던 줄의 값(없었으면 undefined). */
+const stateAt = (L: PlanLogLine, t: string) => (L.x && L.x <= t ? undefined : L.h.filter((e) => e[0] <= t).at(-1));
+
+/** 줄 기록 + 지금 자금계획 + 분개장 → 바뀐 줄. 지금 자료(now.at)보다 늦게 받은 기록은 쓰지 않는다(지금 조회하는 기준).
+ *  since 를 주면 처음 기록 대신 그 시각의 값과 견준다(steps 는 늘 처음부터). keep: 그대로인 줄도 남길 것(지난번 값, 지금 값, 입금·출금). */
+export function planChanges(log: PlanLog, now: { at: string; lines: Record<string, NowLine> }, journal: JournalLine[], o: { since?: string; keep?: (was: { d: string; a: number }, now: { d: string; a: number }, dir: "in" | "out" | null) => boolean } = {}): ChangeRow[] {
   const at = now.at || log.at || "";
   const from = log.from ?? "";
   const rows: ChangeRow[] = [];
@@ -118,25 +140,25 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
     const L = log.lines[key], c = now.lines[key];
     const hh = (L?.h ?? []).filter((e) => e[0] <= at);
     const origin = key.split("-")[1]?.slice(0, 8) ?? "";
-    if (!c) { if (hh.length) gone.push({ key, L: L!, hh }); continue; }
+    if (!c) { if (hh.length && (!o.since || stateAt(L!, o.since))) gone.push({ key, L: L!, hh }); continue; }
     // 지금 값까지 이은 단계(기록이 지금 자료보다 늦게 채워졌으면 지금 값을 끝에 더함).
     const seq: { at: string; d: string; a: number }[] = hh.map((e) => ({ at: e[0], d: e[1], a: e[2] }));
     const last = seq.at(-1);
     if (!last || last.d !== c.d || last.a !== c.a) seq.push({ at, d: c.d, a: c.a });
-    const first = seq[0]!;
+    const was = o.since ? seq.filter((s) => s.at <= o.since!).at(-1) : seq[0]!, first = was ?? seq[0]!;
     const steps: HistStep[] = [];
     let times = 0, lastAt = first.at;
     seq.forEach((s, i) => {
       const p = i ? seq[i - 1]! : null;
       const changed = !!p && (p.d !== s.d || p.a !== s.a);
       if (p && !changed) return;   // 없어졌다 같은 값으로 다시 나타난 것은 바뀐 것이 아님
-      if (changed) { times++; lastAt = s.at; }
+      if (changed && !(o.since && s.at <= o.since)) { times++; lastAt = s.at; }
       steps.push({ at: s.at, d: s.d, a: s.a, note: stepNote(p, s) });
     });
     const dChg = first.d !== c.d, aChg = first.a !== c.a;
-    const isNew = !!from && first.at > from;
-    if (!dChg && !aChg && !isNew) continue;
-    const kind: ChangeKind = dChg && aChg ? "일자·금액 바뀜" : dChg ? "일자 바뀜" : aChg ? "금액 바뀜" : "새로 생김";
+    const isNew = o.since ? !was : !!from && first.at > from;
+    if (!dChg && !aChg && !isNew && !o.keep?.(first, c, planDirection(c.io || L?.io))) continue;
+    const kind: ChangeKind = isNew && o.since ? "새로 생김" : dChg && aChg ? "일자·금액 바뀜" : dChg ? "일자 바뀜" : aChg ? "금액 바뀜" : isNew ? "새로 생김" : "그대로";
     rows.push({
       key, kind, dir: planDirection(c.io || L?.io), trade: c.tn || L?.tn || "", tradeCode: c.t,
       firstDate: kind === "새로 생김" ? null : first.d, nowDate: c.d, firstAmt: kind === "새로 생김" ? null : first.a, nowAmt: c.a,
@@ -147,7 +169,7 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
   const used = new Set<string>();
   gone.sort((x, y) => x.key.split("-")[1]!.localeCompare(y.key.split("-")[1]!));
   for (const { key, L, hh } of gone) {
-    const first = hh[0]!, last = hh.at(-1)!;
+    const first = o.since ? stateAt(L, o.since)! : hh[0]!, last = hh.at(-1)!;
     const origin = key.split("-")[1]?.slice(0, 8) ?? "";
     const dir = planDirection(L.io);
     const cl = classifyGone({ tradeCode: L.t, dir, amount: last[2], origin }, journal, used);
@@ -160,9 +182,9 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
     });
     steps.push({ at: goneAt ?? at, d: null, a: null, note: `삭제됨 · ${cl.kind}` });
     rows.push({
-      key, kind: "없어짐", gone: cl.kind, dir, trade: L.tn, tradeCode: L.t,
+      key, kind: "없어짐", gone: cl.kind, ...(cl.on ? { goneOn: cl.on } : {}), dir, trade: L.tn, tradeCode: L.t,
       firstDate: first[1], nowDate: null, firstAmt: first[2], nowAmt: null, note: cl.note,
-      times: steps.length - 2, lastDay: seoulDay(goneAt ?? at), origin, steps,
+      times: hh.filter((e, i) => i && e[0] > (o.since ?? "") && (hh[i - 1]![1] !== e[1] || hh[i - 1]![2] !== e[2])).length, lastDay: seoulDay(goneAt ?? at), origin, steps,
     });
   }
   return rows.sort((a, b) => b.lastDay.localeCompare(a.lastDay) || a.key.localeCompare(b.key));

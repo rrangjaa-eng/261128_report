@@ -37,7 +37,8 @@ const ROUTES = [
   { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   // 4주 자금 표. has: 접힌 펼침 줄 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
   { hash: "#money/cash", page: "money", title: "자금", must: "#r-o-cash table.csh-w tbody tr[data-row]", has: "h3#r-cardwait" },
-  { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
+  { hash: "#money/pay", page: "money", title: "자금", must: "#r-pay #pay-make", has: "#r-pay table.csh-l tr[data-x='log']" },   // 대량이체 파일
+  { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.csh-x[data-ft-row]" },   // 자금계획 변동(줄 기록 ↔ 지금)
   // 보고서: 넓은 화면은 먼저 낼 보고를 바로 열고 위 종류 단추에서, 휴대폰은 목록에서 업무 보고(업무일지 탭)로 간다
   { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']", pc: { title: "주간", must: "#report .rv-tabs a[href='#log/report']" } },
   { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing" },
@@ -422,7 +423,7 @@ async function tailFollow(page, log, vp) {
       }, 0));
       await page.waitForTimeout(300);
       const r = await page.evaluate(() => {
-        const TAIL = "tr.ev-row, tr.ft-sub, tr.xr, tr.pay-form-row";
+        const TAIL = "tr.ev-row, tr.ft-sub, tr.xr";
         const shown = (e) => getComputedStyle(e).display !== "none";
         const out = { odd: [], bad: [], n: 0 };
         document.querySelectorAll(".ft tbody > tr").forEach((tr) => { if (tr.parentElement.closest("tr")) return;   // 딸린 줄 안에 든 표의 줄
@@ -640,7 +641,7 @@ async function transferAccount(page, log, vp) {
     await page.locator("#pay-date").fill(day);
     await page.locator('[data-act="add"]').first().click();
     const f = page.locator('form[data-form="add"]'), bank = f.locator('[name="bank"]'), number = f.locator('[name="number"]'), alert = f.locator('[role="alert"]');
-    // 왼쪽 체크를 껐다 켬: 그 지급 줄과 입력 칸이 사라졌다 다시 나온다.
+    // 체크를 껐다 켬: 그 지급 줄과 입력 칸이 사라졌다 다시 나온다.
     const toggle = async () => { for (let i = 0; i < 2; i++) { await page.evaluate(() => document.querySelector("input[data-pick]").click()); await page.waitForTimeout(150); } };
     // 커서를 둔 채 화면만 다시 그림(자료 갱신·저장 값 다시 읽기 때와 같은 그리기). 체크 상태는 그대로다.
     const redraw = async () => { await page.evaluate(() => document.querySelector("input[data-pick]").dispatchEvent(new Event("change", { bubbles: true }))); await page.waitForTimeout(150); };
@@ -657,7 +658,7 @@ async function transferAccount(page, log, vp) {
     await f.locator('button[type="submit"]').click(); await page.waitForTimeout(300);
     if (await f.count()) { problems.push(`저장되지 않음: ${await alert.textContent({ timeout: 500 }).catch(() => "까닭 없음")}`); return; }
     // 나누기: 줄을 더하고 금액을 넣던 중 다시 그려도 줄 수·금액이 남는다. 닫았다 열면 처음부터.
-    await page.locator('[data-act="split"]').first().click();
+    await page.locator('#r-pay tr.xr:not([hidden]) [data-act="split"]').first().click();
     const sp = page.locator('form[data-form="split"]'), amounts = () => sp.locator("input[data-split]").evaluateAll((els) => els.map((i) => i.value));
     await sp.locator('[data-act="addrow"]').click();
     const n = (await amounts()).length;
@@ -666,7 +667,7 @@ async function transferAccount(page, log, vp) {
     const after = await amounts();
     if (after.length !== n || after.at(-1) !== "12345") problems.push(`화면을 다시 그리면 나누던 줄이 지워짐(${n}줄 → ${after.join("/")})`);
     await sp.locator('[data-act="close"]').click();
-    await page.locator('[data-act="split"]').first().click();
+    await page.locator('#r-pay tr.xr:not([hidden]) [data-act="split"]').first().click();
     if ((await amounts()).includes("12345")) problems.push("칸을 닫았다 열어도 버린 금액이 남음");
     await sp.locator('[data-act="close"]').click();
   });
@@ -891,7 +892,7 @@ async function navChecks(page, log, vp) {
   // 관리팀 칸 「반려」는 관리팀이 승인한 요청이다(단추 글자, 2026-12-04 사용자). 지급 요청 표에 반려로 보이면 안 된다.
   await step(`이동 · ${vp.name} · 지급 요청 · 관리팀 승인함`, page, log, async (problems) => {
     await go("#money/req");
-    await page.locator('#r-o-req .ft-chip[data-ftk="all"]').first().click().catch(() => {});
+    await page.locator("#r-o-req .ft-g").selectOption("all");
     await page.waitForTimeout(200);
     const r = await page.evaluate(() => { const sec = document.querySelector("#r-o-req"); return { rej: sec?.textContent?.includes("반려") ?? true, ok: [...(sec?.querySelectorAll("tbody tr") ?? [])].some((tr) => (tr.textContent ?? "").includes("관리팀 승인함 · 대표 승인 전")) }; });
     if (r.rej) problems.push("지급 요청에 「반려」 글자가 보임");
