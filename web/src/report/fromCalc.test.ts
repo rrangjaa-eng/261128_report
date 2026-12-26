@@ -597,3 +597,27 @@ describe("달마다 자금: 이번 달은 기준일까지(전수 조사 R2, 2026
     expect(nov.in).toBe(0);   // 기준일(11/20) 뒤 11/28 미리 넣은 입금은 이번 달 입금에 넣지 않는다
   });
 });
+
+describe("대표에게 알릴 새 항목(사용자 2026-12-27): 한 번 계산해 모델에 싣는다", () => {
+  const more = [...journal,
+    { ...j("20261125", "5", "9", "10300", "보통예금", 100, 0), }, j("20261125", "5", "10", "25900", "선수금", 0, 100, "1", "A", "[W2][P2] 다음 행사"),
+    j("20261126", "6", "11", "13100", "선급금", 30, 0, "2", "B", "[W2][P2] 다음 행사"), j("20261126", "6", "12", "10300", "보통예금", 0, 30, "2", "B"),
+    { ...j("20261127", "7", "13", "81100", "복리후생비", 40, 0), nm_dept: "[0002]기획1팀" }, j("20261127", "7", "14", "25300", "미지급금", 0, 40, "9", "비씨_1234")];
+  const projects = [{ 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 견적금액: "500", 실행가: "300" }, { 행사명: "[P2] 다음 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2027-01-10", 견적금액: "500", 실행가: "300" }];
+  const c = () => caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: more } } }, intranet_projects: { label: "프로젝트", parts: { p: { at, rows: projects } } } } as Captures);
+  it("쓸 수 있는 자금은 자금 화면 잔액에서 남은 선수금을 빼고, 배당 판단과 같은 선수금을 쓴다", () => {
+    const m = buildOwn(c(), "20261130", { minCash: 0 })!.model;
+    expect(m.usable).toMatchObject({ balance: m.fourWeeks.opening, advance: { total: 100, prepaid: 30, held: 70 } });
+    expect(m.soon!.advance).toEqual(m.usable!.advance);
+  });
+  it("석 달 일감은 등록된 다음 행사, 카드는 보고 달", () => {
+    const m = buildOwn(c(), "20261130", { minCash: 0, focus: "month" })!.model;
+    expect(m.workload!.months.map((x) => [x.month, x.count, x.profit])).toEqual([["2026-12", 0, 0], ["2027-01", 1, 150], ["2027-02", 0, 0]]);   // 견적 500 − 예산 350(견적 × 기본 원가율 70%, 실행가 300 보다 큼)
+    expect(m.cardTeams).toMatchObject({ month: "2026-11", amount: 40, depts: [{ name: "기획1팀" }] });
+    expect([m.clientChange, m.staffCost]).toEqual([null, null]);   // 작년 분개장·급여 줄이 없음
+  });
+  it("지난 보고에는 오늘 기준 항목(쓸 수 있는 자금·일감)을 비운다", () => {
+    const m = buildOwn(c(), "20261215", { minCash: 0, focus: "month", until: "20261031" })?.model;
+    expect([m?.usable, m?.workload]).toEqual([null, null]);
+  });
+});

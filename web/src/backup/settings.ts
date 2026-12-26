@@ -17,6 +17,7 @@ export const SETTINGS_KEYS = {
   "closing-budget": "확정한 연간 예산",
   reportHistory: "대표 보고 비교 기록(예상과 실제 비교)",
   forecastLog: "수집 때마다 남긴 4주 예상 잔액(예상 정확도 표)",
+  reportExtras: "대표 보고서에 넣을 항목과 직접 넣은 기한",
   reportArchive: "대표 보고 제출본과 이전 인쇄본",
   watchNotes: "경영 살핌에 직접 넣은 칸(지원금 조건·남은 연차·경품 계정·남은 상품권)",
   payoutChecks: "금요일 출금 체크",

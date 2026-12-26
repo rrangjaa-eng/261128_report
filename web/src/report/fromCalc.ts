@@ -73,6 +73,11 @@ import { backlog, renderBacklog } from "../calc/backlog";
 import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
+import { advanceHeld, usableCash } from "../calc/usable";
+import { workload } from "../calc/workload";
+import { clientChange } from "../calc/clientchange";
+import { cardByTeam } from "../calc/cardteam";
+import { staffCost } from "../closing/staffcost";
 import { teamRemain, teamYearEnd, type ReportOutlook } from "../calc/outlook";
 
 export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fromCalcTypes";
@@ -124,7 +129,7 @@ type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<strin
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
-  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming"] as const;
+  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "workload"] as const;
 export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null {
   const cur = buildOwnYear(raw, today, opts);
   if (opts.focus !== "month") return cur;
@@ -767,7 +772,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     .filter(([k]) => fx.seen[k] && fx.seen[k]!.sig === undefined));
   const coll = collectionHabits(ar.trades, yearStart);
   const recurringTrades = new Set(recurring.items.flatMap((x) => x.trades).map(tradeKey).filter(Boolean));
-  const unpaid = payablesNotInPlan(calcPayables(lines, book.openingRows, asOf).trades, plan.items, lateOut.paid, recurringTrades);
+  const apTrades = calcPayables(lines, book.openingRows, asOf).trades;
+  const unpaid = payablesNotInPlan(apTrades, plan.items, lateOut.paid, recurringTrades);
   const pastLeft = pastPlan(plan.items, planSettle, asOf);
   const tradeCheck = tradeCodeCheck(payRows, idx, tradeLinks.auto);
   // 지급 요청 거래처 연결 후보(계좌 일치): 요청 상세의 (은행, 끝 4자리) = 거래처 계좌의 (은행, 끝 4자리). 후보로만 보이고 잇지 않는다.
@@ -780,6 +786,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const seenLabels: Record<string, string> = {};
   const planById = new Map(plan.items.map((p) => [p.id, p]));
   const linesOfVoucher = groupByVoucher(bothYears);
+  // 행사 전에 받아 아직 쓰지 않은 선수금: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
+  const advance = advanceHeld({ asOf, opening, lines, allLines: bothYears, prepaid: pre, payables: apTrades });
   // 오늘 잔액과 곧 나갈 확실한 출금: 6개월 전망의 이번 달(나머지)·다음 달 출금 그대로. 기준일이 달 말일이면 이번 달 몫은 없다.
   const soon: SoonCash | null = past || start.balance === null ? null : (() => {
     const cur = monthOf(asOf), next = addMonths(cur, 1), nextEnd = endOfMonth(next);
@@ -799,7 +807,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ];
     const corp = [...plan.items.filter((p) => isPlanOut(p) && corpPlanIds.has(p.id)), ...corpTaxEv.filter((e) => inSpan(e.date))];
     const monthOut = of(cur)?.out ?? 0, sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
-    return { date: asOf, balance: start.balance, deposit: depositNow, monthOut, nextEnd, out: monthOut + (of(next)?.out ?? 0), loans, corpOut: sum(corp),
+    return { date: asOf, balance: start.balance, deposit: depositNow, monthOut, nextEnd, out: monthOut + (of(next)?.out ?? 0), loans, corpOut: sum(corp), advance,
       debts: loansAt(lb, asOf, +year).filter((l) => l.due).map((l) => ({ trade: l.trade, name: l.name || "차입처", due: l.due!, amount: l.balance })) };
   })();
   // 자금계획에 없는 지급 요청의 짝 후보: 아직 아무 요청과도 안 이은 자금계획 지급 줄 중 거래처코드가 같은 것(금액은 달라도 보임, 고르는 것은 본인).
@@ -1181,7 +1189,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const lateCode = (id: string) => id.startsWith("ar:") ? id.split(":")[1] ?? "" : planById.get(id.replace(/^late:/, ""))?.tradeCode ?? "";
   const clients = clientRows({
     sales: byTrade(lines, yearStart, asOf, "sales"), purchases: byTrade(lines, yearStart, asOf, "purchase"),   // 미수·미지급과 같은 날까지(한 줄에서 견줌)
-    ar: ar.trades, ap: calcPayables(lines, book.openingRows, asOf).trades,
+    ar: ar.trades, ap: apTrades,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ tradeCode: lateCode(e.id), amount: e.amount })),
     planIn: plan.items.filter((p) => p.direction === "in" && p.date >= asOf).map((p) => ({ tradeCode: p.tradeCode, date: p.date, amount: p.amount })),
     habits: coll.habits,
@@ -1295,6 +1303,14 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const bePrior = monthlyPL(prevSpan, priorMonths, { annualDepreciation: null, asOf, asBooked: true });
   const be = breakeven(monthsFromPL([...bePrior, ...pl.filter((p) => p.month <= thisMonth)], provisional), year);
   model.breakeven = past ? null : be;
+  // 대표에게 알릴 새 항목(사용자 2026-12-27, 보고서에 넣을지는 본인이 고른다: report/extras.ts). 오늘 기준인 둘은 지난 보고에 없다.
+  model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, taxes: mf.taxes, fixed: be.sgaAvg }) : null;
+  model.workload = past ? null : workload(model.projects, asOf, be.sgaAvg);
+  model.cardTeams = cardByTeam(span, isoM(thisMonth));
+  model.clientChange = clientChange(prevSpan, lines, year, ytdEnd);
+  // 이번 달 급여는 달이 끝나야 다 들어온다: 끝난 달까지만 센다.
+  const staffTo = monthDone(thisMonth) ? thisMonth : addMonths(thisMonth, -1);
+  model.staffCost = staffTo.startsWith(year) ? staffCost(span, year, endOfMonth(staffTo)) : null;
   // 팀 확정 값도 전망의 확정과 같은 날(결산이 센 마지막 날)까지로 센다.
   // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.
   const o = opts.outlooks?.find((x) => x.year === +year) ?? null;
