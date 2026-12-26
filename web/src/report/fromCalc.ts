@@ -1053,7 +1053,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   for (const p of plan.items) { const t = tOf(p.tradeCode, p.tradeName); if (t) t.plan++; }
   const ledgerCodes = new Set(lines.map((l) => l.projectCode).filter(Boolean));
   const planSub = (p: PlanItem) => [p.direction === "out" ? "지급" : "입금", p.itemName, p.itemCode, p.tradeCode ? `거래처코드 ${tradeKey(p.tradeCode)}` : "", p.ref ? `원전표 ${p.ref}` : "", p.remark].filter(Boolean).join(" · ");
-  const voucherLines = (date: string, voucher: string) => span.filter((l) => l.date === date && l.voucher === voucher);
+  const voucherLines = (date: string, voucher: string) => byVoucher.get(voucherKey({ date, voucher })) ?? [];
   const lineRow = (l: JournalLine) => [`${iso(l.date)} ${l.voucher}`, l.accountName, l.debit, l.credit, l.tradeName, l.remark];
   const LINE_HEADS = ["전표", "계정", "차변(원)", "대변(원)", "거래처", "적요"];
   // 지급 요청 한 건의 원자료(인트라넷 지급요청서 줄 + 상세).
