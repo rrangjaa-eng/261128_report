@@ -66,11 +66,19 @@ export function bookYears(cur: RawRow[], prevRows: RawRow[] | null | undefined):
   return { lines, year, prev };
 }
 
-/** lines 에 year 해 from~to 달(1~12)마다 줄이 하나라도 있는가. 일부 달만 있는 작년 장부로 「작년 같은 기간」을 0원이라 하지 않으려고(결산·비용 같이 씀). */
-export function coversMonths(lines: readonly JournalLine[] | null, year: string, from: number, to: number): boolean {
-  if (!lines) return false;
+/** year 해 from 달부터 볼 때 회사가 있던 첫 달(1~12, 그해가 지나서 세웠으면 13). founded = 설립일 YYYYMMDD(closing/credits.ts foundedOf), 모르면 from 그대로. */
+export function firstMonthOf(year: string, from: number, founded: string | null = null): number {
+  if (!founded || founded.slice(0, 6) <= `${year}${String(from).padStart(2, "0")}`) return from;
+  return founded.startsWith(year) ? +founded.slice(4, 6) : 13;
+}
+
+/** lines 에 year 해 from~to 달(1~12)마다 줄이 하나라도 있는가. 일부 달만 있는 작년 장부로 「작년 같은 기간」을 0원이라 하지 않으려고(결산·비용 같이 씀).
+ *  founded(설립일)를 주면 세우기 전 달은 빠진 달이 아니라 거래가 없던 달로 본다. 기간이 모두 세우기 전이면 견줄 것이 없어 false. */
+export function coversMonths(lines: readonly JournalLine[] | null, year: string, from: number, to: number, founded: string | null = null): boolean {
+  const start = firstMonthOf(year, from, founded);
+  if (!lines || start > to) return false;
   const have = new Set(lines.map((l) => l.date.slice(0, 6)));
-  for (let m = from; m <= to; m++) if (!have.has(`${year}${String(m).padStart(2, "0")}`)) return false;
+  for (let m = start; m <= to; m++) if (!have.has(`${year}${String(m).padStart(2, "0")}`)) return false;
   return true;
 }
 
