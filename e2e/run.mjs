@@ -136,6 +136,28 @@ async function withExtension(vp) {
     await page.locator('#report-side li[data-extra="deadlines"] > input').uncheck(); await page.waitForTimeout(400);
     const c = await see();
     if (c.on || has(c, "회사 기한") || (await page.locator("[data-date-del]").count())) problems.push(`뺀 항목·지운 기한이 남음: ${JSON.stringify(c)}`);
+    await pickExtras(page, problems);
+    // 순서 바꾸기: 바꾼 차례가 옆 칸과 보고서에 함께 나오고 새로고침 뒤에도 남는다. 주간(항목 하나)에는 단추가 없다.
+    await at();
+    const li = (id) => page.locator(`#report-side li[data-extra="${id}"]`), tail = async () => (await see()).heads.map((h) => h.replace(/^\d+\. /, "")).filter((h) => /^(실제로 쓸 수 있는 자금|회사 기한)/.test(h)).map((h) => h.slice(0, 2)).join();
+    await li("usable").locator("> input").check(); await page.waitForTimeout(300); await li("deadlines").locator("> input").check(); await page.waitForTimeout(300);
+    if ((await tail()) !== "실제,회사") problems.push(`바꾸기 전 차례가 다름: ${await tail()}`);
+    await page.locator("[data-ex-order]").click(); await page.waitForTimeout(300);
+    for (let i = 0; i < 2; i++) { await li("deadlines").locator('[data-ex-move="-1"]').click(); await page.waitForTimeout(400); }
+    if (!(await li("deadlines").locator('[data-ex-move="1"]').evaluate((b) => b === document.activeElement))) problems.push("맨 위로 옮긴 뒤 누르던 자리를 잃음");
+    // 「아래로」를 거듭 눌러도 같은 단추에 머물러 두 칸 내려간다(누른 뒤 초점이 다른 단추로 가면 오르내리기만 함).
+    for (let i = 0; i < 2; i++) { await (i ? page.keyboard.press("Enter") : li("deadlines").locator('[data-ex-move="1"]').click()); await page.waitForTimeout(400); }
+    if ((await see()).items !== "usable,workload,deadlines,ended,card") problems.push(`「아래로」 두 번이 두 칸 내려가지 않음: ${(await see()).items}`);
+    for (let i = 0; i < 2; i++) { await li("deadlines").locator('[data-ex-move="-1"]').click(); await page.waitForTimeout(400); }
+    if ((await page.evaluate(() => document.querySelector(".ex-side").scrollWidth - document.querySelector(".ex-side").clientWidth)) > 1) problems.push("순서 바꾸는 줄이 옆으로 넘침");
+    await page.locator("#report-side .ex-side").screenshot({ path: `e2e/out/ex_order_${vp.name}.png` }).catch(() => problems.push("순서 바꾸기 사진을 못 찍음"));
+    await page.locator("[data-ex-order]").click(); await page.waitForTimeout(300);
+    await page.reload(); await waitReady(page, problems); await at();
+    const o = await see();
+    if (o.items !== "deadlines,usable,workload,ended,card" || (await tail()) !== "회사,실제") problems.push(`바꾼 차례가 남지 않음: ${o.items} / ${await tail()}`);
+    for (const id of ["usable", "deadlines"]) { await li(id).locator("> input").uncheck(); await page.waitForTimeout(300); }
+    await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(500);
+    if (await page.locator("[data-ex-order]").count()) problems.push("항목이 하나인 주간에 순서 바꾸기 단추가 있음");
   });
   // 보고서(승인 시안 2026-12-25): 넓은 화면은 메뉴로 오면 먼저 낼 보고 + 오른쪽 내기 전 확인표·낸 것, 종류는 위 단추 한 줄. 휴대폰은 목록 한 화면.
   await step(`보고서 · ${vp.name} · 종류 단추·보고·내기 전 확인표`, page, log, async (problems) => {
@@ -1439,6 +1461,19 @@ async function topbarFits(page, log, vp) {
   });
 }
 
+/** 주간·월간·연간 보고서의 「넣을 항목」 첫 줄을 화면에서 눌러 고르고 뺀다: 보고서에 들어갔다 없어지는지(2026-12-27 확장 없는 기기에서 칸이 막혀 있던 일). */
+async function pickExtras(page, problems) {
+  for (const k of ["week", "month", "year"]) {
+    await page.evaluate((h) => { location.hash = h; }, `#report/${k}`); await page.waitForTimeout(500);
+    const box = page.locator("#report-side li[data-extra] > input").first(), n = () => page.locator("#report .report-doc h2").count(), was = await n();
+    if (await box.isDisabled()) { problems.push(`#report/${k}: 「보고서에 넣을 항목」 칸이 막혀 있음`); continue; }
+    await box.click(); await page.waitForTimeout(400);
+    if (!(await box.isChecked()) || (await n()) !== was + 1) problems.push(`#report/${k}: 골라도 보고서에 들어가지 않음`);
+    await box.click(); await page.waitForTimeout(400);
+    if ((await box.isChecked()) || (await n()) !== was) problems.push(`#report/${k}: 빼도 보고서에 남음`);
+  }
+}
+
 /** 확장이 없는 기기: 「확장 받기」 안내 + 읽기 전용 보기(/api/latest). */
 async function withoutExtension(vp) {
   const { page, log } = await openPage(vp, { extension: false });
@@ -1468,6 +1503,16 @@ async function withoutExtension(vp) {
       on: document.querySelectorAll('#upload [data-up-pick]:enabled, #upload [data-bk="restore"]:enabled, #upload [data-up-del]').length }));
     if (!/읽기 전용/.test(s.title) || s.on) problems.push(`저장되지 않는 일을 막지 않음 ${JSON.stringify(s)}`);
     if (!/보관만 합니다/.test(s.row)) problems.push(`클라우드에 올려 둔 자료가 「없음」으로 보임: ${s.row}`);
+  });
+  await step(`확장 없음 · ${vp.name} · 보고서에 넣을 항목 고르기`, page, log, async (problems) => {
+    await pickExtras(page, problems);
+    if (!/저장되지 않습니다/.test(await page.evaluate(() => document.querySelector("#report-side .ex-side")?.textContent ?? ""))) problems.push("고른 것이 저장되지 않는다는 안내가 없음");
+    // 고른 것은 화면을 옮겨도 남고, 새로고침하면 저장된 대로 돌아간다.
+    const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500); }, box = page.locator("#report-side li[data-extra] > input").first();
+    await go("#report/week"); await box.click(); await page.waitForTimeout(300); await go("#money"); await go("#report/week");
+    if (!(await box.isChecked())) problems.push("다른 화면에 다녀오면 고른 것이 풀림");
+    await page.reload(); await waitReady(page, problems); await go("#report/week");
+    if (await box.isChecked()) problems.push("새로고침해도 저장된 대로 돌아가지 않음");
   });
   for (const hash of ["#today", "#today/month", "#today/todo", "#report/month"]) {
     await step(`확장 없음 · ${vp.name} · ${hash}`, page, log, async (problems) => {

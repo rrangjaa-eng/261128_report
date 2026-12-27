@@ -30,14 +30,14 @@ const notes = (...xs: (string | false | 0)[]) => { const t = xs.filter(Boolean).
 
 export const EXTRAS: Extra[] = [
   { id: "usable", name: "실제로 쓸 수 있는 자금", screens: ["week", "month"],
-    how: "통장 잔액 − 행사 전에 받은 선수금 가운데 아직 쓰지 않은 금액(선수금 잔액 − 그 행사에 먼저 지급한 선급금) − 다음 달 말까지 납부할 부가세·원천세·4대보험(회사 부담분 포함). 기간이 끝나지 않은 세금은 자금 전망의 추정액입니다. 개월 수는 한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값입니다.",
+    how: "통장 잔액 − 선수금 가운데 앞으로 행사 원가로 나갈 금액(행사마다 선수금 × 원가 비율 − 그 행사에 먼저 지급한 선급금) − 다음 달 말까지 납부할 부가세·원천세·4대보험(회사 부담분 포함). 기간이 끝나지 않은 세금은 자금 전망의 추정액입니다. 개월 수는 한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값입니다.",
     draw: (m) => {
       const u = m.usable;
       if (!u) return null;
       const tax = [`${md(u.until)}까지 부가세·원천세·4대보험`, u.taxRough ? `추정 ${cnt(u.taxRough)}건` : "", u.taxUnknown ? `금액 미정 ${cnt(u.taxUnknown)}건 제외` : ""].filter(Boolean).join(", ");
       return { value: eok(u.amount), body: grid(["구분", "금액|n", "내용"], [
         tr(td("통장 잔액") + n(eok(u.balance)) + td(`${md(m.asOf)} 장부 기준`)),
-        tr(td("행사 전에 받은 선수금") + n(less(u.advance.held)) + td(u.advance.prepaid ? `선수금 ${eok(u.advance.total)} 중 먼저 지급한 ${eok(u.advance.prepaid)} 제외` : "아직 쓰지 않은 금액")),
+        tr(td("선수금 중 원가로 나갈 금액") + n(less(u.advance.held)) + td(!u.advance.total ? "선수금 없음" : `선수금 ${eok(u.advance.total)}의 ${pct(u.advance.cost / u.advance.total, 0)}${u.advance.prepaid ? `에서 먼저 지급한 ${eok(u.advance.prepaid)} 제외` : ""}`)),
         tr(td("납부할 세금·보험료") + n(less(u.tax)) + td(tax)),
         tr(td("실제로 쓸 수 있는 자금") + n(eok(u.amount)) + td(u.months === null || !u.fixed ? "고정비 미확인" : `한 달 고정비 ${eok(u.fixed)}의 ${cnt(u.months, 1)}개월분`), "tot"),
       ]) };
@@ -116,18 +116,35 @@ export const EXTRAS: Extra[] = [
 ];
 
 // ───────── 고른 상태 ─────────
-export interface ExtraStore { on: Record<string, true>; dates: OwnDate[] }
+/** order = 보고마다 본인이 바꾼 차례(안 바꾼 보고는 없음). */
+export interface ExtraStore { on: Record<string, true>; dates: OwnDate[]; order?: Partial<Record<ExtraScreen, ExtraId[]>> }
 export const EXTRAS_KEY = "reportExtras";
 const slot = (id: ExtraId, s: ExtraScreen) => `${id}:${s}`;
 const SLOTS = new Set(EXTRAS.flatMap((x) => x.screens.map((s) => slot(x.id, s))));
 export const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 /** 저장 값 읽기: 모르는 열쇠와 모양이 다른 줄은 버린다. 처음에는 모두 「넣지 않음」. */
 export function readExtras(v: unknown): ExtraStore {
-  const o = (v && typeof v === "object" ? v : {}) as { on?: unknown; dates?: unknown };
+  const o = (v && typeof v === "object" ? v : {}) as { on?: unknown; dates?: unknown; order?: unknown };
   const on = Object.entries(o.on && typeof o.on === "object" ? o.on : {}).filter(([k, x]) => SLOTS.has(k) && x === true).map(([k]) => [k, true] as const);
   const dates = (Array.isArray(o.dates) ? o.dates : []).filter((d): d is OwnDate => !!d && typeof d.id === "string" && isDate(d.date) && typeof d.what === "string" && !!d.what.trim())
     .map((d) => ({ id: d.id, date: d.date, what: d.what, todo: typeof d.todo === "string" ? d.todo : "" }));
-  return { on: Object.fromEntries(on), dates };
+  const order = Object.entries(o.order && typeof o.order === "object" ? o.order : {}).flatMap(([k, x]) => {
+    const ids = Array.isArray(x) ? [...new Set(x)].filter((id): id is ExtraId => SLOTS.has(`${id}:${k}`)) : [];
+    return ids.length ? [[k, ids] as const] : [];
+  });
+  return { on: Object.fromEntries(on), dates, ...(order.length ? { order: Object.fromEntries(order) } : {}) };
+}
+/** 그 보고의 항목들, 본인이 바꾼 차례대로. 바꾼 차례에 없는 항목은 원래 차례로 뒤에 잇는다. 옆 칸과 보고서가 함께 쓴다. */
+function inOrder(s: ExtraStore, screen: ExtraScreen): Extra[] {
+  const all = EXTRAS.filter((x) => x.screens.includes(screen)), set = s.order?.[screen] ?? [];
+  return [...set.flatMap((id) => all.filter((x) => x.id === id)), ...all.filter((x) => !set.includes(x.id))];
+}
+/** 한 칸 위로(-1)·아래로(1). 끝이거나 그 보고에 없는 항목이면 그대로. */
+export function moveExtra(s: ExtraStore, id: ExtraId, screen: ExtraScreen, by: -1 | 1): ExtraStore {
+  const ids = inOrder(s, screen).map((x) => x.id), i = ids.indexOf(id), j = i + by;
+  if (i < 0 || j < 0 || j >= ids.length) return s;
+  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+  return { ...s, order: { ...s.order, [screen]: ids } };
 }
 export function setExtra(s: ExtraStore, id: ExtraId, screen: ExtraScreen, yes: boolean): ExtraStore {
   const { [slot(id, screen)]: _old, ...rest } = s.on;
@@ -135,9 +152,9 @@ export function setExtra(s: ExtraStore, id: ExtraId, screen: ExtraScreen, yes: b
 }
 
 // ───────── 그리기 ─────────
-/** 보고서에 넣을 [제목, 표]. 보고서 맨 끝 항목으로 이어진다(docs.ts items). */
+/** 보고서에 넣을 [제목, 표], 본인이 정한 차례대로. 보고서 맨 끝 항목으로 이어진다(docs.ts items). */
 export function chosenExtras(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx): [title: string, body: string][] {
-  return EXTRAS.filter((x) => x.screens.includes(screen) && s.on[slot(x.id, screen)]).flatMap((x) => { const d = x.draw(m, c); return d ? [[d.title ?? x.name, d.body] as [string, string]] : []; });
+  return inOrder(s, screen).filter((x) => s.on[slot(x.id, screen)]).flatMap((x) => { const d = x.draw(m, c); return d ? [[d.title ?? x.name, d.body] as [string, string]] : []; });
 }
 
 /** 넣는 칸에 적던 글. 다시 그려도, 저장하지 못해도 남는다. */
@@ -146,19 +163,23 @@ export type DateDraft = Partial<Record<"date" | "what" | "todo", string>>;
 function dateBox(c: ExtraCtx, readonly: boolean, draft: DateDraft): string {
   const list = [...c.dates].sort((a, b) => a.date.localeCompare(b.date));
   const own = list.length ? `<ul class="ex-dates">${list.map((d) => `<li><span class="nowrap">${esc(d.date)}</span><span>${esc(d.what)}${d.todo ? ` · ${esc(d.todo)}` : ""}</span>${readonly ? "" : `<button type="button" class="btn ghost sm" data-date-del="${esc(d.id)}" aria-label="${esc(d.what)} 기한 지우기">지우기</button>`}</li>`).join("")}</ul>` : "";
-  if (readonly) return own ? `<h4>직접 넣은 기한</h4>${own}` : "";
+  if (readonly) return `<h4>직접 넣은 기한</h4>${own}<p class="ex-how">기한은 수집 확장이 있는 PC에서 넣습니다.</p>`;
   const hints = c.hints.map((h) => `<li><span>${esc(h.kind)}<span class="sub" title="${esc(h.text)}">업무일지 ${md(h.date)} · ${esc(h.text)}</span></span><button type="button" class="btn ghost sm" data-date-fill="${esc(h.kind)}">날짜 넣기</button></li>`).join("");
   const val = (k: keyof DateDraft) => (draft[k] ? ` value="${esc(draft[k])}"` : "");
   return `<h4>직접 넣은 기한</h4>${own}<form class="ex-form" autocomplete="off" data-extra-date><label>기한<input type="date" name="date" required${val("date")}></label><label>내용<input type="text" name="what" required maxlength="40"${val("what")} placeholder="임대차 계약 만료"></label><label>할 일<input type="text" name="todo" maxlength="40"${val("todo")} placeholder="연장 여부 결정"></label><button class="btn sm">넣기</button></form>` +
     (hints ? `<h4>업무일지에서 찾은 것</h4><ul class="ex-dates">${hints}</ul>` : "");
 }
 
-/** 보고서 옆 칸 맨 위의 목록: 넣을지 고르는 칸 + 지금 값. 이름을 누르면 보고서에 들어갈 표와 계산 방법이 펼쳐진다. */
-export function extrasPanel(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx, ui: { open: ReadonlySet<string>; readonly: boolean; draft?: DateDraft }): string {
-  const rows = EXTRAS.filter((x) => x.screens.includes(screen)).map((x) => {
-    const d = x.draw(m, c), on = !!s.on[slot(x.id, screen)];
-    return `<li data-extra="${x.id}"><input type="checkbox" aria-label="${x.name} 보고서에 넣기"${on ? " checked" : ""}${ui.readonly ? " disabled" : ""}>` +
+/** 보고서 옆 칸 맨 위의 목록: 넣을지 고르는 칸 + 지금 값. 이름을 누르면 보고서에 들어갈 표와 계산 방법이 펼쳐진다. readonly = 확장이 없는 기기의 읽기 전용 보기: 고르기는 되고(메모리에만, cloud.ts viewBackend) 직접 적는 기한만 막는다. ordering = 순서 바꾸는 중: 줄마다 지금 값 대신 위로·아래로. */
+export function extrasPanel(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx, ui: { open: ReadonlySet<string>; readonly: boolean; draft?: DateDraft; ordering?: boolean }): string {
+  const list = inOrder(s, screen), ordering = !!ui.ordering && list.length > 1;
+  const rows = list.map((x, i) => {
+    const on = !!s.on[slot(x.id, screen)], box = `<li data-extra="${x.id}"><input type="checkbox" aria-label="${x.name} 보고서에 넣기"${on ? " checked" : ""}>`;
+    const move = (by: -1 | 1, name: string, end: boolean) => `<button type="button" class="btn ghost sm" data-ex-move="${by}" aria-label="${x.name} ${name}"${end ? " disabled" : ""}>${name}</button>`;
+    if (ordering) return `${box}<div class="ex-move"><span>${x.name}</span>${move(-1, "위로", i === 0)}${move(1, "아래로", i === list.length - 1)}</div></li>`;
+    const d = x.draw(m, c);
+    return box +
       `<details${ui.open.has(x.id) ? " open" : ""}><summary><span>${x.name}</span><b>${d ? d.value : "자료 없음"}</b></summary>${d ? `<div class="kdoc kdoc-ceo">${d.body}</div>` : ""}${x.id === "deadlines" ? dateBox(c, ui.readonly, ui.draft ?? {}) : ""}<p class="ex-how">${x.how}</p></details></li>`;
   });
-  return `<section class="ex-side"><h2>보고서에 넣을 항목</h2><ul>${rows.join("")}</ul></section>`;
+  return `<section class="ex-side"><div class="ex-top"><h2>보고서에 넣을 항목</h2>${list.length > 1 ? `<button type="button" class="btn ghost sm" data-ex-order>${ordering ? "순서 바꾸기 끝내기" : "순서 바꾸기"}</button>` : ""}</div>${ui.readonly ? `<p class="meta">골라서 보고 인쇄할 수 있지만 이 기기에서는 저장되지 않습니다. 새로고침하면 PC에서 고른 대로 돌아갑니다.</p>` : ""}<ul>${rows.join("")}</ul></section>`;
 }
