@@ -178,6 +178,8 @@ export interface Saving {
   shareNow: number | null; sharePrev: number | null;
   /** 올해 값 가운데 작년에도 회사가 있던 달(costPair since)부터의 것. 「주의」와 그 까닭은 이것으로 견준다. */
   same: number;
+  /** 이름이 같은 다른 계정과 합친 값(same 과 같은 달, 작년). 「주의」를 정하고 까닭에 함께 적는다. 그런 계정이 없으면 null. */
+  joint: { same: number; prev: number | null } | null;
   /** 매출보다 빨리 늘어남(outpaces). 이름이 같은 다른 계정(원가 운반비·판관비 운반비)이 있으면 합쳐서도 그럴 때만: 넣는 계정만 바꾼 것은 는 것이 아니다. 화면에만. */
   flag: "주의" | null;
 }
@@ -204,15 +206,16 @@ export function costSavings(c: CostPair) {
   const salesNow = salesOf(c.lines, o.year, o), salesPrev = pl ? salesOf(pl, py, o) : null;
   const salesSame = since === o.from ? salesNow : salesOf(c.lines, o.year, { ...o, from: since });
   const same = new Map(c.tNow.groups.flatMap((g) => g.parents).map((p) => [p.code, sumFrom(p.months, since - o.from)]));
-  const byName = new Map<string, { same: number; prev: number }>();   // 이름이 같은 계정끼리의 합
-  for (const p of c.parents) { const x = byName.get(p.name) ?? { same: 0, prev: 0 }; byName.set(p.name, { same: x.same + (same.get(p.code) ?? 0), prev: x.prev + (c.prev?.get(p.code) ?? 0) }); }
+  const byName = new Map<string, { n: number; same: number; prev: number }>();   // 이름이 같은 계정끼리의 합
+  for (const p of c.parents) { const x = byName.get(p.name) ?? { n: 0, same: 0, prev: 0 }; byName.set(p.name, { n: x.n + 1, same: x.same + (same.get(p.code) ?? 0), prev: x.prev + (c.prev?.get(p.code) ?? 0) }); }
   const faster = (now: number, prev: number | null) => outpaces(now, prev, salesSame, salesPrev);
   const rows: Saving[] = c.parents.filter((p) => c.now.has(p.code) || c.prev?.has(p.code)).map((p): Saving => {
     const now = c.now.get(p.code) ?? 0;
     const prev = c.prev ? c.prev.get(p.code) ?? 0 : null;
     const diff = prev === null ? null : now - prev;
     const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev), mine = same.get(p.code) ?? 0, all = byName.get(p.name)!;
-    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, same: mine, flag: faster(mine, prev) && faster(all.same, prev === null ? null : all.prev) ? "주의" : null };
+    const joint = all.n > 1 ? { same: all.same, prev: prev === null ? null : all.prev } : null;
+    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, same: mine, joint, flag: faster(mine, prev) && (!joint || faster(joint.same, joint.prev)) ? "주의" : null };
   }).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
   return { rows, salesNow, salesSame, salesPrev, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null };
 }
