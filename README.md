@@ -6,7 +6,7 @@
 
 | 문서 | 내용 |
 | --- | --- |
-| [docs/RULES.md](docs/RULES.md) | 업무·자료·화면·보안 규칙(사용자가 정한 것) |
+| [docs/RULES.md](docs/RULES.md) | 업무·자료·화면·보안 규칙(사용자가 정한 것). 주제별 파일의 차례 |
 | [CLAUDE.md](CLAUDE.md) | 이 저장소에서 일하는 AI·개발자 작업 지침 |
 | [docs/ROUTINE.md](docs/ROUTINE.md) | 매일·매주·매달·매년 하는 일 순서 |
 | `docs/design/checks/` | 화면별 점검표 |

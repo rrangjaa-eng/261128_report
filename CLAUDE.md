@@ -1,6 +1,6 @@
 # 작업 지침
 
-**먼저 `docs/RULES.md`를 읽는다.** 숫자·화면·보안 규칙은 거기에 있다. 적히지 않은 규칙은 지어내지 말고 사용자에게 묻는다.
+**먼저 `docs/RULES.md`를 읽고, 그 차례에서 맡은 일이 닿는 주제의 `docs/rules/` 파일을 이어 읽는다.** 숫자·화면·보안 규칙은 거기에 있다. 적히지 않은 규칙은 지어내지 말고 사용자에게 묻는다.
 일하는 순서(매일·매주·매달·매년)는 `docs/ROUTINE.md`.
 
 ## 구조
@@ -12,7 +12,7 @@
 | `web/src/pager.ts` | 쪽 나누기 공용 부품(잰 줄 높이로 자르기 `cutPages`, 쪽 글자 `pagerText`). `filterTable`·`secTabs` 의 쪽 나누기가 모두 이것을 쓴다. |
 | `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
-| `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/RULES.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
+| `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/rules/data.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
 | `web/src/closing` | 결산·세금. |
 | `web/src/closing/sheet.ts` | 결산·세금 표 한 장(일곱 단계 줄 → 항목 줄 → 펼치면 계산·근거·입력 칸). 숫자는 결산 모델, 펼친 안쪽 그리기는 `closing/view.ts`·`taxes.ts`·`cashview.ts`, 저장은 `closing/ui.ts`. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
@@ -51,7 +51,7 @@ npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromiu
 
 CI(`.github/workflows/deploy.yml`):
 
-- 모든 가지 push와 PR: typecheck → test → build → e2e.
+- PR(초안 포함)을 열거나 고칠 때 한 번: typecheck → test → build → e2e. PR 없는 가지는 검사하지 않는다. main과 충돌이 있는 PR도 검사가 돌지 않으니 먼저 합친다.
 - `main`에 push(머지)되면 검사 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만).
 
 ## 일하는 순서
@@ -65,7 +65,7 @@ CI(`.github/workflows/deploy.yml`):
 5. 머지 전: `requesting-code-review`. 지적은 고치거나 까닭을 들어 반박한다.
 6. 머지·배포: 점검을 다 통과해도 매번 사용자 확인 뒤.
 
-결정이 생기면 그 작업 PR에서 `docs/RULES.md`(숫자·업무 규칙)나 `docs/design/STANDARD.md`(모양)도 함께 고친다.
+결정이 생기면 그 작업 PR에서 `docs/rules/`의 맞는 주제 파일(숫자·업무 규칙)이나 `docs/design/STANDARD.md`(모양)도 함께 고친다.
 
 화면 시안(`design-flow`)은 STANDARD 안에서 만든다. 색·글꼴은 고정이므로 시안은 배치와 정보 구조만 달리한다. 색·글꼴 시안은 사용자가 요청할 때만.
 

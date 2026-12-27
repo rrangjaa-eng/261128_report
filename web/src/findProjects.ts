@@ -1,4 +1,4 @@
-// 위 찾기 목록의 프로젝트 줄. 손익·프로젝트 표는 팀장 승인 끝난 것만 보이지만(규칙 3절),
+// 위 찾기 목록의 프로젝트 줄. 손익·프로젝트 표는 팀장 승인 끝난 것만 보이지만(docs/rules/projects.md),
 // 찾기는 첫 화면 차이표의 번호를 모두 찾도록 팀장 승인 전 프로젝트도 넣고 꼬리표를 단다(2026-12-04 사용자 결정).
 import type { FindItem } from "./shell";
 import type { ReportModel } from "./report/model";
