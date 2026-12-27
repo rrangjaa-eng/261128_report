@@ -151,7 +151,7 @@ function expected(m: ReportModel): string {
 ${later.length ? `<details class="more"><summary>4주 뒤 예상 ${cnt(later.length)}건 보기</summary>${table(["일자", "내용", "금액(원)|n"], later.map((e) => item(e, false)))}</details>` : ""}</div>`;
 }
 
-/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). 없으면(null·undefined) 자료 없음. */
+/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(docs/rules/ledger.md 「안 들어온 비용」). 없으면(null·undefined) 자료 없음. */
 function cardWait(m: ReportModel): string {
   const xs = m.cardWait;
   if (!xs) return `<p class="meta" id="r-cardwait">위하고 신용카드 자료가 없어 장부에 아직 없는 카드 사용을 알 수 없습니다. 자료 수집에서 신용카드를 받으세요.</p>`;

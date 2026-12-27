@@ -1,9 +1,9 @@
 name: 검사와 배포
 
-# 모든 가지와 PR 에서 검사, main 에 합쳐지면 Cloud Run 에 배포
+# PR 에서 검사하고, main 에 합쳐지면 다시 검사한 뒤 Cloud Run 에 배포. 가지 push 에도 걸면 PR 마다 같은 검사가 두 번 돈다.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 permissions:

@@ -36,7 +36,7 @@ type Row = NonNullable<Check["rows"]>[number];
 const txt = (v: unknown) => (typeof v === "string" ? v : "");
 /** 점검 줄의 처리 종류: 고치기 종류, 없으면 확인함 열쇠 앞머리, 다시 모으기, 파일 올리기. 처리할 방법이 없는 줄은 빈 글자. */
 const rowKind = (r: Row) => { const fx = txt(r._fix), kind = fx ? fx.split("|")[0]! : txt(r._seen) ? txt(r._seen).split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : ""; return fx && !isFixKind(kind) ? "" : kind; };
-/** 처리 종류마다 첫 화면에 한 줄씩 올리는 수. 나머지는 점검마다 「n건 더」 한 줄(규칙 10). */
+/** 처리 종류마다 첫 화면에 한 줄씩 올리는 수. 나머지는 점검마다 「n건 더」 한 줄(docs/RULES.md 10절). */
 const PER_KIND = 3;
 
 /** 점검에서 바로 처리할 건 한 줄(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 줄을 펼친 건별 표의 단추를 그대로. */

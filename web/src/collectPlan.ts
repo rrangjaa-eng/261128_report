@@ -1,7 +1,7 @@
 import { seoulIso, seoulMidnight } from "./calc/util";
 // 자료 수집 항목별 받기·받을 때 추천(사용자 2026-12-08: 「한 번만 받아도 되는 걸 매번 받을 필요가 없다」).
 // 확장 단계(extension/src/auto-lib.js STEPS)를 함께 받아야 하는 것끼리 12묶음으로 나누고, 묶음마다 받는 주기를 둔다.
-// 주기 규칙은 docs/RULES.md 「자료 수집 주기」. 날짜는 서울 기준.
+// 주기 규칙은 docs/rules/data.md 「자료 수집 묶음·받는 주기」. 날짜는 서울 기준.
 
 export type Every = "day" | "week" | "month" | "year";
 
