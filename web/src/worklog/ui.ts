@@ -470,7 +470,7 @@ ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(�
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
     const dl = deadlineTable(wl, start, end), paper = reportPaper(r, wl, t);
-    const detail = paper.detail ? `<details class="block wl-detail no-print"${detailOpen ? " open" : ""}><summary>날짜별 내역 보기(본인 화면에만, 인쇄 안 됨)</summary><div class="report-doc wl-paper">${paper.detail}</div></details>` : "";
+    const detail = paper.detail ? `<details class="block wl-detail no-print"${detailOpen ? " open" : ""}><summary>날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})</summary><div class="report-doc wl-paper">${paper.detail}</div></details>` : "";
     return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }

@@ -94,9 +94,32 @@ describe("주요 업무", () => {
     expect(z[2]!.length).toBeLessThanOrEqual(80); expect(z[2]).toMatch(/…$/); expect(z[3]).toBe("—");
   });
   it("이어진 일의 역할 꼬리표와 되풀이된 말은 뺀다. 줄일 때는 말마디째", () => {
-    const wl = W([en("a", "자료 요청", { action: "거래처에 자료 요청", role: "조율" }, { caseId: "c" }), en("b", "답 받음", { action: "내역 대조", result: "완료", role: "검토" }, { caseId: "c", date: "2099-01-08" }), en("d", "마침", { action: "차이가 나는 줄을 표로 정리해 담당 부서에 하나씩 확인함", result: "완료", role: "직접 처리" }, { caseId: "c", date: "2099-01-09" })],
+    const wl = W([en("a", "자료 요청", { action: "거래처에 자료 요청", role: "조율" }, { caseId: "c" }), en("b", "답 받음", { action: "내역 대조.", result: "완료", role: "검토" }, { caseId: "c", date: "2099-01-08" }), en("d", "마침", { action: "차이가 나는 줄을 표로 정리해 담당 부서에 하나씩 확인함", result: "완료", role: "직접 처리" }, { caseId: "c", date: "2099-01-09" })],
       { cases: [{ id: "c", title: "계약 확인", area: "기타", createdAt: t, updatedAt: t, endedOn: "2099-01-09" }] });
-    expect(mainOf(html(wl, rep(wl, "month")))[0]).toEqual(["계약 확인", "—", "거래처에 자료 요청, 내역 대조", "완료"]);
+    expect(mainOf(html(wl, rep(wl, "month")))[0]).toEqual(["계약 확인", "—", "거래처에 자료 요청, 내역 대조…", "완료"]);
+  });
+  it("뺀 말마디가 있으면 말줄임표로 알리고, 금액은 자르거나 빼지 않는다(코드 검토 2026-12-27)", () => {
+    const wl = W([en("a", "증빙 확인", { action: "빠진 지출 증빙을 부서별로 나눠 절반만 먼저 확인하고, 나머지 절반은 담당자 휴가로 아직 확인하지 못해 다음 주로 넘김", result: "일부 확인, 나머지는 아직 확인하지 못함" }),
+      en("b", "지원금 신청", { action: "서류 접수", result: "환급 확정", impacts: [{ type: "입금", amount: 123456789, status: "확정" }] } as never)]);
+    const r = rep(wl, "month"), k = r.items.find((x) => x.key === "w:e:b")!;
+    const m = mainOf(html(wl, { ...r, items: r.items.map((x) => (x === k ? { ...x, text: x.text.replace(/ — 금액:.*$/, "") + " — 금액: 지원금 등 수령 확정 123,456,789원" } : x)) }));
+    const a = m.find((x) => x[0] === "증빙 확인")!, b = m.find((x) => x[0] === "지원금 신청")!;
+    expect(a[2]).toBe("빠진 지출 증빙을 부서별로 나눠 절반만 먼저 확인하고…"); expect(a[3]).toBe("일부 확인, 나머지는 아직 확인하지 못함");
+    expect(b[3]).toBe("환급 확정, 지원금 등 수령 확정 123,456,789원");
+  });
+  it("직접 고친 줄은 적은 그대로: 새로 적은 조각을 빼지 않고, 진행 중인 업무도 자르지 않는다", () => {
+    const long = "가".repeat(40), wl = W([en("a", "증빙 확인", said), en("g", "사무실 정리")], { todos: [{ id: "x", title: "확인", fromEntry: "g", createdAt: t, updatedAt: t } as Todo] });
+    let r = rep(wl, "month"); const w = r.items.find((x) => x.key === "w:e:a")!, o = r.items.find((x) => /^o:/.test(x.key) && x.text.includes("사무실 정리"))!;
+    r = editLine(r, w.key, `${w.text} — 비고: 재확인 예정 — 남은 일: 두 건`, t);
+    const m = mainOf(html(wl, r))[0]!; expect(m.join("|")).toContain("비고: 재확인 예정"); expect(m[3]).toContain("남은 일: 두 건");
+    r = editLine(r, o.key, `${long} — 다음 조치: ${"나".repeat(70)}`, t);
+    const h = html(wl, r); expect(h).toContain(long); expect(h).toContain("나".repeat(70));
+  });
+  it("적은 글의 괄호는 지우지 않는다. 이 기간에 적은 것이 없는 업무의 구분은 총괄과 같다", () => {
+    const one = W([en("a", "대금 확인", { action: "내역 대조", result: "지급 보류 (중복 청구 확인)", resultDate: "2099-01-08" })]);
+    expect(mainOf(html(one, rep(one, "month")))[0]![3]).toBe("지급 보류 (중복 청구 확인)");
+    const wl = W([en("a", "부가세 신고", {}, { caseId: "c", date: "2098-12-10" })], { cases: [{ id: "c", title: "정산 회의", area: "기타", createdAt: t, updatedAt: t, endedOn: "2099-01-09" }] });
+    const h = html(wl, rep(wl, "month")); expect(h.split("주요 업무")[1]!.match(/<td class="q"[^>]*>([^<]*)/)![1]).toBe("회계·세무");
   });
   it("연간에 결과를 적은 일이 모자라면 까닭·조치를 적은 일로 여섯 건을 채우고, 아무것도 안 적은 일은 넣지 않는다", () => {
     const wl = W([en("a", "매출 세금계산서 정정", said), ...["b", "c", "d", "e", "f", "g"].map((x, i) => en(x, `사무실 점검 ${i}`, { cause: "부서 요청" })), en("h", "명함 신청")]);

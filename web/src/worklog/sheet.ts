@@ -1,4 +1,4 @@
-// 업무 보고(일일·주간·월간·연간)의 문서 머리와 첫 장: 업무 총괄 · 처리 내역 · 진행 중(사용자 승인 시안 2026-12-25 「1안」).
+// 업무 보고의 문서 머리와 첫 장. 일일·주간: 업무 총괄 · 처리 내역 · 진행 중(사용자 승인 시안 2026-12-25 「1안」), 월간·연간: 총괄 · 주요 업무 · 진행 중 한 장(briefPage).
 // 결재란·대표가 정할 것은 없다. 숫자는 rolepage.ts 에서만 센다. 처리 시각은 일일에만, 걸린 시간은 본인 화면에만.
 import { cnt } from "../calc/money";
 import { grid, item, weekLabel } from "../report/docs";
@@ -49,7 +49,7 @@ export function briefPage(p: RolePage, main: MainRow[]): string {
   const works = grid(["업무 구분|q", "무엇을", "왜", "어떻게", "결과"], byDuty(main, (x) => c(x.what) + c(x.why) + c(x.how) + c(x.result)));
   // 많으면 기한이 가까운 것부터 싣고 나머지는 건수로.
   const near = new Set([...p.ongoing].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")).slice(0, GOING_MAX)), shown = p.ongoing.filter((x) => near.has(x)), more = p.ongoing.length - shown.length;
-  const going = grid(["업무 구분|q", "업무", "진행 상태"], [...byDuty(shown, (x: OngoingRow) => c(clip(x.title, 36)) + `<td>${esc(clip(x.how, 54)) || "진행 중"}</td>`), ...(more ? [`<tr class="duty"><td class="q" colspan="3">외 ${cnt(more)}건</td></tr>`] : [])]);
+  const going = grid(["업무 구분|q", "업무", "진행 상태"], [...byDuty(shown, (x: OngoingRow) => c(x.own.title ? x.title : clip(x.title, 36)) + `<td>${esc(x.own.how ? x.how : clip(x.how, 54)) || "진행 중"}</td>`), ...(more ? [`<tr class="duty"><td class="q" colspan="3">외 ${cnt(more)}건</td></tr>`] : [])]);
   return `<div class="wl-sheet wl-brief">${item(1, "업무 총괄", total)}${item(2, "주요 업무", main.length ? works : none)}${item(3, "진행 중인 업무", shown.length ? going : none)}</div>`;
 }
 

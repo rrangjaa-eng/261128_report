@@ -12,10 +12,11 @@ import { briefPage, docHead, firstPage, paperPeriod, type MainRow } from "./shee
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { getProjReviews, projectsByDay } from "./projreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
-import { addDays, aggregate, compareQty, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
+import { addDays, aggregate, compareQty, confirmedText, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
 import { clip, impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
+import { threadIndex } from "./thread";
 import { docNo, esc } from "../report/format";
 import { addMonths } from "../calc/util";
 import { FS } from "../report/charts";
@@ -84,7 +85,7 @@ export function reportPaper(r: Report, wl: Worklog, today: string): Paper {
   if (r.confirmed) return { html: r.confirmed.html, detail: r.confirmed.html.includes("wl-attach") ? "" : build(r, wl, today, false).detail };
   return build(r, wl, today, true);
 }
-export const reportHtml = (r: Report, wl: Worklog, today: string): string => (r.confirmed ? r.confirmed.html : buildHtml(r, wl, today, true));
+export const reportHtml = (r: Report, wl: Worklog, today: string): string => reportPaper(r, wl, today).html;
 export const buildHtml = (r: Report, wl: Worklog, today: string, draft: boolean): string => build(r, wl, today, draft).html;
 export const detailHtml = (r: Report, wl: Worklog, today: string): string => reportPaper(r, wl, today).detail;
 
@@ -114,26 +115,41 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
 
 /** 월간·연간의 「주요 업무」: 업무 줄 가운데 여섯 건까지. 연간은 고른 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례. 고르지 않은 진행 중 업무는 아래 항목에만. */
 function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[] {
-  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Set(page.ongoing.map((x) => x.key)), id = (l: Line) => l.item.key.slice(2);
+  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Set(page.ongoing.map((x) => x.key)), id = (l: Line) => l.item.key.slice(2), threads = threadIndex(wl).byKey;
   const own = new Set(ls.filter((l) => !l.item.key.startsWith("l:")).map(id));
-  const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []) }));
+  const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []), before: threads.get(id(l))?.entries }));
   const rest = (xs: typeof all) => xs.filter((x) => !going.has(id(x.l)));
   const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
   const xs = r.kind === "year" ? (r.picks ? all : rest(all)) : [...picked, ...mainOrder(rest(all), wl)];
-  return [...new Set(xs)].slice(0, MAIN_MAX).map((x) => mainRow(x.l, mainDuty(x, wl))).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
+  return [...new Set(xs)].slice(0, MAIN_MAX).map((x) => mainRow(x, mainDuty(x, wl))).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
 }
 /** 주요 업무에 싣지 않는 조각: 날짜·횟수처럼 날짜별 내역에서 볼 것. */
 const NOT_MAIN = new Set(["이전", "대표 보고", "처리량", "근거", "남은 일", "다음 조치", "결과 확인일"]), STEP_ONLY = /^(?:\d{1,2}\. \d{1,2}\. (?:시작|진행|완료)|중간: .*)$/;
-/** 칸에 들어갈 만큼만: 같은 말은 한 번, 조각(쉼표·쌍반점)째 싣고 첫 조각부터 길면 말줄임표. */
-const brief = (s: string, max: number) => [...new Set(s.split(/[,;] /))].reduce((a, x) => (!a ? clip(x, max) : a.length + x.length + 2 <= max && !a.endsWith("…") ? `${a}, ${x}` : a), "");
+/** 칸에 들어갈 만큼만: 같은 말은 한 번, 조각(쉼표·쌍반점)째 싣는다. 뺀 조각이 있으면 말줄임표. 금액이 든 조각은 자르지도 빼지도 않는다(코드 검토 2026-12-27). */
+function brief(s: string, max: number): string {
+  const xs = [...new Set(s.split(/[,;] /))], money = (x: string) => /\d[만억천]*원/.test(x), room = max - xs.filter(money).reduce((n, x) => n + x.length + 2, 0), on: string[] = [];
+  let n = 0, full = false;
+  for (const x of xs) {
+    if (money(x)) { on.push(x); continue; }
+    if (full) continue;
+    if (n && n + x.length + 2 > room) { full = true; continue; }
+    on.push(n ? x : clip(x, Math.max(room, 12))); n += x.length + 2;
+    if (on.at(-1)!.endsWith("…")) full = true;
+  }
+  const out = on.join(", ");
+  return on.length < xs.length && !out.endsWith("…") ? `${out.replace(/[.\s]+$/, "")}…` : out;
+}
 /** 이어진 일의 조치마다 붙는 역할 꼬리표(draft.ts workLine). */
 const ROLE_TAG = new RegExp(`\\((?:${ROLES.map((x) => ROLE_NAME[x]).join("|")})\\)(?=$|[,;] )`, "g");
-/** 업무 줄 → 주요 업무 한 줄(칸마다 석 줄 안팎이라 A4 한 장에 들어감). 자동 문장은 짧게 줄이고, 직접 고친 문장은 적은 그대로. */
-function mainRow(l: Line, duty: MainRow["duty"]): MainRow {
-  const q = parse(l.text), auto = l.state === "자동" || l.state === "새 항목", short = (x: string, n: number) => (auto ? brief(x, n) : x);
-  const of = (c: WorkCell) => join(q.segs.filter((x) => !(x.name && NOT_MAIN.has(x.name)) && !STEP_ONLY.test(x.raw) && ((x.name && WORK_CELL[x.name]) || "어떻게") === c).map((x) => (x.name ? x.raw.slice(x.raw.indexOf(":") + 1).trim() : x.raw)));
-  const result = of("결과"), plain = auto ? result.replace(/앞의 \S+건 생략; /, "").replace(/ \((?:\d{1,2}\. \d{1,2}\. )?(?:[^()]* )?확인\)/g, "") : result;
-  return { duty, what: auto ? clip(q.title, 30) : q.title, why: short(of("왜"), 46), how: short(auto ? of("어떻게").replace(ROLE_TAG, "") : of("어떻게"), 48), result: short(plain, 20) };
+/** 업무 줄 → 주요 업무 한 줄(칸마다 석 줄 안팎이라 A4 한 장에 들어감). 자동 문장은 짧게 줄이고, 직접 고친 문장은 적은 그대로(고치며 새로 적은 조각은 이름까지). */
+function mainRow({ l, entries }: MainWork & { l: Line }, duty: MainRow["duty"]): MainRow {
+  const q = parse(l.text), auto = l.state === "자동" || l.state === "새 항목", was = new Set(auto ? [] : parse(l.auto).segs.map((x) => x.raw)), short = (x: string, n: number) => (auto ? brief(x, n) : x);
+  const made = (raw: string) => auto || was.has(raw), sure = entries.flatMap((e) => (e.detail?.result?.trim() ? [` (${confirmedText(e.detail)})`] : []));
+  const of = (c: WorkCell) => join(q.segs.filter((x) => !(made(x.raw) && ((x.name && NOT_MAIN.has(x.name)) || STEP_ONLY.test(x.raw))) && ((x.name && WORK_CELL[x.name]) || "어떻게") === c)
+    .map((x) => (x.name && (made(x.raw) || PLAIN.has(x.name) || DATED.test(x.name)) ? x.raw.slice(x.raw.indexOf(":") + 1).trim() : x.raw)));
+  // 언제·누가 확인했는지는 날짜별 내역에서 본다: 시스템이 붙인 글만 정확히 뺀다(적은 글의 괄호는 그대로).
+  const result = of("결과"), plain = auto ? sure.reduce((t, x) => t.replaceAll(x, ""), result.replace(/앞의 \S+건 생략; /, "")) : result;
+  return { duty, what: auto ? clip(q.title, 30) : q.title, why: short(of("왜"), 46), how: short(auto ? of("어떻게").replace(ROLE_TAG, "") : of("어떻게"), 48), result: short(plain, 26) };
 }
 function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const wl = forReport(wl0);

@@ -21,7 +21,7 @@ import { EVENT_TYPE, guessType, WORK_TYPES, type WorkType } from "./worktype";
 /** types = 처리 건수를 업무 종류로 나눈 것(많은 것부터). 합은 acts 와 같다. */
 export interface DutyCount { duty: Duty; acts: number; types: { type: WorkType; n: number }[]; done: number; ongoing: number; kept: number; keptAll: number }
 export interface DoneRow { duty: Duty; type: WorkType; title: string; how: string; n: number; first: string; last: string; entries: Entry[] }
-export interface OngoingRow { duty: Duty; key: string; title: string; how: string; due?: string; entries: Entry[] }
+export interface OngoingRow { duty: Duty; key: string; title: string; how: string; due?: string; entries: Entry[]; own: { title: boolean; how: boolean } }   // own = 보고서에서 직접 고친 칸(줄이지 않음)
 export interface RolePage { duties: DutyCount[]; done: DoneRow[]; ongoing: OngoingRow[] }
 
 const EVENT_NAME: Record<SiteEventType, string> = { "이체 파일": "대량이체", "대표 보고 인쇄": "대표 보고 작성", "경영관리 보고 인쇄": "보고 근거 대조", "대표 보고 고침": "대표 보고 수정", "자료 수집": "" };
@@ -58,7 +58,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   const cards = ongoingAt(wl, end), going = new Set(cards.map((c) => c.key));
   const ongoing = cards.filter((c) => said.get(`o:${c.key}`) !== null && !(byKey.has(c.key) && gone(byKey.get(c.key)!))).map((c): OngoingRow => {
     const o = said.get(`o:${c.key}`), w = byKey.has(c.key) ? edited(byKey.get(c.key)!) : undefined;
-    return { duty: dutyOfType(typeOf(c.entries[0] ?? { text: c.title })), key: c.key, title: o?.title ?? w?.title ?? c.title.trim(), how: progress(c, w?.how, o?.next), ...(c.due ? { due: c.due } : {}), entries: c.entries };
+    return { duty: dutyOfType(typeOf(c.entries[0] ?? { text: c.title })), key: c.key, title: o?.title ?? w?.title ?? c.title.trim(), how: progress(c, w?.how, o?.next), ...(c.due ? { due: c.due } : {}), entries: c.entries, own: { title: !!(o?.title ?? w?.title), how: !!(o?.next ?? w?.how) } };
   });
 
   // 건수는 여기서 정한다: 업무(줄기) 하나에 한 건 + 처리 기록 + 장부 전표·승인은 종류마다 묶어서 한 건. 아래에서 줄을 어떻게 나누든 합은 같다.

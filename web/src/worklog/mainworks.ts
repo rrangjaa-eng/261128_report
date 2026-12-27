@@ -5,8 +5,9 @@ import { DUTIES, dutyOf, type Duty } from "./duty";
 import type { Entry, Worklog } from "./model";
 
 export const MAIN_MAX = 6, MAIN_TEXT = "여섯 건";
-export interface MainWork { title: string; entries: Entry[] }
-export const mainDuty = (w: MainWork, wl: Worklog): Duty => dutyOf(w.entries[0] ?? { text: w.title }, wl);
+/** before = 이 기간 앞에 적은 같은 업무의 일지(이 기간에 적은 것이 없으면 구분을 여기서 읽는다, 총괄 표와 같음). */
+export interface MainWork { title: string; entries: Entry[]; before?: Entry[] }
+export const mainDuty = (w: MainWork, wl: Worklog): Duty => dutyOf(w.entries[0] ?? w.before?.[0] ?? { text: w.title }, wl);
 const has = (es: Entry[], ...ks: ("problem" | "cause" | "action" | "result")[]) => es.some((e) => ks.some((k) => e.detail?.[k]?.trim()));
 /** 까닭·조치·결과 가운데 적은 것의 수. */
 export const told = ({ entries: es }: MainWork) => Number(has(es, "problem", "cause")) + Number(has(es, "action")) + Number(has(es, "result"));
