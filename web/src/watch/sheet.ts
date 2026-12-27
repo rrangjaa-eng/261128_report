@@ -87,9 +87,11 @@ export function renderWatch(c: WatchCtx): string {
 
 const cellText = (v: string | number | null, c: WatchCol) => (v === null ? "—" : typeof v === "string" || c.unit === null ? esc(String(v)) : unitText(v, c.unit));
 const partOf = (c: WatchCol) => (c.part ? ` data-part="${esc(c.part)}"` : c.unit === null ? "" : ' data-part=""');   // "" = 합계 칸(이름 칸은 늘 보여 묶음 없음)
+/** 표에서 「주의」 붙은 줄의 까닭(calc/watch.ts 가 쓴 것 그대로) — 표 바로 위에 한 줄씩. */
+const flagList = (d: Pick<WatchDetail, "rows">): string => { const li = d.rows.flatMap((l) => (l.flag ? [`<li><b>${esc(String(l.cells[0] ?? ""))}</b> ${esc(l.why)}</li>`] : [])).join(""); return li ? `<ul class="w-flags">${li}</ul>` : ""; };
 /** 휴대폰은 줄마다 쌓기(.ft-stack). pk = 보던 쪽을 기억하는 이름(항목·고른 줄마다 다르게). pick 이 undefined 면 줄을 고를 수 없는 표. */
 const table = (cls: string, pk: string, d: Pick<WatchDetail, "cols" | "rows">, pick?: string | null) =>
-  `<div class="w-box ft-stack"><table class="${cls}" data-pk="${esc(pk)}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}${partOf(c)}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
+  `${flagList(d)}<div class="w-box ft-stack"><table class="${cls}" data-pk="${esc(pk)}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}${partOf(c)}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
     `<tr data-ft-row${pick === undefined ? "" : ` class="pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"`}>${l.cells.map((v, i) => { const c = d.cols[i]!, t = cellText(v, c);
       return c.unit === null ? `<td class="c-name" title="${t}"${i ? ` data-l="${esc(c.label)}"` : ""}>${i === 0 && l.flag ? `<span class="tag">${esc(l.flag)}</span> ` : ""}${t}</td>` : `<td class="n" data-l="${esc(c.label)}"${partOf(c)}>${t}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 

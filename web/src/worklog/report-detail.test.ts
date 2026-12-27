@@ -3,7 +3,7 @@ import { emptyWorklog, forReport, type Worklog } from "./model";
 import { aggregate } from "./aggregate";
 import { candidates, collectEvent, transferEvent } from "./events";
 import { newReport } from "./draft";
-import { buildHtml } from "./paper";
+import { buildHtml, detailHtml } from "./paper";
 import { dayFlow } from "./flow";
 
 // 테스트용 가상 자료(사용자 2026-12-01: 일지 내용이 보고에 안 나옴 · 프로그램 작업은 보고에서 뺌)
@@ -54,9 +54,9 @@ describe("업무 실적 및 성과 보고: 부서별 영업외 수익(장부)", 
     const MG = { deptCode: "0004", deptName: "경영관리" };
     const r = newReport(wl, "month", "2099-01-05", "r9", t);
     setLedger(null);
-    expect(buildHtml(r, wl, "2099-01-31", true)).not.toContain("영업외 수익(장부, 부서별)");
+    expect(detailHtml(r, wl, "2099-01-31")).not.toContain("영업외 수익(장부, 부서별)");
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: null, nonOp: nonOpFrom([{ ...line("20990115", "1", "92200", 0, 3_000_000), ...MG }]) });
-    const h = buildHtml(r, wl, "2099-01-31", true).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const h = detailHtml(r, wl, "2099-01-31").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     setLedger(null);
     expect(h).toContain("영업외 수익(장부, 부서별)");
     expect(h).toMatch(/경영관리 \S+ 3,000,000/);

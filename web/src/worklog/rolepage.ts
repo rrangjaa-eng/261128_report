@@ -18,16 +18,17 @@ import { dayTimes } from "./worktime";
 import { EVENT_TYPE, guessType, WORK_TYPES, type WorkType } from "./worktype";
 
 /** acts = 처리 건수(이 기간에 실제로 처리한 수: 일지 기록·끝낸 할 일·전표·승인마다 하나), done·ongoing = 업무 수(이어진 일은 몇 번을 처리해도 하나). */
-export interface DutyCount { duty: Duty; acts: number; done: number; ongoing: number; kept: number; keptAll: number }
+/** types = 처리 건수를 업무 종류로 나눈 것(많은 것부터). 합은 acts 와 같다. */
+export interface DutyCount { duty: Duty; acts: number; types: { type: WorkType; n: number }[]; done: number; ongoing: number; kept: number; keptAll: number }
 export interface DoneRow { duty: Duty; type: WorkType; title: string; how: string; n: number; first: string; last: string; entries: Entry[] }
-export interface OngoingRow { duty: Duty; key: string; title: string; how: string; due?: string; entries: Entry[] }
+export interface OngoingRow { duty: Duty; key: string; title: string; how: string; due?: string; entries: Entry[]; own: { title: boolean; how: boolean } }   // own = 보고서에서 직접 고친 칸(줄이지 않음)
 export interface RolePage { duties: DutyCount[]; done: DoneRow[]; ongoing: OngoingRow[] }
 
 const EVENT_NAME: Record<SiteEventType, string> = { "이체 파일": "대량이체", "대표 보고 인쇄": "대표 보고 작성", "경영관리 보고 인쇄": "보고 근거 대조", "대표 보고 고침": "대표 보고 수정", "자료 수집": "" };
 
 const same = (x: string) => x.replace(/[.\s]/g, "");
 /** 글을 쉼표로 잇는다: 빈 것과 앞의 글에 이미 든 것은 빼고, 끝의 마침표는 지운다. */
-const join = (xs: (string | undefined)[]) => {
+export const join = (xs: (string | undefined)[]) => {
   const out: string[] = [];
   for (const x of xs.map((v) => (v ?? "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "")).filter(Boolean)) if (!out.some((y) => same(y).includes(same(x)))) out.push(x);
   return out.join(", ");
@@ -57,7 +58,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   const cards = ongoingAt(wl, end), going = new Set(cards.map((c) => c.key));
   const ongoing = cards.filter((c) => said.get(`o:${c.key}`) !== null && !(byKey.has(c.key) && gone(byKey.get(c.key)!))).map((c): OngoingRow => {
     const o = said.get(`o:${c.key}`), w = byKey.has(c.key) ? edited(byKey.get(c.key)!) : undefined;
-    return { duty: dutyOfType(typeOf(c.entries[0] ?? { text: c.title })), key: c.key, title: o?.title ?? w?.title ?? c.title.trim(), how: progress(c, w?.how, o?.next), ...(c.due ? { due: c.due } : {}), entries: c.entries };
+    return { duty: dutyOfType(typeOf(c.entries[0] ?? { text: c.title })), key: c.key, title: o?.title ?? w?.title ?? c.title.trim(), how: progress(c, w?.how, o?.next), ...(c.due ? { due: c.due } : {}), entries: c.entries, own: { title: !!(o?.title ?? w?.title), how: !!(o?.next ?? w?.how) } };
   });
 
   // 건수는 여기서 정한다: 업무(줄기) 하나에 한 건 + 처리 기록 + 장부 전표·승인은 종류마다 묶어서 한 건. 아래에서 줄을 어떻게 나누든 합은 같다.
@@ -107,18 +108,20 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   }).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
 
   const kept = keptSummary(keptRows(full, start, end, today));
-  const acts = new Map<Duty, number>(), act = (d: Duty, n: number) => acts.set(d, (acts.get(d) ?? 0) + n);
-  const cardDuty = new Map(cards.map((c) => [c.key, dutyOfType(typeOf(c.entries[0] ?? { text: c.title }))]));
+  // 처리 건수는 업무 종류마다 세고, 업무 구분의 건수는 그 합이다.
+  const acts = new Map<WorkType, number>(), act = (x: WorkType, n: number) => acts.set(x, (acts.get(x) ?? 0) + n);
+  const cardType = new Map(cards.map((c) => [c.key, typeOf(c.entries[0] ?? { text: c.title })]));
   // 초안을 넣기만 한 일지는 짝지은 건수, 직접 쓴 일지는 기록 하나(근거로 붙인 건수가 더 많으면 그 건수).
   const actsOf = (w: Work) => sumOf(w.entries.filter((e) => !hidden(e.id)).map((e) => { const n = sumOf(KINDS.map((k) => batch.get(k)!.of.get(e.id) ?? 0)); return pures.get(w) ? n : Math.max(1, n); }))
     + w.bare.filter((t) => !hidden(t.id)).length + (w.closedOn && !hidden(w.key) ? 1 : 0);
-  for (const w of all) act(cardDuty.get(w.key) ?? dutyOfType(homeType(w)), actsOf(w));
-  for (const x of evs) act(DUTY_OF[EVENT_TYPE[x.type]], 1);
-  for (const k of KINDS) act(dutyOfType(KIND_TYPE[k]), leftOf(k));
+  for (const w of all) act(cardType.get(w.key) ?? homeType(w), actsOf(w));
+  for (const x of evs) act(EVENT_TYPE[x.type], 1);
+  for (const k of KINDS) act(KIND_TYPE[k], leftOf(k));
   const duties = DUTIES.map((duty): DutyCount => {
     const d = done.filter((x) => x.duty === duty).reduce((n, x) => n + x.n, 0), o = ongoing.filter((x) => x.duty === duty).length;
     const ks = kept.filter((k) => dutyOfType(typeOf({ text: k.task })) === duty);
-    return { duty, acts: acts.get(duty) ?? 0, done: d, ongoing: o, kept: ks.reduce((n, k) => n + k.kept, 0), keptAll: ks.reduce((n, k) => n + k.total, 0) };
+    const types = WORK_TYPES.filter((x) => dutyOfType(x) === duty && acts.get(x)).map((type) => ({ type, n: acts.get(type)! })).sort((a, b) => b.n - a.n);
+    return { duty, acts: sumOf(types.map((x) => x.n)), types, done: d, ongoing: o, kept: ks.reduce((n, k) => n + k.kept, 0), keptAll: ks.reduce((n, k) => n + k.total, 0) };
   });
   return { duties, done, ongoing };
 }
