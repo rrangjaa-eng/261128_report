@@ -25,7 +25,7 @@ const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 const ROUTES = [
   { hash: "#today", page: "today", title: "주간 보고", must: '#check-week table.rck tr[data-ck="pay"]' },   // 첫 화면 = 보고 전 확인표(2026-12-25)
   { hash: "#today/month", page: "today", title: "월간 보고", must: '#check-month table.rck tr[data-ck="sales"]' },
-  { hash: "#today/todo", page: "today", title: "현황", must: "#today-list .today-tbl tbody tr.today-g" },   // 그 밖의 할 일(예전 첫 화면 목록 그대로)
+  { hash: "#today/todo", page: "today", title: "현황", must: "#todo-sheet table.csh-todo tbody tr.csh-x[data-ft-row]" },   // 그 밖의 할 일(새 배치 2026-12-27): 표 한 장, 줄을 펴면 근거
   { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
   // 업무 보고는 업무일지 메뉴의 탭(사용자 2026-12-02): 업무일지에 불, 탭 줄에서 「업무 보고」가 눌림, 보고서 메뉴 위 단추에는 없음.
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
@@ -33,7 +33,7 @@ const ROUTES = [
   { hash: "#results", page: "results", title: "프로젝트", cur: "project", table: "#page-results" },
   { hash: "#results/pl", page: "results", title: "손익·세금", cur: "profit", must: "#r-o-sales table.csh-r tbody tr[data-row='net']" },
   { hash: "#results/cost", page: "results", title: "손익·세금", cur: "profit", must: "#r-cost-t table.csh-cost tbody tr.csh-x[data-ft-row]" },   // 비용표(보고 달)
-  { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#watch .md-cols .w-left" },   // 「경영 살핌」 부분(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
+  { hash: "#watch", page: "watch", title: "손익·세금", cur: "profit", must: "#r-watch-t table.csh-watch tbody tr.csh-x[data-ft-row]" },   // 「경영 살핌」 부분(새 배치 2026-12-27): 표 한 장, 줄을 펴면 자세히
   { hash: "#results/clients", page: "results", title: "프로젝트", cur: "project", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   // 4주 자금 표. has: 접힌 펼침 줄 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
@@ -42,7 +42,7 @@ const ROUTES = [
   { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.csh-x[data-ft-row]" },   // 자금계획 변동(줄 기록 ↔ 지금)
   // 보고서: 넓은 화면은 먼저 낼 보고를 바로 열고 위 종류 단추에서, 휴대폰은 목록에서 업무 보고(업무일지 탭)로 간다
   { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']", pc: { title: "주간", must: "#report .rv-tabs a[href='#log/report']" } },
-  { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing" },
+  { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing", must: "#closing-sheet tr[data-step]" },
   { hash: "#data", page: "data", title: "자료", cur: "data", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
   { hash: "#report/month", page: "reports", title: "월간", table: "#report" },
@@ -169,22 +169,44 @@ async function withExtension(vp) {
     const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report .rv-tabs"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
     if (!/^#report\//.test(b.hash) || !b.back.includes("현황") || !b.above) problems.push(`현황에서 온 보고서 돌아가기 줄 ${JSON.stringify(b)}`);
   });
+  // 펼친 줄이 든 표를 다시 그려도(자료가 바뀌어 다시 계산) 그 줄이 다른 쪽으로 숨지 않고, 나뉜 쪽이 있으면 쪽 넘기는 단추가 보인다(펼친 칸 안 표의 단추와 섞이지 않게).
+  if (vp.name === "pc") await step(`표 한 장 · ${vp.name} · 다시 그려도 펴 둔 줄이 보임`, page, log, async (problems) => {
+    const look = () => page.evaluate(() => {
+      const box = [...document.querySelectorAll("#r-watch-t [data-ft]")].find((b) => b.offsetParent), row = box.querySelector(":scope > .ft-scroll > table > tbody > tr.xr:not([hidden])");
+      return { open: !!row?.offsetHeight, off: box.querySelectorAll(":scope > .ft-scroll > table > tbody > tr[data-ft-row].pg-off").length, nav: !box.querySelector(":scope > .ft-pager").hidden };
+    });
+    const check = async (when) => { const r = await look(); if (!r.open) problems.push(`${when}: 펴 둔 줄이 안 보임`); if (r.off && !r.nav) problems.push(`${when}: 다른 쪽에 ${r.off}줄이 있는데 쪽 넘기는 단추가 없음`); };
+    await page.evaluate(() => { location.hash = "#watch"; }); await page.waitForTimeout(300);
+    await page.locator("#r-watch-t button[data-span]").nth(1).click();   // 줄이 많아 쪽이 나뉘는 「모두」 보기
+    await page.evaluate(() => { location.hash = "#watch/cost-trend"; }); await page.waitForTimeout(300);
+    await check("주소로 폄");
+    const to = page.locator('#watch select[data-k="to"]:visible'), was = await to.inputValue(), opts = await to.locator("option").evaluateAll((os) => os.map((o) => o.value));
+    await to.selectOption(opts.find((v) => v !== was)); await page.waitForTimeout(700);
+    await check("견주는 달을 바꿈");
+    await to.selectOption(was); await page.waitForTimeout(700);
+    await check("견주는 달을 되돌림");
+  });
   // 경영 살핌: 항목마다 자세히 표가 칸 안에 들어가고(달 칸이 많으면 작은 탭), 이름이 세로로 쪼개지지 않는다(사용자 2026-12-26 「계정이 세로로 나오는 것도 불편한데」).
   await step(`경영 살핌 · ${vp.name} · 모든 항목 표가 칸 안에`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#watch"; }); await page.waitForTimeout(400);
-    const keys = await page.evaluate(() => [...document.querySelectorAll('#watch .w-list a[href^="#watch/"]')].map((a) => a.getAttribute("href")));
+    const keys = await page.evaluate(() => [...document.querySelectorAll('#watch tr[data-x^="a-"]')].map((t) => `#watch/${t.dataset.x.slice(2)}`));
     if (keys.length < 20) problems.push(`경영 살핌 항목이 ${keys.length}개뿐`);
     for (const k of keys) {
       await page.evaluate((h) => { location.hash = h; }, k); await page.waitForTimeout(120);
-      const r = await page.evaluate(() => {
-        const box = document.querySelector("#watch .w-right"), end = box.getBoundingClientRect().right;
+      const r = await page.evaluate((key) => {
+        // 그 주소가 가리키는 줄이 펴져 있어야 한다(달라진 것에 있으면 거기, 없으면 모두에서).
+        const box = ["c", "a"].map((id) => document.getElementById(`x-${id}-${key}`)).find((x) => x && !x.hidden && visible(x));
+        if (!box) return { closed: true };
+        const end = box.getBoundingClientRect().right;
         // 실제 금액 너비(열 자리)로 넓혀 본다: 가짜 자료는 금액이 짧아 넘침이 안 드러났다.
         document.querySelectorAll("#watch .w-detail td.n").forEach((td) => { if (/^[\u2212\d,]{4,}$/.test(td.textContent)) td.textContent = "123,456,789"; });
-        const wr = document.querySelector("#watch .w-right"); wr.style.paddingRight = "1px"; setTimeout(() => { wr.style.paddingRight = ""; }, 20);   // 너비를 한 번 흔들어 탭 나눔을 다시 재게
+        const wr = box.firstElementChild, pad = getComputedStyle(wr).paddingRight; wr.style.paddingRight = `${parseFloat(pad) + 1}px`; setTimeout(() => { wr.style.paddingRight = ""; }, 20);   // 너비를 한 번 흔들어 탭 나눔을 다시 재게
         return new Promise((ok) => setTimeout(() => ok({ over: [...box.querySelectorAll("table")].filter((t) => visible(t) && t.getBoundingClientRect().right > end + 2).map((t) => Math.round(t.getBoundingClientRect().right - end)), split: window.__splitCells(box),
           narrow: [...box.querySelectorAll(".w-detail tbody td:first-child")].filter((td) => visible(td) && !/^\d+월/.test(td.textContent) && td.clientWidth < 80 && td.scrollWidth > td.clientWidth + 1).length,
-          tabs: [...box.querySelectorAll(".stabs button")].map((b) => b.textContent) }), 60));
-      });
+          how: !!box.querySelector(".w-how") }), 60));
+      }, k.slice("#watch/".length));
+      if (r.closed) { problems.push(`${k} 줄이 안 펴짐`); continue; }
+      if (!r.how) problems.push(`${k} 계산 방법이 없음`);
       if (r.over.length) problems.push(`${k} 표가 칸 밖으로 ${r.over.join(",")}px`);
       if (r.split.length) problems.push(`${k} 낱말 쪼개짐 ${r.split.slice(0, 2).join(" / ")}`);
       if (r.narrow) problems.push(`${k} 이름이 80px 도 못 되게 잘림 ${r.narrow}칸`);
@@ -192,12 +214,12 @@ async function withExtension(vp) {
     if (vp.name !== "pc") return;
     // 탭을 누르면 그 묶음 칸만, 이름 칸은 늘 보인다. 넓은 화면이면 탭 없이 모두.
     await page.evaluate(() => { location.hash = "#watch/cost-trend"; }); await page.waitForTimeout(200);
-    await page.evaluate(() => document.querySelectorAll("#watch .w-detail td.n").forEach((td) => { td.textContent = "123,456,789"; }));
-    const heads = () => page.evaluate(() => [...document.querySelectorAll("#watch .w-detail thead th")].filter(visible).map((x) => x.textContent));
+    await page.evaluate(() => document.querySelectorAll("#x-a-cost-trend .w-detail td.n").forEach((td) => { td.textContent = "123,456,789"; }));
+    const heads = () => page.evaluate(() => [...document.querySelectorAll("#x-a-cost-trend .w-detail thead th")].filter(visible).map((x) => x.textContent));
     await page.setViewportSize({ width: 1240, height: 800 }); await page.waitForTimeout(400);
     const sum = await heads();
     if (sum[0] !== "계정" || !sum.includes("올해") || sum.some((x) => /^\d+월$/.test(x))) problems.push(`좁을 때 첫 탭은 합계 칸이어야 함: ${sum}`);
-    await page.locator("#watch .w-right .stabs button").nth(1).click();
+    await page.locator("#x-a-cost-trend .stabs button").nth(1).click();
     const mon = await heads();
     if (mon[0] !== "계정" || mon.length < 2 || !mon.slice(1).every((x) => /^\d+월$/.test(x))) problems.push(`달 탭은 이름과 달 칸만: ${mon}`);
     // 고르지 않은 칸은 화면에서만 숨긴다(인쇄 = 모든 칸).
@@ -205,7 +227,7 @@ async function withExtension(vp) {
     if (!paper.includes("올해") || !paper.includes("1월")) problems.push(`인쇄에서 칸이 빠짐: ${paper}`);
     // 지금 쪽의 금액이 짧아도 다른 쪽에 긴 금액이 있으면 탭을 그대로 둔다.
     const kept = await page.evaluate(async () => {
-      const t = document.querySelector("#watch .w-detail"), row = t.tBodies[0].rows[0], c = row.cloneNode(true);
+      const t = document.querySelector("#x-a-cost-trend .w-detail"), row = t.tBodies[0].rows[0], c = row.cloneNode(true);
       t.querySelectorAll("tbody td.n").forEach((td) => { td.textContent = "1"; });
       c.classList.add("pg-off"); c.querySelectorAll("td.n").forEach((td) => { td.textContent = "123,456,789"; }); t.tBodies[0].append(c);
       const box = t.parentElement; box.style.paddingRight = "1px"; await new Promise((ok) => setTimeout(ok, 80));
@@ -215,7 +237,7 @@ async function withExtension(vp) {
     if (!kept.nav || !kept.off) problems.push(`다른 쪽의 긴 금액을 안 재고 탭을 거둠 ${JSON.stringify(kept)}`);
     await page.setViewportSize({ width: 3200, height: 800 }); await page.waitForTimeout(400);
     const all = await heads();
-    if (!all.includes("올해") || !all.includes("1월") || await page.locator("#watch .w-right .stabs:visible").count()) problems.push(`넓으면 모든 칸을 탭 없이: ${all}`);
+    if (!all.includes("올해") || !all.includes("1월") || await page.locator("#x-a-cost-trend .stabs:visible").count()) problems.push(`넓으면 모든 칸을 탭 없이: ${all}`);
     await page.setViewportSize({ width: vp.width, height: vp.height }); await page.waitForTimeout(200);
   });
   // 현황 보고 전 확인표(사용자 승인 2026-12-25): 행마다 근거 화면이 실제로 열리고, 확인할 것이 있는 행만 노란 바탕, 배지 = 주간 노란 행 수.
@@ -240,15 +262,48 @@ async function withExtension(vp) {
     }
     await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(200);
   });
-  // 법인세 예상 표 줄을 고르면 오른쪽(휴대폰은 아래) 「선택한 항목」에 그 줄 풀이 하나만(코덱스 04). 처음엔 추가 납부세액.
-  await step(`결산 · ${vp.name} · 법인세 예상 줄 고르면 풀이`, page, log, async (problems) => {
-    await page.evaluate(() => { location.hash = "#closing/tax"; }); await page.waitForTimeout(500);
-    const st = () => page.evaluate(() => ({ sel: [...document.querySelectorAll(".est-cols tr.is-sel")].map((x) => x.dataset.step), shown: [...document.querySelectorAll(".est-cols .est-help")].filter((x) => !x.hidden).map((x) => x.dataset.step) }));
-    const a = await st();
-    if (a.sel.join() !== "payable" || a.shown.join() !== "payable") problems.push(`처음 ${JSON.stringify(a)}`);
-    await page.locator('.est-cols tr[data-step="pretax"]').click(); await page.waitForTimeout(200);
-    const b = await st();
-    if (b.sel.join() !== "pretax" || b.shown.join() !== "pretax") problems.push(`세전이익 고른 뒤 ${JSON.stringify(b)}`);
+  // 결산·세금 표 한 장(closing/sheet.ts): 단계 일곱이 줄, 하나만 펴짐. 주소·단추·줄이 같은 곳을 연다.
+  await step(`결산 · ${vp.name} · 단계 줄을 누르면 그 단계의 줄, 줄을 누르면 근거`, page, log, async (problems) => {
+    const st = () => page.evaluate(() => {
+      const on = (q) => [...document.querySelectorAll(q)].filter(visible);
+      return { hash: decodeURIComponent(location.hash), on: on('#closing button[data-part][aria-expanded="true"]').map((x) => x.dataset.part).join(), bodies: on("#closing tbody[data-part-body]").map((x) => x.dataset.partBody).join(), rows: on("#closing tbody[data-part-body] > tr.xr").map((x) => x.id).join() };
+    });
+    const want = async (say, w) => { const r = await st(); for (const [k, v] of Object.entries(w)) if (r[k] !== v) problems.push(`${say}: ${k} ${JSON.stringify(r[k])} (기대 ${JSON.stringify(v)})`); };
+    const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(400); };
+    await go("#closing/tax"); await want("처음", { on: "tax", bodies: "tax", rows: "" });
+    await page.locator('#closing tr[data-x="cl-tax-pretax"] .cs-b').click(); await page.waitForTimeout(200);
+    await want("세전이익", { rows: "x-cl-tax-pretax" });
+    await page.locator('#x-cl-tax-pretax .stabs button:has-text("감가상각비")').click(); await page.waitForTimeout(200);
+    if (!(await page.evaluate(() => visible(document.querySelector("#c-dep").parentElement)))) problems.push("「감가상각비」 작은 탭이 안 열림");
+    await page.locator('#closing tr[data-step="credits"]').click({ position: { x: 60, y: 12 } }); await page.waitForTimeout(400);
+    const sy = await page.evaluate(() => Math.round(document.querySelector('#closing tr[data-step="credits"]').getBoundingClientRect().bottom));
+    if (sy < 0 || sy > vp.height * 0.75) problems.push(`고른 단계 줄이 화면 밖이거나 맨 아래(${sy}px)`);
+    await want("감면·공제 단계", { hash: "#closing/credits", on: "credits", bodies: "credits" });
+    await page.locator('#closing button[data-part="credits"]').click(); await page.waitForTimeout(300);
+    await want("한 번 더 누르면 접힘", { on: "", bodies: "" });
+    await go(`#closing/budget/${encodeURIComponent("기준 입력·확정")}`);
+    await want("주소로 예산 기준", { on: "budget", rows: "x-cl-budget-base" });
+    const top = await page.evaluate(() => { const q = document.querySelector('#closing [data-q="bg_growth"]'); return visible(q) ? Math.round(q.getBoundingClientRect().top) : null; });
+    if (top === null || top < 0 || top > vp.height) problems.push(`예산 기준 칸이 화면 밖(${top}px)`);
+    // 계산이 끝나기 전에 그 주소로 들어와도(현황을 열자마자 「예산 확정」을 누름) 그린 뒤 그 줄이 열려 있어야 한다
+    await go("#today"); await page.reload({ waitUntil: "domcontentloaded" });
+    await page.evaluate((x) => { location.hash = x; }, `#closing/budget/${encodeURIComponent("기준 입력·확정")}`);
+    await page.locator("#closing-sheet").waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
+    await want("계산 전에 주소로 예산 기준", { on: "budget", rows: "x-cl-budget-base" });
+    // 적던 값: 화면을 다시 그려도 값과 초점이 남고, 해를 바꾸면 앞 해의 글이 따라가지 않는다
+    const q = (k) => page.locator(`#closing [data-q="${k}"]`);
+    const again = () => page.evaluate(async () => { const f = document.querySelector("#closing form.closing-form:not(.year):not(.law-form):not(:has([data-q='bg_growth']))"); f.requestSubmit(); await new Promise((r) => setTimeout(r, 1500)); });
+    await q("bg_growth").fill("7"); await q("bg_growth").focus(); await again();
+    const kept = await page.evaluate(() => [document.querySelector('#closing [data-q="bg_growth"]').value, document.activeElement?.dataset?.q ?? document.activeElement?.tagName]);
+    if (kept.join() !== "7,bg_growth") problems.push(`다시 그린 뒤 적던 값·초점: ${kept.join()} (기대 7,bg_growth)`);
+    await page.evaluate(() => document.querySelector("#closing form.year").requestSubmit()); await page.waitForTimeout(1500);   // 해를 고르면 나가는 제출(가짜 자료는 한 해뿐)
+    const v = await q("bg_growth").inputValue();
+    if (v !== "") problems.push(`해를 바꿨는데 앞 해의 글이 남음(${v})`);
+    await page.emulateMedia({ media: "print" });
+    const printed = await page.evaluate(() => { const b = [...document.querySelectorAll("#closing tbody[data-part-body]")].find(visible); return [...b.querySelectorAll(":scope > tr.xr")].filter((x) => !visible(x)).length; });
+    await page.emulateMedia({ media: null });
+    if (printed) problems.push(`인쇄에서 빠지는 내역 ${printed}개`);
+    await go("#closing/tax");
   });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
     // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)
@@ -269,16 +324,6 @@ async function withExtension(vp) {
     const y = await page.evaluate(() => scrollY);
     if (y) problems.push(`작은 탭을 바꿔도 쪽이 ${y}px 내려가 있음`);
   });
-  if (vp.name === "phone") await step(`휴대폰 · 결산 「다음」을 누르면 새 묶음 맨 위가 보임`, page, log, async (problems) => {
-    await page.evaluate(() => { location.hash = "#closing"; }); await page.waitForTimeout(500);
-    const nx = page.locator("#page-closing .sec-next button, #page-closing button.sec-next").filter({ visible: true }).first();
-    if (!(await nx.count())) { problems.push("결산 「다음」 단추가 없음"); return; }
-    await nx.scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
-    if ((await page.evaluate(() => scrollY)) < 200) { problems.push("「다음」 단추까지 쪽이 내려가지 않음(검사 전제)"); return; }
-    await nx.click(); await page.waitForTimeout(400);
-    const top = await page.evaluate(() => { const b = [...document.querySelectorAll("#page-closing .cpart:not([hidden]) [data-sec-body]")].find((x) => !x.hidden); return b ? Math.round(b.getBoundingClientRect().top) : null; });
-    if (top === null || top < -2 || top > 400) problems.push(`「다음」 뒤 새 묶음 맨 위가 화면 밖(${top}px)`);
-  });
   if (vp.name === "pc") await pagerFill(page, log, vp);
   if (vp.name === "pc") await printAllRows(page, log, vp);
   if (vp.name === "pc") await tailFollow(page, log, vp);
@@ -290,6 +335,7 @@ async function withExtension(vp) {
   await projYear(page, log, vp);
   await costSheet(page, log, vp);
   await gapTarget(page, log, vp);
+  await clientSheet(page, log, vp);
   await manualOut(page, log, vp);
   await plTarget(page, log, vp);
   await transferAccount(page, log, vp);
@@ -348,23 +394,50 @@ async function collectEach(page, log, vp) {
 
 /** 점검 줄 바로 처리(2026-12-02 사용자 「점검을 했으면 처리를 바로」): 처리 칸 단추, [확인함] 누르면 그 줄이 내려가고 「직접 정한 것」에 생김, [보기] 창. */
 async function checkActs(page, log, vp) {
+  await step(`엑셀 올리기 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
+    const row = page.locator('#upload-sheet tr[data-up="upload_old_projects"]'), said = page.locator("#upload .up-say");
+    if (await page.locator("#upload-sheet tr[data-up]").count() !== 9) problems.push("줄이 9개가 아님");
+    const csv = (n) => ({ name: `old_projects_${n}.csv`, mimeType: "text/csv", buffer: Buffer.from(`내부번호,행사명,사전견적,견적금액,실행가,수익율\n${n},검사 행사,100,100,80,20\n`) });
+    await page.locator("#up-files").setInputFiles([csv(1), csv(2)]);
+    await page.waitForFunction(() => /파일 2개를 읽었습니다/.test(document.querySelector("#upload .up-say")?.textContent ?? ""), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
+    if (!/쓰는 중/.test(await row.innerText())) problems.push(`올린 뒤 줄: ${await row.innerText()}`);
+    // 하나만 지우기 → 전부 지우기. 먼저 묻고, 아니라고 하면 그대로다.
+    await row.locator(".cs-b").click();
+    page.once("dialog", (d) => d.dismiss()); await page.locator('#upload-sheet [data-file="old_projects_1.csv"]').click(); await page.waitForTimeout(300);
+    if (!/지우지 않았습니다/.test(await said.innerText())) problems.push("아니라고 했는데 지움");
+    page.once("dialog", (d) => d.accept()); await page.locator('#upload-sheet [data-file="old_projects_1.csv"]').click();
+    await page.waitForFunction(() => !document.querySelector("#upload-sheet [data-file]"), null, { timeout: 8000 });
+    page.once("dialog", (d) => d.accept()); await row.locator("[data-up-del]").click();
+    await page.waitForFunction(() => /올린 것 없음|올리면/.test(document.querySelector('#upload-sheet tr[data-up="upload_old_projects"]')?.textContent ?? ""), null, { timeout: 8000 });
+    // 백업 파일을 받으면 받은 때가 적힌다. 「기록 보기」는 줄을 펴고 읽는다.
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.locator('#upload [data-bk="save"]').click()]);
+    if (!/\.json$/.test(file.suggestedFilename())) problems.push(`백업 파일 이름 ${file.suggestedFilename()}`);
+    await page.waitForFunction(() => /\d+월 \d+일/.test(document.querySelector('#upload-sheet tr[data-up="save"]')?.textContent ?? ""), null, { timeout: 8000 });
+    await page.locator('#upload [data-bk="look"]').click(); await page.waitForTimeout(500);
+    if (!/기록이 없습니다/.test(await said.innerText()) || !(await page.locator("#x-saved").isVisible())) problems.push("「기록 보기」가 줄을 펴지 않거나 결과를 말하지 않음");
+    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.scrollingElement.scrollHeight - innerHeight]);
+    if (over[0] > 1 || (vp.width > 860 && over[1] > 2)) problems.push(`넘침 ${over}`);
+  });
   await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
-    const n = await page.evaluate(() => ({ acts: document.querySelectorAll("td.c-act button, td.c-act label").length, seen: document.querySelectorAll("button[data-seen]").length }));
-    if (!n.acts) { problems.push("점검 표에 처리 단추가 하나도 없음"); return; }
+    // 접힌 묶음(맞는 것)을 펴고, 처리할 줄이 있는 점검을 하나씩 펼쳐 [확인함] 단추가 보이는 데서 멈춘다.
+    const box = page.locator("#r-o-check"), rows = box.locator("tr.csh-x[data-check]");
+    if (!(await rows.count())) { problems.push("점검 줄이 하나도 없음"); return; }
+    const heads = await page.evaluate(() => ({ groups: [...document.querySelectorAll("#r-o-check tr.ft-gh")].filter((r) => visible(r)).map((r) => r.textContent.replace(/\s+/g, " ").trim()), yellow: document.querySelectorAll("#r-o-check tr.csh-x.nd").length }));
+    if (!heads.groups[0]?.startsWith("내가 할 것") || !heads.yellow) problems.push(`묶음 ${JSON.stringify(heads.groups)}`);
     const shot = async (name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}acts_${vp.name}_${name}.png` }); };
-    const b = page.locator("button[data-seen]").filter({ visible: true }).first();
-    if (!(await b.count())) {   // PC: 왼쪽 목록에서 [확인함] 줄이 있는 점검을 골라 오른쪽 칸에 연다. 휴대폰: 접힌 「건별로 보기」를 펼친다.
-      const rows = page.locator("tr.check").filter({ visible: true });
-      for (let i = 0, k = await rows.count(); i < k; i++) {
-        await rows.nth(i).click(); await page.waitForTimeout(150);
-        if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
-      }
-      await page.evaluate(() => { const btn = [...document.querySelectorAll("button[data-seen]")].find((x) => visible(x)) ?? document.querySelector("button[data-seen]"); btn?.closest("details")?.setAttribute("open", ""); btn?.scrollIntoView({ block: "center" }); });
-      await page.waitForTimeout(200);
+    for (let i = 0, k = await rows.count(); i < k; i++) {
+      if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
+      const r = rows.nth(i);
+      if (!(await r.isVisible())) continue;
+      const x = r.locator(".cs-b"); await x.click(); await page.waitForTimeout(120);
+      if (await x.getAttribute("aria-expanded") !== "true") { problems.push(`점검 줄 ${i + 1}이 안 펴짐`); return; }
+      if (!(await page.locator("button[data-seen]").filter({ visible: true }).count())) { await x.click(); await page.waitForTimeout(60); }
     }
     const seen = page.locator("button[data-seen]").filter({ visible: true }).first();
-    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임(전체 ${n.seen}개)`); return; }
+    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임`); return; }
     await seen.scrollIntoViewIfNeeded(); await shot("1_list");
     const key = await seen.getAttribute("data-seen");
     const look = page.locator(`button[data-look]`).filter({ visible: true }).first();
@@ -398,9 +471,11 @@ async function checkActs(page, log, vp) {
 /** 오늘 할 일은 쪽으로 나뉘므로(2026-12-02) 찾는 단추가 보일 때까지 「다음 ›」을 누른다. */
 async function todayFind(page, loc0) {
   // 다른 쪽 줄도 그려져 있고 화면에서만 숨는다(pg-off, 인쇄 = 모든 줄) → 지금 쪽에 보이는 것을 찾을 때까지 넘긴다.
-  const loc = loc0.filter({ visible: true }).first();
+  const loc = loc0.filter({ visible: true }).first(), back = page.locator('#todo-sheet .ft-pager [data-ftp="-1"]').filter({ visible: true }).first();
+  // 화면을 떠났다 와도 보던 쪽 그대로이므로 첫 쪽부터 찾는다.
+  for (let i = 0; i < 40 && (await back.count()) && !(await back.isDisabled()); i++) await back.click();
   for (let i = 0; i < 40 && !(await loc.count()); i++) {
-    const nx = page.locator("#today-list .today-pager [data-tpg]").last();
+    const nx = page.locator('#todo-sheet .ft-pager [data-ftp="1"]').filter({ visible: true }).first();
     if (!(await nx.count()) || (await nx.isDisabled())) break;
     await nx.click(); await page.waitForTimeout(120);
   }
@@ -415,21 +490,21 @@ async function printAllRows(page, log, vp) {
     const was = page.viewportSize();
     if (vp.name === "pc") { await page.setViewportSize({ width: vp.width, height: 600 }); await page.waitForTimeout(400); }
     // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 묶어 보는 표는 쪽 글에 N이 없어 거르기에 남은 본 줄을 센다. 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
-    // 표는 쪽 넘김 줄을 감싼 칸의 id 로 찾는다(현황 목록은 인쇄 크기에 맞춰 다시 그려지므로 줄·쪽 넘김 줄을 표시해 둘 수 없음).
-    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".today-g, .ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
+    // 표는 쪽 넘김 줄을 감싼 칸에 붙인 표시로 찾는다.
+    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
       // 앞 화면에서 붙인 표시를 먼저 지운다(남아 있으면 다른 화면의 표를 센다).
       const navs = await page.evaluate(() => (document.querySelectorAll("[data-pt]").forEach((x) => x.removeAttribute("data-pt")), [...document.querySelectorAll(".ft-pager")]).filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
-        // 그 쪽 넘김 줄의 표: 찾기 표(.ft)·현황 목록(.today)은 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
-        const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
+        // 그 쪽 넘김 줄의 표: 찾기 표(.ft)는 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
+        const tb = nav.closest(".ft")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
         if (tb) tb.dataset.pt = String(i);
-        return { id: nav.closest(".today") ? "today-box" : `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? (tb?.querySelectorAll(":scope > tr[data-ft-row]:not(.ft-off)").length || NaN)) };
+        return { id: `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? (tb?.querySelectorAll(":scope > tr[data-ft-row]:not(.ft-off)").length || NaN)) };
       }));
       await page.emulateMedia({ media: "print" }); await page.waitForTimeout(400);
       const prt = await page.evaluate(([ids, src]) => {
         const rowsOf = new Function(`return ${src}`)();
-        return ids.map((id) => ({ id, shown: rowsOf(id === "today-box" ? document.querySelector("#today-box tbody") : document.querySelector(`tbody${id}`)).filter((r) => getComputedStyle(r).display !== "none").length }));
+        return ids.map((id) => ({ id, shown: rowsOf(document.querySelector(`tbody${id}`)).filter((r) => getComputedStyle(r).display !== "none").length }));
       }, [navs.map((x) => x.id), pick]);
       await page.emulateMedia({ media: "screen" }); await page.waitForTimeout(300);
       for (const x of navs) {
@@ -488,13 +563,13 @@ async function pagerFill(page, log, vp) {
     for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
       const ps = await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).map((nav) => {
-        const pn = nav.querySelector(".ft-pn"), sc = nav.closest(".fit-scroll, .drawer-b, .today-scroll");
-        const tb = nav.closest(".ft, .today")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
+        const pn = nav.querySelector(".ft-pn"), sc = nav.closest(".fit-scroll, .drawer-b");
+        const tb = nav.closest(".ft")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
         const rows = tb ? [...tb.children].filter((r) => r.offsetParent && getComputedStyle(r).display !== "none" && !r.classList.contains("ft-off")) : [];
         const tall = Math.max(0, ...rows.map((r) => r.getBoundingClientRect().height));
         let below = 0;   // 쪽 넘기기 줄 아래에 그 칸 안에서 보이는 것
         for (let e = nav; sc && e && e !== sc; e = e.parentElement) for (let n = e.nextElementSibling; n; n = n.nextElementSibling) if (n.offsetParent && n.getBoundingClientRect().height > 0) below++;
-        const last = nav.querySelector('[data-ftp="1"], [data-tp="1"], [data-tpg]:last-child')?.disabled;
+        const last = nav.querySelector('[data-ftp="1"], [data-tp="1"]')?.disabled;
         return { text: pn && !pn.hidden ? pn.textContent : null, over: sc ? sc.scrollHeight - sc.clientHeight : 0, gap: sc ? Math.round(sc.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom) : 0, tall, below, last };
       }));
       for (const x of ps) {
@@ -597,6 +672,23 @@ async function gapTarget(page, log, vp) {
     await page.locator('[data-ft="gap"] .ft-q').fill("없는 말"); await page.waitForTimeout(200);   // 맞는 줄이 없게 찾는다
     await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
     if (!await page.evaluate((r) => !!document.getElementById(`r-${r}`)?.offsetParent, id)) problems.push(`찾기를 걸어 둔 채 찾아간 줄 ${id} 이 접힌 묶음에 숨음`);
+  });
+}
+
+/** 거래처 표(새 배치 2026-12-27): 줄을 펴면 받을 것·낼 것 내역이 그때 생기고, 다른 화면에서 #own/cl-<거래처> 로 와도 그 줄이 펴져 보인다. */
+async function clientSheet(page, log, vp) {
+  await step(`프로젝트 · ${vp.name} · 거래처 줄 펴기와 찾아가기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#results/clients"; }); await page.waitForTimeout(400);
+    const row = page.locator("#r-o-client tr[id^='r-cl-']:visible").first(), id = (await row.getAttribute("id")).slice(2);
+    await row.locator("button.csh-t, button[aria-controls], button").first().click(); await page.waitForTimeout(200);
+    const body = await page.evaluate((r) => document.getElementById(`x-${r}`)?.innerText ?? "", id);
+    if (!body.includes("올해 프로젝트")) problems.push(`편 줄에 내역이 없음(${body.slice(0, 80)})`);
+    // 처음 거르기에서 숨은 줄(없으면 끝 줄)로 바로 와도 거르기를 풀고 편다.
+    const last = await page.evaluate(() => { const rs = [...document.querySelectorAll("#r-o-client tr[id^='r-cl-']")]; return (rs.find((r) => r.classList.contains("ft-off")) ?? rs.at(-1)).id.slice(2); });
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
+    await page.evaluate((r) => { location.hash = `#own/${r}`; }, last); await page.waitForTimeout(500);
+    const got = await page.evaluate((r) => ({ row: !!document.getElementById(`r-${r}`)?.offsetParent, open: !!document.getElementById(`x-${r}`)?.innerText.trim() }), last);
+    if (!got.row || !got.open) problems.push(`찾아간 거래처 ${last} 가 펴져 보이지 않음(${JSON.stringify(got)})`);
   });
 }
 
@@ -883,7 +975,7 @@ async function editsDrawer(page, log, vp) {
 /** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
 async function navChecks(page, log, vp) {
   const firstSearchResult = () => page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
-  const closingState = () => page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
+  const closingState = () => page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-expanded="true"]')?.getAttribute("data-part") }));
   const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
   // 할 일 링크는 지난번 본 탭이 아니라 그 숫자가 있는 곳으로(2026-12-17 코덱스 제안서 지적).
   await step(`이동 · ${vp.name} · 할 일 「차이 표 전부」는 지난번 본 탭과 상관없이 그 자리로`, page, log, async (problems) => {
@@ -910,7 +1002,7 @@ async function navChecks(page, log, vp) {
     await page.locator('#page-closing button[data-part="pay"]').click(); await page.waitForTimeout(300);
     await go("#money/cash");
     await page.locator('.menu a[data-tab="profit"]:visible').first().click(); await page.waitForTimeout(400);
-    const k = await page.evaluate(() => document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part"));
+    const k = await page.evaluate(() => document.querySelector('#page-closing button[data-part][aria-expanded="true"]')?.getAttribute("data-part"));
     if (k !== "pay") problems.push(`단계 단추로 고른 납부 단계를 메뉴가 못 되살림(${k})`);
     // 메뉴만 적힌 링크로 본 곳(첫 탭)도 「마지막 본 곳」
     await go("#money/pchg"); await go("#money"); await go("#today");
@@ -920,17 +1012,20 @@ async function navChecks(page, log, vp) {
   });
   await step(`이동 · ${vp.name} · 확인할 것 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today/todo");
-    const a = await todayFind(page, page.locator('#today-list a.today-link[href^="#own/chk-"]').first());
-    if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
+    const link = '.acts a[href^="#own/chk-"]', c = await todayFind(page, page.locator(`#todo-sheet tr.csh-x:has(+ tr.xr ${link}) .cs-b`).first());
+    if (!(await c.count())) { problems.push("그 밖의 할 일에 「해당 행 보기」(#own/chk-…)가 없음"); return; }
+    await c.click(); await page.waitForTimeout(200);
+    const a = page.locator(`#todo-sheet tr.xr ${link}`).filter({ visible: true }).first();
+    if (!(await a.count())) { problems.push("줄을 펴도 「해당 행 보기」가 안 보임"); return; }
     await a.click(); await page.waitForTimeout(400);
     const d = await page.evaluate(() => ({ hash: location.hash, open: !!document.querySelector("#proof-drawer.open") }));
-    if (d.hash !== "#today/todo") problems.push(`「그 줄 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
-    if (!d.open) { problems.push("「그 줄 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
+    if (d.hash !== "#today/todo") problems.push(`「해당 행 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
+    if (!d.open) { problems.push("「해당 행 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
     await page.locator("#proof-drawer .proof-go a").first().click(); await page.waitForTimeout(400);
-    const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
+    const r = await page.evaluate(() => { const t = document.querySelector("tr[data-check].is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !!sub?.matches("tr.xr") && visible(sub) && !!sub.querySelector(".chk-b"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
     if (!r.hash.startsWith("#own/chk-")) problems.push(`주소가 ${r.hash}`);
     if (!r.row) problems.push("강조된 점검 줄이 안 보임");
-    if (!r.open) problems.push("점검 줄 아래 「건별로 보기」가 안 펼쳐짐");
+    if (!r.open) problems.push("점검 줄이 안 펼쳐짐");
     if (!r.back) problems.push("돌아가기 줄이 안 보임");
     const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
     if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today/todo") problems.push(`돌아가기 뒤 주소 ${h}`);
@@ -1235,6 +1330,21 @@ async function navChecks(page, log, vp) {
     await go("#closing/credit"); await go("#results/pl");
     await page.locator('#page-results .menu-seg [data-go="closing"]').click(); await page.waitForTimeout(300);
     if (await at() !== "#closing/credit") problems.push(`결산·세금 단추가 마지막 본 단계로 안 감(${await at()})`);
+    // 돌아오면 두고 간 그대로: 주소로 연 줄을 접고 다른 줄을 폈으면, 부분 단추로 돌아와도 편 줄이 그대로이고 접은 줄이 다시 펴지지 않는다
+    for (const [part, hash] of [["watch", "#watch/cost-trend"], ["closing", "#closing/credit"]]) {
+      await go(hash); await page.waitForTimeout(200);
+      const open = () => page.evaluate((p) => [...document.querySelectorAll(`#page-${p} .csh-x button[aria-expanded="true"]`)].map((x) => x.dataset.part ?? x.getAttribute("aria-controls")).join(), part);
+      const first = await open();
+      await page.evaluate((p) => document.querySelectorAll(`#page-${p} .csh-x button[aria-expanded="true"]`).forEach((x) => x.click()), part);
+      const left = await open();
+      if (first === left) problems.push(`${part}: 편 줄을 접지 못함(${first})`);
+      await go("#results/pl");
+      await page.locator(`#page-results .menu-seg [data-go="${part}"]`).click(); await page.waitForTimeout(400);
+      if (await at() !== hash) problems.push(`${part}: 주소 ${await at()}`);
+      if (await open() !== left) problems.push(`${part}: 돌아오니 두고 간 화면이 아님(두고 감 [${left}] → 돌아옴 [${await open()}])`);
+      await go("#today"); await go(hash);   // 링크·주소로 오면 그 줄을 다시 편다
+      if (!(await open()).includes(hash.split("/")[1])) problems.push(`${part}: 링크로 왔는데 그 줄이 안 펴짐([${await open()}])`);
+    }
     // 글쇠로 누른 단추·메뉴에 초점이 남는다(다시 그려도 잃지 않음)
     const focused = () => page.evaluate(() => { const x = document.activeElement; return x?.getClientRects().length ? x.getAttribute("data-go") ?? x.getAttribute("data-tab") : null; });
     await page.locator('#page-closing .menu-seg [data-go="results/cost"]').focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(300);
@@ -1297,6 +1407,13 @@ async function withoutExtension(vp) {
     if (!await page.evaluate(() => [...document.querySelectorAll("#asof *")].some((x) => x.getClientRects().length && /읽기 전용/.test(x.textContent)))) problems.push("위 줄에서 「읽기 전용」이 안 보임");
     if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
     await checkRoute(page, ROUTES.find((x) => x.hash === "#data"), problems);
+  });
+  await step(`확장 없음 · ${vp.name} · 엑셀 올리기는 읽기 전용`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
+    const s = await page.evaluate(() => ({ title: document.querySelector("#upload-sheet h2")?.textContent ?? "", row: document.querySelector('#upload-sheet tr[data-up="upload_fundplan"]')?.textContent ?? "",
+      on: document.querySelectorAll('#upload [data-up-pick]:enabled, #upload [data-bk="restore"]:enabled, #upload [data-up-del]').length }));
+    if (!/읽기 전용/.test(s.title) || s.on) problems.push(`저장되지 않는 일을 막지 않음 ${JSON.stringify(s)}`);
+    if (!/보관만 합니다/.test(s.row)) problems.push(`클라우드에 올려 둔 자료가 「없음」으로 보임: ${s.row}`);
   });
   for (const hash of ["#today", "#today/month", "#today/todo", "#report/month"]) {
     await step(`확장 없음 · ${vp.name} · ${hash}`, page, log, async (problems) => {
@@ -1411,8 +1528,6 @@ async function checkRoute(page, route, problems) {
     if (W <= 860) {
       const rollers = [...main.querySelectorAll("*")].filter((el) => visible(el) && !el.closest("dialog, .drawer, textarea, select, .find-list") && /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 4);
       for (const el of rollers.slice(0, 4)) out.push(`휴대폰 본문 안에 따로 구르는 칸: ${name(el)} ${el.clientHeight}/${el.scrollHeight}px`);
-      const steps = pg.querySelector(".closing .csteps");
-      if (visible(steps) && steps.scrollWidth > steps.clientWidth + 2) out.push(`휴대폰 결산 단계 줄이 옆으로 넘침: ${steps.clientWidth}/${steps.scrollWidth}px`);
       for (const q of [...pg.querySelectorAll(".gist-box td.q")].filter(visible).slice(0, 3)) if (q.getBoundingClientRect().width < main.clientWidth * 0.45) out.push(`휴대폰 보고 요약 「확인할 것」 칸이 좁음: ${Math.round(q.getBoundingClientRect().width)}px`);
       for (const td of [...pg.querySelectorAll("[data-own='cash'] table tbody td:first-child")].filter(visible).slice(0, 6)) if (/~/.test(td.textContent) && td.getClientRects().length && (() => { const r = document.createRange(); r.selectNodeContents(td); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1; })()) out.push(`휴대폰 주별 예상 날짜 칸이 여러 줄: ${td.textContent.trim()}`);
     }

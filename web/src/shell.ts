@@ -45,7 +45,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
     case "report": return { page: "reports", pane: "report" };
     case "mgmt": return { page: "reports", pane: "mgmt" };
     case "closing": return { page: "closing", pane: null };
-    case "watch": return { page: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/view.ts)
+    case "watch": return { page: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/ui.ts)
     case "data": return { page: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
     case "own": { const ref = decodeURIComponent([b, ...rest].filter(Boolean).join("/")); const p = ref ? ownPartOf(ref) : null; return OWN_HOME[p ?? "todo"]; }
     default: return { page: "today", pane: "sum" };
@@ -114,8 +114,8 @@ export interface ShellHooks {
   /** 본인 확인표 덩어리(#own)와 부분 바꾸기 */
   ownEl: HTMLElement;
   setOwnPart(p: OwnPart): void;
-  /** 그 화면이 보이게 된 뒤(높이 고정 칸 다시 맞추기) */
-  onShow(page: HTMLElement): void;
+  /** 그 화면이 보이게 된 뒤(높이 고정 칸 다시 맞추기). kept = 메뉴로 돌아왔고 그 화면이 이 주소에 이미 자리 잡고 있다: 그 뒤 펴고 고른 것을 그대로 둔다. */
+  onShow(page: HTMLElement, kept: boolean): void;
   /** 일지 적기 열기 */
   openLog(): void;
   /** 찾기 목록(그때그때 지금 자료로) */
@@ -150,6 +150,11 @@ export function mountShell(h: ShellHooks) {
     if (keep) $(keep, inMenu ? $("#menu")! : seg ?? page)?.focus({ preventScroll: true });
   }
 
+  // 화면마다 마지막으로 자리 잡은 주소. 메뉴·부분 단추로 돌아온 것이면 주소가 가리키는 줄로 다시 데려가지 않는다(그 뒤에 펴 둔 줄을 잃지 않게).
+  const placed = new Map<string, string>();
+  let byMenu = false;
+  const goMenu = (to: string) => { if (location.hash !== to) { byMenu = true; location.hash = to; } };
+
   function show() {
     const r = routeOf(location.hash, ownPartOf);
     cur = r;
@@ -167,7 +172,10 @@ export function mountShell(h: ShellHooks) {
     }
     if (!/^#own\//.test(location.hash)) { const m = menuOf(r), at = m.parts.find((p) => { const x = routeOf(`#${p.go}`); return x.page === r.page && x.pane === r.pane; }); remember([m.id, ...(at ? [at.go] : [])], location.hash); }
     drawBack(page);   // 높이를 재기 전에
-    h.onShow(page);
+    const kept = byMenu && placed.get(r.page) === location.hash;
+    byMenu = false;
+    placed.set(r.page, location.hash);
+    h.onShow(page, kept);
   }
 
   // ── 마지막 본 곳(메뉴마다·부분마다, 이 브라우저에만) ──
@@ -192,8 +200,8 @@ export function mountShell(h: ShellHooks) {
     // 메뉴를 고름: 마지막 본 곳으로(새 탭으로 여는 누르기는 브라우저에 맡김)
     const picked = MENUS.find((m) => m.id === a?.dataset.tab);
     if (a && picked && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
-      const to = menuTarget(picked);
-      if (to !== a.getAttribute("href")) { e.preventDefault(); if (location.hash !== to) location.hash = to; }
+      e.preventDefault();
+      goMenu(menuTarget(picked));
     }
     if (!a || picked || a.closest(".backbar")) return;
     jump = { from: location.hash || "#today", what: (a.closest("tr")?.querySelector("td, th")?.textContent ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) };
@@ -234,7 +242,7 @@ export function mountShell(h: ShellHooks) {
   // 부분 단추: 주소를 바꾼다(뒤로 가기 됨)
   document.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".menu-seg button[data-go]");
-    if (b) { const go = b.dataset.go!; location.hash = restorePart(go, lastOf(go)) ?? `#${go}`; }
+    if (b) { const go = b.dataset.go!; goMenu(restorePart(go, lastOf(go)) ?? `#${go}`); }
   });
 
   // 일지 적기: 위 단추(휴대폰도 같은 단추), J 키
@@ -292,7 +300,7 @@ export function mountShell(h: ShellHooks) {
     const t = e.target as HTMLElement;
     if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
     if (e.key === "/") { e.preventDefault(); find.focus(); }
-    else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = menuTarget(MENUS[Number(e.key) - 1]!); }
+    else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); goMenu(menuTarget(MENUS[Number(e.key) - 1]!)); }
     else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
   });
 

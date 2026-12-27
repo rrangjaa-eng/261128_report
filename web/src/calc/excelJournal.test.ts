@@ -75,6 +75,7 @@ describe("엑셀 분개장 잇기", () => {
     const r = journalWithExcel(e, xl("2026-12-05T00:00:00Z", [{ 전표일자: "2025-11-15", 전표번호: "8", Code: "81100", 계정과목: "x", 차변: 8, 대변: "" }]));
     expect(r.months).toEqual([]);
     expect(r.rows).toBe(e.parts.p.rows);
+    expect(r.unused).toEqual(["a.xlsx의 2025년 전표는 자동으로 받은 장부에 없는 해라 쓰지 않음"]);   // 왜 안 쓰였는지 화면이 말한다
   });
   it("두 엑셀 파일이 같은 달을 담으면 늦게 올린 파일을 쓰고, 쓴 시각(at)은 그 파일 시각", () => {
     const e = ext("2026-12-01T00:00:00Z", [E("20261103", "1", "81100", 1, 0)]);

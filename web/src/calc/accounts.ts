@@ -93,6 +93,7 @@ export const ACCOUNT_CODES = {
   interimDividend: { label: "중간배당금", prefixes: ["372"] },
   retained: { label: "이익잉여금·결손금", prefixes: ["375", "376", "377", "378"] },
   /** 손익(400): 위하고가 손익을 모아 두는 계정. */
+  soldCost: { label: "매출원가", prefixes: ["451", "452", "453", "454", "455", "456", "457", "458", "459"] },
   plSummary: { label: "손익", prefixes: ["400"] },
   // ── 비용 ── 원가(5·6·7xx)와 판관비(8xx)가 끝 두 자리를 같이 쓴다(813 접대비 ↔ 613 접대비(도)).
   // 급여(801~806)는 쓰임이 갈려 넷으로 나눈다. 묶어 쓸 때는 SALARY, 직원 인건비는 STAFF_WAGE.
@@ -200,6 +201,11 @@ export function plSection(code: string, _name = ""): PLSection | null {
 /** 비유동자산(176~, 962 포함). */
 export function isNonCurrentAsset(code: string): boolean {
   return kindOf(code) === "자산" && Number(groupOf(code)) >= 176;
+}
+/** 재고자산(146~175: 상품·원재료·재공품·진행중행사 등). */
+export function isInventory(code: string): boolean {
+  const n = Number(groupOf(code));
+  return kindOf(code) === "자산" && n >= 146 && n <= 175;
 }
 /** 비유동부채(291~). */
 export function isNonCurrentLiab(code: string): boolean {

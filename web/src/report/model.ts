@@ -80,7 +80,7 @@ export interface Receivable {
 }
 
 /** 입금 한 건의 계산서(매출 전표)에서 읽은 것. 전표 하나로 이어지지 않으면 비운다. key = 거래처(PlanFlow.key 와 같은 꼴). */
-export interface InvoiceInfo { /** 자금계획 줄의 원전표 열쇠 */ ref?: string; invoice: string | null; net: Won | null; vat: Won | null; projects: { code: string; name: string }[]; key: string }
+export interface InvoiceInfo { /** 자금계획에 없는 장부 미수: 날짜는 평균 회수일로 본 날 */ guess?: true; /** 자금계획 줄의 원전표 열쇠 */ ref?: string; invoice: string | null; net: Won | null; vat: Won | null; projects: { code: string; name: string }[]; key: string }
 /** 앞으로 들어올 자금계획 입금 한 줄(오늘 것부터). in4w = 주간 보고의 4주 안. */
 export interface Incoming { id: string; key: string; client: string; due: string; amount: Won; in4w: boolean }
 
@@ -209,8 +209,10 @@ export interface Check { status: "ok" | "fail" | "unknown"; title: string; detai
   holdOf?: HoldOf }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
-/** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */
-export interface ClientRow { id: string; client: string; sales: Won; purchases: Won; ar: Won; arLate: Won; ap: Won; nextIn: { date: string; amount: Won } | null; avgDays: number | null }
+/** 앞으로 낼 것 한 건(자금계획 출금 줄, 아직 안 낸 것). date = 전망에서 나가는 날. */
+export interface ClientOut { date: string; amount: Won; projects: { code: string; name: string }[] }
+/** 거래처 한 줄(거래처 표): 올해 매출·매입(부가세 뺀 장부)과 그것을 나눈 프로젝트, 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 앞으로 낼 것(날짜 순), 평균 회수일. key = 입금 예정(incoming)과 같은 거래처 열쇠(코드 없는 줄은 ""). */
+export interface ClientRow { id: string; key: string; client: string; sales: Won; purchases: Won; ar: Won; arLate: Won; ap: Won; nextIn: { date: string; amount: Won } | null; outs: ClientOut[]; projects: { code: string; name: string; sales: Won; purchases: Won }[]; avgDays: number | null }
 /** 지급 요청 한 줄(지급 요청 탭). 승인 전 요청만 앞으로 나갈 출금이다. */
 export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; /** 못 읽으면 null(모름) */ amount: Won | null; state: "승인 전" | "승인 끝남"; /** 요청 하나의 판단 규칙 이름(calc/requestjudge.ts) */ rule?: string; approval: string; due: string | null; inPlan: boolean; /** 무엇에 대한 요청인지(상세의 품목·세부사항, 없으면 사유) */ what: string }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }

@@ -1,7 +1,8 @@
 import { opsHtml } from "./remainview";
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
-import { renderClosing, splitSecs, PARTS } from "./view";
+import { splitSecs } from "./view";
+import { renderClosing } from "./sheet";
 import type { Captures } from "../localstore";
 
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number, nm_remark = "") =>
@@ -13,23 +14,12 @@ const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at:
 
 describe("결산·세금 준비 칸", () => {
   const h = renderClosing(buildClosing(caps, {}, "20261130")!);
-  it("세무사 확인 필요 어림값임을 맨 위에 밝힌다", () => { expect(h).toContain("세무사 확인 필요"); });
-  it("맨 위에 요약 숫자(추가 납부세액·감면 판정 수·등급)와 일곱 부분 버튼(세금 납부·현금흐름·세법 기준 포함), 한 부분만 보임", () => {
-    const top = h.slice(0, h.indexOf("<h3"));
-    expect(top).toContain("법인세 추가 납부세액");
-    expect(top).toContain("신용등급");
-    expect(top.match(/class="cstep"/g)?.length).toBe(7);
-    expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(6);
-    expect(renderClosing(buildClosing(caps, {}, "20261130")!, "credits")).toMatch(/class="cpart" data-part="credits">/);
-  });
-  it("맨 위에 결산 숫자 점검(대차·시산표 손익·모르는 계정)을 통과·어긋남·확인 못 함으로 보인다", () => {
-    const top = h.slice(0, h.indexOf("<h3"));
-    expect(top).toContain("결산 숫자 점검");
-    expect(top.match(/class="check is-ok"/g)?.length).toBe(2);         // 대차·모르는 계정
-    expect(top).toMatch(/class="check is-unknown"><span class="check-state">미확인<\/span><span class="check-title">시산표와 손익/);
-  });
-  it("모르는 조건 질문은 접어 둔다(폼·칸 이름은 그대로)", () => {
-    expect(h).toMatch(/<details class="ask" data-key="questions"><summary>모르는 조건 \d+개 답하기<\/summary><form class="closing-form questions">/);
+  it("세무사 확인 전 예상 금액임을 표 제목 줄에 밝힌다", () => { expect(h.slice(0, h.indexOf("<table"))).toContain("세무사 확인 전 예상 금액입니다."); });
+  it("표 아래에 결산 숫자 점검(대차·시산표 손익·모르는 계정)을 통과·어긋남·확인 못 함으로 보인다", () => {
+    const foot = h.slice(h.indexOf('data-x="cl-check"'));
+    expect(foot).toContain("결산 숫자 점검");
+    expect(foot.match(/class="check is-ok"/g)?.length).toBe(2);         // 대차·모르는 계정
+    expect(foot).toMatch(/class="check is-unknown"><span class="check-state">미확인<\/span><span class="check-title">시산표와 손익/);
   });
   it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 추정"); expect(h).toContain("추가 납부세액"); });
   it("감면·공제: 판정 네 가지와 조문, 질문 칸", () => {
@@ -138,30 +128,6 @@ describe("단계 안 묶음 나누기(스크롤 줄이기)", () => {
     expect(ss.map((x) => [x.id, x.title])).toEqual([["a", "가나다라"], ["s1", "근거 표"], ["s2", "마바사아"]]);
     expect(ss[0]!.html).toBe(`<p>앞</p><h3 id="a">가나다라(설명)</h3><p>1</p><h4>안 나눔</h4>`);
     expect(ss.map((x) => x.html).join("")).toContain("<p>3</p>");
-  });
-  const h = renderClosing(buildClosing(caps, {}, "20261130")!, "tax", `<div class="taxpay"><h3 id="c-pay">낼 세금</h3><p>x</p><h3>납부 일정(두 달)</h3><p>y</p></div>`, "", [], "", { tax: "c-adj" });
-  it("단계마다 묶음 이름 줄이 있고 한 묶음만 보인다. 고른 묶음은 다시 그려도 그대로", () => {
-    for (const [k] of PARTS) {
-      const part = h.slice(h.indexOf(`class="cpart" data-part="${k}"`)).split('class="cpart"')[1]!;
-      const shown = (part.match(/class="csec[^"]*"(?: data-sec-body="[^"]*")?>/g) ?? []).length;
-      expect(shown, k).toBe(1);
-    }
-    expect(h).toMatch(/class="sub-btn" data-sec="c-adj" aria-pressed="true">세무조정</);
-    expect(h).toMatch(/data-sec-body="c-tax" hidden>/);
-    expect(h).toContain(`<div class="csec taxpay" data-sec-body="c-pay">`);
-    expect(h).toContain(`다음: 납부 일정</button>`);
-  });
-  it("법인세 예상은 세전이익부터 추가 납부세액까지 한 묶음·한 표(세액 계산을 따로 묶지 않는다)", () => {
-    const sec = h.slice(h.indexOf(`data-sec-body="c-tax"`), h.indexOf(`data-sec-body="c-ops"`));
-    expect(h).not.toContain("세액 계산</button>");
-    expect((sec.match(/<table class="est">/g) ?? []).length).toBe(1);
-    expect(sec.indexOf("= 세전이익")).toBeGreaterThan(0);
-    expect(sec.indexOf("= 세전이익")).toBeLessThan(sec.indexOf("추가 납부"));
-    expect(h).not.toContain(`data-sec="뺀 기준`);
-  });
-  it("머리(결산 숫자 점검·결산할 해)는 한 줄로 접어 두고, 확인할 것이 있으면 그 줄에 적는다", () => {
-    expect(h).toMatch(/<details class="lines chead" data-key="closing-head"><summary>2026년 결산 · [^<]*결산 숫자 점검 (\d+개 통과|<b class="is-warn">\d+개 확인 필요<\/b>)/);
-    expect(h.indexOf("결산 숫자 점검</h4>")).toBeLessThan(h.indexOf('class="csteps-wrap"'));
   });
 });
 

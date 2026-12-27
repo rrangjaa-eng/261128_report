@@ -1,5 +1,5 @@
 import { cnt } from "./calc/money";
-// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 「확인할 것」·찾기 표(filterTable)·근거 표(secTabs pageTable)가
+// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 찾기 표(filterTable)·근거 표(secTabs pageTable)가
 // 같은 셈(잰 줄 높이로 칸을 꽉 채움)으로 쪽을 나누고, 같은 글(「1 / 11쪽 · 1–12 / 111건」)로 쪽을 알린다.
 
 export const isNarrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
@@ -9,14 +9,6 @@ export const PHONE_ROWS = 15;
 export const perPage = (narrow: boolean, lim: number, pc: number) => Math.max(1, Math.min(lim, narrow ? PHONE_ROWS : pc));
 /** 다른 쪽이라 화면에서만 숨긴 줄의 표시(인쇄 = 모든 줄, 사용자 카드 Q9). 숨김 규칙은 styles 의 @media screen 안에만 있다(pagePrint.standard.test). */
 export const PAGE_OFF = "pg-off";
-/** 한 쪽 나누기가 단 다른 쪽 표시만 기억했다가 그것만 지운다: 안쪽에 든 다른 쪽 나누기(결산 묶음 안 목록 등)의 표시는 건드리지 않는다. */
-export function pageMarks() {
-  const mine = new Set<Element>();
-  return {
-    set(el: Element, off: boolean) { el.classList.toggle(PAGE_OFF, off); if (off) mine.add(el); else mine.delete(el); },
-    clear() { mine.forEach((el) => el.classList.remove(PAGE_OFF)); mine.clear(); },
-  };
-}
 /** 화면 표를 서랍·오른쪽 칸에 옮겨 보일 때: 다른 쪽 표시(pg-off)·쪽 나눔 표시(data-paged)·쪽 넘기기 줄·style(CSP 인라인 금지)을 뺀다. 거르기(ft-off)는 둔다. */
 export function unpagedHtml(html: string): string {
   return html
@@ -27,8 +19,8 @@ export function unpagedHtml(html: string): string {
 /** 지금 화면에 안 보이는 줄: 거르기·찾기로 빠짐(ft-off) 또는 다른 쪽(pg-off). */
 export const isRowOff = (r: Element) => r.classList.contains("ft-off") || r.classList.contains(PAGE_OFF);
 export const isSelectedRow = (r: Element) => r.classList.contains("is-target") || r.classList.contains("is-sel");
-/** 제 윗줄에 딸린 줄: 근거 전표(.ev-row)·펼친 내용(.ft-sub, 표 한 장의 .xr). 쪽 수에 세지 않고 윗줄과 함께 숨는다. */
-export const TAIL_ROW = "tr.ev-row, tr.ft-sub, tr.xr";
+/** 제 윗줄에 딸린 줄: 근거 전표(.ev-row)·펼친 내용(표 한 장의 .xr). 쪽 수에 세지 않고 윗줄과 함께 숨는다. */
+export const TAIL_ROW = "tr.ev-row, tr.xr";
 /** 줄 r 바로 뒤에 이어진 딸린 줄 모두(다음 본 줄에서 멈춤). 하나만 따라가던 CSS(off + tr.…)는 둘째 딸린 줄을 남겼다. */
 export function tailRows(r: Element): HTMLElement[] {
   const out: HTMLElement[] = [];

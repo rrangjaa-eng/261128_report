@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupByVoucher, tradeKey, planOrigin, linkPlanToJournal, linkStats, planTaxKind, type PlanKeyRow } from "./keys";
+import { groupByVoucher, tradeKey, planOrigin, linkPlanToJournal, soleVoucherLines, linkStats, planTaxKind, type PlanKeyRow } from "./keys";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -276,4 +276,15 @@ it("전표는 날짜와 번호가 모두 같을 때만 묶고 원래 줄 순서�
   const groups = groupByVoucher([a, b, c, d]);
   expect([...groups.values()]).toEqual([[a, d], [b], [c]]);
   expect(groups.get("20261231-1")?.[0]).toBe(a);
+});
+
+describe("soleVoucherLines: 원전표가 하나로 정해졌을 때만 그 전표 줄", () => {
+  const ls = [{ date: "20261105", voucher: "3", projectCode: "P1" }, { date: "20261105", voucher: "4", projectCode: "P2" }] as unknown as Parameters<typeof groupByVoucher>[0];
+  const link = (status: string, vouchers: string[]) => ({ status, vouchers }) as unknown as Parameters<typeof soleVoucherLines>[0];
+  it("하나면 그 전표, 여럿이면 아무거나 고르지 않고 빈 목록(남의 프로젝트를 붙이지 않게)", () => {
+    const g = groupByVoucher(ls);
+    expect(soleVoucherLines(link("하나", ["20261105-4"]), g).map((l) => l.projectCode)).toEqual(["P2"]);
+    expect(soleVoucherLines(link("여럿", ["20261105-3", "20261105-4"]), g)).toEqual([]);
+    expect(soleVoucherLines(undefined, g)).toEqual([]);
+  });
 });

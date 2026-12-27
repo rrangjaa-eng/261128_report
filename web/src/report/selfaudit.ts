@@ -8,7 +8,7 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
 import { taxForReport } from "../closing/schedule";
-import { renderClosing } from "../closing/view";
+import { renderClosing } from "../closing/sheet";
 import { groupOf } from "../closing/classify";
 import { parentCode } from "../calc/accounts";
 import { isCode } from "../calc/accounts";
@@ -18,7 +18,8 @@ import { renderOwn } from "./views";
 import { plRows, renderPl } from "./plSheet";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
 import { renderIntegrity } from "../view";
-import { collectFigures } from "./format";
+import { checkBody } from "./checkSheet";
+import { chkRef, collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
 import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost } from "./derive";
 
@@ -353,11 +354,12 @@ const st: any = { added: new Set<string>() };
 const pages: Record<string, string> = {};
 const tryR = (k: string, f: () => string) => { try { pages[k] = f(); } catch (e) { pages[k] = "THROW " + String((e as Error).message); } };
 for (const part of ["cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part, undefined, renderPl(mm ?? m, m, closing)));   // 손익은 사이트처럼 월간 보고 모델 + 결산
+tryR("본인-check", () => pages["본인-check"]! + m.checks.map((c) => checkBody(m, chkRef(c.title))).join(""));   // 건별 표는 화면에서 펼칠 때 만든다
 tryR("대표 주간", () => (renderCeoWeek as any)(m, st));
 if (mm) tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
 tryR("대표 연간", () => (renderCeoYear as any)(m, st));
 for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
-for (const part of ["tax", "credits", "credit", "budget"]) tryR("결산-" + part, () => (renderClosing as any)(closing, part));
+for (const part of ["tax", "credits", "credit", "budget"]) tryR("결산-" + part, () => renderClosing(closing, { part: part as any }));
 tryR("자료 점검", () => renderIntegrity(integ));
 if (opts.pagesOut) Object.assign(opts.pagesOut, pages);
 const ownIds = new Set([...Object.entries(pages)].filter(([k]) => k.startsWith("본인-")).flatMap(([, h]) => [...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1])));

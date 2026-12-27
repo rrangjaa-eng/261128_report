@@ -12,8 +12,7 @@ import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
-import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
-import { mountBackup } from "./backup/ui";
+import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
 import { closingForecast } from "./report/derive";
@@ -37,12 +36,13 @@ import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
 import { projection, unreadNote } from "./report/docs";
-import { mountToday } from "./today";
+import { mountTodo } from "./todoSheet";
 import { judgeHome } from "./homeJudge";
 import { mountProof, openProofHtml } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
-import { flagCount, mountWatch } from "./watch/view";
+import { flagCount } from "./watch/sheet";
+import { mountWatch } from "./watch/ui";
 import { writeNotesKind } from "./watch/notesForm";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
@@ -67,6 +67,7 @@ import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extver
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY, FIX_NAMES, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
+import { placesIn } from "./closing/sheet";
 import { chkRef, dayLong } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { checkBadge, knownFails, newFails } from "./report/checkActs";
@@ -116,14 +117,18 @@ const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
 });
 document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
-mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
+mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!], own.checkProof);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
-const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
-  if (a.act === "seen") own.seen(a.key, a.sig ?? "");
-  else if (a.act === "invoice" && (a.todo === "more" || a.todo === "done")) own.answerInvoice(a.key, a.todo, a.sig ?? "");
-  else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
-  else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
-  else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
+const today = mountTodo(document.getElementById("today-list")!, {
+  finish: (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)),
+  fix: (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); },
+  own: (a) => {
+    if (a.act === "seen") own.seen(a.key, a.sig ?? "");
+    else if (a.act === "invoice" && (a.todo === "more" || a.todo === "done")) own.answerInvoice(a.key, a.todo, a.sig ?? "");
+    else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
+    else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
+    else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
+  },
 });
 function drawToday() {
   // 무엇을 확인할지는 homeJudge.ts 한 곳에서 판단하고, 여기서는 값을 모아 넘기고 결과를 그리기만 한다.
@@ -133,7 +138,7 @@ function drawToday() {
     taxes: closing.taxes()?.soon.rows ?? null, todos: wt.open, lateNexts: worklog.lateNexts() });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = dayLong(t);
-  today.show(items, t, wt.doneToday, notes);
+  today.show({ items, today: t, done: wt.doneToday, notes });
   ckOther = items.length;
   paintChecks();
 }
@@ -221,10 +226,10 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul(), { rep: () => reportPage.nowModel("month")?.m ?? null, now: () => own.state().data?.model ?? null });
-// 경영 살핌(#watch): 왼쪽 요약 목록 + 오른쪽 자세히·왜 늘었나. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
+// 경영 살핌(#watch): 작년과 견주는 표 한 장. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
 // 경영 살핌 직접 넣는 칸: 저장 직전 값에 고친 종류만 바꿔 쓰고(writeNotesKind), 경영 살핌만 다시 계산한다.
 const watchStore = guardedStore(backend);
-const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!, {
+const watch = mountWatch(document.getElementById("watch")!, {
   write: (kind, list) => writeNotesKind(backend, kind, list),
   refresh: () => recalc("notes"),
 });
@@ -243,7 +248,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); },
+  onShow: (page, kept) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -273,11 +278,11 @@ function findIndex(): FindItem[] {
   const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 › 점검 · ${CHECK_STATE[c.status]}`, hash: `#own/${chkRef(c.title)}` }));
   // 결산 단계·묶음: 그려진 화면에서 읽는다(묶음은 자료에 따라 달라짐)
   const closingItems: FindItem[] = [];
-  document.querySelectorAll<HTMLElement>("#page-closing .cpart[data-part]").forEach((cp) => {
-    const part = cp.dataset.part!, name = CLOSING_PARTS.find(([p]) => p === part)?.[1] ?? part;
+  const closingEl = document.getElementById("closing")!;
+  for (const [part, name] of closingEl.querySelector("[data-part-body]") ? CLOSING_PARTS : []) {
     closingItems.push({ kind: "결산", title: name, sub: "결산·세금", hash: `#closing/${part}` });
-    cp.querySelectorAll<HTMLElement>(".subnav .sub-btn").forEach((b) => { const t = b.textContent?.trim(); if (t) closingItems.push({ kind: "결산", title: t, sub: `결산·세금 › ${name}`, hash: `#closing/${part}/${encodeURIComponent(t)}` }); });
-  });
+    for (const x of placesIn(closingEl, part)) closingItems.push({ kind: "결산", title: x.name, sub: `결산·세금 › ${name}`, hash: `#closing/${part}/${encodeURIComponent(x.name)}` });
+  }
   // 보고서 표 이름: 마지막으로 연 보고(대표·경영관리)의 제목들
   const reportItems: FindItem[] = [];
   for (const [id, hash, label] of [["report", lastReportHash, "보고서"], ["mgmt", "#mgmt", "경영관리 보고"]] as const) {
@@ -356,6 +361,7 @@ async function saveCloudNow() {
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
 let cloudView: import("./backup/format").Backup | null = null;
+let pinged = false;   // 확장이 있는지 물어본 답을 받았는지
 
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
@@ -411,13 +417,13 @@ function bookJournal(c: Captures): Captures {
   return out;
 }
 /** 올린 엑셀 분개장을 계산에 쓴 달(확장 것보다 늦게 받은 달만, 사용자 카드 2026-12-11). */
-function excelNotes(c: Captures | null): Record<string, string> {
-  if (!c) return {};
+function excelNotes(c: Captures | null): { notes: Record<string, string>; held: boolean } {
+  if (!c) return { notes: {}, held: false };
   const b = bookJournal(c);
-  const { months, issues } = journalWithExcel(b.wehago_journal, b.upload_journal);
-  const notes = [...issues];
+  const { months, issues, unused } = journalWithExcel(b.wehago_journal, b.upload_journal);
+  const notes = [...issues, ...unused];
   if (months.length) notes.push(`계산에 씀: ${months.map(m => `${m.slice(0, 4)}년 ${+m.slice(4)}월`).join(", ")}`);
-  return notes.length ? { upload_journal: notes.join(" · ") } : {};
+  return { notes: notes.length ? { upload_journal: notes.join(" · ") } : {}, held: issues.length > 0 };
 }
 let summaries: Summary[] = [];
 let lastIntegrity: ReturnType<typeof integrityOf> = null;
@@ -427,11 +433,13 @@ let lastIntegrity: ReturnType<typeof integrityOf> = null;
 let checked = false;
 const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
   const m = checked ? own.state().data?.model : undefined;
-  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll) });
+  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes });
 });
+let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
 function drawData() {
   if (document.getElementById("data-sheet")) dataSheet.redraw();
   else { const back = dataSheet.hold(); $("sources").innerHTML = dataSheet.fresh(); back(); }
+  uploadPage?.draw();
   syncSrcButtons();
 }
 // 자료별 항목을 펼치면 칸 표를 쪽으로(한 번에 하나만 열린다). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
@@ -485,10 +493,10 @@ const recalc = makeRecalc([
   } },
   { name: "맞춰 본 결과", run: drawData },
   // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표·프로젝트·팀 목록 + 업무일지 화면이 읽은 일지 + 업무일지 단계가 만든 장부 전표 목록(getLedger). 모두 이미 계산·읽은 것을 받기만 한다.
-  // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
+  // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수), 화면에서 끝 달을 고르면 그 달까지. 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
   { name: "경영 살핌", run: async () => {
     const c = lastCost;
-    const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
+    const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), def = defaultPeriod(year, todaySeoul()), per = watch.period(year, def);
     const om = own.state().data?.model;
     // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나.
     // 못 읽었으면(null) 계산은 빈 값, 입력 표는 잠근다(빈 표를 저장해 저장된 조건을 지우지 않게). 못 읽음 판정은 guardedStore 한 곳.
@@ -497,7 +505,7 @@ const recalc = makeRecalc([
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, founded: closingModel?.founded ?? null, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
       ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams, requests: om.requestVsEvent ?? null, loans: om.loans ?? null, minCash: om.minCash, cards: om.cardUses ?? null } : { breakeven: null, scorecard: null, projects: null, teams: null, requests: null, loans: null, minCash: null, cards: null }), worklog: worklog.current(), ledger: getLedger() }) : null;
-    watch.show(w, { year, ...per }, shownNotes);
+    watch.show({ w, notes: shownNotes, year, to: per.to, last: def.to });
     const n = w ? flagCount(w.rows) : 0;
     shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
   } },
@@ -513,7 +521,8 @@ const recalc = makeRecalc([
     ckSrc = srcText(hf.core, whenKo);
     drawToday();
     drawChecks();
-    shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
+    const need = closing.needs();
+    shell.badge("closing", need ? `확인 ${need}` : "", `결산·세금에서 확인할 것 ${cnt(need)}가지`);
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 자료 화면 맨 아래에.
     const at = hf.coreAt, stale = !!at && isOldData(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join(" · ");
@@ -685,7 +694,11 @@ async function start() {
   // 못 받았으면(서버 오류) 올리기 전에 다시 받아 본다. 그래도 못 받으면 올리지 않는다(cloudBase).
   await cloudBase.ready();
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
-  mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
+  uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
+    settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
+    // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
+    saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
+    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? cloudView.uploads : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
@@ -708,12 +721,9 @@ async function start() {
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
     void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
   });
-  mountBackup($("backup"), { backend, ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
-    settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
-    // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
-    saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
+  pinged = true;
   extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 업로드·백업」 탭에서 올리세요.";

@@ -1,7 +1,12 @@
 // 엑셀 올리기(비상용): 확장 없이 손으로 내려받은 엑셀과 예전 인트라넷 CSV 를 읽어 저장한다.
 // 올린 자료는 확장 자료와 함께 본인 버킷 백업에 들어간다(main.ts saveToCloud).
-import { indexedDbBackend, makeStore } from "../localstore";
-import { KINDS, mergeUpload, parseSheets, UploadError, type Grid } from "./parse";
+import { indexedDbBackend, makeStore, readNoted, updateStored } from "../localstore";
+import { BACKUP_TIMES, readBackupTimes } from "../backup/settings";
+import { fetchPoints, type MergeResult, type SavedPoint } from "../backup/saved";
+import { restoreBackupFile, saveBackupFile, type BackupDeps, type Say } from "../backup/ui";
+import { mountSheet } from "../report/sheet";
+import { KINDS, mergeUpload, parseSheets, UploadError, type Grid, type UploadKind } from "./parse";
+import { pointWhen, renderUpload, UPLOAD_SHEET, type UploadView } from "./sheet";
 import { readWorkbook } from "./xlsx";
 import { readCsv } from "./csv";
 import { cnt } from "../calc/money";
@@ -10,10 +15,10 @@ export interface FileLike { name: string; arrayBuffer(): Promise<ArrayBuffer> }
 type Store = ReturnType<typeof makeStore>;
 type Reader = (buf: ArrayBuffer, name: string) => Promise<Grid[]>;
 
-/** 파일마다 읽어 그 자료에 한 칸(파일 이름)으로 저장하고, 파일마다 결과 한 줄을 돌려준다. 금액은 담지 않는다. */
 /** .csv 는 글자 표로, 나머지는 엑셀로 읽는다. */
 const readAny: Reader = (buf, name) => (/\.csv$/i.test(name) ? readCsv(buf) : readWorkbook(buf, name));
 
+/** 파일마다 읽어 그 자료에 한 칸(파일 이름)으로 저장하고, 파일마다 결과 한 줄을 돌려준다. 금액은 담지 않는다. */
 export async function uploadFiles(files: FileLike[], store: Store, read: Reader = readAny,
   now: () => string = () => new Date().toISOString()): Promise<string[]> {
   const lines: string[] = [];
@@ -30,30 +35,15 @@ export async function uploadFiles(files: FileLike[], store: Store, read: Reader 
   return lines;
 }
 
-/** "엑셀 업로드(비상용)" 칸을 그린다. 저장이 끝나면 onChange 를 부른다. */
-export function mountUpload(el: HTMLElement, onChange: () => void, store: Store = makeStore(indexedDbBackend())): void {
-  el.innerHTML = `<section class="tool">
-    <h2>엑셀·CSV 업로드</h2>
-    <p class="tool-hint">위하고에서 내려받은 분개장·매입매출장·전자세금계산서·자금계획서 엑셀(.xlsx)을 선택하세요. 예전 인트라넷(2026년 3월 이전) 프로젝트는 PC의 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 한 번 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.</p>
-    <div class="tool-row"><label class="tool-btn">파일 선택<input type="file" multiple accept=".xlsx,.xls,.csv"></label></div>
-    <ul class="tool-list"></ul>
-  </section>`;
-  const input = el.querySelector("input")!;
-  const list = el.querySelector(".tool-list")!;
-  input.addEventListener("change", async () => {
-    const files = Array.from(input.files ?? []);
-    if (!files.length) return;
-    input.disabled = true;
-    list.replaceChildren(Object.assign(document.createElement("li"), { textContent: "읽는 중…" }));
-    const lines = await uploadFiles(files, store);
-    list.replaceChildren(...lines.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
-    input.value = "";
-    input.disabled = false;
-    onChange();
-  });
+/** el 에 끌어다 놓은 파일을 받는다(파일을 끌 때만). area 를 넓히면 그 안 어디에 놓아도 받고, 표시는 el 에 한다. el 이 안 보이면 받지 않는다. */
+function takeDrop(el: HTMLElement, take: (files: File[]) => unknown, area: HTMLElement = el): void {
+  const mine = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && el.offsetParent !== null;
+  area.addEventListener("dragover", (e) => { if (!mine(e)) return; e.preventDefault(); el.classList.add("is-over"); });
+  area.addEventListener("dragleave", (e) => { if (!area.contains(e.relatedTarget as Node | null)) el.classList.remove("is-over"); });
+  area.addEventListener("drop", (e) => { if (!mine(e)) return; e.preventDefault(); el.classList.remove("is-over"); void take(Array.from(e.dataTransfer?.files ?? [])); });
 }
 
-/** 받은 자료 맨 위 끌어 놓기 칸(2026-12-01 시안): 엑셀 올리기와 같은 길(uploadFiles)로 저장한다. */
+/** 받은 자료 쪽 끌어 놓기 칸(2026-12-01 시안): 엑셀 올리기와 같은 길(uploadFiles)로 저장한다. */
 export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = makeStore(indexedDbBackend())): void {
   const input = el.querySelector<HTMLInputElement>("input[type=file]"), msg = el.querySelector<HTMLElement>(".drop-msg");
   async function take(files: File[]) {
@@ -64,7 +54,87 @@ export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = 
     onChange();
   }
   input?.addEventListener("change", () => { void take(Array.from(input.files ?? [])).then(() => { input.value = ""; }); });
-  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("is-over"); });
-  el.addEventListener("dragleave", () => el.classList.remove("is-over"));
-  el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("is-over"); void take(Array.from(e.dataTransfer?.files ?? [])); });
+  takeDrop(el, take);
+}
+
+export interface UploadPage { /** 자료가 바뀐 뒤 표를 다시 그린다(결과 글은 그대로). */ draw(): void }
+type Deps = BackupDeps & { /** 자료가 바뀜(올리기·지우기·되돌리기). */ onChange: () => void; view: () => Omit<UploadView, "backup" | "points">; saved: { apply(name: string, madeAt: string | null): Promise<MergeResult | null> } };
+
+/** 자료 › 엑셀 올리기·백업(#data/upload). 결과 글과 파일 고르기는 표 밖에 두어 표를 다시 그려도 남는다. */
+export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
+  root.innerHTML = `<div class="up-say" role="status"><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.xls,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
+  const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup");
+  let points: SavedPoint[] | undefined, last: UploadView["backup"], busy = false;
+  const say: Say = (t, lines = []) => {
+    q(".tool-msg").textContent = t;
+    q(".tool-list").replaceChildren(...lines.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
+  };
+  const sheet = mountSheet(slot, UPLOAD_SHEET, "uploadSpan", () => renderUpload({ ...d.view(), backup: last, points }));
+  const draw = () => {
+    if (slot.firstElementChild) sheet.redraw();
+    else { const settle = sheet.hold(); slot.innerHTML = sheet.fresh(); settle(); }
+  };
+  /** 한 번에 하나만(누른 것이 끝나기 전에 또 누르지 않게). */
+  const once = async (run: () => Promise<unknown>) => {
+    if (busy) return say(q(".tool-msg").textContent ?? "", ["앞 일이 아직 끝나지 않았습니다. 끝난 뒤 다시 해 주세요."]);
+    busy = true; root.setAttribute("aria-busy", "true");
+    try { await run(); } catch (e) { say(`하지 못했습니다: ${(e as Error)?.message ?? e}`); } finally { busy = false; root.removeAttribute("aria-busy"); draw(); }
+  };
+  const readLast = async () => { last = readBackupTimes(await readNoted(d.backend, BACKUP_TIMES, "백업한 때")); };
+  const mark = async (k: "save" | "restore") => {
+    try { last = await updateStored(d.backend, BACKUP_TIMES, readBackupTimes, (t) => ({ ...t, [k]: new Date().toISOString() })); }
+    catch { /* 알림은 updateStored 가 냈다. 때를 못 적어도 백업·되돌리기는 끝난 일이므로 이어 간다. */ }
+  };
+
+  const upload = (fs: File[]) => (fs.length ? once(async () => {
+    if (d.view().readOnly) return say("읽기 전용 보기라 올리지 않았습니다. 수집 확장이 있는 PC에서 올리세요.");
+    say("읽는 중…");
+    const lines = await uploadFiles(fs, d.store);
+    say(`파일 ${cnt(fs.length)}개를 읽었습니다.`, lines);
+    d.onChange();
+  }) : undefined);
+  const remove = (kind: UploadKind, file?: string) => once(async () => {
+    const parts = (await d.store.loadUploads())[kind]?.parts ?? {}, names = Object.keys(parts).filter((f) => file === undefined || f === file), n = names.reduce((s, f) => s + (parts[f]?.rows.length ?? 0), 0);
+    if (!names.length) { say("이미 지워졌습니다."); return d.onChange(); }
+    if (!confirm(`올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웁니다.\n${names.join("\n")}\n\n자동으로 받은 자료는 그대로입니다. 다시 쓰려면 파일을 다시 올려야 합니다.`)) return say("지우지 않았습니다.");
+    const gone = await d.store.removeUpload(kind, names.map((f) => ({ name: f, at: parts[f]!.at })));
+    say(gone === names.length ? `올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웠습니다.` : `파일 ${cnt(names.length)}개 가운데 ${cnt(gone)}개를 지웠습니다. 나머지는 그 사이 바뀌어 그대로 두었습니다.`);
+    d.onChange();
+  });
+  const look = () => once(async () => {
+    say("기록을 읽는 중입니다(처음에는 조금 걸립니다)…");
+    const got = await fetchPoints();
+    if (typeof got === "string") return say(`기록을 읽지 못했습니다: ${got}`);
+    points = got.points;
+    say((points.length ? `값이 바뀐 때 ${cnt(points.length)}곳을 찾았습니다(최근 것부터).` : "기록이 없습니다.") + (got.warn ? ` ${got.warn}.` : ""));
+  });
+  const add = (p: SavedPoint) => once(async () => {
+    say("되살리는 중…");
+    const r = await d.saved.apply(p.name, p.madeAt).catch(() => null);
+    if (!r) return say("기록이 바뀌었거나 읽지 못했습니다. 「기록 보기」를 다시 눌러 주세요.");
+    const parts = [r.fixes ? `직접 정한 것 ${cnt(r.fixes)}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${cnt(r.edits)}항목` : "", r.transfers ? `이체 파일 기록 ${cnt(r.transfers)}건` : ""].filter(Boolean);
+    say(parts.length ? `${pointWhen(p)}의 값을 더했습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.` : "더할 값이 없습니다(이미 다 있음).");
+  });
+
+  files.addEventListener("change", () => { const fs = Array.from(files.files ?? []); files.value = ""; void upload(fs); });
+  back.addEventListener("change", () => {
+    const f = back.files?.[0]; back.value = "";
+    if (f) void once(async () => { if (await restoreBackupFile(f, d, say)) { await mark("restore"); d.onChange(); } });
+  });
+  root.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
+    if (!b) return;
+    const s = b.dataset;
+    if (busy && (s.upPick !== undefined || s.upDel || s.bk || s.point)) void once(async () => undefined);   // 알림만
+    else if (s.upPick !== undefined) files.click();
+    else if (s.upDel) void remove(s.upDel as UploadKind, s.file);
+    else if (s.bk === "save") void once(async () => { if (await saveBackupFile(d, say)) await mark("save"); });
+    else if (s.bk === "restore") back.click();
+    else if (s.bk === "look") void look();
+    else if (s.point) { const p = points?.[Number(s.point)]; if (p) void add(p); }
+  });
+  takeDrop(root, upload, document.body);   // 제목 줄·표 아래 빈 곳에 놓아도 브라우저가 파일을 열지 않게
+  void readLast().then(draw);
+  draw();
+  return { draw };
 }

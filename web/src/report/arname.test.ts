@@ -18,7 +18,7 @@ describe("매출채권 이름 둘", () => {
     expect(hits).toEqual([]);
   });
   it("결산의 108·110·120 합은 「매출채권(외상매출금·받을어음·미수금)」으로 뜻을 밝힌다", () => {
-    expect(read("closing/view.ts")).toContain("매출채권(외상매출금·받을어음·미수금)");
+    expect(read("closing/sheet.ts")).toContain("매출채권(외상매출금·받을어음·미수금)");
     expect(read("calc/accounts.ts")).toMatch(/TRADE_RECEIVABLE: readonly CodeSet\[\] = \["receivable", "notesReceivable", "otherReceivable"\]/);
   });
 });

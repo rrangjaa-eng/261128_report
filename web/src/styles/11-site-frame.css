@@ -16,7 +16,7 @@ main { max-width: none; margin: 0; }
   .fit-flow > * { flex: none; }
   .fit-flow > .fit-flow { flex: 1; }
   .fit-flow > .fit-scroll { flex: 1 1 auto; min-height: 120px; overflow: auto; overscroll-behavior: contain; }
-  .fit-scroll thead th { position: sticky; top: 0; z-index: 1; }
+  .fit-scroll thead th { position: sticky; top: -2px; z-index: 1; }   /* 겹친 괘선 두께만큼 위로: 붙은 제목 줄 위로 지나간 글이 비치지 않게 */
 }
 /* 휴대폰(860px 이하 화면)만 빼고(낮은 화면·인쇄 포함) 본문 칸과 부분 칸은 세로 flex — 자식 여백이 겹치지 않는다. 높이 채우기는 위 고정 틀에서만. */
 @media not screen, screen and (min-width: 861px) { .shell, .page > .pane { display: flex; flex-direction: column; } }
@@ -35,7 +35,6 @@ input, select, textarea { background-color: var(--paper); }
 .closing-form.year .q { display: flex; align-items: center; gap: 8px; margin: 0; }
 .closing-form.year .q-label { white-space: nowrap; margin: 0; }
 .closing-form.year select { width: auto; }
-.closing-form.year .tool-btn { width: auto; flex: none; }
 @media (max-width: 860px) {
   .fig, .fig:first-child { border-left: 0; border-top: 1px solid var(--line); }
   .fig:nth-child(-n+2) { border-top: 0; }
@@ -53,7 +52,6 @@ input, select, textarea { background-color: var(--paper); }
   .fig, .fig:first-child, .fig > a { display: block; padding: 5px 8px; }
   .fig dd { text-align: left; }
   .seg-btn { min-height: 38px; font-size: 13.5px; padding: 0 4px; }
-  .closing-form.year > .meta { display: none; }
   .block-head .meta { display: none; }
 }
 .own-missing > summary { cursor: pointer; }
@@ -125,26 +123,8 @@ main { padding: 18px 28px 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 50; max-width: min(560px, calc(100% - 32px));
   background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 6px; font-size: 14px; transition: opacity .2s, transform .2s; margin: 0; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
-/* 오늘 할 일(시안 2026-12-01): 한 표, 오늘·이번 주·나중 */
 [data-own="todo"] .own-todo { display: none; }
-.today { margin-top: 14px; }
 a.btn { text-decoration: none; }
-.today-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
-.today-tbl thead th { background: var(--head, #f1f1f1); text-align: left; font-weight: 600; font-size: 13px; padding: 8px 10px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 1; }
-.today-tbl td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.today-t b { display: block; }
-.today-t small { display: block; color: var(--muted); }
-.today-d { white-space: nowrap; width: 130px; }
-.today-a { text-align: right; white-space: nowrap; width: 1%; }
-.today-a .btn + .btn { margin-left: 6px; }
-.today-late { color: var(--bad, #a61b1b); font-weight: 600; }
-@media (max-width: 860px) {
-  .today-tbl thead { display: none; }
-  .today-tbl tr:not(.today-g) { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .today-tbl tr:not(.today-g) td { border: 0; padding: 0; width: auto; }
-  .today-tbl .today-t { grid-column: 1 / -1; }
-  .today-tbl .today-d { align-self: center; }
-}
 /* 숫자 근거 서랍 */
 .proof-how { border-left: 3px solid var(--ink); background: #f3f3f3; padding: 10px 14px; margin: 14px 0; font-size: 14px; }
 .proof-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0; font-size: 14px; }
@@ -158,8 +138,7 @@ a.btn { text-decoration: none; }
 /* 점검 근거(2026-12-08): 표 칸은 줄바꿈 없이, 긴 글은 말줄임표(전체 글은 title). */
 .look-sec .proof-ev td { white-space: nowrap; }
 .look-sec .proof-ev td:not(.n) { max-width: 30em; overflow: hidden; text-overflow: ellipsis; }
-/* 점검 [근거] (2026-12-08): 건수 칸 아래 글 단추, 서랍의 쓴 자료 목록 */
-.c-cnt .chk-ev-btn { display: block; margin-left: auto; }
+/* 점검 [근거] (2026-12-08): 서랍의 쓴 자료 목록 */
 .ev-src { margin: 0; padding-left: 1.2em; }
 .ev-src li { line-height: 1.7; }
 .look-btns { align-items: center; }
@@ -243,22 +222,6 @@ dialog.changes { max-width: 560px; }
 /* 보고서 목록 상태 글자 */
 .rl-st { font-size: 13px; }
 .rl-st.is-ok { color: var(--ok, #1d6b3a); } .rl-st.is-warn { color: var(--warn, #8a5a00); } .rl-st.is-bad { color: var(--bad, #a61b1b); } .rl-st.is-info { color: var(--muted); font-weight: 400; }
-/* 결산·세금 단계(시안 2026-12-01): 왼쪽 단계 목록 + 오른쪽 상세 */
-.csteps { position: sticky; top: 0; display: flex; flex-direction: column; border: 1px solid var(--rule); background: #fff; }
-.cstep { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; cursor: pointer; font: inherit; color: inherit; min-height: 44px; }
-.cstep:last-child { border-bottom: 0; }
-.cstep:hover { background: #f5f5f5; }
-.cstep[aria-pressed="true"] { background: var(--ink, #1b1d21); color: #fff; }
-.cstep[aria-pressed="true"] small { color: #d6d6d6; }
-.cstep-n { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid currentColor; font-size: 11.5px; display: grid; place-items: center; margin-top: 1px; }
-.cstep-t b { display: block; font-size: 14px; font-weight: 600; }
-.cstep-t small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-.cstep-t small.is-warn { color: var(--warn, #8a5a00); font-weight: 600; } .cstep-t small.is-ok { color: var(--ok, #1d6b3a); }
-.cdetail > .cpart > h3:first-child, .cdetail > .cpart > :first-child h3:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
-@media (max-width: 860px) {
-  .csteps { margin-bottom: 12px; z-index: 2; }
-  .cstep { flex: none; border-bottom: 0; border-right: 1px solid var(--line); min-width: 150px; }
-}
 
 @media (max-width: 600px) {
   .wl-nhead { display: none; }

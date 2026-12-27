@@ -8,20 +8,25 @@
 | 위치 | 역할 |
 | --- | --- |
 | `web/src` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. |
-| `web/src/shell.ts` | 위 메뉴 한 줄(`MENUS`: 현황 · 보고서 · 업무일지 · 자금 · 손익·세금 · 프로젝트 · 자료, 사용자 승인 2026-12-25)과 쪽(`PAGES` 8개)·주소 규칙. 손익·세금 = 월별 손익·비용표·결산·세금·경영 살핌. 첫 화면 `#today` 는 주간 보고 전 확인표, `#today/month` 는 월간(`web/src/report/readiness.ts`, 숫자는 대표 보고 모델 그대로), `#today/todo` 는 그 밖의 할 일 목록(`web/src/today.ts`). 메뉴는 여기서 정한다. |
-| `web/src/pager.ts` | 쪽 나누기 공용 부품(잰 줄 높이로 자르기 `cutPages`, 쪽 글자 `pagerText`). 현황 목록·`filterTable`·`secTabs` 의 쪽 나누기가 모두 이것을 쓴다. |
+| `web/src/shell.ts` | 위 메뉴 한 줄(`MENUS`: 현황 · 보고서 · 업무일지 · 자금 · 손익·세금 · 프로젝트 · 자료, 사용자 승인 2026-12-25)과 쪽(`PAGES` 8개)·주소 규칙. 손익·세금 = 월별 손익·비용표·결산·세금·경영 살핌. 첫 화면 `#today` 는 주간 보고 전 확인표, `#today/month` 는 월간(`web/src/report/readiness.ts`, 숫자는 대표 보고 모델 그대로), `#today/todo` 는 그 밖의 할 일(줄은 `web/src/today.ts`·`homeJudge.ts`, 표는 `web/src/todoSheet.ts`). 메뉴는 여기서 정한다. |
+| `web/src/pager.ts` | 쪽 나누기 공용 부품(잰 줄 높이로 자르기 `cutPages`, 쪽 글자 `pagerText`). `filterTable`·`secTabs` 의 쪽 나누기가 모두 이것을 쓴다. |
 | `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
 | `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/RULES.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
 | `web/src/closing` | 결산·세금. |
+| `web/src/closing/sheet.ts` | 결산·세금 표 한 장(일곱 단계 줄 → 항목 줄 → 펼치면 계산·근거·입력 칸). 숫자는 결산 모델, 펼친 안쪽 그리기는 `closing/view.ts`·`taxes.ts`·`cashview.ts`, 저장은 `closing/ui.ts`. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
 | `web/src/report/extras.ts` | 대표 보고서에 넣을지 본인이 고르는 항목 일곱 가지의 목록·표·고른 상태. 셈은 `calc/usable`·`workload`·`ended`·`cardteam`·`clientchange` 와 `closing/deadlines`·`staffcost` 에 하나씩. |
 | `web/src/report/cashSheet.ts` | 자금 화면 4주 표(3개월은 월간 보고와 같은 달 합계). 줄·확인할 것은 대표 보고 모델과 `readiness.ts` 를 읽기만 한다. |
 | `web/src/report/incomeSheet.ts` · `requestSheet.ts` · `web/src/planchg/sheet.ts` · `web/src/transfer/sheet.ts` | 자금 안쪽 표 넷(입금 예정·지급 요청·자금계획 변동·대량이체 파일). 그리기만. 입금 목록은 `report/incoming.ts`, 확인할 것은 `readiness.ts`, 계좌·나누기·저장은 `transfer/ui.ts` 에 있다. |
 | `web/src/report/plSheet.ts` | 손익·세금 첫 표(월간 보고에 들어가는 이번 달 손익, 옆 단추로 달마다). 매출부터 영업외 손익까지는 대표 보고 모델, 결산 조정·법인세·당기순이익은 결산 모델을 읽기만 한다. |
 | `web/src/costs/sheet.ts` | 비용표(보고 달·달마다). 숫자는 `costs/table.ts`, 확인할 것은 월별 손익(`plRows`)과 같은 말을 읽기만 한다. 줄의 전표는 펼칠 때 만든다(`report/sheet.ts` `mountSheet` 의 `fill`). |
+| `web/src/watch/sheet.ts` · `ui.ts` | 경영 살핌 표(달라진 것·모두·직접 적는 값). 숫자와 확인할 것은 `calc/watch.ts` 를 읽기만 한다. `ui.ts` 는 줄 펴기·견주는 달·직접 적는 값 저장. |
 | `web/src/report/projSheet.ts` | 프로젝트 표(이익이 다른 곳, 옆 단추로 전체 표·작년·원인과 팀 목표). 차이는 `calc` 의 비교 결과를, 확인할 것은 판단 결과를 읽기만 한다. |
+| `web/src/report/clientSheet.ts` | 거래처 표(받을 곳·낼 곳·오갈 것 없는 곳). 금액은 `clients.ts`, 받을 줄은 `incomeSheet.ts` `incomeRows`, 확인할 것은 판단 결과를 읽기만 한다. 펼친 내역은 펼 때 만든다. |
+| `web/src/report/checkSheet.ts` | 자료 점검 표(내가 할 것·기다리면 맞춰지는 것·맞는 것, 옆 단추로 직접 정한 것). 맞는지는 점검 결과, 물어볼 것인지는 판단 결과(`calc/advice.ts` `judgeCheck`)를 읽기만 한다. 건별 표와 처리 단추는 펼칠 때 만든다. |
 | `web/src/dataSheet.ts` | 자료 표(받는 때·쓰는 보고·맞춰 본 결과, 옆 단추로 자료별 항목). 받을 때는 `collectPlan.ts`, 맞춰 본 결과는 점검 결과를 읽기만 한다. |
+| `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 올리기·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추·펼침 안 쪽 나누기). 자금·손익·프로젝트·자료가 함께 쓴다. |
 | `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |

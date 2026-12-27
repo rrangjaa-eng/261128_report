@@ -11,6 +11,8 @@ import { renderPl, type PlClosing } from "./plSheet";
 import { renderProj } from "./projSheet";
 import { renderIncome } from "./incomeSheet";
 import { renderRequests } from "./requestSheet";
+import { clientBody, renderClients } from "./clientSheet";
+import { checkBody, checkProof, CHECK_SHEET, renderChecks } from "./checkSheet";
 import type { Soon } from "../closing/taxes";
 import { mountSheet, revealInSheet } from "./sheet";
 import { buildOwn, type OwnData } from "./fromCalc";
@@ -24,7 +26,7 @@ import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
-import { pageTable, pageReveal, stabReveal } from "../secTabs";
+import { pageReveal, stabReveal } from "../secTabs";
 import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
@@ -34,7 +36,6 @@ import { evidenceHtml, evidenceHead, evidenceTable } from "./evidenceView";
 import { isGoalRate } from "../calc/targets";
 import { toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
-import { unpagedHtml } from "../pager";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -66,8 +67,6 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   revealInSheet(el);
   reveal(el);   // 부분과 기간이 보인 뒤에(표의 쪽은 보이는 높이로 맞춘다)
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
-  // 점검 줄이면 바로 아래 「건별로 보기」도 펼친다(제안 1)
-  if (el.matches("tr.check")) el.nextElementSibling?.querySelectorAll("details").forEach((d) => { d.open = true; });
   stabReveal(el);
   pageReveal(el);
   el.classList.add("is-target");
@@ -88,8 +87,6 @@ export async function stampStored(backend: Backend, fixes: CheckFixes, now: Reco
   if (put(fixes) === fixes) return fixes;
   try { return await updateStored(backend, FIXES_KEY, readFixes, put); } catch { return fixes; /* 알림은 updateStored */ }
 }
-/** 점검 목록의 거르기·찾기 칸에서 온 입력인가(오른쪽 건별 칸 안의 입력은 아님). */
-export const chkRedrawOn = (t: Element | null): boolean => !!t?.closest?.(".chk-md") && !t.closest(".chk-detail");
 function syncPicks(box: ParentNode) {
   const n = box.querySelectorAll("input.seen-pick:checked").length, b = box.querySelector<HTMLButtonElement>("button[data-seen-many]");
   if (b) { b.disabled = !n; b.textContent = n ? `선택한 ${cnt(n)}건 확인함` : "선택한 것 확인함"; }
@@ -159,7 +156,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   // 입금 예정·지급 요청(incomeSheet.ts·requestSheet.ts): 자금과 같은 주간 보고 모델로.
   const income = mountSheet(el, "r-o-in", "inSpan", () => renderIncome(cashModel().m));
   const req = mountSheet(el, "r-o-req", "reqSpan", () => { const c = cashModel(); return renderRequests(c.m, c.st); });
-  const sheets = [cash, pl, proj, income, req];
+  // 거래처(clientSheet.ts): 받을 것이 입금 예정과 같은 줄이 되게 같은 주간 보고 모델로. 내역은 줄을 펼 때 만든다(거래처가 수백 곳).
+  const client = mountSheet(el, "r-o-client", "clientSpan", () => renderClients(cashModel().m), (x) => clientBody(cashModel().m, x));
+  // 자료 점검(checkSheet.ts): 건별 표는 줄을 펼 때 만든다. 이미 일지 할 일에 넣은 줄은 단추에 그렇게 적는다.
+  const check = mountSheet(el, CHECK_SHEET, "checkSpan", () => renderChecks(data!.model), (x) => checkBody(data!.model, x), (xr) => markTodos(xr));
+  const sheets = [cash, pl, proj, income, req, client, check];
   /** 월간 모델로 그리는 부분을 볼 때 그 표만 다시. */
   const redrawMonth = () => { if (part === "pl") pl.redraw(); if (part === "proj") { proj.redraw(); ft.applyAll(); } };
   /** 주소의 항목으로 간다. 손익·프로젝트가 처음 열리는 것이면 월간 모델로 다시 그린 뒤 그 줄로. */
@@ -177,7 +178,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       return;
     }
     const y = scrollY, backs = sheets.map((x) => x.hold());
-    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh(), income.fresh(), req.fresh());
+    el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh(), income.fresh(), req.fresh(), client.fresh(), check.fresh());
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
     const tm = document.getElementById("today-meta");
@@ -188,59 +189,16 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) goRef(r);
-    syncCheck();
+    markTodos(el);
   }
-
-  // 점검 목록·내용 나란히(넓은 화면, 2026-12-02 사용자 「점검 탭 계속 스크롤해서 불편」): 왼쪽 목록에서 고르면 오른쪽에 건별 내용.
-  // 좁은 화면은 예전처럼 줄 아래 「건별로 보기」.
-  const wideChk = matchMedia("(min-width: 1100px)");
-  let chkSel = "";
-  function syncCheck() {
-    const aside = el.querySelector<HTMLElement>(".chk-detail");
-    if (!aside) return;
-    if (!wideChk.matches) { aside.innerHTML = ""; el.querySelectorAll(".chk-md tr.check").forEach((x) => x.classList.remove("pick", "is-sel")); return; }
-    const target = el.querySelector<HTMLElement>("tr.check.is-target");
-    if (target) chkSel = target.dataset.check ?? chkSel;
-    const rows = Array.from(el.querySelectorAll<HTMLElement>(".chk-md tr.check"));
-    const tr = rows.find((x) => x.dataset.check === chkSel && !x.hidden) ?? rows.find((x) => !x.hidden && x.offsetParent !== null) ?? rows[0];
-    if (!tr) { aside.innerHTML = ""; return; }
-    chkSel = tr.dataset.check ?? "";
-    rows.forEach((x) => { x.classList.add("pick"); x.classList.toggle("is-sel", x === tr); });   // 고를 수 있는 줄·고른 줄 모양은 .md-cols 한 곳(20-layout.css)
-    const sub = tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector("td")?.innerHTML ?? "" : "";
-    // 원래 줄의 쪽 나누기 흔적은 옮기지 않는다(pager.ts unpagedHtml 한 곳).
-    const subHtml = unpagedHtml(sub);
-    const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
-    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3><button type="button" class="tool-btn sm" data-chk-ev="${esc(chkSel)}">근거 보기</button></div><p class="check-note">${tr.querySelector(".check-note")?.innerHTML ?? ""}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
-    aside.querySelectorAll("details").forEach((d) => { d.open = true; });
-    // 건별 표가 오른쪽 칸보다 길면 쪽으로(오른쪽 칸 안에서 다시 스크롤하지 않게, 2026-12-02 전수 조사).
-    aside.querySelectorAll<HTMLTableElement>(".check-rows table").forEach((t) => pageTable(t, 10));
-    markTodos(aside);
-    aside.scrollTop = 0;
-  }
-  wideChk.addEventListener?.("change", syncCheck);
-  // 거르기·찾기 칸을 바꿨을 때만 오른쪽 칸을 다시 그린다. 오른쪽 칸 안의 체크(고르기·모두 고르기)까지 다시 그리면 체크가 풀린다(2026-12-02 사용자 제보).
-  el.addEventListener("input", (e) => { if (chkRedrawOn(e.target as Element)) setTimeout(syncCheck, 0); });
-  el.addEventListener("click", (e) => {
-    const t = e.target as HTMLElement, tr = t.closest<HTMLElement>(".chk-md tr.check");
-    if (t.closest(".chk-md .ft-chips, .chk-md th")) { setTimeout(syncCheck, 0); return; }
-    if (!tr || !wideChk.matches || t.closest("button, a, input, select, summary")) return;
-    chkSel = tr.dataset.check ?? ""; el.querySelectorAll(".chk-md tr.check.is-target").forEach((x) => x.classList.remove("is-target"));
-    syncCheck();
-  });
 
   let usedOutlook = "null";
   function rebuild(keep = false) {
-    // 고친 뒤에는 보던 자리와 펼쳐 둔 「건별로 보기」를 그대로 둔다.
-    // 점검 줄(tr[data-check]) 바로 아래 줄에 「건별로 보기」가 있다.
-    const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
-    const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
     usedOutlook = JSON.stringify(outlooks());
     try { data = buildOwn(all, today(), { minCash, targetsByYear: goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, accounts: accounts(), manualOut }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
-    if (keep) el.querySelectorAll<HTMLElement>("tr[data-check]").forEach((tr) => { if (open.includes(tr.dataset.check ?? "")) { const d = moreOf(tr); if (d) d.open = true; } });
-    markTodos(el);
   }
 
   /** 저장된 금요일 출금 체크(지급 화면과 같은 것)를 새로 계산한 모델에 입힌다. 다시 계산해도 뺀 체크가 풀리지 않는다. */
@@ -388,13 +346,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (b) { toggleEvidence(el, b.dataset.ev!); return; }
     const t = e.target as HTMLElement;
     const pickAll = t.closest<HTMLInputElement>("input.seen-pick-all");
-    if (pickAll) { const box = pickAll.closest(".check-more, .chk-detail") ?? el; box.querySelectorAll<HTMLInputElement>("input.seen-pick").forEach((x) => { x.checked = pickAll.checked; }); syncPicks(box); return; }
+    if (pickAll) { const box = pickAll.closest("tr.xr") ?? el; box.querySelectorAll<HTMLInputElement>("input.seen-pick").forEach((x) => { x.checked = pickAll.checked; }); syncPicks(box); return; }
     const pick = t.closest<HTMLInputElement>("input.seen-pick");
-    if (pick) { syncPicks(pick.closest(".check-more, .chk-detail") ?? el); return; }
-    // 점검 건별 표의 처리 단추는 글 단추(link-btn, 2026-12-07)라 그것도 받는다.
-    const fb = t.closest<HTMLButtonElement>("button.fix-btn, .check-rows button.link-btn");
+    if (pick) { syncPicks(pick.closest("tr.xr") ?? el); return; }
+    // 점검의 처리 단추: 줄의 처리 칸 · 펼친 건별 표 · 「직접 정한 것」(checkSheet.ts)
+    const fb = t.closest<HTMLButtonElement>(`#${CHECK_SHEET} button:is([data-fix], [data-undo], [data-seen], [data-seen-many], [data-look], [data-todo], [data-collect])`);
     if (fb && fb.dataset.seenMany !== undefined) {
-      const box = fb.closest(".check-more, .chk-detail") ?? el;
+      const box = fb.closest("tr.xr") ?? el;
       void saveSeen(Array.from(box.querySelectorAll<HTMLInputElement>("input.seen-pick:checked")).map((x) => ({ key: x.dataset.seen ?? "", sig: x.dataset.sig ?? "" })).filter((x) => x.key));
       return;
     }
@@ -546,7 +504,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
     setPart(p: OwnPart) { part = p; if (data) redrawMonth(); showPart(el, p); },
     /** 주소가 #own/<항목> 이면 그 줄로. 화면이 보인 뒤에 불러야 한다(숨은 채로는 쪽을 못 재고 그 줄로 못 구른다). */
-    toRef() { const r = refOf(); if (r && data) { goRef(r); syncCheck(); } },
+    toRef() { const r = refOf(); if (r && data) goRef(r); },
+    /** 점검 한 줄의 근거 서랍 내용(proof.ts). */
+    checkProof: (ref: string) => (data ? checkProof(data.model, ref) : null),
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
     reloadSettings() { loaded = false; },

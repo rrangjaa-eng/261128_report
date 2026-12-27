@@ -100,5 +100,5 @@ export function opsHtml(m: ClosingModel): string {
 <p><b>장부(1~${m.st.months}월)에서 영업외수익 ${wonT(nonOp, "모름")}을 빼면 세전이익은 ${wonT(m.nowOps.pretax, "모름")}, 세금은 ${wonT(tax(m.nowOps), "모름")}입니다.</b></p>
 <p class="meta">사유: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 제외하고 봅니다. 실제 신고와 납부할 세금은 「전체(신고 기준)」입니다. 두 기준은 같은 장부 값과 같은 계산(세무조정·감면·공제)을 쓰고 「+ 영업외수익」 행만 제외했습니다. 영업외비용은 빼지 않았습니다.</p>
 <h4 data-pg-with>지금까지(1~${m.st.months}월) 장부 기준</h4>${table(m.now, m.nowOps)}
-<h4 data-pg-with>연말 추정</h4><p class="meta">영업외수익 ${wonT(m.yearEnd.pretax - m.yearEndOps.pretax, "모름")}을 제외하면 연말 추정 세전이익은 ${wonT(m.yearEndOps.pretax, "모름")}, 세금은 ${wonT(tax(m.yearEndOps), "모름")}입니다. 추정하는 방법은 위 「법인세 예상」 표와 같습니다.</p>${table(m.yearEnd, m.yearEndOps)}`;
+<h4 data-pg-with>연말 추정</h4><p class="meta">영업외수익 ${wonT(m.yearEnd.pretax - m.yearEndOps.pretax, "모름")}을 제외하면 연말 추정 세전이익은 ${wonT(m.yearEndOps.pretax, "모름")}, 세금은 ${wonT(tax(m.yearEndOps), "모름")}입니다. 추정하는 방법은 「2. 법인세」 줄과 같습니다.</p>${table(m.yearEnd, m.yearEndOps)}`;
 }

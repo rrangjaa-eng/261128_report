@@ -20,7 +20,7 @@ export function salesTotal(lines: JournalLine[], from: string, to: string): Amou
   return { amount: xs.reduce((s, x) => s + x.v, 0) + 0, evidence: xs.map((x) => lineId(x.line)) };
 }
 
-export interface TradeRow { tradeCode: string; tradeName: string; amount: number; evidence: string[] }
+export interface TradeRow { tradeCode: string; tradeName: string; amount: number; evidence: string[]; /** 그 금액을 프로젝트 코드로 나눈 것(코드 없는 줄은 ""). 합 = amount. */ byProject: { code: string; amount: number }[] }
 
 /** 거래처별 매출(대변−차변) 또는 매입(원가·판관비 451~900 차변−대변, 영업외비용·법인세는 매입이 아니라 뺌). 거래처가 비면 '거래처 없음'. 큰 것부터. */
 export function byTrade(lines: JournalLine[], from: string, to: string, side: "sales" | "purchase"): TradeRow[] {
@@ -29,8 +29,10 @@ export function byTrade(lines: JournalLine[], from: string, to: string, side: "s
     const l = x.line;
     const key = tradeKey(l.tradeCode);
     let r = m.get(key);
-    if (!r) { r = { tradeCode: key ? l.tradeCode : "", tradeName: key ? l.tradeName || key : NO_TRADE, amount: 0, evidence: [] }; m.set(key, r); }
+    if (!r) { r = { tradeCode: key ? l.tradeCode : "", tradeName: key ? l.tradeName || key : NO_TRADE, amount: 0, evidence: [], byProject: [] }; m.set(key, r); }
     r.amount += x.v;
+    const code = l.projectCode ?? "", p = r.byProject.find((q) => q.code === code);
+    if (p) p.amount += x.v; else r.byProject.push({ code, amount: x.v });
     r.evidence.push(lineId(l));
   }
   return [...m.values()].filter((r) => Math.abs(r.amount) > EPS).sort((a, b) => b.amount - a.amount);

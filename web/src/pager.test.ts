@@ -1,6 +1,6 @@
-// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 목록·찾기 표·근거 표가 같은 셈으로 쪽을 나누고 같은 글로 쪽을 알린다.
+// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 찾기 표·근거 표가 같은 셈으로 쪽을 나누고 같은 글로 쪽을 알린다.
 import { describe, expect, it } from "vitest";
-import { cutPages, pageMarks, pageOf, pagerText, unpagedHtml } from "./pager";
+import { cutPages, pageOf, pagerText, unpagedHtml } from "./pager";
 
 describe("잰 줄 높이로 쪽 나누기", () => {
   it("묶음이 바뀌면 머리 줄 높이를 더하고, 넘치면 다음 쪽", () => {
@@ -32,18 +32,6 @@ describe("쪽 글은 한 가지(쪽 · 몇 번째 / 모두 몇 건)", () => {
   });
 });
 
-describe("다른 쪽 표시(pg-off)는 표시한 쪽 나누기만 지운다", () => {
-  const fake = () => { const s = new Set<string>(); return { classList: { toggle: (c: string, on: boolean) => { if (on) s.add(c); else s.delete(c); }, remove: (c: string) => s.delete(c), contains: (c: string) => s.has(c) } }; };
-  it("결산 묶음 쪽 나누기를 다시 해도 안쪽 목록 쪽 나누기가 숨긴 줄은 그대로(Codex PR 345)", () => {
-    const outer = pageMarks(), block = fake(), inner = fake();
-    inner.classList.toggle("pg-off", true);           // 안쪽 목록(pageList)이 숨긴 줄
-    outer.set(block as unknown as Element, true);
-    outer.clear();
-    expect(block.classList.contains("pg-off")).toBe(false);
-    expect(inner.classList.contains("pg-off")).toBe(true);
-  });
-});
-
 describe("옮겨 보이는 표에서 쪽 나누기 흔적 빼기", () => {
   it("다른 쪽 표시·쪽 나눔 표시·style·쪽 넘기기 줄을 빼고 거르기(ft-off)는 둔다", () => {
     const h = `<table data-paged="1" class="ft"><tr class="pg-off row-click"><td>a</td></tr><tr class="pg-off"><td>b</td></tr><tr class="ft-off"><td>c</td></tr><tr style="display:none"><td>d</td></tr></table><nav class="ft-pager no-print"><button>‹</button></nav>`;
@@ -60,7 +48,7 @@ describe("딸린 줄(근거·펼친 내용·계좌 넣기 칸)은 몇 개든 제
   };
   it("딸린 줄이 둘 이상이어도 모두 따라가고, 다음 본 줄에서 멈춘다", async () => {
     const { tailRows, markRow } = await import("./pager");
-    const [a, t1, t2, t3, b, bt] = rowsOf(["", "ev-row", "ft-sub", "xr", "", "ft-sub"]);
+    const [a, t1, t2, t3, b, bt] = rowsOf(["", "ev-row", "ev-row", "xr", "", "xr"]);
     expect(tailRows(a!)).toEqual([t1, t2, t3]);
     markRow(a!, "pg-off", true);
     expect([a, t1, t2, t3].every((r) => r!.s.has("pg-off"))).toBe(true);
@@ -70,7 +58,7 @@ describe("딸린 줄(근거·펼친 내용·계좌 넣기 칸)은 몇 개든 제
   });
   it("둘째·셋째 딸린 줄에서도 주인 줄을 찾는다(#own 으로 온 줄 드러내기)", async () => {
     const { headRow } = await import("./pager");
-    const rs = rowsOf(["", "ev-row", "ft-sub", ""]);
+    const rs = rowsOf(["", "ev-row", "xr", ""]);
     rs.forEach((r, i) => { Object.defineProperty(r, "previousElementSibling", { get: () => rs[i - 1] ?? null }); });
     expect(headRow(rs[2]!)).toBe(rs[0]);
     expect(headRow(rs[1]!)).toBe(rs[0]);
@@ -89,7 +77,7 @@ describe("딸린 줄 숨김은 한 곳(pager.ts tailRows·markRow)만", () => {
     const tsFiles = (d = ""): string[] => fs.readdirSync(new URL(`./${d}`, import.meta.url)).flatMap((n: string) => /\.test\.ts$/.test(n) ? [] : n.endsWith(".ts") ? [d + n] : n.includes(".") ? [] : tsFiles(`${d}${n}/`));
     for (const f of tsFiles().filter((x) => x !== "pager.ts")) {
       const src = fs.readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
-      expect(src, f).not.toMatch(/classList\.contains\("(?:ev-row|ft-sub)"\)/);
+      expect(src, f).not.toMatch(/classList\.contains\("(?:ev-row|xr)"\)/);
       expect(src, f).not.toMatch(/hasAttribute\("data-ft-row"\)/);
     }
   });

@@ -1,7 +1,5 @@
 /* 시안 대조 수정(2026-12-02, 사용자 승인 시안 2026-12-01): 줄을 누르면 오른쪽 근거 서랍. */
 
-section.closing > dl.figs { display: none; }
-
 /* 줄 누르기 → 서랍 */
 tr.row-click { cursor: pointer; }
 tr.row-click:hover > td { background: var(--head); }
@@ -38,12 +36,7 @@ td.is-low b, td.is-low { color: var(--warn); }
 .ft-hint { font-size: 13px; white-space: nowrap; align-self: center; margin-right: 6px; }
 @media (max-width: 860px) { .ft-hint { display: none; } }
 
-/* 오늘 할 일 표(시안): 거르기·묶음에 수 없음, 처리 칸 오른쪽 */
-.today-tbl th.today-a { text-align: right; }
-
 /* 시안 대조 2차(독립 검토 결과) */
-.today-t b { font-size: 15px; font-weight: 700; }
-.today-t small { font-size: 13px; margin-top: 3px; }
 .rl-st { font-weight: 400; }
 .wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
 .wl-res[open] > summary::before { content: "▾"; }

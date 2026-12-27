@@ -3,7 +3,8 @@
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import { firstMonthOf } from "./prev";
-import { cnt } from "./money";
+import { cnt, pct, withUnit, wonT } from "./money";
+import { josa } from "./str";
 import { AR_DAYS } from "./inflow";
 import type { JournalLine } from "./journal";
 import { costFixedVar, costLabor, costLeafNames, costMonths, costPair, ymd, costSavings, costTrend, costWhy, type WhyRow, monthSales, share, type Period, type WhyBy } from "../costs/table";
@@ -31,15 +32,22 @@ import { payLabel } from "./payreq";
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건" | "개";
 export type WatchFlag = "주의" | null;
-/** 왼쪽 목록 한 줄: 항목 · 지금 · 작년(모르면 null) · 주의. */
-export interface WatchRow { key: string; group: string; label: string; now: number | null; prev: number | null; unit: WatchUnit; flag: WatchFlag }
+/** 표 한 줄: 항목 · 지금 · 작년(모르면 null) · 확인할 것과 까닭. say = 확인할 것(주의 줄에만), why = 까닭이나 숫자를 비운 까닭(할 말이 없으면 ""). */
+export interface WatchRow { key: string; group: string; label: string; now: number | null; prev: number | null; unit: WatchUnit; flag: WatchFlag; say: string; why: string }
+/** 눈에 띄게 달라졌나(경영 살핌의 첫 표에 넣는 기준 한 곳): 주의이거나 작년 같은 기간보다 비율은 3%p, 나머지는 10% 넘게 달라진 것. 견줄 값이 없으면 null. */
+export function bigChange(r: Pick<WatchRow, "now" | "prev" | "unit" | "flag">): boolean | null {
+  if (r.flag) return true;
+  if (r.now === null || r.prev === null) return null;
+  const d = Math.abs(r.now - r.prev);
+  return r.unit === "%" ? d >= 0.03 - 1e-9 : r.prev === 0 ? d > 0 : d >= Math.abs(r.prev) * 0.1 - 1e-9;
+}
 /** 표 칸 머리. unit null = 글자 칸. */
 /** part = 달 칸의 묶음 이름(monthCols). 표가 칸보다 넓으면 화면이 묶음마다 탭으로 나눈다. 없으면 이름·합계 칸. */
 export interface WatchCol { label: string; unit: WatchUnit | null; part?: string }
 /** 표 한 줄. cells 는 cols 순서, 모르는 값은 null. key 는 그 줄을 고를 때(원인 표) 넘기는 값. */
 export interface WatchLine { key: string; cells: (string | number | null)[]; flag: WatchFlag }
 export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
-/** 오른쪽 자세히: 고른 목록 줄의 표 + (표에서 한 줄을 고르면) 아래 「왜 늘었나」 원인 표들 + 계산식·쓴 자료·기간 설명. */
+/** 펼친 자세히: 그 항목의 표 + (표에서 한 줄을 고르면) 아래 「왜 늘었나」 원인 표들 + 계산식·쓴 자료·기간 설명. */
 /** pickWhy: 표에서 줄을 고르면 why(원인 표)가 나오는 항목. hint = 고르기 전 안내, title = 고른 뒤 표 제목(「<줄 이름> · title」). 없으면 화면은 줄을 고르게 하지 않는다. */
 /** notes: 자세히 아래에 붙일 직접 넣는 칸 입력 표(종류마다 하나, 화면 watch/notesForm.ts). options = 고르는 칸(select)의 보기. */
 export interface WatchNoteForm { kind: NoteKind; options?: { value: string; label: string }[] }
@@ -53,15 +61,15 @@ export type NoteType = "text" | "month" | "date" | "number" | "select";
 export interface NoteField { key: string; label: string; type: NoteType; ph?: string }
 /** 직접 넣는 칸 종류 한 곳: 칸 이름·꼴(읽기·입력 표·막기가 모두 이것). 첫 칸이 빈 줄은 줄로 치지 않는다. */
 export const NOTE_SPECS = {
-  subsidy: { summary: "지원금 조건 넣기·고치기", fields: [
+  subsidy: { name: "지원금 조건", fields: [
     { key: "name", label: "지원금", type: "text", ph: "예: 청년 일자리 지원" }, { key: "start", label: "받기 시작", type: "month" },
     { key: "until", label: "유지 기한", type: "date" }, { key: "terms", label: "조건", type: "text", ph: "예: 6개월 고용 유지" }] },
-  leave: { summary: "남은 연차 넣기·고치기", fields: [
+  leave: { name: "남은 연차", fields: [
     { key: "dept", label: "부서", type: "text", ph: "예: 행사1팀" }, { key: "days", label: "남은 연차(일)", type: "number" }, { key: "asOf", label: "기준일", type: "date" }] },
-  giftAcct: { summary: "경품·상품권 계정 고르기", fields: [{ key: "code", label: "계정", type: "select" }] },
-  giftStock: { summary: "남은 상품권 넣기·고치기", fields: [
+  giftAcct: { name: "경품·상품권 계정", fields: [{ key: "code", label: "계정", type: "select" }] },
+  giftStock: { name: "남은 상품권", fields: [
     { key: "asOf", label: "확인한 날", type: "date" }, { key: "amount", label: "남은 금액(원)", type: "number" }, { key: "memo", label: "메모", type: "text", ph: "예: 문화상품권 10만 원권 5장" }] },
-} as const satisfies Record<string, { summary: string; fields: readonly NoteField[] }>;
+} as const satisfies Record<string, { /** 직접 적는 값의 줄 이름 */ name: string; fields: readonly NoteField[] }>;
 export type NoteKind = keyof typeof NOTE_SPECS;
 /** 정부지원금 조건 한 건: 이름·받기 시작한 달(YYYYMM)·고용 유지 기한(YYYYMMDD)·조건 글. 모르면 "". */
 export interface SubsidyNote { name: string; start: string; until: string; terms: string }
@@ -276,32 +284,45 @@ export function buildWatch(i: WatchInput): Watch {
   const giftOptions = [...leaves].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label: `${label} (${value})` }));
   const giftBy = [...giftCodes].map((code) => ({ code, name: leaves.get(code) ?? code, m: costMonths(pair, (c) => c === code) }));
   const gift = giftCodes.size ? costMonths(pair, (c) => giftCodes.has(c)) : null;
+  // 확인할 것(say)과 까닭(why)은 위에서 이미 센 값만 읽는다. 여기서 새로 더하지 않는다.
+  const noRep = "고른 해의 대표 보고 자료가 없습니다.", top = <T,>(xs: readonly T[], f: (x: T) => string, none = "") => (xs.length ? f(xs[0]!) : none);
+  const slow = (sc?.rows ?? []).filter((r) => r.slowing), saveFlags = save.rows.filter((r) => r.flag), subShort = subNotes.filter((n) => n.flag);
+  const conc1 = conc?.rows[0], up1 = [...(saveFlags.length ? saveFlags : save.rows)].sort((a, b) => (b.diff ?? 0) - (a.diff ?? 0))[0];
+  const teamTop = [...team].sort((a, b) => b.total - a.total)[0], teamBest = teamRows.filter((t) => perGp(t) !== null).sort((a, b) => perGp(b)! - perGp(a)!)[0];
+  const noTeamHead = teamRows.some((t) => !t.heads), sum = (ms: Map<string, number>) => subSum(ms) ?? 0, kinds = km?.reduce((n, m) => ({ all: n.all + m.total, issue: n.issue + m.kinds.이슈 }), { all: 0, issue: 0 });
+  const row = (group: string, key: string, label: string, unit: WatchUnit, now: number | null, prev: number | null, why: string, flagged = false, say = ""): WatchRow =>
+    ({ key, group, label, now, prev, unit, flag: flagged ? "주의" : null, say: flagged ? say : "", why });
+  const S = "매출과 입금", P = "사람", W = "일하는 방식", C = "비용";
   const rows: WatchRow[] = [
-    { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
-      flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
-    { key: "event-gap", group: "매출", label: "행사 대금 시차(업체 지급이 고객 입금보다 많은 달)", now: cf ? gapMonths.length : null, prev: null, unit: "달", flag: null },
-    { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: sc?.total.avgDays ?? null, prev: null, unit: "일", flag: sc?.rows.some((r) => r.slowing) ? "주의" : null },
-    { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: labor.now, prev: labor.prev, unit: "원", flag: labor.flag },
-    { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: subSum(subNow), prev: subSum(subPrev), unit: "원", flag: subNotes.some((n) => n.flag) ? "주의" : null },
-    { key: "dc", group: "인건비", label: "퇴직연금(DC) 부담금(퇴직급여)", now: retire.total, prev: retire.prevTotal, unit: "원", flag: dcFlag },
-    { key: "leave", group: "인건비", label: "남은 연차 미사용 수당(어림)", now: leaveSum, prev: null, unit: "원", flag: null },
-    { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: sizes?.bands[0]?.rate ?? null, prev: null, unit: "%", flag: sizes?.smallWorse ? "주의" : null },
-    { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: gpHead(teamRows), prev: tpPrev ? gpHead(teamRows.map((t) => prevTeam.get(t.code))) : null, unit: "원", flag: null },
-    { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: costRate?.total.ledger.rate ?? null, prev: null, unit: "%", flag: null },
-    { key: "vendor-compare", group: "운영 효율", label: "같은 계정을 여러 거래처에 맡김(계정 수)", now: vendors.length, prev: null, unit: "개", flag: null },
-    { key: "work-kind", group: "운영 효율", label: "업무일지 중 요청·이슈 대응 몫", now: issueShare(km), prev: issueShare(kmPrev), unit: "%", flag: null },
-    { key: "ledger-speed", group: "운영 효율", label: "장부 정리 속도(계산서 입력까지 걸린 날, 끝난 마지막 달)", now: lastLag === null ? null : lagOf(i.year, lastLag, "전자세금계산서"), prev: lastLag === null ? null : lagOf(py, lastLag, "전자세금계산서"), unit: "일", flag: null },
-    { key: "pay-late", group: "운영 효율", label: "행사가 끝난 뒤 등록한 지급 요청 몫", now: reqIn.length ? lateIn.length / reqIn.length : null, prev: null, unit: "%", flag: null },
-    { key: "interest", group: "운영 효율", label: "순이자(이자비용 − 이자수익)", now: netInt(intNow), prev: intPrev ? netInt(intPrev) : null, unit: "원", flag: null },
-    { key: "card-repeat", group: "운영 효율", label: "매달 같은 가맹점에 낸 카드 결제(가맹점 수)", now: i.cards ? repeat.length : null, prev: null, unit: "곳", flag: null },
-    { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
-    { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
-    { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
-    { key: "cost-trade", group: "비용", label: "거래처별 비용", now: active.filter(named).length, prev: save.prev === null ? null : trades.filter((t) => named(t) && (t.prev ?? 0) !== 0).length, unit: "곳", flag: null },
-    { key: "cost-monthly", group: "비용", label: "매달 나간 거래처", now: monthly.length, prev: null, unit: "곳", flag: null },
-    { key: "cost-fixed", group: "비용", label: "고정비(판관비)·변동비(원가)", now: fixed.now, prev: fixed.prev, unit: "원", flag: null },
-    { key: "cost-breakeven", group: "비용", label: "한 달 고정비·손익분기 매출", now: be?.amount ?? null, prev: null, unit: "원", flag: null },
-    { key: "gift", group: "비용", label: "경품·상품권 비용(고른 계정)", now: gift?.total ?? null, prev: gift?.prevTotal ?? null, unit: "원", flag: null },
+    row(S, "sales-conc", "가장 큰 거래처의 매출 비율", "%", conc?.top1 ?? null, concPrev?.top1 ?? null, conc1 ? `${conc1.tradeName}입니다.` : "거래처를 아는 매출이 없습니다.",
+      !!conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)), `매출의 ${pct(conc?.top1 ?? null)}가 한 거래처에서 나옵니다.`),
+    row(S, "event-gap", "업체 지급이 고객 입금보다 많은 달", "달", cf ? gapMonths.length : null, null, cf ? (gapMonths.length ? `${gapMonths.map((m) => `${m.month}월`).join(", ")}입니다.` : "") : "그 해의 현금흐름표가 없습니다."),
+    row(S, "sales-days", "입금까지 걸린 날", "일", sc?.total.avgDays ?? null, null, !sc ? noRep : slow.length ? `${slow.slice(0, 2).map((r) => r.tradeName).join(", ")}${slow.length > 2 ? " 등" : ""}입니다.` : sc.total.avgDays === null ? "다 받은 매출이 없습니다." : "",
+      slow.length > 0, `최근 입금이 느려진 거래처가 ${cnt(slow.length)}곳 있습니다.`),
+    row(P, "labor", "인건비", "원", labor.now, labor.prev, "", labor.flag !== null, "작년보다 늘었고 매출에서 차지하는 비율도 올랐습니다."),
+    row(P, "subsidy", "정부지원금", "원", subSum(subNow), subSum(subPrev), subShort.length ? `${subShort.map((n) => n.cells[0]).join(", ")}입니다.` : i.notes.subsidy.length ? "" : "지켜야 할 조건은 직접 적는 값에 넣습니다.",
+      subShort.length > 0, `고용을 유지할 기한이 남았는데 직원이 줄어든 지원금이 ${cnt(subShort.length)}건 있습니다.`),
+    row(P, "dc", "퇴직연금(DC) 부담금", "원", retire.total, retire.prevTotal, dcFlag ? `12분의 1은 ${wonT(wage.total / 12)}입니다.` : "", dcFlag !== null, "퇴직급여가 직원 급여의 12분의 1보다 적습니다."),
+    row(P, "leave", "남은 연차 수당(어림)", "원", leaveSum, null, !i.notes.leave.some((n) => n.days !== null) ? "남은 연차를 적으면 계산합니다." : dayPay === null ? `${+endYm.slice(4)}월 직원 급여를 몰라 계산하지 못했습니다.` : `하루 임금을 ${wonT(dayPay)}으로 보았습니다.`),
+    row(W, "proj-size", "작은 프로젝트의 수익률", "%", sizes?.bands[0]?.rate ?? null, null, !sizes ? noRep : sizes.bands.length ? `전체 수익률은 ${pct(sizes.total?.rate ?? null)}입니다.` : "끝난 프로젝트 가운데 장부 매출과 원가가 있는 것이 없습니다.",
+      !!sizes?.smallWorse, "작은 프로젝트의 수익률이 전체보다 낮습니다."),
+    row(W, "team-gp-head", "팀 1인당 매출총이익", "원", gpHead(teamRows), tpPrev ? gpHead(teamRows.map((t) => prevTeam.get(t.code))) : null,
+      !teamRows.length ? "매출이 있는 팀이 없습니다." : noTeamHead ? "인원을 모르는 팀이 있어 합계를 비웠습니다." : `${teamBest!.name}${josa(teamBest!.name, "이", "가")} ${wonT(perGp(teamBest))}으로 가장 많습니다.`),
+    row(W, "proj-costrate", "끝난 프로젝트의 장부 원가율", "%", costRate?.total.ledger.rate ?? null, null, !costRate ? noRep : costRate.total.ledger.rate === null ? "끝난 프로젝트 가운데 장부 매출과 원가가 있는 것이 없습니다." : costRate.total.plan.rate === null ? "" : `견적에서 잡은 실행가 비율은 ${pct(costRate.total.plan.rate)}입니다.`),
+    row(W, "vendor-compare", "여러 거래처에 맡긴 계정", "개", vendors.length, null, top(vendors, (v) => `금액이 가장 큰 것은 ${v.name}, 거래처 ${cnt(v.vs.length)}곳입니다.`)),
+    row(W, "work-kind", "요청·이슈 대응 비율", "%", issueShare(km), issueShare(kmPrev), !km ? "업무일지를 아직 읽지 못했습니다." : kinds!.all ? `업무일지 ${cnt(kinds!.all)}건 가운데 ${cnt(kinds!.issue)}건입니다.` : "이 기간에 쓴 업무일지가 없습니다."),
+    row(W, "ledger-speed", "계산서를 장부에 넣기까지 걸린 날", "일", lastLag === null ? null : lagOf(i.year, lastLag, "전자세금계산서"), lastLag === null ? null : lagOf(py, lastLag, "전자세금계산서"), lastLag === null ? "입력이 끝난 달의 계산서 전표가 없습니다." : `${lastLag}월 계산서 기준입니다.`),
+    row(W, "pay-late", "행사 뒤에 등록한 지급 요청 비율", "%", reqIn.length ? lateIn.length / reqIn.length : null, null, !i.requests ? noRep : reqIn.length ? `행사일을 아는 요청 ${cnt(reqIn.length)}건 가운데 ${cnt(lateIn.length)}건입니다.` : "행사일을 아는 지급 요청이 없습니다."),
+    row(W, "interest", "순이자(이자비용 − 이자수익)", "원", netInt(intNow), intPrev ? netInt(intPrev) : null, `이자비용 ${wonT(sum(intNow.exp))}, 이자수익 ${wonT(sum(intNow.inc))}입니다.`),
+    row(W, "card-repeat", "매달 결제한 카드 가맹점", "곳", i.cards ? repeat.length : null, null, !i.cards ? "위하고 카드 목록이 없습니다." : top(repeat, (r) => `금액이 가장 큰 곳은 ${r.name}, ${wonT(r.sum)}입니다.`)),
+    row(C, "cost-save", "비용 합계와 늘어난 계정", "원", save.now, save.prev, up1 && (up1.diff ?? 0) > 0 ? `${up1.name}${josa(up1.name, "이", "가")} ${wonT(up1.diff)} 늘어 가장 많이 늘었습니다.` : "", saveFlags.length > 0, `매출보다 빨리 늘어난 계정이 ${cnt(saveFlags.length)}개 있습니다.`),
+    row(C, "cost-trend", "계정별 추이와 연말 예상", "원", save.now, save.prev, ""),
+    row(C, "cost-team", "팀별 비용(원가 + 판관비)", "원", tp.total.cost + tp.total.sga, tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, teamTop ? `${teamTop.name}${josa(teamTop.name, "이", "가")} ${wonT(teamTop.total)}으로 가장 많습니다.` : ""),
+    row(C, "cost-trade", "비용이 나간 거래처", "곳", active.filter(named).length, save.prev === null ? null : trades.filter((t) => named(t) && (t.prev ?? 0) !== 0).length, top(active.filter(named), (t) => `가장 큰 곳은 ${t.name}, ${wonT(t.now)}입니다.`)),
+    row(C, "cost-monthly", "매달 비용이 나간 거래처", "곳", monthly.length, null, top(monthly, (t) => `가장 큰 곳은 ${t.name}, ${wonT(t.now)}입니다.`)),
+    row(C, "cost-fixed", "고정비(판관비)", "원", fixed.now, fixed.prev, `변동비(원가)는 ${wonT(cogs.now)}입니다.`),
+    row(C, "cost-breakeven", "한 달 손익분기 매출", "원", be?.amount ?? null, null, !be ? noRep : be.amount === null ? be.reason || "계산할 자료가 모자랍니다." : be.avgRevenue === null ? "" : `올해 달 평균 매출은 ${wonT(be.avgRevenue)}입니다.`),
+    row(C, "gift", "경품·상품권 비용", "원", gift?.total ?? null, gift?.prevTotal ?? null, giftBy.length ? `${giftBy.map((g) => g.name).join(", ")} 계정입니다.` : "경품·상품권으로 볼 계정을 고르면 나옵니다."),
   ];
   const prevBy = new Map((concPrev?.rows ?? []).map((r) => [tradeKey(r.tradeCode), r.amount]));   // 코드 앞 0 무시(keys.ts)
   const cum = (conc?.rows ?? []).map((_, k, a) => a.slice(0, k + 1).reduce((n, r) => n + r.amount, 0) / conc!.sum);
@@ -340,14 +361,14 @@ export function buildWatch(i: WatchInput): Watch {
       }),
       how: `${i.year}년 ${span} 달별. 인건비 = 급여·상여·퇴직급여(계정 801~806, 팀별 비용의 인건비와 같은 묶음, 퇴직연금 DC 부담금은 퇴직급여에 들어감) — 4대보험 회사 부담(세금과공과·보험료·복리후생비 계정)은 넣지 않음(계정별 추이에서 봄). `
         + `직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(임원급여 801 뺌; 상시근로자 수와 달리 주주 사원은 빼지 않음) — 급여 줄이 없거나 사원 코드 없는 급여가 있는 달은 모름. 직원 1인당 급여 = 그 사람들 급여 합 ÷ 직원 수. 매출 대비 = 인건비 ÷ 그 달 장부 매출. `
-        + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 오름(아낄 곳과 같은 규칙). ` + prevHow(labor.prev !== null),
+        + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 오름(「비용 합계와 늘어난 계정」과 같은 규칙). ` + prevHow(labor.prev !== null),
     }),
     subsidy: () => ({
       cols: [col("달", null), col("받은 금액", "원"), col("작년 같은 달", "원"), col("직원 수", "명")],
       rows: labor.months.map((ym) => ({ key: ym, cells: [`${+ym.slice(4)}월`, subNow.get(ym.slice(4)) ?? 0, subPrev ? subPrev.get(ym.slice(4)) ?? 0 : null, sp.heads(ym)], flag: null })),
       notes: [{ kind: "subsidy" }],
       extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes }],
-      how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(인건비 추세와 같음). `
+      how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(「인건비」와 같음). `
         + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 마지막으로 급여를 받은 달(${latestPay ? latestPay.slice(0, 4) + "-" + latestPay.slice(4) : "급여 자료 없음"})의 인원. 모르면 비움. 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
         + prevHow(subPrev !== null),
@@ -364,7 +385,7 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("부서", null), col("남은 연차", "일"), col("기준일", null), col("1일 임금(어림)", "원"), col("미사용 수당(어림)", "원")],
       rows: leaveRows,
       notes: [{ kind: "leave" }],
-      how: `남은 연차는 위하고·인트라넷 수집 자료에 없어 부서별로 직접 넣은 값(사람 이름은 넣지 않음). 1일 임금(어림) = ${+endYm.slice(4)}월 직원 1인당 급여(직원 급여 802~805를 받은 사원 기준, 인건비 추세와 같음) ÷ 209시간 × 8시간. `
+      how: `남은 연차는 위하고·인트라넷 수집 자료에 없어 부서별로 직접 넣은 값(사람 이름은 넣지 않음). 1일 임금(어림) = ${+endYm.slice(4)}월 직원 1인당 급여(직원 급여 802~805를 받은 사원 기준, 「인건비」와 같음) ÷ 209시간 × 8시간. `
         + `상여·수당이 섞인 평균이라 실제 통상임금과 다르고, 연차 사용 촉진을 했으면 수당을 주지 않을 수 있어 연말에 생길 수 있는 비용의 크기만 봄. ` + (dayPay === null ? "그 달 직원 수를 몰라 1일 임금은 비움." : ""),
     }),
     gift: () => ({
@@ -395,7 +416,7 @@ export function buildWatch(i: WatchInput): Watch {
         pickWhy: { hint: "계정을 누르면 거래처별 금액·건수를 봅니다.", title: "거래처별" },
         ...(v ? { why: [{ by: "거래처", cols: [col("거래처", null), col("올해", "원"), col("건수", "건"), col("1건당", "원"), col("몫", "%"), col("작년 같은 기간", "원")],
           rows: v.vs.map((t) => ({ key: t.key, cells: [t.name, t.now, t.n, t.n ? t.now / t.n : null, share(t.now, v.total), t.prev], flag: null })) }] } : {}),
-        how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(아낄 곳과 같은 비용, 계정과목 = 앞 세 자리 묶음)을 계정 × 거래처 코드로 나눔. 같은 계정에 거래처 코드 있는 곳이 둘 이상인 계정만(거래처 코드 없는 줄은 뺌). `
+        how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(「비용 합계와 늘어난 계정」과 같은 비용, 계정과목 = 앞 세 자리 묶음)을 계정 × 거래처 코드로 나눔. 같은 계정에 거래처 코드 있는 곳이 둘 이상인 계정만(거래처 코드 없는 줄은 뺌). `
           + `몫 = 그 거래처 ÷ 그 계정의 거래처 합. 건수 = 서로 다른 전표 수(되돌림 전표도 1건), 1건당 = 올해 ÷ 건수. 계정을 고르면 거래처별로 보임 — 같은 일을 묶어 단가를 맞출 곳을 찾는 근거(일의 내용은 장부에 없어 계정으로만 묶음). `
           + prevHow(save.prev !== null),
       };
@@ -512,7 +533,7 @@ export function buildWatch(i: WatchInput): Watch {
     "cost-trade": () => ({
       cols: [col("거래처", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("쓴 달", "달"), col("달 평균", "원")],
       rows: trades.map((t) => ({ key: t.key, cells: [t.name, t.now, t.prev, t.diff, t.used, t.used ? Math.round(t.now / t.used) : null], flag: null })),
-      how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(아낄 곳과 같은 비용)을 거래처 코드로 나눔(코드 앞 0 무시, 코드 없는 줄은 「거래처 코드 없음」 한 줄). `
+      how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(「비용 합계와 늘어난 계정」과 같은 비용)을 거래처 코드로 나눔(코드 앞 0 무시, 코드 없는 줄은 「거래처 코드 없음」 한 줄). `
         + `작년에만 비용이 있던 거래처도 함께 표시. 쓴 달 = 그 거래처 비용이 0보다 큰 달 수, 달 평균 = 올해 ÷ 쓴 달. 거래처 코드 없는 줄은 「곳」 수에서 뺌. ` + prevHow(save.prev !== null),
     }),
     "cost-monthly": () => ({

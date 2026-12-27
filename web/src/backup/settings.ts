@@ -28,7 +28,13 @@ export const DEVICE_KEYS = {
   lastCollectDiff: "이 브라우저의 마지막 수집 전후 비교(다시 수집하면 새로 만듦)",
   worklogUnsent: "서버에 못 보낸 일지(다음에 열 때 업무일지 서버로 보내고 지움)",
   worklogUnsentUnreadable: "모양이 이상해 읽지 못한 안 보낸 일지(옮겨 둠)",
+  backupTimes: "이 PC에서 백업 파일을 받은 때와 되돌린 때(이 브라우저의 일이라 되돌릴 값이 아님)",
 } as const;
+export const BACKUP_TIMES = "backupTimes";
+export const readBackupTimes = (v: unknown): { save?: string; restore?: string } => {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, at = (k: string) => (typeof o[k] === "string" ? { [k]: o[k] as string } : {});
+  return { ...at("save"), ...at("restore") };
+};
 export type SettingKey = keyof typeof SETTINGS_KEYS;
 const KEYS = Object.keys(SETTINGS_KEYS) as SettingKey[];
 

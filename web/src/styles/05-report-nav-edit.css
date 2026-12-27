@@ -42,17 +42,8 @@
 .ed-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .ed-btns .primary { background: #1f2731; color: #fff; border-color: #1f2731; }
 .ed-btns button[value="cancel"] { margin-left: auto; }
-/* 점검에서 직접 고치기(2026-12-01): 건별 표 첫 칸의 버튼과 고르는 창. 인쇄에는 안 나온다. */
-.fix-btn { min-height: 32px; padding: 0 10px; font: inherit; font-size: 13px; background: #fff; border: 1px solid #7c8a86; border-radius: 4px; cursor: pointer; white-space: nowrap; }
-.fix-btn:hover { background: #eef1f4; }
-/* 점검 줄 바로 처리(2026-12-02): 처리 칸에 단추 여럿(고치기·보기·확인함·할 일로), 첫 단추가 주 단추. 여러 건 고르기 줄. */
-.fix-btn.pri { background: #1f2731; color: #fff; border-color: #1f2731; }
-.fix-btn.pri:hover { background: #33404f; }
-.fix-btn:disabled { color: var(--muted); background: #f4f5f7; border-color: #d5dae0; cursor: default; }
-label.fix-btn { display: inline-flex; align-items: center; }
+/* 점검 건별 표의 처리 칸: 글 단추 여럿, 첫 단추가 주 단추 */
 td.c-act .acts { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
-td.c-act .fix-btn { min-height: 28px; padding: 0 8px; }
-td.c-act .seen-pick { margin: 0 4px 0 0; width: 16px; height: 16px; }
 /* 점검 건별 표(2026-12-07 시안): 고르기 칸은 맨 앞, 처리는 오른쪽 끝 글 단추, 첫 칸 글(날짜·전표)을 누르면 원자료 보기. */
 td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
 .check-rows td.c-act .link-btn, .check-rows td.c-look .link-btn { white-space: nowrap; }
@@ -86,7 +77,7 @@ td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
 .fix-table th, .fix-table td { padding: 4px 8px; border-bottom: 1px solid #eef1f4; text-align: left; }
 .fix-table .n { text-align: right; }
 .fix-arrow { margin: 8px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
-@media print { .fix-btn, .fix-dialog { display: none !important; } }
+@media print { .fix-dialog { display: none !important; } }
 @media print { .report-edits, .ed-dialog, .report-edit-tip, sup.ed { display: none !important; } .report-doc.editing tr[data-edit] { outline: 0; } }
 
 /* 「고친 것」 서랍(2026-12-02): 보고서 위 [고친 것 N] 단추 → 오른쪽 서랍(근거 서랍과 같은 너비, 본문 위에 겹침).
