@@ -248,7 +248,7 @@ export function yearWorks(wl: Worklog, start: string, end: string, picks: string
   const auto = order(ws.filter(sure));
   // 예전에 고른 열쇠는 일지 하나(e:)였다 → 그 일지가 든 줄기로 찾는다.
   const byKey = new Map(ws.map((w) => [w.key, w])), find = (k: string) => byKey.get(k) ?? byKey.get(keys.get(k.replace(/^e:/, "")) ?? "");
-  const chosen = picks ? picks.map(find).filter((w): w is Work => !!w) : auto, on = [...new Set(every ? [...chosen, ...auto, ...ws] : chosen)];
+  const chosen = picks ? picks.map(find).filter((w): w is Work => !!w) : every ? [] : auto, on = [...new Set(every ? [...chosen, ...[...auto, ...ws].sort((a, b) => late(a) - late(b))] : chosen)];
   const used = new Set(on), left = [...auto, ...order(ws.filter((w) => !sure(w)))].filter((w) => !used.has(w)), titles = new Set(on.filter((w) => !late(w)).map((w) => w.title));
   const out = new Set(off.map(find)), free = order(left).filter((w) => !out.has(w)), again = (w: Work) => Number(titles.has(w.title));
   return { on, fill: free.sort((a, b) => late(a) - late(b) || again(a) - again(b)).slice(0, Math.max(0, MAIN_MAX - titles.size)), all: [...on, ...left] };
@@ -259,7 +259,7 @@ export type YearPick = "all" | "none" | "auto" | { key: string; on: boolean } | 
 export function pickYear(r: Report, wl: Worklog, how: YearPick): Report {
   const { picks: _p, pickAll: _a, pickOff: _o, ...rest } = r;
   if (how === "auto") return rest;
-  const { on, all } = yearWorks(wl, r.start, r.end, r.picks, r.pickAll), order = on.map((w) => w.key);
+  const { on, all } = yearWorks(wl, r.start, r.end, r.picks, how === "all" || r.pickAll), order = on.map((w) => w.key);
   if (how === "none") return { ...rest, picks: [], pickOff: all.map((w) => w.key) };   // 하나씩 모두 푼 것과 같다
   if (how === "all") return { ...rest, picks: order, pickAll: true };
   if ("key" in how) {

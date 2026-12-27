@@ -121,26 +121,28 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
 /** 월간·연간의 「주요 업무」: 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 연간은 고른 차례와 채울 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례.
  *  끝난 업무로 차지 않으면 진행 중인 업무(이 기간에 적은 것, 그다음 앞에서 이어지기만 한 것)로 채운다. 실을 업무가 하나도 없으면 장부 전표 같은 처리 내역(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」). */
 function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[] {
-  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), threads = threadIndex(wl).byKey;
+  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), { byKey: threads, keys } = threadIndex(wl);
+  // 진행 중 줄·처리 현황과 같은 업무 열쇠로 견준다: 늦게 확인된 결과 줄(l:)과 예전에 고른 열쇠는 일지 하나라 그 일지가 든 줄기로.
+  const matter = (k: string) => (threads.has(k) ? k : keys.get(k.replace(/^e:/, "")) ?? k), goingOf = (l: Line) => going.get(matter(id(l)));
   const own = new Set(ls.filter((l) => !l.item.key.startsWith("l:")).map(id));
   const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []), before: threads.get(id(l))?.entries }));
-  const open = (x: { l: Line }) => going.has(id(x.l));
+  const open = (x: { l: Line }) => !!goingOf(x.l);
   const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
   const xs = r.kind === "year" && r.picks ? all : [...picked, ...mainOrder(all.filter((x) => !open(x)), wl), ...mainOrder(all.filter(open), wl)];
-  const cut = (x: string, n: number, l: Level) => brief(x, n * l), here = new Set(all.map((x) => id(x.l)));
+  const cut = (x: string, n: number, l: Level) => brief(x, n * l), here = new Set([...all.map((x) => id(x.l)), ...(r.pickOff ?? [])].map(matter));
   type Cand = { own: boolean; row: (l: Level) => MainRow };
-  const works = [...new Set(xs)].map((x): Cand => ({ own: x.l.state === "고침" || x.l.state === "원본 바뀜", row: (l) => mainRow(x, mainDuty(x, wl), l, going.get(id(x.l))) }));
-  // 앞에서 이어지기만 한 업무와 처리 내역은 업무 줄이 없어 2쪽과 같은 계산(rolepage.ts)의 글을 쓴다. 연간에서 모두 뺐으면 채우지 않는다.
+  const works = [...new Set(xs)].map((x): Cand => ({ own: x.l.state === "고침" || x.l.state === "원본 바뀜", row: (l) => mainRow(x, goingOf(x.l)?.duty ?? mainDuty(x, wl), l, goingOf(x.l)) }));
+  // 앞에서 이어지기만 한 업무와 처리 내역은 업무 줄이 없어 2쪽과 같은 계산(rolepage.ts)의 글을 쓴다. 연간에서 뺀 업무는 여기서도 싣지 않는다(처리 내역은 업무를 묶은 글이라 뺀 업무가 있으면 통째로).
   const none = r.kind === "year" && !!r.picks && !r.picks.length;
   const before = none ? [] : page.ongoing.filter((x) => !here.has(x.key) && !x.entries.some((e) => e.date >= r.start)).map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: x.own.title ? x.title : clip(x.title, 30 * l), why: "", how: x.own.how ? x.how : cut(x.how, 48, l), result: GOING }) }));
-  const acts = none || works.length || before.length ? [] : page.done.map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: clip(x.title, 30 * l), why: "", how: cut(x.how, 48, l), result: "" }) }));
+  const acts = none || r.pickOff?.length || works.length || before.length ? [] : page.done.map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: clip(x.title, 30 * l), why: "", how: cut(x.how, 48, l), result: "" }) }));
   const ws = [...works, ...before, ...acts].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => x.row(l));
   const on = fitPick(at(1).map(mainHeight), ROOM.main, ws.map((x) => x.own)), rows = (l: Level) => { const xs = at(l); return on.map((i) => xs[i]!); };
   const level = fitLevel((l) => rows(l).reduce((h, x) => h + mainHeight(x), 0), ROOM.main);
   return rows(level).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
 }
 /** 진행 중인 업무의 결과 칸: 끝난 일로 읽히지 않게 앞에 적는다. */
-const GOING = "진행 중", goingResult = (x: string) => (!x ? GOING : x.includes(GOING) ? x : `${GOING} (${x})`);
+const GOING = "진행 중", goingResult = (x: string) => (!x ? GOING : /^진행 중(?=$|[ ,.(])/.test(x) ? x : `${GOING} (${x})`);
 /** 주요 업무에 싣지 않는 조각: 날짜·횟수처럼 날짜별 내역에서 볼 것. */
 const NOT_MAIN = new Set(["이전", "대표 보고", "처리량", "근거", "남은 일", "다음 조치", "결과 확인일"]), STEP_ONLY = /^(?:\d{1,2}\. \d{1,2}\. (?:시작|진행|완료)|중간: .*)$/;
 /** 칸에 들어갈 만큼만: 같은 말은 한 번, 조각(쉼표·쌍반점)째 싣는다. 뺀 조각이 있으면 말줄임표. 금액이 든 조각은 자르지도 빼지도 않는다(코드 검토 2026-12-27). */
