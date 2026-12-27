@@ -2,7 +2,7 @@
 // 그리기는 paper.ts. 한 건 = 한 줄기(thread.ts)이고, 진행 중인지는 진행 건 카드(board.ts)와 같은 규칙으로 정한다. 적힌 글만 쓰고 지어내지 않는다.
 // 대표가 정할 것·결재 요청은 싣지 않는다.
 import { cnt } from "../calc/money";
-import { BATCH_HOW, batchOf, batchText, KIND_TYPE, KINDS, pureKind, type Extra } from "./batch";
+import { BATCH_HOW, batchOf, batchText, KIND_TYPE, matched, KINDS, pureKind, type Extra } from "./batch";
 import type { Card } from "./board";
 import { works, type Work } from "./draft";
 import { byTime, draftDate, draftKind, madeKind, onlyVoucherDraft, splitVouchers, type DraftKind } from "./drafts";
@@ -19,7 +19,8 @@ import { EVENT_TYPE, guessType, WORK_TYPES, type WorkType } from "./worktype";
 
 /** acts = 처리 건수(이 기간에 실제로 처리한 수: 일지 기록·끝낸 할 일·전표·승인마다 하나), done·ongoing = 업무 수(이어진 일은 몇 번을 처리해도 하나). */
 /** types = 처리 건수를 업무 종류로 나눈 것(많은 것부터). 합은 acts 와 같다. */
-export interface DutyCount { duty: Duty; acts: number; types: { type: WorkType; n: number }[]; done: number; ongoing: number; kept: number; keptAll: number }
+export interface TypeCount { type: WorkType; n: number; days: Map<string, number>; what: string[] }   // days = 처리한 날짜별 건수(합은 n), what = 그 종류로 처리한 것(자료에서 센 건수, 일지에 적은 업무 이름. 뺀 업무는 없음)
+export interface DutyCount { duty: Duty; acts: number; types: TypeCount[]; done: number; ongoing: number; kept: number; keptAll: number }
 export interface DoneRow { duty: Duty; type: WorkType; title: string; how: string; n: number; first: string; last: string; entries: Entry[] }
 export interface OngoingRow { duty: Duty; key: string; title: string; how: string; due?: string; entries: Entry[]; own: { title: boolean; how: boolean } }   // own = 보고서에서 직접 고친 칸(줄이지 않음)
 export interface RolePage { duties: DutyCount[]; done: DoneRow[]; ongoing: OngoingRow[] }
@@ -67,9 +68,12 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   for (const w of all) if (!going.has(w.key)) { const k = homeType(w); by.set(k, [...(by.get(k) ?? []), w]); }
   const evs = looseEvents(wl, start, end), hidden = (id: string) => said.get(id) === null, sumOf = (xs: number[]) => xs.reduce((n, x) => n + x, 0);
   const batch = new Map(KINDS.map((k) => [k, batchOf(k, extra[k], all.flatMap((w) => w.entries), start, end, hidden)]));
-  const inWorks = (k: DraftKind, ws: Work[]) => sumOf(ws.flatMap((w) => w.entries).filter((e) => !hidden(e.id)).map((e) => batch.get(k)!.of.get(e.id) ?? 0));
+  const inWorks = (k: DraftKind, ws: Work[]) => sumOf(ws.flatMap((w) => w.entries).filter((e) => !hidden(e.id)).map((e) => matched(batch.get(k)!, e.id)));
   const leftOf = (k: DraftKind) => sumOf([...batch.get(k)!.left.values()]);
+  /** 이 기간의 처리 날짜: 앞 기간에 적은 일지면 이 기간에 결과를 확인했거나 결정한 날. */
+  const dayOf = (e: Entry) => (e.date < start ? [e.detail?.resultDate, e.detail?.decision?.date].find((d) => d && d >= start && d <= end) ?? start : e.date);
   const linked = (ws: Work[]) => KINDS.map((k) => inWorks(k, ws) && batchText(k, inWorks(k, ws))).filter((x): x is string => !!x);
+  const rich = (w: Work) => Math.max(0, ...w.entries.map((e) => told(e).filter((x) => x?.trim()).length));
   const done = WORK_TYPES.flatMap((type): DoneRow[] => {
     const ev = evs.filter((x) => EVENT_TYPE[x.type] === type), duty = dutyOfType(type), live = (by.get(type) ?? []).filter((w) => !gone(w));
     const isDraft = (w: Work) => !!pures.get(w), kinds = KINDS.filter((k) => KIND_TYPE[k] === type);
@@ -78,9 +82,8 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
     const moved = new Set(kinds.filter((k) => !whole.includes(k)));
     if (!live.length && !ev.length && !whole.length) return [];
     const best = (es: Entry[]) => [...es].sort((a, b) => richness(b) - richness(a) || entryOrder(b, a))[0];
-    const rich = (w: Work) => Math.max(0, ...w.entries.map((e) => told(e).filter((x) => x?.trim()).length));
     const row = (title: string, how: string, n: number, ws: Work[], more: string[] = []): DoneRow => {
-      const days = [...ws.flatMap((w) => [...w.entries.map((e) => (e.date < start ? e.detail?.resultDate ?? e.detail?.decision?.date ?? start : e.date)), ...w.bare.map((t) => t.doneOn!), ...(w.closedOn ? [w.closedOn] : [])]), ...more].sort();
+      const days = [...ws.flatMap((w) => [...w.entries.map(dayOf), ...w.bare.map((t) => t.doneOn!), ...(w.closedOn ? [w.closedOn] : [])]), ...more].sort();
       return { duty, type, title, how, n, first: days[0] ?? start, last: days.at(-1) ?? end, entries: ws.filter((w) => !isDraft(w)).flatMap((w) => w.entries) };
     };
     const howOf = (w: Work) => { const e = best(w.entries.length ? w.entries : w.before); return e ? join([same(e.text) === same(w.title) ? "" : e.text, ...told(e), ...(isDraft(w) ? [] : linked([w]).filter((x) => !same(w.title).includes(same(x))))]) : ""; };
@@ -109,18 +112,30 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
 
   const kept = keptSummary(keptRows(full, start, end, today));
   // 처리 건수는 업무 종류마다 세고, 업무 구분의 건수는 그 합이다.
-  const acts = new Map<WorkType, number>(), act = (x: WorkType, n: number) => acts.set(x, (acts.get(x) ?? 0) + n);
+  const acts = new Map<WorkType, Map<string, number>>(), act = (x: WorkType, day: string, n: number) => { const m = acts.get(x) ?? new Map<string, number>(); if (n) acts.set(x, m.set(day, (m.get(day) ?? 0) + n)); };
   const cardType = new Map(cards.map((c) => [c.key, typeOf(c.entries[0] ?? { text: c.title })]));
   // 초안을 넣기만 한 일지는 짝지은 건수, 직접 쓴 일지는 기록 하나(근거로 붙인 건수가 더 많으면 그 건수).
-  const actsOf = (w: Work) => sumOf(w.entries.filter((e) => !hidden(e.id)).map((e) => { const n = sumOf(KINDS.map((k) => batch.get(k)!.of.get(e.id) ?? 0)); return pures.get(w) ? n : Math.max(1, n); }))
-    + w.bare.filter((t) => !hidden(t.id)).length + (w.closedOn && !hidden(w.key) ? 1 : 0);
-  for (const w of all) act(cardType.get(w.key) ?? homeType(w), actsOf(w));
-  for (const x of evs) act(EVENT_TYPE[x.type], 1);
-  for (const k of KINDS) act(KIND_TYPE[k], leftOf(k));
+  for (const w of all) {
+    const type = cardType.get(w.key) ?? homeType(w);
+    for (const e of w.entries.filter((x) => !hidden(x.id))) {
+      const days = KINDS.flatMap((k) => [...(batch.get(k)!.of.get(e.id) ?? [])]);
+      if (days.length) for (const [d, n] of days) act(type, d, n); else if (!pures.get(w)) act(type, dayOf(e), 1);
+    }
+    for (const x of w.bare.filter((v) => !hidden(v.id))) act(type, x.doneOn!, 1);
+    if (w.closedOn && !hidden(w.key)) act(type, w.closedOn, 1);
+  }
+  for (const x of evs) act(EVENT_TYPE[x.type], x.date, 1);
+  for (const k of KINDS) for (const [d, n] of batch.get(k)!.left) act(KIND_TYPE[k], d, n);
+  const whatOf = (type: WorkType) => {
+    const ws = all.filter((w) => !gone(w) && (cardType.get(w.key) ?? homeType(w)) === type), hosts = ws.filter((w) => !pures.get(w));
+    const counts = KINDS.filter((k) => KIND_TYPE[k] === type).map((k) => [k, leftOf(k) + inWorks(k, ws.filter((w) => pures.get(w) === k))] as const).filter(([, n]) => n).map(([k, n]) => batchText(k, n));
+    const names = hosts.sort((a, b) => rich(b) - rich(a) || b.entries.length - a.entries.length).map((w) => (edited(w)?.title ?? said.get(`o:${w.key}`)?.title ?? w.title).trim());
+    return [...new Set([...counts, ...names, ...evs.filter((x) => EVENT_TYPE[x.type] === type).map((x) => EVENT_NAME[x.type])])];
+  };
   const duties = DUTIES.map((duty): DutyCount => {
     const d = done.filter((x) => x.duty === duty).reduce((n, x) => n + x.n, 0), o = ongoing.filter((x) => x.duty === duty).length;
     const ks = kept.filter((k) => dutyOfType(typeOf({ text: k.task })) === duty);
-    const types = WORK_TYPES.filter((x) => dutyOfType(x) === duty && acts.get(x)).map((type) => ({ type, n: acts.get(type)! })).sort((a, b) => b.n - a.n);
+    const types = WORK_TYPES.filter((x) => dutyOfType(x) === duty && acts.has(x)).map((type): TypeCount => { const days = acts.get(type)!; return { type, n: sumOf([...days.values()]), days, what: whatOf(type) }; }).sort((a, b) => b.n - a.n);
     return { duty, acts: sumOf(types.map((x) => x.n)), types, done: d, ongoing: o, kept: ks.reduce((n, k) => n + k.kept, 0), keptAll: ks.reduce((n, k) => n + k.total, 0) };
   });
   return { duties, done, ongoing };
@@ -134,7 +149,7 @@ export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = n
   const wl = forReport(wl0), ws = works(wl, day, day, { shown }), going = new Set(ongoingAt(wl, day).map((c) => c.key)), hidden = (id: string) => said.get(id) === null;
   const pures = new Set(ws.filter((w) => pureKind(w, going.has(w.key), day, day))), entries = ws.flatMap((w) => w.entries);
   const batch = new Map(KINDS.map((k) => [k, batchOf(k, extra[k], entries, day, day, hidden)]));
-  const leftOf = (k: DraftKind) => batch.get(k)!.left.get(day) ?? 0, inEntry = (k: DraftKind, e: Entry) => batch.get(k)!.of.get(e.id) ?? 0;
+  const leftOf = (k: DraftKind) => batch.get(k)!.left.get(day) ?? 0, inEntry = (k: DraftKind, e: Entry) => matched(batch.get(k)!, e.id);
   // 기록된 시각(다른 날 적었거나 파일로 넣은 일지처럼 시각이 일한 시각이 아닌 것은 dayTimes 가 뺀다).
   const at = new Map<string, string>(), evAt = new Map<string, string>();
   for (const [x, t] of dayTimes(wl, lg, day).spans) { const id = x.entry ?? x.todo; if (id) at.set(id, t.to); else if (x.ev) evAt.set(x.ev, t.to); }

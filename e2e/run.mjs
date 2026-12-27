@@ -370,7 +370,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await expNotes(page, log, vp);
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
-  await dailyReport(page, log);
+  await dailyReport(page, log); await fullPages(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -885,6 +885,37 @@ async function dailyReport(page, log) {
   });
 }
 
+/** 월간·연간 업무 보고는 두 쪽 다 A4 아래까지 찬다(사용자 2026-12-27 「페이지를 다 채워야 될거 아냐」): 업무가 많은 달·적은 달 모두 PDF 가 두 쪽이고 마지막 줄이 쪽 끝에 닿는다. 줄 수 어림(worklog/pagefit.ts)과 인쇄 CSS 가 어긋나거나, 보안 설정이 높이 나누기를 막으면 여기서 걸린다. */
+async function fullPages(page, log, vp) {
+  await step("월간·연간 업무 보고가 두 쪽을 채움", page, log, async (problems) => {
+    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), at = `${day}T01:00:00.000Z`;
+    const job = ["거래처 대금 지급 자료 대조", "매출 세금계산서 발행 내역 확인", "급여 자료 확인과 4대 보험 신고", "사무실 비품 구매 견적 비교", "임대차 계약 조건 검토"], area = ["자금·지급", "회계·세무", "인사·급여", "구매·조달", "총무"];
+    const works = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, date: day, kind: "개선", area: area[i % 5], text: `${job[i % 5]} ${i + 1}`, qty: [], caseId: null, fromEvent: null, createdAt: at, updatedAt: at,
+      detail: { problem: "받은 자료와 장부 내역이 서로 달라 다시 확인이 필요함", action: `자료를 건별로 대조함, 담당자에게 PO-${2000 + i} 내역을 다시 받음, 고친 내용을 정리함`, result: "차이를 모두 정리하고 관련 부서에 알림" } }));
+    for (const n of [45, 3]) {
+      const p2 = await page.context().browser().newPage({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" }), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+      try {
+        await fakeApi(p2, { latest: makeLatest(), extension: false, log: log2 });
+        const data = { version: 1, entries: works(n), cases: [], todos: [], reports: [] };
+        await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
+        await p2.goto(new URL("/#log/report", page.url()).href); await p2.locator('[data-rk="month"]').waitFor(); await p2.waitForTimeout(800);
+        for (const k of ["month", "year"]) {
+          await p2.locator(`[data-rk="${k}"]`).click(); await p2.waitForTimeout(300);
+          if (!(await p2.locator(".wl-doc").count())) { await p2.locator('[data-ract="new"]').first().click(); await p2.waitForTimeout(500); }
+          const pages = ((await p2.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+          if (pages !== 2) problems.push(`${k} ${n}건: 인쇄가 ${pages}쪽`);
+          await p2.emulateMedia({ media: "print" }); await p2.setViewportSize({ width: 688, height: 1016 });
+          const r = await p2.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((g) => { const b = g.getBoundingClientRect(), t = [...g.querySelectorAll(".item table, .item > p")].at(-1), rows = g.querySelectorAll(".item table > tbody > tr").length; return { h: b.height, gap: b.bottom - t.getBoundingClientRect().bottom, rows }; }));
+          await p2.emulateMedia({ media: null }); await p2.setViewportSize({ width: vp.width, height: vp.height });
+          for (const [i, x] of r.entries()) { if (x.h > 1016 || x.h < 1000) problems.push(`${k} ${n}건 ${i + 1}쪽 높이 ${x.h.toFixed(0)}px(A4 안쪽 1,016px)`); if (x.gap > 4) problems.push(`${k} ${n}건 ${i + 1}쪽 아래가 ${x.gap.toFixed(0)}px 빔`); }
+          if (r[0].rows < Math.min(n, 9)) problems.push(`${k} ${n}건: 1쪽에 ${r[0].rows}줄뿐`);
+        }
+        problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
+      } finally { await p2.close(); }
+    }
+  });
+}
+
 /** 인쇄 글씨 9pt(12px) 아래 없음(STANDARD 5절, 2026-12-17): 인쇄 매체·A4 본문 너비로 종이마다 실제 그려진 글자 크기를 잰다.
  *  CSS 글을 읽는 검사(styles.standard.test)가 못 보는 em·%·상속·미디어 조건과, 비율로 줄어드는 그림(SVG) 글자까지 본다. */
 async function printSizes(page, log, vp) {
@@ -1376,9 +1407,9 @@ async function navChecks(page, log, vp) {
     await page.locator("[data-pick]").first().click(); await page.waitForTimeout(300); s = await look();
     if (s.on || !s.open || s.picked !== s.n - 1 || s.some !== s.picked > 0) problems.push(`하나 뺀 뒤 ${JSON.stringify(s)}`);
     await page.locator(".rv-picks").screenshot({ path: `e2e/out/wl_pickall_${vp.name}.png` }).catch(() => {});
-    // 월간·연간은 한 장(사용자 2026-12-27 「B안」): 문서에는 세 항목뿐, 날짜별 내역은 펼쳐 보고 인쇄에는 없다. 다시 그려도 펼침이 남는다.
+    // 월간·연간은 두 쪽(사용자 2026-12-27): 문서에는 세 항목뿐, 날짜별 내역은 펼쳐 보고 인쇄에는 없다. 다시 그려도 펼침이 남는다.
     const heads = await page.locator(".wl-doc").first().locator("h2").allTextContents();
-    if (heads.map((x) => x.replace(/^[\d.\s]+/, "").trim()).join("|") !== "업무 총괄|주요 업무|진행 중인 업무") problems.push(`연간 문서 항목 ${heads.join("|")}`);
+    if (heads.map((x) => x.replace(/^[\d.\s]+/, "").trim()).join("|") !== "주요 업무|업무 처리 현황 (단위: 건)|진행 중인 업무") problems.push(`연간 문서 항목 ${heads.join("|")}`);
     await page.locator(".wl-detail > summary").click(); await page.locator("[data-pick]").nth(1).click(); await page.waitForTimeout(300);
     if (!(await page.locator(".wl-detail .wl-work").first().isVisible())) problems.push("날짜별 내역이 안 보이거나 다시 그리면 접힘");
     await page.emulateMedia({ media: "print" });

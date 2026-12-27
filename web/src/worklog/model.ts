@@ -202,6 +202,7 @@ export interface Report {
   edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
   picks?: string[];                      // 연간 대표 사례 순서(사안 열쇠). 없으면 자동 순서.
   pickAll?: true;                        // 연간 「전체 선택」(사용자 2026-12-27): 그 뒤에 적은 업무도 모두. picks 는 차례로만 쓴다
+  pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
   dutyAt?: string;                       // dutyPicks 를 고른 때(합칠 때 나중 것이 이기게)
   generatedAt: string;

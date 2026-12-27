@@ -14,6 +14,7 @@ import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy";
 import { confirm, copyReport, editLine, freshReport, lines, lint, newReport, orphanEdits, regenerate, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
 import { buildHtml, deadlineTable, reportPaper } from "./paper";
+import { growParts } from "./sheet";
 import { bindCandidates, completeTodoWith, dupOf, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
@@ -483,7 +484,7 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   function render() {
     const p = part();
     // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
-    if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; yearPickInit(open); return; }
+    if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; growParts(el); yearPickInit(open); return; }
     if (p === "flow") { el.innerHTML = `<div class="wl"><p class="wl-back no-print"><a class="btn sm" href="#log/past">← 지난 일지</a></p>${flowPart()}</div>`; return; }
     // 다시 그려도 적던 글·초점은 남긴다(formKeep.ts).
     const back = forms.keep(el), sp = sideOf(p);
@@ -805,6 +806,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const i = Number(ds.up ?? ds.down);
       await pick({ move: i, to: ds.up ? i - 1 : i + 1 });
     } else if (ds.pickauto !== undefined) { await pick("auto");
+    } else if (ds.pickout !== undefined) { await pick({ key: ds.pickout, on: false });
     } else if (ds.ract) {
       const r = curReport();
       if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, newId("r", new Date()), now)); await commit(wl, "초안을 만들었습니다."); }
