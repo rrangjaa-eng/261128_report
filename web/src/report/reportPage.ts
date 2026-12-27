@@ -21,7 +21,7 @@ import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
 import { applyEdits, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
-import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
+import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
 import { deadlineHints } from "../closing/deadlines";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
@@ -365,6 +365,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   /** 옆 칸 「보고서에 넣을 항목」: 그린 목록과 펼쳐 둔 항목. */
   let extraHtml = "";
   const extraOpen = new Set<string>();
+  let ordering = false;   // 넣을 항목 「순서 바꾸기」 중
   let dateDraft: DateDraft = {};   // 기한 넣는 칸에 적던 글(저장되면 비움)
   let loaded = false;
   // 보고 기록·인쇄본·예상 기록은 통째로 다시 쓴다. 못 읽은 기록은 다시 읽힐 때까지 쓰지 않는다(코덱스 검토 보고 H09).
@@ -514,7 +515,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const src = ui.sources?.(), ex: ExtraCtx = { filings: ch.week || raw.past ? null : src?.filings ?? null, dates: extras.dates, hints: deadlineHints(src?.entries ?? [], extras.dates),
       projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
     const added = r.screen === "team" ? [] : chosenExtras(extras, r.screen, mh, ex);
-    if (r.screen !== "team") extraHtml = extrasPanel(extras, r.screen, mh, ex, { open: extraOpen, readonly: !!backend.isView?.(), draft: dateDraft });
+    if (r.screen !== "team") extraHtml = extrasPanel(extras, r.screen, mh, ex, { open: extraOpen, readonly: !!backend.isView?.(), draft: dateDraft, ordering });
     const doc = r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st, added), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.</p>` : "";
@@ -675,19 +676,19 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     draw();
     drawMgmt();
   }
-  /** 옆 칸에서 누른 것으로 다시 그릴 때: 옆 칸이 구른 자리를 지키고 focus 로 초점을 돌려준다. */
-  async function keepSide(redraw: () => void | Promise<void>, focus: string) {
+  /** 옆 칸에서 누른 것으로 다시 그릴 때: 옆 칸이 구른 자리를 지키고 focus 가운데 먼저 있는 것으로 초점을 돌려준다. */
+  async function keepSide(redraw: () => void | Promise<void>, ...focus: string[]) {
     const top = el.querySelector("#report-side")?.scrollTop ?? 0;
     await redraw();
     const side = el.querySelector("#report-side");
     if (side) side.scrollTop = top;
-    el.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+    focus.map((f) => el.querySelector<HTMLElement>(f)).find((x) => x)?.focus({ preventScroll: true });
   }
   /** 넣을 항목·직접 넣은 기한을 저장하고 보고서와 옆 칸을 다시 그린다. 저장하지 못하면 알리고(updateStored) 화면은 저장된 값 그대로 되돌린다. 저장했으면 true. */
-  async function saveExtras(apply: (cur: ExtraStore) => ExtraStore, focus: string): Promise<boolean> {
+  async function saveExtras(apply: (cur: ExtraStore) => ExtraStore, ...focus: string[]): Promise<boolean> {
     let ok = false;
     try { extras = await updateStored(backend, EXTRAS_KEY, readExtras, apply); ok = true; } catch { /* updateStored 가 알림 */ }
-    await keepSide(draw, focus);
+    await keepSide(draw, ...focus);
     return ok;
   }
   function openEdit(kind: EditKind, key: string) {
@@ -729,6 +730,12 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
     if (t.id === "report-print") { print(); return; }
+    if (t.dataset.exOrder !== undefined) { ordering = !ordering; await keepSide(draw, "[data-ex-order]"); return; }
+    if (t.dataset.exMove) {
+      const id = t.closest<HTMLElement>("li[data-extra]")!.dataset.extra as ExtraId, by = t.dataset.exMove === "-1" ? -1 : 1, scr = route()?.screen;
+      if (scr && scr !== "team") await saveExtras((cur) => moveExtra(cur, id, scr, by), `li[data-extra="${id}"] [data-ex-move="${by}"]:not([disabled])`, `li[data-extra="${id}"] [data-ex-move]:not([disabled])`);
+      return;
+    }
     if (t.dataset.dateDel) { const id = t.dataset.dateDel; await saveExtras((cur) => ({ ...cur, dates: cur.dates.filter((d) => d.id !== id) }), '[data-extra="deadlines"] summary'); return; }
     if (t.dataset.dateFill) {   // 업무일지에서 찾은 후보: 내용만 채우고 날짜는 본인이 넣는다
       const f = el.querySelector<HTMLFormElement>("form[data-extra-date]");

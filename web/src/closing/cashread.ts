@@ -24,7 +24,7 @@ export interface SoonCash {
   nextEnd: string; out: number; loans: { trade: string; amount: number; maturity: boolean }[]; corpOut: number;
   /** 기준일의 차입금 잔액과 만기(만기를 아는 것만). 배당 판단은 어느 해 결산을 보든 이 잔액을 오늘 현금과 짝지어 쓴다. */
   debts: { trade: string; name: string; due: string; amount: number }[];
-  /** 행사 전에 받아 아직 쓰지 않은 선수금(calc/usable.ts). 배당에 쓸 수 있는 현금에서 뺀다. */
+  /** 선수금 가운데 앞으로 행사 원가로 나갈 몫(calc/usable.ts). 배당에 쓸 수 있는 현금에서 뺀다. */
   advance?: AdvanceHeld;
 }
 /** 재무 건전성 점검: 수익성(세전이익) · 현금 창출(영업활동 현금흐름) · 유동성(현금 보유 개월 수).

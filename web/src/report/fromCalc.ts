@@ -794,8 +794,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const planById = new Map(plan.items.map((p) => [p.id, p]));
   const next = addMonths(monthOf(asOf), 1), nextEnd = endOfMonth(next);   // 「곧 나갈」의 끝: 다음 달 말일
   const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(planOutOn(p));
-  // 행사 전에 받아 아직 쓰지 않은 선수금: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
-  const advance = advanceHeld({ asOf, opening, lines, allLines: bothYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut) });
+  // 선수금 가운데 앞으로 행사 원가로 나갈 몫: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
+  const advance = advanceHeld({ asOf, opening, lines, allLines: bothYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut), share: budget.costShare });
   // 오늘 잔액과 곧 나갈 확실한 출금: 6개월 전망의 이번 달(나머지)·다음 달 출금 그대로. 기준일이 달 말일이면 이번 달 몫은 없다.
   const soon: SoonCash | null = past || start.balance === null ? null : (() => {
     const cur = monthOf(asOf);

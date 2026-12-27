@@ -49,7 +49,10 @@
 #report-side .rn-i { padding-left: 6px; }
 /* 보고서에 넣을 항목(시안 A 2026-12-27): 고르는 칸 | 이름·지금 값. 이름을 누르면 보고서에 들어갈 표가 아래로 펼쳐진다. */
 .ex-side { margin-bottom: 24px; }
-.ex-side h2 { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+.ex-side h2 { margin: 0; font-size: 17px; font-weight: 800; }
+.ex-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; margin-bottom: 6px; }
+.ex-move { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 14px; }
+.ex-move span { flex: 1; min-width: 0; }
 .ex-side ul { list-style: none; margin: 0; padding: 0; }
 .ex-side li[data-extra] { display: grid; grid-template-columns: 28px minmax(0, 1fr); border-top: 1px solid var(--line); }
 .ex-side li[data-extra] > input { width: 18px; height: 18px; margin: 11px 0 0; }

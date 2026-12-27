@@ -137,6 +137,27 @@ async function withExtension(vp) {
     const c = await see();
     if (c.on || has(c, "회사 기한") || (await page.locator("[data-date-del]").count())) problems.push(`뺀 항목·지운 기한이 남음: ${JSON.stringify(c)}`);
     await pickExtras(page, problems);
+    // 순서 바꾸기: 바꾼 차례가 옆 칸과 보고서에 함께 나오고 새로고침 뒤에도 남는다. 주간(항목 하나)에는 단추가 없다.
+    await at();
+    const li = (id) => page.locator(`#report-side li[data-extra="${id}"]`), tail = async () => (await see()).heads.map((h) => h.replace(/^\d+\. /, "")).filter((h) => /^(실제로 쓸 수 있는 자금|회사 기한)/.test(h)).map((h) => h.slice(0, 2)).join();
+    await li("usable").locator("> input").check(); await page.waitForTimeout(300); await li("deadlines").locator("> input").check(); await page.waitForTimeout(300);
+    if ((await tail()) !== "실제,회사") problems.push(`바꾸기 전 차례가 다름: ${await tail()}`);
+    await page.locator("[data-ex-order]").click(); await page.waitForTimeout(300);
+    for (let i = 0; i < 2; i++) { await li("deadlines").locator('[data-ex-move="-1"]').click(); await page.waitForTimeout(400); }
+    if (!(await li("deadlines").locator('[data-ex-move="1"]').evaluate((b) => b === document.activeElement))) problems.push("맨 위로 옮긴 뒤 누르던 자리를 잃음");
+    // 「아래로」를 거듭 눌러도 같은 단추에 머물러 두 칸 내려간다(누른 뒤 초점이 다른 단추로 가면 오르내리기만 함).
+    for (let i = 0; i < 2; i++) { await (i ? page.keyboard.press("Enter") : li("deadlines").locator('[data-ex-move="1"]').click()); await page.waitForTimeout(400); }
+    if ((await see()).items !== "usable,workload,deadlines,ended,card") problems.push(`「아래로」 두 번이 두 칸 내려가지 않음: ${(await see()).items}`);
+    for (let i = 0; i < 2; i++) { await li("deadlines").locator('[data-ex-move="-1"]').click(); await page.waitForTimeout(400); }
+    if ((await page.evaluate(() => document.querySelector(".ex-side").scrollWidth - document.querySelector(".ex-side").clientWidth)) > 1) problems.push("순서 바꾸는 줄이 옆으로 넘침");
+    await page.locator("#report-side .ex-side").screenshot({ path: `e2e/out/ex_order_${vp.name}.png` }).catch(() => problems.push("순서 바꾸기 사진을 못 찍음"));
+    await page.locator("[data-ex-order]").click(); await page.waitForTimeout(300);
+    await page.reload(); await waitReady(page, problems); await at();
+    const o = await see();
+    if (o.items !== "deadlines,usable,workload,ended,card" || (await tail()) !== "회사,실제") problems.push(`바꾼 차례가 남지 않음: ${o.items} / ${await tail()}`);
+    for (const id of ["usable", "deadlines"]) { await li(id).locator("> input").uncheck(); await page.waitForTimeout(300); }
+    await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(500);
+    if (await page.locator("[data-ex-order]").count()) problems.push("항목이 하나인 주간에 순서 바꾸기 단추가 있음");
   });
   // 보고서(승인 시안 2026-12-25): 넓은 화면은 메뉴로 오면 먼저 낼 보고 + 오른쪽 내기 전 확인표·낸 것, 종류는 위 단추 한 줄. 휴대폰은 목록 한 화면.
   await step(`보고서 · ${vp.name} · 종류 단추·보고·내기 전 확인표`, page, log, async (problems) => {

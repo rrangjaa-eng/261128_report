@@ -608,7 +608,7 @@ describe("대표에게 알릴 새 항목(사용자 2026-12-27): 한 번 계산�
   const c = () => caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: more } } }, intranet_projects: { label: "프로젝트", parts: { p: { at, rows: projects } } } } as Captures);
   it("쓸 수 있는 자금은 자금 화면 잔액에서 남은 선수금을 빼고, 배당 판단과 같은 선수금을 쓴다", () => {
     const m = buildOwn(c(), "20261130", { minCash: 0 })!.model;
-    expect(m.usable).toMatchObject({ balance: m.fourWeeks.opening, advance: { total: 100, prepaid: 30, held: 70 } });
+    expect(m.usable).toMatchObject({ balance: m.fourWeeks.opening, advance: { total: 100, cost: 70, prepaid: 30, held: 40 } });   // P2 원가 비율 = 예산 350 ÷ 견적 500
     expect(m.soon!.advance).toEqual(m.usable!.advance);
   });
   it("석 달 일감은 등록된 다음 행사, 카드는 보고 달", () => {
