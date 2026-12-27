@@ -129,6 +129,9 @@ export function adviseDividend(i: AdviceInput): Advice {
     n.loans.filter((x) => x.trade === k && (x.maturity || !extend)).reduce((s, x) => s + x.amount, 0), dueLoans.filter((l) => l.trade === k).reduce((s, l) => s + l.amount, 0)), 0);
   const soonOut = n.out - loanLine - Math.min(n.corpOut, dueTaxes.reduce((t, x) => t + (x.date <= n.nextEnd ? x.amount : 0), 0));
   if (soonOut > 0) minus.push({ label: `${iso(n.nextEnd)}까지 나갈 확실한 출금(급여·카드·지급 예정·부가세 등)`, amount: soonOut });
+  // 예정 출금에 든 선급금 지급은 위에서 이미 뺐으므로 선수금에서 그만큼 덜어 낸다.
+  const advance = n.advance ? n.advance.held - Math.min(n.advance.pending, Math.max(soonOut, 0)) : 0;
+  if (advance > 0) minus.push({ label: "아직 쓰지 않은 선수금(행사 전에 받은 자금 − 그 행사에 지급한 선급금)", amount: advance });
   if (i.minCash) minus.push({ label: "최소 보유현금(자금 화면 설정값)", amount: i.minCash });
   else reasons.push("최소 보유현금을 정하지 않아 0원으로 보았습니다(본인 확인표 자금 부분에서 정할 수 있습니다).");
   for (const t of dueTaxes) minus.push({ label: `${t.label}(${iso(t.date)})`, amount: t.amount });
