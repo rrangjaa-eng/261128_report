@@ -104,6 +104,6 @@ describe("보고서에 넣을 항목", () => {
     const html = (id: "clients" | "staff") => chosenExtras(setExtra(readExtras(null), id, "year", true), "year", x, ctx)[0]![1];
     const c = html("clients"), s = html("staff"), at = (h: string) => ["2025년", "2026년", "2027년"].map((t) => h.indexOf(t));
     for (const h of [c, s]) { expect(at(h).every((i) => i >= 0)).toBe(true); expect(at(h)).toEqual([...at(h)].sort((p, q) => p - q)); }
-    expect(c).toContain("작년부터 거래 없음"); expect(c).toContain("3억"); expect(s).toContain("6.0명");
+    expect(c).toContain("작년부터 매출 없음"); expect(c).toContain("3억"); expect(s).toContain("6.0명");
   });
 });

@@ -220,7 +220,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 작년 분개장(있을 때만): 작년 미수의 발생일, 해를 넘긴 프로젝트의 작년 원가, 거래처별 기초 잔액에만 쓴다. 올해 잔액·손익에는 넣지 않는다.
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
   // 재작년 분개장: 나란히 견주는 숫자(재작년 손익·프로젝트)에만 쓴다. 작년과 같은 점검을 거친 줄만, 점검 줄은 따로 내지 않는다.
-  const prev2 = prevYearJournal(inp.prev2JournalRows ?? null, +year - 1);
+  const prev2 = prevYearJournal((prev.book && inp.prev2JournalRows) || null, +year - 1);   // 작년을 못 쓰면 재작년만 따로 견주지 않는다
   const reuse = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}`);
   // 바깥 값(팀 목표·법인세 일정·차입금 만기·직접 넣은 출금)에 달린 예산·자금 전망은 그 값까지 같을 때만 함께 쓴다.
   const reuseOut = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}|${JSON.stringify([targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null])}`);

@@ -240,6 +240,7 @@
   .csh:is(.csh-w, .csh-r, .csh-g, .csh-t), .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > thead, .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > :is(tbody, tfoot) { display: block; }
   .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > thead > tr, .csh:is(.csh-w, .csh-r, .csh-g, .csh-t) > :is(tbody, tfoot) > tr:not(.xr) { display: grid; grid-template-columns: var(--cols, minmax(150px, 1.4fr) repeat(var(--n, 6), minmax(0, 1fr))); }
   .csh-r, .csh-g7, .csh-in, .csh-chg { --n: 5; }
+  .csh-r:has(> thead > tr > th.n:nth-child(7)) { --n: 6; }   /* 재작년 칸이 있을 때 */
   .csh-chg2 { --n: 7; }
   .csh-cost { --n: 6; }
   .csh-rq { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px 74px 112px; }

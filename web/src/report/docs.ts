@@ -548,7 +548,7 @@ function statementSheet(st: Statement) {
 type Sheet = ReturnType<typeof statementSheet>;
 /** 연간 손익 실적(결산 전 장부). 작년·재작년 칸은 그해 같은 날까지, 증감은 작년과만(재작년 칸은 그 장부가 있을 때만, 사용자 카드 2026-12-27). 계정별 금액은 붙임 손익계산서(사용자 2026-12-01). */
 function yearPL(m: ReportModel): string {
-  const p = m.profit.ytd, py = m.prevYear ?? null, py2 = (py && m.prevYear2) || null, y = m.asOf.slice(0, 4), s = py?.same, t = py?.now, s2 = py2?.same;
+  const p = m.profit.ytd, py = m.prevYear ?? null, py2 = m.prevYear2 ?? null, y = m.asOf.slice(0, 4), s = py?.same, t = py?.now, s2 = py2?.same;
   // now = 올해 칸, same = 작년과 견줄 올해 값(작년과 같은 날까지)
   const line = (name: string, now: number, was2: number | undefined, was: number | undefined, same: number | undefined, kind?: "tot", cell = eok(now)): FlowRow =>
     ({ name, kind, cells: py ? [...(py2 ? [was2 == null ? "—" : eok(was2)] : []), was == null ? "—" : eok(was), cell, dif(same ?? now, was)] : [cell] });

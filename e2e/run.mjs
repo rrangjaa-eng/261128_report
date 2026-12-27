@@ -1517,6 +1517,12 @@ async function prev2Columns(vp) {
       await page.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some((e) => window.visible(e) && (e.innerText.includes(w) || !!e.querySelector(`[data-l*="${w}"]`))), [sel, want], { timeout: 5000 }).catch(() => problems.push(`「${want}」이 보이지 않음`));
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (over > 0) problems.push(`가로로 ${over}px 넘침`);
+      if (vp.name === "phone") return;
+      for (const w of [1000, 1180, vp.width]) {   // 좁은 PC 에서도 머리글이 한 줄(칸 수를 정해 둔 격자)
+        await page.setViewportSize({ width: w, height: vp.height });
+        const tops = await page.evaluate(() => [...document.querySelectorAll("table.csh > thead > tr:first-child")].filter(window.visible).map((tr) => new Set([...tr.children].filter((c) => window.visible(c) && c.matches(".n")).map((c) => Math.round(c.getBoundingClientRect().bottom))).size));
+        if (tops.some((n) => n > 1)) problems.push(`${w}px 에서 머리글이 두 줄로 나뉨`);
+      }
     });
   await page.context().close();
 }

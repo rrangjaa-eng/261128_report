@@ -256,6 +256,10 @@ describe("재작년(2025)과의 비교", () => {
     expect(cb).toMatchObject({ now: ca!.now, before: ca!.before, before2: 300 });
     expect([cb!.added.n, cb!.kept.n, cb!.gone.n]).toEqual([ca!.added.n, ca!.kept.n, ca!.gone.n]);
   });
+  it("작년 장부가 없으면 재작년 칸도 만들지 않는다(화면마다 같게)", () => {
+    const { wehago_journal_prev: _p, ...rest } = c as any, m = buildOwn(rest as Captures, "20270112", { minCash: null })!.model;
+    expect(m.prevYear).toBeNull(); expect(m.prevYear2).toBeNull(); expect(m.projectsPrev2 ?? null).toBeNull();
+  });
   it("1월에 낸 2026년 연간 보고에도 2025년이 작년 칸으로 나온다(12월에 보던 그대로)", () => {
     const m = buildOwn(c, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model;
     expect(m.prevYear).toMatchObject({ year: 2025, full: { revenue: 300, cost: 100 } });

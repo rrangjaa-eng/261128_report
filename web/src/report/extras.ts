@@ -84,7 +84,7 @@ export const EXTRAS: Extra[] = [
         tr(td("계") + n(eok(c.amount)) + n(signedEok(c.amount - c.before)) + td(""), "tot")) };
     } },
   { id: "clients", name: "고객 변화", screens: ["year"],
-    how: "작년과 올해 장부 매출을 거래처 코드로 견줍니다. 신규 = 올해만 매출이 있는 곳, 계속 = 두 해 모두, 거래 없음 = 작년에만. 작년은 1년 전체, 올해는 보고 기준일까지입니다. 재작년 장부가 있으면 재작년 매출도 보이고, 재작년에만 매출이 있던 곳은 「작년부터 거래 없음」입니다.",
+    how: "작년과 올해 장부 매출을 거래처 코드로 견줍니다. 신규 = 올해만 매출이 있는 곳, 계속 = 두 해 모두, 거래 없음 = 작년에만. 작년은 1년 전체, 올해는 보고 기준일까지입니다. 재작년 장부가 있으면 재작년 매출도 보이고, 재작년에만 매출이 있던 곳은 「작년부터 매출 없음」입니다.",
     draw: (m) => {
       const c = m.clientChange;
       if (!c) return null;
@@ -92,7 +92,7 @@ export const EXTRAS: Extra[] = [
       const was2 = (v: number | undefined) => (c.old ? n(eok(v ?? 0)) : "");
       const row = (name: string, g: ClientGroup) => tr(td(name) + n(`${cnt(g.n)}곳`) + was2(g.before2) + n(eok(g.before)) + n(eok(g.now)) + td(who(g.names)));
       return { value: `신규 ${cnt(c.added.n)} · 거래 없음 ${cnt(c.gone.n)}`, body: grid(["구분", "거래처|n", ...(c.old ? [`${+c.year - 2}년 매출|n`] : []), `${+c.year - 1}년 매출|n`, `${c.year}년 매출|n`, "주요 거래처"], [
-        row("신규", c.added), row("계속", c.kept), row("올해 거래 없음", c.gone), c.old?.n ? row("작년부터 거래 없음", c.old) : "",
+        row("신규", c.added), row("계속", c.kept), row("올해 거래 없음", c.gone), c.old?.n ? row("작년부터 매출 없음", c.old) : "",
         c.rest.now || c.rest.before || c.rest.before2 ? tr(td("거래처 미확인") + n("—") + was2(c.rest.before2) + n(eok(c.rest.before)) + n(eok(c.rest.now)) + td("—")) : "",
       ].filter(Boolean), tr(td("계") + n(`${cnt(c.added.n + c.kept.n + c.gone.n + (c.old?.n ?? 0))}곳`) + was2(c.before2) + n(eok(c.before)) + n(eok(c.now)) + td(""), "tot")) };
     } },
