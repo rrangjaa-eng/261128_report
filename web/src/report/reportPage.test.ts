@@ -252,7 +252,7 @@ describe("보고서 위 안내 두 줄 정리(2026-12-04 제안서 14번)", () =
 
 describe("보고서 목록과 옆 칸", () => {
   const rows: ReportRow[] = [
-    { kind: "대표 주간 보고", period: "12/18 지급 주", status: "금요일 제출 · 제출 전", tone: "warn", open: "#report/week", key: "2026-12-18" },
+    { kind: "대표 주간 보고", period: "12/18 지급 주", status: "금요일 제출 · 제출 전 · 고친 곳 3", tone: "warn", open: "#report/week", key: "2026-12-18", due: "2026-12-18" },
     { kind: "대표 월간 보고", period: "11월", status: "제출함 12/2", tone: "ok", open: "#report/month" },
     { kind: "대표 연간 보고", period: "2026년 누계", status: "만들지 못함 · 분개장 없음", tone: "bad", open: "#report/year" },
     { kind: "경영관리 보고", period: "대표 보고 근거", status: "근거 대조 5/6 맞음", tone: "warn", open: "#mgmt/week" },
@@ -287,23 +287,44 @@ describe("보고서 목록과 옆 칸", () => {
     expect(checkKind("week", { period: "2026-12-11", printed: null })).toBeNull();
     expect(checkKind("week", { period: "2026-12-18", printed: { doc: null } })).toBeNull();
   });
-  it("세 묶음(이번에 낼 것·낸 것·다른 보고), 상태는 앞 토막만, 지금 보는 것 표시", () => {
-    const h = reportNav(rows, printedList({ week: { "2026-12-12": { html: "", asOf: "", at: "2026-12-12T03:00:00.000Z" } } }), "#report/week/2026-12-12/p");
-    const sec = [...h.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(sec).toEqual(["이번에 낼 것", "낸 것", "다른 보고"]);
-    expect(h).toContain(">주간 · 12/18 지급 주<");
-    expect(h).toContain('<span class="rl-st is-warn" title="금요일 제출 · 제출 전">금요일 제출</span>');
-    expect(h).toContain('href="#report/team"');
-    expect(h).toMatch(/<a class="rn-i" href="#report\/week\/2026-12-12\/p" aria-current="page">/);
-    expect(h).not.toMatch(/href="#report\/week" aria-current/);   // 인쇄본을 볼 때는 인쇄본 줄만
+  const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const rowsOf = (h: string) => [...h.matchAll(/<tr role="row"[\s\S]*?<\/tr>/g)].map((x) => x[0]);
+  it("휴대폰 첫 화면: 다음에 낼 보고와 확인할 것이 먼저, 그 아래 여섯 보고서, 맨 아래 낸 보고서", () => {
+    const h = reportNav(rows, printedList({ week: { "2026-12-12": { html: "", asOf: "", at: "2026-12-12T03:00:00.000Z" } } }), { week: { n: 2, say: "확인할 것 2가지가 남았습니다." }, month: { n: 0, say: "" } });
+    expect(h).toContain("<h2>다음은 주간 보고, 12월 18일 금요일까지</h2><p>확인할 것 2가지가 남았습니다.</p>");
+    expect(h).toContain('<a class="btn pri" href="#report/week">주간 보고 열기</a>');
+    expect(rowsOf(h).map(text)).toEqual([
+      "주간 12/18 지급 주 12월 18일까지 확인할 것 2가지 고친 곳 3",
+      "월간 11월 제출함 12/2",
+      "연간 2026년 누계 만들지 못함 분개장 없음",
+      "팀장 팀마다 한 부",
+      "경영관리 대표 보고 근거 근거 대조 5/6 맞음",
+      "업무 주간·월간·연간 일지 작성 오늘 2건 적음",
+    ]);
+    expect(rowsOf(h).map((r) => /class="nd"/.test(r))).toEqual([true, false, false, false, false, false]);
+    expect([...h.matchAll(/<tr[\s\S]*?href="([^"]+)"/g)].map((x) => x[1])).toEqual(["#report/week", "#report/month", "#report/year", "#report/team", "#mgmt/week", "#log/report"]);
     expect(h).toContain("data-log-open");
-    expect(reportNav(rows, [], "#report/week/2026-12-18")).toMatch(/href="#report\/week" aria-current="page"/);   // 이번 기간을 기간 칸으로 연 주소도 주간 줄
-    expect(reportNav(rows, [], "#report/week/2026-12-04")).not.toContain("aria-current");   // 지난 기간(인쇄본 아님)은 표시 없음(검토 지적)
-    expect(reportNav(rows, [], "#report/week/2026-11-27/p")).not.toContain("aria-current");   // 목록 밖 옛 인쇄본도
-    expect(reportNav([], [], "#reports")).toContain('href="#report/team"');
-    expect(reportNav(rows, [], "#report/team/t1")).toMatch(/href="#report\/team" aria-current="page"/);   // 팀을 고른 팀장 보고   // 자료가 없어도 팀장 보고 링크
-    expect(reportNav(rows, [], "#report/week")).toContain("아직 제출을 확정한 보고가 없습니다");
-    expect(reportNav([], [], "#reports/list")).toContain("분개장을 수집하면 대표 보고를 만듭니다");
+    expect(h).toMatch(/낸 보고서<\/h2>[\s\S]*주간 · 12\/12 지급 주/);
+  });
+  it("확인할 것이 없으면 없다고, 아직 세지 않았으면 비운다. 주간을 냈으면 다음은 월간(낼 날 규칙이 없어 날짜를 적지 않음)", () => {
+    const todo = rows.map((r) => (r.open === "#report/month" ? { ...r, status: "제출 전", tone: "warn" as const } : r.open === "#report/week" ? { ...r, status: "제출함 12/18", tone: "ok" as const } : r));
+    const h = reportNav(todo, [], { month: { n: 0, say: "지금 낼 수 있습니다." } });
+    expect(h).toContain("<h2>다음은 월간 보고</h2><p>지금 낼 수 있습니다.</p>");
+    expect(text(rowsOf(h)[1]!)).toBe("월간 11월 제출 전 확인할 것이 없습니다.");
+    expect(text(rowsOf(reportNav(todo, [], { month: { n: 0, say: "", failed: 3 } }))[1]!)).toBe("월간 11월 제출 전 맞지 않은 점검 3개");   // 항목 밖의 점검이 맞지 않으면 깨끗하다고 하지 않는다
+    expect(text(rowsOf(reportNav(todo, [], {}))[1]!)).toBe("월간 11월 제출 전");
+    expect(h).toContain("아직 제출을 확정한 보고가 없습니다");
+    const all = todo.map((r) => (r.open === "#report/month" ? { ...r, status: "제출함 12/20", tone: "ok" as const } : r));
+    expect(reportNav(all, [], {})).toContain("<h2>이번 주간·월간 보고를 모두 냈습니다</h2>");
+  });
+  it("만들 수 없거나 자료가 없으면 자료 수집으로", () => {
+    const bad = rows.map((r) => (r.open.startsWith("#report/") ? { ...r, status: "만들지 못함 · 자금계획이 없습니다", tone: "bad" as const } : r));
+    const h = reportNav(bad, [], {});
+    expect(h).toContain("아직 만들 수 없습니다. 자금계획이 없습니다");
+    expect(h).toContain('<a class="btn pri" href="#data/sources">자료 수집</a>');
+    const none = reportNav([], [], {});
+    expect(none).toContain("분개장을 수집하면 대표 보고를 만듭니다");
+    expect(none).toContain('href="#report/team"');   // 자료가 없어도 팀장 보고 링크
   });
 });
 

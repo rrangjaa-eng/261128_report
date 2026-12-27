@@ -1,16 +1,18 @@
 // 대표 보고에서 직접 고친 값(사용자 요청 2026-11-30: 인트라넷 원자료가 실제와 달라도 본인 확인표에서 다 고칠 수 없음).
 // 원자료와 본인 확인표는 그대로 두고, 고친 값을 따로 저장해 대표 보고 모델에만 덮어쓴다.
-// 줄은 이름이 아니라 코드 열쇠로 찾는다: 출금 = 자금계획 비고의 원 전표(거래처코드-YYYYMMDDNN), 지급 요청 = 인트라넷 요청 번호,
+// 줄은 이름이 아니라 코드 열쇠로 찾는다(이름은 보여 줄 때만): 출금 = 자금계획 비고의 원 전표(거래처코드-YYYYMMDDNN), 지급 요청 = 인트라넷 요청 번호,
 // 프로젝트·계산서 = 프로젝트 코드, 외상매출금 = 거래처코드 + 매출 전표 줄(또는 자금계획 원 전표).
 // 합계·잔액·판단은 고친 줄로 다시 계산된다(derive 가 모델에서 계산하므로). 합계 자체는 고치지 않는다.
 import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
 import { cnt } from "../calc/money";
 import { payGroups } from "./derive";
 import { esc } from "./format";
+import { mdKo } from "../calc/util";
+import { tradeKey } from "../calc/keys";
 
 export type EditKind = "pay" | "payg" | "req" | "ar" | "inv" | "proj";
 export type Val = string | number | boolean | null;
-export interface Edit { kind: EditKind; key: string; field: string; value: Val; /** 고칠 때의 원자료 값 */ orig: Val; at: string }
+export interface Edit { kind: EditKind; key: string; field: string; value: Val; /** 고칠 때의 원자료 값 */ orig: Val; at: string; /** 고칠 때의 줄 이름. 줄이 자료에서 빠져도 무엇을 고쳤는지 보이게(열쇠는 사람이 읽는 글이 아님). 2026-12-27 전에 고친 것에는 없다. */ label?: string }
 export type Edits = Record<string, Edit>;
 export const EDITS_KEY = "reportEdits";
 
@@ -64,11 +66,11 @@ const paygOf = (m: ReportModel, key: string) => {
 };
 
 /** 원자료(고치기 전 모델)에서 그 줄의 칸 값과 줄 이름. 줄이 없으면 null. */
-export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: string; values: Record<string, Val> } | null {
+export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: string; key?: string | null; values: Record<string, Val> } | null {
   switch (kind) {
     case "pay": {
       const p = m.payouts.find((x) => x.key === key) ?? m.payouts.find((x) => x.keyAlt === key);
-      return p ? { label: p.client, values: { project: p.request?.project?.code ?? "", what: payWhat(p.request), amount: p.amount, drop: false } } : null;
+      return p ? { label: p.client, key: p.key, values: { project: p.request?.project?.code ?? "", what: payWhat(p.request), amount: p.amount, drop: false } } : null;
     }
     case "payg": {
       const g = paygOf(m, key);
@@ -82,7 +84,7 @@ export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: str
     }
     case "ar": {
       const r = m.overdue.find((x) => x.key === key) ?? m.overdue.find((x) => x.keyAlt === key);
-      return r ? { label: r.client, values: { amount: r.amount, drop: false } } : null;
+      return r ? { label: r.client, key: r.key, values: { amount: r.amount, drop: false } } : null;
     }
     case "inv": {
       const v = m.monthSales.invoicesDue.find((x) => x.id === key);
@@ -96,15 +98,33 @@ export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: str
 }
 
 export type EditState = "적용" | "원자료 바뀜" | "자료에 없음";
-export interface EditStatus { id: string; edit: Edit; label: string; now: Val; state: EditState }
+export interface EditStatus { id: string; edit: Edit; /** 줄 이름(늘 읽히는 글, 내부 열쇠 아님) */ label: string; /** 지금 보고서 줄의 열쇠(다른 열쇠 alt 로 고친 것도 그 줄로) */ key: string; now: Val; state: EditState }
+/** 보고서 줄 표시(docs.ts data-edit)와 같은 글. */
+export const editRowId = (x: EditStatus) => `${x.edit.kind}|${x.key}`;
 
-/** 고친 값 하나하나가 지금 자료에서 어떤 상태인지(고친 뒤 원자료가 바뀌었거나 그 줄이 사라졌는지). */
-export function editStatus(m: ReportModel, edits: Edits): EditStatus[] {
-  return Object.entries(edits).map(([id, e]) => {
-    const r = rowOf(m, e.kind, e.key);
-    if (!r) return { id, edit: e, label: "", now: null, state: "자료에 없음" as const };
+const tradeOf = (key: string | null | undefined) => { const c = key?.match(/^plan:(.+?)-\d{8}/)?.[1] ?? key?.match(/^ar:([^:]+):/)?.[1]; return c ? tradeKey(c) : ""; };
+/** 자료에서 빠진 줄의 이름: 고칠 때 남긴 이름, 없으면(예전에 고친 것) 같은 거래처코드·프로젝트의 이름, 그것도 없으면 무엇인지만. */
+function goneName(m: ReportModel, e: Edit): string {
+  if (e.label) return e.label;
+  switch (e.kind) {
+    case "proj": case "inv": return m.projects.find((p) => p.id === e.key)?.name ?? `프로젝트 ${e.key}`;
+    case "req": return `지급요청 ${e.key}`;
+    case "payg": { const d = e.key.slice(e.key.lastIndexOf("@") + 1); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${mdKo(d)}에 낸 같은 항목 묶음` : "같은 항목 묶음"; }
+    default: { const t = tradeOf(e.key); return (t && [...m.payouts, ...m.overdue].find((x) => tradeOf(x.key) === t || tradeOf(x.keyAlt) === t)?.client) || "이름이 남지 않은 거래처"; }
+  }
+}
+
+/** 아직 보고서에 쓰는 고친 값(자료에서 빠지지 않은 것). 「고친 곳 N」은 어디서나 이 수. */
+export const liveEdits = (st: EditStatus[]) => st.filter((x) => x.state !== "자료에 없음");
+/** 고친 값 하나하나가 지금 자료에서 어떤 상태인지(고친 뒤 원자료가 바뀌었거나 그 줄이 사라졌는지).
+ *  other: 고를 수 있는 다른 지급 주의 모델. 여기 없어도 거기 있는 줄은 빠진 것이 아니라 그 주 보고의 것이므로 넣지 않는다(없는 줄이 있을 때만 부른다). */
+export function editStatus(m: ReportModel, edits: Edits, other?: () => ReportModel | null): EditStatus[] {
+  return Object.entries(edits).flatMap(([id, e]): EditStatus[] => {
+    const r = rowOf(m, e.kind, e.key), o = r ? null : other?.();
+    if (o && rowOf(o, e.kind, e.key)) return [];
+    if (!r) return [{ id, edit: e, label: goneName(m, e), key: e.key, now: null, state: "자료에 없음" }];
     const now = r.values[e.field] ?? null;
-    return { id, edit: e, label: r.label, now, state: now === e.orig ? "적용" as const : "원자료 바뀜" as const };
+    return [{ id, edit: e, label: r.label, key: r.key ?? e.key, now, state: now === e.orig ? "적용" : "원자료 바뀜" }];
   });
 }
 
@@ -196,7 +216,7 @@ export function setRow(m: ReportModel, edits: Edits, kind: EditKind, key: string
     const id = editId(kind, key, field);
     const orig = r?.values[field] ?? out[id]?.orig ?? null;
     if (value === orig) delete out[id];
-    else out[id] = { kind, key, field, value, orig, at: now.toISOString() };
+    else out[id] = { kind, key, field, value, orig, at: now.toISOString(), ...(r?.label ? { label: r.label } : {}) };
   }
   return out;
 }
@@ -209,7 +229,7 @@ export function readEdits(v: unknown): Edits {
   for (const [id, e] of Object.entries(v as Record<string, unknown>)) {
     const x = e as Partial<Edit>;
     if (x && typeof x === "object" && typeof x.kind === "string" && x.kind in FIELDS && typeof x.key === "string" && typeof x.field === "string" && ok(x.value) && ok(x.orig))
-      out[id] = { kind: x.kind as EditKind, key: x.key, field: x.field, value: x.value as Val, orig: x.orig as Val, at: typeof x.at === "string" ? x.at : "" };
+      out[id] = { kind: x.kind as EditKind, key: x.key, field: x.field, value: x.value as Val, orig: x.orig as Val, at: typeof x.at === "string" ? x.at : "", ...(typeof x.label === "string" && x.label ? { label: x.label } : {}) };
   }
   return out;
 }

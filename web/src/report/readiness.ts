@@ -166,12 +166,12 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
 export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ other: number; /** 보고서를 만들 수 없는 까닭(gate.ts) */ blocks?: string[]; /** 제출 확정한 날(「12/4」) */ submitted?: string; /** 쓴 자료 */ src?: string; /** 보고서 옆 좁은 칸: 까닭은 노란 줄에만, 「보고서 열기」 없음 */ side?: boolean }
 
 /** 머리 한 줄: 확인할 것 수와, 나머지가 정말 맞는지(맞지 않은 점검이 있으면 맞다고 하지 않는다). */
-function lead(c: ReportCheck, x: CheckExtra): string {
+export function lead(c: ReportCheck, x: Pick<CheckExtra, "submitted"> = {}): string {
   const n = needCount(c), h = heldOf(c), wait = c.rows.filter((r) => r.held).length, bad = [c.failed ? `맞지 않은 점검 ${cnt(c.failed)}개` : "", c.unknown ? `확인하지 못한 점검 ${cnt(c.unknown)}개` : ""].filter(Boolean).join("와 ");
   const done = x.submitted ? `${x.submitted}에 제출했습니다. ` : "";
   const blank = c.rows.filter((r) => r.now == null && !r.held).length, dunno = blank ? `아직 모르는 숫자 ${cnt(blank)}개가 있습니다.` : "";
   if (!n && !bad && !blank) return `${done}${done ? "" : "지금 낼 수 있습니다. "}모든 숫자가 장부와 맞습니다.`;
-  return `${done}${n ? `확인할 것 ${cnt(n)}가지가 남았습니다.` : "아래 항목에는 확인할 것이 없습니다."} ${h.length ? `${h.map((x) => x.why).join(" ")} 그때까지 ${cnt(wait)}줄은 판단하지 않습니다.${bad ? " " : ""}` : ""}${bad ? `${bad}가 그 밖의 할 일에 있습니다.` : h.length || blank ? "" : "나머지는 시스템이 맞춰 봤고 맞습니다."}${dunno ? ` ${dunno}` : ""}`.replace(/ {2,}/g, " ");
+  return `${done}${n ? `확인할 것 ${cnt(n)}가지가 남았습니다.` : "확인표에는 확인할 것이 없습니다."} ${h.length ? `${h.map((x) => x.why).join(" ")} 그때까지 ${cnt(wait)}줄은 판단하지 않습니다.${bad ? " " : ""}` : ""}${bad ? `${bad}가 그 밖의 할 일에 있습니다.` : h.length || blank ? "" : "나머지는 시스템이 맞춰 봤고 맞습니다."}${dunno ? ` ${dunno}` : ""}`.replace(/ {2,}/g, " ");
 }
 
 /** 「쓴 자료」 한 줄: 받은 때가 모두 같으면 한 번만. */

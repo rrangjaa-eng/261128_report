@@ -80,39 +80,44 @@ td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
 @media print { .fix-dialog { display: none !important; } }
 @media print { .report-edits, .ed-dialog, .report-edit-tip, sup.ed { display: none !important; } .report-doc.editing tr[data-edit] { outline: 0; } }
 
-/* 「고친 것」 서랍(2026-12-02): 보고서 위 [고친 것 N] 단추 → 오른쪽 서랍(근거 서랍과 같은 너비, 본문 위에 겹침).
-   한 칸에 한 줄(30px 안팎), 같은 보고 줄은 왼쪽 칸 하나로 묶음. 상태는 손볼 것만 적음. 서랍보다 길면 서랍 안에서만 구르고 머리줄은 고정. */
+/* 보고서 옆 「고친 곳」(승인 시안 2026-12-27): 칸마다 원래 | 고친 값 | 되돌리기. 이름을 누르면 보고서의 그 줄이 노랗게(화면에만, reportPage.ts markEdits). */
 .rv-btn[data-edits-open] b { font-weight: 700; margin-left: 2px; }
-.rv-btn[data-edits-open] .w { display: none; }
-
-.rv-btn[data-edits-open][aria-expanded="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.ed-drawer .drawer-b { padding: 0 18px 16px; }
-.ed-sum { margin: 10px 0 8px; font-size: 13px; }
-.ed-sum .warn { color: var(--warn); font-weight: 600; }
-.ed-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; table-layout: fixed; }
-.ed-tbl th { position: sticky; top: 0; z-index: 1; background: var(--paper); text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
-.ed-tbl td { padding: 2px 8px; height: 30px; border-bottom: 1px solid var(--line); vertical-align: middle; line-height: 1.3; }
-.ed-tbl .n { text-align: right; }
-.ed-tbl th:nth-child(1) { width: 25%; } .ed-tbl th:nth-child(2) { width: 110px; } .ed-tbl th:nth-child(5) { width: 88px; }   /* 남는 너비는 원래 값·수정값이 반씩(다 더해 100%를 넘으면 단추가 밀려난다) */
-.ed-tbl tr.ed-first > td { border-top: 1px solid var(--rule); }
-.ed-tbl .ed-row { vertical-align: top; padding-top: 6px; border-bottom-color: var(--rule); }
-.ed-tbl .ed-kind { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ed-tbl .ed-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.ed-tbl .ed-f, .ed-tbl .ed-v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ed-tbl .ed-v > b { display: block; overflow: hidden; text-overflow: ellipsis; }
-.ed-tbl .ed-name { display: block; }
-.ed-tbl .ed-v b { font-weight: 700; }
-.ed-tbl .sub { display: block; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.ed-tbl .sub.warn { color: var(--warn); font-weight: 600; }
-.ed-tbl tr.warn-row td:not(.ed-row) { background: #fbf6ee; }
-.ed-tbl .ed-a { text-align: right; padding-right: 0; }
-.ed-tbl .ed-a .btn { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }
-.ed-tbl .ed-was { display: none; }
-/* 휴대폰: 원래 값 칸을 빼고 고친 값 밑에 「원래 …」로(숫자가 겹치지 않게). */
-@media (max-width: 600px) {
-  .ed-drawer .drawer-b { padding: 0 12px 16px; }
-  .ed-tbl th:nth-child(1) { width: 28%; } .ed-tbl th:nth-child(2) { width: 22%; } .ed-tbl th:nth-child(4) { width: auto; } .ed-tbl th:nth-child(5) { width: 68px; }
-  .ed-tbl .ed-o { display: none; }
-  .ed-tbl .ed-was { display: block; }
-  .ed-tbl td { padding: 3px 6px; }
+@media screen {
+  .ed-side { container-type: inline-size; margin-top: 24px; }
+  .ed-side h2 { margin: 0; font-size: 17px; font-weight: 800; scroll-margin-top: 12px; }
+  .ed-side h2:focus { outline: 0; }
+  .ed-side p { margin: 6px 0 10px; font-size: 14px; color: var(--muted); }
+  .ed-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ed-tbl th, .ed-tbl td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ed-tbl thead th { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .ed-tbl .n { width: 116px; text-align: right; }
+  .ed-tbl .ed-act { width: 76px; text-align: right; }
+  .ed-tbl .ed-k th { padding-top: 12px; font-weight: 800; }
+  .ed-tbl .was { color: var(--faint); }
+  .ed-tbl small { display: block; margin: 0; font-size: 12.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  .ed-tbl small.warn { color: var(--warn); font-weight: 600; }
+  .ed-go, .ed-nm { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: inherit; font-weight: 600; }
+  .ed-go { padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+  .ed-tbl tr:has(.ed-go) { cursor: pointer; }
+  .ed-tbl tr:has(.ed-go):hover td { background: var(--hover); }
+  .ed-tbl tr.on td, .ed-tbl tr.on:hover td { background: var(--mark); }
+  .report-doc tr.ed-has > td:first-child:not([rowspan]), .report-doc tr.ed-has > td[rowspan] + td { text-decoration: underline 2px var(--accent); text-underline-offset: 4px; }
+  .report-doc tr.ed-on > td:not([rowspan]) { background: var(--accent); }   /* 여러 줄에 걸친 구분 칸은 빼고 그 줄만 */
+  .report-doc tr.payg-item.ed-on { display: table-row; }   /* 묶어 보이는 줄 안의 건을 고쳤으면 그 건을 펴서 보인다 */
+  @container (min-width: 421px) {   /* 넓으면 고친 칸 이름은 줄 이름 옆에 */
+    .ed-go, .ed-nm { display: inline-block; max-width: calc(100% - 5.5em); vertical-align: bottom; }
+    .ed-what small { display: inline; margin-left: 7px; }
+  }
+  @container (max-width: 420px) {   /* 좁은 옆 칸·휴대폰: 이름 한 줄, 그 아래 원래 → 고친 값과 단추 */
+    .ed-tbl, .ed-tbl tbody { display: block; }
+    .ed-tbl thead { display: none; }
+    .ed-tbl .ed-k { display: block; }
+    .ed-tbl .ed-k th { display: block; }
+    .ed-tbl tr:not(.ed-k) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px; align-items: center; border-bottom: 1px solid var(--line); }
+    .ed-tbl tr:not(.ed-k) > td { width: auto; padding: 5px 6px; border: 0; }
+    .ed-tbl .ed-what { grid-column: 1 / -1; }
+    .ed-tbl tr:not(.ed-k) > .was { text-align: left; }
+    .ed-tbl .was::before { content: "원래 "; }
+    .ed-tbl .new::before { content: "고친 값 "; color: var(--faint); font-weight: 400; }
+  }
 }
