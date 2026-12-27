@@ -384,13 +384,12 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   }
 
   // 승인 전 요청의 미지급금이 장부에 서 있는지(2026-12-27). 같은 프로젝트·거래처코드·금액의 세운 줄(대변)만 보고, 줄 하나는 요청 하나에만.
-  // 갚은 줄(차변)이나 취소한 음수 줄마다 먼저 세운 줄부터 하나씩 끝난 것으로 보고, 다른 요청과 이어졌거나 후보인 전표의 그 거래처 미지급금도 그 요청의 것이라 뺀다.
+  // 갚았거나 취소한 것(openLiabs)은 빼고, 다른 요청과 이어졌거나 후보인 전표의 그 거래처 미지급금도 그 요청의 것이라 뺀다.
   const own = (l: JournalLine) => `${voucherKey(l)}|${tradeKey(l.tradeCode)}`, taken = new Set([...used, ...reserved].map(own));
   for (const r of by.values()) for (const q of r.pending.items) {
     const t = q.ahead ? null : resolveTrade(idx, q.partner);
     if (t?.status !== "ok") continue;
-    const ls = (liabLines.get(r.code) ?? []).filter((l) => tradeKey(l.tradeCode) === t.code), closed = ls.filter((l) => l.debit === q.amount || l.credit === -q.amount).length;
-    const hit = ls.filter((l) => l.credit === q.amount).sort((a, b) => a.date.localeCompare(b.date)).slice(closed).find((l) => !liabUsed.has(l) && !taken.has(own(l)));
+    const hit = openLiabs((liabLines.get(r.code) ?? []).filter((l) => tradeKey(l.tradeCode) === t.code)).find((l) => l.credit === q.amount && !liabUsed.has(l) && !taken.has(own(l)));
     if (hit) { liabUsed.add(hit); q.liab = true; }
   }
 
@@ -430,6 +429,22 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,
     },
   };
+}
+
+/**
+ * 한 프로젝트·거래처의 미지급금 줄에서 아직 남은 세운 줄(대변), 먼저 세운 것부터.
+ * 갚은 줄(차변)과 취소한 음수 대변은 금액이 같은 세운 줄부터 하나씩 지우고, 짝이 없는 것(여러 건을 묶어 냄)은 그날까지 세운 것 중 먼저 세운 것부터 금액만큼 지운다. 일부만 갚은 줄은 남은 것이다.
+ */
+function openLiabs(ls: readonly JournalLine[]): JournalLine[] {
+  const byDate = (a: JournalLine, b: JournalLine) => a.date.localeCompare(b.date);
+  const owed = ls.filter((l) => l.credit > 0).sort(byDate).map((line) => ({ line, left: line.credit }));
+  const bundled = ls.filter((l) => l.debit > 0 || l.credit < 0).sort(byDate).map((l) => ({ date: l.date, pay: l.debit - l.credit })).filter((p) => {
+    const same = owed.find((o) => o.left === p.pay);
+    if (same) same.left = 0;
+    return !same;
+  });
+  for (const p of bundled) for (const o of owed) if (o.line.date <= p.date) { const x = Math.min(p.pay, o.left); o.left -= x; p.pay -= x; }
+  return owed.filter((o) => o.left > EPS).map((o) => o.line);
 }
 
 /** 원 단위 끝수 차이(1원 미만)인지. ÷1.1 은 끝수를 버리거나 올려 적으므로 이만큼만 같은 금액으로 본다. */
