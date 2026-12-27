@@ -1,5 +1,7 @@
-// 실제로 쓸 수 있는 자금: 통장 잔액 − 행사 전에 미리 받아 아직 쓰지 않은 선수금 − 곧 납부할 부가세·원천세·4대보험.
-// 남은 선수금 = 선수금 잔액 − 그 행사에 이미 지급한 선급금(행사마다 선수금까지만). 행사는 프로젝트 코드로만 잇는다.
+// 실제로 쓸 수 있는 자금: 통장 잔액 − 선수금 가운데 앞으로 행사 원가로 나갈 몫 − 곧 납부할 부가세·원천세·4대보험.
+// 선수금도 매출이라 전액이 아니라 원가로 나갈 몫만 남겨 둔다(사용자 2026-12-27 「원가율만큼 비용으로 사용할거잖아」).
+// 행사마다 선수금 × 원가 비율(budget.ts costShare) − 그 행사에 이미 지급한 선급금, 0 아래로는 내려가지 않는다. 행사는 프로젝트 코드로만 잇고, 코드가 없는 선수금은 회사 원가율로 센다.
+// 선수금은 부가세를 뺀 금액이다(받은 부가세는 예수금 → 아래 세금 줄). 매입 부가세는 돌려받으므로 더하지 않는다.
 // 이 몫(advanceHeld)은 대표 보고 항목과 결산의 「배당에 쓸 수 있는 현금」(closing/divadvice.ts)이 함께 쓴다.
 import { inGroup } from "./accounts";
 import type { TaxItem } from "./cashflow";
@@ -11,11 +13,13 @@ import type { Prepaid } from "./prepaid";
 export interface AdvanceHeld {
   /** 선수금 잔액. */
   total: number;
-  /** 그 행사들에 이미 지급한 선급금(행사마다 선수금까지만). */
+  /** 선수금 가운데 행사 원가로 쓸 몫(행사마다 선수금 × 원가 비율). */
+  cost: number;
+  /** 그 행사들에 이미 지급한 선급금(행사마다 원가 몫까지만). */
   prepaid: number;
-  /** 아직 지급하지 않은 선급금 가운데 그 거래처의 지급 예정(planned)에 든 몫(prepaid 에 넣지 않음, 남은 선수금까지만). 예정 출금을 따로 빼는 곳(배당 판단)이 두 번 빼지 않게 쓴다. */
+  /** 아직 지급하지 않은 선급금 가운데 그 거래처의 지급 예정(planned)에 든 몫(prepaid 에 넣지 않음, 남은 원가 몫까지만). 예정 출금을 따로 빼는 곳(배당 판단)이 두 번 빼지 않게 쓴다. */
   pending: number;
-  /** 아직 쓰지 않은 몫 = total − prepaid. */
+  /** 앞으로 원가로 나갈 몫 = cost − prepaid. */
   held: number;
 }
 export interface Usable {
@@ -35,9 +39,10 @@ const advanceOf = (opening: OpeningEntry[], lines: JournalLine[], asOf: string) 
 /**
  * opening·lines = 올해 초기이월과 분개장(잔액), allLines = 작년 + 올해 분개장(행사별로 나누기).
  * payables = 거래처별 미지급금 잔액. 선급금 전표는 미지급금으로 먼저 잡히므로, 그 거래처에 아직 남은 미지급금만큼은 지급 전으로 본다(늦은 전표부터).
+ * share = 그 행사 매출 가운데 원가로 나갈 비율(budgetOutlook().costShare, 코드를 모르면 null).
  * planned = 곧 나갈 자금계획 지급(거래처별). 그 거래처의 다른 미지급금을 먼저 채우고 남은 만큼만 선급금 지급으로 본다.
  */
-export function advanceHeld(o: { asOf: string; opening: OpeningEntry[]; lines: JournalLine[]; allLines: JournalLine[]; prepaid: Prepaid; payables: { tradeCode: string; balance: number }[]; planned: { tradeCode: string; amount: number }[] }): AdvanceHeld {
+export function advanceHeld(o: { asOf: string; opening: OpeningEntry[]; lines: JournalLine[]; allLines: JournalLine[]; prepaid: Prepaid; payables: { tradeCode: string; balance: number }[]; planned: { tradeCode: string; amount: number }[]; share: (code: string | null) => number }): AdvanceHeld {
   const total = Math.max(0, advanceOf(o.opening.filter(isAdvance), o.lines.filter(isAdvance), o.asOf));
   const byProject = new Map<string, JournalLine[]>();
   for (const l of o.allLines) if (l.projectCode && isAdvance(l)) (byProject.get(l.projectCode) ?? byProject.set(l.projectCode, []).get(l.projectCode)!).push(l);
@@ -61,13 +66,16 @@ export function advanceHeld(o: { asOf: string; opening: OpeningEntry[]; lines: J
     plan.set(w.trade, (plan.get(w.trade) ?? 0) - part);
     if (w.code) paid.get(w.code)!.pending += part;
   }
-  let prepaid = 0, pending = 0;
+  let prepaid = 0, pending = 0, cost = 0, known = 0;
   for (const [code, ls] of byProject) {
-    const got = Math.max(0, advanceOf([], ls, o.asOf)), p = paid.get(code), used = Math.min(got, p?.paid ?? 0);
-    prepaid += used; pending += Math.min(got - used, p?.pending ?? 0);
+    const got = Math.max(0, advanceOf([], ls, o.asOf)), need = Math.round(got * o.share(code)), p = paid.get(code), used = Math.min(need, p?.paid ?? 0);
+    known += got; cost += need;
+    prepaid += used; pending += Math.min(need - used, p?.pending ?? 0);
   }
-  prepaid = Math.min(prepaid, total); pending = Math.min(pending, total - prepaid);
-  return { total, prepaid, pending, held: total - prepaid };
+  // 장부 잔액과 행사별 합의 차이: 남으면 행사 코드를 모르는 선수금(회사 비율), 모자라면 코드 없이 상계한 몫(어느 행사인지 몰라 같은 비율로 줄임).
+  cost = known > total ? Math.round(cost * total / known) : cost + Math.round((total - known) * o.share(null));
+  prepaid = Math.min(prepaid, cost); pending = Math.min(pending, cost - prepaid);
+  return { total, cost, prepaid, pending, held: cost - prepaid };
 }
 
 /** 잔액을 모르면 null. until = 세금을 어디까지 볼지(다음 달 말, SoonCash.nextEnd 와 같은 날). */
