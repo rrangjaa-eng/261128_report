@@ -20,6 +20,8 @@ export type RequestGroup = 0 | 1 | 2 | 3 | 4;
 const BOOKED = new Set(["booked", "paid-unbooked", "paid-unclear"]);
 /** 낼 날: 요청에 적힌 날, 없으면 자금계획의 지급일(실제 자료의 자금계획에 있는 요청은 모두 지급요청일이 비어 있다). */
 const payOn = (r: RequestRow): string | null => r.due ?? r.planOn ?? null;
+/** 자금계획 칸. plan-many = 남은 지급 가운데 어느 것인지 못 정함. */
+const inPlan = (r: RequestRow): string => (r.inPlan ? "있음" : r.rule === "plan-many" ? "확인 필요" : "없음");
 /** 요청 하나가 들어갈 묶음: 0 이번 출금 · 1 낼 날이 됐는데(또는 날짜가 없는데) 이번 출금에 없음 · 2 그 뒤에 낼 것 · 3 이미 낸 것 · 4 대표가 반려한 것. */
 export const requestGroup = (r: RequestRow, picked: ReadonlySet<string>, payDate: string): RequestGroup =>
   picked.has(r.id) ? 0 : r.rule === "rejected" ? 4 : r.state === "승인 끝남" || BOOKED.has(r.rule ?? "") ? 3 : (payOn(r) ?? "") > payDate ? 2 : 1;
@@ -86,8 +88,8 @@ export function renderRequests(m: ReportModel, st: ViewState): string {
     const bold = unread.has(r.id) ? "금액을 못 읽었습니다." : wait.has(r.id) ? "아직 관리팀 승인 전입니다." : "", why = unread.has(r.id) ? "출금 합계에 없습니다." : wait.has(r.id) ? "이번에 안 내면 이체 파일에서 체크를 뺍니다." : "";
     const attrs = ` id="r-rq-${esc(r.id)}"${ftAttrs({ k: [done ? "done" : "open"], g: ["all", ...(!done || r.date >= from ? ["recent"] : []), ...(!done || r.date.startsWith(year) ? ["year"] : [])], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""} ${r.what}`,
       s: { date: r.date, name: r.client, proj: r.project?.code ?? null, what: r.what, due: payOn(r), st: r.approval || r.state, amt: r.amount }, by: { when: key(g) } })}`;
-    const body = calcBox(`${tr("프로젝트", projLinks(r.project ? [r.project] : []))}${tr("내용", esc(r.what) || "—")}${tr("등록일", md(r.date))}${tr("지급 요청일", day(r.due ?? undefined))}${tr("승인", esc(r.approval || r.state))}${out ? "" : tr("자금계획", r.planOn ? `${md(r.planOn)} 지급 예정` : r.inPlan ? "있음" : "없음")}`);
-    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd("등록일", md(r.date))}${tTd("프로젝트", r.project ? r.project.name || r.project.code : "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(payOn(r) ?? undefined), " now")}${tTd("승인", done ? "끝남" : r.approval || r.state)}${tTd("자금계획", out ? "나감" : g === 4 ? "—" : r.inPlan ? "있음" : "없음")}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${bold ? `<b>${bold}</b> ` : ""}${why}</td>`, COLS, body, attrs, `kid${bold ? " nd" : ""}`);
+    const body = calcBox(`${tr("프로젝트", projLinks(r.project ? [r.project] : []))}${tr("내용", esc(r.what) || "—")}${tr("등록일", md(r.date))}${tr("지급 요청일", day(r.due ?? undefined))}${tr("승인", esc(r.approval || r.state))}${out ? "" : tr("자금계획", r.planOn ? `${md(r.planOn)} 지급 예정` : inPlan(r))}`);
+    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd("등록일", md(r.date))}${tTd("프로젝트", r.project ? r.project.name || r.project.code : "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(payOn(r) ?? undefined), " now")}${tTd("승인", done ? "끝남" : r.approval || r.state)}${tTd("자금계획", out ? "나감" : g === 4 ? "—" : inPlan(r))}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${bold ? `<b>${bold}</b> ` : ""}${why}</td>`, COLS, body, attrs, `kid${bold ? " nd" : ""}`);
   };
   const sums = `<td></td><td></td><td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
   const doneN = rs.filter((r) => r.state === "승인 끝남").length;

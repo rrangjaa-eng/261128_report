@@ -39,6 +39,10 @@ describe("지급 요청 화면", () => {
     expect(row("l")).toContain("2|그 뒤에 낼 것");
     expect(row("b")).toContain("3|이미 낸 것"); expect(row("b")).toMatch(/data-l="자금계획"[^>]*>나감/);
   });
+  it("자금계획의 어느 지급인지 못 정한 요청은 자금계획 칸을 「확인 필요」로", () => {
+    const m = makeSample(); m.requests = [req("m", { rule: "plan-many", inPlan: false })];
+    expect(renderRequests(m, st)).toMatch(/data-l="자금계획"[^>]*>확인 필요/);
+  });
   it("처음에는 최근 90일만, 승인 전 요청은 오래됐어도 늘 보인다", () => {
     const m = makeSample();
     m.requests = [req("old", { date: "2025-01-02" }), req("paid", { date: "2025-01-02", state: "승인 끝남" })];

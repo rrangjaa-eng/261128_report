@@ -14,8 +14,8 @@ export interface RequestFacts {
   /** 승인이 끝났는데 장부에 맞는 전표가 없음(projects.ts stalePayments) */
   stale: boolean;
   amount: number | null;
-  /** 자금계획에 남은 지급 줄과(장부에서 이미 나간 줄은 남은 것이 아니다): in = 짝지음, many = 후보가 여럿, none = 없음 */
-  plan: "in" | "many" | "none";
+  /** 자금계획에 남은 지급 줄과(장부에서 이미 나간 줄은 남은 것이 아니다): in = 짝지음, many = 남은 지급이 여럿이라 못 정함, unknown = 거래처 등을 못 정해 견주지 못함, none = 없음 */
+  plan: "in" | "many" | "unknown" | "none";
   /** 지급요청일·등록일·기준일·이번 금요일. YYYYMMDD */
   due: string | null; reg: string | null; asOf: string; payDate: string;
 }
@@ -24,12 +24,14 @@ export interface RequestFacts {
 export const amountSig = (amount: number | null) => (amount === null ? "" : String(amount));
 export function judgeRequest(x: RequestFacts): Verdict {
   if (x.approval === "rejected") return done("rejected", "대표가 반려한 요청입니다.");
-  // 자금계획은 출금이 끝나면 줄이 없어지므로, 지급이 남아 있으면 장부에 원가가 있어도 아직 안 낸 것이다(사용자 카드 2026-12-27).
+  // 자금계획은 출금이 끝나면 줄이 없어지므로, 지급이 남아 있으면 장부에 전표가 있어도 아직 안 낸 것이다(사용자 카드 2026-12-27).
   if (x.approval === "before" && x.plan === "in") return watch("planned", "자금계획에 지급이 잡혀 있습니다.");
+  const pick = () => ask("plan-many", "자금계획에 같은 거래처·금액 지급이 여럿이라 어느 것인지 골라야 합니다.");
+  if (x.approval === "before" && x.plan === "many") return pick();
   if (x.booked) return done("booked", "장부에 출금·원가 전표가 있습니다.");
   if (x.approval === "paid") return x.stale ? ask("paid-unbooked", "대표 승인이 끝났는데 장부에서 전표를 찾지 못했습니다.")
     : unsure("paid-unclear", "대표 승인이 끝난 요청인데 어느 전표인지 정하지 못했습니다(후보가 여럿이거나 프로젝트를 모름).");
-  if (x.plan === "many") return ask("plan-many", "자금계획에 같은 거래처·금액 지급이 여럿이라 어느 것인지 골라야 합니다.");
+  if (x.plan === "unknown") return pick();
   const past = !!x.due && x.due < x.asOf, now = x.due ? !past && x.due <= x.payDate : !!x.reg && x.reg >= addDays(x.asOf, -REG_DAYS) && x.reg <= x.payDate;   // 금요일까지 등록된 것(기준일 뒤 등록도, 지급 주 고르기 2026-12-17)
   if (!now && !x.due && (!x.reg || x.reg < x.payDate)) return ask("no-date-old", "지급요청일이 없고 등록한 지 2주가 넘어 언제 낼지 알 수 없습니다.");   // 금액을 못 읽어도 날짜는 물을 수 있다
   const unread = "금액을 읽을 수 없어 장부·자금계획과 견줄 수 없습니다.";
