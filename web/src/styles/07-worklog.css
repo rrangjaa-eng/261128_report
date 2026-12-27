@@ -126,15 +126,15 @@
 .wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(1) { width: 34%; }
 .wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(2) { width: 38%; }
 .wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(3) { width: 28%; }
-/* 업무 표(육하원칙 7칸): 언제·누가·어느 건·무엇을·왜·어떻게·결과 */
+/* 업무 표(육하원칙 7칸): 언제·누가·어느 건·무엇을·왜·어떻게·결과. 「왜」에도 한 줄 글이 들어가므로 「무엇을」과 같은 너비(사용자 2026-12-27) */
 @media (min-width: 600px), print { .wl-doc .wl-work .grid { table-layout: fixed; width: 100%; } }
 .wl-doc .wl-work .grid th:nth-child(1) { width: 9%; }
 .wl-doc .wl-work .grid th:nth-child(2) { width: 7%; }
 .wl-doc .wl-work .grid th:nth-child(3) { width: 12%; }
 .wl-doc .wl-work .grid th:nth-child(4) { width: 18%; }
-.wl-doc .wl-work .grid th:nth-child(5) { width: 10%; }
-.wl-doc .wl-work .grid th:nth-child(6) { width: 29%; }
-.wl-doc .wl-work .grid th:nth-child(7) { width: 15%; }
+.wl-doc .wl-work .grid th:nth-child(5) { width: 18%; }
+.wl-doc .wl-work .grid th:nth-child(6) { width: 23%; }
+.wl-doc .wl-work .grid th:nth-child(7) { width: 13%; }
 /* 업무 표는 줄이 높아 쪽을 넘겨 이어 싣는다(통째로 다음 쪽으로 밀려 앞 쪽이 비던 것) */
 @media print {
   .wl-doc .wl-work .grid { break-inside: auto; }

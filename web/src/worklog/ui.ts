@@ -12,7 +12,7 @@ import {
 import { aggregate, ceoInvolved, confirmedWith, md, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
 import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy";
-import { confirm, copyReport, editLine, freshReport, lines, lint, newReport, orphanEdits, regenerate, setProjectName, yearWorks, setFacts, type FactsOf, type Line } from "./draft";
+import { confirm, copyReport, editLine, freshReport, lines, lint, newReport, orphanEdits, regenerate, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
 import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { bindCandidates, completeTodoWith, dupOf, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
@@ -475,12 +475,14 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   }
   function wrapHtml(start: string) { return wrapHtmlOf(wl, start, today); }
   function yearPicks(r: Report) { return yearPicksHtml(wl, r); }
+  /** 연간에 실을 업무를 고치고 줄을 다시 만든다(고르기·차례·전체 선택이 모두 이 길). */
+  async function pick(how: YearPick) { const { report } = regenerate(pickYear(curReport()!, wl, how), wl, isoNow()); setReport(report); await commit(wl); }
 
   // ───────── 그리기 ─────────
   function render() {
     const p = part();
     // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
-    if (p === "report") { el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; return; }
+    if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; yearPickInit(open); return; }
     if (p === "flow") { el.innerHTML = `<div class="wl"><p class="wl-back no-print"><a class="btn sm" href="#log/past">← 지난 일지</a></p>${flowPart()}</div>`; return; }
     // 다시 그려도 적던 글·초점은 남긴다(formKeep.ts).
     const back = forms.keep(el), sp = sideOf(p);
@@ -488,6 +490,12 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
 ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp === "week" ? weekPart() : sp === "month" ? monthPart() : sp === "board" ? boardTab(p) : sp === "past" ? pastPart() : todayPart()}</div>`;
     back(el); if (openId) ppMark(el);
     el.querySelectorAll<HTMLElement>("ul[data-page]").forEach((ul) => pageList(ul, { key: `log-${p}-${ul.dataset.page}` }));
+  }
+  /** 연간 업무 고르기: 하나 고를 때마다 접히지 않게 하고, 긴 목록은 쪽으로, 일부만 골랐으면 「전체 선택」을 중간 표시로. */
+  function yearPickInit(open: boolean) {
+    const box = el.querySelector<HTMLDetailsElement>(".rv-picks"); if (!box) return;
+    box.open = open; pageList(box.querySelector("ol"), { key: "log-report-yearpick" });
+    box.querySelector<HTMLInputElement>("[data-pickall]")!.indeterminate = !!box.querySelector('[data-pickall="some"]');
   }
   /** 그날 일지 목록에서 한 줄을 펼쳐 보인다(오늘이면 「오늘」, 지난 날이면 「지난 일지」). */
   function showEntry(date: string, id: string | null) {
@@ -793,11 +801,9 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (ds.fmove) { const nx = addDays(fDay, Number(ds.fmove)); if (nx <= t) { fDay = nx; render(); } }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; render(); }
     else if (ds.up || ds.down) {
-      const r = curReport()!, order = yearWorks(wl, r.start, r.end, r.picks).on.map((w) => w.key);
-      const i = Number(ds.up ?? ds.down), j = ds.up ? i - 1 : i + 1;
-      if (j < 0 || j >= order.length) return;
-      [order[i], order[j]] = [order[j]!, order[i]!];
-      const { report } = regenerate({ ...r, picks: order }, wl, now); setReport(report); await commit(wl);
+      const i = Number(ds.up ?? ds.down);
+      await pick({ move: i, to: ds.up ? i - 1 : i + 1 });
+    } else if (ds.pickauto !== undefined) { await pick("auto");
     } else if (ds.ract) {
       const r = curReport();
       if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, newId("r", new Date()), now)); await commit(wl, "초안을 만들었습니다."); }
@@ -858,9 +864,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.id === "wl-rver") { rId = x.value; render(); }
     else if (x.id === "wl-rper") { rDate = x.value; rId = null; rEdit = false; render(); }
     else if (x.dataset.pick !== undefined) {
-      const r = curReport()!, order = yearWorks(wl, r.start, r.end, r.picks).on.map((w) => w.key).filter((k) => k !== x.dataset.pick);
-      if ((x as HTMLInputElement).checked) order.push(x.dataset.pick!);
-      const { report } = regenerate({ ...r, picks: order }, wl, now); setReport(report); await commit(wl);
+      await pick({ key: x.dataset.pick, on: (x as HTMLInputElement).checked });
+    } else if (x.dataset.pickall !== undefined) { await pick((x as HTMLInputElement).checked ? "all" : "none");
     } else if (x.matches("[data-hide]") || x.matches(".wl-lines textarea")) {
       const li = x.closest<HTMLElement>("li[data-key]")!, r = curReport()!;
       const text = li.querySelector("textarea")!.value, hide = li.querySelector<HTMLInputElement>("[data-hide]")!.checked;

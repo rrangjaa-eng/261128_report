@@ -237,17 +237,31 @@ export function priorityCheck(wl: Worklog, p: Period) {
   });
 }
 
-/** 연간 보고에 싣는 업무. 고른 것(picks)이 있으면 그 순서·그것만, 없으면 결과를 적었거나 며칠에 걸쳐 이어서 한 일. all = 고를 수 있는 업무 전부(실을 것 먼저). */
-export function yearWorks(wl: Worklog, start: string, end: string, picks: string[] | undefined): { on: Work[]; all: Work[] } {
+/** 연간 보고에 싣는 업무. 고른 것(picks)이 있으면 그 순서·그것만, 없으면 결과를 적었거나 며칠에 걸쳐 이어서 한 일. every(「전체 선택」) = 고른 순서 뒤에 나머지 모두. all = 고를 수 있는 업무 전부(실을 것 먼저). */
+export function yearWorks(wl: Worklog, start: string, end: string, picks: string[] | undefined, every = false): { on: Work[]; all: Work[] } {
   const ws = works(wl, start, end, { decided: false, shown: shownIn(wl, "year", start).entries }), { keys } = threadIndex(forReport(wl));
   const auto = ws.filter((w) => w.entries.length > 1 || w.entries.some((e) => e.detail?.result?.trim()));
   // 예전에 고른 열쇠는 일지 하나(e:)였다 → 그 일지가 든 줄기로 찾는다.
   const byKey = new Map(ws.map((w) => [w.key, w])), find = (k: string) => byKey.get(k) ?? byKey.get(keys.get(k.replace(/^e:/, "")) ?? "");
-  const on = picks ? [...new Set(picks.map(find).filter((w): w is Work => !!w))] : auto;
+  const chosen = picks ? picks.map(find).filter((w): w is Work => !!w) : auto, on = [...new Set(every ? [...chosen, ...auto, ...ws] : chosen)];
   return { on, all: [...on, ...auto.filter((w) => !on.includes(w)), ...ws.filter((w) => !on.includes(w) && !auto.includes(w))] };
 }
 
-export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: string, picks?: string[]): Item[] {
+/** 연간 업무 고르기: 전체 선택 · 전체 해제 · 자동으로 고르기 · 하나 고르기·빼기 · 차례 바꾸기. 줄은 regenerate 가 다시 만든다. */
+export type YearPick = "all" | "none" | "auto" | { key: string; on: boolean } | { move: number; to: number };
+export function pickYear(r: Report, wl: Worklog, how: YearPick): Report {
+  const { picks: _p, pickAll: _a, ...rest } = r;
+  if (how === "auto") return rest;
+  if (how === "none") return { ...rest, picks: [] };
+  const order = yearWorks(wl, r.start, r.end, r.picks, r.pickAll).on.map((w) => w.key);
+  if (how === "all") return { ...rest, picks: order, pickAll: true };
+  if ("key" in how) return { ...rest, picks: [...order.filter((k) => k !== how.key), ...(how.on ? [how.key] : [])] };
+  if (how.to < 0 || how.to >= order.length) return r;
+  [order[how.move], order[how.to]] = [order[how.to]!, order[how.move]!];
+  return { ...rest, picks: order, ...(r.pickAll ? { pickAll: true as const } : {}) };
+}
+
+export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: string, picks?: string[], pickAll?: boolean): Item[] {
   const p = aggregate(wl, kind, start, end);
   const out: Item[] = [], shown = shownIn(wl, kind, start).entries, ongoing = ongoingAt(wl, end);
   if (kind === "day" || kind === "week") {
@@ -276,7 +290,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       const scope = [...new Set(es.map((e) => e.detail?.scope?.trim()).filter((x): x is string => !!x))];
       out.push(it(`y1:${a}`, "1", `${a}: 기록 ${cnt(es.length)}건, ${cnt(months)}개월${scope.length ? ` (범위: ${scope.slice(0, 5).join(", ")}${scope.length > 5 ? " 외" : ""})` : ""}`, es.map((e) => e.id)));
     }
-    for (const w of yearWorks(wl, start, end, picks).on) out.push(workItem(wl, w, "2", start, end, { pre: "s:", decided: false }));
+    for (const w of yearWorks(wl, start, end, picks, pickAll).on) out.push(workItem(wl, w, "2", start, end, { pre: "s:", decided: false }));
     for (const c of ongoing) out.push(openItem(wl, c, "4"));
   }
   return out;
@@ -317,7 +331,7 @@ function followEdits(r: Report, items: Item[]): Report["edits"] {
 export function regenerate(r: Report, wl: Worklog, now: string): { report: Report; prevKeys: Set<string> } {
   if (r.confirmed) throw new Error("확정한 보고서는 다시 만들 수 없습니다. 사본을 만들어 수정하세요.");
   const prevKeys = new Set(r.items.map((x) => x.key));
-  const items = draftItems(wl, r.kind, r.start, r.end, r.picks);
+  const items = draftItems(wl, r.kind, r.start, r.end, r.picks, r.pickAll);
   return { report: { ...r, items, edits: followEdits(r, items), generatedAt: now }, prevKeys };
 }
 export function editLine(r: Report, key: string, text: string, now: string, hide = false): Report {
@@ -345,8 +359,8 @@ export function confirm(r: Report, html: string, now: string): Report {
 /** 확정본을 고치려면 사본(다음 판)을 만든다. 고친 문장·사례 순서는 이어받는다. */
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
   const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
-  const items = draftItems(wl, r.kind, r.start, r.end, r.picks);
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, picks: r.picks, ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
+  const items = draftItems(wl, r.kind, r.start, r.end, r.picks, r.pickAll);
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, picks: r.picks, ...(r.pickAll ? { pickAll: r.pickAll } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
 }
 
 /** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).
