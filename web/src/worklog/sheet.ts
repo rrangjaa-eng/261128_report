@@ -1,9 +1,9 @@
-// 업무 보고의 문서 머리와 첫 장. 일일·주간: 업무 총괄 · 처리 내역 · 진행 중(사용자 승인 시안 2026-12-25 「1안」), 월간·연간: 총괄 · 주요 업무 · 진행 중 한 장(briefPage).
+// 업무 보고의 문서 머리와 첫 장. 일일·주간: 업무 총괄 · 처리 내역 · 진행 중(사용자 승인 시안 2026-12-25 「1안」), 월간·연간: 1쪽 주요 업무, 2쪽 업무 처리 현황 · 진행 중(briefPage).
 // 결재란·대표가 정할 것은 없다. 숫자는 rolepage.ts 에서만 센다. 처리 시각은 일일에만, 걸린 시간은 본인 화면에만.
 import { cnt } from "../calc/money";
-import { grid, item, weekLabel } from "../report/docs";
+import { grid, item, weekLabel, weekName } from "../report/docs";
 import { esc } from "../report/format";
-import { dot, md, periodLabel } from "./aggregate";
+import { addDays, dot, md, periodLabel, periodOf } from "./aggregate";
 import { DUTY_SCOPE, type Duty } from "./duty";
 import type { PaperWho, ReportKind, Worklog } from "./model";
 import { clip } from "./draft";
@@ -38,19 +38,43 @@ const none = `<p class="plain">해당 없음</p>`;
 
 /** 월간·연간의 주요 업무 한 줄(paper.ts 가 업무 줄에서 만든다). */
 export interface MainRow { duty: Duty; what: string; why: string; how: string; result: string }
-const GOING_MAX = 6;
-/** 월간·연간은 한 장(사용자 승인 시안 2026-12-27 「B안 총괄과 주요 업무」). 날짜별 내역은 본인 화면에서만 본다. */
-export function briefPage(p: RolePage, main: MainRow[]): string {
-  const sum = (k: "acts" | "done" | "ongoing") => p.duties.reduce((n, d) => n + d[k], 0), n = (x: number) => `<td class="n">${cnt(x)}건</td>`;
-  const total = grid(["업무 구분|q", "업무 종류별 건수", "처리 건수|n", "완료 업무|n", "진행 업무|n"],
-    p.duties.map((d) => `<tr><td class="q">${esc(d.duty)}</td><td>${d.types.map((x) => `${esc(x.type)}&nbsp;${cnt(x.n)}`).join(", ") || "—"}</td>${n(d.acts)}${n(d.done)}${n(d.ongoing)}</tr>`),
-    `<tr><td class="q" colspan="2">계</td>${n(sum("acts"))}${n(sum("done"))}${n(sum("ongoing"))}</tr>`);
+/** 진행 중인 업무의 줄 수와 칸 글자 수. 연간은 처리 현황 줄이 많아 한 줄씩 다섯까지(2쪽을 넘지 않게). */
+const GOING = { month: { max: 6, title: 36, how: 54 }, year: { max: 5, title: 22, how: 32 } };
+/** 주요 내용: 칸에 들어가는 만큼 둘까지, 남으면 「등」. */
+function whatText(xs: string[], max: number): string {
+  const on = [clip(xs[0] ?? "", xs.length > 1 ? max - 1 : max).replace(/[\d,.]+…$/, "…")];   // 숫자가 잘려 다른 금액으로 읽히지 않게
+  if (xs[1] && on[0]!.length + xs[1].length + 2 <= max) on.push(xs[1]);
+  return `${on.join(", ")}${xs.length > on.length ? " 등" : ""}`;
+}
+/** 처리 현황의 칸: 월간은 주차(주간 보고 이름과 같은 규칙), 연간은 열두 달. 앞뒤 달의 주차에 걸친 날은 첫 주·마지막 주에 넣는다. */
+function spans(kind: "month" | "year", start: string): { names: string[]; at: (day: string) => number } {
+  if (kind === "year") return { names: Array.from({ length: 12 }, (_, i) => `${i + 1}월`), at: (d) => +d.slice(5, 7) - 1 };
+  const month = `${+start.slice(5, 7)}월 `, nth = (d: string) => (weekName(d).startsWith(month) ? parseInt(weekName(d).slice(month.length)) : 0);
+  const last = Math.max(...Array.from({ length: 7 }, (_, i) => nth(addDays(periodOf("month", start).end, -i))));
+  return { names: Array.from({ length: last }, (_, i) => `${i + 1}주차`), at: (d) => (nth(d) || (+d.slice(8) < 15 ? 1 : last)) - 1 };
+}
+/** 업무 처리 현황: 업무 종류마다 처리한 것과 기간별 건수(rolepage.ts 의 날짜별 건수를 칸에 모으기만 한다). */
+function statusTable(p: RolePage, kind: "month" | "year", start: string): string {
+  const { names, at } = spans(kind, start), all = names.map(() => 0), year = kind === "year", num = (x: number) => (x ? `<td class="n">${cnt(x)}</td>` : `<td class="n z">—</td>`);
+  const sum = (k: "acts" | "done" | "ongoing") => p.duties.reduce((n, d) => n + d[k], 0);
+  const rows = p.duties.flatMap((d) => (d.types.length ? d.types : [null]).map((x, i, xs) => {
+    const cells = names.map(() => 0);
+    for (const [day, n] of x?.days ?? []) { cells[at(day)]! += n; all[at(day)]! += n; }
+    const what = x ? whatText(x.what, year ? 15 : 32) : "", type = x ? esc(x.type) : "—";
+    const duty = i ? "" : `<td class="q"${xs.length > 1 ? ` rowspan="${xs.length}"` : ""}>${esc(d.duty)}<br><span class="s">${cnt(d.acts)}건</span></td>`;
+    return `<tr${i ? "" : ` class="duty"`}>${duty}${year ? `<td>${type}${what ? `<div class="s">${esc(what)}</div>` : ""}</td>` : `<td>${type}</td><td>${esc(what) || "—"}</td>`}${cells.map(num).join("")}<td class="n key">${cnt(x?.n ?? 0)}</td></tr>`;
+  }));
+  return grid(["업무 구분|q", ...(year ? ["업무 종류와 주요 내용|w"] : ["업무 종류|k", "주요 내용|w"]), ...names.map((x) => `${x}|n`), "계|n t"], rows,
+    `<tr><td class="q" colspan="${year ? 2 : 3}">계 <span class="s">(완료 업무 ${cnt(sum("done"))}건, 진행 업무 ${cnt(sum("ongoing"))}건)</span></td>${all.map(num).join("")}<td class="n key">${cnt(sum("acts"))}</td></tr>`, year ? "wl-year" : "wl-weeks");
+}
+/** 월간·연간은 두 쪽(사용자 2026-12-27 「주요 업무를 1페이지로 하고 다른 걸 2페이지로」): 1쪽 주요 업무, 2쪽 처리 현황과 진행 중. 날짜별 내역은 본인 화면에서만 본다. */
+export function briefPage(p: RolePage, main: MainRow[], kind: "month" | "year", start: string): string {
   const c = (x: string) => `<td>${esc(x) || "—"}</td>`;
-  const works = grid(["업무 구분|q", "무엇을", "왜", "어떻게", "결과"], byDuty(main, (x) => c(x.what) + c(x.why) + c(x.how) + c(x.result)));
+  const works = grid(["업무 구분|q", "무엇을", "왜", "어떻게", "결과"], byDuty(main, (x) => c(x.what) + c(x.why) + c(x.how) + c(x.result)), "", "wl-main");
   // 많으면 기한이 가까운 것부터 싣고 나머지는 건수로.
-  const near = new Set([...p.ongoing].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")).slice(0, GOING_MAX)), shown = p.ongoing.filter((x) => near.has(x)), more = p.ongoing.length - shown.length;
-  const going = grid(["업무 구분|q", "업무", "진행 상태"], [...byDuty(shown, (x: OngoingRow) => c(x.own.title ? x.title : clip(x.title, 36)) + `<td>${esc(x.own.how ? x.how : clip(x.how, 54)) || "진행 중"}</td>`), ...(more ? [`<tr class="duty"><td class="q" colspan="3">외 ${cnt(more)}건</td></tr>`] : [])]);
-  return `<div class="wl-sheet wl-brief">${item(1, "업무 총괄", total)}${item(2, "주요 업무", main.length ? works : none)}${item(3, "진행 중인 업무", shown.length ? going : none)}</div>`;
+  const g = GOING[kind], near = new Set([...p.ongoing].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")).slice(0, g.max)), shown = p.ongoing.filter((x) => near.has(x)), more = p.ongoing.length - shown.length;
+  const going = grid(["업무 구분|q", "업무", "진행 상태"], [...byDuty(shown, (x: OngoingRow) => c(x.own.title ? x.title : clip(x.title, g.title)) + `<td>${esc(x.own.how ? x.how : clip(x.how, g.how)) || "진행 중"}</td>`), ...(more ? [`<tr class="duty"><td class="q" colspan="3">외 ${cnt(more)}건</td></tr>`] : [])], "", "wl-going");
+  return `<div class="wl-sheet wl-brief"><div class="wl-pg">${item(1, "주요 업무", main.length ? works : none)}</div><div class="wl-pg">${item(2, `업무 처리 현황 <span class="u">(단위: 건)</span>`, statusTable(p, kind, start))}${item(3, "진행 중인 업무", shown.length ? going : none)}</div></div>`;
 }
 
 export function firstPage(p: RolePage, kind: ReportKind, start: string, days?: DayRow[]): string {

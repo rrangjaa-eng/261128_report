@@ -1,4 +1,4 @@
-// 업무 보고 문서: 일일·주간은 첫 장(업무 총괄·처리 내역·진행 중, sheet.ts), 주간은 붙임도. 월간·연간은 총괄·주요 업무·진행 중 한 장이고 날짜별 내역은 본인 화면에만(사용자 2026-12-27). 결재란·결재 요청은 없다(사용자 2026-12-25).
+// 업무 보고 문서: 일일·주간은 첫 장(업무 총괄·처리 내역·진행 중, sheet.ts), 주간은 붙임도. 월간·연간은 1쪽 주요 업무, 2쪽 업무 처리 현황·진행 중이고 날짜별 내역은 본인 화면에만(사용자 2026-12-27). 결재란·결재 요청은 없다(사용자 2026-12-25).
 // 한 일을 모두 육하원칙 표(언제·누가·어느 건·무엇을·왜·어떻게·결과)로 싣는다. 「성과」로 가르거나 그렇게 부르지 않는다(사용자 2026-12-25). 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import { periodWord } from "../calc/viewyear";
@@ -114,7 +114,7 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
   return { page, days: r.kind === "day" ? dayRows(wl, lg, r.start, { said, extra, shown }) : undefined };
 }
 
-/** 월간·연간의 「주요 업무」: 업무 줄 가운데 여섯 건까지. 연간은 고른 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례. 고르지 않은 진행 중 업무는 아래 항목에만. */
+/** 월간·연간의 「주요 업무」: 업무 줄 가운데 열두 건까지. 연간은 고른 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례. 고르지 않은 진행 중 업무는 아래 항목에만. */
 function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[] {
   const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Set(page.ongoing.map((x) => x.key)), id = (l: Line) => l.item.key.slice(2), threads = threadIndex(wl).byKey;
   const own = new Set(ls.filter((l) => !l.item.key.startsWith("l:")).map(id));
@@ -142,7 +142,7 @@ function brief(s: string, max: number): string {
 }
 /** 이어진 일의 조치마다 붙는 역할 꼬리표(draft.ts workLine). */
 const ROLE_TAG = new RegExp(`\\((?:${ROLES.map((x) => ROLE_NAME[x]).join("|")})\\)(?=$|[,;] )`, "g");
-/** 업무 줄 → 주요 업무 한 줄(칸마다 석 줄 안팎이라 A4 한 장에 들어감). 자동 문장은 짧게 줄이고, 직접 고친 문장은 적은 그대로(고치며 새로 적은 조각은 이름까지). */
+/** 업무 줄 → 주요 업무 한 줄(칸마다 석 줄 안팎이라 열두 건이 A4 한 쪽에 들어감). 자동 문장은 짧게 줄이고, 직접 고친 문장은 적은 그대로(고치며 새로 적은 조각은 이름까지). */
 function mainRow({ l, entries }: MainWork & { l: Line }, duty: MainRow["duty"]): MainRow {
   const q = parse(l.text), auto = l.state === "자동" || l.state === "새 항목", was = new Set(auto ? [] : parse(l.auto).segs.map((x) => x.raw)), short = (x: string, n: number) => (auto ? brief(x, n) : x);
   const made = (raw: string) => auto || was.has(raw), sure = entries.flatMap((e) => (e.detail?.result?.trim() ? [` (${confirmedText(e.detail)})`] : []));
@@ -199,7 +199,7 @@ function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const prNote = pr ? "승인 확인일 기준, 삭제 건 뺌" : "";
   const { page, days } = buildPage(r, wl, today);
   const onePage = r.kind === "month" || r.kind === "year";
-  const first = onePage ? briefPage(page, mainRows(r, wl, page, work)) : firstPage(page, r.kind, r.start, days);
+  const first = r.kind === "month" || r.kind === "year" ? briefPage(page, mainRows(r, wl, page, work), r.kind, r.start) : firstPage(page, r.kind, r.start, days);
 
   const body: string[] = [];
   let no = 0;

@@ -242,18 +242,43 @@
   .wl-sheet .item:nth-child(1) thead th.c { width: 17%; }
   .wl-sheet .item:nth-child(n + 2) thead th:nth-child(2) { width: 25%; }
   .wl-sheet .item:nth-child(n + 2) thead th.c { width: 15%; }
-  /* 월간·연간 한 장(사용자 승인 시안 2026-12-27 「B안 총괄과 주요 업무」) */
-  .wl-brief.wl-sheet .item thead th.q { width: 14%; }
-  .wl-brief.wl-sheet .item:nth-child(1) thead th.n { width: 12%; }
-  .wl-brief.wl-sheet .item:nth-child(2) thead th.q { width: 12%; }
-  .wl-brief.wl-sheet .item:nth-child(2) thead th:nth-child(2) { width: 19%; }
-  .wl-brief.wl-sheet .item:nth-child(2) thead th:nth-child(5) { width: 13%; }
-  .wl-brief.wl-sheet .item:nth-child(3) thead th:nth-child(2) { width: 36%; }
+  /* 월간·연간 두 쪽(사용자 2026-12-27): 1쪽 주요 업무, 2쪽 처리 현황·진행 중 */
+  .wl-brief.wl-sheet .wl-main thead th.q { width: 12%; }
+  .wl-brief.wl-sheet .wl-main thead th:nth-child(2) { width: 19%; }
+  .wl-brief.wl-sheet .wl-main thead th:nth-child(5) { width: 17%; }
+  .wl-brief.wl-sheet .wl-going thead th.q { width: 14%; }
+  .wl-brief.wl-sheet .wl-going thead th:nth-child(2) { width: 36%; }
+  .wl-brief.wl-sheet .wl-weeks thead th.q { width: 11%; }
+  .wl-brief.wl-sheet .wl-weeks thead th.k { width: 21%; }
+  .wl-brief.wl-sheet .wl-weeks thead th.w { width: 31%; }
+  .wl-brief.wl-sheet .wl-year thead th.q { width: 9.5%; }
+  .wl-brief.wl-sheet .wl-year thead th.n { width: 4.9%; }
+  .wl-brief.wl-sheet .wl-year thead th.t { width: 6.2%; }
+  .wl-brief.wl-sheet .wl-weeks thead th.n { width: auto; }
+  .wl-doc .wl-brief.wl-sheet .wl-year :is(th, td) { padding-inline: 4px; }
+  .wl-doc .wl-brief.wl-sheet .wl-year .n { padding-inline: 1px 2px; }
+  .wl-brief .wl-year tbody td:not(.q) .s { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-/* 월간·연간은 A4 한 장에 들어가야 해서 인쇄 줄 사이를 좁힌다(글자는 9pt 그대로) */
+.wl-brief :is(.s, .u) { font-weight: 400; color: var(--muted); }
+.wl-brief .grid .key { font-weight: 600; }
+/* 휴대폰: 처리 현황은 업무 종류마다 계를 오른쪽 위에, 건수가 있는 주·달만 이어서 */
+@media screen and (max-width: 600px) {
+  .wl-doc .wl-brief.wl-sheet table:is(.wl-weeks, .wl-year) > tbody > tr { display: block; }
+  .wl-doc .wl-brief.wl-sheet table:is(.wl-weeks, .wl-year) > tbody > tr > td:not(.n) { display: block; }
+  .wl-doc .wl-brief.wl-sheet table:is(.wl-weeks, .wl-year) > tbody > tr > td.key { float: right; }
+  .wl-doc .wl-brief.wl-sheet table:is(.wl-weeks, .wl-year) > tbody > tr > td.n:not(.key, .z) { display: inline-block; margin-right: 12px; }
+  .wl-doc .wl-brief :is(.wl-weeks, .wl-year) :is(td.z, tfoot td.n:not(.key)) { display: none; }
+  .wl-doc .wl-brief :is(.wl-weeks, .wl-year) tfoot td.q { flex: 1; }
+}
+/* 인쇄: 1쪽 주요 업무, 2쪽 나머지가 저마다 A4 한 쪽에 들어가야 해서 줄 사이를 좁힌다(글자는 9pt 그대로) */
 @media print {
-  .wl-doc .wl-brief.wl-sheet .grid th, .wl-doc .wl-brief.wl-sheet .grid td { padding-block: 3px; line-height: 1.35; }
+  .wl-doc .wl-brief.wl-sheet .grid :is(th, td) { padding-block: 3px; line-height: 1.35; }
   .wl-doc .wl-brief.wl-sheet .item > h2 { margin-top: 16px; }
+  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .item:first-child > h2 { margin-top: 0; }
+  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .grid :is(th, td) { padding-block: 2px; line-height: 1.25; }
+  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .wl-year :is(th, td) { padding-block: 1px; line-height: 1.15; }
+  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .item + .item > h2 { margin-top: 10px; }
+  .wl-brief .wl-pg + .wl-pg { break-before: page; }
 }
 /* 월간·연간의 날짜별 내역: 본인 화면에만 */
 .wl-detail > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
