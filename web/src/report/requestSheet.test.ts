@@ -17,6 +17,13 @@ describe("지급 요청 묶음", () => {
     expect(requestGroup(req("b", { due: "2026-12-05" }), pick, pay)).toBe(2);
     expect(requestGroup(req("b", { state: "승인 끝남", due: "2027-01-05" }), pick, pay)).toBe(3);
   });
+  it("요청에 낼 날이 없으면 자금계획의 지급일로 나눈다", () => {
+    expect(requestGroup(req("b", { rule: "planned", planOn: "2026-12-24" }), pick, pay)).toBe(2);
+    expect(requestGroup(req("b", { rule: "planned", due: "2026-12-04", planOn: "2026-12-24" }), pick, pay)).toBe(1);   // 요청한 날이 있으면 그날
+    const m = makeSample(); m.requests = [req("p", { rule: "planned", planOn: "2027-03-05" })];
+    const h = renderRequests(m, st);
+    expect(h).toMatch(/data-l="낼 날"[^>]*>3\/5</); expect(h).toContain("<td>지급 요청일</td><td>—</td>"); expect(h).toContain("<td>자금계획</td><td>3/5 지급 예정</td>");
+  });
   it("대표가 반려한 것은 따로, 장부에 이미 있는 것은 이미 낸 것", () => {
     expect(requestGroup(req("r", { rule: "rejected", due: "2026-12-04" }), pick, pay)).toBe(4);
     for (const rule of ["booked", "paid-unbooked", "paid-unclear"]) expect(requestGroup(req("b", { rule, due: "2026-12-05" }), pick, pay)).toBe(3);
@@ -25,6 +32,17 @@ describe("지급 요청 묶음", () => {
 });
 
 describe("지급 요청 화면", () => {
+  it("장부에 원가가 있어도 자금계획에 지급이 남은 요청은 낼 날에 따라 아직 안 낸 묶음, 자금계획 칸은 「있음」", () => {
+    const m = makeSample(), pay = m.fourWeeks.payDate; m.requests = [req("p", { rule: "planned", due: pay }), req("l", { rule: "planned", due: "2027-03-05" }), req("b", { rule: "booked", inPlan: false, due: pay })];
+    const row = (id: string) => renderRequests(m, st).match(new RegExp(`<tr class="[^"]*"[^>]* id="r-rq-${id}"[\\s\\S]*?</tr>`))![0];
+    expect(row("p")).toContain("1|이번 출금에 안 넣은 것"); expect(row("p")).toMatch(/data-l="자금계획"[^>]*>있음/);
+    expect(row("l")).toContain("2|그 뒤에 낼 것");
+    expect(row("b")).toContain("3|이미 낸 것"); expect(row("b")).toMatch(/data-l="자금계획"[^>]*>나감/);
+  });
+  it("자금계획의 어느 지급인지 못 정한 요청은 자금계획 칸을 「확인 필요」로", () => {
+    const m = makeSample(); m.requests = [req("m", { rule: "plan-many", inPlan: false })];
+    expect(renderRequests(m, st)).toMatch(/data-l="자금계획"[^>]*>확인 필요/);
+  });
   it("처음에는 최근 90일만, 승인 전 요청은 오래됐어도 늘 보인다", () => {
     const m = makeSample();
     m.requests = [req("old", { date: "2025-01-02" }), req("paid", { date: "2025-01-02", state: "승인 끝남" })];

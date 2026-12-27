@@ -646,6 +646,25 @@ describe("요청 안 올라온 지급 · 매입 증빙 없는 요청(사용자 �
   it("요청이 올라오면 빠진다", () => {
     expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay()]))).toEqual([]);
   });
+  it("원가가 장부에 있어도 자금계획에 지급이 남은 승인 전 요청은 아직 안 낸 것, 자금계획에서 빠졌으면 이미 낸 것", () => {
+    const r = (plans: unknown[]) => run(ap("11", 300, PJ), plans, [other, pay()]).requests!.find((x) => x.client === "B")!;
+    expect(r([plan("11", 300)])).toMatchObject({ rule: "planned", inPlan: true, due: null, planOn: "2026-12-11" });
+    expect(r([plan("12", 500)])).toMatchObject({ rule: "booked", inPlan: false, planOn: null });
+  });
+  it("같은 금액의 출금 전표가 있어도 자금계획에 지급이 남았으면 두 표 모두 아직 안 낸 것으로 본다", () => {
+    const out = [j("20261127", "21", "211", "25300", "미지급금", 300, 0, "2", "B", PJ), j("20261127", "21", "212", "10300", "보통예금", 0, 300, "9", "은행")];
+    const m = run([...ap("11", 300, PJ), ...out], [plan("11", 300)], [other, pay()]);
+    expect(m.requests!.find((x) => x.client === "B")).toMatchObject({ rule: "planned", planOn: "2026-12-11" });
+    expect(kinds(m)).toEqual([]);
+  });
+  it("같은 금액의 지급이 여럿 남아 어느 것인지 못 정한 요청도 이미 낸 것이 아니다", () => {
+    const m = run([...ap("11", 300, PJ), ...ap("12", 300, PJ)], [plan("11", 300), plan("12", 300)], [other, pay(), pay({ 번호: "2" })]);
+    expect(m.requests!.filter((x) => x.client === "B").map((x) => x.rule)).toEqual(["plan-many", "plan-many"]);
+  });
+  it("예정일이 지난 자금계획 줄이 장부에서 이미 나갔으면 남은 지급이 아니다", () => {
+    const out = [j("20261127", "21", "211", "25300", "미지급금", 300, 0, "2", "B", PJ), j("20261127", "21", "212", "10300", "보통예금", 0, 300, "9", "은행")];
+    expect(run([...ap("11", 300, PJ), ...out], [plan("11", 300, "20261127")], [other, pay()]).requests!.find((x) => x.client === "B")).toMatchObject({ rule: "booked", inPlan: false });
+  });
   it("금액이 다른 요청, 이미 낸 요청이나 반려된 요청과만 짝인 지급은 맞는지 볼 것", () => {
     const diff = run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 금액: "310" })]);
     expect(kinds(diff)).toEqual([[300, "check"]]);

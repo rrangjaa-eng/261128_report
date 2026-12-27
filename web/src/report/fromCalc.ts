@@ -407,9 +407,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 대표 승인까지 끝난 요청은 이미 출금된 것(사용자 규칙 2026-11-30), 대표가 반려한 요청도 나갈 돈이 아니다(사용자 2026-12-04).
   const approvedReq = (payId: string) => { const r = payById.get(payId); return !!r && (isPaidApproval(r) || isCeoRejected(r)); };
   const bookedPaid = new Set([...paidReq, ...res.matchedAhead.map((x) => x.payId), ...res.bookedByLiability.map((x) => x.payId)]), staleIds = new Set(res.stalePayments.map((x) => x.id)), manyPlans = new Set(rvp.ambiguous);
+  // 자금계획에 지급이 남은 요청: 짝지은 줄이 장부에서 이미 나간 줄(paidLate)이면 남은 것이 아니라 이미 낸 것이다.
+  const planPaid = (id: string) => paidLate.has(planOfReq.get(id) ?? ""), planLeft = (id: string) => planOfReq.has(id) && !planPaid(id);
   const reqJudged = new Map([...payById].map(([id, r]) => { const approval = isCeoRejected(r) ? "rejected" as const : isPaidApproval(r) ? "paid" as const : "before" as const;
-    return [id, judgeRequest({ approval, booked: (approval === "paid" ? bookedPaid : paidReq).has(id), stale: staleIds.has(id), amount: parseLooseAmount(r.금액),
-      plan: planOfReq.has(id) ? "in" : manyPlans.has(id) ? "many" : "none", ...reqWhen(id), asOf, payDate: payDate.replace(/-/g, "") })] as const; }));
+    return [id, judgeRequest({ approval, booked: approval === "paid" ? bookedPaid.has(id) : paidReq.has(id) || planPaid(id), stale: staleIds.has(id), amount: parseLooseAmount(r.금액),
+      plan: planLeft(id) ? "in" : manyPlans.has(id) ? (rvp.candidates[id]?.some((p) => !paidLate.has(p)) ? "many" : "unknown") : "none", ...reqWhen(id), asOf, payDate: payDate.replace(/-/g, "") })] as const; }));
   const reqRule = (payId: string, rule: string) => reqJudged.get(payId)?.rule === rule;
   const pickReq = rvp.requestsNotInPlan.filter((q) => reqRule(q.payId, "unplanned"));
   const pastUnfound = rvp.requestsNotInPlan.filter((q) => reqRule(q.payId, "past"));
@@ -1215,10 +1217,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     if (!q) return null;
     const paid = isPaidApproval(r), reg = payReg(r), due = payDue(r);
     return { id: q.id, date: reg ? iso(reg) : q.date, client: q.client, project: q.project, amount: q.amount, state: paid ? "승인 끝남" : "승인 전",
-      rule: reqJudged.get(payId)?.rule, approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId), what: [q.item, q.detail].filter(Boolean).join(" ") || q.reason };
+      rule: reqJudged.get(payId)?.rule, approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planLeft(payId), planOn: reqRule(payId, "planned") ? iso(planOutOn(planById.get(planOfReq.get(payId)!)!)) : null, what: [q.item, q.detail].filter(Boolean).join(" ") || q.reason };
   }).filter((x): x is RequestRow => !!x).sort(requestOrder);
   // 요청 안 올라온 지급(사용자 카드 2026-12-27): 자금계획 지급 줄마다 지급 요청과 견준 결과(rvp)를 읽는다. 요청이 있을 수 있는 줄은 「없음」으로 정하지 않고 까닭을 적는다.
-  const cashOut = new Set(rj.paid.map((x) => x.payId)), sentReq = (id: string) => cashOut.has(id) || isPaidApproval(payById.get(id)!);   // 이미 낸 요청: 대표 승인 끝 또는 출금 전표를 찾음(원가만 장부에 있는 것은 아직 안 낸 것)
+  const cashOut = new Set(rj.paid.map((x) => x.payId)), sentReq = (id: string) => isPaidApproval(payById.get(id)!) || (cashOut.has(id) && reqRule(id, "booked"));   // 이미 낸 요청: 대표 승인 끝, 또는 위 판정이 장부에 있다고 보고 출금 전표도 찾은 것(원가만 있거나 자금계획에 지급이 남은 것은 아직 안 낸 것)
   const looseReqs = [...payById.keys()].filter((id) => !planOfReq.has(id) && !sentReq(id) && !reqRule(id, "rejected"));   // 자금계획과 짝이 없는 아직 안 낸 요청(금액을 못 읽은 것도)
   const planNoRequest = !payRows.length || past ? undefined : openOuts.flatMap((p): PlanNoRequest[] => {
     const payId = reqOfPlan.get(p.id), diff = payId && rvp.amountDiff[payId], origins = originsOf(p.id), origin = origins[0] ?? [], byVoucher = origins.map((ls) => payeeProjects(ls, p.tradeCode)), codes = [...new Set(byVoucher.flat())];

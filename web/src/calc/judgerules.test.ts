@@ -81,6 +81,12 @@ describe("지급 요청", () => {
   it("승인 전: 자금계획에 있으면 지켜보고, 이번 금요일까지면 묻고, 날짜가 지났으면 출금 여부를 묻는다", () => {
     expect(st({ booked: true })).toEqual(["booked", "끝남"]);
     expect(st({ plan: "in" })).toEqual(["planned", "지켜보는 중"]);
+    // 원가가 장부에 있어도 자금계획에 지급이 남았으면 아직 안 낸 것(위하고 자금계획은 출금이 끝나면 줄이 없어진다, 사용자 카드 2026-12-27)
+    expect(st({ booked: true, plan: "in" })).toEqual(["planned", "지켜보는 중"]);
+    expect(st({ booked: true, plan: "many" })).toEqual(["plan-many", "물어볼 것"]);   // 남은 지급이 여럿이어도 낸 것은 아니다
+    expect(st({ booked: true, plan: "unknown" })).toEqual(["booked", "끝남"]);   // 거래처를 못 정해 견주지 못한 것
+    expect(st({ plan: "unknown" })).toEqual(["plan-many", "물어볼 것"]);
+    expect(st({ approval: "paid", booked: true, plan: "in" })).toEqual(["booked", "끝남"]);
     expect(st({ plan: "many" })).toEqual(["plan-many", "물어볼 것"]);
     expect(st({})).toEqual(["unplanned", "물어볼 것"]);
     expect(st({ due: "20261201" })[0]).toBe("unplanned"); expect(st({ due: "20261204" })[0]).toBe("unplanned");
