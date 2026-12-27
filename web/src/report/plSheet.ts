@@ -187,7 +187,7 @@ function unbookedBlock(m: ReportModel): string {
   if (!ub.length) return "";
   const s = (xs: typeof ub) => xs.reduce((a, x) => a + x.amount, 0), wait = ub.filter((x) => !x.approved), done = ub.filter((x) => x.approved);
   return `<h3 id="r-unbooked">장부에 아직 없는 지급 요청 ${cnt(ub.length)}건 · ${wonT(s(ub))} <span class="meta">이익 미반영</span></h3>
-<p class="meta">인트라넷 지급요청서 중 그 프로젝트의 장부 원가에서 같은 금액을 찾지 못한 것입니다(프로젝트 코드 + 금액). 금액은 요청서 그대로(부가세 포함)이고, 이익과 비용에는 반영하지 않았습니다. 매입 계산서가 장부에 들어오면 이 목록에서 빠지고 비용이 그만큼 늘어납니다. 대표 승인 전 ${cnt(wait.length)}건 ${wonT(s(wait))}, 대표 승인 완료 ${cnt(done.length)}건 ${wonT(s(done))}.</p>
+<p class="meta">인트라넷 지급요청서 중 그 프로젝트의 장부 원가와 미지급금에서 같은 금액을 찾지 못한 것입니다(프로젝트 코드 + 금액). 금액은 요청서 그대로(부가세 포함)이고, 이익과 비용에는 반영하지 않았습니다. 매입 계산서가 장부에 들어오면 이 목록에서 빠지고 비용이 그만큼 늘어납니다. 대표 승인 전 ${cnt(wait.length)}건 ${wonT(s(wait))}, 대표 승인 완료 ${cnt(done.length)}건 ${wonT(s(done))}.</p>
 ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], ub.map((x) => `<tr id="r-unb-${esc(x.id)}"><td>${md(x.date)}</td><td>${esc(x.client)}<span class="sub">${esc(x.project)}</span></td><td>${x.approved ? "완료" : "전"}</td><td class="n">${amt(x.amount)}</td></tr>`),
   `<tr><th colspan="3">합계</th><td class="n">${amt(s(ub))}</td></tr>`)}`;
 }

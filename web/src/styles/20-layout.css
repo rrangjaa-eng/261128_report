@@ -137,6 +137,8 @@
 .csh-rq > thead > tr > th.d { width: 70px; }
 .csh-rq > thead > tr > th.t:nth-child(6) { width: 118px; }
 .csh-rq > thead > tr > th.t:nth-child(7) { width: 78px; }
+.csh-miss > thead > tr > th.d { width: 70px; }
+.csh-miss > thead > tr > th.t { width: 18%; }
 .csh-chg > thead > tr > th:first-child { width: 20%; }
 .csh-chg > thead > tr > th.d { width: 96px; }
 .csh-chg > thead > tr > th.n.tot { width: 132px; }
@@ -252,6 +254,7 @@
   .csh-cost { --n: 6; }
   .csh-cost:has(> thead > tr > th.n:nth-child(8)) { --n: 7; }
   .csh-rq { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px 74px 112px; }
+  .csh-miss { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px; }
   .csh-tr { --n: 5; }
   .csh-cli { --cols: minmax(150px, 1.4fr) repeat(4, minmax(0, 1fr)) 100px 74px; }
   .csh-todo { --cols: minmax(150px, 1fr) 112px 112px 214px; }
@@ -328,9 +331,9 @@
   .csh-rq > tbody > tr:not(.xr) > td.t:is([data-l="승인"], [data-l="자금계획"]), .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t[data-l] { grid-column: auto; padding-left: 0; }
   .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t:is([data-l="내용"], [data-l="은행과 계좌"]) { grid-column: span 2; padding-left: 14px; }
   .csh-rq > tbody > tr:not(.xr) > td.t:is([data-l="승인"], [data-l="자금계획"])::before, .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t::before { content: attr(data-l); display: block; font-size: 11px; line-height: 1.25; color: var(--faint); }
-  .csh-rq > tbody > tr:not(.xr) > td:is(.d, [data-l="승인"], [data-l="자금계획"]) { order: 1; }   /* 등록일·낼 날·승인·자금계획을 한 줄에 */
-  .csh-rq > tbody > tr:not(.xr) > td.wy { order: 2; }
-  :is(.csh-rq, .csh-tr) > tbody > tr:not(.xr) > td.d:nth-child(n), .csh.csh-tr > tbody > tr:not(.xr) > td.t[data-l="예금주"] { padding-left: 14px; }
+  :is(.csh-rq, .csh-miss) > tbody > tr:not(.xr) > td:is(.d, [data-l="승인"], [data-l="자금계획"]) { order: 1; }   /* 등록일·낼 날·승인·자금계획을 한 줄에 */
+  :is(.csh-rq, .csh-miss) > tbody > tr:not(.xr) > td.wy { order: 2; }
+  :is(.csh-rq, .csh-miss, .csh-tr) > tbody > tr:not(.xr) > td.d:nth-child(n), .csh.csh-tr > tbody > tr:not(.xr) > td.t[data-l="예금주"] { padding-left: 14px; }
   .csh-t > tbody > tr:not(.xr) > td.act:nth-child(n) { grid-column: 1 / -1; justify-self: end; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td.t:empty, .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td:not([data-l], .wy, :first-child) { display: none; }
   /* 거래처: 이름 / 금액 넷 / 다음에 오갈 날·입금까지 / 확인할 것 */

@@ -1091,6 +1091,17 @@ async function navChecks(page, log, vp) {
     if (r.rej) problems.push("지급 요청에 「반려」 글자가 보임");
     if (!r.ok) problems.push("관리팀이 승인한 요청이 「관리팀 승인함 · 대표 승인 전」으로 안 보임");
   });
+  // 옆 단추 둘(사용자 카드 2026-12-27): 요청 안 올라온 지급 · 매입 증빙 없는 요청. 누르면 그 표가 보이고 줄이 있으며 옆으로 넘치지 않는다.
+  await step(`이동 · ${vp.name} · 지급 요청 · 요청 안 올라온 지급과 매입 증빙 없는 요청`, page, log, async (problems) => {
+    await go("#money/req");
+    for (const [k, id] of [["noreq", "nr"], ["noev", "ne"]]) {
+      await page.locator(`#r-o-req button[data-span="${k}"]`).click(); await page.waitForTimeout(200);
+      const r = await page.evaluate((id) => ({ rows: [...document.querySelectorAll(`#r-o-req tr[id^="r-${id}-"]`)].filter((x) => x.getClientRects().length).length, none: [...document.querySelectorAll("#r-o-req [data-span-pane] p.meta")].some((x) => x.getClientRects().length && x.textContent.includes("모두 지급 요청이 있습니다")), wide: document.documentElement.scrollWidth > innerWidth + 1 }), id);
+      if (!r.rows && !(k === "noreq" && r.none)) problems.push(`${k} 표에 보이는 줄이 없음`);
+      if (r.wide) problems.push(`${k} 표가 화면 옆으로 넘침`);
+    }
+    await page.locator('#r-o-req button[data-span="req"]').click();
+  });
   await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 연결」`, page, log, async (problems) => {
     await go("#money");
     await page.keyboard.press("Control+k");

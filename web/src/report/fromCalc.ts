@@ -4,7 +4,7 @@
 import { incomingOf } from "./incoming";
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
-import type { ProfitGapRow, Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, CashDay, PaymentRequest, Payout, UnreadRequest, RequestRow, PrevYearProject, PrevYear, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import type { ProfitGapRow, Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, CashDay, PaymentRequest, Payout, UnreadRequest, PlanNoRequest, RequestRow, PrevYearProject, PrevYear, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { payoutKeys, planPairIndex, planActualKeys } from "../payouts/keys";
 import { FIX_NAMES, emptyFixes, isSeen, type CheckFixes } from "../calc/fixes";
@@ -41,7 +41,7 @@ import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type Manu
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, projectFourWeeks, shownProjects } from "./derive";
 import { monthlyPL, opProfit, plRows } from "../calc/profit";
-import { parseProjects, projectResults } from "../calc/projects";
+import { parseProjects, projectResults, unbookedPending } from "../calc/projects";
 import { APPROVAL_TEXT, isCeoRejected, isPaidApproval, oddPayApproval, payStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
 import { provisionalOf } from "../calc/provisional";
@@ -68,7 +68,7 @@ import { payProject } from "../calc/payments";
 import { byDateId, addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso, mdPad } from "../calc/util";
 import type { CheckResult, Evidence } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
-import { clientRows, costProjects } from "./clients";
+import { clientRows, payeeProjects } from "./clients";
 import { backlog, renderBacklog } from "../calc/backlog";
 import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
@@ -128,7 +128,7 @@ type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<strin
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
-  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "fixedAvg"] as const;
+  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "planNoRequest", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "fixedAvg"] as const;
 export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null {
   const cur = buildOwnYear(raw, today, opts);
   if (opts.focus !== "month") return cur;
@@ -463,7 +463,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }
 
   const linesOfVoucher = groupByVoucher(bothYears), linkOf = new Map(planLinks.map((l) => [l.planId, l]));
-  const originOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? linesOfVoucher.get(l.vouchers[0]!) ?? [] : []; };   // 금액까지 맞은 원전표만
+  const originsOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? l.vouchers.map((v) => linesOfVoucher.get(v) ?? []) : []; };   // 금액까지 맞은 원전표만(같은 날·거래처·금액이면 여럿)
+  const originOf = (id: string) => originsOf(id)[0] ?? [];
   const projName = (code: string) => projByCode.get(code)?.name ?? "";
   const incoming = incomingOf({ plan: plan.items, done: planDone, links: planLinks, vouchers: linesOfVoucher, trades: ar.trades, asOf, end4, rid, projectName: projName,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ id: rid(e.id), src: e.id })) });
@@ -663,7 +664,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     for (const x of res.matched) st.set(x.payId, "matched");
     for (const x of res.bookedByLiability) st.set(x.payId, "liab");
     for (const x of res.stalePayments) st.set(x.id, "stale");
-    for (const r of res.projects) { for (const id of r.pending.ids) st.set(id, "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
+    for (const r of res.projects) { for (const q of r.pending.items) st.set(q.id, q.liab ? "liab" : "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
     for (const x of res.matchedAhead) st.set(x.payId, "matched");   // 미리 넣은 원가 줄에 이미 들어간 요청(장부와 견줄 때는 장부에 있음)
     // 금액을 못 읽은 요청은 금액으로 장부 줄과 견줄 수 없어 단서 후보에서 뺀다(0원으로 맞추지 않음, 사용자 카드 Q3 2026-12-23).
     const pays: CluePay[] = payRows.flatMap((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너)), amount = parseLooseAmount(pay.금액);
@@ -775,12 +776,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 본인이 출금 전표를 골라 준 건(출금 전표 고르기)도 내린다.
   const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
   const stale = res.stalePayments.filter((x) => !isSeen(fx, `stale:${x.id}`, String(x.amount)) && !pinnedPaid.has(x.id));
-  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending, 미리 넣은 원가 줄에 이미 들어간 ahead 는 뺌) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
+  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending, 장부에 이미 있는 것은 뺌 — unbookedPending) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
   // 같은 날이면 금액 큰 순, 금액 모름(null)은 뒤로.
   const requestOrder = (a: { date: string; amount: number | null }, b: { date: string; amount: number | null }) =>
     a.date < b.date ? 1 : a.date > b.date ? -1 : (b.amount ?? -Infinity) - (a.amount ?? -Infinity) || 0;
   const unbooked: UnbookedRequest[] = [
-    ...res.projects.flatMap((r) => r.pending.items.filter((q) => !q.ahead).map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
+    ...res.projects.flatMap((r) => unbookedPending(r).map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
     ...stale.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
   ].sort(requestOrder);
 
@@ -1206,7 +1207,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ar: ar.trades, ap: apTrades,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ tradeCode: lateCode(e.id), amount: e.amount })),
     planIn: past ? [] : incoming.rows,
-    planOut: past ? [] : openOuts.map((p) => ({ tradeCode: p.tradeCode, tradeName: p.tradeName || p.itemName || p.label, date: iso(planOutOn(p)), amount: p.amount, projects: costProjects(soleVoucherLines(linkOf.get(p.id), linesOfVoucher)).map((code) => ({ code: rid(code), name: projName(code) })) })),
+    planOut: past ? [] : openOuts.map((p) => ({ tradeCode: p.tradeCode, tradeName: p.tradeName || p.itemName || p.label, date: iso(planOutOn(p)), amount: p.amount, projects: payeeProjects(soleVoucherLines(linkOf.get(p.id), linesOfVoucher), p.tradeCode).map((code) => ({ code: rid(code), name: projName(code) })) })),
     habits: coll.habits, projectName: projName,
   }, rid);
   const requests: RequestRow[] = payRows.map((r): RequestRow | null => {
@@ -1216,6 +1217,22 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     return { id: q.id, date: reg ? iso(reg) : q.date, client: q.client, project: q.project, amount: q.amount, state: paid ? "승인 끝남" : "승인 전",
       rule: reqJudged.get(payId)?.rule, approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId), what: [q.item, q.detail].filter(Boolean).join(" ") || q.reason };
   }).filter((x): x is RequestRow => !!x).sort(requestOrder);
+  // 요청 안 올라온 지급(사용자 카드 2026-12-27): 자금계획 지급 줄마다 지급 요청과 견준 결과(rvp)를 읽는다. 요청이 있을 수 있는 줄은 「없음」으로 정하지 않고 까닭을 적는다.
+  const cashOut = new Set(rj.paid.map((x) => x.payId)), sentReq = (id: string) => cashOut.has(id) || isPaidApproval(payById.get(id)!);   // 이미 낸 요청: 대표 승인 끝 또는 출금 전표를 찾음(원가만 장부에 있는 것은 아직 안 낸 것)
+  const looseReqs = [...payById.keys()].filter((id) => !planOfReq.has(id) && !sentReq(id) && !reqRule(id, "rejected"));   // 자금계획과 짝이 없는 아직 안 낸 요청(금액을 못 읽은 것도)
+  const planNoRequest = !payRows.length || past ? undefined : openOuts.flatMap((p): PlanNoRequest[] => {
+    const payId = reqOfPlan.get(p.id), diff = payId && rvp.amountDiff[payId], origins = originsOf(p.id), origin = origins[0] ?? [], byVoucher = origins.map((ls) => payeeProjects(ls, p.tradeCode)), codes = [...new Set(byVoucher.flat())];
+    const same = freePlanIds.has(p.id) ? looseReqs.find((id) => parseLooseAmount(payById.get(id)!.금액) === p.amount) : undefined;
+    const kin = looseReqs.some((id) => reqTrade(id) === tradeKey(p.tradeCode) && (() => { const c = payProject(payById.get(id)!, projRef).code; return !c || codes.includes(c); })());
+    const why = payId ? (reqRule(payId, "rejected") ? "짝이 되는 지급 요청을 대표가 반려했습니다." : diff ? `요청은 있는데 금액이 다릅니다. 요청 ${wonT(diff.requestAmount)} · 자금계획 ${wonT(diff.planAmount)}` : sentReq(payId) ? "짝이 되는 지급 요청은 이미 낸 것입니다. 새 요청이 필요한지 봅니다." : null)
+      : !freePlanIds.has(p.id) ? "거래처와 금액이 같은 지급이 여럿이라 어느 요청의 것인지 정하지 못했습니다."
+      : kin ? "같은 거래처의 지급 요청이 있는데 금액이 이 지급과 다릅니다. 나눠 올렸거나 합쳐 올린 요청인지 봅니다."
+      : same ? `금액이 같은 지급 요청(${str(payById.get(same)!.파트너)})이 있는데 거래처나 프로젝트가 맞지 않습니다.` : !origin.length ? "자금계획과 금액이 같은 원전표를 장부에서 찾지 못해 요청서가 필요한 지급인지 알 수 없습니다."
+      : codes.length && byVoucher.some((x) => !x.length) ? "금액이 같은 원전표가 여럿이고 프로젝트가 있는 것과 없는 것이 섞여 있습니다." : "";
+    if (why === null) return [];
+    return [{ id: rid(p.id), client: p.tradeName || p.itemName || p.label, booked: origin[0] ? iso(origin[0].date) : null, projects: codes.map((c) => ({ code: rid(c), name: projName(c) })), what: origin.find((l) => l.credit === p.amount)?.remark || p.itemName,
+      due: iso(planOutOn(p)), amount: p.amount, ...(why ? { kind: "check" as const, why } : { kind: codes.length ? "missing" as const : "none" as const }) }];
+  }).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.amount - a.amount));
 
   // ── 조언 ──
   const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: settledMoves, ...(cashAt ? { cashAt } : {}) };
@@ -1256,7 +1273,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     advice: [], checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
     costAccounts, unplannedRequests, unreadRequests, evidence, deptPL,
-    clients, requests, ...(past ? {} : { incoming }),
+    clients, requests, ...(planNoRequest ? { planNoRequest } : {}), ...(past ? {} : { incoming }),
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     cardWait: recurring.cardPending ? recurring.cardPending.rows.map((r) => ({ ...r, date: iso(r.date) })) : null,
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),

@@ -7,7 +7,7 @@ const P = (code: string, o: { quote: number | null; budget: number | null; rev: 
   revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null, prior: { revenue: 0, cost: 0, evidence: [] },
   whole: { revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null }, wholeToday: { revenue: o.rev, cost: o.cost },
   plan: { quote: o.quote, budget: o.budget, profit: null, rate: null, unbilled: o.quote === null ? null : o.quote - o.rev }, budgetUse: null,
-  pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] },
+  pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: o.pending ? [{ id: "pay:1", amount: o.pending, date: null, partner: "병" }] : [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] },
   evidence: { revenue: Array(o.lines ?? 1).fill("r"), cost: [] },
   ...(o.old ? { old: { client: "", eventDate: "20250501", eventStart: "20250501" } } : {}),
 });

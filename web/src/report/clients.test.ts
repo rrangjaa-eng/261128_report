@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { line } from "../calc/testdata";
-import { clientRows, costProjects } from "./clients";
+import { clientRows, payeeProjects } from "./clients";
 
 const id = (k: string) => k;
 describe("clientRows", () => {
@@ -44,9 +44,9 @@ describe("clientRows", () => {
   });
 });
 
-describe("costProjects", () => {
-  it("매입 전표의 원가·판관비 줄에 적힌 프로젝트만, 겹치면 한 번", () => {
-    const l = (acct: string, projectCode: string | null) => ({ ...line("20261105", "3", acct, 10, 0), projectCode });
-    expect(costProjects([l("45500", "P1"), l("45500", "P1"), l("81100", "P2"), l("25100", "P9"), l("45500", null)])).toEqual(["P1", "P2"]);
+describe("payeeProjects", () => {
+  it("매입 전표에서 그 거래처의 줄에 적힌 프로젝트만, 겹치면 한 번", () => {
+    const l = (tradeCode: string, projectCode: string | null) => ({ ...line("20261105", "3", "45500", 10, 0), tradeCode, projectCode });
+    expect(payeeProjects([l("0000000002", "P1"), l("0000000002", "P1"), l("0000000002", "P2"), l("0000000003", "P9"), l("0000000002", null)], "2")).toEqual(["P1", "P2"]);
   });
 });
