@@ -147,6 +147,13 @@ describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 �
     expect(s.rows.find((r) => r.code === "83100")!.flag).toBe(null);   // 200/5000 = 4% → 400/10000 = 4%
     expect(costSavings(costPair(now, prev, { year: "2026", from: 1, to: 3 })).rows.map((r) => r.flag)).toEqual(["주의", "주의", null]);
   });
+  it("원가에 넣던 것을 판관비에 넣기 시작한 계정(이름이 같은 다른 계정)은 합쳐서도 빨리 늘었을 때만 「주의」", () => {
+    const at = (y: string, code: string, v: number) => normalizeJournal([tr(`${y}0110`, code, code === "62300" ? "운반비(도)" : "운반비(판)", v, "1"), tr(`${y}0120`, "41200", "용역매출", 0, "9", 5000),
+      tr(`${y}0210`, "10300", "보통예금", 1, "9"), tr(`${y}0310`, "10300", "보통예금", 1, "9")]).lines;
+    const flags = (v: number) => costSavings(costPair(at("2026", "82400", v), at("2025", "62300", 200), { year: "2026", from: 1, to: 3 })).rows.map((r) => [r.code, r.flag]);
+    expect(flags(200)).toEqual([["82400", null], ["62300", null]]);
+    expect(flags(400)).toEqual([["82400", "주의"], ["62300", null]]);
+  });
   it("작년 장부가 없으면 작년 칸은 모름(null, 0원으로 보이지 않음)·주의 없음", () => {
     const s = costSavings(costPair(now, null, { year: "2026", from: 1, to: 3 }));
     expect([s.prev, s.salesPrev]).toEqual([null, null]);
@@ -297,5 +304,10 @@ describe("outpaces: 늘었고 매출 대비도 올랐나(아낄 곳 주의 한 �
     expect(outpaces(100, 200, 1000, 1000)).toBe(false);
     expect(outpaces(200, 100, 2000, 1000)).toBe(false);
     expect(outpaces(200, 0, 1000, 1000)).toBe(true);
+  });
+  it("매출 대비 비율이 0.2%p(매출 1억 원에 20만 원) 넘게 오른 것만: 작은 금액에는 주의를 붙이지 않는다", () => {
+    expect(outpaces(12_000, 10_000, 1_000_000, 1_000_000)).toBe(true);    // 1.0% → 1.2%
+    expect(outpaces(11_900, 10_000, 1_000_000, 1_000_000)).toBe(false);   // 1.0% → 1.19%
+    expect(outpaces(1_900, 0, 1_000_000, 1_000_000)).toBe(false);         // 새로 생긴 계정도 같은 하한
   });
 });

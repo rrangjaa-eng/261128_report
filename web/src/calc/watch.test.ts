@@ -61,7 +61,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(x.rows.find((q) => q.key === "event-gap")!.now).toBe(1);
     const d = x.detail("event-gap")!;
     expect(d.cols.map((c) => c.label)).toEqual(["달", "장부 매출", "장부 원가", "고객 입금", "업체 지급(외주·매입·경비)", "입금 − 지급", "본업 현금 증감", "달 말 통장 잔액"]);
-    expect(d.rows).toEqual([{ key: "1", cells: ["1월", 5000, 0, 200, 500, -300, -300, 700], flag: "주의" }]);
+    expect(d.rows).toEqual([{ key: "1", cells: ["1월", 5000, 0, 200, 500, -300, -300, 700], flag: "주의", why: "고객에게 200원을 받고 업체에 500원을 내서 300원을 회사 통장에서 먼저 냈습니다. 그 달 말 통장 잔액은 700원입니다." }]);
     // 다른 해의 현금흐름표는 붙이지 않는다
     const y = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: { ...cf, year: 2025 } as CashStatement, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
     expect(y.rows.find((q) => q.key === "event-gap")!.now).toBeNull();
@@ -171,10 +171,10 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       { tradeCode: "1", tradeName: "거래처1", sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30, recentAvg: 70, slowing: true },
     ], total: { sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30 }, noCode: 0, how: "성적표 설명" };
     const x = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: sc, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
-    expect(x.rows.find((q) => q.key === "sales-days")).toEqual({ key: "sales-days", group: "매출과 입금", label: "입금까지 걸린 날", now: 40, prev: null, unit: "일", flag: "주의", say: "최근 입금이 느려진 거래처가 1곳 있습니다.", why: "거래처1입니다." });
+    expect(x.rows.find((q) => q.key === "sales-days")).toEqual({ key: "sales-days", group: "매출과 입금", label: "입금까지 걸린 날", now: 40, prev: null, unit: "일", flag: "주의", say: "최근 입금이 느려진 거래처가 1곳 있습니다.", why: "거래처1입니다. 지금까지 받는 데 평균 40일 걸렸는데 최근 3건은 평균 70일로 30일 늦어졌습니다. 아직 받을 금액이 1,000원이고 가장 오래된 것은 30일 지났습니다." });
     const d = x.detail("sales-days")!;
     expect(d.cols.map((c) => c.label)).toEqual(["거래처", "올해 매출", "다 받은 건", "평균 회수일", "가장 오래 걸린 날", "60일 넘김 비율", "남은 외상매출금", "가장 오래된 경과일", "최근 3건 평균", "최근 느려짐"]);
-    expect(d.rows).toEqual([{ key: "1", cells: ["거래처1", 5000, 6, 40, 90, 0.2, 1000, 30, 70, "느려짐"], flag: "주의" }]);
+    expect(d.rows).toEqual([{ key: "1", cells: ["거래처1", 5000, 6, 40, 90, 0.2, 1000, 30, 70, "느려짐"], flag: "주의", why: "지금까지 받는 데 평균 40일 걸렸는데 최근 3건은 평균 70일로 30일 늦어졌습니다. 아직 받을 금액이 1,000원이고 가장 오래된 것은 30일 지났습니다." }]);
     expect(d.how).toContain("성적표 설명");
     expect(d.how).toContain("1월 1일 ~ 기준일");
   });
@@ -359,7 +359,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       const d = x.detail("dc")!;
       expect(d.cols.map((c) => c.label)).toEqual(["달", "직원 급여(802~805)", "퇴직급여(806)", "급여의 12분의 1", "작년 같은 달 퇴직급여"]);
       expect(d.rows[0]!.cells).toEqual(["1월", 1000, 0, Math.round(1000 / 12), 0]);
-      expect(d.rows.at(-1)).toEqual({ key: "total", cells: ["기간", 1200, 50, 100, 90], flag: "주의" });
+      expect(d.rows.at(-1)).toEqual({ key: "total", cells: ["기간", 1200, 50, 100, 90], flag: "주의", why: "한 해 직원 급여 1,200원의 12분의 1은 100원인데 퇴직급여는 50원이라 50원 모자랍니다." });
       // 아직 해가 안 끝났거나 1~12월을 다 보지 않으면 주의 없음(연말에 내므로)
       expect(buildWatch({ founded: null, ...base, lines: a, prevLines: b, year: "2026", from: 1, to: 12, today: "20261217", notes: readWatchNotes(null) }).rows.find((q) => q.key === "dc")!.flag).toBeNull();
       expect(buildWatch({ founded: null, ...base, lines: a, prevLines: b, year: "2026", from: 2, to: 12, today: "20270105", notes: readWatchNotes(null) }).rows.find((q) => q.key === "dc")!.flag).toBeNull();
@@ -479,9 +479,9 @@ describe("확인할 것과 까닭: 주의 줄은 무엇을 확인할지 말하�
   const E: WatchInput = { founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null };
   const of = (o: Partial<WatchInput> = {}) => new Map(buildWatch({ ...E, ...o }).rows.map((x) => [x.key, x]));
   it("주의 줄에만 확인할 말이 있다", () => {
-    for (const x of of().values()) expect(!!x.say, x.key).toBe(x.flag === "주의");
-    expect(of().get("sales-conc")).toMatchObject({ say: "매출의 100.0%가 한 거래처에서 나옵니다.", why: "거래처1입니다." });
-    expect(of().get("cost-save")).toMatchObject({ say: "매출보다 빨리 늘어난 계정이 1개 있습니다.", why: "지급수수료가 700원 늘어 가장 많이 늘었습니다." });
+    for (const x of of().values()) expect([!!x.say, !x.flag || !!x.why], x.key).toEqual([x.flag === "주의", true]);
+    expect(of().get("sales-conc")).toMatchObject({ say: "매출의 100.0%가 한 거래처에서 나옵니다.", why: "거래처1에 판 금액이 5,000원입니다. 작년 같은 기간 이 거래처 비율은 100.0%였습니다. 이 거래처 일이 줄면 매출이 그만큼 빠집니다." });
+    expect(of().get("cost-save")).toMatchObject({ say: "매출보다 빨리 늘어난 계정이 1개 있습니다.", why: "지급수수료입니다. 작년 같은 달(1월) 200원에서 900원으로 700원(350.0%) 늘었습니다. 매출은 그대로라 매출만큼 늘었을 때보다 700원 더 나갔습니다. 거래처는 거래처1(+700원), 팀은 기획1팀(+700원)에서 가장 많이 늘었습니다." });
   });
   it("숫자가 비면 까닭을 적는다", () => {
     const m = of();
@@ -504,4 +504,58 @@ describe("눈에 띄게 달라진 것(bigChange)", () => {
   });
   it("작년이 0이었는데 생겼으면 달라진 것, 둘 다 0이면 아님", () => { expect([x(5, 0, "원"), x(0, 0, "원"), x(-5, 0, "원")]).toEqual([true, false, true]); });
   it("주의 줄은 늘, 작년 값을 모르면 견줄 수 없음(null)", () => { expect([x(1, null, "원", "주의"), x(1, 1, "원", "주의"), x(1, null, "원"), x(null, 1, "원")]).toEqual([true, true, null, null]); });
+});
+
+describe("「주의」마다 실제 숫자로 된 까닭(사용자 2026-12-27)", () => {
+  const N = { remain: null, breakeven: null, scorecard: null, cash: null, projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null, today: "20261217", notes: readWatchNotes(null) };
+  const P = (date: string, code: string, name: string, v: number, trade: string, project: string, dept = "[0002]기획1팀", credit = 0): RawRow => ({ ...r(date, code, name, v, credit, trade), nm_project: project, nm_dept: dept });
+  const book = (y: string, from: number, rows: RawRow[]) => normalizeJournal([...Array.from({ length: 4 - from }, (_, k) => P(`${y}0${from + k}20`, "41200", "용역매출", 0, "9", "", "[0002]기획1팀", y === "2026" ? 1500 : 1000)), ...rows]).lines;
+  const why = (cur: RawRow[], old: RawRow[]) => buildWatch({ ...N, founded: "20250201", lines: book("2026", 1, cur), prevLines: book("2025", 2, old), year: "2026", from: 1, to: 3 }).detail("cost-save")!.rows.find((x) => x.key === "83100")!.why;
+  it("비용 계정: 두 해에 다 있는 달끼리의 금액·매출 증가율·더 나간 금액, 가장 많이 늘어난 거래처·팀·프로젝트", () => {
+    const old = [P("20250210", "83100", "지급수수료(판)", 100, "1", "")];
+    expect(why([P("20260110", "83100", "지급수수료(판)", 900, "1", ""), P("20260210", "83100", "지급수수료(판)", 100, "1", ""), P("20260310", "83100", "지급수수료(판)", 200, "2", "[W1][P1] 가을 행사", "[0003]기획2팀")], old))
+      .toBe("작년 같은 달(2~3월) 100원에서 300원으로 200원(200.0%) 늘었습니다. 매출은 50.0% 늘어 매출만큼 늘었을 때보다 150원 더 나갔습니다. 거래처는 거래처2(+200원), 팀은 기획2팀(+200원), 프로젝트는 [W1][P1] 가을 행사(+200원)에서 가장 많이 늘었습니다.");
+  });
+  it("작년에 없던 계정이고 한 달에만 나갔으면 그렇게 적는다", () => {
+    expect(why([P("20260310", "83100", "지급수수료(판)", 200, "2", "")], [])).toBe("작년 같은 달(2~3월)에는 합계가 0원이었는데 올해 200원이 나갔습니다. 3월 한 달에만 나갔습니다. 거래처는 거래처2(+200원), 팀은 기획1팀(+200원)에서 가장 많이 늘었습니다.");
+  });
+  it("작년이 마이너스면 줄이는 전표가 더 많았다고 적고, 는 금액은 두 해의 차이", () => {
+    const at = (v: number) => why(v > 0 ? [P("20260310", "83100", "지급수수료(판)", v, "1", "")] : [P("20260310", "83100", "지급수수료(판)", 0, "1", "", undefined, -v)], [P("20250210", "83100", "지급수수료(판)", 0, "1", "", undefined, 500)]);
+    expect(at(300)).toContain("작년 같은 달(2~3월)에는 줄이는 전표가 더 많아 −500원이었는데 올해는 300원으로 800원 늘었습니다.");
+    expect(at(300)).toContain("거래처는 거래처1(+800원)");
+    expect(at(-100)).toContain("−500원이었는데 올해는 −100원으로 400원 늘었습니다.");
+    expect(at(-100)).not.toContain("나갔습니다");
+  });
+  it("이름이 같은 다른 계정이 있으면 「주의」를 정한 합계도 적고, 가장 큰 것도 합계로 고른다", () => {
+    const x = buildWatch({ ...N, founded: "20250201", year: "2026", from: 1, to: 3,
+      lines: book("2026", 1, [P("20260310", "82400", "운반비(판)", 2000, "1", ""), P("20260310", "83100", "지급수수료(판)", 1500, "2", "")]), prevLines: book("2025", 2, [P("20250210", "62300", "운반비(도)", 900, "1", "")]) });
+    const d = x.detail("cost-save")!.rows;
+    expect(d.find((q) => q.key === "82400")!.why).toContain("이름이 같은 다른 계정과 합치면 900원에서 2,000원으로 1,100원 늘었습니다.");
+    expect(d.find((q) => q.key === "83100")!.why).not.toContain("이름이 같은");
+    expect(x.rows.find((q) => q.key === "cost-save")!.why).toMatch(/^가장 큰 것은 지급수수료/);
+  });
+  it("인건비: 같은 셈에 팀과 직원 수 변화를 붙인다", () => {
+    const pay = (d: string, v: number, emp: string) => ({ ...P(d, "80200", "직원급여(판)", v, "9", ""), nm_emp: `[${emp}]가` });
+    const x = buildWatch({ ...N, founded: "20250201", lines: book("2026", 1, [pay("20260225", 200, "1"), pay("20260325", 200, "1"), pay("20260325", 100, "2")]), prevLines: book("2025", 2, [pay("20250225", 100, "1"), pay("20250325", 100, "1")]), year: "2026", from: 1, to: 3 });
+    expect(x.rows.find((q) => q.key === "labor")).toMatchObject({ flag: "주의", why: "작년 같은 달(2~3월) 200원에서 500원으로 300원(150.0%) 늘었습니다. 매출은 50.0% 늘어 매출만큼 늘었을 때보다 200원 더 나갔습니다. 팀은 기획1팀(+300원)에서 가장 많이 늘었습니다. 3월 직원은 작년 1명에서 2명이 됐습니다." });
+  });
+  it("작은 프로젝트: 묶음 크기·수익률 차이·적자 건수", () => {
+    const pj = (id: string, rev: number, cost: number) => ({ id, name: id, teamId: "t", client: "", planRevenue: 0, planCost: 0, actualRevenue: rev, actualCost: cost, requested: 0, done: true });
+    const x = buildWatch({ ...N, founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, projects: [pj("a", 100, 110), pj("b", 200, 150), pj("c", 300, 100), pj("d", 400, 100)] });
+    const t = "매출이 가장 작은 1건(가장 큰 것이 100원)의 수익률은 −10.0%로 전체 54.0%보다 64.0%p 낮습니다. 이 가운데 1건은 적자입니다.";
+    expect(x.rows.find((q) => q.key === "proj-size")!.why).toBe(t);
+    expect(x.detail("proj-size")!.rows[0]).toMatchObject({ flag: "주의", why: t });
+  });
+  it("작은 프로젝트: 차이가 반올림하면 0이면 「0.0%p 낮습니다」라고 적지 않는다", () => {
+    const pj = (id: string, rev: number, cost: number) => ({ id, name: id, teamId: "t", client: "", planRevenue: 0, planCost: 0, actualRevenue: rev, actualCost: cost, requested: 0, done: true });
+    const x = buildWatch({ ...N, founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, projects: [pj("a", 10000, 5001), pj("b", 20000, 10000)] });
+    expect(x.rows.find((q) => q.key === "proj-size")!.why).toBe("매출이 가장 작은 1건(가장 큰 것이 10,000원)의 수익률은 50.0%로 전체 50.0%보다 조금 낮습니다(0.1%p가 안 됨). 적자인 것은 없습니다.");
+  });
+  it("지원금: 시작 달과 지금 직원 수, 남은 날, 적어 둔 조건", () => {
+    const pay = (d: string, emp: string) => ({ ...r(d, "80200", "직원급여(판)", 100), nm_emp: `[${emp}]가` });
+    const x = buildWatch({ ...N, founded: null, today: "20260301", lines: normalizeJournal([pay("20260125", "1"), pay("20260125", "2"), pay("20260225", "1")]).lines, prevLines: null, year: "2026", from: 1, to: 2, notes: readWatchNotes({ subsidy: [{ name: "고용지원", start: "202601", until: "20261231", terms: "1년 고용 유지" }] }) });
+    const t = "받기 시작한 2026-01에는 직원이 2명이었는데 2026-02에는 1명입니다. 유지 기한 2026-12-31까지 305일 남았습니다. 적어 둔 조건은 「1년 고용 유지」입니다.";
+    expect(x.rows.find((q) => q.key === "subsidy")!.why).toBe(`고용지원입니다. ${t}`);
+    expect(x.detail("subsidy")!.extra![0]!.rows[0]!.why).toBe(t);
+  });
 });
