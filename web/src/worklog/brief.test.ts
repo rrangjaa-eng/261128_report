@@ -125,6 +125,10 @@ describe("주요 업무", () => {
     const wl = W([en("a", "매출 세금계산서 정정", said), ...["b", "c", "d", "e", "f", "g"].map((x, i) => en(x, `사무실 점검 ${i}`, { cause: "부서 요청" })), en("h", "명함 신청")]);
     const names = mainOf(html(wl, rep(wl, "year"))).map((x) => x[0]); expect(names).toHaveLength(6); expect(names[0]).toBe("매출 세금계산서 정정"); expect(names).not.toContain("명함 신청");
   });
+  it("제목이 같은 업무는 하나만 앞에 두고, 되풀이는 다른 업무가 모자랄 때만 싣는다", () => {
+    const wl = W([...["01", "03", "05"].map((m) => en(`a${m}`, "지출 증빙 보완", said, { date: `2099-${m}-05` })), en("b", "미수금 입금 확인", said), en("c", "부가세 신고 자료 정리", { action: "장부와 대조" }), en("d", "차량 보험 갱신", { action: "견적 비교" }), en("e", "급여대장 작성", { action: "대장 작성" }), en("f", "구매 계약서 검토", { action: "조항 검토" })]);
+    const names = mainOf(reportHtml(rep(wl, "year"), wl, "2099-12-31")).map((x) => x[0]); expect(names).toHaveLength(6); expect(new Set(names).size).toBe(6);
+  });
   it("진행 중인 업무가 많아도 한 장: 여섯 줄까지 싣고 남은 건수를 적는다", () => {
     const es = Array.from({ length: 9 }, (_, i) => en(`g${i}`, `사무실 정리 ${i}`)), wl = W(es, { todos: es.map((e, i) => ({ id: `x${i}`, title: `확인 ${i}`, fromEntry: e.id, createdAt: t, updatedAt: t }) as Todo) });
     const h = html(wl, rep(wl, "month")); expect(h).toContain("외 3건"); expect(rowsOf(h, 3).length).toBeLessThanOrEqual(7);

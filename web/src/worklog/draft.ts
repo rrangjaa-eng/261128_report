@@ -244,7 +244,7 @@ export function yearWorks(wl: Worklog, start: string, end: string, picks: string
   // 자동으로 고른 차례 = 주요 업무에 싣는 차례(mainworks.ts). 진행 중인 업무는 아래 항목에 실리므로 뒤에.
   const going = new Set(ongoingAt(asOf(forReport(wl), end), end).map((c) => c.key)), late = (w: Work) => Number(going.has(w.key));
   // 결과를 적었거나 며칠 이어진 일. 주요 업무 여섯 건이 안 차면 까닭이나 조치를 적은 일로 채운다.
-  const sure = (w: Work) => w.entries.length > 1 || w.entries.some((e) => e.detail?.result?.trim()), own = ws.filter(sure), lack = Math.max(0, MAIN_MAX - own.filter((w) => !late(w)).length);
+  const sure = (w: Work) => w.entries.length > 1 || w.entries.some((e) => e.detail?.result?.trim()), own = ws.filter(sure), lack = Math.max(0, MAIN_MAX - new Set(own.filter((w) => !late(w)).map((w) => w.title)).size);
   const fill = mainOrder(ws.filter((w) => !sure(w) && !late(w) && told(w)), wl).slice(0, lack);
   const auto = mainOrder([...own, ...fill], wl).sort((a, b) => late(a) - late(b));
   // 예전에 고른 열쇠는 일지 하나(e:)였다 → 그 일지가 든 줄기로 찾는다.
