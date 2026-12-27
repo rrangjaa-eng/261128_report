@@ -1336,7 +1336,45 @@ async function navChecks(page, log, vp) {
     if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
     const tr = page.locator(".wl-doc tr", { has: page.locator('td[data-l="무엇을"]', { hasText: "E2E 정산 자료 회신" }) });
     for (const [l, v] of [["왜", "공단의 정산 자료 제출 요청"], ["어떻게", "가입자별 내역을 대조해 회신"]]) { const t = (await tr.locator(`td[data-l="${l}"]`).allTextContents()).join(); if (!t.includes(v)) problems.push(`「${l}」 칸이 「${t}」`); }
+    // 「왜」 칸 너비(사용자 2026-12-27 「왜 칸이 너무 좁은데?」): 한 줄 까닭(40자 안팎)이 화면·인쇄에서 네 줄을 넘지 않는다. 휴대폰은 칸을 세로로 쌓으므로 PC 와 인쇄만.
+    if (vp.name === "pc") for (const media of ["screen", "print"]) {
+      await page.emulateMedia({ media });
+      if (media === "print") await page.setViewportSize({ width: 688, height: 1000 });   // A4 에서 여백 14mm 를 뺀 너비
+      const n = await tr.locator('td[data-l="왜"]').first().evaluate((td) => {
+        const was = td.innerHTML; td.textContent = "거래처가 정산 내역이 서로 다르다고 알려 와 지급 전에 금액을 다시 확인해야 함";
+        const g = document.createRange(); g.selectNodeContents(td);
+        const lines = Math.round(g.getBoundingClientRect().height / parseFloat(getComputedStyle(td).lineHeight));
+        td.innerHTML = was; return lines;
+      });
+      if (n > 4) problems.push(`「왜」 칸이 좁아 한 줄 까닭이 ${n}줄로 쪼개짐(${media})`);
+    }
+    await page.emulateMedia({ media: null }); await page.setViewportSize({ width: vp.width, height: vp.height });
     await tr.locator("xpath=ancestor::table").screenshot({ path: `e2e/out/wl_why_${vp.name}.png` }).catch(() => problems.push("업무 보고 사진을 못 찍음"));
+  });
+  // 연간 업무 고르기의 전체 선택(사용자 2026-12-27): 전부 싣고, 하나 빼면 중간 표시, 고를 때마다 목록이 접히지 않는다.
+  await step(`업무 보고 · ${vp.name} · 연간 전체 선택`, page, log, async (problems) => {
+    await go("#log/report"); await page.waitForTimeout(300);
+    await page.locator('[data-rk="year"]').click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
+    await page.locator(".rv-picks > summary").click();
+    const all = page.locator("[data-pickall]"), look = () => all.evaluate((x) => ({ on: x.checked, some: x.indeterminate, open: x.closest("details").open, n: document.querySelectorAll("[data-pick]").length, picked: document.querySelectorAll("[data-pick]:checked").length }));
+    if (await all.isChecked()) await all.uncheck();
+    await all.check(); await page.waitForTimeout(300); let s = await look();
+    if (!s.n || !s.on || s.some || !s.open || s.picked !== s.n) problems.push(`전체 선택 뒤 ${JSON.stringify(s)}`);
+    await page.locator("[data-pick]").first().click(); await page.waitForTimeout(300); s = await look();
+    if (s.on || !s.open || s.picked !== s.n - 1 || s.some !== s.picked > 0) problems.push(`하나 뺀 뒤 ${JSON.stringify(s)}`);
+    await page.locator(".rv-picks").screenshot({ path: `e2e/out/wl_pickall_${vp.name}.png` }).catch(() => {});
+    // 월간·연간은 한 장(사용자 2026-12-27 「B안」): 문서에는 세 항목뿐, 날짜별 내역은 펼쳐 보고 인쇄에는 없다. 다시 그려도 펼침이 남는다.
+    const heads = await page.locator(".wl-doc").first().locator("h2").allTextContents();
+    if (heads.map((x) => x.replace(/^[\d.\s]+/, "").trim()).join("|") !== "업무 총괄|주요 업무|진행 중인 업무") problems.push(`연간 문서 항목 ${heads.join("|")}`);
+    await page.locator(".wl-detail > summary").click(); await page.locator("[data-pick]").nth(1).click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-detail .wl-work").first().isVisible())) problems.push("날짜별 내역이 안 보이거나 다시 그리면 접힘");
+    await page.emulateMedia({ media: "print" });
+    if (await page.locator(".wl-detail").isVisible()) problems.push("날짜별 내역이 인쇄에 나옴");
+    await page.emulateMedia({ media: null }); await page.locator(".wl-detail > summary").click();
+    await page.locator("[data-pickauto]").click(); await page.waitForTimeout(300);
+    if (await page.locator("[data-pickauto]").count()) problems.push("「자동으로 고르기」를 눌러도 고른 것이 남음");
+    await page.locator('[data-rk="week"]').click();
   });
   // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
   await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {

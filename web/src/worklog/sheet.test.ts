@@ -4,7 +4,7 @@ import { periodLabel, periodOf, prevPeriod } from "./aggregate";
 import { periodWord } from "../calc/viewyear";
 import { editLine, newReport } from "./draft";
 import { DUTIES, DUTY_SCOPE } from "./duty";
-import { reportHtml } from "./paper";
+import { detailHtml, reportHtml } from "./paper";
 import { flowHtml } from "./flow";
 import { mergeWorklog } from "./store";
 import { setLedger } from "./ledger";
@@ -16,20 +16,21 @@ const wl: Worklog = { ...emptyWorklog(), entries: [en("a", "매출 세금계산�
   en("c", "복합기 교체 견적 비교", { kind: "이슈", caseId: "c", detail: { decisionNeeded: "업체 선정" } })], cases: [{ id: "c", title: "복합기 교체", area: "총무", createdAt: t, updatedAt: t } as never] };
 const KINDS: ReportKind[] = ["day", "week", "month", "year"];
 const doc = (k: ReportKind, w = wl, f = (r: ReturnType<typeof newReport>) => r) => reportHtml(f(newReport(w, k, D, "r", t)), w, "2099-01-09");
+const BRIEF = new Set<ReportKind>(["month", "year"]);   // 한 장짜리(사용자 2026-12-27 「B안」)
 const text = (h: string) => h.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 
 describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내역·진행 중」)", () => {
-  for (const k of KINDS) it(`${KIND_LABEL[k]}: 총괄 → 처리 내역 → 진행 중, 결재란과 결정 요청 없음`, () => {
+  for (const k of KINDS) it(`${KIND_LABEL[k]}: 총괄 → ${BRIEF.has(k) ? "주요 업무" : "처리 내역"} → 진행 중, 결재란과 결정 요청 없음`, () => {
     const h = doc(k), s = text(h);
     expect(s).toContain(`|${KIND_LABEL[k]} 업무 보고|`);
-    const at = ["1. 업무 총괄", "업무 처리 내역|", "3. 진행 중인 업무"].map((x) => s.indexOf(x)); expect(at.every((x, i) => x > (at[i - 1] ?? 0))).toBe(true);
-    for (const d of DUTIES) expect(s.split(DUTY_SCOPE[d])).toHaveLength(2);
+    const at = ["1. 업무 총괄", BRIEF.has(k) ? "2. 주요 업무" : "업무 처리 내역|", "3. 진행 중인 업무"].map((x) => s.indexOf(x)); expect(at.every((x, i) => x > (at[i - 1] ?? 0))).toBe(true);
+    for (const d of DUTIES) expect(s.split(BRIEF.has(k) ? `|${d}|` : DUTY_SCOPE[d]).length).toBeGreaterThan(1);
     expect(s).toMatch(/\|계\|.*3건\|.*2건\|.*1건\|/);
     expect(h).not.toMatch(/결재|정하실|class="approve|성과|업체 선정|자료 수집/);
   });
-  it("붙임은 업무 내역부터 시작하고, 실을 업무가 없는 연간은 처리 현황이라고 적는다", () => {
-    for (const k of ["week", "month"] as const) expect(text(doc(k))).toMatch(/업무 처리 내역\(날짜별\) 1부\|\s*\|붙임\|\s*\|1\. (주간|월간) 업무 내역/);
-    expect(text(doc("year"))).toContain("업무 처리 현황 1부");
+  it("붙임과 본인 화면의 날짜별 내역은 업무 내역부터 시작한다", () => {
+    expect(text(doc("week"))).toMatch(/업무 처리 내역\(날짜별\) 1부\|\s*\|붙임\|\s*\|1\. 주간 업무 내역/);
+    expect(text(detailHtml(newReport(wl, "month", D, "r", t), wl, "2099-01-09"))).toMatch(/^[|\s]*1\. 월간 업무 내역/);
   });
   it("처리 시각은 일일에만, 걸린 시간은 어디에도 싣지 않는다(사용자 2026-12-25)", () => {
     expect(text(doc("day"))).toMatch(/\|11:20\|/); expect(text(doc("day"))).not.toContain("~ 11:20");
@@ -47,12 +48,12 @@ describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내�
       return editLine(editLine(r, k("a").key, k("a").text, t, true), b.key, b.text.replace("2월 급여대장 작성", "급여 자료 확정"), t); });
     expect(text(h)).not.toContain("매출 세금계산서 발행"); expect(text(h)).toContain("급여 자료 확정"); expect(text(h)).not.toContain("2월 급여대장 작성");
   });
-  it("붙임이 있으면 첫 장 아래에 적고, 일일은 붙임 없이 한 장", () => {
-    expect(text(doc("month"))).toContain("업무 처리 내역(날짜별) 1부"); expect(doc("day")).not.toContain("붙임");
+  it("붙임이 있으면 첫 장 아래에 적고, 일일·월간·연간은 붙임 없이 한 장", () => {
+    expect(text(doc("week"))).toContain("업무 처리 내역(날짜별) 1부"); for (const k of ["day", "month", "year"] as const) expect(doc(k)).not.toContain("붙임");
   });
-  it("장부 전표만 있는 날도 처리 내역에 나온다", () => {
+  it("장부 전표만 있는 날도 처리 내역이나 종류별 건수에 나온다", () => {
     setLedger({ vouchers: [{ inserted: D, time: "09:00", type: "일반전표", src: "카드", key: "20990105-1" }], noInsert: 0, excluded: 0, asOf: "2099-01-06" });
-    try { for (const k of KINDS) { const s = text(doc(k, emptyWorklog())); expect(s).toContain("전표 1건 입력"); expect(s).not.toContain("기록 없음"); } } finally { setLedger(null); }
+    try { for (const k of KINDS) { const s = text(doc(k, emptyWorklog())); expect(s.replace(/&nbsp;/g, " ")).toContain(BRIEF.has(k) ? "전표 입력·장부 정리 1" : "전표 1건 입력"); expect(s).not.toContain("기록 없음"); } } finally { setLedger(null); }
     expect(text(doc("week", emptyWorklog()))).toContain("이 기간 기록 없음");
   });
 });
