@@ -88,7 +88,7 @@ const MIN_TEAM_DONE = 3;
 export interface CostRate { rate: number; from: "팀 목표" | "팀 실제" | "회사 실제" | "기본"; basis: string }
 
 /** 프로젝트 원가율 고르기. goalRate: 장부 부서 코드 → 목표 수익률(%, 본인이 넣은 값, 없으면 null). 끝난 프로젝트 = 관리팀·대표 승인 또는 예전 인트라넷. */
-export function costRates(res: ProjectResults, projects: Project[], goalRate?: (teamCode: string) => number | null): (r: ProjectResult) => CostRate {
+export function costRates(res: ProjectResults, projects: Project[], goalRate?: (teamCode: string) => number | null): (r: Pick<ProjectResult, "teamCode">) => CostRate {
   const byCode = new Map(projects.map((p) => [p.code, p]));
   const team = new Map<string, { rev: number; cost: number; n: number }>();
   let rev = 0, cost = 0, n = 0;
@@ -124,6 +124,8 @@ export interface BudgetRow {
   leadDone: boolean;
   /** est 를 예산에 썼는지(사전견적·견적금액이 있을 때). */
   estUsed: boolean;
+  /** 매출(견적) 가운데 원가로 나갈 비율 = 예산 ÷ 견적(1까지), 견적이 없으면 원가율. 정산이 끝났으면(팀장 승인·완료) 더 나갈 것이 없어 0. */
+  costShare: number;
   spent: number; requested: number;
   /** 금액을 못 읽은 승인 전 요청 건수(0 = 없음). 있으면 남은 예산은 모름. */
   requestUnknown: number;
@@ -151,6 +153,8 @@ export const budgetLeft = (budget: number | null, spent: number, requested: numb
 
 export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null }; timing?: PayTiming; goalRate?: (teamCode: string) => number | null } = {}): {
   projects: BudgetRow[]; events: CashEvent[]; undated: string[];
+  /** 그 프로젝트 매출 가운데 원가로 나갈 비율(BudgetRow.costShare). 예전 인트라넷의 끝난 행사는 0, 그 밖에 인트라넷에 없는 코드·코드를 모르는 금액은 회사 원가율. 선수금에서 남겨 둘 몫(usable.ts)이 쓴다. */
+  costShare: (code: string | null) => number;
   totals: { remain: number | null; remainUnknown: number; cash: number; requestCash: number };
 } {
   const covered = new Set(opts.covered ?? []);
@@ -186,6 +190,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     if (cash !== null && !due.length) undated.push(r.code);
     // 요청분: 끝난 프로젝트라도 요청한 돈은 나가야 하므로 넣는다.
     let requestCash = 0;
+    const costShare = closed || leadDone ? 0 : base !== null && budget !== null ? Math.min(1, budget / base) : costRate.rate;
     for (const q of r.pending.items) {
       if (covered.has(q.id)) continue;
       requestCash += q.amount;
@@ -218,11 +223,12 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
       : leadDone ? "팀장 승인까지 완료된 프로젝트라 남은 예산을 지급 예정으로 잡지 않습니다."
       : remain !== null && remain <= 0 ? "남은 예산이 0이라 지급 예정으로 잡지 않습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
-    rows.push({ code: r.code, name: p.name, closed, budget, exec: p.budget, est, estFrom, costRate, estUsed, leadDone, spent, requested, requestUnknown: amountUnknown, remain, remainExec, cash, vatRate, vatBasis, due, requestCash, reason });
+    rows.push({ code: r.code, name: p.name, closed, budget, exec: p.budget, est, estFrom, costRate, estUsed, costShare, leadDone, spent, requested, requestUnknown: amountUnknown, remain, remainExec, cash, vatRate, vatBasis, due, requestCash, reason });
   }
   const known = rows.filter((r) => r.remain !== null);
+  const shares = new Map([...res.projects.filter((r) => r.old).map((r) => [r.code, 0] as const), ...rows.map((r) => [r.code, r.costShare] as const)]), company = rateOf({ teamCode: null }).rate;
   return {
-    projects: rows, events, undated,
+    projects: rows, events, undated, costShare: (code) => (code === null ? undefined : shares.get(code)) ?? company,
     totals: { remain: known.length ? known.reduce((s, r) => s + r.remain!, 0) : null, remainUnknown: rows.length - known.length, cash: rows.reduce((s, r) => s + (r.cash ?? 0), 0), requestCash: rows.reduce((s, r) => s + r.requestCash, 0) },
   };
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { EXTRAS, chosenExtras, extrasPanel, readExtras, setExtra, type ExtraCtx } from "./extras";
+import { EXTRAS, chosenExtras, extrasPanel, moveExtra, readExtras, setExtra, type ExtraCtx } from "./extras";
 import type { Project, ReportModel } from "./model";
 
 const m = {
   asOf: "2026-12-27", lastMonth: { month: "2026-11" }, teams: [{ id: "t1", name: "가팀" }], projects: [], loans: [],
-  usable: { balance: 860_000_000, advance: { total: 550_000_000, prepaid: 40_000_000, pending: 0, held: 510_000_000 }, tax: 110_000_000, taxRough: 1, taxUnknown: 0, until: "2027-01-31", amount: 240_000_000, fixed: 90_000_000, months: 240 / 90 },
+  usable: { balance: 860_000_000, advance: { total: 550_000_000, cost: 550_000_000, prepaid: 40_000_000, pending: 0, held: 510_000_000 }, tax: 110_000_000, taxRough: 1, taxUnknown: 0, until: "2027-01-31", amount: 240_000_000, fixed: 90_000_000, months: 240 / 90 },
 fixedAvg: 90_000_000,
   cardTeams: { month: "2026-11", amount: 30_000_000, before: 20_000_000, depts: [{ code: "1", name: "가팀", amount: 30_000_000, before: 20_000_000, up: { name: "<b>여비</b>", diff: 9_000_000 } }] },
   clientChange: null, staffCost: { year: "2026", now: { heads: 8.5, total: 330_000_000, perHead: 3_000_000, months: 11, unknown: 0 }, before: null, raise: [{ rate: 0.03, amount: 10_000_000 }], hire: 36_000_000 },
@@ -68,6 +68,30 @@ describe("보고서에 넣을 항목", () => {
     expect(html).toContain('data-date-del="d1"'); expect(html).toContain('data-date-fill="보험 만기"'); expect(html).toContain('type="date"');
     const ro = extrasPanel(readExtras(null), "month", m, c, { open: new Set(), readonly: true });
     expect(ro).not.toContain("<form"); expect(ro).not.toContain("data-date-del"); expect(ro).not.toContain("disabled"); expect(ro).toContain("저장되지 않습니다"); expect(ro).toContain("수집 확장이 있는 PC에서 넣습니다"); expect(html).not.toContain("저장되지 않습니다");
+  });
+  it("순서를 바꾸면 옆 칸과 보고서에 바꾼 차례대로 나온다. 보고마다 따로이고 끝에서는 그대로다", () => {
+    let s = setExtra(setExtra(readExtras(null), "usable", "month", true), "deadlines", "month", true);
+    const names = () => chosenExtras(s, "month", m, ctx).map(([t]) => t), ids = (ordering = false) => [...extrasPanel(s, "month", m, ctx, { open: new Set(), readonly: false, ordering }).matchAll(/data-extra="(\w+)"/g)].map((x) => x[1]).join();
+    expect(names()).toEqual(["실제로 쓸 수 있는 자금", "회사 기한"]);
+    s = moveExtra(moveExtra(s, "deadlines", "month", -1), "deadlines", "month", -1);
+    expect(names()).toEqual(["회사 기한", "실제로 쓸 수 있는 자금"]);
+    expect(ids()).toBe("deadlines,usable,workload,ended,card"); expect(ids(true)).toBe(ids());
+    expect(moveExtra(s, "deadlines", "month", -1)).toEqual(s);
+    expect(moveExtra(s, "staff", "month", 1)).toEqual(s);   // 그 보고에 없는 항목
+    expect(readExtras(JSON.parse(JSON.stringify(s)))).toEqual(s);
+    expect(s.order!.year).toBeUndefined();
+  });
+  it("저장된 순서에 모르는 이름·겹친 이름이 있으면 버리고, 빠진 항목은 원래 차례로 뒤에 잇는다", () => {
+    const s = readExtras({ on: {}, dates: [], order: { month: ["card", "nope", "card", "staff", "usable"], team: ["card"], week: 3 } });
+    expect(s.order).toEqual({ month: ["card", "usable"] });
+    expect([...extrasPanel(s, "month", m, ctx, { open: new Set(), readonly: false }).matchAll(/data-extra="(\w+)"/g)].map((x) => x[1])).toEqual(["card", "usable", "workload", "deadlines", "ended"]);
+  });
+  it("순서 바꾸기를 누르면 줄마다 위로·아래로가 나오고, 맨 위·맨 아래는 막힌다. 항목이 하나면 단추가 없다", () => {
+    const html = extrasPanel(readExtras(null), "month", m, ctx, { open: new Set(), readonly: false, ordering: true });
+    expect(html.match(/data-ex-move="-1"/g)).toHaveLength(5); expect(html.match(/ disabled/g)).toHaveLength(2); expect(html).toContain("순서 바꾸기 끝내기");
+    expect(extrasPanel(readExtras(null), "week", m, ctx, { open: new Set(), readonly: false })).not.toContain("data-ex-order");
+    // 순서 바꾸는 중에 항목이 하나뿐인 보고로 옮겨도 값과 표가 그대로 보인다
+    expect(extrasPanel(readExtras(null), "week", m, ctx, { open: new Set(), readonly: false, ordering: true })).toContain("<summary>");
   });
   it("인원: 회사 합계만, 급여에 들지 않은 것을 밝힌다", () => {
     const [, html] = chosenExtras(setExtra(readExtras(null), "staff", "year", true), "year", m, ctx)[0]!;

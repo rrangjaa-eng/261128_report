@@ -40,6 +40,20 @@ describe("원가율 어림(costRates): 장부 원가가 0원 이하인 완료 �
   });
 });
 
+describe("매출 가운데 원가로 나갈 비율(costShare, 선수금에서 남겨 둘 몫)", () => {
+  it("예산 ÷ 견적(1까지). 견적이 없으면 원가율, 팀장 승인·완료된 프로젝트는 0, 인트라넷에 없는 코드는 회사 비율", () => {
+    const projects = parseProjects([
+      { 행사명: "[P1]견적", 행사일: "2027-01-15", 견적금액: "1,000" }, { 행사명: "[P2]실행가 큼", 행사일: "2027-01-15", 견적금액: "1,000", 실행가: "800" },
+      { 행사명: "[P3]실행가 초과", 행사일: "2027-01-15", 견적금액: "1,000", 실행가: "1,500" }, { 행사명: "[P4]견적 없음", 행사일: "2027-01-15" },
+      { 행사명: "[P5]완료", 행사일: "2026-10-15", 견적금액: "1,000", 대표이사: "승인" }]).items;
+    const lines = [L("20261001", "1", "40100", 0, 1000, "P5"), L("20261001", "2", "45100", 600, 0, "P5"), ...["P1", "P2", "P3", "P4", "P9"].map((c, i) => L("20261002", String(i + 3), "45100", 1, 0, c))];
+    const res = projectResults(lines, projects, [], "20261130"), share = budgetOutlook(res, projects, "20261130").costShare;
+    res.projects.find((r) => r.code === "P9")!.old = { client: "", eventDate: null, eventStart: null };
+    expect(budgetOutlook(res, projects, "20261130").costShare("P9")).toBe(0);   // 예전 인트라넷의 끝난 행사
+    expect(["P1", "P2", "P3", "P4", "P5", "P9", null].map(share)).toEqual([0.6, 0.8, 1, 0.6, 0, 0.6, 0.6]);
+  });
+});
+
 describe("budgetOutlook (남은 예산·지급 예정)", () => {
   const projects = parseProjects([
     { 행사명: "[P1]진행", 행사일: "2026-11-15", 실행가: "1,000" },
