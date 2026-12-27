@@ -5,7 +5,7 @@ import { diffText, flagCount, renderWatch, rowIdOf, unitText, watchPanel, type W
 
 const row = (o: Partial<WatchRow>): WatchRow => ({ key: "k", group: "비용", label: "항목", now: 1, prev: 1, unit: "원", flag: null, say: "", why: "", ...o });
 const D: WatchDetail = { cols: [{ label: "계정", unit: null }, { label: "올해", unit: "원" }, { label: "몫", unit: "%", part: "달마다" }], how: "올해에서 작년을 뺍니다.",
-  rows: [{ key: "831", cells: ["지급수수료", 1_234_567, 0.123], flag: "주의" }, { key: "812", cells: ["여비", null, null], flag: null }] };
+  rows: [{ key: "831", cells: ["지급수수료", 1_234_567, 0.123], flag: "주의", why: "작년보다 <3배> 늘었습니다." }, { key: "812", cells: ["여비", null, null], flag: null }] };
 const E = readWatchNotes(null);
 const ctx = (rows: WatchRow[], o: Partial<WatchCtx> = {}, detail: Watch["detail"] = () => D): WatchCtx =>
   ({ w: { rows, detail }, notes: E, year: "2026", to: 11, last: 11, saved: null, ...o });
@@ -108,6 +108,12 @@ describe("펼친 줄", () => {
     expect(h).not.toContain("data-pick");
     expect(h).toContain("1,234,567");
     expect(h).toContain("12.3%");
+  });
+  it("「주의」 줄의 까닭은 그 표 바로 위에 줄 이름과 함께, 주의가 없으면 없다", () => {
+    const h = watchPanel(ctx([row({})]), "a-k", null)!;
+    expect(h).toContain('<ul class="w-flags"><li><b>지급수수료</b> 작년보다 &lt;3배&gt; 늘었습니다.</li></ul>');
+    expect(h.indexOf("w-flags")).toBeLessThan(h.indexOf("<table"));
+    expect(watchPanel(ctx([row({})], {}, () => ({ ...D, rows: [D.rows[1]!] })), "a-k", null)).not.toContain("w-flags");
   });
   it("먼저 알아야 할 것은 표 위, 덧붙는 표는 표 아래, 계산 방법은 끝", () => {
     const h = watchPanel(ctx([row({})], {}, () => ({ ...D, caution: "작년은 3달뿐입니다.", extra: [{ title: "넣은 조건", cols: D.cols, rows: [] }] })), "a-k", null)!;
