@@ -15,6 +15,8 @@ export const ALL_SOURCES: Record<string, string> = {
   wehago_plan_detail: "위하고 자금계획(상세)",
   wehago_trial_balance: "위하고 합계잔액시산표",
   wehago_trial_balance_prev: "위하고 작년 말 시산표",
+  wehago_journal_prev2: "위하고 재작년 분개장", wehago_trial_balance_prev2: "위하고 재작년 말 시산표",
+  wehago_journal_prev3: "위하고 3년 전 분개장", wehago_trial_balance_prev3: "위하고 3년 전 말 시산표",
   wehago_loans: "위하고 차입금현황",
   wehago_fixed_assets: "위하고 고정자산관리대장",
   wehago_bs: "위하고 재무상태표",

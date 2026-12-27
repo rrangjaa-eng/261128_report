@@ -40,9 +40,9 @@ export interface AuditRow { table: string; rule: string; status: "통과" | "실
 
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
-/** 근거 전표 열쇠 중 화면에 항목이 없는 것. proj-(올해 프로젝트)·projp-(작년 프로젝트 표)·ar-(기일 지난 채권)·in-/out-(지난달 입출금). */
-export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" | "overdue" | "projectsPrev">): string[] {
-  const proj = new Set(m.projects.map((p) => `proj-${p.id}`)), prev = new Set((m.projectsPrev?.rows ?? []).map((p) => `projp-${p.id}`)), ar = new Set(m.overdue.map((r) => `ar-${r.id}`));
+/** 근거 전표 열쇠 중 화면에 항목이 없는 것. proj-(올해 프로젝트)·projp-(작년 프로젝트 표)·projp2-(재작년)·ar-(기일 지난 채권)·in-/out-(지난달 입출금). */
+export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" | "overdue" | "projectsPrev" | "projectsPrev2">): string[] {
+  const proj = new Set(m.projects.map((p) => `proj-${p.id}`)), prev = new Set([...(m.projectsPrev?.rows ?? []).map((p) => `projp-${p.id}`), ...(m.projectsPrev2?.rows ?? []).map((p) => `projp2-${p.id}`)]), ar = new Set(m.overdue.map((r) => `ar-${r.id}`));
   return Object.keys(m.evidence).filter((k) => !(proj.has(k) || prev.has(k) || ar.has(k) || /^(in|out)-/.test(k)));
 }
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */

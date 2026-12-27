@@ -23,13 +23,13 @@ describe("분개장: 새해 것으로 바꿀 때", () => {
     expect(Object.keys(out.save)).toEqual(["wehago_journal"]);
     expect(out.changed).toBe(false);
   });
-  it("세 해 앞 것은 버린다(작년·그 앞 해만)", () => {
+  it("앞 세 해(작년·재작년·3년 전)를 남기고 네 해 앞 것은 버린다", () => {
     const all = {
-      wehago_journal: { parts: { [jk(2027, 3)]: part("c") } },
-      wehago_journal_prev: { parts: { [jk(2025, 1)]: part("a"), [jk(2026, 2)]: part("b") } },
+      wehago_journal: { parts: { [jk(2028, 4)]: part("d") } },
+      wehago_journal_prev: { parts: { [jk(2025, 1)]: part("a"), [jk(2026, 2)]: part("b"), [jk(2027, 3)]: part("c") } },
     };
-    const out = yearSave(all, "wehago_journal", { [jk(2028, 4)]: { rows: [] } });
-    expect(Object.keys(out.save.wehago_journal_prev).sort()).toEqual([jk(2026, 2), jk(2027, 3)].sort());
+    const out = yearSave(all, "wehago_journal", { [jk(2029, 5)]: { rows: [] } });
+    expect(Object.keys(out.save.wehago_journal_prev).sort()).toEqual([jk(2026, 2), jk(2027, 3), jk(2028, 4)].sort());
   });
 });
 

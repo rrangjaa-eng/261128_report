@@ -96,6 +96,15 @@ describe("작년 자료 메모", () => {
     const c = jan(cur2027);
     expect(priorYearCaptures(c)).toBe(priorYearCaptures(c));
   });
+  // 1월에 작년 연간 보고를 내면 그 보고의 「작년」은 재작년이다. 예전엔 비어서 12월에 보던 비교 칸이 1월에 사라졌다(2026-12-27).
+  it("작년을 「올해」로 볼 때 앞 해들도 한 해씩 당긴다. 작년 초기이월은 그해 것이 아니라 넣지 않는다", async () => {
+    const { priorYearCaptures } = await import("./prioryear");
+    const one = (y: number, rows: unknown[]) => ({ label: `${y}`, parts: { [`start_date=${y}0101`]: { at: "x", rows } } });
+    const c = { ...jan(cur2027), wehago_journal_prev2: one(2025, [1]), wehago_journal_prev3: one(2024, [2]), wehago_trial_balance_prev2: one(2025, [3]), wehago_trial_balance_prev3: one(2024, [4]), wehago_opening_prev: one(2026, [5]), wehago_opening_trade_prev: one(2026, [6]) } as unknown as Captures;
+    const v = priorYearCaptures(c)!;
+    expect(["wehago_journal_prev", "wehago_journal_prev2", "wehago_trial_balance_prev", "wehago_trial_balance_prev2"].map((s) => Object.keys(v[s]!.parts)[0])).toEqual(["start_date=20250101", "start_date=20240101", "start_date=20250101", "start_date=20240101"]);
+    for (const s of ["wehago_journal_prev3", "wehago_trial_balance_prev3", "wehago_opening_prev", "wehago_opening_trade_prev"]) expect(v[s]).toBeUndefined();
+  });
   it("작년 자료에는 올린 엑셀 분개장을 넣지 않는다(올해 줄이 작년 분개장에 섞이지 않게)", async () => {
     const { priorYearCaptures } = await import("./prioryear");
     const c = { ...jan(cur2027), upload_journal: { label: "엑셀", parts: { "a.xlsx": { at: "2099-01-01T00:00:00Z", rows: [{ 전표일자: "2027-01-05", 전표번호: "1", Code: "81100", 계정과목: "x", 차변: 1, 대변: "" }] } } } };

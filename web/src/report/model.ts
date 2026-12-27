@@ -278,6 +278,8 @@ export interface ReportModel {
   profitGap?: ProfitGapModel | null;
   /** 작년(장부일의 앞 해) 프로젝트: 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02: 2025년에 끝난 프로젝트도 보이게). 작년 분개장이 없으면 null. */
   projectsPrev?: { year: string; rows: PrevYearProject[] } | null;
+  /** 재작년 프로젝트(재작년 분개장 줄로만, 같은 셈). 재작년 분개장이 없으면 null. */
+  projectsPrev2?: { year: string; rows: PrevYearProject[] } | null;
   plMonths: PLMonth[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd.cost
 
   // 본인 화면에만
@@ -321,6 +323,8 @@ export interface ReportModel {
   forecastLines?: ForecastLine[];
   /** 작년 손익(작년 분개장, 결산 대체 전표를 뺀 장부 값). same = 작년 1월~올해와 같은 달까지. 작년 분개장이 없으면 null. */
   prevYear?: PrevYear | null;
+  /** 재작년 손익(같은 꼴·같은 날까지, 사용자 2026-12-27 「재작년 칸 추가」). 숫자만 나란히 보이고 증감·주의는 작년과만 견준다. 재작년 분개장이 없으면 null. */
+  prevYear2?: PrevYear | null;
   /** 받을 돈 전체(장부 외상매출금 잔액). 초기이월이 없어 모르면 null. */
   arTotal?: Won | null;
   /** 빌린 돈(위하고 차입금현황, 잔액 있는 것). expired: 만기가 지났는데 잔액이 남음(전망에 상환 없음). */
@@ -365,4 +369,4 @@ export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: st
 export interface Loan { key?: string; name: string; balance: Won; due: string | null; dueFrom?: "입력" | "차입금현황" | null; /** 직접 넣은 만기일의 상태: 완료(연장 완료)·예정(연장 예정, 미확정)·상환(만기 상환 예정). */ dueState?: "완료" | "예정" | "상환" | null; expired: boolean; kind: string; ledger?: Won | null; listed?: Won | null;
   interestAfterDue?: string | null; interestLast?: string | null; repaid?: Won; interest?: Won; pay?: { amount: Won; day: number; how: string } }
 export type { StatementSection, StatementRow } from "../calc/statement";
-export interface Statement { asOf: string; rows: StatementRow[]; /** 작년 말(작년 12/31 시산표) 자산·부채 총계. 없으면 null. */ prevEnd?: { assets: Won; liabilities: Won } | null }
+export interface Statement { asOf: string; rows: StatementRow[]; /** 작년 말(작년 12/31 시산표) 자산·부채 총계. 없으면 null. */ prevEnd?: { assets: Won; liabilities: Won } | null; /** 재작년 말(재작년 12/31 시산표). 없으면 null. */ prevEnd2?: { assets: Won; liabilities: Won } | null }

@@ -36,6 +36,9 @@ export interface CheckInputs {
   prevJournalRows?: RawRow[] | null;
   /** wehago_trial_balance_prev(작년 12/31 시산표). asOf 는 info.기준일(YYYYMMDD), 모르면 null. 자료가 없으면 null. */
   prevTrial?: { rows: RawRow[]; asOf: string | null } | null;
+  /** 재작년 분개장·재작년 12/31 시산표(calc/yearview.ts 가 가름). 견주는 칸에만 쓴다. 자료가 없으면 없음. */
+  prev2JournalRows?: RawRow[];
+  prev2Trial?: { rows: RawRow[]; asOf: string | null };
   /** wehago_fixed_assets(위하고 고정자산관리대장, 확장 0.9.5). year 는 받은 해(화면 기본 = 그해). 자료가 없으면 null. */
   fixedAssets?: { rows: RawRow[]; year: number | null } | null;
   /** wehago_card(위하고 신용카드 카드사 매입, 전표상태 포함). 자료가 없으면 null. */
@@ -166,7 +169,8 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     return { source, label: c[source]!.label, received, reported };
   });
 
-  const pt = latest(entries(c, "wehago_trial_balance_prev"));
+  const yearEndTrial = (s: string) => { const e = latest(entries(c, s)); return e ? { rows: e[1].rows as RawRow[], asOf: normDate(e[1].info?.기준일) } : null; };
+  const trial2 = yearEndTrial("wehago_trial_balance_prev2");
   // 같은 줄이 다른 조각에 또 있으면 한 번만(같은 건을 두 번 세지 않게).
   const overlap: NonNullable<CheckInputs["overlap"]> = [];
   const once = (s: string, keyOf: (r: RawRow, part: string) => string) => {
@@ -196,7 +200,8 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   return {
     journalRows, opening, trial, counts, bookDay: bookDayOf(c, xj.lastDay), planDay: receivedDay(receivedAt(c.wehago_plan_detail)),
     prevJournalRows: c.wehago_journal_prev ? allRows(c, "wehago_journal_prev") : null,
-    prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
+    prevTrial: yearEndTrial("wehago_trial_balance_prev"),
+    ...(c.wehago_journal_prev2 ? { prev2JournalRows: allRows(c, "wehago_journal_prev2") } : {}), ...(trial2 ? { prev2Trial: trial2 } : {}),
     cardRows: cardBad ? null : cardAll, ...(cardBad ? { cardNotCompany: true } : {}),
     fixedAssets: fixedAssetsOf(entries(c, "wehago_fixed_assets")),
     // 차입금현황은 받을 때의 목록이라 가장 늦게 받은 조각 하나만(시산표처럼, 옛 조각에만 남은 갚은 차입금은 세지 않음. 전수 조사 A2).

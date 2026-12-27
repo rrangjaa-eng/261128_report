@@ -2,6 +2,7 @@
 // 계산은 「계산할 해(book.year)」의 자료를 늘 같은 이름으로 받는다:
 //   wehago_journal = 계산할 해 분개장, wehago_journal_prev = 그 앞 해 분개장(조각 열쇠의 해로 가름 — 서버 병합·그냥 본 화면으로 섞여 들어온 다른 해 조각은 빠짐)
 //   wehago_trial_balance = 기준일이 계산할 해인 시산표, wehago_trial_balance_prev = 앞 해 12/31 시산표
+//   …_prev2·_prev3 = 그 앞 해(재작년)와 3년 전의 분개장·12/31 시산표. 견주는 칸에만 쓴다. 3년 전은 1~5월에 작년을 다시 셀 때의 재작년이다(closing/prioryear.ts, 사용자 2026-12-27)
 //   wehago_opening(_trade) = 계산할 해 초기이월, wehago_opening_prev(_trade_prev) = 앞 해 초기이월
 // 계산할 해: 오늘의 해. 단 오늘의 해 분개장에 오늘까지 전표가 하나도 없으면(1월 첫 전표 전) 앞 해 — 화면이 사라지지 않고 작년 말 기준으로 보인다.
 // 위하고가 아직 새해로 이월하지 않았으면(그해 초기이월이 없거나 모두 0) 작년 말 잔액(작년 초기이월 + 작년 전표)을 그해 초기이월로 쓰고,
@@ -33,6 +34,8 @@ export interface BookYear {
 }
 
 const J = "wehago_journal", JP = "wehago_journal_prev", TB = "wehago_trial_balance", TBP = "wehago_trial_balance_prev";
+/** 재작년·3년 전 자리: [이름 끝, 몇 해 전, 화면 이름]. */
+const OLDER = [["2", 2, "재작년"], ["3", 3, "3년 전"]] as const;
 const OP = "wehago_opening", OPP = "wehago_opening_prev", OT = "wehago_opening_trade", OTP = "wehago_opening_trade_prev";
 const param = (key: string, name: string) => new RegExp(`(?:^|&)${name}=([^&]*)`).exec(key)?.[1] ?? null;
 type Entry = { source: string; key: string; part: Part };
@@ -141,13 +144,15 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   const jl = (s: string, fallback: string) => c[s]?.label ?? fallback;
   put(J, jl(J, "위하고 분개장"), [jByYear.get(year)].filter((e): e is Entry => !!e));
   put(JP, jl(JP, "위하고 작년 분개장"), [jByYear.get(py)].filter((e): e is Entry => !!e));
+  for (const [n, back, ko] of OLDER) put(`${JP}${n}`, `위하고 ${ko} 분개장`, [jByYear.get(String(+year - back))].filter((e): e is Entry => !!e));
 
   // 시산표: 기준일이 계산할 해인 조각들(가장 늦은 기준일을 계산이 고름), 앞 해는 12/31 조각 하나.
   const tbs = [...entriesOf(c, TB), ...entriesOf(c, TBP)];
   const tbCur = tbs.filter((e) => trialAsOf(e)?.startsWith(year));
-  const tbPrev = newest(tbs.filter((e) => trialAsOf(e) === `${py}1231`));
+  const yearEndTrial = (y: string) => { const e = newest(tbs.filter((x) => trialAsOf(x) === `${y}1231`)); return e ? [e] : []; };
   put(TB, jl(TB, "위하고 합계잔액시산표"), tbCur);
-  put(TBP, jl(TBP, "위하고 작년 말 시산표"), tbPrev ? [tbPrev] : []);
+  put(TBP, jl(TBP, "위하고 작년 말 시산표"), yearEndTrial(py));
+  for (const [n, back, ko] of OLDER) put(`${TBP}${n}`, `위하고 ${ko} 말 시산표`, yearEndTrial(String(+year - back)));
 
   // 초기이월: 기수로 해를 안다. 기수를 모르는 조각은 그 자리의 해로 둔다(올해 자리 = 계산할 해, 작년 자리 = 앞 해: 예전과 같게).
   // 확장(0.11.21)은 기수가 바뀐 받기에서 예전 초기이월을 작년 자리(wehago_opening_prev·_trade_prev)로 옮겨 둔다.
