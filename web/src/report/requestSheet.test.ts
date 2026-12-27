@@ -3,7 +3,7 @@ import { makeSample } from "../mock/sample";
 import { requestGroup, renderRequests } from "./requestSheet";
 import { waitingPays } from "./readiness";
 import { payoutsOf } from "./docs";
-import type { RequestRow } from "./model";
+import type { PlanNoRequest, RequestRow } from "./model";
 
 const req = (id: string, over: Partial<RequestRow> = {}): RequestRow => ({ id, date: "2026-12-01", client: "가나상사", project: null, amount: 1_000, state: "승인 전", approval: "팀장 승인", due: null, inPlan: true, what: "대관료", ...over });
 const st = { added: new Set<string>() };
@@ -62,5 +62,48 @@ describe("지급 요청 화면", () => {
     const m = makeSample(); m.requests = [req("h", { client: "<b>가</b>", what: "<i>x" })];
     const h = renderRequests(m, st);
     expect(h).not.toContain("<b>가</b>"); expect(h).not.toContain("<i>x");
+  });
+});
+
+describe("요청 안 올라온 지급 · 매입 증빙 없는 요청 탭(사용자 카드 2026-12-27)", () => {
+  const no = (id: string, over: Partial<PlanNoRequest> = {}): PlanNoRequest => ({ id, client: "나라기획", booked: "2026-12-10", projects: [{ code: "P1", name: "봄 행사" }], what: "무대 설치", due: "2026-12-28", amount: 1_000, kind: "missing", ...over });
+  const pane = (h: string, k: string) => h.split(`data-span-pane="${k}"`).slice(1).join("");
+  const model = () => { const m = makeSample(); m.requests = [req("a"), req("b"), req("c", { state: "승인 끝남", rule: "paid-unbooked" }), req("d", { state: "승인 끝남", rule: "booked" })]; m.unbooked = []; m.planNoRequest = []; return m; };
+  it("단추 이름에 안 올라온 건수, 한 줄에 합계와 가장 빠른 지급일. 맞는지 볼 것은 따로 말하고, 원래 요청서 없는 것은 세지 않고 접는다", () => {
+    const m = model();
+    m.planNoRequest = [no("1"), no("2", { kind: "check", why: "금액이 다릅니다. 요청 400원 · 자금계획 500원", due: "2026-12-30", amount: 500 }), no("3", { kind: "none", due: "2026-12-27", amount: 70 })];
+    const h = renderRequests(m, st);
+    expect(h).toContain(">요청 안 올라온 지급 1</button>");
+    expect(pane(h, "noreq")).toContain("1건, 1,000원입니다. 가장 빠른 지급일은 12월 28일입니다. 요청이 올라오면 저절로 빠집니다. 요청과 맞는지 볼 지급이 1건 있습니다.");
+    for (const t of ["요청이 안 올라온 것", "요청과 맞는지 볼 것", "원래 요청서 없이 내는 것"]) expect(h).toContain(t);
+    expect(h).toMatch(/<tr class="[^"]*nd[^"]*"[^>]* id="r-nr-1"/);
+    expect(h).toMatch(/<tr class="[^"]*nd[^"]*"[^>]* id="r-nr-2"[\s\S]*?금액이 다릅니다\./);
+    expect(h).not.toMatch(/<tr class="[^"]*nd[^"]*"[^>]* id="r-nr-3"/);
+    expect(h.split("금액이 다릅니다.").length - 1).toBe(1);   // 까닭을 두 번 적지 않는다
+    expect(h).toContain("<b>금액이 다릅니다.</b> 요청 400원 · 자금계획 500원");
+  });
+  it("매입 증빙 없는 요청은 이미 있는 「장부에 아직 없는 지급 요청」에서 장부로 확인된 것만 뺀 것", () => {
+    const m = model(), ub = (id: string, approved: boolean) => ({ id, date: "2026-12-01", client: "가나상사", project: "[P1] 봄 행사", amount: 1_000, approved });
+    m.unbooked = [ub("a", false), ub("c", true), ub("d", true)];
+    const h = renderRequests(m, st);
+    expect(h).toContain(">매입 증빙 없는 요청 2</button>");
+    expect(h).toContain('id="r-ne-a"'); expect(h).toContain('id="r-ne-c"');
+    expect(h).not.toContain('id="r-ne-b"'); expect(h).not.toContain('id="r-ne-d"');
+    for (const t of ["아직 안 낸 요청", "대표 승인이 끝났는데 장부에서 못 찾은 것"]) expect(h).toContain(t);
+  });
+  it("금액이나 프로젝트를 몰라 장부와 견주지 못한 승인 전 요청도 빠뜨리지 않는다", () => {
+    const m = model();
+    m.requests = [req("u", { amount: null, project: { code: "P1", name: "" }, inPlan: false }), req("v", { inPlan: false }), req("w", { inPlan: true }), req("x", { inPlan: false, rule: "rejected" })];
+    const h = renderRequests(m, st);
+    expect(h).toContain("장부와 견주지 못한 것");
+    expect(["u", "v", "w", "x"].filter((id) => h.includes(`id="r-ne-${id}"`))).toEqual(["u", "v"]);
+  });
+  it("자료가 없으면 없다고 하고, 볼 것이 없으면 그렇게 적는다", () => {
+    const m = model();
+    expect(renderRequests(m, st)).toContain("요청이 안 올라온 지급이 없습니다.");
+    m.requests = []; delete m.planNoRequest;
+    const h = renderRequests(m, st);
+    expect(h).not.toContain("요청이 안 올라온 지급이 없습니다.");
+    expect(h).toContain("지급 요청 자료가 없습니다.");
   });
 });

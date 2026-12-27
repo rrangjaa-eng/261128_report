@@ -19,7 +19,7 @@
 | `web/src/report/extras.ts` | 대표 보고서에 넣을지 본인이 고르는 항목 일곱 가지의 목록·표·고른 상태. 셈은 `calc/usable`·`workload`·`ended`·`cardteam`·`clientchange` 와 `closing/deadlines`·`staffcost` 에 하나씩. |
 | `web/src/report/editsBox.ts` | 대표 보고 옆 「고친 곳」 표. 그리기만. 고친 값·줄 이름은 `report/edits.ts`(`editStatus`), 노란 줄과 되돌리기는 `reportPage.ts`. |
 | `web/src/report/cashSheet.ts` | 자금 화면 4주 표(3개월은 월간 보고와 같은 달 합계). 줄·확인할 것은 대표 보고 모델과 `readiness.ts` 를 읽기만 한다. |
-| `web/src/report/incomeSheet.ts` · `requestSheet.ts` · `web/src/planchg/sheet.ts` · `web/src/transfer/sheet.ts` | 자금 안쪽 표 넷(입금 예정·지급 요청·자금계획 변동·대량이체 파일). 그리기만. 입금 목록은 `report/incoming.ts`, 확인할 것은 `readiness.ts`, 계좌·나누기·저장은 `transfer/ui.ts` 에 있다. |
+| `web/src/report/incomeSheet.ts` · `requestSheet.ts` · `web/src/planchg/sheet.ts` · `web/src/transfer/sheet.ts` | 자금 안쪽 표 넷(입금 예정·지급 요청·자금계획 변동·대량이체 파일). 그리기만. 지급 요청 표의 옆 단추 「요청 안 올라온 지급」·「매입 증빙 없는 요청」은 보고 모델의 `planNoRequest`·`unbooked` 를 읽기만 한다. 입금 목록은 `report/incoming.ts`, 확인할 것은 `readiness.ts`, 계좌·나누기·저장은 `transfer/ui.ts` 에 있다. |
 | `web/src/report/plSheet.ts` | 손익·세금 첫 표(월간 보고에 들어가는 이번 달 손익, 옆 단추로 달마다). 매출부터 영업외 손익까지는 대표 보고 모델, 결산 조정·법인세·당기순이익은 결산 모델을 읽기만 한다. |
 | `web/src/costs/sheet.ts` | 비용표(보고 달·달마다). 숫자는 `costs/table.ts`, 확인할 것은 월별 손익(`plRows`)과 같은 말을 읽기만 한다. 줄의 전표는 펼칠 때 만든다(`report/sheet.ts` `mountSheet` 의 `fill`). |
 | `web/src/watch/sheet.ts` · `ui.ts` | 경영 살핌 표(달라진 것·모두·직접 적는 값). 숫자와 확인할 것은 `calc/watch.ts` 를 읽기만 한다. `ui.ts` 는 줄 펴기·견주는 달·직접 적는 값 저장. |

@@ -250,7 +250,7 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
         ["자금계획에 없는 요청", `${cnt(rp.requestsNotInPlan.length)}건 · ${wonT(rp.requestsNotInPlan.reduce((t, q) => t + q.amount, 0), "모름")}`],
         ["자금계획 후보가 여럿", `${cnt(rp.ambiguous.length)}건`],
         ["출금 전표 후보가 여럿", `${cnt(rj.ambiguous?.length ?? 0)}건`],
-        ["요청과 짝이 없는 자금계획 지급", `${cnt(rp.planNotInRequests.length)}건(요청 없이 잡힌 지급이라 점검하지 않음)`],
+        ["요청과 짝이 없는 자금계획 지급", `${cnt(rp.planNotInRequests.length)}건(건별로는 자금 › 지급 요청의 「요청 안 올라온 지급」)`],
         ["남아 있는 지난 자금계획", `${cnt(past.items.length)}건 중 끝난 것 ${cnt(past.items.length - missingActual - past.unknown.length)}건, 안 끝난 것 ${cnt(missingActual)}건, 판정할 수 없는 것 ${cnt(past.unknown.length)}건(원전표나 초기이월을 못 찾음)`],
       ],
       tables: [],

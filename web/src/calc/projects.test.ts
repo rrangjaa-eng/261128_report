@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { afterWithholding, parseProjects, projectResults } from "./projects";
+import { afterWithholding, parseProjects, projectResults, unbookedPending } from "./projects";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -330,5 +330,35 @@ describe("프로젝트 수익률: 장부 원가 0원 이하면 비움(사용자 
     const projects = parseProjects([{ 행사명: "[M]환불", 행사일: "2026-10-01" }]).items;
     const r = projectResults([L("20261001", "1", "40100", 0, 100, "M"), L("20261002", "2", "45100", -20, 0, "M")], projects, [], "20261130").projects.find((x) => x.code === "M")!;
     expect([r.revenue, r.cost, r.profit, r.rate, r.whole.rate]).toEqual([100, -20, 120, null, null]);
+  });
+});
+
+describe("승인 전 요청의 미지급금이 장부에 있는지(2026-12-27)", () => {
+  // 원가 줄은 금액이 달라(판관비로 적었거나 부가세가 1/11 이 아님) 못 잇지만 같은 프로젝트·거래처·금액의 미지급금을 세운 줄이 있는 것.
+  const pay = (id: string, over = {}) => ({ 번호: id, 행사명: "[P1]봄 행사", 파트너: "을", 금액: "330", 등록일: "2026-11-20", ...over });
+  const liab = (v: string, d = "20261118") => [L(d, v, "81100", 330, 0, "P1", "을", "복리후생비"), L(d, v, "25300", 0, 330, "P1", "을", "미지급금")];
+  const run = (ls: JournalLine[], ps: Record<string, string>[]) => projectResults(ls, parseProjects(rows).items, ps, "20261130").projects.find((p) => p.code === "P1")!;
+  it("미지급금 줄이 있으면 liab 표시만 하고 자금 전망에 쓰는 pending 금액은 그대로", () => {
+    const p = run(liab("1"), [pay("1")]);
+    expect(p.pending.amount).toBe(330);
+    expect(p.pending.items.map((q) => !!q.liab)).toEqual([true]);
+    expect(unbookedPending(p)).toEqual([]);
+  });
+  it("미지급금이 하나인데 요청이 둘이면 하나만 장부에 있는 것", () => {
+    expect(unbookedPending(run(liab("1"), [pay("1"), pay("2")])).length).toBe(1);
+  });
+  it("다른 요청과 이미 이어진 전표의 미지급금은 쓰지 않는다(매달 같은 금액)", () => {
+    const oct = [L("20261018", "9", "45500", 300, 0, "P1", "을", "외주용역비"), L("20261018", "9", "13500", 30, 0, "P1", "을", "부가세대급금"), L("20261018", "9", "25300", 0, 330, "P1", "을", "미지급금")];
+    const p = run(oct, [pay("1", { 사장님승인: "수락완료", 등록일: "2026-10-15" }), pay("2")]);
+    expect(unbookedPending(p).map((q) => q.id)).toEqual(["pay:n2"]);
+  });
+  it("승인 끝난 요청이 갚은 줄로 이어졌으면 그 미지급금은 남은 것으로 세지 않는다", () => {
+    const paid = [...liab("1", "20261018"), L("20261030", "3", "25300", 330, 0, "P1", "을", "미지급금")];
+    const p = run(paid, [pay("1", { 사장님승인: "수락완료", 등록일: "2026-10-15" }), pay("2")]);
+    expect(unbookedPending(p).map((q) => q.id)).toEqual(["pay:n2"]);
+  });
+  it("거래처나 프로젝트가 다르면 없는 것", () => {
+    expect(unbookedPending(run(liab("1").map((l) => ({ ...l, tradeCode: C("병"), tradeName: "병" })), [pay("1")])).length).toBe(1);
+    expect(unbookedPending(run(liab("1").map((l) => ({ ...l, projectCode: "P2" })), [pay("1")])).length).toBe(1);
   });
 });

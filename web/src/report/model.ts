@@ -215,6 +215,8 @@ export interface ClientOut { date: string; amount: Won; projects: { code: string
 export interface ClientRow { id: string; key: string; client: string; sales: Won; purchases: Won; ar: Won; arLate: Won; ap: Won; nextIn: { date: string; amount: Won } | null; outs: ClientOut[]; projects: { code: string; name: string; sales: Won; purchases: Won }[]; avgDays: number | null }
 /** 지급 요청 한 줄(지급 요청 탭). 승인 전 요청만 앞으로 나갈 출금이다. */
 export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; /** 못 읽으면 null(모름) */ amount: Won | null; state: "승인 전" | "승인 끝남"; /** 요청 하나의 판단 규칙 이름(calc/requestjudge.ts) */ rule?: string; approval: string; due: string | null; inPlan: boolean; /** 무엇에 대한 요청인지(상세의 품목·세부사항, 없으면 사유) */ what: string }
+/** 지급 요청과 짝이 없거나 맞는지 봐야 하는 자금계획 지급 한 줄(「요청 안 올라온 지급」 표). missing = 요청이 안 올라옴, check = 요청이 없다고 정하지 못함(까닭 why), none = 원전표에 프로젝트 코드가 없어 원래 요청서 없이 내는 것. */
+export interface PlanNoRequest { id: string; client: string; /** 원전표 날짜 */ booked: string | null; projects: { code: string; name: string }[]; what: string; due: string; amount: Won; kind: "missing" | "check" | "none"; why?: string }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }
 /** 근거 전표 한 줄(위하고 분개장). 본인 화면에서 숫자 아래 펼쳐 본다. */
 export interface EvidenceLine { date: string; no: string; account: string; client: string; memo: string; amount: Won }
@@ -293,6 +295,8 @@ export interface ReportModel {
   incoming?: { rows: Incoming[]; of: Record<string, InvoiceInfo>; paid: Record<string, { date: string; paidOn: string; days: number; amount: Won }[]> };
   /** 지급 요청 한눈에: 받은 요청 전부. 언제 등록한 것까지 볼지는 화면에서 고른다(requestSheet.ts). */
   requests?: RequestRow[];
+  /** 요청 안 올라온 지급(낼 날 순). 지급 요청 자료를 받은 적이 없으면 없음(모두 안 올라왔다고 읽히지 않게). */
+  planNoRequest?: PlanNoRequest[];
   costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
   /** 금액을 못 읽은 승인 전 지급 요청(이번 금요일 몫): 합계에서 빼고 「금액 모름 N건」. */
   unreadRequests: UnreadRequest[];
