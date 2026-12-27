@@ -41,7 +41,7 @@ function missTable(id: string, on: string, rows: MissRow[], names: readonly stri
     `<table class="csh csh-t csh-miss"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort(on, "date"), "d")}${th(ftSort("프로젝트", "proj", 1), "t")}${th(ftSort("내용", "what", 1), "t")}${th(ftSort("낼 날", "due", 1), "d now")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것", "wy")}</tr></thead><tbody>${rows.map(row).join("")}</tbody>
 <tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr></tfoot></table>`);
 }
-const NO_DATA = "지급 요청 자료가 없습니다.";
+const NO_DATA = "지급 요청 자료가 없습니다.", PAST = "지난 보고는 자금계획·장부와 견주지 않습니다.";
 const total = (xs: readonly { amount: number | null }[]) => wonT(sum(xs.filter((x): x is { amount: number } => x.amount !== null)));
 
 const KIND: Record<PlanNoRequest["kind"], number> = { missing: 0, check: 1, none: 2 };
@@ -56,13 +56,13 @@ function noRequestSpan(m: ReportModel): Span {
   const xs = m.planNoRequest, see = (xs ?? []).filter((x) => x.kind === "missing"), check = (xs ?? []).filter((x) => x.kind === "check").length, first = see.map((x) => x.due).sort()[0];
   const rows = (xs ?? []).map((x): MissRow => ({ id: x.id, client: x.client, on: x.booked, projects: x.projects, what: x.what, due: x.due, amount: x.amount, g: KIND[x.kind], ...said(x) })).sort((a, b) => a.g - b.g);
   return { k: "noreq", name: `요청 안 올라온 지급${see.length ? ` ${cnt(see.length)}` : ""}`, title: "자금계획에는 있는데 지급 요청이 안 올라온 지급",
-    lead: !xs ? NO_DATA : [first ? `${cnt(see.length)}건, ${total(see)}입니다. 가장 빠른 지급일은 ${mdKo(first)}입니다. 요청이 올라오면 저절로 빠집니다.` : "요청이 안 올라온 지급이 없습니다.", check ? `요청과 맞는지 볼 지급이 ${cnt(check)}건 있습니다.` : ""].filter(Boolean).join(" "),
-    html: missTable("nr", "전표일", rows, ["요청이 안 올라온 것", "요청과 맞는지 볼 것", "원래 요청서 없이 내는 것"], [2], xs ? "자금계획의 지급에 모두 지급 요청이 있습니다." : NO_DATA) };
+    lead: m.past ? PAST : !xs ? NO_DATA : [first ? `${cnt(see.length)}건, ${total(see)}입니다. 가장 빠른 지급일은 ${mdKo(first)}입니다. 요청이 올라오면 저절로 빠집니다.` : "요청이 안 올라온 지급이 없습니다.", check ? `요청과 맞는지 볼 지급이 ${cnt(check)}건 있습니다.` : ""].filter(Boolean).join(" "),
+    html: missTable("nr", "전표일", rows, ["요청이 안 올라온 것", "요청과 맞는지 볼 것", "원래 요청서 없이 내는 것"], [2], xs ? "자금계획의 지급에 모두 지급 요청이 있습니다." : m.past ? PAST : NO_DATA) };
 }
 
 /** 지급 요청은 있는데 장부에 미지급금(매입 증빙)이 없는 것. 「장부에 아직 없는 지급 요청」 가운데 출금 전표로 장부에 있다고 판단한 것(BOOKED 의 booked)만 뺀다. */
 function noEvidenceSpan(m: ReportModel): Span {
-  const rs = m.requests ?? [], ub = new Map((m.unbooked ?? []).map((u) => [u.id, u]));
+  const rs = m.past ? [] : m.requests ?? [], ub = new Map((m.unbooked ?? []).map((u) => [u.id, u]));
   const rows = rs.flatMap((r): MissRow[] => {
     const u = ub.get(r.id), before = r.state === "승인 전", blind = !u && before && !r.inPlan && r.rule !== "rejected" && (r.amount === null || !r.project);
     if (r.rule === "booked" || (!u && !blind)) return [];
@@ -71,8 +71,8 @@ function noEvidenceSpan(m: ReportModel): Span {
       : before ? { ...base, g: 0, bold: "매입 증빙을 받아 장부에 넣어야 합니다." } : { ...base, g: 2, bold: "장부에서 같은 금액을 못 찾았습니다.", why: "금액이 다르게 들어갔는지 봅니다." }];
   }).sort((a, b) => a.g - b.g || ((a.due ?? "9") < (b.due ?? "9") ? -1 : (a.due ?? "9") > (b.due ?? "9") ? 1 : 0));
   return { k: "noev", name: `매입 증빙 없는 요청${rows.length ? ` ${cnt(rows.length)}` : ""}`, title: "지급 요청은 있는데 장부에 미지급금이 없는 것",
-    lead: !rs.length ? NO_DATA : rows.length ? `${cnt(rows.length)}건, ${total(rows)}입니다. 매입 증빙이 장부에 들어오면 저절로 빠집니다.` : "매입 증빙이 없는 지급 요청이 없습니다.",
-    html: missTable("ne", "등록일", rows, ["아직 안 낸 요청", "장부와 견주지 못한 것", "대표 승인이 끝났는데 장부에서 못 찾은 것"], [], rs.length ? "지급 요청에 모두 장부의 미지급금이나 전표가 있습니다." : NO_DATA) };
+    lead: m.past ? PAST : !rs.length ? NO_DATA : rows.length ? `${cnt(rows.length)}건, ${total(rows)}입니다. 매입 증빙이 장부에 들어오면 저절로 빠집니다.` : "매입 증빙이 없는 지급 요청이 없습니다.",
+    html: missTable("ne", "등록일", rows, ["아직 안 낸 요청", "장부와 견주지 못한 것", "대표 승인이 끝났는데 장부에서 못 찾은 것"], [], rs.length ? "지급 요청에 모두 장부의 미지급금이나 전표가 있습니다." : m.past ? PAST : NO_DATA) };
 }
 
 export function renderRequests(m: ReportModel, st: ViewState): string {

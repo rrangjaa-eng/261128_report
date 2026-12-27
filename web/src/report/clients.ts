@@ -1,5 +1,4 @@
 // 거래처 한눈에(사용자 선택 2026-12-02 「탭 추가」). 새 계산이 아니라 이미 있는 숫자를 거래처코드로 한 줄에 모은다.
-import { plSection } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { tradeKey } from "../calc/keys";
 import type { ClientOut, ClientRow } from "./model";
@@ -19,8 +18,8 @@ export interface ClientIn {
   projectName: (code: string) => string;
 }
 
-/** 매입 전표에 적힌 프로젝트 코드(원가·판관비 줄, 겹치면 한 번). */
-export const costProjects = (lines: readonly JournalLine[]): string[] => [...new Set(lines.filter((l) => { const k = plSection(l.account); return k === "원가" || k === "판관비"; }).map((l) => l.projectCode).filter((c): c is string => !!c))];
+/** 매입 전표에서 그 거래처의 줄에 적힌 프로젝트 코드(겹치면 한 번). 한 전표에 다른 거래처가 함께 있어도 남의 프로젝트를 붙이지 않는다. */
+export const payeeProjects = (lines: readonly JournalLine[], tradeCode: string): string[] => [...new Set(lines.filter((l) => tradeKey(l.tradeCode) === tradeKey(tradeCode)).map((l) => l.projectCode).filter((c): c is string => !!c))];
 
 /** 열쇠는 거래처코드(앞 0 뗌). 코드 없는 장부 줄만 이름으로 묶고, 그런 줄에는 미수·미지급을 잇지 않는다(확실한 키만). */
 export function clientRows(x: ClientIn, id: (k: string) => string): ClientRow[] {

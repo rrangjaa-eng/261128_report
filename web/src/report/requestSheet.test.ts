@@ -98,6 +98,12 @@ describe("요청 안 올라온 지급 · 매입 증빙 없는 요청 탭(사용�
     expect(h).toContain("장부와 견주지 못한 것");
     expect(["u", "v", "w", "x"].filter((id) => h.includes(`id="r-ne-${id}"`))).toEqual(["u", "v"]);
   });
+  it("지난 보고는 견주지 않았다고 적고, 없다고 하지 않는다", () => {
+    const m = model(); m.past = { latest: "2026-12-27" }; delete m.planNoRequest; m.unbooked = [];
+    const h = renderRequests(m, st);
+    expect(h).toContain("지난 보고는 자금계획·장부와 견주지 않습니다.");
+    for (const t of ["요청이 안 올라온 지급이 없습니다.", "매입 증빙이 없는 지급 요청이 없습니다.", "모두 지급 요청이 있습니다"]) expect(h).not.toContain(t);
+  });
   it("자료가 없으면 없다고 하고, 볼 것이 없으면 그렇게 적는다", () => {
     const m = model();
     expect(renderRequests(m, st)).toContain("요청이 안 올라온 지급이 없습니다.");

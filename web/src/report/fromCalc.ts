@@ -68,7 +68,7 @@ import { payProject } from "../calc/payments";
 import { byDateId, addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso, mdPad } from "../calc/util";
 import type { CheckResult, Evidence } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
-import { clientRows, costProjects } from "./clients";
+import { clientRows, payeeProjects } from "./clients";
 import { backlog, renderBacklog } from "../calc/backlog";
 import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
@@ -461,7 +461,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }
 
   const linesOfVoucher = groupByVoucher(bothYears), linkOf = new Map(planLinks.map((l) => [l.planId, l]));
-  const originOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? linesOfVoucher.get(l.vouchers[0]!) ?? [] : []; };   // 금액까지 맞은 원전표만
+  const originsOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? l.vouchers.map((v) => linesOfVoucher.get(v) ?? []) : []; };   // 금액까지 맞은 원전표만(같은 날·거래처·금액이면 여럿)
+  const originOf = (id: string) => originsOf(id)[0] ?? [];
   const projName = (code: string) => projByCode.get(code)?.name ?? "";
   const incoming = incomingOf({ plan: plan.items, done: planDone, links: planLinks, vouchers: linesOfVoucher, trades: ar.trades, asOf, end4, rid, projectName: projName,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ id: rid(e.id), src: e.id })) });
@@ -1194,7 +1195,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ar: ar.trades, ap: apTrades,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ tradeCode: lateCode(e.id), amount: e.amount })),
     planIn: past ? [] : incoming.rows,
-    planOut: past ? [] : openOuts.map((p) => ({ tradeCode: p.tradeCode, tradeName: p.tradeName || p.itemName || p.label, date: iso(planOutOn(p)), amount: p.amount, projects: costProjects(soleVoucherLines(linkOf.get(p.id), linesOfVoucher)).map((code) => ({ code: rid(code), name: projName(code) })) })),
+    planOut: past ? [] : openOuts.map((p) => ({ tradeCode: p.tradeCode, tradeName: p.tradeName || p.itemName || p.label, date: iso(planOutOn(p)), amount: p.amount, projects: payeeProjects(soleVoucherLines(linkOf.get(p.id), linesOfVoucher), p.tradeCode).map((code) => ({ code: rid(code), name: projName(code) })) })),
     habits: coll.habits, projectName: projName,
   }, rid);
   const requests: RequestRow[] = payRows.map((r): RequestRow | null => {
@@ -1206,13 +1207,16 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }).filter((x): x is RequestRow => !!x).sort(requestOrder);
   // 요청 안 올라온 지급(사용자 카드 2026-12-27): 자금계획 지급 줄마다 지급 요청과 견준 결과(rvp)를 읽는다. 요청이 있을 수 있는 줄은 「없음」으로 정하지 않고 까닭을 적는다.
   const cashOut = new Set(rj.paid.map((x) => x.payId)), sentReq = (id: string) => cashOut.has(id) || isPaidApproval(payById.get(id)!);   // 이미 낸 요청: 대표 승인 끝 또는 출금 전표를 찾음(원가만 장부에 있는 것은 아직 안 낸 것)
-  const looseReqs = [...rvp.requestsNotInPlan.map((q) => q.payId), ...rvp.ambiguous].filter((id) => !sentReq(id) && !reqRule(id, "rejected"));
-  const planNoRequest = !payRows.length ? undefined : (past ? [] : openOuts).flatMap((p): PlanNoRequest[] => {
-    const payId = reqOfPlan.get(p.id), diff = payId && rvp.amountDiff[payId], origin = originOf(p.id), codes = [...new Set(origin.map((l) => l.projectCode).filter((c): c is string => !!c))];
+  const looseReqs = [...payById.keys()].filter((id) => !planOfReq.has(id) && !sentReq(id) && !reqRule(id, "rejected"));   // 자금계획과 짝이 없는 아직 안 낸 요청(금액을 못 읽은 것도)
+  const planNoRequest = !payRows.length || past ? undefined : openOuts.flatMap((p): PlanNoRequest[] => {
+    const payId = reqOfPlan.get(p.id), diff = payId && rvp.amountDiff[payId], origins = originsOf(p.id), origin = origins[0] ?? [], byVoucher = origins.map((ls) => payeeProjects(ls, p.tradeCode)), codes = [...new Set(byVoucher.flat())];
     const same = freePlanIds.has(p.id) ? looseReqs.find((id) => parseLooseAmount(payById.get(id)!.금액) === p.amount) : undefined;
+    const kin = looseReqs.some((id) => reqTrade(id) === tradeKey(p.tradeCode) && (() => { const c = payProject(payById.get(id)!, projRef).code; return !c || codes.includes(c); })());
     const why = payId ? (reqRule(payId, "rejected") ? "짝이 되는 지급 요청을 대표가 반려했습니다." : diff ? `요청은 있는데 금액이 다릅니다. 요청 ${wonT(diff.requestAmount)} · 자금계획 ${wonT(diff.planAmount)}` : sentReq(payId) ? "짝이 되는 지급 요청은 이미 낸 것입니다. 새 요청이 필요한지 봅니다." : null)
       : !freePlanIds.has(p.id) ? "거래처와 금액이 같은 지급이 여럿이라 어느 요청의 것인지 정하지 못했습니다."
-      : same ? `금액이 같은 지급 요청(${str(payById.get(same)!.파트너)})이 있는데 거래처나 프로젝트가 맞지 않습니다.` : !origin.length ? "자금계획과 금액이 같은 원전표를 장부에서 찾지 못해 요청서가 필요한 지급인지 알 수 없습니다." : "";
+      : kin ? "같은 거래처의 지급 요청이 있는데 금액이 이 지급과 다릅니다. 나눠 올렸거나 합쳐 올린 요청인지 봅니다."
+      : same ? `금액이 같은 지급 요청(${str(payById.get(same)!.파트너)})이 있는데 거래처나 프로젝트가 맞지 않습니다.` : !origin.length ? "자금계획과 금액이 같은 원전표를 장부에서 찾지 못해 요청서가 필요한 지급인지 알 수 없습니다."
+      : codes.length && byVoucher.some((x) => !x.length) ? "금액이 같은 원전표가 여럿이고 프로젝트가 있는 것과 없는 것이 섞여 있습니다." : "";
     if (why === null) return [];
     return [{ id: rid(p.id), client: p.tradeName || p.itemName || p.label, booked: origin[0] ? iso(origin[0].date) : null, projects: codes.map((c) => ({ code: rid(c), name: projName(c) })), what: origin.find((l) => l.credit === p.amount)?.remark || p.itemName,
       due: iso(planOutOn(p)), amount: p.amount, ...(why ? { kind: "check" as const, why } : { kind: codes.length ? "missing" as const : "none" as const }) }];

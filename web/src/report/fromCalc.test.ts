@@ -658,6 +658,21 @@ describe("요청 안 올라온 지급 · 매입 증빙 없는 요청(사용자 �
     expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 파트너: "모르는 이름" })]))).toEqual([[300, "check"]]);
     expect(kinds(run([], [plan("11", 300)], [other]))).toEqual([[300, "check"]]);
   });
+  it("같은 거래처·프로젝트의 요청이 금액만 다르게(나눠서, 합쳐서, 못 읽게) 올라와 있으면 맞는지 볼 것", () => {
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 금액: "120" }), pay({ 번호: "2", 금액: "180" })]))).toEqual([[300, "check"]]);
+    expect(kinds(run([...ap("11", 100, PJ), ...ap("12", 200, PJ)], [plan("11", 100), plan("12", 200)], [other, pay()]))).toEqual([[200, "check"], [100, "check"]]);
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 금액: "미정" })]))).toEqual([[300, "check"]]);
+  });
+  it("프로젝트는 그 거래처의 줄에서만 읽고, 전표가 여럿인데 프로젝트가 있는 것과 없는 것이 섞이면 맞는지 볼 것", () => {
+    const two = [...ap("11", 300, PJ), ...ap("12", 300, "", "83100")];
+    expect(kinds(run(two, [plan("11", 300), plan("12", 300)], [other]))).toEqual([[300, "check"], [300, "check"]]);
+    const mixed = [...ap("11", 300, "", "83100"), j("20261125", "11", "113", "45500", "외주용역비", 70, 0, "3", "C", PJ), j("20261125", "11", "114", "25300", "미지급금", 0, 70, "3", "C", PJ)];
+    expect(run(mixed, [plan("11", 300)], [other]).planNoRequest).toMatchObject([{ kind: "none", projects: [] }]);
+  });
+  it("지난 보고는 견주지 않았으므로 목록을 만들지 않는다", () => {
+    const past = buildOwn(caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [other] } } } } as Captures), "20261130", { minCash: null, until: "20261127" })!.model;
+    expect(past.past).toBeTruthy(); expect(past.planNoRequest).toBeUndefined();
+  });
   it("지급 요청 자료가 없으면 목록을 만들지 않는다(모두 없다고 읽히지 않게)", () => {
     expect(run(ap("11", 300, PJ), [plan("11", 300)], null).planNoRequest).toBeUndefined();
   });

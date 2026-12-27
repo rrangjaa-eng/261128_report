@@ -357,6 +357,18 @@ describe("승인 전 요청의 미지급금이 장부에 있는지(2026-12-27)",
     const p = run(paid, [pay("1", { 사장님승인: "수락완료", 등록일: "2026-10-15" }), pay("2")]);
     expect(unbookedPending(p).map((q) => q.id)).toEqual(["pay:n2"]);
   });
+  it("요청과 이어지지 않은 출금으로 이미 갚았거나, 음수 전표·반대 전표로 취소한 미지급금은 남은 것이 아니다", () => {
+    const again = [pay("2")], left = (ls: JournalLine[]) => unbookedPending(run(ls, again)).length;
+    expect(left([...liab("1", "20260310"), L("20260410", "3", "25300", 330, 0, "P1", "을", "미지급금")])).toBe(1);
+    expect(left([...liab("1"), L("20261118", "2", "25300", 0, -330, "P1", "을", "미지급금")])).toBe(1);
+    expect(left([...liab("1"), L("20261119", "2", "25300", 330, 0, "P1", "을", "미지급금")])).toBe(1);
+    // 옛것은 갚고 새로 선 것이 남았으면 장부에 있는 것
+    expect(left([...liab("1", "20260310"), L("20260410", "3", "25300", 330, 0, "P1", "을", "미지급금"), ...liab("5")])).toBe(0);
+  });
+  it("한 전표에 여러 거래처가 있어도 다른 거래처의 요청 때문에 빠지지 않는다", () => {
+    const both = [...liab("1"), L("20261118", "1", "45500", 500, 0, "P1", "병", "외주용역비"), L("20261118", "1", "25300", 0, 500, "P1", "병", "미지급금")];
+    expect(unbookedPending(run(both, [pay("1"), pay("2", { 파트너: "병", 금액: "500", 사장님승인: "수락완료" })]))).toEqual([]);
+  });
   it("거래처나 프로젝트가 다르면 없는 것", () => {
     expect(unbookedPending(run(liab("1").map((l) => ({ ...l, tradeCode: C("병"), tradeName: "병" })), [pay("1")])).length).toBe(1);
     expect(unbookedPending(run(liab("1").map((l) => ({ ...l, projectCode: "P2" })), [pay("1")])).length).toBe(1);

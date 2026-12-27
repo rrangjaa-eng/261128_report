@@ -384,14 +384,13 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   }
 
   // 승인 전 요청의 미지급금이 장부에 서 있는지(2026-12-27). 같은 프로젝트·거래처코드·금액의 세운 줄(대변)만 보고, 줄 하나는 요청 하나에만.
-  // 다른 요청과 이어졌거나 후보인 전표의 미지급금은 그 요청의 것이라 뺀다. 승인 끝난 요청이 갚은 줄(차변)로 이어졌으면 그 앞에 세운 줄 하나도 뺀다.
-  const taken = new Set([...used, ...reserved].map(voucherKey)), settled = [...liabUsed].filter((l) => l.debit > 0);
+  // 갚은 줄(차변)이나 취소한 음수 줄마다 먼저 세운 줄부터 하나씩 끝난 것으로 보고, 다른 요청과 이어졌거나 후보인 전표의 그 거래처 미지급금도 그 요청의 것이라 뺀다.
+  const own = (l: JournalLine) => `${voucherKey(l)}|${tradeKey(l.tradeCode)}`, taken = new Set([...used, ...reserved].map(own));
   for (const r of by.values()) for (const q of r.pending.items) {
     const t = q.ahead ? null : resolveTrade(idx, q.partner);
     if (t?.status !== "ok") continue;
-    const same = (l: JournalLine) => l.projectCode === r.code && tradeKey(l.tradeCode) === t.code;
-    const open = (liabLines.get(r.code) ?? []).filter((l) => l.credit === q.amount && same(l) && !liabUsed.has(l) && !taken.has(voucherKey(l)));
-    const hit = open[settled.filter((l) => l.debit === q.amount && same(l)).length];
+    const ls = (liabLines.get(r.code) ?? []).filter((l) => tradeKey(l.tradeCode) === t.code), closed = ls.filter((l) => l.debit === q.amount || l.credit === -q.amount).length;
+    const hit = ls.filter((l) => l.credit === q.amount).sort((a, b) => a.date.localeCompare(b.date)).slice(closed).find((l) => !liabUsed.has(l) && !taken.has(own(l)));
     if (hit) { liabUsed.add(hit); q.liab = true; }
   }
 
