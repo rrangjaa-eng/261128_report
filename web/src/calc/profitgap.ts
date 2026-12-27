@@ -2,7 +2,7 @@
 // 기준은 장부다. 인트라넷 이익(견적 − 실행가)은 대어 보는 값으로만 쓰고 수익률·보고 숫자에 넣지 않는다.
 // 차이 = 장부 이익 − 인트라넷 이익 = (장부 매출 − 견적) − (장부 원가 − 실행가). 원인별 금액을 더하면 차이와 원 단위로 같다.
 // 프로젝트·요청은 코드로만 잇는다(projects.ts 결과를 그대로 씀). 이름으로 짐작하지 않는다.
-import { type ProjectResults } from "./projects";
+import { unbookedPending, type ProjectResults } from "./projects";
 import { netOfGross } from "./vat";
 import { ask, done, REOPENED, seenDone, unsure, watch, type Verdict } from "./judge";
 import { daysBetween } from "./util";
@@ -105,9 +105,8 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
     const revenue = r0(r.whole.revenue), cost = r0(r.whole.cost);
     const iProfit = r0(quote - budget), bProfit = r0(revenue - cost), diff = r0(bProfit - iProfit);
     const sn = stale.get(r.code) ?? { ids: [], amount: 0 };
-    // 미리 넣은 원가 줄에 이미 들어간 요청(ahead)은 장부 원가에 있으므로 「승인 전 요청」으로 세지 않는다(사용자 카드 2026-12-17).
-    const aheadIds = new Set(r.pending.items.filter((q) => q.ahead).map((q) => q.id));
-    const pend = aheadIds.size ? { ids: r.pending.ids.filter((id) => !aheadIds.has(id)), amount: r.pending.amount - r.pending.items.filter((q) => q.ahead).reduce((a, q) => a + q.amount, 0) } : { ids: r.pending.ids, amount: r.pending.amount };
+    // 미리 넣은 원가 줄이나 미지급금으로 이미 장부에 있는 요청은 「승인 전 요청」으로 세지 않는다(사용자 카드 2026-12-17, unbookedPending).
+    const open = unbookedPending(r), pend = { ids: open.map((q) => q.id), amount: open.reduce((a, q) => a + q.amount, 0) };
     const row: GapRow = { code: r.code, name: r.name, quote, budget, revenue, cost, iProfit, bProfit, diff, parts: [],
       paidNotBooked: sn, pending: pend, ambiguous: r.ambiguous.length, closed: opts.closedOf(r.code) };
     rows.push(row);

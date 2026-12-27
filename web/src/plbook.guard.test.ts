@@ -37,6 +37,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "calc/keys.ts": { n: 3, why: "넣었다 되돌린 줄 찾기(계정 무관)" },
   "calc/ledger.ts": { n: 3, why: "계정별 원장 잔액" },
   "calc/transfers.ts": { n: 4, why: "전표 하나의 입출금·정기예금 몫(voucherCash), 통장 간 이체 금액" },
+  "calc/projects.ts": { n: 1, why: "미지급금을 갚거나 취소한 금액(부채, 아직 남은 미지급금 찾기)" },
   "calc/prev.ts": { n: 2, why: "작년 분개장 차변·대변 합 맞음" },
   "calc/checks.ts": { n: 3, why: "전표 차변·대변 맞음" },
   "calc/budget.ts": { n: 1, why: "부가세대급금(자산) 합" },

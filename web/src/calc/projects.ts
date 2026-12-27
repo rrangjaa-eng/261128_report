@@ -7,7 +7,7 @@ import { inAny, PAYABLES } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
-import { tradeKey } from "./keys";
+import { tradeKey, voucherKey } from "./keys";
 import { payProject } from "./payments";
 import { evIso, type CheckResult } from "./checks";
 import { isCardPay, payDue, payIdOf, payReg } from "./payreq";
@@ -111,7 +111,9 @@ export interface ProjectResult {
   /** 장부에 아직 없는 지급 요청. items = 요청마다 금액(부가세 포함 원문)·예정일(지급예정일, 없으면 지급요청일, 둘 다 없으면 null)·거래처. */
   pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string; /** 등록일 */ reg?: string | null;
     /** 기준일 뒤 날짜로 미리 넣은 원가 줄에 이미 들어감(matchedAhead). 자금 전망(남은 예산의 요청 몫)에는 그대로 남기고, 장부와 견주는 곳(차이·「장부에 없는 요청」)에서는 뺀다. */
-    ahead?: true }[] };
+    ahead?: true;
+    /** 원가 줄로는 못 이었지만 같은 프로젝트·거래처코드·금액의 미지급금이 장부에 서 있음(판관비로 적었거나 부가세가 1/11 이 아닌 것). ahead 처럼 자금 전망에는 남기고 장부와 견주는 곳에서만 뺀다. */
+    liab?: true }[] };
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   /** 아직 원가로 대체되지 않은 선급금(이미 낸 지출, prepaid.ts open). 원가·수익률에는 넣지 않고 남은 예산의 쓴 금액에만 더한다. */
@@ -120,6 +122,9 @@ export interface ProjectResult {
   /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
   old?: { client: string; eventDate: string | null; eventStart: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
 }
+
+/** 승인 전 요청 가운데 장부에 아직 없는 것: 미리 넣은 원가 줄(ahead)이나 미지급금(liab)으로 이미 장부에 있는 것은 뺀다. 장부와 견주는 곳(차이·「장부에 아직 없는 지급 요청」)은 모두 이것을 쓴다. */
+export const unbookedPending = (r: Pick<ProjectResult, "pending">) => r.pending.items.filter((q) => !q.ahead && !q.liab);
 
 export interface ProjectResults {
   projects: ProjectResult[];
@@ -378,6 +383,16 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     stalePayments.length = 0; stalePayments.push(...keep);
   }
 
+  // 승인 전 요청의 미지급금이 장부에 서 있는지(2026-12-27). 같은 프로젝트·거래처코드·금액의 세운 줄(대변)만 보고, 줄 하나는 요청 하나에만.
+  // 갚았거나 취소한 것(openLiabs)은 빼고, 다른 요청과 이어졌거나 후보인 전표의 그 거래처 미지급금도 그 요청의 것이라 뺀다.
+  const own = (l: JournalLine) => `${voucherKey(l)}|${tradeKey(l.tradeCode)}`, taken = new Set([...used, ...reserved].map(own));
+  for (const r of by.values()) for (const q of r.pending.items) {
+    const t = q.ahead ? null : resolveTrade(idx, q.partner);
+    if (t?.status !== "ok") continue;
+    const hit = openLiabs((liabLines.get(r.code) ?? []).filter((l) => tradeKey(l.tradeCode) === t.code)).find((l) => l.credit === q.amount && !liabUsed.has(l) && !taken.has(own(l)));
+    if (hit) { liabUsed.add(hit); q.liab = true; }
+  }
+
   for (const r of by.values()) {
     r.revenue += 0; r.cost += 0;
     r.profit = r.revenue - r.cost + 0;
@@ -414,6 +429,22 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,
     },
   };
+}
+
+/**
+ * 한 프로젝트·거래처의 미지급금 줄에서 아직 남은 세운 줄(대변), 먼저 세운 것부터.
+ * 갚은 줄(차변)과 취소한 음수 대변은 금액이 같은 세운 줄부터 하나씩 지우고, 짝이 없는 것(여러 건을 묶어 냄)은 그날까지 세운 것 중 먼저 세운 것부터 금액만큼 지운다. 일부만 갚은 줄은 남은 것이다.
+ */
+function openLiabs(ls: readonly JournalLine[]): JournalLine[] {
+  const byDate = (a: JournalLine, b: JournalLine) => a.date.localeCompare(b.date);
+  const owed = ls.filter((l) => l.credit > 0).sort(byDate).map((line) => ({ line, left: line.credit }));
+  const bundled = ls.filter((l) => l.debit > 0 || l.credit < 0).sort(byDate).map((l) => ({ date: l.date, pay: l.debit - l.credit })).filter((p) => {
+    const same = owed.find((o) => o.left === p.pay);
+    if (same) same.left = 0;
+    return !same;
+  });
+  for (const p of bundled) for (const o of owed) if (o.line.date <= p.date) { const x = Math.min(p.pay, o.left); o.left -= x; p.pay -= x; }
+  return owed.filter((o) => o.left > EPS).map((o) => o.line);
 }
 
 /** 원 단위 끝수 차이(1원 미만)인지. ÷1.1 은 끝수를 버리거나 올려 적으므로 이만큼만 같은 금액으로 본다. */

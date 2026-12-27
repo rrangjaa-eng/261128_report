@@ -623,3 +623,60 @@ describe("대표에게 알릴 새 항목(사용자 2026-12-27): 한 번 계산�
     expect([m?.usable, m?.fixedAvg]).toEqual([null, null]);
   });
 });
+
+describe("요청 안 올라온 지급 · 매입 증빙 없는 요청(사용자 카드 2026-12-27)", () => {
+  // 미지급금 전표: 거래처 B(2), 프로젝트 코드 pj 가 있거나 없음
+  const ap = (no: string, amount: number, pj: string, acct = "45500") => [j("20261125", no, `${no}1`, acct, "외주용역비", amount, 0, "2", "B", pj), j("20261125", no, `${no}2`, "25300", "미지급금", 0, amount, "2", "B", pj)];
+  const plan = (no: string, amount: number, date = "20261211") => ({ date, yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: String(amount), rmk_fplan: `매입 - 0000000002-20261125${no.padStart(2, "0")}-` });
+  const PJ = "[W1][P1] 행사";
+  const run = (lines: unknown[], plans: unknown[], pays: unknown[] | null) => buildOwn(caps({
+    wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal, ...lines] } } },
+    wehago_plan_detail: { label: "자금계획", parts: { "date=202612&cd_fitem=1": { at, rows: plans } } },
+    ...(pays ? { intranet_payments: { label: "지급", parts: { p: { at, rows: pays } } } } : {}),
+  } as Captures), "20261130")!.model;
+  const other = { 번호: "90", 파트너: "먼 곳", 금액: "7", 등록일: "2026-11-25", 행사명: "[P1] 행사" };
+  const pay = (over = {}) => ({ 번호: "1", 파트너: "B", 금액: "300", 등록일: "2026-11-26", 행사명: "[P1] 행사", ...over });
+  const kinds = (m: ReturnType<typeof run>) => m.planNoRequest!.map((x) => [x.amount, x.kind]);
+
+  it("프로젝트 코드가 있으면 요청이 안 올라온 것, 없으면 원래 요청서 없이 내는 것. 낼 날 순", () => {
+    const m = run([...ap("11", 300, PJ), ...ap("12", 400, "", "83100"), ...ap("13", 500, PJ)], [plan("11", 300, "20261218"), plan("12", 400), plan("13", 500)], [other]);
+    expect(kinds(m)).toEqual([[500, "missing"], [400, "none"], [300, "missing"]]);
+    expect(m.planNoRequest!.find((x) => x.amount === 300)).toMatchObject({ client: "B", booked: "2026-11-25", due: "2026-12-18", projects: [{ code: expect.any(String) }] });
+  });
+  it("요청이 올라오면 빠진다", () => {
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay()]))).toEqual([]);
+  });
+  it("금액이 다른 요청, 이미 낸 요청이나 반려된 요청과만 짝인 지급은 맞는지 볼 것", () => {
+    const diff = run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 금액: "310" })]);
+    expect(kinds(diff)).toEqual([[300, "check"]]);
+    expect(diff.planNoRequest![0]!.why).toContain("요청 310원");
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 사장님승인: "수락완료" })]))).toEqual([[300, "check"]]);
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 사장님승인: "반려" })]))).toEqual([[300, "check"]]);
+  });
+  it("후보가 여럿이거나, 금액이 같은데 거래처를 모르는 요청이 있거나, 원전표를 못 찾으면 없다고 하지 않는다", () => {
+    expect(kinds(run([...ap("11", 300, PJ), ...ap("12", 300, PJ)], [plan("11", 300), plan("12", 300)], [other, pay()]))).toEqual([[300, "check"], [300, "check"]]);
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 파트너: "모르는 이름" })]))).toEqual([[300, "check"]]);
+    expect(kinds(run([], [plan("11", 300)], [other]))).toEqual([[300, "check"]]);
+  });
+  it("같은 거래처·프로젝트의 요청이 금액만 다르게(나눠서, 합쳐서, 못 읽게) 올라와 있으면 맞는지 볼 것", () => {
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 금액: "120" }), pay({ 번호: "2", 금액: "180" })]))).toEqual([[300, "check"]]);
+    expect(kinds(run([...ap("11", 100, PJ), ...ap("12", 200, PJ)], [plan("11", 100), plan("12", 200)], [other, pay()]))).toEqual([[200, "check"], [100, "check"]]);
+    expect(kinds(run(ap("11", 300, PJ), [plan("11", 300)], [other, pay({ 금액: "미정" })]))).toEqual([[300, "check"]]);
+  });
+  it("프로젝트는 그 거래처의 줄에서만 읽고, 전표가 여럿인데 프로젝트가 있는 것과 없는 것이 섞이면 맞는지 볼 것", () => {
+    const two = [...ap("11", 300, PJ), ...ap("12", 300, "", "83100")];
+    expect(kinds(run(two, [plan("11", 300), plan("12", 300)], [other]))).toEqual([[300, "check"], [300, "check"]]);
+    const mixed = [...ap("11", 300, "", "83100"), j("20261125", "11", "113", "45500", "외주용역비", 70, 0, "3", "C", PJ), j("20261125", "11", "114", "25300", "미지급금", 0, 70, "3", "C", PJ)];
+    expect(run(mixed, [plan("11", 300)], [other]).planNoRequest).toMatchObject([{ kind: "none", projects: [] }]);
+  });
+  it("지난 보고는 견주지 않았으므로 목록을 만들지 않는다", () => {
+    const past = buildOwn(caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [other] } } } } as Captures), "20261130", { minCash: null, until: "20261127" })!.model;
+    expect(past.past).toBeTruthy(); expect(past.planNoRequest).toBeUndefined();
+  });
+  it("지급 요청 자료가 없으면 목록을 만들지 않는다(모두 없다고 읽히지 않게)", () => {
+    expect(run(ap("11", 300, PJ), [plan("11", 300)], null).planNoRequest).toBeUndefined();
+  });
+  it("미지급금이 장부에 있는 승인 전 요청은 「장부에 아직 없는 지급 요청」이 아니다", () => {
+    expect(run(ap("11", 300, PJ, "81100"), [plan("11", 300)], [other, pay()]).unbooked!.map((x) => x.client)).toEqual(["먼 곳"]);
+  });
+});
