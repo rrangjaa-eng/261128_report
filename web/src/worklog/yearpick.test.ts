@@ -42,4 +42,17 @@ describe("연간 보고에 실을 업무 고르기(사용자 2026-12-27 「전�
     expect(some).toMatch(/data-pickall="some"/); expect(some).not.toContain("자동으로 고르기");
     expect(all).toMatch(/data-pickall="all" checked/); expect(all).toContain("자동으로 고르기");
   });
+  it("하나 뺐다가 다시 넣어 모두 고르면 다시 전체 선택이다(그 뒤 업무도 실림)", () => {
+    const back = run(run(run(year(), wl0, "all"), wl0, { key: "e:b", on: false }), wl0, { key: "e:b", on: true });
+    expect(back.pickAll).toBe(true);
+    expect(yearPicksHtml(wl0, back)).toContain('data-pickall="all" checked');
+  });
+  it("시스템이 고른 것이 우연히 전부면 전체 선택으로 보이지 않는다(새 업무가 빠질 수 있으므로)", () => {
+    const only = { ...wl0, entries: [E("a", "2099-01-05", "끝")] };
+    expect(yearPicksHtml(only, year(only))).toContain('data-pickall="some"');
+  });
+  it("끝에서 더 옮기면 그대로다(저장하지 않게 같은 보고서를 돌려준다)", () => {
+    const r = run(year(), wl0, "all");
+    expect(pickYear(r, wl0, { move: 0, to: -1 })).toBe(r);
+  });
 });

@@ -253,9 +253,12 @@ export function pickYear(r: Report, wl: Worklog, how: YearPick): Report {
   const { picks: _p, pickAll: _a, ...rest } = r;
   if (how === "auto") return rest;
   if (how === "none") return { ...rest, picks: [] };
-  const order = yearWorks(wl, r.start, r.end, r.picks, r.pickAll).on.map((w) => w.key);
+  const { on, all } = yearWorks(wl, r.start, r.end, r.picks, r.pickAll), order = on.map((w) => w.key);
   if (how === "all") return { ...rest, picks: order, pickAll: true };
-  if ("key" in how) return { ...rest, picks: [...order.filter((k) => k !== how.key), ...(how.on ? [how.key] : [])] };
+  if ("key" in how) {
+    const picks = [...order.filter((k) => k !== how.key), ...(how.on ? [how.key] : [])];
+    return { ...rest, picks, ...(picks.length === all.length ? { pickAll: true as const } : {}) };   // 하나씩 골라 모두면 전체 선택과 같다
+  }
   if (how.to < 0 || how.to >= order.length) return r;
   [order[how.move], order[how.to]] = [order[how.to]!, order[how.move]!];
   return { ...rest, picks: order, ...(r.pickAll ? { pickAll: true as const } : {}) };
