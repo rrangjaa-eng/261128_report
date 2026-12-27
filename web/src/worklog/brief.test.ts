@@ -140,9 +140,9 @@ describe("진행 중 줄에서 빼거나 고친 업무는 처리 현황도 따�
     expect(was).toContain("미수금 입금 확인"); expect(nums(rowsOf(was, 2).at(-1)!).at(-1)).toBe(2);
     expect(h).not.toContain("미수금 입금 확인"); expect(nums(rowsOf(h, 2).at(-1)!).at(-1)).toBe(1);
   });
-  it("진행 중 줄의 제목을 고치면 처리 현황도 고친 제목이다", () => {
+  it("진행 중 줄의 제목을 고치면 주요 업무와 처리 현황도 고친 제목이다", () => {
     const wl1 = { ...wl, entries: wl.entries.slice(0, 1) }, r = rep(wl1, "year"), h = html(wl1, editLine(r, of(r).key, of(r).text.replace("미수금 입금 확인", "거래처 입금 대조"), t));
-    expect(h).not.toContain("미수금 입금 확인"); expect(h.split("거래처 입금 대조")).toHaveLength(3);
+    expect(h).not.toContain("미수금 입금 확인"); expect(h.split("거래처 입금 대조")).toHaveLength(4);
   });
 });
 describe("휴대폰에서 보는 처리 현황", () => {
@@ -163,12 +163,63 @@ describe("주요 업무", () => {
     expect(mainOf(html(eight, rep(eight, "month")))).toHaveLength(8);
     expect(m[0]).toEqual(["매출 세금계산서 발행 오류 정정", "금액이 서로 다름", "건별로 대조", "차이 정리"]);
   });
-  it("진행 중인 업무는 아래 항목에만 싣는다. 직접 고르면 주요 업무에도", () => {
-    const wl = W([en("a", "대출 만기 연장", said), en("b", "미수금 입금 확인", said)], { todos: [{ id: "x", title: "심사 결과 확인", fromEntry: "a", createdAt: t, updatedAt: t } as Todo] });
-    for (const k of ["month", "year"] as const) expect(mainOf(html(wl, rep(wl, k))).map((x) => x[0])).toEqual(["미수금 입금 확인"]);
-    expect(mainOf(html(wl, { ...rep(wl, "month"), dutyPicks: { 자금: ["a"] } })).map((x) => x[0])).toContain("대출 만기 연장");
-    const y = regenerate({ ...rep(wl, "year"), picks: ["e:a"] }, wl, t).report;
-    expect(mainOf(html(wl, y)).map((x) => x[0]).sort()).toEqual(["대출 만기 연장", "미수금 입금 확인"]);
+  const open = (...ids: string[]): Partial<Worklog> => ({ todos: ids.map((x) => ({ id: `t${x}`, title: `${x} 다음 조치`, fromEntry: x, createdAt: t, updatedAt: t }) as Todo) });
+  it("끝난 업무로 1쪽이 차지 않으면 진행 중인 업무로 채우고, 결과 칸에 「진행 중」이라고 적는다(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」)", () => {
+    const wl = W([en("a", "대출 만기 연장", said), en("b", "미수금 입금 확인", said), en("c", "명함 신청", { action: "시안 확인" })], open("a", "c"));
+    for (const k of ["month", "year"] as const) {
+      const m = mainOf(html(wl, rep(wl, k))), of = (x: string) => m.find((r) => r[0] === x)!;
+      expect(m).toHaveLength(3); expect(of("명함 신청")[3]).toBe("진행 중"); expect(of("대출 만기 연장")[3]).toBe("진행 중 (차이 정리)"); expect(of("미수금 입금 확인")[3]).toBe("차이 정리");
+      expect(rowsOf(html(wl, rep(wl, k)), 3).map((r) => r.at(-2))).toEqual(expect.arrayContaining(["대출 만기 연장", "명함 신청"]));   // 2쪽 「진행 중인 업무」에도 그대로
+    }
+    const all = W(eight.entries, open(..."abcdefgh"));
+    for (const k of ["month", "year"] as const) { const m = mainOf(html(all, rep(all, k))); expect(m).toHaveLength(8); expect(m.every((r) => r[3]!.startsWith("진행 중"))).toBe(true); }
+  });
+  it("끝난 업무로 1쪽이 차면 진행 중인 업무는 싣지 않는다. 직접 고르면 싣는다", () => {
+    const wl = W(lots.entries, open("d"));
+    for (const k of ["month", "year"] as const) expect(mainOf(html(wl, rep(wl, k))).map((x) => x[0])).not.toContain("미수금 입금 확인");
+    expect(mainOf(html(wl, { ...rep(wl, "month"), dutyPicks: { 자금: ["d"] } })).map((x) => x[0])).toContain("미수금 입금 확인");
+    expect(mainOf(html(wl, regenerate({ ...rep(wl, "year"), picks: ["e:d"] }, wl, t).report)).map((x) => x[0])).toContain("미수금 입금 확인");
+  });
+  it("연간에 고른 업무가 적으면 진행 중인 업무로도 채우되 끝난 업무 뒤에. 뺀 업무는 채우지 않는다", () => {
+    const wl = W(eight.entries, open("a", "b")), r = regenerate({ ...rep(wl, "year"), picks: ["e:h"] }, wl, t).report;
+    expect(mainOf(html(wl, r))).toHaveLength(8); expect(yearWorks(wl, r.start, r.end, r.picks).fill.slice(-2).map((w) => w.key).sort()).toEqual(["e:a", "e:b"]);
+    const off = mainOf(html(wl, regenerate(pickYear(r, wl, { key: "e:a", on: false }), wl, t).report)).map((x) => x[0]); expect(off).toHaveLength(7); expect(off).not.toContain("매출 세금계산서 발행 오류 정정");
+    expect(html(wl, regenerate(pickYear(r, wl, "none"), wl, t).report).split('class="wl-pg"')[1]).toContain("해당 없음");
+  });
+  it("이 기간에 적은 것이 없어도 앞에서 이어진 진행 업무로 채운다. 뺀 줄은 싣지 않는다", () => {
+    const wl = W([en("a", "대출 만기 연장", { action: "서류 접수" }, { date: "2098-12-10" })], open("a"));
+    for (const k of ["month", "year"] as const) {
+      const r = rep(wl, k), m = mainOf(html(wl, r)); expect(m).toHaveLength(1); expect(m[0]![0]).toBe("대출 만기 연장"); expect(m[0]![2]).toContain("서류 접수"); expect(m[0]![3]).toBe("진행 중");
+      expect(html(wl, editLine(r, r.items.find((x) => x.key.startsWith("o:"))!.key, "", t, true))).not.toContain("대출 만기 연장");
+    }
+    const none = regenerate(pickYear(rep(wl, "year"), wl, "none"), wl, t).report; expect(html(wl, none).split('class="wl-pg"')[1]).toContain("해당 없음");
+  });
+  it("연간에서 뺀 업무는 이어진 업무로도 처리 내역으로도 다시 실리지 않는다(코드 검토 2026-12-27)", () => {
+    const one = (h: string) => h.split('class="wl-pg"')[1]!;
+    const wl = W([en("a", "대출 만기 연장", { ...said, resultDate: "2099-01-08" }, { date: "2098-12-10" }), en("b", "명함 신청")], open("a")), r0 = rep(wl, "year");
+    expect(one(html(wl, r0))).toContain("대출 만기 연장"); expect(one(html(wl, regenerate(pickYear(regenerate({ ...r0, picks: ["e:b", "e:a"] }, wl, t).report, wl, { key: "e:a", on: false }), wl, t).report))).not.toContain("대출 만기 연장");
+    const w2 = W([en("a", "대출 만기 연장", said), en("b", "명함 신청", said)]), off = regenerate(pickYear(rep(w2, "year"), w2, { key: "e:a", on: false }), w2, t).report;
+    expect(one(html(w2, editLine(off, "s:e:b", "", t, true)))).not.toContain("대출 만기 연장");
+  });
+  it("확정한 지난달 보고 뒤에 결과를 적은 업무가 아직 진행 중이면 한 번만, 「진행 중」으로 싣는다", () => {
+    const es = [en("a", "대출 만기 연장", { action: "서류 접수" }, { date: "2098-12-10" }), en("b", "추가 서류 제출", { action: "서류 보완" }, { date: "2098-12-12", kind: "개선" })];
+    const todos = [{ id: "x", title: "추가 서류 제출", fromEntry: "a", entryId: "b", doneOn: "2098-12-12", createdAt: t, updatedAt: t }, { id: "y", title: "심사 결과 확인", fromEntry: "b", createdAt: t, updatedAt: t }] as Todo[];
+    const w0 = W(es, { todos }), dec = confirm(newReport(w0, "month", "2098-12-05", "d", "2099-01-02T01:00:00Z"), "<p></p>", "2099-01-02T01:00:00Z");
+    const wl = { ...w0, reports: [dec], entries: [es[0]!, { ...es[1]!, detail: { ...es[1]!.detail!, result: "승인됨", resultDate: "2098-12-28" } }] };
+    const r = rep(wl, "month"), m = mainOf(html(wl, r)); expect(r.items.some((x) => x.key.startsWith("l:"))).toBe(true); expect(m).toHaveLength(1); expect(m[0]![3]).toBe("진행 중 (승인됨)");
+  });
+  it("결과 글에 「진행 중단」이 있어도 진행 중 표시를 붙인다. 업무 구분은 2쪽과 같다", () => {
+    const wl = W([en("p", "급여 자료 확인", {}, { date: "2098-12-10", caseId: "c" }), en("a", "세금계산서 발행", { action: "발행", result: "협의 진행 중단하고 다시 검토" }, { caseId: "c" })], { ...open("a"), cases: [{ id: "c", title: "정산", area: "기타", createdAt: t, updatedAt: t }] });
+    const h = html(wl, rep(wl, "month")); expect(mainOf(h)[0]![3]).toBe("진행 중 (협의 진행 중단하고 다시 검토)"); expect(rowsOf(h, 1)[0]![0]).toBe(rowsOf(h, 3)[0]![0]);
+  });
+  it("연간 「전체 선택」도 끝난 업무가 먼저, 진행 중인 업무는 뒤에", () => {
+    const wl = W([...lots.entries.map((e) => ({ ...e, detail: undefined })), ...Array.from({ length: 20 }, (_, i) => en(`o${i}`, `계약 갱신 ${i}`, said))], open(...Array.from({ length: 20 }, (_, i) => `o${i}`)));
+    const all = regenerate(pickYear(rep(wl, "year"), wl, "all"), wl, t).report; expect(mainOf(html(wl, all)).some((x) => x[3]!.startsWith("진행 중"))).toBe(false);
+  });
+  it("장부 전표뿐인 기간은 처리한 내역을 1쪽에 싣는다. 기록이 전혀 없을 때만 비었다고 적는다", () => {
+    const wl = emptyWorklog(); expect(html(wl, rep(wl, "month"))).toContain("이 기간 기록 없음");
+    setLedger({ vouchers: [{ inserted: "2099-01-07", time: "09:00", type: "일반전표", src: "카드", key: "20990105-1" }], noInsert: 0, excluded: 0, asOf: "2099-01-31" });
+    for (const k of ["month", "year"] as const) { const m = mainOf(html(wl, rep(wl, k))); expect(m).toHaveLength(1); expect(m[0]!.join()).toContain("1건"); }
   });
   it("월간은 직접 고른 업무가 먼저 들어가고 모자란 만큼 시스템이 채운다", () => {
     const m = mainOf(html(many, { ...rep(many, "month"), dutyPicks: { "회계·세무": ["c"], "구매·카드": ["h"] } })).map((x) => x[0]);
@@ -242,7 +293,7 @@ describe("주요 업무", () => {
   });
   it("진행 중인 업무는 2쪽에 들어가는 만큼 싣고 남은 건수를 적는다", () => {
     const es = Array.from({ length: 60 }, (_, i) => en(`g${i}`, `사무실 정리 ${i}`)), wl = W(es, { todos: es.map((e, i) => ({ id: `x${i}`, title: `확인 ${i}`, fromEntry: e.id, createdAt: t, updatedAt: t }) as Todo) });
-    for (const k of ["month", "year"] as const) { const h = html(wl, rep(wl, k)), n = rowsOf(h, 2).length - 1; expect(n).toBeGreaterThan(12); expect(n).toBeLessThan(45); expect(h).toContain(`외 ${60 - n}건`); }
+    for (const k of ["month", "year"] as const) { const h = html(wl, rep(wl, k)), n = rowsOf(h, 3).length - 1; expect(n).toBeGreaterThan(12); expect(n).toBeLessThan(45); expect(h).toContain(`외 ${60 - n}건`); }
   });
 });
 

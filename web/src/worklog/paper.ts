@@ -8,7 +8,7 @@ import { DUTIES, dutyOf } from "./duty";
 import { MAIN_MAX, mainDuty, mainOrder, type MainWork } from "./mainworks";
 import { fitPick, fitLevel, ROOM, type Level } from "./pagefit";
 import type { Extra } from "./batch";
-import { dayRows, join, rolePage, type RolePage, type Said, type SaidLine } from "./rolepage";
+import { dayRows, join, rolePage, type OngoingRow, type RolePage, type Said, type SaidLine } from "./rolepage";
 import { briefPage, docHead, firstPage, paperPeriod, type MainRow, mainHeight } from "./sheet";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { getProjReviews, projectsByDay } from "./projreview";
@@ -118,19 +118,31 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
   return { page, days: r.kind === "day" ? dayRows(wl, lg, r.start, { said, extra, shown }) : undefined };
 }
 
-/** 월간·연간의 「주요 업무」: 업무 줄 가운데 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 연간은 고른 차례와 채울 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례. 고르지 않은 진행 중 업무는 아래 항목에만. */
+/** 월간·연간의 「주요 업무」: 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 연간은 고른 차례와 채울 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례.
+ *  끝난 업무로 차지 않으면 진행 중인 업무(이 기간에 적은 것, 그다음 앞에서 이어지기만 한 것)로 채운다. 실을 업무가 하나도 없으면 장부 전표 같은 처리 내역(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」). */
 function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[] {
-  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Set(page.ongoing.map((x) => x.key)), id = (l: Line) => l.item.key.slice(2), threads = threadIndex(wl).byKey;
+  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), { byKey: threads, keys } = threadIndex(wl);
+  // 진행 중 줄·처리 현황과 같은 업무 열쇠로 견준다: 늦게 확인된 결과 줄(l:)과 예전에 고른 열쇠는 일지 하나라 그 일지가 든 줄기로.
+  const matter = (k: string) => (threads.has(k) ? k : keys.get(k.replace(/^e:/, "")) ?? k), goingOf = (l: Line) => going.get(matter(id(l)));
   const own = new Set(ls.filter((l) => !l.item.key.startsWith("l:")).map(id));
   const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []), before: threads.get(id(l))?.entries }));
-  const rest = (xs: typeof all) => xs.filter((x) => !going.has(id(x.l)));
+  const open = (x: { l: Line }) => !!goingOf(x.l);
   const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
-  const xs = r.kind === "year" && r.picks ? all : [...picked, ...mainOrder(rest(all), wl)];
-  const ws = [...new Set(xs)].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => mainRow(x, mainDuty(x, wl), l));
-  const on = fitPick(at(1).map(mainHeight), ROOM.main, ws.map((x) => x.l.state === "고침" || x.l.state === "원본 바뀜")), rows = (l: Level) => { const xs = at(l); return on.map((i) => xs[i]!); };
+  const xs = r.kind === "year" && r.picks ? all : [...picked, ...mainOrder(all.filter((x) => !open(x)), wl), ...mainOrder(all.filter(open), wl)];
+  const cut = (x: string, n: number, l: Level) => brief(x, n * l), here = new Set([...all.map((x) => id(x.l)), ...(r.pickOff ?? [])].map(matter));
+  type Cand = { own: boolean; row: (l: Level) => MainRow };
+  const works = [...new Set(xs)].map((x): Cand => ({ own: x.l.state === "고침" || x.l.state === "원본 바뀜", row: (l) => mainRow(x, goingOf(x.l)?.duty ?? mainDuty(x, wl), l, goingOf(x.l)) }));
+  // 앞에서 이어지기만 한 업무와 처리 내역은 업무 줄이 없어 2쪽과 같은 계산(rolepage.ts)의 글을 쓴다. 연간에서 뺀 업무는 여기서도 싣지 않는다(처리 내역은 업무를 묶은 글이라 뺀 업무가 있으면 통째로).
+  const none = r.kind === "year" && !!r.picks && !r.picks.length;
+  const before = none ? [] : page.ongoing.filter((x) => !here.has(x.key) && !x.entries.some((e) => e.date >= r.start)).map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: x.own.title ? x.title : clip(x.title, 30 * l), why: "", how: x.own.how ? x.how : cut(x.how, 48, l), result: GOING }) }));
+  const acts = none || r.pickOff?.length || works.length || before.length ? [] : page.done.map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: clip(x.title, 30 * l), why: "", how: cut(x.how, 48, l), result: "" }) }));
+  const ws = [...works, ...before, ...acts].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => x.row(l));
+  const on = fitPick(at(1).map(mainHeight), ROOM.main, ws.map((x) => x.own)), rows = (l: Level) => { const xs = at(l); return on.map((i) => xs[i]!); };
   const level = fitLevel((l) => rows(l).reduce((h, x) => h + mainHeight(x), 0), ROOM.main);
   return rows(level).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
 }
+/** 진행 중인 업무의 결과 칸: 끝난 일로 읽히지 않게 앞에 적는다. */
+const GOING = "진행 중", goingResult = (x: string) => (!x ? GOING : /^진행 중(?=$|[ ,.(])/.test(x) ? x : `${GOING} (${x})`);
 /** 주요 업무에 싣지 않는 조각: 날짜·횟수처럼 날짜별 내역에서 볼 것. */
 const NOT_MAIN = new Set(["이전", "대표 보고", "처리량", "근거", "남은 일", "다음 조치", "결과 확인일"]), STEP_ONLY = /^(?:\d{1,2}\. \d{1,2}\. (?:시작|진행|완료)|중간: .*)$/;
 /** 칸에 들어갈 만큼만: 같은 말은 한 번, 조각(쉼표·쌍반점)째 싣는다. 뺀 조각이 있으면 말줄임표. 금액이 든 조각은 자르지도 빼지도 않는다(코드 검토 2026-12-27). */
@@ -149,15 +161,15 @@ function brief(s: string, max: number): string {
 }
 /** 이어진 일의 조치마다 붙는 역할 꼬리표(draft.ts workLine). */
 const ROLE_TAG = new RegExp(`\\((?:${ROLES.map((x) => ROLE_NAME[x]).join("|")})\\)(?=$|[,;] )`, "g");
-/** 업무 줄 → 주요 업무 한 줄. 자동 문장은 단계(level)만큼 줄이고, 직접 고친 문장은 적은 그대로(고치며 새로 적은 조각은 이름까지). */
-function mainRow({ l, entries }: MainWork & { l: Line }, duty: MainRow["duty"], level: Level): MainRow {
+/** 업무 줄 → 주요 업무 한 줄. going = 진행 중 줄(그 줄에서 제목을 고쳤으면 여기도 고친 제목). 자동 문장은 단계(level)만큼 줄이고, 직접 고친 문장은 적은 그대로(고치며 새로 적은 조각은 이름까지). */
+function mainRow({ l, entries }: MainWork & { l: Line }, duty: MainRow["duty"], level: Level, going?: OngoingRow): MainRow {
   const q = parse(l.text), auto = l.state === "자동" || l.state === "새 항목", was = new Set(auto ? [] : parse(l.auto).segs.map((x) => x.raw)), short = (x: string, n: number) => (auto ? brief(x, n * level) : x);
   const made = (raw: string) => auto || was.has(raw), sure = entries.flatMap((e) => (e.detail?.result?.trim() ? [` (${confirmedText(e.detail)})`] : []));
   const of = (c: WorkCell) => join(q.segs.filter((x) => !(made(x.raw) && ((x.name && NOT_MAIN.has(x.name)) || STEP_ONLY.test(x.raw))) && ((x.name && WORK_CELL[x.name]) || "어떻게") === c)
     .map((x) => (x.name && (made(x.raw) || PLAIN.has(x.name) || DATED.test(x.name)) ? x.raw.slice(x.raw.indexOf(":") + 1).trim() : x.raw)));
   // 언제·누가 확인했는지는 날짜별 내역에서 본다: 시스템이 붙인 글만 정확히 뺀다(적은 글의 괄호는 그대로).
   const result = of("결과"), plain = auto ? sure.reduce((t, x) => t.replaceAll(x, ""), result.replace(/앞의 \S+건 생략; /, "")) : result;
-  return { duty, what: auto ? clip(q.title, 30 * level) : q.title, why: short(of("왜"), 46), how: short(auto ? of("어떻게").replace(ROLE_TAG, "") : of("어떻게"), 48), result: short(plain, 26) };
+  return { duty, what: !auto ? q.title : going?.own.title ? going.title : clip(q.title, 30 * level), why: short(of("왜"), 46), how: short(auto ? of("어떻게").replace(ROLE_TAG, "") : of("어떻게"), 48), result: going ? goingResult(short(plain, 26)) : short(plain, 26) };
 }
 function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const wl = forReport(wl0);
