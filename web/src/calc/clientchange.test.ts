@@ -25,4 +25,13 @@ describe("clientChange (작년과 올해 매출 거래처)", () => {
     const c = clientChange(prev, [S("20260301", "3", 50), S("20260302", "3", -50), S("20261201", "4", 9)], "2026", "20261130")!;
     expect(c.added.n).toBe(0);
   });
+  it("재작년 분개장도 있으면 묶음은 그대로 두고 재작년 매출만 더하고, 재작년에만 있던 곳은 따로 남긴다", () => {
+    const now = [S("20260301", "1", 200), S("20260401", "3", 50)], prev2 = [S("20240301", "1", 10), S("20240401", "3", 20), S("20240501", "9", 40), S("20240601", "", 5)];
+    const a = clientChange(prev, now, "2026", "20261231")!, c = clientChange(prev, now, "2026", "20261231", prev2)!;
+    expect([c.kept.before2, c.added.before2, c.gone.before2, c.before2]).toEqual([10, 20, 0, 75]);
+    expect(c.old).toMatchObject({ n: 1, now: 0, before: 0, before2: 40, names: ["거래처9"] });
+    expect(c.rest).toEqual({ now: 0, before: 0, before2: 5 });
+    expect([c.added.n, c.kept.n, c.gone.n, c.now, c.before]).toEqual([a.added.n, a.kept.n, a.gone.n, a.now, a.before]);
+    expect(a.old).toBeUndefined();
+  });
 });

@@ -7,6 +7,7 @@ import { endedEvents } from "../calc/ended";
 import { workload } from "../calc/workload";
 import type { Filing } from "../closing/calendar";
 import { deadlines, type DeadlineHint, type OwnDate } from "../closing/deadlines";
+import type { ClientGroup } from "../calc/clientchange";
 import { clT, flowTable, grid, n, pjT, projName, remark } from "./docs";
 import { day, esc, md, month } from "./format";
 import type { ReportModel } from "./model";
@@ -83,23 +84,24 @@ export const EXTRAS: Extra[] = [
         tr(td("계") + n(eok(c.amount)) + n(signedEok(c.amount - c.before)) + td(""), "tot")) };
     } },
   { id: "clients", name: "고객 변화", screens: ["year"],
-    how: "작년과 올해 장부 매출을 거래처 코드로 견줍니다. 신규 = 올해만 매출이 있는 곳, 계속 = 두 해 모두, 거래 없음 = 작년에만. 작년은 1년 전체, 올해는 보고 기준일까지입니다.",
+    how: "작년과 올해 장부 매출을 거래처 코드로 견줍니다. 신규 = 올해만 매출이 있는 곳, 계속 = 두 해 모두, 거래 없음 = 작년에만. 작년은 1년 전체, 올해는 보고 기준일까지입니다. 재작년 장부가 있으면 재작년 매출도 보이고, 재작년에만 매출이 있던 곳은 「작년부터 거래 없음」입니다.",
     draw: (m) => {
       const c = m.clientChange;
       if (!c) return null;
       const who = (xs: string[]) => { const t = xs.slice(0, 3).join(", "); return t ? clT(esc(t), t) : "—"; };
-      const row = (name: string, g: { n: number; now: number; before: number; names: string[] }) => tr(td(name) + n(`${cnt(g.n)}곳`) + n(eok(g.before)) + n(eok(g.now)) + td(who(g.names)));
-      return { value: `신규 ${cnt(c.added.n)} · 거래 없음 ${cnt(c.gone.n)}`, body: grid(["구분", "거래처|n", `${+c.year - 1}년 매출|n`, `${c.year}년 매출|n`, "주요 거래처"], [
-        row("신규", c.added), row("계속", c.kept), row("올해 거래 없음", c.gone),
-        c.rest.now || c.rest.before ? tr(td("거래처 미확인") + n("—") + n(eok(c.rest.before)) + n(eok(c.rest.now)) + td("—")) : "",
-      ].filter(Boolean), tr(td("계") + n(`${cnt(c.added.n + c.kept.n + c.gone.n)}곳`) + n(eok(c.before)) + n(eok(c.now)) + td(""), "tot")) };
+      const was2 = (v: number | undefined) => (c.old ? n(eok(v ?? 0)) : "");
+      const row = (name: string, g: ClientGroup) => tr(td(name) + n(`${cnt(g.n)}곳`) + was2(g.before2) + n(eok(g.before)) + n(eok(g.now)) + td(who(g.names)));
+      return { value: `신규 ${cnt(c.added.n)} · 거래 없음 ${cnt(c.gone.n)}`, body: grid(["구분", "거래처|n", ...(c.old ? [`${+c.year - 2}년 매출|n`] : []), `${+c.year - 1}년 매출|n`, `${c.year}년 매출|n`, "주요 거래처"], [
+        row("신규", c.added), row("계속", c.kept), row("올해 거래 없음", c.gone), c.old?.n ? row("작년부터 거래 없음", c.old) : "",
+        c.rest.now || c.rest.before || c.rest.before2 ? tr(td("거래처 미확인") + n("—") + was2(c.rest.before2) + n(eok(c.rest.before)) + n(eok(c.rest.now)) + td("—")) : "",
+      ].filter(Boolean), tr(td("계") + n(`${cnt(c.added.n + c.kept.n + c.gone.n + (c.old?.n ?? 0))}곳`) + was2(c.before2) + n(eok(c.before)) + n(eok(c.now)) + td(""), "tot")) };
     } },
   { id: "staff", name: "인원과 급여", screens: ["year"],
     how: "장부의 직원 급여(계정 802~805)와 급여 전표의 사원 수로 셉니다. 회사 합계만 있고 직원별 금액은 없습니다. 인상 금액 = 올해 월평균 급여 합계 × 12 × 인상률, 채용 금액 = 1인당 한 달 급여 × 12.",
     draw: (m) => {
       const s = m.staffCost;
       if (!s) return null;
-      const ys = [...(s.before ? [{ y: +s.year - 1, v: s.before }] : []), { y: +s.year, v: s.now }], unknown = ys.filter((x) => x.v.unknown);
+      const ys = [...(s.before2 ? [{ y: +s.year - 2, v: s.before2 }] : []), ...(s.before ? [{ y: +s.year - 1, v: s.before }] : []), { y: +s.year, v: s.now }], unknown = ys.filter((x) => x.v.unknown);
       return { value: `${cnt(s.now.heads, 1)}명`, body:
         flowTable(["구분", ...ys.map((x) => `${x.y}년|n`)], [
           { name: "집계 기간", cells: ys.map((x) => `${cnt(x.v.months)}개월`) },

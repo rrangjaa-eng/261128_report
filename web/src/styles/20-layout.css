@@ -301,6 +301,11 @@
   .csh-r > tbody > tr:not(.xr) > td.n:nth-child(4) { grid-column: 2; }
   .csh-r > tbody > tr:not(.xr) > td.n:nth-child(5) { grid-column: 3; }
   .csh-r > tbody > tr:not(.xr) > td.n:nth-child(6) { grid-column: 4; }
+  /* 재작년 칸이 있으면 셋씩: 이름·이번 달 / 지난달·올해·연말 예상 / 작년·재작년 */
+  .csh-r > tbody > tr:not(.xr):has(> td.n:nth-child(7)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .csh-r > tbody > tr:not(.xr):has(> td.n:nth-child(7)) > td.n:nth-child(2) { grid-column: 3; }
+  .csh-r > tbody > tr:not(.xr):has(> td.n:nth-child(7)) > td.n:nth-child(6) { grid-column: 1; }
+  .csh-r > tbody > tr:not(.xr) > td.n:nth-child(7) { grid-column: 2; }
   .csh:is(.csh-g, .csh-p, .csh-q) > :is(tbody, tfoot) > tr:not(.xr) > td:not(:first-child, .tot, .wy) { grid-column: auto; align-self: end; font-size: 12.5px; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td:not(:first-child, .tot, .wy) { grid-column: auto; min-width: 0; align-self: end; font-size: 12.5px; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td.t { grid-column: 1 / -1; padding-left: 14px; }

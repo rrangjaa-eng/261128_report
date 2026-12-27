@@ -68,6 +68,7 @@ try {
   for (const vp of VIEWPORTS) await withExtension(vp);
   for (const vp of VIEWPORTS) await withoutExtension(vp);
   await restoredEdits(VIEWPORTS[0]);
+  for (const vp of VIEWPORTS) await prev2Columns(vp);
 } finally {
   await browser.close();
   await srv.close();
@@ -1502,7 +1503,25 @@ async function restoredEdits(vp) {
   await page.context().close();
 }
 
-async function openPage(vp, { extension, saved = null }) {
+/** 재작년 장부가 있으면 견주는 표에 재작년 칸이 생기고(2026-12-27), 칸이 늘어도 화면을 넘지 않는다. */
+async function prev2Columns(vp) {
+  const captures = makeCaptures(), parts = Object.values(captures.wehago_journal.parts), at = parts[0].at;
+  const rows = parts.flatMap((p) => p.rows), Y = Math.max(...rows.map((r) => +String(r.da_date).slice(0, 4)));
+  const past = (n) => ({ [`from=${Y - n}0101&to=${Y - n}1231`]: { at, rows: rows.filter((r) => +String(r.da_date).slice(0, 4) === Y).map((r) => ({ ...r, da_date: `${Y - n}${String(r.da_date).slice(4)}` })) } });
+  captures.wehago_journal_prev = { label: "작년 분개장", parts: { ...past(1), ...past(2) } };
+  const { page, log } = await openPage(vp, { extension: true, captures });
+  for (const [hash, sel, want] of [["#results/pl", "#page-results", `${Y - 2}년 달마다`], ["#results/proj", "#page-results button[data-span]", `${Y - 2}년`], ["#report/year", ".kdoc", `${Y - 2}년 동기`]])
+    await step(`확장 있음 · ${vp.name} · 재작년 칸 ${hash}`, page, log, async (problems) => {
+      await page.goto(srv.url + "/" + hash);
+      await waitReady(page, problems);
+      await page.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some((e) => window.visible(e) && (e.innerText.includes(w) || !!e.querySelector(`[data-l*="${w}"]`))), [sel, want], { timeout: 5000 }).catch(() => problems.push(`「${want}」이 보이지 않음`));
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (over > 0) problems.push(`가로로 ${over}px 넘침`);
+    });
+  await page.context().close();
+}
+
+async function openPage(vp, { extension, saved = null, captures = makeCaptures() }) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul", ...(vp.name === "phone" ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
   const page = await ctx.newPage();
   const log = { errors: [], unknownApi: [], worklogPosts: [] };
@@ -1524,7 +1543,7 @@ async function openPage(vp, { extension, saved = null }) {
     });
     window.visible = (el) => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
   });
-  if (extension) await fakeExtension(page, makeCaptures());
+  if (extension) await fakeExtension(page, captures);
   await fakeApi(page, { latest: makeLatest(), extension, saved, inbox: INBOX, log });
   return { page, log };
 }

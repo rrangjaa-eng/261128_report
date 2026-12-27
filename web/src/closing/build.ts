@@ -280,6 +280,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
   const A = answers as Record<string, unknown>;
   const prior = priorFrom(A);
+  const prior2 = priorFrom(answersFor(stored, st.year - 1) as Record<string, unknown>);   // 재작년 신고서 = 앞 해 결산의 「작년 신고서」 칸(견주어 보이기만)
   const numA = (k: string) => (typeof A[k] === "number" ? (A[k] as number) : null);
 
   // 감가상각비 한 해 금액: 직접 입력 > 고정자산관리대장(결산할 해에 받은 것만) > 장부로 계산 > 작년 장부.
@@ -502,7 +503,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       lawNeeds,
       founded: founded?.ymd ?? null,   // 설립일(YYYYMMDD) — 경영 살핌이 작년 장부의 설립 전 달을 가릴 때 씀
       asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, taxBookYear, taxBookNow, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
-      depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
+      depChoice, prior, prior2, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
       credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
       annual,
       answeredQuestions: answered,

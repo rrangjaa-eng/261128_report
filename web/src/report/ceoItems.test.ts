@@ -141,3 +141,25 @@ describe("연간 작년 칸 이름(2026-12-07 제안서 24번)", () => {
     expect(t.indexOf("영업이익률")).toBeLessThan(t.indexOf(`구분 ${py}년 말`));
   });
 });
+
+describe("연간 재작년 칸(사용자 카드 2026-12-27 「A. 재작년 칸 추가」)", () => {
+  const with2 = () => {
+    const m = withClosing(), py = m.prevYear!;
+    m.prevYear2 = { ...py, year: py.year - 1, same: { ...py.same, until: `${py.year - 1}-11-30`, revenue: 500_000_000, cost: 480_000_000 } };
+    m.statement!.prevEnd2 = { assets: 800_000_000, liabilities: 600_000_000 };
+    return m;
+  };
+  const cellsOf = (h: string, title: string, row: string) => [...h.slice(h.indexOf(title)).match(new RegExp(`<th class="g">${row}</th>(.*?)</tr>`))![1]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((x) => x[1]!.replace(/<[^>]+>/g, ""));
+  it("재작년 | 작년 | 올해 | 전년 대비. 증감은 작년과만 견준다", () => {
+    const a = renderCeoYear(withClosing(), st()), b = renderCeoYear(with2(), st()), y = withClosing().prevYear!.year;
+    expect(text(b)).toContain(`구분 ${y - 1}년 동기 ${y}년 동기 ${y + 1}년`);
+    expect(text(b)).toMatch(new RegExp(`구분 ${y - 1}년 말 ${y}년 말 ${y + 1}년 전년 대비`));
+    for (const [t, r, v] of [[`${y}년 동기`, "매출", "5억"], [`${y}년 동기`, "영업이익", "2,000만"], [`${y}년 말`, "자산 총계", "8억"], [`${y}년 말`, "자본 총계\\(자산 − 부채\\)", "2억"]] as const)
+      expect(cellsOf(b, t, r), r).toEqual([v, ...cellsOf(a, t, r)]);
+    expect(cellsOf(b, `${y}년 동기`, "영업이익률")[0]).toBe("4.0%");
+  });
+  it("재작년 자료가 없으면 예전 표 그대로", () => {
+    const m = withClosing(); m.prevYear2 = null; m.statement!.prevEnd2 = null;
+    expect(renderCeoYear(m, st())).toBe(renderCeoYear(withClosing(), st()));
+  });
+});

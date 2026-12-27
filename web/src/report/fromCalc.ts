@@ -1321,10 +1321,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, taxes: mf.taxes, fixed: be.sgaAvg }) : null;
   model.fixedAvg = past ? null : be.sgaAvg;
   model.cardTeams = cardByTeam(span, isoM(thisMonth));
-  model.clientChange = clientChange(prevSpan, lines, year, ytdEnd);
+  model.clientChange = clientChange(prevSpan, lines, year, ytdEnd, prev2.book);
   // 이번 달 급여는 달이 끝나야 다 들어온다: 끝난 달까지만 센다.
   const staffTo = monthDone(thisMonth) ? thisMonth : addMonths(thisMonth, -1);
-  model.staffCost = staffTo.startsWith(year) ? staffCost(span, year, endOfMonth(staffTo)) : null;
+  model.staffCost = staffTo.startsWith(year) ? staffCost([...(prev2.book ?? []), ...span], year, endOfMonth(staffTo)) : null;
   // 팀 확정 값도 전망의 확정과 같은 날(결산이 센 마지막 날)까지로 센다.
   // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.
   const o = opts.outlooks?.find((x) => x.year === +year) ?? null;

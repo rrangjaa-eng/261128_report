@@ -546,32 +546,32 @@ function statementSheet(st: Statement) {
   return { st, acc, subt, assets: secSum(st, ["유동자산", "비유동자산"]), liabilities: secSum(st, ["유동부채", "비유동부채"]) };
 }
 type Sheet = ReturnType<typeof statementSheet>;
-/** 연간 손익 실적(결산 전 장부). 작년 칸은 작년 같은 날까지. 계정별 금액은 붙임 손익계산서(사용자 2026-12-01). */
+/** 연간 손익 실적(결산 전 장부). 작년·재작년 칸은 그해 같은 날까지, 증감은 작년과만(재작년 칸은 그 장부가 있을 때만, 사용자 카드 2026-12-27). 계정별 금액은 붙임 손익계산서(사용자 2026-12-01). */
 function yearPL(m: ReportModel): string {
-  const p = m.profit.ytd, py = m.prevYear ?? null, y = m.asOf.slice(0, 4), s = py?.same, t = py?.now;
+  const p = m.profit.ytd, py = m.prevYear ?? null, py2 = (py && m.prevYear2) || null, y = m.asOf.slice(0, 4), s = py?.same, t = py?.now, s2 = py2?.same;
   // now = 올해 칸, same = 작년과 견줄 올해 값(작년과 같은 날까지)
-  const line = (name: string, now: number, was: number | undefined, same: number | undefined, kind?: "tot", cell = eok(now)): FlowRow =>
-    ({ name, kind, cells: py ? [was == null ? "—" : eok(was), cell, dif(same ?? now, was)] : [cell] });
-  const op = profitOf(p), opWas = s && s.revenue - s.cost, opSame = t && t.revenue - t.cost;
+  const line = (name: string, now: number, was2: number | undefined, was: number | undefined, same: number | undefined, kind?: "tot", cell = eok(now)): FlowRow =>
+    ({ name, kind, cells: py ? [...(py2 ? [was2 == null ? "—" : eok(was2)] : []), was == null ? "—" : eok(was), cell, dif(same ?? now, was)] : [cell] });
+  const op = profitOf(p), opWas2 = s2 && s2.revenue - s2.cost, opWas = s && s.revenue - s.cost, opSame = t && t.revenue - t.cost;
   const rWas = s ? profitPct(s.revenue, opWas!) : null, rSame = t ? profitPct(t.revenue, opSame!) : null;
   // 올해 칸은 뒤 날짜로 미리 넣은 전표도 세어 증감이 두 칸의 차이와 다를 때만 한 줄.
   const cutDay = s && t && (t.revenue !== p.revenue || t.cost !== p.cost || t.nonOpIncome !== (p.nonOpIncome ?? 0) || t.nonOpExpense !== (p.nonOpExpense ?? 0));
-  return flowTable(["구분", ...(py ? [`${py.year}년 동기|n`] : []), `${y}년${provMark(p)}|n`, ...(py ? ["증감|n"] : [])], [
-    line("매출", p.revenue, s?.revenue, t?.revenue),
-    line("비용(원가 + 판관비)", p.cost, s?.cost, t?.cost),
-    line("영업이익", op, opWas, opSame, "tot", figE("profit-ytd", op)),
-    { name: "영업이익률", cells: py ? [pctPt(rWas), pctPt(profitPct(p.revenue, op)), rWas == null || rSame == null ? "—" : signedPctPt(rSame - rWas)] : [pctPt(profitPct(p.revenue, op))] },
-    ...(p.nonOpIncome == null ? [] : [line("영업외수익", p.nonOpIncome, s?.nonOpIncome, t?.nonOpIncome), line("영업외비용", p.nonOpExpense ?? 0, s?.nonOpExpense, t?.nonOpExpense),
-      line("세전이익", preTaxOf(p), s && opWas! + s.nonOpIncome - s.nonOpExpense, t && opSame! + t.nonOpIncome - t.nonOpExpense, "tot")]),
-  ], "s3", "", py ? 1 : 0) + (cutDay ? remark(`손익 증감은 올해도 ${mdKo(s.until)}까지로 비교.`) : "") + profitRemark(m);
+  return flowTable(["구분", ...[py2, py].flatMap((x) => (x ? [`${x.year}년 동기|n`] : [])), `${y}년${provMark(p)}|n`, ...(py ? [py2 ? "전년 대비|n" : "증감|n"] : [])], [
+    line("매출", p.revenue, s2?.revenue, s?.revenue, t?.revenue),
+    line("비용(원가 + 판관비)", p.cost, s2?.cost, s?.cost, t?.cost),
+    line("영업이익", op, opWas2, opWas, opSame, "tot", figE("profit-ytd", op)),
+    { name: "영업이익률", cells: py ? [...(s2 ? [pctPt(profitPct(s2.revenue, opWas2!))] : []), pctPt(rWas), pctPt(profitPct(p.revenue, op)), rWas == null || rSame == null ? "—" : signedPctPt(rSame - rWas)] : [pctPt(profitPct(p.revenue, op))] },
+    ...(p.nonOpIncome == null ? [] : [line("영업외수익", p.nonOpIncome, s2?.nonOpIncome, s?.nonOpIncome, t?.nonOpIncome), line("영업외비용", p.nonOpExpense ?? 0, s2?.nonOpExpense, s?.nonOpExpense, t?.nonOpExpense),
+      line("세전이익", preTaxOf(p), s2 && opWas2! + s2.nonOpIncome - s2.nonOpExpense, s && opWas! + s.nonOpIncome - s.nonOpExpense, t && opSame! + t.nonOpIncome - t.nonOpExpense, "tot")]),
+  ], "s3", "", py2 ? 2 : py ? 1 : 0) + (cutDay ? remark(`손익 증감은 올해도 ${mdKo(s.until)}까지로 비교.`) : "") + profitRemark(m);
 }
-/** 연간 재무 상태(결산 전 장부): 작년 말과 견줌. 결산표가 없으면 빈 글자. 계정별은 붙임 재무상태표. */
+/** 연간 재무 상태(결산 전 장부): 작년 말과 견줌(재작년 말은 자료가 있으면 숫자만). 결산표가 없으면 빈 글자. 계정별은 붙임 재무상태표. */
 function yearBS(m: ReportModel, sheet: Sheet | null): string {
   if (!sheet) return "";
-  const { assets: a, liabilities: l } = sheet, pe = sheet.st.prevEnd ?? null, y = +m.asOf.slice(0, 4);
-  const line = (name: string, now: number, was: number | undefined, kind?: "tot"): FlowRow => ({ name, kind, cells: pe ? [eok(was!), eok(now), dif(now, was)] : [eok(now)] });
-  return flowTable(["구분", ...(pe ? [`${y - 1}년 말|n`] : []), `${y}년|n`, ...(pe ? ["증감|n"] : [])],
-    [line("자산 총계", a, pe?.assets), line("부채 총계", l, pe?.liabilities), line("자본 총계(자산 − 부채)", a - l, pe ? pe.assets - pe.liabilities : undefined, "tot")], "s3", "", pe ? 1 : 0);
+  const { assets: a, liabilities: l } = sheet, pe = sheet.st.prevEnd ?? null, pe2 = (pe && sheet.st.prevEnd2) || null, y = +m.asOf.slice(0, 4);
+  const line = (name: string, now: number, of: (e: { assets: number; liabilities: number }) => number, kind?: "tot"): FlowRow => ({ name, kind, cells: [...(pe2 ? [eok(of(pe2))] : []), ...(pe ? [eok(of(pe)), eok(now), dif(now, of(pe))] : [eok(now)])] });
+  return flowTable(["구분", ...(pe2 ? [`${y - 2}년 말|n`] : []), ...(pe ? [`${y - 1}년 말|n`] : []), `${y}년|n`, ...(pe ? [pe2 ? "전년 대비|n" : "증감|n"] : [])],
+    [line("자산 총계", a, (e) => e.assets), line("부채 총계", l, (e) => e.liabilities), line("자본 총계(자산 − 부채)", a - l, (e) => e.assets - e.liabilities, "tot")], "s3", "", pe2 ? 2 : pe ? 1 : 0);
 }
 /** 붙임: 재무상태표(계정별, 원 단위). 올해 이익(결산 전) = 자산 − 부채 − 자본 계정. */
 function balanceSheetAnnex(sheet: Sheet): { title: string; body: string } {

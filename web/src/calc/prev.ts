@@ -1,6 +1,7 @@
 // 작년 분개장(자료 이름 wehago_journal_prev, 수집 스레드가 따로 보관). 한 번 받아 두고 바뀐 게 없으면 계속 쓴다.
 // 쓰는 곳: 해를 넘긴 프로젝트의 작년 매출·원가(projects.ts), 초기이월 미수의 발생일(receivables.ts),
 // 법인세 연말 어림의 한 해 감가상각비 어림(closing/corptax.ts depreciationInput, 작년 합계만).
+// 재작년 분개장(…_prev2)도 같은 점검을 거쳐 견주는 칸에만 쓴다(calc/fromCaptures.ts).
 // 올해 잔액·시산표 대조·월 손익에 줄을 합치지 않는다(초기이월과 두 번 세게 됨).
 import { normalizeJournal, type JournalLine, type RawRow } from "./journal";
 import { trialNets, withoutClosingTransfer } from "./statement";

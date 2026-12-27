@@ -175,3 +175,36 @@ describe("손익 표 그리기(renderPl)", () => {
     expect(b).toContain("결산을 계산하면 나옵니다.");
   });
 });
+
+describe("재작년 칸(사용자 카드 2026-12-27 「A. 재작년 칸 추가」)", () => {
+  const with2 = (m: ReportModel): ReportModel => { m.prevYear2 = { ...m.prevYear!, year: m.prevYear!.year - 1, full: { ...m.prevYear!.full, revenue: 900 * M, cost: 800 * M, sga: 300 * M } }; return m; };
+  /** 표 네 장(보고 달·올해 달마다·작년 달마다·재작년 달마다)의 머리글. */
+  const heads = (html: string, k: "m" | "y" | "p" | "pp") => { const t = [...html.matchAll(/<table class="csh csh-[ry]"><thead>(.*?)<\/thead>/g)].map((x) => x[1]!)[["m", "y", "p", "pp"].indexOf(k)]!; return [...t.matchAll(/<th class="n[^>]*>(.*?)<\/th>/g)].map((x) => x[1]); };
+  it("작년 칸 바로 뒤에 재작년 한 해 손익이 붙고, 확인할 것은 그대로다", () => {
+    const a = month11(), b = with2(month11()), ra = plRows(a, a, closing(a)), rb = plRows(b, b, closing(b));
+    expect(of(rb, "sales").cells).toEqual([...of(ra, "sales").cells, 900 * M]);
+    expect(of(rb, "op").cells[5]).toBe(100 * M);
+    expect(rb.map((r) => [r.id, r.need, r.why])).toEqual(ra.map((r) => [r.id, r.need, r.why]));
+  });
+  it("재작년 세금은 재작년 신고서 값이 있을 때만", () => {
+    const m = with2(month11()), c = closing(m);
+    expect(of(plRows(m, m, c), "tax").cells[5]).toBeNull();
+    expect(of(plRows(m, m, { ...c, prior2: { total: 5 * M, local: 1 * M } }), "tax").cells[5]).toBe(6 * M);
+  });
+  it("표마다 재작년 칸이 있고, 재작년도 달마다 볼 수 있다", () => {
+    const m = with2(month11()), h = renderPl(m, m, closing(m));
+    expect(heads(h, "m").slice(-2)).toEqual(["작년", "재작년"]);
+    expect(heads(h, "y").slice(-2)).toEqual(["작년", "재작년"]);
+    expect(heads(h, "pp").at(-1)).toBe("2024년");
+    expect(h).toMatch(/영업외수익<\/td>(<td class="n">[^<]*<\/td>){5}<\/tr>/);
+  });
+  it("1월에 12월 보고를 볼 때는 해로 적는다", () => {
+    const rep = with2(month12()), now = with2(month12(2027));
+    expect(heads(renderPl(rep, now, null), "m").slice(-2)).toEqual(["2025년", "2024년"]);
+  });
+  it("재작년 장부가 없으면 칸도 단추도 없다", () => {
+    const m = month11(), h = renderPl(m, m, closing(m));
+    expect(h).not.toContain("재작년");
+    expect(h).not.toContain('data-span="pp"');
+  });
+});

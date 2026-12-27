@@ -251,8 +251,10 @@ describe("재작년(2025)과의 비교", () => {
   it("재작년 자료가 없으면 칸도 없고, 있어도 나머지 숫자는 그대로", () => {
     const a = buildOwn(jan, "20270112", { minCash: null })!.model, b = buildOwn(c, "20270112", { minCash: null })!.model;
     expect([a.prevYear2, a.projectsPrev2, a.statement!.prevEnd2]).toEqual([null, null, null]);
-    const { evidence: _e, projectsPrev2: _p, prevYear2: _y, statement: _s, ...rest } = b, { evidence: _e2, projectsPrev2: _p2, prevYear2: _y2, statement: _s2, ...was } = a;
+    const { evidence: _e, projectsPrev2: _p, prevYear2: _y, statement: _s, clientChange: cb, ...rest } = b, { evidence: _e2, projectsPrev2: _p2, prevYear2: _y2, statement: _s2, clientChange: ca, ...was } = a;
     expect(rest).toEqual(was);
+    expect(cb).toMatchObject({ now: ca!.now, before: ca!.before, before2: 300 });
+    expect([cb!.added.n, cb!.kept.n, cb!.gone.n]).toEqual([ca!.added.n, ca!.kept.n, ca!.gone.n]);
   });
   it("1월에 낸 2026년 연간 보고에도 2025년이 작년 칸으로 나온다(12월에 보던 그대로)", () => {
     const m = buildOwn(c, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model;
