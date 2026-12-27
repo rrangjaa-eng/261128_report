@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Routine, type Worklog } from "./model";
 import { confirm, copyReport, editLine, freshReport, lines, newReport, orphanEdits, regenerate } from "./draft";
-import { buildHtml } from "./paper";
+import { buildHtml, detailHtml } from "./paper";
 import { aggregate, latestNext, pendingDecision, units } from "./aggregate";
 import { decisionRows, keptRows, occurrence, routineLabel, syncRoutineTodos } from "./measures";
 
@@ -29,7 +29,7 @@ describe("검토 오류 고침(테스트 자료)", () => {
     let r = newReport(wl, "month", "2099-01-05", "r2", t);
     const k = r.items.find((x) => x.key.startsWith("w:") && x.text.includes("셋째"))!.key;
     r = editLine(r, k, "", t, true);
-    const h = buildHtml(r, wl, "2099-02-01", true);
+    const h = detailHtml(r, wl, "2099-02-01");
     expect(h).not.toContain(`<td data-l="무엇을">셋째`);
     expect(h.match(/data-l="무엇을"/g)).toHaveLength(2);
   });
@@ -43,7 +43,7 @@ describe("검토 오류 고침(테스트 자료)", () => {
       E({ id: "y2", date: "2099-04-01", kind: "개선", text: "감면 건", detail: { result: "환급", resultDate: "2099-04-01", impact: { type: "세금·비용을 줄임", amount: 1000, status: "확정", basis: "통지서" } } }),
     ] };
     const r = { ...newReport(wl, "year", "2099-06-01", "r4", t), picks: ["e:y1", "e:y2"] };
-    const h = buildHtml(regenerate(r, wl, t).report, wl, "2099-12-31", true);
+    const h = detailHtml(regenerate(r, wl, t).report, wl, "2099-12-31");
     const tbl = h.slice(h.indexOf("연간 업무 내역"));
     expect(tbl).toContain("세액·비용 감면");
     expect(tbl).toContain("1,000원");
@@ -58,16 +58,16 @@ describe("검토 오류 고침(테스트 자료)", () => {
   it("6. 지난 기간 마지막 날(평일)이 기한인 회차는 안 했으면 지연", () => {
     const rt: Routine = { id: "rm", title: "월말 마감", area: "회계·증빙", every: "month", day: 31, createdAt: t, updatedAt: t };
     const wl: Worklog = { ...emptyWorklog(), routines: [rt], todos: [{ id: "x", title: "월말 마감", due: "2099-03-31", area: "회계·증빙", kind: "정기", fromRoutine: "rm|2099-03-31", createdAt: t, updatedAt: t }] };
-    const h = buildHtml(newReport(wl, "month", "2099-03-05", "r6", t), wl, "2099-04-10", true);
-    expect(h).toMatch(/<td class="c"[^>]*>0\/1회/);
+    const h = detailHtml(newReport(wl, "month", "2099-03-05", "r6", t), wl, "2099-04-10");
+    expect(h).toMatch(/월말 마감<\/td>[\s\S]*?<td[^>]*>지연<\/td>/);
     expect(keptRows(wl, "2099-03-01", "2099-03-31", "2099-03-31")[0]!.kept).toBeNull();   // 그날 당일은 아직 기한 전
   });
   it("7. 월간 대표 결정 줄을 빼면 표에서도 빠진다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "d2", date: "2099-01-05", kind: "개선", text: "결정 건", detail: { decision: { by: "대표", what: "규정", outcome: "승인", date: "2099-01-05" } } })] };
     let r = newReport(wl, "month", "2099-01-05", "r7", t);
-    expect(buildHtml(r, wl, "2099-02-01", true)).toContain("「규정」");
+    expect(detailHtml(r, wl, "2099-02-01")).toContain("「규정」");
     r = editLine(r, "r:d2", "", t, true);
-    expect(buildHtml(r, wl, "2099-02-01", true)).not.toContain("「규정」");
+    expect(detailHtml(r, wl, "2099-02-01")).not.toContain("「규정」");
   });
   it("10. 할 일로 끝낸 다음 조치는 더 안 나온다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "n1", date: "2099-01-05", kind: "이슈", detail: { problem: "문제", next: { what: "확인", who: "", due: "2099-01-07" } } })],

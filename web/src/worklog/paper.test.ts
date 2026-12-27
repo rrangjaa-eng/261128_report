@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Worklog } from "./model";
 import { confirm, newReport } from "./draft";
-import { buildHtml, reportHtml } from "./paper";
+import { buildHtml, detailHtml, reportHtml } from "./paper";
 
 const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
 const wl: Worklog = { ...emptyWorklog(), entries: [
@@ -49,7 +49,7 @@ describe("업무 보고 문서(테스트 자료)", () => {
     const w: Worklog = { ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·증빙", every: "month", day: 15, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t }],
       todos: [{ id: "td", title: "카드 전표 입력", due: "2099-01-15", area: "회계·증빙", kind: "정기", fromRoutine: "rc|2099-01-15", gotOn: "2099-01-20", doneOn: "2099-01-21", parts: [{ date: "2099-01-08", entryId: "p1" }], createdAt: t, updatedAt: t }],
       entries: [{ id: "p1", kind: "정기", date: "2099-01-08", area: "회계·증빙", text: "카드 전표 입력 일부 처리", qty: [], caseId: null, createdAt: t, updatedAt: t }] };
-    const h = buildHtml(newReport(w, "month", "2099-01-05", "r9", t), w, "2099-02-01", true);
+    const h = detailHtml(newReport(w, "month", "2099-01-05", "r9", t), w, "2099-02-01");
     expect(h).toContain("준수(자료 늦음)");
     expect(h).toContain("자료 받은 날");
     expect(h).toContain("일부 1회(1. 8.), 자료 받기 전 1회");
@@ -64,18 +64,18 @@ describe("기간 이름은 오늘이 든 기간만 「올해·이번 달」", ()
     const at = `${y - 1}-12-10T01:00:00Z`;
     const w: Worklog = { ...emptyWorklog(), entries: [{ id: "x1", date: `${y - 1}-12-10`, area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 3, unit: "건" }], caseId: null, createdAt: at, updatedAt: at }] };
     it(`${y}년 1월에 쓰는 ${y - 1}년 연간 보고`, () => {
-      const h = reportHtml(newReport(w, "year", `${y - 1}-12-10`, "ry", at), w, `${y}-01-10`);
+      const h = detailHtml(newReport(w, "year", `${y - 1}-12-10`, "ry", at), w, `${y}-01-10`);
       expect(h).toContain(`<th class="n">${y - 1}년</th>`);
       expect(h).not.toContain("올해");
     });
     it(`${y}년 1월에 쓰는 ${y - 1}년 12월 보고`, () => {
-      const h = reportHtml(newReport(w, "month", `${y - 1}-12-10`, "rm", at), w, `${y}-01-05`);
+      const h = detailHtml(newReport(w, "month", `${y - 1}-12-10`, "rm", at), w, `${y}-01-05`);
       expect(h).toContain(`<th class="n">${y - 1}년 12월</th>`);
       expect(h).not.toContain("이번 달");
     });
     it(`${y - 1}년 12월 안에 쓰면 그대로 「올해·이번 달」`, () => {
-      expect(reportHtml(newReport(w, "year", `${y - 1}-12-10`, "ry2", at), w, `${y - 1}-12-20`)).toContain('<th class="n">올해</th>');
-      expect(reportHtml(newReport(w, "month", `${y - 1}-12-10`, "rm2", at), w, `${y - 1}-12-20`)).toContain('<th class="n">이번 달</th>');
+      expect(detailHtml(newReport(w, "year", `${y - 1}-12-10`, "ry2", at), w, `${y - 1}-12-20`)).toContain('<th class="n">올해</th>');
+      expect(detailHtml(newReport(w, "month", `${y - 1}-12-10`, "rm2", at), w, `${y - 1}-12-20`)).toContain('<th class="n">이번 달</th>');
     });
   }
 });
@@ -87,7 +87,7 @@ it.each(["month", "year"] as const)("처리량과 재작업은 같은 앞 기간
   const data = { ...wl, entries: [
     entry("a", "2098-11-15", 20), entry("b", "2098-12-15", 3), entry("c", "2099-01-15", 9),
   ] };
-  const html = buildHtml(newReport(data, kind, "2099-01-01", "r", t), data, "2099-01-31", true);
+  const html = detailHtml(newReport(data, kind, "2099-01-01", "r", t), data, "2099-01-31");
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(text).toContain(kind === "month" ? "전표 9건 3건" : "전표 9건 23건");
   expect(text).toContain(kind === "month" ? "다른 담당자·부서 1건 1건" : "다른 담당자·부서 1건 2건");

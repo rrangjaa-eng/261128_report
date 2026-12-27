@@ -13,6 +13,7 @@
 .rv-picks { margin: 0 0 12px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; font-size: 13px; }
 .rv-picks summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .rv-picks ol { margin: 6px 0 0; }
+.wl-pickall { display: flex; align-items: center; gap: 16px; margin: 8px 0 0; }
 @media screen and (max-width: 860px) {
   .rv-ver, .rv-close { flex: 1 1 100%; } .rv-ver select { flex: 1; }
   .wl-rv .rv-state .rv-btn { flex: 1 1 auto; padding: 0 6px; }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { draftItems, newReport, setProjectName } from "./draft";
-import { buildHtml } from "./paper";
+import { buildHtml, detailHtml } from "./paper";
 
 // 사용자 2026-12-25 「성과라고 단정하지 말고 어떤 업무를 어떻게 했는지 육하원칙에 맞게 보고서에 넣으면 되잖아」. 가상 자료.
 const t = "2099-01-01T00:00:00Z";
@@ -13,7 +13,8 @@ const wl: Worklog = { ...emptyWorklog(), entries: [
     detail: { problem: "같은 계산서 두 건", action: "한 건 반려 요청", result: "한 건 취소", resultDate: "2099-01-07", resultBy: "가상 팀", impact: { type: "돈을 지킴", amount: 1000, basis: "R-9" } } }),
   E({ id: "c", date: "2099-01-08", text: "가상 전표 정리" }),
 ] };
-const html = (kind: "week" | "month" | "year", w = wl) => buildHtml(newReport(w, kind, "2099-01-06", "r", t), w, "2099-02-20", true);
+// 날짜별 내역이 든 글: 주간은 문서, 월간·연간은 본인 화면.
+const html = (kind: "week" | "month" | "year", w = wl) => { const r = newReport(w, kind, "2099-01-06", "r", t); return kind === "week" ? buildHtml(r, w, "2099-02-20", true) : detailHtml(r, w, "2099-02-20"); };
 const cells = (h: string, title: string) => {
   const tr = h.match(/<tr>[\s\S]*?<\/tr>/g)!.find((r) => r.includes('data-l="무엇을"') && r.includes(title))!;
   return Object.fromEntries([...tr.matchAll(/data-l="([^"]+)">([\s\S]*?)<\/td>/g)].map((m) => [m[1], m[2]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()]));
@@ -63,8 +64,8 @@ describe("업무 보고: 한 업무를 육하원칙으로", () => {
     expect(xs).toHaveLength(1);
     expect(cells(html("month", w), "가상 자금표 작성")).toMatchObject({ 언제: "1. 5. ~ 1. 19. 3회" });
   });
-  it("연간은 결과를 적었거나 이어서 한 일을 먼저 싣고, 고른 것이 있으면 그것만", () => {
-    expect(draftItems(wl, "year", "2099-01-01", "2099-12-31").filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:b"]);
+  it("연간은 결과를 적었거나 이어서 한 일을 먼저 싣고 여섯 건이 안 되면 까닭·조치를 적은 일로 채운다. 고른 것이 있으면 그것만", () => {
+    expect(draftItems(wl, "year", "2099-01-01", "2099-12-31").filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:b", "s:e:a"]);
     expect(draftItems(wl, "year", "2099-01-01", "2099-12-31", ["e:c", "e:a"]).filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:c", "s:e:a"]);
   });
   it("첫 장 계의 처리 건수는 일지 수", () => {

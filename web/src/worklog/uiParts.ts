@@ -1,6 +1,7 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
 import { esc } from "../report/format";
 import { DUTIES } from "./duty";
+import { MAIN_TEXT } from "./mainworks";
 import { buildPage } from "./paper";
 import { WHO_DEFAULT } from "./sheet";
 import { seoulHm } from "../calc/util";
@@ -180,12 +181,12 @@ ${w.overdue.length ? `<span>기한 지난 할 일 ${cnt(w.overdue.length)}건 <a
 }
 /** 첫 장 「주요 업무 처리 내역」에 따로 실을 일지 고르기(초안만): 업무 구분마다 둘까지. 비워 두면 시스템이 고른다. 일일은 모든 업무가 나오므로 없다. */
 export function dutyPicksHtml(wl: Worklog, r: Report, today: string): string {
-  if (r.kind === "day") return "";
-  const done = buildPage(r, wl, today).page.done;
+  if (r.kind === "day" || r.kind === "year") return "";   // 연간은 아래 연간 고르기 하나로
+  const month = r.kind === "month", done = buildPage(r, wl, today).page.done;
   const rows = DUTIES.map((duty) => ({ duty, es: done.filter((x) => x.duty === duty).flatMap((x) => x.entries).sort(entryOrder) })).filter((x) => x.es.length);
   if (!rows.length) return "";
-  const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 따로 실을 업무 ${i + 1}">${opt("", i ? "없음" : "자동")}${x.es.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
-  return `<details class="block wl-dpick no-print"><summary>처리 내역에 따로 실을 업무 고르기</summary><p class="meta">업무 구분마다 두 가지까지 따로 한 줄로 싣습니다. 고르지 않으면 조치나 결과를 적은 업무를 시스템이 고릅니다.</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.es.length)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
+  const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 따로 실을 업무 ${i + 1}">${opt("", i && !month ? "없음" : "자동")}${x.es.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
+  return `<details class="block wl-dpick no-print"><summary>${month ? "주요 업무 고르기" : "처리 내역에 따로 실을 업무 고르기"}</summary><p class="meta">${month ? `고른 업무부터 ${MAIN_TEXT}까지 싣고, 모자라면 까닭·조치·결과를 적은 업무를 시스템이 채웁니다.` : "업무 구분마다 두 가지까지 따로 한 줄로 싣습니다. 고르지 않으면 조치나 결과를 적은 업무를 시스템이 고릅니다."}</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.es.length)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
 }
 /** 작성·수신에 적을 부서·이름·직함(사용자 2026-12-25). 한 번 적으면 다음 보고에도 쓴다. */
 export function whoHtml(wl: Worklog): string {
@@ -201,10 +202,10 @@ export function whoOf(fd: FormData, at: string, was: Worklog["paper"]): NonNulla
   return { from: one("from"), to: one("to") };
 }
 export function yearPicksHtml(wl: Worklog, r: Report) {
-  const { on, all } = yearWorks(wl, r.start, r.end, r.picks);
+  const { on, all } = yearWorks(wl, r.start, r.end, r.picks, r.pickAll), full = !!r.pickAll;
   if (!all.length) return "";
   const row = (u: Work, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
-  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
+  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><p class="meta">고른 차례로 ${MAIN_TEXT}까지 주요 업무에 싣습니다. 나머지는 「날짜별 내역」에서 봅니다.</p><p class="wl-pickall"><label class="ed-check"><input type="checkbox" data-pickall="${full ? "all" : on.length ? "some" : "none"}"${full ? " checked" : ""}> 전체 선택</label>${r.picks ? `<button type="button" class="link-btn" data-pickauto>자동으로 고르기</button>` : ""}</p><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
 }
 
 /** 저장이 막힌 오류 글 → 그 칸의 이름(적기 창 3탭에서 그 칸이 든 탭을 열고 초점). 위에서부터 먼저 맞는 것. 못 가리면 ""(지금 탭 그대로).
