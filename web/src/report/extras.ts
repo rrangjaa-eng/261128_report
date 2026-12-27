@@ -146,19 +146,19 @@ export type DateDraft = Partial<Record<"date" | "what" | "todo", string>>;
 function dateBox(c: ExtraCtx, readonly: boolean, draft: DateDraft): string {
   const list = [...c.dates].sort((a, b) => a.date.localeCompare(b.date));
   const own = list.length ? `<ul class="ex-dates">${list.map((d) => `<li><span class="nowrap">${esc(d.date)}</span><span>${esc(d.what)}${d.todo ? ` · ${esc(d.todo)}` : ""}</span>${readonly ? "" : `<button type="button" class="btn ghost sm" data-date-del="${esc(d.id)}" aria-label="${esc(d.what)} 기한 지우기">지우기</button>`}</li>`).join("")}</ul>` : "";
-  if (readonly) return own ? `<h4>직접 넣은 기한</h4>${own}` : "";
+  if (readonly) return `<h4>직접 넣은 기한</h4>${own}<p class="ex-how">기한은 수집 확장이 있는 PC에서 넣습니다.</p>`;
   const hints = c.hints.map((h) => `<li><span>${esc(h.kind)}<span class="sub" title="${esc(h.text)}">업무일지 ${md(h.date)} · ${esc(h.text)}</span></span><button type="button" class="btn ghost sm" data-date-fill="${esc(h.kind)}">날짜 넣기</button></li>`).join("");
   const val = (k: keyof DateDraft) => (draft[k] ? ` value="${esc(draft[k])}"` : "");
   return `<h4>직접 넣은 기한</h4>${own}<form class="ex-form" autocomplete="off" data-extra-date><label>기한<input type="date" name="date" required${val("date")}></label><label>내용<input type="text" name="what" required maxlength="40"${val("what")} placeholder="임대차 계약 만료"></label><label>할 일<input type="text" name="todo" maxlength="40"${val("todo")} placeholder="연장 여부 결정"></label><button class="btn sm">넣기</button></form>` +
     (hints ? `<h4>업무일지에서 찾은 것</h4><ul class="ex-dates">${hints}</ul>` : "");
 }
 
-/** 보고서 옆 칸 맨 위의 목록: 넣을지 고르는 칸 + 지금 값. 이름을 누르면 보고서에 들어갈 표와 계산 방법이 펼쳐진다. */
+/** 보고서 옆 칸 맨 위의 목록: 넣을지 고르는 칸 + 지금 값. 이름을 누르면 보고서에 들어갈 표와 계산 방법이 펼쳐진다. readonly = 확장이 없는 기기의 읽기 전용 보기: 고르기는 되고(메모리에만, cloud.ts viewBackend) 직접 적는 기한만 막는다. */
 export function extrasPanel(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx, ui: { open: ReadonlySet<string>; readonly: boolean; draft?: DateDraft }): string {
   const rows = EXTRAS.filter((x) => x.screens.includes(screen)).map((x) => {
     const d = x.draw(m, c), on = !!s.on[slot(x.id, screen)];
-    return `<li data-extra="${x.id}"><input type="checkbox" aria-label="${x.name} 보고서에 넣기"${on ? " checked" : ""}${ui.readonly ? " disabled" : ""}>` +
+    return `<li data-extra="${x.id}"><input type="checkbox" aria-label="${x.name} 보고서에 넣기"${on ? " checked" : ""}>` +
       `<details${ui.open.has(x.id) ? " open" : ""}><summary><span>${x.name}</span><b>${d ? d.value : "자료 없음"}</b></summary>${d ? `<div class="kdoc kdoc-ceo">${d.body}</div>` : ""}${x.id === "deadlines" ? dateBox(c, ui.readonly, ui.draft ?? {}) : ""}<p class="ex-how">${x.how}</p></details></li>`;
   });
-  return `<section class="ex-side"><h2>보고서에 넣을 항목</h2><ul>${rows.join("")}</ul></section>`;
+  return `<section class="ex-side"><h2>보고서에 넣을 항목</h2>${ui.readonly ? `<p class="meta">골라서 보고 인쇄할 수 있지만 이 기기에서는 저장되지 않습니다. 새로고침하면 PC에서 고른 대로 돌아갑니다.</p>` : ""}<ul>${rows.join("")}</ul></section>`;
 }
