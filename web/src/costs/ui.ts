@@ -22,12 +22,12 @@ export function defaultPeriod(year: string, today: string): { from: number; to: 
   return { from: 1, to: Math.max(1, m - 1) };
 }
 
-/** model.rep = 지금 낼 월간 보고 모델, model.now = 본인 모델(아직 없으면 null). */
-export function mountCosts(root: HTMLElement, today: () => string, model: { rep: () => ReportModel | null; now: () => ReportModel | null }) {
+/** model.rep = 지금 낼 월간 보고 모델, model.now = 본인 모델(아직 없으면 null), founded = 결산에 답한 설립일. */
+export function mountCosts(root: HTMLElement, today: () => string, model: { rep: () => ReportModel | null; now: () => ReportModel | null; founded: () => string | null }) {
   let got: CostLines | null = null, trial: TrialCheck | null = null, s: CostState | null = null, bookYear = "", pick: { x: string; months: string[] } | null = null;
   const ctx = (): CostCtx | null => {
     const rep = model.rep(), now = model.now();
-    return got && rep && now ? { lines: got.lines, prevLines: got.prevLines, prev2Lines: got.prev2Lines, trial, rep, now, today: today(), asOf: nowBookDate(got.lines, trial?.asOf, today(), { book: got.bookDay, trial: got.trial?.day }) ?? today() } : null;
+    return got && rep && now ? { lines: got.lines, prevLines: got.prevLines, prev2Lines: got.prev2Lines, trial, founded: model.founded(), rep, now, today: today(), asOf: nowBookDate(got.lines, trial?.asOf, today(), { book: got.bookDay, trial: got.trial?.day }) ?? today() } : null;
   };
   // 누른 숫자는 표가 줄을 펴기 전에 기억해야 하므로 표(mountSheet)보다 먼저 듣는다.
   root.addEventListener("click", (e) => {

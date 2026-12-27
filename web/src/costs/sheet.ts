@@ -7,6 +7,7 @@ import type { JournalLine } from "../calc/journal";
 import { amt, cnt, pct, wonT } from "../calc/money";
 import { plValue } from "../calc/profit";
 import { isProvisionalMonth } from "../calc/provisional";
+import { coversMonths } from "../calc/prev";
 import { mdSlash, toIso } from "../calc/util";
 import type { ReportModel } from "../report/model";
 import { ftAttrs, ftSort, ftWrap } from "../report/filterTable";
@@ -18,6 +19,7 @@ import { caret, dTd, ghName, lowerTable, nTd, pair, sheetBox, sumTd, th, tTd, ty
 export const SHEET_ID = "r-cost-t";
 export interface CostCtx {
   lines: JournalLine[]; prevLines: JournalLine[] | null; prev2Lines?: JournalLine[] | null; trial: TrialCheck | null;
+  /** 설립일(YYYYMMDD). 세우기 전 달은 재작년 장부에서 빠진 달이 아니다. */ founded?: string | null;
   /** 장부에 숫자가 있는 마지막 날(YYYYMMDD, 오늘 이하). 잠정 달을 정한다. */ asOf: string; today: string;
   /** 지금 낼 월간 보고 모델 · 본인 모델. */ rep: ReportModel; now: ReportModel;
 }
@@ -43,7 +45,7 @@ function yearTable(c: CostCtx, year: string, dept: string | null, secs?: readonl
 // ───────── ① 보고 달 ─────────
 
 type Won = number;
-export interface ReportCost { code: string; name: string; month: Won; last: Won | null; ytd: Won; prev: Won | null; /** 재작년 한 해. 재작년·작년 장부가 다 있을 때만. */ prev2: Won | null; why: string; subs: CostParent["subs"] }
+export interface ReportCost { code: string; name: string; month: Won; last: Won | null; ytd: Won; prev: Won | null; /** 재작년 한 해. 재작년 장부가 열두 달을 다 덮고 작년 장부도 있을 때만. */ prev2: Won | null; why: string; subs: CostParent["subs"] }
 /** 두 달 사이 한 계정이 달라진 까닭: 같은 쪽으로 가장 크게 달라진 거래처 하나가 그 금액의 절반을 넘을 때만 적는다(그 밖은 여러 곳이 조금씩이라 이름 하나로 말하면 틀린다). */
 function whyOf(diff: Won, rows: { name: string; now: Won; was: Won }[]): string {
   if (!diff) return "";
@@ -56,7 +58,8 @@ function whyOf(diff: Won, rows: { name: string; now: Won; was: Won }[]): string 
 /** 보고 달의 매출원가·판관비 계정들. 올해 지금까지 = 그해 장부 전부(월별 손익의 누계와 같은 기준), 지난달은 1월이면 작년 12월. */
 export function reportCosts(c: CostCtx, dept: string | null) {
   const ym = reportYm(c), year = ym.slice(0, 4), m = +ym.slice(4), py = String(+year - 1);
-  const t = yearTable(c, year, dept, REPORT_SECS), p = yearTable(c, py, dept, REPORT_SECS), p2 = p && yearTable(c, String(+year - 2), dept, REPORT_SECS);
+  const t = yearTable(c, year, dept, REPORT_SECS), p = yearTable(c, py, dept, REPORT_SECS), py2 = String(+year - 2);
+  const p2 = p && coversMonths(yearLines(c, py2), py2, 1, 12, c.founded) ? yearTable(c, py2, dept, REPORT_SECS) : null;   // 한 해 금액이므로 열두 달이 다 있을 때만
   const lastT = m > 1 ? t : p, li = m > 1 ? m - 2 : 11;
   const by = (x: CostTable | null) => new Map(parentsOf(x).map((r) => [r.code, r])), now = by(t), was = by(p), was2 = by(p2), last = by(lastT);
   const mine = (ls: JournalLine[]) => (dept === null ? ls : ls.filter((l) => (l.deptCode ?? "") === dept));

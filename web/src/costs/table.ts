@@ -202,8 +202,9 @@ export function costPair(lines: JournalLine[], prevLines: JournalLine[] | null, 
   add(tNow); add(tPrev); add(tYear);
   const recent = new Set(seen);   // 올해·작년에 나온 계정. 재작년에만 있던 계정은 줄로만 두고 「주의」 셈(이름이 같은 계정 합치기)에 넣지 않는다.
   add(tPrev2); add(tYear2);
+  const named = listNames(parents.filter((p) => recent.has(p.code))), old = listNames(parents), nameOf = (p: CostParent) => (recent.has(p.code) ? named(p) : old(p));   // 재작년에만 있던 계정 때문에 까닭의 계정 이름이 바뀌지 않게
   const totals = (t: CostTable | null) => (t ? new Map(ps(t).map((p) => [p.code, p.total])) : null);
-  return { o, py, py2, since, lines, pl, pl2, tNow, tPrev, tPrev2, tYear, tYear2, parents, recent, nameOf: listNames(parents), now: totals(tNow)!, prev: totals(tPrev), prev2: totals(tPrev2), prevYear: totals(tYear), prevYear2: totals(tYear2) };
+  return { o, py, py2, since, lines, pl, pl2, tNow, tPrev, tPrev2, tYear, tYear2, parents, recent, nameOf, now: totals(tNow)!, prev: totals(tPrev), prev2: totals(tPrev2), prevYear: totals(tYear), prevYear2: totals(tYear2) };
 }
 export type CostPair = ReturnType<typeof costPair>;
 

@@ -171,6 +171,7 @@ describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 �
     const at = (y: string, code: string, name: string, v: number) => normalizeJournal([tr(`${y}0110`, code, name, v, "1"), tr(`${y}0120`, "41200", "용역매출", 0, "9", 5000)]).lines;
     const s = costSavings(costPair(at("2026", "82400", "운반비(판)", 400), at("2025", "82400", "운반비(판)", 200), { year: "2026", from: 1, to: 1 }, at("2024", "62300", "운반비(도)", 90)));
     expect(s.rows.map((r) => [r.code, r.prev2, r.flag, r.joint])).toEqual([["82400", 0, "주의", null], ["62300", 90, null, null]]);
+    expect(s.rows.map((r) => r.name)).toEqual(["운반비", "운반비(원가)"]);
   });
   it("작년 장부가 없으면 작년 칸은 모름(null, 0원으로 보이지 않음)·주의 없음", () => {
     const s = costSavings(costPair(now, null, { year: "2026", from: 1, to: 3 }));
