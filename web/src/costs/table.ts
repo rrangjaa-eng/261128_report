@@ -156,10 +156,12 @@ const salesOf = (lines: JournalLine[], year: string, o: Period) => Math.round(sa
 /** 매출 대비. 매출이 0 이하(반품이 더 많은 기간)면 비율이 뜻이 없어 null. */
 export const share = (v: number | null, sales: number | null) => (v === null || sales === null || sales <= 0 ? null : v / sales);
 
-/** 아낄 곳 「주의」 규칙 한 곳: 작년보다 늘었고 매출 대비 비율도 올랐나(매출이 는 만큼 는 것은 아님). 올해 값은 작년에도 회사가 있던 달끼리(costPair since)의 것을 넣는다. 계정마다(costSavings)·인건비 합(costLabor)이 함께 쓴다. */
+/** 아낄 곳 「주의」 규칙 한 곳: 작년보다 늘었고 매출 대비 비율도 OUTPACE_MIN(0.2%p = 매출 1억 원에 20만 원) 이상 올랐나(매출이 는 만큼 는 것·작은 금액은 아님).
+ *  하한은 2026년 장부로 정함(2026-12-27): 0.16%p 이하는 합쳐도 이익에 표가 안 나는 작은 계정이고 그 위는 0.35%p 부터라, 자료가 조금 바뀌어도 표시가 뒤집히지 않는다. 올해 값은 작년에도 회사가 있던 달끼리(costPair since)의 것을 넣는다. 계정마다(costSavings)·인건비 합(costLabor)이 함께 쓴다. */
+export const OUTPACE_MIN = 0.002;
 export function outpaces(now: number, prev: number | null, salesNow: number | null, salesPrev: number | null): boolean {
   const a = share(now, salesNow), b = share(prev, salesPrev);
-  return prev !== null && now - prev > 0 && a !== null && b !== null && a - b > 1e-9;
+  return prev !== null && now - prev > 0 && a !== null && b !== null && a - b >= OUTPACE_MIN - 1e-9;
 }
 /** 달별 금액을 k번째 달부터 더함. */
 const sumFrom = (months: readonly number[], k: number) => months.slice(k).reduce((a, b) => a + b, 0);
@@ -174,7 +176,9 @@ export interface Saving {
   rate: number | null;
   /** 매출 대비(그 기간 장부 매출). 매출이 없으면 null. */
   shareNow: number | null; sharePrev: number | null;
-  /** 늘었고 매출 대비 비율도 오름(매출이 는 만큼 는 것은 아님). 화면에만. */
+  /** 올해 값 가운데 작년에도 회사가 있던 달(costPair since)부터의 것. 「주의」와 그 까닭은 이것으로 견준다. */
+  same: number;
+  /** 매출보다 빨리 늘어남(outpaces). 이름이 같은 다른 계정(원가 운반비·판관비 운반비)이 있으면 합쳐서도 그럴 때만: 넣는 계정만 바꾼 것은 는 것이 아니다. 화면에만. */
   flag: "주의" | null;
 }
 /** 경영 살핌 비용 탭이 같이 쓰는 비용표 한 벌: 올해 from~to, 작년 같은 기간·작년 한 해(작년 장부가 그 달들을 다 덮을 때만), 세 표를 합친 계정 묶음 목록과 이름.
@@ -200,12 +204,15 @@ export function costSavings(c: CostPair) {
   const salesNow = salesOf(c.lines, o.year, o), salesPrev = pl ? salesOf(pl, py, o) : null;
   const salesSame = since === o.from ? salesNow : salesOf(c.lines, o.year, { ...o, from: since });
   const same = new Map(c.tNow.groups.flatMap((g) => g.parents).map((p) => [p.code, sumFrom(p.months, since - o.from)]));
+  const byName = new Map<string, { same: number; prev: number }>();   // 이름이 같은 계정끼리의 합
+  for (const p of c.parents) { const x = byName.get(p.name) ?? { same: 0, prev: 0 }; byName.set(p.name, { same: x.same + (same.get(p.code) ?? 0), prev: x.prev + (c.prev?.get(p.code) ?? 0) }); }
+  const faster = (now: number, prev: number | null) => outpaces(now, prev, salesSame, salesPrev);
   const rows: Saving[] = c.parents.filter((p) => c.now.has(p.code) || c.prev?.has(p.code)).map((p): Saving => {
     const now = c.now.get(p.code) ?? 0;
     const prev = c.prev ? c.prev.get(p.code) ?? 0 : null;
     const diff = prev === null ? null : now - prev;
-    const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev);
-    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: outpaces(same.get(p.code) ?? 0, prev, salesSame, salesPrev) ? "주의" : null };
+    const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev), mine = same.get(p.code) ?? 0, all = byName.get(p.name)!;
+    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, same: mine, flag: faster(mine, prev) && faster(all.same, prev === null ? null : all.prev) ? "주의" : null };
   }).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
   return { rows, salesNow, salesSame, salesPrev, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null };
 }
@@ -215,8 +222,8 @@ export function costSavings(c: CostPair) {
 /** 인건비(급여·상여·퇴직급여 801~806, 팀별 인건비와 같은 묶음) 달별: 비용표 계정 값을 모으기만 한다. 작년은 같은 달(비용표가 작년 장부로 그 달들을 다 덮을 때만). */
 export function costLabor(c: CostPair, s: { salesSame: number; salesPrev: number | null }) {
   const m = costMonths(c, isSalary), labor = m.now, prevLabor = m.prev;
-  const n = m.total, p = m.prevTotal;
-  return { months: c.tNow.months, labor, prevLabor, now: n, prev: p, flag: outpaces(sumFrom(labor, c.since - c.o.from), p, s.salesSame, s.salesPrev) ? "주의" as const : null };
+  const n = m.total, p = m.prevTotal, same = sumFrom(labor, c.since - c.o.from);
+  return { months: c.tNow.months, labor, prevLabor, now: n, prev: p, same, flag: outpaces(same, p, s.salesSame, s.salesPrev) ? "주의" as const : null };
 }
 /** 비용표 세목(장부 계정 코드 그대로) 한 줄씩, 묶음 이름과 함께. 경영 살핌 경품·상품권(고른 계정)이 쓴다. */
 export const costLeaves = (t: CostTable | null): (CostRow & { parentName: string })[] =>
@@ -256,9 +263,9 @@ export type WhyBy = "trade" | "dept" | "project" | "account-trade";
 /** months = 올해 기간의 달별 금액(o.from~o.to 순), now = 그 합. */
 export interface WhyRow { key: string; name: string; now: number; prev: number | null; diff: number | null; months: number[]; /** 올해 기간 서로 다른 전표 수(되돌림 전표도 1건). */ n: number;
   /** account-trade 일 때만: 계정 묶음 코드·거래처 열쇠(열쇠를 밖에서 쪼개지 않게). */ account?: string; trade?: string }
-/** 왜 늘었나: 고른 계정(묶음 코드)을 거래처·팀(부서)·프로젝트 코드로 나눠 올해·작년 같은 기간. 늘어난 금액 큰 순.
+/** 왜 늘었나: 고른 계정(묶음 코드, 또는 계정 코드를 받는 판정 — 인건비처럼 여러 계정)을 거래처·팀(부서)·프로젝트 코드로 나눠 올해·작년 같은 기간. 늘어난 금액 큰 순.
  *  code 가 null 이면 계정을 가리지 않고 아낄 곳과 같은 비용 전부(경영 살핌 ④ 거래처별). */
-export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period & { code: string | null }, by: WhyBy): WhyRow[] {
+export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period & { code: string | null | ((account: string) => boolean) }, by: WhyBy): WhyRow[] {
   const py = String(+o.year - 1), pl = prevOf(prevLines, py, o), names = new Map<string, string>();
   const trade = (l: JournalLine): [string, string] => ((k) => [k, k ? l.tradeName || k : NO_TRADE] as [string, string])(tradeKey(l.tradeCode));
   const keyOf = (l: JournalLine): [string, string] =>
@@ -271,7 +278,7 @@ export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o
   const vouchers = new Map<string, Set<string>>();
   const sum = (ls: JournalLine[], year: string, count = false) => plSum(ls, { from: ymd(year, o.from, "01"), to: ymd(year, o.to, "31"), secs: SAVE_SECS,
     key: (r) => {
-      if (o.code !== null && parentCode(r.line.account) !== o.code) return null;
+      if (typeof o.code === "function" ? !o.code(r.line.account) : o.code !== null && parentCode(r.line.account) !== o.code) return null;
       const [k, n] = keyOf(r.line); if (!names.has(k)) names.set(k, n);
       if (count) (vouchers.get(k) ?? vouchers.set(k, new Set()).get(k)!).add(voucherKey(r.line));
       return `${k}\u0002${r.date.slice(4, 6)}`;
