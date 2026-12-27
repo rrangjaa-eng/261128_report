@@ -18,18 +18,19 @@ describe("연간 보고에 실을 업무 고르기(사용자 2026-12-27 「전�
     expect(rows(regenerate(r, later, t).report)).toContain("s:e:d");
     expect(rows(copyReport({ ...r }, { ...later, reports: [r] }, "y2", t))).toContain("s:e:d");
   });
-  it("전체 해제는 하나도 싣지 않고, 자동으로 고르기는 처음처럼 시스템이 고른다", () => {
+  it("전체 해제는 고른 것이 없어 시스템이 채운 업무만 싣고, 자동으로 고르기는 처음처럼 시스템이 고른다", () => {
     const none = run(run(year(), wl0, "all"), wl0, "none");
-    expect(rows(none)).toEqual([]);
+    expect(yearWorks(wl0, none.start, none.end, none.picks).on).toEqual([]); expect(rows(none)[0]).toBe("s:e:a");
     const auto = run(none, wl0, "auto");
-    expect(rows(auto)).toEqual(["s:e:a"]);
+    expect(rows(auto)[0]).toBe("s:e:a"); expect(yearWorks(wl0, auto.start, auto.end, auto.picks).on.map((w) => w.key)).toEqual(["e:a"]);
     expect(auto).not.toHaveProperty("picks");
   });
-  it("전체 선택에서 하나를 빼면 그것만 빠지고, 하나씩 고른 목록은 고른 그대로다", () => {
+  it("전체 선택에서 하나를 빼면 그것만 빠지고(사본에도), 하나씩 고른 목록은 고른 차례가 앞이다", () => {
     const r = run(run(year(), wl0, "all"), wl0, { key: "e:b", on: false });
     expect(rows(r).sort()).toEqual(["s:e:a", "s:e:c"]);
-    expect(rows(regenerate(r, { ...wl0, entries: [...wl0.entries, E("d", "2099-04-05", "끝")] }, t).report)).not.toContain("s:e:d");
-    expect(rows(run(year(), wl0, { key: "e:c", on: true }))).toEqual(["s:e:a", "s:e:c"]);
+    expect(rows(regenerate(r, { ...wl0, entries: [...wl0.entries, E("d", "2099-04-05", "끝")] }, t).report)).toEqual(["s:e:a", "s:e:c", "s:e:d"]);
+    expect(rows(run(year(), wl0, { key: "e:c", on: true }))).toEqual(["s:e:a", "s:e:c", "s:e:b"]);   // 고르지 않은 b 는 빈 자리를 채운 것
+    expect(rows(regenerate(copyReport(r, { ...wl0, reports: [r] }, "y3", t), wl0, t).report)).not.toContain("s:e:b");
   });
   it("차례를 바꿔도 전체 선택은 그대로다", () => {
     const r = run(year(), wl0, "all"), order = yearWorks(wl0, r.start, r.end, r.picks, r.pickAll).on.map((w) => w.key);

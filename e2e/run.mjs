@@ -370,7 +370,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await expNotes(page, log, vp);
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
-  await dailyReport(page, log);
+  await dailyReport(page, log); await fullPages(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -882,6 +882,23 @@ async function dailyReport(page, log) {
     const t = await page.locator(".wl-doc").innerText();
     if (!t.includes("일일 업무 보고") || !t.includes("가나다 재무 담당")) problems.push("일일 업무 보고에 작성자가 안 나옴");
     if (/결재/.test(t)) problems.push("업무 보고에 결재란이 남음");
+  });
+}
+
+/** 월간·연간 업무 보고는 두 쪽 다 A4 아래까지 찬다(사용자 2026-12-27 「페이지를 다 채워야 될거 아냐」): 쪽 높이가 A4 안쪽(1,016px)을 넘지 않고, 마지막 줄이 쪽 끝에 닿는다. 줄 수 어림(worklog/pagefit.ts)과 인쇄 CSS 가 어긋나면 여기서 걸린다. */
+async function fullPages(page, log, vp) {
+  await step("월간·연간 업무 보고가 두 쪽을 채움", page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#log/report"; }); await page.waitForTimeout(500);
+    for (const k of ["month", "year"]) {
+      await page.locator(`[data-rk="${k}"]`).click(); await page.waitForTimeout(300);
+      if (!(await page.locator(".wl-doc").count())) { await page.locator('[data-ract="new"]').first().click(); await page.waitForTimeout(800); }
+      await page.emulateMedia({ media: "print" }); await page.setViewportSize({ width: 688, height: 1016 });
+      try {
+        const r = await page.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((g) => { const b = g.getBoundingClientRect(), t = [...g.querySelectorAll(".item table, .item > p")].at(-1); return { h: b.height, gap: t ? b.bottom - t.getBoundingClientRect().bottom : 0 }; }));
+        if (r.length !== 2) problems.push(`${k}: 쪽이 ${r.length}개`);
+        for (const [i, x] of r.entries()) { if (x.h > 1016 || x.h < 1000) problems.push(`${k} ${i + 1}쪽 높이 ${x.h.toFixed(0)}px(A4 안쪽 1,016px)`); if (x.gap > 4) problems.push(`${k} ${i + 1}쪽 아래가 ${x.gap.toFixed(0)}px 빔`); }
+      } finally { await page.emulateMedia({ media: "screen" }); await page.setViewportSize({ width: vp.width, height: vp.height }); }
+    }
   });
 }
 

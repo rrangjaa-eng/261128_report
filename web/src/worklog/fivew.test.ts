@@ -64,9 +64,9 @@ describe("업무 보고: 한 업무를 육하원칙으로", () => {
     expect(xs).toHaveLength(1);
     expect(cells(html("month", w), "가상 자금표 작성")).toMatchObject({ 언제: "1. 5. ~ 1. 19. 3회" });
   });
-  it("연간은 결과를 적었거나 이어서 한 일을 먼저 싣고 열두 건이 안 되면 까닭·조치를 적은 일로 채운다. 고른 것이 있으면 그것만", () => {
-    expect(draftItems(wl, "year", "2099-01-01", "2099-12-31").filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:b", "s:e:a"]);
-    expect(draftItems(wl, "year", "2099-01-01", "2099-12-31", ["e:c", "e:a"]).filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:c", "s:e:a"]);
+  it("연간은 결과를 적었거나 이어서 한 일을 먼저, 그다음 나머지를 싣는다. 고른 것이 있으면 그것부터", () => {
+    expect(draftItems(wl, "year", "2099-01-01", "2099-12-31").filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:b", "s:e:a", "s:e:c"]);
+    expect(draftItems(wl, "year", "2099-01-01", "2099-12-31", ["e:c", "e:a"]).filter((x) => x.sec === "2").map((x) => x.key)).toEqual(["s:e:c", "s:e:a", "s:e:b"]);
   });
   it("첫 장 계의 처리 건수는 일지 수", () => {
     expect(html("week")).toMatch(/>계<\/td>[\s\S]*?3건/);

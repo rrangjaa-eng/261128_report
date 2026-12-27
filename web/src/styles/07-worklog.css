@@ -219,7 +219,7 @@
 .wl-kcard > .wl-acts { margin: 6px 0 0; justify-content: flex-start; }
 .wl-kcard select { min-height: 32px; }
 /* 업무 보고 문서 머리와 첫 장(sheet.ts, 사용자 승인 시안 2026-12-25): 결재란이 없어 제목이 가운데 */
-.wl-doc > .kdoc-head.wl-head { display: block; position: relative; }
+.wl-doc .kdoc-head.wl-head { display: block; position: relative; }
 .wl-doc .wl-head > .wl-draft { position: absolute; left: 0; top: 0; }
 .wl-doc .wl-sheet .item { margin: 0; padding: 0; border: 0; }
 .wl-doc .wl-sheet .item > h2 { margin: 20px 0 6px; padding: 0; border: 0; }
@@ -277,15 +277,21 @@
   .wl-doc .wl-brief :is(.wl-weeks, .wl-year) :is(td.z, tfoot td.n:not(.key)) { display: none; }
   .wl-doc .wl-brief :is(.wl-weeks, .wl-year) tfoot td.q { flex: 1; }
 }
-/* 인쇄: 1쪽 주요 업무, 2쪽 나머지가 저마다 A4 한 쪽에 들어가야 해서 줄 사이를 좁힌다(글자는 9pt 그대로) */
+/* 인쇄: 1쪽 주요 업무, 2쪽 나머지. 줄 사이는 가장 좁을 때의 값이고(몇 줄 실을지는 이 값으로 worklog/pagefit.ts 가 정한다), 남는 높이는 줄마다 나눠 A4 아래까지 채운다 */
 @media print {
   .wl-doc .wl-brief.wl-sheet .grid :is(th, td) { padding-block: 3px; line-height: 1.35; }
   .wl-doc .wl-brief.wl-sheet .item > h2 { margin-top: 16px; }
-  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .item:first-child > h2 { margin-top: 0; }
+  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .wl-part:first-child h2 { margin-top: 0; }
   .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .grid :is(th, td) { padding-block: 2px; line-height: 1.25; }
   .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .wl-year :is(th, td) { padding-block: 1px; line-height: 1.15; }
-  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .item + .item > h2 { margin-top: 10px; }
+  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .wl-part + .wl-part h2 { margin-top: 10px; }
   .wl-brief .wl-pg + .wl-pg { break-before: page; }
+  .wl-brief .wl-pg { display: flex; flex-direction: column; min-height: 268mm; }
+  .wl-brief :is(.wl-part, .wl-part > .item) { display: flex; flex-direction: column; }
+  .wl-brief .wl-part { flex: 1 0 auto; }   /* 자라는 몫은 줄 수대로(worklog/sheet.ts growParts) */
+  .wl-brief .wl-part > .item, .wl-brief .wl-part .tw { flex: 1 0 auto; }
+  .wl-brief .wl-part .tw { display: flex; }
+  .wl-brief .wl-part .grid td.q { vertical-align: middle; }
 }
 /* 월간·연간의 날짜별 내역: 본인 화면에만 */
 .wl-detail > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
