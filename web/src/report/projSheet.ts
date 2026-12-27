@@ -151,28 +151,32 @@ function allTable(m: ReportModel): string {
 <tfoot><tr class="sum"><td>합계<small><span data-ft-n></span>개${MISS}</small></td>${sums}</tr></tfoot></table>`)}</div>`;
 }
 
-// ───────── 작년 표 ─────────
+// ───────── 작년·재작년 표 ─────────
 
-/** 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02 결정: 연도 고르기). */
+/** 앞 해 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02 결정: 연도 고르기). */
 const prevHow = (y: string) => `${y}년 분개장 행의 프로젝트 항목 두 번째 [코드]로 연결합니다(올해 표와 같은 키). 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출(장부 원가가 0원 이하면 —). 견적·예산은 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 올려 둔 예전 인트라넷 목록(코드가 글자 그대로 같을 때만)이고 참고만 합니다. 프로젝트 항목이 빈 행과 연말 결산 대체 전표는 어느 프로젝트에도 반영하지 않습니다.`;
-function prevTable(m: ReportModel, pv: NonNullable<ReportModel["projectsPrev"]>): { lead: string; html: string } {
+/** key: 근거 열쇠와 찾기 상자 이름(작년 projp, 재작년 projp2). */
+function prevTable(m: ReportModel, pv: NonNullable<ReportModel["projectsPrev"]>, key: "projp" | "projp2"): { lead: string; html: string } {
   const rows = pv.rows.map((x) => ({ x, rate: projectMarginPct(x.revenue, x.cost) })).sort((a, b) => a.x.code.localeCompare(b.x.code)), thisYear = m.asOf.slice(0, 4);
   const sum = (f: (x: PrevYearProject) => number) => rows.reduce((a, q) => a + f(q.x), 0), rev = sum((x) => x.revenue), cost = sum((x) => x.cost);
   const n = (f: (q: (typeof rows)[number]) => boolean) => rows.filter(f).length, loss = (q: (typeof rows)[number]) => q.rate != null && q.rate < 0, low = (q: (typeof rows)[number]) => q.rate != null && q.rate < 10;
   const body = rows.map((q) => {
-    const { x, rate } = q, ref = `projp-${x.id}`, ev = evRow(m, ref, 1);
+    const { x, rate } = q, ref = `${key}-${x.id}`, ev = evRow(m, ref, 1);
     const attrs = ` id="r-${esc(ref)}" data-code="${esc(x.code)}"${ftAttrs({ k: [...(loss(q) ? ["loss"] : []), ...(low(q) ? ["low"] : []), ...(x.carried ? ["carried"] : [])], q: `${x.name} ${x.code} ${x.client} ${x.team}`,
       s: { name: x.name, team: x.team, rev: x.revenue, cost: x.cost, rate, quote: x.quote, bud: x.budget }, by: { team: x.team ? `1|${x.team}` : "2|팀 없음", client: clientKey(x.client) } })}`;
-    const more = `<p>${esc([x.code, x.client].filter(Boolean).join(" · "))}. 견적 ${amt(x.quote)}, 예산 ${amt(x.budget)}.${x.carried ? ` ${thisYear}년에도 장부 행이 있어 올해 표에는 작년분까지 더해 나옵니다.` : ""}</p><div class="cs-calc">${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">장부 전표가 없습니다.</p>`}</div>`;
+    const more = `<p>${esc([x.code, x.client].filter(Boolean).join(" · "))}. 견적 ${amt(x.quote)}, 예산 ${amt(x.budget)}.${x.carried ? ` ${thisYear}년에도 장부 행이 있${key === "projp" ? "어 올해 표에는 작년분까지 더해 나옵니다" : "습니다(올해 표에는 작년분까지만 더해 재작년분은 없습니다)"}.` : ""}</p><div class="cs-calc">${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">장부 전표가 없습니다.</p>`}</div>`;
     return pair(esc(ref), `<td>${caret(esc(x.name), esc(ref))}${sub(x.code)}</td><td data-l="팀">${esc(x.team || "—")}</td>${nTd("장부 매출", amt(x.revenue))}${nTd("장부 원가", amt(x.cost))}${nTd("장부 이익", amt(x.revenue - x.cost), " tot")}${nTd("수익률", pctPt(rate), loss(q) ? " bad" : "")}${nTd("견적", amt(x.quote))}${nTd("예산", amt(x.budget))}`, 8, more, attrs, "kid");
   }).join("");
   const sums = `<td></td>${sumTd("장부 매출", "rev")}${sumTd("장부 원가", "cost")}<td class="n tot" data-l="장부 이익" data-ft-less="rev,cost"></td><td class="n" data-l="수익률" data-ft-margin="rev,cost"></td>${sumTd("견적", "quote", "", " data-ft-known")}${sumTd("예산", "bud", "", " data-ft-known")}`;
   return { lead: `${pv.year}년 장부(1/1~12/31)의 프로젝트 ${cnt(rows.length)}개 · 매출 ${wonT(rev)} · 장부 원가 ${wonT(cost)} · 수익률 ${pct(marginRatio(rev, cost))}. 해를 넘긴 프로젝트는 ${pv.year}년 몫만 보입니다.`,
-    html: `<div data-how="${esc(prevHow(pv.year))}">${ftWrap("projp", { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀", limit: 40,
+    html: `<div data-how="${esc(prevHow(pv.year))}">${ftWrap(key, { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀", limit: 40,
       chips: [{ k: "all", label: "전부", n: rows.length }, { k: "loss", label: "손실", n: n(loss) }, { k: "low", label: "수익률 10% 아래", n: n(low) }, { k: "carried", label: `${thisYear}년에도 이어짐`, n: n((q) => !!q.x.carried) }],
       by: { options: [{ k: "team", label: "팀" }, { k: "client", label: "거래처" }], head: `<tr class="ft-gh sum">${ghName("개")}${sums}</tr>` } },
     `<table class="csh csh-q"><thead><tr>${th(ftSort("프로젝트", "name", 1))}${th(ftSort("팀", "team", 1))}${th(ftSort("장부 매출", "rev"), "n")}${th(ftSort("장부 원가", "cost"), "n")}${th("장부 이익", "n tot")}${th(ftSort("수익률", "rate", 1), "n")}${th(ftSort("견적", "quote"), "n")}${th(ftSort("예산", "bud"), "n")}</tr></thead><tbody>${body}</tbody><tfoot><tr class="sum"><td>합계<small><span data-ft-n></span>개</small></td>${sums}</tr></tfoot></table>`)}</div>` };
 }
+
+/** 줄이 있는 앞 해 표들(작년, 재작년 차례). k = 연도 단추 이름. */
+const pastTables = (m: ReportModel) => ([["p", "projp", m.projectsPrev], ["pp", "projp2", m.projectsPrev2]] as const).flatMap(([k, key, pv]) => (pv?.rows.length ? [{ k, key, pv }] : []));
 
 // ───────── 원인·팀 목표 ─────────
 
@@ -196,7 +200,7 @@ ${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c
   if (goal) xs.push({ x: "pj-goal", label: "팀 목표", text: `${year}년 매출·수익률 목표를 ${hasGoal ? "고칩니다" : "넣습니다. 아직 비어 있습니다"}.`, body: goal });
   if (m.extra?.stages) xs.push({ x: "pj-stage", label: "진행 단계", text: "프로젝트마다 어느 단계에 있고 어디서 멈췄는지 봅니다.", body: `<div id="r-o-stage">${m.extra.stages}</div>` });
   if (m.extra?.backlog) xs.push({ x: "pj-backlog", label: "수주 잔고", text: "견적 가운데 아직 매출로 잡히지 않은 금액입니다(참고).", body: `<div id="r-o-backlog">${m.extra.backlog}</div>` });
-  xs.push({ x: "pj-how", label: "계산 방법", text: "예산, 남은 예산, 수익률을 어떻게 셌는지 봅니다.", body: `<p>${esc(PROJ_HOW)}</p>${m.projectsPrev?.rows.length ? `<p>${esc(prevHow(m.projectsPrev.year))}</p>` : ""}` });
+  xs.push({ x: "pj-how", label: "계산 방법", text: "예산, 남은 예산, 수익률을 어떻게 셌는지 봅니다.", body: `<p>${esc(PROJ_HOW)}</p>${pastTables(m).map(({ pv }) => `<p>${esc(prevHow(pv.year))}</p>`).join("")}` });
   return lowerTable(xs);
 }
 
@@ -207,11 +211,11 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
     : held.length ? `${held.map((h) => `${h.name} ${h.state}`).join(", ")}라 판단을 미뤘습니다. 자료를 다시 받으면 판단합니다.`
     : !diffN ? "비교한 곳은 모두 이익이 맞습니다."
     : `이익이 다른 ${cnt(diffN)}곳 가운데 확인이 안 끝난 것은 ${cnt(left)}곳입니다.${fix ? ` 노란 줄 ${cnt(fix)}곳은 고치면 맞춰집니다.` : " 고칠 것은 없습니다."}`;
-  const bad = g && !g.balanced ? " 원인별 합이 차이와 어긋난 줄이 있습니다." : "", pv = m.projectsPrev?.rows.length ? m.projectsPrev : null, p = pv && prevTable(m, pv), n = shownProjects(m.projects).length;
+  const bad = g && !g.balanced ? " 원인별 합이 차이와 어긋난 줄이 있습니다." : "", n = shownProjects(m.projects).length;
   const spans: Span[] = [
     { k: "d", name: "이익이 다른 곳", title: "월간 보고에 들어가는 프로젝트 이익 차이", lead: lead + bad, html: g ? gapTable(rep, g, m) : `<p class="meta">인트라넷 프로젝트 목록이 없어 비교하지 못했습니다.</p>` },
     { k: "all", name: "전체 표", title: `${m.asOf.slice(0, 4)}년 프로젝트 ${cnt(n)}개`, lead: "견적·실행가는 인트라넷, 매출·원가는 장부 값입니다. 해를 넘긴 프로젝트는 작년분까지 더했습니다.", html: allTable(m) },
-    ...(pv && p ? [{ k: "p", name: `${pv.year}년`, title: `${pv.year}년 프로젝트`, lead: p.lead, html: p.html }] : []),
+    ...pastTables(m).map(({ k, key, pv }): Span => ({ k, name: `${pv.year}년`, title: `${pv.year}년 프로젝트`, ...prevTable(m, pv, key) })),
     { k: "etc", name: "원인·팀 목표", title: "원인별로 모아 보기와 팀 목표", lead: "차이를 원인별로 모은 표, 팀 목표 넣기, 진행 단계와 수주 잔고입니다.", html: lower(m) },
   ];
   return sheetBox("r-o-proj", spans, `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, "");

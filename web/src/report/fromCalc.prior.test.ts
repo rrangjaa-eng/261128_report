@@ -232,3 +232,38 @@ describe("1월에 여는 12월 보고의 날짜별 잔액", () => {
     expect([on("2026-12-19"), on("2026-12-20"), on("2026-12-31"), on("2027-01-05"), on("2027-01-15")]).toEqual([[1000], [800], [800], [790], [490]]);
   });
 });
+
+// 사용자 2026-12-27(시안 A 「재작년 칸 추가」): 2027년이 되어도 2025년을 볼 수 있어야 한다. 손숫자: 2025년 1/10 매출 300, 3/10 외주 100.
+describe("재작년(2025)과의 비교", () => {
+  const y2025 = [
+    j("20250110", "1", "1", "10800", "외상매출금", 300, 0, "1", "A"), { ...j("20250110", "1", "2", "40100", "용역매출", 0, 300, "1", "A"), nm_project: "[W1][P9] 옛 행사" },
+    { ...j("20250310", "2", "1", "45500", "외주용역비", 100, 0, "2", "B"), nm_project: "[W1][P9] 옛 행사" }, j("20250310", "2", "2", "10300", "보통예금", 0, 100, "2", "B"),
+  ];
+  const c = { ...jan, wehago_journal_prev2: { label: "재작년 분개장", parts: { a: { at, rows: y2025 } } }, wehago_trial_balance_prev2: trial("20251231", 500, 300) } as Captures;
+  it("본인 모델: 재작년 한 해·같은 날까지·열두 달·재작년 말 자산·재작년 프로젝트", () => {
+    const m = buildOwn(c, "20270112", { minCash: null })!.model;
+    expect(m.prevYear2).toMatchObject({ year: 2025, full: { revenue: 300, cost: 100 }, same: { until: "2025-01-12", revenue: 300, cost: 0 } });
+    expect(m.prevYear2!.months.map((x) => x.revenue - x.cost)).toEqual([300, 0, -100, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(m.statement!.prevEnd2).toEqual({ assets: 800, liabilities: 0 });
+    expect(m.projectsPrev2).toMatchObject({ year: "2025", rows: [{ code: "P9", revenue: 300, cost: 100 }] });
+    expect(m.evidence["projp2-P9"]!.reduce((a, l) => a + l.amount, 0)).toBe(200);
+  });
+  it("재작년 자료가 없으면 칸도 없고, 있어도 나머지 숫자는 그대로", () => {
+    const a = buildOwn(jan, "20270112", { minCash: null })!.model, b = buildOwn(c, "20270112", { minCash: null })!.model;
+    expect([a.prevYear2, a.projectsPrev2, a.statement!.prevEnd2]).toEqual([null, null, null]);
+    const { evidence: _e, projectsPrev2: _p, prevYear2: _y, statement: _s, clientChange: cb, ...rest } = b, { evidence: _e2, projectsPrev2: _p2, prevYear2: _y2, statement: _s2, clientChange: ca, ...was } = a;
+    expect(rest).toEqual(was);
+    expect(cb).toMatchObject({ now: ca!.now, before: ca!.before, before2: 300 });
+    expect([cb!.added.n, cb!.kept.n, cb!.gone.n]).toEqual([ca!.added.n, ca!.kept.n, ca!.gone.n]);
+  });
+  it("작년 장부가 없으면 재작년 칸도 만들지 않는다(화면마다 같게)", () => {
+    const { wehago_journal_prev: _p, ...rest } = c as any, m = buildOwn(rest as Captures, "20270112", { minCash: null })!.model;
+    expect(m.prevYear).toBeNull(); expect(m.prevYear2).toBeNull(); expect(m.projectsPrev2 ?? null).toBeNull();
+  });
+  it("1월에 낸 2026년 연간 보고에도 2025년이 작년 칸으로 나온다(12월에 보던 그대로)", () => {
+    const m = buildOwn(c, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model;
+    expect(m.prevYear).toMatchObject({ year: 2025, full: { revenue: 300, cost: 100 } });
+    expect(m.statement!.prevEnd).toEqual({ assets: 800, liabilities: 0 });
+    expect(m.prevYear2).toBeNull();
+  });
+});

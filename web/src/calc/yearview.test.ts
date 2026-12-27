@@ -50,6 +50,25 @@ describe("yearView: 해별로 가른 자료", () => {
     expect(Object.keys(v.wehago_journal_prev!.parts)).toEqual([jkey(2026, 2)]);
   });
 
+  // 사용자 2026-12-27: 「2027년이 되면 2025년 항목을 못 보는거잖아」 → 재작년(과 1~5월에 작년을 다시 셀 때 쓰는 3년 전)도 이름을 나눠 넘긴다.
+  it("앞 해들도 한 해씩 이름을 나눠 넘긴다: 재작년·3년 전 분개장과 12/31 시산표", () => {
+    for (const y of [2027, 2028, 2029]) {
+      const at = (n: number) => `${y - n}-12-31T00:00:00Z`, rows = (n: number) => [jr(`${y - n}0105`, "1", "10300", 10, 0), jr(`${y - n}0105`, "1", "41100", 0, 10)];
+      const c: Captures = {
+        wehago_journal: { label: "위하고 분개장", parts: { [jkey(y, 9)]: part(`${y}-01-06T00:00:00Z`, rows(0)) } },
+        wehago_journal_prev: { label: "위하고 작년 분개장", parts: Object.fromEntries([1, 2, 3].map((n) => [jkey(y - n, 9 - n), part(at(n), rows(n))])) },
+        wehago_trial_balance_prev: { label: "위하고 작년 말 시산표", parts: Object.fromEntries([1, 2, 3].map((n) => [`search_date=${y - n}1231`, part(at(n), [], { 기준일: `${y - n}-12-31` })])) },
+      };
+      const { captures: v } = yearView(c, `${y}0110`);
+      expect(["wehago_journal_prev", "wehago_journal_prev2", "wehago_journal_prev3"].map((s) => Object.keys(v[s]!.parts))).toEqual([1, 2, 3].map((n) => [jkey(y - n, 9 - n)]));
+      expect(["wehago_trial_balance_prev", "wehago_trial_balance_prev2", "wehago_trial_balance_prev3"].map((s) => Object.keys(v[s]!.parts))).toEqual([1, 2, 3].map((n) => [`search_date=${y - n}1231`]));
+    }
+  });
+  it("재작년 자료를 받은 적이 없으면 이름도 없다(0원 칸이 생기지 않게)", () => {
+    const { captures: v } = yearView(base(), "20261230");
+    expect(Object.keys(v).filter((s) => /prev[23]$/.test(s))).toEqual([]);
+  });
+
   it("1월 첫 전표 전: 작년 말 기준으로 계산한다(화면이 사라지지 않게)", () => {
     const c = base();
     delete c.wehago_journal!.parts[jkey(2027, 3)];
@@ -218,6 +237,16 @@ describe("조각의 해·기수: 확장과 화면이 한 규칙", () => {
     const r = yearSave(all, "wehago_journal", { "start_date=20260101": { at: "2026-01-02T00:00:00Z", rows: [] } });
     expect(r.changed).toBe(true);
     expect(Object.keys(r.save.wehago_journal_prev)).toEqual(["old"]);
+  });
+});
+
+describe("확장은 앞 세 해까지 남긴다(1월에 작년 보고를 낼 때의 재작년 = 3년 전, 사용자 2026-12-27)", () => {
+  const p = (y: number) => ({ at: `${y}-12-31T00:00:00Z`, rows: [{ da_date: `${y}1230` }] }), k = (y: number) => `start_date=${y}0101`;
+  const years = (r: Record<string, unknown>) => Object.keys(r).map((x) => +x.slice(11, 15)).sort();
+  it("새해 첫 받기와 작년 다시 받기 모두", () => {
+    const all = { wehago_journal: { parts: { [k(2027)]: p(2027) } }, wehago_journal_prev: { parts: { [k(2026)]: p(2026), [k(2025)]: p(2025), [k(2024)]: p(2024) } } };
+    expect(years(yearSave(all, "wehago_journal", { [k(2028)]: p(2028) }).save.wehago_journal_prev)).toEqual([2025, 2026, 2027]);
+    expect(years(yearSave({ wehago_journal_prev: all.wehago_journal_prev }, "wehago_journal_prev", { [k(2027)]: p(2027) }).save.wehago_journal_prev)).toEqual([2025, 2026, 2027]);
   });
 });
 

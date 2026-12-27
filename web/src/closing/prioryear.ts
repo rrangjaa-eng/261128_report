@@ -53,9 +53,13 @@ function priorYearOnce(c: Captures): Captures | null {
   const pj = rowsOf(c, "wehago_journal_prev");
   if (!pj.length) return null;
   const tp = first(c, "wehago_trial_balance_prev");
-  const { wehago_journal_prev: _j, wehago_trial_balance_prev: _t, wehago_opening: _o, wehago_trial_balance: _tb, upload_journal: _u, ...rest } = c;   // 올린 엑셀 분개장은 올해 것: 작년 자료에 넣지 않는다(검토 2026-12-11)
+  // 앞 해들도 한 해씩 당긴다: 작년의 「작년」은 재작년, 「재작년」은 3년 전(calc/yearview.ts 가 나눠 둔 자리). 1월에 내는 작년 연간 보고의 비교 칸이 비지 않게(2026-12-27).
+  // 작년 초기이월(_opening_prev)은 작년 것이라 여기서는 「작년」 자리에 둘 수 없다. 재작년 초기이월은 모아 두지 않는다.
+  const { wehago_journal_prev: _j, wehago_journal_prev2: j2, wehago_journal_prev3: j3, wehago_trial_balance_prev: _t, wehago_trial_balance_prev2: t2, wehago_trial_balance_prev3: t3,
+    wehago_opening_prev: _op, wehago_opening_trade_prev: _otp, wehago_opening: _o, wehago_trial_balance: _tb, upload_journal: _u, ...rest } = c;   // 올린 엑셀 분개장은 올해 것: 작년 자료에 넣지 않는다(검토 2026-12-11)
   // 받은 시각과 함께 「12/31 까지 다 받은 표시」(info 지문기준일, journal.ts yearEndMark)도 옮긴다. 빠지면 끝난 작년을 덜 받은 해로 본다(2026-12-24).
-  const out: Captures = { ...rest, wehago_journal: { label: "작년 분개장", parts: { prev: { ...first(c, "wehago_journal_prev")!, rows: pj } } } };
+  const out: Captures = { ...rest, wehago_journal: { label: "작년 분개장", parts: { prev: { ...first(c, "wehago_journal_prev")!, rows: pj } } },
+    ...(j2 ? { wehago_journal_prev: j2 } : {}), ...(j3 ? { wehago_journal_prev2: j3 } : {}), ...(t2 ? { wehago_trial_balance_prev: t2 } : {}), ...(t3 ? { wehago_trial_balance_prev2: t3 } : {}) };
   if (tp) {
     const asOf = normDate(tp.info?.기준일);
     out.wehago_trial_balance = { label: "작년 말 시산표", parts: { prev: { ...tp, info: { ...(tp.info ?? {}), 기준일: asOf ?? "" } } } };

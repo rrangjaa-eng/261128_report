@@ -26,14 +26,15 @@ import {
 export const SHEET_ID = "closing-sheet";
 export interface ClosingView { part?: Part | null; taxes?: TaxesModel | null; /** 납부 일정 계산이 멈춘 까닭 */ payError?: string; law?: LawModel; /** 조문 받는 중 글 */ busy?: string; log?: EstimateLog[] }
 
-/** 단계 안의 줄 하나. now·end·prior 는 이미 글자(없으면 —). need = 확인할 것(있으면 노란 줄). */
-interface Row { key: string; name: string; small?: string; now?: string; end?: string; prior?: string; need?: string; why: string; body: string }
+/** 단계 안의 줄 하나. now·end·prior·prior2(재작년) 는 이미 글자(없으면 —). need = 확인할 것(있으면 노란 줄). */
+interface Row { key: string; name: string; small?: string; now?: string; end?: string; prior?: string; prior2?: string; need?: string; why: string; body: string }
 /** 단계 하나. why = 펴졌을 때의 까닭 글(접혔을 때는 안쪽 줄의 확인할 것이 있으면 그것을 말한다). */
-interface Step { now?: string; end?: string; prior?: string; why: string; rows: Row[] }
+interface Step { now?: string; end?: string; prior?: string; prior2?: string; why: string; rows: Row[] }
 
 const DASH = "—";
 const money = (label: string, t = DASH, cls = "") => nTd(label, esc(t), `${cls}${t.startsWith("−") ? " neg" : ""}`);
-const cells = (r: Pick<Row, "now" | "end" | "prior">) => money("지금까지", r.now) + money("연말 예상", r.end, " tot") + money("작년", r.prior, " pv");
+/** two = 재작년 칸도 두나(재작년 신고서가 있을 때만). */
+const cells = (r: Pick<Row, "now" | "end" | "prior" | "prior2">, two: boolean) => money("지금까지", r.now) + money("연말 예상", r.end, " tot") + money("작년", r.prior, " pv") + (two ? money("재작년", r.prior2, " pv") : "");
 /** 한 줄 안에서 갈라 보는 작은 탭. 빈 것은 뺀다. */
 const tabs = (xs: [name: string, html: string][]) => `<div class="tb-scope">${xs.filter(([, h]) => h).map(([t, h]) => `<div class="grp" data-tab="${esc(t)}">${h}</div>`).join("")}</div>`;
 const first = (t: string) => t.split(/(?<=\.)\s/)[0]!;
@@ -56,8 +57,9 @@ const TAX_NAMES: Record<string, [name: string, small?: string]> = {
 };
 const TAX_ROWS = ["pretax", "adj", "exclusion", "carryLoss", "base", "computed", "credits", "nong", "local", "prepaid", "paidOff", "payable", "taxTotal", "net"];
 function taxStep(m: ClosingModel, log: EstimateLog[]): Step {
-  const steps = pairSteps(m.now, m.yearEnd), p = m.prior, bare = (l: string) => l.replace(/^[=+−±]\s*/, "");
-  const prior: Record<string, number | null | undefined> = p ? { pretax: p.bookPretax, base: p.base, computed: p.computed, credits: p.reduction === undefined && p.empCredit === undefined ? null : -((p.reduction ?? 0) + (p.empCredit ?? 0)), nong: p.nong, local: p.local, prepaid: p.paid === undefined ? null : -p.paid } : {};
+  const steps = pairSteps(m.now, m.yearEnd), bare = (l: string) => l.replace(/^[=+−±]\s*/, "");
+  const filed = (p: ClosingModel["prior"]): Record<string, number | null | undefined> => p ? { pretax: p.bookPretax, base: p.base, computed: p.computed, credits: p.reduction === undefined && p.empCredit === undefined ? null : -((p.reduction ?? 0) + (p.empCredit ?? 0)), nong: p.nong, local: p.local, prepaid: p.paid === undefined ? null : -p.paid } : {};
+  const prior = filed(m.prior), prior2 = filed(m.prior2);
   const nameOf = (s: (typeof steps)[number]): [string, string?] => TAX_NAMES[s.key] ?? (/^(.*?)\((.*)\)$/.exec(bare(s.label))?.slice(1) as [string, string] | undefined) ?? [bare(s.label)];
   /** 풀이와 그 숫자의 근거: 지금까지와 연말 예상이 다르게 셈한 줄은 둘 다 적는다. */
   const help = (s: (typeof steps)[number]) => {
@@ -79,7 +81,7 @@ ${m.badDebt.amount ? qForm("대손충당금", qField({ key: "badDebtBook", label
   };
   const rows = steps.filter((s) => TAX_ROWS.includes(s.key)).map((s): Row => {
     const [name, small] = nameOf(s), x = more[s.key];
-    return { key: s.key, name, ...(small ? { small } : {}), now: s.a ? amt(s.a.amount, "모름") : DASH, end: s.b ? amt(s.b.amount, "모름") : DASH, prior: amt(prior[s.key]), why: first(s.plain), ...x, body: `${help(s)}${x?.body ?? ""}` };
+    return { key: s.key, name, ...(small ? { small } : {}), now: s.a ? amt(s.a.amount, "모름") : DASH, end: s.b ? amt(s.b.amount, "모름") : DASH, prior: amt(prior[s.key]), prior2: amt(prior2[s.key]), why: first(s.plain), ...x, body: `${help(s)}${x?.body ?? ""}` };
   });
   const pay = steps.find((s) => s.key === "payable")!, paid = ["prepaid", "paidOff"].reduce((n, k) => n + (steps.find((s) => s.key === k)?.b?.amount ?? 0), 0);
   return { now: amt(pay.a?.amount, "모름"), end: amt(pay.b?.amount, "모름"), why: paid ? `이미 낸 ${wonT(Math.abs(paid))}을 뺀 금액입니다.` : "이미 낸 세금이 없습니다.", rows: [...rows,
@@ -160,9 +162,10 @@ function payStep(t: TaxesModel | null | undefined, error = ""): Step {
 
 const partId = (p: Part) => `cl-part-${p}`;
 function stepHtml(m: ClosingModel, p: Part, title: string, i: number, s: Step, on: boolean): string {
+  const two = !!m.prior2;
   const needs = s.rows.filter((r) => r.need), shut = needs.length ? `${needs[0]!.need}${needs.length > 1 ? ` 그 밖에 ${cnt(needs.length - 1)}가지가 더 있습니다.` : ""}` : s.why;
-  const row = (r: Row) => pair(`cl-${p}-${esc(r.key)}`, `<td>${caret(esc(r.name), `cl-${p}-${esc(r.key)}`)}${sub(r.small)}</td>${cells(r)}${tTd("확인할 것", r.need || r.why).replace('class="t"', 'class="t wy"')}`, 5, `<div class="cs-calc cl-x">${r.body}</div>`, "", `kid${r.need ? " nd" : ""}`);
-  return `<tbody><tr class="csh-x sum${needs.length && !on ? " nd" : ""}" data-step="${p}"${needs.length ? " data-need" : ""}><td><button type="button" class="cs-b" data-part="${p}" aria-expanded="${on}" aria-controls="${partId(p)}">${i + 1}. ${title}</button></td>${cells(s)}<td class="t wy" data-l="확인할 것"><span data-shut${on ? " hidden" : ""}>${esc(shut)}</span><span data-open${on ? "" : " hidden"}>${esc(s.why)}</span></td></tr></tbody>
+  const row = (r: Row) => pair(`cl-${p}-${esc(r.key)}`, `<td>${caret(esc(r.name), `cl-${p}-${esc(r.key)}`)}${sub(r.small)}</td>${cells(r, two)}${tTd("확인할 것", r.need || r.why).replace('class="t"', 'class="t wy"')}`, two ? 6 : 5, `<div class="cs-calc cl-x">${r.body}</div>`, "", `kid${r.need ? " nd" : ""}`);
+  return `<tbody><tr class="csh-x sum${needs.length && !on ? " nd" : ""}" data-step="${p}"${needs.length ? " data-need" : ""}><td><button type="button" class="cs-b" data-part="${p}" aria-expanded="${on}" aria-controls="${partId(p)}">${i + 1}. ${title}</button></td>${cells(s, two)}<td class="t wy" data-l="확인할 것"><span data-shut${on ? " hidden" : ""}>${esc(shut)}</span><span data-open${on ? "" : " hidden"}>${esc(s.why)}</span></td></tr></tbody>
 <tbody data-part-body="${p}" id="${partId(p)}"${on ? "" : " hidden"}>${s.rows.map(row).join("")}<!--/${p}--></tbody>`;
 }
 
@@ -174,7 +177,7 @@ export function renderClosing(m: ClosingModel, v: ClosingView = {}): string {
   const checkNeed = bad > 0 || !!warn, needs = Object.values(steps).reduce((n, s) => n + s.rows.filter((r) => r.need).length, checkNeed ? 1 : 0);
   const years = qField({ key: "closingYear", label: "결산할 해", options: m.years.filter((y) => m.yearPicked || y !== m.st.year).map((y) => [String(y), `${y}년 결산`] as const), empty: m.yearPicked ? "자동으로 고르기" : `${m.st.year}년 결산`, value: m.yearPicked ? String(m.st.year) : null });
   const go = `<form class="closing-form cs-pick year">${years}</form>${m.answeredQuestions.length ? `<a class="btn" href="#closing/credits/c-cq">답한 것 모두 보기</a>` : ""}`;
-  const table = `<table class="csh csh-cl"><thead><tr>${th("항목")}${th(`지금까지<small>1~${m.st.months}월</small>`, "n")}${th("연말 예상", "n tot")}${th("작년", "n pv")}${th("확인할 것과 까닭", "wy")}</tr></thead>${PARTS.map(([p, t], i) => stepHtml(m, p, t, i, steps[p], p === part)).join("")}</table>`;
+  const table = `<table class="csh csh-cl"><thead><tr>${th("항목")}${th(`지금까지<small>1~${m.st.months}월</small>`, "n")}${th("연말 예상", "n tot")}${th("작년", "n pv")}${m.prior2 ? th("재작년", "n pv") : ""}${th("확인할 것과 까닭", "wy")}</tr></thead>${PARTS.map(([p, t], i) => stepHtml(m, p, t, i, steps[p], p === part)).join("")}</table>`;
   const size = m.sme ? "중소기업으로 계산했습니다." : "일반 기업으로 계산했습니다(매출이 중소기업 기준을 넘거나 계열사라고 답함).";
   const foot = lowerTable([{ x: "cl-check", label: "결산 숫자 점검", nd: checkNeed, text: `${bad ? `${cnt(m.selfCheck.length)}가지 가운데 ${cnt(bad)}가지를 확인해야 합니다.` : `${cnt(m.selfCheck.length)}가지가 모두 맞습니다.`} ${size}`,
     body: `${selfCheckHtml(m)}${warn ? `<p class="tool-warn">${warn}</p>` : ""}<p class="meta">${size} 장부로 셀 수 있는 것만 반영한 추정값이라 신고 전에 세무사 확인이 필요합니다.</p>` }]);

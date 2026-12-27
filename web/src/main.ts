@@ -231,7 +231,7 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
-const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul(), { rep: () => reportPage.nowModel("month")?.m ?? null, now: () => own.state().data?.model ?? null });
+const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul(), { rep: () => reportPage.nowModel("month")?.m ?? null, now: () => own.state().data?.model ?? null, founded: () => closingModel?.founded ?? null });
 // 경영 살핌(#watch): 작년과 견주는 표 한 장. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
 // 경영 살핌 직접 넣는 칸: 저장 직전 값에 고친 종류만 바꿔 쓰고(writeNotesKind), 경영 살핌만 다시 계산한다.
 const watchStore = guardedStore(backend);
@@ -463,7 +463,7 @@ const recalc = makeRecalc([
       // 올해 장부가 아직 비어 있는 1월 초에도 작년 장부로 업무 보고를 낸다(코덱스 검토 화면 틀 M03).
       // 받은 날은 확장 분개장을 받은 때: 올린 엑셀 줄에는 입력 시각이 없어 입력 건수·소요일에 들어가지 않는다.
       const prevRows = inp.prevJournalRows ?? [];
-      const lg = inp.journalRows.length || prevRows.length ? ledgerFrom(inp.journalRows, receivedAt(all.wehago_journal) || null, { rows: prevRows, at: receivedAt(all.wehago_journal_prev) || null }) : null;
+      const lg = inp.journalRows.length || prevRows.length ? ledgerFrom(inp.journalRows, receivedAt(all.wehago_journal) || null, { rows: prevRows, at: receivedAt(all.wehago_journal_prev) || null }, { rows: inp.prev2JournalRows ?? [], at: receivedAt(all.wehago_journal_prev2) || null }) : null;
       // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해·작년 분개장(중복 뺀 줄, 보고 기간으로 거름).
       if (lg) lg.nonOp = nonOpOfBooks(inp.journalRows, inp.prevJournalRows);
       setLedger(lg);
@@ -508,7 +508,7 @@ const recalc = makeRecalc([
     // 못 읽었으면(null) 계산은 빈 값, 입력 표는 잠근다(빈 표를 저장해 저장된 조건을 지우지 않게). 못 읽음 판정은 guardedStore 한 곳.
     const read = await watchStore.get(WATCH_NOTES, "경영 살핌에 직접 넣은 칸");
     const shownNotes = watchStore.ok(WATCH_NOTES) ? readWatchNotes(read) : null, notes = shownNotes ?? readWatchNotes(null);
-    const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, founded: closingModel?.founded ?? null, year, ...per, today: todaySeoul(), notes,
+    const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, prev2Lines: c.prev2Lines, founded: closingModel?.founded ?? null, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
       ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams, requests: om.requestVsEvent ?? null, loans: om.loans ?? null, minCash: om.minCash, cards: om.cardUses ?? null } : { breakeven: null, scorecard: null, projects: null, teams: null, requests: null, loans: null, minCash: null, cards: null }), worklog: worklog.current(), ledger: getLedger() }) : null;
     watch.show({ w, notes: shownNotes, year, to: per.to, last: def.to });

@@ -20,6 +20,11 @@ describe("staffCost (인원·급여 합계와 인상·채용 영향, 사람별 �
     expect(staffCost([W("202501", "1", 100), ...cur], "2026", "20260228")!.before).toMatchObject({ heads: 1, total: 100 });
     expect(staffCost(cur, "2026", "20260228")!.before).toBeNull();
   });
+  it("재작년 줄도 있으면 재작년도 같은 셈으로 준다", () => {
+    const s = staffCost([W("202401", "1", 40), W("202501", "1", 100), ...cur], "2026", "20260228")!;
+    expect(s.before2).toMatchObject({ heads: 1, total: 40 });
+    expect(staffCost(cur, "2026", "20260228")!.before2).toBeNull();
+  });
   it("급여가 없거나 사원을 모르는 달은 0명으로 세지 않고 모르는 달로 남긴다", () => {
     expect(staffCost([...cur, W("202603", "", 500)], "2026", "20260430")!.now).toMatchObject({ months: 2, unknown: 2, total: 900 });
     expect(staffCost([], "2026", "20260430")).toBeNull();

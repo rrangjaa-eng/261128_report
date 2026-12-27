@@ -102,6 +102,18 @@ describe("전체 표", () => {
     expect(h).toContain('data-span="p"');
     expect(trOf(h, "projp-p1")).not.toMatch(/%/);
   });
+  it("재작년 분개장도 있으면 연도 단추가 하나 더 생기고, 근거와 찾기가 작년 표와 섞이지 않는다", () => {
+    const m = makeSample(), r = { id: "p1", code: "P1", name: "가", client: "나", team: "다", revenue: 100, cost: 50, quote: null, budget: null, carried: true };
+    m.projectsPrev = { year: "2025", rows: [r] } as never;
+    expect(renderProj(m, m)).not.toContain('data-span="pp"');
+    m.projectsPrev2 = { year: "2024", rows: [{ ...r, revenue: 777 }] } as never;
+    const h = renderProj(m, m);
+    expect([...h.matchAll(/data-span="(\w+)"/g)].map((x) => x[1])).toEqual(["d", "all", "p", "pp", "etc"]);
+    expect(trOf(h, "projp2-p1")).toContain("777");
+    expect(trOf(h, "projp-p1")).not.toContain("777");
+    expect(h).toContain('data-ft="projp2"');
+    expect(h).toContain("2024년 분개장 행의 프로젝트 항목");
+  });
 });
 
 it("아래 목록에 예전 화면의 나머지가 다 있다", () => {

@@ -102,3 +102,16 @@ describe("결산·세금 표 한 장", () => {
     expect(x).toContain('data-x="cl-tax-payable"');
   });
 });
+
+describe("재작년 신고서 칸(사용자 카드 2026-12-27)", () => {
+  const byYear = { 2025: { pr_bookPretax: 70_000_000, pr_base: 60_000_000 }, 2026: { pr_bookPretax: 90_000_000, pr_base: 80_000_000 } };
+  it("앞 해 결산에 넣어 둔 작년 신고서가 재작년 칸이 된다", () => {
+    const x = buildClosing(caps, { byYear } as never, "20261130")!, t = renderClosing(x, full);
+    expect(x.prior2).toMatchObject({ bookPretax: 70_000_000 });
+    expect(t).toContain(">재작년</th>");
+    expect(rowOf(t, "cl-tax-pretax")).toMatch(/data-l="작년">90,000,000<\/td><td[^>]*data-l="재작년">70,000,000<\/td>/);
+    expect(t.match(/data-l="재작년"/g)!.length).toBe(t.match(/data-l="작년"/g)!.length);
+    expect(t).not.toMatch(/<tr class="xr"[^>]*><td colspan="5"/);
+  });
+  it("재작년 신고서가 없으면 칸도 없다", () => { expect(m.prior2).toBeNull(); expect(h).not.toContain("재작년</th>"); });
+});

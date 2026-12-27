@@ -462,6 +462,61 @@ describe("작년 중간에 세운 회사(2025-02-01 설립, 1월 전표 없음)"
   });
 });
 
+describe("재작년 같은 기간(사용자 카드 2026-12-27: 칸을 하나 더, 「주의」는 작년 기준 그대로)", () => {
+  // 해마다 금액이 다른 같은 꼴의 장부. k = 배율.
+  const book = (y: string, k: number, from = 1) => normalizeJournal(Array.from({ length: 13 - from }, (_, x) => String(from + x).padStart(2, "0")).flatMap((m) => [
+    { ...r(`${y}${m}05`, "80200", "직원급여(판)", 100 * k, 0, "9"), nm_emp: "[0001]가" }, r(`${y}${m}06`, "80600", "퇴직급여(판)", 9 * k, 0, "9"), r(`${y}${m}07`, "84801", "행사진행비_상품권", 7 * k, 0, "2"),
+    r(`${y}${m}08`, "45500", "외주용역비(도)", 300 * k, 0, "3"), r(`${y}${m}09`, "83100", "지급수수료(판)", 20 * k), r(`${y}${m}10`, "83100", "지급수수료(판)", 30, 0, `${4 + k}`),
+    r(`${y}${m}11`, "93100", "이자비용", 3 * k), r(`${y}${m}12`, "92200", "정부지원금수익", 0, 11 * k), r(`${y}${m}20`, "41200", "용역매출", 0, 1000 * k, "8"), r(`${y}${m}21`, "41200", "용역매출", 0, 400, "7")])).lines;
+  const Y = { a: book("2027", 5), b: book("2026", 3), c: book("2025", 2) };
+  const lag = (y: string, days: number, at: string) => ({ at, rows: [{ da_date: `${y}0301`, no_acct: "1", dt_insert: `${y}-03-${String(1 + days).padStart(2, "0")} 10:00:00`, no_exter2: "86", nm_yuh: "매입매출전표", nm_gubun_bungae: "차변", nm_acctit: "지급수수료", mn_bungae1: 1, mn_bungae2: 0 }] });
+  const L7 = lag("2027", 2, "2027-05-02T00:00:00Z"), L6 = lag("2026", 4, "2027-01-20T00:00:00Z"), L5 = lag("2025", 9, "2027-01-20T00:00:00Z");
+  const e = (date: string, kind: "이슈" | "정기" = "이슈") => ({ id: date, date, kind, area: "자금·지급" as const, text: date, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" });
+  const worklog = { ...emptyWorklog(), entries: [e("2025-01-03"), e("2025-03-03", "정기"), e("2026-03-03", "정기"), e("2027-03-03")] };
+  const input = { from: 1, to: 11, founded: null, remain: null, breakeven: null, scorecard: null, cash: null, notes: readWatchNotes({ giftAcct: [{ code: "84801" }] }), projects: null, teams: null, requests: null, loans: null, minCash: null, cards: null, worklog };
+  const w = buildWatch({ ...input, year: "2027", today: "20271215", lines: Y.a, prevLines: Y.b, prev2Lines: Y.c, ledger: ledgerFrom(L7.rows, L7.at, L6, L5) });
+  const past = buildWatch({ ...input, year: "2026", today: "20271215", lines: Y.b, prevLines: Y.c, ledger: ledgerFrom(L6.rows, L6.at, L5) });
+  const WITH = ["sales-conc", "labor", "subsidy", "dc", "team-gp-head", "work-kind", "ledger-speed", "interest", "cost-save", "cost-trend", "cost-team", "cost-trade", "cost-fixed", "gift"];
+  it("작년과 견주는 항목마다 재작년 값이 있고, 한 해 앞서 본 화면의 작년 값과 같다", () => {
+    expect(w.rows.filter((x) => x.prev !== null).map((x) => x.key)).toEqual(WITH);
+    expect(w.rows.filter((x) => x.prev2 != null).map((x) => x.key)).toEqual(WITH);
+    for (const k of WITH) expect(w.rows.find((x) => x.key === k)!.prev2, k).toBe(past.rows.find((x) => x.key === k)!.prev);
+  });
+  it("자세히 표도 작년 칸마다 재작년 칸이 바로 뒤에 있고, 줄마다 칸 수가 머리글과 같고, 값은 한 해 앞서 본 작년 칸과 같다", () => {
+    for (const k of w.rows.map((x) => x.key)) for (const pick of [undefined, "83100"]) {
+      const d = w.detail(k, pick), q = past.detail(k, pick);
+      if (!d) continue;
+      for (const [n, t] of [d, ...(d.why ?? []), ...(d.extra ?? [])].entries()) {
+        const old = [q!, ...(q!.why ?? []), ...(q!.extra ?? [])][n]!, last = t.cols.map((c) => c.label).filter((l) => /작년/.test(l) && !/재작년/.test(l));
+        expect(t.cols.map((c) => c.label).filter((l) => /재작년/.test(l)), k).toEqual(last.map((l) => l.replace("작년", "재작년")));
+        for (const x of t.rows) expect(x.cells.length, k).toBe(t.cols.length);
+        for (const l of last) {
+          const at = t.cols.findIndex((c) => c.label === l), was = old.cols.findIndex((c) => c.label === l);
+          expect(t.cols[at + 1]!.label, k).toBe(l.replace("작년", "재작년"));
+          for (const x of t.rows) { const o = old.rows.find((y) => y.key.slice(-2) === x.key.slice(-2) && y.cells[0] === x.cells[0]); if (o) expect(x.cells[at + 1], `${k} ${l}`).toBe(o.cells[was]); }
+        }
+      }
+    }
+  });
+  it("「주의」·까닭·지금·작년은 재작년 장부가 있든 없든 같다", () => {
+    const no = buildWatch({ ...input, year: "2027", today: "20271215", lines: Y.a, prevLines: Y.b, ledger: ledgerFrom(L7.rows, L7.at, L6) });
+    expect(w.rows.map(({ prev2, ...x }) => x)).toEqual(no.rows);
+    expect(no.rows.every((x) => x.prev2 === undefined)).toBe(true);
+    expect(no.rows.some((x) => no.detail(x.key)!.cols.some((c) => c.label.includes("재작년")))).toBe(false);
+  });
+  it("작년 장부를 못 쓰거나 재작년 장부가 그 달들을 다 덮지 않으면 재작년 칸을 만들지 않는다", () => {
+    for (const x of [{ prevLines: null, prev2Lines: Y.c }, { prevLines: Y.b, prev2Lines: book("2025", 2, 2) }])
+      expect(buildWatch({ ...input, year: "2027", today: "20271215", lines: Y.a, ledger: null, ...x }).rows.every((q) => q.prev2 === undefined)).toBe(true);
+  });
+  it("재작년 중간에 세운 회사면 세운 달부터 보이고 그렇다고 알린다", () => {
+    const x = buildWatch({ ...input, founded: "20250201", year: "2027", today: "20271215", lines: Y.a, prevLines: Y.b, prev2Lines: book("2025", 2, 2), ledger: null });
+    expect(x.rows.find((q) => q.key === "cost-fixed")!.prev2).toBe((100 + 9 + 7 + 20) * 2 * 10 + 30 * 10);
+    expect(x.detail("cost-save")!.caution).toBe("회사를 2025년 2월에 세워 재작년 금액은 2월부터입니다.");
+    expect(x.rows.find((q) => q.key === "team-gp-head")!.prev2).toBe(((1000 - 300) * 2 + 400) * 10 );
+    expect(x.detail("cost-save")!.how).toContain("재작년은 재작년 분개장");
+  });
+});
+
 describe("달 칸 묶음(monthCols, 2026-12-26)", () => {
   const parts = (yms: string[]) => monthCols(yms, "원").map((c) => c.part);
   const year = (n: number) => Array.from({ length: n }, (_, k) => `2026${String(k + 1).padStart(2, "0")}`);

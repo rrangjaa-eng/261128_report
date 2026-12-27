@@ -8,7 +8,7 @@ export interface StaffYear {
   heads: number; total: number; perHead: number;
   months: number; /** 급여 줄이 없거나 사원을 몰라 세지 못한 달. */ unknown: number;
 }
-export interface StaffCost { year: string; now: StaffYear; before: StaffYear | null; /** 급여를 올렸을 때 한 해에 늘어나는 금액. */ raise: { rate: number; amount: number }[]; /** 평균 급여로 1명을 뽑았을 때 한 해 급여. */ hire: number }
+export interface StaffCost { year: string; now: StaffYear; before: StaffYear | null; /** 재작년(재작년 급여 줄이 있을 때만). */ before2: StaffYear | null; /** 급여를 올렸을 때 한 해에 늘어나는 금액. */ raise: { rate: number; amount: number }[]; /** 평균 급여로 1명을 뽑았을 때 한 해 급여. */ hire: number }
 
 export const RAISE_RATES = [0.03, 0.05, 0.07] as const;
 
@@ -20,10 +20,10 @@ function yearOf(lines: readonly JournalLine[], year: string, last: number): Staf
   return { heads: heads / known.length, total, perHead: total / heads, months: known.length, unknown: last - known.length };
 }
 
-/** lines = 작년 + 올해 분개장, to = 올해 어디까지(YYYYMMDD). 올해 아는 달이 없으면 null. */
+/** lines = (재작년 +) 작년 + 올해 분개장, to = 올해 어디까지(YYYYMMDD). 올해 아는 달이 없으면 null. */
 export function staffCost(lines: readonly JournalLine[], year: string, to: string): StaffCost | null {
   const now = yearOf(lines, year, +to.slice(4, 6));
   if (!now) return null;
   const annual = (now.total / now.months) * 12;
-  return { year, now, before: yearOf(lines, String(+year - 1), 12), raise: RAISE_RATES.map((rate) => ({ rate, amount: Math.round(annual * rate) })), hire: Math.round(now.perHead * 12) };
+  return { year, now, before: yearOf(lines, String(+year - 1), 12), before2: yearOf(lines, String(+year - 2), 12), raise: RAISE_RATES.map((rate) => ({ rate, amount: Math.round(annual * rate) })), hire: Math.round(now.perHead * 12) };
 }

@@ -78,6 +78,12 @@ describe("받은 날은 서울 날짜(테스트 자료)", () => {
     expect(inputLag(early, "2098-12")).toEqual([]);
     expect(inputLag(early, "2099-01").map((x) => x.median)).toEqual([3]);
     expect(inputLag(at("2099-02-01T01:00:00Z"), "2098-12").map((x) => x.median)).toEqual([2]);
+    // 재작년 장부도 재작년 것을 받은 날로. 한 해가 비어 있어도 다른 해는 제 받은 날.
+    const year = (y: string, got: string, rows = [row(`${y}1210`, "1", `${y}-12-13T09:00:00`)] as never[]) => ({ rows, at: got });
+    const three = ledgerFrom([row("20990105", "1", "2099-01-08T09:00:00")] as never, "2099-03-05T01:00:00Z", year("2098", "2099-02-01T01:00:00Z"), year("2097", "2097-12-30T01:00:00Z"));
+    expect(["2097-12", "2098-12", "2099-01"].map((m) => gotFor(three, m))).toEqual(["2097-12-30", "2099-02-01", "2099-03-05"]);
+    expect([inputLag(three, "2097-12"), inputLag(three, "2098-12").map((x) => x.median), three.vouchers.length]).toEqual([[], [3], 3]);
+    expect(gotFor(ledgerFrom([], null, year("2098", "x", []), year("2097", "2099-02-01T01:00:00Z")), "2097-12")).toBe("2099-02-01");
     expect(inputLag(at("모름"), "2098-12")).toEqual([]);
     // 업무 보고의 「수집」 날짜도 같은 판단(gotFor): 작년 기간이면 작년 장부 받은 날. 첫 줄 날짜가 비어도 해를 안다.
     expect([gotFor(early, "2098-12-31"), gotFor(early, "2099-01-31")]).toEqual(["2098-12-30", "2099-03-05"]);

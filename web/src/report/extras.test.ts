@@ -97,4 +97,13 @@ describe("보고서에 넣을 항목", () => {
     const [, html] = chosenExtras(setExtra(readExtras(null), "staff", "year", true), "year", m, ctx)[0]!;
     expect(html).toContain("8.5명"); expect(html).toContain("임원 급여"); expect(html).toContain("3% 인상");
   });
+  it("재작년 자료가 있으면 고객 변화와 인원에 재작년 칸이 앞에 붙는다", () => {
+    const g = (n: number, now: number, before: number, before2: number) => ({ n, now, before, before2, names: n ? ["가"] : [] }), y = (heads: number) => ({ heads, total: 100_000_000, perHead: 3_000_000, months: 12, unknown: 0 });
+    const x = { ...m, clientChange: { year: "2027", added: g(1, 100_000_000, 0, 0), kept: g(1, 0, 0, 0), gone: g(0, 0, 0, 0), old: g(1, 0, 0, 300_000_000), now: 100_000_000, before: 0, before2: 300_000_000, rest: { now: 0, before: 0, before2: 0 } },
+      staffCost: { ...m.staffCost!, year: "2027", before: y(7), before2: y(6) } } as typeof m;
+    const html = (id: "clients" | "staff") => chosenExtras(setExtra(readExtras(null), id, "year", true), "year", x, ctx)[0]![1];
+    const c = html("clients"), s = html("staff"), at = (h: string) => ["2025년", "2026년", "2027년"].map((t) => h.indexOf(t));
+    for (const h of [c, s]) { expect(at(h).every((i) => i >= 0)).toBe(true); expect(at(h)).toEqual([...at(h)].sort((p, q) => p - q)); }
+    expect(c).toContain("작년부터 매출 없음"); expect(c).toContain("3억"); expect(s).toContain("6.0명");
+  });
 });

@@ -535,15 +535,15 @@ export function keepMissingOpening(parts, oldParts, missing) {
 // ── 해가 바뀌는 받기(2026-12-17 연도 넘어갈 때 점검 「가」) ──
 // 1월 첫 받기는 올해 자리(분개장·시산표·초기이월)를 새해 것으로 통째로 바꾼다. 그때 자리에 있던 작년 것을 잃으면
 // 새해 전표가 아직 없을 때 화면이 비고, 위하고가 이월하기 전 초기이월을 셀 수도 없다. 그래서 바꾸기 전에 작년 것을 「작년」 자리로 옮긴다.
-// 작년 자리에는 작년·그 앞 해 것만 남긴다(계산은 web/src/calc/yearview.ts 가 열쇠의 해로 가른다).
+// 작년 자리에는 앞 세 해 것만 남긴다(keepsYear, 계산은 web/src/calc/yearview.ts 가 열쇠의 해로 가른다).
 const yearIn = (k, name) => { const m = new RegExp(`(?:^|&)${name}=(\\d{4})`).exec(k); return m ? +m[1] : null; };
 // 조각의 해·기수는 화면 계산과 같은 함수(web/src/calc/yearview.ts, 중복 계산 묶음 11). 여기서는 숫자로만 바꾼다.
 const num = (s) => (s ? +s : null);
 const journalYearOf = (k, p) => num(journalPartYear(k, p));
 const trialYearOf = (k, p) => num(trialPartYear(k, p));
 const partGisu = (k, p) => num(openingPartGisu(k, p));
-/** 새해에도 남겨 둘 예전 해인가: 가장 늦은 해(last)의 앞 두 해(작년·재작년). 해마다 받는 자료 모두 이 규칙 하나. */
-const keepsYear = (y, last) => !!y && y < last && y >= last - 2;
+/** 새해에도 남겨 둘 예전 해인가: 가장 늦은 해(last)의 앞 세 해. 1월에 작년 보고를 내면 그 보고의 재작년이 3년 전이다(사용자 2026-12-27). 해마다 받는 자료 모두 이 규칙 하나. */
+const keepsYear = (y, last) => !!y && y < last && y >= last - 3;
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
 /** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
 export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
@@ -578,7 +578,7 @@ export function yearSave(all, source, parts) {
     if (!ny) return { save, changed: false };
     // 새로 받은 해의 예전 조각은 새것으로 바뀌고, 그 앞 해 것(1월에 아직 작년 말 기준으로 보는 동안 필요)은 남긴다.
     const keep = {};
-    for (const [k, p] of Object.entries(old)) { const y = yearOf(k, p); if (y && y < ny && y >= ny - 1) keep[k] = keepPart(p); }
+    for (const [k, p] of Object.entries(old)) { const y = yearOf(k, p); if (y !== ny && keepsYear(y, ny + 1)) keep[k] = keepPart(p); }
     save[source] = { ...keep, ...parts };
     return { save, changed: false };
   }
@@ -601,7 +601,7 @@ export function yearSave(all, source, parts) {
 /**
  * 해마다 받은 결과 → 저장할 조각. results: [{ year, part }] 또는 [{ year, error }] (받은 순서). old = 예전 조각(열쇠 year=YYYY).
  * keep(year, oldPart): 못 받은 해의 예전 조각을 남길지. 모든 해를 못 받으면 { error }(단계 실패, 아무것도 바꾸지 않음).
- * 이번에 받으려 하지 않은 예전 해 조각은 분개장·시산표(yearSave)처럼 가장 늦은 해의 두 해 전까지 남긴다: 새해 첫 받기가 재작년 재무상태표·급여 합계를 지우지 않게(2026-12-27).
+ * 이번에 받으려 하지 않은 예전 해 조각은 분개장·시산표(yearSave)처럼 가장 늦은 해의 세 해 전까지 남긴다: 새해 첫 받기가 재작년 재무상태표·급여 합계를 지우지 않게(2026-12-27).
  */
 export function settleYears(results, old, keep) {
   const parts = {}, bits = [];
