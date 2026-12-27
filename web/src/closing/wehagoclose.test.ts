@@ -103,6 +103,13 @@ describe("위하고 이익잉여금처분계산서 ↔ 장부", () => {
   });
 });
 
+describe("보관한 재작년 조각(확장 0.11.37)", () => {
+  it("견줄 장부가 없는 재작년 결산 화면은 대조하지 않는다(0원과 견주지 않음)", () => {
+    const c = { ...cap("wehago_bs", { "year=2024": bsRows(300) }), ...cap("wehago_surplus", { "year=2024": surplusRows }) };
+    expect(compareCloseScreens({ c: c as never, year: 2026, opening, allLines: lines, prevAllLines: [], books: [book2025] })).toEqual([]);
+  });
+});
+
 describe("결산 전 위하고 처분계산서가 작년 값을 보일 때(2026-12-07 제안서 19번)", () => {
   const cur: YearSurplus = { ...book2025, year: 2026, carried: 190, netIncome: 999, state: "예상", reserve: 0, dividend: 0, appropriated: 0, decided: false, unappropriated: 1189, next: 1189 };
   it("올해 조각의 줄이 작년 장부와 모두 같으면 작년 대조로 내고 까닭을 적는다", () => {

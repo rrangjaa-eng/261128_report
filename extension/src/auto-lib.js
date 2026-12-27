@@ -599,6 +599,7 @@ export function yearSave(all, source, parts) {
 /**
  * 해마다 받은 결과 → 저장할 조각. results: [{ year, part }] 또는 [{ year, error }] (받은 순서). old = 예전 조각(열쇠 year=YYYY).
  * keep(year, oldPart): 못 받은 해의 예전 조각을 남길지. 모든 해를 못 받으면 { error }(단계 실패, 아무것도 바꾸지 않음).
+ * 이번에 받으려 하지 않은 예전 해 조각은 분개장·시산표(yearSave)처럼 가장 늦은 해의 두 해 전까지 남긴다: 새해 첫 받기가 재작년 재무상태표·급여 합계를 지우지 않게(2026-12-27).
  */
 export function settleYears(results, old, keep) {
   const parts = {}, bits = [];
@@ -613,6 +614,11 @@ export function settleYears(results, old, keep) {
     bits.push(`${r.year}년 못 받음(${r.error})${kept ? " · 예전 것 그대로" : ""}`);
   }
   if (failed === results.length) return { error: results.map((r) => `${r.year}년 못 받음(${r.error})`).join(" · ") };   // 단계 실패: 예전 것은 모두 그대로
+  const asked = new Set(results.map((r) => r.year)), last = Math.max(...asked);
+  for (const [k, p] of Object.entries(old || {})) {
+    const y = +((/^year=(\d{4})$/.exec(k) || [])[1]);
+    if (y >= last - 2 && y < last && !asked.has(y) && !(p.rows || []).some((r) => r.진단)) parts[k] = keepPart(p);
+  }
   return { parts, bits, failed };
 }
 

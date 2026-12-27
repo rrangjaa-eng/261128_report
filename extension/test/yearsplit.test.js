@@ -23,6 +23,22 @@ describe("해마다 따로 받기 결과(settleYears)", () => {
     expect(r.error).toBe("2027년 못 받음(a) · 2026년 못 받음(b)");
     expect(r.parts).toBeUndefined();
   });
+  it("이번에 받지 않은 예전 해도 재작년까지 남긴다(새해 첫 받기에 2025년 것이 사라지지 않게)", () => {
+    const old = { "year=2024": part(1), "year=2025": part(3), "year=2026": part(5), 진단: part(1) };
+    const r = settleYears([{ year: 2027, part: part(1) }, { year: 2026, part: part(6) }], old, () => true);
+    expect(Object.keys(r.parts).sort()).toEqual(["year=2025", "year=2026", "year=2027"]);
+    expect(r.parts["year=2025"].rows).toHaveLength(3);
+    expect(r.parts["year=2026"].rows).toHaveLength(6);
+  });
+  it("4월부터 올해만 받는 화면도 작년·재작년 것을 남기고, 새해를 못 받아도 받으려던 해로 센다", () => {
+    const old = { "year=2024": part(1), "year=2025": part(3), "year=2026": part(5) };
+    expect(Object.keys(settleYears([{ year: 2027, part: part(1) }], old, () => true).parts).sort()).toEqual(["year=2025", "year=2026", "year=2027"]);
+    expect(Object.keys(settleYears([{ year: 2027, error: "x" }, { year: 2026, part: part(6) }], old, () => true).parts).sort()).toEqual(["year=2025", "year=2026"]);
+  });
+  it("진단 줄만 든 예전 해는 남기지 않는다", () => {
+    const old = { "year=2025": { at: "t", rows: [{ 진단: 1, 칸: "x" }] } };
+    expect(Object.keys(settleYears([{ year: 2027, part: part(1) }], old, () => true).parts)).toEqual(["year=2027"]);
+  });
 });
 
 describe("응답이 그해 것인지(responseYearProblem)", () => {
