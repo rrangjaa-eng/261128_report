@@ -71,7 +71,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   const inWorks = (k: DraftKind, ws: Work[]) => sumOf(ws.flatMap((w) => w.entries).filter((e) => !hidden(e.id)).map((e) => matched(batch.get(k)!, e.id)));
   const leftOf = (k: DraftKind) => sumOf([...batch.get(k)!.left.values()]);
   /** 이 기간의 처리 날짜: 앞 기간에 적은 일지면 이 기간에 결과를 확인했거나 결정한 날. */
-  const dayOf = (e: Entry) => (e.date < start ? e.detail?.resultDate ?? e.detail?.decision?.date ?? start : e.date);
+  const dayOf = (e: Entry) => (e.date < start ? [e.detail?.resultDate, e.detail?.decision?.date].find((d) => d && d >= start && d <= end) ?? start : e.date);
   const linked = (ws: Work[]) => KINDS.map((k) => inWorks(k, ws) && batchText(k, inWorks(k, ws))).filter((x): x is string => !!x);
   const rich = (w: Work) => Math.max(0, ...w.entries.map((e) => told(e).filter((x) => x?.trim()).length));
   const done = WORK_TYPES.flatMap((type): DoneRow[] => {
@@ -129,7 +129,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   const whatOf = (type: WorkType) => {
     const ws = all.filter((w) => !gone(w) && (cardType.get(w.key) ?? homeType(w)) === type), hosts = ws.filter((w) => !pures.get(w));
     const counts = KINDS.filter((k) => KIND_TYPE[k] === type).map((k) => [k, leftOf(k) + inWorks(k, ws.filter((w) => pures.get(w) === k))] as const).filter(([, n]) => n).map(([k, n]) => batchText(k, n));
-    const names = hosts.sort((a, b) => rich(b) - rich(a) || b.entries.length - a.entries.length).map((w) => (edited(w)?.title ?? w.title).trim());
+    const names = hosts.sort((a, b) => rich(b) - rich(a) || b.entries.length - a.entries.length).map((w) => (edited(w)?.title ?? said.get(`o:${w.key}`)?.title ?? w.title).trim());
     return [...new Set([...counts, ...names, ...evs.filter((x) => EVENT_TYPE[x.type] === type).map((x) => EVENT_NAME[x.type])])];
   };
   const duties = DUTIES.map((duty): DutyCount => {

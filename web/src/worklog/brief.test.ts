@@ -23,6 +23,8 @@ const eight = W([
 const many = W([...eight.entries, ...Array.from({ length: 8 }, (_, i) => en(`m${i}`, `${["사무실 비품 정리", "지출 증빙 보완", "급여 자료 정리", "계약서 검토"][i % 4]} ${i}`, { action: "처리함" }))]);
 /** 처리 현황 표의 줄: [종류, 내용, 기간마다 건수…, 계]. 연간은 종류와 내용이 한 칸. */
 const nums = (r: string[]) => r.filter((x) => /^(—|[\d,]+)$/.test(x)).map((x) => (x === "—" ? 0 : +x.replace(/,/g, "")));
+/** 처리 현황의 계 줄: 기간마다 건수, 끝은 계. */
+const statusSum = (h: string) => nums(rowsOf(h.slice(h.indexOf("2. 업무 처리 현황") - 5), 1).at(-1)!);
 afterEach(() => setLedger(null));
 
 describe("월간·연간 업무 보고는 1쪽 주요 업무, 2쪽 처리 현황·진행 중", () => {
@@ -103,6 +105,26 @@ describe("업무 처리 현황", () => {
   });
 });
 
+describe("앞 기간에 적고 이 기간에 결정한 업무", () => {
+  it("결과를 앞 기간에 확인했으면 이 기간에 결정한 날의 달·주에 센다", () => {
+    const wl = W([en("x", "사무실 임대차 계약 검토", { result: "검토함", resultDate: "2098-12-20", decision: { by: "대표", what: "계약", outcome: "승인", date: "2099-01-08" } } as never, { date: "2098-12-10" })]);
+    expect(statusSum(html(wl, rep(wl, "year")))).toEqual([1, ...Array(11).fill(0), 1]);
+    expect(statusSum(html(wl, rep(wl, "month"))).slice(0, 3)).toEqual([0, 1, 0]);
+  });
+});
+describe("진행 중 줄에서 빼거나 고친 업무는 처리 현황도 따른다", () => {
+  const wl = W([en("a", "미수금 입금 확인"), en("b", "외화 입금 정리", said)], { todos: [{ id: "x", title: "회신 확인", fromEntry: "a", createdAt: t, updatedAt: t } as Todo] });
+  const of = (r: Report) => r.items.find((x) => x.key.startsWith("o:"))!;
+  it("연간에 진행 중 줄로만 실린 업무를 빼면 처리 현황에도 이름과 건수가 없다", () => {
+    const r = rep(wl, "year"), was = html(wl, r), h = html(wl, editLine(r, of(r).key, "", t, true));
+    expect(was).toContain("미수금 입금 확인"); expect(nums(rowsOf(was, 2).at(-1)!).at(-1)).toBe(2);
+    expect(h).not.toContain("미수금 입금 확인"); expect(nums(rowsOf(h, 2).at(-1)!).at(-1)).toBe(1);
+  });
+  it("진행 중 줄의 제목을 고치면 처리 현황도 고친 제목이다", () => {
+    const wl1 = { ...wl, entries: wl.entries.slice(0, 1) }, r = rep(wl1, "year"), h = html(wl1, editLine(r, of(r).key, of(r).text.replace("미수금 입금 확인", "거래처 입금 대조"), t));
+    expect(h).not.toContain("미수금 입금 확인"); expect(h.split("거래처 입금 대조")).toHaveLength(3);
+  });
+});
 describe("휴대폰에서 보는 처리 현황", () => {
   it("계가 줄마다 크게 보일 칸이고, 건수 없는 주·달은 접을 표시가 붙는다", () => {
     const wl = emptyWorklog(); setLedger({ vouchers: [{ inserted: "2099-01-07", time: "09:00", type: "일반전표", src: "카드", key: "20990105-1" }], noInsert: 0, excluded: 0, asOf: "2099-01-31" });

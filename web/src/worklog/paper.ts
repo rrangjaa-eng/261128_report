@@ -108,6 +108,9 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
   const said: Said = new Map(), xs = lines(r).filter((l) => isWork(l.item.key) || l.item.key.startsWith("o:"));
   for (const hidden of [true, false]) for (const l of xs) if (l.hidden === hidden) for (const id of l.item.key.startsWith("o:") ? [l.item.key] : l.item.refs.length ? l.item.refs : [l.item.key.slice(2)])
     if (hidden) said.set(id, null); else if (l.state === "고침" || l.state === "원본 바뀜") said.set(id, saidLine(l)); else said.delete(id);
+  // 진행 중 줄로만 실린 업무(연간)를 빼면 그 일지도 뺀 것이다: 자기 업무 줄이 있는 일지는 그 줄을 따른다.
+  const own = new Set(xs.filter((l) => !l.item.key.startsWith("o:")).flatMap((l) => l.item.refs));
+  for (const l of xs) if (l.hidden && l.item.key.startsWith("o:")) for (const id of l.item.refs) if (!own.has(id)) said.set(id, null);
   // 기한 판정 기준일: 지난 기간이면 끝난 다음 날(마지막 날이 기한인 회차도 판정되게, 검토 2026-11-30).
   const shown = shownIn(wl, r.kind, r.start).entries;
   const page = rolePage(wl, r.start, r.end, { today: today <= r.end ? today : addDays(r.end, 1), picks: r.dutyPicks, shown, extra, said });

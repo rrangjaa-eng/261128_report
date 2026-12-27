@@ -243,6 +243,13 @@
   .wl-sheet .item:nth-child(n + 2) thead th:nth-child(2) { width: 25%; }
   .wl-sheet .item:nth-child(n + 2) thead th.c { width: 15%; }
   /* 월간·연간 두 쪽(사용자 2026-12-27): 1쪽 주요 업무, 2쪽 처리 현황·진행 중 */
+  /* 한 장 양식(2026-12-27 하루)으로 확정한 월간·연간 보고: 확정본은 글이 굳어 있어 칸 너비를 남긴다 */
+  .wl-brief.wl-sheet > .item thead th.q { width: 14%; }
+  .wl-brief.wl-sheet > .item:nth-child(1) thead th.n { width: 12%; }
+  .wl-brief.wl-sheet > .item:nth-child(2) thead th.q { width: 12%; }
+  .wl-brief.wl-sheet > .item:nth-child(2) thead th:nth-child(2) { width: 19%; }
+  .wl-brief.wl-sheet > .item:nth-child(2) thead th:nth-child(5) { width: 13%; }
+  .wl-brief.wl-sheet > .item:nth-child(3) thead th:nth-child(2) { width: 36%; }
   .wl-brief.wl-sheet .wl-main thead th.q { width: 12%; }
   .wl-brief.wl-sheet .wl-main thead th:nth-child(2) { width: 19%; }
   .wl-brief.wl-sheet .wl-main thead th:nth-child(5) { width: 17%; }
