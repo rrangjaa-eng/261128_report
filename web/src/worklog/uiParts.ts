@@ -201,10 +201,10 @@ export function whoOf(fd: FormData, at: string, was: Worklog["paper"]): NonNulla
   return { from: one("from"), to: one("to") };
 }
 export function yearPicksHtml(wl: Worklog, r: Report) {
-  const { on, all } = yearWorks(wl, r.start, r.end, r.picks, r.pickAll), full = !!r.pickAll;
+  const { on, fill, all } = yearWorks(wl, r.start, r.end, r.picks, r.pickAll, r.pickOff), auto = new Set(fill), full = !!r.pickAll;
   if (!all.length) return "";
-  const row = (u: Work, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
-  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><p class="meta">고른 업무부터 1쪽이 찰 때까지 싣고, 모자라면 나머지 업무로 시스템이 채웁니다. 다 싣지 못한 업무는 「날짜별 내역」에서 봅니다.</p><p class="wl-pickall"><label class="ed-check"><input type="checkbox" data-pickall="${full ? "all" : on.length ? "some" : "none"}"${full ? " checked" : ""}> 전체 선택</label>${r.picks ? `<button type="button" class="link-btn" data-pickauto>자동으로 고르기</button>` : ""}</p><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
+  const row = (u: Work, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : auto.has(u) ? `<span class="wl-acts"><button type="button" class="link-btn" data-pickout="${esc(u.key)}">싣지 않기</button></span>` : r.pickOff?.includes(u.key) ? `<span class="wl-acts meta">싣지 않음</span>` : ""}</li>`;
+  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><p class="meta">고른 업무부터 1쪽이 찰 때까지 싣고, 모자라면 나머지 업무로 시스템이 채웁니다. 채우지 않을 업무는 「싣지 않기」를 누릅니다. 다 싣지 못한 업무는 「날짜별 내역」에서 봅니다.</p><p class="wl-pickall"><label class="ed-check"><input type="checkbox" data-pickall="${full ? "all" : on.length ? "some" : "none"}"${full ? " checked" : ""}> 전체 선택</label>${r.picks ? `<button type="button" class="link-btn" data-pickauto>자동으로 고르기</button>` : ""}</p><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
 }
 
 /** 저장이 막힌 오류 글 → 그 칸의 이름(적기 창 3탭에서 그 칸이 든 탭을 열고 초점). 위에서부터 먼저 맞는 것. 못 가리면 ""(지금 탭 그대로).

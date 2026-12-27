@@ -7,7 +7,7 @@ import { addDays, dot, md, periodLabel, periodOf } from "./aggregate";
 import { DUTY_SCOPE, type Duty } from "./duty";
 import type { PaperWho, ReportKind, Worklog } from "./model";
 import { clip } from "./draft";
-import { fitCount, fitLevel, linesOf, MAIN, ROOM, rowHeight, STATUS, YEAR, type Level } from "./pagefit";
+import { fitPick, fitLevel, linesOf, MAIN, ROOM, rowHeight, STATUS, YEAR, type Level } from "./pagefit";
 import type { DayRow, OngoingRow, RolePage } from "./rolepage";
 
 export const WHO_DEFAULT = { from: "재무 담당", to: "대표이사" } as const;
@@ -83,7 +83,7 @@ const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 function secondPage(p: RolePage, year: boolean) {
   const room = year ? ROOM.year : ROOM.month, more1 = STATUS.line + STATUS.pad;
   const near = [...p.ongoing].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")), hs = near.map((x) => goingHeight(goingRow(x, year, 1))), left = room - statusHeight(p, year, 1);
-  const n = sumOf(hs) <= left ? hs.length : Math.max(1, fitCount(hs, left - more1)), on = new Set(near.slice(0, n)), rows = p.ongoing.filter((x) => on.has(x)), more = hs.length - n;
+  const ids = fitPick(hs, sumOf(hs) <= left ? left : left - more1, near.map((x) => !!(x.own.title || x.own.how))), on = new Set(ids.map((i) => near[i]!)), rows = p.ongoing.filter((x) => on.has(x)), more = hs.length - ids.length;
   const level = fitLevel((l) => statusHeight(p, year, l) + sumOf(rows.map((x) => goingHeight(goingRow(x, year, l)))) + (more ? more1 : 0), room);
   return { level, rows: rows.map((x) => goingRow(x, year, level)), more };
 }
@@ -93,7 +93,7 @@ export function briefPage(head: string, p: RolePage, main: MainRow[], kind: "mon
   const works = grid(["업무 구분|q", "무엇을", "왜", "어떻게", "결과"], byDuty(main, (x) => c(x.what) + c(x.why) + c(x.how) + c(x.result)), "", "wl-main");
   const going = grid(["업무 구분|q", "업무", "진행 상태"], [...byDuty(two.rows, (x) => c(x.title) + c(x.how)), ...(two.more ? [`<tr class="duty"><td class="q" colspan="3">외 ${cnt(two.more)}건</td></tr>`] : [])], "", "wl-going");
   const part = (n: number, html: string) => `<div class="wl-part" data-rows="${n}">${html}</div>`;
-  return `<div class="wl-sheet wl-brief"><div class="wl-pg">${head}${part(main.length, item(1, "주요 업무", main.length ? works : none))}</div><div class="wl-pg">${part(types, item(2, `업무 처리 현황 <span class="u">(단위: 건)</span>`, statusTable(p, kind, start, two.level)))}${part(two.rows.length + Number(two.more > 0), item(3, "진행 중인 업무", two.rows.length ? going : none))}</div></div>`;
+  return `<div class="wl-sheet wl-brief"><div class="wl-pg">${head}${part(main.length, item(1, "주요 업무", main.length ? works : p.done.length || p.ongoing.length || p.duties.some((d) => d.acts) ? none : `<p class="plain">이 기간 기록 없음</p>`))}</div><div class="wl-pg">${part(types, item(2, `업무 처리 현황 <span class="u">(단위: 건)</span>`, statusTable(p, kind, start, two.level)))}${part(two.rows.length + Number(two.more > 0), item(3, "진행 중인 업무", two.rows.length ? going : none))}</div></div>`;
 }
 
 /** 항목마다 줄 수만큼 자란다(줄이 없는 「없음」 항목은 안 자람). 사이트 보안 설정이 HTML 안의 style 을 막으므로(style-src 'self') 그린 뒤 여기서 넣는다. */

@@ -13,7 +13,7 @@ export const ROOM = { main: 800, month: 855, year: 860 };
 export const LEVELS = [3, 2, 1] as const;
 export type Level = (typeof LEVELS)[number];
 
-const w = (c: string) => (/[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " ? 3.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
+const w = (c: string) => (/[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " ? 3.2 : /[WM@]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
 const width = (s: string) => [...s].reduce((n, c) => n + w(c), 0);
 /** 글이 칸(표 너비의 pct%)에서 몇 줄이 되는지. 띄어쓰기에서 줄을 바꾸고, 칸보다 긴 말은 글자에서 끊는다. */
 export function linesOf(text: string, pct: number, m: Metric): number {
@@ -29,7 +29,14 @@ export function linesOf(text: string, pct: number, m: Metric): number {
 }
 /** 칸들([글, 너비 %]) 가운데 가장 긴 칸으로 정해지는 줄 높이. */
 export const rowHeight = (cells: [string, number][], m: Metric, least = 1) => Math.max(least, ...cells.map(([t, p]) => linesOf(t, p, m))) * m.line + m.pad;
-/** 앞에서부터 room 에 들어가는 수. */
-export function fitCount(hs: number[], room: number): number { let at = 0, n = 0; for (const h of hs) { if (at + h > room) break; at += h; n++; } return n; }
+/** room 에 들어가는 줄의 차례 번호: 직접 고친 줄(own) 먼저, 그다음 앞에서부터. 안 들어가는 줄은 건너뛰고 다음 줄을 본다. 하나는 꼭 싣는다(고친 줄은 적은 그대로라 혼자서도 넘칠 수 있음). */
+export function fitPick(hs: number[], room: number, own: boolean[] = []): number[] {
+  const ids = hs.map((_, i) => i), on: number[] = [], add = (xs: number[]) => { for (const i of xs) if (at + hs[i]! <= room) { on.push(i); at += hs[i]!; } };
+  const mine = ids.filter((i) => own[i]);
+  let at = 0;
+  add(mine); if (!on.length && mine.length) { on.push(mine[0]!); at = hs[mine[0]!]!; }
+  add(ids.filter((i) => !own[i])); if (!on.length && ids.length) on.push(0);
+  return on.sort((a, b) => a - b);
+}
 /** 다 들어가는 가장 긴 단계. */
 export const fitLevel = (height: (l: Level) => number, room: number): Level => LEVELS.find((l) => height(l) <= room) ?? 1;

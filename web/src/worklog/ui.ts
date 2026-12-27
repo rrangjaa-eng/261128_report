@@ -806,6 +806,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const i = Number(ds.up ?? ds.down);
       await pick({ move: i, to: ds.up ? i - 1 : i + 1 });
     } else if (ds.pickauto !== undefined) { await pick("auto");
+    } else if (ds.pickout !== undefined) { await pick({ key: ds.pickout, on: false });
     } else if (ds.ract) {
       const r = curReport();
       if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, newId("r", new Date()), now)); await commit(wl, "초안을 만들었습니다."); }

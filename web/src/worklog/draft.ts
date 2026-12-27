@@ -259,8 +259,8 @@ export type YearPick = "all" | "none" | "auto" | { key: string; on: boolean } | 
 export function pickYear(r: Report, wl: Worklog, how: YearPick): Report {
   const { picks: _p, pickAll: _a, pickOff: _o, ...rest } = r;
   if (how === "auto") return rest;
-  if (how === "none") return { ...rest, picks: [] };
   const { on, all } = yearWorks(wl, r.start, r.end, r.picks, r.pickAll), order = on.map((w) => w.key);
+  if (how === "none") return { ...rest, picks: [], pickOff: all.map((w) => w.key) };   // 하나씩 모두 푼 것과 같다
   if (how === "all") return { ...rest, picks: order, pickAll: true };
   if ("key" in how) {
     const picks = [...order.filter((k) => k !== how.key), ...(how.on ? [how.key] : [])];

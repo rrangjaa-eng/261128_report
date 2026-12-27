@@ -43,6 +43,17 @@ describe("월간·연간 업무 보고는 1쪽 주요 업무, 2쪽 처리 현황
     const wl = emptyWorklog();
     for (const k of ["month", "year"] as ReportKind[]) { const h = html(wl, newReport(wl, k, TODAY, "r", "2099-06-30T00:00:00Z")); expect(h).not.toContain("style="); expect(h).toContain('data-rows="0"'); }
   });
+  it("한 줄을 아주 길게 고쳐도 그 줄은 적은 그대로 싣고, 나머지 업무도 들어가는 만큼 싣는다(검토 2026-12-27)", () => {
+    for (const k of ["month", "year"] as const) {
+      const r0 = rep(lots, k), row = r0.items.find((x) => x.sec === "2" && x.refs.includes("a"))!, long = "길게 적은 결과 ".repeat(25).trim();
+      const h = html(lots, editLine(r0, row.key, `${row.text.split(" — ")[0]} — 결과: ${long}`, t));
+      expect(h).toContain(long); expect(mainOf(h).length).toBeGreaterThan(4);
+    }
+  });
+  it("기록이 없는 기간도 두 쪽뿐이다: 쪽 밖에 항목을 더 붙이지 않는다", () => {
+    const wl = emptyWorklog();
+    for (const k of ["month", "year"] as const) { const h = html(wl, rep(wl, k)); expect(heads(h)).toHaveLength(3); expect(h).toContain("이 기간 기록 없음"); }
+  });
   it("주간은 그대로: 처리 내역과 붙임", () => {
     const h = html(eight, rep(eight, "week"));
     expect(heads(h)).toEqual(expect.arrayContaining(["업무 총괄", "주요 업무 처리 내역", "진행 중인 업무", "붙임"]));

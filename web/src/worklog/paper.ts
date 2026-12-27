@@ -6,7 +6,7 @@ import type { Metric, Report, Worklog } from "./model";
 import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, ROLES, ROLE_NAME, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
 import { DUTIES, dutyOf } from "./duty";
 import { MAIN_MAX, mainDuty, mainOrder, type MainWork } from "./mainworks";
-import { fitCount, fitLevel, ROOM, type Level } from "./pagefit";
+import { fitPick, fitLevel, ROOM, type Level } from "./pagefit";
 import type { Extra } from "./batch";
 import { dayRows, join, rolePage, type RolePage, type Said, type SaidLine } from "./rolepage";
 import { briefPage, docHead, firstPage, paperPeriod, type MainRow, mainHeight } from "./sheet";
@@ -126,9 +126,10 @@ function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[]
   const rest = (xs: typeof all) => xs.filter((x) => !going.has(id(x.l)));
   const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
   const xs = r.kind === "year" && r.picks ? all : [...picked, ...mainOrder(rest(all), wl)];
-  const ws = [...new Set(xs)].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => mainRow(x, mainDuty(x, wl), l)), n = fitCount(at(1).map(mainHeight), ROOM.main);
-  const level = fitLevel((l) => at(l).slice(0, n).reduce((h, x) => h + mainHeight(x), 0), ROOM.main);
-  return at(level).slice(0, n).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
+  const ws = [...new Set(xs)].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => mainRow(x, mainDuty(x, wl), l));
+  const on = fitPick(at(1).map(mainHeight), ROOM.main, ws.map((x) => x.l.state === "고침" || x.l.state === "원본 바뀜")), rows = (l: Level) => { const xs = at(l); return on.map((i) => xs[i]!); };
+  const level = fitLevel((l) => rows(l).reduce((h, x) => h + mainHeight(x), 0), ROOM.main);
+  return rows(level).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
 }
 /** 주요 업무에 싣지 않는 조각: 날짜·횟수처럼 날짜별 내역에서 볼 것. */
 const NOT_MAIN = new Set(["이전", "대표 보고", "처리량", "근거", "남은 일", "다음 조치", "결과 확인일"]), STEP_ONLY = /^(?:\d{1,2}\. \d{1,2}\. (?:시작|진행|완료)|중간: .*)$/;
@@ -317,7 +318,8 @@ function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
     return ms.length ? grid(["날짜", "구분", "상대", "제목", "요지", "관련 업무"], ms.map(({ m, e }) => `<tr><td class="d">${md(m.date)}</td><td>${m.dir}</td><td>${esc(m.who)}</td><td>${esc(m.subject)}</td><td>${esc(m.gist)}</td><td>${esc(e.text)}</td></tr>`)) : "";
   };
   const empty = !ls.length && !p.entries.length && !kept.length && !mi.rows.length && !ahead.length && !(lc && lc.n) && !page.done.length && !page.ongoing.length;
-  if (empty) add("이 기간 기록 없음", `<p class="plain">이 기간에 적은 업무일지가 없습니다.</p>`);
+  if (empty && onePage) { /* 두 쪽뿐. 1쪽에 「이 기간 기록 없음」(briefPage) */ }
+  else if (empty) add("이 기간 기록 없음", `<p class="plain">이 기간에 적은 업무일지가 없습니다.</p>`);
   else if (r.kind === "day") { /* 하루치는 첫 장 한 장뿐 */ }
   else if (r.kind === "week") {
     add("주간 업무 내역", workTable(sec("1")) + lateTable(sec("1l")));
@@ -349,13 +351,13 @@ function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
     add("처리량·재작업(연 합계)", qtyHtml(p, previous, word) + redoHtml(p, previous, word, allLines));
     add("이월 과제", openTable(sec("4")));
   }
-  const inside = onePage && !empty ? [] : body;   // 월간·연간의 날짜별 내역은 문서 밖(본인 화면)
+  const inside = onePage ? [] : body;   // 월간·연간의 날짜별 내역은 문서 밖(본인 화면)
   const html = `<article class="doc kdoc wl-doc">
 ${first}
 ${inside.length && !empty ? `<p class="wl-enc"><b>붙임</b> 업무 처리 ${/ 업무 내역</.test(body[0]!) ? "내역(날짜별)" : "현황"} 1부</p>\n<h2 class="wl-attach">붙임</h2>` : ""}
 ${inside.join("\n")}
 </article>`;
-  return { html, detail: onePage && !empty && body.length ? `<article class="doc kdoc wl-doc">${body.join("\n")}</article>` : "" };
+  return { html, detail: onePage && body.length ? `<article class="doc kdoc wl-doc">${body.join("\n")}</article>` : "" };
 }
 
 /** 지급 전에 바로잡은 금액: 「돈을 지킴」 업무의 원자료 금액 합(절감·수익으로 부르지 않음). */
