@@ -143,13 +143,13 @@ function drawToday() {
   paintChecks();
 }
 /** 현황 「보고 전 확인표」: 대표 보고가 그리는 모델 그대로(reportPage.check). 셈은 자료·직접 정한 값·보고서가 바뀔 때만(drawChecks),
- *  할 일 건수만 바뀌면 기억한 것으로 다시 그린다(paintChecks). 월간은 월간 칸을 볼 때만 센다. */
+ *  할 일 건수만 바뀌면 기억한 것으로 다시 그린다(paintChecks). 월간은 월간 칸이나 휴대폰 보고서 첫 화면을 볼 때만 센다. */
 type Checked = ReturnType<typeof reportPage.check>;
 let ckWeek: Checked | undefined, ckMonth: Checked | undefined;   // undefined = 아직 안 셈, null = 분개장 없음
 let ckOther = 0, ckSrc = "";
 const sideKind = () => reportPage.due();   // 보고서 옆 확인표(지금 낼 주간·월간만)
 const listShown = () => /^#reports(\/list)?$/.test(location.hash) && !wideReports.matches;   // 휴대폰 보고서 첫 화면
-const monthShown = () => location.hash === "#today/month" || sideKind() === "month" || listShown();
+const monthShown = () => location.hash === "#today/month" || sideKind() === "month";
 function drawChecks() {
   ckWeek = reportPage.check("week", null);
   ckMonth = undefined;
@@ -167,7 +167,10 @@ function paintChecks() {
     ckMonth = reportPage.check("month", closingModel);
   put("check-month", ckMonth);
   reportPage.drawSide();
-  if (listShown()) drawReportNav();
+  if (listShown()) {   // 목록을 먼저 보이고, 월간은 그 뒤에 센다(월간 모델을 새로 만들면 화면이 늦게 뜬다)
+    drawReportNav();
+    if (ckWeek !== undefined && ckMonth === undefined) setTimeout(() => { if (listShown() && ckWeek !== undefined && ckMonth === undefined) { ckMonth = reportPage.check("month", closingModel); paintChecks(); } }, 30);
+  }
   const n = ckWeek ? needCount(ckWeek.check) : 0;
   if (ckWeek?.blocks.length) shell.badge("today", "보류", "자료가 없거나 오래돼 주간 보고를 만들 수 없습니다");
   else shell.badge("today", n ? `${cnt(n)}건` : "", `주간 보고 전에 확인할 것 ${cnt(n)}건`);
@@ -175,9 +178,9 @@ function paintChecks() {
 /** 보고서 옆 칸(승인 시안 2026-12-25): 현황과 같은 확인표(다시 세지 않음). 만들 수 없는 보고는 까닭이 보고 자리에 있으므로 확인표를 비운다. */
 function reportSide(): string {
   const k = sideKind(), c = k === "week" ? ckWeek : k === "month" ? ckMonth : null;
-  return `${c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, ...(c.submitted ? { submitted: c.submitted } : {}) }) : ""}`;
+  return c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, ...(c.submitted ? { submitted: c.submitted } : {}) }) : "";
 }
-addEventListener("hashchange", () => { if (monthShown() && ckMonth === undefined) paintChecks(); });
+addEventListener("hashchange", () => { if ((monthShown() || listShown()) && ckMonth === undefined) paintChecks(); });
 // 확인표 행 어디를 눌러도 첫 칸 링크처럼 그 숫자의 근거로 간다. 근거 묶음(data-basis)은 화면(현황·보고서)을 떠나지 않고 오른쪽 서랍에 연다.
 for (const id of ["page-today", "report"]) document.getElementById(id)!.addEventListener("click", (e) => {
   const t = e.target as HTMLElement, a = t.closest<HTMLAnchorElement>("a[data-basis]"), row = t.closest("table.rck tr[data-ck]");
@@ -205,7 +208,7 @@ function drawReportNav(rows = reportPage.list()): boolean {
     shell.redirect(first.open);
     return false;
   }
-  const need = (c: Checked | undefined): NeedOf | undefined => (c && !c.blocks.length ? { n: needCount(c.check), say: lead(c.check) } : undefined), week = need(ckWeek), month = need(ckMonth);
+  const need = (c: Checked | undefined): NeedOf | undefined => (c && !c.blocks.length ? { n: needCount(c.check), say: lead(c.check), failed: c.check.failed } : undefined), week = need(ckWeek), month = need(ckMonth);
   $("report-list").innerHTML = reportNav(rows, reportPage.printed(), { ...(week ? { week } : {}), ...(month ? { month } : {}) });
   return true;
 }

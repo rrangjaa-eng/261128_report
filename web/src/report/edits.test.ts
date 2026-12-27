@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
-import { applyEdits, editStatus, readEdits, setRow, editId, paygKey } from "./edits";
+import { applyEdits, editStatus, liveEdits, readEdits, setRow, editId, paygKey } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
 import { editsBox } from "./editsBox";
 import { editForm, formValues, wonFieldBad } from "./reportPage";
@@ -20,6 +20,18 @@ describe("자금계획 원 전표 열쇠", () => {
   it("비고에서 거래처코드-전표번호를 뽑는다", () => {
     expect(planRef("매입 - 0000000101-2026100603-[지급예정일:2026.12.04]-(세금계산서교부분)[인스토리]", "101")).toBe("0000000101-2026100603");
     expect(planRef("메모", "101")).toBeNull();
+  });
+});
+
+describe("다른 지급 주 보고에서 고친 것", () => {
+  it("이 주 모델에 없어도 다른 주에 있으면 「자료에서 빠진 것」으로 보이지 않고, 둘 다 없을 때만 빠진 것", () => {
+    const m = model(), p = m.payouts[0]!, e = setRow(m, {}, "pay", p.key!, { amount: 1_000 }, now);
+    const last = { ...m, payouts: m.payouts.slice(1) };
+    expect(editStatus(last, e, () => m)).toEqual([]);
+    expect(editsBox(last, editStatus(last, e, () => m), "")).not.toContain("지우기");
+    expect(editStatus(last, e, () => last).map((x) => x.state)).toEqual(["자료에 없음"]);
+    expect(liveEdits(editStatus(last, e))).toEqual([]);
+    expect(editStatus(m, e, () => { throw new Error("없는 줄이 없으면 다른 주를 셈하지 않는다"); })).toHaveLength(1);
   });
 });
 
@@ -115,17 +127,17 @@ describe("대표 보고 고친 값", () => {
     e = setRow(m, e, "pay", b.key!, { amount: b.amount + 2 }, now);
     e = setRow(m, e, "proj", p.id, { name: "고친 이름" }, now);
     const changed = model(); changed.payouts[1]!.amount += 10;   // b 의 원자료가 바뀜
-    const html = editsBox(changed, e, renderCeoWeek(applyEdits(changed, e), { added: new Set() }), `pay|${a.key}`);
+    const html = editsBox(changed, editStatus(changed, e), renderCeoWeek(applyEdits(changed, e), { added: new Set() }), `pay|${a.key}`);
     expect(html).toContain("고친 곳 4</h2>");
     expect(html).toContain("원래 자료는 그대로 있고 대표 보고에서만 바뀝니다.");
-    expect([...html.matchAll(/<th scope="colgroup"[^>]*>([^<]+)</g)].map((x) => x[1])).toEqual(["금요일 출금", "프로젝트"]);
+    expect([...html.matchAll(/<th role="rowheader" scope="colgroup"[^>]*>([^<]+)</g)].map((x) => x[1])).toEqual(["금요일 출금", "프로젝트"]);
     expect((html.match(/data-undo=/g) ?? []).length).toBe(4);
     expect(html).toContain(`지금 ${wonT(b.amount + 10)}`);                     // 원자료가 바뀐 칸은 지금 값도
     expect(html.indexOf(`지금 ${wonT(b.amount + 10)}`)).toBeLessThan(html.indexOf("고친 내용"));   // 손볼 것 먼저
     expect((html.match(/data-ed-go=/g) ?? []).length).toBe(3);                 // 프로젝트는 주간 보고에 없는 줄
     expect((html.match(/class="on"/g) ?? []).length).toBe(2);                  // 고른 줄(칸 둘)
     expect(html).not.toContain(">plan:");
-    expect(editsBox(m, {}, "")).toContain("이 보고서에서 고친 곳이 없습니다.");
+    expect(editsBox(m, editStatus(m, {}), "")).toContain("이 보고서에서 고친 곳이 없습니다.");
   });
 
   it("자료에서 빠져 안 쓰는 것은 맨 아래 따로, 「지우기」", () => {
@@ -133,7 +145,7 @@ describe("대표 보고 고친 값", () => {
     let e = setRow(m, {}, "pay", a.key!, { amount: 5 }, now);
     e = setRow(m, e, "pay", b.key!, { amount: 6 }, now);
     const gone = model(); gone.payouts.shift();
-    const html = editsBox(gone, e, renderCeoWeek(applyEdits(gone, e), { added: new Set() }));
+    const html = editsBox(gone, editStatus(gone, e), renderCeoWeek(applyEdits(gone, e), { added: new Set() }));
     const at = html.indexOf("자료에서 빠져 지금은 쓰지 않는 것");
     expect(html).toContain("고친 곳 1</h2>");
     expect(html.indexOf(b.client)).toBeLessThan(at);
@@ -146,7 +158,7 @@ describe("대표 보고 고친 값", () => {
     const m = model(), p = m.payouts[0]!;
     const e = setRow(m, {}, "pay", p.key!, { amount: 5 }, now);
     p.keyAlt = p.key!; p.key = "plan:새열쇠";
-    expect(editsBox(m, e, renderCeoWeek(applyEdits(m, e), { added: new Set() }))).toContain('data-ed-go="pay|plan:새열쇠"');
+    expect(editsBox(m, editStatus(m, e), renderCeoWeek(applyEdits(m, e), { added: new Set() }))).toContain('data-ed-go="pay|plan:새열쇠"');
   });
 
   it("열쇠가 없는 줄은 고칠 수 없다(data-edit 없음)", () => {

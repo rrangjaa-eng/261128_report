@@ -114,13 +114,17 @@ function goneName(m: ReportModel, e: Edit): string {
   }
 }
 
-/** 고친 값 하나하나가 지금 자료에서 어떤 상태인지(고친 뒤 원자료가 바뀌었거나 그 줄이 사라졌는지). */
-export function editStatus(m: ReportModel, edits: Edits): EditStatus[] {
-  return Object.entries(edits).map(([id, e]) => {
-    const r = rowOf(m, e.kind, e.key);
-    if (!r) return { id, edit: e, label: goneName(m, e), key: e.key, now: null, state: "자료에 없음" as const };
+/** 아직 보고서에 쓰는 고친 값(자료에서 빠지지 않은 것). 「고친 곳 N」은 어디서나 이 수. */
+export const liveEdits = (st: EditStatus[]) => st.filter((x) => x.state !== "자료에 없음");
+/** 고친 값 하나하나가 지금 자료에서 어떤 상태인지(고친 뒤 원자료가 바뀌었거나 그 줄이 사라졌는지).
+ *  other: 고를 수 있는 다른 지급 주의 모델. 여기 없어도 거기 있는 줄은 빠진 것이 아니라 그 주 보고의 것이므로 넣지 않는다(없는 줄이 있을 때만 부른다). */
+export function editStatus(m: ReportModel, edits: Edits, other?: () => ReportModel | null): EditStatus[] {
+  return Object.entries(edits).flatMap(([id, e]): EditStatus[] => {
+    const r = rowOf(m, e.kind, e.key), o = r ? null : other?.();
+    if (o && rowOf(o, e.kind, e.key)) return [];
+    if (!r) return [{ id, edit: e, label: goneName(m, e), key: e.key, now: null, state: "자료에 없음" }];
     const now = r.values[e.field] ?? null;
-    return { id, edit: e, label: r.label, key: r.key ?? e.key, now, state: now === e.orig ? "적용" as const : "원자료 바뀜" as const };
+    return [{ id, edit: e, label: r.label, key: r.key ?? e.key, now, state: now === e.orig ? "적용" : "원자료 바뀜" }];
   });
 }
 

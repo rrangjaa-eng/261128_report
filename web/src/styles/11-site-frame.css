@@ -219,7 +219,6 @@ dialog.changes { max-width: 560px; }
 .fig > a { color: inherit; text-decoration: none; }
 .fig > a:hover { background: var(--head); }
 @media (max-width: 860px) { .fig dd { font-size: 17px; } .fig dt small { display: none; } }
-/* 보고서 목록 상태 글자 */
 
 @media (max-width: 600px) {
   .wl-nhead { display: none; }

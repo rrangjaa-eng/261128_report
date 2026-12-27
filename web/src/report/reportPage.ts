@@ -19,7 +19,7 @@ import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtP
 import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
-import { applyEdits, editRowId, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type Edits, type Val } from "./edits";
+import { applyEdits, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
 import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
 import { deadlineHints } from "../closing/deadlines";
@@ -268,7 +268,7 @@ const donePart = (title: string, printed: PrintedRow[], cur: string | undefined)
 /** 보고 옆 「낸 것」(넓은 화면): 목록과 같은 줄. */
 export const printedNav = (printed: PrintedRow[], here: string): string => `<nav class="rep-nav no-print" aria-label="낸 보고서">${donePart("낸 것", printed, here)}</nav>`;
 /** 현황 확인표에서 읽어 온 확인할 것 수와 한 줄(다시 세지 않음). 아직 안 셌으면 없음. */
-export interface NeedOf { n: number; say: string }
+export interface NeedOf { n: number; say: string; /** 맞지 않은 점검 수(보고 항목 밖) */ failed?: number }
 /** 보고서 첫 화면(휴대폰, 자료가 없을 때. 승인 시안 2026-12-27): 다음에 낼 보고와 확인할 것 · 여섯 보고서 · 낸 보고서. */
 export function reportNav(rows: ReportRow[], printed: PrintedRow[], need: { week?: NeedOf; month?: NeedOf }): string {
   const short = (r: ReportRow) => r.kind.replace(/^대표 | 보고$/g, "");
@@ -286,7 +286,7 @@ export function reportNav(rows: ReportRow[], printed: PrintedRow[], need: { week
     if (!r.open.startsWith("#report/")) return line(r.open, short(r), r.period, r.log ? `<button type="button" class="btn sm" data-log-open>일지 작성</button>` : "", esc(r.status));
     if (r.tone !== "warn") return line(r.open, short(r), r.period, esc(st), esc(rest.join(" · ")));   // 제출함 · 만들지 못함(까닭)
     const k = needOf(r), ed = rest.find((x) => x.startsWith("고친 곳")) ?? "";
-    return line(r.open, short(r), r.period, r.due ? `${esc(mdKo(r.due))}까지` : esc(st), [k ? (k.n ? `<b>확인할 것 ${cnt(k.n)}가지</b>` : "확인할 것이 없습니다.") : "", ed ? `<small>${esc(ed)}</small>` : ""].filter(Boolean).join(" "), !!k?.n);
+    return line(r.open, short(r), r.period, r.due ? `${esc(mdKo(r.due))}까지` : esc(st), [k ? (k.n ? `<b>확인할 것 ${cnt(k.n)}가지</b>` : k.failed ? `맞지 않은 점검 ${cnt(k.failed)}개` : "확인할 것이 없습니다.") : "", ed ? `<small>${esc(ed)}</small>` : ""].filter(Boolean).join(" "), !!k?.n);
   };
   const body = ceo.map(rowOfReport).join("") + line("#report/team", "팀장", "팀마다 한 부", "", "") + rows.filter((r) => !ceo.includes(r)).map(rowOfReport).join("");
   return `<nav class="rep-nav rep-home no-print" aria-label="보고서 목록"><div class="ck-box">${top}<table class="rck" role="table"><thead class="vh"><tr role="none"><th>보고서</th><th>낼 날</th><th>확인할 것</th></tr></thead><tbody role="rowgroup">${body}</tbody></table></div>${donePart("낸 보고서", printed, undefined)}</nav>`;
@@ -356,7 +356,7 @@ export function checkedReport(model: ReportModel, st: ViewState, checks: PayoutC
 }
 
 export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void,
-  /** side: 보고 옆 칸(내기 전 확인표·낸 것, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. sources: 넣을 항목 「회사 기한」의 신고 일정(결산)과 업무일지. */
+  /** side: 보고 옆 칸(내기 전 확인표, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. sources: 넣을 항목 「회사 기한」의 신고 일정(결산)과 업무일지. */
   ui: { side: () => string; logToday: () => number; sources?: () => { filings: ExtraCtx["filings"]; entries: Parameters<typeof deadlineHints>[0] } } = { side: () => "", logToday: () => 0 }) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
@@ -371,6 +371,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const g = guardedStore(backend);
   let edits: Edits = {};
   let editing = false;
+  let edSt: EditStatus[] = [];   // 지금 보고에서 고친 것의 상태(옆 칸·단추 수·노란 줄이 함께 씀)
   let edOn = "";   // 「고친 곳」에서 골라 보고서에 노랗게 보이는 줄(「종류|열쇠」)
   let edHtml = "";   // 옆 칸 「고친 곳」(지금 보고에만)
   let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
@@ -404,6 +405,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { st, checks } = own.state();
     return base && checks && base !== data.model ? checkedReport(base, st, checks) : { model: base, st };
   }
+  /** 이 보고에서 고친 것의 상태. 다시 셀 수 있는 지급 주는 지금 주와 바로 앞 주 둘이라, 이 주에 없는 줄은 나머지 한 주에서 찾아본다. */
+  const editsOf = (m: ReportModel, data: OwnData, week?: string) => editStatus(m, edits, () => (week ? data.model : weekModel(weekBefore(currentPeriod("week", data)))));
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
   function chosen(r: { screen: Screen; arg: string }): { until?: string; week?: string; printed: { period: string; doc: Arch | null } | null; period: string } {
     const p = r.screen === "team"
@@ -515,15 +518,15 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const doc = r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st, added), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.</p>` : "";
-    const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
+    edSt = raw.past ? [] : editsOf(raw, data, ch.week);
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
     const canConfirm = !backend.isView?.() && !ed && (r.screen !== "team" || !!teamOf(m,r.arg));
     const printId = raw.past && !yp ? "report-reprint" : "report-print";
     const key = canConfirm && printId === "report-print" ? submitKey(r.screen, m, r.arg) : "";
     if (key) submittable = { screen: r.screen, key };
-    const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, edits: nEdits, miss: data.missing.length });
-    if (!raw.past) edHtml = editsBox(raw, edits, doc, edOn);
+    const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, edits: liveEdits(edSt).length, miss: data.missing.length });
+    if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn);
     el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     if (!raw.past) markEdits();
     document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
@@ -553,7 +556,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const mh = withHistory(m, hist, fclog);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
-    const ctx: MgmtCtx = { ceo, edits: editStatus(raw, edits), missing: data.missing };
+    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, ch.week), missing: data.missing };
     const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
@@ -615,7 +618,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { data, captures } = own.state();
     if (!data) return [];
     const blocks = reportBlocks(captures, data.model.asOf, today(), "ceo");
-    const nEd = Object.keys(edits).length;
+    const nEd = liveEdits(editsOf(data.model, data)).length;
     const rows: ReportRow[] = (["week", "month", "year"] as ArchScreen[]).map((sc) => {
       const cur = currentPeriod(sc, data);
       const label = sc === "week" ? (cur ? `${md(cur)} 지급 주` : "이번 주") : sc === "month" ? (cur ? `${+cur.slice(5, 7)}월` : "지난 달") : `${cur}년 누계`;
@@ -700,7 +703,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
 
   /** 보고서의 고친 줄 표시(화면에만): 고친 줄 이름에 노란 밑줄, 옆 칸에서 고른 줄은 노란 바탕. 낸 문서로 남길 글에는 넣지 않는다(docHtml). */
   function markEdits() {
-    const has = lastRaw ? new Set(editStatus(lastRaw, edits).map(editRowId)) : new Set<string>();
+    const has = new Set(liveEdits(edSt).map(editRowId));
     if (!has.has(edOn)) edOn = "";   // 되돌린 줄은 더 노랗게 두지 않는다
     el.querySelectorAll<HTMLElement>(".report-doc [data-edit]").forEach((tr) => { tr.classList.toggle("ed-has", has.has(tr.dataset.edit!)); tr.classList.toggle("ed-on", !!edOn && tr.dataset.edit === edOn); });
     el.querySelectorAll<HTMLElement>("[data-ed-go]").forEach((b) => { const on = b.dataset.edGo === edOn; b.setAttribute("aria-pressed", String(on)); b.closest("tr")!.classList.toggle("on", on); });

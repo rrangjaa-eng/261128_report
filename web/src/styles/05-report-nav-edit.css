@@ -118,5 +118,6 @@ td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
     .ed-tbl .ed-what { grid-column: 1 / -1; }
     .ed-tbl tr:not(.ed-k) > .was { text-align: left; }
     .ed-tbl .was::before { content: "원래 "; }
+    .ed-tbl .new::before { content: "고친 값 "; color: var(--faint); font-weight: 400; }
   }
 }

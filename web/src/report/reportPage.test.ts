@@ -311,6 +311,7 @@ describe("보고서 목록과 옆 칸", () => {
     const h = reportNav(todo, [], { month: { n: 0, say: "지금 낼 수 있습니다." } });
     expect(h).toContain("<h2>다음은 월간 보고</h2><p>지금 낼 수 있습니다.</p>");
     expect(text(rowsOf(h)[1]!)).toBe("월간 11월 제출 전 확인할 것이 없습니다.");
+    expect(text(rowsOf(reportNav(todo, [], { month: { n: 0, say: "", failed: 3 } }))[1]!)).toBe("월간 11월 제출 전 맞지 않은 점검 3개");   // 항목 밖의 점검이 맞지 않으면 깨끗하다고 하지 않는다
     expect(text(rowsOf(reportNav(todo, [], {}))[1]!)).toBe("월간 11월 제출 전");
     expect(h).toContain("아직 제출을 확정한 보고가 없습니다");
     const all = todo.map((r) => (r.open === "#report/month" ? { ...r, status: "제출함 12/20", tone: "ok" as const } : r));
