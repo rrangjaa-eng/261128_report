@@ -186,6 +186,10 @@
 .csh-cost > thead > tr > th.n { width: 116px; }
 .csh-cost > thead > tr > th.n:nth-child(6) { width: 64px; }
 .csh-cost > thead > tr > th.n:is(:nth-child(5), :nth-child(7)) { width: 126px; }
+.csh-cost:where(:has(> thead > tr > th.n:nth-child(8))) > thead > tr > th:first-child { width: 184px; }   /* 재작년 칸이 있을 때: 숫자 칸을 조금씩 줄여 까닭 칸을 남긴다. :where 는 좁은 PC 의 너비 풀기를 이기지 않게 */
+.csh-cost:where(:has(> thead > tr > th.n:nth-child(8))) > thead > tr > th.n { width: 106px; }
+.csh-cost:where(:has(> thead > tr > th.n:nth-child(8))) > thead > tr > th.n:nth-child(6) { width: 68px; }
+.csh-cost:where(:has(> thead > tr > th.n:nth-child(8))) > thead > tr > th.n:is(:nth-child(5), :nth-child(7), :nth-child(8)) { width: 114px; }
 .csh-costy > thead > tr > th:first-child { width: 224px; }
 .csh:is(.csh-cost, .csh-costy) > tbody > tr.kid > td:first-child > .cs-b { max-width: calc(100% - 44px); }   /* 긴 세목 이름은 줄여도 계정 번호는 보인다 */
 .cost-ev { table-layout: fixed; }
@@ -198,7 +202,8 @@
 .csh-watch > thead > tr > th:first-child { width: 290px; }
 .csh-watch > thead > tr > th > small { margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--faint); }
 .csh-watch > thead > tr > th.n { width: 128px; }
-.csh-watch > thead > tr > th.n:nth-child(4) { width: 96px; }
+.csh-watch > thead > tr > th.n:nth-last-child(2) { width: 96px; }
+.csh-watch:where(:has(> thead > tr > th.n:nth-child(5))) > thead > tr > th:first-child { width: 250px; }   /* 재작년 칸이 있을 때 */
 .csh-wn > thead > tr > th:first-child { width: 290px; }
 .w-flags { margin: 0 0 10px; padding-left: 18px; }
 .w-flags > li { margin: 3px 0; }
@@ -245,6 +250,7 @@
   .csh-r:has(> thead > tr > th.n:nth-child(7)) { --n: 6; }   /* 재작년 칸이 있을 때 */
   .csh-chg2 { --n: 7; }
   .csh-cost { --n: 6; }
+  .csh-cost:has(> thead > tr > th.n:nth-child(8)) { --n: 7; }
   .csh-rq { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px 74px 112px; }
   .csh-tr { --n: 5; }
   .csh-cli { --cols: minmax(150px, 1.4fr) repeat(4, minmax(0, 1fr)) 100px 74px; }
@@ -262,6 +268,7 @@
   .csh.csh-up > tbody > tr:not(.xr) > td.act { grid-area: 1 / 6; }
   .csh-up > tbody > tr.sum > td[colspan] { grid-column: 2 / -1; }
   .csh-watch { --n: 3; }
+  .csh-watch:has(> thead > tr > th.n:nth-child(5)) { --n: 4; }
   .csh-wn { --n: 1; }
   .csh-ac { --n: 5; }
   .csh-g:not(.csh-g7) { --n: 4; }

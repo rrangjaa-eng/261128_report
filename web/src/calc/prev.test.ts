@@ -62,6 +62,10 @@ describe("prevYearJournal (작년 분개장 점검)", () => {
     expect(b.year).toBe(2026);
     expect(b.prev?.check.status).toBe("ok");
     expect(b.lines.map((l) => l.date)).toEqual(["20260105", "20260105"]);
+    // 재작년 분개장은 작년을 쓸 수 있을 때만, 같은 점검을 거쳐서(재작년 날짜·차대).
+    const old = [raw("20240301", "1", "83100", 5, 0), raw("20240301", "1", "10300", 0, 5)];
+    expect(bookYears(cur, prev, old).prev2?.map((l) => l.date)).toEqual(["20240301", "20240301"]);
+    expect([bookYears(cur, null, old).prev2, bookYears(cur, prev, prev).prev2, bookYears(cur, prev).prev2]).toEqual([null, null, null]);
     expect(bookYears(cur, null).lines.length).toBe(4);   // 작년 분개장이 없으면 올해 분개장 그대로
   });
   it("모은 자료에서 올해 분개장과 따로 꺼냄", () => {

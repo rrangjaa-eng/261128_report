@@ -28,7 +28,7 @@ describe("비용표 · 보고 달", () => {
     expect([of("63300").month, of("63300").last, of("63300").ytd, of("63300").prev]).toEqual([940, 100, 1040, 700]);
     expect([of("64300").month, of("64300").last]).toEqual([300, 500]);
     expect(r.rows.some((x) => x.code === "93100")).toBe(false);   // 이자는 매출원가·판관비가 아니다
-    expect(r.total).toEqual({ month: 4240, last: 3600, ytd: 7851, prev: 760 });
+    expect(r.total).toEqual({ month: 4240, last: 3600, ytd: 7851, prev: 760, prev2: null });
   });
   it("작년에만 있던 계정도 줄로 남는다", () => expect([of("83100").ytd, of("83100").prev]).toEqual([0, 60]));
   it("가장 많이 달라진 거래처를 까닭으로: 그 거래처가 달라진 금액의 절반을 넘을 때만", () => {
@@ -39,6 +39,19 @@ describe("비용표 · 보고 달", () => {
   it("작년 장부가 없으면 0이 아니라 기록 없음", () => {
     expect(reportCosts(ctx({ prevLines: null }), null).rows[0]!.prev).toBeNull();
     expect(renderCosts(ctx({ prevLines: null }), S())).toContain("기록 없음");
+  });
+  it("재작년 장부가 있으면 작년 뒤에 재작년 칸, 없으면 칸도 없다. 작년 장부가 없으면 재작년도 비운다", () => {
+    const prev2Lines = L([row("20240305", "63300", "행사외주비(도)", 90), row("20240305", "82500", "교육훈련비(판)", 8)]);
+    const x = reportCosts(ctx({ prev2Lines }), null), at = (c: string) => x.rows.find((q) => q.code === c)!;
+    expect([at("63300").prev2, at("64300").prev2, at("82500").ytd, at("82500").prev2, x.total.prev2, x.total.prev]).toEqual([90, 0, 0, 8, 98, 760]);
+    const h = renderCosts(ctx({ prev2Lines }), S());
+    expect(h).toContain('data-l="재작년"'); expect(h).toMatch(/작년[\s\S]*?재작년[\s\S]*?확인할 것과 달라진 까닭/);
+    expect(renderCosts(ctx(), S())).not.toContain("재작년");
+    expect(reportCosts(ctx({ prevLines: null, prev2Lines }), null).total.prev2).toBeNull();
+  });
+  it("「달마다」에서 재작년도 고를 수 있다", () => {
+    const h = renderCosts(ctx({ prev2Lines: L([row("20240305", "63300", "행사외주비(도)", 90)]) }), S({ year: "2024", to: 12 }));
+    expect(h).toContain('<option value="2024" selected>2024년</option>'); expect(h).toContain("2024년 1월부터 12월까지 비용");
   });
   it("1월 보고의 지난달은 작년 장부의 12월", () => {
     const m = model(); m.monthSales.month = "2027-01";

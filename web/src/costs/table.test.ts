@@ -154,6 +154,24 @@ describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 �
     expect(flags(200)).toEqual([["82400", null], ["62300", null]]);
     expect(flags(400)).toEqual([["82400", "주의"], ["62300", null]]);
   });
+  it("재작년 같은 기간은 숫자만 더한다: 달라진 폭·차례·「주의」는 작년과만, 작년을 모르면 재작년도 비움", () => {
+    const old = normalizeJournal([tr("20240110", "83100", "지급수수료(판)", 5000, "1"), tr("20240110", "82500", "교육훈련비(판)", 40, "7"), tr("20240120", "41200", "용역매출", 0, "9", 9000),
+      tr("20240210", "10300", "보통예금", 1, "9"), tr("20240310", "10300", "보통예금", 1, "9")]).lines;
+    const o = { year: "2026", from: 1, to: 3 }, a = costSavings(costPair(now, prev, o)), b = costSavings(costPair(now, prev, o, old));
+    expect(b.rows.map((r) => [r.code, r.prev2])).toEqual([["83100", 5000], ["45500", 0], ["82500", 40], ["81100", 0]]);   // 재작년에만 있던 계정도 줄로 남아 합계가 맞음
+    expect([b.prev2, b.salesPrev2, b.rows[0]!.sharePrev2]).toEqual([5040, 9000, 5000 / 9000]);
+    const plain = (s: typeof a) => s.rows.filter((r) => r.code !== "82500").map((r) => [r.code, r.name, r.now, r.prev, r.diff, r.rate, r.flag, r.joint]);
+    expect(plain(b)).toEqual(plain(a)); expect(a.prev2).toBeNull();
+    expect(costSavings(costPair(now, null, o, old)).prev2).toBeNull();
+    expect(costSavings(costPair(now, prev, o, old.filter((l) => l.date < "20240301"))).prev2).toBeNull();   // 재작년 장부가 그 달들을 다 덮지 않음
+    expect(costWhy(now, prev, { ...o, code: "83100" }, "trade", old).map((r) => [r.key, r.prev, r.prev2, r.diff])).toEqual([["1", 200, 5000, 700], ["2", 0, 0, 300]]);
+    expect(costWhy(now, prev, { ...o, code: "83100" }, "trade").map((r) => r.prev2)).toEqual([null, null]);
+  });
+  it("이름이 같은 계정이 재작년에만 있었으면 합쳐 견줄 계정이 아니다(「주의」 까닭이 바뀌지 않음)", () => {
+    const at = (y: string, code: string, name: string, v: number) => normalizeJournal([tr(`${y}0110`, code, name, v, "1"), tr(`${y}0120`, "41200", "용역매출", 0, "9", 5000)]).lines;
+    const s = costSavings(costPair(at("2026", "82400", "운반비(판)", 400), at("2025", "82400", "운반비(판)", 200), { year: "2026", from: 1, to: 1 }, at("2024", "62300", "운반비(도)", 90)));
+    expect(s.rows.map((r) => [r.code, r.prev2, r.flag, r.joint])).toEqual([["82400", 0, "주의", null], ["62300", 90, null, null]]);
+  });
   it("작년 장부가 없으면 작년 칸은 모름(null, 0원으로 보이지 않음)·주의 없음", () => {
     const s = costSavings(costPair(now, null, { year: "2026", from: 1, to: 3 }));
     expect([s.prev, s.salesPrev]).toEqual([null, null]);
@@ -210,6 +228,9 @@ describe("비용을 셀 장부 줄 한 곳(costLines): 비용표 메뉴·경영 
     expect(c.lines.length).toBe(2);
     expect(costSavings(costPair(c.lines, c.prevLines, { year: "2026", from: 1, to: 1 })).prev).toBe(70);
     expect(costLines(cap(false), null).prevLines).toBeNull();
+    const old = { wehago_journal_prev2: { label: "재작년", parts: { a: { at, rows: [j("20240110", "1", "83100", "지급수수료(판)", 30, 0), j("20240110", "1", "10300", "보통예금", 0, 30)] } } } };
+    expect(costLines({ ...cap(true), ...old } as unknown as Captures, null).prev2Lines?.length).toBe(2);
+    expect([costLines({ ...cap(false), ...old } as unknown as Captures, null).prev2Lines, c.prev2Lines]).toEqual([null, null]);
   });
   it("시산표와는 마감·원가 대체 전표까지 든 장부 그대로(raw)로 견준다: 시산표에도 그 전표가 들어 있다", () => {
     const cap = { wehago_journal: { label: "분개장", parts: { a: { at, rows: [

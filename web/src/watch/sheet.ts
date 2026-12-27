@@ -40,17 +40,20 @@ export const rowIdOf = (x: string): string | null => /^[ca]-(.+)$/.exec(x)?.[1] 
 
 // ───────── 표 ─────────
 
-const HEAD = `<thead><tr><th>항목 <small>금액은 원</small></th>${th("지금", "n tot")}${th("작년 같은 기간", "n")}${th("달라진 폭", "n")}${th("확인할 것과 까닭", "wy")}</tr></thead>`;
+/** two = 재작년 칸이 있는 표(재작년 장부를 쓸 수 있을 때). 칸이 둘이면 달라진 폭이 어느 해와 견준 것인지 이름에 적는다. */
+const DIFF = (two: boolean) => (two ? "작년 대비" : "달라진 폭");
+const head = (two: boolean) => `<thead><tr><th>항목 <small>금액은 원</small></th>${th("지금", "n tot")}${th("작년 같은 기간", "n")}${two ? th("재작년 같은 기간", "n") : ""}${th(DIFF(two), "n")}${th("확인할 것과 까닭", "wy")}</tr></thead>`;
+const hasPrev2 = (c: WatchCtx) => c.w!.rows.some((r) => r.prev2 !== undefined);
 /** 끝 달을 바꿔도 달라지지 않는 항목(지금까지의 회수·끝난 프로젝트·최근 석 달로 셈). */
 const NOT_BY_MONTH = "입금까지 걸린 날, 손익분기 매출, 프로젝트 수익률과 원가율은 고른 달과 상관없이 지금 기준입니다.";
 
 function rowsTable(c: WatchCtx, id: "chg" | "all", rows: readonly WatchRow[], foot: string): string {
-  const groups = [...new Set(c.w!.rows.map((r) => r.group))];
+  const groups = [...new Set(c.w!.rows.map((r) => r.group))], two = hasPrev2(c);
   const tr = rows.map((r) => { const x = `${id === "chg" ? "c" : "a"}-${r.key}`;
-    return pair(x, `<td title="${esc(r.label)}">${caret(esc(r.label), x)}</td>${nTd("지금", unitText(r.now, r.unit), " tot")}${nTd("작년", unitText(r.prev, r.unit))}${nTd("달라진 폭", diffText(r))}<td class="wy">${r.say ? `<b>${esc(r.say)}</b> ` : ""}${esc(r.why)}</td>`,
-      5, "", ftAttrs({ q: `${r.label} ${OLD_NAMES[r.key] ?? ""}`, by: { g: `${groups.indexOf(r.group) + 1}|${r.group}` } }), r.flag ? "kid nd" : "kid"); }).join("");
-  return ftWrap(`watch-${id}`, { find: "항목 이름", ph: "항목 이름", limit: 200, by: { options: [{ k: "g", label: "묶음" }], shut: [], head: `<tr class="ft-gh sum">${ghName("개")}<td class="n tot"></td><td class="n"></td><td class="n"></td><td class="wy"></td></tr>` } },
-    `<table class="csh csh-t csh-watch">${HEAD}<tbody>${tr}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`);
+    return pair(x, `<td title="${esc(r.label)}">${caret(esc(r.label), x)}</td>${nTd("지금", unitText(r.now, r.unit), " tot")}${nTd("작년", unitText(r.prev, r.unit))}${two ? nTd("재작년", unitText(r.prev2 ?? null, r.unit)) : ""}${nTd(DIFF(two), diffText(r))}<td class="wy">${r.say ? `<b>${esc(r.say)}</b> ` : ""}${esc(r.why)}</td>`,
+      two ? 6 : 5, "", ftAttrs({ q: `${r.label} ${OLD_NAMES[r.key] ?? ""}`, by: { g: `${groups.indexOf(r.group) + 1}|${r.group}` } }), r.flag ? "kid nd" : "kid"); }).join("");
+  return ftWrap(`watch-${id}`, { find: "항목 이름", ph: "항목 이름", limit: 200, by: { options: [{ k: "g", label: "묶음" }], shut: [], head: `<tr class="ft-gh sum">${ghName("개")}<td class="n tot"></td>${`<td class="n"></td>`.repeat(two ? 3 : 2)}<td class="wy"></td></tr>` } },
+    `<table class="csh csh-t csh-watch">${head(two)}<tbody>${tr}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`);
 }
 const monthPick = (c: WatchCtx, id: string) => `<form id="wf-${id}" class="cs-pick"><label><span class="vh">견주는 기간</span><select name="to" data-k="to" aria-label="견주는 기간">${Array.from({ length: c.last }, (_, i) => c.last - i).map((m) => `<option value="${m}"${m === c.to ? " selected" : ""}>${m}월 마감까지</option>`).join("")}</select></label></form>`;
 
@@ -71,9 +74,9 @@ export function renderWatch(c: WatchCtx): string {
   const rows = c.w?.rows ?? [];
   if (!rows.length) return `<p class="meta">위하고 분개장(올해·작년)을 수집하면 살필 항목이 나옵니다.</p>`;
   const big = rows.filter((r) => bigChange(r)), same = rows.filter((r) => bigChange(r) === false).length, unknown = rows.length - big.length - same, all = `${cnt(rows.length)}개 모두`;
-  const need = flagCount(rows), lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."} ${c.year}년 ${c.to > 1 ? `1월부터 ${c.to}월까지를` : "1월을"} 작년 같은 달과 견줍니다.`;
+  const need = flagCount(rows), lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."} ${c.year}년 ${c.to > 1 ? `1월부터 ${c.to}월까지를` : "1월을"} 작년${hasPrev2(c) ? "·재작년" : ""} 같은 달과 견줍니다.`;
   const left = ([["작년과 비슷한 것", same], ["작년 값이 없어 견줄 수 없는 것", unknown]] as const).filter(([, n]) => n);
-  const foot = left.map(([t, n]) => `<tr><td title="${t}">${t}</td><td class="n tot">${cnt(n)}개</td><td class="n"></td><td class="n"></td><td class="wy">「${all}」에서 봅니다.</td></tr>`).join("");
+  const foot = left.map(([t, n]) => `<tr><td title="${t}">${t}</td><td class="n tot">${cnt(n)}개</td>${`<td class="n"></td>`.repeat(hasPrev2(c) ? 3 : 2)}<td class="wy">「${all}」에서 봅니다.</td></tr>`).join("");
   const note = c.to === c.last ? "" : `<p class="meta">${NOT_BY_MONTH}</p>`;
   return sheetBox(SHEET_ID, [
     { k: "chg", name: "달라진 것", title: "작년보다 눈에 띄게 달라진 것", lead, go: monthPick(c, "chg"),

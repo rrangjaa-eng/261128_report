@@ -1548,7 +1548,7 @@ async function prev2Columns(vp) {
   const past = (n) => ({ [`from=${Y - n}0101&to=${Y - n}1231`]: { at, rows: rows.filter((r) => +String(r.da_date).slice(0, 4) === Y).map((r) => ({ ...r, da_date: `${Y - n}${String(r.da_date).slice(4)}` })) } });
   captures.wehago_journal_prev = { label: "작년 분개장", parts: { ...past(1), ...past(2) } };
   const { page, log } = await openPage(vp, { extension: true, captures });
-  for (const [hash, sel, want] of [["#results/pl", "#page-results", `${Y - 2}년 달마다`], ["#results/proj", "#page-results button[data-span]", `${Y - 2}년`], ["#report/year", ".kdoc", `${Y - 2}년 동기`]])
+  for (const [hash, sel, want] of [["#results/pl", "#page-results", `${Y - 2}년 달마다`], ["#results/proj", "#page-results button[data-span]", `${Y - 2}년`], ["#report/year", ".kdoc", `${Y - 2}년 동기`], ["#watch", "table.csh-watch", "재작년"], ["#results/cost", "table.csh-cost", "재작년"]])
     await step(`확장 있음 · ${vp.name} · 재작년 칸 ${hash}`, page, log, async (problems) => {
       await page.goto(srv.url + "/" + hash);
       await waitReady(page, problems);
@@ -1560,6 +1560,11 @@ async function prev2Columns(vp) {
         await page.setViewportSize({ width: w, height: vp.height });
         const tops = await page.evaluate(() => [...document.querySelectorAll("table.csh > thead > tr:first-child")].filter(window.visible).map((tr) => new Set([...tr.children].filter((c) => window.visible(c) && c.matches(".n")).map((c) => Math.round(c.getBoundingClientRect().bottom))).size));
         if (tops.some((n) => n > 1)) problems.push(`${w}px 에서 머리글이 두 줄로 나뉨`);
+        const off = await page.evaluate(() => [...document.querySelectorAll("table.csh")].filter(window.visible).flatMap((t) => {
+          const head = [...t.querySelectorAll(":scope > thead > tr:first-child > th")], row = [...t.querySelectorAll(":scope > tbody > tr:not(.xr)")].find((tr) => window.visible(tr) && tr.children.length === head.length);
+          return row ? head.filter((c, i) => c.matches(".n") && window.visible(c) && window.visible(row.children[i]) && Math.abs(c.getBoundingClientRect().right - row.children[i].getBoundingClientRect().right) > 1).map((c) => c.textContent.trim()) : [];
+        }));
+        if (off.length) problems.push(`${w}px 에서 머리글과 숫자 칸이 어긋남: ${off.join(", ")}`);
       }
     });
   await page.context().close();

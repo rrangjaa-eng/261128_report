@@ -27,7 +27,7 @@ export function mountCosts(root: HTMLElement, today: () => string, model: { rep:
   let got: CostLines | null = null, trial: TrialCheck | null = null, s: CostState | null = null, bookYear = "", pick: { x: string; months: string[] } | null = null;
   const ctx = (): CostCtx | null => {
     const rep = model.rep(), now = model.now();
-    return got && rep && now ? { lines: got.lines, prevLines: got.prevLines, trial, rep, now, today: today(), asOf: nowBookDate(got.lines, trial?.asOf, today(), { book: got.bookDay, trial: got.trial?.day }) ?? today() } : null;
+    return got && rep && now ? { lines: got.lines, prevLines: got.prevLines, prev2Lines: got.prev2Lines, trial, rep, now, today: today(), asOf: nowBookDate(got.lines, trial?.asOf, today(), { book: got.bookDay, trial: got.trial?.day }) ?? today() } : null;
   };
   // 누른 숫자는 표가 줄을 펴기 전에 기억해야 하므로 표(mountSheet)보다 먼저 듣는다.
   root.addEventListener("click", (e) => {

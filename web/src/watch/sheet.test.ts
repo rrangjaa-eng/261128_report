@@ -62,6 +62,12 @@ describe("표 한 장", () => {
     expect(h).toContain("확인할 것 1가지가 남았습니다. 노란 줄입니다.");
     expect(flagCount(rows)).toBe(1);
   });
+  it("재작년 값이 있으면 작년 바로 뒤에 재작년 칸, 없으면 칸도 부제의 재작년도 없다. 달라진 폭은 작년과만", () => {
+    const x = renderWatch(ctx([row({ key: "a", now: 200, prev: 100, prev2: 400 }), row({ key: "b", now: 5, prev: null, prev2: null })]));
+    expect([...x.matchAll(/<th[^>]*>([^<]+)</g)].slice(0, 6).map((m) => m[1]!.trim())).toEqual(["항목", "지금", "작년 같은 기간", "재작년 같은 기간", "작년 대비", "확인할 것과 까닭"]);
+    expect(lineOf(x, "a-a")).toMatch(/data-l="작년">100<[\s\S]*data-l="재작년">400<[\s\S]*data-l="작년 대비">\+100\.0%/);
+    expect(x).toContain("작년·재작년 같은 달과 견줍니다."); expect(h).not.toContain("재작년");
+  });
   it("묶음 줄로 나누고, 예전 이름으로도 찾아진다", () => {
     const x = renderWatch(ctx([row({ key: "labor", group: "사람", label: "인건비" })]));
     expect(lineOf(x, "a-labor")).toMatch(/data-by-g="\d\|사람"/);
