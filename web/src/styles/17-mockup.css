@@ -37,7 +37,6 @@ td.is-low b, td.is-low { color: var(--warn); }
 @media (max-width: 860px) { .ft-hint { display: none; } }
 
 /* 시안 대조 2차(독립 검토 결과) */
-.rl-st { font-weight: 400; }
 .wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
 .wl-res[open] > summary::before { content: "▾"; }
 .wl-res .wl-more { margin-top: 10px; }

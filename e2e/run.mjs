@@ -41,7 +41,7 @@ const ROUTES = [
   { hash: "#money/pay", page: "money", title: "자금", must: "#r-pay #pay-make", has: "#r-pay table.csh-l tr[data-x='log']" },   // 대량이체 파일
   { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.csh-x[data-ft-row]" },   // 자금계획 변동(줄 기록 ↔ 지금)
   // 보고서: 넓은 화면은 먼저 낼 보고를 바로 열고 위 종류 단추에서, 휴대폰은 목록에서 업무 보고(업무일지 탭)로 간다
-  { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']", pc: { title: "주간", must: "#report .rv-tabs a[href='#log/report']" } },
+  { hash: "#reports", page: "reports", title: "다음은", must: "#report-list .rep-nav a[href='#log/report']", pc: { title: "주간", must: "#report .rv-tabs a[href='#log/report']" } },
   { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing", must: "#closing-sheet tr[data-step]" },
   { hash: "#data", page: "data", title: "자료", cur: "data", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
@@ -146,6 +146,10 @@ async function withExtension(vp) {
       return { hash: location.hash, nav: vis(document.querySelector("#report-list .rep-nav")), on: document.querySelector('#report .rv-tabs [aria-pressed="true"]')?.getAttribute("href") ?? null, tabs: document.querySelectorAll("#report .rv-tabs a").length,
         doc: vis(document.querySelector("#report .report-doc")), rows: document.querySelectorAll("#report-side .rck tr[data-ck]").length, home: document.querySelectorAll("#check-week .rck tr[data-ck]").length, printed: vis(document.querySelector("#report-side .rep-nav")), beside: !!doc && !!side && side.left >= doc.right && side.right <= innerWidth };
     });
+    if (vp.name === "phone") {
+      const h = await page.evaluate(() => ({ next: document.querySelector("#report-list h2")?.textContent ?? "", btn: document.querySelector("#report-list .btn.pri")?.getAttribute("href") ?? "", rows: document.querySelectorAll("#report-list .rck tbody tr").length, wide: document.scrollingElement.scrollWidth - innerWidth }));
+      if (!h.next.startsWith("다음은") || !/^#report\//.test(h.btn) || h.rows !== 6 || h.wide > 1) problems.push(`휴대폰 첫 화면(다음 보고·여섯 줄)이 아님: ${JSON.stringify(h)}`);
+    }
     if (vp.name === "phone") { if (s.hash !== "#reports" || !s.nav || s.doc) problems.push(`휴대폰 보고서 메뉴가 목록 한 화면이 아님: ${JSON.stringify(s)}`); return; }
     if (!/^#report\//.test(s.hash) || s.nav || !s.doc || s.on !== s.hash || s.tabs !== 6 || !s.printed || !s.beside) problems.push(`넓은 화면 보고서 메뉴가 보고+옆 칸이 아님: ${JSON.stringify(s)}`);
     if (s.hash === "#report/week" && (!s.rows || s.rows !== s.home)) problems.push(`보고서 옆 확인표 줄 수가 현황과 다름: ${JSON.stringify(s)}`);
@@ -329,7 +333,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await tailFollow(page, log, vp);
   if (vp.name === "pc") await navChecks(page, log, vp);
   await topbarFits(page, log, vp);
-  if (vp.name === "pc") await editsDrawer(page, log, vp);
+  await editsSide(page, log, vp);
   await checkActs(page, log, vp);
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
@@ -945,9 +949,16 @@ async function mgmtPick(page, log, vp) {
   });
 }
 
-/** 대표 보고 「고친 것」(2026-12-02 사용자 「한 페이지에 다 들어오게」): 위 단추 → 오른쪽 서랍, 화면 안에 다 보이고 되돌리기가 됨. */
-async function editsDrawer(page, log, vp) {
-  await step(`대표 보고 · ${vp.name} · 고친 것 서랍`, page, log, async (problems) => {
+/** 대표 보고 「고친 곳」(승인 시안 2026-12-27): 고치면 보고 옆 칸 표에 모이고, 누르면 보고서의 그 줄이 노랗게 화면 안에 보이고, 되돌리기가 됨. */
+async function editsSide(page, log, vp) {
+  await step(`대표 보고 · ${vp.name} · 옆 칸 「고친 곳」`, page, log, async (problems) => {
+    // 고치는 중에는 근거가 달린 금액을 눌러도 근거 서랍이 아니라 고치는 창이 열린다(2026-12-27 찾은 오류).
+    await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(300);
+    await page.click("#report-edit"); await page.waitForTimeout(150);
+    const link = page.locator('#report .report-doc tr[data-edit] a[href^="#own/"]:visible').first();
+    if (!(await link.count())) problems.push("주간 보고에 근거가 달린 고칠 줄이 없음");
+    else { await link.click(); await page.waitForTimeout(200); if (!(await page.locator("#ed-dialog[open]").count())) problems.push("고치는 중 금액을 누르면 고치는 창이 안 열림"); await page.evaluate(() => document.querySelector("#ed-dialog")?.close()); }
+    await page.click("#report-edit");
     await page.evaluate(() => { location.hash = "#report/year"; }); await page.waitForTimeout(300);
     await page.click("#report-edit"); await page.waitForTimeout(150);
     const row = page.locator("#report .report-doc tr[data-edit] td:last-child").first();
@@ -956,20 +967,24 @@ async function editsDrawer(page, log, vp) {
     const amt = page.locator("#ed-dialog input[name=planRevenue]");
     await amt.fill(String(Number((await amt.inputValue()).replace(/\D/g, "") || 0) + 1000));
     await page.click("#ed-dialog button[value=save]"); await page.waitForTimeout(300);
-    if (await page.locator("#report .report-edits").count()) problems.push("보고서 맨 아래에 예전 「고친 것」 표가 남아 있음");
+    await page.click("#report-edit"); await page.waitForTimeout(150);
     const btn = page.locator("#report [data-edits-open]");
-    if (!(await btn.isVisible())) { problems.push("위 줄에 「고친 것」 단추가 없음"); return; }
-    await btn.click(); await page.waitForSelector("#ed-drawer.open", { timeout: 5000 }); await settled(page, "#ed-drawer");
-    const d = await page.evaluate(() => { const el = document.querySelector("#ed-drawer"); const r = el?.getBoundingClientRect(); return { open: !!el?.classList.contains("open"), inView: !!r && r.top >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1, rows: el?.querySelectorAll("tbody tr").length ?? 0, doc: document.scrollingElement.scrollHeight - innerHeight }; });
-    if (!d.open || !d.inView) problems.push(`서랍이 안 열리거나 화면 밖(${JSON.stringify(d)})`);
-    const wide = await page.evaluate(() => { const b = document.querySelector("#ed-drawer .drawer-b"); return b.scrollWidth - b.clientWidth; });
-    if (wide > 1) problems.push(`고친 것 표가 옆으로 ${wide}px 넘침`);
-    if (d.rows !== 1) problems.push(`서랍 줄 수 ${d.rows}(1이어야 함)`);
-    if (d.doc > 2) problems.push(`쪽 전체가 ${d.doc}px 구름`);
-    await page.click("#ed-drawer [data-undo]"); await page.waitForTimeout(300);
-    if (await page.locator("#report [data-edits-open]").count()) problems.push("되돌린 뒤에도 「고친 것」 단추가 남음");
-    if (await page.locator("#ed-drawer.open").count()) problems.push("되돌려 0칸인데 서랍이 열려 있음");
-    await page.click("#report-edit");
+    if (!(await btn.isVisible())) { problems.push("위 줄에 「고친 곳」 단추가 없음"); return; }
+    await btn.click(); await page.waitForTimeout(150);
+    const see = () => page.evaluate(() => {
+      const inView = (el) => { const r = el?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1; };
+      const box = document.querySelector("#report-side #report-edits"), on = document.querySelectorAll("#report .report-doc .ed-on");
+      return { title: inView(box?.querySelector("h2")), rows: box?.querySelectorAll("[data-undo]").length ?? 0, wide: box ? box.scrollWidth - box.clientWidth : -1, on: on.length, onView: inView(on[0]), pressed: box?.querySelectorAll('[aria-pressed="true"]').length ?? 0, doc: document.scrollingElement.scrollHeight - innerHeight };
+    });
+    const a = await see();
+    if (!a.title || a.rows !== 1 || a.wide > 1 || a.on) problems.push(`옆 칸 「고친 곳」이 보이지 않거나 넘침: ${JSON.stringify(a)}`);
+    if (vp.name !== "phone" && a.doc > 2) problems.push(`쪽 전체가 ${a.doc}px 구름`);
+    await page.click("#report-edits [data-ed-go]"); await page.waitForTimeout(200);
+    const b = await see();
+    if (b.on !== 1 || !b.onView || b.pressed !== 1) problems.push(`누른 줄이 보고서에 노랗게 보이지 않음: ${JSON.stringify(b)}`);
+    await page.click("#report-edits [data-undo]"); await page.waitForTimeout(300);
+    const c = await see();
+    if (c.rows || c.on || (await page.locator("#report [data-edits-open]").count())) problems.push(`되돌린 뒤에도 고친 곳이 남음: ${JSON.stringify(c)}`);
   });
 }
 

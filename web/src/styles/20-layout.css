@@ -424,7 +424,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 @media (min-width: 1100px) {
   /* 줄 높이: 둘째 줄(작은 글씨)은 같은 줄 옆으로, 칸 안쪽 여백은 6px */
-  .page table:not(.grid, .ed-tbl) td > .sub, .page table:not(.grid) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }   /* .ed-tbl(고친 것 보기)은 보조 글을 따로 줄에 둔다 */
+  .page table:not(.grid) td > .sub, .page table:not(.grid, .ed-tbl) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }   /* .ed-tbl(고친 곳)은 좁아서 보조 글을 따로 줄에 둔다 */
   .page table:not(.grid) td.n > .sub { white-space: nowrap; }
   /* 차이 까닭: 프로젝트 이름 한 줄 */
   [data-ft="gap"] td.c-name { max-width: 0; width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -486,7 +486,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 /* 16. 화면 글씨는 12px 아래로 내리지 않는다(2026-12-02 점검: 바로 처리 N·예상 금액·견적·칸 이름·차트 눈금·「고침」이 10~11.5px). 인쇄는 그대로. */
 @media screen {
-  .doc td.n .sub, .ed-tbl .sub, .ed-tbl .ed-kind, .ft-dir, .ft-stack td[data-l]::before, .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub { font-size: 12px; }
+  .doc td.n .sub, .ft-dir, .ft-stack td[data-l]::before, .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub { font-size: 12px; }
   figure.chart svg text { font-size: 12px; }
 }
 /* 19. 휴대폰: 누르는 것이 24px보다 작았다(뒤로·근거 링크·글자 단추·접는 제목·체크 상자). 누를 자리만 넓히고 글씨·배치는 그대로. */

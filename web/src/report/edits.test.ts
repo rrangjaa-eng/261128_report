@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
 import { applyEdits, editStatus, readEdits, setRow, editId, paygKey } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
-import { editsList, editForm, formValues, wonFieldBad } from "./reportPage";
+import { editsBox } from "./editsBox";
+import { editForm, formValues, wonFieldBad } from "./reportPage";
 import { planRef } from "../calc/cashflow";
 import { sum } from "./derive";
+import { wonT } from "../calc/money";
 
 const now = new Date("2026-11-30T10:00:00Z");
 function model() {
@@ -83,25 +85,68 @@ describe("대표 보고 고친 값", () => {
     const gone = model(); gone.payouts.shift();
     expect(editStatus(gone, e)[0]!.state).toBe("자료에 없음");
     expect(applyEdits(gone, e).payouts.length).toBe(gone.payouts.length);   // 없는 줄은 건드리지 않음
-    expect(editsList(gone, e)).toContain("자료에 없음");
   });
 
-  it("「고친 것」 서랍: 같은 줄은 한 묶음, 손볼 것이 맨 위, 상태는 손볼 것만, 닫힌 채로 시작", () => {
-    const m = model();
-    const [a, b] = [m.payouts[0]!, m.payouts[1]!];
+  it("빠진 줄은 고칠 때의 이름으로 보인다(내부 열쇠를 보이지 않음)", () => {
+    const m = model(), p = m.payouts[0]!;
+    const e = setRow(m, {}, "pay", p.key!, { amount: 5 }, now);
+    expect(Object.values(e)[0]!.label).toBe(p.client);
+    expect(Object.values(readEdits(JSON.parse(JSON.stringify(e))))[0]!.label).toBe(p.client);   // 저장했다 읽어도 남음
+    const gone = model(); gone.payouts = [];
+    expect(editStatus(gone, e)[0]!.label).toBe(p.client);
+  });
+
+  it("이름을 저장하기 전에 고친 것: 같은 거래처코드의 이름, 없으면 읽히는 글(열쇠 아님)", () => {
+    const m = model(), old = (kind: string, key: string) => readEdits({ x: { kind, key, field: "amount", value: 1, orig: 2, at: "" } });
+    m.payouts[0]!.key = "plan:00123-2026120401"; m.payouts[0]!.client = "가상무대";
+    const label = (kind: string, key: string) => editStatus(m, old(kind, key))[0]!.label;
+    expect(label("pay", "plan:00123-2026110199")).toBe("가상무대");
+    expect(label("ar", "ar:123:zz")).toBe("가상무대");
+    expect(label("pay", "plan:00999-2026110199|20261101|5")).toBe("이름이 남지 않은 거래처");
+    expect(label("proj", "25001")).toBe("프로젝트 25001");
+    expect(label("inv", m.projects[0]!.id)).toBe(m.projects[0]!.name);
+    expect(label("req", "777")).toBe("지급요청 777");
+    expect(label("payg", "8110@2026-12-04")).toBe("12월 4일에 낸 같은 항목 묶음");
+  });
+
+  it("보고서 옆 「고친 곳」: 종류마다 머리줄, 칸마다 원래·고친 값·되돌리기, 보고서에 있는 줄만 눌러 찾는다", () => {
+    const m = model(), [a, b] = [m.payouts[0]!, m.payouts[1]!], p = m.projects[0]!;
     let e = setRow(m, {}, "pay", a.key!, { amount: a.amount + 1, what: "고친 내용" }, now);
     e = setRow(m, e, "pay", b.key!, { amount: b.amount + 2 }, now);
+    e = setRow(m, e, "proj", p.id, { name: "고친 이름" }, now);
     const changed = model(); changed.payouts[1]!.amount += 10;   // b 의 원자료가 바뀜
-    const html = editsList(changed, e);
-    expect(html).toContain('id="ed-drawer"');
-    expect(html).not.toContain("drawer proof ed-drawer no-print open");
-    expect(editsList(changed, e, true)).toContain("ed-drawer no-print open");
-    expect((html.match(/<tr class="[^"]*ed-first/g) ?? []).length).toBe(2);   // 줄 2개
-    expect((html.match(/data-undo=/g) ?? []).length).toBe(3);                 // 칸 3개, 칸마다 되돌리기
-    expect(html.indexOf("원자료 바뀜")).toBeLessThan(html.indexOf("고친 내용"));   // 손볼 것(b) 먼저
-    expect(html).not.toContain(">적용<");                                     // 「적용」은 적지 않음
-    expect(html).toContain("손볼 것 1칸");
-    expect(editsList(m, {})).toBe("");
+    const html = editsBox(changed, e, renderCeoWeek(applyEdits(changed, e), { added: new Set() }), `pay|${a.key}`);
+    expect(html).toContain("고친 곳 4</h2>");
+    expect(html).toContain("원래 자료는 그대로 있고 대표 보고에서만 바뀝니다.");
+    expect([...html.matchAll(/<th scope="colgroup"[^>]*>([^<]+)</g)].map((x) => x[1])).toEqual(["금요일 출금", "프로젝트"]);
+    expect((html.match(/data-undo=/g) ?? []).length).toBe(4);
+    expect(html).toContain(`지금 ${wonT(b.amount + 10)}`);                     // 원자료가 바뀐 칸은 지금 값도
+    expect(html.indexOf(`지금 ${wonT(b.amount + 10)}`)).toBeLessThan(html.indexOf("고친 내용"));   // 손볼 것 먼저
+    expect((html.match(/data-ed-go=/g) ?? []).length).toBe(3);                 // 프로젝트는 주간 보고에 없는 줄
+    expect((html.match(/class="on"/g) ?? []).length).toBe(2);                  // 고른 줄(칸 둘)
+    expect(html).not.toContain(">plan:");
+    expect(editsBox(m, {}, "")).toContain("이 보고서에서 고친 곳이 없습니다.");
+  });
+
+  it("자료에서 빠져 안 쓰는 것은 맨 아래 따로, 「지우기」", () => {
+    const m = model(), [a, b] = [m.payouts[0]!, m.payouts[1]!];
+    let e = setRow(m, {}, "pay", a.key!, { amount: 5 }, now);
+    e = setRow(m, e, "pay", b.key!, { amount: 6 }, now);
+    const gone = model(); gone.payouts.shift();
+    const html = editsBox(gone, e, renderCeoWeek(applyEdits(gone, e), { added: new Set() }));
+    const at = html.indexOf("자료에서 빠져 지금은 쓰지 않는 것");
+    expect(html).toContain("고친 곳 1</h2>");
+    expect(html.indexOf(b.client)).toBeLessThan(at);
+    expect(html.slice(at)).toContain(a.client);
+    expect(html.slice(at)).toContain(">지우기<");
+    expect(html.slice(at)).not.toContain("data-ed-go");
+  });
+
+  it("다른 열쇠로 고친 줄도 보고서의 그 줄로 간다", () => {
+    const m = model(), p = m.payouts[0]!;
+    const e = setRow(m, {}, "pay", p.key!, { amount: 5 }, now);
+    p.keyAlt = p.key!; p.key = "plan:새열쇠";
+    expect(editsBox(m, e, renderCeoWeek(applyEdits(m, e), { added: new Set() }))).toContain('data-ed-go="pay|plan:새열쇠"');
   });
 
   it("열쇠가 없는 줄은 고칠 수 없다(data-edit 없음)", () => {

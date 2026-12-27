@@ -168,6 +168,7 @@ ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · 
   document.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (e.defaultPrevented || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || drawer.contains(t)) return;
+    if (t.closest(".report-doc.editing [data-edit]")) return;   // 보고서를 고치는 중에는 금액·이름을 눌러도 근거가 아니라 고치는 창(reportPage.ts)
     const pf = t.closest<HTMLElement>("[data-proof]");
     if (pf && !t.closest("input, select, textarea, label, .ev-btn") && openKey(pf.dataset.proof!, pf)) { e.preventDefault(); return; }
     const a = t.closest<HTMLAnchorElement>('a[href^="#own/"]');

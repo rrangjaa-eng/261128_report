@@ -106,6 +106,11 @@ describe("경영관리 보고", () => {
     expect(out.team!.html).toContain("12,345");
     expect(out.team!.html).not.toContain("대표 보고에서 고친 것 없음");
   });
+  it("붙임 「고친 것」: 자료에서 빠진 줄도 이름으로, 내부 열쇠는 보이지 않는다", () => {
+    const h = both({ x: { kind: "pay", key: "plan:00777-2026113001", field: "amount", value: 5, orig: 6, at: "", label: "가상상사" } }).out.team!.html;
+    expect(h).toContain("가상상사");
+    expect(h).not.toContain("plan:00777");
+  });
   it("붙임 「고친 것」: 금액만 숫자 칸(오른쪽·한 줄), 이름 같은 글 값은 글 칸(길면 줄바꿈 — 인쇄에서 표가 종이 밖으로 나가지 않게)", () => {
     const M = buildOwn(caps, "20261130", { minCash: null })!.model, key = M.projects[0]!.id;
     const edits = setRow(M, {}, "proj", key, { ...rowOf(M, "proj", key)!.values, planRevenue: 12345, name: "아주 긴 이름".repeat(20) }, new Date("2026-11-30T01:00:00Z"));

@@ -23,7 +23,7 @@
 .rv-team { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .rv-btn { color: var(--ink); font-family: inherit; }
 
-/* 보고서 목록 한 화면(휴대폰, 낼 보고가 없을 때): 이번에 낼 것·낸 것·다른 보고. 넓은 화면은 위 종류 단추와 옆 칸 「낸 것」이 대신한다. */
+/* 보고서 첫 화면(휴대폰, 낼 보고가 없을 때. 승인 시안 2026-12-27): 다음에 낼 보고·여섯 보고서(.ck-box·.rck, 20-layout)·낸 보고서. 넓은 화면은 위 종류 단추와 옆 칸 「낸 것」이 대신한다. */
 #page-reports > #report-list { display: none; }
 #page-reports:has(> .pane[data-pane="list"]:not([hidden])) > #report-list { display: block; }
 .rn-h { margin: 16px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
@@ -35,8 +35,9 @@
 .rn-i:hover { background: var(--paper); }
 .rn-i[aria-current="page"] { border-left-color: var(--ink); background: var(--paper); font-weight: 600; }
 .rn-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rn-i .rl-st, .rn-d { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; }
-.rn-d { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rep-home .rn-h { margin-top: 22px; font-size: 16px; font-weight: 800; color: var(--ink); }
+.rep-home .rck tr { cursor: pointer; }
+.rn-d { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 종류 단추(승인 시안 2026-12-25): 대표 보고 넷·경영관리·업무 한 줄. 아직 안 낸 보고는 상태를 옆에 작게. */
 .rv-tabs { margin: 0; }
 .rv-tabs .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; white-space: nowrap; }

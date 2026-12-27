@@ -17,7 +17,7 @@ import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
 import { closingForecast } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
-import { mountReport, reportNav, printedNav } from "./report/reportPage";
+import { mountReport, reportNav, type NeedOf } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
@@ -31,7 +31,7 @@ import { EDITS_KEY } from "./report/edits";
 import { pageTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
-import { needCount, payInfo, renderCheck, srcText } from "./report/readiness";
+import { lead, needCount, payInfo, renderCheck, srcText } from "./report/readiness";
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
@@ -68,7 +68,7 @@ import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY, FIX_NAMES, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { placesIn } from "./closing/sheet";
-import { chkRef, dayLong } from "./report/format";
+import { chkRef, dayLong, dowOf } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { checkBadge, knownFails, newFails } from "./report/checkActs";
 import { cnt, wonT } from "./calc/money";
@@ -148,7 +148,8 @@ type Checked = ReturnType<typeof reportPage.check>;
 let ckWeek: Checked | undefined, ckMonth: Checked | undefined;   // undefined = 아직 안 셈, null = 분개장 없음
 let ckOther = 0, ckSrc = "";
 const sideKind = () => reportPage.due();   // 보고서 옆 확인표(지금 낼 주간·월간만)
-const monthShown = () => location.hash === "#today/month" || sideKind() === "month";
+const listShown = () => /^#reports(\/list)?$/.test(location.hash) && !wideReports.matches;   // 휴대폰 보고서 첫 화면
+const monthShown = () => location.hash === "#today/month" || sideKind() === "month" || listShown();
 function drawChecks() {
   ckWeek = reportPage.check("week", null);
   ckMonth = undefined;
@@ -166,14 +167,15 @@ function paintChecks() {
     ckMonth = reportPage.check("month", closingModel);
   put("check-month", ckMonth);
   reportPage.drawSide();
+  if (listShown()) drawReportNav();
   const n = ckWeek ? needCount(ckWeek.check) : 0;
   if (ckWeek?.blocks.length) shell.badge("today", "보류", "자료가 없거나 오래돼 주간 보고를 만들 수 없습니다");
   else shell.badge("today", n ? `${cnt(n)}건` : "", `주간 보고 전에 확인할 것 ${cnt(n)}건`);
 }
-/** 보고서 옆 칸(승인 시안 2026-12-25): 현황과 같은 확인표(다시 세지 않음) + 낸 것. 만들 수 없는 보고는 까닭이 보고 자리에 있으므로 확인표를 비운다. */
+/** 보고서 옆 칸(승인 시안 2026-12-25): 현황과 같은 확인표(다시 세지 않음). 만들 수 없는 보고는 까닭이 보고 자리에 있으므로 확인표를 비운다. */
 function reportSide(): string {
   const k = sideKind(), c = k === "week" ? ckWeek : k === "month" ? ckMonth : null;
-  return `${c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, ...(c.submitted ? { submitted: c.submitted } : {}) }) : ""}${printedNav(reportPage.printed(), location.hash)}`;
+  return `${c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, ...(c.submitted ? { submitted: c.submitted } : {}) }) : ""}`;
 }
 addEventListener("hashchange", () => { if (monthShown() && ckMonth === undefined) paintChecks(); });
 // 확인표 행 어디를 눌러도 첫 칸 링크처럼 그 숫자의 근거로 간다. 근거 묶음(data-basis)은 화면(현황·보고서)을 떠나지 않고 오른쪽 서랍에 연다.
@@ -193,7 +195,7 @@ function toast(msg: string) {
 }
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
 const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(failed("업무일지에 기록하지 못했습니다")); };
-/** 보고서 목록(이번에 낼 것·낸 것·다른 보고). 안 낸 대표 보고 수를 메뉴에.
+/** 보고서 첫 화면(다음에 낼 보고·여섯 보고서·낸 보고서). 확인할 것은 현황 확인표가 센 것을 읽는다. 안 낸 대표 보고 수를 메뉴에.
  *  넓은 화면은 메뉴로 오면(#reports·#reports/list) 먼저 낼 보고를 바로 연다(위 종류 단추와 옆 칸이 목록을 대신함, 승인 시안 2026-12-25). 휴대폰은 목록 한 화면. */
 const wideReports = matchMedia("(min-width: 861px)");
 /** 목록만(보고서 주소를 오갈 때). 넓은 화면에서 메뉴로 오면 먼저 낼 보고로 바로 간다. */
@@ -203,22 +205,23 @@ function drawReportNav(rows = reportPage.list()): boolean {
     shell.redirect(first.open);
     return false;
   }
-  $("report-list").innerHTML = reportNav(rows, reportPage.printed(), location.hash);
+  const need = (c: Checked | undefined): NeedOf | undefined => (c && !c.blocks.length ? { n: needCount(c.check), say: lead(c.check) } : undefined), week = need(ckWeek), month = need(ckMonth);
+  $("report-list").innerHTML = reportNav(rows, reportPage.printed(), { ...(week ? { week } : {}), ...(month ? { month } : {}) });
   return true;
 }
 /** 목록·메뉴 배지(계산이 끝났을 때). 인쇄·고친 값 저장 뒤에는 현황 확인표까지(reportsChanged). */
 function drawReportList() {
   const rows = reportPage.list();
   if (!drawReportNav(rows)) return;
-  // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
+  // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에(공휴일로 당겨지면 그 요일).
   const wk = rows.find((r) => r.open === "#report/week");
-  shell.badge("reports", wk && wk.tone !== "ok" ? "금요일" : "");
+  shell.badge("reports", wk && wk.tone !== "ok" ? `${wk.due ? dowOf(wk.due) : "금"}요일` : "");
 }
 const reportsChanged = () => { drawReportList(); drawChecks(); };
 addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportNav(); });
 wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
-document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
-// 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·확인표(현황과 보고서 옆)·배지를 다시 그린다.
+document.getElementById("report-list")!.addEventListener("click", (e) => { const t = e.target as HTMLElement; if (t.closest("[data-log-open]")) worklog.openDrawer(); else if (!t.closest("a")) t.closest(".rck tr")?.querySelector<HTMLAnchorElement>("a")?.click(); });
+// 인쇄·고친 값 저장은 목록 상태(제출함·고친 곳·낸 것)를 바꾸므로 목록·확인표(현황과 보고서 옆)·배지를 다시 그린다.
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
