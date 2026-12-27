@@ -46,7 +46,8 @@ export interface WhtForm {
   notes: string[];
 }
 
-const parts = (c: Captures, s: string): Part[] => Object.values(c[s]?.parts ?? {});
+/** 신고서가 보는 조각(장부일의 해와 그 앞 해). 그 밖의 해 조각은 견줄 장부가 없어 뺀다. */
+const parts = (c: Captures, s: string, y: number): Part[] => Object.entries(c[s]?.parts ?? {}).filter(([k]) => { const p = /^year=(\d{4})$/.exec(k)?.[1]; return !p || +p === y || +p === y - 1; }).map(([, p]) => p);
 /** 정상 자료로 받은 해(진단 조각·진단 줄만 있는 조각은 뺌). 조각의 해 = 기준연도 → 열쇠의 year= → 받은 날(서울). 코덱스 검토 M07. */
 const yearsGot = (c: Captures, s: string): Set<string> => {
   const out = new Set<string>();
@@ -71,7 +72,7 @@ const WAGE_PAY_KEYS = ["jigub", "jigup", "jigeup", "ji", "pay", "total", "tot"];
  * lines: 작년 + 올해 분개장 줄(장부일까지).
  */
 export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, payees: { code: string; name: string }[]): WhtForm {
-  const pr = parts(raw, "wehago_payroll"), bz = parts(raw, "wehago_biz_income"), ot = parts(raw, "wehago_other_income"), fl = parts(raw, "wehago_wht_filings");
+  const [pr, bz, ot, fl] = ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"].map((s) => parts(raw, s, +asOf.slice(0, 4))) as [Part[], Part[], Part[], Part[]];
   const got = [
     { label: "급여(월별급상여수당지급현황)", at: receivedAt(raw.wehago_payroll) || null }, { label: "사업소득조회", at: receivedAt(raw.wehago_biz_income) || null },
     { label: "기타소득조회", at: receivedAt(raw.wehago_other_income) || null }, { label: "원천세 신고 목록", at: receivedAt(raw.wehago_wht_filings) || null },

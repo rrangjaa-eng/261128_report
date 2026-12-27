@@ -542,6 +542,8 @@ const num = (s) => (s ? +s : null);
 const journalYearOf = (k, p) => num(journalPartYear(k, p));
 const trialYearOf = (k, p) => num(trialPartYear(k, p));
 const partGisu = (k, p) => num(openingPartGisu(k, p));
+/** 새해에도 남겨 둘 예전 해인가: 가장 늦은 해(last)의 앞 두 해(작년·재작년). 해마다 받는 자료 모두 이 규칙 하나. */
+const keepsYear = (y, last) => !!y && y < last && y >= last - 2;
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
 /** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
 export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
@@ -558,14 +560,14 @@ export function yearSave(all, source, parts) {
   const old = all[source]?.parts || {};
   const merge = (prevSource, yearOf, newYear, moved) => {
     const out = {};
-    for (const [k, p] of Object.entries(all[prevSource]?.parts || {})) { const y = yearOf(k, p); if (y && y < newYear && y >= newYear - 2) out[k] = keepPart(p); }
+    for (const [k, p] of Object.entries(all[prevSource]?.parts || {})) { const y = yearOf(k, p); if (keepsYear(y, newYear)) out[k] = keepPart(p); }
     for (const [k, p] of moved) out[k] = keepPart(p);
     return out;
   };
   if (source === "wehago_journal" || source === "wehago_trial_balance") {
     const yearOf = source === "wehago_journal" ? journalYearOf : trialYearOf;
     const ny = Math.max(0, ...Object.entries(parts).map(([k, p]) => yearOf(k, p) ?? 0));
-    const moved = Object.entries(old).filter(([k, p]) => { const y = yearOf(k, p); return y && y < ny && y >= ny - 2; });
+    const moved = Object.entries(old).filter(([k, p]) => keepsYear(yearOf(k, p), ny));
     if (!ny || !moved.length) return { save, changed: false };
     save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved);
     return { save, changed: true };
@@ -599,6 +601,7 @@ export function yearSave(all, source, parts) {
 /**
  * 해마다 받은 결과 → 저장할 조각. results: [{ year, part }] 또는 [{ year, error }] (받은 순서). old = 예전 조각(열쇠 year=YYYY).
  * keep(year, oldPart): 못 받은 해의 예전 조각을 남길지. 모든 해를 못 받으면 { error }(단계 실패, 아무것도 바꾸지 않음).
+ * 이번에 받으려 하지 않은 예전 해 조각은 분개장·시산표(yearSave)처럼 가장 늦은 해의 두 해 전까지 남긴다: 새해 첫 받기가 재작년 재무상태표·급여 합계를 지우지 않게(2026-12-27).
  */
 export function settleYears(results, old, keep) {
   const parts = {}, bits = [];
@@ -613,6 +616,11 @@ export function settleYears(results, old, keep) {
     bits.push(`${r.year}년 못 받음(${r.error})${kept ? " · 예전 것 그대로" : ""}`);
   }
   if (failed === results.length) return { error: results.map((r) => `${r.year}년 못 받음(${r.error})`).join(" · ") };   // 단계 실패: 예전 것은 모두 그대로
+  const asked = new Set(results.map((r) => r.year)), last = Math.max(...asked);
+  for (const [k, p] of Object.entries(old || {})) {
+    const y = +((/^year=(\d{4})$/.exec(k) || [])[1]);
+    if (keepsYear(y, last) && !asked.has(y) && !(p.rows || []).some((r) => r.진단)) parts[k] = keepPart(p);
+  }
   return { parts, bits, failed };
 }
 
