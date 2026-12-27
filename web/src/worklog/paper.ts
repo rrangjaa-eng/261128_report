@@ -13,7 +13,7 @@ import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { getProjReviews, projectsByDay } from "./projreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, confirmedText, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
-import { clip, impactOf, lines, priorityCheck, story, type Line } from "./draft";
+import { clip, freshReport, impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
 import { threadIndex } from "./thread";
@@ -82,7 +82,8 @@ const monthRange = (ym: string): [string, string] => { const pp = periodOf("mont
 /** html = 화면·인쇄용 문서(확정본은 얼린 문서 그대로). detail = 월간·연간의 날짜별 내역 등 본인 화면에만 보이는 것(예전 확정본은 붙임이 문서 안에 있어 비운다). */
 export interface Paper { html: string; detail: string }
 export function reportPaper(r: Report, wl: Worklog, today: string): Paper {
-  if (r.confirmed) return { html: r.confirmed.html, detail: r.confirmed.html.includes("wl-attach") ? "" : build(r, wl, today, false).detail };
+  // 확정한 문서는 얼린 그대로, 날짜별 내역은 지금 일지로 새로 만든 줄(집계와 줄이 같은 일지를 보게, 코드 검토 2026-12-27).
+  if (r.confirmed) return { html: r.confirmed.html, detail: r.confirmed.html.includes("wl-attach") ? "" : build(freshReport({ ...r, confirmed: undefined }, wl, r.generatedAt), wl, today, false).detail };
   return build(r, wl, today, true);
 }
 export const reportHtml = (r: Report, wl: Worklog, today: string): string => reportPaper(r, wl, today).html;

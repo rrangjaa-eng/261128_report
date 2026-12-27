@@ -40,6 +40,13 @@ describe("월간·연간 업무 보고는 총괄·주요 업무·진행 중 한 
     for (const e of eight.entries) expect(d).toContain(e.text);
     expect(detailHtml(rep(eight, "year"), eight, TODAY)).toContain("연간 업무 내역");
   });
+  it.each(["month", "year"] as const)("%s: 확정한 뒤 더 적거나 고친 일지도 날짜별 내역에 나온다. 확정한 문서는 그대로", (k) => {
+    const r = rep(eight, k), c = confirm(r, buildHtml(r, eight, TODAY, false), t);
+    const later = W([...eight.entries.map((e) => (e.id === "h" ? { ...e, text: "법인카드 전표 대조", detail: said as Detail } : e)), en("i", "퇴직연금 부담금 확인", said)]);
+    const d = detailHtml(c, later, TODAY);
+    expect(d).toContain("퇴직연금 부담금 확인"); expect(d).toContain("법인카드 전표 대조"); expect(d).not.toContain("법인카드 영수증 정리");
+    expect(reportHtml(c, later, TODAY)).toBe(c.confirmed!.html);
+  });
 });
 
 describe("총괄의 업무 종류별 건수", () => {
