@@ -542,6 +542,8 @@ const num = (s) => (s ? +s : null);
 const journalYearOf = (k, p) => num(journalPartYear(k, p));
 const trialYearOf = (k, p) => num(trialPartYear(k, p));
 const partGisu = (k, p) => num(openingPartGisu(k, p));
+/** 새해에도 남겨 둘 예전 해인가: 가장 늦은 해(last)의 앞 두 해(작년·재작년). 해마다 받는 자료 모두 이 규칙 하나. */
+const keepsYear = (y, last) => !!y && y < last && y >= last - 2;
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
 /** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
 export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
@@ -558,14 +560,14 @@ export function yearSave(all, source, parts) {
   const old = all[source]?.parts || {};
   const merge = (prevSource, yearOf, newYear, moved) => {
     const out = {};
-    for (const [k, p] of Object.entries(all[prevSource]?.parts || {})) { const y = yearOf(k, p); if (y && y < newYear && y >= newYear - 2) out[k] = keepPart(p); }
+    for (const [k, p] of Object.entries(all[prevSource]?.parts || {})) { const y = yearOf(k, p); if (keepsYear(y, newYear)) out[k] = keepPart(p); }
     for (const [k, p] of moved) out[k] = keepPart(p);
     return out;
   };
   if (source === "wehago_journal" || source === "wehago_trial_balance") {
     const yearOf = source === "wehago_journal" ? journalYearOf : trialYearOf;
     const ny = Math.max(0, ...Object.entries(parts).map(([k, p]) => yearOf(k, p) ?? 0));
-    const moved = Object.entries(old).filter(([k, p]) => { const y = yearOf(k, p); return y && y < ny && y >= ny - 2; });
+    const moved = Object.entries(old).filter(([k, p]) => keepsYear(yearOf(k, p), ny));
     if (!ny || !moved.length) return { save, changed: false };
     save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved);
     return { save, changed: true };
@@ -617,7 +619,7 @@ export function settleYears(results, old, keep) {
   const asked = new Set(results.map((r) => r.year)), last = Math.max(...asked);
   for (const [k, p] of Object.entries(old || {})) {
     const y = +((/^year=(\d{4})$/.exec(k) || [])[1]);
-    if (y >= last - 2 && y < last && !asked.has(y) && !(p.rows || []).some((r) => r.진단)) parts[k] = keepPart(p);
+    if (keepsYear(y, last) && !asked.has(y) && !(p.rows || []).some((r) => r.진단)) parts[k] = keepPart(p);
   }
   return { parts, bits, failed };
 }

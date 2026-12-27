@@ -104,6 +104,10 @@ describe("위하고 이익잉여금처분계산서 ↔ 장부", () => {
 });
 
 describe("보관한 재작년 조각(확장 0.11.37)", () => {
+  it("1월에 작년 결산을 볼 때 새해 조각은 대조하지 않는다", () => {
+    const c = cap("wehago_surplus", { "year=2027": surplusRows });
+    expect(compareCloseScreens({ c: c as never, year: 2026, opening, allLines: lines, prevAllLines: [], books: [book2025] })).toEqual([]);
+  });
   it("견줄 장부가 없는 재작년 결산 화면은 대조하지 않는다(0원과 견주지 않음)", () => {
     const c = { ...cap("wehago_bs", { "year=2024": bsRows(300) }), ...cap("wehago_surplus", { "year=2024": surplusRows }) };
     expect(compareCloseScreens({ c: c as never, year: 2026, opening, allLines: lines, prevAllLines: [], books: [book2025] })).toEqual([]);

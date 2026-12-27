@@ -183,12 +183,12 @@ export function compareSurplusStatement(rows: RawRow[], book: YearSurplus | unde
   return { kind: "이익잉여금처분계산서", year, at, basis: `장부(분개장의 결산·처분 전표와 초기이월)로 계산한 처분계산서${w.date ? ` · 위하고 처분확정일 ${toIso(w.date)}` : ""}`, lines, unread, ...tally(lines) };
 }
 
-/** 받은 결산 화면(올해·작년)을 장부와 견준다. 확장이 보관한 재작년 조각은 견줄 장부가 없어 뺀다. 올해: 초기이월 + 올해 분개장. 작년: 올해 초기이월(= 작년 말 장부 잔액). */
+/** 받은 결산 화면(올해·작년)을 장부와 견준다. 그 밖의 해(확장이 보관한 재작년, 1월에 작년 결산을 볼 때의 새해) 조각은 견줄 장부가 없어 뺀다. 올해: 초기이월 + 올해 분개장. 작년: 올해 초기이월(= 작년 말 장부 잔액). */
 export function compareCloseScreens(i: {
   c: Captures; year: number; opening: OpeningEntry[]; allLines: JournalLine[]; prevAllLines: JournalLine[] | null; books: YearSurplus[];
 }): CloseCompare[] {
   const out: CloseCompare[] = [];
-  const screens = (source: "wehago_bs" | "wehago_surplus") => [...closeParts(i.c, source)].filter(([y]) => y >= i.year - 1).sort((a, b) => b[0] - a[0]);
+  const screens = (source: "wehago_bs" | "wehago_surplus") => [...closeParts(i.c, source)].filter(([y]) => y === i.year || y === i.year - 1).sort((a, b) => b[0] - a[0]);
   const balOf = (y: number) => {
     if (y === i.year) return { bal: accountBalances(i.opening, i.allLines.filter((l) => l.date.startsWith(String(y)))), basis: `${y}년 초기이월 + ${y}년 분개장(받은 것 전부)` };
     if (y === i.year - 1 && i.opening.length) return { bal: accountBalances(i.opening, []), basis: `${i.year}년 초기이월(= ${y}년 말 장부 잔액)` };

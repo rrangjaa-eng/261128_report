@@ -46,8 +46,8 @@ export interface WhtForm {
   notes: string[];
 }
 
-/** 신고서가 보는 조각(장부일의 해와 그 앞 해). 확장이 보관한 재작년 조각은 견줄 장부가 없어 뺀다. */
-const parts = (c: Captures, s: string, y: number): Part[] => Object.entries(c[s]?.parts ?? {}).filter(([k]) => { const p = /^year=(\d{4})$/.exec(k)?.[1]; return !p || +p >= y - 1; }).map(([, p]) => p);
+/** 신고서가 보는 조각(장부일의 해와 그 앞 해). 그 밖의 해 조각은 견줄 장부가 없어 뺀다. */
+const parts = (c: Captures, s: string, y: number): Part[] => Object.entries(c[s]?.parts ?? {}).filter(([k]) => { const p = /^year=(\d{4})$/.exec(k)?.[1]; return !p || +p === y || +p === y - 1; }).map(([, p]) => p);
 /** 정상 자료로 받은 해(진단 조각·진단 줄만 있는 조각은 뺌). 조각의 해 = 기준연도 → 열쇠의 year= → 받은 날(서울). 코덱스 검토 M07. */
 const yearsGot = (c: Captures, s: string): Set<string> => {
   const out = new Set<string>();

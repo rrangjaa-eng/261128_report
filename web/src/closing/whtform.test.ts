@@ -124,13 +124,13 @@ it("누락된 열·기존 확장의 0명 자료를 합계에서 0으로 채우�
   expect(f.unknown.join(" ")).toContain("am_unknown");
 });
 
-it("보관한 재작년 인사 자료(확장 0.11.37)는 신고서 숫자·지난 신고 대조·확인할 것에 섞지 않는다", () => {
-  const add = (s: string, rows: unknown[]) => ({ label: "", parts: { ...(caps[s] as { parts: object }).parts, "year=2024": { at: "2026-08-31T00:00:00Z", rows: rows as never, info: { 기준연도: "2024" } } } });
-  const with2024 = {
+it.each(["2024", "2027"])("장부일의 해·그 앞 해가 아닌 %s년 인사 자료는 신고서 숫자·지난 신고 대조·확인할 것에 섞지 않는다", (y) => {
+  const add = (s: string, rows: unknown[]) => ({ label: "", parts: { ...(caps[s] as { parts: object }).parts, [`year=${y}`]: { at: "2026-08-31T00:00:00Z", rows: rows as never, info: { 기준연도: y } } } });
+  const other = {
     wehago_payroll: add("wehago_payroll", [{ 월: "07", 인원: 5, 모르는칸: 1 }]),
-    wehago_biz_income: add("wehago_biz_income", [{ ym: "202407", 건수: 1, 인원: 0, am_income: 1 }]),
-    wehago_other_income: add("wehago_other_income", [{ ym: "202407", 건수: 1, 인원: 0, am_income: 1 }]),
-    wehago_wht_filings: add("wehago_wht_filings", [{ ym_payfrom: "202401", ym_payto: "202406", am_incomrtntax: 700 }]),
+    wehago_biz_income: add("wehago_biz_income", [{ ym: `${y}07`, 건수: 1, 인원: 0, am_income: 1 }]),
+    wehago_other_income: add("wehago_other_income", [{ ym: `${y}07`, 건수: 1, 인원: 0, am_income: 1 }]),
+    wehago_wht_filings: add("wehago_wht_filings", [{ ym_payfrom: `${y}01`, ym_payto: `${y}06`, am_incomrtntax: 700 }]),
   } as unknown as Captures;
-  expect(buildWhtForm(with2024, lines, "20260831", payees)).toEqual(buildWhtForm(caps, lines, "20260831", payees));
+  expect(buildWhtForm(other, lines, "20260831", payees)).toEqual(buildWhtForm(caps, lines, "20260831", payees));
 });
