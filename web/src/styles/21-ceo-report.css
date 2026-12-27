@@ -32,6 +32,9 @@
   .kdoc-ceo .s3 thead th:first-child { width: 31%; }
   .kdoc-ceo .s4 thead th:first-child { width: 15%; }
   .kdoc-ceo .s5 thead th:first-child { width: 16%; }
+  .kdoc-ceo .ex1 thead th.n { width: 22%; }
+  .kdoc-ceo .ex3 thead th.n { width: 20%; }
+  .kdoc-ceo .tw:has(> .ex1) + .tw:has(> .ex1) { margin-top: 12px; }
   .kdoc-ceo .s6 thead th:first-child { width: 21%; }
   .kdoc-ceo.kdoc .s6 thead th:nth-child(3), .kdoc-ceo.kdoc .s6 thead th:nth-child(7) { width: 10.5%; }
   .kdoc-ceo .ft thead th:first-child { width: 17%; }

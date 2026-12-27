@@ -20,6 +20,8 @@ import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
 import { applyEdits, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type Edits, type Val } from "./edits";
+import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
+import { deadlineHints } from "../closing/deadlines";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
 import { endOfMonth, seoulDayOf } from "../calc/util";
@@ -374,11 +376,16 @@ export function checkedReport(model: ReportModel, st: ViewState, checks: PayoutC
 }
 
 export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void,
-  /** side: 보고 옆 칸(내기 전 확인표·낸 것, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. */
-  ui: { side: () => string; logToday: () => number } = { side: () => "", logToday: () => 0 }) {
+  /** side: 보고 옆 칸(내기 전 확인표·낸 것, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. sources: 넣을 항목 「회사 기한」의 신고 일정(결산)과 업무일지. */
+  ui: { side: () => string; logToday: () => number; sources?: () => { filings: ExtraCtx["filings"]; entries: Parameters<typeof deadlineHints>[0] } } = { side: () => "", logToday: () => 0 }) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
   let fclog: FcLog = {};
+  let extras: ExtraStore = readExtras(null);
+  /** 옆 칸 「보고서에 넣을 항목」: 그린 목록과 펼쳐 둔 항목. */
+  let extraHtml = "";
+  const extraOpen = new Set<string>();
+  let dateDraft: DateDraft = {};   // 기한 넣는 칸에 적던 글(저장되면 비움)
   let loaded = false;
   // 보고 기록·인쇄본·예상 기록은 통째로 다시 쓴다. 못 읽은 기록은 다시 읽힐 때까지 쓰지 않는다(코덱스 검토 보고 H09).
   const g = guardedStore(backend);
@@ -475,12 +482,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (ask) ask.innerHTML = askHtml();
   });
   /** 조작 줄 아래 두 칸: 보고 | 옆 칸. 옆 칸은 확인표를 다시 셀 때 따로 갈아 끼운다(drawSide). */
-  const withSide = (bar: string, main: string) => `${bar}<div class="rp-wrap"><div class="rp-main">${main}</div><aside id="report-side" class="no-print" aria-label="보고서 옆 칸">${ui.side()}</aside></div>`;
-  function drawSide() { const box = el.querySelector("#report-side"); if (box) box.innerHTML = ui.side(); }
+  const withSide = (bar: string, main: string) => `${bar}<div class="rp-wrap"><div class="rp-main">${main}</div><aside id="report-side" class="no-print" aria-label="보고서 옆 칸">${extraHtml}<div id="report-check">${ui.side()}</div></aside></div>`;
+  function drawSide() { const box = el.querySelector("#report-check"); if (box) box.innerHTML = ui.side(); }
   function draw() {
     const r = route();
     if (!r) return;
     submittable = null;
+    extraHtml = "";
     const rows = listRows();
     const { data, captures } = own.state();
     const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
@@ -517,7 +525,12 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits);
     const mh = withHistory(m, hist, fclog);
-    const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
+    // 본인이 넣기로 고른 항목(extras.ts). 신고 일정은 오늘 기준이라 지난 보고를 다시 셀 때는 넘기지 않는다.
+    const src = ui.sources?.(), ex: ExtraCtx = { filings: ch.week || raw.past ? null : src?.filings ?? null, dates: extras.dates, hints: deadlineHints(src?.entries ?? [], extras.dates),
+      projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
+    const added = r.screen === "team" ? [] : chosenExtras(extras, r.screen, mh, ex);
+    if (r.screen !== "team") extraHtml = extrasPanel(extras, r.screen, mh, ex, { open: extraOpen, readonly: !!backend.isView?.(), draft: dateDraft });
+    const doc = r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st, added), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 위 「고친 것」 단추로 한눈에 봅니다.</p>` : "";
     const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
@@ -590,7 +603,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const base = wk ? weekModel(wk) : r.screen === "month" || yUntil ? monthModel(yUntil) : data.model;
     const { model, st } = picksOf(base, data);
     const html = el.querySelector(".report-doc")?.innerHTML;
-    if (!model || !html || !g.ok(HIST) || !g.ok(ARCH) || !g.ok(EDITS_KEY) || backend.isView?.()) return null;
+    if (!model || !html || !g.ok(HIST) || !g.ok(ARCH) || !g.ok(EDITS_KEY) || !g.ok(EXTRAS_KEY) || backend.isView?.()) return null;
     const m = applyEdits(model, edits);
     const w = r.screen === "week" ? { ...weekSnap(m, st), ...(wk ? { rebuilt: true as const } : { at: new Date().toISOString() }) } : null;
     const month = r.screen === "month" ? monthSnap(m) : null;
@@ -677,6 +690,17 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     draw();
     drawMgmt();
   }
+  /** 넣을 항목·직접 넣은 기한을 저장하고 보고서와 옆 칸을 다시 그린다. 저장하지 못하면 알리고(updateStored) 화면은 저장된 값 그대로 되돌린다. 저장했으면 true. */
+  async function saveExtras(apply: (cur: ExtraStore) => ExtraStore, focus: string): Promise<boolean> {
+    let ok = false;
+    try { extras = await updateStored(backend, EXTRAS_KEY, readExtras, apply); ok = true; } catch { /* updateStored 가 알림 */ }
+    const top = el.querySelector("#report-side")?.scrollTop ?? 0;
+    draw();
+    const side = el.querySelector("#report-side");
+    if (side) side.scrollTop = top;
+    el.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+    return ok;
+  }
   function openEdit(kind: EditKind, key: string) {
     const dlg = el.querySelector<HTMLDialogElement>("#ed-dialog");
     if (!lastRaw || !dlg) return;
@@ -712,6 +736,12 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
     if (t.id === "report-print") { print(); return; }
+    if (t.dataset.dateDel) { const id = t.dataset.dateDel; await saveExtras((cur) => ({ ...cur, dates: cur.dates.filter((d) => d.id !== id) }), '[data-extra="deadlines"] summary'); return; }
+    if (t.dataset.dateFill) {   // 업무일지에서 찾은 후보: 내용만 채우고 날짜는 본인이 넣는다
+      const f = el.querySelector<HTMLFormElement>("form[data-extra-date]");
+      if (f) { f.querySelector<HTMLInputElement>('[name="what"]')!.value = t.dataset.dateFill; dateDraft = { ...dateDraft, what: t.dataset.dateFill }; f.querySelector<HTMLInputElement>('[name="date"]')!.focus(); }
+      return;
+    }
     if (t.id === "report-confirm" && t instanceof HTMLButtonElement) {
       const r = route();
       if (!r || t.disabled) return;
@@ -746,6 +776,17 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   });
   el.addEventListener("submit", async (e) => {
     const f = e.target as HTMLFormElement;
+    if (f.matches("[data-extra-date]")) {
+      e.preventDefault();
+      const v = new FormData(f), txt = (k: string) => String(v.get(k) ?? "").trim(), date = txt("date"), what = txt("what");
+      if (!isDate(date)) { refuseInput(f.querySelector<HTMLInputElement>('[name="date"]'), "기한 날짜를 넣어 주세요."); return; }
+      if (!what) { refuseInput(f.querySelector<HTMLInputElement>('[name="what"]'), "기한의 내용을 넣어 주세요."); return; }
+      const row = { id: crypto.randomUUID(), date, what, todo: txt("todo") };
+      const draft = dateDraft;
+      dateDraft = {};   // 저장되면 빈 칸으로 다시 그린다
+      if (!(await saveExtras((cur) => ({ ...cur, dates: [...cur.dates, row] }), 'form[data-extra-date] [name="date"]'))) { dateDraft = draft; draw(); }
+      return;
+    }
     if (!f.classList.contains("ed-form")) return;
     e.preventDefault();
     const how = ((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? "save";
@@ -766,11 +807,16 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (how === "reset") next = Object.fromEntries(Object.entries(next).filter(([, x]) => !(x.kind === kind && x.key === key)));
     await saveEdits(next);
   });
+  el.addEventListener("input", (e) => { const i = e.target as HTMLInputElement; if (i.closest("form[data-extra-date]")) dateDraft = { ...dateDraft, [i.name]: i.value }; });
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLSelectElement;
+    const box = e.target as HTMLInputElement, id = box.type === "checkbox" && box.closest<HTMLElement>("li[data-extra]")?.dataset.extra, scr = route()?.screen;
+    if (id && scr && scr !== "team") { void saveExtras((cur) => setExtra(cur, id as ExtraId, scr, box.checked), `li[data-extra="${id}"] > input`); return; }
     if (t.id === "team-pick") location.hash = `#report/team/${encodeURIComponent(t.value)}`;
     if (t.id === "report-period") { const r = route(); if (r) location.hash = `#report/${r.screen}${t.value ? `/${t.value}` : ""}`; }
   });
+  // 펼쳐 둔 항목은 다시 그려도 그대로(toggle 은 위로 전해지지 않아 잡는 단계에서 듣는다).
+  el.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement, id = d.closest?.<HTMLElement>("li[data-extra]")?.dataset.extra; if (id) extraOpen[d.open ? "add" : "delete"](id); }, true);
   addEventListener("hashchange", draw);
   if (mgEl) {
     addEventListener("hashchange", drawMgmt);
@@ -804,8 +850,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         const a = (await g.get(ARCH, "낸 보고서")) as Archive | null;
         arch = a && typeof a === "object" ? a : {};
         edits = readEdits(await g.get(EDITS_KEY, "보고서 고친 값"));
+        extras = readExtras(await g.get(EXTRAS_KEY, "보고서에 넣을 항목"));
         await loadLog();
-        loaded = [HIST, ARCH, EDITS_KEY, FCLOG].every(g.ok);   // 못 읽은 것이 있으면 다음에 다시 읽는다
+        loaded = [HIST, ARCH, EDITS_KEY, EXTRAS_KEY, FCLOG].every(g.ok);   // 못 읽은 것이 있으면 다음에 다시 읽는다
       }
       draw();
       drawMgmt();

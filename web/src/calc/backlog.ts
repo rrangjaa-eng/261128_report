@@ -1,5 +1,5 @@
 // 수주 잔고 보기(제안 15): 프로젝트마다 사전 견적(인트라넷) − 장부 매출(분개장) = 남은 수주 금액.
-// 참고 표일 뿐이다. 견적은 확정 매출이 아니므로 자금 전망·대표 보고 숫자에 넣지 않는다.
+// 참고 표일 뿐이다. 견적은 확정 매출이 아니므로 자금 전망·대표 보고의 매출·이익 숫자에 넣지 않는다(고르는 항목 「앞으로 석 달 일감과 고정비」만 calc/workload.ts 로 견준다).
 // 입력은 ReportModel 이 이미 가진 값만 쓴다(projects·teams). 이름으로 잇지 않고 프로젝트 번호(코드)만 쓴다.
 import type { ReportModel, Won } from "../report/model";
 import { esc } from "../report/format";

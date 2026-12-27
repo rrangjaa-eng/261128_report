@@ -76,6 +76,12 @@ describe("배당·이월·보류 판단", () => {
     expect(a.cashForDividend).toBe(80_000_000);
     expect(a.facts.map((f) => f.label)).toEqual(expect.arrayContaining(["현금·예금 잔액(2026-12-24, 장부)", "− 2027-01-31까지 나갈 확실한 출금(급여·카드·지급 예정·부가세 등)"]));
   });
+  it("행사 전에 미리 받은 선수금 가운데 아직 쓰지 않은 몫을 뺀다. 예정 출금에 이미 든 선급금은 두 번 빼지 않는다", () => {
+    const now = { ...base.now!, advance: { total: 90_000_000, prepaid: 20_000_000, pending: 30_000_000, held: 70_000_000 } };
+    expect(adviseDividend({ ...base, now }).cashForDividend).toBe(130_000_000);
+    expect(adviseDividend({ ...base, now: { ...now, out: 50_000_000 } }).cashForDividend).toBe(110_000_000);
+    expect(adviseDividend({ ...base, now }).facts.map((f) => f.label)).toContain("− 아직 쓰지 않은 선수금(행사 전에 받은 자금 − 그 행사에 지급한 선급금)");
+  });
   it("그 기간 출금에 든 차입금 만기와 법인세는 제 줄에서만 센다(두 번 빼지 않음)", () => {
     const now = { ...base.now!, date: "20270315", balance: 500_000_000, nextEnd: "20270430", out: 200_000_000, loans: [{ trade: "9", amount: 70_000_000, maturity: true }], corpOut: 50_000_000, debts: [] };
     const taxes = [{ label: "법인세", date: "20270331", amount: 50_000_000 }], loans = [{ trade: "9", name: "운전자금", due: "20270420", amount: 70_000_000 }];
