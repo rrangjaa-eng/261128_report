@@ -136,6 +136,7 @@ async function withExtension(vp) {
     await page.locator('#report-side li[data-extra="deadlines"] > input').uncheck(); await page.waitForTimeout(400);
     const c = await see();
     if (c.on || has(c, "회사 기한") || (await page.locator("[data-date-del]").count())) problems.push(`뺀 항목·지운 기한이 남음: ${JSON.stringify(c)}`);
+    await pickExtras(page, problems);
   });
   // 보고서(승인 시안 2026-12-25): 넓은 화면은 메뉴로 오면 먼저 낼 보고 + 오른쪽 내기 전 확인표·낸 것, 종류는 위 단추 한 줄. 휴대폰은 목록 한 화면.
   await step(`보고서 · ${vp.name} · 종류 단추·보고·내기 전 확인표`, page, log, async (problems) => {
@@ -1401,6 +1402,19 @@ async function topbarFits(page, log, vp) {
   });
 }
 
+/** 주간·월간·연간 보고서의 「넣을 항목」 첫 줄을 화면에서 눌러 고르고 뺀다: 보고서에 들어갔다 없어지는지(2026-12-27 확장 없는 기기에서 칸이 막혀 있던 일). */
+async function pickExtras(page, problems) {
+  for (const k of ["week", "month", "year"]) {
+    await page.evaluate((h) => { location.hash = h; }, `#report/${k}`); await page.waitForTimeout(500);
+    const box = page.locator("#report-side li[data-extra] > input").first(), n = () => page.locator("#report .report-doc h2").count(), was = await n();
+    if (await box.isDisabled()) { problems.push(`#report/${k}: 「보고서에 넣을 항목」 칸이 막혀 있음`); continue; }
+    await box.click(); await page.waitForTimeout(400);
+    if (!(await box.isChecked()) || (await n()) !== was + 1) problems.push(`#report/${k}: 골라도 보고서에 들어가지 않음`);
+    await box.click(); await page.waitForTimeout(400);
+    if ((await box.isChecked()) || (await n()) !== was) problems.push(`#report/${k}: 빼도 보고서에 남음`);
+  }
+}
+
 /** 확장이 없는 기기: 「확장 받기」 안내 + 읽기 전용 보기(/api/latest). */
 async function withoutExtension(vp) {
   const { page, log } = await openPage(vp, { extension: false });
@@ -1430,6 +1444,16 @@ async function withoutExtension(vp) {
       on: document.querySelectorAll('#upload [data-up-pick]:enabled, #upload [data-bk="restore"]:enabled, #upload [data-up-del]').length }));
     if (!/읽기 전용/.test(s.title) || s.on) problems.push(`저장되지 않는 일을 막지 않음 ${JSON.stringify(s)}`);
     if (!/보관만 합니다/.test(s.row)) problems.push(`클라우드에 올려 둔 자료가 「없음」으로 보임: ${s.row}`);
+  });
+  await step(`확장 없음 · ${vp.name} · 보고서에 넣을 항목 고르기`, page, log, async (problems) => {
+    await pickExtras(page, problems);
+    if (!/저장되지 않습니다/.test(await page.evaluate(() => document.querySelector("#report-side .ex-side")?.textContent ?? ""))) problems.push("고른 것이 저장되지 않는다는 안내가 없음");
+    // 고른 것은 화면을 옮겨도 남고, 새로고침하면 저장된 대로 돌아간다.
+    const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500); }, box = page.locator("#report-side li[data-extra] > input").first();
+    await go("#report/week"); await box.click(); await page.waitForTimeout(300); await go("#money"); await go("#report/week");
+    if (!(await box.isChecked())) problems.push("다른 화면에 다녀오면 고른 것이 풀림");
+    await page.reload(); await waitReady(page, problems); await go("#report/week");
+    if (await box.isChecked()) problems.push("새로고침해도 저장된 대로 돌아가지 않음");
   });
   for (const hash of ["#today", "#today/month", "#today/todo", "#report/month"]) {
     await step(`확장 없음 · ${vp.name} · ${hash}`, page, log, async (problems) => {

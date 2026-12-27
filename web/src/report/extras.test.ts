@@ -62,12 +62,12 @@ describe("보고서에 넣을 항목", () => {
     expect(extrasPanel(s, "year", m, ctx, { open: new Set(), readonly: false })).toContain("자료 없음");
     expect(chosenExtras(setExtra(readExtras(null), "deadlines", "month", true), "month", m, { ...ctx, filings: null })).toEqual([]);
   });
-  it("회사 기한 칸에서 날짜를 넣고 지울 수 있고, 업무일지에서 찾은 후보를 짚어 준다. 보기 전용이면 고칠 수 없다", () => {
+  it("회사 기한 칸에서 날짜를 넣고 지울 수 있고, 업무일지에서 찾은 후보를 짚어 준다. 보기 전용이면 기한은 못 고치지만 항목은 고를 수 있다", () => {
     const c = { ...ctx, hints: [{ kind: "보험 만기", id: "w1", date: "2026-03-02", text: "화재보험 갱신" }] };
     const html = extrasPanel(readExtras(null), "month", m, c, { open: new Set(["deadlines"]), readonly: false });
     expect(html).toContain('data-date-del="d1"'); expect(html).toContain('data-date-fill="보험 만기"'); expect(html).toContain('type="date"');
     const ro = extrasPanel(readExtras(null), "month", m, c, { open: new Set(), readonly: true });
-    expect(ro).not.toContain("<form"); expect(ro).not.toContain("data-date-del"); expect(ro).toMatch(/<input type="checkbox"[^>]*disabled/);
+    expect(ro).not.toContain("<form"); expect(ro).not.toContain("data-date-del"); expect(ro).not.toContain("disabled"); expect(ro).toContain("저장되지 않습니다"); expect(ro).toContain("수집 확장이 있는 PC에서 넣습니다"); expect(html).not.toContain("저장되지 않습니다");
   });
   it("인원: 회사 합계만, 급여에 들지 않은 것을 밝힌다", () => {
     const [, html] = chosenExtras(setExtra(readExtras(null), "staff", "year", true), "year", m, ctx)[0]!;
