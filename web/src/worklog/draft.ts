@@ -8,12 +8,13 @@ import { guessRole, guessTrigger } from "./duty";
 import { BATCH_HOW } from "./batch";
 import { madeKind } from "./drafts";
 import type { Card } from "./board";
+import { MAIN_MAX, mainOrder, told } from "./mainworks";
 import { asOf, ongoingAt } from "./matter";
 import { doneBy, threadIndex } from "./thread";
 import { cnt, withUnit, wonT } from "../calc/money";
 
 export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${withUnit(q.amount, q.unit)}`;
-const clip = (s: string, max = 80) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? t.slice(0, max - 1) + "…" : t; };
+export const clip = (s: string, max = 80) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? t.slice(0, max - 1) + "…" : t; };
 
 export function metricText(m: Metric): string {
   if (m.before != null && m.after != null) return `${m.name} ${withUnit(m.before, m.unit)} → ${withUnit(m.after, m.unit)}`;
@@ -237,10 +238,15 @@ export function priorityCheck(wl: Worklog, p: Period) {
   });
 }
 
-/** 연간 보고에 싣는 업무. 고른 것(picks)이 있으면 그 순서·그것만, 없으면 결과를 적었거나 며칠에 걸쳐 이어서 한 일. every(「전체 선택」) = 고른 순서 뒤에 나머지 모두. all = 고를 수 있는 업무 전부(실을 것 먼저). */
+/** 연간 보고에 싣는 업무. 고른 것(picks)이 있으면 그 순서·그것만, 없으면 결과를 적었거나 며칠에 걸쳐 이어서 한 일(여섯 건이 안 되면 까닭·조치를 적은 일로 채움). every(「전체 선택」) = 고른 순서 뒤에 나머지 모두. all = 고를 수 있는 업무 전부(실을 것 먼저). */
 export function yearWorks(wl: Worklog, start: string, end: string, picks: string[] | undefined, every = false): { on: Work[]; all: Work[] } {
   const ws = works(wl, start, end, { decided: false, shown: shownIn(wl, "year", start).entries }), { keys } = threadIndex(forReport(wl));
-  const auto = ws.filter((w) => w.entries.length > 1 || w.entries.some((e) => e.detail?.result?.trim()));
+  // 자동으로 고른 차례 = 주요 업무에 싣는 차례(mainworks.ts). 진행 중인 업무는 아래 항목에 실리므로 뒤에.
+  const going = new Set(ongoingAt(asOf(forReport(wl), end), end).map((c) => c.key)), late = (w: Work) => Number(going.has(w.key));
+  // 결과를 적었거나 며칠 이어진 일. 주요 업무 여섯 건이 안 차면 까닭이나 조치를 적은 일로 채운다.
+  const sure = (w: Work) => w.entries.length > 1 || w.entries.some((e) => e.detail?.result?.trim()), own = ws.filter(sure), lack = Math.max(0, MAIN_MAX - own.filter((w) => !late(w)).length);
+  const fill = mainOrder(ws.filter((w) => !sure(w) && !late(w) && told(w)), wl).slice(0, lack);
+  const auto = mainOrder([...own, ...fill], wl).sort((a, b) => late(a) - late(b));
   // 예전에 고른 열쇠는 일지 하나(e:)였다 → 그 일지가 든 줄기로 찾는다.
   const byKey = new Map(ws.map((w) => [w.key, w])), find = (k: string) => byKey.get(k) ?? byKey.get(keys.get(k.replace(/^e:/, "")) ?? "");
   const chosen = picks ? picks.map(find).filter((w): w is Work => !!w) : auto, on = [...new Set(every ? [...chosen, ...auto, ...ws] : chosen)];

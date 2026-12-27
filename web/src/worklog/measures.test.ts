@@ -6,7 +6,7 @@ import { partTodo } from "./todos";
 import { doneAndLogged } from "./testkit";
 import { advanceRoutine, aheadRows, decisionRows, kindMonths, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
 import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
-import { buildHtml } from "./paper";
+import { buildHtml, detailHtml } from "./paper";
 
 const t = "2099-01-01T00:00:00Z";
 let n = 0;
@@ -98,11 +98,11 @@ describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)"
     expect(moneyIn(w, "2099-01-01", "2099-12-31").rows.reduce((a, x) => a + x.amount, 0)).toBe(6_000_000);
   });
   it("성과는 선정한 달에 한 번, 입금 달 보고서엔 확정 금액 표", () => {
-    const feb = buildHtml({ ...newReport(w, "month", "2099-02-01", "r1", t) }, w, "2099-03-01", true);
+    const feb = detailHtml({ ...newReport(w, "month", "2099-02-01", "r1", t) }, w, "2099-03-01");
     expect(feb).toContain("지원금 등 수령");
     expect(feb).toContain("결정 9,000,000원");   // 선정 달: 성과 꼬리표에 결정 금액, 확정 금액 표는 없음
     expect(feb).not.toContain("확정 금액은 입금 전표");
-    const mar = buildHtml({ ...newReport(w, "month", "2099-03-01", "r2", t) }, w, "2099-04-01", true);
+    const mar = detailHtml({ ...newReport(w, "month", "2099-03-01", "r2", t) }, w, "2099-04-01");
     expect(mar).toContain("지원금 등 수령 확정 — 청년 고용 지원금 3,000,000원".split(" — ")[0]);
     expect(mar).toContain("지원금 수령·세액·비용 감면(확정) — 지원금 등 수령 확정 3,000,000원");
     expect(mar).not.toContain("9,000,000원(");

@@ -13,7 +13,7 @@ import { aggregate, ceoInvolved, confirmedWith, md, pendingDecision, periodLabel
 import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy";
 import { confirm, copyReport, editLine, freshReport, lines, lint, newReport, orphanEdits, regenerate, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
-import { buildHtml, deadlineTable, reportHtml } from "./paper";
+import { buildHtml, deadlineTable, reportPaper } from "./paper";
 import { bindCandidates, completeTodoWith, dupOf, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
@@ -84,7 +84,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let openId: string | null = null;            // 목록에서 펼친 일지
   let tView: "list" | "site" | "flow" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일 | 하루 흐름
   let wkDate = today(), wkTime = false, moDate = today(), moView: "board" | "routine" | "time" = "board";   // 한 주 · 이달
-  let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false;
+  let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, detailOpen = false;
   let tType: string | null = null;   // 업무 시간에서 고른 업무 종류
   let caseQ = "";
   let facts: FactsOf | null = null;
@@ -469,8 +469,9 @@ ${refs(l).length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(refs(l
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
-    const dl = deadlineTable(wl, start, end);
-    return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t)}</div>${editor}
+    const dl = deadlineTable(wl, start, end), paper = reportPaper(r, wl, t);
+    const detail = paper.detail ? `<details class="block wl-detail no-print"${detailOpen ? " open" : ""}><summary>날짜별 내역 보기(본인 화면에만, 인쇄 안 됨)</summary><div class="report-doc wl-paper">${paper.detail}</div></details>` : "";
+    return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
   function wrapHtml(start: string) { return wrapHtmlOf(wl, start, today); }
@@ -655,7 +656,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
   const roots = [el, dr];
   const on = (type: string, fn: (ev: Event, R: HTMLElement) => unknown) => { for (const r of roots) r.addEventListener(type, (ev) => fn(ev, r)); };
   // 초안 근거 목록은 펼칠 때 쪽으로 나눈다(하루 전표 100건이 넘기도 함). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
-  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-ask details.wl-vlist[open]")) pageTable(d.querySelector("table"), 12); }, true);
+  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-detail")) detailOpen = (d as HTMLDetailsElement).open; if (d.matches?.(".wl-ask details.wl-vlist[open]")) pageTable(d.querySelector("table"), 12); }, true);
   on("click", async (ev, R) => {
     const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn, a[data-rk]");
     if (!b) return;

@@ -1342,6 +1342,14 @@ async function navChecks(page, log, vp) {
     await page.locator("[data-pick]").first().click(); await page.waitForTimeout(300); s = await look();
     if (s.on || !s.open || s.picked !== s.n - 1 || s.some !== s.picked > 0) problems.push(`하나 뺀 뒤 ${JSON.stringify(s)}`);
     await page.locator(".rv-picks").screenshot({ path: `e2e/out/wl_pickall_${vp.name}.png` }).catch(() => {});
+    // 월간·연간은 한 장(사용자 2026-12-27 「B안」): 문서에는 세 항목뿐, 날짜별 내역은 펼쳐 보고 인쇄에는 없다. 다시 그려도 펼침이 남는다.
+    const heads = await page.locator(".wl-doc").first().locator("h2").allTextContents();
+    if (heads.map((x) => x.replace(/^[\d.\s]+/, "").trim()).join("|") !== "업무 총괄|주요 업무|진행 중인 업무") problems.push(`연간 문서 항목 ${heads.join("|")}`);
+    await page.locator(".wl-detail > summary").click(); await page.locator("[data-pick]").nth(1).click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-detail .wl-work").first().isVisible())) problems.push("날짜별 내역이 안 보이거나 다시 그리면 접힘");
+    await page.emulateMedia({ media: "print" });
+    if (await page.locator(".wl-detail").isVisible()) problems.push("날짜별 내역이 인쇄에 나옴");
+    await page.emulateMedia({ media: null }); await page.locator(".wl-detail > summary").click();
     await page.locator("[data-pickauto]").click(); await page.waitForTimeout(300);
     if (await page.locator("[data-pickauto]").count()) problems.push("「자동으로 고르기」를 눌러도 고른 것이 남음");
     await page.locator('[data-rk="week"]').click();

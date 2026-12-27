@@ -242,7 +242,21 @@
   .wl-sheet .item:nth-child(1) thead th.c { width: 17%; }
   .wl-sheet .item:nth-child(n + 2) thead th:nth-child(2) { width: 25%; }
   .wl-sheet .item:nth-child(n + 2) thead th.c { width: 15%; }
+  /* 월간·연간 한 장(사용자 승인 시안 2026-12-27 「B안 총괄과 주요 업무」) */
+  .wl-brief.wl-sheet .item thead th.q { width: 14%; }
+  .wl-brief.wl-sheet .item:nth-child(1) thead th.n { width: 12%; }
+  .wl-brief.wl-sheet .item:nth-child(2) thead th.q { width: 12%; }
+  .wl-brief.wl-sheet .item:nth-child(2) thead th:nth-child(2) { width: 19%; }
+  .wl-brief.wl-sheet .item:nth-child(2) thead th:nth-child(5) { width: 13%; }
+  .wl-brief.wl-sheet .item:nth-child(3) thead th:nth-child(2) { width: 36%; }
 }
+/* 월간·연간은 A4 한 장에 들어가야 해서 인쇄 줄 사이를 좁힌다(글자는 9pt 그대로) */
+@media print {
+  .wl-doc .wl-brief.wl-sheet .grid th, .wl-doc .wl-brief.wl-sheet .grid td { padding-block: 3px; line-height: 1.35; }
+  .wl-doc .wl-brief.wl-sheet .item > h2 { margin-top: 16px; }
+}
+/* 월간·연간의 날짜별 내역: 본인 화면에만 */
+.wl-detail > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .wl-doc .wl-enc { margin: 22px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; }
 .wl-doc .wl-enc b { margin-right: 6px; }
 /* 작성·수신 정보 창 */

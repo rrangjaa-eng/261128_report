@@ -1,18 +1,19 @@
-// 업무 보고 문서: 첫 장(업무 총괄·처리 내역·진행 중, sheet.ts) + 붙임(일일은 첫 장만). 결재란·결재 요청은 없다(사용자 2026-12-25).
+// 업무 보고 문서: 일일·주간은 첫 장(업무 총괄·처리 내역·진행 중, sheet.ts), 주간은 붙임도. 월간·연간은 총괄·주요 업무·진행 중 한 장이고 날짜별 내역은 본인 화면에만(사용자 2026-12-27). 결재란·결재 요청은 없다(사용자 2026-12-25).
 // 한 일을 모두 육하원칙 표(언제·누가·어느 건·무엇을·왜·어떻게·결과)로 싣는다. 「성과」로 가르거나 그렇게 부르지 않는다(사용자 2026-12-25). 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
-import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
-import { dutyOf } from "./duty";
+import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, ROLES, ROLE_NAME, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
+import { DUTIES, dutyOf } from "./duty";
+import { MAIN_MAX, mainDuty, mainOrder, type MainWork } from "./mainworks";
 import type { Extra } from "./batch";
-import { dayRows, rolePage, type Said, type SaidLine } from "./rolepage";
-import { docHead, firstPage, paperPeriod } from "./sheet";
+import { dayRows, join, rolePage, type RolePage, type Said, type SaidLine } from "./rolepage";
+import { briefPage, docHead, firstPage, paperPeriod, type MainRow } from "./sheet";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { getProjReviews, projectsByDay } from "./projreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
-import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
+import { clip, impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
 import { docNo, esc } from "../report/format";
@@ -77,11 +78,15 @@ const PRI: Record<string, string> = { "결과 확인": "완료", "끝냄": "종�
 const askedText = (did: string, asked: string) => `${md(did)} 처리, ${md(asked)} 대표 문의 때 이미 ${asked >= did ? "완료" : "진행 중"}`;
 const monthRange = (ym: string): [string, string] => { const pp = periodOf("month", `${ym}-01`); return [pp.start, pp.end]; };
 
-/** 화면·인쇄용 문서. 확정본은 얼린 문서를 그대로 쓴다. */
-export function reportHtml(r: Report, wl: Worklog, today: string): string {
-  if (r.confirmed) return r.confirmed.html;
-  return buildHtml(r, wl, today, true);
+/** html = 화면·인쇄용 문서(확정본은 얼린 문서 그대로). detail = 월간·연간의 날짜별 내역 등 본인 화면에만 보이는 것(예전 확정본은 붙임이 문서 안에 있어 비운다). */
+export interface Paper { html: string; detail: string }
+export function reportPaper(r: Report, wl: Worklog, today: string): Paper {
+  if (r.confirmed) return { html: r.confirmed.html, detail: r.confirmed.html.includes("wl-attach") ? "" : build(r, wl, today, false).detail };
+  return build(r, wl, today, true);
 }
+export const reportHtml = (r: Report, wl: Worklog, today: string): string => (r.confirmed ? r.confirmed.html : buildHtml(r, wl, today, true));
+export const buildHtml = (r: Report, wl: Worklog, today: string, draft: boolean): string => build(r, wl, today, draft).html;
+export const detailHtml = (r: Report, wl: Worklog, today: string): string => reportPaper(r, wl, today).detail;
 
 /** 업무 줄: w: 이 기간 업무, s: 연간에 실은 업무, l: 지난 보고 뒤 확인된 결과(검토 결정 라-1). a: 는 예전 초안의 줄. */
 const isWork = (k: string) => /^(w|s|l|a|e|g):/.test(k);
@@ -106,7 +111,31 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
   const page = rolePage(wl, r.start, r.end, { today: today <= r.end ? today : addDays(r.end, 1), picks: r.dutyPicks, shown, extra, said });
   return { page, days: r.kind === "day" ? dayRows(wl, lg, r.start, { said, extra, shown }) : undefined };
 }
-export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean): string {
+
+/** 월간·연간의 「주요 업무」: 업무 줄 가운데 여섯 건까지. 연간은 고른 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례. 고르지 않은 진행 중 업무는 아래 항목에만. */
+function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[] {
+  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Set(page.ongoing.map((x) => x.key)), id = (l: Line) => l.item.key.slice(2);
+  const own = new Set(ls.filter((l) => !l.item.key.startsWith("l:")).map(id));
+  const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []) }));
+  const rest = (xs: typeof all) => xs.filter((x) => !going.has(id(x.l)));
+  const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
+  const xs = r.kind === "year" ? (r.picks ? all : rest(all)) : [...picked, ...mainOrder(rest(all), wl)];
+  return [...new Set(xs)].slice(0, MAIN_MAX).map((x) => mainRow(x.l, mainDuty(x, wl))).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
+}
+/** 주요 업무에 싣지 않는 조각: 날짜·횟수처럼 날짜별 내역에서 볼 것. */
+const NOT_MAIN = new Set(["이전", "대표 보고", "처리량", "근거", "남은 일", "다음 조치", "결과 확인일"]), STEP_ONLY = /^(?:\d{1,2}\. \d{1,2}\. (?:시작|진행|완료)|중간: .*)$/;
+/** 칸에 들어갈 만큼만: 같은 말은 한 번, 조각(쉼표·쌍반점)째 싣고 첫 조각부터 길면 말줄임표. */
+const brief = (s: string, max: number) => [...new Set(s.split(/[,;] /))].reduce((a, x) => (!a ? clip(x, max) : a.length + x.length + 2 <= max && !a.endsWith("…") ? `${a}, ${x}` : a), "");
+/** 이어진 일의 조치마다 붙는 역할 꼬리표(draft.ts workLine). */
+const ROLE_TAG = new RegExp(`\\((?:${ROLES.map((x) => ROLE_NAME[x]).join("|")})\\)(?=$|[,;] )`, "g");
+/** 업무 줄 → 주요 업무 한 줄(칸마다 석 줄 안팎이라 A4 한 장에 들어감). 자동 문장은 짧게 줄이고, 직접 고친 문장은 적은 그대로. */
+function mainRow(l: Line, duty: MainRow["duty"]): MainRow {
+  const q = parse(l.text), auto = l.state === "자동" || l.state === "새 항목", short = (x: string, n: number) => (auto ? brief(x, n) : x);
+  const of = (c: WorkCell) => join(q.segs.filter((x) => !(x.name && NOT_MAIN.has(x.name)) && !STEP_ONLY.test(x.raw) && ((x.name && WORK_CELL[x.name]) || "어떻게") === c).map((x) => (x.name ? x.raw.slice(x.raw.indexOf(":") + 1).trim() : x.raw)));
+  const result = of("결과"), plain = auto ? result.replace(/앞의 \S+건 생략; /, "").replace(/ \((?:\d{1,2}\. \d{1,2}\. )?(?:[^()]* )?확인\)/g, "") : result;
+  return { duty, what: auto ? clip(q.title, 30) : q.title, why: short(of("왜"), 46), how: short(auto ? of("어떻게").replace(ROLE_TAG, "") : of("어떻게"), 48), result: short(plain, 20) };
+}
+function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const wl = forReport(wl0);
   const p = aggregate(wl, r.kind, r.start, r.end);
   // 이 문서 안에서만 필요할 때 앞 기간을 한 번 집계한다.
@@ -152,7 +181,8 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end, wl.payApproved) : null;
   const prNote = pr ? "승인 확인일 기준, 삭제 건 뺌" : "";
   const { page, days } = buildPage(r, wl, today);
-  const first = firstPage(page, r.kind, r.start, days);
+  const onePage = r.kind === "month" || r.kind === "year";
+  const first = onePage ? briefPage(page, mainRows(r, wl, page, work)) : firstPage(page, r.kind, r.start, days);
 
   const body: string[] = [];
   let no = 0;
@@ -295,12 +325,14 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("처리량·재작업(연 합계)", qtyHtml(p, previous, word) + redoHtml(p, previous, word, allLines));
     add("이월 과제", openTable(sec("4")));
   }
-  return `<article class="doc kdoc wl-doc">
+  const inside = onePage && !empty ? [] : body;   // 월간·연간의 날짜별 내역은 문서 밖(본인 화면)
+  const html = `<article class="doc kdoc wl-doc">
 ${docHead(wl, { title: `${KIND_LABEL[r.kind]} 업무 보고`, no: reportNo(r, r.kind === "day" ? r.start : today), written: today, period: paperPeriod(r.kind, r.start, r.end), draft })}
 ${first}
-${body.length && !empty ? `<p class="wl-enc"><b>붙임</b> 업무 처리 ${/ 업무 내역</.test(body[0]!) ? "내역(날짜별)" : "현황"} 1부</p>\n<h2 class="wl-attach">붙임</h2>` : ""}
-${body.join("\n")}
+${inside.length && !empty ? `<p class="wl-enc"><b>붙임</b> 업무 처리 ${/ 업무 내역</.test(body[0]!) ? "내역(날짜별)" : "현황"} 1부</p>\n<h2 class="wl-attach">붙임</h2>` : ""}
+${inside.join("\n")}
 </article>`;
+  return { html, detail: onePage && !empty && body.length ? `<article class="doc kdoc wl-doc">${body.join("\n")}</article>` : "" };
 }
 
 /** 지급 전에 바로잡은 금액: 「돈을 지킴」 업무의 원자료 금액 합(절감·수익으로 부르지 않음). */
