@@ -54,6 +54,8 @@ window.addEventListener("message", (e) => {
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
+  // 계정 목록이 새로 오면 그 전에 온 거래처 값은 옛 목록 것이다([조회]·「불러오기」 확인·늦게 도착한 답 모두 여기서 버린다).
+  if (openingPhase !== "detail" && isMain(c, "wehago_opening")) dropEarly("wehago_opening_trade");
   if (hold) early.set(`${source}|${c.key}`, c);
   if (only || wait) return;
   handOver(c, m);
@@ -211,7 +213,7 @@ async function queryScreen(source, ms, press = true) {
   }, ms) : null;
   if (press && !found) return failed(noScreenError(`[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()} · ${came()})`));
   const b = found && found !== "data" ? found : null;
-  if (b) { dropEarly("wehago_opening_trade"); b.click(); }   // 누르기 전 목록의 거래처 값은 새 목록과 섞지 않는다
+  if (b) b.click();
   for (const t0 = Date.now(); Date.now() - t0 < ms && !main(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
   if (mine()) await settle(() => { dialog = clickLoadDialog() || dialog; return mine(); }, 2000, ms);
   if (!mine() && !press) return { ok: false, clicked: false, dialog, error: `목록이 오지 않았습니다(${came()})` };
@@ -566,6 +568,13 @@ function pressDown(fallback) {
   }
 }
 
+const keyPart = (key, name) => key.split("&").find((kv) => kv.startsWith(`${name}=`))?.slice(name.length + 1).trim() ?? "";
+/** 누르기 전에 온 응답이 지금 계정 목록의 거래처 값인가: 거래처 값 응답(bsfdetail_01)이고, 목록에 있는 계정 열쇠이며, 기수가 같을 때만.
+ *  우리가 누른 줄의 답이 아니므로 계정코드·줄 내용으로 짐작하지 않는다. */
+const earlyTradeOk = (c, list, accts) => {
+  const forw = keyPart(c.key, "bsforw_key"), a = keyPart(c.key, "gisu"), b = keyPart(list.key, "gisu");
+  return c.key.split("&")[0] === "bsfdetail_01" && !!forw && accts.filter((x) => x.forw === forw).length === 1 && (!a || !b || a === b);
+};
 const ROW = 28;   // 계정 표의 줄 높이(px)
 async function queryOpening(ms) {
   openingPhase = "list";
@@ -594,9 +603,9 @@ async function queryOpening(ms) {
     if (!accts.length) return { ...r, detail: { ok: false, why: "목록에 계정이 없습니다", trail } };
     const grids = gridCanvases();
     // 창숨음·조회누름·온응답(주소 끝만): 또 못 받으면 창이 가려진 탓인지, 화면이 스스로 연 목록인지 가리려고 남긴다(0.11.44).
-    trail.push({ step: "표", 캔버스: grids.map(({ r: x }) => rect(x)), 계정수: accts.length, 창숨음: !!document.hidden, 조회누름: !!r.clicked, 온응답: [...heard] });
+    trail.push({ step: "표", 캔버스: grids.map(({ r: x }) => rect(x)), 계정수: accts.length, 창숨음: !!document.hidden, 조회누름: !!r.clicked, 온응답: [...heard], 먼저온것: [...early.values()].filter((c) => c.source === "wehago_opening_trade").length });
     // 화면이 스스로 골라 둔 줄의 거래처 값은 이미 와 있다.
-    takeEarly("wehago_opening_trade", (c) => openingAccountOf(c.key, c.rows, accts));
+    takeEarly("wehago_opening_trade", (c) => earlyTradeOk(c, list, accts));
     if (det().length) { note("먼저 온 것", det()); take(det()); }
     if (got.size === accts.length) return { ...r, detail: { ok: true, got: [...got], missing: [], trail } };
     // 첫 계정 줄: 왼쪽 표부터 머리글 아래 첫 줄을 누른다(자금계획 화면에서 쓰던 자리 42px, 안 되면 50px). 이미 골라진 줄은 눌러도 응답이 없으므로(2026-12-01 실제 기록) 그다음은 둘째 줄(70px).
@@ -624,6 +633,8 @@ async function queryOpening(ms) {
       note(`줄 누르기(${accts[i].code})`, news);
       take(news);
     };
+    // 처음 응답한 줄보다 위에 있던 계정(미리 골라져 있어 건너뛴 첫 줄): 이제 다른 줄이 골라져 있으므로 누르면 온다. 표가 아래로 밀리기 전에 먼저 누른다.
+    for (let i = 0; i < first.idx; i++) if (!got.has(accts[i].code)) await pressRow(i);
     // 다음 계정들: 아래 화살표로 줄을 옮기고, 응답이 없으면 그 줄 자리를 직접 누른다. 어느 계정 것인지는 응답으로 확인한다.
     for (let i = Math.max(first.idx, 0) + 1; i < accts.length; i++) {
       if (got.has(accts[i].code)) continue;
@@ -634,8 +645,6 @@ async function queryOpening(ms) {
       take(news);
       if (!got.has(accts[i].code)) await pressRow(i);
     }
-    // 처음 응답한 줄보다 위에 있던 계정(미리 골라져 있어 건너뛴 첫 줄): 이제 다른 줄이 골라져 있으므로 누르면 온다.
-    for (let i = 0; i < first.idx; i++) if (!got.has(accts[i].code)) await pressRow(i);
     const missing = accts.filter((a) => !got.has(a.code)).map((a) => a.code);
     return { ...r, detail: { ok: got.size > 0, got: [...got], missing, trail } };
   } finally {
