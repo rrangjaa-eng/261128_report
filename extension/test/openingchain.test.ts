@@ -7,6 +7,8 @@ import { bookOpeningByTrade } from "../../web/src/calc/openingtrade";
 import { normalizeJournal as linesOf } from "../../web/src/calc/journal";
 import type { Captures } from "../../web/src/localstore";
 import { yearSave as saveYear } from "../src/auto-lib.js";
+import { replacedSource } from "../src/lib.js";
+import { mergeSource } from "../../server/source-merge.mjs";
 
 const jr = (d: string, no: string, acct: string, dr: number, cr: number, trade = "", name = "") =>
   ({ da_date: d, no_acct: no, cd_acctit: acct, nm_acctit: acct, mn_bungae1: dr, mn_bungae2: cr, cd_trade: trade, nm_trade: name, sq_acttax2: `${d}-${no}-${acct}` });
@@ -132,6 +134,49 @@ describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 
       wehago_opening: { label: "o", parts: { "bsflist_01&gisu=4": part("2028-03-20T00:00:00Z", listOf(2028)) } },
     };
     expect(alarms(got(all, "20280320"))).toEqual([]);
+  });
+  it("장부로는 다 갚아 0원인 거래처뿐인 계정도 다른 채로 이어지면 계속 알린다", () => {
+    const paid = (y: number) => [...journalOf(y), jr(`${y}0601`, "7", "26000", 0, 50, "00041", "다"), jr(`${y}0602`, "7", "26000", 50, 0, "00041", "다")];
+    const all: Captures = {};
+    put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", paid(2025));
+    put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", paid(2026));
+    put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+    for (let y = 2027; y <= 2029; y++) {
+      put(all, "wehago_journal", jkey(y, y - 2024), `${y}-12-29T00:00:00Z`, paid(y));
+      put(all, "wehago_opening", `bsflist_01&gisu=${y - 2024}`, `${y}-12-30T00:00:00Z`, [...listOf(y), { cd_acctit: "26000", nm_acctit: "26000", mn_amt: 5, gisu: String(y - 2024) }]);
+      expect(alarms(got(all, `${y}1230`)).map((k) => k.account), `${y}`).toEqual(["26000"]);
+    }
+  });
+  it("작년 자리에 거래처별 값이 없어도(엑셀·옛 백업) 재작년 장부로 채워 나눈다", () => {
+    const p = (y: number) => ({ [jkey(y, y - 2024)]: part(`${y + 1}-02-01T00:00:00Z`, journalOf(y)) });
+    const all: Captures = {
+      wehago_journal_prev: { label: "p", parts: { ...p(2025), ...p(2026) } }, wehago_journal: { label: "j", parts: p(2027) },
+      wehago_opening_prev: { label: "op", parts: { "bsflist_01&gisu=2": part("2026-12-24T00:00:00Z", listOf(2026)) } },
+      wehago_opening: { label: "o", parts: { "bsflist_01&gisu=3": part("2027-12-30T00:00:00Z", listOf(2027)) } },
+    };
+    expect(got(all, "20271230").map).toEqual(truth(2027));
+  });
+  it("초기이월을 한 해에 한 번만 받아도, 작년 자리로 옮긴 것이 클라우드와 합칠 때 빠지지 않는다", () => {
+    const pc: Record<string, any> = {};
+    let cloud: Record<string, any> = {};
+    /** 확장의 저장(replaceSources) → 클라우드와 합치기 → 합친 것을 확장에 다시 채우기. */
+    const get = (source: string, key: string, at: string, rows: unknown[]) => {
+      const { save } = saveYear(pc, source, { [key]: { rows } }) as { save: Record<string, any> };
+      for (const [s, parts] of Object.entries(save)) pc[s] = replacedSource(pc[s], parts, at, s);
+      const up = Object.fromEntries(Object.entries(pc).map(([s, v]) => [s, cloud[s] ? mergeSource(v, cloud[s]).source : v]));
+      const down = Object.fromEntries(Object.entries(up).map(([s, v]) => [s, cloud[s] ? mergeSource(cloud[s], v).source : v]));   // 다른 PC(앞선 최신본을 가진)가 받는 쪽
+      expect(Object.keys(down.wehago_opening_prev?.parts ?? {}), `${at} ${source} 다른 PC`).toEqual(Object.keys(up.wehago_opening_prev?.parts ?? {}));
+      cloud = up;
+      Object.assign(pc, structuredClone(up));
+    };
+    get("wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));
+    get("wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", journalOf(2026));
+    get("wehago_opening", "bsflist_01&gisu=2", "2026-12-30T00:01:00Z", listOf(2026));
+    for (let y = 2027; y <= 2030; y++) {
+      get("wehago_opening", `bsflist_01&gisu=${y - 2024}`, `${y}-01-06T00:00:00Z`, listOf(y));
+      get("wehago_journal", jkey(y, y - 2024), `${y}-12-30T00:00:00Z`, journalOf(y));
+      expect(got(pc as Captures, `${y}1230`).map, `${y}`).toEqual(truth(y));
+    }
   });
   it("백업에서 되돌린 자료로 만든 값은 되돌린 때를 따른다(클라우드의 옛 값에 밀리지 않게)", () => {
     const all: Captures = {};

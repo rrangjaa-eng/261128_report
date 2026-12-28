@@ -184,10 +184,10 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
   return { rows, split, kept };
 }
 
-/** 거래처별 잔액(차변 − 대변) → 정상 방향 금액(합계가 0원인 계정도 방향을 안다), 0원 거래처는 뺀다. */
-function naturalTrades(m: ReadonlyMap<string, { code: string; name: string; v: number }>, acct: string, name: string): { code: string; name: string; v: number }[] {
+/** 거래처별 잔액(차변 − 대변) → 정상 방향 금액(합계가 0원인 계정도 방향을 안다), 0원 거래처는 뺀다(zeros 면 남긴다). */
+function naturalTrades(m: ReadonlyMap<string, { code: string; name: string; v: number }>, acct: string, name: string, zeros = false): { code: string; name: string; v: number }[] {
   const sign = naturalAmount(acct, 1, name) ?? 1;
-  return [...m].filter(([k, x]) => k && Math.abs(x.v) >= 0.5).map(([, x]) => ({ ...x, v: sign * x.v + 0 }));
+  return [...m].filter(([k, x]) => k && (zeros || Math.abs(x.v) >= 0.5)).map(([, x]) => ({ ...x, v: sign * x.v + 0 }));
 }
 
 /**
@@ -197,11 +197,13 @@ function naturalTrades(m: ReadonlyMap<string, { code: string; name: string; v: n
  */
 export function ledgerTrades(openingRows: RawRow[], prevLines: JournalLine[], have: Map<string, RawRow[]> | null, chain: TradeChain): Map<string, RawRow[]> {
   const { split, kept } = openingByTrade(openingRows, prevLines, have, chain.start);
-  const codes = new Set([...split.filter((x) => x.from === "작년 분개장" && x.trades).map((x) => x.account), ...kept.filter((k) => k.diff && isKnown(chain, k.account)).map((k) => k.account)]);
+  const differs = new Set(kept.filter((k) => k.diff && isKnown(chain, k.account)).map((k) => k.account));
+  const codes = new Set([...split.filter((x) => x.from === "작년 분개장" && x.trades).map((x) => x.account), ...differs]);
   const net = netByTrade(prevLines, (c) => codes.has(c), chain.start), out = new Map<string, RawRow[]>();
   for (const r of openingRows) {
     const code = str(r.cd_acctit), m = codes.has(code) ? net.get(code) : null;
-    const xs = m ? naturalTrades(m, code, str(r.nm_acctit)) : [];
+    // 합이 다른 계정은 0원 거래처도 남긴다: 빠지면 다음 해에 0원인 것을 「모름」으로 보아 알림이 멈춘다.
+    const xs = m ? naturalTrades(m, code, str(r.nm_acctit), differs.has(code)) : [];
     if (xs.length) out.set(code, xs.map((x) => ({ cd_trade: x.code, nm_trade: x.name, mn_tr: x.v })));
   }
   return out;
