@@ -98,7 +98,10 @@ table.how-t tr.sum > th, table.how-t tr.sum > td.n { font-weight: 700; color: va
 .kdoc .grid tr:has(+ .mg-how) > td { border-bottom: 0; }   /* 건별 줄과 그 계산 방법은 한 덩어리 */
 .kdoc .grid .mg-how > td { padding-top: 0; }
 .kdoc .grid .mg-how table.how-t { max-width: none; margin: 0 0 4px; border-top: 0; }
-@media (max-width: 720px) { .kdoc table.grid.stack > tbody > tr.mg-how > td { grid-column: 1 / -1; font-weight: 400; font-size: 13px; } }
+@media (max-width: 600px) {   /* 줄마다 쌓는 너비(09)와 같게 */
+  .kdoc table.grid.stack > tbody > tr.mg-how > td:first-child { grid-column: 1 / -1; font-weight: 400; font-size: 13px; }
+  .kdoc table.grid.stack > tbody > tr:has(+ .mg-how) { border-bottom: 0; padding-bottom: 0; }
+}
 .mg-asks { margin: 6px 0 0; font-size: 13px; }
 .mg-asks dt { margin-top: 4px; font-weight: 600; }
 .mg-asks dd { margin: 0 0 0 1em; }

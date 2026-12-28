@@ -73,6 +73,12 @@ describe("경영관리 보고 근거 묶음", () => {
 });
 
 describe("계산 방법은 그 줄 바로 아래 온 너비 줄에(인쇄에서 좁은 칸에 끼지 않게)", () => {
+  // 「계산」 칸을 없애 칸이 셋으로 준 표가 휴대폰에서 풀려 화면보다 넓어졌음(2026-12-28).
+  it("계산 방법이 딸린 표는 칸이 셋이어도 휴대폰에서 줄마다 쌓는다", () => {
+    const d = docs(makeSample()), html = `${d.week!.html}${d.month!.html}${d.year!.html}`;
+    const wide = [...html.matchAll(/<table class="(grid[^"]*)">((?:(?!<table class="grid).)*?)<tr class="mg-how">/gs)].filter((x) => !x[1].split(" ").includes("stack"));
+    expect(html).toContain('<tr class="mg-how">'); expect(wide.map((x) => x[1])).toEqual([]);
+  });
   it("표 안에 든 계산 방법은 모두 .mg-how 줄에 있고, 바로 앞은 고를 수 있는 건별 줄이다", () => {
     const html = docs(makeSample()).week!.html;
     const rows = [...html.matchAll(/<tr( data-pick="[^"]*")?[^>]*>(<td class="(?:pj|nowrap)"(?:(?!<\/tr>).)*)<\/tr><tr class="mg-how"><td colspan="(\d)"><table class="how-t">/gs)];

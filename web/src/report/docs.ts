@@ -112,11 +112,11 @@ function weekThu(from: string): Date {
 }
 
 /** 괘선 표: 위·아래 굵은 선, 안쪽 가는 선. 금액 단위는 문서 정보에 한 번만 적는다(표마다 안 붙임).
- *  칸마다 칸 이름(data-l)을 붙여 둔다: 휴대폰에서 4칸 이상 표는 줄마다 한 덩이로 쌓고(stack) 「칸 이름 값」으로 보인다.
+ *  칸마다 칸 이름(data-l)을 붙여 둔다: 휴대폰에서 4칸 이상이거나 계산 방법(mg-how)이 딸린 표는 줄마다 한 덩이로 쌓고(stack) 「칸 이름 값」으로 보인다.
  *  줄의 마지막 금액 칸(key)은 휴대폰에서 오른쪽 위에 크게(다른 칸을 크게 하려면 그 칸에 「n key」를 미리 적는다). cls: 표에 더 붙일 클래스. */
 export const grid = (cols: string[], rows: string[], foot = "", cls = "") => {
   const heads = cols.map((c) => headSplit(c)[0]);
-  const stack = cols.length >= 4;
+  const stack = cols.length >= 4 || rows.some((r) => r.includes('class="mg-how"'));
   return `<div class="tw"><table class="grid${stack ? " stack" : ""}${cls ? ` ${cls}` : ""}"><thead><tr>${cols.map(headCell).join("")}</tr></thead><tbody>${rows.map((r) => labelRow(r, heads)).join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table></div>`;
 };
 /** 줄의 칸마다 칸 이름을 붙인다. 앞 줄의 rowspan 때문에 칸이 모자라면 오른쪽 끝에 맞춘다. 칸 안에 든 표(근거 전표 등)는 건드리지 않는다. */
