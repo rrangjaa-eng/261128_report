@@ -150,7 +150,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       changes.set(KEY, { wl: combined, rev, imports: ids && { ...ids, cases: new Set<string>() } });   // cases: 아직 새로고침하지 않은 옛 화면이 이 칸을 읽는다
       return changes;
     });
-    if (combined !== wl) wl = mergePending(combined, wl);
+    if (combined !== wl) receive(combined, mergePending(combined, wl));
     readRev = rev;
     unsentUnread = false;
     return "이 브라우저에 두었다가 다음에 다시 보냅니다." + (moved ? " 모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다." : "");
