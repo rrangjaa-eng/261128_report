@@ -117,6 +117,12 @@ describe("옛 일괄 입력 줄을 새로 읽은 줄로 바꾸기(사용자 카�
     expect(r.wl.entries.find((x) => x.id === "imp26-1")).toMatchObject({ deleted: true, text: "imp26-1" });
     expect(r.replaced).toEqual({ off: 1, kept: 0 });
   });
+  it("새 줄이 지운 표시뿐이거나 이미 지워져 살아 있는 새 줄이 없으면 옛 줄을 지우지 않는다", () => {
+    const cur = { ...emptyWorklog(), entries: [old("imp26-1")] };
+    expect(importWorklog(cur, file(["imp26-1"], e("n1", { deleted: true })), "2026-12-28").ok).toBe(false);
+    expect(importWorklog(cur, file(["imp26-1"], e("n1"), e("n2", { deleted: true })), "2026-12-28").ok).toBe(false);
+    expect(importWorklog({ ...cur, entries: [...cur.entries, e("n1", { deleted: true })] }, file(["imp26-1"], e("n1")), "2026-12-28").ok).toBe(false);
+  });
   it("고친 옛 줄과 직접 적은 줄은 파일에 적혀 있어도 그대로 둔다", () => {
     const r = run({ entries: [old("imp26-1", { updatedAt: "2026-12-20T01:00:00.000Z" }), e("mine", { updatedAt: AT })] }, file(["imp26-1", "mine"], e("n1")));
     expect(live(r.wl)).toEqual(["imp26-1", "mine", "n1"]);

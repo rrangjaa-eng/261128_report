@@ -54,8 +54,9 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   });
   // 새 줄이 빠진 채 옛 줄만 지워지지 않게, 바꾸는 파일은 하나라도 걸리면 통째로 넣지 않는다.
   if (replaces.length && bad.length) return { ok: false, why: `칸 검사에 걸린 줄이 있어 옛 줄도 바꾸지 않았습니다(${bad.slice(0, 3).map((b) => `${b.id}: ${b.why}`).join(" / ")}${bad.length > 3 ? ` 외 ${cnt(bad.length - 3)}건` : ""}).` };
-  // 새 줄 없이 옛 줄만 지워지지 않게: 새 줄이 없거나 새 줄 id가 바꿀 옛 줄과 같으면 넣지 않는다.
-  if (replaces.length && (!inc.entries.length || inc.entries.some((e) => replaces.includes(e.id)))) return { ok: false, why: "바꿀 줄 목록은 있는데 새 일지가 없거나, 새 일지의 id가 바꿀 옛 일지와 같습니다." };
+  // 새 줄 없이 옛 줄만 지워지지 않게: 넣은 뒤 살아 있을 새 줄이 없거나, 새 줄에 지운 줄·바꿀 옛 줄과 같은 id가 섞여 있으면 넣지 않는다.
+  const news = seen(inc.entries), alive = [...current.entries, ...entries].some((e) => !e.deleted && news.has(e.id));
+  if (replaces.length && (!alive || inc.entries.some((e) => e.deleted || replaces.includes(e.id)))) return { ok: false, why: "바꿀 줄 목록은 있는데 남을 새 일지가 없거나, 새 일지에 지운 줄이나 바꿀 옛 일지와 같은 id가 있습니다." };
   const swap = swapOld({ ...current, todos: [...current.todos, ...todos] }, new Set(replaces));
   const prev = (current as PendingLog)[FILE_IDS];
   const append = (old: Set<string> | undefined, rows: { id: string }[]) => new Set([...(old ?? []), ...rows.map((x) => x.id)]);
