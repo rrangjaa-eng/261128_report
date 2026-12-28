@@ -119,6 +119,17 @@ describe("팀장 승인된 프로젝트는 계산서 미발행에서 뺀다(사�
     const f = { ...emptyFixes(), seen: { "gap:P1": { at: "x", sig: REOPENED } } };
     expect(screen(model(f, lead())).map((x) => x.grp)).toEqual(["프로젝트 차이"]);
   });
+  it("끝낼 때의 금액을 적어 두어, 뒤에 매출이 바뀌면 다시 묻는다", () => {
+    const d = build(lead()), sig = d.settledNow["gap:P1"]!;
+    expect(sig).toBe(d.model.profitGap!.rows[0]!.sig);
+    const f = { ...emptyFixes(), closed: { "gap:P1": { at: "x", sig } } }, c = data({ rev: 2 * M, proj: { 팀장: "승인완료" } });
+    expect(rule(model(f, lead()), "프로젝트 차이").rule).toBe("invoice-lead");
+    expect(rule(model(f, c), "프로젝트 차이")).toMatchObject({ rule: "changed", state: "물어볼 것" });
+  });
+  it("예전 금액의 답이 남아 있어도 「직접 정한 것」에는 끝난 까닭을 적는다", () => {
+    const x = model(said("done", `${10 * M}|${3 * M}`), lead());
+    expect(x.checks.find((c) => c.title === "직접 정한 것")!.rows![0]!.상태).toBe(rule(x, "계산서").why);
+  });
   it("결산에서 뺀 금액과 확인표에 남긴 금액이 같다", () => {
     const m = model(undefined, lead()), c = buildClosing(lead(), {}, "20261201", { fixes: emptyFixes() })!;
     expect(c.remain.settled.map((x) => [x.code, x.amount])).toEqual(m.monthSales.invoicesOther!.map((x) => [x.code, x.amount]));

@@ -183,11 +183,15 @@ describe("프로젝트 차이", () => {
     for (const w of ["wait", "more", "inv-done"]) expect(by(mixed, w)).toEqual(["differs", "물어볼 것"]);
     expect(by(inv, "wait", { "gap:a": { sig: REOPENED } })).toEqual(["reopened", "물어볼 것"]);
     // 팀장 승인으로 끝난 계산서: 잘못 입력된 단서가 없을 때만 함께 끝난다. 단서를 모르면(자료 보류) 묻고, 다시 열 수 있다.
-    const lead = (row: object, f?: Partial<GapFacts>, seen: Record<string, { sig?: string }> = {}) => { const v = judgeGaps([{ code: "a", name: "a" }], { uncompared: [] }, { kept: [row], excluded: [] } as never,
-      { facts: new Map(f ? [["a", { approved: false, clue: false, unread: false, ...f }]] : []), seen, closed: {} }, { asOf: "20261201", of: new Map([["a", { rule: "lead", state: "끝남", why: "까닭" }]]) })[0]!.v; return [v.rule, v.state]; };
+    const lead = (row: object, f?: Partial<GapFacts>, seen: Record<string, { sig?: string }> = {}, closed: Record<string, { sig: string }> = {}) => { const v = judgeGaps([{ code: "a", name: "a" }], { uncompared: [] }, { kept: [row], excluded: [] } as never,
+      { facts: new Map(f ? [["a", { approved: false, clue: false, unread: false, ...f }]] : []), seen, closed }, { asOf: "20261201", of: new Map([["a", { rule: "lead", state: "끝남", why: "까닭" }]]) })[0]!.v; return [v.rule, v.state]; };
     expect(lead(inv, {})).toEqual(["invoice-lead", "끝남"]);
     expect(lead(inv, { clue: true })).toEqual(["differs", "물어볼 것"]); expect(lead(inv)).toEqual(["differs", "물어볼 것"]);
     expect(lead(mixed, {})).toEqual(["differs", "물어볼 것"]); expect(lead(inv, {}, { "gap:a": { sig: REOPENED } })).toEqual(["reopened", "물어볼 것"]);
+    // 끝낸 뒤 금액이 바뀌거나, 예전 금액으로 「확인함」을 눌렀던 것은 다시 묻는다(관리팀 승인으로 끝낸 것과 같은 규칙).
+    expect(lead(inv, {}, {}, { "gap:a": { sig: gapSig(inv) } })).toEqual(["invoice-lead", "끝남"]);
+    expect(lead({ ...inv, revenue: 1 }, {}, {}, { "gap:a": { sig: gapSig(inv) } })).toEqual(["changed", "물어볼 것"]);
+    expect(lead({ ...inv, revenue: 1 }, {}, { "gap:a": { sig: gapSig(inv) } })).toEqual(["changed", "물어볼 것"]);
     // 승인 단계 때문에 지금 안 보는 금액(팀장 승인 전 원가 등)은 원인으로 세지 않는다.
     const early = { ...r, parts: [...inv.parts, { key: "out_lead", amount: -3 }] }, onlyLead = { ...r, parts: [{ key: "out_lead", amount: -3 }] };
     expect(by(early, "wait")).toEqual(["invoice-wait", "지켜보는 중"]); expect(by(early, "unbilled")).toEqual(["differs", "물어볼 것"]);
