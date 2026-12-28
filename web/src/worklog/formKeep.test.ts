@@ -39,4 +39,33 @@ describe("formKeeper", () => {
     k.keep(root([]))(root([{ key: "log", els: [now] }]));
     expect(now.value).toBe("");
   });
+  it("고르기 칸과 체크 칸도 남고, 고치지 않은 것은 보관하지 않는다", () => {
+    const sel = (value: string) => ({ name: "every", id: "", type: "select-one", value, options: [{ value: "week", defaultSelected: false }, { value: "month", defaultSelected: false }] });
+    const chk = (checked: boolean) => ({ name: "card", id: "", type: "checkbox", value: "on", checked, defaultChecked: false });
+    const draw = (k: ReturnType<typeof formKeeper>, was: unknown[], now: unknown[]) => k.keep(root([{ key: "routine", els: was as never }]))(root([{ key: "routine", els: now as never }]));
+    const s1 = sel("week"), c1 = chk(false);
+    draw(formKeeper(), [sel("month"), chk(true)], [s1, c1]);
+    expect([s1.value, c1.checked]).toEqual(["month", true]);
+    const k = formKeeper(); draw(k, [sel("week"), chk(false)], [sel("week"), chk(false)]);
+    expect(k.has(root([]), "routine")).toBe(false);
+  });
+  it("적던 글이 있는 폼을 안다(화면에 있으면 화면의 값, 없으면 보관한 값)", () => {
+    const k = formKeeper(), x = inp("text", "고치던 글", "처음"), here = root([{ key: "a", els: [x] }]);
+    expect([k.has(here, "a"), k.has(here, "b")]).toEqual([true, false]);
+    k.keep(here)(root([]));
+    expect(k.has(root([]), "a")).toBe(true);
+    x.value = "처음";
+    expect(k.has(here, "a")).toBe(false);
+  });
+});
+
+// 화면에 그리는 폼은 모두 data-keep 을 단다. 빠뜨리면 다시 그릴 때 적던 글이 조용히 사라진다(2026-12-28).
+describe("업무일지의 적는 칸", () => {
+  it("적기 창(wl-form, Esc 보관)과 물음 창(ed-form)을 뺀 모든 폼에 data-keep 이 있다", () => {
+    const files = import.meta.glob("./*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    const src = Object.entries(files).filter(([f]) => !f.endsWith(".test.ts")).map(([, x]) => x).join("\n");
+    const tags = src.match(/<form\b[^>]*/g) ?? [];
+    expect(tags.length).toBeGreaterThan(5);
+    expect(tags.filter((t) => !/data-keep=|id="wl-form"|class="ed-form"/.test(t))).toEqual([]);
+  });
 });
