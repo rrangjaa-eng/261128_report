@@ -446,6 +446,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .page-head { flex-wrap: nowrap; }
   .page-head h1 { flex: none; white-space: nowrap; }
   .page-head .meta { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page-head .meta .st-more { display: none; }
   .page-head .menu-seg { flex: none; }
   /* 작은 탭 아래 같은 이름 제목은 숨기고, 펼친 칸 제목 줄은 낮게 */
   .stab-body > h3:first-child { display: none; }

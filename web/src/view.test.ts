@@ -81,7 +81,21 @@ describe("현황 맨 위 숫자 줄", () => {
   });
 });
 
-import { stopNote } from "./view";
+import { statusHtml, STATUS, stopNote } from "./view";
+// 사용자 2026-12-28 「맨 위에 자료에 설명은 한줄로 하게 해」: 쪽 제목 옆 글은 짧은 한 줄, 까닭·덧붙임은 따로(마우스를 올리면·휴대폰).
+describe("자료 제목 옆 상태 글은 한 줄", () => {
+  const err = "응답 없음", all = [STATUS.linked, STATUS.comparing, STATUS.merged, STATUS.compareFailed(err), STATUS.uploadsFailed(err), STATUS.extFailed(err, true), STATUS.extFailed(err, false), STATUS.oneNeedsNew(""), STATUS.noExt, STATUS.noLink(err), STATUS.oldExt, STATUS.notStarted(), STATUS.notStarted(err), STATUS.viewOnly("12월 28일 17:58")];
+  it("보이는 글은 60자를 넘지 않고 줄을 나누지 않는다", () => {
+    expect(all.filter((x) => x.line.length > 60 || /\n|<br/.test(x.line)).map((x) => x.line)).toEqual([]);
+    const h = statusHtml(STATUS.viewOnly("12월 28일 17:58"));
+    expect(h).not.toMatch(/class="say"|<br/);
+    expect(h).toContain("읽기 전용 보기");
+  });
+  it("까닭과 덧붙임은 버리지 않고 따로 둔다(글자는 HTML 로 읽히지 않게)", () => {
+    expect(statusHtml(STATUS.compareFailed("<b>"))).toMatch(/<span class="st-more"> .*까닭: &lt;b&gt;/);
+    expect(statusHtml(STATUS.linked)).toBe("확장 연결됨");
+  });
+});
 describe("수집 중단 뒤 한 줄(2026-12-08)", () => {
   it("끝난 단계와 멈춘 단계 수", () => {
     const st = (state: string) => ({ label: "x", state, note: "" });

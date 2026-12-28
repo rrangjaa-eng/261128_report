@@ -2075,6 +2075,8 @@ async function withoutExtension(vp) {
     if (!/설치 안 됨/.test(s.ver)) problems.push(`확장 받기 버전 글이 「설치 안 됨」이 아님: ${s.ver}`);
     if (!/\.zip$/.test(s.link)) problems.push(`확장 내려받기 링크가 zip 이 아님: ${s.link}`);
     if (!/읽기 전용 보기/.test(s.status)) problems.push(`읽기 전용 보기 안내가 없음: ${s.status}`);
+    // 제목 옆 설명은 한 줄(사용자 2026-12-28). 휴대폰은 폭이 좁아 이어서 흐른다.
+    if (vp.name === "pc") { const l = await page.evaluate(() => { const e = document.getElementById("status"); return { h: e.getBoundingClientRect().height, cut: e.scrollWidth > e.clientWidth + 1 }; }); if (l.h > 26 || l.cut) problems.push(`자료 제목 옆 설명이 한 줄이 아님 ${JSON.stringify(l)}`); }
     if (!/^읽기 전용/.test(s.asof)) problems.push(`위 줄 자료 기준에 「읽기 전용」이 없음: ${s.asof}`);
     if (!await page.evaluate(() => [...document.querySelectorAll("#asof *")].some((x) => x.getClientRects().length && /읽기 전용/.test(x.textContent)))) problems.push("위 줄에서 「읽기 전용」이 안 보임");
     if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
