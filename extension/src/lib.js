@@ -4,6 +4,7 @@ import { payDue } from "../../web/src/calc/payreq.ts";
 import { scrub } from "../../web/src/upload/scrub.ts";
 import { isObj } from "../../server/worklog.mjs";
 import { stamp } from "../../server/source-merge.mjs";
+import { seoulYear } from "./auto-lib.js";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -37,6 +38,8 @@ export const SOURCES = {
   // 0.9.6: 인사 화면(원천세 신고서를 채울 만큼만, 사용자 2026-12-01). 응답 주소는 예전 확장(NEED)과 같다.
   // 사원·소득자 이름과 번호는 저장하지 않는다: 화면 안에서 달별 합계로 줄인 뒤에만 넘긴다(아래 REDUCE).
   wehago_payroll: { label: "위하고 급여 달별 합계", re: /\/swsa0105\/total\/?(\?|$)/ },
+  // 0.11.42: 사원등록(SWPM0108, 통합고용 세액공제 조건 확인). 사원 코드별 판정만 남긴다(아래 staffFacts, 사용자 카드 2026-12-28).
+  wehago_staff: { label: "위하고 사원별 공제 조건", re: /\/swpm0108\/condition\/?(\?|$)/ },
   wehago_biz_income: { label: "위하고 사업소득 달별 합계", re: /\/swbu0103\/tab1\/?(\?|$)/ },
   wehago_other_income: { label: "위하고 기타소득 달별 합계", re: /\/swet0107\/other\/tab01\/?(\?|$)/ },
   wehago_wht_filings: { label: "위하고 원천세 신고 목록", re: /\/swta0101\/sglist\/?(\?|$)/ },
@@ -53,7 +56,7 @@ export const SOURCES = {
 };
 
 /** 인사 화면 자료(0.9.6). 「지금 모으기」가 누른 조회의 응답만 받는다(평소에 화면을 볼 때는 쌓지 않음). */
-export const HR_SOURCES = ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"];
+export const HR_SOURCES = ["wehago_payroll", "wehago_staff", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"];
 /** 결산 화면 자료(0.10.0). 「지금 모으기」가 누른 조회만 받는다(해마다 따로 열어 받으므로 평소 화면을 볼 때 온 것과 섞이지 않게). */
 export const CLOSE_SOURCES = ["wehago_bs", "wehago_surplus"];
 // 「지금 모으기」가 누른 조회만 받는 자료. 신용카드(0.11.2): 위하고에서 직접 조건을 걸어 본 일부 목록·다른 자료(국세청) 목록이 전체 목록을 덮지 않게.
@@ -131,6 +134,55 @@ export function payrollMonthly(rows) {
   return out.length || !rows.length ? out : shapeOnly(rows);
 }
 
+// ── 사원등록 → 사원 코드별 판정(통합고용 세액공제, 조특법 시행령 26조의8 ②·④) ──
+const OFFICER_WORDS = ["대표", "이사", "감사", "회장", "사장", "전무", "상무"];   // 직급·직책 이름에 들어가면 임원
+const YOUTH_MAX = 34, SENIOR_MIN = 60, MILITARY_MAX = 6;
+/** 이 달 뒤로도 계속 해당(끝나는 달을 적으면 나이가 드러나 적지 않는다). */
+const STILL = "999912";
+const ymd = (v) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length === 8 && !Number.isNaN(Date.parse(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`)) ? d : ""; };
+/** YYYYMM 에 달을 더한다. */
+const addYm = (ym, n) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(4, 6) - 1 + n; return `${Math.floor(t / 12)}${String((t % 12) + 1).padStart(2, "0")}`; };
+/** 주민번호 앞 여섯 자리와 성별 자리 → 생년월일(화면 안 계산에만 쓰고 넘기지 않는다). */
+function birthOf(no) {
+  const m = /^\s*(\d{6})-?(\d)/.exec(String(no ?? ""));
+  return m ? ymd(({ 1: 19, 2: 19, 5: 19, 6: 19, 3: 20, 4: 20, 7: 20, 8: 20, 9: 18, 0: 18 })[m[2]] + m[1]) : "";
+}
+const ageOn = (birth, day) => +day.slice(0, 4) - +birth.slice(0, 4) - (day.slice(4) < birth.slice(4) ? 1 : 0);
+/** 청년으로 세는 마지막 달: 월말에 34세 이하인 달까지, 채용 때 34세 이하면 채용일부터 4년(2025년에 뽑은 사람은 3년, 대통령령 36127호 부칙 11조②)까지. */
+function youthEnd(birth, enter, year) {
+  const byAge = addYm(birth.slice(0, 6), (YOUTH_MAX + 1) * 12 - 1);
+  const byHire = ageOn(birth, enter) <= YOUTH_MAX ? addYm(enter.slice(0, 6), (enter.slice(0, 4) === "2025" ? 3 : 4) * 12 - 1) : "";
+  const end = byAge > byHire ? byAge : byHire;
+  return end < enter.slice(0, 6) ? "" : end > `${year}12` ? STILL : end;
+}
+/**
+ * 사원등록 응답 {emp, rank, position} → 사원마다 {사원코드, 일년된달, 마지막달, 임원, 청년끝, 고령, 병역확인}. 이름·주민번호·생년월일·입사일·부서는 버린다.
+ *  일년된달 = 월말에 근로기간 1년을 채운 첫 달, 마지막달 = 월말에 근무한 마지막 달(재직 중 ""), 청년끝 = 청년으로 세는 마지막 달(아니면 "", 모르면 null),
+ *  고령 = 채용 때 60세 이상, 병역확인 = 채용 때 35~40세라 군 복무 기간을 빼면 청년일 수 있음.
+ */
+export function staffFacts(o, now = new Date()) {
+  const rows = o.emp.filter(isObj), people = rows.filter((e) => String(e.nm_krname ?? "").trim() && String(e.cd_emp ?? "").trim());
+  const has = (k) => people.some((e) => k in e);
+  if (rows.length && !(people.length && has("da_enter") && has("da_retire") && has("no_social"))) return shapeOnly(rows);
+  // 직급(rank)과 직책(position) 표는 번호 칸 이름이 같다: 제 표에서 먼저 찾고(번호가 겹쳐도 섞이지 않게) 없으면 다른 표.
+  const names = (list) => new Map((list ?? []).filter(isObj).map((x) => [String(x.position_rank_no), String(x.position_rank_name ?? "")]));
+  const rank = names(o.rank), position = names(o.position);
+  const titles = (e) => [rank.get(String(e.rank_no)) ?? position.get(String(e.rank_no)), position.get(String(e.position_rank_no)) ?? rank.get(String(e.position_rank_no))];
+  return people.map((e) => {
+    const enter = ymd(e.da_enter), out = ymd(e.da_retire), birth = birthOf(e.no_social), known = !!enter && !!birth, age = known ? ageOn(birth, enter) : NaN;
+    const monthEnd = out && new Date(Date.UTC(+out.slice(0, 4), +out.slice(4, 6), 0)).getUTCDate() === +out.slice(6);
+    return {
+      사원코드: String(e.cd_emp).trim(),
+      일년된달: enter ? addYm(enter.slice(0, 6), enter.endsWith("01") ? 11 : 12) : "",
+      마지막달: !out ? "" : monthEnd ? out.slice(0, 6) : addYm(out.slice(0, 6), -1),
+      임원: titles(e).some((t) => OFFICER_WORDS.some((w) => (t ?? "").includes(w))) ? 1 : 0,
+      청년끝: known ? youthEnd(birth, enter, seoulYear(now)) : null,
+      고령: age >= SENIOR_MIN ? 1 : 0,
+      병역확인: age > YOUTH_MAX && age <= YOUTH_MAX + MILITARY_MAX ? 1 : 0,
+    };
+  });
+}
+
 // 소득자를 가리키는 칸(같은 사람이 한 달에 두 번 받으면 한 명으로 세려고 화면 안에서만 쓴다. 저장하지 않음).
 const EARNER_KEY = /^(cd_emp|cd_sodukja|cd_soduk|cd_earner|cd_code|no_emp|nm_krname|nm_soduk|nm_sodukja|nm_name)$/i;
 const AMOUNT_KEY = /^(am_|mn_|amt_)/i;
@@ -187,6 +239,7 @@ export function wehagoRows(text, source) {
   let j;
   try { j = JSON.parse(text); } catch { return null; }
   if (source === "wehago_surplus") return surplusRows(inner(j));
+  if (source === "wehago_staff") { const o = inner(j); return Array.isArray(o?.emp) ? staffFacts(o) : isObj(o) ? shapeOnly([o]) : null; }
   const field = ROWS_FIELD[source];
   const rows = field ? (Array.isArray(inner(j)?.[field]) ? inner(j)[field] : null)
     : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data
