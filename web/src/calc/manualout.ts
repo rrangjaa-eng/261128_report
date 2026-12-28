@@ -6,6 +6,7 @@ import type { CashEvent } from "./cashflow";
 import { normDate } from "./journal";
 import type { Bank } from "./transfers";
 import { wonT } from "./money";
+import { updateStored, type Backend } from "../localstore";
 
 /** 사이트 저장 열쇠. 값 = ManualOut[]. */
 export const MANUAL_OUT_KEY = "manualOut";
@@ -36,6 +37,10 @@ export function readManualOut(v: unknown): ManualOut[] {
   }
   return out.sort(byLocalDateId);
 }
+
+/** 넣거나 지운 한 줄만 저장 직전 값에 더하고 뺀다: 화면이 들고 있던 목록을 통째로 쓰면 다른 탭에서 넣은 줄이 지워진다. 돌려준 값이 새 목록. 실패 알림은 updateStored. */
+export const saveManualOut = (backend: Backend, c: { add: ManualOut } | { del: string }): Promise<ManualOut[]> =>
+  updateStored(backend, MANUAL_OUT_KEY, readManualOut, (cur) => ("add" in c ? readManualOut([...cur, c.add]) : cur.filter((x) => x.id !== c.del)));
 
 export const isTransfer = (x: ManualOut): x is ManualOut & { from: Bank; to: Bank } => !!(x.from && x.to);
 

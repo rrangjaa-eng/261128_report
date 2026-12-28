@@ -11,10 +11,10 @@ import { FIXES_KEY, FIX_KINDS, FIX_NAMES, isFixKind, readFixes } from "../calc/f
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
-import { SAVED_AT_KEY, TRACKED_KEYS, changedPaths, emptyValue, objectMode, readSavedAt, type SavedAt } from "./savedAt";
+import { SAVED_AT_KEY, TRACKED_KEYS, changedPaths, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
-import { EST_LOG, mergeCells, mergeEstLog, mergePayouts, mergeSetting, payoutMembers, pickSide } from "../../../server/value-sync.mjs";
+import { mergeCells, mergeSetting } from "../../../server/value-sync.mjs";
 export { pickSide } from "../../../server/value-sync.mjs";
 
 export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }
@@ -44,42 +44,10 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
     if (fixN) next.set(FIXES_KEY, cur);
     out.fixes = fixN;
 
-    // 설정: 열쇠마다. 객체인 설정은 안쪽 칸마다.
+    // 설정: 열쇠마다. 규칙은 서버 저장과 같은 한 벌(value-sync.mjs mergeSetting).
     for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
-      const lraw = old.get(k);
-      const lv = emptyValue(lraw) ? undefined : lraw;
-      const craw = Object.hasOwn(v.settings, k) ? v.settings[k] : undefined;
-      const cv = emptyValue(craw) ? undefined : craw;
-      let changed = false;
-      const prefix = `s:${k}/`;
-      if (!ra && k === "payoutChecks") {
-        const checks = mergePayouts(lv, cv, lt, ct, times);
-        if (!same(lv ?? {}, checks)) { next.set(k, checks); changed = true; }
-      } else if (k === EST_LOG) {
-        const at = `s:${k}`, log = mergeEstLog(lv, cv, lt[at], ct[at], !!ra);
-        if (!same(lv ?? [], log)) { next.set(k, log); changed = true; }
-        if (ra) { if (changed) times[at] = { at: ra }; }
-        else if (ct[at] && (!lt[at] || ct[at].at > lt[at].at)) times[at] = ct[at];
-      } else if (objectMode(lv, cv) || (lv === undefined && cv === undefined && Object.keys(ct).some(p => p.startsWith(prefix) && ct[p].del))) {
-        const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
-        if (mergeSetting(k, obj, isObj(cv) ? cv : {}, lt, ct, times, { restoreAt: ra })) {
-          if (ra && k === "payoutChecks") {
-            const before = payoutMembers(lv);
-            for (const id of Object.keys(payoutMembers(obj))) {
-              if (!before[id]) times["p:" + id] = { at: ra };
-            }
-          }
-          next.set(k, obj);
-          changed = true;
-        }
-      } else if (ra) {
-        if (lv === undefined && cv !== undefined) { next.set(k, cv); times[`s:${k}`] = { at: ra }; changed = true; }
-      } else if (pickSide(lv, lt[`s:${k}`], cv, ct[`s:${k}`]) === "cloud") {
-        const cs = ct[`s:${k}`];
-        if (!same(lv, cv)) { next.set(k, cv ?? null); changed = true; }
-        if (cs) times[`s:${k}`] = cs; else delete times[`s:${k}`];
-      }
-      if (changed) out.settings.push(SETTINGS_KEYS[k]);
+      const { value, changed } = mergeSetting(k, old.get(k), Object.hasOwn(v.settings, k) ? v.settings[k] : undefined, lt, ct, times, { restoreAt: ra });
+      if (changed) { next.set(k, value ?? null); out.settings.push(SETTINGS_KEYS[k]); }
     }
 
     // 대표 보고 고친 값: 칸마다

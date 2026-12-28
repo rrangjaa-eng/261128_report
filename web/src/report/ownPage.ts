@@ -21,7 +21,7 @@ import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
 import { payoutOff } from "../payouts/keys";
 import type { PayoutCheckStore } from "../payouts/checks";
-import { isTransfer, MANUAL_OUT_KEY, readManualOut, TRANSFER_LABEL, type ManualOut } from "../calc/manualout";
+import { isTransfer, MANUAL_OUT_KEY, readManualOut, saveManualOut, TRANSFER_LABEL, type ManualOut } from "../calc/manualout";
 import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
@@ -121,7 +121,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
-  const settings = guardedStore(backend);   // 최소 보유현금·차입금·직접 넣은 출금·팀 목표
+  const settings = guardedStore(backend);   // 최소 보유현금·차입금·팀 목표(직접 넣은 출금의 저장은 saveManualOut)
   let all: Captures = {};
   let minCash: number | null = null;
   let loanDue: LoanDue = {};
@@ -444,7 +444,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "own-manual") {
       e.preventDefault();
       const by = (e as SubmitEvent).submitter as HTMLButtonElement | null;
-      if (by?.name === "del") manualOut = manualOut.filter((x) => x.id !== by.value);
+      let change: Parameters<typeof saveManualOut>[1];
+      if (by?.name === "del") change = { del: by.value };
       else {
         const fd = new FormData(f), date = String(fd.get("date") ?? "").replace(/-/g, ""), amount = parseLooseAmount(String(fd.get("amount") ?? "")) ?? NaN;
         // 통장 간 이체: 고른 보낸·받는 통장(장부 통장 목록 순번). 내용을 비우면 「통장 간 이체」.
@@ -452,9 +453,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         const from = fi !== undefined ? bs[fi] : undefined, to = ti !== undefined ? bs[ti] : undefined;
         const label = String(fd.get("label") ?? "").trim() || (from && to ? TRANSFER_LABEL : "");
         if (!/^\d{8}$/.test(date) || !label || !(amount > 0)) { f.querySelector<HTMLElement>(".own-manual-msg")?.replaceChildren("날짜·내용·금액을 모두 입력해 주세요."); return; }
-        manualOut = readManualOut([...manualOut, { id: `m${Date.now().toString(36)}`, date, label, amount, ...(from && to ? { from, to } : {}) }]);
+        change = { add: { id: `m${Date.now().toString(36)}`, date, label, amount, ...(from && to ? { from, to } : {}) } };
       }
-      await settings.set(MANUAL_OUT_KEY, manualOut, "직접 넣은 출금을 저장하지 못했습니다");
+      try { manualOut = await saveManualOut(backend, change); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
       rebuild(true);
       onChange("settings");
       return;

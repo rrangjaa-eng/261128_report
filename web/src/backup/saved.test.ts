@@ -336,7 +336,8 @@ describe("직접 넣은 값은 모두 백업에 실린다", () => {
     const snap = await readBackupSnapshot(pc);
     const other = memoryBackend();
     const r = await mergeSaved(other, { madeAt: null, ...snap });
-    expect(await other.get("watchNotes")).toEqual({ leave: [{ month: "2026-11", days: "3" }] });
+    // 되살린 줄은 이름(id)을 지닌다: 다음에 합칠 때 같은 줄로 알아보게.
+    expect(await other.get("watchNotes")).toEqual({ leave: [{ month: "2026-11", days: "3", id: "2026-11|3" }] });
     expect(await other.get("closing-articles")).toEqual({ "법|1|0": { hash: "h", effective: "20260101" } });
     expect(r.settings).toHaveLength(2);
   });

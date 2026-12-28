@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { manualOutEvents, readManualOut } from "./manualout";
+import { MANUAL_OUT_KEY, manualOutEvents, readManualOut, saveManualOut } from "./manualout";
+import { memoryBackend } from "../localstore";
 
 describe("직접 넣은 예정 출금", () => {
   it("날짜·내용·0보다 큰 금액이 있는 줄만 읽고 날짜순", () => {
@@ -28,5 +29,15 @@ describe("직접 넣은 예정 출금", () => {
     expect(xs[1]!.from).toBeUndefined();   // 같은 통장이면 이체로 보지 않음(일반 출금)
     expect(manualOutEvents([xs[0]!], "20261217")).toEqual([]);
     expect(manualOutEvents([xs[1]!], "20261217")).toHaveLength(1);
+  });
+});
+
+describe("예정 출금은 넣거나 지운 한 줄만 저장한다(사용자 2026-12-28 「둘 다 고치기」)", () => {
+  const X = (id: string, amount: number) => ({ id, date: "20261220", label: "계약금", amount });
+  it("화면을 연 뒤 다른 탭에서 넣은 줄을 지우지 않고, 다른 탭에서 지운 줄을 되살리지 않는다", async () => {
+    const b = memoryBackend(); await b.set(MANUAL_OUT_KEY, [X("a", 1), X("other", 2)]);
+    expect(await saveManualOut(b, { add: X("b", 3) })).toEqual([X("a", 1), X("b", 3), X("other", 2)]);
+    expect(await saveManualOut(b, { del: "a" })).toEqual([X("b", 3), X("other", 2)]);
+    expect(await b.get(MANUAL_OUT_KEY)).toEqual([X("b", 3), X("other", 2)]);
   });
 });

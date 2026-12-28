@@ -41,27 +41,60 @@ export function mergeCells(local, cloud, prefix, lt, ct, times, restoreAt) {
   return n;
 }
 
+/** 설정 값이 「없음」인지(없거나 빈 객체·빈 목록). */
+export const emptyValue = v => v === undefined || v === null || (isObj(v) && !Object.keys(v).length) || (Array.isArray(v) && !v.length);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 // 안쪽이 다시 해·지급일로 나뉘는 설정과 그 묶음 칸(「*」는 아무 이름). 묶음 통째로 한쪽을 고르면 다른 기기에서 고친 칸이 사라지므로
 // 묶음 안의 칸까지 펴서 「byYear/2026/hcYouth」 꼴 주소로 견준다. 묶음 이름에는 「/」가 없다(해·지급일·정해진 이름).
 const GROUPS = {
   teamTargets: ["*"], "closing-rules": ["*"], transferSplits: ["*"],
-  "closing-answers": ["byYear", "byYear/*"], reportExtras: ["on"],
+  "closing-answers": ["byYear", "byYear/*"], reportExtras: ["on", "order"],
 };
-const isGroup = (key, path) => (Object.hasOwn(GROUPS,key) ? GROUPS[key] : [])
-  .some(g => g === path || (g.endsWith("*") && path.startsWith(g.slice(0,-1)) && !path.slice(g.length-1).includes("/")));
+// 본인이 줄을 하나씩 넣고 지우는 목록(""는 설정 자체가 목록). 줄 하나가 칸 하나이고 주소는 줄의 id 다(「manualOut/<id>」, 「watchNotes/subsidy/<id>」).
+// 통째로 견주면 두 기기에서 한 줄씩 넣었을 때 한쪽이 사라진다(2026-12-28). 새 목록이 빠지면 backup/lists.test.ts 가 막는다.
+const LISTS = { manualOut: [""], watchNotes: ["*"], reportExtras: ["dates"] };
+const listed = (table, key, path) => (Object.hasOwn(table,key) ? table[key] : [])
+  .some(g => g === path || (g.endsWith("*") && path.startsWith(g.slice(0,-1)) && path && !path.slice(g.length-1).includes("/")));
+const isGroup = (key, path) => listed(GROUPS,key,path);
+const isList = (key, path) => listed(LISTS,key,path);
+const isBox = (key, path) => isGroup(key,path) || isList(key,path);
 
-/** 설정 한 개를 칸 주소 → 값으로 편다. 묶음이 없는 설정은 바깥 칸 그대로다. */
+/** 목록의 줄마다 id 를 붙인다. id 없는 줄(예전에 넣은 것)은 내용이 id 라 어느 기기에서나 같고, 고친 뒤에도 처음 id 를 지닌다. */
+export function withIds(list) {
+  const rows = list.filter(isObj), own = r => typeof r.id === "string" && r.id !== "";
+  const taken = new Set(rows.filter(own).map(r => r.id)), used = new Set();
+  return rows.map(r => {
+    const base = own(r) ? r.id : Object.values(r).join("|");
+    let id = base;
+    for (let n = 2; used.has(id) || (!own(r) && taken.has(id)); n++) id = `${base}#${n}`;
+    used.add(id);
+    return id === r.id ? r : {...r,id};
+  });
+}
+
+/** 설정 한 개를 칸 주소 → 값으로 편다. 묶음도 목록도 없는 설정은 바깥 칸 그대로다. */
 export function flatCells(key, value) {
   const out = {};
+  const put = (path, v) => Object.defineProperty(out,path,{value:v,writable:true,enumerable:true,configurable:true});
+  const rows = (list, prefix) => { for (const r of withIds(list)) put(prefix+r.id,r); };
   const walk = (o, prefix) => {
     for (const [k,v] of Object.entries(o)) {
       const path = prefix + k;
       if (isObj(v) && isGroup(key,path)) walk(v, path+"/");
-      else Object.defineProperty(out,path,{value:v,writable:true,enumerable:true,configurable:true});
+      else if (Array.isArray(v) && isList(key,path)) rows(v, path+"/");
+      else put(path,v);
     }
   };
   if (isObj(value)) walk(value,"");
+  else if (Array.isArray(value) && isList(key,"")) rows(value,"");
   return out;
+}
+
+/** 이 설정을 안쪽 칸마다 따로 볼지: 양쪽이 객체(줄마다 견주는 목록이면 목록)이거나 한쪽만 있을 때. */
+export function cellMode(key, a, b) {
+  const box = isList(key,"") ? Array.isArray : isObj, ok = x => x === undefined || x === null || box(x);
+  return (box(a) || box(b)) && ok(a) && ok(b);
 }
 
 function setCell(key, obj, path, value) {
@@ -77,36 +110,65 @@ function setCell(key, obj, path, value) {
   else Object.defineProperty(at,name,{value,writable:true,enumerable:true,configurable:true});
 }
 
-// 예전 기록은 묶음에만 시각이 있다. 값이 있는 칸은 그 시각을 물려받고, 묶음을 지운 표시는 칸 기록이 없을 때만 그 안의 칸을 지운 것으로 본다.
+/** 칸을 바로 담은 묶음·목록들의 주소(안쪽부터, 설정 자체가 목록이면 끝에 ""). */
+function boxesOf(key, path) {
+  const out = [];
+  for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/",i-1)) if (isBox(key,path.slice(0,i))) out.push(path.slice(0,i));
+  return isList(key,"") ? [...out,""] : out;
+}
+const listOf = (key, path) => boxesOf(key,path).find(p => isList(key,p));
+/** 묶음 주소 → 시각을 적는 이름. */
+const stampPath = (key, path) => path ? `s:${key}/${path}` : `s:${key}`;
+
+// 예전 기록은 묶음·목록에만 시각이 있다. 값이 있는 칸은 그 시각을 물려받고, 묶음을 지운 표시는 칸 기록이 없을 때만 그 안의 칸을 지운 것으로 본다.
+// 목록은 그 시각에 통째로 적은 것이므로, 거기 없는 줄은 그때 없앤 줄이다.
 function cellStamps(key, prefix, paths, flat, stamps) {
   const mine = Object.keys(stamps).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length));
   const out = {};
-  for (const p of mine) if (!isGroup(key,p) || Object.hasOwn(flat,p) || stamps[prefix+p].del) out[prefix+p] = stamps[prefix+p];
+  for (const p of mine) if (!isBox(key,p) || Object.hasOwn(flat,p) || stamps[prefix+p].del) out[prefix+p] = stamps[prefix+p];
   for (const path of paths) {
     if (out[prefix+path]) continue;
-    for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/",i-1)) {
-      const group = path.slice(0,i), stamp = stamps[prefix+group];
-      if (!stamp || !isGroup(key,group)) continue;
-      if (flat[path] != null ? !stamp.del : stamp.del && !mine.some(p => p.startsWith(group+"/"))) out[prefix+path] = stamp;
-      break;
-    }
+    const has = flat[path] != null, box = boxesOf(key,path).find(p => stamps[stampPath(key,p)]);
+    if (box === undefined) continue;
+    const stamp = stamps[stampPath(key,box)];
+    if (isList(key,box)) { if (!has) out[prefix+path] = {at:stamp.at,del:true}; else if (!stamp.del) out[prefix+path] = stamp; }
+    else if (has ? !stamp.del : stamp.del && !mine.some(p => p.startsWith(box+"/"))) out[prefix+path] = stamp;
   }
   return out;
 }
 
-/** 객체인 설정 한 개를 칸마다 합친다(local 을 고치고 바뀐 칸 수를 돌려준다). stampedOnly: 클라우드 쪽은 시각 있는 칸만 받는다. */
-export function mergeSetting(key, local, cloud, lt, ct, times, { restoreAt, stampedOnly } = {}) {
+const keepStamped = (cells, prefix, stamps) => Object.fromEntries(Object.entries(cells).filter(([p]) => stamps[prefix+p]));
+
+function mergeInner(key, local, cloud, lt, ct, times, { restoreAt, stampedOnly }) {
   const prefix = `s:${key}/`;
-  if (!Object.hasOwn(GROUPS,key) && !stampedOnly) return mergeCells(local,cloud,prefix,lt,ct,times,restoreAt);
-  const lf = flatCells(key,local), cf = flatCells(key,cloud), before = {...lf};
+  const lf = flatCells(key,local), before = {...lf};
+  let cf = flatCells(key,cloud);
   const paths = new Set([...Object.keys(lf),...Object.keys(cf),
-    ...[lt,ct].flatMap(t => Object.keys(t).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)))].filter(p => !isGroup(key,p)));
+    ...[lt,ct].flatMap(t => Object.keys(t).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)))].filter(p => !isBox(key,p)));
   const ls = cellStamps(key,prefix,paths,lf,lt), cs = cellStamps(key,prefix,paths,cf,ct);
-  if (stampedOnly) for (const p of Object.keys(cf)) if (!cs[prefix+p]) delete cf[p];
+  if (stampedOnly) cf = keepStamped(cf,prefix,cs);
   Object.assign(times,ls);
-  const n = mergeCells(lf,cf,prefix,ls,cs,times,restoreAt);
-  for (const p of new Set([...Object.keys(before),...Object.keys(lf)])) {
-    if (JSON.stringify(before[p]) !== JSON.stringify(lf[p])) setCell(key,local,p,lf[p]);
+  let changed = mergeCells(lf,cf,prefix,ls,cs,times,restoreAt) > 0;
+  let value = local ?? (isList(key,"") ? [] : {});
+  const lists = new Set();
+  for (const p of new Set([...Object.keys(before),...Object.keys(cf),...Object.keys(lf)])) {
+    const list = listOf(key,p);
+    if (list !== undefined) lists.add(list);
+    else if (!same(before[p],lf[p])) setCell(key,value,p,lf[p]);
+  }
+  for (const list of lists) {
+    const mine = Object.keys(lf).filter(p => listOf(key,p) === list);
+    // 최신본의 차례를 따르고 이쪽에만 있는 줄은 뒤에 둔다. 기기마다 차례가 다르면 열 때마다 서로 다시 올린다.
+    const order = restoreAt ? mine : [...Object.keys(cf).filter(p => listOf(key,p) === list && Object.hasOwn(lf,p)), ...mine.filter(p => !Object.hasOwn(cf,p))];
+    const rows = order.map(p => lf[p]);
+    if (!same(rows,Object.keys(before).filter(p => listOf(key,p) === list).map(p => before[p]))) {
+      changed = true;
+      if (list) setCell(key,value,list,rows); else value = rows;
+    }
+    // 목록의 옛 시각은 남긴다: 아직 못 만난 기기에만 있는 줄이 그때 이미 없앤 줄인지 가린다. 줄마다의 시각은 위에서 적었다.
+    const at = stampPath(key,list), a = lt[at], b = ct[at];
+    if (!restoreAt && b && (!a || b.at > a.at)) times[at] = b;
+    if (rows.length && times[at]?.del) times[at] = {at:times[at].at};
   }
   // 칸마다 실제로 쓴 시각을 적었으므로 묶음 시각은 버린다. 남겨 두면 시각 없는 다른 칸이 그 시각을 얻는다. 묶음을 지운 표시는 비어 있는 동안만 둔다.
   const left = Object.keys(lf);
@@ -114,7 +176,41 @@ export function mergeSetting(key, local, cloud, lt, ct, times, { restoreAt, stam
     const p = path.slice(prefix.length);
     if (path.startsWith(prefix) && isGroup(key,p) && !Object.hasOwn(lf,p) && (!times[path].del || left.some(k => k.startsWith(p+"/")))) delete times[path];
   }
-  return n;
+  return { value, changed };
+}
+
+/** 설정 한 개를 합친다: 브라우저(saved.ts)와 서버(mergeStamped)가 함께 쓰는 규칙 한 벌. times 에 이긴 쪽의 시각을 적고 합친 값과 바뀌었는지를 돌려준다(값이 없어졌으면 undefined).
+ *  restoreAt: 「직접 정한 값 되살리기」 — 지금 있는 칸은 두고 빈 칸만 채워 이 시각을 적는다. stampedOnly: 클라우드 쪽은 시각 있는 칸만 받는다. */
+export function mergeSetting(key, localRaw, cloudRaw, lt, ct, times, { restoreAt, stampedOnly = false } = {}) {
+  const local = emptyValue(localRaw) ? undefined : localRaw, cloud = emptyValue(cloudRaw) ? undefined : cloudRaw;
+  const at = `s:${key}`, ls = lt[at], cs = ct[at];
+  if (key === EST_LOG) {
+    const value = mergeEstLog(local,cloud,ls,cs,!!restoreAt), changed = !same(local ?? [],value);
+    if (restoreAt) { if (changed) times[at] = {at:restoreAt}; }
+    else if (cs && (!ls || cs.at > ls.at)) times[at] = cs;
+    return { value, changed };
+  }
+  if (key === "payoutChecks" && !restoreAt) {
+    const value = mergePayouts(local,cloud,lt,ct,times), changed = !same(local ?? {},value);
+    return { value: Object.keys(value).length ? value : undefined, changed };
+  }
+  // 값이 둘 다 없어도 지움 표시가 있으면 칸마다 본다: 놓치면 오래된 기기의 값이 되살아난다.
+  if (cellMode(key,local,cloud) || (local === undefined && cloud === undefined && Object.keys(ct).some(p => p.startsWith(at+"/") && ct[p].del))) {
+    const out = mergeInner(key,structuredClone(local),cloud,lt,ct,times,{restoreAt,stampedOnly});
+    if (key === "payoutChecks" && out.changed) {
+      const before = payoutMembers(local);
+      for (const id of Object.keys(payoutMembers(out.value))) if (!before[id]) times["p:"+id] = {at:restoreAt};
+    }
+    return out;
+  }
+  if (restoreAt) {
+    if (local !== undefined || cloud === undefined) return { value: local, changed: false };
+    times[at] = {at:restoreAt};
+    return { value: cloud, changed: true };
+  }
+  if ((stampedOnly && !cs) || pickSide(local,ls,cloud,cs) !== "cloud") return { value: local, changed: false };
+  if (cs) times[at] = cs; else delete times[at];
+  return { value: cloud, changed: !same(local,cloud) };
 }
 
 // 같은 날이라도 지급 한 건마다 별도 시각을 쓴다. 날짜 단위 시각은 구버전과 호환하기 위해 유지한다.
@@ -186,50 +282,30 @@ export function mergeEstLog(local, cloud, ls, cs, keepLocal = false) {
 // 서버는 전송된 본문을 바탕으로 최신본에만 있거나 더 최근인 변경을 보존한다.
 // 최신본의 시각 없는 옛 설정은 가져오지 않는다(보낸 쪽이 열 때 이미 합쳤다).
 export function mergeStamped(sent, latest) {
-  const times = {...sent.savedAt};
+  const lt = sent.savedAt ?? {}, times = {...lt};
+  const ct = Object.fromEntries(Object.entries(latest?.savedAt ?? {}).filter(([,s]) => isObj(s) && typeof s.at === "string" && s.at));
   const settings = {...sent.settings}, checkFixes = {...sent.checkFixes}, reportEdits = {...sent.reportEdits};
-  const incoming = latest?.savedAt ?? {};
-  for (const key of Object.keys(GROUPS)) {
-    const mine = settings[key], theirs = latest?.settings?.[key];
-    // 양쪽 값이 다 비어도 합친다: 마지막 칸까지 지운 설정은 지움 표시만 남고, 그것을 놓치면 오래된 기기의 값이 되살아난다.
+  /** 양쪽 값과 최신본의 시각에 나오는 이름 모두. 객체의 타고난 이름은 뺀다. */
+  const names = (kind, a, b) => [...new Set([...Object.keys(a ?? {}),...Object.keys(b ?? {}),
+    ...Object.keys(ct).filter(p => p.startsWith(kind)).map(p => p.slice(kind.length).split("/")[0])])].filter(k => !Object.hasOwn(Object.prototype,k));
+  for (const key of new Set([...names("s:",settings,latest?.settings),...(Object.keys(ct).some(p => p.startsWith("p:")) ? ["payoutChecks"] : [])])) {
+    const { value, changed } = mergeSetting(key,settings[key],latest?.settings?.[key],lt,ct,times,{stampedOnly:true});
+    if (!changed) continue;
+    if (value === undefined) delete settings[key]; else settings[key] = value;
+  }
+  const cells = (local, cloud, prefix) => {
+    const out = {...local}, theirs = keepStamped(isObj(cloud) ? cloud : {},prefix,ct);
+    return mergeCells(out,theirs,prefix,lt,ct,times) ? out : null;
+  };
+  for (const kind of names("f:",checkFixes,latest?.checkFixes)) {
+    const mine = checkFixes[kind];
     if (mine !== undefined && mine !== null && !isObj(mine)) continue;
-    const obj = structuredClone(mine ?? {});
-    if (mergeSetting(key,obj,isObj(theirs) ? theirs : {},sent.savedAt ?? {},incoming,times,{stampedOnly:true})) settings[key] = obj;
+    const out = cells(mine,latest?.checkFixes?.[kind],`f:${kind}/`);
+    if (out) checkFixes[kind] = out;
   }
-  for (const [path, stamp] of Object.entries(incoming)) {
-    if (!isObj(stamp) || typeof stamp.at !== "string" || !stamp.at) continue;
-    if (path.startsWith("p:") || path.startsWith("s:payoutChecks/")) continue;
-    const match = /^(s|f):([^/]+)(?:\/(.+))?$/.exec(path);
-    let target, source, key;
-    if (path.startsWith("e:")) {
-      target=reportEdits; source=latest.reportEdits; key=path.slice(2);
-    } else if (match) {
-      const [,kind,field,sub] = match;
-      if (Object.hasOwn(Object.prototype,field) || (kind === "s" && sub !== undefined && Object.hasOwn(GROUPS,field))) continue;
-      const dst = kind === "s" ? settings : checkFixes;
-      const src = kind === "s" ? latest.settings : latest.checkFixes;
-      if (sub === undefined) { target=dst; source=src; key=field; }
-      else {
-        if (dst[field] === sent[kind === "s" ? "settings" : "checkFixes"]?.[field]) dst[field] = {...dst[field]};
-        target=dst[field]; source=src?.[field]; key=sub;
-      }
-    } else continue;
-    if (!isObj(target) || Object.hasOwn(Object.prototype,key)) continue;
-    const cv = source && Object.hasOwn(source,key) ? source[key] : undefined;
-    if (cv === undefined && !stamp.del) continue;
-    if (pickSide(target[key],times[path],cv,stamp) !== "cloud") continue;
-    times[path] = stamp;
-    if (stamp.del) delete target[key]; else target[key] = cv;
-  }
-  if (settings.payoutChecks || latest?.settings?.payoutChecks || Object.keys(incoming).some(p=>p.startsWith("p:") || p.startsWith("s:payoutChecks/"))) {
-    const checks = mergePayouts(settings.payoutChecks,latest?.settings?.payoutChecks,sent.savedAt ?? {},incoming,times);
-    if (Object.keys(checks).length) settings.payoutChecks=checks; else delete settings.payoutChecks;
-  }
-  if (Array.isArray(settings[EST_LOG]) || Array.isArray(latest?.settings?.[EST_LOG])) {
-    settings[EST_LOG] = mergeEstLog(sent.settings?.[EST_LOG], latest?.settings?.[EST_LOG], sent.savedAt?.["s:" + EST_LOG], incoming["s:" + EST_LOG]);
-  }
+  const edits = cells(reportEdits,latest?.reportEdits,"e:") ?? reportEdits;
   const out = {...sent};
-  for (const [k,v] of Object.entries({settings,checkFixes,reportEdits,savedAt:times})) {
+  for (const [k,v] of Object.entries({settings,checkFixes,reportEdits:edits,savedAt:times})) {
     if (Object.keys(v).length || sent[k]) out[k]=v;
   }
   return out;

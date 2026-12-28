@@ -74,14 +74,16 @@ export const NOTE_SPECS = {
     { key: "asOf", label: "확인한 날", type: "date" }, { key: "amount", label: "남은 금액(원)", type: "number" }, { key: "memo", label: "메모", type: "text", ph: "예: 문화상품권 10만 원권 5장" }] },
 } as const satisfies Record<string, { /** 직접 적는 값의 줄 이름 */ name: string; fields: readonly NoteField[] }>;
 export type NoteKind = keyof typeof NOTE_SPECS;
+/** 줄마다 이름(id): 다른 PC와 합칠 때 같은 줄을 알아보는 열쇠(server/value-sync.mjs withIds). 예전에 넣은 줄에는 없다. */
+interface NoteRow { id?: string }
 /** 정부지원금 조건 한 건: 이름·받기 시작한 달(YYYYMM)·고용 유지 기한(YYYYMMDD)·조건 글. 모르면 "". */
-export interface SubsidyNote { name: string; start: string; until: string; terms: string }
+export interface SubsidyNote extends NoteRow { name: string; start: string; until: string; terms: string }
 /** 부서별 남은 연차(사람 이름 없이): 부서 글·남은 일수(모르면 null)·기준일(YYYYMMDD, 모르면 ""). */
-export interface LeaveNote { dept: string; days: number | null; asOf: string }
+export interface LeaveNote extends NoteRow { dept: string; days: number | null; asOf: string }
 /** 경품·상품권으로 볼 계정 코드(비용표 세목 코드, 사용자 카드 2026-12-17: 설정에서 직접 고르기). */
-export interface GiftAcctNote { code: string }
+export interface GiftAcctNote extends NoteRow { code: string }
 /** 남은 상품권: 확인한 날·남은 금액(원, 모르면 null)·메모. */
-export interface GiftStockNote { asOf: string; amount: number | null; memo: string }
+export interface GiftStockNote extends NoteRow { asOf: string; amount: number | null; memo: string }
 export interface WatchNotes { subsidy: SubsidyNote[]; leave: LeaveNote[]; giftAcct: GiftAcctNote[]; giftStock: GiftStockNote[] }
 const realYmd = (d: string) => /^\d{8}$/.test(d) && addDays(d, 0) === d;   // 달력에 있는 날(20261399 같은 것은 버림)
 const realYm = (m: string) => /^\d{6}$/.test(m) && realYmd(`${m}01`);
@@ -97,7 +99,7 @@ export function readWatchNotes(v: unknown): WatchNotes {
     const list = v && typeof v === "object" && Array.isArray((v as Record<string, unknown>)[k]) ? (v as Record<string, unknown[]>)[k]! : [];
     const fields: readonly NoteField[] = NOTE_SPECS[k].fields, first = fields[0]!;
     return list.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && typeof (x as Record<string, unknown>)[first.key] === "string")
-      .map((x) => Object.fromEntries(fields.map((f) => [f.key, noteValue(f.type, x[f.key])])))
+      .map((x) => Object.fromEntries([...fields.map((f) => [f.key, noteValue(f.type, x[f.key])]), ...(typeof x.id === "string" && x.id ? [["id", x.id]] : [])]))
       .filter((x) => x[first.key] !== "");
   };
   return { subsidy: kind("subsidy") as unknown as SubsidyNote[], leave: kind("leave") as unknown as LeaveNote[],

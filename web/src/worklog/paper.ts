@@ -118,7 +118,7 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
   return { page, days: r.kind === "day" ? dayRows(wl, lg, r.start, { said, extra, shown }) : undefined };
 }
 
-/** 월간·연간의 「주요 업무」: 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 연간은 고른 차례와 채울 차례(yearWorks), 월간은 직접 고른 업무 다음에 mainOrder 차례.
+/** 월간·연간의 「주요 업무」: 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 연간은 보고서 줄의 차례 그대로(차례는 draft.ts yearWorks 한 곳), 월간은 직접 고른 업무 다음에 mainOrder 차례.
  *  끝난 업무로 차지 않으면 진행 중인 업무(이 기간에 적은 것, 그다음 앞에서 이어지기만 한 것)로 채운다. 실을 업무가 하나도 없으면 장부 전표 같은 처리 내역(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」). */
 function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[] {
   const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), { byKey: threads, keys } = threadIndex(wl);
@@ -128,7 +128,7 @@ function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[]
   const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []), before: threads.get(id(l))?.entries }));
   const open = (x: { l: Line }) => !!goingOf(x.l);
   const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
-  const xs = r.kind === "year" && r.picks ? all : [...picked, ...mainOrder(all.filter((x) => !open(x)), wl), ...mainOrder(all.filter(open), wl)];
+  const xs = r.kind === "year" ? all : [...picked, ...mainOrder(all.filter((x) => !open(x)), wl), ...mainOrder(all.filter(open), wl)];
   const cut = (x: string, n: number, l: Level) => brief(x, n * l), here = new Set([...all.map((x) => id(x.l)), ...(r.pickOff ?? [])].map(matter));
   type Cand = { own: boolean; row: (l: Level) => MainRow };
   const works = [...new Set(xs)].map((x): Cand => ({ own: x.l.state === "고침" || x.l.state === "원본 바뀜", row: (l) => mainRow(x, goingOf(x.l)?.duty ?? mainDuty(x, wl), l, goingOf(x.l)) }));

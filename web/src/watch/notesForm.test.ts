@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notesFormHtml, notesFromFields, notesProblems, saveNotes, writeNotesKind } from "./notesForm";
+import { idNotesFields, notesFormHtml, notesFromFields, notesProblems, saveNotes, writeNotesKind } from "./notesForm";
 import { memoryBackend } from "../localstore";
 import { WATCH_NOTES } from "../calc/watch";
 import { readWatchNotes, type WatchNotes } from "../calc/watch";
@@ -66,11 +66,11 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
   it("저장 순서: 쓰기가 끝난 뒤에만 저장됨 표시·다시 계산, 쓰기 실패면 둘 다 안 함", async () => {
     const log: string[] = [];
     const n = E;
-    const okRun = await saveNotes("subsidy", n.subsidy, { write: async () => { log.push("write"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
+    const okRun = await saveNotes("subsidy", n.subsidy, [], { write: async () => { log.push("write"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
     expect(okRun).toBe(true);
     expect(log).toEqual(["write", "done", "refresh"]);
     log.length = 0;
-    const bad = await saveNotes("subsidy", n.subsidy, { write: async () => { throw new Error("QuotaExceededError"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
+    const bad = await saveNotes("subsidy", n.subsidy, [], { write: async () => { throw new Error("QuotaExceededError"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
     expect(bad).toBe(false);
     expect(log).toEqual(["fail"]);
   });
@@ -99,7 +99,37 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
     await writeNotesKind(b, "giftStock", [{ asOf: "20261201", amount: 5000, memo: "" }]);
     const got = await b.get(WATCH_NOTES) as Record<string, unknown>;
     expect(got.giftAcct).toEqual([{ code: "81100" }]);
-    expect(got.giftStock).toEqual([{ asOf: "20261201", amount: 5000, memo: "" }]);
+    expect(got.giftStock).toMatchObject([{ asOf: "20261201", amount: 5000, memo: "" }]);
+  });
+  describe("고친 줄만 저장한다(사용자 2026-12-28 「둘 다 고치기」): 다른 탭·다른 PC에서 넣은 줄을 지우지 않게", () => {
+    const L = (dept: string, days: number, id?: string) => ({ dept, days, asOf: "", ...(id ? { id } : {}) });
+    const stored = async (b: ReturnType<typeof memoryBackend>) => readWatchNotes(await b.get(WATCH_NOTES)).leave.map((x) => [x.dept, x.days]);
+    const open = async (...rows: ReturnType<typeof L>[]) => { const b = memoryBackend(); await b.set(WATCH_NOTES, { leave: rows }); return b; };
+    it("저장본의 줄 이름(id)을 읽고, 입력 표에 실었다가 그대로 돌려준다(이름 없는 예전 줄은 내용이 이름)", () => {
+      expect(readWatchNotes({ leave: [L("가", 1, "x")] }).leave).toEqual([L("가", 1, "x")]);
+      const h = notesFormHtml("leave", { ...E, leave: [L("가", 1, "x"), L("나", 2)] });
+      expect(h).toContain('data-wn-id="x"'); expect(h).toContain('data-wn-id="나|2|"');
+      expect(notesFromFields("leave", [{ dept: "가", days: "5", asOf: "", id: "x" }])).toEqual([L("가", 5, "x")]);
+    });
+    it("새로 적은 줄에는 저장할 때 이름을 붙이고, 빈 줄과 이미 이름이 있는 줄은 그대로", () => {
+      const rows: Record<string, string>[] = [{ dept: "가", days: "5", asOf: "", id: "x" }, { dept: "", days: "", asOf: "" }, { dept: "나", days: "2", asOf: "" }];
+      expect(idNotesFields("leave", rows)).toEqual([rows[0], rows[1], { ...rows[2], id: "나|2|" }]);
+    });
+    it("화면을 연 뒤 다른 탭에서 더한 줄·고친 줄은 남고, 지운 줄만 지운다", async () => {
+      const was = [L("가", 1, "a"), L("나", 2, "b"), L("다", 3, "c")], b = await open(L("가", 1, "a"), L("나", 20, "b"), L("다", 3, "c"), L("라", 4, "d"));
+      await writeNotesKind(b, "leave", [L("가", 10, "a"), L("나", 2, "b"), L("마", 5, "e")], was);   // 가를 고치고, 다를 지우고, 마를 더함
+      expect(await stored(b)).toEqual([["가", 10], ["나", 20], ["라", 4], ["마", 5]]);
+    });
+    it("고친 줄은 다른 탭에서 지웠어도 남고, 안 고친 줄은 되살리지 않는다", async () => {
+      const b = await open();
+      await writeNotesKind(b, "leave", [L("가", 10, "a"), L("나", 2, "b")], [L("가", 1, "a"), L("나", 2, "b")]);
+      expect(await stored(b)).toEqual([["가", 10]]);
+    });
+    it("이름 없는 예전 줄을 고치면 그 줄이 바뀌고(둘로 늘지 않음) 처음 이름을 지닌다", async () => {
+      const b = await open(L("가", 1));
+      await writeNotesKind(b, "leave", [L("가", 7, "가|1|")], [L("가", 1, "가|1|")]);
+      expect(readWatchNotes(await b.get(WATCH_NOTES)).leave).toEqual([L("가", 7, "가|1|")]);
+    });
   });
   it("숫자 칸: 브라우저가 받는 1e3·.5 는 받고, 음수는 막는다", () => {
     expect(notesProblems("leave", [{ dept: "가", days: "1e3", asOf: "" }])).toEqual([]);

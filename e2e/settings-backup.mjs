@@ -27,7 +27,7 @@ try {
   for (let i = 0; i < 100 && !sent.some((b) => b.settings?.watchNotes); i++) await page.waitForTimeout(100);
   const last = sent.at(-1);
   assert.equal(last.settings?.watchNotes?.leave?.length, 1, "넣은 칸이 클라우드로 올라가지 않음");
-  assert.ok(last.savedAt["s:watchNotes/leave"]?.at);
+  assert.ok(Object.keys(last.savedAt).some((k) => k.startsWith("s:watchNotes/leave/") && last.savedAt[k].at), "넣은 줄마다 저장한 때가 없음");
   console.log("경영 살핌에 넣은 칸: 저장 뒤 스스로 클라우드에 올라감");
 
   // 계좌를 고치는 사이 다른 기기가 은행·계좌번호를 바꾸면: 섞지 않고 알리고, 칸을 닫으면 바뀐 계좌가 보여 다시 고칠 수 있다.

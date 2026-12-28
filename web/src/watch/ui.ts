@@ -4,11 +4,11 @@ import { refuseInput } from "../failNote";
 import { ftMount } from "../report/filterTable";
 import { mountSheet, revealInSheet } from "../report/sheet";
 import { partTabs, secTabs } from "../secTabs";
-import { formKind, notesFromFields, notesProblems, readNotesFields, saveNotes } from "./notesForm";
+import { formKind, idNotesFields, markNoteIds, markNotesSaved, notesFromFields, notesProblems, readNotesFields, saveNotes, shownNotes } from "./notesForm";
 import { renderWatch, SHEET_ID, watchPanel, type WatchCtx } from "./sheet";
 
 /** save: 직접 적은 값 저장(저장소 쓰기·다시 계산은 main.ts 한 곳). 실패하면 던진다. */
-export function mountWatch(root: HTMLElement, save: { write: <K extends NoteKind>(kind: K, list: WatchNotes[K]) => Promise<void>; refresh: () => Promise<unknown> }) {
+export function mountWatch(root: HTMLElement, save: { write: <K extends NoteKind>(kind: K, list: WatchNotes[K], was: readonly object[]) => Promise<void>; refresh: () => Promise<unknown> }) {
   let c: WatchCtx | null = null, pick: { x: string; k: string } | null = null, chosen: { year: string; to: number } | null = null, waiting: string | null = null;
   const pickOf = (x: string) => (pick?.x === x ? pick.k : null);
   const sheet = mountSheet(root, SHEET_ID, "watchSpan", () => (c ? renderWatch(c) : ""), (x) => (c ? watchPanel(c, x, pickOf(x)) : null), (xr) => {
@@ -70,13 +70,16 @@ export function mountWatch(root: HTMLElement, save: { write: <K extends NoteKind
     const f = formOf(e), kind = f && formKind(f);
     if (!f || !kind || !c?.notes || f.dataset.saving !== undefined) return;
     // 못 읽는 칸은 버리지 않고 그 칸에 까닭을 띄운다(공용 refuseInput).
-    const fields = readNotesFields(f), bad = notesProblems(kind, fields)[0];
+    const read = readNotesFields(f), bad = notesProblems(kind, read)[0];
     if (bad) { refuseInput(f.querySelectorAll("tbody tr[data-wn-row]")[bad.row]?.querySelector<HTMLInputElement>(`[name="${bad.field}"]`) ?? null, bad.why); return; }
+    const fields = idNotesFields(kind, read), list = notesFromFields(kind, fields);
+    markNoteIds(f, fields);
     f.dataset.saving = ""; f.dataset.dirty = ""; msgOf(f).textContent = "저장하는 중…";
-    // 이 종류만 바꿔 쓴다: 다른 종류는 저장 직전 값 그대로(notesForm.ts writeNotesKind). 쓰는 동안 다시 그려져도 고치던 폼은 그대로 옮겨진다.
-    await saveNotes(kind, notesFromFields(kind, fields), {
+    // 이 종류의 고친 줄만 바꿔 쓴다: 나머지는 저장 직전 값 그대로(notesForm.ts writeNotesKind). 쓰는 동안 다시 그려져도 고치던 폼은 그대로 옮겨진다.
+    await saveNotes(kind, list, shownNotes(f, kind), {
       ...save,
       done: () => {
+        markNotesSaved(f, list);
         delete f.dataset.saving;
         const same = JSON.stringify(readNotesFields(f)) === JSON.stringify(fields), msg = same ? "저장했습니다." : "앞서 적은 것은 저장했습니다. 그 뒤에 고친 것은 다시 저장해 주세요.";
         if (same) { delete f.dataset.dirty; c!.saved = { kind, msg }; }
