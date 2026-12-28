@@ -340,8 +340,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
   // 자금계획 줄의 원금 몫: 원전표의 차입금 차변(이자 제외). 원전표를 모르면 null.
   const loanPrincipal = (p: PlanItem, trade: string) => { const v = originOf(p.id); return v.length ? planPrincipal(p.amount, v, trade) : null; };
-  const loanPay = installments(lb.loans, plan.items, asOf, sixTo, loanPrincipal);
-  const loanFc = loanForecastRows(lb.loans, loanPay, plan.items, asOf, loanPrincipal);
+  // 만기 때 남을 잔액은 자금계획의 마지막 달까지 세고(6개월 밖의 상환 계획도 알아보게), 출금에는 6개월 안의 것만 넣는다.
+  const planTo = plan.items.reduce((d, p) => (p.date > d ? p.date : d), sixTo);
+  const loanPayAll = installments(lb.loans, plan.items, asOf, planTo > sixTo ? endOfMonth(addMonths(monthOf(planTo), 1)) : sixTo, loanPrincipal);
+  const loanPay = loanPayAll.map((x) => ({ ...x, events: x.events.filter((e) => e.date <= sixTo) })).filter((x) => x.events.length);
+  const loanFc = loanForecastRows(lb.loans, loanPayAll, plan.items, asOf, loanPrincipal);
   for (const b of loanFc.noDue) missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기일을 알 수 없습니다. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다(만기에 갚을 차입금이면 자금 화면의 차입금 표에서 「만기 상환 예정」과 상환일을 넣으세요)`);
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanPay.some((x) => x.key === b.key))
     missing.push(willRepay(b) ? `${b.name} 차입금 ${wonT(b.balance)}은 상환 예정일(${iso(b.due)})이 지났는데 장부에 잔액이 남아 있어 자금 전망에 상환을 넣지 못했습니다. 상환 전표를 확인하거나 자금 화면의 차입금 표에 새 상환일을 넣으세요` : `${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다. 새 만기일(갚을 차입금이면 「만기 상환 예정」과 상환일)을 자금 화면의 차입금 표에 넣으세요`);
@@ -813,8 +816,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(planOutOn(p));
   // 선수금 가운데 앞으로 행사 원가로 나갈 몫: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
   const advance = advanceHeld({ asOf, opening, lines, allLines: bothYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut), share: budget.costShare });
-  // 만기에 갚는 차입처: 「만기 상환 예정」으로 정했거나 자금계획에 상환이 잡힌 것(전망에 넣은 상환과 같은 짝). 배당 판단·회사 기한이 함께 읽는다.
-  const repay = new Set([...lb.loans.filter(willRepay).map((b) => b.key), ...mf.loanMatches.map((x) => x.trade)]);
+  // 만기에 갚는 차입처: 「만기 상환 예정」으로 정했거나 자금계획에 상환이 잡힌 것(loanForecastRows 의 planned, 6개월 밖도). 배당 판단·회사 기한이 함께 읽는다.
+  const repay = new Set([...lb.loans.filter(willRepay).map((b) => b.key), ...loanFc.planned]);
   // 만기일을 직접 넣은 차입처는 전망과 같은 줄(장부 잔액·넣은 날), 나머지는 차입금현황의 줄마다.
   const ownDue = lb.loans.filter((b) => b.dueFrom === "입력" && b.balance > 0), ownKeys = new Set(ownDue.map((b) => b.key));
   // 오늘 잔액과 곧 나갈 확실한 출금: 6개월 전망의 이번 달(나머지)·다음 달 출금 그대로. 기준일이 달 말일이면 이번 달 몫은 없다.

@@ -485,6 +485,14 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(repay.fourWeeks.expected.filter((e) => /만기/.test(e.label)).map((e) => e.amount)).toEqual([200]);
     expect(repay.soon!.debts.map((d) => d.repay)).toEqual([true]);
   });
+  it("자금계획에 상환이 잡힌 대출은 만기가 6개월 전망 밖이어도 갚는 것으로 본다(배당 판단이 그 원금을 여유로 세지 않게)", () => {
+    const of = (over: Captures) => buildOwn(caps({ wehago_plan_detail: { label: "자금계획", parts: { "date=202706&cd_fitem=1": { at, rows: [{ date: "20270618", yn_inout: "지급", nm_fitem: "차입금 상환", cd_trade: "92", nm_trade: "은행92", mn_fplan: "200" }] } } }, ...over } as Captures), "20261130", { minCash: 0, loanDue: { "92": "20270620" } })!.model;
+    const open = (rows: object[]) => ({ wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, ...rows] } } } }) as Captures;
+    const m = of(open([{ cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }]));
+    expect(m.soon!.debts).toEqual([{ trade: "92", name: "은행92", due: "20270620", amount: 200, repay: true }]);
+    expect(m.loans!.map((l) => l.repay)).toEqual([true]);
+    expect(m.sixMonths.at(-1)!.month).toBe("2027-05");
+  });
   it("차입금현황에 줄이 여럿인 차입처도 넣은 상환일로 전망과 배당 판단이 같다. 상환일이 지나면 연장이 아니라 확인하라고 알린다", () => {
     const open = { wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 230, cd_trade: "92", nm_trade: "은행92" }] } } },
       wehago_loans: { label: "차입금현황", parts: { a: { at, rows: [{ cd_trade: "92", nm_trade: "은행92", mn_janac: "100", da_expire: "20261115", ty_refund2: "일시" }, { cd_trade: "92", nm_trade: "은행92", mn_janac: "130", da_expire: "20300101", ty_refund2: "일시" }] } } } } as Captures;

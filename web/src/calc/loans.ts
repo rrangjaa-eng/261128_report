@@ -161,20 +161,22 @@ const isPayoff = (b: LoanBook, p: PlanItem, left: number, of: PrincipalOf) =>
 const plannedOuts = (b: LoanBook, plan: readonly PlanItem[], asOf: string) =>
   plan.filter((p) => p.direction === "out" && p.date > asOf && tradeKey(p.tradeCode) === b.key).sort((x, y) => x.date.localeCompare(y.date));
 
-/** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부에서 만기 전에 나갈 원금(분할 상환 예상 pays, 자금계획의 원금)을 뺀 것(두 번 세지 않게), 만기는 쓰는 만기일(입력 우선), repay = 만기에 갚는 것(willRepay). 만기를 모르는 건은 뺀다(noDue 로 따로 알림). */
-export function loanForecastRows(loans: LoanBook[], pays: readonly Installment[] = [], plan: readonly PlanItem[] = [], asOf = "", of: PrincipalOf = unknownPrincipal): { rows: RawRow[]; noDue: LoanBook[] } {
+/** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부에서 만기 전에 나갈 원금(분할 상환 예상 pays, 자금계획의 원금)을 뺀 것(두 번 세지 않게), 만기는 쓰는 만기일(입력 우선), repay = 만기에 갚는 것(willRepay). 만기를 모르는 건은 뺀다(noDue 로 따로 알림).
+ *  planned = 자금계획에 만기 상환이 잡힌 차입처. 전망 기간 밖의 만기도 본다(배당 판단은 더 먼 만기까지 보므로). */
+export function loanForecastRows(loans: LoanBook[], pays: readonly Installment[] = [], plan: readonly PlanItem[] = [], asOf = "", of: PrincipalOf = unknownPrincipal): { rows: RawRow[]; noDue: LoanBook[]; planned: Set<string> } {
+  const planned = new Set<string>();
   const withDue = loans.filter((b) => b.due && b.balance > 0);
   const leftAtDue = (b: LoanBook) => {
     let left = b.balance - pays.filter((p) => p.key === b.key).reduce((s, p) => s + p.events.reduce((t, e) => t + (e.date <= b.due! ? e.amount : 0), 0), 0);
     for (const p of plannedOuts(b, plan, asOf)) {
-      if (isPayoff(b, p, left, of)) return p.amount === left ? left : 0;   // 이 줄이 만기 상환. 이자를 합쳐 낸 줄은 금액으로 짝지을 수 없어, 남은 것이 없다고 넘긴다
+      if (isPayoff(b, p, left, of)) { planned.add(b.key); return p.amount === left ? left : 0; }   // 이 줄이 만기 상환. 이자를 합쳐 낸 줄은 금액으로 짝지을 수 없어, 남은 것이 없다고 넘긴다
       if (p.date <= b.due!) left -= of(p, b.key) ?? 0;
     }
     return Math.max(left, 0);
   };
   return {
     rows: withDue.map((b) => ({ cd_trade: b.key, nm_trade: b.name, mn_janac: leftAtDue(b), da_expire: b.due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") })),
-    noDue: loans.filter((b) => !b.due && b.balance > 0),
+    noDue: loans.filter((b) => !b.due && b.balance > 0), planned,
   };
 }
 
