@@ -7,7 +7,7 @@ import { setLedger } from "./ledger";
 import { emptyWorklog, type Entry, type Report, type Worklog } from "./model";
 import { buildHtml, reportHtml, reportPaper } from "./paper";
 
-const FIXED = import.meta.glob(["./briefDoc.ts", "./digestPart.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const FIXED = import.meta.glob(["./briefDoc.ts", "./digestPart.ts", "./uiParts.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const t = "2099-03-05T01:00:00Z", NOW = "2099-12-28T01:00:00Z", TODAY = "2099-12-28";
 const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", kind: "정기", text, qty: [], createdAt: t, updatedAt: t, ...x });
 const wl: Worklog = { ...emptyWorklog(), entries: [

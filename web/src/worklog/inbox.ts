@@ -74,14 +74,21 @@ export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: str
   return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), ...(prev.projSeen ? { projSeen: prev.projSeen } : {}), ...(prev.briefs ? { briefs: prev.briefs } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, filled, expired: all.length - keep.length, rejected };
 }
 const BRIEFS = 30;
-/** 글이 그 일지를 말하는지: 글의 두 글자 묶음이 일지(제목·까닭·방법·결과)에 40% 넘게 들어 있어야 한다. 번호를 잘못 적으면 절차 연표의 날짜가 틀린다(2026-12-28). */
-const SAME = 0.4;
-const squash = (s: string) => s.toLowerCase().replace(/[^가-힣a-z0-9]/g, "");
-const tells = (text: string, e: Record<string, unknown>) => { const s = squash(text), all = squash(["text", "cause", "problem", "action", "result"].map((k) => String(e[k] ?? "")).join("")), pairs = [...new Set([...s].slice(1).map((c, i) => s[i] + c))]; return pairs.filter((p) => all.includes(p)).length >= pairs.length * SAME; };
+/** 글이 그 일지를 말하는 정도(0~1): 글의 두 글자 묶음 가운데 일지(제목·까닭·방법·결과)에 있는 몫. 번호를 잘못 적으면 절차 연표의 날짜가 틀린다(2026-12-28). */
+const squash = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^가-힣a-z0-9]/g, "");
+const bodyOf = (e: Record<string, unknown>) => squash(["text", "cause", "problem", "action", "result"].map((k) => String(e[k] ?? "")).join(" "));
+const near = (text: string, body: string) => { const s = squash(text), pairs = [...new Set([...s].slice(1).map((c, i) => s[i] + c))]; return pairs.length ? pairs.filter((p) => body.includes(p)).length / pairs.length : 0; };
+/** 말만 바꿔 쓴 글은 겹침이 적어도 맞을 수 있다. 그래서 겹침 하나로 정하지 않고, 받은 일지 가운데 이만큼 더 맞는 것이 따로 있을 때 거절한다. */
+const CLOSER = 0.2;
 /** 초안의 일지 번호가 받은 자료에 있고, 절차·미완료 업무의 글이 그 일지와 맞는지. 어긋난 줄의 이름. */
 function strayIds(b: Digest, entries: unknown): string[] {
-  const by = new Map((Array.isArray(entries) ? entries : []).filter(isObj).map((e) => [e.id, e])), GONE = "(받은 자료에 없는 일지)";
-  const line = (where: string, id: string, text: string) => { const e = by.get(id); return !e ? [`${where}${GONE}`] : tells(text, e) ? [] : [`${where}(${String(e.date)} 「${String(e.text)}」와 다른 내용)`]; };
+  const all = (Array.isArray(entries) ? entries : []).filter(isObj).map((e) => ({ e, body: bodyOf(e) })), by = new Map(all.map((x) => [x.e.id, x])), GONE = "(받은 자료에 없는 일지)";
+  const name = (e: Record<string, unknown>) => `${String(e.date)} 「${String(e.text)}」`;
+  const line = (where: string, id: string, text: string) => {
+    const x = by.get(id); if (!x) return [`${where}${GONE}`];
+    const own = near(text, x.body), best = all.reduce((a, y) => { const n = near(text, y.body); return n > a.n ? { n, e: y.e } : a; }, { n: own, e: x.e });
+    return best.n - own >= CLOSER ? [`${where}(${name(x.e)}보다 ${name(best.e)}에 가까움: ${String(best.e.id)})`] : own ? [] : [`${where}(${name(x.e)}와 다른 내용)`];
+  };
   return [...b.topics.flatMap((t, i) => (t.ids.every((id) => by.has(id)) ? [] : [`과제 ${i + 1}${GONE}`])), ...b.steps.flatMap((x, i) => line(`절차 ${i + 1}`, x.id, x.text)), ...b.open.flatMap((x, i) => line(`미완료 업무 ${i + 1}`, x.id, x.what))];
 }
 /** 예약 작업의 업무 보고 초안 저장: 같은 보고(종류·첫날)의 앞 초안은 바꾸고, 줄과 읽은 때는 그대로 둔다. 너무 길거나 금액·주소가 든 초안은 던진다.
@@ -92,7 +99,7 @@ export function mergeBrief(prev: unknown, add: unknown, source: unknown, now: st
   const b = readDigest({ ...add, at: now }), bad = digestFaults({ ...add, at: now });
   if (!b || bad.length) throw new Error(`보고 초안을 고쳐야 합니다(너무 길거나, 금액·주소·번호가 있거나, 보고서 용어가 아니거나, 칸이 어긋남): ${bad.join(", ")}`);
   const stray = strayIds(b, source.entries);
-  if (stray.length) throw new Error(`일지 번호를 고쳐야 합니다: ${stray.join(", ")}`);
+  if (stray.length) throw new Error(`절차·미완료 업무의 글과 일지가 맞지 않습니다. 번호가 틀렸으면 번호를, 번호가 맞으면 번호는 두고 그 일지에 적힌 낱말로 글을 고쳐 주세요: ${stray.join(", ")}`);
   const rest = (prev.briefs ?? []).filter((x) => x.kind !== b.kind || x.start !== b.start);
   return { ...prev, briefs: [{ ...b, src: source.src }, ...rest].sort((x, y) => y.at.localeCompare(x.at)).slice(0, BRIEFS) };
 }

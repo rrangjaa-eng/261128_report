@@ -65,12 +65,12 @@ export function digestOf(r: Pick<Report, "digest">): ReportDigest | null {
   return { ...keyed(d), touched, ...(ok ? { ok } : {}), ...(off ? { off } : {}) };
 }
 
-/** 요약 글에서만 더 보는 금액: 「원」 없이 적은 억·만과 일곱~아홉 자리 수. 날짜(20261224)와 「1만 명」 같은 개수는 된다. */
-const AMOUNT = /\d\s*[십백천]?\s*[만억](?!기|\s*(명|건|개|장|회|부|시간))|(?<!\d)(?!(19|20)\d{6}(?!\d))\d{7,9}(?!\d)/;
+/** 요약 글에서만 더 보는 금액: 「원」 없이 적은 억·만과 일곱~아홉 자리 수. 날짜(20261224), 「1만 명」 같은 개수, 「17 만기」는 된다. 낱말이 거기서 끝나야 개수·만기로 본다(「5000만 개선」·「5천만기금」은 금액). */
+const AMOUNT = /\d\s*[십백천]?\s*(?:억|만(?!(?:\s*(?:명|건|개|장|회|부|시간)|기(?:연장|도래|일)?)(?:을|를|이|가|은|는|도|로|에|의|씩|까지|부터)?(?![가-힣])))|(?<!\d)(?!(19|20)\d{6}(?!\d))\d{7,9}(?!\d)/;
 /** 보고서에 쓰지 않는 말투(사용자 2026-12-28 「큰일이었다, 큰일 이런게 업무적 용어는 아니고」). 쓰는 말은 docs/worklog-inbox.md 「문장 규칙」. 정해진 글도 이것으로 막는다(briefDoc.test.ts). */
-export const COLLOQUIAL = /큰\s?일(?=[이은을로과에도 .,」]|$)|(?<![가-힣])돈(?=[을이은도 .,」]|으로|$)|되풀이/;
-/** 문장으로 쓰는 칸(요약·한 일·의미)의 말투: 실장이 대표에게 보고하듯 문장마다 「…니다.」로 끝낸다(사용자 2026-12-28). */
-const formal = (s: string) => s.trim().split(/(?<=\.)\s+/).every((x) => /니다\.$/.test(x));
+export const COLLOQUIAL = /큰일|(?:큰 일|(?<![가-힣])돈)(?=(?:이었|이다|입니다|(?:이|은|을|의|에|로|으로|과|도|만|들|부터)(?![가-힣])|(?![가-힣])))|되풀이/;
+/** 문장으로 쓰는 칸(요약·한 일·의미)의 말투: 실장이 대표에게 보고하듯 문장마다 「…ㅂ니다.」로 끝낸다(사용자 2026-12-28). 한글 뒤의 점만 문장 끝이다(「12. 9.」의 점은 아님). */
+const formal = (s: string) => s.trim().split(/(?<=[가-힣)][.!?])\s*/).filter(Boolean).every((x) => /[가-힣]니다\.$/.test(x) && (x.charCodeAt(x.length - 4) - 0xac00) % 28 === 17);
 /** 저장하기 전에 볼 것: 너무 길거나 저장하면 안 되는 말(금액·주소·번호)이 든 칸의 이름. 비었으면 괜찮다. */
 export function digestFaults(v: unknown): string[] {
   const d = readDigest(v);
@@ -80,10 +80,10 @@ export function digestFaults(v: unknown): string[] {
   const many = (where: string, x: unknown, max: number) => { if (list(x).length > max) out.push(`${where} ${cnt(max)}개까지`); };
   many("요약", v.sum, MAX.sums); many("과제", v.topics, MAX.topics); many("절차", v.steps, MAX.steps); many("미완료 업무", v.open, MAX.opens);
   list(v.sum).forEach((x) => say("요약", x, MAX.sum));
-  objs(v.topics).forEach((t, i) => { if (!text(t.name, MAX.name)) out.push(`과제 ${i + 1} 이름`); for (const k of ["name", "title"] as const) see(`과제 ${i + 1}`, t[k], MAX[k]); for (const k of ["what", "mean"] as const) say(`과제 ${i + 1}`, t[k], MAX[k]); if (text(t.title, MAX.title)) { if (!text(t.what, MAX.what)) out.push(`과제 ${i + 1} 한 일`); if (!text(t.mean, MAX.mean)) out.push(`과제 ${i + 1} 의미`); } if (list(t.books).some((x) => typeof x !== "string" || x.trim().length > 60 || PRIVATE.test(x))) out.push(`과제 ${i + 1} 장부 적요`); if (!list(t.ids).length) out.push(`과제 ${i + 1} 일지 번호`); });
+  objs(v.topics).forEach((t, i) => { if (!text(t.name, MAX.name)) out.push(`과제 ${i + 1} 이름`); for (const k of ["name", "title"] as const) see(`과제 ${i + 1}`, t[k], MAX[k]); for (const k of ["what", "mean"] as const) say(`과제 ${i + 1}`, t[k], MAX[k]); if (text(t.title, MAX.title)) { if (!text(t.what, MAX.what)) out.push(`과제 ${i + 1} 한 일`); if (!text(t.mean, MAX.mean)) out.push(`과제 ${i + 1} 의미`); } if (list(t.books).some((x) => typeof x !== "string" || x.trim().length > 60 || PRIVATE.test(x))) out.push(`과제 ${i + 1} 장부 적요`); if (!list(t.ids).length || list(t.ids).some((x) => !idOf(x))) out.push(`과제 ${i + 1} 일지 번호`); });
   if (isObj(v.areas)) for (const [a, x] of Object.entries(v.areas)) { if (!(AREAS as readonly string[]).includes(a)) out.push(`분야 이름 ${a}`); see(`분야 ${a}`, x, MAX.area); }
-  objs(v.steps).forEach((x, i) => see(`절차 ${i + 1}`, x.text, MAX.step));
-  objs(v.open).forEach((x, i) => { see(`미완료 업무 ${i + 1}`, x.what, MAX.open); see(`미완료 업무 ${i + 1}`, x.left, MAX.left); });
+  objs(v.steps).forEach((x, i) => { see(`절차 ${i + 1}`, x.text, MAX.step); if (!idOf(x.id) || !text(x.text, MAX.step)) out.push(`절차 ${i + 1} 일지 번호나 글`); });
+  objs(v.open).forEach((x, i) => { see(`미완료 업무 ${i + 1}`, x.what, MAX.open); see(`미완료 업무 ${i + 1}`, x.left, MAX.left); if (!idOf(x.id) || !text(x.what, MAX.open)) out.push(`미완료 업무 ${i + 1} 일지 번호나 글`); });
   return [...new Set(out)];
 }
 

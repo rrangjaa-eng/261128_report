@@ -262,9 +262,17 @@ describe("업무 보고 초안(briefs)", () => {
     const step = (id: string) => ({ ...brief("2031-01-01", "글입니다."), steps: [{ id, text: "매입 세금계산서 프로젝트 번호 필수 기재 시행" }] }), open = (id: string) => ({ ...brief("2031-01-01", "글입니다."), open: [{ id, what: "사무실 비품 구매", left: "영수증 미수령" }] });
     const put = (b: unknown) => mergeBrief(base, b, src("2031-01-01"), now);
     expect(put(step("a")).briefs![0]!.steps).toHaveLength(1); expect(put(open("b")).briefs![0]!.open).toHaveLength(1);
-    expect(() => put(step("b"))).toThrow("절차 1(2031-01-30 「사무실 비품 구매」와 다른 내용)"); expect(() => put(open("a"))).toThrow("미완료 업무 1(2031-01-12");
+    expect(() => put(step("b"))).toThrow("절차 1(2031-01-30 「사무실 비품 구매」보다 2031-01-12 「매입세금계산서"); expect(() => put(open("a"))).toThrow("미완료 업무 1(2031-01-12"); expect(() => put({ ...step("a"), steps: [{ id: "a", text: "주차 등록" }] })).toThrow("와 다른 내용)");
     expect(() => put(step("없음"))).toThrow("절차 1(받은 자료에 없는 일지)");
     expect(() => put({ ...brief("2031-01-01", "글입니다."), topics: [{ name: "가", ids: ["a", "없음"] }] })).toThrow("과제 1(받은 자료에 없는 일지)");
+  });
+  it("절차 글은 받은 일지 모두와 견준다: 더 맞는 일지가 따로 있을 때만 거절하고, 말만 바꿔 쓴 글은 받는다", () => {
+    const logs = [["a", "지급요청은 매주 수요일까지 올리도록 전 직원 공지"], ["b", "견적 양식 하나로 맞춤"], ["c", "법인카드 사용 내역 확인 안내"], ["d", "법인카드 사용기준 제정해 전 직원 안내"], ["e", "퇴직연금 가입자 명부 제출"], ["f", "퇴직연금 도입 규약신고 절차 정리"], ["g", "카드 증빙은 말일까지 내도록 안내"]].map(([id, text], i) => ({ id, text, date: `2031-01-${10 + i}` }));
+    const put = (id: string, text: string, entries: unknown = logs) => () => mergeBrief(base, { ...brief("2031-01-01", "글입니다."), steps: [{ id, text }] }, { ...src("2031-01-01"), entries }, now);
+    for (const [id, text] of [["a", "지급 요청 마감일 신설"], ["b", "견적서 양식 통일"], ["d", "법인카드 사용 기준 안내"], ["f", "퇴직연금 규약 신고"], ["g", "카드 영수증 제출 기한 신설"]] as const) expect(put(id, text), text).not.toThrow();
+    expect(put("c", "법인카드 사용 기준 안내")).toThrow("절차 1(2031-01-12 「법인카드 사용 내역 확인 안내」보다 2031-01-13 「법인카드 사용기준 제정해 전 직원 안내」에 가까움: d)");
+    expect(put("e", "퇴직연금 규약 신고")).toThrow("에 가까움: f)"); expect(put("e", "퇴직연금 규약 신고")).toThrow("번호가 맞으면");
+    expect(put("b", "견적서 양식 개정", logs.map((x) => ({ ...x, text: x.text!.normalize("NFD") })))).not.toThrow();   // 파일 이름에서 온 글은 자모가 풀려 있다
   });
   it("줄을 더할 때 보고 초안을 지우지 않는다", () => {
     const a = mergeBrief(base, brief("2031-01-01", "글입니다."), src("2031-01-01"), now);
