@@ -6,7 +6,7 @@ import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { plValue } from "./profit";
 import { tradeKey, voucherKey, addVoucherLine, groupByVoucher } from "./keys";
-import { lineId, toIso, mdPad as md } from "./util";
+import { daysBetween, lineId, toIso, mdPad as md } from "./util";
 import { duplicateLines } from "./dupvouchers";
 import type { CardUse } from "./recurring";
 import type { CheckFixes } from "./fixes";
@@ -22,31 +22,35 @@ export type ClueRule =
   | "cost_unreq" | "cost_other_req" | "req_elsewhere" | "cost_sga" | "voucher_nocode" | "req_bundle" | "req_amount_off" | "cost_dup"
   | "card_vat" | "req_not_yet" | "req_pending" | "req_stale" | "req_ambiguous" | "same_amount" | "future_date";
 
+/** 전표가 이 날수보다 더 앞서면 그 요청·행사의 전표로 보지 않는다(사용자 카드 2026-12-28 「훨씬 앞선 전표는 짚지 않게」).
+ *  실제 자료(2026-12-28)에서 제대로 이어진 것 가운데 가장 이른 것: 요청 749건은 등록 70일 전, 계산서 254줄은 행사 시작 263일 전, 원가 1,614줄은 226일 전. */
+export const REQ_LEAD_DAYS = 90, EVENT_LEAD_DAYS = 270;
+
 /** 원인 종류 목록(화면의 「원인 종류」 표와 거르기 단추). side = 매출 쪽인지 원가 쪽인지. how = 무엇을 보고 짚나. */
 export const CLUE_RULES: { key: ClueRule; side: "매출" | "원가" | "기간"; name: string; how: string }[] = [
   { key: "rev_none", side: "매출", name: "매출 계산서 없음", how: "장부 매출 0. 행사일이 지났는지로 발행 누락인지 행사 전인지 가름" },
   { key: "rev_vat", side: "매출", name: "견적을 부가세 포함으로 적음", how: "장부 매출 = 견적 ÷ 1.1" },
   { key: "rev_partial", side: "매출", name: "계산서 일부만 발행", how: "장부 매출 < 견적. 발행한 계산서 장수와 남은 금액" },
   { key: "rev_over", side: "매출", name: "견적보다 계산서 더 발행", how: "장부 매출 > 견적. 계산서 줄" },
-  { key: "rev_other_quote", side: "매출", name: "다른 프로젝트 계산서로 보임", how: "이 코드 계산서 한 장 금액이 다른 프로젝트 견적과 같고, 그 프로젝트는 매출이 모자람" },
-  { key: "rev_nocode", side: "매출", name: "계산서에 프로젝트 코드 빠짐", how: "이 프로젝트 매출 거래처 코드의 매출 줄 중 프로젝트 코드가 없는 줄(모자란 금액 안쪽)" },
-  { key: "rev_othercode", side: "매출", name: "계산서가 다른 프로젝트 코드로 들어감", how: "같은 거래처 코드 매출 줄이 견적보다 더 발행된 다른 프로젝트에 있음(모자란 금액 안쪽)" },
+  { key: "rev_other_quote", side: "매출", name: "다른 프로젝트 계산서로 보임", how: `이 코드 계산서 한 장 금액이 다른 프로젝트 견적과 같고, 그 프로젝트는 매출이 모자람(그 행사 시작보다 ${EVENT_LEAD_DAYS}일 넘게 앞선 계산서는 뺌)` },
+  { key: "rev_nocode", side: "매출", name: "계산서에 프로젝트 코드 빠짐", how: `이 프로젝트 매출 거래처 코드의 매출 줄 중 프로젝트 코드가 없는 줄(모자란 금액 안쪽, 행사 시작보다 ${EVENT_LEAD_DAYS}일 넘게 앞선 줄은 뺌)` },
+  { key: "rev_othercode", side: "매출", name: "계산서가 다른 프로젝트 코드로 들어감", how: `같은 거래처 코드 매출 줄이 견적보다 더 발행된 다른 프로젝트에 있음(모자란 금액 안쪽, 행사 시작보다 ${EVENT_LEAD_DAYS}일 넘게 앞선 줄은 뺌)` },
   { key: "rev_dup", side: "매출", name: "계산서 중복 의심", how: "중복 입력 의심 전표(같은 날·같은 계정·거래처·프로젝트·금액, 전표번호만 다름, 취소된 것 뺌)의 이 코드 매출 줄" },
   { key: "rev_cancel", side: "매출", name: "매출 취소(수정 계산서)", how: "이 코드에 금액이 음수인 매출 줄" },
   { key: "cost_unreq", side: "원가", name: "지급요청 없이 들어온 원가", how: "이 코드 원가 줄 중 지급요청과 이어지지 않은 줄(장부 원가 > 실행가일 때)" },
-  { key: "cost_other_req", side: "원가", name: "다른 프로젝트 요청 건이 이 코드로 들어옴", how: "이어지지 않은 원가 줄과 거래처 코드·금액이 같은 다른 프로젝트의 지급요청(장부에서 못 찾은 것)" },
-  { key: "req_elsewhere", side: "원가", name: "이 프로젝트 요청이 다른 곳에 입력됨", how: "장부에서 못 찾은 이 프로젝트 요청과 거래처 코드·금액이 같은 원가 줄이 다른 프로젝트 코드나 코드 없이 있음" },
+  { key: "cost_other_req", side: "원가", name: "다른 프로젝트 요청 건이 이 코드로 들어옴", how: `이어지지 않은 원가 줄과 거래처 코드·금액이 같은 다른 프로젝트의 지급요청(장부에서 못 찾은 것, 전표가 요청 등록보다 ${REQ_LEAD_DAYS}일 넘게 앞서면 뺌)` },
+  { key: "req_elsewhere", side: "원가", name: "이 프로젝트 요청이 다른 곳에 입력됨", how: `장부에서 못 찾은 이 프로젝트 요청과 거래처 코드·금액이 같은 원가 줄이 다른 프로젝트 코드나 코드 없이 있음(요청 등록보다 ${REQ_LEAD_DAYS}일 넘게 앞선 줄은 뺌)` },
   { key: "cost_sga", side: "원가", name: "원가를 판관비 계정으로 입력", how: "이 코드가 붙은 판관비 계정 줄(장부 원가에서 빠짐)" },
   { key: "voucher_nocode", side: "원가", name: "같은 전표 안에서 프로젝트 코드 빠짐", how: "이 코드 줄과 같은 전표번호에 프로젝트 코드 없는 매출·원가 줄" },
-  { key: "req_bundle", side: "원가", name: "여러 요청을 한 번에 지급", how: "이어지지 않은 원가 줄 하나 = 같은 거래처 코드의 못 찾은 요청 여럿의 합" },
-  { key: "req_amount_off", side: "원가", name: "요청과 장부 금액이 조금 다름", how: "같은 거래처 코드의 못 찾은 요청과 이어지지 않은 원가 줄 금액 차이 10% 안쪽(끝수·할인·원천세)" },
+  { key: "req_bundle", side: "원가", name: "여러 요청을 한 번에 지급", how: `이어지지 않은 원가 줄 하나 = 같은 거래처 코드의 못 찾은 요청 여럿의 합(전표가 요청 등록보다 ${REQ_LEAD_DAYS}일 넘게 앞서면 뺌)` },
+  { key: "req_amount_off", side: "원가", name: "요청과 장부 금액이 조금 다름", how: `같은 거래처 코드의 못 찾은 요청과 이어지지 않은 원가 줄 금액 차이 10% 안쪽(끝수·할인·원천세, 전표가 요청 등록보다 ${REQ_LEAD_DAYS}일 넘게 앞서면 뺌)` },
   { key: "cost_dup", side: "원가", name: "원가 중복 입력 의심", how: "중복 입력 의심 전표(같은 날·같은 계정·거래처·프로젝트·금액, 전표번호만 다름, 취소된 것 뺌)의 이 코드 원가 줄" },
   { key: "card_vat", side: "원가", name: "카드 결제 부가세 몫", how: "법인카드 지급요청의 부가세(요청액 ÷ 11). 실행가엔 들어 있고 장부 원가엔 없음" },
   { key: "req_not_yet", side: "원가", name: "실행가 중 아직 요청 안 함", how: "실행가 − 지급요청 합계(부가세 뺌)" },
   { key: "req_pending", side: "원가", name: "승인 전 지급요청", how: "아직 장부에 없는 요청(지급 뒤 들어옴)" },
   { key: "req_stale", side: "원가", name: "출금됐는데 장부에 없는 요청", how: "대표 승인까지 끝났는데 같은 코드·금액 원가 줄이 없음" },
   { key: "req_ambiguous", side: "원가", name: "장부 줄을 하나로 못 고른 요청", how: "같은 코드·금액 원가 줄이 여럿" },
-  { key: "same_amount", side: "원가", name: "남은 차이와 같은 금액 줄", how: "나머지 원가 차이와 금액(또는 ÷1.1)이 같은 다른 코드·코드 없는 원가 줄이 하나" },
+  { key: "same_amount", side: "원가", name: "남은 차이와 같은 금액 줄", how: `나머지 원가 차이와 금액(또는 ÷1.1)이 같은 다른 코드·코드 없는 원가 줄이 하나(행사 시작보다 ${EVENT_LEAD_DAYS}일 넘게 앞선 줄은 뺌)` },
   { key: "future_date", side: "기간", name: "오늘 뒤 날짜 전표", how: "이 코드의 매출·원가 줄 중 날짜가 오늘 뒤(아직 셈에 안 들어감)" },
 ];
 
@@ -61,8 +65,8 @@ export const CLUE_SUSPECT: Record<ClueRule, boolean> = {
 export interface ClueRow { code: string; quote: number; budget: number; revenue: number; cost: number; diff: number; parts: { key: string; amount: number }[];
   event: string | null; /** 원가 쪽 원인을 보는 프로젝트(팀장 승인, 사용자 2026-12-04). */ costScope: boolean }
 /** client = 인트라넷 클라이언트의 거래처코드(trades.ts 표가 하나로 정한 것만). 이 코드 매출이 없을 때만 쓴다. */
-export interface SaleRow { code: string; quote: number; revenue: number; client?: string | null }
-export interface CluePay { id: string; /** 화면에 보이는 목록 번호 */ no?: string; code: string | null; trade: string | null; amount: number; partner: string;
+export interface SaleRow { code: string; quote: number; revenue: number; client?: string | null; /** 행사 시작하는 날(YYYYMMDD). 모르면 날짜로 거르지 않는다. */ start?: string | null }
+export interface CluePay { id: string; /** 화면에 보이는 목록 번호 */ no?: string; code: string | null; trade: string | null; amount: number; partner: string; /** 인트라넷 등록일(YYYYMMDD). 모르면 날짜로 거르지 않는다. */ reg?: string | null;
   status: "matched" | "liab" | "stale" | "pending" | "ambiguous" | "rejected" | "other" }
 export interface ClueInput {
   asOf: string;
@@ -71,6 +75,8 @@ export interface ClueInput {
   projects: readonly SaleRow[];
   /** 올해 + 작년 분개장(오늘 뒤 날짜 포함). */
   lines: JournalLine[];
+  /** 재작년 분개장(있으면). 이 코드의 매출 줄만 계산서 장수·거래처·근거 줄로 쓴다. 요청 맞추기·중복 의심·코드 없는 매출 후보에는 넣지 않는다(오래된 같은 금액 줄은 후보만 늘린다). */
+  older?: readonly JournalLine[];
   pays: CluePay[];
   /** 지급요청과 이어진 장부 원가 줄. */
   linked: Set<JournalLine>;
@@ -86,6 +92,10 @@ export interface Clue { rule: ClueRule; text: string; amount: number; lines: Clu
 export interface Billed { amount: number; text: string; all: boolean }
 /** 견적과 장부 매출이 이 안쪽으로 다르면 같은 것으로 본다(계산서 미발행 판정·반대 근거가 함께 쓴다). */
 export const INVOICE_SLACK = 100_000;
+const tooEarly = (l: JournalLine, day: string | null | undefined, max: number) => !!day && daysBetween(l.date, day) > max;
+/** 요청보다 훨씬 앞선 전표 · 행사보다 훨씬 앞선 전표. */
+const beforeReq = (l: JournalLine, p: CluePay) => tooEarly(l, p.reg, REQ_LEAD_DAYS);
+const beforeEvent = (l: JournalLine, x: SaleRow | undefined) => tooEarly(l, x?.start, EVENT_LEAD_DAYS);
 
 const r0 = (v: number) => Math.round(v) + 0;
 const revA = plValue, costA = plValue;   // 정상 방향 금액은 profit.ts 한 곳
@@ -138,6 +148,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
   const slot = (c: string | null) => by.get(c) ?? by.set(c, { rev: [], cost: [], sga: [], future: [] }).get(c)!;
   const byVoucher = new Map<string, JournalLine[]>();
   const revAll: JournalLine[] = [];
+  for (const l of inp.older ?? []) if (l.projectCode && isRevenue(l.account)) slot(l.projectCode).rev.push(l);
   for (const l of inp.lines) {
     const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
     const sga = !rev && !cost && plSection(l.account) === "판관비";
@@ -169,7 +180,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     const elsewhere = costFree.filter((l) => l.projectCode !== r.code);
     // 이 프로젝트의 못 찾은 요청 ↔ 이어지지 않은 이 코드 원가 줄: 묶음 지급, 금액이 조금 다름
     for (const l of un) {
-      const same = myUnfound.filter((p) => !usedReq.has(p.id) && p.trade === tradeKey(l.tradeCode));
+      const same = myUnfound.filter((p) => !usedReq.has(p.id) && p.trade === tradeKey(l.tradeCode) && !beforeReq(l, p));
       if (same.length < 2 || same.length > 12) continue;
       let found: CluePay[] | null = null;
       for (let m = 1; m < 1 << same.length && !found; m++) {
@@ -181,7 +192,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     }
     for (const l of un) {
       if (used.has(l)) continue;
-      const near = myUnfound.filter((p) => !usedReq.has(p.id) && p.trade === tradeKey(l.tradeCode) && !fitsPay(costA(l), p.amount, local)
+      const near = myUnfound.filter((p) => !usedReq.has(p.id) && p.trade === tradeKey(l.tradeCode) && !beforeReq(l, p) && !fitsPay(costA(l), p.amount, local)
         && [p.amount, netOfGross(p.amount)].some((v) => Math.abs(costA(l) - v) <= v * 0.1));
       if (near.length !== 1) continue;
       const p = near[0]!, base = [p.amount, netOfGross(p.amount)].sort((a, b) => Math.abs(costA(l) - a) - Math.abs(costA(l) - b))[0]!;
@@ -192,7 +203,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     // 이어지지 않은 이 코드 원가 줄이 다른 프로젝트의 못 찾은 요청과 거래처 코드·금액이 같음
     for (const l of un) {
       if (used.has(l)) continue;
-      const hit = otherUnfound.filter((p) => !usedReq.has(p.id) && p.code !== r.code && p.trade === tradeKey(l.tradeCode) && fitsPay(costA(l), p.amount, local));
+      const hit = otherUnfound.filter((p) => !usedReq.has(p.id) && p.code !== r.code && p.trade === tradeKey(l.tradeCode) && !beforeReq(l, p) && fitsPay(costA(l), p.amount, local));
       if (hit.length !== 1) continue;
       used.add(l); usedReq.add(hit[0]!.id);
       add({ rule: "cost_other_req", amount: costA(l), lines: [asLine(l, costA(l))], reqs: [reqOf(hit[0]!)],
@@ -201,7 +212,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     // 이 프로젝트의 못 찾은 요청 → 다른 코드·코드 없는 원가 줄
     for (const p of myUnfound) {
       if (usedReq.has(p.id)) continue;
-      const hit = elsewhere.filter((l) => !used.has(l) && tradeKey(l.tradeCode) === p.trade && fitsPay(costA(l), p.amount, local));
+      const hit = elsewhere.filter((l) => !used.has(l) && tradeKey(l.tradeCode) === p.trade && !beforeReq(l, p) && fitsPay(costA(l), p.amount, local));
       if (hit.length !== 1) continue;
       used.add(hit[0]!); usedReq.add(p.id);
       add({ rule: "req_elsewhere", amount: costA(hit[0]!), lines: [asLine(hit[0]!, costA(hit[0]!))], reqs: [reqOf(p)],
@@ -217,16 +228,16 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     const vat = r.quote - netOfGross(r.quote), net = short - vat;   // net = 견적을 부가세 포함으로 볼 때 공급가까지 모자란 금액
     // vatQuote: 견적을 부가세 포함으로 적은 것으로 보임. netDone: 그 공급가까지 다 끊김(더 끊긴 것은 덜 끊긴 것이 아니다) → 남은 금액은 부가세뿐
     const vatQuote = !!r.revenue && Math.abs(net) <= Math.max(1000, r.quote * 0.002);
-    return [r.code, { code: r.code, quote: r.quote, revenue: r.revenue, short, vat, net, vatQuote, netDone: vatQuote && net <= INVOICE_SLACK, trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
+    return [r.code, { code: r.code, quote: r.quote, revenue: r.revenue, start: r.start ?? null, short, vat, net, vatQuote, netDone: vatQuote && net <= INVOICE_SLACK, trades: own.size ? own : new Set(client ? [client] : []), byClient: !own.size }];
   }));
   /** 이 계산서(줄·합계)를 자기 몫이라 할 수 있는 다른 프로젝트: 거래처가 같고, 모자란 금액이 같거나 견적에 든 부가세를 빼면 같다(남은 것이 부가세뿐이면 뺀다). 있으면 어느 쪽 몫인지 모른다(코드 없는 매출·다른 코드에 든 매출 모두 이 판정 하나). */
   const rivalsOf = (codes: readonly string[], lines: readonly JournalLine[], sum: number) => [...sales.values()]
-    .filter((x) => !codes.includes(x.code) && !x.netDone && (near(sum, x.short) || near(sum, x.net)) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)))).map((x) => `[${x.code}]`);
+    .filter((x) => !codes.includes(x.code) && !x.netDone && (near(sum, x.short) || near(sum, x.net)) && lines.every((l) => x.trades.has(tradeKey(l.tradeCode)) && !beforeEvent(l, x))).map((x) => `[${x.code}]`);
   type Sale = NonNullable<ReturnType<typeof sales.get>>;
   const sumOf = (ls: readonly JournalLine[]) => ls.reduce((a, l) => a + revA(l), 0);
   const billsOf = (ls: readonly JournalLine[]) => [...groupByVoucher(ls).values()];
   const over = (code: string) => { const x = sales.get(code); return x ? -x.short : -Infinity; };
-  const could = (me: Sale) => (l: JournalLine) => revA(l) > 0 && revA(l) <= me.short + 1 && me.trades.has(tradeKey(l.tradeCode));
+  const could = (me: Sale) => (l: JournalLine) => revA(l) > 0 && revA(l) <= me.short + 1 && me.trades.has(tradeKey(l.tradeCode)) && !beforeEvent(l, me);
   /** 이 프로젝트 몫일 수 있는 매출 줄: 코드 없는 것, 견적보다 더 끊긴 다른 코드에 든 것. */
   const noCode = (me: Sale) => (by.get(null)?.rev ?? []).filter(could(me));
   const inOther = (me: Sale) => revAll.filter((l) => could(me)(l) && l.projectCode && l.projectCode !== me.code && over(l.projectCode) >= revA(l) - 1);
@@ -240,7 +251,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
    *  sure = 거래처가 같고 이 코드가 그 계산서만큼 더 끊겼음. 아니면 금액만 같은 것이다. */
   const otherQuote = (me: Sale) => (me.short < -1 ? billsOf((by.get(me.code)?.rev ?? []).filter((l) => revA(l))) : []).flatMap((ls) => {
     const v = sumOf(ls);
-    const hit = v > 0 ? [...sales.values()].filter((x) => x.code !== me.code && x.quote > 0 && (sameWon(x.quote, v) || sameWon(netOfGross(x.quote), v)) && x.revenue + v <= x.quote + 1) : [];
+    const hit = v > 0 ? [...sales.values()].filter((x) => x.code !== me.code && x.quote > 0 && (sameWon(x.quote, v) || sameWon(netOfGross(x.quote), v)) && x.revenue + v <= x.quote + 1 && !ls.some((l) => beforeEvent(l, x))) : [];
     if (hit.length !== 1) return [];
     const to = hit[0]!, net = !sameWon(to.quote, v), sure = ls.every((l) => to.trades.has(tradeKey(l.tradeCode))) && v <= -me.short + INVOICE_SLACK;
     return [{ ls, v, to, net, sure, fits: near(v, (net ? netOfGross(to.quote) : to.quote) - to.revenue) }];
@@ -357,7 +368,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       for (const p of r.parts.filter((x) => x.key === "cost_less" || x.key === "cost_more")) {
         const a = Math.abs(p.amount);
         if (a < 1000) continue;
-        const hit = elsewhere.filter((l) => !used.has(l) && myTrades.has(tradeKey(l.tradeCode)) && (sameWon(costA(l), a) || sameWon(costA(l) * VAT_IN, a)));
+        const hit = elsewhere.filter((l) => !used.has(l) && !beforeEvent(l, me) && myTrades.has(tradeKey(l.tradeCode)) && (sameWon(costA(l), a) || sameWon(costA(l) * VAT_IN, a)));
         if (hit.length === 1) { used.add(hit[0]!); put({ rule: "same_amount", amount: a, lines: [asLine(hit[0]!, costA(hit[0]!))], reqs: [],
           text: `남은 원가 차이 ${wonT(a)}과 같은 금액의 원가 줄이 ${projLabel(hit[0]!)}에 있음 → 이 프로젝트 건이면 전표 프로젝트를 [${r.code}](으)로` }); }
       }

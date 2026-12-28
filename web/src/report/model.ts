@@ -149,11 +149,11 @@ export interface Project {
   leadDone?: boolean;
   actualRevenue: Won; actualCost: Won;
   requested: Won; done: boolean;
-  /** 남은 예산에 쓴 돈 = 오늘까지 장부 원가(올해 + 작년 몫) + 아직 원가로 대체 안 된 선급금(계산 `calc/budget.ts` BudgetRow.spent 그대로). 계산에 없는 프로젝트는 장부 원가. */
+  /** 남은 예산에 쓴 돈 = 오늘까지 장부 원가(올해 + 재작년·작년 몫) + 아직 원가로 대체 안 된 선급금(계산 `calc/budget.ts` BudgetRow.spent 그대로). 계산에 없는 프로젝트는 장부 원가. */
   budgetSpent?: Won;
   /** 금액을 읽지 못한 승인 전 지급 요청 건수: 있으면 남은 예산은 모름, 요청 금액 옆에 「모름 N건」(BudgetRow.requestUnknown). */
   requestUnknown?: number;
-  /** 해를 넘긴 프로젝트의 작년 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·수익률에는 더한다. */
+  /** 해를 넘긴 프로젝트의 앞선 해(재작년·작년) 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·수익률에는 더한다. */
   prior?: { revenue: Won; cost: Won } | null;
   /** 인트라넷 팀장 승인 전 프로젝트(사용자 2026-12-02: 손익·프로젝트에는 팀장 승인까지 끝난 것만). 장부 숫자는 그대로 두고 손익·프로젝트 화면·할 일에서만 뺀다. */
   leadPending?: boolean;
@@ -167,7 +167,7 @@ export interface Project {
 export interface PrevYearProject {
   id: string; code: string; name: string; team: string; client: string;
   quote: Won | null; budget: Won | null; revenue: Won; cost: Won;
-  /** 올해 장부에도 줄이 있음(올해 표에는 작년 몫까지 더해 나옴). */
+  /** 올해 장부에도 줄이 있음(올해 표에는 재작년·작년 몫까지 더해 나옴). */
   carried: boolean;
 }
 
@@ -192,6 +192,12 @@ export interface ProfitGapModel {
   uncompared: { id: string; name: string; reason: string }[];
   unassigned: { revenue: Won; cost: Won; lines: number };
   balanced: boolean;
+}
+
+/** 계산서가 다른 곳. diff = 장부(매출 + 선수금) − 인트라넷 계산서. 근거 전표는 evidence[`bill-${id}`]. */
+export interface InvoiceGapModel {
+  rows: { id: string; code: string; name: string; client: string; /** 인트라넷 목록에 있음(false = 장부에만 있는 코드) */ listed: boolean; invoiced: Won; revenue: Won; advance: Won; diff: Won; event?: string; /** 여러 날 행사의 시작하는 날 */ eventStart?: string; approval: string }[];
+  /** 견준 프로젝트 수. */ n: number; /** 계산서 칸을 못 읽어 견주지 못한 코드. */ unread: string[]; /** 작년 분개장이 없어 작년에 낸 계산서가 장부 쪽에 없다. */ noPrev: boolean; /** 재작년 분개장이 없어 재작년에 낸 계산서가 장부 쪽에 없다. */ noPrev2: boolean; /** 예전 인트라넷 파일이 없어 장부에만 있는 코드는 견주지 못했다. */ noOld: boolean;
 }
 
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
@@ -281,6 +287,8 @@ export interface ReportModel {
   projects: Project[];
   /** 프로젝트 이익 차이 원인(본인 확인표·경영관리 보고에만, 대표 보고엔 없음). 인트라넷 프로젝트가 없으면 null. */
   profitGap?: ProfitGapModel | null;
+  /** 인트라넷 계산서 발행 금액과 장부 매출이 다른 프로젝트(본인 화면에만, calc/invoicegap.ts). 행사 시작 전도 있다. 지난 보고·인트라넷 목록이 없으면 없음. */
+  invoiceGap?: InvoiceGapModel;
   /** 작년(장부일의 앞 해) 프로젝트: 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02: 2025년에 끝난 프로젝트도 보이게). 작년 분개장이 없으면 null. */
   projectsPrev?: { year: string; rows: PrevYearProject[] } | null;
   /** 재작년 프로젝트(재작년 분개장 줄로만, 같은 셈). 재작년 분개장이 없으면 null. */

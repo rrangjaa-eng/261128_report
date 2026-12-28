@@ -38,7 +38,7 @@ export function makeCaptures(now = new Date()) {
   const at = now.toISOString();
   const lastDay = (m) => new Date(Date.UTC(Y, m, 0)).getUTCDate();
   const ymd = (m, d) => `${Y}${pad(m)}${pad(Math.min(d, lastDay(m)))}`;
-  const rows = [];
+  const rows = [], billed = PROJECTS.map(() => 0);   // billed: 프로젝트마다 장부에 잡힌 매출. 인트라넷 계산서 칸(실제 자료처럼 금액)을 이것과 같게 둔다
   let no = 1, seq = 1, cash = 0, ar = 0;
   const opening = 300 * M;
   for (let m = 1; m <= curM; m++) {
@@ -46,7 +46,7 @@ export function makeCaptures(now = new Date()) {
       if ((m + i) % 2) return;   // 달마다 프로젝트 몇 개만
       const pj = `[W${i + 1}][${p.code}] ${p.name}`, rev = p.rev / 4, cost = p.cost / 4;
       rows.push(j(ymd(m, 5 + i), no, seq++, "10800", "외상매출금", rev, 0, p.trade, p.client, pj, p.dept), j(ymd(m, 5 + i), no++, seq++, "40100", "용역매출", 0, rev, p.trade, p.client, pj, p.dept));
-      ar += rev;
+      ar += rev; billed[i] += rev;
       rows.push(j(ymd(m, 12 + i), no, seq++, "45500", "외주용역비", cost, 0, VENDOR.trade, VENDOR.name, pj, p.dept), j(ymd(m, 12 + i), no++, seq++, "10300", "보통예금", 0, cost, VENDOR.trade, VENDOR.name, "", p.dept));
       cash -= cost;
       if (m < curM) {   // 지난 달 매출은 입금됨
@@ -105,9 +105,10 @@ export function makeCaptures(now = new Date()) {
     ] } } },
     intranet_projects: { label: "프로젝트", parts: { p: { at, rows: PROJECTS.map((p, i) => ({ 번호: String(i + 1),
       행사명: `[${p.code}] ${p.name}`, 클라이언트: p.client, 팀: p.dept.replace(/^\[\d+\]/, ""), 행사일: `${Y}-${pad(Math.min(curM, 1 + i * 2))}-10`,
-      계산서: "발행", 견적금액: String(p.rev), 실행가: String(p.cost), pro_num: String(100 + i),
+      계산서: billed[i].toLocaleString("en-US"), 견적금액: String(p.rev), 실행가: String(p.cost), pro_num: String(100 + i),
       // 관리팀 승인까지 끝난 프로젝트(장부 전표 없음): 본인이 인트라넷 수익을 확인한 것으로 업무일지에 올라온다(사용자 2026-12-26).
-    })).concat({ 번호: "6", 행사명: "[P06] 사내 교육 영상", 클라이언트: "바다건설", 팀: "디자인팀", 행사일: `${Y}-01-20`, 계산서: "발행", 견적금액: "2,000,000", 실행가: "1,500,000", 수익률: "25%", 관리팀: "승인완료", pro_num: "105" }) } } },
+      // 계산서는 나갔는데 장부에 매출이 없어 「계산서가 다른 곳」에 나오는 한 곳이기도 하다.
+    })).concat({ 번호: "6", 행사명: "[P06] 사내 교육 영상", 클라이언트: "바다건설", 팀: "디자인팀", 행사일: `${Y}-01-20`, 계산서: "2,000,000", 견적금액: "2,000,000", 실행가: "1,500,000", 수익률: "25%", 관리팀: "승인완료", pro_num: "105" }) } } },
     intranet_payments: { label: "지급", parts: { p: { at, rows: [
       { 번호: "1", 파트너: VENDOR.name, 금액: String(3 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "1" },
       // 장부·자금계획에 없는 거래처(이름으로 잇지 않음) → 점검 「거래처 잇기」와 오늘 할 일 [잇기]

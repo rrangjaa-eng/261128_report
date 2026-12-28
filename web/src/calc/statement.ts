@@ -156,7 +156,7 @@ function costTransfers(lines: JournalLine[]): string[] {
   return [...days].flatMap(([d, ks]) => (same(d) && [...net.get(d)!.values()].every((v) => Math.round(v) === 0) ? [...ks] : []));
 }
 
-/** 작년 손익. book = 마감 대체 전표를 뺀 작년 줄(calc/prev.ts prevYearJournal 의 book, 여기서 다시 빼지 않음). until(YYYYMMDD)까지. cost = 원가 + 판관비(법인세 빼고). */
+/** 작년 손익. book = 마감 대체 전표를 뺀 작년 줄(calc/prev.ts prevYearJournal 의 lines, 여기서 다시 빼지 않음). until(YYYYMMDD)까지. cost = 원가 + 판관비(법인세 빼고). */
 export function prevYearPL(book: JournalLine[], until: string): PLSum {
   const by = plSum(book, { to: until, key: (x) => x.sec });
   const g = (k: PLSection) => by.get(k) ?? 0;

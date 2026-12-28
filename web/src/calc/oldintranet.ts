@@ -9,24 +9,20 @@
 // 예전 지급 요청 목록은 읽지 않는다: 예전 요청은 모두 끝난 건이고 원가 줄은 이미 분개장 코드로 프로젝트에 붙어 있다.
 import type { Captures } from "../localstore";
 import type { CheckResult } from "./checks";
-import { normDate, type JournalLine, type RawRow } from "./journal";
-import { eventDateOf, parseProjects, planOf, type Project, type ProjectResults } from "./projects";
+import type { JournalLine, RawRow } from "./journal";
+import { parseProjects, planOf, type Project, type ProjectResults } from "./projects";
 import { plSum } from "./profit";
 import { cnt, parseLooseAmount } from "./money";
-import { toIso } from "./util";
 
 export const OLD_SOURCE = "upload_old_projects";
 
-/** 예전 목록 줄 → 지금 인트라넷 프로젝트 줄 모양. 머리글 '행사일▲'·'수익율', 행사일 '시작~끝'은 끝 날짜. */
+/** 예전 목록 줄 → 지금 인트라넷 프로젝트 줄 모양. 머리글 '행사일▲'·'수익율', 행사일 '시작~끝'은 그대로 둔다: 시작·끝은 지금 인트라넷과 같이 projects.ts eventSpanOf 가 읽는다. */
 export function oldProjectRow(r: RawRow): RawRow {
   const out: RawRow = {};
   for (const [k, v] of Object.entries(r)) {
     const key = k.replace(/[▲▼\s]/g, "");
     out[key === "수익율" ? "수익률" : key] = v;
   }
-  // 기간이면 끝나는 날(지금 인트라넷과 같은 함수, projects.ts eventDateOf).
-  const end = normDate(out.행사일) ? null : eventDateOf(out.행사일);
-  if (end) out.행사일 = toIso(end);
   out.pro_num = "";             // 예전 내부번호는 지금 인트라넷 pro_num 과 다른 번호다(겹치지 않게 비움)
   out.대표이사 = "승인완료(예전 인트라넷)"; // 끝난 행사(남은 예산 없음)
   return out;
@@ -44,22 +40,24 @@ export interface OldInfo { client: string; eventDate: string | null }
 /**
  * res.projects 중 지금 인트라넷에 없는(inIntranet=false) 프로젝트에 예전 계획을 붙인다(res 를 고침).
  * budgetUse 는 비워 둔다(끝난 예전 행사는 표의 계획 대비 실제로만 본다).
+ * olderLines(재작년 분개장): 올해·작년 장부에 있는 코드의 매출에만 더한다(projects.ts whole 과 같은 범위). 재작년에만 있는 코드는 보지 않는다.
  * 돌려주는 check: 분개장(올해·작년)의 '지금 인트라넷에 없는 코드' 중 예전 목록으로 이은 수, 예전 계산서 금액과 장부 매출이 같은 수.
  */
-export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, current: Project[], lines: JournalLine[], prevLines: JournalLine[] | null): CheckResult {
+export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, current: Project[], lines: JournalLine[], prevLines: JournalLine[] | null, olderLines: JournalLine[] | null = null): CheckResult {
   const id = "old-intranet", title = "잇는 키 · 분개장 프로젝트(3월 이전) → 예전 인트라넷";
   if (!rows) return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief: "예전 인트라넷 프로젝트 파일이 없습니다\n「자료 › 엑셀 업로드·백업」에서 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료 › 엑셀 업로드·백업」에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", evidence: { facts: [["예전 인트라넷 프로젝트 파일", "올리지 않음"]], tables: [] } };
   const parsed = parseProjects(rows);
   const count = new Map<string, number>();
   for (const p of parsed.items) count.set(p.code, (count.get(p.code) ?? 0) + 1);
   const cur = new Set(current.map((p) => p.code));
-  // 분개장 두 해의 코드 중 지금 인트라넷에 없는 것의 장부 매출 합(두 해). 예전 계산서 금액과 견줘 코드가 맞는지 본다.
+  // 분개장 두 해의 코드 중 지금 인트라넷에 없는 것의 장부 매출 합(재작년 몫까지). 예전 계산서 금액과 견줘 코드가 맞는지 본다.
   const rev = new Map<string, number>();
   const oldCode = (c: string | null) => (c && !cur.has(c) ? c : null);
   for (const ls of [prevLines ?? [], lines]) {
     for (const l of ls) { const c = oldCode(l.projectCode); if (c && !rev.has(c)) rev.set(c, 0); }
     for (const [c, v] of plSum(ls, { secs: ["매출"], key: (x) => oldCode(x.line.projectCode) })) rev.set(c, rev.get(c)! + v);
   }
+  for (const [c, v] of plSum(olderLines ?? [], { secs: ["매출"], key: (x) => (rev.has(x.line.projectCode ?? "") ? x.line.projectCode : null) })) rev.set(c, rev.get(c)! + v);
   const old = new Map(parsed.items.filter((p) => count.get(p.code) === 1).map((p) => [p.code, p]));
   // 예전 목록에 같은 코드가 둘 이상이면: 코드가 같고 계산서 금액이 그 코드의 장부 매출과 같은 줄이 꼭 하나일 때만 그 줄로 잇는다(코드 + 금액).
   const dupFixed: string[] = [];

@@ -88,7 +88,7 @@ export const shownProjects = (ps: Project[]): Project[] => ps.filter((p) => !p.l
 export const budgetOf = (p: Project): Won => budgetOfParts(p.planCost, p.estBudget ?? null) ?? 0;
 
 export function projectBudget(p: Project) {
-  const spent = ledgerCost(p);   // 「원가(장부)」 칸: 장부 원가(올해 + 작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30).
+  const spent = ledgerCost(p);   // 「원가(장부)」 칸: 장부 원가(올해 + 재작년·작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30).
   const used = p.budgetSpent ?? spent;   // 남은 예산에 쓴 돈: 계산이 센 오늘까지 장부 원가 + 미대체 선급금
   const left = budgetLeft(budgetOf(p), used, p.requested, !!p.requestUnknown);
   return {
@@ -100,7 +100,7 @@ export function projectBudget(p: Project) {
 }
 
 export interface ProjectRates { plan: number | null; actual: number | null; ledger: number | null }
-/** 계획(사전 견적) / 올해 장부 / 장부 전체(작년 몫 포함).
+/** 계획(사전 견적) / 올해 장부 / 장부 전체(재작년·작년 몫 포함).
  *  수익률은 원장의 프로젝트 매출·원가로만 낸다. 예상 원가(예산·요청으로 어림한 값)는 쓰지 않는다(사용자 원칙 2026-11-30).
  *  장부 매출이 아직 없거나(매출 전) 장부 원가가 0원 이하면 null. */
 export const projectRates = (p: Project): ProjectRates => ({
@@ -108,9 +108,9 @@ export const projectRates = (p: Project): ProjectRates => ({
   actual: projectMarginPct(p.actualRevenue, p.actualCost),
   ledger: projectMarginPct(ledgerRevenue(p), ledgerCost(p)),
 });
-/** 장부 매출(올해 + 작년 몫). 프로젝트 전체 매출은 이것 하나로. */
+/** 장부 매출(올해 + 재작년·작년 몫). 프로젝트 전체 매출은 이것 하나로. */
 export function ledgerRevenue(p: Project): Won { return p.actualRevenue + (p.prior?.revenue ?? 0); }
-/** 장부 원가(올해 + 작년 몫). */
+/** 장부 원가(올해 + 재작년·작년 몫). */
 export function ledgerCost(p: Project): Won { return p.actualCost + (p.prior?.cost ?? 0); }
 
 export interface SizeBand { min: Won; max: Won; n: number; revenue: Won; profit: Won; rate: number | null; loss: number }
@@ -168,7 +168,7 @@ export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Proje
   return { top, bottom, noCost };
 }
 
-/** 장부 이익(장부 매출 − 장부 원가, 작년 몫 포함). */
+/** 장부 이익(장부 매출 − 장부 원가, 재작년·작년 몫 포함). */
 export const ledgerProfit = (p: Project): Won => ledgerRevenue(p) - ledgerCost(p);
 /** 이익 금액(장부) 큰·작은 프로젝트. 수익률 순은 몇십만 원짜리가 위에 올라 회사 이익과 동떨어진다(2026-12-01 검토).
  *  장부 매출이 없는 프로젝트는 순위에 없다. 장부 매출은 있는데 장부 원가가 0원 이하면 이익이 매출 이상이라 빼고 noCost 로 센다. */

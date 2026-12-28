@@ -98,7 +98,7 @@ try {
   for (const w of [1440, 1100, 1024, 900, 390]) {
     await yr.setViewportSize({ width: w, height: 844 });
     const over = await yr.evaluate(() => { const b = document.querySelector("#report .rv-bar"), x = document.createElement("button"); x.className = "rv-btn"; x.dataset.editsOpen = ""; x.innerHTML = "고친 곳 <b>12</b>"; b.querySelector("#report-who").before(x);
-      const r = Math.max(...[...b.querySelectorAll(".rv-btn")].map((y) => y.getBoundingClientRect().right)); const out = { r, w: innerWidth, h: b.offsetHeight }; x.remove(); return out; });
+      const r = Math.max(...[...b.querySelectorAll(".rv-btn")].map((y) => y.getBoundingClientRect().right)); const out = { r, w: document.documentElement.clientWidth, h: b.offsetHeight }; x.remove(); return out; });
     assert.ok(over.r <= over.w, `조작 줄 넘침 ${JSON.stringify(over)}`); if (process.env.SHOT) console.log(over);
   }
   await yr.setViewportSize({ width: 1440, height: 900 });

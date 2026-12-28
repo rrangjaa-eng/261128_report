@@ -123,3 +123,62 @@ it("아래 목록에 예전 화면의 나머지가 다 있다", () => {
   const h = renderProj(m, m);
   for (const s of ['id="r-gap"', 'id="r-gap-kinds"', "<th>프로젝트 코드가 없는 원가</th>", "아직 · 견적 없음", 'id="r-team-goal"', 'id="own-targets"', 'id="r-o-stage"', 'id="r-o-backlog"', "<th>예산</th>", "사전견적 × 원가율"]) expect(h).toContain(s);
 });
+
+describe("계산서가 다른 곳(사용자 카드 2026-12-28)", () => {
+  const r = (id: string, invoiced: number, revenue: number, o: object = {}) => ({ id, code: id, name: `행사 ${id}`, client: "가상거래처", event: "2027-02-01", approval: "팀장 승인", listed: true, invoiced, revenue, advance: 0, diff: revenue - invoiced, ...o });
+  const at = (rows: ReturnType<typeof r>[], o: object = {}) => { const m = { ...model([]), invoiceGap: { rows, n: 9, unread: [], noPrev: false, noPrev2: false, noOld: false, ...o } }; m.evidence["bill-a"] = [{ date: "2026-11-10", no: "7", account: "40100 매출", client: "가상거래처", memo: "", amount: 500 }]; const h = renderProj(m, m); return { h, p: pane(h, "inv") }; };
+  it("「이익이 다른 곳」 바로 옆 단추로 열고, 몇 곳을 비교해 몇 곳이 다른지 적는다", () => {
+    const { h } = at([r("a", 900, 500), r("b", 100, 300)]);
+    expect([...h.matchAll(/data-span="(\w+)"/g)].slice(0, 2).map((x) => x[1])).toEqual(["d", "inv"]);
+    expect(h).toContain("비교한 9곳 가운데 2곳");
+  });
+  it("줄마다 인트라넷 계산서·장부 매출·선수금·차이를 보이고, 펼치면 근거 전표가 있다", () => {
+    const { p } = at([r("a", 900, 500, { advance: 100, diff: -300 })]), tr = trOf(p, "bill-a");
+    for (const [l, v] of [["인트라넷 계산서", "900"], ["장부 매출", "500"], ["장부 선수금", "100"], ["차이", "−300"]]) expect(tr).toContain(`data-l="${l}">${v}<`);
+    expect(p).toContain('data-ev="bill-a"');
+  });
+  it("장부가 적은 곳·많은 곳·아예 없는 곳·끝수만 다른 곳에 다른 말을 적는다", () => {
+    const { p } = at([r("a", 900, 500), r("b", 100, 300), r("c", 900, 0), r("d", 500, 501), r("e", 0, 300, { listed: false })]);
+    expect(trOf(p, "bill-e")).toContain("인트라넷 목록에 없는 코드");
+    expect(trOf(p, "bill-a")).toContain("코드가 빠졌는지");
+    expect(trOf(p, "bill-b")).toContain("이 코드로 들어왔는지");
+    expect(trOf(p, "bill-c")).toContain("잡힌 매출과 선수금이 없습니다");
+    expect(trOf(p, "bill-d")).toContain("끝수 차이");
+  });
+  it("매출 전표가 취소돼 합이 0원이면 전표가 없다고 하지 않는다", () => {
+    const tr = trOf(at([r("a", 900, 0)]).p, "bill-a");   // at 은 a 에만 근거 전표를 둔다
+    expect(tr).toContain("서로 지워져 0원"); expect(tr).not.toContain("없습니다. 전표에");
+  });
+  it("장부가 많으면 인트라넷 계산서 칸이 덜 적혔을 수도 있다고 말한다", () => { expect(trOf(at([r("b", 100, 300)]).p, "bill-b")).toContain("인트라넷 「계산서」 칸"); });
+  it("이미 시작한 여러 날 행사는 행사 시작 전이 아니다", () => {
+    expect(trOf(at([r("a", 900, 500, { event: "2099-02-01", eventStart: "2000-01-01" })]).p, "bill-a")).not.toContain("행사 시작 전");
+    expect(trOf(at([r("a", 900, 500, { event: "2099-02-01", eventStart: "2099-01-01" })]).p, "bill-a")).toContain("행사 시작 전");
+  });
+  it("분개장이나 인트라넷 목록이 오래됐으면 판단을 미루고 확인할 것을 적지 않는다", () => {
+    const m = { ...model([]), holds: [{ id: "projects", name: "인트라넷 프로젝트", state: "오래됨", why: "x" }], invoiceGap: { rows: [r("a", 900, 500)], n: 9, unread: [], noPrev: false, noOld: false } } as never;
+    const h = renderProj(m, m), p = h.slice(h.indexOf('data-span-pane="inv"'));
+    expect(p).toContain("인트라넷 프로젝트 오래됨"); expect(p).toContain("판단을 미뤘습니다");
+    expect(p).not.toContain("9곳 가운데"); expect(p).not.toContain("코드가 빠졌는지"); expect(trOf(p, "bill-a")).toContain('data-l="차이">');
+  });
+  it("예전 인트라넷 파일이 없으면 장부에만 있는 코드는 보지 않았다고 적는다", () => {
+    expect(at([], { noOld: true }).h).toContain("예전 인트라넷 프로젝트 파일이 없어");
+    expect(at([]).h).not.toContain("예전 인트라넷 프로젝트 파일이 없어");
+  });
+  it("거래처로 묶을 수 있게 줄마다 거래처를 단다", () => { expect(trOf(at([r("a", 900, 500)]).p, "bill-a")).toContain('data-by-client="1|가상거래처"'); });
+  it("작년 분개장이 없거나 계산서 칸을 못 읽었으면 그렇게 적는다", () => {
+    const { h } = at([], { unread: ["x"], noPrev: true });
+    expect(h).toContain("작년 분개장이 없어"); expect(h).toContain("못 읽은 1곳(x)");
+  });
+  it("재작년 분개장만 없어도 그렇게 적는다(작년 것도 없으면 그 말 하나만)", () => {
+    expect(at([r("a", 900, 500)], { noPrev2: true }).h).toContain("재작년 분개장이 없어");
+    expect(at([r("a", 900, 500)], { noPrev: true, noPrev2: true }).h).not.toContain("재작년 분개장이 없어");
+    expect(at([r("a", 900, 500)]).h).not.toContain("재작년 분개장이 없어");
+  });
+  it("한 곳도 비교하지 못했으면 모두 맞다고 하지 않는다", () => {
+    const { h } = at([], { n: 0, unread: ["x"] });
+    expect(h).not.toContain("모두 맞습니다"); expect(h).toContain("못 읽은 1곳(x)");
+    expect(at([], { n: 0 }).h).toContain("비교할 프로젝트가 없습니다");
+    expect(at([]).h).toContain("비교한 9곳은 모두 맞습니다");
+  });
+  it("인트라넷 목록이 없으면 단추가 없다", () => { const m = model([]); expect(renderProj(m, m)).not.toContain('data-span="inv"'); });
+});

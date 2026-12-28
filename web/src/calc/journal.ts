@@ -139,3 +139,5 @@ export function nowBookDate(lines: JournalLine[], trialAsOf: string | null | und
   const j = bookDate(lines, receivedLimit(got.book, today)), t = trialAsOf && trialAsOf <= receivedLimit(got.trial, today) ? trialAsOf : null;
   return j && t ? (t > j ? t : j) : j;
 }
+/** 분개장 프로젝트 칸의 이름(앞 대괄호 코드들을 뗌). 인트라넷 목록에 없는 프로젝트의 표시용. */
+export const projectTitle = (l: Pick<JournalLine, "project">): string => l.project.replace(/^\s*(?:\[[^\]]*\]\s*)*/, "");
