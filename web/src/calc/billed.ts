@@ -39,10 +39,10 @@ export function gapOf(i: { res: ProjectResults; facts: ProjectFacts; projects: r
 export const scopeOf = (gap: ProfitGap | null, facts: ProjectFacts) => (gap ? gapScope(gap.rows, (code) => ({ lead: facts.lead(code), mgmt: facts.mgmt(code) })) : null);
 
 /** 건별 추정 원인(사용자 2026-12-08 「약 40만원 적게 차이 → 어떤 건이 다르게 입력됨」, gapclues.ts)과 계산서가 다른 곳에 있다는 근거.
- *  clues = 차이 표의 줄(kept = scopeOf 의 kept, 차이 있는 것만)마다. lines = 작년 + 올해, older = 재작년, to = 장부 매출·원가를 센 마지막 날.
+ *  clues = 차이 표의 줄(kept = scopeOf 의 kept, 차이 있는 것만)마다. lines = 작년 + 올해, now = 올해(거래처 이름은 올해 장부의 코드로 먼저 찾고 없을 때만 작년), older = 재작년, to = 장부 매출·원가를 센 마지막 날.
  *  billed = 견적보다 매출이 모자란 모든 프로젝트(관리팀 승인 끝난 것 뺌). 차이 표는 행사 전이거나 전표가 없거나 이익 차이가 0이면 빠지지만, 그 프로젝트의 계산서도 다른 곳에 들어가 있을 수 있다. */
-export function cluesOf(i: { kept: readonly GapRow[]; res: ProjectResults; projects: Project[]; facts: ProjectFacts; pays: readonly RawRow[]; plan: Parameters<typeof buildTradeIndex>[1]; links: Parameters<typeof buildTradeIndex>[2] } & Pick<ClueInput, "asOf" | "to" | "lines" | "older" | "dupSeen" | "cards">): { clues: Map<string, Clue[]>; billed: Map<string, Billed> } {
-  const { res, facts } = i, trades = buildTradeIndex(i.lines, i.plan, i.links), st = new Map<string, CluePay["status"]>();
+export function cluesOf(i: { kept: readonly GapRow[]; res: ProjectResults; projects: Project[]; facts: ProjectFacts; pays: readonly RawRow[]; plan: Parameters<typeof buildTradeIndex>[1]; links: Parameters<typeof buildTradeIndex>[2]; now: ClueInput["lines"] } & Pick<ClueInput, "asOf" | "to" | "lines" | "older" | "dupSeen" | "cards">): { clues: Map<string, Clue[]>; billed: Map<string, Billed> } {
+  const { res, facts } = i, trades = buildTradeIndex(i.now, i.plan, i.links, i.lines), st = new Map<string, CluePay["status"]>();
   for (const x of res.matched) st.set(x.payId, "matched");
   for (const x of res.bookedByLiability) st.set(x.payId, "liab");
   for (const x of res.stalePayments) st.set(x.id, "stale");

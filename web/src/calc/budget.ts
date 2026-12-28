@@ -68,7 +68,7 @@ export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, num
 
 /** 남은 예산은 행사 달에서 이만큼 뒤 달에 나간다(사용자 2026-12-24 「거의 2달 뒤가 맞다」).
  *  장부에서 세지 않는 까닭: 나간 원가 전체로 세면 행사 전·행사 달에 미리 낸 것(실제 금액의 약 4할)까지 섞여 짧아진다. 남은 예산은 그 뒤에 나갈 몫이다. */
-const BUDGET_PAY_MONTHS = 2;
+export const BUDGET_PAY_MONTHS = 2;
 /** 남은 예산 지급 예정일과 나눈 금액. 행사일을 모르면 빈 목록. 끝전은 마지막 날에. */
 export function budgetDueDates(eventDate: string | null, amount: number, asOf: string): { date: string; amount: number }[] {
   if (!eventDate) return [];

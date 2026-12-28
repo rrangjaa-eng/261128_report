@@ -85,11 +85,18 @@ describe("다른 곳에 이미 잡힌 매출", () => {
     expect(ended(more([], { 클라이언트: "가나옛이름" }, prev))).toEqual([["B1", "다른 곳"]]);
     expect(ownBilled(more([], { 클라이언트: "가나옛이름" }, prev))).toEqual(["B1"]);
   });
+  it("작년 장부에 같은 이름의 다른 코드가 있어도 올해 장부의 코드로 안다", () => {
+    const prev = sale("7", "20251110", "Z9", M, "555", "가나상사");
+    expect(ended(more([], {}, prev))).toEqual([["B1", "다른 곳"]]);
+    expect(ownBilled(more([], {}, prev))).toEqual(["B1"]);
+  });
   it("「더 끊을 것」이라고 답했어도 모자란 금액이 모두 다른 곳에 있으면 더하지 않는다", () => {
     const f = emptyFixes(); f.invoices.B1 = { answer: "more", sig: `${4 * M}|0`, at };
     expect(closing(caps(), f).settled.map((x) => x.why)).toEqual(["다른 곳"]);
   });
   it("판정을 화면마다 따로 셈하지 않는다", () => {
     for (const s of [ownRaw, buildRaw]) { expect(s).not.toMatch(/gapClues\(|profitGap\(|gapScope\(/); expect(s).toContain("calc/billed"); }
+    // 거래처 이름표에 넣는 자금계획도 같은 목록(끝난 줄을 빼기 전 전체): 한쪽만 줄이면 같은 이름을 한 곳만 안다.
+    expect(/cluesOf\(\{[^\n]*plan: planAll\.items/.test(ownRaw)).toBe(true); expect(buildRaw).toContain("plan = planItems(c).items");
   });
 });

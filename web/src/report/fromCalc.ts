@@ -691,7 +691,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const idx = reuse("tradeIndex", () => buildTradeIndex(lines, plan.items, tradeLinks.links));
   yield;
   // 단서와 계산서 미발행의 반대 근거는 한 벌에서(첫 화면·확인할 것이 차이 표와 반대로 말하지 않게, 2026-12-25). 장부 매출을 센 날(plEnd)까지의 전표를 본다.
-  const { clues, billed } = reuseOutSeen("clues", () => cluesOf({ kept: gapKept?.rows ?? [], res, projects, facts, pays: payRows, plan: plan.items, links: tradeLinks.links, asOf, to: plEnd, lines: bothYears, older: prev2.lines ?? [], dupSeen: fx.seen, cards: cardsAll }));
+  const { clues, billed } = reuseOutSeen("clues", () => cluesOf({ kept: gapKept?.rows ?? [], res, projects, facts, pays: payRows, plan: planAll.items, links: tradeLinks.links, asOf, to: plEnd, now: lines, lines: bothYears, older: prev2.lines ?? [], dupSeen: fx.seen, cards: cardsAll }));
   // 스스로 끝내도 되는지 따질 사실(판단 구조 3단계). 원가 단서는 팀장 승인된 프로젝트만 보므로(costScope) 팀장 승인도 있어야 한다.
   const gapFacts = new Map((gapKept?.rows ?? []).map((g) => [g.code, { approved: mgmtOf(g.code) && leadOk(g.code), clue: (clues.get(g.code) ?? []).some((x) => CLUE_SUSPECT[x.rule]), unread: !!res.unknownRequests.get(g.code) }]));
   const billedOf = (u: { code: string; rest: number | null }) => { const b = billed.get(u.code); return b && u.rest !== null ? { billed: b } : {}; };

@@ -11,7 +11,7 @@ import { duplicateLines } from "./dupvouchers";
 import type { CardUse } from "./recurring";
 import type { CheckFixes } from "./fixes";
 import { isCardPay, payLabel } from "./payreq";
-import { afterWithholding, fitsPay, sameWon } from "./projects";
+import { afterWithholding, beforeRequest, fitsPay, REQ_LEAD_DAYS, sameWon } from "./projects";
 import { withholdOf, type Withhold } from "../closing/rules";
 import { VAT_IN, netOfGross, vatOfGross } from "./vat";
 import { cnt, wonT } from "./money";
@@ -22,9 +22,9 @@ export type ClueRule =
   | "cost_unreq" | "cost_other_req" | "req_elsewhere" | "cost_sga" | "voucher_nocode" | "req_bundle" | "req_amount_off" | "cost_dup"
   | "card_vat" | "req_not_yet" | "req_pending" | "req_stale" | "req_ambiguous" | "same_amount" | "future_date";
 
-/** 전표가 이 날수보다 더 앞서면 그 요청·행사의 전표로 보지 않는다(사용자 카드 2026-12-28 「훨씬 앞선 전표는 짚지 않게」).
- *  실제 자료(2026-12-28)에서 제대로 이어진 것 가운데 가장 이른 것: 요청 749건은 등록 70일 전, 계산서 254줄은 행사 시작 263일 전, 원가 1,614줄은 226일 전. */
-export const REQ_LEAD_DAYS = 90, EVENT_LEAD_DAYS = 270;
+/** 전표가 행사 시작일보다 이 날수보다 더 앞서면 그 행사의 전표로 보지 않는다(사용자 카드 2026-12-28 「훨씬 앞선 전표는 짚지 않게」. 요청 쪽 기준은 projects.ts REQ_LEAD_DAYS).
+ *  실제 자료(2026-12-28)에서 제대로 이어진 것 가운데 가장 이른 것: 계산서 254줄은 행사 시작 263일 전, 원가 1,614줄은 226일 전. */
+export const EVENT_LEAD_DAYS = 270;
 
 /** 원인 종류 목록(화면의 「원인 종류」 표와 거르기 단추). side = 매출 쪽인지 원가 쪽인지. how = 무엇을 보고 짚나. */
 export const CLUE_RULES: { key: ClueRule; side: "매출" | "원가" | "기간"; name: string; how: string }[] = [
@@ -48,7 +48,7 @@ export const CLUE_RULES: { key: ClueRule; side: "매출" | "원가" | "기간"; 
   { key: "card_vat", side: "원가", name: "카드 결제 부가세 몫", how: "법인카드 지급요청의 부가세(요청액 ÷ 11). 실행가엔 들어 있고 장부 원가엔 없음" },
   { key: "req_not_yet", side: "원가", name: "실행가 중 아직 요청 안 함", how: "실행가 − 지급요청 합계(부가세 뺌)" },
   { key: "req_pending", side: "원가", name: "승인 전 지급요청", how: "아직 장부에 없는 요청(지급 뒤 들어옴)" },
-  { key: "req_stale", side: "원가", name: "출금됐는데 장부에 없는 요청", how: "대표 승인까지 끝났는데 같은 코드·금액 원가 줄이 없음" },
+  { key: "req_stale", side: "원가", name: "출금됐는데 장부에 없는 요청", how: "대표 승인까지 끝났는데 같은 코드·금액의 원가·판관비·미지급금 줄이 없음" },
   { key: "req_ambiguous", side: "원가", name: "장부 줄을 하나로 못 고른 요청", how: "같은 코드·금액 원가 줄이 여럿" },
   { key: "same_amount", side: "원가", name: "남은 차이와 같은 금액 줄", how: `나머지 원가 차이와 금액(또는 ÷1.1)이 같은 다른 코드·코드 없는 원가 줄이 하나(행사 시작보다 ${EVENT_LEAD_DAYS}일 넘게 앞선 줄은 뺌)` },
   { key: "future_date", side: "기간", name: "오늘 뒤 날짜 전표", how: "이 코드의 매출·원가 줄 중 날짜가 오늘 뒤(아직 셈에 안 들어감)" },
@@ -94,10 +94,9 @@ export interface Clue { rule: ClueRule; text: string; amount: number; lines: Clu
 export interface Billed { amount: number; text: string; all: boolean }
 /** 견적과 장부 매출이 이 안쪽으로 다르면 같은 것으로 본다(계산서 미발행 판정·반대 근거가 함께 쓴다). */
 export const INVOICE_SLACK = 100_000;
-const tooEarly = (l: JournalLine, day: string | null | undefined, max: number) => !!day && daysBetween(l.date, day) > max;
 /** 요청보다 훨씬 앞선 전표 · 행사보다 훨씬 앞선 전표. */
-const beforeReq = (l: JournalLine, p: CluePay) => tooEarly(l, p.reg, REQ_LEAD_DAYS);
-const beforeEvent = (l: JournalLine, x: SaleRow | undefined) => tooEarly(l, x?.start, EVENT_LEAD_DAYS);
+const beforeReq = (l: JournalLine, p: CluePay) => beforeRequest(l, p.reg);
+const beforeEvent = (l: JournalLine, x: SaleRow | undefined) => !!x?.start && daysBetween(l.date, x.start) > EVENT_LEAD_DAYS;
 
 const r0 = (v: number) => Math.round(v) + 0;
 const revA = plValue, costA = plValue;   // 정상 방향 금액은 profit.ts 한 곳
@@ -364,7 +363,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       for (const [st, rule, t] of [["pending", "req_pending", "승인 전 지급요청"], ["stale", "req_stale", "대표 승인까지 끝났는데 장부에 없는 요청"], ["ambiguous", "req_ambiguous", "같은 금액 원가 줄이 여럿이라 하나로 못 고른 요청"]] as const) {
         const ps = mine.filter((p) => p.status === st && !usedReq.has(p.id));
         if (ps.length) put({ rule, amount: ps.reduce((a, p) => a + netOfGross(p.amount), 0), lines: [], reqs: ps.slice(0, 5).map(reqOf),
-          text: `${t} ${cnt(ps.length)}건 ${wonT(ps.reduce((a, p) => a + p.amount, 0))}(${ps.slice(0, 3).map((p) => `${no(p)} ${p.partner}`).join(", ")}${ps.length > 3 ? " 외" : ""})${st === "pending" ? " → 지급 뒤 전표가 들어오면 맞춰짐" : st === "stale" ? " → 원가 전표 입력 누락이나 프로젝트 빠짐 확인" : " → 어느 줄인지 정하면 맞춰짐"}` });
+          text: `${t} ${cnt(ps.length)}건 ${wonT(ps.reduce((a, p) => a + p.amount, 0))}(${ps.slice(0, 3).map((p) => `${no(p)} ${p.partner}`).join(", ")}${ps.length > 3 ? " 외" : ""})${st === "pending" ? " → 지급 뒤 전표가 들어오면 맞춰짐" : st === "stale" ? " → 원가·판관비 전표 입력 누락이나 프로젝트 빠짐 확인" : " → 어느 줄인지 정하면 맞춰짐"}` });
       }
       // 나머지 원가 차이와 같은 금액 줄(다른 코드·코드 없음)이 하나
       const myTrades = new Set([...costL.map((l) => tradeKey(l.tradeCode)), ...mine.map((p) => p.trade ?? "")].filter(Boolean));

@@ -280,7 +280,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     else if (monthsLeft(st.year, yearBasis.date) > 0) {
       const closed = new Map(budgetRows.map((b) => [b.code, b.closed])), facts = projectFacts(projects, res);
       const gaps = scopeOf(gapOf({ res, facts, projects, asOf, hasPrev: prev.lines !== null, closedOf: (code) => closed.get(code) }), facts)?.kept ?? [];
-      billed = cluesOf({ kept: gaps, res, projects, facts, pays, plan, links, asOf, to: st.to, lines: [...(prev.lines ?? []), ...lines], older: older ?? [],
+      billed = cluesOf({ kept: gaps, res, projects, facts, pays, plan, links, asOf, to: st.to, now: lines, lines: [...(prev.lines ?? []), ...lines], older: older ?? [],
         dupSeen: ext.fixes?.seen ?? {}, cards: inp.cardRows ? cardUses(inp.cardRows, null, st.to) : null }).billed;
       billedMemo.set(c, { key, billed });
     }
