@@ -16,7 +16,7 @@ const PROJECTS = [
 const VENDOR = { trade: "9100", name: "가상외주" };
 
 const j = (d, no, seq, acct, nm, dr, cr, t = "", tn = "", pj = "", dept = "", emp = "") =>
-  ({ da_date: d, no_acct: String(no), sq_acttax2: String(seq), cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr,
+  ({ da_date: d, no_acct: String(no), sq_acttax2: String(seq), cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, nm_gubun_bungae: dr ? "차변" : "대변",
     cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "", nm_dept: dept, ...(emp ? { nm_emp: emp } : {}) });
 // 가상 직원(사원 코드만, 이름 없음): 부서·달 급여. 합 = 달 600만(예전과 같음). 월간 팀 표의 급여·인원·1인당 영업이익용.
 const STAFF = [
@@ -66,7 +66,7 @@ export function makeCaptures(now = new Date()) {
   const asOf = ymd(curM, kst.getUTCDate());
   const nm = curM === 12 ? 1 : curM + 1, ny = curM === 12 ? Y + 1 : Y;
   const planDate = (d) => `${ny}${pad(nm)}${pad(d)}`;
-  // 이번 달 전표는 오늘 입력한 것으로(업무일지 확인할 초안·하루 흐름은 입력 일시로 센다).
+  // 이번 달 전표는 오늘 입력한 것으로(업무일지 확인할 초안·전표 내역은 입력 일시로 센다).
   const today = `${Y}-${pad(curM)}-${pad(kst.getUTCDate())}`;
   for (const r of rows) if (r.da_date.startsWith(`${Y}${pad(curM)}`)) r.dt_insert = `${today} 09:${pad(Number(r.no_acct) % 60)}:00`;
   // 작년 분개장: 작년에 끝난 가상 프로젝트(올해 표에는 없고 「작년」 표에만) + 해를 넘긴 P01 작년 몫. 차변 합 = 대변 합.

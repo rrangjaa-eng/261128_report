@@ -117,11 +117,11 @@ describe("직접 쓴 일지와 겹칠 때", () => {
   });
 });
 
-describe("하루 흐름(한 일은 한 번만)", () => {
+describe("하루 기록(한 일은 한 번만)", () => {
   const lg = ledger(vs(3, "카드")), base = entryFromDraft(draftsOf(emptyWorklog(), lg, null, T)[0]!, NOW);
-  const texts = (e: Entry, day: string) => { const f = dayFlow({ ...emptyWorklog(), entries: [e] }, lg, day); return [...f.items.map((x) => x.kind), ...f.later]; };
+  const texts = (e: Entry, day: string) => { const f = dayFlow({ ...emptyWorklog(), entries: [e] }, lg, day); return f.map((x) => x.kind); };
   it("전표 초안을 그대로 확인한 일지는 전표 입력 줄이 이미 있으므로 또 적지 않는다", () => {
-    expect(texts(base, D)).toEqual(["전표"]);
+    expect(texts(base, D)).toEqual(["전표", "전표", "전표"]);
     expect(texts(base, T)).toEqual([]);
   });
   it("글을 고쳐서 확인했으면 적은 내용이 보인다", () => {

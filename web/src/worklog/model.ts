@@ -122,11 +122,11 @@ export const EVENT_AREA: Record<SiteEventType, Area> = {
   "이체 파일": "자금·지급", "대표 보고 인쇄": "경영 보고·분석", "경영관리 보고 인쇄": "경영 보고·분석",
   "대표 보고 고침": "경영 보고·분석", "자료 수집": "회계·증빙",
 };
-/** 대표가 보는 보고·하루 흐름에서 빼는 프로그램 작업(사용자 2026-12-01 「프로그램으로 일하는 걸 알면 쉬워 보이니 자료 수집 같은 건 넣지 마」).
+/** 대표가 보는 보고에서 빼는 프로그램 작업(사용자 2026-12-01 「프로그램으로 일하는 걸 알면 쉬워 보이니 자료 수집 같은 건 넣지 마」).
  *  기록은 남기되(되돌릴 수 있게) 보고·처리량·업무 범위·후보에 쓰지 않는다. 이체·대표 보고 작성·근거 대조·보고 고침은 남긴다. */
 export const HIDDEN_EVENTS: readonly SiteEventType[] = ["자료 수집"];   // 사용자 카드 2026-12-01: 자료 수집만 뺌(근거 대조·보고 고침은 남김)
 export const hiddenEvent = (id: string | undefined) => !!id && HIDDEN_EVENTS.some((t) => id.startsWith(`${t}|`));
-/** 보고·하루 흐름에 쓰는 자료: 빼는 프로그램 작업 기록과 그 기록에서 만든 일지를 뺀다. */
+/** 보고와 하루 기록(flow.ts)에 쓰는 자료: 빼는 프로그램 작업 기록과 그 기록에서 만든 일지를 뺀다. */
 export function forReport(wl: Worklog): Worklog {
   const ev = wl.events ?? [];
   if (!ev.some((e) => hiddenEvent(e.id)) && !wl.entries.some((e) => hiddenEvent(e.fromEvent))) return wl;
@@ -281,9 +281,9 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   paidSeen?: Record<string, string>;
   /** 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날(목록을 받은 날, 서울). 「미승인」 = 아직, 「모름」 = 처음 볼 때 이미 승인(projreview.ts). 사용자 2026-12-26. */
   projSeen?: Record<string, string>;
-  /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 하루 흐름·업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
+  /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
   evOff?: Record<string, { off: boolean; at: string }>;
-  /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 하루 흐름에만. */
+  /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 일일 업무 보고 아래 본인 화면에만. */
   ledgerEdits?: LedgerEdit[];
 }
 /** 전표 한 건의 고침·지움. key = 전표 열쇠 YYYYMMDD-NNNNN, was·now = 장부 값 한 줄(voucherText). */
@@ -293,7 +293,7 @@ export function addLedgerEdit(wl: Worklog, e: LedgerEdit): Worklog {
   if ((wl.ledgerEdits ?? []).some((x) => x.at === e.at)) return wl;
   return { ...wl, ledgerEdits: [...(wl.ledgerEdits ?? []), e].sort((a, b) => (a.at < b.at ? -1 : 1)) };
 }
-/** 사이트 기록이 「안 씀」으로 하루 흐름·업무 보고에서 빠졌는가. */
+/** 사이트 기록이 「안 씀」으로 업무 보고에서 빠졌는가. */
 export function evDismissed(wl: Pick<Worklog, "evOff" | "dismissed">, id: string): boolean {
   const s = wl.evOff?.[id];
   return s ? s.off : (wl.dismissed ?? []).includes(id);

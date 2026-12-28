@@ -603,7 +603,7 @@ async function watchRun(idleSkip = false) {
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
       if (sawRunning && beforeCollect && lastAll) {
         const last = { at: new Date().toISOString(), diff: collectDiff(bookJournal(beforeCollect), bookJournal(lastAll)) };
-        // 고친·지운 전표 → 업무일지 하루 흐름(사용자 2026-12-09). 분개장을 받은 때만 견준다.
+        // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
         const jr = (c: Captures) => Object.values(bookJournal(c).wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);
         const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
         if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));

@@ -65,8 +65,6 @@ export function units(wl: Worklog): Unit[] {
   }
   return out;
 }
-/** 원래 건 한 칸(「원래 건: m.d 제목」). */
-export const rootSeg = (r: Entry) => `원래 건: ${md(r.date)} ${r.text.trim().length > 40 ? `${r.text.trim().slice(0, 40)}…` : r.text.trim()}`;
 /** 대표께 알린 날·대표가 지시한 날이 있는 일(같은 사안의 앞선 일지 포함). */
 export function ceoInvolved(wl: Worklog, e: { caseId?: string | null; date?: string; detail?: Detail }): boolean {
   if (e.detail?.toldOn || e.detail?.askedOn) return true;

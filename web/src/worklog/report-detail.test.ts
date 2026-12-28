@@ -18,21 +18,17 @@ const wl: Worklog = { ...emptyWorklog(), events: [coll, tr],
       detail: { evidence: [{ label: `사이트 기록: ${coll.label}`, url: "" }] } },
   ] };
 
-describe("주간 보고·하루 흐름에 일지 내용", () => {
+describe("주간 보고에 일지 내용", () => {
   it("주간 업무 내역에 적힌 칸만, 입력 그대로", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = buildHtml(r, wl, "2099-01-11", true);
     expect(h).not.toContain("이슈 및 조치");
     for (const s of ["<div>협력사 대금 3건</div>", "<div>금액 대조 후 이체</div>", "<div>처리</div>", "<div>대표 지시</div>", "<b>대표 보고</b> 1. 6.", "<b>근거</b> 지급요청서 12"]) expect(h).toContain(s);
   });
-  it("하루 흐름 일지 줄 아래 같은 내용", () => {
-    const f = dayFlow(wl, null, "2099-01-06");
-    expect(f.items.find((x) => x.kind === "일지")!.sub).toContain("범위: 협력사 대금 3건");
-  });
 });
 
 describe("프로그램 작업은 보고에서 뺌", () => {
-  it("자료 수집 기록과 그 기록에서 만든 일지는 보고·처리량·하루 흐름·후보에 없다, 이체 처리는 남는다", () => {
+  it("자료 수집 기록과 그 기록에서 만든 일지는 보고·처리량·하루 기록·후보에 없다, 이체 처리는 남는다", () => {
     expect(forReport(wl).entries.map((e) => e.id)).toEqual(["e1"]);
     const p = aggregate(wl, "week", "2099-01-05", "2099-01-11");
     expect(p.entries.map((e) => e.id)).toEqual(["e1"]);
@@ -41,8 +37,8 @@ describe("프로그램 작업은 보고에서 뺌", () => {
     expect(h).not.toContain("자료 수집");
     expect(h).not.toContain("사이트");
     const f = dayFlow(wl, null, "2099-01-06");
-    expect(f.items.map((x) => x.text).join()).not.toContain("자료 수집");
-    expect(f.items.some((x) => x.kind === "처리" && x.text.startsWith("대량이체"))).toBe(true);
+    expect(f.map((x) => x.text).join()).not.toContain("자료 수집");
+    expect(f.some((x) => x.kind === "처리" && x.text.startsWith("대량이체"))).toBe(true);
     expect(candidates({ ...wl, entries: [] }, "2099-01-06").map((e) => e.type)).toEqual(["이체 파일"]);
   });
 });

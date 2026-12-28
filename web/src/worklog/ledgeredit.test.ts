@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { emptyWorklog, addLedgerEdit, type Worklog } from "./model";
+import { emptyWorklog, addLedgerEdit } from "./model";
 import { ledgerEditsOf, ledgerFrom } from "./ledger";
-import { dayFlow, flowHtml } from "./flow";
+import { dayFlow } from "./flow";
 import { mergeWorklog } from "./store";
 
 // 테스트용 가상 자료(실제 금액·이름 아님).
@@ -28,18 +28,9 @@ describe("분개장 고친·지운 전표(사용자 2026-12-09 카드)", () => {
     expect(ledgerEditsOf([...before, ...other] as never, before as never, AT)).toBeNull();
     expect(ledgerEditsOf([] as never, after as never, AT)).toBeNull();   // 앞 자료가 없으면 견주지 않음
   });
-  it("하루 흐름에 받은 시각으로 한 줄, 펼치면 전표별 전·후", () => {
-    const e = ledgerEditsOf(before as never, after as never, AT)!;
-    const wl: Worklog = addLedgerEdit(emptyWorklog(), e);
-    const f = dayFlow(wl, ledgerFrom(after as never), "2099-03-09");
-    const x = f.items.find((i) => i.kind === "전표 고침")!;
-    expect(x.time).toBe("11:07");
-    expect(x.text).toBe("장부 전표 고침 2건 · 지움 1건(분개장 받을 때 앞 자료와 견줌)");
-    const h = flowHtml(wl, ledgerFrom(after as never), "2099-03-09", "2099-03-09");
-    expect(h).toContain("전표 3건 보기");
-    expect(h).toContain("3. 5. 3번");
-    expect(h).toContain("지움");
-    expect(h).toContain("장부 전표 고침·지움");
+  it("고친·지운 전표는 받은 시각이라 하루 기록(업무 시간·처리 시각)에는 넣지 않는다", () => {
+    const wl = addLedgerEdit(emptyWorklog(), ledgerEditsOf(before as never, after as never, AT)!);
+    expect(dayFlow(wl, ledgerFrom(after as never), "2099-03-09")).toEqual([]);
   });
   it("같은 수집은 한 번만, 서버본과 합칠 때도 받은 시각으로 하나", () => {
     const e = ledgerEditsOf(before as never, after as never, AT)!;

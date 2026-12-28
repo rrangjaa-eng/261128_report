@@ -8,10 +8,10 @@ const T = "2099-01-05T01:00:00Z";
 const tr = transferEvent({ madeAt: T, payDate: "20990106", file: "x", items: [{ sig: "a", amount: 100 }] });
 
 describe("「안 씀」 하나로(사용자 2026-12-08 「안 씀을 누르면 하루 흐름과 주간, 월간에서도 다 빠지는 거」·「다음 날에는 한 일 목록에 추가할지 보이게」)", () => {
-  it("안 씀: 후보에는 그대로 남고(사용자 「후보에서도 숨기지 말고」) 하루 흐름에서 빠진다", () => {
+  it("안 씀: 후보에는 그대로 남고(사용자 「후보에서도 숨기지 말고」) 하루 기록에서 빠진다", () => {
     const wl = setEvOff(addEvents(emptyWorklog(), [tr], T), [tr.id], true, T);
     expect(candidates(wl, "2099-01-05", 30).map((e) => e.id)).toEqual([tr.id]);
-    expect(dayFlow(wl, null, "2099-01-05").items.some((x) => x.ev === tr.id)).toBe(false);
+    expect(dayFlow(wl, null, "2099-01-05").some((x) => x.ev === tr.id)).toBe(false);
     expect(evDismissed(wl, tr.id)).toBe(true);
     expect(evDismissed(setEvOff(wl, [tr.id], false, "2099-01-05T02:00:00Z"), tr.id)).toBe(false);   // 다시 셈
   });

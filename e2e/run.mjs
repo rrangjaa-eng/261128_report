@@ -1320,16 +1320,23 @@ async function navChecks(page, log, vp) {
     const t = (body ? JSON.parse(body).data?.todos ?? JSON.parse(body).todos ?? [] : []).find((x) => x.id === id);
     if (t?.title !== "E2E 고친 할 일" || (want !== null && t?.due !== want)) problems.push(`고친 할 일 ${JSON.stringify(t)} (기한 ${want})`);
   });
-  // 오늘 작성분에서 하루 흐름(사용자 2026-12-08): 오른쪽 칸 작은 탭 「오늘 일지 | 사이트에서 한 일 | 하루 흐름」, 하루 흐름은 오늘 날짜 문서.
-  await step(`업무일지 · ${vp.name} · 오늘 하루 흐름 탭`, page, log, async (problems) => {
-    await go("#log/write"); await page.waitForTimeout(300);
-    const t = page.locator("[data-tview=flow]");
-    if (!(await t.count())) { problems.push("「하루 흐름」 탭 없음"); return; }
-    await t.click(); await page.waitForTimeout(300);
-    const r = await page.evaluate(() => ({ doc: !!document.querySelector(".wl-today-flow"), title: document.querySelector(".wl-today-flow")?.textContent?.includes("일일 업무 흐름"), right: !!document.querySelector(".wl-day2 #wl-todo-add") }));
-    if (!r.doc || !r.title || !r.right) problems.push(`하루 흐름 탭 ${JSON.stringify(r)}`);
-    await page.locator("[data-tview=list]").click(); await page.waitForTimeout(200);
-    if (await page.locator(".wl-today-flow").count()) problems.push("작성한 일지 탭으로 돌아가지 않음");
+  // 하루 흐름은 없앴다(사용자 2026-12-28). 거기에만 있던 전표 내역은 일일 업무 보고 아래 본인 화면에만: 초안이 없어도 보이고, 쪽으로 나뉘고, 인쇄에는 없음.
+  await step(`업무일지 · ${vp.name} · 일일 전표 내역`, page, log, async (problems) => {
+    await go("#log/flow"); await page.waitForTimeout(300);
+    if (!(await page.locator("[data-tview=site]").count()) || (await page.locator("[data-tview=flow]").count())) problems.push("옛 하루 흐름 주소가 「오늘」로 가지 않거나 탭이 남음");
+    await go("#log/report"); await page.locator('[data-rk="day"]').click(); await page.waitForTimeout(300);
+    const box = page.locator(".wl-detail"), rows = box.locator("tbody tr");
+    if ((await box.count()) !== 1) { problems.push("전표 내역 칸이 없음"); return; }
+    if (await rows.first().isVisible()) problems.push("처음부터 펼쳐져 있음");
+    await box.locator(":scope > summary").click(); await page.waitForTimeout(300);
+    const r = await box.evaluate((d) => { const vis = [...d.querySelectorAll("tbody tr")].filter((x) => x.offsetParent), t = d.querySelector(".grid"); return { head: d.querySelector("h3")?.textContent ?? "", all: d.querySelectorAll("tbody tr").length, vis: vis.length, over: t.scrollWidth - t.parentElement.clientWidth, zero: vis.filter((x) => x.lastElementChild.textContent.trim() === "0").length }; });
+    if (!r.head.includes("입력한 전표") || !r.vis || (r.all > 12 && r.vis > 12) || r.zero || r.over > 1) problems.push(`전표 내역 ${JSON.stringify(r)}`);
+    if (process.env.E2E_SHOTS) await box.screenshot({ path: `${OUT}wl_day_vouchers_${vp.name}.png` });
+    await page.emulateMedia({ media: "print" });
+    if (await box.isVisible()) problems.push("전표 내역이 인쇄에 나옴");
+    await page.emulateMedia({ media: null }); await box.locator(":scope > summary").click();
+    await page.locator('[data-rk="week"]').click(); await page.waitForTimeout(200);
+    if (await page.locator(".wl-detail").count()) problems.push("주간에 전표 내역이 보임");
   });
   // 자동 초안(사용자 2026-12-25): 확인하면 일지 한 건, 안 씀은 표시로 남음.
   await step(`업무일지 · ${vp.name} · 확인할 줄(자동 초안)`, page, log, async (problems) => {

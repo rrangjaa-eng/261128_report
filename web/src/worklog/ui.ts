@@ -19,7 +19,7 @@ import { bindCandidates, completeTodoWith, dupOf, mergeDone, partTodo, editTodo,
 import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
-import { flowHtml } from "./flow";
+import { dayVouchersHtml } from "./voucherPart";
 import { minutesOf, timeFixHtml, timeHtml } from "./timePart";
 import { setMinutes } from "./worktime";
 import { guessType, setType, type WorkType } from "./worktype";
@@ -45,11 +45,11 @@ import { cnt, wonT } from "../calc/money";
 import { pageList, pageTable, secTabs, stabReveal } from "../secTabs";
 export { dueOf };
 
-type Part = "write" | "week" | "month" | "board" | "todo" | "case" | "past" | "flow" | "report";
-const PARTS: readonly Part[] = ["write", "week", "month", "board", "todo", "case", "past", "flow", "report"];
-/** 위쪽 탭(2026-12-25 승인 설계): 매일 보는 오늘·한 주, 매달 보는 이달, 이어지는 일은 진행 건. 할 일 전체·사안 목록은 진행 건 안에서, 하루 흐름은 지난 일지에서 연다. */
+type Part = "write" | "week" | "month" | "board" | "todo" | "case" | "past" | "report";
+const PARTS: readonly Part[] = ["write", "week", "month", "board", "todo", "case", "past", "report"];
+/** 위쪽 탭(2026-12-25 승인 설계): 매일 보는 오늘·한 주, 매달 보는 이달, 이어지는 일은 진행 건. 할 일 전체·사안 목록은 진행 건 안에서 연다. */
 const SIDE: [Part, string][] = [["write", "오늘"], ["week", "한 주"], ["month", "이달"], ["board", "진행 건"], ["past", "지난 일지"], ["report", "업무 보고"]];
-const sideOf = (p: Part): Part => (p === "case" || p === "todo" ? "board" : p === "flow" ? "past" : p);
+const sideOf = (p: Part): Part => (p === "case" || p === "todo" ? "board" : p);
 const isoNow = () => new Date().toISOString();
 const todayIso = () => seoulIso(Date.now());
 
@@ -83,9 +83,9 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let wDay: string | null = null;
   const forms = formKeeper();                  // 다시 그리거나 다른 탭에 다녀와도 적던 글을 지킴
   let openId: string | null = null;            // 목록에서 펼친 일지
-  let tView: "list" | "site" | "flow" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일 | 하루 흐름
+  let tView: "list" | "site" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일
   let wkDate = today(), wkTime = false, moDate = today(), moView: "board" | "routine" | "time" = "board";   // 한 주 · 이달
-  let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, detailOpen = false;
+  let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, detailOpen = false;
   let tType: string | null = null;   // 업무 시간에서 고른 업무 종류
   let caseQ = "";
   let facts: FactsOf | null = null;
@@ -330,13 +330,12 @@ ${resBox(3)}</div></details>
     const mine = wl.entries.filter((e) => !e.deleted && e.date === t).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     // 사이트에서 한 일: 0건이어도 탭은 늘 보인다. 「안 씀」을 눌러도 목록에 남기고 표시만(사용자 2026-12-08 「후보에서도 숨기지 말고」).
     const evLi = (c: SiteEvent) => { const off = evDismissed(wl, c.id);
-      return `<li${off ? ' class="wl-off"' : ""}><span class="wl-date wl-dt">${md(c.date)} ${seoulHm(c.at)}</span><span class="wl-text">${esc(c.label)}${off ? ` <span class="wl-tag">보고에서 뺌</span>` : ""}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button>${off ? `<button type="button" class="link-btn" data-evback="${esc(c.id)}">다시 셈</button>` : `<button type="button" class="link-btn" data-evx="${esc(c.id)}" title="하루 흐름·업무 보고에서 뺌(목록엔 남음)">안 씀</button>`}</span></li>`; };
-    const body = tView === "flow" ? `<div class="report-doc wl-paper wl-today-flow">${flowHtml(wl, getLedger(), t, t)}</div>`
-      : tView === "site" ? (cand.length ? `<ul class="wl-list" data-page="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
+      return `<li${off ? ' class="wl-off"' : ""}><span class="wl-date wl-dt">${md(c.date)} ${seoulHm(c.at)}</span><span class="wl-text">${esc(c.label)}${off ? ` <span class="wl-tag">보고에서 뺌</span>` : ""}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button>${off ? `<button type="button" class="link-btn" data-evback="${esc(c.id)}">다시 셈</button>` : `<button type="button" class="link-btn" data-evx="${esc(c.id)}" title="업무 보고에서 뺌(목록엔 남음)">안 씀</button>`}</span></li>`; };
+    const body = tView === "site" ? (cand.length ? `<ul class="wl-list" data-page="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
       : `<form class="wl-one" id="wl-log-add" data-keep="log"><input name="text" autocomplete="off" aria-label="한 일 적기" placeholder="한 일 한 줄, 예: 카드 증빙 확인"><button type="submit" class="tool-btn primary">적기</button></form>
 ${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.</p>`}${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
     return `<div class="wl-cols wl-day2"><section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.shown.length)}건${L.overdue.length ? ` · <span class="bad">기한 지남 ${cnt(L.overdue.length)}</span>` : ""}</span></div>${todoHtml(wl, t)}${tidyHtml()}</section>
-<section class="block">${seg("오늘", [["list", "오늘 일지", tView === "list"], ["site", `사이트에서 한 일 ${cnt(cand.length)}`, tView === "site"], ["flow", "하루 흐름", tView === "flow"]], "data-tview")}${body}</section></div>`;
+<section class="block">${seg("오늘", [["list", "오늘 일지", tView === "list"], ["site", `사이트에서 한 일 ${cnt(cand.length)}`, tView === "site"]], "data-tview")}${body}</section></div>`;
   }
   // ───────── 한 주·이달 ─────────
   const timeSeg = (on: boolean) => seg("볼 것", [["", "한 주 기록", !on], ["1", "업무 시간", on]], "data-wktime");
@@ -358,7 +357,7 @@ ${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 �
     const t = today(), live = wl.entries.filter((e) => !e.deleted).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : -1));
     const recent = wDay ? live.filter((e) => e.date === wDay) : live.slice(0, 30), chk = live.filter((e) => e.areaCheck).length;
     const nav = `<div class="wl-period"><button type="button" class="tool-btn" data-wmove="-1" aria-label="전날">‹</button><input type="date" id="wl-wday" value="${wDay ?? ""}" max="${t}" aria-label="날짜 선택"><button type="button" class="tool-btn" data-wmove="1" aria-label="다음 날"${(wDay ?? t) >= t ? " disabled" : ""}>›</button>${wDay ? `<button type="button" class="link-btn" data-wmove="0">최근 30건</button>` : ""}</div>`;
-    return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${cnt(recent.length)}건 · 전체 ` : ""}${cnt(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span><a class="btn sm" href="#log/flow">하루 흐름</a></div>${nav}${logList(recent, ctx(), "date") || `<p class="meta">${wDay ? `${md(wDay)}에 적은 일지가 없습니다.` : "아직 적은 일지가 없습니다."}</p>`}</section>`;
+    return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${cnt(recent.length)}건 · 전체 ` : ""}${cnt(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span></div>${nav}${logList(recent, ctx(), "date") || `<p class="meta">${wDay ? `${md(wDay)}에 적은 일지가 없습니다.` : "아직 적은 일지가 없습니다."}</p>`}</section>`;
   }
   function tidyHtml() { return tidyHtmlOf(wl); }
 
@@ -415,11 +414,6 @@ ${us.length ? `<ul class="wl-list wl-cases" data-page="case">${us.map(row).join(
   }
   /** 보고 있는 보고서: 확정 전이면 지금 일지로 새로 만든 것. 적어 둔 일지를 읽기 전에는 저장된 그대로(줄이 사라져 보이지 않게). */
   function curReport(): Report | null { const r = savedReport(); return r && loaded ? freshReport(r, wl, isoNow()) : r; }
-  // 하루 흐름(본인용 화면, 인쇄 가능). 시각이 남는 기록만.
-  function flowPart() {
-    const t = today();
-    return `<section class="block no-print"><div class="wl-period"><button type="button" class="tool-btn" data-fmove="-1" aria-label="앞 날">‹</button><input type="date" id="wl-fday" value="${fDay}" max="${t}" aria-label="날짜"><button type="button" class="tool-btn" data-fmove="1" aria-label="다음 날"${fDay >= t ? " disabled" : ""}>›</button><button type="button" class="tool-btn wl-print" data-ract="print">인쇄</button></div></section><div class="report-doc wl-paper">${flowHtml(wl, getLedger(), fDay, t)}</div>`;
-  }
   /** 업무 보고 조작 줄(대표 보고 조작 줄과 같은 틀, 2026-12-01 사용자 승인 시안). */
   function periodChoices(t: string): { value: string; label: string }[] {
     const n = rKind === "day" ? 14 : rKind === "week" ? 12 : rKind === "month" ? 12 : 4, out: string[] = [];
@@ -433,8 +427,12 @@ ${us.length ? `<ul class="wl-list wl-cases" data-page="case">${us.map(row).join(
       return { value: s, label: `${periodLabel(rKind, s, periodOf(rKind, s).end)} · ${st}` };
     });
   }
+  /** 보고서 아래 본인 화면에만 펼쳐 보는 칸(인쇄 안 됨). */
+  const foldHtml = (name: string, body: string) => (body ? `<details class="block wl-detail no-print"${detailOpen ? " open" : ""}><summary>${name}</summary>${body}</details>` : "");
   function reportPart() {
     const t = today(), { start, end } = periodOf(rKind, rDate), rs = reportsOf(rKind, start), r = curReport();
+    // 그날 입력·고친·지운 전표(사용자 2026-12-28 하루 흐름을 없애며 옮김). 초안이 없어도 볼 수 있다.
+    const vouchers = rKind === "day" ? foldHtml("전표 내역 보기(본인 화면에만, 인쇄 안 됨)", dayVouchersHtml(wl, getLedger(), start)) : "";
     const ch = periodChoices(t), nextStart = addDays(end, 1);
     const kinds = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${(["day", "week", "month", "year"] as const).map((k) => `<a href="#log/report" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</a>`).join("")}</div>`;
     const stepper = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
@@ -445,7 +443,7 @@ ${us.length ? `<ul class="wl-list wl-cases" data-page="case">${us.map(row).join(
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
     const inPeriod = aggregate(wl, rKind, start, end).entries.length;   // 보고서 요약과 같은 거르기(forReport)
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${cnt(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
-      + `${msg}<p class="rv-empty">이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).</p><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
+      + `${msg}<p class="rv-empty">이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).</p>${vouchers}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
     // 확정 뒤 장부 바뀜: 확정본은 그대로 두고 알림만(사용자 2026-11-30 「이미 입력된 전표가 나중에 수정되는 건?」).
@@ -471,7 +469,7 @@ ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(�
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
     const dl = deadlineTable(wl, start, end), paper = reportPaper(r, wl, t);
-    const detail = paper.detail ? `<details class="block wl-detail no-print"${detailOpen ? " open" : ""}><summary>날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})</summary><div class="report-doc wl-paper">${paper.detail}</div></details>` : "";
+    const detail = paper.detail ? foldHtml(`날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
     return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
@@ -485,7 +483,6 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     const p = part();
     // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
     if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; growParts(el); yearPickInit(open); return; }
-    if (p === "flow") { el.innerHTML = `<div class="wl"><p class="wl-back no-print"><a class="btn sm" href="#log/past">← 지난 일지</a></p>${flowPart()}</div>`; return; }
     // 다시 그려도 적던 글·초점은 남긴다(formKeep.ts).
     const back = forms.keep(el), sp = sideOf(p);
     el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
@@ -657,7 +654,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
   const roots = [el, dr];
   const on = (type: string, fn: (ev: Event, R: HTMLElement) => unknown) => { for (const r of roots) r.addEventListener(type, (ev) => fn(ev, r)); };
   // 초안 근거 목록은 펼칠 때 쪽으로 나눈다(하루 전표 100건이 넘기도 함). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
-  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-detail")) detailOpen = (d as HTMLDetailsElement).open; if (d.matches?.(".wl-ask details.wl-vlist[open]")) pageTable(d.querySelector("table"), 12); }, true);
+  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-detail")) detailOpen = (d as HTMLDetailsElement).open; if (d.matches?.("details.wl-vlist[open], .wl-detail[open]")) d.querySelectorAll<HTMLTableElement>(":scope > .tw > .grid").forEach((x) => pageTable(x, 12)); }, true);
   on("click", async (ev, R) => {
     const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn, a[data-rk]");
     if (!b) return;
@@ -737,7 +734,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
         await saved;
       }
     }
-    else if (ds.evx) { await commit(setEvOff(wl, [ds.evx], true, now), "하루 흐름·업무 보고에서 뺐습니다(목록엔 남음)."); }
+    else if (ds.evx) { await commit(setEvOff(wl, [ds.evx], true, now), "업무 보고에서 뺐습니다(목록엔 남음)."); }
     else if (ds.evback) { await commit(setEvOff(wl, [ds.evback], false, now), ds.evback.startsWith("초안|") ? "확인할 줄로 되돌렸습니다." : "다시 셉니다."); }
     else if (ds.aset) { const [id, area] = ds.aset.split("|") as [string, Area]; await commit(setArea(id, area, now), `분야를 ${area}(으)로 정했습니다. 같은 표현은 다음부터 이 분야로 정합니다.`); }
     else if (ds.eend) { const id = ds.eend; await commit({ ...wl, entries: wl.entries.map((e) => (e.id === id ? (e.endedOn ? (({ endedOn: _x, ...rest }) => ({ ...rest, updatedAt: now }))(e) : { ...e, endedOn: t, updatedAt: now }) : e)) }, "바꿨습니다."); }
@@ -799,8 +796,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; render(); }
     else if (ds.wmove) { const m = Number(ds.wmove); if (!m) wDay = null; else { const nx = addDays(wDay ?? t, m); if (nx <= t) wDay = nx; } render(); }
-    else if (ds.tview) { tView = ds.tview === "flow" || ds.tview === "site" ? ds.tview : "list"; render(); }
-    else if (ds.fmove) { const nx = addDays(fDay, Number(ds.fmove)); if (nx <= t) { fDay = nx; render(); } }
+    else if (ds.tview) { tView = ds.tview === "site" ? "site" : "list"; render(); }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; render(); }
     else if (ds.up || ds.down) {
       const i = Number(ds.up ?? ds.down);
@@ -863,7 +859,6 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.dataset.got !== undefined) { const id = x.dataset.got, v = x.value || undefined; await commit({ ...wl, todos: wl.todos.map((t) => (t.id === id ? { ...t, gotOn: v, updatedAt: now } : t)) }, v ? `자료 받은 날을 ${md(v)}로 적었습니다.` : undefined); }
     else if (x.dataset.chk) { const id = x.dataset.chk; await commit({ ...wl, cases: wl.cases.map((c) => (c.id === id ? { ...c, checkId: x.value || undefined, updatedAt: now } : c)) }); }
     else if (x.id === "wl-wday") { wDay = x.value ? (x.value > today() ? today() : x.value) : null; render(); }
-    else if (x.id === "wl-fday") { if (x.value) { fDay = x.value > today() ? today() : x.value; render(); } }
     else if (x.id === "wl-rver") { rId = x.value; render(); }
     else if (x.id === "wl-rper") { rDate = x.value; rId = null; rEdit = false; render(); }
     else if (x.dataset.pick !== undefined) {
