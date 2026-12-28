@@ -10,7 +10,7 @@ import { changeText, moved, needCount, sayOf, weekCheck, type CheckRow } from ".
 import { evBtn, row } from "./ownRow";
 import { caret, lowerTable, pair, sheetBox, sub } from "./sheet";
 import { amt, cnt, signedAmt, wonT } from "../calc/money";
-import { howBox, howTable, say, howRows, type How, sayHtml } from "../calc/how";
+import { howBox, howTable, say, howRows, type How, sayHtml, askWhy } from "../calc/how";
 
 type Cell = Won | null;
 export interface CashRow {
@@ -193,7 +193,7 @@ function fourWeekTable(m: ReportModel, rows: CashRow[], p: Record<string, string
     const ask = sayOf(r), bad = lowAt(r), blank = !!r.under;
     const name = `<td>${r.open ? caret(esc(r.label), r.open) : esc(r.label)}${sub(r.note)}</td>`;
     const tds = r.cells.map((c, i) => `<td class="n${bad[i] ? " is-low" : ""}" data-l="${weeks[i] ? `${md(weeks[i]!.from)}~` : ""}">${c === null ? "모름" : blank && !c ? "" : amt(c)}</td>`).join("");
-    const head = `${name}${tds}<td class="n tot">${amt(r.total, "모름")}</td><td class="n pv">${r.was === null ? (blank && r.id !== "pay" || r.id === "exp" ? "" : "기록 없음") : amt(r.was)}</td><td class="wy">${ask ? `<b>${esc(ask)}</b> ` : ""}${say(r.why)}</td>`;
+    const head = `${name}${tds}<td class="n tot">${amt(r.total, "모름")}</td><td class="n pv">${r.was === null ? (blank && r.id !== "pay" || r.id === "exp" ? "" : "기록 없음") : amt(r.was)}</td><td class="wy">${askWhy(ask, r.why)}</td>`;
     const cls = [r.under ? "kid" : "sum", ask ? "nd" : ""].filter(Boolean).join(" "), at = ` data-row="${r.id}"`;
     return r.open ? pair(r.open, head, cols, p[r.open]!, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
   }).join("");

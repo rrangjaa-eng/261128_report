@@ -2,7 +2,7 @@
 // 칸 = 보고 달 · 지난달 · 올해 지금까지 · 연말 예상 · 작년 · (재작년 장부가 있으면) 재작년 · 확인할 것과 달라진 까닭. 줄을 누르면 그 줄의 내역이 바로 아래.
 // 새 셈·새 판단 없음: 보고 달과 지난달은 월간 보고 모델(rep), 지금까지는 본인 모델(now)의 장부 누계, 세금과 연말 예상은 결산 모델, 확인할 것은 monthCheck(현황 확인표).
 // 펼침의 줄 id(r-…)와 값은 모두 now 의 것이다: 주간·연간·경영관리 보고의 링크(#own/<항목>)가 그 숫자를 가리킨다(docs.ts unlinkOtherMonth).
-import { howTable, howRows, say } from "../calc/how";
+import { howTable, howRows, say, askWhy } from "../calc/how";
 import { mdSlash } from "../calc/util";
 import type { InvoiceRow, PLMonth, PrevYear, ReportModel, Won } from "./model";
 import { teamGrossRate } from "./model";
@@ -195,7 +195,7 @@ ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], u
 
 /** 계산서 낼 것 한 줄. why = 미발행으로 세지 않은 까닭. */
 const invoiceTr = (v: InvoiceRow, why = "") =>
-  `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}${why ? `<br><small class="meta">${esc(why)}</small>` : ""}${v.billed ? `<br><small class="meta">${say(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`;
+  `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}${why ? `<br><small class="meta">${say(why)}</small>` : ""}${v.billed ? `<br><small class="meta">${say(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`;
 function invoices(m: ReportModel): string {
   const s = m.monthSales, heads = ["일자", "거래처", "금액(원)|n"];
   return `<div><h3 id="r-inv">계산서 낼 것 <span class="meta">${cnt(s.invoicesDue.length)}건</span></h3>
@@ -282,7 +282,7 @@ export function renderPl(rep: ReportModel, now: ReportModel, c: PlClosing | null
   const here = new Set([ym, ...(sameYear(rep, now) ? [String(year)] : [])]);
   const body = rows.map((r) => {
     const ask = sayOf(r), cls = [r.kid ? "kid" : r.sum ? "sum" : "", ask ? "nd" : ""].filter(Boolean).join(" "), at = `${r.id === "op" ? ` id="r-o-profit"` : ""} data-row="${r.id}"`;
-    const head = `<td>${r.open ? caret(esc(r.label), r.open) : esc(r.label)}${sub(r.note)}</td>${nums(now, r, cols, (a) => here.has(a))}<td class="wy">${ask ? `<b>${esc(ask)}</b> ` : ""}${say(r.why)}</td>`;
+    const head = `<td>${r.open ? caret(esc(r.label), r.open) : esc(r.label)}${sub(r.note)}</td>${nums(now, r, cols, (a) => here.has(a))}<td class="wy">${askWhy(ask, r.why)}</td>`;
     return r.open ? pair(r.open, head, cols.length + 2, p[r.open]!, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
   }).join("");
   const ny = yearOf(now.monthSales.month), cn = closingOf(c, ny), past = pastYears(now, cn);

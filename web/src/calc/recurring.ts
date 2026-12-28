@@ -413,9 +413,9 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         const m1 = +m1s.slice(4, 6), m2 = +m2s.slice(4, 6), extra: HowRow | false = !!list.extra && ["+ 카드 목록에 없는 카드", list.extra, "앞 석 달 결제액 평균"];
         if (k === 1) how = [...howRows(["카드 사용", list.gross + list.paid + list.prepaid, `위하고 카드 목록의 ${m1}월·${m2}월 사용`], ["− 이미 낸 금액", list.paid, `${m1}월 1일부터 그 카드 결제액`],
           !!list.prepaid && ["− 먼저 낸 금액", list.prepaid, `${m2}월 사용 가운데 그달에 이미 낸 것`], Math.round(list.gross - list.next) !== 0 && ["− 원가 몫", list.gross - list.next, "프로젝트 예산과 겹쳐 제외"],
-          list.next < 0 && ["더 낸 금액", -list.next, "사용보다 더 내서 다음 결제에서 제외"], extra)];
-        else if (k === 2 && fromList) how = [...howRows([`${useMo}월 지금까지 카드 사용`, list.curUse], curFull !== list.curUse && ["한 달 치로 환산", curFull, `× ${dim}일 ÷ ${dayN}일`], ["앞 3개월 결제액 평균", average, "사용 금액이 더 커서 평균은 쓰지 않음"], extra)];
-        else if (k === 2) how = [...howRows(["앞 3개월 결제액 평균", average, "이 금액을 씀"], list.curUse > 0 ? [`${useMo}월 지금까지 카드 사용`, curFull, `${curFull !== list.curUse ? "한 달 치로 환산, " : ""}평균보다 작음`] : [`${useMo}월 카드 사용`, "위하고 카드 목록에 아직 없음"])];
+          list.next < 0 && ["+ 더 낸 금액", -list.next, "사용보다 더 낸 금액. 이번에는 0으로 보고 다음 결제에서 제외"], extra)];
+        else if (k === 2 && fromList) how = [...howRows(["앞 3개월 결제액 평균", average, "사용 금액이 더 커서 평균은 쓰지 않음"], [`${useMo}월 지금까지 카드 사용`, list.curUse], curFull !== list.curUse && ["한 달 치로 환산", curFull, `× ${dim}일 ÷ ${dayN}일`], extra)];
+        else if (k === 2) how = [...howRows(list.curUse > 0 ? [`${useMo}월 지금까지 카드 사용`, curFull, `${curFull !== list.curUse ? "한 달 치로 환산, " : ""}평균보다 작음`] : [`${useMo}월 카드 사용`, "위하고 카드 목록에 아직 없음"], ["앞 3개월 결제액 평균", average, "이 금액을 씀"])];
         if (fromList) basis = "cardList";
         // 미리 낸 돈은 다음 두 결제까지만 뺀다(목록·장부가 어긋난 카드사가 뒤 평균을 모두 지우지 않게).
         if (k <= 2) { if (carry < 0 && v > 0) how.push(["− 미리 낸 금액", Math.min(-carry, v), "앞 결제에서 더 낸 금액"]); v += carry; carry = Math.min(0, v); }

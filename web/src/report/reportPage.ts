@@ -274,8 +274,8 @@ export function reportNav(rows: ReportRow[], printed: PrintedRow[], need: { week
     : !next ? head("이번 주간·월간 보고를 모두 냈습니다", "", "", "")
     : next.tone === "bad" ? head(`다음은 ${short(next)} 보고${next.due ? `, ${dayLong(next.due)}까지` : ""}`, `아직 만들 수 없습니다. ${next.status.split(" · ").slice(1).join(" · ")}`, "#data/sources", "자료 수집")
     : head(`다음은 ${short(next)} 보고${next.due ? `, ${dayLong(next.due)}까지` : ""}`, needOf(next)?.say ?? "", next.open, `${short(next)} 보고 열기`);
-  const line = (href: string, name: string, small: string, right: string, say: string, nd = false) =>
-    `<tr role="row"${nd ? ` class="nd"` : ""}><td role="cell"><a href="${href}">${esc(name)}</a><small>${esc(small)}</small></td><td role="cell" class="n">${right}</td><td role="cell">${say}</td></tr>`;
+  const line = (href: string, name: string, small: string, right: string, words: string, nd = false) =>
+    `<tr role="row"${nd ? ` class="nd"` : ""}><td role="cell"><a href="${href}">${esc(name)}</a><small>${esc(small)}</small></td><td role="cell" class="n">${right}</td><td role="cell">${words}</td></tr>`;
   const rowOfReport = (r: ReportRow) => {
     const [st = "", ...rest] = r.status.split(" · ");
     if (!r.open.startsWith("#report/")) return line(r.open, short(r), r.period, r.log ? `<button type="button" class="btn sm" data-log-open>일지 작성</button>` : "", esc(r.status));

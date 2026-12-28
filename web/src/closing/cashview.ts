@@ -56,7 +56,7 @@ ${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${sign
 <h4 data-sec="현금흐름 유형">현금흐름 유형: ${esc(d.name)} ${tag(d.level)}</h4>
 <p>${say(d.what)}</p>
 <ul class="notes">${SEC.map(([, t], i) => `<li>${esc(t)}: <b>${SIGN_WORD[d.signs[i]!]}</b> (${signedWonT(vals[i]!)})</li>`).join("")}${d.why.map((w) => `<li>${say(w)}</li>`).join("")}</ul>
-<p><b>대응</b> ${esc(d.look)}</p>
+<p><b>대응</b> ${say(d.look)}</p>
 <p class="meta">${sayHtml(`판정 방법: 영업·투자·재무활동이 각각 순유입인지 순유출인지의 조합으로 판정합니다(${esc(d.basis)}, ${wonT(d.threshold)} 미만은 「미미」). 영업활동 순유입, 투자활동 순유출, 재무활동 순유출이 가장 건전한 조합입니다. 행사 대금은 1~2개월 뒤에 회수되어 한 달만 보면 조합이 자주 바뀌므로 누적으로 판정합니다.`)}</p>
 <h4 data-sec="현금흐름표">근거: 현금흐름표</h4>
 ${table}${check}${alone}${rec}${months}

@@ -18,6 +18,19 @@ export const howText = (h: How | undefined): string => (h ?? []).map(([k, v, not
 /** 한눈에 읽기 어려운 줄: 이름 30자, 글·근거 90자를 넘는 것. */
 export const tooLong = (h: How): string[] => h.filter(([k, v, note]) => k.length > 30 || String(v).length > 90 || (note?.length ?? 0) > 90).map(([k]) => k);
 
+/** 셈이 안 맞는 결과 줄: 「+ 」「− 」 줄 뒤의 「= 」 줄은 그 위 금액에서 더하고 뺀 값이어야 한다(끝수 처리 12원까지). 「= 환급」「= 부족」은 모자란 만큼을 양수로 적는다. 시험이 쓴다. */
+export const misadds = (h: How): string[] => {
+  const out: string[] = [];
+  let sum: number | null = null, signed = false;
+  for (const [k, v] of h) {
+    if (typeof v !== "number") { if (/^[+−] /.test(k)) sum = null; continue; }
+    if (k.startsWith("+ ") || k.startsWith("− ")) { if (sum !== null) sum += k[0] === "+" ? v : -v; signed = true; continue; }
+    if (k.startsWith("= ") && signed && (sum === null || Math.abs((/^= (환급|부족)/.test(k) ? -sum : sum) - v) > 12)) out.push(k);
+    sum = v; signed = false;
+  }
+  return out;
+};
+
 export function howTable(h: How): string {
   const wide = h.some(([, v, note]) => isNum(v) || !!note);
   return `<table class="how-t"><tbody>${h.map(([k, v, note]) => {
@@ -49,7 +62,7 @@ function cutAt(t: string, sep: RegExp, html: boolean): string[] {
         at = end;
       } else if (c === "(") paren++; else if (c === ")") paren = Math.max(0, paren - 1);
     }
-    if (paren || tag) continue;
+    if (paren || tag || at > m.index) continue;   // at 이 앞서 있으면 태그 속성 안
     out.push(t.slice(from, m.index));
     from = m.index + m[0].length;
   }
@@ -64,8 +77,10 @@ const lines = (t: string, html: boolean): string[] => t.split("\n").flatMap((l) 
 export const sayLines = (t: string): string[] => lines(t, false);
 /** 통째로도 이보다 짧으면 나누지 않는다(이미 한눈에 읽히는 글). */
 export const WHOLE = 60;
-const stack = (ls: readonly string[]): string => (ls.length > 1 ? `<span class="say">${ls.map((l) => `<span>${l}</span>`).join("")}</span>` : ls[0] ?? "");
+const stack = (ls: readonly string[]): string => (ls.length > 1 ? `<span class="say">${ls.map((l) => `<span>${l}</span>`).join(" ")}</span>` : ls[0] ?? "");
 /** 이어 쓴 글(문장 하나면 그대로, 여럿이면 문장마다 한 줄). 셈이나 뜻풀이는 howTable 로. */
 export const say = (t: string | readonly string[]): string => (typeof t === "string" && !t.includes("\n") && t.length <= WHOLE ? esc(t) : stack((typeof t === "string" ? [t] : t).flatMap(sayLines).map(esc)));
 /** say 와 같되 이미 만든 HTML(굵은 글·링크가 든 문장). 값은 부르는 쪽이 이스케이프해 둔다. */
 export const sayHtml = (h: string): string => (h.includes('class="say"') || shown(h, true).length <= WHOLE ? h : stack(lines(h, true)));
+/** 까닭 칸 한 곳: 확인할 것(굵게)을 먼저, 달라진 까닭을 그 뒤에. 둘 다 문장마다 한 줄. */
+export const askWhy = (ask: string, why: string | readonly string[] = ""): string => `${ask ? `<b>${say(ask)}</b>` : ""}${ask && why.length ? " " : ""}${why.length ? say(why) : ""}`;

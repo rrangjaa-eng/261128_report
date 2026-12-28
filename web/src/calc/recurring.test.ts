@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { howText } from "./how";
+import { howText, misadds } from "./how";
 import { cardUses, CARD_USED, recurringOutflows } from "./recurring";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
@@ -185,6 +185,12 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
       const k2 = ["20260920", "20261020", "20261120"].flatMap((d, i) => pay(d, `k2${i}`, 150_000, "K2", "가상카드_2222"));
       const q = card([...base, ...k2]);
       expect(ev(q)).toEqual([["20261220", 750_000], ["20270120", 412_500]]);
+    });
+    it("더 낸 카드에 목록 밖 카드가 있어도 「계산 방법」 표의 줄을 더하면 결과가 된다", () => {
+      const k2 = ["20260920", "20261020", "20261120"].flatMap((d, i) => pay(d, `k2${i}`, 150_000, "K2", "가상카드_2222"));
+      const es = card([...base, ...k2, ...pay("20261127", "pp", 1_000_000)]).events.filter((e) => e.id.startsWith("rec:card:"));
+      expect(es.map((e) => howText(e.how)).join()).toContain("+ 더 낸 금액");
+      expect(es.flatMap((e) => misadds(e.how!))).toEqual([]);
     });
     it("카드 한 장씩 세고, 두 달 사용의 두 배·100만 원 넘게 더 낸 카드(선결제)는 0으로 두고 다른 카드에서 빼지 않는다", () => {
       const k3 = pay("20261110", "k3p", 5_000_000, "K3", "가상카드_3333");

@@ -131,7 +131,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
     return true;
   };
   /** 저장 한 길: 바꾸고, 달라진 것을 말하고, 되돌릴 수 있게 한다. 해는 고친 그 순간의 해, 목록은 차례가 왔을 때의 것. 되돌리기도 그 해에 한다. 저장했으면 true. */
-  const commit = (change: (a: Answers, vs: ValueItem[]) => void, say: (b: ClosingModel, a: ClosingModel, now: { answers: Answers; values: ValueItem[] }) => string, store: Record<string, unknown> = {}, done?: "all") => {
+  const commit = (change: (a: Answers, vs: ValueItem[]) => void, words: (b: ClosingModel, a: ClosingModel, now: { answers: Answers; values: ValueItem[] }) => string, store: Record<string, unknown> = {}, done?: "all") => {
     const at = host.now();
     let ok = false;
     return inOrder(async () => {
@@ -143,7 +143,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
       ok = await write(at.year, (x) => { before = { ...x }; change(x, b.values); keys = valuesDiff(before, x, b.values).map((c) => c.key); }, store, done);
       const a = host.now();
       if (!ok || !a) return;
-      toast(a.year === at.year ? say(b.model, a.model, a) : `${at.year}년 결산에 저장했습니다.`, keys.length || Object.keys(store).length
+      toast(a.year === at.year ? words(b.model, a.model, a) : `${at.year}년 결산에 저장했습니다.`, keys.length || Object.keys(store).length
         ? () => void inOrder(async () => { if (await write(at.year, (x) => revert(x, before, keys), oldStore)) toast("되돌렸습니다."); }) : undefined);
     }).then(() => ok);
   };

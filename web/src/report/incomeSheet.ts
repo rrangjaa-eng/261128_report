@@ -1,6 +1,6 @@
 // 입금 예정 화면 한 장(사용자 승인 2026-12-26): 주간 보고에 들어가는 입금을 약속한 날이 지난 것 · 4주 안 · 4주 뒤로 묶는다.
 // 읽기만 한다: 늦은 입금 = 대표 보고 모델의 overdue, 앞으로 들어올 것 = 자금계획(incoming.ts), 지난 보고 날짜 = 지난 보고의 4주 일정(changes.ts).
-import { howTable, say } from "../calc/how";
+import { howTable, say, askWhy } from "../calc/how";
 import type { InvoiceInfo, PlanFlow, Receivable, ReportModel } from "./model";
 import { LATE_DAYS, isLongLate, sum } from "./derive";
 import { esc, md } from "./format";
@@ -72,7 +72,7 @@ export function renderIncome(m: ReportModel): string {
   const late = of(0), in4 = of(1), clients = [...new Map(rows.map((r) => [r.info.key || r.client, r.client]))].sort((a, b) => a[1].localeCompare(b[1], "ko"));
   const tr = rows.map((r) => { const x = r.id.slice(2), p = r.info.projects;
     const attrs = ` id="${esc(r.id)}"${ftAttrs({ g: r.info.key || r.client, q: `${r.client} ${p.map((q) => `${q.code} ${q.name}`).join(" ")}`, s: { name: r.client, proj: p[0]?.name ?? null, inv: r.info.invoice, due: r.due, was: r.was, amt: r.amount }, by: { when: groupKey(r.g) } })}`;
-    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice ?? undefined))}${dTd("들어올 날", md(r.due), " now")}${dTd("지난 보고", day(r.was ?? undefined))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${r.bold ? `<b>${esc(r.bold)}</b> ` : ""}${say(r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
+    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice ?? undefined))}${dTd("들어올 날", md(r.due), " now")}${dTd("지난 보고", day(r.was ?? undefined))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${askWhy(r.bold, r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
   const html = ftWrap("in", { find: "거래처·프로젝트", ph: "거래처·프로젝트", group: { label: "거래처", options: clients },
     by: { options: [{ k: "when", label: "언제" }], shut: [], always: [groupKey(0), groupKey(1)], head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },

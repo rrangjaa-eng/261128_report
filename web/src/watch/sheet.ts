@@ -6,7 +6,7 @@ import { ftAttrs, ftWrap } from "../report/filterTable";
 import { esc } from "../report/format";
 import { caret, ghName, nTd, pair, sheetBox, th, type Span } from "../report/sheet";
 import { notesFormHtml } from "./notesForm";
-import { howBox, sayHtml, say } from "../calc/how";
+import { howBox, sayHtml, say, askWhy } from "../calc/how";
 
 export const SHEET_ID = "r-watch-t";
 export interface WatchCtx {
@@ -52,7 +52,7 @@ const NOT_BY_MONTH = "입금까지 걸린 날, 손익분기 매출, 프로젝트
 function rowsTable(c: WatchCtx, id: "chg" | "all", rows: readonly WatchRow[], foot: string): string {
   const groups = [...new Set(c.w!.rows.map((r) => r.group))], two = hasPrev2(c);
   const tr = rows.map((r) => { const x = `${id === "chg" ? "c" : "a"}-${r.key}`;
-    return pair(x, `<td title="${esc(r.label)}">${caret(esc(r.label), x)}</td>${nTd("지금", unitText(r.now, r.unit), " tot")}${nTd("작년", unitText(r.prev, r.unit))}${two ? nTd("재작년", unitText(r.prev2 ?? null, r.unit)) : ""}${nTd(DIFF(two), diffText(r))}<td class="wy">${r.say ? `<b>${esc(r.say)}</b> ` : ""}${say(r.why)}</td>`,
+    return pair(x, `<td title="${esc(r.label)}">${caret(esc(r.label), x)}</td>${nTd("지금", unitText(r.now, r.unit), " tot")}${nTd("작년", unitText(r.prev, r.unit))}${two ? nTd("재작년", unitText(r.prev2 ?? null, r.unit)) : ""}${nTd(DIFF(two), diffText(r))}<td class="wy">${askWhy(r.say, r.why)}</td>`,
       two ? 6 : 5, "", ftAttrs({ q: `${r.label} ${OLD_NAMES[r.key] ?? ""}`, by: { g: `${groups.indexOf(r.group) + 1}|${r.group}` } }), r.flag ? "kid nd" : "kid"); }).join("");
   return ftWrap(`watch-${id}`, { find: "항목 이름", ph: "항목 이름", by: { options: [{ k: "g", label: "묶음" }], shut: [], head: `<tr class="ft-gh sum">${ghName("개")}<td class="n tot"></td>${`<td class="n"></td>`.repeat(two ? 3 : 2)}<td class="wy"></td></tr>` } },
     `<table class="csh csh-t csh-watch">${head(two)}<tbody>${tr}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`);

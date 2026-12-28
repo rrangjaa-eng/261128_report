@@ -500,14 +500,14 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
           const paid = g.lines.filter((l) => l.date > end && l.date <= asOf).reduce((s, l) => s + Math.max(l.debit, 0), 0);
           const closed = g.balance(end) - g.creditIn(pm), left = closed + g.lastCredit - paid;
           if (left > 0) estimate = left;
-          how = howRows([`${moOf(g.lastMonth)}까지 쌓여 남은 금액`, closed, book], [`+ ${moOf(pm)} 추정`, g.lastCredit, `전표가 덜 들어와 ${moOf(g.lastMonth)} 실제로 추정`], paid > 0 && ["− 이미 낸 금액", paid], ["= 추정 금액", Math.max(0, left)], half ? half10 : next10);
+          how = howRows([`${moOf(g.lastMonth)}까지 쌓여 남은 금액`, closed, book], [`+ ${moOf(pm)} 추정`, g.lastCredit, `전표가 덜 들어와 ${moOf(g.lastMonth)} 실제로 추정`], paid > 0 && ["− 이미 낸 금액", paid], left < 0 && ["+ 더 낸 금액", -left, "더 냈으므로 낼 금액은 0으로 봄"], ["= 추정 금액", Math.max(0, left)], half ? half10 : next10);
         } else if (end <= asOf) {
           // 기간 말 잔액 − 기간 말 다음 날~장부일에 이미 낸 몫(예수금 차변). 0 아래로는 내리지 않는다.
           const paid = g.lines.filter((l) => l.date > end && l.date <= asOf).reduce((s, l) => s + Math.max(l.debit, 0), 0);
           const bal = g.balance(end);
           amount = paid > 0 ? Math.max(0, bal - paid) + 0 : bal;
           for (const l of g.lines) if (l.date >= pStart && l.date <= end) evidence.push(lineId(l));
-          how = howRows([`${mdPad(end)} 잔액`, bal, book], paid > 0 && ["− 그 뒤 납부액", paid], paid > 0 && ["= 낼 금액", amount], half ? half10 : next10);
+          how = howRows([`${mdPad(end)} 잔액`, bal, book], paid > 0 && ["− 그 뒤 납부액", paid], paid > bal && ["+ 더 낸 금액", paid - bal, "더 냈으므로 낼 금액은 0으로 봄"], paid > 0 && ["= 낼 금액", amount], half ? half10 : next10);
         } else if (pStart <= asOf) {
           // 기간이 안 끝남: 그 기간 날짜로 이미 넣은 전표까지 센다. 반기 납부처는 잔액(지금까지 쌓인 것. 뒤 날짜로 미리 넣은 납부 전표는 아직 나가지 않은 금액이라 빼지 않음), 매달 납부처는 그달에 새로 쌓인 대변만(그달 차변은 전달 몫 납부).
           const b = half ? g.balance(end) + g.lines.filter((l) => l.date > asOf && l.date <= end && l.debit > 0 && cashPaid(l)).reduce((s, l) => s + l.debit, 0) : g.lines.filter((l) => l.date >= pStart && l.date <= end).reduce((s, l) => s + l.credit, 0);
@@ -558,7 +558,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
         const base = vatDue(raw);
         const st = vatSettled(lines, byVoucher, qEnd, asOf), done = st.paid;
         amount = base > 0 && done > 0 ? Math.max(0, base - done) : base;
-        how = howRows([`${months} 장부 부가세`, raw - Math.min(0, carry), book], back, ["= 분기 부가세", base, "10원 미만 버림"], done > 0 && ["− 이미 낸 금액", done, "분기가 끝난 뒤 낸 것"], done > 0 && ["= 낼 금액", amount],
+        how = howRows([`${months} 장부 부가세`, raw - Math.min(0, carry), book], back, ["= 분기 부가세", base, "10원 미만 버림"], done > 0 && [base > 0 ? "− 이미 낸 금액" : "이미 낸 금액", done, "분기가 끝난 뒤 낸 것"], base > 0 && done > base && ["+ 더 낸 금액", done - base, "더 냈으므로 낼 금액은 0으로 봄"], base > 0 && done > 0 && ["= 낼 금액", amount],
           st.waiting > 0 && ["아직 안 낸 금액", st.waiting, "미지급비용으로 옮겨 둔 것"], ["바뀔 수 있음", `${moOf(qEnd)} 계산서가 더 들어오면 바뀜`], day25);
       } else {
         if (qStart <= asOf) { const s = vatQuarterRaw(vatLines, qStart, qEnd, evidence).raw; if (s > 0) accrued = s; }

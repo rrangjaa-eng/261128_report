@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { howBox, howRows, howSrc, howTable, howText, say, sayHtml, sayLines, tooLong } from "./how";
+import { askWhy, howBox, howRows, howSrc, howTable, howText, misadds, say, sayHtml, sayLines, tooLong } from "./how";
 
 describe("계산 방법: 줄마다 이름·금액·근거로 나눈 표", () => {
   const h = howRows(["예산", 1_000_000, "사전견적 × 원가율 60%"], false, ["− 장부 원가", 400_000], ["= 남은 예산", 600_000], ["날짜", "행사 뒤 2달째 달 마지막 금요일"]);
@@ -19,6 +19,11 @@ describe("계산 방법: 줄마다 이름·금액·근거로 나눈 표", () => 
     expect(howBox(h)).toMatch(/^<details class="how"><summary>계산 방법<\/summary><table/);
     expect(howBox([])).toBe("");
     expect(howBox(undefined)).toBe("");
+  });
+  it("줄을 더해도 결과와 다른 표를 찾는다. 환급·부족은 모자란 만큼", () => {
+    expect(misadds([["앞", 1000], ["+ 더함", 200], ["= 합", 1260]])).toEqual(["= 합"]);
+    expect(misadds([["앞", 100], ["− 뺌", 20], ["= 합", 80], ["다른 금액", 7], ["= 큰 금액", 80]])).toEqual([]);
+    expect(misadds([["세금", 100], ["− 낸 금액", 150], ["= 환급", 50]])).toEqual([]);
   });
   it("글로 이어 읽기와 긴 줄 찾기", () => {
     expect(howText(h)).toContain("− 장부 원가 400,000원");
@@ -40,9 +45,9 @@ describe("이어 쓴 글은 문장마다 한 줄", () => {
   it("문장 하나면 글만, 여럿이면 줄마다. 글자는 안전하게 바꾼다", () => {
     expect(say("a<b")).toBe("a&lt;b");
     const a = `${"가".repeat(30)}입니다.`, b = `${"나".repeat(30)}입니다.`;
-    expect(say(`${a} ${b}`)).toBe(`<span class="say"><span>${a}</span><span>${b}</span></span>`);
+    expect(say(`${a} ${b}`)).toBe(`<span class="say"><span>${a}</span> <span>${b}</span></span>`);
     expect(say("가 있습니다. 나 있습니다.")).toBe("가 있습니다. 나 있습니다.");   // 통째로 60자 이하면 이미 한눈에 읽힌다
-    expect(say(["가", "나"])).toContain("<span>가</span><span>나</span>");
+    expect(say(["가", "나"])).toContain("<span>가</span> <span>나</span>");
     expect(say("")).toBe("");
   });
   it("긴 줄은 괄호 밖의 「 · 」에서도 나누고, 짧은 줄은 그대로 둔다", () => {
@@ -50,9 +55,18 @@ describe("이어 쓴 글은 문장마다 한 줄", () => {
     expect(sayLines(long)).toEqual([`${"가".repeat(50)}(나 · 다)`, "라".repeat(50)]);
     expect(sayLines("매출 · 원가 · 이익")).toEqual(["매출 · 원가 · 이익"]);
   });
+  it("askWhy: 굵은 확인할 것도 문장마다 한 줄, 짧으면 까닭과 한 줄", () => {
+    const l = `${"가".repeat(40)}입니다. ${"나".repeat(40)}입니다.`;
+    expect(askWhy(l, "까닭")).toBe(`<b><span class="say"><span>${"가".repeat(40)}입니다.</span> <span>${"나".repeat(40)}입니다.</span></span></b> 까닭`);
+    expect([askWhy("확인", "까닭"), askWhy("", "까닭"), askWhy("<확인>")]).toEqual(["<b>확인</b> 까닭", "까닭", "<b>&lt;확인&gt;</b>"]);
+  });
+  it("sayHtml: 태그 속성 안의 문장은 자르지 않는다", () => {
+    const h = `<input title="가나다입니다. 라마바입니다. 사아자">${"가".repeat(50)}입니다. ${"나".repeat(30)}입니다.`;
+    expect(sayHtml(h)).toContain('<input title="가나다입니다. 라마바입니다. 사아자">');
+  });
   it("sayHtml: 태그가 든 글도 문장마다 한 줄, 태그 안에서는 자르지 않는다", () => {
     const a = `${"가".repeat(60)}입니다.`;
-    expect(sayHtml(`${a} <b>굵은 글. 이어짐</b> 뒤입니다. 끝 &amp; 끝.`)).toBe(`<span class="say"><span>${a}</span><span><b>굵은 글. 이어짐</b> 뒤입니다.</span><span>끝 &amp; 끝.</span></span>`);
+    expect(sayHtml(`${a} <b>굵은 글. 이어짐</b> 뒤입니다. 끝 &amp; 끝.`)).toBe(`<span class="say"><span>${a}</span> <span><b>굵은 글. 이어짐</b> 뒤입니다.</span> <span>끝 &amp; 끝.</span></span>`);
     expect(sayHtml("한 문장입니다.")).toBe("한 문장입니다.");
     expect(sayHtml("하나입니다. 둘입니다.")).toBe("하나입니다. 둘입니다.");
     const once = sayHtml(`${a} 둘입니다.`);

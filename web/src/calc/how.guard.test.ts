@@ -1,5 +1,6 @@
 // 긴 설명이 한 덩어리 글로 돌아오지 않게 막는 검사(사용자 2026-12-28 「이유나 설명이 나오는 건 보기 편하게 전부 고쳐」, docs/design/STANDARD.md 4절).
 // 화면을 만드는 코드의 글칸(<p>·<li>·<dd>·<div>·표 설명 칸)에 적힌 긴 글은 say·sayHtml(문장마다 한 줄)이나 howTable(표)을 거쳐야 한다.
+// 그 자리에 바로 적은 글만 찾는다. 다른 파일에서 만든 글을 변수로 받아 그리는 칸은 실제 자료로 그린 화면에서 본다.
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { LINE_MAX, sayLines, WHOLE } from "./how";
@@ -64,7 +65,12 @@ describe("긴 설명은 한 덩어리로 그리지 않는다", () => {
   });
   // 같은 이름을 다시 정하면 공용 say 대신 자기 자신을 불러 화면이 멈춘다(2026-12-28 「자금계획 변동」).
   it("공용 say 를 가져온 파일은 say 라는 이름을 다시 쓰지 않는다", () => {
-    const bad = files.filter((f) => { const t = fs.readFileSync(new URL(f, root), "utf8"); return /import \{[^}]*\bsay(Html)?\b[^}]*\} from "[^"]*\/how"/.test(t) && /\b(const|let|function)\s+say(Html)?\b|,\s*say(Html)? = /.test(t); });
+    const again = (n: ts.Node): boolean => ((ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n) || ts.isFunctionDeclaration(n)) && !!n.name && ts.isIdentifier(n.name) && /^say(Html)?$/.test(n.name.text)) || !!ts.forEachChild(n, (c) => again(c) || undefined);
+    const bad = files.filter((f) => { const t = fs.readFileSync(new URL(f, root), "utf8"); return /import \{[^}]*\bsay(Html)?\b[^}]*\} from "[^"]*\/how"/.test(t) && again(ts.createSourceFile("x.ts", t, ts.ScriptTarget.Latest, true)); });
+    expect(bad).toEqual([]);
+  });
+  it("까닭 칸의 굵은 글과 까닭은 askWhy 한 곳에서 그린다", () => {
+    const bad = files.filter((f) => /<b>\$\{esc\([^`\n]*\)\}<\/b> ?` : ""\}\$\{say\(/.test(fs.readFileSync(new URL(f, root), "utf8")));
     expect(bad).toEqual([]);
   });
   it("모든 화면 코드", () => {

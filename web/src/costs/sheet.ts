@@ -1,7 +1,7 @@
 // 손익·세금 › 「비용표」(새 배치, 사용자 승인 2026-12-26): 월간 보고의 매출원가·판관비를 이루는 계정들을 표 한 장으로.
 // ① 보고 달: 보고 달 · 지난달 · 달라진 금액 · 올해 지금까지 · 비율 · 작년 · 재작년(그 장부가 있을 때) · 확인할 것과 달라진 까닭. ② 달마다: 연도·기간을 골라 비용 전부(영업외·법인세까지).
 // 숫자는 비용표 계산(table.ts, 분개장 차변 − 대변) 그대로. 확인할 것은 월별 손익(plRows)과 같은 말, 거래처 까닭은 costWhy 가 센 것.
-import { say } from "../calc/how";
+import { say, askWhy } from "../calc/how";
 import { hasSubs, buildCostTable, costWhy, deptsOf, evidenceOf, type CostParent, type CostTable, type TrialCheck } from "./table";
 import { parentCode, plSection, type PLSection } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
@@ -103,7 +103,7 @@ function reportSpan(c: CostCtx, s: CostState): Span {
   const r = reportCosts(c, s.dept), all = s.dept === null, pl = all ? plRows(c.rep, c.now, null).filter((x) => x.id === "cogs" || x.id === "sga") : [];
   const need = needCount({ rows: pl }), off = c.trial?.diffs.length ? 1 : 0, prov = c.rep.profit.month.provisional;   // 잠정인지는 월별 손익과 같은 보고 모델에서 읽는다
   const notes = Object.fromEntries((["cogs", "sga"] as const).map((id, i) => { const x = pl.find((y) => y.id === id), warn = x ? sayOf(x) : "";
-    return [`${i + 1}|${SECS[i]![1]}`, { html: `${warn ? `<b>${esc(warn)}</b> ` : ""}${esc(x?.why.join(" ") ?? "")}`, nd: !!warn }]; }));
+    return [`${i + 1}|${SECS[i]![1]}`, { html: askWhy(warn, x?.why.join(" ") ?? ""), nd: !!warn }]; }));
   const same = r.year === c.today.slice(0, 4), H = { month: `${r.m}월${prov ? " (잠정)" : ""}`, last: `${r.m > 1 ? r.m - 1 : 12}월(지난달)`, ytd: same ? "올해 지금까지" : `${r.year}년`, prev: same ? "작년" : `${+r.year - 1}년`, prev2: same ? "재작년" : `${+r.year - 2}년` };
   const two = r.total.prev2 !== null;   // 재작년 칸은 재작년 장부가 있을 때만
   const tr = r.rows.map((x) => { const id = `m-${x.code}`, d = x.last === null ? null : x.month - x.last;

@@ -156,12 +156,14 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     ["올해 연말 전망 총이익률", "(매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출"],
     ["올해 급여·상여·퇴직급여", salary, "계정 801~806. 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외"],
     ["+ 급여의 남은 달 몫", remSalary],
-    ["= 급여 예산", salaryYear, `더한 값 × (1 + 급여 인상률 ${pctT(raise)}). 12개월에 똑같이 나눔`],
-    hiresAsked > 0 && perHead !== null && ["+ 늘릴 인원", `${cnt(hiresAsked)}명`, `입사 달부터 1명당 한 달 ${wonT(perHead * (1 + raise))}`],
+    raise !== 0 && ["+ 급여 인상 몫", salaryEnd * raise, `위 두 금액의 ${pctT(raise)}`],
+    hiresAsked > 0 && perHead !== null && ["+ 늘릴 인원", hireCost.reduce((n, x) => n + x, 0), `${cnt(hiresAsked)}명, 입사 달부터 1명당 한 달 ${wonT(perHead * (1 + raise))}`],
+    ["= 급여 예산", sum("salary"), `12개월에 똑같이 나누고 달마다 원 단위로 맞춤${hiresAsked > 0 && perHead !== null ? ". 늘릴 인원은 입사 달부터" : ""}`],
     hiresAsked > 0 && perHead !== null && ["1명당 한 달 급여", perHead * (1 + raise), `${Y}년 ${closed}월 직원 급여 ${wonT(lastWage)} ÷ ${cnt(lastHeads)}명 × (1 + 급여 인상률)`],
     ["올해 기타 판관비", other, "팀 총이익에 넣지 않은 나머지. 매출 없는 부서의 프로젝트 코드 붙은 것 포함"],
     ["+ 기타 판관비의 남은 달 몫", remOther, "감가상각비는 장부에 반영된 금액"],
-    ["= 기타 판관비 예산", otherYear, `더한 값 × (1 + 물가 ${pctT(infl)}). 12개월에 똑같이 나눔`],
+    infl !== 0 && ["+ 물가 상승 몫", otherEnd * infl, `위 두 금액의 ${pctT(infl)}`],
+    ["= 기타 판관비 예산", sum("other"), "12개월에 똑같이 나누고 달마다 원 단위로 맞춤"],
     ["영업이익", "팀 총이익 − 급여 − 기타 판관비", "영업외 손익과 법인세는 반영하지 않았습니다. 모두 추정값입니다."]);
   return {
     year: Y + 1, baseYear: Y, bookedMonths: Number(to.slice(4, 6)), teams, months, perHead,

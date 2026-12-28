@@ -2,7 +2,7 @@
 // 숫자는 보고서가 그리는 바로 그 모델(reportPage.check: 체크·고친 값·지난 기록까지 붙은 것)을 그대로 읽는다. 새 셈·새 판단 없음.
 //   확인할 것(need) = 이미 내린 판단(조언·승인 상태·카드 확정 대기·프로젝트 차이·세법 기준)을 그 숫자가 있는 줄에 붙인 것.
 //   까닭(why) = 지난 보고 뒤 바뀐 일정·들고 난 금액. 알 수 없는 지난 숫자는 「기록 없음」.
-import { sayHtml, say } from "../calc/how";
+import { sayHtml, say, askWhy } from "../calc/how";
 import { mdKo } from "../calc/util";
 import { cashLowText, openFails } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
@@ -188,7 +188,7 @@ export function renderCheck(c: ReportCheck, x: CheckExtra): string {
   // 현황(넷째 칸 = 확인할 것과 까닭)과 보고서 옆 칸(확인할 줄 아래에만 한 줄)이 같은 줄을 쓴다.
   // 역할(role)은 휴대폰·옆 칸에서 줄을 격자로 바꿔도 읽어 주는 프로그램이 표로 읽게 한다.
   const rows = c.rows.map((r) => {
-    const ask = sayOf(r), said = `${ask ? `<b>${esc(ask)}</b>` : ""}${ask && r.why.length ? " " : ""}${say(r.why.join(" "))}`;
+    const ask = sayOf(r), said = askWhy(ask, r.why.join(" "));
     return `<tr role="row"${ask ? ` class="nd"` : ""} data-ck="${r.id}"><td role="cell"><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td role="cell" class="n"><b>${amt(r.now, "모름")}</b></td><td role="cell" class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td>${x.side ? (ask ? `<td role="cell" class="say">${said}</td>` : "") : `<td role="cell">${said}</td>`}</tr>`;
   }).join("");
   if (x.side) return `<div class="ck-side"><h2>내기 전에 확인할 것</h2><p>${say(lead(c, x))}</p><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;

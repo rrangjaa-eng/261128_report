@@ -1,6 +1,6 @@
 // 거래처 화면 한 장(사용자 승인 2026-12-26): 거래처를 받을 금액이 있는 곳 · 낼 금액이 있는 곳 · 오갈 금액이 없는 곳으로 묶는다.
 // 읽기만 한다: 금액 = 장부(clients.ts), 받을 것 = 입금 예정 표와 같은 줄(incomeSheet.ts incomeRows), 자금계획에 없는 미지급 = 판단 결과(calc/unplannedpay.ts → m.judged).
-import { howTable, say } from "../calc/how";
+import { howTable, say, askWhy } from "../calc/how";
 import type { ClientRow, ReportModel } from "./model";
 import { chkRef, esc, md } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
@@ -73,7 +73,7 @@ export function renderClients(m: ReportModel): string {
   const money = (label: string, v: number, cls = "") => nTd(label, v ? amt(v) : "—", `${cls}${v < 0 ? " neg" : ""}`);
   const tr = sorted.map(({ c, g, note, next }) => { const x = esc(xOf(c));
     const attrs = ` id="r-${x}"${ftAttrs({ k: [...(g < 2 ? ["open"] : []), ...(note.late > 0 ? ["late"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, ap: c.ap, next: next?.date ?? null, days: c.avgDays }, by: { side: `${g}|${SIDES[g]}` } })}`;
-    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${md(next.date)} ${next.kind}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${note.bold ? `<b>${esc(note.bold)}</b> ` : ""}${say(note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
+    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${md(next.date)} ${next.kind}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${askWhy(note.bold, note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
   const sums = `${sumTd("올해 매출", "sales")}${sumTd("올해 매입", "buy")}${sumTd("받을 금액", "ar", " now")}${sumTd("낼 금액", "ap", " now")}<td colspan="3"></td>`;
   const html = ftWrap("client", { find: "거래처", ph: "거래처 찾기", def: open ? "open" : "all",
     chips: [{ k: "open", label: "받거나 낼 것이 있는 곳", n: open }, ...(late ? [{ k: "late", label: "약속한 날이 지난 곳", n: late }] : []), { k: "all", label: "모두", n: cs.length }],

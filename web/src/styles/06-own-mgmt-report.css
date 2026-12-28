@@ -19,6 +19,7 @@
 /* 계산 방법 표(calc/how.ts howTable): 이름 · 금액 · 근거. 어느 화면이든 이 모양 하나(STANDARD 4절). */
 table.how-t { width: auto; max-width: min(100%, 860px); margin: 4px 0 10px; font-size: 13px; border-top: 1px solid var(--line); }
 table.how-t th, table.how-t td { padding: 5px 14px 5px 0; font-size: 13px; line-height: 1.5; background: none; white-space: normal; vertical-align: top; text-align: left; }
+.kdoc .grid table.how-t th, .kdoc .grid table.how-t td { border: 0; padding: 2px 10px 2px 0; }   /* 경영관리 보고의 표 안 */
 table.how-t th { font-weight: 400; color: var(--muted); min-width: 8em; max-width: 18em; }
 table.how-t td.n { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 table.how-t tr.sum > th, table.how-t tr.sum > td.n { font-weight: 700; color: var(--ink); }
