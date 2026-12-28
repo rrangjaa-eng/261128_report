@@ -81,8 +81,10 @@ export function dupGroupsOf(lines: JournalLine[], seen: CheckFixes["seen"] = {},
   }
   const all: (JudgedDup & { surplus: JournalLine[] })[] = [];
   // 같은 날·금액이고 거래처와 낸 카드가 겹치는, 취소되지 않은 전표 수
+  const onDay = new Map<string, string[]>();   // 날짜 → 묶음들
+  for (const [sig, xs] of bySig) (onDay.get(xs[0]!.date) ?? onDay.set(xs[0]!.date, []).get(xs[0]!.date)!).push(sig);
   const claims = (ls: readonly JournalLine[], date: string) => { const shops = shopsOf(ls), paidBy = cardsOf(ls), amt = amountOf(ls);
-    return [...bySig].reduce((k, [sig, xs]) => k + (xs[0]!.date === date && amountOf(xs[0]!.ls) === amt && [...shopsOf(xs[0]!.ls)].some((t) => shops.has(t)) && [...cardsOf(xs[0]!.ls)].some((t) => paidBy.has(t)) ? left.get(sig) ?? xs.length : 0), 0); };
+    return (onDay.get(date) ?? []).reduce((k, sig) => { const xs = bySig.get(sig)!; return k + (amountOf(xs[0]!.ls) === amt && [...shopsOf(xs[0]!.ls)].some((t) => shops.has(t)) && [...cardsOf(xs[0]!.ls)].some((t) => paidBy.has(t)) ? left.get(sig) ?? xs.length : 0); }, 0); };
   for (const [sig, xs] of bySig) {
     const n = left.get(sig) ?? xs.length;
     if (n < 2) continue;

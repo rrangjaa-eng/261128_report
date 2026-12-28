@@ -4,8 +4,16 @@ import { str } from "./str";
 import { projectCode, type RawRow } from "./journal";
 
 
-export function payProject(pay: RawRow, projects: { code: string; proNum: string }[] = []): { code: string | null; conflict: boolean } {
-  const byPro = new Map(projects.filter((p) => p.proNum).map((p) => [p.proNum, p.code]));
+type Ref = { code: string; proNum: string };
+const byProNum = new WeakMap<readonly Ref[], ReadonlyMap<string, string>>();
+/** 고유번호 → [코드]. 요청마다 부르므로 같은 목록(배열)이면 한 번만 만든다. 그래서 넘긴 목록은 그 뒤에 바꾸지 않는다. */
+function proNums(projects: readonly Ref[]): ReadonlyMap<string, string> {
+  let m = byProNum.get(projects);
+  if (!m) byProNum.set(projects, (m = new Map(projects.filter((p) => p.proNum).map((p) => [p.proNum, p.code]))));
+  return m;
+}
+export function payProject(pay: RawRow, projects: readonly Ref[] = []): { code: string | null; conflict: boolean } {
+  const byPro = proNums(projects);
   const fromName = projectCode(pay.행사명);
   const fromPro = byPro.get(str(pay.pro_num)) ?? null;
   if (fromPro && fromName && fromPro !== fromName) return { code: null, conflict: true };

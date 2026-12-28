@@ -78,38 +78,55 @@ export function markSaved(e: HTMLInputElement | HTMLSelectElement | HTMLTextArea
   else e.defaultValue = e.value;
 }
 
-/** 다시 그려도 초점과 적던 값을 지킨다. done(저장을 끝낸 폼, 전부면 "all") 안의 값만 버린다. 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+/** 다시 그려도 같은 칸을 찾는 이름. */
+const selOf = (e: HTMLElement): string | null => {
+  const q = CSS.escape, d = e.dataset, form = e.closest("form")?.id, name = (e as Field).name;
+  if (d.pay) return `[data-pay="${q(d.pay)}"]`;
+  if (d.req) return `[data-req="${q(d.req)}"]`;
+  if (d.pick) return `[data-pick="${q(d.pick)}"]`;
+  if (d.use) return `[data-use="${q(d.use)}"]`;
+  if (d.setValue) return `[data-set-value="${q(d.setValue)}"]`;
+  if (d.q) return `[data-q="${q(d.q)}"]`;
+  const law = e.getAttributeNames().find((n) => n.startsWith("data-law-"));
+  if (law) return `[${law}]`;
+  if (d.point) return `[data-point="${q(d.point)}"]`;
+  if (d.bk) return `[data-bk="${q(d.bk)}"]`;
+  if (d.upDel) return `[data-up-del="${q(d.upDel)}"]${d.file === undefined ? ":not([data-file])" : `[data-file="${q(d.file)}"]`}`;
+  if (d.upPick !== undefined) return `[data-up-pick="${q(d.upPick)}"]`;
+  if (e.matches(".ft-q")) return ".ft-q";
+  if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
+  return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
+};
+/** 줄마다 같은 이름의 칸이 되풀이되는 표가 있어, 같은 칸 가운데 몇 번째인지. */
+const nthOf = (root: ParentNode, sel: string, e: Element) => Array.from(root.querySelectorAll(sel)).indexOf(e);
+const FIELDS = ":is(form, .vl) :is(input, select, textarea)";
+
+/** 저장하러 보낸 값. 보낼 때 부르고, 저장이 된 뒤 돌려받은 함수를 부른다: 보낸 그대로인 칸만 「저장된 값」이 되어 다시 그릴 때 새 값으로 바뀌고,
+ *  보낸 뒤에 적은 글은 적던 글로 남는다(저장하고 다시 계산하는 사이에도 적을 수 있다). 그사이 다시 그렸어도 같은 칸을 찾는다. within = 보낸 폼(파일로 전부 바꿨으면 root). */
+export function sentFields(root: HTMLElement, within: HTMLElement): () => void {
+  const inBox = <T extends Element>(q: string) => Array.from(root.querySelectorAll<T>(q)).filter((e) => within.contains(e));
+  const textOf = (b: ParentNode) => JSON.stringify(Array.from(b.querySelectorAll<Field>("input, select, textarea")).map((e) => [e.value, e instanceof HTMLInputElement && e.checked]));
+  const blocks = inBox<HTMLElement>("[data-hold][data-dirty]").map((b) => [b.dataset.hold!, textOf(b)] as const);
+  const sent = inBox<Field>(FIELDS).filter((e) => !e.closest("[data-hold]")).flatMap((e) => { const sel = selOf(e); return sel ? [[e, sel, nthOf(root, sel, e), e.value] as const] : []; });
+  return () => {
+    for (const [name, was] of blocks) { const b = root.querySelector<HTMLElement>(`[data-hold="${CSS.escape(name)}"]`); if (b && textOf(b) === was) delete b.dataset.dirty; }
+    for (const [e, sel, n, was] of sent) { const now = e.isConnected ? e : root.querySelectorAll<Field>(sel)[n]; if (now?.value === was) markSaved(now); }
+  };
+}
+
+/** 다시 그려도 초점과 적던 값을 지킨다. done(저장을 끝낸 폼) 안의 값만 버린다. 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
  *  해마다 따로 넣는 칸은 바깥에 data-year(그 칸의 해)를 둔다: 다시 그린 칸의 해가 다르면 적던 값을 넣지 않는다(앞 해의 글이 다른 해에 저장되지 않게).
  *  줄을 더하고 빼는 묶음([data-hold])은 고쳤으면(data-dirty) 칸마다 옮기지 않고 그 묶음을 통째로 옮긴다. */
-function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: ParentNode | null) => void {
-  type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-  const selOf = (e: HTMLElement): string | null => {
-    const q = CSS.escape, d = e.dataset, form = e.closest("form")?.id, name = (e as Field).name;
-    if (d.pay) return `[data-pay="${q(d.pay)}"]`;
-    if (d.req) return `[data-req="${q(d.req)}"]`;
-    if (d.pick) return `[data-pick="${q(d.pick)}"]`;
-    if (d.use) return `[data-use="${q(d.use)}"]`;
-    if (d.setValue) return `[data-set-value="${q(d.setValue)}"]`;
-    if (d.q) return `[data-q="${q(d.q)}"]`;
-    const law = e.getAttributeNames().find((n) => n.startsWith("data-law-"));
-    if (law) return `[${law}]`;
-    if (d.point) return `[data-point="${q(d.point)}"]`;
-    if (d.bk) return `[data-bk="${q(d.bk)}"]`;
-    if (d.upDel) return `[data-up-del="${q(d.upDel)}"]${d.file === undefined ? ":not([data-file])" : `[data-file="${q(d.file)}"]`}`;
-    if (d.upPick !== undefined) return `[data-up-pick="${q(d.upPick)}"]`;
-    if (e.matches(".ft-q")) return ".ft-q";
-    if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
-    return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
-  };
+function holdInputs(root: ParentNode | null, done?: Element): (fresh: ParentNode | null) => void {
   // 저장하는 사이 화면이 다시 그려졌으면 저장을 끝낸 폼은 화면에 없다: 같은 칸이 든 지금 폼을 찾는다.
   const saved = !root || !(done instanceof Element) || root.contains(done) ? done
     : Array.from(done.querySelectorAll<Field>("input, select, textarea")).map((e) => { const s = selOf(e); return s ? root.querySelector(s)?.closest("form") : null; }).find((f) => f) ?? undefined;
-  const wants = (e: Element) => saved !== "all" && !saved?.contains(e);
+  const wants = (e: Element) => !saved?.contains(e);
   const yearOf = (e: Element | null | undefined) => e?.closest<HTMLElement>("[data-year]")?.dataset.year;
-  // 줄마다 같은 이름의 칸이 되풀이되는 표가 있어, 같은 칸 가운데 몇 번째인지도 함께 기억한다
-  const nth = (sel: string, e: Element) => Array.from(root!.querySelectorAll(sel)).indexOf(e);
+  const nth = (sel: string, e: Element) => nthOf(root!, sel, e);
   const blocks = root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants).map((b) => [b, yearOf(b)] as const) : [];
-  const typed = root ? Array.from(root.querySelectorAll<Field>(":is(form, .vl) :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
+  const typed = root ? Array.from(root.querySelectorAll<Field>(FIELDS)).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
     const sel = selOf(e);
     // 덜 적은 날짜(월만 지움 등)는 값이 빈 글로 읽힌다: 옮기면 새 칸에서는 「비움」이 되므로 저장된 날짜로 둔다.
     return sel && isEdited(e) && !e.validity.badInput ? [[sel, nth(sel, e), e.value, yearOf(e)] as const] : [];
@@ -130,9 +147,11 @@ function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: Pa
 export interface Sheet {
   /** 지금 내용으로 다시 만든 HTML(통째로 그릴 때). 이어서 settle 을 부른다. */
   fresh(): string;
+  /** 지금 내용의 HTML 을 보기만 한다(그리지 않음). */
+  peek(): string;
   /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 보던 줄·기간·초점·저장하지 않은 칸의 글·스크롤한 자리 그대로.
-   *  글을 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(다른 해로 바꿈·파일을 가져옴). */
-  hold(done?: Element | "all"): () => void;
+   *  글을 버릴 때만 done: 저장을 끝낸 폼(저장과 그리기 사이에 또 적을 수 있으면 done 대신 sentFields). 안 보이는 표는 fit 을 비워 스크롤 자리를 건드리지 않는다. */
+  hold(done?: Element, fit?: () => void): () => void;
   /** 이 표만 다시. 내용이 같으면 그대로 두고, 달라졌으면 적던 값과 초점을 옮긴다. */
   redraw(): void;
   /** 바깥에서(찾아와서) 바뀐 펼침·기간을 기억한다. */
@@ -172,7 +191,8 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   root.addEventListener("input", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-hold]"); if (b) b.dataset.dirty = ""; });
   return {
     fresh: () => (html = draw()),
-    hold(done) { const back = holdInputs(box(), done), fit = keepFit(root); return () => { settle(); fit(); back(box()); }; },
+    peek: draw,
+    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
       if (!b) return;

@@ -42,23 +42,24 @@ const isoDate = (v: unknown) => {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 };
 
+const once = <T>(make: () => T) => { let got: { v: T } | null = null; return () => (got ??= { v: make() }).v; };
+
 export function profile(captures: Record<string, Capture>): Summary[] {
   return Object.entries(captures).map(([source, c]) => {
     const parts = Object.values(c.parts);
     const rows = parts.flatMap((p) => p.rows);
-    const names: string[] = [];
-    for (const r of rows) for (const k of Object.keys(r)) if (!names.includes(k)) names.push(k);
-    const columns: Column[] = names.map((name) => {
+    // 항목과 기간은 자료 화면만 쓴다. 값 수십만 개를 읽는 일이라 볼 때 한 번만 센다(2026-12-28 사이트 느림).
+    const cols = once((): Column[] => [...new Set(rows.flatMap((r) => Object.keys(r)))].map((name) => {
       const vals = rows.map((r) => r[name]);
       return { name, filled: rows.length ? vals.filter((v) => !isBlank(v)).length / rows.length : 0, kind: kindOf(vals) };
-    });
-    const dateCol = columns.filter((x) => x.kind === "날짜").sort((a, b) => b.filled - a.filled)[0];
-    let dateRange: Summary["dateRange"] = null;
-    if (dateCol) {
+    }));
+    const range = once((): Summary["dateRange"] => {
+      const dateCol = cols().filter((x) => x.kind === "날짜").sort((a, b) => b.filled - a.filled)[0];
+      if (!dateCol) return null;
       const ds = rows.map((r) => isoDate(r[dateCol.name])).filter((d): d is string => !!d).sort();
-      if (ds.length) dateRange = { column: dateCol.name, from: ds[0]!, to: ds[ds.length - 1]! };
-    }
+      return ds.length ? { column: dateCol.name, from: ds[0]!, to: ds[ds.length - 1]! } : null;
+    });
     const updatedAt = receivedAt(c);
-    return { source, label: c.label, rows: rows.length, parts: parts.length, updatedAt, dateRange, columns };
+    return { source, label: c.label, rows: rows.length, parts: parts.length, updatedAt, get dateRange() { return range(); }, get columns() { return cols(); } };
   });
 }

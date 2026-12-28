@@ -169,7 +169,9 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
   // 출금 전표에 프로젝트 코드가 적혀 있으면 요청의 프로젝트 코드가 그 안에 있어야 한다(같은 거래처·같은 금액이어도 다른 프로젝트 건이면 그 요청의 지급이 아니다.
   // 실제 2026-12-02: 프로젝트가 다른데 이어진 것 8건, 그중 승인 전 1건이 「나간 것」으로 빠짐). 전표나 요청에 프로젝트 코드가 없으면 예전처럼 본다.
   const notBefore = (q: (typeof reqs)[number], m: { date: string; projects: string[] }) => notBeforeReg(q, m) && (!q.projectCode || !!q.projectConflict || !m.projects.length || m.projects.includes(q.projectCode));
-  const availableMoves = (q: Req, code: string) => moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(code) && notBefore(q, x));
+  const byAmount = new Map<number, CashMove[]>();   // 요청마다 출금 전표 전부를 다시 훑지 않게 금액으로 묶어 둔다
+  for (const x of moves) (byAmount.get(x.amount) ?? byAmount.set(x.amount, []).get(x.amount)!).push(x);
+  const availableMoves = (q: Req, code: string) => (byAmount.get(q.amount) ?? []).filter((x) => !used.has(x.key) && x.trades.includes(code) && notBefore(q, x));
   // 본인이 고른 출금 전표가 먼저 자리를 잡는다(그 전표가 지금도 장부에 있을 때만).
   const pinned = new Set<string>();
   for (const q of reqs) {

@@ -72,3 +72,13 @@ describe("날짜로 잘못 보지 않기", () => {
     expect(kindOf(["20261399", "20260001"])).not.toBe("날짜");
   });
 });
+
+it("줄 수와 받은 때만 볼 때는 값을 하나도 읽지 않는다(항목은 자료 화면을 볼 때 한 번만)", () => {
+  let read = 0;
+  const row = { get a() { read++; return "2026-12-01"; } };
+  const [s] = profile({ x: { label: "x", parts: { p: { at: "2026-12-01T00:00:00Z", rows: [row] } } } } as never);
+  expect([s!.rows, s!.updatedAt, read]).toEqual([1, "2026-12-01T00:00:00Z", 0]);
+  expect(s!.columns[0]!.kind).toBe("날짜");
+  const once = read;
+  void s!.columns; expect(read).toBe(once);
+});

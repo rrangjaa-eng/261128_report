@@ -60,7 +60,7 @@ ${opart("pl", pl)}
 
 ${opart("proj", proj)}
 
-${opart("check", `${check}
-<dialog id="fix-dialog" class="fix-dialog"></dialog>`)}
+${opart("check", check)}
+<dialog id="fix-dialog" class="fix-dialog"></dialog>
 </article>`;
 }

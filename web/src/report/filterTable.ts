@@ -346,8 +346,8 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
   // 붙는 줄(찾기 줄·머리줄)의 높이를 표마다 재 둔다: 머리줄은 찾기 줄 아래, 묶음 이름은 머리줄 아래에 붙는다(11-site-frame.css).
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => new Set(es.map((e) => e.target.closest<HTMLElement>(".ft"))).forEach((b) => { if (b?.offsetParent) stickAt(b); })) : null;
   return {
-    /** 다시 그린 뒤 모든 표에 상태를 입힌다. */
-    applyAll() { root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { ftApply(b, stateOf(b)); for (const x of [barOf(b), theadOf(b)]) if (x) ro?.observe(x); }); },
+    /** 다시 그린 뒤 모든 표(또는 그 칸 안의 표)에 상태를 입힌다. */
+    applyAll(within: HTMLElement = root) { within.querySelectorAll<HTMLElement>(".ft").forEach((b) => { ftApply(b, stateOf(b)); for (const x of [barOf(b), theadOf(b)]) if (x) ro?.observe(x); }); },
     /** #own/<항목>으로 온 줄이 걸러져 안 보이면, 그 표의 거르기를 풀어 보이게 한다. */
     reveal(el: HTMLElement) {
       const box = el.closest<HTMLElement>(".ft");

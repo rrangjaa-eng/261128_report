@@ -148,19 +148,7 @@ export const soleVoucherLines = (link: Pick<PlanLink, "status" | "vouchers"> | u
  * 이름은 보지 않는다. 같은 키 전표가 여럿이면 '여럿'(금액은 같음), 같은 날·거래처는 있는데 금액이 다르면 '금액 다름'(일부 반제 등).
  */
 export function linkPlanToJournal(plan: PlanKeyRow[], lines: JournalLine[], prevLines?: JournalLine[] | null): PlanLink[] {
-  const idx = new Map<string, JournalLine[]>();
-  // 원전표는 작년 전표일 수 있다(1월엔 12월 계산서·작년 줄 대부분, 연도 넘어갈 때 점검 「가」): 작년 분개장(prevLines)도 함께 찾는다.
-  for (const l of prevLines?.length ? [...prevLines, ...lines] : lines) {
-    const t = tradeKey(l.tradeCode);
-    if (!t) continue;
-    for (const dir of ["in", "out"] as const) {
-      if (!isOriginAccount(l, dir)) continue;
-      const amt = dir === "in" ? l.debit : l.credit;
-      if (amt <= 0) continue;
-      const k = `${dir}|${l.date}|${t}`;
-      (idx.get(k) ?? idx.set(k, []).get(k)!).push(l);
-    }
-  }
+  const idx = originIndex(lines, prevLines?.length ? prevLines : null);
   return plan.map((p) => {
     const o = planOrigin(p.remark, p.tradeCode);
     if (!o.ok) return { planId: p.id, status: "원전표 없음", originDate: null, vouchers: [], lines: [], account: null, reason: o.reason };
@@ -175,6 +163,29 @@ export function linkPlanToJournal(plan: PlanKeyRow[], lines: JournalLine[], prev
     if (same.length) return { planId: p.id, status: "금액 다름", originDate: o.date, vouchers: vs(same), lines: same, account: null, reason: "같은 날·거래처 전표는 있는데 금액이 다름(일부만 남았을 수 있음)" };
     return { planId: p.id, status: "장부에 없음", originDate: o.date, vouchers: [], lines: [], account: null, reason: "원전표 일자·거래처코드로 분개장에서 미확인" };
   });
+}
+
+const NO_PREV: readonly JournalLine[] = [];
+const originIdx = new WeakMap<readonly JournalLine[], WeakMap<readonly JournalLine[], Map<string, JournalLine[]>>>();
+/** 원전표가 되는 줄을 「방향|날짜|거래처코드」로 찾는 표. 자금계획을 여러 계산이 저마다 이으므로 같은 분개장(배열)이면 한 번만 만든다(groupByVoucher 와 같은 약속: 넘긴 배열은 바꾸지 않는다). */
+function originIndex(lines: readonly JournalLine[], prevLines: readonly JournalLine[] | null): ReadonlyMap<string, JournalLine[]> {
+  const byPrev = originIdx.get(lines) ?? originIdx.set(lines, new WeakMap()).get(lines)!, known = byPrev.get(prevLines ?? NO_PREV);
+  if (known) return known;
+  const idx = new Map<string, JournalLine[]>();
+  byPrev.set(prevLines ?? NO_PREV, idx);
+  // 원전표는 작년 전표일 수 있다(1월엔 12월 계산서·작년 줄 대부분, 연도 넘어갈 때 점검 「가」): 작년 분개장(prevLines)도 함께 찾는다.
+  for (const l of prevLines ? [...prevLines, ...lines] : lines) {
+    const t = tradeKey(l.tradeCode);
+    if (!t) continue;
+    for (const dir of ["in", "out"] as const) {
+      if (!isOriginAccount(l, dir)) continue;
+      const amt = dir === "in" ? l.debit : l.credit;
+      if (amt <= 0) continue;
+      const k = `${dir}|${l.date}|${t}`;
+      (idx.get(k) ?? idx.set(k, []).get(k)!).push(l);
+    }
+  }
+  return idx;
 }
 
 /** 자금계획 원문 줄(위하고 키) → PlanKeyRow. 방향·금액을 못 읽으면 null. id 는 plan:줄번호(cashflow.ts parsePlan 과 같음). */
