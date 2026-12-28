@@ -245,7 +245,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   }
 
   // 취소된 줄을 요청의 짝 후보에 두면 「같은 금액 줄이 둘」이 되어 못 고르거나(실제 27묶음), 없는 비용에 요청이 이어져 남은 원가가 빠진다. 장부 원가 합은 그대로(음수 줄이 이미 뺌).
-  const cancelled = new Set([costLines, sgaLines, aheadLines, aheadSga].flatMap((m) => [...m.values()].flatMap(cancelledLines)));
+  const cancelled = new Set([costLines, sgaLines, aheadLines, aheadSga].flatMap((m) => [...m.values()].flatMap((ls) => cancelledLines(ls, plValue))));
   // 원천세 건은 장부 거래처가 「사업소득」·「기타소득」 한 곳이라 거래처코드로는 사람을 못 가른다. 적요 끝의 「_이름」으로 가른다.
   const squash = (v: string) => v.replace(/\s+/g, "");
   const personOf = (l: JournalLine) => { if (!/^(사업소득|기타소득)$/.test(l.tradeName.trim())) return ""; const i = l.remark.lastIndexOf("_"); const n = i < 0 ? "" : squash(l.remark.slice(i + 1)); return n.length >= 2 ? n : ""; };
@@ -262,6 +262,20 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (l.date > asOf || !l.projectCode || !isLiab(l)) continue;
     (liabLines.get(l.projectCode) ?? liabLines.set(l.projectCode, []).get(l.projectCode)!).push(l);
   }
+  const own = (l: JournalLine) => `${voucherKey(l)}|${tradeKey(l.tradeCode)}`;
+  /** 전표·거래처마다 세운 미지급금 줄(뒤에 취소된 것도: 비용만 남은 전표를 「미지급금 없이 바로 낸 것」으로 보지 않게). */
+  const raised = new Map<string, JournalLine[]>();
+  for (const l of [...liabLines.values()].flat()) if (l.credit > 0) (raised.get(own(l)) ?? raised.set(own(l), []).get(own(l))!).push(l);
+  // 취소된 전표의 미지급금은 세운 줄도 되돌린 줄도 누구의 것도 아니다. 되돌린 줄 = 음수 대변, 또는 같은 전표에서 그만큼의 비용을 함께 되돌린 차변(비용은 그대로인 차변은 갚은 것).
+  const undone = new Map<string, number[]>();
+  for (const m of [costLines, sgaLines]) for (const l of [...m.values()].flat()) if (plValue(l) < 0) (undone.get(own(l)) ?? undone.set(own(l), []).get(own(l))!).push(-plValue(l));
+  const reverses = (l: JournalLine) => { const xs = undone.get(own(l)) ?? []; return xs.length > 0 && [...xs, xs.reduce((a, x) => a + x, 0)].some((x) => fitsPay(x, l.debit, local)); };
+  const deadLiab = new Set<JournalLine>();
+  for (const [code, ls] of liabLines) {
+    const off = new Set(cancelledLines(ls, (l) => (l.credit ? l.credit : l.debit > 0 && reverses(l) ? -l.debit : 0)));
+    for (const l of off) deadLiab.add(l);
+    if (off.size) liabLines.set(code, ls.filter((l) => !off.has(l)));
+  }
   const liabUsed = new Set<JournalLine>();
   const bookedByLiability: ProjectResults["bookedByLiability"] = [];
   const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines, [], links);
@@ -270,12 +284,12 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   /** 이 요청의 전표일 수 있는 줄: 금액이 같고, 다른 요청이 쓰지 않았고, 취소되지 않았고, 등록일보다 훨씬 앞서지 않은 것. 원가·선급금·판관비·미리 넣은 줄이 모두 이 한 곳을 쓴다. */
   const fitting = (pool: readonly JournalLine[] | undefined, amt: number, reg: string | null | undefined) =>
     (pool ?? []).filter((l) => !used.has(l) && !cancelled.has(l) && !beforeRequest(l, reg) && fitsPay(l.debit, amt, local));
-  /** 요청이 쓴 미지급금 줄. 갚은 줄(차변)로 이었으면 그것이 갚은 세운 줄(대변)도 같은 건이라 함께 쓴 것이다. */
-  const takeLiab = (code: string, l: JournalLine) => {
+  /** 요청이 쓴 미지급금 줄. 세운 줄(대변)과 그것을 갚은 줄(차변)은 한 건이라 어느 쪽으로 이었든 함께 쓴 것이다. */
+  const takeLiab = (l: JournalLine) => {
     liabUsed.add(l);
-    if (l.debit <= 0) return;
-    const from = liabLines.get(code)!.filter((x) => !liabUsed.has(x) && x.credit === l.debit && x.date <= l.date && tradeKey(x.tradeCode) === tradeKey(l.tradeCode)).sort((a, b) => a.date.localeCompare(b.date))[0];
-    if (from) liabUsed.add(from);
+    const paidLine = l.debit > 0;
+    const other = liabLines.get(l.projectCode!)!.filter((x) => !liabUsed.has(x) && tradeKey(x.tradeCode) === tradeKey(l.tradeCode) && (paidLine ? x.credit === l.debit && x.date <= l.date : x.debit === l.credit && x.date >= l.date)).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (other) liabUsed.add(other);
   };
   const regOf = new Map<string, string | null>();
   for (const pay of payments) {
@@ -304,12 +318,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (!cands.length) {
       // 대표 승인까지 끝난 요청 = 이미 출금됨(사용자 규칙). 승인 전 요청만 예정 비용.
       if (isPaidApproval(pay)) {
-        // 확실한 키: 같은 프로젝트 코드 + 요청액과 꼭 같은 미지급금·미지급비용 줄. 갚은 줄(차변, 출금)을 먼저, 없으면 세운 줄(대변).
-        // 파트너 이름으로 거래처코드를 하나로 찾았으면 그 코드의 줄만(같은 프로젝트·같은 금액이어도 다른 거래처 줄은 다른 건).
-        const lt = resolveTrade(idx, str(pay.파트너));
-        const ls = (liabLines.get(code) ?? []).filter((l) => !liabUsed.has(l) && !beforeRequest(l, payReg(pay)) && (lt.status !== "ok" || tradeKey(l.tradeCode) === lt.code));
-        const hit = ls.find((l) => l.debit === amt) ?? ls.find((l) => l.credit === amt);
-        if (hit) { takeLiab(code, hit); bookedByLiability.push({ payId: pid, line: hit }); continue; }
+        // 원가 줄 맞추기가 다 끝난 뒤 아래에서 미지급금·판관비·미리 넣은 줄을 차례로 본다.
         stalePayments.push({ id: pid, code, amount: amt, date: payDue(pay) ?? payReg(pay), partner: str(pay.파트너) }); continue;
       }
       if (isCeoRejected(pay)) continue;
@@ -338,6 +347,22 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const r = get(a.code); r.ambiguous = r.ambiguous.filter((x) => x !== a.pid);
   }
 
+  // 원가 줄로 이은 요청은 그 전표의 미지급금(세운 줄·갚은 줄)도 쓴 것이다: 같은 금액의 다음 요청이 같은 전표를 또 쓰지 않게.
+  for (const l of used) { const x = raised.get(own(l))?.find((o) => !liabUsed.has(o) && !deadLiab.has(o) && fitsPay(l.debit, o.credit, local)); if (x) takeLiab(x); }
+
+  /** 이은 요청을 「못 찾음」에서 뺀다. */
+  const dropStale = (has: (x: (typeof stalePayments)[number]) => boolean) => { const keep = stalePayments.filter((x) => !has(x)); stalePayments.length = 0; stalePayments.push(...keep); };
+
+  // 대표 승인 끝난 요청의 미지급금. 확실한 키: 같은 프로젝트 코드 + 요청액과 꼭 같은 미지급금·미지급비용 줄. 갚은 줄(차변, 출금)을 먼저, 없으면 세운 줄(대변).
+  // 파트너 이름으로 거래처코드를 하나로 찾았으면 그 코드의 줄만(같은 프로젝트·같은 금액이어도 다른 거래처 줄은 다른 건).
+  dropStale((x) => {
+    const t = resolveTrade(idx, x.partner ?? "");
+    const ls = (liabLines.get(x.code) ?? []).filter((l) => !liabUsed.has(l) && !beforeRequest(l, regOf.get(x.id)) && (t.status !== "ok" || tradeKey(l.tradeCode) === t.code));
+    const hit = ls.find((l) => l.debit === x.amount) ?? ls.find((l) => l.credit === x.amount);
+    if (hit) { takeLiab(hit); bookedByLiability.push({ payId: x.id, line: hit }); }
+    return !!hit;
+  });
+
   // 요청 여러 건이 세금계산서 한 장(장부 미지급금 한 줄)으로 합쳐진 것(2026-12-02 사용자 결정 A).
   // 확실한 키: 같은 프로젝트 코드 + 같은 거래처 코드(파트너 → 코드가 하나로 정해진 것만) + 요청 2건 이상의 합이 그 거래처 미지급금 줄 금액과 꼭 같음.
   // 그런 묶음이 꼭 하나일 때만 잇는다(갚은 줄 먼저). 한 묶음은 12건까지만 따진다.
@@ -356,7 +381,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     for (const side of ["debit", "credit"] as const) {
       for (const l of ls) {
         if (liabUsed.has(l) || l[side] <= 0) continue;
-        const free = is.filter((i) => !joined.has(i));
+        const free = is.filter((i) => !joined.has(i) && !beforeRequest(l, regOf.get(stalePayments[i]!.id)));
         const subsets: number[][] = [];
         for (let m = 1; m < 1 << free.length; m++) {
           const pick = free.filter((_, b) => m & (1 << b));
@@ -364,15 +389,13 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
           if (pick.reduce((a, i) => a + stalePayments[i]!.amount, 0) === l[side]) subsets.push(pick);
         }
         if (subsets.length !== 1) continue;
-        takeLiab(code, l);
+        takeLiab(l);
         for (const i of subsets[0]!) { joined.add(i); bookedByLiability.push({ payId: stalePayments[i]!.id, line: l }); }
       }
     }
   }
-  if (joined.size) { const keep = stalePayments.filter((_, i) => !joined.has(i)); stalePayments.length = 0; stalePayments.push(...keep); }
+  if (joined.size) { const ids = new Set([...joined].map((i) => stalePayments[i]!.id)); dropStale((x) => ids.has(x.id)); }
 
-  // 기준일 뒤 날짜로 미리 넣은 원가 줄(plTo 까지)에 이미 들어간 요청. asOf 까지 맞춘 결과는 그대로 두고(자금 전망이 바뀌지 않게) 남은 요청만 같은 규칙으로 본다.
-  const matchedAhead: ProjectResults["matchedAhead"] = [];
   /** 후보 줄 가운데 이 요청과 같은 건 하나(원가 줄 맞추기와 같은 규칙). 하나로 못 정하면 null. */
   const oneOf = (pool: readonly JournalLine[] | undefined, id: string, amt: number, partner: string): JournalLine | null => {
     const fits = fitting(pool, amt, regOf.get(id));
@@ -385,34 +408,26 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (narrowed.length === 1) return narrowed[0]!;
     return cands.length === 1 && (t.status !== "ok" || isCardPay(partner)) ? cands[0]! : null;
   };
-  for (const ahead of [aheadLines, aheadSga]) if (ahead.size) {
-    for (const r of by.values()) for (const q of r.pending.items) {
-      const l = q.ahead ? null : oneOf(ahead.get(r.code), q.id, q.amount, q.partner);
-      if (l) { used.add(l); q.ahead = true; matchedAhead.push({ payId: q.id, line: l }); }
-    }
-    const keep = stalePayments.filter((x) => { const l = oneOf(ahead.get(x.code), x.id, x.amount, x.partner ?? ""); if (!l) return true; used.add(l); matchedAhead.push({ payId: x.id, line: l }); return false; });
-    stalePayments.length = 0; stalePayments.push(...keep);
-  }
-
   // 승인 전 요청의 미지급금이 장부에 서 있는지(2026-12-27). 같은 프로젝트·거래처코드·금액의 세운 줄(대변)만 보고, 줄 하나는 요청 하나에만.
   // 갚았거나 취소한 것(openLiabs)은 빼고, 다른 요청과 이어졌거나 후보인 전표의 그 거래처 미지급금도 그 요청의 것이라 뺀다.
-  const own = (l: JournalLine) => `${voucherKey(l)}|${tradeKey(l.tradeCode)}`, taken = new Set([...used, ...reserved].map(own));
+  const taken = new Set([...used, ...reserved].map(own));
   /** 프로젝트·거래처마다 아직 남은 세운 줄. */
   const openOf = (code: string, trade: string) => openLiabs((liabLines.get(code) ?? []).filter((l) => tradeKey(l.tradeCode) === trade));
-  for (const r of by.values()) for (const q of r.pending.items) {
-    if (q.ahead) continue;
-    const hit = tradeCodes(idx, q.partner).flatMap((t) => openOf(r.code, t)).find((l) => l.credit === q.amount && !liabUsed.has(l) && !taken.has(own(l)) && !beforeRequest(l, q.reg));
-    if (hit) { takeLiab(r.code, hit); q.liab = true; }
-  }
+  // 이름의 코드가 여럿이면 맞는 줄이 한 거래처의 것뿐일 때만 잇는다. 이어질 때마다 남은 것이 하나로 좁혀질 수 있어 더 이어지는 것이 없을 때까지 본다(요청 순서와 상관없게).
+  const pendings = [...by.values()].flatMap((r) => r.pending.items.map((q) => ({ code: r.code, q, trades: tradeCodes(idx, q.partner) }))).sort((a, b) => a.trades.length - b.trades.length);
+  untilStill(pendings, ({ code, q, trades }) => {
+    const hits = trades.flatMap((t) => openOf(code, t)).filter((l) => l.credit === q.amount && !liabUsed.has(l) && !taken.has(own(l)) && !beforeRequest(l, q.reg));
+    if (new Set(hits.map((l) => tradeKey(l.tradeCode))).size !== 1) return false;
+    liabUsed.add(hits[0]!); q.liab = true;
+    return true;
+  });
 
   // 판관비로만 적은 요청(2026-12-29): 원가 줄·미지급금만 보면 장부에 없는 요청으로 남아 남은 예산에서 판관비와 요청으로 두 번 빠진다. 대표 승인이 끝난 요청이 먼저 제 줄을 가져간다.
   // 같은 전표에 그 판관비의 미지급금이 섰으면 위에서 정한 것을 따른다: 다른 요청이 이미 쓴 것과, 승인 전 요청이면 이미 갚은 것은 이 요청의 것이 아니다.
   //   그 판관비의 미지급금 = 금액이 맞는 것(fitsPay), 없으면(여러 줄을 합쳐 세움) 그 전표·거래처의 미지급금 모두.
-  const raised = new Map<string, JournalLine[]>();
-  for (const l of [...liabLines.values()].flat()) if (l.credit > 0) (raised.get(own(l)) ?? raised.set(own(l), []).get(own(l))!).push(l);
   const sgaFree = (code: string, paid: boolean) => {
-    const still = new Map<string, Set<JournalLine>>();
-    const isOpen = (l: JournalLine) => { const t = tradeKey(l.tradeCode); return (still.get(t) ?? still.set(t, new Set(openOf(code, t))).get(t)!).has(l); };
+    // 비용을 프로젝트 둘로 나눠도 미지급금은 한쪽에만 서기도 한다: 갚았는지는 그 미지급금이 선 프로젝트에서 본다.
+    const isOpen = (l: JournalLine) => openOf(l.projectCode!, tradeKey(l.tradeCode)).includes(l);
     return sgaLines.get(code)?.filter((l) => {
       const all = raised.get(own(l)) ?? [], fit = all.filter((x) => fitsPay(l.debit, x.credit, local)), mine = fit.length ? fit : all;
       return !mine.length || mine.some((x) => !liabUsed.has(x) && (paid || isOpen(x)));
@@ -422,18 +437,25 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   type Ask = { id: string; code: string; trade: string; amt: number; partner: string; reg: string | null; paid: boolean; item?: ProjectResult["pending"]["items"][number] };
   const ask = (code: string, id: string, amt: number, partner: string, item?: Ask["item"]): Ask => { const t = resolveTrade(idx, partner); return { id, code, trade: t.status === "ok" ? t.code : "", amt, partner, reg: regOf.get(id) ?? null, paid: !item, ...(item ? { item } : {}) }; };
   const paidAsks = stalePayments.map((x) => ask(x.code, x.id, x.amount, x.partner ?? ""));
-  const waiting = [...by.values()].flatMap((r) => r.pending.items.filter((q) => !q.ahead && !q.liab).map((q) => ask(r.code, q.id, q.amount, q.partner, q)));
+  const waiting = [...by.values()].flatMap((r) => r.pending.items.filter((q) => !q.liab).map((q) => ask(r.code, q.id, q.amount, q.partner, q)));
   const found = new Set<string>();
   const book = (x: Ask, l: JournalLine) => { used.add(l); found.add(x.id); if (x.item) x.item.liab = true; else bookedByLiability.push({ payId: x.id, line: l }); };
   const rest = (xs: readonly Ask[]) => xs.filter((x) => !found.has(x.id));
   /** 하나로 정해지는 것부터 잇고, 남은 것은 요청 수와 줄 수가 같은 묶음만 모두 잇는다(원가 줄과 같은 규칙). */
   const settle = (xs: readonly Ask[]) => {
-    for (const x of xs) { const l = oneSga(x); if (l) book(x, l); }
+    untilStill(xs, (x) => { const l = oneSga(x); if (l) book(x, l); return !!l; });
     for (const [x, l] of evenPairs(rest(xs), (a) => fitting(sgaFree(a.code, a.paid), a.amt, a.reg))) book(x, l);
   };
   settle(paidAsks); settle([...rest(paidAsks), ...waiting]);
-  const left = stalePayments.filter((x) => !found.has(x.id));
-  stalePayments.length = 0; stalePayments.push(...left);
+  dropStale((x) => found.has(x.id));
+
+  // 기준일 뒤 날짜로 미리 넣은 원가·판관비 줄(plTo 까지)에 이미 들어간 요청. 맨 나중에 본다: 기준일까지 맞춘 결과는 그대로 두고(자금 전망이 바뀌지 않게) 남은 요청만 같은 규칙으로.
+  const matchedAhead: ProjectResults["matchedAhead"] = [];
+  for (const ahead of [aheadLines, aheadSga]) if (ahead.size) {
+    const take = (code: string, id: string, amt: number, partner: string) => { const l = oneOf(ahead.get(code), id, amt, partner); if (l) { used.add(l); matchedAhead.push({ payId: id, line: l }); } return !!l; };
+    for (const r of by.values()) for (const q of r.pending.items) if (!q.liab && !q.ahead && take(r.code, q.id, q.amount, q.partner)) q.ahead = true;
+    dropStale((x) => take(x.code, x.id, x.amount, x.partner ?? ""));
+  }
 
   for (const r of by.values()) {
     r.revenue += 0; r.cost += 0;
@@ -491,31 +513,39 @@ function openLiabs(ls: readonly JournalLine[]): JournalLine[] {
 }
 
 /**
- * 한 프로젝트의 비용 줄에서 취소된 줄. 되돌린 줄(음수 차변이나 대변) 하나는 그날까지 적은 같은 계정·거래처코드(둘 다 없으면 없는 것끼리)·같은 금액 줄 하나를 지운다.
- * 같은 날 줄이 먼저(수정세금계산서), 없으면 그 앞의 가장 가까운 줄. 되돌린 뒤에 적은 줄은 지우지 않는다.
+ * 취소된 줄과 그것을 되돌린 줄. valueOf 는 적은 금액(되돌린 줄은 음수, 상관없는 줄은 0). 되돌린 줄 하나는 그날까지 적은 같은 계정·거래처코드(둘 다 없으면 없는 것끼리)·같은 금액 줄 하나를 지운다.
+ * 같은 날 앞(같은) 전표 → 앞선 날의 가장 가까운 줄 → 같은 날 뒤 전표 순서로 고른다: 취소하고 같은 날 다시 적은 새 줄을 지우지 않게.
  */
-function cancelledLines(ls: readonly JournalLine[]): JournalLine[] {
+function cancelledLines(ls: readonly JournalLine[], valueOf: (l: JournalLine) => number): JournalLine[] {
   const out = new Set<JournalLine>();
-  if (!ls.some((l) => plValue(l) < 0)) return [];
-  const sorted = [...ls].sort((a, b) => a.date.localeCompare(b.date) || (a.voucher < b.voucher ? -1 : a.voucher > b.voucher ? 1 : 0));
-  for (const n of sorted) {
-    if (plValue(n) >= 0) continue;
-    const same = sorted.filter((l) => !out.has(l) && plValue(l) === -plValue(n) && l.date <= n.date && l.account === n.account && tradeKey(l.tradeCode) === tradeKey(n.tradeCode));
-    const day = same.filter((l) => l.date === n.date);
-    const hit = day.length ? day.filter((l) => l.voucher < n.voucher).at(-1) ?? day[0]! : same.at(-1);
-    if (hit) out.add(hit);
+  const undo = ls.filter((l) => valueOf(l) < 0).sort(byEntry);
+  if (!undo.length) return [];
+  const sorted = [...ls].sort(byEntry);
+  for (const n of undo) {
+    const same = sorted.filter((l) => !out.has(l) && valueOf(l) === -valueOf(n) && l.date <= n.date && l.account === n.account && tradeKey(l.tradeCode) === tradeKey(n.tradeCode));
+    const hit = same.filter((l) => l.date < n.date || l.voucher <= n.voucher).at(-1) ?? same[0];
+    if (hit) out.add(hit).add(n);
   }
   return [...out];
 }
+/** 적은 순서: 날짜, 전표번호. */
+const byEntry = (a: JournalLine, b: JournalLine) => a.date.localeCompare(b.date) || (a.voucher < b.voucher ? -1 : a.voucher > b.voucher ? 1 : 0);
 
-/** 같은 프로젝트·거래처코드·금액의 요청 수와 맞는 줄 수가 같으면 남김없이 서로 맞는 것(매달 같은 금액 등, 사용자 결정 2026-12-02): 등록일 순 ↔ 전표일 순으로 짝짓는다. 수가 다르거나 거래처를 모르면 짝짓지 않는다. */
+/** 하나가 이어지면 남은 것이 좁혀질 수 있으니, 더 이어지는 것이 없을 때까지 되풀이한다(적힌 순서와 상관없게). */
+function untilStill<T>(xs: readonly T[], tryOne: (x: T) => boolean): void {
+  for (let rest = xs, n = -1; rest.length !== n;) { n = rest.length; rest = rest.filter((x) => !tryOne(x)); }
+}
+
+/** 같은 프로젝트·거래처코드·금액의 요청 수와 맞는 줄 수가 같으면 남김없이 서로 맞는 것(매달 같은 금액 등, 사용자 결정 2026-12-02): 등록일 순 ↔ 전표일 순으로 짝짓는다. 수가 다르거나 거래처를 모르면 짝짓지 않는다. 짝지은 줄이 그 요청의 후보가 아니면(등록일보다 훨씬 앞섬, 이미 갚음) 그 묶음은 잇지 않는다. */
 function evenPairs<T extends { code: string; trade: string; amt: number; reg: string | null }>(asks: readonly T[], candsOf: (a: T) => readonly JournalLine[]): [T, JournalLine][] {
   const groups = new Map<string, T[]>(), out: [T, JournalLine][] = [];
   for (const a of asks) if (a.trade) { const k = `${a.code}|${a.trade}|${a.amt}`; (groups.get(k) ?? groups.set(k, []).get(k)!).push(a); }
   for (const g of groups.values()) {
-    const ls = [...new Set(g.flatMap(candsOf))].filter((l) => tradeKey(l.tradeCode) === g[0]!.trade).sort((a, b) => a.date.localeCompare(b.date));
+    const cands = new Map(g.map((a) => [a, candsOf(a)]));
+    const ls = [...new Set([...cands.values()].flat())].filter((l) => tradeKey(l.tradeCode) === g[0]!.trade).sort((a, b) => a.date.localeCompare(b.date));
     if (ls.length !== g.length) continue;
-    out.push(...[...g].sort((a, b) => (a.reg ?? "").localeCompare(b.reg ?? "")).map((a, i): [T, JournalLine] => [a, ls[i]!]));
+    const pairs = [...g].sort((a, b) => (a.reg ?? "").localeCompare(b.reg ?? "")).map((a, i): [T, JournalLine] => [a, ls[i]!]);
+    if (pairs.every(([a, l]) => cands.get(a)!.includes(l))) out.push(...pairs);
   }
   return out;
 }
