@@ -153,6 +153,15 @@ try {
   await kv("closing-answers", { ...(await kv("closing-answers", null)), closingYear: Number(to) });
   console.log("적던 값: 결산할 해가 바뀌면 다른 해의 칸에 들어가지 않음");
 
+  // 다시 계산하는 사이에는 화면의 해와 계산 중인 해가 잠깐 다르다. 세법 확인은 화면에 보이던 해로 저장한다(2026-12-28).
+  const law = page.locator("#closing form.law-form");
+  await law.evaluate((f) => { f.closest("[data-year]").dataset.year = "2019"; f.querySelector("input[data-rk^='credit:']").checked = true; f.querySelector("[data-law-src]").value = "가상 근거"; const w = f.querySelector("[data-law-who]"); if (w) w.value = "가상 세무사"; f.requestSubmit(); });
+  await page.waitForTimeout(3000);
+  const rules = JSON.stringify(await kv("closing-rules", null));
+  assert.match(rules ?? "", /2019/, "세법 확인이 화면에 보이던 해가 아닌 해로 저장됨: " + rules + (await page.locator("#closing [data-law-msg]").textContent()));
+  await kv("closing-rules", {});
+  console.log("세법 확인: 화면에 보이던 해로 저장");
+
   // 장부에 없는 사원 코드가 저장돼 있으면 그대로 보이고, 「미확인」으로 바꿔 저장할 수 있다.
   const sheets = await kv("closing-answers", null);
   await kv("closing-answers", { sh_4_name: "가상주주2", sh_4_wage: "987654", closingYear: sheets.closingYear });
