@@ -16,8 +16,9 @@ describe("A4 한 쪽 채우기 셈", () => {
   it("앞에서부터 들어가는 만큼, 다 들어가는 가장 긴 단계. 짧은 단계도 넘치면 1", () => {
     expect(fitPick([10, 10, 10], 25)).toEqual([0, 1]); expect(fitPick([], 25)).toEqual([]);
     expect(fitPick([10, 20, 10], 25)).toEqual([0, 2]);   // 안 들어가는 줄은 건너뛰고 다음 줄
-    expect(fitPick([10, 10, 20], 25, [false, false, true])).toEqual([2]);   // 직접 고친 줄 먼저
-    expect(fitPick([40, 10], 25)).toEqual([1]); expect(fitPick([40], 25)).toEqual([0]); expect(fitPick([10, 40], 25, [false, true])).toEqual([1]);   // 하나는 꼭
+    expect(fitPick([10, 10, 20], 25, [2, 2, 1])).toEqual([2]); expect(fitPick([10, 20, 20], 25, [2, 1, 0])).toEqual([2]);   // 직접 고른 줄, 고친 줄, 나머지
+    expect(fitPick([40, 10], 25)).toEqual([1]); expect(fitPick([40], 25)).toEqual([0]); expect(fitPick([10, 40], 25, [2, 1])).toEqual([1]);   // 하나는 꼭
+    expect(fitPick([40], 25, [], false)).toEqual([]); expect(fitPick([10, 40], 25, [2, 1], false)).toEqual([0]);   // 이미 실은 것이 있는 쪽: 안 들어가면 싣지 않는다
     expect(fitLevel((l) => l * 10, 25)).toBe(2); expect(fitLevel((l) => l * 100, 25)).toBe(1);
   });
 });

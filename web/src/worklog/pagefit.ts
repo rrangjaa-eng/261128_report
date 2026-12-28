@@ -27,13 +27,16 @@ export function linesOf(text: string, pct: number, m: Metric): number {
 }
 /** 칸들([글, 너비 %]) 가운데 가장 긴 칸으로 정해지는 줄 높이. */
 export const rowHeight = (cells: [string, number][], m: Metric, least = 1) => Math.max(least, ...cells.map(([t, p]) => linesOf(t, p, m))) * m.line + m.pad;
-/** room 에 들어가는 줄의 차례 번호: 직접 고친 줄(own) 먼저, 그다음 앞에서부터. 안 들어가는 줄은 건너뛰고 다음 줄을 본다. 하나는 꼭 싣는다(고친 줄은 적은 그대로라 혼자서도 넘칠 수 있음). */
-export function fitPick(hs: number[], room: number, own: boolean[] = []): number[] {
-  const ids = hs.map((_, i) => i), on: number[] = [], add = (xs: number[]) => { for (const i of xs) if (at + hs[i]! <= room) { on.push(i); at += hs[i]!; } };
-  const mine = ids.filter((i) => own[i]);
+/** room 에 들어가는 줄의 차례 번호: 먼저 실을 묶음(tier 가 작은 것)부터, 묶음 안에서는 앞에서부터. 안 들어가는 줄은 건너뛰고 다음 줄을 본다.
+ *  must = 하나는 꼭 싣는다(고친 줄은 적은 그대로라 혼자서도 넘칠 수 있음). 이미 다른 것을 실은 쪽이면 false: 억지로 실으면 쪽이 넘친다. */
+export function fitPick(hs: number[], room: number, tier: number[] = [], must = true): number[] {
+  const of = (i: number) => tier[i] ?? 0, order = hs.map((_, i) => i).sort((a, b) => of(a) - of(b) || a - b), on: number[] = [];
   let at = 0;
-  add(mine); if (!on.length && mine.length) { on.push(mine[0]!); at = hs[mine[0]!]!; }
-  add(ids.filter((i) => !own[i])); if (!on.length && ids.length) on.push(0);
+  order.forEach((i, n) => {
+    if (at + hs[i]! <= room) { on.push(i); at += hs[i]!; }
+    // 맨 앞 묶음이 하나도 못 들어갔으면 그 첫 줄을 싣는다.
+    if (must && !on.length && (n === order.length - 1 || of(order[n + 1]!) !== of(i))) { on.push(order[0]!); at += hs[order[0]!]!; }
+  });
   return on.sort((a, b) => a - b);
 }
 /** 다 들어가는 가장 긴 단계. */

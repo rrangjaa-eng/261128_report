@@ -85,4 +85,21 @@ describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(
     const now = first(make("year", { picks: lots.entries.map((e) => `e:${e.id}`) })), was = first(make("year"));
     expect(big(now)).toBeGreaterThanOrEqual(Math.floor(big(was) / 2) - 1); expect(big(now)).toBeGreaterThan(1); expect(now).not.toContain(`|${lots.entries[0]!.text}|`);
   });
+  const edit = (r: Report, id: string, long: string) => { const k = r.items.find((x) => /^[ws]:/.test(x.key) && x.refs.includes(id))!; return editLine(r, k.key, `${k.text} — 조치: ${long}`, NOW); };
+  it.each([["year", { picks: ["e:n50"] }], ["month", { dutyPicks: { 총무: ["n50"] } }]] as const)("%s: 직접 고친 긴 줄이 있어도 체크한 업무가 먼저이고, 고친 줄 때문에 쪽이 넘치지 않는다", (k, x) => {
+    const long = `고친글 ${word.repeat(12)}`, now = first(edit(make(k, x as never), "n40", long));
+    expect(now).toContain(`|${lots.entries[50]!.text}|`); expect(now).not.toContain("고친글"); expect(big(now)).toBeGreaterThan(1);
+    expect(first(edit(make(k), "n40", long))).not.toContain("고친글");
+    const s = first(edit(make(k, x as never), "n40", "짧게 고친글")); expect(s).toContain("짧게 고친글"); expect(s).toContain(`|${lots.entries[50]!.text}|`);   // 짧으면 함께
+    expect(first(edit(make(k, x as never), "n50", word))).toContain(lots.entries[50]!.text);   // 체크한 업무를 길게 고쳐도 실린다
+  });
+  it.each(["year", "month"] as const)("%s: 직접 고친 줄은 시스템 차례로 아무리 뒤여도 실린다", (k) => {
+    const last = make(k).items.filter((x) => /^[ws]:/.test(x.key)).at(-1)!; expect(first(edit(make(k), last.refs[0]!, "짧게 고친글"))).toContain("짧게 고친글");
+  });
+  it("올해 업무가 모두 큰일에 묶여도 앞에서 이어진 진행 업무는 실리고, 묶인 업무를 처리 내역으로 되풀이하지 않는다", () => {
+    const next = { next: { what: "회신 받기", who: "", due: "" } }, few: Worklog = { ...wl, todos: [{ id: "tp", title: "다음 조치", fromEntry: "p", createdAt: t, updatedAt: t }], entries: [en("p", "2098-12-10", "구름다리 보수 협의", { detail: next } as never), en("q", "2099-02-03", "바람개비 신청"), en("z", "2099-02-04", "명함 신청")] };
+    const base = newReport(few, "year", "2099-03-05", "r", NOW), topics = [{ name: "바람개비", title: "바람개비를 맡음", what: "신청했다.", ids: ["q", "z"] }];
+    const show = (r: Report) => text(pages(buildHtml(takeDigest(r, { ...dg("year", "2099-01-01"), topics }, NOW, true), few, TODAY, true))[0]!);
+    expect(show(regenerate({ ...base, pickOff: ["e:z"] }, few, NOW).report)).toContain("구름다리 보수 협의"); expect(show(base)).not.toContain("|명함 신청|");
+  });
 });

@@ -220,7 +220,7 @@ export function priorityCheck(wl: Worklog, p: Period) {
   });
 }
 
-/** 연간 보고에 싣는 업무와 그 차례. 차례는 여기 한 곳에서만 정한다: 보고서 줄(draftItems)과 1쪽(paper.ts mainRows)이 on → fill 차례를 함께 쓴다(1쪽은 고른 업무를 업무 구분끼리 묶어 놓는다).
+/** 연간 보고에 싣는 업무와 그 차례. 차례는 여기 한 곳에서만 정한다: 보고서 줄(draftItems)과 1쪽(paper.ts mainPlan)이 on → fill 차례를 함께 쓴다(1쪽은 고른 업무를 업무 구분끼리 묶어 놓는다).
  * on = 직접 체크한 업무(picks, 체크한 차례). fill = 그 뒤를 시스템이 채우는 차례(직접 뺀 off 는 없음): 끝난 일 가운데 시스템이 고른 것(mainworks.ts: 주요·드문 업무, 결과를 적었거나 며칠에 걸쳐 이어서 한 일. 늘 하던 일은 빼고, 비슷한 업무는 하나만) → 나머지.
  * list = 고르는 칸에 보일 차례(사용자 카드 2026-12-28 「날짜순 목록에서 체크」): 체크한 업무가 맨 위, 나머지는 날짜순(뺀 업무도 제자리에). */
 export function yearWorks(wl: Worklog, start: string, end: string, picks: string[] = [], off: string[] = []): { on: Work[]; fill: Work[]; list: Work[] } {
@@ -299,13 +299,18 @@ export interface Line { item: Item; text: string; state: LineState; auto: string
 
 /** 같은 업무의 줄(이 기간 업무 w·s, 늦게 확인된 결과 l, 진행 중 o)은 열쇠 뒤가 같다: 한 줄을 빼면 그 업무가 보고서 전체에서 빠진다. */
 const matterOf = (key: string) => /^[wslo]:(.+)$/.exec(key)?.[1] ?? null;
-/** 화면·인쇄에 쓸 줄: 고친 문장이 있으면 그것(원본이 바뀌었으면 표시). prevKeys = 다시 만들기 전 줄 열쇠(새 항목 표시용). */
-export function lines(r: Report, prevKeys?: Set<string>): Line[] {
+/** 초안을 저장한 때(at) 뒤에 적은 일지로만 된 줄인지(「새 항목」 표시). 확정 전에는 줄을 저장하지 않아(model.ts storedReport) 일지를 적은 때로 본다. */
+export function isNewSince(wl: Worklog, at: string): (x: Item) => boolean {
+  const old = new Set(wl.entries.filter((e) => e.createdAt <= at).map((e) => e.id));
+  return (x) => x.refs.length > 0 && !x.refs.some((id) => old.has(id));
+}
+/** 화면·인쇄에 쓸 줄: 고친 문장이 있으면 그것(원본이 바뀌었으면 표시). isNew = 「새 항목」으로 표시할 줄. */
+export function lines(r: Report, isNew?: (x: Item) => boolean): Line[] {
   const off = new Set(Object.entries(r.edits).filter(([, e]) => e.hide).map(([k]) => matterOf(k)).filter((x) => x !== null));
   return r.items.map((item) => {
     const e = r.edits[item.key], hidden = !!e?.hide || off.has(matterOf(item.key) ?? "");
     if (e && e.text !== item.text) return { item, text: e.text, auto: item.text, hidden, state: e.orig === item.text ? "고침" : "원본 바뀜" };
-    return { item, text: item.text, auto: item.text, hidden, state: e ? "고침" : prevKeys && !prevKeys.has(item.key) ? "새 항목" : "자동" };
+    return { item, text: item.text, auto: item.text, hidden, state: e ? "고침" : isNew?.(item) ? "새 항목" : "자동" };
   });
 }
 /** 근거가 없어져 초안에 없는 줄의 고친 문장(지우지 않고 남겨 보인다). */
@@ -324,11 +329,10 @@ function followEdits(r: Report, items: Item[]): Report["edits"] {
   return edits;
 }
 /** 다시 만들기: 자동 줄만 바꾸고 고친 문장은 그대로 둔다. 확정본은 다시 만들지 않는다. */
-export function regenerate(r: Report, wl: Worklog, now: string): { report: Report; prevKeys: Set<string> } {
+export function regenerate(r: Report, wl: Worklog, now: string): { report: Report } {
   if (r.confirmed) throw new Error("확정한 보고서는 다시 만들 수 없습니다. 사본을 만들어 수정하세요.");
-  const prevKeys = new Set(r.items.map((x) => x.key));
   const items = draftItems(wl, r.kind, r.start, r.end, r.picks, r.pickOff);
-  return { report: { ...r, items, edits: followEdits(r, items), generatedAt: now }, prevKeys };
+  return { report: { ...r, items, edits: followEdits(r, items), generatedAt: now } };
 }
 export function editLine(r: Report, key: string, text: string, now: string, hide = false): Report {
   if (r.confirmed) throw new Error("확정한 보고서는 수정할 수 없습니다.");
@@ -360,11 +364,9 @@ export function copyReport(r: Report, wl: Worklog, id: string, now: string): Rep
 }
 
 /** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).
- *  달라진 것이 없으면 같은 객체. 고치거나 확정할 때 이 줄이 저장된다. */
+ *  확정 전에는 줄을 저장하지 않으므로(model.ts storedReport) 늘 여기서 만든다. 확정할 때 이 줄이 얼려진다. */
 export function freshReport(r: Report, wl: Worklog, now: string): Report {
-  if (r.confirmed) return r;
-  const x = regenerate(r, wl, now).report;
-  return x.items.length === r.items.length && x.items.every((y, i) => y.key === r.items[i]!.key && y.text === r.items[i]!.text) ? r : x;
+  return r.confirmed ? r : regenerate(r, wl, now).report;
 }
 
 // ───────── 과장 문구 점검(제안 6) ─────────

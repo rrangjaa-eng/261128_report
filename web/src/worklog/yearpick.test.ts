@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { copyReport, newReport, pickYear, regenerate, yearWorks } from "./draft";
 import type { Digest } from "./digest";
 import { emptyWorklog, readWorklog, type Entry, type Report, type Worklog } from "./model";
-import { yearPicksHtml } from "./uiParts";
+import { reportPaper } from "./paper";
+import { yearPicksHtml as picksHtml } from "./uiParts";
 
 const t = "2099-01-05T00:00:00.000Z";
 const E = (id: string, date: string, result = ""): Entry => ({ id, kind: "개선", date, area: "자금·지급", text: `업무 ${id}`, qty: [], fromEvent: null, createdAt: t, updatedAt: t, ...(result ? { detail: { result, resultDate: date } } : {}) }) as unknown as Entry;
@@ -11,8 +12,11 @@ const year = (wl = wl0) => newReport(wl, "year", "2099-06-01", "y", t);
 const rows = (r: Report) => r.items.filter((x) => x.sec === "2").map((x) => x.key);
 const run = (r: Report, wl: Worklog, how: Parameters<typeof pickYear>[2]) => regenerate(pickYear(r, wl, how), wl, t).report;
 
+/** 화면과 같이: 1쪽에 무엇이 실렸는지는 문서에서 받는다. */
+const yearPicksHtml = (wl: Worklog, r: Report) => picksHtml(wl, r, reportPaper(r, wl, "2099-12-31").first);
 /** 고르는 칸의 줄 차례(업무 열쇠)와 체크. */
 const list = (r: Report, wl = wl0) => [...yearPicksHtml(wl, r).matchAll(/data-pick="e:(\w+)"( checked)?/g)].map((m) => `${m[1]}${m[2] ? "*" : ""}`);
+const li = (h: string, k: string) => h.split("<li>").find((x) => x.includes(`data-pick="e:${k}"`))!;
 
 describe("연간 보고에 실을 업무 고르기(사용자 카드 2026-12-28 「날짜순 목록에서 체크」)", () => {
   // b 는 2월, a 는 1월이지만 적은 차례와 시스템 차례는 다르다.
@@ -47,16 +51,34 @@ describe("연간 보고에 실을 업무 고르기(사용자 카드 2026-12-28 �
     const r = run(year(), wl0, { key: "e:c", on: true }), many = { ...wl0, entries: [...wl0.entries, ...Array.from({ length: 60 }, (_, i) => E(`n${i}`, "2099-05-05"))] };
     const out = rows(regenerate(r, many, t).report); expect(out[0]).toBe("s:e:c"); expect(out).toHaveLength(63);
   });
-  it("예전에 「전체 선택」으로 저장한 보고는 체크 없는 날짜순으로 열린다. 직접 고른 것은 남고 확정본은 그대로다", () => {
+  it("예전에 「전체 선택」으로 저장한 보고는 체크 없는 날짜순으로 열린다. 뺀 것은 남고 확정본은 그대로다", () => {
     const old = (x: object) => readWorklog({ ...wl0, reports: [{ ...year(), pickAll: true, ...x }] })!.reports[0]!;
     const r = old({ picks: [] }); expect(r).not.toHaveProperty("pickAll"); expect(list(r)).toEqual(["a", "b", "c"]); expect(rows(regenerate(r, wl0, t).report)).toEqual(rows(year()));
-    expect(list(old({ picks: ["e:c"] }))).toEqual(["c*", "a", "b"]);
+    const moved = old({ picks: ["e:c", "e:a", "e:b"], pickOff: ["e:b"] }); expect(list(moved)).toEqual(["a", "b", "c"]); expect(moved.pickOff).toEqual(["e:b"]);   // 그때 picks 에는 시스템 차례까지 적혔다
     expect(old({ picks: [], confirmed: { at: t, items: [], html: "그대로" } })).toHaveProperty("pickAll", true);
   });
   it("요약 글의 큰일에 묶인 업무는 어느 큰일인지 보인다", () => {
     const d = { kind: "year", start: "2099-01-01", at: t, sum: [], areas: {}, steps: [], open: [], topics: [{ name: "바람개비", title: "바람개비를 맡음", what: "했다.", ids: ["b"] }] } as Digest;
-    const r = { ...year(), digest: { ...d, touched: "" } }, li = (h: string, k: string) => h.split("<li>").find((x) => x.includes(`data-pick="e:${k}"`))!;
+    const r = { ...year(), digest: { ...d, touched: "" } };
     expect(li(yearPicksHtml(wl0, r), "b")).toContain("큰일 「바람개비」"); expect(li(yearPicksHtml(wl0, r), "a")).not.toContain("큰일");
     expect(yearPicksHtml(wl0, { ...r, digest: { ...r.digest, off: true } })).not.toContain("큰일 「바람개비」");
+  });
+  it("「싣지 않기」는 문서 1쪽에 시스템이 실제로 채운 업무에만 있다(어림하지 않는다). 큰일이 있거나 줄이 길어도 같다", () => {
+    const word = "가나다라마바사 ".repeat(8), mk = (x: (i: number) => string): Worklog => ({ ...wl0, entries: Array.from({ length: 60 }, (_, i) => ({ ...E(`n${i}`, `2099-03-${String(1 + (i % 28)).padStart(2, "0")}`), text: x(i) })) });
+    const outs = (wl: Worklog, r: Report) => { const by = new Map(wl.entries.map((e) => [e.id, e.text])); return [...yearPicksHtml(wl, r).matchAll(/data-pickout="e:(\w+)"/g)].map((m) => by.get(m[1]!)!).sort(); };
+    const printed = (wl: Worklog, r: Report) => { const h = reportPaper(r, wl, "2099-12-31").html.split('class="wl-pg"')[1]!; return wl.entries.map((e) => e.text).filter((x) => h.includes(`"무엇을">${x}</td>`)).sort(); };
+    for (const wl of [mk((i) => `업무 n${i}`), mk((i) => `n${i} 업무 처리한 일`)]) {
+      const long = { ...wl, entries: wl.entries.map((e) => ({ ...e, detail: { action: word } }) as never) };
+      for (const w of [wl, long]) {
+        const r = year(w), ids = yearWorks(w, r.start, r.end).fill.slice(0, 5).map((x) => x.entries[0]!.id);
+        const big = { ...r, digest: { kind: "year", start: "2099-01-01", at: t, sum: [], areas: {}, steps: [], open: [], topics: [{ name: "큰 일", title: "큰 일", what: "했다.", ids }], touched: "" } } as Report;
+        for (const x of [r, big]) { expect(outs(w, x).length).toBeGreaterThan(3); expect(outs(w, x)).toEqual(printed(w, x)); }
+        const one = run(r, w, { key: "e:n50", on: true }), text = w.entries[50]!.text; expect(printed(w, one)).toContain(text); expect(outs(w, one)).toEqual(printed(w, one).filter((x) => x !== text));   // 체크한 것은 체크를 푼다
+      }
+    }
+  });
+  it("지난해에 적은 업무는 연도까지 적는다", () => {
+    const wl: Worklog = { ...wl0, entries: [{ ...E("a", "2098-12-10", "끝"), detail: { result: "끝", resultDate: "2099-01-09" } } as never, E("b", "2099-02-05")] }, r = year(wl);
+    expect(li(yearPicksHtml(wl, r), "a")).toContain(">2098. 12. 10.<"); expect(li(yearPicksHtml(wl, r), "b")).toContain(">2. 5.<");
   });
 });

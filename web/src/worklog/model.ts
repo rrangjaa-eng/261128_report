@@ -187,7 +187,7 @@ export interface Report {
   id: string; kind: ReportKind; start: string; end: string;
   version: number;                       // 1판, 2판…(확정본을 고칠 때 사본)
   copiedFrom?: string;
-  items: Item[];                         // 마지막으로 만든 자동 초안
+  items: Item[];                         // 만든 자동 초안. 확정 전에는 저장하지 않는다(storedReport)
   edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
   picks?: string[];                      // 연간에서 직접 체크한 업무(열쇠, 체크한 차례). 1쪽에 먼저 싣고 나머지는 시스템이 채운다
   pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
@@ -306,12 +306,19 @@ export function readWorklog(v: unknown): Worklog | null {
     && v.cases.every((c) => isObj(c) && typeof c.id === "string" && typeof c.title === "string")
     && v.reports.every((r) => isObj(r) && typeof r.id === "string" && readable(r.start) && readable(r.end) && Array.isArray(r.items));
   if (!ok) return null;
-  return dropCases({ ...(v as unknown as OldLog), reports: (v.reports as OldReport[]).map(dropPickAll), todos: (v.todos as OldTodo[] | undefined) ?? [] });
+  return dropCases({ ...(v as unknown as OldLog), reports: (v.reports as OldReport[]).map((r) => storedReport(dropPickAll(r))), todos: (v.todos as OldTodo[] | undefined) ?? [] });
 }
 
-/** 예전 연간 「전체 선택」(사용자 카드 2026-12-28 「날짜순 목록에서 체크」로 없앰). 모두 고른 것은 아무것도 고르지 않은 것과 차례가 같아 표시만 뗀다. 직접 고른 것(picks)은 남고 확정본은 그대로. */
+/** 저장하는 보고서. 확정 전에는 볼 때마다 지금 일지로 줄을 만들므로(draft.ts freshReport) 줄을 저장하지 않는다: 보고서 줄이 업무일지 파일의 절반 가까이를 차지해 열고 저장할 때마다 오가던 것(2026-12-28).
+ *  고친 줄은 남긴다(열쇠가 바뀌면 근거 일지로 찾아 잇는다). 뺀 줄이 있으면 다른 줄도 글 없이 열쇠와 근거만 남긴다: 빼지 않은 줄과 한 줄로 모였는지 가려야 한다(draft.ts followEdits). 확정본은 그대로. */
+export function storedReport(r: Report): Report {
+  if (r.confirmed) return r;
+  const edits = r.edits ?? {}, all = Object.values(edits).some((e) => e.hide);
+  return { ...r, items: r.items.flatMap((x) => (edits[x.key] ? [x] : all ? [{ key: x.key, sec: x.sec, text: "", refs: x.refs }] : [])) };
+}
+/** 예전 연간 「전체 선택」(사용자 카드 2026-12-28 「날짜순 목록에서 체크」로 없앰). 모두 고른 것은 아무것도 고르지 않은 것과 차례가 같아 표시를 떼고, 고른 목록(picks)도 뗀다: 그때 차례를 바꾸거나 하나를 풀면 시스템 차례까지 모두 적혀 직접 고른 것을 가릴 수 없다. 뺀 것(pickOff)은 남고 확정본은 그대로. */
 type OldReport = Report & { pickAll?: true };
-const dropPickAll = (r: OldReport): Report => { if (r.confirmed || !("pickAll" in r)) return r; const { pickAll: _a, ...rest } = r; return rest; };
+const dropPickAll = (r: OldReport): Report => { if (r.confirmed || !("pickAll" in r)) return r; const { pickAll: _a, picks: _p, ...rest } = r; return rest; };
 
 /** 예전 「사안」(여러 일지를 묶던 칸)이 있는 저장본. 사용자 카드 2026-12-28 「사안 없애기」. */
 type OldCase = { id: string; kind?: WorkKind; endedOn?: string; deleted?: true };

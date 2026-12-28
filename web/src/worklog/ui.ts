@@ -6,12 +6,12 @@ import type { Backend } from "../localstore";
 import {
   AREAS, MONEY_IN, DECISION_OUTCOMES, TRIGGERS, TRIGGER_NAME, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_LABEL, WORK_KIND_NAME, REDO_CAUSES, ROLES, ROLE_NAME, emptyWorklog, entryProblems, newId,
   type Area, type EvidenceKey, type MailNote, mailLabel, type Role, type Routine, type Stage, type Todo, type Trigger, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
-  nextsOf, packNexts, setEvOff, evDismissed, type SiteEvent,
+  nextsOf, packNexts, setEvOff, evDismissed, type SiteEvent, storedReport,
 } from "./model";
 import { aggregate, confirmedWith, md, periodLabel, periodOf, addDays, units } from "./aggregate";
 import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, linkUrl, moveResult } from "./tidy";
-import { confirm, copyReport, editLine, freshReport, lines, lint, newReport, orphanEdits, regenerate, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
+import { confirm, copyReport, editLine, freshReport, isNewSince, lines, lint, newReport, orphanEdits, regenerate, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
 import { buildHtml, deadlineTable, reportPaper } from "./paper";
 import { growParts } from "./sheet";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
@@ -419,8 +419,8 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     const { start } = periodOf(rKind, rDate), rs = reportsOf(rKind, start);
     return rs.find((r) => r.id === rId) ?? rs.at(-1) ?? null;
   }
-  /** 보고 있는 보고서: 확정 전이면 지금 일지로 새로 만든 것. 적어 둔 일지를 읽기 전에는 저장된 그대로(줄이 사라져 보이지 않게). */
-  function curReport(): Report | null { const r = savedReport(); return r && loaded ? freshReport(r, wl, isoNow()) : r; }
+  /** 보고 있는 보고서: 확정 전이면 지금 일지로 새로 만든 것(줄은 저장하지 않는다, model.ts storedReport). */
+  function curReport(): Report | null { const r = savedReport(); return r && freshReport(r, wl, isoNow()); }
   /** 업무 보고 조작 줄(대표 보고 조작 줄과 같은 틀, 2026-12-01 사용자 승인 시안). */
   function periodChoices(t: string): { value: string; label: string }[] {
     const n = rKind === "day" ? 14 : rKind === "week" ? 12 : rKind === "month" ? 12 : 4, out: string[] = [];
@@ -465,7 +465,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
       : `<button type="button" class="rv-btn" data-ract="who">작성·수신 정보</button><button type="button" class="rv-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "수정 끝" : "행 수정"}</button><button type="button" class="rv-btn ink" data-ract="confirm">확정</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`;
     const moved = lgMoved.length ? `<p class="rv-check no-print"><span class="bad">확정 뒤 장부 변경(확정본은 그대로)</span> ${lgMoved.map((x) => `${esc(x.was)} → ${x.now ? esc(x.now) : "장부에서 삭제됨"}`).join("; ")}</p>` : "";
     const pre = rKind === "week" && !conf ? wrapHtml(start) : "";
-    const ls = lines(r, new Set(savedReport()?.items.map((x) => x.key)));   // 저장된 초안에 없던 줄은 「새 항목」
+    const ls = lines(r, isNewSince(wl, savedReport()?.generatedAt ?? ""));
     const entries = new Map(wl.entries.map((e) => [e.id, e])), refs = (l: Line) => l.item.refs.flatMap((id) => entries.get(id) ?? []);
     const editor = !conf && rEdit ? `<section class="report-edits wl-edits no-print"><h2>행 수정</h2><p class="meta">보고서는 열 때마다 지금 일지로 새로 만들고, 수정한 문장은 그대로 남습니다. 근거가 바뀌면 「원본 변경」으로 알려 드립니다.</p>
 <form data-keep="lines-${esc(r.id)}"><ol class="wl-lines">${ls.map((l) => `<li data-key="${esc(l.item.key)}"><span class="wl-tag${l.state === "원본 바뀜" ? " is-warn" : ""}">${l.state}</span>
@@ -475,8 +475,8 @@ ${l.state === "원본 바뀜" ? `<span class="meta wl-sub">지금 자동 문장:
 ${refs(l).length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(refs(l).length)}건</summary><ul>${refs(l).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${evidenceLinks(e.detail.evidence)}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol></form>
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
-    const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
     const dl = deadlineTable(wl, start, end), paper = reportPaper(withDigest(r), wl, t);
+    const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicksHtml(wl, r, paper.first) : "");
     const dg = !conf && loaded && isRead(r) ? dgHtml(r) : "";
     const detail = paper.detail ? foldHtml("날짜별", `날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
     return `${bar(state, btns)}${msg}${moved}${pre}${dg}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
@@ -530,7 +530,6 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   }
   function dgDrop() { const f = dgForm(); if (f) forms.drop(f); }
   function wrapHtml(start: string) { return wrapHtmlOf(wl, start, today); }
-  function yearPicks(r: Report) { return yearPicksHtml(wl, withDigest(r)); }
   /** 연간에 실을 업무를 고치고 줄을 다시 만든다(고르기·차례가 모두 이 길). */
   async function pick(how: YearPick) { const r = curReport()!, x = pickYear(r, wl, how); if (x === r) return; setReport(regenerate(x, wl, isoNow()).report); await commit(wl); }
 
@@ -599,7 +598,7 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.leng
     inp.click();
   }
 
-  function setReport(r: Report) { wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
+  function setReport(x: Report) { const r = storedReport(x); wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
   function dialog(html: string, onOk: (f: HTMLFormElement, btn?: HTMLButtonElement | null) => void, _root: HTMLElement = el) {
     // 물음 창은 body 바로 아래 하나만 둔다. 화면 안에 두면 다시 그리기·한 칸 스크롤(fit.ts)이 창을 옮길 때 모달이 풀려
     // 페이지 아래(화면 밖)에 열린 채 남는다 → 「저장하고 할 일 완료」를 눌러도 아무 일도 없어 보임(사용자 2026-12-02 「효과를 안 적으니 저장이 안 된다」).

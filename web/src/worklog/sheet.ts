@@ -80,7 +80,7 @@ const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 /** 진행 중인 업무 표: 한 줄씩 넣어 높이 room 에 들어가는 만큼(기한이 가까운 것부터), 못 실은 것은 「외 N건」. */
 function goingRows(p: RolePage, room: number, year: boolean) {
   const more1 = STATUS.line + STATUS.pad, near = [...p.ongoing].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")), hs = near.map((x) => goingHeight(goingRow(x, year, 1)));
-  const ids = fitPick(hs, sumOf(hs) <= room ? room : room - more1, near.map((x) => !!(x.own.title || x.own.how))), on = new Set(ids.map((i) => near[i]!));
+  const ids = fitPick(hs, sumOf(hs) <= room ? room : room - more1, near.map((x) => (x.own.title || x.own.how ? 0 : 1))), on = new Set(ids.map((i) => near[i]!));
   return { rows: p.ongoing.filter((x) => on.has(x)), more: hs.length - ids.length, more1 };
 }
 const goingHtml = (rows: ReturnType<typeof goingRow>[], more: number) => (rows.length ? grid(["업무 구분|q", "업무", "진행 상태"], [...byDuty(rows, (x) => `<td>${esc(x.title) || "—"}</td><td>${esc(x.how) || "—"}</td>`), ...(more ? [`<tr class="duty"><td class="q" colspan="3">외 ${cnt(more)}건</td></tr>`] : [])], "", "wl-going") : none);

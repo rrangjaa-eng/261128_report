@@ -14,18 +14,24 @@ import type { Entry } from "./model";
 import { fitPick, linesOf, type Metric } from "./pagefit";
 import { kindText, monthsText, nonOpByRemark, remarkHead, type Facts, type KindCount } from "./periodFacts";
 import type { RolePage } from "./rolepage";
-import { goingTable, mainHeight, mainTable, statusAndGoing, type MainRow } from "./sheet";
+import { goingTable, mainTable, statusAndGoing, type MainRow } from "./sheet";
 
 export interface BriefInput {
   kind: "month" | "year"; start: string; end: string;
   title: string; no: string; written: string; period: string; who: string; dept?: string; dayOff: string; draft: boolean;
   facts: Facts; page: RolePage; ledger: Ledger | null;
   live: Live | null; sure: boolean;                                  // sure = 초안을 확인함(표시 없이)
-  mainRows: (room: number, skip: ReadonlySet<string>, only?: boolean) => MainRow[];  // 주요 업무: 높이 room 만큼(직접 고른 업무 먼저, 남는 자리는 자동), skip 에 든 일지는 빼고. only = 직접 고른 업무만 모두
+  main: (room: number, big: readonly { name: string; ids: string[]; h: number }[]) => MainPlan;  // 1쪽 「주요 업무」에 실을 큰일과 업무(paper.ts mainPlan 한 곳에서 정한다)
 }
 
+/** 1쪽 「주요 업무」에 실은 것. on = 큰일의 차례 번호(나머지는 「외 N건」), rows = 업무 줄. 고르는 칸(uiParts.ts)은 first 를 읽기만 한다. */
+export interface MainPlan { on: number[]; rows: MainRow[]; first: FirstPage }
+/** auto = 시스템이 채운 업무 열쇠, big = 큰일에 묶인 일지 → 그 큰일 이름. */
+export interface FirstPage { auto: ReadonlySet<string>; big: ReadonlyMap<string, string> }
+
 /** 쪽마다 쓸 수 있는 높이(px)와 인쇄 치수. 07-worklog.css 「글로 읽는 월간·연간」 인쇄 규칙과 짝이다. */
-const PAGE = 1005, HEAD = 64, H2 = 37, HEADROW = 25, TEXT: Metric = { line: 17.4, pad: 13, side: 6 }, BOX: Metric = { ...TEXT, side: 52 }, ROW: Metric = { line: 16.2, pad: 7, side: 16 };
+export const H2 = 37, HEADROW = 25;
+const PAGE = 1005, HEAD = 64, TEXT: Metric = { line: 17.4, pad: 13, side: 6 }, BOX: Metric = { ...TEXT, side: 52 }, ROW: Metric = { line: 16.2, pad: 7, side: 16 };
 const textH = (s: string | undefined, m = TEXT) => (s ? linesOf(s, 100, m) * TEXT.line : 0);
 const rowH = (cells: [string, number][]) => Math.max(...cells.map(([t, p]) => linesOf(t, p, ROW))) * ROW.line + ROW.pad;
 const total = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
@@ -48,7 +54,7 @@ const sec = (title: string, small: string, html: string, rows = 0) => `<section 
 const td = (html: string, c = "") => `<td${c ? ` class="${c}"` : ""}>${html || "—"}</td>`;
 const MORE = (n: number, cols: number) => `<tr><td colspan="${cols}">외 ${cnt(n)}건</td></tr>`;
 
-export function briefDoc(x: BriefInput): string {
+export function briefDoc(x: BriefInput): { html: string; first: FirstPage } {
   const { kind, start, end, facts: f, live, page } = x, year = kind === "year", pages = year ? 3 : 2;
   const ai = (s: string) => (x.sure || !s ? esc(s) : `<span class="wl-ai">${esc(s)}</span>`);
   const head = (n: number, title: string, sub: string, right: string) => `<header class="wl-bh"><div>${n === 1 ? `<h1>${title}${x.draft ? `<span class="wl-draft">초안</span>` : ""}</h1>` : `<p class="t">${title}</p>`}<p>${n} / ${pages} · ${sub}</p></div><div class="wl-bm">${right}</div></header>`;
@@ -80,17 +86,12 @@ export function briefDoc(x: BriefInput): string {
     `<tr><td>합계</td><td class="n">${cnt(total(gain.rows.map((g) => g.n)))}</td><td class="n">${cnt(gain.total)}</td>${year ? "" : `<td class="n">${won(before?.total ?? 0)}</td>`}</tr>`, "wl-gain"));
   const big = live?.topics.filter((t) => t.title && t.what) ?? [];
   const topicH = (t: LiveTopic) => TEXT.pad + 24 + textH(t.what) + textH(t.mean && `의미 ${t.mean}`);
-  let left = PAGE - HEAD - (x.dayOff ? textH(`근무 사항 ${x.dayOff}`) + 6 : 0) - (58 + total(sum.map((s) => textH(s.replace(/<[^>]*>/g, ""), BOX)))) - (gain ? H2 + HEADROW * (heads.length + 2) : 0) - H2;
-  const skip = new Set(big.flatMap((t) => t.entries.map((e) => e.id)));
-  // 직접 고른 업무의 자리를 먼저 남기고 큰일을 싣는다(사용자 카드 2026-12-28 「체크하면 1쪽에 먼저」). 많이 골라도 큰일 자리는 절반을 지킨다.
-  const mineH = big.length ? total(x.mainRows(0, skip, true).map(mainHeight)) : 0, keep = mineH ? Math.min(H2 + HEADROW + mineH + 20, left / 2) : 0;
-  const on = big.length ? fitPick(big.map(topicH), left - keep).map((i) => big[i]!) : [], off = big.length - on.length;
-  left -= total(on.map(topicH)) + (off ? 20 : 0);
+  const left = PAGE - HEAD - (x.dayOff ? textH(`근무 사항 ${x.dayOff}`) + 6 : 0) - (58 + total(sum.map((s) => textH(s.replace(/<[^>]*>/g, ""), BOX)))) - (gain ? H2 + HEADROW * (heads.length + 2) : 0) - H2;
+  const plan = x.main(left, big.map((t) => ({ name: t.name, ids: t.entries.map((e) => e.id), h: topicH(t) }))), on = plan.on.map((i) => big[i]!), off = big.length - on.length, auto = plan.rows;
   const topic = (t: LiveTopic, i: number) => { const book = bookOf(t); return `<li><h3>${i + 1}. ${ai(t.title!)}<em>${when(t.entries)} · 기록 ${cnt(t.entries.length)}건${book ? ` · ${book}` : ""}</em></h3><p>${ai(t.what!)}</p>${t.mean ? `<p class="m"><b>의미</b> ${ai(t.mean)}</p>` : ""}</li>`; };
   const works = on.length ? sec("주요 업무", year ? "한 해에 걸쳐 이어진 큰일" : "이번 달에 묶어서 볼 일", `<ol class="wl-big">${on.map(topic).join("")}</ol>${off ? `<p class="plain">외 ${cnt(off)}건</p>` : ""}`, Math.max(1, on.length * 2)) : "";
-  const auto = on.length ? (left > H2 + (keep ? 60 : 110) ? x.mainRows(left - H2 - HEADROW, skip) : []) : x.mainRows(left - HEADROW, skip);
   const rest = auto.length || !on.length ? sec(on.length ? "그 밖의 업무" : "주요 업무", "", auto.length ? mainTable(auto) : `<p class="plain">${f.total.n || page.done.length || page.ongoing.length ? "해당 없음" : "이 기간 기록 없음"}</p>`, auto.length) : "";
-  const first = pg(head(1, x.title, year ? "한 해 요약과 주요 업무" : "이번 달 요약과 주요 업무", `문서번호 ${x.no}<br>기간 ${x.period}<br>작성 ${dottedDate(x.written)} · ${x.who}`), x.dayOff ? `<p class="wl-off"><b>근무 사항</b> ${esc(x.dayOff)}</p>` : "", summary, gains, works, rest);
+  const one = pg(head(1, x.title, year ? "한 해 요약과 주요 업무" : "이번 달 요약과 주요 업무", `문서번호 ${x.no}<br>기간 ${x.period}<br>작성 ${dottedDate(x.written)} · ${x.who}`), x.dayOff ? `<p class="wl-off"><b>근무 사항</b> ${esc(x.dayOff)}</p>` : "", summary, gains, works, rest);
 
   // ── 2쪽: 어디에 얼마나
   const most = f.areas[0]?.c.n ?? 0, mainly = (a: Facts["areas"][number]) => live?.areas[a.area] ?? a.types.slice(0, 3).join(", ");
@@ -105,7 +106,7 @@ export function briefDoc(x: BriefInput): string {
     const books = src.length ? sec("장부 전표 입력", "입력일 기준", grid(["자료", `${+start.slice(5, 7)}월(건)|n`, `${+prevStart.slice(5, 7)}월(건)|n`], src, `<tr><td>합계</td><td class="n">${won(count!.n)}</td><td class="n">${won(countWas!.n)}</td></tr>`, "wl-src")) : "";
     const twoH = H2 + Math.max(170, books ? HEADROW * (src.length + 2) : 0), st = stepSec("새로 정하거나 바꾼 것", Math.max(80, PAGE - HEAD - twoH - areaH - H2 - 220));
     const going = goingTable(page, Math.max(90, PAGE - HEAD - twoH - areaH - st.h - H2 - HEADROW));
-    return `<div class="wl-sheet wl-brief wl-read">${first}${pg(head(2, "이번 달 업무 현황", "어디에 얼마나 일했고 무엇이 이어지나", topName), `<div class="wl-two">${sec("주차별 기록", "단위: 건", chart(f.slots, 110))}${books}</div>`, areas, st.html, sec("다음 달로 이어지는 일", "", going.html, going.n))}</div>`;
+    return { html: `<div class="wl-sheet wl-brief wl-read">${one}${pg(head(2, "이번 달 업무 현황", "어디에 얼마나 일했고 무엇이 이어지나", topName), `<div class="wl-two">${sec("주차별 기록", "단위: 건", chart(f.slots, 110))}${books}</div>`, areas, st.html, sec("다음 달로 이어지는 일", "", going.html, going.n))}</div>`, first: plan.first };
   }
   const rep = f.repeats.slice(0, 10), pairs = Array.from({ length: Math.ceil(rep.length / 2) }, (_, i) => [rep[i * 2], rep[i * 2 + 1]]);
   const again = !rep.length ? "" : sec("되풀이한 일", "", grid(["업무", "건수|n", "달 수|n", "업무", "건수|n", "달 수|n"], pairs.map((p) => `<tr>${p.map((r) => (r ? `${td(esc(r.type))}${td(cnt(r.n), "n")}${td(`${r.months}개월`, "n")}` : "<td></td><td></td><td></td>")).join("")}</tr>`), "", "wl-again"), pairs.length);
@@ -113,7 +114,7 @@ export function briefDoc(x: BriefInput): string {
   const second = pg(head(2, "분야별·월별 업무", "어디에 얼마나 일했나", topName), sec("월별 기록", "단위: 건", chart(f.slots, 150)), areas, again, whys);
 
   // ── 3쪽: 주제별 진행(초안) 또는 업무 처리 현황(자동)
-  if (!live?.topics.length) { const s = statusAndGoing(page, PAGE - HEAD - 2 * H2 - 2 * HEADROW); return `<div class="wl-sheet wl-brief wl-read">${first}${second}${pg(head(3, "업무 처리 현황", "종류마다 한 일과 이어지는 일", topName), sec("업무 처리 현황", "단위: 건", s.status, s.types), sec("진행 중인 업무", "", s.going, s.rows))}</div>`; }
+  if (!live?.topics.length) { const s = statusAndGoing(page, PAGE - HEAD - 2 * H2 - 2 * HEADROW); return { html: `<div class="wl-sheet wl-brief wl-read">${one}${second}${pg(head(3, "업무 처리 현황", "종류마다 한 일과 이어지는 일", topName), sec("업무 처리 현황", "단위: 건", s.status, s.types), sec("진행 중인 업무", "", s.going, s.rows))}</div>`, first: plan.first }; }
   const ts = live.topics, max = Math.max(...ts.map((t) => t.entries.length)), recent = (t: LiveTopic) => { const e = t.entries.at(-1)!; return `${clip(e.text, 44)}(${md(e.date).replace(" ", "\u00a0")})`; };
   const table = sec("주제별 진행", "", grid(["주제", "기간", "기록|n", "|b", "가장 최근에 한 일"], ts.map((t) => `<tr>${td(ai(t.name))}${td(monthsText(t.entries.map((e) => e.date)))}${td(cnt(t.entries.length), "n")}<td>${bar(t.entries.length, max)}</td>${td(esc(recent(t)))}</tr>`), "", "wl-topics"), ts.length);
   const tableH = H2 + HEADROW + total(ts.map((t) => rowH([[t.name, 22], [recent(t), 38]])));
@@ -121,7 +122,7 @@ export function briefDoc(x: BriefInput): string {
   const st = stepSec("절차 개선", Math.max(90, PAGE - HEAD - tableH - 2 * H2 - HEADROW - need)), roomLeft = Math.max(80, PAGE - HEAD - tableH - st.h - H2 - HEADROW);
   const pick = opens.length ? fitPick(opens.map(openH), roomLeft) : [], going = opens.length ? null : goingTable(page, roomLeft), more = opens.length - pick.length;
   const openSec = going ? sec("아직 끝나지 않은 일", "", going.html, going.n) : sec("아직 끝나지 않은 일", "", grid(["일", "마지막 기록|c", "남은 것"], [...pick.map((i) => opens[i]!).map((o) => `<tr>${td(ai(o.what))}${td(md(o.entry.date), "c")}${td(ai(o.left))}</tr>`), ...(more ? [MORE(more, 3)] : [])], "", "wl-open"), pick.length);
-  return `<div class="wl-sheet wl-brief wl-read">${first}${second}${pg(head(3, "주제별 진행과 절차 개선", "이어 간 일과 바꾼 것", topName), table, st.html, openSec)}</div>`;
+  return { html: `<div class="wl-sheet wl-brief wl-read">${one}${second}${pg(head(3, "주제별 진행과 절차 개선", "이어 간 일과 바꾼 것", topName), table, st.html, openSec)}</div>`, first: plan.first };
 }
 /** 「12. 1. ~ 5.」 */
 const days = (a: string, b: string) => (a === b ? md(a) : addDays(a, 0).slice(0, 7) === b.slice(0, 7) ? `${md(a)} ~ ${+b.slice(8)}.` : `${md(a)} ~ ${md(b)}`);
