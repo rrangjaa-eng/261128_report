@@ -23,7 +23,6 @@ export function dayTimes(wl: Worklog, lg: Ledger | null, day: string) {
     else if (x.entry) { if (stamped(byId.get(x.entry)!, day)) pts.push({ t: mm(x.time), item: x, entry: x.entry }); }
     else pts.push({ t: mm(x.time), item: x, type: guessType({ text: x.text }, wl).type });
   }
-  pts.sort((a, b) => a.t - b.t);
   const byEntry = new Map<string, number>(), byType = new Map<WorkType, number>(), at = new Map<FlowItem, string>();
   pts.forEach((p, i) => {
     const prev = pts[i - 1];

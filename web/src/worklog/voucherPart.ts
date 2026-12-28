@@ -5,7 +5,7 @@ import { esc } from "../report/format";
 import { mdDot } from "../calc/util";
 import { grid } from "../report/docs";
 import { amt, cnt } from "../calc/money";
-import { seoul } from "./flow";
+import { dayVouchers, seoul } from "./flow";
 
 /** 전표 한 건: 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액). */
 export interface VoucherRow { time: string; key: string; fact?: VoucherFact }
@@ -28,7 +28,7 @@ function editTable(es: LedgerEdit[]): string {
 
 /** 일일 업무 보고 아래 그날의 전표 내역: 입력한 전표와 고친·지운 전표. 둘 다 없으면 빈 글자. */
 export function dayVouchersHtml(wl: Worklog, lg: Ledger | null, day: string): string {
-  const xs = (lg?.vouchers ?? []).flatMap((v): VoucherRow[] => (v.inserted === day && v.time && v.key ? [{ time: v.time, key: v.key, ...(lg!.facts?.get(v.key) ? { fact: lg!.facts.get(v.key)! } : {}) }] : []))
+  const xs = dayVouchers(lg, day).map((v): VoucherRow => { const fact = lg!.facts?.get(v.key); return { ...v, ...(fact ? { fact } : {}) }; })
     .sort((a, b) => (a.time + a.key < b.time + b.key ? -1 : 1));
   const es = (wl.ledgerEdits ?? []).filter((e) => seoul(e.at)[0] === day), sum = (k: "changed" | "removed") => es.reduce((n, e) => n + e[k].length, 0), fixed = sum("changed"), gone = sum("removed");
   return (xs.length ? `<h3 class="wl-h3">입력한 전표 ${cnt(xs.length)}건</h3>${table(xs)}` : "")
