@@ -37,8 +37,9 @@ import { guessRole, guessTrigger, setRole, setTrigger } from "./duty";
 import { addEntryLine, addTodoLine, editLineEntry, putEntry, resultDay } from "./quick";
 import { boardCards, dropLine, finishTodo, lineEntryId, linesToLog, logLine, moveCard } from "./board";
 import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
+import { askDays, DAYOFF_ETC, dayOffText, getListTimes, setDayOff } from "./dayoff";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
-import { askHtml, askRows, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
+import { askDaysHtml, askHtml, askRows, dayOffForm, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import { calHtml, continueOf, listHtml, PAST0, pastAt, pastFind, pastHtml } from "./pastPart";
 import { findWords } from "../find";
 import { markWords } from "../report/filterTable";
@@ -102,13 +103,13 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   /** 자동 초안: 저장하지 않고 지금 일지와 받은 자료에서 셈한다. */
   const drafts = () => draftsOf(wl, getLedger(), getPayReviews(), today(), getProjReviews(), plans);
   /** 메일·드라이브 초안(inbox.ts). 업무일지를 다시 열 때 10분이 지났으면 새로 읽는다. 못 읽으면 앞서 읽은 목록을 두고 알린다. */
-  let inbox: InboxItem[] = [], inboxBad = false, inboxAt = 0;
+  let inbox: InboxItem[] = [], inboxBad = false, inboxAt = 0, readAt: string | undefined;   // readAt: 메일·드라이브를 어디까지 다 읽었나
   async function loadInbox() {
     if (Date.now() - inboxAt < 600_000) return;
     inboxAt = Date.now();
     const x = await readInbox(opts.fetchFn);
     inboxBad = !x;
-    if (x) inbox = x.items; else inboxAt = 0;
+    if (x) { inbox = x.items; readAt = x.readAt; } else inboxAt = 0;
     if (x) void updateRead((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
     showAsks();
   }
@@ -127,6 +128,11 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   /** 적어 둔 일지를 읽은 뒤에만 초안을 보인다(읽기 전에는 이미 넣은 줄인지 알 수 없다). */
   const asks = () => (loaded ? askRows(wl, drafts(), inboxOf(wl, inbox, today())) : askRows(wl, [], []));
 
+
+  /** 사유를 물을 날: 일지·초안·자금계획 기록을 모두 읽은 뒤에만(못 읽은 날을 「기록 없음」으로 묻지 않게). */
+  const offAsks = (rows: ReturnType<typeof asks>) => (loaded && !inboxBad && !planBad && (plans || !opts.planLog) ? askDays(wl, { today: today(), lg: getLedger(), lists: getListTimes(), inbox: { items: inbox, readAt }, asks: rows }) : []);
+  const saveDayOff = (day: string, why: string, note: string) => { const next = setDayOff(wl, day, why, note, isoNow()); return commit(next, why ? `${md(day)} 사유를 「${dayOffText(next, day)}」로 적었습니다. 「한 주」에서 고칠 수 있습니다.` : `${md(day)} 사유를 지웠습니다.`); };
+  const dayOffDialog = (day: string, why?: string) => dialog(dayOffForm(wl, day, why), (f, btn) => { const fd = new FormData(f); void saveDayOff(day, btn?.name === "del" ? "" : String(fd.get("why") ?? ""), String(fd.get("note") ?? "")); });
 
   async function commit(next: Worklog, msg?: string) {
     next = syncRoutineTodos(syncNextTodos(next, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
@@ -325,14 +331,14 @@ ${resBox(3)}</div></details>
 
   // ───────── 오늘: 왼쪽 할 일 | 오른쪽 오늘 일지(사용자 2026-12-25 시안 B) ─────────
   function todayPart() {
-    const t = today(), cand = candidates(wl, t, 30), L = todoList(wl, t);
+    const t = today(), rows = asks(), cand = candidates(wl, t, 30), L = todoList(wl, t);
     const mine = wl.entries.filter((e) => !e.deleted && e.date === t).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     // 사이트에서 한 일: 0건이어도 탭은 늘 보인다. 「안 씀」을 눌러도 목록에 남기고 표시만(사용자 2026-12-08 「후보에서도 숨기지 말고」).
     const evLi = (c: SiteEvent) => { const off = evDismissed(wl, c.id);
       return `<li${off ? ' class="wl-off"' : ""}><span class="wl-date wl-dt">${md(c.date)} ${seoulHm(c.at)}</span><span class="wl-text">${esc(c.label)}${off ? ` <span class="wl-tag">보고에서 뺌</span>` : ""}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button>${off ? `<button type="button" class="link-btn" data-evback="${esc(c.id)}">다시 셈</button>` : `<button type="button" class="link-btn" data-evx="${esc(c.id)}" title="업무 보고에서 뺌(목록엔 남음)">안 씀</button>`}</span></li>`; };
     const body = tView === "site" ? (cand.length ? `<ul class="wl-list" data-long="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
       : `<form class="wl-one" id="wl-log-add" data-keep="log"><input name="text" autocomplete="off" aria-label="한 일 적기" placeholder="한 일 한 줄, 예: 카드 증빙 확인"><button type="submit" class="tool-btn primary">적기</button></form>
-${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.</p>`}${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${!planBad ? "" : `<p class="meta">자금계획 기록을 읽지 못해 새로 등록한 자금계획이 빠졌을 수 있습니다. 잠시 뒤 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
+${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.</p>`}${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${!planBad ? "" : `<p class="meta">자금계획 기록을 읽지 못해 새로 등록한 자금계획이 빠졌을 수 있습니다. 잠시 뒤 업무일지를 다시 열면 새로 읽습니다.</p>`}${askDaysHtml(offAsks(rows))}${askHtml(rows, getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
     return `<div class="wl-cols wl-day2"><section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.shown.length)}건${L.overdue.length ? ` · <span class="bad">기한 지남 ${cnt(L.overdue.length)}</span>` : ""}</span></div>${todoHtml(wl, t)}${tidyHtml()}</section>
 <section class="block">${seg("오늘", [["list", "오늘 일지", tView === "list"], ["site", `사이트에서 한 일 ${cnt(cand.length)}`, tView === "site"]], "data-tview")}${body}</section></div>`;
   }
@@ -705,6 +711,8 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
     } else if (ds.act === "write") { openDrawer(); 
     } else if (ds.act === "new") closeDrawer();
     else if (ds.wday) openDrawer({ date: ds.wday });
+    else if (ds.dayoff) { if (ds.why === DAYOFF_ETC) dayOffDialog(ds.dayoff, ds.why); else await saveDayOff(ds.dayoff, ds.why!, ""); }
+    else if (ds.dayoffedit) dayOffDialog(ds.dayoffedit);
     else if (ds.rtnext) { const a = advanceRoutine(wl, ds.rtnext, t, now, () => newId("t", new Date())); if (a.due) await commit(a.wl, `다음 회차(${md(a.due)} 기한)를 할 일에 올렸습니다. 「일부 처리」나 완료를 누르세요.`); }
     else if (ds.part) partDialog(ds.part);
     else if (ds.tedit) editDialog(ds.tedit);

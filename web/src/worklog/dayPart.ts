@@ -1,10 +1,12 @@
 // 「오늘」·「한 주」·「지난 일지」가 함께 쓰는 그리기(2026-12-25 승인 설계). 일지 한 줄은 logRow 하나로만 그린다.
 // 적는 사람이 볼 칸은 셋(한 일·프로젝트·결과)이고, 역할·무엇을 했나·왜 시작했나·구분은 시스템이 정한 것을 한 번 눌러 고친다.
+import { isOffDay } from "../calc/bizday";
 import { mdDot, seoulHm } from "../calc/util";
 import { cnt, withUnit } from "../calc/money";
 import { dowOf, esc } from "../report/format";
-import { addDays, confirmedText, md, stateAt, units } from "./aggregate";
+import { addDays, confirmedText, md, stateAt, units, weekday } from "./aggregate";
 import { linesToLog } from "./board";
+import { DAYOFF_WHY, dayOffText } from "./dayoff";
 import type { Draft } from "./drafts";
 import { foldedFacts, foundIn, projectText } from "./entryFacts";
 import { DUTIES, dutyOf, dutyCounts, guessRole, guessTrigger } from "./duty";
@@ -103,6 +105,17 @@ export function askHtml(rows: AskRow[], lg: Ledger | null): string {
   return `${on.length ? `<h3 class="wl-h3">확인할 줄 ${cnt(on.length)}건 <small>넣은 것만 일지${on.some((r) => r.inbox?.kind === "할 일") ? "·할 일이" : "가"} 됩니다</small></h3><ul class="wl-list wl-ask" data-long="ask">${on.map(row).join("")}</ul>` : ""}${off.length ? `<details class="wl-offs"><summary>뺀 줄 ${cnt(off.length)}건</summary><ul class="wl-list" data-long="askoff">${off.map(row).join("")}</ul></details>` : ""}`;
 }
 
+// ───────── 업무 기록이 없는 평일: 사유를 고르거나 일지를 적는다(dayoff.ts) ─────────
+export function askDaysHtml(days: string[]): string {
+  if (!days.length) return "";
+  const row = (d: string) => { const name = `${md(d)} (${weekday(d)})`; return `<li><span class="wl-date wl-dt">${name}</span><span class="wl-chips" role="group" aria-label="${name} 사유">${DAYOFF_WHY.map((w) => `<button type="button" class="chip" data-dayoff="${d}" data-why="${w}">${w}</button>`).join("")}</span><span class="wl-acts"><button type="button" class="link-btn" data-wday="${d}">업무 있었음</button></span></li>`; };
+  return `<h3 class="wl-h3">업무 기록이 없는 평일 ${cnt(days.length)}일 <small>사유를 고르거나 한 일을 적습니다</small></h3><ul class="wl-list wl-ask wl-blank" data-long="blank">${days.map(row).join("")}</ul>`;
+}
+/** 사유 적기·고치기 창(「한 주」와 「기타」). */
+export function dayOffForm(wl: Worklog, day: string, why = wl.dayOff?.[day]?.why ?? ""): string {
+  return `<h2>${md(day)} (${weekday(day)}) 사유</h2><label class="ed-field"><span>사유</span><select name="why" required><option value="">고르세요</option>${DAYOFF_WHY.map((w) => `<option${w === why ? " selected" : ""}>${w}</option>`).join("")}</select></label><label class="ed-field wl-doffnote"><span>어떤 사유인가요?</span><input name="note" autocomplete="off" maxlength="40" value="${esc(wl.dayOff?.[day]?.note ?? "")}" placeholder="예: 경조 휴가"></label><p class="meta">주간·월간 업무 보고의 「근무 사항」에 실립니다.</p><div class="ed-btns"><button value="ok" class="tool-btn primary">적기</button>${dayOffText(wl, day) ? `<button value="ok" name="del" formnovalidate class="tool-btn">지우기</button>` : ""}<button value="cancel" formnovalidate class="tool-btn">취소</button></div>`;
+}
+
 // ───────── 오늘 왼쪽: 할 일 ─────────
 /** 할 일 한 줄 더하기(오늘·할 일 전체 공용). 기한은 글에서 읽는다. */
 export const TODO_ADD = `<form class="wl-one" id="wl-todo-add" data-keep="todo"><input name="title" autocomplete="off" aria-label="할 일 더하기" placeholder="할 일 한 줄, 예: 금요일까지 카드 증빙 요청"><button type="submit" class="tool-btn">더하기</button></form>`;
@@ -119,8 +132,9 @@ export function weekHtml(c: RowCtx, start: string, asks: AskRow[]): string {
   const { wl, today } = c, live = wl.entries.filter((e) => !e.deleted), end = addDays(start, 6);
   const days = WD.map((w, i) => { const day = addDays(start, i); return { w, i, day, es: live.filter((e) => e.date === day).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)), ask: asks.filter((r) => !r.off && r.date === day).length }; })
     .filter((x) => x.i < 5 || x.es.length || x.ask);
+  const off = (d: string) => { if (d > today || isOffDay(d)) return ""; const t = dayOffText(wl, d); return `<p class="wl-doff">${t ? `${esc(t)} ` : ""}<button type="button" class="link-btn" data-dayoffedit="${d}" aria-label="${md(d)} 사유 ${t ? "고치기" : "적기"}">${t ? "고치기" : "사유 적기"}</button></p>`; };
   const col = (x: (typeof days)[number]) => `<div class="wl-day${x.day === today ? " is-today" : ""}"><h3><button type="button" class="link-btn" data-goday="${x.day}">${x.w} ${md(x.day)}</button><span class="count">${x.es.length ? `${cnt(x.es.length)}건` : ""}</span></h3>
-${x.ask ? `<p class="wl-dask">확인할 줄 ${cnt(x.ask)}</p>` : ""}${x.es.length ? `<ul>${x.es.slice(0, DAY_MAX).map((e) => `<li><button type="button" data-goday="${x.day}" data-to="${esc(e.id)}" title="${esc(e.text)}"><span class="meta">${seoulHm(e.createdAt)}</span> ${esc(e.text)}</button></li>`).join("")}</ul>${x.es.length > DAY_MAX ? `<button type="button" class="link-btn" data-goday="${x.day}">외 ${cnt(x.es.length - DAY_MAX)}건</button>` : ""}` : x.ask ? "" : `<p class="meta">${x.day > today ? "" : "기록 없음"}</p>`}</div>`;
+${off(x.day)}${x.ask ? `<p class="wl-dask">확인할 줄 ${cnt(x.ask)}</p>` : ""}${x.es.length ? `<ul>${x.es.slice(0, DAY_MAX).map((e) => `<li><button type="button" data-goday="${x.day}" data-to="${esc(e.id)}" title="${esc(e.text)}"><span class="meta">${seoulHm(e.createdAt)}</span> ${esc(e.text)}</button></li>`).join("")}</ul>${x.es.length > DAY_MAX ? `<button type="button" class="link-btn" data-goday="${x.day}">외 ${cnt(x.es.length - DAY_MAX)}건</button>` : ""}` : x.ask || dayOffText(wl, x.day) ? "" : `<p class="meta">${x.day > today ? "" : "기록 없음"}</p>`}</div>`;
   const sum = dutyCounts(wl, start, end);
   return `<p class="wl-dsum">${DUTIES.map((d) => `<span>${d} <b>${cnt(sum.get(d) ?? 0)}건</b></span>`).join("")}</p>
 <div class="wl-week">${days.map(col).join("")}</div>`;
