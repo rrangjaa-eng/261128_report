@@ -70,8 +70,9 @@ function judge(w: MainWork, wl: Worklog, end: string): MainWhy {
   // 효과를 적은 업무는 늘 하던 일이라도 고른다. 그 밖에는 대표 지시나 큰 금액이어도 비슷한 일을 계속했으면 고르지 않는다.
   const again = made || (!impact && (routine || u.repeat));
   if (again) return { tier: "되풀이", pick: false, why: [made ? "전표·승인 기록" : routine ? "반복 업무" : `비슷한 업무 ${u.days}일`], like: u.key, amount };
+  // 이름에 주기가 적힌 일은 기록이 적어도 늘 하는 일이다. 효과·문제 해결·개선·비용 절감이 있을 때만 고른다.
+  if (EVERY.test(w.title) && !impact && !hard && !saved) return { tier: "되풀이", pick: false, why: ["주마다·달마다 하는 업무"], like: near.key, amount };
   if (why.length) return { tier: "주요", pick: true, why: [...why, ...(near.rare && !CONTACT.test(w.title) ? ["드문 업무"] : [])], like: u.key, amount };
-  if (EVERY.test(w.title)) return { tier: "되풀이", pick: false, why: ["주마다·달마다 하는 업무"], like: near.key, amount };
   // 전달·확인·문의로 끝난 연락은 드물어도 따로 고르지 않는다.
   return near.rare && !CONTACT.test(w.title) ? { tier: "드묾", pick: true, why: ["드문 업무"], like: near.key, amount } : { tier: "그 밖", pick: false, why: [], like: near.key, amount };
 }

@@ -123,6 +123,19 @@ describe("주요 업무 고르는 기준", () => {
     const a = en("2099-12-20", "하늘상사 세금계산서를 발행했다"), b = en("2099-12-21", "이중 발행을 찾아 취소함");
     expect(mainWhy({ title: a.text, entries: [a, b] }, wlOf(a, b), END)).toMatchObject({ pick: true, tier: "주요" });
   });
+  it("문제 칸에 달마다 같은 문제를 적은 일도 되풀이로 본다", () => {
+    const es = names.map((_, i) => en(`2099-${String(i + 1).padStart(2, "0")}-22`, "세금계산서 발행", { problem: "중복 발행을 발견" })), wl = wlOf(...es);
+    expect(why(wl, es.at(-1)!)).toMatchObject({ pick: false, tier: "되풀이" });
+  });
+  it("이름에 주간·월간이 적힌 일은 기록이 적고 대표 지시·큰 금액이어도 고르지 않고, 고친 일이나 효과가 있으면 고른다", () => {
+    const boss = [1, 8, 15, 22].map((d) => en(`2099-12-${String(d).padStart(2, "0")}`, "주간 자금 보고 작성", { trigger: "대표 지시" }));
+    const big = en("2099-12-23", "월간 임차료 29,620,000원 지급"), fix = en("2099-12-24", "주간 자금 보고 양식 개선", { trigger: "대표 지시" }), gain = en("2099-12-26", "월간 보안 점검", { impact: { type: "세금·비용을 줄임", status: "확정" } as Detail["impact"] });
+    const wl: Worklog = { ...emptyWorklog(), entries: [...boss, big, fix, gain] };
+    expect(why(wl, boss[3]!)).toMatchObject({ pick: false, tier: "되풀이" });
+    expect(why(wl, big)).toMatchObject({ pick: false, tier: "되풀이" });
+    expect(why(wl, fix)).toMatchObject({ pick: true, tier: "주요" });
+    expect(why(wl, gain)).toMatchObject({ pick: true, tier: "주요" });
+  });
   it("금액은 적힌 것만 읽는다", () => {
     expect(amountIn(en("2099-12-01", "보험 해지 환급 1,250만 원"))).toBe(12_500_000);
     expect(amountIn(en("2099-12-01", "납입금_29,620,000"))).toBe(29_620_000);

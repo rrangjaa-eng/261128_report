@@ -25,7 +25,7 @@ const CYCLE = /(?<!\d)\d{1,2}월(?!\s?\d)|주간|월간|매주|매월|매달|분
 const tidy = (t: string) => phraseKey(t.replace(/\[[^\]]*\]/g, " "));
 const wordsIn = (t: string) => [...new Set(tidy(t).split(" ").map((x) => { const y = x.replace(TAIL, ""); return y.length >= 2 ? y : x; }).filter((x) => x.length >= 2))];
 
-/** by = 낱말마다 그 낱말이 든 일지, job = 무슨 일인지 말하는 낱말, unit = 일지가 든 줄기(여러 날 이어서 한 일은 하나로 센다), said = 눈여겨볼 말이 든 일지, done = 이미 센 글. */
+/** by = 낱말마다 그 낱말이 든 일지, job = 무슨 일인지 말하는 낱말, unit = 일지가 든 줄기(여러 날 이어서 한 일은 하나로 센다), said = 눈여겨볼 말이 든 일지, done = 이미 센 글, text = 제목과 적은 문제(눈여겨볼 말은 문제 칸에도 적으므로 거기서도 찾는다). */
 interface Book { todos: Log["todos"]; by: Map<string, Set<number>>; job: Set<string>; flat: string[]; text: string[]; date: string[]; unit: string[]; months: number; days: number; said: Map<RegExp, Set<number>>; done: Map<string, Usual> }
 type Log = Pick<Worklog, "entries" | "todos">;
 /** 무슨 일인지 말하는 낱말(업무 종류를 정하는 말). 거래처 이름끼리(「○○·행사」)는 비슷한 일이 아니므로 짝에는 하나는 있어야 한다. */
@@ -40,7 +40,7 @@ function bookOf(wl: Log, end: string): Book {
   const es = wl.entries.filter((e) => !e.deleted && e.date <= end && e.date > addDays(end, -366)).sort(entryOrder), flat = es.map((e) => tidy(e.text).replace(/ /g, "")), days = new Map<string, Set<string>>();
   for (const e of es) for (const w of wordsIn(e.text)) { const s = days.get(w); if (s) s.add(e.date); else days.set(w, new Set([e.date])); }
   const by = new Map([...days].filter(([, d]) => d.size >= WORD_DAYS).map(([w]) => [w, new Set(flat.flatMap((t, i) => (t.includes(w) ? [i] : [])))] as const)), keys = threadKeys({ entries: es, todos: wl.todos });
-  const b: Book = { todos: wl.todos, by, job: new Set([...by.keys()].filter(isJob)), said: new Map(), done: new Map(), flat, text: es.map((e) => e.text), date: es.map((e) => e.date), unit: es.map((e) => keys.get(e.id)!), months: new Set(es.map((e) => e.date.slice(0, 7))).size, days: new Set(es.map((e) => e.date)).size };
+  const b: Book = { todos: wl.todos, by, job: new Set([...by.keys()].filter(isJob)), said: new Map(), done: new Map(), flat, text: es.map((e) => `${e.text} ${e.detail?.problem ?? ""}`), date: es.map((e) => e.date), unit: es.map((e) => keys.get(e.id)!), months: new Set(es.map((e) => e.date.slice(0, 7))).size, days: new Set(es.map((e) => e.date)).size };
   m.set(end, b);
   return b;
 }
