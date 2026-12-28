@@ -209,6 +209,11 @@ describe("주요 업무", () => {
     const wl = { ...w0, reports: [dec], entries: [es[0]!, { ...es[1]!, detail: { ...es[1]!.detail!, result: "승인됨", resultDate: "2098-12-28" } }] };
     const r = rep(wl, "month"), m = mainOf(html(wl, r)); expect(r.items.some((x) => x.key.startsWith("l:"))).toBe(true); expect(m).toHaveLength(1); expect(m[0]![3]).toBe("진행 중 (승인됨)");
   });
+  it.each(["month", "year"] as const)("%s: 기간이 끝난 뒤에 확인한 결과의 금액은 고르는 데 쓰지 않는다(자동 검토 2026-12-28)", (k) => {
+    const wl = crowd(W([en("a", "사무실 의자 수리", { result: "보험금 30,000,000원 수령", resultDate: "2100-01-03" })])), titles = (x: Worklog) => mainOf(html(x, rep(x, k))).map((r) => r[0]);
+    expect(titles(wl).length).toBeGreaterThan(5); expect(titles(wl)).not.toContain("사무실 의자 수리");
+    const now = { ...wl, entries: wl.entries.map((e) => (e.id === "a" ? { ...e, detail: { ...e.detail!, resultDate: "2099-01-05" } } : e)) }; expect(titles(now)).toContain("사무실 의자 수리");
+  });
   it("결과 글에 「진행 중단」이 있어도 진행 중 표시를 붙인다. 업무 구분은 2쪽과 같다", () => {
     const wl = linked(W([en("p", "급여 자료 확인", {}, { date: "2098-12-10" }), en("a", "세금계산서 발행", { action: "발행", result: "협의 진행 중단하고 다시 검토" })], open("a")), "p", "a");
     const h = html(wl, rep(wl, "month")); expect(mainOf(h)[0]![3]).toBe("진행 중 (협의 진행 중단하고 다시 검토)"); expect(rowsOf(h, 1)[0]![0]).toBe(rowsOf(h, 3)[0]![0]);
