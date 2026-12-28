@@ -62,12 +62,12 @@ ${howTable(howRows(
   ["장부와 연결", "프로젝트 번호(코드)로만"],
   ...([["팀장 승인", "인트라넷 팀장 승인까지 끝난 프로젝트"], ["답", `첫 화면에서 「${INVOICE_ANSWERS.done}」이라고 답한 프로젝트`]] as const).map(([why, note]) => {
     const xs = r.settled.filter((p) => p.why === why);
-    return xs.length > 0 && (["남은 매출에서 뺀 금액", xs.reduce((n, p) => n + p.amount, 0), `${note} ${cnt(xs.length)}개(${xs.map((p) => p.code).join(", ")})`] as [string, number, string]);
+    return xs.length > 0 && (["남은 매출에서 뺀 금액", xs.reduce((n, p) => n + p.amount, 0), `${note} ${cnt(xs.length)}개(${xs.slice(0, 5).map((p) => p.code).join(", ")}${xs.length > 5 ? " 등" : ""})`] as [string, number, string]);
   }),
   r.noDate > 0 && ["넣지 못한 프로젝트", `${cnt(r.noDate)}개`, "행사일이 없음"]))}</details>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>${sayHtml(`인트라넷 견적금액과 행사일이 맞는지 확인하세요. 견적이 바뀌면 연말 추정 매출이 그만큼 바뀝니다.`)}</li>
-<li>${sayHtml(`계산서를 더 내지 않을 프로젝트는 <a href="#today/todo">현황의 「계산서 미발행」 줄</a>에서 「${INVOICE_ANSWERS.done}」을 누르세요. 남은 매출에서 빠집니다. 줄은 행사 뒤 ${INVOICE_DAYS}일이 지나면 나옵니다.`)}</li>
+<li>${sayHtml(`계산서를 더 내지 않을 프로젝트는 <a href="#today/todo">현황의 「계산서 미발행」 줄</a>에서 「${INVOICE_ANSWERS.done}」을 누르세요. 남은 매출에서 빠집니다. 줄은 행사 뒤 ${INVOICE_DAYS}일이 지나면 나옵니다. 「${INVOICE_ANSWERS.more}」이라고 답한 것은 자료 점검의 「직접 정한 것」에서 바꿉니다. 「프로젝트 차이」로 나온 것은 전표 코드나 견적을 고치면 맞춰집니다.`)}</li>
 <li>올해 안에 세금계산서를 내지 않을 행사가 있으면 그만큼 올해 이익과 법인세가 줄어듭니다.</li>
 <li>${sayHtml(`남은 실행가를 다 사용하지 않을 것 같으면 <a href="#closing/vals/remainCost">남은 달 원가</a>를 「요청」으로 바꿔 보세요. 지금 차이는 원가 ${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}입니다.`)}</li></ul>
 <details class="lines" data-key="remain-words"><summary>용어 설명 ${cnt(WORDS.length)}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${say(v)}</dd>`).join("")}</dl></details>
@@ -99,7 +99,7 @@ ${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 
 <p class="meta">${sayHtml(`이 화면을 열 때마다 그달의 연말 추정을 한 행 남깁니다(동월은 마지막 값). ${closed ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 항목에 반영한 값이 맨 아래에 붙습니다.`)}</p>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>${sayHtml(`차이가 큰 항목은 세무사에게 어떤 조정이 들어갔는지 물어, 해마다 되풀이되는 것이면 알려 주세요. 계산에 반영하면 올해 추정이 그만큼 가까워집니다.`)}</li>
-<li>${sayHtml(`매월 추정이 크게 바뀌면 그달 견적·지급 요청이 바뀐 것입니다. 「잔여 월 예상」의 프로젝트 표에서 확인하세요.`)}</li></ul>`;
+<li>${sayHtml(`매월 추정이 크게 바뀌면 그달 견적·지급 요청·팀장 승인·계산서 답이 바뀐 것입니다. 「잔여 월 예상」의 프로젝트 표에서 확인하세요.`)}</li></ul>`;
 }
 
 /** 영업외수익을 뺀 기준과 나란히: 「법인세 예상」 표와 같은 줄로, 장부 확정분(지금까지)을 먼저 보이고 연말 어림은 그 아래.

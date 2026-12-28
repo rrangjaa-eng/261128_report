@@ -181,6 +181,11 @@ describe("결산 연말 추정도 첫 화면의 계산서 답을 읽는다(사�
     expect(before.outlook.end.revenue - after.outlook.end.revenue).toBe(6 * M);
     expect(closing(said("more", due.sig)).remain.revenue).toBe(6 * M);
   });
+  it("인트라넷 팀장 칸이 승인완료면 답이 없어도 빠진다", () => {
+    const m = closing(emptyFixes(), data({ proj: { 팀장: "승인완료" } }));
+    expect(m.remain.revenue).toBe(0);
+    expect(m.remain.settled).toEqual([expect.objectContaining({ code: "P1", amount: 6 * M, why: "팀장 승인" })]);
+  });
   it("기준일 뒤 날짜로 미리 넣은 매출이 있어도 두 화면의 답 금액이 같다", () => {
     const c = open();
     c.wehago_journal!.parts.a!.rows.push(j("20261215", "9", "1", "10800", "외상매출금", M, 0, "1", "A", "[W1][P1] 행사") as never, j("20261215", "9", "2", "40100", "용역매출", 0, M, "1", "A", "[W1][P1] 행사") as never);

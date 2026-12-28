@@ -108,7 +108,7 @@ const accStore: AccountStore = {
 };
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => {
   // 팀 목표가 바뀌면 결산이 올해 전망(목표 합)을 다시 세므로, 이 칸이 먼저 쓴 옛 전망이면 한 번 더 그린다(대표 연간·팀장 보고가 옛 목표로 남지 않게).
-  void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.refresh().catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); reportsChanged(); } return pushForecast(); });
+  void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.refresh().catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); reportsChanged(); drawToday(); } return pushForecast(); });
   }, payChecks,
   () => taxForReport(closingModel?.schedule ?? []), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.

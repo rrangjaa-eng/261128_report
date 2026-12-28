@@ -84,6 +84,10 @@ describe("매출이 끝난 프로젝트는 남은 매출에서 뺀다(사용자 
       expect(x.revenue).toBe(0); expect(x.cogs).toBe(M); expect(x.projects.map((p) => [p.revenue, p.cost])).toEqual([[0, M]]);
     }
   });
+  it("작은 원가(10만 원 이하)도 매출을 뺐다고 함께 사라지지 않는다", () => {
+    expect(run({ pending: 99_000 }).cogs).toBe(90_000);
+    for (const x of [run({ answer: "done", pending: 99_000 }), run({ lead: true, pending: 99_000 })]) { expect(x.revenue).toBe(0); expect(x.cogs).toBe(90_000); }
+  });
   it("뺀 것으로 세는 것은 원래 넣었을 프로젝트만(내년 행사·행사일 없음은 아님)", () => {
     for (const x of [run({ lead: true, event: "20270110" }), run({ lead: true, event: null })]) { expect(x.settled).toEqual([]); expect(x.noDate).toBe(0); }
   });

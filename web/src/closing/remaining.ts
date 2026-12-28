@@ -164,7 +164,8 @@ export function remainingForecast(i: {
     // 결산 남은 원가 「실행가」 기준은 실행가 그대로(예산 계산 바꿈과 따로, 2026-12-04). 팀장 승인 프로젝트는 정산이 끝난 것이라 남은 실행가가 없다(사용자 2026-12-04, 예상 출금과 같은 규칙).
     const budgetLeft = !b || b.remainExec === null ? null : b.leadDone ? 0 : Math.max(0, Math.round(b.remainExec));
     const cost = requested + (i.costBasis === "실행가" ? budgetLeft ?? 0 : 0);
-    const none = !revenue && cost <= MIN_REST;
+    // 넣을지는 매출을 빼기 전 금액으로 정한다: 매출을 뺐다고 작은 원가까지 빠지지 않게.
+    const none = !unbilled && cost <= MIN_REST || !revenue && !cost;
     if (none && !why) continue;
     if (!p.eventDate) { if (!none) noDate++; continue; }
     if (p.eventDate > yearEnd || p.eventDate < oldest) continue;
