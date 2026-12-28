@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { makeHandler } from "../server/app.mjs";
 import { sourceSigs } from "../server/cloudsave.mjs";
+import { INBOX } from "./fixtures.mjs";
 
 export async function startServer(root = fileURLToPath(new URL("../dist", import.meta.url))) {
   const handle = makeHandler({ check: async () => ({ ok: true, email: "tester@example.com" }), root });
@@ -66,9 +67,11 @@ export async function fakeApi(page, { latest, extension, saved = null, inbox = n
       case "/api/law-oc": return json({ oc: "" });
       case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, ...(saved ?? {}) });
       case "/api/saved-points": return json({ status: 200, points: SAVED_POINTS });
-      // 자금계획 줄 기록(server/planlog.mjs 모양): 지금 자금계획에 없는 줄 하나 → 「없어짐」 한 줄
+      // 자금계획 줄 기록(server/planlog.mjs 모양): 지금 자금계획에 없는 줄 하나 → 「없어짐」 한 줄. 오늘 새로 나타난 줄 하나와 예정일이 바뀐 줄 하나 → 업무일지 「자금계획 등록 2건」
       case "/api/planlog": return json({ status: 200, more: false, log: { version: 1, from: "2026-11-30T00:00:00.000Z", at: "2026-11-30T00:00:00.000Z", last: "",
-        lines: { "999-2026110101": { t: "999", tn: "검사상사", f: "1", io: "지급", h: [["2026-11-30T00:00:00.000Z", "20261226", 1000000]] } } } });
+        lines: { "999-2026110101": { t: "999", tn: "검사상사", f: "1", io: "지급", h: [["2026-11-30T00:00:00.000Z", "20261226", 1000000]] },
+          "998-2026110102": { t: "998", tn: "검사등록상사", f: "1", io: "지급", h: [[INBOX.items[0].at, "20261228", 2000000]] },
+          "997-2026110103": { t: "997", tn: "검사변경상사", f: "1", io: "입금", h: [["2026-11-30T00:00:00.000Z", "20261226", 3000000], [INBOX.items[0].at, "20261230", 3000000]] } } } });
       default: log.unknownApi.push(`${req.method()} ${p}`); return json({ error: "검사에 없는 API" }, 404);
     }
   });

@@ -26,6 +26,8 @@ import { setMinutes } from "./worktime";
 import { guessType, setType, type WorkType } from "./worktype";
 import { addDraft, attachDraft, draftsOf } from "./drafts";
 import { getPayReviews } from "./payreview";
+import type { PlanLogSource } from "../planchg/log";
+import { planEntries, type PlanEntry } from "./planentry";
 import { getProjReviews, keepKnownDays } from "./projreview";
 import { checkVoucher, getLedger, ledgerCutNote, voucherKey } from "./ledger";
 import { advanceRoutine, leadText, todoLead, syncRoutineTodos, lateNexts, reviveNextTodo, textSuggestions } from "./measures";
@@ -71,7 +73,7 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
 
 
-export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: LogDrawer; today?: () => string; fetchFn?: typeof fetch; onChange?: () => void; projects?: () => PickProject[] }): WorklogPage {
+export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: LogDrawer; today?: () => string; fetchFn?: typeof fetch; planLog?: PlanLogSource; onChange?: () => void; projects?: () => PickProject[] }): WorklogPage {
   const today = opts.today ?? todayIso;
   setProjectName((id) => { const p = opts.projects?.().find((x) => x.id === id); return p ? `${p.name}(${id})` : id; });
   const store = makeWorklogStore(backend, opts.fetchFn);
@@ -97,7 +99,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   const part = (): Part => { const s = location.hash.slice(1).split("/")[1] ?? ""; return (PARTS as readonly string[]).includes(s) ? (s as Part) : "write"; };
   const cases = () => wl.cases.filter((c) => !c.deleted);
   /** 자동 초안: 저장하지 않고 지금 일지와 받은 자료에서 셈한다. */
-  const drafts = () => draftsOf(wl, getLedger(), getPayReviews(), today(), getProjReviews());
+  const drafts = () => draftsOf(wl, getLedger(), getPayReviews(), today(), getProjReviews(), plans);
   /** 메일·드라이브 초안(inbox.ts). 업무일지를 다시 열 때 10분이 지났으면 새로 읽는다. 못 읽으면 앞서 읽은 목록을 두고 알린다. */
   let inbox: InboxItem[] = [], inboxBad = false, inboxAt = 0;
   async function loadInbox() {
@@ -107,8 +109,20 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     inboxBad = !x;
     if (x) inbox = x.items; else inboxAt = 0;
     if (x) void updateRead((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
-    if (location.hash.startsWith("#log") && ["write", "week"].includes(part())) render();   // 확인할 줄과 그 건수가 있는 곳만: 다른 부분에서 적던 글을 건드리지 않는다
+    showAsks();
   }
+  /** 자금계획 등록(planentry.ts): 서버의 자금계획 줄 기록에서. 기록은 「자금계획 변동」과 한 번 받아 함께 쓴다. 못 받으면 앞서 받은 것을 둔다. */
+  let plans: PlanEntry[] | null = null, plansOf: unknown = null, planBad = false;
+  async function loadPlans() {
+    if (!location.hash.startsWith("#log")) return;
+    if (!opts.planLog) return;
+    const { log } = await opts.planLog.get(), was = planBad;
+    planBad = !log;
+    if (log && log !== plansOf) { plansOf = log; plans = planEntries(log); } else if (planBad === was) return;
+    showAsks();
+  }
+  /** 확인할 줄과 그 건수가 있는 곳만 다시 그린다: 다른 부분에서 적던 글을 건드리지 않는다. */
+  const showAsks = () => { if (location.hash.startsWith("#log") && ["write", "week"].includes(part())) render(); };
   /** 적어 둔 일지를 읽은 뒤에만 초안을 보인다(읽기 전에는 이미 넣은 줄인지 알 수 없다). */
   const asks = () => (loaded ? askRows(wl, drafts(), inboxOf(wl, inbox, today())) : askRows(wl, [], []));
   const caseOf = (id: string | null | undefined) => (id ? wl.cases.find((c) => c.id === id) ?? null : null);
@@ -335,7 +349,7 @@ ${resBox(3)}</div></details>
       return `<li${off ? ' class="wl-off"' : ""}><span class="wl-date wl-dt">${md(c.date)} ${seoulHm(c.at)}</span><span class="wl-text">${esc(c.label)}${off ? ` <span class="wl-tag">보고에서 뺌</span>` : ""}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button>${off ? `<button type="button" class="link-btn" data-evback="${esc(c.id)}">다시 셈</button>` : `<button type="button" class="link-btn" data-evx="${esc(c.id)}" title="업무 보고에서 뺌(목록엔 남음)">안 씀</button>`}</span></li>`; };
     const body = tView === "site" ? (cand.length ? `<ul class="wl-list" data-long="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
       : `<form class="wl-one" id="wl-log-add" data-keep="log"><input name="text" autocomplete="off" aria-label="한 일 적기" placeholder="한 일 한 줄, 예: 카드 증빙 확인"><button type="submit" class="tool-btn primary">적기</button></form>
-${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.</p>`}${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
+${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.</p>`}${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${!planBad ? "" : `<p class="meta">자금계획 기록을 읽지 못해 새로 등록한 자금계획이 빠졌을 수 있습니다. 잠시 뒤 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
     return `<div class="wl-cols wl-day2"><section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.shown.length)}건${L.overdue.length ? ` · <span class="bad">기한 지남 ${cnt(L.overdue.length)}</span>` : ""}</span></div>${todoHtml(wl, t)}${tidyHtml()}</section>
 <section class="block">${seg("오늘", [["list", "오늘 일지", tView === "list"], ["site", `사이트에서 한 일 ${cnt(cand.length)}`, tView === "site"]], "data-tview")}${body}</section></div>`;
   }
@@ -1005,10 +1019,11 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   el.addEventListener("dragstart", (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>("[data-card]"); drag = c?.dataset.card ?? ""; if (drag) ev.dataTransfer?.setData("text/plain", drag); });
   el.addEventListener("dragover", (ev) => { if (drag && (ev.target as HTMLElement).closest("[data-stage]")) ev.preventDefault(); });
   el.addEventListener("drop", (ev) => { const to = (ev.target as HTMLElement).closest<HTMLElement>("[data-stage]")?.dataset.stage, key = drag; drag = ""; if (to && key) { ev.preventDefault(); void moveTo(key, to as Stage); } });
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { void loadInbox(); note = ""; if (part() === "write") closeDrawer(); if (!["write", "past"].includes(part())) openId = null; render(); } });
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { void loadInbox(); void loadPlans(); note = ""; if (part() === "write") closeDrawer(); if (!["write", "past"].includes(part())) openId = null; render(); } });
 
   render();
   void loadInbox();
+  void loadPlans();
   const ready = store.load().then(async (r) => {
     wl = r.wl; note = r.note; loaded = r.read; tried = true;   // 서버에서 못 읽었으면 경영 살핌은 「못 읽음」으로(0건으로 보이지 않게)
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
@@ -1025,7 +1040,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     partTodo: (id) => partDialog(id), continueFrom: (id, idx) => { void continueFrom(id, idx); }, lateNexts: () => lateNexts(wl, today()),
     finishTodo(id) { void finishNow(id); },
     todayCount: () => wl.entries.filter((e) => !e.deleted && e.date === today()).length,
-    setData(f: FactsOf | null) { facts = f; setFacts(f); if (location.hash.startsWith("#log")) render(); },
+    setData(f: FactsOf | null) { facts = f; setFacts(f); void loadPlans(); if (location.hash.startsWith("#log")) render(); },
     update, updateRead,
   };
 }

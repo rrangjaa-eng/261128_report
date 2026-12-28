@@ -15,3 +15,4 @@ export declare function planLines(ext: unknown): {
   months: Record<string, { items: Record<string, string>; got: Record<string, true> }>;
   lines: Record<string, PlanNowLine>; noKey: number; at: string;
 };
+export declare function planMonthFirst(log: { months?: Record<string, string>; lines: Record<string, { h: [string, string, number][] }> }): Record<string, string>;

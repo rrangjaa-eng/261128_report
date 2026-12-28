@@ -17,7 +17,7 @@ import { planDirection, planLines } from "../../../server/planrow.mjs";
 import { daysBetween, lineId, seoulYmd, mdPad as md } from "./util";
 
 export interface PlanLogLine { t: string; tn: string; f: string; io: string; h: [string, string, number][]; x?: string }
-export interface PlanLog { version: 1; from: string | null; at: string | null; last: string; lines: Record<string, PlanLogLine> }
+export interface PlanLog { version: 1; from: string | null; at: string | null; last: string; /** 달마다 처음 다 받은 시각(server/planrow.mjs planMonthFirst). */ months?: Record<string, string>; lines: Record<string, PlanLogLine> }
 
 export interface NowLine { t: string; tn: string; f: string; io: string; d: string; a: number }
 

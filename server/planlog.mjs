@@ -3,9 +3,10 @@
 // 「예정일·금액이 바뀐 때만」 한 줄씩 남긴 작은 파일 planlog/planlog.json 을 버킷에 두고 지우지 않는다.
 // 자료는 지금 버킷에 있는 것(history/ 시각 기록)만 쓴다. 위하고에서 더 받지 않는다(사용자 2026-12-04).
 // 줄 하나: { t: 거래처코드, tn: 거래처, f: 자금항목 코드, io: 입금/지급, h: [[받은 시각, 예정일 YYYYMMDD, 금액], …], x?: 없어진 것을 처음 본 시각 }
+// 달: months = { YYYYMM: 그 달 자금계획을 처음 다 받은 시각 }.
 // 받은 시각 = 그 수집에서 자금계획 조각을 받은 시각(저장 시각 아님). at = 넣은 것 중 가장 늦은 받은 시각, last = 마지막으로 본 history 이름.
 // 없어짐은 그 줄의 마지막 예정월을 그 수집이 실제로 받았을 때만 적는다(그 달·그 자금항목을 안 받았으면 모름으로 둔다).
-import { planLines, planOriginKey } from "./planrow.mjs";
+import { planLines, planMonthFirst, planOriginKey } from "./planrow.mjs";
 import { GCS_API as API, mediaUrl, isObj, listNames } from "./worklog.mjs";
 import { SNAPSHOT_NAME as FIXED, unzipJson } from "./cloudsave.mjs";
 // 백업 하나를 풀고 읽는 데 서버 CPU 가 0.17초쯤 든다(실제 20MB, 2026-12-04 잼). 216개를 한 요청에 몰아 하면
@@ -30,6 +31,10 @@ function covered(snap, ym, f) {
 
 /** 기록에 이번 수집을 더한다(제자리에서 고침). at = 모은 시각(ISO). */
 export function mergeSnap(log, snap, at) {
+  // 달마다 목록과 그 안의 자금항목 상세를 처음 다 받은 시각(업무일지가 새 등록과 처음부터 있던 줄을 가리는 데 쓴다).
+  const months = { ...planMonthFirst(log) };
+  for (const [ym, m] of Object.entries(snap.months)) if (!months[ym] && Object.keys(m.items).every((f) => m.got[f])) months[ym] = at;
+  log.months = months;
   for (const [key, v] of Object.entries(snap.lines)) {
     const L = log.lines[key];
     if (!L) { log.lines[key] = { t: v.t, tn: v.tn, f: v.f, io: v.io, h: [[at, v.d, v.a]] }; continue; }
@@ -49,7 +54,7 @@ export function mergeSnap(log, snap, at) {
   return log;
 }
 
-export const emptyLog = () => ({ version: 1, from: null, at: null, last: "", lines: {} });
+export const emptyLog = () => ({ version: 1, from: null, at: null, last: "", months: {}, lines: {} });
 
 export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 100, budgetMs = 4000, now = () => Date.now() }) {
   const b = encodeURIComponent(bucket);

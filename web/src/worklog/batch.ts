@@ -6,19 +6,19 @@ import { draftDate, draftKind, isDraftOf, type DraftKind } from "./drafts";
 import type { Entry } from "./model";
 import type { WorkType } from "./worktype";
 
-export const KIND_TYPE: Record<DraftKind, WorkType> = { 전표: "전표 입력·장부 정리", "관리팀 승인": "지급요청 확인·지급", "대표 승인": "지급요청 확인·지급", "프로젝트 수익 확인": "프로젝트 수익 확인" };
+export const KIND_TYPE: Record<DraftKind, WorkType> = { 전표: "전표 입력·장부 정리", "자금계획 등록": "자금계획·대표 보고", "관리팀 승인": "지급요청 확인·지급", "대표 승인": "지급요청 확인·지급", "프로젝트 수익 확인": "프로젝트 수익 확인" };
 export const KINDS = Object.keys(KIND_TYPE) as DraftKind[];
 const TEXT: Record<DraftKind, (n: number) => string> = {
-  전표: (n) => `전표 ${cnt(n)}건 입력`, "관리팀 승인": (n) => `지급요청서 ${cnt(n)}건 관리팀 승인`,
+  전표: (n) => `전표 ${cnt(n)}건 입력`, "자금계획 등록": (n) => `자금계획 ${cnt(n)}건 등록`, "관리팀 승인": (n) => `지급요청서 ${cnt(n)}건 관리팀 승인`,
   "대표 승인": (n) => `지급요청서 ${cnt(n)}건 대표 승인 처리`, "프로젝트 수익 확인": (n) => `프로젝트 ${cnt(n)}건 인트라넷 수익 확인`,
 };
 /** 자료에서 만든 업무의 정해진 처리 방법(업무 보고 「어떻게」). 직접 적은 처리 내용이 있으면 그것을 쓴다. */
 export const BATCH_HOW: Record<DraftKind, string> = {
-  전표: "회계 프로그램에 전표 입력", "관리팀 승인": "지급요청 내용 확인 후 승인",
+  전표: "회계 프로그램에 전표 입력", "자금계획 등록": "회계 프로그램에 입금·지급 예정일 등록", "관리팀 승인": "지급요청 내용 확인 후 승인",
   "대표 승인": "출금 완료 확인 후 승인 처리", "프로젝트 수익 확인": "견적금액·실행가·수익률 확인 후 승인",
 };
 export const batchText = (k: DraftKind, n: number) => TEXT[k](n);
-/** 자료에서 센 것: 종류마다 날짜별 건수, 하나하나 구분되는 것(프로젝트)은 고유번호 목록. */
+/** 자료에서 센 것(자금계획 등록은 넣은 것만 세므로 여기 없음, 사용자 2026-12-28): 종류마다 날짜별 건수, 하나하나 구분되는 것(프로젝트)은 고유번호 목록. */
 export type Extra = Partial<Record<DraftKind, Record<string, number | string[]>>>;
 /** left = 어느 일지에도 짝이 없는 날짜별 건수, of = 일지마다 이 기간 자료와 짝지은 날짜별 건수(다른 기간에 처리한 몫은 그 기간에서 센다). */
 export interface Batch { left: Map<string, number>; of: Map<string, Map<string, number>> }
