@@ -72,7 +72,20 @@ describe("초기이월: 기수가 바뀔 때", () => {
     const out = yearSave(all, "wehago_opening", { "bsflist_01&gisu=3": { rows: [] } });
     expect(Object.keys(out.save.wehago_opening_prev).sort()).toEqual(["bsflist_01&gisu=2", "bsflist_02&gisu=2"]);
     expect(Object.keys(out.save.wehago_opening_trade_prev)).toEqual(["10800"]);
+    expect(out.save.wehago_opening_trade).toEqual({});   // 작년 값이 새해 자리에 남지 않게
     expect(out.changed).toBe(true);
+  });
+  it("작년 자리로 옮길 때 없는 계정별 거래처 값은 장부로 채워 이어 간다(위하고에서 따로 받지 않음)", () => {
+    const jr = (acct, dr, cr, t) => ({ da_date: "20260301", no_acct: "1", cd_acctit: acct, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: "가", sq_acttax2: `${acct}${t}` });
+    const all = {
+      wehago_journal: { parts: { "start_date=20280101&end_date=20281231&gisu=4": part("n", []) } },
+      wehago_journal_prev: { parts: { "start_date=20260101&end_date=20261231&gisu=2": part("j", [jr("10800", 50, 0, "7"), jr("41100", 0, 50, "")]), "start_date=20270101&end_date=20271231&gisu=3": part("k", []) } },
+      wehago_opening: { parts: { "bsflist_01&gisu=3": part("o", [{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 150 }]) } },
+      wehago_opening_prev: { parts: { "bsflist_01&gisu=2": part("p", [{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 100 }]) } },
+      wehago_opening_trade_prev: { parts: { 10800: part("q", [{ cd_trade: "8", nm_trade: "나", mn_tr: 100 }]) } },
+    };
+    const out = yearSave(all, "wehago_opening", { "bsflist_01&gisu=4": { rows: [] } });
+    expect(out.save.wehago_opening_trade_prev["10800"].rows).toEqual([{ cd_trade: "8", nm_trade: "나", mn_tr: 100 }, { cd_trade: "7", nm_trade: "가", mn_tr: 50 }]);
   });
   it("열쇠에 기수가 없으면 줄의 기수(gisu)로 알아본다(옛 초기이월을 덮어쓰지 않게)", () => {
     const all = { wehago_opening: { parts: { bsflist_01: { at: "2026-03-01T00:00:00Z", rows: [{ cd_acctit: "10300", mn_amt: 5, gisu: "2" }] } } } };

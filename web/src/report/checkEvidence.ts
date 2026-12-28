@@ -17,7 +17,7 @@ import { heldFor, type Hold, type SourceId } from "../calc/freshness";
 interface Rule { test: RegExp; how: string; src: string[]; at?: string | null }
 const J = "wehago_journal", JP = "wehago_journal_prev", TB = "wehago_trial_balance", TBP = "wehago_trial_balance_prev", PL = "wehago_plan", PLD = "wehago_plan_detail";
 // 지급요청·프로젝트는 올해 ± 1년 목록(확장 0.11.19)을 함께 쓴다.
-const IP = "intranet_projects", IPN = "intranet_projects_next", IPP = "intranet_projects_prev", PAY = "intranet_payments", PAYD = "intranet_payment_details", OP = "wehago_opening", OPT = "wehago_opening_trade", LO = "wehago_loans";
+const IP = "intranet_projects", IPN = "intranet_projects_next", IPP = "intranet_projects_prev", PAY = "intranet_payments", PAYD = "intranet_payment_details", OP = "wehago_opening", LO = "wehago_loans";
 const PAYS = [PAY, "intranet_payments_prev", "intranet_payments_next"];
 
 // 위에서부터 처음 맞는 규칙 하나(제목은 화면 점검 목록의 title 그대로).
@@ -30,19 +30,19 @@ export const RULES: Rule[] = [
   { test: /^팀별 매출 합/, how: "팀(부서 코드)별 매출 합 ↔ 분개장 매출 전체", src: [J] },
   { test: /^팀별 이익 합/, how: "팀(부서 코드)별 이익 합 ↔ 분개장 손익 전체", src: [J] },
   { test: /^프로젝트별 원가·매출 합/, how: "프로젝트별 매출·원가 합 ↔ 분개장 매출·원가 전체", src: [J] },
-  { test: /^거래처별 미수 합/, how: "거래처별 미수 합 ↔ 외상매출금 계정 잔액", src: [J, OP, OPT] },
+  { test: /^거래처별 미수 합/, how: "거래처별 미수 합 ↔ 외상매출금 계정 잔액", src: [J, OP, JP] },
   { test: /^자금계획·지급 요청·실제 출금 대조/, how: "지급 요청 ↔ 위하고 자금계획 ↔ 장부 출금 전표", src: [...PAYS, PL, PLD, J] },
   { test: /^지급 요청 거래처 코드 검색/, how: "지급 요청 거래처 이름 ↔ 분개장·자금계획의 위하고 거래처(코드)", src: [...PAYS, J, PL] },
   { test: /^중복 입력 의심 전표/, how: "같은 날·같은 거래처·같은 금액인데 전표번호가 다른 전표", src: [J] },
-  { test: /^장부의 미지급 채무 · 자금계획에 없음/, how: "거래처별 미지급 잔액(분개장) ↔ 아직 안 끝난 자금계획 지급", src: [J, JP, OP, OPT, PL, PLD], at: "plan" },
+  { test: /^장부의 미지급 채무 · 자금계획에 없음/, how: "거래처별 미지급 잔액(분개장) ↔ 아직 안 끝난 자금계획 지급", src: [J, JP, OP, PL, PLD], at: "plan" },
   { test: /^입금까지 걸린 날/, how: `거래처별 매출일 → 실제 입금일 ↔ 가정(매출일 + ${AR_DAYS}일)`, src: [J, JP] },
   { test: /^작년 분개장/, how: "작년 분개장이 1~12월 모두 들어왔는지(달별 전표 수)", src: [JP] },
-  { test: /^작년 말 잔액과 올해 초기이월/, how: "작년 말 시산표 계정 잔액 ↔ 올해 초기이월", src: [TBP, OP] },
+  { test: /^작년 말 잔액과 올해 초기이월/, how: "작년 말 시산표 계정 잔액·작년 분개장의 거래처별 합 ↔ 올해 초기이월", src: [TBP, JP, OP] },
   { test: /^중복 행/, how: "받은 자료 안에서 똑같은 행", src: [J, PL, ...PAYS, IP], at: null },
   { test: /^읽기 실패 행/, how: "날짜·금액을 읽지 못해 계산에서 빠진 행", src: [J, PL, ...PAYS], at: null },
   { test: /^계정코드 표와 이름/, how: "분개장 계정코드 ↔ 계정 코드 표의 이름", src: [J, TB] },
   { test: /^잇는 키 · 차입금현황/, how: "차입금현황 대출 ↔ 분개장 차입금 거래처(코드)", src: [LO, J, JP] },
-  { test: /^잇는 키 · 거래처별초기이월/, how: "거래처별 초기이월 행 ↔ 거래처코드", src: [OPT, OP] },
+  { test: /^잇는 키 · 거래처별초기이월/, how: "거래처별 초기이월 행 ↔ 거래처코드", src: [OP, JP] },
   { test: /^잇는 키 · 자금계획/, how: "자금계획 줄 ↔ 분개장(원전표·거래처코드)", src: [PL, PLD, J] },
   { test: /^잇는 키 · 지급 요청/, how: "지급 요청 ↔ 인트라넷 프로젝트(프로젝트 번호)·금액 읽기", src: [...PAYS, IP] },
   { test: /^잇는 키 · .*→ 예전 인트라넷/, how: "분개장 프로젝트 ↔ 직접 올린 예전 인트라넷 목록", src: [J], at: null },
@@ -62,7 +62,7 @@ export const RULES: Rule[] = [
   { test: /^지난 지급 요청 · 출금 미확인/, how: "지급요청일이 지난 요청 ↔ 장부 출금 전표", src: [...PAYS, J] },
   { test: /^지급 요청 · 연도 바로잡음/, how: "지급요청일 연도 ↔ 같은 행의 등록일", src: [...PAYS] },
   { test: /^행사 끝났는데 장부에 전표 없음/, how: "행사 뒤 30일이 지난 프로젝트 코드 ↔ 분개장 매출·원가 전표", src: [J, JP, IP] },
-  { test: /^마이너스로 \d+일 넘게 남은 채무/, how: "거래처별 미지급금·미지급비용·예수금 잔액(초기이월 + 전표)이 0보다 작아진 날 ↔ 장부일", src: [J, JP, OP, OPT] },
+  { test: /^마이너스로 \d+일 넘게 남은 채무/, how: "거래처별 미지급금·미지급비용·예수금 잔액(초기이월 + 전표)이 0보다 작아진 날 ↔ 장부일", src: [J, JP, OP] },
   { test: /^\d+일 넘게 원가로 안 바뀐 선급금/, how: "선급금 전표 ↔ 같은 거래처의 원가 대체 전표, 낸 날·행사 끝난 날 ↔ 장부일", src: [J, JP, IP] },
   { test: /^지급 요청 · 날짜 확인 필요/, how: "지급요청일 글자 ↔ 날짜로 읽을 수 있는지", src: [...PAYS] },
   { test: /^지급 요청 상세/, how: "지급 요청 목록 ↔ 지급 요청 상세", src: [...PAYS, PAYD] },

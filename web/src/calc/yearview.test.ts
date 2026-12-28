@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { yearView, carryForward, betterJournalPart } from "./yearview";
+import { tradeChainOf } from "./openingtrade";
 import type { Captures } from "../localstore";
 
 // 분개장 원문 한 줄(위하고 칸 이름).
@@ -138,7 +139,7 @@ describe("yearView: 해별로 가른 자료", () => {
 
 describe("carryForward", () => {
   it("작년 초기이월이 거래처로 안 나뉜 계정은 나누지 않는다(거래처 모름)", () => {
-    const r = carryForward([{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 300 }], [jr("20260310", "1", "10800", 100, 0, "A"), jr("20260310", "1", "41100", 0, 100)], []);
+    const r = carryForward([{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 300 }], [jr("20260310", "1", "10800", 100, 0, "A"), jr("20260310", "1", "41100", 0, 100)], tradeChainOf(null, false));
     expect(r.opening.filter((x) => x.cd_acctit === "10800")).toEqual([{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 400 }]);
     expect(r.trades.size).toBe(0);
   });
@@ -179,7 +180,10 @@ describe("yearView: 확장이 작년 자리로 옮겨 둔 자료(0.11.21)", () =
     expect(book).toMatchObject({ year: "2027", selfCarried: true });
     const op = Object.values(v.wehago_opening!.parts)[0].rows as Record<string, unknown>[];
     expect(op.find((r) => r.cd_acctit === "10300")?.mn_amt).toBe(1150);
-    expect(Object.keys(v.wehago_opening_trade!.parts)).toEqual(["10800"]);
+    // 거래처별로 나뉜 것은 10800 하나. 장부에 줄이 없는데 초기이월 금액이 있는 계정은 「거래처 없음」 표시(거래처 없는 0원 줄)만 남는다.
+    const trades = Object.entries(v.wehago_opening_trade!.parts), withTrade = ([, p]: (typeof trades)[number]) => p.rows.some((r) => (r as Record<string, unknown>).cd_trade);
+    expect(trades.filter(withTrade).map(([k]) => k)).toEqual(["10800"]);
+    for (const [, p] of trades.filter((x) => !withTrade(x))) expect(p.rows).toEqual([{ cd_trade: "", nm_trade: "", mn_tr: 0 }]);
   });
 });
 

@@ -16,7 +16,8 @@ import { applyProjectLinks, type CheckFixes } from "./fixes";
 import { oldProjectRows } from "./oldintranet";
 import { journalWithExcel } from "./excelJournal";
 import { CARD_EXCEL, CARD_TRADE } from "./recurring";
-import { openingTradesOf, tradeStartOf, type TradeStart } from "./openingtrade";
+import { openingTradesOf, tradeChainOf, tradeStartOf, type TradeChain, type TradeStart } from "./openingtrade";
+import { openingPartGisu } from "./yearview";
 
 export interface CheckInputs {
   /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
@@ -46,11 +47,13 @@ export interface CheckInputs {
   /** 받은 신용카드 목록에 카드사 목록(ty_trade 15)이 아닌 줄이 있어 쓰지 않았다(2026-12-08). 이때 cardRows 는 null. */
   cardNotCompany?: boolean;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
-  /** wehago_opening_trade(확장 0.9.7): 거래처별초기이월에서 계정마다 받은 거래처별 값. 계정코드 → 줄. 자료가 없으면 null. */
+  /** wehago_opening_trade(확장 0.9.7~0.11.44 가 받아 둔 것): 거래처별초기이월에서 계정마다 받은 거래처별 값. 없는 계정은 작년 장부로 나눈다(openingtrade.ts). 계정코드 → 줄. 자료가 없으면 null. */
   openingTrades?: Map<string, RawRow[]> | null;
   /** 작년 초기이월(wehago_opening_prev 의 bsflist_01 + 작년 계정별 거래처 값, calc/yearview.ts 가 가름). 없으면 null.
-   *  rows: 작년 초 잔액(작년 말 장부 = 이것 + 작년 전표). byTrade: 거래처별 잔액(올해 초기이월을 거래처별로 나눌 때 작년 순증감에 더함). */
+   *  rows: 작년 초 잔액(작년 말 장부 = 이것 + 작년 전표). byTrade: 거래처별 잔액(합이 작년 초기이월과 같은 계정만). */
   prevOpening?: { rows: RawRow[]; byTrade: TradeStart } | null;
+  /** 올해 초기이월을 거래처별로 나눌 때 작년 순증감에 더하는 작년 초 거래처별 잔액(openingtrade.ts bookOpeningByTrade). */
+  tradeChain?: TradeChain;
   /** 올린 예전 인트라넷 프로젝트 줄(지금 줄 모양으로 바꾼 것). 없으면 null. */
   oldProjectRows?: RawRow[] | null;
   /** 인트라넷 목록 번호(1..가장 큰 번호) 중 빠진 것. 자료가 없거나 번호 칸이 없으면 목록에 없음. */
@@ -208,7 +211,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     planRows: once("wehago_plan_detail", planRowKey), loanRows: (latest(dataParts(c.wehago_loans) as [string, Part][])?.[1].rows as RawRow[] | undefined) ?? [],
     openingAllRows: once("wehago_opening", openingKey),
     openingTrades: openingTradesOf(entries(c, "wehago_opening_trade")),
-    prevOpening: prevOpeningOf(c),
+    ...prevOpeningOf(c),
     projectRows, paymentRows: pay.rows, payDateFixes: pay.fixes, oldProjectRows: oldProjectRows(c),
     ...(proj.years.length || payLists.years.length ? { listAt: { project: proj.yearAt, payment: payLists.yearAt } } : {}), listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}), ...(quo.conflicts.length ? { payQuoConflicts: quo.conflicts } : {}),
   };
@@ -223,10 +226,11 @@ function fixedAssetsOf(es: [string, Part][]): CheckInputs["fixedAssets"] {
   return { rows: p.rows, year: Number.isInteger(y) && y > 2000 ? y : null };
 }
 
-/** 작년 초기이월(bsflist_01, 가장 늦게 받은 것)과 그 거래처별 잔액. 자료가 없으면 null. */
-function prevOpeningOf(c: Captures): CheckInputs["prevOpening"] {
-  const op = latest(entries(c, "wehago_opening_prev").filter(([k]) => k.split("&")[0] === "bsflist_01"));
-  if (!op) return null;
-  const rows = op[1].rows as RawRow[];
-  return { rows, byTrade: tradeStartOf(rows, openingTradesOf(entries(c, "wehago_opening_trade_prev"))) };
+/** 작년 초기이월(bsflist_01, 가장 늦게 받은 것)과 그 거래처별 잔액. 자료가 없으면 null. 올해 초기이월이 2기 것이면 작년이 첫 회계연도라 작년 초 잔액은 0원이다. */
+function prevOpeningOf(c: Captures): Pick<CheckInputs, "prevOpening" | "tradeChain"> {
+  const list = (s: string) => latest(entries(c, s).filter(([k]) => k.split("&")[0] === "bsflist_01"));
+  const op = list("wehago_opening_prev"), cur = list("wehago_opening"), first = !!cur && openingPartGisu(...cur) === "2";
+  if (!op) return { prevOpening: null, tradeChain: tradeChainOf(null, first) };
+  const rows = op[1].rows as RawRow[], trades = openingTradesOf(entries(c, "wehago_opening_trade_prev"));
+  return { prevOpening: { rows, byTrade: tradeStartOf(rows, trades) }, tradeChain: tradeChainOf({ rows, trades }, first) };
 }

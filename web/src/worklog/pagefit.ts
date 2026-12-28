@@ -11,13 +11,13 @@ export const MAIN: Metric = { line: 17.2, pad: 7, side: 20 }, STATUS: Metric = {
 export const LEVELS = [3, 2, 1] as const;
 export type Level = (typeof LEVELS)[number];
 
-const w = (c: string) => (/[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " ? 3.2 : /[WM@]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
+const w = (c: string) => (c === "\u2060" ? 0 : /[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " || c === "\u00a0" ? 3.2 : /[WM@]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
 const width = (s: string) => [...s].reduce((n, c) => n + w(c), 0);
-/** 글이 칸(표 너비의 pct%)에서 몇 줄이 되는지. 띄어쓰기에서 줄을 바꾸고, 칸보다 긴 말은 글자에서 끊는다. */
+/** 글이 칸(표 너비의 pct%)에서 몇 줄이 되는지. 띄어쓰기에서 줄을 바꾸고(U+00A0 은 붙은 글), 칸보다 긴 말은 글자에서 끊는다. */
 export function linesOf(text: string, pct: number, m: Metric): number {
   const max = (TABLE * pct) / 100 - m.side;
   let n = 1, at = 0;
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of text.split(/[^\S\u00a0]+/).filter(Boolean)) {
     const x = width(word);
     if (at && at + 3.2 + x > max) { n++; at = 0; }
     at += (at ? 3.2 : 0) + x;

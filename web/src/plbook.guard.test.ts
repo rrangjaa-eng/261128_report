@@ -28,7 +28,6 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "calc/prepaid.ts": { n: 1, why: "선급금(자산)을 낸 것인지 대체한 것인지 가르기" },
   "calc/inflow.ts": { n: 1, why: "자금계획을 받은 뒤 새로 난 매출채권·매입채무(전표·거래처별 순액)" },
   "calc/receivables.ts": { n: 2, why: "매출채권 잔액" },
-  "calc/yearview.ts": { n: 1, why: "자산·부채 거래처별 잔액" },
   "calc/loans.ts": { n: 4, why: "차입금 잔액·빌린·갚은 금액" },
   "calc/cashflow.ts": { n: 7, why: "현금·부가세·미지급 잔액" },
   "calc/openingtrade.ts": { n: 1, why: "거래처별 초기 잔액" },

@@ -8,7 +8,7 @@ import { DUTIES, dutyOf } from "./duty";
 import { MAIN_MAX, mainDuty, mainOrder, mainWhy, type MainWork } from "./mainworks";
 import { fitPick, fitLevel, type Level } from "./pagefit";
 import type { Extra } from "./batch";
-import { dayRows, join, rolePage, type OngoingRow, type RolePage, type Said, type SaidLine } from "./rolepage";
+import { actsByDay, dayRows, join, rolePage, type OngoingRow, type RolePage, type Said, type SaidLine } from "./rolepage";
 import { dayOffLine } from "./dayoff";
 import { briefDoc } from "./briefDoc";
 import { liveDigest } from "./digest";
@@ -234,7 +234,7 @@ function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end, wl.payApproved) : null;
   const prNote = pr ? "승인 확인일 기준, 삭제 건 뺌" : "";
   const { page, days } = buildPage(r, wl, today);
-  const dayOff = r.kind === "week" || r.kind === "month" ? dayOffLine(wl, r.start, r.end) : "";
+  const dayOff = r.kind === "week" || r.kind === "month" ? dayOffLine(wl, r.start, r.end, actsByDay(page)) : "";
   const title = `${KIND_LABEL[r.kind]} 업무 보고`, docNo = reportNo(r, r.kind === "day" ? r.start : today), period = paperPeriod(r.kind, r.start, r.end), onePage = r.kind === "month" || r.kind === "year";
   const first = r.kind === "month" || r.kind === "year" ? readable(r, wl, page, work, { title: `${periodLabel(r.kind, r.start, r.end)} ${title}`, no: docNo, written: today, period: `${dottedDate(r.start)} ~ ${md(today >= r.start && today < r.end ? today : r.end)}`, dayOff, draft })
     : docHead(wl, { title, no: docNo, written: today, period, dayOff, draft }) + firstPage(page, r.kind, r.start, days);

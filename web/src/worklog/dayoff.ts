@@ -1,6 +1,7 @@
 // 업무 기록이 없는 평일과 그 사유(사용자 2026-12-28 「업무가 없는 날은 연차, 혹은 어떤 사유가 있는지 확인하게 해」).
 // 받은 자료에는 연차 기록이 없어 시스템이 사유를 정하지 않는다. 기록이 없는 날을 찾아 묻고, 본인이 고른 것만 적는다.
 import { isOffDay } from "../calc/bizday";
+import { cnt } from "../calc/money";
 import { seoulIso } from "../calc/util";
 import { addDays, md, weekday } from "./aggregate";
 import { firstDay, type InboxItem } from "./inbox";
@@ -43,12 +44,13 @@ export function askDays(wl: Worklog, x: { today: string; lg: Ledger | null; list
   return blankDays(wl, first > DAYOFF_FROM ? first : DAYOFF_FROM, addDays(x.today, -1)).filter((d) => !seen.has(d) && d < got(d)).reverse();
 }
 
-/** 주간·월간 업무 보고 머리의 「근무 사항」(사용자 카드 2026-12-28 「주간·월간에 한 줄 싣기」). 사이에 다른 근무일이 없는 같은 사유는 한 번에. 적은 날이 없으면 "". */
-export function dayOffLine(wl: Worklog, start: string, end: string): string {
-  const runs: { from: string; to: string; text: string }[] = [], name = (d: string) => `${md(d)}(${weekday(d)})`.replace(/ /g, "\u00a0");   // 날짜와 사유가 줄 끝에서 쪼개지지 않게
+/** 주간·월간 업무 보고 머리의 「근무 사항」(사용자 카드 2026-12-28 「주간·월간에 한 줄 싣기」). 사이에 다른 근무일이 없는 같은 사유는 한 번에. 적은 날이 없으면 "".
+ *  그날 처리한 업무가 있으면 그날만 떼어 건수를 붙인다(사용자 카드 2026-12-28 「자동으로 붙이기」). acts = 보고서의 날짜별 처리 건수(rolepage.ts actsByDay). 여기서 따로 세지 않는다. */
+export function dayOffLine(wl: Worklog, start: string, end: string, acts: ReadonlyMap<string, number> = new Map()): string {
+  const runs: { from: string; to: string; text: string; n: number }[] = [], name = (d: string) => `${md(d)}\u2060(${weekday(d)})`.replace(/ /g, "\u00a0");   // 날짜와 사유가 줄 끝에서 쪼개지지 않게
   for (const d of Object.keys(wl.dayOff ?? {}).filter((d) => d >= start && d <= end && dayOffText(wl, d)).sort()) {
-    const text = dayOffText(wl, d), last = runs.at(-1);
-    if (last?.text === text && !workdays(addDays(last.to, 1), addDays(d, -1)).length) last.to = d; else runs.push({ from: d, to: d, text });
+    const text = dayOffText(wl, d), n = acts.get(d) ?? 0, last = runs.at(-1);
+    if (!n && last && !last.n && last.text === text && !workdays(addDays(last.to, 1), addDays(d, -1)).length) last.to = d; else runs.push({ from: d, to: d, text, n });
   }
-  return runs.map((r) => `${name(r.from)}${r.to === r.from ? "" : ` ~ ${name(r.to)}`}\u00a0${r.text}`).join(", ");
+  return runs.map((r) => `${name(r.from)}${r.to === r.from ? "" : ` ~ ${name(r.to)}`}\u00a0${r.text}${r.n ? `(업무\u00a0${cnt(r.n)}건\u00a0처리)` : ""}`).join(", ");
 }

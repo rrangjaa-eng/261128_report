@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
+import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { sameYearList } from "../../web/src/calc/parts.ts";
@@ -235,13 +235,11 @@ export function makeCollector({ replaceSources: save }) {
     const def = WEHAGO_SCREENS[id];
     const url = yearScreenUrl(src.url, def.code, seoulYear());   // 0.11.12: 열린 탭이 작년 기수여도 올해 화면으로
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
-    const got = [], trade = [];
+    const got = [];
     const r = await onScreen(url, async (tabId) => {
       // 확장이 [조회]를 누른 뒤 온 그 화면 응답만 받는다.
-      listeners.set(tabId, (m) => { if (m.source === def.source && m.auto === true) got.push(m); else if (id === "opening" && m.source === "wehago_opening_trade") trade.push(m); });
-      // 거래처별초기이월(0.9.7): 목록을 받은 뒤 계정 줄을 차례로 눌러 계정마다 거래처별 값도 받는다.
-      const type = id === "opening" ? "queryOpening" : "queryScreen";
-      const a = await tell(tabId, { type, source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      listeners.set(tabId, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
+      const a = await tell(tabId, { type: "queryScreen", source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
       await drained(tabId, a);   // 화면이 답하기 전에 보낸 마지막 응답까지
       return a;
     });
@@ -262,11 +260,10 @@ export function makeCollector({ replaceSources: save }) {
       if (typeof m.total === "number") { total = (total ?? 0) + m.total; counted += m.rows.length; }
     }
     if (total !== null && counted < total) throw new Error(`화면 전체 ${cnt(total)}건 중 ${cnt(counted)}줄만 받았습니다. 이번 것은 저장하지 않았습니다`);
+    // 초기이월은 계정 금액만 받는다: 거래처별 값은 사이트가 작년 장부로 만든다(web/src/calc/openingtrade.ts, 2026-12-28 사용자 카드).
     // 시산표·초기이월은 해(기수)가 바뀌면 자리에 있던 작년 것을 작년 자리로 옮긴다(yearSave).
     const kept = (await chrome.storage.local.get("captures")).captures || {};
-    const ys = yearSave(kept, def.source, parts);
-    await replaceSources(ys.save);
-    if (id === "opening") ctx.openingYearChanged = ys.changed;
+    await replaceSources(yearSave(kept, def.source, parts).save);
     const bits = [`${cnt(rows)}줄`];
     if (total !== null) bits.push(counted >= total ? `화면 전체 ${cnt(total)}건` : `화면 전체 ${cnt(total)}건 중 ${cnt(counted)}줄만 받음`);
     if (id === "trial_balance") {
@@ -275,41 +272,8 @@ export function makeCollector({ replaceSources: save }) {
       if (!ctx.journalAt) bits.push("분개장을 못 받아 같은 때 비교는 안 됨");
     }
     if (r.dialog) bits.push(`'${r.dialog}' 확인`);
-    if (id === "opening") bits.push(await openingTrade(r?.detail, trade, parts, s, ctx.openingYearChanged));
     s.note = bits.join(" · ");
   }
-
-  // 계정별 거래처 값: 계정마다 조각 하나(열쇠 = 계정코드). 못 받은 계정이 있거나 하나도 못 받으면 「진단」 조각에 한 일을 남긴다(화면 짜임만, 자료 값 아님).
-  // 하나도 못 받으면 예전 것을 그대로 둔다.
-  // yearChanged: 이번에 초기이월 기수가 바뀜 → 예전 조각은 작년 것이라 새해 자리에 남기지 않는다(작년 자리로 옮겨 둠).
-  async function openingTrade(detail, msgs, listParts, s, yearChanged = false) {
-    const names = new Map(Object.values(listParts).flatMap((p) => p.rows).map((x) => [String(x.cd_acctit ?? "").trim(), String(x.nm_acctit ?? "").trim()]));
-    const last = new Map();
-    for (const m of msgs) if (m.acct) last.set(m.acct, m);   // 같은 계정은 마지막 것
-    const parts = {};
-    for (const [code, m] of last) parts[code] = { rows: m.rows, info: { 계정코드: code, 계정명: names.get(code) || "", 요청: m.key.slice(0, 300), 받은시각: m.at, 받은줄수: m.rows.length } };
-    const unknown = msgs.filter((m) => !m.acct).length;
-    const missing = [...names.keys()].filter((c) => c && !last.has(c));
-    const diag = { 버전: chrome.runtime.getManifest().version, 받은계정: last.size, 못받은계정: missing.join(","), 계정모를응답: unknown, 까닭: detail?.why || "", 한일: JSON.stringify(detail?.trail || []).slice(0, 60000) };
-    if (!last.size) {
-      // 예전 조각은 두고 진단만 바꾼다.
-      const all = (await chrome.storage.local.get("captures")).captures || {};
-      const old = keptParts(yearChanged ? {} : all.wehago_opening_trade?.parts);
-      await replaceSources({ wehago_opening_trade: { ...old, 진단: { rows: [], info: diag } } });
-      return `계정별 거래처 값 못 받음(${detail?.why || "응답 없음"})`;
-    }
-    if (missing.length || unknown) parts.진단 = { rows: [], info: diag };
-    // 못 받은 계정은 예전 조각을 그대로 두고 단계는 「일부 못 함」(코덱스 검토 확장 M03: 예전엔 그 계정의 거래처 값이 사라졌다).
-    if (missing.length) {
-      const all = (await chrome.storage.local.get("captures")).captures || {};
-      if (!yearChanged) Object.assign(parts, keepMissingOpening(parts, all.wehago_opening_trade?.parts, missing));
-      if (s) s.partial = (s.partial || 0) + missing.length;
-    }
-    await replaceSources({ wehago_opening_trade: parts });
-    const n = Object.values(parts).reduce((a, p) => a + p.rows.length, 0);
-    return `계정 ${cnt(last.size)}/${cnt(names.size)}개 거래처 값 ${cnt(n)}줄` + (missing.length ? ` · 응답 없는 계정 ${cnt(missing.length)}개` : "");
-  }
-
 
   // 인사·결산은 한 해마다 새 탭에서 해당 자료의 자동 조회 응답만 모은다.
   async function queryYearScreen(url, query) {

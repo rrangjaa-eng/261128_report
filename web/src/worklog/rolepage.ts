@@ -24,6 +24,12 @@ export interface DutyCount { duty: Duty; acts: number; types: TypeCount[]; done:
 export interface DoneRow { duty: Duty; type: WorkType; title: string; how: string; n: number; first: string; last: string; entries: Entry[] }
 export interface OngoingRow { duty: Duty; key: string; title: string; how: string; due?: string; entries: Entry[]; own: { title: boolean; how: boolean } }   // own = 보고서에서 직접 고친 칸(줄이지 않음)
 export interface RolePage { duties: DutyCount[]; done: DoneRow[]; ongoing: OngoingRow[] }
+/** 날짜별 처리 건수(업무 구분 모두). 합은 보고서의 처리 건수 계와 같다. */
+export function actsByDay(p: RolePage): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const d of p.duties) for (const t of d.types) for (const [day, n] of t.days) out.set(day, (out.get(day) ?? 0) + n);
+  return out;
+}
 
 const EVENT_NAME: Record<SiteEventType, string> = { "이체 파일": "대량이체", "대표 보고 인쇄": "대표 보고 작성", "경영관리 보고 인쇄": "보고 근거 대조", "대표 보고 고침": "대표 보고 수정", "자료 수집": "" };
 

@@ -9,6 +9,7 @@ import { evIso, type CheckResult, type Evidence } from "./checks";
 import { cnt, wonT } from "./money";
 import { kindOf, openingToBalance, parentCode } from "./accounts";
 import type { OpeningEntry } from "./ledger";
+import type { KeptOpening } from "./openingtrade";
 
 const EPS = 1e-6;
 
@@ -92,16 +93,21 @@ export function coversMonths(lines: readonly JournalLine[] | null, year: string,
 /**
  * 작년 12/31 합계잔액시산표(wehago_trial_balance_prev) 잔액 = 올해 초기이월. 자산·부채 계정만, 앞 세 자리 묶음끼리.
  * 자본은 보지 않는다: 작년 말 시산표는 손익을 이익잉여금으로 넘기기 전이라 올해 초기이월과 다른 것이 정상.
+ * kept = 거래처별로 나누지 않은 계정(openingtrade.ts). 작년 전표로 더한 거래처별 합이 초기이월과 다른 자산·부채 계정이 있으면 여기서 함께 알린다(거래처별 값은 그 합이 같을 때만 쓴다).
  * asOf(기준일)가 작년 12/31 이 아니거나 자료가 없으면 unknown. 다르면 작년 장부가 고쳐졌거나 초기이월이 옛것일 수 있다.
  */
-export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string | null, opening: OpeningEntry[] | null, year: number): CheckResult {
+export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string | null, opening: OpeningEntry[] | null, year: number, kept: readonly KeptOpening[] = []): CheckResult {
   const id = "carry-forward", title = "작년 말 잔액과 올해 초기이월";
-  const unknown = (detail: string): CheckResult => ({ id, title, status: "unknown", detail, evidence: { facts: [["초기이월", opening ? `${cnt(opening.length)}줄` : "없음"], ["작년 말 시산표 행", `${cnt((prevTrial ?? []).length)}행`], ["작년 말 시산표 기준일", evIso(prevAsOf) || "모름"]], tables: [] } });
+  const bs = (code: string) => { const k = kindOf(code); return k === "자산" || k === "부채"; };
+  // 거래처별 합이 달라 나누지 않은 계정(자본은 손익 대체 전이라 다른 것이 정상).
+  const split = kept.filter((k) => k.diff && bs(k.account)).map((k) => ({ account: k.account, lastYearEnd: k.diff!.ledger, opening: k.diff!.opening, diff: k.diff!.opening - k.diff!.ledger }));
+  const splitNote = split.length ? `${cnt(split.length)}개 계정은 작년 장부로 더한 거래처별 합이 올해 초기이월과 달라 거래처별로 나누지 않았습니다. 작년 분개장을 다시 받으면 맞춰질 수 있습니다.` : "";
+  const splitTable: Evidence["tables"] = split.length ? [{ title: `거래처별로 나누지 않은 계정 ${cnt(split.length)}개`, note: "잔액은 차변 +, 대변 −", heads: ["계정", "작년 장부로 더한 합(원)", "올해 초기이월(원)", "차이(원)"], rows: split.map((x) => [x.account, x.lastYearEnd, x.opening, x.diff]) }] : [];
+  const unknown = (why: string): CheckResult => ({ id, title, status: split.length ? "fail" : "unknown", detail: [why, splitNote].filter(Boolean).join(" "), ...(split.length ? { rows: split } : {}), evidence: { facts: [["초기이월", opening ? `${cnt(opening.length)}줄` : "없음"], ["작년 말 시산표 행", `${cnt((prevTrial ?? []).length)}행`], ["작년 말 시산표 기준일", evIso(prevAsOf) || "모름"]], tables: splitTable } });
   if (!opening) return unknown("초기이월 자료가 없어 맞춰 볼 수 없습니다.");
   const rows = (prevTrial ?? []).filter((t) => /^\d{5}$/.test(String(t.cd_acctit ?? "").trim()));
   if (!rows.length) return unknown("작년 말 시산표가 없어 맞춰 볼 수 없습니다.");
   if (prevAsOf !== `${year - 1}1231`) return unknown(`작년 말 시산표의 기준일(${prevAsOf ?? "미확인"})이 ${year - 1}년 12월 31일이 아닙니다.`);
-  const bs = (code: string) => { const k = kindOf(code); return k === "자산" || k === "부채"; };
   const key = parentCode;
   const tb = new Map([...trialNets(rows, { key, keep: bs })].map(([k, t]) => [k, t.net])), op = new Map<string, number>();
   for (const o of opening) {
@@ -121,9 +127,10 @@ export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string |
   }
   const evidence: Evidence = {
     facts: [["견준 것", "자산·부채 계정 묶음(앞 세 자리)마다 작년 12/31 시산표 잔액 = 올해 초기이월(자본은 손익 대체 전이라 뺌)"], ["작년 말 시산표 기준일", evIso(prevAsOf)], ["견준 계정 묶음", `${cnt(codes.length)}개`], ["다른 것", `${cnt(fails)}개`]],
-    tables: [{ title: `계정 묶음 ${cnt(codes.length)}개`, note: "잔액은 차변 +, 대변 −", heads: ["계정", "작년 말(원)", "올해 초기이월(원)", "차이(원)", "판정"], rows: all }],
+    tables: [{ title: `계정 묶음 ${cnt(codes.length)}개`, note: "잔액은 차변 +, 대변 −", heads: ["계정", "작년 말(원)", "올해 초기이월(원)", "차이(원)", "판정"], rows: all }, ...splitTable],
   };
-  if (fails) return { id, title, status: "fail", detail: `자산·부채 ${cnt(fails)}개 계정의 작년 말 잔액이 올해 초기이월과 다릅니다. 작년 장부가 수정해졌거나 초기이월이 옛것일 수 있습니다.`, rows: bad, evidence };
+  if (fails) return { id, title, status: "fail", detail: `자산·부채 ${cnt(fails)}개 계정의 작년 말 잔액이 올해 초기이월과 다릅니다. 작년 장부가 수정해졌거나 초기이월이 옛것일 수 있습니다.${splitNote ? ` ${splitNote}` : ""}`, rows: [...bad, ...split], evidence };
+  if (split.length) return { id, title, status: "fail", detail: `계정 잔액은 작년 말과 같지만 ${splitNote}`, rows: split, evidence };
   if (unknowns) return { id, title, status: "unknown", detail: `${cnt(unknowns)}개 계정의 작년 말 시산표 금액을 읽지 못했습니다.`, rows: bad, evidence };
   return { id, title, status: "ok", evidence, detail: `자산·부채 ${cnt(codes.length)}개 계정의 작년 말 잔액이 올해 초기이월과 같습니다(자본은 손익 대체 전이라 보지 않음).` };
 }
