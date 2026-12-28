@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ledgerTrades, openingByTrade, tradeStartOf, tradeStartRows, tradeStartCovers } from "./openingtrade";
+import { ledgerTrades, openingByTrade, tradeChainOf, tradeStartOf, tradeStartRows, tradeStartCovers } from "./openingtrade";
 import { line } from "./testdata";
 
 const T = (d: string, v: string, acct: string, dr: number, cr: number, code: string, name = "") => ({ ...line(d, v, acct, dr, cr), tradeCode: code, tradeName: name });
@@ -90,11 +90,11 @@ describe("ledgerTrades: 장부로 만든 계정별 거래처 값(다음 해로 �
   const opening = [{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 300 }, { cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 70 }, { cd_acctit: "13300", nm_acctit: "선급비용", mn_amt: 9 }];
   const prev = [T("20250301", "1", "10800", 300, 0, "A", "가"), T("20250301", "2", "25300", 0, 70, "B", "나"), T("20250301", "3", "13300", 9, 0, "", "")];
   it("위하고 조각과 같은 꼴(cd_trade·nm_trade·mn_tr 정상 방향 금액)로, 나눌 수 있는 계정만", () => {
-    expect([...ledgerTrades(opening, prev, null)]).toEqual([["10800", [{ cd_trade: "A", nm_trade: "가", mn_tr: 300 }]], ["25300", [{ cd_trade: "B", nm_trade: "나", mn_tr: 70 }]]]);
+    expect([...ledgerTrades(opening, prev, null, tradeChainOf(null, false))]).toEqual([["10800", [{ cd_trade: "A", nm_trade: "가", mn_tr: 300 }]], ["25300", [{ cd_trade: "B", nm_trade: "나", mn_tr: 70 }]]]);
   });
   it("합이 맞는 위하고 조각이 있는 계정은 다시 만들지 않고, 합이 안 맞는 조각은 장부 것으로 바꾼다", () => {
     const has = new Map([["10800", [{ cd_trade: "A", nm_trade: "가", mn_tr: 300 }]], ["25300", [{ cd_trade: "Z", mn_tr: 1 }]]]);
-    expect([...ledgerTrades(opening, prev, has).keys()]).toEqual(["25300"]);
+    expect([...ledgerTrades(opening, prev, has, tradeChainOf(null, false)).keys()]).toEqual(["25300"]);
   });
 });
 
@@ -134,5 +134,12 @@ describe("openingTradeBalances(중복 계산 묶음 8)", () => {
     expect(o.unknown).toBe(-200);
     expect(o.total).toBe(-1700);
     expect(openingTradeBalances(rows, (c) => c.startsWith("108")).byTrade.get("400")?.bal).toBe(700);
+  });
+});
+
+describe("합계 0원 계정(2026-12-28 검토)", () => {
+  it("부채 계정의 금액이 0원이어도 거래처 금액의 부호는 정상 방향(대변 +)이다", () => {
+    const r = openingByTrade([{ cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 0 }], [T("20251101", "1", "25300", 50, 0, "1", "가"), T("20251101", "2", "25300", 0, 50, "2", "나")]);
+    expect(r.rows.map((x) => [x.cd_trade, x.mn_amt])).toEqual([["1", -50], ["2", 50]]);
   });
 });

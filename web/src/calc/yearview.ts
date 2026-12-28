@@ -17,7 +17,7 @@ import { balanceProfit } from "./profit";
 import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount } from "./accounts";
 /** 이월이익잉여금 묶음(375). */
 const RET = ACCOUNT_CODES.retained.prefixes[0];
-import { ledgerTrades, openingByTrade, openingTradesOf, tradePartCode, tradeStartOf, type TradeStart } from "./openingtrade";
+import { ledgerTrades, openingByTrade, openingTradesOf, tradeChainOf, tradePartCode, type TradeChain } from "./openingtrade";
 import { parseAmount } from "./money";
 import { seoulYmd, toIso, mdKo } from "./util";
 
@@ -128,28 +128,46 @@ function openingsByYear(c: Captures, yearOf: (e: Entry) => string | null, fallba
   return { list: (y: string) => ops.filter((e) => yearOf(e) === y), trades: (y: string) => ots.filter((x) => x.y === y).map((x) => x.e) };
 }
 
+/** y년 초기이월: 받은 조각들(list)·그중 계정 목록(main)·계정별 거래처 값(trades). carried = 위하고 것이 없거나 0원이라 앞 해 말 잔액으로 사이트가 센 것. */
+type YearOpening = { list: Entry[]; main: Entry | null; trades: Entry[]; carried: ReturnType<typeof carryForward> | null };
+const siteEntry = (key: string, at: string, rows: RawRow[], info: Record<string, unknown>): Entry => ({ source: "site", key, part: { at, rows, info: { 자료: "사이트 계산", ...info } } });
+const tradesOf = (es: Entry[]) => openingTradesOf(es.map((e) => [e.key, e.part]));
+
 /**
- * y년 계정별 거래처 값: 받아 둔 조각 + 없는 계정은 장부로(y−1년 초 거래처별 잔액 + y−1년 전표, 합이 초기이월과 같을 때만).
- * y−1년 초 잔액도 같은 방법으로 만든다(보관하는 초기이월이 두 해뿐이라 거기서 끝난다). 더할 것이 없으면 받은 조각 그대로.
+ * y년 초기이월을 앞 해에서 이어 만든다. 계산(yearView)과 확장의 해 넘기기(openingToKeep)가 이 하나를 쓴다.
+ * 받은 초기이월이 있으면 그것 + 계정별 거래처 값(받아 둔 조각, 없는 계정은 앞 해 초 거래처별 잔액 + 앞 해 전표).
+ * 없거나 모두 0원(이월 전)이면 앞 해 초기이월 + 앞 해 전표로 센다. 앞 해 것도 없으면 그 앞 해에서 같은 방법으로 온다(분개장이 있는 해까지).
  */
-function withLedgerTrades(y: string, open: ReturnType<typeof openingsByYear>, js: Map<string, Entry>): Entry[] {
-  const own = open.trades(y), py = String(+y - 1);
-  const main = newest(open.list(y).filter(isList)), j = js.get(py), before = newest(open.list(py).filter(isList));
-  if (!main || !j) return own;
-  const tradesOf = (es: Entry[]) => openingTradesOf(es.map((e) => [e.key, e.part]));
-  const start = before ? tradeStartOf(before.part.rows as RawRow[], tradesOf(withLedgerTrades(py, open, js))) : null;
-  const made = ledgerTrades(main.part.rows as RawRow[], normalizeJournal(j.part.rows as RawRow[]).lines, tradesOf(own), start);
-  if (!made.size) return own;
-  const at = [main.part.at, j.part.at].sort().at(-1)!;
-  return [...own.filter((e) => !made.has(tradePartCode(e.key, e.part) ?? "")),
-    ...[...made].map(([code, rows]) => ({ source: "site", key: code, part: { at, rows, info: { 자료: "사이트 계산", 근거: `${py}년 초 거래처별 잔액 + ${py}년 전표`, 계정코드: code } } }))];
+function openingAt(y: string, open: ReturnType<typeof openingsByYear>, js: Map<string, Entry>): YearOpening {
+  const py = String(+y - 1), list = open.list(y), own = open.trades(y), main = newest(list.filter(isList)), j = js.get(py);
+  const got: YearOpening = { list, main, trades: own, carried: null };
+  if (!j) return got;
+  const before = openingAt(py, open, js), jRows = j.part.rows as RawRow[];
+  const chain = tradeChainOf(before.main && { rows: before.main.part.rows as RawRow[], trades: tradesOf(before.trades) }, !!main && openingPartGisu(main.key, main.part) === "2");
+  // 만든 값의 때 = 쓴 자료 중 가장 늦은 때(백업에서 되돌린 것은 되돌린 때: 합치기가 견주는 때와 같게).
+  const at = (...es: Entry[]) => es.map((e) => e.part.put || e.part.at).sort().at(-1)!;
+  const tradeEntries = (t: Map<string, RawRow[]>, when: string, 근거: string) => [...t].map(([code, rows]) => siteEntry(code, when, rows, { 근거, 계정코드: code }));
+  if (isReal(main)) {
+    const made = ledgerTrades(main!.part.rows as RawRow[], normalizeJournal(jRows).lines, tradesOf(own), chain);
+    if (!made.size) return got;
+    return { ...got, trades: [...own.filter((e) => !made.has(tradePartCode(e.key, e.part) ?? "")), ...tradeEntries(made, at(main!, j), `${py}년 초 거래처별 잔액 + ${py}년 전표`)] };
+  }
+  // 앞 해 초기이월이 0원 목록뿐이면(그 해도 이월 전에 받음) 앞 해 말 잔액을 알 수 없다. 첫 회계연도(1기)만 정말 0원이다.
+  if (!before.main || !(isReal(before.main) || openingPartGisu(before.main.key, before.main.part) === "1")) return got;
+  const carried = carryForward(before.main.part.rows as RawRow[], jRows, chain), when = at(before.main, j), 근거 = `${py}년 초기이월 + ${py}년 전표`;
+  const made = siteEntry(`bsflist_01&gisu=site-${y}`, when, carried.whole, { 근거 });
+  return { list: [made], main: made, trades: tradeEntries(carried.trades, when, 근거), carried };
 }
 
-/** 확장용: 올해 자리(wehago_opening)에 있는 초기이월의 계정별 거래처 값 조각. 해가 바뀌어 작년 자리로 옮길 때 이것을 보관해야 다음 해에도 시작 잔액을 안다(extension/src/auto-lib.js yearSave). */
-export function storedOpeningTrades(c: Captures): Record<string, Part> {
-  const gy = gisuYears(c), last = newest(entriesOf(c, OP).filter(isList)), y = last && openingYear(last, gy);
-  const es = y ? withLedgerTrades(y, openingsByYear(c, (e) => openingYear(e, gy), () => null), journalsByYear(c)) : entriesOf(c, OT);
-  return Object.fromEntries(es.map((e) => [e.key, e.part]));
+/** 확장용: 새 기수(gisu) 초기이월을 받아 올해 자리를 바꾸기 전에 작년 자리에 둘 것 = 바로 앞 기수의 초기이월과 계정별 거래처 값(extension/src/auto-lib.js yearSave).
+ *  앞 기수 것을 못 받았거나 0원 목록만 받았어도 장부로 만들어 둔다: 여기서 끊기면 그 뒤 해의 거래처별 값을 만들 수 없다. 못 만들면 null. */
+export function openingToKeep(c: Captures, gisu: number): { list: Record<string, Part>; trades: Record<string, Part> } | null {
+  const gy = gisuYears(c), last = newest(entriesOf(c, OP).filter(isList)), y = last && openingYear(last, gy), g = last && openingPartGisu(last.key, last.part);
+  if (!y || !g) return null;
+  const o = openingAt(String(+y + gisu - 1 - +g), openingsByYear(c, (e) => openingYear(e, gy), () => null), journalsByYear(c));
+  const parts = (es: Entry[]) => Object.fromEntries(es.map((e) => [e.key, e.part]));
+  if (!isReal(o.main)) return null;
+  return { list: o.carried ? { [`bsflist_01&gisu=${gisu - 1}`]: o.main!.part } : parts(o.list), trades: parts(o.trades) };
 }
 
 /** 모은 자료 → 계산할 해 기준으로 가른 사본과 그 해 정보. today = YYYYMMDD(서울). 같은 자료·같은 날이면 같은 결과 객체(다시 계산 안 함). */
@@ -198,38 +216,30 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   // 초기이월: 기수로 해를 안다. 기수를 모르는 조각은 그 자리의 해로 둔다(올해 자리 = 계산할 해, 작년 자리 = 앞 해: 예전과 같게).
   // 확장(0.11.21)은 기수가 바뀐 받기에서 예전 초기이월을 작년 자리(wehago_opening_prev·_trade_prev)로 옮겨 둔다.
   const open = openingsByYear(c, (e) => openingYear(e, gy) ?? (e.source === OPP ? py : year), (s) => (s === OPP ? py : year));
-  const opCur = open.list(year), opPrev = open.list(py);
-  // 작년 거래처 값은 다음 계산의 시작 잔액이라 없는 계정을 장부로 채운다. 올해 것은 계산이 나눈다(openingtrade.ts bookOpeningByTrade).
-  const otCur = open.trades(year), otPrev = withLedgerTrades(py, open, jByYear);
-  put(OP, jl(OP, "위하고 거래처별초기이월"), opCur);
-  put(OPP, jl(OPP, "위하고 작년 거래처별초기이월"), opPrev);
-  put(OT, jl(OT, "위하고 계정별 거래처 초기이월"), otCur);
-  put(OTP, jl(OTP, "위하고 작년 계정별 거래처 초기이월"), otPrev);
+  const cur = openingAt(year, open, jByYear), prev = openingAt(py, open, jByYear);
+  put(OP, jl(OP, "위하고 거래처별초기이월"), cur.list);
+  put(OPP, jl(OPP, "위하고 작년 거래처별초기이월"), prev.list);
+  // 올해 거래처 값은 받은 조각만 넘긴다: 없는 계정은 계산이 나눈다(openingtrade.ts bookOpeningByTrade). 작년 것은 그 계산의 시작 잔액이라 장부로 채운 것을 넘긴다.
+  put(OT, jl(OT, "위하고 계정별 거래처 초기이월"), open.trades(year));
+  put(OTP, jl(OTP, "위하고 작년 계정별 거래처 초기이월"), prev.trades);
 
   // 위하고가 아직 이월하지 않음: 그해 초기이월(bsflist_01)이 없거나 모두 0 → 작년 말 잔액으로 사이트가 센다.
-  const curMain = newest(opCur.filter(isList));
-  const prevMain = newest(opPrev.filter(isList));
-  const pj = jByYear.get(py);
-  let selfCarried = false;
-  if (!isReal(curMain) && prevMain && pj) {
-    const carry = carryForward(prevMain.part.rows as RawRow[], pj.part.rows as RawRow[], tradeStartOf(prevMain.part.rows as RawRow[], openingTradesOf(otPrev.map((e) => [e.key, e.part]))));
-    const at = [prevMain.part.at, pj.part.at].sort().at(-1)!;
-    const info = { 자료: "사이트 계산", 근거: `${py}년 초기이월 + ${py}년 전표` };
-    out[OP] = { label: jl(OP, "위하고 거래처별초기이월"), parts: { [`bsflist_01&gisu=site-${year}`]: { at, rows: carry.opening, info } } };
-    if (carry.trades.size) out[OT] = { label: jl(OT, "위하고 계정별 거래처 초기이월"), parts: Object.fromEntries([...carry.trades].map(([code, rows]) => [code, { at, rows, info: { ...info, 계정코드: code } }])) };
-    else delete out[OT];
+  const selfCarried = !!cur.carried;
+  if (cur.carried) {
+    const { at, info } = cur.main!.part, carry = cur.carried;
+    out[OP] = { label: jl(OP, "위하고 거래처별초기이월"), parts: { [cur.main!.key]: { at, rows: carry.opening, info } } };
+    if (cur.trades.length) out[OT] = capture(jl(OT, "위하고 계정별 거래처 초기이월"), cur.trades); else delete out[OT];
     // 시산표: 받은 그해 시산표는 이월 전이라 잔액이 빠져 있다 → 작년 말 잔액 + 올해 전표로 센다(기준일 = 분개장을 받은 날까지 올해 마지막 전표일, 없으면 1월 1일).
-    const cur = jByYear.get(year);
-    const curRows = (cur?.part.rows ?? []) as RawRow[];
+    const cj = jByYear.get(year);
+    const curRows = (cj?.part.rows ?? []) as RawRow[];
     const asOf = datesOf(year).at(-1) ?? `${year}0101`;
-    out[TB] = { label: jl(TB, "위하고 합계잔액시산표"), parts: { [`site-carry&search_date=${asOf}`]: { at: [at, cur?.part.at ?? ""].sort().at(-1)!, rows: trialRows(carry.opening, curRows, asOf), info: { ...info, 근거: `${info.근거} + ${year}년 전표`, 기준일: toIso(asOf), 기준일근거: "사이트 계산(작년 말 잔액 + 올해 전표)" } } } };
-    selfCarried = true;
+    out[TB] = { label: jl(TB, "위하고 합계잔액시산표"), parts: { [`site-carry&search_date=${asOf}`]: { at: [at, cj?.part.at ?? ""].sort().at(-1)!, rows: trialRows(carry.opening, curRows, asOf), info: { ...info, 근거: `${info!.근거} + ${year}년 전표`, 기준일: toIso(asOf), 기준일근거: "사이트 계산(작년 말 잔액 + 올해 전표)" } } } };
   }
   const notes: string[] = [];
   if (year !== todayYear) notes.push(`${todayYear}년 분개장에 아직 전표가 없어 ${year}년 말 기준으로 보여 줍니다.`);
   if (selfCarried) notes.push(`위하고가 아직 ${year}년으로 이월하지 않아 ${py}년 말 잔액(${py}년 초기이월 + ${py}년 전표)을 ${year}년 초기이월로 썼습니다.`);
   // 위하고 이월 전인데 작년 초기이월이나 작년 분개장이 없어 스스로 셀 수 없음: 잔액이 0부터 시작하니 알린다.
-  if (year === todayYear && !isReal(curMain) && !selfCarried && jByYear.get(year)) notes.push(`${year}년 초기이월이 비어 있어 잔액을 0부터 셉니다. 위하고가 아직 이월하지 않았으면 자료 수집에서 작년 분개장과 작년 거래처별초기이월을 받아 주세요.`);
+  if (year === todayYear && !isReal(cur.main) && !selfCarried && jByYear.get(year)) notes.push(`${year}년 초기이월이 비어 있어 잔액을 0부터 셉니다. 위하고가 아직 이월하지 않았으면 자료 수집에서 작년 분개장과 작년 거래처별초기이월을 받아 주세요.`);
   // 새해에 쓰는 작년 분개장이 작년 안에 받은 것(확장이 옮겨 둔 것)이면 그 뒤 전표가 빠져 있을 수 있다. 12/31까지 다 받은 표시(지문기준일)가 있으면 괜찮다.
   const ly = `${+todayYear - 1}`, lj = jByYear.get(ly);
   if (lj && seoulYmd(lj.part.at) < `${todayYear}0101` && yearEndMark(lj.part.info) !== `${ly}1231`) {
@@ -242,10 +252,10 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
 /**
  * 작년 초기이월 + 작년 전표 → 올해 초기이월 줄(bsflist_01 모양: cd_acctit·nm_acctit·mn_amt 정상 방향 금액).
  * 자산·부채·자본만. 손익 계정이 아직 이익잉여금으로 대체되지 않았으면(마감 전) 그 합을 이월이익잉여금 줄에 더한다.
- * 거래처별로 나눌 수 있는 계정은 거래처 칸을 채운 줄로 나누고(규칙은 openingtrade.ts openingByTrade 한 곳, start = 작년 초 거래처별 잔액),
- * 계정별 거래처 값(mn_tr)도 함께 만든다(차입금 등 거래처별 잔액을 쓰는 계산용).
+ * 거래처별로 나눌 수 있는 계정은 거래처 칸을 채운 줄로 나누고(규칙은 openingtrade.ts openingByTrade 한 곳, chain = 작년 초 거래처별 잔액),
+ * 계정별 거래처 값(mn_tr)도 함께 만든다(차입금 등 거래처별 잔액을 쓰는 계산용). whole = 나누기 전 계정별 금액(다음 해로 이어 갈 때 씀).
  */
-export function carryForward(prevOpeningRows: RawRow[], prevJournalRows: RawRow[], start: TradeStart): { opening: RawRow[]; trades: Map<string, RawRow[]> } {
+export function carryForward(prevOpeningRows: RawRow[], prevJournalRows: RawRow[], chain: TradeChain): { whole: RawRow[]; opening: RawRow[]; trades: Map<string, RawRow[]> } {
   const lines = normalizeJournal(prevJournalRows).lines, bal = accountBalances(normalizeOpening(prevOpeningRows).entries, lines);
   // 계정 이름·잔액은 calc/ledger.ts accountBalances 한 곳, 손익 합은 calc/profit.ts balanceProfit 한 곳(중복 계산 묶음 6).
   const names = new Map([...bal].filter(([, b]) => b.name).map(([code, b]) => [code, b.name]));
@@ -267,7 +277,7 @@ export function carryForward(prevOpeningRows: RawRow[], prevJournalRows: RawRow[
     const name = names.get(code) ?? "", amt = naturalAmount(code, b, name);
     if (amt !== null) whole.push({ cd_acctit: code, nm_acctit: name, mn_amt: amt });
   }
-  return { opening: openingByTrade(whole, lines, null, start).rows, trades: ledgerTrades(whole, lines, null, start) };
+  return { whole, opening: openingByTrade(whole, lines, null, chain.start).rows, trades: ledgerTrades(whole, lines, null, chain) };
 }
 
 /** 초기이월 줄 + 올해 전표(asOf 까지) → 시산표 줄(cd_acctit·nm_acctitpr·llp 차변 잔액·rrp 대변 잔액). */

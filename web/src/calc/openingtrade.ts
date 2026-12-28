@@ -118,7 +118,29 @@ export function tradeStartOf(openingRows: RawRow[], wehagoTrades: Map<string, Ra
   return out;
 }
 
-/** 거래처별로 나누지 않은 계정과 까닭. diff: 작년 장부로 더한 거래처별 합(ledger)이 초기이월(opening)과 다른 것(차변 − 대변). 거래처코드를 쓰지 않는 계정에는 없다. */
+/**
+ * 어느 해 초의 거래처별 시작 잔액(start)과 그것을 모르는 계정(unknown, "all" = 전부 모름). 둘 다 아닌 계정은 0원인 것을 안다.
+ * 모르는 계정은 0부터 세어 합이 같을 때만 쓰고, 다르다고 알리지 않는다(맞을 수가 없는 계정).
+ */
+export interface TradeChain { start: TradeStart; unknown: ReadonlySet<string> | "all" }
+
+/**
+ * before: 그해 초기이월 줄과 계정별 거래처 값. 없거나 0원 줄뿐이면(위하고 이월 전) first(그해가 첫 회계연도)일 때만 모두 0원으로 안다.
+ * 합이 그해 초기이월과 다른 거래처 값도 시작 잔액으로는 쓴다: 그해 초기이월이 옛것이었으면 다음 해 합이 다시 맞는다. 맞는지는 늘 다음 해 초기이월과 견줘 정한다(openingByTrade).
+ */
+export function tradeChainOf(before: { rows: RawRow[]; trades: Map<string, RawRow[]> | null } | null, first: boolean): TradeChain {
+  if (!before?.rows.some((r) => parseAmount(r.mn_amt))) return { start: new Map(), unknown: first ? new Set() : "all" };
+  const start = tradeStartOf(before.rows, before.trades);
+  for (const r of before.rows) {
+    const code = str(r.cd_acctit), ps = before.trades?.get(code), sign = openingToBalance(code, 1, str(r.nm_acctit));
+    if (start.has(code) || !ps?.length || !sign || ps.some((x) => !tradeKey(x.cd_trade) || parseAmount(x.mn_tr) === null)) continue;
+    start.set(code, new Map(ps.map((x) => [tradeKey(x.cd_trade), { code: str(x.cd_trade), name: str(x.nm_trade), v: sign * parseAmount(x.mn_tr)! }])));
+  }
+  return { start, unknown: new Set(before.rows.filter((r) => parseAmount(r.mn_amt) !== 0 && !start.has(str(r.cd_acctit))).map((r) => str(r.cd_acctit))) };
+}
+const isKnown = (chain: TradeChain, acct: string) => chain.unknown !== "all" && !chain.unknown.has(acct);
+
+/** 거래처별로 나누지 않은 계정과 까닭. diff: 작년 장부로 더한 거래처별 합(ledger)이 초기이월(opening)과 다른 것(차변 − 대변). 거래처코드 없는 줄이 있거나 작년 초 거래처별 잔액을 모르는 계정에는 없다(bookOpeningByTrade). */
 export interface KeptOpening { account: string; reason: string; diff?: { ledger: number; opening: number } }
 
 /**
@@ -155,27 +177,34 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
     if ((m.get("")?.v ?? 0) !== 0) { rows.push(r); kept.push({ account: code, reason: "거래처코드 없는 작년 행이 있음" }); continue; }
     const sum = [...m.values()].reduce((a, x) => a + x.v, 0);
     if (Math.abs(sum - bal) > 0.5) { rows.push(r); kept.push({ account: code, reason: `작년 분개장 순증감(${Math.round(sum)})이 초기이월(${Math.round(bal)})과 다름`, diff: { ledger: sum, opening: bal } }); continue; }
-    const sign = bal === amt ? 1 : -1; // mn_amt 은 정상 방향 금액
-    let n = 0;
-    for (const [k, x] of m) {
-      if (!k || Math.abs(x.v) < 0.5) continue;
-      rows.push({ ...r, mn_amt: sign * x.v + 0, cd_trade: x.code, nm_trade: x.name });
-      n++;
-    }
-    split.push({ account: code, trades: n, amount: amt, from: "작년 분개장" });
+    const xs = naturalTrades(m, code, str(r.nm_acctit));
+    for (const x of xs) rows.push({ ...r, mn_amt: x.v, cd_trade: x.code, nm_trade: x.name });
+    split.push({ account: code, trades: xs.length, amount: amt, from: "작년 분개장" });
   }
   return { rows, split, kept };
 }
 
+/** 거래처별 잔액(차변 − 대변) → 정상 방향 금액(합계가 0원인 계정도 방향을 안다), 0원 거래처는 뺀다. */
+function naturalTrades(m: ReadonlyMap<string, { code: string; name: string; v: number }>, acct: string, name: string): { code: string; name: string; v: number }[] {
+  const sign = naturalAmount(acct, 1, name) ?? 1;
+  return [...m].filter(([k, x]) => k && Math.abs(x.v) >= 0.5).map(([, x]) => ({ ...x, v: sign * x.v + 0 }));
+}
+
 /**
  * 장부로 만든 계정별 거래처 값(위하고 조각과 같은 꼴: cd_trade·nm_trade·mn_tr 정상 방향 금액). 합이 맞는 조각(have)이 이미 있는 계정은 빼고 준다.
- * 다음 해 초기이월을 나눌 때 시작 잔액이 되므로 해마다 이어 간다(calc/yearview.ts withLedgerTrades, 확장은 해가 바뀔 때 작년 자리에 함께 보관).
+ * 다음 해 초기이월을 나눌 때 시작 잔액이 되므로 해마다 이어 간다(calc/yearview.ts openingAt, 확장은 해가 바뀔 때 작년 자리에 함께 보관).
+ * 작년 초 잔액을 아는데 합만 초기이월과 다른 계정도 준다: 그해에는 합이 달라 쓰이지 않고 알리며, 다음 해 시작 잔액으로만 쓴다(tradeChainOf).
  */
-export function ledgerTrades(openingRows: RawRow[], prevLines: JournalLine[], have: Map<string, RawRow[]> | null, prevStart?: TradeStart | null): Map<string, RawRow[]> {
-  const { rows, split } = openingByTrade(openingRows, prevLines, have, prevStart);
-  const made = new Map(split.filter((x) => x.from === "작년 분개장" && x.trades).map((x) => [x.account, [] as RawRow[]]));
-  for (const r of rows) if (tradeKey(r.cd_trade)) made.get(str(r.cd_acctit))?.push({ cd_trade: r.cd_trade, nm_trade: r.nm_trade, mn_tr: r.mn_amt });
-  return made;
+export function ledgerTrades(openingRows: RawRow[], prevLines: JournalLine[], have: Map<string, RawRow[]> | null, chain: TradeChain): Map<string, RawRow[]> {
+  const { split, kept } = openingByTrade(openingRows, prevLines, have, chain.start);
+  const codes = new Set([...split.filter((x) => x.from === "작년 분개장" && x.trades).map((x) => x.account), ...kept.filter((k) => k.diff && isKnown(chain, k.account)).map((k) => k.account)]);
+  const net = netByTrade(prevLines, (c) => codes.has(c), chain.start), out = new Map<string, RawRow[]>();
+  for (const r of openingRows) {
+    const code = str(r.cd_acctit), m = codes.has(code) ? net.get(code) : null;
+    const xs = m ? naturalTrades(m, code, str(r.nm_acctit)) : [];
+    if (xs.length) out.set(code, xs.map((x) => ({ cd_trade: x.code, nm_trade: x.name, mn_tr: x.v })));
+  }
+  return out;
 }
 
 /** 거래처별 시작 잔액(tradeStartOf)을 초기이월 줄 꼴(계정·거래처·정상 방향 금액)로. 작년 거래처별 계산(작년 미수 등)에 초기이월로 넣을 때 쓴다. */
@@ -198,11 +227,10 @@ export function tradeStartCovers(openingRows: RawRow[], start: TradeStart, pick:
 
 /**
  * 올해 초기이월을 거래처별로 나눈 줄 — 대표 보고(fromCalc)와 결산(closing/build·taxes)이 이 한 함수로 같은 값을 쓴다.
- * inp: inputsFromCaptures 결과(초기이월 전체·계정별 거래처 값·작년 초기이월), prevLines: 작년 분개장.
- * 작년 초 거래처별 잔액을 모르는 계정(거래처코드를 쓰지 않는 계정 등)은 합이 같을 수 없으므로 「합이 다름」(diff)으로 보지 않는다.
+ * inp: inputsFromCaptures 결과(초기이월 전체·계정별 거래처 값·작년 초 거래처별 잔액), prevLines: 작년 분개장.
+ * 작년 초 거래처별 잔액을 모르는 계정은 합이 같을 수 없으므로 「합이 다름」(diff)으로 보지 않는다.
  */
-export function bookOpeningByTrade(inp: { openingAllRows?: RawRow[] | null; openingTrades?: Map<string, RawRow[]> | null; prevOpening?: { rows: RawRow[]; byTrade: TradeStart } | null }, prevLines: JournalLine[] | null) {
-  const po = inp.prevOpening, r = openingByTrade(inp.openingAllRows ?? [], prevLines, inp.openingTrades, po?.byTrade);
-  const known = (acct: string) => !po || tradeStartCovers(po.rows, po.byTrade, (c) => c === acct);
-  return { ...r, kept: r.kept.map((k) => (k.diff && !known(k.account) ? { account: k.account, reason: "작년 초 거래처별 잔액을 모름" } : k)) };
+export function bookOpeningByTrade(inp: { openingAllRows?: RawRow[] | null; openingTrades?: Map<string, RawRow[]> | null; tradeChain?: TradeChain }, prevLines: JournalLine[] | null) {
+  const chain = inp.tradeChain ?? tradeChainOf(null, false), r = openingByTrade(inp.openingAllRows ?? [], prevLines, inp.openingTrades, chain.start);
+  return { ...r, kept: r.kept.map((k) => (k.diff && !isKnown(chain, k.account) ? { account: k.account, reason: "작년 초 거래처별 잔액을 모름" } : k)) };
 }

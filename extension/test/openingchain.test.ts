@@ -47,7 +47,7 @@ describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 
   const got = (all: Captures, day: string) => {
     const { captures: v, book } = yearView(all, day), inp = inputsFromCaptures(v);
     const r = bookOpeningByTrade(inp, linesOf(inp.prevJournalRows ?? []).lines);
-    return { book, prev: inp.prevOpening, map: new Map(r.rows.filter((x) => x.mn_amt && x.cd_acctit !== "37500").map((x) => [`${x.cd_acctit}|${String(x.cd_trade ?? "").replace(/^0+/, "")}`, x.mn_amt as number] as const).sort()) };
+    return { book, kept: r.kept, prev: inp.prevOpening, map: new Map(r.rows.filter((x) => x.mn_amt && x.cd_acctit !== "37500").map((x) => [`${x.cd_acctit}|${String(x.cd_trade ?? "").replace(/^0+/, "")}`, x.mn_amt as number] as const).sort()) };
   };
 
   it.each([["12/24 위하고 값이 보관돼 있음", true], ["위하고 값이 하나도 없음", false]])("2026~2031년(%s): 1월 이월 전·이월 뒤·4월 모두 거래처마다 정답과 같다", (_, kept) => {
@@ -74,5 +74,72 @@ describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 
       // 작년 초 거래처별 잔액(작년 미수·지급 시기 계산에 씀)도 이어진다.
       expect(apr.prev!.byTrade.get("10800")!.get("11")!.v, `${y - 1} 초`).toBe(truth(y - 1).get("10800|11"));
     }
+  });
+
+  /** 점검이 알리는 계정(자본은 손익 대체 전이라 점검이 보지 않음, prev.ts carryForwardMatch). */
+  const alarms = (r: ReturnType<typeof got>) => r.kept.filter((k) => k.diff && !k.account.startsWith("3"));
+  /** 2027년부터 해마다 새해 전표·새해 초기이월(listAt 이 null 이면 그해는 안 받음)·그해 장부를 차례로 받는다. */
+  const run = (listAt: (y: number) => unknown[] | null, each: (y: number, all: Captures) => void) => {
+    const all: Captures = {};
+    put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));
+    put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", journalOf(2026));
+    put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+    for (let y = 2027; y <= 2031; y++) {
+      put(all, "wehago_journal", jkey(y, y - 2024), `${y}-01-05T00:00:00Z`, [jr(`${y}0104`, "9", "81100", 1, 0), jr(`${y}0104`, "9", "10300", 0, 1, "98001", "은행")]);
+      const list = listAt(y);
+      if (list) put(all, "wehago_opening", `bsflist_01&gisu=${y - 2024}`, `${y}-01-06T00:00:00Z`, list);
+      put(all, "wehago_journal", jkey(y, y - 2024), `${y}-12-30T00:00:00Z`, journalOf(y));
+      each(y, all);
+    }
+  };
+  it.each<[string, (y: number) => unknown[] | null]>([
+    ["2027년에 이월 전 0원 목록만 받음", (y) => (y === 2027 ? listOf(y).map((r) => ({ ...r, mn_amt: 0 })) : listOf(y))],
+    ["2027년에 한 번도 안 받음", (y) => (y === 2027 ? null : listOf(y))],
+    ["2027·2028년 두 해를 안 받음", (y) => (y <= 2028 ? null : listOf(y))],
+  ])("초기이월을 제때 못 받은 해가 있어도 그 뒤 해가 끊기지 않는다: %s", (_, listAt) => {
+    run(listAt, (y, all) => {
+      const r = got(all, `${y}1230`);
+      expect(r.map, `${y}`).toEqual(truth(y));
+      expect(alarms(r), `${y} 알림`).toEqual([]);
+    });
+  });
+  it("한 해 초기이월이 장부와 달랐어도(그해는 알림) 다음 해 초기이월이 맞으면 다시 나눈다", () => {
+    run((y) => listOf(y).map((r) => (y === 2027 && r.cd_acctit === "10800" ? { ...r, mn_amt: r.mn_amt + 5 } : r)), (y, all) => {
+      const r = got(all, `${y}1230`);
+      if (y === 2027) { expect(alarms(r).map((k) => k.account)).toEqual(["10800"]); return; }
+      expect(r.map, `${y}`).toEqual(truth(y));
+    });
+  });
+  it("장부와 다른 채로 이어지면 다음 해에도 계속 알린다(조용히 넘어가지 않음)", () => {
+    run((y) => listOf(y).map((r) => (r.cd_acctit === "10800" ? { ...r, mn_amt: r.mn_amt + 5 } : r)), (y, all) => {
+      expect(alarms(got(all, `${y}1230`)).map((k) => k.account), `${y}`).toEqual(["10800"]);
+    });
+  });
+  it("거래처코드를 쓰지 않는 계정과 작년 초 잔액을 모르는 자료(처음 쓰는 해가 뒤늦음)는 합이 다르다고 알리지 않는다", () => {
+    const all: Captures = {};
+    put(all, "wehago_journal_prev", jkey(2027, 3), "2028-02-01T00:00:00Z", journalOf(2027));
+    put(all, "wehago_journal", jkey(2028, 4), "2028-03-01T00:00:00Z", journalOf(2028));
+    put(all, "wehago_opening", "bsflist_01&gisu=4", "2028-03-01T00:00:00Z", listOf(2028));
+    const r = got(all, "20280301");
+    expect(r.kept.length).toBeGreaterThan(0);
+    expect(alarms(r)).toEqual([]);
+  });
+  it("작년 초기이월이 이월 전 0원 목록뿐이고 그 앞 자료가 없으면 작년 초 잔액을 모르는 것이다(0원으로 알고 어긋났다고 하지 않음)", () => {
+    const all: Captures = {
+      wehago_journal_prev: { label: "p", parts: { [jkey(2027, 3)]: part("2028-02-01T00:00:00Z", journalOf(2027)) } },
+      wehago_journal: { label: "j", parts: { [jkey(2028, 4)]: part("2028-03-20T00:00:00Z", journalOf(2028)) } },
+      wehago_opening_prev: { label: "op", parts: { "bsflist_01&gisu=3": part("2027-01-05T00:00:00Z", listOf(2027).map((r) => ({ ...r, mn_amt: 0 }))) } },
+      wehago_opening: { label: "o", parts: { "bsflist_01&gisu=4": part("2028-03-20T00:00:00Z", listOf(2028)) } },
+    };
+    expect(alarms(got(all, "20280320"))).toEqual([]);
+  });
+  it("백업에서 되돌린 자료로 만든 값은 되돌린 때를 따른다(클라우드의 옛 값에 밀리지 않게)", () => {
+    const all: Captures = {};
+    put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));
+    put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", journalOf(2026));
+    put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+    all.wehago_opening!.parts["bsflist_01&gisu=2"]!.put = "2027-06-01T00:00:00Z";
+    put(all, "wehago_opening", "bsflist_01&gisu=3", "2027-07-01T00:00:00Z", listOf(2027));
+    expect(all.wehago_opening_trade_prev!.parts["10800"]!.at).toBe("2027-06-01T00:00:00Z");
   });
 });

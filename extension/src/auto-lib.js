@@ -2,7 +2,7 @@ import { cnt } from "../../web/src/calc/money.ts";
 import { parseAmount } from "../../server/amount.mjs";
 import { normDate } from "../../server/ymd.mjs";
 import { listNo } from "../../web/src/calc/listgaps.ts";
-import { journalPartYear, trialPartYear, openingPartGisu, betterJournalPart, storedOpeningTrades } from "../../web/src/calc/yearview.ts";
+import { journalPartYear, trialPartYear, openingPartGisu, betterJournalPart, openingToKeep } from "../../web/src/calc/yearview.ts";
 import { CARD_BOOKED, CARD_NOT_BOOKED, CARD_TRADE, cardStateOf } from "../../web/src/calc/recurring.ts";
 // 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
 export { listNo };
@@ -503,6 +503,12 @@ export function storedPrevJournal(all, year) {
   return hit.reduce((m, e) => (!m || betterJournalPart(e, m, String(year)) ? e : m), null)?.part || null;
 }
 
+/** 올해 자리에 있는 초기이월(계정 목록)의 기수. 없거나 모르면 null. */
+function openingGisu(all) {
+  const e = Object.entries(all.wehago_opening?.parts || {}).find(([k]) => k.split("&")[0] === "bsflist_01");
+  return e ? partGisu(...e) : null;
+}
+
 /** 저장할 것 → { save: replaceSources 에 넘길 것(작년 자리로 옮긴 것 포함), changed: 올해 자리의 해가 바뀌었는지 }. all = 지금 저장소. */
 export function yearSave(all, source, parts) {
   const save = { [source]: parts };
@@ -519,6 +525,10 @@ export function yearSave(all, source, parts) {
     const moved = Object.entries(old).filter(([k, p]) => keepsYear(yearOf(k, p), ny));
     if (!ny || !moved.length) return { save, changed: false };
     save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved);
+    // 초기이월을 한 해 넘게 못 받고 있으면 옛 분개장이 정리되기 전에 작년 초기이월을 장부로 만들어 둔다(아래 wehago_opening 과 같은 자리).
+    const g = Math.max(0, ...Object.entries(parts).map(([k, p]) => partGisu(k, p) ?? 0)), had = openingGisu(all);
+    const keep = source === "wehago_journal" && had && had < g - 1 ? openingToKeep(all, g) : null;
+    if (keep) Object.assign(save, { wehago_opening_prev: keptParts(keep.list), wehago_opening_trade_prev: keptParts(keep.trades) });
     return { save, changed: true };
   }
   if (source === "wehago_journal_prev" || source === "wehago_trial_balance_prev") {
@@ -533,12 +543,12 @@ export function yearSave(all, source, parts) {
   }
   if (source === "wehago_opening") {
     const gNew = Math.max(0, ...Object.entries(parts).map(([k, p]) => partGisu(k, p) ?? 0));
-    const oldMain = Object.keys(old).find((k) => k.split("&")[0] === "bsflist_01");
-    const gOld = oldMain ? partGisu(oldMain, old[oldMain]) : null;
+    const gOld = openingGisu(all);
     if (!gNew || !gOld || gOld >= gNew) return { save, changed: false };
-    save.wehago_opening_prev = Object.fromEntries(Object.entries(old).filter(([k, p]) => partGisu(k, p) === gOld).map(([k, p]) => [k, keepPart(p)]));
-    // 계정별 거래처 값은 위하고에서 받지 않는다(2026-12-28 사용자 카드): 옮기는 해 것을 장부로 채워 보관한다. 다음 해 거래처별 값의 시작 잔액이 된다.
-    save.wehago_opening_trade_prev = keptParts(storedOpeningTrades(all));
+    // 바로 앞 기수의 초기이월과 계정별 거래처 값을 작년 자리에 둔다. 거래처별 값은 위하고에서 받지 않고(2026-12-28 사용자 카드) 장부로 만든 것이며, 다음 해 거래처별 값의 시작 잔액이 된다.
+    const keep = openingToKeep(all, gNew);
+    save.wehago_opening_prev = keptParts(keep?.list ?? Object.fromEntries(Object.entries(old).filter(([k, p]) => partGisu(k, p) === gOld)));
+    save.wehago_opening_trade_prev = keptParts(keep?.trades ?? all.wehago_opening_trade?.parts);
     save.wehago_opening_trade = {};   // 작년 값이 새해 초기이월 것으로 읽히지 않게
     return { save, changed: true };
   }
