@@ -118,6 +118,8 @@ export interface ProjectResult {
   ambiguous: string[];
   /** 아직 원가로 대체되지 않은 선급금(이미 낸 지출, prepaid.ts open). 원가·수익률에는 넣지 않고 남은 예산의 쓴 금액에만 더한다. */
   prepaid: { amount: number; evidence: string[] };
+  /** 이 프로젝트 코드가 붙은 판관비(작년 + 올해, asOf 까지). 원가·수익률에는 넣지 않지만 이미 쓴 비용이라 남은 예산의 쓴 금액에 더한다(사용자 카드 2026-12-29). */
+  sgaToday: number;
   evidence: { revenue: string[]; cost: string[] };
   /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
   old?: { client: string; eventDate: string | null; eventStart: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
@@ -173,7 +175,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       const p = intranet.get(code);
       r = { code, name: p?.name ?? "", teamCode: null, team: "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
         prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null }, wholeToday: { revenue: 0, cost: 0 },
-        plan: { quote: null, budget: null, profit: null, rate: null, unbilled: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, evidence: { revenue: [], cost: [] } };
+        plan: { quote: null, budget: null, profit: null, rate: null, unbilled: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, sgaToday: 0, evidence: { revenue: [], cost: [] } };
       by.set(code, r);
     }
     return r;
@@ -182,9 +184,11 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const unassigned = { revenue: 0, cost: 0, evidence: [] as string[] };
   const costLines = new Map<string, JournalLine[]>();
   const aheadLines = new Map<string, JournalLine[]>();   // asOf 뒤 plTo 까지 원가 줄(미리 넣은 전표)
+  const sgaNow = new Map<string, number>();   // 프로젝트 코드 → asOf 까지 판관비(작년 + 올해)
   const depts = new Map<ProjectResult, Map<string, string>>();
   for (const x of plRows(lines)) {
     const l = x.line;
+    if (x.sec === "판관비" && l.projectCode && l.date <= asOf) sgaNow.set(l.projectCode, (sgaNow.get(l.projectCode) ?? 0) + x.v);
     if (l.date > to || (x.sec !== "매출" && x.sec !== "원가")) continue;
     const rev = x.sec === "매출";
     if (!l.projectCode) {
@@ -210,6 +214,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   // 작년 분개장: 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만.
   for (const x of plRows(prevLines ?? [])) {
     const l = x.line;
+    if (x.sec === "판관비" && l.projectCode) sgaNow.set(l.projectCode, (sgaNow.get(l.projectCode) ?? 0) + x.v);
     if (!l.projectCode || !by.has(l.projectCode) || (x.sec !== "매출" && x.sec !== "원가")) continue;
     const pr = by.get(l.projectCode)!.prior!;
     if (x.sec === "매출") pr.revenue += x.v;
@@ -401,6 +406,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     r.whole = { revenue: wr, cost: wc, profit: wr - wc + 0, rate: projectMargin(wr, wc) };
     const now = toNow.get(r.code) ?? { revenue: 0, cost: 0 };
     r.wholeToday = { revenue: now.revenue + (r.prior?.revenue ?? 0) + 0, cost: now.cost + (r.prior?.cost ?? 0) + 0 };
+    r.sgaToday = sgaNow.get(r.code) ?? 0;
     const p = intranet.get(r.code);
     if (p) {
       r.plan = planOf(p.quote, p.budget, r.whole.revenue);

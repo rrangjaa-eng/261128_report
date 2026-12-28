@@ -19,7 +19,7 @@ const lines = [
 const P = (code: string, eventDate: string | null, quote: number | null, o: Partial<Project> = {}): Project => ({
   code, name: `행사 ${code}`, client: "", dept: "", team: "", eventDate, eventStart: eventDate, invoicedRaw: "", quote, quoteFrom: quote === null ? null : "견적금액", pre: null, budget: null, planRate: null,
   ceoApproved: false, mgmtApproved: false, leadApproved: true, leadDone: false, proNum: "", warnings: [], ...o });
-const R = (code: string, revenue: number, pending = 0) => ({ code, whole: { revenue, cost: 0, profit: revenue, rate: null }, pending: { amount: pending, ids: [], items: [] } });
+const R = (code: string, revenue: number, pending = 0) => ({ code, whole: { revenue, cost: 0, profit: revenue, rate: null }, pending: { amount: pending, ids: [], items: pending ? [{ id: `q${code}`, amount: pending, date: null, partner: "" }] : [] }, prepaid: { amount: 0, evidence: [] as string[] } });
 const B = (code: string, remain: number | null, closed = false) => ({ code, remain, remainExec: remain, closed }) as BudgetRow;
 /** 프로젝트 결과(계획 칸은 projects.ts planOf 와 같게: 인트라넷 견적 → 계산서 안 낸 매출). */
 const res = (rs: ReturnType<typeof R>[], ps: Project[]) => ({ projects: rs.map((r) => ({ ...r, plan: planOf(ps.find((p) => p.code === r.code)?.quote ?? null, null, r.whole.revenue) })) }) as unknown as ProjectResults;
@@ -66,6 +66,45 @@ describe("남은 달 예상", () => {
     expect(x.revenue).toBe(0);
     expect(x.cogs).toBe(0);
     expect(x.sga).toBe(remainingForecast({ year: 2026, basis: "20261130", lines, projects, res: r, budget, costBasis: "요청" }).sga);
+  });
+});
+
+describe("남은 원가: 장부에 있는 것은 빼고, 아직 없는 요청은 빠짐없이(사용자 카드 2026-12-29)", () => {
+  const item = (id: string, amount: number, o: object = {}) => ({ id, amount, date: null, partner: "을", ...o });
+  const run = (items: ReturnType<typeof item>[], b: Partial<BudgetRow> = {}, quote: number | null = 10_000_000) => {
+    const ps = [P("26001", "20261120", quote)];
+    const r = res([{ ...R("26001", 10_000_000), pending: { amount: items.reduce((n, q) => n + q.amount, 0), ids: [], items } } as unknown as ReturnType<typeof R>], ps);
+    return remainingForecast({ year: 2026, basis: "20261130", lines, projects: ps, res: r, budget: [{ ...B("26001", 0), requestUnknown: 0, ...b }], costBasis: "실행가" });
+  };
+  it("미지급금으로 이미 장부에 있는 요청은 남은 원가에 또 넣지 않는다", () => {
+    expect(run([item("1", 715_000, { liab: true }), item("2", 550_000)]).cogs).toBe(500_000);
+  });
+  it("관리팀 승인이 끝났어도 장부에 없는 요청은 넣고(100,000원 이하도), 남은 실행가는 넣지 않는다", () => {
+    const x = run([item("1", 99_000)], { closed: true, remainExec: 3_000_000 });
+    expect(x.projects.map((p) => [p.revenue, p.requested, p.budgetLeft, p.cost])).toEqual([[0, 90_000, 0, 90_000]]);
+  });
+  it("관리팀 승인이 끝난 프로젝트의 남은 매출은 지금처럼 넣지 않는다", () => {
+    const x = run([item("1", 99_000)], { closed: true }, 30_000_000);
+    expect([x.revenue, x.cogs]).toEqual([0, 90_000]);
+  });
+  const pre = (event: string, o: Partial<BudgetRow> = {}, asYear = 2026) => {
+    const ps = [P("26001", event, 10_000_000)];
+    const r = res([{ ...R("26001", 10_000_000), prepaid: { amount: 3_000_000, evidence: [] } }], ps);
+    return remainingForecast({ year: asYear, basis: `${asYear}1130`, lines, projects: ps, res: r, budget: [{ ...B("26001", 0), requestUnknown: 0, ...o }], costBasis: "요청" });
+  };
+  it("올해 행사에 먼저 낸 선급금은 아직 원가로 바뀌지 않았어도 연말 예상 원가에 넣는다(남은 달 원가 「요청」이어도, 승인이 끝났어도)", () => {
+    for (const y of [2026, 2027, 2030]) expect(pre(`${y}1104`, {}, y).projects.map((p) => [p.prepaid, p.cost])).toEqual([[3_000_000, 3_000_000]]);
+    expect(pre("20261104", { closed: true }).cogs).toBe(3_000_000);
+  });
+  it("내년 행사의 선급금은 올해 원가가 아니다", () => expect(pre("20270110").cogs).toBe(0));
+  it("견적이 없어도 확실한 지급 요청은 넣고, 매출은 넣지 않는다", () => {
+    const x = run([item("1", 550_000)], { remainExec: 9_000_000 }, null);
+    expect([x.revenue, x.cogs]).toEqual([0, 500_000]);
+  });
+  it("금액을 못 읽은 요청이 있는 프로젝트는 0원으로 넘기지 않고 따로 알린다", () => {
+    const x = run([], { remainExec: null, requestUnknown: 2 });
+    expect(x.unknownRequests).toEqual([{ code: "26001", name: "행사 26001", n: 2 }]);
+    expect(run([]).unknownRequests).toEqual([]);
   });
 });
 

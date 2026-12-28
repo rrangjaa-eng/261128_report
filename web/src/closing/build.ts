@@ -75,7 +75,7 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   carKind?: "승용차" | "승용차 아님"; carLog?: "예" | "아니오";
   /** 대손충당금을 결산 때 쌓는가(기본 안 쌓음 — 작년처럼). */
   badDebtBook?: "쌓음" | "안 쌓음";
-  /** 연말 어림의 남은 달 원가: 장부에 없는 지급 요청만(기본) 또는 남은 실행가까지. */
+  /** 연말 어림의 남은 달 원가: 장부에 없는 지급 요청 + 선급금에 남은 실행가까지(기본) 또는 앞의 둘만. */
   remainCost?: CostBasis;
   /** 해별 답(isYearly 열쇠). 키는 결산할 해. */
   byYear?: Record<string, Record<string, unknown>>;
@@ -267,7 +267,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);
     budgetRows = budgetOutlook(res, projects, st.to).projects;
   }
-  // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
+  // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청과 선급금만.
   yield;
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
   const remain = remainingForecast({ year: st.year, basis: yearBasis.date, asOf, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.book, invoices: ext.fixes?.invoices ?? {} });

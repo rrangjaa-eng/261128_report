@@ -4,7 +4,7 @@ import { howRows, howTable, say, sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { pairSteps } from "./corptax";
-import { sgaHow, type EstimateLog } from "./remaining";
+import { cogsHow, sgaHow, type EstimateLog } from "./remaining";
 import { INVOICE_ANSWERS, INVOICE_DAYS } from "../calc/unbilled";
 import { toIso } from "../calc/util";
 import { opProfitCogs } from "../calc/profit";
@@ -28,7 +28,8 @@ const WORDS: [string, string][] = [
   ["견적", "인트라넷에 기재된 그 행사의 매출 금액(견적금액, 없으면 사전견적). 부가세를 제외한 금액입니다."],
   ["남은 매출", "견적에서 이미 장부에 매출로 잡힌 금액을 제외한 것. 계산서를 아직 내지 않은 매출입니다. 팀장 승인으로 정산이 끝났거나 「이 금액으로 끝났음」이라고 답한 프로젝트는 뺍니다."],
   ["지급 요청", "인트라넷 지급요청서 가운데 아직 장부에 없는 것. 부가세를 제외하고 원가로 계산합니다."],
-  ["남은 실행가", "그 행사에 배정된 예산(실행가)에서 장부 원가와 지급 요청을 제외한 것. 앞으로 추가 출금될 원가의 추정입니다."],
+  ["선급금", "먼저 냈지만 증빙이 오지 않아 장부 원가로 바뀌지 않은 금액. 올해 행사의 것만 올해 원가로 봅니다."],
+  ["남은 실행가", "그 행사에 배정된 예산(실행가)에서 장부 원가, 판관비로 넣은 비용, 선급금, 지급 요청을 제외한 것. 앞으로 추가 출금될 원가의 추정입니다."],
 ];
 const ASK = [
   "행사는 12월인데 세금계산서를 내년 1월에 내는 매출이 있는지(있으면 올해 매출에서 빠집니다)",
@@ -41,24 +42,25 @@ export function remainHtml(m: ClosingModel): string {
   const r = m.remain;
   if (r.method !== "예상") return "";
   const net = opProfitCogs(r);
-  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${wonT(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${wonT(p.booked, "모름")}</td><td class="n">${wonT(p.revenue, "모름")}</td><td class="n">${wonT(p.requested, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : wonT(p.budgetLeft, "모름")}</td></tr>`).join("");
+  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${wonT(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${wonT(p.booked, "모름")}</td><td class="n">${wonT(p.revenue, "모름")}</td><td class="n">${wonT(p.requested, "모름")}</td><td class="n">${wonT(p.prepaid, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : wonT(p.budgetLeft, "모름")}</td></tr>`).join("");
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>
 <p><b>연말까지 이익이 ${wonT(Math.abs(net), "모름")} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
 ${howTable(howRows(
   ["남은 매출", r.revenue, `프로젝트 ${cnt(r.projects.filter((p) => p.revenue).length)}개의 계산서 안 낸 매출`],
-  ["− 남은 원가", r.cogs, r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"],
+  ["− 남은 원가", r.cogs, cogsHow(r.costBasis)],
+  r.unknownRequests.length > 0 && ["금액을 못 읽은 지급 요청", `${cnt(r.unknownRequests.reduce((n, p) => n + p.n, 0))}건`, `남은 원가에 넣지 못함: ${r.unknownRequests.slice(0, 5).map((p) => p.code).join(", ")}${r.unknownRequests.length > 5 ? " 등" : ""}. 인트라넷에서 금액을 확인하세요.`],
   ["− 남은 판관비", r.sga, "감가상각비는 따로 반영해 제외"],
   ["판관비를 셈한 방법", sgaHow(r)],
   ["= 남은 이익", net, "영업외 손익은 예상하지 않습니다."]))}
 <details class="lines" data-key="remain-rows"><summary>프로젝트 ${cnt(r.projects.length)}개 근거 보기</summary>
-<div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr><td colspan="5">합계</td><td class="n">${wonT(sum((p) => p.revenue), "모름")}</td><td class="n">${wonT(sum((p) => p.requested), "모름")}</td><td class="n">${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}</td></tr></tfoot></table></div>
+<div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">선급금</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td colspan="5">합계</td><td class="n">${wonT(sum((p) => p.revenue), "모름")}</td><td class="n">${wonT(sum((p) => p.requested), "모름")}</td><td class="n">${wonT(sum((p) => p.prepaid), "모름")}</td><td class="n">${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}</td></tr></tfoot></table></div>
 ${howTable(howRows(
   ["기준", `${day(r.to)}까지의 장부`],
-  ["반영한 프로젝트 ①", "견적과 행사일이 있고, 관리팀·대표 승인 전"],
+  ["반영한 프로젝트 ①", "행사일이 있는 프로젝트", "관리팀·대표 승인이 끝나면 지급 요청과 선급금만 넣음"],
   ["반영한 프로젝트 ②", `행사일이 올해 안이고 ${day(r.basis)}의 180일 전 이후`],
-  ["반영한 프로젝트 ③", "남은 매출이나 남은 원가가 100,000원을 넘음", "계산서를 다 냈어도 원가가 남았으면 원가만 넣음"],
+  ["반영한 프로젝트 ③", "남은 매출이나 남은 실행가가 100,000원을 넘음", "지급 요청과 선급금은 금액이 작아도 넣음"],
   ["장부와 연결", "프로젝트 번호(코드)로만"],
   ...([["팀장 승인", "인트라넷 팀장 승인까지 끝난 프로젝트"], ["답", `첫 화면에서 「${INVOICE_ANSWERS.done}」이라고 답한 프로젝트`]] as const).map(([why, note]) => {
     const xs = r.settled.filter((p) => p.why === why);
