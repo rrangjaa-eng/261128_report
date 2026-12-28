@@ -3,6 +3,7 @@
 import type { PriorReturn } from "./credits";
 import { cnt, parseLooseAmount } from "../calc/money";
 import { parseCsv } from "../upload/csv";
+import { newShareholderIds } from "./shareholders";
 
 /** 예전 입력 CSV → 머리글 이름으로 된 줄(빈 줄 버림). CSV 읽기는 upload/csv.ts 한 곳. */
 export function readCsv(text: string): Record<string, string>[] {
@@ -37,13 +38,15 @@ export function corpTaxCsvAnswers(text: string, year: number): { answers: Record
 }
 
 /**
- * 주주.csv(이름,지분율,미성년자,회사급여,다른금융소득,그밖소득) → sh_N_* 답. 회사급여가 '예'면 어느 사원인지 이름으로 짐작하지 않고 고르게 비워 둔다.
+ * 주주.csv(이름,지분율,미성년자,회사급여,다른금융소득,그밖소득) → 주주 칸 답(줄마다 새 이름). 회사급여가 '예'면 어느 사원인지 이름으로 짐작하지 않고 고르게 비워 둔다.
  */
 export function shareholderCsvAnswers(text: string): { answers: Record<string, string | number>; note: string } {
   const rows = readCsv(text).filter((r) => r["이름"]);
   const out: Record<string, string | number> = {};
+  const ids = newShareholderIds(rows.length);
   let pick = 0;
-  rows.forEach((r, i) => {
+  rows.forEach((r, x) => {
+    const i = ids[x]!;
     out[`sh_${i}_name`] = r["이름"]!;
     const share = n(r["지분율"]); if (share !== undefined) out[`sh_${i}_share`] = share <= 1 ? share * 100 : share;
     if (r["미성년자"]) out[`sh_${i}_minor`] = r["미성년자"] === "예" ? "예" : "아니오";
