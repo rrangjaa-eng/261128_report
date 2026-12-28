@@ -26,7 +26,6 @@
   .tool-btn:not(.primary):not(.is-main):not([aria-pressed="true"]):not(.kdoc *), .ev-btn:not(.kdoc *) { background: var(--paper); }
   .ev-btn:not(.kdoc *), .rv-btn:not(.pri):not([aria-pressed="true"]):not([aria-expanded="true"]) { border-color: var(--btn-line); }
   .tool-btn:not(.primary):not(.is-main):not(.is-danger):not([aria-pressed="true"]):not(:disabled):not(.kdoc *):hover, .ev-btn:not(.kdoc *):hover, .ev-btn[aria-expanded="true"]:not(.kdoc *), .rv-btn:not(.pri):not(:disabled):hover { border-color: var(--ink); background: var(--paper); }
-  .ft-pager .tool-btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
 
   /* 화면 위쪽 부분 단추(.menu-seg): 상자 한 줄, 고른 것만 노랑(승인 시안 2026-12-25) */
   .menu-seg { border-color: var(--btn-line); background: var(--paper); }

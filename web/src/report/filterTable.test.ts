@@ -20,13 +20,9 @@ describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고�
   });
 });
 
-describe("휴대폰 표(2026-12-04 제안서 12번, 사용자 「한 쪽 15줄」)", () => {
-  it("휴대폰은 한 쪽 15줄(표 상한이 더 작으면 상한), PC는 12줄", async () => {
-    const { perPage, PHONE_ROWS } = await import("../pager");
-    expect(PHONE_ROWS).toBe(15);
-    expect(perPage(true, 50, 12)).toBe(15);
-    expect(perPage(true, 8, 12)).toBe(8);
-    expect(perPage(false, 50, 12)).toBe(12);
+describe("긴 표는 쪽으로 나누지 않는다(사용자 카드 B안, 2026-12-28)", () => {
+  it("쪽 넘기는 단추·한 쪽 줄 수가 없다", () => {
+    expect(ftWrap("x", { find: "이름" }, "<table></table>")).not.toMatch(/ft-pager|data-ftp|data-limit|이전|다음/);
   });
   it("쌓는 표는 머리줄 정렬 단추를 고르기 상자 하나로도 낸다(휴대폰에서만 보임)", () => {
     // ftSort 로 만든 머리칸 그대로(머리칸 모양이 바뀌면 이 시험이 깨지게)
@@ -81,7 +77,7 @@ describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶�
     expect(ftAttrs({ q: "가", by: { month: "03|12월", team: "1|기획" } })).toContain(' data-by-month="03|12월" data-by-team="1|기획"');
   });
   it("처음에는 첫 묶음만 펴고, 누른 것을 기억하며, 거르거나 찾는 동안에는 모두 편다(그때 접은 것만 빼고)", () => {
-    const s: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, page: 0 }, names = ["가", "나", "다"];
+    const s: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, more: 15 }, names = ["가", "나", "다"];
     const open = () => names.filter((n) => groupOpen(s, { k: "all" }, names, n));
     expect(open()).toEqual(["가"]);
     toggleGroup(s, { k: "all" }, names, "나"); expect(open()).toEqual(["가", "나"]);
@@ -92,7 +88,7 @@ describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶�
     s.open = []; expect(open()).toEqual([]);
   });
   it("처음 접어 둘 묶음을 정하면 나머지는 모두 펴고, 처음 고른 칸(예: 최근 90일)은 거르는 중으로 보지 않는다", () => {
-    const s: FtState = { k: "all", q: "", g: "90", sort: "", dir: 1, page: 0 }, names = ["가", "나", "다"], def = { k: "all", g: "90", shut: ["다"] };
+    const s: FtState = { k: "all", q: "", g: "90", sort: "", dir: 1, more: 15 }, names = ["가", "나", "다"], def = { k: "all", g: "90", shut: ["다"] };
     const open = () => names.filter((n) => groupOpen(s, def, names, n));
     expect(open()).toEqual(["가", "나"]);
     toggleGroup(s, def, names, "다"); expect(open()).toEqual(names);
@@ -125,13 +121,16 @@ describe("고르는 값에 빈칸이 있어도 한 덩어리(거래처코드 없
 });
 
 describe("남겨 둔 거르기가 이 표에 이제 없으면 처음 모습으로(빈 표가 되지 않게)", () => {
-  const d: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, page: 0 }, none = { k: [], g: [], sort: [], by: [] };
+  const d: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, more: 15 }, none = { k: [], g: [], sort: [], by: [] };
   it("거르기 단추가 하나도 없는 표에 예전 단추·고르는 칸·정렬·묶음이 남아 있어도", () => {
     expect(keepUsable({ ...d, k: "issue", g: "영업", sort: "old", dir: -1, by: "gone", open: ["x"], q: "찾기" }, d, none)).toEqual({ ...d, q: "찾기" });
   });
   it("있는 것은 그대로", () => {
     const s: FtState = { ...d, k: "a", g: "영업", sort: "amt", dir: -1, by: "team", open: ["x"] };
     expect(keepUsable(s, d, { k: ["all", "a"], g: ["", "영업"], sort: ["amt"], by: ["side", "team"] })).toEqual(s);
+  });
+  it("휴대폰에서 더 본 줄 수는 남겨 둔 값을 쓰지 않는다(열 때마다 처음 15건, 예전 쪽 번호도 버림)", () => {
+    expect(keepUsable({ ...d, more: 60, page: 3 } as FtState, d, none)).toEqual(d);
   });
   it("처음 고른 것이 따로 있으면 그것으로", () => {
     const def: FtState = { ...d, k: "late", g: "90", sort: "date", dir: -1 };

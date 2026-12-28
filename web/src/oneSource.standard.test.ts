@@ -1,8 +1,8 @@
 // 화면 부품 한 곳(2026-12-25 사용자 카드 「전부, 위험한 순서로」 4묶음): 찾기·짧은 날짜·파일 내려받기·점검 상태 이름을 화면마다 따로 만들지 않는다.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mdDot, mdKo, mdPad, mdSlash } from "./calc/util";
-import { PAGE_OFF, perPage } from "./pager";
-import { pageTable } from "./secTabs";
+import { MORE_OFF } from "./pager";
+import { moreTable } from "./secTabs";
 
 type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string[] };
 const fs = (await import("node:" + "fs")) as Fs;
@@ -34,21 +34,20 @@ describe("화면 부품 한 곳", () => {
     expect(hits("download.ts", /createObjectURL/)).toEqual([]);
     expect(hits("checkState.ts", /unknown: "미확인"/)).toEqual([]);
   });
-  it("휴대폰 표는 한 쪽 15줄(사용자 2026-12-04), 표가 정한 상한이 더 작으면 상한", () => {
-    expect([perPage(true, Infinity, 12), perPage(true, 6, 6), perPage(false, Infinity, 12), perPage(false, 10, 12)]).toEqual([15, 6, 12, 10]);
+  it("근거 표(moreTable)는 휴대폰에서 15건 넘는 줄에만 표시를 붙인다", () => {
+    const rows = Array.from({ length: 20 }, () => { const c = new Set<string>(); return { matches: () => false, nextElementSibling: null, classList: { contains: (x: string) => c.has(x), toggle: (x: string, on: boolean) => (on ? c.add(x) : c.delete(x)) } }; });
+    const el = () => ({ append() {}, setAttribute() {}, addEventListener() {}, style: {}, dataset: {} });
+    vi.stubGlobal("document", { createElement: el });
+    moreTable({ tBodies: [{ rows, after() {} }], rows: [{ cells: [{ colSpan: 1 }] }], dataset: {} } as never);
+    expect(rows.map((r) => r.classList.contains(MORE_OFF)).indexOf(true)).toBe(15);
   });
-  it("근거 표(pageTable)도 휴대폰에서 15줄, fixed 표는 정한 줄 수", () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    vi.stubGlobal("document", { createElement: () => ({ setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [], addEventListener() {} }) });
-    const shown = (n: number, pc: number, opt: { fixed?: boolean }) => {
-      const rows = Array.from({ length: n }, () => { const c = new Set<string>(); return { matches: () => false, nextElementSibling: null, classList: { contains: (x: string) => c.has(x), toggle: (x: string, on: boolean) => (on ? c.add(x) : c.delete(x)) } }; });
-      pageTable({ tBodies: [{ rows }], dataset: {}, closest: () => null, after() {} } as never, pc, opt);
-      return rows.filter((r) => !r.classList.contains(PAGE_OFF)).length;
-    };
-    expect([shown(20, 10, {}), shown(20, 6, { fixed: true })]).toEqual([15, 6]);
+  it("표·목록을 쪽으로 나누는 길이 남아 있지 않다(사용자 카드 B안 2026-12-28: 표 안에서 이어 보기)", () => {
+    expect(hits("", /ft-pager|data-ftp|data-tp=|cutPages|pageTable|pageList|pagerText|perPage|pg-off|PAGE_OFF/)).toEqual([]);
+    const dir = new URL("styles/", src);
+    for (const f of fs.readdirSync(dir)) expect(fs.readFileSync(new URL(f, dir), "utf8"), f).not.toMatch(/ft-pager|ft-pn|pg-off/);
   });
-  it("휴대폰 줄 수를 화면에서 따로 정하지 않는다(카드 목록 pageList 하나만 예외)", () => {
-    expect(hits("pager.ts", /isNarrow\(\) \? \d/).length).toBe(1);
+  it("휴대폰에서 보일 줄 수를 화면에서 따로 정하지 않는다", () => {
+    expect(hits("pager.ts", /isNarrow\(\) \? \d/)).toEqual([]);
   });
   it("전표의 줄은 groupByVoucher 묶음에서 찾는다: 분개장 전체를 전표마다 다시 훑지 않는다", () => {
     const scan = /\.filter\(\((\w+)\) => (\1\.date === [\w.]+ && \1\.voucher === |\w+\.has\(voucherKey\(\1\)\))/;

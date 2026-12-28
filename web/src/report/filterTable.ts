@@ -2,9 +2,9 @@
 // 다시 그리지 않고 줄에 class 만 붙였다 뗀다(ft-off). 딸린 줄(근거 전표·펼친 내용)은 몇 개든 윗줄과 같은 표시를 받는다(pager.ts markRow).
 import { findWords, hasWords } from "../find";
 import { esc } from "./format";
-import { fitBox } from "../secTabs";
+import { pageToTop } from "../fit";
 import { keepGet, keepSet } from "../keep";
-import { cutPages, heightBelow, isNarrow, isRowOff, isSelectedRow, markRow, ownOverflow, PAGE_OFF, pageOf, pagerText, perPage, headRow, pageText, tailRows, TAIL_ROW } from "../pager";
+import { colsOf, headRow, isRowOff, isSelectedRow, markRow, MORE_OFF, moreButton, moreCut, moreFor, onNarrow, PHONE_ROWS, SHUT_OFF, tailRows, TAIL_ROW } from "../pager";
 import { amt, cnt, pct, signedAmt, sumWithUnknown, unknownNote } from "../calc/money";
 import { projectMargin } from "../calc/profit";
 
@@ -26,8 +26,6 @@ export interface FtOpt {
   chips2?: { label: string; chips: FtChip[] };
   /** 찾기 칸 안내(무엇으로 찾는지). */
   find: string;
-  /** 한 쪽에 보일 줄 수의 상한. 실제 쪽 크기는 화면에 맞춘 줄 수(PC는 화면에 맞춘 값, 휴대폰 15)와 이 값 중 작은 것(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」 → 「더 보기」 대신 쪽 나누기). */
-  limit?: number;
   /** 휴대폰에서 줄을 칸 이름과 함께 세로로 쌓는다(가로 넘침 없이). */
   stack?: boolean;
   /** 묶어 보기: 고를 기준들(첫 것이 처음 기준)과 묶음마다 들어갈 소계 줄 <tr class="ft-gh">의 틀. 줄의 data-by-<기준>("순서|이름")으로 묶는다.
@@ -61,12 +59,11 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const sortSel = sorts.length
     ? `<label class="ft-group ft-sortsel-l"><span class="vh">정렬</span><select class="ft-sortsel" aria-label="정렬"><option value="">정렬: 처음 순서</option>${sorts.map(([, c, f, l]) => [f, String(-Number(f))].map((d) => `<option value="${c}|${d}">${l} ${d === "1" ? "▲" : "▼"}</option>`).join("")).join("")}</select></label>`
     : "";
-  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}${o.group?.def ? ` data-gdef="${esc(o.group.def)}"` : ""}${o.by ? ` data-by="${esc(o.by.options[0]!.k)}"${o.by.shut ? ` data-shut="${esc(JSON.stringify(o.by.shut))}"` : ""}${o.by.always ? ` data-always="${esc(JSON.stringify(o.by.always))}"` : ""}${o.by.notes ? ` data-notes="${esc(JSON.stringify(o.by.notes))}"` : ""}` : ""}>
+  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}${o.group?.def ? ` data-gdef="${esc(o.group.def)}"` : ""}${o.by ? ` data-by="${esc(o.by.options[0]!.k)}"${o.by.shut ? ` data-shut="${esc(JSON.stringify(o.by.shut))}"` : ""}${o.by.always ? ` data-always="${esc(JSON.stringify(o.by.always))}"` : ""}${o.by.notes ? ` data-notes="${esc(JSON.stringify(o.by.notes))}"` : ""}` : ""}>
 <div class="ft-bar no-print">${by}${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}${sortSel}<label class="ft-find"><span class="vh">검색</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `검색: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>${o.by ? `<template class="ft-gh-t">${o.by.head}</template>` : ""}
 <p class="ft-empty meta" hidden>조건에 맞는 것이 없습니다.</p>
-<nav class="ft-pager no-print" aria-label="페이지" hidden><button type="button" class="tool-btn" data-ftp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-ftp="1">다음 ›</button></nav>
 </div>`;
 }
 
@@ -86,7 +83,7 @@ export const ftSumText = (vals: readonly (string | undefined)[], o: { sign?: boo
 /** 정렬되는 머리칸: docs.table 의 칸 이름 대신 넣는다("…|n" 은 숫자 칸). */
 export const ftSort = (label: string, col: string, first: 1 | -1 = -1) => `<button type="button" class="ft-sort" data-col="${esc(col)}" data-first="${first}">${esc(label)}<span class="ft-dir" aria-hidden="true"></span></button>`;
 
-export interface FtState { k: string; q: string; g: string; sort: string; dir: 1 | -1; /** 쪽(0부터). */ page: number;
+export interface FtState { k: string; q: string; g: string; sort: string; dir: 1 | -1; /** 휴대폰에서 편 건수(PC 는 모든 줄이 이어진다). */ more: number;
   /** 묶어 보기 기준. */ by?: string; /** 펴 둔 묶음(없으면 첫 묶음만). */ open?: string[]; /** 거르거나 찾는 동안 접은 묶음(at = 그때의 거르기). */ shut?: { at: string; xs: string[] } }
 
 const filterSig = (s: FtState) => `${s.k}\n${s.g}\n${s.q.trim()}`;
@@ -136,34 +133,6 @@ function markWords(box: HTMLElement, rows: HTMLElement[], words: string[]) {
 }
 
 
-/** 화면에 놓는 것 하나: 줄, 또는 접힌 묶음(el 없음, 소계 줄만). g = 묶음 이름. */
-interface Unit { el: HTMLElement | null; g?: string }
-/** 쪽마다 첫 것의 번호. PC에서 표가 보이면 거른 줄을 모두 보인 채 줄마다(딸린 줄 포함) 높이를 재고, 감싼 칸에서 첫 줄 위·합계 줄·쪽 넘기기 줄·표 아래 짧은 것 몫을 뺀 높이만큼씩 싣는다(pager.ts cutPages).
- *  묶어 보면 쪽마다 그 쪽에 든 묶음의 소계 줄 높이도 센다. box.dataset.fitCut = 그래도 넘쳐 덜어 낸 높이(ftApply 가 한 번 더 맞출 때). 휴대폰·안 보이는 표는 per 줄씩. */
-function cutsOf(box: HTMLElement, units: Unit[], heads: Map<string, HTMLElement>, per: number, lim: number): number[] {
-  const even = (n: number) => Array.from({ length: Math.max(1, Math.ceil(units.length / n)) }, (_, i) => i * n);
-  const sc = box.offsetParent ? fitBox(box) : null;
-  if (isNarrow() || !sc || sc.clientHeight <= 0 || !units.length) { delete box.dataset.fitW; return even(per); }
-  const on = new Set(units.map((u) => u.el));
-  for (const r of rowsOf(box)) { markRow(r, "ft-off", !on.has(r)); markRow(r, PAGE_OFF, false); }
-  heads.forEach((h) => h.classList.remove(PAGE_OFF));
-  const table = box.querySelector<HTMLElement>("table"), pager = box.querySelector<HTMLElement>(":scope > .ft-pager");
-  if (table) table.hidden = false;
-  if (pager) pager.hidden = false;
-  const height = (e: Element) => e.getBoundingClientRect().height;
-  const hs = units.map((u) => ({ g: u.g, h: u.el ? tailRows(u.el).reduce((h, n) => h + height(n), height(u.el)) : 0 }));
-  const body = box.querySelector<HTMLTableElement>("table")!.tBodies[0]!.getBoundingClientRect();
-  const sb = sc.getBoundingClientRect(), cs = getComputedStyle(sc);
-  const top = body.top - sb.top - (parseFloat(cs.borderTopWidth) || 0);   // 칸 보이는 위 끝에서 첫 줄까지(지금 구른 만큼 포함)
-  // 줄 묶음(tbody) 아래 표 끝까지(합계 줄 tfoot·감싼 칸 여백·테두리)도 쪽마다 붙으므로 뺀다.
-  const foot = Math.max(0, (box.querySelector<HTMLElement>(":scope > .ft-scroll")?.getBoundingClientRect().bottom ?? 0) - body.bottom);
-  const nav = pager ? pager.getBoundingClientRect().height + (parseFloat(getComputedStyle(pager).marginTop) || 0) : 0;
-  const below = heightBelow(box, sc);
-  const room = sc.clientHeight - (parseFloat(cs.paddingBottom) || 0) - (top + sc.scrollTop) - foot - nav - (below < sc.clientHeight * 0.4 ? below : 0) - Number(box.dataset.fitCut ?? 0) - 4;
-  box.dataset.fitW = String(Math.round(box.getBoundingClientRect().width));
-  return cutPages(hs, (g) => (heads.has(g) ? height(heads.get(g)!) : 0), room, lim);
-}
-
 const cap = (c: string) => `${c.charAt(0).toUpperCase()}${c.slice(1)}`;
 /** 합계 칸을 채운다: [data-ft-sum="칸"] 합(data-ft-sign = 부호를 붙임, data-ft-known = 빈 값은 견줄 것이 없는 줄이라 세지 않음, data-ft-unk="칸" = 못 읽은 건수를 뒤에), [data-ft-less="앞칸,뒤칸"] 앞 합 − 뒤 합, [data-ft-margin="매출칸,원가칸"] 수익률(원가가 0원 이하면 —), [data-ft-pct="칸"] 그 합이 data-ft-of(전체)에서 차지하는 비율, [data-ft-n] 건수, [data-ft-miss="칸"] 그 칸이 빈 줄 수. 합계 줄과 묶음 소계 줄이 함께 쓴다. */
 function fillSums(cells: (sel: string) => NodeListOf<HTMLElement>, rows: readonly HTMLElement[]) {
@@ -177,7 +146,7 @@ function fillSums(cells: (sel: string) => NodeListOf<HTMLElement>, rows: readonl
   cells("[data-ft-miss]").forEach((c) => { const n = vals(c.dataset.ftMiss!).filter((v) => !v).length; c.textContent = n ? ` · ${c.dataset.ftLabel} ${cnt(n)}` : ""; });
 }
 
-/** 줄을 옮기면 브라우저가 그 안의 초점을 놓친다(쪽을 다시 재기만 해도). 옮기기 전에 부르고, 돌려받은 함수로 되살린다. */
+/** 줄을 옮기면 브라우저가 그 안의 초점을 놓친다(순서가 그대로여도). 옮기기 전에 부르고, 돌려받은 함수로 되살린다. */
 export function holdFocus(box: HTMLElement): () => void {
   const act = document.activeElement;
   return () => { if (act instanceof HTMLElement && act !== document.activeElement && box.contains(act)) act.focus({ preventScroll: true }); };
@@ -204,17 +173,10 @@ function drawHeads(box: HTMLElement, body: HTMLElement, names: readonly string[]
   return out;
 }
 
-/** 지금 화면에 보인 줄(줄 이름). 표를 다시 그리면 줄이 새것이라, 보던 줄인지는 이것으로 안다. */
-const shown = new WeakMap<FtState, ReadonlySet<string>>();
-const rowName = (r: HTMLElement) => r.dataset.x ?? r.id;
-/** 쪽을 다시 나누기 전에(너비가 바뀜·표를 다시 그림): 보던 줄이 든 쪽을 다시 연다(펴 둔 줄 → 고른 줄 → 지금 쪽 첫 줄). 쪽 번호만 지키면 보던 줄이 다른 쪽으로 숨는다.
- *  새로 그린 표는 앞서 보이던 줄 가운데서 고른다: 줄을 펴 두고 다른 쪽을 보고 있었으면 그 쪽 그대로. */
-function keepPlace(box: HTMLElement, s: FtState): void {
-  if (s.page < 0) return;
-  const was = shown.get(s), on = rowsOf(box).filter((r) => (box.dataset.fitW ? !isRowOff(r) : was?.has(rowName(r))));
-  const row = on.find((r) => tailRows(r).some((t) => t.matches("tr.xr") && !t.hidden)) ?? on.find(isSelectedRow) ?? (box.dataset.fitW ? on[0] : undefined);
-  if (row) { row.dataset.want = "1"; s.page = -1; }
-}
+/** 표마다 「더 보기」 단추에 보인 수를 알리는 함수. */
+const moreOf = new WeakMap<HTMLElement, (shown: number, total: number) => void>();
+/** 휴대폰에서도 꼭 보여야 하는 줄: 찾아온 줄(#own/<항목>, want)·고른 줄·펴 둔 줄. */
+const mustShow = (r: HTMLElement) => r.dataset.want === "1" || isSelectedRow(r) || tailRows(r).some((t) => t.matches("tr.xr") && !t.hidden);
 
 /** 한 표에 지금 상태를 입힌다. */
 export function ftApply(box: HTMLElement, s: FtState) {
@@ -244,30 +206,21 @@ export function ftApply(box: HTMLElement, s: FtState) {
   back();
   const q = s.q.trim().toLowerCase();
   const words = findWords(q);
-  const lim = Number(box.dataset.limit ?? 50);
   const hits = ord.filter((r) => okOfState(r, s, words)), hit = hits.length;
   const def = defOf(box), names = by ? groupNames(hits.map(grp), listOf(box.dataset.always) ?? [], filtering(s, def)) : [];
   const heads = drawHeads(box, tbody, names, hits, grp), shutG = new Set(names.filter((n) => !groupOpen(s, def, names, n)));
   heads.forEach((h, n) => { const b = h.querySelector("button"); b?.setAttribute("aria-expanded", String(!shutG.has(n))); });
-  const units: Unit[] = by ? names.flatMap<Unit>((n) => (shutG.has(n) || !hits.some((r) => grp(r) === n) ? [{ el: null, g: n }] : hits.filter((r) => grp(r) === n).map((el) => ({ el, g: n })))) : hits.map((el) => ({ el }));
-  // 쪽 나누기(공용 pager.ts): PC는 줄마다 잰 높이로 칸을 꽉 채운다(딸린 줄·합계 줄·쪽 넘기기 줄 몫까지). 휴대폰과 아직 안 보이는 표는 정한 줄 수.
-  if (!box.dataset.fitFix) delete box.dataset.fitCut;
-  const cuts = cutsOf(box, units, heads, perPage(isNarrow(), lim, 12), lim);
-  const pages = cuts.length;
-  // 고른 줄을 지킨다: #own/<항목>으로 온 줄(want), 없으면 지금 고른 줄(is-target·is-sel)이 든 쪽. 거르기·정렬·찾기를 바꿔도(page = -1) 그 줄이 보인다.
-  const ask = s.page;   // 한 번 더 맞출 때도 같은 요청(-1 = 고른 줄이 든 쪽)으로 쪽을 다시 고른다
-  if (s.page < 0) {
-    const i = units.findIndex((u) => u.el?.dataset.want === "1"), j = i >= 0 ? i : units.findIndex((u) => !!u.el && isSelectedRow(u.el));
-    s.page = j < 0 ? 0 : pageOf(cuts, j);
-  }
-  s.page = Math.min(Math.max(0, s.page), pages - 1);
-  const from = cuts[s.page]!, to = cuts[s.page + 1] ?? units.length, page = units.slice(from, to);
-  const on = new Set(page.flatMap((u) => (u.el ? [u.el] : []))), onG = new Set(page.map((u) => u.g));
-  heads.forEach((h, n) => h.classList.toggle(PAGE_OFF, !onG.has(n)));
-  // 거른 줄(ft-off)은 인쇄에도 빠지고, 다른 쪽 줄과 접힌 묶음의 줄(pg-off)은 화면에서만 숨긴다(인쇄 = 거른 결과 모든 줄, 사용자 카드 Q9).
-  const hitSet = new Set(hits);
-  for (const r of ord) { markRow(r, "ft-off", !hitSet.has(r)); markRow(r, PAGE_OFF, hitSet.has(r) && !on.has(r)); }
-  shown.set(s, new Set([...on].map(rowName).filter(Boolean)));
+  // 차례대로 놓이는 것: 줄, 접힌 묶음의 이름 줄(row = false).
+  const units = by ? names.flatMap((n) => { const xs = shutG.has(n) ? [] : hits.filter((r) => grp(r) === n); return xs.length ? xs.map((el) => ({ row: true, el })) : [{ row: false, el: heads.get(n)! }]; }) : hits.map((el) => ({ row: true, el }));
+  const open = units.filter((u) => u.row).map((u) => u.el);
+  open.forEach((r, i) => { if (mustShow(r)) s.more = Math.max(s.more, moreFor(i)); });
+  for (const r of ord) delete r.dataset.want;
+  // 거른 줄(ft-off)은 인쇄에도 빠지고, 접은 묶음의 줄(shut-off)과 휴대폰에서 아직 안 편 줄(more-off)은 화면에서만 숨긴다(인쇄 = 거른 결과 모든 줄, 사용자 카드 Q9).
+  const cut = moreCut(units, s.more), seen = new Set(units.slice(0, cut).map((u) => u.el)), later = new Set(units.slice(cut).map((u) => u.el)), hitSet = new Set(hits);
+  for (const r of ord) { const hit = hitSet.has(r); markRow(r, "ft-off", !hit); markRow(r, SHUT_OFF, hit && shutG.has(grp(r))); markRow(r, MORE_OFF, later.has(r)); }
+  heads.forEach((h, n) => h.classList.toggle(MORE_OFF, !(seen.has(h) || open.some((r) => seen.has(r) && grp(r) === n))));
+  if (!moreOf.has(box)) moreOf.set(box, moreButton(tbody, colsOf(tbody.parentElement as HTMLTableElement), () => { s.more += PHONE_ROWS; ftApply(box, s); }));
+  moreOf.get(box)!(Math.min(s.more, open.length), open.length);
   const total = rows.length;
   const count = box.querySelector<HTMLElement>(":scope > .ft-count");
   if (count) count.textContent = hit === total ? `${cnt(total)}건` : `${cnt(total)}건 중 ${cnt(hit)}건`;
@@ -275,24 +228,9 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (empty) empty.hidden = hit > 0;
   const table = box.querySelector<HTMLElement>("table");
   if (table) table.hidden = hit === 0;
-  // 합계 줄(tfoot 의 [data-ft-sum="칸"]·[data-ft-n]): 쪽이 아니라 거른 줄 전부의 합과 건수. 거르기·찾기를 따라 바뀐다.
+  // 합계 줄(tfoot 의 [data-ft-sum="칸"]·[data-ft-n]): 거른 줄 전부의 합과 건수. 거르기·찾기를 따라 바뀐다.
   fillSums((sel) => box.querySelectorAll<HTMLElement>(`:scope > .ft-scroll > table > tfoot ${sel}`), hits);
-  markWords(box, [...on], words);
-  // 맞춘 뒤에도 칸이 넘치면(재는 사이 모양이 바뀜) 넘친 만큼 덜고 한 번 더 맞춘다.
-  // 덜어 낼 높이는 맞출 때마다 새로 잰다(쌓지 않음). 이 표 몫(쪽 넘김 줄·바로 아래 짧은 것)이 넘친 만큼만.
-  if (!isNarrow() && pages > 1 && box.dataset.fitW && !box.dataset.fitFix) {
-    const sc = fitBox(box), pg = box.querySelector<HTMLElement>(":scope > .ft-pager");
-    const over = sc ? ownOverflow(pg && !pg.hidden ? pg : box, sc, heightBelow(box, sc)) : 0;
-    if (over > 2) { box.dataset.fitCut = String(Math.round(over)); box.dataset.fitFix = "1"; s.page = ask; ftApply(box, s); delete box.dataset.fitFix; return; }
-  }
-  for (const r of ord) delete r.dataset.want;   // 한 번 더 맞춘 뒤에 지운다(그 전에 지우면 #own 으로 온 줄을 다시 못 찾음)
-  const pager = box.querySelector<HTMLElement>(":scope > .ft-pager");
-  if (pager) {
-    pager.hidden = pages <= 1;
-    const pn = pager.querySelector(".ft-pn");
-    if (pn) pn.textContent = by ? pageText(s.page, pages) : pagerText(s.page, pages, from, to, hit);
-    pager.querySelectorAll<HTMLButtonElement>("[data-ftp]").forEach((b) => { b.disabled = b.dataset.ftp === "-1" ? s.page === 0 : s.page >= pages - 1; });
-  }
+  markWords(box, open, words);
   box.querySelectorAll<HTMLButtonElement>(".ft-chip:not(.ft-chip2)").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ftk === s.k)));
   box.querySelectorAll<HTMLButtonElement>(".ft-chip2[data-ftg]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.ftg ?? "") === s.g)));
   box.querySelectorAll<HTMLButtonElement>("[data-ftby]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ftby === by)));
@@ -312,13 +250,14 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (si) { const v = s.sort ? `${s.sort}|${s.dir}` : ""; if (si.value !== v) si.value = v; }
 }
 
-export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: box.dataset.gdef ?? "", sort: box.dataset.sort ?? "", dir: box.dataset.dir === "-1" ? -1 : 1, page: 0 });
+export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: box.dataset.gdef ?? "", sort: box.dataset.sort ?? "", dir: box.dataset.dir === "-1" ? -1 : 1, more: PHONE_ROWS });
 
 /** 이 표에서 고를 수 있는 것(거르기 단추·고르는 칸 값·정렬 칸·묶어 보기 기준). */
 export interface FtHas { k: string[]; g: string[]; sort: string[]; by: string[] }
-/** 남겨 둔 거르기 중 이 표에 이제 없는 것은 처음 모습으로(안 보이는 거르기·정렬이 남아 빈 표가 되지 않게). 단추가 하나도 없는 표도 같다. */
+/** 남겨 둔 거르기 중 이 표에 이제 없는 것은 처음 모습으로(안 보이는 거르기·정렬이 남아 빈 표가 되지 않게). 단추가 하나도 없는 표도 같다. 휴대폰에서 편 건수는 열 때마다 처음부터. */
 export function keepUsable(s: FtState, d: FtState, has: FtHas): FtState {
-  const n = { ...s };
+  const n = { ...s, more: d.more };
+  delete (n as { page?: number }).page;   // 쪽을 나누던 때(2026-12-28 전)의 기록
   if (n.k !== "all" && !has.k.includes(n.k)) n.k = d.k;
   if (n.g !== "" && !has.g.includes(n.g)) n.g = d.g;
   if (n.sort && n.sort !== d.sort && !has.sort.includes(n.sort)) { n.sort = d.sort; n.dir = d.dir; }
@@ -329,6 +268,33 @@ const hasOf = (box: HTMLElement): FtHas => {
   const data = (sel: string, key: string) => Array.from(box.querySelectorAll<HTMLElement>(sel)).map((b) => b.dataset[key] ?? ""), opts = (sel: string) => Array.from(box.querySelector<HTMLSelectElement>(sel)?.options ?? []).map((o) => o.value);
   return { k: [...data(".ft-chip:not(.ft-chip2)", "ftk"), ...opts(".ft-more")], g: [...data(".ft-chip2[data-ftg]", "ftg"), ...opts(".ft-g")], sort: data(".ft-sort", "col"), by: data("[data-ftby]", "ftby") };
 };
+
+const barOf = (box: HTMLElement) => box.querySelector<HTMLElement>(":scope > .ft-bar"), theadOf = (box: HTMLElement) => box.querySelector<HTMLElement>(":scope > .ft-scroll > table > thead");
+function stickAt(box: HTMLElement) {
+  box.style.setProperty("--ft-bar", `${barOf(box)?.offsetHeight ?? 0}px`);
+  box.style.setProperty("--ft-head", `${theadOf(box)?.offsetHeight ?? 0}px`);
+}
+/** 표를 굴리는 칸(PC). 휴대폰은 쪽 전체가 구르므로 없다. */
+function rollBox(box: HTMLElement): HTMLElement | null {
+  for (let p = box.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p === document.body ? null : p;
+  return null;
+}
+/** 거르기·찾기·정렬을 바꾼 뒤: 고른 줄이 있으면 그 줄이 보이게, 없으면 지나온 표의 맨 위로(바뀐 결과를 처음부터 본다). 휴대폰은 찾기 칸이 붙어 있지 않아 늘 표 맨 위로(치던 칸이 화면 밖으로 나가지 않게). */
+function toStart(box: HTMLElement) {
+  const sc = rollBox(box);
+  if (!sc) { pageToTop(box); return; }
+  const sel = rowsOf(box).find((r) => isSelectedRow(r) && !isRowOff(r));
+  if (sel) { sel.scrollIntoView({ block: "nearest" }); return; }
+  const over = sc.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  if (over > 0) sc.scrollTop -= over;
+}
+/** 붙어 있는 묶음 이름을 눌러 접은 뒤: 그 이름이 머리줄 바로 아래에 그대로 있게 굴린다(다른 묶음 한가운데로 떨어지지 않게). 줄(tr)의 자리는 칸이 붙어 있어도 제자리다. */
+function keepGroup(box: HTMLElement, h: HTMLElement) {
+  const sc = rollBox(box), th = theadOf(box)?.querySelector("th");
+  if (!sc || !th) return;
+  const over = th.getBoundingClientRect().bottom - h.getBoundingClientRect().top;
+  if (over > 0) sc.scrollTop -= over;
+}
 
 /** 표 묶음을 움직인다. 상태는 states 에 남아 다시 그려도 그대로다. 표 안의 다른 버튼(전표·잇기)은 건드리지 않는다. */
 export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
@@ -342,6 +308,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     }
     return s;
   };
+  const changed = (box: HTMLElement, s: FtState) => { s.more = PHONE_ROWS; ftApply(box, s); toStart(box); keepSet(`ft:${box.dataset.ft}`, s); };
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const box = t.closest<HTMLElement>(".ft");
@@ -349,21 +316,19 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     const s = stateOf(box);
     const chip = t.closest<HTMLButtonElement>(".ft-chip");
     const sort = t.closest<HTMLButtonElement>(".ft-sort");
-    const pg = t.closest<HTMLButtonElement>("[data-ftp]"), gh = t.closest<HTMLElement>("tr.ft-gh"), byB = t.closest<HTMLElement>("[data-ftby]");
-    if (byB) { s.by = byB.dataset.ftby!; delete s.open; delete s.shut; s.page = -1; }
-    else if (gh) { toggleGroup(s, defOf(box), Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), gh.dataset.gh!); s.page = Math.max(0, s.page); }
-    else if (chip?.classList.contains("ft-chip2")) { s.g = chip.dataset.ftg ?? ""; s.page = -1; }
-    else if (chip) { s.k = chip.dataset.ftk ?? "all"; s.page = -1; }
+    const gh = t.closest<HTMLElement>("tr.ft-gh"), byB = t.closest<HTMLElement>("[data-ftby]");
+    if (byB) { s.by = byB.dataset.ftby!; delete s.open; delete s.shut; }
+    else if (gh) { toggleGroup(s, defOf(box), Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), gh.dataset.gh!); ftApply(box, s); keepGroup(box, gh); keepSet(`ft:${box.dataset.ft}`, s); return; }
+    else if (chip?.classList.contains("ft-chip2")) { s.g = chip.dataset.ftg ?? ""; }
+    else if (chip) { s.k = chip.dataset.ftk ?? "all"; }
     else if (sort) {
       const c = sort.dataset.col ?? "";
       // 누를 때마다: 처음 방향(금액은 큰 것부터, 글자·번호는 가나다·작은 번호부터) → 반대 → 처음 순서.
       const first = (Number(sort.dataset.first) || -1) as 1 | -1;
       if (s.sort !== c) { s.sort = c; s.dir = first; } else if (s.dir === first) s.dir = (-first) as 1 | -1; else s.sort = "";
-      s.page = -1;   // 고른 줄이 있으면 그 줄이 든 쪽, 없으면 첫 쪽
-    } else if (pg) { s.page += Number(pg.dataset.ftp); ftApply(box, s); keepSet(`ft:${box.dataset.ft}`, s); box.scrollIntoView?.({ block: "nearest" }); return; }
+    }
     else return;
-    ftApply(box, s);
-    keepSet(`ft:${box.dataset.ft}`, s);
+    changed(box, s);
   });
   root.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
@@ -375,31 +340,26 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     else if (t.classList.contains("ft-more")) s.k = (t as HTMLSelectElement).value || "all";
     else if (t.classList.contains("ft-sortsel")) { const [c, d] = (t as HTMLSelectElement).value.split("|"); s.sort = c ?? ""; s.dir = d === "1" ? 1 : -1; }
     else s.g = (t as HTMLSelectElement).value;
-    s.page = -1;
-    ftApply(box, s);
-    keepSet(`ft:${box.dataset.ft}`, s);
+    changed(box, s);
   });
-  const refit = (b: HTMLElement) => { const s = stateOf(b); keepPlace(b, s); ftApply(b, s); };
-  // 숨어 있던 표(다른 메뉴·작은 탭)가 처음 보이면 그때 쪽 크기를 잰다.
-  // 너비가 바뀌면(창 크기·휴대폰↔PC) 덜어 낸 높이를 버리고 다시 잰다. 쪽을 넘겨 높이만 바뀐 것에는 반응하지 않는다.
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if (e.contentRect.height > 0 && b.isConnected && String(Math.round(b.getBoundingClientRect().width)) !== (b.dataset.fitW ?? "")) { delete b.dataset.fitCut; refit(b); } })) : null;
-  root.addEventListener("stab-show", () => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { if (!b.dataset.fitW && b.offsetParent) ftApply(b, stateOf(b)); }));
+  onNarrow(() => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => ftApply(b, stateOf(b))));
+  // 붙는 줄(찾기 줄·머리줄)의 높이를 표마다 재 둔다: 머리줄은 찾기 줄 아래, 묶음 이름은 머리줄 아래에 붙는다(11-site-frame.css).
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => new Set(es.map((e) => e.target.closest<HTMLElement>(".ft"))).forEach((b) => { if (b?.offsetParent) stickAt(b); })) : null;
   return {
     /** 다시 그린 뒤 모든 표에 상태를 입힌다. */
-    applyAll() { root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { refit(b); ro?.observe(b); }); },
+    applyAll() { root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { ftApply(b, stateOf(b)); for (const x of [barOf(b), theadOf(b)]) if (x) ro?.observe(x); }); },
     /** #own/<항목>으로 온 줄이 걸러져 안 보이면, 그 표의 거르기를 풀어 보이게 한다. */
     reveal(el: HTMLElement) {
       const box = el.closest<HTMLElement>(".ft");
       if (!box) return;
       const own = headRow(el.closest<HTMLElement>(TAIL_ROW)) ?? el.closest<HTMLElement>("tr[data-ft-row]");
-      if (!own || (!isRowOff(own) && box.dataset.fitW)) return;   // 아직 쪽을 안 잰 표는 지금 보여도 재고 나면 다른 쪽일 수 있다
+      if (!own || !isRowOff(own)) return;
       const s = stateOf(box);
       // 거르기를 풀면 먼저 다시 그린다: 묶음 머리 줄은 거르고 남은 묶음만 있어, 그대로는 찾는 묶음을 펼 수 없다.
       if (!okOfState(own, s)) { Object.assign(s, { k: "all", q: "", g: "" }); ftApply(box, s); }
       own.dataset.want = "1";
       const by = s.by ?? box.dataset.by, names = Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), g = by ? own.dataset[`by${cap(by)}`] : undefined;
       if (g !== undefined && !groupOpen(s, defOf(box), names, g)) toggleGroup(s, defOf(box), names, g);
-      s.page = -1;
       ftApply(box, s);
     },
   };

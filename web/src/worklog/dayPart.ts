@@ -58,7 +58,7 @@ function logRow(e: Entry, c: RowCtx, when: "time" | "date", child: boolean): str
 export function logList(es: Entry[], c: RowCtx, when: "time" | "date"): string {
   if (!es.length) return "";
   const { wl } = c, index = threadIndex(wl), shown = new Set(es.map((e) => e.id)), heads = new Set<string>();
-  return `<ul class="wl-list wl-log" data-page="log">${nestByThread(wl, es, index.keys).map((e) => {
+  return `<ul class="wl-list wl-log" data-long="log">${nestByThread(wl, es, index.keys).map((e) => {
     const r = rootOfThread(wl, e, index);
     const head = r && !shown.has(r.id) && !heads.has(r.id) ? (heads.add(r.id), `<li class="wl-root"><span class="wl-date">${md(r.date)}</span><span class="wl-text"><span class="wl-tag">원래 건</span> ${esc(r.text)}</span></li>`) : "";
     return head + logRow(e, c, when, !!r);
@@ -76,7 +76,7 @@ export function askHtml(rows: AskRow[], lg: Ledger | null): string {
   const on = rows.filter((r) => !r.off), off = rows.filter((r) => r.off);
   if (!rows.length) return "";
   const row = (r: AskRow) => `<li${r.off ? ' class="wl-off"' : ""}><span class="wl-date">${md(r.date)}</span><span class="wl-text">${esc(r.text)}<span class="meta wl-sub">${r.time ? `${r.time} · ` : ""}${esc(r.why)}${r.inbox ? ` · ${srcLink(r.inbox)}` : ""}</span>${r.inbox?.why || r.inbox?.how ? `<span class="meta wl-sub">${esc([r.inbox.why && `왜: ${r.inbox.why}`, r.inbox.how && `어떻게: ${r.inbox.how}`].filter(Boolean).join(" · "))}</span>` : ""}${r.join.map((e) => `<span class="meta wl-sub">같은 날 직접 쓴 일지: ${esc(e.text)} <button type="button" class="link-btn" data-ask="join" data-id="${esc(r.id)}" data-to="${esc(e.id)}">이 일지와 합치기</button></span>`).join("")}${r.draft ? draftProof(r.draft, lg) : ""}</span><span class="wl-acts">${r.off ? `<button type="button" class="link-btn" data-evback="${esc(r.id)}">다시 보기</button>` : `<button type="button" class="tool-btn" data-ask="ok" data-id="${esc(r.id)}">${r.inbox?.kind === "할 일" ? "할 일에 넣기" : "넣기"}</button><button type="button" class="link-btn" data-ask="edit" data-id="${esc(r.id)}">고쳐서 넣기</button><button type="button" class="link-btn" data-ask="off" data-id="${esc(r.id)}">빼기</button>`}</span></li>`;
-  return `${on.length ? `<h3 class="wl-h3">확인할 줄 ${cnt(on.length)}건 <small>넣은 것만 일지${on.some((r) => r.inbox?.kind === "할 일") ? "·할 일이" : "가"} 됩니다</small></h3><ul class="wl-list wl-ask" data-page="ask">${on.map(row).join("")}</ul>` : ""}${off.length ? `<details class="wl-offs"><summary>뺀 줄 ${cnt(off.length)}건</summary><ul class="wl-list" data-page="askoff">${off.map(row).join("")}</ul></details>` : ""}`;
+  return `${on.length ? `<h3 class="wl-h3">확인할 줄 ${cnt(on.length)}건 <small>넣은 것만 일지${on.some((r) => r.inbox?.kind === "할 일") ? "·할 일이" : "가"} 됩니다</small></h3><ul class="wl-list wl-ask" data-long="ask">${on.map(row).join("")}</ul>` : ""}${off.length ? `<details class="wl-offs"><summary>뺀 줄 ${cnt(off.length)}건</summary><ul class="wl-list" data-long="askoff">${off.map(row).join("")}</ul></details>` : ""}`;
 }
 
 // ───────── 오늘 왼쪽: 할 일 ─────────
@@ -85,8 +85,8 @@ export const TODO_ADD = `<form class="wl-one" id="wl-todo-add" data-keep="todo">
 export function todoHtml(wl: Worklog, today: string): string {
   const L = todoList(wl, today), done = L.done.filter((x) => x.doneOn === today);
   return `${TODO_ADD}
-${L.shown.length ? `<ul class="wl-list wl-todos" data-page="todo">${L.shown.map((x) => todoRowHtml(wl, x, today, L)).join("")}</ul>` : `<p class="meta">남은 할 일이 없습니다.</p>`}
-${done.length ? `<h3 class="wl-h3">오늘 끝낸 일 ${cnt(done.length)}건</h3><ul class="wl-list wl-todos" data-page="tododone">${done.map((x) => { const n = todoLead(wl, x); return `<li class="is-done"><span class="wl-text">${esc(x.title)}${n === null || x.fromRoutine ? "" : `<span class="meta wl-sub">등록 후 ${leadText(n)}</span>`}</span><span class="wl-acts"><button type="button" class="link-btn" data-undo="${esc(x.id)}">되돌리기</button></span></li>`; }).join("")}</ul>` : ""}`;
+${L.shown.length ? `<ul class="wl-list wl-todos" data-long="todo">${L.shown.map((x) => todoRowHtml(wl, x, today, L)).join("")}</ul>` : `<p class="meta">남은 할 일이 없습니다.</p>`}
+${done.length ? `<h3 class="wl-h3">오늘 끝낸 일 ${cnt(done.length)}건</h3><ul class="wl-list wl-todos" data-long="tododone">${done.map((x) => { const n = todoLead(wl, x); return `<li class="is-done"><span class="wl-text">${esc(x.title)}${n === null || x.fromRoutine ? "" : `<span class="meta wl-sub">등록 후 ${leadText(n)}</span>`}</span><span class="wl-acts"><button type="button" class="link-btn" data-undo="${esc(x.id)}">되돌리기</button></span></li>`; }).join("")}</ul>` : ""}`;
 }
 
 // ───────── 한 주: 월~금 한 장 ─────────

@@ -45,6 +45,6 @@ export function stagesView(s: StageResult): string {
 ${summary}
 ${s.byKind.length ? `<details class="how stage-kinds"><summary>정체 유형 설명·권장 행동</summary>${kinds}</details>` : kinds}
 ${how(s.how)}
-${ftWrap("stages", { chips, find: "번호·이름·팀·단계", limit: 30, stack: true, group: teams.length > 1 ? { label: "팀", options: teams } : undefined }, tbl)}
+${ftWrap("stages", { chips, find: "번호·이름·팀·단계", stack: true, group: teams.length > 1 ? { label: "팀", options: teams } : undefined }, tbl)}
 </section>`;
 }

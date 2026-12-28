@@ -17,6 +17,19 @@ main { max-width: none; margin: 0; }
   .fit-flow > .fit-flow { flex: 1; }
   .fit-flow > .fit-scroll { flex: 1 1 auto; min-height: 120px; overflow: auto; overscroll-behavior: contain; }
   .fit-scroll thead th { position: sticky; top: -2px; z-index: 1; }   /* 겹친 괘선 두께만큼 위로: 붙은 제목 줄 위로 지나간 글이 비치지 않게 */
+  /* 찾기 표(filterTable)는 쪽 없이 칸 안에서 이어 본다(사용자 카드 「B 표 안에서 이어 보기」 2026-12-28): 찾기 줄·머리줄·지금 묶음 이름·합계가 붙어 있다.
+     높이(--ft-bar·--ft-head)는 filterTable.ts 가 잰다. 겹치는 1~2px 은 괘선 두께(붙은 줄 사이로 지나간 글이 비치지 않게). */
+  .ft > .ft-scroll { overflow: visible; }   /* 안에 구르는 칸이 있으면 바깥 칸에 못 붙는다 */
+  .ft > .ft-bar { position: sticky; top: 0; z-index: 4; margin-top: 0; padding: 4px 0; background: var(--bg); }
+  .ft > .ft-scroll > table { margin-top: 0; }
+  .fit-scroll .ft > .ft-scroll > table > thead th { top: calc(var(--ft-bar, 0px) - 1px); z-index: 3; }
+  .ft > .ft-scroll > table > tbody > tr.ft-gh > td { position: sticky; top: calc(var(--ft-bar, 0px) + var(--ft-head, 0px) - 2px); z-index: 1; background-clip: padding-box; }
+  .ft > .ft-scroll > table > tbody > tr.ft-gh:not(.nd) > td.wy { background-color: var(--bg); }   /* 바탕 없는 까닭 칸도 채운다 */
+  /* 합계 줄만 붙인다(그 아래 덧줄은 제자리). 합계 줄이 여럿이면 마지막 것이 보이다가 제자리에서 차례로 풀린다. */
+  .ft > .ft-scroll > table > tfoot > tr.sum > td { position: sticky; bottom: 0; z-index: 2; background-clip: padding-box; background-image: linear-gradient(var(--ink), var(--ink)); background-size: 100% 1px; background-repeat: no-repeat; }   /* 윗선: 합친 괘선 표는 붙은 칸의 괘선·그림자를 안 그려 바탕으로 긋는다 */
+  .ft > .ft-scroll > table > tfoot > tr.sum > td.wy { background-color: var(--bg); }
+  .fit-scroll .xr thead th, .xr .stabs { position: static; }   /* 펼친 칸 안의 것까지 붙으면 바깥 머리줄과 겹친다 */
+  .ft > .ft-scroll > table > tbody :is(tr, button, a) { scroll-margin: calc(var(--ft-bar, 0px) + var(--ft-head, 0px) + 40px) 0 48px; }   /* 줄로 찾아가거나 초점이 옮겨 갈 때 붙은 줄 밑에 안 가리게(40px = 묶음 이름 줄, 48px = 합계 줄) */
 }
 /* 휴대폰(860px 이하 화면)만 빼고(낮은 화면·인쇄 포함) 본문 칸과 부분 칸은 세로 flex — 자식 여백이 겹치지 않는다. 높이 채우기는 위 고정 틀에서만. */
 @media not screen, screen and (min-width: 861px) { .shell, .page > .pane { display: flex; flex-direction: column; } }

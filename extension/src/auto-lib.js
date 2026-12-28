@@ -516,8 +516,8 @@ export function cardRunPlan(r) {
   return { how: "목록 고르기", error };
 }
 
-/** 남겨 둘 옛 조각 하나: at·rows·info 만(중복 계산 묶음 12-다). */
-export const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
+/** 남겨 둘 옛 조각 하나: at·put(백업에서 되돌린 때)·rows·info 만(중복 계산 묶음 12-다). */
+export const keepPart = (p) => ({ at: p.at, ...(p.put ? { put: p.put } : {}), rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
 
 /**
  * 계정별 거래처 값(초기이월): 이번에 못 받은 계정은 예전 조각(받은 시각 포함)을 그대로 둔다(코덱스 검토 확장 M03).

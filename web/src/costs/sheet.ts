@@ -82,7 +82,7 @@ export function reportCosts(c: CostCtx, dept: string | null) {
 
 const NONE = "기록 없음";
 const code = (c: string) => `<small>${esc(c)}</small>`;
-const ftOpt = { find: "계정 이름·코드", ph: "계정 이름·코드", limit: 200 };
+const ftOpt = { find: "계정 이름·코드", ph: "계정 이름·코드" };
 
 const diffTd = (d: Won | null) => `<td class="n${d !== null && d < 0 ? " neg" : ""}" data-l="달라진 금액">${amt(d, NONE)}</td>`;
 const option = (v: string, label: string, on: boolean) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;

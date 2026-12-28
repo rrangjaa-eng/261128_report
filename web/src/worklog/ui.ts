@@ -18,7 +18,8 @@ import { completeTodoWith, partTodo, editTodo, reopenGuard, reopenTodo, syncNext
 import { candidates, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
-import { dayVouchersHtml } from "./voucherPart";
+import { dayVouchersHtml, dayVouchersSheet } from "./voucherPart";
+import { printSheet } from "../closing/printsheet";
 import { minutesOf, timeFixHtml, timeHtml } from "./timePart";
 import { setMinutes } from "./worktime";
 import { guessType, setType, type WorkType } from "./worktype";
@@ -41,7 +42,7 @@ import { formKeeper } from "./formKeep";
 import { findProjects, projectValue, recentProjects, type PickProject } from "./projpick";
 import { evidenceLinks, whoHtml, whoOf, missField, opt, dueOf, dueChips, pickDue, markDue, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, tidyHtmlOf, todoRowHtml, todoTailHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml, dutyPicksHtml } from "./uiParts";
 import { cnt, wonT } from "../calc/money";
-import { pageList, pageTable, secTabs, stabReveal } from "../secTabs";
+import { moreList, moreTable, secTabs, stabReveal } from "../secTabs";
 export { dueOf };
 
 type Part = "write" | "week" | "month" | "board" | "todo" | "past" | "report";
@@ -84,7 +85,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let openId: string | null = null;            // 목록에서 펼친 일지
   let tView: "list" | "site" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일
   let wkDate = today(), wkTime = false, moDate = today(), moView: "board" | "routine" | "time" = "board";   // 한 주 · 이달
-  let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, detailOpen = false;
+  let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false;
+  const foldsOpen = new Set<string>();   // 보고서 아래 펼쳐 둔 칸(전표 내역 · 날짜별 내역 따로 기억)
   let tType: string | null = null;   // 업무 시간에서 고른 업무 종류
   let facts: FactsOf | null = null;
   const dr = opts.drawer.body;
@@ -311,7 +313,7 @@ ${resBox(3)}</div></details>
     // 사이트에서 한 일: 0건이어도 탭은 늘 보인다. 「안 씀」을 눌러도 목록에 남기고 표시만(사용자 2026-12-08 「후보에서도 숨기지 말고」).
     const evLi = (c: SiteEvent) => { const off = evDismissed(wl, c.id);
       return `<li${off ? ' class="wl-off"' : ""}><span class="wl-date wl-dt">${md(c.date)} ${seoulHm(c.at)}</span><span class="wl-text">${esc(c.label)}${off ? ` <span class="wl-tag">보고에서 뺌</span>` : ""}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button>${off ? `<button type="button" class="link-btn" data-evback="${esc(c.id)}">다시 셈</button>` : `<button type="button" class="link-btn" data-evx="${esc(c.id)}" title="업무 보고에서 뺌(목록엔 남음)">안 씀</button>`}</span></li>`; };
-    const body = tView === "site" ? (cand.length ? `<ul class="wl-list" data-page="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
+    const body = tView === "site" ? (cand.length ? `<ul class="wl-list" data-long="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`)
       : `<form class="wl-one" id="wl-log-add" data-keep="log"><input name="text" autocomplete="off" aria-label="한 일 적기" placeholder="한 일 한 줄, 예: 카드 증빙 확인"><button type="submit" class="tool-btn primary">적기</button></form>
 ${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.</p>`}${!inboxBad ? "" : `<p class="meta">메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.</p>`}${askHtml(asks(), getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.</p>`}`;
     return `<div class="wl-cols wl-day2"><section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.shown.length)}건${L.overdue.length ? ` · <span class="bad">기한 지남 ${cnt(L.overdue.length)}</span>` : ""}</span></div>${todoHtml(wl, t)}${tidyHtml()}</section>
@@ -346,8 +348,8 @@ ${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 �
     const t = today(), L = todoList(wl, t);
     const done = L.done.slice(0, 10).map((x) => `<li class="is-done"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${md(x.doneOn!)} ${x.carried ? "일부 처리 · 남은 일로 이어짐" : "완료"}${x.doneFor && x.doneFor !== x.doneOn ? ` · 처리일 ${md(x.doneFor)}(고침)` : ""}${(() => { const d = todoLead(wl, x); return d === null ? "" : x.fromRoutine ? ` · 자료 받은 뒤 ${leadText(d)}` : ` · 등록 후 ${leadText(d)}`; })()}${x.entryId && !wl.entries.find((e) => e.id === x.entryId)?.deleted ? ` · 일지: ${esc(wl.entries.find((e) => e.id === x.entryId)?.text ?? "")}` : ""}</span>${todoTailHtml(wl, x)}${x.fromRoutine ? `<label class="wl-got meta">기한 판정용 처리일 <input type="date" data-dfor="${x.id}" value="${x.doneFor ?? x.doneOn}" max="${x.doneOn}" aria-label="${esc(x.title)}: 처리일 수정"></label>` : ""}</span><span class="wl-acts"><button type="button" class="link-btn" data-undo="${x.id}" aria-label="되돌리기: ${esc(x.title)}">되돌리기</button></span></li>`).join("");
     return `<section class="block"><div class="block-head"><h2>할 일 전체</h2><span class="count">${cnt(L.open.length)}건${L.overdue.length ? ` · 기한 지남 ${L.overdue.length}` : ""}</span></div>${TODO_ADD}
-${L.open.length ? `<ul class="wl-list wl-todos" data-page="todoall">${L.open.map((x) => todoRowHtml(wl, x, t, L, true)).join("")}</ul>` : `<p class="meta">남은 할 일이 없습니다.</p>`}
-${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-page="todoold">${done}</ul>` : ""}</section>`;
+${L.open.length ? `<ul class="wl-list wl-todos" data-long="todoall">${L.open.map((x) => todoRowHtml(wl, x, t, L, true)).join("")}</ul>` : `<p class="meta">남은 할 일이 없습니다.</p>`}
+${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-long="todoold">${done}</ul>` : ""}</section>`;
   }
   function routinePart() { return routinePartHtml(wl); }
   /** 근거 번호의 원자료 값과 알릴 것. 지급요청: 인트라넷 값. 전표: 지금 장부 값과 처음 본 값 대조(장부 바뀜·삭제됨·장부에 없음), 적은 금액과 장부 금액이 다르면 알림. */
@@ -387,11 +389,12 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     });
   }
   /** 보고서 아래 본인 화면에만 펼쳐 보는 칸(인쇄 안 됨). */
-  const foldHtml = (name: string, body: string) => (body ? `<details class="block wl-detail no-print"${detailOpen ? " open" : ""}><summary>${name}</summary>${body}</details>` : "");
+  const foldHtml = (key: "전표" | "날짜별", name: string, body: string) => (body ? `<details class="block wl-detail no-print" data-fold="${key}"${foldsOpen.has(key) ? " open" : ""}><summary>${name}</summary>${body}</details>` : "");
   function reportPart() {
     const t = today(), { start, end } = periodOf(rKind, rDate), rs = reportsOf(rKind, start), r = curReport();
     // 그날 입력·고친·지운 전표(사용자 2026-12-28 하루 흐름을 없애며 옮김). 초안이 없어도 볼 수 있다.
-    const vouchers = rKind === "day" ? foldHtml("전표 내역 보기(본인 화면에만, 인쇄 안 됨)", dayVouchersHtml(wl, getLedger(), start)) : "";
+    const vs = rKind === "day" ? dayVouchersHtml(wl, getLedger(), start) : "";
+    const vouchers = foldHtml("전표", "전표 내역 보기(업무 보고 인쇄에는 안 나옴)", vs && `<p><button type="button" class="tool-btn" data-vprint>전표 내역 인쇄</button></p>${vs}`);
     const ch = periodChoices(t), nextStart = addDays(end, 1);
     const kinds = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${(["day", "week", "month", "year"] as const).map((k) => `<a href="#log/report" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</a>`).join("")}</div>`;
     const stepper = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
@@ -428,7 +431,7 @@ ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(�
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
     const dl = deadlineTable(wl, start, end), paper = reportPaper(r, wl, t);
-    const detail = paper.detail ? foldHtml(`날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
+    const detail = paper.detail ? foldHtml("날짜별", `날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
     return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
@@ -447,12 +450,12 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
 ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp === "week" ? weekPart() : sp === "month" ? monthPart() : sp === "board" ? boardTab(p) : sp === "past" ? pastPart() : todayPart()}</div>`;
     back(el); if (openId) ppMark(el);
-    el.querySelectorAll<HTMLElement>("ul[data-page]").forEach((ul) => pageList(ul, { key: `log-${p}-${ul.dataset.page}` }));
+    el.querySelectorAll<HTMLElement>("ul[data-long]").forEach((ul) => moreList(ul, { key: `log-${p}-${ul.dataset.long}` }));
   }
-  /** 연간 업무 고르기: 하나 고를 때마다 접히지 않게 하고, 긴 목록은 쪽으로, 일부만 골랐으면 「전체 선택」을 중간 표시로. */
+  /** 연간 업무 고르기: 하나 고를 때마다 접히지 않게 하고, 긴 목록은 휴대폰에서 15건씩, 일부만 골랐으면 「전체 선택」을 중간 표시로. */
   function yearPickInit(open: boolean) {
     const box = el.querySelector<HTMLDetailsElement>(".rv-picks"); if (!box) return;
-    box.open = open; pageList(box.querySelector("ol"), { key: `log-report-yearpick-${curReport()?.id}` });
+    box.open = open; moreList(box.querySelector("ol"), { key: `log-report-yearpick-${curReport()?.id}` });
     box.querySelector<HTMLInputElement>("[data-pickall]")!.indeterminate = !!box.querySelector('[data-pickall="some"]');
   }
   /** 그날 일지 목록에서 한 줄을 펼쳐 보인다(오늘이면 「오늘」, 지난 날이면 「지난 일지」). */
@@ -612,8 +615,8 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
   // ───────── 누르기 ─────────
   const roots = [el, dr];
   const on = (type: string, fn: (ev: Event, R: HTMLElement) => unknown) => { for (const r of roots) r.addEventListener(type, (ev) => fn(ev, r)); };
-  // 초안 근거 목록은 펼칠 때 쪽으로 나눈다(하루 전표 100건이 넘기도 함). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
-  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-detail")) detailOpen = (d as HTMLDetailsElement).open; if (d.matches?.("details.wl-vlist[open], .wl-detail[open]")) d.querySelectorAll<HTMLTableElement>(":scope > .tw > .grid").forEach((x) => pageTable(x, 12)); }, true);
+  // 초안 근거 목록도 휴대폰에서 15건씩(하루 전표 100건이 넘기도 함). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
+  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-detail")) foldsOpen[(d as HTMLDetailsElement).open ? "add" : "delete"](d.dataset.fold!); if (d.matches?.("details.wl-vlist[open], .wl-detail[open]")) d.querySelectorAll<HTMLTableElement>(":scope > .tw > .grid").forEach((x) => moreTable(x)); }, true);
   on("click", async (ev, R) => {
     const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn, a[data-rk]");
     if (!b) return;
@@ -742,7 +745,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       await pick({ move: i, to: ds.up ? i - 1 : i + 1 });
     } else if (ds.pickauto !== undefined) { await pick("auto");
     } else if (ds.pickout !== undefined) { await pick({ key: ds.pickout, on: false });
-    } else if (ds.ract) {
+    } else if (ds.vprint !== undefined) printSheet(dayVouchersSheet(wl, getLedger(), periodOf(rKind, rDate).start));
+    else if (ds.ract) {
       const r = curReport();
       if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, newId("r", new Date()), now)); await commit(wl, "초안을 만들었습니다."); }
       else if (!r) return;

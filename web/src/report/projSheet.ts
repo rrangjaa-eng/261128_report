@@ -103,7 +103,7 @@ function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
   const fixed = (label: string, xs: ProfitGapRow[], open = "") => { const t = gapTotals(xs);
     return `<tr class="sum"><td>${open || label}<small>${cnt(xs.length)}곳</small></td><td></td>${nTd("인트라넷 이익", amt(t.iProfit))}${nTd("장부 이익", amt(t.bProfit))}${nTd("이익 차이", signedAmt(t.diff), " tot")}${was ? "<td></td>" : ""}<td class="wy"></td></tr>`; };
   const sums = `${sumTd("인트라넷 이익", "ip")}${sumTd("장부 이익", "bp")}${sumTd("이익 차이", "diff", " tot", " data-ft-sign")}${was ? "<td></td>" : ""}<td class="wy"></td>`;
-  return `<div id="r-gap-rows" data-how="${esc(GAP_HOW)}">${ftWrap("gap", { chips, chipMax: 3, moreLabel: "다른 원인", find: "이름·번호·원인", ph: "이름·번호·원인", limit: 40,
+  return `<div id="r-gap-rows" data-how="${esc(GAP_HOW)}">${ftWrap("gap", { chips, chipMax: 3, moreLabel: "다른 원인", find: "이름·번호·원인", ph: "이름·번호·원인",
     by: { options: [{ k: "state", label: "확인할 것" }], head: `<tr class="ft-gh sum">${ghName("곳")}<td></td>${sums}</tr>` } },
   `<table class="csh csh-g${was ? " csh-g7" : ""}"><thead><tr>${th(ftSort("프로젝트", "name", 1))}${th(ftSort("행사", "ev", 1), "d")}${th(ftSort("인트라넷 이익", "ip"), "n")}${th(ftSort("장부 이익", "bp"), "n")}${th(ftSort("이익 차이", "abs"), "n tot")}${was ? th(ftSort("지난달 차이", "was"), "n") : ""}${th("확인할 것과 다른 까닭", "wy")}</tr></thead><tbody>${rows}</tbody>
 <tfoot><tr class="sum"><td>이익이 다른 곳<small><span data-ft-n></span>곳</small></td><td></td>${sums}</tr>${same.length ? fixed("이익이 맞는 곳", same) : ""}${fixed("비교한 곳 모두", g.rows)}</tfoot></table>`)}</div>`;
@@ -143,7 +143,7 @@ function allTable(m: ReportModel): string {
     return pair(esc(ref), `<td>${caret(esc(x.name), esc(ref))}${sub(x.client)}</td><td class="d" data-l="행사">${day(x.event)}</td>${nTd("견적", x.planRevenue ? amt(x.planRevenue) : "—")}${nTd("장부 매출", amt(rev))}${nTd("실행가", x.planCost ? amt(x.planCost) : "—")}${nTd("장부 원가", amt(cost))}${nTd("인트라넷 이익", amt(ip))}${nTd("장부 이익", amt(ledgerProfit(x)))}${nTd("이익 차이", diff === 0 ? "맞음" : signedAmt(diff), " tot")}${nTd("수익률", pctPt(rate), rate != null && rate < 0 ? " bad" : "")}${nTd("낼 금액", pay)}`, heads, projBody(m, x, ip, q.why), attrs, "kid");
   }).join("");
   const sums = `<td></td>${sumTd("견적", "quote")}${sumTd("장부 매출", "rev")}${sumTd("실행가", "plan")}${sumTd("장부 원가", "cost")}${sumTd("인트라넷 이익", "ip", "", " data-ft-known")}${sumTd("장부 이익", "bp")}${sumTd("이익 차이", "diff", " tot", " data-ft-sign data-ft-known")}<td class="n" data-l="수익률" data-ft-margin="rev,cost"></td>${sumTd("낼 금액", "pay", "", ' data-ft-unk="payu"')}`;
-  return `<div data-how="${esc(PROJ_HOW)}">${ftWrap("proj", { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀", limit: 40,
+  return `<div data-how="${esc(PROJ_HOW)}">${ftWrap("proj", { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀",
     chips: [{ k: "all", label: "전부", n: rows.length }, { k: "run", label: "진행 중", n: n((q) => !q.x.done) }, { k: "done", label: "완료", n: n((q) => q.x.done) }, { k: "low", label: "수익률 10% 아래", n: n(low) }],
     group: { label: "팀", options: m.teams.filter((t) => ps.some((x) => x.teamId === t.id)).map((t) => [t.id, t.name] as [string, string]) },
     by: { options: [{ k: "month", label: "행사 달" }, { k: "team", label: "팀" }, { k: "client", label: "거래처" }], head: `<tr class="ft-gh sum">${ghName("개", MISS)}${sums}</tr>` } },
@@ -169,7 +169,7 @@ function prevTable(m: ReportModel, pv: NonNullable<ReportModel["projectsPrev"]>,
   }).join("");
   const sums = `<td></td>${sumTd("장부 매출", "rev")}${sumTd("장부 원가", "cost")}<td class="n tot" data-l="장부 이익" data-ft-less="rev,cost"></td><td class="n" data-l="수익률" data-ft-margin="rev,cost"></td>${sumTd("견적", "quote", "", " data-ft-known")}${sumTd("예산", "bud", "", " data-ft-known")}`;
   return { lead: `${pv.year}년 장부(1/1~12/31)의 프로젝트 ${cnt(rows.length)}개 · 매출 ${wonT(rev)} · 장부 원가 ${wonT(cost)} · 수익률 ${pct(marginRatio(rev, cost))}. 해를 넘긴 프로젝트는 ${pv.year}년 몫만 보입니다.`,
-    html: `<div data-how="${esc(prevHow(pv.year))}">${ftWrap(key, { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀", limit: 40,
+    html: `<div data-how="${esc(prevHow(pv.year))}">${ftWrap(key, { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀",
       chips: [{ k: "all", label: "전부", n: rows.length }, { k: "loss", label: "손실", n: n(loss) }, { k: "low", label: "수익률 10% 아래", n: n(low) }, { k: "carried", label: `${thisYear}년에도 이어짐`, n: n((q) => !!q.x.carried) }],
       by: { options: [{ k: "team", label: "팀" }, { k: "client", label: "거래처" }], head: `<tr class="ft-gh sum">${ghName("개")}${sums}</tr>` } },
     `<table class="csh csh-q"><thead><tr>${th(ftSort("프로젝트", "name", 1))}${th(ftSort("팀", "team", 1))}${th(ftSort("장부 매출", "rev"), "n")}${th(ftSort("장부 원가", "cost"), "n")}${th("장부 이익", "n tot")}${th(ftSort("수익률", "rate", 1), "n")}${th(ftSort("견적", "quote"), "n")}${th(ftSort("예산", "bud"), "n")}</tr></thead><tbody>${body}</tbody><tfoot><tr class="sum"><td>합계<small><span data-ft-n></span>개</small></td>${sums}</tr></tfoot></table>`)}</div>` };

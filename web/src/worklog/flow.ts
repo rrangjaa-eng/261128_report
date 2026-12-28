@@ -12,13 +12,10 @@ export function seoul(iso: string): [string, string] {
   return [c.slice(0, 10), c.slice(11, 16)];
 }
 
-/** 그날 입력한 전표(입력 시각과 전표 열쇠가 있는 것). 처리 시각과 전표 내역 표가 함께 쓴다. */
-export const dayVouchers = (lg: Ledger | null, day: string) => (lg?.vouchers ?? []).flatMap((v) => (v.inserted === day && v.time && v.key ? [{ time: v.time, key: v.key }] : []));
-
 export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string): FlowItem[] {
   const wl = forReport(wl0), items: FlowItem[] = [];
   const at = (iso: string | undefined) => { const c = iso ? seoul(iso) : null; return c && c[0] === day ? c[1] : null; };
-  for (const v of dayVouchers(lg, day)) items.push({ time: v.time, kind: "전표", text: "전표 입력" });
+  for (const v of lg?.vouchers ?? []) if (v.inserted === day && v.time && v.key) items.push({ time: v.time, kind: "전표", text: "전표 입력" });
   // 전표 초안을 그대로 확인한 일지는 위 전표 줄과 같은 일이라 또 적지 않는다(장부를 못 읽었으면 일지로 센다).
   const entries = wl.entries.filter((e) => !e.deleted && !(lg && onlyVoucherDraft(e))), live = new Set(entries.map((e) => e.id));
   // 완료 줄은 끝낸 일지가 없을 때만(일지가 있으면 그 일지 줄 하나).

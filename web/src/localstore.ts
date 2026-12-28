@@ -3,6 +3,7 @@
 import type { Capture } from "./profile";
 import { failed } from "./failNote";
 import { isObj } from "../../server/worklog.mjs";
+import { mergeUploaded } from "../../server/source-merge.mjs";
 
 export type Captures = Record<string, Capture>;
 
@@ -133,26 +134,41 @@ export function indexedDbBackend(dbName = "report-261128"): Backend {
 
 export const UPLOADS = "uploads";
 
+/** 파일이 하나라도 남은 자료만(파일을 다 지운 자료는 지운 기록만 남아 있다). */
+export const withParts = (c: Captures): Captures => Object.fromEntries(Object.entries(c).filter(([, s]) => Object.keys(s.parts).length));
+
 export function makeStore(b: Backend) {
-  const loadUploads = async (): Promise<Captures> => ((await b.get(UPLOADS)) as Captures | undefined) ?? {};
+  /** 지운 기록까지 든 그대로(합치기·되돌리기용). */
+  const loadAll = async (): Promise<Captures> => ((await b.get(UPLOADS)) as Captures | undefined) ?? {};
   return {
-    loadUploads,
-    /** 자료 하나(source)를 통째로 바꾼다. */
+    loadAll,
+    loadUploads: async () => withParts(await loadAll()),
+    /** 자료 하나(source)를 통째로 바꾼다. 지운 기록은 이어받고, 다시 올린 파일 것만 뺀다. */
     async saveUpload(source: string, c: Capture | ((prev: Capture | undefined) => Capture)) {
-      await updateStored(b, UPLOADS, v => (v ?? {}) as Captures, all => ({
-        ...all, [source]: typeof c === "function" ? c(all[source]) : c,
-      }));
+      await updateStored(b, UPLOADS, v => (v ?? {}) as Captures, all => {
+        const next = typeof c === "function" ? c(all[source]) : c;
+        const removed = Object.fromEntries(Object.entries(all[source]?.removed ?? {}).filter(([k]) => !Object.hasOwn(next.parts, k)));
+        return { ...all, [source]: { ...next, ...(Object.keys(removed).length ? { removed } : {}) } };
+      });
     },
-    /** 올린 파일을 지우고 지운 개수를 준다. 이름과 올린 시각이 같은 것만(물어보는 사이 다른 탭에서 새로 올린 것은 남긴다). 남은 파일이 없으면 자료도 없앤다. */
-    async removeUpload(source: string, files: readonly { name: string; at: string }[]): Promise<number> {
+    /** 클라우드 최신본의 올린 자료를 파일마다 더한다(같은 이름은 늦게 올린 것, 이 PC에서 지운 것은 되살리지 않음). */
+    async mergeUploads(cloud: Captures) {
+      await updateStored(b, UPLOADS, v => (v ?? {}) as Captures, all => {
+        const out = { ...all };
+        for (const [k, c] of Object.entries(cloud)) out[k] = all[k] ? mergeUploaded(all[k], c).source : c;
+        return out;
+      });
+    },
+    /** 올린 파일을 지우고 지운 개수를 준다. 이름과 올린 시각이 같은 것만(물어보는 사이 다른 탭에서 새로 올린 것은 남긴다). 지운 때(removed)를 남겨 다른 PC·클라우드의 사본이 되살리지 않게 한다. */
+    async removeUpload(source: string, files: readonly { name: string; at: string }[], at = new Date().toISOString()): Promise<number> {
       let gone = 0;
       await updateStored(b, UPLOADS, v => (v ?? {}) as Captures, all => {
-        const { [source]: cur, ...rest } = all, parts = { ...(cur?.parts ?? {}) };
+        const cur = all[source], parts = { ...cur?.parts }, removed = { ...cur?.removed };
         const hit = files.filter(f => parts[f.name]?.at === f.at);
         gone = hit.length;
         if (!cur || !gone) return all;
-        for (const f of hit) delete parts[f.name];
-        return Object.keys(parts).length ? { ...all, [source]: { ...cur, parts } } : rest;
+        for (const f of hit) { delete parts[f.name]; removed[f.name] = at; }
+        return { ...all, [source]: { ...cur, parts, removed } };
       });
       return gone;
     },
@@ -163,5 +179,5 @@ export function makeStore(b: Backend) {
 
 /** 확장이 모은 자료 + 올린 자료. 같은 이름이면 확장 것을 쓴다. */
 export function mergeCaptures(fromExtension: Captures, uploads: Captures): Captures {
-  return { ...uploads, ...fromExtension };
+  return { ...withParts(uploads), ...fromExtension };
 }

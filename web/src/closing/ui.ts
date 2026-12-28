@@ -155,7 +155,7 @@ const todaySeoul = () => seoulYmd(Date.now());
 /** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 추가 납부세액」을 같이 바꾸려고). */
 /** YYYYMMDD 에 n일. */
 
-export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}) {
+export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}, mayLog: () => boolean = () => true) {
   let captures: Captures = {};
   let today = todaySeoul();
   /** 주소 #closing/<단계> → 단계(오늘 할 일·다른 화면에서 바로 옴). */
@@ -163,7 +163,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   /** 주소에 단계가 없으면(#closing) 늘 이 단계. 마지막 본 단계 기억은 메뉴를 고를 때 shell 이 주소로 바꿔 준다. */
   const FIRST: Part = "tax";
   let part: Part | null = partOf(location.hash) ?? FIRST;
-  /** 표 한 장: 줄 펼치기·쪽 나누기·초점 지키기는 공용 부품(report/sheet.ts), 단계 펼치기는 여기. */
+  /** 표 한 장: 줄 펼치기·초점 지키기는 공용 부품(report/sheet.ts), 단계 펼치기는 여기. */
   let view: () => string = () => "";
   const sheet = mountSheet(el, SHEET_ID, "closing-span", () => view());
   const pick = (p: Part | null) => {
@@ -233,7 +233,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     let log = (got.v as EstimateLog[] | undefined) ?? [];
     //   기록은 늘 올해 결산 것(thisYearEst) — 화면이 작년 결산을 보여도 올해 1월 연말 어림을 남긴다(연도 넘어갈 때 점검 바).
     const est = m.thisYearEst;
-    if (got.ok && est) {
+    if (got.ok && est && mayLog()) {   // 최신 자료인지 확인하지 못했으면 남기지 않는다(옛 자료의 어림이 이번 달 기록을 덮지 않게)
       const e: EstimateLog = { ...est, month: today.slice(0, 6), day: today };
       const old = log.find((x) => x.year === e.year && x.month === e.month);
       if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) {

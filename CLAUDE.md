@@ -9,7 +9,7 @@
 | --- | --- |
 | `web/src` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. |
 | `web/src/shell.ts` | 위 메뉴 한 줄(`MENUS`: 현황 · 보고서 · 업무일지 · 자금 · 손익·세금 · 프로젝트 · 자료, 사용자 승인 2026-12-25)과 쪽(`PAGES` 8개)·주소 규칙. 손익·세금 = 월별 손익·비용표·결산·세금·경영 살핌. 첫 화면 `#today` 는 주간 보고 전 확인표, `#today/month` 는 월간(`web/src/report/readiness.ts`, 숫자는 대표 보고 모델 그대로), `#today/todo` 는 그 밖의 할 일(줄은 `web/src/today.ts`·`homeJudge.ts`, 표는 `web/src/todoSheet.ts`). 메뉴는 여기서 정한다. |
-| `web/src/pager.ts` | 쪽 나누기 공용 부품(잰 줄 높이로 자르기 `cutPages`, 쪽 글자 `pagerText`). `filterTable`·`secTabs` 의 쪽 나누기가 모두 이것을 쓴다. |
+| `web/src/pager.ts` | 긴 표·목록 공용 부품(쪽 없이 이어 보기: 화면에서만 숨기는 표시 `shut-off`·`more-off`, 휴대폰 「15건 더 보기」 `moreButton`, 딸린 줄 `tailRows`). `filterTable`·`secTabs` 가 모두 이것을 쓴다. |
 | `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
 | `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/rules/data.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
@@ -28,11 +28,12 @@
 | `web/src/report/checkSheet.ts` | 자료 점검 표(내가 할 것·기다리면 맞춰지는 것·맞는 것, 옆 단추로 직접 정한 것). 맞는지는 점검 결과, 물어볼 것인지는 판단 결과(`calc/advice.ts` `judgeCheck`)를 읽기만 한다. 건별 표와 처리 단추는 펼칠 때 만든다. |
 | `web/src/dataSheet.ts` | 자료 표(받는 때·쓰는 보고·맞춰 본 결과, 옆 단추로 자료별 항목). 받을 때는 `collectPlan.ts`, 맞춰 본 결과는 점검 결과를 읽기만 한다. |
 | `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 올리기·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
-| `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추·펼침 안 쪽 나누기). 자금·손익·프로젝트·자료가 함께 쓴다. |
+| `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추). 자금·손익·프로젝트·자료가 함께 쓴다. |
 | `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
+| `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
-| `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장(`/api/save`·`/api/worklog`·`/api/accounts`). |
+| `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`). |
 | `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다. 자료 읽기 계정은 읽기만 하고, 쓰기는 `worklog/inbox.json` 하나만 된다. 계정으로 들어가는 길은 `scripts/data-gcloud.sh` 하나. |
 | `scripts/worklog-inbox.mjs` | 메일·드라이브 초안을 버킷 `worklog/inbox.json`에 더하는 유일한 길. 예약 작업이 따르는 순서는 `docs/worklog-inbox.md`. |
 | `docs/design/STANDARD.md` | 디자인 기준 한 쪽(색·글자·화면 틀·표·인쇄·CSS 쓰는 법). 화면을 만들거나 고칠 때는 이 기준만 쓴다. |
