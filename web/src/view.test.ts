@@ -71,24 +71,11 @@ describe("자료 종류 목록(확장 0.4.0)", () => {
   });
 });
 
-import { homeFigures, renderIntegrity } from "./view";
+import { homeFigures } from "./view";
 describe("현황 맨 위 숫자 줄", () => {
-  it("모은 자료 수·점검 문제 수·더 낼 돈", () => {
-    const f = homeFigures([s], { checks: [{ id: "a", status: "fail", title: "", detail: "" }, { id: "b", status: "unknown", title: "", detail: "" }],
-      mismatches: [], flip: null, duplicates: 0, unreadable: [{ source: "x", reason: "y" }], meta: { asOf: null, asOfFrom: "", openingPart: "", journalLines: 0 } } as never, 1_500_000);
-    expect(f).toMatchObject({ have: 1, problems: 2, unknown: 1, payable: 1_500_000 });
-  });
-  it("점검 문제 수는 정합성 점검 칸 머리와 같다(못 이은 키·계정 이름 엇갈림 포함)", () => {
-    const r = { checks: [{ id: "a", status: "ok", title: "", detail: "" }], mismatches: [], flip: null, duplicates: 0, unreadable: [],
-      links: [{ title: "이음", key: "k", ok: 9, of: 10, misses: ["x"] }, { title: "없음", key: "k", ok: 0, of: 0, misses: [] }, { title: "다 이음", key: "k", ok: 3, of: 3, misses: [] }],
-      nameChecks: [{ code: "1", name: "n", problem: "p" }], meta: { asOf: null, asOfFrom: "", openingPart: "", journalLines: 0 } } as never;
-    const f = homeFigures([s], r, null);
-    expect(f).toMatchObject({ problems: 2, unknown: 1 });
-    expect(renderIntegrity(r)).toContain("오류 2 · 미확인 1");
-  });
   it("모은 자료 수는 자료별 항목과 같다(정해 둔 자료 밖에 올린 자료 포함)", () => {
     const extra = { ...s, source: "그밖에_올린_자료", label: "그 밖" };
-    const f = homeFigures([s, extra], null, null);
+    const f = homeFigures([s, extra], null);
     const h = renderOverview([s, extra]);
     expect([h.match(/<details/g)!.length, h.match(/class="src-cols/g)!.length]).toEqual([f.have, f.total]);
   });
@@ -108,14 +95,14 @@ describe("수집 중단 뒤 한 줄(2026-12-08)", () => {
 describe("자료 기준 시각", () => {
   const sum = (source: string, updatedAt: string) => ({ ...s, source, updatedAt });
   it("핵심 자료 중 가장 오래된 시각을 기준으로, 자료별 시각도 남긴다", () => {
-    const f = homeFigures([sum("wehago_journal", "2026-12-10T01:00:00Z"), sum("wehago_plan", "2026-12-08T01:00:00Z"), sum("intranet_payments", "2026-12-10T03:00:00Z"), sum("wehago_card", "2026-12-11T00:00:00Z")], null, null);
+    const f = homeFigures([sum("wehago_journal", "2026-12-10T01:00:00Z"), sum("wehago_plan", "2026-12-08T01:00:00Z"), sum("intranet_payments", "2026-12-10T03:00:00Z"), sum("wehago_card", "2026-12-11T00:00:00Z")], null);
     expect(f.lastAt).toBe("2026-12-11T00:00:00Z");
     expect(f.coreAt).toBe("2026-12-08T01:00:00Z");
     expect(f.core.map((c) => c.label)).toEqual(["분개장", "자금계획", "지급요청서"]);
     expect(f.core[1].at).toBe("2026-12-08T01:00:00Z");
   });
   it("핵심 자료가 하나도 없으면 가장 최근 시각", () => {
-    const f = homeFigures([sum("wehago_card", "2026-12-11T00:00:00Z")], null, null);
+    const f = homeFigures([sum("wehago_card", "2026-12-11T00:00:00Z")], null);
     expect(f.coreAt).toBe("2026-12-11T00:00:00Z");
     expect(f.core.every((c) => c.at === "")).toBe(true);
   });

@@ -9,7 +9,6 @@ import { isOldData } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
 import { renderRun, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
-import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
@@ -473,7 +472,6 @@ function excelNotes(c: Captures | null): { notes: Record<string, string>; held: 
   return { notes: notes.length ? { upload_journal: notes.join(" · ") } : {}, held: issues.length > 0 };
 }
 let summaries: Summary[] = [];
-let lastIntegrity: ReturnType<typeof integrityOf> = null;
 
 /** 자료 › 수집 자료 표 한 장(dataSheet.ts). 맞춰 본 결과는 본인 확인표의 점검을 읽기만 한다.
  *  새 자료로 다시 맞춰 보기 전(checked = false)에는 앞 자료의 결과를 붙이지 않는다. */
@@ -521,11 +519,6 @@ const recalc = makeRecalc([
     } catch (e) { setLedger(null); setListTimes(null); setPayReviews(null); setProjReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
     worklog.setData(factsFrom(all, fixes));
   } },
-  { name: "점검", run: ({ all, fixes }) => {
-    const report = integrityOf(all, fixes);
-    lastIntegrity = report;
-    // 점검 목록은 자료 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3).
-  } },
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관). 정리한 줄(costLines)은 경영 살핌이 다시 정리하지 않고 이어 쓴다.
   { name: "비용표", run: ({ all, fixes }) => { lastCost = costLines(all, fixes); costs.show(lastCost); } },
   { name: "자금계획 변동", run: ({ all, fixes }) => planChg.show(all, fixes) },
@@ -557,9 +550,8 @@ const recalc = makeRecalc([
   } },
   { name: "대표 보고", run: async () => { await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); drawReportList(); } },
   { name: "현황 숫자", run: () => {
-    const r = lastIntegrity;
-    const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
-    // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
+    const hf = homeFigures(summaries, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
+    // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「불일치」와 같은 셈.
     const cb = checkBadge(ownChecks());
     shell.badge("sources", `${hf.have}/${hf.total}`);
     shell.badge("checks", cb.text, cb.title);
@@ -600,14 +592,6 @@ function whenKo(iso: string) { return seoulWhen(iso) ?? iso; }
 /** 「 · 3시간 전」 */
 /** 오늘(서울) YYYYMMDD. */
 function todaySeoul() { return seoulYmd(Date.now()); }
-
-// 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산한다.
-function integrityOf(all: Captures, fixes: ReturnType<typeof own.fixes>): IntegrityReport | { error: string } | null {
-  const inp = inputsFromCaptures(all, fixes);
-  if (!inp.journalRows.length && !inp.opening && !inp.trial) return null;
-  try { return runIntegrity(inp, todaySeoul()); }
-  catch (e) { return { error: String((e as Error).message ?? e) }; }
-}
 
 /** 글을 적는 칸인가(체크 칸·단추·고르기 칸은 아님). */
 function typing(el: Element | null): boolean {
