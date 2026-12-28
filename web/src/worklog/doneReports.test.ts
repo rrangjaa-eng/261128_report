@@ -18,14 +18,15 @@ describe("확정한 업무 보고 목록", () => {
     expect(h).toContain("확정한 보고 3건");
     expect(h).toContain("2026년 12월");
     expect(h).toContain("1. 6. 확정");   // 서울 날짜
-    expect(h).toMatch(/data-rid="m1" aria-current="page"/);
+    expect(h).toMatch(/<li class="is-sel"><a [^>]*data-rid="m1" aria-current="page"/);   // is-sel = 휴대폰 「더 보기」가 이 줄까지 펴 둔다(pager.ts isSelectedRow)
+    expect(h.match(/is-sel/g)).toHaveLength(1);
     expect(h.match(/aria-current/g)).toHaveLength(1);
     expect(h).toContain("no-print");
   });
-  it("같은 기간을 여러 판 확정했으면 판마다 한 줄, 늦은 판 먼저", () => {
+  it("같은 기간을 여러 판 확정했으면 판마다 한 줄, 늦은 판 먼저. 판 번호는 긴 주간 기간이 말줄임되어도 보이게 앞에", () => {
     const h = doneReportsHtml([R("a", "month", "2026-12-01", "2026-12-31", "2027-01-05T09:00:00.000Z"), R("b", "month", "2026-12-01", "2026-12-31", "2027-01-06T09:00:00.000Z", { version: 2 })], null);
     expect(parse(h)[2]).toEqual(["월간 2건", ["b", "a"]]);
-    expect(h).toContain("2026년 12월 · 2판");
+    expect(h).toContain(">2판 · 2026년 12월<");
   });
   it("확정한 보고가 하나도 없으면 어떻게 모이는지 알려 준다", () => {
     const h = doneReportsHtml([], null);
