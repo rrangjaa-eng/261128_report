@@ -321,6 +321,24 @@ async function withExtension(vp) {
     if (printed) problems.push(`인쇄에서 빠지는 내역 ${printed}개`);
     await go("#closing/tax");
   });
+  // 결산의 소수 칸(월평균 인원 등): 파일로 넣은 뒤 다른 칸을 고쳐도, 소수를 직접 고쳐도 저장된다(PR 417 코덱스 지적). 단추를 눌러야 브라우저의 칸 검사를 거친다.
+  await step(`결산 · ${vp.name} · 작년 신고서 소수 칸 저장`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#closing/tax"; }); await page.waitForTimeout(400);
+    const form = page.locator('#closing form.closing-form:has([data-q="pr_heads"])'), q = (k) => form.locator(`[data-q="${k}"]`);
+    const open = async () => { await page.evaluate(() => { for (let x = document.querySelector('#closing [data-q="pr_heads"]'); x; x = x.parentElement) { if (x.matches("details")) x.open = true; if (x.matches("tr.xr") && x.hidden) document.querySelector(`#closing [aria-controls="${x.id}"]`)?.click(); } }); await page.waitForTimeout(300); };
+    const save = async (say, w) => {
+      await form.locator('button[type="submit"]').click(); await page.waitForTimeout(1500); await open();
+      const got = await page.evaluate((ks) => ks.map((k) => document.querySelector(`#closing [data-q="${k}"]`).defaultValue), Object.keys(w));   // 저장된 값
+      if (got.join() !== Object.values(w).join()) problems.push(`${say}: 저장된 값 ${got.join()} (기대 ${Object.values(w).join()})`);
+    };
+    const year = Number(await page.evaluate(() => document.querySelector("#closing-sheet, #closing").textContent.match(/작년\((\d{4})\) 법인세 신고서/)[1]));
+    await page.locator('#closing [data-import="corptax"]').setInputFiles({ name: "법인세신고.csv", mimeType: "text/csv", buffer: Buffer.from(`연도,구분,과세표준,상시근로자수,청년등상시근로자수\n${year},확정,1000,2.25,1.5\n`) });
+    await page.waitForTimeout(1500); await open();
+    await q("pr_base").fill("2000"); await save("파일로 넣은 뒤 다른 칸 고침", { pr_base: "2000", pr_heads: "2.25", pr_youth: "1.5" });
+    await q("pr_heads").fill("3.4"); await save("소수를 직접 고침", { pr_heads: "3.4", pr_youth: "1.5" });
+    for (const k of ["pr_base", "pr_heads", "pr_youth"]) await q(k).fill("");
+    await save("비움", { pr_base: "", pr_heads: "", pr_youth: "" });
+  });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
     // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)
     for (const alarm of [false, true]) {
