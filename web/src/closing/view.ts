@@ -3,7 +3,7 @@ import { CHECK_STATE } from "../checkState";
 import { escapeHtmlValue as esc } from "../escape";
 import { taxStatus } from "./schedule";
 import { termShow } from "../termShow";
-import { qField, qForm } from "./field";
+import { goneOption, qField, qForm } from "./field";
 import { profitRatio } from "../calc/profit";
 import type { ClosingModel } from "./build";
 import type { LineRef, CarryYear } from "./corptax";
@@ -12,7 +12,7 @@ import type { CreditResult, Question } from "./credits";
 import type { StaffYear } from "./headcount";
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { PRIOR_FIELDS } from "./oldinput";
-import { NO_WAGE, OWN_WAGE } from "./shareholders";
+import { NEW_ROW, NO_WAGE, OWN_WAGE } from "./shareholders";
 import { sameEmp } from "./headcount";
 import { toIso } from "../calc/util";
 import { amt, cnt, pct, pctPtT, pctT, signedAmt, signedPct, wonT } from "../calc/money";
@@ -221,21 +221,23 @@ export function creditCalcHtml(m: ClosingModel) {
 /** 주주 칸: 한 줄에 한 명. 회사 급여는 장부 급여 줄의 사원 코드로 고른다. */
 export function shareholderHtml(m: ClosingModel) {
   const wageOpts = [NO_WAGE, ...m.employees.map((e) => [e.code, `[${e.code}] ${e.name} · 연 ${wonT(e.paid, "모름")}`] as const), OWN_WAGE] as const;
-  const wageOf = (sel: string) => (sel === NO_WAGE || sel === OWN_WAGE ? sel : m.employees.find((e) => sameEmp(sel, e.code))?.code ?? "");
+  const wageOf = (sel: string) => (sel === NO_WAGE || sel === OWN_WAGE ? sel : m.employees.find((e) => sameEmp(sel, e.code))?.code ?? sel);
+  const wageOptsOf = (v: string) => (v === "" || wageOpts.some((o) => (typeof o === "string" ? o : o[0]) === v) ? wageOpts : [...wageOpts, goneOption(v)]);
   const v = (n: number | null) => (n === null ? "" : String(n));
-  const row = (i: number, r: ClosingModel["shareholderForm"][number] | null) => `<fieldset class="sh-row" data-sh-row="${i}"><details class="lines" data-key="sh-${i}"${r?.name ? "" : " open"}><summary>주주 ${i + 1}${r?.name ? ` · ${esc(r.name)} · 지분 ${r.share == null ? "모름" : pctPtT(r.share, 4)}` : ""}</summary>
+  // i = 바뀌지 않는 줄 이름(칸 열쇠), title = 화면에 보이는 이름. 새 줄 틀의 이름은 NEW_ROW 로 두고 더할 때 채운다(ui.ts).
+  const row = (i: string, title: string, r: ClosingModel["shareholderForm"][number] | null) => `<fieldset class="sh-row" data-sh-row="${i}"><details class="lines" data-key="sh-${i}"${r?.name ? "" : " open"}><summary>${title}${r?.name ? ` · ${esc(r.name)} · 지분 ${r.share == null ? "모름" : pctPtT(r.share, 4)}` : ""}</summary>
 ${qField({ key: `sh_${i}_name`, label: "이름", value: r?.name })}
 ${qField({ key: `sh_${i}_share`, label: "지분율(%)", kind: "number", value: v(r?.share ?? null) })}
 ${qField({ key: `sh_${i}_minor`, label: "미성년", options: ["아니오", "예"], value: r?.minor })}
-${qField({ key: `sh_${i}_wage`, label: "회사 급여(장부 급여 행의 사원)", options: wageOpts, value: wageOf(r?.wage ?? "") })}
+${qField({ key: `sh_${i}_wage`, label: "회사 급여(장부 급여 행의 사원)", options: wageOptsOf(wageOf(r?.wage ?? "")), value: wageOf(r?.wage ?? "") })}
 ${qField({ key: `sh_${i}_wageAmt`, label: "직접 입력한 연 급여(원)", kind: "int", value: v(r?.wageAmt ?? null) })}
 ${qField({ key: `sh_${i}_fin`, label: "다른 금융소득(원)", kind: "int", value: v(r?.fin ?? null) })}
 ${qField({ key: `sh_${i}_other`, label: "기타 종합소득(원)", kind: "int", value: v(r?.other ?? null) })}
 <button type="button" class="tool-btn" data-sh-del>이 주주 빼기</button></details></fieldset>`;
-  const rows = m.shareholderForm.map((r, i) => row(i, r)).join("");
-  return `<form class="closing-form shareholders" data-clear="sh_,shareholders"><h4>주주</h4>
+  const rows = m.shareholderForm.map((r, i) => row(r.id, `주주 ${i + 1}`, r)).join("");
+  return `<form class="closing-form shareholders"><h4>주주</h4>
 <p class="import"><label class="tool-btn">주주.csv 선택<input type="file" accept=".csv,text/csv" data-import="shareholders" hidden></label> <span class="meta" data-import-note></span></p>
-<div class="sh-rows" data-hold="sh-rows">${rows}</div><template data-sh-template>${row(999, null)}</template>
+<div class="sh-rows" data-hold="sh-rows" data-rows="${esc(m.shareholderForm.filter((r) => r.saved).map((r) => r.id).join(","))}">${rows}</div><template data-sh-template>${row(NEW_ROW, "새 주주", null)}</template>
 <button type="button" class="tool-btn" data-sh-add>주주 더하기</button>
 ${m.shareholderWarnings.map((w) => `<p class="tool-warn">${esc(w)}</p>`).join("")}
 ${qField({ key: "cashDividend", label: "실제로 할 현금배당(원, 비우면 권장액)", kind: "number" })}

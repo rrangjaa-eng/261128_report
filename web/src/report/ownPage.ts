@@ -109,7 +109,7 @@ function manualOutForm(xs: ManualOut[], asOf: string, banks: ReportModel["banks"
   };
   const what = (x: ManualOut) => (isTransfer(x) ? `${esc(x.from.name)} → ${esc(x.to.name)}<span class="sub">${esc(x.label)} · 출금 합계에 안 넣음</span>` : esc(x.label));
   const rows = xs.map((x) => `<tr${x.date <= cut ? ' class="is-past"' : ""}><td>${d(x.date)}${sub(x)}</td><td>${what(x)}</td><td class="n">${amt(x.amount)}</td><td><button type="submit" class="link-btn" name="del" value="${esc(x.id)}" formnovalidate>삭제</button></td></tr>`).join("");
-  const pairs = banks.flatMap((f, i) => banks.map((t, j) => (i === j ? "" : `<option value="${i}:${j}">${esc(f.name)} → ${esc(t.name)}</option>`))).join("");
+  const pairs = banks.flatMap((f) => banks.map((t) => (f.key === t.key ? "" : `<option value="${esc(JSON.stringify([f.key, t.key]))}">${esc(f.name)} → ${esc(t.name)}</option>`))).join("");
   const pick = banks.length > 1 ? ` <select name="bank" aria-label="통장 간 이체"><option value="">일반 출금</option>${pairs}</select>` : "";
   return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용">${pick}</td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">반영한 금액·날짜 그대로 예상 출금에 들어갑니다(이번 금요일 것은 금요일 출금 표에 줄로). 장부에 들어오면 지워 주세요. 통장 간 이체는 금요일 출금 표에 줄로만 보이고, 장부에 같은 이체가 들어오면 빠집니다.</span></form>`;
 }
@@ -168,12 +168,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (p) sheets.forEach((x) => x.keep());
   }
 
-  function draw(keepScroll = false) {
+  /** done = 저장을 끝낸 폼(그 안에 적은 값만 버리고, 다른 칸에 적던 값은 지킨다). */
+  function draw(keepScroll = false, done?: Element) {
     if (!data) {
       el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`;
       return;
     }
-    const y = scrollY, backs = sheets.map((x) => x.hold());
+    const y = scrollY, backs = sheets.map((x) => x.hold(done));
     el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh(), income.fresh(), req.fresh(), client.fresh(), check.fresh());
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
@@ -189,12 +190,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
 
   let usedOutlook = "null";
-  function rebuild(keep = false) {
+  function rebuild(keep = false, done?: Element) {
     usedOutlook = JSON.stringify(outlooks());
     try { data = buildOwn(all, today(), { minCash, targetsByYear: goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, accounts: accounts(), manualOut }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
-    draw(keep);
+    draw(keep, done);
   }
 
   /** 저장된 금요일 출금 체크(지급 화면과 같은 것)를 새로 계산한 모델에 입힌다. 다시 계산해도 뺀 체크가 풀리지 않는다. */
@@ -433,7 +434,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (badAmt) { msg?.replaceChildren("매출 목표는 1,000 꼴 원 단위 숫자로 넣어 주세요. 저장하지 않았습니다."); return; }
       msg?.replaceChildren();
       try { goals = await saveTeamGoals(backend, y, edits); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
-      rebuild();
+      rebuild(false, f);
       onChange("settings");
       return;
     }
@@ -444,15 +445,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (by?.name === "del") change = { del: by.value };
       else {
         const fd = new FormData(f), date = String(fd.get("date") ?? "").replace(/-/g, ""), amount = parseLooseAmount(String(fd.get("amount") ?? "")) ?? NaN;
-        // 통장 간 이체: 고른 보낸·받는 통장(장부 통장 목록 순번). 내용을 비우면 「통장 간 이체」.
-        const [fi, ti] = String(fd.get("bank") ?? "").split(":").map(Number), bs = data?.model.banks ?? [];
-        const from = fi !== undefined ? bs[fi] : undefined, to = ti !== undefined ? bs[ti] : undefined;
+        // 통장 간 이체: 고른 보낸·받는 통장(통장 열쇠: 다시 계산해 목록 차례가 바뀌어도 고른 통장 그대로). 내용을 비우면 「통장 간 이체」.
+        const [fk, tk] = JSON.parse(String(fd.get("bank") || "[]")) as string[], bank = (k?: string) => data?.model.banks.find((b) => b.key === k);
+        const from = bank(fk), to = bank(tk);
         const label = String(fd.get("label") ?? "").trim() || (from && to ? TRANSFER_LABEL : "");
         if (!/^\d{8}$/.test(date) || !label || !(amount > 0)) { f.querySelector<HTMLElement>(".own-manual-msg")?.replaceChildren("날짜·내용·금액을 모두 입력해 주세요."); return; }
         change = { add: { id: `m${Date.now().toString(36)}`, date, label, amount, ...(from && to ? { from, to } : {}) } };
       }
       try { manualOut = await saveManualOut(backend, change); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
-      rebuild(true);
+      rebuild(true, "add" in change ? f : undefined);   // 지울 때는 적던 새 줄을 지킨다
       onChange("settings");
       return;
     }
@@ -463,7 +464,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       f.querySelectorAll<HTMLInputElement>("input[name^='due:']").forEach((i) => { const k = i.name.slice(4), d = i.value.replace(/-/g, ""); if (k && isEdited(i)) due[k] = /^\d{8}$/.test(d) ? d : null; });
       f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (k && isEdited(i)) state[k] = i.value === "예정" || i.value === "상환" ? i.value : null; });
       try { ({ due: loanDue, state: loanState } = await saveLoanDue(backend, due, state)); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
-      rebuild(true);
+      rebuild(true, f);
       onChange("settings");
       return;
     }
@@ -476,7 +477,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     minCash = v;
     await settings.set(MIN_CASH, minCash, "최소 보유현금을 저장하지 못했습니다");
-    rebuild();
+    rebuild(false, f);
     onChange("settings");
   });
 

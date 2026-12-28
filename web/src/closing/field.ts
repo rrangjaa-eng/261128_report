@@ -27,6 +27,9 @@ const INPUT: Record<NonNullable<QSpec["kind"]>, string> = {
   date: ` type="date"`,
 };
 
+/** 저장된 값이 지금 고를 목록에 없을 때 보이는 칸: 무엇이 저장돼 있는지 보이고, 다른 것(미확인 포함)으로 바꿔 저장할 수 있다. */
+export const goneOption = (v: string) => [v, `목록에 없음(${v})`] as const;
+
 export function qField(s: QSpec): string {
   const name = s.attr ?? `data-q="${esc(s.key)}"`;
   const v = s.value ?? "";

@@ -18,7 +18,8 @@ const OUT = fileURLToPath(new URL("./out/", import.meta.url));
 // E2E_DIST: 다른 폴더의 만든 화면을 검사(검사 자체를 시험할 때). 기본은 dist/.
 const ROOT = process.env.E2E_DIST || fileURLToPath(new URL("../dist", import.meta.url));
 const DIST = `${ROOT}/index.html`;
-const VIEWPORTS = [{ name: "pc", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }].filter((v) => !process.env.E2E_VP || v.name === process.env.E2E_VP);   // E2E_VP=pc|phone: 나눠 동시에 돌릴 때
+const ALL_VIEWPORTS = [{ name: "pc", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
+const VIEWPORTS = ALL_VIEWPORTS.filter((v) => !process.env.E2E_VP || v.name === process.env.E2E_VP);   // E2E_VP=pc|phone: 나눠 동시에 돌릴 때
 const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 
 // 열어 볼 화면: 주소 → 보여야 할 쪽(#page-…)·제목 글·표가 있어야 할 곳
@@ -61,6 +62,7 @@ const LONG = ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results
 const results = [];   // { name, ok, problems[], known[], shot? }
 const started = Date.now();
 
+if (!VIEWPORTS.length) { console.error(`E2E_VP=${process.env.E2E_VP}: 없는 화면 크기입니다. ${ALL_VIEWPORTS.map((v) => v.name).join("·")} 중에서 적으세요.`); process.exit(2); }
 if (!existsSync(DIST)) { console.error("dist/index.html 이 없습니다. 먼저 npm run build"); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f, { force: true });   // PC·휴대폰 검사를 함께 돌리면 다른 쪽이 먼저 지울 수 있다
@@ -70,7 +72,7 @@ const browser = await chromium.launch();
 try {
   for (const vp of VIEWPORTS) await withExtension(vp);
   for (const vp of VIEWPORTS) await withoutExtension(vp);
-  await restoredEdits(VIEWPORTS[0]);
+  for (const vp of VIEWPORTS) if (vp.name === "pc") await restoredEdits(vp);   // 화면 크기와 상관없는 검사라 한 번만
   for (const vp of VIEWPORTS) await prev2Columns(vp);
 } finally {
   await browser.close();
@@ -306,15 +308,12 @@ async function withExtension(vp) {
     await page.evaluate((x) => { location.hash = x; }, `#closing/budget/${encodeURIComponent("기준 입력·확정")}`);
     await page.locator("#closing-sheet").waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
     await want("계산 전에 주소로 예산 기준", { on: "budget", rows: "x-cl-budget-base" });
-    // 적던 값: 화면을 다시 그려도 값과 초점이 남고, 해를 바꾸면 앞 해의 글이 따라가지 않는다
+    // 적던 값: 화면을 다시 그려도 값과 초점이 남는다(해를 바꾸면 따라가지 않는 것은 가짜 장부에 두 해가 있는 settings-backup.mjs 에서 본다)
     const q = (k) => page.locator(`#closing [data-q="${k}"]`);
     const again = () => page.evaluate(async () => { const f = document.querySelector("#closing form.closing-form:not(.year):not(.law-form):not(:has([data-q='bg_growth']))"); f.requestSubmit(); await new Promise((r) => setTimeout(r, 1500)); });
     await q("bg_growth").fill("7"); await q("bg_growth").focus(); await again();
     const kept = await page.evaluate(() => [document.querySelector('#closing [data-q="bg_growth"]').value, document.activeElement?.dataset?.q ?? document.activeElement?.tagName]);
     if (kept.join() !== "7,bg_growth") problems.push(`다시 그린 뒤 적던 값·초점: ${kept.join()} (기대 7,bg_growth)`);
-    await page.evaluate(() => document.querySelector("#closing form.year").requestSubmit()); await page.waitForTimeout(1500);   // 해를 고르면 나가는 제출(가짜 자료는 한 해뿐)
-    const v = await q("bg_growth").inputValue();
-    if (v !== "") problems.push(`해를 바꿨는데 앞 해의 글이 남음(${v})`);
     await page.emulateMedia({ media: "print" });
     const printed = await page.evaluate(() => { const b = [...document.querySelectorAll("#closing tbody[data-part-body]")].find(visible); return [...b.querySelectorAll(":scope > tr.xr")].filter((x) => !visible(x)).length; });
     await page.emulateMedia({ media: null });
@@ -1427,6 +1426,26 @@ async function navChecks(page, log, vp) {
       await page.locator("dialog[open] [name=who]").fill("E2E 팀"); await page.locator("dialog[open] button[value=ok]").click(); await page.waitForTimeout(500);
       if (!(await page.locator(`[data-stage="회신 기다림"] [data-card="${key}"]`).textContent().catch(() => ""))?.includes("E2E 팀")) problems.push("옮긴 카드가 「회신 기다림」에 없음");
     } else problems.push("진행 건 카드가 하나도 없음");
+  });
+  // 지난 일지(사용자 카드 2026-12-28 「달력에서 날짜 고르기」): 한 주에서 날짜로 와서 찾고, 펼치고, 고친다.
+  await step(`업무일지 · ${vp.name} · 지난 일지 달력`, page, log, async (problems) => {
+    const last = () => { const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"); return j.data ?? j; };
+    await go("#log/past"); await page.waitForTimeout(300);
+    const day = page.locator('.wl-pcal button[aria-pressed="false"]:not([disabled])').last();
+    if (!(await day.count())) { problems.push("달력에 일지 있는 날이 없음"); return; }
+    await day.click(); await page.waitForTimeout(200);
+    if (await page.locator(".wl-dayh").count() !== 1) problems.push("날을 골랐는데 날짜 머리줄이 하나가 아님");
+    const find = page.locator("#wl-past-find [name=q]");
+    await find.pressSequentially("E2E 부가세"); await page.waitForTimeout(200);
+    if (!(await find.evaluate((x) => x === document.activeElement)) || await find.inputValue() !== "E2E 부가세") problems.push("찾는 말을 치는 동안 초점이나 글자를 잃음");
+    if (await page.locator(".wl-pbtn").count() !== 1 || !(await page.locator(".wl-past mark").count())) problems.push(`찾은 줄 ${await page.locator(".wl-pbtn").count()}개, 표시 ${await page.locator(".wl-past mark").count()}개`);
+    await page.locator(".wl-pbtn").first().click(); await page.locator(".wl-plist [data-open]").first().click(); await page.waitForTimeout(200);
+    await page.locator("#wl-line-form [name=result]").fill("E2E 지난 결과"); await page.locator("#wl-line-form button.primary").click(); await page.waitForTimeout(500);
+    if (!last().entries?.some((x) => x.detail?.result === "E2E 지난 결과")) problems.push("지난 일지에서 고친 결과가 저장 안 됨");
+    if (await find.inputValue() !== "E2E 부가세" || await page.locator(".wl-pbtn").count() !== 1) problems.push("저장한 뒤 찾던 상태가 풀림");
+    await find.fill("없는말없는말"); await page.waitForTimeout(200);
+    if (!(await page.locator(".wl-pnone").count())) problems.push("못 찾았을 때 안내가 없음");
+    await find.fill(""); await page.waitForTimeout(100);
   });
   // 제안서 2차 6-2 3·5번(2026-12-11): Esc 로 닫은 새 기록은 다시 열면 적던 그대로. 할 일 「고치기」로 제목·기한(다음 주 칩)을 바꾼다.
   await step(`업무일지 · ${vp.name} · Esc 보관·할 일 고치기`, page, log, async (problems) => {
