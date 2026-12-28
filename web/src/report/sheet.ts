@@ -67,6 +67,10 @@ export function revealInSheet(el: HTMLElement): void {
   if (pane) showSpan(box, pane.dataset.spanPane!);
 }
 
+/** 그린 뒤 본인이 고친 칸인가(처음 그린 값과 다른가). */
+export const isEdited = (e: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): boolean =>
+  e.value !== (e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue);
+
 /** 다시 그려도 초점을, values 면 적던 값까지 지킨다(함수면 그 칸만). 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
  *  줄을 더하고 빼는 묶음([data-hold])은 고쳤으면(data-dirty) 칸마다 옮기지 않고 그 묶음을 통째로 옮긴다. */
 function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentNode | null) => void {
@@ -92,8 +96,8 @@ function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentN
   const nth = (sel: string, e: Element) => Array.from(root!.querySelectorAll(sel)).indexOf(e);
   const blocks = values && root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants) : [];
   const typed = values && root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
-    const was = e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue, sel = selOf(e);
-    return sel && e.value !== was ? [[sel, nth(sel, e), e.value] as const] : [];
+    const sel = selOf(e);
+    return sel && isEdited(e) ? [[sel, nth(sel, e), e.value] as const] : [];
   }) : [];
   const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null, atN = at ? nth(at, act!) : 0;
   const caretAt = act && root?.contains(act) && act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;

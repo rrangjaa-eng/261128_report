@@ -235,10 +235,10 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul(), { rep: () => reportPage.nowModel("month")?.m ?? null, now: () => own.state().data?.model ?? null, founded: () => closingModel?.founded ?? null });
 // 경영 살핌(#watch): 작년과 견주는 표 한 장. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
-// 경영 살핌 직접 넣는 칸: 저장 직전 값에 고친 종류만 바꿔 쓰고(writeNotesKind), 경영 살핌만 다시 계산한다.
+// 경영 살핌 직접 넣는 칸: 저장 직전 값에 고친 줄만 바꿔 쓰고(writeNotesKind), 경영 살핌만 다시 계산한다.
 const watchStore = guardedStore(backend);
 const watch = mountWatch(document.getElementById("watch")!, {
-  write: (kind, list) => writeNotesKind(backend, kind, list),
+  write: (kind, list, was) => writeNotesKind(backend, kind, list, was),
   refresh: () => recalc("notes"),
 });
 // 자금계획 변동(#pchg): 지난 주간 보고·처음 기록 ↔ 지금(서버 줄 기록 /api/planlog + 주간 보고 모델).
