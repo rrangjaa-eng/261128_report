@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { wehagoSourceOf, wehagoRows, CLOSE_SOURCES, SOURCES } from "../src/lib.js";
+import { captureKey, wehagoSourceOf, wehagoRows, CLOSE_SOURCES, SOURCES } from "../src/lib.js";
 import { CLOSE_SCREENS, closeYears, seoulYearOf, smartaScreenUrl, STEPS } from "../src/auto-lib.js";
 
 // 0.10.0 결산 화면(재무상태표·이익잉여금처분계산서). 값은 가짜.
@@ -15,9 +15,12 @@ describe("결산 화면 자료", () => {
     expect(rows).toEqual([{ cd_acctit: "10300", nm_acctit: "보통예금", mn_bungae_left: 100, mn_bungae_right: 0 }]);
     expect(wehagoRows(JSON.stringify({ data: { other: [] } }), "wehago_bs")).toBeNull();
   });
-  it("처분계산서는 g_list 줄에 처분확정일을 붙인다", () => {
-    const rows = wehagoRows(JSON.stringify({ data: { g_date: [{ da_tdatey: "20260320" }], g_list: [{ nm_sq: "Ⅰ. 미처분이익잉여금", ty_depth: "1", mn_sq: 0, mn_cal: 500 }] } }), "wehago_surplus");
-    expect(rows).toEqual([{ nm_sq: "Ⅰ. 미처분이익잉여금", ty_depth: "1", mn_sq: 0, mn_cal: 500, da_tdatey: "20260320" }]);
+  it("처분계산서는 g_list 줄에 전기 연도(g_date da_tdatey)를 붙인다", () => {
+    const rows = wehagoRows(JSON.stringify({ data: { g_date: [{ da_tdatey: "2025" }], g_list: [{ nm_sq: "Ⅰ. 미처분이익잉여금", ty_depth: "1", mn_sqc: 0, mn_calc: 700, mn_sq: 0, mn_cal: 500 }] } }), "wehago_surplus");
+    expect(rows).toEqual([{ nm_sq: "Ⅰ. 미처분이익잉여금", ty_depth: "1", mn_sqc: 0, mn_calc: 700, mn_sq: 0, mn_cal: 500, da_tdatey: "2025" }]);
+  });
+  it("요청의 기수가 조각 정보에 남아 해 확인에 쓰인다", () => {
+    expect(captureKey("wehago_surplus", "https://smarta.wehago.com/smarta/sacl0108/plusforw?gisu=1&token=x", "")).toBe("gisu=1");
   });
   it("처분계산서 모양이 다르면 칸 이름만 남긴 진단 줄", () => {
     const rows = wehagoRows(JSON.stringify({ data: { list: [], g_date: [] } }), "wehago_surplus");

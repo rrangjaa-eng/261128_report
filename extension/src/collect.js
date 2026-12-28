@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
+import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { sameYearList } from "../../web/src/calc/parts.ts";
@@ -363,7 +363,7 @@ export function makeCollector({ replaceSources: save }) {
     const old = ((await chrome.storage.local.get("captures")).captures || {})[def.source]?.parts || {};
     const cur = seoulYear(now);
     // 못 받은 해의 예전 조각: 올해 것은 그대로(같은 해 앞선 것), 작년 것은 그 해가 끝난 뒤 받았고(처분 전 자료가 아님) 해 확인을 통과한 것만.
-    const keepOld = (year, prev) => year === cur || (seoulYearOf(prev.info?.받은시각 || prev.at) > String(year) && !closeYearMismatch(year, prev.rows || []));
+    const keepOld = (year, prev) => year === cur || (seoulYearOf(prev.info?.받은시각 || prev.at) > String(year) && !responseYearProblem(prev.info?.요청, year, smartaScreenUrl(src.url, def.code, year)));
     for (const year of closeYears(now)) {
       const url = smartaScreenUrl(src.url, def.code, year) || (year === cur ? smartaScreenUrl(src.url, def.code) : null);
       const fail = (error) => results.push({ year, error });
@@ -373,8 +373,8 @@ export function makeCollector({ replaceSources: save }) {
       const m = got.at(-1);
       if (!m) { fail(r?.error || `${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다`); continue; }
       if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 읽지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
-      // 해 확인: 응답 기수가 연 화면과 같은지(모든 해), 처분확정일(작년 확정된 계산서만 — 올해 것은 처분 전이라 날짜 칸이 비었거나 화면 기본값일 수 있다).
-      const wrong = responseYearProblem(m.key, year, url) || (year === cur ? "" : closeYearMismatch(year, m.rows));
+      // 해 확인: 요청의 기수가 연 화면과 같은지. 처분계산서의 da_tdatey 는 처분확정일이 아니라 나란히 온 전기 칸의 연도라 쓰지 않는다(2026-12-28 실제: 2026년 화면에 "2025").
+      const wrong = responseYearProblem(m.key, year, url);
       if (wrong) { fail(wrong); continue; }
       results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 요청: m.key.slice(0, 300) } } });
     }
