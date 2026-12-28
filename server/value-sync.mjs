@@ -191,7 +191,8 @@ export function mergeStamped(sent, latest) {
   const incoming = latest?.savedAt ?? {};
   for (const key of Object.keys(GROUPS)) {
     const mine = settings[key], theirs = latest?.settings?.[key];
-    if ((mine !== undefined && mine !== null && !isObj(mine)) || !(isObj(mine) || isObj(theirs))) continue;
+    // 양쪽 값이 다 비어도 합친다: 마지막 칸까지 지운 설정은 지움 표시만 남고, 그것을 놓치면 오래된 기기의 값이 되살아난다.
+    if (mine !== undefined && mine !== null && !isObj(mine)) continue;
     const obj = structuredClone(mine ?? {});
     if (mergeSetting(key,obj,isObj(theirs) ? theirs : {},sent.savedAt ?? {},incoming,times,{stampedOnly:true})) settings[key] = obj;
   }

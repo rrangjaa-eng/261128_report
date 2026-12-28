@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { LATEST, makeCloudSave, mergeLatest } from "../cloudsave.mjs";
+import { mergeStamped } from "../value-sync.mjs";
 
 const at = "2026-12-01T00:00:00.000Z";
 const record = id => ({ madeAt: at, payDate: "20261204", file: "same.xlsx", items: [{ sig: id, tradeName: id, amount: 100 }] });
@@ -123,4 +124,23 @@ it("해 안의 칸 이름이 이상해도 공용 객체를 건드리지 않는�
   const latest = {...backup("b"), settings:{teamTargets:JSON.parse('{"__proto__":{"polluted":1}}')}, savedAt:{"s:teamTargets/__proto__/polluted":{at},"s:teamTargets/constructor/polluted":{at}}};
   mergeLatest({...backup("a"),settings:{teamTargets:{}}},latest);
   expect({}.polluted).toBeUndefined();
+});
+
+// 빈 설정은 백업에 담기지 않으므로, 마지막 칸까지 지우면 최신본에는 지움 표시만 남는다.
+describe("값은 없고 지움 표시만 남은 묶인 설정",()=>{
+  const del = {at:"2026-12-28T01:00:00.000Z",del:true};
+  const paths = ["s:transferSplits/20261228/x","s:closing-answers/byYear/2026/a","s:teamTargets/2026/t","s:closing-rules/2026/r","s:reportExtras/on/z"];
+  const stamps = Object.fromEntries(paths.map(p=>[p,del]));
+  it.each([["빈 설정",{settings:{},savedAt:{}}],["설정 칸이 아예 없음",{}]])("보낸 쪽도 비었으면(%s) 지움 표시를 그대로 남긴다",(_,sent)=>{
+    const out = mergeStamped(sent,{savedAt:stamps});
+    expect(out.savedAt).toEqual(stamps);
+    expect(out.settings ?? {}).toEqual({});
+  });
+  it("그 뒤 오래된 PC가 지운 값을 올려도 되살아나지 않는다",()=>{
+    const latest = mergeStamped({settings:{},savedAt:{}},{savedAt:stamps});
+    const old = {settings:{transferSplits:{"20261228":{x:[1]}}},savedAt:{"s:transferSplits/20261228/x":{at:"2026-12-01T00:00:00.000Z"}}};
+    const out = mergeStamped(old,latest);
+    expect(out.settings.transferSplits["20261228"]?.x).toBeUndefined();
+    expect(out.savedAt["s:transferSplits/20261228/x"]).toEqual(del);
+  });
 });
