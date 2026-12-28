@@ -1012,7 +1012,7 @@ async function fullPages(page, log, vp) {
     // 문서 머리의 「근무 사항」(dayoff.ts)이 한 줄이든 여러 줄이든 두 쪽이 유지되는가
     const offs = (n, note) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${day.slice(0, 8)}${String(i + 1).padStart(2, "0")}`, note ? { why: "기타", note, at } : { why: ["연차", "외근·출장"][i % 2], at }]));
     const LONG = "가상회사와거래처실무자가함께하는외부교육과정에하루종일참석하고자료를정리함";   // 「기타」에 길게 적은 사유(띄어쓰기 없이 37자)
-    for (const [n, going, off = 0, note = ""] of [[45, false], [3, false], [45, true], [3, true], [45, false, 1], [45, false, 28], [3, false, 28], [45, false, 18, LONG]]) {
+    for (const [n, going, off = 0, note = ""] of [[45, false], [3, false], [45, true], [3, true], [45, false, 1], [45, false, 28], [3, false, 28], [45, false, 14, LONG]]) {
       const p2 = await page.context().browser().newPage({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" }), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
       try {
         await fakeApi(p2, { latest: makeLatest(), extension: false, log: log2 });
