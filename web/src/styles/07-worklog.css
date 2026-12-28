@@ -243,6 +243,7 @@
 .wl-plist .wl-list > li.is-sel { background: var(--hover); }
 .wl-plist .is-sel > :is(.meta, .ed-btns) { margin: 0 10px 12px 24px; }
 .wl-plist .wl-list > li.wl-root { padding-left: 10px; }
+.wl-plist .wl-list > li.wl-child { padding-left: 1.6em; }
 .wl-pread { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 12px; margin: 0; padding: 6px 16px 12px 24px; }
 .wl-pread dt { font-size: 13px; color: var(--muted); }
 .wl-pread dd { margin: 0; overflow-wrap: anywhere; }

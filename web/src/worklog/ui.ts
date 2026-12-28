@@ -363,7 +363,7 @@ ${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 �
     const on = act && el.contains(act) ? (["pday", "pmon", "pyear", "see"] as const).find((k) => act.dataset[k] !== undefined) : undefined;
     const attr = on === "see" ? "row" : on, val = on === "see" ? act!.closest<HTMLElement>("[data-row]")?.dataset.row : on && (act!.dataset[on] || past.day);
     side.innerHTML = calHtml(c, past, f); list.innerHTML = noteHtml() + listHtml(c, past, f);
-    back(list); pastRows();
+    back(list); if (openId) ppMark(list); pastRows();
     // 누른 단추를 새로 그렸으니 초점을 같은 단추로
     const again = attr && Array.from(el.querySelectorAll<HTMLElement>(`[data-${attr}]`)).find((x) => x.dataset[attr] === val);
     (on === "see" ? again?.querySelector<HTMLElement>("[data-see]") : again)?.focus({ preventScroll: true });
@@ -482,7 +482,7 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
     if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; growParts(el); yearPickInit(open); el.querySelectorAll<HTMLElement>(".wl-done ul").forEach((ul, i) => moreList(ul, { key: `log-done-${i}` })); return; }
     // 지난 일지는 저장 뒤에도 보던 자리가 남게 틀(찾기 칸·스크롤 칸)을 두고 안쪽만 다시 그린다.
-    if (p === "past" && el.querySelector(".wl-plist")) { el.querySelector(".wl-parts")!.innerHTML = tabLinks("past"); drawPast(past); if (openId) ppMark(el); return; }
+    if (p === "past" && el.querySelector(".wl-plist")) { el.querySelector(".wl-parts")!.innerHTML = tabLinks("past"); drawPast(past); return; }
     // 다시 그려도 적던 글·초점은 남긴다(formKeep.ts).
     const back = forms.keep(el), sp = sideOf(p);
     el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
@@ -777,7 +777,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     }
     else if (ds.rid) { const r = wl.reports.find((x) => x.id === ds.rid); if (r) { rKind = r.kind; rDate = r.start; rId = r.id; rEdit = false; render(); } }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; render(); }
-    else if (ds.see !== undefined) drawPast({ ...past, seeId: ds.see || null });
+    else if (ds.see !== undefined) { if (!ds.see && b.closest(".is-editing")) openId = null; drawPast(pastAt(ctx(), past, { see: ds.see || null })); }
     else if (ds.pday !== undefined) { drawPast(pastAt(ctx(), past, { day: ds.pday })); pastTop(); }
     else if (ds.pmon) { drawPast(pastAt(ctx(), past, { month: ds.pmon })); pastTop(); }
     else if (ds.pyear) { drawPast(pastAt(ctx(), past, { year: ds.pyear })); pastTop(); }

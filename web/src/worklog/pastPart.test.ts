@@ -2,7 +2,7 @@
 import { linked } from "./testkit";
 import { describe, expect, it } from "vitest";
 import type { RowCtx } from "./dayPart";
-import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
+import { emptyWorklog, mailLabel, type Entry, type Todo, type Worklog } from "./model";
 import { calHtml, continueOf, listHtml, pastAt, pastFind, pastHtml, PAST0, type PastState } from "./pastPart";
 
 const T = "2099-01-07", at = (d: string, h = "01") => `${d}T${h}:00:00Z`;
@@ -88,6 +88,25 @@ describe("지난 일지 찾기", () => {
     expect(list(wl0, S({ month: "2098-12", q: "없는말" }))).toMatch(/맞는 일지가 없습니다\. 낱말을 줄이거나/);
     expect(list(W({}), S())).toContain("아직 적은 일지가 없습니다");
   });
+  it("일지 없는 날로 왔으면 달이 아니라 그 날이 비었다고 한다", () => {
+    const h = list(wl0, S({ month: "2098-12", day: "2098-12-03" }));
+    expect(h).toContain("12월 3일에 적은 일지가 없습니다");
+    expect(h).not.toContain("12월에 적은 일지가 없습니다");
+  });
+  it("줄을 펼치면 보던 달이 굳어, 더 늦은 달 일지가 생겨도 옮겨 가지 않는다", () => {
+    const s = pastAt(C(wl0), S(), { see: "c" });
+    expect(s).toMatchObject({ month: "2098-12", seeId: "c" });
+    expect(pastAt(C(wl0), s, { see: null }).seeId).toBeNull();
+  });
+  it("프로젝트 번호로 찾으면 접은 줄에 번호를 보인다(이름만 보이므로)", () => {
+    expect(list(wl0, S({ month: "2098-12", q: "9001" }))).toContain("프로젝트 번호: 9001");
+  });
+  it("메일 근거는 이름을 한 번만 적고, 펼치면 요지까지 보인다", () => {
+    const mail = { date: "2098-12-01", dir: "받음" as const, who: "견본상사", subject: "단가 문의", gist: "단가를 낮춤" };
+    const wl = W({ entries: [E({ id: "a", text: "단가 확인", detail: { evidence: [{ label: mailLabel(mail), url: "", mail }] } })] });
+    expect(list(wl, S({ q: "낮춤" })).match(/견본상사/g)).toHaveLength(1);
+    expect(list(wl, S({ seeId: "a" }))).toContain("단가를 낮춤");
+  });
   it("찾기 칸에 찾는 말을 그대로 되돌려 놓는다(글자는 안전하게)", () => {
     expect(pastHtml(C(wl0), S({ q: '<b>"' }))).toContain('value="&lt;b&gt;&quot;"');
   });
@@ -111,7 +130,9 @@ describe("지난 일지 한 줄", () => {
     for (const x of ["메일로 전달", 'href="https://example.com/a"', 'data-open="a"', 'data-cont="a"', "적은 결과 없음"]) expect(h).toContain(x);
   });
   it("「고치기」를 누르면 다른 화면과 같은 고치는 칸이 열린다", () => {
-    expect(one({}, { seeId: "a" }, { openId: "a" })).toContain('id="wl-line-form"');
+    const h = one({}, { seeId: "a" }, { openId: "a" });
+    expect(h).toContain('id="wl-line-form"');
+    expect(h).toMatch(/data-see="" aria-expanded="true"/);   // 줄 머리를 누르면 접힌다
   });
   it("분야 확인 필요·장부 경고·남은 다음 할 일은 접은 줄에서도 보인다", () => {
     const todo: Todo = { id: "t", title: "입금 확인", fromEntry: "a", createdAt: at(T), updatedAt: at(T) };

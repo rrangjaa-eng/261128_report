@@ -24,9 +24,10 @@ export function pastFind(c: RowCtx, s: PastState): PastFound {
 }
 
 /** 누른 것에 따라 다음 상태. 달·해·찾는 말이 바뀌면 고른 날과 펼친 줄은 풀리고, 고른 날을 다시 누르면 풀린다. */
-export function pastAt(c: RowCtx, s: PastState, to: { q: string } | { year: string } | { month: string } | { day: string }): PastState {
+export function pastAt(c: RowCtx, s: PastState, to: { q: string } | { year: string } | { month: string } | { day: string } | { see: string | null }): PastState {
   const now = pastFind(c, s), shut = { day: "", seeId: null };
   if ("q" in to) return { ...s, q: to.q, month: now.month, ...shut };
+  if ("see" in to) return { ...s, month: now.month, seeId: to.see };   // 보던 달을 굳힌다: 더 늦은 달 일지가 생겨도 옮겨 가지 않게
   if ("month" in to) return { ...s, month: to.month, ...shut };
   if ("year" in to) return { ...s, month: (now.hits.find((e) => e.date.startsWith(to.year)) ?? now.live.find((e) => e.date.startsWith(to.year)))?.date.slice(0, 7) ?? `${to.year}-01`, ...shut };
   return { ...s, month: to.day ? to.day.slice(0, 7) : now.month, day: to.day === s.day ? "" : to.day, seeId: null };
@@ -54,7 +55,7 @@ const NONE = "맞는 일지가 없습니다. 낱말을 줄이거나 다른 말�
 /** 고른 달(또는 날)의 일지: 날짜마다 머리줄. */
 export function listHtml(c: RowCtx, s: PastState, f: PastFound): string {
   const m = monthNo(f.month), es = f.hits.filter((e) => (s.day ? e.date === s.day : e.date.startsWith(f.month))), chk = f.live.filter((e) => e.areaCheck).length;
-  const words = findWords(s.q), none = !f.live.length ? "아직 적은 일지가 없습니다." : !words.length ? `${m}월에 적은 일지가 없습니다.` : f.hits.length ? `${m}월에는 맞는 일지가 없습니다. 건수가 적힌 달을 눌러 보세요.` : NONE;
+  const words = findWords(s.q), none = !f.live.length ? "아직 적은 일지가 없습니다." : s.day ? `${m}월 ${Number(s.day.slice(8, 10))}일에 ${words.length ? "맞는" : "적은"} 일지가 없습니다.` : !words.length ? `${m}월에 적은 일지가 없습니다.` : f.hits.length ? `${m}월에는 맞는 일지가 없습니다. 건수가 적힌 달을 눌러 보세요.` : NONE;
   return `<div class="block-head"><h2>${s.day ? "고른 날만 보는 중" : `${f.month.slice(0, 4)}년 ${m}월 전체`}</h2>${s.day ? `<button type="button" class="link-btn" data-pday="">${m}월 전체 보기</button>` : ""}<span class="count">${cnt(es.length)}건 · ${words.length ? "찾은 일지" : "전체"} ${cnt(f.hits.length)}건${chk ? ` · 분야 확인 필요 ${cnt(chk)}` : ""}</span></div>
 ${logList(es, { ...c, past: { words, seeId: s.seeId } }, "past") || `<p class="meta wl-pnone">${none}</p>`}`;
 }
