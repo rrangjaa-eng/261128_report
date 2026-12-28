@@ -155,7 +155,7 @@ export interface ProjectResults {
 /**
  * asOf(포함)까지 분개장 줄로 프로젝트별 확정 매출(매출 계정)·원가(accounts.ts isCost). 판관비는 프로젝트 원가가 아님.
  * 지급 요청이 이미 장부에 있는지: 파트너 이름으로 분개장 이름→거래처코드 표에서 코드를 찾고(여럿이면 확인 필요), 같은 프로젝트의 원가 줄 중 그 코드이고 금액이 요청액 또는 요청액÷1.1(부가세 뺌, 반올림)과 같은 줄.
- * prevLines(작년 분개장, 있으면): 올해 목록에 있는 프로젝트의 작년 매출·원가를 prior·whole 에 더한다. 올해 숫자(revenue·cost)와 전사 합 점검에는 넣지 않는다.
+ * prevLines(작년 분개장, 있으면): 올해 목록에 있는 프로젝트의 작년 매출·원가를 prior·whole 에 더한다(재작년은 olderLines). 올해 숫자(revenue·cost)와 전사 합 점검에는 넣지 않는다.
  * olderLines(재작년 분개장, 있으면): 세 해에 걸친 프로젝트의 매출·원가를 prior·whole 에 함께 더하고 선급금도 이어 센다(사용자 카드 2026-12-28 「함께 고치기」).
  *   지급 요청 맞추기에는 쓰지 않는다(요청 목록은 올해 앞뒤 한 해뿐이라, 재작년의 같은 금액 줄은 후보만 늘려 못 고르게 한다).
  * 앞선 해에만 있고 올해 줄도 인트라넷 목록에도 없는 프로젝트는 만들지 않는다. 지급 요청이 작년 장부에 이미 있는지도 함께 본다.
@@ -222,13 +222,13 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   // 선급금: 아직 원가로 대체되지 않은 것은 이미 낸 지출이다. 지급요청과 잇는 장부 줄 후보에 넣고(같은 열쇠: 프로젝트 코드 + 금액),
   // 남은 예산의 쓴 금액에 더한다(budget.ts). 원가·수익률에는 넣지 않는다(장부 원가만). 같은 지출은 어디 있든 한 번만(사용자 2026-12-17).
   const pre = prepaid ?? prepayments([...(olderLines ?? []), ...(prevLines ?? []), ...lines], asOf);
-  const preLines = new Map<string, JournalLine[]>();
+  const preLines = new Map<string, JournalLine[]>(), tooOld = new Set(olderLines ?? []);   // 재작년 줄은 원가와 같이 요청의 짝 후보가 아니다
   for (const p of pre.open) {
     const code = p.line.projectCode;
     if (!code || !by.has(code)) continue;
     const r = by.get(code)!;
     r.prepaid.amount += p.left; r.prepaid.evidence.push(lineId(p.line));
-    if (p.left === p.line.debit) (preLines.get(code) ?? preLines.set(code, []).get(code)!).push(p.line);   // 일부 대체된 줄은 금액이 달라 요청 짝으로 쓰지 않는다
+    if (p.left === p.line.debit && !tooOld.has(p.line)) (preLines.get(code) ?? preLines.set(code, []).get(code)!).push(p.line);   // 일부 대체된 줄은 금액이 달라 요청 짝으로 쓰지 않는다
   }
 
   // 취소된 매입(수정세금계산서): 같은 날 같은 프로젝트·계정·거래처코드에 금액이 꼭 반대인 음수 원가 줄이 있으면, 그 양수 줄 하나는 취소된 것이다.

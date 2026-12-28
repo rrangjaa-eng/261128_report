@@ -44,7 +44,7 @@ describe("계산서가 다른 곳", () => {
   });
   it("작년·재작년 장부에 잡힌 금액까지 더하고, 작년 장부가 없으면 없다고 한다", () => {
     const m = built((c) => { (c.intranet_projects!.parts.p!.rows[0] as Record<string, string>).계산서 = "800"; book(c, "wehago_journal_prev", adv("20251210", "1", 200, "[W1][P1] 행사")); book(c, "wehago_journal_prev2", adv("20241210", "1", 100, "[W1][P1] 행사")); });
-    expect(m.invoiceGap).toMatchObject({ rows: [], noPrev: false });
+    expect(m.invoiceGap).toMatchObject({ rows: [], noPrev: false, noPrev2: false });
     expect(built(() => {}).invoiceGap!.noPrev).toBe(true);
   });
   it("장부에만 있는 코드는 예전 목록이 있어야 가릴 수 있고, 없으면 보지 않았다고 알린다", () => {
@@ -76,6 +76,6 @@ describe("계산서가 다른 곳", () => {
     const m = built((c) => { (c.intranet_projects!.parts.p!.rows[0] as Record<string, string>).계산서 = "1"; book(c, "wehago_journal_prev", rev("20251210", 200)); book(c, "wehago_journal_prev2", rev("20241210", 100)); });
     const p = m.projects.find((x) => x.id === m.invoiceGap!.rows[0]!.id)!;
     expect(p.prior!.revenue).toBe(300); expect(ledgerRevenue(p)).toBe(m.invoiceGap!.rows[0]!.revenue);
-    const g = m.profitGap?.rows.find((r) => r.code === "P1"); if (g) expect(g.revenue).toBe(ledgerRevenue(p));
+    const g = m.profitGap!.rows.find((r) => r.code === "P1"); expect(g).toBeDefined(); expect(g!.revenue).toBe(ledgerRevenue(p));
   });
 });

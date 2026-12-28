@@ -403,6 +403,14 @@ describe("세 해에 걸친 프로젝트: 재작년 장부까지 더함(사용�
     const r = run(older, pay);
     expect(r.matched.map((m) => m.line.date)).toEqual(["20270110"]); expect(of(r).ambiguous).toEqual([]);
   });
+  it("재작년에 낸 선급금은 이미 낸 지출로만 세고, 금액이 같은 지급 요청의 짝으로 쓰지 않는다", () => {
+    const r = run([...older, L("20251215", "9", "13100", 80, 0, "P1", "을")], [{ 번호: "8", 행사명: "[P1]긴 행사", 파트너: "을", 금액: "80", 등록일: "2027-01-05" }]);
+    expect(r.matched).toEqual([]); expect(of(r).pending.ids).toHaveLength(1); expect(of(r).prepaid.amount).toBe(80);
+  });
+  it("작년 장부가 없으면 재작년만 따로 더하지 않는다", () => {
+    const r = projectResults(now, cur, [], "20270131", null, {}, undefined, undefined, older).projects.find((p) => p.code === "P1")!;
+    expect(r.prior).toBeNull(); expect(r.whole.revenue).toBe(300);
+  });
   it("재작년에 낸 선급금도 아직 원가로 안 바뀌었으면 이미 낸 지출로 센다", () => {
     expect(of(run([...older, L("20251215", "9", "13100", 80, 0, "P1", "을")])).prepaid.amount).toBe(80);
   });

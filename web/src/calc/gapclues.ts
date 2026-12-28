@@ -75,6 +75,8 @@ export interface ClueInput {
   projects: readonly SaleRow[];
   /** 올해 + 작년 분개장(오늘 뒤 날짜 포함). */
   lines: JournalLine[];
+  /** 재작년 분개장(있으면). 이 코드의 매출 줄만 계산서 장수·거래처·근거 줄로 쓴다. 요청 맞추기·중복 의심·코드 없는 매출 후보에는 넣지 않는다(오래된 같은 금액 줄은 후보만 늘린다). */
+  older?: readonly JournalLine[];
   pays: CluePay[];
   /** 지급요청과 이어진 장부 원가 줄. */
   linked: Set<JournalLine>;
@@ -146,6 +148,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
   const slot = (c: string | null) => by.get(c) ?? by.set(c, { rev: [], cost: [], sga: [], future: [] }).get(c)!;
   const byVoucher = new Map<string, JournalLine[]>();
   const revAll: JournalLine[] = [];
+  for (const l of inp.older ?? []) if (l.projectCode && isRevenue(l.account)) slot(l.projectCode).rev.push(l);
   for (const l of inp.lines) {
     const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
     const sga = !rev && !cost && plSection(l.account) === "판관비";

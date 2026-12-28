@@ -35,7 +35,7 @@ export interface Backlog {
 }
 
 /**
- * m.projects 는 planRevenue(= 견적금액, 없으면 사전견적, 둘 다 없으면 0)·actualRevenue(올해 장부 매출)·prior(작년 몫)·done 을 가진다(fromCalc.ts projectsOut).
+ * m.projects 는 planRevenue(= 견적금액, 없으면 사전견적, 둘 다 없으면 0)·actualRevenue(올해 장부 매출)·prior(재작년·작년 몫)·done 을 가진다(fromCalc.ts projectsOut).
  * 견적 금액은 부가세를 뺀 금액이다: 인트라넷 견적을 ×1.1 해서 입금으로 세는 fromCalc.ts 「계산서 안 낸 매출」, 용어 설명 closing/remainview.ts 「견적 = 부가세를 뺀 금액」.
  * 그래서 공급가액인 장부 매출과 부가세 조정 없이 바로 뺀다. 끝난 프로젝트(done)와 견적 0(없음)은 뺀다.
  */

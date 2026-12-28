@@ -189,7 +189,7 @@ function invSpan(m: ReportModel): Span[] {
   if (!g) return [];
   const wait = heldSay("invoice", m);
   const lead = [wait || (g.rows.length ? `비교한 ${cnt(g.n)}곳 가운데 ${cnt(g.rows.length)}곳은 인트라넷 계산서와 장부 금액이 다릅니다.` : g.n ? `비교한 ${cnt(g.n)}곳은 모두 맞습니다.` : g.unread.length ? "" : "비교할 프로젝트가 없습니다."),
-    g.noPrev ? "작년 분개장이 없어 작년에 낸 계산서는 장부에 없는 것으로 보일 수 있습니다." : "",
+    g.noPrev ? "작년 분개장이 없어 작년에 낸 계산서는 장부에 없는 것으로 보일 수 있습니다." : g.noPrev2 ? "재작년 분개장이 없어 재작년에 낸 계산서는 장부에 없는 것으로 보일 수 있습니다." : "",
     g.noOld ? "예전 인트라넷 프로젝트 파일이 없어 장부에만 있는 코드는 비교하지 못했습니다." : "",
     g.unread.length ? `계산서 칸을 못 읽은 ${cnt(g.unread.length)}곳(${g.unread.join(", ")})은 비교하지 못했습니다.` : ""].filter(Boolean).join("\n");
   return [{ k: "inv", name: "계산서가 다른 곳", title: "인트라넷 계산서와 장부 매출이 다른 프로젝트", lead, html: g.rows.length ? invTable(m, g, !!wait) : "" }];
@@ -212,8 +212,8 @@ function projBody(m: ReportModel, x: Project, ip: number | null, why: boolean): 
   const tr = (label: string, note: string, v: string) => `<tr><td>${label}${sub(note)}</td><td class="n">${v}</td></tr>`;
   const ev = evRow(m, ref, 1);
   return `<p>${esc([x.id, x.client, teamName(m, x.teamId), x.done ? "완료" : "진행 중"].filter(Boolean).join(" · "))}.${why ? ` <a href="#own/gap-${encodeURIComponent(x.id)}">이익 차이 까닭</a>` : ""}</p>
-<div class="cs-two"><div class="cs-calc"><table><tbody>${tr("인트라넷 이익", x.planRevenue ? `견적 ${amt(x.planRevenue)} − 실행가 ${amt(x.planCost)}` : "견적 없음", amt(ip))}${tr("장부 이익", `매출 ${amt(ledgerRevenue(x))} − 원가 ${amt(ledgerCost(x))}`, amt(ledgerProfit(x)))}${tr("예산", est ? x.estHow ?? "사전견적 × 원가율" : "실행가", hasBudget(x) ? amt(budgetOf(x)) : "—")}${tr("승인 전 지급 요청", "", `${amt(x.requested)}${unknownNote(x.requestUnknown ?? 0)}`)}${tr("남은 예산", "", left)}${x.prior ? `${tr("작년 매출", "장부 매출에 더함", amt(x.prior.revenue))}${tr("작년 원가", "장부 원가에 더함", amt(x.prior.cost))}` : ""}</tbody></table></div>
-<div class="cs-calc">${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">올해 장부 전표가 없습니다.</p>`}</div></div>`;
+<div class="cs-two"><div class="cs-calc"><table><tbody>${tr("인트라넷 이익", x.planRevenue ? `견적 ${amt(x.planRevenue)} − 실행가 ${amt(x.planCost)}` : "견적 없음", amt(ip))}${tr("장부 이익", `매출 ${amt(ledgerRevenue(x))} − 원가 ${amt(ledgerCost(x))}`, amt(ledgerProfit(x)))}${tr("예산", est ? x.estHow ?? "사전견적 × 원가율" : "실행가", hasBudget(x) ? amt(budgetOf(x)) : "—")}${tr("승인 전 지급 요청", "", `${amt(x.requested)}${unknownNote(x.requestUnknown ?? 0)}`)}${tr("남은 예산", "", left)}${x.prior ? `${tr("앞선 해 매출", "재작년·작년 전표, 장부 매출에 포함", amt(x.prior.revenue))}${tr("앞선 해 원가", "재작년·작년 전표, 장부 원가에 포함", amt(x.prior.cost))}` : ""}</tbody></table></div>
+<div class="cs-calc">${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">장부 전표가 없습니다.</p>`}</div></div>`;
 }
 
 function allTable(m: ReportModel): string {

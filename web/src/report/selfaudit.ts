@@ -22,7 +22,7 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMo
 import { checkBody } from "./checkSheet";
 import { chkRef, collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
-import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost } from "./derive";
+import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost, ledgerProfit } from "./derive";
 
 import type { Captures } from "../localstore";
 import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
@@ -328,8 +328,8 @@ if (mm) {
   const ps = m.projects;
   const u = uniq(ps.map((p) => p.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "프로젝트 매출 합 ≤ 회사 매출", S(ps.map((p) => p.actualRevenue)) <= m.profit.ytd.revenue + 1, `${amt(S(ps.map((p) => p.actualRevenue)))} / ${amt(m.profit.ytd.revenue)}`);
-  const evBad = ps.filter((p) => { const ev = m.evidence[`proj-${p.id}`]; return ev && !eq(S(ev.map((l) => l.amount)), p.actualRevenue - p.actualCost); });
-  ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다)", evBad.length === 0, `${cnt(ps.length)}개 중 불일치 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
+  const evBad = ps.filter((p) => { const ev = m.evidence[`proj-${p.id}`]; return ev && !eq(S(ev.map((l) => l.amount)), ledgerProfit(p)); });
+  ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다, 앞선 해 포함)", evBad.length === 0, `${cnt(ps.length)}개 중 불일치 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
   ok(t, "남은 예산은 0 이상(금액 못 읽은 요청이 있으면 모름), 예산 없거나 완료된 프로젝트는 0", ps.every((p) => { const b = projectBudget(p); return b.remain === null ? !!p.requestUnknown && !p.done && !p.leadDone : b.remain >= 0 && (hasBudget(p) && !p.done || b.remain === 0); }), `예산 없음 ${cnt(ps.filter((p) => !hasBudget(p)).length)}개`);
   ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.ledger].every((x) => x === null || Number.isFinite(x)); }));
   ok(t, "요청액·실제 원가 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${amt(p.actualRevenue)} 원가 ${amt(p.actualCost)}`).slice(0, 4).join(", "));

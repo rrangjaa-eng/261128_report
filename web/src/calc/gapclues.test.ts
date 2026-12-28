@@ -51,6 +51,16 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     expect(fitsBundle(1_100_000, [600_000, 500_000], W)).toBe(true);                     // 원천세 없는 합계는 예전처럼
     expect(fitsBundle(1_234_567, [1_193_837], W)).toBe(fitsPay(1_234_567, 1_193_837, W));
   });
+  describe("재작년 매출 줄(older)은 이 코드의 계산서 장수·거래처로만 쓴다", () => {
+    const o = { older: [L({ kind: "rev", amt: 4_000_000, date: "20241210", trade: "00777" }), L({ kind: "rev", amt: 4_000_000, date: "20241210", trade: "00777" }), L({ kind: "cost", amt: 500_000, date: "20241211" }), L({ kind: "rev", amt: 1_000_000, date: "20241212", trade: "00777", code: null })] };
+    const cs = run(row({ revenue: 9_000_000 }), [L({ kind: "rev", amt: 1_000_000 })], [], o);
+    it("장수와 근거 줄에 들어간다", () => { const c = cs.find((x) => x.rule === "rev_partial")!; expect(c.text).toContain("계산서 3장"); expect(c.lines).toHaveLength(3); });
+    it("중복 의심·원가 단서·코드 없는 매출 후보에는 넣지 않는다", () => { expect(rules(cs)).toEqual(["rev_partial"]); });
+    it("재작년 매출의 거래처로 코드 없는 올해 매출을 찾는다", () => {
+      const c = run(row({ revenue: 8_000_000 }), [L({ kind: "rev", amt: 2_000_000, code: null, trade: "00777" })], [], { older: o.older.slice(0, 2) });
+      expect(rules(c)).toContain("rev_nocode");
+    });
+  });
   it("매출 계산서 없음: 행사일이 지났으면 발행 누락", () => {
     const c = run(row({ revenue: 0 }), []);
     expect(c[0]!.rule).toBe("rev_none");

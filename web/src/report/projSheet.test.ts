@@ -126,7 +126,7 @@ it("아래 목록에 예전 화면의 나머지가 다 있다", () => {
 
 describe("계산서가 다른 곳(사용자 카드 2026-12-28)", () => {
   const r = (id: string, invoiced: number, revenue: number, o: object = {}) => ({ id, code: id, name: `행사 ${id}`, client: "가상거래처", event: "2027-02-01", approval: "팀장 승인", listed: true, invoiced, revenue, advance: 0, diff: revenue - invoiced, ...o });
-  const at = (rows: ReturnType<typeof r>[], o: object = {}) => { const m = { ...model([]), invoiceGap: { rows, n: 9, unread: [], noPrev: false, noOld: false, ...o } }; m.evidence["bill-a"] = [{ date: "2026-11-10", no: "7", account: "40100 매출", client: "가상거래처", memo: "", amount: 500 }]; const h = renderProj(m, m); return { h, p: pane(h, "inv") }; };
+  const at = (rows: ReturnType<typeof r>[], o: object = {}) => { const m = { ...model([]), invoiceGap: { rows, n: 9, unread: [], noPrev: false, noPrev2: false, noOld: false, ...o } }; m.evidence["bill-a"] = [{ date: "2026-11-10", no: "7", account: "40100 매출", client: "가상거래처", memo: "", amount: 500 }]; const h = renderProj(m, m); return { h, p: pane(h, "inv") }; };
   it("「이익이 다른 곳」 바로 옆 단추로 열고, 몇 곳을 비교해 몇 곳이 다른지 적는다", () => {
     const { h } = at([r("a", 900, 500), r("b", 100, 300)]);
     expect([...h.matchAll(/data-span="(\w+)"/g)].slice(0, 2).map((x) => x[1])).toEqual(["d", "inv"]);
@@ -168,6 +168,11 @@ describe("계산서가 다른 곳(사용자 카드 2026-12-28)", () => {
   it("작년 분개장이 없거나 계산서 칸을 못 읽었으면 그렇게 적는다", () => {
     const { h } = at([], { unread: ["x"], noPrev: true });
     expect(h).toContain("작년 분개장이 없어"); expect(h).toContain("못 읽은 1곳(x)");
+  });
+  it("재작년 분개장만 없어도 그렇게 적는다(작년 것도 없으면 그 말 하나만)", () => {
+    expect(at([r("a", 900, 500)], { noPrev2: true }).h).toContain("재작년 분개장이 없어");
+    expect(at([r("a", 900, 500)], { noPrev: true, noPrev2: true }).h).not.toContain("재작년 분개장이 없어");
+    expect(at([r("a", 900, 500)]).h).not.toContain("재작년 분개장이 없어");
   });
   it("한 곳도 비교하지 못했으면 모두 맞다고 하지 않는다", () => {
     const { h } = at([], { n: 0, unread: ["x"] });
