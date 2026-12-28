@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readSavedSplits, splitsOn, withSplits, saveSplits, TRANSFER_SPLITS } from "./splits";
+import { readSavedSplits, splitsOn, withSplits, saveSplits, makeSplitBook, TRANSFER_SPLITS } from "./splits";
 import { memoryBackend } from "../localstore";
 import { buildTransfer, type TransferPick } from "./build";
 import { readAccountBook } from "./accounts";
@@ -15,7 +15,7 @@ describe("지급 나누기 남기기", () => {
     let all = withSplits({}, "20260801", new Map([["1", [{ id: "a", amount: 1 }, { id: "b", amount: 1 }]]]), "20260801");
     all = withSplits(all, "20261204", new Map([["101", [{ id: "a", amount: 1 }, { id: "b", amount: 2 }]]]), "20261204");
     expect(Object.keys(all)).toEqual(["20261204"]);
-    expect(withSplits(all, "20261204", new Map(), "20261204")).toEqual({});
+    expect(withSplits(all, "20261204", new Map([["101", []]]), "20261204")).toEqual({});
   });
   it("모양이 틀린 값은 버림(계좌번호 같은 다른 칸도 버림)", () => {
     expect(readSavedSplits({ "20261204": { "101": [{ id: "a", amount: 5, number: "110-1" }, { id: 3 }] }, bad: {}, "20261211": { "1": "x" } }))
@@ -47,5 +47,44 @@ describe("나누기 저장: 다른 지급일 지우지 않음", () => {
     const broken = { get: async () => { throw new Error("읽기 실패"); }, set: async () => { sets++; } };
     await expect(saveSplits(broken, d2, new Map(), d1)).rejects.toThrow();
     expect(sets).toBe(0);
+  });
+});
+
+// 두 탭(2026-12-28): 한 탭이 들고 있던 옛 사본으로 그 지급일을 통째로 써서, 다른 탭이 나눈 거래처가 지워지고 전액이 기본 계좌로 가던 것.
+describe("나누기 두 탭: 바꾼 거래처만 고친다", () => {
+  const D = "20261204", two = [{ id: "a", amount: 6 }, { id: "b", amount: 4 }];
+  it("다른 탭이 나눈 거래처는 남고, 저장한 뒤 이 탭도 그 나누기를 쓴다", async () => {
+    const b = memoryBackend(), A = makeSplitBook(b, () => D), B = makeSplitBook(b, () => D);
+    await A.reload(); await B.reload();
+    await A.put(D, "101", two);
+    await B.put(D, "202", two);
+    expect([...B.on(D).keys()].sort()).toEqual(["101", "202"]);
+    await A.reload();
+    expect([...A.on(D).keys()].sort()).toEqual(["101", "202"]);
+    await A.put(D, "101", []);
+    expect([...splitsOn(readSavedSplits(await b.get(TRANSFER_SPLITS)), D).keys()]).toEqual(["202"]);
+  });
+  it("저장하는 사이 다시 읽어도 방금 나눈 것이 남는다", async () => {
+    const b = memoryBackend(), A = makeSplitBook(b, () => D);
+    await A.reload();
+    const read = A.reload(), put = A.put(D, "101", two);
+    expect(A.on(D).get("101")).toEqual(two);
+    await read;
+    expect(A.on(D).get("101")).toEqual(two);
+    await put;
+    expect(A.on(D).get("101")).toEqual(two);
+  });
+  it("저장하지 못한 나누기도 이 화면에는 남고, 다음 저장 때 함께 저장한다", async () => {
+    const m = memoryBackend(); let full = true;
+    const b = { get: m.get, set: async (k: string, v: unknown) => { if (full) throw new Error("꽉 참"); await m.set(k, v); } };
+    const A = makeSplitBook(b, () => D);
+    await A.reload(); await A.put(D, "101", two); await A.reload();
+    expect(A.on(D).get("101")).toEqual(two);
+    full = false; await A.put(D, "202", two);
+    expect([...splitsOn(readSavedSplits(await m.get(TRANSFER_SPLITS)), D).keys()].sort()).toEqual(["101", "202"]);
+  });
+  it("읽지 못하면 읽었다고 하지 않는다", async () => {
+    const A = makeSplitBook({ get: async () => { throw new Error("읽기 실패"); }, set: async () => {} }, () => D);
+    expect(await A.reload()).toBe(false); expect(A.ok()).toBe(false);
   });
 });

@@ -111,6 +111,13 @@ describe("백업에서 되살리기", () => {
     expect(r.extension).toBe("unreachable");
     expect(await store.loadUploads()).toEqual(putUp);
   });
+  it("이체 파일 기록까지 다 되돌린 뒤에 화면이 다시 읽는다(먼저 읽으면 되돌린 화면만 중복 지급 경고를 놓친다)", async () => {
+    const backend = memoryBackend(), log = { madeAt: AT, payDate: "20261130", file: "예시", items: [] };
+    let seen: unknown;
+    const b = { ...makeBackup({ extension: {}, uploads: up, now }), extensionSkipped: true as const, transferLog: [log] };
+    await restoreBackup(b, { ask: async () => ({ ok: false, error: "없음" }), store: makeStore(backend), backend, now: then, reread: async () => { seen = await backend.get("transferLog"); } });
+    expect(seen).toEqual([log]);
+  });
   it("확장 없이 만든 백업은 확장 자료를 건드리지 않는다", async () => {
     const store = makeStore(memoryBackend());
     const sent: unknown[] = [];

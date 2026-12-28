@@ -732,16 +732,15 @@ function showExtGet(installed: string) {
   a.href = EXT_ZIP_URL; a.download = extZipName(EXPECTED_EXT_VERSION);
 }
 
-/** 저장된 값이 이 화면 밖에서 바뀐 뒤(클라우드에서 합침·백업 되돌리기·다른 탭에서 저장), 그 값을 들고 있는 칸이 모두 다시 읽게 한다. 못 읽은 것이 있으면 false. */
+/** 저장된 값이 이 화면 밖에서 바뀐 뒤(클라우드에서 합침·백업 되돌리기·다른 탭에서 저장), 그 값을 들고 있는 칸이 모두 다시 읽게 한다. 못 읽은 것이 있으면 false(설정·보고서 값은 그릴 때 읽고, 못 읽으면 그때 알리고 다음에 다시 읽는다). */
 async function rereadSaved(): Promise<boolean> {
   let ok = true;
   const miss = (m: string) => (e: unknown) => { ok = false; failed(m)(e); };
   await own.loadFixes().catch(miss("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.reload().catch(miss("금요일 출금 체크를 읽지 못했습니다"));
   own.reloadSettings(); reportPage.reload();
-  await transfer.reloadLog();
-  await transfer.reloadSplits();
-  return ok;
+  const log = await transfer.reloadLog(), splits = await transfer.reloadSplits();
+  return ok && log && splits;
 }
 
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
@@ -760,7 +759,8 @@ const tabs = makeLiveSync({
   onChange: async () => {
     const keys = new Set(fromTabs.keys);
     fromTabs.keys.clear();
-    const ok = await rereadSaved() && (!keys.has(UPLOADS) ? (await recalc("data"), true) : (await showOverview()) !== false);
+    const redo = async () => await rereadSaved() && (!keys.has(UPLOADS) ? (await recalc("data"), true) : (await showOverview(extensionReady)) !== false);
+    const ok = await redo().catch((e) => { failed("다른 탭에서 저장한 값을 반영하지 못했습니다")(e); return false; });
     if (!ok) for (const k of keys) fromTabs.keys.add(k);   // 다음 시도에서 같은 것을 다시 한다
     return ok;
   },
@@ -776,7 +776,7 @@ async function start() {
   await cloudBase.ready();
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
-    settings: { restore: async (v) => { await restoreSettings(backend, v); await rereadSaved(); } },
+    settings: { restore: async (v) => { await restoreSettings(backend, v); } }, reread: rereadSaved,
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
     view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
@@ -820,6 +820,7 @@ async function start() {
       $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
     }
     await showOverview(false);
+    if (!cloudView) tabs.start();   // 읽기 전용 보기가 아니면 이 브라우저에 저장하는 화면이다
     return;
   }
   extensionReady = true;
