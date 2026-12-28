@@ -613,6 +613,13 @@ describe("「주의」의 까닭은 문장이 아니라 칸에 나눠 담은 값
     const two = make([P("20260310", "82400", "운반비(판)", 900, "1", ""), P("20260310", "62300", "운반비(도)", 800, "1", "")], [P("20250210", "62300", "운반비(도)", 100, "1", "")]).detail("cost-save")!.alert!.table!.rows;
     expect(two.map((q) => q.key)).toEqual([expect.any(String), expect.any(String), expect.stringMatching(/\+$/)]);   // 둘 다 「주의」면 합계는 한 번만
     expect(two[2]!.cells.slice(1, 4)).toEqual([100, 1700, 1600]);
+    // 이름이 다른 두 묶음의 합계 금액이 똑같아도 묶음마다 합계 줄이 하나씩, 그 이름 줄들 바로 아래
+    const g = (sga: string, cost: string, n: string) => [[P("20260310", sga, `${n}(판)`, 900, "1", ""), P("20260310", cost, `${n}(도)`, 800, "1", "")], [P("20250210", cost, `${n}(도)`, 100, "1", "")]] as const;
+    const a = g("82400", "62300", "운반비"), b = g("81100", "61100", "복리후생비");
+    const both = make([...a[0], ...b[0]], [...a[1], ...b[1]]).detail("cost-save")!.alert!.table!.rows;
+    expect(both.map((q) => q.key.endsWith("+"))).toEqual([false, false, true, false, false, true]);
+    const nm = (k: number) => { const c = both[k]!.cells[0]; return (typeof c === "object" ? c!.t : String(c)).replace(/\(.*/, ""); };
+    expect([nm(0) === nm(1), nm(3) === nm(4), nm(0) === nm(3)]).toEqual([true, true, false]);
   });
   it("계정이 많으면 목록 줄에는 셋까지만 이름을 적는다", () => {
     const x = make(["83100", "82400", "81200", "82600", "81100"].map((c, k) => P("20260310", c, `계정${k}(판)`, 900 - k * 100, "1", "")), []);

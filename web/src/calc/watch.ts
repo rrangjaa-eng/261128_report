@@ -327,10 +327,10 @@ export function buildWatch(i: WatchInput): Watch {
     note: `작년과 올해 ${spanSame}끼리 견준 금액입니다. 매출은 ${flat ? "작년과 비슷한데 아래 비용은 늘었습니다." : more ? `${pct(growth)} 늘었는데 아래 비용은 그보다 더 늘었습니다.` : `${pct(-growth)} 줄었는데 아래 비용은 늘었습니다.`}`,
     table: { title, rest, rows, cols: [col(first, null), col(`작년 ${spanSame}`, "원"), col(`올해 ${spanSame}`, "원"), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col(`${than} 더 쓴 금액`, "원"),
       ...bys.map((w) => col(`가장 많이 늘어난 ${w.label}`, null)), ...extraCols] } });
-  const upFlags = [...saveFlags].sort((a, b) => grew(b.joint ?? b) - grew(a.joint ?? a) || a.name.localeCompare(b.name));
+  const upFlags = [...saveFlags].sort((a, b) => grew(b.joint ?? b) - grew(a.joint ?? a) || (a.joint?.name ?? a.name).localeCompare(b.joint?.name ?? b.name) || a.name.localeCompare(b.name));
   // 이름이 같은 다른 계정이 있으면 「주의」를 정한 합계를 그 이름 줄들 바로 아래에 한 줄로.
   const saveAlert = () => outpaceAlert("매출보다 빨리 늘어난 계정", "계정", WHY, "모든 계정", upFlags.flatMap((r, k) => [alertRow(r.code, r.name, r, r.code, WHY),
-    ...(r.joint && !(upFlags[k + 1]?.joint?.same === r.joint.same && upFlags[k + 1]?.joint?.prev === r.joint.prev) ? [{ key: `${r.code}+`, flag: null, cells: ["이름이 같은 계정과 합계", ...amounts(r.joint), ...WHY.map(() => null)] }] : [])]));
+    ...(r.joint && upFlags[k + 1]?.joint?.name !== r.joint.name ? [{ key: `${r.code}+`, flag: null, cells: ["이름이 같은 계정과 합계", ...amounts(r.joint), ...WHY.map(() => null)] }] : [])]));
   const byDept = WHY.filter((w) => w.by === "dept");
   const laborAlert = () => outpaceAlert("매출보다 빨리 늘어난 인건비", "구분", byDept, "달마다", [alertRow("labor", "인건비", labor, isSalary, byDept, [sp.heads(prevYm(endYm)), sp.heads(endYm)])],
     [col(`작년 ${i.to}월 직원 수`, "명"), col(`올해 ${i.to}월 직원 수`, "명")]);
