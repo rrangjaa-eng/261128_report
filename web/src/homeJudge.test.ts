@@ -59,6 +59,12 @@ describe("첫 화면 판단", () => {
     const items = judgeHome(inp({ model: m })).items, acts = JSON.stringify(items);
     expect(acts).toContain("apnoplan:"); expect(acts).toContain("notplan:");
     expect(items.filter((x) => texts.includes(x.title))).toEqual([]);
+    // 건별 줄은 점검마다 3건까지: 나머지는 「n건 더」 줄이 말하므로 문장이 빠져도 잃는 것이 없다.
+    const ap = m.advice.find((a) => a.ref === "ap")!, many = { ...m, checks: m.checks.map((c) => (c.title === ap.check ? { ...c, rows: Array.from({ length: 5 }, (_, i) => ({ ...c.rows![0], _seen: `apnoplan:${i}`, _sig: "1" })) } : c)) } as ReportModel;
+    const got = judgeHome(inp({ model: many })).items;
+    expect(got.filter((x) => x.id.startsWith("fix-apnoplan:"))).toHaveLength(3);
+    expect(got.filter((x) => x.id.startsWith("fixmore-") && x.title.includes("2건"))).toHaveLength(1);
+    expect(got.some((x) => x.title === ap.text)).toBe(false);
     const bare = { ...m, checks: m.checks.map(({ rows: _r, ...c }) => c) } as ReportModel;
     expect(judgeHome(inp({ model: bare })).items.filter((x) => texts.includes(x.title))).toHaveLength(2);
   });

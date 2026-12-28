@@ -72,8 +72,8 @@ export const heldCheck = (c: Pick<Check, "held">, row: Record<string, unknown>):
 
 /** 자료를 모으기 전에 이미 알던 불일치(보류로 가려 둔 것 포함). */
 export const knownFails = (checks: readonly Check[]): Set<string> => new Set(checks.filter((c) => c.status === "fail" || c.heldFail).map((c) => c.title));
-/** 모은 뒤 새로 생긴 불일치 수. 보류가 풀려 다시 나온 옛 불일치는 새 문제가 아니다. */
-export const newFails = (checks: readonly Check[], known: ReadonlySet<string>): number => openFails(checks).filter((c) => !known.has(c.title)).length;
+/** 모은 뒤 새로 생긴 불일치 수. 보류가 풀려 다시 나온 옛 불일치는 새 문제가 아니다. 넓은 점검이 전부터 어긋났어도 좁은 점검이 새로 어긋나면 새 문제다. */
+export const newFails = (checks: readonly Check[], known: ReadonlySet<string>): number => openFails(checks.filter((c) => !known.has(c.title))).length;
 /** 메뉴·탭 옆 점검 표시: 불일치가 있으면 그 수, 없고 보류만 있으면 보류 수. 설명은 둘 다. */
 export function checkBadge(checks: readonly Check[]): { text: string; title: string } {
   const f = openFails(checks).length, h = checks.filter((c) => c.held).length;
