@@ -12,7 +12,7 @@ import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
 import { openPrintPick } from "./printpick";
 import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
-import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, type Captures } from "./localstore";
+import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, UPLOADS, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { mountDocsPage } from "./docs/ui";
@@ -25,6 +25,7 @@ import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
 import { makeLiveSync } from "./liveSync";
+import { announcing } from "./otherTabs";
 import { journalWithExcel } from "./calc/excelJournal";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { makeCloudFresh } from "./cloudFresh";
@@ -83,7 +84,11 @@ setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화�
 mountEllipsisTitle();
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
-const disk = indexedDbBackend();
+// 이 브라우저에 쓴 값은 같은 브라우저의 다른 탭에 알리고, 다른 탭이 알린 것은 모아 두었다가 start() 의 tabs 가 다시 읽는다(otherTabs.ts).
+const tabLine = new BroadcastChannel("report-261128-saved");
+const fromTabs = { rev: 0, keys: new Set<string>() };
+tabLine.onmessage = (e: MessageEvent<string[]>) => { fromTabs.rev++; for (const k of e.data) fromTabs.keys.add(k); };
+const disk = announcing(indexedDbBackend(), (keys) => tabLine.postMessage(keys));
 // 직접 정한 값이 바뀔 때마다 칸별 바뀐 시각을 적고, 저장이 끝나면 본인 클라우드에 다시 올린다(화면마다 따로 부르지 않는다, backup/savedAt.ts).
 const backend = viewBackend(trackedBackend(disk, undefined, () => saveCloudAgain()));
 const store = makeStore(backend);
@@ -618,6 +623,9 @@ function typing(el: Element | null): boolean {
   return el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"].includes(el.type);
 }
 
+/** 화면을 저절로 다시 그려도 되나: 글을 적는 중(글자 칸에 커서·창이 열림)에는 미뤘다가 나온 뒤 다시 본다(적던 글이 다시 그려져 지워지지 않게). 체크 칸·고르기는 적는 중으로 보지 않는다. */
+const canRedraw = () => document.visibilityState === "visible" && !document.querySelector("dialog[open]") && !typing(document.activeElement);
+
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
 // 처음 열 때(idleSkip)는 막 그렸으므로 수집 중이 아니었으면 다시 그리지 않는다(같은 계산 두 번, 2026-12-16 점검).
 async function watchRun(idleSkip = false) {
@@ -722,21 +730,43 @@ function showExtGet(installed: string) {
   a.href = EXT_ZIP_URL; a.download = extZipName(EXPECTED_EXT_VERSION);
 }
 
+/** 저장된 값이 이 화면 밖에서 바뀐 뒤(클라우드에서 합침·백업 되돌리기·다른 탭에서 저장), 그 값을 들고 있는 칸이 모두 다시 읽게 한다. 못 읽은 것이 있으면 false. */
+async function rereadSaved(): Promise<boolean> {
+  let ok = true;
+  const miss = (m: string) => (e: unknown) => { ok = false; failed(m)(e); };
+  await own.loadFixes().catch(miss("점검에서 직접 정한 것을 읽지 못했습니다"));
+  await payChecks.reload().catch(miss("금요일 출금 체크를 읽지 못했습니다"));
+  own.reloadSettings(); reportPage.reload();
+  await transfer.reloadLog();
+  await transfer.reloadSplits();
+  return ok;
+}
+
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
 async function applySaved(v: SavedValues | null, restore = false): Promise<MergeResult | null> {
   if (!v) return null;
   const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
   if (!mergedAny(r)) return r;
   if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY));   // 못 읽으면 빈 값으로 덮지 않고 멈춘다(다시 받을 때 다시 한다)
-  await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
-  await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
-  own.reloadSettings(); reportPage.reload();
-  if (r.transfers) await transfer.reloadLog();
-  await transfer.reloadSplits();
+  await rereadSaved();
   return r;
 }
 
+// 같은 브라우저의 다른 탭에서 저장하면 저장된 값을 다시 읽어 다시 계산한다(2026-12-28). 올린 엑셀이 바뀌었으면 자료부터 다시 받는다.
+const tabs = makeLiveSync({
+  askRev: async () => fromTabs.rev,
+  onChange: async () => {
+    const keys = new Set(fromTabs.keys);
+    fromTabs.keys.clear();
+    const ok = await rereadSaved() && (!keys.has(UPLOADS) ? (await recalc("data"), true) : (await showOverview()) !== false);
+    if (!ok) for (const k of keys) fromTabs.keys.add(k);   // 다음 시도에서 같은 것을 다시 한다
+    return ok;
+  },
+  visible: () => canRedraw(),
+});
+
 async function start() {
+  await tabs.prime();   // 저장된 값을 읽기 전부터 센다(여는 사이 다른 탭이 저장한 것도 놓치지 않게)
   mountDocsPage($("docs"), () => toIso(todaySeoul()));   // 버킷만 읽고 쓰므로 자료를 기다리지 않는다
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
   // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
@@ -744,7 +774,7 @@ async function start() {
   await cloudBase.ready();
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
-    settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
+    settings: { restore: async (v) => { await restoreSettings(backend, v); await rereadSaved(); } },
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
     view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
@@ -782,9 +812,7 @@ async function start() {
     if (cv.ok) {
       cloudView = cv.backup;
       backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
-      await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
-      await transfer.reloadSplits();
-      own.reloadSettings(); reportPage.reload();
+      await rereadSaved();
       const at = seoulWhen(cv.backup.madeAt) ?? cv.backup.madeAt;
       tell(STATUS.viewOnly(at));
       $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
@@ -807,14 +835,14 @@ async function start() {
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },
     onChange: () => showOverview(),
-    // 글을 적는 중(글자 칸에 커서·창이 열림)에는 미뤘다가 나온 뒤 다시 본다(적던 글이 다시 그려져 지워지지 않게). 체크 칸·고르기는 적는 중으로 보지 않는다.
-    visible: () => document.visibilityState === "visible" && !document.querySelector("dialog[open]") && !typing(document.activeElement),
+    visible: canRedraw,
     // 어느 탭에서든 수집 중이면 끝날 때까지 미룬다(단계마다 버킷에 반쯤 모은 자료를 올리지 않게).
     hold: async () => { const r = await ask<RunStatus & { ok: boolean }>({ type: "status" }); return !!(r.ok && r.value?.running); },
   });
   await live.prime();
   // 확장이 답하지 않을 때만 멈춘다. 올린 자료만 못 읽었으면 수집 단추·바뀜 따라가기는 그대로 건다(다시 그리면 다시 읽음).
   await showOverview();
+  tabs.start();
   if (!extAnswered) return;
   live.start();
   $("collect").addEventListener("click", () => { void collect(); });

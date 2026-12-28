@@ -193,4 +193,23 @@ describe("결산 연말 추정도 첫 화면의 계산서 답을 읽는다(사�
     expect(closing(emptyFixes(), c).remain.revenue).toBe(5 * M);
     expect(closing(said("done", due.sig), c).remain.revenue).toBe(0);
   });
+  it("해를 넘긴 1월에도: 작년 매출과 견줘 묻고, 그 답과 팀장 승인이 새해 결산에서 함께 빠진다", () => {
+    // 작년(2026) 11월에 400만 원 매출, 새해 장부는 1월 비용 한 건뿐. 행사일부터 30일이 지났고 180일은 안 됐다.
+    const jan = (lead: string) => {
+      const c = data({ proj: { 팀장: lead, 행사일: "2026-11-20" } }), at = "2027-01-15T00:00:00Z", old = c.wehago_journal!.parts.a!;
+      c.wehago_journal_prev = { label: "작년 분개장", parts: { "2026": { ...old, at } } };
+      c.wehago_journal = { label: "분개장", parts: { a: { at, rows: [j("20270105", "1", "1", "83100", "지급수수료", 1, 0), j("20270105", "1", "2", "10300", "보통예금", 0, 1)] as never } } };
+      return c;
+    };
+    const today = "20270115", own = (f: CheckFixes) => buildOwn(jan("미승인"), today, { minCash: null, fixes: f })!.model.monthSales.invoicesDue.find((x) => x.code === "P1");
+    const jc = (f: CheckFixes, lead = "미승인") => buildClosing(jan(lead), { closingYear: 2027 }, today, { fixes: f })!;   // 1월에 고르지 않으면 작년 결산이 보인다(january.test)
+    const due = own(emptyFixes())!, yes = said("done", due.sig, "2027-01-15T01:00:00Z");
+    expect(due.sig).toBe(`${10 * M}|${4 * M}`);
+    expect(jc(emptyFixes()).st.year).toBe(2027);
+    expect(jc(emptyFixes()).remain.revenue).toBe(6 * M);
+    expect(own(yes)).toBeUndefined();
+    expect(jc(yes).remain.revenue).toBe(0);
+    expect(jc(yes).remain.settled).toEqual([expect.objectContaining({ code: "P1", amount: 6 * M, why: "답" })]);
+    expect(jc(emptyFixes(), "승인완료").remain.revenue).toBe(0);
+  });
 });
