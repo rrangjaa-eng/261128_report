@@ -1,6 +1,7 @@
 // 월간·연간 업무 보고의 글(Claude 초안): 여러 일지를 큰일로 묶은 것, 한 일과 의미, 분야마다 주로 한 일, 절차 개선, 남은 일.
 // 초안에는 글과 일지 번호만 있다. 기간·건수·금액·그래프는 사이트가 일지와 장부에서 센다(periodFacts.ts). 확인하지 않은 초안은 확정본에 들어가지 않는다(사용자 2026-12-28).
 // 예약 작업이 버킷 worklog/inbox.json 의 briefs 칸에 적고(inbox.ts mergeBrief), 사용자가 고치거나 확인한 글은 보고서(Report.digest)에 남는다.
+import { cnt } from "../calc/money";
 import { isObj } from "../../../server/worklog.mjs";
 import { periodOf } from "./aggregate";
 import { AREAS, isDate, type Area, type Entry, type Report } from "./model";
@@ -55,7 +56,7 @@ export function digestFaults(v: unknown): string[] {
   const d = readDigest(v);
   if (!d || !isObj(v)) return ["보고 종류·첫날·쓴 때"];
   const out: string[] = [], see = (where: string, x: unknown, max: number) => { if (typeof x === "string" && (x.replace(/\s+/g, " ").trim().length > max || PRIVATE.test(x) || AMOUNT.test(x))) out.push(where); };
-  const many = (where: string, x: unknown, max: number) => { if (list(x).length > max) out.push(`${where} ${max}개까지`); };
+  const many = (where: string, x: unknown, max: number) => { if (list(x).length > max) out.push(`${where} ${cnt(max)}개까지`); };
   many("요약", v.sum, MAX.sums); many("주제", v.topics, MAX.topics); many("절차", v.steps, MAX.steps); many("남은 일", v.open, MAX.opens);
   list(v.sum).forEach((x) => see("요약", x, MAX.sum));
   objs(v.topics).forEach((t, i) => { if (!text(t.name, MAX.name)) out.push(`주제 ${i + 1} 이름`); for (const k of ["name", "title", "what", "mean"] as const) see(`주제 ${i + 1}`, t[k], MAX[k]); if (list(t.books).some((x) => typeof x !== "string" || x.trim().length > 60 || PRIVATE.test(x))) out.push(`주제 ${i + 1} 장부 적요`); if (!list(t.ids).length) out.push(`주제 ${i + 1} 일지 번호`); });

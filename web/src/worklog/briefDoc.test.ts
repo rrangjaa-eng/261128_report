@@ -5,7 +5,7 @@ import type { Digest } from "./digest";
 import { takeDigest } from "./digest";
 import { setLedger } from "./ledger";
 import { emptyWorklog, type Entry, type Report, type Worklog } from "./model";
-import { buildHtml, reportHtml } from "./paper";
+import { buildHtml, reportHtml, reportPaper } from "./paper";
 
 const t = "2099-03-05T01:00:00Z", NOW = "2099-12-28T01:00:00Z", TODAY = "2099-12-28";
 const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", kind: "정기", text, qty: [], createdAt: t, updatedAt: t, ...x });
@@ -95,6 +95,22 @@ describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(
   });
   it.each(["year", "month"] as const)("%s: 직접 고친 줄은 시스템 차례로 아무리 뒤여도 실린다", (k) => {
     const last = make(k).items.filter((x) => /^[ws]:/.test(x.key)).at(-1)!; expect(first(edit(make(k), last.refs[0]!, "짧게 고친글"))).toContain("짧게 고친글");
+  });
+  // 큰일 위의 장부 수익 줄 수를 바꾸면 남는 높이가 조금씩 달라진다.
+  const rowsOf = (n: number) => setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: Array.from({ length: n }, (_, i) => non("2099-03-10", `항목${"가나다라마"[i]}`, 1000)) } as never);
+  const sized = (n: number, count: number) => (k: "month" | "year", x: Partial<Report> = {}) => { const r = make(k, x); return { ...r, digest: { ...r.digest!, topics: Array.from({ length: count }, (_, i) => ({ name: `주제 ${i}`, title: `큰일 ${i}`, what: word.slice(0, 40 + n), mean: word.slice(0, i % 2 ? 0 : n), ids: [`n${i}`] })) } } as Report; };
+  it.each([["year", { picks: ["e:n50"] }], ["month", { dutyPicks: { 총무: ["n50"] } }]] as const)("%s: 큰일의 길이와 개수가 어떻든 체크한 업무는 1쪽에 실린다(큰일만 밀어내고 자기는 빠지지 않는다)", (k, x) => {
+    const miss: string[] = [];
+    for (let n = 0; n <= 120; n += 6) for (const c of [4, 6, 8]) for (const m of [0, 1, 2, 3, 4, 5]) { rowsOf(m); if (!first(sized(n, c)(k, x as never)).includes(`|${lots.entries[50]!.text}|`)) miss.push(`${n}자 ${c}개 수익 ${m}줄`); }
+    expect(miss).toEqual([]);
+  });
+  it.each(["year", "month"] as const)("%s: 큰일에 묶인 업무를 체크하면 그 큰일을 먼저 싣는다. 고르는 칸이 읽는 것(first.big)은 실제로 실린 큰일뿐이다", (k) => {
+    const r = make(k, (k === "year" ? { picks: ["e:n7"] } : { dutyPicks: { 총무: ["n7"] } }) as never), was = make(k), names = (r: Report) => [...new Set(reportPaper(r, lots, TODAY).first!.big.values())].map((x) => x.replace("주제", "큰일")), shown = (r: Report) => [...new Set(first(r).match(/큰일 \d/g))];
+    expect(first(was)).not.toContain("큰일 7"); expect(names(was)).toEqual(shown(was)); expect(first(r)).toContain("큰일 7"); expect(names(r)).toEqual(shown(r));
+  });
+  it("체크한 업무가 여러 큰일에 나뉘어 있으면, 자리가 없어 밀린 큰일의 체크한 업무는 한 줄로라도 실린다", () => {
+    const s = first(make("year", { picks: Array.from({ length: 8 }, (_, i) => `e:n${i}`) }));
+    expect(big(s)).toBeLessThan(8); for (let i = 0; i < 8; i++) expect(s.includes(`큰일 ${i}`) || s.includes(`|${lots.entries[i]!.text}|`), `${i}`).toBe(true);
   });
   it("올해 업무가 모두 큰일에 묶여도 앞에서 이어진 진행 업무는 실리고, 묶인 업무를 처리 내역으로 되풀이하지 않는다", () => {
     const next = { next: { what: "회신 받기", who: "", due: "" } }, few: Worklog = { ...wl, todos: [{ id: "tp", title: "다음 조치", fromEntry: "p", createdAt: t, updatedAt: t }], entries: [en("p", "2098-12-10", "구름다리 보수 협의", { detail: next } as never), en("q", "2099-02-03", "바람개비 신청"), en("z", "2099-02-04", "명함 신청")] };

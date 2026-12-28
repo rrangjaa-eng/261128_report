@@ -25,4 +25,5 @@ export function briefSource(wl: Worklog, nonOp: readonly NonOpLine[], kind: Kind
 }
 /** 버킷에 둔 그대로의 일지·백업에서 읽는다. */
 export function worklogOf(raw: unknown): Worklog { const wl = readWorklog(raw); if (!wl) throw new Error("업무일지를 읽지 못했습니다."); return wl; }
-export function nonOpOf(backup: unknown): NonOpLine[] { const inp = inputsFromCaptures((isObj(backup) && isObj(backup.extension) ? backup.extension : {}) as never); return nonOpOfBooks(inp.journalRows, inp.prevJournalRows); }
+/** 영업외 수익은 장부 전표 그대로라 점검에서 직접 정한 것(프로젝트 잇기·지급요청일)이 닿지 않는다 → null. */
+export function nonOpOf(backup: unknown): NonOpLine[] { const inp = inputsFromCaptures((isObj(backup) && isObj(backup.extension) ? backup.extension : {}) as never, null); return nonOpOfBooks(inp.journalRows, inp.prevJournalRows); }

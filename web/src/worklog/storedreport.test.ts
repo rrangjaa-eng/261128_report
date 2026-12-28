@@ -20,9 +20,10 @@ describe("확정 전 보고서는 줄을 저장하지 않고 볼 때 만든다",
     expect(got[0]!.items).toEqual([]); expect(got[1]).toEqual({ ...done, id: "c" });
   });
   it("고친 줄은 근거 일지까지 남아, 열쇠가 바뀌어도 고친 글이 따라간다", () => {
-    let r = newReport(wl, "week", "2099-03-05", "r", T); const k = keyOf(r, "n3"); r = storedReport(editLine(r, k, "고친 글", NOW)); expect(r.items.map((x) => x.key)).toEqual([k]);
-    const more = { ...wl, entries: [...wl.entries, E("앞", "2099-03-02", wl.entries[3]!.text)] }, f = freshReport(r, more, NOW);
-    expect(lines(f).filter((l) => l.text === "고친 글")).toHaveLength(1); expect(orphanEdits(f)).toEqual([]);
+    // 월간은 같은 글의 일지를 한 줄로 모으고 열쇠는 첫 일지다: 더 앞날의 같은 일을 적으면 열쇠가 바뀐다.
+    let r = newReport(wl, "month", "2099-03-05", "r", T); const k = keyOf(r, "n3"); r = storedReport(editLine(r, k, "고친 글", NOW)); expect(r.items.map((x) => x.key)).toEqual([k]);
+    const more = { ...wl, entries: [...wl.entries, E("앞", "2099-03-01", wl.entries[3]!.text)] }, f = freshReport(r, more, NOW);
+    expect(keyOf(f, "n3")).not.toBe(k); expect(lines(f).filter((l) => l.text === "고친 글").map((l) => l.item.key)).toEqual([keyOf(f, "n3")]); expect(orphanEdits(f)).toEqual([]);
   });
   it("뺀 줄이 있으면 모든 줄의 근거 번호는 남긴다(글은 비움): 빼지 않은 줄과 한 줄로 모이면 뺀 것이 옮겨 가지 않게", () => {
     const r = newReport(wl, "year", "2099-03-05", "r", T), s = storedReport(editLine(r, keyOf(r, "n3"), "", NOW, true));
@@ -31,5 +32,9 @@ describe("확정 전 보고서는 줄을 저장하지 않고 볼 때 만든다",
   it("「새 항목」은 초안을 저장한 뒤에 적은 일지의 줄", () => {
     const s = storedReport(newReport(wl, "week", "2099-03-05", "r", T)), more = { ...wl, entries: [...wl.entries, E("새", "2099-03-05", "나중에 적은 업무", { createdAt: NOW })] };
     const xs = lines(freshReport(s, more, NOW), isNewSince(more, s.generatedAt)); expect(xs.filter((l) => l.state === "새 항목").map((l) => l.item.refs)).toEqual([["새"]]);
+  });
+  it("할 일만 끝낸 줄은 그 할 일을 끝낸 때로 본다: 보고서를 저장하기 전에 끝냈으면 「새 항목」이 아니다", () => {
+    const td = (id: string, doneAt: string) => ({ id, title: `할 일 ${id}`, doneOn: "2099-03-05", doneAt, createdAt: T, updatedAt: doneAt }), w = { ...wl, todos: [td("전", T), td("뒤", NOW)] } as Worklog;
+    for (const k of ["week", "year"] as const) expect(lines(freshReport(storedReport(newReport(w, k, "2099-03-05", "r", T)), w, NOW), isNewSince(w, T)).filter((l) => l.state === "새 항목").map((l) => l.item.refs), k).toEqual([["뒤"]]);
   });
 });

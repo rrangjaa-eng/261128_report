@@ -2,6 +2,7 @@
 // 폼의 칸 이름(모두 다르다: 다시 그릴 때 적던 값을 이름으로 되살린다 formKeep.ts): sum.<차례> · t.<차례>.name|title|what|mean|ids|books.<차례> · a.<분야> · s.<차례>.id|text · o.<차례>.id|what|left. 찾기 칸은 q.<넣을 곳>(저장 안 함).
 import { cnt } from "../calc/money";
 import { seoulDayOf } from "../calc/util";
+import { findWords, hasWords } from "../find";
 import { esc } from "../report/format";
 import { md } from "./aggregate";
 import { MAX, NEW_TOPIC, readDigest, type Digest, type ReportDigest, type Topic } from "./digest";
@@ -20,9 +21,9 @@ const finder = (to: string, label: string) => `<label class="wl-dgf"><span>${lab
 
 /** 찾은 일지 목록. 낱말이 모두 든 것만, 이미 그 주제에 든 것은 뺀다. */
 export function findRows(d: Digest, to: string, q: string, entries: readonly Entry[]): string {
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return "";
+  const words = findWords(q); if (!words.length) return "";
   const [k, i] = to.split("."), mine = new Set(k === "t" ? d.topics[+i!]?.ids : (k === "s" ? d.steps : d.open).map((x) => x.id)), where = new Map(k === "t" ? d.topics.flatMap((t) => t.ids.map((id) => [id, t.name] as const)) : []);
-  const hit = entries.filter((e) => !mine.has(e.id) && words.every((w) => e.text.toLowerCase().includes(w))), shown = hit.slice(0, FOUND);
+  const hit = entries.filter((e) => !mine.has(e.id) && hasWords(e.text, words)), shown = hit.slice(0, FOUND);
   if (!hit.length) return `<li class="meta">찾은 일지 없음</li>`;
   const all = k === "t" && shown.length > 1 ? `<li>${btn("in", `${hit.length > FOUND ? "보이는 " : ""}${cnt(shown.length)}건 모두 넣기`, "link-btn", `${at(to)} data-ids="${esc(JSON.stringify(shown.map((e) => e.id)))}"`)}${hit.length > FOUND ? ` <span class="meta">${cnt(hit.length - FOUND)}건 더 있음 · 더 쳐서 줄이세요</span>` : ""}</li>` : "";
   return all + shown.map((e) => `<li>${btn("in", "넣기", "link-btn", `${at(to)} data-ids="${esc(JSON.stringify([e.id]))}"`)} ${md(e.date)} ${esc(e.text)}${where.has(e.id) ? ` <span class="meta">지금 「${esc(where.get(e.id)!)}」</span>` : ""}</li>`).join("");

@@ -12,7 +12,7 @@ import { aggregate, confirmedWith, md, periodLabel, periodOf, addDays, units } f
 import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, linkUrl, moveResult } from "./tidy";
 import { confirm, copyReport, editLine, freshReport, isNewSince, lines, lint, newReport, orphanEdits, regenerate, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
-import { buildHtml, deadlineTable, reportPaper } from "./paper";
+import { buildHtml, deadlineTable, reportPaper, type Paper } from "./paper";
 import { growParts } from "./sheet";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, entryFromEvent, madeTransfer } from "./events";
@@ -476,13 +476,15 @@ ${refs(l).length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(refs(l
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const dl = deadlineTable(wl, start, end), paper = reportPaper(withDigest(r), wl, t);
-    const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicksHtml(wl, r, paper.first) : "");
+    const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + picksOf(r, paper);
     const dg = !conf && loaded && isRead(r) ? dgHtml(r) : "";
     const detail = paper.detail ? foldHtml("날짜별", `날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
     return `${bar(state, btns)}${msg}${moved}${pre}${dg}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
   // ───────── 월간·연간의 요약 글(digest.ts) ─────────
+  /** 연간에 실을 업무를 고르는 칸: 무엇을 실었는지는 보이는 문서(paper)의 것을 읽는다. 문서를 다시 그리면 함께 다시 그린다(dgKeep). */
+  const picksOf = (r: Report, paper: Paper) => (r.kind === "year" ? yearPicksHtml(wl, r, paper.first) : "");
   const isRead = (r: Report): r is Report & { kind: "month" | "year" } => r.kind === "month" || r.kind === "year";
   /** 저장한 글이 없으면 받아 둔 초안을 붙여 그린다. */
   function withDigest(r: Report): Report { const { digest } = digestFor(r, briefs); return digest ? { ...r, digest } : r; }
@@ -500,15 +502,27 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   function dgFind(x: HTMLInputElement) { const r = curReport(), to = x.dataset.dgq!; if (r) el.querySelector(`[data-dgr="${to}"]`)!.innerHTML = findRows(dgNow(r), to, x.value, digestEntries(r)); }
   /** 찾던 말이 남은 칸마다 찾은 일지를 다시 보인다(화면을 다시 그린 뒤). */
   function dgLists() { for (const x of Array.from(el.querySelectorAll<HTMLInputElement>("[data-dgq]"))) if (x.value) dgFind(x); }
-  /** 칸을 나갈 때 저장한다. 칸은 그대로 두고 문서만 다시 그린다(다음에 누르려던 단추가 사라지지 않게). */
+  /** 화면의 한 칸을 새 글로 바꾼다. 그 안을 누르는 중이면 뗀 뒤에 바꾼다(누르려던 단추가 사라지지 않게). */
+  function swap(sel: string, html: () => string, then?: (was: HTMLElement) => void) {
+    const box = el.querySelector<HTMLElement>(sel); if (!box) return;
+    if (box.matches(":active")) { document.addEventListener("pointerup", () => setTimeout(() => swap(sel, html, then)), { once: true }); return; }
+    const t = document.createElement("template"); t.innerHTML = html(); const now = t.content.querySelector(sel); if (now) box.replaceWith(now); else box.remove();
+    then?.(box);
+  }
+  /** 칸을 나갈 때 저장한다. 고치던 칸은 그대로 두고, 그 글로 달라지는 것(문서 · 연간 업무 고르는 칸 · 상태 줄)만 다시 그린다. */
   async function dgKeep() {
     const r = curReport(); if (!r) return;
     for (const x of Array.from(dgForm()!.elements)) { if (x instanceof HTMLTextAreaElement || (x instanceof HTMLInputElement && x.type !== "checkbox" && !x.dataset.dgq)) x.defaultValue = x.value; else if (x instanceof HTMLInputElement && !x.dataset.dgq) x.defaultChecked = x.checked; }
     dgPut(r, dgNow(r));
-    el.querySelector(".report-doc.wl-paper")!.innerHTML = reportPaper(withDigest(curReport()!), wl, today()).html; growParts(el);
+    const now = curReport()!, paper = reportPaper(withDigest(now), wl, today());
+    el.querySelector(".report-doc.wl-paper")!.innerHTML = paper.html; growParts(el);
+    swap(".rv-picks", () => picksOf(now, paper), (was) => {
+      const key = was.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.pick : undefined;
+      yearPickInit((was as HTMLDetailsElement).open); if (key) el.querySelector<HTMLElement>(`[data-pick="${key}"]`)?.focus({ preventScroll: true });
+    });
     const s = await store.save(wl); wl = s.wl; loaded = s.read;
     if (s.note !== "저장했습니다.") { note = s.note; render(); }
-    else { const bar = el.querySelector(".wl-dgbar"), now = curReport(); if (bar && now && !bar.matches(":active")) { const t = document.createElement("template"); t.innerHTML = dgHtml(now); bar.replaceWith(t.content.querySelector(".wl-dgbar")!); } }   // 직접 쓰기 시작하면 「확인했음」이 생긴다. 누르는 중인 단추는 바꾸지 않는다
+    else swap(".wl-dgbar", () => { const x = curReport(); return x ? dgHtml(x) : ""; });   // 직접 쓰기 시작하면 「확인했음」이 생긴다
     opts.onChange?.();
   }
   async function dgDo(b: HTMLElement) {

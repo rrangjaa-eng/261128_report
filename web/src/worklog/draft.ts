@@ -2,7 +2,7 @@
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Area, Entry, Evidence, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Todo, Worklog } from "./model";
-import { AREAS, ROLE_NAME, TRIGGER_NAME, impactName, STATE_LABEL, entryOrder, forReport, nextsOf } from "./model";
+import { AREAS, ROLE_NAME, TRIGGER_NAME, impactName, STATE_LABEL, entryOrder, forReport, nextsOf, plainPicks } from "./model";
 import { aggregate, resultOrder, compareQty, confirmedText, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
 import { guessRole, guessTrigger } from "./duty";
 import { BATCH_HOW } from "./batch";
@@ -299,9 +299,9 @@ export interface Line { item: Item; text: string; state: LineState; auto: string
 
 /** 같은 업무의 줄(이 기간 업무 w·s, 늦게 확인된 결과 l, 진행 중 o)은 열쇠 뒤가 같다: 한 줄을 빼면 그 업무가 보고서 전체에서 빠진다. */
 const matterOf = (key: string) => /^[wslo]:(.+)$/.exec(key)?.[1] ?? null;
-/** 초안을 저장한 때(at) 뒤에 적은 일지로만 된 줄인지(「새 항목」 표시). 확정 전에는 줄을 저장하지 않아(model.ts storedReport) 일지를 적은 때로 본다. */
+/** 초안을 저장한 때(at) 뒤에 적은 것으로만 된 줄인지(「새 항목」 표시). 확정 전에는 줄을 저장하지 않아(model.ts storedReport) 근거를 적은 때로 본다: 일지는 적은 때, 할 일만 끝낸 줄은 그 할 일을 끝낸 때. */
 export function isNewSince(wl: Worklog, at: string): (x: Item) => boolean {
-  const old = new Set(wl.entries.filter((e) => e.createdAt <= at).map((e) => e.id));
+  const old = new Set([...wl.entries.map((e) => [e.id, e.createdAt] as const), ...wl.todos.map((t) => [t.id, t.doneAt ?? t.createdAt] as const)].flatMap(([id, x]) => (x <= at ? [id] : [])));
   return (x) => x.refs.length > 0 && !x.refs.some((id) => old.has(id));
 }
 /** 화면·인쇄에 쓸 줄: 고친 문장이 있으면 그것(원본이 바뀌었으면 표시). isNew = 「새 항목」으로 표시할 줄. */
@@ -359,8 +359,8 @@ export function confirm(r: Report, html: string, now: string): Report {
 /** 확정본을 고치려면 사본(다음 판)을 만든다. 고친 문장·사례 순서는 이어받는다. */
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
   const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
-  const items = draftItems(wl, r.kind, r.start, r.end, r.picks, r.pickOff);
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, picks: r.picks, ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.digest ? { digest: r.digest } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
+  const { picks } = plainPicks(r), items = draftItems(wl, r.kind, r.start, r.end, picks, r.pickOff);   // 확정본은 예전 꼴 그대로 읽히므로 여기서 바꾼다
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, ...(picks ? { picks } : {}), ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.digest ? { digest: r.digest } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
 }
 
 /** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).

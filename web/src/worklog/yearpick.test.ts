@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copyReport, newReport, pickYear, regenerate, yearWorks } from "./draft";
 import type { Digest } from "./digest";
-import { emptyWorklog, readWorklog, type Entry, type Report, type Worklog } from "./model";
+import { emptyWorklog, readWorklog, storedReport, type Entry, type Report, type Worklog } from "./model";
 import { reportPaper } from "./paper";
 import { yearPicksHtml as picksHtml } from "./uiParts";
 
@@ -56,6 +56,14 @@ describe("연간 보고에 실을 업무 고르기(사용자 카드 2026-12-28 �
     const r = old({ picks: [] }); expect(r).not.toHaveProperty("pickAll"); expect(list(r)).toEqual(["a", "b", "c"]); expect(rows(regenerate(r, wl0, t).report)).toEqual(rows(year()));
     const moved = old({ picks: ["e:c", "e:a", "e:b"], pickOff: ["e:b"] }); expect(list(moved)).toEqual(["a", "b", "c"]); expect(moved.pickOff).toEqual(["e:b"]);   // 그때 picks 에는 시스템 차례까지 적혔다
     expect(old({ picks: [], confirmed: { at: t, items: [], html: "그대로" } })).toHaveProperty("pickAll", true);
+  });
+  it("예전 「전체 선택」이라도 직접 고른 것만 적혀 있으면 그대로 둔다. 확정본의 사본도 같은 규칙으로 바꾼다", () => {
+    const full = { ...year(), pickAll: true, picks: ["e:c", "e:a", "e:b"] }, some = { ...full, picks: ["e:c"] }, read = (x: object) => readWorklog({ ...wl0, reports: [x] })!.reports[0]!;
+    expect(list(read(some))).toEqual(["c*", "a", "b"]); expect(read(some)).not.toHaveProperty("pickAll"); expect(list(read(full))).toEqual(["a", "b", "c"]);
+    const one = { ...year(), picks: ["e:c", "e:a"], pickOff: ["e:b"] }; expect(list(read(one))).toEqual(["a", "b", "c"]); expect(read(one).pickOff).toEqual(["e:b"]);   // 전체에서 하나를 푼 것: 표시는 없어졌어도 시스템 차례가 모두 적혀 있다
+    const mine = storedReport(run(run(year(), wl0, { key: "e:c", on: true }), wl0, { key: "e:b", on: false })); expect(list(read({ ...mine, picks: ["e:c", "e:a"] }))).toEqual(["c*", "a*", "b"]);   // 지금 판이 저장한 것은 모두 직접 체크한 것이다
+    const copy = (x: object) => { const r = read({ ...x, confirmed: { at: t, items: [], html: "그대로" } }); return copyReport(r, { ...wl0, reports: [r] }, "y3", t); };
+    expect(list(copy(full))).toEqual(["a", "b", "c"]); expect(copy(full).picks ?? []).toEqual([]); expect(list(copy(some))).toEqual(["c*", "a", "b"]); expect(copy(full)).not.toHaveProperty("pickAll");
   });
   it("요약 글의 큰일에 묶인 업무는 어느 큰일인지 보인다", () => {
     const d = { kind: "year", start: "2099-01-01", at: t, sum: [], areas: {}, steps: [], open: [], topics: [{ name: "바람개비", title: "바람개비를 맡음", what: "했다.", ids: ["b"] }] } as Digest;

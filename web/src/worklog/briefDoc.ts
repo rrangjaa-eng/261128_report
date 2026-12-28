@@ -26,11 +26,11 @@ export interface BriefInput {
 
 /** 1쪽 「주요 업무」에 실은 것. on = 큰일의 차례 번호(나머지는 「외 N건」), rows = 업무 줄. 고르는 칸(uiParts.ts)은 first 를 읽기만 한다. */
 export interface MainPlan { on: number[]; rows: MainRow[]; first: FirstPage }
-/** auto = 시스템이 채운 업무 열쇠, big = 큰일에 묶인 일지 → 그 큰일 이름. */
+/** auto = 시스템이 채운 업무 열쇠, big = 1쪽에 실린 큰일에 든 일지 → 그 큰일 이름(자리가 없어 밀린 큰일은 없다). */
 export interface FirstPage { auto: ReadonlySet<string>; big: ReadonlyMap<string, string> }
 
 /** 쪽마다 쓸 수 있는 높이(px)와 인쇄 치수. 07-worklog.css 「글로 읽는 월간·연간」 인쇄 규칙과 짝이다. */
-export const H2 = 37, HEADROW = 25;
+export const H2 = 37, HEADROW = 25, MORE_H = 20;   // 제목 · 표 머리 · 「외 N건」 한 줄
 const PAGE = 1005, HEAD = 64, TEXT: Metric = { line: 17.4, pad: 13, side: 6 }, BOX: Metric = { ...TEXT, side: 52 }, ROW: Metric = { line: 16.2, pad: 7, side: 16 };
 const textH = (s: string | undefined, m = TEXT) => (s ? linesOf(s, 100, m) * TEXT.line : 0);
 const rowH = (cells: [string, number][]) => Math.max(...cells.map(([t, p]) => linesOf(t, p, ROW))) * ROW.line + ROW.pad;
@@ -109,7 +109,7 @@ export function briefDoc(x: BriefInput): { html: string; first: FirstPage } {
     return { html: `<div class="wl-sheet wl-brief wl-read">${one}${pg(head(2, "이번 달 업무 현황", "어디에 얼마나 일했고 무엇이 이어지나", topName), `<div class="wl-two">${sec("주차별 기록", "단위: 건", chart(f.slots, 110))}${books}</div>`, areas, st.html, sec("다음 달로 이어지는 일", "", going.html, going.n))}</div>`, first: plan.first };
   }
   const rep = f.repeats.slice(0, 10), pairs = Array.from({ length: Math.ceil(rep.length / 2) }, (_, i) => [rep[i * 2], rep[i * 2 + 1]]);
-  const again = !rep.length ? "" : sec("되풀이한 일", "", grid(["업무", "건수|n", "달 수|n", "업무", "건수|n", "달 수|n"], pairs.map((p) => `<tr>${p.map((r) => (r ? `${td(esc(r.type))}${td(cnt(r.n), "n")}${td(`${r.months}개월`, "n")}` : "<td></td><td></td><td></td>")).join("")}</tr>`), "", "wl-again"), pairs.length);
+  const again = !rep.length ? "" : sec("되풀이한 일", "", grid(["업무", "건수|n", "달 수|n", "업무", "건수|n", "달 수|n"], pairs.map((p) => `<tr>${p.map((r) => (r ? `${td(esc(r.type))}${td(cnt(r.n), "n")}${td(`${cnt(r.months)}개월`, "n")}` : "<td></td><td></td><td></td>")).join("")}</tr>`), "", "wl-again"), pairs.length);
   const whys = !f.triggers.length ? "" : sec("일을 시작한 계기", `계기를 알 수 있는 ${cnt(f.triggered)}건`, grid(["계기", "건수|n", "|b"], f.triggers.map((t) => `<tr>${td(esc(t.name))}${td(cnt(t.n), "n")}<td>${bar(t.n, f.triggered)}</td></tr>`), "", "wl-why"), f.triggers.length);
   const second = pg(head(2, "분야별·월별 업무", "어디에 얼마나 일했나", topName), sec("월별 기록", "단위: 건", chart(f.slots, 150)), areas, again, whys);
 
