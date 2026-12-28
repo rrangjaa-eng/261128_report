@@ -10,7 +10,7 @@ import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { taxLineRef, type CreditUse, type LineRef } from "./corptax";
 import { cnt, pct, pctT, wonT } from "../calc/money";
-import { freshBase, headText, hireCredit, type Headcount, type HireYear, type StaffYear } from "./headcount";
+import { freshBase, headText, hireCredit, type Headcount, type HireLine, type HireYear, type StaffYear } from "./headcount";
 import { smeStatus } from "./sme";
 import { normDate } from "../calc/journal";
 
@@ -40,7 +40,8 @@ export const INDUSTRIES: Record<string, { s6: boolean | null; s7: boolean | null
 };
 
 export interface Question { key: string; label: string; why: string; options?: readonly string[]; input?: "date" | "number"; affects: string[] }
-const Q: Record<string, Omit<Question, "key" | "affects">> = {
+/** 감면·공제 조건 질문 모두(「정한 값」 목록이 읽는다). */
+export const CREDIT_QUESTIONS: Record<string, Omit<Question, "key" | "affects">> = {
   founded: { label: "회사를 세운 날(법인 설립일)", why: "창업 뒤 몇 해째인지로 창업감면·벤처감면 기간을 봅니다.", input: "date" },
   industry: { label: "주된 업종", why: "업종마다 받을 수 있는 감면이 다릅니다.", options: Object.keys(INDUSTRIES) },
   region: { label: "본점(사업장) 위치", why: "수도권 과밀억제권역 안팎으로 감면율이 다릅니다.", options: REGIONS },
@@ -68,11 +69,7 @@ const Q: Record<string, Omit<Question, "key" | "affects">> = {
   moved: { label: "수도권 과밀억제권역에서 2년 넘게 사업하다 지방으로 옮겼나요?", why: "지방이전 감면 조건입니다.", options: ["예", "아니오"] },
 };
 
-export type Answers = Partial<Record<keyof typeof Q, string | number>>;
-/** 이미 답한 질문(고칠 수 있게 보이기용). */
-export const answeredQuestions = (a: Answers) =>
-  (Object.keys(Q) as (keyof typeof Q)[]).filter((k) => a[k] !== undefined && a[k] !== "").map((key) => ({ key, ...Q[key] }));
-
+export type Answers = Partial<Record<keyof typeof CREDIT_QUESTIONS, string | number>>;
 /** soft: 답이 없어도 판정은 막지 않지만(밝힌 가정으로 계산) 물음에는 올린다. */
 export interface Check { label: string; ok: boolean | null; fixable?: boolean; source: Source; detail: string; ask?: string[]; soft?: boolean }
 export interface CreditResult {
@@ -81,9 +78,17 @@ export interface CreditResult {
   amount: number | null; amountNote: string; minTax: boolean; howTo?: string; lines: LineRef[];
   /** 사원 코드별 판정(통합고용 세액공제). */
   staff?: StaffYear;
+  /** 늘어난 해마다의 공제(통합고용 세액공제). */
+  hire?: HireLine[];
   /** 사용자가 고른 것(자동·넣음·안 넣음)과 계산에 들어갔는지. */
   use?: UseMode; inCalc?: boolean;
+  /** 이 후보를 「자동」으로 두면 계산에 들어가는지(지금 무엇을 골라 두었든, 다른 후보는 고른 그대로). */
+  autoIn?: boolean;
 }
+
+/** 계산에 넣을지·금액을 정할 수 있는 후보: 종류와 상관없이 「해당 없음」만 뺀다(그 답은 계산에 쓰지 않는다). */
+export const canUse = (r: Pick<CreditResult, "verdict">) => r.verdict !== "해당 없음";
+export const useKeys = (id: string) => [`cu_${id}`, `ca_${id}`];
 
 export type UseMode = "자동" | "넣음" | "안 넣음";
 /** 작년 법인세 신고서(확정) 칸. 예전 프로그램 입력/법인세신고.csv 와 같은 칸. */
@@ -123,9 +128,9 @@ function verdictOf(checks: Check[]): Verdict {
 
 export function judgeCredits(ctx: Ctx) {
   const { st, lines, answers: A, computedTax } = ctx;
-  const ans = (k: keyof typeof Q) => (A[k] === undefined || A[k] === "" ? null : A[k]!);
-  const yes = (k: keyof typeof Q): boolean | null => { const v = ans(k); return v === null ? null : v === "예"; };
-  const said = (k: keyof typeof Q, label: string, ok: boolean | null, detail: string, fixable = false): Check =>
+  const ans = (k: keyof typeof CREDIT_QUESTIONS) => (A[k] === undefined || A[k] === "" ? null : A[k]!);
+  const yes = (k: keyof typeof CREDIT_QUESTIONS): boolean | null => { const v = ans(k); return v === null ? null : v === "예"; };
+  const said = (k: keyof typeof CREDIT_QUESTIONS, label: string, ok: boolean | null, detail: string, fixable = false): Check =>
     ({ label, ok, fixable, source: ans(k) === null ? "모름" : "답", detail: ans(k) === null ? "모름 — 답해 주세요" : `${detail}(답: ${ans(k)})`, ask: [k] });
 
   // ── 회사 자료에서 바로 읽는 값 ──
@@ -312,9 +317,9 @@ export function judgeCredits(ctx: Ctx) {
       const has = (nth: number) => hc.lines.some((x) => x.nth === nth), knownY = (i: number) => (year - i <= 2025 ? heads[i]?.oldYouth : heads[i]?.freshYouth) != null;
       const askY = [...(!now0 && !hc.freshUnknown && has(1) ? ["hcYouth"] : []), ...(has(2) && !knownY(1) ? ["hcYouthPrev"] : []), ...(has(3) && !knownY(2) ? ["hcYouthPrev2"] : [])];
       if (now0) checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: "자료", ask: [...(has(1) ? ["hcYouthAdd"] : []), ...askY],
-        detail: `사원등록의 나이로 셌습니다(올해 청년·60세 이상 월평균 ${cnt(now0.youth, 2)}명). 장애인·경력단절·군 복무 기간은 사원등록에 없어 ${num0("hcYouthAdd") === null ? "일반 금액으로 계산했습니다" : `답한 ${cnt(num0("hcYouthAdd"))}명을 더했습니다`}${askY.some((k) => ans(k as keyof typeof Q) === null) ? ". 청년 등 인원을 모르는 해는 일반 금액(작은 쪽)으로 계산했습니다" : ""}` });
+        detail: `사원등록의 나이로 셌습니다(올해 청년·60세 이상 월평균 ${cnt(now0.youth, 2)}명). 장애인·경력단절·군 복무 기간은 사원등록에 없어 ${num0("hcYouthAdd") === null ? "일반 금액으로 계산했습니다" : `답한 ${cnt(num0("hcYouthAdd"))}명을 더했습니다`}${askY.some((k) => ans(k as keyof typeof CREDIT_QUESTIONS) === null) ? ". 청년 등 인원을 모르는 해는 일반 금액(작은 쪽)으로 계산했습니다" : ""}` });
       else checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: hc.lines.some((x) => x.youth > 0) ? "답" : "자료", ask: askY,
-        detail: hc.lines.map((x) => `${x.cohort}년에 늘어난 인원 중 청년 등 ${cnt(x.youth, 2)}명`).join(", ") + (askY.some((k) => ans(k as keyof typeof Q) === null) ? ". 모르는 해는 모두 일반 금액(작은 쪽)으로 계산했습니다" : "") });
+        detail: hc.lines.map((x) => `${x.cohort}년에 늘어난 인원 중 청년 등 ${cnt(x.youth, 2)}명`).join(", ") + (askY.some((k) => ans(k as keyof typeof CREDIT_QUESTIONS) === null) ? ". 모르는 해는 모두 일반 금액(작은 쪽)으로 계산했습니다" : "") });
       checks.push({ label: "1명당 금액 기준", ok: hc.ruleOk ? true : null, source: "자료", detail: hc.ruleNote || `${year}년 기준` });
       if (hc.youthFell) checks.push({ label: "청년 등 인원 유지", ok: true, source: "자료", detail: "청년 등이 처음 공제받은 해보다 줄어 그해에 늘어난 청년 등 몫은 넣지 않았습니다(종전 조세특례제한법 29조의8 ②). 나이로만 센 인원이라 장애인·경력단절 직원이 있으면 달라지니 신고 전에 세무사에게 확인해 주세요" });
       if (!hc.kept) checks.push({ label: "작년에 늘어난 인원 유지", ok: true, source: "자료", detail: "올해 인원이 작년보다 줄어 2025년까지 늘어난 몫은 반영하지 않았습니다" });
@@ -325,7 +330,7 @@ export function judgeCredits(ctx: Ctx) {
     if (hc && prev3 === null) checks.push({ label: "재작년에 늘어난 몫(3년차)", ok: true, source: "모름", ask: prevPrev === null ? ["hcPrevPrev", "hcPrev3"] : ["hcPrev3"], detail: "재작년·3년 전 인원을 몰라 넣지 않았습니다. 두 해 월평균 인원을 답하면 계산합니다" });
     checks.push(smeCheck);
     push({ id: "employment", name: "통합고용 세액공제", kind: "공제", plain: "상시근로자가 작년보다 늘면 늘어난 1명당 정해진 금액을 공제합니다(청년 등은 더 큼). 늘어난 인원을 유지하면 3년 동안 받습니다.",
-      checks, ref: { law: "조세특례제한법", jo: 29, sub: 8 }, minTax: true, lines: [], ...(now0 ? { staff: now0 } : {}), amount: hc && hc.amount > 0 ? hc.amount : null,
+      checks, ref: { law: "조세특례제한법", jo: 29, sub: 8 }, minTax: true, lines: [], ...(now0 ? { staff: now0 } : {}), ...(hc?.lines.length ? { hire: hc.lines } : {}), amount: hc && hc.amount > 0 ? hc.amount : null,
       amountNote: hc && hc.lines.length ? `${hc.lines.map((x) => x.text).join(" / ")}. 마감 월까지의 월평균으로 산출한 추정이라 12월까지 인원이 바뀌면 달라집니다. 사용액의 ${pctT(nongRate, 4)} 농어촌특별세`
         : "늘어난 인원 1명당 금액(청년 등은 더 큼). 급여 자료가 모이면 자동으로 계산합니다", howTo: "직원을 늘리면 받습니다." });
   }
@@ -445,6 +450,8 @@ export function judgeCredits(ctx: Ctx) {
   const keepOne = (ids: string[]) => [...ids].sort((a, b) => Number(forced.has(b)) - Number(forced.has(a)) || final.get(b)! - final.get(a)!)[0]!;
   const why = (k: string, ids: string[]) => (forced.has(k) && ids.filter((i) => forced.has(i)).length === 1 ? "「넣음」으로 고른" : "가장 큰");
   const nameOf = (id: string) => R.find((r) => r.id === id)!.name;
+  /** 같은 해에 함께 받을 수 없는 둘(조특법 127조). */
+  const clash = (x: string, y: string) => (REDUCTIONS.includes(x) && (REDUCTIONS.includes(y) || y === "investment")) || (x === "investment" && REDUCTIONS.includes(y));
   const reds = [...final.keys()].filter((id) => REDUCTIONS.includes(id));
   if (reds.length > 1) {
     const k = keepOne(reds);
@@ -463,6 +470,7 @@ export function judgeCredits(ctx: Ctx) {
     const u = use[r.id] ?? {};
     const amt = typeof u.amount === "number" ? u.amount : null;
     r.inCalc = final.has(r.id);
+    r.autoIn = picks.includes(r) && ![...forced].some((id) => id !== r.id && clash(id, r.id));
     if (amt !== null && r.inCalc) r.amountNote = `직접 수정한 금액 ${wonT(amt)}(계산 ${r.amount === null ? "미확인" : wonT(r.amount)})`;
   }
   const byId = new Map(R.map((r) => [r.id, r]));
@@ -479,11 +487,11 @@ export function judgeCredits(ctx: Ctx) {
   for (const r of R) {
     if (r.verdict === "해당 없음") continue;
     for (const c of r.checks) if (c.ok === null || c.soft) for (const k of c.ask ?? []) {
-      if (ans(k as keyof typeof Q) !== null) continue;
+      if (ans(k as keyof typeof CREDIT_QUESTIONS) !== null) continue;
       (affects.get(k) ?? affects.set(k, new Set()).get(k)!).add(r.name);
     }
   }
-  const questions: Question[] = [...affects].map(([key, s]) => ({ key, ...Q[key]!, affects: [...s] }))
+  const questions: Question[] = [...affects].map(([key, s]) => ({ key, ...CREDIT_QUESTIONS[key]!, affects: [...s] }))
     .sort((a, b) => b.affects.length - a.affects.length);
 
   const order: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];

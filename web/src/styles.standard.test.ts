@@ -53,6 +53,16 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     expect(bad).toEqual([]);
   });
 
+  it("건별 표(csh-t)는 종류마다 머리 칸 너비를 정한다(규칙이 지워지면 이름이 쪼개진다)", () => {
+    const kinds = (fs as unknown as { readdirSync(p: URL, o: { recursive: true }): string[] }).readdirSync(srcDir, { recursive: true }).map(String)
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+      .flatMap((f) => [...fs.readFileSync(new URL(f, srcDir), "utf8").matchAll(/class="csh csh-t (csh-[^"$]+)"/g)].map((m) => m[1]!.trim().split(" ")));
+    const heads = files.flatMap((f) => [...css(f).matchAll(/([^{}]+)\{([^{}]*)\}/g)]).filter((m) => /\bth\b/.test(m[1]!) && /(?:^|[;\s])width:/.test(m[2]!)).map((m) => m[1]!);
+    expect(kinds.length).toBeGreaterThan(10);
+    // 입금 예정(csh-in)은 건별 표의 기본 너비(.csh-t > thead … th)를 그대로 쓴다.
+    expect(kinds.filter((k) => k[0] !== "csh-in" && !k.some((c) => heads.some((h) => new RegExp(`\\.${c}(?![\\w-])`).test(h)))).map((k) => k.join(" "))).toEqual([]);
+  });
+
   it("코드로 그리는 그림(TS 안의 색값)도 같은 목록 안에서만 쓴다(전수 조사 묶음 9)", () => {
     expect(tsHex().filter((h) => !ALLOWED_HEX.has(h.hex)).map((h) => `${h.at}: ${h.hex}`)).toEqual([]);
   });

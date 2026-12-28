@@ -206,6 +206,20 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     expect(find(a, "startup").inCalc).toBe(false);
     expect(a.notes.join(" ")).toContain("하나만");
     // 감면(넣음) + 통합투자(넣음, 금액 고침) → 큰 쪽 하나
+    // 「자동」을 고르면 어떻게 되는지(autoIn)는 지금 무엇을 골라 두었든 실제로 자동으로 계산한 결과와 같다
+    const others = ["넣음", "안 넣음"] as const, base = runY(Y, lines, A);
+    const cands = base.results.filter((r) => r.kind === "감면" || r.kind === "공제").map((r) => r.id);
+    let on = 0;
+    for (const mine of cands) for (const mode of others) for (const other of ["startup", "sme-special", "investment"]) {
+      if (other === mine) continue;
+      const rest = { [other]: { mode: "넣음" as const, amount: 90_000_000 } };
+      for (const u of [{}, rest]) {
+        const auto = find(runY(Y, lines, A, u), mine).inCalc;
+        if (auto) on++;
+        expect(find(runY(Y, lines, A, { ...u, [mine]: { mode } }), mine).autoIn, `${mine} ${mode} ${Object.keys(u)}`).toBe(auto);
+      }
+    }
+    expect(on).toBeGreaterThan(0);
     const b = runY(Y, lines, A, { "sme-special": { mode: "넣음" }, investment: { mode: "넣음", amount: 90_000_000 } });
     const ids = b.chosen.map((c) => c.id);
     expect(ids).toContain("investment");

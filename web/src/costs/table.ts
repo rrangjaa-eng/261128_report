@@ -60,7 +60,7 @@ export function subName(code: string, name: string): string {
 }
 
 /** 묶음(앞 세 자리) 코드 → 이름. 묶음 코드 줄 이름이 있으면 그것, 없으면 세목 이름의 '_' 앞. */
-function parentName(code: string, names: Map<string, string>, subs: string[]): string {
+export function parentName(code: string, names: Map<string, string>, subs: string[]): string {
   const own = names.get(code);
   if (own) return shortName(own);
   const first = shortName(names.get(subs[0]!) ?? subs[0]!);

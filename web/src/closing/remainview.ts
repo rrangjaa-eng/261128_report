@@ -2,7 +2,6 @@
 // 순서: 한 줄 결론 → 까닭 → 근거 표 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
-import { qField, qForm } from "./field";
 import { pairSteps } from "./corptax";
 import { sgaHow, type EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
@@ -52,8 +51,7 @@ export function remainHtml(m: ClosingModel): string {
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>인트라넷 견적금액과 행사일이 맞는지 확인하세요. 견적이 바뀌면 연말 추정 매출이 그만큼 바뀝니다.</li>
 <li>올해 안에 세금계산서를 내지 않을 행사가 있으면 그만큼 올해 이익과 법인세가 줄어듭니다.</li>
-<li>남은 실행가를 다 사용하지 않을 것 같으면 아래에서 「요청」으로 바꿔 보세요. 지금 차이는 원가 ${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}입니다.</li></ul>
-${qForm("잔여 월 원가를 어디까지 넣나요?", qField({ key: "remainCost", label: "원가 기준", options: [["요청", "요청(장부에 없는 지급 요청만)"]], empty: "실행가(지급 요청 + 남은 실행가)", hint: "완료된 프로젝트는 실행가를 거의 다 썼습니다(원가 ÷ 실행가 99.8%). 그래서 기본은 실행가입니다." }))}
+<li>남은 실행가를 다 사용하지 않을 것 같으면 <a href="#closing/vals/remainCost">남은 달 원가</a>를 「요청」으로 바꿔 보세요. 지금 차이는 원가 ${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}입니다.</li></ul>
 <details class="lines" data-key="remain-words"><summary>용어 설명 ${cnt(WORDS.length)}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="remain-ask"><summary>세무사에게 확인할 것 ${cnt(ASK.length)}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
 }

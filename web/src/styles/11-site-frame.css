@@ -41,7 +41,7 @@ main { max-width: none; margin: 0; }
 .figs { gap: 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); background: none; border-radius: 0; margin: 4px 0 8px; }
 .seg { margin: 8px 0 0; }
 .seg-btn { background: var(--paper); }
-.seg-btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.seg-btn:is([aria-pressed="true"], [aria-current]) { background: var(--ink); color: #fff; }
 .kdoc { background: var(--paper); }
 input, select, textarea { background-color: var(--paper); }
 .closing-form.year { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; padding: 2px 0; background: none; border: 0; border-radius: 0; }
@@ -116,7 +116,7 @@ input, select, textarea { background-color: var(--paper); }
 main { padding: 18px 28px 0; }
 .page-head { display: flex; gap: 14px; flex-wrap: wrap; flex: none; margin-bottom: 4px; }
 .page-head h1 { font-size: 24px; letter-spacing: -.01em; }
-.page-head .meta { font-size: 13px; }
+.page-head .meta { font-size: 13px; word-break: keep-all; }
 .menu-seg { display: flex; border: 1px solid var(--ink); border-radius: 6px; overflow: hidden; margin: 10px 0 10px; flex: none; gap: 0; }
 .menu-seg .seg-btn { flex: 1; height: 38px; min-height: 0; border: 0; border-left: 1px solid var(--ink); border-radius: 0; font-weight: 600; font-size: 14px; }
 .menu-seg .seg-btn:first-child { border-left: 0; }

@@ -43,7 +43,3 @@ export function qField(s: QSpec): string {
     : `<input ${name}${INPUT[s.kind ?? "text"]}${v !== "" ? ` value="${esc(v)}"` : ""}${s.placeholder ? ` placeholder="${esc(s.placeholder)}"` : ""}>`;
   return `<label class="q"><span class="q-label">${esc(s.label)}</span>${input}${s.hint ? `<span class="meta">${esc(s.hint)}</span>` : ""}</label>`;
 }
-
-/** 저장하고 다시 계산하는 결산 칸 묶음. */
-export const qForm = (title: string, body: string, note = "", button = "저장하고 재계산") =>
-  `<form class="closing-form"><h4>${esc(title)}</h4>${note ? `<p class="meta">${esc(note)}</p>` : ""}${body}<button type="submit" class="tool-btn">${esc(button)}</button></form>`;

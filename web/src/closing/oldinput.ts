@@ -126,7 +126,7 @@ export function creditSettingsAnswers(text: string): Out {
 
 /** 파일 이름 → 종류. 가져오지 않는 파일은 까닭을 돌려준다. */
 export function oldFileKind(name: string): { kind: string } | { why: string } {
-  const base = name.replace(/^.*[\\/]/, "").replace(/\.csv$/i, "");
+  const base = name.replace(/^.*[\\/]/, "").replace(/\.csv$/i, "").replace(/\s*\(\d+\)$/, "").trim();   // 같은 이름을 다시 받으면 브라우저가 「(1)」을 붙인다
   const kinds: Record<string, string> = { 법인세신고: "corptax", 고정자산: "fixedassets", 주주: "shareholders", 배당설정: "divset", 신용평가: "creditset" };
   if (kinds[base]) return { kind: kinds[base]! };
   if (/^(사원|사원급여|급여명세|연말정산)$/.test(base)) return { why: "개인별 자료라 저장하지 않습니다(상시근로자 수는 장부 급여 전표의 사원 코드와 급여 월별 인원으로 계산합니다)" };

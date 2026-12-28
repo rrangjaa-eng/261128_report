@@ -98,13 +98,8 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .closing-form .q { display: block; margin: 8px 0; }
 .closing-form .q-label { display: block; font-size: 14px; font-weight: 600; }
 .closing-form select, .closing-form input, .closing-form textarea { font: inherit; font-size: 14px; min-height: 36px; width: 100%; max-width: 360px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: var(--bg); }
-.closing-form textarea { max-width: none; }
 .closing-form .meta { display: block; }
 .closing-form .tool-btn { margin-top: 6px; }
-.closing .sh-row { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 8px; }
-.closing .sh-row legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
-.closing .import { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.closing .import .tool-btn { cursor: pointer; }
 @media (max-width: 480px) { .closing th, .closing td { padding: 6px 4px; } }
 .closing button.law-ok { font: inherit; font-size: 12px; padding: 0 6px; border: 1px solid #8a4b00; color: #8a4b00; background: var(--bg); border-radius: 3px; cursor: pointer; }
 .closing .year { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; padding: 10px 12px; }

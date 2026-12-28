@@ -43,7 +43,7 @@ const ROUTES = [
   { hash: "#money/pchg", page: "money", title: "자금", must: "#pchg tbody tr.csh-x[data-ft-row]" },   // 자금계획 변동(줄 기록 ↔ 지금)
   // 보고서: 넓은 화면은 먼저 낼 보고를 바로 열고 위 종류 단추에서, 휴대폰은 목록에서 업무 보고(업무일지 탭)로 간다
   { hash: "#reports", page: "reports", title: "다음은", must: "#report-list .rep-nav a[href='#log/report']", pc: { title: "주간", must: "#report .rv-tabs a[href='#log/report']" } },
-  { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing", must: "#closing-sheet tr[data-step]" },
+  { hash: "#closing", page: "closing", title: "손익·세금", cur: "profit", table: "#closing", must: "#closing-sheet div[data-part-body]:not([hidden]) table.fs tbody tr" },
   { hash: "#data", page: "data", title: "자료", cur: "data", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
   { hash: "#report/month", page: "reports", title: "월간", table: "#report" },
@@ -280,63 +280,148 @@ async function withExtension(vp) {
     }
     await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(200);
   });
-  // 결산·세금 표 한 장(closing/sheet.ts): 단계 일곱이 줄, 하나만 펴짐. 주소·단추·줄이 같은 곳을 연다.
-  await step(`결산 · ${vp.name} · 단계 줄을 누르면 그 단계의 줄, 줄을 누르면 근거`, page, log, async (problems) => {
+  // 결산·세금(closing/sheet.ts): 위에 서류 이름 한 줄, 고른 서류만 보인다. 주소·단추·줄이 같은 곳을 연다.
+  const closingGo = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(400); };
+  await step(`결산 · ${vp.name} · 서류 이름을 누르면 그 서류, 줄을 누르면 근거`, page, log, async (problems) => {
     const st = () => page.evaluate(() => {
       const on = (q) => [...document.querySelectorAll(q)].filter(visible);
-      return { hash: decodeURIComponent(location.hash), on: on('#closing button[data-part][aria-expanded="true"]').map((x) => x.dataset.part).join(), bodies: on("#closing tbody[data-part-body]").map((x) => x.dataset.partBody).join(), rows: on("#closing tbody[data-part-body] > tr.xr").map((x) => x.id).join() };
+      return { hash: decodeURIComponent(location.hash), on: on('#closing button[data-part][aria-pressed="true"]').map((x) => x.dataset.part).join(), bodies: on("#closing div[data-part-body]").map((x) => x.dataset.partBody).join(), rows: on("#closing div[data-part-body] .fs > tbody > tr.xr").map((x) => x.id).join() };
     });
     const want = async (say, w) => { const r = await st(); for (const [k, v] of Object.entries(w)) if (r[k] !== v) problems.push(`${say}: ${k} ${JSON.stringify(r[k])} (기대 ${JSON.stringify(v)})`); };
-    const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(400); };
+    const go = closingGo;
     await go("#closing/tax"); await want("처음", { on: "tax", bodies: "tax", rows: "" });
-    await page.locator('#closing tr[data-x="cl-tax-pretax"] .cs-b').click(); await page.waitForTimeout(200);
-    await want("세전이익", { rows: "x-cl-tax-pretax" });
-    await page.locator('#x-cl-tax-pretax .stabs button:has-text("감가상각비")').click(); await page.waitForTimeout(200);
-    if (!(await page.evaluate(() => visible(document.querySelector("#c-dep").parentElement)))) problems.push("「감가상각비」 작은 탭이 안 열림");
-    await page.locator('#closing tr[data-step="credits"]').click({ position: { x: 60, y: 12 } }); await page.waitForTimeout(400);
-    const sy = await page.evaluate(() => Math.round(document.querySelector('#closing tr[data-step="credits"]').getBoundingClientRect().bottom));
-    if (sy < 0 || sy > vp.height * 0.75) problems.push(`고른 단계 줄이 화면 밖이거나 맨 아래(${sy}px)`);
-    await want("감면·공제 단계", { hash: "#closing/credits", on: "credits", bodies: "credits" });
-    await page.locator('#closing button[data-part="credits"]').click(); await page.waitForTimeout(300);
-    await want("한 번 더 누르면 접힘", { on: "", bodies: "" });
-    await go(`#closing/budget/${encodeURIComponent("기준 입력·확정")}`);
-    await want("주소로 예산 기준", { on: "budget", rows: "x-cl-budget-base" });
-    const top = await page.evaluate(() => { const q = document.querySelector('#closing [data-q="bg_growth"]'); return visible(q) ? Math.round(q.getBoundingClientRect().top) : null; });
-    if (top === null || top < 0 || top > vp.height) problems.push(`예산 기준 칸이 화면 밖(${top}px)`);
+    await page.locator('#closing tr[data-x="cl-tax-t-base"] .cs-b').click(); await page.waitForTimeout(200);
+    await want("과세표준", { rows: "x-cl-tax-t-base" });
+    await page.locator('#closing tr[data-x="cl-tax-t-base"] .cs-b').click(); await page.waitForTimeout(200);
+    await want("한 번 더 누르면 접힘", { rows: "" });
+    await page.locator('#closing button[data-part="credits"]').click(); await page.waitForTimeout(400);
+    await want("감면·공제", { hash: "#closing/credits", on: "credits", bodies: "credits" });
+    const sy = await page.evaluate(() => Math.round(document.querySelector('#closing div[data-part-body="credits"] table.fs').getBoundingClientRect().top));
+    if (sy < 0 || sy > vp.height * 0.75) problems.push(`고른 서류의 표가 화면 밖이거나 맨 아래(${sy}px)`);
+    const top = () => page.evaluate(() => { const q = document.querySelector("#closing [data-budget-confirm]"); return visible(q) ? Math.round(q.getBoundingClientRect().top) : null; });
+    const budget = async (say) => { await want(say, { on: "budget", rows: "x-cl-budget-base" }); const y = await top(); if (y === null || y < 0 || y > vp.height) problems.push(`${say}: 예산 확정 단추가 화면 밖(${y}px)`); };
+    await go(`#closing/budget/${encodeURIComponent("기준 입력·확정")}`); await budget("주소로 예산 확정");
     // 계산이 끝나기 전에 그 주소로 들어와도(현황을 열자마자 「예산 확정」을 누름) 그린 뒤 그 줄이 열려 있어야 한다
     await go("#today"); await page.reload({ waitUntil: "domcontentloaded" });
     await page.evaluate((x) => { location.hash = x; }, `#closing/budget/${encodeURIComponent("기준 입력·확정")}`);
     await page.locator("#closing-sheet").waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
-    await want("계산 전에 주소로 예산 기준", { on: "budget", rows: "x-cl-budget-base" });
-    // 적던 값: 화면을 다시 그려도 값과 초점이 남는다(해를 바꾸면 따라가지 않는 것은 가짜 장부에 두 해가 있는 settings-backup.mjs 에서 본다)
-    const q = (k) => page.locator(`#closing [data-q="${k}"]`);
-    const again = () => page.evaluate(async () => { const f = document.querySelector("#closing form.closing-form:not(.year):not(.law-form):not(:has([data-q='bg_growth']))"); f.requestSubmit(); await new Promise((r) => setTimeout(r, 1500)); });
-    await q("bg_growth").fill("7"); await q("bg_growth").focus(); await again();
-    const kept = await page.evaluate(() => [document.querySelector('#closing [data-q="bg_growth"]').value, document.activeElement?.dataset?.q ?? document.activeElement?.tagName]);
-    if (kept.join() !== "7,bg_growth") problems.push(`다시 그린 뒤 적던 값·초점: ${kept.join()} (기대 7,bg_growth)`);
-    await page.emulateMedia({ media: "print" });
-    const printed = await page.evaluate(() => { const b = [...document.querySelectorAll("#closing tbody[data-part-body]")].find(visible); return [...b.querySelectorAll(":scope > tr.xr")].filter((x) => !visible(x)).length; });
-    await page.emulateMedia({ media: null });
-    if (printed) problems.push(`인쇄에서 빠지는 내역 ${printed}개`);
+    await budget("계산 전에 주소로 예산 확정");
     await go("#closing/tax");
   });
-  // 결산의 소수 칸(월평균 인원 등): 파일로 넣은 뒤 다른 칸을 고쳐도, 소수를 직접 고쳐도 저장된다(PR 417 코덱스 지적). 단추를 눌러야 브라우저의 칸 검사를 거친다.
-  await step(`결산 · ${vp.name} · 작년 신고서 소수 칸 저장`, page, log, async (problems) => {
-    await page.evaluate(() => { location.hash = "#closing/tax"; }); await page.waitForTimeout(400);
-    const form = page.locator('#closing form.closing-form:has([data-q="pr_heads"])'), q = (k) => form.locator(`[data-q="${k}"]`);
-    const open = async () => { await page.evaluate(() => { for (let x = document.querySelector('#closing [data-q="pr_heads"]'); x; x = x.parentElement) { if (x.matches("details")) x.open = true; if (x.matches("tr.xr") && x.hidden) document.querySelector(`#closing [aria-controls="${x.id}"]`)?.click(); } }); await page.waitForTimeout(300); };
-    const save = async (say, w) => {
-      await form.locator('button[type="submit"]').click(); await page.waitForTimeout(1500); await open();
-      const got = await page.evaluate((ks) => ks.map((k) => document.querySelector(`#closing [data-q="${k}"]`).defaultValue), Object.keys(w));   // 저장된 값
-      if (got.join() !== Object.values(w).join()) problems.push(`${say}: 저장된 값 ${got.join()} (기대 ${Object.values(w).join()})`);
+  // 정한 값(closing/valuesui.ts): 고르면 바로 저장하고 되돌릴 수 있다. 적던 칸은 다시 그려도 남고, 찾기·주소로 그 줄에 닿는다.
+  const val = (k) => page.locator(`#closing [data-vals] tr[data-v="${k}"]`);
+  const saved = async (k) => page.evaluate((x) => { const i = document.querySelector(`#closing [data-vals] input[data-set-value="${x}"]`); return i ? i.defaultValue : document.querySelector(`#closing [data-vals] [data-set-value="${x}"][aria-pressed="true"]`)?.textContent ?? null; }, k);
+  await step(`결산 · ${vp.name} · 정한 값을 고르면 바로 저장·되돌리기, 적던 값은 남음`, page, log, async (problems) => {
+    const is = async (say, k, w) => { const g = await saved(k); if (g !== w) problems.push(`${say}: ${k} 저장된 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(w)})`); };
+    await closingGo("#closing/vals/bg_growth");
+    if (!(await val("bg_growth").isVisible())) problems.push("주소로 연 값이 안 보임(접힌 묶음)");
+    const first = await saved("dv_big"), growth = val("bg_growth").locator("input");
+    await growth.focus(); await page.keyboard.type("7");   // 적기만 하고 아직 저장하지 않은 칸
+    // 다른 칸이 저장돼 다시 그려도(초점은 그대로) 적던 글과 초점이 남는다
+    const rowTop = () => page.evaluate(() => Math.round(document.querySelector('#closing tr[data-v="bg_growth"]').getBoundingClientRect().top)), was = await rowTop();
+    await page.evaluate(() => document.querySelector('#closing [data-set-value="dv_big"][data-to="없음"]').click()); await page.waitForTimeout(1500);
+    if (Math.abs((await rowTop()) - was) > 90) problems.push(`값을 저장하자 보던 자리가 옮겨짐(${was}px → ${await rowTop()}px)`);
+    await is("고르자마자", "dv_big", "없음");
+    const kept = await page.evaluate(() => [document.querySelector('#closing [data-set-value="bg_growth"]').value, document.activeElement?.dataset?.setValue ?? document.activeElement?.tagName].join());
+    if (kept !== "7,bg_growth") problems.push(`다시 그린 뒤 적던 값·초점: ${kept} (기대 7,bg_growth)`);
+    await page.locator("#toast.on button").click(); await page.waitForTimeout(1500);
+    await is("되돌리기", "dv_big", first);
+    await page.locator("#closing [data-values-find]").fill("성장률"); await page.waitForTimeout(200);
+    const hit = await page.evaluate(() => [...document.querySelectorAll("#closing [data-vals] tr.val")].filter(visible).map((r) => r.cells[0].textContent));
+    if (!hit.length || !hit.every((t) => t.includes("성장률"))) problems.push(`「성장률」 찾기 결과: ${hit.join(", ")}`);
+    await page.locator("#closing [data-values-find]").fill("");
+    // 적던 7 은 찾기 칸으로 옮길 때 저장됐다. 비워 둔다(해를 바꿀 때 적던 글은 두 해가 있는 settings-backup.mjs 에서 본다).
+    await growth.fill(""); await growth.press("Tab"); await page.waitForTimeout(1200);
+    await is("비움", "bg_growth", "");
+  });
+  // 사람이 실제로 적는 속도로(코드 검토 2026-12-28): 저장·다시 그리기가 도는 사이 다음 칸을 적어도, 날짜를 키보드로 고쳐도 적은 그대로 저장된다.
+  await step(`결산 · ${vp.name} · 정한 값을 빠르게 이어 적기·날짜 키보드로 고치기·되돌린 칸`, page, log, async (problems) => {
+    const is = async (say, k, w) => { const g = await saved(k); if (g !== w) problems.push(`${say}: ${k} 저장된 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(w)})`); };
+    const shows = async (say, k, w) => { const g = await val(k).locator("input").inputValue(); if (g !== w) problems.push(`${say}: ${k} 칸에 보이는 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(w)})`); };
+    const wait = () => page.waitForTimeout(1500), leave = async () => { await page.keyboard.press("Tab"); await wait(); };
+    await closingGo("#closing/vals/bg_growth");
+    await val("bg_growth").locator("input").focus();
+    await page.keyboard.type("7"); await page.keyboard.press("Tab"); await page.keyboard.type("3");   // 앞 칸을 저장하는 사이 바로 다음 칸
+    await wait(); await leave();
+    await is("이어 적기 앞 칸", "bg_growth", "7"); await is("이어 적기 다음 칸", "bg_raise", "3");
+    await page.locator("#toast.on button").click(); await wait();
+    await is("되돌리기", "bg_raise", ""); await shows("되돌리기", "bg_raise", "");
+    // 칸을 떠나며 누른 단추도 눌린다(저장하고 다시 그리느라 단추가 바뀌어 누른 것이 사라지지 않게)
+    await val("bg_raise").locator("input").fill("4"); await val("dv_gift").locator('button[data-to="있음"]').click({ delay: 250 }); await wait();
+    await is("칸을 떠나며 단추 누름", "bg_raise", "4"); await is("칸을 떠나며 단추 누름", "dv_gift", "있음");
+    await page.locator("#toast.on button").click(); await wait(); await is("단추 되돌리기", "dv_gift", null);
+    for (const k of ["bg_growth", "bg_raise"]) { await val(k).locator("input").fill(""); await leave(); }
+    // 날짜: 월 → 일 → 연도 칸을 키보드로. 연도를 적는 중간 값(0002년)은 저장하지 않는다.
+    const meet = val("dv_meet").locator("input");
+    await meet.fill("2027-03-25"); await wait(); await meet.press("Tab"); await wait(); await is("날짜 고르기", "dv_meet", "2027-03-25");
+    await meet.focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight");
+    for (const c of "2028") { await page.keyboard.press(c); await page.waitForTimeout(500); }
+    await is("연도를 적는 중", "dv_meet", "2027-03-25");
+    await page.locator("#closing [data-values-find]").focus(); await wait(); await is("연도를 고친 뒤", "dv_meet", "2028-03-25");
+    // 덜 적은 날짜는 저장하지 않고 알린다(저장된 날짜를 지우지 않음)
+    await meet.focus(); await page.keyboard.press("Backspace"); await page.locator("#closing [data-values-find]").focus(); await wait();
+    await is("월을 지우고 떠남", "dv_meet", "2028-03-25");
+    await meet.fill(""); await page.locator("#closing [data-values-find]").focus(); await wait(); await is("날짜 비움", "dv_meet", "");
+  });
+  // 소수 칸(월평균 인원 등): 파일로 넣은 뒤 다른 칸을 고쳐도, 소수를 직접 고쳐도 저장된다(PR 417 코덱스 지적). 파일은 창 하나에서 전·후를 보고 넣고 한 번에 되돌린다.
+  await step(`결산 · ${vp.name} · 값 파일(CSV) 넣기와 소수 칸 저장`, page, log, async (problems) => {
+    const is = async (say, w) => { for (const [k, v] of Object.entries(w)) { const g = await saved(k); if (g !== v) problems.push(`${say}: ${k} 저장된 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(v)})`); } };
+    await closingGo("#closing/vals/pr_heads");
+    const year = Number(await page.evaluate(() => document.querySelector("#closing [data-year]").dataset.year)) - 1;
+    const put = async () => {
+      await page.locator("#closing [data-csv-open]").click();
+      await page.locator("dialog.csv-dialog [data-csv-file]").setInputFiles({ name: "법인세신고 (1).csv", mimeType: "text/csv", buffer: Buffer.from(`연도,구분,과세표준,상시근로자수,청년등상시근로자수\n${year},확정,1000,2.25,1.5\n`) });
+      await page.locator("dialog.csv-dialog [data-csv-apply]").click(); await page.waitForTimeout(1500);
     };
-    const year = Number(await page.evaluate(() => document.querySelector("#closing-sheet, #closing").textContent.match(/작년\((\d{4})\) 법인세 신고서/)[1]));
-    await page.locator('#closing [data-import="corptax"]').setInputFiles({ name: "법인세신고.csv", mimeType: "text/csv", buffer: Buffer.from(`연도,구분,과세표준,상시근로자수,청년등상시근로자수\n${year},확정,1000,2.25,1.5\n`) });
-    await page.waitForTimeout(1500); await open();
-    await q("pr_base").fill("2000"); await save("파일로 넣은 뒤 다른 칸 고침", { pr_base: "2000", pr_heads: "2.25", pr_youth: "1.5" });
-    await q("pr_heads").fill("3.4"); await save("소수를 직접 고침", { pr_heads: "3.4", pr_youth: "1.5" });
-    for (const k of ["pr_base", "pr_heads", "pr_youth"]) await q(k).fill("");
-    await save("비움", { pr_base: "", pr_heads: "", pr_youth: "" });
+    await put(); await is("파일로 넣음", { pr_base: "1,000", pr_heads: "2.25", pr_youth: "1.5" });
+    await page.locator("#toast.on button").click(); await page.waitForTimeout(1500);
+    await is("파일 되돌리기", { pr_base: "", pr_heads: "", pr_youth: "" });
+    await put();
+    const type = async (k, v) => { await val(k).locator("input").fill(v); await val(k).locator("input").press("Tab"); await page.waitForTimeout(1200); };
+    await type("pr_base", "2000"); await is("파일로 넣은 뒤 다른 칸 고침", { pr_base: "2,000", pr_heads: "2.25", pr_youth: "1.5" });
+    await type("pr_heads", "3.4"); await is("소수를 직접 고침", { pr_heads: "3.4", pr_youth: "1.5" });
+    for (const k of ["pr_base", "pr_heads", "pr_youth"]) await type(k, "");
+    await is("비움", { pr_base: "", pr_heads: "", pr_youth: "" });
+  });
+  // 서류 일곱과 정한 값: 표가 화면 너비 안에 다 들어간다(휴대폰에서 오른쪽 칸이 잘리지 않게).
+  await step(`손익·세금 · ${vp.name} · 표가 화면 너비 안에`, page, log, async (problems) => {
+    for (const h of ["law", "tax", "credits", "cash", "credit", "budget", "pay", "vals"]) {
+      await closingGo(`closing/${h}`);
+      const over = await page.evaluate(() => { const box = document.querySelector("#closing-sheet"), right = box.getBoundingClientRect().right; return [...box.querySelectorAll("table.fs, table.vl")].filter((t) => t.offsetParent && !t.closest(".xr")).map((t) => Math.round(t.getBoundingClientRect().right - right)).filter((x) => x > 0); });
+      if (h !== "vals" && !(await page.evaluate(() => { const n = document.querySelector("nav.docs").getBoundingClientRect(), b = document.querySelector('nav.docs [aria-pressed="true"]').getBoundingClientRect(); return b.left >= n.left - 1 && b.right <= n.right + 1; }))) problems.push(`#closing/${h}: 고른 서류 이름이 가려짐`);
+      if (over.length) problems.push(`#closing/${h}: 표가 오른쪽으로 ${over.join("·")}px 넘침`);
+    }
+  });
+  // 인쇄 창(printpick.ts): 지금 보는 것만·골라서·전부. 종이의 줄 수가 화면 표와 같고, 어느 장도 넘치거나 잘리지 않는다.
+  await step(`손익·세금 · ${vp.name} · 항목별·전부 인쇄`, page, log, async (problems) => {
+    const pick = "[data-print-pick]:visible";
+    for (const [h, n] of [["#results/pl", 1], ["#results/cost", 1], ["#results/proj", 0], ["#results/clients", 0], ["#watch", 1], ["#closing/tax", 1]]) {
+      await closingGo(h); const c = await page.locator(pick).count(); if (c !== n) problems.push(`${h}: 인쇄 단추 ${c}개(기대 ${n}개)`);
+    }
+    const sheets = () => page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4")].map((p) => { const b = p.querySelector(".paper-body"); return { name: p.querySelector("h1").textContent, info: p.querySelector(".paper-info").textContent, rows: [...p.querySelectorAll("tbody tr")].length, over: Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth) }; }));
+    const screen = (id) => page.evaluate((x) => document.querySelectorAll(`#closing div[data-part-body="${x}"] > .sheets > section:not(.fs-more) > .fs > tbody > tr:not(.xr)`).length, id);
+    await page.evaluate(() => { window.__print = window.print; window.__printed = 0; window.print = () => { window.__printed = document.querySelectorAll("#print-sheet .paper-a4").length; }; });
+    await page.locator(pick).click();
+    const one = await sheets(), n = one.reduce((s, x) => s + x.rows, 0), w = await screen("tax");
+    if (one.some((x) => x.name !== "법인세") || n !== w) problems.push(`지금 보는 것만: ${[...new Set(one.map((x) => x.name))].join()} ${n}줄(화면 법인세 ${w}줄)`);
+    await page.locator('.pp-dialog input[value="law"]').check();
+    const two = new Set((await sheets()).map((x) => x.name)); if ([...two].join() !== "세법 기준,법인세") problems.push(`골라서: ${[...two].join()}`);
+    await page.locator('.pp-dialog [data-pp-set="all"]').click();
+    const all = await sheets(), names = new Set(all.map((x) => x.name));
+    if (names.size !== 10) problems.push(`전부: 항목 ${names.size}개(기대 10개)`);
+    // 결산할 해는 기준일의 해와 다를 수 있어(1~5월의 작년 결산) 종이에도 적는다
+    const year = await page.locator("#closing [data-year]").first().getAttribute("data-year");
+    const noted = new Set(all.filter((x) => x.info.includes(`${year}년 결산`)).map((x) => x.name)); if (noted.size !== 7) problems.push(`결산할 해를 적은 서류 ${noted.size}개(기대 7개)`);
+    for (const x of all) if (x.over > 1) problems.push(`${x.name}: 종이를 ${x.over}px 넘침`);
+    const label = await page.locator("[data-pp-go]").textContent();
+    const band = await page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4 tbody tr")].find((r) => r.cells[0].textContent === "법인세율 구간")?.cells[1].textContent.split("\n").length ?? 0);
+    if (band !== 4) problems.push(`종이의 법인세율 구간이 ${band}줄(기대 4줄, 구간마다 한 줄)`);
+    if (label !== `${all.length}장 인쇄하기`) problems.push(`단추 「${label}」, 종이 ${all.length}장`);
+    await page.locator("[data-pp-go]").click(); await page.waitForTimeout(200);
+    const end = await page.evaluate(() => { const r = [window.__printed, !!document.querySelector("#print-sheet")]; window.print = window.__print; return r; });
+    if (end[0] !== all.length || end[1]) problems.push(`인쇄한 종이 ${end[0]}장(기대 ${all.length}장), 인쇄 뒤 종이가 화면에 남음: ${end[1]}`);
+    await page.locator("[data-pp-close]").click();
+    await page.locator(".pp-dialog").waitFor({ state: "detached", timeout: 2000 }).catch(() => problems.push("닫은 창이 남음"));
   });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
     // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)
@@ -1232,7 +1317,7 @@ async function editsSide(page, log, vp) {
 /** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
 async function navChecks(page, log, vp) {
   const firstSearchResult = () => page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
-  const closingState = () => page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-expanded="true"]')?.getAttribute("data-part") }));
+  const closingState = () => page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
   const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
   // 할 일 링크는 지난번 본 탭이 아니라 그 숫자가 있는 곳으로(2026-12-17 코덱스 제안서 지적).
   await step(`이동 · ${vp.name} · 할 일 「차이 표 전부」는 지난번 본 탭과 상관없이 그 자리로`, page, log, async (problems) => {
@@ -1259,7 +1344,7 @@ async function navChecks(page, log, vp) {
     await page.locator('#page-closing button[data-part="pay"]').click(); await page.waitForTimeout(300);
     await go("#money/cash");
     await page.locator('.menu a[data-tab="profit"]:visible').first().click(); await page.waitForTimeout(400);
-    const k = await page.evaluate(() => document.querySelector('#page-closing button[data-part][aria-expanded="true"]')?.getAttribute("data-part"));
+    const k = await page.evaluate(() => document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part"));
     if (k !== "pay") problems.push(`단계 단추로 고른 납부 단계를 메뉴가 못 되살림(${k})`);
     // 메뉴만 적힌 링크로 본 곳(첫 탭)도 「마지막 본 곳」
     await go("#money/pchg"); await go("#money"); await go("#today");
@@ -1752,9 +1837,9 @@ async function navChecks(page, log, vp) {
     await page.locator('#page-results .menu-seg [data-go="closing"]').click(); await page.waitForTimeout(300);
     if (await at() !== "#closing/credit") problems.push(`결산·세금 단추가 마지막 본 단계로 안 감(${await at()})`);
     // 돌아오면 두고 간 그대로: 주소로 연 줄을 접고 다른 줄을 폈으면, 부분 단추로 돌아와도 편 줄이 그대로이고 접은 줄이 다시 펴지지 않는다
-    for (const [part, hash] of [["watch", "#watch/cost-trend"], ["closing", "#closing/credit"]]) {
+    for (const [part, hash] of [["watch", "#watch/cost-trend"], ["closing", "#closing/tax/cl-tax-t-base"]]) {
       await go(hash); await page.waitForTimeout(200);
-      const open = () => page.evaluate((p) => [...document.querySelectorAll(`#page-${p} .csh-x button[aria-expanded="true"]`)].map((x) => x.dataset.part ?? x.getAttribute("aria-controls")).join(), part);
+      const open = () => page.evaluate((p) => [...document.querySelectorAll(`#page-${p} .csh-x button[aria-expanded="true"]`)].map((x) => x.getAttribute("aria-controls")).join(), part);
       const first = await open();
       await page.evaluate((p) => document.querySelectorAll(`#page-${p} .csh-x button[aria-expanded="true"]`).forEach((x) => x.click()), part);
       const left = await open();
@@ -1764,7 +1849,7 @@ async function navChecks(page, log, vp) {
       if (await at() !== hash) problems.push(`${part}: 주소 ${await at()}`);
       if (await open() !== left) problems.push(`${part}: 돌아오니 두고 간 화면이 아님(두고 감 [${left}] → 돌아옴 [${await open()}])`);
       await go("#today"); await go(hash);   // 링크·주소로 오면 그 줄을 다시 편다
-      if (!(await open()).includes(hash.split("/")[1])) problems.push(`${part}: 링크로 왔는데 그 줄이 안 펴짐([${await open()}])`);
+      if (!(await open()).includes(hash.split("/").at(-1))) problems.push(`${part}: 링크로 왔는데 그 줄이 안 펴짐([${await open()}])`);
     }
     // 글쇠로 누른 단추·메뉴에 초점이 남는다(다시 그려도 잃지 않음)
     const focused = () => page.evaluate(() => { const x = document.activeElement; return x?.getClientRects().length ? x.getAttribute("data-go") ?? x.getAttribute("data-tab") : null; });

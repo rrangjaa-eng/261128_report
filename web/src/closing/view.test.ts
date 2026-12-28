@@ -1,7 +1,11 @@
 import { opsHtml } from "./remainview";
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
-import { splitSecs } from "./view";
+import { dividendHtml, renderBudget, splitSecs } from "./view";
+import { renderCredit } from "./creditview";
+import { renderSurplus } from "./surplusview";
+import { closingValues } from "./values";
+import { valuesHtml } from "./valuesview";
 import { renderClosing } from "./sheet";
 import type { Captures } from "../localstore";
 
@@ -25,7 +29,6 @@ describe("결산·세금 준비 칸", () => {
   it("감면·공제: 판정 네 가지와 조문, 질문 칸", () => {
     expect(h).toContain("확인 필요");
     expect(h).toContain("조세특례제한법 제6조");
-    expect(h).toContain('data-q="founded"');
     expect(h).toContain('data-law="조세특례제한법"');
   });
   it("대손충당금은 '쌓으면 세금 −'", () => { expect(h).toContain("쌓으면 세금 −"); });
@@ -33,39 +36,37 @@ describe("결산·세금 준비 칸", () => {
 });
 
 describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", () => {
-  const m = buildClosing(caps, { shareholders: "가 / 100 / 아니오 / 50,000,000 / 0" }, "20261130")!;
+  const a = { shareholders: "가 / 100 / 아니오 / 50,000,000 / 0" };
+  const m = buildClosing(caps, a, "20261130")!;
   const h = renderClosing(m);
   it("신용평가 미리보기: 등급 범위·추정 문구·비재무 질문", () => {
     expect(h).toContain("신용평가 미리보기");
     expect(h).toContain("추정");
-    expect(h).toContain('data-q="cr_ceo"');
-    expect(h).toContain('data-q="cr_lastGrade"');
+    expect(h).toContain('href="#closing/vals/lastRating"');
   });
   it("이익잉여금처분계산서·배당 권장·내년 예산 칸", () => {
     expect(h).toContain("이익잉여금처분계산서");
     expect(h).toContain("배당 권장");
-    expect(h).toContain('data-q="sh_0_name"');        // 예전 글 주주도 칸으로 보인다
-    expect(h).toContain('data-q="sh_0_wage"');
-    expect(h).toContain("data-sh-add");
+    const vals = valuesHtml(closingValues(m, a));
+    for (const k of ["sh_0_name", "sh_0_wage", "bg_growth", "founded", "cr_ceo", "cr_lastGrade"]) expect(vals, k).toContain(`data-set-value="${k}"`);   // 예전 글 주주도 칸으로 보인다
+    expect(vals).toContain("data-holder-add");
     expect(h).toContain("2027년 예산");
     expect(h).toContain("이 예산으로 확정");
-    expect(h).toContain('data-q="bg_growth"');
   });
   it("대표 연간 보고에 들어갈 것은 등급 범위와 할 일만", () => {
     expect(h).toContain("대표 연간 보고에 들어갈 것");
   });
-  it("답 칸은 모두 저장 가능한 폼 안에 있다", () => {
-    expect((h.match(/<form class="closing-form"/g) ?? []).length).toBeGreaterThanOrEqual(3);
+  it("값을 고치는 칸은 「정한 값」 한 곳뿐: 서류에는 결산할 해 고르기만 있다", () => {
+    expect(h.match(/<form/g)).toHaveLength(1);
+    expect((h.match(/data-q="([^"]*)"/g) ?? [])).toEqual(['data-q="closingYear"']);
+  });
+  it("신용평가·잉여금·배당·예산의 근거 묶음이 서류 안에 하나도 빠지지 않는다", () => {
+    for (const x of [{}, { ...a, dv_big: "없음", dv_wage: "올림", dv_gift: "있음", dv_retire: "없음", cr_lastGrade: "BB+", cr_lastDebt: 120 }]) {
+      const k = buildClosing(caps, x, "20261130")!, all = renderClosing(k);
+      for (const s of [renderSurplus(k), renderCredit(k), dividendHtml(k), renderBudget(k)].flatMap(splitSecs)) expect(all.includes(s.html), s.title).toBe(true);
+    }
   });
 });
-describe("답한 조건 고치기", () => {
-  it("답한 질문도 고칠 수 있게 접어서 보인다", () => {
-    const h = renderClosing(buildClosing(caps, { region: "수도권 밖" }, "20261130")!);
-    expect(h).toContain("답한 조건 1개");
-    expect(h.match(/data-q="region"/g)).toHaveLength(1);
-  });
-});
-
 describe("근거 줄", () => {
   it("큰 금액 순으로 보인다", async () => {
     const { lineTableHtml } = await import("./view");
@@ -77,17 +78,16 @@ describe("근거 줄", () => {
 
 describe("이익잉여금·배당 판단", () => {
   const open = { wehago_opening: { label: "초기이월", parts: { bsflist_01: { at: "x", rows: [{ cd_acctit: "37500", nm_acctit: "이월이익잉여금", mn_amt: 100_000_000 }] } } } };
-  it("꼭 넣을 값이 비면 「판단 보류」와 빈 값 수를 보이고 물음 칸을 펼친다", () => {
-    const h = renderClosing(buildClosing({ ...caps, ...open } as Captures, {}, "20261130")!);
-    const s = h.slice(h.indexOf('id="c-surplus"'));
+  it("꼭 넣을 값이 비면 「판단 보류」와 빈 값을 넣을 곳을 보이고, 그 값 넷이 「정한 값」에서 노랗다", () => {
+    const m = buildClosing({ ...caps, ...open } as Captures, {}, "20261130")!, s = renderSurplus(m);
+    expect(closingValues(m, {}).filter((v) => v.need && v.key.startsWith("dv_"))).toHaveLength(4);
     expect(s).toContain("<b>판단 보류</b>");
-    expect(s).toMatch(/data-key="surplus-q" open><summary>판단에 사용하는 값 — 꼭 입력할 값 4개 비어 있음/);
-    expect(s).toContain('data-q="dv_big"');
+    expect(s).toContain('href="#closing/vals/dv_big"');
     expect(s).toContain("전기이월 미처분이익잉여금</dt><dd>100,000,000원");
   });
   it("값을 넣으면 한 줄 결론·까닭·판단 근거 표·처분계산서(안)·할 일·정관·쉬운 뜻·세무사 확인이 차례로", () => {
     const m = buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }, "20261130", { forecast: { low: null, soon: { date: "20261130", balance: 0, deposit: 0, monthOut: 0, nextEnd: "20261231", out: 0, loans: [], corpOut: 0, debts: [] } } })!;
-    const s = renderClosing(m).slice(renderClosing(m).indexOf('id="c-surplus"'));
+    const s = renderSurplus(m);
     expect(m.advice.verdict).not.toBe("보류");
     const order = [">사유</h4>", "근거: 판단 근거 표", ">참고 자료</h4>", "이익잉여금처분계산서(안)", ">할 일과 효과</h4>", "정관으로 본 처리 규칙", "용어 설명", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
@@ -96,29 +96,27 @@ describe("이익잉여금·배당 판단", () => {
     expect(s).toMatch(/3\. 당기순이익 <span class="tag is-check">예상<\/span>/);
   });
   it("일상어(돈·통장·빚·손님)를 쓰지 않는다", () => {
-    const h = renderClosing(buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "올림", dv_gift: "있음", dv_retire: "없음" }, "20261130")!);
-    const s = h.slice(h.indexOf('id="c-surplus"')).replace(/<[^>]+>/g, " ");
+    const s = renderSurplus(buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "올림", dv_gift: "있음", dv_retire: "없음" }, "20261130")!).replace(/<[^>]+>/g, " ");
     expect(s).not.toMatch(/돈|통장|빚|손님|버틸/);
   });
 });
 
 describe("신용평가 미리보기", () => {
-  const cut = (h: string) => { const s = h.slice(h.indexOf('id="c-credit"')); const e = s.indexOf("<h3", 10); return e > 0 ? s.slice(0, e) : s; };
   it("한 줄 결론·까닭·재무 12항목·비재무 11항목·할 일·세무사 확인이 차례로, 영역 다섯 개", () => {
-    const s = cut(renderClosing(buildClosing(caps, {}, "20261130")!));
+    const s = renderCredit(buildClosing(caps, {}, "20261130")!);
     const order = [">사유</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", ">할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     for (const a of ["안정성", "수익성", "현금흐름", "활동성", "성장성"]) expect(s).toContain(a);
-    expect(s).toMatch(/data-key="credit-nonfin" open><summary>비재무 체크리스트 — \d+개 항목 비어 있음/);
+    expect(s).toMatch(/비재무 체크리스트 \d+개 항목 입력/);
   });
   it("작년 평가서 값을 넣으면 비교 표가 나온다", () => {
-    const s = cut(renderClosing(buildClosing(caps, { cr_lastGrade: "BB+", cr_lastYear: 2025, cr_lastDebt: 120 }, "20261130")!));
+    const s = renderCredit(buildClosing(caps, { cr_lastGrade: "BB+", cr_lastYear: 2025, cr_lastDebt: 120 }, "20261130")!);
     expect(s).toContain("근거: 작년에 받은 평가와 비교");
     expect(s).toContain("120.0%");
   });
   it("일상어(돈·통장·빚·손님)를 쓰지 않는다", () => {
-    expect(cut(renderClosing(buildClosing(caps, { cr_lastGrade: "BB+" }, "20261130")!)).replace(/<[^>]+>/g, " ")).not.toMatch(/돈|통장|빚|손님|버틸/);
+    expect(renderCredit(buildClosing(caps, { cr_lastGrade: "BB+" }, "20261130")!).replace(/<[^>]+>/g, " ")).not.toMatch(/돈|통장|빚|손님|버틸/);
   });
 });
 

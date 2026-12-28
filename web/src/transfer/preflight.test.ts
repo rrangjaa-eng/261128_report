@@ -26,7 +26,7 @@ async function screen(amounts: number[], broken = false) {
   await checks.load().catch(() => {});
   const events = new Map<string, (e: unknown) => Promise<void>>();
   const el = { innerHTML: "", addEventListener: (t: string, fn: (e: unknown) => Promise<void>) => events.set(t, fn),
-    querySelectorAll: () => [], querySelector: () => null };
+    querySelectorAll: () => [], querySelector: () => null, closest: () => null };
   vi.stubGlobal("scrollY", 0);
   vi.stubGlobal("scrollTo", vi.fn());
   vi.stubGlobal("document", { body: { append() {} }, createElement: () => ({ click() {}, remove() {} }) });

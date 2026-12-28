@@ -1,9 +1,8 @@
 // 「이익잉여금·배당 판단」: 한 줄 결론(배당·이월·보류) → 까닭 → 근거 표(판단 근거·함께 본 것·처분계산서·장부 대조·지난 해 처리) → 할 일 → 판단에 쓰는 값 → 처리 방법·순서·정관 → 쉬운 뜻 → 세무사에게 확인할 것.
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
-import { qField, qForm } from "./field";
 import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, surplusWords, surplusChoices, articleTodos, closingSteps } from "./articles";
-import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
+import type { SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
 import { seoulWhen, toIso } from "../calc/util";
 import { cnt, pctT, signedWonT, wonT } from "../calc/money";
@@ -15,13 +14,6 @@ const day = toIso;
 const TAG: Record<SignalLevel, [string, string]> = { warn: ["주의", "is-check"], info: ["살펴봄", "is-in"], ok: ["양호", "is-in"], hold: ["보류", "is-check"] };
 const tag = (t: string, cls = "is-in") => `<span class="tag ${cls}">${esc(t)}</span>`;
 
-function questionsHtml() {
-  const groups = [...new Set(DIV_QUESTIONS.map((q) => q.group))];
-  const one = (q: (typeof DIV_QUESTIONS)[number]) =>
-    qField({ key: q.key, label: `${q.need ? "★ " : ""}${q.label}`, options: q.options, kind: q.kind === "date" ? "date" : "int", hint: q.hint, empty: q.need ? "선택하세요" : undefined });
-  return qForm("판단에 사용하는 값", groups.map((g) => `<fieldset><legend>${esc(g)}</legend>${DIV_QUESTIONS.filter((q) => q.group === g).map(one).join("")}</fieldset>`).join(""),
-    "★는 꼭 반영할 값입니다. 비어 있으면 판단하지 않고 「보류」로 둡니다. 자본금·이익준비금·당기순이익·차입금 만기와 연장 여부·최소 보유현금은 장부와 자금 화면 값을 그대로 쓰므로 묻지 않습니다.");
-}
 
 /** 위하고 결산 화면(재무상태표·이익잉여금처분계산서) ↔ 장부 대조. 다른 줄을 먼저 보이고, 같은 줄은 접어 둔다. 받은 것이 없으면 보류 한 줄. */
 export function closeChecksHtml(list: CloseCompare[]): string {
@@ -93,7 +85,7 @@ ${pastHtml}
 ${wehagoHtml}
 <h4 data-sec="잉여금 할 일">할 일과 효과</h4>
 <ol class="notes">${todos.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
-<details class="lines" data-key="surplus-q"${a.missing.length ? " open" : ""}><summary>판단에 사용하는 값${a.missing.length ? ` — 꼭 입력할 값 ${cnt(a.missing.length)}개 비어 있음` : ""}</summary>${questionsHtml()}</details>
+<p class="meta"><a href="#closing/vals/dv_big">배당 판단에 쓰는 값</a>${a.missing.length ? ` 가운데 꼭 넣을 값 ${cnt(a.missing.length)}개가 비어 있습니다.` : "은 「정한 값」에서 고칩니다."} 자본금·이익준비금·당기순이익·차입금 만기와 연장 여부·최소 보유현금은 장부와 자금 화면 값을 그대로 씁니다.</p>
 <details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(surplusChoices(y).length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${surplusChoices(y).map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${esc(g)}</td><td class="lbl">${esc(w)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-steps"><summary>결산 때 처리 순서 ${steps.length}단계</summary><ol class="notes">${steps.map(([w, t]) => `<li><b>${esc(w)}</b> · ${esc(t)}</li>`).join("")}</ol></details>
 <details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${cnt(ARTICLE_RULES.length)}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${esc(p)}</td></tr>`).join("")}</tbody></table></div></details>

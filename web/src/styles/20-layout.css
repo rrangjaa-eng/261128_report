@@ -47,6 +47,7 @@
 .sheet-box > header > .cs-go { display: flex; gap: 8px; }
 .sheet-box > header > .cs-t { order: 3; flex: 1 0 100%; padding-top: 14px; }
 .sheet-box > header:not(:has(> .cs-seg)) > .cs-t { order: 0; flex: 1 1 0; min-width: 0; padding-top: 6px; }   /* 고르는 단추가 하나뿐이면 제목이 첫 줄, 오른쪽에 가는 단추 */
+.cs-t h2, .cs-t p { word-break: keep-all; }
 .cs-t h2 { margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; }
 .cs-t p { margin: 2px 0 0; font-size: 15.5px; }
 .csh { width: 100%; margin: 0; table-layout: fixed; font-size: 14.5px; }
@@ -166,16 +167,7 @@
 .csh-ac > tbody > tr:not(.xr) > td:nth-child(n) { padding-top: 2px; padding-bottom: 2px; vertical-align: middle; }
 .csh td.wy .tool-btn { margin-left: 6px; }
 .cs-go > [data-span-pane]:not([hidden]) { display: contents; }
-/* 결산·세금(.csh-cl): 단계가 줄, 펴면 그 단계의 줄. 펼침(.cl-x) 안에는 표·입력 칸·글이 섞여 있다 */
-.csh-cl > thead > tr > th:first-child { width: 330px; }
-.csh-cl > tbody > tr:not(.xr) > td:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.csh-cl > tbody > tr { scroll-margin-top: 36px; }   /* 붙어 있는 제목 줄 아래로 */
-@media print { .csh-cl > tbody:not([hidden]) > tr.xr[hidden] { display: table-row !important; } }   /* 인쇄는 펴 둔 단계의 내역을 모두 */
-.csh-cl > thead > tr > th.n { width: 124px; }
-.csh-cl > thead > tr > th > small { margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--faint); }
-.cl-x .closing-form, .cl-x .closing-form fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 20px; align-items: start; }
-.cl-x :is(.closing-form, fieldset) > :not(.q), .cl-x .q:has(textarea) { grid-column: 1 / -1; max-width: 100%; }
-.cl-x :is(.closing-form, fieldset) > :is(button, .btn, .tool-btn) { justify-self: start; }
+/* 결산·세금 펼침(.cl-x): 표·글이 섞여 있다. 서류 표의 틀은 13-closing-scroll.css(.fs) */
 .cl-x .figs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .cl-x td.how { white-space: normal; }
 .cl-x td.how p { margin: 0; }
@@ -262,8 +254,6 @@
   .sheet-box .csh-p > thead > tr > th:is(:nth-child(3), :nth-child(5), :nth-child(7)), .sheet-box .csh-p > :is(tbody, tfoot) > tr:not(.xr) > td:is(:nth-child(3), :nth-child(5), :nth-child(7)) { width: 0; padding: 0; font-size: 0; overflow: hidden; }
 }
 @media (min-width: 861px) and (max-width: 1180px) {   /* 좁은 PC: 까닭은 숫자 아래 줄에 */
-  .csh-cl > thead > tr > th:first-child { width: 270px; }
-  .csh-cl > thead > tr > th.n { width: 112px; }
   .csh-c > thead > tr > th:first-child { width: 220px; }
   .csh-c > thead > tr > th:nth-child(4) { width: 128px; }
   .csh-c > thead > tr > th.act { width: 104px; }
@@ -347,10 +337,10 @@
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td:not(:first-child, .tot, .wy) { grid-column: auto; min-width: 0; align-self: end; font-size: 12.5px; }
   .csh-t > :is(tbody, tfoot) > tr:not(.xr) > td.t { grid-column: 1 / -1; padding-left: 14px; }
   /* 비용표·결산: 억 단위가 셋씩 */
-  .csh:is(.csh-cost, .csh-costy, .csh-cl, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .csh:is(.csh-cost, .csh-costy, .csh-cl, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) > td.n:not(.tot) { grid-column: auto; align-self: end; }
-  .csh:is(.csh-cost, .csh-costy, .csh-cl, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / 3; }
-  .csh:is(.csh-cost, .csh-costy, .csh-cl, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) > td.tot:nth-child(n) { grid-column: 3; grid-row: 1; justify-self: end; }
+  .csh:is(.csh-cost, .csh-costy, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .csh:is(.csh-cost, .csh-costy, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) > td.n:not(.tot) { grid-column: auto; align-self: end; }
+  .csh:is(.csh-cost, .csh-costy, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) > td:first-child:nth-child(1) { grid-column: 1 / 3; }
+  .csh:is(.csh-cost, .csh-costy, .csh-watch, .csh-wn) > :is(tbody, tfoot) > tr:not(.xr) > td.tot:nth-child(n) { grid-column: 3; grid-row: 1; justify-self: end; }
   /* 지급 요청: 낼 날·승인·자금계획을 한 줄에 */
   .csh-rq > tbody > tr:not(.xr) > td.t:is([data-l="승인"], [data-l="자금계획"]), .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t[data-l] { grid-column: auto; padding-left: 0; }
   .csh:is(.csh-tr, .csh-ac) > tbody > tr:not(.xr) > td.t:is([data-l="내용"], [data-l="은행과 계좌"]) { grid-column: span 2; padding-left: 14px; }
@@ -466,7 +456,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 @media (min-width: 1100px) {
   /* 줄 높이: 둘째 줄(작은 글씨)은 같은 줄 옆으로, 칸 안쪽 여백은 6px */
-  .page table:not(.grid) td > .sub, .page table:not(.grid, .ed-tbl) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }   /* .ed-tbl(고친 곳)은 좁아서 보조 글을 따로 줄에 둔다 */
+  .page table:not(.grid) td > .sub, .page table:not(.grid, .ed-tbl, .fs) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }   /* .ed-tbl(고친 곳)은 좁아서 보조 글을 따로 줄에 둔다 */
   .page table:not(.grid) td.n > .sub { white-space: nowrap; }
   /* 차이 까닭: 프로젝트 이름 한 줄 */
   [data-ft="gap"] td.c-name { max-width: 0; width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

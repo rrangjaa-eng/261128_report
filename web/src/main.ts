@@ -4,9 +4,11 @@ import { seoulHm, seoulWhen, seoulYmd, seoulIso, toIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
+import { toast } from "./toast";
 import { agoKo } from "./ago";
 import { isOldData } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
+import { openPrintPick } from "./printpick";
 import { renderRun, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, type Captures } from "./localstore";
@@ -71,6 +73,7 @@ import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY, FIX_NAMES, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { placesIn } from "./closing/sheet";
+import { valueText } from "./closing/values";
 import { chkRef, dayLong, dowOf } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { checkBadge, knownFails, newFails } from "./report/checkActs";
@@ -197,12 +200,6 @@ for (const id of ["page-today", "report"]) document.getElementById(id)!.addEvent
   } else if (row && !t.closest("a") && !getSelection()?.toString()) row.querySelector<HTMLAnchorElement>("a")?.click();
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(true); });   // Esc: 적던 글은 남김
-/** 화면 아래 한 줄 알림(잠깐 보이고 사라짐). */
-function toast(msg: string) {
-  const t = document.getElementById("toast") ?? document.body.appendChild(Object.assign(document.createElement("p"), { id: "toast", className: "toast" }));
-  t.setAttribute("role", "status"); t.textContent = msg; t.classList.add("on");
-  clearTimeout(Number(t.dataset.timer)); t.dataset.timer = String(setTimeout(() => t.classList.remove("on"), 4000));
-}
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
 const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(failed("업무일지에 기록하지 못했습니다")); };
 /** 보고서 첫 화면(다음에 낼 보고·여섯 보고서·낸 보고서). 확인할 것은 현황 확인표가 센 것을 읽는다. 안 낸 대표 보고 수를 메뉴에.
@@ -258,13 +255,26 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 const $ = (id: string) => document.getElementById(id)!;
 
 // 사이트 틀(shell.ts): 위 메뉴 한 줄(메뉴·찾기·일지 작성·자료). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
+// 인쇄(printpick.ts): 손익·세금 네 화면 머리의 단추. 손익 쪽은 프로젝트 메뉴와 함께 쓰므로 월별 손익·비용표를 볼 때만 보인다.
+const PRINT_NOW: Record<string, () => string | undefined> = {
+  "page-results": () => document.querySelector<HTMLElement>("#page-results > .pane:not([hidden])")?.dataset.pane,
+  "page-closing": () => document.querySelector<HTMLElement>('#closing button[data-part][aria-pressed="true"]')?.dataset.part ?? "tax",
+  "page-watch": () => "watch",
+};
+function showPrintPick(page: HTMLElement) {
+  const b = page.querySelector<HTMLElement>("[data-print-pick]");
+  if (b) b.hidden = page.id === "page-results" && !["pl", "cost"].includes(PRINT_NOW[page.id]!() ?? "");
+}
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page, kept) => { window.scrollTo(0, 0); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
+  onShow: (page, kept) => { window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
+document.querySelectorAll<HTMLElement>("[data-print-pick]").forEach((b) => b.addEventListener("click", () => openPrintPick({
+  now: () => PRINT_NOW[b.closest<HTMLElement>(".page")!.id]!() ?? "tax", today: () => toIso(todaySeoul()), pl: () => own.plSheet(),
+})));
 // 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
 watchFit(PAGES.map((t) => $(`page-${t}`)));
 
@@ -277,7 +287,7 @@ function findIndex(): FindItem[] {
   screens.splice(2, 0, { kind: "기능", title: "일지 작성", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
   const fns: FindItem[] = ([[FIX_NAMES.trades.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.projects.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.planPairs.name, "자료 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 › 점검", `#own/${chkRef("직접 정한 것")}`],
-    ["최소 보유현금", "자금 › 4주", "#own/mincash"], ["거래처 계좌", "자금 › 대량이체 파일", "#money/pay"], ["팀 목표", "프로젝트", "#own/team-goal"], ["예산 확정", "손익·세금 › 결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 입력·확정")}`],
+    ["최소 보유현금", "자금 › 4주", "#own/mincash"], ["거래처 계좌", "자금 › 대량이체 파일", "#money/pay"], ["팀 목표", "프로젝트", "#own/team-goal"], ["예산 확정", "손익·세금 › 결산·세금 › 예산·보고", "#closing/budget/cl-budget-base"], ["값 파일(CSV) 올리기", "손익·세금 › 결산·세금 › 정한 값", "#closing/vals"],
     ["세법 기준 값 수정", "손익·세금 › 결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "손익·세금 › 결산·세금", "#closing/pay"], ["백업 다운로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["서류 올리기", "자료 › 서류", "#data/docs"], ["확장 다운로드", "자료 › 수집 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
@@ -296,6 +306,8 @@ function findIndex(): FindItem[] {
     closingItems.push({ kind: "결산", title: name, sub: "결산·세금", hash: `#closing/${part}` });
     for (const x of placesIn(closingEl, part)) closingItems.push({ kind: "결산", title: x.name, sub: `결산·세금 › ${name}`, hash: `#closing/${part}/${encodeURIComponent(x.name)}` });
   }
+  // 정한 값: 이름·질문으로 찾고 목록에서 지금 값이 바로 보인다(누르면 그 줄로)
+  const closingValuesItems: FindItem[] = closing.values().map((v) => ({ kind: "정한 값", title: v.name, sub: `결산·세금 › ${v.eff ? `${v.eff}에 쓰는 값` : "정한 값"}`, hash: `#closing/vals/${encodeURIComponent(v.key)}`, ans: v.text || v.sys || "안 정함", more: valueText(v) }));
   // 보고서 표 이름: 마지막으로 연 보고(대표·경영관리)의 제목들
   const reportItems: FindItem[] = [];
   for (const [id, hash, label] of [["report", lastReportHash, "보고서"], ["mgmt", "#mgmt", "경영관리 보고"]] as const) {
@@ -316,7 +328,7 @@ function findIndex(): FindItem[] {
     tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable } : null,
     cash: m && pj ? { opening: m.fourWeeks.opening, payDate: m.fourWeeks.payDate, payTotal: pj.payTotal, low: pj.low, payNote: unreadNote(m) } : null,
   });
-  return [...screens, ...figures, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
+  return [...screens, ...figures, ...fns, ...checks, ...closingValuesItems, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
 }
 let lastReportHash = /^#report\//.test(location.hash) ? location.hash : "";
 addEventListener("hashchange", () => { if (/^#report\//.test(location.hash)) lastReportHash = location.hash; });

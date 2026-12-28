@@ -115,52 +115,54 @@ try {
   // 주주 줄을 적는 사이 다른 탭에서 다른 주주를 더하면 둘 다 남고, 이미 저장된 줄의 이름·값은 그대로다(2026-12-28).
   const old = { sh_1_name: "가상주주1", sh_1_share: 60, sh_4_name: "가상주주2", sh_4_share: 40 };
   await kv("closing-answers", old);
-  await page.goto(server.url + "/#closing/dividend"); await page.reload();
-  const sh = page.locator("#closing form.shareholders");
-  await sh.waitFor({ state: "attached", timeout: 90000 }); await page.waitForTimeout(3000);
-  const fields = () => sh.locator("[data-sh-row]").evaluateAll((rs) => rs.map((r) => r.querySelector('[data-q$="_name"]').value));
+  await page.goto(server.url + "/#closing/vals/shareholders"); await page.reload();
+  const vals = page.locator("#closing [data-vals]"), cell = (k) => vals.locator(`[data-set-value="${k}"]`);
+  const ready = async () => { await cell("sh_4_name").waitFor({ state: "visible", timeout: 90000 }); await page.waitForTimeout(3000); };
+  await ready();
+  const fields = () => vals.locator('tr[data-v^="sh_"][data-v$="_name"] input').evaluateAll((xs) => xs.map((x) => x.value));
+  const put = async (k, v) => { await cell(k).fill(v); await cell(k).press("Tab"); };   // 칸을 떠나면 바로 저장
   assert.deepEqual(await fields(), ["가상주주1", "가상주주2"]);
-  await sh.locator("[data-sh-add]").evaluate((b) => b.click());
-  const id = await sh.locator("[data-sh-row]").last().evaluate((r) => { r.querySelector('[data-q$="_name"]').value = "가상주주3"; return r.dataset.shRow; });
-  assert.match(id, /-/, "새 줄에 겹치지 않는 이름이 없음");
   await kv("closing-answers", { ...old, sh_other_name: "다른탭주주", region: "수도권 밖" });
-  await sh.evaluate((f) => f.requestSubmit());
+  await vals.locator("[data-holder-add]").click();
+  const news = (v) => Object.keys(v ?? {}).map((k) => /^sh_([^_]+)_minor$/.exec(k)?.[1]).filter(Boolean);
+  const [id] = news(await saved("closing-answers", (v) => news(v).length === 1));
+  assert.match(id, /-/, "새 줄에 겹치지 않는 이름이 없음");
+  await cell(`sh_${id}_name`).waitFor({ state: "visible" });
+  await put(`sh_${id}_name`, "가상주주3");
   const { byYear: _, ...got } = await saved("closing-answers", (v) => v?.[`sh_${id}_name`]);
-  assert.deepEqual(got, { ...old, sh_other_name: "다른탭주주", region: "수도권 밖", [`sh_${id}_name`]: "가상주주3" });
+  assert.deepEqual(got, { ...old, sh_other_name: "다른탭주주", region: "수도권 밖", [`sh_${id}_name`]: "가상주주3", [`sh_${id}_minor`]: "아니오" });
   await page.waitForTimeout(3000);
   assert.deepEqual((await fields()).sort(), ["가상주주1", "가상주주2", "가상주주3", "다른탭주주"].sort());
-  await sh.locator('[data-sh-row="1"] [data-sh-del]').evaluate((b) => b.click());
-  await sh.evaluate((f) => f.requestSubmit());
+  await vals.locator('[data-holder-del="1"]').click();
   const left = await saved("closing-answers", (v) => v && !("sh_1_name" in v));
   assert.deepEqual([left.sh_1_name, left.sh_1_share, left.sh_4_name, left.sh_4_share, left.sh_other_name], [undefined, undefined, "가상주주2", 40, "다른탭주주"]);
   console.log("주주 칸: 두 탭에서 더한 줄이 모두 남고, 앞줄을 빼도 뒷줄은 그대로");
   // 다른 탭에서 결산할 해를 바꾸면, 이 탭에 적던 앞 해의 글은 새 해의 칸에 들어가지 않는다. 같은 해면 남는다.
-  const typing = page.locator("#closing form.closing-form:not(.shareholders):not(.year) input[data-q]").first(), q = await typing.getAttribute("data-q");
-  const typed = page.locator(`#closing [data-q="${q}"]`), yearBox = page.locator("#closing form.year select");
-  const saveShareholders = async (name) => {
-    await sh.locator('[data-sh-row="4"] [data-q$="_name"]').evaluate((e, v) => { e.value = v; }, name);
-    await sh.evaluate((f) => f.requestSubmit());
-    await saved("closing-answers", (v) => JSON.stringify(v).includes(name));
-    await page.waitForTimeout(3000);
-  };
+  const typed = cell("bg_growth"), yearBox = page.locator("#closing form.year select");
+  const saveShareholders = async (name) => { await put("sh_4_name", name); await saved("closing-answers", (v) => JSON.stringify(v).includes(name)); await page.waitForTimeout(3000); };
   await page.waitForTimeout(3000);   // 앞 저장의 다시 그리기가 끝난 뒤에 적는다(검사가 화면에서 떨어진 옛 칸에 적지 않게)
   await typed.evaluate((e) => { e.value = "777"; });
   await saveShareholders("가상주주4");
   assert.equal(await typed.inputValue(), "777", "같은 해인데 적던 값이 지워짐");
-  const to = await yearBox.evaluate((e) => { const now = /\d{4}/.exec(e.selectedOptions[0].text)[0]; return [...e.options].map((o) => o.value).find((y) => /^\d{4}$/.test(y) && y !== now); });
+  const shownYear = () => page.locator("#closing [data-year]").first().getAttribute("data-year"), first = await shownYear();
+  const to = await yearBox.evaluate((e, now) => [...e.options].map((o) => o.value).find((y) => /^\d{4}$/.test(y) && y !== now), first);
   assert.ok(to, "고를 다른 해가 없음");
   await kv("closing-answers", { ...(await kv("closing-answers", null)), closingYear: Number(to) });
-  await sh.evaluate((f) => f.requestSubmit());
-  await page.waitForTimeout(3000);
+  await saveShareholders("가상주주5");
   assert.equal(await yearBox.inputValue(), to);
   assert.notEqual(await typed.inputValue(), "777", "앞 해에 적던 글이 다른 해의 칸에 들어감");
+  // 되돌리기는 그사이 결산할 해가 바뀌어도 저장한 그 해의 답을 되돌린다
+  const nameIn = async (y) => { const v = await kv("closing-answers", null); return (v.byYear?.[y] ?? v).sh_4_name ?? v.sh_4_name; };
+  assert.equal(await nameIn(first), "가상주주5", "화면에 보이던 해가 아닌 해에 저장됨");
+  await page.locator("#toast.on button").click(); await page.waitForTimeout(3000);
+  assert.equal(await nameIn(first), "가상주주4", "결산할 해가 바뀐 뒤 되돌리기가 다른 해를 고침");
   await typed.evaluate((e) => { e.value = "888"; });
   await yearBox.evaluate((e) => { e.value = ""; e.dispatchEvent(new Event("change", { bubbles: true })); });   // 이 탭에서 바꿔도 같다
   await page.waitForTimeout(3000);
   assert.equal(await yearBox.inputValue(), "");
   assert.notEqual(await typed.inputValue(), "888", "이 탭에서 해를 바꿨는데 앞 해의 글이 남음");
   await kv("closing-answers", { ...(await kv("closing-answers", null)), closingYear: Number(to) });
-  console.log("적던 값: 결산할 해가 바뀌면 다른 해의 칸에 들어가지 않음");
+  console.log("적던 값과 되돌리기: 결산할 해가 바뀌면 다른 해의 칸에 들어가지 않음");
 
   // 다시 계산하는 사이에는 화면의 해와 계산 중인 해가 잠깐 다르다. 세법 확인은 화면에 보이던 해로 저장한다(2026-12-28).
   const law = page.locator("#closing form.law-form");
@@ -171,15 +173,12 @@ try {
   await kv("closing-rules", {});
   console.log("세법 확인: 화면에 보이던 해로 저장");
 
-  // 장부에 없는 사원 코드가 저장돼 있으면 그대로 보이고, 「미확인」으로 바꿔 저장할 수 있다.
+  // 장부에 없는 사원 코드가 저장돼 있으면 그대로 보이고, 빈 값으로 바꿔 저장할 수 있다.
   const sheets = await kv("closing-answers", null);
   await kv("closing-answers", { sh_4_name: "가상주주2", sh_4_wage: "987654", closingYear: sheets.closingYear });
-  await page.reload();
-  await sh.waitFor({ state: "attached", timeout: 90000 }); await page.waitForTimeout(3000);
-  const wage = sh.locator('[data-q="sh_4_wage"]');
-  assert.equal(await wage.inputValue(), "987654", "저장된 사원 코드가 화면에 안 보임");
-  await wage.evaluate((e) => { e.value = ""; });
-  await sh.evaluate((f) => f.requestSubmit());
+  await page.reload(); await ready();
+  assert.equal(await cell("sh_4_wage").inputValue(), "987654", "저장된 사원 코드가 화면에 안 보임");
+  await cell("sh_4_wage").selectOption("");
   assert.equal("sh_4_wage" in (await saved("closing-answers", (v) => !JSON.stringify(v).includes("987654"))), false, "저장된 사원 코드를 지울 수 없음");
   console.log("주주 칸: 장부에 없는 사원 코드도 보이고 지울 수 있음");
 } finally {
