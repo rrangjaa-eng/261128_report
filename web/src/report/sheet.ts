@@ -130,9 +130,11 @@ function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: Pa
 export interface Sheet {
   /** 지금 내용으로 다시 만든 HTML(통째로 그릴 때). 이어서 settle 을 부른다. */
   fresh(): string;
+  /** 지금 내용의 HTML 을 보기만 한다(그리지 않음). */
+  peek(): string;
   /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 보던 줄·기간·초점·저장하지 않은 칸의 글·스크롤한 자리 그대로.
-   *  글을 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(다른 해로 바꿈·파일을 가져옴). */
-  hold(done?: Element | "all"): () => void;
+   *  글을 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(다른 해로 바꿈·파일을 가져옴). 안 보이는 표는 fit 을 비워 스크롤 자리를 건드리지 않는다. */
+  hold(done?: Element | "all", fit?: () => void): () => void;
   /** 이 표만 다시. 내용이 같으면 그대로 두고, 달라졌으면 적던 값과 초점을 옮긴다. */
   redraw(): void;
   /** 바깥에서(찾아와서) 바뀐 펼침·기간을 기억한다. */
@@ -172,7 +174,8 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   root.addEventListener("input", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-hold]"); if (b) b.dataset.dirty = ""; });
   return {
     fresh: () => (html = draw()),
-    hold(done) { const back = holdInputs(box(), done), fit = keepFit(root); return () => { settle(); fit(); back(box()); }; },
+    peek: draw,
+    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
       if (!b) return;

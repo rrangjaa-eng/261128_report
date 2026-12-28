@@ -129,23 +129,22 @@ function cardRowsOf(src: NonNullable<Captures[string]>): { rows: RawRow[]; dropp
 
 /** fixes = 본인이 점검에서 직접 정한 것(calc/fixes.ts). 프로젝트 잇기와 지급요청일은 여기서 줄에 반영한다. */
 // 같은 자료·같은 내용의 직접 정한 값이면 한 번만 읽고 함께 쓴다(2026-12-04 되풀이 계산 고침: 한 화면에 8번 읽던 것).
-// 직접 정한 값은 다시 읽으면 내용이 같아도 새 객체라 내용(글)으로 견준다. 고칠 때마다 쌓이지 않게 자료마다 4개까지만 둔다.
+// 직접 정한 값은 다시 읽으면 내용이 같아도 새 객체라 내용(글)으로 견준다. 줄에 반영하는 두 가지(프로젝트 잇기·지급요청일)만 보므로 확인함 등을 저장해도 다시 읽지 않는다.
+// 고칠 때마다 쌓이지 않게 자료마다 4개까지만 둔다.
 const inputsMemo = new WeakMap<object, Map<string, CheckInputs>>();
-const fixesText = new WeakMap<object, string>();
 export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes | null): CheckInputs {
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
-  let t = fixes ? fixesText.get(fixes) : "null";
-  if (t === undefined) fixesText.set(fixes!, (t = JSON.stringify(fixes)));
+  const read = { projects: fixes?.projects ?? {}, payDates: fixes?.payDates ?? {} }, t = JSON.stringify(read);
   let byFix = inputsMemo.get(c);
   if (!byFix) inputsMemo.set(c, (byFix = new Map()));
   let r = byFix.get(t);
   if (!r) {
     if (byFix.size >= 4) byFix.delete(byFix.keys().next().value!);
-    byFix.set(t, (r = inputsOnce(c, fixes)));
+    byFix.set(t, (r = inputsOnce(c, read)));
   }
   return r;
 }
-function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
+function inputsOnce(c: Captures, fixes: Pick<CheckFixes, "projects" | "payDates">): CheckInputs {
   // 엑셀로 올린 분개장이 확장 것보다 늦게 받은 것이면 그 달만 엑셀 줄로(사용자 카드 2026-12-11, excelJournal.ts).
   const xj = journalWithExcel(c.wehago_journal, c.upload_journal);
   const journalRows = xj.months.length ? xj.rows : allRows(c, "wehago_journal");
@@ -190,7 +189,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     return r;
   };
   const proj = lists("project");
-  const projectRows = applyProjectLinks(proj.rows, fixes?.projects ?? {});
+  const projectRows = applyProjectLinks(proj.rows, fixes.projects);
   const nextListSame = proj.nextSame;
   const payLists = lists("payment"), payRaw = payLists.rows;
   // 신용카드: 카드사 목록(줄의 조회 조건 값 ty_trade 15)만 쓴다. 다른 조건 목록(국세청 등)이 섞였으면 통째로 쓰지 않는다 — 전표상태가 장부와 달라 확정 대기·카드 대금이 틀린다(2026-12-08 실제).
@@ -199,7 +198,7 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   const cardAll = card?.rows ?? null, cardBad = !!card?.bad;
   // 같은 견적 번호(quo_num) 두 줄: 내용이 같으면 늦은 번호 한 건, 다르면 두 건 + 「확인 필요」(payreq.ts sameQuoRows, 사용자 카드 2026-12-23).
   const quo = sameQuoRows(payRaw.map(paymentRow));
-  const pay = fixPaymentDates(quo.rows, fixes?.payDates);
+  const pay = fixPaymentDates(quo.rows, fixes.payDates);
   return {
     journalRows, opening, trial, counts, bookDay: bookDayOf(c, xj.lastDay), planDay: receivedDay(receivedAt(c.wehago_plan_detail)),
     prevJournalRows: c.wehago_journal_prev ? allRows(c, "wehago_journal_prev") : null,

@@ -454,6 +454,7 @@ async function withExtension(vp) {
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
   await costSheet(page, log, vp);
+  await ownLazy(page, log, vp);
   await gapTarget(page, log, vp);
   await clientSheet(page, log, vp);
   await manualOut(page, log, vp);
@@ -902,6 +903,34 @@ async function gapTarget(page, log, vp) {
     await page.locator('[data-ft="gap"] .ft-q').fill("없는 말"); await page.waitForTimeout(200);   // 맞는 줄이 없게 찾는다
     await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
     if (!await page.evaluate((r) => !!document.getElementById(`r-${r}`)?.offsetParent, id)) problems.push(`찾기를 걸어 둔 채 찾아간 줄 ${id} 이 접힌 묶음에 숨음`);
+  });
+}
+
+/** 본인 확인표는 보는 부분만 그린다(2026-12-28 느림 고침). 열어 둔 화면에 적던 값은 다른 화면에서 저장해 다시 그려져도 남고, 근거 서랍은 안 연 화면의 줄도 연다. */
+async function ownLazy(page, log, vp) {
+  await step(`본인 확인표 · ${vp.name} · 보는 부분만 그리기`, page, log, async (problems) => {
+    const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(300); };
+    const drawn = () => page.evaluate(() => [...document.querySelectorAll("#own .opart[data-opart]:not([data-opart=todo])")].filter((d) => d.firstElementChild).map((d) => d.dataset.opart).join());
+    const save = async (v) => { await page.evaluate((x) => { const f = document.querySelector("#own-set"); f.querySelector("[name=minCash]").value = x; f.requestSubmit(); }, v); await page.waitForTimeout(700); };
+    await go("#money/cash"); await save("1,000");
+    if (await drawn() !== "cash") problems.push(`자금만 보는데 그린 부분: ${await drawn()}`);
+    await go("#results/proj");
+    if (await drawn() !== "cash,proj") problems.push(`프로젝트를 연 뒤 그린 부분: ${await drawn()}`);
+    const typed = await page.evaluate(() => { const i = document.querySelector("#own-targets input[name]"); if (!i) return null; i.value = "77"; return i.name; });
+    if (!typed) { problems.push("팀 목표 칸이 없어 적던 값을 시험하지 못함"); return; }
+    await go("#money/cash"); await save("2,000"); await save("");
+    if (await drawn() !== "cash") problems.push(`저장한 뒤 그린 부분: ${await drawn()}`);
+    await go("#results/proj");
+    const kept = await page.evaluate((n) => { const i = document.querySelector(`#own-targets input[name="${n}"]`), v = i?.value; if (i) i.value = i.defaultValue; return v; }, typed);
+    if (kept !== "77") problems.push(`다른 화면에서 저장하니 적던 팀 목표가 사라짐(${kept})`);
+    // 아직 안 연 부분의 줄도 주소와 근거 서랍으로 열린다
+    const ref = await page.evaluate(() => [...document.querySelectorAll('#r-o-proj tr[id^="r-gap-"]')].at(-1)?.id.slice(2) ?? null);
+    await go("#money/cash"); await save("3,000"); await save("");
+    if (!ref) { problems.push("차이 줄이 없어 서랍을 시험하지 못함"); return; }
+    await page.evaluate((r) => { const a = document.createElement("a"); a.href = `#own/${r}`; a.id = "e2e-ref"; document.querySelector("#own .opart:not([hidden])").append(a); a.click(); a.remove(); }, ref); await page.waitForTimeout(300);
+    const dr = await page.evaluate(() => ({ open: document.querySelector("#proof-drawer").classList.contains("open"), text: document.querySelector("#proof-drawer .drawer-b").textContent.length, hash: location.hash }));
+    if (!dr.open || !dr.text || dr.hash !== "#money/cash") problems.push(`안 연 화면의 줄이 근거 서랍에 안 열림(${JSON.stringify(dr)})`);
+    await page.keyboard.press("Escape");
   });
 }
 

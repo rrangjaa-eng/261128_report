@@ -15,6 +15,7 @@ import { entryLag, renderEntryLag } from "../calc/entrylag";
 import { normalizeJournal, nowBookDate, normDate, projectCode, type JournalLine, type RawRow } from "../calc/journal";
 import { planItems, planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
+import { job } from "../slowly";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
 import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, thisWeekFriday, type Book } from "../calc/inflow";
@@ -62,7 +63,7 @@ import { repeatsCheck } from "./repeats";
 import { attachEvidence, holdChecks } from "./checkEvidence";
 import { heldBy, KIND_NAMES, receivedOn, sourceHolds, type SourceId } from "../calc/freshness";
 import { tradeLinksFor } from "../calc/tradelinks";
-import { bookedTo, prevYearPL, rollLines, statementRows, trialNets, trialTotals, withoutClosingTransfer } from "../calc/statement";
+import { bookedTo, netSince, prevYearPL, rollLines, statementRows, trialNets, trialTotals, withoutClosingTransfer } from "../calc/statement";
 import { amt, cnt, parseLooseAmount, pctT, signedWonT, sumWithUnknown, wonT } from "../calc/money";
 import { payProject } from "../calc/payments";
 import { byDateId, addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso, mdPad } from "../calc/util";
@@ -93,10 +94,9 @@ export { reportMonthOf };
 // 본인 확인표(buildOwn)와 월간 보고(buildOwn focus month)는 같은 자료·같은 기준일로 두 번 계산된다(2026-12-04 사용자 「계산을 왜 되풀이」).
 // 월간(focus)과 상관없는 계산(지급요청↔자금계획·장부, 고정 지출, 정합성, 중복 전표, 잇는 키, 입력 지연)은 받은 자료·직접 정한 것·오늘·기준일·해가 같으면 한 번만 하고 함께 쓴다.
 // 함께 쓰는 결과는 얼려(겉과 그 안 배열·객체 한 겹) 누가 고치면 바로 드러나게 한다.
-// 직접 정한 것(fixes)은 다시 읽으면 내용이 같아도 새 객체가 되므로 내용(글)으로 견준다(객체마다 한 번만 글로 바꿈).
+// 직접 정한 것(fixes)은 다시 읽으면 내용이 같아도 새 객체가 되므로 내용(글)으로 견준다.
+// 저장할 때마다 처음부터 다시 세지 않게, 계산마다 그 계산이 읽는 값만 열쇠에 넣는다(2026-12-28 느림 고침): 확인함·계산서 답은 표시일 뿐이라 장부 계산을 바꾸지 않는다.
 const reuseMemo = new WeakMap<object, Map<string, Map<string, unknown>>>();
-const fxText = new WeakMap<object, string>();
-const textOf = (fx: object) => { let t = fxText.get(fx); if (t === undefined) fxText.set(fx, (t = JSON.stringify(fx))); return t; };
 function freeze2<T>(v: T): T {
   if (v && typeof v === "object" && !Object.isFrozen(v)) {
     Object.freeze(v);
@@ -104,17 +104,20 @@ function freeze2<T>(v: T): T {
   }
   return v;
 }
-function reuseFor(raw: object, fx: object, key: string): <T>(name: string, fn: () => T) => T {
-  let byKey = reuseMemo.get(raw);
-  if (!byKey) reuseMemo.set(raw, (byKey = new Map()));
-  const k = `${key}|${textOf(fx)}`;
-  let m = byKey.get(k);
-  if (!m) {
-    if (byKey.size >= 4) byKey.delete(byKey.keys().next().value!);   // 오래된 것부터 버림(같은 자료로 고친 값이 여러 번 바뀌어도 쌓이지 않게)
-    byKey.set(k, (m = new Map()));
-  }
-  const mm = m;
-  return <T,>(name: string, fn: () => T): T => { if (!mm.has(name)) mm.set(name, freeze2(fn())); return mm.get(name) as T; };
+/** 이름마다 열쇠가 다른 결과 셋까지 둔다(지금·지난주·지난달). 더 오래된 것은 버린다. */
+function reuseFor(raw: object, reads: readonly unknown[]): <T>(name: string, fn: () => T) => T {
+  const byName = reuseMemo.get(raw) ?? new Map<string, Map<string, unknown>>(), k = JSON.stringify(reads);
+  reuseMemo.set(raw, byName);
+  return <T,>(name: string, fn: () => T): T => {
+    const byKey = byName.get(name) ?? new Map<string, unknown>();
+    byName.set(name, byKey);
+    if (!byKey.has(k)) {
+      const v = freeze2(fn());
+      if (byKey.size >= 3) byKey.delete(byKey.keys().next().value!);
+      byKey.set(k, v);
+    }
+    return byKey.get(k) as T;
+  };
 }
 
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
@@ -129,8 +132,10 @@ type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<strin
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
   "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "planNoRequest", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "fixedAvg"] as const;
-export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null {
-  const cur = buildOwnYear(raw, today, opts);
+/** 보고 모델을 한 번에 만든다. 화면이 뒤에서 만들 때는 buildOwnParts 를 job(slowly.ts)으로 나눠 돌린다(같은 계산). */
+export const buildOwn = (raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null => job(buildOwnParts(raw, today, opts)).now();
+export function* buildOwnParts(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): Generator<void, OwnData | null, void> {
+  const cur = yield* buildOwnYear(raw, today, opts);
   if (opts.focus !== "month") return cur;
   const nowYear = (cur?.model.past?.latest ?? cur?.model.asOf ?? iso(today)).slice(0, 4);
   const target = opts.until ? opts.until.slice(0, 6) : cur ? cur.model.monthSales.month.replace("-", "") : reportMonthOf(today);
@@ -140,10 +145,10 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   const inPy = !!pc && Object.values(pc.wehago_journal?.parts ?? {}).some((p) => (p.rows as RawRow[]).some((r) => normDate(r.da_date)?.startsWith(py)));   // 장부 정리는 한 번만(여기선 날짜만 봄)
   // 작년 달 보고인데 작년 분개장이 없으면 0원 보고 대신 자료 없음(지금 보고도 같게, 코덱스 검토 보고 H04).
   if (!pc || !inPy) return null;
-  const pm = buildOwnYear(pc, today, { ...opts, until: opts.until ?? endOfMonth(target) });
+  const pm = yield* buildOwnYear(pc, today, { ...opts, until: opts.until ?? endOfMonth(target) });
   if (!pm || opts.until || !cur) return pm ?? cur;   // 지난 달을 고름(또는 올해 분개장이 아직 없음): 그 달 보고 그대로
   // 앞날 숫자는 본인 확인표와 같은 올해 모델에서(월간 모델은 해가 보고 달의 해라 작년 분개장을 못 읽는다).
-  const now = buildOwnYear(raw, today, { ...opts, focus: undefined }) ?? cur;
+  const now = (yield* buildOwnYear(raw, today, { ...opts, focus: undefined })) ?? cur;
   const model = { ...pm.model } as Record<string, unknown>;
   for (const k of NOW_KEYS) { if (k in now.model) model[k] = (now.model as unknown as Record<string, unknown>)[k]; else delete model[k]; }
   // 계산서 미발행은 첫 화면과 같게 지금 장부로 센다(calc/unbilled.ts). 매출은 보고 달 그대로.
@@ -163,11 +168,13 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   return { model: m, missing: [...new Set([...now.missing, ...pm.missing])], fixOptions: now.fixOptions, seenNow: now.seenNow, settledNow: now.settledNow };
 }
 
-function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null {
+/** yield = 여기서 쉬어도 되는 곳(묶음 사이). */
+function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): Generator<void, OwnData | null, void> {
   const fx = opts.fixes ?? emptyFixes();
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const missing: string[] = [];
   const inp = inputsFromCaptures(c, fx);
+  yield;
   const j = normalizeJournal(inp.journalRows);
   // 마감이 끝난 해(1월에 다시 세는 작년 보고)는 12/31 마감 대체 전표가 손익을 0 으로 지운다 → 뺀다. 올해엔 없어 그대로.
   const bookLines = withoutClosingTransfer(j.lines);
@@ -216,14 +223,18 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     if (sign === -1 && evidence[ref]) evidence[ref] = evidence[ref]!.map((x) => ({ ...x, amount: -x.amount + 0 }));
   };
 
+  yield;
   // ── 자료 ──
   // 작년 분개장(있을 때만): 작년 미수의 발생일, 해를 넘긴 프로젝트의 작년 원가, 거래처별 기초 잔액에만 쓴다. 올해 잔액·손익에는 넣지 않는다.
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
   // 재작년 분개장: 나란히 견주는 숫자(재작년 손익·프로젝트)에만 쓴다. 작년과 같은 점검을 거친 줄만, 점검 줄은 따로 내지 않는다.
   const prev2 = prev2YearJournal(inp.prev2JournalRows, prev, +year);
-  const reuse = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}`);
+  // 장부·지급요청을 잇는 값(거래처·프로젝트·지급요청일·짝)에만 달린 계산. 확인함·계산서 답 등을 읽는 계산은 아래 seen 쪽에 둔다.
+  const linked = [today, asOf, year, past, fx.trades, fx.projects, fx.payDates, fx.planPairs, fx.vouchers];
+  const reuse = reuseFor(raw, linked), reuseSeen = reuseFor(raw, [linked, fx.seen]);
   // 바깥 값(팀 목표·법인세 일정·차입금 만기·직접 넣은 출금)에 달린 예산·자금 전망은 그 값까지 같을 때만 함께 쓴다.
-  const reuseOut = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}|${JSON.stringify([targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null])}`);
+  const outside = [targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null];
+  const reuseOut = reuseFor(raw, [linked, outside]), reuseOutSeen = reuseFor(raw, [linked, outside, fx.seen]);
   // 초기이월에 거래처 칸이 없으면 작년 원장의 거래처별 순증감으로 나눈다(합이 초기이월과 같을 때만, calc/openingtrade.ts).
   // 지난 기간을 날짜로 잘라 보는 계산(지난달 들고 남·계획 대비 실제·지급 요청 출금 찾기·전표 보기)은 작년 분개장 줄도 함께 본다:
   // 1월의 「지난달」은 작년 12월이고, 12월에 낸 요청·12월 계획은 작년 장부에 있다(연도 넘어갈 때 점검 4번). 잔액·올해 손익에는 쓰지 않는다.
@@ -241,6 +252,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const book: Book = { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev.lines, bookDay: inp.bookDay, planDay: inp.planDay };
   // 장부가 자금계획보다 나중에 받은 것이면 그 사이 끝난 줄을 뺀다(inflow.ts openPlan). 지난 보고는 앞날 숫자를 내지 않아 그대로.
   // 끝난 줄 판정은 받은 계획 전체로 한 번만 하고 앞날 줄·지난 입금·지난 지급이 함께 쓴다(다시 판정하면 한 지급을 두 번 씀).
+  yield;
   const planAll = planItems(c), planSettle = reuse("planSettle", () => planSettlement(planAll.items, book, asOf)), planDone = planSettle.done, plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book, planDone) };
   const dayGap = past ? null : receivedGap(inp.bookDay, inp.planDay);
   if (dayGap) missing.push(dayGap);
@@ -258,13 +270,16 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const leadOk = (code: string) => { const p = projByCode.get(code); return !p || p.leadApproved; };
   if (!projRows.length) missing.push("인트라넷 프로젝트가 없어 예산·팀을 알 수 없습니다.");
 
+  yield;
   // ── 자금 ──
   const start = startingCash(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, asOf);
   if (start.balance === null) missing.push(`오늘 잔액을 알 수 없습니다: ${start.reason ?? ""} (잔액 항목은 0에서 시작한 증감입니다)`);
   // 예상 정확도 채점용: 지금 장부로 센 최근 60일 날마다 끝 잔액(시산표 + 그 뒤 전표, 오늘 잔액과 같은 계산).
   const cashAt = start.balance === null || past ? null : reuse("cashAt", () => {
     const out: Record<string, number> = {};
-    for (let i = 60; i >= 1; i--) { const d = addDays(asOf, -i), b = startingCash(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookSpan, d).balance; if (b !== null) out[iso(d)] = b; }
+    // startingCash 와 같은 셈(시산표 + 그 뒤 전표, 앞 날은 거꾸로)을 날마다 장부를 다시 훑지 않고: 시산표 날과 그날의 「뒤 증감」 차이.
+    const at = start.trialAsOf!, after = netSince(bookSpan, at > asOf ? at : asOf, isCash);
+    for (let i = 60; i >= 1; i--) { const d = addDays(asOf, -i); out[iso(d)] = start.trialCash! + after(at) - after(d); }
     out[iso(asOf)] = start.balance!;
     return out;
   });
@@ -290,6 +305,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     } });
   });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${cnt(inflow.stale.length)}건(${wonT(inflow.stale.reduce((a, x) => a + x.amount, 0))})은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 반영하지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${cnt(inflow.stale.length - 3)}건` : ""}`);
+  yield;
   const { res, oldCheck } = reuse("res", () => {
     const res = projectResults(lines, projects, payRows, asOf, prev.lines, tradeLinks.links, plEnd, pre);   // 손익 숫자는 넣은 전표 전부, whole·요청 맞추기·선급금은 asOf
     return { res, oldCheck: applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines) };   // 3월 이전 프로젝트 계획(예전 인트라넷)
@@ -318,6 +334,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 위하고 카드 목록 읽기 한 번(cardUses): 예상 카드 대금과 경영 살핌 반복 카드 결제가 함께 씀.
   const cardsAll = reuse("cardsAll", () => (inp.cardRows ? cardUses(inp.cardRows, null, asOf) : null));   // 상태를 가리지 않은 전부: 중복 의심 전표가 취소 줄까지 본다
   const cards = reuse("cards", () => cardsAll?.filter((u) => CARD_USED.has(u.state)) ?? null);
+  yield;
   const recurring = reuse("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, cards));
   if (inp.cardNotCompany) missing.push("받은 위하고 신용카드 목록이 카드사 목록이 아니어서 쓰지 않았습니다. 자료 수집에서 다시 받아 주세요");
   else if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
@@ -348,6 +365,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     missing.push(willRepay(b) ? `${b.name} 차입금 ${wonT(b.balance)}은 상환 예정일(${iso(b.due)})이 지났는데 장부에 잔액이 남아 있어 자금 전망에 상환을 넣지 못했습니다. 상환 전표를 확인하거나 자금 화면의 차입금 표에 새 상환일을 넣으세요` : `${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다. 새 만기일(갚을 차입금이면 「만기 상환 예정」과 상환일)을 자금 화면의 차입금 표에 넣으세요`);
   if (Math.abs(lb.noTrade) >= 0.5) missing.push(`차입금 계정 잔액 ${wonT(lb.noTrade)}은 거래처코드가 없어 차입처별로 나누지 못했습니다`);
   const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events, ...corpTaxEv, ...loanPay.flatMap((x) => x.events), ...manualOutEvents(opts.manualOut ?? [], asOf)];
+  yield;
   const mf = reuseOut("mf", () => forecastMonths({ start, plan: plan.items, extra: [], loans: loanFc.rows, lines, opening, openingRows: book.openingRows, expected: expectedEv, prevLines: prev.lines ?? [] }));
   // 4주 전망: 세금(끝난 기간 부가세·원천세 등 + 기간 중 쌓인 것)·차입금 만기도 확실한 예상으로(사용자 2026-12-04 「넣어」). 6달 계산의 결과를 그대로 씀.
   // 이번 금요일 직접 넣은 출금은 금요일 출금(payouts)으로 센다: 4주 전망의 예상에서는 빼 두 번 빠지지 않게(6달 전망은 그대로 예상).
@@ -401,6 +419,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제 자료: 올해 요청이 전부 들어가 있었음).
   // ① 장부에서 이미 나간 것으로 찾은 요청은 뺀다. ② 지급요청일이 오늘~이번 금요일. ③ 지급요청일이 비었으면 등록일이 기준일 2주 전~이번 금요일.
   // 지난 지급요청일인데 장부에서 출금을 못 찾은 요청은 목록에 넣지 않고 점검에 건수로 알린다(이름으로 거래처를 못 찾아 못 맞춘 것이 많음).
+  yield;
   const rj = reuse("rj", () => requestsVsJournal(payRows, span, asOf, { links: tradeLinks.links, pairs: fx.vouchers }));
   // 장부에 있는 요청 = 프로젝트 코드 + 금액으로 장부 원가 줄과 이어진 것(projects.ts matched). 이름으로 찾은 것(rj.paid)은 그대로 더한다.
   const paidReq = new Set([...rj.paid.map((x) => x.payId), ...res.matched.map((x) => x.payId)]);
@@ -474,6 +493,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const incoming = incomingOf({ plan: plan.items, done: planDone, links: planLinks, vouchers: linesOfVoucher, trades: ar.trades, asOf, end4, rid, projectName: projName,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ id: rid(e.id), src: e.id })) });
 
+  yield;
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);
   const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
@@ -527,6 +547,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     id: x.id, date: iso(x.date), from: x.from.name, to: x.to.name, amount: x.amount, state: transferState(x, ledgerTr, asOf) }));
   const banks = cashBanks(lines);
 
+  yield;
   // ── 이익 ──
   const months: string[] = [];
   for (let m = `${year}01`; m <= thisMonth; m = addMonths(m, 1)) months.push(m);
@@ -562,8 +583,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const prevM = addMonths(thisMonth, -1);
   // 달말 현금·예금 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값(앞 달·올해 달마다·지난달 보고가 함께 씀).
   // 작년 분개장(prevSpan)은 모두 그 달 말 앞이라 lines 만 보면 된다.
-  const netAfter = (d: string, matches: (code: string) => boolean) => lines.filter((l) => matches(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
-  const cashAtEnd = (d: string) => (start.balance ?? 0) - netAfter(d, isCash);   // 그날 끝 장부 잔액. 월말 잔액·날짜별 잔액이 함께 쓴다.
+  const cashAfter = netSince(lines, asOf, isCash), depositAfter = netSince(lines, asOf, isDeposit);   // 그날 뒤 ~ 기준일 증감
+  const cashAtEnd = (d: string) => (start.balance ?? 0) - cashAfter(d);   // 그날 끝 장부 잔액. 월말 잔액·날짜별 잔액이 함께 쓴다.
   const cashEndOf = (ym: string) => cashAtEnd(endOfMonth(ym));
   const prevPl = monthlyPL(span, [prevM], { annualDepreciation: null, asOf, asBooked: true })[0]!;
   const pmv = monthlyMoves(prevM);
@@ -578,6 +599,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 1월~ytdEnd 달. lines 는 plEnd(=ytdEnd 이상) 뒤 전표가 없어 달로만 끊어도 이익 표와 같은 기간(fromCalc.test 「비용 계정별은 이익 표 비용과」).
   const costAccounts = accountList(buildCostTable(lines, { year, from: 1, to: Number(ytdEnd.slice(4, 6)), secs: ["원가", "판관비"] }), thisMonth);
 
+  yield;
   // ── 팀 ──
   // 팀 = 분개장 부서 코드(이름으로 잇지 않음). id 는 코드에서.
   // 팀 수익: 같은 부서 코드로 매출 − 원가 − 판관비(급여 포함). 팀 매출도 이 한 셈의 부서 매출(teamSales 는 그 결과를 전사 매출과 견줌).
@@ -607,6 +629,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === teamIdOf(r.teamCode!)))
     { const id = teamIdOf(r.teamCode), g = goal(id); teams.push({ id, name: r.team, targetYear: g, actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
 
+  yield;
   // ── 프로젝트 ──
   /** 행사일(YYYY-MM-DD): 지금 인트라넷, 없으면 예전 인트라넷 목록. 날짜 꼴이 아니면 넣지 않는다. */
   /** 여러 날 행사의 시작일(하루짜리는 두지 않음). */
@@ -628,6 +651,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     };
   });
 
+  yield;
   // ── 작년 프로젝트 ── 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02 결정: 프로젝트 표에 연도 고르기).
   //   올해 표는 올해 줄이 있거나 지금 인트라넷에 있는 프로젝트만 보여 작년에 끝난 프로젝트가 빠졌다. 잇는 키는 올해와 같다(nm_project 두 번째 [코드]).
   //   계획·거래처: 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 예전 인트라넷 목록(applyOldProjects, 코드가 글자 그대로 같을 때만).
@@ -636,8 +660,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const pastProjects = (yearLines: JournalLine[] | null, back: 1 | 2): { year: string; rows: PrevYearProject[] } | null => {
     if (!yearLines) return null;
     const py = String(+year - back), pre = back === 1 ? "projp" : "projp2";
-    const resP = projectResults(yearLines, projects, [], `${py}1231`, null, tradeLinks.links);
-    applyOldProjects(resP, oldProjectRows(c), projects, yearLines, null);
+    const resP = reuse(pre, () => { const x = projectResults(yearLines, projects, [], `${py}1231`, null, tradeLinks.links); applyOldProjects(x, oldProjectRows(c), projects, yearLines, null); return x; });
     return { year: py, rows: resP.projects.filter((r) => r.evidence.revenue.length || r.evidence.cost.length).map((r) => {
       const p = projByCode.get(r.code), id = rid(r.code);
       evSigned(`${pre}-${id}`, [...r.evidence.revenue, ...r.evidence.cost], -1);
@@ -647,14 +670,15 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   };
   const projectsPrev = pastProjects(prev.lines, 1), projectsPrev2 = pastProjects(prev2.lines, 2);
 
+  yield;
   // ── 프로젝트 이익 차이(인트라넷 ↔ 장부) ── 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 차이.
   const eventProj = (code: string) => projByCode.get(code) ?? res.projects.find((r) => r.code === code)?.old;
-  const gap = projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
+  const gap = reuseOut("gap", () => (projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
     asOf, hasPrev: prev.lines !== null,
     eventOf: (code) => { const p = eventProj(code);
       return p?.eventDate && p.eventStart ? { start: p.eventStart, end: p.eventDate } : null; },
     closedOf: (code) => bRow.get(code)?.closed ?? !!res.projects.find((r) => r.code === code)?.old,
-  }) : null;
+  }) : null));
   const causeName = new Map(GAP_CAUSES.map((c) => [c.key, c.name]));
   // 관리팀 승인까지 끝난 프로젝트(지금·예전 인트라넷 '관리팀' 칸)는 차이 분석에서 뺀다(사용자 2026-12-01: 정산이 끝나 볼 필요 없음).
   const mgmtOf = (code: string) => { const p = projByCode.get(code); return !!(p ? p.mgmtApproved : res.projects.find((r) => r.code === code)?.old?.mgmtApproved); };
@@ -663,8 +687,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const gapKept = gap && scoped ? { ...gap, rows: scoped.kept } : null;
   const gapOut = scoped?.excluded ?? [];
   // 건별 추정 원인(사용자 2026-12-08 「약 40만원 적게 차이 → 어떤 건이 다르게 입력됨」, calc/gapclues.ts). 차이 있는 줄만, 한 번 계산.
-  const idx = buildTradeIndex(lines, plan.items, tradeLinks.links);
-  const clues = gapKept ? (() => {
+  const idx = reuse("tradeIndex", () => buildTradeIndex(lines, plan.items, tradeLinks.links));
+  yield;
+  const clues = reuseOutSeen("clues", () => { if (!gapKept) return new Map<string, Clue[]>();
     const st = new Map<string, CluePay["status"]>();
     for (const x of res.matched) st.set(x.payId, "matched");
     for (const x of res.bookedByLiability) st.set(x.payId, "liab");
@@ -680,7 +705,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       projects: res.projects.flatMap((r) => (r.plan.quote === null ? [] : [{ code: r.code, quote: Math.round(r.plan.quote), revenue: Math.round(r.whole.revenue), client: clientTrade(r.code) }])),
       rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
         event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
-  })() : new Map<string, Clue[]>();
+  });
   // 스스로 끝내도 되는지 따질 사실(판단 구조 3단계). 원가 단서는 팀장 승인된 프로젝트만 보므로(costScope) 팀장 승인도 있어야 한다.
   const gapFacts = new Map((gapKept?.rows ?? []).map((g) => [g.code, { approved: mgmtOf(g.code) && leadOk(g.code), clue: (clues.get(g.code) ?? []).some((x) => CLUE_SUSPECT[x.rule]), unread: !!res.unknownRequests.get(g.code) }]));
   // 계산서 미발행의 반대 근거: 차이 표의 단서와 같은 한 벌에서(첫 화면·확인할 것이 차이 표와 반대로 말하지 않게, 2026-12-25).
@@ -729,6 +754,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     unassigned: gap.unassigned, balanced: gapKept.rows.every((x) => Math.abs(x.parts.reduce((a, p) => a + p.amount, 0) - x.diff) < 1),
   } : null;
 
+  yield;
   // ── 달마다 자금 ──
   // 올해 실제: 달마다 현금·예금 들고 남(계좌 간 이체 빼고). 달말 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값.
   // 정기예금·적금 잔액(달말): 시산표의 정기예금 계정 잔액에서 그 뒤 분개장 움직임을 거꾸로 뺀다(달말 잔액과 같은 방법). 시산표가 없으면 모름.
@@ -742,7 +768,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     return {
       month: isoM(m), in: mv.in, out: mv.out, end: cashEndOf(m),
       expIn: 0, expOut: 0, events: [], complete: monthDone(m), deposit: mv.deposit,
-      ...(depositNow === null ? {} : { depositEnd: depositNow - netAfter(endOfMonth(m), isDeposit) }),
+      ...(depositNow === null ? {} : { depositEnd: depositNow - depositAfter(endOfMonth(m)) }),
     };
   });
   // 지난달(보고 달) 자금 수지: 월말은 올해 달마다 자금의 그 달(1월에 여는 작년 12월도 같은 셈), 월초는 월말에서 거꾸로.
@@ -790,9 +816,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...stale.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
   ].sort(requestOrder);
 
+  yield;
   // ── 점검 ──
   const integ = reuse("integ", () => runIntegrity(inp, today));
-  const dup = reuse("dup", () => duplicateVouchers(lines, yearStart, asOf, fx.seen, cardsAll));
+  yield;
+  const dup = reuseSeen("dup", () => duplicateVouchers(lines, yearStart, asOf, fx.seen, cardsAll));
   const seenNow = Object.fromEntries([...dup.seenGroups.map((g) => [dupKey(g), dupSig(g)] as const), ...res.stalePayments.map((x) => [`stale:${x.id}`, String(x.amount)] as const)]
     .filter(([k]) => fx.seen[k] && fx.seen[k]!.sig === undefined));
   const coll = collectionHabits(ar.trades, yearStart);
@@ -945,6 +973,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   if (settled.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 코드·날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${cnt(settled.length)}건을 정했습니다. 프로젝트 코드가 같은 전표가 하나뿐인 것 ${cnt(rj.byProject.length)}건, 전표 날짜가 지급요청일과 같은 전표가 하나뿐인 것 ${cnt(rj.byDate.length)}건. 다르면 줄을 펼쳐 바꾸세요.`,
     rows: settled.map(([id, why]) => { const m = rj.paid.find((x) => x.payId === id); return { ...reqRow(id), "설정 근거": why, "지정 전표": m ? `${iso(m.date)} 전표 ${m.voucher}` : "", "후보 수": String(rj.candidates[id]?.length ?? 0), _fix: `vouchers|${id}` }; }) });
   // 승인 끝난 요청의 출금 전표 후보: 요청일 앞뒤 60일 안 출금 전표 중 거래처코드나 프로젝트 코드가 같은 것(금액은 달라도 보임).
+  yield;
   const outMoves = cashMovesAll(span, "00000000", asOf).filter((m) => m.direction === "out");
   const staleCands = (x: (typeof stale)[number]) => { const code = reqTrade(x.id), d = x.date ?? asOf;
     return outMoves.filter((m) => Math.abs(daysBetween(d, m.date)) <= 60 && ((code && m.trades.includes(code)) || m.projects.includes(x.code))); };
@@ -978,7 +1007,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     rows: noVouchers.map(({ code, name, u }) => ({ 프로젝트: `[${code}] ${name}`, "행사 끝난 날": iso(u.end!), "견적(원)": u.quote ?? "모름",
       ...seenCols(seenLabels, noVoucherKey(code), noVoucherSig(u), `장부에 전표 없는 프로젝트 [${code}]`, { todo: `[${code}] ${name} 장부 전표 확인` }) })) });
   // 마이너스로 남은 채무·원가로 안 바뀐 선급금(사용자 카드 2026-12-25, 판정 calc/minusbalance.ts·calc/prepaid.ts). 물어볼 것만 줄로, 나머지는 「지켜보는 중·판단 못 함」에. 장부 숫자는 그대로.
-  const minus = past ? [] : minusBalances({ lines, prevLines: prev.lines, openingRows: book.openingRows, asOf, seen: fx.seen });
+  const minus = past ? [] : reuseSeen("minus", () => minusBalances({ lines, prevLines: prev.lines, openingRows: book.openingRows, asOf, seen: fx.seen }));
   const preAsks = past ? [] : prepaidAsks(pre, asOf, (code) => eventProj(code)?.eventDate ?? null, fx.seen, { openingRows: book.openingRows, prevLines: prev.lines });
   /** 선급금 한 건을 가르는 이름(날짜와 전표번호): 같은 날 같은 금액으로 따로 낸 것이 같은 줄로 보이지 않게. 전표가 아닌 묶음(더 대체한 거래처·이월)은 빈 글자. */
   const paidOn = (x: { date: string; voucher: string }) => (x.voucher ? `${iso(x.date)} ${x.voucher}` : "");
@@ -1040,6 +1069,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 확인함으로 표시한 줄은 점검에서 내린다(계산은 그대로).
   checks.splice(0, checks.length, ...applySeen(checks, fx));
 
+  yield;
   // ── 본인이 직접 정한 것: 무엇을 어떻게 정했는지 건별로 보이고, 줄마다 되돌릴 수 있다. 지금 자료에 없는 것도 그대로 보인다(다음 수집에 다시 생기면 적용). ──
   const planLabel = (p: PlanItem) => `${iso(p.date)} ${p.tradeName || p.itemName} ${wonT(p.amount)}`;
   const partnerUsed = new Set(payRows.map((r) => str(r.파트너)));
@@ -1097,17 +1127,24 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     return out.filter(([, v]) => v);
   };
   const REQ_FROM = "인트라넷 지급요청서";
+  // 근거는 점검 창을 열 때 그 한 건만 만든다(열쇠만 먼저 둔다). 점검 줄이 수백 개라 미리 다 만들면 장부를 그만큼 되풀이해 훑는다(2026-12-28 느림 고침).
   const subjects: Record<string, FixSubject> = {};
+  const subject = (key: string, make: () => FixSubject | null) => {
+    let made: FixSubject | null | undefined;
+    Object.defineProperty(subjects, key, { configurable: true, enumerable: true, get: () => (made === undefined ? (made = make()) : made) ?? undefined });
+  };
   const TOP = 8;
   // 거래처: 그 이름으로 올라온 지급 요청들(최근 것부터)
   for (const row of [...(tradeCheck.rows ?? []), ...Object.entries(tradeLinks.auto).map(([name, x]) => ({ name, result: "프로젝트 코드·금액으로 저절로 연결", codes: `${x.code} ${x.tradeName}` }))]) {
     const name = String(row.name ?? "");
-    const rs = payRows.filter((r) => str(r.파트너) === name).sort((x, y) => str(y.등록일).localeCompare(str(x.등록일)));
-    subjects[`trades|${name}`] = {
+    subject(`trades|${name}`, () => {
+      const rs = payRows.filter((r) => str(r.파트너) === name).sort((x, y) => str(y.등록일).localeCompare(str(x.등록일)));
+      return {
       from: `${REQ_FROM}의 거래처(파트너) 이름`, to: "위하고 거래처코드(장부·자금계획에 나온 거래처)",
       facts: [["인트라넷 거래처", name], ["이 이름의 지급 요청", `${cnt(rs.length)}건 · 합계 ${sumWithUnknown(rs.map((r) => parseLooseAmount(r.금액)), wonT)}`], ["지금 상태", String(row.result ?? "") + (row.codes ? ` (${row.codes})` : "")]],
       table: { heads: ["번호", "등록일", "금액(원)", "행사명", "품목"], rows: rs.slice(0, TOP).map((r) => [str(r.번호), str(r.등록일).slice(0, 10), parseLooseAmount(r.금액) ?? "모름", str(r.행사명), itemsOf(detailOf.get(payDetailKey(r))?.품목)]), ...(rs.length > TOP ? { more: rs.length - TOP } : {}) },
-    };
+      };
+    });
   }
   // 프로젝트: 장부에서 그 코드로 적힌 것(프로젝트명 원문, 기간, 매출·원가, 거래처)
   const projSubject = (code: string): FixSubject => {
@@ -1175,21 +1212,22 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     if (head === "stale") return { from: `${REQ_FROM} 한 건(대표 승인 완료, 장부에서 미확인)`, to: "출금 전표 선택 또는 확인함(계산은 그대로)", facts: reqFacts(k) };
     return null;
   };
+  yield;
   for (const ck of checks) for (const r of ck.rows ?? []) {
     const look = String(r._look ?? "");
-    if (look && !subjects[`look|${look}`]) { const sj = lookOf(look); if (sj) subjects[`look|${look}`] = sj; }
-    const fix = String(r._fix ?? ""); if (!fix || subjects[fix]) continue;
+    if (look && !(`look|${look}` in subjects)) subject(`look|${look}`, () => lookOf(look));
+    const fix = String(r._fix ?? ""); if (!fix || fix in subjects) continue;
     const [kind, ...rest] = fix.split("|"), key = rest.join("|");
-    if (kind === "projects") subjects[fix] = projSubject(key);
-    else if (kind === "payDates") subjects[fix] = { from: `${REQ_FROM}의 지급요청일`, to: "본인이 넣는 날짜(인트라넷 원자료는 그대로)", facts: reqFacts(`pay:${key}`) };
-    else if (kind === "planPairs") subjects[fix] = { from: `${REQ_FROM} 한 건`, to: "위하고 자금계획의 지급 행", facts: reqFacts(key) };
-    else if (kind === "vouchers") subjects[fix] = { from: `${REQ_FROM} 한 건`, to: "장부(위하고 분개장)의 출금 전표", facts: reqFacts(key) };
-    else if (kind === "amounts") { const d = rvp.amountDiff[key]; subjects[fix] = { from: `${REQ_FROM} 한 건(요청서 금액과 장부 금액이 다름)`, to: "맞다고 보는 금액(장부·요청서는 그대로, 계산은 장부 금액)", facts: [...(d ? [["요청서 금액", wonT(d.requestAmount)], ["장부(원장) 금액", wonT(d.planAmount)]] as [string, string][] : []), ...reqFacts(key)] }; }
-    else if (kind === "seen" && key.startsWith("stale:")) subjects[fix] = { from: `${REQ_FROM} 한 건(대표 승인 완료, 장부에서 미확인)`, to: "확인함 표시(점검에서 내림, 계산은 그대로)", facts: reqFacts(key.slice(6)) };
+    if (kind === "projects") subject(fix, () => projSubject(key));
+    else if (kind === "payDates") subject(fix, () => ({ from: `${REQ_FROM}의 지급요청일`, to: "본인이 넣는 날짜(인트라넷 원자료는 그대로)", facts: reqFacts(`pay:${key}`) }));
+    else if (kind === "planPairs") subject(fix, () => ({ from: `${REQ_FROM} 한 건`, to: "위하고 자금계획의 지급 행", facts: reqFacts(key) }));
+    else if (kind === "vouchers") subject(fix, () => ({ from: `${REQ_FROM} 한 건`, to: "장부(위하고 분개장)의 출금 전표", facts: reqFacts(key) }));
+    else if (kind === "amounts") { const d = rvp.amountDiff[key]; subject(fix, () => ({ from: `${REQ_FROM} 한 건(요청서 금액과 장부 금액이 다름)`, to: "맞다고 보는 금액(장부·요청서는 그대로, 계산은 장부 금액)", facts: [...(d ? [["요청서 금액", wonT(d.requestAmount)], ["장부(원장) 금액", wonT(d.planAmount)]] as [string, string][] : []), ...reqFacts(key)] })); }
+    else if (kind === "seen" && key.startsWith("stale:")) subject(fix, () => ({ from: `${REQ_FROM} 한 건(대표 승인 완료, 장부에서 미확인)`, to: "확인함 표시(점검에서 내림, 계산은 그대로)", facts: reqFacts(key.slice(6)) }));
     else if (kind === "seen" && key.startsWith("dup:")) {
       const g = dup.groups.find((x) => dupKey(x) === key);
-      if (g) subjects[fix] = { sig: dupSig(g), from: "장부(위하고 분개장)의 같은 날·같은 거래처·같은 금액 전표들", to: "확인함 표시(중복이 아님. 전표는 그대로)", facts: [["날짜", iso(g.date)], ["거래처", g.tradeName], ["금액", wonT(g.amount)], ["전표번호", g.vouchers.join(" · ")]],
-        table: { heads: LINE_HEADS, rows: g.vouchers.flatMap((v) => voucherLines(g.date, v).map(lineRow)) } };
+      if (g) subject(fix, () => ({ sig: dupSig(g), from: "장부(위하고 분개장)의 같은 날·같은 거래처·같은 금액 전표들", to: "확인함 표시(중복이 아님. 전표는 그대로)", facts: [["날짜", iso(g.date)], ["거래처", g.tradeName], ["금액", wonT(g.amount)], ["전표번호", g.vouchers.join(" · ")]],
+        table: { heads: LINE_HEADS, rows: g.vouchers.flatMap((v) => voucherLines(g.date, v).map(lineRow)) } }));
     }
   }
   // 고르기 창에 보일 후보. 거래처는 장부·자금계획에 나온 (코드, 이름) 전부. 프로젝트는 행사명에 [코드]가 없거나 그 코드가 장부에 아직 없는 인트라넷 프로젝트만
@@ -1209,6 +1247,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...(hintsOn ? { tradeHints: Object.fromEntries([...hints].map(([name, hs]) => [name, hintOptions(hs)])) } : {}),
   };
 
+  yield;
   // ── 거래처·지급 요청 한눈에(사용자 선택 2026-12-02): 이미 있는 숫자를 거래처코드로 한 줄에 ──
   const lateCode = (id: string) => id.startsWith("ar:") ? id.split(":")[1] ?? "" : planById.get(id.replace(/^late:/, ""))?.tradeCode ?? "";
   const clients = clientRows({
@@ -1243,6 +1282,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       due: iso(planOutOn(p)), amount: p.amount, ...(why ? { kind: "check" as const, why } : { kind: codes.length ? "missing" as const : "none" as const }) }];
   }).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.amount - a.amount));
 
+  yield;
   // ── 조언 ──
   const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: settledMoves, ...(cashAt ? { cashAt } : {}) };
   // 잔액 조언은 대표 보고 「4주 중 가장 적은 잔액」과 같은 한 벌(projectFourWeeks: 자금계획 + 확실한 예상 + 금요일 출금)에서. 통장 잔액을 모르면 하지 않음.
@@ -1259,6 +1299,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     rows: [...autoTrades.map(([name, x]) => ({ 종류: FIX_NAMES.trades.name, 대상: name, 내용: `${x.code} ${x.tradeName}`, 까닭: `같은 프로젝트·같은 금액의 장부 원가 ${cnt(x.n)}건이 모두 이 거래처입니다.`, _fix: `trades|${name}` })),
       ...ended.map((r) => ({ 종류: KIND_NAMES.gap, 대상: `[${r.code}] ${r.name}`, 내용: `차이 ${signedWonT(r.diff)}`, 까닭: r.v!.why, _reopen: gapSeenKey(r.code) })),
       ...autoDups.map((g) => ({ 종류: KIND_NAMES.dup, 대상: `${iso(g.date)} ${g.tradeName}`, 내용: `${wonT(g.amount)} 전표 ${g.vouchers.join(" · ")}`, 까닭: g.v.why, _reopen: dupKey(g) }))] });
+  yield;
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash,   // null = 정하지 않음(사용자 카드 2026-12-17), 0 으로 바꾸지 않음
     soon, runway: past ? null : runwayOf(inp, today, soon),

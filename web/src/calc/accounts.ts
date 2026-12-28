@@ -120,10 +120,15 @@ export const ACCOUNT_CODES = {
 export type CodeSet = keyof typeof ACCOUNT_CODES;
 /** 계정코드(5자리, 또는 앞 세 자리) → 앞 세 자리. 아니면 null. */
 const prefixOf = (code: string): string | null => groupOf(code) ?? (/^\d{3}$/.test(code) ? code : null);
-export function isCode(code: string, set: CodeSet): boolean {
+// 코드마다 드는 묶음도 한 번만 가린다(groupMemo 와 같은 까닭: 장부 줄마다 묶음을 물어 한 번 열 때 수백만 번 불림).
+const setsMemo = new Map<string, ReadonlySet<CodeSet>>();
+function setsOf(code: string): ReadonlySet<CodeSet> {
   const p = prefixOf(code);
-  return p !== null && (ACCOUNT_CODES[set].prefixes as readonly string[]).includes(p);
+  const v = new Set((Object.keys(ACCOUNT_CODES) as CodeSet[]).filter((s) => p !== null && (ACCOUNT_CODES[s].prefixes as readonly string[]).includes(p)));
+  setsMemo.set(code, v);
+  return v;
 }
+export const isCode = (code: string, set: CodeSet): boolean => (setsMemo.get(code) ?? setsOf(code)).has(set);
 /** 여러 묶음 중 하나에 드는지. */
 export const inAny = (code: string, sets: readonly CodeSet[]): boolean => sets.some((s) => isCode(code, s));
 /** 묶음들의 앞 세 자리(표·초기이월 행을 고를 때). */

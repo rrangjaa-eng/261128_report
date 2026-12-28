@@ -16,6 +16,13 @@ describe("보고 화면 시안", () => {
     expect(all.filter((r) => !own.has(r))).toEqual([]);
   });
 
+  it("본인 화면의 항목은 한 부분에만 있다(주소 #own/<항목>으로 그릴 부분을 고른다)", () => {
+    const seen = new Map<string, string[]>();
+    for (const x of renderOwn(makeSample(), st()).split('<div class="opart" data-opart="').slice(1)) for (const id of ids(x)) seen.set(id, [...(seen.get(id) ?? []), x.slice(0, x.indexOf('"'))]);
+    expect(seen.size).toBeGreaterThan(50);
+    expect([...seen].filter(([, parts]) => parts.length > 1)).toEqual([]);
+  });
+
   it("팀장 화면에는 자금 숫자와 다른 팀이 없다", () => {
     const m = makeSample();
     for (const t of m.teams) {

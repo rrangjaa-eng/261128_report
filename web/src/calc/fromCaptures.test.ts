@@ -160,7 +160,13 @@ describe("모은 자료 읽기 한 번만(2026-12-04 되풀이 계산 고침)", 
     const a = inputsFromCaptures(c, emptyFixes());
     const f = emptyFixes(); f.payDates["pay:1"] = { date: "20261201", at };
     expect(inputsFromCaptures(c, f)).not.toBe(a);
-    expect(inputsFromCaptures(c, null)).not.toBe(a);
+    const g = emptyFixes(); g.projects["1"] = { proNum: "2", at };
+    expect(inputsFromCaptures(c, g)).not.toBe(a);
+  });
+  it("자료 줄에 쓰지 않는 값(확인함 등)만 다르면 다시 읽지 않는다", () => {
+    const c = raw(), a = inputsFromCaptures(c, null);
+    const f = emptyFixes(); f.seen["x"] = { at };
+    expect(inputsFromCaptures(c, f)).toBe(a);
   });
   it("정합성 점검도 같은 읽은 자료·같은 날이면 한 번만", () => {
     const inp = inputsFromCaptures(raw(), null);

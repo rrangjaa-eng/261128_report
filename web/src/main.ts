@@ -127,7 +127,7 @@ const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
 });
 document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
-mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!], own.checkProof);
+mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!], own.checkProof, own.readyRef);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
 const today = mountTodo(document.getElementById("today-list")!, {
   finish: (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)),
@@ -265,10 +265,12 @@ function showPrintPick(page: HTMLElement) {
   const b = page.querySelector<HTMLElement>("[data-print-pick]");
   if (b) b.hidden = page.id === "page-results" && !["pl", "cost"].includes(PRINT_NOW[page.id]!() ?? "");
 }
+let dataOld = false;   // 자료 표에 안 보여서 그리지 않은 새 내용이 있음(drawData)
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page, kept) => { window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
+  ownPartOf: own.partOf,
+  onShow: (page, kept) => { if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -494,6 +496,8 @@ const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
 });
 let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
 function drawData() {
+  dataOld = $("sources").closest<HTMLElement>(".page")!.hidden;
+  if (dataOld) return;   // 안 보는 표는 볼 때 그린다(onShow)
   if (document.getElementById("data-sheet")) dataSheet.redraw();
   else { const back = dataSheet.hold(); $("sources").innerHTML = dataSheet.fresh(); back(); }
   uploadPage?.draw();
@@ -747,6 +751,7 @@ async function start() {
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
     monthModel: () => reportPage.nowModel("month"),
+    monthReady: () => reportPage.monthReady(),
     closing: () => closingModel, taxSoon: () => closing.taxes()?.soon ?? null,
     todo: (key, title) => worklog.update((wl) => {
       if (wl.todos.some((x) => !x.deleted && !x.doneOn && x.fromCheck === key)) return wl;

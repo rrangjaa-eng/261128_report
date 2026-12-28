@@ -7,7 +7,8 @@ import { isEdited, markSaved, mountSheet } from "../report/sheet";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
-import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
+import { breathe, job } from "../slowly";
+import { answersFor, buildClosingParts, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { goneOption } from "./field";
 import { closingMeta, PARTS, type Part } from "./view";
 import { SHEET_ID, openPlace, renderClosing, showPart, showPick } from "./sheet";
@@ -190,11 +191,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   const yearShown = () => Number(el.querySelector<HTMLElement>("[data-year]")!.dataset.year);
   /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(파일을 가져옴). 해가 바뀌면 앞 해의 글은 옮기지 않는다(결산 표의 data-year).
    *  펼친 칸(details)은 순서로 기억해 다시 펼친다. */
-  const draw = async (done?: Element | "all") => {
-    // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
-    const all = () => Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));
-    const openKeys = new Set(all().filter((d) => d.dataset.key && d.open).map((d) => d.dataset.key!));
-    const opened = all().filter((d) => !d.dataset.key).map((d) => d.open);
+  let chain: Promise<void> = Promise.resolve();   // 쉬어 가며 세므로 차례로 그린다(앞 그림이 새 값을 덮지 않게)
+  const draw = (done?: Element | "all") => {
+    const p = chain.then(() => drawOnce(done));
+    chain = p.catch(() => {});
+    return p;
+  };
+  const drawOnce = async (done?: Element | "all") => {
     const stored = await loadAnswers(backend);
     const rs = await loadRuleState(backend);
     let m;
@@ -204,10 +207,11 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const tt = await readNoted(backend, "teamTargets", "팀 목표"); // 본인 확인표의 팀 목표(목표 수익률)
     const fixes = readFixes(await readNoted(backend, FIXES_KEY, "점검에서 직접 정한 것")); // 점검에서 직접 이은 프로젝트·거래처
     const budgetStore = readBudgetStore(await readNoted(backend, BUDGET_KEY, "예산 기준"));
-    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecast, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
+    forecastStale = false;   // 세는 사이 전망이 또 바뀌면 다시 켜진다
+    try { m = await job(buildClosingParts(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecast, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes })).slowly(); }
     catch (e) { model = null; setMeta(""); el.innerHTML = `<section class="closing"><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
+    await breathe();
     model = m;
-    forecastStale = false;
     if (!m) { setMeta(""); el.innerHTML = `<section class="closing"><p class="meta">분개장을 수집하면 계산합니다.</p></section>`; return; }
     let payError = "";
     try { taxesM = buildTaxes(captures, today, m.schedule, fixes); }
@@ -238,6 +242,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     answersNow = answers; valuesNow = closingValues(m, answers);
     const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold(done);
     view = () => renderClosing(shownM, { part, taxes: taxesM, payError, law, busy, log, values: valuesNow, vals: { on: onVals, ...values.view() } });
+    // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
+    const all = () => Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));
+    const openKeys = new Set(all().filter((d) => d.dataset.key && d.open).map((d) => d.dataset.key!));
+    const opened = all().filter((d) => !d.dataset.key).map((d) => d.open);
     drawing = true;
     try { el.innerHTML = sheet.fresh(); } finally { drawing = false; }
     // 한 줄 안에서 갈라 보는 것(계산·남은 달 예상…, 항목별 연말 추정 | 지금까지)은 작은 탭으로. 안쪽 탭부터 묶어야 바깥 탭이 통째로 옮긴다.
