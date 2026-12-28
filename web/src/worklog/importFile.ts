@@ -1,5 +1,6 @@
 // 업무일지 파일 가져오기(2026-12-11 사용자 요청: 2026년 메일·드라이브에서 찾은 업무를 한 번에 넣기).
 // 지금 일지에 없는 id의 일지·할 일만 더한다(예전 파일의 사안은 readWorklog 가 풀어 일지만 남는다). 이미 있는 id는 지운 표시가 있어도, 가져온 쪽이 나중 시각이어도 덮어쓰지 않는다.
+// 단, 파일의 replaces 칸에 적힌 2026 일괄 입력 줄(imp26-)은 손대지 않은 것만 지운 표시를 한다(아래 swapOld, 사용자 카드 2026-12-28).
 // 파일 안에서 같은 id가 또 나오면 처음 것만. 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(30MB)를 넘으면 넣지 않는다.
 import { entryProblems, readWorklog, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
@@ -18,11 +19,14 @@ export type FileIds = { entries: Set<string>; todos: Set<string> };
 export type PendingLog = Worklog & { [FILE_IDS]?: FileIds };
 
 export type ImportResult =
-  | { ok: true; wl: Worklog; added: { entries: number; todos: number }; skipped: number; bad: { id: string; why: string }[]; bytes: number; nexts: number }
+  | { ok: true; wl: Worklog; added: { entries: number; todos: number }; skipped: number; bad: { id: string; why: string }[]; bytes: number; nexts: number;
+      /** 파일이 바꾸라고 적은 옛 줄: 지운 표시를 한 수, 고쳤거나 할 일과 이어져 그대로 둔 수. */ replaced: { off: number; kept: number } }
   | { ok: false; why: string };
 
 
 export function importWorklog(current: Worklog, raw: unknown, today: string): ImportResult {
+  const replaces = isObj(raw) && raw.replaces !== undefined ? raw.replaces : [];
+  if (!Array.isArray(replaces) || !replaces.every((x) => typeof x === "string")) return { ok: false, why: "바꿀 줄 목록(replaces)이 id 목록이 아닙니다." };
   const bad: { id: string; why: string }[] = [];
   // 할 일 줄 모양은 readWorklog 가 보지 않는다 → 깨진 줄은 여기서 뺀다(가져오기가 멈추지 않게).
   if (isObj(raw) && Array.isArray(raw.todos)) raw = { ...raw, todos: raw.todos.filter((t) => (isObj(t) && typeof t.id === "string" && typeof t.title === "string" && t.title.trim() ? true : (bad.push({ id: isObj(t) ? String(t.id) : "?", why: "할 일 모양이 아닙니다(id·제목)." }), false))) };
@@ -48,18 +52,21 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
     if (why) { bad.push({ id: t.id, why }); return false; }
     return true;
   });
+  // 새 줄이 빠진 채 옛 줄만 지워지지 않게, 바꾸는 파일은 하나라도 걸리면 통째로 넣지 않는다.
+  if (replaces.length && bad.length) return { ok: false, why: `칸 검사에 걸린 줄이 있어 옛 줄도 바꾸지 않았습니다(${bad.slice(0, 3).map((b) => `${b.id}: ${b.why}`).join(" / ")}${bad.length > 3 ? ` 외 ${cnt(bad.length - 3)}건` : ""}).` };
+  const swap = swapOld(current, new Set(replaces));
   const prev = (current as PendingLog)[FILE_IDS];
   const append = (old: Set<string> | undefined, rows: { id: string }[]) => new Set([...(old ?? []), ...rows.map((x) => x.id)]);
   const wl: PendingLog = {
     ...current,
     [FILE_IDS]: { entries: append(prev?.entries, entries), todos: append(prev?.todos, todos) },
-    entries: [...current.entries, ...entries], todos: [...current.todos, ...todos],
+    entries: [...swap.entries, ...entries], todos: [...current.todos, ...todos],
   };
   const bytes = new TextEncoder().encode(JSON.stringify(wl)).length;
   if (bytes > IMPORT_MAX) return { ok: false, why: `합치면 ${cnt(bytes / 1048576, 1)}MB로 저장 한도 ${cnt(IMPORT_MAX_MB)}MB를 넘습니다.` };
   // 저장할 때 일지의 다음 할 일은 줄마다 할 일이 된다(todos.ts syncNextTodos) — 이미 할 일이 맡은 줄을 빼고 몇 줄인지 미리 알린다.
   const nexts = unclaimedNexts(wl, entries).length;
-  return { ok: true, wl, added: { entries: entries.length, todos: todos.length }, skipped, bad, bytes, nexts };
+  return { ok: true, wl, added: { entries: entries.length, todos: todos.length }, skipped, bad, bytes, nexts, replaced: { off: swap.off, kept: swap.kept } };
 }
 
 // 2026 메일·드라이브 일괄 입력분(id imp26-)은 파일이 작성 시각을 모두 2026-12-11T12:00Z(한국 21:00)로 넣었다.
@@ -71,10 +78,27 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
 const IMP26_BAD_AT = "2026-12-11T12:00:00.000Z";
 const IMP26_HOUR_UTC = "T00:00:00.000Z";   // 한국 09:00
 const imp = (id: string) => id.startsWith("imp26-");
+const untouched = (x: { id: string; updatedAt: string }) => imp(x.id) && x.updatedAt === IMP26_BAD_AT;
 export function fixImportedTimes(wl: Worklog): Worklog {
   const badAt = (x: { id: string; createdAt: string }) => imp(x.id) && x.createdAt === IMP26_BAD_AT;
-  const untouched = (x: { id: string; updatedAt: string }) => imp(x.id) && x.updatedAt === IMP26_BAD_AT;
   const openE = (e: Entry) => untouched(e) && !e.endedOn && !e.detail?.result?.trim();
   if (!wl.entries.some((e) => badAt(e) || openE(e))) return wl;
   return { ...wl, entries: wl.entries.map((e) => (badAt(e) || openE(e) ? { ...e, ...(badAt(e) ? { createdAt: e.date + IMP26_HOUR_UTC } : {}), ...(openE(e) ? { endedOn: e.date } : {}) } : e)) };
+}
+
+// 옛 일괄 입력 줄을 원본부터 다시 읽은 줄로 바꾸기(사용자 카드 2026-12-28 「새것으로 바꾸기」).
+// 손대지 않은 일괄 입력 줄만 지운 표시를 한다. 고친 줄, 할 일과 이어진 줄, 다른 일지는 목록에 있어도 그대로 둔다.
+// 지운 시각은 지금이 아니라 손대지 않은 줄의 시각 바로 다음(1/1000초 뒤)으로 적는다: 합칠 때 나중에 고친 줄이 남으므로(newer),
+// 손대지 않은 줄은 지운 표시가 이기고 다른 기기에서 그 사이 고친 줄은 고친 쪽이 이긴다.
+const IMP26_OFF_AT = "2026-12-11T12:00:00.001Z";
+function swapOld(wl: Worklog, ids: Set<string>): { entries: Entry[]; off: number; kept: number } {
+  const tied = new Set(wl.todos.filter((t) => !t.deleted).flatMap((t) => [t.fromEntry, t.entryId, ...(t.parts ?? []).map((p) => p.entryId)]));
+  let off = 0, kept = 0;
+  const entries = wl.entries.map((e): Entry => {
+    if (e.deleted || !ids.has(e.id)) return e;
+    if (!untouched(e) || tied.has(e.id)) { kept++; return e; }
+    off++;
+    return { ...e, deleted: true, updatedAt: IMP26_OFF_AT };
+  });
+  return { entries, off, kept };
 }

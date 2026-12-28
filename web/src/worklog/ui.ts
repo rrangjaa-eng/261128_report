@@ -512,7 +512,7 @@ ${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" 
     if (part() === to) render(); else location.hash = `#log/${to}`;
   }
 
-  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${tabLinks(sp)}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 있는 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
+  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${tabLinks(sp)}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 고친 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
 
   // 업무일지 파일 가져오기(2026-12-11): 고른 파일의 새 id만 더한다(importFile.ts). 넣기 전에 건수를 보이고 확인받는다.
   function importDialog() {
@@ -527,18 +527,20 @@ ${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" 
       const badList = r.bad.slice(0, 10).map((b) => `<li>${esc(b.id)}: ${esc(b.why)}</li>`).join("");
       dialog(`<h2>업무일지 파일 가져오기</h2><p>${esc(f.name)}</p>
 <ul><li>새 일지 <b>${cnt(r.added.entries)}</b>건 · 할 일 ${cnt(r.added.todos)}건을 더합니다.</li>
+${r.replaced.off ? `<li>예전에 한꺼번에 넣은 일지 <b>${cnt(r.replaced.off)}</b>건을 지우고 위의 새 일지로 바꿉니다.</li>` : ""}
+${r.replaced.kept ? `<li>바꿀 목록에 있지만 직접 고쳤거나 할 일과 이어진 ${cnt(r.replaced.kept)}건은 그대로 둡니다.</li>` : ""}
 <li>이미 있는 ${cnt(r.skipped)}건은 건너뜁니다(지금 일지를 덮어쓰지 않음).</li>
 ${r.nexts ? `<li>일지의 다음 할 일 ${cnt(r.nexts)}줄이 「이어지는 일」의 할 일로 생깁니다.</li>` : ""}
 <li>저장 크기 ${cnt(r.bytes / 1048576, 2)}MB / ${cnt(IMPORT_MAX_MB)}MB</li></ul>
 ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.length)}건</strong></p><ul class="meta">${badList}${r.bad.length > 10 ? `<li>…외 ${cnt(r.bad.length - 10)}건</li>` : ""}</ul>` : ""}
-<div class="ed-btns"><button type="submit" value="cancel" class="tool-btn">취소</button><button type="submit" value="ok" class="tool-btn primary"${r.added.entries + r.added.todos ? "" : " disabled"}>넣기</button></div>`,
+<div class="ed-btns"><button type="submit" value="cancel" class="tool-btn">취소</button><button type="submit" value="ok" class="tool-btn primary"${r.added.entries + r.added.todos + r.replaced.off ? "" : " disabled"}>넣기</button></div>`,
         async () => {
           // 넣기 직전에 서버 최신본을 다시 받아 그것에 대고 다시 가린다(다른 기기가 그사이 저장했어도 그 일지를 덮어쓰지 않게, 검토 2026-12-11).
           try {
             const cur = await store.load(); wl = cur.wl;
             const again = importWorklog(wl, raw, today());
             if (!again.ok) { note = `가져오지 않았습니다: ${again.why}`; render(); return; }
-            await commit(again.wl, `파일에서 일지 ${cnt(again.added.entries)}건을 넣었습니다.`);
+            await commit(again.wl, `파일에서 일지 ${cnt(again.added.entries)}건을 넣었습니다.${again.replaced.off ? ` 예전 일지 ${cnt(again.replaced.off)}건은 지웠습니다.` : ""}`);
           } catch (e) { note = `가져오지 않았습니다: ${(e as Error).message}`; render(); }
         });
     }
