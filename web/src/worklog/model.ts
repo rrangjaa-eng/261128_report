@@ -2,6 +2,7 @@
 // 일지(활동 1건) → 기간별 업무 보고(초안 → 고치기 → 확정).
 // 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 결과가 확인된 고유 건 / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
+import type { ReportDigest } from "./digest";
 import { mdDot } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import { goodWorklog, isObj } from "../../../server/worklog.mjs";
@@ -186,12 +187,12 @@ export interface Report {
   id: string; kind: ReportKind; start: string; end: string;
   version: number;                       // 1판, 2판…(확정본을 고칠 때 사본)
   copiedFrom?: string;
-  items: Item[];                         // 마지막으로 만든 자동 초안
+  items: Item[];                         // 만든 자동 초안. 확정 전에는 저장하지 않는다(storedReport)
   edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
-  picks?: string[];                      // 연간 대표 사례 순서(업무 열쇠). 없으면 자동 순서.
-  pickAll?: true;                        // 연간 「전체 선택」(사용자 2026-12-27): 그 뒤에 적은 업무도 모두. picks 는 차례로만 쓴다
+  picks?: string[];                      // 연간에서 직접 체크한 업무(열쇠, 체크한 차례). 1쪽에 먼저 싣고 나머지는 시스템이 채운다
   pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
+  digest?: ReportDigest;                 // 월간·연간의 큰일 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
   dutyAt?: string;                       // dutyPicks 를 고른 때(합칠 때 나중 것이 이기게)
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
@@ -305,7 +306,25 @@ export function readWorklog(v: unknown): Worklog | null {
     && v.cases.every((c) => isObj(c) && typeof c.id === "string" && typeof c.title === "string")
     && v.reports.every((r) => isObj(r) && typeof r.id === "string" && readable(r.start) && readable(r.end) && Array.isArray(r.items));
   if (!ok) return null;
-  return dropCases({ ...(v as unknown as OldLog), todos: (v.todos as OldTodo[] | undefined) ?? [] });
+  return dropCases({ ...(v as unknown as OldLog), reports: (v.reports as Report[]).map((r) => (r.confirmed ? r : storedReport(plainPicks(r)))), todos: (v.todos as OldTodo[] | undefined) ?? [] });
+}
+
+/** 저장하는 보고서. 확정 전에는 볼 때마다 지금 일지로 줄을 만들므로(draft.ts freshReport) 줄을 저장하지 않는다: 보고서 줄이 업무일지 파일의 절반 가까이를 차지해 열고 저장할 때마다 오가던 것(2026-12-28).
+ *  고친 줄은 남긴다(열쇠가 바뀌면 근거 일지로 찾아 잇는다). 뺀 줄이 있으면 다른 줄도 글 없이 열쇠와 근거만 남긴다: 빼지 않은 줄과 한 줄로 모였는지 가려야 한다(draft.ts followEdits). 확정본은 그대로. */
+export function storedReport(r: Report): Report {
+  if (r.confirmed) return r;
+  const edits = r.edits ?? {}, all = Object.values(edits).some((e) => e.hide);
+  return { ...r, items: r.items.flatMap((x) => (edits[x.key] ? [x] : all ? [{ key: x.key, sec: x.sec, text: "", refs: x.refs }] : [])) };
+}
+/** 예전 연간 「전체 선택」(사용자 카드 2026-12-28 「날짜순 목록에서 체크」로 없앰)의 표시를 떼고, 고른 목록(picks)은 직접 고른 것일 때만 남긴다.
+ *  그때는 모두 고른 채 차례를 바꾸거나 하나를 풀면 시스템 차례까지 모두 적었다 → 뺀 것 말고 모든 업무가 적혀 있으면 직접 고른 것이 아니다. 그때의 업무는 함께 저장한 줄에 남아 있다(지금 판은 고친 줄에만 글이 있어 가려진다). 뺀 것(pickOff)은 늘 남는다.
+ *  읽을 때(확정 전)와 확정본의 사본을 만들 때 모두 이것을 쓴다. */
+export function plainPicks(r: Report): Report {
+  const { pickAll, ...rest } = r as Report & { pickAll?: true }, edits = r.edits ?? {}, said = new Set([...(r.picks ?? []), ...(r.pickOff ?? [])]);
+  const was = r.kind === "year" && (pickAll || (!r.confirmed && r.items.some((x) => x.text && !edits[x.key]))), works = r.items.filter((x) => x.key.startsWith("s:"));
+  if (!was || !r.picks || !works.length || !works.every((x) => said.has(x.key.slice(2)))) return rest;
+  const { picks: _p, ...out } = rest;
+  return out;
 }
 
 /** 예전 「사안」(여러 일지를 묶던 칸)이 있는 저장본. 사용자 카드 2026-12-28 「사안 없애기」. */

@@ -15,7 +15,7 @@ describe("검토 오류 고침(테스트 자료)", () => {
   it("1. 초안 뒤 일지가 바뀌면 열 때 저절로 새로 만든다. 고친 문장은 남고, 확정본은 그대로(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」)", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [ach("a1", "2099-01-05")] };
     const r = newReport(wl, "month", "2099-01-05", "r1", t);
-    expect(freshReport(r, wl, "2099-01-03T00:00:00Z")).toBe(r);
+    expect(freshReport(r, wl, t)).toEqual(r);
     const wl2 = { ...wl, entries: [...wl.entries, ach("a2", "2099-01-06")] };
     const k = r.items.find((x) => x.key.startsWith("w:"))!.key, now = "2099-01-07T00:00:00Z", x = freshReport(editLine(r, k, "고친 문장", t), wl2, now);
     expect(x.items).toEqual(newReport(wl2, "month", "2099-01-05", "r1", now).items);

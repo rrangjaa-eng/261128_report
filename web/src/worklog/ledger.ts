@@ -29,7 +29,7 @@ export const srcName = (code: string) => SRC_NAME[code] ?? "기타";
 export interface VoucherFact { date: string; no: string; account: string; trade: string; amount: number }
 export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null /* 장부 받은 날(서울, YYYY-MM-DD) */; year?: string /* 올해 장부에 든 가장 앞 해(전표일자). 비었으면 없음 */; past?: { year: string; asOf: string | null }[] /* 지난해 장부마다 그 해와 받은 날 */; facts?: Map<string, VoucherFact>; years?: Set<string>; nonOp?: NonOpLine[] }
 /** 영업외 수익 한 줄(분개장, 중복 뺀 줄). 부서는 부서 코드로만 묶는다. date YYYY-MM-DD, amount = 대변 − 차변. */
-export interface NonOpLine { date: string; deptCode: string; deptName: string; account: string; accountName: string; amount: number }
+export interface NonOpLine { date: string; deptCode: string; deptName: string; account: string; accountName: string; amount: number; remark?: string /* 분개장 적요 */ }
 /** 예전 프로그램(사용자 2026-11-03·12-01): 경영관리 등 매출 없는 부서로 잡힌 영업외 수익(정부지원금·이자 등)은 그 부서 성과. */
 /** 올해·작년 분개장 원문 → 영업외 수익 줄. 1월에 여는 작년 업무 보고도 작년 장부로 센다(코덱스 검토 업무일지 M03).
  *  작년 12/31 결산 마감 대체 전표(손익 → 400)는 영업외 수익을 0으로 지우므로 뺀다. */
@@ -41,7 +41,7 @@ export function nonOpOfBooks(cur: RawRow[], prev: RawRow[] | null | undefined): 
 export function nonOpFrom(lines: JournalLine[]): NonOpLine[] {
   return plRows(lines).filter((x) => x.sec === "영업외수익").map(({ line: l, v }) => ({
     date: toIso(l.date), deptCode: l.deptCode ?? "", deptName: l.deptCode ? l.deptName || l.deptCode : "부서 없음",
-    account: l.account, accountName: l.accountName, amount: v }));
+    account: l.account, accountName: l.accountName, amount: v, remark: l.remark }));
 }
 /** 기간 안 영업외 수익을 부서 코드·계정으로 묶는다. 금액 큰 부서 먼저. */
 export function nonOpByDept(xs: NonOpLine[], start: string, end: string) {

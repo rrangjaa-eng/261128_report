@@ -14,7 +14,7 @@ import { impactName, type Entry, type Worklog } from "./model";
 import { madeKind } from "./drafts";
 import { alike, EVERY, usualOf } from "./usual";
 
-/** 한 쪽에 들어갈 수 있는 가장 많은 수(모두 한 줄일 때). 싣는 수는 paper.ts mainRows 가 정한다. */
+/** 한 쪽에 들어갈 수 있는 가장 많은 수(모두 한 줄일 때). 싣는 수는 paper.ts mainPlan 가 정한다. */
 export const MAIN_MAX = 34;
 /** 「금액이 큼」으로 보는 적힌 금액(원). */
 export const BIG_AMOUNT = 10_000_000;

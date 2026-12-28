@@ -26,7 +26,7 @@ describe("화면 부품 한 곳", () => {
     const text = (f: string) => fs.readFileSync(new URL(f, src), "utf8");
     const drawn: Record<string, string> = { "worklog/uiParts.ts": "worklog/projpick.ts", "worklog/pastPart.ts": "worklog/entryFacts.ts", "closing/valuesview.ts": "closing/values.ts" };   // 왼쪽은 찾기 칸만 그리고, 무엇이 맞는지는 오른쪽 파일이 본다
     const boxes = walk("").filter((f) => text(f).includes('type="search"')).map((f) => drawn[f] ?? f);
-    expect(boxes.sort()).toEqual(["closing/values.ts", "report/filterTable.ts", "report/ownPage.ts", "worklog/entryFacts.ts", "worklog/projpick.ts"]);
+    expect(boxes.sort()).toEqual(["closing/values.ts", "report/filterTable.ts", "report/ownPage.ts", "worklog/digestPart.ts", "worklog/entryFacts.ts", "worklog/projpick.ts"]);
     for (const f of [...boxes, "shell.ts"]) expect(/import \{[^}]*hasWords[^}]*\} from "\.{1,2}\/find"/.test(text(f)), f).toBe(true);
     expect(hits("find.ts", /\.includes\((q|caseQ|query|norm\(q\)|q\.toLowerCase\(\))\)/)).toEqual([]);
   });

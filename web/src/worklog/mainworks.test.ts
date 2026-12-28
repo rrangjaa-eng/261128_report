@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Detail, type Entry, type Worklog } from "./model";
 import { newReport, yearWorks } from "./draft";
 import { dutyPicksHtml, yearPicksHtml } from "./uiParts";
-import { reportHtml } from "./paper";
+import { reportHtml, reportPaper } from "./paper";
 import { amountIn, MAIN_RULE, mainOrder, mainWhy, type MainWork } from "./mainworks";
 
 const t = "2099-01-05T01:00:00Z", END = "2099-12-31";
@@ -73,9 +73,9 @@ describe("주요 업무 고르는 기준", () => {
     const e = en("2099-12-20", "정기예금 만기 안내문을 전달했다", { trigger: "대표 지시" });
     expect(why(wlOf(e), e).why).toEqual(["대표 지시"]);
   });
-  it("연간 자동 고르기도 비슷한 업무는 하나만 고른다", () => {
-    const es = [en("2099-11-02", "인턴십 지원금 신청 접수"), en("2099-12-02", "인턴십 지원금 신청 보완")], wl = wlOf(...es);
-    expect(yearWorks(wl, "2099-01-01", END, undefined).on.filter((w) => /인턴십/.test(w.title))).toHaveLength(1);
+  it("연간 자동 고르기도 비슷한 업무는 하나만 앞에 둔다", () => {
+    const es = [en("2099-11-02", "인턴십 지원금 신청 접수"), en("2099-12-02", "인턴십 지원금 신청 보완"), en("2099-12-03", "사무실 이전 계약 검토"), en("2099-12-04", "퇴직연금 운용사 변경")], wl = wlOf(...es);
+    expect(yearWorks(wl, "2099-01-01", END).fill.slice(0, 3).filter((w) => /인턴십/.test(w.title))).toHaveLength(1);
   });
   it("「10월 정산」처럼 때마다 돌아오는 일은 드물다고 하지 않는다", () => {
     const e = en("2099-12-20", "10월 물류비 정산표 작성");
@@ -158,7 +158,7 @@ describe("주요 업무 고르는 기준", () => {
   });
   it("고르는 화면에는 기준과 업무마다 고른 까닭이 보이고, 보고서에는 싣지 않는다", () => {
     const wl = wlOf(en("2099-12-01", "사무실 후보지 등기부 검토", { trigger: "대표 지시" }));
-    const y = newReport(wl, "year", "2099-12-01", "y", t), m = newReport(wl, "month", "2099-12-01", "m", t), h = yearPicksHtml(wl, y);
+    const y = newReport(wl, "year", "2099-12-01", "y", t), m = newReport(wl, "month", "2099-12-01", "m", t), h = yearPicksHtml(wl, y, reportPaper(y, wl, END).first);
     expect(h).toContain(MAIN_RULE); expect(h).toMatch(/등기부 검토<\/label> <span class="meta">대표 지시/); expect(h).toMatch(/비슷한 업무 \d+일/);
     expect(dutyPicksHtml(wl, m, END)).toContain(MAIN_RULE);
     for (const r of [y, m]) expect(reportHtml(r, wl, END)).not.toMatch(/비슷한 업무|드문 업무/);
