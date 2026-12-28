@@ -7,7 +7,7 @@ describe("결산 입력 칸 그리기는 qField 하나", () => {
     expect(h).toBe(`<label class="q"><span class="q-label">결산 때 쌓나요?</span><select data-q="badDebtBook"><option value="">미확인</option><option value="안 쌓음">미설정</option><option value="쌓음">설정</option></select></label>`);
   });
   it("숫자 칸: number 는 소수 키패드, int 는 숫자 키패드, date 는 날짜", () => {
-    expect(qField({ key: "a", label: "율(%)", kind: "number" })).toContain(`<input data-q="a" type="number" inputmode="decimal">`);
+    expect(qField({ key: "a", label: "율(%)", kind: "number" })).toContain(`<input data-q="a" type="number" step="any" inputmode="decimal">`);   // step 이 없으면 브라우저가 소수를 막아 저장이 안 된다
     expect(qField({ key: "b", label: "금액(원)", kind: "int" })).toContain(`<input data-q="b" type="number" inputmode="numeric">`);
     expect(qField({ key: "c", label: "날", kind: "date" })).toContain(`<input data-q="c" type="date">`);
     expect(qField({ key: "d", label: "이름" })).toContain(`<input data-q="d" type="text">`);

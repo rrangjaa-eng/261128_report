@@ -22,7 +22,7 @@ export interface QSpec {
 
 const INPUT: Record<NonNullable<QSpec["kind"]>, string> = {
   text: ` type="text"`,
-  number: ` type="number" inputmode="decimal"`,
+  number: ` type="number" step="any" inputmode="decimal"`,
   int: ` type="number" inputmode="numeric"`,
   date: ` type="date"`,
 };
