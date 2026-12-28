@@ -17,20 +17,21 @@ export function employeesFrom(lines: JournalLine[], year: number, until: string,
   return all.map((e) => ({ ...e, paid: Math.round(Math.max(e.paid, now.find((n) => sameEmp(n.code, e.code))?.paid ?? 0)), year }));
 }
 
-/** 답 sh_N_* 의 줄 번호(0부터, 빈 번호 없이 앞에서부터). */
-export const shareholderRows = (a: Record<string, unknown>) =>
-  [...new Set(Object.keys(a).map((k) => /^sh_(\d+)_/.exec(k)?.[1]).filter((x): x is string => !!x).map(Number))].sort((x, y) => x - y);
+/** 주주 칸 열쇠 sh_<줄 이름>_<칸> 의 줄 이름. 주주 칸이 아니면 undefined.
+ *  줄 이름은 한 번 정하면 바뀌지 않는다: 순서 번호로 다시 매기면 두 기기에서 더하고 뺀 줄이 같은 번호로 겹쳐 다른 주주의 값이 섞인다.
+ *  예전에 저장한 번호(0·1·…)는 그대로 그 줄의 이름이다. */
+export const shareholderRowOf = (key: string): string | undefined => /^sh_([^_]+)_/.exec(key)?.[1];
 
-/** 주주 칸(sh_N_*)의 번호를 화면 순서대로 0부터 빈 번호 없이 다시 매긴다(나머지 칸은 그대로).
- *  줄을 뺀 뒤 번호가 비면 화면(0부터)과 저장 번호가 어긋나 다른 주주 칸에 값이 옮겨 붙는다(코덱스 검토 결산 H14). */
-export function renumberShareholders(entries: [string, string][]): [string, string][] {
-  const map = new Map<string, number>();
-  return entries.map(([k, v]) => {
-    const m = /^sh_(\d+)_(.+)$/.exec(k);
-    if (!m) return [k, v];
-    if (!map.has(m[1]!)) map.set(m[1]!, map.size);
-    return [`sh_${map.get(m[1]!)}_${m[2]}`, v];
-  });
+/** 답에 든 주주 줄 이름: 예전 번호가 먼저(번호 차례), 그다음 새 이름(더한 차례). */
+export function shareholderRows(a: Record<string, unknown>): string[] {
+  const ids = [...new Set(Object.keys(a).map(shareholderRowOf).filter((x): x is string => !!x))], old = (x: string) => /^\d+$/.test(x);
+  return ids.sort((x, y) => (old(x) && old(y) ? Number(x) - Number(y) : old(x) ? -1 : old(y) ? 1 : x < y ? -1 : 1));
+}
+
+/** 새 주주 줄 n 개의 이름. 어느 기기에서 만들어도 겹치지 않고, 글자 차례가 더한 차례다. */
+export function newShareholderIds(n: number): string[] {
+  const at = Date.now().toString(36);
+  return Array.from({ length: n }, (_, i) => `${at}-${String(i).padStart(3, "0")}-${crypto.randomUUID().slice(0, 8)}`);
 }
 
 /** 답 → 주주. 회사 급여: 받지 않음 → 0, 사원 코드 → 장부 급여, 직접 입력 → 넣은 금액, 비움 → 모름(null). */

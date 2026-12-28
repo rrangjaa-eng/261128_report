@@ -89,6 +89,41 @@ try {
   assert.deepEqual(await saved("loanDueState", (v) => v?.[key]), { 999999: "예정", [key]: "상환" }, "다른 탭의 만기 상태를 지움");
   assert.deepEqual(await kv("loanDue", null), { 999999: "20270101", [key]: "20270531" }, "다른 탭의 차입금 만기를 지움");
   console.log("팀 목표·차입금 만기: 고친 칸만 저장하고 다른 탭에서 넣은 칸은 남음");
+
+  // 한 칸을 저장해 전체를 다시 계산해도, 아직 저장하지 않은 다른 칸에 적던 값은 남는다(2026-12-28).
+  await page.waitForTimeout(3000);
+  const min = page.locator("#own-min");
+  await min.evaluate((e) => { e.value = "1,234"; });   // 접힌 줄에 있어도 되게 값만 적는다
+  await loans.locator('input[name^="due:"]').first().fill("2027-06-30");
+  await loans.locator('button[type="submit"]').click();
+  await saved("loanDue", (v) => v?.[key] === "20270630");
+  await page.waitForTimeout(3000);
+  assert.equal(await min.inputValue(), "1,234", "차입금 만기를 저장하자 최소 보유현금에 적던 값이 지워짐");
+  assert.equal(await loans.locator('input[name^="due:"]').first().inputValue(), "2027-06-30");
+  console.log("적던 값: 다른 칸을 저장해 다시 계산해도 남음");
+
+  // 주주 줄을 적는 사이 다른 탭에서 다른 주주를 더하면 둘 다 남고, 이미 저장된 줄의 이름·값은 그대로다(2026-12-28).
+  const old = { sh_1_name: "가상주주1", sh_1_share: 60, sh_4_name: "가상주주2", sh_4_share: 40 };
+  await kv("closing-answers", old);
+  await page.goto(server.url + "/#closing/dividend"); await page.reload();
+  const sh = page.locator("#closing form.shareholders");
+  await sh.waitFor({ state: "attached", timeout: 90000 }); await page.waitForTimeout(3000);
+  const fields = () => sh.locator("[data-sh-row]").evaluateAll((rs) => rs.map((r) => r.querySelector('[data-q$="_name"]').value));
+  assert.deepEqual(await fields(), ["가상주주1", "가상주주2"]);
+  await sh.locator("[data-sh-add]").evaluate((b) => b.click());
+  const id = await sh.locator("[data-sh-row]").last().evaluate((r) => { r.querySelector('[data-q$="_name"]').value = "가상주주3"; return r.dataset.shRow; });
+  assert.match(id, /-/, "새 줄에 겹치지 않는 이름이 없음");
+  await kv("closing-answers", { ...old, sh_other_name: "다른탭주주", region: "수도권 밖" });
+  await sh.evaluate((f) => f.requestSubmit());
+  const { byYear: _, ...got } = await saved("closing-answers", (v) => v?.[`sh_${id}_name`]);
+  assert.deepEqual(got, { ...old, sh_other_name: "다른탭주주", region: "수도권 밖", [`sh_${id}_name`]: "가상주주3" });
+  await page.waitForTimeout(3000);
+  assert.deepEqual((await fields()).sort(), ["가상주주1", "가상주주2", "가상주주3", "다른탭주주"].sort());
+  await sh.locator('[data-sh-row="1"] [data-sh-del]').evaluate((b) => b.click());
+  await sh.evaluate((f) => f.requestSubmit());
+  const left = await saved("closing-answers", (v) => v && !("sh_1_name" in v));
+  assert.deepEqual([left.sh_1_name, left.sh_1_share, left.sh_4_name, left.sh_4_share, left.sh_other_name], [undefined, undefined, "가상주주2", 40, "다른탭주주"]);
+  console.log("주주 칸: 두 탭에서 더한 줄이 모두 남고, 앞줄을 빼도 뒷줄은 그대로");
 } finally {
   await browser.close();
   await server.close();

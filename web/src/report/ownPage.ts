@@ -168,12 +168,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (p) sheets.forEach((x) => x.keep());
   }
 
-  function draw(keepScroll = false) {
+  /** done = 저장을 끝낸 폼(그 안에 적은 값만 버리고, 다른 칸에 적던 값은 지킨다). */
+  function draw(keepScroll = false, done?: Element) {
     if (!data) {
       el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`;
       return;
     }
-    const y = scrollY, backs = sheets.map((x) => x.hold());
+    const y = scrollY, backs = sheets.map((x) => x.hold(done));
     el.innerHTML = renderOwn(data.model, st, part, cash.fresh(), pl.fresh(), proj.fresh(), income.fresh(), req.fresh(), client.fresh(), check.fresh());
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
@@ -189,12 +190,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
 
   let usedOutlook = "null";
-  function rebuild(keep = false) {
+  function rebuild(keep = false, done?: Element) {
     usedOutlook = JSON.stringify(outlooks());
     try { data = buildOwn(all, today(), { minCash, targetsByYear: goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, accounts: accounts(), manualOut }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
-    draw(keep);
+    draw(keep, done);
   }
 
   /** 저장된 금요일 출금 체크(지급 화면과 같은 것)를 새로 계산한 모델에 입힌다. 다시 계산해도 뺀 체크가 풀리지 않는다. */
@@ -433,7 +434,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (badAmt) { msg?.replaceChildren("매출 목표는 1,000 꼴 원 단위 숫자로 넣어 주세요. 저장하지 않았습니다."); return; }
       msg?.replaceChildren();
       try { goals = await saveTeamGoals(backend, y, edits); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
-      rebuild();
+      rebuild(false, f);
       onChange("settings");
       return;
     }
@@ -452,7 +453,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         change = { add: { id: `m${Date.now().toString(36)}`, date, label, amount, ...(from && to ? { from, to } : {}) } };
       }
       try { manualOut = await saveManualOut(backend, change); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
-      rebuild(true);
+      rebuild(true, "add" in change ? f : undefined);   // 지울 때는 적던 새 줄을 지킨다
       onChange("settings");
       return;
     }
@@ -463,7 +464,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       f.querySelectorAll<HTMLInputElement>("input[name^='due:']").forEach((i) => { const k = i.name.slice(4), d = i.value.replace(/-/g, ""); if (k && isEdited(i)) due[k] = /^\d{8}$/.test(d) ? d : null; });
       f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (k && isEdited(i)) state[k] = i.value === "예정" || i.value === "상환" ? i.value : null; });
       try { ({ due: loanDue, state: loanState } = await saveLoanDue(backend, due, state)); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
-      rebuild(true);
+      rebuild(true, f);
       onChange("settings");
       return;
     }
@@ -476,7 +477,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     minCash = v;
     await settings.set(MIN_CASH, minCash, "최소 보유현금을 저장하지 못했습니다");
-    rebuild();
+    rebuild(false, f);
     onChange("settings");
   });
 

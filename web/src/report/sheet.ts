@@ -71,11 +71,11 @@ export function revealInSheet(el: HTMLElement): void {
 export const isEdited = (e: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): boolean =>
   e.value !== (e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue);
 
-/** 다시 그려도 초점을, values 면 적던 값까지 지킨다(함수면 그 칸만). 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
+/** 다시 그려도 초점과 적던 값을 지킨다. done(저장을 끝낸 폼, 전부면 "all") 안의 값만 버린다. 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
  *  줄을 더하고 빼는 묶음([data-hold])은 고쳤으면(data-dirty) 칸마다 옮기지 않고 그 묶음을 통째로 옮긴다. */
-function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentNode | null) => void {
+function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: ParentNode | null) => void {
   type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-  const wants = (e: Element) => (typeof values === "function" ? values(e) : values);
+  const wants = (e: Element) => done !== "all" && !done?.contains(e);
   const selOf = (e: HTMLElement): string | null => {
     const q = CSS.escape, d = e.dataset, form = e.closest("form")?.id, name = (e as Field).name;
     if (d.pay) return `[data-pay="${q(d.pay)}"]`;
@@ -94,8 +94,8 @@ function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentN
   };
   // 줄마다 같은 이름의 칸이 되풀이되는 표가 있어, 같은 칸 가운데 몇 번째인지도 함께 기억한다
   const nth = (sel: string, e: Element) => Array.from(root!.querySelectorAll(sel)).indexOf(e);
-  const blocks = values && root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants) : [];
-  const typed = values && root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
+  const blocks = root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants) : [];
+  const typed = root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
     const sel = selOf(e);
     return sel && isEdited(e) ? [[sel, nth(sel, e), e.value] as const] : [];
   }) : [];
@@ -110,13 +110,12 @@ function holdInputs(root: ParentNode | null, values: KeepTyped): (fresh: ParentN
   };
 }
 
-/** 적던 값을 지킬까: 전부·안 지킴·칸마다. */
-type KeepTyped = boolean | ((e: Element) => boolean);
 export interface Sheet {
   /** 지금 내용으로 다시 만든 HTML(통째로 그릴 때). 이어서 settle 을 부른다. */
   fresh(): string;
-  /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 보던 줄·기간·초점 그대로. typed 면 적던 값도. */
-  hold(typed?: KeepTyped): () => void;
+  /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 보던 줄·기간·초점·저장하지 않은 칸의 글 그대로.
+   *  글을 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(다른 해로 바꿈·파일을 가져옴). */
+  hold(done?: Element | "all"): () => void;
   /** 이 표만 다시. 내용이 같으면 그대로 두고, 달라졌으면 적던 값과 초점을 옮긴다. */
   redraw(): void;
   /** 바깥에서(찾아와서) 바뀐 펼침·기간을 기억한다. */
@@ -156,13 +155,13 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   root.addEventListener("input", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-hold]"); if (b) b.dataset.dirty = ""; });
   return {
     fresh: () => (html = draw()),
-    hold(typed = false) { const back = holdInputs(box(), typed); return () => { settle(); back(box()); }; },
+    hold(done) { const back = holdInputs(box(), done); return () => { settle(); back(box()); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
       if (!b) return;
-      if (next === html) { if (fill) { const back = holdInputs(b, false); show(b); back(b); } return; }   // 표는 같아도 펼친 내역(전표·까닭)은 달라졌을 수 있다
+      if (next === html) { if (fill) { const back = holdInputs(b); show(b); back(b); } return; }   // 표는 같아도 펼친 내역(전표·까닭)은 달라졌을 수 있다
       html = next;
-      const back = holdInputs(b, true), target = b.querySelector(".is-target")?.id;
+      const back = holdInputs(b), target = b.querySelector(".is-target")?.id;
       b.outerHTML = next;
       if (target) box()?.querySelector(`#${CSS.escape(target)}`)?.classList.add("is-target");   // 찾아온 줄 표시도 그대로(휴대폰에서 안 편 줄이면 moreTable 이 거기까지 편다)
       settle();
