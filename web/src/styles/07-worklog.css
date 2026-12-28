@@ -140,14 +140,14 @@
   .wl-doc .wl-work .grid { break-inside: auto; }
   .wl-doc .wl-work .grid tbody tr { break-before: auto; break-after: auto; }
 }
-/* 하루 흐름: 시간 줄 아래 전표별 목록(화면 전용) */
+/* 확인할 줄 아래 전표별 목록(화면 전용) */
 .wl-vlist { margin-top: 4px; }
 .wl-vlist > summary { cursor: pointer; font-size: 0.9em; text-decoration: underline; text-underline-offset: 2px; }
 @media screen { .wl-vlist .grid { margin-top: 6px; font-size: 0.92em; } }  /* no-print 전표 목록: 화면에만 */
+@media screen and (min-width: 861px) { :is(.wl-vlist, .wl-detail) > .tw { overflow: visible; } }  /* 전표가 많아 내려도 머리줄이 본문 칸 위에 붙게(.tw 의 가로 구르기가 막음) */
 
-/* 날짜 고르기(하루 흐름·기록 날짜별 보기): 브라우저 기본 모양 대신 사이트 입력 칸과 같은 높이·테(2026-12-02 사용자 「달력 표시가 왜 저래」) */
+/* 날짜 고르기(지난 일지): 브라우저 기본 모양 대신 사이트 입력 칸과 같은 높이·테(2026-12-02 사용자 「달력 표시가 왜 저래」) */
 .wl-period input[type="date"] { font: inherit; font-size: 14px; height: 36px; padding: 0 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); font-variant-numeric: tabular-nums; }
-.wl-period .wl-print { margin-left: auto; }
 /* 할 일 끝내기: 다 끝남 / 일부만 됨 · 이어서(2026-12-02) */
 .wl-fin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; }
 .wl-fin .lab { font-size: 13px; color: var(--muted); }
@@ -293,7 +293,7 @@
   .wl-brief .wl-part .tw { display: flex; }
   .wl-brief .wl-part .grid td.q { vertical-align: middle; }
 }
-/* 월간·연간의 날짜별 내역: 본인 화면에만 */
+/* 월간·연간의 날짜별 내역, 일일의 전표 내역: 본인 화면에만 */
 .wl-detail > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .wl-doc .wl-enc { margin: 22px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; }
 .wl-doc .wl-enc b { margin-right: 6px; }

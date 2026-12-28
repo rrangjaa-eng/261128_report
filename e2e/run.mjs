@@ -1376,16 +1376,41 @@ async function navChecks(page, log, vp) {
     const t = (body ? JSON.parse(body).data?.todos ?? JSON.parse(body).todos ?? [] : []).find((x) => x.id === id);
     if (t?.title !== "E2E 고친 할 일" || (want !== null && t?.due !== want)) problems.push(`고친 할 일 ${JSON.stringify(t)} (기한 ${want})`);
   });
-  // 오늘 작성분에서 하루 흐름(사용자 2026-12-08): 오른쪽 칸 작은 탭 「오늘 일지 | 사이트에서 한 일 | 하루 흐름」, 하루 흐름은 오늘 날짜 문서.
-  await step(`업무일지 · ${vp.name} · 오늘 하루 흐름 탭`, page, log, async (problems) => {
-    await go("#log/write"); await page.waitForTimeout(300);
-    const t = page.locator("[data-tview=flow]");
-    if (!(await t.count())) { problems.push("「하루 흐름」 탭 없음"); return; }
-    await t.click(); await page.waitForTimeout(300);
-    const r = await page.evaluate(() => ({ doc: !!document.querySelector(".wl-today-flow"), title: document.querySelector(".wl-today-flow")?.textContent?.includes("일일 업무 흐름"), right: !!document.querySelector(".wl-day2 #wl-todo-add") }));
-    if (!r.doc || !r.title || !r.right) problems.push(`하루 흐름 탭 ${JSON.stringify(r)}`);
-    await page.locator("[data-tview=list]").click(); await page.waitForTimeout(200);
-    if (await page.locator(".wl-today-flow").count()) problems.push("작성한 일지 탭으로 돌아가지 않음");
+  // 하루 흐름은 없앴다(사용자 2026-12-28). 거기에만 있던 전표 내역은 일일 업무 보고 아래 본인 화면에만: 초안이 없어도 보이고, 쪽 없이 이어지고(휴대폰은 15건씩), 업무 보고 인쇄에는 없음.
+  await step(`업무일지 · ${vp.name} · 일일 전표 내역`, page, log, async (problems) => {
+    await go("#log/flow"); await page.waitForTimeout(300);
+    if (!(await page.locator("[data-tview=site]").count()) || (await page.locator("[data-tview=flow]").count())) problems.push("옛 하루 흐름 주소가 「오늘」로 가지 않거나 탭이 남음");
+    await go("#log/report"); await page.locator('[data-rk="day"]').click(); await page.waitForTimeout(300);
+    const box = page.locator(".wl-detail"), rows = box.locator("tbody:not(.show-more) tr");
+    if ((await box.count()) !== 1) { problems.push("전표 내역 칸이 없음"); return; }
+    if (await rows.first().isVisible()) problems.push("처음부터 펼쳐져 있음");
+    await box.locator(":scope > summary").click(); await page.waitForTimeout(300);
+    const r = await box.evaluate((d) => { const trs = [...d.querySelectorAll("tbody:not(.show-more) tr")], vis = trs.filter((x) => x.offsetParent), t = d.querySelector(".grid"); return { head: d.querySelector("h3")?.textContent ?? "", all: trs.length, vis: vis.length, over: t.scrollWidth - t.parentElement.clientWidth, zero: vis.filter((x) => x.lastElementChild.textContent.trim() === "0").length }; });
+    if (!r.head.includes("입력한 전표") || !r.vis || r.vis !== ((vp.name === "phone") ? Math.min(15, r.all) : r.all) || r.zero || r.over > 1) problems.push(`전표 내역 ${JSON.stringify(r)}`);
+    if (!(vp.name === "phone")) {   // 전표가 많은 날: 내려도 머리줄이 붙어 있다
+      const top = await box.evaluate(async (d) => { const t = d.querySelector(".grid"), b = t.tBodies[0], add = []; for (let i = 0; i < 80; i++) { const c = b.rows[i % 5].cloneNode(true); add.push(c); b.append(c); }
+        let p = t.parentElement; while (p && !(/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1)) p = p.parentElement;
+        if (!p) return "구르는 칸 없음"; add[60].scrollIntoView({ block: "center" }); await new Promise((r) => requestAnimationFrame(r));
+        const gap = Math.round(t.tHead.getBoundingClientRect().top - p.getBoundingClientRect().top), th = Math.round(t.tHead.rows[0].cells[0].getBoundingClientRect().top - p.getBoundingClientRect().top); p.scrollTop = 0; add.forEach((x) => x.remove()); return { gap, th, cls: p.className }; });
+      if (typeof top === "string" || Math.abs(top.th) > 4) problems.push(`전표 내역 머리줄 ${JSON.stringify(top)}`);
+    }
+    if (process.env.E2E_SHOTS) await box.screenshot({ path: `${OUT}wl_day_vouchers_${vp.name}.png` });
+    await page.emulateMedia({ media: "print" });
+    if (await box.isVisible()) problems.push("전표 내역이 인쇄에 나옴");
+    await page.emulateMedia({ media: null });
+    // 전표 내역만 인쇄(사용자 2026-12-28 「전표 내역만 출력할 수 있는 방법이 있어?」): 화면이 몇 줄만 보이든 종이에는 모든 줄, 업무 보고는 없음.
+    await page.evaluate(() => { window.__print = window.print; window.print = () => { window.__sheet = document.querySelector("#print-sheet")?.outerHTML ?? ""; }; });
+    await box.locator("[data-vprint]").click(); await page.waitForTimeout(200);
+    const left = await page.locator("#print-sheet").count();
+    await page.evaluate(() => { window.print = window.__print; if (window.__sheet) { document.body.insertAdjacentHTML("beforeend", window.__sheet); document.body.classList.add("print-sheet-on"); } });
+    await page.emulateMedia({ media: "print" });
+    const p = await page.evaluate(() => { const s = document.querySelector("#print-sheet"), trs = [...(s?.querySelectorAll("tbody tr") ?? [])]; return { vis: trs.filter((x) => x.offsetParent).length, others: [...document.body.children].filter((x) => x !== s && x.offsetParent).length, over: Math.max(0, ...[...(s?.querySelectorAll(".grid") ?? [])].map((t) => t.scrollWidth - s.clientWidth)), px: Math.min(99, ...trs.map((x) => parseFloat(getComputedStyle(x.cells[0]).fontSize))), title: s?.querySelector("h1")?.textContent }; });
+    if (left || p.vis !== r.all || p.others || p.over > 1 || p.px < 12 || p.title !== "전표 내역") problems.push(`전표 내역 인쇄 ${JSON.stringify({ ...p, all: r.all, left })}`);
+    if (process.env.E2E_SHOTS && vp.name === "pc") { await page.emulateMedia({ media: null }); await page.pdf({ path: `${OUT}wl_voucher_sheet.pdf`, preferCSSPageSize: true }); }
+    await page.evaluate(() => { document.querySelector("#print-sheet")?.remove(); document.body.classList.remove("print-sheet-on"); });
+    await page.emulateMedia({ media: null }); await box.locator(":scope > summary").click();
+    await page.locator('[data-rk="week"]').click(); await page.waitForTimeout(200);
+    if (await page.locator('.wl-detail[data-fold="전표"]').count()) problems.push("주간에 전표 내역이 보임");
   });
   // 자동 초안(사용자 2026-12-25): 확인하면 일지 한 건, 안 씀은 표시로 남음.
   await step(`업무일지 · ${vp.name} · 확인할 줄(자동 초안)`, page, log, async (problems) => {

@@ -40,10 +40,9 @@ describe("한 가지 일 = 한 줄기", () => {
     const g = draftItems(w1, "week", "2099-01-05", "2099-01-11").find((i) => i.text.includes("가상 서류 회신 요청"))!.text;
     expect(g).toContain("남은 일: 가상 서류 받기(1. 8.까지)");
   });
-  it("하루 흐름: 할 일 완료는 그 일지 줄 하나(따로 완료 줄 없음)", () => {
+  it("하루 기록: 할 일 완료는 그 일지 줄 하나(따로 완료 줄 없음)", () => {
     const f = dayFlow(w2, null, "2099-01-07");
-    expect(f.items.map((x) => [x.kind, x.text])).toEqual([["할 일 완료", "가상 서류 받아 확인"]]);
-    expect(f.items[0]!.sub).toContain("끝낸 할 일: 가상 서류 받기 (1. 5. 등록)");
+    expect(f.map((x) => [x.kind, x.text])).toEqual([["일지", "가상 서류 받아 확인"]]);
   });
 });
 

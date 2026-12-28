@@ -5,7 +5,6 @@ import { periodWord } from "../calc/viewyear";
 import { editLine, newReport } from "./draft";
 import { DUTIES, DUTY_SCOPE } from "./duty";
 import { detailHtml, reportHtml } from "./paper";
-import { flowHtml } from "./flow";
 import { mergeWorklog } from "./store";
 import { setLedger } from "./ledger";
 import { whoHtml, whoOf } from "./uiParts";
@@ -41,7 +40,6 @@ describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내�
     expect(text(doc("week"))).toContain("|재무 담당 / 대표이사|");
     const w: Worklog = { ...wl, paper: { from: { dept: "관리팀", name: "가나다", title: "과장", at: t }, to: { dept: "", name: "라마바", title: "대표이사", at: t } } };
     for (const k of KINDS) expect(text(doc(k, w))).toContain("|관리팀 가나다 과장 / 라마바 대표이사|");
-    const f = flowHtml(w, null, D, D); expect(text(f)).toContain("|관리팀 가나다 과장 / 라마바 대표이사|"); expect(f).not.toMatch(/결재|approve/);
   });
   it("행 수정에서 뺀 줄은 첫 장에도 없고 고친 제목은 첫 장에도 나온다", () => {
     const h = doc("week", wl, (r) => { const k = (id: string) => r.items.find((x) => x.key.startsWith("w:") && x.refs.includes(id))!; const b = k("b");

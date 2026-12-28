@@ -3,7 +3,6 @@ import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { draftItems } from "./draft";
 import { buildHtml } from "./paper";
 import { newReport } from "./draft";
-import { dayFlow } from "./flow";
 
 // 테스트용 가상 자료(사용자 2026-12-01: 이어서 한 일지는 원래 건 아래로)
 const t = "2099-01-01T00:00:00Z";
@@ -34,10 +33,5 @@ describe("이어서 기록한 일지는 원래 건 아래", () => {
     const g = tx.find((s) => s.includes("1. 2. 시작: 가상 대금 차이 발견"))!;
     expect(g).toContain("1. 6. 진행: 가상 거래처에 확인 요청");
     expect(tx.join("\n")).not.toContain("이전:");
-  });
-  it("하루 흐름: 이어서 한 일지에 원래 건 줄", () => {
-    const f = dayFlow(wl, null, "2099-01-06");
-    expect(f.items.find((x) => x.text.startsWith("가상 거래처에 확인 요청"))!.sub![0]).toBe("원래 건: 1. 2. 가상 대금 차이 발견");
-    expect(f.items.find((x) => x.text.startsWith("다른 일"))!.sub!.join()).not.toContain("원래 건");
   });
 });
