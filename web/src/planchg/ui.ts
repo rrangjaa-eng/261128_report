@@ -16,12 +16,13 @@ export function mountPlanChanges(el: HTMLElement, o: { today: () => string; /** 
   let seq = 0;
   const sheet = mountSheet(el, SHEET_ID, "chgSpan", () => (ctx ? renderPlanChanges(ctx, o.week(), cached?.error) : ""));
   const say = (t: string) => { ctx = null; el.innerHTML = `<p class="meta">${esc(t)}</p>`; };
-  return {
-    async show(all: Captures, fixes: CheckFixes | null, change?: string) {
+  let last: [Captures, CheckFixes | null] | null = null;
+  const page = {
+    async show(all: Captures, fixes: CheckFixes | null) {
       const my = ++seq;
-      // 모은 자료가 바뀌면 서버가 기록을 새로 채웠을 수 있으니 다시 받는다. 그 밖에는 받은 것을 쓴다.
+      last = [all, fixes];
       if (!o.log.has()) say("자금계획 행 기록을 받는 중…");
-      const r = await o.log.get(change === "data");
+      const r = await o.log.get();
       if (my !== seq) return;
       cached = r;
       const now = nowPlan(all);
@@ -38,4 +39,6 @@ export function mountPlanChanges(el: HTMLElement, o: { today: () => string; /** 
     /** 보고 모델(지난 보고·금요일 출금 체크·고친 값)만 바뀐 때. */
     redraw() { if (ctx) { sheet.redraw(); ft.applyAll(); } },
   };
+  o.log.onRenew(() => { if (last) void page.show(...last); });
+  return page;
 }
