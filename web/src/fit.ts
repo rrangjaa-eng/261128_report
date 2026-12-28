@@ -27,6 +27,10 @@ export function fitPage(page: HTMLElement): void {
   let at = kids.findIndex((c) => c.matches(SPLIT) && !c.classList.contains("fit-scroll"));
   if (at >= 0) at += 1;
   else { at = 0; while (at < kids.length && (kids[at].matches(TOP) || kids[at].hidden)) at++; }
+  // 높이를 이어받는 표시는 감쌀 것이 없어도 단다: 이미 감싼 칸을 가진 상자(본인 확인표)가 다른 화면의 자리로 옮겨 오면 그 자리의 껍데기에는 아직 없다.
+  page.classList.add("fit");
+  flow.classList.add("fit-flow");
+  if (flow !== page) for (let p = flow.parentElement; p && p !== page; p = p.parentElement) p.classList.add("fit-flow");   // 감싼 사이에 끼인 껍데기(page→flow 사이)도
   const rest = kids.slice(at).filter((c) => c !== box);
   if (!rest.length && box) return;
   if (!box) {
@@ -44,10 +48,6 @@ export function fitPage(page: HTMLElement): void {
     was.focus({ preventScroll: true });
     if (from !== null) was.setSelectionRange(from, to);
   }
-  page.classList.add("fit");
-  flow.classList.add("fit-flow");
-  // 감싼 사이에 끼인 껍데기(page→flow 사이)도 높이를 이어받게
-  if (flow !== page) for (let p = flow.parentElement; p && p !== page; p = p.parentElement) p.classList.add("fit-flow");
   if (y) box.scrollTop = y;
 }
 

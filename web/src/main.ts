@@ -29,7 +29,7 @@ import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
-import { pageTable } from "./secTabs";
+import { moreTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
 import { lead, needCount, payInfo, renderCheck, srcText } from "./report/readiness";
@@ -482,8 +482,8 @@ function drawData() {
   uploadPage?.draw();
   syncSrcButtons();
 }
-// 자료별 항목을 펼치면 칸 표를 쪽으로(한 번에 하나만 열린다). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
-$("sources").addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.matches(".src-grid > details")) pageTable(d.querySelector("table"), 12); }, true);
+// 자료별 항목을 펼치면 칸 표도 휴대폰에서 15건씩(한 번에 하나만 열린다). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
+$("sources").addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.matches(".src-grid > details")) moreTable(d.querySelector("table")); }, true);
 
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
 const recalc = makeRecalc([

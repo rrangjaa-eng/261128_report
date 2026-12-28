@@ -75,7 +75,7 @@ function steps(r: ChangeRow, year: number): string {
 const nameCell = (r: ChangeRow, x: string) => `<td>${caret(esc(r.trade || r.tradeCode), esc(x))}</td>`;
 const attrsOf = (r: ChangeRow, k: string[], g: string[], s: Record<string, number | string | null>) => ftAttrs({ k, g, q: `${r.trade} ${r.tradeCode} ${r.key}`, by: { side: `${sideOf(r)}|${SIDES[sideOf(r)]}` },
   s: { name: r.trade || r.tradeCode, was: r.firstDate, now: r.nowDate, wasA: r.firstAmt, nowA: r.nowAmt, ...s } });
-const wrap = (id: string, o: Omit<FtOpt, "find" | "ph" | "limit" | "by">, headCells: string, html: string) => ftWrap(id, { find: "거래처·코드", ph: "거래처·코드", limit: 200, ...o,
+const wrap = (id: string, o: Omit<FtOpt, "find" | "ph" | "by">, headCells: string, html: string) => ftWrap(id, { find: "거래처·코드", ph: "거래처·코드", ...o,
   by: { options: [{ k: "side", label: "입금·출금" }], shut: [], always: [`0|${SIDES[0]}`, `1|${SIDES[1]}`], head: `<tr class="ft-gh sum">${ghName("건")}${headCells}</tr>` } }, html);
 
 function lastSpan(c: PlanCtx, b: Bridge | null): Span {

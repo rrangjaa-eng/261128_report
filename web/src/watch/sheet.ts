@@ -52,7 +52,7 @@ function rowsTable(c: WatchCtx, id: "chg" | "all", rows: readonly WatchRow[], fo
   const tr = rows.map((r) => { const x = `${id === "chg" ? "c" : "a"}-${r.key}`;
     return pair(x, `<td title="${esc(r.label)}">${caret(esc(r.label), x)}</td>${nTd("지금", unitText(r.now, r.unit), " tot")}${nTd("작년", unitText(r.prev, r.unit))}${two ? nTd("재작년", unitText(r.prev2 ?? null, r.unit)) : ""}${nTd(DIFF(two), diffText(r))}<td class="wy">${r.say ? `<b>${esc(r.say)}</b> ` : ""}${esc(r.why)}</td>`,
       two ? 6 : 5, "", ftAttrs({ q: `${r.label} ${OLD_NAMES[r.key] ?? ""}`, by: { g: `${groups.indexOf(r.group) + 1}|${r.group}` } }), r.flag ? "kid nd" : "kid"); }).join("");
-  return ftWrap(`watch-${id}`, { find: "항목 이름", ph: "항목 이름", limit: 200, by: { options: [{ k: "g", label: "묶음" }], shut: [], head: `<tr class="ft-gh sum">${ghName("개")}<td class="n tot"></td>${`<td class="n"></td>`.repeat(two ? 3 : 2)}<td class="wy"></td></tr>` } },
+  return ftWrap(`watch-${id}`, { find: "항목 이름", ph: "항목 이름", by: { options: [{ k: "g", label: "묶음" }], shut: [], head: `<tr class="ft-gh sum">${ghName("개")}<td class="n tot"></td>${`<td class="n"></td>`.repeat(two ? 3 : 2)}<td class="wy"></td></tr>` } },
     `<table class="csh csh-t csh-watch">${head(two)}<tbody>${tr}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`);
 }
 const monthPick = (c: WatchCtx, id: string) => `<form id="wf-${id}" class="cs-pick"><label><span class="vh">견주는 기간</span><select name="to" data-k="to" aria-label="견주는 기간">${Array.from({ length: c.last }, (_, i) => c.last - i).map((m) => `<option value="${m}"${m === c.to ? " selected" : ""}>${m}월 마감까지</option>`).join("")}</select></label></form>`;

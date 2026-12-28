@@ -2,7 +2,7 @@
 // 표 안에서 펼치는 대신 오른쪽 서랍에 그 줄의 값·계산 방법·근거 분개장 줄을 보인다. 지금 보던 표를 떠나지 않는다.
 // 값은 화면에 그린 것을 그대로 옮긴다(여기서 다시 계산하지 않음).
 import { escapeText as esc } from "./escape";
-import { pageTable, secTabs, type SecDef } from "./secTabs";
+import { moreTable, secTabs, type SecDef } from "./secTabs";
 import { cnt } from "./calc/money";
 import { isRowOff, unpagedHtml } from "./pager";
 
@@ -61,11 +61,11 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[], checkOf: 
   const goLink = (hash?: string | null) => hash ? `<p class="proof-go"><a class="btn sm" href="${esc(hash)}">화면에서 보기</a></p>` : "";
   function reveal(t: string, html: string, mark?: Element | null, tabs?: SecDef[]) {
     title.textContent = t;
-    // 화면 표에서 옮겨 온 HTML의 쪽 나누기 흔적은 뺀다(pager.ts unpagedHtml 한 곳).
+    // 화면 표에서 옮겨 온 HTML의 화면 전용 표시(접은 묶음·더 보기)는 뺀다(pager.ts unpagedHtml 한 곳).
     body.innerHTML = unpagedHtml(html);
-    // 값과 근거 전표를 작은 탭으로, 긴 전표는 쪽으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
+    // 값과 근거 전표를 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     secTabs(body, "proof", tabs ?? [{ title: "요약", start: "*" }, { title: "근거 전표", start: "h3.proof-h" }], false);
-    body.querySelectorAll<HTMLTableElement>(".proof-ev > table").forEach((t) => pageTable(t));
+    body.querySelectorAll<HTMLTableElement>(".proof-ev > table").forEach((t) => moreTable(t));
     document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof"));
     mark?.classList.add("is-proof");
     show(true);

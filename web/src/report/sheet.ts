@@ -2,7 +2,7 @@
 // 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)·자료(dataSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
 import { esc, md } from "./format";
 import { keepGet, keepSet } from "../keep";
-import { pageTable } from "../secTabs";
+import { moreTable } from "../secTabs";
 
 // ───────── 그리기 ─────────
 
@@ -111,7 +111,7 @@ type KeepTyped = boolean | ((e: Element) => boolean);
 export interface Sheet {
   /** 지금 내용으로 다시 만든 HTML(통째로 그릴 때). 이어서 settle 을 부른다. */
   fresh(): string;
-  /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 긴 표를 쪽으로, 보던 줄·기간·초점 그대로. typed 면 적던 값도. */
+  /** 통째로 다시 그리기 전에 부른다. 돌려받은 함수는 그린 뒤: 보던 줄·기간·초점 그대로. typed 면 적던 값도. */
   hold(typed?: KeepTyped): () => void;
   /** 이 표만 다시. 내용이 같으면 그대로 두고, 달라졌으면 적던 값과 초점을 옮긴다. */
   redraw(): void;
@@ -120,22 +120,22 @@ export interface Sheet {
 }
 /** 표 한 장의 움직임. root 는 다시 그려도 남는 바깥 칸, draw 는 #id 표의 HTML. 고른 기간은 keepKey 로 이 브라우저에 기억.
  *  fill(줄 x) = 펼칠 때 만드는 내역(계정마다 전표 수백 줄처럼 미리 다 그리면 무거운 것). null 이면 이미 그려 둔 내역 그대로.
- *  after(내역 줄) = 만든 내역에 작은 탭을 다는 일(보인 뒤, 쪽으로 나누기 전). 표의 data-pk = 보던 쪽을 기억하는 이름(없으면 그 줄의 몇 번째 표인지). */
+ *  after(내역 줄) = 만든 내역에 작은 탭을 다는 일(보인 뒤). 표의 data-pk = 휴대폰에서 편 건수를 기억하는 이름(없으면 그 줄의 몇 번째 표인지). */
 export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw: () => string, fill?: (x: string) => string | null, after?: (xr: HTMLElement) => void): Sheet {
   let open: string | null = null, html = "", span = keepGet<string>(keepKey) ?? null;
   const box = () => root.querySelector<HTMLElement>(`#${id}`);
-  // 펼친 칸의 긴 표는 10줄씩 쪽으로(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
-  const pages = (xr: HTMLElement) => xr.querySelectorAll<HTMLTableElement>("table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => pageTable(t, 10, { fixed: true, key: t.dataset.pk ?? `${id}|${xr.id}|${i}` }));
-  const filled = new WeakMap<HTMLElement, string>();   // 같은 내역이면 다시 만들지 않는다(보던 쪽·펴 둔 설명 그대로)
+  // 펼친 칸의 긴 표는 휴대폰에서 15건씩 더 보기(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
+  const longs = (xr: HTMLElement) => xr.querySelectorAll<HTMLTableElement>("table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => moreTable(t, { key: t.dataset.pk ?? `${id}|${xr.id}|${i}` }));
+  const filled = new WeakMap<HTMLElement, string>();   // 같은 내역이면 다시 만들지 않는다(편 건수·펴 둔 설명 그대로)
   const show = (b: HTMLElement) => {
     const xr = open === null ? null : b.querySelector<HTMLElement>(`#${CSS.escape(`x-${open}`)}`), body = xr && fill ? fill(open!) : null;
     openRow(b, open);
-    if (xr && body !== null && filled.get(xr) !== body) { filled.set(xr, body); xr.querySelector("td")!.innerHTML = body; after?.(xr); pages(xr); }
+    if (xr && body !== null && filled.get(xr) !== body) { filled.set(xr, body); xr.querySelector("td")!.innerHTML = body; after?.(xr); longs(xr); }
   };
   const settle = () => {
     const b = box();
     if (!b) return;
-    b.querySelectorAll<HTMLElement>("tr.xr").forEach(pages);
+    b.querySelectorAll<HTMLElement>("tr.xr").forEach(longs);
     show(b);
     if (span && b.querySelector(`[data-span="${CSS.escape(span)}"]`)) showSpan(b, span);
   };
@@ -160,7 +160,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
       html = next;
       const back = holdInputs(b, true), target = b.querySelector(".is-target")?.id;
       b.outerHTML = next;
-      if (target) box()?.querySelector(`#${CSS.escape(target)}`)?.classList.add("is-target");   // 찾아온 줄 표시도 그대로(쪽은 pageTable 이 연다)
+      if (target) box()?.querySelector(`#${CSS.escape(target)}`)?.classList.add("is-target");   // 찾아온 줄 표시도 그대로(휴대폰에서 안 편 줄이면 moreTable 이 거기까지 편다)
       settle();
       back(box());
     },

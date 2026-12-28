@@ -119,7 +119,7 @@ export function renderTransfer(s: TransferState): string {
     return pair(x, `<td><input type="checkbox" data-pick="${esc(p.id)}"${checked ? " checked" : ""} aria-label="${esc(name)} 이체">${caret(esc(name), x)}</td>${tTd("내용", what || "—")}${tTd("은행과 계좌", bank)}${tTd("예금주", kinds[0]?.holder || "—")}${dTd("마지막 이체", sent ? md(toIso(sent)) : "—")}${nTd("금액", amt(p.amount), " tot")}<td class="wy">${say.length ? say.join(" ") : ""}${quiet.length ? `${say.length ? " " : ""}<span class="meta">${quiet.join(" ")}</span>` : ""}</td>`, COLS, body, attrs, say.length ? "nd" : checked ? "" : "off");
   };
   const rows = picks.map(row).join(""), total = sumOf(on), out = sumOf(lines), unknown = on.filter((p) => !skip.has(p.key) && !blockOf.has(p.id) && !s.pays?.get(p.key)?.known).length;
-  const table = s.picks.length ? ftWrap("pay", { find: "거래처·내용", limit: 40 },
+  const table = s.picks.length ? ftWrap("pay", { find: "거래처·내용" },
     `<table class="csh csh-t csh-tr"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("내용", "what", 1), "t")}${th("은행과 계좌", "t")}${th("예금주", "t")}${th(ftSort("마지막 이체", "sent"), "d")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것", "wy")}</tr></thead><tbody>${rows}</tbody>
 <tfoot><tr class="sum"><td>고른 것<small>${cnt(on.length)}건</small></td><td></td><td></td><td></td><td></td>${nTd("금액", amt(total), " tot")}<td class="wy">${ready && out !== total ? `파일에는 ${cnt(lines.length)}행, ${wonT(out)}을 넣습니다.` : ""}</td></tr></tfoot></table>`)
     : "";
@@ -178,7 +178,7 @@ function savedSpan(s: TransferState, openX: string | null, warnOf: (ids: string[
       ACC_COLS, body, ` id="r-${x}"${ftAttrs({ q: `${a.code} ${a.name} ${a.bank} ${a.holder}`, s: { name: a.name, code: a.code, bank: a.bank, sent: sent ?? null } })}`, warns.length ? "nd" : "");
   };
   const rows = accs.map(row).join("");
-  const table = accs.length ? ftWrap("pay-accounts", { find: "거래처코드·거래처·예금주", limit: 40 },
+  const table = accs.length ? ftWrap("pay-accounts", { find: "거래처코드·거래처·예금주" },
     `<table class="csh csh-t csh-ac"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("거래처코드", "code", 1), "t")}${th(ftSort("은행과 계좌", "bank", 1), "t")}${th("예금주", "t")}${th(ftSort("마지막 이체", "sent"), "d")}${th("확인할 것", "wy")}${th(`<span class="vh">할 일</span>`, "act")}</tr></thead><tbody>${rows}</tbody></table>`) : `<p class="meta">아직 저장한 계좌가 없습니다.</p>`;
   return { k: "acc", name: `저장된 계좌 ${cnt(n)}곳`, title: `저장된 거래처 계좌 ${cnt(accs.length)}개`, lead: need ? `확인할 계좌가 ${cnt(need)}개 있습니다. 계좌번호는 끝 4자리만 보입니다.` : "거래처코드로 이어 이체 파일에 넣습니다. 계좌번호는 끝 4자리만 보입니다.",
     go: `<button type="button" class="btn" data-act="new">계좌 더하기</button>`,

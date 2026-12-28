@@ -26,7 +26,7 @@ import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
-import { pageReveal, stabReveal } from "../secTabs";
+import { moreReveal, stabReveal } from "../secTabs";
 import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
@@ -65,10 +65,10 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   const part = el.closest<HTMLElement>(".opart")?.dataset.opart ?? null;
   if (part) showPart(root, part);
   revealInSheet(el);
-  reveal(el);   // 부분과 기간이 보인 뒤에(표의 쪽은 보이는 높이로 맞춘다)
+  reveal(el);   // 부분과 기간이 보인 뒤에
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
   stabReveal(el);
-  pageReveal(el);
+  moreReveal(el);
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
   el.scrollIntoView?.({ block: "center" });
