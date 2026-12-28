@@ -220,6 +220,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (f instanceof HTMLSelectElement) Array.from(f.options).forEach((o) => { o.defaultSelected = o.selected; });
     else f.defaultValue = f.value;
   };
+  /** 화면에 보이는 결산의 해. 저장은 늘 이 해로 한다(다시 계산하는 사이 model 은 이미 다른 해일 수 있다). */
+  const yearShown = () => Number(el.querySelector<HTMLElement>("[data-year]")!.dataset.year);
   /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(파일을 가져옴). 해가 바뀌면 앞 해의 글은 옮기지 않는다(결산 표의 data-year).
    *  펼친 칸(details)은 순서로 기억해 다시 펼친다. */
   const draw = async (done?: Element | "all") => {
@@ -318,7 +320,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         const k = c.dataset.rk as RuleKey | `credit:${string}`;
         return [k, k.startsWith("credit:") ? null : readRuleInput(formEl, k as RuleKey)];
       });
-      const year = model?.st.year ?? Number(today.slice(0, 4));
+      const year = yearShown();
       let r: Awaited<ReturnType<typeof confirmRules>>;
       try { r = await confirmRules(backend, year, picks, { by: val("[data-law-by]") === "자료" ? "자료" : "세무사", src: val("[data-law-src]"), who: val("[data-law-who]"), effective: val("[data-law-eff]"), memo: val("[data-law-memo]"), at: today }); }
       catch { r = { ok: false, error: "이 브라우저에 저장하지 못했습니다." }; }
@@ -332,7 +334,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     ev.preventDefault();
     const cells = fieldsIn(formEl).map((f): FormCell => ({ key: f.dataset.q!, value: f.value, edited: isEdited(f) }));
     const drawn = formEl.querySelector<HTMLElement>(".sh-rows")?.dataset.rows?.split(",").filter(Boolean);
-    try { await changeAnswers(backend, Number(formEl.closest<HTMLElement>("[data-year]")!.dataset.year), (a) => applyForm(a, cells, drawn)); }
+    try { await changeAnswers(backend, yearShown(), (a) => applyForm(a, cells, drawn)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
     await redraw(formEl);
   });
@@ -344,7 +346,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (!kind || !input.files?.length) return;
     const note = (t: string) => { const n = (el.querySelector<HTMLElement>(`[data-import="${kind}"]`) ?? input).closest(".import")?.querySelector<HTMLElement>("[data-import-note]"); if (n) n.textContent = t; };
     try {
-      const year = model?.st.year ?? Number(today.slice(0, 4));
+      const year = yearShown();
       const notes: string[] = [], got: ReturnType<typeof importAnswers>[] = [];
       // 「한꺼번에 고르기」(old)는 파일 이름으로 종류를 가른다. 가져오지 않는 파일은 까닭을 적는다.
       for (const file of Array.from(input.files)) {
