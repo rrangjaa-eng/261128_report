@@ -85,9 +85,11 @@ try {
   assert.equal(await week.locator("#report-period").inputValue(), old);
   // 작성·수신 이름(사용자 카드 2026-12-28): 대표 보고에서 고치면 바로 바뀌고, 확정한 문서의 이름은 그대로다.
   const who = (page) => page.locator("#report .kdoc-info").first().innerText();
-  const name = async (page, v) => {
+  const signs = (page, root = "#report") => page.locator(`${root} .approve`).first().evaluate((t) => [...t.querySelectorAll("th:not(.approve-side)")].map((x) => x.textContent));
+  const name = async (page, v, title) => {
     await page.locator("#report-who").click();
     await page.locator('input[name="from-name"]').fill(v);
+    if (title) await page.locator('input[name="from-title"]').fill(title);
     await page.locator('dialog[open]:has(input[name="from-name"]) button[value="ok"]').click();
     await page.locator("#report .kdoc-info", { hasText: v }).first().waitFor();
   };
@@ -102,19 +104,21 @@ try {
     assert.ok(over.r <= over.w, `조작 줄 넘침 ${JSON.stringify(over)}`); if (process.env.SHOT) console.log(over);
   }
   await yr.setViewportSize({ width: 1440, height: 900 });
-  await name(yr, "가나다");
-  assert.match(await who(yr), /가나다 재무 담당 \/ 대표이사/);
+  assert.deepEqual(await signs(yr), ["담당", "대표이사"]);
+  await name(yr, "가나다", "실장");
+  assert.deepEqual(await signs(yr), ["실장", "대표이사"]);
+  assert.match(await who(yr), /가나다 실장 \/ 대표이사/);
   await submit(yr);
-  await name(yr, "라마바");
+  await name(yr, "라마바", "이사");
   assert.equal(await yr.locator("#report-confirm").textContent(), "제출 확정");
   await go(yr, "month"); await yr.locator("#report .kdoc-title", { hasText: "월간" }).waitFor();
-  assert.match(await who(yr), /라마바 재무 담당/);
+  assert.match(await who(yr), /라마바 이사/);
   await go(yr, "team"); await yr.locator("#report .kdoc-title", { hasText: "실적 보고" }).waitFor();
-  assert.match(await who(yr), /라마바 재무 담당/);
-  await yr.evaluate(() => { location.hash = "#mgmt/week"; }); await yr.locator("#mgmt .kdoc-info", { hasText: "라마바" }).waitFor();
+  assert.match(await who(yr), /라마바 이사/);
+  await yr.evaluate(() => { location.hash = "#mgmt/week"; }); await yr.locator("#mgmt .kdoc-info", { hasText: "라마바" }).waitFor(); assert.deepEqual(await signs(yr, "#mgmt"), ["이사", "대표이사"]);
   await yr.evaluate(() => { location.hash = `#report/year/${new Date(Date.now() + 9 * 3600e3).getUTCFullYear()}/p`; });
   await yr.locator("#report-reprint").waitFor();
-  assert.match(await who(yr), /가나다 재무 담당/);
+  assert.match(await who(yr), /가나다 실장/); assert.deepEqual(await signs(yr), ["실장", "대표이사"]); // 확정한 문서의 결재란도 그대로
   assert.equal(await yr.locator("#report-who").count(), 0);
   // 이름을 다 읽기 전에 확정을 눌러도 읽은 이름으로 확정한다. 다 읽을 때까지 두 번 눌러도 한 판만 남는다.
   const paper = { from: { dept: "", name: "사아자", title: "실장", at: "2026-01-01T00:00:00Z" } };

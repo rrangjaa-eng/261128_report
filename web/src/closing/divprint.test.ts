@@ -31,6 +31,11 @@ describe("배당 설명 한 장", () => {
     expect(h).toContain("<th>수신</th><td>대표이사</td>");
     expect(dividendSheet(m, { to: { dept: "", name: "라<마", title: "사장", at: "" } })).toContain("<th>수신</th><td>라&lt;마 사장</td>");
   });
+  it("결재란은 적어 둔 직함, 없으면 담당·대표이사", () => {
+    expect(h).toContain("<th>담당</th><th>대표이사</th>");
+    const w = (title: string) => ({ dept: "", name: "가나다", title, at: "" });
+    expect(dividendSheet(m, { from: w("실장"), to: w("사장") })).toContain("<th>실장</th><th>사장</th>");
+  });
   it("배당 총액별 세금·건강보험료 표가 들어 있다", () => {
     expect(h).toContain("배당 총액별 세금·건강보험료");
     expect(h).toContain("건강보험료");
