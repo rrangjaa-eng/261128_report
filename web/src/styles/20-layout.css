@@ -124,7 +124,9 @@
 .csh.csh-up > tbody > tr > td.act, .csh-up .xr td.act { text-align: right; white-space: nowrap; }
 .csh-up td.act .btn + .btn { margin-left: 6px; }
 .csh-up > tbody > tr.kid > td.wy > b { font-weight: 600; }
-.up-say:has(> p:not(:empty)) { margin: 0 0 10px; }
+/* 결과 글은 표 아래쪽 단추를 눌러도 보이게 구르는 칸 위에 붙는다. 붙은 동안 표 머리줄은 붙지 않는다(반쯤 겹치지 않게). */
+.up-say:has(> p:not(:empty)) { position: sticky; top: 0; z-index: 4; max-height: 40vh; overflow: auto; margin: 0 0 10px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--rule); }
+#upload:has(> .up-say > p:not(:empty)) .csh-up > thead th { position: static; }
 #upload[aria-busy="true"] .btn { color: var(--muted); cursor: progress; }
 .up-say > p { margin: 0; }
 #upload.is-over .sheet-box { outline: 2px solid var(--ink); outline-offset: 4px; }
