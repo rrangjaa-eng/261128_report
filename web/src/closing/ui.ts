@@ -3,7 +3,7 @@
 import { failed } from "../failNote";
 import { seoulYmd, toIso } from "../calc/util";
 import { secTabs } from "../secTabs";
-import { isEdited, markSaved, mountSheet } from "../report/sheet";
+import { isEdited, markSaved, sentFields, mountSheet } from "../report/sheet";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
@@ -189,15 +189,16 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   };
   /** 화면에 보이는 결산의 해. 저장은 늘 이 해로 한다(다시 계산하는 사이 model 은 이미 다른 해일 수 있다). */
   const yearShown = () => Number(el.querySelector<HTMLElement>("[data-year]")!.dataset.year);
-  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(파일을 가져옴). 해가 바뀌면 앞 해의 글은 옮기지 않는다(결산 표의 data-year).
+  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 저장한 글은 그리기 전에 sentFields 가 「저장된 값」으로 돌려 둔다(그 뒤에 적은 글은 남는다). 해가 바뀌면 앞 해의 글은 옮기지 않는다(결산 표의 data-year).
    *  펼친 칸(details)은 순서로 기억해 다시 펼친다. */
   let chain: Promise<void> = Promise.resolve();   // 쉬어 가며 세므로 차례로 그린다(앞 그림이 새 값을 덮지 않게)
-  const draw = (done?: Element | "all") => {
-    const p = chain.then(() => drawOnce(done));
+  const draw = () => {
+    const p = chain.then(drawOnce);
     chain = p.catch(() => {});
     return p;
   };
-  const drawOnce = async (done?: Element | "all") => {
+  const drawOnce = async () => {
+    const caps = captures, day = today;   // 세는 사이 새 자료가 와도 한 그림은 한 자료로(새 자료는 다음 차례가 그린다)
     const stored = await loadAnswers(backend);
     const rs = await loadRuleState(backend);
     let m;
@@ -208,13 +209,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const fixes = readFixes(await readNoted(backend, FIXES_KEY, "점검에서 직접 정한 것")); // 점검에서 직접 이은 프로젝트·거래처
     const budgetStore = readBudgetStore(await readNoted(backend, BUDGET_KEY, "예산 기준"));
     forecastStale = false;   // 세는 사이 전망이 또 바뀌면 다시 켜진다
-    try { m = await job(buildClosingParts(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecast, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes })).slowly(); }
+    try { m = await job(buildClosingParts(caps, stored, day, { minCash: typeof mc === "number" ? mc : null, forecast, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes })).slowly(); }
     catch (e) { model = null; setMeta(""); el.innerHTML = `<section class="closing"><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     await breathe();
     model = m;
     if (!m) { setMeta(""); el.innerHTML = `<section class="closing"><p class="meta">분개장을 수집하면 계산합니다.</p></section>`; return; }
     let payError = "";
-    try { taxesM = buildTaxes(captures, today, m.schedule, fixes); }
+    try { taxesM = buildTaxes(caps, day, m.schedule, fixes); }
     catch (e) { taxesM = null; payError = `세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e)}`; }
     // 예상과 실제 대조: 한 해가 안 끝난 장부일 때 그달의 연말 어림을 한 줄 남긴다(같은 달은 마지막 값, 값이 같으면 다시 쓰지 않음).
     // 읽기에 실패하면 기록을 건너뛴다(빈 기록으로 덮어쓰면 지난 전망이 모두 지워진다).
@@ -223,7 +224,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     //   기록은 늘 올해 결산 것(thisYearEst) — 화면이 작년 결산을 보여도 올해 1월 연말 어림을 남긴다(연도 넘어갈 때 점검 바).
     const est = m.thisYearEst;
     if (got.ok && est && mayLog()) {   // 최신 자료인지 확인하지 못했으면 남기지 않는다(옛 자료의 어림이 이번 달 기록을 덮지 않게)
-      const e: EstimateLog = { ...est, month: today.slice(0, 6), day: today };
+      const e: EstimateLog = { ...est, month: day.slice(0, 6), day };
       const old = log.find((x) => x.year === e.year && x.month === e.month);
       if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) {
         log = logEstimate(log, e);
@@ -234,13 +235,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     // 대표 월간·연간 「지난달 전망과 견줌」: 같은 해 이번 달 앞의 마지막 연말 어림(확정 + 확보 매출).
     // 계산 결과는 같은 입력이면 함께 쓰는 값이라 고치지 않고 사본에 붙인다.
     //   대표 보고는 보고하는 해의 전망(outlooks)을 고르므로 해마다 그 해 기록에서 붙인다(해마다 그 해 기록의 지난달 어림).
-    const ym = today.slice(0, 6);
+    const ym = day.slice(0, 6);
     m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.outlook.year, ym) }, outlooks: m.outlooks.map((o) => ({ ...o, prev: prevEstimate(log, o.year, ym) })) };
     model = m;
     setMeta(closingMeta(m));
     const answers = answersFor(stored, m.st.year) as Record<string, unknown>;
     answersNow = answers; valuesNow = closingValues(m, answers);
-    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold(done);
+    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold();
     view = () => renderClosing(shownM, { part, taxes: taxesM, payError, law, busy, log, values: valuesNow, vals: { on: onVals, ...values.view() } });
     // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
     const all = () => Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));
@@ -266,7 +267,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     values.apply();
     if (waiting) { if (onVals) goValue(waiting); else goSec(part, waiting); waiting = null; }
   };
-  const redraw = async (done?: Element | "all") => { await draw(done); onModel(model); };
+  /** 저장한 뒤 다시. sent = 보낸 값(sentFields). */
+  const redraw = async (sent?: () => void) => { sent?.(); await draw(); onModel(model); };
   const values = wireValues(el, {
     drawing: () => drawing,
     now: () => (model ? { year: yearShown(), model, answers: answersNow, values: valuesNow } : null),
@@ -302,22 +304,22 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         const k = c.dataset.rk as RuleKey | `credit:${string}`;
         return [k, k.startsWith("credit:") ? null : readRuleInput(formEl, k as RuleKey)];
       });
-      const year = yearShown();
+      const year = yearShown(), sent = sentFields(el, formEl);
       let r: Awaited<ReturnType<typeof confirmRules>>;
       try { r = await confirmRules(backend, year, picks, { by: val("[data-law-by]") === "자료" ? "자료" : "세무사", src: val("[data-law-src]"), who: val("[data-law-who]"), effective: val("[data-law-eff]"), memo: val("[data-law-memo]"), at: today }); }
       catch { r = { ok: false, error: "이 브라우저에 저장하지 못했습니다." }; }
       if (!r.ok) { msg.textContent = r.error; return; }
-      await redraw(formEl);
+      await redraw(sent);
       const m2 = el.querySelector<HTMLElement>("[data-law-msg]");
       if (m2) m2.textContent = `${cnt(r.n)}개 저장했습니다. 계산에 바로 반영했습니다.`;
       return;
     }
     if (!formEl.matches("form.closing-form.year")) return;
     ev.preventDefault();
-    const cells = fieldsIn(formEl).map((f): FormCell => ({ key: f.dataset.q!, value: f.value, edited: isEdited(f) }));
+    const cells = fieldsIn(formEl).map((f): FormCell => ({ key: f.dataset.q!, value: f.value, edited: isEdited(f) })), sent = sentFields(el, formEl);
     try { await changeAnswers(backend, yearShown(), (a) => applyForm(a, cells)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
-    await redraw(formEl);
+    await redraw(sent);
   });
   // 결산할 해는 고르면 바로 다시 계산
   el.addEventListener("change", (ev) => { (ev.target as HTMLInputElement).closest<HTMLFormElement>("form.year")?.requestSubmit(); });

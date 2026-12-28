@@ -41,3 +41,23 @@ export function job<T>(parts: Generator<void, T, void>): Job<T> {
     done: () => end !== null,
   };
 }
+
+/** 화면 하나를 쉬어 가며 다시 세는 일. 한 번에 하나만 돈다: 도는 사이 다시 부르면 따로 시작하지 않고, 도는 것이 가장 나중 자료로 다시 세어 끝낸다.
+ *  (따로 돌면 서로 처음부터 다시 세게 만들어 끝나지 않거나, 옛 자료로 센 것이 나중에 그려진다.)
+ *  once(자료, fresh): 한 번 세어 그린다. 쉬고 난 뒤 fresh() 가 false 면 그사이 바뀐 것이라 그리지 말고 돌아간다. */
+export function refresher<A>(once: (arg: A, fresh: () => boolean) => Promise<void>) {
+  let want: { arg: A } | null = null, turn = 0, running: Promise<void> | null = null;
+  const loop = async () => {
+    try { for (;;) { const mine = turn; await once(want!.arg, () => mine === turn); if (mine === turn) return; } }
+    finally { running = null; }
+  };
+  const go = () => { turn++; return (running ??= loop()); };
+  return {
+    /** 이 자료로. */
+    show(arg: A): Promise<void> { want = { arg }; return go(); },
+    /** 자료는 가장 나중에 받은 것 그대로, 정한 값만 다시 읽어서. 아직 받은 자료가 없으면 아무것도 하지 않는다. */
+    async again(): Promise<void> { if (want) await go(); },
+    /** 정한 값이 바뀌어 화면이 스스로 다시 셌다: 도는 것이 있으면 새 값으로 다시 센다. */
+    touch(): void { turn++; },
+  };
+}

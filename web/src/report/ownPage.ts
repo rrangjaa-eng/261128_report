@@ -17,7 +17,7 @@ import type { Soon } from "../closing/taxes";
 import { isEdited, mountSheet, revealInSheet, type Sheet } from "./sheet";
 import { keepFit } from "../fit";
 import { buildOwnParts, type OwnData } from "./fromCalc";
-import { job } from "../slowly";
+import { job, refresher } from "../slowly";
 import { esc } from "./format";
 import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
@@ -163,6 +163,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   // 나머지는 처음 볼 때, 또는 주소·근거 서랍이 그 안의 줄을 찾을 때 그린다. 값이 바뀌면 upToDate 에서 빼 두고, 다시 볼 때 새로 그린다.
   const sheets: Record<Exclude<OwnPart, "todo">, Sheet> = { cash, in: income, pl, proj, client, req, check };
   const upToDate = new Set<OwnPart>();
+  const peeked = new Map<OwnPart, string>();   // 안 그린 부분의 글(항목 찾기용). 값이 바뀌면 비운다
   const held = new Map<OwnPart, () => void>();   // 통째로 다시 그린 뒤 아직 안 연 부분에 적던 값
   const boxOf = (k: OwnPart) => el.querySelector<HTMLElement>(`.opart[data-opart="${k}"]`);
   /** 그 부분의 표를 지금 값으로. 이미 지금 값이면 아무것도 하지 않는다. */
@@ -185,7 +186,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const p = el.querySelector(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart | undefined;
     if (p && (p === "todo" || upToDate.has(p))) return p;
     const id = ` id="r-${esc(ref)}"`;
-    return (Object.keys(sheets) as (keyof typeof sheets)[]).find((k) => !upToDate.has(k) && sheets[k].peek().includes(id)) ?? null;
+    return (Object.keys(sheets) as (keyof typeof sheets)[]).find((k) => !upToDate.has(k) && (peeked.get(k) ?? peeked.set(k, sheets[k].peek()).get(k)!).includes(id)) ?? null;
   }
   /** 주소의 항목으로 간다. 그 항목이 든 부분을 그린 뒤 그 줄로. */
   function goRef(r: string) {
@@ -202,7 +203,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     const y = scrollY, fit = keepFit(el);
     for (const k of Object.keys(sheets) as (keyof typeof sheets)[]) if (k === part || boxOf(k)?.firstElementChild) held.set(k, sheets[k].hold(done, k === part ? fit : () => {}));
-    upToDate.clear();
+    upToDate.clear(); peeked.clear();
     el.innerHTML = renderOwn(data.model, st, part, "", "", "", "", "", "", "");
     // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
     el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${cnt(data.missing.length)}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
@@ -218,9 +219,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
 
   let usedOutlook = "null";
-  let turn = 0;   // 다시 계산을 시작한 차례. 쉬어 가며 세는 사이 새 계산이 시작됐는지 본다
   /** 지금 자료와 정한 값으로 셀 준비. used = 그때 쓴 올해 전망. */
-  const build = (captures: Captures) => { turn++; return { used: JSON.stringify(outlooks()), work: job(buildOwnParts(captures, today(), { minCash, targetsByYear: goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, accounts: accounts(), manualOut })) }; };
+  const build = (captures: Captures) => ({ used: JSON.stringify(outlooks()), work: job(buildOwnParts(captures, today(), { minCash, targetsByYear: goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, accounts: accounts(), manualOut })) });
   /** 센 결과를 쓰는 값으로. 오류면 화면에 적고 false. */
   function take(used: string, end: () => OwnData | null): boolean {
     usedOutlook = used;
@@ -230,23 +230,21 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     return true;
   }
   function rebuild(keep = false, done?: Element) {
+    slow.touch();
     const { used, work } = build(all);
     if (take(used, work.now)) draw(keep, done);
   }
   /** 새 자료로: 쉬어 가며 세어 그사이 메뉴를 누를 수 있게 한다. 다 셀 때까지 앞 자료와 앞 결과를 함께 두고, 사이에 저장한 값이 있으면 그 값으로 다시 센다. */
-  async function rebuildSlowly(captures: Captures) {
+  const slow = refresher<Captures>(async (captures, fresh) => {
     if (!data) el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하는 중입니다.</p></section>`;
-    for (;;) {
-      const { used, work } = build(captures), mine = turn;
-      await work.settle();   // 오류는 아래 now 가 다시 던져 화면에 적는다
-      if (mine !== turn) continue;
-      all = captures;
-      if (!take(used, work.now)) return;
-      if (part === "pl" || part === "proj") await hooks.monthReady?.();   // 이 화면은 월간 모델로 그린다
-      if (mine !== turn) continue;
-      return draw(false);
-    }
-  }
+    const { used, work } = build(captures);
+    await work.settle();   // 오류는 아래 now 가 다시 던져 화면에 적는다
+    if (!fresh()) return;
+    all = captures;
+    if (!take(used, work.now)) return;
+    if (part === "pl" || part === "proj") await hooks.monthReady?.();   // 이 화면은 월간 모델로 그린다
+    if (fresh()) draw(false);
+  });
 
   /** 저장된 금요일 출금 체크(지급 화면과 같은 것)를 새로 계산한 모델에 입힌다. 다시 계산해도 뺀 체크가 풀리지 않는다. */
   function applyChecks() {
@@ -561,7 +559,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     answerInvoice(code: string, answer: "more" | "done", sig: string) { void saveFix("invoices", code, { answer, sig, at: stamp() }); },
     look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
     /** 대표 보고·결산이 바뀐 뒤: 그 모델을 쓰는 표만 다시(점검은 이 칸의 모델로만 그린다). 안 보는 것은 볼 때. */
-    redrawSheets() { for (const k of ["cash", "in", "req", "client", "pl", "proj"] as const) upToDate.delete(k); ready(part); },
+    redrawSheets() { peeked.clear(); for (const k of ["cash", "in", "req", "client", "pl", "proj"] as const) upToDate.delete(k); ready(part); },
     /** 그 항목이 든 부분(사이트 틀이 어느 메뉴인지 정할 때). */
     partOf,
     /** 근거 서랍이 그 항목의 줄을 읽기 전에: 아직 안 그렸으면 그린다. */
@@ -578,6 +576,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     reloadSettings() { loaded = false; },
     /** 팀 목표를 바꾸면 결산이 올해 전망을 다시 세는데, 이 칸은 그 전에 다시 계산했다: 지금 전망과 다르면 true. */
     outlookStale() { return JSON.stringify(outlooks()) !== usedOutlook; },
+    /** 자료는 그대로, 결산이 다시 센 올해 전망으로 다시. */
+    async refresh() { await slow.again(); await stampSeenNow(); },
     /** 백업·클라우드에서 되살릴 때. */
     // 저장하지 못하면 실패를 넘긴다: 복원이 거기서 멈추고, 저장 안 된 값을 되살렸다고 알리지 않게.
     async restoreFixes(v: unknown) { const next = readFixes(v); await backend.set(FIXES_KEY, next); fixes = next; fixesLoaded = true; payKeysDone = false; if (loaded) rebuild(); },
@@ -593,7 +593,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       }
       if (!fixesLoaded) await loadFixes();
       await movePayKeys(captures);
-      await rebuildSlowly(captures);
+      await slow.show(captures);
       await stampSeenNow();
     },
   };

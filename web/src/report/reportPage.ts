@@ -409,17 +409,23 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   /** 이 보고에서 고친 것의 상태. 다시 셀 수 있는 지급 주는 지금 주와 바로 앞 주 둘이라, 이 주에 없는 줄은 나머지 한 주에서 찾아본다. */
   const lastWeek = (data: OwnData) => weekJob(weekBefore(currentPeriod("week", data)));
   const editsOf = (m: ReportModel, data: OwnData, week?: string) => editStatus(m, edits, () => (week ? data.model : lastWeek(data).now()?.model ?? null));
+  /** 이 자료에 없는 고친 줄을 찾으려면 아직 못 센 앞 주가 있어야 하면 그 일감. */
+  const lastNeeded = (m: ReportModel, data: OwnData, week?: string, st = editStatus(m, edits)): Job<OwnData | null> | null => {
+    if (week || st.every((x) => x.state !== "자료에 없음")) return null;
+    const last = lastWeek(data);
+    return last.done() ? null : last;
+  };
   /** 앞 주를 다 세기 전에는 이 자료에 있는 것만 보이고, 다 세면 「자료에서 빠진 것」을 옆 칸에 더한다(그 몇 줄 때문에 보고서가 늦게 열리지 않게). */
   function editsNow(m: ReportModel, data: OwnData, doc: string, week?: string): EditStatus[] {
-    const st = editStatus(m, edits), last = week || st.every((x) => x.state !== "자료에 없음") ? null : lastWeek(data);
-    if (!last || last.done()) return editsOf(m, data, week);
+    const st = editStatus(m, edits), last = lastNeeded(m, data, week, st);
+    if (!last) return editsOf(m, data, week);
     const mine = drawn;
     void last.settle().then(() => {
       if (mine !== drawn) return;   // 그사이 다시 그렸으면 그쪽이 알아서 한다
       edSt = editsOf(m, data);
       edHtml = editsBox(m, edSt, doc, edOn);
       const box = el.querySelector("#report-edits"); if (box) box.outerHTML = edHtml;
-    });
+    }).catch(failed("앞 주 보고에서 고친 줄을 찾지 못했습니다"));
     return liveEdits(st);
   }
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
@@ -548,7 +554,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   }
 
   /** 「경영관리 보고」(#mgmt/…): 대표 보고와 같은 모델(고친 값·지난 보고 포함)로 근거를 그리고, 대표 보고 숫자를 모두 대조한다. */
+  let mgmtTurn = 0;
   function drawMgmt() {
+    mgmtTurn++;
     const r = route("mgmt");
     if (!r || !mgEl) return;
     const { data, captures } = own.state();
@@ -567,6 +575,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.includes("/p")), sel: ch.printed ? ch.printed.period : ch.period };
     const { model: raw, st } = picksOf(base, data);
     if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
+    // 고친 줄이 이번 자료에 없어 앞 주를 세야 하면 다 센 뒤에 그린다(근거 문서는 빠진 줄까지 한 번에 담아야 한다).
+    const last = lastNeeded(raw, data, ch.week);
+    if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last.settle().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
     const m = raw.past ? raw : applyEdits(raw, edits);
     const mh = withHistory(m, hist, fclog);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).

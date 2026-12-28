@@ -1,6 +1,6 @@
 // 긴 계산을 나눠 돌리기(slowly.ts): 결과는 한 번에 돌린 것과 같고, 사이사이 누름을 먼저 받는다(2026-12-28 「메뉴를 눌러도 한참 걸려」).
 import { describe, it, expect } from "vitest";
-import { breathe, job } from "./slowly";
+import { breathe, job, refresher } from "./slowly";
 import { makeRecalc, NEEDS } from "./recalc";
 
 const busy = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms); };
@@ -41,4 +41,44 @@ it("다시 계산은 긴 단계 사이에 쉬어 누름을 먼저 받는다", as
   await recalc("data");
   expect(order.indexOf("누름")).toBeGreaterThan(0);
   expect(order.indexOf("누름")).toBeLessThan(order.length - 1);
+});
+
+describe("refresher — 같은 화면을 다시 세는 일은 한 번에 하나만", () => {
+  /** 한 번 세는 데 여러 번 쉬고, 끝날 때 아직 새것이면 그린다. */
+  const screen = () => {
+    const log = { runs: 0, together: 0, most: 0, drawn: [] as string[] };
+    const r = refresher<string>(async (v, fresh) => {
+      log.runs++; log.most = Math.max(log.most, ++log.together);
+      for (let i = 0; i < 5; i++) await breathe();
+      log.together--;
+      if (fresh()) log.drawn.push(v);
+    });
+    return { log, r };
+  };
+  it("도는 사이 거듭 불러도 서로 처음으로 돌리지 않고, 가장 나중 자료로 한 번 그린다", async () => {
+    const { log, r } = screen();
+    const a = r.show("옛"); await breathe();
+    const b = r.show("새");
+    await Promise.all([a, b]);
+    expect(log).toMatchObject({ runs: 2, most: 1, drawn: ["새"] });
+  });
+  it("정한 값만 바뀌었으면(again) 도는 중인 새 자료를 옛 자료로 되돌리지 않는다", async () => {
+    const { log, r } = screen();
+    await r.again();                       // 아직 한 번도 안 그렸으면 할 일이 없다
+    expect(log.runs).toBe(0);
+    await r.show("옛");
+    const a = r.show("새"); await breathe();
+    await Promise.all([a, r.again()]);
+    expect(log.drawn).toEqual(["옛", "새"]);
+    expect(log.most).toBe(1);
+  });
+  it("도는 사이 값이 저장되면(touch) 그 값으로 다시 센다. 멈춘 뒤에도 다시 부를 수 있다", async () => {
+    const { log, r } = screen();
+    const a = r.show("자료"); await breathe(); r.touch(); await a;
+    expect(log).toMatchObject({ runs: 2, drawn: ["자료"] });
+    let bad = true;
+    const x = refresher<number>(async () => { if (bad) throw new Error("멈춤"); });
+    await expect(x.show(1)).rejects.toThrow("멈춤");
+    bad = false; await x.show(2);
+  });
 });

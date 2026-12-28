@@ -382,6 +382,17 @@ async function withExtension(vp) {
     await type("pr_heads", "3.4"); await is("소수를 직접 고침", { pr_heads: "3.4", pr_youth: "1.5" });
     for (const k of ["pr_base", "pr_heads", "pr_youth"]) await type(k, "");
     await is("비움", { pr_base: "", pr_heads: "", pr_youth: "" });
+    // 다시 계산하는 사이에 적기 시작한 글은 지워지지 않는다(계산을 쉬어 가며 하므로 그사이 적을 수 있다, 2026-12-28).
+    await page.locator("#closing [data-csv-open]").click();
+    await page.locator("dialog.csv-dialog [data-csv-file]").setInputFiles({ name: "법인세신고.csv", mimeType: "text/csv", buffer: Buffer.from(`연도,구분,과세표준,상시근로자수,청년등상시근로자수\n${year},확정,1000,2.25,1.5\n`) });
+    await page.locator("dialog.csv-dialog [data-csv-apply]").waitFor();
+    await page.evaluate(() => { document.querySelector("dialog.csv-dialog [data-csv-apply]").click(); const f = document.querySelector('#closing [data-set-value="bg_growth"]'); f.value = "7"; f.dispatchEvent(new Event("input", { bubbles: true })); });
+    await page.waitForTimeout(1500);
+    const kept = await page.evaluate(() => document.querySelector('#closing [data-set-value="bg_growth"]').value);
+    if (kept !== "7") problems.push(`파일을 넣고 다시 계산하는 사이 적은 글이 지워짐: ${JSON.stringify(kept)}`);
+    await is("그 파일 값", { pr_base: "1,000", pr_heads: "2.25" });
+    await val("bg_growth").locator("input").fill(""); await val("bg_growth").locator("input").press("Tab"); await page.waitForTimeout(800);
+    for (const k of ["pr_base", "pr_heads", "pr_youth"]) await type(k, "");
   });
   // 서류 일곱과 정한 값: 표가 화면 너비 안에 다 들어간다(휴대폰에서 오른쪽 칸이 잘리지 않게).
   await step(`손익·세금 · ${vp.name} · 표가 화면 너비 안에`, page, log, async (problems) => {
