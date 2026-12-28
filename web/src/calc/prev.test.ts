@@ -25,14 +25,14 @@ describe("prevYearJournal (작년 분개장 점검)", () => {
     const r = prevYearJournal([raw("20250301", "1", "10800", 500, 0), raw("20250301", "1", "40100", 0, 400)], 2026);
     expect(r.lines).toBeNull(); expect(r.check.status).toBe("fail");
   });
-  it("손익에 쓰는 줄(book): 점검을 거친 줄에서 12/31 마감 대체 전표를 뺀 것 한 곳(결산·보고·비용이 같이 씀)", () => {
+  it("손익에 쓰는 줄(lines): 점검을 거친 줄에서 12/31 마감 대체 전표를 뺀 것 한 곳(결산·보고·비용이 같이 씀)", () => {
     const r = prevYearJournal([raw("20250301", "1", "83100", 70, 0), raw("20250301", "1", "10300", 0, 70),
       raw("20251231", "9", "40000", 70, 0), raw("20251231", "9", "83100", 0, 70)], 2026);
-    expect(r.lines).toHaveLength(4); expect(r.book!.map((l) => l.voucher)).toEqual(["1", "1"]);
-    expect(prevYearJournal([raw("20250301", "1", "10800", 500, 0), raw("20250301", "1", "40100", 0, 400)], 2026).book).toBeNull();
+    expect(r.raw).toHaveLength(4); expect(r.lines!.map((l) => l.voucher)).toEqual(["1", "1"]);
+    expect(prevYearJournal([raw("20250301", "1", "10800", 500, 0), raw("20250301", "1", "40100", 0, 400)], 2026).lines).toBeNull();
   });
   it("coversMonths: 그 해 from~to 달마다 줄이 있어야 참(일부 달만 있는 작년 장부로 0원을 만들지 않음)", () => {
-    const ls = prevYearJournal([raw("20250105", "1", "10300", 1, 0), raw("20250105", "1", "10100", 0, 1), raw("20250310", "2", "10300", 1, 0), raw("20250310", "2", "10100", 0, 1)], 2026).book!;
+    const ls = prevYearJournal([raw("20250105", "1", "10300", 1, 0), raw("20250105", "1", "10100", 0, 1), raw("20250310", "2", "10300", 1, 0), raw("20250310", "2", "10100", 0, 1)], 2026).lines!;
     expect(coversMonths(ls, "2025", 1, 1)).toBe(true);
     expect(coversMonths(ls, "2025", 1, 3)).toBe(false);
     expect(coversMonths(null, "2025", 1, 1)).toBe(false);

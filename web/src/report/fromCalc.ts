@@ -231,6 +231,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
   // 재작년 분개장: 나란히 견주는 숫자(재작년 손익·프로젝트)와, 세 해에 걸친 프로젝트의 장부 매출·원가·선수금·선급금에 쓴다(사용자 카드 2026-12-28). 작년과 같은 점검을 거친 줄만, 점검 줄은 따로 내지 않는다.
   const prev2 = prev2YearJournal(inp.prev2JournalRows, prev, +year);
+  // 앞선 해 줄은 마감 대체 전표를 뺀 lines 를 쓴다. raw(전표 전부)는 초기이월과 맞추는 bookOpeningByTrade 에만 준다.
   // 앞선 해 줄을 이어 붙이는 곳은 여기 하나다(threeYears.test.ts 가 지킨다). 쓰는 자리는 뜻에 맞는 목록을 고른다.
   //   allYears  = 재작년 + 작년 + 올해: 프로젝트·행사 하나의 몫을 처음부터 세는 자리(매출·원가·선수금·선급금·부가세 비율·진행 단계).
   //   bothYears = 작년 + 올해: 요청·계획·전표를 서로 짝짓거나 요즘 습관을 보는 자리(재작년의 같은 금액 줄은 후보만 늘린다).
@@ -247,11 +248,11 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   // 지난 기간을 날짜로 잘라 보는 계산(지난달 들고 남·계획 대비 실제·지급 요청 출금 찾기·전표 보기)은 작년 분개장 줄도 함께 본다:
   // 1월의 「지난달」은 작년 12월이고, 12월에 낸 요청·12월 계획은 작년 장부에 있다(연도 넘어갈 때 점검 4번). 잔액·올해 손익에는 쓰지 않는다.
   for (const l of older) byId.set(lineId(l), l);   // 근거 줄 표에 앞선 해 줄도(지난달 들고 남·작년 프로젝트 근거)
-  const prevSpan = prev.book?.filter((l) => l.date < yearStart) ?? [];
+  const prevSpan = prev.lines?.filter((l) => l.date < yearStart) ?? [];
   const span = prevSpan.length ? [...prevSpan, ...lines] : lines;
   const bookSpan = prevSpan.length ? [...prevSpan, ...bookLines] : bookLines;   // 지난 날 잔액을 시산표에서 거꾸로 낼 때(1월의 12월 날들)
   const openingRaw = inp.openingAllRows ?? [];
-  const openingSplit = bookOpeningByTrade(inp, prev.lines);
+  const openingSplit = bookOpeningByTrade(inp, prev.raw);
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
@@ -1343,7 +1344,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     ...(planGot.size ? { planUntil: isoM([...planGot].sort().at(-1)!) } : {}),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
-    prevYear: pastYear(prev.book, 1), prevYear2: pastYear(prev2.book, 2),
+    prevYear: pastYear(prev.lines, 1), prevYear2: pastYear(prev2.lines, 2),
     arTotal: ar.accountBalance,
     // 차입금: 장부(차입금 계정 × 거래처코드)에 잔액이 있는 차입처. balance = ledger = 장부 잔액, listed = 차입금현황 잔액(참고).
     // 만기는 사이트 입력값이 우선. 만기가 기준일보다 앞인데 잔액이 남았으면 expired.
@@ -1403,10 +1404,10 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, taxes: mf.taxes, fixed: be.sgaAvg }) : null;
   model.fixedAvg = past ? null : be.sgaAvg;
   model.cardTeams = cardByTeam(span, isoM(thisMonth));
-  model.clientChange = clientChange(prevSpan, lines, year, ytdEnd, prev2.book);
+  model.clientChange = clientChange(prevSpan, lines, year, ytdEnd, prev2.lines);
   // 이번 달 급여는 달이 끝나야 다 들어온다: 끝난 달까지만 센다.
   const staffTo = monthDone(thisMonth) ? thisMonth : addMonths(thisMonth, -1);
-  model.staffCost = staffTo.startsWith(year) ? staffCost([...(prev2.book ?? []), ...span], year, endOfMonth(staffTo)) : null;
+  model.staffCost = staffTo.startsWith(year) ? staffCost(allYears, year, endOfMonth(staffTo)) : null;
   // 팀 확정 값도 전망의 확정과 같은 날(결산이 센 마지막 날)까지로 센다.
   // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.
   const o = opts.outlooks?.find((x) => x.year === +year) ?? null;

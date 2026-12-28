@@ -20,15 +20,15 @@ const EPS = 1e-6;
  * 작년 말 잔액 = 올해 초기이월인지는 작년 초 잔액(재작년 이월)을 모아 두지 않아 여기서 확인하지 못한다.
  */
 export interface PrevJournal {
-  /** 점검을 거친 작년 줄 전부(어긋나면 null). 미수 발생일·근거 줄 등 날짜를 보는 데. */
+  /** 점검을 거친 작년 줄(어긋나면 null). 12/31 마감 대체 전표는 뺐다(그대로 더하면 수익·비용이 0 으로 지워짐). 손익·프로젝트·짝 맞추기·날짜는 모두 이것을 쓴다. */
   lines: JournalLine[] | null;
-  /** 손익·비용에 쓰는 작년 줄 한 곳: lines 에서 12/31 마감 대체 전표를 뺀 것(그대로 더하면 수익·비용이 0 으로 지워짐). */
-  book: JournalLine[] | null;
+  /** 마감 대체 전표까지 든 줄 전부. 초기이월·이익잉여금처럼 작년 말 잔액과 맞춰야 하는 자리에서만 쓴다(bookYears 의 raw 와 같은 이름·뜻). */
+  raw: JournalLine[] | null;
   check: CheckResult;
 }
 export function prevYearJournal(rows: RawRow[] | null, year: number): PrevJournal {
   const id = "prev-journal", title = "작년 분개장";
-  if (!rows || !rows.length) return { lines: null, book: null, check: { id, title, status: "unknown", detail: "작년 분개장이 없습니다. 해를 넘긴 프로젝트의 작년 원가와 작년 미수의 발생일은 미확인으로 둡니다.", evidence: { facts: [["작년 분개장", "받지 않음"]], tables: [] } } };
+  if (!rows || !rows.length) return { lines: null, raw: null, check: { id, title, status: "unknown", detail: "작년 분개장이 없습니다. 해를 넘긴 프로젝트의 작년 원가와 작년 미수의 발생일은 미확인으로 둡니다.", evidence: { facts: [["작년 분개장", "받지 않음"]], tables: [] } } };
   const j = normalizeJournal(rows);
   const py = String(year - 1);
   const outside = j.lines.filter((l) => l.date.slice(0, 4) !== py).length;
@@ -43,15 +43,15 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): PrevJourna
     facts: [["견준 것", `모든 행이 ${py}년 날짜인지, 못 읽는 행이 없는지, 차변 합 = 대변 합인지`], ["받은 행", `${cnt(rows.length)}행`], [`${py}년이 아닌 행`, `${cnt(outside)}행`], ["못 읽는 행", `${cnt(j.unreadable.length)}행`], ["차변 합", wonT(debit, "모름")], ["대변 합", wonT(credit, "모름")]],
     tables: [{ title: "달별 행", heads: ["달", "행 수", "차변(원)", "대변(원)"], rows: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([m, x]) => [`${m.slice(0, 4)}-${m.slice(4)}`, String(x.n), x.debit, x.credit]) }],
   };
-  if (bad.length) return { lines: null, book: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 사용하지 않았습니다.`, evidence } };
-  return { lines: j.lines, book: withoutClosingTransfer(j.lines), check: { id, title, status: "ok", evidence, detail: `${py}년 ${cnt(j.lines.length)}행, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 추정의 감가상각비 추정, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 사용합니다.` } };
+  if (bad.length) return { lines: null, raw: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 사용하지 않았습니다.`, evidence } };
+  return { lines: withoutClosingTransfer(j.lines), raw: j.lines, check: { id, title, status: "ok", evidence, detail: `${py}년 ${cnt(j.lines.length)}행, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 추정의 감가상각비 추정, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 사용합니다.` } };
 }
 
 /** 재작년 분개장(year = 올해): 나란히 견주는 숫자와 세 해에 걸친 프로젝트의 매출·원가에만 쓴다. 작년과 같은 점검을 거친 줄만, 작년을 못 쓰면 재작년만 따로 견주지 않는다.
  *  대표 보고(report/fromCalc.ts)와 비용표·경영 살핌(bookYears)이 같이 쓴다. */
-export const prev2YearJournal = (rows: RawRow[] | null | undefined, prev: PrevJournal, year: number): PrevJournal => prevYearJournal((prev.book && rows) || null, year - 1);
+export const prev2YearJournal = (rows: RawRow[] | null | undefined, prev: PrevJournal, year: number): PrevJournal => prevYearJournal((prev.lines && rows) || null, year - 1);
 
-/** 작년 손익 줄(book) + 올해 줄을 한 줄 목록으로: 작년 쪽은 올해 1/1 전, 올해 쪽은 올해 날짜만
+/** 작년 줄(PrevJournal.lines) + 올해 줄을 한 줄 목록으로: 작년 쪽은 올해 1/1 전, 올해 쪽은 올해 날짜만
  *  (엑셀로 합친 올해 분개장에 작년 줄이 섞여 있어도 두 번 세지 않음). 작년 줄이 없으면 올해 줄 그대로. 결산 연말 어림·업무 보고 영업외 수익이 같이 쓴다. */
 export function joinYears(prevBook: readonly JournalLine[] | null, lines: JournalLine[], year: number): JournalLine[] {
   if (!prevBook?.length) return lines;
@@ -59,10 +59,10 @@ export function joinYears(prevBook: readonly JournalLine[] | null, lines: Journa
   return [...prevBook.filter((l) => l.date < start), ...lines.filter((l) => l.date >= start)];
 }
 
-/** 올해·작년 분개장 원문 → 손익에 쓰는 두 해 줄 한 곳(올해는 마감 대체 전표 뺀 줄, 작년은 prevYearJournal 의 book).
+/** 올해·작년 분개장 원문 → 손익에 쓰는 두 해 줄 한 곳(올해는 마감 대체 전표 뺀 줄, 작년은 prevYearJournal 의 lines).
  *  해 = 올해 분개장의 가장 늦은 날의 해(엑셀로 합친 분개장 첫 줄이 작년 12월일 수 있음), 올해 분개장이 없으면(1월 초) 작년 분개장 가장 늦은 해 + 1.
  *  작년 분개장을 쓸 수 있으면 올해 쪽은 올해 날짜만(섞인 작년 줄을 두 번 세지 않음, joinYears 와 같은 규칙). 비용표·경영 살핌·업무 보고가 같이 쓴다.
- *  prev2 = 재작년 줄(prev2YearJournal 의 book). 받지 않았거나 쓸 수 없으면 null. */
+ *  prev2 = 재작년 줄(prev2YearJournal 의 lines). 받지 않았거나 쓸 수 없으면 null. */
 /** raw = 올해 분개장 줄 전부(마감·원가 대체 전표까지). 시산표에는 그 전표가 들어 있으므로 시산표와 견줄 때만 쓴다. */
 export function bookYears(cur: RawRow[], prevRows: RawRow[] | null | undefined, prev2Rows?: RawRow[] | null): { lines: JournalLine[]; raw: JournalLine[]; year: number | null; prev: PrevJournal | null; prev2: JournalLine[] | null } {
   const raw = normalizeJournal(cur).lines, all = withoutClosingTransfer(raw);
@@ -70,8 +70,8 @@ export function bookYears(cur: RawRow[], prevRows: RawRow[] | null | undefined, 
   const lc = last(all), lp = lc ? "" : prevRows?.length ? last(normalizeJournal(prevRows).lines) : "";
   const year = lc ? +lc.slice(0, 4) : lp ? +lp.slice(0, 4) + 1 : null;
   const prev = year ? prevYearJournal(prevRows ?? null, year) : null;
-  const lines = year && prev?.book?.length ? all.filter((l) => l.date >= `${year}0101`) : all;
-  return { lines, raw, year, prev, prev2: year && prev ? prev2YearJournal(prev2Rows, prev, year).book : null };
+  const lines = year && prev?.lines?.length ? all.filter((l) => l.date >= `${year}0101`) : all;
+  return { lines, raw, year, prev, prev2: year && prev ? prev2YearJournal(prev2Rows, prev, year).lines : null };
 }
 
 /** year 해 from 달부터 볼 때 회사가 있던 첫 달(1~12, 그해가 지나서 세웠으면 13). founded = 설립일 YYYYMMDD(closing/credits.ts foundedOf), 모르면 from 그대로. */
