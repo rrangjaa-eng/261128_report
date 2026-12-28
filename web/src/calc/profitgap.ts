@@ -171,6 +171,9 @@ export interface GapInvoices { asOf: string; of: ReadonlyMap<string, Verdict> }
 const INVOICE_WAITS: ReadonlySet<string> = new Set(["before", "wait", "more"]), INVOICE_ASKS: ReadonlySet<string> = new Set(["unbilled", "again", "billed"]);
 const invoiceDone = () => done("invoice-done", "계산서를 이 금액으로 끝냈다고 답했습니다.");
 
+/** 본인이 정한 것이 아니라 시스템이 스스로 끝낸 차이의 규칙. 까닭과 함께 목록에 남기고 다시 열 수 있게 한다. */
+export const AUTO_ENDED: ReadonlySet<string> = new Set(["settled", "invoice-lead"]);
+
 /** 행사 뒤 이 날수까지는 전표가 없어도 묻지 않는다(사용자 카드 2026-12-25 「30일 지나면 물어봄」). */
 export const NO_VOUCHER_DAYS = 30;
 export const noVoucherKey = (code: string) => `novouchers:${code}`;
@@ -197,6 +200,8 @@ function judgeDiff(r: GapRow, f: GapFacts | undefined, mine: { sig?: string } | 
   if (iv && invoiceOnly(r)) {
     if (INVOICE_WAITS.has(iv.rule)) return watch("invoice-wait", iv.why);
     if (iv.rule === "inv-done") return invoiceDone();
+    // 팀장 승인으로 끝난 계산서: 전표가 잘못 입력된 단서가 없을 때만 함께 끝낸다(시스템이 끝낸 목록에서 다시 열 수 있음).
+    if (iv.rule === "lead" && f && !f.clue && !f.unread) return done("invoice-lead", "계산서 차이만 있고, 인트라넷 팀장 승인으로 정산이 끝났습니다.");
   }
   if (!f?.approved || f.clue || f.unread || r.parts.some((p) => p.key === "unknown")) return ask("differs", "인트라넷 이익과 장부 이익이 다릅니다.");
   if ((mine || closed) && closed?.sig !== sig) return ask("changed", "끝낸 뒤 견적·실행가·장부 매출·장부 원가 중 금액이 바뀌었습니다.");
