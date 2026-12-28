@@ -10,6 +10,7 @@ import { tradeKey } from "./keys";
 import { cnt, parseAmount, wonT } from "./money";
 import { addMonths, endOfMonth, monthOf, mdSlash } from "./util";
 import { openingTradeBalances } from "./openingtrade";
+import { putCells, updateStoredAll, type Backend, type CellEdits } from "../localstore";
 
 
 // 차입금 계정 묶음은 accounts.ts LOANS(단기차입금·유동성장기부채·사채·장기차입금). 차입금을 보는 모든 화면이 이것만 쓴다.
@@ -41,6 +42,15 @@ export function readLoanState(v: unknown): LoanStates {
   if (!v || typeof v !== "object" || Array.isArray(v)) return out;
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (tradeKey(k) && (x === "예정" || x === "상환")) out[tradeKey(k)] = x;
   return out;
+}
+/** 고친 차입처의 만기일·상태만 저장 직전 값에 한 번에 넣는다. 만기일이 없던 차입처에 남은 옛 상태는 버린다(화면에 「연장 완료」로 보였다). 실패 알림은 updateStoredAll. */
+export async function saveLoanDue(backend: Backend, dueEdits: CellEdits<string>, stateEdits: CellEdits<LoanState>): Promise<{ due: LoanDue; state: LoanStates }> {
+  const only = (x: LoanStates, has: LoanDue): LoanStates => Object.fromEntries(Object.entries(x).filter(([k]) => has[k]));
+  const [due, state] = await updateStoredAll(backend, [LOAN_DUE_KEY, LOAN_STATE_KEY], ([d, s]): [LoanDue, LoanStates] => [readLoanDue(d), readLoanState(s)], ([d, s]) => {
+    const next = putCells(d, dueEdits);
+    return [next, only(putCells(only(s, d), stateEdits), next)];
+  });
+  return { due, state };
 }
 export const LOAN_STATE_LABEL: Record<LoanState, string> = { 완료: "연장 완료", 예정: "연장 예정(미확정)", 상환: "상환 예정" };
 

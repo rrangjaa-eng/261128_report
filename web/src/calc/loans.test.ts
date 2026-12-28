@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { installments, monthlyRepay, planPrincipal, loanBooks, loanMoves, loanForecastRows, readLoanDue, readLoanState } from "./loans";
+import { installments, monthlyRepay, planPrincipal, loanBooks, loanMoves, loanForecastRows, readLoanDue, readLoanState, saveLoanDue, LOAN_DUE_KEY, LOAN_STATE_KEY } from "./loans";
+import { memoryBackend } from "../localstore";
 import type { JournalLine } from "./journal";
 import type { PlanItem } from "./cashflow";
 
@@ -156,5 +157,29 @@ describe("자금계획 지급 가운데 차입금 원금 몫", () => {
     const two = [v("26000", 100, 0), v("93100", 30, 0), v("25300", 0, 100), v("25300", 0, 30)];
     expect([planPrincipal(100, two, "9"), planPrincipal(30, two, "9")]).toEqual([100, 0]);                                   // 두 줄로 나눔
     expect(planPrincipal(30, [], "9")).toBe(0);                                                                              // 원전표 모름: 출금에 그대로 남긴다
+  });
+});
+
+describe("차입금 만기는 고친 칸만 저장한다(사용자 2026-12-28 「둘 다 고치기」)", () => {
+  const open = async () => { const b = memoryBackend(); await b.set(LOAN_DUE_KEY, { 1: "20270101", 2: "20270202" }); await b.set(LOAN_STATE_KEY, { 1: "예정", 2: "상환" }); return b; };
+  it("한 차입처만 고치면 다른 곳에서 넣은 차입처의 만기와 상태가 남는다", async () => {
+    const b = await open(), next = { due: { 1: "20270303", 2: "20270202" }, state: { 1: "예정", 2: "상환" } };
+    expect(await saveLoanDue(b, { 1: "20270303" }, {})).toEqual(next);
+    expect(await b.get(LOAN_DUE_KEY)).toEqual(next.due); expect(await b.get(LOAN_STATE_KEY)).toEqual(next.state);
+    expect((await saveLoanDue(b, {}, { 2: null })).state).toEqual({ 1: "예정" });
+  });
+  it("만기일을 비우면 그 차입처의 상태도 지우고, 만기일 없는 상태는 저장하지 않는다", async () => {
+    expect(await saveLoanDue(await open(), { 1: null }, { 3: "상환" })).toEqual({ due: { 2: "20270202" }, state: { 2: "상환" } });
+  });
+  // 두 PC를 합치면 만기일은 지워지고 상태만 남을 수 있다. 화면에는 「연장 완료」로 보이므로 새 만기일에 옛 상태가 붙으면 안 된다(코드 검토 2026-12-28).
+  it("만기일 없이 남은 옛 상태는 새로 넣은 만기일에 붙지 않는다", async () => {
+    const b = memoryBackend(); await b.set(LOAN_STATE_KEY, { 1: "상환" });
+    expect(await saveLoanDue(b, { 1: "20280101" }, {})).toEqual({ due: { 1: "20280101" }, state: {} });
+    expect(await saveLoanDue(b, {}, { 1: "예정" })).toEqual({ due: { 1: "20280101" }, state: { 1: "예정" } });
+  });
+  it("만기일과 상태를 한 번에 저장한다: 하나만 저장되고 못 했다고 알리지 않게", async () => {
+    const b = await open(), calls: string[][] = [];
+    await saveLoanDue({ ...b, atomic: async (keys, change) => { calls.push(keys); change(new Map()); } }, { 1: null }, {});
+    expect(calls).toEqual([[LOAN_DUE_KEY, LOAN_STATE_KEY]]);
   });
 });
