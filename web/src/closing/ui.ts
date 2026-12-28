@@ -3,12 +3,13 @@
 import { failed } from "../failNote";
 import { seoulYmd, toIso } from "../calc/util";
 import { secTabs } from "../secTabs";
-import { mountSheet } from "../report/sheet";
+import { isEdited, mountSheet } from "../report/sheet";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
 import { answersFor, buildClosing, dropCleared, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
-import { renumberShareholders } from "./shareholders";
+import { goneOption } from "./field";
+import { NEW_ROW, newShareholderIds, shareholderRowOf, shareholderRows } from "./shareholders";
 import { closingMeta, PARTS, type Part } from "./view";
 import { SHEET_ID, openPlace, renderClosing, showPart } from "./sheet";
 import { printSheet } from "./printsheet";
@@ -82,7 +83,7 @@ export async function confirmRules(
 }
 const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcKin", "hcYouthAdd", "hcYouth", "hcYouthPrev", "hcPrevPrev", "hcPrev3", "hcYouthPrev2", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
 /** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
-const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k) || /^bg_(g|h|hm)_/.test(k) || /^cr_last(Year|Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(k);
+const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_[^_]+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k) || /^bg_(g|h|hm)_/.test(k) || /^cr_last(Year|Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(k);
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -104,13 +105,28 @@ export const saveTaxConfirmation = (b: Backend, item: TaxDue, paid: boolean) =>
   updateStored<Record<string, unknown>>(b, ANSWERS, (v) => (v as Record<string, unknown> | undefined) ?? {},
     (stored) => setTaxConfirmation(stored, item, paid));
 
-// 납부 확인은 전용 단추만 바꾼다. 결산 답 입력·파일 읽기 도중 다른 탭에서 확인 또는 취소한 값도 보존한다.
-export async function saveAnswers(b: Backend, a: ClosingAnswers): Promise<void> {
-  await updateStored<Record<string, unknown>>(b, ANSWERS, v => (v as Record<string, unknown> | undefined) ?? {},
-    stored => Object.fromEntries([
-      ...Object.entries(a).filter(([key]) => !key.startsWith("tax:corp:")),
-      ...Object.entries(stored).filter(([key]) => key.startsWith("tax:corp:")),
-    ]));
+/** 그해 답을 저장 직전 값에서 고친다(칸 저장·파일 가져오기가 함께 쓰는 한 길). 바꾸지 않은 답(다른 탭에서 고친 칸·납부 확인)은 그대로 남는다. */
+export async function changeAnswers(b: Backend, year: number, change: (answers: Record<string, unknown>) => void): Promise<void> {
+  await updateStored<ClosingAnswers>(b, ANSWERS, (v) => (v as ClosingAnswers | undefined) ?? {}, (stored) => {
+    const next = { ...answersFor(stored, year) } as Record<string, unknown>;
+    change(next);
+    return storeAnswers(stored, next, year);
+  });
+}
+
+/** 폼의 칸 하나. edited = 그린 뒤 고침(isEdited). */
+export interface FormCell { key: string; value: string; edited: boolean }
+/** 폼 → 답: 고친 칸만 바꾼다(빈 칸·못 읽는 숫자는 지움).
+ *  주주 줄은 더하고 뺀다. drawn = 화면을 그릴 때 저장돼 있던 줄 이름(주주 폼이 아니면 없음): 그 가운데 지금 화면에 없는 줄만 지우고,
+ *  새 줄과 그 사이 다른 곳에서 지운 줄(고쳤을 때만)은 조각이 남지 않게 모든 칸을 적는다. */
+export function applyForm(answers: Record<string, unknown>, cells: FormCell[], drawn?: string[]): void {
+  const stored = new Set(shareholderRows(answers)), edited = new Set(cells.filter((c) => c.edited).map((c) => shareholderRowOf(c.key)));
+  const shown = new Set(cells.map((c) => shareholderRowOf(c.key)));
+  if (drawn) dropCleared(answers, ["shareholders", ...drawn.filter((id) => !shown.has(id)).map((id) => `sh_${id}_`)]);
+  const whole = (id: string) => !stored.has(id) && (edited.has(id) || !drawn?.includes(id));
+  const write = cells.filter((c) => { const id = shareholderRowOf(c.key); return c.edited || (id !== undefined && whole(id)); });
+  for (const c of write) delete answers[c.key];
+  Object.assign(answers, parseAnswers(write.map((c) => [c.key, c.value])));
 }
 
 const day = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : "시행일 미확인");
@@ -199,11 +215,14 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
 
   /** 저장된 값을 칸에 넣고, 그 값을 「고치지 않은 값」으로 삼는다(적던 값인지는 이것과 견줘 안다). */
   const fill = (f: F, v: string) => {
+    if (f instanceof HTMLSelectElement && v !== "" && !Array.from(f.options).some((o) => o.value === v)) f.add(new Option(goneOption(v)[1], v));
     f.value = v;
     if (f instanceof HTMLSelectElement) Array.from(f.options).forEach((o) => { o.defaultSelected = o.selected; });
     else f.defaultValue = f.value;
   };
-  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(해를 바꿈·파일을 가져옴 — 앞 해의 글이 다른 해에 들어가면 안 된다).
+  /** 화면에 보이는 결산의 해. 저장은 늘 이 해로 한다(다시 계산하는 사이 model 은 이미 다른 해일 수 있다). */
+  const yearShown = () => Number(el.querySelector<HTMLElement>("[data-year]")!.dataset.year);
+  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(파일을 가져옴). 해가 바뀌면 앞 해의 글은 옮기지 않는다(결산 표의 data-year).
    *  펼친 칸(details)은 순서로 기억해 다시 펼친다. */
   const draw = async (done?: Element | "all") => {
     // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
@@ -249,7 +268,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.outlook.year, ym) }, outlooks: m.outlooks.map((o) => ({ ...o, prev: prevEstimate(log, o.year, ym) })) };
     model = m;
     setMeta(closingMeta(m));
-    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold(done !== "all" && ((e) => !done?.contains(e)));
+    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold(done);
     view = () => renderClosing(shownM, { part, taxes: taxesM, payError, law, busy, log });
     el.innerHTML = sheet.fresh();
     // 한 줄 안에서 갈라 보는 것(계산·남은 달 예상…, 항목별 연말 추정 | 지금까지)은 작은 탭으로. 안쪽 탭부터 묶어야 바깥 탭이 통째로 옮긴다.
@@ -264,8 +283,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
     for (const f of fieldsIn(el)) {
       const k = f.dataset.q!;
-      // 주주 칸은 화면이 저장된 값으로 이미 그렸다(번호가 화면 순서라 저장 번호로 채우면 다른 줄에 옮겨 붙을 수 있음).
-      const v = /^sh_\d+_/.test(k) ? undefined : (answers as Record<string, unknown>)[k];
+      // 주주 칸은 화면이 저장된 값으로 이미 그렸다(급여 사원은 지금 장부의 사원 코드로 맞춰 고름).
+      const v = shareholderRowOf(k) ? undefined : (answers as Record<string, unknown>)[k];
       if (v !== undefined) fill(f, String(v));
     }
     back();
@@ -301,7 +320,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         const k = c.dataset.rk as RuleKey | `credit:${string}`;
         return [k, k.startsWith("credit:") ? null : readRuleInput(formEl, k as RuleKey)];
       });
-      const year = model?.st.year ?? Number(today.slice(0, 4));
+      const year = yearShown();
       let r: Awaited<ReturnType<typeof confirmRules>>;
       try { r = await confirmRules(backend, year, picks, { by: val("[data-law-by]") === "자료" ? "자료" : "세무사", src: val("[data-law-src]"), who: val("[data-law-who]"), effective: val("[data-law-eff]"), memo: val("[data-law-memo]"), at: today }); }
       catch { r = { ok: false, error: "이 브라우저에 저장하지 못했습니다." }; }
@@ -313,17 +332,11 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     if (!formEl.matches("form.closing-form")) return;
     ev.preventDefault();
-    const fields = fieldsIn(formEl);
-    const stored = await loadAnswers(backend);
-    const year = model?.st.year ?? Number(today.slice(0, 4));
-    const next = { ...answersFor(stored, year) } as Record<string, unknown>;
-    for (const f of fields) delete next[f.dataset.q!];
-    // 줄을 빼고 더하는 칸(주주): 그 열쇠로 시작하는 답을 모두 지우고 지금 칸으로 다시 쓴다.
-    const clear = (formEl.dataset.clear ?? "").split(",").filter(Boolean);
-    dropCleared(next, clear);
-    try { await saveAnswers(backend, storeAnswers(stored, { ...next, ...parseAnswers(renumberShareholders(fields.map((f) => [f.dataset.q!, f.value]))) }, year)); }
+    const cells = fieldsIn(formEl).map((f): FormCell => ({ key: f.dataset.q!, value: f.value, edited: isEdited(f) }));
+    const drawn = formEl.querySelector<HTMLElement>(".sh-rows")?.dataset.rows?.split(",").filter(Boolean);
+    try { await changeAnswers(backend, yearShown(), (a) => applyForm(a, cells, drawn)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
-    await redraw(formEl.matches(".year") ? "all" : formEl);
+    await redraw(formEl);
   });
   // 예전 프로그램 파일 고르기: 이 브라우저에서만 읽어 답에 합친다.
   el.addEventListener("change", async (ev) => {
@@ -333,11 +346,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (!kind || !input.files?.length) return;
     const note = (t: string) => { const n = (el.querySelector<HTMLElement>(`[data-import="${kind}"]`) ?? input).closest(".import")?.querySelector<HTMLElement>("[data-import-note]"); if (n) n.textContent = t; };
     try {
-      const year = model?.st.year ?? Number(today.slice(0, 4));
-      const stored = await loadAnswers(backend);
-      const next = { ...answersFor(stored, year) } as Record<string, unknown>;
-      const notes: string[] = [];
-      let changed = false;
+      const year = yearShown();
+      const notes: string[] = [], got: ReturnType<typeof importAnswers>[] = [];
       // 「한꺼번에 고르기」(old)는 파일 이름으로 종류를 가른다. 가져오지 않는 파일은 까닭을 적는다.
       for (const file of Array.from(input.files)) {
         const k = kind === "old" ? oldFileKind(file.name) : { kind };
@@ -345,12 +355,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         const r = importAnswers(k.kind, await file.text(), year);
         notes.push(kind === "old" ? `${file.name}: ${r.note}` : r.note);
         if (!Object.keys(r.answers).length && !Object.keys(r.store ?? {}).length) continue;
-        dropCleared(next, r.clear);
-        Object.assign(next, r.answers);
         for (const [sk, sv] of Object.entries(r.store ?? {})) await backend.set(sk, sv);
-        changed = true;
+        got.push(r);
       }
-      if (changed) { await saveAnswers(backend, storeAnswers(stored, next, year)); await redraw("all"); }
+      if (got.length) {
+        await changeAnswers(backend, year, (a) => { for (const r of got) { dropCleared(a, r.clear); Object.assign(a, r.answers); } });
+        await redraw("all");
+      }
       note(notes.join(" "));
     } catch { note("파일을 읽거나 저장하지 못했습니다."); }
   });
@@ -379,9 +390,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const formEl = t.closest("form")!;
       const tpl = formEl.querySelector<HTMLTemplateElement>("template[data-sh-template]")!;
       const rows = formEl.querySelector<HTMLElement>(".sh-rows")!;
-      const next = Math.max(-1, ...Array.from(rows.querySelectorAll<HTMLElement>("[data-sh-row]")).map((r) => Number(r.dataset.shRow))) + 1;
       rows.dataset.dirty = "";
-      rows.insertAdjacentHTML("beforeend", tpl.innerHTML.replace(/sh_999_/g, `sh_${next}_`).replace('data-sh-row="999"', `data-sh-row="${next}"`).replace("주주 1000", `주주 ${next + 1}`));
+      rows.insertAdjacentHTML("beforeend", tpl.innerHTML.replaceAll(NEW_ROW, newShareholderIds(1)[0]!));
       return;
     }
     if (t.closest("[data-sh-del]")) { const r = t.closest("[data-sh-row]"), b = r?.closest<HTMLElement>(".sh-rows"); if (b) b.dataset.dirty = ""; r?.remove(); return; }

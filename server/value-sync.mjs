@@ -138,6 +138,9 @@ function cellStamps(key, prefix, paths, flat, stamps) {
   return out;
 }
 
+/** 시각이 적힌 목록들의 주소(설정 자체가 목록이면 ""). */
+const stampedLists = (key, stamps) => Object.keys(stamps).filter(p => p === `s:${key}` || p.startsWith(`s:${key}/`)).map(p => p.slice(key.length+3)).filter(p => isList(key,p));
+
 const keepStamped = (cells, prefix, stamps) => Object.fromEntries(Object.entries(cells).filter(([p]) => stamps[prefix+p]));
 
 function mergeInner(key, local, cloud, lt, ct, times, { restoreAt, stampedOnly }) {
@@ -151,7 +154,8 @@ function mergeInner(key, local, cloud, lt, ct, times, { restoreAt, stampedOnly }
   Object.assign(times,ls);
   let changed = mergeCells(lf,cf,prefix,ls,cs,times,restoreAt) > 0;
   let value = local ?? (isList(key,"") ? [] : {});
-  const lists = new Set();
+  // 줄이 하나도 없는 목록도 시각이 있으면 본다: 언제 비웠는지를 놓치면 오래된 기기의 줄이 되살아난다.
+  const lists = new Set([lt,ct].flatMap(t => stampedLists(key,t)));
   for (const p of new Set([...Object.keys(before),...Object.keys(cf),...Object.keys(lf)])) {
     const list = listOf(key,p);
     if (list !== undefined) lists.add(list);
@@ -195,8 +199,8 @@ export function mergeSetting(key, localRaw, cloudRaw, lt, ct, times, { restoreAt
     const value = mergePayouts(local,cloud,lt,ct,times), changed = !same(local ?? {},value);
     return { value: Object.keys(value).length ? value : undefined, changed };
   }
-  // 값이 둘 다 없어도 지움 표시가 있으면 칸마다 본다: 놓치면 오래된 기기의 값이 되살아난다.
-  if (cellMode(key,local,cloud) || (local === undefined && cloud === undefined && Object.keys(ct).some(p => p.startsWith(at+"/") && ct[p].del))) {
+  // 값이 둘 다 없어도 지움 표시나 목록을 비운 시각이 있으면 칸마다 본다: 놓치면 오래된 기기의 값이 되살아난다.
+  if (cellMode(key,local,cloud) || (local === undefined && cloud === undefined && (stampedLists(key,ct).length || Object.keys(ct).some(p => p.startsWith(at+"/") && ct[p].del)))) {
     const out = mergeInner(key,structuredClone(local),cloud,lt,ct,times,{restoreAt,stampedOnly});
     if (key === "payoutChecks" && out.changed) {
       const before = payoutMembers(local);

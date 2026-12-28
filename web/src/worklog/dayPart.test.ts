@@ -43,9 +43,11 @@ describe("일지 한 줄", () => {
   it("이어진 일지는 원래 건 아래, 원래 건이 목록 밖이면 머리줄로", () => {
     const root = E({ id: "r", text: "원래 일", date: "2099-01-05" }), next = E({ id: "n", text: "이은 일" });
     const wl = linked(W({ entries: [root, next] }), "r", "n");
-    const h = logList([next], C(wl), "date");
-    expect(h).toContain("wl-root");
-    expect(h.indexOf("원래 일")).toBeLessThan(h.indexOf("이은 일"));
+    for (const when of ["time", "past"] as const) {
+      const h = logList([next], C(wl), when);
+      expect(h).toContain("wl-root");
+      expect(h.indexOf("원래 일")).toBeLessThan(h.indexOf("이은 일"));
+    }
   });
 });
 

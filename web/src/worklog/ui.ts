@@ -40,6 +40,9 @@ import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
 import { askDays, DAYOFF_ETC, dayOffText, getListTimes, setDayOff } from "./dayoff";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
 import { askDaysHtml, askHtml, askRows, dayOffForm, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
+import { calHtml, continueOf, listHtml, PAST0, pastAt, pastFind, pastHtml } from "./pastPart";
+import { findWords } from "../find";
+import { markWords } from "../report/filterTable";
 import { monthHtml } from "./monthPart";
 import { boardHtml } from "./boardPart";
 import { formKeeper } from "./formKeep";
@@ -83,8 +86,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let editing: string | null = null;           // 고치는 일지 id
   // todoId = 할 일을 끝내며 쓰는 기록(저장하면 그 할 일이 이 일지로 완료, 일지는 하나만).
   let prefill: Partial<Entry> & { todoId?: string } = {};
-  // 기록 화면 목록: null = 최근 30건, 날짜 = 그날 일지만(사용자 2026-11-30 「전날이나 지정한 날짜의 업무일지는?」).
-  let wDay: string | null = null;
+  let past = PAST0;                            // 지난 일지: 찾는 말·보는 달·고른 날·펼친 줄(pastPart.ts)
   const forms = formKeeper();                  // 다시 그리거나 다른 탭에 다녀와도 적던 글을 지킴
   let openId: string | null = null;            // 목록에서 펼친 일지
   let tView: "list" | "site" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일
@@ -356,11 +358,29 @@ ${loaded || !tried ? "" : `<p class="meta">적어 둔 일지를 읽지 못해 �
     return `<nav class="seg wl-views no-print" aria-label="진행 건">${links}</nav>${p === "todo" ? todoPart() : `<section class="block">${boardHtml(wl, today())}</section>`}`;
   }
   // ───────── 지난 일지 ─────────
-  function pastPart() {
-    const t = today(), live = wl.entries.filter((e) => !e.deleted).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : -1));
-    const recent = wDay ? live.filter((e) => e.date === wDay) : live.slice(0, 30), chk = live.filter((e) => e.areaCheck).length;
-    const nav = `<div class="wl-period"><button type="button" class="tool-btn" data-wmove="-1" aria-label="전날">‹</button><input type="date" id="wl-wday" value="${wDay ?? ""}" max="${t}" aria-label="날짜 선택"><button type="button" class="tool-btn" data-wmove="1" aria-label="다음 날"${(wDay ?? t) >= t ? " disabled" : ""}>›</button>${wDay ? `<button type="button" class="link-btn" data-wmove="0">최근 30건</button>` : ""}</div>`;
-    return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${cnt(recent.length)}건 · 전체 ` : ""}${cnt(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span></div>${nav}${logList(recent, ctx(), "date") || `<p class="meta">${wDay ? `${md(wDay)}에 적은 일지가 없습니다.` : "아직 적은 일지가 없습니다."}</p>`}</section>`;
+  /** 지난 일지에서 누르거나 찾는 말을 친 뒤: 찾기 칸은 그대로 두고(한글 조합이 끊기지 않게) 달력과 목록만 다시 그린다. 고치던 칸의 글은 지킨다. */
+  function drawPast(next: typeof past) {
+    past = next;
+    const side = el.querySelector<HTMLElement>(".wl-pcalbox"), list = el.querySelector<HTMLElement>(".wl-plist");
+    if (!side || !list) return render();
+    const q = el.querySelector<HTMLInputElement>("#wl-past-find [name=q]")!;
+    if (q.value !== past.q) q.value = q.defaultValue = past.q;   // 한 주에서 날짜를 눌러 와 찾는 말이 비워졌을 때
+    const c = ctx(), f = pastFind(c, past), back = forms.keep(list), act = document.activeElement as HTMLElement | null;
+    const on = act && el.contains(act) ? (["pday", "pmon", "pyear", "see"] as const).find((k) => act.dataset[k] !== undefined) : undefined;
+    const attr = on === "see" ? "row" : on, val = on === "see" ? act!.closest<HTMLElement>("[data-row]")?.dataset.row : on && (act!.dataset[on] || past.day);
+    side.innerHTML = calHtml(c, past, f); list.innerHTML = noteHtml() + listHtml(c, past, f);
+    back(list); if (openId) ppMark(list); pastRows();
+    // 누른 단추를 새로 그렸으니 초점을 같은 단추로
+    const again = attr && Array.from(el.querySelectorAll<HTMLElement>(`[data-${attr}]`)).find((x) => x.dataset[attr] === val);
+    (on === "see" ? again?.querySelector<HTMLElement>("[data-see]") : again)?.focus({ preventScroll: true });
+  }
+  /** 달·날·찾는 말이 바뀌면 목록 처음부터. */
+  const pastTop = () => { const b = el.querySelector(".wl-past")?.closest(".fit-scroll"); if (b) b.scrollTop = 0; };
+  /** 목록을 그린 뒤: 휴대폰 「더 보기」와 찾은 글자 표시. */
+  function pastRows() {
+    const list = el.querySelector<HTMLElement>(".wl-plist"); if (!list) return;
+    moreList(list.querySelector<HTMLElement>("ul[data-long]"), { key: `log-past-${past.month}-${past.day}-${past.q}` });
+    markWords(list, Array.from(list.querySelectorAll<HTMLElement>("[data-row]")), findWords(past.q));
   }
   function tidyHtml() { return tidyHtmlOf(wl); }
 
@@ -385,7 +405,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     return { raw, warn };
   }
   const warnLine = (e: Entry) => { const { warn } = factsOf(e); return warn.length ? `<span class="meta wl-sub"><strong class="wl-warn">${warn.map(esc).join(" · ")}</strong></span>` : ""; };
-  const proofLine = (e: Entry) => { const xs = e.detail?.evidence ?? [], { raw } = factsOf(e); return (xs.length ? `<p class="meta">근거: ${evidenceLinks(xs)}</p>` : "") + (raw.length ? `<p class="meta">원자료: ${raw.map(esc).join("; ")}</p>` : ""); };
+  const proofLine = (e: Entry) => { const { raw } = factsOf(e); return raw.length ? `<p class="meta">원자료: ${raw.map(esc).join("; ")}</p>` : ""; };
   function ledgerSnap(r: Report): Record<string, string> { return ledgerSnapOf(wl, r); }
 
   // ───────── 업무 보고 ─────────
@@ -462,16 +482,20 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   async function pick(how: YearPick) { const r = curReport()!, x = pickYear(r, wl, how); if (x === r) return; setReport(regenerate(x, wl, isoNow()).report); await commit(wl); }
 
   // ───────── 그리기 ─────────
+  const noteHtml = () => (note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "");
   function render() {
     const p = part();
     // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
     if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; growParts(el); yearPickInit(open); el.querySelectorAll<HTMLElement>(".wl-done ul").forEach((ul, i) => moreList(ul, { key: `log-done-${i}` })); return; }
+    // 지난 일지는 저장 뒤에도 보던 자리가 남게 틀(찾기 칸·스크롤 칸)을 두고 안쪽만 다시 그린다.
+    if (p === "past" && el.querySelector(".wl-plist")) { el.querySelector(".wl-parts")!.innerHTML = tabLinks("past"); drawPast(past); return; }
     // 다시 그려도 적던 글·초점은 남긴다(formKeep.ts).
     const back = forms.keep(el), sp = sideOf(p);
     el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
-${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp === "week" ? weekPart() : sp === "month" ? monthPart() : sp === "board" ? boardTab(p) : sp === "past" ? pastPart() : todayPart()}</div>`;
+${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" ? monthPart() : sp === "board" ? boardTab(p) : sp === "past" ? pastHtml(ctx(), past, noteHtml()) : todayPart()}</div>`;
     back(el); if (openId) ppMark(el);
-    el.querySelectorAll<HTMLElement>("ul[data-long]").forEach((ul) => moreList(ul, { key: `log-${p}-${ul.dataset.long}` }));
+    if (sp === "past") pastRows();
+    else el.querySelectorAll<HTMLElement>("ul[data-long]").forEach((ul) => moreList(ul, { key: `log-${p}-${ul.dataset.long}` }));
   }
   /** 연간 업무 고르기: 하나 고를 때마다 접히지 않게 하고, 긴 목록은 휴대폰에서 15건씩, 일부만 골랐으면 「전체 선택」을 중간 표시로. */
   function yearPickInit(open: boolean) {
@@ -483,7 +507,7 @@ ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp
   function showEntry(date: string, id: string | null) {
     openId = id;
     const to: Part = date === today() ? "write" : "past";
-    if (to === "past") wDay = date; else tView = "list";
+    if (to === "past") past = { ...PAST0, month: date.slice(0, 7), day: date }; else tView = "list";
     if (part() === to) render(); else location.hash = `#log/${to}`;
   }
 
@@ -761,7 +785,11 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     }
     else if (ds.rid) { const r = wl.reports.find((x) => x.id === ds.rid); if (r) { rKind = r.kind; rDate = r.start; rId = r.id; rEdit = false; render(); } }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; render(); }
-    else if (ds.wmove) { const m = Number(ds.wmove); if (!m) wDay = null; else { const nx = addDays(wDay ?? t, m); if (nx <= t) wDay = nx; } render(); }
+    else if (ds.see !== undefined) { if (!ds.see && b.closest(".is-editing")) openId = null; drawPast(pastAt(ctx(), past, { see: ds.see || null })); }
+    else if (ds.pday !== undefined) { drawPast(pastAt(ctx(), past, { day: ds.pday })); pastTop(); }
+    else if (ds.pmon) { drawPast(pastAt(ctx(), past, { month: ds.pmon })); pastTop(); }
+    else if (ds.pyear) { drawPast(pastAt(ctx(), past, { year: ds.pyear })); pastTop(); }
+    else if (ds.cont) { const to = continueOf(wl, ds.cont); if (to) { if ("todo" in to) openTodo(to.todo); else openDrawer(to.pre); } }
     else if (ds.tview) { tView = ds.tview === "site" ? "site" : "list"; render(); }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; render(); }
     else if (ds.up || ds.down) {
@@ -818,7 +846,6 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       await commit({ ...wl, todos: wl.todos.map((t) => (t.id === id ? (v && v !== t.doneOn ? { ...t, doneFor: v, updatedAt: now } : (({ doneFor: _d, ...rest }) => ({ ...rest, updatedAt: now }))(t)) : t)) }, v && v !== td.doneOn ? `처리일을 ${md(v)}로 고쳤습니다(완료를 누른 ${md(td.doneOn!)}은 기록에 남음).` : "처리일을 완료를 누른 날로 되돌렸습니다.");
     }
     else if (x.dataset.got !== undefined) { const id = x.dataset.got, v = x.value || undefined; await commit({ ...wl, todos: wl.todos.map((t) => (t.id === id ? { ...t, gotOn: v, updatedAt: now } : t)) }, v ? `자료 받은 날을 ${md(v)}로 적었습니다.` : undefined); }
-    else if (x.id === "wl-wday") { wDay = x.value ? (x.value > today() ? today() : x.value) : null; render(); }
     else if (x.id === "wl-rver") { rId = x.value; render(); }
     else if (x.id === "wl-rper") { rDate = x.value; rId = null; rEdit = false; render(); }
     else if (x.dataset.pick !== undefined) {
@@ -834,6 +861,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     const x = ev.target as HTMLInputElement;
     if (x.name === "text" && x.form?.id === "wl-form") { const h = R.querySelector("#wl-area-why"); if (h && !(x.form.querySelector("[name=area]") as HTMLInputElement).value) h.textContent = areaHint(x.value); }
     else if (x.id === "wl-proj-q") ppOpen(R, true);
+    else if (x.form?.id === "wl-past-find") { x.defaultValue = x.value; drawPast(pastAt(ctx(), past, { q: x.value })); pastTop(); }   // 친 말은 past.q 가 지킨다(formKeep 이 옛 말을 되살리지 않게)
   });
   // ───────── 관련 프로젝트 고르기(projpick.ts) ─────────
   // 치면 저장 값은 비우고 목록만 다시 그린다. 눌러(또는 ↑↓·Enter) 고를 때만 저장 값이 생긴다.
@@ -897,6 +925,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   on("keydown", (ev) => { const k = ev as KeyboardEvent, f = (k.target as HTMLElement).closest?.("form"); if (k.key === "Enter" && (k.ctrlKey || k.metaKey) && (f?.id === "wl-form" || f?.id === "wl-line-form")) { k.preventDefault(); (f as HTMLFormElement).requestSubmit(); } });
   on("submit", async (ev, R) => {
     const f = ev.target as HTMLFormElement;
+    if (f.id === "wl-past-find") { ev.preventDefault(); return; }   // 찾기는 칠 때마다
     if (f.dataset.keep?.startsWith("lines-")) { ev.preventDefault(); return; }   // 행 수정은 칸을 나갈 때 저장
     if (f.id === "wl-form") {
       ev.preventDefault();
@@ -922,6 +951,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       openId = null; forms.drop(f);
       const next = editLineEntry(wl, id, v, today(), isoNow());
       if (next !== wl) await commit(next, "고쳤습니다."); else render();
+      if (part() === "past") el.querySelector(`[data-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });   // 긴 고치는 칸이 접혀도 고친 줄이 눈앞에
     } else if (f.id === "wl-log-add" || f.id === "wl-todo-add") {
       ev.preventDefault();
       const log = f.id === "wl-log-add", raw = String(new FormData(f).get(log ? "text" : "title") ?? ""), a = { now: isoNow(), projects: opts.projects?.() ?? [] };

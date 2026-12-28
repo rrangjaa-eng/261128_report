@@ -33,12 +33,10 @@ describe("규칙 문서", () => {
 
 describe("자동 검사", () => {
   // push 와 pull_request 를 모든 가지에 걸면 PR 을 고칠 때마다 같은 검사가 두 번 돈다.
-  it("가지는 PR 에서 한 번, main 은 합쳐질 때 한 번 검사한다", () => {
+  it("가지는 PR 에서만, main 은 합쳐질 때만 돈다(나누기·건너뛰기·배포 조건은 server/test/ci-check.test.mjs)", () => {
     const yml = fs.readFileSync(`${repo}.github/workflows/deploy.yml`, "utf8");
     const on = yml.slice(yml.indexOf("\non:"), yml.indexOf("\npermissions:")).trim();
     expect(on).toContain("  push:\n    branches: [main]\n");
     expect(on).toContain("  pull_request:");
-    expect(yml).toContain("  deploy:\n    needs: check\n");
-    expect(yml).toContain("if: github.event_name == 'push' && github.ref == 'refs/heads/main'");
   });
 });

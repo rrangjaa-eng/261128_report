@@ -102,13 +102,15 @@ describe("적은 사유", () => {
 
 describe("업무 보고의 근무 사항", () => {
   const w = ["2027-03-05", "2027-03-08", "2027-03-10"].reduce((x, d) => setDayOff(x, d, "연차", "", NOW), base);
+  const line = (x: Worklog, a: string, b: string) => dayOffLine(x, a, b).replace(/\u00a0/g, " ");
+  it("날짜는 줄 끝에서 쪼개지지 않는다", () => expect(dayOffLine(w, "2027-03-10", "2027-03-31")).toBe("3.\u00a010.(수)\u00a0연차"));
   it("날짜 차례로, 이어진 근무일의 같은 사유는 한 번에", () => {
-    expect(dayOffLine(w, "2027-03-01", "2027-03-31")).toBe("3. 5.(금) ~ 3. 8.(월) 연차, 3. 10.(수) 연차");
-    expect(dayOffLine(setDayOff(w, "2027-03-08", "교육", "", NOW), "2027-03-06", "2027-03-31")).toBe("3. 8.(월) 교육, 3. 10.(수) 연차");
-    expect(dayOffLine(base, "2027-03-01", "2027-03-31")).toBe("");
+    expect(line(w, "2027-03-01", "2027-03-31")).toBe("3. 5.(금) ~ 3. 8.(월) 연차, 3. 10.(수) 연차");
+    expect(line(setDayOff(w, "2027-03-08", "교육", "", NOW), "2027-03-06", "2027-03-31")).toBe("3. 8.(월) 교육, 3. 10.(수) 연차");
+    expect(line(base, "2027-03-01", "2027-03-31")).toBe("");
   });
   it("주간·월간 머리에만 싣고, 적은 날이 없으면 줄도 없다", () => {
-    const doc = (kind: "day" | "week" | "month" | "year", x = w) => reportPaper(newReport(x, kind, "2027-03-08", "r", NOW), x, T).html.replace(/<[^>]*>/g, "|");
+    const doc = (kind: "day" | "week" | "month" | "year", x = w) => reportPaper(newReport(x, kind, "2027-03-08", "r", NOW), x, T).html.replace(/<[^>]*>/g, "|").replace(/\u00a0/g, " ");
     expect(doc("week")).toContain("근무 사항||3. 8.(월) 연차, 3. 10.(수) 연차");
     expect(doc("month")).toContain("근무 사항||3. 5.(금) ~ 3. 8.(월) 연차, 3. 10.(수) 연차");
     for (const k of ["day", "year"] as const) expect(doc(k)).not.toContain("근무 사항");

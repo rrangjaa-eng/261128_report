@@ -31,7 +31,7 @@ const QUO_SAME: [string, (r: RawRow) => string][] = [
 ];
 const sameSig = (r: RawRow) => QUO_SAME.map(([, f]) => f(r)).join("\u0001");
 /** 짧은 내용 해시(FNV-1a 32비트, 36진수). 열쇠 꼬리로만 쓴다. */
-const hash36 = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
+export const hash36 = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
 const noNum = (r: RawRow) => Number(/(\d+)\s*$/.exec(str(r.번호))?.[1] ?? -1);
 export interface QuoConflict { quo: string; nos: string[]; diff: string[] }
 /** 같은 quo_num 줄 정리: 지급요청 줄을 계산에 넘기기 전 한 곳(calc/fromCaptures.ts)에서만 부른다. */

@@ -45,10 +45,10 @@ export function askDays(wl: Worklog, x: { today: string; lg: Ledger | null; list
 
 /** 주간·월간 업무 보고 머리의 「근무 사항」(사용자 카드 2026-12-28 「주간·월간에 한 줄 싣기」). 사이에 다른 근무일이 없는 같은 사유는 한 번에. 적은 날이 없으면 "". */
 export function dayOffLine(wl: Worklog, start: string, end: string): string {
-  const runs: { from: string; to: string; text: string }[] = [], name = (d: string) => `${md(d)}(${weekday(d)})`;
+  const runs: { from: string; to: string; text: string }[] = [], name = (d: string) => `${md(d)}(${weekday(d)})`.replace(/ /g, "\u00a0");   // 날짜와 사유가 줄 끝에서 쪼개지지 않게
   for (const d of Object.keys(wl.dayOff ?? {}).filter((d) => d >= start && d <= end && dayOffText(wl, d)).sort()) {
     const text = dayOffText(wl, d), last = runs.at(-1);
     if (last?.text === text && !workdays(addDays(last.to, 1), addDays(d, -1)).length) last.to = d; else runs.push({ from: d, to: d, text });
   }
-  return runs.map((r) => `${name(r.from)}${r.to === r.from ? "" : ` ~ ${name(r.to)}`} ${r.text}`).join(", ");
+  return runs.map((r) => `${name(r.from)}${r.to === r.from ? "" : ` ~ ${name(r.to)}`}\u00a0${r.text}`).join(", ");
 }

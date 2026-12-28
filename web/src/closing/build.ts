@@ -19,9 +19,10 @@ import { priorFrom } from "./oldinput";
 import { taxLedger, scheduleFromLedger, interimRow, interimPaidOffBook, paidFromLedger, corpTaxPaid, priorTaxSchedule, taxToPay, confirmedTax, type TaxDue } from "./schedule";
 import { priorYearCaptures } from "./prioryear";
 import { closingYears, priorYearNeeded, PRIOR_UNTIL_MONTH } from "../calc/viewyear";
-import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
+import { employeesFrom, shareholdersFrom, shareholderRowOf, shareholderRows, OWN_WAGE } from "./shareholders";
 
-export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
+/** id = 줄 이름(칸 열쇠 sh_<id>_*). saved = 칸으로 저장된 줄(예전 글에서 옮겨 보이는 줄은 아님). */
+export interface ShareholderField { id: string; saved: boolean; name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
 import { isCode } from "../calc/accounts";
 import type { PriorReturn, UseMode } from "./credits";
 import { coversMonths, joinYears, prevYearJournal } from "../calc/prev";
@@ -75,7 +76,7 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   remainCost?: CostBasis;
   /** 해별 답(isYearly 열쇠). 키는 결산할 해. */
   byYear?: Record<string, Record<string, unknown>>;
-  /** 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·주주 칸(sh_N_*)·배당 판단에 쓰는 값(dv_*). */
+  /** 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·주주 칸(sh_<줄 이름>_*)·배당 판단에 쓰는 값(dv_*). */
   [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}` | `dv_${string}` | `bg_${string}`]: string | number | undefined;
 };
 
@@ -338,7 +339,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     if (m[1] === "ca" && typeof v === "number") u.amount = v;
   }
   // 상시근로자 수(통합고용 세액공제·중소기업 특별감면 한도): 끝난 달까지. 주주는 주주 칸에서 고른 사원 코드로 뺀다(이름으로 잇지 않음).
-  const shCodes = Object.entries(A).flatMap(([k, v]) => (/^sh_\d+_wage$/.test(k) && typeof v === "string" && /^\d+$/.test(v) ? [v] : []));
+  const shCodes = Object.entries(A).flatMap(([k, v]) => (shareholderRowOf(k) && k.endsWith("_wage") && typeof v === "string" && /^\d+$/.test(v) ? [v] : []));
   const founded = foundedOf(A.founded);
   const payrollOf = (y: number) => c.wehago_payroll?.parts?.[`year=${y}`]?.rows?.filter((r) => !r.진단) ?? null;
   // 사원등록 판정(1년이 되는 달·청년 등·임원)이 있으면 임원은 근무한 달만 빼고(입사일을 모르면 빼지 않음) 그 밖에 뺄 사람은 답 hcKin, 없으면 답 hcOther(임원까지 든 수).
@@ -429,15 +430,15 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const netIncome = book.cur.netIncome ?? estIncome;
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
   const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, books: book.years });
-  // 주주: 칸(sh_N_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
+  // 주주: 칸(sh_<줄 이름>_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
   const employees = employeesFrom(paceLines, st.year, yearBasis.date, annualFactor(stP), stP.from, { lines, to: st.to });
   const sh = shareholderRows(A).length ? shareholdersFrom(A, employees)
     : { people: answers.shareholders ? parseShareholders(answers.shareholders) : [], warnings: [] as string[] };
   const people = sh.people;
   // 화면 칸에 채울 주주 줄: 칸 답이 있으면 그것, 예전 글만 있으면 그 글을 칸으로 바꿔 보인다(저장하면 칸 답으로 바뀜).
   const shareholderForm: ShareholderField[] = shareholderRows(A).length
-    ? shareholderRows(A).map((i) => ({ name: String(A[`sh_${i}_name`] ?? ""), share: numA(`sh_${i}_share`), minor: String(A[`sh_${i}_minor`] ?? ""), wage: String(A[`sh_${i}_wage`] ?? ""), wageAmt: numA(`sh_${i}_wageAmt`), fin: numA(`sh_${i}_fin`), other: numA(`sh_${i}_other`) }))
-    : people.map((p) => ({ name: p.name, share: Math.round(p.share * 10000) / 100, minor: p.minor ? "예" : "아니오", wage: p.wage === null ? "" : OWN_WAGE, wageAmt: p.wage, fin: p.otherFinancial, other: p.otherIncome }));
+    ? shareholderRows(A).map((i) => ({ id: i, saved: true, name: String(A[`sh_${i}_name`] ?? ""), share: numA(`sh_${i}_share`), minor: String(A[`sh_${i}_minor`] ?? ""), wage: String(A[`sh_${i}_wage`] ?? ""), wageAmt: numA(`sh_${i}_wageAmt`), fin: numA(`sh_${i}_fin`), other: numA(`sh_${i}_other`) }))
+    : people.map((p, i) => ({ id: String(i), saved: false, name: p.name, share: Math.round(p.share * 10000) / 100, minor: p.minor ? "예" : "아니오", wage: p.wage === null ? "" : OWN_WAGE, wageAmt: p.wage, fin: p.otherFinancial, other: p.otherIncome }));
   // 배당 한도: 배당액과 그 이익준비금(그해 비율, 자본금의 절반까지)이 미처분이익잉여금 안에 들어가는 최대 금액(옛 div_limit). 전기이월을 모르면 0으로 두고 「보류」로 보인다.
   const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve, st.year);
   const distributable = divLimit ?? 0;
