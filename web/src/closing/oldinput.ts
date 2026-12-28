@@ -87,7 +87,7 @@ export function dividendSettingsAnswers(text: string): Out {
   const amount = (from: string, to: string) => { const v = n(s.get(from)); if (v !== undefined) { a[to] = v; used.add(from); } };
   const date = (from: string, to: string) => { const v = s.get(from); if (v && isDate(v)) { a[to] = v; used.add(from); } };
   pick("큰지출", "dv_big", ["없음", "있음"]); amount("큰지출금액", "dv_bigAmt"); date("큰지출시기", "dv_bigDate");
-  pick("대출연장", "dv_loanExtend", ["예", "아니오"]); date("주총일", "dv_meet"); date("지급일", "dv_pay"); amount("예상순이익", "dv_netIncome");
+  date("주총일", "dv_meet"); date("지급일", "dv_pay"); amount("예상순이익", "dv_netIncome");
   pick("임원퇴직금규정", "dv_retireRule", ["있음", "없음"]); pick("임원보수한도", "dv_payCap", ["있음", "없음"]);
   pick("급여변경", "dv_wage", ["없음", "올림", "내림"]); pick("주식증여", "dv_gift", ["없음", "있음"]);
   pick("퇴직금계획", "dv_retire", ["없음", "있음"]); amount("퇴직금유보", "dv_retireAmt");

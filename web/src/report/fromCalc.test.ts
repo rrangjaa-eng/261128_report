@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildOwn } from "./fromCalc";
-import { projectBudget } from "./derive";
+import { closingForecast, projectBudget } from "./derive";
 import { workload } from "../calc/workload";
 import type { Captures } from "../localstore";
 
@@ -463,12 +463,27 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
       wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 500, cd_trade: "91", nm_trade: "은행91" }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }] } } },
     } as Captures);
     const corpTax = [{ id: "tax:corp:interim:2026", date: "20261231", direction: "out" as const, amount: 40, source: "tax" as const, label: "법인세", cat: "법인세" }];
-    const base = buildOwn(c, "20261130", { minCash: 0, loanDue: { "92": "20261220" } })!.model.soon!;
-    const s = buildOwn(c, "20261130", { minCash: 0, corpTax, loanDue: { "92": "20261220" } })!.model.soon!;
+    const base = buildOwn(c, "20261130", { minCash: 0, loanDue: { "92": "20261220" }, loanState: { "92": "상환" } })!.model.soon!;
+    const s = buildOwn(c, "20261130", { minCash: 0, corpTax, loanDue: { "92": "20261220" }, loanState: { "92": "상환" } })!.model.soon!;
     expect(s.out - base.out).toBe(40);
     expect([base.corpOut, s.corpOut]).toEqual([0, 40]);
-    expect(s.loans).toEqual(expect.arrayContaining([{ trade: "92", amount: 200, maturity: true }, { trade: "91", amount: 10, maturity: false }]));
+    expect(s.loans).toEqual(expect.arrayContaining([{ trade: "92", amount: 200 }, { trade: "91", amount: 10 }]));
     expect(s.loans.every((x) => x.amount <= s.out)).toBe(true);
+  });
+  // 사용자 2026-12-28 「이 회사는 기본적으로 전부 연장된다고 봐」: 자금 화면·대표 보고·여유 자금이 모두 이 전망을 쓴다.
+  it("만기 대출은 상환 예정으로 정한 것만 전망에서 뺀다(4주·6개월·배당 판단이 같은 값)", () => {
+    const c = caps({ wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }] } } } } as Captures);
+    const at2 = (loanState?: Record<string, "예정" | "상환">) => buildOwn(c, "20261130", { minCash: 0, loanDue: { "92": "20261220" }, loanState })!.model;
+    const repay = at2({ "92": "상환" }), dec = (m: typeof repay) => m.sixMonths.find((x) => x.month === "2026-12")!;
+    for (const m of [at2(), at2({ "92": "예정" })]) {
+      expect(dec(repay).out - dec(m).out).toBe(200);
+      expect(closingForecast(m).low!.balance - closingForecast(repay).low!.balance).toBe(200);
+      expect(m.fourWeeks.expected.filter((e) => /만기/.test(e.label))).toEqual([]);
+      expect(m.soon!.debts.map((d) => d.repay)).toEqual([false]);
+      expect(m.soon!.loans).toEqual([]);
+    }
+    expect(repay.fourWeeks.expected.filter((e) => /만기/.test(e.label)).map((e) => e.amount)).toEqual([200]);
+    expect(repay.soon!.debts.map((d) => d.repay)).toEqual([true]);
   });
   // PR 351 검토 지적: 법인세가 자금계획과 결산 일정에 다 있으면 전망에서 두 번 나갔다.
   it("자금계획에 이미 있는 법인세는 결산 일정이 있어도 전망에서 한 번만 나간다", () => {
@@ -491,7 +506,7 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     const none = of([]), s = of([plan("60", "40"), plan("92", "30")]);
     expect(s.out - none.out).toBe(70);   // 전망은 이번 금요일 출금으로 센다
     expect(s.corpOut).toBe(40);
-    expect(s.loans).toEqual([{ trade: "92", amount: 30, maturity: false }]);
+    expect(s.loans).toEqual([{ trade: "92", amount: 30 }]);
   });
   it("자금계획의 은행 이자 지급은 차입금 원금 상환으로 싣지 않는다", () => {
     const at2 = (acct: string) => { const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal, j("20261120", "83", "831", acct, "x", 7, 0, "92", "은행92"), j("20261120", "83", "832", "25300", "미지급금", 0, 7, "92", "은행92")] } } },
@@ -499,11 +514,11 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
       wehago_plan_detail: { label: "자금계획", parts: { "date=202612&cd_fitem=1": { at, rows: [{ date: "20261230", yn_inout: "지급", nm_fitem: "차입금", cd_trade: "92", nm_trade: "은행92", mn_fplan: "7", rmk_fplan: "매입 - 0000000092-2026112001--가상" }] } } } } as Captures);
       return buildOwn(c, "20261130", { minCash: 0 })!.model.soon!.loans; };
     expect(at2("93100")).toEqual([]);
-    expect(at2("26000")).toEqual([{ trade: "92", amount: 7, maturity: false }]);
+    expect(at2("26000")).toEqual([{ trade: "92", amount: 7 }]);
   });
   it("곧 나갈 금액에 오늘 장부의 차입금 잔액과 만기를 함께 싣는다", () => {
     const c = caps({ wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }] } } } } as Captures);
-    expect(buildOwn(c, "20261130", { minCash: 0, loanDue: { "92": "20270220" } })!.model.soon!.debts).toEqual([{ trade: "92", name: "은행92", due: "20270220", amount: 200 }]);
+    expect(buildOwn(c, "20261130", { minCash: 0, loanDue: { "92": "20270220" } })!.model.soon!.debts).toEqual([{ trade: "92", name: "은행92", due: "20270220", amount: 200, repay: false }]);
   });
   it("1월 중(끝난 달이 없음)에는 며칠 치 지출로 나누게 되므로 칸을 내지 않는다(검토 지적)", async () => {
     const { runwayOf } = await import("../closing/cashshare");

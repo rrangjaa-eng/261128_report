@@ -95,11 +95,11 @@ describe("loanMaturities", () => {
     { date: "20261231", yn_inout: "지급", nm_fitem: "차입금상환", nm_trade: "신한은행", cd_trade: "1", mn_fplan: "1,000,000" },
   ]).items;
   const loans = [
-    { nm_trade: "신한은행", cd_trade: "1", mn_janac: 1_000_000, da_expire: "20261231", ty_refund2: "만기일시상환" },
-    { nm_trade: "국민은행", cd_trade: "2", mn_janac: "3,000,000", da_expire: "20270215", ty_refund2: "만기일시" },
+    { nm_trade: "신한은행", cd_trade: "1", mn_janac: 1_000_000, da_expire: "20261231", ty_refund2: "만기일시상환", repay: true },
+    { nm_trade: "국민은행", cd_trade: "2", mn_janac: "3,000,000", da_expire: "20270215", ty_refund2: "만기일시", repay: true },
     { nm_trade: "하나은행", cd_trade: "3", mn_janac: 500, da_expire: "20270101", ty_refund2: "원금균등분할" },
-    { nm_trade: "우리은행", cd_trade: "4", mn_janac: 9, da_expire: "20300101", ty_refund2: "만기일시" },
-    { nm_trade: "농협", cd_trade: "5", mn_janac: "?", da_expire: "20270101", ty_refund2: "만기일시" },
+    { nm_trade: "우리은행", cd_trade: "4", mn_janac: 9, da_expire: "20300101", ty_refund2: "만기일시", repay: true },
+    { nm_trade: "농협", cd_trade: "5", mn_janac: "?", da_expire: "20270101", ty_refund2: "만기일시", repay: true },
   ];
   const r = loanMaturities(loans, plan, "20261130", "20270531");
   it("일시상환 만기는 출금, 자금계획에 같은 차입처·금액이 있으면 더하지 않음", () => {
@@ -108,6 +108,12 @@ describe("loanMaturities", () => {
       { loanId: "loan:0", trade: "1", tradeName: "신한은행", amount: 1_000_000, due: "20261231", status: "inPlan", planId: "plan:0" },
       { loanId: "loan:1", trade: "2", tradeName: "국민은행", amount: 3_000_000, due: "20270215", status: "added", planId: null },
     ]);
+  });
+  // 사용자 2026-12-28: 이 회사 대출은 기본으로 모두 연장된다. 「만기 상환 예정」으로 정한 대출만 만기일에 뺀다.
+  it("상환 표시가 없는 일시상환 만기는 연장으로 보고 빼지 않는다. 자금계획에 상환이 잡혀 있으면 그 계획 줄이 상환이다", () => {
+    const x = loanMaturities(loans.map(({ nm_trade, cd_trade, mn_janac, da_expire, ty_refund2 }) => ({ nm_trade, cd_trade, mn_janac, da_expire, ty_refund2 })), plan, "20261130", "20270531");
+    expect(x.events).toEqual([]);
+    expect(x.matches).toEqual([expect.objectContaining({ loanId: "loan:0", status: "inPlan", planId: "plan:0" })]);
   });
   it("분할상환은 일정을 몰라 따로, 기간 밖은 무시, 못 읽는 줄은 따로", () => {
     expect(r.notModeled.map((n) => n.loanId)).toEqual(["loan:2"]);
@@ -432,8 +438,8 @@ describe("forecastMonths (6개월)", () => {
     { date: "20261231", yn_inout: "지급", nm_fitem: "차입금상환", nm_trade: "신한은행", cd_trade: "1", mn_fplan: "1,000,000" },
   ]).items;
   const loans = [
-    { nm_trade: "신한은행", cd_trade: "1", mn_janac: 1_000_000, da_expire: "20261231", ty_refund2: "만기일시상환" },
-    { nm_trade: "국민은행", cd_trade: "2", mn_janac: 3_000_000, da_expire: "20270215", ty_refund2: "만기일시" },
+    { nm_trade: "신한은행", cd_trade: "1", mn_janac: 1_000_000, da_expire: "20261231", ty_refund2: "만기일시상환", repay: true },
+    { nm_trade: "국민은행", cd_trade: "2", mn_janac: 3_000_000, da_expire: "20270215", ty_refund2: "만기일시", repay: true },
   ];
   const jl = [line("20261105", "1", "25400", 0, 300_000), line("20261110", "2", "25400", 50_000, 0)];
   const f = forecastMonths({ start, plan, extra: [], loans, lines: jl });
@@ -463,12 +469,12 @@ describe("forecastMonths (6개월)", () => {
 
 describe("리뷰 반영", () => {
   it("만기가 지났는데 잔액이 남은 일시상환 차입금은 버리지 않고 notModeled 로", () => {
-    const r = loanMaturities([{ nm_trade: "가은행", cd_trade: "6", mn_janac: 50, da_expire: "20261120", ty_refund2: "만기일시" }], [], "20261130", "20270531");
+    const r = loanMaturities([{ nm_trade: "가은행", cd_trade: "6", mn_janac: 50, da_expire: "20261120", ty_refund2: "만기일시", repay: true }], [], "20261130", "20270531");
     expect(r.notModeled).toEqual([expect.objectContaining({ loanId: "loan:0", due: "20261120", type: "만기 지남(만기일시)" })]);
   });
   it("자금계획 짝은 전망 기간 안의 항목만", () => {
     const p = parsePlan([{ date: "20261128", yn_inout: "지급", nm_trade: "가은행", cd_trade: "6", mn_fplan: "30" }]).items;
-    const r = loanMaturities([{ nm_trade: "가은행", cd_trade: "6", mn_janac: 30, da_expire: "20261205", ty_refund2: "만기일시" }], p, "20261130", "20270531");
+    const r = loanMaturities([{ nm_trade: "가은행", cd_trade: "6", mn_janac: 30, da_expire: "20261205", ty_refund2: "만기일시", repay: true }], p, "20261130", "20270531");
     expect(r.matches[0]!.status).toBe("added");
     expect(r.events.length).toBe(1);
   });
@@ -496,8 +502,8 @@ describe("차입금 만기 ↔ 자금계획 상환은 거래처코드로(앞 0 �
       { date: "20261231", yn_inout: "지급", nm_trade: "국민은행", cd_trade: "999", mn_fplan: "500" },
     ]).items;
     const r = loanMaturities([
-      { nm_trade: "신한은행", cd_trade: "0000000256", mn_janac: 1_000, da_expire: "20261231", ty_refund2: "만기일시" },
-      { nm_trade: "국민은행", cd_trade: "0000000300", mn_janac: 500, da_expire: "20261231", ty_refund2: "만기일시" },
+      { nm_trade: "신한은행", cd_trade: "0000000256", mn_janac: 1_000, da_expire: "20261231", ty_refund2: "만기일시", repay: true },
+      { nm_trade: "국민은행", cd_trade: "0000000300", mn_janac: 500, da_expire: "20261231", ty_refund2: "만기일시", repay: true },
     ], p, "20261130", "20270531");
     expect(r.matches.map((m) => m.status)).toEqual(["inPlan", "added"]);
   });
@@ -528,7 +534,7 @@ describe("분기 부가세 한 곳(vatBookLines·vatQuarterRaw)", () => {
 });
 
 describe("차입금 만기와 계획의 일대일 대조", () => {
-  const loan = (da_expire: string) => ({ da_expire, ty_refund2: "만기일시", cd_trade: "0001", mn_janac: 100 });
+  const loan = (da_expire: string) => ({ da_expire, ty_refund2: "만기일시", cd_trade: "0001", mn_janac: 100, repay: true });
   const plan = (date: string) => ({ date, cd_trade: "1", yn_inout: "지급", mn_fplan: 100 });
   const check = (dues: string[], dates: string[]) => loanMaturities(dues.map(loan), parsePlan(dates.map(plan)).items, "20251231", "20260531");
   it("차입금·계획 순서를 각각 뒤집어도 두 만기를 서로 다른 계획에 연결한다", () => {

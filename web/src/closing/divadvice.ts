@@ -1,6 +1,6 @@
 // 배당·이월·보류 판단(옛 ceo_report/dividend.py advise·signals). AI 없이 규칙과 문장틀에 장부 숫자를 넣는다.
 //   0. 꼭 넣을 값(★)이 비면 보류.  1. 미처분이익잉여금을 모르면 보류.
-//   2. 배당에 쓸 현금 = 오늘 현금·예금(장부) − 다음 달 말까지 나갈 확실한 출금(자금 전망) − 최소 보유현금 − 배당 지급일까지 낼 법인세·지방소득세 − (연장 안 된다고 답하면) 차입금 만기 − 큰 지출 − 퇴직금 유보.
+//   2. 배당에 쓸 현금 = 오늘 현금·예금(장부) − 다음 달 말까지 나갈 확실한 출금(자금 전망) − 최소 보유현금 − 배당 지급일까지 낼 법인세·지방소득세 − 만기에 갚기로 한 차입금(자금 화면 차입금 표의 「만기 상환 예정」, 나머지는 연장된다고 봄) − 큰 지출 − 퇴직금 유보.
 //      그 출금에 든 차입금 만기·법인세는 제 줄에서만 센다. 끝난 달 말 잔액으로 판단하지 않는다: 급여·부가세를 내기 전 잔액은 크게 보인다(2026-12-24).
 //   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·배당 세율 선(dividendLineRate) 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
 import type { JournalLine } from "../calc/journal";
@@ -16,16 +16,15 @@ export type SignalLevel = "warn" | "info" | "ok" | "hold";
 export interface Signal { level: SignalLevel; name: string; text: string }
 export interface Fact { label: string; amount: number | null; note?: string }
 export interface DivAnswers {
-  big?: string; bigAmt?: number | null; bigDate?: string; loanExtend?: string;
+  big?: string; bigAmt?: number | null; bigDate?: string;
   retire?: string; retireAmt?: number | null; wage?: string; gift?: string;
   meet?: string; pay?: string; netIncome?: number | null;
 }
-/** (열쇠, 묶음, 물음, 고를 값, 꼭 넣을 값). 사이트가 아는 값(자본금·이익준비금·순이익·차입금 만기·최소 보유현금)은 묻지 않는다. */
+/** (열쇠, 묶음, 물음, 고를 값, 꼭 넣을 값). 사이트가 아는 값(자본금·이익준비금·순이익·차입금 만기와 연장 여부·최소 보유현금)은 묻지 않는다. */
 export const DIV_QUESTIONS: { key: string; group: string; label: string; options?: readonly string[]; kind?: "number" | "date"; need?: boolean; hint?: string }[] = [
   { key: "dv_big", group: "회사", label: "1년 안에 장부·자금계획에 없는 큰 지출(장비·이전·투자·차량 등)이 있나요?", options: ["없음", "있음"], need: true },
   { key: "dv_bigAmt", group: "회사", label: "있으면 금액(원)", kind: "number" },
   { key: "dv_bigDate", group: "회사", label: "있으면 시기", kind: "date" },
-  { key: "dv_loanExtend", group: "회사", label: "차입금 만기 때 연장된다고 볼까요?", options: ["예", "아니오"], hint: "비우면 「예」로 봅니다." },
   { key: "dv_meet", group: "회사", label: "정기 주주총회 예정일", kind: "date", hint: "비우면 3월 31일(쉬는 날이면 다음 영업일, 신고 일정과 같음)." },
   { key: "dv_pay", group: "회사", label: "배당 지급 예정일", kind: "date", hint: "비우면 4월 30일." },
   { key: "dv_netIncome", group: "회사", label: "세무사에게 받은 올해 예상 당기순이익(원)", kind: "number", hint: "반영하면 장부 예상 대신 사용합니다." },
@@ -89,7 +88,7 @@ export interface AdviceInput {
   minCash: number | null;
   /** 법인세·법인지방소득세 납부 일정(아직 안 낸 것). */
   taxes: { label: string; date: string; amount: number }[];
-  loans: { trade: string; name: string; due: string; amount: number }[];
+  loans: SoonCash["debts"];
   answers: DivAnswers;
   /** 현금흐름 유형과 재무 건전성 점검. */
   health: { name: string; level: "ok" | "warn" | "info"; healthLevel: "ok" | "warn" | "info"; basis: string } | null;
@@ -121,12 +120,11 @@ export function adviseDividend(i: AdviceInput): Advice {
   facts.push({ label: `배당 한도(이익준비금 적립분${keep ? "·퇴직금 유보" : ""} 차감)`, amount: limit });
   facts.push({ label: `현금·예금 잔액(${iso(n.date)}, 장부)`, amount: n.balance, note: n.deposit ? `정기예금·적금 ${wonT(n.deposit)}은 넣지 않음` : undefined });
   const minus: { label: string; amount: number }[] = [];
-  const extend = a.loanExtend !== "아니오";
   const dueLoans = i.loans.filter((l) => l.due > n.date && l.due <= addDays(pay, LOOK_DAYS) && l.amount > 0), dueTaxes = i.taxes.filter((t) => t.date > n.date && t.date <= pay && t.amount > 0);
-  // 그 출금 가운데 아래 제 줄에서 세는 몫은 뺀다. 법인세 = 지급일까지 낼 납부 일정, 차입금 = 만기를 따지는 차입처의 만기 전액(연장이면 나가지 않음), 연장이 안 되면 분할 상환도(만기 전액에 들어 있음).
+  // 그 출금 가운데 아래 제 줄에서 세는 몫은 뺀다. 법인세 = 지급일까지 낼 납부 일정, 차입금 = 만기에 갚는 차입처의 상환(만기 전액, 그 안에 든 분할 상환도).
   // 연장으로 보는 차입금의 분할 상환과 만기를 따지지 않는 차입금의 상환은 실제로 나가므로 출금에 남긴다.
-  const loanLine = [...new Set(dueLoans.map((l) => l.trade))].reduce((t, k) => t + Math.min(
-    n.loans.filter((x) => x.trade === k && (x.maturity || !extend)).reduce((s, x) => s + x.amount, 0), dueLoans.filter((l) => l.trade === k).reduce((s, l) => s + l.amount, 0)), 0);
+  const loanLine = [...new Set(dueLoans.filter((l) => l.repay).map((l) => l.trade))].reduce((t, k) => t + Math.min(
+    n.loans.filter((x) => x.trade === k).reduce((s, x) => s + x.amount, 0), dueLoans.filter((l) => l.trade === k).reduce((s, l) => s + l.amount, 0)), 0);
   const soonOut = n.out - loanLine - Math.min(n.corpOut, dueTaxes.reduce((t, x) => t + (x.date <= n.nextEnd ? x.amount : 0), 0));
   if (soonOut > 0) minus.push({ label: `${iso(n.nextEnd)}까지 나갈 확실한 출금(급여·카드·지급 예정·부가세 등)`, amount: soonOut });
   // 예정 출금에 든 선급금 지급은 위에서 이미 뺐으므로 선수금에서 그만큼 덜어 낸다.
@@ -136,8 +134,8 @@ export function adviseDividend(i: AdviceInput): Advice {
   else reasons.push("최소 보유현금을 정하지 않아 0원으로 보았습니다(본인 확인표 자금 부분에서 정할 수 있습니다).");
   for (const t of dueTaxes) minus.push({ label: `${t.label}(${iso(t.date)})`, amount: t.amount });
   for (const l of dueLoans) {
-    if (extend) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다.`);
-    else minus.push({ label: `${l.name} 차입금 만기 ${iso(l.due)}(상환 가정)`, amount: l.amount });
+    if (!l.repay) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다(갚을 차입금이면 자금 화면의 차입금 표에서 「만기 상환 예정」으로 정합니다).`);
+    else minus.push({ label: `${l.name} 차입금 만기 ${iso(l.due)}(상환 예정)`, amount: l.amount });
   }
   if (a.big === "있음" && a.bigAmt) {
     const when = ymd(a.bigDate);

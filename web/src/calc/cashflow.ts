@@ -170,14 +170,14 @@ export interface LoanMatch { loanId: string; trade: string; tradeName: string; a
 export interface LoanResult {
   events: CashEvent[];
   matches: LoanMatch[];
-  /** 전망에 넣지 않은 차입금: 일시상환이 아니라 일정을 모르거나, 만기가 지났는데 잔액이 남은 것. */
+  /** 전망에 넣지 않은 차입금(만기에 연장으로 보는 것은 여기에도 없다): 일시상환이 아니라 일정을 모르거나, 만기가 지났는데 잔액이 남은 것. */
   notModeled: { loanId: string; tradeName: string; amount: number; due: string; type: string }[];
   unreadable: Unreadable[];
 }
 
 /**
- * 차입금현황: 만기가 from 다음 날~to 인 일시상환(ty_refund2 에 '일시')은 만기일에 잔액(mn_janac)만큼 출금.
- * 자금계획 지급에 같은 차입처(거래처코드 tradeKey: 차입금현황 cd_trade = 자금계획 cd_trade)·같은 금액이 만기 앞뒤 31일 안에 있으면 이미 있는 것으로 보고 더하지 않음.
+ * 만기가 from 다음 날~to 인 일시상환(ty_refund2 에 '일시') 가운데 만기 상환 예정으로 정한 것(repay, calc/loans.ts willRepay)만 만기일에 잔액(mn_janac)만큼 출금. 나머지는 연장된다고 보고 넣지 않는다(사용자 2026-12-28).
+ * 자금계획 지급에 같은 차입처(거래처코드 tradeKey: 차입금현황 cd_trade = 자금계획 cd_trade)·같은 금액이 만기 앞뒤 31일 안에 있으면 그 줄이 상환이라 보고(표시와 상관없이) 더하지 않음.
  */
 export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, to: string): LoanResult {
   const res: LoanResult = { events: [], matches: [], notModeled: [], unreadable: [] };
@@ -204,7 +204,7 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
     if (hit) {
       used.add(hit.id);
       res.matches.push({ loanId, trade, tradeName, amount, due, status: "inPlan", planId: hit.id });
-    } else {
+    } else if (r.repay) {
       res.matches.push({ loanId, trade, tradeName, amount, due, status: "added", planId: null });
       res.events.push({ id: loanId, date: due, direction: "out", amount, source: "loan", label: `${tradeName} 차입금 만기` });
     }
@@ -600,7 +600,7 @@ export interface MonthForecast {
   added: CashEvent[];
 }
 
-/** 장부일 다음 날이 속한 달부터 6달. 자금계획 + 체크한 지급 요청 + 차입금 만기 + 세금. */
+/** 장부일 다음 날이 속한 달부터 6달. 자금계획 + 체크한 지급 요청 + 만기 상환 예정 차입금 + 세금. */
 export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; extra: CashEvent[]; loans: RawRow[]; lines: JournalLine[]; opening?: OpeningEntry[]; openingRows?: RawRow[] | null; expected?: CashEvent[]; prevLines?: JournalLine[] }): MonthForecast {
   const asOf = inp.start.asOf, from = addDays(asOf, 1);
   const first = monthOf(from), last = addMonths(first, 5), to = endOfMonth(last);

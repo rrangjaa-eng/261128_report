@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { adviseDividend, flowSignals, missingAnswers, type AdviceInput } from "./divadvice";
+import { DIV_QUESTIONS, adviseDividend, flowSignals, missingAnswers, type AdviceInput } from "./divadvice";
 import type { JournalLine } from "../calc/journal";
 
 // 손숫자: 실제 회사 금액 아님
@@ -15,6 +15,11 @@ describe("꼭 넣을 값", () => {
     expect(missingAnswers({ ...full, big: "있음" })).toEqual(["큰 지출 금액"]);
     expect(missingAnswers({ ...full, retire: "있음", retireAmt: 5 })).toEqual([]);
   });
+});
+
+// 사용자 2026-12-28: 대출 연장 판단은 자금 화면 차입금 표 한 곳에서만 정한다. 같은 것을 결산에서 다시 묻지 않는다.
+it("차입금 연장 여부를 결산에서 따로 묻지 않는다", () => {
+  expect(DIV_QUESTIONS.filter((q) => /차입금|연장/.test(q.label)).map((q) => q.key)).toEqual([]);
 });
 
 describe("배당·이월·보류 판단", () => {
@@ -46,12 +51,12 @@ describe("배당·이월·보류 판단", () => {
     expect(a.amount).toBe(126_000_000);
     expect(a.reasons[0]).toContain("15.4%");
   });
-  it("차입금 만기: 연장으로 보면 차감하지 않고 알림, 「아니오」면 차감", () => {
-    const loans = [{ trade: "9", name: "운전자금", due: "20270630", amount: 120_000_000 }];
+  it("차입금 만기: 연장으로 보면 차감하지 않고 알림, 상환 예정이면 차감", () => {
+    const loans = [{ trade: "9", name: "운전자금", due: "20270630", amount: 120_000_000, repay: false }], paid = loans.map((l) => ({ ...l, repay: true }));
     const keep = adviseDividend({ ...base, loans });
     expect(keep.cashForDividend).toBe(200_000_000);
     expect(keep.reasons.join(" ")).toContain("연장된다고 보고");
-    const pay = adviseDividend({ ...base, loans, answers: { ...full, loanExtend: "아니오" } });
+    const pay = adviseDividend({ ...base, loans: paid });
     expect(pay.cashForDividend).toBe(80_000_000);
   });
   it("큰 지출·퇴직금 유보는 현금에서 빼고, 퇴직금 유보는 한도에서도 뺀다", () => {
@@ -83,21 +88,20 @@ describe("배당·이월·보류 판단", () => {
     expect(adviseDividend({ ...base, now }).facts.map((f) => f.label)).toContain("− 선수금 중 행사 원가로 나갈 금액(선수금 × 원가 비율 − 그 행사에 지급한 선급금)");
   });
   it("그 기간 출금에 든 차입금 만기와 법인세는 제 줄에서만 센다(두 번 빼지 않음)", () => {
-    const now = { ...base.now!, date: "20270315", balance: 500_000_000, nextEnd: "20270430", out: 200_000_000, loans: [{ trade: "9", amount: 70_000_000, maturity: true }], corpOut: 50_000_000, debts: [] };
-    const taxes = [{ label: "법인세", date: "20270331", amount: 50_000_000 }], loans = [{ trade: "9", name: "운전자금", due: "20270420", amount: 70_000_000 }];
-    // 500 − 최소 100 − 출금 80(= 200 − 70 − 50) − 법인세 50
-    expect(adviseDividend({ ...base, now, taxes, loans }).cashForDividend).toBe(270_000_000);
-    expect(adviseDividend({ ...base, now, taxes, loans, answers: { ...full, loanExtend: "아니오" } }).cashForDividend).toBe(200_000_000);
+    const now = { ...base.now!, date: "20270315", balance: 500_000_000, nextEnd: "20270430", out: 200_000_000, loans: [{ trade: "9", amount: 70_000_000 }], corpOut: 50_000_000, debts: [] };
+    const taxes = [{ label: "법인세", date: "20270331", amount: 50_000_000 }], loans = [{ trade: "9", name: "운전자금", due: "20270420", amount: 70_000_000, repay: true }];
+    // 500 − 최소 100 − 출금 80(= 200 − 70 − 50) − 법인세 50 − 차입금 70
+    expect(adviseDividend({ ...base, now, taxes, loans }).cashForDividend).toBe(200_000_000);
     // 납부 일정에 없는 법인세는 출금에 남는다. 배당 지급일 뒤 세금은 제 줄에서 빼지 않으므로 출금에 남긴다.
-    expect(adviseDividend({ ...base, now, loans }).cashForDividend).toBe(270_000_000);
-    expect(adviseDividend({ ...base, now: { ...now, date: "20270410", nextEnd: "20270531" }, loans, taxes: [{ label: "법인지방소득세", date: "20270520", amount: 50_000_000 }] }).cashForDividend).toBe(270_000_000);
+    expect(adviseDividend({ ...base, now, loans }).cashForDividend).toBe(200_000_000);
+    expect(adviseDividend({ ...base, now: { ...now, date: "20270410", nextEnd: "20270531" }, loans, taxes: [{ label: "법인지방소득세", date: "20270520", amount: 50_000_000 }] }).cashForDividend).toBe(200_000_000);
   });
   // 검토 지적: 매달 나누어 갚는 원금은 연장돼도 나가고, 전액 상환으로 볼 때는 만기 금액에 이미 들어 있다.
-  it("분할 상환: 연장으로 보면 출금에 남기고, 「아니오」면 그 차입금의 만기 금액에 들어 있어 한 번만 뺀다", () => {
-    const now = { ...base.now!, balance: 500_000_000, out: 60_000_000, loans: [{ trade: "9", amount: 20_000_000, maturity: false }, { trade: "8", amount: 10_000_000, maturity: false }] };
-    const loans = [{ trade: "9", name: "운전자금", due: "20270630", amount: 120_000_000 }, { trade: "8", name: "시설자금", due: "20290630", amount: 300_000_000 }];
+  it("분할 상환: 연장으로 보면 출금에 남기고, 상환 예정이면 그 차입금의 만기 금액에 들어 있어 한 번만 뺀다", () => {
+    const now = { ...base.now!, balance: 500_000_000, out: 60_000_000, loans: [{ trade: "9", amount: 20_000_000 }, { trade: "8", amount: 10_000_000 }] };
+    const loans = [{ trade: "9", name: "운전자금", due: "20270630", amount: 120_000_000, repay: false }, { trade: "8", name: "시설자금", due: "20290630", amount: 300_000_000, repay: false }];
     expect(adviseDividend({ ...base, now, loans }).cashForDividend).toBe(340_000_000);                                                      // 500 − 100 − 60
-    expect(adviseDividend({ ...base, now, loans, answers: { ...full, loanExtend: "아니오" } }).cashForDividend).toBe(240_000_000);   // 500 − 100 − (60 − 20) − 120
+    expect(adviseDividend({ ...base, now, loans: loans.map((l) => ({ ...l, repay: true })) }).cashForDividend).toBe(240_000_000);   // 500 − 100 − (60 − 20) − 120
   });
   it("자금 전망이 아직 없으면 옛 잔액으로 판단하지 않고 보류", () => {
     expect(adviseDividend({ ...base, now: null })).toMatchObject({ verdict: "보류", amount: 0, cashForDividend: null });
@@ -108,7 +112,7 @@ describe("배당·이월·보류 판단", () => {
     expect(a.reasons.join(" ")).toContain("최소 보유현금을 정하지 않아");
   });
   it("문장에 일상어(돈·통장·빚)를 쓰지 않는다", () => {
-    const a = adviseDividend({ ...base, loans: [{ trade: "7", name: "운전자금", due: "20270630", amount: 1 }], answers: { ...full, gift: "있음", wage: "올림" }, health: { name: "차입 의존형", level: "warn", healthLevel: "ok", basis: "x" } });
+    const a = adviseDividend({ ...base, loans: [{ trade: "7", name: "운전자금", due: "20270630", amount: 1, repay: false }], answers: { ...full, gift: "있음", wage: "올림" }, health: { name: "차입 의존형", level: "warn", healthLevel: "ok", basis: "x" } });
     expect([a.head, a.timing, ...a.reasons, ...a.facts.map((f) => f.label)].join(" ")).not.toMatch(/돈|통장|빚/);
   });
 });

@@ -204,7 +204,7 @@ function lower(m: ReportModel, rows: CashRow[], p: Record<string, string>): stri
   const loans = m.loans ?? [], card = m.cardWait, exp = m.expectedAll ?? m.fourWeeks.expected;
   const xs: [string, string, string][] = [
     ["card", "카드 확정 대기", card ? (card.length ? `${cnt(card.length)}건, ${wonT(sum(card))}이 아직 장부에 없습니다.` : "없습니다.") : "신용카드 자료가 없습니다."],
-    ...(loans.length ? [["loans", "차입금", `${cnt(loans.length)}건, ${wonT(loans.reduce((a, x) => a + x.balance, 0))}. 만기일을 여기서 고칩니다.`] as [string, string, string]] : []),
+    ...(loans.length ? [["loans", "차입금", `${cnt(loans.length)}건, ${wonT(loans.reduce((a, x) => a + x.balance, 0))}. 만기일과 연장 여부를 여기서 정합니다.`] as [string, string, string]] : []),
     ["manual", "예정 출금 직접 입력", "장부와 인트라넷에 없는 출금, 통장 간 이체를 넣습니다."],
     ...(rows.some((r) => r.open === "exp") ? [] : [["exp", "예상 금액", exp.length ? `${cnt(exp.length)}건. 모두 끝 잔액에 넣었습니다.` : "없습니다."] as [string, string, string]]),
     ["flow", "매월 자금", "지난 달은 장부, 이번 달부터는 자금계획을 더한 달별 입금·출금과 월말 잔액입니다."],

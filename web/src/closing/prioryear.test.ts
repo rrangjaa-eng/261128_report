@@ -68,8 +68,8 @@ describe("1~5월: 작년 법인세·지방소득세 납부를 예상에서 빠�
       wehago_trial_balance_prev: { label: "작년 시산표", parts: { t: { at: "x", rows: [
         { cd_acctit: "10800", nm_acctit: "외상매출금", llp: 500_000_000, rrp: 0 }, { cd_acctit: "10300", nm_acctit: "보통예금", llp: 1_990_000_000, rrp: 0 }, { cd_acctit: "26000", nm_acctit: "단기차입금", llp: 0, rrp: 300_000_000 },
         { cd_acctit: "33100", nm_acctit: "자본금", llp: 0, rrp: 100_000_000 }, { cd_acctit: "37500", nm_acctit: "이월이익잉여금", llp: 0, rrp: 1_600_000_000 }, { cd_acctit: "40100", nm_acctit: "용역매출", llp: 0, rrp: 500_000_000 }, { cd_acctit: "81300", nm_acctit: "접대비", llp: 10_000_000, rrp: 0 }], info: { 기준일: "20261231" } } } } } as Captures;
-    const soon = { date: "20270215", balance: 1_800_000_000, deposit: 0, monthOut: 0, nextEnd: "20270331", out: 0, loans: [], corpOut: 0, debts: [{ trade: "9", name: "은행9", due: "20270420", amount: 100_000_000 }] };
-    const at = (closingYear: number) => buildClosing(c, { closingYear, byYear: Object.fromEntries(["2026", "2027"].map((y) => [y, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음", dv_loanExtend: "아니오" }])) } as never, "20270215",
+    const soon = { date: "20270215", balance: 1_800_000_000, deposit: 0, monthOut: 0, nextEnd: "20270331", out: 0, loans: [], corpOut: 0, debts: [{ trade: "9", name: "은행9", due: "20270420", amount: 100_000_000, repay: true }] };
+    const at = (closingYear: number) => buildClosing(c, { closingYear, byYear: Object.fromEntries(["2026", "2027"].map((y) => [y, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }])) } as never, "20270215",
       { loanDue: { "9": "20270420" }, forecast: { low: null, soon } })!;
     const m = at(2026);
     expect(m.closingYear).toBe(2026);

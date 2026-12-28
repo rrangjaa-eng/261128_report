@@ -46,12 +46,12 @@ describe("loanBooks: 차입금은 장부(차입금 계정 × 거래처코드)로
     const b = r2.loans.find((x) => x.key === "256")!;
     expect([b.due, b.dueFrom, b.listedDue]).toEqual(["20270417", "입력", "20260417"]);
   });
-  it("만기 상태: 없으면 연장 완료, 예정·상환만 저장값으로. 상환 예정은 분할 방식이어도 그 날짜에 잔액 출금", () => {
+  it("만기 상태: 없으면 만기에 연장, 예정·상환만 저장값으로. 상환 예정은 분할 방식이어도 그 날짜에 잔액 출금", () => {
     const r4 = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130", dueInput: { "256": "20270417", "679": "20270301", "1107": "20280421" },
       stateInput: readLoanState({ "0000000256": "예정", "679": "상환", "1107": "이상한 값" }) });
     expect(r4.loans.map((b) => b.dueState)).toEqual(["예정", "상환", "완료"]);
     expect(loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130", stateInput: { "256": "예정" } }).loans[0].dueState).toBeNull();
-    expect(loanForecastRows(r4.loans).rows.map((x) => x.ty_refund2)).toEqual(["일시", "일시(상환 예정)", "일시"]);
+    expect(loanForecastRows(r4.loans).rows.map((x) => [x.ty_refund2, x.repay])).toEqual([["일시", false], ["일시(상환 예정)", true], ["일시", false]]);
   });
   it("거래처코드 없는 차입금은 나누지 못한 금액으로", () => {
     const r3 = loanBooks({ lines: [], openingRows: [{ cd_acctit: "29300", mn_amt: 500 }], loanRows: [], asOf: "20261130" });
@@ -94,6 +94,11 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
   it("달마다 상환 횟수가 다르면(한 번 더 앞당겨 갚은 달) 매달 되풀이로 보지 않는다", () => {
     const ls = [repay777("20260910", 100), repay777("20261010", 100), repay777("20261110", 100), repay777("20261115", 3_000)];
     expect(installments(loanBooks({ lines: ls, openingRows: open777, loanRows: [], asOf: "20261130" }).loans, [], "20261130", "20270131")).toEqual([]);
+  });
+  it("만기 뒤: 연장으로 보는 차입금은 매달 상환이 이어지고, 상환 예정이면 만기일까지만", () => {
+    const at = (state: "상환" | "완료") => installments(r.loans.map((b) => (b.key === "679" ? { ...b, due: "20270131", dueState: state } : b)), [], "20261130", "20270331")[0]!.events.map((e) => e.date.slice(0, 6));
+    expect(at("완료")).toEqual(["202612", "202701", "202702", "202703"]);
+    expect(at("상환")).toEqual(["202612", "202701"]);
   });
   it("상환이 끊겼으면(두 달 넘게 없음) 추정하지 않음", () => expect(installments(r.loans, [], "20270228", "20270831")).toEqual([]));
 });
@@ -171,7 +176,7 @@ describe("차입금 만기는 고친 칸만 저장한다(사용자 2026-12-28 �
   it("만기일을 비우면 그 차입처의 상태도 지우고, 만기일 없는 상태는 저장하지 않는다", async () => {
     expect(await saveLoanDue(await open(), { 1: null }, { 3: "상환" })).toEqual({ due: { 2: "20270202" }, state: { 2: "상환" } });
   });
-  // 두 PC를 합치면 만기일은 지워지고 상태만 남을 수 있다. 화면에는 「연장 완료」로 보이므로 새 만기일에 옛 상태가 붙으면 안 된다(코드 검토 2026-12-28).
+  // 두 PC를 합치면 만기일은 지워지고 상태만 남을 수 있다. 화면에는 「만기에 연장(기본)」으로 보이므로 새 만기일에 옛 상태가 붙으면 안 된다(코드 검토 2026-12-28).
   it("만기일 없이 남은 옛 상태는 새로 넣은 만기일에 붙지 않는다", async () => {
     const b = memoryBackend(); await b.set(LOAN_STATE_KEY, { 1: "상환" });
     expect(await saveLoanDue(b, { 1: "20280101" }, {})).toEqual({ due: { 1: "20280101" }, state: {} });

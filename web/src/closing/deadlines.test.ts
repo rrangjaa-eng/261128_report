@@ -16,7 +16,7 @@ describe("deadlines (앞으로 석 달 회사 기한)", () => {
   });
   it("차입금 할 일은 직접 넣은 만기 상태를 따른다", () => {
     const todo = (s: Loan["dueState"]) => deadlines({ asOf: "2026-12-24", filings: [], loans: [loan("2027-02-10", { dueState: s })], dates: [] })[0]!.todo;
-    expect([todo("상환"), todo("예정"), todo(null)]).toEqual(["만기 상환", "연장 진행", "상환·연장 결정"]);
+    expect([todo("상환"), todo("예정"), todo(null)]).toEqual(["만기 상환", "연장 진행", "연장 진행"]);
   });
 });
 

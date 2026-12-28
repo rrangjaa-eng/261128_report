@@ -446,7 +446,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const schedule0 = scheduleFromLedger(ledger, yearEnd, interim);
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
   const divAnswers: DivAnswers = {
-    big: strA("dv_big"), bigAmt: numA("dv_bigAmt"), bigDate: strA("dv_bigDate"), loanExtend: strA("dv_loanExtend"),
+    big: strA("dv_big"), bigAmt: numA("dv_bigAmt"), bigDate: strA("dv_bigDate"),
     retire: strA("dv_retire"), retireAmt: numA("dv_retireAmt"), wage: strA("dv_wage"), gift: strA("dv_gift"),
     meet: strA("dv_meet"), pay: strA("dv_pay"), netIncome: taxAdvised,
   };

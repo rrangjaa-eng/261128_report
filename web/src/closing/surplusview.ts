@@ -20,7 +20,7 @@ function questionsHtml() {
   const one = (q: (typeof DIV_QUESTIONS)[number]) =>
     qField({ key: q.key, label: `${q.need ? "★ " : ""}${q.label}`, options: q.options, kind: q.kind === "date" ? "date" : "int", hint: q.hint, empty: q.need ? "선택하세요" : undefined });
   return qForm("판단에 사용하는 값", groups.map((g) => `<fieldset><legend>${esc(g)}</legend>${DIV_QUESTIONS.filter((q) => q.group === g).map(one).join("")}</fieldset>`).join(""),
-    "★는 꼭 반영할 값입니다. 비어 있으면 판단하지 않고 「보류」로 둡니다. 자본금·이익준비금·당기순이익·차입금 만기·최소 보유현금은 장부와 자금 화면 값을 그대로 쓰므로 묻지 않습니다.");
+    "★는 꼭 반영할 값입니다. 비어 있으면 판단하지 않고 「보류」로 둡니다. 자본금·이익준비금·당기순이익·차입금 만기와 연장 여부·최소 보유현금은 장부와 자금 화면 값을 그대로 쓰므로 묻지 않습니다.");
 }
 
 /** 위하고 결산 화면(재무상태표·이익잉여금처분계산서) ↔ 장부 대조. 다른 줄을 먼저 보이고, 같은 줄은 접어 둔다. 받은 것이 없으면 보류 한 줄. */
@@ -81,7 +81,7 @@ export function renderSurplus(m: ClosingModel): string {
 <div class="fig"><dt>배당 한도</dt><dd>${wonT(m.divLimit, "모름")}</dd></div>
 </dl>
 ${facts ? `<h4 data-pg-with>근거: 판단 근거 표</h4><div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">금액</th></tr></thead><tbody>${facts}</tbody></table></div>
-<p class="meta">계산식: 배당에 쓸 수 있는 현금 = 오늘 현금·예금(장부) − 다음 달 말까지 나갈 확실한 출금(자금 전망의 급여·카드·지급 예정·부가세 등) − 최소 보유현금 − 배당 지급일까지 낼 법인세·법인지방소득세 − 큰 지출 − 퇴직금 유보(− 연장 안 되는 차입금 만기). 권장 금액 = 배당 한도·배당에 쓸 현금·세율 ${pctT(dividendLineRate(y))} 선 가운데 가장 작은 값(1,000,000원 단위).</p>` : ""}
+<p class="meta">계산식: 배당에 쓸 수 있는 현금 = 오늘 현금·예금(장부) − 다음 달 말까지 나갈 확실한 출금(자금 전망의 급여·카드·지급 예정·부가세 등) − 최소 보유현금 − 배당 지급일까지 낼 법인세·법인지방소득세 − 큰 지출 − 퇴직금 유보(− 만기 상환 예정 차입금). 권장 금액 = 배당 한도·배당에 쓸 현금·세율 ${pctT(dividendLineRate(y))} 선 가운데 가장 작은 값(1,000,000원 단위).</p>` : ""}
 <h4 data-pg-with>참고 자료</h4>
 <div class="tw"><table><thead><tr><th>항목</th><th>숫자</th><th>판단</th></tr></thead><tbody>${signals}</tbody></table></div>
 <h4 data-sec="처분계산서">근거: ${y}년 이익잉여금처분계산서(안)</h4>

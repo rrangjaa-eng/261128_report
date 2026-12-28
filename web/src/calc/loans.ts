@@ -32,8 +32,8 @@ export function readLoanDue(v: unknown): LoanDue {
   return out;
 }
 
-/** 사이트 저장 열쇠: 직접 넣은 만기일의 상태. 값 = { [tradeKey(거래처코드)]: "예정" | "상환" }. 없으면 「완료」(연장이 끝나 넣은 날짜가 새 만기일).
- *  예정 = 연장 예정(미확정, 넣은 날짜는 예상 새 만기일) · 상환 = 만기 상환 예정(넣은 날짜에 갚음). 전망 계산은 셋 다 그 날짜에 잔액 출금, 표시만 다르다. */
+/** 사이트 저장 열쇠: 만기에 갚는지 연장하는지. 값 = { [tradeKey(거래처코드)]: "예정" | "상환" }. 없으면 「완료」(만기에 연장, 기본).
+ *  차입금은 모두 만기에 연장된다고 본다(사용자 2026-12-28). 상환 = 만기 상환 예정으로 정한 것만 넣은 날짜에 잔액을 출금(willRepay). 예정 = 연장 예정(미확정, 넣은 날짜는 예상 새 만기일), 계산은 연장과 같다. */
 export const LOAN_STATE_KEY = "loanDueState";
 export type LoanState = "완료" | "예정" | "상환";
 export type LoanStates = Record<string, LoanState>;
@@ -43,7 +43,7 @@ export function readLoanState(v: unknown): LoanStates {
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (tradeKey(k) && (x === "예정" || x === "상환")) out[tradeKey(k)] = x;
   return out;
 }
-/** 고친 차입처의 만기일·상태만 저장 직전 값에 한 번에 넣는다. 만기일이 없던 차입처에 남은 옛 상태는 버린다(화면에 「연장 완료」로 보였다). 실패 알림은 updateStoredAll. */
+/** 고친 차입처의 만기일·상태만 저장 직전 값에 한 번에 넣는다. 만기일이 없던 차입처에 남은 옛 상태는 버린다(화면에 「만기에 연장(기본)」으로 보였다). 실패 알림은 updateStoredAll. */
 export async function saveLoanDue(backend: Backend, dueEdits: CellEdits<string>, stateEdits: CellEdits<LoanState>): Promise<{ due: LoanDue; state: LoanStates }> {
   const only = (x: LoanStates, has: LoanDue): LoanStates => Object.fromEntries(Object.entries(x).filter(([k]) => has[k]));
   const [due, state] = await updateStoredAll(backend, [LOAN_DUE_KEY, LOAN_STATE_KEY], ([d, s]): [LoanDue, LoanStates] => [readLoanDue(d), readLoanState(s)], ([d, s]) => {
@@ -52,7 +52,9 @@ export async function saveLoanDue(backend: Backend, dueEdits: CellEdits<string>,
   });
   return { due, state };
 }
-export const LOAN_STATE_LABEL: Record<LoanState, string> = { 완료: "연장 완료", 예정: "연장 예정(미확정)", 상환: "상환 예정" };
+export const LOAN_STATE_LABEL: Record<LoanState, string> = { 완료: "만기에 연장(기본)", 예정: "연장 예정(미확정)", 상환: "만기 상환 예정" };
+/** 만기에 갚는 차입금인가. 연장 여부를 따지는 곳은 모두 이것 하나를 읽는다(자금 전망·분할 상환·배당 판단). */
+export const willRepay = (b: { dueState?: LoanState | null }): boolean => b.dueState === "상환";
 
 export interface LoanBook {
   /** 거래처코드(tradeKey). */
@@ -149,11 +151,11 @@ export function loanBooks(inp: { lines: JournalLine[]; prevLines?: JournalLine[]
   return { loans, noTrade, onlyListed, listedRows: listed, booked, dueInput };
 }
 
-/** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부, 만기는 쓰는 만기일(입력 우선). 만기를 모르는 건은 뺀다(noDue 로 따로 알림). */
+/** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부, 만기는 쓰는 만기일(입력 우선), repay = 만기에 갚는 것(willRepay). 만기를 모르는 건은 뺀다(noDue 로 따로 알림). */
 export function loanForecastRows(loans: LoanBook[]): { rows: RawRow[]; noDue: LoanBook[] } {
   const withDue = loans.filter((b) => b.due && b.balance > 0);
   return {
-    rows: withDue.map((b) => ({ cd_trade: b.key, nm_trade: b.name, mn_janac: b.balance, da_expire: b.due, ty_refund2: b.dueState === "상환" ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") })),
+    rows: withDue.map((b) => ({ cd_trade: b.key, nm_trade: b.name, mn_janac: b.balance, da_expire: b.due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") })),
     noDue: loans.filter((b) => !b.due && b.balance > 0),
   };
 }
@@ -203,7 +205,7 @@ export function monthlyRepay(repayments: readonly { date: string; amount: number
 export interface Installment { key: string; name: string; amount: number; day: number; count: number; how: string; events: CashEvent[] }
 /**
  * 분할 상환 추정(장부의 상환 패턴): 원금 상환이 이어진 세 달에 있고(한 달에 여러 번이면 그 달 합, 달마다 횟수가 같을 때, monthlyRepay), 마지막 상환이 기준월 − 2 이후이면
- * 그 뒤 달마다 같은 날(세 달 상환일의 가운데 값)에 직전 달 상환액만큼 원금이 나간다고 본다. 만기일이 있으면 그날까지, 장부 잔액을 넘지 않게.
+ * 그 뒤 달마다 같은 날(세 달 상환일의 가운데 값)에 직전 달 상환액만큼 원금이 나간다고 본다. 만기 상환 예정이면 그날까지, 연장으로 보면 만기 뒤에도 이어서, 장부 잔액을 넘지 않게.
  * 이자는 넣지 않는다(이자비용은 고정 지출 추정이 따로 센다). 자금계획에 그 거래처코드의 지급이 그달에 있으면 넣지 않는다.
  * 확정 잔액이 아니라 예상 출금으로만 쓴다.
  */
@@ -227,7 +229,7 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
     for (let mo = addMonths(ms[2], 1); mo <= monthOf(to) && left >= 0.5; mo = addMonths(mo, 1)) {
       const end = endOfMonth(mo), date = `${mo}${String(day).padStart(2, "0")}` > end ? end : `${mo}${String(day).padStart(2, "0")}`;
       if (date <= asOf || date > to) continue;
-      if (b.due && date > b.due) break;
+      if (willRepay(b) && b.due && date > b.due) break;
       const amt = Math.min(mo === monthOf(asOf) ? amount - paidNow : amount, left);
       if (amt < 0.5) continue;
       left -= amt;

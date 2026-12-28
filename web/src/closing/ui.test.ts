@@ -40,7 +40,7 @@ describe("조문 확인 표시", () => {
 });
 
 describe("차입금 만기일 — 확정된 것만", () => {
-  it("연장 예정(미확정)은 빼고 상환 예정·연장 완료는 둔다", async () => {
+  it("연장 예정(미확정)은 빼고 상환 예정과 직접 넣은 새 만기일은 둔다", async () => {
     const { settledLoanDue } = await import("./ui");
     expect(settledLoanDue({ a: "20270101", b: "20270201", c: "20270301" }, { a: "예정", b: "상환" })).toEqual({ b: "20270201", c: "20270301" });
     expect(settledLoanDue(null, null)).toBeNull();
