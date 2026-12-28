@@ -30,6 +30,8 @@ export interface UploadView {
   backup?: { save?: string; restore?: string };
   /** 클라우드 기록(읽은 뒤에만). */
   points?: readonly SavedPoint[];
+  /** 기록을 읽는 중·못 읽은 까닭. 목록이 뜰 자리에 바로 보인다. */
+  pointsNote?: string;
 }
 
 const LINES: { k: UploadKind | "card"; name: string; use: string }[] = [
@@ -70,8 +72,8 @@ export function renderUpload(v: UploadView): string {
   };
   const backRow = (k: string, name: string, use: string, last: string, state: string, btn: string) => `<tr class="kid" data-up="${k}"><td>${name}</td>${tTd("언제 쓰나", use)}${dTd("마지막", last)}${nTd("줄 수", "")}<td class="wy">${state}</td>${act(btn)}</tr>`;
   const at = (iso: string | undefined) => (iso ? esc(seoulWhen(iso) ?? iso) : "한 적 없음"), ps = v.points;
-  const points = ps?.length ? `<table data-pk="saved-points"><thead><tr><th>저장한 때</th><th>그때 직접 정한 값</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr><td>${esc(pointWhen(p))}</td><td>${esc(describePoint(p))}</td>${act(`<button type="button" class="btn sm" data-point="${i}"${off}>이 값 더하기</button>`)}</tr>`).join("")}</tbody></table>`
-    : `<p>${ps ? "기록이 없습니다." : "「기록 보기」를 누르면 클라우드에서 읽습니다. 처음에는 조금 걸립니다."}</p>`;
+  const points = v.pointsNote ? `<p>${esc(v.pointsNote)}</p>` : ps?.length ? `<table data-pk="saved-points"><thead><tr><th>저장한 때</th><th>그때 직접 정한 값</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr><td>${esc(pointWhen(p))}</td><td>${esc(describePoint(p))}</td>${act(`<button type="button" class="btn sm" data-point="${i}"${off}>이 값 더하기</button>`)}</tr>`).join("")}</tbody></table>`
+    : `<p>${ps ? "기록이 없습니다." : "「기록 보기」를 누르면 클라우드에서 읽습니다."}</p>`;
   const saved = pair("saved", `<td>${caret("직접 정한 값 되돌리기", "saved")}</td>${tTd("언제 쓰나", "거래처 잇기, 결산 답, 최소 보유현금을 잘못 고쳤을 때")}${dTd("마지막", ps?.length ? esc(pointWhen(ps[0]!)) : "")}${nTd("줄 수", ps ? `${cnt(ps.length)}곳` : "")}<td class="wy">저장한 때마다 클라우드에 기록이 남습니다.</td>${act('<button type="button" class="btn sm" data-bk="look" data-xopen="saved">기록 보기</button>')}`,
     COLS, `${points}<p class="meta">고른 때의 값을 지금 값에 더합니다. 지금 값은 그대로 두고, 받은 자료는 바꾸지 않습니다.</p>`, ' data-up="saved"');
   const group = (name: string, n: number) => `<tr class="sum"><td>${name}${sub(`${cnt(n)}가지`)}</td><td colspan="${COLS - 1}"></td></tr>`;

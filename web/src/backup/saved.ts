@@ -18,7 +18,7 @@ import { EST_LOG, mergeCells, mergeEstLog, mergePayouts, mergeSetting, payoutMem
 export { pickSide } from "../../../server/value-sync.mjs";
 
 export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }
-export interface SavedPoint { name: string; madeAt: string | null; counts: { fixes: Record<string, number>; settings: string[]; edits: number; transfers?: number } }
+export interface SavedPoint { name: string; madeAt: string | null; /** 담긴 항목(server/savedvalues.mjs hasOf). null = 요약을 적기 전의 옛 기록. */ has: { fixes: string[]; settings: string[]; edits: number; transfers: boolean } | null }
 export interface MergeResult { fixes: number; settings: string[]; edits: number; transfers: number }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -161,19 +161,20 @@ export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedVa
   };
 }
 
-/** 값이 바뀐 시점 목록. 서버가 못 읽은 기록이 있으면 warn 으로 함께 준다. 실패면 오류 글. */
-export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<{ points: SavedPoint[]; warn?: string } | string> {
+/** 기록 시점 목록(최근 것부터). 실패면 오류 글. */
+export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<SavedPoint[] | string> {
   try {
     const r = await fetchFn("/api/saved-points", { headers: { accept: "application/json" } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return String(j.error ?? r.status);
-    return { points: Array.isArray(j.points) ? j.points : [], ...(j.warn ? { warn: String(j.warn) } : {}) };
+    return Array.isArray(j.points) ? j.points : [];
   } catch (e) { return String((e as Error).message ?? e); }
 }
 
-/** 목록 한 줄 설명: 「거래처 잇기 93 · 확인함 7 · 결산 질문 답」 */
+/** 목록 한 줄 설명: 「거래처 연결 · 확인함 · 결산 질문 답 · 대표 보고 수정값 3항목」 */
 export function describePoint(p: SavedPoint): string {
-  const f = Object.entries(p.counts.fixes).filter(([, n]) => n > 0).map(([k, n]) => `${isFixKind(k) ? FIX_NAMES[k].name : k} ${cnt(n)}건`);
-  const s = p.counts.settings.map((k) => SETTINGS_KEYS[k as SettingKey] ?? k);
-  return [...f, ...s, ...(p.counts.edits ? [`대표 보고 수정값 ${p.counts.edits}항목`] : []), ...(p.counts.transfers ? [`이체 파일 기록 ${cnt(p.counts.transfers)}건`] : [])].join(" · ") || "직접 정한 값 없음";
+  if (!p.has) return "내용 요약을 남기기 전의 기록";
+  const f = p.has.fixes.map((k) => (isFixKind(k) ? FIX_NAMES[k].name : k));
+  const s = p.has.settings.map((k) => SETTINGS_KEYS[k as SettingKey] ?? k);
+  return [...f, ...s, ...(p.has.edits ? [`대표 보고 수정값 ${cnt(p.has.edits)}항목`] : []), ...(p.has.transfers ? ["이체 파일 기록"] : [])].join(" · ") || "직접 정한 값 없음";
 }
