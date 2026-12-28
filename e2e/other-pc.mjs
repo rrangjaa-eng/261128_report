@@ -74,6 +74,31 @@ try {
   assert.deepEqual(await logs(same.page), [true, true]);
   assert.deepEqual(await logs(down.page), [false, false], "확인하지 못한 옛 자료로 예상 기록을 남김");
   console.log("클라우드를 확인하지 못하면: 이 PC 자료로 보이고 그 사실을 알림");
+
+  // 자금계획 줄 기록은 서버가 백업을 저장할 때 채운다. 저장이 화면 계산보다 늦게 끝나도 열어 둔 업무일지와 자금계획 변동에 새 등록이 바로 보여야 한다(코덱스 검토 PR 414).
+  for (const [hash, box, text] of [["#log/write", ".wl-ask > li", "자금계획 등록 1건"], ["#money/pchg", "#pchg", "검사등록상사"]]) {
+    let saved = false, release;
+    const held = new Promise((ok) => { release = ok; });
+    const row = (t, tn, ...h) => ({ t, tn, f: "1", io: "지급", h: h.map(([at, date]) => [at, date, 2000000]) }), old = "2026-11-30T00:00:00.000Z";
+    const late = await open(fresh.extension, null, async (page) => {
+      await page.route("**/api/save", async (r) => { await held; saved = true; await r.fulfill({ contentType: "application/json", body: JSON.stringify({ saved: true }) }); });
+      await page.route("**/api/planlog", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ status: 200, more: false, log: { version: 1, from: old, at: old, last: "",
+        lines: { "999-2026110101": row("999", "검사상사", [old, "20261226"]), ...(saved ? { "998-2026110102": row("998", "검사등록상사", [old, "20261226"], [new Date().toISOString(), "20261228"]) } : {}) } } }) }));
+    });
+    await late.page.evaluate((h) => { location.hash = h; }, hash);
+    // 저장 전 기록으로 다 그린 뒤에 저장을 끝낸다. 그사이 표의 찾기 칸에 적던 글과 초점도 그대로여야 한다.
+    const find = late.page.locator("#pchg .ft-q");
+    if (hash === "#log/write") await late.page.locator("#worklog .seg-btn").first().waitFor();
+    else { await late.page.locator(box, { hasText: "검사상사" }).waitFor(); await find.focus(); await late.page.keyboard.type("검사"); }
+    release();
+    await late.page.locator(box, { hasText: text }).first().waitFor({ timeout: 10000 }).catch(() => assert.fail(`${hash}: 저장이 끝난 뒤에도 새 등록이 안 보임`));
+    if (hash !== "#log/write") {
+      await late.page.keyboard.type("등록");
+      assert.equal(await find.inputValue(), "검사등록", "저장이 끝나 다시 그릴 때 찾기 칸에 적던 글이 끊김");
+    }
+    await late.page.close();
+  }
+  console.log("저장이 늦게 끝나도: 열어 둔 화면에 새 자금계획 등록이 보임");
 } finally {
   await browser.close();
   await server.close();

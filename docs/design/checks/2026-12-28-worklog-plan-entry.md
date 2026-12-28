@@ -8,5 +8,6 @@
 - [x] 넣은 것만 일지와 업무 보고에 들어감. 넣지 않은 건은 자동으로 세지 않음.
 - [x] 그 달 자금계획을 처음 받은 수집에 이미 있던 줄은 새 등록으로 세지 않음(서버 줄 기록의 `months`).
 - [x] 줄 기록을 받는 곳은 `web/src/planchg/log.ts` 하나. 「자금계획 변동」과 함께 씀.
+- [x] 자료를 새로 받아 저장이 끝나면 열어 둔 업무일지와 「자금계획 변동」이 줄 기록을 바로 다시 받음(머지 뒤 자동 검토 지적). 근거: `planchg/ui.test.ts`, `e2e/other-pc.mjs`.
 - [x] 근거: `worklog/planentry.test.ts`, `planchg/ui.test.ts`, `server/test/planlog.test.mjs`, e2e 「확인할 줄(자금계획 등록)」(PC·휴대폰).
 - [x] 12월 1일 등록분부터 올라옴(전표·승인은 그대로 12월 21일부터). 최근 30일까지만 보이는 것은 같음. `worklog/drafts.test.ts`.
