@@ -181,7 +181,7 @@ export function renderClosing(m: ClosingModel, v: ClosingView = {}): string {
   const size = m.sme ? "중소기업으로 계산했습니다." : "일반 기업으로 계산했습니다(매출이 중소기업 기준을 넘거나 계열사라고 답함).";
   const foot = lowerTable([{ x: "cl-check", label: "결산 숫자 점검", nd: checkNeed, text: `${bad ? `${cnt(m.selfCheck.length)}가지 가운데 ${cnt(bad)}가지를 확인해야 합니다.` : `${cnt(m.selfCheck.length)}가지가 모두 맞습니다.`} ${size}`,
     body: `${selfCheckHtml(m)}${warn ? `<p class="tool-warn">${warn}</p>` : ""}<p class="meta">${size} 장부로 셀 수 있는 것만 반영한 추정값이라 신고 전에 세무사 확인이 필요합니다.</p>` }]);
-  return `<div class="closing" data-needs="${needs}">${sheetBox(SHEET_ID, [{ k: "all", name: "", title: pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
+  return `<div class="closing" data-needs="${needs}" data-year="${m.st.year}">${sheetBox(SHEET_ID, [{ k: "all", name: "", title: pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
     lead: `${needs ? `확인할 것 ${cnt(needs)}가지가 남았습니다.` : "확인할 것을 모두 확인했습니다."} 세무사 확인 전 예상 금액입니다.`, html: table }], go, foot)}</div>`;
 }
 
