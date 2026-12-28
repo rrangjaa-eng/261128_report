@@ -50,6 +50,14 @@ describe("초안이 있는 연간 업무 보고", () => {
     for (const bad of [{}, { topics: null, sum: 1 }, { ...year, start: "2099-02-01" }, "글"]) expect(text(doc({ ...rep(), digest: bad } as never)), JSON.stringify(bad).slice(0, 30)).toContain("업무 처리 현황");
     expect(doc({ ...rep(), digest: { ...year, steps: null, areas: null, touched: NOW, ok: NOW } } as never)).toContain("인건비를 덜었다");
   });
+  it("주제·절차 개선·남은 일은 서로 상관없이 실린다: 어느 칸이 비어도 다른 칸에 적은 글은 보고서와 확정본에 남는다", () => {
+    const none = { topics: [], steps: [], open: [] }, mark = { topics: "바람개비를 맡음", steps: "결재 순서를 하나로 정함", open: "은행 회신" } as const, keys = Object.keys(mark) as (keyof typeof mark)[];
+    const full = { ...year, topics: [{ ...year.topics[0]!, name: "바람개비를 맡음" }] };
+    for (let m = 1; m < 8; m++) {
+      const on = keys.filter((_, i) => m & (1 << i)), d = { ...full, ...none, ...Object.fromEntries(on.map((k) => [k, full[k]])) } as Digest;
+      for (const draft of [true, false]) { const last = text(pages(doc(takeDigest(rep(), d, NOW, true), draft))[2]!); for (const k of keys) expect(last.includes(mark[k]), `${on} 중 ${k} ${draft}`).toBe(on.includes(k)); expect(last.includes("|업무 처리 현황|"), `${on}`).toBe(!on.includes("topics")); expect(last).toContain("|아직 끝나지 않은 일|"); }
+    }
+  });
   it("보고서에서 뺀 업무의 일지는 건수에서도 큰일에서도 빠진다", () => {
     const r = rep(), k = r.items.find((x) => x.refs.includes("c") && !x.refs.includes("d"))!, s = text(pages(doc(editLine(mine(true, r), k.key, "", NOW, true)))[0]!);
     expect(s).toContain("업무 |5건|을 기록했다"); expect(s).toContain("1~2월 · 기록 2건");

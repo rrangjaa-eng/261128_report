@@ -14,7 +14,7 @@ import type { Entry } from "./model";
 import { fitPick, linesOf, type Metric } from "./pagefit";
 import { kindText, monthsText, nonOpByRemark, type Facts, type KindCount } from "./periodFacts";
 import type { RolePage } from "./rolepage";
-import { goingTable, mainTable, statusAndGoing, type MainRow } from "./sheet";
+import { goingTable, mainTable, statusAndGoing, statusFit, type MainRow } from "./sheet";
 
 export interface BriefInput {
   kind: "month" | "year"; start: string; end: string;
@@ -116,16 +116,20 @@ export function briefDoc(x: BriefInput): { html: string; first: FirstPage } {
   const whys = !f.triggers.length ? "" : sec("일을 시작한 계기", `계기를 알 수 있는 ${cnt(f.triggered)}건`, grid(["계기", "건수|n", "|b"], f.triggers.map((t) => `<tr>${td(esc(t.name))}${td(cnt(t.n), "n")}<td>${bar(t.n, f.triggered)}</td></tr>`), "", "wl-why"), f.triggers.length);
   const second = pg(head(2, "분야별·월별 업무", "어디에 얼마나 일했나", topName), sec("월별 기록", "단위: 건", chart(f.slots, 150)), areas, again, whys);
 
-  // ── 3쪽: 주제별 진행(초안) 또는 업무 처리 현황(자동)
-  if (!live?.topics.length) { const s = statusAndGoing(page, PAGE - HEAD - 2 * H2 - 2 * HEADROW); return { html: `<div class="wl-sheet wl-brief wl-read">${one}${second}${pg(head(3, "업무 처리 현황", "종류마다 한 일과 이어지는 일", topName), sec("업무 처리 현황", "단위: 건", s.status, s.types), sec("진행 중인 업무", "", s.going, s.rows))}</div>`, first: plan.first }; }
-  const ts = live.topics, max = Math.max(...ts.map((t) => t.entries.length)), recent = (t: LiveTopic) => { const e = t.entries.at(-1)!; return `${clip(e.text, 44)}(${md(e.date).replace(" ", "\u00a0")})`; };
-  const table = sec("주제별 진행", "", grid(["주제", "기간", "기록|n", "|b", "가장 최근에 한 일"], ts.map((t) => `<tr>${td(ai(t.name))}${td(monthsText(t.entries.map((e) => e.date)))}${td(cnt(t.entries.length), "n")}<td>${bar(t.entries.length, max)}</td>${td(esc(recent(t)))}</tr>`), "", "wl-topics"), ts.length);
-  const tableH = H2 + HEADROW + total(ts.map((t) => rowH([[t.name, 22], [recent(t), 38]])));
-  const opens = live.open, openH = (o: (typeof opens)[number]) => rowH([[o.what, 40], [o.left, 44]]), need = opens.length ? Math.min(total(opens.map(openH)), 170) : 170;
-  const st = stepSec("절차 개선", Math.max(90, PAGE - HEAD - tableH - 2 * H2 - HEADROW - need)), roomLeft = Math.max(80, PAGE - HEAD - tableH - st.h - H2 - HEADROW);
+  // ── 3쪽: 주제별 진행 · 절차 개선 · 아직 끝나지 않은 일. 칸마다 자기 글이 있으면 그 글, 없으면 자동으로 센 것(한 칸이 비었다고 다른 칸의 글을 빼지 않는다). 셋 다 비면 업무 처리 현황과 진행 중인 업무.
+  const ts = live?.topics ?? [], opens = live?.open ?? [], room = PAGE - HEAD;
+  if (!ts.length && !opens.length && !live?.steps.length) { const s = statusAndGoing(page, room - 2 * H2 - 2 * HEADROW); return { html: `<div class="wl-sheet wl-brief wl-read">${one}${second}${pg(head(3, "업무 처리 현황", "종류마다 한 일과 이어지는 일", topName), sec("업무 처리 현황", "단위: 건", s.status, s.types), sec("진행 중인 업무", "", s.going, s.rows))}</div>`, first: plan.first }; }
+  const openH = (o: (typeof opens)[number]) => rowH([[o.what, 40], [o.left, 44]]), need = opens.length ? Math.min(total(opens.map(openH)), 170) : 170;
+  const recent = (t: LiveTopic) => { const e = t.entries.at(-1)!; return `${clip(e.text, 44)}(${md(e.date).replace(" ", "\u00a0")})`; };
+  const topics = () => {
+    const max = Math.max(...ts.map((t) => t.entries.length));
+    return { h: H2 + HEADROW + total(ts.map((t) => rowH([[t.name, 22], [recent(t), 38]]))), html: sec("주제별 진행", "", grid(["주제", "기간", "기록|n", "|b", "가장 최근에 한 일"], ts.map((t) => `<tr>${td(ai(t.name))}${td(monthsText(t.entries.map((e) => e.date)))}${td(cnt(t.entries.length), "n")}<td>${bar(t.entries.length, max)}</td>${td(esc(recent(t)))}</tr>`), "", "wl-topics"), ts.length) };
+  };
+  const status = () => { const top = H2 + 2 * HEADROW, s = statusFit(page, room - top - (H2 + total(steps.map(stepH))) - (H2 + HEADROW + need)); return { h: top + s.h, html: sec("업무 처리 현황", "단위: 건", s.html, s.types) }; };
+  const lead = ts.length ? topics() : status(), st = stepSec("절차 개선", Math.max(90, room - lead.h - 2 * H2 - HEADROW - need)), roomLeft = Math.max(80, room - lead.h - st.h - H2 - HEADROW);
   const pick = opens.length ? fitPick(opens.map(openH), roomLeft) : [], going = opens.length ? null : goingTable(page, roomLeft), more = opens.length - pick.length;
   const openSec = going ? sec("아직 끝나지 않은 일", "", going.html, going.n) : sec("아직 끝나지 않은 일", "", grid(["일", "마지막 기록|c", "남은 것"], [...pick.map((i) => opens[i]!).map((o) => `<tr>${td(ai(o.what))}${td(md(o.entry.date), "c")}${td(ai(o.left))}</tr>`), ...(more ? [MORE(more, 3)] : [])], "", "wl-open"), pick.length);
-  return { html: `<div class="wl-sheet wl-brief wl-read">${one}${second}${pg(head(3, "주제별 진행과 절차 개선", "이어 간 일과 바꾼 것", topName), table, st.html, openSec)}</div>`, first: plan.first };
+  return { html: `<div class="wl-sheet wl-brief wl-read">${one}${second}${pg(head(3, ts.length ? "주제별 진행과 절차 개선" : "업무 처리 현황과 절차 개선", ts.length ? "이어 간 일과 바꾼 것" : "한 일과 바꾼 것", topName), lead.html, st.html, openSec)}</div>`, first: plan.first };
 }
 /** 「12. 1. ~ 5.」 */
 const days = (a: string, b: string) => (a === b ? md(a) : addDays(a, 0).slice(0, 7) === b.slice(0, 7) ? `${md(a)} ~ ${+b.slice(8)}.` : `${md(a)} ~ ${md(b)}`);

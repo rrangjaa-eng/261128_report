@@ -7,7 +7,7 @@ import { addDays, dot, md, periodLabel, periodOf } from "./aggregate";
 import { DUTY_SCOPE, type Duty } from "./duty";
 import type { PaperWho, ReportKind, Worklog } from "./model";
 import { clip } from "./draft";
-import { fitPick, fitLevel, linesOf, MAIN, rowHeight, STATUS, YEAR, type Level } from "./pagefit";
+import { fitPick, fitLevel, LEVELS, linesOf, MAIN, rowHeight, STATUS, YEAR, type Level } from "./pagefit";
 import type { DayRow, OngoingRow, RolePage } from "./rolepage";
 
 export const WHO_DEFAULT = { from: "재무 담당", to: "대표이사" } as const;
@@ -43,7 +43,7 @@ export interface MainRow { duty: Duty; what: string; why: string; how: string; r
 /** 주요 업무 한 줄의 인쇄 높이(칸 너비는 07-worklog.css .wl-main). */
 export const mainHeight = (x: MainRow) => rowHeight([[x.duty, 12], [x.what, 19], [x.why, 26], [x.how, 26], [x.result, 17]], MAIN);
 /** 주요 내용: 한 줄에 하나씩, 단계가 길수록 여러 줄. 남으면 「등」. */
-function whatLines(xs: string[], level: Level): string[] {
+function whatLines(xs: string[], level: Level | 0): string[] {
   const one = (s: string, max: number, more: boolean) => `${clip(s, more ? max - 1 : max).replace(/[\d,.]+…$/, "…")}`;   // 숫자가 잘려 다른 금액으로 읽히지 않게
   const on = xs.slice(0, level).map((x, i) => one(x, 15, i === level - 1 && xs.length > level));
   return on.map((x, i) => x + (i === on.length - 1 && xs.length > on.length ? " 등" : ""));
@@ -56,7 +56,7 @@ export function spans(kind: "month" | "year", start: string): { names: string[];
   return { names: Array.from({ length: last }, (_, i) => `${i + 1}주차`), at: (d) => (nth(d) || (+d.slice(8) < 15 ? 1 : last)) - 1 };
 }
 /** 연간의 업무 처리 현황: 업무 종류마다 처리한 것과 달별 건수(rolepage.ts 의 날짜별 건수를 칸에 모으기만 한다). */
-function statusTable(p: RolePage, level: Level): string {
+function statusTable(p: RolePage, level: Level | 0): string {
   const { names, at } = spans("year", ""), all = names.map(() => 0), num = (x: number) => (x ? `<td class="n">${cnt(x)}</td>` : `<td class="n z">—</td>`);
   const sum = (k: "acts" | "done" | "ongoing") => p.duties.reduce((n, d) => n + d[k], 0);
   const rows = p.duties.flatMap((d) => (d.types.length ? d.types : [null]).map((x, i, xs) => {
@@ -70,7 +70,7 @@ function statusTable(p: RolePage, level: Level): string {
     `<tr><td class="q" colspan="2">계 <span class="s">(완료 업무 ${cnt(sum("done"))}건, 진행 업무 ${cnt(sum("ongoing"))}건)</span></td>${all.map(num).join("")}<td class="n key">${cnt(sum("acts"))}</td></tr>`, "wl-year");
 }
 /** 처리 현황 표의 줄 높이 합(인쇄). 종류가 하나뿐인 구분은 구분 칸의 건수까지 두 줄. */
-const statusHeight = (p: RolePage, level: Level) => p.duties.flatMap((d) => (d.types.length ? d.types : [null]).map((x, _i, xs) => {
+const statusHeight = (p: RolePage, level: Level | 0) => p.duties.flatMap((d) => (d.types.length ? d.types : [null]).map((x, _i, xs) => {
   return Math.max(xs.length > 1 ? 1 : 2, linesOf(x?.type ?? "", 22.3, YEAR) + whatLines(x?.what ?? [], level).length) * YEAR.line + YEAR.pad;
 })).reduce((a, b) => a + b, 0);
 /** 진행 중인 업무 한 줄. 직접 고친 글은 그대로. */
@@ -88,11 +88,17 @@ export function goingTable(p: RolePage, room: number): { html: string; n: number
   const g = goingRows(p, room, false), h = (l: Level) => sumOf(g.rows.map((x) => goingHeight(goingRow(x, false, l)))) + (g.more ? g.more1 : 0), level = fitLevel(h, room);
   return { html: goingHtml(g.rows.map((x) => goingRow(x, false, level)), g.more), n: g.rows.length + Number(g.more > 0) };
 }
+const typeRows = (p: RolePage) => sumOf(p.duties.map((d) => d.types.length || 1));
 /** 연간의 업무 처리 현황과 진행 중인 업무로 높이 room 을 채운다. */
 export function statusAndGoing(p: RolePage, room: number): { status: string; types: number; going: string; rows: number } {
   const g = goingRows(p, room - statusHeight(p, 1), true);
   const level = fitLevel((l) => statusHeight(p, l) + sumOf(g.rows.map((x) => goingHeight(goingRow(x, true, l)))) + (g.more ? g.more1 : 0), room);
-  return { status: statusTable(p, level), types: sumOf(p.duties.map((d) => d.types.length || 1)), going: goingHtml(g.rows.map((x) => goingRow(x, true, level)), g.more), rows: g.rows.length + Number(g.more > 0) };
+  return { status: statusTable(p, level), types: typeRows(p), going: goingHtml(g.rows.map((x) => goingRow(x, true, level)), g.more), rows: g.rows.length + Number(g.more > 0) };
+}
+/** 업무 처리 현황만 높이 room 에 맞춘다(아래에 다른 글이 이어지는 쪽). 자리가 모자라면 주요 내용 없이 종류와 건수만. */
+export function statusFit(p: RolePage, room: number): { html: string; types: number; h: number } {
+  const level = ([...LEVELS, 0] as const).find((l) => statusHeight(p, l) <= room) ?? 0;
+  return { html: statusTable(p, level), types: typeRows(p), h: statusHeight(p, level) };
 }
 /** 자동으로 고른 주요 업무 표. */
 export const mainTable = (main: MainRow[]) => { const c = (x: string) => `<td>${esc(x) || "—"}</td>`; return grid(["업무 구분|q", "무엇을", "왜", "어떻게", "결과"], byDuty(main, (x) => c(x.what) + c(x.why) + c(x.how) + c(x.result)), "", "wl-main"); };
