@@ -97,7 +97,7 @@ const CREDIT_NAMES: Record<string, string> = {
 const DIV_NAMES: Record<string, [name: string, group: ValueGroup, eff: string]> = {
   dv_big: ["큰 지출", "ask", "권장 배당"], dv_bigAmt: ["큰 지출 금액", "ask", "권장 배당"], dv_bigDate: ["큰 지출 시기", "ask", "권장 배당"], dv_wage: ["대표 급여 변경", "ask", "권장 배당, 대표 세금"], dv_gift: ["자녀 주식 증여", "ask", "배당 시기"],
   dv_retire: ["대표 퇴직금 유보", "ask", "권장 배당"], dv_retireAmt: ["대표 퇴직금 유보 금액", "ask", "권장 배당"],
-  dv_loanExtend: ["차입금 만기 연장", "sys", "권장 배당"], dv_meet: ["정기 주주총회일", "sys", "배당 시기"], dv_pay: ["배당 지급일", "sys", "배당 시기"], dv_netIncome: ["올해 예상 당기순이익", "sys", "권장 배당"],
+  dv_meet: ["정기 주주총회일", "sys", "배당 시기"], dv_pay: ["배당 지급일", "sys", "배당 시기"], dv_netIncome: ["올해 예상 당기순이익", "sys", "권장 배당"],
   dv_retireRule: ["임원퇴직금 규정", "fact", "퇴직금·보수 한도"], dv_payCap: ["임원 보수 한도 결의", "fact", "퇴직금·보수 한도"],
 };
 const RATING_NAMES: Record<string, string> = {
@@ -125,7 +125,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   };
 
   // 배당·퇴직금 판단에 쓰는 것(divadvice.ts 질문). 금액·시기는 「있음」일 때만.
-  const divSys: Record<string, string> = { dv_loanExtend: "예", dv_meet: toIso(agmDay(y)), dv_pay: `${y + 1}-04-30`, dv_netIncome: wonT(m.yearEnd.netIncome, "모름") };
+  const divSys: Record<string, string> = { dv_meet: toIso(agmDay(y)), dv_pay: `${y + 1}-04-30`, dv_netIncome: wonT(m.yearEnd.netIncome, "모름") };
   const div = (g: ValueGroup) => { for (const q of DIV_QUESTIONS) {
     const [name, group, eff] = DIV_NAMES[q.key]!, asked = q.key.replace(/(Amt|Date)$/, "");
     if (group !== g || (asked !== q.key && a[asked] !== "있음")) continue;

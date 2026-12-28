@@ -94,9 +94,9 @@ const minCashForm = (minCash: number | null): string =>
   `<form class="own-set no-print" id="own-set"><label for="own-min" id="r-mincash">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : amt(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`;
 /** 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선). */
 const loansForm = (ls: NonNullable<ReportModel["loans"]>): string =>
-  `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption id="r-loans">차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
-        `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${amt(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
-          x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 입력한 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 미확인"}${x.pay ? ` · 매월 ${x.pay.day}일 원금 ${wonT(x.pay.amount)} 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 사용합니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`;
+  `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption id="r-loans">차입금 만기일과 연장 여부</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
+        `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${amt(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
+          x.dueFrom === "입력" ? (x.dueState === "예정" ? "예상하는 새 만기일. 연장으로 보고 자금 전망에서 빼지 않음" : x.dueState === "상환" ? "넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 입력한 만기일. 연장으로 보고 자금 전망에서 빼지 않음") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 미확인"}${x.pay ? ` · 매월 ${x.pay.day}일 원금 ${wonT(x.pay.amount)} 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">차입금은 모두 만기에 연장된다고 봅니다. 만기에 갚을 차입금만 「만기 상환 예정」을 고르고 상환일을 넣으세요. 여기서 정한 것을 자금 전망·대표 보고·배당 판단이 함께 씁니다. 날짜를 비워 두면 위하고 차입금현황의 만기일을 사용합니다. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`;
 /** 직접 넣은 예정 출금 표와 넣는 줄. asOf = YYYY-MM-DD(장부 기준일): 그날까지는 전망에서 빠진다.
  *  통장 칸에서 보낸 → 받는 통장을 고르면 통장 간 이체: 예상 출금에 안 넣고 금요일 출금 표에 줄로만(사용자 2026-12-17). 상태는 장부와 맞춘 결과(model.plannedTransfers). */
 function manualOutForm(xs: ManualOut[], asOf: string, banks: ReportModel["banks"], planned: ReportModel["plannedTransfers"]): string {
@@ -464,6 +464,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const due: CellEdits<string> = {}, state: CellEdits<LoanState> = {};
       f.querySelectorAll<HTMLInputElement>("input[name^='due:']").forEach((i) => { const k = i.name.slice(4), d = i.value.replace(/-/g, ""); if (k && isEdited(i)) due[k] = /^\d{8}$/.test(d) ? d : null; });
       f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (k && isEdited(i)) state[k] = i.value === "예정" || i.value === "상환" ? i.value : null; });
+      // 날짜 없이는 저장되지 않는다(saveLoanDue): 고른 「만기 상환 예정」·「연장 예정」이 말없이 사라지지 않게 알린다.
+      const undated = Array.from(f.querySelectorAll<HTMLSelectElement>("select[name^='st:']")).map((s) => ({ s, i: s.closest("tr")!.querySelector<HTMLInputElement>("input[name^='due:']")! })).find((x) => x.s.value !== "완료" && !x.i.value);
+      if (undated) {
+        refuseInput(undated.i, undated.s.value === "상환" ? "만기 상환 예정이면 상환일을 넣어 주세요." : "연장 예정이면 예상하는 새 만기일을 넣어 주세요.");
+        undated.s.addEventListener("change", () => undated.i.setCustomValidity(""), { once: true });   // 날짜 대신 연장으로 되돌려도 저장된다
+        return;
+      }
       try { ({ due: loanDue, state: loanState } = await saveLoanDue(backend, due, state)); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
       rebuild(true, f);
       onChange("settings");

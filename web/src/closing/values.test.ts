@@ -81,7 +81,6 @@ describe("값 목록", () => {
   });
   it("비우면 쓰는 값을 보여 준다", () => {
     expect(by("remainCost").sys).toBe("실행가");
-    expect(by("dv_loanExtend").sys).toBe("예");
     expect(by("dv_meet").sys).not.toBe("");
     expect(by("cashDividend").sys).toMatch(/원$|^보류$/);
   });
@@ -101,7 +100,7 @@ describe("지금 고를 목록에 없는 저장값(그만둔 사원 등)", () =>
     expect(valuesHtml([v])).toContain('<option value="9999" selected>목록에 없음(9999)</option>');
   });
   it("고를 수 있는 값과 시스템 값에는 붙이지 않는다", () => {
-    for (const [k, x] of [["sh_0_wage", "받지 않음"], ["sh_0_wage", "직접 입력"], ["sh_0_wage", ""], ["dv_loanExtend", "예"], ["badDebtBook", "안 쌓음"], ["remainCost", "실행가"]] as const) expect(at(k, x).options!.map(([, t]) => t).join(), `${k} ${x}`).not.toContain("목록에 없음");
+    for (const [k, x] of [["sh_0_wage", "받지 않음"], ["sh_0_wage", "직접 입력"], ["sh_0_wage", ""], ["badDebtBook", "안 쌓음"], ["remainCost", "실행가"]] as const) expect(at(k, x).options!.map(([, t]) => t).join(), `${k} ${x}`).not.toContain("목록에 없음");
   });
 });
 

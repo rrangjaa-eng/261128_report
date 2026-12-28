@@ -73,7 +73,7 @@ export function renderSurplus(m: ClosingModel): string {
 <div class="fig"><dt>배당 한도</dt><dd>${wonT(m.divLimit, "모름")}</dd></div>
 </dl>
 ${facts ? `<h4 data-pg-with>근거: 판단 근거 표</h4><div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">금액</th></tr></thead><tbody>${facts}</tbody></table></div>
-<p class="meta">계산식: 배당에 쓸 수 있는 현금 = 오늘 현금·예금(장부) − 다음 달 말까지 나갈 확실한 출금(자금 전망의 급여·카드·지급 예정·부가세 등) − 최소 보유현금 − 배당 지급일까지 낼 법인세·법인지방소득세 − 큰 지출 − 퇴직금 유보(− 연장 안 되는 차입금 만기). 권장 금액 = 배당 한도·배당에 쓸 현금·세율 ${pctT(dividendLineRate(y))} 선 가운데 가장 작은 값(1,000,000원 단위).</p>` : ""}
+<p class="meta">계산식: 배당에 쓸 수 있는 현금 = 오늘 현금·예금(장부) − 다음 달 말까지 나갈 확실한 출금(자금 전망의 급여·카드·지급 예정·부가세 등) − 최소 보유현금 − 배당 지급일까지 낼 법인세·법인지방소득세 − 큰 지출 − 퇴직금 유보(− 만기 상환 예정 차입금). 권장 금액 = 배당 한도·배당에 쓸 현금·세율 ${pctT(dividendLineRate(y))} 선 가운데 가장 작은 값(1,000,000원 단위).</p>` : ""}
 <h4 data-pg-with>참고 자료</h4>
 <div class="tw"><table><thead><tr><th>항목</th><th>숫자</th><th>판단</th></tr></thead><tbody>${signals}</tbody></table></div>
 <h4 data-sec="처분계산서">근거: ${y}년 이익잉여금처분계산서(안)</h4>
@@ -85,7 +85,7 @@ ${pastHtml}
 ${wehagoHtml}
 <h4 data-sec="잉여금 할 일">할 일과 효과</h4>
 <ol class="notes">${todos.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
-<p class="meta"><a href="#closing/vals/dv_big">배당 판단에 쓰는 값</a>${a.missing.length ? ` 가운데 꼭 넣을 값 ${cnt(a.missing.length)}개가 비어 있습니다.` : "은 「정한 값」에서 고칩니다."} 자본금·이익준비금·당기순이익·차입금 만기·최소 보유현금은 장부와 자금 화면 값을 그대로 씁니다.</p>
+<p class="meta"><a href="#closing/vals/dv_big">배당 판단에 쓰는 값</a>${a.missing.length ? ` 가운데 꼭 넣을 값 ${cnt(a.missing.length)}개가 비어 있습니다.` : "은 「정한 값」에서 고칩니다."} 자본금·이익준비금·당기순이익·차입금 만기와 연장 여부·최소 보유현금은 장부와 자금 화면 값을 그대로 씁니다.</p>
 <details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(surplusChoices(y).length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${surplusChoices(y).map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${esc(g)}</td><td class="lbl">${esc(w)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-steps"><summary>결산 때 처리 순서 ${steps.length}단계</summary><ol class="notes">${steps.map(([w, t]) => `<li><b>${esc(w)}</b> · ${esc(t)}</li>`).join("")}</ol></details>
 <details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${cnt(ARTICLE_RULES.length)}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${esc(p)}</td></tr>`).join("")}</tbody></table></div></details>

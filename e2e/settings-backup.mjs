@@ -84,8 +84,17 @@ try {
   const key = (await loans.locator('input[name^="due:"]').first().getAttribute("name")).slice(4);
   await page.waitForTimeout(3000);   // 팀 목표를 저장한 뒤의 다시 계산이 끝나고 적는다(그 사이 화면을 통째로 다시 그린다)
   await kv("loanDue", { 999999: "20270101" }); await kv("loanDueState", { 999999: "예정" });
-  await loans.locator('input[name^="due:"]').first().fill("2027-05-31");
+  // 「만기 상환 예정」은 상환일이 있어야 저장된다: 날짜가 비면 말없이 버리지 않고 알린다(2026-12-28).
+  await loans.locator('input[name^="due:"]').first().fill("");
   await loans.locator("select").first().selectOption("상환");
+  await loans.locator('button[type="submit"]').click();
+  const refused = () => loans.locator('input[name^="due:"]').first().evaluate((i) => i.validationMessage);
+  assert.equal(await refused(), "만기 상환 예정이면 상환일을 넣어 주세요.");
+  await loans.locator("select").first().selectOption("완료");
+  assert.equal(await refused(), "", "연장으로 되돌려도 저장이 막혀 있음");
+  await loans.locator("select").first().selectOption("상환");
+  assert.deepEqual(await kv("loanDueState", null), { 999999: "예정" }, "상환일 없는 만기 상환 예정을 저장함");
+  await loans.locator('input[name^="due:"]').first().fill("2027-05-31");
   await loans.locator('button[type="submit"]').click();
   assert.deepEqual(await saved("loanDueState", (v) => v?.[key]), { 999999: "예정", [key]: "상환" }, "다른 탭의 만기 상태를 지움");
   assert.deepEqual(await kv("loanDue", null), { 999999: "20270101", [key]: "20270531" }, "다른 탭의 차입금 만기를 지움");

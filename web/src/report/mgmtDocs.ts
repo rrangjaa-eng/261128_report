@@ -406,7 +406,7 @@ const src = (l: ForecastLine) => `${l.source}${l.source === "자금계획" ? ` $
 function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number, id: string, lowRef: "day" | "month" | null): string {
   const y = m.asOf.slice(0, 4);
   const span = ms.length ? `${month(ms[0]!.month, y)}~${month(ms.at(-1)!.month, y)}` : "";
-  const asks = [ask("달마다 월말 잔액은 어떻게 냈나요?", "오늘 잔액에서 시작해 자금계획 입금·출금 줄과 대출 만기·세금 등 확실한 예상을 날짜순으로 더했습니다. 달마다 펼치면 건별 줄과 그날 끝 잔액이 나옵니다."),
+  const asks = [ask("달마다 월말 잔액은 어떻게 냈나요?", "오늘 잔액에서 시작해 자금계획 입금·출금 줄과 만기 상환 예정 대출·세금 등 확실한 예상을 날짜순으로 더했습니다. 달마다 펼치면 건별 줄과 그날 끝 잔액이 나옵니다."),
     ask("프로젝트 남은 예산은요?", "어림값이라 월말 잔액에 넣지 않고 아래 「프로젝트 남은 예산 예상 출금」 묶음에 프로젝트마다 적었습니다.")];
   if (!ms.length) return basis(idx, id, title, () => `<p class="plain">자금계획 없음.</p>`, () => ({ sum: "자금계획 없음", say: "이 기간에는 위하고 자금계획이 없어 달마다 잔액을 내지 않았습니다." }));
   const fl = m.forecastLines;
@@ -440,10 +440,10 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   const expRows = ms.filter((f) => f.expIn || f.expOut).map((f) => `<tr><td>${month(f.month, y)}</td>${n(amt(f.expIn))}${n(amt(f.expOut))}</tr>`);
   return basis(idx, id, title, () => tbl() + low() +
     (expRows.length ? g(["달", "예상 입금|n", "예상 출금|n"], expRows) + remark("예상: 어림잡은 프로젝트 남은 예산·미수 입금. 잔액에는 넣지 않음.") : "") +
-    remark(`출발: 오늘(${dot(m.asOf)}) 잔액 ${wonT(m.fourWeeks.opening)}. 자금계획 줄 + 자금계획에 없는 대출 만기·세금.` +
+    remark(`출발: 오늘(${dot(m.asOf)}) 잔액 ${wonT(m.fourWeeks.opening)}. 자금계획 줄 + 자금계획에 없는 만기 상환 예정 대출·세금(그 밖의 대출은 만기에 연장).` +
       (gap.length ? `<br><span class="warn">대표 보고 달별 합과 다른 달: ${gap.map((s) => month(s.to.slice(0, 7), y)).join(", ")}.</span>` : "")),
   () => ({ sum: lowM ? `가장 적은 달 ${month(lowM.month, y)} 말 ${wonT(lowM.end)}` : `${cnt(shown.length)}달`,
-    say: `${span} 동안 자금계획 입금·출금 예정과 대출 만기·세금 등 확실한 예상을 오늘 잔액 ${eokT(m.fourWeeks.opening)}부터 더해 달마다 월말 잔액을 냈습니다.${lowM ? ` 월말 잔액이 가장 적은 달은 <b>${month(lowM.month, y)}, ${eokT(lowM.end)}</b>입니다.` : ""}`,
+    say: `${span} 동안 자금계획 입금·출금 예정과 만기 상환 예정 대출·세금 등 확실한 예상을 오늘 잔액 ${eokT(m.fourWeeks.opening)}부터 더해 달마다 월말 잔액을 냈습니다.${lowM ? ` 월말 잔액이 가장 적은 달은 <b>${month(lowM.month, y)}, ${eokT(lowM.end)}</b>입니다.` : ""}`,
     asks }));
 }
 
