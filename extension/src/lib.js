@@ -71,7 +71,10 @@ export function replacedSource(old, parts, at, label) {
   const removed = { ...(old?.removed ?? {}) };
   for (const [k, p] of Object.entries(old?.parts ?? {})) if (!(k in next) && p?.at) removed[k] = stamp(p);
   for (const k of Object.keys(next)) delete removed[k];
-  return { label, at, parts: next, ...(Object.keys(removed).length ? { removed } : {}) };
+  // 받지 못해 옛 조각에 「진단」만 붙인 것은 통째로 받은 것이 아니다: 받은 때를 올리면 합칠 때 옛 조각이 다른 PC 새 조각과 함께 남거나, 그 조각을 지운다.
+  const onlyDiag = "진단" in next && Object.entries(next).every(([k, p]) => k === "진단" || p.at === old?.parts?.[k]?.at) && Object.keys(old?.parts ?? {}).every((k) => k in next || k === "진단");
+  const got = onlyDiag ? old?.at : at;
+  return { label, ...(got ? { at: got } : {}), parts: next, ...(Object.keys(removed).length ? { removed } : {}) };
 }
 
 export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));

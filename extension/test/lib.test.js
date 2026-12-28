@@ -120,6 +120,7 @@ describe("rowIds: 인트라넷 줄 링크 속 고유번호", () => {
 });
 
 import { replacedSource } from "../src/lib.js";
+import { mergeSource } from "../../server/source-merge.mjs";
 describe("자료 통째로 바꾸기: 뺀 조각을 적는다(땜빵 조사 묶음 1)", () => {
   const AT = "2026-12-17T00:00:00.000Z";
   it("새 조각에 없는 옛 조각은 그 조각의 받은 시각으로 removed 에 남고, 다시 받으면 지운다", () => {
@@ -128,6 +129,20 @@ describe("자료 통째로 바꾸기: 뺀 조각을 적는다(땜빵 조사 묶�
     expect(s).toEqual({ label: "카드", at: AT, parts: { a: { at: AT, rows: [9] } }, removed: { b: "2026-12-11T00:00:00Z" } });
     const s2 = replacedSource(s, { a: [9], b: { rows: [3] } }, AT, "카드");
     expect(s2.removed).toBeUndefined();
+  });
+  it("못 받아 옛 조각에 진단만 붙이면 통째로 받은 때는 그대로다: 클라우드의 새 조각과 함께 옛 조각이 되살아나거나, 새 PC가 클라우드 것을 지우지 않게(2026-12-28 검토)", () => {
+    const diag = { rows: [], info: { 오류: "못 받음" } }, p = (at) => ({ at, rows: [1] });
+    const cloud = { label: "카드", at: "2026-12-03T00:00:00Z", parts: { new: p("2026-12-03T00:00:00Z") } };
+    const old = { label: "카드", at: "2026-12-01T00:00:00Z", parts: { old: p("2026-12-01T00:00:00Z") }, removed: { x: "2026-11-01T00:00:00Z" } };
+    const failed = replacedSource(old, { old: old.parts.old, 진단: diag }, AT, "카드");
+    expect(failed.at).toBe(old.at);
+    expect(Object.keys(mergeSource(failed, cloud).source.parts).sort()).toEqual(["new", "진단"]);
+    const fresh = replacedSource(undefined, { 진단: diag }, AT, "카드");
+    expect(fresh.at).toBeUndefined();
+    expect(Object.keys(mergeSource(fresh, cloud).source.parts).sort()).toEqual(["new", "진단"]);
+    expect(replacedSource(old, { old: { rows: [2] }, 진단: diag }, AT, "카드").at).toBe(AT);   // 일부라도 새로 받음
+    expect(replacedSource(old, { 진단: diag }, AT, "카드").at).toBe(AT);                        // 옛 조각을 뺌
+    expect(replacedSource(old, {}, AT, "카드").at).toBe(AT);
   });
   it("처음 받는 자료는 removed 가 없다", () => expect(replacedSource(undefined, { a: [1] }, AT, "카드").removed).toBeUndefined());
 });
