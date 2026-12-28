@@ -1427,6 +1427,44 @@ async function navChecks(page, log, vp) {
       if (!(await page.locator(`[data-stage="회신 기다림"] [data-card="${key}"]`).textContent().catch(() => ""))?.includes("E2E 팀")) problems.push("옮긴 카드가 「회신 기다림」에 없음");
     } else problems.push("진행 건 카드가 하나도 없음");
   });
+  // 적던 글은 어느 탭에 다녀와도 남는다(2026-12-28: 업무 보고 탭만 보관을 건너뛰어 사라졌음). 저장하면 비고, 달이 다른 칸에는 옮겨 가지 않는다.
+  await step(`업무일지 · ${vp.name} · 적던 글은 다른 탭에 다녀와도 남음`, page, log, async (problems) => {
+    const p2 = await page.context().newPage();   // 보고 종류·기간을 바꾸므로 다른 검사와 섞이지 않게 따로 연다
+    p2.on("pageerror", (e) => problems.push(`화면 오류: ${e.message}`));
+    await p2.goto(srv.url + "/#log/write"); await p2.locator("#wl-log-add").waitFor(); await p2.waitForTimeout(800);
+    const visit = async (h) => { await p2.evaluate((x) => { location.hash = x; }, h); await p2.waitForTimeout(300); };
+    const same = async (sel, want, what) => { const l = p2.locator(sel); const v = (await l.count()) ? await l.first().inputValue() : "(칸 없음)"; if (v !== want) problems.push(`${what}: 「${v}」(「${want}」여야 함)`); };
+    await p2.locator("#wl-log-add [name=text]").fill("E2E 고칠 일지"); await p2.locator("#wl-log-add button").click(); await p2.waitForTimeout(500);
+    await p2.locator("[data-open]:not([data-open=''])").first().click(); await p2.waitForTimeout(200);
+    const was = await p2.locator("#wl-line-form [name=result]").inputValue();
+    await p2.locator("#wl-line-form [name=result]").fill("E2E 고치던 결과");
+    await p2.locator("#wl-log-add [name=text]").fill("E2E 적던 한 일");
+    await p2.locator("#wl-todo-add [name=title]").fill("E2E 적던 할 일");
+    for (const h of ["#log/report", "#log/week", "#log/month", "#log/board", "#log/past", "#log/report"]) await visit(h);
+    await visit("#log/write");
+    await same("#wl-log-add [name=text]", "E2E 적던 한 일", "한 일 한 줄");
+    await same("#wl-todo-add [name=title]", "E2E 적던 할 일", "할 일 한 줄");
+    await same("#wl-line-form [name=result]", "E2E 고치던 결과", "펼쳐 고치던 줄");
+    await p2.locator("#wl-log-add [name=text]").fill(""); await p2.locator("#wl-todo-add [name=title]").fill("");
+    if (await p2.locator("#wl-line-form").count()) { await p2.locator("#wl-line-form [name=result]").fill(was); await p2.locator("#wl-line-form button[data-open='']").click(); }
+    // 업무 보고 안의 칸: 월 결산 소요일은 그 달의 것
+    await visit("#log/report"); await p2.locator('[data-rk="month"]').click(); await p2.waitForTimeout(300);
+    const days = "#wl-close-form [name=closeDays]", day0 = await p2.locator(days).inputValue();
+    await p2.locator(days).fill("17");
+    await p2.locator('[data-rmove="-1"]').click(); await p2.waitForTimeout(300);
+    if ((await p2.locator(days).inputValue()) === "17") problems.push("적던 결산 소요일이 앞 달 칸으로 옮겨 감");
+    await p2.locator('[data-rmove="1"]').click(); await p2.waitForTimeout(300);
+    await visit("#log/week"); await visit("#log/report");
+    await same(days, "17", "월 결산 소요일");
+    await p2.locator(days).fill(day0);
+    // 적기 창을 연 채 뒤로 가기로 「오늘」에 와도 적던 새 기록이 남는다
+    await visit("#log/week"); await p2.locator('[data-act="write"]').click(); await p2.waitForTimeout(200);
+    await p2.locator("#log-drawer-body #wl-form [name=text]").fill("E2E 창에 적던 글");
+    await visit("#log/write"); await p2.locator('[data-act="write"]').click(); await p2.waitForTimeout(200);
+    await same("#log-drawer-body #wl-form [name=text]", "E2E 창에 적던 글", "적기 창");
+    await p2.locator("#log-close").click(); await p2.waitForTimeout(150);
+    await p2.close();
+  });
   // 지난 일지(사용자 카드 2026-12-28 「달력에서 날짜 고르기」): 한 주에서 날짜로 와서 찾고, 펼치고, 고친다.
   await step(`업무일지 · ${vp.name} · 지난 일지 달력`, page, log, async (problems) => {
     const last = () => { const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"); return j.data ?? j; };

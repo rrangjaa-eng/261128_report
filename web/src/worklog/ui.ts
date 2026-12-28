@@ -434,7 +434,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     const kinds = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${(["day", "week", "month", "year"] as const).map((k) => `<a href="#log/report" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</a>`).join("")}</div>`;
     const stepper = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
     const ver = rs.length > 1 ? `<label class="rv-ver">판 <select id="wl-rver" aria-label="판">${[...rs].reverse().map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(seoulDayOf(x.confirmed.at))}` : "초안"}`, x.id === r?.id)).join("")}</select></label>` : "";
-    const close = rKind === "month" ? `<form class="rv-close" id="wl-close-form"><label>${+start.slice(5, 7)}월 결산 소요일 <input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일">일</label><button type="submit" class="rv-btn">저장</button></form>` : "";
+    const close = rKind === "month" ? `<form class="rv-close" id="wl-close-form" data-keep="close-${start.slice(0, 7)}"><label>${+start.slice(5, 7)}월 결산 소요일 <input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일">일</label><button type="submit" class="rv-btn">저장</button></form>` : "";
     const head = `<div class="rv-ctl no-print">${kinds}${stepper}${ver}${close}</div>`;
     const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><span class="sp"></span>${btns}</div></div>${doneReportsHtml(wl.reports, r?.id ?? null, foldsOpen.has("확정"))}`;
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
@@ -479,12 +479,13 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   const noteHtml = () => (note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "");
   function render() {
     const p = part();
-    // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
-    if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; growParts(el); yearPickInit(open); el.querySelectorAll<HTMLElement>(".wl-done ul").forEach((ul, i) => moreList(ul, { key: `log-done-${i}` })); return; }
-    // 지난 일지는 저장 뒤에도 보던 자리가 남게 틀(찾기 칸·스크롤 칸)을 두고 안쪽만 다시 그린다.
+    // 지난 일지는 저장 뒤에도 보던 자리가 남게 틀(찾기 칸·스크롤 칸)을 두고 안쪽만 다시 그린다(적던 글은 drawPast 가 지킨다).
     if (p === "past" && el.querySelector(".wl-plist")) { el.querySelector(".wl-parts")!.innerHTML = tabLinks("past"); drawPast(past); return; }
-    // 다시 그려도 적던 글·초점은 남긴다(formKeep.ts).
-    const back = forms.keep(el), sp = sideOf(p);
+    // 어느 탭을 그리든 먼저 적던 글·초점을 떠 두고 그린 뒤 되살린다(formKeep.ts). 이 앞에서 화면을 바꾸면 적던 글이 사라진다.
+    const back = forms.keep(el);
+    // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
+    if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; back(el); growParts(el); yearPickInit(open); el.querySelectorAll<HTMLElement>(".wl-done ul").forEach((ul, i) => moreList(ul, { key: `log-done-${i}` })); return; }
+    const sp = sideOf(p);
     el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
 ${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" ? monthPart() : sp === "board" ? boardTab(p) : sp === "past" ? pastHtml(ctx(), past, noteHtml()) : todayPart()}</div>`;
     back(el); if (openId) ppMark(el);
@@ -845,7 +846,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     } else if (x.dataset.pickall !== undefined) { await pick((x as HTMLInputElement).checked ? "all" : "none");
     } else if (x.matches("[data-hide]") || x.matches(".wl-lines textarea")) {
       const li = x.closest<HTMLElement>("li[data-key]")!, r = curReport()!;
-      const text = li.querySelector("textarea")!.value, hide = li.querySelector<HTMLInputElement>("[data-hide]")!.checked;
+      const box = li.querySelector("textarea")!, text = box.value, hide = li.querySelector<HTMLInputElement>("[data-hide]")!.checked;
+      box.defaultValue = text;   // 여기서 저장하므로 적던 글이 아님(다시 그릴 때 저장된 문장을 덮지 않게)
       setReport(editLine(r, li.dataset.key!, text, now, hide)); await commit(wl);
     }
   });
@@ -961,12 +963,14 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       if (every === "quarter" && month > 3) { note = "분기는 첫째~셋째 달 중에서 선택하세요(예: 부가세 = 첫째 달 25일)."; render(); return; }
       const now = isoNow(), source = String(fd.get("source") ?? "").trim(), turnDays = Math.max(0, Math.min(31, Math.round(Number(fd.get("turnDays")) || 0)));
       const ra = (String(fd.get("area") ?? "") || guessArea({ text: title }, wl).area || "기타") as Area;
+      forms.drop(f);
       await commit({ ...wl, routines: [...(wl.routines ?? []), { id: newId("rt", new Date()), title, area: ra, every, day, ...(every === "quarter" || every === "year" ? { month } : {}), ...(source ? { source, turnDays } : {}), ...(fd.get("ledgerCard") ? { ledger: "card" as const } : {}), createdAt: now, updatedAt: now }] }, "반복 업무를 더했습니다. 이번 할 날이 할 일에 올라왔습니다.");
     } else if (f.id === "wl-close-form") {
       ev.preventDefault();
       const v = String(new FormData(f).get("closeDays") ?? "").trim(), m = periodOf("month", rDate).start.slice(0, 7), now = isoNow();
       const months = { ...(wl.months ?? {}) };
       if (v === "") delete months[m]; else months[m] = { closeDays: Math.max(0, Math.round(Number(v))), updatedAt: now };
+      forms.drop(f);
       await commit({ ...wl, months }, "월 결산 소요일을 저장했습니다.");
     }
   });
@@ -975,7 +979,10 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   el.addEventListener("dragstart", (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>("[data-card]"); drag = c?.dataset.card ?? ""; if (drag) ev.dataTransfer?.setData("text/plain", drag); });
   el.addEventListener("dragover", (ev) => { if (drag && (ev.target as HTMLElement).closest("[data-stage]")) ev.preventDefault(); });
   el.addEventListener("drop", (ev) => { const to = (ev.target as HTMLElement).closest<HTMLElement>("[data-stage]")?.dataset.stage, key = drag; drag = ""; if (to && key) { ev.preventDefault(); void moveTo(key, to as Stage); } });
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { void loadInbox(); void loadPlans(); note = ""; if (part() === "write") closeDrawer(); if (!["write", "past"].includes(part())) openId = null; render(); } });
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { void loadInbox(); void loadPlans(); note = "";
+    if (part() === "write") closeDrawer(true);
+    if (!["write", "past"].includes(part()) && openId && !forms.has(el, openId)) openId = null;   // 고치던 글이 있으면 돌아왔을 때 펼친 채로
+    render(); } });
 
   render();
   void loadInbox();
