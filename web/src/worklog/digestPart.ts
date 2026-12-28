@@ -1,12 +1,12 @@
 // 월간·연간 업무 보고의 요약 글(digest.ts)을 확인하고 고치는 칸. 그리기와 바꾸는 규칙만 있고, 저장과 누르기는 ui.ts.
-// 폼의 칸 이름(모두 다르다: 다시 그릴 때 적던 값을 이름으로 되살린다 formKeep.ts): sum.<차례> · t.<차례>.name|title|what|mean|ids|books.<차례> · a.<분야> · s.<차례>.id|text · o.<차례>.id|what|left. 찾기 칸은 q.<넣을 곳>(저장 안 함).
+// 폼의 칸 이름(모두 다르다: 다시 그릴 때 적던 값을 이름으로 되살린다 formKeep.ts): sum.<차례> · t.<차례>.k|name|title|what|mean|ids|books.<차례> · a.<분야> · s.<차례>.id|text · o.<차례>.id|what|left. 찾기 칸은 q.<넣을 곳>(저장 안 함).
 import { cnt } from "../calc/money";
 import { seoulDayOf } from "../calc/util";
 import { findWords, hasWords } from "../find";
 import { esc } from "../report/format";
 import { md } from "./aggregate";
 import { MAX, NEW_TOPIC, readDigest, type Digest, type ReportDigest, type Topic } from "./digest";
-import { AREAS, type Entry } from "./model";
+import { AREAS, newId, type Entry } from "./model";
 
 export interface DigestBox { id: string /* 보고서 */; digest: ReportDigest | null; newer: Digest | null; entries: readonly Entry[] /* 이 기간의 일지 */; books: readonly string[] /* 이 기간 장부 적요 */; edit: boolean; folds: ReadonlySet<string>; kind: "month" | "year" }
 /** at = 넣거나 바꿀 곳: t.<주제 차례> · s(절차) · o(남은 일) · s.<차례> · o.<차례>. */
@@ -31,7 +31,7 @@ export function findRows(d: Digest, to: string, q: string, entries: readonly Ent
 
 function topicHtml(t: Topic, i: number, x: DigestBox, by: ReadonlyMap<string, Entry>): string {
   const p = `t.${i}`, rows = t.ids.flatMap((id) => by.get(id) ?? []), books = [...new Set([...x.books, ...(t.books ?? [])])], n = x.digest!.topics.length;
-  return `<li class="wl-dgt"><input type="hidden" name="${p}.ids" value="${esc(JSON.stringify(t.ids))}">
+  return `<li class="wl-dgt"><input type="hidden" name="${p}.k" value="${esc(t.k ?? "")}"><input type="hidden" name="${p}.ids" value="${esc(JSON.stringify(t.ids))}">
 <div class="wl-dgh">${line(`${p}.name`, t.name, MAX.name, "주제 이름")}<span class="wl-acts">${i ? btn("up", "↑", "link-btn", `${at(p)} aria-label="${esc(t.name)} 위로"`) : ""}${i < n - 1 ? btn("down", "↓", "link-btn", `${at(p)} aria-label="${esc(t.name)} 아래로"`) : ""}${btn("del", "주제 지우기", "link-btn", at(p))}</span></div>
 ${line(`${p}.title`, t.title ?? "", MAX.title, "1쪽 제목")}${area(`${p}.what`, t.what ?? "", MAX.what, "한 일", 3)}${area(`${p}.mean`, t.mean ?? "", MAX.mean, "의미", 2)}
 ${books.length ? `<div class="wl-dgf"><span>장부 수익</span><div>${books.map((b, j) => `<label class="ed-check"><input type="checkbox" name="${p}.books.${j}" value="${esc(b)}"${t.books?.includes(b) ? " checked" : ""}> ${esc(b)}</label>`).join(" ")}</div></div>` : ""}
@@ -69,14 +69,14 @@ export function digestFromForm(base: Digest, f: FormData): Digest {
   const ids = (v: string): unknown => { try { return JSON.parse(v); } catch { return []; } };
   const under = (k: string) => names.filter((n) => n.startsWith(`${k}.`)).map(s);
   return readDigest({ kind: base.kind, start: base.start, at: base.at, sum: under("sum"),
-    topics: nth("t").map((i) => ({ name: s(`t.${i}.name`), title: s(`t.${i}.title`), what: s(`t.${i}.what`), mean: s(`t.${i}.mean`), ids: ids(s(`t.${i}.ids`)), books: under(`t.${i}.books`) })),
+    topics: nth("t").map((i) => ({ k: s(`t.${i}.k`), name: s(`t.${i}.name`), title: s(`t.${i}.title`), what: s(`t.${i}.what`), mean: s(`t.${i}.mean`), ids: ids(s(`t.${i}.ids`)), books: under(`t.${i}.books`) })),
     areas: Object.fromEntries(AREAS.map((a) => [a, s(`a.${a}`)])),
     steps: nth("s").map((i) => ({ id: s(`s.${i}.id`), text: s(`s.${i}.text`) })), open: nth("o").map((i) => ({ id: s(`o.${i}.id`), what: s(`o.${i}.what`), left: s(`o.${i}.left`) })) }, true) ?? base;
 }
 /** 단추 하나의 일. 일지 하나는 한 주제에만 든다. */
 export function digestAct(d: Digest, { act, at = "", ids = [] }: DigestAct, entries: readonly Entry[]): Digest {
   const [k, n] = at.split("."), i = Number(n), text = (id: string) => entries.find((e) => e.id === id)?.text ?? "", less = (xs: string[]) => xs.filter((id) => !ids.includes(id));
-  if (act === "add") return { ...d, topics: [...d.topics, { name: NEW_TOPIC, ids: [] }] };
+  if (act === "add") return { ...d, topics: [...d.topics, { k: newId("t", new Date()), name: NEW_TOPIC, ids: [] }] };
   if (act === "del") return k === "t" ? { ...d, topics: d.topics.filter((_, j) => j !== i) } : k === "s" ? { ...d, steps: d.steps.filter((_, j) => j !== i) } : { ...d, open: d.open.filter((_, j) => j !== i) };
   if (act === "in" && k === "s") return { ...d, steps: [...d.steps, ...ids.map((id) => ({ id, text: text(id).slice(0, MAX.step) }))] };
   if (act === "in" && k === "o") return { ...d, open: [...d.open, ...ids.map((id) => ({ id, what: text(id).slice(0, MAX.open), left: "" }))] };

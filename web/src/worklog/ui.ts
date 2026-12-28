@@ -11,7 +11,7 @@ import {
 import { aggregate, confirmedWith, md, periodLabel, periodOf, addDays, units } from "./aggregate";
 import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, linkUrl, moveResult } from "./tidy";
-import { confirm, copyReport, editLine, freshReport, isNewSince, lines, lint, newReport, orphanEdits, regenerate, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
+import { confirm, copyReport, editLine, freshReport, isNewSince, lines, lint, newReport, orphanEdits, regenerate, reportId, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
 import { buildHtml, deadlineTable, reportPaper, type Paper } from "./paper";
 import { growParts } from "./sheet";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
@@ -39,6 +39,7 @@ import { boardCards, dropLine, finishTodo, lineEntryId, linesToLog, logLine, mov
 import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
 import { askDays, DAYOFF_ETC, dayOffText, getListTimes, setDayOff } from "./dayoff";
 import { digestFor, takeDigest, type Digest } from "./digest";
+import { stampReport } from "./reportMerge";
 import { digestAct, digestBox, digestFromForm, findRows, moveFolds, type DigestAct } from "./digestPart";
 import { nonOpByRemark } from "./periodFacts";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
@@ -494,7 +495,7 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   const dgForm = () => el.querySelector<HTMLFormElement>("form.wl-dg");
   /** 지금 칸에 적힌 글(칸이 닫혀 있으면 보고서의 글이나 초안). */
   function dgNow(r: Report): Digest {
-    const f = dgForm(), base = digestFor(r, briefs).digest ?? { kind: r.kind as "month" | "year", start: r.start, at: isoNow(), sum: [], topics: [], areas: {}, steps: [], open: [] };
+    const f = dgForm(), base = digestFor(r, briefs).digest ?? { kind: r.kind as "month" | "year", start: r.start, at: `${r.start}T00:00:00.000Z`, sum: [], topics: [], areas: {}, steps: [], open: [] };
     return f ? digestFromForm(base, new FormData(f)) : base;
   }
   /** 글을 고쳐도 이미 확인한 보고서는 확인한 그대로다. */
@@ -612,7 +613,8 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.leng
     inp.click();
   }
 
-  function setReport(x: Report) { const r = storedReport(x); wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
+  /** 보고서를 고치는 길은 모두 여기를 지난다: 보이던 것과 달라진 칸에 고친 때를 적는다(reportMerge.ts). */
+  function setReport(x: Report) { const was = wl.reports.find((y) => y.id === x.id), r = storedReport(stampReport(was && withDigest(was), x, isoNow())); wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
   function dialog(html: string, onOk: (f: HTMLFormElement, btn?: HTMLButtonElement | null) => void, _root: HTMLElement = el) {
     // 물음 창은 body 바로 아래 하나만 둔다. 화면 안에 두면 다시 그리기·한 칸 스크롤(fit.ts)이 창을 옮길 때 모달이 풀려
     // 페이지 아래(화면 밖)에 열린 채 남는다 → 「저장하고 할 일 완료」를 눌러도 아무 일도 없어 보임(사용자 2026-12-02 「효과를 안 적으니 저장이 안 된다」).
@@ -869,12 +871,12 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (ds.dg) await dgDo(b);
     else if (ds.ract) {
       const r = curReport();
-      if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, newId("r", new Date()), now)); await commit(wl, "초안을 만들었습니다."); }
+      if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, reportId(wl, rKind, periodOf(rKind, rDate).start), now)); await commit(wl, "초안을 만들었습니다."); }
       else if (!r) return;
       else if (ds.ract === "print") window.print();
       else if (ds.ract === "who") dialog(whoHtml(wl), (f) => { wl = { ...wl, paper: whoOf(new FormData(f), isoNow(), wl.paper) }; void commit(wl, "작성·수신 정보를 저장했습니다."); });
       else if (ds.ract === "edit") { rEdit = !rEdit; render(); }
-      else if (ds.ract === "copy") { setReport(copyReport(r, wl, newId("r", new Date()), now)); await commit(wl, `${r.version + 1}판 사본을 만들었습니다.`); }
+      else if (ds.ract === "copy") { setReport(copyReport(r, wl, reportId(wl, r.kind, r.start), now)); await commit(wl, `${r.version + 1}판 사본을 만들었습니다.`); }
       else if (ds.ract === "confirm") {
         const warn = lint(r, wl), dg = digestFor(r, briefs).digest;
         if (dg && !dg.ok && !dg.off) warn.unshift({ key: "", why: "요약 글을 아직 확인하지 않아 확정본에서 빠집니다. 실으려면 돌아가서 「확인했음」을 누르세요.", text: "" });
@@ -904,7 +906,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.dataset.dpick !== undefined) {
       const r = curReport()!, duty = x.dataset.dpick, ids = Array.from(el.querySelectorAll<HTMLSelectElement>("[data-dpick]")).filter((y) => y.dataset.dpick === duty && y.value).map((y) => y.value);
       const { [duty]: _was, ...rest } = r.dutyPicks ?? {};
-      setReport({ ...r, dutyPicks: ids.length ? { ...rest, [duty]: [...new Set(ids)] } : rest, dutyAt: isoNow() }); await commit(wl);
+      setReport({ ...r, dutyPicks: ids.length ? { ...rest, [duty]: [...new Set(ids)] } : rest }); await commit(wl);
     }
     else if (x.name === "impType") {
       R.querySelector("#wl-imp-hint")!.textContent = x.value ? IMPACT_HINT[x.value as keyof typeof IMPACT_HINT] : "";

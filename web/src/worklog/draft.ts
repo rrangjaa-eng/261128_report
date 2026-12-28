@@ -345,10 +345,12 @@ export function editLine(r: Report, key: string, text: string, now: string, hide
   else edits[key] = { text, orig: item?.text ?? prev?.orig ?? "", at: now, ...(hide ? { hide: true } : {}) } satisfies ItemEdit;
   return { ...r, edits };
 }
+const nextVersion = (wl: Worklog, kind: ReportKind, start: string) => Math.max(0, ...wl.reports.filter((x) => !x.deleted && x.kind === kind && x.start === start).map((x) => x.version)) + 1;
+/** 새로 만들 보고서의 번호: 종류·첫날·판으로 정한다. 두 PC에서 같은 기간 보고서를 각각 만들어도 한 부로 합쳐진다. */
+export const reportId = (wl: Worklog, kind: ReportKind, start: string) => `r-${kind}-${start}-${nextVersion(wl, kind, start)}`;
 export function newReport(wl: Worklog, kind: ReportKind, date: string, id: string, now: string): Report {
   const { start, end } = periodOf(kind, date);
-  const version = Math.max(0, ...wl.reports.filter((x) => !x.deleted && x.kind === kind && x.start === start).map((x) => x.version)) + 1;
-  return { id, kind, start, end, version, items: draftItems(wl, kind, start, end), edits: {}, generatedAt: now };
+  return { id, kind, start, end, version: nextVersion(wl, kind, start), items: draftItems(wl, kind, start, end), edits: {}, generatedAt: now };
 }
 /** 확정: 그때 줄과 문서를 통째로 얼린다. */
 export function confirm(r: Report, html: string, now: string): Report {
@@ -358,9 +360,9 @@ export function confirm(r: Report, html: string, now: string): Report {
 }
 /** 확정본을 고치려면 사본(다음 판)을 만든다. 고친 문장·사례 순서는 이어받는다. */
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
-  const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
+  const version = nextVersion(wl, r.kind, r.start);
   const { picks } = plainPicks(r), items = draftItems(wl, r.kind, r.start, r.end, picks, r.pickOff);   // 확정본은 예전 꼴 그대로 읽히므로 여기서 바꾼다
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, ...(picks ? { picks } : {}), ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.digest ? { digest: r.digest } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, ...(picks ? { picks } : {}), ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.digest ? { digest: r.digest } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks } : {}), generatedAt: now };
 }
 
 /** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).

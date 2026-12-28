@@ -49,7 +49,7 @@ describe("고치는 칸", () => {
     expect(digestAct(x, { act: "out", at: "t.1", ids: ["a"] }, es).topics.map((y) => y.ids)).toEqual([["b"], ["c", "d"]]);
   });
   it("주제를 더하고 옮기고 지운다. 절차와 남은 일은 고른 일지의 글로 시작한다", () => {
-    expect(digestAct(d, { act: "add" }, es).topics.at(-1)).toEqual({ name: "새 주제", ids: [] });
+    expect(digestAct(d, { act: "add" }, es).topics.at(-1)).toEqual({ k: expect.any(String), name: "새 주제", ids: [] });
     expect(digestAct(d, { act: "up", at: "t.1" }, es).topics.map((y) => y.name)).toEqual(["대출", "지원금"]);
     expect(digestAct(d, { act: "up", at: "t.0" }, es).topics.map((y) => y.name)).toEqual(["지원금", "대출"]);
     expect(digestAct(d, { act: "del", at: "t.0" }, es).topics.map((y) => y.name)).toEqual(["대출"]);

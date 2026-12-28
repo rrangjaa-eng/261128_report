@@ -7,7 +7,7 @@ import { periodOf } from "./aggregate";
 import { AREAS, isDate, type Area, type Entry, type Report } from "./model";
 import { PRIVATE } from "./private";
 
-export interface Topic { name: string; title?: string; what?: string; mean?: string; ids: string[]; books?: string[] }   // 제목·한 일이 있으면 1쪽 주요 업무. books = 장부 적요 이름(periodFacts.ts remarkHead)
+export interface Topic { k?: string; name: string; title?: string; what?: string; mean?: string; ids: string[]; books?: string[] }   // k = 주제의 열쇠(보고서에 둘 때 붙인다, keyed). 제목·한 일이 있으면 1쪽 주요 업무. books = 장부 적요 이름(periodFacts.ts remarkHead)
 export interface Digest {
   kind: "month" | "year"; start: string; at: string;   // at = 초안을 쓴 때
   sum: string[]; topics: Topic[]; areas: Partial<Record<Area, string>>;
@@ -34,7 +34,7 @@ export function readDigest(v: unknown, blanks = false): Digest | null {
     sum: list(v.sum).map((x) => text(x, MAX.sum)).filter(Boolean).slice(0, MAX.sums),
     topics: objs(v.topics).slice(0, MAX.topics).flatMap((t): Topic[] => {
       const name = text(t.name, MAX.name) || text(t.title, MAX.name) || (blanks ? NEW_TOPIC : ""), title = text(t.title, MAX.title), what = text(t.what, MAX.what), mean = text(t.mean, MAX.mean), books = [...new Set(list(t.books).map((x) => text(x, 60)).filter(Boolean))];
-      return name ? [{ name, ...(title ? { title } : {}), ...(what ? { what } : {}), ...(mean ? { mean } : {}), ids: list(t.ids).map(idOf).filter(once), ...(books.length ? { books } : {}) }] : [];
+      return name ? [{ ...(idOf(t.k) ? { k: idOf(t.k) } : {}), name, ...(title ? { title } : {}), ...(what ? { what } : {}), ...(mean ? { mean } : {}), ids: list(t.ids).map(idOf).filter(once), ...(books.length ? { books } : {}) }] : [];
     }),
     areas: Object.fromEntries(isObj(v.areas) ? AREAS.flatMap((a) => { const x = text((v.areas as Record<string, unknown>)[a], MAX.area); return x ? [[a, x]] : []; }) : []),
     steps: objs(v.steps).map((x) => ({ id: idOf(x.id), text: text(x.text, MAX.step) })).filter((x) => blanks || (x.id && x.text)).slice(0, MAX.steps),
@@ -42,11 +42,16 @@ export function readDigest(v: unknown, blanks = false): Digest | null {
   };
 }
 
+/** 주제마다 열쇠를 붙인다. 초안에서의 차례라 어느 PC에서나 같다(그 뒤 차례를 바꾸거나 이름을 고쳐도 같은 주제로 합친다, reportMerge.ts). 새로 더한 주제는 더할 때 받는다(digestPart.ts). */
+function keyed<T extends Digest>(d: T): T {
+  const used = new Set(d.topics.map((t) => t.k)), key = (i: number) => { while (used.has(String(i))) i += d.topics.length; used.add(String(i)); return String(i); };
+  return d.topics.every((t) => t.k) ? d : { ...d, topics: d.topics.map((t, i) => (t.k ? t : { ...t, k: key(i) })) };
+}
 /** 보고서에 둔 글. 없거나 모양이 깨졌으면 null. */
 export function digestOf(r: Pick<Report, "digest">): ReportDigest | null {
   const d = readDigest(r.digest); if (!d) return null;
   const { touched = "", ok, off } = r.digest!;
-  return { ...d, touched, ...(ok ? { ok } : {}), ...(off ? { off } : {}) };
+  return { ...keyed(d), touched, ...(ok ? { ok } : {}), ...(off ? { off } : {}) };
 }
 
 /** 요약 글에서만 더 보는 금액: 「원」 없이 적은 억·만과 일곱~아홉 자리 수. 날짜(20261224)와 「1만 명」 같은 개수는 된다. */
@@ -84,12 +89,12 @@ export function digestFor(r: Report, briefs: readonly Digest[]): { digest: Repor
   if (r.confirmed || (r.kind !== "month" && r.kind !== "year")) return { digest: null, newer: null };
   const got = briefs.filter((b) => b.kind === r.kind && b.start === r.start).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
   const saved = digestOf(r);
-  if (!saved) return { digest: got && { ...got, touched: "" }, newer: null };
+  if (!saved) return { digest: got && { ...keyed(got), touched: "" }, newer: null };
   return { digest: saved, newer: got && got.at > saved.at ? got : null };
 }
 /** 글을 보고서에 둔다. ok = 확인함(확정본에 들어감). off = 이 보고서에는 쓰지 않음. */
 export function takeDigest(r: Report, d: Digest, now: string, ok: boolean, off = false): Report {
   if (r.confirmed) throw new Error("확정한 보고서는 수정할 수 없습니다.");
-  const x = readDigest({ ...d, kind: r.kind, start: r.start });
+  const x = readDigest({ ...keyed(d), kind: r.kind, start: r.start });
   return x ? { ...r, digest: { ...x, touched: now, ...(ok && !off ? { ok: now } : {}), ...(off ? { off: true as const } : {}) } } : r;
 }

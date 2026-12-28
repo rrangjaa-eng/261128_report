@@ -180,6 +180,8 @@ export const KIND_LABEL: Record<ReportKind, string> = { day: "일일", week: "�
 export interface Item { key: string; sec: string; text: string; refs: string[];
   res?: string[];         // 이 줄에 결과가 실린 일지 번호(다른 기간 보고에서 같은 결과를 다시 세지 않게)
 }
+/** 칸 주소 → 고친 때. del = 그때 지움. */
+export type Stamps = Record<string, { at: string; del?: boolean }>;
 /** 직접 고친 문장: 고칠 때의 자동 문장(orig)을 같이 둔다. hide = 이 줄 빼기. */
 export interface ItemEdit { text: string; orig: string; at: string; hide?: boolean }
 
@@ -193,7 +195,8 @@ export interface Report {
   pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
   digest?: ReportDigest;                 // 월간·연간의 큰일 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
-  dutyAt?: string;                       // dutyPicks 를 고른 때(합칠 때 나중 것이 이기게)
+  dutyAt?: string;                       // 예전 저장본(2026-12-28 앞)에서 dutyPicks 를 고른 때. 지금은 cells 에 적는다
+  cells?: Stamps;                        // 확정 전: 칸마다 고치거나 지운 때(reportMerge.ts). 두 PC에서 고친 것을 칸마다 합친다
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
   ledgerSeen?: Record<string, string>;   // 확정할 때 근거 전표의 장부 값(열쇠 → 한 줄). 확정 뒤 장부가 바뀌면 알림만.
