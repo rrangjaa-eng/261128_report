@@ -1,0 +1,34 @@
+name: 검토 확인
+
+# 자동 검토(코덱스)가 끝나기 전에는 머지할 수 없게 한다. 막는 것은 GitHub 규칙(.github/main-ruleset.json)이고, 여기서는 끝났는지만 적는다.
+# pull_request_target: PR 이 고친 검사가 아니라 main 의 검사를 돌린다. PR 의 코드는 받지도 돌리지도 않는다.
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, synchronize]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: review-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/review-gate.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTION: ${{ github.event.action }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
