@@ -98,7 +98,7 @@ const payChecks = makePayoutChecks(backend);
 let closingModel: ClosingModel | null = null;
 let lastCost: ReturnType<typeof costLines> | null = null;   // 비용표 단계가 정리한 장부 줄(경영 살핌이 이어 씀)
 let logOk = false;   // 예상 기록을 남겨도 되는지: 확장·올린 자료를 모두 읽고 클라우드 최신본까지 확인했을 때만(보고 예상 기록·결산 연말 어림)
-const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); }, () => logOk, async () => { const w = await worklog.settleWho(); if (!w.known) toast("업무일지를 읽지 못해 수신 이름이 적어 둔 것과 다를 수 있습니다."); return w.paper; });   // 배당 판단의 수신 이름
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); }, () => logOk, async () => { const w = await worklog.settleWho(); if (!w.known) toast("업무일지를 읽지 못해 수신 이름과 결재란 직함이 적어 둔 것과 다를 수 있습니다."); return w.paper; });   // 배당 판단의 수신 이름
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.

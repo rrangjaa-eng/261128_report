@@ -2,8 +2,9 @@
    사방 괘선 표(바깥 먹선·안쪽 회색), 머리줄 가운데, 묶음 이름 칸(th.g), 막대 그림 줄(tr.fl). 다른 보고(팀장·경영관리·업무)는 그대로. ── */
 .kdoc-ceo .kdoc-head { border-bottom: 0; padding-bottom: 10px; }
 .kdoc-ceo .kdoc-title { letter-spacing: .02em; }
-/* 결재란: 이름 / 서명 / 결재일(「/」) 세 줄 */
+/* 결재란: 직함 / 서명 두 줄 */
 .kdoc-ceo.kdoc .approve th, .kdoc-ceo.kdoc .approve td { border-color: var(--ink); color: var(--ink); }
+/* 2026-12-28 전에 확정한 문서에만 남은 날짜 줄(「/」): 보관한 글을 그때 모양 그대로 다시 인쇄한다 */
 .kdoc-ceo.kdoc .kdoc-head .approve tr:nth-child(2) td { height: 38px; }
 .kdoc-ceo.kdoc .kdoc-head .approve tr.sign-day td { height: 18px; padding: 0; color: var(--muted); border-top-color: #b9bec6; }
 /* 문서 정보: 네 칸 격자 */

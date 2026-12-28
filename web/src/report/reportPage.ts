@@ -21,7 +21,7 @@ import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtP
 import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
-import { whoLine, type Who } from "./who";
+import { signBox, whoLine, type Who } from "./who";
 import { applyEdits, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
 import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
@@ -507,7 +507,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const withSide = (bar: string, main: string) => `${bar}<div class="rp-wrap"><div class="rp-main">${main}</div><aside id="report-side" class="no-print" aria-label="보고서 옆 칸">${extraHtml}<div id="report-check">${ui.side()}</div>${edHtml}${printedNav(confirmedList(arch), location.hash)}</aside></div>`;
   /** 이름을 끝내 못 읽음: 문서의 이름이 적어 둔 것인지 알 수 없다. */
   const whoMiss = () => whoTried && ui.who?.get().known === false;
-  const whoKey = () => `${whoMiss()}|${whoLine(ui.who?.get().paper)}`;
+  /** 문서에 그리는 글 그대로 견준다(결재란은 직함만 써서, 「작성 / 수신」 글이 같아도 다를 수 있다). */
+  const whoKey = () => { const p = ui.who?.get().paper; return `${whoMiss()}|${whoLine(p)}|${signBox(p)}`; };
   /** 업무일지가 바뀌었을 때: 작성·수신 이름이 달라졌을 때만 다시 그린다. */
   function whoChanged() {
     const k = whoKey();

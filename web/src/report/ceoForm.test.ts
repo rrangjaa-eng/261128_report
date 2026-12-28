@@ -37,10 +37,9 @@ describe("실제 자료로 본 뒤 고친 것(2026-12-25)", () => {
 });
 
 describe("결재 문서 틀", () => {
-  it("결재란(담당·대표이사)에 결재일 줄, 인쇄 쪽 아래 문서번호", () => {
+  it("결재란은 이름 줄과 서명 칸만(날짜 칸 없음, 사용자 2026-12-28), 인쇄 쪽 아래 문서번호", () => {
     for (const h of all(makeSample())) {
-      expect(h).toMatch(/<th rowspan="3" class="approve-side">결<br>재<\/th><th>담당<\/th><th>대표이사<\/th>/);
-      expect(h).toContain(`<tr class="sign-day"><td>/</td><td>/</td></tr>`);
+      expect(h).toMatch(/<th rowspan="2" class="approve-side">결<br>재<\/th><th>담당<\/th><th>대표이사<\/th><\/tr><tr><td><\/td><td><\/td><\/tr><\/table>/);
       expect(h).toMatch(/<article [^>]*data-no="재무-261130-(주간|월간|연간)"/);
       expect(h).not.toMatch(/<style|style="/);   // 사이트 보안 규칙(CSP)이 글 속 스타일을 막는다
     }

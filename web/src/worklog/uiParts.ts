@@ -184,7 +184,7 @@ export function dutyPicksHtml(wl: Worklog, r: Report, today: string): string {
 export function whoHtml(wl: Worklog): string {
   const row = (k: "from" | "to", name: string) => { const w = wl.paper?.[k]; const f = (n: "dept" | "name" | "title", label: string, d = "") => `<label class="ed-field">${label}<input name="${k}-${n}" value="${esc(w ? w[n] : d)}" maxlength="20" autocomplete="off"></label>`;
     return `<fieldset class="wl-who"><legend>${name}</legend>${f("dept", "부서")}${f("name", "이름")}${f("title", "직함", WHO_DEFAULT[k])}</fieldset>`; };
-  return `<h2>작성·수신 정보</h2><p class="meta">${sayHtml(`업무 보고와 대표 보고의 작성·수신 칸에 함께 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.`)}</p>${row("from", "작성")}${row("to", "수신")}
+  return `<h2>작성·수신 정보</h2><p class="meta">${sayHtml(`업무 보고와 대표 보고의 작성·수신 칸에 함께 적힙니다. 직함은 결재란에도 들어갑니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.`)}</p>${row("from", "작성")}${row("to", "수신")}
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn" formnovalidate>취소</button></div>`;
 }
 /** 창에 보인 그대로인 쪽은 고친 것이 아니다: 앞에 적은 값·시각을 그대로 두고, 적은 적이 없으면 넣지 않는다. 두 기기에서 한쪽씩 고쳐도 합칠 때 둘 다 남게.
