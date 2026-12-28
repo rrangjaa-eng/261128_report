@@ -56,7 +56,7 @@ npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromiu
 CI(`.github/workflows/deploy.yml`):
 
 - PR(초안 포함)을 열거나 고칠 때 한 번: typecheck → test → build → e2e. PR 없는 가지는 검사하지 않는다. main과 충돌이 있는 PR도 검사가 돌지 않으니 먼저 합친다.
-- `main`에 push(머지)되면 검사 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만).
+- `main`에 push(머지)되면 검사 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만). 더 새 판이 이미 올라가 있으면 옛 판은 건너뛴다(`scripts/deploy-order.sh`).
 
 ## 일하는 순서
 

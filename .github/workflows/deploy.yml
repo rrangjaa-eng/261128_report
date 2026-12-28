@@ -45,15 +45,26 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    concurrency: deploy
+    # 한 번에 하나씩. queue: max 가 없으면 기다리던 새 판을 뒤늦게 온 옛 판이 밀어내 취소시킨다.
+    concurrency:
+      group: deploy
+      queue: max
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 배포 순서 확인이 커밋 앞뒤를 견준다
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
       - uses: google-github-actions/setup-gcloud@v2
+      - name: 배포 순서 확인(더 새 판이 이미 올라가 있으면 아래를 건너뜀)
+        id: order
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        run: bash scripts/deploy-order.sh
       - name: 이미지 만들기와 올리기
+        if: steps.order.outputs.deploy == 'true'
         run: |
           IMAGE="$REGION-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/$REGISTRY_REPO/$SERVICE:${{ github.sha }}"
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
@@ -61,12 +72,14 @@ jobs:
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: 배포 전 리비전 기억(되돌리기용)
+        if: steps.order.outputs.deploy == 'true'
         run: |
           # 서비스가 아직 없으면(첫 배포) 비어 있고, 되돌리기는 건너뛴다.
           PREV=$(gcloud run services describe "$SERVICE" --region "$REGION" --project "${{ vars.GCP_PROJECT_ID }}" --format 'value(status.latestReadyRevisionName)' 2>/dev/null || true)
           echo "배포 전 리비전: ${PREV:-없음}"
           echo "PREV_REVISION=$PREV" >> "$GITHUB_ENV"
       - name: Cloud Run 배포(IAP 로 본인 계정만)
+        if: steps.order.outputs.deploy == 'true'
         id: deploy
         run: |
           set -e
@@ -87,6 +100,7 @@ jobs:
             --project "$PROJECT" --member "user:${{ vars.ALLOWED_EMAIL }}" --role roles/iap.httpsResourceAccessor --quiet
           echo "주소: $(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format 'value(status.url)')"
       - name: 배포 뒤 확인(새 리비전 Ready, 로그인 없이 열면 IAP 가 막음)
+        if: steps.order.outputs.deploy == 'true'
         id: verify
         run: |
           set -e
