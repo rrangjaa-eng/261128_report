@@ -88,6 +88,12 @@ describe("주요 업무 고르는 기준", () => {
     const again = en("2099-12-20", "하늘상사 세금계산서를 발행했다"), w2 = wlOf(again, a, b);
     expect(mainOrder([again, b, a].map(work), w2, END, { going: (w) => w.title === b.text }).map((w) => w.title)).toEqual(["명함 신청", "차량 정비 예약", "하늘상사 세금계산서를 발행했다"]);
   });
+  it("늘 하던 일을 자세히 적었어도, 비슷한 말로 적은 효과 있는 업무가 그 뒤로 밀리지 않는다", () => {
+    const again = en("2099-12-20", "하늘상사 세금계산서를 발행했다", { cause: "가", action: "나", result: "다" }), good = en("2099-12-21", "세금계산서 발행 방식 바꿈", { impact: { type: "세금·비용을 줄임", status: "확정" } as Detail["impact"] }), plain = en("2099-12-22", "명함 신청");
+    const wl = wlOf(again, good, plain);
+    expect(why(wl, good)).toMatchObject({ pick: true, tier: "주요", like: why(wl, again).like });
+    expect(order(wl, [again, plain, good])).toEqual([good.text, plain.text, again.text]);
+  });
   it("직접 고른 업무와 비슷한 업무는 뒤로 간다", () => {
     const a = en("2099-11-02", "인턴십 지원금 신청 접수"), b = en("2099-12-02", "인턴십 지원금 신청 보완"), c = en("2099-12-05", "명함 신청");
     expect(mainOrder([b, c].map(work), wlOf(a, b, c), END, { after: [work(a)] }).map((w) => w.title)).toEqual(["명함 신청", "인턴십 지원금 신청 보완"]);

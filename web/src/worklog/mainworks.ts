@@ -38,7 +38,8 @@ export function amountIn(e: Entry): number {
   return Math.max(...out);
 }
 
-export type MainTier = "주요" | "드묾" | "그 밖" | "되풀이";
+const TIERS = ["주요", "드묾", "그 밖", "되풀이"] as const;
+export type MainTier = (typeof TIERS)[number];
 /** pick = 시스템이 스스로 고르는 업무인가, why = 그렇게 본 까닭(고르는 화면에만 보이고 보고서에는 싣지 않는다), like = 비슷한 업무끼리 같은 열쇠. */
 export interface MainWhy { tier: MainTier; pick: boolean; why: string[]; like: string; amount: number }
 const CONTACT = /(?:전달|확인|요청|문의|안내|회신|공유|알렸|알림|보냈)\S*(?:\s?\([^)]*\))?$/, SAVED = /지원금|장려금|보조금|환급|감면|절감/;
@@ -92,7 +93,8 @@ export function mainOrder<T extends MainWork>(ws: T[], wl: Worklog, end: string,
   const twin = twins(), turn = new Map<string, number>();
   for (const w of after) twin(w, { ...mainWhy(w, wl, end), pick: true });
   const xs = ws.map((w) => ({ w, n: told(w), y: mainWhy(w, wl, end), d: mainDuty(w, wl) }))
-    .sort((a, b) => b.y.why.length - a.y.why.length || b.n - a.n || b.y.amount - a.y.amount || b.w.entries.length - a.w.entries.length)
+    // 비슷한 업무 가운데 앞에 둘 하나는 무리가 앞선 것: 늘 하던 일을 자세히 적었다고 비슷한 주요 업무를 뒤로 밀지 않는다.
+    .sort((a, b) => TIERS.indexOf(a.y.tier) - TIERS.indexOf(b.y.tier) || b.y.why.length - a.y.why.length || b.n - a.n || b.y.amount - a.y.amount || b.w.entries.length - a.w.entries.length)
     .map((x) => { const again = twin(x.w, x.y), k = `${x.y.tier}${x.n > 0}${again}${x.d}`, i = turn.get(k) ?? 0; turn.set(k, i + 1); return { ...x, again, i }; });
   const part = (tier: MainTier, again: boolean) => xs.filter((x) => x.y.tier === tier && x.again === again)
     .sort((a, b) => Number(b.n > 0) - Number(a.n > 0) || a.i - b.i || b.y.why.length - a.y.why.length || b.n - a.n || DUTIES.indexOf(a.d) - DUTIES.indexOf(b.d));
