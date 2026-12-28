@@ -100,6 +100,16 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
     expect(at("완료")).toEqual(["202612", "202701", "202702", "202703"]);
     expect(at("상환")).toEqual(["202612", "202701"]);
   });
+  it("자금계획에 잔액을 다 갚는 지급이 있으면 그 뒤 달에는 분할 상환을 더 세지 않는다", () => {
+    const b = r.loans.find((x) => x.key === "679")!, free = installments([b], [], "20261130", "20270331")[0]!.events, two = { ...b, balance: free[0]!.amount * 3 };
+    const plan = [{ id: "p", date: "20270115", direction: "out", amount: free[0]!.amount * 2, source: "plan", label: "", tradeCode: "679" }] as never;
+    expect(installments([two], plan, "20261130", "20270331")[0]!.events.map((e) => e.date.slice(0, 6))).toEqual(["202612"]);
+  });
+  it("만기 상환 예정이면 만기에는 그 전 분할 상환을 뺀 남은 잔액만 갚는다(두 번 세지 않음)", () => {
+    const b = { ...r.loans.find((x) => x.key === "679")!, due: "20270131", dueState: "상환" as const }, pay = installments([b], [], "20261130", "20270331"), before = pay[0]!.events.reduce((s, e) => s + e.amount, 0);
+    expect(before).toBeGreaterThan(0);
+    expect(loanForecastRows([b], pay).rows[0]!.mn_janac).toBe(b.balance - before);
+  });
   it("상환이 끊겼으면(두 달 넘게 없음) 추정하지 않음", () => expect(installments(r.loans, [], "20270228", "20270831")).toEqual([]));
 });
 

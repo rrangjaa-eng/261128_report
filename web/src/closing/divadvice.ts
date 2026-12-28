@@ -120,7 +120,8 @@ export function adviseDividend(i: AdviceInput): Advice {
   facts.push({ label: `배당 한도(이익준비금 적립분${keep ? "·퇴직금 유보" : ""} 차감)`, amount: limit });
   facts.push({ label: `현금·예금 잔액(${iso(n.date)}, 장부)`, amount: n.balance, note: n.deposit ? `정기예금·적금 ${wonT(n.deposit)}은 넣지 않음` : undefined });
   const minus: { label: string; amount: number }[] = [];
-  const dueLoans = i.loans.filter((l) => l.due > n.date && l.due <= addDays(pay, LOOK_DAYS) && l.amount > 0), dueTaxes = i.taxes.filter((t) => t.date > n.date && t.date <= pay && t.amount > 0);
+  // 상환 예정일이 지났는데 잔액이 남은 것도 아직 나갈 금액으로 본다.
+  const dueLoans = i.loans.filter((l) => (l.repay || l.due > n.date) && l.due <= addDays(pay, LOOK_DAYS) && l.amount > 0), dueTaxes = i.taxes.filter((t) => t.date > n.date && t.date <= pay && t.amount > 0);
   // 그 출금 가운데 아래 제 줄에서 세는 몫은 뺀다. 법인세 = 지급일까지 낼 납부 일정, 차입금 = 만기에 갚는 차입처의 상환(만기 전액, 그 안에 든 분할 상환도).
   // 연장으로 보는 차입금의 분할 상환과 만기를 따지지 않는 차입금의 상환은 실제로 나가므로 출금에 남긴다.
   const loanLine = [...new Set(dueLoans.filter((l) => l.repay).map((l) => l.trade))].reduce((t, k) => t + Math.min(
@@ -134,8 +135,8 @@ export function adviseDividend(i: AdviceInput): Advice {
   else reasons.push("최소 보유현금을 정하지 않아 0원으로 보았습니다(본인 확인표 자금 부분에서 정할 수 있습니다).");
   for (const t of dueTaxes) minus.push({ label: `${t.label}(${iso(t.date)})`, amount: t.amount });
   for (const l of dueLoans) {
-    if (!l.repay) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다(갚을 차입금이면 자금 화면의 차입금 표에서 「만기 상환 예정」으로 정합니다).`);
-    else minus.push({ label: `${l.name} 차입금 만기 ${iso(l.due)}(상환 예정)`, amount: l.amount });
+    if (!l.repay) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다.`);
+    else minus.push({ label: `${l.name} 차입금 만기 ${iso(l.due)}(${l.due > n.date ? "상환 예정" : "상환 예정일이 지났는데 잔액이 남음"})`, amount: l.amount });
   }
   if (a.big === "있음" && a.bigAmt) {
     const when = ymd(a.bigDate);

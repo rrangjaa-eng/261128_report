@@ -115,6 +115,10 @@ describe("loanMaturities", () => {
     expect(x.events).toEqual([]);
     expect(x.matches).toEqual([expect.objectContaining({ loanId: "loan:0", status: "inPlan", planId: "plan:0" })]);
   });
+  it("분할상환이어도 자금계획에 만기 무렵 잔액 전액 지급이 있으면 그 줄이 상환이다", () => {
+    const plan = [{ id: "p", date: "20270105", direction: "out", amount: 500, source: "plan", label: "", tradeCode: "3" }] as never;
+    expect(loanMaturities([loans[2]!], plan, "20261130", "20270531").matches.map((x) => x.status)).toEqual(["inPlan"]);
+  });
   it("분할상환은 일정을 몰라 따로, 기간 밖은 무시, 못 읽는 줄은 따로", () => {
     expect(r.notModeled.map((n) => n.loanId)).toEqual(["loan:2"]);
     expect(r.unreadable.length).toBe(1);

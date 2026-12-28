@@ -80,6 +80,7 @@ function judgeLoan(x: LoanRow, today: string, held: boolean): Verdict {
   if (x.due >= today) return watch("loan-before-due", `만기(${x.due}) 전입니다.`);
   if (x.dueFrom !== "입력") return held ? unsure("held", "분개장이 판단 보류라 만기 뒤 잔액이 남았는지 알 수 없습니다.") : ask("loan-overdue", `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일을, 갚을 차입금이면 「만기 상환 예정」과 상환일을 넣어 주세요.`);
   if (x.dueState === "예정") return ask("loan-extend", `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 새 만기일을 넣고 「${LOAN_STATE_LABEL.완료}」으로 바꿔 주세요.`);
+  if (x.dueState === "상환") return held ? unsure("held", "분개장이 판단 보류라 상환 예정일 뒤 잔액이 남았는지 알 수 없습니다.") : ask("loan-repay", `상환 예정일(${x.due})이 지났는데 장부에 잔액이 남아 있습니다. 상환 전표를 확인하거나 새 상환일을 넣어 주세요.`);
   return done("loan-answered", `만기(${x.due})를 직접 입력했습니다.`);
 }
 

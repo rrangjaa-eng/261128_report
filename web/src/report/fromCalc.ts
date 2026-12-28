@@ -333,13 +333,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   for (const e of (opts.corpTax ?? []).filter((x) => x.date > asOf && x.direction === "in")) missing.push(`${e.label} ${wonT(e.amount)}은 받는 날을 몰라 자금 전망에 넣지 않았습니다`);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
   const lb = reuseOut("lb", () => loanBooks({ lines, prevLines: prev.lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
-  const loanFc = loanForecastRows(lb.loans);
   const sixTo = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
   const loanPay = installments(lb.loans, plan.items, asOf, sixTo);
+  const loanFc = loanForecastRows(lb.loans, loanPay);
   for (const b of loanFc.noDue) missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기일을 알 수 없습니다. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다(만기에 갚을 차입금이면 자금 화면의 차입금 표에서 「만기 상환 예정」과 상환일을 넣으세요)`);
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanPay.some((x) => x.key === b.key))
-    missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다. 새 만기일(갚을 차입금이면 「만기 상환 예정」과 상환일)을 자금 화면의 차입금 표에 넣으세요`);
+    missing.push(willRepay(b) ? `${b.name} 차입금 ${wonT(b.balance)}은 상환 예정일(${iso(b.due)})이 지났는데 장부에 잔액이 남아 있어 자금 전망에 상환을 넣지 못했습니다. 상환 전표를 확인하거나 자금 화면의 차입금 표에 새 상환일을 넣으세요` : `${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다. 새 만기일(갚을 차입금이면 「만기 상환 예정」과 상환일)을 자금 화면의 차입금 표에 넣으세요`);
   if (Math.abs(lb.noTrade) >= 0.5) missing.push(`차입금 계정 잔액 ${wonT(lb.noTrade)}은 거래처코드가 없어 차입처별로 나누지 못했습니다`);
   const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events, ...corpTaxEv, ...loanPay.flatMap((x) => x.events), ...manualOutEvents(opts.manualOut ?? [], asOf)];
   const mf = reuseOut("mf", () => forecastMonths({ start, plan: plan.items, extra: [], loans: loanFc.rows, lines, opening, openingRows: book.openingRows, expected: expectedEv, prevLines: prev.lines ?? [] }));
@@ -811,6 +811,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(planOutOn(p));
   // 선수금 가운데 앞으로 행사 원가로 나갈 몫: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
   const advance = advanceHeld({ asOf, opening, lines, allLines: bothYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut), share: budget.costShare });
+  // 만기에 갚는 차입처: 「만기 상환 예정」으로 정했거나 자금계획에 상환이 잡힌 것(전망에 넣은 상환과 같은 짝). 배당 판단·회사 기한이 함께 읽는다.
+  const repay = new Set([...lb.loans.filter(willRepay).map((b) => b.key), ...mf.loanMatches.map((x) => x.trade)]);
+  // 만기일을 직접 넣은 차입처는 전망과 같은 줄(장부 잔액·넣은 날), 나머지는 차입금현황의 줄마다.
+  const ownDue = lb.loans.filter((b) => b.dueFrom === "입력" && b.balance > 0), ownKeys = new Set(ownDue.map((b) => b.key));
   // 오늘 잔액과 곧 나갈 확실한 출금: 6개월 전망의 이번 달(나머지)·다음 달 출금 그대로. 기준일이 달 말일이면 이번 달 몫은 없다.
   const soon: SoonCash | null = past || start.balance === null ? null : (() => {
     const cur = monthOf(asOf);
@@ -823,12 +827,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       ...plan.items.filter((p) => isPlanOut(p) && !matched.has(p.id) && loanKeys.has(tradeKey(p.tradeCode)))
         .map((p) => ({ trade: tradeKey(p.tradeCode), amount: planPrincipal(p.amount, originOf(p.id), tradeKey(p.tradeCode)) })).filter((x) => x.amount > 0),
     ];
-    // 만기에 갚는 차입처: 「만기 상환 예정」으로 정했거나 자금계획에 상환이 잡힌 것(전망에 넣은 상환과 같은 짝).
-    const repay = new Set([...lb.loans.filter(willRepay).map((b) => b.key), ...mf.loanMatches.map((x) => x.trade)]);
     const corp = [...plan.items.filter((p) => isPlanOut(p) && corpPlanIds.has(p.id)), ...corpTaxEv.filter((e) => inSpan(e.date))];
     const monthOut = of(cur)?.out ?? 0, sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
     return { date: asOf, balance: start.balance, deposit: depositNow, monthOut, nextEnd, out: monthOut + (of(next)?.out ?? 0), loans, corpOut: sum(corp), advance,
-      debts: loansAt(lb, asOf, +year).filter((l) => l.due).map((l) => ({ trade: l.trade, name: l.name || "차입처", due: l.due!, amount: l.balance, repay: repay.has(l.trade) })) };
+      debts: [...loansAt(lb, asOf, +year).filter((l) => !ownKeys.has(l.trade)), ...ownDue.map((b) => ({ trade: b.key, name: b.name, due: b.due, balance: b.balance }))].filter((l) => l.due).map((l) => ({ trade: l.trade, name: l.name || "차입처", due: l.due!, amount: l.balance, repay: repay.has(l.trade) })) };
   })();
   // 자금계획에 없는 지급 요청의 짝 후보: 아직 아무 요청과도 안 이은 자금계획 지급 줄 중 거래처코드가 같은 것(금액은 달라도 보임, 고르는 것은 본인).
   const planPairs = planPairIndex(plan.items);
@@ -1290,7 +1292,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 만기는 사이트 입력값이 우선. 만기가 기준일보다 앞인데 잔액이 남았으면 expired.
     loans: past ? [] : lb.loans.filter((b) => b.balance > 0).map((b) => {
       const pay = loanPay.find((x) => x.key === b.key);
-      return { key: b.key, name: b.name, balance: b.balance, ledger: b.balance, listed: b.listed, due: b.due ? iso(b.due) : null, dueFrom: b.dueFrom, dueState: b.dueState,
+      return { key: b.key, name: b.name, balance: b.balance, ledger: b.balance, listed: b.listed, due: b.due ? iso(b.due) : null, dueFrom: b.dueFrom, dueState: b.dueState, repay: repay.has(b.key),
         expired: !!b.due && b.due <= asOf, kind: b.kind, interestAfterDue: b.interestAfterDue ? iso(b.interestAfterDue) : null,
         interestLast: b.interestLast ? iso(b.interestLast) : null, repaid: b.repaid, interest: b.interest,
         ...(pay ? { pay: { amount: pay.amount, day: pay.day, how: pay.how } } : {}) };

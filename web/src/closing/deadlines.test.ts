@@ -14,9 +14,9 @@ describe("deadlines (앞으로 석 달 회사 기한)", () => {
     const at = (date: string) => deadlines({ asOf: "2026-11-30", filings: [], loans: [], dates: [{ id: "1", date, what: "x", todo: "" }] }).length;
     expect([at("2027-02-28"), at("2027-03-01")]).toEqual([1, 0]);
   });
-  it("차입금 할 일은 직접 넣은 만기 상태를 따른다", () => {
-    const todo = (s: Loan["dueState"]) => deadlines({ asOf: "2026-12-24", filings: [], loans: [loan("2027-02-10", { dueState: s })], dates: [] })[0]!.todo;
-    expect([todo("상환"), todo("예정"), todo(null)]).toEqual(["만기 상환", "연장 진행", "연장 진행"]);
+  it("차입금 할 일은 만기에 갚는지(차입금 표의 만기 상환 예정이나 자금계획의 상환)를 따른다", () => {
+    const todo = (repay?: boolean) => deadlines({ asOf: "2026-12-24", filings: [], loans: [loan("2027-02-10", { repay })], dates: [] })[0]!.todo;
+    expect([todo(true), todo(false), todo()]).toEqual(["만기 상환", "연장 진행", "연장 진행"]);
   });
 });
 

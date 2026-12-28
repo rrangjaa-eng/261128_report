@@ -59,6 +59,11 @@ describe("배당·이월·보류 판단", () => {
     const pay = adviseDividend({ ...base, loans: paid });
     expect(pay.cashForDividend).toBe(80_000_000);
   });
+  it("상환 예정일이 지났는데 잔액이 남아 있으면 아직 나갈 금액으로 보고 차감한다", () => {
+    const loans = [{ trade: "9", name: "운전자금", due: "20200101", amount: 120_000_000, repay: true }];
+    expect(adviseDividend({ ...base, loans }).cashForDividend).toBe(80_000_000);
+    expect(adviseDividend({ ...base, loans: loans.map((l) => ({ ...l, repay: false })) }).cashForDividend).toBe(200_000_000);
+  });
   it("큰 지출·퇴직금 유보는 현금에서 빼고, 퇴직금 유보는 한도에서도 뺀다", () => {
     const a = adviseDividend({ ...base, limit: 150_000_000, answers: { ...full, big: "있음", bigAmt: 20_000_000, retire: "있음", retireAmt: 60_000_000 } });
     expect(a.cashForDividend).toBe(120_000_000);

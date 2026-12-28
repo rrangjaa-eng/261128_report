@@ -485,6 +485,16 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(repay.fourWeeks.expected.filter((e) => /만기/.test(e.label)).map((e) => e.amount)).toEqual([200]);
     expect(repay.soon!.debts.map((d) => d.repay)).toEqual([true]);
   });
+  it("차입금현황에 줄이 여럿인 차입처도 넣은 상환일로 전망과 배당 판단이 같다. 상환일이 지나면 연장이 아니라 확인하라고 알린다", () => {
+    const open = { wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 230, cd_trade: "92", nm_trade: "은행92" }] } } },
+      wehago_loans: { label: "차입금현황", parts: { a: { at, rows: [{ cd_trade: "92", nm_trade: "은행92", mn_janac: "100", da_expire: "20261115", ty_refund2: "일시" }, { cd_trade: "92", nm_trade: "은행92", mn_janac: "130", da_expire: "20300101", ty_refund2: "일시" }] } } } } as Captures;
+    const own = (d: string) => buildOwn(caps(open), "20261130", { minCash: 0, loanDue: { "92": d }, loanState: { "92": "상환" } })!, of = (d: string) => own(d).model;
+    expect(of("20261220").soon!.debts.map((d) => [d.due, d.amount, d.repay])).toEqual([["20261220", 230, true]]);
+    expect(of("20261220").loans![0]!.repay).toBe(true);
+    const late = own("20261120").missing.join(" ");
+    expect(late).toContain("상환 예정일(2026-11-20)이 지났는데");
+    expect(late).not.toContain("연장된다고 보고 상환을");
+  });
   // PR 351 검토 지적: 법인세가 자금계획과 결산 일정에 다 있으면 전망에서 두 번 나갔다.
   it("자금계획에 이미 있는 법인세는 결산 일정이 있어도 전망에서 한 번만 나간다", () => {
     const tax = [{ ...j("20261120", "81", "811", "99800", "법인세등", 40, 0) }, { ...j("20261120", "81", "812", "26100", "미지급세금", 0, 40, "60", "세무서") }];

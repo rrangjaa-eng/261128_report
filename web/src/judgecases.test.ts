@@ -182,6 +182,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "homeJudge:loan-before-due": ["지켜보는 중", () => loan({ due: "2026-12-01" }), () => loan({ due: "2026-11-30" })],
   "homeJudge:loan-overdue": ["물어볼 것", () => loan({}), () => loan({ due: "2026-12-01" }), () => mine({}), () => loan({}, [book])],
   "homeJudge:loan-extend": ["물어볼 것", () => mine({ dueState: "예정" }), () => mine({ dueState: "완료" }), () => loan({ dueState: "예정" })],
+  "homeJudge:loan-repay": ["물어볼 것", () => mine({ dueState: "상환" }), () => mine({ dueState: "완료" }), () => loan({ dueState: "상환" })],
   "homeJudge:loan-answered": ["끝남", () => mine({ dueState: "완료" }), () => mine({ dueState: "예정" }), () => loan({ dueState: "완료" })],
   "homeJudge:budget-open": ["물어볼 것", () => home("내년 예산", {}, cl(0, false)), () => home("내년 예산", {}, cl(0, true)), () => home("내년 예산", {}, { closing: null })],
   "homeJudge:budget-set": ["끝남", () => home("내년 예산", {}, cl(0, true)), () => home("내년 예산", {}, cl(0, false))],

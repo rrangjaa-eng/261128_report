@@ -463,10 +463,10 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const due: CellEdits<string> = {}, state: CellEdits<LoanState> = {};
       f.querySelectorAll<HTMLInputElement>("input[name^='due:']").forEach((i) => { const k = i.name.slice(4), d = i.value.replace(/-/g, ""); if (k && isEdited(i)) due[k] = /^\d{8}$/.test(d) ? d : null; });
       f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (k && isEdited(i)) state[k] = i.value === "예정" || i.value === "상환" ? i.value : null; });
-      // 상환일 없이는 저장되지 않는다(saveLoanDue): 고른 「만기 상환 예정」이 말없이 사라지지 않게 알린다.
-      const undated = Array.from(f.querySelectorAll<HTMLSelectElement>("select[name^='st:']")).map((s) => ({ s, i: s.closest("tr")!.querySelector<HTMLInputElement>("input[name^='due:']")! })).find((x) => x.s.value === "상환" && !x.i.value);
+      // 날짜 없이는 저장되지 않는다(saveLoanDue): 고른 「만기 상환 예정」·「연장 예정」이 말없이 사라지지 않게 알린다.
+      const undated = Array.from(f.querySelectorAll<HTMLSelectElement>("select[name^='st:']")).map((s) => ({ s, i: s.closest("tr")!.querySelector<HTMLInputElement>("input[name^='due:']")! })).find((x) => x.s.value !== "완료" && !x.i.value);
       if (undated) {
-        refuseInput(undated.i, "만기 상환 예정이면 상환일을 넣어 주세요.");
+        refuseInput(undated.i, undated.s.value === "상환" ? "만기 상환 예정이면 상환일을 넣어 주세요." : "연장 예정이면 예상하는 새 만기일을 넣어 주세요.");
         undated.s.addEventListener("change", () => undated.i.setCustomValidity(""), { once: true });   // 날짜 대신 연장으로 되돌려도 저장된다
         return;
       }

@@ -151,11 +151,12 @@ export function loanBooks(inp: { lines: JournalLine[]; prevLines?: JournalLine[]
   return { loans, noTrade, onlyListed, listedRows: listed, booked, dueInput };
 }
 
-/** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부, 만기는 쓰는 만기일(입력 우선), repay = 만기에 갚는 것(willRepay). 만기를 모르는 건은 뺀다(noDue 로 따로 알림). */
-export function loanForecastRows(loans: LoanBook[]): { rows: RawRow[]; noDue: LoanBook[] } {
+/** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부에서 만기 전 분할 상환 예상(pays, installments 결과)을 뺀 것(두 번 세지 않게), 만기는 쓰는 만기일(입력 우선), repay = 만기에 갚는 것(willRepay). 만기를 모르는 건은 뺀다(noDue 로 따로 알림). */
+export function loanForecastRows(loans: LoanBook[], pays: readonly Installment[] = []): { rows: RawRow[]; noDue: LoanBook[] } {
   const withDue = loans.filter((b) => b.due && b.balance > 0);
+  const left = (b: LoanBook) => b.balance - pays.filter((p) => p.key === b.key).reduce((s, p) => s + p.events.reduce((t, e) => t + (e.date <= b.due! ? e.amount : 0), 0), 0);
   return {
-    rows: withDue.map((b) => ({ cd_trade: b.key, nm_trade: b.name, mn_janac: b.balance, da_expire: b.due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") })),
+    rows: withDue.map((b) => ({ cd_trade: b.key, nm_trade: b.name, mn_janac: left(b), da_expire: b.due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") })),
     noDue: loans.filter((b) => !b.due && b.balance > 0),
   };
 }
@@ -233,7 +234,8 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
       const amt = Math.min(mo === monthOf(asOf) ? amount - paidNow : amount, left);
       if (amt < 0.5) continue;
       left -= amt;
-      if (plannedPays(plan, mo, [b.key]).length) continue;
+      const planned = plannedPays(plan, mo, [b.key]);
+      if (planned.length) { left -= Math.max(...planned.map((p) => p.amount), amt) - amt; continue; }   // 계획이 더 크게 갚으면 그만큼 준다: 다 갚은 뒤 달에 더 세지 않게(이자 줄과 합치지 않도록 가장 큰 한 줄)
       events.push({ id: `loanpay:${b.key}:${mo}`, date, direction: "out", amount: amt, source: "loan", label: `${b.name} 차입금 분할 상환`, cat: "차입금 분할 상환", how });
     }
     if (events.length) out.push({ key: b.key, name: b.name, amount, day, count: reps.length, how, events });

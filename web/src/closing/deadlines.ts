@@ -1,7 +1,6 @@
 // 회사 기한: 세금 신고 일정(calendar.ts) + 차입금 만기 + 본인이 날짜를 넣은 기한(임대차·보험·확인서 등)을 앞으로 석 달 한 표로.
 // 업무일지는 「기한이 있을 만한 일」을 짚어 주기만 한다. 날짜는 글에서 짐작하지 않고 본인이 한 번 넣는다.
 import type { Loan } from "../report/model";
-import { willRepay } from "../calc/loans";
 import { addMonths, endOfMonth, toIso, toYmd } from "../calc/util";
 import type { Filing } from "./calendar";
 
@@ -11,7 +10,7 @@ export interface Deadline { date: string; what: string; todo: string; from: "신
 const AHEAD = 3;
 export function deadlines(o: { asOf: string; filings: readonly Filing[]; loans: readonly Loan[]; dates: readonly OwnDate[] }): Deadline[] {
   const from = toYmd(o.asOf), month = addMonths(from.slice(0, 6), AHEAD), same = month + from.slice(6), to = same < endOfMonth(month) ? same : endOfMonth(month);
-  const loanTodo = (l: Loan) => (willRepay(l) ? "만기 상환" : "연장 진행");
+  const loanTodo = (l: Loan) => (l.repay ? "만기 상환" : "연장 진행");
   const rows: Deadline[] = [
     ...o.filings.map((f) => ({ date: toIso(f.date), what: f.what, todo: f.who === "세무사" ? "세무사 신고" : "장부 반영 마감", from: "신고" as const })),
     ...o.loans.flatMap((l) => (l.due && l.balance > 0 ? [{ date: toIso(l.due), what: `${l.name} 차입금 만기`, todo: loanTodo(l), from: "차입금" as const }] : [])),

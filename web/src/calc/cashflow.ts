@@ -197,13 +197,14 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
     const tradeName = str(r.nm_trade), type = str(r.ty_refund2);
     // 만기가 지났는데 잔액이 남음: 연장됐는지 자료가 늦은지 몰라 넣지 않고 보여만 준다.
     if (due <= from) { res.notModeled.push({ loanId, tradeName, amount, due, type: `만기 지남(${type})` }); return; }
-    if (!type.includes("일시")) { res.notModeled.push({ loanId, tradeName, amount, due, type }); return; }
     const trade = tradeKey(r.cd_trade);
     const hit = trade && payments.find((p) => !used.has(p.id) && p.amount === amount
       && tradeKey(p.tradeCode) === trade && Math.abs(daysBetween(due, p.date)) <= 31);
     if (hit) {
       used.add(hit.id);
       res.matches.push({ loanId, trade, tradeName, amount, due, status: "inPlan", planId: hit.id });
+    } else if (!type.includes("일시")) {
+      res.notModeled.push({ loanId, tradeName, amount, due, type });
     } else if (r.repay) {
       res.matches.push({ loanId, trade, tradeName, amount, due, status: "added", planId: null });
       res.events.push({ id: loanId, date: due, direction: "out", amount, source: "loan", label: `${tradeName} 차입금 만기` });
