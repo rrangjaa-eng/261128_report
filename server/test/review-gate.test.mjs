@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { gate, reviewOf, CONTEXT, REVIEWER_ID } from "../../scripts/review-gate.mjs";
+import { allComments, gate, reviewOf, CONTEXT, REVIEWER_ID } from "../../scripts/review-gate.mjs";
 
 const SHA = "a".repeat(40), OLD = "b".repeat(40);
 const part = (status, commit_sha = SHA) => ({ commit_sha, status, has_any_findings: null, has_unresolved_findings: null });
@@ -18,6 +18,15 @@ describe("검토 상태 읽기", () => {
   });
   it("보안 검토를 켜지 않은 때는 코드 검토만 본다", () => {
     expect(reviewOf([note(part("completed"), undefined)], SHA)).toBe("done");
+  });
+  it("보안 검토가 아직 시작하지 않은 때(빈 상태)는 기다린다", () => {
+    expect(reviewOf([note(part("completed"), part(null, null))], SHA)).toBe("waiting");
+  });
+  it("댓글이 100개를 넘어도 끝까지 읽는다", async () => {
+    const all = [...Array.from({ length: 200 }, (_, i) => ({ id: i })), note(part("completed"), part("completed"))], asked = [];
+    const read = async (page) => { asked.push(page); return all.slice((page - 1) * 100, page * 100); };
+    expect(reviewOf(await allComments(read), SHA)).toBe("done");
+    expect(asked).toEqual([1, 2, 3]);
   });
   it("앞 커밋의 검토는 이 커밋의 검토가 아니다", () => {
     expect(reviewOf([note(part("completed", OLD), part("completed", OLD))], SHA)).toBe("waiting");

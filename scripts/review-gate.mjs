@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 export const CONTEXT = "코덱스 검토";
 /** chatgpt-codex-connector[bot]. 저장소가 공개라 누구나 댓글을 쓸 수 있어 쓴 계정으로 가린다. */
 export const REVIEWER_ID = 199175422;
-const WAIT_MS = 15 * 60_000, EVERY_MS = 20_000;
+const WAIT_MS = 15 * 60_000, EVERY_MS = 20_000, PAGE = 100;
 
 /** 이 커밋의 검토가 끝났으면 done, 아니면 waiting. */
 export function reviewOf(comments, sha) {
@@ -20,6 +20,16 @@ export function reviewOf(comments, sha) {
     if (state.code_review && parts.every((p) => p.commit_sha === sha && p.status === "completed")) return "done";
   }
   return "waiting";
+}
+
+/** 댓글을 끝 쪽까지 읽는다. read(쪽) → 그 쪽의 댓글(최대 PAGE 개). */
+export async function allComments(read) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const got = await read(page);
+    all.push(...got);
+    if (got.length < PAGE) return all;
+  }
 }
 
 export async function gate({ action, draft, sha }, { comments, setStatus, sleep, now }) {
@@ -61,7 +71,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     return r.json();
   };
   await gate({ action: ACTION, draft: DRAFT === "true", sha: SHA }, {
-    comments: () => api(`issues/${PR}/comments?per_page=100`),
+    comments: () => allComments((page) => api(`issues/${PR}/comments?per_page=${PAGE}&page=${page}`)),
     setStatus: (state, description) => api(`statuses/${SHA}`, { state, description, context: CONTEXT,
       target_url: `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}` }),
     sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), now: Date.now });
