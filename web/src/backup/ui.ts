@@ -10,6 +10,7 @@ import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
 import { seoulWhen } from "../calc/util";
 import { FILL_EXT_VERSION, isOlder } from "../extversion";
 import { restoredSources } from "../../../server/source-merge.mjs";
+import type { Fresh } from "../cloudFresh";
 import { restoredArchive } from "../../../server/submissions.mjs";
 import { isObj } from "../../../server/worklog.mjs";
 
@@ -41,17 +42,21 @@ export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachab
 
 /** 올린 자료를 먼저 바꾸고(실패하면 아무것도 안 바뀜), 그다음 확장 자료를 바꾼다.
  *  확장이 거절하면 올린 자료를 원래대로 돌린다. 확장에 닿지 못하면 올린 자료만 되살린다.
- *  되돌린 때를 조각마다 적어, 다음에 열 때 클라우드의 되돌리기 전 자료로 도로 바뀌지 않게 한다. */
-async function restoreCaptures(b: Backup, d: { ask: Ask; store: Store }, at: string): Promise<RestoreResult> {
+ *  되돌린 때를 조각마다 적고 이 PC와 클라우드 최신본에 있던 다른 조각은 뺀 기록으로 남겨, 다음에 열 때 되돌리기 전 자료로 도로 바뀌지 않게 한다.
+ *  클라우드를 확인하지 못하면 무엇을 빼야 하는지 모르므로 시작하지 않는다. */
+async function restoreCaptures(b: Backup, d: Pick<RestoreDeps, "ask" | "store" | "fresh">, at: string): Promise<RestoreResult> {
   const before = await d.store.loadAll();
-  let extension: Captures | null = null;
+  let held: Captures = {};
   if (!b.extensionSkipped) {
     const ping = await d.ask({ type: "ping" }), version = ping.ok ? (ping.value as { version?: string } | undefined)?.version : undefined;
     if (ping.ok && (!version || isOlder(version, FILL_EXT_VERSION))) throw new Error(`수집 확장을 ${FILL_EXT_VERSION} 이상으로 바꾼 뒤 되돌려 주세요(설치 ${version ?? "판 모름"}). 아무것도 바꾸지 않았습니다.`);
     const now = await d.ask({ type: "getAll" }), cur = now.ok ? (now.value as { captures?: unknown } | undefined)?.captures : undefined;
-    extension = restoredSources(b.extension, goodCaptures(cur) ? cur : {}, at, "extension");
+    if (goodCaptures(cur)) held = cur;
   }
-  await d.store.replaceAll(restoredSources(b.uploads, before, at, "uploads"));
+  const all = await d.fresh?.({ extension: held, uploads: before });
+  if (all?.state === "failed") throw new Error(`내 구글 클라우드의 최신 자료를 확인하지 못했습니다(${all.error}). 잠시 뒤 다시 되돌려 주세요. 아무것도 바꾸지 않았습니다.`);
+  const extension = b.extensionSkipped ? null : restoredSources(b.extension, all?.extension ?? held, at, "extension");
+  await d.store.replaceAll(restoredSources(b.uploads, all?.uploads ?? before, at, "uploads"));
   if (!extension) return { extension: "notInBackup" };
   const r = await d.ask({ type: "restore", captures: extension });
   if (!r.ok) return { extension: "unreachable" };
@@ -64,7 +69,7 @@ async function restoreCaptures(b: Backup, d: { ask: Ask; store: Store }, at: str
   return { extension: "restored" };
 }
 
-type RestoreDeps = { ask: Ask; store: Store; backend?: Backend; now?: () => Date;
+type RestoreDeps = { ask: Ask; store: Store; /** 이 PC 자료를 클라우드 최신본과 견주기(cloudFresh.ts). */ fresh?: (mine: { extension: Captures; uploads: Captures }) => Promise<Fresh>; backend?: Backend; now?: () => Date;
   edits?: { restore(v: unknown): Promise<void> }; fixes?: { restore(v: unknown): Promise<void> }; settings?: { restore(v: unknown): Promise<void> } };
 
 export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreResult> {
@@ -92,7 +97,7 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
 
 /** 결과 글: 한 줄과 그 아래 목록(upload/ui.ts 가 보여 준다). */
 export type Say = (text: string, lines?: string[]) => void;
-export type BackupDeps = Omit<RestoreDeps, "store" | "backend"> & { store: ReturnType<typeof makeStore>; backend: Backend };
+export type BackupDeps = Omit<RestoreDeps, "store" | "backend" | "fresh"> & { fresh: NonNullable<RestoreDeps["fresh"]>; store: ReturnType<typeof makeStore>; backend: Backend };
 
 /** 백업 파일을 이 PC에 내려받는다. 받았으면 true. */
 export async function saveBackupFile(d: BackupDeps, say: Say): Promise<boolean> {

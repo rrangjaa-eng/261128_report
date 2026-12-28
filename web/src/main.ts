@@ -734,7 +734,7 @@ async function start() {
   // 못 받았으면(서버 오류) 올리기 전에 다시 받아 본다. 그래도 못 받으면 올리지 않는다(cloudBase).
   await cloudBase.ready();
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
-  uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
+  uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
     settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },

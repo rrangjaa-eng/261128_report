@@ -63,6 +63,25 @@ describe("백업에서 되살리기", () => {
     expect(shown(r.extension)).toEqual([["wehago_plan", "k", [{ a: 1 }]]]);
     expect(shown(r.uploads)).toEqual([["upload_journal", "a.xlsx", []]]);
   });
+  it("이 PC가 받은 적 없는 클라우드의 최신 조각도 되돌린 뒤 다시 들어오지 않고, 클라우드를 확인하지 못하면 되돌리지 않는다", async () => {
+    const T = "2026-12-20T00:00:00.000Z", newer = { at: T, rows: [{ a: 9 }] };
+    const cloud = { extension: { wehago_plan: { label: "x", at: T, parts: { to27: newer } }, wehago_loans: { label: "y", at: T, parts: { z: newer } } }, uploads: { upload_fundplan: { label: "v", parts: { "c.xlsx": newer } } } };
+    const store = makeStore(memoryBackend());
+    let kept: import("../localstore").Captures = {};
+    const ask: Ask = async (m) => {
+      const q = m as { type: string; captures: import("../localstore").Captures };
+      if (q.type === "restore") kept = q.captures;
+      return { ok: true, value: { ok: true, version: "0.11.39", captures: { wehago_plan: { label: "x", parts: { to04: { at: "2026-12-04T00:00:00.000Z", rows: [] } } } } } };
+    };
+    const b = makeBackup({ extension: ext, uploads: up, now });
+    const down = async (mine: { extension: import("../localstore").Captures; uploads: import("../localstore").Captures }) => ({ ...mine, state: "failed" as const, fill: {}, error: "끊김" });
+    await expect(restoreBackup(b, { ask, store, now: then, fresh: down })).rejects.toThrow("아무것도 바꾸지 않았습니다");
+    expect([kept, await store.loadAll()]).toEqual([{}, {}]);
+    await restoreBackup(b, { ask, store, now: then, fresh: async (mine) => ({ ...mergeSources(mine, cloud), state: "merged" as const, fill: {} }) });
+    const r = mergeSources({ extension: kept, uploads: await store.loadAll() }, cloud);
+    const names = (c: import("../localstore").Captures) => Object.values(c).flatMap((v) => Object.keys(v.parts));
+    expect([names(r.extension), names(r.uploads)]).toEqual([["k"], ["a.xlsx"]]);
+  });
   it("되돌린 때를 모르는 옛 확장이면 아무것도 바꾸지 않고 새 확장을 받으라고 알린다", async () => {
     const store = makeStore(memoryBackend());
     const sent: string[] = [];
