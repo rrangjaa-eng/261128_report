@@ -1,7 +1,7 @@
 // 자동 검토가 끝나기 전에 머지되는 일을 막는 검사(scripts/review-gate.mjs).
 // 2026-12-28: 코덱스 지적을 보기 전에 PR 세 개가 머지돼, 지적을 배포 뒤에야 고쳤다.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { allComments, gate, reviewOf, CONTEXT, REVIEWER_ID } from "../../scripts/review-gate.mjs";
 
@@ -120,10 +120,17 @@ describe("머지 조건 표시", () => {
 
 describe("설정", () => {
   const yml = readFileSync(resolve(import.meta.dirname, "../../.github/workflows/review-gate.yml"), "utf8");
-  it("PR 이 고친 검사가 아니라 main 의 검사를 돌리고, PR 의 코드는 받지 않는다", () => {
-    expect(yml).toMatch(/^ {2}pull_request_target:/m);
-    expect(yml).not.toMatch(/^\s+ref:/m);
-    expect(yml).not.toMatch(/npm |contents: write/);
+  it("GitHub 이 공개 저장소에서 막는 계기(pull_request_target)를 어느 검사도 쓰지 않는다", () => {
+    // 2026-12-28: 이 계기로 만든 검사가 시작도 못 해, 규칙을 켜자 모든 PR 의 머지가 막혔다.
+    const dir = resolve(import.meta.dirname, "../../.github/workflows");
+    for (const f of readdirSync(dir)) expect(readFileSync(resolve(dir, f), "utf8"), f).not.toMatch(/^\s*pull_request_target:/m);
+    expect(yml).toMatch(/^ {2}pull_request:/m);
+  });
+  it("PR 이 고친 스크립트가 아니라 합칠 가지의 스크립트로 확인하고, 표시 말고는 쓰지 못한다", () => {
+    expect(yml).toContain("ref: ${{ github.event.pull_request.base.ref }}");
+    expect(yml.match(/: write/g)).toEqual([": write"]);
+    expect(yml).toContain("statuses: write");
+    expect(yml).not.toMatch(/npm /);
   });
   it("검토가 시작되거나 커밋이 바뀌는 때마다 돌고, 다른 커밋·다른 계기의 실행은 서로 멈추지 않는다", () => {
     expect(yml).toContain("types: [opened, reopened, ready_for_review, synchronize]");
