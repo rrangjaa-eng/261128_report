@@ -242,3 +242,50 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     expect(cs.map((c) => c.amount)).toEqual([...cs.map((c) => c.amount)].sort((a, b) => b - a));
   });
 });
+
+describe("요청·행사보다 훨씬 앞선 전표는 짚지 않는다(사용자 카드 2026-12-28)", () => {
+  const Q = (code: string, quote: number, revenue: number, start: string | null) => ({ ...P(code, quote, revenue), start });
+  const short = row({ revenue: 6_000_000 }), own = L({ kind: "rev", amt: 6_000_000, date: "20261001" });
+  const sale = (date: string, code: string | null, start: string | null) => rules(run(short, [own, L({ kind: "rev", amt: 4_000_000, code, date })], [],
+    { projects: [Q("A", 10_000_000, 6_000_000, start), Q("B", 1_000_000, 5_000_000, "20261001")] }));
+  it("코드 없는 매출·다른 코드에 든 매출: 행사 시작보다 270일 넘게 앞선 계산서는 뺀다", () => {
+    expect(sale("20260104", null, "20261001")).toContain("rev_nocode");       // 꼭 270일
+    expect(sale("20260103", null, "20261001")).not.toContain("rev_nocode");   // 271일
+    expect(sale("20260104", "B", "20261001")).toContain("rev_othercode");
+    expect(sale("20260103", "B", "20261001")).not.toContain("rev_othercode");
+  });
+  it("행사일을 모르면 날짜로 빼지 않는다", () => { expect(sale("20250103", null, null)).toContain("rev_nocode"); });
+  it("다른 프로젝트 견적과 같은 계산서: 그 프로젝트 행사보다 훨씬 앞섰으면 뺀다", () => {
+    const at = (start: string) => rules(run(row({ revenue: 13_000_000 }), [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: 3_000_000, date: "20260103" })], [],
+      { projects: [Q("A", 10_000_000, 13_000_000, "20261001"), Q("B", 3_000_000, 0, start)] }));
+    expect(at("20260601")).toContain("rev_other_quote");
+    expect(at("20261001")).not.toContain("rev_other_quote");
+  });
+  it("훨씬 뒤에 하는 행사는 그 계산서를 제 몫이라 하지 못한다(어느 쪽 몫인지 모른다고 하지 않는다)", () => {
+    const c = (start: string) => run(short, [own, L({ kind: "rev", amt: 4_000_000, code: null, date: "20260901" })], [],
+      { projects: [Q("A", 10_000_000, 6_000_000, "20261001"), { ...Q("C", 4_000_000, 0, start), client: "00100" }] }).find((x) => x.rule === "rev_nocode")!;
+    expect(c("20261101").billed!.all).toBe(false);
+    expect(c("20271201").billed!.all).toBe(true);
+  });
+  const cost = (date: string, reg: string | null, o: { code: string | null; pay?: Partial<CluePay>; amt?: number }) => rules(run(row({ cost: 8_000_000 }), [L({ kind: "cost", amt: 1_000_000, date, code: o.code })],
+    [pay({ id: "p1", amount: o.amt ?? 1_000_000, status: "stale", reg, ...o.pay })]));
+  it("지급요청: 등록일보다 90일 넘게 앞선 전표는 그 요청의 전표로 보지 않는다", () => {
+    for (const [rule, o] of [["req_elsewhere", { code: null }], ["cost_other_req", { code: "A", pay: { code: "B" } }], ["req_amount_off", { code: "A", amt: 1_050_000 }]] as const) {
+      expect(cost("20260703", "20261001", o)).toContain(rule);        // 꼭 90일
+      expect(cost("20260702", "20261001", o)).not.toContain(rule);    // 91일
+      expect(cost("20260702", null, o)).toContain(rule);              // 등록일을 모르면 날짜로 빼지 않음
+    }
+  });
+  it("여러 요청을 한 번에 지급: 요청 하나라도 그 전표보다 훨씬 뒤에 등록됐으면 묶지 않는다", () => {
+    const two = (reg: string) => rules(run(row({ cost: 8_000_000 }), [L({ kind: "cost", amt: 1_000_000, date: "20260702" })],
+      [pay({ id: "p1", amount: 400_000, status: "stale", reg: "20260701" }), pay({ id: "p2", amount: 600_000, status: "stale", reg })]));
+    expect(two("20260801")).toContain("req_bundle");
+    expect(two("20261001")).not.toContain("req_bundle");
+  });
+  it("남은 차이와 같은 금액 줄: 행사보다 훨씬 앞선 원가는 뺀다", () => {
+    const at = (date: string) => rules(gapClues({ asOf: "20261208", linked: new Set(), projects: [Q("A", 10_000_000, 10_000_000, "20261001")], pays: [],
+      rows: [row({ parts: [{ key: "cost_less", amount: 1_000_000 }] })], lines: [L({ kind: "cost", amt: 5_000, code: "A" }), L({ kind: "cost", amt: 1_000_000, code: "B", date })] }).get("A")!);
+    expect(at("20260104")).toContain("same_amount");
+    expect(at("20260103")).not.toContain("same_amount");
+  });
+});

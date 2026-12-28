@@ -194,6 +194,12 @@ export interface ProfitGapModel {
   balanced: boolean;
 }
 
+/** 계산서가 다른 곳. diff = 장부(매출 + 선수금) − 인트라넷 계산서. 근거 전표는 evidence[`bill-${id}`]. */
+export interface InvoiceGapModel {
+  rows: { id: string; code: string; name: string; client: string; /** 인트라넷 목록에 있음(false = 장부에만 있는 코드) */ listed: boolean; invoiced: Won; revenue: Won; advance: Won; diff: Won; event?: string; approval: string }[];
+  /** 견준 프로젝트 수. */ n: number; /** 계산서 칸을 못 읽어 견주지 못한 코드. */ unread: string[]; /** 작년 분개장이 없어 작년에 낸 계산서가 장부 쪽에 없다. */ noPrev: boolean;
+}
+
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
 export interface Advice { text: string; figure: Won | null; ref: string; /** 같은 건을 줄마다 묻는 점검의 제목: 그 줄이 첫 화면에 오르면 이 합계 문장은 또 올리지 않는다 */ check?: string; /** 주의 > 확인 > 참고(없으면 확인으로 봄) */ level?: "주의" | "확인" | "참고" }
 /** rows = 그 점검에 걸린 건 전체(있으면 화면에서 펼쳐 봄). 칸 이름은 첫 줄의 열쇠. */
@@ -281,6 +287,8 @@ export interface ReportModel {
   projects: Project[];
   /** 프로젝트 이익 차이 원인(본인 확인표·경영관리 보고에만, 대표 보고엔 없음). 인트라넷 프로젝트가 없으면 null. */
   profitGap?: ProfitGapModel | null;
+  /** 인트라넷 계산서 발행 금액과 장부 매출이 다른 프로젝트(본인 화면에만, calc/invoicegap.ts). 행사 시작 전도 있다. 지난 보고·인트라넷 목록이 없으면 없음. */
+  invoiceGap?: InvoiceGapModel;
   /** 작년(장부일의 앞 해) 프로젝트: 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02: 2025년에 끝난 프로젝트도 보이게). 작년 분개장이 없으면 null. */
   projectsPrev?: { year: string; rows: PrevYearProject[] } | null;
   /** 재작년 프로젝트(재작년 분개장 줄로만, 같은 셈). 재작년 분개장이 없으면 null. */

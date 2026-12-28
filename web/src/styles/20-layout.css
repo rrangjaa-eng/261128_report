@@ -44,6 +44,7 @@
 .sheet-box :is(table, [data-ft]) + .tool-row { margin-top: 10px; }
 .sheet-box > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 0 12px; }
 .sheet-box > header > .cs-seg { flex: 1 1 auto; }
+@media screen and (max-width: 860px) { .sheet-box > header > .cs-seg { flex-wrap: wrap; } .sheet-box > header > .cs-seg > .seg-btn { flex: 0 0 auto; } }   /* 표가 여럿이면 두 줄로(끝 단추가 화면 밖으로 잘리지 않게) */
 .sheet-box > header > .cs-go { display: flex; gap: 8px; }
 .sheet-box > header > .cs-t { order: 3; flex: 1 0 100%; padding-top: 14px; }
 .sheet-box > header:not(:has(> .cs-seg)) > .cs-t { order: 0; flex: 1 1 0; min-width: 0; padding-top: 6px; }   /* 고르는 단추가 하나뿐이면 제목이 첫 줄, 오른쪽에 가는 단추 */

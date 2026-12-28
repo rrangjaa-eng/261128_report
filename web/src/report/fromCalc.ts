@@ -49,6 +49,7 @@ import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
 import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
+import { invoiceGap } from "../calc/invoicegap";
 import { profitGap, gapSummary, gapScope, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVoucherSig, gapSeenKey, gapSig, gapTotals, GAP_CAUSES } from "../calc/profitgap";
 import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, SHORT_RULES, type NotDue } from "../calc/unbilled";
 import { amountSig, judgeRequest } from "../calc/requestjudge";
@@ -132,7 +133,7 @@ type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<strin
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
-  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "planNoRequest", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "fixedAvg"] as const;
+  "unplannedRequests", "unreadRequests", "unplannedPayables", "requests", "planNoRequest", "arTotal", "checks", "advice", "judged", "holds", "accounts", "planChanges", "collection", "clients", "incoming", "usable", "fixedAvg", "invoiceGap"] as const;
 /** 보고 모델을 한 번에 만든다. 화면이 뒤에서 만들 때는 buildOwnParts 를 job(slowly.ts)으로 나눠 돌린다(같은 계산). */
 export const buildOwn = (raw: Captures, today: string, opts: OwnOpts = { minCash: null }): OwnData | null => job(buildOwnParts(raw, today, opts)).now();
 export function* buildOwnParts(raw: Captures, today: string, opts: OwnOpts = { minCash: null }): Generator<void, OwnData | null, void> {
@@ -699,11 +700,11 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     for (const x of res.matchedAhead) st.set(x.payId, "matched");   // 미리 넣은 원가 줄에 이미 들어간 요청(장부와 견줄 때는 장부에 있음)
     // 금액을 못 읽은 요청은 금액으로 장부 줄과 견줄 수 없어 단서 후보에서 뺀다(0원으로 맞추지 않음, 사용자 카드 Q3 2026-12-23).
     const pays: CluePay[] = payRows.flatMap((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너)), amount = parseLooseAmount(pay.금액);
-      return amount === null ? [] : [{ id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount, partner: str(pay.파트너),
+      return amount === null ? [] : [{ id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount, partner: str(pay.파트너), reg: payReg(pay),
         status: isCeoRejected(pay) ? "rejected" as const : st.get(id) ?? "other" as const }]; });
     const clientTrade = (code: string) => { const n = projByCode.get(code)?.client || res.projects.find((r) => r.code === code)?.old?.client, t = n ? resolveTrade(idx, n) : null; return t?.status === "ok" ? t.code : null; };
     return gapClues({ asOf, pays, dupSeen: fx.seen, cards: cardsAll, linked: new Set([...res.matched, ...res.matchedAhead].map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
-      projects: res.projects.flatMap((r) => (r.plan.quote === null ? [] : [{ code: r.code, quote: Math.round(r.plan.quote), revenue: Math.round(r.whole.revenue), client: clientTrade(r.code) }])),
+      projects: res.projects.flatMap((r) => (r.plan.quote === null ? [] : [{ code: r.code, quote: Math.round(r.plan.quote), revenue: Math.round(r.whole.revenue), client: clientTrade(r.code), start: eventProj(r.code)?.eventStart ?? null }])),
       rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
         event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
   });
@@ -733,15 +734,22 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const gapJudged = gap && scoped ? judgeGaps(res.projects, gap, scoped,
     past ? undefined : { facts: heldBy("gap", srcHolds).length ? new Map() : gapFacts, seen: fx.seen, closed: fx.closed },
     past ? undefined : { asOf, of: new Map(invJudged.map((u) => [u.code, u.v])) }) : [];
+  // 인트라넷 승인 순서 = 팀장 → 관리팀 → 대표(실제 자료 2026-12-04). 원인별 대상이 이 단계로 갈린다.
+  const approvalOf = (code: string): string => { const p = projByCode.get(code), o = p ? null : resBy.get(code)?.old;
+    return (o ? "예전 인트라넷 · " : "") + (mgmtOf(code) ? "관리팀 승인 끝" : (p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : leadOk(code) ? "팀장 승인" : "팀장 승인 전"); };
+  // 인트라넷 계산서 금액과 장부 매출이 다른 곳(사용자 카드 2026-12-28, calc/invoicegap.ts): 견주기만 하고 보고 숫자·이익 차이 판정에는 넣지 않는다.
+  // 인트라넷 칸은 지금 값뿐이라 지난 보고에서는 비교하지 않는다. 장부 줄은 res 가 센 것과 같은 작년 + 올해 전표.
+  const inv = past || !projects.length ? null : reuse("invoiceGap", () => { const old = oldProjectRows(c);
+    return invoiceGap(projects, res, bothYears, old && { year: asOf.slice(0, 4), old: new Set(parseProjects(old).items.map((p) => p.code)) }); });
+  for (const r of inv?.rows ?? []) evSigned(`bill-${rid(r.code)}`, r.lines, -1);
+  const invoiceGapOut = inv && { n: inv.n, unread: inv.unread, noPrev: prev.lines === null, rows: inv.rows.map(({ lines: _lines, ...r }) => ({ id: rid(r.code), ...r, ...eventDay(r.code), approval: r.listed ? approvalOf(r.code) : "" })) };
   const profitGapOut = gap && gapKept ? {
     excluded: { ...(({ n, diffN, iProfit, bProfit }) => ({ n, diffN, iProfit, bProfit }))(gapTotals(gapOut)), rows: gapOut.map((r) => ({ id: rid(r.code), iProfit: r.iProfit, diff: r.diff })) },
     rows: gapKept.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
       ...eventDay(g.code, res.projects.find((r) => r.code === g.code)?.old?.eventDate),
-      approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
-        // 인트라넷 승인 순서 = 팀장 → 관리팀 → 대표(실제 자료 2026-12-04). 원인별 대상이 이 단계로 갈린다.
-        return (o ? "예전 인트라넷 · " : "") + (mgmtOf(g.code) ? "관리팀 승인 끝" : (p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : leadOk(g.code) ? "팀장 승인" : "팀장 승인 전"); })(),
+      approval: approvalOf(g.code),
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
       clues: clues.get(g.code) ?? [], ...(billed.has(g.code) ? { billed: billed.get(g.code)! } : {}),
       note: [
@@ -1319,7 +1327,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     },
     ...(past ? { past: { latest: iso(nowBook) } } : {}),
     holds,
-    yearMonths, nextYear: past ? [] : sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, projectsPrev, projectsPrev2, profitGap: profitGapOut && { ...profitGapOut, rows: gapRowsOut },
+    yearMonths, nextYear: past ? [] : sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, projectsPrev, projectsPrev2, profitGap: profitGapOut && { ...profitGapOut, rows: gapRowsOut }, ...(invoiceGapOut ? { invoiceGap: invoiceGapOut } : {}),
     plMonths: pl.map((p) => ({ ...plMonthOf(p), provisional: provisional(p.month) })),
     advice: [], checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },

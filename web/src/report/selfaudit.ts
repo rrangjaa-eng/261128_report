@@ -41,9 +41,9 @@ export interface AuditRow { table: string; rule: string; status: "통과" | "실
 
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
-/** 근거 전표 열쇠 중 화면에 항목이 없는 것. proj-(올해 프로젝트)·projp-(작년 프로젝트 표)·projp2-(재작년)·ar-(기일 지난 채권)·in-/out-(지난달 입출금). */
-export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" | "overdue" | "projectsPrev" | "projectsPrev2">): string[] {
-  const proj = new Set(m.projects.map((p) => `proj-${p.id}`)), prev = new Set([...(m.projectsPrev?.rows ?? []).map((p) => `projp-${p.id}`), ...(m.projectsPrev2?.rows ?? []).map((p) => `projp2-${p.id}`)]), ar = new Set(m.overdue.map((r) => `ar-${r.id}`));
+/** 근거 전표 열쇠 중 화면에 항목이 없는 것. proj-(올해 프로젝트)·projp-(작년 프로젝트 표)·projp2-(재작년)·ar-(기일 지난 채권)·bill-(계산서가 다른 곳)·in-/out-(지난달 입출금). */
+export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" | "overdue" | "projectsPrev" | "projectsPrev2" | "invoiceGap">): string[] {
+  const proj = new Set(m.projects.map((p) => `proj-${p.id}`)), prev = new Set([...(m.projectsPrev?.rows ?? []).map((p) => `projp-${p.id}`), ...(m.projectsPrev2?.rows ?? []).map((p) => `projp2-${p.id}`)]), ar = new Set([...m.overdue.map((r) => `ar-${r.id}`), ...(m.invoiceGap?.rows ?? []).map((r) => `bill-${r.id}`)]);
   return Object.keys(m.evidence).filter((k) => !(proj.has(k) || prev.has(k) || ar.has(k) || /^(in|out)-/.test(k)));
 }
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
@@ -342,6 +342,10 @@ if (mm) {
     const off = gp.rows.filter((r) => { const p = byId.get(r.id); return !p || !eq(ledgerRevenue(p) - ledgerCost(p), r.bProfit, 0.5); });
     ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년분 포함)", off.length === 0, `불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
     ok(t2, "인트라넷 이익 = 견적 − 실행가 = 프로젝트 표 계약·실행가", gp.rows.every((r) => { const p = byId.get(r.id); return !!p && eq(p.planRevenue, r.quote, 0.5) && eq(p.planCost, r.budget, 0.5) && eq(r.quote - r.budget, r.iProfit, 0.5); }));
+  }
+  if (m.invoiceGap) {
+    const xs = m.invoiceGap.rows, off = xs.filter((r) => !eq(S((m.evidence[`bill-${r.id}`] ?? []).map((l) => l.amount)), r.revenue + r.advance));
+    ok("본인·프로젝트 / 계산서가 다른 곳", "근거 전표 합 = 장부 매출 + 선수금(프로젝트마다)", off.length === 0, `${cnt(xs.length)}곳 중 불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
   }
   ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 반영", null, `인트라넷 ${cnt(rows("intranet_projects").length - 1)}행, 화면 ${cnt(ps.length)}개(장부 행만 있는 예전 프로젝트 포함)`);
 }

@@ -1,6 +1,6 @@
-// 프로젝트 화면 한 장(사용자 승인 2026-12-25): 월간 보고에 들어가는 「이익이 다른 곳」 · 전체 표 · 작년 표. 줄을 누르면 바로 아래에서 까닭과 전표를 본다.
+// 프로젝트 화면 한 장(사용자 승인 2026-12-25): 월간 보고에 들어가는 「이익이 다른 곳」 · 「계산서가 다른 곳」 · 전체 표 · 작년 표. 줄을 누르면 바로 아래에서 까닭과 전표를 본다.
 // 숫자와 판정은 읽기만 한다: 차이 = 대표 보고 모델의 profitGap(calc/profitgap.ts), 확인이 안 끝난 것 = summary.ts gapRows(현황·확인표와 같은 수).
-import type { PrevYearProject, ProfitGapModel, ProfitGapRow, Project, ReportModel } from "./model";
+import type { InvoiceGapModel, PrevYearProject, ProfitGapModel, ProfitGapRow, Project, ReportModel } from "./model";
 import { budgetOf, hasBudget, ledgerCost, ledgerProfit, ledgerRevenue, projectBudget, projectRates, shownProjects } from "./derive";
 import { profitRatio, projectMargin, projectMarginPct, marginRatio } from "../calc/profit";
 import { esc, md } from "./format";
@@ -40,6 +40,16 @@ const GAP_HOW: How = [
   ["지급 요청", "같은 프로젝트 코드·금액의 원가 전표가 없는 것만", "부가세를 뺀(÷1.1) 금액으로, 원가 차이가 남는 만큼만"],
   ["프로젝트 수", "원인이 여럿인 프로젝트는 원인마다 셈", "그래서 수가 겹침"],
   ["수익률", "이익 ÷ 견적(인트라넷) 또는 장부 매출(장부)", "장부 원가가 0원 이하면 장부 수익률은 —"],
+];
+
+/** 계산서가 다른 곳의 계산 방법. */
+const INV_HOW: How = [
+  ["인트라넷 계산서", "인트라넷 프로젝트 목록의 「계산서」 칸", "비어 있으면 0원. 대어 보는 값으로만 쓰고 보고 숫자에는 반영하지 않음"],
+  ["장부 매출", "이 프로젝트 코드가 붙은 매출 전표", "작년분 포함"],
+  ["장부 선수금", "이 프로젝트 코드로 남아 있는 선수금", "행사 전에 먼저 낸 계산서는 매출이 아니라 선수금으로 잡힘"],
+  ["= 차이", "장부 매출 + 장부 선수금 − 인트라넷 계산서", "−면 장부가 적음"],
+  ["비교한 곳", "인트라넷 목록의 모든 프로젝트", "행사 시작 전과 팀장 승인 전도 포함. 올해 장부에만 있고 지금·예전 목록에 없는 코드도 포함"],
+  ["거래처 소계", "거래처로 묶어 소계가 0원이면 코드만 서로 바뀐 것"],
 ];
 
 /** 팀 목표 두 칸의 뜻과 쓰는 곳. */
@@ -136,6 +146,46 @@ function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
     by: { options: [{ k: "state", label: "확인할 것" }], head: `<tr class="ft-gh sum">${ghName("곳")}<td></td>${sums}</tr>` } },
   `<table class="csh csh-g${was ? " csh-g7" : ""}"><thead><tr>${th(ftSort("프로젝트", "name", 1))}${th(ftSort("행사", "ev", 1), "d")}${th(ftSort("인트라넷 이익", "ip"), "n")}${th(ftSort("장부 이익", "bp"), "n")}${th(ftSort("이익 차이", "abs"), "n tot")}${was ? th(ftSort("지난달 차이", "was"), "n") : ""}${th("확인할 것과 다른 까닭", "wy")}</tr></thead><tbody>${rows}</tbody>
 <tfoot><tr class="sum"><td>이익이 다른 곳<small><span data-ft-n></span>곳</small></td><td></td>${sums}</tr>${same.length ? fixed("이익이 맞는 곳", same) : ""}${fixed("비교한 곳 모두", g.rows)}</tfoot></table>`)}</div>`;
+}
+
+// ───────── 계산서가 다른 곳 ─────────
+
+type InvRow = InvoiceGapModel["rows"][number];
+/** 이만큼까지는 끝수 차이로 본다(원). */
+const INV_ODD = 100;
+const INV_GROUPS = { less: "1|장부가 적은 곳", more: "2|장부가 많은 곳", odd: "3|끝수만 다른 곳" } as const;
+const invGroup = (r: InvRow): keyof typeof INV_GROUPS => (Math.abs(r.diff) <= INV_ODD ? "odd" : r.diff < 0 ? "less" : "more");
+const invAsk = (r: InvRow): string => (invGroup(r) === "odd" ? "끝수 차이입니다."
+  : !r.listed ? "인트라넷 목록에 없는 코드입니다. 전표에 적은 코드가 맞는지 봅니다."
+  : r.diff > 0 ? "다른 프로젝트 전표가 이 코드로 들어왔는지 봅니다."
+  : !r.revenue && !r.advance ? "이 코드로 잡힌 매출과 선수금이 없습니다. 전표에 다른 코드가 붙었는지 봅니다."
+  : "매출 전표에 코드가 빠졌는지, 다른 코드가 붙었는지 봅니다.");
+
+function invTable(m: ReportModel, g: InvoiceGapModel): string {
+  const cols = 7, n = (k: keyof typeof INV_GROUPS) => g.rows.filter((r) => invGroup(r) === k).length;
+  const rows = g.rows.map((r) => {
+    const x = `bill-${esc(r.id)}`, k = invGroup(r), early = !!r.event && r.event > m.asOf, ask = invAsk(r), state = [early ? "행사 시작 전" : "", r.approval].filter(Boolean).join(" · "), ev = evRow(m, `bill-${r.id}`, 1);
+    const attrs = ` id="r-${x}" data-code="${esc(r.code)}"${ftAttrs({ k: [k], q: `${r.name} ${r.code} ${r.client} ${state} ${ask}`,
+      s: { name: r.name, ev: r.event ?? null, inv: r.invoiced, rev: r.revenue, adv: r.advance, diff: r.diff, abs: Math.abs(r.diff) }, by: { way: INV_GROUPS[k], client: clientKey(r.client) } })}`;
+    const body = `<p>${esc([r.code, r.client, state].filter(Boolean).join(" · "))}</p>
+<div class="cs-two"><div class="cs-calc">${howTable(howRows(["장부 매출", r.revenue], ["+ 장부 선수금", r.advance], ["− 인트라넷 계산서", r.invoiced], ["= 차이", signedWonT(r.diff)]))}</div>
+<div class="cs-calc">${ev ? `${evBtn(m, `bill-${r.id}`)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">이 코드로 잡힌 매출·선수금 전표가 없습니다.</p>`}</div></div>`;
+    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event)}</td>${nTd("인트라넷 계산서", amt(r.invoiced))}${nTd("장부 매출", amt(r.revenue))}${nTd("장부 선수금", amt(r.advance))}${nTd("차이", signedAmt(r.diff), " tot")}<td class="wy">${askWhy(ask, early ? "행사 시작 전" : "")}</td>`, cols, body, attrs, "kid");
+  }).join("");
+  const sums = `${sumTd("인트라넷 계산서", "inv")}${sumTd("장부 매출", "rev")}${sumTd("장부 선수금", "adv")}${sumTd("차이", "diff", " tot", " data-ft-sign")}<td class="wy"></td>`;
+  return `<div data-how>${howSrc(INV_HOW)}${ftWrap("inv", { find: "이름·번호·거래처", ph: "이름·번호·거래처",
+    chips: [{ k: "all", label: "전체", n: g.rows.length }, { k: "less", label: "장부가 적은 곳", n: n("less") }, { k: "more", label: "장부가 많은 곳", n: n("more") }, { k: "odd", label: "끝수만 다른 곳", n: n("odd") }].filter((c) => c.k === "all" || c.n),
+    by: { options: [{ k: "way", label: "차이 방향" }, { k: "client", label: "거래처" }], shut: [], head: `<tr class="ft-gh sum">${ghName("곳")}<td></td>${sums}</tr>` } },
+  `<table class="csh csh-g csh-g7"><thead><tr>${th(ftSort("프로젝트", "name", 1))}${th(ftSort("행사", "ev", 1), "d")}${th(ftSort("인트라넷 계산서", "inv"), "n")}${th(ftSort("장부 매출", "rev"), "n")}${th(ftSort("장부 선수금", "adv"), "n")}${th(ftSort("차이", "abs"), "n tot")}${th("확인할 것", "wy")}</tr></thead><tbody>${rows}</tbody>
+<tfoot><tr class="sum"><td>합계<small><span data-ft-n></span>곳</small></td><td></td>${sums}</tr></tfoot></table>`)}</div>`;
+}
+function invSpan(m: ReportModel): Span[] {
+  const g = m.invoiceGap;
+  if (!g) return [];
+  const lead = [g.rows.length ? `비교한 ${cnt(g.n)}곳 가운데 ${cnt(g.rows.length)}곳은 인트라넷 계산서와 장부 금액이 다릅니다.` : g.n ? `비교한 ${cnt(g.n)}곳은 모두 맞습니다.` : g.unread.length ? "" : "비교할 프로젝트가 없습니다.",
+    g.noPrev ? "작년 분개장이 없어 작년에 낸 계산서는 장부에 없는 것으로 보일 수 있습니다." : "",
+    g.unread.length ? `계산서 칸을 못 읽은 ${cnt(g.unread.length)}곳(${g.unread.join(", ")})은 비교하지 못했습니다.` : ""].filter(Boolean).join("\n");
+  return [{ k: "inv", name: "계산서가 다른 곳", title: "인트라넷 계산서와 장부 매출이 다른 프로젝트", lead, html: g.rows.length ? invTable(m, g) : "" }];
 }
 
 // ───────── 전체 표 ─────────
@@ -249,6 +299,7 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
   const bad = g && !g.balanced ? "\n원인별 합이 차이와 어긋난 줄이 있습니다." : "", n = shownProjects(m.projects).length;
   const spans: Span[] = [
     { k: "d", name: "이익이 다른 곳", title: "월간 보고에 들어가는 프로젝트 이익 차이", lead: lead + bad, html: g ? gapTable(rep, g, m) : `<p class="meta">인트라넷 프로젝트 목록이 없어 비교하지 못했습니다.</p>` },
+    ...invSpan(m),
     { k: "all", name: "전체 표", title: `${m.asOf.slice(0, 4)}년 프로젝트 ${cnt(n)}개`, lead: "견적·실행가는 인트라넷, 매출·원가는 장부 값입니다. 해를 넘긴 프로젝트는 작년분까지 더했습니다.", html: allTable(m) },
     ...pastTables(m).map(({ k, key, pv }): Span => ({ k, name: `${pv.year}년`, title: `${pv.year}년 프로젝트`, ...prevTable(m, pv, key) })),
     { k: "etc", name: "원인·팀 목표", title: "원인별로 모아 보기와 팀 목표", lead: "차이를 원인별로 모은 표, 팀 목표 넣기, 진행 단계와 수주 잔고입니다.", html: lower(m) },

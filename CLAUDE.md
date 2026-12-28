@@ -28,7 +28,7 @@
 | `web/src/report/plSheet.ts` | 손익·세금 첫 표(월간 보고에 들어가는 이번 달 손익, 옆 단추로 달마다). 매출부터 영업외 손익까지는 대표 보고 모델, 결산 조정·법인세·당기순이익은 결산 모델을 읽기만 한다. |
 | `web/src/costs/sheet.ts` | 비용표(보고 달·달마다). 숫자는 `costs/table.ts`, 확인할 것은 월별 손익(`plRows`)과 같은 말을 읽기만 한다. 줄의 전표는 펼칠 때 만든다(`report/sheet.ts` `mountSheet` 의 `fill`). |
 | `web/src/watch/sheet.ts` · `ui.ts` | 경영 살핌 표(달라진 것·모두·직접 적는 값). 숫자와 확인할 것은 `calc/watch.ts` 를 읽기만 한다. `ui.ts` 는 줄 펴기·견주는 달·직접 적는 값 저장. |
-| `web/src/report/projSheet.ts` | 프로젝트 표(이익이 다른 곳, 옆 단추로 전체 표·작년·재작년·원인과 팀 목표). 차이는 `calc` 의 비교 결과를, 확인할 것은 판단 결과를 읽기만 한다. |
+| `web/src/report/projSheet.ts` | 프로젝트 표(이익이 다른 곳, 옆 단추로 계산서가 다른 곳(`calc/invoicegap.ts`)·전체 표·작년·재작년·원인과 팀 목표). 차이는 `calc` 의 비교 결과를, 확인할 것은 판단 결과를 읽기만 한다. |
 | `web/src/report/clientSheet.ts` | 거래처 표(받을 곳·낼 곳·오갈 것 없는 곳). 금액은 `clients.ts`, 받을 줄은 `incomeSheet.ts` `incomeRows`, 확인할 것은 판단 결과를 읽기만 한다. 펼친 내역은 펼 때 만든다. |
 | `web/src/report/checkSheet.ts` | 자료 점검 표(내가 할 것·기다리면 맞춰지는 것·맞는 것, 옆 단추로 직접 정한 것). 맞는지는 점검 결과, 물어볼 것인지는 판단 결과(`calc/advice.ts` `judgeCheck`)를 읽기만 한다. 건별 표와 처리 단추는 펼칠 때 만든다. |
 | `web/src/dataSheet.ts` | 자료 표(받는 때·쓰는 보고·맞춰 본 결과, 옆 단추로 자료별 항목). 받을 때는 `collectPlan.ts`, 맞춰 본 결과는 점검 결과를 읽기만 한다. |

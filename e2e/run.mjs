@@ -880,6 +880,17 @@ async function projYear(page, log, vp) {
   await step(`손익·프로젝트 · ${vp.name} · 작년 프로젝트`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#results/proj"; }); await page.waitForTimeout(300);
     await page.screenshot({ path: `${OUT}proj_cur_${vp.name}.png` });
+    const cut = await page.evaluate(() => [...document.querySelectorAll("#r-o-proj > header > .cs-seg button")].filter((b) => b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent));
+    if (cut.length) problems.push(`화면 밖으로 잘린 단추: ${cut.join(", ")}`);
+    // 계산서가 다른 곳(2026-12-28): 단추를 누르면 그 표만 보이고 줄이 있다.
+    const inv = page.locator('#page-results #r-o-proj button[data-span="inv"]');
+    if (!(await inv.count())) problems.push("「계산서가 다른 곳」 단추가 없음");
+    else {
+      await inv.click(); await page.waitForTimeout(200);
+      const n = await page.evaluate(() => [...document.querySelectorAll('#r-o-proj > [data-span-pane="inv"] tbody tr[data-ft-row]')].filter((r) => visible(r)).length);
+      if (!n) problems.push("「계산서가 다른 곳」 표에 보이는 줄이 없음");
+      await page.screenshot({ path: `${OUT}proj_inv_${vp.name}.png` });
+    }
     const btn = page.locator('#page-results #r-o-proj button[data-span="p"]');
     if (!(await btn.count())) { problems.push("프로젝트 표에 작년 고르는 단추가 없음"); return; }
     await btn.click(); await page.waitForTimeout(200);

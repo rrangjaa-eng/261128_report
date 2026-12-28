@@ -4,7 +4,7 @@ import { str } from "./str";
 import { cnt, isBlank, parseLooseAmount, wonT } from "./money";
 import { profitRatio, projectMargin } from "./profit";
 import { inAny, PAYABLES } from "./accounts";
-import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
+import { projectTitle, normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
 import { tradeKey, voucherKey } from "./keys";
@@ -194,7 +194,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     }
     const r = get(l.projectCode);
     // 인트라넷 목록에 없는 프로젝트(3월 이전 예전 인트라넷 등)는 분개장 프로젝트 칸의 이름을 쓴다(표시용).
-    if (!r.name) r.name = l.project.replace(/^\s*(?:\[[^\]]*\]\s*)*/, "");
+    if (!r.name) r.name = projectTitle(l);
     if (l.deptCode) (depts.get(r) ?? depts.set(r, new Map()).get(r)!).set(l.deptCode, l.deptName || l.deptCode);
     const now = l.date <= asOf ? (toNow.get(r.code) ?? toNow.set(r.code, { revenue: 0, cost: 0 }).get(r.code)!) : null;
     if (rev) { r.revenue += x.v; r.evidence.revenue.push(lineId(l)); if (now) now.revenue += x.v; }
