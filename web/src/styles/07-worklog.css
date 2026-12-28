@@ -355,6 +355,7 @@
 .wl-read .wl-off b { margin-right: 8px; }
 .wl-read .wl-sum { border: 1.5px solid var(--ink); padding: 8px 14px; margin: 10px 0 2px; }
 .wl-read .wl-sum ul { margin: 3px 0 0; padding-left: 18px; }
+.wl-read .wl-sec { padding: 0; border: 0; }   /* 화면 칸(.fit-scroll section)의 안쪽 여백이 문서에 섞이면 쪽 끝에 닿지 않는다 */
 .wl-read .wl-sec > h2 { font-size: 15px; margin: 12px 0 5px; padding: 0; border: 0; }
 .wl-read .wl-sec > h2 small { margin-left: 7px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .wl-read :is(.wl-big, .wl-time) { margin: 0; padding: 0; list-style: none; }

@@ -63,18 +63,19 @@ export function briefDoc(x: BriefInput): string {
 
   // ── 1쪽: 요약 · 영업외 수익 · 주요 업무
   const top = f.repeats[0], why = f.triggers[0], span = year ? "한 해 동안" : `${+start.slice(5, 7)}월에`;
+  const earned = gain?.dept ? `${esc(gain.dept)}${josa(gain.dept, "이", "가")} 가져온 영업외 수익` : "영업외 수익";
   const sum: string[] = !f.total.n && !count?.n ? [page.done.length ? `일지 없이 처리한 업무가 <b>${cnt(page.done.length)}건</b> 있다.` : "이 기간 기록 없음"] : [
     `${span} 업무 <b>${cnt(f.total.n)}건</b>을 기록했다(${kindText(f.total)}).`,
     ...(count?.n ? [`장부 전표 <b>${cnt(count.n)}건</b>을 입력했다${countWas?.n ? `(지난달 ${cnt(countWas.n)}건)` : ""}.`] : []),
     ...(live?.sum.length ? live.sum.map(ai) : f.areas.length > 1 ? [`많이 한 분야는 ${f.areas.slice(0, 3).map((a) => `${esc(a.area)} ${cnt(a.c.n)}건`).join(", ")}이다.`] : []),
     ...(year && top ? [`가장 많이 한 일은 ${esc(top.type)}(${cnt(top.n)}건)이다.`] : []),
     ...(year && why ? [`시작한 계기를 알 수 있는 ${cnt(f.triggered)}건 가운데 ${esc(why.name)}${josa(why.name, "이", "가")} ${cnt(why.n)}건으로 가장 많다.`] : []),
-    ...(gain ? [`${esc(gain.dept)}${josa(gain.dept, "이", "가")} 가져온 영업외 수익은 장부 기준 <b>${wonT(gain.total)}</b>이다.`] : []),
+    ...(gain ? [`${earned}은 장부 기준 <b>${wonT(gain.total)}</b>이다.`] : []),
   ];
   const summary = `<div class="wl-sum"><b>보고 요약</b><ul>${sum.map((s) => `<li>${s}</li>`).join("")}</ul></div>`;
   const heads = gain ? [...gain.rows, ...(before?.rows ?? []).filter((b) => !gain.rows.some((g) => g.head === b.head)).map((b) => ({ head: b.head, n: 0, amount: 0 }))] : [];
   const won = (n: number) => (n ? cnt(n) : "—"), wasOf = (h: string) => before?.rows.find((b) => b.head === h)?.amount ?? 0;
-  const gains = !gain ? "" : sec(`${esc(gain.dept)}${josa(gain.dept, "이", "가")} 가져온 영업외 수익`, "위하고 장부 적요별", grid(year ? ["항목", "전표|n", "금액(원)|n"] : ["항목", "전표|n", `${+start.slice(5, 7)}월(원)|n`, `${+prevStart.slice(5, 7)}월(원)|n`],
+  const gains = !gain ? "" : sec(earned, "위하고 장부 적요별", grid(year ? ["항목", "전표|n", "금액(원)|n"] : ["항목", "전표|n", `${+start.slice(5, 7)}월(원)|n`, `${+prevStart.slice(5, 7)}월(원)|n`],
     heads.map((h) => `<tr>${td(esc(h.head))}${td(h.n ? cnt(h.n) : "", "n")}${td(won(h.amount), "n")}${year ? "" : td(won(wasOf(h.head)), "n")}</tr>`),
     `<tr><td>합계</td><td class="n">${cnt(total(gain.rows.map((g) => g.n)))}</td><td class="n">${cnt(gain.total)}</td>${year ? "" : `<td class="n">${won(before?.total ?? 0)}</td>`}</tr>`, "wl-gain"));
   const big = live?.topics.filter((t) => t.title && t.what) ?? [];

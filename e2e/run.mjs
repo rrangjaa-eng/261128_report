@@ -464,7 +464,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
   await dailyReport(page, log); await fullPages(page, log, vp);
-  await dayOffs(page, log, vp); await doneMany(page, log, vp);
+  await dayOffs(page, log, vp); await briefDigest(page, log, vp); await doneMany(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -1087,9 +1087,9 @@ async function dailyReport(page, log) {
   });
 }
 
-/** 월간·연간 업무 보고는 두 쪽 다 A4 아래까지 찬다(사용자 2026-12-27 「페이지를 다 채워야 될거 아냐」): 업무가 많은 달·적은 달·모두 진행 중인 달 다 PDF 가 두 쪽이고 마지막 줄이 쪽 끝에 닿는다. 줄 수 어림(worklog/pagefit.ts)과 인쇄 CSS 가 어긋나거나, 보안 설정이 높이 나누기를 막으면 여기서 걸린다. */
+/** 월간 업무 보고 두 쪽, 연간 세 쪽(사용자 카드 2026-12-28 「A 글로 읽는 안」)은 모든 쪽이 A4 아래까지 찬다(사용자 2026-12-27 「페이지를 다 채워야 될거 아냐」): 업무가 많은 달·적은 달·모두 진행 중인 달 다 쪽 수가 맞고 마지막 줄이 쪽 끝에 닿는다. 줄 수 어림(worklog/pagefit.ts)과 인쇄 CSS 가 어긋나거나, 보안 설정이 높이 나누기를 막으면 여기서 걸린다. */
 async function fullPages(page, log, vp) {
-  await step("월간·연간 업무 보고가 두 쪽을 채움", page, log, async (problems) => {
+  await step("월간·연간 업무 보고가 모든 쪽을 채움", page, log, async (problems) => {
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), at = `${day}T01:00:00.000Z`;
     const job = ["거래처 대금 지급 자료 대조", "매출 세금계산서 발행 내역 확인", "급여 자료 확인과 4대 보험 신고", "사무실 비품 구매 견적 비교", "임대차 계약 조건 검토"], area = ["자금·지급", "회계·세무", "인사·급여", "구매·조달", "총무"];
     const works = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, date: day, kind: "개선", area: area[i % 5], text: `${job[i % 5]} ${i + 1}`, qty: [], caseId: null, fromEvent: null, createdAt: at, updatedAt: at,
@@ -1109,10 +1109,10 @@ async function fullPages(page, log, vp) {
           if (!(await p2.locator(".wl-doc").count())) { await p2.locator('[data-ract="new"]').first().click(); await p2.waitForTimeout(500); }
           const pages = ((await p2.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
           if (process.env.E2E_SHOTS && k === "month" && off) await p2.pdf({ path: `${OUT}wl_dayoff_month_${off}.pdf`, format: "A4", preferCSSPageSize: true });
-          if (pages !== 2) problems.push(`${k} ${name}: 인쇄가 ${pages}쪽`);
-          if ((await p2.locator(".wl-doc .kdoc-info", { hasText: "근무 사항" }).count() > 0) !== (k === "month" && off > 0)) problems.push(`${k} ${name}: 근무 사항 줄이 ${k === "month" && off ? "없음" : "보임"}`);
+          if (pages !== (k === "month" ? 2 : 3)) problems.push(`${k} ${name}: 인쇄가 ${pages}쪽`);
+          if ((await p2.locator(".wl-doc .wl-off", { hasText: "근무 사항" }).count() > 0) !== (k === "month" && off > 0)) problems.push(`${k} ${name}: 근무 사항 줄이 ${k === "month" && off ? "없음" : "보임"}`);
           await p2.emulateMedia({ media: "print" }); await p2.setViewportSize({ width: 688, height: 1016 });
-          const r = await p2.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((g) => { const b = g.getBoundingClientRect(), t = [...g.querySelectorAll(".item table, .item > p")].at(-1), rows = g.querySelectorAll(".item table > tbody > tr").length; return { h: b.height, gap: b.bottom - t.getBoundingClientRect().bottom, rows }; }));
+          const r = await p2.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((g) => { const b = g.getBoundingClientRect(), t = [...g.querySelectorAll(".wl-sec table, .wl-sec > p, .wl-sec > ol")].at(-1), rows = g.querySelectorAll(".wl-main tbody > tr").length; return { h: b.height, gap: b.bottom - t.getBoundingClientRect().bottom, rows }; }));
           await p2.emulateMedia({ media: null }); await p2.setViewportSize({ width: vp.width, height: vp.height });
           for (const [i, x] of r.entries()) { if (x.h > 1016 || x.h < 1000) problems.push(`${k} ${name} ${i + 1}쪽 높이 ${x.h.toFixed(0)}px(A4 안쪽 1,016px)`); if (x.gap > 4) problems.push(`${k} ${name} ${i + 1}쪽 아래가 ${x.gap.toFixed(0)}px 빔`); }
           if (r[0].rows < Math.min(n, 9)) problems.push(`${k} ${name}: 1쪽에 ${r[0].rows}줄뿐`);
@@ -1122,6 +1122,46 @@ async function fullPages(page, log, vp) {
         problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
       } finally { await p2.close(); }
     }
+  });
+}
+
+/** 요약 글 초안(사용자 2026-12-28 「앞으로도 네가 정리한 식으로 매년」): 노란 초안이 보이고, 고치고 일지를 넣고 뺀 것이 저장되고, 확인한 뒤에만 확정본에 들어간다. */
+async function briefDigest(page, log, vp) {
+  await step(`업무 보고 · ${vp.name} · 요약 글 초안 확인·고치기`, page, log, async (problems) => {
+    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), at = `${day}T01:00:00.000Z`, start = `${day.slice(0, 4)}-01-01`, p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+    try {
+      const entries = Array.from({ length: 12 }, (_, i) => ({ id: `g${i}`, date: day, kind: "정기", area: "총무", text: `${i < 6 ? "바람개비 지원금 서류" : "구름은행 회신"} ${i + 1}`, qty: [], createdAt: at, updatedAt: at }));
+      const brief = { kind: "year", start, at, sum: ["초안 요약 문장"], topics: [{ name: "바람개비", title: "바람개비 지원금을 맡음", what: "서류를 모아 냈다.", mean: "부담을 덜었다.", ids: ["g0", "g1", "g2"] }, { name: "은행", ids: ["g6"] }], areas: { 총무: "지원금과 은행" }, steps: [{ id: "g3", text: "서류 이름을 하나로 정함" }], open: [{ id: "g6", what: "은행 회신", left: "답 기다림" }] };
+      await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: { ...INBOX, items: [], briefs: [brief] }, log: log2 });
+      const data = { version: 1, entries, cases: [], todos: [], reports: [] }, last = () => { const j = JSON.parse(log2.worklogPosts.at(-1) ?? "{}"); return (j.data ?? j).reports?.at(-1) ?? {}; };
+      await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
+      await p2.goto(new URL("/#log/report", page.url()).href); await p2.locator('[data-rk="year"]').click(); await p2.waitForTimeout(800);
+      if (!(await p2.locator(".wl-doc").count())) await p2.locator('[data-ract="new"]').first().click(); await p2.waitForTimeout(500);
+      const doc = p2.locator(".report-doc.wl-paper .wl-doc").first(), text = () => doc.innerText();
+      if (!(await p2.locator(".wl-doc .wl-ai").count()) || !/바람개비 지원금을 맡음/.test(await text())) problems.push("초안 글이 노랗게 보이지 않음");
+      await p2.locator('[data-ract="confirm"]').click(); if (!/요약 글을 아직 확인하지 않아/.test(await p2.locator("#wl-modal").innerText())) problems.push("확인 전 확정에 알림이 없음");
+      await p2.locator('#wl-modal button[value="cancel"]').click();
+      await p2.locator('[data-dg="edit"]').click();
+      // 글을 고치고 바로 다음 단추를 눌러도 둘 다 된다
+      await p2.locator('[name="t.0.title"]').fill("고친 제목"); await p2.locator('details[data-fold="글t.0"] > summary').click(); await p2.waitForTimeout(400);
+      if (!/고친 제목/.test(await text()) || last().digest?.topics[0].title !== "고친 제목") problems.push("고친 제목이 문서나 저장에 없음");
+      if (!(await p2.locator('details[data-fold="글t.0"]').evaluate((x) => x.open))) problems.push("글을 고친 뒤 누른 것이 먹지 않음");
+      await p2.locator('[name="q.t.0"]').fill("구름은행"); await p2.locator('[data-dgr="t.0"] [data-dg="in"]').first().click(); await p2.waitForTimeout(500);
+      const ids = last().digest?.topics.map((x) => x.ids.length); if (JSON.stringify(ids) !== "[9,0]") problems.push(`모두 넣기 뒤 ${JSON.stringify(ids)}`);
+      if (await p2.locator('[name="q.t.0"]').inputValue() !== "구름은행") problems.push("찾던 말이 지워짐");
+      await p2.locator('[data-dg="add"]').click(); await p2.waitForTimeout(400); await p2.locator('[name="t.2.name"]').fill("새 묶음"); await p2.locator('[name="t.2.name"]').press("Tab"); await p2.waitForTimeout(300);
+      await p2.locator('[data-dg="up"][data-at="t.2"]').click(); await p2.waitForTimeout(400);
+      if (last().digest?.topics.map((x) => x.name).join() !== "바람개비,새 묶음,은행") problems.push(`차례 ${last().digest?.topics.map((x) => x.name).join()}`);
+      const out = await p2.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (out > 1) problems.push(`화면이 옆으로 ${out}px 넘침`);
+      await p2.screenshot({ path: `${OUT}wl_digest_${vp.name}.png`, fullPage: true });
+      await p2.locator(".report-edits").screenshot({ path: `${OUT}wl_digest_form_${vp.name}.png` });
+      await p2.locator('[data-dg="edit"]').click(); await p2.locator('[data-dg="ok"]').click(); await p2.waitForTimeout(500);
+      if (await p2.locator(".wl-doc .wl-ai").count()) problems.push("확인했는데 노란 표시가 남음");
+      await p2.locator('[data-ract="confirm"]').click(); await p2.locator('#wl-modal button[value="ok"]').click(); await p2.waitForTimeout(500);
+      if (!/고친 제목/.test(await text()) || !last().confirmed?.html.includes("고친 제목")) problems.push("확인한 글이 확정본에 없음");
+      if (await p2.locator(".wl-dgbar").count()) problems.push("확정본에 고치는 줄이 보임");
+      problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
+    } finally { await p2.close(); }
   });
 }
 
@@ -1776,9 +1816,9 @@ async function navChecks(page, log, vp) {
     await page.locator("[data-pick]").first().click(); await page.waitForTimeout(300); s = await look();
     if (s.on || !s.open || s.picked !== s.n - 1 || s.some !== s.picked > 0) problems.push(`하나 뺀 뒤 ${JSON.stringify(s)}`);
     await page.locator(".rv-picks").screenshot({ path: `e2e/out/wl_pickall_${vp.name}.png` }).catch(() => {});
-    // 월간·연간은 두 쪽(사용자 2026-12-27): 문서에는 세 항목뿐, 날짜별 내역은 펼쳐 보고 인쇄에는 없다. 다시 그려도 펼침이 남는다.
+    // 초안이 없는 연간은 세 쪽(사용자 카드 2026-12-28): 자동으로 고른 주요 업무와 업무 처리 현황이 들어가고, 날짜별 내역은 펼쳐 보고 인쇄에는 없다. 다시 그려도 펼침이 남는다.
     const heads = await page.locator(".wl-doc").first().locator("h2").allTextContents();
-    if (heads.map((x) => x.replace(/^[\d.\s]+/, "").trim()).join("|") !== "주요 업무|업무 처리 현황 (단위: 건)|진행 중인 업무") problems.push(`연간 문서 항목 ${heads.join("|")}`);
+    if (["주요 업무", "월별 기록", "분야별 업무", "업무 처리 현황", "진행 중인 업무"].some((x) => !heads.some((h) => h.startsWith(x)))) problems.push(`연간 문서 항목 ${heads.join("|")}`);
     await page.locator(".wl-detail > summary").click(); await page.locator("[data-pick]").nth(1).click(); await page.waitForTimeout(300);
     if (!(await page.locator(".wl-detail .wl-work").first().isVisible())) problems.push("날짜별 내역이 안 보이거나 다시 그리면 접힘");
     await page.emulateMedia({ media: "print" });

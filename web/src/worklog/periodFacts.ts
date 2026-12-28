@@ -57,7 +57,7 @@ export function remarkHead(remark: string, account: string): string {
 /** 기간 안 영업외 수익: 부서 하나의 것을 적요마다 모은다. 부서는 작성 부서(문서 머리에 적은 이름)가 장부에 있으면 그 부서, 없으면 금액이 가장 큰 부서. 다른 부서까지 나눈 표는 날짜별 내역에 있다. */
 export function nonOpByRemark(xs: readonly NonOpLine[], start: string, end: string, writer?: string): { dept: string; rows: { head: string; n: number; amount: number }[]; total: number } | null {
   const by = new Map<string, NonOpLine[]>(), sum = (ls: readonly { amount: number }[]) => ls.reduce((a, x) => a + x.amount, 0);
-  for (const x of xs) if (x.date >= start && x.date <= end && x.amount) by.set(x.deptName, [...(by.get(x.deptName) ?? []), x]);
+  for (const x of xs) if (x.date >= start && x.date <= end && x.amount) { const d = x.deptCode ? x.deptName : ""; by.set(d, [...(by.get(d) ?? []), x]); }   // 부서 칸이 빈 전표는 이름 없이
   const mine = writer?.trim() ? [...by.keys()].find((d) => d && writer.trim().startsWith(d)) : undefined;
   const dept = mine ?? [...by].sort((a, b) => sum(b[1]) - sum(a[1]))[0]?.[0];
   if (dept === undefined) return null;

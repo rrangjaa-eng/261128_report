@@ -36,6 +36,10 @@ describe("초안이 있는 연간 업무 보고", () => {
     book(); const s = text(pages(doc(mine(true)))[0]!);
     expect(s).toContain("관리팀이 가져온 영업외 수익"); expect(s).toMatch(/바람개비지원금\|2\|5,000\|/); expect(s).not.toContain("가나다");
   });
+  it("부서 칸이 빈 전표뿐이면 부서 이름 없이 「영업외 수익」으로 적는다", () => {
+    setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [{ ...non("2099-02-10", "바람개비지원금", 3000, "부서 없음"), deptCode: "" }] } as never);
+    const s = text(pages(doc(mine(true)))[0]!); expect(s).toContain("|영업외 수익|"); expect(s).toContain("영업외 수익은 장부 기준"); expect(s).not.toContain("부서 없음");
+  });
   it("확인하지 않은 초안은 화면에서만 노랗게 보이고 확정본에는 들어가지 않는다", () => {
     expect(doc(mine(false))).toContain('class="wl-ai"');
     const fixed = doc(mine(false), false); expect(fixed).not.toMatch(/wl-ai|인건비를 덜었다|결재 순서를 하나로/); expect(text(fixed)).toContain("업무 처리 현황");

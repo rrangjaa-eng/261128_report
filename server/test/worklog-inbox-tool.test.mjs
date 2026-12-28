@@ -12,7 +12,9 @@ echo "$*" >> "$FAKE_DIR/log"
 case "$*" in
   "auth activate-service-account"*) test -s "$4" ;;
   "storage objects describe"*) test -f "$FAKE_DIR/inbox.json" || exit 1; cat "$FAKE_DIR/gen" ;;
+  "storage cat"*worklog/worklog.json) cat "$FAKE_DIR/worklog.json" ;;
   "storage cat"*) cat "$FAKE_DIR/inbox.json" ;;
+  "storage cp"*latest.json.gz*) cp "$FAKE_DIR/latest.json" "$4" ;;
   "storage cp"*) test -f "$FAKE_DIR/race" && echo 9 > "$FAKE_DIR/gen"
     case "$*" in *"--if-generation-match=$(cat "$FAKE_DIR/gen")"*) cp "$3" "$FAKE_DIR/inbox.json" ;; *) echo "412" >&2; exit 1 ;; esac ;;
   *) exit 3 ;;
@@ -56,5 +58,19 @@ describe("초안 저장 도구", () => {
     rmSync(file("inbox.json")); expect(add(line()).status).toBe(2);
   });
   it("끝나면 열쇠와 사본을 남기지 않는다", () => { add(line()); expect(readdirSync(file("tmp"))).toEqual([]); });
+  it("요약 글 초안: 없는 기간을 알려 주고, 일지를 저장소 밖에 주고, 같은 보고의 초안을 바꿔 저장한다", () => {
+    const now = new Date(Date.now() + 9 * 3600e3), first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 10), day = `${first.slice(0, 8)}05`;
+    writeFileSync(file("worklog.json"), JSON.stringify({ version: 1, cases: [], reports: [], todos: [], entries: [{ id: "a", date: day, area: "기타", kind: "정기", text: "가상 업무", qty: [], createdAt: at, updatedAt: at }], pad: "x".repeat(2 << 20) }));   // 실제 일지는 1MB 가 넘는다
+    writeFileSync(file("latest.json"), '{"extension":{}}');
+    add(line());
+    expect(JSON.parse(run("need").stdout)).toContainEqual({ kind: "month", start: first });
+    const r = run("source", "month", first, file("src.json")); expect(r.stderr).toBe(""); expect(JSON.parse(readFileSync(file("src.json"), "utf8")).entries).toEqual([{ id: "a", date: day, area: "기타", kind: "정기", text: "가상 업무" }]);
+    expect(run("source", "month", first, resolve(import.meta.dirname, "x.json")).status).toBe(2);
+    const put = (what) => { writeFileSync(file("b.json"), JSON.stringify({ kind: "month", start: first, sum: [what], topics: [{ name: "가상", ids: ["a"] }] })); return run("brief", file("b.json")); };
+    expect(put("첫 글").status).toBe(0); expect(put("새 글").stdout).toContain("주제 1");
+    expect(saved().briefs.map((b) => b.sum)).toEqual([["새 글"]]); expect(saved()).toMatchObject({ readAt: at, items: [line()] });
+    expect(JSON.parse(run("need").stdout)).not.toContainEqual({ kind: "month", start: first });
+    expect(put("1,000,000원 받음").status).toBe(2); expect(saved().briefs[0].sum).toEqual(["새 글"]); expect(readdirSync(file("tmp"))).toEqual([]);
+  }, 30000);
   it("쓰는 법이 틀리면 아무것도 하지 않는다", () => { expect(run("add").status).toBe(2); expect(run().status).toBe(2); });
 });
