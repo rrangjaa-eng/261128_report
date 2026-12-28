@@ -12,7 +12,7 @@
 .paper-body h2 { margin: 0 0 4px; padding-top: 13px; font-size: 14px; font-weight: 700; }
 .paper-body table { width: 100%; margin: 0; border-collapse: collapse; border: solid #000; border-width: 1.5px 0; font-size: 12.5px; }
 .paper-body th { padding: 3px 7px; border-bottom: 1px solid #000; background: #ececec; color: #000; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
-.paper-body td { height: 21px; padding: 1px 7px; border: 0; border-bottom: 1px solid #c9c9c9; vertical-align: top; white-space: normal; }
+.paper-body td { height: 21px; padding: 1px 7px; border: 0; border-bottom: 1px solid #c8c8c8; vertical-align: top; white-space: normal; }
 .paper-body :is(th, td).n { text-align: right; }
 .paper-body .d > td:first-child { padding-left: 22px; }
 .paper-body .h > td { font-weight: 600; }

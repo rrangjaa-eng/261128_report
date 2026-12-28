@@ -57,6 +57,8 @@ export function savedText(before: Pick<ClosingModel, "advice" | "yearEnd">, afte
 // ───────── 움직임 ─────────
 
 export interface ValuesHost {
+  /** 다시 그리는 중인가. 적던 칸을 떼면 브라우저가 고침(change)을 알리는데, 다 적은 것이 아니므로 저장하지 않는다. */
+  drawing(): boolean;
   /** 지금 화면의 해·모델·그해 답·정한 값 목록. 아직 못 그렸으면 null. */
   now(): { year: number; model: ClosingModel; answers: Answers; values: ValueItem[] } | null;
   /** year 해의 답을 고쳐 저장하고 다시 계산해 그린다. done = 저장을 끝낸 칸(그 칸의 적던 글은 버린다). */
@@ -131,7 +133,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
     else if (row && !t.closest("a, input, select")) fold(row.dataset.fold!);
   });
   el.addEventListener("keydown", (e) => { const t = e.target as HTMLElement; if ((e.key === "Enter" || e.key === " ") && t.matches("tr[data-fold]")) { e.preventDefault(); fold(t.dataset.fold!); } });
-  el.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.matches("input[data-set-value], select[data-set-value]")) void set(t.dataset.setValue!, t.value, t); });
+  el.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (!host.drawing() && t.matches("input[data-set-value], select[data-set-value]")) void set(t.dataset.setValue!, t.value, t); });
   el.addEventListener("input", (e) => { const t = e.target as HTMLInputElement; if (t.matches("[data-values-find]")) { q = t.value; hit = null; apply(); } });
 
   /** 값 파일 창: 고르면 읽어서 바뀌는 값만 보이고, 「넣기」를 눌러야 저장한다. */

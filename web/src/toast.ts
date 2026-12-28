@@ -5,6 +5,7 @@ export function toast(msg: string, undo?: () => void): void {
   t.setAttribute("role", "status"); t.textContent = msg; t.classList.add("on");
   if (undo) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: "되돌리기" });
+    b.addEventListener("mousedown", (e) => e.preventDefault());   // 적던 칸을 떠나지 않게(떠나면 그 칸이 저장되며 알림이 바뀌어 엉뚱한 것을 되돌린다)
     b.addEventListener("click", () => { hide(); undo(); });
     t.append(" ", b);
   }

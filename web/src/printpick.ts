@@ -37,12 +37,12 @@ export const paperTable = (t: PaperTable): string =>
 
 /** 숫자 칸이 이보다 많으면 세로 종이에서 금액이 붙어 읽기 어렵다. */
 const WIDE = 6;
-/** 항목 하나의 종이(아직 쪽으로 나누기 전). date = 「2026-12-28」. */
+/** 항목 하나의 종이(아직 쪽으로 나누기 전. 쪽 번호 자리는 미리 채워 두어야 본문 높이가 나중에 줄지 않는다). date = 「2026-12-28」. */
 export function sheetHtml(d: PaperDoc, date: string): string {
   const wide = d.tables.some((t) => t.cols.filter((c) => !c.x).length > WIDE), many = d.tables.length > 1;
   return `<article class="paper-a4${wide ? " paper-wide" : ""}"><h1>${esc(d.name)}</h1><div class="paper-info"><span>${date} 기준${d.note ? `, ${esc(d.note)}` : ""}</span><span>${d.tables.some((t) => t.unit) ? "단위: 원" : ""}</span></div>
 <div class="paper-body">${d.tables.map((t) => `<section>${many ? `<h2>${esc(t.title)}</h2>` : ""}${paperTable(t)}</section>`).join("")}</div>
-<footer><span>${d.est ? "세무사 확인 전 예상 금액" : ""}</span><span data-page></span></footer></article>`;
+<footer><span>${d.est ? "세무사 확인 전 예상 금액" : ""}</span><span data-page>1 / 1쪽</span></footer></article>`;
 }
 
 // ───────── 화면의 표 읽기 ─────────
@@ -115,7 +115,10 @@ function paginate(box: HTMLElement): void {
     else if (at > 0) {
       const cont = over.cloneNode(true) as HTMLElement, h = cont.querySelector("h2");
       if (h) h.textContent += " (이어서)";
-      cont.querySelector("tbody")!.replaceChildren(...rows.slice(at));
+      const tail = cont.querySelector("tbody")!;
+      tail.replaceChildren(...rows.slice(at));
+      // 줄을 떼면 칸 너비가 다시 나뉘어 남은 줄이 더 길어질 수 있다: 이 장에 들어갈 때까지 끝줄을 더 넘긴다.
+      for (let i = at - 1; i > 0 && over.getBoundingClientRect().bottom > end(); i--) tail.prepend(rows[i]!);
       to.append(cont);
     } else if (!rest.length) continue;   // 한 줄이 한 장보다 큰 일은 없다. 끝없이 돌지 않게 그대로 둔다.
     to.append(...rest);
@@ -140,6 +143,8 @@ ${GROUPS.map((g) => `<fieldset><legend>${g.name}</legend>${g.items.map((i) => `<
   const draw = () => {
     view.innerHTML = able.filter((id) => picked.includes(id)).map((id) => sheetHtml(docs.get(id)!, host.today())).join("") || "<p>인쇄할 항목을 골라 주세요.</p>";
     paginate(view);
+    // 처음 보이는 글자의 글꼴은 그린 뒤에 받는다. 받고 나면 줄바꿈이 달라져 종이를 넘을 수 있으니 다시 나눈다.
+    if (document.fonts.status === "loading") void document.fonts.ready.then(() => { if (dlg.open) draw(); });
     const n = view.querySelectorAll(".paper-a4").length, on = picked.length === able.length ? "all" : presetOf(picked, now);
     go.textContent = `${cnt(n)}장 인쇄하기`; go.disabled = !n;
     dlg.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((c) => { c.checked = picked.includes(c.value); });

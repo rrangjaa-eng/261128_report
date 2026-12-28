@@ -376,7 +376,7 @@ async function withExtension(vp) {
     const end = await page.evaluate(() => { const r = [window.__printed, !!document.querySelector("#print-sheet")]; window.print = window.__print; return r; });
     if (end[0] !== all.length || end[1]) problems.push(`인쇄한 종이 ${end[0]}장(기대 ${all.length}장), 인쇄 뒤 종이가 화면에 남음: ${end[1]}`);
     await page.locator("[data-pp-close]").click();
-    if (await page.locator(".pp-dialog").count()) problems.push("닫은 창이 남음");
+    await page.locator(".pp-dialog").waitFor({ state: "detached", timeout: 2000 }).catch(() => problems.push("닫은 창이 남음"));
   });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
     // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)

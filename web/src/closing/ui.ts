@@ -164,6 +164,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const s = secOf(location.hash);
     if (s) goSec(p, s);
   };
+  let drawing = false;
   let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
   /** 지금 그린 그해 답과 정한 값 목록. */
@@ -238,7 +239,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     answersNow = answers; valuesNow = closingValues(m, answers);
     const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows), back = sheet.hold(done);
     view = () => renderClosing(shownM, { part, taxes: taxesM, payError, law, busy, log, values: valuesNow, vals: { on: onVals, ...values.view() } });
-    el.innerHTML = sheet.fresh();
+    drawing = true;
+    try { el.innerHTML = sheet.fresh(); } finally { drawing = false; }
     // 한 줄 안에서 갈라 보는 것(계산·남은 달 예상…, 항목별 연말 추정 | 지금까지)은 작은 탭으로. 안쪽 탭부터 묶어야 바깥 탭이 통째로 옮긴다.
     el.querySelectorAll<HTMLElement>(".tb-scope").forEach((box) => {
       const gs = Array.from(box.querySelectorAll<HTMLElement>(":scope > .grp"));
@@ -259,6 +261,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   };
   const redraw = async (done?: Element | "all") => { await draw(done); onModel(model); };
   const values = wireValues(el, {
+    drawing: () => drawing,
     now: () => (model ? { year: yearShown(), model, answers: answersNow, values: valuesNow } : null),
     save: async (year, change, done) => { await changeAnswers(backend, year, change); await redraw(done); },
     getStore: (k) => Promise.resolve(backend.get(k)), setStore: async (k, v) => { await backend.set(k, v); },
