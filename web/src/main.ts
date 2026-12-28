@@ -10,7 +10,7 @@ import { agoKo } from "./ago";
 import { isOldData } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
 import { openPrintPick } from "./printpick";
-import { renderRun, homeFigures, stopNote, type RunStatus } from "./view";
+import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
@@ -392,19 +392,18 @@ async function saveCloudNow() {
 let cloudView: import("./backup/format").Backup | null = null;
 let pinged = false;   // 확장이 있는지 물어본 답을 받았는지
 
-const LINKED = "확장 연결됨";
 /** 이 PC 자료를 클라우드 최신본과 견주기(cloudFresh.ts, 2026-12-28): 어느 PC에서 열어도 늦게 받은 조각으로 보인다. */
 let freshNote = "";   // 이 견주기가 상태 줄에 쓴 말(다른 말, 예를 들어 수집 멈춤 안내는 지우지 않게)
-/** 자료 화면 맨 위 상태 글 한 곳. 길면 문장마다 한 줄. */
+/** 자료 화면 제목 옆 상태 글 한 곳. 늘 한 줄이고 글은 view.ts STATUS 에 있다(까닭은 마우스를 올리면). */
 let statusNow = "";
-const tell = (t: string) => { $("status").innerHTML = say(statusNow = t); };
-const noteFresh = (t: string) => tell(freshNote = t);
-const compareCloud = makeCloudFresh({ onBody: () => noteFresh("내 구글 클라우드에 더 최근 자료가 있는지 견주는 중입니다…") });
+const tell = (s: Status) => { const e = $("status"); e.innerHTML = statusHtml(s); e.title = s.more ? `${s.line}\n${s.more}` : s.line; statusNow = s.line; };
+const noteFresh = (s: Status) => { tell(s); freshNote = s.line; };
+const compareCloud = makeCloudFresh({ onBody: () => noteFresh(STATUS.comparing) });
 /** 견준 결과를 이 PC에 채우고 한 줄로 알린다. 채우지 못해도 화면은 최신 자료 그대로다. */
 async function keepFresh(f: Awaited<ReturnType<ReturnType<typeof compareCloud>>>) {
-  if (f.state === "failed") { noteFresh(`내 구글 클라우드의 최신 자료를 확인하지 못해 이 PC에 있는 자료로 보여 줍니다(${f.error}). 다른 PC에서 받은 자료가 빠졌을 수 있습니다. 새로고침해 보세요.`); return; }
-  if (f.state !== "merged") { if (freshNote && statusNow === freshNote) tell(LINKED); return; }
-  noteFresh("다른 PC에서 받은 더 최근 자료를 내 구글 클라우드에서 가져와 보여 줍니다.");
+  if (f.state === "failed") { noteFresh(STATUS.compareFailed(f.error ?? "")); return; }
+  if (f.state !== "merged") { if (freshNote && statusNow === freshNote) tell(STATUS.linked); return; }
+  noteFresh(STATUS.merged);
   await store.mergeUploads(f.uploads).catch(failed("클라우드의 올린 엑셀을 이 PC에 저장하지 못했습니다"));
   // 옛 확장은 채우기를 모른다. 화면만 최신으로 보이고, 새 확장 안내는 시작할 때 이미 띄웠다.
   if (!Object.keys(f.fill).length || isOlder(extVersion, FILL_EXT_VERSION)) return;
@@ -425,7 +424,7 @@ async function showOverview(extensionOk = true) {
   if (cloudView) uploads = withParts(cloudView.uploads);
   else {
     try { uploads = await store.loadAll(); if (seq !== renderSeq) return false; lastUploads = withParts(uploads); }
-    catch (e) { ok = false; uploads = lastUploads ?? {}; tell(`올린 엑셀 자료를 읽지 못해 마지막으로 읽은 자료로 보여 줍니다(${String((e as Error)?.message ?? e)}). 새로고침해 보세요.`); }
+    catch (e) { ok = false; uploads = lastUploads ?? {}; tell(STATUS.uploadsFailed(String((e as Error)?.message ?? e))); }
   }
   if (seq !== renderSeq) return false;
   let fromExt: Captures = cloudView ? cloudView.extension : {};
@@ -437,7 +436,7 @@ async function showOverview(extensionOk = true) {
     else {
       ok = false;
       fromExt = lastExt ?? {};
-      tell(`확장 프로그램에서 자료를 받지 못했습니다(${r.ok ? "응답 없음" : r.error}). ${lastExt ? "마지막으로 받은 자료로 보여 줍니다. " : ""}새로고침해 보세요.`);
+      tell(STATUS.extFailed(r.ok ? "응답 없음" : r.error, !!lastExt));
     }
   }
   // 둘 다 읽었을 때만 클라우드 최신본과 견준다. 확인하지 못했으면 이 PC 자료로 보이되 예상 기록은 남기지 않는다(옛 숫자가 기록되지 않게).
@@ -641,7 +640,7 @@ async function watchRun(idleSkip = false) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length })]);
       if (sawRunning || !idleSkip) await showOverview();
-      if (sawRunning && stopNote(r.value.steps)) tell(stopNote(r.value.steps));
+      if (sawRunning && stopNote(r.value.steps)) tell({ line: stopNote(r.value.steps) });
       // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
       if (sawRunning && failsBefore) showNewProblems(failsBefore);
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
@@ -694,7 +693,7 @@ let extVersion = "";
 async function collect(only?: string[]) {
   const btn = $("collect") as HTMLButtonElement;
   if (only && isOlder(extVersion, "0.11.0")) {
-    tell(`항목별 받기는 확장 0.11.0부터 됩니다(설치 ${extVersion || "확인 안 됨"}). 아래 「확장 다운로드」로 새 확장을 받아 바꾼 뒤 새로고침하세요. 위 「자료 수집」(전부 받기)은 지금도 됩니다.`);
+    tell(STATUS.oneNeedsNew(extVersion));
     return;
   }
   if (only && !only.length) return;
@@ -705,11 +704,10 @@ async function collect(only?: string[]) {
   const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only } : { type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
-    tell(!r.ok && r.error === "없음" ? "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요."
-      : !r.ok ? `확장 프로그램과 연결하지 못했습니다(${r.error}). 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.`
-      : r.value == null ? "확장 프로그램이 예전 것입니다. 아래 「확장 다운로드」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요."
-      : r.value.error ? `확장 프로그램이 모으기를 시작하지 못했습니다: ${r.value.error}`
-      : "확장 프로그램이 모으기를 시작하지 못했습니다. 잠시 뒤 다시 누르세요.");
+    tell(!r.ok && r.error === "없음" ? STATUS.noExt
+      : !r.ok ? STATUS.noLink(r.error)
+      : r.value == null ? STATUS.oldExt
+      : STATUS.notStarted(r.value.error));
     btn.disabled = false;
     syncSrcButtons();
     return;
@@ -778,7 +776,7 @@ async function start() {
   pinged = true;
   extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
-    tell("확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 업로드·백업」 탭에서 올리세요.");
+    tell(STATUS.noExt);
     // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
     const cv = await loadCloudView();
     if (cv.ok) {
@@ -788,7 +786,7 @@ async function start() {
       await transfer.reloadSplits();
       own.reloadSettings(); reportPage.reload();
       const at = seoulWhen(cv.backup.madeAt) ?? cv.backup.madeAt;
-      tell(`읽기 전용 보기입니다. 이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료(${at} 저장)를 보여 줍니다. 여기서 바꾼 값은 저장되지 않습니다.`);
+      tell(STATUS.viewOnly(at));
       $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
     }
     await showOverview(false);
@@ -804,7 +802,7 @@ async function start() {
     note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
     $("status").closest(".page-head")!.after(note);
   }
-  tell(LINKED); $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
+  tell(STATUS.linked); $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   // 확장 자료가 바뀌면(다른 탭 수집·평소 조회·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },

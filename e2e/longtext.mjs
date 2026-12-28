@@ -41,6 +41,13 @@ const scan = ({ keep, limit }) => {
     const walk = (n) => { for (const c of n.childNodes) { if (c.nodeName === "BR") flush(); else if (c.nodeType === 3) t += c.data; else if (inline(c)) walk(c); else if (c.nodeType === 1) flush(); } };
     walk(e); flush();
   }
+  // 쪽 제목 옆 글은 잘리지 않는 한 줄(사용자 2026-12-28 「맨 위에 자료에 설명은 한줄로 하게 해」).
+  for (const e of document.querySelectorAll(".page-head > .meta")) {
+    if (!e.getClientRects().length || !e.textContent.trim()) continue;
+    const r = document.createRange(); r.selectNodeContents(e);
+    const tops = new Set([...r.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round((x.top + x.bottom) / 2 / 8)));
+    if (tops.size > 1 && r.getBoundingClientRect().height > 26 || e.scrollWidth > e.clientWidth + 1) out.push([`제목 옆 글이 한 줄이 아님 ${at(e)}`, e.textContent.trim()]);
+  }
   // 줄로 나눈 글이 제 칸 밖으로 나가 옆 글자와 겹치는 곳.
   for (const e of document.querySelectorAll(".say > span, .ln")) {
     const box = e.closest("td, th, li, dd, p"); if (!box || !e.getClientRects().length || e.closest(keep)) continue;
