@@ -74,6 +74,27 @@ export function stopNote(steps: RunStep[]): string {
   return `수집을 멈췄습니다. ${done ? `끝난 ${done}단계는 새 자료로 바꿨고, ` : ""}나머지 ${stopped}단계는 예전 자료 그대로입니다.`;
 }
 
+/** 자료 화면 제목 옆 상태 글: line 은 그 자리에 보이는 짧은 한 줄(60자까지), more 는 까닭·덧붙임. */
+export interface Status { line: string; more?: string }
+const why = (e: string) => (e ? `까닭: ${e}` : "");
+/** 상태 글 모두 한 곳. 새 글도 여기에 짧은 한 줄로 더한다(view.test.ts 가 길이를 막음). */
+export const STATUS = {
+  linked: { line: "확장 연결됨" } as Status,
+  comparing: { line: "내 구글 클라우드에 더 최근 자료가 있는지 견주는 중입니다…" } as Status,
+  merged: { line: "다른 PC에서 받은 더 최근 자료를 내 구글 클라우드에서 가져와 보여 줍니다." } as Status,
+  noExt: { line: "확장이 없습니다. 아래 「확장 다운로드」로 설치한 뒤 새로고침하세요.", more: "급할 때는 「엑셀 업로드·백업」 탭에서 올리세요." } as Status,
+  oldExt: { line: "확장이 예전 것입니다. 아래 「확장 다운로드」로 바꾼 뒤 새로고침하세요." } as Status,
+  compareFailed: (e: string): Status => ({ line: "최신 자료를 확인하지 못해 이 PC에 있는 자료로 보여 줍니다. 새로고침해 보세요.", more: `다른 PC에서 받은 자료가 빠졌을 수 있습니다. ${why(e)}`.trim() }),
+  uploadsFailed: (e: string): Status => ({ line: "올린 엑셀을 읽지 못해 마지막으로 읽은 자료로 보여 줍니다. 새로고침해 보세요.", more: why(e) }),
+  extFailed: (e: string, had: boolean): Status => ({ line: had ? "확장이 답하지 않아 마지막으로 받은 자료로 보여 줍니다. 새로고침해 보세요." : "확장에서 자료를 받지 못했습니다. 새로고침해 보세요.", more: why(e) }),
+  oneNeedsNew: (ver: string): Status => ({ line: "항목별 받기는 새 확장에서 됩니다. 아래 「확장 다운로드」로 바꾼 뒤 새로고침하세요.", more: `확장 0.11.0부터 됩니다(설치 ${ver || "확인 안 됨"}). 위 「자료 수집」(전부 받기)은 지금도 됩니다.` }),
+  noLink: (e: string): Status => ({ line: "확장과 연결하지 못했습니다. 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.", more: why(e) }),
+  notStarted: (e = ""): Status => ({ line: "수집을 시작하지 못했습니다. 잠시 뒤 다시 누르세요.", more: why(e) }),
+  viewOnly: (at: string): Status => ({ line: `읽기 전용 보기: 클라우드 자료(${at} 저장), 바꾼 값은 저장되지 않습니다.`, more: "이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료를 보여 줍니다." }),
+};
+/** 한 줄 글은 그대로, 덧붙임은 PC에서는 숨기고(마우스를 올리면 보임) 휴대폰에서는 이어서 보인다(styles/20-layout.css .st-more). */
+export const statusHtml = (s: Status): string => esc(s.line) + (s.more ? `<span class="st-more"> ${esc(s.more)}</span>` : "");
+
 /** 지금 모으기 진행: 단계마다 한 줄(이름 · 상태 · 설명). */
 export function renderRun(st: RunStatus): string {
   if (!st.steps.length) return "";
