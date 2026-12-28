@@ -511,6 +511,7 @@ async function queryHr(m, ms) {
     if (early?.source === m.source) handOver({ ...early, auto: true }, {});
     early = null;
     r = await waiting;
+    if (!r.ok) r.noScreen = true;   // 누르는 단추가 없는 화면이라 자료가 안 왔으면 화면이 안 뜬 것이다(배경이 한 번 다시 연다)
   } else {
     if (m.fill === "earners") await fillEarners();
     r = await queryScreen(m.source, ms);

@@ -8,12 +8,12 @@ import type { Captures } from "../localstore";
 // 손자료: 실제 회사·사원 아님
 const pay = (y: number, m: number, code: string) => ({ da_date: `${y}${String(m).padStart(2, "0")}25`, no_acct: code, cd_acctit: "80200", nm_acctit: "직원급여", mn_bungae1: 3_000_000, mn_bungae2: 0, nm_remark: "", nm_project: "", nm_emp: `[${code}]갑` });
 const f = (사원코드: string, 일년된달: string, x: object = {}) => ({ 사원코드, 일년된달, 마지막달: "", 임원: 0, 청년끝: "", 고령: 0, 병역확인: 0, ...x });
-const run = (staff: object[] | null, extra: object = {}) => {
+const run = (staff: object[] | null, extra: object = {}, lastPay = true) => {
   const rows = [];
   for (let m = 1; m <= 11; m++) for (const c of ["0001", "0002", "0003", "0004", ...(m >= 6 ? ["0005"] : [])]) rows.push(pay(2026, m, c));
   const cap = {
     wehago_journal: { label: "", parts: { a: { at: "x", rows } } },
-    wehago_payroll: { label: "", parts: { "year=2025": { at: "x", rows: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => ({ 월: String(m).padStart(2, "0"), 인원: 3 })) } } },
+    ...(lastPay ? { wehago_payroll: { label: "", parts: { "year=2025": { at: "x", rows: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => ({ 월: String(m).padStart(2, "0"), 인원: 3 })) } } } } : {}),
     ...(staff ? { wehago_staff: { label: "", parts: { "year=2026": { at: "2026-12-28T00:00:00Z", rows: staff } } } } : {}),
   } as unknown as Captures;
   const m = buildClosing(cap, { founded: "2025-02-01", region: "수도권 안(과밀억제권역 밖)", industry: "전시·행사 대행업", independent: "아니오", sh_0_wage: "0001", ...extra } as ClosingAnswers, "20261217")!;
@@ -37,6 +37,11 @@ describe("사원등록 판정 → 통합고용 세액공제", () => {
   });
   it("작년 신고서에 적은 인원이 있으면 작년 인원은 그것으로", () => {
     expect(run(FACTS, { byYear: { 2026: { pr_heads: 2.5, pr_youth: 0.5 } } }).amount).toBe(0.5 * 7_000_000 + 0.5 * 14_500_000 + 2 * 8_500_000);
+  });
+  it("작년 인원을 모르면 사원등록이 있어도 작년 인원을 묻는다", () => {
+    const e = run(FACTS, { founded: "2020-02-01" }, false);
+    expect(e.verdict).toBe("확인 필요");
+    expect(e.checks.find((c) => c.label === "상시근로자 증가")!.ask).toContain("headcountPrev");
   });
   it("급여는 받았지만 명단에 없는 사원 코드를 알린다", () => {
     expect(run(FACTS.slice(0, 4)).checks.find((c) => c.label === "근로기간 1년 이상")!.detail).toContain("0005");

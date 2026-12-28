@@ -92,4 +92,9 @@ describe("사원등록은 열자마자 온 응답을 쓴다", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ source: "wehago_staff", auto: true, seq: 1 });
   });
+  it("끝내 자료가 오지 않으면 화면이 안 뜬 것으로 알려 한 번 다시 열게 한다", async () => {
+    const got = new Promise((r) => onAsk({ type: "queryHr", source: "wehago_staff", open: true, ms: 5000 }, { }, r));
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(await got).toMatchObject({ ok: false, noScreen: true });
+  });
 });

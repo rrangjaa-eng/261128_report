@@ -289,7 +289,7 @@ export function judgeCredits(ctx: Ctx) {
     const hc = hcNow !== null && hcPrev !== null && zone ? hireCredit({ year, zone, heads, youthUp: [num0("hcYouth"), num0("hcYouthPrev"), num0("hcYouthPrev2")], youthAdd: staff ? num0("hcYouthAdd") : null }) : null;
     // 사원등록을 받았으면 「늘었나」도 1년 이상 인원으로 본다.
     const now0 = staff?.[0], base1 = heads[1] ? freshBase(heads[1], year - 1) : null;
-    const up: Check = now0 && base1 ? { label: "상시근로자 증가", ok: heads[0]!.fresh! > base1.n, fixable: true, source: "자료",
+    const up: Check = now0 && base1 && hcPrev !== null ? { label: "상시근로자 증가", ok: heads[0]!.fresh! > base1.n, fixable: true, source: "자료",
       detail: `견주는 작년 인원 ${cnt(base1.n, 2)}명(${hcPrevText}) → 올해 근로기간 1년 이상 월평균 ${cnt(heads[0]!.fresh!, 2)}명(위하고 사원등록, 1년이 안 된 직원까지 세면 ${cnt(hcNow, 2)}명)` } : hcUp;
     // 올해 늘지 않아도 작년·재작년에 늘어난 인원을 유지하면 2·3년차 공제는 받는다.
     const carried = !!hc && hc.amount > 0 && up.ok === false;

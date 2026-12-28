@@ -38,7 +38,7 @@ export const SOURCES = {
   // 0.9.6: 인사 화면(원천세 신고서를 채울 만큼만, 사용자 2026-12-01). 응답 주소는 예전 확장(NEED)과 같다.
   // 사원·소득자 이름과 번호는 저장하지 않는다: 화면 안에서 달별 합계로 줄인 뒤에만 넘긴다(아래 REDUCE).
   wehago_payroll: { label: "위하고 급여 달별 합계", re: /\/swsa0105\/total\/?(\?|$)/ },
-  // 0.11.41: 사원등록(SWPM0108, 통합고용 세액공제 조건 확인). 사원 코드별 판정만 남긴다(아래 staffFacts, 사용자 카드 2026-12-28).
+  // 0.11.42: 사원등록(SWPM0108, 통합고용 세액공제 조건 확인). 사원 코드별 판정만 남긴다(아래 staffFacts, 사용자 카드 2026-12-28).
   wehago_staff: { label: "위하고 사원별 공제 조건", re: /\/swpm0108\/condition\/?(\?|$)/ },
   wehago_biz_income: { label: "위하고 사업소득 달별 합계", re: /\/swbu0103\/tab1\/?(\?|$)/ },
   wehago_other_income: { label: "위하고 기타소득 달별 합계", re: /\/swet0107\/other\/tab01\/?(\?|$)/ },
