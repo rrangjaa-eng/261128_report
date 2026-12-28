@@ -138,7 +138,7 @@ function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | 
 
   const f = (x: ClosingModel["prior"]): Record<string, number | null | undefined> => {
     if (!x) return {};
-    const cut = x.reduction === undefined && x.empCredit === undefined ? null : -((x.reduction ?? 0) + (x.empCredit ?? 0)), after = x.computed !== undefined && cut !== null ? x.computed + cut : null;
+    const cut = x.reduction === undefined && x.empCredit === undefined ? null : -((x.reduction ?? 0) + (x.empCredit ?? 0)), after = x.total ?? (x.computed !== undefined && cut !== null ? x.computed + cut : null);   // 신고서에는 이 둘 말고 다른 공제도 있을 수 있어 적힌 총부담세액이 먼저
     return { pretax: x.bookPretax, base: x.base, computed: x.computed, credits: cut, after, nong: x.nong, local: x.local, prepaid: x.paid === undefined ? null : -x.paid };
   };
   const last = f(m.prior), last2 = f(m.prior2);

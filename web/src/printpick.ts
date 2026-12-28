@@ -27,7 +27,7 @@ export const presetOf = (picked: readonly string[], now: string): "one" | "all" 
 type Kind = "" | "h" | "d" | "t" | "f";
 /** x = 글 칸(숫자가 아님) */
 export interface PaperTable { title: string; unit: boolean; first?: string; cols: { name: string; x: boolean }[]; rows: { name: string; kind: Kind; cells: string[] }[] }
-/** est = 예상한 세금이 든 서류, note = 무엇으로 거른 표인지. */
+/** est = 예상한 세금이 든 서류, note = 무엇으로 거른 표인지, 결산은 몇 년 결산인지. */
 export interface PaperDoc { name: string; est: boolean; note?: string; tables: PaperTable[] }
 
 const td = (v: string, x: boolean) => `<td class="${x ? "x" : "n"}">${esc(v || "—")}</td>`;
@@ -86,7 +86,9 @@ function readSheet(box: HTMLElement, item: PrintItem): PaperDoc | null {
 function readDoc(closing: ParentNode, item: PrintItem): PaperDoc | null {
   const xs = Array.from(closing.querySelectorAll<HTMLElement>(`[data-part-body="${item.id}"] > .sheets > section:not(.fs-more)`));
   const tables = xs.flatMap((s) => { const t = s.querySelector<HTMLTableElement>("table.fs"), h = s.querySelector("h3"); return t && h ? [readTable(t, nameOf(h), !!h.querySelector("small"), "")] : []; });
-  return tables.length ? { name: item.name, est: item.id !== "law", tables } : null;
+  // 결산할 해는 기준일의 해와 다를 수 있다(1~5월에 고르는 작년 결산). 화면은 위의 고르기에 해가 있지만 종이에는 없어 따로 적는다.
+  const year = closing.querySelector<HTMLElement>("[data-year]")!.dataset.year;
+  return tables.length ? { name: item.name, est: item.id !== "law", note: `${year}년 결산`, tables } : null;
 }
 
 export interface PrintHost {

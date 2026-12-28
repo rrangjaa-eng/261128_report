@@ -398,7 +398,7 @@ async function withExtension(vp) {
     for (const [h, n] of [["#results/pl", 1], ["#results/cost", 1], ["#results/proj", 0], ["#results/clients", 0], ["#watch", 1], ["#closing/tax", 1]]) {
       await closingGo(h); const c = await page.locator(pick).count(); if (c !== n) problems.push(`${h}: 인쇄 단추 ${c}개(기대 ${n}개)`);
     }
-    const sheets = () => page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4")].map((p) => { const b = p.querySelector(".paper-body"); return { name: p.querySelector("h1").textContent, rows: [...p.querySelectorAll("tbody tr")].length, over: Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth) }; }));
+    const sheets = () => page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4")].map((p) => { const b = p.querySelector(".paper-body"); return { name: p.querySelector("h1").textContent, info: p.querySelector(".paper-info").textContent, rows: [...p.querySelectorAll("tbody tr")].length, over: Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth) }; }));
     const screen = (id) => page.evaluate((x) => document.querySelectorAll(`#closing div[data-part-body="${x}"] > .sheets > section:not(.fs-more) > .fs > tbody > tr:not(.xr)`).length, id);
     await page.evaluate(() => { window.__print = window.print; window.__printed = 0; window.print = () => { window.__printed = document.querySelectorAll("#print-sheet .paper-a4").length; }; });
     await page.locator(pick).click();
@@ -409,6 +409,9 @@ async function withExtension(vp) {
     await page.locator('.pp-dialog [data-pp-set="all"]').click();
     const all = await sheets(), names = new Set(all.map((x) => x.name));
     if (names.size !== 10) problems.push(`전부: 항목 ${names.size}개(기대 10개)`);
+    // 결산할 해는 기준일의 해와 다를 수 있어(1~5월의 작년 결산) 종이에도 적는다
+    const year = await page.locator("#closing [data-year]").first().getAttribute("data-year");
+    const noted = new Set(all.filter((x) => x.info.includes(`${year}년 결산`)).map((x) => x.name)); if (noted.size !== 7) problems.push(`결산할 해를 적은 서류 ${noted.size}개(기대 7개)`);
     for (const x of all) if (x.over > 1) problems.push(`${x.name}: 종이를 ${x.over}px 넘침`);
     const label = await page.locator("[data-pp-go]").textContent();
     const band = await page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4 tbody tr")].find((r) => r.cells[0].textContent === "법인세율 구간")?.cells[1].textContent.split("\n").length ?? 0);

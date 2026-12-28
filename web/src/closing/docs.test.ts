@@ -64,6 +64,12 @@ describe("법인세 계산서", () => {
     expect(line(p, "감면·공제").v[2]).toBe(-1_000_000);
     expect(line(p, "세전이익").v[2]).toBe(null);   // 신고서에 안 넣은 값은 지어내지 않는다
   });
+  // 신고서에는 감면·고용공제 말고 다른 공제도 있을 수 있어, 둘만 빼면 신고한 세금보다 커진다(PR 438 자동 검토).
+  it.each([[{ pr_total: 6_500_000 }, 6_500_000], [{}, 8_000_000]])("작년 법인세는 신고서의 총부담세액, 그 칸이 비었을 때만 산출세액에서 공제를 뺀 값 %j", (extra, tax) => {
+    const x = buildClosing(caps, { pr_computed: 9_000_000, pr_reduction: 1_000_000, pr_local: 800_000, ...extra }, "20261130")!;
+    const q = closingDocs(x, { taxes: buildTaxes(caps, "20261130", x.schedule), law: lawModel(2026, undefined) }).tax.panes.find((y) => y.title === "법인세 계산서")!;
+    expect([line(q, "법인세").v[2], line(q, "한 해 세금 모두").v[2]]).toEqual([tax, tax + 800_000]);
+  });
   it("세무조정 항목을 더하면 세무조정, 세금을 더하면 한 해 세금", () => {
     for (const c of [0, 1]) {
       expect(add(kids(p, "세무조정"), c)).toBe(line(p, "세무조정").v[c]);
