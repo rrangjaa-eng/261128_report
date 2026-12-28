@@ -9,15 +9,15 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext();
 ctx.setDefaultTimeout(90000);
 
-async function openReport(screen, before = async () => {}) {
+async function openReport(screen, before = async () => {}, hash = "#report/" + screen, first = "#report-confirm") {
   const page = await ctx.newPage();
   await fakeExtension(page, makeCaptures());
   await fakeApi(page, { latest: makeLatest(), extension: true, log: { unknownApi: [], worklogPosts: [] } });
   await before(page);
   await page.addInitScript(() => { // 실제 브라우저처럼 인쇄 창이 닫히면 afterprint 를 보낸다.
     window.print = () => { window.printRequested = true; window.dispatchEvent(new Event("afterprint")); }; });
-  await page.goto(server.url + "/#report/" + screen);
-  await page.locator("#report-confirm").waitFor();
+  await page.goto(server.url + "/" + hash);
+  await page.locator(first).first().waitFor();
   return page;
 }
 
@@ -133,14 +133,40 @@ try {
   await slow.waitForTimeout(1500);   // 처음 여는 계산이 이어서 끝나 다시 그려도 「확정 완료」가 풀리지 않는다
   assert.equal(await slow.locator("#report-confirm").textContent(), "확정 완료");
   assert.equal((await counts(slow))[0], had + 1);
+  // 이름을 고친 직후, 서버 저장이 끝나기 전에 확정해도 고친 이름으로 남는다.
+  let put; const putHeld = new Promise((r) => { put = r; });
+  await slow.unroute("**/api/worklog");
+  await slow.route("**/api/worklog", async (route) => { if (route.request().method() === "GET") return route.fallback(); await putHeld; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: 200, generation: "2" }) }); });
+  await slow.locator("#report-who").click();
+  await slow.locator('input[name="from-name"]').fill("자차카");
+  await slow.locator('dialog[open]:has(input[name="from-name"]) button[value="ok"]').click();
+  await submit(slow);
+  assert.match(await who(slow), /자차카 실장/);
+  assert.equal((await counts(slow))[0], had + 2);
+  put();
+  // 경영관리 보고를 바로 열고 일지가 늦게 와도 적은 이름으로 바뀐다. 가장 긴 이름도 표가 넘치지 않는다.
+  const log20 = "가".repeat(20), long = { from: { dept: log20, name: log20, title: log20, at: "2026-01-01T00:00:00Z" }, to: { dept: log20, name: log20, title: log20, at: "2026-01-01T00:00:00Z" } };
+  const mgmt = await openReport("week", (page) => page.route("**/api/worklog", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await new Promise((r) => setTimeout(r, 4000)); await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: 200, data: { version: 1, entries: [], cases: [], reports: [], todos: [], paper: long }, generation: "1" }) });
+  }), "#mgmt/week", "#mgmt .kdoc-info");
+  assert.match(await mgmt.locator("#mgmt .kdoc-info").first().innerText(), /재무 담당/);
+  await mgmt.locator("#mgmt-print").click();   // 인쇄도 이름을 다 읽은 뒤에
+  await mgmt.locator("#mgmt .kdoc-info", { hasText: log20 }).first().waitFor();
+  await mgmt.waitForFunction(() => window.printRequested);
+  const wide = (page, root) => page.evaluate((r) => { const t = document.querySelector(`${r} .kdoc-info`), d = t.closest(".doc"); return t.getBoundingClientRect().right - d.getBoundingClientRect().right; }, root);
+  assert.ok(await wide(mgmt, "#mgmt") <= 0, `경영관리 표 넘침 ${await wide(mgmt, "#mgmt")}`);
+  await go(mgmt, "week"); await mgmt.locator("#report .kdoc-info", { hasText: log20 }).first().waitFor();
+  assert.ok(await wide(mgmt, "#report") <= 0, `대표 보고 표 넘침 ${await wide(mgmt, "#report")}`);
   // 못 읽었으면 화면에만 알리고 기본 이름으로 확정하지 않는다.
   const broken = await openReport("week", (page) => page.route("**/api/worklog", (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" })));
   await broken.locator("#report-who-miss").waitFor();
   await broken.locator("#report-confirm").click();
   await broken.getByText("작성·수신 이름을 읽지 못했습니다").waitFor();
-  assert.equal((await counts(broken))[0], had + 1);
+  assert.equal((await counts(broken))[0], had + 2);
   await broken.locator("#report-who").click();
   await broken.getByText("작성·수신 정보를 열 수 없습니다").waitFor();
+  await broken.evaluate(() => { location.hash = "#mgmt/week"; }); await broken.locator("#mgmt-who-miss").waitFor(); await go(broken, "week");
   await broken.emulateMedia({ media: "print" });
   assert.equal(await broken.locator("#report-who-miss").isVisible(), false);
   console.log("작성·수신 이름: 고치기, 확정본 그대로, 읽기 전 확정, 못 읽음 알림 통과");

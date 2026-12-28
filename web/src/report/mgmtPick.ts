@@ -69,8 +69,8 @@ export function prunePicked(picked: Picked, bases: Basis[]): void {
 export interface PickDoc { bases: Basis[]; rec: Recon[] }
 
 /** 목차·줄 고르기·인쇄 방식을 문서에 붙인다. 인쇄 방식: 전체(요약 대조표+모든 항목+붙임) / 고른 것만(맨 앞 「고른 근거 요약」+고른 묶음·줄).
- *  화면 전용 글(설명·목차·고르기 칸)은 .no-print 라 어느 쪽이든 종이에 나오지 않는다. */
-export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked: Picked, onPrint: (mode: "all" | "pick") => void): { drawn: () => void } {
+ *  화면 전용 글(설명·목차·고르기 칸)은 .no-print 라 어느 쪽이든 종이에 나오지 않는다. ready: 인쇄해도 되는지(작성·수신 이름을 다 읽었는지). */
+export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked: Picked, ready: () => Promise<boolean>, onPrint: (mode: "all" | "pick") => void): { drawn: () => void } {
   let mode: "all" | "pick" = "all";
   const refresh = () => {
     const d = doc();
@@ -97,8 +97,8 @@ export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked
       refresh();
       return;
     }
-    if (t.id === "mgmt-print-pick" && picked.size) run("pick");
-    if (t.id === "mgmt-print") run("all");
+    if (t.id === "mgmt-print-pick" && picked.size) void run("pick");
+    if (t.id === "mgmt-print") void run("all");
   });
   root.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
@@ -168,6 +168,6 @@ export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked
   addEventListener("afterprint", reset);
   // afterprint 가 오지 않는 브라우저도 있다(closing/printsheet.ts 와 같음): 인쇄 창이 닫힌 뒤(print 는 닫힐 때까지 멈춤) 한 번 더 되돌린다.
   // 안 그러면 「고른 것 인쇄」 뒤 Ctrl+P 가 고른 것만 찍는다.
-  function run(md: "pick" | "all") { mode = md; onPrint(md); print(); setTimeout(reset, 0); }
+  async function run(md: "pick" | "all") { if (!(await ready())) return; mode = md; onPrint(md); print(); setTimeout(reset, 0); }
   return { drawn };
 }

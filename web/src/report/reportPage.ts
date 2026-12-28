@@ -301,9 +301,10 @@ function kindTabs(o: BarOpts): string {
 }
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
  *  기간 고르기는 칸 하나(◀▶는 그 칸의 옆 기간으로). 인쇄할 때는 모두 숨는다. */
-const WHO_MISS = "업무일지를 읽지 못해 작성·수신에 기본 이름이 적혀 있습니다. 새로고침한 뒤 제출하세요.";
-/** 작성·수신 이름(업무일지가 가진 값 하나). known: 이름을 읽었는지. ready: 처음 읽기가 끝남. edit: 업무 보고와 같은 창을 연다. */
-export interface WhoSource { get: () => { paper: Who; known: boolean }; ready: Promise<unknown>; edit: () => void }
+const WHO_MISS = "업무일지를 읽지 못해 작성·수신 이름이 적어 둔 것과 다를 수 있습니다. 새로고침한 뒤 제출하세요.";
+const whoMissHtml = (id: string) => `<p class="meta no-print report-miss" id="${id}" role="alert">${say(WHO_MISS)}</p>`;
+/** 작성·수신 이름(업무일지가 가진 값 하나). known: 이름을 읽었는지. settle: 다 읽을 때까지 기다린 값(답이 없으면 5초까지). edit: 업무 보고와 같은 창을 연다. */
+export interface WhoSource { get: () => { paper: Who; known: boolean }; settle: () => Promise<{ paper: Who; known: boolean }>; edit: () => void }
 export interface BarOpts { /** 「작성·수신 정보」 단추 */ who?: boolean; tab: "report" | "mgmt"; screen: Screen; /** 보고서 목록 줄(종류 단추 옆 상태) */ rows?: ReportRow[]; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; /** 태그만 쓴다(&amp; 같은 문자 참조는 title 에서 두 번 바뀜) */ state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; canConfirm?: boolean; /** 인쇄 단추 글자(기본 「PDF·인쇄」) */ printLabel?: string; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
 export function reportBar(o: BarOpts): string {
   const base = o.tab === "report" ? "대표 보고" : "경영관리 보고";
@@ -378,7 +379,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   let drawn = 0;   // 그린 차례(뒤에서 센 값을 옛 화면에 넣지 않게)
   let sentHtml: string | undefined;   // 이 화면에서 마지막으로 확정한 문서 글
   let confirming = false;   // 제출 확정을 저장하는 중(두 번 눌러 두 판이 남지 않게)
-  let whoTried = false, whoDrawn: string | null = null;   // 작성·수신 이름을 읽어 봤는지 · 마지막에 그린 이름
+  let whoTried = false, whoWait = false;   // 작성·수신 이름 읽기가 끝났는지(답이 없어도 5초 뒤) · 인쇄 전에 기다리는 중
+  const whoDrawn: { report?: string; mgmt?: string } = {};   // 두 화면이 저마다 마지막에 그린 이름
   let edHtml = "";   // 옆 칸 「고친 곳」(지금 보고에만)
   let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
   let lastMgmt: MgmtDoc | null = null;   // 마지막으로 그린 경영관리 보고(목차·고른 것 인쇄가 씀)
@@ -505,17 +507,29 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const whoMiss = () => whoTried && ui.who?.get().known === false;
   const whoKey = () => `${whoMiss()}|${whoLine(ui.who?.get().paper)}`;
   /** 업무일지가 바뀌었을 때: 작성·수신 이름이 달라졌을 때만 다시 그린다. */
-  function whoChanged() { if (whoDrawn !== null && whoDrawn !== whoKey()) { void keepSide(draw); drawMgmt(); } }
-  void ui.who?.ready.then(() => { whoTried = true; whoChanged(); });
-  /** 인쇄·확정 전: 이름을 다 읽을 때까지 기다린다(기본 이름으로 굳지 않게). 서버가 답하지 않으면 5초까지만. */
-  const whoReady = () => whoTried || !ui.who ? Promise.resolve() : Promise.race([ui.who.ready.then(() => {}), new Promise<void>((r) => { setTimeout(r, 5000); })]);
+  function whoChanged() {
+    const k = whoKey();
+    if (whoDrawn.mgmt !== undefined && whoDrawn.mgmt !== k) drawMgmt();
+    // 줄을 고치던 창이 열려 있으면 다시 그리지 않는다(적던 값이 사라짐). 인쇄·확정 전에 다시 불러 맞춘다.
+    if (whoDrawn.report !== undefined && whoDrawn.report !== k && !el.querySelector("#ed-dialog[open]")) void keepSide(draw);
+  }
+  void ui.who?.settle().then(() => { whoTried = true; whoChanged(); });
+  /** 인쇄 전: 이름을 다 읽고 화면에 그렸는지. 기다리는 동안 다른 화면으로 갔거나 이미 기다리는 중이면 인쇄하지 않는다. */
+  async function printReady(): Promise<boolean> {
+    if (whoWait) return false;
+    const at = location.hash;
+    whoWait = true;
+    try { await ui.who?.settle(); } finally { whoWait = false; }
+    whoChanged();
+    return location.hash === at;
+  }
   function drawSide() { const box = el.querySelector("#report-check"); if (box) box.innerHTML = ui.side(); }
   function draw() {
     const r = route();
     if (!r) return;
     submittable = null;
     extraHtml = "";
-    edHtml = ""; drawn++; whoDrawn = whoKey();
+    edHtml = ""; drawn++; whoDrawn.report = whoKey();
     const rows = listRows();
     const { data, captures } = own.state();
     const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
@@ -569,7 +583,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (key) submittable = { screen: r.screen, key };
     const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, who: !!ui.who && !backend.isView?.(), edits: liveEdits(edSt).length, miss: data.missing.length });
     if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn);
-    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? `<p class="meta no-print report-miss" id="report-who-miss" role="alert">${say(WHO_MISS)}</p>` : ""}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? whoMissHtml("report-who-miss") : ""}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     if (!raw.past) markEdits();
     // 방금 확정한 문서와 글이 같으면 「확정 완료」. 그 뒤 자료가 다시 계산돼 새로 그려도 풀리지 않고, 이름이나 숫자가 달라지면 다시 확정할 수 있다.
     const sent = el.querySelector<HTMLButtonElement>("#report-confirm");
@@ -583,6 +597,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     mgmtTurn++;
     const r = route("mgmt");
     if (!r || !mgEl) return;
+    whoDrawn.mgmt = whoKey();
     const { data, captures } = own.state();
     const sub = r.arg ? `/${encodeURIComponent(r.arg)}` : "";
     const link = `<a class="report-basis" href="#report/${r.screen}${sub}">대표 보고로</a>`;
@@ -619,7 +634,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 고른 것만 인쇄·근거 전표 줄까지(사용자 2026-12-17). 어긋남이 있으면 인쇄를 모두 막는다.
     // 왼쪽 칸: 인쇄 고르기(고른 것만 인쇄·근거 전표 줄까지) + 근거 목차. 위 줄은 「전체 인쇄」만(위 줄이 넘치지 않게).
     const tools = bad ? "" : `<div class="mg-print"><button type="button" class="rv-btn pri" id="mgmt-print-pick"${picked.size ? "" : " disabled"}>고른 <b>${picked.size}</b>개 인쇄</button><label class="rv-chk" title="켜면 전체 인쇄에도 근거 전표 목록을 펼칩니다(고른 것만 인쇄는 늘 펼침)"><input type="checkbox" id="mgmt-ev"> 근거 전표 줄까지 <span class="mg-evn" id="mgmt-ev-n"></span></label></div>`;
-    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${doc.html}</div></div>`;
+    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${whoMiss() ? whoMissHtml("mgmt-who-miss") : ""}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${doc.html}</div></div>`;
     const evN = mgEl.querySelectorAll(".mgdoc table.mg-evt tbody tr").length, evEl = mgEl.querySelector("#mgmt-ev-n");
     if (evEl) evEl.textContent = evN ? `(${cnt(evN)}줄, 약 ${cnt(evPages(evN))}쪽 더)` : "(없음)";
     pickUi?.drawn();
@@ -660,6 +675,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     });
     hist = nextHist;
     arch = nextArch;
+    sentHtml = html;   // 실제로 보관한 글
     return out;
   }
 
@@ -778,7 +794,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   stepClick(el);
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
-    if (t.id === "report-print") { await whoReady(); print(); return; }
+    if (t.id === "report-print") { if (await printReady()) print(); return; }
     if (t.id === "report-who") { ui.who?.edit(); return; }
     if (t.dataset.exOrder !== undefined) { ordering = !ordering; await keepSide(draw, "[data-ex-order]"); return; }
     if (t.dataset.exMove) {
@@ -798,13 +814,14 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       const key = submittable?.key, same = () => submittable?.key === key && submittable?.screen === r.screen && route()?.screen === r.screen;
       confirming = t.disabled = true;
       try {
-        await whoReady();
-        if (!same()) return;   // 기다리는 동안 다른 보고로 옮김: 그 보고를 확정하지 않는다
-        if (ui.who?.get().known === false) throw new Error("작성·수신 이름을 읽지 못했습니다. 새로고침한 뒤 다시 확정하세요");
+        const w = await ui.who?.settle();
+        whoChanged();   // 보관하는 것은 화면의 글이므로, 방금 바뀐 이름까지 그린 뒤에 남긴다
+        if (!same()) throw new Error("확인하는 동안 다른 보고로 옮겼습니다. 그 보고로 돌아가 다시 누르세요");
+        if (w?.known === false) throw new Error("작성·수신 이름을 읽지 못했습니다. 새로고침한 뒤 다시 확정하세요");
         const snap = await saveSnap();
         if (!snap) throw new Error("자료와 기존 기록을 다시 불러온 뒤 확인하세요");
         onEvent?.(reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...snap, ...(r.screen === "team" ? { team: r.arg } : {}) }));
-        if (same()) { sentHtml = docHtml(); draw(); }
+        if (same()) draw();
       } catch (e) {
         t.disabled = false; el.querySelector<HTMLButtonElement>("#report-confirm")?.removeAttribute("disabled");
         failed("제출본을 저장하지 못했습니다")(e);
@@ -872,7 +889,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   if (mgEl) {
     addEventListener("hashchange", drawMgmt);
     stepClick(mgEl);
-    pickUi = mountPicker(mgEl, () => lastMgmt, picked, (mode) => {
+    pickUi = mountPicker(mgEl, () => lastMgmt, picked, printReady, (mode) => {
       const r = route("mgmt");
       if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
     });
