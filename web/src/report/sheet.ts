@@ -89,6 +89,7 @@ function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: Pa
     if (d.bk) return `[data-bk="${q(d.bk)}"]`;
     if (d.upDel) return `[data-up-del="${q(d.upDel)}"]${d.file === undefined ? ":not([data-file])" : `[data-file="${q(d.file)}"]`}`;
     if (d.upPick !== undefined) return `[data-up-pick="${q(d.upPick)}"]`;
+    if (e.matches(".ft-q")) return ".ft-q";
     if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
     return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
   };

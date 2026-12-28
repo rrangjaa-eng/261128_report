@@ -66,7 +66,7 @@ CI(`.github/workflows/deploy.yml`):
 2. 만들기·고치기: `test-driven-development`. 실패하는 테스트를 먼저 쓰고 실패를 본 뒤 고친다.
 3. 버그·테스트 실패·CI 실패: `systematic-debugging`. 원인을 찾기 전에 고치지 않는다.
 4. 확인: `verification-before-completion`. typecheck·test·build 를 새로 돌려 결과를 본 뒤에만 「됐다」고 말한다. 숫자·화면이 바뀔 수 있는 고침은 `node scripts/real-check.mjs` 로 실제 자료의 전·후를 견준다(같으면 0, 다르면 1, 못 견주면 2). 화면 겉모양은 이 검사가 보지 않으므로 화면 사진으로 대조한다.
-5. 머지 전: `requesting-code-review`. 지적은 고치거나 까닭을 들어 반박한다.
+5. 머지 전: `requesting-code-review`. 지적은 고치거나 까닭을 들어 반박한다. 자동 검토(코덱스)는 초안을 ready로 바꿀 때 시작된다. 끝나지 않았거나 해결하지 않은 지적 대화가 있으면 머지되지 않는다(`scripts/review-gate.mjs`, `.github/main-ruleset.json`). ready 뒤에 커밋을 올렸으면 초안으로 바꿨다가 다시 ready로 해서 새로 검토받는다. 「응답 없음」으로 풀린 PR은 머지 카드에 그렇게 적는다. 나온 지적과 고친 내용은 사용자에게도 쉬운 말로 알린다.
 6. 머지·배포: 점검을 다 통과해도 매번 사용자 확인 뒤.
 
 결정이 생기면 그 작업 PR에서 `docs/rules/`의 맞는 주제 파일(숫자·업무 규칙)이나 `docs/design/STANDARD.md`(모양)도 함께 고친다.

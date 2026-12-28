@@ -127,14 +127,46 @@ describe("서버가 기록을 끝까지 못 채웠을 때(사후 검토 2026-12-
 });
 
 describe("줄 기록은 한 번 받아 함께 쓴다", () => {
-  it("동시에 물으면 한 번만 받고, 5분 안에는 받은 것을, 새로 달라면 다시 받는다", async () => {
+  it("동시에 물으면 한 번만 받고, 5분 안에는 받은 것을 준다. 자료가 바뀌었으면 다시 받는다", async () => {
     let n = 0;
     const src = planLogSource(async () => ({ log: { version: 1, from: null, at: `${++n}`, last: "", lines: {} } }));
     expect(src.has()).toBe(false);
     const [a, b] = await Promise.all([src.get(), src.get()]);
     expect([a.log?.at, b.log?.at, n, src.has()]).toEqual(["1", "1", 1, true]);
     expect((await src.get()).log?.at).toBe("1");
-    expect((await src.get(true)).log?.at).toBe("2");
+    src.expire();
+    expect((await src.get()).log?.at).toBe("2");
+  });
+  it("받는 사이 자료가 바뀌면 앞서 물은 곳도 새로 받은 것을 받는다", async () => {
+    const answers: ((at: string) => void)[] = [];
+    const src = planLogSource(() => new Promise((ok) => { answers.push((at) => ok({ log: { version: 1, from: null, at, last: "", lines: {} } })); }));
+    const first = src.get();
+    src.expire();
+    const second = src.get();
+    answers[1]!("새것"); answers[0]!("옛것");
+    expect([(await first).log?.at, (await second).log?.at, (await src.get()).log?.at]).toEqual(["새것", "새것", "새것"]);
+    expect(answers).toHaveLength(2);
+  });
+  it("새로 받기에 실패한 뒤 앞서 물은 답이 늦게 와도 또 받지 않고, 모두 같은 답을 받는다", async () => {
+    const answers: ((r: { log: null; error: string } | { log: PlanLog }) => void)[] = [];
+    const src = planLogSource(() => new Promise((ok) => { answers.push(ok); }));
+    const first = src.get();
+    src.expire();
+    const second = src.get();
+    answers[1]!({ log: null, error: "연결" });
+    expect((await second).error).toBe("연결");
+    answers[0]!({ log: { version: 1, from: null, at: "옛것", last: "", lines: {} } });
+    expect((await first).error).toBe("연결");
+    expect(answers).toHaveLength(2);
+  });
+  it("서버 기록이 새로 채워지면 듣고 있는 화면에 모두 알리고, 화면들은 한 번만 받아 함께 쓴다", async () => {
+    let n = 0;
+    const src = planLogSource(async () => ({ log: { version: 1, from: null, at: `${++n}`, last: "", lines: {} } }));
+    await src.get();
+    const heard: Promise<string | null | undefined>[] = [];
+    for (let i = 0; i < 2; i++) src.onRenew(() => { heard.push(src.get().then((r) => r.log?.at)); });
+    src.renew();
+    expect(await Promise.all(heard)).toEqual(["2", "2"]);
   });
   it("못 받았거나 끝까지 못 채운 것은 두고 쓰지 않는다: 다시 물으면 다시 받는다", async () => {
     let n = 0;
