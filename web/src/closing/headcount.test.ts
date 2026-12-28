@@ -103,7 +103,7 @@ describe("사원별 공제 조건(위하고 사원등록 판정)으로 세기", 
     expect(readStaff(undefined)).toBeNull();
   });
   it("옛 기준에서도 임원은 입사한 달부터 뺀다", () => {
-    const hc = headcountOf({ year: 2025, lines: [], payroll: [{ 월: "11", 인원: 4 }, { 월: "12", 인원: 5 }], uptoMonth: 12, firstMonth: 11, excludeCodes: [], officers: [{ code: "0009", from: "202512" }] })!;
+    const hc = headcountOf({ year: 2025, lines: [], payroll: [{ 월: "11", 인원: 4 }, { 월: "12", 인원: 5 }], uptoMonth: 12, firstMonth: 11, excludeCodes: [], officers: [{ code: "0009", from: "202512", last: "" }] })!;
     expect(hc.months.map((m) => m.n)).toEqual([4, 4]);
   });
 });
@@ -115,5 +115,20 @@ describe("StaffPay 달 직원 수·1인당(모름은 null)", () => {
   });
   it("perHead: 직원 급여 합 ÷ 직원 수, 모르는 달은 null", () => {
     expect([sp.perHead("202601"), sp.perHead("202602"), sp.perHead("202603")]).toEqual([3_000_000, null, null]);
+  });
+});
+
+describe("종전 규정의 청년 등 감소·받은 달", () => {
+  const H = (old: number, oldYouth: number) => ({ old, fresh: 0, oldYouth, freshYouth: 0 });
+  it("청년 등이 처음 공제받은 해보다 줄면 청년 등 몫은 그해부터 없다(전체는 유지)", () => {
+    expect(hireCredit({ year: 2026, zone: "수도권", heads: [H(6, 1), H(6, 2), H(4, 0), H(4, 0)] })).toMatchObject({ amount: 0, youthFell: true });
+    expect(hireCredit({ year: 2026, zone: "수도권", heads: [H(6, 0), H(6, 1), H(4, 0), H(4, 0)] })).toMatchObject({ amount: 8_500_000, youthFell: true });
+    expect(hireCredit({ year: 2026, zone: "수도권", heads: [H(6, 1), H(6, 1), H(4, 0), H(4, 0)] }).amount).toBe(8_500_000 + 14_500_000);
+  });
+  it("「계속 청년」은 받은 해의 12월까지만 믿고, 예전 명단의 마지막 달은 서울 날짜로", () => {
+    const row = (code: string) => ({ 사원코드: code, 일년된달: "202401", 마지막달: "", 임원: 0, 청년끝: "999912", 고령: 0, 병역확인: 0 });
+    const s = readStaff({ a: { at: "2026-12-31T20:00:00Z", rows: [row("1")] }, b: { at: "2027-03-01T00:00:00Z", rows: [row("2")] } })!;
+    expect(s.find((x) => x.code === "2")!.youthEnd).toBe("202712");
+    expect(s.find((x) => x.code === "1")).toMatchObject({ last: "202701", youthEnd: "202712" });
   });
 });

@@ -56,6 +56,10 @@ describe("사원등록 판정", () => {
     expect(one({ no_social: "650402-1" }).고령).toBe(0);
     expect(one({ no_social: "050310-4" }).고령).toBe(0);
   });
+  it("직급 번호와 직책 번호가 겹쳐도 따로 본다", () => {
+    const o = { rank: [{ position_rank_no: 1, position_rank_name: "대표이사" }], position: [{ position_rank_no: 1, position_rank_name: "팀원" }], emp: [emp({ rank_no: 1, position_rank_no: 1 }), emp({ cd_emp: "0003", rank_no: 7, position_rank_no: 1 })] };
+    expect(staffFacts(o, NOW).map((x) => x.임원)).toEqual([1, 0]);
+  });
   it("임원은 직급·직책 이름으로 본다", () => {
     expect(one({ rank_no: 9 }).임원).toBe(1);
     expect(one({}).임원).toBe(0);
@@ -64,7 +68,8 @@ describe("사원등록 판정", () => {
     const rows = staffFacts({ emp: [{ code: "0001", name: "가나다" }] }, NOW);
     expect(rows).toEqual([{ 진단: 1, 줄수: 1, 칸: "code,name" }]);
     expect(staffFacts(data({ cd_emp: "1", nm_krname: "가", da_enter: "20250101" }), NOW)[0].진단).toBe(1);   // 주민번호 칸이 통째로 없음
-    expect(wehagoRows(JSON.stringify({ data: { list: [] } }), "wehago_staff")).toBe(null);
+    expect(wehagoRows(JSON.stringify({ data: { list: [] } }), "wehago_staff")).toEqual([{ 진단: 1, 줄수: 1, 칸: "list" }]);   // 응답 모양이 바뀜: 칸 이름만 알림
+    expect(wehagoRows("[]", "wehago_staff")).toBe(null);
     expect(staffFacts(data(), NOW)).toEqual([]);
   });
 });

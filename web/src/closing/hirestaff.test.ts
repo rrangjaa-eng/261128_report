@@ -43,6 +43,19 @@ describe("사원등록 판정 → 통합고용 세액공제", () => {
     expect(e.verdict).toBe("확인 필요");
     expect(e.checks.find((c) => c.label === "상시근로자 증가")!.ask).toContain("headcountPrev");
   });
+  const OLD = f("0009", "202001", { 임원: 1, 마지막달: "202212" });
+  it("그만둔 임원은 그만둔 뒤 달의 인원에서 빼지 않는다", () => {
+    expect(run([...FACTS, OLD]).amount).toBe(run(FACTS).amount);
+    expect(run([...FACTS, { ...OLD, 마지막달: "" }]).amount).not.toBe(run(FACTS).amount);   // 재직 중이면 뺀다
+  });
+  it("입사일을 모르는 임원은 급여 화면 인원에서 빼지 않는다(작년 인원을 줄여 공제가 커지지 않게)", () => {
+    expect(run([...FACTS, { ...OLD, 일년된달: "", 마지막달: "" }]).amount).toBe(run(FACTS).amount);
+  });
+  it("뺄 사람 답은 작년·올해에서 똑같이 빼고, 사원등록이 있으면 예전 답(hcOther)은 쓰지 않는다", () => {
+    expect(run(FACTS, { byYear: { 2026: { hcOther: 1 } } }).amount).toBe(run(FACTS).amount);
+    // 올해 3−1 = 2명, 작년 2−1 = 1명 → 늘어난 1명 그대로. 작년 1명은 청년
+    expect(run(FACTS, { byYear: { 2026: { hcKin: 1 } } }).amount).toBe(4_000_000 + 14_500_000);
+  });
   it("급여는 받았지만 명단에 없는 사원 코드를 알린다", () => {
     expect(run(FACTS.slice(0, 4)).checks.find((c) => c.label === "근로기간 1년 이상")!.detail).toContain("0005");
   });

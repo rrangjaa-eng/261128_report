@@ -341,10 +341,11 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const shCodes = Object.entries(A).flatMap(([k, v]) => (/^sh_\d+_wage$/.test(k) && typeof v === "string" && /^\d+$/.test(v) ? [v] : []));
   const founded = foundedOf(A.founded);
   const payrollOf = (y: number) => c.wehago_payroll?.parts?.[`year=${y}`]?.rows?.filter((r) => !r.진단) ?? null;
-  // 사원등록 판정(1년이 되는 달·청년 등·임원). 「뺄 사람」 답(hcOther)이 있으면 옛 기준 인원에서 임원은 그 답에 든 것으로 보고 따로 빼지 않는다.
+  // 사원등록 판정(1년이 되는 달·청년 등·임원)이 있으면 임원은 근무한 달만 빼고(입사일을 모르면 빼지 않음) 그 밖에 뺄 사람은 답 hcKin, 없으면 답 hcOther(임원까지 든 수).
+  // 뺄 사람 수는 작년·올해, 옛 기준·새 기준에서 똑같이 뺀다.
   const facts = readStaff(c.wehago_staff?.parts);
-  const officers = numA("hcOther") === null ? (facts ?? []).filter((f) => f.officer && !shCodes.some((x) => sameEmp(x, f.code))).map((f) => ({ code: f.code, from: hiredFrom(f) })) : [];
-  const hcArg = { excludeCodes: shCodes, other: numA("hcOther") ?? 0, officers };
+  const officers = (facts ?? []).filter((f) => f.officer && f.since && !shCodes.some((x) => sameEmp(x, f.code))).map((f) => ({ code: f.code, from: hiredFrom(f), last: f.last }));
+  const hcArg = { excludeCodes: shCodes, other: numA(facts ? "hcKin" : "hcOther") ?? 0, officers };
   const firstOf = (y: number) => (founded?.y === y ? founded.m : 1), before = (y: number) => !!founded && founded.y > y;
   const closedM = Number(yearBasis.date.slice(4, 6)), Y = st.year;
   const headsOf = (y: number, ls: JournalLine[], upto = 12) => before(y) ? null : headcountOf({ ...hcArg, year: y, lines: ls, payroll: payrollOf(y), uptoMonth: upto, firstMonth: firstOf(y) });

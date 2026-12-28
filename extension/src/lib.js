@@ -164,7 +164,10 @@ export function staffFacts(o, now = new Date()) {
   const rows = o.emp.filter(isObj), people = rows.filter((e) => String(e.nm_krname ?? "").trim() && String(e.cd_emp ?? "").trim());
   const has = (k) => people.some((e) => k in e);
   if (rows.length && !(people.length && has("da_enter") && has("da_retire") && has("no_social"))) return shapeOnly(rows);
-  const title = new Map([...(o.rank ?? []), ...(o.position ?? [])].filter(isObj).map((x) => [String(x.position_rank_no), String(x.position_rank_name ?? "")]));
+  // 직급(rank)과 직책(position) 표는 번호 칸 이름이 같다: 제 표에서 먼저 찾고(번호가 겹쳐도 섞이지 않게) 없으면 다른 표.
+  const names = (list) => new Map((list ?? []).filter(isObj).map((x) => [String(x.position_rank_no), String(x.position_rank_name ?? "")]));
+  const rank = names(o.rank), position = names(o.position);
+  const titles = (e) => [rank.get(String(e.rank_no)) ?? position.get(String(e.rank_no)), position.get(String(e.position_rank_no)) ?? rank.get(String(e.position_rank_no))];
   return people.map((e) => {
     const enter = ymd(e.da_enter), out = ymd(e.da_retire), birth = birthOf(e.no_social), known = !!enter && !!birth, age = known ? ageOn(birth, enter) : NaN;
     const monthEnd = out && new Date(Date.UTC(+out.slice(0, 4), +out.slice(4, 6), 0)).getUTCDate() === +out.slice(6);
@@ -172,7 +175,7 @@ export function staffFacts(o, now = new Date()) {
       사원코드: String(e.cd_emp).trim(),
       일년된달: enter ? addYm(enter.slice(0, 6), enter.endsWith("01") ? 11 : 12) : "",
       마지막달: !out ? "" : monthEnd ? out.slice(0, 6) : addYm(out.slice(0, 6), -1),
-      임원: [e.rank_no, e.position_rank_no].some((n) => OFFICER_WORDS.some((w) => (title.get(String(n)) ?? "").includes(w))) ? 1 : 0,
+      임원: titles(e).some((t) => OFFICER_WORDS.some((w) => (t ?? "").includes(w))) ? 1 : 0,
       청년끝: known ? youthEnd(birth, enter, seoulYear(now)) : null,
       고령: age >= SENIOR_MIN ? 1 : 0,
       병역확인: age > YOUTH_MAX && age <= YOUTH_MAX + MILITARY_MAX ? 1 : 0,
@@ -236,7 +239,7 @@ export function wehagoRows(text, source) {
   let j;
   try { j = JSON.parse(text); } catch { return null; }
   if (source === "wehago_surplus") return surplusRows(inner(j));
-  if (source === "wehago_staff") return Array.isArray(inner(j)?.emp) ? staffFacts(inner(j)) : null;
+  if (source === "wehago_staff") { const o = inner(j); return Array.isArray(o?.emp) ? staffFacts(o) : isObj(o) ? shapeOnly([o]) : null; }
   const field = ROWS_FIELD[source];
   const rows = field ? (Array.isArray(inner(j)?.[field]) ? inner(j)[field] : null)
     : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data

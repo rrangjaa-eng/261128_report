@@ -170,9 +170,11 @@ export function judgeCredits(ctx: Ctx) {
   const filed = ctx.hire?.filed ?? [], staff = ctx.hire?.staff ?? null;
   // 2026년부터의 신고 인원은 새 기준(근로기간 1년 이상)이라 옛 기준 인원 자리에는 쓰지 않는다.
   const filedOld = (back: number) => (year - back <= 2025 ? filed[back] ?? null : null), filedPrev = filedOld(1);
-  const hcPrev: number | null = foundedThisYear ? 0 : filedPrev ? filedPrev.heads : hPrev ? hPrev.avg : ans("headcountPrev") === null ? null : Number(ans("headcountPrev"));
+  // 2026년부터의 신고 인원(1년 이상만 센 것)도 급여 자료가 없으면 쓴다(묻지 않게).
+  const filedLate = (back: number) => (filedOld(back) ? null : filed[back] ?? null), filedPrev1 = filedPrev ?? (hPrev ? null : filedLate(1));
+  const hcPrev: number | null = foundedThisYear ? 0 : filedPrev1 ? filedPrev1.heads : hPrev ? hPrev.avg : ans("headcountPrev") === null ? null : Number(ans("headcountPrev"));
   const hcNowText = hNow ? headText(hNow) : `올해 ${cnt(hcNow)}명(답)`;
-  const hcPrevText = foundedThisYear ? "올해 설립이라 작년 0명" : filedPrev ? `작년 신고서 ${cnt(filedPrev.heads, 2)}명` : hPrev ? headText(hPrev) : `작년 ${cnt(hcPrev)}명(답)`;
+  const hcPrevText = foundedThisYear ? "올해 설립이라 작년 0명" : filedPrev1 ? `작년 신고서 ${cnt(filedPrev1.heads, 2)}명` : hPrev ? headText(hPrev) : `작년 ${cnt(hcPrev)}명(답)`;
   const hcUp: Check = hcNow === null || hcPrev === null
     ? { label: "상시근로자 증가", ok: null, source: "모름", detail: hcNow === null ? "올해·작년 상시근로자 수를 답해 주세요(급여 자료를 모으면 자동으로 셉니다)"
       : `${hcNowText}. 작년 인원을 알 수 없습니다 — 작년 급여 월별 인원을 모으거나 작년 월평균 인원을 답해 주세요`, ask: hcNow === null ? ["headcountNow", "headcountPrev"] : ["headcountPrev"] }
@@ -275,8 +277,8 @@ export function judgeCredits(ctx: Ctx) {
     const num0 = (k: "hcYouth" | "hcYouthPrev" | "hcYouthPrev2" | "hcPrevPrev" | "hcPrev3" | "hcKin" | "hcYouthAdd") => (ans(k) === null ? null : Number(ans(k)));
     // 재작년·3년 전 인원: 그 해 뒤에 설립했으면 0, 아니면 신고서·급여 자료·답. 모르면 그 해에 늘어난 몫(2·3년차)을 세지 않는다.
     const none = (back: number) => foundedYear !== null && foundedYear > year - back;
-    const prevPrev = none(2) ? 0 : filedOld(2)?.heads ?? ctx.hire?.prev2?.avg ?? num0("hcPrevPrev");
-    const prev3 = none(3) ? 0 : filedOld(3)?.heads ?? ctx.hire?.prev3?.avg ?? num0("hcPrev3");
+    const prevPrev = none(2) ? 0 : filedOld(2)?.heads ?? ctx.hire?.prev2?.avg ?? filedLate(2)?.heads ?? num0("hcPrevPrev");
+    const prev3 = none(3) ? 0 : filedOld(3)?.heads ?? ctx.hire?.prev3?.avg ?? filedLate(3)?.heads ?? num0("hcPrev3");
     // 해마다 옛 기준·새 기준 인원. 새 기준: 신고서(2026년 뒤 신고) → 사원등록 판정 → (급여 자료가 없어 인원을 답으로 넣은 해면) 답.
     const kin = num0("hcKin") ?? 0;
     const heads = [hcNow, hcPrev, prevPrev, prev3].map((old, i): HireYear | null => {
@@ -284,13 +286,13 @@ export function judgeCredits(ctx: Ctx) {
       const f = filed[i] ?? null, s = staff?.[i] ?? null, counted = [hNow, hPrev, ctx.hire?.prev2, ctx.hire?.prev3][i];
       if (old === null && !s) return null;
       if (f && year - i >= 2026) return { old, fresh: f.heads, oldYouth: f.youth, freshYouth: f.youth };
-      return { old, oldYouth: f ? f.youth : s?.oldYouth ?? null, fresh: s ? Math.max(0, s.avg - kin) : counted || f ? null : old, freshYouth: s ? Math.min(s.youth, Math.max(0, s.avg - kin)) : null };
+      return { old, oldYouth: f?.youth ?? s?.oldYouth ?? null, fresh: s ? Math.max(0, s.avg - kin) : counted || f ? null : old, freshYouth: s ? Math.min(s.youth, Math.max(0, s.avg - kin)) : null };
     });
     const hc = hcNow !== null && hcPrev !== null && zone ? hireCredit({ year, zone, heads, youthUp: [num0("hcYouth"), num0("hcYouthPrev"), num0("hcYouthPrev2")], youthAdd: staff ? num0("hcYouthAdd") : null }) : null;
     // 사원등록을 받았으면 「늘었나」도 1년 이상 인원으로 본다.
     const now0 = staff?.[0], base1 = heads[1] ? freshBase(heads[1], year - 1) : null;
-    const up: Check = now0 && base1 && hcPrev !== null ? { label: "상시근로자 증가", ok: heads[0]!.fresh! > base1.n, fixable: true, source: "자료",
-      detail: `견주는 작년 인원 ${cnt(base1.n, 2)}명(${hcPrevText}) → 올해 근로기간 1년 이상 월평균 ${cnt(heads[0]!.fresh!, 2)}명(위하고 사원등록, 1년이 안 된 직원까지 세면 ${cnt(hcNow, 2)}명)` } : hcUp;
+    const up: Check = now0 && base1 && hcNow !== null && hcPrev !== null ? { label: "상시근로자 증가", ok: heads[0]!.fresh! > base1.n, fixable: true, source: "자료",
+      detail: `견주는 작년 인원 ${cnt(base1.n, 2)}명(${hcPrevText}${Math.abs(base1.n - hcPrev) > 1e-9 ? ", 근로기간 1년 이상으로 센 인원이 달라 그 인원으로 견줌" : ""}) → 올해 근로기간 1년 이상 월평균 ${cnt(heads[0]!.fresh!, 2)}명(위하고 사원등록, 1년이 안 된 직원까지 세면 ${cnt(hcNow, 2)}명)` } : hcUp;
     // 올해 늘지 않아도 작년·재작년에 늘어난 인원을 유지하면 2·3년차 공제는 받는다.
     const carried = !!hc && hc.amount > 0 && up.ok === false;
     const checks: Check[] = [carried ? { ...up, ok: true, detail: `${up.detail}. 올해는 늘지 않았지만 작년·재작년에 늘어난 인원을 유지해 2·3년차 공제를 받습니다` } : up];
@@ -299,7 +301,7 @@ export function judgeCredits(ctx: Ctx) {
       const lost = ctx.hire?.noFact ?? [];
       checks.push({ label: "근로기간 1년 이상", ok: true, source: "자료", detail: `사원등록에서 사원마다 확인했습니다(아래 표). 2026년부터는 계약 기간이 아니라 실제 근무한 기간이 1년이 된 달부터 셉니다${lost.length ? `. 급여는 받았지만 사원등록 명단에 없어 세지 못한 사원 코드: ${lost.join(", ")}` : ""}` });
       checks.push({ label: "상시근로자에서 뺄 사람", ok: true, soft: true, source: num0("hcKin") === null ? "자료" : "답", ask: ["hcKin"],
-        detail: num0("hcKin") === null ? "주주(주주 칸의 사원 코드)·임원·1년이 안 된 직원은 제외했습니다. 주주 가족·친족과 단시간 직원은 0명으로 보았습니다" : `주주·임원·1년이 안 된 직원과 답한 ${cnt(kin)}명을 제외했습니다` });
+        detail: num0("hcKin") === null ? "주주(주주 칸의 사원 코드)·임원·1년이 안 된 직원은 제외했습니다. 주주 가족·친족과 단시간 직원은 0명으로 보았습니다" : `주주·임원·1년이 안 된 직원과 답한 ${cnt(kin)}명을 제외했습니다(작년에도 있던 사람으로 보고 작년 인원에서도 뺌)` });
     } else {
       if (hc?.freshUnknown) checks.push({ label: "근로기간 1년 이상", ok: hc.lines.length ? true : null, source: "모름", detail: "올해 늘어난 몫은 실제 근무한 기간이 1년이 된 직원만 셀 수 있어 아직 넣지 않았습니다. 자료에서 「위하고 인사 5종」을 받으면 사원등록으로 자동 확인합니다" });
       if (hNow || hPrev) checks.push({ label: "상시근로자에서 뺄 사람", ok: true, soft: true, source: ans("hcOther") === null ? "자료" : "답", ask: ["hcOther"],
@@ -310,10 +312,11 @@ export function judgeCredits(ctx: Ctx) {
       const has = (nth: number) => hc.lines.some((x) => x.nth === nth), knownY = (i: number) => (year - i <= 2025 ? heads[i]?.oldYouth : heads[i]?.freshYouth) != null;
       const askY = [...(!now0 && !hc.freshUnknown && has(1) ? ["hcYouth"] : []), ...(has(2) && !knownY(1) ? ["hcYouthPrev"] : []), ...(has(3) && !knownY(2) ? ["hcYouthPrev2"] : [])];
       if (now0) checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: "자료", ask: [...(has(1) ? ["hcYouthAdd"] : []), ...askY],
-        detail: `사원등록의 나이로 셌습니다(올해 청년·60세 이상 월평균 ${cnt(now0.youth, 2)}명). 장애인·경력단절·군 복무 기간은 사원등록에 없어 ${num0("hcYouthAdd") === null ? "일반 금액으로 계산했습니다" : `답한 ${cnt(num0("hcYouthAdd"))}명을 더했습니다`}` });
+        detail: `사원등록의 나이로 셌습니다(올해 청년·60세 이상 월평균 ${cnt(now0.youth, 2)}명). 장애인·경력단절·군 복무 기간은 사원등록에 없어 ${num0("hcYouthAdd") === null ? "일반 금액으로 계산했습니다" : `답한 ${cnt(num0("hcYouthAdd"))}명을 더했습니다`}${askY.some((k) => ans(k as keyof typeof Q) === null) ? ". 청년 등 인원을 모르는 해는 일반 금액(작은 쪽)으로 계산했습니다" : ""}` });
       else checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: hc.lines.some((x) => x.youth > 0) ? "답" : "자료", ask: askY,
         detail: hc.lines.map((x) => `${x.cohort}년에 늘어난 인원 중 청년 등 ${cnt(x.youth, 2)}명`).join(", ") + (askY.some((k) => ans(k as keyof typeof Q) === null) ? ". 모르는 해는 모두 일반 금액(작은 쪽)으로 계산했습니다" : "") });
       checks.push({ label: "1명당 금액 기준", ok: hc.ruleOk ? true : null, source: "자료", detail: hc.ruleNote || `${year}년 기준` });
+      if (hc.youthFell) checks.push({ label: "청년 등 인원 유지", ok: true, source: "자료", detail: "청년 등이 처음 공제받은 해보다 줄어 그해에 늘어난 청년 등 몫은 넣지 않았습니다(종전 조세특례제한법 29조의8 ②). 나이로만 센 인원이라 장애인·경력단절 직원이 있으면 달라지니 신고 전에 세무사에게 확인해 주세요" });
       if (!hc.kept) checks.push({ label: "작년에 늘어난 인원 유지", ok: true, source: "자료", detail: "올해 인원이 작년보다 줄어 2025년까지 늘어난 몫은 반영하지 않았습니다" });
       if (now0 && year - 1 === 2025 && has(1) && has(2)) checks.push({ label: "작년 입사자가 올해 1년이 된 몫", ok: true, source: "자료", detail: "작년에 늘어난 인원으로 이미 공제받은 사람이라 올해 다시 늘어난 인원으로 세지 않았습니다(작게 잡은 값). 두 번 셀 수 있는지는 조문에 없어 세무사와 확인하세요" });
     }

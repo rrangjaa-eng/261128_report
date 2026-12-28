@@ -9,6 +9,7 @@ import { inAny, OFFICER_STAFF_PAY, STAFF_WAGE, type CodeSet } from "../calc/acco
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plValue } from "../calc/profit";
 import { rule } from "./rules";
+import { seoulYear, seoulYmd } from "../calc/util";
 import { cnt, parseAmount, wonT } from "../calc/money";
 
 export interface HeadMonth { ym: string; n: number; from: "장부" | "급여 화면" }
@@ -99,10 +100,10 @@ const floor2 = (n: number) => Math.floor(n * 100 + 1e-6) / 100;
 export function headcountOf(o: {
   year: number; lines: JournalLine[]; payroll: RawRow[] | null; uptoMonth: number; firstMonth?: number;
   excludeCodes: string[]; other?: number;
-  /** 사원등록에서 임원인 사원과 입사한 달(그달부터 뺀다). */
-  officers?: { code: string; from: string }[];
+  /** 사원등록에서 임원인 사원과 근무한 달(그 달들만 뺀다. 그만둔 뒤 달까지 빼면 인원이 적어진다). last "" = 재직 중. */
+  officers?: { code: string; from: string; last: string }[];
 }): Headcount | null {
-  const base = new Set(o.excludeCodes.map(empKey)), exAt = (ym: string) => new Set([...base, ...(o.officers ?? []).filter((x) => x.from <= ym).map((x) => empKey(x.code))]);
+  const base = new Set(o.excludeCodes.map(empKey)), exAt = (ym: string) => new Set([...base, ...(o.officers ?? []).filter((x) => x.from <= ym && (!x.last || ym <= x.last)).map((x) => empKey(x.code))]);
   const sp = staffPayOf(o.lines, `${o.year}0101`, `${o.year}1231`);
   const pay = new Map<string, number>();
   for (const r of o.payroll ?? []) { const m = String(r.월 ?? "").padStart(2, "0"); const n = parseAmount(r.인원); if (/^\d\d$/.test(m) && n !== null) pay.set(`${o.year}${m}`, n); }
@@ -135,7 +136,7 @@ export interface StaffFact {
   /** 월말에 근무한 마지막 달, 재직 중이면 "". */
   last: string;
   officer: boolean;
-  /** 청년으로 세는 마지막 달("999912" = 계속), 아니면 "", 생년월일을 모르면 null. */
+  /** 청년으로 세는 마지막 달(「계속」으로 받은 것은 받은 해 12월까지만 믿는다), 아니면 "", 생년월일을 모르면 null. */
   youthEnd: string | null;
   /** 채용 때 60세 이상. */
   senior: boolean;
@@ -151,8 +152,8 @@ export function readStaff(parts: Record<string, StaffPart> | undefined): StaffFa
     for (const r of p.rows) {
       const code = String(r.사원코드), k = empKey(code);
       if (out.has(k)) continue;
-      out.set(k, { code, since: String(r.일년된달 ?? ""), last: String(r.마지막달 ?? "") || (i ? p.at.slice(0, 7).replace("-", "") : ""), officer: r.임원 === 1,
-        youthEnd: typeof r.청년끝 === "string" ? r.청년끝 : null, senior: r.고령 === 1, military: r.병역확인 === 1 });
+      out.set(k, { code, since: String(r.일년된달 ?? ""), last: String(r.마지막달 ?? "") || (i ? seoulYmd(p.at).slice(0, 6) : ""), officer: r.임원 === 1,
+        youthEnd: typeof r.청년끝 !== "string" ? null : [r.청년끝, `${seoulYear(p.at)}12`].sort()[0]!, senior: r.고령 === 1, military: r.병역확인 === 1 });
     }
   });
   return out.size ? [...out.values()] : null;
@@ -202,7 +203,7 @@ export function perHead(zone: Zone, cohort: number, nth: 1 | 2 | 3, youth: boole
 /** 한 해의 월평균 상시근로자. old = 옛 기준(근로계약기간), fresh = 새 기준(근로기간 1년 이상). 모르면 null. */
 export interface HireYear { old: number | null; fresh: number | null; oldYouth?: number | null; freshYouth?: number | null }
 export interface HireLine { cohort: number; nth: 1 | 2 | 3; people: number; youth: number; amount: number; text: string }
-export interface HireCredit { lines: HireLine[]; amount: number; /** 작년보다 줄지 않음(종전 규정 유지 조건). */ kept: boolean; /** 새 기준 인원을 몰라 올해 몫을 넣지 않음. */ freshUnknown: boolean; ruleOk: boolean; ruleNote: string }
+export interface HireCredit { lines: HireLine[]; amount: number; /** 작년보다 줄지 않음(종전 규정 유지 조건). */ kept: boolean; /** 새 기준 인원을 몰라 올해 몫을 넣지 않음. */ freshUnknown: boolean; /** 청년 등이 처음 공제받은 해보다 줄어 청년 등 몫을 뺀 해가 있음. */ youthFell: boolean; ruleOk: boolean; ruleNote: string }
 
 /** 새 규정(2026년부터)은 2025년 뒤의 해하고만 견준다(2024-12-31 이전에 시작한 해는 빼라고 29조의8 ①에 적힘). */
 const FRESH_FROM = 2025;
@@ -228,7 +229,7 @@ export function hireCredit(o: { year: number; zone: Zone; heads: (HireYear | nul
       text: `${cohort}년에 늘어난 ${cnt(people, 2)}명(${nth}년차)${youth ? ` = 청년 등 ${cnt(youth, 2)}명 × ${wonT(perHead(o.zone, cohort, nth, true))} + 기타 ${cnt(base, 2)}명 × ${wonT(perHead(o.zone, cohort, nth, false))}` : ` × ${wonT(perHead(o.zone, cohort, nth, false))}`} = ${wonT(a)}` });
   };
   const clip = (v: number, max: number) => Math.min(Math.max(v, 0), max);
-  let freshUnknown = false;
+  let freshUnknown = false, youthFell = false;
   for (const nth of [1, 2, 3] as const) {
     const base = H[nth] ?? null, after = H.slice(0, nth), up = o.youthUp?.[nth - 1] ?? null;
     if (o.year - nth + 1 <= FRESH_FROM) {
@@ -236,9 +237,11 @@ export function hireCredit(o: { year: number; zone: Zone; heads: (HireYear | nul
       if (top === null || was === null || !after.every((x) => x?.old != null && x.old >= top - 1e-9)) continue;
       const n = Math.max(0, top - was), ty = after.at(-1)!.oldYouth ?? null, by = was === 0 ? 0 : base!.oldYouth ?? null;
       const youth = clip(ty !== null && by !== null ? ty - by : up ?? 0, n);
-      add(nth, n - youth, youth);
+      // 종전 29조의8 ②: 청년 등이 처음 공제받은 해보다 줄면 줄어든 해부터 청년 등 몫(①의 1호)을 적용하지 않는다. 사원등록에 없는 장애인 등(youthAdd)은 올해에 더해 견준다.
+      const fell = youth > 0 && ty !== null && after.some((x, i) => x?.oldYouth != null && x.oldYouth + (i ? 0 : o.youthAdd ?? 0) < ty - 1e-9);
+      if (fell) youthFell = true;
+      add(nth, n - youth, fell ? 0 : youth);
     } else {
-      if (nth > 1 && o.year - nth < FRESH_FROM) continue;
       const b = base && freshBase(base, o.year - nth), ns = after.map((x) => x?.fresh ?? null), ys = after.map((x) => x?.freshYouth ?? null);
       if (!b || ns.some((x) => x === null)) { if (nth === 1 && H[0] && base) freshUnknown = true; continue; }
       const n = Math.max(0, Math.min(...(ns as number[])) - b.n), by = b.n === 0 ? 0 : b.youth;
@@ -252,5 +255,5 @@ export function hireCredit(o: { year: number; zone: Zone; heads: (HireYear | nul
     }
   }
   const kept = H[0]?.old != null && H[1]?.old != null && H[0].old >= H[1].old - 1e-9;
-  return { lines, amount: lines.reduce((n, x) => n + x.amount, 0), kept, freshUnknown, ruleOk: r.status !== "확인 필요", ruleNote: r.note };
+  return { lines, amount: lines.reduce((n, x) => n + x.amount, 0), kept, freshUnknown, youthFell, ruleOk: r.status !== "확인 필요", ruleNote: r.note };
 }

@@ -4,12 +4,12 @@ import { makeCollector } from "../src/collect.js";
 
 const FROM = "https://smarta.wehago.com/#/smarta/account/SABK0113?gisu=6&yminsa=2027&searchData=2027010120271231";
 
-function setup({ old = {}, reply }) {
+function setup({ old = {}, reply, source = "wehago_payroll" }) {
   let nextId = 1;
   const urls = new Map();
   let col;
   globalThis.chrome = {
-    storage: { local: { get: async () => ({ captures: { wehago_payroll: { parts: old } } }) } },
+    storage: { local: { get: async () => ({ captures: { [source]: { parts: old } } }) } },
     windows: { create: async () => ({ id: 99 }), get: async () => ({ id: 99 }) },
     tabs: {
       create: async () => ({ id: nextId++ }),
@@ -19,7 +19,7 @@ function setup({ old = {}, reply }) {
       sendMessage: async (id) => {
         const year = +urls.get(id).match(/yminsa=(\d{4})/)[1];
         const rows = reply(year);
-        if (rows) queueMicrotask(() => col.intercept(id, { type: "captured", source: "wehago_payroll", auto: true, key: `k${year}`, rows }));
+        if (rows) queueMicrotask(() => col.intercept(id, { type: "captured", source, auto: true, key: `k${year}`, rows }));
         return { ok: true, year: String(year) };
       },
     },
@@ -44,5 +44,13 @@ describe("인사 화면 모으기 · 작년만 못 받음", () => {
     expect(Object.keys(saved[0].wehago_payroll).sort()).toEqual(["year=2026", "year=2027"]);
     expect(s.partial).toBe(1);
     expect(s.note).toContain("예전 것 그대로");
+  });
+
+  it("사원 명단이 비어서 오면 실패로 알리고 예전 명단을 지우지 않는다", async () => {
+    const { col, saved } = setup({ source: "wehago_staff", old: { "year=2027": { at: "2027-01-20T00:00:00Z", rows: [{ 사원코드: "1" }] } }, reply: () => [] });
+    const job = col.hr({ note: "" }, { url: FROM }, "staff").catch((e) => e);
+    await vi.advanceTimersByTimeAsync(130000);
+    expect(String((await job).message)).toContain("사원 목록이 비어 있어");
+    expect(saved).toEqual([]);
   });
 });

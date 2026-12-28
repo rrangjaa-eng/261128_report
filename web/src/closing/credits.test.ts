@@ -86,12 +86,26 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     expect(first.results.find((x) => x.id === "employment")).toMatchObject({ amount: null, verdict: "확인 필요" });
   });
   const hcOf = (year: number, avg: number) => ({ year, months: [{ ym: `${year}01`, n: avg, from: "장부" as const }], avg, excluded: 1, from: "장부 급여 전표의 사원 코드" });
-  const syOf = (year: number, avg: number, youth = 0, oldYouth = 0) => ({ year, of: 12, avg, youth, oldYouth, rows: [{ code: "0002", months: 12, youthMonths: 0, why: "모두 셈", youth: "일반" }] });
+  const syOf = (year: number, avg: number, youth = 0, oldYouth = youth) => ({ year, of: 12, avg, youth, oldYouth, rows: [{ code: "0002", months: 12, youthMonths: 0, why: "모두 셈", youth: "일반" }] });
   const withStaff = (extra: object, hire: object, year = 2026) => {
-    const st = statementsFrom([], base, "20261130");
+    const st = statementsFrom([], base, `${year}1130`);
     const r = judgeCredits({ st, lines: base, answers: { ...startupOk, ...extra } as never, computedTax: 50_000_000, revenueYear: ry(st), hire: { now: hcOf(year, 9), prev: hcOf(year - 1, 5), ...hire } });
     return { r, e: r.results.find((x) => x.id === "employment")! };
   };
+  it("올해 급여 인원을 모르면 사원등록이 있어도 올해 인원을 묻는다", () => {
+    const { e } = withStaff({}, { now: null, staff: [syOf(2026, 7), syOf(2025, 0)] });
+    expect(e.verdict).toBe("확인 필요");
+    expect(e.checks[0]!.ask).toContain("headcountNow");
+  });
+  it("2026년부터의 신고 인원은 급여 자료가 없어도 쓴다", () => {
+    const { r, e } = withStaff({}, { prev: null, filed: [null, { heads: 5, youth: 0 }], staff: [syOf(2027, 7), syOf(2026, 0)] }, 2027);
+    expect(e.checks[0]!.detail).toContain("작년 신고서 5.00명");
+    expect(r.questions.map((q) => q.key)).not.toContain("headcountPrev");
+  });
+  it("신고 인원만 있고 청년 등이 비었으면 사원등록의 청년 등으로 센다", () => {
+    const { e } = withStaff({}, { filed: [null, { heads: 5, youth: null }], staff: [syOf(2026, 7, 2), syOf(2025, 0, 0, 1)] });
+    expect(e.amount).toBe(7_000_000 + 4_000_000 + 14_500_000 + 4 * 8_500_000);
+  });
   it("사원별 공제 조건을 받으면 1년 이상 인원과 청년 등을 스스로 세고, 사원마다 판정을 붙이고, 그 질문은 하지 않는다", () => {
     const { r, e } = withStaff({}, { staff: [syOf(2026, 7, 2), syOf(2025, 0, 0, 1)] });
     // 올해: 7 − max(0, 5) = 2명, 청년 2 − 1 = 1명 / 작년: 5명 가운데 청년 1명
@@ -104,9 +118,13 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     expect(withStaff({ hcKin: 1, hcYouthAdd: 1 }, { staff: [syOf(2026, 8, 2), syOf(2025, 0, 0, 1)] }).e.amount).toBe(2 * 7_000_000 + 14_500_000 + 4 * 8_500_000);
   });
   it("작년 신고서의 상시근로자 수가 있으면 작년 인원은 그것으로(급여 인원보다 먼저)", () => {
-    const { e } = withStaff({}, { staff: [syOf(2026, 7), syOf(2025, 0)], filed: [null, { heads: 4.5, youth: 1.5 }] });
+    const { e } = withStaff({}, { staff: [syOf(2026, 7, 0, 1.5), syOf(2025, 0)], filed: [null, { heads: 4.5, youth: 1.5 }] });
     expect(e.amount).toBe(2.5 * 4_000_000 + 1.5 * 14_500_000 + 3 * 8_500_000);
     expect(e.checks[0]!.detail).toContain("작년 신고서 4.50명");
+    // 올해 청년 등이 신고서보다 줄면 작년에 늘어난 청년 등 몫은 빼고 알린다. 장애인 등으로 답한 인원은 더해서 견준다.
+    const less = { staff: [syOf(2026, 7, 0, 1), syOf(2025, 0)], filed: [null, { heads: 4.5, youth: 1.5 }] };
+    expect(withStaff({}, less).e.checks.map((x) => x.label)).toContain("청년 등 인원 유지");
+    expect(withStaff({ hcYouthAdd: 1 }, less).e.checks.map((x) => x.label)).not.toContain("청년 등 인원 유지");
   });
   it("장부에서 급여를 받았지만 사원등록 명단에 없는 사원이 있으면 알린다", () => {
     const { e } = withStaff({}, { staff: [syOf(2026, 7), syOf(2025, 0)], noFact: ["0077"] });
