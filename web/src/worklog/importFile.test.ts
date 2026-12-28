@@ -146,4 +146,10 @@ describe("옛 일괄 입력 줄을 새로 읽은 줄로 바꾸기(사용자 카�
     const cur = { ...emptyWorklog(), entries: [old("imp26-1")] };
     for (const raw of [file(["imp26-1"]), file(["imp26-1"], e("imp26-1")), file(["imp26-1"], e("n1"), e("imp26-1"))]) expect(importWorklog(cur, raw, "2026-12-28").ok).toBe(false);
   });
+  it("같은 파일에 든 할 일과 이어진 옛 줄도 그대로 둔다", () => {
+    const todo = { id: "t9", title: "할 일", createdAt: "t1", updatedAt: "t1", fromEntry: "imp26-1" };
+    const r = run({ entries: [old("imp26-1"), old("imp26-2")] }, { ...file(["imp26-1", "imp26-2"], e("n1")), todos: [todo] });
+    expect(live(r.wl)).toEqual(["imp26-1", "n1"]);
+    expect(r.replaced).toEqual({ off: 1, kept: 1 });
+  });
 });

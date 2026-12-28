@@ -56,7 +56,7 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   if (replaces.length && bad.length) return { ok: false, why: `칸 검사에 걸린 줄이 있어 옛 줄도 바꾸지 않았습니다(${bad.slice(0, 3).map((b) => `${b.id}: ${b.why}`).join(" / ")}${bad.length > 3 ? ` 외 ${cnt(bad.length - 3)}건` : ""}).` };
   // 새 줄 없이 옛 줄만 지워지지 않게: 새 줄이 없거나 새 줄 id가 바꿀 옛 줄과 같으면 넣지 않는다.
   if (replaces.length && (!inc.entries.length || inc.entries.some((e) => replaces.includes(e.id)))) return { ok: false, why: "바꿀 줄 목록은 있는데 새 일지가 없거나, 새 일지의 id가 바꿀 옛 일지와 같습니다." };
-  const swap = swapOld(current, new Set(replaces));
+  const swap = swapOld({ ...current, todos: [...current.todos, ...todos] }, new Set(replaces));
   const prev = (current as PendingLog)[FILE_IDS];
   const append = (old: Set<string> | undefined, rows: { id: string }[]) => new Set([...(old ?? []), ...rows.map((x) => x.id)]);
   const wl: PendingLog = {
