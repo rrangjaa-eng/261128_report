@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { minutesOf, timeHtml } from "./timePart";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
 
-const en = (id: string, date: string, hm: string, text: string): Entry => { const at = new Date(`${date}T${hm}:00+09:00`).toISOString(); return { id, date, area: "기타", text, qty: [], caseId: null, createdAt: at, updatedAt: at }; };
+const en = (id: string, date: string, hm: string, text: string): Entry => { const at = new Date(`${date}T${hm}:00+09:00`).toISOString(); return { id, date, area: "기타", text, qty: [], createdAt: at, updatedAt: at }; };
 const wl: Worklog = { ...emptyWorklog(), entries: [en("p1", "2099-01-06", "10:00", "급여대장 작성"), en("p2", "2099-01-06", "10:50", "채용공고 검토"),
   en("a", "2099-01-13", "10:00", "급여대장 작성"), en("b", "2099-01-13", "10:30", "채용공고 <검토>")] };
 const txt = (h: string) => h.replace(/<option[^>]*>[^<]*<\/option>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");

@@ -1,6 +1,6 @@
 // 사이트 자료와 잇기(제안 1~4, 사용자 채택 2026-11-30). 원칙: 금액은 원자료 값 그대로, 연결은 코드·번호 열쇠로만.
 // 사이트 기록은 일지 "후보"이고, 처리량 표에는 누르지 않아도 「사이트 기록」으로 들어간다(검토 결정 라-2, 일지로 옮긴 것은 한 번만).
-import type { CheckLog, Entry, Evidence, SiteEvent, Worklog } from "./model";
+import type { Entry, Evidence, SiteEvent, Worklog } from "./model";
 import { EVENT_AREA, evDismissed, hiddenEvent } from "./model";
 import { seoulIso, isoAddDays, toIso, mdSlash as md } from "../calc/util";
 import { cnt } from "../calc/money";
@@ -63,7 +63,7 @@ export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
 /** 금액도 함께 옮긴다(일지로 옮긴 사이트 기록은 집계에서 빠지므로, 코덱스 검토 업무일지 M05). */
 export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
   const evidence: Evidence[] = [{ label: `사이트 기록: ${ev.label}`, url: "" }];
-  return { id, kind: "정기", date: ev.date, area: EVENT_AREA[ev.type], text: ev.label, qty: ev.qty ? [ev.qty, ...(ev.amount != null ? [{ item: `${ev.qty.item} 금액`, unit: "원", amount: ev.amount }] : [])] : [], caseId: null, fromEvent: ev.id,
+  return { id, kind: "정기", date: ev.date, area: EVENT_AREA[ev.type], text: ev.label, qty: ev.qty ? [ev.qty, ...(ev.amount != null ? [{ item: `${ev.qty.item} 금액`, unit: "원", amount: ev.amount }] : [])] : [], fromEvent: ev.id,
     detail: { evidence }, createdAt: now, updatedAt: now };
 }
 
@@ -78,28 +78,4 @@ export function deadlineRows(wl: Worklog, start: string, end: string) {
   for (const e of [...liveEvents(wl)].sort((a, b) => (a.at < b.at ? -1 : 1)))
     if (e.due && e.due >= start && e.due <= end && !first.has(`${e.type}|${e.due}`)) first.set(`${e.type}|${e.due}`, e);
   return [...first.values()].sort((a, b) => (a.due! < b.due! ? -1 : 1)).map((e) => ({ type: e.type, due: e.due!, date: e.date, onTime: e.date <= e.due!, label: e.label }));
-}
-
-// ───────── 점검 이력(제안 3) ─────────
-/** 수집 뒤 점검 결과를 그날 상태로 남긴다. 직전 상태와 같으면 남기지 않는다(바뀐 날만). */
-export function recordChecks(wl: Worklog, date: string, checks: { id: string; title: string; status: "ok" | "fail" | "unknown" }[]): Worklog {
-  const log: CheckLog = { ...(wl.checks ?? {}) };
-  let changed = false;
-  for (const c of checks) {
-    const cur = log[c.id] ?? { title: c.title, days: {} };
-    const last = Object.keys(cur.days).filter((d) => d <= date).sort().at(-1);
-    if (last && cur.days[last] === c.status) continue;
-    log[c.id] = { title: c.title, days: { ...cur.days, [date]: c.status } };
-    changed = true;
-  }
-  return changed ? { ...wl, checks: log } : wl;
-}
-/** 점검 하나의 발견일(처음 어긋난 날)과 해소일(그 뒤 다시 맞은 날). 사안의 발견일·결과 확인일 "후보"로만 쓴다. */
-export function checkSpan(wl: Worklog, id: string): { title: string; found: string | null; resolved: string | null } | null {
-  const c = wl.checks?.[id];
-  if (!c) return null;
-  const days = Object.keys(c.days).sort();
-  const found = days.find((d) => c.days[d] === "fail") ?? null;
-  const resolved = found ? days.find((d) => d > found && c.days[d] === "ok") ?? null : null;
-  return { title: c.title, found, resolved };
 }

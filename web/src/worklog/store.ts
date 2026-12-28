@@ -31,8 +31,7 @@ function mergeReports(a: Report[], b: Report[]): Report[] {
 /** 서버본(theirs)과 내 것(mine)을 합친다. 지운 것도 updatedAt 으로 비교(지움 표시가 남음). */
 export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const events = [...new Map([...(theirs.events ?? []), ...(mine.events ?? [])].map((e) => [e.id, e])).values()];
-  const checks = { ...(theirs.checks ?? {}) };
-  for (const [k, v] of Object.entries(mine.checks ?? {})) checks[k] = { title: v.title, days: { ...(checks[k]?.days ?? {}), ...v.days } };
+  const checks = { ...(mine.checks ?? {}), ...(theirs.checks ?? {}) };
   const dismissed = [...new Set([...(theirs.dismissed ?? []), ...(mine.dismissed ?? [])])];
   const later = <T extends { at: string }>(a: Partial<Record<string, T>> | undefined, b: Partial<Record<string, T>> | undefined): Record<string, T> => {   // 나중에 누른 것이 이김
     const m = { ...(a ?? {}) } as Record<string, T>;
@@ -59,7 +58,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   };
   const paper = later(theirs.paper, mine.paper);
   const payApproved = firstSeen(theirs.payApproved, mine.payApproved), projSeen = firstSeen(theirs.projSeen, mine.projSeen);
-  return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
+  return { version: 1, entries: byId(theirs.entries, mine.entries), cases: [], reports: mergeReports(theirs.reports, mine.reports),
     todos: byId(theirs.todos, mine.todos, mergeTodo), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(projSeen).length ? { projSeen } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
 
@@ -67,7 +66,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
 function mergePending(current: PendingLog, incoming: PendingLog): PendingLog {
   if (!incoming[FILE_IDS] && !current[FILE_IDS]) return mergeWorklog(current, incoming);
   // 전송 실패 후 대기본에 다시 합칠 때는 파일 쪽이 먼저 올 수 있다. 양쪽 모두 기존 글과 겹치는 파일 줄만 뺀다.
-  const keep: FileIds = { entries: new Set(), cases: new Set(), todos: new Set() };
+  const keep: FileIds = { entries: new Set(), todos: new Set() };
   const filterFile = (side: PendingLog, other: PendingLog): Worklog => {
     const ids = side[FILE_IDS];
     if (!ids) return side;
@@ -76,11 +75,10 @@ function mergePending(current: PendingLog, incoming: PendingLog): PendingLog {
       for (const id of ids[k]) if (!skip.has(id)) keep[k].add(id);
       return skip;
     };
-    const entries = collisions("entries"), cases = collisions("cases"), todos = collisions("todos");
+    const entries = collisions("entries"), todos = collisions("todos");
     return {
       ...side,
       entries: side.entries.filter((e) => !entries.has(e.id)),
-      cases: side.cases.filter((c) => !cases.has(c.id)),
       // 건너뛴 일지에서 자동으로 생긴 다음 할 일도 뺀다. 파일에 직접 있는 할 일은 자체 번호로 가린다.
       todos: side.todos.filter((t) => !todos.has(t.id) && !(t.fromEntry && entries.has(t.fromEntry) && !ids.todos.has(t.id))),
     };

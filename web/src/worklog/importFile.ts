@@ -1,7 +1,7 @@
 // 업무일지 파일 가져오기(2026-12-11 사용자 요청: 2026년 메일·드라이브에서 찾은 업무를 한 번에 넣기).
-// 지금 일지에 없는 id의 일지·사안·할 일만 더한다. 이미 있는 id는 지운 표시가 있어도, 가져온 쪽이 나중 시각이어도 덮어쓰지 않는다.
+// 지금 일지에 없는 id의 일지·할 일만 더한다(예전 파일의 사안은 readWorklog 가 풀어 일지만 남는다). 이미 있는 id는 지운 표시가 있어도, 가져온 쪽이 나중 시각이어도 덮어쓰지 않는다.
 // 파일 안에서 같은 id가 또 나오면 처음 것만. 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(30MB)를 넘으면 넣지 않는다.
-import { entryProblems, readWorklog, type Case, type Entry, type Todo, type Worklog } from "./model";
+import { entryProblems, readWorklog, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { unclaimedNexts } from "./todos";
 import { cnt } from "../calc/money";
@@ -13,12 +13,12 @@ export const IMPORT_MAX_MB = IMPORT_MAX / 1048576;
 
 // 가져온 항목은 저장이 끝나기 전까지 충돌 시 서버 쪽이 우선이다.
 // Symbol은 화면에서 사본을 만들 때는 따라가고 서버 JSON에는 들어가지 않는다.
-export const FILE_IDS = Symbol("가져온 일지·사안·할 일");
-export type FileIds = { entries: Set<string>; cases: Set<string>; todos: Set<string> };
+export const FILE_IDS = Symbol("가져온 일지·할 일");
+export type FileIds = { entries: Set<string>; todos: Set<string> };
 export type PendingLog = Worklog & { [FILE_IDS]?: FileIds };
 
 export type ImportResult =
-  | { ok: true; wl: Worklog; added: { entries: number; cases: number; todos: number }; skipped: number; bad: { id: string; why: string }[]; bytes: number; nexts: number }
+  | { ok: true; wl: Worklog; added: { entries: number; todos: number }; skipped: number; bad: { id: string; why: string }[]; bytes: number; nexts: number }
   | { ok: false; why: string };
 
 
@@ -31,22 +31,20 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   let inc: Worklog;
   try { inc = migrateAreas(r); } catch { return { ok: false, why: "업무일지 파일의 분야 칸을 읽지 못했습니다." }; }
   const seen = (xs: { id: string }[]) => new Set(xs.map((x) => x.id));
-  const [haveE, haveC, haveT] = [seen(current.entries), seen(current.cases), seen(current.todos)];
+  const [haveE, haveT] = [seen(current.entries), seen(current.todos)];
   let skipped = 0;
   const fresh = <T extends { id: string }>(have: Set<string>, x: T) => { if (have.has(x.id)) { skipped++; return false; } have.add(x.id); return true; };   // 파일 안 중복 id도 여기서 건너뜀
-  const cases: Case[] = inc.cases.filter((c) => fresh(haveC, c));
   const entries: Entry[] = [];
   for (const e of inc.entries) {
     if (!fresh(haveE, e)) continue;
     let p: string[];
     try { p = entryProblems(e, today); } catch { p = ["일지 칸 모양이 이상합니다."]; }
-    if (e.caseId && !haveC.has(e.caseId)) p.push("이어진 사안이 파일과 지금 일지 어디에도 없습니다.");
     if (p.length) { bad.push({ id: e.id, why: p.join(" ") }); haveE.delete(e.id); continue; }
     entries.push(e);
   }
   const todos: Todo[] = inc.todos.filter((t) => {
     if (!fresh(haveT, t)) return false;
-    const why = t.caseId && !haveC.has(t.caseId) ? "이어진 사안이 없습니다." : t.fromEntry && !haveE.has(t.fromEntry) ? "이어진 일지가 없거나 넣지 않았습니다." : "";
+    const why = t.fromEntry && !haveE.has(t.fromEntry) ? "이어진 일지가 없거나 넣지 않았습니다." : "";
     if (why) { bad.push({ id: t.id, why }); return false; }
     return true;
   });
@@ -54,21 +52,21 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   const append = (old: Set<string> | undefined, rows: { id: string }[]) => new Set([...(old ?? []), ...rows.map((x) => x.id)]);
   const wl: PendingLog = {
     ...current,
-    [FILE_IDS]: { entries: append(prev?.entries, entries), cases: append(prev?.cases, cases), todos: append(prev?.todos, todos) },
-    entries: [...current.entries, ...entries], cases: [...current.cases, ...cases], todos: [...current.todos, ...todos],
+    [FILE_IDS]: { entries: append(prev?.entries, entries), todos: append(prev?.todos, todos) },
+    entries: [...current.entries, ...entries], todos: [...current.todos, ...todos],
   };
   const bytes = new TextEncoder().encode(JSON.stringify(wl)).length;
   if (bytes > IMPORT_MAX) return { ok: false, why: `합치면 ${cnt(bytes / 1048576, 1)}MB로 저장 한도 ${cnt(IMPORT_MAX_MB)}MB를 넘습니다.` };
   // 저장할 때 일지의 다음 할 일은 줄마다 할 일이 된다(todos.ts syncNextTodos) — 이미 할 일이 맡은 줄을 빼고 몇 줄인지 미리 알린다.
   const nexts = unclaimedNexts(wl, entries).length;
-  return { ok: true, wl, added: { entries: entries.length, cases: cases.length, todos: todos.length }, skipped, bad, bytes, nexts };
+  return { ok: true, wl, added: { entries: entries.length, todos: todos.length }, skipped, bad, bytes, nexts };
 }
 
 // 2026 메일·드라이브 일괄 입력분(id imp26-)은 파일이 작성 시각을 모두 2026-12-11T12:00Z(한국 21:00)로 넣었다.
 // 그래서 오늘 기록에 905건이 21:00로 몰리고 1~11월 일지가 모두 「나중에 적음」이 됨(사용자 2026-12-11 「한국시간 맞아?」).
-// 읽을 때 그 값만 일한 날 오전 9시(한국)로 바꾼다(카드 선택). 사안은 그 사안 일지 중 가장 이른 날. 고친 시각(updatedAt)은 그대로.
+// 읽을 때 그 값만 일한 날 오전 9시(한국)로 바꾼다(카드 선택). 고친 시각(updatedAt)은 그대로.
 // 또 사용자 지시(2026-12-11 「파일 업로드로 한 건은 전부 완료처리」): 아직 손대지 않은(updatedAt 이 그 값 그대로인) 것만
-// 결과 없이 「종료」 — 일지는 그날(목록의 「완료 처리」가 일지 endedOn 만 보므로 사안 일지도), 사안은 그 사안 마지막 일지 날. 확인된 결과가 없으니 성과로 세지 않는다.
+// 결과 없이 「종료」 — 일지는 그날. 확인된 결과가 없으니 성과로 세지 않는다.
 // 사용자가 「다시 열기」 등으로 고치면 updatedAt 이 바뀌어 다시 닫지 않는다.
 const IMP26_BAD_AT = "2026-12-11T12:00:00.000Z";
 const IMP26_HOUR_UTC = "T00:00:00.000Z";   // 한국 09:00
@@ -77,17 +75,6 @@ export function fixImportedTimes(wl: Worklog): Worklog {
   const badAt = (x: { id: string; createdAt: string }) => imp(x.id) && x.createdAt === IMP26_BAD_AT;
   const untouched = (x: { id: string; updatedAt: string }) => imp(x.id) && x.updatedAt === IMP26_BAD_AT;
   const openE = (e: Entry) => untouched(e) && !e.endedOn && !e.detail?.result?.trim();
-  const openC = (c: Case) => untouched(c) && !c.endedOn;
-  if (!wl.entries.some((e) => badAt(e) || openE(e)) && !wl.cases.some((c) => (badAt(c) || openC(c)))) return wl;
-  const first = new Map<string, string>(), last = new Map<string, string>();
-  for (const e of wl.entries) if (imp(e.id) && e.caseId && !e.deleted) {
-    if (!first.has(e.caseId) || e.date < first.get(e.caseId)!) first.set(e.caseId, e.date);
-    if (!last.has(e.caseId) || e.date > last.get(e.caseId)!) last.set(e.caseId, e.date);
-  }
-  return { ...wl,
-    entries: wl.entries.map((e) => (badAt(e) || openE(e) ? { ...e, ...(badAt(e) ? { createdAt: e.date + IMP26_HOUR_UTC } : {}), ...(openE(e) ? { endedOn: e.date } : {}) } : e)),
-    cases: wl.cases.map((c) => {
-      const t = badAt(c) && first.has(c.id), end = openC(c) && last.has(c.id);
-      return t || end ? { ...c, ...(t ? { createdAt: first.get(c.id)! + IMP26_HOUR_UTC } : {}), ...(end ? { endedOn: last.get(c.id)! } : {}) } : c;
-    }) };
+  if (!wl.entries.some((e) => badAt(e) || openE(e))) return wl;
+  return { ...wl, entries: wl.entries.map((e) => (badAt(e) || openE(e) ? { ...e, ...(badAt(e) ? { createdAt: e.date + IMP26_HOUR_UTC } : {}), ...(openE(e) ? { endedOn: e.date } : {}) } : e)) };
 }

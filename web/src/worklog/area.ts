@@ -1,5 +1,5 @@
 // 분야를 사이트가 정한다(사용자 2026-11-30 「분야를 사이트가 측정해서 정하게 해」). 외부 AI 없이 규칙으로만.
-// 순서: 이은 사안의 분야 → 전에 고쳐 준 같은 표현 → 적은 글의 단어 → 근거 번호 종류 → 처리량 항목. 못 정하면 「분야 확인 필요」(기타로 넘기지 않음).
+// 순서: 전에 고쳐 준 같은 표현 → 적은 글의 단어 → 근거 번호 종류 → 처리량 항목. 못 정하면 「분야 확인 필요」(기타로 넘기지 않음).
 // 사용자가 고치면 그 표현(숫자·날짜를 뺀 글)을 기억해 다음에 같은 표현이 나오면 그 분야로 정한다.
 import { mdSlash } from "../calc/util";
 import type { Area, Detail, Entry, Qty, Worklog } from "./model";
@@ -27,9 +27,7 @@ export function checkArea(key: string): Area {
 /** 기억용 표현: 숫자·날짜·기호를 빼고 띄어쓰기 하나로. */
 export const phraseKey = (text: string) => text.replace(/[0-9０-９]+/g, " ").replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
 
-export function guessArea(e: { text: string; qty?: Qty[]; detail?: Detail; caseId?: string | null }, wl: Pick<Worklog, "cases" | "areaLearn">): AreaGuess {
-  const c = e.caseId ? wl.cases.find((x) => x.id === e.caseId && !x.deleted) : null;
-  if (c) return { area: c.area, why: `사안 「${c.title}」의 분야` };
+export function guessArea(e: { text: string; qty?: Qty[]; detail?: Detail }, wl: Pick<Worklog, "areaLearn">): AreaGuess {
   const key = phraseKey(e.text), learn = wl.areaLearn ?? {};
   if (key && learn[key]) return { area: learn[key]!.area, why: "전에 고친 같은 표현" };
   // 전에 고친 표현이 이 글 안에 들어 있으면(긴 것 먼저).
@@ -117,9 +115,8 @@ function moveArea(old: string, x: { text: string; qty?: Qty[]; detail?: Detail }
 export function migrateAreas(wl: Worklog): Worklog {
   const old = (a: string | undefined) => a != null && !isArea(a);
   const autoCheck = (e: Entry) => e.areaCheck && e.area === "기타";
-  if (!wl.entries.some((e) => old(e.area)) && !wl.cases.some((c) => old(c.area)) && !wl.todos.some((t) => old(t.area))
+  if (!wl.entries.some((e) => old(e.area)) && !wl.todos.some((t) => old(t.area))
     && !(wl.routines ?? []).some((r) => old(r.area)) && !Object.values(wl.areaLearn ?? {}).some((x) => old(x.area))) return wl;
-  const cases = wl.cases.map((c) => (old(c.area) ? { ...c, area: moveArea(c.area, { text: c.title }).area } : c));
   const entries = wl.entries.map((e) => {
     if (!old(e.area) || autoCheck(e)) return e;
     const m = moveArea(e.area, e);
@@ -134,5 +131,5 @@ export function migrateAreas(wl: Worklog): Worklog {
     const m = moveArea(v.area, { text: k });
     if (!m.check) areaLearn[k] = { ...v, area: m.area };   // 못 정한 표현은 잊는다(틀린 기억으로 정하지 않게)
   }
-  return { ...wl, cases, entries, todos, ...(routines ? { routines } : {}), ...(wl.areaLearn ? { areaLearn } : {}) };
+  return { ...wl, entries, todos, ...(routines ? { routines } : {}), ...(wl.areaLearn ? { areaLearn } : {}) };
 }

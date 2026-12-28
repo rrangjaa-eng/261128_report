@@ -18,7 +18,7 @@ export function unclaimedNexts(wl: Worklog, entries: readonly Entry[] = wl.entri
 /** 다음 할 일 줄 → 할 일(담당은 괄호). 저장 때 올리기·지난 다음 조치 되살리기가 함께 쓴다. */
 export const todoFromNext = (e: Entry, nx: Next & { idx: number }, id: string, now: string): Todo => ({
   id, kind: entryKind(e), title: nx.what.trim() + (nx.who?.trim() ? ` (${nx.who.trim()})` : ""), ...(nx.due ? { due: nx.due } : {}),
-  area: e.area, caseId: e.caseId, fromEntry: e.id, ...(nx.idx ? { fromIdx: nx.idx } : {}), createdAt: now, updatedAt: now,
+  area: e.area, fromEntry: e.id, ...(nx.idx ? { fromIdx: nx.idx } : {}), createdAt: now, updatedAt: now,
 });
 
 /** 일지의 "다음 조치"를 할 일로 올린다(이미 있으면 그대로). 바뀐 일지 목록을 돌려준다. */
@@ -39,13 +39,6 @@ export function closeEntry(wl: Worklog, entryId: string, on: string, now: string
 }
 
 // ───────── 한 일은 한 번만(사용자 2026-12-01 「이어서 한 일과 할 일 완료가 중복」) ─────────
-/** 이 할 일을 묶을 수 있는 이미 적은 일지: 같은 사안, 할 일 등록 뒤에 적음, 다음 조치를 낸 일지 아님, 다른 할 일에 안 묶임. 최근 것부터. */
-export function bindCandidates(wl: Worklog, t: Todo): Entry[] {
-  if (!t.caseId) return [];
-  const used = new Set(wl.todos.filter((x) => !x.deleted && x.id !== t.id).flatMap((x) => [x.entryId, ...(x.parts ?? []).map((p) => p.entryId)]).filter(Boolean));
-  return wl.entries.filter((e) => !e.deleted && e.caseId === t.caseId && e.id !== t.fromEntry && e.id !== t.entryId && !used.has(e.id)
-    && e.createdAt >= t.createdAt).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-}
 /** 할 일을 이미 적은 일지로 완료(새 일지 없음). 결과를 적었고 그 일지에 결과가 없으면 그 일지에 남긴다. */
 /** carried = 일부만 됨: 남은 일을 그 일지의 「다음 할 일」로 넘기고 이 할 일은 「이어짐」으로 닫는다(사용자 2026-12-02). */
 export function completeTodoWith(wl: Worklog, id: string, entryId: string, a: { date: string; result?: string; resultBy?: string; now: string; carried?: boolean }): Worklog {
@@ -56,26 +49,12 @@ export function completeTodoWith(wl: Worklog, id: string, entryId: string, a: { 
   const next: Worklog = { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId, bound: true as const, ...(a.carried ? { carried: true as const } : {}), updatedAt: a.now } : x)) };
   return a.carried ? next : closeEntry(next, entryId, a.date, a.now);
 }
-/** 이미 생긴 중복: 할 일 완료로 생긴 일지를 지움 표시하고 적어 둔 일지(keepId)에 묶는다. 결과는 옮긴다. */
-export function mergeDone(wl: Worklog, id: string, keepId: string, now: string): Worklog {
-  const t = wl.todos.find((x) => x.id === id && !x.deleted);
-  if (!t?.doneOn || !t.entryId || t.bound || t.entryId === keepId) return wl;
-  const gen = wl.entries.find((x) => x.id === t.entryId), keep = wl.entries.find((x) => x.id === keepId && !x.deleted);
-  if (!keep) return wl;
-  const r = gen?.detail?.result?.trim();
-  const entries = wl.entries.map((x) => x.id === t.entryId ? { ...x, deleted: true as const, updatedAt: now }
-    : x.id === keepId && r && !x.detail?.result?.trim() ? { ...x, detail: { ...x.detail, result: r, resultDate: gen!.detail!.resultDate ?? t.doneOn! }, updatedAt: now } : x);
-  return { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, entryId: keepId, bound: true as const, updatedAt: now } : x)) };
-}
-/** 완료한 할 일과 겹쳐 보이는 일지: 할 일 등록 뒤 같은 사안에 적었고 일한 날이 완료일과 같은 것(완료 앞뒤 어느 쪽에 적었든). 없으면 []. 고르는 것은 본인. */
-export const dupOf = (wl: Worklog, t: Todo): Entry[] => (t.doneOn && t.entryId && !t.bound ? bindCandidates(wl, t).filter((e) => e.date === t.doneOn) : []);
-
 /** 일부 처리(사용자 2026-11-30 「월 중간마다 카드 전표를 미리 입력」): 완료 전에 나눠 한 날을 그 회차에 붙이고 일지 1건을 남긴다. */
 export function partTodo(wl: Worklog, id: string, a: { date: string; area: Area; note?: string; now: string; entryId: string }): Worklog {
   const t = wl.todos.find((x) => x.id === id && !x.deleted);
   if (!t || t.doneOn) return wl;
   const note = a.note?.trim();
-  const e: Entry = { id: a.entryId, kind: t.kind ?? "정기", date: a.date, area: t.area ?? a.area, text: `${t.title} 일부 처리${note ? `: ${note}` : ""}`, qty: [], caseId: t.caseId ?? null, createdAt: a.now, updatedAt: a.now };
+  const e: Entry = { id: a.entryId, kind: t.kind ?? "정기", date: a.date, area: t.area ?? a.area, text: `${t.title} 일부 처리${note ? `: ${note}` : ""}`, qty: [], createdAt: a.now, updatedAt: a.now };
   return { ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, parts: [...(x.parts ?? []), { date: a.date, entryId: e.id }], updatedAt: a.now } : x)) };
 }
 /** 지우지 않은 일지가 남아 있는 일부 처리 날(오래된 순). */

@@ -1,10 +1,11 @@
-// 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
-// 결과 확인 건 = "업무 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
+// 기간 집계. 보고서는 늘 원본 일지에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
+// 결과 확인 건 = "업무 단위"(다음 할 일로 이어진 개선·이슈 일지 묶음, 이어진 것이 없으면 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
 import { dottedDate as dot, seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd, mdDot } from "../calc/util";
-import type { Case, Detail, Entry, Item, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
+import type { Detail, Entry, Item, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES, entryOrder } from "./model";
 import { AREAS, EVENT_AREA, KINDS, evDismissed, entryKind, forReport, nextsOf } from "./model";
 import { cnt } from "../calc/money";
+import { threads } from "./thread";
 
 // ───────── 기간 ─────────
 export const addDays = isoAddDays;
@@ -37,9 +38,8 @@ const inP = (d: string | undefined, s: string, e: string) => !!d && d >= s && d 
 
 // ───────── 업무 단위 ─────────
 export interface Unit {
-  key: string;                    // c:<사안 id> 또는 e:<일지 id>
+  key: string;                    // e:<처음 일지 id> = 줄기 열쇠(thread.ts)
   title: string; area: Area; kind: WorkKind;
-  case: Case | null;
   entries: Entry[];               // 날짜순, 지운 것 빼고
   confirmedOn: string | null;     // 결과가 처음 확인된 날
   endedOn: string | null;         // 결과 없이 끝낸 날
@@ -50,25 +50,13 @@ const live = <T extends { deleted?: true }>(xs: T[]) => xs.filter((x) => !x.dele
 const hasResult = (e: Entry) => !!e.detail?.result?.trim() && !!e.detail?.resultDate;
 
 export function units(wl: Worklog): Unit[] {
-  const entries = live(wl.entries).sort(entryOrder);
-  const out: Unit[] = [];
   const done: Record<string, string> = {};
   for (const t of live(wl.todos)) if (t.fromEntry && t.doneOn) done[nextKey(t.fromEntry, t.fromIdx ?? 0)] = t.doneOn;
   const nd = (es: Entry[]) => { const o: Record<string, string> = {}; for (const e of es) for (const n of nextsOf(e.detail)) { const k = nextKey(e.id, n.idx); if (done[k]) o[k] = done[k]!; } return Object.keys(o).length ? { nextDone: o } : {}; };
-  for (const c of live(wl.cases)) {
-    const es = entries.filter((e) => e.caseId === c.id);
-    out.push({ key: `c:${c.id}`, title: c.title, area: c.area, kind: c.kind && c.kind !== "정기" ? c.kind : "이슈", case: c, entries: es, confirmedOn: firstResult(es), endedOn: c.endedOn ?? null, ...nd(es) });
-  }
-  const caseIds = new Set(live(wl.cases).map((c) => c.id));
-  for (const e of entries) if ((!e.caseId || !caseIds.has(e.caseId)) && entryKind(e) !== "정기") {
-    out.push({ key: `e:${e.id}`, title: e.text, area: e.area, kind: entryKind(e), case: null, entries: [e], confirmedOn: hasResult(e) ? e.detail!.resultDate! : null, endedOn: e.endedOn ?? null, ...nd([e]) });
-  }
-  return out;
-}
-/** 대표께 알린 날·대표가 지시한 날이 있는 일(같은 사안의 앞선 일지 포함). */
-export function ceoInvolved(wl: Worklog, e: { caseId?: string | null; date?: string; detail?: Detail }): boolean {
-  if (e.detail?.toldOn || e.detail?.askedOn) return true;
-  return !!e.caseId && wl.entries.some((x) => !x.deleted && x.caseId === e.caseId && (!e.date || x.date <= e.date) && !!(x.detail?.toldOn || x.detail?.askedOn));
+  return threads(wl).flatMap((th): Unit[] => {
+    const es = th.entries, kind = es.map(entryKind).find((k) => k !== "정기");
+    return kind ? [{ key: th.key, title: th.root.text, area: th.root.area, kind, entries: es, confirmedOn: firstResult(es), endedOn: es.at(-1)!.endedOn ?? null, ...nd(es) }] : [];
+  }).sort((a, b) => entryOrder(a.entries[0]!, b.entries[0]!));
 }
 /** 결과 뒤 괄호: 「12. 1. 대표이사 확인」. */
 export const confirmedText = (d: Detail) => `${d.resultDate ? `${md(d.resultDate)} ` : ""}${d.resultBy?.trim() ? `${d.resultBy.trim()} ` : ""}확인`;
@@ -118,18 +106,18 @@ export interface Period {
   qty: QtyTotal[];                // 처리량: 항목·단위가 같은 것끼리만 합침
   achievements: Unit[];           // 결과 확인일이 기간 안
   late: Unit[];                   // 지난 보고 뒤 확인된 결과: 결과 확인일은 앞 기간인데, 그 기간을 확정한 뒤 이 기간에 적은 것(주간·월간만, 검토 결정 라-1)
-  followUps: Unit[];              // 기간 안 기록이 있지만 이미 결과 확인됐거나 끝낸 사안(후속 기록, 검토 나-3)
+  followUps: Unit[];              // 기간 안 기록이 있지만 이미 결과 확인됐거나 끝낸 업무(후속 기록, 검토 나-3)
   progressed: Unit[];             // 기간 안에 기록이 있으나 기간 끝까지 결과 확인 전(발견·진행)
   decisions: { unit: Unit | null; entry: Entry }[];   // 기간 안에 받은 경영진 결정
   byArea: { area: Area; entries: number }[];
-  byKind: Record<WorkKind, number>;   // 업무 구분별 일지 수(entryKind, 사안 구분 따름)
+  byKind: Record<WorkKind, number>;   // 업무 구분별 일지 수(entryKind)
   redo: RedoTotal[];              // 다시 작업: 원인별 기록 수·처리량
 }
 export interface RedoTotal { cause: RedoCause; entries: number; qty: { item: string; unit: string; amount: number }[]; depts: string[] }
 
-const kindCounts = (wl: Worklog, es: Entry[]): Record<WorkKind, number> => {
-  const cs = new Map(wl.cases.map((c) => [c.id, c])), out = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<WorkKind, number>;
-  for (const e of es) out[entryKind(e, e.caseId ? cs.get(e.caseId) : null)]++;
+const kindCounts = (es: Entry[]): Record<WorkKind, number> => {
+  const out = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<WorkKind, number>;
+  for (const e of es) out[entryKind(e)]++;
   return out;
 };
 
@@ -168,7 +156,7 @@ export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: st
       .map((e) => ({ unit: unitOf.get(e.id) ?? null, entry: e })),
     redo: redoTotals(entries),
     byArea: AREAS.map((area) => ({ area, entries: entries.filter((e) => e.area === area).length })).filter((x) => x.entries),
-    byKind: kindCounts(wl, entries),
+    byKind: kindCounts(entries),
   };
 }
 

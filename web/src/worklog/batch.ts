@@ -40,6 +40,6 @@ export function batchOf(kind: DraftKind, days: Record<string, number | string[]>
   }
   return { left: new Map([...left].filter(([, n]) => n > 0)), of };
 }
-/** 초안을 넣기만 한 업무(이어진 일도 사안도 아님, 이 기간에 처리한 것)면 그 종류: 같은 종류끼리 업무 한 건으로 묶는다. 그 밖의 일지는 저마다 한 업무. */
+/** 초안을 넣기만 한 업무(이어진 일이 아님, 이 기간에 처리한 것)면 그 종류: 같은 종류끼리 업무 한 건으로 묶는다. 그 밖의 일지는 저마다 한 업무. */
 export const pureKind = (w: Work, going: boolean, start: string, end: string): DraftKind | undefined =>
-  going || w.case || w.before.length || w.bare.length || !w.entries.length ? undefined : KINDS.find((k) => w.entries.every((e) => isDraftOf(e, k) && e.drafts!.every((d) => draftDate(d.id) >= start && draftDate(d.id) <= end)));
+  going || w.before.length || w.bare.length || !w.entries.length ? undefined : KINDS.find((k) => w.entries.every((e) => isDraftOf(e, k) && e.drafts!.every((d) => draftDate(d.id) >= start && draftDate(d.id) <= end)));

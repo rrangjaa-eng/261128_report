@@ -4,7 +4,7 @@ import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { areaCellHtml, tabCounts } from "./uiParts";
 
 const t = "2099-01-07T01:00:00Z";
-const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "회계·증빙", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
+const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "회계·증빙", text: o.id, qty: [], createdAt: t, updatedAt: t, ...o });
 
 describe("업무일지 목록 분야·탭 숫자(제안서 11번)", () => {
   it("분야는 고르기 상자가 아닌 꼬리표", () => {

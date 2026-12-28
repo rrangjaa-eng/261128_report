@@ -1,4 +1,5 @@
 // 검토 스레드(2026-11-30)가 찾은 오류의 재발 막기. 모두 테스트용 가상 자료.
+import { linked } from "./testkit";
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Routine, type Worklog } from "./model";
 import { confirm, copyReport, editLine, freshReport, lines, newReport, orphanEdits, regenerate } from "./draft";
@@ -7,7 +8,7 @@ import { aggregate, latestNext, pendingDecision, units } from "./aggregate";
 import { decisionRows, keptRows, occurrence, routineLabel, syncRoutineTodos } from "./measures";
 
 const t = "2099-01-02T01:00:00Z";
-const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "회계·증빙", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
+const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "회계·증빙", text: o.id, qty: [], createdAt: t, updatedAt: t, ...o });
 const ach = (id: string, date: string, title = id) => E({ id, date, kind: "개선", text: title, detail: { result: "적용", resultDate: date, action: "조치함" } });
 
 describe("검토 오류 고침(테스트 자료)", () => {
@@ -77,8 +78,8 @@ describe("검토 오류 고침(테스트 자료)", () => {
     expect(latestNext(u, "2099-01-10")).toBeNull();
   });
   it("11. 결과 확인 뒤 후속 기록만 있는 달도 「기록 없음」이 아니다", () => {
-    const wl: Worklog = { ...emptyWorklog(), cases: [{ id: "c1", title: "사안", area: "회계·증빙", kind: "개선", createdAt: t, updatedAt: t }],
-      entries: [E({ id: "f1", date: "2099-01-05", kind: "개선", caseId: "c1", detail: { result: "됨", resultDate: "2099-01-05" } }), E({ id: "f2", date: "2099-02-03", kind: "개선", caseId: "c1", text: "후속 점검" })] };
+    const wl: Worklog = linked({ ...emptyWorklog(),
+      entries: [E({ id: "f1", date: "2099-01-05", kind: "개선", detail: { result: "됨", resultDate: "2099-01-05" } }), E({ id: "f2", date: "2099-02-03", kind: "개선", text: "후속 점검" })] }, "f1", "f2");
     expect(buildHtml(newReport(wl, "month", "2099-02-05", "r11", t), wl, "2099-03-01", true)).not.toContain("이 기간에 적은 업무일지가 없습니다");
   });
   it("12. 결정일보다 뒤 날짜 일지에 적은 결정도 보고 자료 칸에 조치가 나온다", () => {
@@ -97,7 +98,7 @@ describe("검토 오류 고침(테스트 자료)", () => {
 });
 
 describe("한 줄로 모은 같은 일: 고치거나 뺀 것이 일지를 더하거나 지워도 남는다", () => {
-  const T0 = "2099-01-10T00:00:00Z", e = (id: string, date: string, text = "가상 정기 확인"): Entry => ({ id, kind: "정기", date, area: "자금·지급", text, qty: [], caseId: null, createdAt: `${date}T01:00:00Z`, updatedAt: T0 });
+  const T0 = "2099-01-10T00:00:00Z", e = (id: string, date: string, text = "가상 정기 확인"): Entry => ({ id, kind: "정기", date, area: "자금·지급", text, qty: [], createdAt: `${date}T01:00:00Z`, updatedAt: T0 });
   const of = (...es: Entry[]): Worklog => ({ ...emptyWorklog(), entries: es });
   const base = of(e("b", "2099-01-06"), e("c", "2099-01-07")), r = newReport(base, "month", "2099-01-06", "r", T0), key = r.items.find((x) => x.key.startsWith("w:"))!.key;
   const work = (x: ReturnType<typeof freshReport>) => lines(x).filter((l) => l.item.key.startsWith("w:"));

@@ -46,13 +46,6 @@
 .wl-todos .is-over .wl-sub { color: var(--warn); font-weight: 600; }
 .wl-todos .is-done .wl-text { color: var(--muted); text-decoration: line-through; }
 .wl-todos .is-done .wl-got { display: inline-flex; }   /* 줄 긋기가 입력 칸까지 번지지 않게(원자 인라인) */
-.wl-todos .is-done .wl-dup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }   /* 겹침 알림은 줄 긋지 않음 */
-/* 한 일은 한 번만(2026-12-01): 묶을 일지 고르기 */
-.wl-bind { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 0 0 12px; }
-.wl-bind legend { padding: 0 4px; font-size: 14px; font-weight: 600; }
-.wl-bind label.ed-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; font-size: 14px; min-height: 36px; padding: 6px 0; text-align: left; }
-.wl-bind label.ed-check input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; }
-.wl-bind label[hidden] { display: none; }
 /* 한 가지 일 = 한 줄기(2026-12-01): 지난 경과 · 메일 요지 · 정리할 것 */
 .wl-steps { list-style: none; margin: 6px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line); }
 .wl-steps > li { padding: 3px 0; font-size: 13px; }

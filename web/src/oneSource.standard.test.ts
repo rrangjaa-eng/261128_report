@@ -25,7 +25,7 @@ describe("화면 부품 한 곳", () => {
   it("찾기 칸이 있는 파일은 find.ts 로 찾고, 찾는 말을 통째로 견주지 않는다", () => {
     const text = (f: string) => fs.readFileSync(new URL(f, src), "utf8");
     const boxes = walk("").filter((f) => text(f).includes('type="search"')).map((f) => (f === "worklog/uiParts.ts" ? "worklog/projpick.ts" : f));   // uiParts 는 칸만 그리고 찾기는 projpick
-    expect(boxes.sort()).toEqual(["report/filterTable.ts", "report/ownPage.ts", "worklog/projpick.ts", "worklog/ui.ts"]);
+    expect(boxes.sort()).toEqual(["report/filterTable.ts", "report/ownPage.ts", "worklog/projpick.ts"]);
     for (const f of [...boxes, "shell.ts"]) expect(/import \{[^}]*hasWords[^}]*\} from "\.{1,2}\/find"/.test(text(f)), f).toBe(true);
     expect(hits("find.ts", /\.includes\((q|caseQ|query|norm\(q\)|q\.toLowerCase\(\))\)/)).toEqual([]);
   });

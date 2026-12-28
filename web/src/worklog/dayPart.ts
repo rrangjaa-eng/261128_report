@@ -24,21 +24,21 @@ const chips = (label: string, attr: string, xs: readonly (readonly [string, stri
 
 /** 펼친 줄: 칸 셋 + 이름표 고르기. 이름표는 누르면 적던 칸과 함께 바로 저장한다(ui.ts). */
 function lineForm(e: Entry, c: RowCtx): string {
-  const { wl } = c, d = e.detail ?? {}, kase = e.caseId ? wl.cases.find((x) => x.id === e.caseId) : undefined, kind = entryKind(e, kase);
+  const { wl } = c, d = e.detail ?? {}, kind = entryKind(e);
   const role = guessRole(e, wl), trig = guessTrigger(e, wl), cur = e.project ? c.projects.find((p) => p.id === e.project) ?? { id: e.project, name: "", client: "", team: "" } : null;
   const unit = units(wl).find((u) => u.entries.some((x) => x.id === e.id)), st = unit ? stateAt(unit, c.today) : null, fin = doneBy(wl, e.id);
-  const about = [kase ? `사안: ${esc(kase.title)}` : "", st && st !== "진행 중" ? st : "", e.fromEvent ? "사이트 기록" : "", e.drafts?.length ? "자동 초안" : "", e.src ? srcLink(e.src) : "", writtenLater(e) ? "나중에 적음" : ""].filter(Boolean).join(" · ");
+  const about = [st && st !== "진행 중" ? st : "", e.fromEvent ? "사이트 기록" : "", e.drafts?.length ? "자동 초안" : "", e.src ? srcLink(e.src) : "", writtenLater(e) ? "나중에 적음" : ""].filter(Boolean).join(" · ");
   return `<form class="wl-form wl-lform" id="wl-line-form" data-keep="${esc(e.id)}" data-id="${esc(e.id)}" novalidate>
 <label class="ed-field"><span>한 일</span><input name="text" value="${esc(e.text)}" autocomplete="off"></label>
 <label class="ed-field"><span>결과 <small>비워도 됩니다</small></span><input name="result" value="${esc(d.result ?? "")}" autocomplete="off"></label>
 <div class="ed-field"><span class="lab">프로젝트 <small>비워도 됩니다</small></span>${projPickHtml(cur, recentProjects(wl.entries, c.projects, 5))}</div>
 ${chips("무엇을 했나", "data-lrole", ROLES.map((r) => [r, ROLE_NAME[r]] as const), role.role, role.role ? role.why : "")}
 ${chips("왜 시작했나", "data-ltrig", TRIGGERS.map((t) => [t, TRIGGER_NAME[t]] as const), trig.trigger, trig.trigger ? trig.why : "")}
-${kase ? "" : chips("구분", "data-lkind", KINDS.map((k) => [k, WORK_KIND_NAME[k]] as const), kind, e.kindWhy ?? "")}
+${chips("구분", "data-lkind", KINDS.map((k) => [k, WORK_KIND_NAME[k]] as const), kind, e.kindWhy ?? "")}
 <p class="meta">역할: ${esc(dutyOf(e, wl))} <button type="button" class="link-btn" data-tfix="${esc(e.id)}">업무 종류·시간 고치기</button> · ${areaCellHtml(wl, e)}${about ? ` · ${about}` : ""}</p>
 ${fin.length ? `<p class="meta">끝낸 할 일: ${fin.map((x) => esc(x.title)).join(", ")}</p>` : ""}${c.proof(e)}
 <p class="tool-msg wl-err" role="alert"></p>
-<div class="ed-btns"><button type="submit" class="tool-btn primary">저장</button><button type="button" class="tool-btn" data-open="">닫기</button><span class="wl-sp"></span><button type="button" class="link-btn" data-edit="${esc(e.id)}">보고에 쓸 내용 더 적기</button>${kase && !kase.endedOn ? `<button type="button" class="link-btn" data-cont="${esc(kase.id)}">이어서 기록</button>` : ""}${!kase && kind !== "정기" ? `<button type="button" class="link-btn" data-eend="${esc(e.id)}">${e.endedOn ? "다시 열기" : "끝남"}</button>` : ""}<button type="button" class="link-btn" data-del="${esc(e.id)}">삭제</button></div></form>`;
+<div class="ed-btns"><button type="submit" class="tool-btn primary">저장</button><button type="button" class="tool-btn" data-open="">닫기</button><span class="wl-sp"></span><button type="button" class="link-btn" data-edit="${esc(e.id)}">보고에 쓸 내용 더 적기</button>${kind !== "정기" ? `<button type="button" class="link-btn" data-eend="${esc(e.id)}">${e.endedOn ? "다시 열기" : "끝남"}</button>` : ""}<button type="button" class="link-btn" data-del="${esc(e.id)}">삭제</button></div></form>`;
 }
 
 /** 이름표 한 줄: 역할 · 무엇을 했나 · 왜 시작했나. 모르는 것은 뺀다. */
@@ -54,13 +54,13 @@ function logRow(e: Entry, c: RowCtx, when: "time" | "date", child: boolean): str
   return `<li class="${[open ? "is-editing is-sel" : "", child ? "wl-child" : ""].filter(Boolean).join(" ")}" data-row="${esc(e.id)}"><span class="wl-date">${when === "time" ? seoulHm(e.createdAt) : md(e.date)}</span><span class="wl-text">${esc(e.text)}${qty}${e.redo ? ` <span class="wl-tag">재작업</span>` : ""}${d.result?.trim() ? `<span class="wl-sub">결과: ${esc(d.result.trim())} <span class="meta">(${esc(confirmedText(d))})</span></span>` : ""}${nexts}<span class="meta wl-sub">${tags(e, wl)}${e.areaCheck ? ` · <span class="wl-warn">분야 확인 필요</span>` : ""}</span>${c.warn(e)}</span>${open ? lineForm(e, c) : `<span class="wl-acts"><button type="button" class="link-btn" data-open="${esc(e.id)}" aria-expanded="false">고치기</button></span>`}</li>`;
 }
 
-/** 일지 목록. 같은 줄기(사안·다음 할 일로 이어진 일지)는 원래 건 아래에 들여 보이고, 원래 건이 목록 밖이면 머리줄을 먼저 단다(사용자 2026-12-01). */
+/** 일지 목록. 같은 줄기(다음 할 일로 이어진 일지)는 원래 건 아래에 들여 보이고, 원래 건이 목록 밖이면 머리줄을 먼저 단다(사용자 2026-12-01). */
 export function logList(es: Entry[], c: RowCtx, when: "time" | "date"): string {
   if (!es.length) return "";
   const { wl } = c, index = threadIndex(wl), shown = new Set(es.map((e) => e.id)), heads = new Set<string>();
   return `<ul class="wl-list wl-log" data-page="log">${nestByThread(wl, es, index.keys).map((e) => {
-    const r = rootOfThread(wl, e, index), k = r && e.caseId ? wl.cases.find((x) => x.id === e.caseId) : undefined;
-    const head = r && !shown.has(r.id) && !heads.has(r.id) ? (heads.add(r.id), `<li class="wl-root"><span class="wl-date">${md(r.date)}</span><span class="wl-text"><span class="wl-tag">원래 건</span> ${esc(r.text)}${k ? `<span class="meta wl-sub">사안: ${esc(k.title)}</span>` : ""}</span></li>`) : "";
+    const r = rootOfThread(wl, e, index);
+    const head = r && !shown.has(r.id) && !heads.has(r.id) ? (heads.add(r.id), `<li class="wl-root"><span class="wl-date">${md(r.date)}</span><span class="wl-text"><span class="wl-tag">원래 건</span> ${esc(r.text)}</span></li>`) : "";
     return head + logRow(e, c, when, !!r);
   }).join("")}</ul>`;
 }

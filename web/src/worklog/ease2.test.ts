@@ -4,7 +4,7 @@ import { editTodo } from "./todos";
 import { lateNexts, reviveNextTodo, textSuggestions } from "./measures";
 import { emptyWorklog, type Worklog, type Entry } from "./model";
 
-const ent = (o: Partial<Entry>): Entry => ({ id: "e1", kind: "이슈", date: "2026-12-01", area: "기타", text: "거래처 확인", qty: [], caseId: null, createdAt: "", updatedAt: "", ...o } as Entry);
+const ent = (o: Partial<Entry>): Entry => ({ id: "e1", kind: "이슈", date: "2026-12-01", area: "기타", text: "거래처 확인", qty: [], createdAt: "", updatedAt: "", ...o } as Entry);
 
 describe("할 일 고치기·미루기(5번)", () => {
   const wl: Worklog = { ...emptyWorklog(), todos: [

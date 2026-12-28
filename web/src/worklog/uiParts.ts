@@ -20,7 +20,7 @@ import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
 import { cnt } from "../calc/money";
 
-/** 일지 근거 링크(쉼표로 이음): 사이트 안(#)은 같은 창, 밖 주소는 새 창, 주소 없으면 이름만. 일지 목록·사안 근거 일지가 함께 쓴다. */
+/** 일지 근거 링크(쉼표로 이음): 사이트 안(#)은 같은 창, 밖 주소는 새 창, 주소 없으면 이름만. 일지 목록과 업무 보고가 함께 쓴다. */
 export const evidenceLinks = (xs: readonly Evidence[]) => xs.map((x) => x.url ? `<a href="${esc(x.url)}" target="${x.url.startsWith("#") ? "_self" : "_blank"}" rel="noopener">${esc(x.label)}</a>` : esc(x.label)).join(", ");
 export const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 /** 기한 칩: 내일(쉬는 날이면 다음 영업일) · 이번 주(금요일, 공휴일이면 그 전 영업일, 지났으면 오늘) · 다음 주(금요일, 공휴일이면 그 전 영업일) · 기한 없음(빈 날짜, 2026-12-24). 제안서 2차 6-2 4번. */
@@ -97,24 +97,18 @@ export function tabCounts(wl: Worklog, today: () => string): Partial<Record<stri
   const dayN = weekE.filter((e) => e.date === t).length;   // 이번 주와 같은 목록에서 세어 오늘이 이번 주보다 커지지 않게
   return { write: { n: dayN, title: `오늘 ${cnt(dayN)}건 · 이번 주 기록 ${cnt(weekN)}건(${md(w.start)}~${md(w.end)})` }, board: { n: over, bad: true, title: `기한 지난 할 일 ${cnt(over)}건` }, report: { n: monthA, title: `이번 달 처리한 업무 ${cnt(monthA)}건` } };
 }
-/** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
+/** 할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
   if (!th?.entries.length) return "";
   const es = th.entries.slice(-max), more = th.entries.length - es.length;
   return `<ol class="wl-steps">${more ? `<li class="meta">앞의 ${cnt(more)}건 생략</li>` : ""}${es.map((e) => { const d = e.detail ?? {}, fin = doneBy(wl, e.id); return `<li><span class="wl-date">${md(e.date)}</span> ${esc(e.text)}${fin.length ? ` <span class="wl-tag">할 일 완료</span>` : ""}${d.result?.trim() ? `<span class="meta wl-sub">결과: ${esc(d.result.trim())} (${esc(confirmedText(d))})</span>` : ""}${nextsOf(d).map((n) => `<span class="meta wl-sub">다음 할 일: ${esc(n.what.trim())}${n.due ? ` · ${md(n.due)}까지` : ""}</span>`).join("")}</li>`; }).join("")}</ol>`;
 }
-/** 이어서 기록할 때 그 사안의 남은 할 일: 체크하면 이 일지로 완료(할 일 완료가 일지를 또 만들지 않게, 사용자 2026-12-01). 사안을 바꾸면 그 사안 것만 보인다. */
-export function caseTodosHtml(wl: Worklog, caseId: string | null) {
-  const ts = wl.todos.filter((x) => !x.deleted && !x.doneOn && x.caseId);
-  if (!ts.length) return "";
-  return `<fieldset class="ed-field wl-bind" id="wl-ctodo"${ts.some((x) => x.caseId === caseId) ? "" : " hidden"}><legend>이 기록으로 끝낸 할 일(체크하면 할 일이 완료되고 일지는 이것 하나만 남습니다)</legend>${ts.map((x) => `<label class="ed-check" data-tcase="${x.caseId}"${x.caseId === caseId ? "" : " hidden"}><input type="checkbox" name="doneTodo" value="${x.id}"> ${esc(x.title)}${x.due ? ` (${md(x.due)}까지)` : ""}</label>`).join("")}</fieldset>`;
-}
 /** 메일·드라이브 초안의 원본 링크. 주소를 모르면 이름만. */
 export const srcLink = (x: Source) => { const u = srcUrl(x.url); return u ? `<a class="link-btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(x.from)} 열기</a>` : esc(x.from); };
 /** 안 끝난 할 일 한 줄. 「오늘」과 「할 일 전체」가 함께 쓴다. 「끝남」 한 번이면 끝나고, 그 밖의 일은 「고치기」 창에서. */
 export function todoRowHtml(wl: Worklog, x: Todo, t: string, L: { overdue: Todo[]; soon: Todo[] }, all = false): string {
-  const wait = waitsForSource(wl, x, t), over = L.overdue.some((y) => y.id === x.id), c = x.caseId ? wl.cases.find((y) => y.id === x.caseId) : undefined;
-  const why = [x.due ? `${md(x.due)}까지${wait ? " · 자료 대기" : over ? " · 기한 지남" : all && L.soon.some((y) => y.id === x.id) ? " · 곧" : ""}` : "기한 없음", x.fromRoutine ? "반복 업무" : "", c ? `사안: ${esc(c.title)}` : "", x.project ? `프로젝트 ${esc(x.project)}` : "", x.fromEntry ? "일지의 다음 할 일" : "", x.src ? srcLink(x.src) : ""].filter(Boolean).join(" · ");
+  const wait = waitsForSource(wl, x, t), over = L.overdue.some((y) => y.id === x.id);
+  const why = [x.due ? `${md(x.due)}까지${wait ? " · 자료 대기" : over ? " · 기한 지남" : all && L.soon.some((y) => y.id === x.id) ? " · 곧" : ""}` : "기한 없음", x.fromRoutine ? "반복 업무" : "", x.project ? `프로젝트 ${esc(x.project)}` : "", x.fromEntry ? "일지의 다음 할 일" : "", x.src ? srcLink(x.src) : ""].filter(Boolean).join(" · ");
   return `<li class="${over && !wait ? "is-over" : ""}"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${why}</span>${todoTailHtml(wl, x)}</span><span class="wl-acts"><button type="button" class="tool-btn" data-done="${esc(x.id)}" aria-label="끝남: ${esc(x.title)}">끝남</button><button type="button" class="link-btn" data-tedit="${esc(x.id)}" aria-label="고치기: ${esc(x.title)}">고치기</button></span></li>`;
 }
 /** 할 일 줄에 딸린 것: 미리 일부 처리한 날, 자료 받은 날(자료 받을 곳이 있는 반복 업무는 「받은 날 + 처리 날수」로 기한 준수를 판정). */
@@ -125,16 +119,12 @@ export function todoTailHtml(wl: Worklog, x: Todo): string {
 }
 /** 한 번 정리: 새 흐름 전에 생긴 겹침·잃은 결과·잘못 넣은 근거. 고를 것은 본인이 고른다. */
 export function tidyHtmlOf(wl: Worklog) {
-  const cases = () => wl.cases.filter((c) => !c.deleted);
   const xs = tidyList(wl);
   if (!xs.length) return "";
-  const open = cases().filter((c) => !c.endedOn);
   const act = (x: (typeof xs)[number]) => {
-    if (x.kind === "겹침") return `<button type="button" class="link-btn" data-merge="${x.todoId}">하나로 합치기</button>`;
     if (x.kind === "잃은 결과") return `<select data-lostto="${x.id.slice(5)}" aria-label="결과를 옮길 일지">${opt("", "결과를 옮길 일지 선택")}${x.entries.map((e) => opt(e.id, `${md(e.date)} ${e.text}`)).join("")}</select>`;
     if (x.kind === "같은 날 같은 일") return x.entries.map((e) => `<button type="button" class="link-btn" data-del="${e.id}">${md(e.date)} ${seoulHm(e.createdAt)}에 적은 것 삭제</button>`).join(" ");
-    if (x.kind === "근거 칸") return `<button type="button" class="link-btn" data-evfix="${x.entries[0]!.id}">항목 바로잡기</button>`;
-    return `<select data-joincase="${x.todoId}" aria-label="이을 사안">${opt("", "이을 사안 선택")}${open.map((c) => opt(c.id, c.title)).join("")}</select>`;
+    return `<button type="button" class="link-btn" data-evfix="${x.entries[0]!.id}">항목 바로잡기</button>`;
   };
   return `<section class="block wl-tidy"><div class="block-head"><h2>정리할 것</h2><span class="count">${cnt(xs.length)}건</span></div>
 <p class="meta">새 흐름 전에 적은 기록에서 겹치거나 끊긴 곳입니다. 저절로 수정하지 않습니다. 수정하거나 「그대로 둠」을 누르세요.</p>
@@ -161,7 +151,7 @@ ${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${
 <div class="ed-field"><label class="ed-check"><input type="checkbox" name="ledgerCard"> 전월 사용분 카드 전표 처리(장부의 카드 전표 입력일로 미리 입력 건수를 셈)</label></div>
 <div class="ed-btns"><button type="submit" class="tool-btn">반복 업무 더하기</button></div></form></section>`;
 }
-/** 보고서에 실린 사안·기간 일지의 근거 전표 → 지금 장부 값(확정할 때 남기고, 확정 뒤 바뀌면 알림). */
+/** 보고서에 실린 업무·기간 일지의 근거 전표 → 지금 장부 값(확정할 때 남기고, 확정 뒤 바뀌면 알림). */
 export function ledgerSnapOf(wl: Worklog, r: Report): Record<string, string> {
   const ks = new Set(r.items.map((x) => x.key.replace(/^[a-z0-9]+:/, "")));
   const es = units(wl).filter((u) => ks.has(u.key) || u.entries.some((e) => e.date >= r.start && e.date <= r.end)).flatMap((u) => u.entries).filter((e) => e.date <= r.end);
@@ -175,7 +165,7 @@ export function wrapHtmlOf(wl: Worklog, start: string, today: () => string) {
   if (!w.empty.length && !w.noResult.length && !w.overdue.length) return `<p class="rv-check no-print"><b>확정 전에</b><span>빠진 날·아직 안 끝난 일·기한 지난 할 일 없음</span></p>`;
   return `<p class="rv-check no-print"><b>확정 전에</b>
 ${w.empty.length ? `<span>기록 없는 날 ${w.empty.map((d) => `<button type="button" class="link-btn" data-wday="${d}">${md(d)}</button>`).join(" ")}</span>` : ""}
-${w.noResult.length ? `<span>아직 안 끝난 일 ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</span>` : ""}
+${w.noResult.length ? `<span>아직 안 끝난 일 ${w.noResult.map((u) => `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</span>` : ""}
 ${w.overdue.length ? `<span>기한 지난 할 일 ${cnt(w.overdue.length)}건 <a href="#log/todo">할 일 보기</a></span>` : ""}</p>`;
 }
 /** 첫 장 「주요 업무 처리 내역」에 따로 실을 일지 고르기(초안만): 업무 구분마다 둘까지. 비워 두면 시스템이 고른다. 일일은 모든 업무가 나오므로 없다. */

@@ -1,11 +1,12 @@
 // 「오늘·한 주」 화면 그리기(2026-12-25 승인 설계). 테스트용 가상 자료.
+import { linked } from "./testkit";
 import { describe, expect, it } from "vitest";
 import { askHtml, askRows, logList, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import type { Draft } from "./drafts";
 import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
 
 const T = "2099-01-07", at = (d: string, h = "01") => `${d}T${h}:00:00Z`;
-const E = (o: Partial<Entry> & { id: string }): Entry => ({ date: T, area: "자금·지급", text: o.id, qty: [], caseId: null, createdAt: at(T), updatedAt: at(T), ...o });
+const E = (o: Partial<Entry> & { id: string }): Entry => ({ date: T, area: "자금·지급", text: o.id, qty: [], createdAt: at(T), updatedAt: at(T), ...o });
 const D = (o: Partial<Todo> & { id: string }): Todo => ({ title: o.id, createdAt: at(T), updatedAt: at(T), ...o });
 const W = (o: Partial<Worklog>): Worklog => ({ ...emptyWorklog(), ...o });
 const C = (wl: Worklog, o: Partial<RowCtx> = {}): RowCtx => ({ wl, today: T, openId: null, projects: [], warn: () => "", proof: () => "", ...o });
@@ -40,8 +41,8 @@ describe("일지 한 줄", () => {
     expect(h).toContain('data-tfix="a"');
   });
   it("이어진 일지는 원래 건 아래, 원래 건이 목록 밖이면 머리줄로", () => {
-    const root = E({ id: "r", text: "원래 일", date: "2099-01-05", caseId: "c1" }), next = E({ id: "n", text: "이은 일", caseId: "c1" });
-    const wl = W({ cases: [{ id: "c1", title: "사안", area: "자금·지급", createdAt: at(T), updatedAt: at(T) }], entries: [root, next] });
+    const root = E({ id: "r", text: "원래 일", date: "2099-01-05" }), next = E({ id: "n", text: "이은 일" });
+    const wl = linked(W({ entries: [root, next] }), "r", "n");
     const h = logList([next], C(wl), "date");
     expect(h).toContain("wl-root");
     expect(h.indexOf("원래 일")).toBeLessThan(h.indexOf("이은 일"));

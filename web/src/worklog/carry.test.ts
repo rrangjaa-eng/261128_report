@@ -7,7 +7,7 @@ import { threads } from "./thread";
 const t = "2099-01-05T01:00:00Z";
 const base: Worklog = { ...emptyWorklog(),
   todos: [{ id: "t1", title: "증빙 받기", due: "2099-01-09", createdAt: t, updatedAt: t }],
-  entries: [{ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "증빙 1차분 받음", qty: [], caseId: null, createdAt: t, updatedAt: t,
+  entries: [{ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "증빙 1차분 받음", qty: [], createdAt: t, updatedAt: t,
     detail: { next: { what: "나머지 증빙 받기", who: "거래처 회신", due: "2099-01-12" } } }] };
 
 describe("일부만 됨 · 이어서", () => {

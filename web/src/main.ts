@@ -51,7 +51,7 @@ import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from ".
 import { type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { projReviewsFrom, recordProjReviews, setProjReviews } from "./worklog/projreview";
-import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
+import { addEvents, collectEvent, transferEvent } from "./worklog/events";
 import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";
 import { checkArea } from "./worklog/area";
 import { splitNextKey } from "./worklog/todos";
@@ -482,9 +482,7 @@ const recalc = makeRecalc([
   { name: "점검", run: ({ all, fixes }) => {
     const report = integrityOf(all, fixes);
     lastIntegrity = report;
-    // 점검 목록은 자료 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3). 여기서는 날마다 남기기만.
-    // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
-    if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(failed("업무일지에 기록하지 못했습니다"));
+    // 점검 목록은 자료 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3).
   } },
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관). 정리한 줄(costLines)은 경영 살핌이 다시 정리하지 않고 이어 쓴다.
   { name: "비용표", run: ({ all, fixes }) => { lastCost = costLines(all, fixes); costs.show(lastCost); } },
