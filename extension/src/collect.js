@@ -245,7 +245,7 @@ export function makeCollector({ replaceSources: save }) {
       await drained(tabId, a);   // 화면이 답하기 전에 보낸 마지막 응답까지
       return a;
     });
-    if (!got.length && r?.error) throw new Error(r.error);
+    if (r?.error && (!got.length || r.noScreen)) throw new Error(r.error);   // 화면이 안 떴으면 딸린 자료만 왔어도 저장하지 않는다
     if (!got.length) throw new Error(`${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다(조건·오류 응답만 왔을 수 있음)`);
     // 초기이월은 계정 목록(bsflist_01)이 와야 받는다(묶음 6): 다른 목록만 왔으면 화면이 알린 까닭으로 단계를 실패로 두고 예전 자료를 그대로 둔다.
     if (r?.noList) throw new Error(r.error);

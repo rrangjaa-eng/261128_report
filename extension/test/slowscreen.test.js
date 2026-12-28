@@ -23,11 +23,11 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   const button = (t, click = () => {}) => { const b = { children: [], innerText: t, getBoundingClientRect: () => ({ width: 50 }), closest: () => b, click: vi.fn(click) }; return b; };
-  const listed = () => say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_01/?gisu=6", body: "", text: JSON.stringify([{ cd_acctit: "10300", nm_acctit: "가", mn_amt: 1 }]) });
+  const listed = (n = "01") => say({ url: `https://smarta.wehago.com/smarta/sabm0109/bsflist_${n}/?gisu=6`, body: "", text: JSON.stringify([{ cd_acctit: "10300", nm_acctit: "가", mn_amt: 1 }]) });
 
   it("40초 뒤에 나타난 [조회]도 누르고 자료를 받는다", async () => {
     buttons = [button("검색")];
-    const b = button("조회", listed);
+    const b = button("조회", () => listed());
     setTimeout(() => { buttons = [button("검색"), b]; }, 40000);
     const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
     await vi.advanceTimersByTimeAsync(120000);
@@ -75,6 +75,47 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
     expect(r.detail.trail[0]).toMatchObject({ step: "표", 계정수: 1 });
   });
 
+  // 검토 지적(2026-12-28): 딸린 목록(bsflist_02)이 계정 목록을 가리거나 [조회] 찾기를 멈추게 하면 안 된다.
+  it("거래처별초기이월: 계정 목록은 먼저 오고 딸린 목록은 나중에 와도 계정 목록을 쓴다", async () => {
+    listed();
+    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+    setTimeout(() => listed("02"), 500);
+    await vi.advanceTimersByTimeAsync(60000);
+    const r = await job;
+    expect(r).toMatchObject({ ok: true, clicked: false });
+    expect(r.noList).toBeUndefined();
+  });
+
+  it("거래처별초기이월: 딸린 목록만 왔으면 [조회]를 끝까지 찾아 누르고, 늦은 답도 기다린다", async () => {
+    for (const early of [true, false]) {
+      buttons = [];
+      if (early) listed("02");
+      const b = button("조회", () => setTimeout(() => listed(), 5000));
+      setTimeout(() => { buttons = [b]; }, 20000);
+      const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+      if (!early) setTimeout(() => listed("02"), 500);
+      await vi.advanceTimersByTimeAsync(120000);
+      const r = await job;
+      expect(b.click).toHaveBeenCalledTimes(1);
+      expect(r.noList).toBeUndefined();
+      expect(r.ok).toBe(true);
+    }
+  });
+
+  it("거래처별초기이월: 끝내 딸린 목록만 오고 [조회]도 없으면 화면을 다시 열게 알린다", async () => {
+    listed("02");
+    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(await job).toMatchObject({ ok: false, noScreen: true });
+  });
+
+  it("[조회]를 눌렀는데 오류 답만 오면 그 번호를 문구에 남긴다", async () => {
+    buttons = [button("조회", () => say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_01/", body: "", text: "", status: 500 }))];
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect((await job).error).toContain("bsflist_01(오류 500)");
+  });
+
   it("조건이나 탭을 골라야 하는 인사 화면은 먼저 온 것을 쓰지 않는다", async () => {
     say({ url: "https://smarta.wehago.com/smarta/swbu0103/tab1?gisu=6", body: "", text: JSON.stringify({ data: [{ a: 1 }] }) });
     const job = ask({ type: "queryScreen", source: "wehago_biz_income", ms: 60000 });
@@ -84,7 +125,7 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
 
   it("[조회]가 있는 화면은 먼저 온 것을 쓰지 않고 눌러서 새로 받는다", async () => {
     listed();
-    const b = button("조회", listed);
+    const b = button("조회", () => listed());
     setTimeout(() => { buttons = [b]; }, 5000);
     const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
     await vi.advanceTimersByTimeAsync(120000);
@@ -162,6 +203,11 @@ describe("모으기: 화면이 안 뜨면 새 탭으로 한 번만 다시 연다
     expect(String(e.message)).toContain("[조회] 버튼을 찾지 못했고");
     expect(String(e.message)).toContain("다시 열어도");
     expect(opened).toHaveLength(2);
+    expect(saved).toEqual([]);
+  });
+  it("두 번 다 안 떴으면 딸린 자료가 왔어도 저장하지 않는다(예전 자료를 덮지 않게)", async () => {
+    setup([{ ...blank, rows: [{ cd_acctit: "10300", mn_amt: 1 }] }], "wehago_opening");
+    expect(await run(col.screen({ note: "" }, { url: FROM }, "opening", {}))).toBeInstanceOf(Error);
     expect(saved).toEqual([]);
   });
   it("눌렀는데 자료가 안 온 실패는 다시 열지 않는다", async () => {

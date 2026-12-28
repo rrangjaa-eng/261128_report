@@ -22,10 +22,12 @@ const page = Math.random().toString(36).slice(2, 10);   // 이 화면 표(다시
 const HOLD = [...Object.values(WEHAGO_SCREENS), ...Object.values(CLOSE_SCREENS), ...Object.values(HR_SCREENS)].filter((d) => !d.fill && !d.tab).map((d) => d.source);
 const EARLY_WAIT = 10000;   // 먼저 온 것이 있어도 이만큼은 [조회]를 찾는다(있으면 눌러서 새로 받는다)
 let early = new Map();
-const hasEarly = (source) => [...early.values()].some((c) => c.source === source);
-/** 먼저 온 그 자료를 넘긴다(auto 를 켜고 recent 를 비운 다음에 부른다). */
+// 이것이 와야 그 화면 자료를 받은 것으로 본다: 초기이월은 계정 목록(bsflist_01)이 꼭 있어야 하고, 딸린 목록만으로는 [조회] 찾기를 멈추지 않는다.
+const isMain = (c, source) => c.source === source && (source !== "wehago_opening" || c.key.split("&")[0] === "bsflist_01");
+const hasEarly = (source) => [...early.values()].some((c) => isMain(c, source));
+/** 먼저 온 그 자료를 넘긴다(auto 를 켜고 recent 를 비운 다음에 부른다). 그 뒤 새로 온 조각은 새것을 둔다. */
 function takeEarly(source) {
-  for (const c of early.values()) if (c.source === source) handOver({ ...c, auto: true }, {});
+  for (const c of early.values()) if (c.source === source && !recent.some((n) => n.source === source && n.key === c.key)) handOver({ ...c, auto: true }, {});
   early = new Map();
 }
 // 진단용: 이 화면에서 온 응답의 주소 끝과 오류 번호(값은 남기지 않음)
@@ -194,21 +196,24 @@ async function queryScreen(source, ms, press = true) {
   auto = true;   // [조회]가 없는 화면(열거나 '불러오시겠습니까'만 확인하면 오는 화면)도 받게 먼저 켠다
   let dialog = clickLoadDialog() || "";
   const mine = () => recent.filter((c) => c.source === source).length;
+  const main = () => recent.some((c) => isMain(c, source));
+  const came = () => `온 응답: ${heard.join(", ") || "없음"}`;
   // 기다리는 시간 내내 [조회]를 찾는다(2026-12-28: 예전엔 15초만 찾아, 그 뒤에 뜬 화면은 [조회]가 있어도 누르지 않고 자료만 기다리다 실패했다).
   // [조회]가 보이면 누르고, 그 전에 화면이 스스로 자료를 보내면(열기·'불러오시겠습니까' 확인만으로 오는 화면) 누르지 않는다.
   const t0 = Date.now();
   const found = press ? await waitFor(() => {
     dialog = clickLoadDialog() || dialog;
     const b = queryButton();
-    if (!b && !mine() && hasEarly(source) && Date.now() - t0 >= EARLY_WAIT) takeEarly(source);
-    return b || (mine() ? "data" : null);
+    if (!b && !main() && hasEarly(source) && Date.now() - t0 >= EARLY_WAIT) takeEarly(source);
+    return b || (main() ? "data" : null);
   }, ms) : null;
-  if (press && !found) return failed(noScreenError(`[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()} · 온 응답: ${heard.join(", ") || "없음"})`));
+  if (press && !found) return failed(noScreenError(`[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()} · ${came()})`));
   const b = found && found !== "data" ? found : null;
   if (b) b.click();
-  for (const t0 = Date.now(); Date.now() - t0 < ms && !mine(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
+  for (const t0 = Date.now(); Date.now() - t0 < ms && !main(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
   if (mine()) await settle(() => { dialog = clickLoadDialog() || dialog; return mine(); }, 2000, ms);
-  if (!mine() && !press) return { ok: false, clicked: false, dialog, error: "목록이 오지 않았습니다" };
+  if (!mine() && !press) return { ok: false, clicked: false, dialog, error: `목록이 오지 않았습니다(${came()})` };
+  if (!mine()) return { ok: false, clicked: !!b, dialog, error: `[조회]를 눌렀지만 자료가 오지 않았습니다(${came()})` };
   return { ok: mine() > 0, clicked: !!b, count: mine(), dialog };
 }
 
@@ -566,7 +571,7 @@ async function queryOpening(ms) {
   if (!r.ok) { openingPhase = ""; return r; }
   const lists = recent.filter((c) => c.source === "wehago_opening");
   // 계정 목록은 bsflist_01 응답만(묶음 6: 예전에는 없으면 마지막 응답을 썼다 — 다른 목록을 계정 목록으로 읽을 수 있었다).
-  const list = lists.filter((c) => c.key.split("&")[0] === "bsflist_01").at(-1);
+  const list = lists.filter((c) => isMain(c, "wehago_opening")).at(-1);
   if (!list) { openingPhase = ""; return { ...r, ok: false, noList: true, error: `초기이월 계정 목록(bsflist_01) 응답이 오지 않았습니다(온 것: ${[...new Set(lists.map((c) => c.key.split("&")[0]))].join(",") || "없음"})` }; }
   const accts = openingAccounts(list.rows);
   openingAccts = accts;
