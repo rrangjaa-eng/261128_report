@@ -147,13 +147,14 @@ describe("거래처 저절로 잇기가 계산에 쓰인다", () => {
     expect(autoRows(d).map((r) => r.대상)).toEqual(["새봄"]);
   });
   it("이은 거래처로 요청과 장부를 맞춘다: 본인 확인표와 결산이 본인이 이은 것과 같은 답을 낸다", () => {
-    // 금액이 같은 승인 전 요청 두 건(3·4)에 원가 줄은 하나: 거래처를 알아야 3은 장부에 있고 4가 앞으로 나갈 금액이 된다(결산은 10만원 이하 남은 원가를 세지 않으므로 큰 금액).
+    // 금액이 같고 거래처가 다른 승인 전 요청 두 건(3·4)에 원가 줄은 하나: 3의 거래처를 알아야 3은 장부에 있고 4가 앞으로 나갈 금액이 된다(결산은 10만원 이하 남은 원가를 세지 않으므로 큰 금액).
     const c = settledCaps({ mgmt: "미승인", journal: [...book(), j("20261117", "8", "1", "45500", "외주용역비", 600000, 0, "2", "B", "[W1][P1] 행사"), j("20261117", "8", "2", "25300", "미지급금", 0, 600000, "2", "B")],
       pays: [p("1", "350"), p("2", "80"), { ...p("3", "600000"), 사장님승인: "미승인" }, { ...p("4", "600000"), 파트너: "처음 보는 곳", 사장님승인: "미승인" }] });
-    const mine = { ...emptyFixes(), trades: { 새봄: { code: "2", name: "B", at: "x" } } }, off = { ...emptyFixes(), trades: { 새봄: { code: "999", name: "없음", at: "x" } } };
+    const fix = (more: CheckFixes["trades"]) => ({ ...emptyFixes(), trades: { "처음 보는 곳": { code: "5", name: "Z", at: "x" }, ...more } });
+    const auto = fix({}), mine = fix({ 새봄: { code: "2", name: "B", at: "x" } }), off = fix({ 새봄: { code: "999", name: "없음", at: "x" } });
     const own = (f: CheckFixes) => { const m = build(c, f).model; return JSON.stringify([m.unplannedRequests, m.requests, m.judged!.filter((x) => x.topic.includes("요청"))]); };
     const close = (f: CheckFixes) => JSON.stringify(buildClosing(c, { remainCost: "요청" } as never, "20261201", { fixes: f })!.remain);
-    expect(own(emptyFixes())).toBe(own(mine)); expect(own(off)).not.toBe(own(mine));
-    expect(close(emptyFixes())).toBe(close(mine)); expect(close(off)).not.toBe(close(mine));
+    expect(own(auto)).toBe(own(mine)); expect(own(off)).not.toBe(own(mine));
+    expect(close(auto)).toBe(close(mine)); expect(close(off)).not.toBe(close(mine));
   });
 });
