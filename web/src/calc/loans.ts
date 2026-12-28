@@ -155,18 +155,18 @@ export function loanBooks(inp: { lines: JournalLine[]; prevLines?: JournalLine[]
 export type PrincipalOf = (p: PlanItem, trade: string) => number | null;
 const unknownPrincipal: PrincipalOf = () => null;
 
-/** 6개월 전망(loanMaturities)에 넘길 줄: 만기는 쓰는 만기일(입력 우선), 잔액과 자금계획의 상환 줄(payoff)은 loanSchedule 하나로, repay = 만기에 갚는 것(willRepay). 만기를 모르는 건은 뺀다(noDue 로 따로 알림).
- *  planned = 자금계획에 상환이 잡힌 차입처. 전망 기간 밖의 만기도 본다(배당 판단은 더 먼 만기까지 보므로). */
-export function loanForecastRows(loans: LoanBook[], plan: readonly PlanItem[] = [], asOf = "", of: PrincipalOf = unknownPrincipal): { rows: RawRow[]; noDue: LoanBook[]; planned: Set<string> } {
-  const planned = new Set<string>();
-  return {
-    rows: loans.filter((b) => b.due && b.balance > 0).map((b) => {
-      const { left, payoff } = loanSchedule(b, plan, asOf, b.due!, of);
-      if (payoff) planned.add(b.key);
-      return { payoff, cd_trade: b.key, nm_trade: b.name, mn_janac: left, da_expire: b.due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") };
-    }),
-    noDue: loans.filter((b) => !b.due && b.balance > 0), planned,
-  };
+/** 6개월 전망(loanMaturities)에 넘길 줄: 잔액과 자금계획의 상환 줄(payoff)은 loanSchedule 하나로, repay = 만기에 갚는 것(willRepay). 날짜는 자금계획이 다 갚으면 그 갚는 날, 아니면 쓰는 만기일(입력 우선). 둘 다 모르는 건은 뺀다(noDue 로 따로 알림).
+ *  planned = 자금계획이 다 갚는 차입처와 그날(전망 기간 밖도. 배당 판단은 더 먼 날까지 보므로), principal = 자금계획 줄마다 갚는 원금. 화면과 배당 판단은 이 값을 읽고 다시 셈하지 않는다. */
+export function loanForecastRows(loans: LoanBook[], plan: readonly PlanItem[] = [], asOf = "", of: PrincipalOf = unknownPrincipal): { rows: RawRow[]; noDue: LoanBook[]; planned: Map<string, string>; principal: Map<string, number> } {
+  const planned = new Map<string, string>(), principal = new Map<string, number>(), rows: RawRow[] = [], noDue: LoanBook[] = [];
+  for (const b of loans.filter((x) => x.balance > 0)) {
+    const { left, payoff, paid } = loanSchedule(b, plan, asOf, b.due ?? asOf, of), due = payoff?.date ?? b.due;
+    for (const [id, amount] of paid) principal.set(id, amount);
+    if (payoff) planned.set(b.key, payoff.date);
+    if (!due) { noDue.push(b); continue; }
+    rows.push({ payoff: payoff?.id ?? null, cd_trade: b.key, nm_trade: b.name, mn_janac: left, da_expire: due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") });
+  }
+  return { rows, noDue, planned, principal };
 }
 
 /** 차입금 계정끼리 대체한 줄: 같은 전표(날짜 + 전표번호)에서 같은 거래처(코드 있는 것만) 같은 금액이 다른 차입금 계정 반대쪽에 있으면(예: 연말 장기 → 유동성). 차입·상환으로 세지 않는다. */
@@ -230,8 +230,8 @@ function repayPattern(b: LoanBook, asOf: string): RepayPattern | null {
   return { amount, day, count: reps.length, how, next: addMonths(ms[2], 1), paidNow };
 }
 
-/** 한 차입처에서 앞으로 나갈 원금. est = 자금계획에 없는 분할 상환 예상, payoff = 잔액을 다 갚는 자금계획 줄의 id, left = 만기에 남는 잔액(payoff 가 있으면 그 줄이 갚는 원금). */
-interface LoanSchedule { est: { date: string; amount: number }[]; payoff: string | null; left: number }
+/** 한 차입처에서 앞으로 나갈 원금. est = 자금계획에 없는 분할 상환 예상, payoff = 잔액을 다 갚는 자금계획 줄, left = 만기에 갚을 잔액(만기 뒤 계획이 갚을 원금은 뺌. payoff 가 있으면 그 줄이 갚는 원금), paid = 자금계획 줄마다 갚는 원금(id → 금액). */
+interface LoanSchedule { est: { date: string; amount: number }[]; payoff: { id: string; date: string } | null; left: number; paid: Map<string, number> }
 /**
  * 남은 원금을 날짜순으로 한 번만 줄여 간다. 분할 상환 예상(installments)과 만기 상환(loanForecastRows)이 모두 이 결과를 쓴다: 따로 세면 서로 어긋나 두 번 세거나 빠뜨린다.
  * - 자금계획 줄의 원금: of 가 알면 그 금액. 모르면 남은 잔액과 같을 때 전액, 한 달 상환액과 같을 때 그달 분할 상환, 그 밖은 0(출금에는 계획 줄 그대로 있다).
@@ -241,17 +241,20 @@ interface LoanSchedule { est: { date: string; amount: number }[]; payoff: string
 function loanSchedule(b: LoanBook, plan: readonly PlanItem[], asOf: string, to: string, of: PrincipalOf): LoanSchedule {
   const outs = plan.filter((p) => p.direction === "out" && p.date > asOf && tradeKey(p.tradeCode) === b.key).sort((x, y) => x.date.localeCompare(y.date));
   const pat = repayPattern(b, asOf), end = [to, b.due ?? "", outs.at(-1)?.date ?? ""].sort().at(-1)!;
-  /** 그 뒤 계획이 갚을 원금(아는 것만): 예상은 계획이 갚을 몫을 남기고만 넣는다. */
-  const later = (date: string) => outs.reduce((s, p) => s + (p.date > date ? of(p, b.key) ?? 0 : 0), 0);
+  /** 자금계획 줄의 원금. 원전표를 모르면 한 달 상환액이나 그때 남은 잔액(left)과 같을 때만 원금으로 본다. */
+  const principal = (p: PlanItem, left?: number) => of(p, b.key) ?? (p.amount === pat?.amount || p.amount === left ? p.amount : 0);
+  /** 그 뒤 계획이 갚을 원금: 분할 상환 예상과 만기 상환은 이 몫을 남기고만 넣는다. */
+  const later = (date: string) => outs.reduce((s, p) => s + (p.date > date ? principal(p) : 0), 0);
   const walk = (guess: { date: string; amount: number }[]): LoanSchedule => {
-    const est: LoanSchedule["est"] = [], steps = [...outs.map((p) => ({ date: p.date, p, amount: 0 })), ...guess.map((g) => ({ ...g, p: null }))].sort((x, y) => x.date.localeCompare(y.date));
+    const est: LoanSchedule["est"] = [], paid = new Map<string, number>(), steps = [...outs.map((p) => ({ date: p.date, p, amount: 0 })), ...guess.map((g) => ({ ...g, p: null }))].sort((x, y) => x.date.localeCompare(y.date));
     let left = b.balance, atDue = b.balance;
     for (const { date, p, amount } of steps) {
       if (left < 0.5) break;
       let pay = Math.min(amount, left);
       if (p) {
-        pay = Math.min(of(p, b.key) ?? (p.amount === left || p.amount === pat?.amount ? p.amount : 0), left);
-        if (pay === left) return { est, payoff: p.id, left };
+        pay = Math.min(principal(p, left), left);
+        if (pay > 0) paid.set(p.id, pay);
+        if (pay === left) return { est, payoff: { id: p.id, date }, left, paid };
       } else {
         pay = Math.min(pay, left - later(date));
         if (pay < 0.5) continue;
@@ -260,7 +263,7 @@ function loanSchedule(b: LoanBook, plan: readonly PlanItem[], asOf: string, to: 
       left -= pay;
       if (!b.due || date <= b.due) atDue = left;
     }
-    return { est, payoff: null, left: atDue };
+    return { est, payoff: null, left: b.due ? Math.max(atDue - later(b.due), 0) : atDue, paid };
   };
   const byPlan = walk([]);
   if (byPlan.payoff || !pat) return byPlan;

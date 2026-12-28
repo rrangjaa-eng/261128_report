@@ -18,6 +18,10 @@ describe("deadlines (앞으로 석 달 회사 기한)", () => {
     const todo = (repay?: boolean) => deadlines({ asOf: "2026-12-24", filings: [], loans: [loan("2027-02-10", { repay })], dates: [] })[0]!.todo;
     expect([todo(true), todo(false), todo()]).toEqual(["만기 상환", "연장 진행", "연장 진행"]);
   });
+  it("자금계획이 갚는 차입금은 만기일이 아니라 갚는 날이 기한이다(만기가 석 달 밖이거나 없어도)", () => {
+    const d = (due: string | null) => deadlines({ asOf: "2026-12-24", filings: [], loans: [loan(due, { repay: true, payoff: "2027-01-15" })], dates: [] }).map((x) => [x.date, x.what, x.todo]);
+    for (const due of ["2027-02-10", "2029-01-01", null]) expect(d(due)).toEqual([["2027-01-15", "가나은행 차입금 상환", "자금계획의 상환"]]);
+  });
 });
 
 describe("deadlineHints (업무일지에서 기한이 있을 만한 일)", () => {

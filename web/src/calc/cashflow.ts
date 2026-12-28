@@ -177,6 +177,7 @@ export interface LoanResult {
 
 /**
  * 만기가 from 다음 날~to 인 일시상환(ty_refund2 에 '일시') 가운데 만기 상환 예정으로 정한 것(repay, calc/loans.ts willRepay)만 만기일에 잔액(mn_janac)만큼 출금. 나머지는 연장된다고 보고 넣지 않는다(사용자 2026-12-28).
+ * 자금계획이 다 갚는 차입금은 da_expire 가 만기일이 아니라 갚는 날이다.
  * 자금계획의 어느 줄이 만기 상환인지는 여기서 다시 찾지 않는다. loanForecastRows(calc/loans.ts)가 정한 그 줄의 id(payoff)가 있으면 이미 계획에 있는 상환이라 더하지 않는다(표시와 상관없이).
  */
 export function loanMaturities(loans: RawRow[], from: string, to: string): LoanResult {

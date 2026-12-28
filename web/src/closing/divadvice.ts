@@ -136,7 +136,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   for (const t of dueTaxes) minus.push({ label: `${t.label}(${iso(t.date)})`, amount: t.amount });
   for (const l of dueLoans) {
     if (!l.repay) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다.`);
-    else minus.push({ label: `${l.name} 차입금 만기 ${iso(l.due)}(${l.due > n.date ? "상환 예정" : "상환 예정일이 지났는데 잔액이 남음"})`, amount: l.amount });
+    else minus.push({ label: `${l.name} 차입금 상환 예정 ${iso(l.due)}${l.due > n.date ? "" : "(예정일이 지났는데 잔액이 남음)"}`, amount: l.amount });
   }
   if (a.big === "있음" && a.bigAmt) {
     const when = ymd(a.bigDate);

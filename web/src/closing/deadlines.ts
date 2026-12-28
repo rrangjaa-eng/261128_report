@@ -10,10 +10,11 @@ export interface Deadline { date: string; what: string; todo: string; from: "신
 const AHEAD = 3;
 export function deadlines(o: { asOf: string; filings: readonly Filing[]; loans: readonly Loan[]; dates: readonly OwnDate[] }): Deadline[] {
   const from = toYmd(o.asOf), month = addMonths(from.slice(0, 6), AHEAD), same = month + from.slice(6), to = same < endOfMonth(month) ? same : endOfMonth(month);
-  const loanTodo = (l: Loan) => (l.repay ? "만기 상환" : "연장 진행");
+  // 자금계획이 다 갚는 차입금은 갚는 날(payoff)이 기한이고, 나머지는 만기일.
+  const loanRow = (l: Loan) => (l.payoff ? { date: toIso(l.payoff), what: `${l.name} 차입금 상환`, todo: "자금계획의 상환" } : l.due ? { date: toIso(l.due), what: `${l.name} 차입금 만기`, todo: l.repay ? "만기 상환" : "연장 진행" } : null);
   const rows: Deadline[] = [
     ...o.filings.map((f) => ({ date: toIso(f.date), what: f.what, todo: f.who === "세무사" ? "세무사 신고" : "장부 반영 마감", from: "신고" as const })),
-    ...o.loans.flatMap((l) => (l.due && l.balance > 0 ? [{ date: toIso(l.due), what: `${l.name} 차입금 만기`, todo: loanTodo(l), from: "차입금" as const }] : [])),
+    ...o.loans.flatMap((l) => { const r = l.balance > 0 ? loanRow(l) : null; return r ? [{ ...r, from: "차입금" as const }] : []; }),
     ...o.dates.map((d) => ({ date: d.date, what: d.what, todo: d.todo, from: "직접" as const })),
   ];
   return rows.filter((r) => toYmd(r.date) >= from && toYmd(r.date) <= to).sort((a, b) => a.date.localeCompare(b.date));

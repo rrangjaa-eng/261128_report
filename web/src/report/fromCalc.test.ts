@@ -489,7 +489,7 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     const of = (over: Captures) => buildOwn(caps({ wehago_plan_detail: { label: "자금계획", parts: { "date=202706&cd_fitem=1": { at, rows: [{ date: "20270618", yn_inout: "지급", nm_fitem: "차입금 상환", cd_trade: "92", nm_trade: "은행92", mn_fplan: "200" }] } } }, ...over } as Captures), "20261130", { minCash: 0, loanDue: { "92": "20270620" } })!.model;
     const open = (rows: object[]) => ({ wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, ...rows] } } } }) as Captures;
     const m = of(open([{ cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }]));
-    expect(m.soon!.debts).toEqual([{ trade: "92", name: "은행92", due: "20270620", amount: 200, repay: true }]);
+    expect(m.soon!.debts).toEqual([{ trade: "92", name: "은행92", due: "20270618", amount: 200, repay: true }]);
     expect(m.loans!.map((l) => l.repay)).toEqual([true]);
     expect(m.sixMonths.at(-1)!.month).toBe("2027-05");
   });
@@ -502,6 +502,36 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     const late = own("20261120").missing.join(" ");
     expect(late).toContain("상환 예정일(2026-11-20)이 지났는데");
     expect(late).not.toContain("연장된다고 보고 상환을");
+  });
+  describe("자금계획이 차입금을 갚을 때: 화면·배당 판단이 모두 갚는 날과 그 원금을 쓴다(2차 코드 검토 2026-12-28)", () => {
+    const run = (plan: { date: string; amount: number }[], due: string, state?: "상환", bal = 200, more: Captures = {} as Captures) => buildOwn(caps({
+      wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: bal, cd_trade: "92", nm_trade: "은행92" }] } } },
+      wehago_plan_detail: { label: "자금계획", parts: Object.fromEntries(plan.map((p, i) => [`date=${p.date.slice(0, 6)}&cd_fitem=${i}`, { at, rows: [{ date: p.date, yn_inout: "지급", nm_fitem: "차입금 상환", cd_trade: "92", nm_trade: "은행92", mn_fplan: String(p.amount) }] }])) }, ...more } as Captures),
+      "20261130", { minCash: 0, loanDue: { "92": due }, loanState: state ? { "92": state } : undefined })!;
+    it("상환은 갚는 달에 보이고, 배당 판단·회사 기한도 갚는 날을 쓴다", () => {
+      const m = run([{ date: "20270115", amount: 200 }], "20270420").model;
+      expect(m.sixMonths.flatMap((x) => (x.events ?? []).filter((e) => e.kind === "대출 상환").map((e) => [x.month, e.date, e.amount]))).toEqual([["2027-01", "2027-01-15", 200]]);
+      expect(m.soon!.debts.map((d) => [d.due, d.repay])).toEqual([["20270115", true]]);
+      expect(m.loans!.map((l) => [l.due, l.payoff])).toEqual([["2027-04-20", "2027-01-15"]]);
+    });
+    it("만기가 먼 차입금도 갚는 날이 가까우면 배당 판단이 그날 갚는 것으로 본다", () =>
+      expect(run([{ date: "20270210", amount: 200 }], "20290101").model.soon!.debts).toEqual([{ trade: "92", name: "은행92", due: "20270210", amount: 200, repay: true }]));
+    it("예정일이 지나 이번 주로 옮긴 상환 계획도 상환으로 보고, 만기에 또 빼지 않는다", () => {
+      const m = run([{ date: "20261127", amount: 200 }], "20261220", "상환").model, none = run([], "20261220", "상환").model, dec = (x: typeof m) => x.sixMonths.find((q) => q.month === "2026-12")!.out;
+      expect(dec(m)).toBe(dec(none));
+      expect(m.soon!.loans).toEqual([{ trade: "92", amount: 200 }]);
+    });
+    it("만기가 지났어도 자금계획이 갚으면 상환을 넣지 못했다고 알리지 않는다", () => {
+      const r = run([{ date: "20261215", amount: 200 }], "20261120", "상환");
+      expect(r.missing.filter((x) => /차입금 .*(지났는데|알 수 없습니다)/.test(x))).toEqual([]);
+      expect(run([], "20261120", "상환").missing.join()).toContain("지났는데");
+    });
+    it("원전표를 모르는 한 달 상환액 지급도 배당 판단이 차입금 원금으로 센다", () => {
+      const rep = ["20260921", "20261021", "20261120"].flatMap((d, i) => [j(d, String(90 + i), `${90 + i * 2}`, "26000", "단기차입금", 10, 0, "92", "은행92"), j(d, String(90 + i), `${91 + i * 2}`, "10300", "보통예금", 0, 10)]);
+      const m = run([{ date: "20261205", amount: 10 }], "20270131", "상환", 200, { wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal, ...rep] } } } } as Captures).model;
+      expect(m.soon!.loans.filter((x) => x.trade === "92")).toContainEqual({ trade: "92", amount: 10 });
+      expect(m.loans![0]!.balance).toBe(170);
+    });
   });
   // PR 351 검토 지적: 법인세가 자금계획과 결산 일정에 다 있으면 전망에서 두 번 나갔다.
   it("자금계획에 이미 있는 법인세는 결산 일정이 있어도 전망에서 한 번만 나간다", () => {

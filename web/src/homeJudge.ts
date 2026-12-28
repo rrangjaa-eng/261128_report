@@ -76,6 +76,7 @@ type LoanRow = NonNullable<ReportModel["loans"]>[number];
  *  지난 만기에 잔액이 남았다는 말은 장부 잔액으로 하는 것이라 분개장이 보류면 하지 않는다(만기일을 모르는 것·연장 예정은 입력 값 이야기라 그대로). */
 function judgeLoan(x: LoanRow, today: string, held: boolean): Verdict {
   if (!(x.balance > 0)) return done("loan-paid", "장부 잔액이 없습니다.");
+  if (x.payoff && x.payoff >= today) return watch("loan-payoff", `자금계획에 ${x.payoff} 상환이 잡혀 있습니다.`);
   if (!x.due) return ask("loan-no-due", "만기일을 알 수 없습니다. 연장된다고 보고 자금 전망에 상환을 넣지 않았습니다.");
   if (x.due >= today) return watch("loan-before-due", `만기(${x.due}) 전입니다.`);
   if (x.dueFrom !== "입력") return held ? unsure("held", "분개장이 판단 보류라 만기 뒤 잔액이 남았는지 알 수 없습니다.") : ask("loan-overdue", `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일을, 갚을 차입금이면 「만기 상환 예정」과 상환일을 넣어 주세요.`);
