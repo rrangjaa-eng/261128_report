@@ -115,6 +115,19 @@ const cases = {
     assert.equal(await x.page.locator("#report-confirm").textContent(), "제출 확정");
     await x.close();
   },
+  async "확정을 기다리다 「수정」을 켜면 확정하지 않고 까닭을 알림, 끝내고 누르면 그 이름으로 확정"() {
+    const x = await open("#report/year", "#report-confirm");
+    await x.page.locator("#report-confirm").click();
+    await openRow(x.page);
+    x.answer();
+    await x.page.getByText("「수정」을 켰습니다").waitFor();
+    assert.equal(await x.page.locator('#report-period option[value$="/p"]').count(), 0);   // 옛 이름의 확정본이 남지 않음
+    await x.page.keyboard.press("Escape"); await named(x.page);
+    await x.page.locator("#report-edit").click();
+    await x.page.locator("#report-confirm").click();
+    await x.page.locator("#report-confirm", { hasText: "확정 완료" }).waitFor();
+    await x.close();
+  },
   async "경영관리: 이름이 와서 다시 그려도 「근거 전표 줄까지」가 남음"() {
     const x = await open("#mgmt/week", "#mgmt-ev");
     await x.page.locator("#mgmt-ev").check();

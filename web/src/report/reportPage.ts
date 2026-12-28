@@ -521,11 +521,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const at = location.hash;
     whoWait = true;
     try { await ui.who?.settle(); } finally { whoWait = false; }
-    whoChanged();
     if (location.hash !== at) return false;
-    if (!rowOpen()) return true;
-    failed("인쇄하지 않았습니다")(new Error("줄을 고치는 창이 열려 있어 바뀐 내용을 아직 그리지 못했습니다. 창을 닫은 뒤 다시 누르세요"));
-    return false;
+    try { drawnNow(); return true; } catch (e) { failed("인쇄하지 않았습니다")(e); return false; }
+  }
+  /** 종이로 남길 글(인쇄·확정)은 화면의 글이다: 방금 바뀐 이름까지 그리고, 줄을 고치는 창 때문에 그리지 못하면 까닭을 던진다. */
+  function drawnNow() {
+    whoChanged();
+    if (rowOpen()) throw new Error("줄을 고치는 창이 열려 있어 바뀐 내용을 아직 그리지 못했습니다. 창을 닫은 뒤 다시 누르세요");
   }
   /** 지금 보는 보고에서 줄을 고치는 창이 열려 있는지. */
   const rowOpen = () => location.hash === drawnAt && !!el.querySelector("#ed-dialog[open]");
@@ -824,9 +826,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       confirming = t.disabled = true;
       try {
         const w = await ui.who?.settle();
-        whoChanged();   // 보관하는 것은 화면의 글이므로, 방금 바뀐 이름까지 그린 뒤에 남긴다
-        if (!same()) throw new Error("확인하는 동안 다른 보고로 옮겼습니다. 그 보고로 돌아가 다시 누르세요");
+        if (!same()) throw new Error(route()?.screen === r.screen && editing ? "확인하는 동안 「수정」을 켰습니다. 「수정 끝」을 누른 뒤 다시 확정하세요" : "확인하는 동안 다른 보고로 옮겼습니다. 그 보고로 돌아가 다시 누르세요");
         if (w?.known === false) throw new Error("작성·수신 이름을 읽지 못했습니다. 새로고침한 뒤 다시 확정하세요");
+        drawnNow();
         const snap = await saveSnap();
         if (!snap) throw new Error("자료와 기존 기록을 다시 불러온 뒤 확인하세요");
         onEvent?.(reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...snap, ...(r.screen === "team" ? { team: r.arg } : {}) }));
