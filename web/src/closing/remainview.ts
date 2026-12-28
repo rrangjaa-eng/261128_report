@@ -79,18 +79,17 @@ export function compareHtml(m: ClosingModel, log: EstimateLog[]): string {
   const backTable = back.length ? `<div class="tw"><table><thead><tr><th>${y - 1}년</th><th class="n">이 프로그램 계산</th><th class="n">신고서</th><th class="n">차이</th></tr></thead><tbody>${m.back.map((b) =>
     `<tr><td class="lbl">${esc(b.label)}<div class="meta">${say(b.note)}</div></td><td class="n">${b.calc === null ? "—" : wonT(b.calc, "모름")}</td><td class="n">${b.filed === null ? "—" : wonT(b.filed, "모름")}</td><td class="n">${signedWonT(gap(b.calc, b.filed))}</td></tr>`).join("")}</tbody></table></div>` : "";
   const mine = log.filter((e) => e.year === y);
-  const closed = m.remain.method === "없음";
-  const actual = closed ? { pretax: m.now.pretax, base: m.now.base } : null;
+  const actual = m.booked;   // 결산 전표가 들어온 장부 그대로(build.ts). 전표 전에는 확정 줄을 두지 않는다.
   const f = m.filed;
   const logRows = mine.map((e) => `<tr><td class="d">${+e.month.slice(4, 6)}월<div class="meta">${esc(day(e.day))} 계산 · ${esc(day(e.basis))}까지 장부${e.method === "늘림" ? " · 12개월 환산" : ""}</div></td><td class="n">${wonT(e.pretax, "모름")}</td><td class="n">${wonT(e.base, "모름")}</td><td class="n">${wonT(e.payable, "모름")}</td><td class="n">${actual ? signedWonT(gap(e.pretax, actual.pretax)) : "—"}</td></tr>`).join("");
-  const tail = `${actual ? `<tr class="sum"><td>결산 확정(${y}-12-31 장부)</td><td class="n">${wonT(actual.pretax, "모름")}</td><td class="n">${wonT(actual.base, "모름")}</td><td class="n">${wonT(m.now.payable, "모름")}</td><td class="n"></td></tr>` : ""}
+  const tail = `${actual ? `<tr class="sum"><td>결산 확정(${y}-12-31 장부)</td><td class="n">${wonT(actual.pretax, "모름")}</td><td class="n">${wonT(actual.base, "모름")}</td><td class="n">${wonT(actual.payable, "모름")}</td><td class="n"></td></tr>` : ""}
 ${f ? `<tr class="sum"><td>신고서(${y}년분)</td><td class="n">${f.bookPretax === undefined ? "—" : wonT(f.bookPretax, "모름")}</td><td class="n">${f.base === undefined ? "—" : wonT(f.base, "모름")}</td><td class="n">${f.total === undefined ? "—" : wonT(f.total, "모름")}<div class="meta">총부담세액</div></td><td class="n">${actual && f.bookPretax !== undefined ? signedWonT(gap(actual.pretax, f.bookPretax)) : ""}</td></tr>` : ""}`;
   return `<h3 id="c-compare">예상과 실제 대조</h3>
 ${head}
 ${backTable}
 <h4>${y}년 매월 남긴 연말 추정</h4>
 ${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 추정</th><th class="n">과세표준 추정</th><th class="n">추가 납부세액 추정</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
-<p class="meta">${sayHtml(`이 화면을 열 때마다 그달의 연말 추정을 한 행 남깁니다(동월은 마지막 값). ${closed ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 항목에 반영한 값이 맨 아래에 붙습니다.`)}</p>
+<p class="meta">${sayHtml(`이 화면을 열 때마다 그달의 연말 추정을 한 행 남깁니다(동월은 마지막 값). ${actual ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 항목에 반영한 값이 맨 아래에 붙습니다.`)}</p>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>${sayHtml(`차이가 큰 항목은 세무사에게 어떤 조정이 들어갔는지 물어, 해마다 되풀이되는 것이면 알려 주세요. 계산에 반영하면 올해 추정이 그만큼 가까워집니다.`)}</li>
 <li>${sayHtml(`매월 추정이 크게 바뀌면 그달 견적·지급 요청이 바뀐 것입니다. 「잔여 월 예상」의 프로젝트 표에서 확인하세요.`)}</li></ul>`;
@@ -107,8 +106,8 @@ export function opsHtml(m: ClosingModel): string {
   }).join("")}</tbody></table></div>`;
   const nonOp = m.now.pretax - m.nowOps.pretax;
   return `<h3 id="c-ops">영업외수익 제외 기준</h3>
-<p><b>장부(1~${m.st.months}월)에서 영업외수익 ${wonT(nonOp, "모름")}을 빼면 세전이익은 ${wonT(m.nowOps.pretax, "모름")}, 세금은 ${wonT(tax(m.nowOps), "모름")}입니다.</b></p>
+<p><b>지금까지(1~${m.st.months}월) 이익에서 영업외수익 ${wonT(nonOp, "모름")}을 빼면 세전이익은 ${wonT(m.nowOps.pretax, "모름")}, 세금은 ${wonT(tax(m.nowOps), "모름")}입니다.</b></p>
 <p class="meta">${sayHtml(`사유: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 제외하고 봅니다. 실제 신고와 납부할 세금은 「전체(신고 기준)」입니다. 두 기준은 같은 장부 값과 같은 계산(세무조정·감면·공제)을 쓰고 「+ 영업외수익」 행만 제외했습니다. 영업외비용은 빼지 않았습니다.`)}</p>
-<h4 data-pg-with>지금까지(1~${m.st.months}월) 장부 기준</h4>${table(m.now, m.nowOps)}
+<h4 data-pg-with>지금까지(1~${m.st.months}월): 장부에 결산 때 넣을 비용까지 반영</h4>${table(m.now, m.nowOps)}
 <h4 data-pg-with>연말 추정</h4><p class="meta">${sayHtml(`영업외수익 ${wonT(m.yearEnd.pretax - m.yearEndOps.pretax, "모름")}을 제외하면 연말 추정 세전이익은 ${wonT(m.yearEndOps.pretax, "모름")}, 세금은 ${wonT(tax(m.yearEndOps), "모름")}입니다. 추정하는 방법은 「2. 법인세」 줄과 같습니다.`)}</p>${table(m.yearEnd, m.yearEndOps)}`;
 }

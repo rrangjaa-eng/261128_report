@@ -106,6 +106,7 @@ export const ACCOUNT_CODES = {
   utilities: { label: "수도광열비·전력비·세금과공과", prefixes: ["815", "816", "817"] },
   // 감가상각비는 원가 묶음마다 끝 두 자리 18(518 제조·618 도급·668 보관·718 분양·768 운송)과 판관비 818.
   depreciation: { label: "감가상각비", prefixes: ["518", "618", "668", "718", "768", "818"] },
+  badDebtCost: { label: "대손상각비", prefixes: ["835"] },
   rent: { label: "지급임차료", prefixes: ["819"] },
   insurance: { label: "보험료", prefixes: ["821"] },
   vehicleCost: { label: "차량유지비", prefixes: ["522", "622", "722", "822"] },
@@ -131,6 +132,9 @@ function setsOf(code: string): ReadonlySet<CodeSet> {
 export const isCode = (code: string, set: CodeSet): boolean => (setsMemo.get(code) ?? setsOf(code)).has(set);
 /** 여러 묶음 중 하나에 드는지. */
 export const inAny = (code: string, sets: readonly CodeSet[]): boolean => sets.some((s) => isCode(code, s));
+/** 결산 때 한 해 몫을 한 번 넣는 비용(감가상각비·대손상각비): 매달 되풀이로 보지 않고, 결산이 한 해 금액을 따로 넣는다(사용자 2026-12-28 「대손상각비도 감가상각비처럼」).
+ *  연말 예상의 남은 판관비(closing/remaining.ts)와 계정별 연말 예상(costs/table.ts)이 함께 묻는다. */
+export const isYearEndCost = (code: string): boolean => inAny(code, ["depreciation", "badDebtCost"]);
 /** 묶음들의 앞 세 자리(표·초기이월 행을 고를 때). */
 export const codesOf = (sets: readonly CodeSet[]): string[] => sets.flatMap((s) => ACCOUNT_CODES[s].prefixes as readonly string[]);
 
