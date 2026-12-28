@@ -136,28 +136,48 @@ export function makeCollector({ replaceSources: save }) {
     chrome.tabs.remove(id).catch(() => {});
   }
 
+  /**
+   * 위하고 화면 하나를 작업 탭에 열고 run(탭 번호)에게 맡긴 뒤 탭을 닫는다(화면을 여는 길은 이 함수 하나).
+   * 화면이 본문을 띄우지 못했다고 알리면(답의 noScreen: [조회]·조건 칸이 끝내 없고 자료도 안 옴, 2026-12-28 거래처별초기이월) 새 탭으로 한 번만 다시 연다.
+   * 그 밖의 실패(눌렀는데 자료가 안 옴 등)는 다시 열지 않는다.
+   */
+  async function onScreen(url, run) {
+    for (let n = 1; ; n++) {
+      const tab = await workTab(url);
+      let r;
+      try {
+        listeners.set(tab.id, () => {});   // 화면이 열리며 스스로 보낸 응답은 버린다(받는 곳이 없으면 배경이 저장소에 바로 써, 실패한 단계도 자료 일부만 바뀐다)
+        await loaded(tab.id, 30000);
+        r = await run(tab.id);
+      } finally {
+        listeners.delete(tab.id);
+        closeTab(tab.id);
+      }
+      if (!r?.noScreen || stopped()) return r;
+      if (n === 2) return { ...r, error: `${r.error} · 화면을 다시 열어도 같음` };
+    }
+  }
+
   // 분개장: 화면을 열고 [조회]만 누른다. 화면은 끝날짜를 오늘로 잡으므로 조회 요청의 기간을 그해 1/1~12/31로 바꾼다(사용자 결정).
   // 작년 것은 화면 주소의 기수·연도를 작년으로 맞춰 연다(자금계획과 같은 방식).
   async function fetchJournal(src, year, prev) {
     const url = prev ? smartaScreenUrl(src.url, "SABK0113", year) : yearScreenUrl(src.url, "SABK0113", year);   // 올해 것도 그해로(0.11.12: 열린 탭이 작년이어도)
     if (!url) throw new Error("열린 위하고 회계 화면 주소에서 기수·연도를 읽지 못했습니다");
-    const tab = await workTab(url);
-    try {
-      await loaded(tab.id, 30000);
+    let got = null;
+    const r = await onScreen(url, async (tabId) => {
       // 확장이 [조회]를 누른 뒤 온 응답만 받는다(화면이 열릴 때 스스로 부른 조회는 버림).
-      const wait = waitCaptured(tab.id, (m) => m.source === "wehago_journal" && m.auto === true, 180000);
-      const r = await tell(tab.id, { type: "clickQuery", range: { start: `${year}0101`, end: `${year}1231` } }).catch(() => null);
-      if (!r?.ok) { listeners.delete(tab.id); throw new Error("[조회] 버튼을 찾지 못했습니다(위하고 로그인이 풀렸을 수 있음)"); }
-      const got = await wait;
-      if (!got) throw new Error("3분 안에 분개장 응답이 오지 않았습니다");
-      const m = got.at(-1);
-      if (!m.key.includes(`start_date=${year}0101`) || !m.key.includes(`end_date=${year}1231`)) {
-        throw new Error(`기간을 ${year}년 1월 1일~12월 31일로 맞추지 못했습니다(받은 기간: ${m.key})`);
-      }
-      return m;
-    } finally {
-      closeTab(tab.id);
+      const wait = waitCaptured(tabId, (m) => m.source === "wehago_journal" && m.auto === true, 240000);   // [조회] 찾기 1분 + 응답 3분
+      const a = await tell(tabId, { type: "clickQuery", range: { start: `${year}0101`, end: `${year}1231` } }).catch(() => null);
+      if (a?.ok) got = await wait;
+      return a;
+    });
+    if (!r?.ok) throw new Error(`${r?.error || "화면과 연결하지 못했습니다"}(위하고 로그인이 풀렸을 수 있음)`);
+    if (!got) throw new Error("4분 안에 분개장 응답이 오지 않았습니다");
+    const m = got.at(-1);
+    if (!m.key.includes(`start_date=${year}0101`) || !m.key.includes(`end_date=${year}1231`)) {
+      throw new Error(`기간을 ${year}년 1월 1일~12월 31일로 맞추지 못했습니다(받은 기간: ${m.key})`);
     }
+    return m;
   }
 
   async function journal(s, src) {
@@ -178,17 +198,13 @@ export function makeCollector({ replaceSources: save }) {
   async function prevTrial(src, year) {
     const url = smartaScreenUrl(src.url, WEHAGO_SCREENS.trial_balance.code, year);
     if (!url) return null;
-    const tab = await workTab(url);
     const got = [];
-    try {
-      await loaded(tab.id, 30000);
-      listeners.set(tab.id, (m) => { if (m.source === "wehago_trial_balance" && m.auto === true) got.push(m); });
-      const r = await tell(tab.id, { type: "queryScreen", source: "wehago_trial_balance", ms: SCREEN_MS }).catch(() => null);
-      await drained(tab.id, r);
-    } finally {
-      listeners.delete(tab.id);
-      closeTab(tab.id);
-    }
+    await onScreen(url, async (tabId) => {
+      listeners.set(tabId, (m) => { if (m.source === "wehago_trial_balance" && m.auto === true) got.push(m); });
+      const r = await tell(tabId, { type: "queryScreen", source: "wehago_trial_balance", ms: SCREEN_MS }).catch(() => null);
+      await drained(tabId, r);
+      return r;
+    });
     const m = got.at(-1);
     if (!m) return null;
     return { fp: trialFingerprint(m.rows), asOf: baseDate(m.key, new Date()).date, key: m.key, rows: m.rows, at: m.at };
@@ -219,21 +235,16 @@ export function makeCollector({ replaceSources: save }) {
     const def = WEHAGO_SCREENS[id];
     const url = yearScreenUrl(src.url, def.code, seoulYear());   // 0.11.12: 열린 탭이 작년 기수여도 올해 화면으로
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
-    const tab = await workTab(url);
     const got = [], trade = [];
-    let r;
-    try {
-      await loaded(tab.id, 30000);
+    const r = await onScreen(url, async (tabId) => {
       // 확장이 [조회]를 누른 뒤 온 그 화면 응답만 받는다.
-      listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); else if (id === "opening" && m.source === "wehago_opening_trade") trade.push(m); });
+      listeners.set(tabId, (m) => { if (m.source === def.source && m.auto === true) got.push(m); else if (id === "opening" && m.source === "wehago_opening_trade") trade.push(m); });
       // 거래처별초기이월(0.9.7): 목록을 받은 뒤 계정 줄을 차례로 눌러 계정마다 거래처별 값도 받는다.
       const type = id === "opening" ? "queryOpening" : "queryScreen";
-      r = await tell(tab.id, { type, source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-      await drained(tab.id, r);   // 화면이 답하기 전에 보낸 마지막 응답까지
-    } finally {
-      listeners.delete(tab.id);
-      closeTab(tab.id);
-    }
+      const a = await tell(tabId, { type, source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      await drained(tabId, a);   // 화면이 답하기 전에 보낸 마지막 응답까지
+      return a;
+    });
     if (!got.length && r?.error) throw new Error(r.error);
     if (!got.length) throw new Error(`${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다(조건·오류 응답만 왔을 수 있음)`);
     // 초기이월은 계정 목록(bsflist_01)이 와야 받는다(묶음 6): 다른 목록만 왔으면 화면이 알린 까닭으로 단계를 실패로 두고 예전 자료를 그대로 둔다.
@@ -302,18 +313,15 @@ export function makeCollector({ replaceSources: save }) {
 
   // 인사·결산은 한 해마다 새 탭에서 해당 자료의 자동 조회 응답만 모은다.
   async function queryYearScreen(url, query) {
-    const tab = await workTab(url);
     const got = [];
-    try {
-      await loaded(tab.id, 30000);
-      listeners.set(tab.id, (m) => { if (m.source === query.source && m.auto === true) got.push(m); });
-      const r = await tell(tab.id, query).catch((e) => ({ ok: false, error: String(e.message || e) }));
-      const short = await drained(tab.id, r).then(() => "", (e) => String(e.message || e));
-      return { got, r, short };
-    } finally {
-      listeners.delete(tab.id);
-      closeTab(tab.id);
-    }
+    let short = "";
+    const r = await onScreen(url, async (tabId) => {
+      listeners.set(tabId, (m) => { if (m.source === query.source && m.auto === true) got.push(m); });
+      const a = await tell(tabId, query).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      short = await drained(tabId, a).then(() => "", (e) => String(e.message || e));
+      return a;
+    });
+    return { got, r, short };
   }
 
   async function saveYears(s, source, results, old, keepOld) {
@@ -403,23 +411,20 @@ export function makeCollector({ replaceSources: save }) {
     const now = new Date(), year = seoulYear(now);
     const url = thisYearScreenUrl(src.url, CARD_SCREEN.code, now);
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
-    const tab = await workTab(url);
     const caps = [];
-    let r;
-    try {
-      await loaded(tab.id, 30000);
-      listeners.set(tab.id, (m) => { if (m.source === CARD_SCREEN.source && m.auto === true) caps.push(m); });
+    const r = await onScreen(url, async (tabId) => {
+      caps.length = 0;   // 다시 연 화면의 것만(엑셀 자리 from 은 그 화면에서 보낸 차례로 센다)
+      listeners.set(tabId, (m) => { if (m.source === CARD_SCREEN.source && m.auto === true) caps.push(m); });
       const live = [];
-      stepNotes.set(tab.id, (t) => { if (live.length < 200) live.push(t); });
-      r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-      // 화면이 돌려준 기록이 없으면(연결이 끊김) 그때그때 받은 기록을 쓴다. 응답이 모자라 아래에서 실패해도 진단 기록에 남게 먼저 적는다.
-      dg.trail = [...(r?.trail?.length ? r.trail : live), `받은 응답: ${cardCapturesNote(caps)}`];
-      await drained(tab.id, r);
-    } finally {
-      stepNotes.delete(tab.id);
-      listeners.delete(tab.id);
-      closeTab(tab.id);
-    }
+      stepNotes.set(tabId, (t) => { if (live.length < 200) live.push(t); });
+      try {
+        const a = await tell(tabId, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+        // 화면이 돌려준 기록이 없으면(연결이 끊김) 그때그때 받은 기록을 쓴다. 응답이 모자라 아래에서 실패해도 진단 기록에 남게 먼저 적는다.
+        dg.trail = [...(dg.trail || []), ...(a?.trail?.length ? a.trail : live), `받은 응답: ${cardCapturesNote(caps)}`];
+        await drained(tabId, a);
+        return a;
+      } finally { stepNotes.delete(tabId); }
+    });
     if (!caps.length) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
     // 올해 기간의 카드사 목록(조건 값 15)은 언제 왔든 쓴다. 엑셀 후보는 엑셀 항목을 고른 뒤(relay 가 알려 준 자리 from) 온 것만.
     const ex = r?.excel;
@@ -463,20 +468,19 @@ export function makeCollector({ replaceSources: save }) {
       for (const [year, yms] of monthsByYear(months)) {
         const url = smartaScreenUrl(src.url, "SAFM0102", year);
         if (!url) throw new Error("열린 위하고 회계 화면 주소에서 기수·연도를 찾지 못했습니다");
-        const tab = await workTab(url);
-        listeners.set(tab.id, (m) => buf.push(m));
-        try {
-          await loaded(tab.id, 30000);
+        let at = "";   // 받던 달(실패 문구에 씀)
+        const r = await onScreen(url, async (tabId) => {
+          listeners.set(tabId, (m) => buf.push(m));
           for (const ym of yms) {
-            s.note = `${ym.slice(0, 4)}년 ${+ym.slice(4)}월 받는 중`;
-            const r = await tell(tab.id, { type: "collectMonth", ym }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-            if (!r?.ok) throw new Error(`${ym.slice(0, 4)}년 ${+ym.slice(4)}월: ${r?.error || "화면과 연결하지 못함"}`);
-            await drained(tab.id, r);
+            at = `${ym.slice(0, 4)}년 ${+ym.slice(4)}월`;
+            s.note = `${at} 받는 중`;
+            const a = await tell(tabId, { type: "collectMonth", ym }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+            if (!a?.ok) return a;
+            await drained(tabId, a);
           }
-        } finally {
-          listeners.delete(tab.id);
-          closeTab(tab.id);
-        }
+          return { ok: true };
+        });
+        if (!r?.ok) throw new Error(`${at}: ${r?.error || "화면과 연결하지 못함"}`);
       }
       const by = { wehago_plan: {}, wehago_plan_detail: {} };
       for (const m of buf) if (by[m.source]) by[m.source][m.key] = m.rows;
@@ -746,6 +750,7 @@ export function makeCollector({ replaceSources: save }) {
     paymentDetails,   // 시험용(단계 하나만 돌려 봄)
     hr,               // 시험용
     closing,          // 시험용
+    screen, journal, plan, card,   // 시험용
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
     /** 수집 중단(0.11.5): 모으는 중이 아니면 false. 받던 단계가 실제로 끝나야 running 이 false 가 된다(다음 수집과 겹치지 않게). */

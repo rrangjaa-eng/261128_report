@@ -27,7 +27,7 @@ describe("엑셀 올리기·백업 표", () => {
     expect(text(r)).toContain("그 뒤 자동으로 받은 자료를 씁니다.");
   });
   it("클라우드 자료를 보는 중(읽기 전용)이면 지우기 단추가 없다", () => {
-    const h = renderUpload(view({ uploads: J, readOnly: true, points: [{ name: "x", madeAt: "2026-12-25T05:10:00Z", counts: { fixes: {}, settings: [], edits: 0 } }] }));
+    const h = renderUpload(view({ uploads: J, readOnly: true, points: [{ name: "x", madeAt: "2026-12-25T05:10:00Z", has: { fixes: [], settings: [], edits: 0, transfers: false } }] }));
     expect(h).not.toContain("data-up-del");
     for (const b of h.match(/<button[^>]*data-(?:up-pick|bk="restore"|point)[^>]*>/g)!) expect(b).toContain(" disabled");   // 바꿔도 저장되지 않는 일은 누를 수 없다
     expect(text(h)).toContain("읽기 전용 보기라 여기서는 올릴 수 없습니다");
@@ -71,9 +71,14 @@ describe("엑셀 올리기·백업 표", () => {
   });
   it("직접 정한 값: 기록을 읽으면 시점마다 「이 값 더하기」, 파일 이름은 글자로만", () => {
     expect(text(xr(renderUpload(view()), "saved"))).toContain("지금 값은 그대로");
-    const h = renderUpload(view({ points: [{ name: "x<1>", madeAt: "2026-12-25T05:10:00Z", counts: { fixes: {}, settings: ["최소 보유현금"], edits: 0 } }] }));
+    const h = renderUpload(view({ points: [{ name: "x<1>", madeAt: "2026-12-25T05:10:00Z", has: { fixes: [], settings: ["최소 보유현금"], edits: 0, transfers: false } }] }));
     expect(text(row(h, "saved"))).toContain("1곳");
     expect(xr(h, "saved")).toContain('data-point="0"');
     expect(text(xr(h, "saved"))).toContain("최소 보유현금");
+  });
+  it("기록을 읽는 중이거나 못 읽었으면 목록 자리에서 바로 말한다", () => {
+    const b = text(xr(renderUpload(view({ pointsNote: "기록을 읽지 못했습니다: 503" })), "saved"));
+    expect(b).toContain("기록을 읽지 못했습니다: 503");
+    expect(b).not.toContain("누르면 클라우드에서 읽습니다");
   });
 });
