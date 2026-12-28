@@ -338,8 +338,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const lb = reuseOut("lb", () => loanBooks({ lines, prevLines: prev.lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
   const sixTo = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
-  // 자금계획 줄의 원금 몫: 원전표의 차입금 차변(이자 제외). 원전표를 모르면 null.
-  const loanPrincipal = (p: PlanItem, trade: string) => { const v = originOf(p.id); return v.length ? planPrincipal(p.amount, v, trade) : null; };
+  // 자금계획 줄 가운데 장부 잔액에 아직 남은 원금: 원전표의 차입금 차변(이자 제외). 전표가 기준일까지 들어갔으면 잔액에서 이미 빠져 0, 원전표를 모르면 null.
+  const loanPrincipal = (p: PlanItem, trade: string) => { const v = originOf(p.id); return v.length ? planPrincipal(p.amount, v.filter((l) => l.date > asOf), trade) : null; };
   // 만기 때 남을 잔액은 자금계획의 마지막 달까지 세고(6개월 밖의 상환 계획도 알아보게), 출금에는 6개월 안의 것만 넣는다.
   const planTo = plan.items.reduce((d, p) => (p.date > d ? p.date : d), sixTo);
   const loanPayAll = installments(lb.loans, plan.items, asOf, planTo > sixTo ? endOfMonth(addMonths(monthOf(planTo), 1)) : sixTo, loanPrincipal);
@@ -824,7 +824,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const soon: SoonCash | null = past || start.balance === null ? null : (() => {
     const cur = monthOf(asOf);
     const of = (m: string) => sixMonths.find((x) => x.month === isoM(m));
-    // 차입금 원금: 만기(자금계획에 이미 있으면 그 줄의 날짜로) · 장부 상환 패턴의 분할 상환 · 자금계획의 그 차입처 지급 가운데 원전표가 차입금 차변인 몫(이자는 빼지 않고 출금에 남긴다).
+    // 차입금 원금: 만기(자금계획에 이미 있으면 그 줄의 날짜로) · 장부 상환 패턴의 분할 상환 · 자금계획의 그 차입처 지급 가운데 장부 잔액에 남은 원금 몫(loanPrincipal. 이자·이미 잔액에서 뺀 원금은 빼지 않고 출금에 남긴다).
     const loanKeys = new Set(lb.loans.filter((b) => b.balance > 0).map((b) => b.key)), matched = new Set(mf.loanMatches.map((x) => x.planId));
     const loans = [
       ...mf.loanMatches.filter((x) => inSpan(x.planId === null ? x.due : planOutOn(planById.get(x.planId)!))).map((x) => ({ trade: x.trade, amount: x.amount })),

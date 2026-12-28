@@ -126,6 +126,8 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
       expect(run([pay("a", "20261221", M), pay("p", "20270125", base.balance - M)], { a: M, p: base.balance - M })).toEqual({ est: [], left: base.balance - M, added: [], match: ["p"], planned: ["679"] }));
     it("계획에 원금 일부만 있으면 만기에는 그만큼 뺀 나머지만 더한다", () =>
       expect(run([pay("a", "20261221", 5_000_000), pay("b", "20270121", M)], { a: 5_000_000, b: M })).toEqual({ est: [], left: base.balance - 5_000_000 - M, added: [base.balance - 5_000_000 - M], match: [null], planned: [] }));
+    it("원금이 잔액에 없는 지급(이자·이미 전표로 뺀 원금)은 금액이 남은 잔액과 같아도 만기 상환으로 보지 않는다", () =>
+      expect(run([pay("i", "20270125", base.balance - M)], { i: 0 })).toEqual({ est: [["202612", M]], left: base.balance - M, added: [base.balance - M], match: [null], planned: [] }));
     it("이자만 내는 계획은 원금으로 빼지 않는다: 그 뒤 달 분할 상환이 끊기지 않음", () => {
       const b = { ...base, balance: M * 2, due: "20280131", dueState: "완료" as never };
       expect(run([pay("i", "20261221", M * 2)], { i: 0 }, b).est).toEqual([["202701", M]]);

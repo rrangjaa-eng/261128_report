@@ -177,7 +177,7 @@ export interface LoanResult {
 
 /**
  * 만기가 from 다음 날~to 인 일시상환(ty_refund2 에 '일시') 가운데 만기 상환 예정으로 정한 것(repay, calc/loans.ts willRepay)만 만기일에 잔액(mn_janac)만큼 출금. 나머지는 연장된다고 보고 넣지 않는다(사용자 2026-12-28).
- * 자금계획 지급에 같은 차입처(거래처코드 tradeKey: 차입금현황 cd_trade = 자금계획 cd_trade)·같은 금액이 만기 앞뒤 31일 안에 있으면 그 줄이 상환이라 보고(표시와 상관없이) 더하지 않음.
+ * 자금계획 지급에 같은 차입처(거래처코드 tradeKey: 차입금현황 cd_trade = 자금계획 cd_trade)·같은 금액이 만기 앞뒤 31일 안에 있으면 그 줄이 상환이라 보고(표시와 상관없이) 더하지 않음. 원금이 잔액에 없는 줄(notPrincipal, loanForecastRows)은 빼고 찾음.
  */
 export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, to: string): LoanResult {
   const res: LoanResult = { events: [], matches: [], notModeled: [], unreadable: [] };
@@ -198,7 +198,7 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
     // 만기가 지났는데 잔액이 남음: 연장됐는지 자료가 늦은지 몰라 넣지 않고 보여만 준다.
     if (due <= from) { res.notModeled.push({ loanId, tradeName, amount, due, type: `만기 지남(${type})` }); return; }
     const trade = tradeKey(r.cd_trade);
-    const hit = trade && payments.find((p) => !used.has(p.id) && p.amount === amount
+    const hit = trade && payments.find((p) => !used.has(p.id) && p.amount === amount && !(r.notPrincipal as Set<string> | undefined)?.has(p.id)
       && tradeKey(p.tradeCode) === trade && Math.abs(daysBetween(due, p.date)) <= 31);
     if (hit) {
       used.add(hit.id);
