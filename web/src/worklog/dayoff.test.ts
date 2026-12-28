@@ -2,12 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { askDays, blankDays, DAYOFF_FROM, dayOffLine, dayOffText, setDayOff } from "./dayoff";
 import { emptyWorklog, readWorklog, type Entry, type Worklog } from "./model";
-import { ledgerFrom, type Ledger } from "./ledger";
+import { ledgerFrom, setLedger, type Ledger } from "./ledger";
 import { mergeWorklog } from "./store";
 import { wrapUp } from "./measures";
 import { wrapHtmlOf } from "./uiParts";
-import { newReport } from "./draft";
-import { reportPaper } from "./paper";
+import { editLine, lines, newReport } from "./draft";
+import { buildPage, reportPaper } from "./paper";
 import { weekHtml, askDaysHtml } from "./dayPart";
 import { goodWorklog } from "../../../server/worklog.mjs";
 
@@ -102,19 +102,40 @@ describe("적은 사유", () => {
 
 describe("업무 보고의 근무 사항", () => {
   const w = ["2027-03-05", "2027-03-08", "2027-03-10"].reduce((x, d) => setDayOff(x, d, "연차", "", NOW), base);
-  const line = (x: Worklog, a: string, b: string) => dayOffLine(x, a, b).replace(/\u00a0/g, " ");
-  it("날짜는 줄 끝에서 쪼개지지 않는다", () => expect(dayOffLine(w, "2027-03-10", "2027-03-31")).toBe("3.\u00a010.(수)\u00a0연차"));
+  const line = (x: Worklog, a: string, b: string) => dayOffLine(x, a, b).replace(/\u2060/g, "").replace(/\u00a0/g, " ");
+  it("날짜는 줄 끝에서 쪼개지지 않는다", () => expect(dayOffLine(w, "2027-03-10", "2027-03-31")).toBe("3.\u00a010.\u2060(수)\u00a0연차"));
   it("날짜 차례로, 이어진 근무일의 같은 사유는 한 번에", () => {
     expect(line(w, "2027-03-01", "2027-03-31")).toBe("3. 5.(금) ~ 3. 8.(월) 연차, 3. 10.(수) 연차");
     expect(line(setDayOff(w, "2027-03-08", "교육", "", NOW), "2027-03-06", "2027-03-31")).toBe("3. 8.(월) 교육, 3. 10.(수) 연차");
     expect(line(base, "2027-03-01", "2027-03-31")).toBe("");
   });
   it("주간·월간 머리에만 싣고, 적은 날이 없으면 줄도 없다", () => {
-    const doc = (kind: "day" | "week" | "month" | "year", x = w) => reportPaper(newReport(x, kind, "2027-03-08", "r", NOW), x, T).html.replace(/<[^>]*>/g, "|").replace(/\u00a0/g, " ");
+    const doc = (kind: "day" | "week" | "month" | "year", x = w) => reportPaper(newReport(x, kind, "2027-03-08", "r", NOW), x, T).html.replace(/<[^>]*>/g, "|").replace(/\u2060/g, "").replace(/\u00a0/g, " ");
     expect(doc("week")).toContain("근무 사항||3. 8.(월) 연차, 3. 10.(수) 연차");
-    expect(doc("month")).toContain("근무 사항||3. 5.(금) ~ 3. 8.(월) 연차, 3. 10.(수) 연차");
+    expect(doc("month")).toContain("근무 사항||3. 5.(금) 연차(업무 1건 처리), 3. 8.(월) 연차, 3. 10.(수) 연차");   // 3/5 는 일지가 있는 날
     for (const k of ["day", "year"] as const) expect(doc(k)).not.toContain("근무 사항");
     expect(doc("week", base)).not.toContain("근무 사항");
+  });
+  // 사용자 카드 2026-12-28 「자동으로 붙이기」: 사유를 적은 날에 한 업무는 처리 건수를 붙인다.
+  it("사유를 적은 날에 업무가 있으면 그날만 떼어 처리 건수를 붙인다", () => {
+    const off = ["2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11"].reduce((x, d) => setDayOff(x, d, "연차", "", NOW), base), acts = new Map([["2027-03-09", 2], ["2027-03-12", 5]]);
+    expect(dayOffLine(off, "2027-03-08", "2027-03-14", acts).replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toBe("3. 8.(월) 연차, 3. 9.(화) 연차(업무 2건 처리), 3. 10.(수) ~ 3. 11.(목) 연차");
+    const etc = setDayOff(setDayOff(base, "2027-03-09", "반차", "", NOW), "2027-03-12", "기타", "가상 사유", NOW);
+    expect(dayOffLine(etc, "2027-03-08", "2027-03-14", acts).replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toBe("3. 9.(화) 반차(업무 2건 처리), 3. 12.(금) 가상 사유(업무 5건 처리)");
+  });
+  it("붙는 건수는 보고서의 처리 건수와 같다: 일지·전표·끝낸 할 일, 보고서에서 뺀 업무는 빼고", () => {
+    const on = "2027-03-09", x = setDayOff({ ...wl([]), entries: [E(on), E(on, { id: "e2", text: "다른 가상 업무" })], todos: [{ id: "t", title: "가상 할 일", doneOn: on, createdAt: NOW, updatedAt: NOW }] }, on, "연차", "", NOW);
+    const check = (r: ReturnType<typeof newReport>, n: number) => {
+      expect(buildPage(r, x, T).page.duties.reduce((k, d) => k + d.acts, 0)).toBe(n);
+      expect(reportPaper(r, x, T).html.replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toContain(`3. 9.(화) 연차${n ? `(업무 ${n}건 처리)` : ""}</td>`);
+    };
+    setLedger(lg([on, on, on]));
+    try {
+      for (const kind of ["week", "month"] as const) check(newReport(x, kind, on, "r", NOW), 6);
+      setLedger(null);
+      const r = newReport(x, "week", on, "r", NOW), l = lines(r).find((v) => v.item.refs.includes("e2"))!;
+      check(editLine(r, l.item.key, l.text, NOW, true), 2);
+    } finally { setLedger(null); }
   });
   it("적은 글은 글자 그대로만 싣는다", () => {
     const x = setDayOff(base, "2027-03-08", "기타", "<b>가상</b>", NOW);

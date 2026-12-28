@@ -13,7 +13,7 @@ export const ROOM = { main: 800, month: 855, year: 860 };
 export const LEVELS = [3, 2, 1] as const;
 export type Level = (typeof LEVELS)[number];
 
-const w = (c: string) => (/[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " ? 3.2 : /[WM@]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
+const w = (c: string) => (c === "\u2060" ? 0 : /[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " ? 3.2 : /[WM@]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
 const width = (s: string) => [...s].reduce((n, c) => n + w(c), 0);
 /** 글이 칸(표 너비의 pct%)에서 몇 줄이 되는지. 띄어쓰기에서 줄을 바꾸고, 칸보다 긴 말은 글자에서 끊는다. */
 export function linesOf(text: string, pct: number, m: Metric): number {
