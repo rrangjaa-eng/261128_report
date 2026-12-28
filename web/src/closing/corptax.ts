@@ -9,7 +9,7 @@ import { groupOf } from "./classify";
 import { inAny, isCode, LOANS } from "../calc/accounts";
 import { corpLocalRate, corpTax, localTax, payWon, progressive, rule } from "./rules";
 import { bookedDepreciation, monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
-import { sgaHow, type Remaining } from "./remaining";
+import { cogsHow, sgaHow, type Remaining } from "./remaining";
 import { cnt, eokExact, pctT, wonT } from "../calc/money";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
@@ -513,7 +513,7 @@ function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps
   const x = rm ?? { revenue: 0, cogs: 0, sga: 0 };
   return [
     { key: "revenue", plain: "올해 판 금액입니다. 장부 매출(세금계산서 기준)을 씁니다.", label: "매출", amount: r(st.revenue) + x.revenue, note: plus(st.revenue, x.revenue, "견적 − 장부 매출") ?? note },
-    { key: "cogs", plain: "매출을 만들려고 직접 쓴 비용입니다(외주·제작 등).", label: "− 매출원가", amount: -(r(st.cogs) + x.cogs), note: plus(st.cogs, x.cogs, rm?.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청") ?? "외주·제작 등 원가 계정(451~799)" },
+    { key: "cogs", plain: "매출을 만들려고 직접 쓴 비용입니다(외주·제작 등).", label: "− 매출원가", amount: -(r(st.cogs) + x.cogs), note: plus(st.cogs, x.cogs, cogsHow(rm?.costBasis)) ?? "외주·제작 등 원가 계정(451~799)" },
     { key: "sga", plain: "회사를 꾸리는 데 쓴 비용입니다(급여·임차료 등).", label: "− 판관비", amount: -(r(st.sga) + x.sga), note: plus(st.sga, x.sga, `${rm ? sgaHow(rm) : ""}, 감가상각비 제외`) ?? "급여·임차료 등(800~900)" },
     { key: "operating", plain: "매출에서 매출원가와 판관비를 뺀, 본업으로 번 이익입니다.", label: "= 영업이익", amount: r(st.operating) + opProfitCogs(x), note: "" },
     { key: "nonOpIn", plain: "본업 밖에서 생긴 수익입니다(이자수익 등).", label: "+ 영업외수익", amount: r(st.nonOpIn), note: "이자수익 등" },

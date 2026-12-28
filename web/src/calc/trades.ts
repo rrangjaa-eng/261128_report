@@ -15,14 +15,16 @@ export type TradeIndex = Map<string, Set<string>>;
 /** 분개장 줄과 자금계획 항목의 (cd_trade, nm_trade)로 정규화 이름 → 코드 묶음. 코드나 이름이 비면 넣지 않음. */
 /** links = 본인이 직접 이은 '인트라넷 거래처 이름 → 위하고 거래처코드'(calc/fixes.ts). 있으면 그 이름은 그 코드 하나로만 읽는다(이름 표보다 우선). */
 export type TradeLinks = Record<string, { code: string }>;
-export function buildTradeIndex(lines: JournalLine[], others: { tradeCode: string; tradeName: string }[] = [], links: TradeLinks = {}): TradeIndex {
+export function buildTradeIndex(lines: readonly JournalLine[], others: readonly { tradeCode: string; tradeName: string }[] = [], links: TradeLinks = {}, older: readonly JournalLine[] = []): TradeIndex {
   const idx: TradeIndex = new Map();
-  for (const x of [...lines, ...others]) {
-    const n = normTradeName(x.tradeName);
-    const k = tradeKey(x.tradeCode);
-    if (!k || !n) continue;
-    (idx.get(n) ?? idx.set(n, new Set()).get(n)!).add(k);
-  }
+  const add = (xs: readonly { tradeCode: string; tradeName: string }[], known?: ReadonlySet<string>) => {
+    for (const x of xs) {
+      const n = normTradeName(x.tradeName), k = tradeKey(x.tradeCode);
+      if (k && n && !known?.has(n)) (idx.get(n) ?? idx.set(n, new Set()).get(n)!).add(k);
+    }
+  };
+  add(lines); add(others);
+  if (older.length) add(older, new Set(idx.keys()));
   for (const [name, x] of Object.entries(links)) {
     const n = normTradeName(name), k = tradeKey(x.code);
     if (n && k) idx.set(n, new Set([k]));
@@ -37,6 +39,9 @@ export function resolveTrade(idx: TradeIndex, name: string): Resolved {
   if (s.size > 1) return { status: "ambiguous", codes: [...s].sort() };
   return { status: "ok", code: [...s][0]! };
 }
+
+/** 이 이름일 수 있는 코드 모두(하나로 못 정하면 여럿, 모르면 없음). 다른 열쇠(프로젝트·금액)로 더 좁힐 때 쓴다. */
+export const tradeCodes = (idx: TradeIndex, name: string): string[] => { const r = resolveTrade(idx, name); return r.status === "ok" ? [r.code] : r.status === "ambiguous" ? r.codes : []; };
 
 /** auto = 저절로 이은 이름(calc/tradelinks.ts, 근거 표에 어떻게 찾았는지 적는다). */
 /** 정합성 점검: 지급 요청 거래처(파트너, 이름 기준 한 번씩) 중 코드를 하나로 찾은 비율. 다 찾으면 ok, 아니면 unknown(목록). */

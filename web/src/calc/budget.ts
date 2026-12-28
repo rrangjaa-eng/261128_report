@@ -8,7 +8,7 @@
 //     → 없으면 회사 전체 끝난 프로젝트 같은 비율 → 없으면 70%(예전 프로그램 기본값).
 // 예상 지급은 확정 잔액에 더하지 않고 '예상'으로 따로 둔다(전망의 expected).
 // 가정(옛 CEO_REPORT calc.py D-54 따름, 새 자료로 확인 전):
-// - 쓴 돈 = 분개장 프로젝트 원가(공급가). 요청 = 장부에 아직 없는 지급 요청 금액 ÷ 1.1(부가세 포함으로 보고 공급가로).
+// - 쓴 돈 = 분개장 프로젝트 원가(공급가) + 프로젝트 코드가 붙은 판관비 + 대체 전 선급금. 요청 = 장부에 아직 없는 지급 요청 금액 ÷ 1.1(부가세 포함으로 보고 공급가로).
 // - 옛 '집행계획(미요청)'은 새 수집에 자료가 없어 넣지 않는다.
 // - 끝난 프로젝트 = 인트라넷 관리팀 승인(최종완료) 또는 대표이사 승인.
 // - 장부에 아직 없는 지급 요청은 남은 예산에서 빠지므로(요청), 그 돈이 예상에서 사라지지 않게 따로 '요청분 예상 지급'으로 둔다:
@@ -29,6 +29,8 @@ import type { CashEvent } from "./cashflow";
 
 /** 남은 예산 예상 출금의 추정 종류(보고서 붙임 묶음 이름). 이 이름은 여기 한 곳에서만 정한다. */
 export const BUDGET_CAT = "프로젝트 남은 예산";
+/** 남은 예산의 식 글(budgetLeft·BudgetRow.spent 와 같은 뜻). 대표 보고 붙임·경영관리 보고·프로젝트 표가 이 글을 읽는다. */
+export const BUDGET_LEFT_HOW = "예산 − 쓴 금액 − 장부에 없는 지급 요청", SPENT_HOW = "장부 원가 + 판관비로 넣은 비용 + 선급금";
 import { addDays, addMonths, endOfMonth, monthOf, weekdayOf, mdSlash as md } from "./util";
 import type { PayTiming } from "./paytiming";
 import { payDayFrom, payFriday } from "./bizday";
@@ -66,7 +68,7 @@ export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, num
 
 /** 남은 예산은 행사 달에서 이만큼 뒤 달에 나간다(사용자 2026-12-24 「거의 2달 뒤가 맞다」).
  *  장부에서 세지 않는 까닭: 나간 원가 전체로 세면 행사 전·행사 달에 미리 낸 것(실제 금액의 약 4할)까지 섞여 짧아진다. 남은 예산은 그 뒤에 나갈 몫이다. */
-const BUDGET_PAY_MONTHS = 2;
+export const BUDGET_PAY_MONTHS = 2;
 /** 남은 예산 지급 예정일과 나눈 금액. 행사일을 모르면 빈 목록. 끝전은 마지막 날에. */
 export function budgetDueDates(eventDate: string | null, amount: number, asOf: string): { date: string; amount: number }[] {
   if (!eventDate) return [];
@@ -132,7 +134,7 @@ export interface BudgetRow {
   requestUnknown: number;
   /** 예산 − 쓴 돈 − 요청(`budgetLeft`). 예산이 없거나 금액 모르는 요청이 있으면 null. */
   remain: number | null;
-  /** 실행가 − 쓴 돈 − 요청(결산·세금 남은 달 원가 「실행가」 기준에서 씀). */
+  /** 실행가 − 쓴 돈 − 요청(결산·세금 남은 달 원가 「실행가」 기준에서 씀). 금액을 못 읽은 요청은 빼지 않은 값이고, 몇 건인지는 requestUnknown 으로 따로 알린다. */
   remainExec: number | null;
   /** 지급 예정 현금(남은 예산 × (1 + 부가세 비율)). 끝났거나 남은 예산이 0 이하·모르면 null. */
   cash: number | null;
@@ -152,6 +154,11 @@ export const budgetOfParts = (exec: number | null, est: number | null): number |
 export const budgetLeft = (budget: number | null, spent: number, requested: number, requestUnknown: boolean): number | null =>
   requestUnknown || budget === null ? null : budget - spent - requested;
 
+/** 남은 예산·결산 남은 원가에서 요청으로 빼거나 더할 금액(공급가). 미지급금·판관비로 이미 장부에 있는 요청(liab)은 쓴 금액에 들어 있어 뺀다.
+ *  미리 넣은 원가 줄과 이어진 요청(ahead)은 쓴 금액이 기준일까지라 아직 없으므로 넣는다. */
+export const requestedNet = (r: Pick<ProjectResult, "pending">): number =>
+  Math.round(netOfGross(r.pending.items.reduce((a, q) => a + (q.liab ? 0 : q.amount), 0)));
+
 export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null }; timing?: PayTiming; goalRate?: (teamCode: string) => number | null } = {}): {
   projects: BudgetRow[]; events: CashEvent[]; undated: string[];
   /** 그 프로젝트 매출 가운데 원가로 나갈 비율(BudgetRow.costShare). 예전 인트라넷의 끝난 행사는 0, 그 밖에 인트라넷에 없는 코드·코드를 모르는 금액은 회사 원가율. 선수금에서 남겨 둘 몫(usable.ts)이 쓴다. */
@@ -170,8 +177,9 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     // 끝난 프로젝트 = 관리팀 승인(인트라넷 '최종완료건') 또는 대표 승인. 실제 자료(2026-11-30): 관리팀 승인 55건의 원가 ÷ 실행가 99.8%라 남은 예산을 더 쓰지 않는다.
     const closed = p.mgmtApproved || p.ceoApproved;
     // 예산(실행가)은 프로젝트 전체 몫이므로 앞선 해에 쓴 원가도 쓴 돈에 넣는다(whole = 올해 + 작년 + 재작년).
+    // 프로젝트 코드를 붙여 판관비로 넣은 비용도 이미 쓴 것이다(사용자 카드 2026-12-29).
     // 아직 원가로 대체되지 않은 선급금도 이미 쓴 돈이다(prepaid.ts, 대체되면 원가로 옮겨 한 번만 셈). 둘 다 오늘(asOf)까지 — 남은 예산은 앞으로 나갈 출금 예상이다.
-    const spent = r.wholeToday.cost + r.prepaid.amount, requested = Math.round(netOfGross(r.pending.amount));
+    const spent = r.wholeToday.cost + r.sgaToday + r.prepaid.amount, requested = requestedNet(r);
     const amountUnknown = res.unknownRequests.get(r.code) ?? 0;
     const costRate = rateOf(r);
     const [base, estFrom] = p.pre !== null && p.pre > 0 ? [p.pre, "사전견적" as const] : p.quote !== null && p.quote > 0 && p.quoteFrom === "견적금액" ? [p.quote, "견적금액" as const] : [null, null];
@@ -180,7 +188,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const estUsed = est !== null;
     const budget = budgetOfParts(p.budget, est);
     const remain = budgetLeft(budget, spent, requested, amountUnknown > 0);
-    const remainExec = budgetLeft(p.budget, spent, requested, amountUnknown > 0);
+    const remainExec = budgetLeft(p.budget, spent, requested, false);
     const pv = opts.vat?.byCode.get(r.code);
     const vatBasis: BudgetRow["vatBasis"] = pv !== undefined ? "project" : opts.vat?.company != null ? "company" : "default";
     const vatRate = pv ?? opts.vat?.company ?? VAT;
@@ -210,7 +218,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
         }
       }
       const ev: CashEvent = { id: `req:${q.id}`, date, direction: "out", amount: q.amount, source: "payment", label: `[${r.code}] ${q.partner} 지급 요청(장부·자금계획에 없음)`, cat: "지급 요청(장부에 없음)",
-        how: howRows(["금액", q.amount, "인트라넷 지급요청서 금액 그대로(부가세 포함)"], ["넣은 까닭", "대표 승인 전이고, 이 프로젝트 장부 원가에 같은 금액 전표가 없음"],
+        how: howRows(["금액", q.amount, "인트라넷 지급요청서 금액 그대로(부가세 포함)"], ["넣은 까닭", "대표 승인 전이고, 이 프로젝트의 장부 원가·판관비·미지급금에 같은 금액 전표가 없음"],
           ["같은 금액이란", "요청 금액, ÷1.1(부가세 뺀 금액), 원천세 뗀 금액"], took, ["날짜", when]) };
       if (!dated) ev.dateAssumed = true;
       events.push(ev);
@@ -218,7 +226,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", project: { code: r.code, name: p.name }, label: `[${r.code}] ${p.name} 남은 예산`, cat: BUDGET_CAT,
       how: howRows(est !== null && ["사전견적으로 낸 예산", est, `${estFrom} ${wonT(base!)} × ${costRate.basis}`], p.budget !== null && ["인트라넷 실행가", p.budget],
         ["= 예산", budget!, est === null ? "사전견적이 없어 실행가" : p.budget === null ? "실행가가 없어 사전견적 기준" : "둘 중 큰 금액"],
-        ["− 장부 원가", r.wholeToday.cost], !!r.prepaid.amount && ["− 선급금", r.prepaid.amount, "원가로 대체되기 전 금액"], ["− 장부에 없는 지급 요청", requested, "요청 금액 ÷ 1.1"], ["= 남은 예산", remain!],
+        ["− 장부 원가", r.wholeToday.cost], !!r.sgaToday && ["− 판관비로 넣은 비용", r.sgaToday, "이 프로젝트 코드가 붙은 판관비 전표"], !!r.prepaid.amount && ["− 선급금", r.prepaid.amount, "원가로 대체되기 전 금액"], ["− 장부에 없는 지급 요청", requested, "요청 금액 ÷ 1.1"], ["= 남은 예산", remain!],
         ["+ 부가세", cash! - remain!, `${pct(vatRate, 1)}, ${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"}`],
         ["= 예상 출금", cash!, due.length > 1 ? `${cnt(due.length)}번에 나눔` : undefined],
         ["날짜", `행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 행사 뒤 ${cnt(BUDGET_PAY_MONTHS)}달째 달 마지막 금요일(지났으면 남은 금요일들)`]) }));

@@ -231,10 +231,11 @@ describe("지급 요청 ↔ 장부: 프로젝트 안에서 줄 고르기(2026-12
     expect(r.matched.map((m) => [m.payId, m.line.voucher])).toEqual([["pay:n5", "50004"]]);
     expect(r.projects.find((p) => p.code === "P1")!.cost).toBe(300);
   });
-  it("음수 줄이 다른 날이면 취소로 보지 않는다(확인 필요 그대로)", () => {
+  it("음수 줄이 다른 날이어도 줄 하나는 취소된 것이라 남은 한 줄과 잇는다(두 줄이 다 살아 있는 것으로 보지 않음, 2026-12-29)", () => {
     const ls = [L("20261101", "50002", "45100", 300, 0, "P1", "가", "", "X1"), L("20261105", "50003", "45100", -300, 0, "P1", "가", "", "X1"), L("20261101", "50004", "45100", 300, 0, "P1", "가", "", "X1")];
     const r = projectResults(ls, ps, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "330" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:n5"]);
+    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual([]);
+    expect(r.matched).toHaveLength(1); expect(r.projects.find((p) => p.code === "P1")!.cost).toBe(300);
   });
   it("원천세 줄(거래처 사업소득·기타소득)은 적요 끝의 이름이 파트너에 있는 줄과 잇고, 다른 사람 줄은 잡지 않는다", () => {
     const ls = [R(L("20261101", "1", "45100", 500000, 0, "P1", "사업소득", "", "147"), "사업소득정산_가나다"), R(L("20261108", "1", "45100", 500000, 0, "P1", "기타소득", "", "148"), "행사강연료_라마바")];
@@ -370,16 +371,191 @@ describe("승인 전 요청의 미지급금이 장부에 있는지(2026-12-27)",
     const left = (ls: JournalLine[]) => unbookedPending(run(ls, [pay("2")])).length;
     expect(left([...liab("1", "20260310"), ...liab("2", "20260410"), L2("20260510", "3", 660, 0)])).toBe(1);
     expect(left([...liab("1", "20260310"), ...liab("2", "20260410"), L2("20260510", "3", 660, 0), ...liab("5")])).toBe(0);   // 묶어 갚은 뒤 새로 선 것은 남아 있다
-    expect(left([...liab("1", "20260310"), L2("20260410", "2", 0, 500), L2("20260510", "3", 500, 0)])).toBe(0);   // 다른 금액을 딱 맞게 갚은 것은 이 미지급금과 상관없다
-    expect(left([...liab("1", "20260310"), L2("20260410", "2", 100, 0)])).toBe(0);   // 일부만 갚은 것은 아직 남은 것
+    expect(left([...liab("1", "20260910"), L2("20261010", "2", 0, 500), L2("20261110", "3", 500, 0)])).toBe(0);   // 다른 금액을 딱 맞게 갚은 것은 이 미지급금과 상관없다
+    expect(left([...liab("1", "20260910"), L2("20261010", "2", 100, 0)])).toBe(0);   // 일부만 갚은 것은 아직 남은 것
   });
   it("한 전표에 여러 거래처가 있어도 다른 거래처의 요청 때문에 빠지지 않는다", () => {
     const both = [...liab("1"), L("20261118", "1", "45500", 500, 0, "P1", "병", "외주용역비"), L("20261118", "1", "25300", 0, 500, "P1", "병", "미지급금")];
     expect(unbookedPending(run(both, [pay("1"), pay("2", { 파트너: "병", 금액: "500", 사장님승인: "수락완료" })]))).toEqual([]);
   });
   it("거래처나 프로젝트가 다르면 없는 것", () => {
-    expect(unbookedPending(run(liab("1").map((l) => ({ ...l, tradeCode: C("병"), tradeName: "병" })), [pay("1")])).length).toBe(1);
+    const known = L("20260101", "8", "81100", 1, 0, "P2", "을", "복리후생비");
+    expect(unbookedPending(run([...liab("1").map((l) => ({ ...l, tradeCode: C("병"), tradeName: "병" })), known], [pay("1")])).length).toBe(1);
     expect(unbookedPending(run(liab("1").map((l) => ({ ...l, projectCode: "P2" })), [pay("1")])).length).toBe(1);
+  });
+  // 판관비로만 적고 미지급금이 없는 것(바로 지급). 원가 줄·미지급금만 보면 장부에 없는 요청으로 남는다(2026-12-29).
+  const sga = (v: string, debit = 300, over: Partial<JournalLine> = {}) => ({ ...L("20261118", v, "81100", debit, 0, "P1", "을", "복리후생비"), ...over });
+  const open = (ls: JournalLine[], ps: Record<string, string>[]) => unbookedPending(run(ls, ps)).map((q) => q.id);
+  it("판관비로만 적은 요청도 장부에 있는 것. 줄 하나는 요청 하나에만", () => {
+    expect(open([sga("1")], [pay("1")])).toEqual([]);
+    expect(open([sga("1")], [pay("1"), pay("2")])).toHaveLength(1);
+    expect(open([sga("1"), sga("2")], [pay("1")])).toEqual(["pay:n1"]);   // 어느 줄인지 못 정하면 잇지 않는다
+  });
+  it("거래처·프로젝트·금액이 다르거나 취소된 판관비 줄은 잇지 않는다", () => {
+    expect(open([sga("1", 300, { tradeCode: C("병"), tradeName: "병" }), L("20260101", "8", "81100", 1, 0, "P2", "을", "복리후생비")], [pay("1")])).toEqual(["pay:n1"]);
+    expect(open([sga("1", 300, { projectCode: "P2" })], [pay("1")])).toEqual(["pay:n1"]);
+    expect(open([sga("1", 299)], [pay("1")])).toEqual(["pay:n1"]);
+    expect(open([sga("1"), sga("2", -300)], [pay("1")])).toEqual(["pay:n1"]);
+  });
+  it("대표 승인이 끝난 요청이 그 판관비 줄이면 장부에서 찾은 것이고, 승인 전 요청은 그 줄을 쓰지 않는다", () => {
+    const paid = pay("1", { 사장님승인: "수락완료" }), r = projectResults([sga("1")], parseProjects(rows).items, [pay("2"), paid], "20261130");
+    expect(r.stalePayments).toEqual([]);
+    expect(r.bookedByLiability.map((x) => x.payId)).toEqual(["pay:n1"]);
+    expect(unbookedPending(r.projects.find((p) => p.code === "P1")!).map((q) => q.id)).toEqual(["pay:n2"]);
+  });
+  const res = (ls: JournalLine[], ps: Record<string, string>[], asOf = "20261130", plTo?: string) => projectResults(ls, parseProjects(rows).items, ps, asOf, null, {}, plTo);
+  const at = (d: string, l: JournalLine): JournalLine => ({ ...l, date: d });
+  const owe = (v: string, credit: number, d = "20261118") => L(d, v, "25300", 0, credit, "P1", "을", "미지급금");
+  const paid = (id: string, over = {}) => pay(id, { 사장님승인: "수락완료", ...over });
+  for (const [name, acct] of [["판관비", "81100"], ["원가", "45500"]] as const) {
+    const x = (v: string, dr: number, cr = 0, over: Partial<JournalLine> = {}): JournalLine => ({ ...L("20261118", v, acct, dr, cr, "P1", "을", "비용"), ...over });
+    it(`취소된 ${name} 줄은 다른 날 음수·대변으로 되돌린 것·거래처코드가 없는 것도 알아본다`, () => {
+      expect(open([x("1", 300), at("20261125", x("5", -300))], [pay("1")])).toEqual(["pay:n1"]);
+      expect(open([x("1", 300), at("20261125", x("5", 0, 300))], [pay("1")])).toEqual(["pay:n1"]);
+      expect(open([x("1", 300, 0, { tradeCode: "" }), x("2", -300, 0, { tradeCode: "" })], [pay("1")])).toEqual(["pay:n1"]);
+      // 취소하고 다시 적은 것은 새 줄이 그 요청의 것. 취소보다 뒤에 적은 줄은 취소된 것이 아니다.
+      expect(open([x("1", 300), at("20261125", x("5", -300)), at("20261126", x("6", 300))], [pay("1")])).toEqual([]);
+      expect(open([at("20261101", x("1", -300)), x("2", 300)], [pay("1")])).toEqual([]);
+    });
+    it(`요청 등록일보다 90일 넘게 앞선 ${name} 전표는 그 요청의 것이 아니다`, () => {
+      expect(open([at("20260710", x("1", 300))], [pay("1")])).toEqual(["pay:n1"]);
+      expect(open([at("20260825", x("1", 300))], [pay("1")])).toEqual([]);
+      expect(open([at("20260710", x("1", 300))], [pay("1", { 등록일: "" })])).toEqual([]);
+    });
+  }
+  it("등록일보다 90일 넘게 앞선 미지급금도 그 요청의 것이 아니다", () => {
+    expect(open([owe("1", 330, "20260710")], [pay("1")])).toEqual(["pay:n1"]);
+    expect(res([owe("1", 330, "20260710")], [paid("1")]).stalePayments.map((q) => q.id)).toEqual(["pay:n1"]);
+  });
+  it("같은 전표에 합친 미지급금이 있어도 판관비 줄로 잇는다(미지급금 금액으로는 어느 요청인지 못 정함)", () => {
+    const two = [sga("1"), sga("1", 500), owe("1", 880)];
+    expect(open(two, [pay("1")])).toEqual([]);
+    expect(res([...two, L("20261125", "7", "25300", 880, 0, "P1", "을", "미지급금")], [paid("1")]).stalePayments).toEqual([]);
+    // 합친 미지급금을 이미 다 갚았으면 승인 전 요청의 것이 아니다
+    expect(open([...two, L("20261125", "7", "25300", 880, 0, "P1", "을", "미지급금")], [pay("1")])).toEqual(["pay:n1"]);
+  });
+  it("거래처 이름을 못 찾아도 맞는 판관비 줄이 하나면 잇고, 그 미지급금을 이미 갚았으면 잇지 않는다", () => {
+    const one = [sga("1"), owe("1", 330)];
+    expect(open(one, [pay("1", { 파트너: "모르는 이름" })])).toEqual([]);
+    expect(open([...one, L("20261125", "7", "25300", 330, 0, "P1", "을", "미지급금")], [pay("1", { 파트너: "모르는 이름" })])).toEqual(["pay:n1"]);
+  });
+  it("같은 거래처·금액의 요청 수와 판관비 줄 수가 같으면 모두 잇는다(원가 줄과 같은 규칙)", () => {
+    const two = [at("20261018", sga("1")), sga("2")];
+    expect(open(two, [pay("1", { 등록일: "2026-10-15" }), pay("2")])).toEqual([]);
+    expect(open(two, [pay("1"), pay("2"), pay("3")])).toHaveLength(3);
+    const r = res(two, [paid("1", { 등록일: "2026-10-15" }), pay("2")]);   // 승인 끝난 것과 승인 전이 섞여도
+    expect(r.stalePayments).toEqual([]); expect(unbookedPending(r.projects.find((p) => p.code === "P1")!)).toEqual([]);
+  });
+  it("미지급금을 갚은 줄로 이어진 요청의 전표(세운 줄·판관비)를 다음 요청이 또 쓰지 않는다", () => {
+    const one = [sga("1"), owe("1", 330), L("20261125", "7", "25300", 330, 0, "P1", "을", "미지급금")];
+    expect(res(one, [paid("1"), paid("2")]).stalePayments.map((q) => q.id)).toEqual(["pay:n2"]);
+    expect(res(one, [paid("1"), paid("2"), paid("3")]).stalePayments).toHaveLength(2);
+    // 요청 두 건을 합친 미지급금도 같다
+    const both = [sga("1"), sga("1", 500), owe("1", 880), L("20261125", "7", "25300", 880, 0, "P1", "을", "미지급금")];
+    expect(res(both, [paid("1"), paid("2", { 금액: "550" }), paid("3")]).stalePayments).toHaveLength(1);
+    expect(res(both, [paid("1"), paid("2", { 금액: "550" }), paid("3", { 파트너: "모르는 이름" })]).stalePayments.map((q) => q.id)).toEqual(["pay:n3"]);
+  });
+  it("기준일 뒤 날짜로 미리 넣은 판관비도 원가처럼 미리 넣은 것으로 본다", () => {
+    const r = res([at("20261210", sga("1"))], [pay("1")], "20261130", "20261231");
+    expect(r.matchedAhead.map((x) => x.payId)).toEqual(["pay:n1"]);
+    expect(res([at("20261210", sga("1"))], [pay("1")]).matchedAhead).toEqual([]);
+  });
+  // ── 다시 검토에서 나온 것(2026-12-29) ──
+  const payOff = (v: string, debit: number, d = "20261125") => L(d, v, "25300", debit, 0, "P1", "을", "미지급금");
+  const stale = (ls: JournalLine[], ps: Record<string, string>[]) => res(ls, ps).stalePayments.map((q) => q.id);
+  it("요청 수와 줄 수가 같아도, 짝지은 줄이 그 요청의 것일 수 없으면(90일 넘게 앞섬, 이미 갚음) 잇지 않는다", () => {
+    const old = [at("20260110", sga("1")), at("20260310", sga("2"))];
+    expect(open(old, [pay("1", { 등록일: "2026-03-15" }), pay("2")])).toContain("pay:n2");
+    expect(stale(old, [paid("1", { 등록일: "2026-03-15" }), paid("2")])).toContain("pay:n2");
+    const sum = (v: string, d: string) => [at(d, sga(v)), at(d, sga(v, 500)), owe(v, 880, d)];
+    const three = [...sum("1", "20261001"), ...sum("2", "20261002"), payOff("7", 880, "20261020"), payOff("8", 880, "20261021"), at("20261101", sga("3"))];
+    expect(open(three, [paid("1", { 등록일: "2026-10-01" }), pay("2", { 등록일: "2026-10-02" }), pay("3", { 등록일: "2026-11-01" })]).length).toBeGreaterThan(0);
+  });
+  it("기준일까지 이미 적힌 판관비·미지급금이 있으면 그것이 먼저이고, 미리 넣은 줄은 그다음(매달 같은 금액)", () => {
+    for (const now of [[sga("1")], [owe("1", 330)]]) for (const next of [sga("9"), { ...sga("9"), account: "45500" }]) {
+      const r = res([...now, at("20261210", next)], [pay("1")], "20261130", "20261231");
+      expect(r.matchedAhead).toEqual([]);
+      expect(r.projects.find((p) => p.code === "P1")!.pending.items.map((q) => [!!q.liab, !!q.ahead])).toEqual([[true, false]]);
+    }
+  });
+  it("미리 넣은 줄도 취소된 것은 그 요청의 것이 아니다", () => {
+    for (const acct of ["81100", "45500"]) {
+      const y = (v: string, dr: number) => ({ ...at("20261210", sga(v, dr)), account: acct });
+      expect(res([y("1", 300), y("2", -300)], [pay("1")], "20261130", "20261231").matchedAhead).toEqual([]);
+    }
+  });
+  it("합친 미지급금도 등록일보다 90일 넘게 앞서면 그 요청들의 것이 아니다", () => {
+    const two = [paid("1"), paid("2", { 금액: "550" })];
+    expect(stale([owe("1", 880, "20260710")], two)).toHaveLength(2);
+    expect(stale([owe("1", 880)], two)).toEqual([]);
+  });
+  it("취소된 전표의 미지급금은 승인 끝난 요청의 것도 아니다(음수 대변, 비용과 함께 반대로 적은 차변)", () => {
+    for (const acct of ["81100", "45500"]) {
+      const cost = (v: string, dr: number, cr = 0) => ({ ...sga(v, dr), account: acct, credit: cr });
+      expect(stale([cost("1", 300), owe("1", 330), cost("2", -300), owe("2", -330)], [paid("1")])).toEqual(["pay:n1"]);
+      expect(stale([cost("1", 300), owe("1", 330), cost("2", 0, 300), payOff("2", 330, "20261118")], [paid("1")])).toEqual(["pay:n1"]);
+      expect(stale([cost("1", 300), cost("1", 500), owe("1", 880), cost("2", -300), cost("2", -500), owe("2", -880)], [paid("1"), paid("2", { 금액: "550" })])).toHaveLength(2);
+    }
+    expect(stale([owe("1", 330), payOff("2", 330)], [paid("1")])).toEqual([]);   // 그냥 갚은 것은 취소가 아니다
+  });
+  it("코드가 여럿인 이름의 요청이 있어도 요청 순서에 따라 결과가 달라지지 않는다", () => {
+    const o = (v: string, name: string, code: string) => L("20261118", v, "25300", 0, 330, "P1", name, "미지급금", code);
+    const known = [L("20260101", "8", "81100", 1, 0, "P2", "가", "복리후생비", "X"), L("20260101", "9", "81100", 1, 0, "P2", "가", "복리후생비", "Y")];
+    const ls = [...known, o("1", "다", "X"), o("2", "라", "Y")], many = pay("1", { 파트너: "가" }), one = pay("2", { 파트너: "다" });
+    expect(open(ls, [many, one])).toEqual([]);
+    expect(open(ls, [one, many])).toEqual([]);
+    expect(open(ls, [many])).toEqual(["pay:n1"]);   // 어느 거래처인지 못 정하면 잇지 않는다
+    expect(open([...known, o("2", "라", "Y")], [many])).toEqual([]);
+  });
+  it("같은 날 취소하고 다시 적은 것은 앞서 적은 옛 줄이 취소된 것이고 새 줄이 남는다", () => {
+    for (const acct of ["81100", "45500"]) {
+      const y = (d: string, v: string, dr: number) => ({ ...at(d, sga(v, dr)), account: acct });
+      expect(open([y("20260715", "1", 300), y("20261118", "1", -300), y("20261118", "2", 300)], [pay("1")])).toEqual([]);
+    }
+  });
+  it("원가 줄로 이어진 요청의 전표(세운 줄·갚은 줄)를 승인 끝난 다음 요청이 또 쓰지 않는다", () => {
+    const one = [{ ...sga("1"), account: "45500" }, owe("1", 330)];
+    for (const ls of [one, [...one, payOff("7", 330)]]) expect(stale(ls, [paid("1"), paid("2")])).toHaveLength(1);
+  });
+  it("이름을 모르는 요청도 요청 순서에 따라 결과가 달라지지 않는다", () => {
+    const ls = [sga("1"), sga("2", 300, { tradeCode: C("병"), tradeName: "병" })], x = pay("1", { 파트너: "모르는 이름" }), y = pay("2");
+    expect(open(ls, [x, y])).toEqual([]); expect(open(ls, [y, x])).toEqual([]);
+  });
+  it("프로젝트 둘로 나눈 판관비의 미지급금이 한 프로젝트에만 서 있어도, 안 갚았으면 잇고 갚았으면 잇지 않는다", () => {
+    const ls = [sga("1"), sga("1", 300, { projectCode: "P2" }), { ...owe("1", 660), projectCode: "P2" }];
+    expect(open(ls, [pay("1")])).toEqual([]);
+    expect(open([...ls, { ...payOff("7", 660), projectCode: "P2" }], [pay("1")])).toEqual(["pay:n1"]);
+  });
+  it("어느 단계에서든 요청이 적힌 순서에 따라 결과가 달라지지 않는다", () => {
+    const by2 = (l: JournalLine): JournalLine => ({ ...l, tradeCode: C("병"), tradeName: "병" }), cost = (l: JournalLine): JournalLine => ({ ...l, account: "45500" });
+    const left = (ls: JournalLine[], ps: Record<string, string>[], to?: string) => [ps, [...ps].reverse()].map((q) => { const r = res(ls, q, "20261130", to), p = r.projects.find((x) => x.code === "P1")!; return [...unbookedPending(p).map((x) => x.id), ...r.stalePayments.map((x) => x.id), ...p.ambiguous]; });
+    const named = pay("1"), other = pay("2", { 파트너: "병" }), unknown = pay("3", { 파트너: "모르는 이름" });
+    expect(left([cost(sga("1")), by2(sga("2"))], [other, named])).toEqual([[], []]);                                  // 원가 하나, 판관비 하나
+    expect(left([cost(sga("1"))], [named, paid("4")])).toEqual([["pay:n1"], ["pay:n1"]]);                              // 승인 끝난 요청이 먼저
+    expect(left([cost(sga("1")), by2(cost(sga("2")))], [unknown, named])).toEqual([[], []]);
+    expect(left([sga("1")], [unknown, named])).toEqual([["pay:n3"], ["pay:n3"]]);                                     // 이름으로 찾은 요청이 먼저
+    expect(left([owe("1", 330), by2(owe("2", 330))], [paid("3", { 파트너: "모르는 이름" }), paid("1")])).toEqual([[], []]);
+    expect(left([at("20261210", cost(sga("1"))), by2(at("20261210", cost(sga("2"))))], [unknown, named], "20261231")).toEqual([[], []]);
+  });
+  it("금액이 다른 두 묶음(330원, 300원)이 같은 비용 줄을 함께 쓰지 않는다", () => {
+    const r = res([sga("1"), sga("2")], [pay("1"), pay("2"), pay("3", { 금액: "300" }), pay("4", { 금액: "300" })]);
+    expect(unbookedPending(r.projects.find((p) => p.code === "P1")!)).toHaveLength(2);
+  });
+  it("취소된 미지급금은 취소된 비용과 같은 전표의 것이다", () => {
+    const ls = [{ ...at("20261101", sga("1")), account: "45500" }, owe("1", 330, "20261101"), sga("2"), owe("2", 330), { ...at("20261120", sga("3", -300)), account: "45500" }, owe("3", -330, "20261120")];
+    expect(open(ls, [pay("1", { 파트너: "모르는 이름" })])).toEqual([]);
+  });
+  it("갚으면서 같은 전표에서 그 비용을 다른 프로젝트로 옮긴 것은 취소가 아니다", () => {
+    const c = (v: string, dr: number, code = "P1") => ({ ...sga(v, dr), account: "45500", projectCode: code });
+    expect(stale([at("20261018", c("1", 300)), owe("1", 330, "20261018"), c("7", -300), c("7", 300, "P2"), payOff("7", 330, "20261118")], [paid("1")])).toEqual([]);
+  });
+  it("원가 줄로 모두 이어진 전표의 합친 미지급금을 다음 요청들이 또 쓰지 않는다", () => {
+    const c = (dr: number) => ({ ...sga("1", dr), account: "45500" });
+    expect(stale([c(300), c(500), owe("1", 880)], [paid("1"), paid("2", { 금액: "550" }), paid("3"), paid("4", { 금액: "550" })])).toHaveLength(2);
+  });
+  it("한 전표에 여러 건의 미지급금이 있으면 금액이 맞는 것으로만 갚았는지 본다", () => {
+    const ls = [sga("1"), sga("1", 500), owe("1", 330), owe("1", 550), payOff("7", 330)];
+    expect(open(ls, [pay("1")])).toEqual(["pay:n1"]);
   });
 });
 

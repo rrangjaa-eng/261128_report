@@ -115,13 +115,36 @@ describe("어댑터", () => {
 
   it("ProjectResults → StageProject: whole(작년 포함)·끝남", () => {
     const base = { inIntranet: true, teamCode: "1", team: "기획팀", revenue: 0, cost: 0, profit: 0, rate: null, prior: null, plan: { quote: 500, budget: 1, profit: null, rate: null, unbilled: 430 },
-      wholeToday: { revenue: 0, cost: 0 }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, evidence: { revenue: [], cost: [] } };
+      wholeToday: { revenue: 0, cost: 0 }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, sgaToday: 0, evidence: { revenue: [], cost: [] } };
     const res = { projects: [
       { ...base, code: "A", name: "가", whole: { revenue: 70, cost: 30, profit: 40, rate: null } },
       { ...base, code: "Z", name: "", inIntranet: false, whole: { revenue: 0, cost: 0, profit: 0, rate: null } },
     ] };
-    const out = stageProjectsFromResults(res, [{ code: "A", name: "가", quoteFrom: "사전견적" }], (c) => c === "A");
-    expect(out).toEqual([{ code: "A", name: "가", team: "기획팀", quote: 500, quoteFrom: "사전견적", unbilled: 430, revenue: 70, cost: 30, done: true }]);
+    const out = stageProjectsFromResults(res, [{ code: "A", name: "가", quoteFrom: "사전견적" }], (c) => c === "A", (c) => (c === "A" ? "답" : null));
+    expect(out).toEqual([{ code: "A", name: "가", team: "기획팀", quote: 500, quoteFrom: "사전견적", unbilled: 430, end: "답", revenue: 70, cost: 30, done: true }]);
+  });
+});
+
+describe("매출이 끝난 프로젝트의 「견적과 차이」", () => {
+  it("덜 끊긴 금액 옆에 더 낼 계산서가 없다는 까닭을 적는다", () => {
+    const of = (end: StageProject["end"]) => howText(projectStages([P("A", { revenue: 400, unbilled: 600, end })], [L("20261110", "40100", 0, 400, "A")], [], asOf).rows[0]!.how);
+    expect(of(null)).toContain("견적보다 장부 매출이 600원 적음"); expect(of(null)).not.toContain("더 낼 계산서 없음");
+    expect(of("팀장 승인")).toContain("더 낼 계산서 없음"); expect(of("팀장 승인")).toContain("팀장 승인으로 정산이 끝남");
+  });
+});
+
+describe("매출이 끝났는데 장부 매출이 0원인 프로젝트", () => {
+  const of = (end: StageProject["end"]) => projectStages([P("A", { cost: 300, unbilled: 1000, end })], [L("20260801", "45100", 300, 0, "A")], [], asOf);
+  it("까닭을 적고, 계산서를 내라고 하지 않는다", () => {
+    const r = of("다른 곳"), h = stagesView(r);
+    expect(r.rows[0]!.kind).toBe("cost-ended");
+    expect(howText(r.rows[0]!.how)).toContain("더 낼 계산서 없음");
+    expect(h).not.toContain("매출 계산서 발행 여부 확인");
+  });
+  it("끝나지 않았으면 전과 같다", () => {
+    const r = of(null);
+    expect(r.rows[0]!.kind).toBe("cost-only");
+    expect(howText(r.rows[0]!.how)).not.toContain("견적과 차이");
   });
 });
 

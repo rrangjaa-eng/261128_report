@@ -260,3 +260,36 @@ describe("budgetDueDates 남은 금요일 = 출금일 한 곳(payDayFrom)", () =
     }
   });
 });
+
+describe("판관비로 넣은 비용은 이미 쓴 것(사용자 카드 2026-12-29 「결산과 자금 함께 고치기」)", () => {
+  const projects = parseProjects([{ 행사명: "[P1]진행", 행사일: "2026-11-15", 실행가: "1,000" }]).items;
+  const row = (ls: JournalLine[], pays: Record<string, string>[] = [], prev: JournalLine[] | null = null, asOf = "20261130") => budgetOutlook(projectResults(ls, projects, pays, asOf, prev), projects, asOf);
+  it("프로젝트 코드가 붙은 판관비는 올해·작년 모두 쓴 금액에 넣고, 코드 없는 판관비와 기준일 뒤 전표는 넣지 않는다", () => {
+    const ls = [L("20261101", "1", "45100", 300, 0, "P1"), L("20261102", "2", "81200", 150, 0, "P1"), L("20261103", "3", "81200", 999, 0, ""), L("20261205", "4", "81200", 70, 0, "P1")];
+    const r = row(ls, [], [L("20251220", "9", "82400", 50, 0, "P1")]);
+    expect(r.projects[0]).toMatchObject({ spent: 500, remain: 500, remainExec: 500 });
+    expect(howText(r.events.find((e) => e.id === "budget:P1")!.how)).toContain("판관비로 넣은 비용");
+  });
+  it("판관비로 이미 장부에 있는 요청은 남은 예산에서 한 번만 빼고, 아직 안 나간 지급은 예상 출금에 그대로 둔다", () => {
+    const pay = [{ 번호: "1", 행사명: "[P1]진행", 파트너: "을", 금액: "330", 등록일: "2026-11-20" }];
+    const booked = [L("20261118", "1", "81100", 330, 0, "P1", "을"), L("20261118", "1", "25300", 0, 330, "P1", "을")].map((l) => ({ ...l, tradeCode: "00010" }));
+    const r = row(booked, pay);
+    expect(r.projects[0]).toMatchObject({ spent: 330, requested: 0, remain: 670, requestCash: 330 });
+    expect(r.events.some((e) => e.id.startsWith("req:") && e.amount === 330)).toBe(true);
+  });
+  it("미지급금 없이 판관비로만 적은 요청도 이미 쓴 것이라 또 빼지 않고, 아직 안 나간 지급은 예상 출금에 그대로 둔다", () => {
+    const pay = [{ 번호: "1", 행사명: "[P1]진행", 파트너: "을", 금액: "330", 등록일: "2026-11-20" }];
+    const r = row([{ ...L("20261118", "1", "81100", 300, 0, "P1", "을"), tradeCode: "00010" }], pay);
+    expect(r.projects[0]).toMatchObject({ spent: 300, requested: 0, remain: 700, remainExec: 700, requestCash: 330 });
+  });
+  it("금액을 못 읽은 요청이 있으면 자금의 남은 예산은 모름, 결산의 남은 실행가는 읽은 것만 뺀 값", () => {
+    const r = row([L("20261101", "1", "45100", 300, 0, "P1")], [{ 번호: "1", 행사명: "[P1]진행", 파트너: "을", 금액: "?", 등록일: "2026-11-20" }]);
+    expect(r.projects[0]).toMatchObject({ requestUnknown: 1, remain: null, cash: null, remainExec: 700 });
+  });
+  it("기준일 뒤 날짜로 미리 넣은 요청은 쓴 금액에 아직 없으므로 요청으로 뺀다", () => {
+    const pay = [{ 번호: "1", 행사명: "[P1]진행", 파트너: "을", 금액: "330", 등록일: "2026-11-20" }];
+    const ls = [L("20261210", "1", "45100", 300, 0, "P1", "을")];
+    const r = budgetOutlook(projectResults(ls, projects, pay, "20261130", null, {}, "20261231"), projects, "20261130");
+    expect(r.projects[0]).toMatchObject({ spent: 0, requested: 300, remain: 700 });
+  });
+});

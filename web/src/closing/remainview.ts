@@ -4,11 +4,11 @@ import { howRows, howTable, say, sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { pairSteps } from "./corptax";
-import { sgaHow, type EstimateLog } from "./remaining";
+import { cogsHow, sgaHow, type EstimateLog } from "./remaining";
 import { INVOICE_ANSWERS, INVOICE_DAYS } from "../calc/unbilled";
 import { toIso } from "../calc/util";
 import { opProfitCogs } from "../calc/profit";
-import { cnt, signedWonT, wonT } from "../calc/money";
+import { amt, cnt, signedWonT, unknownNote, wonT } from "../calc/money";
 const gap = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);   // 두 값 차이(어느 쪽이든 없으면 모름)
 
 const day = toIso;
@@ -26,9 +26,10 @@ export function remainHow(m: ClosingModel): string {
 const WORDS: [string, string][] = [
   ["연말 추정", "올해가 끝났을 때의 이익과 세금을 미리 산출한 값입니다. 장부에 넣은 것은 그대로 쓰고, 아직 장부에 없는 몫만 예상해 더합니다."],
   ["견적", "인트라넷에 기재된 그 행사의 매출 금액(견적금액, 없으면 사전견적). 부가세를 제외한 금액입니다."],
-  ["남은 매출", "견적에서 이미 장부에 매출로 잡힌 금액을 제외한 것. 계산서를 아직 내지 않은 매출입니다. 팀장 승인으로 정산이 끝났거나 「이 금액으로 끝났음」이라고 답한 프로젝트는 뺍니다."],
+  ["남은 매출", "견적에서 이미 장부에 매출로 잡힌 금액을 제외한 것. 계산서를 아직 내지 않은 매출입니다. 팀장 승인으로 정산이 끝났거나, 「이 금액으로 끝났음」이라고 답했거나, 모자란 금액이 다른 곳에 이미 잡혔거나 견적이 부가세 포함으로 적힌 프로젝트는 뺍니다."],
   ["지급 요청", "인트라넷 지급요청서 가운데 아직 장부에 없는 것. 부가세를 제외하고 원가로 계산합니다."],
-  ["남은 실행가", "그 행사에 배정된 예산(실행가)에서 장부 원가와 지급 요청을 제외한 것. 앞으로 추가 출금될 원가의 추정입니다."],
+  ["선급금", "먼저 냈지만 증빙이 오지 않아 장부 원가로 바뀌지 않은 금액. 행사일이 올해 말까지인 것을 올해 원가로 봅니다. 작년 행사에서 남은 선급금도 들어갑니다."],
+  ["남은 실행가", "그 행사에 배정된 예산(실행가)에서 장부 원가, 판관비로 넣은 비용, 선급금, 지급 요청을 제외한 것. 앞으로 추가 출금될 원가의 추정입니다."],
 ];
 const ASK = [
   "행사는 12월인데 세금계산서를 내년 1월에 내는 매출이 있는지(있으면 올해 매출에서 빠집니다)",
@@ -41,26 +42,28 @@ export function remainHtml(m: ClosingModel): string {
   const r = m.remain;
   if (r.method !== "예상") return "";
   const net = opProfitCogs(r);
-  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${wonT(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${wonT(p.booked, "모름")}</td><td class="n">${wonT(p.revenue, "모름")}</td><td class="n">${wonT(p.requested, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : wonT(p.budgetLeft, "모름")}</td></tr>`).join("");
+  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${amt(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${amt(p.booked, "모름")}</td><td class="n">${amt(p.revenue, "모름")}</td><td class="n">${amt(p.requested, "모름")}${unknownNote(p.requestUnknown)}</td><td class="n">${amt(p.prepaid, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : amt(p.budgetLeft, "모름")}</td></tr>`).join("");
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>
 <p><b>연말까지 이익이 ${wonT(Math.abs(net), "모름")} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
 ${howTable(howRows(
   ["남은 매출", r.revenue, `프로젝트 ${cnt(r.projects.filter((p) => p.revenue).length)}개의 계산서 안 낸 매출`],
-  ["− 남은 원가", r.cogs, r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"],
+  ["− 남은 원가", r.cogs, cogsHow(r.costBasis)],
+  r.unknownRequests.length > 0 && ["금액을 못 읽은 지급 요청", `${cnt(r.unknownRequests.reduce((n, p) => n + p.n, 0))}건`, `남은 원가에 넣지 못함: ${r.unknownRequests.slice(0, 5).map((p) => p.code).join(", ")}${r.unknownRequests.length > 5 ? " 등" : ""}. 인트라넷에서 금액을 확인하세요.`],
   ["− 남은 판관비", r.sga, "감가상각비는 따로 반영해 제외"],
   ["판관비를 셈한 방법", sgaHow(r)],
   ["= 남은 이익", net, "영업외 손익은 예상하지 않습니다."]))}
 <details class="lines" data-key="remain-rows"><summary>프로젝트 ${cnt(r.projects.length)}개 근거 보기</summary>
-<div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr><td colspan="5">합계</td><td class="n">${wonT(sum((p) => p.revenue), "모름")}</td><td class="n">${wonT(sum((p) => p.requested), "모름")}</td><td class="n">${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}</td></tr></tfoot></table></div>
+<div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">선급금</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td colspan="5">합계</td><td class="n">${amt(sum((p) => p.revenue), "모름")}</td><td class="n">${amt(sum((p) => p.requested), "모름")}</td><td class="n">${amt(sum((p) => p.prepaid), "모름")}</td><td class="n">${amt(sum((p) => p.budgetLeft ?? 0), "모름")}</td></tr></tfoot></table></div>
 ${howTable(howRows(
   ["기준", `${day(r.to)}까지의 장부`],
-  ["반영한 프로젝트 ①", "견적과 행사일이 있고, 관리팀·대표 승인 전"],
-  ["반영한 프로젝트 ②", `행사일이 올해 안이고 ${day(r.basis)}의 180일 전 이후`],
-  ["반영한 프로젝트 ③", "남은 매출이나 남은 원가가 100,000원을 넘음", "계산서를 다 냈어도 원가가 남았으면 원가만 넣음"],
+  ["반영한 프로젝트", "행사일이 올해 말까지인 프로젝트"],
+  ["지급 요청·선급금", "모두 넣음", "작년 행사에서 남은 것도 넣음"],
+  ["남은 매출·남은 실행가", `행사일이 ${day(r.basis)}의 180일 전 이후인 것만`, "관리팀·대표 승인이 끝난 프로젝트는 넣지 않음"],
+  ["작은 금액", "남은 매출 100,000원 이하는 넣지 않음", "남은 실행가는 그것만 남았고 100,000원 이하일 때 넣지 않음"],
   ["장부와 연결", "프로젝트 번호(코드)로만"],
-  ...([["팀장 승인", "인트라넷 팀장 승인까지 끝난 프로젝트"], ["답", `첫 화면에서 「${INVOICE_ANSWERS.done}」이라고 답한 프로젝트`]] as const).map(([why, note]) => {
+  ...([["팀장 승인", "인트라넷 팀장 승인까지 끝난 프로젝트"], ["답", `첫 화면에서 「${INVOICE_ANSWERS.done}」이라고 답한 프로젝트`], ["다른 곳", "모자란 금액이 다른 프로젝트나 코드 없는 매출에 이미 잡혔거나 견적이 부가세 포함인 프로젝트"]] as const).map(([why, note]) => {
     const xs = r.settled.filter((p) => p.why === why);
     return xs.length > 0 && (["남은 매출에서 뺀 금액", xs.reduce((n, p) => n + p.amount, 0), `${note} ${cnt(xs.length)}개(${xs.slice(0, 5).map((p) => p.code).join(", ")}${xs.length > 5 ? " 등" : ""})`] as [string, number, string]);
   }),
@@ -69,7 +72,7 @@ ${howTable(howRows(
 <ul class="notes"><li>${sayHtml(`인트라넷 견적금액과 행사일이 맞는지 확인하세요. 견적이 바뀌면 연말 추정 매출이 그만큼 바뀝니다.`)}</li>
 <li>${sayHtml(`계산서를 더 내지 않을 프로젝트는 <a href="#today/todo">현황의 「계산서 미발행」 줄</a>에서 「${INVOICE_ANSWERS.done}」을 누르세요. 남은 매출에서 빠집니다. 줄은 행사 뒤 ${INVOICE_DAYS}일이 지나면 나옵니다. 「${INVOICE_ANSWERS.more}」이라고 답한 것은 자료 점검의 「직접 정한 것」에서 바꿉니다. 「프로젝트 차이」로 나온 것은 전표 코드나 견적을 고치면 맞춰집니다.`)}</li>
 <li>올해 안에 세금계산서를 내지 않을 행사가 있으면 그만큼 올해 이익과 법인세가 줄어듭니다.</li>
-<li>${sayHtml(`남은 실행가를 다 사용하지 않을 것 같으면 <a href="#closing/vals/remainCost">남은 달 원가</a>를 「요청」으로 바꿔 보세요. 지금 차이는 원가 ${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}입니다.`)}</li></ul>
+<li>${sayHtml(`남은 실행가를 다 사용하지 않을 것 같으면 <a href="#closing/vals/remainCost">남은 달 원가</a>를 「지급 요청·선급금만」으로 바꿔 보세요. 지금 차이는 원가 ${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}입니다.`)}</li></ul>
 <details class="lines" data-key="remain-words"><summary>용어 설명 ${cnt(WORDS.length)}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${say(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="remain-ask"><summary>세무사에게 확인할 것 ${cnt(ASK.length)}개</summary><ul class="notes">${ASK.map((t) => `<li>${say(t)}</li>`).join("")}</ul></details>`;
 }

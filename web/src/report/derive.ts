@@ -89,7 +89,7 @@ export const budgetOf = (p: Project): Won => budgetOfParts(p.planCost, p.estBudg
 
 export function projectBudget(p: Project) {
   const spent = ledgerCost(p);   // 「원가(장부)」 칸: 장부 원가(올해 + 재작년·작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30).
-  const used = p.budgetSpent ?? spent;   // 남은 예산에 쓴 돈: 계산이 센 오늘까지 장부 원가 + 미대체 선급금
+  const used = p.budgetSpent ?? spent;   // 남은 예산에 쓴 돈: 계산이 센 오늘까지 장부 원가 + 프로젝트 코드가 붙은 판관비 + 미대체 선급금
   const left = budgetLeft(budgetOf(p), used, p.requested, !!p.requestUnknown);
   return {
     committed: used + p.requested,

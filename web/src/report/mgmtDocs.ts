@@ -12,7 +12,7 @@ import { marginRatio } from "../calc/profit";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
 import { editId, editValueText, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
-import { BUDGET_CAT } from "../calc/budget";
+import { BUDGET_CAT, BUDGET_LEFT_HOW, BUDGET_PAY_MONTHS, SPENT_HOW } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
 import { INVOICE_DAYS } from "../calc/unbilled";
@@ -264,10 +264,10 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
     const big = groups[0];
     return { sum: `${cnt(groups.length)}개 ${wonT(total)}`,
       say: groups.length
-        ? `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 <b>${cnt(groups.length)}개 프로젝트, ${eokT(total)}</b>입니다. 남은 예산 = 예산 − 장부 원가 − 장부에 아직 없는 지급 요청이고, 부가세를 더했습니다.${big ? `\n가장 큰 곳은 ${esc(big.code)} ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""} 어림값이라 잔액에는 넣지 않았습니다.`
+        ? `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 <b>${cnt(groups.length)}개 프로젝트, ${eokT(total)}</b>입니다. 남은 예산 = ${BUDGET_LEFT_HOW}이고, 부가세를 더했습니다. 쓴 금액은 ${SPENT_HOW}입니다.${big ? `\n가장 큰 곳은 ${esc(big.code)} ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""} 어림값이라 잔액에는 넣지 않았습니다.`
         : `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 없습니다. 정산이 끝났거나(팀장·관리팀 승인) 남은 예산이 0인 프로젝트는 넣지 않습니다.`,
       asks: [ask("예산은 무엇인가요?", "인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽입니다. 실행가는 나중에 채워지는 경우가 있어 둘 중 큰 값을 씁니다."),
-        ask("언제 나가나요?", "「나갈 날」 칸입니다. 행사일 뒤 장부에서 프로젝트 원가가 실제로 나간 달(중앙값)의 마지막 금요일로 잡았고, 줄 바로 아래에 식을 적었습니다."),
+        ask("언제 나가나요?", `「나갈 날」 칸입니다. 행사가 있는 달의 ${cnt(BUDGET_PAY_MONTHS)}달 뒤, 그 달 마지막 금요일로 잡았습니다. 이미 지난 날이면 남은 금요일로 옮깁니다. 줄 바로 아래에 식을 적었습니다.`),
         ask("예산을 넘으면요?", "예산은 어림값이라 넘는지 따지지 않습니다. 남은 예산이 0 이하면 예상 출금도 없습니다.")] };
   });
 }
@@ -563,7 +563,7 @@ function profitGapBasis(m: ReportModel, idx: number, id: string, only?: Set<stri
       `<tr${pick(r.id, `${esc(r.code)} ${esc(r.name)}`, r.diff)}><td>${esc(r.code)}</td><td>${esc(r.name)}<span class="sub">견적 ${amt(r.quote)} − 실행가 ${amt(r.budget)} / 장부 매출 ${amt(r.revenue)} − 원가 ${amt(r.cost)}</span><span class="sub">까닭: ${esc(r.parts.map((p) => `${p.name} ${signedAmt(p.amount)}`).join(" · "))}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</td><td>${esc(r.approval)}</td>${n(amt(r.iProfit))}${n(amt(r.bProfit))}${n(signedAmt(r.diff))}</tr>`),
       `<tr><th colspan="3">합계 ${cnt(diffRows.length)}개</th>${n(amt(dt.iProfit))}${n(amt(dt.bProfit))}${n(signedAmt(total))}</tr>`);
     return t1 +
-      remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(재작년·작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${cnt(rows.length)}개: 인트라넷 이익 ${wonT(sI)}, 장부 이익 ${wonT(sB)}.${!only && gp.excluded.n ? `\n관리팀 승인까지 끝난 ${cnt(gp.excluded.n)}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
+      remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(재작년·작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${cnt(rows.length)}개: 인트라넷 이익 ${wonT(sI)}, 장부 이익 ${wonT(sB)}.${!only && gp.excluded.n ? `\n관리팀 승인까지 끝난 ${cnt(gp.excluded.n)}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가·판관비 전표가 없는 것만 ÷1.1로 넣음.` +
         (!only && (gp.unassigned.cost || gp.unassigned.revenue) ? `\n프로젝트 코드가 없는 장부 원가 ${wonT(gp.unassigned.cost)}·매출 ${wonT(gp.unassigned.revenue)}은 프로젝트에 나누지 않음.` : "") +
         (!only && gp.uncompared.length ? `\n견적 없음·인트라넷에 없음·행사 시작 전·장부에 전표 없음으로 견주지 않은 프로젝트 ${cnt(gp.uncompared.length)}개.` : "")) +
       (diffRows.length ? t2 + remark("차이 큰 순. 까닭 줄의 금액을 인트라넷 이익에 더하면 장부 이익.") : "");

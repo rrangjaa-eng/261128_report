@@ -8,6 +8,7 @@
 //   근거가 코드·테스트 어디에도 없어 프로젝트별 입금 여부를 확실한 키로 알 수 없다.
 //
 // 「예산 넘음」(실행가 대비)은 기준으로 쓰지 않는다(docs/rules/projects.md). 인트라넷은 견적 금액과 지급요청만 쓴다(행사일·계산서 칸은 쓰지 않음).
+import { SALES_END_LABEL, type SalesEnd } from "./unbilled";
 import type { JournalLine, RawRow } from "./journal";
 import { cnt, parseLooseAmount, sumWithUnknown, wonT } from "./money";
 import { isCost, isRevenue } from "./accounts";
@@ -29,13 +30,18 @@ export const STALL_DAYS_WHY: How = [["60일인 까닭", "잠정 구간(당월·�
 export type Stage = "견적만 있음" | "지급요청만 있음" | "원가 발생" | "매출 발행" | "자료 없음";
 export const STAGE_ORDER: Stage[] = ["자료 없음", "견적만 있음", "지급요청만 있음", "원가 발생", "매출 발행"];
 
-export type StallKind = "cost-only" | "loss" | "after-sales" | "request-only" | "quote-only";
+export type StallKind = "cost-only" | "cost-ended" | "loss" | "after-sales" | "request-only" | "quote-only";
 /** 멈춘 유형마다 이름·쉬운 설명 한 줄·권장 행동. */
 export const STALL_KINDS: Record<StallKind, { label: string; plain: string; todo: string }> = {
   "cost-only": {
     label: "원가만 있고 매출 없음",
     plain: "비용은 장부에 들어왔는데 매출 세금계산서가 장부에 없습니다. 계산서를 아직 안 냈을 수 있습니다.",
     todo: "매출 계산서 발행 여부 확인",
+  },
+  "cost-ended": {
+    label: "원가만 있고 더 낼 계산서 없음",
+    plain: "비용은 장부에 있고 매출은 없지만, 매출이 끝난 것으로 봅니다. 까닭은 줄의 「계산 방법」에 있습니다.",
+    todo: "매출이 정말 없는지, 다른 프로젝트 코드로 들어갔는지 확인",
   },
   loss: {
     label: "매출보다 원가가 큼(장부 손실)",
@@ -66,6 +72,8 @@ export interface StageProject {
   quote: number | null; quoteFrom?: string | null;
   /** 계산서 안 낸 매출(projects.ts plan.unbilled 그대로). 모르면 null. */
   unbilled?: number | null;
+  /** 매출이 끝났다고 보는 까닭(unbilled.ts salesEnd). 있으면 견적보다 적어도 더 낼 계산서가 없다. */
+  end?: SalesEnd | null;
   revenue: number; cost: number;
   /** 끝난 프로젝트(budget.ts closed = 관리팀·대표 승인, 또는 예전 인트라넷 프로젝트). */
   done: boolean;
@@ -160,12 +168,13 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
     let kind: StallKind | null = null;
     if (stage === "견적만 있음") kind = "quote-only";
     else if (stalled) {
-      if (stage === "원가 발생") kind = "cost-only";
+      if (stage === "원가 발생") kind = p.end ? "cost-ended" : "cost-only";
       else if (stage === "지급요청만 있음") kind = "request-only";
       else if (stage === "매출 발행") kind = p.cost > p.revenue ? "loss" : "after-sales";
     }
-    const gap = stage === "매출 발행" && p.unbilled != null && p.unbilled >= 0.5 ? `견적보다 장부 매출이 ${wonT(p.unbilled)} 적음` : "";
-    const how = howRows(["단계", stageWhy], !!gap && ["견적과 차이", gap], lastMove ? ["마지막 움직임", iso(lastMove), lastMoveFrom === "장부" ? `프로젝트 코드 [${p.code}]가 붙은 마지막 전표` : "지급요청의 지급예정일·지급요청일, 없으면 등록일"] : ["마지막 움직임", "날짜 근거 없음"],
+    // 매출이 0원이어도 매출이 끝난 까닭이 있으면 적는다(까닭 없이 0원인 것은 단계 글이 이미 말한다).
+    const short = (stage === "매출 발행" || !!p.end) && p.unbilled != null && p.unbilled >= 0.5;
+    const how = howRows(["단계", stageWhy], short && ["견적과 차이", `견적보다 장부 매출이 ${wonT(p.unbilled!)} 적음`, p.end ? `더 낼 계산서 없음(${SALES_END_LABEL[p.end]})` : ""], lastMove ? ["마지막 움직임", iso(lastMove), lastMoveFrom === "장부" ? `프로젝트 코드 [${p.code}]가 붙은 마지막 전표` : "지급요청의 지급예정일·지급요청일, 없으면 등록일"] : ["마지막 움직임", "날짜 근거 없음"],
       days !== null && ["지난 날", `${days}일`, `기준일 ${iso(asOf)}까지`], provisional ? ["판단", "멈춤으로 보지 않음", `잠정 구간(${iso(fromDay)} 이후) 안`] : days !== null && ["판단", stalled ? "멈춤" : "진행 중", `${stallDays}일 ${stalled ? "이상" : "미만"}`]);
     return { code: p.code, name: p.name, team: p.team, done: p.done, stage, stageWhy, quote: p.quote, revenue: p.revenue, cost: p.cost,
       requests: R, lastLedger: L.any, lastRevenue: L.rev, lastCost: L.cost, lastMove, lastMoveFrom, days, provisional, stalled, kind, how };
@@ -187,15 +196,16 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
 /**
  * buildOwn 이 이미 가진 값 → StageProject. res = projectResults(+applyOldProjects) 결과, intranet = parseProjects 결과,
  * closedOf = budget.ts closed(관리팀·대표 승인). 예전 인트라넷 프로젝트(r.old)는 끝난 것으로 본다(fromCalc projectsOut 과 같음).
+ * endOf = 매출이 끝난 까닭(unbilled.ts salesEnd).
  * fromCalc projectsOut 처럼 인트라넷 목록에 있거나 장부 매출·원가 줄이 있는 프로젝트만.
  */
-export function stageProjectsFromResults(res: Pick<ProjectResults, "projects">, intranet: Pick<Project, "code" | "name" | "quoteFrom">[], closedOf: (code: string) => boolean | undefined): StageProject[] {
+export function stageProjectsFromResults(res: Pick<ProjectResults, "projects">, intranet: Pick<Project, "code" | "name" | "quoteFrom">[], closedOf: (code: string) => boolean | undefined, endOf: (code: string) => SalesEnd | null = () => null): StageProject[] {
   const byCode = new Map(intranet.map((p) => [p.code, p]));
   return res.projects
     .filter((r) => r.inIntranet || r.evidence.revenue.length || r.evidence.cost.length || (r.prior?.evidence.length ?? 0) > 0)
     .map((r) => {
       const p = byCode.get(r.code);
-      return { code: r.code, name: r.name || p?.name || r.code, team: r.team, quote: r.plan.quote, quoteFrom: p?.quoteFrom ?? null, unbilled: r.plan.unbilled,
+      return { code: r.code, name: r.name || p?.name || r.code, team: r.team, quote: r.plan.quote, quoteFrom: p?.quoteFrom ?? null, unbilled: r.plan.unbilled, end: endOf(r.code),
         revenue: r.whole.revenue, cost: r.whole.cost, done: closedOf(r.code) ?? !!r.old };
     });
 }

@@ -14,6 +14,7 @@ import { amt, cnt, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "
 import { askWhy, howBox, howSrc, howTable, type How, say, howRows, sayHtml } from "../calc/how";
 import { REOPENED } from "../calc/judge";
 import { heldBy, type JudgeKind } from "../calc/freshness";
+import { BUDGET_LEFT_HOW, SPENT_HOW } from "../calc/budget";
 import { AUTO_ENDED, GAP_CAUSES, gapTotals } from "../calc/profitgap";
 import { gapRows } from "../summary";
 
@@ -23,7 +24,8 @@ const PROJ_HOW: How = [
   ["원가율 1순위", "1 − 팀 목표 수익률"],
   ["원가율 2순위", "그 팀 완료된 프로젝트의 장부 원가 ÷ 장부 매출", "3개 이상 있을 때"],
   ["원가율 3순위", "회사 전체의 같은 비율", "그것도 없으면 70%"],
-  ["남은 예산", "예산 − 사용액 − 요청", "완료된 프로젝트는 0"],
+  ["남은 예산", BUDGET_LEFT_HOW, "완료된 프로젝트는 0"],
+  ["쓴 금액", SPENT_HOW],
   ["자금 전망", "남은 예산에 부가세를 더해 「예상」 지출로 따로 넣음", "팀장 승인(정산 끝)이 난 프로젝트는 넣지 않음"],
   ["수익률", "(장부 매출 − 장부 원가) ÷ 장부 매출", "장부 매출이나 장부 원가가 아직 없으면 —"],
   ["장부 금액", "위하고 장부의 프로젝트 행", "해를 넘긴 프로젝트는 재작년·작년분 포함"],
@@ -37,7 +39,7 @@ const GAP_HOW: How = [
   ["장부 이익", "장부 매출 − 장부 원가", "프로젝트 코드가 붙은 행, 해를 넘긴 것은 재작년·작년분 포함"],
   ["= 이익 차이", "장부 이익 − 인트라넷 이익", "+면 장부 이익이 더 큼"],
   ["원인별 금액", "차이를 원인마다 나눔", "모두 더하면 차이와 원 단위로 같음"],
-  ["지급 요청", "같은 프로젝트 코드·금액의 원가 전표가 없는 것만", "부가세를 뺀(÷1.1) 금액으로, 원가 차이가 남는 만큼만"],
+  ["지급 요청", "같은 프로젝트 코드·금액의 원가·판관비 전표가 없는 것만", "부가세를 뺀(÷1.1) 금액으로, 원가 차이가 남는 만큼만"],
   ["프로젝트 수", "원인이 여럿인 프로젝트는 원인마다 셈", "그래서 수가 겹침"],
   ["수익률", "이익 ÷ 견적(인트라넷) 또는 장부 매출(장부)", "장부 원가가 0원 이하면 장부 수익률은 —"],
 ];
@@ -290,8 +292,8 @@ ${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c
     if (g.uncompared.length) xs.push({ x: "pj-un", label: "비교하지 않은 프로젝트", text: `${cnt(g.uncompared.length)}개. 행사 시작 전이거나 견적·전표가 없는 것입니다.`, body: `<ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul>` });
   }
   if (goal) xs.push({ x: "pj-goal", label: "팀 목표", text: `${year}년 매출·수익률 목표를 ${hasGoal ? "고칩니다" : "넣습니다. 아직 비어 있습니다"}.`, body: goal });
-  if (m.extra?.stages) xs.push({ x: "pj-stage", label: "진행 단계", text: "프로젝트마다 어느 단계에 있고 어디서 멈췄는지 봅니다.", body: `<div id="r-o-stage">${m.extra.stages}</div>` });
-  if (m.extra?.backlog) xs.push({ x: "pj-backlog", label: "수주 잔고", text: "견적 가운데 아직 매출로 잡히지 않은 금액입니다(참고).", body: `<div id="r-o-backlog">${m.extra.backlog}</div>` });
+  if (m.extra?.stages) xs.push({ x: "pj-stage", label: "진행 단계", text: "프로젝트마다 어느 단계에 있고 어디서 멈췄는지 봅니다. 팀장 승인 전도 들어 있습니다.", body: `<div id="r-o-stage">${m.extra.stages}</div>` });
+  if (m.extra?.backlog) xs.push({ x: "pj-backlog", label: "수주 잔고", text: "견적 가운데 아직 매출로 잡히지 않은 금액입니다(참고). 팀장 승인 전도 들어 있습니다.", body: `<div id="r-o-backlog">${m.extra.backlog}</div>` });
   xs.push({ x: "pj-how", label: "계산 방법", text: "예산, 남은 예산, 수익률을 어떻게 셌는지 봅니다.", body: `<h4>올해 표</h4>${howTable(PROJ_HOW)}${pastTables(m).map(({ pv }) => `<h4>${pv.year}년 표</h4>${howTable(prevHow(pv.year))}`).join("")}` });
   return lowerTable(xs);
 }
