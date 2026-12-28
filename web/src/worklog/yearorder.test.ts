@@ -14,7 +14,7 @@ function make(seed: number): Worklog {
   const r = rnd(seed), entries: Entry[] = [], todos: Todo[] = [], n = 30 + Math.floor(r() * 40);
   for (let i = 0; i < n; i++) {
     const d: Partial<Detail> = { ...(r() < 0.5 ? { action: "대조" } : {}), ...(r() < 0.3 ? { cause: "요청" } : {}), ...(r() < 0.5 ? { result: "끝" } : {}) };
-    entries.push({ id: `e${i}`, date: `2099-${String(1 + Math.floor(r() * 12)).padStart(2, "0")}-05`, area: "기타", text: r() < 0.15 ? "증빙 보완" : `${TEXTS[Math.floor(r() * 7)]} ${i}`, qty: [], caseId: null, createdAt: t, updatedAt: t, detail: d as Detail });
+    entries.push({ id: `e${i}`, date: `2099-${String(1 + Math.floor(r() * 12)).padStart(2, "0")}-05`, area: "기타", text: r() < 0.15 ? "증빙 보완" : `${TEXTS[Math.floor(r() * 7)]} ${i}`, qty: [], createdAt: t, updatedAt: t, detail: d as Detail });
     if (r() < 0.2) todos.push({ id: `t${i}`, title: `${i} 다음 조치`, fromEntry: `e${i}`, createdAt: t, updatedAt: t } as Todo);
   }
   return { ...emptyWorklog(), entries, todos };
@@ -35,7 +35,7 @@ describe("연간 업무 보고: 고르기 목록의 차례 = 싣는 차례", () 
     }
   });
   it("시스템이 고르는 차례: 결과를 적었거나 며칠 이어진 일 → 나머지 끝난 일 → 같은 제목이 되풀이된 일 → 진행 중", () => {
-    const en = (id: string, text: string, result?: string): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...(result ? { detail: { result } as Detail } : {}) });
+    const en = (id: string, text: string, result?: string): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...(result ? { detail: { result } as Detail } : {}) });
     const wl: Worklog = { ...emptyWorklog(), entries: [en("going", "대출 연장", "접수"), en("a1", "증빙 보완", "끝"), en("a2", "증빙 보완", "끝"), en("plain", "명함 신청")], todos: [{ id: "t", title: "심사 확인", fromEntry: "going", createdAt: t, updatedAt: t } as Todo] };
     const y = yearWorks(wl, "2099-01-01", "2099-12-31", undefined);
     expect(y.all.map((w) => w.title)).toEqual(["증빙 보완", "명함 신청", "증빙 보완", "대출 연장"]);
