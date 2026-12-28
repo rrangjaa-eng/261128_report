@@ -53,6 +53,21 @@ describe("첫 화면 판단", () => {
     expect(judgeHome(inp({ model: chk([{ _seen: "k:1", _sig: "s" }]) })).items.filter((x) => x.kind === "점검").map((x) => x.id)).toEqual(["fix-k:1"]);
     expect(judgeHome(inp({ model: chk([{ 값: 1 }]) })).items.filter((x) => x.kind === "점검").map((x) => x.title)).toEqual(["맞지 않습니다"]);   // 처리할 줄이 없으면 문장이 유일한 알림
   });
+  it("미지급·지급 요청도 건별 줄이 올라오면 합계 문장을 또 올리지 않고, 건별 줄이 없으면 문장을 남긴다", () => {
+    const m = own(), say = m.advice.filter((a) => a.ref === "ap" || a.ref === "req"), texts = say.map((a) => a.text);
+    expect(say.map((a) => a.ref).sort()).toEqual(["ap", "req"]);
+    const items = judgeHome(inp({ model: m })).items, acts = JSON.stringify(items);
+    expect(acts).toContain("apnoplan:"); expect(acts).toContain("notplan:");
+    expect(items.filter((x) => texts.includes(x.title))).toEqual([]);
+    // 건별 줄은 점검마다 3건까지: 나머지는 「n건 더」 줄이 말하므로 문장이 빠져도 잃는 것이 없다.
+    const ap = m.advice.find((a) => a.ref === "ap")!, many = { ...m, checks: m.checks.map((c) => (c.title === ap.check ? { ...c, rows: Array.from({ length: 5 }, (_, i) => ({ ...c.rows![0], _seen: `apnoplan:${i}`, _sig: "1" })) } : c)) } as ReportModel;
+    const got = judgeHome(inp({ model: many })).items;
+    expect(got.filter((x) => x.id.startsWith("fix-apnoplan:"))).toHaveLength(3);
+    expect(got.filter((x) => x.id.startsWith("fixmore-") && x.title.includes("2건"))).toHaveLength(1);
+    expect(got.some((x) => x.title === ap.text)).toBe(false);
+    const bare = { ...m, checks: m.checks.map(({ rows: _r, ...c }) => c) } as ReportModel;
+    expect(judgeHome(inp({ model: bare })).items.filter((x) => texts.includes(x.title))).toHaveLength(2);
+  });
   it("차입금 만기: 모르면 묻고, 지난 만기는 장부가 보류가 아닐 때만 묻고, 만기 전이면 지켜본다", () => {
     const st = (o: object, more: Partial<HomeIn> = {}) => of({ model: loan(o), ...more }, "차입금 만기")[0]!.state;
     expect(st({})).toBe("물어볼 것");

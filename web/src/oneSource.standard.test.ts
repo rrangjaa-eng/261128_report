@@ -35,6 +35,11 @@ describe("화면 부품 한 곳", () => {
     expect(hits("download.ts", /createObjectURL/)).toEqual([]);
     expect(hits("checkState.ts", /unknown: "미확인"/)).toEqual([]);
   });
+  it("불일치 점검 수는 calc/advice.ts openFails 만 센다: 화면마다 따로 세면 일부만 다시 보는 점검을 두 번 센다(사용자 카드 2026-12-28)", () => {
+    const count = /\b(checks|cs|xs)\.filter\(\((\w+)\) => \2\.status === "fail"\)(\.length|;)|\bof\(\w+, "fail"\)/;
+    for (const old of ['const f = checks.filter((c) => c.status === "fail").length, h', 'const fails = m.checks.filter((c) => c.status === "fail");', 'const bad = of(xs, "fail"), dunno']) expect(count.test(old)).toBe(true);
+    expect(hits("calc/advice.ts", count)).toEqual([]);
+  });
   it("근거 표(moreTable)는 휴대폰에서 15건 넘는 줄에만 표시를 붙인다", () => {
     const rows = Array.from({ length: 20 }, () => { const c = new Set<string>(); return { matches: () => false, nextElementSibling: null, classList: { contains: (x: string) => c.has(x), toggle: (x: string, on: boolean) => (on ? c.add(x) : c.delete(x)) } }; });
     const el = () => ({ append() {}, setAttribute() {}, addEventListener() {}, style: {}, dataset: {} });

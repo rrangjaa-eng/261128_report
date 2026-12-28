@@ -2,6 +2,7 @@
 // 줄마다 마지막 받은 때 · 다음 받을 날 · 쓰는 보고 · 맞춰 본 결과. 받을 때가 됐거나 맞지 않는 줄만 노랑.
 // 새 셈·새 판단 없음: 받을 때는 collectPlan.ts, 맞춰 본 결과는 점검(본인 확인표 model.checks)과 카드 확정 대기를 그 자료의 줄에 붙인 것.
 import { collectPlan, bundleGroups, bundleSteps, dueSteps, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
+import { failedChecks, insideOf, openFails } from "./calc/advice";
 import { cnt } from "./calc/money";
 import { CHECK_STATE } from "./checkState";
 import { josa } from "./calc/str";
@@ -35,7 +36,7 @@ const of = (xs: readonly Check[], s: Check["status"]) => xs.filter((c) => c.stat
 
 /** 맞춰 본 결과 한 칸. need = 노란 줄로 둘 것. any = 점검을 한 번이라도 했는지. cards 는 신용카드 줄만(null = 견주지 못함). */
 function result(xs: readonly Check[], any: boolean, cards?: number | null): { need: boolean; html: string } {
-  const bad = of(xs, "fail"), dunno = of(xs, "unknown");
+  const bad = openFails(xs), dunno = of(xs, "unknown");
   const say = [bad.length ? `불일치 ${cnt(bad.length)}개: ${names(bad)}` : "", cards ? `카드 ${cnt(cards)}건이 아직 장부에 없습니다.` : ""].filter(Boolean);
   const rest = dunno.length ? `미확인 점검 ${cnt(dunno.length)}개` : "";
   if (say.length) return { need: true, html: say.map((x) => `<b>${esc(x)}</b>`).join(" ") + (rest ? ` ${rest}` : "") };
@@ -46,9 +47,8 @@ function result(xs: readonly Check[], any: boolean, cards?: number | null): { ne
 
 /** 펼친 칸: 맞춰 본 것(누르면 그 점검) · 받은 기록. */
 function detail(xs: readonly Check[], cards: number, got: readonly { label: string; s?: Summary }[], note: string): string {
-  const order = { fail: 0, unknown: 1, ok: 2 };
-  const checks = [...xs].sort((a, b) => order[a.status] - order[b.status]).map((c) =>
-    `<tr><td><a href="#own/${chkRef(c.title)}">${esc(c.label ?? c.title)}</a></td><td>${c.status === "fail" ? `<b>${CHECK_STATE.fail}</b>` : CHECK_STATE[c.status]}</td></tr>`);
+  const order = { fail: 0, unknown: 1, ok: 2 }, failed = failedChecks(xs);
+  const checks = [...xs].sort((a, b) => order[a.status] - order[b.status]).map((c) => { const inside = insideOf(c, failed); return `<tr><td><a href="#own/${chkRef(c.title)}">${esc(c.label ?? c.title)}</a></td><td>${inside ? `「${esc(inside)}」에 포함` : c.status === "fail" ? `<b>${CHECK_STATE.fail}</b>` : CHECK_STATE[c.status]}</td></tr>`; });
   if (cards) checks.unshift(`<tr><td><a href="#own/cardwait">장부에 아직 없는 카드</a></td><td><b>${cnt(cards)}건</b></td></tr>`);
   const left = checks.length ? `<div><h3>맞춰 본 것</h3><table><thead><tr><th>점검</th><th>결과</th></tr></thead><tbody>${checks.join("")}</tbody></table></div>` : "";
   const right = got.length ? `<div><h3>받은 기록</h3><table><thead><tr><th>자료</th><th>받은 때</th><th>기간</th><th class="n">줄 수</th></tr></thead><tbody>${got.map(({ label, s }) =>
@@ -59,7 +59,7 @@ function detail(xs: readonly Check[], cards: number, got: readonly { label: stri
 /** 머리 한 줄: 주간 보고에 쓸 자료부터, 그 밖에 받을 것, 맞춰 본 결과. */
 function lead(due: readonly CollectPlanRow[], checks: readonly Check[], cards: number | null): { title: string; text: string } {
   const week = due.filter((r) => r.use.includes("week")), rest = due.filter((r) => !r.use.includes("week"));
-  const bad = of(checks, "fail").length, dunno = of(checks, "unknown").length;
+  const bad = openFails(checks).length, dunno = of(checks, "unknown").length;
   const found = [bad ? `불일치 점검 ${cnt(bad)}개` : "", dunno ? `미확인 점검 ${cnt(dunno)}개` : "", cards ? `장부에 없는 카드 ${cnt(cards)}건` : ""].filter(Boolean);
   return {
     title: week.length ? `주간 보고에 쓸 자료 ${cnt(week.length)}가지를 받을 때입니다` : "주간 보고에 쓸 자료는 모두 받았습니다",
