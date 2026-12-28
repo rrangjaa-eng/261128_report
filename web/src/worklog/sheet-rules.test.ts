@@ -194,6 +194,12 @@ it("창을 연 사이 다른 기기에서 온 이름은 손대지 않은 쪽이�
   expect(whoOf(f("다", "나"), "2099-01-03T00:00:00Z", was, now)).toMatchObject({ from: { name: "다" }, to: { name: "라", at: "2099-01-02T00:00:00Z" } });
   expect(whoOf(f("다", "", "대표이사"), "2099-01-03T00:00:00Z", undefined, now).to).toEqual(now.to);
 });
+it("이름을 처음 적을 때도 손대지 않은 쪽은 다른 기기의 이름을 덮지 않는다", () => {
+  const f = (from: string, to: string) => { const d = new FormData(); d.set("from-name", from); d.set("from-title", "재무 담당"); d.set("to-name", to); d.set("to-title", "대표이사"); return d; };
+  const b = W({ paper: whoOf(f("가", ""), "2099-01-01T00:00:00Z", undefined) }), a = W({ paper: whoOf(f("", "나"), "2099-01-02T00:00:00Z", undefined) });
+  expect(a.paper).not.toHaveProperty("from");
+  for (const m of [mergeWorklog(a, b), mergeWorklog(b, a)]) expect([m.paper!.from!.name, m.paper!.to!.name]).toEqual(["가", "나"]);
+});
 it("작성과 수신을 두 기기에서 따로 고쳐도 둘 다 남는다", () => {
   const f = (from: string, to: string) => { const d = new FormData(); d.set("from-name", from); d.set("to-name", to); return d; };
   const base = W({ paper: whoOf(f("가", "나"), "2099-01-01T00:00:00Z", undefined) });

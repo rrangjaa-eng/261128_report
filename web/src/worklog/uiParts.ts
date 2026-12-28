@@ -187,11 +187,17 @@ export function whoHtml(wl: Worklog): string {
   return `<h2>작성·수신 정보</h2><p class="meta">${sayHtml(`업무 보고와 대표 보고의 작성·수신 칸에 함께 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.`)}</p>${row("from", "작성")}${row("to", "수신")}
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn" formnovalidate>취소</button></div>`;
 }
-/** 안 바뀐 쪽은 앞에 적은 시각을 그대로 둔다: 두 기기에서 한쪽씩 고쳐도 합칠 때 둘 다 남게. was: 창에 보인 값, now: 저장할 때의 값(그 사이 다른 기기 것이 합쳐졌을 수 있음). */
+/** 창에 보인 그대로인 쪽은 고친 것이 아니다: 앞에 적은 값·시각을 그대로 두고, 적은 적이 없으면 넣지 않는다. 두 기기에서 한쪽씩 고쳐도 합칠 때 둘 다 남게.
+ *  was: 창에 보인 값, now: 저장할 때의 값(그 사이 다른 기기 것이 합쳐졌을 수 있음). */
 export function whoOf(fd: FormData, at: string, was: Worklog["paper"], now = was): NonNullable<Worklog["paper"]> {
-  const one = (k: "from" | "to") => { const v = (n: string) => String(fd.get(`${k}-${n}`) ?? "").trim(), x = { dept: v("dept"), name: v("name"), title: v("title"), at }, y = was?.[k];
-    return y && y.dept === x.dept && y.name === x.name && y.title === x.title ? now?.[k] ?? y : !y && now?.[k] && !x.dept && !x.name && x.title === WHO_DEFAULT[k] ? now[k] : x; };
-  return { from: one("from"), to: one("to") };
+  const out: NonNullable<Worklog["paper"]> = {};
+  for (const k of ["from", "to"] as const) {
+    const v = (n: string) => String(fd.get(`${k}-${n}`) ?? "").trim(), x = { dept: v("dept"), name: v("name"), title: v("title"), at };
+    const y = was?.[k] ?? { dept: "", name: "", title: WHO_DEFAULT[k] };   // 창에 보인 값(whoHtml)
+    const keep = y.dept === x.dept && y.name === x.name && y.title === x.title ? now?.[k] ?? was?.[k] : x;
+    if (keep) out[k] = keep;
+  }
+  return out;
 }
 /** 연간에 먼저 실을 업무 고르기(사용자 카드 2026-12-28 「날짜순 목록에서 체크」). 무엇이 1쪽에 실렸는지는 만든 문서에서 받는다(first, paper.ts mainPlan): 「싣지 않기」는 시스템이 1쪽에 채운 업무에만 두고, 주요 과제에 묶인 업무는 그 주요 과제 이름을 적는다. */
 export function yearPicksHtml(wl: Worklog, r: Report, first?: FirstPage) {

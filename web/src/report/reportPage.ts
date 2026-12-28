@@ -376,6 +376,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   let editing = false;
   let edSt: EditStatus[] = [];   // 지금 보고에서 고친 것의 상태(옆 칸·단추 수·노란 줄이 함께 씀)
   let edOn = "";   // 「고친 곳」에서 골라 보고서에 노랗게 보이는 줄(「종류|열쇠」)
+  let drawnAt = "", drawLater = false;   // 마지막에 그린 주소 · 줄 고치기 창이 닫히면 다시 그릴 것이 있음
   let drawn = 0;   // 그린 차례(뒤에서 센 값을 옛 화면에 넣지 않게)
   let sentHtml: string | undefined;   // 이 화면에서 마지막으로 확정한 문서 글
   let confirming = false;   // 제출 확정을 저장하는 중(두 번 눌러 두 판이 남지 않게)
@@ -510,8 +511,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   function whoChanged() {
     const k = whoKey();
     if (whoDrawn.mgmt !== undefined && whoDrawn.mgmt !== k) drawMgmt();
-    // 줄을 고치던 창이 열려 있으면 다시 그리지 않는다(적던 값이 사라짐). 인쇄·확정 전에 다시 불러 맞춘다.
-    if (whoDrawn.report !== undefined && whoDrawn.report !== k && !el.querySelector("#ed-dialog[open]")) void keepSide(draw);
+    if (whoDrawn.report !== undefined && whoDrawn.report !== k) void keepSide(draw);
   }
   void ui.who?.settle().then(() => { whoTried = true; whoChanged(); });
   /** 인쇄 전: 이름을 다 읽고 화면에 그렸는지. 기다리는 동안 다른 화면으로 갔거나 이미 기다리는 중이면 인쇄하지 않는다. */
@@ -521,12 +521,20 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     whoWait = true;
     try { await ui.who?.settle(); } finally { whoWait = false; }
     whoChanged();
-    return location.hash === at;
+    if (location.hash !== at) return false;
+    if (!rowOpen()) return true;
+    failed("인쇄하지 않았습니다")(new Error("줄을 고치는 창이 열려 있어 바뀐 내용을 아직 그리지 못했습니다. 창을 닫은 뒤 다시 누르세요"));
+    return false;
   }
+  /** 지금 보는 보고에서 줄을 고치는 창이 열려 있는지. */
+  const rowOpen = () => location.hash === drawnAt && !!el.querySelector("#ed-dialog[open]");
   function drawSide() { const box = el.querySelector("#report-check"); if (box) box.innerHTML = ui.side(); }
   function draw() {
     const r = route();
     if (!r) return;
+    // 줄을 고치는 창이 열려 있으면 닫힐 때 그린다: 이름이 오거나 자료를 다시 계산해도 적던 값이 사라지지 않게.
+    if (rowOpen()) { drawLater = true; return; }
+    drawLater = false; drawnAt = location.hash;
     submittable = null;
     extraHtml = "";
     edHtml = ""; drawn++; whoDrawn.report = whoKey();
@@ -823,7 +831,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         onEvent?.(reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...snap, ...(r.screen === "team" ? { team: r.arg } : {}) }));
         if (same()) draw();
       } catch (e) {
-        t.disabled = false; el.querySelector<HTMLButtonElement>("#report-confirm")?.removeAttribute("disabled");
+        if (same()) { t.disabled = false; el.querySelector<HTMLButtonElement>("#report-confirm")?.removeAttribute("disabled"); }   // 옮겨 간 보고의 「확정 완료」는 건드리지 않는다
         failed("제출본을 저장하지 못했습니다")(e);
       } finally { confirming = false; }
       return;
@@ -885,6 +893,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   });
   // 펼쳐 둔 항목은 다시 그려도 그대로(toggle 은 위로 전해지지 않아 잡는 단계에서 듣는다).
   el.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement, id = d.closest?.<HTMLElement>("li[data-extra]")?.dataset.extra; if (id) extraOpen[d.open ? "add" : "delete"](id); }, true);
+  el.addEventListener("close", () => { if (drawLater) void keepSide(draw); }, true);   // close 도 위로 전해지지 않는다
   addEventListener("hashchange", draw);
   if (mgEl) {
     addEventListener("hashchange", drawMgmt);

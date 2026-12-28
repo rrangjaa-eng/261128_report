@@ -71,7 +71,7 @@ export interface PickDoc { bases: Basis[]; rec: Recon[] }
 /** 목차·줄 고르기·인쇄 방식을 문서에 붙인다. 인쇄 방식: 전체(요약 대조표+모든 항목+붙임) / 고른 것만(맨 앞 「고른 근거 요약」+고른 묶음·줄).
  *  화면 전용 글(설명·목차·고르기 칸)은 .no-print 라 어느 쪽이든 종이에 나오지 않는다. ready: 인쇄해도 되는지(작성·수신 이름을 다 읽었는지). */
 export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked: Picked, ready: () => Promise<boolean>, onPrint: (mode: "all" | "pick") => void): { drawn: () => void } {
-  let mode: "all" | "pick" = "all";
+  let mode: "all" | "pick" = "all", ev = false;   // ev: 「근거 전표 줄까지」. 다시 그려도 남게 여기 둔다.
   const refresh = () => {
     const d = doc();
     if (!d) return;
@@ -102,7 +102,8 @@ export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked
   });
   root.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
-    if (t.classList.contains("mg-pick")) {
+    if (t.id === "mgmt-ev") ev = t.checked;
+    else if (t.classList.contains("mg-pick")) {
       const id = t.dataset.basis!;
       if (t.checked) picked.set(id, "all"); else picked.delete(id);
       refresh();
@@ -118,6 +119,8 @@ export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked
   });
   // 줄마다 고르기 칸(화면 전용). 문서를 그릴 때마다(drawn) 다시 붙인다.
   const drawn = () => {
+    const evBox = root.querySelector<HTMLInputElement>("#mgmt-ev");
+    if (evBox) evBox.checked = ev;
     root.querySelectorAll<HTMLTableRowElement>(".mg-basis tr[data-pick]").forEach((tr) => {
       if (tr.querySelector(".mg-rowpick")) return;
       const key = tr.dataset.pick!, id = tr.closest<HTMLElement>(".mg-basis")!.dataset.basis!;
@@ -136,7 +139,6 @@ export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked
     restore(); // 미리보기에서 beforeprint 가 또 와도 한 번만 꾸민다
     const d = doc(), paperEl = root.querySelector<HTMLElement>(".report-doc");
     if (!d || !paperEl) return;
-    const ev = root.querySelector<HTMLInputElement>("#mgmt-ev")?.checked ?? false;
     const open = (sel: string, scope: ParentNode = paperEl) => scope.querySelectorAll<HTMLDetailsElement>(`${sel}:not([open])`).forEach((x) => { x.open = true; undo.push(() => (x.open = false)); });
     if (mode === "pick") {
       paperEl.dataset.print = "pick";
