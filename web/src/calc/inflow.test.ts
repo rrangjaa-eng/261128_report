@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText } from "./how";
 import { expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, settledPlanIds, type Book } from "./inflow";
 import { parsePlan, forecastWeeks } from "./cashflow";
 import { receivables } from "./receivables";
@@ -99,8 +100,8 @@ describe("latePlanOutflows (예정일 지난 자금계획 지급 → 이번 주 
   ]).items;
   const late = latePlanOutflows(p, "20261130").events;
   it("설명은 「지급」이라 쓴다(「납부」는 세금에만, 2026-12-07 제안서 20번)", () => {
-    expect(late[0]!.how).toContain("이미 지급한 것으로 확인되지 않음");
-    expect(late[0]!.how).not.toContain("납부");
+    expect(howText(late[0]!.how)).toContain("이미 지급한 것으로 확인되지 않음");
+    expect(howText(late[0]!.how)).not.toContain("납부");
   });
   it("지난 지급만 이번 주 금요일(12-04)로, 원래 예정일은 lateFrom", () => {
     expect(late.map((e) => [e.id, e.date, e.amount, e.lateFrom])).toEqual([["late:plan:0", "20261204", 9, "20261125"], ["late:plan:1", "20261204", 20, "20261130"]]);

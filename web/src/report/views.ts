@@ -1,5 +1,6 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
+import { say } from "../calc/how";
 import type { ReportModel } from "./model";
 import { esc, isCashRef } from "./format";
 
@@ -34,7 +35,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo",
   const areaOf = (r: string) => (isCashRef(r) || /^ar/.test(r) ? ["cash", "자금"] : r.startsWith("proj-") ? ["proj", "프로젝트"] : r === "o-check" || r.startsWith("chk-") || r.startsWith("hold-") ? ["check", "점검"] : r === "o-advice" ? ["etc", "기타"] : ["pl", "매출·이익"]) as [string, string];
   const lvCls = (l?: string) => (l === "주의" ? "bad" : l === "참고" ? "info" : "warn");
   const advTr = (a: (typeof adv)[number]) => { const [ak, al] = areaOf(a.ref), lv = a.level ?? "확인";
-    return `<tr${ftAttrs({ k: [lv], g: ak, q: `${lv} ${al} ${a.text}`, s: { lv: LEVEL_ORDER[lv], area: al, txt: a.text, amt: a.figure } })} class="todo-row is-${lvCls(lv)}"><td class="c-tag"><span class="todo-tag">${esc(lv)}</span></td><td class="c-area">${esc(al)}</td><td class="todo-text">${esc(a.text)}</td><td class="n c-go">${a.ref.startsWith("hold-") ? `<a class="ref" href="#data/sources">수집 자료</a>` : own(a.ref, a.figure === null ? "보기" : `${wonT(a.figure)}`)}</td></tr>`; };
+    return `<tr${ftAttrs({ k: [lv], g: ak, q: `${lv} ${al} ${a.text}`, s: { lv: LEVEL_ORDER[lv], area: al, txt: a.text, amt: a.figure } })} class="todo-row is-${lvCls(lv)}"><td class="c-tag"><span class="todo-tag">${esc(lv)}</span></td><td class="c-area">${esc(al)}</td><td class="todo-text">${say(a.text)}</td><td class="n c-go">${a.ref.startsWith("hold-") ? `<a class="ref" href="#data/sources">수집 자료</a>` : own(a.ref, a.figure === null ? "보기" : `${wonT(a.figure)}`)}</td></tr>`; };
   const lvN = (l: string) => adv.filter((a) => (a.level ?? "확인") === l).length;
   const areas = [...new Map(adv.map((a) => areaOf(a.ref))).entries()];
   const todo = adv.length ? `<section class="own-todo" id="r-o-advice"><h2>확인할 것</h2>${ftWrap("advice", { chips: [{ k: "all", label: "전체", n: adv.length }, ...(["주의", "확인", "참고"] as const).filter(lvN).map((l) => ({ k: l, label: l, n: lvN(l) }))], group: areas.length > 1 ? { label: "분야", options: areas } : undefined, find: "내용·거래처·코드", stack: true },

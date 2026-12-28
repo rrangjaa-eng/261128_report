@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { howText, type How } from "./how";
 import { normalizeJournal, type RawRow } from "./journal";
 import { emptyWorklog } from "../worklog/model";
 import { ledgerFrom } from "../worklog/ledger";
@@ -57,7 +58,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = w.detail("sales-conc")!;
     expect(d.cols.map((c) => c.label)).toEqual(["거래처", "올해 매출", "몫", "누적 몫", "작년 같은 기간"]);
     expect(d.rows.map((x) => x.cells)).toEqual([["거래처1", 5000, 1, 1, 5000]]);
-    expect(d.how).toContain("20%");
+    expect(howText(d.how)).toContain("20%");
   });
   it("쏠림 작년 칸은 거래처 코드 앞 0을 무시하고 잇는다(keys.ts tradeKey)", () => {
     const p0 = normalizeJournal([r("20250110", "83100", "지급수수료(판)", 200), r("20250120", "41200", "용역매출", 0, 4000, "001")]).lines;
@@ -93,7 +94,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = x.detail("labor")!;
     expect(d.cols.map((c) => c.label)).toEqual(["달", "인건비", "작년 같은 달", "직원 수", "작년 직원 수", "직원 1인당 급여", "매출", "매출 대비"]);
     expect(d.rows.map((q) => q.cells)).toEqual([["1월", 1000, 500, 2, 1, 500, 4000, 0.25], ["2월", 1200, 500, null, 1, null, 6000, 0.2]]);
-    expect(d.how).toContain("801~806");
+    expect(howText(d.how)).toContain("801~806");
   });
   it("직접 넣는 칸 읽기: 꼴이 틀린 줄은 버리고 빈 값은 빈 목록", () => {
     const E = { subsidy: [], leave: [], giftAcct: [], giftStock: [] };
@@ -162,9 +163,9 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = x.detail("proj-costrate")!;
     expect(d.cols.map((c) => c.label)).toEqual(["팀", "견적 건수", "사전견적 합", "실행가 합", "실행가율", "장부 건수", "장부 매출 합", "장부 원가 합", "장부 원가율"]);
     expect(d.rows.map((q) => q.cells)).toEqual([["기획1팀", 1, 1000, 700, 0.7, 1, 1000, 600, 0.6], ["d0003", 1, 2000, 1000, 0.5, 1, 2000, 1500, 0.75], ["전체", 2, 3000, 1700, 1700 / 3000, 2, 3000, 2100, 0.7]]);
-    expect(d.how).toContain("잇지 않");
-    expect(d.how).toContain("1건은 뺌");   // 장부 원가 없는 c
-    expect(d.how).toContain("관리팀·대표 승인");
+    expect(howText(d.how)).toContain("잇지 않");
+    expect(howText(d.how)).toContain("1건은 제외");   // 장부 원가 없는 c
+    expect(howText(d.how)).toContain("관리팀·대표 승인");
   });
   it("같은 계정 여러 거래처: 거래처 코드 있는 곳이 둘 이상인 계정, 고르면 거래처별 금액·건수·1건당·몫·작년(costWhy 한 셈)", () => {
     const more = normalizeJournal([r("20260112", "83100", "지급수수료(판)", 300, 0, "2"), r("20260113", "83100", "지급수수료(판)", 100, 0, "2"), r("20260114", "83100", "지급수수료(판)", 50, 0, "")]).lines;
@@ -181,15 +182,15 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   it("입금까지 걸린 날: 회수 성적표(scorecard) 값을 그대로, 최근 느려진 거래처는 주의", () => {
     const sc = { rows: [
       { tradeCode: "1", tradeName: "거래처1", sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30, recentAvg: 70, slowing: true },
-    ], total: { sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30 }, noCode: 0, how: "성적표 설명" };
+    ], total: { sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30 }, noCode: 0, how: [["설명", "성적표 설명"]] as How };
     const x = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: sc, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
     expect(x.rows.find((q) => q.key === "sales-days")).toEqual({ key: "sales-days", group: "매출과 입금", label: "입금까지 걸린 날", now: 40, prev: null, unit: "일", flag: "주의", say: "최근 입금이 느려진 거래처가 1곳 있습니다.", why: "거래처1입니다." });
     const d = x.detail("sales-days")!;
     expect(d.cols.map((c) => c.label)).toEqual(["거래처", "올해 매출", "다 받은 건", "평균 회수일", "가장 오래 걸린 날", "60일 넘김 비율", "남은 외상매출금", "가장 오래된 경과일", "최근 3건 평균", "최근 더 걸린 날"]);
     expect(d.rows).toEqual([{ key: "1", cells: ["거래처1", 5000, 6, 40, 90, 0.2, 1000, 30, 70, 30], flag: "주의" }]);
     expect(d.alert!.note).toContain("더 오래 걸린 거래처");
-    expect(d.how).toContain("성적표 설명");
-    expect(d.how).toContain("1월 1일 ~ 기준일");
+    expect(howText(d.how)).toContain("성적표 설명");
+    expect(howText(d.how)).toContain("1월 1일 ~ 기준일");
   });
   it("거래처별 자세히: 거래처·올해·작년 같은 기간·늘어난 금액·쓴 달·달 평균, 매달 나간 거래처는 기간 모든 달에 비용이 있는 곳", () => {
     const d = w.detail("cost-trade")!;
@@ -214,7 +215,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = w.detail("cost-team")!;
     expect(d.cols.map((c) => c.label)).toEqual(["팀", "매출", "인건비", "행사 원가", "팀 경비", "합계", "매출 대비", "평균 인원", "1인당", "팀 총이익"]);
     expect(d.rows.map((x) => x.cells)).toEqual([["기획1팀", 5000, 0, 0, 1000, 1000, 0.2, 0, null, 5000]]);
-    expect(d.how).toContain("801~806");
+    expect(howText(d.how)).toContain("801~806");
   });
   it("팀별 1인당 매출총이익 자세히: 팀 × 달(그 달 팀 총이익 ÷ 그 달 직원급여 받은 사원 수), 기간·작년 같은 기간(teamProfit 한 규칙)", () => {
     const e = (date: string, code: string, name: string, debit: number, credit = 0, emp = ""): RawRow => ({ ...r(date, code, name, debit, credit, "5"), nm_emp: emp });
@@ -230,7 +231,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = x.detail("team-gp-head")!;
     expect(d.cols.map((c) => c.label)).toEqual(["팀", "1월", "2월", "기간", "평균 인원", "작년 같은 기간"]);
     expect(d.rows.map((q) => q.cells)).toEqual([["기획1팀", 3000, 2000, 8000 / 1.5, 1.5, 4000]]);
-    expect(d.how).toContain("802");
+    expect(howText(d.how)).toContain("802");
   });
   it("팀별 1인당 매출총이익: 인원 0명인 팀이 있으면 그 줄은 비우고 합계도 모름(줄과 합계가 같은 규칙)", () => {
     const e = (date: string, code: string, name: string, debit: number, credit = 0, emp = "", dept = "[0002]기획1팀"): RawRow => ({ ...r(date, code, name, debit, credit, "5"), nm_emp: emp, nm_dept: dept });
@@ -246,7 +247,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.cols.map((c) => c.part)).toEqual([undefined, "달마다", undefined, undefined, undefined, undefined]);
     expect(d.cols.map((c) => c.label)).toEqual(["계정", "1월", "올해", "작년 같은 기간", "작년 한 해", "연말 예상"]);
     expect(d.rows.map((x) => x.cells)).toEqual([["지급수수료", 900, 900, 200, null, null], ["복리후생비", 100, 100, 150, null, null]]);
-    expect(d.how).toContain("연말 예상");
+    expect(howText(d.how)).toContain("연말 예상");
   });
   it("자세히: 계정 줄(늘어난 순)·칸 단위, 고른 계정은 거래처·팀·프로젝트별 원인 표, 계산식 설명", () => {
     const d = w.detail("cost-save", "83100")!;
@@ -254,7 +255,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.rows.map((x) => [x.key, x.cells[0], x.cells[3], x.flag])).toEqual([["83100", "지급수수료", 700, "주의"], ["81100", "복리후생비", -50, null]]);
     expect(d.why!.map((t) => t.by)).toEqual(["거래처", "팀", "프로젝트"]);
     expect(d.why![0]!.rows.map((x) => x.cells)).toEqual([["거래처1", 900, 200, 700]]);
-    expect(d.how).toContain("1월");
+    expect(howText(d.how)).toContain("1월");
     expect(w.detail("cost-save")!.why).toBeUndefined();   // 계정을 고르기 전엔 원인 표 없음
     expect(w.detail("없는 줄")).toBeNull();
   });
@@ -263,7 +264,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = w.detail("cost-fixed")!;
     expect(d.cols.map((c) => c.label)).toEqual(["구분", "1월", "올해", "작년 같은 기간", "매출 대비(올해)"]);
     expect(d.rows.map((x) => x.cells)).toEqual([["고정비(판관비)", 1000, 1000, 350, 0.2], ["변동비(원가)", 0, 0, 0, 0], ["영업외비용", 0, 0, 0, 0]]);
-    expect(d.how).toContain("손익분기");
+    expect(howText(d.how)).toContain("손익분기");
   });
   it("손익분기: 계산한 값을 그대로(한 달 고정비·매출총이익률·손익분기 매출·올해 달 평균 매출·차이), 못 내면 까닭", () => {
     const M = (mo: number) => ({ month: `2026-0${mo}`, revenue: 1000, cost: 600, sga: 300, complete: true });
@@ -273,7 +274,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = x.detail("cost-breakeven")!;
     expect(d.cols.map((c) => [c.label, c.unit])).toEqual([["한 달 고정비", "원"], ["매출총이익률", "%"], ["손익분기 매출", "원"], ["올해 달 평균 매출", "원"], ["차이", "원"]]);
     expect(d.rows.map((r) => r.cells)).toEqual([[300, be.grossMargin, 750, 1000, 250]]);
-    expect(d.how).toBe(be.how);
+    expect(d.how).toEqual(be.how);
     expect(w.detail("cost-breakeven")!.rows).toEqual([]);
     // 올해 다 들어온 달이 없어 작년 이익률을 쓰면(1·2월) 칸 이름에 그 해를 적는다
     const last = breakeven([M(1), M(2), M(3)], "2027");
@@ -294,7 +295,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const wl = { ...emptyWorklog(), entries: [E("a", "2026-01-05", "이슈"), E("p", "2025-02-08", "이슈")] };
     const x = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: wl, ledger: null, requests: null, loans: null, minCash: null, cards: null });
     expect(x.rows.find((q) => q.key === "work-kind")).toMatchObject({ now: 1, prev: null });
-    expect(x.detail("work-kind")!.how).toContain("작년 칸은 비움");
+    expect(howText(x.detail("work-kind")!.how)).toContain("작년 칸 비움");
   });
   it("장부 정리 속도(운영 효율 바): 업무 보고와 같은 입력 소요일(inputLag)·카드 사용 달 안 입력·고친·지운 전표", () => {
     const row = (date: string, no: string, ins: string, ex: string) => ({ da_date: date, no_acct: no, dt_insert: ins, nm_yuh: "매입전표", no_exter2: ex });
@@ -416,7 +417,7 @@ describe("경영 살핌 기준 월과 전년 거래처", () => {
       const x = buildWatch({ founded: null, ...input, lines, notes, to });
       expect(x.rows.find((q) => q.key === "subsidy")!.flag).toBe("주의");
       expect(x.detail("subsidy")!.extra![0]!.rows[0]!.cells[6]).toBe(1);
-      expect(x.detail("subsidy")!.how).toContain("2026-02");
+      expect(howText(x.detail("subsidy")!.how)).toContain("2026-02");
     }
   });
   it("작년에만 비용이 있는 거래처도 상세에 남겨 올해와 작년 증감을 대조한다", () => {
@@ -463,8 +464,8 @@ describe("작년 중간에 세운 회사(2025-02-01 설립, 1월 전표 없음)"
     expect(prevOfRow(buildWatch({ ...input, worklog, founded: null }), "work-kind")).toBeNull();
   });
   it("설립일을 몰라 비운 때는 어디에 답하면 채워지는지 알린다", () => {
-    expect(buildWatch({ ...input, founded: null }).detail("cost-save")!.how).toContain("결산·세금의 설립일");
-    expect(buildWatch({ ...input, prevLines: null, founded: "20250201" }).detail("cost-save")!.how).not.toContain("설립일");
+    expect(howText(buildWatch({ ...input, founded: null }).detail("cost-save")!.how)).toContain("결산·세금의 설립일");
+    expect(howText(buildWatch({ ...input, prevLines: null, founded: "20250201" }).detail("cost-save")!.how)).not.toContain("설립일");
   });
   it("팀 1인당 매출총이익의 작년 인원은 회사가 있던 달로만 평균 낸다", () => {
     const team = (ls: typeof input.lines) => ls.map((l) => ({ ...l, deptCode: "0001", deptName: "행사1팀", ...(l.account === "80200" ? { empCode: "1", empName: "가" } : {}) }));
@@ -527,7 +528,7 @@ describe("재작년 같은 기간(사용자 카드 2026-12-27: 칸을 하나 더
     expect(x.rows.find((q) => q.key === "cost-fixed")!.prev2).toBe((100 + 9 + 7 + 20) * 2 * 10 + 30 * 10);
     expect(x.detail("cost-save")!.caution).toBe("회사를 2025년 2월에 세워 재작년 금액은 2월부터입니다.");
     expect(x.rows.find((q) => q.key === "team-gp-head")!.prev2).toBe(((1000 - 300) * 2 + 400) * 10 );
-    expect(x.detail("cost-save")!.how).toContain("재작년은 재작년 분개장");
+    expect(howText(x.detail("cost-save")!.how)).toContain("재작년 칸 재작년 분개장");
   });
 });
 
@@ -549,7 +550,7 @@ describe("확인할 것과 까닭: 주의 줄은 무엇을 확인할지 말하�
   const of = (o: Partial<WatchInput> = {}) => new Map(buildWatch({ ...E, ...o }).rows.map((x) => [x.key, x]));
   it("주의 줄에만 확인할 말이 있다", () => {
     for (const x of of().values()) expect([!!x.say, !x.flag || !!x.why], x.key).toEqual([x.flag === "주의", true]);
-    expect(of().get("sales-conc")).toMatchObject({ say: "매출의 100.0%가 한 거래처에서 나옵니다.", why: "거래처1입니다. 이 거래처는 작년 같은 기간에 100.0%였습니다." });
+    expect(of().get("sales-conc")).toMatchObject({ say: "매출의 100.0%가 한 거래처에서 나옵니다.", why: "거래처1입니다.\n이 거래처는 작년 같은 기간에 100.0%였습니다." });
     expect(of().get("cost-save")).toMatchObject({ say: "매출보다 빨리 늘어난 계정이 1개 있습니다.", why: "지급수수료입니다." });
   });
   it("숫자가 비면 까닭을 적는다", () => {
@@ -652,7 +653,7 @@ describe("「주의」의 까닭은 문장이 아니라 칸에 나눠 담은 값
   it("가장 큰 거래처가 작년과 다르면 까닭의 작년 비율이 이 거래처 것임을 적는다(작년 칸은 작년에 가장 컸던 곳)", () => {
     const sale = (d: string, v: number, t: string) => r(d, "41200", "용역매출", 0, v, t);
     const q = buildWatch({ ...N, founded: null, lines: normalizeJournal([sale("20260110", 800, "1"), sale("20260110", 200, "2")]).lines, prevLines: normalizeJournal([sale("20250110", 100, "1"), sale("20250110", 900, "2")]).lines, year: "2026", from: 1, to: 1 }).rows.find((x) => x.key === "sales-conc")!;
-    expect([q.prev, q.why]).toEqual([0.9, "거래처1입니다. 이 거래처는 작년 같은 기간에 10.0%였습니다."]);
+    expect([q.prev, q.why]).toEqual([0.9, "거래처1입니다.\n이 거래처는 작년 같은 기간에 10.0%였습니다."]);
   });
   it("작년 인건비가 마이너스면 없었다고 적지 않는다", () => {
     const x = make([P("20260210", "80200", "직원급여(판)", 1000, "", "")], [P("20250210", "80200", "직원급여(판)", -500, "", "")]);

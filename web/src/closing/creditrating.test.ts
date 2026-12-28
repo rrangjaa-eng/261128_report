@@ -180,7 +180,7 @@ describe("작년 비교와 결산 전 할 일", () => {
   });
   it("작년 등급을 낮춘 항목과 올해 변화를 문장으로", () => {
     const r = creditPreview(makeSt(), { revenueYear: YR, revenueToDate: 1200, nonfin: good, lastYear: { grade: "BB+", debt: 450 } });
-    expect(r.explain.join(" ")).toContain("작년 등급을 가장 낮춘 항목은 부채비율 450.0%(부채가 자기자본의 4.5배)입니다. 올해는 66.7%(부채가 자기자본의 0.7배)로 개선되었습니다.");
+    expect(r.explain.join(" ")).toContain("작년 등급을 가장 낮춘 항목은 부채비율 450.0%(부채가 자기자본의 4.5배)입니다.\n올해는 66.7%(부채가 자기자본의 0.7배)로 개선되었습니다.");
     expect(r.explain.join(" ")).not.toMatch(/돈|빚|통장/);
   });
   it("가지급금이 있으면 금액과 함께 정리하라고 한다", () => {
@@ -208,7 +208,7 @@ describe("작년 비교와 결산 전 할 일", () => {
 describe("신용평가 문구(2026-12-07 제안서 25번)", () => {
   it("미확인 항목이 없으면 「채울수록」 문장을 빼고, 있으면 개수와 함께", () => {
     expect(unknownNote(0)).toBe("");
-    expect(unknownNote(3)).toBe(" 미확인 항목(3개)을 채울수록 범위가 좁아집니다.");
+    expect(unknownNote(3)).toBe("\n미확인 항목(3개)을 채울수록 범위가 좁아집니다.");
     const r = creditPreview(makeSt(), { revenueYear: YR, revenueToDate: 1200, nonfin: good });
     const n = r.ratios.filter((x) => x.level === "모름").length + r.nonfin.filter((x) => x.level === "모름").length;
     expect(n).toBeGreaterThan(0);

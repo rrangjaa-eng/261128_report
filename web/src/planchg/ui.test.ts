@@ -32,10 +32,10 @@ describe("지난 보고와 견주기: 4주 끝 잔액이 줄마다 이어진다"
   const b = planBridge(ctx(), week())!, of = (k: string) => b.rows.find((r) => r.tradeCode === k)!;
   it("들어와 빠진 것·미뤄진 것·새로 든 것·4주 밖으로 나간 것", () => {
     expect(of("1")).toMatchObject({ effect: -500, gone: "입출금됨", open: false, why: "12월 24일 통장에 들어와 예정에서 빠졌습니다." });
-    expect(of("2")).toMatchObject({ effect: -30, why: "7일 미뤄졌습니다. 금액이 30원 늘었습니다." });
+    expect(of("2")).toMatchObject({ effect: -30, why: "7일 미뤄졌습니다.\n금액이 30원 늘었습니다." });
     expect(of("3")).toMatchObject({ effect: 900, kind: "그대로", why: "한 주가 지나 4주 안에 들어왔습니다." });
     expect(of("4")).toMatchObject({ effect: -70, why: "새로 잡혔습니다." });
-    expect(of("5")).toMatchObject({ effect: 40, why: "69일 미뤄졌습니다. 4주 밖으로 나갔습니다." });
+    expect(of("5")).toMatchObject({ effect: 40, why: "69일 미뤄졌습니다.\n4주 밖으로 나갔습니다." });
     expect(of("6")).toBeUndefined();   // 양쪽 4주 안에서 그대로
   });
   it("시작 잔액 차이 + 줄마다의 변화 + 줄 없는 나머지 = 4주 끝 잔액 차이", () => {

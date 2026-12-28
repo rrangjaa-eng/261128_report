@@ -390,7 +390,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         }
       }
     } catch {
-      if (state) state.textContent = " 조문 기록을 이 브라우저에 저장하지 못했습니다.";
+      if (state) state.textContent = "조문 기록을 이 브라우저에 저장하지 못했습니다.";
     } finally { btn.disabled = false; }
   });
   /** 그린 뒤 결산 모델(없으면 null)을 돌려준다 — 현황 화면 요약 숫자에 씀. */

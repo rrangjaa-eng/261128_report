@@ -7,6 +7,7 @@ import { normDate } from "./journal";
 import type { Bank } from "./transfers";
 import { wonT } from "./money";
 import { updateStored, type Backend } from "../localstore";
+import { howRows } from "./how";
 
 /** 사이트 저장 열쇠. 값 = ManualOut[]. */
 export const MANUAL_OUT_KEY = "manualOut";
@@ -48,7 +49,7 @@ export const isTransfer = (x: ManualOut): x is ManualOut & { from: Bank; to: Ban
 export function manualOutEvents(xs: ManualOut[], asOf: string): CashEvent[] {
   return xs.filter((x) => x.date > asOf && !isTransfer(x)).map((x) => ({
     id: `manual:${x.id}`, date: x.date, direction: "out" as const, amount: x.amount, source: "manual" as const,
-    label: x.label, cat: MANUAL_OUT_CAT, how: `자금 화면에서 직접 입력한 예정 출금 ${wonT(x.amount)}(반영한 금액·날짜 그대로).`,
+    label: x.label, cat: MANUAL_OUT_CAT, how: howRows(["직접 넣은 금액", x.amount, "자금 화면에서 입력한 금액·날짜 그대로"]),
   }));
 }
 

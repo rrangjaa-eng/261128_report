@@ -8,6 +8,7 @@
 // 위하고가 아직 새해로 이월하지 않았으면(그해 초기이월이 없거나 모두 0) 작년 말 잔액(작년 초기이월 + 작년 전표)을 그해 초기이월로 쓰고,
 // 시산표도 그 잔액 + 올해 전표로 사이트가 센다(받은 시산표에는 이월 전 잔액이 빠져 있어 쓰지 않음).
 // 받은 자료 자체(확장 저장소·버킷 백업)는 바꾸지 않는다. 화면 계산에 넘기는 사본만 만든다.
+import { linesOf } from "./how";
 import { str } from "./str";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
@@ -258,7 +259,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
     const d = seoulYmd(lj.part.at);
     notes.push(`${ly}년 분개장은 ${mdKo(d)}에 받은 것이라 그 뒤 전표가 빠져 있을 수 있습니다. 자료 수집에서 작년 분개장을 받으면 맞춰집니다.`);
   }
-  return { captures: out, book: { year, todayYear, selfCarried, note: notes.join(" ") } };
+  return { captures: out, book: { year, todayYear, selfCarried, note: linesOf(...notes) } };
 }
 
 /**

@@ -2,6 +2,7 @@
 // 숫자는 보고서가 그리는 바로 그 모델(reportPage.check: 체크·고친 값·지난 기록까지 붙은 것)을 그대로 읽는다. 새 셈·새 판단 없음.
 //   확인할 것(need) = 이미 내린 판단(조언·승인 상태·카드 확정 대기·프로젝트 차이·세법 기준)을 그 숫자가 있는 줄에 붙인 것.
 //   까닭(why) = 지난 보고 뒤 바뀐 일정·들고 난 금액. 알 수 없는 지난 숫자는 「기록 없음」.
+import { sayHtml, say, askWhy, linesOf } from "../calc/how";
 import { mdKo } from "../calc/util";
 import { cashLowText, openFails } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
@@ -35,7 +36,7 @@ const own = (ref: string) => `#own/${ref}`;
 const to = (kind: "week" | "month", basis: string, act?: string | null) => (act ? { href: own(act) } : { href: `#mgmt/${kind}`, basis });
 const heldOf = (c: { rows: Pick<CheckRow, "held">[] }): Hold[] => [...new Set(c.rows.flatMap((r) => r.held ?? []))];
 /** 노란 줄에 굵게 적는 말: 확인할 것, 자료 때문에 미룬 판단. 비면 확인할 것이 없는 줄. */
-export const sayOf = (r: Pick<CheckRow, "need" | "held">): string => [...r.need, ...(r.held ? [`판단 보류(${r.held.map((x) => x.name).join("·")} 다시 모으기)`] : [])].join(" ");
+export const sayOf = (r: Pick<CheckRow, "need" | "held">): string => linesOf(...r.need, r.held && `판단 보류(${r.held.map((x) => x.name).join("·")} 다시 모으기)`);
 /** 확인할 것 수 = 메뉴 배지: 확인할 것이 있는 줄 + 다시 모을 자료(한 자료 때문에 여러 줄이 보류돼도 할 일은 하나). */
 export const needCount = (c: { rows: Pick<CheckRow, "need" | "held">[] }): number => c.rows.filter((r) => r.need.length).length + heldOf(c).length;
 
@@ -145,7 +146,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
   // 계산서 미발행: 보고서가 적는 건수·금액과 같은 목록(monthSales.invoicesDue, 판정 calc/unbilled.ts). 「더 끊을 것」으로 답한 것은 보고서에는 세고 여기서는 묻지 않는다.
   const dueAll = invoiceHeld(m) ? [] : m.monthSales.invoicesDue, more = dueAll.filter((x) => x.more).length;
   const inv = dueAll.filter((x) => !x.more).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)), big = inv[0];
-  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다${more ? `(더 끊을 것으로 답한 ${cnt(more)}곳 제외)` : ""}.${big.amount ? ` 가장 큰 곳은 ${big.client} ${eokT(big.amount)}입니다.` : ""}`] : [];
+  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다${more ? `(더 끊을 것으로 답한 ${cnt(more)}곳 제외)` : ""}.${big.amount ? `\n가장 큰 곳은 ${big.client} ${eokT(big.amount)}입니다.` : ""}`] : [];
 
   const pg = gapToJudge(m), gaps = gapRows(pg), g = gaps[0], tot = gapTotals(gaps), ended = gapDone(pg), waits = gapWait(pg), left = [ended ? `확인이 끝난 ${cnt(ended)}곳` : "", waits ? `계산서나 팀장 승인을 기다리는 ${cnt(waits)}곳` : ""].filter(Boolean), endedNote = left.length ? [`${left.join("과 ")}은 뺐습니다.`] : [];
   return {
@@ -168,10 +169,10 @@ export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ othe
 /** 머리 한 줄: 확인할 것 수와, 나머지가 정말 맞는지(맞지 않은 점검이 있으면 맞다고 하지 않는다). */
 export function lead(c: ReportCheck, x: Pick<CheckExtra, "submitted"> = {}): string {
   const n = needCount(c), h = heldOf(c), wait = c.rows.filter((r) => r.held).length, bad = [c.failed ? `맞지 않은 점검 ${cnt(c.failed)}개` : "", c.unknown ? `확인하지 못한 점검 ${cnt(c.unknown)}개` : ""].filter(Boolean).join("와 ");
-  const done = x.submitted ? `${x.submitted}에 제출했습니다. ` : "";
-  const blank = c.rows.filter((r) => r.now == null && !r.held).length, dunno = blank ? `아직 모르는 숫자 ${cnt(blank)}개가 있습니다.` : "";
-  if (!n && !bad && !blank) return `${done}${done ? "" : "지금 낼 수 있습니다. "}모든 숫자가 장부와 맞습니다.`;
-  return `${done}${n ? `확인할 것 ${cnt(n)}가지가 남았습니다.` : "확인표에는 확인할 것이 없습니다."} ${h.length ? `${h.map((x) => x.why).join(" ")} 그때까지 ${cnt(wait)}줄은 판단하지 않습니다.${bad ? " " : ""}` : ""}${bad ? `${bad}가 그 밖의 할 일에 있습니다.` : h.length || blank ? "" : "나머지는 시스템이 맞춰 봤고 맞습니다."}${dunno ? ` ${dunno}` : ""}`.replace(/ {2,}/g, " ");
+  const done = x.submitted && `${x.submitted}에 제출했습니다.`, blank = c.rows.filter((r) => r.now == null && !r.held).length;
+  if (!n && !bad && !blank) return linesOf(done || "지금 낼 수 있습니다.", "모든 숫자가 장부와 맞습니다.");
+  return linesOf(done, n ? `확인할 것 ${cnt(n)}가지가 남았습니다.` : "확인표에는 확인할 것이 없습니다.", ...h.map((x) => x.why), h.length && `그때까지 ${cnt(wait)}줄은 판단하지 않습니다.`,
+    bad ? `${bad}가 그 밖의 할 일에 있습니다.` : !h.length && !blank && "나머지는 시스템이 맞춰 봤고 맞습니다.", blank && `아직 모르는 숫자 ${cnt(blank)}개가 있습니다.`);
 }
 
 /** 「쓴 자료」 한 줄: 받은 때가 모두 같으면 한 번만. */
@@ -183,13 +184,13 @@ export function srcText(core: { label: string; at?: string | null }[], fmt: (iso
 
 export function renderCheck(c: ReportCheck, x: CheckExtra): string {
   const foot = `<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
-  if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.</p></div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>${foot}</div>`;
+  if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${sayHtml(`아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.`)}</p></div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul>${foot}</div>`;
   // 현황(넷째 칸 = 확인할 것과 까닭)과 보고서 옆 칸(확인할 줄 아래에만 한 줄)이 같은 줄을 쓴다.
   // 역할(role)은 휴대폰·옆 칸에서 줄을 격자로 바꿔도 읽어 주는 프로그램이 표로 읽게 한다.
   const rows = c.rows.map((r) => {
-    const say = sayOf(r), said = `${say ? `<b>${esc(say)}</b>` : ""}${say && r.why.length ? " " : ""}${esc(r.why.join(" "))}`;
-    return `<tr role="row"${say ? ` class="nd"` : ""} data-ck="${r.id}"><td role="cell"><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td role="cell" class="n"><b>${amt(r.now, "모름")}</b></td><td role="cell" class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td>${x.side ? (say ? `<td role="cell" class="say">${said}</td>` : "") : `<td role="cell">${said}</td>`}</tr>`;
+    const ask = sayOf(r), said = askWhy(ask, r.why);
+    return `<tr role="row"${ask ? ` class="nd"` : ""} data-ck="${r.id}"><td role="cell"><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td role="cell" class="n"><b>${amt(r.now, "모름")}</b></td><td role="cell" class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td>${x.side ? (ask ? `<td role="cell" class="say">${said}</td>` : "") : `<td role="cell">${said}</td>`}</tr>`;
   }).join("");
-  if (x.side) return `<div class="ck-side"><h2>내기 전에 확인할 것</h2><p>${esc(lead(c, x))}</p><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
-  return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${esc(lead(c, x))}</p></div><a class="btn pri" href="#report/${c.kind}">보고서 열기</a></header><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">보고서 항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th><th role="columnheader">확인할 것과 달라진 까닭</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
+  if (x.side) return `<div class="ck-side"><h2>내기 전에 확인할 것</h2><p>${say(lead(c, x))}</p><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
+  return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${say(lead(c, x))}</p></div><a class="btn pri" href="#report/${c.kind}">보고서 열기</a></header><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">보고서 항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th><th role="columnheader">확인할 것과 달라진 까닭</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
 }

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText } from "../calc/how";
 import { buildOwn } from "./fromCalc";
 import { closingForecast, projectBudget } from "./derive";
 import { workload } from "../calc/workload";
@@ -389,7 +390,7 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     expect(m.unbooked!.map((x) => [x.client, x.amount, x.approved])).toEqual([["처음 보는 곳", 110, false], ["다른 곳", 55, true]]);
     const req = m.expectedAll!.find((e) => e.cat === "지급 요청(장부에 없음)")!;
     expect(req.amount).toBe(110);
-    expect(req.how).toContain("인트라넷 지급요청서 금액 그대로");
+    expect(howText(req.how)).toContain("인트라넷 지급요청서 금액 그대로");
     expect(m.expectedAll!.every((e) => !!e.cat)).toBe(true);
   });
 });
@@ -442,7 +443,7 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(h.runway).not.toBeNull();
     expect(own.model.runway?.months).toBe(h.runway);
     expect(own.model.runway?.level).toBe(h.rows[2].level);
-    expect(own.model.runway?.basis).toBe(h.rows[2].a);
+    expect(own.model.runway?.how).toEqual(h.rows[2].how);
   });
   it("오늘 잔액과 곧 나갈 금액: 이달·다음 달 확실한 출금은 6개월 전망의 출금 그대로, 어림은 넣지 않는다", () => {
     const m = buildOwn(caps(), "20261204", { minCash: 0 })!.model, s = m.soon!;
@@ -582,7 +583,7 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(runwayOf(inp, "20270131", null)).toBeNull();           // 달 끝 전표가 없으면 아직 안 끝난 달
     const end = inputsFromCaptures({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...rows, j("20270131", "2", "3", "81100", "복리후생비", 50, 0), j("20270131", "2", "4", "10300", "보통예금", 0, 50)] } } } } as Captures, null);
     const soon = { date: "20270205", balance: 100, deposit: 0, monthOut: 0, nextEnd: "20270331", out: 0, loans: [], corpOut: 0, debts: [] };
-    expect(runwayOf(end, "20270205", soon)?.to).toBe("20270131");
+    expect(howText(runwayOf(end, "20270205", soon)?.how)).toContain("2027년 1월까지");
     expect(runwayOf(end, "20270205", null)).toBeNull();           // 오늘 잔액을 모르면 옛 잔액으로 세지 않는다
   });
   it("결산과 본인 확인표가 같은 고침 값을 쓰면 현금흐름표 객체 하나를 함께 쓴다", async () => {

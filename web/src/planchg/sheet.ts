@@ -1,5 +1,6 @@
 // 자금계획 변동 화면 한 장(사용자 승인 2026-12-26): 지난 주간 보고의 4주 끝 잔액에서 지금 4주 끝 잔액까지 줄마다 잇고, 옆 단추로 처음 계획과 견준다.
 // 줄은 자금계획 기록의 원전표 열쇠로만 따라간다(calc/planchanges.ts). 잔액은 대표 보고 모델(projection·lastWeek) 그대로 읽는다.
+import { say, linesOf } from "../calc/how";
 import type { PlanFlow, ReportModel } from "../report/model";
 import { projection, type ViewState } from "../report/docs";
 import { movedWhy, planEnd } from "../report/changes";
@@ -24,7 +25,7 @@ const SIDES = ["입금", "출금", "입금·출금 모름"] as const;
 const goneWhy = (r: ChangeRow): string => r.gone === "입출금됨" ? `${mdKo(r.goneOn!)} 통장${r.dir === "in" ? "에 들어와" : "에서 나가"} 예정에서 빠졌습니다.`
   : r.gone === "취소 추정" ? "예정에서 빠졌고 원전표도 장부에 없어 취소된 것으로 봅니다."
   : r.gone === "아직 안 나감" ? "예정에서 빠졌는데 장부에는 원전표만 있고 입출금이 없습니다."
-  : `예정에서 빠졌는데 까닭을 정하지 못했습니다. ${r.note}`;
+  : `예정에서 빠졌는데 까닭을 정하지 못했습니다.\n${r.note}`;
 const pastWhy = (r: ChangeRow) => `예정일이 지났${r.dir ? `는데 아직 ${r.dir === "in" ? "들어오지" : "나가지"} 않았습니다` : "습니다"}.`;
 const lost = (r: ChangeRow) => r.kind === "없어짐" && (r.gone === "모름" || r.gone === "아직 안 나감");
 
@@ -44,12 +45,11 @@ export function planBridge(c: PlanCtx, w: WeekNow): Bridge | null {
   const done = fw.plan ? notInReport(Object.entries(c.now.lines).map(([key, l]) => ({ key, dir: planDirection(l.io), d: l.d, a: l.a })), planOf(fw.plan), asOf, end) : new Set<string>();
   const rows = planChanges(c.log, c.now, c.journal, { since, absent, keep: (a, b, dir, key) => wasIn(dir, a.d) !== (nowIn(dir, b.d) && !done.has(key)) }).filter((r) => !(absent.has(r.key) && done.has(r.key))).map((r): BridgeRow => {
     const a = wasIn(r.dir, r.firstDate), b = nowIn(r.dir, r.nowDate) && !done.has(r.key), sign = r.dir === "in" ? 1 : r.dir === "out" ? -1 : 0;   // 입금·출금을 모르면 잔액에 더하지도 빼지도 않는다
-    const why = r.kind === "없어짐" ? goneWhy(r) : [
+    const why = r.kind === "없어짐" ? goneWhy(r) : linesOf(
       r.kind === "새로 생김" ? "새로 잡혔습니다." : movedWhy({ date: r.firstDate!, amount: r.firstAmt! }, { date: r.nowDate!, amount: r.nowAmt! }),
       done.has(r.key) ? `장부에서 이미 ${r.dir === "in" ? "들어온" : "나간"} 것으로 확인되어 이번 보고 일정에서 뺐습니다.` : r.nowDate! < asOf ? pastWhy(r) : r.nowDate === asOf && !b ? "예정일이 장부 기준일이라 4주 합계에는 없습니다."
         : r.kind === "그대로" ? "한 주가 지나 4주 안에 들어왔습니다." : a && !b ? "4주 밖으로 나갔습니다." : !a && b && r.kind !== "새로 생김" ? "4주 안에 들어왔습니다." : "",
-      r.dir ? "" : "입금인지 출금인지 몰라 잔액에는 넣지 않았습니다.",
-    ].filter(Boolean).join(" ");
+      r.dir ? "" : "입금인지 출금인지 몰라 잔액에는 넣지 않았습니다.");
     return { ...r, in4: a || b, effect: sign * ((b ? r.nowAmt! : 0) - (a ? r.firstAmt! : 0)) + 0, why, open: lost(r) };
   });
   const last = projection(w.m, w.st).weeks.at(-1)!.end;
@@ -84,7 +84,7 @@ function lastSpan(c: PlanCtx, b: Bridge | null): Span {
   const in4 = b.rows.filter((r) => r.in4), open = in4.filter((r) => r.open), diff = b.was && b.now ? b.now.end - b.was.end : null;
   const rows = [...b.rows].sort((p, q) => Number(q.open) - Number(p.open) || Math.abs(q.effect) - Math.abs(p.effect));
   const tr = rows.map((r) => { const x = `c-${r.key}`;
-    return pair(esc(x), `${nameCell(r, x)}${dTd("지난 보고 날짜", d(r.firstDate))}${dTd("지금 날짜", r.kind === "없어짐" ? (r.gone === "입출금됨" ? (r.dir === "in" ? "들어옴" : "나감") : "없음") : d(r.nowDate))}${nTd("지난 보고 금액", amt(r.firstAmt))}${nTd("지금 금액", amt(r.nowAmt))}${nTd("4주 끝 잔액 변화", amt(r.effect), ` tot${r.effect < 0 ? " neg" : ""}`)}<td class="wy">${esc(r.why)}</td>`, 7, steps(r, y),
+    return pair(esc(x), `${nameCell(r, x)}${dTd("지난 보고 날짜", d(r.firstDate))}${dTd("지금 날짜", r.kind === "없어짐" ? (r.gone === "입출금됨" ? (r.dir === "in" ? "들어옴" : "나감") : "없음") : d(r.nowDate))}${nTd("지난 보고 금액", amt(r.firstAmt))}${nTd("지금 금액", amt(r.nowAmt))}${nTd("4주 끝 잔액 변화", amt(r.effect), ` tot${r.effect < 0 ? " neg" : ""}`)}<td class="wy">${say(r.why)}</td>`, 7, steps(r, y),
       attrsOf(r, r.in4 ? ["in4"] : [], keysOf(r), { eff: r.effect }), `kid${r.open && r.in4 ? " nd" : ""}`); }).join("");
   const line = (label: string, a: number | null, z: number | null, diffN: number, why: string) => `<tr class="sum"><td>${label}</td><td></td><td></td>${nTd("지난 보고 금액", amt(a))}${nTd("지금 금액", amt(z))}${nTd("4주 끝 잔액 변화", amt(diffN), ` tot${diffN < 0 ? " neg" : ""}`)}<td class="wy">${why}</td></tr>`;
   const foot = b.was && b.now && b.rest !== null ? `<tfoot>${b.rest ? line("자금계획에 줄이 없는 것", null, null, b.rest, "지급 요청, 프로젝트 남은 예산, 미수 예상, 세금처럼 예상으로 넣은 금액이 달라진 몫입니다.") : ""}${line("시작 통장 잔액", b.was.open, b.now.open, b.now.open - b.was.open, "그동안 통장에 실제로 들어오고 나간 만큼 달라졌습니다.")}${line("4주 끝 잔액", b.was.end, b.now.end, b.now.end - b.was.end, "")}</tfoot>` : "";
@@ -101,13 +101,13 @@ function firstSpan(c: PlanCtx): Span {
   const n = (k: string) => rows.filter((r) => has(r, k)).length, changed = rows.filter((r) => r.kind.endsWith("바뀜")).length;
   const goneN = (["입출금됨", "아직 안 나감", "취소 추정", "모름"] as const).map((k) => [k === "모름" ? "미확인" : k, rows.filter((r) => r.gone === k).length] as const).filter(([, v]) => v).map(([k, v]) => `${k} ${cnt(v)}`).join(", ");
   const mon = mondayOf(c.today), ym = c.today.slice(0, 6), when = (r: ChangeRow) => [r.lastDay >= mon ? "week" : "", r.lastDay.slice(0, 6) === ym ? "month" : ""].filter(Boolean);
-  const tr = rows.map((r) => { const x = `f-${r.key}`, why = r.kind === "새로 생김" ? `기록을 남긴 뒤 새로 잡혔습니다.${r.times ? " 그 뒤 바뀌었습니다." : ""}` : r.kind === "없어짐" ? goneWhy(r) : movedWhy({ date: r.firstDate!, amount: r.firstAmt! }, { date: r.nowDate!, amount: r.nowAmt! });
-    return pair(esc(x), `${nameCell(r, x)}${dTd("바뀐 것", kindWord(r))}${dTd("처음 날짜", d(r.firstDate))}${dTd("지금 날짜", d(r.nowDate))}${nTd("처음 금액", amt(r.firstAmt))}${nTd("지금 금액", amt(r.nowAmt), " tot")}${dTd("바뀐 횟수", r.times && r.kind !== "없어짐" ? `${cnt(r.times)}번` : "")}${dTd("마지막 바뀐 날", d(r.lastDay))}<td class="wy">${esc(why)}</td>`, 9, steps(r, y),
+  const tr = rows.map((r) => { const x = `f-${r.key}`, why = r.kind === "새로 생김" ? `기록을 남긴 뒤 새로 잡혔습니다.${r.times ? "\n그 뒤 바뀌었습니다." : ""}` : r.kind === "없어짐" ? goneWhy(r) : movedWhy({ date: r.firstDate!, amount: r.firstAmt! }, { date: r.nowDate!, amount: r.nowAmt! });
+    return pair(esc(x), `${nameCell(r, x)}${dTd("바뀐 것", kindWord(r))}${dTd("처음 날짜", d(r.firstDate))}${dTd("지금 날짜", d(r.nowDate))}${nTd("처음 금액", amt(r.firstAmt))}${nTd("지금 금액", amt(r.nowAmt), " tot")}${dTd("바뀐 횟수", r.times && r.kind !== "없어짐" ? `${cnt(r.times)}번` : "")}${dTd("마지막 바뀐 날", d(r.lastDay))}<td class="wy">${say(why)}</td>`, 9, steps(r, y),
       attrsOf(r, keysOf(r), when(r), { times: r.times, last: r.lastDay }), "kid"); }).join("");
   const html = wrap("chg-first", { sort: ["last", -1], chips: [{ k: "all", label: "전체", n: rows.length }, ...KINDS.map(([k, label]) => ({ k, label, n: n(k) }))], group: { label: "마지막 바뀐 때", options: [["week", "이번 주"], ["month", "이번 달"]] } }, `<td></td>`.repeat(7) + `<td class="wy"></td>`,
     `<table class="csh csh-t csh-chg csh-chg2"><thead><tr>${th(ftSort("거래처", "name", 1))}${th("바뀐 것", "d")}${th(ftSort("처음 날짜", "was", 1), "d")}${th(ftSort("지금 날짜", "now", 1), "d")}${th(ftSort("처음 금액", "wasA"), "n")}${th(ftSort("지금 금액", "nowA"), "n tot")}${th(ftSort("바뀐 횟수", "times"), "d")}${th(ftSort("마지막 바뀐 날", "last"), "d")}${th("달라진 까닭", "wy")}</tr></thead><tbody>${tr}</tbody></table>`);
   return { k: "first", name: "처음 계획과 견주기", title: `처음 적힌 계획과 달라진 것 ${cnt(rows.length)}건`,
-    lead: `날짜나 금액이 바뀐 것 ${cnt(changed)}건, 신규 ${cnt(n("new"))}건, 삭제됨 ${cnt(n("gone"))}건${goneN ? `(${goneN})` : ""}입니다.${c.log.from ? ` ${shortDate(seoulDay(c.log.from), y)}부터 남긴 기록과 ${shortDate(seoulDay(c.now.at), y)}에 받은 자금계획을 견줍니다.` : ""}`,
+    lead: `날짜나 금액이 바뀐 것 ${cnt(changed)}건, 신규 ${cnt(n("new"))}건, 삭제됨 ${cnt(n("gone"))}건${goneN ? `(${goneN})` : ""}입니다.${c.log.from ? `\n${shortDate(seoulDay(c.log.from), y)}부터 남긴 기록과 ${shortDate(seoulDay(c.now.at), y)}에 받은 자금계획을 견줍니다.` : ""}`,
     html: rows.length ? html : `<p class="meta">처음 기록과 달라진 줄이 없습니다.</p>` };
 }
 
@@ -115,5 +115,5 @@ export const SHEET_ID = "r-chg";
 /** 견줄 지난 보고가 없으면(처음 쓰는 때) 빈 화면 대신 처음 계획과 견준 것을 먼저 보인다. */
 export function renderPlanChanges(c: PlanCtx, w: WeekNow, warn = ""): string {
   const b = planBridge(c, w), last = lastSpan(c, b), first = firstSpan(c);
-  return sheetBox(SHEET_ID, b ? [last, first] : [first, last], "", warn ? `<p class="meta">${esc(warn)}</p>` : "");
+  return sheetBox(SHEET_ID, b ? [last, first] : [first, last], "", warn ? `<p class="meta">${say(warn)}</p>` : "");
 }

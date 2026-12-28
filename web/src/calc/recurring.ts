@@ -40,6 +40,7 @@ import { byDateId, addMonths, endOfMonth, median, monthOf } from "./util";
 import type { RawRow } from "./journal";
 import { dueOn } from "./bizday";
 import { openingTradeBalances } from "./openingtrade";
+import { howRows, type HowRow } from "./how";
 
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
@@ -384,7 +385,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       const fromBal = basis === "accrualBalance";   // 잔액은 이미 낸 돈이 빠진 값
       if (!fromBal && m === cur && paidNow >= (1 - REST) * full) continue; // 이번 달 몫은 이미 나갔다
       let amount = m === cur && !fromBal ? full - paidNow : full;
-      let how = "", prepaidNote = "";
+      let how: HowRow[] = [], prepaidRow: HowRow | null = null;
       if (hasCardData) {
         const raw = unpaidBefore(m), booked = Math.max(0, raw);
         // 첫 결제를 장부 몫 그대로 쓰는 것은 장부의 안 낸 금액(초기이월 포함)을 알 때만. 모르면 평균과 견줘 큰 것.
@@ -395,7 +396,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         if (raw < 0) carry += raw;
         if (bookPays++ < 2 && carry < 0) {
           const v = amount + carry;
-          prepaidNote = ` 장부의 그 카드사 미지급금보다 미리 낸 돈 ${wonT(-carry)} 중 ${wonT(Math.min(-carry, amount))}을 제외.`;
+          prepaidRow = ["− 미리 낸 금액", Math.min(-carry, amount), `장부의 그 카드사 미지급금보다 더 낸 ${wonT(-carry)} 가운데`];
           amount = Math.max(0, v); carry = Math.min(0, v);
         }
       }
@@ -409,12 +410,15 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         let v = k === 1 ? list.next : k === 2 ? Math.max(curFull, amount) : amount;
         // 목록 몫을 쓸 때만 목록 밖 카드 코드 평균을 더한다(평균에는 이미 들어 있음).
         const fromList = k === 1 || (k === 2 && curFull >= amount);
-        if (k === 1) how = `위하고 카드 목록의 ${+m1s.slice(4, 6)}월·${+m2s.slice(4, 6)}월 사용에서 ${+m1s.slice(4, 6)}월 1일부터 그 카드 결제액 ${wonT(list.paid)}${list.prepaid ? `과 ${+m2s.slice(4, 6)}월 사용 중 그달에 이미 낸 ${wonT(list.prepaid)}` : ""}을 제외한 ${wonT(list.gross)} 중, 원가(프로젝트 예산과 겹침)분을 제외한 금액.${list.extra ? ` 카드 목록에 없는 카드는 앞 석 달 결제액 평균 ${wonT(list.extra)}을 더함.` : ""}`;
-        else if (k === 2 && fromList) how = `${useMo}월 지금까지 카드 사용 ${wonT(list.curUse)}${curFull !== list.curUse ? ` × ${dim}일 ÷ ${dayN}일 = ${wonT(curFull)}(한 달 치로 환산)` : ""}. 앞 3개월 결제액 평균 ${wonT(average)}보다 커서 이 금액.`;
-        else if (k === 2) how = list.curUse > 0 ? `앞 3개월 결제액 평균. ${useMo}월 지금까지 카드 사용${curFull !== list.curUse ? `을 한 달 치로 환산한 ${wonT(curFull)}` : ` ${wonT(list.curUse)}`}이 평균보다 작음.` : `앞 3개월 결제액 평균. ${useMo}월 카드 사용은 위하고 카드 목록에 아직 없음.`;
+        const m1 = +m1s.slice(4, 6), m2 = +m2s.slice(4, 6), extra: HowRow | false = !!list.extra && ["+ 카드 목록에 없는 카드", list.extra, "앞 석 달 결제액 평균"];
+        if (k === 1) how = [...howRows(["카드 사용", list.gross + list.paid + list.prepaid, `위하고 카드 목록의 ${m1}월·${m2}월 사용`], ["− 이미 낸 금액", list.paid, `${m1}월 1일부터 그 카드 결제액`],
+          !!list.prepaid && ["− 먼저 낸 금액", list.prepaid, `${m2}월 사용 가운데 그달에 이미 낸 것`], Math.round(list.gross - list.next) !== 0 && ["− 원가 몫", list.gross - list.next, "프로젝트 예산과 겹쳐 제외"],
+          list.next < 0 && ["+ 더 낸 금액", -list.next, "사용보다 더 낸 금액. 이번에는 0으로 보고 다음 결제에서 제외"], extra)];
+        else if (k === 2 && fromList) how = [...howRows(["앞 3개월 결제액 평균", average, "사용 금액이 더 커서 평균은 쓰지 않음"], [`${useMo}월 지금까지 카드 사용`, list.curUse], curFull !== list.curUse && ["한 달 치로 환산", curFull, `× ${dim}일 ÷ ${dayN}일`], extra)];
+        else if (k === 2) how = [...howRows(list.curUse > 0 ? [`${useMo}월 지금까지 카드 사용`, curFull, `${curFull !== list.curUse ? "한 달 치로 환산, " : ""}평균보다 작음`] : [`${useMo}월 카드 사용`, "위하고 카드 목록에 아직 없음"], ["앞 3개월 결제액 평균", average, "이 금액을 씀"])];
         if (fromList) basis = "cardList";
         // 미리 낸 돈은 다음 두 결제까지만 뺀다(목록·장부가 어긋난 카드사가 뒤 평균을 모두 지우지 않게).
-        if (k <= 2) { v += carry; carry = Math.min(0, v); }
+        if (k <= 2) { if (carry < 0 && v > 0) how.push(["− 미리 낸 금액", Math.min(-carry, v), "앞 결제에서 더 낸 금액"]); v += carry; carry = Math.min(0, v); }
         amount = Math.round(Math.max(0, v) + (fromList ? list.extra : 0));
       }
       if (amount < SMALL / 10 || amount <= 0) continue;
@@ -422,14 +426,14 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (date > to) continue;
       const same = plannedPays(plan, m, trades);
       if (same.length) { skipped.push({ key, label: s.label, month: m, amount, reason: "inPlan", planIds: same.map((p) => p.id) }); continue; }
-      const paidText = paid.map((p) => `${+p.month.slice(4, 6)}월 ${wonT(p.amount)}`).join(", ");
-      const cut = costShare > 0.005 ? ` 원가(프로젝트 예산과 겹침)분 ${pctT(costShare, 0)}는 제외.` : "";
-      if (!how) how = basis === "accrualBalance" ? `장부 미지급비용(262) ${s.who ?? s.label} 장부일 잔액 ${wonT(amount)}(미지급액).`
-        : basis === "lastMonth" ? `장부상 실제 출금: ${paidText}. 직전 달(${+paid[2]!.month.slice(4, 6)}월) 금액 그대로.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonT(paidNow)}은 제외.` : ""}`
-        : basis === "cardUnpaid" ? `장부의 그 카드사 미지급금 중 아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지).${cut}`
-        : `장부상 실제 출금: ${paidText}. 3개월 평균.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonT(paidNow)}은 제외.` : ""}`;
-      how += prepaidNote;
-      how += ` 날짜: ${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(쉬는 날이면 다음 영업일)` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}.`;
+      if (!how.length) {
+        const cut = costShare > 0.005 ? `원가 몫 ${pctT(costShare, 0)}를 제외한 금액(프로젝트 예산과 겹침)` : undefined;
+        how = [...(basis === "accrualBalance" ? howRows(["장부 미지급비용(262) 잔액", amount, `${s.who ?? s.label} 장부일 잔액(미지급액)`])
+          : basis === "cardUnpaid" ? howRows(["장부의 카드사 미지급금", amount + (typeof prepaidRow?.[1] === "number" ? prepaidRow[1] : 0), `아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지)${cut ? `. ${cut}` : ""}`])
+          : howRows(...paid.map((p): HowRow => [`${+p.month.slice(4, 6)}월 실제 출금`, p.amount]),
+            [basis === "lastMonth" ? "직전 달 금액 그대로" : "3개월 평균", full, cut], m === cur && paidNow > 0 && ["− 당월 이미 나간 금액", paidNow]))];
+      }
+      how.push(...howRows(prepaidRow, ["= 예상 출금", amount], ["날짜", `${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(쉬는 날이면 다음 영업일)` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}`]));
       const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
       events.push(ev);
       // 거래처 없는 고정 출금을 넣은 달에, 같은 달 거래처코드 없는 자금계획 지급 줄이 있으면 둘이 같은 돈인지 이을 열쇠가 없다(둘 다 예상에 들어감).

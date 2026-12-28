@@ -135,7 +135,7 @@ describe("자금 화면(renderCash)", () => {
     const m = planned(); m.minCash = v; m.fourWeeks.opening = -900_000_000;
     const h = html(m);
     expect(h).toContain("is-low");
-    expect(h.match(/<p id="r-fw-low">[\s\S]*?<\/p>/)![0]).toMatch(/부족합니다/);
+    expect(h.match(/<div id="r-fw-low">[\s\S]*?<\/div>/)![0]).toMatch(/<th>= 부족<\/th><td class="n">[\d,]+원/);
   });
   it("3개월은 월간 보고와 같은 달(이번 달부터)이고 끝 잔액이 다음 달 시작 잔액이다", () => {
     const h = html();
@@ -146,8 +146,8 @@ describe("자금 화면(renderCash)", () => {
     expect(cells("end").slice(0, -1)).toEqual(cells("open").slice(1));
   });
   it("현금 보유 개월 수는 결산에서 넘어온 값을 그대로, 없으면 적지 않는다", () => {
-    const m = planned(); m.runway = { months: 1.24, level: "warn", basis: "현금 잔액 A ÷ 최근 3개월 평균 = 1.2개월분", to: "20261130" } as ReportModel["runway"];
-    expect(html(m)).toMatch(/id="r-runway">[^<]*<strong>1\.2개월<\/strong>[\s\S]*현금 잔액 A ÷ 최근 3개월 평균 = 1\.2개월분/);
+    const m = planned(); m.runway = { months: 1.24, level: "warn", how: [["현금 잔액", 800], ["= 보유 개월 수", "1.2개월"]] } as ReportModel["runway"];
+    expect(html(m)).toMatch(/id="r-runway"><p>[^<]*<strong>1\.2개월<\/strong>[\s\S]*현금 잔액<\/th><td class="n">800원/);
     m.runway = undefined;
     expect(html(m)).not.toContain('id="r-runway"');
   });

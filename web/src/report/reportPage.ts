@@ -2,6 +2,7 @@
 // 숫자는 본인 확인표와 같은 모델·같은 체크(금요일 출금)를 쓰고, 숫자·글자를 누르면 #own/<항목> 으로 간다.
 // 지난달 잔액·매출·이익은 분개장에서 바로 계산한다(fromCalc). [제출 확정] 때 남긴 숫자는
 // ①그때 계산할 수 없는 값(지난주 밀린 돈) ②그때의 예상 잔액과 오늘 실제 잔액 비교(예상 오차)에만 쓴다.
+import { howTable, howRows, say, sayHtml } from "../calc/how";
 import { failed, refuseInput } from "../failNote";
 import { changeStored, updateStored, guardedStore, type Backend } from "../localstore";
 import type { ReportModel } from "./model";
@@ -187,10 +188,10 @@ export function accuracyNote(m: ReportModel, fclog: FcLog, h: History = { weeks:
     : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
   const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
   const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], on, rows[0]!.diff) : null;
-  const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${esc(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
+  const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${say(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
   return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${pctPt(head.pct, 1)})`}`} <span class="meta">눌러서 표 보기</span></summary>
 <table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(on)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
-<p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 장부 입력이 늦으므로 7일 지난 날만 지금 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치, 예상 기록이 없는 날은 그날 인쇄한 주간 보고의 예상). 장부 숫자는 바꾸지 않습니다.</p></details>`;
+${howTable(howRows(["예상 기록", "자료를 모을 때마다 그날 본 4주 예상 잔액", "자금계획 + 예상 입출금, 장부일마다 한 줄"], ["견주는 날", "7일 지난 날만 지금 장부 잔액과 견줌", "장부 입력이 늦기 때문"], ["기록이 없는 날", "최대 3일 더 앞 기록을 씀", "예상 기록이 아예 없는 날은 그날 인쇄한 주간 보고의 예상"], ["오차율", "|차이| ÷ |예상|"], ["평균", "기록된 모든 날의 같은 간격 예상", `기록 ${n}일치`], ["장부 숫자", "바꾸지 않음"]))}</details>`;
 }
 
 /** 줄 하나를 고치는 입력 창. */
@@ -268,14 +269,14 @@ export interface NeedOf { n: number; say: string; /** 맞지 않은 점검 수(�
 export function reportNav(rows: ReportRow[], printed: PrintedRow[], need: { week?: NeedOf; month?: NeedOf }): string {
   const short = (r: ReportRow) => r.kind.replace(/^대표 | 보고$/g, "");
   const needOf = (r: ReportRow) => (r.open === "#report/week" ? need.week : r.open === "#report/month" ? need.month : undefined);
-  const head = (h: string, p: string, href: string, btn: string) => `<header><div><h2>${esc(h)}</h2>${p ? `<p>${esc(p)}</p>` : ""}</div>${href ? `<a class="btn pri" href="${href}">${btn}</a>` : ""}</header>`;
+  const head = (h: string, p: string, href: string, btn: string) => `<header><div><h2>${esc(h)}</h2>${p ? `<p>${say(p)}</p>` : ""}</div>${href ? `<a class="btn pri" href="${href}">${btn}</a>` : ""}</header>`;
   const ceo = rows.filter((r) => r.open.startsWith("#report/")), next = ceo.filter((r) => r.open !== "#report/year").find((r) => r.tone !== "ok");
   const top = !rows.length ? head("대표 보고를 아직 만들 수 없습니다", "분개장을 수집하면 대표 보고를 만듭니다.", "#data/sources", "자료 수집")
     : !next ? head("이번 주간·월간 보고를 모두 냈습니다", "", "", "")
     : next.tone === "bad" ? head(`다음은 ${short(next)} 보고${next.due ? `, ${dayLong(next.due)}까지` : ""}`, `아직 만들 수 없습니다. ${next.status.split(" · ").slice(1).join(" · ")}`, "#data/sources", "자료 수집")
     : head(`다음은 ${short(next)} 보고${next.due ? `, ${dayLong(next.due)}까지` : ""}`, needOf(next)?.say ?? "", next.open, `${short(next)} 보고 열기`);
-  const line = (href: string, name: string, small: string, right: string, say: string, nd = false) =>
-    `<tr role="row"${nd ? ` class="nd"` : ""}><td role="cell"><a href="${href}">${esc(name)}</a><small>${esc(small)}</small></td><td role="cell" class="n">${right}</td><td role="cell">${say}</td></tr>`;
+  const line = (href: string, name: string, small: string, right: string, words: string, nd = false) =>
+    `<tr role="row"${nd ? ` class="nd"` : ""}><td role="cell"><a href="${href}">${esc(name)}</a><small>${esc(small)}</small></td><td role="cell" class="n">${right}</td><td role="cell">${words}</td></tr>`;
   const rowOfReport = (r: ReportRow) => {
     const [st = "", ...rest] = r.status.split(" · ");
     if (!r.open.startsWith("#report/")) return line(r.open, short(r), r.period, r.log ? `<button type="button" class="btn sm" data-log-open>일지 작성</button>` : "", esc(r.status));
@@ -320,7 +321,7 @@ export function reportBar(o: BarOpts): string {
 export function confirmNote(screen: Screen, key: string, a: Archive): string {
   if (a[screen]?.[key]?.confirmed) return "";
   const miss = screen === "week" ? "다음 주 비교 기준에서 빠집니다" : screen === "month" ? "다음 달 비교 기준에서 빠집니다" : "제출본으로 남지 않습니다";
-  return `<p class="meta"><b>아직 「제출 확정」을 누르지 않았습니다.</b> 제출한 보고서라면 눌러 주세요. 누르지 않으면 ${miss}.</p>`;
+  return `<p class="meta">${sayHtml(`<b>아직 「제출 확정」을 누르지 않았습니다.</b> 제출한 보고서라면 눌러 주세요. 누르지 않으면 ${miss}.`)}</p>`;
 }
 /** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
 const docTitle = (root: ParentNode) => root.querySelector(".kdoc-title")?.textContent?.trim() || null;
@@ -339,7 +340,7 @@ export function weekNoteText(payDate: string, planOn: string | null): { text: st
 }
 function weekNote(payDate: string, c: import("../localstore").Captures): string {
   const n = weekNoteText(payDate, planReceivedOn(c));
-  return `<p class="meta no-print report-past${n.late ? " report-miss" : ""}"${n.late ? ` role="alert"` : ""}>${esc(n.text)}</p>`;
+  return `<p class="meta no-print report-past${n.late ? " report-miss" : ""}"${n.late ? ` role="alert"` : ""}>${say(n.text)}</p>`;
 }
 
 /** 다시 계산한 지급 주에는 그 지급일의 체크만 반영한다. 원본 모델과 현재 주 선택은 그대로 둔다. */
@@ -507,7 +508,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, state: `<b>만들지 않음</b> · ${asOf}`, link }), `<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 수집하면 바로 만듭니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.</p></section>`);
+      el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, state: `<b>만들지 않음</b> · ${asOf}`, link }), `<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul><p class="meta">${sayHtml(`틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 수집하면 바로 만듭니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.`)}</p></section>`);
       document.title = "대표 보고";
       return;
     }
@@ -528,8 +529,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { model: raw, st } = picksOf(base, data);
     if (!raw) { el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>자료 없음</b> · ${asOf}` }), ""); return; }
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
-    const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 재계산한 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 항목은 비웁니다.${arch.year?.[yp] ? ` 당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}</p>`
-      : raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 재계산한 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 항목은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}</p>`
+    const past = yp ? `<p class="meta no-print report-past">${say(`${yp}년 장부로 재계산한 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 항목은 비웁니다.${arch.year?.[yp] ? `\n당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
+      : raw.past ? `<p class="meta no-print report-past">${say(`${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 재계산한 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 항목은 비웁니다.${arch.month?.[raw.lastMonth.month] ? `\n당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
       : ch.week ? weekNote(ch.week, captures) : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
@@ -542,7 +543,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (r.screen !== "team") extraHtml = extrasPanel(extras, r.screen, mh, ex, { open: extraOpen, readonly: !!backend.isView?.(), draft: dateDraft, ordering });
     const doc = r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st, added), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
-    const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.</p>` : "";
+    const tip = editing ? `<p class="meta no-print report-edit-tip">${sayHtml(`테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.`)}</p>` : "";
     edSt = raw.past ? [] : editsNow(raw, data, doc, ch.week);
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
@@ -570,7 +571,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (!data) { mgEl.innerHTML = `${bar({ state: "<b>자료 없음</b>" })}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`; return; }
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.</p></section>`;
+      mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul><p class="meta">${sayHtml(`대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.`)}</p></section>`;
       document.title = "경영관리 보고";
       return;
     }
@@ -591,7 +592,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
     const picker = r.screen === "team" && mh.teams.length ? teamPicker(mh, teamOf(mh, r.arg)?.id ?? r.arg, "mgmt-team-pick", "rv-per rv-team", true) : "";
-    const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${cnt(bad)}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
+    const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">${sayHtml(`대표 보고 숫자 ${cnt(bad)}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.`)}</p>` : "";
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
     const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : ch.week ? weekNote(ch.week, captures) : "";
     const state = `<b>${bad ? `어긋남 ${cnt(bad)}개` : `대조 ${cnt(doc.rec.length)}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;

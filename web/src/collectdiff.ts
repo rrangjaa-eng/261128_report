@@ -17,6 +17,7 @@ import { amt, cnt, parseLooseAmount } from "./calc/money";
 import { ALL_SOURCES } from "./view";
 import { esc, md } from "./report/format";
 import { seoulWhen, toIso, yearPrefix, seoulYear } from "./calc/util";
+import { howBox, type How, say } from "./calc/how";
 
 const TOP = 5;
 const partsOf = (c: Captures, s: string) => Object.entries(c[s]?.parts ?? {});
@@ -255,9 +256,10 @@ export function renderCollectDiff(d: Diff, at: string): string {
     sections.push(`<h3>인트라넷 지급 요청</h3><table><tbody><tr><td>새 요청</td><td class="n">${cnt(y.added)}건</td><td class="n">${amt(y.addedAmount)}${y.addedUnknown ? ` · 모름 ${cnt(y.addedUnknown)}건` : ""}</td></tr><tr><td>없어진 요청</td><td class="n">${cnt(y.removed)}건</td><td class="n"></td></tr><tr><td>승인 상태가 바뀐 요청</td><td class="n">${cnt(y.statusChanged)}건</td><td class="n"></td></tr></tbody></table>${big(y.top, "큰 새 요청 · 요청일", mdY)}`);
   }
   if (d.others.length) sections.push(`<h3>기타 자료</h3><table><thead><tr><th>자료</th><th class="n">전</th><th class="n">후</th></tr></thead><tbody>${d.others.map((o) => `<tr><td>${esc(o.label)}</td><td class="n">${cnt(o.before)}줄</td><td class="n">${cnt(o.after)}줄</td></tr>`).join("")}</tbody></table>`);
-  const how = "받기 전 자료와 받은 뒤 자료를 코드로 견줬습니다(이름으로 맞추지 않음, 행 순서 무관). 분개장은 전표일+전표번호가 열쇠, 행의 계정·차변·대변·거래처코드·프로젝트 중 하나라도 다르면 내용이 바뀐 전표. "
-    + "자금계획은 행 번호가 받을 때마다 바뀔 수 있어 사용하지 않고, 비고에 적힌 원전표(거래처코드·일자·순번)가 같은 줄끼리 짝지음. 원전표가 없는 줄은 입출금·거래처코드·자금항목 코드로 묶어 일자·금액이 같은 줄끼리 짝지음(일자만 다르면 일자 변경, 금액만 다르면 금액 변경). 지급 요청은 작년·올해·내년 목록을 함께 보고(처음 받은 해 목록은 견줄 앞 자료가 없어 세지 않음) 견적 번호가 열쇠이며 팀장·관리팀·사장님 승인 항목이 달라지면 승인 상태가 바뀐 것. 장부 값은 바꾸지 않고 세기만 합니다.";
+  const how: How = [["견준 것", "받기 전 자료와 받은 뒤 자료. 코드로 맞추고 이름·행 순서는 쓰지 않음"], ["분개장 열쇠", "전표일 + 전표번호"], ["내용이 바뀐 전표", "계정·차변·대변·거래처코드·프로젝트 중 하나라도 다른 것"],
+    ["자금계획 열쇠", "비고에 적힌 원전표(거래처코드·일자·순번). 행 번호는 받을 때마다 바뀔 수 있어 쓰지 않음"], ["원전표 없는 계획", "입출금·거래처코드·자금항목 코드로 묶어 일자·금액이 같은 줄끼리 짝지음"], ["일자·금액 변경", "일자만 다르면 일자 변경, 금액만 다르면 금액 변경"],
+    ["지급 요청 열쇠", "견적 번호. 작년·올해·내년 목록을 함께 봄"], ["처음 받은 해 목록", "견줄 앞 자료가 없어 세지 않음"], ["승인 상태 변경", "팀장·관리팀·사장님 승인 항목이 달라진 것"], ["장부 값", "바꾸지 않고 세기만 함"]];
   const body = sections.length ? sections.join("") : `<p class="meta">견줄 자료가 없습니다.</p>`;
-  return `<section class="block"><h2>수집 전후 달라진 것</h2><p>${esc(oneLine(d))}</p>${at ? `<p class="meta">${esc(when(at))} 수집 기준</p>` : ""}
-<details><summary>자료별로 보기</summary>${body}<details class="how"><summary>계산 방법</summary><p class="meta">${how}</p></details></details></section>`;
+  return `<section class="block"><h2>수집 전후 달라진 것</h2><p>${say(oneLine(d))}</p>${at ? `<p class="meta">${esc(when(at))} 수집 기준</p>` : ""}
+<details><summary>자료별로 보기</summary>${body}${howBox(how)}</details></section>`;
 }

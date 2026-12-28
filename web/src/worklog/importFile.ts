@@ -2,6 +2,7 @@
 // 지금 일지에 없는 id의 일지·할 일만 더한다(예전 파일의 사안은 readWorklog 가 풀어 일지만 남는다). 이미 있는 id는 지운 표시가 있어도, 가져온 쪽이 나중 시각이어도 덮어쓰지 않는다.
 // 단, 파일의 replaces 칸에 적힌 2026 일괄 입력 줄(imp26-)은 손대지 않은 것만 지운 표시를 한다(아래 swapOld, 사용자 카드 2026-12-28).
 // 파일 안에서 같은 id가 또 나오면 처음 것만. 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(30MB)를 넘으면 넣지 않는다.
+import { linesOf } from "../calc/how";
 import { entryProblems, readWorklog, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { unclaimedNexts } from "./todos";
@@ -43,7 +44,7 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
     if (!fresh(haveE, e)) continue;
     let p: string[];
     try { p = entryProblems(e, today); } catch { p = ["일지 칸 모양이 이상합니다."]; }
-    if (p.length) { bad.push({ id: e.id, why: p.join(" ") }); haveE.delete(e.id); continue; }
+    if (p.length) { bad.push({ id: e.id, why: linesOf(...p) }); haveE.delete(e.id); continue; }
     entries.push(e);
   }
   const todos: Todo[] = inc.todos.filter((t) => {

@@ -1,3 +1,4 @@
+import { howText } from "../calc/how";
 import { describe, it, expect } from "vitest";
 import { cashStatement } from "./cashstmt";
 import { diagnose, health, improve, insights } from "./cashread";
@@ -98,9 +99,10 @@ describe("현금흐름 풀이", () => {
     const h = health(cf, soon);
     expect(h.runway).toBe(1);
     expect(h.rows[2]!.level).toBe("warn");
-    expect(h.rows[2]!.a).toContain("2026-04-10");
+    expect(howText(h.rows[2]!.how)).toContain("2026-04-10");
     expect(health(cf).runway).toBe(cf.end / cf.spendMonthly);   // 지난 해처럼 오늘 잔액이 없으면 표의 기말 잔액 그대로
-    expect(health(cf).rows[2]!.a).toContain("2026-03-31");
+    expect(howText(health(cf).rows[2]!.how)).toContain("2026-03-31");
+    for (const [k] of h.rows[2]!.how!) expect(renderCash(cf, soon)).toContain(k);   // 셈은 표로 함께 보인다
     expect(renderCash(cf, soon)).toContain(h.rows[2]!.a);
   });
   it("올해인데 오늘 잔액을 모르면(null) 옛 달 말 잔액으로 세지 않고 보류", () => {

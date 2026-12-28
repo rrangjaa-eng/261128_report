@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { howText } from "./how";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows, STALL_DAYS, type StageProject } from "./stages";
@@ -33,7 +34,7 @@ describe("projectStages", () => {
     expect(by.get("E")!.stage).toBe("자료 없음");
     // 입금 단계는 없다.
     expect(r.rows.every((x) => !String(x.stage).includes("입금"))).toBe(true);
-    expect(r.how).toContain("입금 완료");
+    expect(howText(r.how)).toContain("입금 완료");
   });
 
   it("멈춘 날 = 장부일 − 마지막 움직임(장부·지급요청 중 늦은 날), 유형", () => {
@@ -131,7 +132,7 @@ describe("stagesView", () => {
     expect(h).toContain(`<td class="c-code">A</td>`);
     expect(h).toContain(`<td class="n" data-l="장부 원가">300</td>`);
     expect(h).toContain(`<details class="how"><summary>계산 방법</summary>`);
-    expect(h).toContain("완료된 프로젝트 1개는 제외했습니다");
+    expect(h).toContain("완료된 1개는 제외");
     expect(h).toContain("매출 계산서 발행 여부 확인");
     expect(h).not.toContain("돈");
   });

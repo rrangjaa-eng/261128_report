@@ -4,6 +4,7 @@ import { cnt, parseLooseAmount, pctPtT, wonT } from "../calc/money";
 import { toIso } from "../calc/util";
 import { findWords, hasWords } from "../find";
 import { termShow } from "../termShow";
+import { linesOf } from "../calc/how";
 import { dropCleared, type ClosingAnswers, type ClosingModel } from "./build";
 import { canUse, CREDIT_QUESTIONS } from "./credits";
 import { LAST_FIELDS, NONFIN_FIELDS } from "./creditview";
@@ -130,7 +131,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
     const [name, group, eff] = DIV_NAMES[q.key]!, asked = q.key.replace(/(Amt|Date)$/, "");
     if (group !== g || (asked !== q.key && a[asked] !== "있음")) continue;
     const sys = divSys[q.key] ?? "";
-    add(q.key, name, group, "credit", eff, { sys, q: q.hint ? `${q.label} ${q.hint}` : q.label, kind: q.kind === "date" ? "date" : "text", ...(q.options ? { options: q.options.map((o): Opt => (o === sys ? ["", o] : o)) } : {}),
+    add(q.key, name, group, "credit", eff, { sys, q: linesOf(q.label, q.hint), kind: q.kind === "date" ? "date" : "text", ...(q.options ? { options: q.options.map((o): Opt => (o === sys ? ["", o] : o)) } : {}),
       need: blank(a[q.key]) && (!!q.need || WITH_AMOUNT.some(([, amt]) => amt === q.key)) });
   } };
   div("ask");
@@ -170,7 +171,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   const asked = new Map(m.credits.questions.map((q) => [q.key, q.affects]));
   for (const [k, q] of Object.entries(CREDIT_QUESTIONS)) {
     if (/^(hc|headcount)/.test(k) && !asked.has(k) && blank(a[k])) continue;
-    add(k, CREDIT_NAMES[k] ?? q.label, "fact", "credits", "받을 수 있는 공제", { set: "credit", q: `${q.label} ${q.why}${asked.has(k) ? ` 걸린 후보: ${asked.get(k)!.join(", ")}.` : ""}`, ...(q.options ? { options: q.options } : {}), kind: q.input === "date" ? "date" : "text", need: asked.has(k) && blank(a[k]) });
+    add(k, CREDIT_NAMES[k] ?? q.label, "fact", "credits", "받을 수 있는 공제", { set: "credit", q: linesOf(q.label, q.why, asked.has(k) && `걸린 후보: ${asked.get(k)!.join(", ")}.`), ...(q.options ? { options: q.options } : {}), kind: q.input === "date" ? "date" : "text", need: asked.has(k) && blank(a[k]) });
   }
   add("carKind", "장부의 차량", "fact", "tax", "승용차 한도", { q: "화물차, 9인승 이상 승합차 등은 한도가 없습니다.", options: ["승용차", "승용차 아님"] });
   add("carLog", "운행기록부", "fact", "tax", "승용차 한도", { q: "쓰지 않으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.", options: [["예", "씀"], ["아니오", "안 씀"]] });

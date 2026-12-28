@@ -1,4 +1,5 @@
 // 자료 › 서류(#data/docs) 표 한 장(승인 시안 A 2026-12-28): 서류마다 있는지·오래됐는지와 올리기·열기. 그리기만 한다. 움직임은 docs/ui.ts.
+import { sayHtml, say } from "../calc/how";
 import type { DocKind } from "../../../server/doc-kinds.mjs";
 import { cnt } from "../calc/money";
 import { seoulWhen, toYmd } from "../calc/util";
@@ -67,10 +68,10 @@ export function renderDocs({ docs, error, today }: DocsView): string {
   const line = (l: Line): string => {
     const mine = docs.filter((d) => d.kind === l.k), d = mine[0], s = docState(l.k, d, today);
     if (s.need) need.push(l.name);
-    const files = mine.length ? `<table><thead><tr><th>올린 때</th><th>파일</th><th>${l.ask}</th><th class="n">크기</th><th></th></tr></thead><tbody>${mine.map((x) => `<tr><td>${esc(seoulWhen(x.at) ?? x.at)}</td><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td class="n">${sizeText(x.size)}</td><td class="act" data-l="처리">${open(x, x.name)}</td></tr>`).join("")}</tbody></table><p class="meta">새로 올려도 앞의 파일은 그대로 남습니다. 맨 나중에 올린 파일을 지금 것으로 봅니다.</p>`
+    const files = mine.length ? `<table><thead><tr><th>올린 때</th><th>파일</th><th>${l.ask}</th><th class="n">크기</th><th></th></tr></thead><tbody>${mine.map((x) => `<tr><td>${esc(seoulWhen(x.at) ?? x.at)}</td><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td class="n">${sizeText(x.size)}</td><td class="act" data-l="처리">${open(x, x.name)}</td></tr>`).join("")}</tbody></table><p class="meta">${sayHtml(`새로 올려도 앞의 파일은 그대로 남습니다. 맨 나중에 올린 파일을 지금 것으로 봅니다.`)}</p>`
       : '<p class="meta">올린 파일이 없습니다.</p>';
     const btn = `<button type="button" class="btn sm" data-up-pick="${l.k}" aria-label="${l.name} ${d ? "새로 올리기" : "올리기"}">${d ? "새로 올리기" : "올리기"}</button>`;
-    return pair(l.k, `<td>${caret(l.name, l.k)}</td>${tTd("쓰는 곳", l.use)}${dTd("보관본", d ? `${esc(d.date)}${l.tail}` : "")}<td class="wy">${esc(s.text)}</td><td class="act" data-l="처리">${d ? open(d, l.name) : ""}${btn}</td>`,
+    return pair(l.k, `<td>${caret(l.name, l.k)}</td>${tTd("쓰는 곳", l.use)}${dTd("보관본", d ? `${esc(d.date)}${l.tail}` : "")}<td class="wy">${say(s.text)}</td><td class="act" data-l="처리">${d ? open(d, l.name) : ""}${btn}</td>`,
       COLS, files, ` data-up="${l.k}"`, s.nd ? "nd" : "");
   };
   const body = GROUPS.map((g) => `<tr class="sum"><td>${g.name}${sub(`${cnt(g.lines.length)}가지`)}</td><td colspan="${COLS - 1}"></td></tr>${g.lines.map(line).join("")}`).join("");

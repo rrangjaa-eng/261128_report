@@ -85,7 +85,7 @@ export const PREPAID_DAYS = 60;
 export function judgePrepaid(f: { days: number; code: string | null; end: string | null; asOf: string }): Verdict {
   if (f.days <= PREPAID_DAYS) return watch("prepaid-young", `선급금입니다. 낸 지 ${PREPAID_DAYS}일까지는 증빙이 들어올 시간으로 봅니다.`);
   if (f.end && f.end >= f.asOf) return watch("prepaid-event", `선급금입니다. 행사가 아직 끝나지 않았습니다(${toIso(f.end)}까지).`);
-  return ask("prepaid-old", `낸 지 ${cnt(f.days)}일이 지났는데 원가로 바뀌지 않았습니다.${f.code && !f.end ? " 행사일을 알 수 없어 낸 날로만 셌습니다." : ""}`);
+  return ask("prepaid-old", `낸 지 ${cnt(f.days)}일이 지났는데 원가로 바뀌지 않았습니다.${f.code && !f.end ? "\n행사일을 알 수 없어 낸 날로만 셌습니다." : ""}`);
 }
 export interface PrepaidAsk { key: string; tradeCode: string; tradeName: string; code: string | null; date: string; voucher: string; amount: number; days: number; v: Verdict }
 /**

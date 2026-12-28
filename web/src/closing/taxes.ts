@@ -23,13 +23,14 @@ import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./
 import { openPlan } from "../calc/inflow";
 import { planItems } from "../calc/parts";
 import { withPlanDirection } from "../calc/plandir";
+import { howBox, type How, sayHtml, say } from "../calc/how";
 
 
 export type DueState = "오늘 납부" | "낼 것" | "자금계획에 있음" | "어림" | "확인 필요";
 export interface DueRow {
   id: string; date: string; kind: "부가세" | "원천세·4대보험" | "법인세"; label: string;
   /** 확정 금액(장부로 정해짐) 또는 어림. 모르면 null. */
-  amount: number | null; state: DueState; how: string;
+  amount: number | null; state: DueState; how: How;
   /** 원천세·4대보험 납부 주기(calc/cashflow.ts TaxItem.cycle 그대로). */
   cycle?: TaxItem["cycle"];
 }
@@ -113,9 +114,9 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
     const state = STATE[i.status];
     const amount = i.amount ?? i.estimate ?? i.accrued ?? null;
     if (!state || amount === null || amount <= 0) continue;
-    due.push({ id: i.id, date: i.due, kind: i.kind === "vat" ? "부가세" : "원천세·4대보험", label: i.kind === "vat" ? `부가세 ${i.period.replace("Q", "년 ")}분기` : whtLabel(i), amount, state, how: i.how ?? "", ...(i.cycle ? { cycle: i.cycle } : {}) });
+    due.push({ id: i.id, date: i.due, kind: i.kind === "vat" ? "부가세" : "원천세·4대보험", label: i.kind === "vat" ? `부가세 ${i.period.replace("Q", "년 ")}분기` : whtLabel(i), amount, state, how: i.how ?? [], ...(i.cycle ? { cycle: i.cycle } : {}) });
   }
-  for (const c of taxToPay(corp)) if (c.date === today || (c.date > asOf && c.date <= to)) due.push({ id: c.id, date: c.date, kind: "법인세", label: c.label, amount: c.amount, state: c.date === today ? "오늘 납부" : "어림", how: c.how ?? "" });
+  for (const c of taxToPay(corp)) if (c.date === today || (c.date > asOf && c.date <= to)) due.push({ id: c.id, date: c.date, kind: "법인세", label: c.label, amount: c.amount, state: c.date === today ? "오늘 납부" : "어림", how: c.how ?? [] });
   due.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
 
   // ── 지난 분기 부가세: 계산값과 실제 납부 ──
@@ -202,35 +203,35 @@ export function taxParts(m: TaxesModel) {
   const head = m.soon.count
     ? `앞으로 ${SOON_DAYS}일 안에 납부할 세금·4대보험은 <b>${wonT(m.soon.amount, "모름")}</b>(${cnt(m.soon.count)}건)입니다.`
     : `앞으로 ${SOON_DAYS}일 안에 낼 세금 납부는 없습니다.`;
-  const dueRow = (d: DueRow) => `<tr data-ft-row><td data-l="납부일" class="c-code">${esc(day(d.date))}</td><td data-l="종류">${esc(d.kind)}</td><td data-l="상태"><span class="tag${d.state === "확인 필요" ? " is-check" : ""}">${esc(termShow(d.state))}</span></td><td class="c-name">${esc(d.label)}<details class="lines"><summary>계산 방법</summary><p class="meta">${esc(d.how)}</p></details></td><td data-l="금액" class="n">${wonT(d.amount, "모름")}</td></tr>`;
+  const dueRow = (d: DueRow) => `<tr data-ft-row><td data-l="납부일" class="c-code">${esc(day(d.date))}</td><td data-l="종류">${esc(d.kind)}</td><td data-l="상태"><span class="tag${d.state === "확인 필요" ? " is-check" : ""}">${esc(termShow(d.state))}</span></td><td class="c-name">${esc(d.label)}${howBox(d.how)}</td><td data-l="금액" class="n">${wonT(d.amount, "모름")}</td></tr>`;
   const dueTable = (xs: DueRow[]) => `<div class="ft-stack"><table><thead><tr><th>납부일</th><th>종류</th><th>상태</th><th>무엇</th><th class="n">금액</th></tr></thead><tbody>${xs.map(dueRow).join("")}</tbody><tfoot><tr><td colspan="4">합계 ${cnt(xs.length)}건</td><td class="n">${wonT(xs.reduce((n, d) => n + (d.amount ?? 0), 0), "모름")}</td></tr></tfoot></table></div>`;
   // 두 달 안의 것만 먼저 보이고, 그 뒤는 접어 둔다(매달 같은 줄이 길게 늘어서지 않게).
   const near = m.due.filter((d) => daysBetween(m.asOf, d.date) <= 62), far = m.due.filter((d) => daysBetween(m.asOf, d.date) > 62);
   const vatRows = [...m.vat].reverse().map((v) => `<tr data-ft-row><td data-l="분기" class="c-code">${esc(v.period)}</td><td data-l="납부일">${esc(day(v.due))}</td><td data-l="상태"><span class="tag${v.state === "차이" || v.state === "납부 전표 없음" ? " is-check" : ""}">${esc(termShow(v.state))}</span></td><td data-l="장부 계산값" class="n">${wonT(v.calc, "모름")}</td><td data-l="실제 납부" class="n">${v.paid === null ? "—" : wonT(v.paid, "모름")}${v.paidDate ? `<div class="meta">${esc(day(v.paidDate))}</div>` : ""}</td><td data-l="차이" class="n">${v.paid === null || v.calc <= 0 ? "—" : wonT(v.paid - v.calc, "모름")}</td></tr>`).join("");
   const payRows = m.payees.map((p) => `<tr data-ft-row><td class="c-name">${esc(p.name)}</td><td data-l="납부 주기">${esc(p.cycle.replace(/^매달/, "매월"))}</td><td data-l="예수금 잔액" class="n">${wonT(p.withheld, "모름")}</td><td data-l="미지급비용 잔액" class="n">${p.cycle.startsWith("매달(") ? wonT(p.accrued, "모름") : "—"}</td><td data-l="마지막 납부" class="n">${p.lastPaid ? `${wonT(p.lastPaid.amount, "모름")}<div class="meta">${esc(day(p.lastPaid.date))}</div>` : "—"}</td></tr>`).join("");
   const adv = m.advice.length
-    ? `<ul class="tax-advice">${m.advice.map((a) => `<li><span class="tag${a.level === "참고" ? "" : " is-check"}">${a.level}</span> ${esc(a.text)}<div class="meta">할 일: ${esc(a.todo)}</div></li>`).join("")}</ul>`
+    ? `<ul class="tax-advice">${m.advice.map((a) => `<li><span class="tag${a.level === "참고" ? "" : " is-check"}">${a.level}</span> ${say(a.text)}<div class="meta">할 일: ${say(a.todo)}</div></li>`).join("")}</ul>`
     : `<p class="meta">지금 따로 챙길 것은 없습니다.</p>`;
   const box = (html: string) => `<div class="taxpay">${html}</div>`;
   return {
     near, far,
     farHtml: far.length ? box(dueTable(far)) : "",
     advice: box(`<h3 id="c-pay">할 일과 사유</h3>
-<p class="tax-head">${head}</p>
-<p class="meta">${esc(day(m.asOf))} 장부 기준. 「납부 예정」은 장부로 금액이 정해진 것, 「추정」은 기간이 안 끝나 직전 실제로 채운 것입니다. 두 가지 모두 현황의 자금 전망에 들어갑니다.</p>
+<p class="tax-head">${sayHtml(head)}</p>
+<p class="meta">${sayHtml(`${esc(day(m.asOf))} 장부 기준. 「납부 예정」은 장부로 금액이 정해진 것, 「추정」은 기간이 안 끝나 직전 실제로 채운 것입니다. 두 가지 모두 현황의 자금 전망에 들어갑니다.`)}</p>
 ${adv}`),
     calendar: box(`<h3 id="c-calendar">신고 일정(앞으로 1년)</h3>
 ${m.calendar.length ? `<p class="tax-head">다음 할 일: <b>${esc(day(m.calendar[0]!.date))}</b>까지 ${esc(m.calendar[0]!.what)} <span class="meta">(${daysBetween(m.asOf, m.calendar[0]!.date)}일 남음)</span></p>
-<details class="lines" data-key="tax-calendar" open><summary>1년 일정 ${cnt(m.calendar.length)}건 보기</summary><div class="ft-stack"><table><thead><tr><th>기한</th><th>할 일</th><th>누가</th></tr></thead><tbody>${m.calendar.map((f) => `<tr data-ft-row><td data-l="기한" class="c-code">${esc(day(f.date))}</td><td class="c-name">${esc(f.what)}<div class="meta">${esc(f.plain)}</div></td><td data-l="누가">${esc(f.who)}</td></tr>`).join("")}</tbody></table></div>
-<p class="meta">12월 결산 회사가 해마다 챙기는 기한입니다. 기한이 휴일이면 다음 영업일로 옮겨 적었습니다. 「세무사」는 세무사가 신고하고 회사는 그날까지 납부 자금을 준비하면 되는 일입니다.</p></details>` : ""}`),
+<details class="lines" data-key="tax-calendar" open><summary>1년 일정 ${cnt(m.calendar.length)}건 보기</summary><div class="ft-stack"><table><thead><tr><th>기한</th><th>할 일</th><th>누가</th></tr></thead><tbody>${m.calendar.map((f) => `<tr data-ft-row><td data-l="기한" class="c-code">${esc(day(f.date))}</td><td class="c-name">${esc(f.what)}<div class="meta">${say(f.plain)}</div></td><td data-l="누가">${esc(f.who)}</td></tr>`).join("")}</tbody></table></div>
+<p class="meta">${sayHtml(`12월 결산 회사가 해마다 챙기는 기한입니다. 기한이 휴일이면 다음 영업일로 옮겨 적었습니다. 「세무사」는 세무사가 신고하고 회사는 그날까지 납부 자금을 준비하면 되는 일입니다.`)}</p></details>` : ""}`),
     vat: box(`<h3>지난 부가세: 장부 계산값과 실제 납부</h3>
-<p class="meta">계산이 맞는지 보는 표입니다. 계산값 = 분기 부가세예수금(255) 대변 − 부가세대급금(135) 차변, 앞 예정 분기 환급은 제외하고 10원 미만은 버립니다. 차이가 10원 안이면 「맞음」.</p>
+<p class="meta">${sayHtml(`계산이 맞는지 보는 표입니다. 계산값 = 분기 부가세예수금(255) 대변 − 부가세대급금(135) 차변, 앞 예정 분기 환급은 제외하고 10원 미만은 버립니다. 차이가 10원 안이면 「맞음」.`)}</p>
 ${m.vat.length ? `<div class="ft-stack"><table><thead><tr><th>분기</th><th>납부일</th><th>상태</th><th class="n">장부 계산값</th><th class="n">실제 납부</th><th class="n">차이</th></tr></thead><tbody>${vatRows}</tbody></table></div>` : `<p class="meta">완료된 분기가 아직 없습니다.</p>`}`),
     payees: box(`<h3>원천세·4대보험 납부처</h3>
-<p class="meta">납부처는 장부의 거래처 코드로 나눕니다(이름으로 짐작하지 않음). 납부 주기는 올해 실제로 낸 달을 보고 정합니다.</p>
+<p class="meta">${sayHtml(`납부처는 장부의 거래처 코드로 나눕니다(이름으로 짐작하지 않음). 납부 주기는 올해 실제로 낸 달을 보고 정합니다.`)}</p>
 ${m.payees.length ? `<div class="ft-stack"><table><thead><tr><th>납부처</th><th>납부 주기</th><th class="n">예수금 잔액</th><th class="n">미지급비용 잔액</th><th class="n">마지막 납부</th></tr></thead><tbody>${payRows}</tbody></table></div>` : `<p class="meta">거래처 코드가 붙은 예수금 행이 없습니다.</p>`}`),
     wht: box(`${renderWhtForm(m.wht)}`),
-    words: box(`<details class="lines" data-key="tax-words"><summary>용어 설명 ${cnt(words.length)}개</summary><dl class="tax-words">${words.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
-<details class="lines" data-key="tax-ask"><summary>세무사에게 확인할 것 ${cnt(ASKS.length)}개</summary><ul class="notes">${ASKS.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`),
+    words: box(`<details class="lines" data-key="tax-words"><summary>용어 설명 ${cnt(words.length)}개</summary><dl class="tax-words">${words.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${say(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="tax-ask"><summary>세무사에게 확인할 것 ${cnt(ASKS.length)}개</summary><ul class="notes">${ASKS.map((t) => `<li>${say(t)}</li>`).join("")}</ul></details>`),
   };
 }

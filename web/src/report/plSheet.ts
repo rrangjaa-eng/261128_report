@@ -2,6 +2,7 @@
 // 칸 = 보고 달 · 지난달 · 올해 지금까지 · 연말 예상 · 작년 · (재작년 장부가 있으면) 재작년 · 확인할 것과 달라진 까닭. 줄을 누르면 그 줄의 내역이 바로 아래.
 // 새 셈·새 판단 없음: 보고 달과 지난달은 월간 보고 모델(rep), 지금까지는 본인 모델(now)의 장부 누계, 세금과 연말 예상은 결산 모델, 확인할 것은 monthCheck(현황 확인표).
 // 펼침의 줄 id(r-…)와 값은 모두 now 의 것이다: 주간·연간·경영관리 보고의 링크(#own/<항목>)가 그 숫자를 가리킨다(docs.ts unlinkOtherMonth).
+import { howTable, howRows, say, askWhy } from "../calc/how";
 import { mdSlash } from "../calc/util";
 import type { InvoiceRow, PLMonth, PrevYear, ReportModel, Won } from "./model";
 import { teamGrossRate } from "./model";
@@ -94,7 +95,7 @@ export function plRows(rep: ReportModel, now: ReportModel, c: PlClosing | null):
   // 접힌 줄 안에 있어 밖에서는 안 보이는 것: 시산표와 다른 줄, 장부에 없는 지급 요청
   const bad = reconBad(now), late = now.unbooked?.length ?? 0;
   const and = <T extends { why: string[] }>(r: T, t: string | false | 0): T => (t ? { ...r, why: [...r.why, t] } : r);
-  const say = (id: string, cells: Cell[]): Pick<PlRow, "need" | "held" | "why"> => {
+  const askOf = (id: string, cells: Cell[]): Pick<PlRow, "need" | "held" | "why"> => {
     const take = (r: CheckRow) => ({ need: r.need, ...(r.held ? { held: r.held } : {}), why: r.why });
     if (id === "sales" || id === "sga") return take(ck(id));
     if (id === "op") return and(take(ck("profit")), bad && `시산표와 ${cnt(bad)}줄이 다릅니다.`);
@@ -104,7 +105,7 @@ export function plRows(rep: ReportModel, now: ReportModel, c: PlClosing | null):
     return { need: [], why: id === "gross" && !gross.held ? gross.why : [] };
   };
   const open: Record<string, string> = { sales: "pl-sales", cogs: "pl-cogs", sga: "pl-sga", op: "pl-op", nonop: "pl-nonop", tax: "pl-tax" };
-  return rows.map((r) => ({ ...r, ...(r.id === "due" ? { note: `${year + 1}년 3월` } : {}), ...say(r.id, r.cells), ...(open[r.id] ? { open: open[r.id]! } : {}) }));
+  return rows.map((r) => ({ ...r, ...(r.id === "due" ? { note: `${year + 1}년 3월` } : {}), ...askOf(r.id, r.cells), ...(open[r.id] ? { open: open[r.id]! } : {}) }));
 }
 const sameYear = (a: ReportModel, b: ReportModel): boolean => yearOf(a.monthSales.month) === yearOf(b.monthSales.month);
 
@@ -164,7 +165,7 @@ function teamSection(m: ReportModel): string {
     `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${amt(t.actualMonth)}</td><td class="n">${amt(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${amt(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${pct(t.actualYtd / t.targetYear, 0)}` : "—"}</td>` : ""}<td class="n">${amt(costYtd(t), "—")}</td><td class="n">${amt(t.profitYtd, "—")}</td>${rateCells(t)}</tr>`);
   const d = m.deptPL ?? [], s = (f: (x: (typeof d)[number]) => Won) => d.reduce((a, x) => a + f(x), 0);
   const depts = d.length ? `<h3 id="r-o-dept">부서별 손익 <span class="meta">${cnt(d.length)}곳, 올해 지금까지</span></h3>
-<p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
+${howTable([["이익", "매출 − 원가 − 판관비(급여 포함)", "분개장 부서 코드로 나눈 장부 값 그대로"], ["합계", "회사 이익 표와 같음"], ["매출이 없는 부서", "그 비용은 팀에 나누지 않음"], ["팀 총이익", "매출 − 원가 − 프로젝트 코드가 붙은 판관비", "월간 대표 보고 팀 표와 같음"]])}
 ${table(["부서", "매출|n", "원가 + 판관비|n", "팀 총이익|n", "이익|n"], d.map((x) =>
   `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${amt(x.ytd.revenue)}</td><td class="n">${amt(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${amt(x.ytd.sga)}</span></td><td class="n">${amt(teamGp(x.ytd))}<span class="sub">프로젝트 판관비 ${amt(x.ytd.sgaProject ?? 0)}</span></td><td class="n"><b>${amt(opProfit(x.ytd))}</b></td></tr>`),
   `<tr><th>합계</th><td class="n">${amt(s((x) => x.ytd.revenue))}</td><td class="n">${amt(s((x) => x.ytd.cost + x.ytd.sga))}</td><td class="n">${amt(s((x) => teamGp(x.ytd)))}</td><td class="n">${amt(s((x) => opProfit(x.ytd)))}</td></tr>`)}` : "";
@@ -179,7 +180,7 @@ function reconBlock(m: ReportModel): string {
   const bad = reconBad(m), un = m.profit.unassigned;
   return `<h3 id="r-recon">위하고 시산표와 대조 <span class="meta">${rc.asOf} · ${bad ? `<span class="warn">${cnt(bad)}행 불일치</span>` : "7행 모두 일치"}</span></h3>
 ${table(["구분(올해 누계)", "위하고 시산표|n", "이 화면|n", "차이|n"], rc.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${amt(r.trial)}</td><td class="n">${amt(r.report)}</td><td class="n">${Math.abs(r.report - r.trial) < 1 ? "0" : `<b class="bad">${amt(r.report - r.trial)}</b>`}</td></tr>`))}
-<p class="meta">시산표 계정을 손익 구분(계정코드)으로 더한 값과 맞춥니다. 월별 합·부서별 합·거래처별 합·계정과목별 합도 이 누계와 같은지 「점검」에서 늘 확인합니다.${un ? ` 프로젝트에 붙지 않은 매출 ${wonT(un.revenue)}·원가 ${wonT(un.cost)}은 프로젝트 표에 없고 회사 합계에만 있습니다.` : ""}</p>`;
+${howTable(howRows(["맞추는 값", "시산표 계정을 손익 구분(계정코드)으로 더한 값"], ["함께 맞추는 것", "월별 · 부서별 · 거래처별 · 계정과목별 합", "「점검」에서 늘 확인"], !!un && ["프로젝트에 붙지 않은 매출", un.revenue, "회사 합계에만 있음"], !!un && ["프로젝트에 붙지 않은 원가", un.cost, "회사 합계에만 있음"]))}`;
 }
 /** 장부에 아직 없는 지급 요청(이익에 넣지 않는 참고 목록). */
 function unbookedBlock(m: ReportModel): string {
@@ -187,18 +188,18 @@ function unbookedBlock(m: ReportModel): string {
   if (!ub.length) return "";
   const s = (xs: typeof ub) => xs.reduce((a, x) => a + x.amount, 0), wait = ub.filter((x) => !x.approved), done = ub.filter((x) => x.approved);
   return `<h3 id="r-unbooked">장부에 아직 없는 지급 요청 ${cnt(ub.length)}건 · ${wonT(s(ub))} <span class="meta">이익 미반영</span></h3>
-<p class="meta">인트라넷 지급요청서 중 그 프로젝트의 장부 원가와 미지급금에서 같은 금액을 찾지 못한 것입니다(프로젝트 코드 + 금액). 금액은 요청서 그대로(부가세 포함)이고, 이익과 비용에는 반영하지 않았습니다. 매입 계산서가 장부에 들어오면 이 목록에서 빠지고 비용이 그만큼 늘어납니다. 대표 승인 전 ${cnt(wait.length)}건 ${wonT(s(wait))}, 대표 승인 완료 ${cnt(done.length)}건 ${wonT(s(done))}.</p>
+${howTable([["대표 승인 전", s(wait), `${cnt(wait.length)}건`], ["대표 승인 완료", s(done), `${cnt(done.length)}건`], ["고른 기준", "그 프로젝트의 장부 원가와 미지급금에 같은 금액이 없는 지급 요청", "프로젝트 코드 + 금액"], ["금액", "요청서 그대로(부가세 포함)", "이익과 비용에는 반영하지 않음"], ["계산서가 들어오면", "이 목록에서 빠지고 비용이 그만큼 늘어남"]])}
 ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], ub.map((x) => `<tr id="r-unb-${esc(x.id)}"><td>${md(x.date)}</td><td>${esc(x.client)}<span class="sub">${esc(x.project)}</span></td><td>${x.approved ? "완료" : "전"}</td><td class="n">${amt(x.amount)}</td></tr>`),
   `<tr><th colspan="3">합계</th><td class="n">${amt(s(ub))}</td></tr>`)}`;
 }
 
 /** 계산서 낼 것 한 줄. why = 미발행으로 세지 않은 까닭. */
 const invoiceTr = (v: InvoiceRow, why = "") =>
-  `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}${why ? `<br><small class="meta">${esc(why)}</small>` : ""}${v.billed ? `<br><small class="meta">${esc(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`;
+  `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}${why ? `<br><small class="meta">${say(why)}</small>` : ""}${v.billed ? `<br><small class="meta">${say(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`;
 function invoices(m: ReportModel): string {
   const s = m.monthSales, heads = ["일자", "거래처", "금액(원)|n"];
   return `<div><h3 id="r-inv">계산서 낼 것 <span class="meta">${cnt(s.invoicesDue.length)}건</span></h3>
-<p class="meta">행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트(장부 기준). 금액 = 인트라넷 견적 − 장부 매출. 행사 뒤 ${INVOICE_DAYS}일 안이거나 계산서가 다른 곳에 들어간 것은 아래에 따로 둡니다.</p>
+${howTable([["고른 기준", "행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트"], ["금액", "인트라넷 견적 − 장부 매출"], ["아래에 따로 둔 것", `행사 뒤 ${INVOICE_DAYS}일 안이거나 계산서가 다른 곳에 들어간 것`]])}
 ${s.invoicesDue.length ? table(heads, s.invoicesDue.map((v) => invoiceTr(v))) : `<p>없습니다.</p>`}
 ${s.invoicesOther?.length ? `<h3>미발행으로 세지 않은 것 ${cnt(s.invoicesOther.length)}건</h3>${table(heads, s.invoicesOther.map((v) => invoiceTr(v, NOT_DUE_LABEL[v.why])))}` : ""}</div>`;
 }
@@ -214,7 +215,8 @@ function panels(rep: ReportModel, now: ReportModel, c: PlClosing | null): Record
     "pl-cogs": `${two(accounts(rep, now, true), trades(rep, now, "purchases"))}${unbookedBlock(now)}`,
     "pl-sga": `${accounts(rep, now, false)}<p class="meta">달마다 계정별로 나란히 보려면 <a href="#results/cost">비용표</a>를 보세요.</p>`,
     "pl-op": two(`<div class="cs-calc">${reconBlock(now)}</div>`, `<div>${bep ? `<div id="r-o-bep">${bep}</div>` : ""}
-<h3>숫자의 기준</h3><p class="meta">모든 숫자는 위하고 장부(원장) 값 그대로이고 추정·보정하지 않습니다. 비용은 매입 계산서가 장부에 반영된 만큼이라, 당월과 전월은 '잠정'(비용 입력 진행 중)입니다${pm?.provisional ? `(${month(pm.month)} 이익 ${wonT(pm.profit)}도 잠정)` : ""}. ${p.depreciationYear > 0 ? `감가상각비는 장부에 반영된 ${wonT(p.depreciationYear)}입니다(${esc(p.month.label)} ${wonT(p.month.depreciation)}).` : "감가상각비는 올해 장부에 아직 없습니다(결산 때 반영)."}</p></div>`),
+<h3>숫자의 기준</h3>${howTable(howRows(["모든 숫자", "위하고 장부(원장) 값 그대로", "추정·보정하지 않음"], ["당월·전월", "잠정", "비용은 매입 계산서가 장부에 반영된 만큼이라 아직 들어오는 중"],
+      !!pm?.provisional && [`${month(pm.month)} 이익(잠정)`, pm.profit], p.depreciationYear > 0 ? ["올해 감가상각비", p.depreciationYear, `장부에 반영된 금액. ${p.month.label} ${wonT(p.month.depreciation)}`] : ["올해 감가상각비", "아직 장부에 없음", "결산 때 반영"]))}</div>`),
     "pl-nonop": table(["구분", `${esc(rep.profit.month.label)}|n`, `${h.ytd}|n`, "연말 예상|n", `${h.prev}|n`, ...(rep.prevYear2 ? [`${h.prev2}|n`] : [])], [`<tr><td>영업외수익</td>${non("nonOpIncome", "nonOpIn", 1)}</tr>`, `<tr><td>영업외비용</td>${non("nonOpExpense", "nonOpOut", -1)}</tr>`]),
     "pl-tax": taxRows.length ? `<div class="cs-calc"><h3>법인세 계산 <span class="meta"><a href="#closing/tax">결산·세금에서 고치기</a></span></h3>${table(["구분", `${h.ytd}|n`, "연말 예상|n"], taxRows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${amt(r.a?.amount, "")}</td><td class="n">${amt(r.b?.amount, "")}</td></tr>`))}</div>`
       : `<p class="meta"><a href="#closing">결산·세금</a>에서 ${year}년을 고르면 나옵니다.</p>`,
@@ -279,15 +281,15 @@ export function renderPl(rep: ReportModel, now: ReportModel, c: PlClosing | null
   ];
   const here = new Set([ym, ...(sameYear(rep, now) ? [String(year)] : [])]);
   const body = rows.map((r) => {
-    const say = sayOf(r), cls = [r.kid ? "kid" : r.sum ? "sum" : "", say ? "nd" : ""].filter(Boolean).join(" "), at = `${r.id === "op" ? ` id="r-o-profit"` : ""} data-row="${r.id}"`;
-    const head = `<td>${r.open ? caret(esc(r.label), r.open) : esc(r.label)}${sub(r.note)}</td>${nums(now, r, cols, (a) => here.has(a))}<td class="wy">${say ? `<b>${esc(say)}</b> ` : ""}${esc(r.why.join(" "))}</td>`;
+    const ask = sayOf(r), cls = [r.kid ? "kid" : r.sum ? "sum" : "", ask ? "nd" : ""].filter(Boolean).join(" "), at = `${r.id === "op" ? ` id="r-o-profit"` : ""} data-row="${r.id}"`;
+    const head = `<td>${r.open ? caret(esc(r.label), r.open) : esc(r.label)}${sub(r.note)}</td>${nums(now, r, cols, (a) => here.has(a))}<td class="wy">${askWhy(ask, r.why)}</td>`;
     return r.open ? pair(r.open, head, cols.length + 2, p[r.open]!, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
   }).join("");
   const ny = yearOf(now.monthSales.month), cn = closingOf(c, ny), past = pastYears(now, cn);
   const thisYear = yearTable(now, quarters(now.plMonths, now.monthSales.month), [{ head: `올해 지금까지${prov(now.profit.ytd)}`, at: String(ny), tot: true, p: ytdOf(now, cn) }, { head: "연말 예상", p: yearEndOf(cn, taxOf(c, ny)) }, ...pastHeads(now, yearHeads(now, now)).map((x, i) => ({ ...x, p: past[i]! }))], (a) => !here.has(a));
   const pastTable = (y: PrevYear, p: Period) => yearTable(now, quarters(y.months, null), [{ head: `${y.year}년${prevProv(y)}`, tot: true, blank: "기록 없음", p }], () => false);
   const lastYear = now.prevYear ? pastTable(now.prevYear, past[0]!) : `<p class="meta">작년 분개장을 수집하면 나옵니다.</p>`;
-  const lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${rep.profit.month.provisional ? ` ${rep.profit.month.label}은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`;
+  const lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${rep.profit.month.provisional ? `\n${rep.profit.month.label}은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`;
   return sheetBox("r-o-sales", [
     { k: "m", name: `${rep.profit.month.label} 보고`, title: `월간 보고에 들어가는 ${rep.profit.month.label} 손익`, lead, html: `<table class="csh csh-r">${headTr(cols, `<th class="wy">확인할 것과 달라진 까닭</th>`)}<tbody>${body}</tbody></table>` },
     { k: "y", name: `${ny}년 달마다`, title: `${ny}년 달마다 손익`, lead: "이번 분기는 달별로, 나머지는 분기로 묶었습니다. 당월과 전월은 장부 입력이 덜 끝난 잠정 숫자입니다.", html: thisYear },

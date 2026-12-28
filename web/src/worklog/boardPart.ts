@@ -1,4 +1,5 @@
 // 진행 건(칸반) 그리기(계산은 board.ts). 카드는 고르기 칸이나 끌어 옮기기로 옮긴다.
+import { sayHtml } from "../calc/how";
 import { cnt } from "../calc/money";
 import { esc } from "../report/format";
 import { md } from "./aggregate";
@@ -15,5 +16,5 @@ export function boardHtml(wl: Worklog, today: string): string {
   };
   return `<div class="wl-kan">${STAGES.map((s) => { const xs = cards.filter((c) => c.stage === s);
     return `<div class="wl-kcol" data-stage="${s}"><h3>${s} <span class="count">${cnt(xs.length)}</span></h3>${xs.length ? `<ul data-long="k${STAGES.indexOf(s)}">${xs.map(card).join("")}</ul>` : `<p class="meta">없음</p>`}</div>`; }).join("")}</div>
-<p class="meta">며칠 이어지는 일만 나옵니다. 옮기면 「오늘」에 일지로 넣을 줄이 생깁니다. 끝남은 ${DONE_DAYS}일 동안 보입니다.</p>`;
+<p class="meta">${sayHtml(`며칠 이어지는 일만 나옵니다. 옮기면 「오늘」에 일지로 넣을 줄이 생깁니다. 끝남은 ${DONE_DAYS}일 동안 보입니다.`)}</p>`;
 }

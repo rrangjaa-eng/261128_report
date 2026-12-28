@@ -1,4 +1,5 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
+import { howTable, say, sayHtml } from "../calc/how";
 import { esc } from "../report/format";
 import { DUTIES } from "./duty";
 import { buildPage } from "./paper";
@@ -129,7 +130,7 @@ export function tidyHtmlOf(wl: Worklog) {
     return `<button type="button" class="link-btn" data-evfix="${x.entries[0]!.id}">항목 바로잡기</button>`;
   };
   return `<section class="block wl-tidy"><div class="block-head"><h2>정리할 것</h2><span class="count">${cnt(xs.length)}건</span></div>
-<p class="meta">새 흐름 전에 적은 기록에서 겹치거나 끊긴 곳입니다. 저절로 수정하지 않습니다. 수정하거나 「그대로 둠」을 누르세요.</p>
+<p class="meta">${sayHtml(`새 흐름 전에 적은 기록에서 겹치거나 끊긴 곳입니다. 저절로 수정하지 않습니다. 수정하거나 「그대로 둠」을 누르세요.`)}</p>
 <ul class="wl-list">${xs.map((x) => `<li><span class="wl-text"><span class="wl-tag is-warn">${x.kind}</span> ${esc(x.text)}</span><span class="wl-acts">${act(x)}<button type="button" class="link-btn" data-tidyx="${esc(x.id)}">그대로 둠</button></span></li>`).join("")}</ul></section>`;
 }
 /** 분야 칸: 읽는 목록이라 꼬리표로만 보인다(제안서 11번, 2026-12-04 승인). 바꾸기는 「고치기」 창의 분야 단추에서. 못 정한 것은 추천 단추. */
@@ -141,7 +142,7 @@ export function areaCellHtml(wl: Worklog, e: Entry) {
 export function routinePartHtml(wl: Worklog) {
   const rs = (wl.routines ?? []).filter((r) => !r.deleted);
   return `<section class="block"><div class="block-head"><h2>반복 업무</h2><span class="count">${cnt(rs.length)}가지</span></div>
-<p class="meta">매주·매월·분기·매년 하는 일. 그날 할 일로 저절로 올라오고, 그날이 기한입니다(보고서 「정기 업무 기한 준수」). 다른 부서 자료가 있어야 하는 일은 자료 받을 곳을 입력하세요. 자료가 기한보다 늦게 오면 받은 날 + 처리 날수까지를 기한으로 봅니다.</p>
+${howTable([["반복 업무", "매주·매월·분기·매년 하는 일"], ["기한", "그날 할 일로 저절로 올라오고, 그날이 기한", "보고서 「정기 업무 기한 준수」"], ["다른 부서 자료가 필요하면", "자료 받을 곳을 입력", "자료가 기한보다 늦게 오면 받은 날 + 처리 날수까지가 기한"]])}
 ${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${esc(r.title)}<span class="meta wl-sub">${routineLabel(r)} · ${esc(r.area)}${r.source?.trim() ? ` · ${esc(r.source.trim())} 자료 받은 뒤 ${r.turnDays ?? 0}일` : ""}${r.ledger === "card" ? " · 장부 카드 전표와 연결" : ""}</span></span><span class="wl-acts"><button type="button" class="link-btn" data-rtedit="${r.id}">수정</button><button type="button" class="link-btn" data-rtnext="${r.id}">다음 회차 미리 처리</button><button type="button" class="link-btn" data-rtdel="${r.id}">삭제</button></span></li>`).join("")}</ul>` : ""}
 <form class="wl-form" id="wl-routine-form" data-keep="routine"><div class="wl-grid"><label class="ed-field"><span>반복 업무</span><input name="title" required placeholder="예: 주간 자금계획 보고"></label>
 <label class="ed-field"><span>분야</span><select name="area">${opt("", "자동(사이트가 정함)")}${AREAS.map((a) => opt(a)).join("")}</select></label></div>
@@ -177,13 +178,13 @@ export function dutyPicksHtml(wl: Worklog, r: Report, today: string): string {
   const rows = DUTIES.map((duty) => ({ duty, es: done.filter((x) => x.duty === duty).flatMap((x) => x.entries).sort(entryOrder) })).filter((x) => x.es.length);
   if (!rows.length) return "";
   const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 따로 실을 업무 ${i + 1}">${opt("", i && !month ? "없음" : "자동")}${x.es.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
-  return `<details class="block wl-dpick no-print"><summary>${month ? "주요 업무 고르기" : "처리 내역에 따로 실을 업무 고르기"}</summary><p class="meta">${month ? `고른 업무부터 싣고, 1쪽이 찰 때까지 시스템이 채웁니다. ${MAIN_RULE}` : "업무 구분마다 두 가지까지 따로 한 줄로 싣습니다. 고르지 않으면 조치나 결과를 적은 업무를 시스템이 고릅니다."}</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.es.length)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
+  return `<details class="block wl-dpick no-print"><summary>${month ? "주요 업무 고르기" : "처리 내역에 따로 실을 업무 고르기"}</summary><p class="meta">${say(month ? `고른 업무부터 싣고, 1쪽이 찰 때까지 시스템이 채웁니다. ${MAIN_RULE}` : "업무 구분마다 두 가지까지 따로 한 줄로 싣습니다. 고르지 않으면 조치나 결과를 적은 업무를 시스템이 고릅니다.")}</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.es.length)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
 }
 /** 작성·수신에 적을 부서·이름·직함(사용자 2026-12-25). 한 번 적으면 다음 보고에도 쓴다. */
 export function whoHtml(wl: Worklog): string {
   const row = (k: "from" | "to", name: string) => { const w = wl.paper?.[k]; const f = (n: "dept" | "name" | "title", label: string, d = "") => `<label class="ed-field">${label}<input name="${k}-${n}" value="${esc(w ? w[n] : d)}" maxlength="40" autocomplete="off"></label>`;
     return `<fieldset class="wl-who"><legend>${name}</legend>${f("dept", "부서")}${f("name", "이름")}${f("title", "직함", WHO_DEFAULT[k])}</fieldset>`; };
-  return `<h2>작성·수신 정보</h2><p class="meta">업무 보고의 「작성 / 수신」 칸에 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.</p>${row("from", "작성")}${row("to", "수신")}
+  return `<h2>작성·수신 정보</h2><p class="meta">${sayHtml(`업무 보고의 「작성 / 수신」 칸에 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.`)}</p>${row("from", "작성")}${row("to", "수신")}
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn" formnovalidate>취소</button></div>`;
 }
 /** 안 바뀐 쪽은 앞에 적은 시각을 그대로 둔다: 두 기기에서 한쪽씩 고쳐도 합칠 때 둘 다 남게. */
@@ -201,7 +202,7 @@ export function yearPicksHtml(wl: Worklog, r: Report, first?: FirstPage) {
   const dateOf = (u: Work) => { const d = dayOf(u); return d.slice(0, 4) === r.start.slice(0, 4) ? md(d) : dottedDate(d); };   // 지난해에 적은 업무가 올해 일로 읽히지 않게
   const noteOf = (u: Work) => { const t = bigOf(u), xs = [...mainWhy(u, wl, r.end).why, ...(t ? [`큰일 「${t}」에 들어감`] : [])]; return xs.length ? ` <span class="meta">${esc(xs.join(" · "))}</span>` : ""; };
   const row = (u: Work, i: number) => { const mine = i < on.length; return `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${mine ? " checked" : ""}> <span class="meta">${dateOf(u)}</span> ${esc(u.title)}</label>${noteOf(u)}${mine ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : first?.auto.has(u.key) ? `<span class="wl-acts"><button type="button" class="link-btn" data-pickout="${esc(u.key)}">싣지 않기</button></span>` : out.has(u.key) ? `<span class="wl-acts meta">싣지 않음</span>` : ""}</li>`; };
-  return `<details class="rv-picks no-print"><summary>연간 보고에 먼저 실을 업무 고르기 (${cnt(list.length)}건 중 ${cnt(on.length)}건 고름)</summary><p class="meta">날짜순입니다. 체크한 업무는 목록 맨 위로 올라가 1쪽에 먼저 실리고, 남는 자리는 시스템이 채웁니다. ${MAIN_RULE} 채우지 않을 업무는 「싣지 않기」를 누릅니다. 다 싣지 못한 업무는 「날짜별 내역」에서 봅니다.</p>${on.length || out.size ? `<p class="wl-pickall"><button type="button" class="link-btn" data-pickauto>자동으로 고르기</button></p>` : ""}<ol class="wl-list">${list.map(row).join("")}</ol></details>`;
+  return `<details class="rv-picks no-print"><summary>연간 보고에 먼저 실을 업무 고르기 (${cnt(list.length)}건 중 ${cnt(on.length)}건 고름)</summary><p class="meta">${say(`날짜순입니다. 체크한 업무는 목록 맨 위로 올라가 1쪽에 먼저 실리고, 남는 자리는 시스템이 채웁니다. ${MAIN_RULE} 채우지 않을 업무는 「싣지 않기」를 누릅니다. 다 싣지 못한 업무는 「날짜별 내역」에서 봅니다.`)}</p>${on.length || out.size ? `<p class="wl-pickall"><button type="button" class="link-btn" data-pickauto>자동으로 고르기</button></p>` : ""}<ol class="wl-list">${list.map(row).join("")}</ol></details>`;
 }
 
 /** 저장이 막힌 오류 글 → 그 칸의 이름(적기 창 3탭에서 그 칸이 든 탭을 열고 초점). 위에서부터 먼저 맞는 것. 못 가리면 ""(지금 탭 그대로).

@@ -115,7 +115,7 @@
 .csh-mine > thead > tr > th.act { width: 96px; }
 .csh:is(.csh-chk, .csh-mine) > tbody > tr > td.act { text-align: right; white-space: nowrap; }
 .csh-chk td.act .btn + .btn { margin-left: 6px; }
-.chk-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.chk-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* 엑셀 올리기·백업(.csh-up) */
 .csh-up > thead > tr > th:first-child { width: 210px; }
 .csh-up > thead > tr > th.t { width: 27%; }
@@ -226,7 +226,6 @@
   .w-t td.c-name { max-width: none; white-space: normal; }
   .page table.w-alert td.c-name > small { display: inline; margin-left: 8px; }
 }
-.w-how > summary { cursor: pointer; }
 .w-notes-form .own-loans-t input { width: 100%; }
 .csh .neg { color: var(--bad); }
 .csh > tfoot > tr:not(.sum) > td.wy { font-weight: 400; }
@@ -484,7 +483,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   #r-o-stages > p.meta:first-child { display: none; }
   #r-o-stages > details.how { display: inline-block; vertical-align: top; margin-right: 18px; }
   [data-ft="stages"] td details.how { display: inline-block; vertical-align: top; margin: 0 0 0 8px; }
-  [data-ft="stages"] td details.how[open] p { white-space: normal; width: 280px; margin: 2px 0 0; }
+  [data-ft="stages"] td details.how[open] :is(th, td) { white-space: normal; }
 }
 /* ── 내려도 붙어 있는 표 제목 줄: 바탕을 채워 아래로 지나가는 내용과 글자가 겹치지 않게(사용자 2026-12-02 「표 제목과 내린 내용이 겹쳐 보인다」).
    19-ink-line 의 background: none 보다 뒤·더 좁게 잡는다. 인쇄는 붙지 않으니 화면에서만. ── */

@@ -19,6 +19,7 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
     const cell = td.cloneNode(true) as HTMLElement;
     cell.querySelectorAll("button.cs-b").forEach((b) => b.replaceWith(...Array.from(b.childNodes)));
     cell.querySelectorAll("small").forEach((x) => { const s = document.createElement("span"); s.className = "sub"; s.append(...Array.from(x.childNodes)); x.replaceWith(s); });
+    cell.querySelectorAll<HTMLDetailsElement>("details.how").forEach((d) => { d.open = true; });
     const html = cell.innerHTML.trim();
     if (!html || !td.textContent?.trim()) return;
     out.push({ head, html });
@@ -26,12 +27,20 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
   return out;
 }
 
-/** 표 한 줄 서랍의 본문(근거 전표 앞까지). 프로젝트 줄(foldHow)은 숫자 → 차이 까닭 → 계산 방법(접기) 순서(2026-12-04 제안서 4번: 계산식 문단이 맨 위를 차지하고 까닭은 없었음). */
-export function rowBody(o: { pairs: { head: string; html: string }[]; how?: string; why?: string; whyHref?: string; foldHow?: boolean }): string {
+/** 표 한 줄 서랍의 본문(근거 전표 앞까지). how = 계산 방법 표(calc/how.ts howTable 로 그린 HTML). 프로젝트 줄(foldHow)은 숫자 → 차이 까닭 → 계산 방법(접기) 순서(2026-12-04 제안서 4번: 계산식 문단이 맨 위를 차지하고 까닭은 없었음). */
+export function rowBody(o: { pairs: { head: string; html: string }[]; how?: string | undefined; why?: string; whyHref?: string; foldHow?: boolean }): string {
   const dl = `<dl class="proof-dl">${o.pairs.map((p) => `<dt>${esc(p.head)}</dt><dd>${p.html}</dd>`).join("")}</dl>`;
-  if (!o.foldHow) return `${o.how ? `<p class="proof-how">${esc(o.how)}</p>` : ""}\n${dl}`;
+  if (!o.foldHow) return `${o.how ? `<div class="proof-how">${o.how}</div>` : ""}\n${dl}`;
   const why = o.why ? `<h3 class="proof-why">차이 사유 <small>추정 원인 · 금액 큰 순</small></h3>${o.why}${o.whyHref ? `<p class="proof-go"><a class="btn sm" href="${esc(o.whyHref)}">차이 사유 화면에서 이 프로젝트 보기</a></p>` : ""}` : "";
-  return `${dl}${why}${o.how ? `<details class="proof-howd"><summary>계산 방법</summary><p class="proof-how">${esc(o.how)}</p></details>` : ""}`;
+  return `${dl}${why}${o.how ? `<details class="proof-howd"><summary>계산 방법</summary><div class="proof-how">${o.how}</div></details>` : ""}`;
+}
+
+/** 서랍에 넣을 계산 방법 표. 줄 안에 제 것이 있으면 그 칸의 값으로 이미 보이므로 넣지 않고, 다음은 표를 감싼 부분([data-how])의 것, 다음은 그 칸 전체의 것(다른 줄에 딸린 것은 이 줄 것이 아니다). */
+export function howOf(row: HTMLTableRowElement, sec: Element | null): string | undefined {
+  if (row.querySelector("details.how")) return undefined;
+  const src = row.closest("[data-how]")?.querySelector<HTMLTemplateElement>(":scope > template.how-src");
+  if (src) return src.innerHTML;
+  return Array.from(sec?.querySelectorAll("details.how > table.how-t") ?? []).find((t) => !t.closest("details.how")!.closest("tr"))?.outerHTML;
 }
 
 /** 프로젝트 줄(proj-·gap-)이면 그 프로젝트의 차이 까닭 줄(#r-gap-…)을 찾는다. 링크가 번호로 오기도 해 번호(data-code)로도 찾는다. */
@@ -111,11 +120,9 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[], checkOf: 
   /** 표 한 줄: 그 줄의 값(머리칸 ↔ 값) · 계산 방법 · 근거 분개장 줄. */
   function openRow(row: HTMLTableRowElement, ref: string | null) {
     const pairs = rowPairs(row);
-    const name = pairs.slice(0, 2).map((p) => p.html.replace(/<span class="sub">.*?<\/span>/g, "").replace(/<[^>]+>/g, "").trim()).filter(Boolean).join(" ");
+    const name = pairs.slice(0, 2).map((p) => p.html.replace(/<span class="sub">.*?<\/span>|<details[\s\S]*?<\/details>/g, "").replace(/<[^>]+>/g, "").trim()).filter(Boolean).join(" ");
     const sec = row.closest("section, .opart, .own-sec");
-    // 계산 방법: 줄이 든 부분(연도 칸 등)이 data-how 를 가지면 그것, 아니면 그 칸에 그려진 「계산 방법」 접기.
-    const pane = row.closest<HTMLElement>("[data-how]");
-    const how = (pane && sec?.contains(pane) ? pane.dataset.how : sec?.querySelector<HTMLElement>("details.how p, .how p")?.textContent)?.trim();
+    const how = howOf(row, sec);
     const h = sec?.querySelector("h2:not(.vh), h3:not(.vh)")?.textContent?.trim() ?? sec?.querySelector("h2, h3")?.textContent?.trim();
     const ev = ref ? document.getElementById(`ev-${ref}`) : null;
     const evTable = ev?.querySelector("table.ev")?.outerHTML ?? "";

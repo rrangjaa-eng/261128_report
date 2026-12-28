@@ -55,7 +55,7 @@ export function shareholderCsvAnswers(text: string): { answers: Record<string, s
     const fin = n(r["다른금융소득"]); if (fin !== undefined) out[`sh_${i}_fin`] = fin;
     const other = n(r["그밖소득"]); if (other !== undefined) out[`sh_${i}_other`] = other;
   });
-  return { answers: out, note: `${cnt(rows.length)}명을 반영했습니다.${pick ? ` 회사 급여를 받는 ${cnt(pick)}명은 사원 목록에서 골라 주세요.` : ""}` };
+  return { answers: out, note: `${cnt(rows.length)}명을 반영했습니다.${pick ? `\n회사 급여를 받는 ${cnt(pick)}명은 사원 목록에서 골라 주세요.` : ""}` };
 }
 
 /** 고정자산.csv(기준연도,자산,계정,취득일,취득가,상각률,…,당기상각) → 그해 감가상각비 합(depAnnual)과 차량운반구 몫(depCar). */
@@ -101,7 +101,7 @@ export function dividendSettingsAnswers(text: string): Out {
   else if (car === "승용차 없음") { a.carKind = "승용차 아님"; used.add("승용차기록"); }
   const min = n(s.get("최소보유현금")); if (min !== undefined) { store.minCash = min; used.add("최소보유현금"); }
   const skipped = [...s.keys()].filter((k) => !used.has(k));
-  return { answers: a, store, skipped, note: `배당설정 ${cnt(used.size)}개 항목을 반영했습니다.${skipped.length ? ` 반영하지 않은 항목: ${skipped.join("·")}(장부·정관·작년 신고서 칸에서 읽거나 「미확인」).` : ""}` };
+  return { answers: a, store, skipped, note: `배당설정 ${cnt(used.size)}개 항목을 반영했습니다.${skipped.length ? `\n반영하지 않은 항목: ${skipped.join("·")}(장부·정관·작년 신고서 칸에서 읽거나 「미확인」).` : ""}` };
 }
 
 const CREDIT_PICK: [string, string, readonly string[]][] = [
@@ -121,7 +121,7 @@ export function creditSettingsAnswers(text: string): Out {
   for (const [from, to] of CREDIT_NUM) { const v = num(s.get(from)); if (v !== undefined) { a[to] = v; used.add(from); } }
   for (const [from, to] of [["설립일", "founded"], ["작년_평가일", "cr_lastDate"]] as const) { const v = s.get(from); if (v && isDate(v)) { a[to] = v; used.add(from); } }
   const skipped = [...s.keys()].filter((k) => !used.has(k));
-  return { answers: a, skipped, note: `신용평가 ${cnt(used.size)}개 항목을 반영했습니다.${skipped.length ? ` 넣지 않은 항목: ${skipped.join("·")}.` : ""}` };
+  return { answers: a, skipped, note: `신용평가 ${cnt(used.size)}개 항목을 반영했습니다.${skipped.length ? `\n넣지 않은 항목: ${skipped.join("·")}.` : ""}` };
 }
 
 /** 파일 이름 → 종류. 가져오지 않는 파일은 까닭을 돌려준다. */
