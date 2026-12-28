@@ -5,10 +5,10 @@ import { diffText, flagCount, renderWatch, rowIdOf, unitText, watchPanel, type W
 
 const row = (o: Partial<WatchRow>): WatchRow => ({ key: "k", group: "비용", label: "항목", now: 1, prev: 1, unit: "원", flag: null, say: "", why: "", ...o });
 const D: WatchDetail = { cols: [{ label: "계정", unit: null }, { label: "올해", unit: "원" }, { label: "몫", unit: "%", part: "달마다" }], how: "올해에서 작년을 뺍니다.",
-  rows: [{ key: "831", cells: ["지급수수료", 1_234_567, 0.123], flag: "주의", why: "작년보다 <3배> 늘었습니다." }, { key: "812", cells: ["여비", null, null], flag: null }] };
+  rows: [{ key: "831", cells: ["지급수수료", 1_234_567, 0.123], flag: "주의" }, { key: "812", cells: ["여비", null, null], flag: null }] };
 const E = readWatchNotes(null);
 const ctx = (rows: WatchRow[], o: Partial<WatchCtx> = {}, detail: Watch["detail"] = () => D): WatchCtx =>
-  ({ w: { rows, detail }, notes: E, year: "2026", to: 11, last: 11, saved: null, ...o });
+  ({ w: { rows, detail }, notes: E, year: "2026", to: 11, last: 11, saved: null, won: false, ...o });
 const paneOf = (h: string, k: string) => h.split(/(?=<div data-span-pane=")/).filter((x) => x.startsWith(`<div data-span-pane="${k}"`)).join("");
 const lineOf = (h: string, x: string) => new RegExp(`<tr class="csh-x[^>]*data-x="${x}"[\\s\\S]*?</tr>`).exec(h)?.[0] ?? "";
 
@@ -107,7 +107,7 @@ describe("펼친 줄", () => {
     expect(b).toContain("지급수수료, 왜 늘었나");
     expect(b).toContain('data-by="거래처"');
     expect(b).toMatch(/data-by="팀"[^>]*><p class="meta">나눠 볼 줄이 없습니다/);
-    expect(b).toMatch(/class="pick is-sel" data-pick="831"/);
+    expect(b).toMatch(/class="pick is-sel nd" data-pick="831"/);
   });
   it("까닭 표가 없는 항목은 줄을 고를 수 없다", () => {
     const h = watchPanel(ctx([row({})]), "c-k", null)!;
@@ -115,11 +115,30 @@ describe("펼친 줄", () => {
     expect(h).toContain("1,234,567");
     expect(h).toContain("12.3%");
   });
-  it("「주의」 줄의 까닭은 그 표 바로 위에 줄 이름과 함께, 주의가 없으면 없다", () => {
-    const h = watchPanel(ctx([row({})]), "a-k", null)!;
-    expect(h).toContain('<ul class="w-flags"><li><b>지급수수료</b> 작년보다 &lt;3배&gt; 늘었습니다.</li></ul>');
-    expect(h.indexOf("w-flags")).toBeLessThan(h.indexOf("<table"));
-    expect(watchPanel(ctx([row({})], {}, () => ({ ...D, rows: [D.rows[1]!] })), "a-k", null)).not.toContain("w-flags");
+  it("「주의」 줄은 노란 줄, 설명은 표 위에 한 번만", () => {
+    const h = watchPanel(ctx([row({})], {}, () => ({ ...D, alert: { note: "노란 줄은 <늘어난> 것입니다." } })), "a-k", null)!;
+    expect(h.split("노란 줄은 &lt;늘어난&gt; 것입니다.")).toHaveLength(2);
+    expect(h.indexOf("노란 줄은")).toBeLessThan(h.indexOf("<table"));
+    expect(h).toMatch(/<tr data-ft-row class="nd">\s*<td class="c-name" title="지급수수료"><span class="tag">주의/);
+    expect(h).not.toContain("data-won");
+  });
+  describe("까닭 표(alert.table)", () => {
+    const A: WatchDetail = { ...D, rows: [D.rows[1]!], alert: { note: "두 해를 견줍니다.", table: { title: "매출보다 빨리 늘어난 계정", rest: "모든 계정", cols: [{ label: "계정", unit: null }, { label: "늘어난 금액", unit: "원" }, { label: "가장 많이 늘어난 거래처", unit: null }],
+      rows: [{ key: "831", cells: [{ t: "지급수수료", sub: "3월 한 달에만" }, 123_456_789, { t: "가 <상사>", up: 23_456_789 }], flag: "주의" }] } } };
+    const h = (won: boolean) => watchPanel(ctx([row({})], { won }, () => A), "a-k", null)!;
+    it("금액은 만 원 단위, 단추를 누르면 원 단위. 줄이면 원 단위는 칸에 올려 본다", () => {
+      expect(h(false)).toContain('title="123,456,789원">1억 2,346만</td>');
+      expect(h(false)).toContain("<small>+2,346만</small>");
+      expect(h(false)).toMatch(/<button[^>]*data-won[^>]*>원 단위로 보기</);
+      expect(h(true)).toContain(">123,456,789</td>");
+      expect(h(true)).toContain("<small>+23,456,789</small>");
+      expect(h(true)).toMatch(/<button[^>]*data-won[^>]*>만 원 단위로 보기</);
+    });
+    it("표 제목, 이름 아래 작은 글자, 그 아래 원래 표 제목 순서", () => {
+      const at = ["두 해를 견줍니다.", "매출보다 빨리 늘어난 계정", "<small>3월 한 달에만</small>", "가 &lt;상사&gt;", "모든 계정", "여비"].map((t) => h(false).indexOf(t));
+      expect(at.every((x) => x >= 0)).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+    });
   });
   it("먼저 알아야 할 것은 표 위, 덧붙는 표는 표 아래, 계산 방법은 끝", () => {
     const h = watchPanel(ctx([row({})], {}, () => ({ ...D, caution: "작년은 3달뿐입니다.", extra: [{ title: "넣은 조건", cols: D.cols, rows: [] }] })), "a-k", null)!;
