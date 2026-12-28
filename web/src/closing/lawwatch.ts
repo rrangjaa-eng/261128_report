@@ -14,9 +14,9 @@ const UNITS: [string, number][] = [["조", 1e12], ["억", 1e8], ["만", 1e4]];
 /** '1천450' → 1450, '800' → 800, '3천' → 3000. 빈 글은 1(「천만」의 앞). */
 function small(t: string): number {
   if (!t) return 1;
-  let m = /^(\d*)천(\d*)$/.exec(t);
+  let m = /^(\d*(?:\.\d+)?)천(\d*)$/.exec(t);
   if (m) return Number(m[1] || 1) * 1000 + Number(m[2] || 0);
-  m = /^(\d*)백(\d*)$/.exec(t);
+  m = /^(\d*(?:\.\d+)?)백(\d*)$/.exec(t);
   if (m) return Number(m[1] || 1) * 100 + Number(m[2] || 0);
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : 0;
 }
