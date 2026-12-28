@@ -1,5 +1,6 @@
 // 결산·세금 화면(시안 승인 2026-12-28): 위에서 서류를 고르면 재무제표·결산표 모양의 표가 나오고, 줄을 누르면 까닭과 쓴 값이 바로 아래 펴진다.
 // 여기서는 배치와 움직임만 한다. 줄과 금액은 docs.ts(결산 모델을 읽기만), 고치는 칸은 「정한 값」 한 장(values.ts·valuesview.ts)에만 있다.
+import { say, sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import { amt, cnt } from "../calc/money";
 import { caret, lowerTable, pair, revealInSheet } from "../report/sheet";
@@ -38,7 +39,7 @@ function lineHtml(l: DocLine, cols: DocCol[], by: Map<string, ValueItem>): strin
 /** 칸 너비 이름만: m0 휴대폰에서 숨김 · wn 세율 구간 · wt 글이 긴 칸. */
 const widthOf = (c: DocCol) => { const w = (c.cls ?? "").split(" ").filter((x) => ["m0", "wn", "wt"].includes(x)).join(" "); return w && ` class="${w}"`; };
 function paneHtml(p: DocPane, by: Map<string, ValueItem>): string {
-  return `<section${p.wide ? ` class="w2"` : ""}><h3>${esc(p.title)}${p.noUnit ? "" : "<small>단위: 원</small>"}</h3><p class="tip">${esc(p.tip)}</p><table class="fs"><colgroup><col>${p.cols.map((c) => `<col${widthOf(c)}>`).join("")}</colgroup><thead><tr><th>항목</th>${p.cols.map((c) => `<th class="${c.cls?.split(" ").includes("x") ? "" : "n "}${c.cls ?? ""}">${esc(c.name)}${c.small ? `<small>${esc(c.small)}</small>` : ""}</th>`).join("")}</tr></thead><tbody>${p.lines.map((l) => lineHtml(l, p.cols, by)).join("") || `<tr><td colspan="${p.cols.length + 1}">표에 적을 줄이 없습니다.</td></tr>`}</tbody></table></section>`;
+  return `<section${p.wide ? ` class="w2"` : ""}><h3>${esc(p.title)}${p.noUnit ? "" : "<small>단위: 원</small>"}</h3><p class="tip">${say(p.tip)}</p><table class="fs"><colgroup><col>${p.cols.map((c) => `<col${widthOf(c)}>`).join("")}</colgroup><thead><tr><th>항목</th>${p.cols.map((c) => `<th class="${c.cls?.split(" ").includes("x") ? "" : "n "}${c.cls ?? ""}">${esc(c.name)}${c.small ? `<small>${esc(c.small)}</small>` : ""}</th>`).join("")}</tr></thead><tbody>${p.lines.map((l) => lineHtml(l, p.cols, by)).join("") || `<tr><td colspan="${p.cols.length + 1}">표에 적을 줄이 없습니다.</td></tr>`}</tbody></table></section>`;
 }
 const moreHtml = (xs: DocLine[], by: Map<string, ValueItem>) => (xs.length ? `<section class="w2 fs-more"><h3>함께 볼 자료</h3><p class="tip">표에 줄로 들어가지 않는 계산과 목록입니다.</p><table class="fs"><tbody>${xs.map((l) => lineHtml(l, [], by)).join("")}</tbody></table></section>` : "");
 
@@ -51,12 +52,12 @@ export function renderClosing(m: ClosingModel, v: SheetView = {}): string {
   const size = m.sme ? "중소기업으로 계산했습니다." : "일반 기업으로 계산했습니다(매출이 중소기업 기준을 넘거나 계열사라고 답함).";
   const foot = lowerTable([{ x: "cl-check", label: "결산 숫자 점검", nd: checkNeed, text: `${bad ? `${cnt(m.selfCheck.length)}가지 가운데 ${cnt(bad)}가지를 확인해야 합니다.` : `${cnt(m.selfCheck.length)}가지가 모두 맞습니다.`} ${size}`,
     body: `${selfCheckHtml(m)}${warn ? `<p class="tool-warn">${warn}</p>` : ""}<p class="meta">${size} 장부로 셀 수 있는 것만 반영한 추정값이라 신고 전에 세무사 확인이 필요합니다.</p>` }]);
-  const title = (d: ClosingDoc) => `<div data-part-head="${d.part}"${on || d.part !== part ? " hidden" : ""}><h2>${esc(d.say)}</h2><p>${esc(d.sub)}</p></div>`;
+  const title = (d: ClosingDoc) => `<div data-part-head="${d.part}"${on || d.part !== part ? " hidden" : ""}><h2>${esc(d.say)}</h2><p>${say(d.sub)}</p></div>`;
   const side = `<div class="seg menu-seg" role="group" aria-label="보는 화면"><a class="seg-btn" href="#closing/${part}" data-side="docs"${on ? "" : ' aria-current="true"'}>결과와 계산</a><a class="seg-btn" href="#closing/vals" data-side="vals"${on ? ' aria-current="true"' : ""}>정한 값</a></div>`;
   const pick = PARTS.map(([p]) => { const n = docNeeds(docs[p]).length; return `<button type="button" data-part="${p}" aria-pressed="${p === part}"${n ? ` title="확인할 것 ${cnt(n)}가지"` : ""}>${esc(docs[p].name)}${n ? `<span class="nd-n">${cnt(n)}</span>` : ""}</button>`; }).join("");
   const miss = values.filter((x) => x.need).length;
   return `<div class="closing" data-needs="${needs}" data-year="${m.st.year}"><section class="doc-sec sheet-box" id="${SHEET_ID}" data-fit-root>
-<header><div class="cs-t">${PARTS.map(([p]) => title(docs[p])).join("")}<div data-part-head="vals"${on ? "" : " hidden"}><h2>결산·세금에 쓰는 정한 값</h2><p>고르면 바로 저장합니다. 결산·세금 계산이 쓰는 값은 모두 여기에 있습니다.${miss ? ` 답하지 않은 값이 ${cnt(miss)}개 있습니다.` : ""}</p></div></div>
+<header><div class="cs-t">${PARTS.map(([p]) => title(docs[p])).join("")}<div data-part-head="vals"${on ? "" : " hidden"}><h2>결산·세금에 쓰는 정한 값</h2><p>${sayHtml(`고르면 바로 저장합니다. 결산·세금 계산이 쓰는 값은 모두 여기에 있습니다.${miss ? ` 답하지 않은 값이 ${cnt(miss)}개 있습니다.` : ""}`)}</p></div></div>
 <div class="cs-go no-print"><form class="closing-form cs-pick year">${years}</form>${side}</div></header>
 <div data-docs${on ? " hidden" : ""}><nav class="docs no-print" aria-label="서류 고르기">${pick}</nav>${PARTS.map(([p]) => `<div data-part-body="${p}"${p === part ? "" : " hidden"}><div class="sheets">${docs[p].panes.map((x) => paneHtml(x, by)).join("")}${moreHtml(docs[p].more, by)}</div><!--/${p}--></div>`).join("")}${foot}</div>
 <div data-vals${on ? "" : " hidden"}><div class="vl-tools no-print">${valuesTools()}</div>${valuesHtml(values, { warnings: m.shareholderWarnings, ...v.vals })}</div></section></div>`;

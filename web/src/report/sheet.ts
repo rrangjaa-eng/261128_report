@@ -1,5 +1,6 @@
 // 「메뉴마다 표 한 장」의 공용 부품(사용자 승인 2026-12-25): 줄을 누르면 바로 아래 펼침 · 기간 단추 · 표 아래 한 줄 목록.
 // 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)·자료(dataSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
+import { say } from "../calc/how";
 import { esc, md } from "./format";
 import { keepGet, keepSet } from "../keep";
 import { moreTable } from "../secTabs";
@@ -31,8 +32,8 @@ export function pair(x: string, head: string, cols: number, body: string, attrs 
 /** 표 아래 한 줄: 이름과 요약. body 가 있으면 눌러 펼치고, href 면 그 화면으로 간다. */
 export type LowerRow = { label: string; text: string; /** 확인할 것이 있는 줄(노란 바탕) */ nd?: boolean } & ({ x: string; body: string } | { href: string });
 export const lowerTable = (xs: LowerRow[]): string => `<table class="csh csh-l"><tbody>${xs.map((r) => ("href" in r
-  ? `<tr class="csh-x"><td><a href="${esc(r.href)}">${esc(r.label)}</a></td><td class="wy">${esc(r.text)}</td></tr>`
-  : pair(r.x, `<td>${caret(esc(r.label), r.x)}</td><td class="wy">${esc(r.text)}</td>`, 2, r.body, "", r.nd ? "nd" : ""))).join("")}</tbody></table>`;
+  ? `<tr class="csh-x"><td><a href="${esc(r.href)}">${esc(r.label)}</a></td><td class="wy">${say(r.text)}</td></tr>`
+  : pair(r.x, `<td>${caret(esc(r.label), r.x)}</td><td class="wy">${say(r.text)}</td>`, 2, r.body, "", r.nd ? "nd" : ""))).join("")}</tbody></table>`;
 
 /** 기간(또는 보는 틀) 하나: 단추 이름 · 제목과 한 줄 · 표. 첫 것이 처음 보이는 것. */
 export interface Span { k: string; name: string; title: string; lead: string; html: string; /** 이 기간에서만 보이는 오른쪽 단추 */ go?: string }
@@ -40,7 +41,7 @@ export interface Span { k: string; name: string; title: string; lead: string; ht
 export function sheetBox(id: string, spans: Span[], go: string, foot: string): string {
   const pane = (s: Span, i: number, html: string) => `<div data-span-pane="${s.k}"${i ? " hidden" : ""}>${html}</div>`;
   return `<section class="doc-sec sheet-box" id="${id}" data-fit-root><header>${spans.length > 1 ? `<div class="seg cs-seg no-print" role="group" aria-label="보는 표">${spans.map((s, i) => `<button type="button" class="seg-btn" data-span="${s.k}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div>` : ""}
-<div class="cs-t">${spans.map((s, i) => pane(s, i, `<h2>${esc(s.title)}</h2><p>${esc(s.lead)}</p>`)).join("")}</div>
+<div class="cs-t">${spans.map((s, i) => pane(s, i, `<h2>${esc(s.title)}</h2><p>${say(s.lead)}</p>`)).join("")}</div>
 <div class="cs-go no-print">${go}${spans.map((s, i) => (s.go ? pane(s, i, s.go) : "")).join("")}</div></header>
 ${spans.map((s, i) => pane(s, i, s.html)).join("")}
 ${foot}</section>`;

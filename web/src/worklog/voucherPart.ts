@@ -1,4 +1,5 @@
 // 전표 내역 표(본인 화면에만. 업무 보고 인쇄에는 안 나오고, 「전표 내역 인쇄」로 따로 뽑는다): 확인할 줄의 근거와, 일일 업무 보고 아래 「전표 내역」이 함께 쓴다. 모두 분개장 원문 값 그대로.
+import { sayHtml } from "../calc/how";
 import type { Ledger, LedgerVoucher } from "./ledger";
 import { byTime } from "./drafts";
 import type { LedgerEdit, Worklog } from "./model";
@@ -24,7 +25,7 @@ function editTable(es: LedgerEdit[]): string {
   const rows = es.flatMap((e) => { const hm = seoul(e.at)[1], row = (key: string, kind: string, was: string, now: string) => `<tr><td class="d">${hm}</td><td class="d">${noOf(key)}</td><td>${kind}</td><td>${was}</td><td>${now}</td></tr>`;
     return [...e.changed.map((x) => row(x.key, "고침", rest(x.was), x.now === x.was ? "계정·거래처·금액 같음(다른 칸 바뀜)" : rest(x.now))), ...e.removed.map((x) => row(x.key, "지움", rest(x.was), "-"))]; });
   return grid(["받은 시각", "전표(일자·번호)", "구분", "전 값", "지금 값"], rows)
-    + `<p class="note">고친 시각이 분개장에 없어 분개장을 받은 날에 모읍니다. 계정·차변·대변·거래처·프로젝트·적요 중 하나라도 다르면 고침. ${BASIS}</p>`;
+    + `<p class="note">${sayHtml(`고친 시각이 분개장에 없어 분개장을 받은 날에 모읍니다. 계정·차변·대변·거래처·프로젝트·적요 중 하나라도 다르면 고침. ${BASIS}`)}</p>`;
 }
 
 /** 일일 업무 보고 아래 그날의 전표 내역: 입력한 전표와 고친·지운 전표. 둘 다 없으면 빈 글자. */

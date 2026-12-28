@@ -1,4 +1,5 @@
 // 업무 보고 탭의 「업무 시간」 화면(본인용, 인쇄 안 됨): 주간·월간의 업무 종류별 건수와 시간(사용자 2026-12-25).
+import { sayHtml } from "../calc/how";
 import { esc } from "../report/format";
 import { cnt } from "../calc/money";
 import { addDays, hoursText, md, periodOf } from "./aggregate";
@@ -24,9 +25,9 @@ export function timeHtml(wl: Worklog, lg: Ledger | null, kind: ReportKind, start
 <div><div class="block-head"><h2>업무 종류별 시간</h2><span class="count">합계 ${hoursText(t.min)}</span></div>
 <table class="wl-ttype"><thead><tr><th>업무 종류</th><th class="n">건수</th><th class="n">시간</th><th class="n">${was}</th></tr></thead><tbody>${rows.join("")}</tbody>
 <tfoot><tr><td>합계</td><td class="n">${cnt(t.count + t.vouchers)}건</td><td class="n">${hoursText(t.min)}</td><td class="n">${hoursText(prev.min)}</td></tr></tfoot></table>
-<p class="meta">앞 기록부터 이번 기록까지를 이번 업무의 시간으로 셉니다.${t.unknown ? ` 시각으로 알 수 없는 ${cnt(t.unknown)}건은 건수에만 들어갑니다.` : ""}</p></div>
+<p class="meta">${sayHtml(`앞 기록부터 이번 기록까지를 이번 업무의 시간으로 셉니다.${t.unknown ? ` 시각으로 알 수 없는 ${cnt(t.unknown)}건은 건수에만 들어갑니다.` : ""}`)}</p></div>
 <div><div class="block-head"><h2>${esc(cur.type)}</h2><span class="count">${countText(cur)}</span></div>
-${lines.length ? `<table class="wl-tlines"><thead><tr><th>날짜</th><th>한 일</th><th class="n">시간</th><th></th></tr></thead><tbody>${lines.join("")}</tbody></table>` : `<p class="meta">전표 입력 시각으로만 센 시간입니다. 전표 목록은 일일 업무 보고 아래 「전표 내역 보기」에 있습니다.</p>`}</div>
+${lines.length ? `<table class="wl-tlines"><thead><tr><th>날짜</th><th>한 일</th><th class="n">시간</th><th></th></tr></thead><tbody>${lines.join("")}</tbody></table>` : `<p class="meta">${sayHtml(`전표 입력 시각으로만 센 시간입니다. 전표 목록은 일일 업무 보고 아래 「전표 내역 보기」에 있습니다.`)}</p>`}</div>
 </section>`;
 }
 
@@ -34,7 +35,7 @@ ${lines.length ? `<table class="wl-tlines"><thead><tr><th>날짜</th><th>한 일
 export function timeFixHtml(wl: Worklog, e: Entry): string {
   const g = guessType(e, wl), m = e.minutes;
   return `<h2>업무 종류·시간 고치기</h2><p>${md(e.date)} ${esc(e.text)}</p>
-<label class="ed-field">업무 종류<select name="type">${WORK_TYPES.map((x) => opt(x, x, x === g.type)).join("")}</select></label><p class="meta">시스템이 정한 까닭: ${esc(g.why)}. 바꾸면 같은 표현의 일지가 모두 함께 바뀝니다.</p>
+<label class="ed-field">업무 종류<select name="type">${WORK_TYPES.map((x) => opt(x, x, x === g.type)).join("")}</select></label><p class="meta">${sayHtml(`시스템이 정한 까닭: ${esc(g.why)}. 바꾸면 같은 표현의 일지가 모두 함께 바뀝니다.`)}</p>
 <fieldset class="ed-field"><legend>걸린 시간</legend><input name="h" type="number" min="0" max="24" inputmode="numeric" value="${m === undefined ? "" : Math.floor(m / 60)}" aria-label="시간">시간 <input name="m" type="number" min="0" max="59" inputmode="numeric" value="${m === undefined ? "" : m % 60}" aria-label="분">분</fieldset><p class="meta">비우면 찍힌 시각으로 계산합니다.</p>
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn" formnovalidate>취소</button></div>`;
 }

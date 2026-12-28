@@ -1,6 +1,7 @@
 // 지급 요청 화면 한 장(사용자 승인 2026-12-26): 인트라넷 지급요청서를 이번 출금에 넣는 것 · 안 넣은 것 · 그 뒤에 낼 것 · 이미 낸 것으로 묶는다.
 // 옆 단추 둘(사용자 카드 2026-12-27): 요청 안 올라온 지급(자금계획엔 있는데 요청이 없음, fromCalc planNoRequest) · 매입 증빙 없는 요청(요청은 있는데 미지급금이 없음, 손익의 「장부에 아직 없는 지급 요청」과 같은 목록).
 // 읽기만 한다: 이번 출금 = 대표 주간 보고의 출금(payoutsOf), 노란 줄 = 현황 확인표와 같은 판정(readiness.ts waitingPays·금액을 못 읽은 요청).
+import { say } from "../calc/how";
 import type { PlanNoRequest, ReportModel, RequestRow } from "./model";
 import { payoutsOf, type ViewState } from "./docs";
 import { waitingPays } from "./readiness";
@@ -37,7 +38,7 @@ function missTable(id: string, on: string, rows: MissRow[], names: readonly stri
   const key = (g: number) => `${g}|${names[g]}`, proj = (r: MissRow) => r.projects.map((p) => p.name || p.code).join(", ");
   const row = (r: MissRow): string => {
     const x = `${id}-${esc(r.id)}`, attrs = ` id="r-${x}"${ftAttrs({ q: `${r.client} ${r.projects.map((p) => `${p.code} ${p.name}`).join(" ")} ${r.what}`, s: { name: r.client, date: r.on, proj: r.projects[0]?.code ?? null, what: r.what, due: r.due, amt: r.amount }, by: { when: key(r.g) } })}`;
-    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd(on, day(r.on ?? undefined))}${tTd("프로젝트", proj(r) || "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(r.due ?? undefined), " now")}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${r.bold ? `<b>${esc(r.bold)}</b> ` : ""}${esc(r.why ?? "")}</td>`, 7,
+    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd(on, day(r.on ?? undefined))}${tTd("프로젝트", proj(r) || "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(r.due ?? undefined), " now")}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${r.bold ? `<b>${esc(r.bold)}</b> ` : ""}${say(r.why ?? "")}</td>`, 7,
       calcBox(`${tr("프로젝트", projLinks(r.projects))}${tr("내용", esc(r.what) || "—")}${tr(on, day(r.on ?? undefined))}${tr("낼 날", day(r.due ?? undefined))}${r.more ?? ""}`), attrs, `kid${r.bold ? " nd" : ""}`);
   };
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;

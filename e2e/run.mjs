@@ -231,7 +231,7 @@ async function withExtension(vp) {
         const wr = box.firstElementChild, pad = getComputedStyle(wr).paddingRight; wr.style.paddingRight = `${parseFloat(pad) + 1}px`; setTimeout(() => { wr.style.paddingRight = ""; }, 20);   // 너비를 한 번 흔들어 탭 나눔을 다시 재게
         return new Promise((ok) => setTimeout(() => ok({ over: [...box.querySelectorAll("table")].filter((t) => visible(t) && t.getBoundingClientRect().right > end + 2).map((t) => Math.round(t.getBoundingClientRect().right - end)), split: window.__splitCells(box),
           narrow: [...box.querySelectorAll(".w-detail tbody td:first-child")].filter((td) => visible(td) && !/^\d+월/.test(td.textContent) && td.clientWidth < 80 && td.scrollWidth > td.clientWidth + 1).length,
-          how: !!box.querySelector(".w-how") }), 60));
+          how: !!box.querySelector("details.how") }), 60));
       }, k.slice("#watch/".length));
       if (r.closed) { problems.push(`${k} 줄이 안 펴짐`); continue; }
       if (!r.how) problems.push(`${k} 계산 방법이 없음`);

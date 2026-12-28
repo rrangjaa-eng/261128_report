@@ -6,6 +6,7 @@ import { ftAttrs, ftWrap } from "../report/filterTable";
 import { esc } from "../report/format";
 import { caret, ghName, nTd, pair, sheetBox, th, type Span } from "../report/sheet";
 import { notesFormHtml } from "./notesForm";
+import { howBox, sayHtml, say } from "../calc/how";
 
 export const SHEET_ID = "r-watch-t";
 export interface WatchCtx {
@@ -51,7 +52,7 @@ const NOT_BY_MONTH = "입금까지 걸린 날, 손익분기 매출, 프로젝트
 function rowsTable(c: WatchCtx, id: "chg" | "all", rows: readonly WatchRow[], foot: string): string {
   const groups = [...new Set(c.w!.rows.map((r) => r.group))], two = hasPrev2(c);
   const tr = rows.map((r) => { const x = `${id === "chg" ? "c" : "a"}-${r.key}`;
-    return pair(x, `<td title="${esc(r.label)}">${caret(esc(r.label), x)}</td>${nTd("지금", unitText(r.now, r.unit), " tot")}${nTd("작년", unitText(r.prev, r.unit))}${two ? nTd("재작년", unitText(r.prev2 ?? null, r.unit)) : ""}${nTd(DIFF(two), diffText(r))}<td class="wy">${r.say ? `<b>${esc(r.say)}</b> ` : ""}${esc(r.why)}</td>`,
+    return pair(x, `<td title="${esc(r.label)}">${caret(esc(r.label), x)}</td>${nTd("지금", unitText(r.now, r.unit), " tot")}${nTd("작년", unitText(r.prev, r.unit))}${two ? nTd("재작년", unitText(r.prev2 ?? null, r.unit)) : ""}${nTd(DIFF(two), diffText(r))}<td class="wy">${r.say ? `<b>${esc(r.say)}</b> ` : ""}${say(r.why)}</td>`,
       two ? 6 : 5, "", ftAttrs({ q: `${r.label} ${OLD_NAMES[r.key] ?? ""}`, by: { g: `${groups.indexOf(r.group) + 1}|${r.group}` } }), r.flag ? "kid nd" : "kid"); }).join("");
   return ftWrap(`watch-${id}`, { find: "항목 이름", ph: "항목 이름", by: { options: [{ k: "g", label: "묶음" }], shut: [], head: `<tr class="ft-gh sum">${ghName("개")}<td class="n tot"></td>${`<td class="n"></td>`.repeat(two ? 3 : 2)}<td class="wy"></td></tr>` } },
     `<table class="csh csh-t csh-watch">${head(two)}<tbody>${tr}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`);
@@ -81,7 +82,7 @@ export function renderWatch(c: WatchCtx): string {
   const note = c.to === c.last ? "" : `<p class="meta">${NOT_BY_MONTH}</p>`;
   return sheetBox(SHEET_ID, [
     { k: "chg", name: "달라진 것", title: "작년보다 눈에 띄게 달라진 것", lead, go: monthPick(c, "chg"),
-      html: (big.length ? rowsTable(c, "chg", big, foot) : `<p class="meta">눈에 띄게 달라진 것이 없습니다. ${left.map(([t, n]) => `${t} ${cnt(n)}개`).join(", ")}는 「${all}」에서 봅니다.</p>`) + note },
+      html: (big.length ? rowsTable(c, "chg", big, foot) : `<p class="meta">${sayHtml(`눈에 띄게 달라진 것이 없습니다. ${left.map(([t, n]) => `${t} ${cnt(n)}개`).join(", ")}는 「${all}」에서 봅니다.`)}</p>`) + note },
     { k: "all", name: all, title: "경영에서 살필 항목 전부", lead, go: monthPick(c, "all"), html: rowsTable(c, "all", rows, "") + note },
     notesSpan(c),
   ], "", "");
@@ -108,7 +109,7 @@ const table = (cls: string, pk: string, d: Pick<WatchTable, "cols" | "rows">, { 
 /** 표 위: 「주의」를 정한 비교 한 줄(한 번만)과, 까닭 표가 따로 있으면 그 표와 아래 원래 표의 제목. */
 function alertHtml(d: WatchTable, pk: string, won: boolean): string {
   const a = d.alert, t = a?.table;
-  return a ? `<p class="w-note">${esc(a.note)}</p>${t ? `<div class="w-ah"><h3>${esc(t.title)}</h3><button type="button" class="tool-btn no-print" data-won>${won ? "만 원 단위로 보기" : "원 단위로 보기"}</button></div>${table("w-t w-alert", `${pk}|alert`, t, { short: !won })}<h3>${esc(t.rest)}</h3>` : ""}` : "";
+  return a ? `<p class="w-note">${say(a.note)}</p>${t ? `<div class="w-ah"><h3>${esc(t.title)}</h3><button type="button" class="tool-btn no-print" data-won>${won ? "만 원 단위로 보기" : "원 단위로 보기"}</button></div>${table("w-t w-alert", `${pk}|alert`, t, { short: !won })}<h3>${esc(t.rest)}</h3>` : ""}` : "";
 }
 
 /** 펼친 줄의 내용. pick = 자세히 표에서 고른 줄. 직접 적는 값의 줄은 이미 그려 둔 것 그대로라 null. */
@@ -123,5 +124,5 @@ export function watchPanel(c: WatchCtx, x: string, pick: string | null): string 
     : d.pickWhy && d.rows.length ? none(esc(d.pickWhy.hint)) : "";
   const extra = (d.extra ?? []).map((t) => `<h3>${esc(t.title)}</h3>${alertHtml(t, `${pk}|${t.title}`, c.won)}${t.rows.length ? table("w-t", `${pk}|${t.title}`, t) : none("넣은 것이 없습니다.")}`).join("");
   const notes = (d.notes ?? []).map((n) => `<button type="button" class="tool-btn" data-wnote="${n.kind}">${esc(NOTE_SPECS[n.kind].name)} 적기</button>`).join(" ");
-  return `${d.caution ? none(esc(d.caution)) : ""}${alertHtml(d, pk, c.won)}${d.rows.length ? table("w-t w-detail", pk, d, d.pickWhy ? { pick } : {}) : none("해당하는 줄이 없습니다.")}${why}${extra}${notes ? `<p class="no-print">${notes}</p>` : ""}<details class="meta w-how"><summary>계산 방법</summary>${esc(d.how)}</details>`;
+  return `${d.caution ? none(esc(d.caution)) : ""}${alertHtml(d, pk, c.won)}${d.rows.length ? table("w-t w-detail", pk, d, d.pickWhy ? { pick } : {}) : none("해당하는 줄이 없습니다.")}${why}${extra}${notes ? `<p class="no-print">${notes}</p>` : ""}${howBox(d.how)}`;
 }

@@ -5,14 +5,13 @@ import { ftAttrs, ftSort, ftWrap } from "../report/filterTable";
 import { STAGE_ORDER, STALL_KINDS, type StageResult, type StallKind } from "./stages";
 import { toIso } from "./util";
 import { amt, cnt } from "./money";
+import { howBox, howRows, howTable, sayHtml } from "./how";
 
 const iso = toIso;
-const how = (t: string) => `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(t)}</p></details>`;
 
 export function stagesView(s: StageResult): string {
   const stalled = s.rows.filter((r) => r.stalled).length;
-  const summary = `<p class="meta">진행 중 프로젝트 ${cnt(s.included)}개를 반영했습니다${s.includeDone ? "(완료된 프로젝트 포함)" : ` · 완료된 프로젝트 ${cnt(s.excludedDone)}개는 제외했습니다`}. `
-    + `기준일(장부일) ${iso(s.asOf)}, 마지막 움직임 뒤 ${s.stallDays}일 이상이면 멈춤 · 멈춘 프로젝트 ${cnt(stalled)}개.</p>`;
+  const summary = howTable(howRows(["반영한 프로젝트", `진행 중 ${cnt(s.included)}개`, s.includeDone ? "완료된 프로젝트 포함" : `완료된 ${cnt(s.excludedDone)}개는 제외`], ["멈춘 프로젝트", `${cnt(stalled)}개`, `기준일(장부일) ${iso(s.asOf)}에 마지막 움직임 뒤 ${s.stallDays}일 이상`]));
   const kinds = s.byKind.length
     ? table(["정체 유형", "용어 설명", "권장 행동", "수|n"], s.byKind.map(({ kind, n }) => {
       const k = STALL_KINDS[kind];
@@ -36,15 +35,15 @@ export function stagesView(s: StageResult): string {
       + `<td data-l="단계" title="${esc(r.stageWhy)}">${esc(r.stage)}<span class="sub">${esc(r.stageWhy)}</span></td>`
       + `<td class="n" data-l="견적">${r.quote === null ? "—" : amt(r.quote)}</td><td class="n" data-l="장부 매출">${amt(r.revenue)}</td><td class="n" data-l="장부 원가">${amt(r.cost)}</td>`
       + `<td data-l="마지막 움직임">${r.lastMove ? `${iso(r.lastMove)}<span class="sub">${esc(r.lastMoveFrom ?? "")}</span>` : "—"}</td>`
-      + `<td class="n" data-l="멈춘 지(일)">${dayCell}</td><td data-l="정체 유형">${kindCell}${how(r.how)}</td></tr>`;
+      + `<td class="n" data-l="멈춘 지(일)">${dayCell}</td><td data-l="정체 유형">${kindCell}${howBox(r.how)}</td></tr>`;
   });
   const tbl = table([ftSort("번호", "code", 1), ftSort("이름", "name", 1), ftSort("팀", "team", 1), ftSort("단계", "stage", 1),
     `${ftSort("견적", "quote")}|n`, `${ftSort("장부 매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, ftSort("마지막 움직임", "last"), `${ftSort("멈춘 지(일)", "days")}|n`, ftSort("정체 유형", "kind", 1)], rows);
   return `<section id="r-o-stages">
-<p class="meta">프로젝트마다 지금 어느 단계인지(견적 → 원가 → 매출 계산서)와, 마지막 전표·지급요청 뒤 오래 움직임이 없는 곳을 장부와 지급요청으로만 봅니다.</p>
+<p class="meta">${sayHtml(`프로젝트마다 지금 어느 단계인지(견적 → 원가 → 매출 계산서)와, 마지막 전표·지급요청 뒤 오래 움직임이 없는 곳을 장부와 지급요청으로만 봅니다.`)}</p>
 ${summary}
 ${s.byKind.length ? `<details class="how stage-kinds"><summary>정체 유형 설명·권장 행동</summary>${kinds}</details>` : kinds}
-${how(s.how)}
+${howBox(s.how)}
 ${ftWrap("stages", { chips, find: "번호·이름·팀·단계", stack: true, group: teams.length > 1 ? { label: "팀", options: teams } : undefined }, tbl)}
 </section>`;
 }

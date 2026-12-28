@@ -245,7 +245,7 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
     detail: (parts.length ? parts.join(", ") + "." : "모두 짝이 맞습니다.") + tail,
     evidence: {
       facts: [
-        ["견준 것", "아직 안 나간 지급 요청 ↔ 위하고 자금계획 지급(같은 거래처코드·같은 금액), 남아 있는 지난 자금계획 ↔ 장부에서 이미 끝났는지(원전표·거래처 잔액, 예상 출금과 같은 판정)"],
+        ["견준 것", "아직 안 나간 지급 요청 ↔ 위하고 자금계획 지급(같은 거래처코드·같은 금액)\n남아 있는 지난 자금계획 ↔ 장부에서 이미 끝났는지(원전표·거래처 잔액, 예상 출금과 같은 판정)"],
         ["자금계획과 짝 지은 요청", `${cnt(rp.matched.length)}건`],
         ["자금계획에 없는 요청", `${cnt(rp.requestsNotInPlan.length)}건 · ${wonT(rp.requestsNotInPlan.reduce((t, q) => t + q.amount, 0), "모름")}`],
         ["자금계획 후보가 여럿", `${cnt(rp.ambiguous.length)}건`],

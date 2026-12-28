@@ -62,8 +62,8 @@ describe("자금 가정 바꿔 보기", () => {
     const h = whatIfResult(m, st(), w({ delayDays: 14 }));
     expect(h).toContain("<table");
     expect((h.match(/<tr><td>/g) ?? []).length).toBe(m.fourWeeks.weeks.length);
-    expect(h).toContain("계산:");
-    expect(h).toContain("저장되지 않습니다");
+    expect(h).toContain('<table class="how-t">');
+    expect(h).toContain("<th>저장</th><td>안 함</td>");
     const bad = whatIfResult(m, st(), w({ extraOut: 10 ** 13, extraDate: m.fourWeeks.weeks[0]!.from }));
     expect(bad).toContain("모자랍니다");
     expect(whatIfBlock(m, st(), NO_WHATIF)).toContain(`id="whatif"`);

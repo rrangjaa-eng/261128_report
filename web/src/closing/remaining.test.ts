@@ -67,7 +67,7 @@ describe("연말 어림 = 끝난 달 장부 + 남은 달 예상", () => {
     const d = estimateTax(st, [], { yearEnd: true, remain: rm, dep: { booked: 1_000_000, annual: null, source: "없음" as never, why: "" } });
     expect(d.pretax).toBe(e.pretax - (Math.round(1_000_000 * 12 / 11) - 1_000_000));
     expect(e.steps[0]!.amount).toBe(140_000_000);
-    expect(e.steps[0]!.note).toMatch(/1~11월 장부 110,000,000원 \+ 남은 몫 예상 30,000,000원/);
+    expect(e.steps[0]!.note).toMatch(/1~11월 장부 110,000,000원\s\+ 남은 몫 예상 30,000,000원/);
   });
   it("남은 달 예상이 없으면 장부 그대로(12달로 늘리지 않음, 새 일감 어림 금지 2026-12-17)", () => {
     expect(estimateTax(st, [], { yearEnd: true }).steps[0]!.amount).toBe(st.revenue);

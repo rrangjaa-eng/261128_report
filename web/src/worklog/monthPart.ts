@@ -1,4 +1,5 @@
 // 이달 업무표 그리기(계산은 monthboard.ts). 업무 줄 × 날짜 칸, 휴대폰은 날짜 칸 없이 업무·기한·상태만.
+import { sayHtml } from "../calc/how";
 import { cnt } from "../calc/money";
 import { esc } from "../report/format";
 import { md, periodOf } from "./aggregate";
@@ -22,7 +23,7 @@ export function monthHtml(wl: Worklog, month: string, today: string): string {
   const row = (r: BoardRow) => `<tr${now(r).state === "늦음" ? ' class="is-look"' : ""}><td title="${esc(r.title)}">${esc(r.title)}</td><td class="d">${md(now(r).due)}</td><td class="wl-mst">${state(r)}</td>${cells(r.turns, r.usual, r.every === "week")}</tr>`;
   const cand = (c: Candidate) => `<tr class="wl-cand"><td title="${esc(c.name)}">${esc(c.name)}</td><td class="d">${EVERY[c.every]} ${span([c.from, c.to], c.every === "week")}</td><td class="wl-mst"><button type="button" class="tool-btn" data-cadd="${esc(c.name)}">등록</button><button type="button" class="link-btn" data-cskip="${esc(c.name)}">안 함</button></td>${cells([], c.every === "quarter" && c.month !== ((+month.slice(5, 7) - 1) % 3) + 1 ? null : [c.from, c.to], c.every === "week")}</tr>`;
   const rows = monthBoard(wl, month, today), cs = routineCandidates(wl, today);
-  if (!rows.length && !cs.length) return `<p class="meta">이달에 돌아오는 업무가 없습니다. 「반복 업무 관리」에서 더하면 여기에 나옵니다.</p>`;
+  if (!rows.length && !cs.length) return `<p class="meta">${sayHtml(`이달에 돌아오는 업무가 없습니다. 「반복 업무 관리」에서 더하면 여기에 나옵니다.`)}</p>`;
   return `<table class="wl-month"><thead><tr><th>업무</th><th>기한</th><th>상태</th>${days.map((d) => `<th class="wl-md${dayCls(d)}">${d}</th>`).join("")}</tr></thead><tbody>${rows.map(row).join("")}${cs.length ? `<tr class="wl-mh"><td colspan="3">지난 기록에서 찾은 되풀이 업무 ${cnt(cs.length)}가지. 등록하면 할 일로 저절로 올라옵니다.</td><td class="wl-md" colspan="${n}"></td></tr>${cs.map(cand).join("")}` : ""}</tbody></table>
 <p class="meta">✓ 끝낸 날 · ○ 기한 · <span class="wl-key"></span> 지난 기록에서 주로 하던 날(신고 기한이 아닙니다)</p>`;
 }

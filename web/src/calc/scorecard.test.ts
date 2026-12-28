@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText } from "./how";
 import { receivables } from "./receivables";
 import { scorecard, scorecardHtml } from "./scorecard";
 import { line } from "./testdata";
@@ -62,8 +63,8 @@ describe("최근 느려짐 설명 문구는 규칙(14일 이상, 사용자 확�
   it("「14일 이상」, 「어림 기준」이라 하지 않는다", async () => {
     const { scorecard } = await import("./scorecard");
     const c = scorecard([], [], "20260101", "20261204");
-    expect(c.how).toContain("14일 이상 길 때");
-    expect(c.how).not.toContain("넘게 길 때");
-    expect(c.how).not.toContain("어림 기준");
+    expect(howText(c.how)).toContain("14일 이상 길 때");
+    expect(howText(c.how)).not.toContain("넘게 길 때");
+    expect(howText(c.how)).not.toContain("어림 기준");
   });
 });

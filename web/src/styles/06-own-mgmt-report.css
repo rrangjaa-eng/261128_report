@@ -16,6 +16,14 @@
 /* 접어 둔 참고 표가 좁은 화면(휴대폰)에서 본문보다 넓으면 그 칸 안에서만 옆으로 민다(쪽 전체가 밀리지 않게). 인쇄는 그대로. */
 @media screen { details.more { overflow-x: auto; } }
 .how > summary { font-weight: 400; color: var(--muted); font-size: 13px; padding: 2px 0; }
+/* 계산 방법 표(calc/how.ts howTable): 이름 · 금액 · 근거. 어느 화면이든 이 모양 하나(STANDARD 4절). */
+table.how-t { width: auto; max-width: min(100%, 860px); margin: 4px 0 10px; font-size: 13px; border-top: 1px solid var(--line); }
+table.how-t th, table.how-t td { padding: 5px 14px 5px 0; font-size: 13px; line-height: 1.5; background: none; white-space: normal; vertical-align: top; text-align: left; }
+table.how-t th { font-weight: 400; color: var(--muted); min-width: 8em; max-width: 18em; }
+table.how-t td.n { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+table.how-t tr.sum > th, table.how-t tr.sum > td.n { font-weight: 700; color: var(--ink); }
+/* 이어 쓴 글을 문장마다 한 줄로(calc/how.ts say) */
+.say > span { display: block; }
 .own-seg { position: sticky; top: 0; z-index: 2; margin-top: 12px; }
 .seg-n { display: inline-block; min-width: 1.4em; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 12px; line-height: 18px; }
 .opart > .doc-sec { border-bottom: 0; padding-top: 4px; }

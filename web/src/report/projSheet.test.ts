@@ -121,5 +121,5 @@ it("아래 목록에 예전 화면의 나머지가 다 있다", () => {
   m.profitGap!.uncompared = [{ id: "z", name: "아직", reason: "견적 없음" }];
   m.extra = { ...m.extra, stages: "<i>단계표</i>", backlog: "<i>잔고표</i>" } as never;
   const h = renderProj(m, m);
-  for (const s of ['id="r-gap"', 'id="r-gap-kinds"', "프로젝트 코드가 없는 원가·매출", "아직 · 견적 없음", 'id="r-team-goal"', 'id="own-targets"', 'id="r-o-stage"', 'id="r-o-backlog"', "예산 = 인트라넷 실행가와"]) expect(h).toContain(s);
+  for (const s of ['id="r-gap"', 'id="r-gap-kinds"', "<th>프로젝트 코드가 없는 원가</th>", "아직 · 견적 없음", 'id="r-team-goal"', 'id="own-targets"', 'id="r-o-stage"', 'id="r-o-backlog"', "<th>예산</th>", "사전견적 × 원가율"]) expect(h).toContain(s);
 });

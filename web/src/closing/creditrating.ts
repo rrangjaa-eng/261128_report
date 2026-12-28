@@ -240,7 +240,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     const lm = f && f.y === lyYear ? 12 - (f.m - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산
     const base = (lastRev * 12) / lm;
     growth = { v: (annual / base - 1) * 100 };
-    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} 대비 올해 ${input.revenueYear.detail}`;
+    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} · 올해 ${input.revenueYear.detail}`;
   } else growth = { v: null, why: "작년 같은 기간 장부가 모두 있지 않음(작년 매출을 반영하면 계산)" };
 
   const raw = finRaw(st, { annual, growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
@@ -307,7 +307,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   if (moved > 0) {
     const before = st.currentLiab > 0 ? (st.currentAssets / st.currentLiab) * 100 : null, after = raw.current.v;
     todos.push({ title: "1년 안 만기 차입금 정리",
-      text: `결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${wonT(moved)}(${loans.filter((l) => Math.min(l.within, l.long) > 0).map((l) => `${l.name} ${wonT(Math.min(l.within, l.long))} · ${l.status}`).join(", ")})이 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨집니다. 연장·대환을 결산 전에 확정해 두면 유동비율 하락을 피할 수 있습니다.`,
+      text: `결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${wonT(moved)}이 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨집니다.\n${loans.filter((l) => Math.min(l.within, l.long) > 0).map((l) => `${l.name} ${wonT(Math.min(l.within, l.long))}(${l.status})`).join("\n")}\n연장·대환을 결산 전에 확정해 두면 유동비율 하락을 피할 수 있습니다.`,
       effect: before !== null && after !== null ? `유동비율 ${pctPt(before)} → ${pctPt(after)}(옮기기 전 → 후)` : "" });
   } else if (loans.some((l) => l.status === "만기 모름" && l.long > 0)) {
     const x = loans.filter((l) => l.status === "만기 모름" && l.long > 0).reduce((n, l) => n + l.long, 0);

@@ -3,5 +3,6 @@ const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;
 const entity = (c: string) => entities[c];
 export const escapeText = (s: string) => s.replace(/[&<>"]/g, entity);
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, entity);
-export const escapeValue = (v: unknown) => escapeText(String(v ?? ""));
-export const escapeHtmlValue = (v: unknown) => escapeHtml(String(v ?? ""));
+export type Plain = string | number | boolean | null | undefined;
+export const escapeValue = (v: Plain) => escapeText(String(v ?? ""));
+export const escapeHtmlValue = (v: Plain) => escapeHtml(String(v ?? ""));

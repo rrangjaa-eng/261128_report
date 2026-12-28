@@ -1,6 +1,7 @@
 // 결산·세금 서류 일곱 가지(시안 승인 2026-12-28): 항목마다 재무제표·결산표처럼 보는 표의 줄. 화면(sheet.ts)과 종이(print/)가 같은 줄을 쓴다.
 // 여기서는 줄의 차례와 이름만 정한다. 금액은 결산 모델(build.ts)과 납부 일정(taxes.ts)을 읽기만 하고, 줄을 누르면 나오는 까닭과 내역은 view.ts 와 주제별 화면 조각을 그대로 쓴다.
 import { parentCode } from "../calc/accounts";
+import { howTable, say, type How } from "../calc/how";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 import { mdSlash, toIso } from "../calc/util";
 import { parentName, shortName } from "../costs/table";
@@ -46,8 +47,8 @@ export interface DocPane { title: string; tip: string; cols: DocCol[]; lines: Do
 export interface ClosingDoc { part: Part; name: string; say: string; sub: string; panes: DocPane[]; /** 표에 줄로 들어가지 않는 내역(화면에만) */ more: DocLine[] }
 
 const first = (t: string) => t.split(/(?<=\.)\s/)[0]!;
-const p = (t: string) => (t ? `<p>${esc(t)}</p>` : "");
-const meta = (t: string) => (t ? `<p class="meta">${esc(t)}</p>` : "");
+const p = (t: string | How) => (typeof t !== "string" ? (t.length ? howTable(t) : "") : t ? `<p>${say(t)}</p>` : "");
+const meta = (t: string) => (t ? `<p class="meta">${say(t)}</p>` : "");
 /** 한 줄 안에서 갈라 보는 작은 탭. 빈 것은 뺀다. */
 const tabs = (xs: [name: string, html: string][]) => `<div class="tb-scope">${xs.filter(([, h]) => h).map(([t, h]) => `<div class="grp" data-tab="${esc(t)}">${h}</div>`).join("")}</div>`;
 const more = (part: Part, key: string, name: string, tip: string, body: string, need = ""): DocLine => ({ id: `cl-${part}-${key}`, name, kind: "", v: [], tip, body, ...(need ? { need } : {}) });
@@ -121,7 +122,7 @@ function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | 
   const sgaEnd = new Map<string, number>();
   for (const x of m.remain.sgaYearEnd) sgaEnd.set(parentCode(x.code), (sgaEnd.get(parentCode(x.code)) ?? 0) + x.amount);
   const rev = accountLines(m.st, sp, "매출", () => null);
-  const bad = `<h3 id="c-baddebt">대손충당금</h3>${p(m.badDebt.text)}<p class="meta">매출채권(외상매출금·받을어음·미수금) ${wonT(m.badDebt.receivables, "모름")} × ${pct(m.badDebt.rate, 0)} − 이미 쌓은 ${wonT(m.badDebt.allowance, "모름")}. 쌓기로 고를 때만 법인세 연말 추정에서 제외합니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>`;
+  const bad = `<h3 id="c-baddebt">대손충당금</h3>${p(m.badDebt.text)}${howTable([["매출채권(외상매출금·받을어음·미수금)", m.badDebt.receivables, `설정률 ${pct(m.badDebt.rate, 0)}를 곱함`], ["− 이미 쌓은 충당금", m.badDebt.allowance]])}<p class="meta">쌓기로 고를 때만 법인세 연말 추정에서 제외합니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>`;
   const cols: DocCol[] = [{ name: "지금까지", small: `1~${m.st.months}월`, cls: "m0" }, { name: "연말 예상", cls: "end" }, { name: "작년", cls: "pv" }];
   const pl: DocLine[] = [
     L("revenue", "매출", "h", [at("revenue", "a"), at("revenue", "b"), sp?.revenue ?? null], "", `${meta(remainHow(m))}${remainHtml(m)}`, { use: ["remainCost"] }), ...(rev.length > 1 ? rev : []),
@@ -214,7 +215,7 @@ function creditsDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
         { id: "cl-credits-l3", name: "더 뺄 수 있는 금액", kind: "f", v: [room.left] },
       ] },
     ],
-    more: [more("credits", "used", "계산에 넣은 순서와 한도", "한도와 순서를 맞춰 실제로 뺀 금액입니다.", `${creditCalcHtml(m)}<ul class="notes">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`),
+    more: [more("credits", "used", "계산에 넣은 순서와 한도", "한도와 순서를 맞춰 실제로 뺀 금액입니다.", `${creditCalcHtml(m)}<ul class="notes">${notes.map((n) => `<li>${say(n)}</li>`).join("")}</ul>`),
       more("credits", "questions", "공제 조건", questions.length ? `답하지 않은 조건이 ${cnt(questions.length)}개 있습니다. 답할수록 판정이 정해집니다.` : "더 물을 조건이 없습니다.", `<p><a href="#closing/vals/credit">「정한 값」의 공제 조건으로 가기</a></p>`)],
   };
 }
@@ -241,7 +242,7 @@ function cashDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
         C("end", "기말 현금", "f", cf.end, q ? cf.start : null, { tip: "지금 있는 현금", ...(cf.diff ? { need: `기말 잔액이 장부와 ${wonT(Math.abs(cf.diff))} 다릅니다.` } : {}) }),
       ] },
       { title: "재무 상태 살핌", tip: "현금과 차입금이 무리 없는 수준인지 봅니다.", noUnit: true, cols: [{ name: "판단", cls: "x" }, { name: "올해", cls: "x wt" }],
-        lines: health(cf, m.soon).rows.map((r, i) => ({ id: `cl-cash-h${i}`, name: r.q, kind: "", v: [LEVEL[r.level], r.a] })) },
+        lines: health(cf, m.soon).rows.map((r, i) => ({ id: `cl-cash-h${i}`, name: r.q, kind: "", v: [LEVEL[r.level], r.a], ...(r.how ? { body: howTable(r.how) } : {}) })) },
     ],
     more: [more("cash", "health", "재무 상태를 본 방법", "이익, 현금 만드는 힘, 갚을 능력을 함께 봅니다.", html("c-cash")), more("cash", "table", "달마다 보기", "이익과 현금이 다른 까닭과 달마다 오간 금액입니다.", html("현금흐름표")),
       more("cash", "type", "현금흐름 유형", "세 갈래가 들어왔는지 나갔는지로 회사 모습을 가립니다.", html("현금흐름 유형")), more("cash", "todo", "시사점과 할 일", "이 표에서 읽히는 것과 해 볼 만한 일입니다.", html("시사점·할 일"))],
@@ -306,7 +307,7 @@ function budgetDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
       { title: "예산 손익계산서", tip: "올해 예상에 내년 성장률과 인상률을 넣은 금액입니다.", cols: [...cols, { name: "차이", cls: "m0" }], lines: [
         L("revenue", "매출", "h", T.revenue, B.revenue, { use: ["bg_growth"] }), L("cost", "매출원가와 프로젝트 비용", "h", T.revenue - T.gp, B.revenue - B.gp, { tip: "행사를 치르는 데 직접 쓴 비용" }), L("gp", "팀 총이익", "t", T.gp, B.gp, { tip: "매출에서 행사 비용을 뺀 이익" }),
         L("salary", "급여", "h", T.salary, B.salary, { use: ["bg_raise"] }), L("other", "그 밖의 판매비와관리비", "h", T.other, B.other, { use: ["bg_inflation"] }),
-        L("profit", "영업이익", "f", T.profit, B.profit, { tip: "내년 본업으로 벌 이익", body: `<ul class="notes">${[...b.basis, ...b.missing].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` }),
+        L("profit", "영업이익", "f", T.profit, B.profit, { tip: "내년 본업으로 벌 이익", body: `${howTable(b.basis)}${b.missing.length ? `<ul class="notes">${b.missing.map((x) => `<li>${say(x)}</li>`).join("")}</ul>` : ""}` }),
       ] },
       { title: "팀별 매출 예산", tip: "내년 매출 예산을 팀마다 나눈 금액입니다.", cols: [...cols, { name: "늘릴 인원", cls: "m0" }], lines: [
         ...b.teams.map((t): DocLine => ({ id: `cl-budget-t-${t.code}`, name: t.name, kind: "", v: [t.revenue, t.baseRevenue, `${cnt(t.hires)}명`], use: [`bg_g_${t.code}`, `bg_h_${t.code}`, `bg_hm_${t.code}`] })),

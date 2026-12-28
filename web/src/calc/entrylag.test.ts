@@ -58,7 +58,7 @@ describe("entryLag", () => {
   it("HTML에 계산 방법과 장부 불변 안내가 있다", () => {
     const h = renderEntryLag(entryLag(fake(), "2026-12-01"));
     expect(h).toContain('<details class="how"><summary>계산 방법</summary>');
-    expect(h).toContain("장부 숫자는 바꾸지 않았고");
+    expect(h).toMatch(/<th>장부 숫자<\/th><td[^>]*>바꾸지 /);
     expect(h).toContain("12/20");
   });
 });

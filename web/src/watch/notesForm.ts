@@ -1,6 +1,7 @@
 // 경영 살핌 › 직접 넣는 칸(정부지원금 조건·남은 연차·경품 계정·남은 상품권): 장부에 없는 값을 넣는 입력 표 하나의 틀.
 // 칸 이름·꼴은 calc/watch.ts NOTE_SPECS 한 곳, 저장 꼴과 꼴 판정은 readWatchNotes·noteValue — 여기서는 입력 칸 값 ↔ 저장 꼴만 바꾼다.
 // 입력 표 모양은 예정 출금 직접 입력·차입금 만기와 같은 .own-loans-t, 휴대폰은 공용 줄마다 쌓기 .ft-stack(새 모양을 만들지 않음).
+import { sayHtml } from "../calc/how";
 import { updateStored, type Backend } from "../localstore";
 import { NOTE_SPECS, WATCH_NOTES, noteValue, readWatchNotes, type NoteField, type NoteKind, type WatchNotes } from "../calc/watch";
 import { esc } from "../report/format";
@@ -77,7 +78,7 @@ const rowHtml = (kind: NoteKind, r: NoteFields | null, options: readonly Option[
 /** 입력 표 하나(종류 kind). n = null 이면 저장된 값을 못 읽은 것: 빈 표로 저장해 지우지 않게 입력 표를 내지 않는다.
  *  msg = 막 저장했을 때 알림, options = 고르는 칸의 보기. 넣은 것이 없으면 빈 줄 하나. 적던 값은 data-hold 묶음째 지킨다(report/sheet.ts). */
 export function notesFormHtml(kind: NoteKind, n: WatchNotes | null, o: { msg?: string; options?: readonly Option[] } = {}): string {
-  if (!n) return `<p class="meta">저장된 값을 읽지 못해 고칠 수 없습니다. 새로고침한 뒤 다시 해 주세요.</p>`;
+  if (!n) return `<p class="meta">${sayHtml(`저장된 값을 읽지 못해 고칠 수 없습니다. 새로고침한 뒤 다시 해 주세요.`)}</p>`;
   const rows = toFields(kind, n), options = o.options ?? [];
   return `<form class="w-notes-form" id="wn-${kind}" data-wn-form data-wn-kind="${kind}" data-hold="wn-${kind}" data-wn-was="${esc(JSON.stringify(withIds<object>(n[kind])))}">`
     + `<div class="ft-stack"><table class="own-loans-t"><thead><tr>${fieldsOf(kind).map((f) => `<th>${esc(f.label)}</th>`).join("")}<th><span class="vh">지우기</span></th></tr></thead><tbody>${(rows.length ? rows : [null]).map((r) => rowHtml(kind, r, options)).join("")}</tbody></table></div>`

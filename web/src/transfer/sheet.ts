@@ -1,5 +1,6 @@
 // 대량이체 화면 한 장(사용자 승인 2026-12-26): 지급일에 나갈 지급마다 한 줄 — 은행과 계좌 · 예금주 · 마지막 이체 · 금액 · 확인할 것.
 // 그리기만 한다. 파일에 들어가는 줄은 build.ts 의 결과, 승인 전 여부와 요청서 내용은 대표 보고 모델(readiness.ts payInfo)을 읽는다. 움직임은 ui.ts.
+import { say } from "../calc/how";
 import { tradeKey } from "../calc/keys";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 import { mdKo, seoulIso, toIso } from "../calc/util";
@@ -101,22 +102,22 @@ export function renderTransfer(s: TransferState): string {
     const x = rowX("pay", p.key), key = tradeKey(p.tradeCode), checked = !s.unchecked.has(p.id), off = checked && skip.has(p.key), mine = checked && !off ? lineOf(key) : [], b = checked ? blockOf.get(p.id) : undefined;
     const accs = accsOf(s, key), main = accs.find((a) => a.main) ?? accs[0], used = mine.length ? mine.map((l) => ({ bank: l.bankName, number: l.number, holder: l.holder })) : main ? [main] : [];
     const kinds = [...new Map(used.map((a) => [accText(a), a])).values()], more = kinds.length > 1 ? ` 외 ${cnt(kinds.length - 1)}` : "";
-    const say: string[] = [], quiet: string[] = [], hit = again.get(p.sig), warns = warnOf(mine.map((l) => l.accountId));
-    if (b) say.push(`<b>${esc(blockText(b))}</b> ${blockBtn(b, x)}`);
-    if (checked && !off && s.pays?.get(p.key)?.waiting) say.push("<b>아직 관리팀 승인 전입니다.</b> 이번에 안 내면 체크를 뺍니다.");
-    if (hit && !off) say.push(`<b title="${esc(hit.file)}">${md(seoulIso(hit.madeAt))}에 만든 파일에 이미 있습니다.</b> <button type="button" class="tool-btn is-small" data-act="skip-sent" data-keys="${esc(p.key)}">이번 파일에서 빼기</button>`);
-    if (warns.length && !off) say.push(`<b>계좌를 확인해 주세요.</b> ${esc(warns.join(" · "))}`);
+    const notes: string[] = [], quiet: string[] = [], hit = again.get(p.sig), warns = warnOf(mine.map((l) => l.accountId));
+    if (b) notes.push(`<b>${esc(blockText(b))}</b> ${blockBtn(b, x)}`);
+    if (checked && !off && s.pays?.get(p.key)?.waiting) notes.push("<b>아직 관리팀 승인 전입니다.</b> 이번에 안 내면 체크를 뺍니다.");
+    if (hit && !off) notes.push(`<b title="${esc(hit.file)}">${md(seoulIso(hit.madeAt))}에 만든 파일에 이미 있습니다.</b> <button type="button" class="tool-btn is-small" data-act="skip-sent" data-keys="${esc(p.key)}">이번 파일에서 빼기</button>`);
+    if (warns.length && !off) notes.push(`<b>계좌를 확인해 주세요.</b> ${esc(warns.join(" · "))}`);
     if (!checked) quiet.push("이번에 내지 않습니다.");
     if (off) quiet.push("이번 파일에서 뺐습니다.");
     const parts = mine.filter((l) => l.part).length;
     if (parts) quiet.push(`${cnt(parts)}번에 나눠 보냅니다.`);
     else if (mine[0] && mine[0].picks.length > 1) quiet.push(`${cnt(mine[0].picks.length)}건을 합쳐 한 번에 보냅니다.`);
-    if (say.length) need++;
+    if (notes.length) need++;
     const what = s.pays?.get(p.key)?.what || p.itemName, sent = last.get(key), name = p.tradeName || "(거래처 없음)", bank = !ready ? "—" : kinds.length ? `${accText(kinds[0]!)}${more}` : "없음";
     const acts = `${accs.map((a) => editBtn(a.id, x, accs.length > 1 ? `${esc(accText(a))} 고치기` : "계좌 고치기")).join("")}${ready && key && !accs.length ? addBtn(p, x) : ""}${checked && !off && accs.length ? btn("split", x, parts ? "나누기 고치기" : "나눠 보내기", `data-key="${esc(key)}"`) : ""}`;
     const body = `<div class="cs-two"><div class="cs-calc"><table><tbody>${calcRow("거래처코드", esc(p.tradeCode) || "없음")}${calcRow("자금항목", esc(p.itemName) || "—")}${calcRow("저장된 계좌", accs.map((a) => `${accLabel(a)}${a.main && accs.length > 1 ? " (기본)" : ""}`).join("<br>") || "없음")}${mine.map((l) => calcRow(l.part ? `나눈 이체 ${l.part[0]}/${l.part[1]}` : "이번 이체", `${wonT(l.amount)}, ${esc(accText({ bank: l.bankName, number: l.number }))}`)).join("")}${calcRow("마지막 이체", sent ? md(toIso(sent)) : "만든 파일에 없음")}</tbody></table>${acts ? `<div class="tool-row">${acts}</div>` : ""}</div><div>${openX === x ? renderForm(s) : ""}</div></div>`;
     const attrs = ` id="r-${x}"${ftAttrs({ q: `${p.tradeCode} ${p.tradeName} ${what} ${p.itemName}`, s: { name: p.tradeName, what, sent: sent ?? null, amt: p.amount } })}`;
-    return pair(x, `<td><input type="checkbox" data-pick="${esc(p.id)}"${checked ? " checked" : ""} aria-label="${esc(name)} 이체">${caret(esc(name), x)}</td>${tTd("내용", what || "—")}${tTd("은행과 계좌", bank)}${tTd("예금주", kinds[0]?.holder || "—")}${dTd("마지막 이체", sent ? md(toIso(sent)) : "—")}${nTd("금액", amt(p.amount), " tot")}<td class="wy">${say.length ? say.join(" ") : ""}${quiet.length ? `${say.length ? " " : ""}<span class="meta">${quiet.join(" ")}</span>` : ""}</td>`, COLS, body, attrs, say.length ? "nd" : checked ? "" : "off");
+    return pair(x, `<td><input type="checkbox" data-pick="${esc(p.id)}"${checked ? " checked" : ""} aria-label="${esc(name)} 이체">${caret(esc(name), x)}</td>${tTd("내용", what || "—")}${tTd("은행과 계좌", bank)}${tTd("예금주", kinds[0]?.holder || "—")}${dTd("마지막 이체", sent ? md(toIso(sent)) : "—")}${nTd("금액", amt(p.amount), " tot")}<td class="wy">${notes.length ? notes.join(" ") : ""}${quiet.length ? `${notes.length ? " " : ""}<span class="meta">${quiet.join(" ")}</span>` : ""}</td>`, COLS, body, attrs, notes.length ? "nd" : checked ? "" : "off");
   };
   const rows = picks.map(row).join(""), total = sumOf(on), out = sumOf(lines), unknown = on.filter((p) => !skip.has(p.key) && !blockOf.has(p.id) && !s.pays?.get(p.key)?.known).length;
   const table = s.picks.length ? ftWrap("pay", { find: "거래처·내용" },
@@ -134,7 +135,7 @@ export function renderTransfer(s: TransferState): string {
   return `<section class="tool transfer">
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${cnt(s.unreadable)}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
   ${s.accError ? `<p class="tool-warn">거래처 계좌를 읽지 못했습니다(${esc(s.accError)}). <button type="button" class="tool-btn is-small" data-act="reload">다시 읽기</button></p>` : ""}
-  ${s.review ? `<p class="tool-warn" role="alert">${esc(s.review)}</p>` : ""}
+  ${s.review ? `<p class="tool-warn" role="alert">${say(s.review)}</p>` : ""}
   ${s.done && ready ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
   ${sheetBox("r-pay", spans, "", "")}
 </section>`;
@@ -195,7 +196,7 @@ function renderForm(s: TransferState): string {
   const o = s.open;
   if (!o || !s.accounts) return "";
   const d = o.draft, val = (k: string, was = "") => ` value="${esc(d?.fields[k] ?? was)}"`;
-  const err = s.formError ? `<p class="tool-warn" role="alert">${esc(s.formError)}</p>` : "";
+  const err = s.formError ? `<p class="tool-warn" role="alert">${say(s.formError)}</p>` : "";
   if (o.kind === "add") {
     const others = accsOf(s, o.key).length;
     return `<form class="pay-form" data-form="add">

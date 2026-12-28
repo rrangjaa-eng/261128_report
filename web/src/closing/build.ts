@@ -57,6 +57,7 @@ import { budgetOutlook } from "../calc/budget";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { remainingForecast, backtestRows, type CostBasis } from "./remaining";
 import { addMonths, monthOf, toIso } from "../calc/util";
+import type { How } from "../calc/how";
 
 export type ClosingAnswers = Answers & TaxAnswers & {
   carryLoss?: number | null;
@@ -142,7 +143,7 @@ export interface ClosingExt { minCash?: number | null; forecast?: { low: { month
   /** 「결산할 해」로 고를 수 있는 해(1~5월의 작년·올해, calc/viewyear.ts closingYears). 없으면 분개장에 있는 해. buildClosing 이 넣는다. */
   yearChoices?: number[];
   /** 그해 중간예납 어림(1~8월, 작년 연말 추정으로 셈): 그해 신고서 값·답·장부가 없을 때만 일정과 확정 법인세에 쓴다(연도 넘어갈 때 점검 18). */
-  interimGuess?: { year: number; amount: number; how: string };
+  interimGuess?: { year: number; amount: number; how: How };
   /** 법인세를 냈는지·기한이 지났는지 보는 마지막 날 = 지금 장부로 아는 날(receivedLimit). 작년 결산도 올해 장부로 가린다. pickClosing 이 넣는다. */
   taxLimit?: string }
 
@@ -191,7 +192,7 @@ function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: C
   const prior = prior0 && prior0.st.year === py ? prior0 : null;
   // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
   const g = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`);
-  const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: `${g.how}. 올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없어 작년 연말 추정으로 계산` } } : ext2;
+  const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: [...(g.how ?? []), ["근거", "작년 연말 추정", `올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없음`]] } } : ext2;
   // 작년을 보일 때도 올해 결산을 한 번 만들어 둔다(대표 보고 「올해 전망」·법인세 예상 기록은 올해 것, buildClosing outlooks·thisYearEst).
   const ownNow = wantPrior ? buildClosingYear(c, withoutYear(stored), today, extOwn) : null;
   const own = wantPrior ? null : buildClosingYear(c, stored, today, extOwn);

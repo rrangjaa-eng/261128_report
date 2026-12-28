@@ -131,10 +131,17 @@ describe("그 밖의 서류", () => {
     });
   });
   it("장부와 10원까지 다른 납부는 맞음으로 본다(신고서 원 미만 버림)", () => {
-    const tax = { ...m.paidTax[0], date: "20260331", kind: "법인세", forYear: 2025, amount: 1_000_010, expected: 1_000_000, how: "" } as (typeof m.paidTax)[number];
+    const tax = { ...m.paidTax[0], date: "20260331", kind: "법인세", forYear: 2025, amount: 1_000_010, expected: 1_000_000, how: [["신고서로 계산", 1_000_000, "작년 총부담세액"]] } as (typeof m.paidTax)[number];
     const note = (amount: number) => JSON.stringify(closingDocs({ ...m, paidTax: [{ ...tax, amount }] }, { taxes: buildTaxes(caps, "20261130", m.schedule) }).pay.panes);
     expect(note(1_000_010)).toContain("장부와 같음");
     expect(note(1_000_011)).toContain("계산은 1,000,000원");
+  });
+  it("낼 세금·낸 세금의 계산 방법은 표로 그린다(값을 쉼표로 이은 글이 아니다)", () => {
+    const tax = { ...m.paidTax[0], date: "20260331", kind: "법인세", forYear: 2025, amount: 1_000_010, expected: 1_000_000, how: [["신고서로 계산", 1_000_000, "작년 총부담세액"]] } as (typeof m.paidTax)[number];
+    const bodies = closingDocs({ ...m, paidTax: [tax] }, { taxes: buildTaxes(caps, "20261130", m.schedule) }).pay.panes.flatMap((p) => p.lines).map((l) => l.body ?? "").filter(Boolean);
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const b of bodies) expect(b).toMatch(/^<table class="how-t">/);
+    expect(bodies.at(-1)).toContain("1,000,000원");
   });
   it("더 뺄 수 있는 금액: 최저한세가 안 걸리는 공제를 써도 줄지 않고, 남은 세금을 넘지 않는다", () => {
     const l = (used: number, minTax: boolean) => ({ id: "x", name: "x", amount: used, used, reduction: false, nong: false, minTax });

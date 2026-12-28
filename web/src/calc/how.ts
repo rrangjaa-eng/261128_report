@@ -1,0 +1,71 @@
+// 「계산 방법」 한 곳: 긴 문장으로 잇지 않고 줄마다 이름·금액·근거로 나눈다(사용자 2026-12-28 「이런 식으로 이유나 설명이 나오는 건 보기 편하게 전부 고쳐」).
+// 계산 모듈은 값(How)만 만들고, 모든 화면은 howTable·howBox 로 그린다. 한 줄 길이는 tooLong 으로 시험이 막는다(docs/design/STANDARD.md 4절).
+import { escapeHtml as esc } from "../escape";
+import { wonT } from "./money";
+
+/** value: 숫자 = 원 금액, 글 = 그대로. note: 그 값의 근거. 이름 앞 「− 」「+ 」「= 」로 셈을 보이고 「= 」 줄은 결과라 굵다. */
+export type HowRow = readonly [name: string, value: string | number, note?: string];
+export type How = readonly HowRow[];
+
+/** 해당하지 않는 줄(false·null·"")은 뺀다. */
+export const howRows = (...rows: (HowRow | false | null | undefined | "")[]): How => rows.filter((r): r is HowRow => !!r);
+
+/** 오른쪽 맞춤 숫자 칸: 금액, 또는 「9.5%」「11/30」처럼 숫자로 시작하는 짧은 값. 글은 왼쪽 맞춤. */
+const isNum = (v: string | number) => typeof v === "number" || (/^[−-]?[\d,.]+/.test(v) && v.length <= 12);
+const valueT = (v: string | number) => (typeof v === "number" ? wonT(v) : v);
+/** 표가 아닌 곳(시험)에서 줄마다 이어 읽는 글. */
+export const howText = (h: How | undefined): string => (h ?? []).map(([k, v, note]) => [k, valueT(v), note].filter(Boolean).join(" ")).join("\n");
+/** 한눈에 읽기 어려운 줄: 이름 30자, 글·근거 90자를 넘는 것. */
+export const tooLong = (h: How): string[] => h.filter(([k, v, note]) => k.length > 30 || String(v).length > 90 || (note?.length ?? 0) > 90).map(([k]) => k);
+
+export function howTable(h: How): string {
+  const wide = h.some(([, v, note]) => isNum(v) || !!note);
+  return `<table class="how-t"><tbody>${h.map(([k, v, note]) => {
+    const cells = isNum(v) || note ? `<td${isNum(v) ? ' class="n"' : ""}>${say(valueT(v))}</td><td>${say(note ?? "")}</td>` : `<td${wide ? ' colspan="2"' : ""}>${say(valueT(v))}</td>`;
+    return `<tr${k.startsWith("= ") ? ' class="sum"' : ""}><th>${esc(k)}</th>${cells}</tr>`;
+  }).join("")}</tbody></table>`;
+}
+/** 접어 둔 「계산 방법」. */
+export const howBox = (h: How | undefined): string => (h?.length ? `<details class="how"><summary>계산 방법</summary>${howTable(h)}</details>` : "");
+
+/** 표를 감싼 [data-how] 안에 두는, 근거 서랍(proof.ts)만 읽는 계산 방법. 화면에는 보이지 않는다. */
+export const howSrc = (h: How): string => `<template class="how-src">${howTable(h)}</template>`;
+
+/** 한 줄로 읽기 좋은 길이. 넘으면 say 가 「 · 」에서도 나눈다. */
+export const LINE_MAX = 90;
+const shown = (t: string, html: boolean) => (html ? t.replace(/<[^>]*>/g, "").replace(/&#?\w+;/g, "?") : t).trim();
+/** 괄호·태그 안이 아닌 자리에서만 나눈다. sep 은 버릴 글(빈칸이나 「 · 」)을 찾는 식. */
+function cutAt(t: string, sep: RegExp, html: boolean): string[] {
+  const out: string[] = [];
+  let from = 0, at = 0, paren = 0, tag = 0;
+  for (const m of t.matchAll(sep)) {
+    for (; at < m.index; at++) {
+      const c = t[at]!;
+      if (html && c === "<") {
+        const end = t.indexOf(">", at);
+        if (end < 0) break;
+        const name = t.slice(at, end + 1);
+        if (/^<\//.test(name)) tag = Math.max(0, tag - 1); else if (!/^<(br|input|img|wbr)\b|\/>$/.test(name)) tag++;
+        at = end;
+      } else if (c === "(") paren++; else if (c === ")") paren = Math.max(0, paren - 1);
+    }
+    if (paren || tag) continue;
+    out.push(t.slice(from, m.index));
+    from = m.index + m[0].length;
+  }
+  return [...out, t.slice(from)].map((l) => l.trim()).filter(Boolean);
+}
+/** 문장 끝, 할 일을 가리키는 「→」 앞(통장 이름 사이의 「가 → 나」는 앞이 괄호나 풀이로 끝나지 않아 나누지 않는다). 그래도 길면 「 · 」. */
+const lines = (t: string, html: boolean): string[] => t.split("\n").flatMap((l) => cutAt(l, /(?<=[가-힣)」]\.(?:<\/\w+>)*)\s+|(?<=[음함됨임름김짐남림)])\s+(?=→ )/g, html)).flatMap((l) => {
+  if (shown(l, html).length <= LINE_MAX) return [l];
+  const parts = cutAt(l, / · /g, html);
+  return shown(l, html).length / parts.length < 15 ? [l] : parts;   // 「1월 · 2월 · …」 같은 짧은 낱말 목록은 그대로
+});
+export const sayLines = (t: string): string[] => lines(t, false);
+/** 통째로도 이보다 짧으면 나누지 않는다(이미 한눈에 읽히는 글). */
+export const WHOLE = 60;
+const stack = (ls: readonly string[]): string => (ls.length > 1 ? `<span class="say">${ls.map((l) => `<span>${l}</span>`).join("")}</span>` : ls[0] ?? "");
+/** 이어 쓴 글(문장 하나면 그대로, 여럿이면 문장마다 한 줄). 셈이나 뜻풀이는 howTable 로. */
+export const say = (t: string | readonly string[]): string => (typeof t === "string" && !t.includes("\n") && t.length <= WHOLE ? esc(t) : stack((typeof t === "string" ? [t] : t).flatMap(sayLines).map(esc)));
+/** say 와 같되 이미 만든 HTML(굵은 글·링크가 든 문장). 값은 부르는 쪽이 이스케이프해 둔다. */
+export const sayHtml = (h: string): string => (h.includes('class="say"') || shown(h, true).length <= WHOLE ? h : stack(lines(h, true)));

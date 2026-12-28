@@ -1,5 +1,6 @@
 // 「정한 값」 한 장의 움직임(시안 승인 2026-12-28): 고르면 바로 저장하고 되돌리기 · 묶음 접기 · 표 안 찾기 · 값 파일(CSV) 올리기.
 // 목록과 저장 규칙은 values.ts, 그리기는 valuesview.ts, 저장소와 다시 계산은 ui.ts(ValuesHost)가 한다.
+import { sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import { cnt, wonT } from "../calc/money";
 import { dropCleared, type ClosingModel } from "./build";
@@ -201,7 +202,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
     let got: ReadFiles | null = null;
     dlg.setAttribute("aria-label", "값 파일(CSV) 올리기");
     dlg.innerHTML = `<header><h2>값 파일(CSV) 올리기</h2><button type="button" class="tool-btn" data-csv-close>닫기</button></header>
-<p>파일 이름으로 종류를 가립니다. 여러 개를 함께 고를 수 있고, 파일은 이 브라우저에서만 읽습니다.</p>
+<p>${sayHtml(`파일 이름으로 종류를 가립니다. 여러 개를 함께 고를 수 있고, 파일은 이 브라우저에서만 읽습니다.`)}</p>
 <table class="fs"><thead><tr><th>파일 이름</th><th>들어가는 값</th></tr></thead><tbody>${CSV_FILES.map(([f, t]) => `<tr><td>${f}</td><td>${t}</td></tr>`).join("")}</tbody></table>
 <p><label class="tool-btn">파일 고르기<input type="file" accept=".csv,text/csv" multiple data-csv-file></label></p><div data-csv-plan role="status"></div>`;
     dlg.addEventListener("close", () => dlg.remove());
@@ -214,7 +215,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
         const store: Record<string, unknown> = {};
         for (const k of Object.keys(got.store)) store[k] = await host.getStore(k);
         const xs = valuesPlan(got, x.answers, store, x.values), n = got.files.filter((f) => f.used).length;
-        plan.innerHTML = `<p><b>파일 ${cnt(n)}개를 읽었습니다. ${xs.length ? `지금과 다른 값 ${cnt(xs.length)}개만 바뀝니다.` : "지금과 다른 값이 없습니다."}</b></p>
+        plan.innerHTML = `<p>${sayHtml(`<b>파일 ${cnt(n)}개를 읽었습니다. ${xs.length ? `지금과 다른 값 ${cnt(xs.length)}개만 바뀝니다.` : "지금과 다른 값이 없습니다."}</b>`)}</p>
 <ul class="notes">${got.files.map((f) => `<li>${esc(f.name)}: ${f.used ? "" : "넣지 않음. "}${esc(f.note)}</li>`).join("")}</ul>
 ${xs.length ? `<table class="fs"><thead><tr><th>정한 값</th><th class="n">지금</th><th class="n">파일</th></tr></thead><tbody>${xs.map((c) => `<tr><td>${esc(c.name)}</td><td class="n">${esc(c.now)}</td><td class="n end">${esc(c.next)}</td></tr>`).join("")}</tbody></table>
 <p class="csv-go"><button type="button" class="tool-btn" data-csv-close>그만두기</button><button type="button" class="tool-btn primary" data-csv-apply>${cnt(xs.length)}개 넣기</button></p>` : ""}`;

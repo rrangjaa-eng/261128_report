@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText } from "../calc/how";
 import { hireCredit, perHead } from "./headcount";
 import { judgeCredits } from "./credits";
 import { statementsFrom } from "./statements";
@@ -68,7 +69,7 @@ describe("올해 중간예납(#18): 올해 신고서·장부 값이 없어도 1~
     const fin = m.schedule.find((x) => x.id === `tax:corp:final:${y}`);
     // 올해 장부는 손실이라 확정 법인세는 환급(=− 중간예납) 또는 0: 중간예납만큼 줄어야 한다.
     expect(fin).toBeDefined();
-    expect(fin!.how).toContain(`장부에 아직 없는 중간예납 ${iv.amount.toLocaleString("ko-KR")}원`);
+    expect(howText(fin!.how)).toContain(`중간예납 ${iv.amount.toLocaleString("ko-KR")}원 장부에 아직 없는 것`);
     expect(fin).toMatchObject({ direction: "in", amount: iv.amount });
   });
   // 흩어진 답 고치기(2026-12-25): 「더 낼 법인세」와 납부 일정이 같은 답을 내야 한다.

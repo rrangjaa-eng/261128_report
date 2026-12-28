@@ -17,7 +17,7 @@ function withOutlook(m: ReportModel): ReportModel {
     toTarget: 4.8 * E, projects: [], prev: { month: `${year}10`, revenue: 70 * E, payable: null },
     teams: [{ id: team.id, revenue: 11 * E, gp: 3.1 * E, rate: 28.2 }],
   };
-  m.breakeven = { amount: 5.3 * E, reason: null, used: [], sgaAvg: 1.6 * E, grossMargin: 0.3, rateYear: "2026", ytd: { revenue: 65 * E, cost: 45 * E, months: 11 }, avgRevenue: 5.9 * E, gap: 0.6 * E, how: "", brief: "손익분기 매출 5억 3,000만원 = 월 고정비 1억 6,000만원(9~11월 판관비 평균) ÷ 매출총이익률 30.0%.", plain: "" };
+  m.breakeven = { amount: 5.3 * E, reason: null, used: [], sgaAvg: 1.6 * E, grossMargin: 0.3, rateYear: "2026", ytd: { revenue: 65 * E, cost: 45 * E, months: 11 }, avgRevenue: 5.9 * E, gap: 0.6 * E, how: [], brief: "손익분기 매출 5억 3,000만원 = 월 고정비 1억 6,000만원(9~11월 판관비 평균) ÷ 매출총이익률 30.0%.", plain: "" };
   return m;
 }
 

@@ -49,7 +49,7 @@ describe("계산서 답", () => {
     expect(screen(m)).toEqual([]);
     expect(m.monthSales.invoicesDue).toEqual([expect.objectContaining({ code: "P1", more: true })]);
     expect(count(m)).toBe(1);
-    expect(gapNote(m.profitGap)).toContain("계산서나 팀장 승인을 기다리는 1개 제외");
+    expect(gapNote(m.profitGap)).toMatch(/계산서나 팀장 승인을 기다리는 프로젝트<\/th><td class="n">1개<\/td><td>제외/);
     expect(monthCheck(m, null).rows.find((r) => r.id === "sales")!.need).toEqual([]);
   });
   it("30일이 지나도 그대로면 까닭과 함께 다시 묻는다", () => {

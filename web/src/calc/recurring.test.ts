@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText } from "./how";
 import { cardUses, CARD_USED, recurringOutflows } from "./recurring";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
@@ -109,7 +110,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     expect(at("202611")!.amount).toBe(200_000);
     expect(at("202612")!.amount).toBe(200_000);
     expect(at("202612")!.label).toContain("직전 달 실제");
-    expect(at("202612")!.how).toContain("직전 달");
+    expect(howText(at("202612")!.how)).toContain("직전 달");
     expect(at("202701")!.amount).toBe(200_000);
     // 작년 자료가 아예 없으면 직전 달
     expect(recurringOutflows(cur, [], "20261110", "20261231").events.find((e) => e.id === "rec:sga:816:E1:202612")!.amount).toBe(200_000);
@@ -254,7 +255,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const bc = lines.map((l) => (l.tradeName === "가상카드_1111" ? { ...l, tradeName: "비씨_1111" } : l));
     const ev = recurringOutflows(bc, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:"));
     expect(ev.map((e) => e.date)).toEqual(["20261125", "20261228", "20270125", "20270225"]);
-    expect(ev[0]!.how).toContain("쉬는 날이면 다음 영업일");
+    expect(howText(ev[0]!.how)).toContain("쉬는 날이면 다음 영업일");
   });
 });
 
@@ -268,7 +269,7 @@ describe("미지급비용 잔액 설명 글의 거래처 이름", () => {
     const opening = [{ cd_acctit: "26200", cd_trade: "A1", nm_trade: "가상용역 미지급비용 지급", mn_amt: 2_400_000 }];
     const r = recurringOutflows(ls, [], "20261110", "20261231", [], opening);
     const ev = r.events.find((e) => e.id.includes("acc:A1"))!;
-    expect(ev.how).toContain("장부 미지급비용(262) 가상용역 미지급비용 지급 장부일 잔액");
+    expect(howText(ev.how)).toContain("장부 미지급비용(262) 잔액 900,000원 가상용역 미지급비용 지급 장부일 잔액");
   });
 });
 

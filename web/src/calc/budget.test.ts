@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText } from "./how";
 import { costRates, budgetOutlook, budgetDueDates, projectVatRates } from "./budget";
 import { parseProjects, projectResults } from "./projects";
 import { line } from "./testdata";
@@ -80,7 +81,7 @@ describe("budgetOutlook (남은 예산·지급 예정)", () => {
     expect(at("P1").due).toEqual([{ date: "20270129", amount: 550 }]);
   });
   it("지급 예정일 근거: 행사 뒤 2달째 달 마지막 금요일", () => {
-    expect(r.events.find((e) => e.id === "budget:P1")!.how).toContain("날짜: 행사일 11/15 행사 뒤 2달째 달 마지막 금요일(지났으면 남은 금요일들).");
+    expect(howText(r.events.find((e) => e.id === "budget:P1")!.how)).toContain("날짜 행사일 11/15 행사 뒤 2달째 달 마지막 금요일(지났으면 남은 금요일들)");
   });
   it("해를 넘긴 프로젝트: 작년에 쓴 원가도 쓴 돈에 넣어 남은 예산을 셈(예상 출금이 작년 원가만큼 부풀지 않게)", () => {
     const res2 = projectResults(lines, projects, [], "20261130", [L("20251220", "9", "45100", 400, 0, "P1")]);
@@ -198,7 +199,7 @@ describe("예산 = max(실행가, 사전견적 × 원가율) (사용자 2026-12-
     expect(at("D")).toMatchObject({ est: 600, estFrom: "견적금액", budget: 600 });
     const none = budgetOutlook(projectResults([], projects, [], "20261130"), projects, "20261130");
     expect(none.projects.find((p) => p.code === "A")).toMatchObject({ est: 700, budget: 700 });   // 자료 없으면 70%
-    expect(r.events.find((e) => e.id === "budget:A")!.how).toContain("사전견적 1,000원 × 원가율 60%");
+    expect(howText(r.events.find((e) => e.id === "budget:A")!.how)).toContain("사전견적 1,000원 × 원가율 60%");
   });
   it("팀 목표 수익률이 있으면 1 − 목표", () => {
     const res2 = projectResults([...lines, { ...L("20261101", "3", "45100", 1, 0, "A"), deptCode: "D1", deptName: "1팀" }], projects, [], "20261130");

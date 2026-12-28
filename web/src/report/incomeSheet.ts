@@ -1,5 +1,6 @@
 // 입금 예정 화면 한 장(사용자 승인 2026-12-26): 주간 보고에 들어가는 입금을 약속한 날이 지난 것 · 4주 안 · 4주 뒤로 묶는다.
 // 읽기만 한다: 늦은 입금 = 대표 보고 모델의 overdue, 앞으로 들어올 것 = 자금계획(incoming.ts), 지난 보고 날짜 = 지난 보고의 4주 일정(changes.ts).
+import { howTable, say } from "../calc/how";
 import type { InvoiceInfo, PlanFlow, Receivable, ReportModel } from "./model";
 import { LATE_DAYS, isLongLate, sum } from "./derive";
 import { esc, md } from "./format";
@@ -60,9 +61,9 @@ function lower(m: ReportModel): string {
   const cs = m.collection ?? [], n = cs.reduce((a, c) => a + c.count, 0), sc = m.scorecard?.total, xs: LowerRow[] = [];
   if (cs.length) xs.push({ x: "in-coll", label: "입금까지 걸린 날", text: `거래처별, 올해 다 받은 매출 ${cnt(n)}건${sc?.avgDays == null ? "" : `, 평균 ${cnt(sc.avgDays)}일`}`,
     body: `<div id="r-o-coll">${table(["거래처", "건수|n", "입금액|n", "평균|n", "가장 늦음|n"], cs.map((c) => `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${cnt(c.count)}</td><td class="n">${amt(c.amount)}</td><td class="n">${c.avgDays > AR_DAYS ? `<b>${cnt(c.avgDays)}일</b>` : `${cnt(c.avgDays)}일`}</td><td class="n">${cnt(c.maxDays)}일</td></tr>`))}
-<p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 이 거래처 평균(받은 기록 2건 이상)으로, 기록이 부족하면 회사 평균으로 예상 입금일을 잡습니다. ${AR_DAYS}일보다 늦는 곳은 굵게.</p></div>` });
+${howTable([["걸린 날", "매출일부터 그 매출을 다 받은 날까지", "금액으로 가중한 평균"], ["예상 입금일에 쓰는 평균", "이 거래처 평균", "받은 기록이 2건보다 적으면 회사 평균. 자금계획에 없는 미수에만 씀"], ["굵은 글씨", `${AR_DAYS}일보다 늦는 곳`]])}</div>` });
   if (m.extra?.scorecard) xs.push({ x: "in-score", label: "회수 성적표", text: "거래처별 올해 매출, 회수일, 남은 외상매출금",
-    body: `<div id="r-o-score">${m.extra.scorecard}<p class="meta">올해 매출은 부가세를 제외한 장부 매출이고, 다 받은 금액과 남은 외상매출금은 부가세를 더한 청구 금액입니다(작년에 발행해 올해 받은 것 포함).</p></div>` });
+    body: `<div id="r-o-score">${m.extra.scorecard}${howTable([["올해 매출", "장부 매출", "부가세 제외"], ["다 받은 금액·남은 외상매출금", "청구 금액", "부가세 포함. 작년에 발행해 올해 받은 것 포함"]])}</div>` });
   return xs.length ? lowerTable(xs) : "";
 }
 
@@ -71,7 +72,7 @@ export function renderIncome(m: ReportModel): string {
   const late = of(0), in4 = of(1), clients = [...new Map(rows.map((r) => [r.info.key || r.client, r.client]))].sort((a, b) => a[1].localeCompare(b[1], "ko"));
   const tr = rows.map((r) => { const x = r.id.slice(2), p = r.info.projects;
     const attrs = ` id="${esc(r.id)}"${ftAttrs({ g: r.info.key || r.client, q: `${r.client} ${p.map((q) => `${q.code} ${q.name}`).join(" ")}`, s: { name: r.client, proj: p[0]?.name ?? null, inv: r.info.invoice, due: r.due, was: r.was, amt: r.amount }, by: { when: groupKey(r.g) } })}`;
-    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice ?? undefined))}${dTd("들어올 날", md(r.due), " now")}${dTd("지난 보고", day(r.was ?? undefined))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${r.bold ? `<b>${esc(r.bold)}</b> ` : ""}${esc(r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
+    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice ?? undefined))}${dTd("들어올 날", md(r.due), " now")}${dTd("지난 보고", day(r.was ?? undefined))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${r.bold ? `<b>${esc(r.bold)}</b> ` : ""}${say(r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
   const html = ftWrap("in", { find: "거래처·프로젝트", ph: "거래처·프로젝트", group: { label: "거래처", options: clients },
     by: { options: [{ k: "when", label: "언제" }], shut: [], always: [groupKey(0), groupKey(1)], head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },

@@ -11,6 +11,7 @@ import { cnt, parseAmount, wonT } from "./money";
 import { addMonths, endOfMonth, monthOf, mdSlash } from "./util";
 import { openingTradeBalances } from "./openingtrade";
 import { putCells, updateStoredAll, type Backend, type CellEdits } from "../localstore";
+import { howRows, type How, type HowRow } from "./how";
 
 
 // 차입금 계정 묶음은 accounts.ts LOANS(단기차입금·유동성장기부채·사채·장기차입금). 차입금을 보는 모든 화면이 이것만 쓴다.
@@ -212,7 +213,7 @@ export function monthlyRepay(repayments: readonly { date: string; amount: number
 }
 
 /** 장부에서 매달 이어진 원금 상환: 한 달 상환액·상환일과 예상을 시작할 달. 이어지지 않았으면 null. */
-interface RepayPattern { amount: number; day: number; count: number; how: string; next: string; paidNow: number }
+interface RepayPattern { amount: number; day: number; count: number; how: How; next: string; paidNow: number }
 function repayPattern(b: LoanBook, asOf: string): RepayPattern | null {
   if (!asOf) return null;
   // 올해 상환이 석 달이 안 되면 작년 상환도 함께 본다(사용자 2026-12-04 Q8).
@@ -226,7 +227,9 @@ function repayPattern(b: LoanBook, asOf: string): RepayPattern | null {
   /** 기준월에 이미 갚은 몫(덜 갚은 달이라 last 에서 빠졌을 때 남은 몫만 예상). */
   const paidNow = ms[2] === monthOf(asOf) ? 0 : b.repayments.reduce((a, r) => a + (monthOf(r.date) === monthOf(asOf) ? r.amount : 0), 0);
   const amount = last[2].amount, day = last.map((r) => +r.date.slice(6, 8)).sort((x, y) => x - y)[1];
-  const how = `장부의 원금 상환 ${cnt(reps.length)}개월${reps.length > own.length ? `(작년 ${cnt(reps.length - own.length)}개월 포함)` : ""} 중 최근 3개월(${last.map((r) => `${mdSlash(r.date)} ${wonT(r.amount)}`).join(", ")})이 매월 이어져, 직전 상환액을 매월 ${day}일에 상환한다고 봄. 이자는 고정 지출에 따로 있음.`;
+  const how = howRows(...last.map((r): HowRow => [`${mdSlash(r.date)} 원금 상환`, r.amount]),
+    ["이어진 상환", `장부에 ${cnt(reps.length)}개월${reps.length > own.length ? `(작년 ${cnt(reps.length - own.length)}개월 포함)` : ""}, 최근 3개월은 매월 이어짐`],
+    ["= 예상 상환", amount, `직전 상환액을 매월 ${day}일에`], ["이자", "고정 지출에 따로 있음"]);
   return { amount, day, count: reps.length, how, next: addMonths(ms[2], 1), paidNow };
 }
 
@@ -278,7 +281,7 @@ function loanSchedule(b: LoanBook, plan: readonly PlanItem[], asOf: string, to: 
   return walk(guess);
 }
 
-export interface Installment { key: string; name: string; amount: number; day: number; count: number; how: string; events: CashEvent[] }
+export interface Installment { key: string; name: string; amount: number; day: number; count: number; how: How; events: CashEvent[] }
 /**
  * 분할 상환 추정(장부의 상환 패턴): 원금 상환이 이어진 세 달에 있고(한 달에 여러 번이면 그 달 합, 달마다 횟수가 같을 때, monthlyRepay), 마지막 상환이 기준월 − 2 이후이면
  * 그 뒤 달마다 같은 날(세 달 상환일의 가운데 값)에 직전 달 상환액만큼 원금이 나간다고 본다. 만기 상환 예정이면 그날까지, 연장으로 보면 만기 뒤에도 이어서, 장부 잔액을 넘지 않게(loanSchedule).

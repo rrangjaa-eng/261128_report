@@ -1,4 +1,5 @@
 // 월간·연간 「주요 업무」 고르는 기준(사용자 2026-12-28 「기존의 업무들과 계속 유사한 업무들은 고르지 말고 평소 업무보다 드문 업무가 있으면 그것도 고르게 해」). 가상 자료.
+import { sayLines } from "../calc/how";
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Detail, type Entry, type Worklog } from "./model";
 import { newReport, yearWorks } from "./draft";
@@ -159,8 +160,8 @@ describe("주요 업무 고르는 기준", () => {
   it("고르는 화면에는 기준과 업무마다 고른 까닭이 보이고, 보고서에는 싣지 않는다", () => {
     const wl = wlOf(en("2099-12-01", "사무실 후보지 등기부 검토", { trigger: "대표 지시" }));
     const y = newReport(wl, "year", "2099-12-01", "y", t), m = newReport(wl, "month", "2099-12-01", "m", t), h = yearPicksHtml(wl, y);
-    expect(h).toContain(MAIN_RULE); expect(h).toMatch(/등기부 검토<\/label> <span class="meta">대표 지시/); expect(h).toMatch(/비슷한 업무 \d+일/);
-    expect(dutyPicksHtml(wl, m, END)).toContain(MAIN_RULE);
+    for (const x of sayLines(MAIN_RULE)) expect(h).toContain(`<span>${x}</span>`); expect(h).toMatch(/등기부 검토<\/label> <span class="meta">대표 지시/); expect(h).toMatch(/비슷한 업무 \d+일/);
+    for (const x of sayLines(MAIN_RULE)) expect(dutyPicksHtml(wl, m, END)).toContain(`<span>${x}</span>`);
     for (const r of [y, m]) expect(reportHtml(r, wl, END)).not.toMatch(/비슷한 업무|드문 업무/);
   });
 });

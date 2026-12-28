@@ -12,10 +12,14 @@ import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { chkRef, esc } from "./format";
 import type { Check, ReportModel } from "./model";
 import { caret, ghName, nTd, pair, sheetBox, type Span, tTd, th } from "./sheet";
+import { howRows, howTable, say, sayLines, type HowRow, sayHtml } from "../calc/how";
 
 export const CHECK_SHEET = "r-o-check";
 /** 본인이 직접 정한 것(되돌리기)만 모은 점검. 견주는 점검이 아니라 옆 단추의 표로 보인다. */
 const MINE = "직접 정한 것";
+/** 줄 칸에 두는 글자 한도. 넘으면 첫 문장(결론)만 두고 나머지는 줄을 펼치면 문장마다 한 줄로 보인다. */
+const ROW_MAX = 90;
+const headOf = (note: string) => (note.length > ROW_MAX ? sayLines(note)[0]! : note);
 const COLS = 6, SIDES = ["내가 할 것", "기다리면 맞춰지는 것", "맞는 것"] as const, RESULTS = { fail: 0, unknown: 1, inside: 2, ok: 3 } as const;
 type Row = NonNullable<Check["rows"]>[number];
 
@@ -56,11 +60,11 @@ export function renderChecks(m: ReportModel): string {
     if (!side) asks++;
     const acts = todo.length > 1 ? `<button type="button" class="btn sm" data-xopen="${esc(x)}">${cnt(todo.length)}건 처리</button>` : todo.length ? actsOf(todo[0]!, "btn sm").slice(0, 2).join("") : "";
     const attrs = ftAttrs({ q: `${state} ${name} ${c.title} ${note} ${c.detail}`, s: { name, n, amt: sum?.sum ?? null }, by: { side: `${side}|${SIDES[side]}`, result: `${RESULTS[inside ? "inside" : c.status]}|${state}` } });
-    return pair(esc(x), `<td title="${esc(name)}">${caret(esc(name), esc(x))}</td>${tTd("닿는 보고", reachOf(c.title))}${nTd("걸린 건수", rows || ok ? `${cnt(n)}건` : "—")}${nTd("걸린 금액", sum === null ? "—" : sum.sum === null ? `모름 ${cnt(sum.unknown)}건` : amt(sum.sum) + unknownNote(sum.unknown))}<td class="wy" title="${esc(note)}"><span class="chk-why">${ok ? "" : `<b>${state}</b> `}${esc(note)}${ok && rows && side === 2 ? ` <small>펼치면 ${cnt(rows)}건</small>` : ""}</span></td><td class="act" data-l="처리">${acts}</td>`,
+    return pair(esc(x), `<td title="${esc(name)}">${caret(esc(name), esc(x))}</td>${tTd("닿는 보고", reachOf(c.title))}${nTd("걸린 건수", rows || ok ? `${cnt(n)}건` : "—")}${nTd("걸린 금액", sum === null ? "—" : sum.sum === null ? `모름 ${cnt(sum.unknown)}건` : amt(sum.sum) + unknownNote(sum.unknown))}<td class="wy" title="${esc(note)}"><span class="chk-why">${ok ? "" : `<b>${state}</b> `}${esc(headOf(note))}${ok && rows && side === 2 ? ` <small>펼치면 ${cnt(rows)}건</small>` : ""}</span></td><td class="act" data-l="처리">${acts}</td>`,
       COLS, "", `${attrs} id="r-${esc(x)}" data-check="${esc(c.title)}"`, side ? "" : "nd");
   };
   const body = cs.map(row).join("");
-  const table = `<table class="csh csh-t csh-chk"><thead><tr>${th(ftSort("맞춰 본 것", "name", 1))}${th("닿는 보고", "t")}${th(ftSort("걸린 건수", "n"), "n")}${th(ftSort("걸린 금액", "amt"), "n")}${th("확인할 것과 까닭", "wy")}${th("", "act")}</tr></thead><tbody>${body}</tbody></table>`, why = `<p class="meta">걸린 금액은 건마다 차이(차이 칸이 없으면 그 건의 금액)를 부호 없이 더한 값입니다. 여기서 처리해도 장부는 바뀌지 않고, 「${MINE}」에서 되돌립니다.</p>`;
+  const table = `<table class="csh csh-t csh-chk"><thead><tr>${th(ftSort("맞춰 본 것", "name", 1))}${th("닿는 보고", "t")}${th(ftSort("걸린 건수", "n"), "n")}${th(ftSort("걸린 금액", "amt"), "n")}${th("확인할 것과 까닭", "wy")}${th("", "act")}</tr></thead><tbody>${body}</tbody></table>`, why = `<p class="meta">${sayHtml(`걸린 금액은 건마다 차이(차이 칸이 없으면 그 건의 금액)를 부호 없이 더한 값입니다. 여기서 처리해도 장부는 바뀌지 않고, 「${MINE}」에서 되돌립니다.`)}</p>`;
   const spans: Span[] = [{ k: "check", name: "맞춰 본 결과", title: "장부와 자료를 맞춰 본 결과",
     lead: asks ? `확인할 것 ${cnt(asks)}가지${fails ? `(그중 불일치 ${cnt(fails)}개)` : ""}가 남았습니다. 나머지는 기다리면 맞춰지거나 이미 맞습니다.` : `${cnt(cs.length)}가지 모두 맞거나, 기다리면 맞춰집니다.`,
     html: ftWrap("check", { find: "점검 이름·내용", ph: "점검 이름·내용 찾기", by: { options: [{ k: "side", label: "할 일" }, { k: "result", label: "결과" }], shut: [`2|${SIDES[2]}`, `${RESULTS.ok}|${CHECK_STATE.ok}`], head: `<tr class="ft-gh sum">${ghName("가지")}<td colspan="${COLS - 1}"></td></tr>` } }, table) + why }];
@@ -99,12 +103,15 @@ function hitRows(c: Check): string {
   return `${bar}<div class="check-rows"><table><thead><tr>${many ? "<th></th>" : ""}${t.heads.map((h) => th(esc(h), kind.get(h) === "n" ? "n" : "")).join("")}${acts ? "<th>처리</th>" : ""}</tr></thead><tbody>${rs.map((r) => `<tr>${many ? pick(r) : ""}${t.heads.map((h, i) => cell(r, h, i)).join("")}${acts ? `<td class="c-act"><div class="acts">${actsOf(r, "link-btn").join("")}</div></td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
+/** 쓴 자료 하나(「이름 · 줄 수 · 받은 때」)를 칸으로. */
+const srcRow = (s: string, i: number): HowRow => { const [name = "", ...rest] = s.split(" · "); return [i ? "" : "쓴 자료", name, rest.join(" · ")]; };
+
 /** 줄을 펼친 내용: 설명 전체 · 건별 표 · 무엇을 견주었나 · 근거 보기. x = 줄 열쇠(chkRef). */
 export function checkBody(m: ReportModel, x: string): string | null {
   const c = m.checks.find((k) => chkRef(k.title) === x);
   if (!c) return null;
-  const how = c.evidence?.facts.find(([k]) => k === "견준 것")?.[1], meta = [how ? `견준 것: ${how}` : "", c.sources?.length ? `쓴 자료: ${c.sources.join(", ")}` : ""].filter(Boolean);
-  return `<div class="chk-b"><p>${(c.brief ?? c.detail).split("\n").filter(Boolean).map(esc).join("<br>")}</p>${hitRows(c)}${meta.map((t) => `<p class="meta">${esc(t)}</p>`).join("")}<p class="no-print"><button type="button" class="btn sm" data-chk-ev="${esc(c.title)}">근거 보기</button></p></div>`;
+  const how = c.evidence?.facts.find(([k]) => k === "견준 것")?.[1], meta = howRows(!!how && ["견준 것", how], ...(c.sources ?? []).map(srcRow));
+  return `<div class="chk-b"><p>${(c.brief ?? c.detail).split("\n").filter(Boolean).map(say).join("<br>")}</p>${hitRows(c)}${meta.length ? howTable(meta) : ""}<p class="no-print"><button type="button" class="btn sm" data-chk-ev="${esc(c.title)}">근거 보기</button></p></div>`;
 }
 
 const PROOF_ROWS = 100;
@@ -114,5 +121,5 @@ export function checkProof(m: ReportModel, x: string): { title: string; html: st
   if (!c) return null;
   const t = hitTable(c), n = t?.rows.length ?? 0, todo = toDo(c).length;
   const facts = [["상태", CHECK_STATE[c.status]], ["내용", noteOf(c)], ["건수", n ? `${cnt(n)}건${todo ? ` · 바로 처리 ${cnt(todo)}건` : ""}` : "—"]];
-  return { title: c.label ?? c.title, html: `<dl class="proof-dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v!)}</dd>`).join("")}</dl>${t ? evidenceTable(t.heads, t.rows.slice(0, PROOF_ROWS)) : ""}${n > PROOF_ROWS ? `<p class="meta">나머지 ${cnt(n - PROOF_ROWS)}행은 화면에서 봅니다.</p>` : ""}${todo ? `<p class="meta">처리는 「화면에서 보기」에서 합니다.</p>` : ""}` };
+  return { title: c.label ?? c.title, html: `<dl class="proof-dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${say(v!)}</dd>`).join("")}</dl>${t ? evidenceTable(t.heads, t.rows.slice(0, PROOF_ROWS)) : ""}${n > PROOF_ROWS ? `<p class="meta">나머지 ${cnt(n - PROOF_ROWS)}행은 화면에서 봅니다.</p>` : ""}${todo ? `<p class="meta">처리는 「화면에서 보기」에서 합니다.</p>` : ""}` };
 }

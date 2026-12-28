@@ -4,6 +4,7 @@
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 연말 전망 총이익률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
+import { howRows, type How } from "../calc/how";
 import { inAny, SALARY } from "../calc/accounts";
 import { plRows, profitRatio } from "../calc/profit";
 import { teamRemain, teamYearEnd } from "../calc/outlook";
@@ -37,7 +38,7 @@ export interface BudgetPlan {
   /** 올해 연말 전망(견주기용). */
   base: { revenue: number; gp: number; salary: number; other: number; profit: number };
   perHead: number | null;
-  basis: string[]; missing: string[];
+  basis: How; missing: string[];
 }
 
 export interface BudgetInput {
@@ -63,11 +64,10 @@ const numAns = (a: Record<string, unknown>, k: string) => (typeof a[k] === "numb
 export function budgetPlan(i: BudgetInput): BudgetPlan {
   const Y = i.baseYear, from = `${Y}0101`, to = i.to && i.to > i.basis ? i.to : i.basis;
   const closed = Math.max(1, Math.min(12, Number(i.basis.slice(4, 6))));
-  const basis: string[] = [], missing: string[] = [];
+  const missing: string[] = [];
   const A = i.answers;
   const raise = (numAns(A, "bg_raise") ?? 0) / 100, infl = (numAns(A, "bg_inflation") ?? 0) / 100, growthAll = numAns(A, "bg_growth");
   const rm = i.remain ?? { projects: [], sgaByAccount: [] };
-  basis.push(`올해 1년치 = 올해 연말 전망: ${Y}년 1~${Number(to.slice(4, 6))}월에 장부에 넣은 전표 전부 + 남은 몫 예상(인트라넷에 등록된 프로젝트의 남은 매출·원가, 남은 판관비). 12달로 늘리지 않습니다.`);
 
   // 달별 매출 비중(회사 전체): 실적 없는 달은 실적 달 평균만큼.
   const byMonth = Array(12).fill(0) as number[];
@@ -95,7 +95,6 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const raw = byMonth.map((v, k) => (k < closed && v > 0 ? v : avg));
     const sum = raw.reduce((a, b) => a + b, 0);
     weights = raw.map((v) => v / sum);
-    basis.push(`월별 매출은 올해 월별 매출 비중으로 나눴습니다${closed < 12 ? `(남은 ${cnt(12 - closed)}달은 실적 달 평균만큼)` : ""}.`);
   }
 
   // 팀(부서 코드)별
@@ -133,13 +132,8 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   if (left.length) missing.push(`남은 달 예상 중 팀 예산에 넣지 못한 프로젝트 ${cnt(left.length)}곳(팀을 모르거나 올해 매출 없는 부서)은 팀 매출·총이익 기준에서 빠졌습니다.`);
   if (noRate) missing.push(`올해 총이익률을 알 수 없는 팀 ${cnt(noRate)}곳(장부 원가가 아직 없음)은 총이익 예산을 0원으로 셌습니다. 팀 목표 수익률을 넣으면 그 값을 씁니다.`);
   if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${cnt(noGrowth)}곳은 0%(올해와 같음)로 셌습니다.`);
-  basis.push("팀 매출 예산 = 올해 연말 전망 매출 × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 사용합니다.");
-  basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 반영한 팀 목표 수익률이 있으면 그 값, 없으면 올해 연말 전망 총이익률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");
-  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806, 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외) ${wonT(salary)} + 남은 달 몫 ${wonT(remSalary)} × (1 + 급여 인상률 ${pctT(raise)}), 12개월에 똑같이 나눔.`);
-  basis.push(`기타 판관비 = 팀 총이익에 넣지 않은 나머지 판관비(매출 없는 부서의 프로젝트 코드 붙은 것 포함) ${wonT(other)} + 남은 달 몫 ${wonT(remOther)} × (1 + 물가 ${pctT(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
   if (hiresAsked) {
-    if (perHead !== null) basis.push(`늘릴 인원 ${cnt(hiresAsked)}명은 입사 달부터 1명당 한 달 ${wonT(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${wonT(lastWage)} ÷ ${cnt(lastHeads)}명 × (1 + 급여 인상률))을 더했습니다.`);
-    else missing.push(`늘릴 인원 ${cnt(hiresAsked)}명의 급여를 넣지 못했습니다 — ${Y}년 ${closed}월 급여 전표에 사원 코드가 없어 1명당 급여를 알 수 없습니다.`);
+    if (perHead === null) missing.push(`늘릴 인원 ${cnt(hiresAsked)}명의 급여를 넣지 못했습니다 — ${Y}년 ${closed}월 급여 전표에 사원 코드가 없어 1명당 급여를 알 수 없습니다.`);
   }
   if (numAns(A, "bg_raise") === null || numAns(A, "bg_inflation") === null) missing.push("급여 인상률·물가 상승률을 반영하지 않은 항목은 0%로 셌습니다.");
 
@@ -152,7 +146,23 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   });
   const sum = (f: keyof Omit<PlanMonth, "month">) => months.reduce((n, m) => n + m[f], 0);
   const baseRev = teams.reduce((n, t) => n + t.baseRevenue, 0), baseGp = teams.reduce((n, t) => n + t.baseGp, 0);
-  basis.push("영업이익 = 팀 총이익 − 급여 − 기타 판관비. 영업외 손익과 법인세는 반영하지 않았습니다. 모두 추정값입니다.");
+  // 계산에 사용한 기준: 줄마다 이름·금액·근거(calc/how).
+  const basis = howRows(
+    ["올해 1년치", "올해 연말 전망", `${Y}년 1~${Number(to.slice(4, 6))}월에 장부에 넣은 전표 전부 + 남은 몫 예상. 12달로 늘리지 않습니다.`],
+    ["남은 몫 예상", "인트라넷에 등록된 프로젝트의 남은 매출·원가와 남은 판관비"],
+    !!known.length && ["월별 매출", "올해 월별 매출 비중으로 나눔", closed < 12 ? `남은 ${cnt(12 - closed)}달은 실적 달 평균만큼` : ""],
+    ["팀 매출 예산", "올해 연말 전망 매출 × (1 + 팀 성장률)", "팀 성장률이 비면 회사 성장률"],
+    ["팀 총이익", "매출 × 총이익률", "본인 확인표에 반영한 팀 목표 수익률, 없으면 올해 연말 전망 총이익률"],
+    ["올해 연말 전망 총이익률", "(매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출"],
+    ["올해 급여·상여·퇴직급여", salary, "계정 801~806. 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외"],
+    ["+ 급여의 남은 달 몫", remSalary],
+    ["= 급여 예산", salaryYear, `더한 값 × (1 + 급여 인상률 ${pctT(raise)}). 12개월에 똑같이 나눔`],
+    hiresAsked > 0 && perHead !== null && ["+ 늘릴 인원", `${cnt(hiresAsked)}명`, `입사 달부터 1명당 한 달 ${wonT(perHead * (1 + raise))}`],
+    hiresAsked > 0 && perHead !== null && ["1명당 한 달 급여", perHead * (1 + raise), `${Y}년 ${closed}월 직원 급여 ${wonT(lastWage)} ÷ ${cnt(lastHeads)}명 × (1 + 급여 인상률)`],
+    ["올해 기타 판관비", other, "팀 총이익에 넣지 않은 나머지. 매출 없는 부서의 프로젝트 코드 붙은 것 포함"],
+    ["+ 기타 판관비의 남은 달 몫", remOther, "감가상각비는 장부에 반영된 금액"],
+    ["= 기타 판관비 예산", otherYear, `더한 값 × (1 + 물가 ${pctT(infl)}). 12개월에 똑같이 나눔`],
+    ["영업이익", "팀 총이익 − 급여 − 기타 판관비", "영업외 손익과 법인세는 반영하지 않았습니다. 모두 추정값입니다."]);
   return {
     year: Y + 1, baseYear: Y, bookedMonths: Number(to.slice(4, 6)), teams, months, perHead,
     total: { revenue: sum("revenue"), gp: sum("gp"), salary: sum("salary"), other: sum("other"), profit: sum("profit") },

@@ -1,4 +1,5 @@
 // 「정한 값」 한 장 그리기. 목록과 저장 규칙은 values.ts, 누르고 적는 움직임은 ui.ts.
+import { say, sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import { cnt } from "../calc/money";
 import { GROUPS, SETS, showNumber, type ValueItem, type ValueSet } from "./values";
@@ -26,7 +27,7 @@ function control(v: ValueItem): string {
 const holderOf = (key: string) => /^sh_([^_]+)_name$/.exec(key)?.[1];
 const row = (v: ValueItem, x: { hit: boolean; hidden: boolean }) => {
   const holder = holderOf(v.key);
-  return `<tr class="val${x.hit ? " hit" : ""}${v.need ? " nd" : ""}" data-v="${esc(v.key)}"${v.set ? ` data-in="${v.set}"` : ""}${x.hidden ? " hidden" : ""}><td>${esc(v.name)}</td><td><span class="vl-cell">${control(v)}</span></td><td class="m0">${esc(v.sys)}</td><td class="m0">${esc(v.eff)}</td><td class="wr">${esc(v.q)}${holder ? `<button type="button" class="linklike" data-holder-del="${esc(holder)}">이 주주 빼기</button>` : ""}</td></tr>`;
+  return `<tr class="val${x.hit ? " hit" : ""}${v.need ? " nd" : ""}" data-v="${esc(v.key)}"${v.set ? ` data-in="${v.set}"` : ""}${x.hidden ? " hidden" : ""}><td>${esc(v.name)}</td><td><span class="vl-cell">${control(v)}</span></td><td class="m0">${esc(v.sys)}</td><td class="m0">${esc(v.eff)}</td><td class="wr">${say(v.q)}${holder ? `<button type="button" class="linklike" data-holder-del="${esc(holder)}">이 주주 빼기</button>` : ""}</td></tr>`;
 };
 
 export function valuesHtml(vs: ValueItem[], x: ValuesView = {}): string {
@@ -45,7 +46,7 @@ export function valuesHtml(vs: ValueItem[], x: ValuesView = {}): string {
         + xs.map((v) => row(v, { hit: x.hit === v.key, hidden: !open })).join("") + (add ? `<tr class="val" data-in="${set}"${open ? "" : " hidden"}><td colspan="5">${add}</td></tr>` : "");
     }).join("")}`;
   };
-  return `<table class="vl"><colgroup><col class="vl-name"><col class="vl-now"><col class="vl-sys"><col class="vl-eff"><col></colgroup><thead><tr><th>정한 값</th><th>지금 값</th><th class="m0">비우면 쓰는 값</th><th class="m0">바꾸면 달라지는 것</th><th>질문</th></tr></thead><tbody>${GROUPS.map(group).join("")}</tbody></table><p class="meta" data-values-none hidden>맞는 값이 없습니다. 다른 말로 찾아 보세요.</p>`;
+  return `<table class="vl"><colgroup><col class="vl-name"><col class="vl-now"><col class="vl-sys"><col class="vl-eff"><col></colgroup><thead><tr><th>정한 값</th><th>지금 값</th><th class="m0">비우면 쓰는 값</th><th class="m0">바꾸면 달라지는 것</th><th>질문</th></tr></thead><tbody>${GROUPS.map(group).join("")}</tbody></table><p class="meta" data-values-none hidden>${sayHtml(`맞는 값이 없습니다. 다른 말로 찾아 보세요.`)}</p>`;
 }
 
 /** 표 오른쪽 위: 값 파일 단추와 찾기 칸. */

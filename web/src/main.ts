@@ -1,4 +1,5 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
+import { sayHtml } from "./calc/how";
 import { CHECK_STATE } from "./checkState";
 import { seoulHm, seoulWhen, seoulYmd, seoulIso, toIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
@@ -170,7 +171,7 @@ function paintChecks() {
   const put = (id: string, c: Checked | undefined) => {
     if (c === undefined) return;
     $(id).innerHTML = c ? renderCheck(c.check, { other: ckOther, blocks: c.blocks, src: ckSrc, ...(c.submitted ? { submitted: c.submitted } : {}) })
-      : `<p class="meta">분개장을 수집하면 보고서 숫자를 확인할 수 있습니다. <a href="#data/sources">자료 수집</a></p>`;
+      : `<p class="meta">${sayHtml(`분개장을 수집하면 보고서 숫자를 확인할 수 있습니다. <a href="#data/sources">자료 수집</a>`)}</p>`;
   };
   put("check-week", ckWeek);
   if (ckWeek !== undefined && ckMonth === undefined && monthShown())

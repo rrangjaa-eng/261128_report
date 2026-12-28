@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { howBox, howRows, howSrc, howTable, howText, say, sayHtml, sayLines, tooLong } from "./how";
+
+describe("계산 방법: 줄마다 이름·금액·근거로 나눈 표", () => {
+  const h = howRows(["예산", 1_000_000, "사전견적 × 원가율 60%"], false, ["− 장부 원가", 400_000], ["= 남은 예산", 600_000], ["날짜", "행사 뒤 2달째 달 마지막 금요일"]);
+  it("없는 줄은 빼고 순서대로 둔다", () => expect(h.map((r) => r[0])).toEqual(["예산", "− 장부 원가", "= 남은 예산", "날짜"]));
+  it("금액은 오른쪽 칸, 근거는 옆 칸, 글만 있는 줄은 두 칸을 합친다", () => {
+    const t = howTable(h);
+    expect(t).toContain('<tr><th>예산</th><td class="n">1,000,000원</td><td>사전견적 × 원가율 60%</td></tr>');
+    expect(t).toContain('<tr><th>날짜</th><td colspan="2">행사 뒤 2달째 달 마지막 금요일</td></tr>');
+  });
+  it("「= 」로 시작하는 줄은 결과 줄", () => expect(howTable(h)).toContain('<tr class="sum"><th>= 남은 예산</th>'));
+  it("금액이 없는 표는 두 칸", () => expect(howTable(howRows(["기간", "올해"]))).toBe('<table class="how-t"><tbody><tr><th>기간</th><td>올해</td></tr></tbody></table>'));
+  it("비율처럼 글로 된 값도 근거가 있으면 숫자 칸에", () => expect(howTable(howRows(["부가세", "9.5%", "이 프로젝트 장부"]))).toContain('<td class="n">9.5%</td><td>이 프로젝트 장부</td>'));
+  it("글로 된 값은 왼쪽 맞춤(숫자 칸이 아님)", () => expect(howTable(howRows(["쓴 자료", "위하고 분개장", "3행"]))).toContain("<td>위하고 분개장</td><td>3행</td>"));
+  it("서랍만 읽는 표는 화면에 보이지 않는 template 안에", () => expect(howSrc(h)).toBe(`<template class="how-src">${howTable(h)}</template>`));
+  it("글자를 안전하게 바꾼다", () => expect(howTable(howRows(["<b>", "a&b"]))).toContain("<th>&lt;b&gt;</th><td>a&amp;b</td>"));
+  it("접은 상자, 줄이 없으면 아무것도 그리지 않는다", () => {
+    expect(howBox(h)).toMatch(/^<details class="how"><summary>계산 방법<\/summary><table/);
+    expect(howBox([])).toBe("");
+    expect(howBox(undefined)).toBe("");
+  });
+  it("글로 이어 읽기와 긴 줄 찾기", () => {
+    expect(howText(h)).toContain("− 장부 원가 400,000원");
+    expect(tooLong(h)).toEqual([]);
+    expect(tooLong([["가".repeat(31), "나"], ["다", "라".repeat(91)]])).toHaveLength(2);
+  });
+});
+
+describe("이어 쓴 글은 문장마다 한 줄", () => {
+  it("문장 끝과 할 일을 가리키는 「→」 앞에서 나눈다", () => {
+    expect(sayLines("계산서가 없습니다. 거래처에 물어보세요.")).toEqual(["계산서가 없습니다.", "거래처에 물어보세요."]);
+    expect(sayLines("장부에 원가 없음(3건) → 전표 확인")).toEqual(["장부에 원가 없음(3건)", "→ 전표 확인"]);
+    expect(sayLines("가\n나")).toEqual(["가", "나"]);
+  });
+  it("통장 이름 사이의 화살표와 소수점, 날짜는 나누지 않는다", () => {
+    expect(sayLines("국민 통장 → 신한 통장 이체")).toHaveLength(1);
+    expect(sayLines("비율 1.5배, 2026. 12. 1. 기준")).toHaveLength(1);
+  });
+  it("문장 하나면 글만, 여럿이면 줄마다. 글자는 안전하게 바꾼다", () => {
+    expect(say("a<b")).toBe("a&lt;b");
+    const a = `${"가".repeat(30)}입니다.`, b = `${"나".repeat(30)}입니다.`;
+    expect(say(`${a} ${b}`)).toBe(`<span class="say"><span>${a}</span><span>${b}</span></span>`);
+    expect(say("가 있습니다. 나 있습니다.")).toBe("가 있습니다. 나 있습니다.");   // 통째로 60자 이하면 이미 한눈에 읽힌다
+    expect(say(["가", "나"])).toContain("<span>가</span><span>나</span>");
+    expect(say("")).toBe("");
+  });
+  it("긴 줄은 괄호 밖의 「 · 」에서도 나누고, 짧은 줄은 그대로 둔다", () => {
+    const long = `${"가".repeat(50)}(나 · 다) · ${"라".repeat(50)}`;
+    expect(sayLines(long)).toEqual([`${"가".repeat(50)}(나 · 다)`, "라".repeat(50)]);
+    expect(sayLines("매출 · 원가 · 이익")).toEqual(["매출 · 원가 · 이익"]);
+  });
+  it("sayHtml: 태그가 든 글도 문장마다 한 줄, 태그 안에서는 자르지 않는다", () => {
+    const a = `${"가".repeat(60)}입니다.`;
+    expect(sayHtml(`${a} <b>굵은 글. 이어짐</b> 뒤입니다. 끝 &amp; 끝.`)).toBe(`<span class="say"><span>${a}</span><span><b>굵은 글. 이어짐</b> 뒤입니다.</span><span>끝 &amp; 끝.</span></span>`);
+    expect(sayHtml("한 문장입니다.")).toBe("한 문장입니다.");
+    expect(sayHtml("하나입니다. 둘입니다.")).toBe("하나입니다. 둘입니다.");
+    const once = sayHtml(`${a} 둘입니다.`);
+    expect(sayHtml(once)).toBe(once);
+  });
+});

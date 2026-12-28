@@ -92,7 +92,7 @@ describe("요청 안 올라온 지급 · 매입 증빙 없는 요청 탭(사용�
     m.planNoRequest = [no("1"), no("2", { kind: "check", why: "금액이 다릅니다. 요청 400원 · 자금계획 500원", due: "2026-12-30", amount: 500 }), no("3", { kind: "none", due: "2026-12-27", amount: 70 })];
     const h = renderRequests(m, st);
     expect(h).toContain(">요청 안 올라온 지급 1</button>");
-    expect(pane(h, "noreq")).toContain("1건, 1,000원입니다. 가장 빠른 지급일은 12월 28일입니다. 요청이 올라오면 저절로 빠집니다. 요청과 맞는지 볼 지급이 1건 있습니다.");
+    for (const t of ["1건, 1,000원입니다.", "가장 빠른 지급일은 12월 28일입니다.", "요청이 올라오면 저절로 빠집니다.", "요청과 맞는지 볼 지급이 1건 있습니다."]) expect(pane(h, "noreq")).toContain(`<span>${t}</span>`);
     for (const t of ["요청이 안 올라온 것", "요청과 맞는지 볼 것", "원래 요청서 없이 내는 것"]) expect(h).toContain(t);
     expect(h).toMatch(/<tr class="[^"]*nd[^"]*"[^>]* id="r-nr-1"/);
     expect(h).toMatch(/<tr class="[^"]*nd[^"]*"[^>]* id="r-nr-2"[\s\S]*?금액이 다릅니다\./);

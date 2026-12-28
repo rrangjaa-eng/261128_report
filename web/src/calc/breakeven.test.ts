@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText } from "./how";
 import { breakeven, monthsFromPL, renderBreakeven, type BreakevenMonth } from "./breakeven";
 import type { MonthPL } from "./profit";
 import { eokT } from "./money";
@@ -17,7 +18,7 @@ describe("breakeven", () => {
     expect(b.amount).toBe(750);
     expect(b.avgRevenue).toBe(1000);
     expect(b.gap).toBe(250);
-    expect(b.how).toContain("영업외");
+    expect(howText(b.how)).toContain("영업외");
   });
   // 2026-12-24 전수 조사: 판관비는 8~10월인데 이익률은 원가가 덜 들어온 11·12월까지 섞어, 이익률이 부풀고 손익분기 매출이 작게 나왔다.
   it("이익률도 장부가 다 들어온 달만으로 센다(원가가 덜 들어온 달은 매출·원가 모두 뺌)", () => {
@@ -25,7 +26,7 @@ describe("breakeven", () => {
     expect(b.grossMargin).toBeCloseTo(0.4);
     expect(b.amount).toBe(750);
     expect(b.ytd).toEqual({ revenue: 3000, cost: 1800, months: 3 });
-    expect(b.how).toContain("장부가 다 들어온 1~3월");
+    expect(howText(b.how)).toContain("장부가 다 들어온 1~3월");
   });
   it("올해 다 들어온 달이 아직 없으면(1·2월) 이익률은 작년 다 들어온 달로, 이름도 작년으로", () => {
     const last = [M(10, 1000, 600, 300), M(11, 1000, 600, 300), M(12, 1000, 600, 300)];
@@ -49,8 +50,8 @@ describe("breakeven", () => {
   it("보고용 한 줄 설명: 쓴 달 이름은 자료에서, 손익분기의 뜻", () => {
     const b = breakeven(year, "2026");
     expect(b.brief).toBe(`손익분기 매출 ${eokT(b.amount!)} = 월 고정비 ${eokT(Math.round(b.sgaAvg!))}(2~4월 판관비 평균) ÷ 매출총이익률 40.0%.`);
-    expect(b.how).not.toContain("대표 보고에는 반영하지 않습니다");
-    expect(b.how).toContain("2~4월");
+    expect(howText(b.how)).not.toContain("대표 보고에는 반영하지 않습니다");
+    expect(howText(b.how)).toContain("2~4월");
     // 해를 넘는 3달(1월 보고): 「11~1월」이 아니라 「작년 11월~1월」
     const jan = breakeven([{ month: "2026-11", revenue: 1, cost: 0, sga: 3, complete: true }, { month: "2026-12", revenue: 1, cost: 0, sga: 3, complete: true }, { month: "2027-01", revenue: 10, cost: 5, sga: 3, complete: true }], "2027");
     expect(jan.brief).toContain("2026년 11월~2027년 1월 판관비 평균");

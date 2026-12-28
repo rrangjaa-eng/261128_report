@@ -5,6 +5,7 @@
 import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, TradeRow, Won } from "./model";
 import { teamGp } from "../calc/teamprofit";
+import { howTable, sayHtml, say } from "../calc/how";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
 import { expectedCarry, invoiceHeld, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, spareCash, withExpected, ledgerRevenue, ledgerCost, lowestDay } from "./derive";
 import { marginRatio } from "../calc/profit";
@@ -251,9 +252,9 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
   const total = sumOf(list);
   return basis(idx, id, `프로젝트 남은 예산 예상 출금(어림, 잔액에 넣지 않음) ${cnt(groups.length)}개`, () =>
     g(["프로젝트", "나갈 날", "계산", "금액|n"], groups.map((x) =>
-      `<tr${pick(x.code, `${esc(x.code)} ${esc(x.name)}`, x.amount)}><td class="pj">${pjT(esc(x.name), x.name)}<span class="sub">${esc(x.code)}</span></td><td class="nowrap">${x.es.map((e) => `${md(e.date)} ${amt(e.amount)}`).join("<br>")}</td><td>${esc(x.es[0]!.how ?? "")}</td>${n(amt(x.amount))}</tr>`),
+      `<tr${pick(x.code, `${esc(x.code)} ${esc(x.name)}`, x.amount)}><td class="pj">${pjT(esc(x.name), x.name)}<span class="sub">${esc(x.code)}</span></td><td class="nowrap">${x.es.map((e) => `${md(e.date)} ${amt(e.amount)}`).join("<br>")}</td><td>${howTable(x.es[0]!.how ?? [])}</td>${n(amt(x.amount))}</tr>`),
       groups.length ? `<tr><th colspan="3">합계 ${cnt(groups.length)}개 · ${cnt(list.length)}번</th>${n(amt(total))}</tr>` : "") +
-    remark(`${span}. 계산: ${CAT_HOW[BUDGET_CAT]} 프로젝트 코드로 인트라넷 예산과 장부 원가를 이음. 어림값이라 잔액·대표 보고 합계에는 넣지 않음.`),
+    remark(`${span}. 어림값이라 잔액·대표 보고 합계에는 넣지 않음.`) + howTable([...CAT_HOW[BUDGET_CAT]!, ["연결", "프로젝트 코드로 인트라넷 예산과 장부 원가를 이음"]]),
   () => {
     const big = groups[0];
     return { sum: `${cnt(groups.length)}개 ${wonT(total)}`,
@@ -276,7 +277,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   parts.push(basis(0, "w-open", "오늘 잔액(출발)", () => m.accounts.length
     ? g(["계좌", "잔액|n"], m.accounts.map((a) => `<tr><td>${esc(a.name)}<span class="sub">${esc(a.id)}</span></td>${n(amt(a.balance))}</tr>`), `<tr><th>계좌 합계</th>${n(amt(acc))}</tr>`) +
       (Math.abs(acc - fw.opening) < 0.5 ? remark(`출발 잔액 ${wonT(fw.opening)} = 계좌 합계.`) : remark(`<span class="warn">출발 잔액 ${wonT(fw.opening)}이 계좌 합계와 ${wonT(fw.opening - acc)} 다름.</span>`))
-    : `<p class="plain">계좌별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.</p>`,
+    : `<p class="plain">${sayHtml(`계좌별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
   () => ({ sum: `${wonT(fw.opening)}`,
     say: `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? ` 계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
     asks: [ask("어디 잔액인가요?", "장부(위하고 시산표)의 예금 계좌별 잔액입니다. 정기예금은 따로 둡니다.")] })));
@@ -314,7 +315,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   if (other.length) {
     const oin = sumOf(other.filter((e) => e.kind === "들어옴")), oout = sumOf(other.filter((e) => e.kind === "나감"));
     parts.push(basis(3, "w-rough", `그 밖 어림 예상(미수 입금 등, 잔액에 넣지 않음) ${cnt(other.length)}건`, () =>
-      g(["날짜", "구분", "내용", "금액|n"], other.map((e) => `<tr${pick(e.id, esc(e.label), e.amount)}><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}${e.how ? `<span class="sub">${esc(e.how)}</span>` : ""}</td>${n(amt(e.amount))}</tr>`),
+      g(["날짜", "구분", "내용", "금액|n"], other.map((e) => `<tr${pick(e.id, esc(e.label), e.amount)}><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}${e.how ? howTable(e.how) : ""}</td>${n(amt(e.amount))}</tr>`),
         `<tr><th colspan="3">들어올 ${amt(oin)} · 나갈</th>${n(amt(oout))}</tr>`),
     () => ({ sum: `${cnt(other.length)}건 들어올 ${wonT(oin)} · 나갈 ${wonT(oout)}`,
       say: `자금계획에 아직 없어 어림으로 잡은 입금 ${eokT(oin)}${oout ? `, 출금 ${eokT(oout)}` : ""}입니다. 주로 계산서를 낸 뒤 아직 안 들어온 외상매출금이고, 날짜는 그 거래처가 입금해 온 날 수로 어림했습니다. 잔액에는 넣지 않았습니다.`,
@@ -590,7 +591,7 @@ function reconAnnex(rec: Recon[]): string {
 }
 
 function missingAnnex(m: ReportModel, missing: string[]): string {
-  return (missing.length ? `<ol class="mg-list">${missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>` : `<p class="plain">빠진 것 없음.</p>`) +
+  return (missing.length ? `<ol class="mg-list">${missing.map((t) => `<li>${say(t)}</li>`).join("")}</ol>` : `<p class="plain">빠진 것 없음.</p>`) +
     remark(`기준일(장부 마지막 날) ${dot(m.asOf)}. 계산은 위하고 분개장·시산표·자금계획·인트라넷 프로젝트·지급요청을 그대로 씀.`);
 }
 
@@ -610,7 +611,7 @@ const KEYS: Record<MgmtScreen, [string, string][]> = {
 function gist(screen: MgmtScreen, rec: Recon[], m: ReportModel): string {
   const bad = rec.filter((r) => !r.ok);
   const head = rec.length
-    ? bad.length ? `<p class="gist-line mg-bad"><b>대표 보고 숫자 ${cnt(rec.length)}개 중 ${cnt(bad.length)}개가 근거와 어긋남.</b> 붙임 1에서 확인. 고치기 전에는 인쇄하지 않음.</p>`
+    ? bad.length ? `<p class="gist-line mg-bad">${sayHtml(`<b>대표 보고 숫자 ${cnt(rec.length)}개 중 ${cnt(bad.length)}개가 근거와 어긋남.</b> 붙임 1에서 확인. 고치기 전에는 인쇄하지 않음.`)}</p>`
       : `<p class="gist-line">대표 보고 숫자 ${cnt(rec.length)}개를 모두 아래 근거 합계와 원 단위로 대조했고 <b>모두 일치</b>합니다.</p>`
     : `<p class="gist-line">대조할 대표 보고 숫자가 없음.</p>`;
   const rows = KEYS[screen].flatMap(([k, label]) => rec.filter((r) => r.ref === k).map((r) => `<tr${r.ok ? "" : ` class="strong"`}><td>${k === "inout" ? `1. 지난달 ${Math.abs(r.ceo - m.lastMonth.inTotal) < 0.5 ? "입금" : "출금"}` : label}</td>${n(amt(r.ceo))}${n(r.mgmt == null ? "근거 없음" : amt(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`));

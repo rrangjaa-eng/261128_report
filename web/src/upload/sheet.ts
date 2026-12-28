@@ -1,5 +1,6 @@
 // 자료 › 엑셀 올리기·백업(#data/upload) 표 한 장(승인 목업 2026-12-27): 엑셀 올리기 여섯 줄 · 백업과 되돌리기 세 줄. 그리기만 한다.
 // 올린 분개장을 계산에 쓰는지는 calc/excelJournal.ts(main.ts excelNotes)가, 올려야 하는 파일은 점검(rows 의 _upload)이 정한다. 움직임은 upload/ui.ts.
+import { say, sayHtml } from "../calc/how";
 import type { Captures } from "../localstore";
 import { describePoint, type SavedPoint } from "../backup/saved";
 import { CARD_EXCEL } from "../calc/recurring";
@@ -67,15 +68,15 @@ export function renderUpload(v: UploadView): string {
     const files = n ? `<table><thead><tr><th>${k === "card" ? "받은 때" : "올린 때"}</th><th>파일</th><th class="n">줄 수</th>${each ? "<th></th>" : ""}</tr></thead><tbody>${ps.map(([f, p]) => `<tr><td>${esc(seoulWhen(p.at) ?? p.at)}</td><td>${k === "card" ? "위하고에 올린 엑셀" : esc(f)}</td><td class="n">${cnt(p.rows.length)}</td>${each ? act(`<button type="button" class="btn sm" data-up-del="${k}" data-file="${esc(f)}">이 파일만 지우기</button>`) : ""}</tr>`).join("")}</tbody></table>` : "<p>아직 없습니다.</p>";
     const hint = k === "card" ? "위하고 신용카드에서 엑셀로 올린 롯데카드 이용내역입니다. 「자료 수집」을 누르면 함께 받습니다."
       : `파일 종류는 머리글로 알아봅니다: ${KINDS[k].need}.${k === "upload_old_projects" ? ` ${OLD_PATH}` : " 같은 이름의 파일을 다시 올리면 새것으로 바뀝니다."}`;
-    return pair(k, `<td>${caret(name, k)}</td>${tTd("언제 쓰나", use)}${dTd("마지막", n ? esc(seoulWhen(ps[0]![1].at) ?? "") : "")}${nTd("줄 수", n ? cnt(rowsOf(ps)) : "")}<td class="wy">${esc(state)}</td>${act(btns)}`,
-      COLS, `${files}<p class="meta">${esc(hint)}</p>`, ` data-up="${k}"`, need.some((l) => l.k === k) ? "nd" : "");
+    return pair(k, `<td>${caret(name, k)}</td>${tTd("언제 쓰나", use)}${dTd("마지막", n ? esc(seoulWhen(ps[0]![1].at) ?? "") : "")}${nTd("줄 수", n ? cnt(rowsOf(ps)) : "")}<td class="wy">${say(state)}</td>${act(btns)}`,
+      COLS, `${files}<p class="meta">${say(hint)}</p>`, ` data-up="${k}"`, need.some((l) => l.k === k) ? "nd" : "");
   };
   const backRow = (k: string, name: string, use: string, last: string, state: string, btn: string) => `<tr class="kid" data-up="${k}"><td>${name}</td>${tTd("언제 쓰나", use)}${dTd("마지막", last)}${nTd("줄 수", "")}<td class="wy">${state}</td>${act(btn)}</tr>`;
   const at = (iso: string | undefined) => (iso ? esc(seoulWhen(iso) ?? iso) : "한 적 없음"), ps = v.points;
-  const points = v.pointsNote ? `<p>${esc(v.pointsNote)}</p>` : ps?.length ? `<table data-pk="saved-points"><thead><tr><th>저장한 때</th><th>그때 직접 정한 값</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr><td>${esc(pointWhen(p))}</td><td>${esc(describePoint(p))}</td>${act(`<button type="button" class="btn sm" data-point="${i}"${off}>이 값 더하기</button>`)}</tr>`).join("")}</tbody></table>`
+  const points = v.pointsNote ? `<p>${say(v.pointsNote)}</p>` : ps?.length ? `<table data-pk="saved-points"><thead><tr><th>저장한 때</th><th>그때 직접 정한 값</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr><td>${esc(pointWhen(p))}</td><td>${esc(describePoint(p))}</td>${act(`<button type="button" class="btn sm" data-point="${i}"${off}>이 값 더하기</button>`)}</tr>`).join("")}</tbody></table>`
     : `<p>${ps ? "기록이 없습니다." : "「기록 보기」를 누르면 클라우드에서 읽습니다."}</p>`;
   const saved = pair("saved", `<td>${caret("직접 정한 값 되돌리기", "saved")}</td>${tTd("언제 쓰나", "거래처 잇기, 결산 답, 최소 보유현금을 잘못 고쳤을 때")}${dTd("마지막", ps?.length ? esc(pointWhen(ps[0]!)) : "")}${nTd("줄 수", ps ? `${cnt(ps.length)}곳` : "")}<td class="wy">저장한 때마다 클라우드에 기록이 남습니다.</td>${act('<button type="button" class="btn sm" data-bk="look" data-xopen="saved">기록 보기</button>')}`,
-    COLS, `${points}<p class="meta">고른 때의 값을 지금 값에 더합니다. 지금 값은 그대로 두고, 받은 자료는 바꾸지 않습니다.</p>`, ' data-up="saved"');
+    COLS, `${points}<p class="meta">${sayHtml(`고른 때의 값을 지금 값에 더합니다. 지금 값은 그대로 두고, 받은 자료는 바꾸지 않습니다.`)}</p>`, ' data-up="saved"');
   const group = (name: string, n: number) => `<tr class="sum"><td>${name}${sub(`${cnt(n)}가지`)}</td><td colspan="${COLS - 1}"></td></tr>`;
   const html = `<table class="csh csh-t csh-up"><thead><tr>${th("파일")}${th("언제 쓰나", "t")}${th("마지막", "d")}${th("줄 수", "n")}${th("상태", "wy")}${th("", "act")}</tr></thead><tbody>${group("엑셀 올리기", LINES.length)}${LINES.map(kindRow).join("")}${group("백업과 되돌리기", 3)}${
     backRow("save", "백업 파일 받기", "컴퓨터를 바꾸기 전에", at(v.backup?.save), "<b>회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요.</b>", '<button type="button" class="btn sm" data-bk="save">받기</button>')}${
