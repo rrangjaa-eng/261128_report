@@ -3,7 +3,6 @@ import { emptyWorklog, entryProblems, nextsOf, packNexts, type Entry, type Workl
 import { completeTodoWith, syncNextTodos } from "./todos";
 import { nextTodosOf, threads } from "./thread";
 import { latestNext, units } from "./aggregate";
-import { entryDetailSegs } from "./draft";
 
 // 다음 할 일 여러 개(사용자 2026-12-07 「이어진 할 일을 미리 여러 개 등록」). 테스트용 가상 자료.
 const t = "2099-01-05T01:00:00Z";
@@ -50,10 +49,6 @@ describe("다음 할 일 여러 개", () => {
     expect(latestNext(u(), "2099-01-31")).toMatchObject({ what: "카드사 승인 내역과 대조 외 1건", due: "2099-01-16" });
     w = completeTodoWith(completeTodoWith(w, "t2", "e1", { date: "2099-01-09", now: t }), "t3", "e1", { date: "2099-01-09", now: t });
     expect(latestNext(u(), "2099-01-31")).toBeNull();
-  });
-  it("일지 내용 줄에 다음 조치가 모두 나온다", () => {
-    const segs = entryDetailSegs(entry(three)).filter((s) => s.startsWith("다음 조치"));
-    expect(segs).toEqual(["다음 조치: 증빙 수령 확인 · 담당자 회신 · 1. 9.까지", "다음 조치: 카드사 승인 내역과 대조 · 나 · 1. 16.까지", "다음 조치: 대표 결재 올리기 · 대표 결재"]);
   });
   it("더한 줄도 기한만 있고 할 일이 비면 저장하지 않는다", () => {
     const bad = entry({ next: { what: "하나", who: "", due: "" }, nextMore: [{ what: "", who: "", due: "2099-01-09" }] });

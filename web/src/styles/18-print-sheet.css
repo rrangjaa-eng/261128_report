@@ -1,9 +1,11 @@
-/* 종이 한 장 인쇄(closing/printsheet.ts): 화면에는 보이지 않고, 인쇄하는 동안만 이 판만 남긴다. 배당 설명 한 장(divprint.ts). */
+/* 종이 한 장 인쇄(closing/printsheet.ts): 화면에는 보이지 않고, 인쇄하는 동안만 이 판만 남긴다. 배당 설명 한 장(divprint.ts), 일일 전표 내역(worklog/voucherPart.ts). */
 #print-sheet { display: none; }
 @media print {
   body.print-sheet-on { height: auto; min-height: 0; overflow: visible; background: #fff; }
   body.print-sheet-on > :not(#print-sheet) { display: none !important; }
   body.print-sheet-on > #print-sheet { display: block; }
+  .wl-vsheet .grid :is(th, td) { padding: 3px 6px; font-size: 12px; }
+  .wl-vsheet tr { break-inside: avoid; }
   .kdoc.div-sheet { max-width: none; font-size: 12px; line-height: 1.45; color: #000; }
   .kdoc.div-sheet .kdoc-title { font-size: 20px; margin: 0 0 8px; padding-bottom: 6px; }
   .kdoc.div-sheet .approve tr:last-child td { height: 34px; }

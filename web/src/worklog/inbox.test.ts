@@ -5,7 +5,6 @@ import { fillFromInbox, inboxOf, mergeInbox, parseInbox, readInbox, takeInbox, t
 import { emptyWorklog, setEvOff, type Worklog } from "./model";
 import { mergeWorklog } from "./store";
 import { dayTimes } from "./worktime";
-import { entryDetailSegs } from "./draft";
 import { srcLink, todoRowHtml } from "./uiParts";
 import { boardCards, finishTodo, linesToLog, logLine, moveCard } from "./board";
 
@@ -88,7 +87,7 @@ describe("넣기", () => {
   });
   it("보고에 실리는 글에는 메일에서 왔다는 말이 없다", () => {
     const e = take(emptyWorklog(), one()).entries[0]!;
-    expect(entryDetailSegs(e)).toEqual([]);
+    expect(JSON.stringify(e.detail ?? {})).not.toContain("메일");
     expect(e.drafts).toBeUndefined();
   });
   it("업무 시간은 보낸 시각으로 센다", () => {
@@ -204,7 +203,6 @@ describe("까닭과 방법(사용자 2026-12-26 「왜 어떻게의 내용이 �
   it("넣으면 시작한 까닭과 처리 내용이 되고 업무 구분은 바뀌지 않는다", () => {
     const e = take(emptyWorklog(), one(full)).entries[0]!, plain = take(emptyWorklog(), one()).entries[0]!;
     expect(e.detail).toMatchObject({ cause: WHY, action: HOW }); expect(e.kind).toBe(plain.kind);
-    expect(entryDetailSegs(e).join()).toContain(`사유: ${WHY}`);
   });
   it("넣기 전에 확인할 줄에서 까닭과 방법을 볼 수 있다", () => {
     const show = (o: Record<string, unknown>) => askHtml(askRows(emptyWorklog(), [], inboxOf(emptyWorklog(), [one(o)], T)), null);

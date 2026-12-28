@@ -14,7 +14,7 @@ const wlOf = (...entries: Entry[]): Worklog => ({ ...emptyWorklog(), entries });
 const lgOf = (...time: string[]) => ({ vouchers: time.map((t, i) => ({ key: `20990105-0000${i}`, inserted: D, time: t })) }) as unknown as Ledger;
 const row = (wl: Worklog, lg: Ledger | null, type: string) => timeTable(wl, lg, D, D).rows.find((r) => r.type === type);
 
-describe("업무 시간 = 하루 흐름에 찍힌 시각(사용자 2026-12-25)", () => {
+describe("업무 시간 = 기록에 찍힌 시각(사용자 2026-12-25)", () => {
   it("앞 기록부터 이번 기록까지가 이번 업무의 시간", () => {
     const wl = wlOf(en("a", "10:00", "급여대장 작성"), en("b", "10:24", "채용공고 검토"), en("c", "10:30", "급여대장 전달"));
     expect(row(wl, null, "채용")).toMatchObject({ count: 1, min: 24 });

@@ -17,12 +17,12 @@ export function paperPeriod(kind: ReportKind, start: string, end: string): strin
   if (kind === "day") return periodLabel(kind, start, end);
   return `${kind === "week" ? weekLabel(start) : periodLabel(kind, start, end)}(${md(start)} ~ ${md(end)})`;
 }
-/** 문서 머리(제목·문서 정보). 하루 흐름 인쇄본도 이것을 쓴다. */
-export function docHead(wl: Worklog, x: { title: string; no: string; written: string; period: string; periodName?: string; draft?: boolean }): string {
+/** 문서 머리(제목·문서 정보). */
+export function docHead(wl: Worklog, x: { title: string; no: string; written: string; period: string; draft?: boolean }): string {
   return `<header class="kdoc-head wl-head">${x.draft ? `<p class="wl-draft">초안</p>` : ""}<h1 class="kdoc-title">${x.title}</h1></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${x.no}</td><th>작성일</th><td>${dot(x.written)}</td></tr>
-<tr><th>${x.periodName ?? "보고 기간"}</th><td>${x.period}</td><th>작성 / 수신</th><td>${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}</td></tr>
+<tr><th>보고 기간</th><td>${x.period}</td><th>작성 / 수신</th><td>${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}</td></tr>
 </table>`;
 }
 

@@ -152,7 +152,7 @@ export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = n
   const leftOf = (k: DraftKind) => batch.get(k)!.left.get(day) ?? 0, inEntry = (k: DraftKind, e: Entry) => matched(batch.get(k)!, e.id);
   // 기록된 시각(다른 날 적었거나 파일로 넣은 일지처럼 시각이 일한 시각이 아닌 것은 dayTimes 가 뺀다).
   const at = new Map<string, string>(), evAt = new Map<string, string>();
-  for (const [x, t] of dayTimes(wl, lg, day).spans) { const id = x.entry ?? x.todo; if (id) at.set(id, t.to); else if (x.ev) evAt.set(x.ev, t.to); }
+  for (const [x, t] of dayTimes(wl, lg, day).at) { const id = x.entry ?? x.todo; if (id) at.set(id, t); else if (x.ev) evAt.set(x.ev, t); }
   // 처리 기록을 옮긴 일지는 옮긴 시각이 아니라 처리한 시각. 그 기록이 없거나 다른 날이면 모르는 것.
   const evById = new Map((wl.events ?? []).map((x) => [x.id, x]));
   for (const e of entries) if (e.fromEvent) { const x = evById.get(e.fromEvent), [d, hm] = x ? seoul(x.at) : []; if (hm && d === day && e.date === day) at.set(e.id, hm); else at.delete(e.id); }

@@ -1,7 +1,7 @@
 // 업무일지 자동 초안(사용자 2026-12-25 「위하고 작업과 인트라넷 작업기록으로 자동 작성되고 내가 체크해서 수정하게만」).
 // 본인 업무로 세는 것(사용자 2026-12-25): 위하고 전표 입력 전부, 인트라넷 지급요청 관리팀 승인, 출금 완료 뒤 누르는 대표 승인.
 // (사용자 2026-12-26) 인트라넷 프로젝트 목록의 관리팀 승인 = 프로젝트별 인트라넷 수익 확인.
-// 초안은 저장하지 않는다. 받은 자료에서 그때그때 셈하고, 확인한 것만 일지가 된다(확인 전에는 업무 보고·하루 흐름에 없음).
+// 초안은 저장하지 않는다. 받은 자료에서 그때그때 셈하고, 확인한 것만 일지가 된다(확인 전에는 업무 보고에 없음).
 // 건수는 처리량(qty)에 넣지 않는다: 업무 보고가 전표·승인 건수를 이미 자료에서 세므로(paper.ts) 두 번 세지 않게.
 // 승인은 인트라넷에 시각이 없어 자료를 받아 처음 확인한 날로만 적는다(payreview.ts·projreview.ts).
 import { cnt } from "../calc/money";
@@ -108,5 +108,5 @@ export const draftDate = (id: string) => id.split("|")[2] ?? "";
 export const madeKind = (e: Partial<Pick<Entry, "drafts">>): DraftKind | undefined => { const d = e.drafts?.find((x) => x.made); return d && draftKind(d.id); };
 /** 이 종류의 초안을 「넣기」로 만든 일지인가(글·조치를 고쳤어도 같은 일). */
 export const isDraftOf = (e: Entry, k: DraftKind): boolean => !!e.drafts?.length && e.drafts.every((d) => !!d.made && draftKind(d.id) === k);
-/** 전표 초안을 그대로 확인하기만 한 일지: 하루 흐름에는 전표 입력 줄이 이미 있으므로 또 적지 않는다(한 일은 한 번만). */
+/** 전표 초안을 그대로 확인하기만 한 일지: 하루 기록(flow.ts)에는 전표 입력 줄이 이미 있으므로 또 적지 않는다(한 일은 한 번만). */
 export const onlyVoucherDraft = (e: Entry): boolean => isDraftOf(e, "전표") && !e.detail?.result?.trim() && e.drafts!.every((d) => d.made === e.text);

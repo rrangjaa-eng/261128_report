@@ -23,7 +23,6 @@ td.is-low b, td.is-low { color: var(--warn); }
 .own-missing-b { color: var(--warn); margin-left: 6px; }
 
 
-.wl-back { margin: 0 0 8px; }
 
 /* 자료 수집: 끌어 놓기 칸 · 문제 있는 자료 먼저(시안) */
 .drop { text-align: center; border: 1.5px dashed #b9bec6; border-radius: 8px; padding: 16px 18px; color: var(--muted); font-size: 14px; background: #fff; margin: 0 0 12px; }

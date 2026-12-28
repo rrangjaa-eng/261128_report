@@ -22,26 +22,6 @@ export function metricText(m: Metric): string {
   return v == null ? m.name : `${m.name} ${withUnit(v, m.unit)}`;
 }
 export const entryText = (e: Entry) => `${e.text.trim()}${e.qty.length ? ` (${e.qty.map(qtyText).join(", ")})` : ""}${e.redo ? ` [재작업: ${e.redo.cause}${e.redo.dept?.trim() ? `·${e.redo.dept.trim()}` : ""}]` : ""}`;
-/** 일지에 적은 내용 칸(사용자 2026-12-01 「제목만 나와서 어떤 일을 어떻게 했는지 대표가 알 수 있어?」).
- *  적힌 칸만, 입력 그대로. withIssue=false면 문제·조치는 빼고(「이슈 및 조치」 표에 따로 나옴) 역할만 남긴다. */
-export function entryDetailSegs(e: Entry, withIssue = true): string[] {
-  const d = e.detail;
-  if (!d) return [];
-  const s: string[] = [], t = (x?: string) => x?.trim() ?? "";
-  if (t(d.scope)) s.push(`범위: ${t(d.scope)}`);
-  if (withIssue && t(d.problem)) s.push(`문제: ${t(d.problem)}`);
-  if (t(d.cause)) s.push(`사유: ${t(d.cause)}`);
-  if (withIssue && t(d.action)) s.push(`조치: ${t(d.action)}${d.role ? `(역할: ${d.role})` : ""}`);
-  else if (d.role && !(t(d.action) || t(d.problem))) s.push(`역할: ${d.role}`);
-  if (t(d.result)) s.push(`결과: ${t(d.result)}${d.resultDate || t(d.resultBy) ? ` (${confirmedText(d)})` : ""}`);
-  for (const n of nextsOf(d)) s.push(`다음 조치: ${t(n.what)}${t(n.who) ? ` · ${t(n.who)}` : ""}${n.due ? ` · ${md(n.due)}까지` : ""}`);
-  if (d.trigger) s.push(`계기: ${TRIGGER_NAME[d.trigger] ?? d.trigger}`);
-  if (d.askedOn) s.push(`대표 지시: ${md(d.askedOn)}`);
-  if (d.toldOn) s.push(`대표 보고: ${md(d.toldOn)}`);
-  const ev = (d.evidence ?? []).map((x) => t(x.label).replace(/^사이트 기록:\s*/, "") || (x.key ? `${x.key.kind} ${x.key.id}` : "")).filter(Boolean);
-  if (ev.length) s.push(`근거: ${ev.join(", ")}`);
-  return s;
-}
 export const decisionText = (e: Entry) => {
   const d = e.detail!.decision!;
   return `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome} (${md(d.date)})`;
