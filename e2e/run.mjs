@@ -342,7 +342,7 @@ async function withExtension(vp) {
   });
   if (vp.name === "pc") await movedBox(page, log, vp);
   if (vp.name === "pc") await longTables(page, log, vp);
-  else await moreRows(page, log, vp);
+  else { await moreRows(page, log, vp); await keepSight(page, log, vp); }
   await printAllRows(page, log, vp);
   await tailFollow(page, log, vp);
   if (vp.name === "pc") await navChecks(page, log, vp);
@@ -596,6 +596,37 @@ async function moreRows(page, log, vp) {
       used += r.used; problems.push(...r.bad.map((x) => `${h} ${x}`));
     }
     if (!used) problems.push("15건 넘는 표가 없어 검사를 못 함(가짜 자료)");
+  });
+}
+
+/** 휴대폰: 고른 줄이 있어도 찾기 칸이 화면에 남고, 넓은 창에서 펴 둔 줄은 창이 좁아져도 보이고, 마지막 「더 보기」 뒤에도 초점이 표 안에 남는다. */
+async function keepSight(page, log, vp) {
+  await step(`긴 표 · ${vp.name} · 찾기 칸·편 줄·초점 지키기`, page, log, async (problems) => {
+    // 줄이 15개보다 많고 줄을 펴 볼 수 있는 첫 표
+    let id = "";
+    for (const h of LONG) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500);
+      id = await page.evaluate(() => [...document.querySelectorAll(".page:not([hidden]) .ft")].find((x) => x.offsetParent && x.querySelectorAll(":scope > .ft-scroll > table > tbody > tr[data-ft-row]:not(.ft-off, .shut-off) .cs-b").length > 15)?.dataset.ft ?? "");
+      if (id) break;
+    }
+    if (!id) { problems.push("줄이 15개 넘는 표가 없어 검사를 못 함(가짜 자료)"); return; }
+    const ft = `.page:not([hidden]) .ft[data-ft="${id}"]`, rows = `${ft} > .ft-scroll > table > tbody > tr[data-ft-row]:not(.ft-off, .shut-off)`;
+    // 1) 고른 줄이 아래에 있을 때 찾기
+    const word = await page.evaluate((q) => { const r = [...document.querySelectorAll(q)].filter((x) => x.offsetParent).at(-1); r.classList.add("is-target"); scrollTo(0, 0); return r.cells[0].textContent.trim()[0]; }, rows);
+    await page.fill(`${ft} .ft-q`, word); await page.waitForTimeout(200);
+    const at = await page.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight ? "" : `${Math.round(b.top)}px`; }, `${ft} .ft-q`);
+    if (at) problems.push(`글자를 치자 찾기 칸이 화면 밖으로 감(${at})`);
+    await page.fill(`${ft} .ft-q`, ""); await page.evaluate((q) => document.querySelectorAll(q).forEach((r) => r.classList.remove("is-target")), rows);
+    // 2) 마지막 「더 보기」를 자판으로
+    for (let i = 0; i < 20; i++) { const b = page.locator(`${ft} > .ft-scroll > table > .show-more button`); if (!(await b.isVisible())) break; await b.focus(); await page.keyboard.press("Enter"); }
+    if (!(await page.evaluate((q) => document.querySelector(q).contains(document.activeElement), ft))) problems.push("마지막 더 보기 뒤 초점이 표 밖으로 나감");
+    // 3) 넓은 창에서 뒤쪽 줄을 펴고 다시 좁힘
+    await page.fill(`${ft} .ft-q`, "가"); await page.fill(`${ft} .ft-q`, "");   // 다시 처음 15건
+    await page.setViewportSize({ width: 1000, height: 800 }); await page.waitForTimeout(200);
+    await page.evaluate((q) => [...document.querySelectorAll(q)].at(-1).querySelector(".cs-b").click(), rows);
+    await page.setViewportSize({ width: vp.width, height: vp.height }); await page.waitForTimeout(200);
+    if (!(await page.evaluate((q) => !![...document.querySelectorAll(q)].at(-1).offsetParent, rows))) problems.push("넓은 창에서 펴 둔 줄이 창을 좁히자 사라짐");
+    await page.evaluate((q) => [...document.querySelectorAll(q)].at(-1).querySelector(".cs-b").click(), rows);
   });
 }
 

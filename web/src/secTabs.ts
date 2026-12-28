@@ -1,7 +1,7 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
 import { keepGet, keepSet } from "./keep";
 import { pageToTop } from "./fit";
-import { colsOf, headRow, isSelectedRow, markRow, MORE_OFF, moreButton, moreFor, PHONE_ROWS, TAIL_ROW } from "./pager";
+import { colsOf, headRow, isSelectedRow, markRow, MORE_OFF, moreButton, moreFor, onNarrow, PHONE_ROWS, TAIL_ROW } from "./pager";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
@@ -111,6 +111,7 @@ const openers = new WeakMap<Element, () => void>();   // 줄 → 그 줄까지 �
 export function moreReveal(el: Element): void {
   for (let e: Element | null = el; e; e = e.parentElement) openers.get(headRow(e)!)?.();
 }
+onNarrow(() => document.querySelectorAll(".is-target, .is-sel").forEach(moreReveal));
 const mounted = new WeakSet<Element>();
 const keptMore = new Map<string, number>();   // 다시 그려도 기억할 편 건수
 function moreRows(list: HTMLElement, rows: HTMLElement[], cols: number, key?: string): void {

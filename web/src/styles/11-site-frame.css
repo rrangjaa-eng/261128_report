@@ -29,7 +29,7 @@ main { max-width: none; margin: 0; }
   .ft > .ft-scroll > table > tfoot > tr.sum > td { position: sticky; bottom: 0; z-index: 2; background-clip: padding-box; background-image: linear-gradient(var(--ink), var(--ink)); background-size: 100% 1px; background-repeat: no-repeat; }   /* 윗선: 합친 괘선 표는 붙은 칸의 괘선·그림자를 안 그려 바탕으로 긋는다 */
   .ft > .ft-scroll > table > tfoot > tr.sum > td.wy { background-color: var(--bg); }
   .fit-scroll .xr thead th, .xr .stabs { position: static; }   /* 펼친 칸 안의 것까지 붙으면 바깥 머리줄과 겹친다 */
-  .fit-scroll:has(.ft) { scroll-padding: 130px 0 48px; }   /* 줄로 찾아가거나 초점이 옮겨 갈 때 붙은 줄 밑에 안 가리게 */
+  .ft > .ft-scroll > table > tbody :is(tr, button, a) { scroll-margin: calc(var(--ft-bar, 0px) + var(--ft-head, 0px) + 40px) 0 48px; }   /* 줄로 찾아가거나 초점이 옮겨 갈 때 붙은 줄 밑에 안 가리게(40px = 묶음 이름 줄, 48px = 합계 줄) */
 }
 /* 휴대폰(860px 이하 화면)만 빼고(낮은 화면·인쇄 포함) 본문 칸과 부분 칸은 세로 flex — 자식 여백이 겹치지 않는다. 높이 채우기는 위 고정 틀에서만. */
 @media not screen, screen and (min-width: 861px) { .shell, .page > .pane { display: flex; flex-direction: column; } }

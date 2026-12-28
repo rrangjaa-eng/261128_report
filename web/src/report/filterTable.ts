@@ -4,7 +4,7 @@ import { findWords, hasWords } from "../find";
 import { esc } from "./format";
 import { pageToTop } from "../fit";
 import { keepGet, keepSet } from "../keep";
-import { colsOf, headRow, isRowOff, isSelectedRow, markRow, MORE_OFF, moreButton, moreCut, moreFor, PHONE_ROWS, SHUT_OFF, tailRows, TAIL_ROW } from "../pager";
+import { colsOf, headRow, isRowOff, isSelectedRow, markRow, MORE_OFF, moreButton, moreCut, moreFor, onNarrow, PHONE_ROWS, SHUT_OFF, tailRows, TAIL_ROW } from "../pager";
 import { amt, cnt, pct, signedAmt, sumWithUnknown, unknownNote } from "../calc/money";
 import { projectMargin } from "../calc/profit";
 
@@ -279,12 +279,12 @@ function rollBox(box: HTMLElement): HTMLElement | null {
   for (let p = box.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p === document.body ? null : p;
   return null;
 }
-/** 거르기·찾기·정렬을 바꾼 뒤: 고른 줄이 있으면 그 줄이 보이게, 없으면 지나온 표의 맨 위로(바뀐 결과를 처음부터 본다). */
+/** 거르기·찾기·정렬을 바꾼 뒤: 고른 줄이 있으면 그 줄이 보이게, 없으면 지나온 표의 맨 위로(바뀐 결과를 처음부터 본다). 휴대폰은 찾기 칸이 붙어 있지 않아 늘 표 맨 위로(치던 칸이 화면 밖으로 나가지 않게). */
 function toStart(box: HTMLElement) {
-  const sel = rowsOf(box).find((r) => isSelectedRow(r) && !isRowOff(r));
-  if (sel) { sel.scrollIntoView({ block: "nearest" }); return; }
   const sc = rollBox(box);
   if (!sc) { pageToTop(box); return; }
+  const sel = rowsOf(box).find((r) => isSelectedRow(r) && !isRowOff(r));
+  if (sel) { sel.scrollIntoView({ block: "nearest" }); return; }
   const over = sc.getBoundingClientRect().top - box.getBoundingClientRect().top;
   if (over > 0) sc.scrollTop -= over;
 }
@@ -342,6 +342,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     else s.g = (t as HTMLSelectElement).value;
     changed(box, s);
   });
+  onNarrow(() => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => ftApply(b, stateOf(b))));
   // 붙는 줄(찾기 줄·머리줄)의 높이를 표마다 재 둔다: 머리줄은 찾기 줄 아래, 묶음 이름은 머리줄 아래에 붙는다(11-site-frame.css).
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => new Set(es.map((e) => e.target.closest<HTMLElement>(".ft"))).forEach((b) => { if (b?.offsetParent) stickAt(b); })) : null;
   return {

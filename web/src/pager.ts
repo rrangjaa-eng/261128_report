@@ -6,9 +6,12 @@ import { cnt } from "./calc/money";
 export const PHONE_ROWS = 15;
 /** 접은 묶음의 줄. 화면에서만 숨긴다(인쇄 = 모든 줄, 사용자 카드 Q9). 숨김 규칙은 styles 의 @media screen 안에만 있다(pagePrint.standard.test). */
 export const SHUT_OFF = "shut-off";
-/** 휴대폰에서 아직 안 편 줄. 휴대폰 화면(860px 이하)에서만 숨는다 — PC·인쇄는 모든 줄이라 창 너비가 바뀌어도 다시 셀 것이 없다. */
+/** 휴대폰에서 아직 안 편 줄. 휴대폰 화면(860px 이하)에서만 숨는다 — PC·인쇄는 모든 줄이 보인다. PC에서 고르거나 편 줄은 창이 좁아질 때 onNarrow 가 다시 센다. */
 export const MORE_OFF = "more-off";
-const isNarrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
+const narrow = typeof matchMedia === "function" ? matchMedia("(max-width: 860px)") : null;
+const isNarrow = () => !!narrow?.matches;
+/** 창이 휴대폰 너비로 좁아질 때 할 일(넓은 창에서 고르거나 편 줄이 「더 보기」 뒤로 숨지 않게). */
+export function onNarrow(fn: () => void): void { narrow?.addEventListener("change", (e) => { if (e.matches) fn(); }); }
 /** 화면 표를 서랍·오른쪽 칸에 옮겨 보일 때: 접은 묶음·더 보기 표시와 「더 보기」 단추·style(CSP 인라인 금지)을 뺀다. 거르기(ft-off)는 둔다. */
 export function unpagedHtml(html: string): string {
   return html
@@ -56,7 +59,15 @@ export function moreButton(after: HTMLElement, cols: number, onMore: () => void)
   b.type = "button"; b.className = "tool-btn"; b.dataset.more = "";
   if (cols) { const tr = document.createElement("tr"), td = document.createElement("td"); td.colSpan = cols; td.append(b); tr.append(td); box.append(tr); }
   else box.append(b);
-  b.addEventListener("click", onMore);
+  b.addEventListener("click", () => {
+    const next = after.querySelector<HTMLElement>(`:scope > .${MORE_OFF}`);
+    onMore();
+    if (!box.hidden || !next) return;
+    // 마지막 단추는 사라지므로 초점을 새로 편 첫 줄로 옮긴다.
+    const to = next.querySelector<HTMLElement>("button, a[href]") ?? next;
+    if (to === next) next.tabIndex = -1;
+    to.focus({ preventScroll: true });
+  });
   after.after(box);
   return (shown, total) => { box.hidden = shown >= total; b.textContent = box.hidden ? "" : moreText(shown, total); };
 }
