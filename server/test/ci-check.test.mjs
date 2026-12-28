@@ -106,6 +106,9 @@ describe("검사 설정(deploy.yml)", () => {
     const screen = job("screen");
     for (const n of names) expect(screen).toContain(`E2E_VP=${n} npm run e2e:screen`);
     expect(screen).toContain("npm run e2e:flow");
+    expect(screen).toContain("      - run: ${{ matrix.run }}\n");
+    // 실패를 삼키면 check 가 성공으로 읽는다.
+    for (const n of ["unit", "screen"]) expect(job(n)).not.toContain("continue-on-error");
     expect(PKG.e2e).toBe("npm run e2e:screen && npm run e2e:flow");
     for (const f of ["submission", "concurrent", "cross-device", "other-pc", "settings-backup", "intranet-pages"]) expect(PKG["e2e:flow"]).toContain(`node e2e/${f}.mjs`);
   });
