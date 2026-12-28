@@ -38,7 +38,7 @@ describe("점검 표", () => {
     expect(r).toContain(`data-check="${t}"`);
     expect(text(r)).toContain("장부 매출·원가 줄 → 프로젝트 코드");
     expect(text(r)).not.toContain("nm_project");
-    expect(text(r)).toContain("불일치 코드가 붙은 줄 1/2 · 코드가 없는 줄은 빠집니다.");
+    expect(text(r)).toContain("불일치 코드가 붙은 줄 1/2 코드가 없는 줄은 빠집니다.");
     expect([cell(r, "닿는 보고"), cell(r, "걸린 건수"), cell(r, "걸린 금액")]).toEqual(["모든 보고", "2건", "1,300"]);
   });
   it("걸린 금액: 차이 칸이 있으면 그 칸, 금액 칸이 없으면 줄표", () => {

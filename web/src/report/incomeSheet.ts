@@ -1,6 +1,6 @@
 // 입금 예정 화면 한 장(사용자 승인 2026-12-26): 주간 보고에 들어가는 입금을 약속한 날이 지난 것 · 4주 안 · 4주 뒤로 묶는다.
 // 읽기만 한다: 늦은 입금 = 대표 보고 모델의 overdue, 앞으로 들어올 것 = 자금계획(incoming.ts), 지난 보고 날짜 = 지난 보고의 4주 일정(changes.ts).
-import { howTable, say, askWhy } from "../calc/how";
+import { howTable, say, askWhy, linesOf } from "../calc/how";
 import type { InvoiceInfo, PlanFlow, Receivable, ReportModel } from "./model";
 import { LATE_DAYS, isLongLate, sum } from "./derive";
 import { esc, md } from "./format";
@@ -35,7 +35,7 @@ export function incomeRows(m: ReportModel): IncomeRow[] {
   };
   return [
     ...late.map((r): IncomeRow => ({ id: `r-ar-${r.id}`, g: 0, client: r.client, due: r.dueDate, amount: r.amount, info: inc.of[r.id] ?? NONE, was: prev.get(r.id)!.was?.date ?? null, late: r,
-      bold: isLongLate(r) ? `${cnt(r.daysLate)}일 늦었습니다.` : "", why: [isLongLate(r) ? "" : `${cnt(r.daysLate)}일 늦었습니다.`, r.notExpected ? "이 거래처가 받아 온 것보다 더 밀려 예상 입금에서 뺐습니다." : ""].filter(Boolean).join(" ") })),
+      bold: isLongLate(r) ? `${cnt(r.daysLate)}일 늦었습니다.` : "", why: linesOf(isLongLate(r) ? "" : `${cnt(r.daysLate)}일 늦었습니다.`, r.notExpected ? "이 거래처가 받아 온 것보다 더 밀려 예상 입금에서 뺐습니다." : "") })),
     ...inc.rows.map((r): IncomeRow => { const g = r.in4w ? 1 : 2; return { id: `r-in-${r.id}`, g, client: r.client, due: r.due, amount: r.amount, info: inc.of[r.id] ?? NONE, was: prev.get(r.id)!.was?.date ?? null, bold: "", why: why(r.id, g) }; }),
   ];
 }

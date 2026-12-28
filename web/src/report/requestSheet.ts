@@ -1,7 +1,7 @@
 // 지급 요청 화면 한 장(사용자 승인 2026-12-26): 인트라넷 지급요청서를 이번 출금에 넣는 것 · 안 넣은 것 · 그 뒤에 낼 것 · 이미 낸 것으로 묶는다.
 // 옆 단추 둘(사용자 카드 2026-12-27): 요청 안 올라온 지급(자금계획엔 있는데 요청이 없음, fromCalc planNoRequest) · 매입 증빙 없는 요청(요청은 있는데 미지급금이 없음, 손익의 「장부에 아직 없는 지급 요청」과 같은 목록).
 // 읽기만 한다: 이번 출금 = 대표 주간 보고의 출금(payoutsOf), 노란 줄 = 현황 확인표와 같은 판정(readiness.ts waitingPays·금액을 못 읽은 요청).
-import { say, askWhy } from "../calc/how";
+import { say, askWhy, linesOf } from "../calc/how";
 import type { PlanNoRequest, ReportModel, RequestRow } from "./model";
 import { payoutsOf, type ViewState } from "./docs";
 import { waitingPays } from "./readiness";
@@ -53,15 +53,15 @@ const KIND: Record<PlanNoRequest["kind"], number> = { missing: 0, check: 1, none
 /** 확인할 것: 첫 문장만 굵게, 나머지는 보통 글씨(지급 요청 표와 같게). */
 const said = (x: PlanNoRequest): Pick<MissRow, "bold" | "why"> => {
   if (x.kind === "missing") return { bold: "인트라넷에 지급 요청을 올려야 합니다." };
-  const [bold, ...rest] = (x.why ?? "").split(/(?<=\.) /);
-  return { bold, why: rest.join(" ") };
+  const [bold, ...rest] = (x.why ?? "").split("\n");
+  return { bold, why: linesOf(...rest) };
 };
 /** 자금계획에는 있는데 지급 요청이 안 올라온 지급. 단추와 한 줄의 건수는 안 올라온 것만, 맞는지 볼 것은 따로 말한다(승인된 시안 B). */
 function noRequestSpan(m: ReportModel): Span {
   const xs = m.planNoRequest, see = (xs ?? []).filter((x) => x.kind === "missing"), check = (xs ?? []).filter((x) => x.kind === "check").length, first = see.map((x) => x.due).sort()[0];
   const rows = (xs ?? []).map((x): MissRow => ({ id: x.id, client: x.client, on: x.booked, projects: x.projects, what: x.what, due: x.due, amount: x.amount, g: KIND[x.kind], ...said(x) })).sort((a, b) => a.g - b.g);
   return { k: "noreq", name: `요청 안 올라온 지급${see.length ? ` ${cnt(see.length)}` : ""}`, title: "자금계획에는 있는데 지급 요청이 안 올라온 지급",
-    lead: m.past ? PAST : !xs ? NO_DATA : [first ? `${cnt(see.length)}건, ${total(see)}입니다. 가장 빠른 지급일은 ${mdKo(first)}입니다. 요청이 올라오면 저절로 빠집니다.` : "요청이 안 올라온 지급이 없습니다.", check ? `요청과 맞는지 볼 지급이 ${cnt(check)}건 있습니다.` : ""].filter(Boolean).join(" "),
+    lead: m.past ? PAST : !xs ? NO_DATA : linesOf(first ? `${cnt(see.length)}건, ${total(see)}입니다. 가장 빠른 지급일은 ${mdKo(first)}입니다. 요청이 올라오면 저절로 빠집니다.` : "요청이 안 올라온 지급이 없습니다.", check ? `요청과 맞는지 볼 지급이 ${cnt(check)}건 있습니다.` : ""),
     html: missTable("nr", "전표일", rows, ["요청이 안 올라온 것", "요청과 맞는지 볼 것", "원래 요청서 없이 내는 것"], [2], xs ? "자금계획의 지급에 모두 지급 요청이 있습니다." : m.past ? PAST : NO_DATA) };
 }
 
@@ -99,8 +99,8 @@ export function renderRequests(m: ReportModel, st: ViewState): string {
   `<table class="csh csh-t csh-rq"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("등록일", "date"), "d")}${th(ftSort("프로젝트", "proj", 1), "t")}${th(ftSort("내용", "what", 1), "t")}${th(ftSort("낼 날", "due", 1), "d now")}${th(ftSort("승인", "st", 1), "t")}${th("자금계획", "t")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것", "wy")}</tr></thead><tbody>${rs.map(row).join("")}</tbody>
 <tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr></tfoot></table>`);
   const now = rs.filter((r) => picked.has(r.id)), n = now.filter((r) => wait.has(r.id)).length, u = unread.size;
-  const lead = [now.length ? `${cnt(now.length)}건, ${total(now)}입니다.` : "이번 출금에 넣은 요청이 없습니다.",
-    n ? `관리팀 승인 전인 ${cnt(n)}건을 이번에 낼지 정하면 됩니다.` : now.length ? "모두 관리팀 승인이 끝났습니다." : "", u ? `금액을 못 읽은 요청이 ${cnt(u)}건 있습니다.` : ""].filter(Boolean).join(" ");
+  const lead = linesOf(now.length ? `${cnt(now.length)}건, ${total(now)}입니다.` : "이번 출금에 넣은 요청이 없습니다.",
+    n ? `관리팀 승인 전인 ${cnt(n)}건을 이번에 낼지 정하면 됩니다.` : now.length ? "모두 관리팀 승인이 끝났습니다." : "", u ? `금액을 못 읽은 요청이 ${cnt(u)}건 있습니다.` : "");
   return sheetBox("r-o-req", [{ k: "req", name: "지급 요청", title: `주간 보고의 ${mdKo(payDate)} 출금에 들어가는 지급 요청`, lead, html: rs.length ? html : `<p class="meta">${NO_DATA}</p>` }, noRequestSpan(m), noEvidenceSpan(m)],
     `<a class="btn pri" href="#money/pay">이체 파일로 가기</a>`, `<p class="meta">대표 승인이 완료된 요청은 이미 출금된 것으로 봅니다.</p>`);
 }

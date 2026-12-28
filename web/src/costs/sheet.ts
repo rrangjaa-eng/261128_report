@@ -103,7 +103,7 @@ function reportSpan(c: CostCtx, s: CostState): Span {
   const r = reportCosts(c, s.dept), all = s.dept === null, pl = all ? plRows(c.rep, c.now, null).filter((x) => x.id === "cogs" || x.id === "sga") : [];
   const need = needCount({ rows: pl }), off = c.trial?.diffs.length ? 1 : 0, prov = c.rep.profit.month.provisional;   // 잠정인지는 월별 손익과 같은 보고 모델에서 읽는다
   const notes = Object.fromEntries((["cogs", "sga"] as const).map((id, i) => { const x = pl.find((y) => y.id === id), warn = x ? sayOf(x) : "";
-    return [`${i + 1}|${SECS[i]![1]}`, { html: askWhy(warn, x?.why.join(" ") ?? ""), nd: !!warn }]; }));
+    return [`${i + 1}|${SECS[i]![1]}`, { html: askWhy(warn, x?.why ?? []), nd: !!warn }]; }));
   const same = r.year === c.today.slice(0, 4), H = { month: `${r.m}월${prov ? " (잠정)" : ""}`, last: `${r.m > 1 ? r.m - 1 : 12}월(지난달)`, ytd: same ? "올해 지금까지" : `${r.year}년`, prev: same ? "작년" : `${+r.year - 1}년`, prev2: same ? "재작년" : `${+r.year - 2}년` };
   const two = r.total.prev2 !== null;   // 재작년 칸은 재작년 장부가 있을 때만
   const tr = r.rows.map((x) => { const id = `m-${x.code}`, d = x.last === null ? null : x.month - x.last;

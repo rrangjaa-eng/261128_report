@@ -1,7 +1,7 @@
 // 자료 › 수집 자료: 표 한 장(사용자 승인 목업 2026-12-25). 함께 받는 자료 12줄을 받는 주기로 묶고,
 // 줄마다 마지막 받은 때 · 다음 받을 날 · 쓰는 보고 · 맞춰 본 결과. 받을 때가 됐거나 맞지 않는 줄만 노랑.
 // 새 셈·새 판단 없음: 받을 때는 collectPlan.ts, 맞춰 본 결과는 점검(본인 확인표 model.checks)과 카드 확정 대기를 그 자료의 줄에 붙인 것.
-import { say } from "./calc/how";
+import { say, linesOf } from "./calc/how";
 import { collectPlan, bundleGroups, bundleSteps, dueSteps, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
 import { failedChecks, insideOf, openFails } from "./calc/advice";
 import { cnt } from "./calc/money";
@@ -64,8 +64,8 @@ function lead(due: readonly CollectPlanRow[], checks: readonly Check[], cards: n
   const found = [bad ? `불일치 점검 ${cnt(bad)}개` : "", dunno ? `미확인 점검 ${cnt(dunno)}개` : "", cards ? `장부에 없는 카드 ${cnt(cards)}건` : ""].filter(Boolean);
   return {
     title: week.length ? `주간 보고에 쓸 자료 ${cnt(week.length)}가지를 받을 때입니다` : "주간 보고에 쓸 자료는 모두 받았습니다",
-    text: [rest.length ? `그 밖에 ${rest.map((r) => nameOf(r.label)[0]).join(", ")}${josa(nameOf(rest.at(-1)!.label)[0], "을", "를")} 받을 때입니다.` : "",
-      found.length ? `${found.join(", ")}${josa(found.at(-1)!, "이", "가")} 남아 있습니다.` : checks.length ? "받은 자료가 모두 서로 맞습니다." : "받은 자료끼리 아직 맞춰 보지 못했습니다."].filter(Boolean).join(" "),
+    text: linesOf(rest.length ? `그 밖에 ${rest.map((r) => nameOf(r.label)[0]).join(", ")}${josa(nameOf(rest.at(-1)!.label)[0], "을", "를")} 받을 때입니다.` : "",
+      found.length ? `${found.join(", ")}${josa(found.at(-1)!, "이", "가")} 남아 있습니다.` : checks.length ? "받은 자료가 모두 서로 맞습니다." : "받은 자료끼리 아직 맞춰 보지 못했습니다."),
   };
 }
 

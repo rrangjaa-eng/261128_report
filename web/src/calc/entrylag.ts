@@ -8,7 +8,7 @@ import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
 import { addMonths, isoMonthEnd, median, toIso, mdKo as dateKo } from "./util";
 import { cnt, pctPt, withUnit } from "./money";
-import { howBox, howRows, say, sayHtml } from "./how";
+import { howBox, howRows, say, sayHtml, linesOf } from "./how";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
 export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "기타 전표"];
@@ -123,14 +123,14 @@ const mon = (m: string) => `${+m.slice(5, 7)}월`;
 function sentence(label: string, e: MonthEst, asOf: string): string {
   const when = e.p90Date === null ? "" : e.p90Date <= asOf ? `보통 ${dateKo(e.p90Date)}쯤 90%가 들어오는데 그 시점은 이미 지났습니다.` : `보통 ${dateKo(e.p90Date)}쯤 90%가 들어옵니다.`;
   const now = e.pctNow === null ? "" : `지금은 과거 같은 시점 기준 약 ${pctPt(e.pctNow, 0)} 들어온 상태입니다.`;
-  return `${mon(e.month)} ${label} 전표는 ${when}${when && now ? " " : ""}${now}`.trim();
+  return linesOf(`${mon(e.month)} ${label} 전표는 ${when || now}`, when && now);
 }
 
 function summaryOf(kinds: KindLag[], asOf: string): string {
   const cost = kinds.find((k) => k.kind === "매입·비용 전표")!;
   if (cost.low || !cost.prev || !cost.cur) return "비용 전표는 판단하기에 기록이 적음 — 입력이 얼마나 늦는지 아직 말하기 어렵습니다.";
   const parts = [cost.prev, cost.cur].filter((e) => e.pctNow !== null || e.p90Date !== null).map((e) => sentence("비용", e, asOf));
-  return parts.length ? parts.join(" ") : "비용 전표는 판단하기에 기록이 적음.";
+  return parts.length ? linesOf(...parts) : "비용 전표는 판단하기에 기록이 적음.";
 }
 
 export function renderEntryLag(r: EntryLagResult): string {

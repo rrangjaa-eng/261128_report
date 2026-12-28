@@ -1,6 +1,7 @@
 // 모은 자료(확장 + 올린 엑셀) → 본인 확인표 ReportModel. 계산은 모두 web/src/calc 를 쓰고 여기서는 모양만 바꾼다.
 // 가짜 숫자는 넣지 않는다. 자료가 없어 못 구한 값은 0/빈 목록으로 두고 missing 에 이유를 남긴다(화면 맨 위에 보임).
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
+import { linesOf } from "../calc/how";
 import { incomingOf } from "./incoming";
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
@@ -949,7 +950,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const staleCands = (x: (typeof stale)[number]) => { const code = reqTrade(x.id), d = x.date ?? asOf;
     return outMoves.filter((m) => Math.abs(daysBetween(d, m.date)) <= 60 && ((code && m.trades.includes(code)) || m.projects.includes(x.code))); };
   checks.push(stale.length
-    ? { status: "unknown", title: "대표 승인 완료된 지급 요청 · 장부에서 미확인", detail: `${cnt(stale.length)}건, ${wonT(stale.reduce((a, x) => a + x.amount, 0))}(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${noOf(x.id)}번 ${wonT(x.amount)}`).join(", ")}). 대표 승인이 끝나 이미 출금된 건이라 예상 출금에 반영하지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 기재된 것입니다.`,
+    ? { status: "unknown", title: "대표 승인 완료된 지급 요청 · 장부에서 미확인", brief: linesOf(`장부에서 못 찾은 요청 ${cnt(stale.length)}건 · ${wonT(stale.reduce((a, x) => a + x.amount, 0))}`, `예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${noOf(x.id)}번 ${wonT(x.amount)}`).join(", ")}`, "대표 승인이 끝나 이미 출금된 건이라 예상 출금에 반영하지 않았습니다.", "장부에 금액이 다르게 적혔거나 아직 안 기재된 것입니다."), detail: `${cnt(stale.length)}건, ${wonT(stale.reduce((a, x) => a + x.amount, 0))}(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${noOf(x.id)}번 ${wonT(x.amount)}`).join(", ")}). 대표 승인이 끝나 이미 출금된 건이라 예상 출금에 반영하지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 기재된 것입니다.`,
         rows: stale.map((x) => ({ 번호: noOf(x.id), 프로젝트: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, 거래처: x.partner ?? "", 날짜: x.date ? iso(x.date) : "", "금액(원)": x.amount, ...(staleCands(x).length ? { _fix: `vouchers|${x.id}` } : {}), ...seenCols(seenLabels, `stale:${x.id}`, x.amount, `장부에서 못 찾은 승인 완료된 요청 ${noOf(x.id)}번`, { look: true }) })) }
     : { status: "ok", title: "대표 승인 완료된 지급 요청 · 장부에서 미확인", detail: "없음" });
   // 승인 칸에 처음 보는 글자: 「대표 승인 끝남 = 수락완료」로만 판단하므로 인트라넷이 글자를 바꾸면 모든 요청이 승인 전으로 보인다.
@@ -1233,9 +1234,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     const payId = reqOfPlan.get(p.id), diff = payId && rvp.amountDiff[payId], origins = originsOf(p.id), origin = origins[0] ?? [], byVoucher = origins.map((ls) => payeeProjects(ls, p.tradeCode)), codes = [...new Set(byVoucher.flat())];
     const same = freePlanIds.has(p.id) ? looseReqs.find((id) => parseLooseAmount(payById.get(id)!.금액) === p.amount) : undefined;
     const kin = looseReqs.some((id) => reqTrade(id) === tradeKey(p.tradeCode) && (() => { const c = payProject(payById.get(id)!, projRef).code; return !c || codes.includes(c); })());
-    const why = payId ? (reqRule(payId, "rejected") ? "짝이 되는 지급 요청을 대표가 반려했습니다." : diff ? `요청은 있는데 금액이 다릅니다. 요청 ${wonT(diff.requestAmount)} · 자금계획 ${wonT(diff.planAmount)}` : sentReq(payId) ? "짝이 되는 지급 요청은 이미 낸 것입니다. 새 요청이 필요한지 봅니다." : null)
+    const why = payId ? (reqRule(payId, "rejected") ? "짝이 되는 지급 요청을 대표가 반려했습니다." : diff ? linesOf("요청은 있는데 금액이 다릅니다.", `요청 ${wonT(diff.requestAmount)} · 자금계획 ${wonT(diff.planAmount)}`) : sentReq(payId) ? linesOf("짝이 되는 지급 요청은 이미 낸 것입니다.", "새 요청이 필요한지 봅니다.") : null)
       : !freePlanIds.has(p.id) ? "거래처와 금액이 같은 지급이 여럿이라 어느 요청의 것인지 정하지 못했습니다."
-      : kin ? "같은 거래처의 지급 요청이 있는데 금액이 이 지급과 다릅니다. 나눠 올렸거나 합쳐 올린 요청인지 봅니다."
+      : kin ? linesOf("같은 거래처의 지급 요청이 있는데 금액이 이 지급과 다릅니다.", "나눠 올렸거나 합쳐 올린 요청인지 봅니다.")
       : same ? `금액이 같은 지급 요청(${str(payById.get(same)!.파트너)})이 있는데 거래처나 프로젝트가 맞지 않습니다.` : !origin.length ? "자금계획과 금액이 같은 원전표를 장부에서 찾지 못해 요청서가 필요한 지급인지 알 수 없습니다."
       : codes.length && byVoucher.some((x) => !x.length) ? "금액이 같은 원전표가 여럿이고 프로젝트가 있는 것과 없는 것이 섞여 있습니다." : "";
     if (why === null) return [];

@@ -89,7 +89,7 @@ describe("요청 안 올라온 지급 · 매입 증빙 없는 요청 탭(사용�
   const model = () => { const m = makeSample(); m.requests = [req("a"), req("b"), req("c", { state: "승인 끝남", rule: "paid-unbooked" }), req("d", { state: "승인 끝남", rule: "booked" })]; m.unbooked = []; m.planNoRequest = []; return m; };
   it("단추 이름에 안 올라온 건수, 한 줄에 합계와 가장 빠른 지급일. 맞는지 볼 것은 따로 말하고, 원래 요청서 없는 것은 세지 않고 접는다", () => {
     const m = model();
-    m.planNoRequest = [no("1"), no("2", { kind: "check", why: "금액이 다릅니다. 요청 400원 · 자금계획 500원", due: "2026-12-30", amount: 500 }), no("3", { kind: "none", due: "2026-12-27", amount: 70 })];
+    m.planNoRequest = [no("1"), no("2", { kind: "check", why: "금액이 다릅니다.\n요청 400원 · 자금계획 500원", due: "2026-12-30", amount: 500 }), no("3", { kind: "none", due: "2026-12-27", amount: 70 })];
     const h = renderRequests(m, st);
     expect(h).toContain(">요청 안 올라온 지급 1</button>");
     for (const t of ["1건, 1,000원입니다.", "가장 빠른 지급일은 12월 28일입니다.", "요청이 올라오면 저절로 빠집니다.", "요청과 맞는지 볼 지급이 1건 있습니다."]) expect(pane(h, "noreq")).toContain(`<span>${t}</span>`);

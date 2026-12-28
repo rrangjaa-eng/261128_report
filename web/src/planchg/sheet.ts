@@ -1,6 +1,6 @@
 // 자금계획 변동 화면 한 장(사용자 승인 2026-12-26): 지난 주간 보고의 4주 끝 잔액에서 지금 4주 끝 잔액까지 줄마다 잇고, 옆 단추로 처음 계획과 견준다.
 // 줄은 자금계획 기록의 원전표 열쇠로만 따라간다(calc/planchanges.ts). 잔액은 대표 보고 모델(projection·lastWeek) 그대로 읽는다.
-import { say } from "../calc/how";
+import { say, linesOf } from "../calc/how";
 import type { PlanFlow, ReportModel } from "../report/model";
 import { projection, type ViewState } from "../report/docs";
 import { movedWhy, planEnd } from "../report/changes";
@@ -45,12 +45,11 @@ export function planBridge(c: PlanCtx, w: WeekNow): Bridge | null {
   const done = fw.plan ? notInReport(Object.entries(c.now.lines).map(([key, l]) => ({ key, dir: planDirection(l.io), d: l.d, a: l.a })), planOf(fw.plan), asOf, end) : new Set<string>();
   const rows = planChanges(c.log, c.now, c.journal, { since, absent, keep: (a, b, dir, key) => wasIn(dir, a.d) !== (nowIn(dir, b.d) && !done.has(key)) }).filter((r) => !(absent.has(r.key) && done.has(r.key))).map((r): BridgeRow => {
     const a = wasIn(r.dir, r.firstDate), b = nowIn(r.dir, r.nowDate) && !done.has(r.key), sign = r.dir === "in" ? 1 : r.dir === "out" ? -1 : 0;   // 입금·출금을 모르면 잔액에 더하지도 빼지도 않는다
-    const why = r.kind === "없어짐" ? goneWhy(r) : [
+    const why = r.kind === "없어짐" ? goneWhy(r) : linesOf(
       r.kind === "새로 생김" ? "새로 잡혔습니다." : movedWhy({ date: r.firstDate!, amount: r.firstAmt! }, { date: r.nowDate!, amount: r.nowAmt! }),
       done.has(r.key) ? `장부에서 이미 ${r.dir === "in" ? "들어온" : "나간"} 것으로 확인되어 이번 보고 일정에서 뺐습니다.` : r.nowDate! < asOf ? pastWhy(r) : r.nowDate === asOf && !b ? "예정일이 장부 기준일이라 4주 합계에는 없습니다."
         : r.kind === "그대로" ? "한 주가 지나 4주 안에 들어왔습니다." : a && !b ? "4주 밖으로 나갔습니다." : !a && b && r.kind !== "새로 생김" ? "4주 안에 들어왔습니다." : "",
-      r.dir ? "" : "입금인지 출금인지 몰라 잔액에는 넣지 않았습니다.",
-    ].filter(Boolean).join(" ");
+      r.dir ? "" : "입금인지 출금인지 몰라 잔액에는 넣지 않았습니다.");
     return { ...r, in4: a || b, effect: sign * ((b ? r.nowAmt! : 0) - (a ? r.firstAmt! : 0)) + 0, why, open: lost(r) };
   });
   const last = projection(w.m, w.st).weeks.at(-1)!.end;

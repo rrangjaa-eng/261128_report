@@ -1,6 +1,6 @@
 // 거래처 화면 한 장(사용자 승인 2026-12-26): 거래처를 받을 금액이 있는 곳 · 낼 금액이 있는 곳 · 오갈 금액이 없는 곳으로 묶는다.
 // 읽기만 한다: 금액 = 장부(clients.ts), 받을 것 = 입금 예정 표와 같은 줄(incomeSheet.ts incomeRows), 자금계획에 없는 미지급 = 판단 결과(calc/unplannedpay.ts → m.judged).
-import { howTable, say, askWhy } from "../calc/how";
+import { howTable, say, askWhy, linesOf } from "../calc/how";
 import type { ClientRow, ReportModel } from "./model";
 import { chkRef, esc, md } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
@@ -31,9 +31,9 @@ function noteOf(c: ClientRow, l: Links): { bold: string; why: string; pay: boole
   const moved = [...new Set(ins.filter((r) => !r.late).map((r) => r.why).filter(Boolean))];
   const late = sum(ins.filter((r) => r.late));
   return { pay: asks, late,
-    bold: [asks ? `미지급금 ${wonT(gap)}이 자금계획에 없습니다.` : "", long[0] ? `입금이 ${long[0].bold}` : ""].filter(Boolean).join(" "),
-    why: [asks ? "낼 날을 정하면 됩니다." : j && (j.state === "판단 못 함" || j.rule === "minus" || gap > 0) ? `${gap > 0 && j.state === "끝남" ? `자금계획에 없는 ${wonT(gap)}은 ` : ""}${j.why}` : "",
-      late > 0 ? `약속한 날이 지난 입금 ${wonT(late)}.` : "", moved[0] ?? "", moved.length > 1 ? `달라진 일정 ${cnt(moved.length - 1)}건 더.` : ""].filter(Boolean).join(" ") };
+    bold: linesOf(asks ? `미지급금 ${wonT(gap)}이 자금계획에 없습니다.` : "", long[0] ? `입금이 ${long[0].bold}` : ""),
+    why: linesOf(asks ? "낼 날을 정하면 됩니다." : j && (j.state === "판단 못 함" || j.rule === "minus" || gap > 0) ? `${gap > 0 && j.state === "끝남" ? `자금계획에 없는 ${wonT(gap)}은 ` : ""}${j.why}` : "",
+      late > 0 ? `약속한 날이 지난 입금 ${wonT(late)}.` : "", moved[0] ?? "", moved.length > 1 ? `달라진 일정 ${cnt(moved.length - 1)}건 더.` : "") };
 }
 
 /** 다음에 오갈 날: 자금계획의 입금과 출금 가운데 먼저 오는 것. */
@@ -81,7 +81,7 @@ export function renderClients(m: ReportModel): string {
   `<table class="csh csh-t csh-cli"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("올해 매출", "sales"), "n")}${th(ftSort("올해 매입", "buy"), "n")}${th(ftSort("받을 금액", "ar"), "n now")}${th(ftSort("낼 금액", "ap"), "n now")}${th(ftSort("다음에 오갈 날", "next", 1), "t")}${th(ftSort("입금까지", "days"), "n")}${th("확인할 것", "wy")}</tr></thead><tbody>${tr}</tbody>
 <tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>곳</small></td>${sums}</tr></tfoot></table>`);
   const gaps = nd.filter((r) => r.note.pay), gapSum = gaps.reduce((a, r) => a + (l.gap.get(r.c.id) ?? 0), 0), longN = nd.filter((r) => (l.ins.get(r.c.key) ?? []).some((i) => i.bold)).length;
-  const lead = !nd.length ? "확인할 것이 없습니다." : [`확인할 것 ${cnt(nd.length)}가지가 남았습니다.`, gaps.length ? `자금계획에 없는 미지급금이 ${cnt(gaps.length)}곳, ${wonT(gapSum)}입니다.` : "", longN ? `입금이 오래 늦은 곳이 ${cnt(longN)}곳입니다.` : ""].filter(Boolean).join(" ");
+  const lead = !nd.length ? "확인할 것이 없습니다." : linesOf(`확인할 것 ${cnt(nd.length)}가지가 남았습니다.`, gaps.length ? `자금계획에 없는 미지급금이 ${cnt(gaps.length)}곳, ${wonT(gapSum)}입니다.` : "", longN ? `입금이 오래 늦은 곳이 ${cnt(longN)}곳입니다.` : "");
   return sheetBox("r-o-client", [{ k: "client", name: "거래처", title: `받을 거래처 ${cnt(owe)}곳, 낼 거래처 ${cnt(pay)}곳`, lead, html: cs.length ? html : `<p class="meta">거래처 자료가 없습니다.</p>` }], "",
     howTable([
       ["단위", "원"], ["올해 매출·매입", "장부 금액", "부가세 제외"], ["받을 금액·낼 금액", "장부 잔액", "부가세 포함"],

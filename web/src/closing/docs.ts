@@ -1,7 +1,7 @@
 // 결산·세금 서류 일곱 가지(시안 승인 2026-12-28): 항목마다 재무제표·결산표처럼 보는 표의 줄. 화면(sheet.ts)과 종이(print/)가 같은 줄을 쓴다.
 // 여기서는 줄의 차례와 이름만 정한다. 금액은 결산 모델(build.ts)과 납부 일정(taxes.ts)을 읽기만 하고, 줄을 누르면 나오는 까닭과 내역은 view.ts 와 주제별 화면 조각을 그대로 쓴다.
 import { parentCode } from "../calc/accounts";
-import { howTable, say, type How } from "../calc/how";
+import { howTable, say, sayLines, type How } from "../calc/how";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 import { mdSlash, toIso } from "../calc/util";
 import { parentName, shortName } from "../costs/table";
@@ -46,7 +46,7 @@ export interface DocCol { name: string; cls?: string; small?: string }
 export interface DocPane { title: string; tip: string; cols: DocCol[]; lines: DocLine[]; /** 두 칸 너비 */ wide?: boolean; /** 금액이 없는 표(「단위: 원」을 안 적음) */ noUnit?: boolean }
 export interface ClosingDoc { part: Part; name: string; say: string; sub: string; panes: DocPane[]; /** 표에 줄로 들어가지 않는 내역(화면에만) */ more: DocLine[] }
 
-const first = (t: string) => t.split(/(?<=\.)\s/)[0]!;
+const first = (t: string) => sayLines(t)[0]!;
 const p = (t: string | How) => (typeof t !== "string" ? (t.length ? howTable(t) : "") : t ? `<p>${say(t)}</p>` : "");
 const meta = (t: string) => (t ? `<p class="meta">${say(t)}</p>` : "");
 /** 한 줄 안에서 갈라 보는 작은 탭. 빈 것은 뺀다. */

@@ -72,6 +72,18 @@ describe("경영관리 보고 근거 묶음", () => {
   });
 });
 
+describe("계산 방법은 그 줄 바로 아래 온 너비 줄에(인쇄에서 좁은 칸에 끼지 않게)", () => {
+  it("표 안에 든 계산 방법은 모두 .mg-how 줄에 있고, 바로 앞은 고를 수 있는 건별 줄이다", () => {
+    const html = docs(makeSample()).week!.html;
+    const rows = [...html.matchAll(/<tr( data-pick="[^"]*")?[^>]*>(<td class="(?:pj|nowrap)"(?:(?!<\/tr>).)*)<\/tr><tr class="mg-how"><td colspan="(\d)"><table class="how-t">/gs)];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [, key, cells, cols] of rows) { expect(key).toBeTruthy(); expect(cells!.match(/<td/g)!.length).toBe(+cols!); }
+    // 다른 줄의 칸 안에는 계산 방법 표가 없다
+    expect(html.match(/<tr class="mg-how">/g)!.length).toBe(rows.length);
+    expect(html).not.toMatch(/<tr data-pick="[^"]*">(?:(?!<\/tr>).)*<table class="how-t">/s);
+  });
+});
+
 describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 질문)", () => {
   it("주간: 프로젝트마다 한 줄(코드·이름·금액), 합계 = 4주 안 남은 예산 예상 출금 합", () => {
     const m = makeSample();

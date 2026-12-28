@@ -1,5 +1,5 @@
 // 「정한 값」 한 장 그리기. 목록과 저장 규칙은 values.ts, 누르고 적는 움직임은 ui.ts.
-import { say, sayHtml } from "../calc/how";
+import { say, sayHtml, linesOf } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import { cnt } from "../calc/money";
 import { GROUPS, SETS, showNumber, type ValueItem, type ValueSet } from "./values";
@@ -38,11 +38,11 @@ export function valuesHtml(vs: ValueItem[], x: ValuesView = {}): string {
     if (g[0] === "fact" && !seen.has("shareholders")) seen.set("shareholders", []);
     return `<tr class="gp"><td colspan="5">${esc(g[1])} ${cnt(mine.length)}개<span class="meta">${esc(g[2])}</span></td></tr>${[...seen].map(([k, xs]) => {
       const holders = k === "shareholders", add = holders ? `<button type="button" class="tool-btn" data-holder-add>주주 더하기</button>` : "";
-      const warn = holders ? (x.warnings ?? []).join(" ") : "";
+      const warn = holders ? linesOf(...(x.warnings ?? [])) : "";
       if (!holders && xs.length < FOLD) return xs.map((v) => row(v, { hit: x.hit === v.key || (!!v.set && x.hit === v.set), hidden: false })).join("");
       const set = k as ValueSet, open = !!x.open?.has(set) || x.hit === set || xs.some((v) => v.key === x.hit), blank = xs.filter((v) => !v.value).length, need = xs.filter((v) => v.need).length;
       const state = !xs.length ? "아직 없음" : need ? `${cnt(need)}개 답 안 함` : blank === xs.length ? (g[0] === "sys" ? `${cnt(xs.length)}개 모두 시스템 값` : `${cnt(xs.length)}개 모두 빈칸`) : blank ? `${cnt(xs.length)}개 가운데 ${cnt(xs.length - blank)}개 적음` : `${cnt(xs.length)}개 모두 적음`;
-      return `<tr class="kid${open ? " op" : ""}${need || warn ? " nd" : ""}${x.hit === set ? " hit" : ""}" data-fold="${set}"><td><button type="button" class="fold-b" aria-expanded="${open}">${esc(SETS[set])}</button></td><td>${state}</td><td class="m0"></td><td class="m0">${esc(xs[0]?.eff ?? "주주별 세금")}</td><td class="wr">${warn ? esc(warn) : xs.length ? `${esc(xs.slice(0, 3).map((v) => v.name).join(", "))}${xs.length > 3 ? " 등" : ""}` : "주주를 넣으면 배당과 세금을 주주마다 계산합니다."}</td></tr>`
+      return `<tr class="kid${open ? " op" : ""}${need || warn ? " nd" : ""}${x.hit === set ? " hit" : ""}" data-fold="${set}"><td><button type="button" class="fold-b" aria-expanded="${open}">${esc(SETS[set])}</button></td><td>${state}</td><td class="m0"></td><td class="m0">${esc(xs[0]?.eff ?? "주주별 세금")}</td><td class="wr">${warn ? say(warn) : xs.length ? `${esc(xs.slice(0, 3).map((v) => v.name).join(", "))}${xs.length > 3 ? " 등" : ""}` : "주주를 넣으면 배당과 세금을 주주마다 계산합니다."}</td></tr>`
         + xs.map((v) => row(v, { hit: x.hit === v.key, hidden: !open })).join("") + (add ? `<tr class="val" data-in="${set}"${open ? "" : " hidden"}><td colspan="5">${add}</td></tr>` : "");
     }).join("")}`;
   };

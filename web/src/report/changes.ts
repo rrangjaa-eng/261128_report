@@ -3,6 +3,7 @@
 // 묶는 열쇠는 거래처코드(없으면 자금항목 코드). 이름으로 맞추지 않는다. 자금계획 줄 번호(id)는 받을 때마다 바뀔 수 있어 쓰지 않는다.
 // 일찍 들어온·나간 것(사용자 2026-12-17): 지난 보고 뒤 장부에 실제로 들어온(나간) 몫 중 지난 보고가 그 사이 날짜로 잡지 않았던 몫은
 // 앞날 일정이 앞당겨져 이미 오늘 잔액에 들어간 것이다. 자금계획에서 빠져도 잔액 차이로 세지 않는다(early).
+import { linesOf } from "../calc/how";
 import type { PlanFlow, SettledFlow } from "./model";
 import { daysBetween, toIso, toYmd } from "../calc/util";
 import { forecastWeeks } from "../calc/cashflow";
@@ -83,7 +84,7 @@ export const planEnd = (w: { asOf?: string; plan?: readonly PlanFlow[] } | null 
 /** 날짜·금액이 달라진 말(같으면 빈 글자). 입금 예정·자금계획 변동이 함께 쓴다. */
 export function movedWhy(was: { date: string; amount: number }, now: { date: string; amount: number }): string {
   const d = daysBetween(toYmd(was.date), toYmd(now.date)), a = now.amount - was.amount;
-  return [d > 0 ? `${cnt(d)}일 미뤄졌습니다.` : d < 0 ? `${cnt(-d)}일 앞당겨졌습니다.` : "", a ? `금액이 ${wonT(Math.abs(a))} ${a > 0 ? "늘었습니다" : "줄었습니다"}.` : ""].filter(Boolean).join(" ");
+  return linesOf(d > 0 ? `${cnt(d)}일 미뤄졌습니다.` : d < 0 ? `${cnt(-d)}일 앞당겨졌습니다.` : "", a ? `금액이 ${wonT(Math.abs(a))} ${a > 0 ? "늘었습니다" : "줄었습니다"}.` : "");
 }
 /** 달라진 까닭 한 줄(바뀐 것이 없으면 빈 글자). wasEnd = 지난 보고의 4주 끝날: 그 뒤 날짜면 새로 잡힌 것이 아니라 4주 안으로 들어온 것. */
 export const flowWhy = (was: PlanFlow | null, now: PlanFlow, o: { wasEnd: string }): string =>

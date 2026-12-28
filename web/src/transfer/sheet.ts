@@ -1,6 +1,6 @@
 // 대량이체 화면 한 장(사용자 승인 2026-12-26): 지급일에 나갈 지급마다 한 줄 — 은행과 계좌 · 예금주 · 마지막 이체 · 금액 · 확인할 것.
 // 그리기만 한다. 파일에 들어가는 줄은 build.ts 의 결과, 승인 전 여부와 요청서 내용은 대표 보고 모델(readiness.ts payInfo)을 읽는다. 움직임은 ui.ts.
-import { say } from "../calc/how";
+import { say, sayHtml } from "../calc/how";
 import { tradeKey } from "../calc/keys";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 import { mdKo, seoulIso, toIso } from "../calc/util";
@@ -117,7 +117,7 @@ export function renderTransfer(s: TransferState): string {
     const acts = `${accs.map((a) => editBtn(a.id, x, accs.length > 1 ? `${esc(accText(a))} 고치기` : "계좌 고치기")).join("")}${ready && key && !accs.length ? addBtn(p, x) : ""}${checked && !off && accs.length ? btn("split", x, parts ? "나누기 고치기" : "나눠 보내기", `data-key="${esc(key)}"`) : ""}`;
     const body = `<div class="cs-two"><div class="cs-calc"><table><tbody>${calcRow("거래처코드", esc(p.tradeCode) || "없음")}${calcRow("자금항목", esc(p.itemName) || "—")}${calcRow("저장된 계좌", accs.map((a) => `${accLabel(a)}${a.main && accs.length > 1 ? " (기본)" : ""}`).join("<br>") || "없음")}${mine.map((l) => calcRow(l.part ? `나눈 이체 ${l.part[0]}/${l.part[1]}` : "이번 이체", `${wonT(l.amount)}, ${esc(accText({ bank: l.bankName, number: l.number }))}`)).join("")}${calcRow("마지막 이체", sent ? md(toIso(sent)) : "만든 파일에 없음")}</tbody></table>${acts ? `<div class="tool-row">${acts}</div>` : ""}</div><div>${openX === x ? renderForm(s) : ""}</div></div>`;
     const attrs = ` id="r-${x}"${ftAttrs({ q: `${p.tradeCode} ${p.tradeName} ${what} ${p.itemName}`, s: { name: p.tradeName, what, sent: sent ?? null, amt: p.amount } })}`;
-    return pair(x, `<td><input type="checkbox" data-pick="${esc(p.id)}"${checked ? " checked" : ""} aria-label="${esc(name)} 이체">${caret(esc(name), x)}</td>${tTd("내용", what || "—")}${tTd("은행과 계좌", bank)}${tTd("예금주", kinds[0]?.holder || "—")}${dTd("마지막 이체", sent ? md(toIso(sent)) : "—")}${nTd("금액", amt(p.amount), " tot")}<td class="wy">${notes.length ? notes.join(" ") : ""}${quiet.length ? `${notes.length ? " " : ""}<span class="meta">${quiet.join(" ")}</span>` : ""}</td>`, COLS, body, attrs, notes.length ? "nd" : checked ? "" : "off");
+    return pair(x, `<td><input type="checkbox" data-pick="${esc(p.id)}"${checked ? " checked" : ""} aria-label="${esc(name)} 이체">${caret(esc(name), x)}</td>${tTd("내용", what || "—")}${tTd("은행과 계좌", bank)}${tTd("예금주", kinds[0]?.holder || "—")}${dTd("마지막 이체", sent ? md(toIso(sent)) : "—")}${nTd("금액", amt(p.amount), " tot")}<td class="wy">${notes.length ? sayHtml(notes) : ""}${quiet.length ? `${notes.length ? " " : ""}<span class="meta">${quiet.join(" ")}</span>` : ""}</td>`, COLS, body, attrs, notes.length ? "nd" : checked ? "" : "off");
   };
   const rows = picks.map(row).join(""), total = sumOf(on), out = sumOf(lines), unknown = on.filter((p) => !skip.has(p.key) && !blockOf.has(p.id) && !s.pays?.get(p.key)?.known).length;
   const table = s.picks.length ? ftWrap("pay", { find: "거래처·내용" },

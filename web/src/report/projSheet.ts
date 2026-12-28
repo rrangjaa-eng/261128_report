@@ -11,7 +11,7 @@ import { table, teamName } from "./docs";
 import { CLUE_RULES } from "../calc/gapclues";
 import { payLabel } from "../calc/payreq";
 import { amt, cnt, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
-import { howBox, howSrc, howTable, type How, say, howRows, sayHtml } from "../calc/how";
+import { askWhy, howBox, howSrc, howTable, type How, say, howRows, sayHtml } from "../calc/how";
 import { REOPENED } from "../calc/judge";
 import { heldBy } from "../calc/freshness";
 import { GAP_CAUSES, gapTotals } from "../calc/profitgap";
@@ -126,8 +126,8 @@ function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
     const k = [...r.parts.map((p) => p.key), ...r.clues.map((c) => `c-${c.rule}`), ...(r.parts.some((p) => isFix(p.key)) ? ["fix"] : [])];
     const attrs = ` id="r-gap-${esc(r.id)}" data-code="${esc(r.code)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`,
       s: { name: r.name, ev: r.event ?? null, ip: r.iProfit, bp: r.bProfit, diff: r.diff, abs: Math.abs(r.diff), was: was ? was[r.id] ?? null : null }, by: { state: `${GROUPS.indexOf(grp)}|${grp.name}` } })}`;
-    const ask = act ? `<b>${esc(TODO.get(act.key) ?? "")}.</b> ` : r.v?.rule === REOPENED ? "<b>다시 연 것입니다.</b> " : "";
-    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event)}</td>${nTd("인트라넷 이익", amt(r.iProfit))}${nTd("장부 이익", amt(r.bProfit))}${nTd("이익 차이", signedAmt(r.diff), " tot")}${was ? nTd("지난달 차이", signedAmt(was[r.id])) : ""}<td class="wy">${ask}${say(why)}</td>`, cols, gapBody(r, listed.has(r.id)), attrs, `kid${nd ? " nd" : ""}`);
+    const ask = act ? `${TODO.get(act.key) ?? ""}.` : r.v?.rule === REOPENED ? "다시 연 것입니다." : "";
+    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event)}</td>${nTd("인트라넷 이익", amt(r.iProfit))}${nTd("장부 이익", amt(r.bProfit))}${nTd("이익 차이", signedAmt(r.diff), " tot")}${was ? nTd("지난달 차이", signedAmt(was[r.id])) : ""}<td class="wy">${askWhy(ask, why)}</td>`, cols, gapBody(r, listed.has(r.id)), attrs, `kid${nd ? " nd" : ""}`);
   }).join("");
   const fixed = (label: string, xs: ProfitGapRow[], open = "") => { const t = gapTotals(xs);
     return `<tr class="sum"><td>${open || label}<small>${cnt(xs.length)}곳</small></td><td></td>${nTd("인트라넷 이익", amt(t.iProfit))}${nTd("장부 이익", amt(t.bProfit))}${nTd("이익 차이", signedAmt(t.diff), " tot")}${was ? "<td></td>" : ""}<td class="wy"></td></tr>`; };

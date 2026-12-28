@@ -115,7 +115,7 @@
 .csh-mine > thead > tr > th.act { width: 96px; }
 .csh:is(.csh-chk, .csh-mine) > tbody > tr > td.act { text-align: right; white-space: nowrap; }
 .csh-chk td.act .btn + .btn { margin-left: 6px; }
-.chk-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.chk-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* 엑셀 올리기·백업(.csh-up) */
 .csh-up > thead > tr > th:first-child { width: 210px; }
 .csh-up > thead > tr > th.t { width: 27%; }

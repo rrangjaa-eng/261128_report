@@ -1,6 +1,7 @@
 // 점검마다 근거(2026-12-08 사용자: 「앞으로 점검건은 전부 근거를 누르면 화면에서 볼 수 있게」).
 // 계산 모듈이 준 근거(facts·tables)에 「견준 것」과 「쓴 자료(이름·행 수·받은 때)」를 붙인다.
 // 새 점검이 여기 규칙에 없으면 「견준 것」이 비어 checkEvidence.test 가 막는다.
+import { linesOf } from "../calc/how";
 import type { Evidence } from "../calc/checks";
 import type { Captures } from "../localstore";
 import type { Check } from "./model";
@@ -114,7 +115,7 @@ export function holdChecks(checks: Check[], holds: readonly Hold[]): Hold[] {
     if (!r || isCollectCheck(k.title) || k.status === "ok") continue;   // 받은 자료 자체를 보는 점검은 오래돼도 하는 말이 맞다
     const h = heldFor(r.src.flatMap((s) => AGED[s] ?? []), holds);
     if (!h.length) continue;
-    k.held = h.map((x) => x.why).join(" ");
+    k.held = linesOf(...h.map((x) => x.why));
     if (k.status === "fail") k.heldFail = true;
     const rows = (k.rows ?? []).filter((x) => (x._fix || x._seen) && heldCheck(k, x)).length;
     for (const x of h) { const n = by.get(x)!; n.checks++; n.rows += rows; }

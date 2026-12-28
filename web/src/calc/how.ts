@@ -75,12 +75,26 @@ const lines = (t: string, html: boolean): string[] => t.split("\n").flatMap((l) 
   return shown(l, html).length / parts.length < 15 ? [l] : parts;   // 「1월 · 2월 · …」 같은 짧은 낱말 목록은 그대로
 });
 export const sayLines = (t: string): string[] => lines(t, false);
+/** 문장 여럿을 만드는 쪽에서 줄로 이어 넘긴다(해당하지 않는 것은 빈칸으로 두면 빠진다). 빈칸으로 이으면 그리는 쪽이 문장 끝을 짐작해야 하므로 여기서만 잇는다(how.guard.test.ts 가 막는다). */
+export const linesOf = (...xs: (string | false | 0 | null | undefined)[]): string => xs.filter(Boolean).join("\n");
 /** 통째로도 이보다 짧으면 나누지 않는다(이미 한눈에 읽히는 글). */
 export const WHOLE = 60;
 const stack = (ls: readonly string[]): string => (ls.length > 1 ? `<span class="say">${ls.map((l) => `<span>${l}</span>`).join(" ")}</span>` : ls[0] ?? "");
+/** 문장만으로 된 짧은 글은 한 줄에 둔다(표 줄이 까닭 때문에 두 배로 높아지지 않게). */
+const brief = (ls: readonly string[], html: boolean): boolean => ls.every((l) => /[.?)]$/.test(shown(l, html))) && shown(ls.join(" "), html).length <= WHOLE;
 /** 이어 쓴 글(문장 하나면 그대로, 여럿이면 문장마다 한 줄). 셈이나 뜻풀이는 howTable 로. */
-export const say = (t: string | readonly string[]): string => (typeof t === "string" && !t.includes("\n") && t.length <= WHOLE ? esc(t) : stack((typeof t === "string" ? [t] : t).flatMap(sayLines).map(esc)));
-/** say 와 같되 이미 만든 HTML(굵은 글·링크가 든 문장). 값은 부르는 쪽이 이스케이프해 둔다. */
-export const sayHtml = (h: string): string => (h.includes('class="say"') || shown(h, true).length <= WHOLE ? h : stack(lines(h, true)));
-/** 까닭 칸 한 곳: 확인할 것(굵게)을 먼저, 달라진 까닭을 그 뒤에. 둘 다 문장마다 한 줄. */
-export const askWhy = (ask: string, why: string | readonly string[] = ""): string => `${ask ? `<b>${say(ask)}</b>` : ""}${ask && why.length ? " " : ""}${why.length ? say(why) : ""}`;
+export const say = (t: string | readonly string[]): string => {
+  const ls = (typeof t === "string" ? t.split("\n") : t).filter(Boolean);
+  return ls.length === 1 && ls[0]!.length <= WHOLE ? esc(ls[0]!) : brief(ls, false) ? esc(ls.join(" ")) : stack(ls.flatMap(sayLines).map(esc));
+};
+/** say 와 같되 이미 만든 HTML(굵은 글·링크·단추가 든 문장). 값은 부르는 쪽이 이스케이프해 둔다. */
+export const sayHtml = (h: string | readonly string[]): string => {
+  const ls = (typeof h === "string" ? [h] : h).filter(Boolean);
+  return ls.some((l) => l.includes('class="say"')) || (ls.length === 1 && shown(ls[0]!, true).length <= WHOLE) || brief(ls, true) ? ls.join(" ") : stack(ls.flatMap((l) => lines(l, true)));
+};
+/** 까닭 칸 한 곳: 확인할 것(굵게)을 먼저, 달라진 까닭을 그 뒤에. 둘을 더해 길면 확인할 것부터 문장마다 한 줄. */
+export const askWhy = (ask: string, why: string | readonly string[] = ""): string => {
+  const a = ask.split("\n").filter(Boolean), w = (typeof why === "string" ? why.split("\n") : why).filter(Boolean);
+  if (!a.length || !w.length || [...a, ...w].join(" ").length <= WHOLE) return [a.length ? `<b>${say(a)}</b>` : "", say(w)].filter(Boolean).join(" ");
+  return stack([...a.flatMap(sayLines).map((l) => `<b>${esc(l)}</b>`), ...w.flatMap(sayLines).map(esc)]);
+};

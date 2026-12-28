@@ -936,7 +936,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       ev.preventDefault();
       const more = ((ev as SubmitEvent).submitter as HTMLButtonElement | null)?.name === "more";
       const r = readForm(f);
-      if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" ");
+      if ("errors" in r) { f.querySelector("#wl-err")!.innerHTML = say(r.errors);
         // 막힌 칸이 든 곳을 열고 그 칸에 초점. 오류 글 → 칸 이름은 MISS_FIELD 한 곳. 못 가리면 지금 자리 그대로.
         const miss = r.errors.map(missField).find(Boolean);
         if (miss) reveal(f.querySelector<HTMLInputElement>(`[name=${miss}]`));

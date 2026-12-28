@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhy, howBox, howRows, howSrc, howTable, howText, misadds, say, sayHtml, sayLines, tooLong } from "./how";
+import { askWhy, howBox, howRows, howSrc, howTable, howText, linesOf, misadds, say, sayHtml, sayLines, tooLong } from "./how";
 
 describe("계산 방법: 줄마다 이름·금액·근거로 나눈 표", () => {
   const h = howRows(["예산", 1_000_000, "사전견적 × 원가율 60%"], false, ["− 장부 원가", 400_000], ["= 남은 예산", 600_000], ["날짜", "행사 뒤 2달째 달 마지막 금요일"]);
@@ -50,6 +50,14 @@ describe("이어 쓴 글은 문장마다 한 줄", () => {
     expect(say(["가", "나"])).toContain("<span>가</span> <span>나</span>");
     expect(say("")).toBe("");
   });
+  it("linesOf: 만드는 쪽이 줄을 정하고, say 는 그 줄대로 그린다(문장만으로 된 짧은 글은 한 줄)", () => {
+    const a = `${"가".repeat(30)}입니다`, b = `${"나".repeat(30)}입니다`;
+    expect(linesOf(a, "", false, null, b)).toBe(`${a}\n${b}`);
+    expect(say(linesOf(a, b))).toBe(`<span class="say"><span>${a}</span> <span>${b}</span></span>`);   // 문장 끝 표시가 없어도 나뉜다
+    expect([say(linesOf("늘었습니다.", "빠졌습니다.")), say(["늘었습니다.", "빠졌습니다."])]).toEqual(["늘었습니다. 빠졌습니다.", "늘었습니다. 빠졌습니다."]);
+    expect(sayHtml([`<b>${a}</b>`, `<b>${b}</b> <button>빼기</button>`])).toBe(`<span class="say"><span><b>${a}</b></span> <span><b>${b}</b> <button>빼기</button></span></span>`);
+    expect(sayHtml(["<b>확인.</b>", "빼기."])).toBe("<b>확인.</b> 빼기.");
+  });
   it("긴 줄은 괄호 밖의 「 · 」에서도 나누고, 짧은 줄은 그대로 둔다", () => {
     const long = `${"가".repeat(50)}(나 · 다) · ${"라".repeat(50)}`;
     expect(sayLines(long)).toEqual([`${"가".repeat(50)}(나 · 다)`, "라".repeat(50)]);
@@ -57,7 +65,8 @@ describe("이어 쓴 글은 문장마다 한 줄", () => {
   });
   it("askWhy: 굵은 확인할 것도 문장마다 한 줄, 짧으면 까닭과 한 줄", () => {
     const l = `${"가".repeat(40)}입니다. ${"나".repeat(40)}입니다.`;
-    expect(askWhy(l, "까닭")).toBe(`<b><span class="say"><span>${"가".repeat(40)}입니다.</span> <span>${"나".repeat(40)}입니다.</span></span></b> 까닭`);
+    expect(askWhy(l, "까닭")).toBe(`<span class="say"><span><b>${"가".repeat(40)}입니다.</b></span> <span><b>${"나".repeat(40)}입니다.</b></span> <span>까닭</span></span>`);
+    expect(askWhy(`${"가".repeat(30)}니다.`, `${"나".repeat(30)}니다.`)).toBe(`<span class="say"><span><b>${"가".repeat(30)}니다.</b></span> <span>${"나".repeat(30)}니다.</span></span>`);   // 저마다 짧아도 더해서 길면 나눈다
     expect([askWhy("확인", "까닭"), askWhy("", "까닭"), askWhy("<확인>")]).toEqual(["<b>확인</b> 까닭", "까닭", "<b>&lt;확인&gt;</b>"]);
   });
   it("sayHtml: 태그 속성 안의 문장은 자르지 않는다", () => {

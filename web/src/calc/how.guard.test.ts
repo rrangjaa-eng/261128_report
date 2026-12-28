@@ -1,6 +1,6 @@
 // 긴 설명이 한 덩어리 글로 돌아오지 않게 막는 검사(사용자 2026-12-28 「이유나 설명이 나오는 건 보기 편하게 전부 고쳐」, docs/design/STANDARD.md 4절).
 // 화면을 만드는 코드의 글칸(<p>·<li>·<dd>·<div>·표 설명 칸)에 적힌 긴 글은 say·sayHtml(문장마다 한 줄)이나 howTable(표)을 거쳐야 한다.
-// 그 자리에 바로 적은 글만 찾는다. 다른 파일에서 만든 글을 변수로 받아 그리는 칸은 실제 자료로 그린 화면에서 본다.
+// 그 자리에 바로 적은 글만 찾는다. 다른 파일에서 만든 글을 변수로 받아 그리는 칸은 그려진 화면 검사(npm run e2e:text)가 본다.
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { LINE_MAX, sayLines, WHOLE } from "./how";
@@ -12,6 +12,7 @@ const files = fs.readdirSync(root, { recursive: true }).map(String).filter((f) =
 /** 사람이 읽는 화면이 아니라 종이 양식이거나, 따로 정한 모양이 있는 파일. */
 const PAPER: Record<string, string> = {
   "report/docs.ts": "대표 보고서(결재 양식. 상세 설명을 넣지 않는 문서)",
+  "report/extras.ts": "대표 보고서에 넣는 항목(주석은 문서 모양 그대로)",
   "report/mgmtPick.ts": "경영관리 보고 인쇄 목차",
   "worklog/paper.ts": "업무 보고 문서(인쇄 양식의 주석)",
   "closing/divprint.ts": "배당 설명 인쇄 한 장(인쇄 양식)",
@@ -56,6 +57,23 @@ export function rawTexts(src: string): string[] {
   return [...new Set(out)];
 }
 
+/** 이은 글이 저장한 값(확인함 표시)의 열쇠라 바꾸면 이미 확인한 것이 풀리는 곳. */
+const KEYS: Record<string, string> = { "calc/prev.ts": "점검의 자세한 글(확인함 값)" };
+/** 문장 여럿을 빈칸으로 한 덩어리로 잇는 코드와, 이은 글을 문장 끝에서 되돌려 나누는 코드. */
+export function glued(src: string): string[] {
+  const sf = ts.createSourceFile("x.ts", src, ts.ScriptTarget.Latest, true), out: string[] = [];
+  const visit = (n: ts.Node): void => {
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
+      const on = n.expression.expression.getText(sf), arg = n.arguments[0];
+      if (n.expression.name.text === "join" && arg && ts.isStringLiteral(arg) && arg.text === " " && /다\.["`'<]|\b(why|need|warnings|errors|notes|says)\b/.test(on) && !/<\w/.test(on)) out.push(on);   // 단추·꼬리표처럼 이미 그린 HTML 을 나란히 두는 것은 글이 아니다
+      if (n.expression.name.text === "split" && arg && ts.isRegularExpressionLiteral(arg) && /\\\./.test(arg.text) && / |\\s/.test(arg.text)) out.push(n.getText(sf));
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
 describe("긴 설명은 한 덩어리로 그리지 않는다", () => {
   const long = "가".repeat(40);
   it("찾는 법: 바로 적은 글·조건 갈래·이은 글을 잡고, say 를 거친 글과 짧은 글은 지나간다", () => {
@@ -71,6 +89,17 @@ describe("긴 설명은 한 덩어리로 그리지 않는다", () => {
   });
   it("까닭 칸의 굵은 글과 까닭은 askWhy 한 곳에서 그린다", () => {
     const bad = files.filter((f) => /<b>\$\{esc\([^`\n]*\)\}<\/b> ?` : ""\}\$\{say\(/.test(fs.readFileSync(new URL(f, root), "utf8")));
+    expect(bad).toEqual([]);
+  });
+  // 만드는 쪽이 문장을 한 덩어리로 이으면 그리는 쪽이 다시 짐작해 나눠야 한다(2026-12-28 「증상만 덮지 말고 근원을 고쳐」). 줄은 만드는 쪽이 linesOf 로 정한다.
+  it("찾는 법: 문장을 빈칸으로 잇거나 이은 글을 문장으로 되돌리는 코드를 잡고, linesOf 와 낱말 잇기는 지나간다", () => {
+    expect(glued('const a = [x ? "늘었습니다." : "", b].filter(Boolean).join(" ");')).toHaveLength(1);
+    expect(glued('const a = r.why.join(" "), b = holds.map((h) => h.why).join(" ");')).toHaveLength(2);
+    expect(glued('const [a, ...b] = why.split(/(?<=\\.) /);')).toHaveLength(1);
+    expect(glued('const a = linesOf(x && "늘었습니다."), b = ["is-sel", "op"].filter(Boolean).join(" ");')).toEqual([]);
+  });
+  it("문장은 만드는 쪽에서 줄로 나눠 넘긴다(linesOf)", () => {
+    const bad = files.map((f) => [f, glued(fs.readFileSync(new URL(f, root), "utf8"))] as const).filter(([f, x]) => x.length && !PAPER[f] && !KEYS[f]).map(([f, x]) => `${f}: ${x.map((t) => t.slice(0, 80)).join(" | ")}`);
     expect(bad).toEqual([]);
   });
   it("모든 화면 코드", () => {

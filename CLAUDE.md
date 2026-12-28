@@ -13,7 +13,7 @@
 | `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
 | `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/rules/data.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
-| `web/src/calc/how.ts` | 이유·설명을 그리는 한 곳(셈은 표 `howTable`·`howBox`, 이어 쓴 글은 문장마다 한 줄 `say`·`sayHtml`). 쓰는 때는 `docs/design/STANDARD.md` 4절, 어기면 `calc/how.guard.test.ts` 가 막는다. |
+| `web/src/calc/how.ts` | 이유·설명을 그리는 한 곳(셈은 표 `howTable`·`howBox`, 이어 쓴 글은 문장마다 한 줄 `say`·`sayHtml`, 만드는 쪽은 `linesOf` 로 문장마다 넘김). 쓰는 때는 `docs/design/STANDARD.md` 4절, 어기면 `calc/how.guard.test.ts` 가 막는다. |
 | `web/src/closing` | 결산·세금. |
 | `web/src/closing/sheet.ts` · `docs.ts` | 결산·세금 화면 틀(「결과와 계산」·「정한 값」 단추, 서류 이름 일곱)과 서류 모양 표. `docs.ts` 가 서류마다 줄·설명·쓴 값을 결산 모델에서 읽어 정하고, 펼친 안쪽 그리기는 `closing/view.ts`·`taxes.ts`·`cashview.ts`. |
 | `web/src/closing/values.ts` · `valuesview.ts` · `valuesui.ts` | 결산에 쓰는 「정한 값」 한 장. 목록·묶음·쓰는 곳은 `values.ts`, 그리기는 `valuesview.ts`, 바로 저장·되돌리기·값 파일(CSV)은 `valuesui.ts`. 저장 길은 `closing/ui.ts` 하나. 새 입력 칸은 여기에만 더한다. |
@@ -53,7 +53,7 @@ npm ci
 npm run typecheck   # tsc --noEmit
 npm test            # vitest run (server·web·extension 테스트)
 npm run build       # vite build → dist/
-npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromium 에서 주요 화면 열기(e2e/run.mjs)과 저장 흐름. 나눠 돌리기: e2e:screen(E2E_VP=pc|phone)·e2e:flow
+npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromium 에서 주요 화면 열기(e2e/run.mjs)과 저장 흐름. 나눠 돌리기: e2e:screen(E2E_VP=pc|phone)·e2e:text(긴 글 찾기. 실제 자료는 E2E_LATEST=<latest.json>)·e2e:flow
 ```
 
 CI(`.github/workflows/deploy.yml`):

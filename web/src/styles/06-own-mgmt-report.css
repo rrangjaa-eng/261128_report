@@ -95,6 +95,9 @@ table.how-t tr.sum > th, table.how-t tr.sum > td.n { font-weight: 700; color: va
 .mg-say { margin: 6px 0 10px; padding: 8px 12px; border-left: 3px solid var(--ink); background: var(--head); font-size: 13.5px; line-height: 1.55; }
 .mg-say p { margin: 0; }
 .mg-say .mg-say-h { margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.kdoc .grid tr:has(+ .mg-how) > td { border-bottom: 0; }   /* 건별 줄과 그 계산 방법은 한 덩어리 */
+.kdoc .grid .mg-how > td { padding-top: 0; }
+.kdoc .grid .mg-how table.how-t { max-width: none; margin: 0 0 4px; border-top: 0; }
 .mg-asks { margin: 6px 0 0; font-size: 13px; }
 .mg-asks dt { margin-top: 4px; font-weight: 600; }
 .mg-asks dd { margin: 0 0 0 1em; }
@@ -111,5 +114,8 @@ table.how-t tr.sum > th, table.how-t tr.sum > td.n { font-weight: 700; color: va
   .mg-picksum h2 { font-size: 15px; margin: 0 0 6px; }
   .report-doc[data-print="pick"] .gist-sec, .report-doc[data-print="pick"] .attach, .report-doc[data-print="pick"] .annex,
   .report-doc[data-print="pick"] .item:not(:has(.mg-on)), .report-doc[data-print="pick"] .mg-basis:not(.mg-on),
-  .report-doc[data-print="pick"] .mg-rows tr[data-pick]:not(.mg-rowon), .report-doc[data-print="pick"] .mg-rows tfoot { display: none; }
+  .report-doc[data-print="pick"] .mg-rows tr[data-pick]:not(.mg-rowon), .report-doc[data-print="pick"] .mg-rows tr[data-pick]:not(.mg-rowon) + .mg-how, .report-doc[data-print="pick"] .mg-rows tfoot { display: none; }
+  .kdoc .grid tr:has(+ .mg-how) { break-after: avoid; }
+  .kdoc .grid tr.mg-how { break-inside: avoid; }
+  .kdoc .grid table.how-t th, .kdoc .grid table.how-t td { padding: 0 10px 1px 0; font-size: 9pt; line-height: 1.4; }
 }

@@ -5,7 +5,7 @@
 import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, TradeRow, Won } from "./model";
 import { teamGp } from "../calc/teamprofit";
-import { howTable, sayHtml, say } from "../calc/how";
+import { howTable, sayHtml, say, type How } from "../calc/how";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
 import { expectedCarry, invoiceHeld, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, spareCash, withExpected, ledgerRevenue, ledgerCost, lowestDay } from "./derive";
 import { marginRatio } from "../calc/profit";
@@ -196,6 +196,9 @@ function pick(key: string, label: string, amount: Won): string {
   return ` data-pick="${esc(k)}"`;
 }
 
+/** 건별 줄의 계산 방법: 좁은 칸에 끼지 않게 그 줄 바로 아래 온 너비 줄에 둔다. 고른 것만 인쇄할 때는 앞 줄을 따른다(CSS .mg-how). */
+const howLine = (h: How | undefined, cols: number): string => (h?.length ? `<tr class="mg-how"><td colspan="${cols}">${howTable(h)}</td></tr>` : "");
+
 const biggest = <T extends { amount: Won }>(xs: T[]) => xs.reduce<T | undefined>((a, x) => (!a || x.amount > a.amount ? x : a), undefined);
 
 // ───────── 주간 ─────────
@@ -251,9 +254,9 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
     .sort((a, b) => b.amount - a.amount);
   const total = sumOf(list);
   return basis(idx, id, `프로젝트 남은 예산 예상 출금(어림, 잔액에 넣지 않음) ${cnt(groups.length)}개`, () =>
-    g(["프로젝트", "나갈 날", "계산", "금액|n"], groups.map((x) =>
-      `<tr${pick(x.code, `${esc(x.code)} ${esc(x.name)}`, x.amount)}><td class="pj">${pjT(esc(x.name), x.name)}<span class="sub">${esc(x.code)}</span></td><td class="nowrap">${x.es.map((e) => `${md(e.date)} ${amt(e.amount)}`).join("<br>")}</td><td>${howTable(x.es[0]!.how ?? [])}</td>${n(amt(x.amount))}</tr>`),
-      groups.length ? `<tr><th colspan="3">합계 ${cnt(groups.length)}개 · ${cnt(list.length)}번</th>${n(amt(total))}</tr>` : "") +
+    g(["프로젝트", "나갈 날", "금액|n"], groups.map((x) =>
+      `<tr${pick(x.code, `${esc(x.code)} ${esc(x.name)}`, x.amount)}><td class="pj">${pjT(esc(x.name), x.name)}<span class="sub">${esc(x.code)}</span></td><td>${x.es.map((e) => `<span class="nowrap">${md(e.date)} ${amt(e.amount)}</span>`).join(" · ")}</td>${n(amt(x.amount))}</tr>${howLine(x.es[0]!.how, 3)}`),
+      groups.length ? `<tr><th colspan="2">합계 ${cnt(groups.length)}개 · ${cnt(list.length)}번</th>${n(amt(total))}</tr>` : "") +
     remark(`${span}. 어림값이라 잔액·대표 보고 합계에는 넣지 않음.`) + howTable([...CAT_HOW[BUDGET_CAT]!, ["연결", "프로젝트 코드로 인트라넷 예산과 장부 원가를 이음"]]),
   () => {
     const big = groups[0];
@@ -315,7 +318,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   if (other.length) {
     const oin = sumOf(other.filter((e) => e.kind === "들어옴")), oout = sumOf(other.filter((e) => e.kind === "나감"));
     parts.push(basis(3, "w-rough", `그 밖 어림 예상(미수 입금 등, 잔액에 넣지 않음) ${cnt(other.length)}건`, () =>
-      g(["날짜", "구분", "내용", "금액|n"], other.map((e) => `<tr${pick(e.id, esc(e.label), e.amount)}><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}${e.how ? howTable(e.how) : ""}</td>${n(amt(e.amount))}</tr>`),
+      g(["날짜", "구분", "내용", "금액|n"], other.map((e) => `<tr${pick(e.id, esc(e.label), e.amount)}><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}</td>${n(amt(e.amount))}</tr>${howLine(e.how, 4)}`),
         `<tr><th colspan="3">들어올 ${amt(oin)} · 나갈</th>${n(amt(oout))}</tr>`),
     () => ({ sum: `${cnt(other.length)}건 들어올 ${wonT(oin)} · 나갈 ${wonT(oout)}`,
       say: `자금계획에 아직 없어 어림으로 잡은 입금 ${eokT(oin)}${oout ? `, 출금 ${eokT(oout)}` : ""}입니다. 주로 계산서를 낸 뒤 아직 안 들어온 외상매출금이고, 날짜는 그 거래처가 입금해 온 날 수로 어림했습니다. 잔액에는 넣지 않았습니다.`,

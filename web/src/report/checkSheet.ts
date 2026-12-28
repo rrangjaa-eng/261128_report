@@ -12,14 +12,14 @@ import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { chkRef, esc } from "./format";
 import type { Check, ReportModel } from "./model";
 import { caret, ghName, nTd, pair, sheetBox, type Span, tTd, th } from "./sheet";
-import { howRows, howTable, say, sayLines, type HowRow, sayHtml } from "../calc/how";
+import { howRows, howTable, linesOf, say, sayLines, type HowRow, sayHtml } from "../calc/how";
 
 export const CHECK_SHEET = "r-o-check";
 /** 본인이 직접 정한 것(되돌리기)만 모은 점검. 견주는 점검이 아니라 옆 단추의 표로 보인다. */
 const MINE = "직접 정한 것";
 /** 줄 칸에 두는 글자 한도. 넘으면 첫 문장(결론)만 두고 나머지는 줄을 펼치면 문장마다 한 줄로 보인다. */
 const ROW_MAX = 90;
-const headOf = (note: string) => (note.length > ROW_MAX ? sayLines(note)[0]! : note);
+const headOf = (note: string): string[] => (note.length > ROW_MAX ? sayLines(note).slice(0, 1) : note.split("\n"));
 const COLS = 6, SIDES = ["내가 할 것", "기다리면 맞춰지는 것", "맞는 것"] as const, RESULTS = { fail: 0, unknown: 1, inside: 2, ok: 3 } as const;
 type Row = NonNullable<Check["rows"]>[number];
 
@@ -46,8 +46,7 @@ function amountOf(c: Check): { sum: number | null; unknown: number } | null {
   const xs = parts.map((p) => p.v).filter((v): v is number => typeof v === "number"), unknown = parts.reduce((n, p) => n + p.un, 0);
   return xs.length || unknown ? { sum: xs.length ? xs.reduce((s, x) => s + Math.abs(x), 0) : null, unknown } : null;
 }
-/** 한 줄로 이은 설명: 마침표 없이 끝난 줄 뒤에는 가운뎃점을 넣어 문장이 붙어 읽히지 않게 한다. */
-const noteOf = (c: Check) => (c.brief ?? c.detail).split("\n").filter(Boolean).reduce((a, l) => (a ? `${a}${/[.!?)]$/.test(a) ? " " : " · "}${l}` : l), "");
+const noteOf = (c: Check) => linesOf(...(c.brief ?? c.detail).split("\n"));
 
 export function renderChecks(m: ReportModel): string {
   const cs = m.checks.filter((c) => c.title !== MINE).sort((a, b) => RESULTS[a.status] - RESULTS[b.status]), mine = m.checks.find((c) => c.title === MINE)?.rows ?? [];
@@ -60,7 +59,7 @@ export function renderChecks(m: ReportModel): string {
     if (!side) asks++;
     const acts = todo.length > 1 ? `<button type="button" class="btn sm" data-xopen="${esc(x)}">${cnt(todo.length)}건 처리</button>` : todo.length ? actsOf(todo[0]!, "btn sm").slice(0, 2).join("") : "";
     const attrs = ftAttrs({ q: `${state} ${name} ${c.title} ${note} ${c.detail}`, s: { name, n, amt: sum?.sum ?? null }, by: { side: `${side}|${SIDES[side]}`, result: `${RESULTS[inside ? "inside" : c.status]}|${state}` } });
-    return pair(esc(x), `<td title="${esc(name)}">${caret(esc(name), esc(x))}</td>${tTd("닿는 보고", reachOf(c.title))}${nTd("걸린 건수", rows || ok ? `${cnt(n)}건` : "—")}${nTd("걸린 금액", sum === null ? "—" : sum.sum === null ? `모름 ${cnt(sum.unknown)}건` : amt(sum.sum) + unknownNote(sum.unknown))}<td class="wy" title="${esc(note)}"><span class="chk-why">${ok ? "" : `<b>${state}</b> `}${esc(headOf(note))}${ok && rows && side === 2 ? ` <small>펼치면 ${cnt(rows)}건</small>` : ""}</span></td><td class="act" data-l="처리">${acts}</td>`,
+    return pair(esc(x), `<td title="${esc(name)}">${caret(esc(name), esc(x))}</td>${tTd("닿는 보고", reachOf(c.title))}${nTd("걸린 건수", rows || ok ? `${cnt(n)}건` : "—")}${nTd("걸린 금액", sum === null ? "—" : sum.sum === null ? `모름 ${cnt(sum.unknown)}건` : amt(sum.sum) + unknownNote(sum.unknown))}<td class="wy" title="${esc(note)}"><span class="chk-why">${sayHtml(headOf(note).map((l, i) => `${!i && !ok ? `<b>${state}</b> ` : ""}${esc(l)}`))}${ok && rows && side === 2 ? ` <small>펼치면 ${cnt(rows)}건</small>` : ""}</span></td><td class="act" data-l="처리">${acts}</td>`,
       COLS, "", `${attrs} id="r-${esc(x)}" data-check="${esc(c.title)}"`, side ? "" : "nd");
   };
   const body = cs.map(row).join("");
@@ -111,7 +110,7 @@ export function checkBody(m: ReportModel, x: string): string | null {
   const c = m.checks.find((k) => chkRef(k.title) === x);
   if (!c) return null;
   const how = c.evidence?.facts.find(([k]) => k === "견준 것")?.[1], meta = howRows(!!how && ["견준 것", how], ...(c.sources ?? []).map(srcRow));
-  return `<div class="chk-b"><p>${(c.brief ?? c.detail).split("\n").filter(Boolean).map(say).join("<br>")}</p>${hitRows(c)}${meta.length ? howTable(meta) : ""}<p class="no-print"><button type="button" class="btn sm" data-chk-ev="${esc(c.title)}">근거 보기</button></p></div>`;
+  return `<div class="chk-b"><p>${say(noteOf(c))}</p>${hitRows(c)}${meta.length ? howTable(meta) : ""}<p class="no-print"><button type="button" class="btn sm" data-chk-ev="${esc(c.title)}">근거 보기</button></p></div>`;
 }
 
 const PROOF_ROWS = 100;
