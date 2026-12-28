@@ -65,13 +65,13 @@ describe("연간 보고에 실을 업무 고르기(사용자 카드 2026-12-28 �
     const copy = (x: object) => { const r = read({ ...x, confirmed: { at: t, items: [], html: "그대로" } }); return copyReport(r, { ...wl0, reports: [r] }, "y3", t); };
     expect(list(copy(full))).toEqual(["a", "b", "c"]); expect(copy(full).picks ?? []).toEqual([]); expect(list(copy(some))).toEqual(["c*", "a", "b"]); expect(copy(full)).not.toHaveProperty("pickAll");
   });
-  it("요약 글의 큰일에 묶인 업무는 어느 큰일인지 보인다", () => {
+  it("요약 글의 주요 과제에 묶인 업무는 어느 주요 과제인지 보인다", () => {
     const d = { kind: "year", start: "2099-01-01", at: t, sum: [], areas: {}, steps: [], open: [], topics: [{ name: "바람개비", title: "바람개비를 맡음", what: "했다.", ids: ["b"] }] } as Digest;
     const r = { ...year(), digest: { ...d, touched: "" } };
-    expect(li(yearPicksHtml(wl0, r), "b")).toContain("큰일 「바람개비」"); expect(li(yearPicksHtml(wl0, r), "a")).not.toContain("큰일");
-    expect(yearPicksHtml(wl0, { ...r, digest: { ...r.digest, off: true } })).not.toContain("큰일 「바람개비」");
+    expect(li(yearPicksHtml(wl0, r), "b")).toContain("주요 과제 「바람개비」"); expect(li(yearPicksHtml(wl0, r), "a")).not.toContain("주요 과제");
+    expect(yearPicksHtml(wl0, { ...r, digest: { ...r.digest, off: true } })).not.toContain("주요 과제 「바람개비」");
   });
-  it("「싣지 않기」는 문서 1쪽에 시스템이 실제로 채운 업무에만 있다(어림하지 않는다). 큰일이 있거나 줄이 길어도 같다", () => {
+  it("「싣지 않기」는 문서 1쪽에 시스템이 실제로 채운 업무에만 있다(어림하지 않는다). 주요 과제가 있거나 줄이 길어도 같다", () => {
     const word = "가나다라마바사 ".repeat(8), mk = (x: (i: number) => string): Worklog => ({ ...wl0, entries: Array.from({ length: 60 }, (_, i) => ({ ...E(`n${i}`, `2099-03-${String(1 + (i % 28)).padStart(2, "0")}`), text: x(i) })) });
     const outs = (wl: Worklog, r: Report) => { const by = new Map(wl.entries.map((e) => [e.id, e.text])); return [...yearPicksHtml(wl, r).matchAll(/data-pickout="e:(\w+)"/g)].map((m) => by.get(m[1]!)!).sort(); };
     const printed = (wl: Worklog, r: Report) => { const h = reportPaper(r, wl, "2099-12-31").html.split('class="wl-pg"')[1]!; return wl.entries.map((e) => e.text).filter((x) => h.includes(`"무엇을">${x}</td>`)).sort(); };
@@ -79,7 +79,7 @@ describe("연간 보고에 실을 업무 고르기(사용자 카드 2026-12-28 �
       const long = { ...wl, entries: wl.entries.map((e) => ({ ...e, detail: { action: word } }) as never) };
       for (const w of [wl, long]) {
         const r = year(w), ids = yearWorks(w, r.start, r.end).fill.slice(0, 5).map((x) => x.entries[0]!.id);
-        const big = { ...r, digest: { kind: "year", start: "2099-01-01", at: t, sum: [], areas: {}, steps: [], open: [], topics: [{ name: "큰 일", title: "큰 일", what: "했다.", ids }], touched: "" } } as Report;
+        const big = { ...r, digest: { kind: "year", start: "2099-01-01", at: t, sum: [], areas: {}, steps: [], open: [], topics: [{ name: "과제", title: "과제", what: "했다.", ids }], touched: "" } } as Report;
         for (const x of [r, big]) { expect(outs(w, x).length).toBeGreaterThan(3); expect(outs(w, x)).toEqual(printed(w, x)); }
         const one = run(r, w, { key: "e:n50", on: true }), text = w.entries[50]!.text; expect(printed(w, one)).toContain(text); expect(outs(w, one)).toEqual(printed(w, one).filter((x) => x !== text));   // 체크한 것은 체크를 푼다
       }

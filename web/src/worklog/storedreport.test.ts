@@ -1,6 +1,6 @@
 // 저장하는 보고서의 크기: 확정 전에는 줄 글을 저장하지 않는다(사용자 2026-12-28 「사이트 움직임이 왜 이렇게 느린데?」). 가상 자료.
 import { describe, expect, it } from "vitest";
-import { confirm, editLine, freshReport, isNewSince, lines, newReport, orphanEdits } from "./draft";
+import { confirm, editLine, freshReport, isNewIn, lines, newReport, orphanEdits } from "./draft";
 import { emptyWorklog, readWorklog, storedReport, type Entry, type Report, type Worklog } from "./model";
 import { buildHtml } from "./paper";
 
@@ -31,10 +31,21 @@ describe("확정 전 보고서는 줄을 저장하지 않고 볼 때 만든다",
   });
   it("「새 항목」은 초안을 저장한 뒤에 적은 일지의 줄", () => {
     const s = storedReport(newReport(wl, "week", "2099-03-05", "r", T)), more = { ...wl, entries: [...wl.entries, E("새", "2099-03-05", "나중에 적은 업무", { createdAt: NOW })] };
-    const xs = lines(freshReport(s, more, NOW), isNewSince(more, s.generatedAt)); expect(xs.filter((l) => l.state === "새 항목").map((l) => l.item.refs)).toEqual([["새"]]);
+    const xs = lines(freshReport(s, more, NOW), isNewIn(s, more)); expect(xs.filter((l) => l.state === "새 항목").map((l) => l.item.refs)).toEqual([["새"]]);
   });
-  it("할 일만 끝낸 줄은 그 할 일을 끝낸 때로 본다: 보고서를 저장하기 전에 끝냈으면 「새 항목」이 아니다", () => {
-    const td = (id: string, doneAt: string) => ({ id, title: `할 일 ${id}`, doneOn: "2099-03-05", doneAt, createdAt: T, updatedAt: doneAt }), w = { ...wl, todos: [td("전", T), td("뒤", NOW)] } as Worklog;
-    for (const k of ["week", "year"] as const) expect(lines(freshReport(storedReport(newReport(w, k, "2099-03-05", "r", T)), w, NOW), isNewSince(w, T)).filter((l) => l.state === "새 항목").map((l) => l.item.refs), k).toEqual([["뒤"]]);
+  it("다른 기기에서 먼저 적고 늦게 합쳐진 일지, 적은 때를 지난 날로 가져온 일지에도 「새 항목」이 붙는다", () => {
+    for (const k of kinds) {
+      const s = storedReport(newReport(wl, k, "2099-03-05", "r", NOW)), more = { ...wl, entries: [...wl.entries, E("늦음", "2099-03-05", "먼저 적은 업무", { createdAt: "2099-01-01T00:00:00Z" })] };
+      const got = lines(freshReport(s, more, NOW), isNewIn(s, more)).filter((l) => l.state === "새 항목").map((l) => l.item.refs); expect(got.every((x) => x.includes("늦음")), k).toBe(true); expect(got.length, k).toBeGreaterThan(0);
+      expect(lines(freshReport(s, wl, NOW), isNewIn(s, wl)).some((l) => l.state === "새 항목"), k).toBe(false);
+    }
+  });
+  it("끝낸 할 일로만 된 줄: 보고서를 저장한 뒤에 끝냈으면 「새 항목」, 저장하기 전에 끝냈으면 아니다", () => {
+    const td = (id: string, done = true) => ({ id, title: `할 일 ${id}`, createdAt: T, updatedAt: T, ...(done ? { doneOn: "2099-03-05", doneAt: T } : { date: "2099-03-05" }) }), w = (...todos: unknown[]) => ({ ...wl, todos }) as Worklog;
+    for (const k of ["week", "year"] as const) { const s = storedReport(newReport(w(td("전"), td("뒤", false)), k, "2099-03-05", "r", T)), now = w(td("전"), td("뒤")); expect(lines(freshReport(s, now, NOW), isNewIn(s, now)).filter((l) => l.state === "새 항목").map((l) => l.item.refs), k).toEqual([["뒤"]]); }
+  });
+  it("줄을 적어 두지 않은 예전 저장본은 적은 때로 가린다", () => {
+    const { seen: _, ...s } = storedReport(newReport(wl, "week", "2099-03-05", "r", T)), more = { ...wl, entries: [...wl.entries, E("새", "2099-03-05", "나중에 적은 업무", { createdAt: NOW })] };
+    expect(lines(freshReport(s, more, NOW), isNewIn(s, more)).filter((l) => l.state === "새 항목").map((l) => l.item.refs)).toEqual([["새"]]);
   });
 });

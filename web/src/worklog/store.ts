@@ -1,7 +1,9 @@
 // 업무일지 저장: 서버(/api/worklog → 본인 버킷). 휴대폰·PC가 같은 일지를 본다.
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
+import { WORKLOG_FORMAT } from "../../../server/worklog-format.mjs";
 import { changeStored, type Backend } from "../localstore";
+import { mergeDrafts } from "./reportMerge";
 import { emptyWorklog, mergeTodo, newer, readWorklog as readRaw, type Entry, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { FILE_IDS, fixImportedTimes, keepTied, type FileIds, type PendingLog } from "./importFile";
@@ -16,9 +18,7 @@ function byId<T extends { id: string; updatedAt: string; putAt?: string }>(a: T[
 }
 /** 고친 시각이 같은데 끝낸 날이 한쪽에만 있으면 그 날을 남긴다(예전 사안의 끝낸 날은 일지로 옮길 때 고친 시각을 바꾸지 않는다). */
 const mergeEntry = (x: Entry, y: Entry): Entry => { const n = newer(x, y), endedOn = n.endedOn ?? x.endedOn ?? y.endedOn; return x.updatedAt === y.updatedAt && endedOn ? { ...n, endedOn } : n; };
-/** 보고서는 마지막으로 만든·고친·눈여겨볼 일을 고른·확정한 때로 비교. */
-const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", r.dutyAt ?? "", r.digest?.touched ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
-/** 보고서: 확정본은 늘 이긴다(다른 기기의 늦은 초안 고침이 확정을 풀지 않게, 검토 2026-11-30). 둘 다 확정이면 먼저 확정한 것. */
+/** 보고서: 확정 전이면 고친 칸마다 합친다(reportMerge.ts). 확정본은 늘 이긴다(다른 기기의 늦은 초안 고침이 확정을 풀지 않게, 검토 2026-11-30). 둘 다 확정이면 먼저 확정한 것. */
 function mergeReports(a: Report[], b: Report[]): Report[] {
   const m = new Map(a.map((x) => [x.id, x]));
   for (const x of b) {
@@ -26,7 +26,7 @@ function mergeReports(a: Report[], b: Report[]): Report[] {
     if (!y) { m.set(x.id, x); continue; }
     if (x.confirmed && y.confirmed) { if (x.confirmed.at < y.confirmed.at) m.set(x.id, x); continue; }
     if (x.confirmed || y.confirmed) { m.set(x.id, x.confirmed ? x : y); continue; }
-    if (stamp(x).updatedAt >= stamp(y).updatedAt) m.set(x.id, x);
+    m.set(x.id, mergeDrafts(x, y));
   }
   return [...m.values()];
 }
@@ -109,6 +109,16 @@ function readPending(v: Pending): PendingLog | null {
 
 export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch): WorklogStore {
   let wl: PendingLog = emptyWorklog(), gen = "0", read = false, chain: Promise<unknown> = Promise.resolve();
+  // 받아서(서버·이 브라우저의 안 보낸 일지) 합쳤지만 화면에는 아직 돌려주지 않은 일지. 받은 것은 모두 receive 를 거친다. 그 사이 화면이 저장하는 것(next)에는 이것이 없으므로 save 가 합친다: 그대로 두면 판 번호만 새것이라 다른 PC에서 적은 것이 서버에서 사라진다(2026-12-28).
+  let unshown: PendingLog | null = null;
+  const receive = (got: PendingLog, merged: PendingLog) => { unshown = unshown ? mergePending(unshown, got) : got; wl = merged; };
+  /** 화면에 돌려줄 것. 여기서부터 화면의 일지에 모두 들어 있다. */
+  const shown = (note: string) => { unshown = null; return { wl, note, read }; };
+  const queue = <T>(f: () => Promise<T>): Promise<T> => {
+    const p = chain.then(f);
+    chain = p.catch(() => {});
+    return p;
+  };
   // 이 브라우저에 남긴 안 보낸 일지. 못 읽었으면(읽기 실패·모양 이상) 지우지 않는다 — 저장이 성공해도 그대로 두어 일지를 잃지 않게(사후 검토 2026-12-17).
   let unsentUnread = false;
   // undefined = 읽은 대기본 없음, null = 판 번호 도입 전의 대기본.
@@ -141,7 +151,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       changes.set(KEY, { wl: combined, rev, imports: ids && { ...ids, cases: new Set<string>() } });   // cases: 아직 새로고침하지 않은 옛 화면이 이 칸을 읽는다
       return changes;
     });
-    if (combined !== wl) wl = mergePending(combined, wl);
+    if (combined !== wl) receive(combined, mergePending(combined, wl));
     readRev = rev;
     unsentUnread = false;
     return "이 브라우저에 두었다가 다음에 다시 보냅니다." + (moved ? "\n모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다." : "");
@@ -156,7 +166,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     return { wl: v, gen: String(j.generation) };
   }
   async function put(v: PendingLog, conflicts = 0): Promise<string> {
-    const r = await fetchFn("/api/worklog", { method: "PUT", headers: { "content-type": "application/json", "x-report-save": "1", "x-worklog-generation": gen }, body: JSON.stringify(v) });
+    const r = await fetchFn("/api/worklog", { method: "PUT", headers: { "content-type": "application/json", "x-report-save": "1", "x-worklog-generation": gen, "x-worklog-format": String(WORKLOG_FORMAT) }, body: JSON.stringify(v) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && conflicts < 2) {
       // 서버 일지를 못 읽으면(모양 이상) 합치지 않는다 — 빈 일지와 합쳐 서버 것을 덮어쓰지 않게(검토 2026-11-30).
@@ -166,7 +176,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       // 보내는 동안 새로 적은 것(save 가 바꾼 wl)까지 합친다. 보낸 사본(v)과 합치면 그 사이 적은 일지를 잃는다(코덱스 검토 화면 틀 H07).
       const next: PendingLog = mergeWorklog(v, wl);
       if (wl[FILE_IDS]) next[FILE_IDS] = wl[FILE_IDS];
-      wl = mergePending(theirs, next);
+      receive(theirs, mergePending(theirs, next));
       return put(wl, conflicts + 1);
     }
     if (!r.ok) throw new Error(j.error ?? `저장 실패(${r.status})`);
@@ -181,7 +191,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     try { msg = await put(wl); }
     catch (e) {
       const note = await remember().catch(() => "이 브라우저에도 남기지 못했습니다 — 이 창을 닫기 전에 다시 저장해 주세요.");
-      return { wl, read, note: `서버에 못 보냈습니다(${(e as Error).message}). ${note}` };
+      return shown(`서버에 못 보냈습니다(${(e as Error).message}). ${note}`);
     }
     // 전송 중에 다른 창이 보탠 기록은 새 판이다. 내가 보낸 판만 지운다.
     const cleared = unsentUnread || sentRev === undefined || await changeStored(backend, [KEY], (values) => {
@@ -190,26 +200,29 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     }).then(() => true, () => false);
     if (cleared && sentRev === readRev) readRev = undefined;
     const base = msg === "저장했습니다." ? note : msg;
-    return { wl, read, note: base + (unsentUnread ? UNREAD_NOTE : cleared ? "" : " (이 브라우저의 안 보낸 일지 표시는 다음에 정리합니다.)") };
+    return shown(base + (unsentUnread ? UNREAD_NOTE : cleared ? "" : " (이 브라우저의 안 보낸 일지 표시는 다음에 정리합니다.)"));
   }
   return {
     current: () => wl,
-    async load() {
-      const local = await unsent();
-      try {
-        const s = await get(); gen = s.gen; wl = s.wl; read = true;
-        if (local) { wl = mergePending(wl, local); return flush("안 보낸 일지를 함께 저장했습니다."); }
-        return { wl, note: unsentUnread ? UNREAD_NOTE.trim() : "", read };
-      } catch (e) {
-        if (local) wl = local;
-        return { wl, read, note: `서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}` };
-      }
+    // 저장과 한 줄로 선다: 보내는 중에 읽으면 보내기 전의 서버 것을 받아 방금 적은 것이 사라진다. 읽는 사이 화면이 저장한 것은 받은 것과 합친다.
+    load() {
+      const before = wl;
+      return queue(async () => {
+        const local = await unsent();
+        try {
+          const s = await get(); gen = s.gen; read = true;
+          receive(s.wl, wl === before ? s.wl : mergePending(s.wl, wl));
+          if (local) { receive(local, mergePending(wl, local)); return await flush("안 보낸 일지를 함께 저장했습니다."); }
+          return shown(unsentUnread ? UNREAD_NOTE.trim() : "");
+        } catch (e) {
+          if (local) receive(local, wl === before ? local : mergePending(local, wl));
+          return shown(`서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
+        }
+      });
     },
     save(next) {
-      wl = next;
-      const p = chain.then(() => flush("저장했습니다."));
-      chain = p.catch(() => {});
-      return p;
+      wl = unshown ? mergePending(unshown, next) : next;
+      return queue(() => flush("저장했습니다."));
     },
   };
 }

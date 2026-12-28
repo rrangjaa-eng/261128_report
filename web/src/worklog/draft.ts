@@ -12,6 +12,7 @@ import { mainOrder, mainWhy, twins } from "./mainworks";
 import { asOf, ongoingAt } from "./matter";
 import { doneBy, threadIndex } from "./thread";
 import { cnt, withUnit, wonT } from "../calc/money";
+import { hash36 } from "../calc/payreq";
 
 export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${withUnit(q.amount, q.unit)}`;
 export const clip = (s: string, max = 80) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? t.slice(0, max - 1) + "…" : t; };
@@ -299,10 +300,19 @@ export interface Line { item: Item; text: string; state: LineState; auto: string
 
 /** 같은 업무의 줄(이 기간 업무 w·s, 늦게 확인된 결과 l, 진행 중 o)은 열쇠 뒤가 같다: 한 줄을 빼면 그 업무가 보고서 전체에서 빠진다. */
 const matterOf = (key: string) => /^[wslo]:(.+)$/.exec(key)?.[1] ?? null;
-/** 초안을 저장한 때(at) 뒤에 적은 것으로만 된 줄인지(「새 항목」 표시). 확정 전에는 줄을 저장하지 않아(model.ts storedReport) 근거를 적은 때로 본다: 일지는 적은 때, 할 일만 끝낸 줄은 그 할 일을 끝낸 때. */
-export function isNewSince(wl: Worklog, at: string): (x: Item) => boolean {
-  const old = new Set([...wl.entries.map((e) => [e.id, e.createdAt] as const), ...wl.todos.map((t) => [t.id, t.doneAt ?? t.createdAt] as const)].flatMap(([id, x]) => (x <= at ? [id] : [])));
-  return (x) => x.refs.length > 0 && !x.refs.some((id) => old.has(id));
+/** 줄에 든 일지·할 일의 짧은 해시를 이어 붙인 것(번호 그대로면 연간 하나에 15KB). 진행 중인 줄은 따로 적는다: 그때 진행 중이던 할 일을 나중에 끝내 생긴 줄은 새 줄이다. */
+const CODE = 5, codeOf = (id: string) => hash36(id).padStart(CODE, "0").slice(-CODE), going = (x: Item) => (x.key.startsWith("o:") ? "o:" : "");
+const seenIn = (items: readonly Item[]) => [...new Set(items.flatMap((x) => x.refs.map((id) => codeOf(going(x) + id))))].join("");
+/** 「새 항목」으로 표시할 줄: 마지막으로 저장한 보고서(saved)에 없던 일지·할 일로만 된 줄. 적은 때로 가리면 다른 기기에서 먼저 적고 늦게 합쳐진 일지를 놓친다(2026-12-28).
+ *  그때의 줄을 적어 두지 않은 예전 저장본은 다시 저장할 때까지 적은 때로 가린다. */
+export function isNewIn(saved: Pick<Report, "seen" | "generatedAt"> | null, wl: Worklog): (x: Item) => boolean {
+  if (!saved) return () => false;
+  if (saved.seen === undefined) {
+    const old = new Set([...wl.entries.map((e) => [e.id, e.createdAt] as const), ...wl.todos.map((t) => [t.id, t.doneAt ?? t.createdAt] as const)].flatMap(([id, x]) => (x <= saved.generatedAt ? [id] : [])));
+    return (x) => x.refs.length > 0 && !x.refs.some((id) => old.has(id));
+  }
+  const old = new Set(saved.seen.match(new RegExp(`.{${CODE}}`, "g")) ?? []);
+  return (x) => x.refs.length > 0 && !x.refs.some((id) => old.has(codeOf(id)) || (going(x) && old.has(codeOf(going(x) + id))));
 }
 /** 화면·인쇄에 쓸 줄: 고친 문장이 있으면 그것(원본이 바뀌었으면 표시). isNew = 「새 항목」으로 표시할 줄. */
 export function lines(r: Report, isNew?: (x: Item) => boolean): Line[] {
@@ -332,7 +342,7 @@ function followEdits(r: Report, items: Item[]): Report["edits"] {
 export function regenerate(r: Report, wl: Worklog, now: string): { report: Report } {
   if (r.confirmed) throw new Error("확정한 보고서는 다시 만들 수 없습니다. 사본을 만들어 수정하세요.");
   const items = draftItems(wl, r.kind, r.start, r.end, r.picks, r.pickOff);
-  return { report: { ...r, items, edits: followEdits(r, items), generatedAt: now } };
+  return { report: { ...r, items, edits: followEdits(r, items), generatedAt: now, seen: seenIn(items) } };
 }
 export function editLine(r: Report, key: string, text: string, now: string, hide = false): Report {
   if (r.confirmed) throw new Error("확정한 보고서는 수정할 수 없습니다.");
@@ -345,10 +355,13 @@ export function editLine(r: Report, key: string, text: string, now: string, hide
   else edits[key] = { text, orig: item?.text ?? prev?.orig ?? "", at: now, ...(hide ? { hide: true } : {}) } satisfies ItemEdit;
   return { ...r, edits };
 }
+const nextVersion = (wl: Worklog, kind: ReportKind, start: string) => Math.max(0, ...wl.reports.filter((x) => !x.deleted && x.kind === kind && x.start === start).map((x) => x.version)) + 1;
+/** 새로 만들 보고서의 번호: 종류·첫날·판으로 정한다. 두 PC에서 같은 기간 보고서를 각각 만들어도 한 부로 합쳐진다. */
+export const reportId = (wl: Worklog, kind: ReportKind, start: string) => `r-${kind}-${start}-${nextVersion(wl, kind, start)}`;
 export function newReport(wl: Worklog, kind: ReportKind, date: string, id: string, now: string): Report {
   const { start, end } = periodOf(kind, date);
-  const version = Math.max(0, ...wl.reports.filter((x) => !x.deleted && x.kind === kind && x.start === start).map((x) => x.version)) + 1;
-  return { id, kind, start, end, version, items: draftItems(wl, kind, start, end), edits: {}, generatedAt: now };
+  const items = draftItems(wl, kind, start, end);
+  return { id, kind, start, end, version: nextVersion(wl, kind, start), items, edits: {}, generatedAt: now, seen: seenIn(items) };
 }
 /** 확정: 그때 줄과 문서를 통째로 얼린다. */
 export function confirm(r: Report, html: string, now: string): Report {
@@ -358,9 +371,9 @@ export function confirm(r: Report, html: string, now: string): Report {
 }
 /** 확정본을 고치려면 사본(다음 판)을 만든다. 고친 문장·사례 순서는 이어받는다. */
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
-  const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
+  const version = nextVersion(wl, r.kind, r.start);
   const { picks } = plainPicks(r), items = draftItems(wl, r.kind, r.start, r.end, picks, r.pickOff);   // 확정본은 예전 꼴 그대로 읽히므로 여기서 바꾼다
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, ...(picks ? { picks } : {}), ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.digest ? { digest: r.digest } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, ...(picks ? { picks } : {}), ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.digest ? { digest: r.digest } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks } : {}), generatedAt: now, seen: seenIn(items) };
 }
 
 /** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).

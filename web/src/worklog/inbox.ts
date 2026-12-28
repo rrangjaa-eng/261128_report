@@ -6,7 +6,7 @@
 //   id = 다시 읽어도 바뀌지 않는 번호(영문·숫자·-·_). 같은 메일에서 두 줄이 나오거나 같은 문서를 다른 날 고쳤으면 번호를 달리한다.
 //   kind = 한 번 적은 번호의 종류는 바꾸지 않는다(이미 일지로 넣은 줄이 할 일로 또 생기지 않게).
 //   readAt = 여기까지 다 읽었다는 때(예약 작업만 쓴다). 쓰기는 scripts/worklog-inbox.mjs 한 길(mergeInbox).
-//   briefs = 월간·연간 업무 보고의 글 초안(digest.ts). 종류와 첫날마다 하나, 새로 쓰면 바뀐다. 글과 일지 번호만 있고 금액은 없다.
+//   briefs = 월간·연간 업무 보고의 글 초안(digest.ts). 종류와 첫날마다 하나, 새로 쓰면 바뀐다. 글과 일지 번호만 있고 금액은 없다. src = 쓸 때 본 일지의 지문(briefSource.ts): 일지가 바뀌면 다시 쓴다.
 //   projSeen = 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날. 이 기능 전의 백업에서 찾은 날만 한 번 적었고(공개 저장소에 번호를 두지 않으려고), 사이트가 업무일지에 옮긴다(projreview.ts).
 //   at = 메일을 보낸 시각 / 문서를 마지막으로 고친 시각(시간대까지 적은 ISO). 처리 시각으로 쓰므로 실제 시각만 적는다.
 import { isoAddDays, seoulIso } from "../calc/util";
@@ -38,7 +38,8 @@ export function parseInbox(v: unknown): InboxItem[] {
   for (const x of v.items) { const i = itemOf(x); if (i && !by.has(keyOf(i))) by.set(keyOf(i), i); }
   return [...by.values()];
 }
-export interface InboxFile { version: 1; readAt?: string; projSeen?: Record<string, string>; briefs?: Digest[]; items: Omit<InboxItem, "date">[] }   // readAt = 여기까지 다 읽었다는 때(다음 번은 여기부터)
+export type Brief = Digest & { src: string };
+export interface InboxFile { version: 1; readAt?: string; projSeen?: Record<string, string>; briefs?: Brief[]; items: Omit<InboxItem, "date">[] }   // readAt = 여기까지 다 읽었다는 때(다음 번은 여기부터)
 const timeOf = (v: unknown) => (typeof v === "string" && AT.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 /** 적어 둔 줄이 정해진 모양 그대로인가(다시 저장해도 바뀌는 칸이 없음). */
 const asSaved = (v: unknown) => { const x = itemOf(v); return !!x && isObj(v) && Object.entries(v).every(([k, w]) => (k === "at" ? timeOf(w) === x.at : k !== "date" && x[k as keyof InboxItem] === w)); };
@@ -73,13 +74,34 @@ export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: str
   return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), ...(prev.projSeen ? { projSeen: prev.projSeen } : {}), ...(prev.briefs ? { briefs: prev.briefs } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, filled, expired: all.length - keep.length, rejected };
 }
 const BRIEFS = 30;
-/** 예약 작업의 업무 보고 초안 저장: 같은 보고(종류·첫날)의 앞 초안은 바꾸고, 줄과 읽은 때는 그대로 둔다. 너무 길거나 금액·주소가 든 초안은 던진다. */
-export function mergeBrief(prev: unknown, add: unknown, now: string): InboxFile {
+/** 글이 그 일지를 말하는 정도(0~1): 글의 두 글자 묶음 가운데 일지(제목·까닭·방법·결과)에 있는 몫. 번호를 잘못 적으면 절차 연표의 날짜가 틀린다(2026-12-28). */
+const squash = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^가-힣a-z0-9]/g, "");
+const bodyOf = (e: Record<string, unknown>) => squash(["text", "cause", "problem", "action", "result"].map((k) => String(e[k] ?? "")).join(" "));
+const near = (text: string, body: string) => { const s = squash(text), pairs = [...new Set([...s].slice(1).map((c, i) => s[i] + c))]; return pairs.length ? pairs.filter((p) => body.includes(p)).length / pairs.length : 0; };
+/** 말만 바꿔 쓴 글은 겹침이 적어도 맞을 수 있다. 그래서 겹침 하나로 정하지 않고, 받은 일지 가운데 이만큼 더 맞는 것이 따로 있을 때 거절한다. */
+const CLOSER = 0.2;
+/** 초안의 일지 번호가 받은 자료에 있고, 절차·미완료 업무의 글이 그 일지와 맞는지. 어긋난 줄의 이름. */
+function strayIds(b: Digest, entries: unknown): string[] {
+  const all = (Array.isArray(entries) ? entries : []).filter(isObj).map((e) => ({ e, body: bodyOf(e) })), by = new Map(all.map((x) => [x.e.id, x])), GONE = "(받은 자료에 없는 일지)";
+  const name = (e: Record<string, unknown>) => `${String(e.date)} 「${String(e.text)}」`;
+  const line = (where: string, id: string, text: string) => {
+    const x = by.get(id); if (!x) return [`${where}${GONE}`];
+    const own = near(text, x.body), best = all.reduce((a, y) => { const n = near(text, y.body); return n > a.n ? { n, e: y.e } : a; }, { n: own, e: x.e });
+    return best.n - own >= CLOSER ? [`${where}(${name(x.e)}보다 ${name(best.e)}에 가까움: ${String(best.e.id)})`] : own ? [] : [`${where}(${name(x.e)}와 다른 내용)`];
+  };
+  return [...b.topics.flatMap((t, i) => (t.ids.every((id) => by.has(id)) ? [] : [`과제 ${i + 1}${GONE}`])), ...b.steps.flatMap((x, i) => line(`절차 ${i + 1}`, x.id, x.text)), ...b.open.flatMap((x, i) => line(`미완료 업무 ${i + 1}`, x.id, x.what))];
+}
+/** 예약 작업의 업무 보고 초안 저장: 같은 보고(종류·첫날)의 앞 초안은 바꾸고, 줄과 읽은 때는 그대로 둔다. 너무 길거나 금액·주소가 든 초안은 던진다.
+ *  source = 초안을 쓸 때 받은 자료(briefSource). 지금 일지가 아니라 그때 본 일지의 지문을 적는다: 쓰는 사이에 바뀐 일지도 다음에 잡힌다. */
+export function mergeBrief(prev: unknown, add: unknown, source: unknown, now: string): InboxFile {
   if (!goodFile(prev)) throw new Error(BAD_FILE);
-  const b = readDigest(isObj(add) ? { ...add, at: now } : add), bad = digestFaults(isObj(add) ? { ...add, at: now } : add);
-  if (!b || bad.length) throw new Error(`보고 초안을 고쳐야 합니다(너무 길거나, 금액·주소·번호가 있거나, 칸이 어긋남): ${bad.join(", ")}`);
+  if (!isObj(source) || !isObj(add) || typeof source.src !== "string" || !source.src || source.kind !== add.kind || source.start !== add.start) throw new Error("초안과 받은 자료의 보고가 다릅니다. source 로 받은 그 파일을 함께 주세요.");
+  const b = readDigest({ ...add, at: now }), bad = digestFaults({ ...add, at: now });
+  if (!b || bad.length) throw new Error(`보고 초안을 고쳐야 합니다(너무 길거나, 금액·주소·번호가 있거나, 보고서 용어가 아니거나, 칸이 어긋남): ${bad.join(", ")}`);
+  const stray = strayIds(b, source.entries);
+  if (stray.length) throw new Error(`절차·미완료 업무의 글과 일지가 맞지 않습니다. 번호가 틀렸으면 번호를, 번호가 맞으면 번호는 두고 그 일지에 적힌 낱말로 글을 고쳐 주세요: ${stray.join(", ")}`);
   const rest = (prev.briefs ?? []).filter((x) => x.kind !== b.kind || x.start !== b.start);
-  return { ...prev, briefs: [b, ...rest].sort((x, y) => y.at.localeCompare(x.at)).slice(0, BRIEFS) };
+  return { ...prev, briefs: [{ ...b, src: source.src }, ...rest].sort((x, y) => y.at.localeCompare(x.at)).slice(0, BRIEFS) };
 }
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */
 export async function readInbox(fetchFn: typeof fetch = fetch): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; briefs: Digest[]; readAt?: string } | null> {

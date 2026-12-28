@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { basename, extname, join, normalize, sep } from "node:path";
 import { MAX_BYTES } from "./cloudsave.mjs";
 import { WORKLOG_MAX } from "./worklog.mjs";
+import { WORKLOG_FORMAT } from "./worklog-format.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
@@ -50,7 +51,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
 
     const url = new URL(req.url || "/", "http://x");
     if (url.pathname === "/api/save" && req.method === "POST") return saveRequest(req, res, save);
-    if (url.pathname === "/api/worklog") return storeRequest(req, res, worklog, "일지");
+    if (url.pathname === "/api/worklog") return storeRequest(req, res, worklog, "일지", WORKLOG_FORMAT);
     if (url.pathname === "/api/accounts") return storeRequest(req, res, accounts, "계좌");
     if (url.pathname === "/api/docs" && req.method === "POST") return docRequest(req, res, docs, url.searchParams);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
@@ -148,13 +149,14 @@ async function readBody(req, res, max, ready, what = "") {
 }
 
 // 업무일지·거래처 계좌 읽기·쓰기(worklog.mjs makeJsonStore).
-async function storeRequest(req, res, store, what) {
+async function storeRequest(req, res, store, what, format = 0) {
   const json = TYPES[".json"];
   if (!store) return send(res, 503, JSON.stringify({ error: `${what} 저장 칸 없음` }), json);
   if (req.method === "GET") { const r = await store.get(); return send(res, r.status, JSON.stringify(r), json); }
   if (req.method !== "PUT") return send(res, 405, JSON.stringify({ error: "허용되지 않은 요청" }), json);
   const body = await readBody(req, res, store.max ?? WORKLOG_MAX, store);
   if (!body) return;
+  if (format && !(Number(req.headers["x-worklog-format"]) >= format)) return send(res, 426, JSON.stringify({ error: "이 창은 새 판이 나오기 전에 열어 둔 창입니다. 새로 고치면 적은 것까지 합쳐 저장합니다" }), json);
   const r = await store.put(body.toString("utf8"), req.headers["x-store-generation"] ?? req.headers["x-worklog-generation"]);
   send(res, r.status, JSON.stringify(r), json);
 }

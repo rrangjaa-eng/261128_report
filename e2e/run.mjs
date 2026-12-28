@@ -1213,9 +1213,9 @@ async function briefDigest(page, log, vp) {
       // 글을 고치고 바로 다음 단추를 눌러도 둘 다 된다
       await p2.locator('[name="t.0.title"]').fill("고친 제목"); await p2.locator('details[data-fold="글t.0"] > summary').click(); await p2.waitForTimeout(400);
       if (!/고친 제목/.test(await text()) || last().digest?.topics[0].title !== "고친 제목") problems.push("고친 제목이 문서나 저장에 없음");
-      // 주제 이름을 고치면 연간 업무 고르는 칸의 「큰일」 이름도 함께 바뀌고, 펼쳐 둔 칸은 그대로다
+      // 주제 이름을 고치면 연간 업무 고르는 칸의 「주요 과제」 이름도 함께 바뀌고, 펼쳐 둔 칸은 그대로다
       await p2.locator(".rv-picks > summary").click(); await p2.locator('[name="t.0.name"]').fill("새 바람개비"); await p2.locator('[name="t.0.title"]').focus(); await p2.waitForTimeout(400);
-      if (!(await p2.locator(".rv-picks li", { hasText: "큰일 「새 바람개비」에 들어감" }).count()) || !(await p2.locator(".rv-picks").evaluate((x) => x.open))) problems.push("요약 글을 고친 뒤 고르는 칸이 옛 이름이거나 접힘");
+      if (!(await p2.locator(".rv-picks li", { hasText: "주요 과제 「새 바람개비」에 들어감" }).count()) || !(await p2.locator(".rv-picks").evaluate((x) => x.open))) problems.push("요약 글을 고친 뒤 고르는 칸이 옛 이름이거나 접힘");
       await p2.locator('[name="t.0.name"]').fill("바람개비"); await p2.locator('[name="t.0.title"]').focus(); await p2.locator(".rv-picks > summary").click(); await p2.waitForTimeout(400);
       if (await p2.locator(".rv-picks").evaluate((x) => x.open)) problems.push("고친 뒤 바로 누른 고르는 칸이 접히지 않음");
       if (!(await p2.locator('details[data-fold="글t.0"]').evaluate((x) => x.open))) problems.push("글을 고친 뒤 누른 것이 먹지 않음");

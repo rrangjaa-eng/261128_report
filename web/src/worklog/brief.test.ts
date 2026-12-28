@@ -14,7 +14,7 @@ const rep = (wl: Worklog, k: ReportKind) => newReport(wl, k, "2099-01-05", "r", 
 const html = (wl: Worklog, r: Report) => reportHtml(r, wl, TODAY);
 const heads = (h: string) => [...h.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, "").replace(/^\d+\.\s*/, "").trim());
 /** 항목(1 주요 업무 · 2 업무 처리 현황(연간) · 3 이어지는 일)의 줄마다 칸 글(머리 줄 뺌). */
-const NAMES = [/^주요 업무/, /^업무 처리 현황/, /^(진행 중인 업무|다음 달로 이어지는 일)/];
+const NAMES = [/^주요 업무/, /^업무 처리 현황/, /^(진행 중인 업무|다음 달 이월 업무)/];
 const rowsOf = (h: string, n: number) => [...(h.split(/<h2>/).slice(1).find((x) => NAMES[n - 1]!.test(x)) ?? "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]!.replace(/<[^>]+>/g, "").trim())).filter((x) => x.length);
 const mainOf = (h: string) => rowsOf(h, 1).map((r) => r.slice(-4));
 const said = { problem: "금액이 서로 다름", action: "건별로 대조", result: "차이 정리" };
@@ -40,7 +40,7 @@ const noneOf = (wl: Worklog, r: Report) => regenerate(yearWorks(wl, r.start, r.e
 describe("초안이 없는 월간·연간 업무 보고", () => {
   it.each(["month", "year"] as const)("%s: 쪽마다 정해진 항목뿐이고 붙임이 없다. 확정본에도 붙임이 없다", (k) => {
     const r = rep(eight, k), h = html(eight, r);
-    expect(h.split('class="wl-pg"').slice(1).map(heads)).toEqual(k === "month" ? [["주요 업무"], ["주차별 기록단위: 건", "분야별 업무"  , "다음 달로 이어지는 일"]] : [["주요 업무"], ["월별 기록단위: 건", "분야별 업무", "되풀이한 일"], ["업무 처리 현황단위: 건", "진행 중인 업무"]]);
+    expect(h.split('class="wl-pg"').slice(1).map(heads)).toEqual(k === "month" ? [["주요 업무"], ["주차별 기록단위: 건", "분야별 업무"  , "다음 달 이월 업무"]] : [["주요 업무"], ["월별 기록단위: 건", "분야별 업무", "반복 업무"], ["업무 처리 현황단위: 건", "진행 중인 업무"]]);
     expect(h).not.toMatch(/붙임|기한 준수|담당 업무|완료 예정일/);
     expect(confirm(r, buildHtml(r, eight, TODAY, false), t).confirmed!.html).not.toContain("붙임");
   });

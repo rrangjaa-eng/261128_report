@@ -180,6 +180,8 @@ export const KIND_LABEL: Record<ReportKind, string> = { day: "일일", week: "�
 export interface Item { key: string; sec: string; text: string; refs: string[];
   res?: string[];         // 이 줄에 결과가 실린 일지 번호(다른 기간 보고에서 같은 결과를 다시 세지 않게)
 }
+/** 칸 주소 → 고친 때. del = 그때 지움. */
+export type Stamps = Record<string, { at: string; del?: boolean }>;
 /** 직접 고친 문장: 고칠 때의 자동 문장(orig)을 같이 둔다. hide = 이 줄 빼기. */
 export interface ItemEdit { text: string; orig: string; at: string; hide?: boolean }
 
@@ -192,8 +194,11 @@ export interface Report {
   picks?: string[];                      // 연간에서 직접 체크한 업무(열쇠, 체크한 차례). 1쪽에 먼저 싣고 나머지는 시스템이 채운다
   pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
-  digest?: ReportDigest;                 // 월간·연간의 큰일 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
-  dutyAt?: string;                       // dutyPicks 를 고른 때(합칠 때 나중 것이 이기게)
+  digest?: ReportDigest;                 // 월간·연간의 주요 과제 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
+  dutyAt?: string;                       // 예전 저장본(2026-12-28 앞)에서 dutyPicks 를 고른 때. 지금은 cells 에 적는다
+  cells?: Stamps;                        // 확정 전: 칸마다 고치거나 지운 때(reportMerge.ts). 두 PC에서 고친 것을 칸마다 합친다
+  hold?: Record<string, unknown>;        // 확정 전: 보고서에 안 보이지만 합칠 때 쓰는 칸(reportMerge.ts). 지운 주제에 들었던 글과 일지, 직접 바꾼 차례
+  seen?: string;                         // 마지막으로 저장할 때 줄에 있던 일지·할 일(번호의 짧은 해시). 여기 없는 줄이 「새 항목」(draft.ts isNewIn)
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
   ledgerSeen?: Record<string, string>;   // 확정할 때 근거 전표의 장부 값(열쇠 → 한 줄). 확정 뒤 장부가 바뀌면 알림만.
@@ -310,11 +315,11 @@ export function readWorklog(v: unknown): Worklog | null {
 }
 
 /** 저장하는 보고서. 확정 전에는 볼 때마다 지금 일지로 줄을 만들므로(draft.ts freshReport) 줄을 저장하지 않는다: 보고서 줄이 업무일지 파일의 절반 가까이를 차지해 열고 저장할 때마다 오가던 것(2026-12-28).
- *  고친 줄은 남긴다(열쇠가 바뀌면 근거 일지로 찾아 잇는다). 뺀 줄이 있으면 다른 줄도 글 없이 열쇠와 근거만 남긴다: 빼지 않은 줄과 한 줄로 모였는지 가려야 한다(draft.ts followEdits). 확정본은 그대로. */
+ *  고친 줄은 남긴다(열쇠가 바뀌면 근거 일지로 찾아 잇는다). 뺀 줄이 있으면 다른 줄도 글 없이 열쇠와 근거만 남긴다: 빼지 않은 줄과 한 줄로 모였는지 가려야 한다(draft.ts followEdits). 이미 글 없이 남긴 줄은 그대로 둔다: 두 PC의 것을 합치는 중간에 떼면 합치는 차례에 따라 남는 줄이 달라진다(다음에 고쳐 저장할 때 떼어진다). 확정본은 그대로. */
 export function storedReport(r: Report): Report {
   if (r.confirmed) return r;
   const edits = r.edits ?? {}, all = Object.values(edits).some((e) => e.hide);
-  return { ...r, items: r.items.flatMap((x) => (edits[x.key] ? [x] : all ? [{ key: x.key, sec: x.sec, text: "", refs: x.refs }] : [])) };
+  return { ...r, items: r.items.flatMap((x) => (edits[x.key] ? [x] : all || !x.text ? [{ key: x.key, sec: x.sec, text: "", refs: x.refs }] : [])) };
 }
 /** 예전 연간 「전체 선택」(사용자 카드 2026-12-28 「날짜순 목록에서 체크」로 없앰)의 표시를 떼고, 고른 목록(picks)은 직접 고른 것일 때만 남긴다.
  *  그때는 모두 고른 채 차례를 바꾸거나 하나를 풀면 시스템 차례까지 모두 적었다 → 뺀 것 말고 모든 업무가 적혀 있으면 직접 고른 것이 아니다. 그때의 업무는 함께 저장한 줄에 남아 있다(지금 판은 고친 줄에만 글이 있어 가려진다). 뺀 것(pickOff)은 늘 남는다.

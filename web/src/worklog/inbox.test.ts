@@ -248,26 +248,46 @@ describe("까닭과 방법(사용자 2026-12-26 「왜 어떻게의 내용이 �
 describe("업무 보고 초안(briefs)", () => {
   const base = { version: 1, readAt: "2031-02-01T00:00:00.000Z", projSeen: { "12": "2031-01-02" }, items: [] };
   const brief = (start: string, sum: string) => ({ kind: "month", start, at: "2031-02-01T00:00:00Z", sum: [sum], topics: [{ name: "가", ids: ["a"] }], areas: {}, steps: [], open: [] });
-  const now = "2031-02-02T00:00:00.000Z";
+  const now = "2031-02-02T00:00:00.000Z", src = (start: string, src = "1-a-b") => ({ kind: "month", start, src, entries: [{ id: "a", date: "2031-01-12", area: "회계·증빙", text: "매입세금계산서 프로젝트 번호 필수 기재 전 직원 안내" }, { id: "b", date: "2031-01-30", area: "구매·조달", text: "사무실 비품 구매", cause: "담당 팀의 물품 구매 요청", action: "장바구니에 담긴 물품을 결제 후 회신" }] });
   it("같은 보고의 초안은 바꾸고 다른 보고의 초안·줄·읽은 때는 남긴다", () => {
-    const a = mergeBrief(mergeBrief(base, brief("2031-01-01", "옛것"), now), brief("2030-12-01", "다른 달"), now), b = mergeBrief(a, brief("2031-01-01", "새것"), now);
-    expect(b.briefs!.map((x) => [x.start, x.sum[0]]).sort()).toEqual([["2030-12-01", "다른 달"], ["2031-01-01", "새것"]]);
+    const a = mergeBrief(mergeBrief(base, brief("2031-01-01", "옛것입니다."), src("2031-01-01"), now), brief("2030-12-01", "다른 달입니다."), src("2030-12-01"), now), b = mergeBrief(a, brief("2031-01-01", "새것입니다."), src("2031-01-01"), now);
+    expect(b.briefs!.map((x) => [x.start, x.sum[0]]).sort()).toEqual([["2030-12-01", "다른 달입니다."], ["2031-01-01", "새것입니다."]]);
     expect(b).toMatchObject({ readAt: base.readAt, projSeen: base.projSeen, items: [] });
   });
+  it("쓸 때 본 일지의 지문을 함께 적고, 다른 보고의 자료나 지문 없는 자료로는 쓰지 않는다", () => {
+    const b = brief("2031-01-01", "글입니다."); expect(mergeBrief(base, b, src("2031-01-01", "3-x-y"), now).briefs![0]!.src).toBe("3-x-y");
+    for (const bad of [src("2030-12-01"), { ...src("2031-01-01"), kind: "year" }, src("2031-01-01", ""), undefined]) expect(() => mergeBrief(base, b, bad, now)).toThrow("받은 자료");
+  });
+  it("절차·미완료 업무가 엉뚱한 일지에 이어졌거나 없는 일지를 가리키면 쓰지 않고, 그 일지가 무엇인지 알린다(2026-12-28 날짜가 틀리게 실림)", () => {
+    const step = (id: string) => ({ ...brief("2031-01-01", "글입니다."), steps: [{ id, text: "매입 세금계산서 프로젝트 번호 필수 기재 시행" }] }), open = (id: string) => ({ ...brief("2031-01-01", "글입니다."), open: [{ id, what: "사무실 비품 구매", left: "영수증 미수령" }] });
+    const put = (b: unknown) => mergeBrief(base, b, src("2031-01-01"), now);
+    expect(put(step("a")).briefs![0]!.steps).toHaveLength(1); expect(put(open("b")).briefs![0]!.open).toHaveLength(1);
+    expect(() => put(step("b"))).toThrow("절차 1(2031-01-30 「사무실 비품 구매」보다 2031-01-12 「매입세금계산서"); expect(() => put(open("a"))).toThrow("미완료 업무 1(2031-01-12"); expect(() => put({ ...step("a"), steps: [{ id: "a", text: "주차 등록" }] })).toThrow("와 다른 내용)");
+    expect(() => put(step("없음"))).toThrow("절차 1(받은 자료에 없는 일지)");
+    expect(() => put({ ...brief("2031-01-01", "글입니다."), topics: [{ name: "가", ids: ["a", "없음"] }] })).toThrow("과제 1(받은 자료에 없는 일지)");
+  });
+  it("절차 글은 받은 일지 모두와 견준다: 더 맞는 일지가 따로 있을 때만 거절하고, 말만 바꿔 쓴 글은 받는다", () => {
+    const logs = [["a", "지급요청은 매주 수요일까지 올리도록 전 직원 공지"], ["b", "견적 양식 하나로 맞춤"], ["c", "법인카드 사용 내역 확인 안내"], ["d", "법인카드 사용기준 제정해 전 직원 안내"], ["e", "퇴직연금 가입자 명부 제출"], ["f", "퇴직연금 도입 규약신고 절차 정리"], ["g", "카드 증빙은 말일까지 내도록 안내"]].map(([id, text], i) => ({ id, text, date: `2031-01-${10 + i}` }));
+    const put = (id: string, text: string, entries: unknown = logs) => () => mergeBrief(base, { ...brief("2031-01-01", "글입니다."), steps: [{ id, text }] }, { ...src("2031-01-01"), entries }, now);
+    for (const [id, text] of [["a", "지급 요청 마감일 신설"], ["b", "견적서 양식 통일"], ["d", "법인카드 사용 기준 안내"], ["f", "퇴직연금 규약 신고"], ["g", "카드 영수증 제출 기한 신설"]] as const) expect(put(id, text), text).not.toThrow();
+    expect(put("c", "법인카드 사용 기준 안내")).toThrow("절차 1(2031-01-12 「법인카드 사용 내역 확인 안내」보다 2031-01-13 「법인카드 사용기준 제정해 전 직원 안내」에 가까움: d)");
+    expect(put("e", "퇴직연금 규약 신고")).toThrow("에 가까움: f)"); expect(put("e", "퇴직연금 규약 신고")).toThrow("번호가 맞으면");
+    expect(put("b", "견적서 양식 개정", logs.map((x) => ({ ...x, text: x.text!.normalize("NFD") })))).not.toThrow();   // 파일 이름에서 온 글은 자모가 풀려 있다
+  });
   it("줄을 더할 때 보고 초안을 지우지 않는다", () => {
-    const a = mergeBrief(base, brief("2031-01-01", "글"), now);
+    const a = mergeBrief(base, brief("2031-01-01", "글입니다."), src("2031-01-01"), now);
     expect(mergeInbox(a, [], { now, readAt: now }).file.briefs).toEqual(a.briefs);
   });
   it("앞 규칙으로 적은 보고 초안이 있어도 메일 줄 저장이 막히지 않고 그대로 옮긴다", () => {
-    const odd = { ...brief("2031-01-01", "글 "), 새칸: 1 };
+    const odd = { ...brief("2031-01-01", "글입니다. "), 새칸: 1 };
     expect(mergeInbox({ ...base, briefs: [odd] }, [], { now, readAt: now }).file.briefs).toEqual([odd]);
   });
   it("금액이 든 초안과 모르는 모양의 칸은 쓰지 않는다", () => {
-    expect(() => mergeBrief(base, brief("2031-01-01", "1,000,000원 받음"), now)).toThrow("요약");
+    expect(() => mergeBrief(base, brief("2031-01-01", "1,000,000원 받음"), src("2031-01-01"), now)).toThrow("요약");
     expect(() => mergeInbox({ ...base, briefs: [{ 몰라: 1 }] }, [], { now, readAt: now })).toThrow();
   });
   it("사이트는 모양이 맞는 초안만 읽는다", async () => {
-    const f = (async () => new Response(JSON.stringify({ data: { ...base, briefs: [brief("2031-01-01", "글"), { 몰라: 1 }] } }))) as unknown as typeof fetch;
-    expect((await readInbox(f))!.briefs.map((x) => x.sum)).toEqual([["글"]]);
+    const f = (async () => new Response(JSON.stringify({ data: { ...base, briefs: [brief("2031-01-01", "글입니다."), { 몰라: 1 }] } }))) as unknown as typeof fetch;
+    expect((await readInbox(f))!.briefs.map((x) => x.sum)).toEqual([["글입니다."]]);
   });
 });
