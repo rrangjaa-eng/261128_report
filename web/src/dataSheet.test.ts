@@ -133,7 +133,7 @@ describe("머리 한 줄", () => {
     expect(draw({ summaries: all().filter((x) => x.source !== "wehago_plan") })).toContain("주간 보고에 쓸 자료 1가지를 받을 때입니다");
     const h = draw({ summaries: all().filter((x) => x.source !== "wehago_payroll") });
     expect(h).toContain("주간 보고에 쓸 자료는 모두 받았습니다");
-    expect(h).toContain("그 밖에 인사 4종을 받을 때입니다.");
+    expect(h).toContain("그 밖에 인사 5종을 받을 때입니다.");
   });
   it("맞지 않는 점검 수는 점검 탭과 같다", () => {
     const h = draw({ checks: [chk("시산표와 계정 잔액", "fail"), chk("읽기 실패 행", "fail"), chk("분개장 최신 여부", "unknown")] });
