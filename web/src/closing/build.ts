@@ -56,11 +56,10 @@ import { closingSelfCheck } from "./selfcheck";
 import { parseProjects, projectResults } from "../calc/projects";
 import { budgetOutlook } from "../calc/budget";
 import { cluesOf, gapOf, projectFacts, scopeOf } from "../calc/billed";
-import { billedElsewhere, type Billed } from "../calc/gapclues";
+import type { Billed } from "../calc/gapclues";
 import { cardUses } from "../calc/recurring";
-import { buildTradeIndex } from "../calc/trades";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
-import { remainingForecast, backtestRows, type CostBasis } from "./remaining";
+import { remainingForecast, backtestRows, monthsLeft, type CostBasis } from "./remaining";
 import { addMonths, monthOf, toIso } from "../calc/util";
 import type { How } from "../calc/how";
 
@@ -275,13 +274,14 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     budgetRows = budgetOutlook(res, projects, st.to).projects;
     yield;
     // 모자란 매출이 다른 곳에 이미 잡혔는지: 첫 화면과 같은 판정(calc/billed.ts). 결산이 먼저 셈이 끝나야 대표 보고가 전망을 읽으므로 여기서 부른다.
-    const key = JSON.stringify([asOf, st.to, ext.fixes]), kept = billedMemo.get(c);
+    const key = JSON.stringify([asOf, st.to, { ...ext.fixes, invoices: null }]), kept = billedMemo.get(c);
+    // 계산서 답은 이 판정에 쓰지 않아 답만 바꾸면 다시 세지 않고, 남은 달이 없으면(12월 말 기준) 쓸 곳이 없어 세지 않는다.
     if (kept?.key === key) billed = kept.billed;
-    else {
+    else if (monthsLeft(st.year, yearBasis.date) > 0) {
       const closed = new Map(budgetRows.map((b) => [b.code, b.closed])), facts = projectFacts(projects, res);
-      const gaps = scopeOf(gapOf({ res, facts, projects, asOf: st.to, hasPrev: prev.lines !== null, closedOf: (code) => closed.get(code) }), facts)?.kept ?? [];
-      billed = billedElsewhere(cluesOf({ kept: gaps, res, projects, facts, pays, trades: buildTradeIndex(lines, plan, links), asOf: st.to, lines: [...(prev.lines ?? []), ...lines], older: older ?? [],
-        dupSeen: ext.fixes?.seen ?? {}, cards: inp.cardRows ? cardUses(inp.cardRows, null, st.to) : null }));
+      const gaps = scopeOf(gapOf({ res, facts, projects, asOf, hasPrev: prev.lines !== null, closedOf: (code) => closed.get(code) }), facts)?.kept ?? [];
+      billed = cluesOf({ kept: gaps, res, projects, facts, pays, plan, links, asOf, to: st.to, lines: [...(prev.lines ?? []), ...lines], older: older ?? [],
+        dupSeen: ext.fixes?.seen ?? {}, cards: inp.cardRows ? cardUses(inp.cardRows, null, st.to) : null }).billed;
       billedMemo.set(c, { key, billed });
     }
   }

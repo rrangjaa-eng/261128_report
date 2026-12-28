@@ -6,7 +6,7 @@ import { esc } from "../report/format";
 import { amt, cnt, pct, pctPt } from "./money";
 import { ledgerRevenue } from "../report/derive";
 import { SALES_END_LABEL, type SalesEnd } from "./unbilled";
-import { howBox, howRows, type How, sayHtml } from "./how";
+import { howBox, howRows, linesOf, say, sayHtml, type How, type HowRow } from "./how";
 
 export interface BacklogRow {
   /** 프로젝트 번호(코드). */
@@ -74,7 +74,7 @@ export function backlog(m: Pick<ReportModel, "projects" | "teams">, endOf: (code
     teams, doneCount, noQuoteCount, overCount, ended,
     total: { quote: sum("quote"), revenue: sum("revenue"), remain: sum("remain"), over: sum("over"), count: teams.reduce((s, t) => s + t.rows.length, 0) },
     how: howRows(["남은 수주", "인트라넷 견적 − 장부 매출"], ["인트라넷 견적", "견적금액, 없으면 사전견적(부가세 제외)"], ["장부 매출", "분개장 매출 공급가액. 해를 넘긴 프로젝트는 재작년·작년분 포함"], ["연결 기준", "프로젝트 번호(코드)"], ["진행률", "장부 매출 ÷ 견적"],
-      ["매출이 끝난 프로젝트", "남은 수주 0", `${SALES_END_LABEL["팀장 승인"]} · ${SALES_END_LABEL.답} · ${SALES_END_LABEL["다른 곳"]}`],
+      ...(Object.values(SALES_END_LABEL).map((why, i): HowRow => [i ? "" : "매출이 끝난 프로젝트", i ? "" : "남은 수주 0", why])),
       ["견적을 넘은 매출", "남은 수주는 0으로 보고 초과분을 따로 적음"], ["제외", `완료된 프로젝트 ${cnt(doneCount)}개, 견적이 없는 프로젝트 ${cnt(noQuoteCount)}개`], ["쓰임", "참고용. 견적은 확정 매출이 아니라 자금 전망·대표 보고에 반영하지 않음"]),
   };
 }
@@ -93,9 +93,10 @@ export function renderBacklog(b: Backlog): string {
   }).join("");
   const T = b.total;
   const foot = `<tr class="sum"><th colspan="3">합계 (${cnt(T.count)}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pct(T.revenue / T.quote) : "—"}</td></tr>`;
-  const note = `<p class="meta">완료된 프로젝트 ${cnt(b.doneCount)}개, 견적이 없는 프로젝트 ${cnt(b.noQuoteCount)}개는 제외했습니다.`
-    + (b.overCount ? `\n장부 매출이 견적보다 큰 프로젝트 ${cnt(b.overCount)}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.` : "")
-    + (b.ended.n ? `\n매출이 끝난 프로젝트 ${cnt(b.ended.n)}개(${amt(b.ended.amount)})는 남은 수주에서 뺐습니다.` : "") + `</p>`;
+  const note = `<p class="meta">${say(linesOf(
+    `완료된 프로젝트 ${cnt(b.doneCount)}개, 견적이 없는 프로젝트 ${cnt(b.noQuoteCount)}개는 제외했습니다.`,
+    b.overCount && `장부 매출이 견적보다 큰 프로젝트 ${cnt(b.overCount)}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.`,
+    b.ended.n && `매출이 끝난 프로젝트 ${cnt(b.ended.n)}개(${amt(b.ended.amount)})는 남은 수주에서 뺐습니다.`))}</p>`;
   return `<h3>수주 잔고 (참고)</h3>`
     + `<p class="meta">${sayHtml(`견적에는 올랐지만 아직 장부 매출로 잡히지 않은 금액입니다. 참고용이라 다른 숫자에는 넣지 않습니다.`)}</p>`
     + note

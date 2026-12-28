@@ -7,8 +7,8 @@
 //   판관비 = 장부가 다 들어온 마지막 달 다음 달부터 12월까지 달마다 (그 마지막 달의 장부 판관비 − 그 달에 이미 넣은 판관비), 넘게 썼으면 0. 감가상각비·대손상각비는 뺌(결산 때 한 해 금액을 따로 넣으므로).
 //     이번 달과 지난달은 급여·카드 전표가 덜 들어와 이익이 부풀므로(사용자 2026-11-30) 다 들어온 달 수준까지 채워 본다.
 //   영업외 손익은 예상하지 않는다(장부 그대로).
-// 넣는 프로젝트: 행사일이 그해 안이며 끝난 달 말일의 180일 전 이후인 것. 남은 매출과 남은 실행가는 어림이라 관리팀·대표 승인이 끝나면 넣지 않고 100,000원 이하도 넣지 않는다.
-//   지급 요청과 선급금은 확실한 금액이라 승인이 끝났어도, 100,000원 이하여도, 견적이 없어도 넣는다(사용자 카드 2026-12-29).
+// 넣는 프로젝트: 행사일이 그해 말까지인 것. 남은 매출과 남은 실행가는 어림이라 행사가 끝난 달 말일의 180일 전보다 앞서거나 관리팀·대표 승인이 끝나면 넣지 않고 100,000원 이하도 넣지 않는다.
+//   지급 요청과 선급금은 확실한 금액이라 승인이 끝났어도, 행사가 180일 넘게 지났어도, 100,000원 이하여도, 견적이 없어도 넣는다(사용자 카드 2026-12-29).
 //   계산서를 다 냈어도 원가가 남았으면 원가를 넣는다(매출만 장부에 있고 원가가 빠지면 이익이 부풀므로).
 import { isYearEndCost, parentCode } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
@@ -33,6 +33,8 @@ export interface RemainProject {
   prepaid: number;
   /** 남은 실행가(실행가 − 이미 쓴 금액 − 요청, 0 아래는 0). 실행가를 모르면 null. */
   budgetLeft: number | null;
+  /** 금액을 못 읽어 원가에 넣지 못한 지급 요청 건수. */
+  requestUnknown: number;
   /** 계산에 넣은 원가. */
   cost: number;
 }
@@ -61,7 +63,7 @@ export interface Remaining {
   settled: { code: string; name: string; amount: number; why: SalesEnd }[];
   /** 금액을 못 읽은 지급 요청이 있어 남은 원가를 다 세지 못한 프로젝트와 그 건수. */
   unknownRequests: { code: string; name: string; n: number }[];
-  /** 견적은 있는데 행사일을 몰라 넣지 못한 프로젝트 수. */
+  /** 넣을 매출·원가나 금액을 못 읽은 요청이 있는데 행사일을 몰라 넣지 못한 프로젝트 수. */
   noDate: number;
   /** 남은 판관비(sga)를 같은 근거 기간의 계정 묶음(parentCode) 비율로 나눈 것. 합 = sga(끝수는 큰 계정부터 1원씩). 경영 살핌 ② 계정별 연말 예상. */
   sgaByAccount: { code: string; amount: number }[];
@@ -98,6 +100,9 @@ function splitByBase(total: number, base: Map<string, number>): { code: string; 
   return out.filter((o) => o.amount !== 0);
 }
 
+/** 기준일(YYYYMMDD)의 달 뒤로 그해에 남은 달 수. 그해가 아니면 0. */
+export const monthsLeft = (year: number, basis: string): number => (Number(basis.slice(0, 4)) === year ? 12 - Number(basis.slice(4, 6)) : 0);
+
 const MIN_REST = 100_000, OLD_DAYS = 180;
 
 /** open: 끝난 달이 없어(1월 중, closing/basis.ts yearBasisDate closedOnly false) basis 가 진행 중인 달의 날짜(사용자 카드 2026-12-17: 그래도 12달로 늘리지 않고 남은 달 예상으로).
@@ -115,7 +120,7 @@ export function remainingForecast(i: {
   to?: string;
 }): Remaining {
   const open = !!i.open, to = i.to && i.to > i.basis ? i.to : i.basis;
-  const bm = Number(i.basis.slice(4, 6)), months = Number(i.basis.slice(0, 4)) === i.year ? 12 - bm : 0;
+  const bm = Number(i.basis.slice(4, 6)), months = monthsLeft(i.year, i.basis);
   const noIntranet = !i.res || !i.projects.length;
   const empty = { noIntranet, basis: i.basis, to, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaMonths: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], settled: [] as Remaining["settled"], unknownRequests: [] as Remaining["unknownRequests"], noDate: 0, sgaByAccount: [] as { code: string; amount: number }[], sgaYearEnd: [] as { code: string; amount: number }[] };
   // 올해 1/1~to 계정별 판관비(감가상각비·대손상각비 뺌): 연말 예상의 「지금까지」. 1월 중(open)에는 남은 판관비에서 뺄 지금까지와 같은 값이라 한 번만 센다.
@@ -165,23 +170,25 @@ export function remainingForecast(i: {
   for (const r of i.res?.projects ?? []) {
     const p = byCode.get(r.code), b = bRow.get(r.code);
     if (!p) continue;
-    const rest = b?.closed ? 0 : r.plan.unbilled ?? 0, unbilled = rest > MIN_REST ? Math.round(rest) : 0;
+    // 오래된 행사(180일)의 남은 매출·남은 실행가는 더 생기지 않을 어림이라 보지 않는다. 지급 요청·선급금은 금액이 확실해 그대로 본다.
+    const done = !!b?.closed || !!p.eventDate && p.eventDate < oldest;
+    const rest = done ? 0 : r.plan.unbilled ?? 0, unbilled = rest > MIN_REST ? Math.round(rest) : 0;
     const why = unbilled && p.quote !== null ? salesEnd({ quote: p.quote, revenue: r.whole.revenue, leadDone: !!b?.leadDone, billed: i.billed?.get(r.code), ...(i.invoices?.[r.code] ? { answer: i.invoices[r.code]! } : {}) }) : null;
     const revenue = why ? 0 : unbilled;
     const requested = requestedNet(r), prepaid = Math.round(r.prepaid.amount), sure = requested + prepaid;
     // 결산 남은 원가 「실행가」 기준은 실행가 그대로(예산 계산 바꿈과 따로, 2026-12-04). 팀장 승인 프로젝트는 정산이 끝난 것이라 남은 실행가가 없다(사용자 2026-12-04, 예상 출금과 같은 규칙).
-    const budgetLeft = b?.leadDone || b?.closed ? 0 : !b || b.remainExec === null || p.quote === null ? null : Math.max(0, Math.round(b.remainExec));
+    const budgetLeft = b?.leadDone || done ? 0 : !b || b.remainExec === null || p.quote === null ? null : Math.max(0, Math.round(b.remainExec));
     const cost = sure + (i.costBasis === "실행가" ? budgetLeft ?? 0 : 0);
     // 넣을지는 매출을 빼기 전 금액으로 정한다: 매출을 뺐다고 작은 원가까지 빠지지 않게.
     const none = !unbilled && !sure && cost <= MIN_REST || !revenue && !cost;
     const unread = b?.requestUnknown ?? 0;
     if (none && !why && !unread || p.quote === null && !sure && !unread) continue;
-    if (!p.eventDate) { if (!none) noDate++; continue; }
-    if (p.eventDate > yearEnd || p.eventDate < oldest) continue;
+    if (!p.eventDate) { if (!none || unread) noDate++; continue; }
+    if (p.eventDate > yearEnd) continue;
     if (unread) unknownRequests.push({ code: r.code, name: p.name, n: unread });
     if (why) settled.push({ code: r.code, name: p.name, amount: unbilled, why });
     if (none) continue;
-    projects.push({ code: r.code, name: p.name, eventDate: p.eventDate, quote: p.quote, quoteFrom: p.quoteFrom ?? "견적금액", booked: Math.round(r.whole.revenue), revenue, requested, prepaid, budgetLeft, cost });
+    projects.push({ code: r.code, name: p.name, eventDate: p.eventDate, quote: p.quote, quoteFrom: p.quoteFrom ?? "견적금액", booked: Math.round(r.whole.revenue), revenue, requested, prepaid, budgetLeft, requestUnknown: unread, cost });
   }
   projects.sort((a, b) => b.revenue - a.revenue || b.cost - a.cost);
   const sum = (f: (p: RemainProject) => number) => projects.reduce((n, p) => n + f(p), 0);

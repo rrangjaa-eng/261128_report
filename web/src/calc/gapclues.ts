@@ -70,6 +70,8 @@ export interface CluePay { id: string; /** 화면에 보이는 목록 번호 */ 
   status: "matched" | "liab" | "stale" | "pending" | "ambiguous" | "rejected" | "other" }
 export interface ClueInput {
   asOf: string;
+  /** 장부 매출·원가(rows·projects)를 센 마지막 날(넣은 전표 전부, statement bookedTo). 이날까지의 줄은 이미 셈에 든 것이라 단서로 본다. 비우면 asOf. */
+  to?: string;
   rows: ClueRow[];
   /** 견적이 있는 모든 프로젝트의 견적·장부 매출·클라이언트 거래처코드. 차이 표(rows)에 없는 프로젝트도 계산서를 받을 쪽이 될 수 있다. */
   projects: readonly SaleRow[];
@@ -139,6 +141,7 @@ const no = (p: CluePay) => payLabel(p.no, p.id);
 
 /** 차이 있는 프로젝트마다 건별 추정 원인. 영향 금액이 큰 순. */
 export function gapClues(inp: ClueInput): Map<string, Clue[]> {
+  const to = inp.to && inp.to > inp.asOf ? inp.to : inp.asOf;
   const local = withholdOf(+inp.asOf.slice(0, 4));   // 원천징수 맞추기의 세율·개인지방소득세 비율(한 번만 읽음)
   const out = new Map<string, Clue[]>();
   const want = new Set(inp.rows.map((r) => r.code));
@@ -153,7 +156,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
     const sga = !rev && !cost && plSection(l.account) === "판관비";
     if (!rev && !cost && !sga) continue;
-    if (l.date > inp.asOf) { if (l.projectCode && want.has(l.projectCode) && (rev || cost)) slot(l.projectCode).future.push(l); continue; }
+    if (l.date > to) { if (l.projectCode && want.has(l.projectCode) && (rev || cost)) slot(l.projectCode).future.push(l); continue; }
     if (rev || cost) addVoucherLine(byVoucher, l);
     if (rev) revAll.push(l);
     const s = slot(l.projectCode);
@@ -165,7 +168,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
   const unfound = (p: CluePay) => p.status === "stale" || p.status === "pending" || p.status === "ambiguous";
   const otherUnfound = pays.filter((p) => unfound(p) && p.trade);
   // 다른 프로젝트(차이 없는 것 포함)의 원가 줄도 「이 프로젝트 요청이 다른 곳에 입력됨」 후보다.
-  const costFree = inp.lines.filter((l) => l.date <= inp.asOf && !isRevenue(l.account) && isCost(l.account, l.accountName) && !inp.linked.has(l) && costA(l) > 0);
+  const costFree = inp.lines.filter((l) => l.date <= to && !isRevenue(l.account) && isCost(l.account, l.accountName) && !inp.linked.has(l) && costA(l) > 0);
   const used = new Set<JournalLine>();   // 한 줄은 한 단서에서만 짚는다(이어지지 않은 원가 줄 → 다른 요청·묶음·금액 차이 순)
 
   const usedReq = new Set<string>();   // 한 요청도 한 단서에서만

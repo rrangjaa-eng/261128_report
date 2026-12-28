@@ -29,6 +29,8 @@ import type { CashEvent } from "./cashflow";
 
 /** 남은 예산 예상 출금의 추정 종류(보고서 붙임 묶음 이름). 이 이름은 여기 한 곳에서만 정한다. */
 export const BUDGET_CAT = "프로젝트 남은 예산";
+/** 남은 예산의 식 글(budgetLeft·BudgetRow.spent 와 같은 뜻). 대표 보고 붙임·경영관리 보고·프로젝트 표가 이 글을 읽는다. */
+export const BUDGET_LEFT_HOW = "예산 − 쓴 금액 − 장부에 없는 지급 요청", SPENT_HOW = "장부 원가 + 판관비로 넣은 비용 + 선급금";
 import { addDays, addMonths, endOfMonth, monthOf, weekdayOf, mdSlash as md } from "./util";
 import type { PayTiming } from "./paytiming";
 import { payDayFrom, payFriday } from "./bizday";
@@ -132,7 +134,7 @@ export interface BudgetRow {
   requestUnknown: number;
   /** 예산 − 쓴 돈 − 요청(`budgetLeft`). 예산이 없거나 금액 모르는 요청이 있으면 null. */
   remain: number | null;
-  /** 실행가 − 쓴 돈 − 요청(결산·세금 남은 달 원가 「실행가」 기준에서 씀). */
+  /** 실행가 − 쓴 돈 − 요청(결산·세금 남은 달 원가 「실행가」 기준에서 씀). 금액을 못 읽은 요청은 빼지 않은 값이고, 몇 건인지는 requestUnknown 으로 따로 알린다. */
   remainExec: number | null;
   /** 지급 예정 현금(남은 예산 × (1 + 부가세 비율)). 끝났거나 남은 예산이 0 이하·모르면 null. */
   cash: number | null;
@@ -152,7 +154,7 @@ export const budgetOfParts = (exec: number | null, est: number | null): number |
 export const budgetLeft = (budget: number | null, spent: number, requested: number, requestUnknown: boolean): number | null =>
   requestUnknown || budget === null ? null : budget - spent - requested;
 
-/** 남은 예산·결산 남은 원가에서 요청으로 빼거나 더할 금액(공급가). 미지급금으로 이미 장부에 선 요청(liab)은 쓴 금액에 들어 있어 뺀다.
+/** 남은 예산·결산 남은 원가에서 요청으로 빼거나 더할 금액(공급가). 미지급금·판관비로 이미 장부에 있는 요청(liab)은 쓴 금액에 들어 있어 뺀다.
  *  미리 넣은 원가 줄과 이어진 요청(ahead)은 쓴 금액이 기준일까지라 아직 없으므로 넣는다. */
 export const requestedNet = (r: Pick<ProjectResult, "pending">): number =>
   Math.round(netOfGross(r.pending.items.reduce((a, q) => a + (q.liab ? 0 : q.amount), 0)));
@@ -186,7 +188,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const estUsed = est !== null;
     const budget = budgetOfParts(p.budget, est);
     const remain = budgetLeft(budget, spent, requested, amountUnknown > 0);
-    const remainExec = budgetLeft(p.budget, spent, requested, amountUnknown > 0);
+    const remainExec = budgetLeft(p.budget, spent, requested, false);
     const pv = opts.vat?.byCode.get(r.code);
     const vatBasis: BudgetRow["vatBasis"] = pv !== undefined ? "project" : opts.vat?.company != null ? "company" : "default";
     const vatRate = pv ?? opts.vat?.company ?? VAT;
@@ -216,7 +218,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
         }
       }
       const ev: CashEvent = { id: `req:${q.id}`, date, direction: "out", amount: q.amount, source: "payment", label: `[${r.code}] ${q.partner} 지급 요청(장부·자금계획에 없음)`, cat: "지급 요청(장부에 없음)",
-        how: howRows(["금액", q.amount, "인트라넷 지급요청서 금액 그대로(부가세 포함)"], ["넣은 까닭", "대표 승인 전이고, 이 프로젝트 장부 원가에 같은 금액 전표가 없음"],
+        how: howRows(["금액", q.amount, "인트라넷 지급요청서 금액 그대로(부가세 포함)"], ["넣은 까닭", "대표 승인 전이고, 이 프로젝트의 장부 원가·판관비·미지급금에 같은 금액 전표가 없음"],
           ["같은 금액이란", "요청 금액, ÷1.1(부가세 뺀 금액), 원천세 뗀 금액"], took, ["날짜", when]) };
       if (!dated) ev.dateAssumed = true;
       events.push(ev);

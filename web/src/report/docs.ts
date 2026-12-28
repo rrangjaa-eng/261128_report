@@ -14,7 +14,7 @@ import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart } from "./charts";
 import { cashDayBars, cashMonthBars, goalBar } from "./tableBars";
 import { dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
-import { BUDGET_CAT } from "../calc/budget";
+import { BUDGET_CAT, BUDGET_LEFT_HOW, SPENT_HOW } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, signedEok, signedPct, signedPctPt, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
@@ -72,7 +72,7 @@ const provMark = (x: { complete: boolean; provisional?: boolean }) => mark(x.com
 /** 예상(추정) 금액의 구분별 계산 방법(대표 보고 붙임·본인 화면 공통). 항목마다의 식·숫자는 본인 확인표에서 펼쳐 본다. */
 export const CAT_HOW: Record<string, How> = {
   "지급 요청(장부에 없음)": [["금액", "인트라넷 지급요청서 그대로"], ["넣는 요청", "대표 승인 전이고 장부·자금계획에 없는 것"], ["날짜", "지급예정일. 없으면 등록일 + 그 거래처가 받아 온 날 수"]],
-  [BUDGET_CAT]: [["금액", "예산 − 장부 원가 − 장부에 없는 지급 요청. 부가세를 더함"], ["예산", "실행가와 사전견적 × 원가율 중 큰 쪽"], ["0으로 보는 것", "관리팀 또는 팀장 승인이 끝난 프로젝트"]],
+  [BUDGET_CAT]: [["금액", BUDGET_LEFT_HOW, "부가세를 더함"], ["쓴 금액", SPENT_HOW], ["예산", "실행가와 사전견적 × 원가율 중 큰 쪽"], ["0으로 보는 것", "관리팀 또는 팀장 승인이 끝난 프로젝트"]],
   "세금": [["부가세", "장부 부가세예수금 − 부가세대급금. 분기마다 다음 달 25일"], ["원천세 등", "장부 예수금 잔액을 납부처별 주기(매달·반기)대로"]],
   "예정일 지난 자금계획": [["금액", "자금계획 그대로"], ["넣는 계획", "예정일이 지났는데 장부에서 확인되지 않은 것"], ["날짜", "이번 주 금요일로 옮김"]],
   "자금계획에 없는 미수": [["금액", "장부 외상매출금의 남은 금액"], ["날짜", "매출일 + 그 거래처가 입금해 온 날 수(기록이 적으면 회사 평균)"]],

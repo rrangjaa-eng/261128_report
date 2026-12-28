@@ -112,20 +112,20 @@ export interface ProjectResult {
   pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string; /** 등록일 */ reg?: string | null;
     /** 기준일 뒤 날짜로 미리 넣은 원가 줄에 이미 들어감(matchedAhead). 자금 전망(남은 예산의 요청 몫)에는 그대로 남기고, 장부와 견주는 곳(차이·「장부에 없는 요청」)에서는 뺀다. */
     ahead?: true;
-    /** 원가 줄로는 못 이었지만 같은 프로젝트·거래처코드·금액의 미지급금이 장부에 서 있음(판관비로 적었거나 부가세가 1/11 이 아닌 것). ahead 처럼 자금 전망에는 남기고 장부와 견주는 곳에서만 뺀다. */
+    /** 원가 줄로는 못 이었지만 같은 프로젝트·거래처코드·금액의 미지급금이 장부에 서 있거나(판관비로 적었거나 부가세가 1/11 이 아닌 것) 판관비 줄과 하나로 이어짐. ahead 처럼 자금 전망에는 남기고 장부와 견주는 곳에서만 뺀다. */
     liab?: true }[] };
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   /** 아직 원가로 대체되지 않은 선급금(이미 낸 지출, prepaid.ts open). 원가·수익률에는 넣지 않고 남은 예산의 쓴 금액에만 더한다. */
   prepaid: { amount: number; evidence: string[] };
-  /** 이 프로젝트 코드가 붙은 판관비(작년 + 올해, asOf 까지). 원가·수익률에는 넣지 않지만 이미 쓴 비용이라 남은 예산의 쓴 금액에 더한다(사용자 카드 2026-12-29). */
+  /** 이 프로젝트 코드가 붙은 판관비(재작년 + 작년 + 올해, asOf 까지). 원가·수익률에는 넣지 않지만 이미 쓴 비용이라 남은 예산의 쓴 금액에 더한다(사용자 카드 2026-12-29). */
   sgaToday: number;
   evidence: { revenue: string[]; cost: string[] };
   /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
   old?: { client: string; eventDate: string | null; eventStart: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
 }
 
-/** 승인 전 요청 가운데 장부에 아직 없는 것: 미리 넣은 원가 줄(ahead)이나 미지급금(liab)으로 이미 장부에 있는 것은 뺀다. 장부와 견주는 곳(차이·「장부에 아직 없는 지급 요청」)은 모두 이것을 쓴다. */
+/** 승인 전 요청 가운데 장부에 아직 없는 것: 미리 넣은 원가 줄(ahead)이나 미지급금·판관비(liab)로 이미 장부에 있는 것은 뺀다. 장부와 견주는 곳(차이·「장부에 아직 없는 지급 요청」)은 모두 이것을 쓴다. */
 export const unbookedPending = (r: Pick<ProjectResult, "pending">) => r.pending.items.filter((q) => !q.ahead && !q.liab);
 
 export interface ProjectResults {
@@ -142,7 +142,7 @@ export interface ProjectResults {
    *  대표 승인까지 끝난 요청은 이미 출금된 것(사용자 규칙 2026-11-30)이라 요청·예상 출금에 넣지 않고, 장부와 못 맞춘 것만 점검에 알린다. */
   stalePayments: { id: string; code: string; amount: number; date: string | null; partner?: string }[];
   /** 대표 승인 끝난 요청 중 원가 줄은 금액이 달라 못 잇지만, 같은 프로젝트 코드·같은 금액의 미지급금·미지급비용 줄(세운 것 또는 갚은 것)이 장부에 있는 것.
-   *  공급가액·부가세를 1/11 이 아니게 나눠 적었거나(끝수) 판관비 계정에 적은 건(2026-12-02 실제 22건). 장부에 있음으로 본다. */
+   *  공급가액·부가세를 1/11 이 아니게 나눠 적었거나(끝수) 판관비 계정에 적은 건(2026-12-02 실제 22건). 미지급금 없이 판관비로만 적은 건도 그 판관비 줄로 여기 넣는다(2026-12-29). 장부에 있음으로 본다. */
   bookedByLiability: { payId: string; line: JournalLine }[];
   /** 장부 원가 줄과 하나로 이어진 요청(프로젝트 코드 + 금액, 후보가 여럿이면 거래처로 좁혀 하나일 때). */
   matched: { payId: string; partner: string; reg: string | null; line: JournalLine }[];
@@ -186,11 +186,16 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const unassigned = { revenue: 0, cost: 0, evidence: [] as string[] };
   const costLines = new Map<string, JournalLine[]>();
   const aheadLines = new Map<string, JournalLine[]>();   // asOf 뒤 plTo 까지 원가 줄(미리 넣은 전표)
-  const sgaNow = new Map<string, number>();   // 프로젝트 코드 → asOf 까지 판관비(작년 + 올해)
+  const sgaNow = new Map<string, number>(), sgaLines = new Map<string, JournalLine[]>();   // 프로젝트 코드 → asOf 까지 판관비(재작년 + 작년 + 올해)와 요청의 짝 후보인 그 줄(작년 + 올해)
+  const addSga = (l: JournalLine, v: number, match: boolean) => {
+    const c = l.projectCode!;
+    sgaNow.set(c, (sgaNow.get(c) ?? 0) + v);
+    if (match) (sgaLines.get(c) ?? sgaLines.set(c, []).get(c)!).push(l);
+  };
   const depts = new Map<ProjectResult, Map<string, string>>();
   for (const x of plRows(lines)) {
     const l = x.line;
-    if (x.sec === "판관비" && l.projectCode && l.date <= asOf) sgaNow.set(l.projectCode, (sgaNow.get(l.projectCode) ?? 0) + x.v);
+    if (x.sec === "판관비" && l.projectCode && l.date <= asOf) addSga(l, x.v, true);
     if (l.date > to || (x.sec !== "매출" && x.sec !== "원가")) continue;
     const rev = x.sec === "매출";
     if (!l.projectCode) {
@@ -216,7 +221,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   // 앞선 해 분개장(재작년·작년): 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만. 요청의 짝 후보(costLines)는 작년 줄만.
   for (const [ls, match] of [[prevLines && olderLines, false], [prevLines, true]] as const) for (const x of plRows(ls ?? [])) {
     const l = x.line;
-    if (x.sec === "판관비" && l.projectCode) sgaNow.set(l.projectCode, (sgaNow.get(l.projectCode) ?? 0) + x.v);
+    if (x.sec === "판관비" && l.projectCode) addSga(l, x.v, match);
     if (!l.projectCode || !by.has(l.projectCode) || (x.sec !== "매출" && x.sec !== "원가")) continue;
     const pr = by.get(l.projectCode)!.prior!;
     if (x.sec === "매출") pr.revenue += x.v;
@@ -239,7 +244,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   // 취소된 매입(수정세금계산서): 같은 날 같은 프로젝트·계정·거래처코드에 금액이 꼭 반대인 음수 원가 줄이 있으면, 그 양수 줄 하나는 취소된 것이다.
   // 취소된 줄을 요청의 짝 후보에 두면 「같은 금액 줄이 둘」이 되어 못 고른다(실제 27묶음). 장부 원가 합은 그대로(음수 줄이 이미 뺌).
   const cancelled = new Set<JournalLine>();
-  for (const ls of costLines.values()) for (const n of ls) {
+  for (const ls of [...costLines.values(), ...sgaLines.values()]) for (const n of ls) {
     if (n.debit >= 0 || n.credit || !tradeKey(n.tradeCode)) continue;
     const same = ls.filter((l) => !cancelled.has(l) && l.debit === -n.debit && l.date === n.date && l.account === n.account && tradeKey(l.tradeCode) === tradeKey(n.tradeCode))
       .sort((x, y) => (x.voucher < y.voucher ? -1 : x.voucher > y.voucher ? 1 : 0));
@@ -370,8 +375,9 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
 
   // 기준일 뒤 날짜로 미리 넣은 원가 줄(plTo 까지)에 이미 들어간 요청. asOf 까지 맞춘 결과는 그대로 두고(자금 전망이 바뀌지 않게) 남은 요청만 같은 규칙으로 본다.
   const matchedAhead: ProjectResults["matchedAhead"] = [];
-  const aheadOf = (code: string, amt: number, partner: string): JournalLine | null => {
-    const fits = (aheadLines.get(code) ?? []).filter((l) => !used.has(l) && fitsPay(l.debit, amt, local));
+  /** 후보 줄 가운데 이 요청과 같은 건 하나(원가 줄 맞추기와 같은 규칙). 하나로 못 정하면 null. */
+  const oneOf = (pool: readonly JournalLine[] | undefined, amt: number, partner: string): JournalLine | null => {
+    const fits = (pool ?? []).filter((l) => !used.has(l) && !cancelled.has(l) && fitsPay(l.debit, amt, local));
     const key = squash(partner);
     const named = fits.filter((l) => personOf(l) && key.includes(personOf(l)));
     if (named.length === 1) return named[0]!;
@@ -383,10 +389,10 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   };
   if (aheadLines.size) {
     for (const r of by.values()) for (const q of r.pending.items) {
-      const l = aheadOf(r.code, q.amount, q.partner);
+      const l = oneOf(aheadLines.get(r.code), q.amount, q.partner);
       if (l) { used.add(l); q.ahead = true; matchedAhead.push({ payId: q.id, line: l }); }
     }
-    const keep = stalePayments.filter((x) => { const l = aheadOf(x.code, x.amount, x.partner ?? ""); if (!l) return true; used.add(l); matchedAhead.push({ payId: x.id, line: l }); return false; });
+    const keep = stalePayments.filter((x) => { const l = oneOf(aheadLines.get(x.code), x.amount, x.partner ?? ""); if (!l) return true; used.add(l); matchedAhead.push({ payId: x.id, line: l }); return false; });
     stalePayments.length = 0; stalePayments.push(...keep);
   }
 
@@ -398,6 +404,17 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (t?.status !== "ok") continue;
     const hit = openLiabs((liabLines.get(r.code) ?? []).filter((l) => tradeKey(l.tradeCode) === t.code)).find((l) => l.credit === q.amount && !liabUsed.has(l) && !taken.has(own(l)));
     if (hit) { liabUsed.add(hit); q.liab = true; }
+  }
+
+  // 판관비로만 적은 요청(2026-12-29): 원가 줄·미지급금만 보면 장부에 없는 요청으로 남아 남은 예산에서 판관비와 요청으로 두 번 빠진다.
+  // 같은 전표에 그 거래처 미지급금이 선 판관비는 위에서 미지급금으로 이미 정했으므로(갚았는지까지 봄) 여기서 다시 보지 않는다. 대표 승인이 끝난 요청이 먼저 제 줄을 가져간다.
+  const owed = new Set([...liabLines.values()].flat().map(own));
+  const sgaOf = (code: string, amt: number, partner: string) => oneOf(sgaLines.get(code)?.filter((l) => !owed.has(own(l))), amt, partner);
+  const left = stalePayments.filter((x) => { const l = sgaOf(x.code, x.amount, x.partner ?? ""); if (l) { used.add(l); bookedByLiability.push({ payId: x.id, line: l }); } return !l; });
+  stalePayments.length = 0; stalePayments.push(...left);
+  for (const r of by.values()) for (const q of r.pending.items) {
+    const l = q.ahead || q.liab ? null : sgaOf(r.code, q.amount, q.partner);
+    if (l) { used.add(l); q.liab = true; }
   }
 
   for (const r of by.values()) {

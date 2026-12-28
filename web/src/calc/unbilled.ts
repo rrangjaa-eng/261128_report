@@ -21,7 +21,7 @@ export const validAnswer = (a: InvoiceAnswer | undefined, x: { quote: number | n
 /** 매출이 끝났다고 보는 까닭(없으면 null): 답 = 「이 금액으로 끝났음」, 다른 곳 = 모자란 금액이 모두 다른 곳에 이미 잡힘(gapclues billedElsewhere), 팀장 승인 = 정산 끝(사용자 2026-12-04).
  *  계산서 미발행 판정·결산의 남은 매출·수주 잔고·진행 단계가 이 한 곳을 읽는다. */
 export type SalesEnd = "답" | "다른 곳" | "팀장 승인";
-export const SALES_END_LABEL: Record<SalesEnd, string> = { 답: `「${INVOICE_ANSWERS.done}」이라고 답함`, "다른 곳": NOT_DUE_LABEL.billed, "팀장 승인": NOT_DUE_LABEL.lead };
+export const SALES_END_LABEL: Record<SalesEnd, string> = { 답: `「${INVOICE_ANSWERS.done}」이라고 답함`, "다른 곳": "모자란 금액이 다른 곳에 이미 잡혔거나 견적이 부가세 포함", "팀장 승인": NOT_DUE_LABEL.lead };
 export function salesEnd(x: { quote: number | null; revenue: number; leadDone?: boolean; billed?: Billed; answer?: InvoiceAnswer }): SalesEnd | null {
   return validAnswer(x.answer, x)?.answer === "done" ? "답" : x.billed?.all ? "다른 곳" : x.leadDone ? "팀장 승인" : null;
 }

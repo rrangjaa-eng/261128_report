@@ -381,6 +381,26 @@ describe("승인 전 요청의 미지급금이 장부에 있는지(2026-12-27)",
     expect(unbookedPending(run(liab("1").map((l) => ({ ...l, tradeCode: C("병"), tradeName: "병" })), [pay("1")])).length).toBe(1);
     expect(unbookedPending(run(liab("1").map((l) => ({ ...l, projectCode: "P2" })), [pay("1")])).length).toBe(1);
   });
+  // 판관비로만 적고 미지급금이 없는 것(바로 지급). 원가 줄·미지급금만 보면 장부에 없는 요청으로 남는다(2026-12-29).
+  const sga = (v: string, debit = 300, over: Partial<JournalLine> = {}) => ({ ...L("20261118", v, "81100", debit, 0, "P1", "을", "복리후생비"), ...over });
+  const open = (ls: JournalLine[], ps: Record<string, string>[]) => unbookedPending(run(ls, ps)).map((q) => q.id);
+  it("판관비로만 적은 요청도 장부에 있는 것. 줄 하나는 요청 하나에만", () => {
+    expect(open([sga("1")], [pay("1")])).toEqual([]);
+    expect(open([sga("1")], [pay("1"), pay("2")])).toHaveLength(1);
+    expect(open([sga("1"), sga("2")], [pay("1")])).toEqual(["pay:n1"]);   // 어느 줄인지 못 정하면 잇지 않는다
+  });
+  it("거래처·프로젝트·금액이 다르거나 취소된 판관비 줄은 잇지 않는다", () => {
+    expect(open([sga("1", 300, { tradeCode: C("병"), tradeName: "병" }), L("20260101", "8", "81100", 1, 0, "P2", "을", "복리후생비")], [pay("1")])).toEqual(["pay:n1"]);
+    expect(open([sga("1", 300, { projectCode: "P2" })], [pay("1")])).toEqual(["pay:n1"]);
+    expect(open([sga("1", 299)], [pay("1")])).toEqual(["pay:n1"]);
+    expect(open([sga("1"), sga("2", -300)], [pay("1")])).toEqual(["pay:n1"]);
+  });
+  it("대표 승인이 끝난 요청이 그 판관비 줄이면 장부에서 찾은 것이고, 승인 전 요청은 그 줄을 쓰지 않는다", () => {
+    const paid = pay("1", { 사장님승인: "수락완료" }), r = projectResults([sga("1")], parseProjects(rows).items, [pay("2"), paid], "20261130");
+    expect(r.stalePayments).toEqual([]);
+    expect(r.bookedByLiability.map((x) => x.payId)).toEqual(["pay:n1"]);
+    expect(unbookedPending(r.projects.find((p) => p.code === "P1")!).map((q) => q.id)).toEqual(["pay:n2"]);
+  });
 });
 
 describe("세 해에 걸친 프로젝트: 재작년 장부까지 더함(사용자 카드 2026-12-28 「함께 고치기」)", () => {

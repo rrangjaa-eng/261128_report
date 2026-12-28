@@ -49,6 +49,11 @@ describe("backlog", () => {
     const h = renderBacklog(x);
     expect(h).toContain("팀장 승인으로 정산이 끝남"); expect(h).toContain("매출이 끝난 프로젝트 1개");
   });
+  it("안내 문장은 문장마다 한 줄로 나눈다", () => {
+    const h = renderBacklog(backlog({ teams, projects: [P("A1", "d1", 1_000, 400), P("A2", "d1", 100, 700)] }, () => "답"));
+    expect(h).toContain('<span class="say"><span>완료된 프로젝트');
+    expect(h).toContain("<span>매출이 끝난 프로젝트 1개");
+  });
   it("견적만큼 다 끊긴 것은 매출이 끝난 것으로 따로 세지 않는다", () => {
     expect(backlog({ teams, projects: [P("A1", "d1", 400, 400)] }, () => "답").ended).toEqual({ n: 0, amount: 0 });
   });

@@ -54,7 +54,7 @@ import { AUTO_ENDED, gapSummary, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVou
 import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, salesEnd, SHORT_RULES, type NotDue } from "../calc/unbilled";
 import { amountSig, judgeRequest } from "../calc/requestjudge";
 import { REOPENED, seenDone, type Judgement } from "../calc/judge";
-import { billedElsewhere, CLUE_SUSPECT, type Clue } from "../calc/gapclues";
+import { CLUE_SUSPECT } from "../calc/gapclues";
 import { cluesOf, gapOf, projectFacts, scopeOf } from "../calc/billed";
 import { requestsVsPlan, requestsVsJournal, pastPlan, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, AUTO_DONE, WATCHING, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
@@ -690,11 +690,10 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const gapOut = scoped?.excluded ?? [];
   const idx = reuse("tradeIndex", () => buildTradeIndex(lines, plan.items, tradeLinks.links));
   yield;
-  const clues = reuseOutSeen("clues", () => (gapKept ? cluesOf({ kept: gapKept.rows, res, projects, facts, pays: payRows, trades: idx, asOf, lines: bothYears, older: prev2.lines ?? [], dupSeen: fx.seen, cards: cardsAll }) : new Map<string, Clue[]>()));
+  // 단서와 계산서 미발행의 반대 근거는 한 벌에서(첫 화면·확인할 것이 차이 표와 반대로 말하지 않게, 2026-12-25). 장부 매출을 센 날(plEnd)까지의 전표를 본다.
+  const { clues, billed } = reuseOutSeen("clues", () => cluesOf({ kept: gapKept?.rows ?? [], res, projects, facts, pays: payRows, plan: plan.items, links: tradeLinks.links, asOf, to: plEnd, lines: bothYears, older: prev2.lines ?? [], dupSeen: fx.seen, cards: cardsAll }));
   // 스스로 끝내도 되는지 따질 사실(판단 구조 3단계). 원가 단서는 팀장 승인된 프로젝트만 보므로(costScope) 팀장 승인도 있어야 한다.
   const gapFacts = new Map((gapKept?.rows ?? []).map((g) => [g.code, { approved: mgmtOf(g.code) && leadOk(g.code), clue: (clues.get(g.code) ?? []).some((x) => CLUE_SUSPECT[x.rule]), unread: !!res.unknownRequests.get(g.code) }]));
-  // 계산서 미발행의 반대 근거: 차이 표의 단서와 같은 한 벌에서(첫 화면·확인할 것이 차이 표와 반대로 말하지 않게, 2026-12-25).
-  const billed = billedElsewhere(clues);
   const billedOf = (u: { code: string; rest: number | null }) => { const b = billed.get(u.code); return b && u.rest !== null ? { billed: b } : {}; };
   // 계산서 낼 것: 행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트(장부 기준). 인트라넷 '계산서' 칸은 쓰지 않는다(원장 우선, 인트라넷은 견적·지급요청만).
   //   금액 = 견적 − 장부 매출(앞선 해 매출 포함). 견적이 없으면 장부 매출이 0일 때만 '견적 없음'으로. 프로젝트마다의 판정은 calc/unbilled.ts judgeInvoice 한 곳.

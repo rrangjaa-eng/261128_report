@@ -277,6 +277,15 @@ describe("판관비로 넣은 비용은 이미 쓴 것(사용자 카드 2026-12-
     expect(r.projects[0]).toMatchObject({ spent: 330, requested: 0, remain: 670, requestCash: 330 });
     expect(r.events.some((e) => e.id.startsWith("req:") && e.amount === 330)).toBe(true);
   });
+  it("미지급금 없이 판관비로만 적은 요청도 이미 쓴 것이라 또 빼지 않고, 아직 안 나간 지급은 예상 출금에 그대로 둔다", () => {
+    const pay = [{ 번호: "1", 행사명: "[P1]진행", 파트너: "을", 금액: "330", 등록일: "2026-11-20" }];
+    const r = row([{ ...L("20261118", "1", "81100", 300, 0, "P1", "을"), tradeCode: "00010" }], pay);
+    expect(r.projects[0]).toMatchObject({ spent: 300, requested: 0, remain: 700, remainExec: 700, requestCash: 330 });
+  });
+  it("금액을 못 읽은 요청이 있으면 자금의 남은 예산은 모름, 결산의 남은 실행가는 읽은 것만 뺀 값", () => {
+    const r = row([L("20261101", "1", "45100", 300, 0, "P1")], [{ 번호: "1", 행사명: "[P1]진행", 파트너: "을", 금액: "?", 등록일: "2026-11-20" }]);
+    expect(r.projects[0]).toMatchObject({ requestUnknown: 1, remain: null, cash: null, remainExec: 700 });
+  });
   it("기준일 뒤 날짜로 미리 넣은 요청은 쓴 금액에 아직 없으므로 요청으로 뺀다", () => {
     const pay = [{ 번호: "1", 행사명: "[P1]진행", 파트너: "을", 금액: "330", 등록일: "2026-11-20" }];
     const ls = [L("20261210", "1", "45100", 300, 0, "P1", "을")];

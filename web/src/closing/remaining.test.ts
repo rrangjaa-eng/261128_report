@@ -97,14 +97,30 @@ describe("남은 원가: 장부에 있는 것은 빼고, 아직 없는 요청은
     expect(pre("20261104", { closed: true }).cogs).toBe(3_000_000);
   });
   it("내년 행사의 선급금은 올해 원가가 아니다", () => expect(pre("20270110").cogs).toBe(0));
+  it("작년 행사의 남은 선급금은 새해 원가로 본다(사용자 카드 2026-12-29 「새해 원가로 보기」)", () => {
+    for (const y of [2027, 2028, 2031]) expect(pre(`${y - 1}1220`, { closed: true }, y).cogs).toBe(3_000_000);
+  });
   it("견적이 없어도 확실한 지급 요청은 넣고, 매출은 넣지 않는다", () => {
     const x = run([item("1", 550_000)], { remainExec: 9_000_000 }, null);
     expect([x.revenue, x.cogs]).toEqual([0, 500_000]);
   });
-  it("금액을 못 읽은 요청이 있는 프로젝트는 0원으로 넘기지 않고 따로 알린다", () => {
-    const x = run([], { remainExec: null, requestUnknown: 2 });
+  it("금액을 못 읽은 요청이 있는 프로젝트는 0원으로 넘기지 않고 따로 알리며, 남은 실행가는 그대로 넣는다", () => {
+    const x = run([], { remainExec: 3_000_000, requestUnknown: 2 });
     expect(x.unknownRequests).toEqual([{ code: "26001", name: "행사 26001", n: 2 }]);
+    expect(x.projects.map((p) => [p.budgetLeft, p.cost, p.requestUnknown])).toEqual([[3_000_000, 3_000_000, 2]]);
     expect(run([]).unknownRequests).toEqual([]);
+  });
+  it("180일이 지난 행사라도 확실한 지급 요청과 선급금은 넣고, 어림(남은 매출·남은 실행가)만 뺀다", () => {
+    const ps = [P("26001", "20260301", 30_000_000)];
+    const r = res([{ ...R("26001", 10_000_000, 1_100_000), prepaid: { amount: 3_000_000, evidence: [] } }], ps);
+    const x = remainingForecast({ year: 2026, basis: "20261130", lines, projects: ps, res: r, budget: [{ ...B("26001", 5_000_000), requestUnknown: 0 }], costBasis: "실행가" });
+    expect(x.projects.map((p) => [p.revenue, p.requested, p.prepaid, p.budgetLeft, p.cost])).toEqual([[0, 1_000_000, 3_000_000, 0, 4_000_000]]);
+    expect(x.settled).toEqual([]);
+  });
+  it("행사일이 없는 프로젝트는 못 읽은 요청만 있어도 넣지 못한 수에 센다", () => {
+    const ps = [P("26001", null, 10_000_000)];
+    const f = (requestUnknown: number) => remainingForecast({ year: 2026, basis: "20261130", lines, projects: ps, res: res([R("26001", 10_000_000)], ps), budget: [{ ...B("26001", 0), requestUnknown }], costBasis: "실행가" }).noDate;
+    expect([f(1), f(0)]).toEqual([1, 0]);
   });
 });
 

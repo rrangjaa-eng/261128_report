@@ -133,6 +133,21 @@ describe("매출이 끝난 프로젝트의 「견적과 차이」", () => {
   });
 });
 
+describe("매출이 끝났는데 장부 매출이 0원인 프로젝트", () => {
+  const of = (end: StageProject["end"]) => projectStages([P("A", { cost: 300, unbilled: 1000, end })], [L("20260801", "45100", 300, 0, "A")], [], asOf);
+  it("까닭을 적고, 계산서를 내라고 하지 않는다", () => {
+    const r = of("다른 곳"), h = stagesView(r);
+    expect(r.rows[0]!.kind).toBe("cost-ended");
+    expect(howText(r.rows[0]!.how)).toContain("더 낼 계산서 없음");
+    expect(h).not.toContain("매출 계산서 발행 여부 확인");
+  });
+  it("끝나지 않았으면 전과 같다", () => {
+    const r = of(null);
+    expect(r.rows[0]!.kind).toBe("cost-only");
+    expect(howText(r.rows[0]!.how)).not.toContain("견적과 차이");
+  });
+});
+
 describe("stagesView", () => {
   it("표: 번호 독립 칸, 숫자 칸 class n, 계산 방법, 끝난 수 알림", () => {
     const r = projectStages([P("A", { cost: 300 }), P("B", { done: true })], [L("20260801", "45100", 300, 0, "A")], [], asOf);

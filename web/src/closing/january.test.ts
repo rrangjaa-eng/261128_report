@@ -69,6 +69,10 @@ describe("1월 연말 추정 설명", () => {
     expect(remainHtml(m)).toContain('<th>− 남은 판관비</th><td class="n">230,000,000원</td>');
     expect(remainHtml(m)).toContain("2026년 12월 실제 20,000,000원 × 12달 − 1월 지금까지 10,000,000원");
   });
+  it("금액을 못 읽은 지급 요청은 그 프로젝트의 지급 요청 칸 옆에도 건수를 적는다", () => {
+    const p = { code: "27001", name: "행사", eventDate: "20270301", quote: 1_000_000, quoteFrom: "견적금액", booked: 0, revenue: 1_000_000, requested: 300_000, prepaid: 0, budgetLeft: 0, requestUnknown: 2, cost: 300_000 };
+    expect(remainHtml({ ...m, remain: { ...m.remain, projects: [p] } })).toContain('<td class="n">300,000 · 모름 2건</td>');
+  });
 });
 
 import { renderClosing } from "./sheet";

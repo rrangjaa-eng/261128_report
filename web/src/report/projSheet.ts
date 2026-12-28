@@ -14,6 +14,7 @@ import { amt, cnt, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "
 import { askWhy, howBox, howSrc, howTable, type How, say, howRows, sayHtml } from "../calc/how";
 import { REOPENED } from "../calc/judge";
 import { heldBy, type JudgeKind } from "../calc/freshness";
+import { BUDGET_LEFT_HOW, SPENT_HOW } from "../calc/budget";
 import { AUTO_ENDED, GAP_CAUSES, gapTotals } from "../calc/profitgap";
 import { gapRows } from "../summary";
 
@@ -23,7 +24,8 @@ const PROJ_HOW: How = [
   ["원가율 1순위", "1 − 팀 목표 수익률"],
   ["원가율 2순위", "그 팀 완료된 프로젝트의 장부 원가 ÷ 장부 매출", "3개 이상 있을 때"],
   ["원가율 3순위", "회사 전체의 같은 비율", "그것도 없으면 70%"],
-  ["남은 예산", "예산 − 사용액 − 요청", "완료된 프로젝트는 0"],
+  ["남은 예산", BUDGET_LEFT_HOW, "완료된 프로젝트는 0"],
+  ["쓴 금액", SPENT_HOW],
   ["자금 전망", "남은 예산에 부가세를 더해 「예상」 지출로 따로 넣음", "팀장 승인(정산 끝)이 난 프로젝트는 넣지 않음"],
   ["수익률", "(장부 매출 − 장부 원가) ÷ 장부 매출", "장부 매출이나 장부 원가가 아직 없으면 —"],
   ["장부 금액", "위하고 장부의 프로젝트 행", "해를 넘긴 프로젝트는 재작년·작년분 포함"],

@@ -12,7 +12,7 @@ import { marginRatio } from "../calc/profit";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
 import { editId, editValueText, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
-import { BUDGET_CAT } from "../calc/budget";
+import { BUDGET_CAT, BUDGET_LEFT_HOW, SPENT_HOW } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
 import { INVOICE_DAYS } from "../calc/unbilled";
@@ -264,7 +264,7 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
     const big = groups[0];
     return { sum: `${cnt(groups.length)}개 ${wonT(total)}`,
       say: groups.length
-        ? `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 <b>${cnt(groups.length)}개 프로젝트, ${eokT(total)}</b>입니다. 남은 예산 = 예산 − 장부 원가 − 장부에 아직 없는 지급 요청이고, 부가세를 더했습니다.${big ? `\n가장 큰 곳은 ${esc(big.code)} ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""} 어림값이라 잔액에는 넣지 않았습니다.`
+        ? `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 <b>${cnt(groups.length)}개 프로젝트, ${eokT(total)}</b>입니다. 남은 예산 = ${BUDGET_LEFT_HOW}이고, 부가세를 더했습니다. 쓴 금액은 ${SPENT_HOW}입니다.${big ? `\n가장 큰 곳은 ${esc(big.code)} ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""} 어림값이라 잔액에는 넣지 않았습니다.`
         : `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 없습니다. 정산이 끝났거나(팀장·관리팀 승인) 남은 예산이 0인 프로젝트는 넣지 않습니다.`,
       asks: [ask("예산은 무엇인가요?", "인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽입니다. 실행가는 나중에 채워지는 경우가 있어 둘 중 큰 값을 씁니다."),
         ask("언제 나가나요?", "「나갈 날」 칸입니다. 행사일 뒤 장부에서 프로젝트 원가가 실제로 나간 달(중앙값)의 마지막 금요일로 잡았고, 줄 바로 아래에 식을 적었습니다."),
