@@ -437,8 +437,7 @@ async function checkActs(page, log, vp) {
     await page.locator('#upload [data-bk="look"]').click(); await page.waitForTimeout(500);
     if (!/기록 430곳/.test(await said.innerText())) problems.push(`「기록 보기」 결과 글 ${await said.innerText()}`);
     const first = page.locator("#x-saved tbody tr").first();
-    if (!(await first.isVisible()) || !/12월 27일/.test(await first.innerText()) || await page.locator("#x-saved [data-point]").count() !== 430) problems.push("「기록 보기」를 눌러도 기록 목록이 뜨지 않음");
-    if (process.env.SHOT_SAVED) await page.screenshot({ path: `${process.env.SHOT_SAVED}-${vp.width}.png` });
+    if (!(await first.isVisible()) || !/12월 27일[\s\S]*거래처 연결 · 결산 질문 답/.test(await first.innerText()) || await page.locator("#x-saved [data-point]").count() !== 430) problems.push("「기록 보기」를 눌러도 기록 목록이 뜨지 않음");
     const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.scrollingElement.scrollHeight - innerHeight]);
     if (over[0] > 1 || (vp.width > 860 && over[1] > 2)) problems.push(`넘침 ${over}`);
   });

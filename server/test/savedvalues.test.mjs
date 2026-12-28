@@ -4,12 +4,11 @@ import { makeSavedValues } from "../savedvalues.mjs";
 import { editSizes } from "../cloudsave.mjs";
 
 const bk = (fx, settings = {}) => ({ kind: "report-261128-backup", version: 1, madeAt: "2026-12-01T11:20:11.000Z", extension: { big: 1 }, uploads: {}, checkFixes: fx, settings });
-function fake(objs, bad = () => false) {
+function fake(objs) {
   const fetchFn = async (url) => {
     if (url.includes("/o?prefix=")) return { ok: true, status: 200, json: async () => ({ items: Object.keys(objs).filter((n) => n.startsWith("history/")).map((name) => ({ name })) }) };
     const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
     if (!objs[name]) return { ok: false, status: 404 };
-    if (bad(name)) return { ok: false, status: 503 };
     const raw = Buffer.from(JSON.stringify(objs[name]));
     const body = name.includes("T20") ? gzipSync(raw) : raw;   // 압축된 것·풀린 것 둘 다
     return { ok: true, status: 200, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) };
@@ -61,6 +60,7 @@ describe("시점 목록", () => {
     expect(r.status).toBe(200); expect(r.points).toHaveLength(900);
     expect(r.points[0].name).toBe(items.at(-1).name);
     expect(urls.filter((u) => !u.includes("/o?prefix="))).toEqual([]);
+    for (const u of urls) expect(decodeURIComponent(u)).toContain("metadata(madeAt,editSizes)");   // 요약을 달라고 해야 버킷이 준다
   });
   it("그날 「정한 값」 기록도 만든 시각 순서로 서고, 기록이 아닌 이름은 뺀다", async () => {
     const { s } = listed([
