@@ -99,13 +99,17 @@ describe("세무조정 어림", () => {
     const low = depreciationInput(ds, dl, { annual: 1_000_000, source: "작년 장부", why: "" });
     expect(depRow(estimateTax(ds, [], { yearEnd: true, dep: low }))).toBe(3_000_000 - 6_000_000);   // 지금 속도(300만 × 2)가 가장 큼
   });
-  it("대손충당금: 연말 어림에서만 이익에서 뺀다", () => {
-    const now = estimateTax(st, [], { badDebt: 5_000_000 }), ye0 = estimateTax(st, [], { yearEnd: true });
+  it("대손충당금: 지금까지와 연말 어림 모두 같은 금액을 이익에서 뺀다(사용자 2026-12-28)", () => {
+    const now0 = estimateTax(st, []), now = estimateTax(st, [], { badDebt: 5_000_000 }), ye0 = estimateTax(st, [], { yearEnd: true });
     const ye = estimateTax(st, [], { yearEnd: true, badDebt: 5_000_000 });
     const amt = (e: ReturnType<typeof estimateTax>) => e.steps.find((x) => x.label.startsWith("− 대손상각비(충당금 설정)"))!.amount;
     expect(amt(ye)).toBe(-5_000_000);
-    expect(amt(now)).toBe(0);
+    expect(amt(now)).toBe(-5_000_000);
+    expect(now.pretax).toBe(now0.pretax - 5_000_000);
     expect(ye.pretax).toBe(ye0.pretax - 5_000_000);
+    for (const e of [now, ye]) expect(e.steps.find((x) => x.key === "baddebt")!.note).toContain("결산 때 쌓기로 고름");
+    expect(now.steps.find((x) => x.key === "pretax")!.note).toContain("대손상각비 줄");
+    expect(now0.steps.find((x) => x.key === "baddebt")!.note).toContain("뺄 금액 없음");
   });
   it("감가상각비: 한 해 금액을 모르면 늘린 값 그대로(줄은 0)", () => {
     const dep = depreciationInput(st, lines, { annual: null, source: "없음", why: "없음" });

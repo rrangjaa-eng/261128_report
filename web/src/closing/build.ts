@@ -320,7 +320,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     kind: answers.carKind ?? null, log: answers.carLog ?? null, carryIn: prior?.carOver ?? null,
     prior: prior?.base !== undefined && prior.bookPretax !== undefined && prior.carOver !== undefined ? { base: prior.base, bookPretax: prior.bookPretax, carOver: prior.carOver } : null,
   };
-  // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 연말 어림에서 뺀다.
+  // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 지금까지·연말 어림에서 같은 금액을 뺀다(사용자 2026-12-28).
   const badDebtBook = answers.badDebtBook === "쌓음";
   const bd = badDebtHint(st, 0); // 연말 어림의 확정과 같은 날 매출채권으로
   const badDebtUse = badDebtBook ? bd.amount : 0;
@@ -337,7 +337,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   const ledger = taxLedger(st.year, lines, prev.lines, prior, ext.taxLimit ?? limit);
   const interim = interimRow(ledger, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
   const paidOff = interimPaidOffBook(ledger, interim, stored);
-  const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain, paidOff }, oN = { carryLoss, sme, dep: depNow, paidOff };
+  const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain, paidOff }, oN = { carryLoss, sme, dep: depNow, badDebt: badDebtUse, paidOff };
   const plainYear = estimateTax(st, adjYear, oY);
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위). 고른 것(cu_)·고친 금액(ca_)을 따른다.
   const use: Record<string, { mode?: UseMode; amount?: number | null }> = {};

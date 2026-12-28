@@ -40,7 +40,7 @@ export interface TaxAnswers {
   car?: CarInfo;
   /** 승용차 말고 다른 상각 자산(고정자산관리대장·장부로 계산). */
   dep?: { assets: DepAsset[] };
-  /** 대손충당금: 결산 때 쌓을 금액·이미 쌓인 잔액·세법 한도(받을 돈 × 한도율). 연말 추정에만. */
+  /** 대손충당금: 결산 때 쌓을 금액·이미 쌓인 잔액·세법 한도(받을 돈 × 한도율). 지금까지·연말 추정이 같은 값을 쓴다. */
   badDebt?: { set: number; allowance: number; limit: number };
 }
 /** 상각 자산 한 개: 취득가·취득일·내용연수(년)·올해 장부 상각비·올해 전까지 상각한 누계. */
@@ -188,8 +188,8 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   // 6) 감가상각비(승용차 말고 다른 자산): 세법 한도(상각범위액) = 취득가 ÷ 내용연수 × 올해 가진 달/12(남은 장부가액까지, 법인세법 23조·시행령 26조 정액법).
   //    넘게 상각한 몫(상각부인액)은 다음 해로 넘어가 한도가 남는 해에 비용으로 돌아온다(시인부족액 추인).
   if (a.dep?.assets.length) out.push(depAdjustment(st, a.dep.assets, scope));
-  // 7) 대손충당금: 쌓인 잔액(이미 쌓은 것 + 결산 때 쌓을 것)이 한도(받을 돈 × 한도율)를 넘으면 넘는 몫은 비용이 아니다(법인세법 34조). 연말 추정에만.
-  if (scope.yearEnd && a.badDebt) out.push(badDebtAdjustment(a.badDebt, st.year));
+  // 7) 대손충당금: 쌓인 잔액(이미 쌓은 것 + 결산 때 쌓을 것)이 한도(받을 돈 × 한도율)를 넘으면 넘는 몫은 비용이 아니다(법인세법 34조).
+  if (a.badDebt) out.push(badDebtAdjustment(a.badDebt, st.year));
   return out;
 }
 
@@ -416,8 +416,8 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     else if (d.source !== "작년 장부") depYear = Math.max(booked, Math.round(d.annual * part));
   }
   const depAdj = Math.round(depScaled - depYear);
-  // 대손충당금: 결산 때 쌓기로 고를 때만 연말 어림에서 뺀다(사용자 결정 2026-12-01, 작년처럼 기본은 빼지 않음).
-  const badDebt = o.yearEnd ? Math.max(0, Math.round(o.badDebt ?? 0)) : 0;
+  // 대손충당금: 결산 때 쌓기로 고를 때만(사용자 결정 2026-12-01, 기본은 빼지 않음) 감가상각비처럼 지금까지·연말 추정 모두에서 뺀다(사용자 2026-12-28).
+  const badDebt = Math.max(0, Math.round(o.badDebt ?? 0));
   const rmPretax = rm ? opProfitCogs(rm) : 0;
   const pretax = Math.round(st.pretax) + rmPretax + depAdj - badDebt;
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
@@ -470,9 +470,9 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     steps: [
       ...plRows(st, rm),
       { key: "dep", plain: "차량·장비처럼 여러 해 쓰는 자산의 값을 쓰는 해마다 나눠 비용으로 넣는 것입니다. 결산 때 넣을 몫을 미리 반영합니다.", label: "± 감가상각비(결산 때 반영할 것)", amount: depAdj, note: depNote },
-      { key: "baddebt", plain: "못 받을 수도 있는 매출채권에 대비해 비용으로 쌓는 금액입니다. 「쌓음」을 고를 때만 이익에서 뺍니다.", label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? `결산 때 쌓기로 고름: 매출채권 × ${pctT(rule<number>("대손충당금률", st.year).value)} − 이미 쌓은 것` : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
+      { key: "baddebt", plain: "못 받을 수도 있는 매출채권에 대비해 비용으로 쌓는 금액입니다. 「쌓음」을 고를 때만 이익에서 뺍니다.", label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: badDebt ? `결산 때 쌓기로 고름: 매출채권 × ${pctT(rule<number>("대손충당금률", st.year).value)} − 이미 쌓은 것` : "뺄 금액 없음(미설정이거나 이미 한도만큼 쌓음)" },
       { key: "pretax", plain: "법인세를 빼기 전의 이익입니다. 장부(회계) 기준 이익이고, 세금 계산은 여기서 시작합니다.", label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? `\n+ 남은 몫 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
-        : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
+        : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}${badDebt ? " + 대손상각비 줄" : ""}` },
       { key: "adj", plain: "장부에는 비용이지만 세법이 비용으로 인정하지 않는 몫(접대비 한도를 넘은 금액 등)을 이익에 다시 더합니다. 항목은 이 줄을 펴면 있습니다.", label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
       ...(exclusion ? [{ key: "exclusion", plain: "장부에는 수익이지만 세법은 수익으로 보지 않아 세금 계산에서 빼는 금액입니다.", label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${wonT(c.amount)}`).join(", ") }] : []),
       { key: "carryLoss", plain: "앞 해에 난 손실 중 아직 쓰지 않은 것을 올해 이익에서 빼 줍니다(생긴 해에 따라 10년·15년 안, 일반 기업은 한도 있음).", label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },

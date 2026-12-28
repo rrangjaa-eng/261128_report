@@ -7,7 +7,7 @@ const mk = (allow: number) => statementsFrom(
   [{ account: "10800", name: "외상매출금", amount: 500_000_000 }, { account: "10900", name: "대손충당금", amount: allow }],
   [line("20260110", "1", "40100", 0, 400_000_000), line("20260110", "1", "10300", 400_000_000, 0)], "20261130");
 
-describe("대손충당금: 연말 어림에서 빼고 '쌓으면 세금 −X'", () => {
+describe("대손충당금: 지금까지·연말 어림에서 빼고 '쌓으면 세금 −X'", () => {
   it("받을 돈 잔액의 1% − 이미 쌓은 충당금", () => {
     const h = badDebtHint(mk(1_000_000), 300_000_000);
     expect(h.receivables).toBe(500_000_000);

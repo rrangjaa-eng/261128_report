@@ -37,15 +37,30 @@ describe("결산 칸 모델", () => {
     // 지금까지 칸은 지난 달만큼(12월 결산 전이라 장부에 상각비가 없어도 그만큼 뺀다).
     expect(b.now.pretax).toBe(a.now.pretax - Math.round(12_000_000 * b.st.elapsed / 12));
   });
-  it("대손충당금은 기본은 빼지 않고(작년처럼), 「쌓음」을 고르면 연말 어림 세전이익에서만 뺀다", () => {
+  it("대손충당금은 기본은 빼지 않고(작년처럼), 「쌓음」을 고르면 지금까지와 연말 어림 세전이익에서 같은 금액을 뺀다", () => {
     const m = buildClosing(caps, {}, "20261130")!;
     const base = m.st.pretax - m.remain.sga;
     expect(m.yearEnd.pretax).toBe(base);
     expect(m.badDebt.text).toContain("쌓지 않는 것으로 계산");
     const b = buildClosing(caps, { badDebtBook: "쌓음" }, "20261130")!;
     expect(b.yearEnd.pretax).toBe(base - 5_000_000);
-    expect(b.now.pretax).toBe(m.st.pretax);
+    expect(b.now.pretax).toBe(m.st.pretax - 5_000_000);
+    expect(b.nowOps.pretax).toBe(m.nowOps.pretax - 5_000_000);   // 영업외수익 제외 기준도 같은 조건
+    expect(b.now.base).toBe(m.now.base - 5_000_000);             // 과세표준·세금까지 이어진다
+    expect(b.now.taxTotal).toBeLessThan(m.now.taxTotal);
+    expect(b.adjNow.find((x) => x.id === "baddebt")?.amount).toBe(b.adjYear.find((x) => x.id === "baddebt")!.amount);
+    expect(b.badDebt.text).not.toContain("연말 추정에서 제외");
     expect(b.annual.todo.join()).not.toContain("대손충당금");
+  });
+  it("결산 때 대손충당금 전표를 넣으면 장부 비용으로 한 번만 빠지고 이 줄은 0이 된다(지금까지·연말 모두)", () => {
+    const booked: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "2026-11-30T00:00:00Z", rows: [
+      ...caps.wehago_journal!.parts.a!.rows,
+      j("20261130", "99", "83500", "대손상각비", 5_000_000, 0), j("20261130", "99", "10900", "대손충당금", 0, 5_000_000),
+    ] } } } };
+    const a = buildClosing(caps, { badDebtBook: "쌓음" }, "20261130")!, b = buildClosing(booked, { badDebtBook: "쌓음" }, "20261130")!;
+    expect(b.badDebt.amount).toBe(0);
+    expect(b.now.steps.find((s) => s.key === "baddebt")!.amount).toBe(0);
+    expect(b.now.pretax).toBe(a.now.pretax);
   });
   it("'해당' 감면은 연말 어림 법인세에서 뺀다", () => {
     const m = buildClosing(caps, { founded: "2025-03-02", industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "예", independent: "아니오" }, "20261130")!;
