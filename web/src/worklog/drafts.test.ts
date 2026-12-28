@@ -14,7 +14,7 @@ const vs = (n: number, src: string, h = "09", day = D) => Array.from({ length: n
 const ledger = (vouchers: Ledger["vouchers"]): Ledger => ({ vouchers, noInsert: 0, excluded: 0, asOf: T });
 const pay = (no: string, mgmt: string, ceo = "미승인") => ({ 번호: no, quo_num: `9${no}`, 등록일: "2027-01-04 10:00:00", 관리팀승인: mgmt, 사장님승인: ceo, 파트너: `가상거래처${no}`, 행사명: `가상행사${no}`, 금액: "1,000" });
 const pays = (...r: ReturnType<typeof pay>[]) => payReviewsFrom(r as never, `${D}T09:00:00Z`);
-const entry = (o: Partial<Entry>): Entry => ({ id: "e1", kind: "정기", date: D, area: "기타", text: "직접 쓴 일지", qty: [], caseId: null, createdAt: NOW, updatedAt: NOW, ...o });
+const entry = (o: Partial<Entry>): Entry => ({ id: "e1", kind: "정기", date: D, area: "기타", text: "직접 쓴 일지", qty: [], createdAt: NOW, updatedAt: NOW, ...o });
 
 describe("날짜별 초안", () => {
   it("전표는 입력한 날 하루 한 줄, 출처별 건수를 함께 적는다", () => {

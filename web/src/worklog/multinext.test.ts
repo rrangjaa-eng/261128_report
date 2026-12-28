@@ -2,14 +2,13 @@ import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, nextsOf, packNexts, type Entry, type Worklog } from "./model";
 import { completeTodoWith, syncNextTodos } from "./todos";
 import { nextTodosOf, threads } from "./thread";
-import { latestNext, units } from "./aggregate";
 
 // 다음 할 일 여러 개(사용자 2026-12-07 「이어진 할 일을 미리 여러 개 등록」). 테스트용 가상 자료.
 const t = "2099-01-05T01:00:00Z";
-const entry = (detail: Entry["detail"]): Entry => ({ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "증빙 요청 메일 발송", qty: [], caseId: "c1", createdAt: t, updatedAt: t, detail });
+const entry = (detail: Entry["detail"]): Entry => ({ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "증빙 요청 메일 발송", qty: [], createdAt: t, updatedAt: t, detail });
 const three = { next: { what: "증빙 수령 확인", who: "담당자 회신", due: "2099-01-09" },
   nextMore: [{ what: "카드사 승인 내역과 대조", who: "나", due: "2099-01-16" }, { what: "대표 결재 올리기", who: "대표 결재", due: "" }, { what: "  ", who: "", due: "" }] };
-const base: Worklog = { ...emptyWorklog(), cases: [{ id: "c1", title: "법인카드 증빙", area: "자금·지급", kind: "이슈", createdAt: t, updatedAt: t } as Worklog["cases"][number]], entries: [entry(three)] };
+const base: Worklog = { ...emptyWorklog(), entries: [entry(three)] };
 let n = 0;
 const wl = syncNextTodos(base, t, () => `t${++n}`);
 
@@ -21,7 +20,7 @@ describe("다음 할 일 여러 개", () => {
   });
   it("저장하면 줄마다 할 일이 따로 올라가고 모두 그 일지에서 온 것", () => {
     expect(wl.todos.map((x) => x.title)).toEqual(["증빙 수령 확인 (담당자 회신)", "카드사 승인 내역과 대조 (나)", "대표 결재 올리기 (대표 결재)"]);
-    expect(wl.todos.every((x) => x.fromEntry === "e1" && x.caseId === "c1")).toBe(true);
+    expect(wl.todos.every((x) => x.fromEntry === "e1")).toBe(true);
     expect(wl.todos.map((x) => x.fromIdx ?? 0)).toEqual([0, 1, 2]);
     expect(wl.todos[2]!.due).toBeUndefined();
   });
@@ -40,15 +39,6 @@ describe("다음 할 일 여러 개", () => {
     expect(nextTodosOf(wl, "e1").map((x) => x.id)).toEqual(["t1", "t2", "t3"]);
     const th = threads(wl).find((x) => x.entries.some((e) => e.id === "e1"))!;
     expect(th.todos.map((x) => x.id).sort()).toEqual(["t1", "t2", "t3"]);
-  });
-  it("보고의 남은 일: 안 끝난 것 중 기한 빠른 것 + 「외 N건」, 다 끝나면 없음", () => {
-    const u = () => units(w).find((x) => x.key === "c:c1")!;
-    let w = wl;
-    expect(latestNext(u(), "2099-01-31")).toMatchObject({ what: "증빙 수령 확인 외 2건", due: "2099-01-09" });
-    w = completeTodoWith(w, "t1", "e1", { date: "2099-01-08", now: t });
-    expect(latestNext(u(), "2099-01-31")).toMatchObject({ what: "카드사 승인 내역과 대조 외 1건", due: "2099-01-16" });
-    w = completeTodoWith(completeTodoWith(w, "t2", "e1", { date: "2099-01-09", now: t }), "t3", "e1", { date: "2099-01-09", now: t });
-    expect(latestNext(u(), "2099-01-31")).toBeNull();
   });
   it("더한 줄도 기한만 있고 할 일이 비면 저장하지 않는다", () => {
     const bad = entry({ next: { what: "하나", who: "", due: "" }, nextMore: [{ what: "", who: "", due: "2099-01-09" }] });

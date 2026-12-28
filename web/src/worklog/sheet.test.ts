@@ -10,9 +10,10 @@ import { setLedger } from "./ledger";
 import { whoHtml, whoOf } from "./uiParts";
 
 const D = "2099-01-05", t = `${D}T01:00:00Z`; // 테스트용 가상 자료(서울 10:00)
-const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: D, area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...x });
+const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: D, area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...x });
 const wl: Worklog = { ...emptyWorklog(), entries: [en("a", "매출 세금계산서 발행"), en("b", "2월 급여대장 작성", { createdAt: `${D}T02:20:00Z`, minutes: 77 }),
-  en("c", "복합기 교체 견적 비교", { kind: "이슈", caseId: "c", detail: { decisionNeeded: "업체 선정" } })], cases: [{ id: "c", title: "복합기 교체", area: "총무", createdAt: t, updatedAt: t } as never] };
+  en("c", "복합기 교체 견적 비교", { kind: "이슈", detail: { decisionNeeded: "업체 선정" } })],
+  todos: [{ id: "t", title: "견적 정리", fromEntry: "c", createdAt: t, updatedAt: t }] };
 const KINDS: ReportKind[] = ["day", "week", "month", "year"];
 const doc = (k: ReportKind, w = wl, f = (r: ReturnType<typeof newReport>) => r) => reportHtml(f(newReport(w, k, D, "r", t)), w, "2099-01-09");
 const BRIEF = new Set<ReportKind>(["month", "year"]);   // 두 쪽: 주요 업무 → 처리 현황·진행 중(사용자 2026-12-27)

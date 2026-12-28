@@ -3,7 +3,7 @@ import { aggregate } from "./aggregate";
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
 import { partTodo } from "./todos";
-import { doneAndLogged } from "./testkit";
+import { doneAndLogged, linked } from "./testkit";
 import { advanceRoutine, aheadRows, decisionRows, kindMonths, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
 import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
 import { buildHtml, detailHtml } from "./paper";
@@ -11,7 +11,7 @@ import { buildHtml, detailHtml } from "./paper";
 const t = "2099-01-01T00:00:00Z";
 let n = 0;
 const mk = () => `t${++n}`;
-const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "자금·지급", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
+const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "자금·지급", text: o.id, qty: [], createdAt: t, updatedAt: t, ...o });
 
 describe("반복 업무 틀·지킨 것(나-1·가-6)", () => {
   const base: Worklog = { ...emptyWorklog(), routines: [{ id: "r1", title: "주간 자금계획", area: "자금·지급", every: "week", day: 4, createdAt: t, updatedAt: t }, { id: "r2", title: "월 마감", area: "회계·증빙", every: "month", day: 31, createdAt: t, updatedAt: t }] };
@@ -80,21 +80,20 @@ describe("금요일 마무리·나중에 적음(나-2·3)", () => {
 });
 
 describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)", () => {
-  const cs = [{ id: "g", title: "청년 고용 지원금", area: "자금·지급" as const, createdAt: t, updatedAt: t }];
-  const w: Worklog = { ...emptyWorklog(), cases: cs, entries: [
-    E({ id: "a", date: "2099-01-10", kind: "개선", caseId: "g", text: "지원금 신청" }),
-    E({ id: "b", date: "2099-02-03", kind: "개선", caseId: "g", text: "선정 통보", detail: { result: "선정", resultDate: "2099-02-03", impact: { type: "돈을 받아 옴", amount: 9_000_000, status: "결정", basis: "선정 통보서" } } }),
-    E({ id: "c", date: "2099-03-05", kind: "개선", caseId: "g", text: "1차 입금", detail: { result: "1차 입금", resultDate: "2099-03-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-1" } }] } }),
-    E({ id: "d", date: "2099-04-05", kind: "개선", caseId: "g", text: "2차 입금", detail: { result: "2차 입금", resultDate: "2099-04-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-2" } }] } }),
-  ] };
+  const w = linked({ ...emptyWorklog(), entries: [
+    E({ id: "a", date: "2099-01-10", kind: "개선", text: "청년 고용 지원금" }),
+    E({ id: "b", date: "2099-02-03", kind: "개선", text: "선정 통보", detail: { result: "선정", resultDate: "2099-02-03", impact: { type: "돈을 받아 옴", amount: 9_000_000, status: "결정", basis: "선정 통보서" } } }),
+    E({ id: "c", date: "2099-03-05", kind: "개선", text: "1차 입금", detail: { result: "1차 입금", resultDate: "2099-03-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-1" } }] } }),
+    E({ id: "d", date: "2099-04-05", kind: "개선", text: "2차 입금", detail: { result: "2차 입금", resultDate: "2099-04-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-2" } }] } }),
+  ] }, "a", "b", "c", "d");
   it("신청은 성과 아님, 선정 달엔 결정 금액만(합계 0), 입금 달엔 그 달 들어온 금액만", () => {
     expect(moneyIn(w, "2099-01-01", "2099-01-31")).toEqual({ rows: [], decided: [] });
     const feb = moneyIn(w, "2099-02-01", "2099-02-28");
     expect(feb.rows).toEqual([]);
-    expect(feb.decided).toEqual([{ title: "청년 고용 지원금", type: "돈을 받아 옴", amount: 9_000_000 }]);
+    expect(feb.decided).toEqual([{ title: "선정 통보", type: "돈을 받아 옴", amount: 9_000_000 }]);
     const mar = moneyIn(w, "2099-03-01", "2099-03-31");
     expect(mar.rows.map((x) => [x.amount, x.basis])).toEqual([[3_000_000, "전표 V-1"]]);
-    expect(mar.decided).toEqual([{ title: "청년 고용 지원금", type: "돈을 받아 옴", amount: 6_000_000, rest: true }]);   // 일부 확정 뒤 남은 금액(검토 나-11)
+    expect(mar.decided).toEqual([{ title: "선정 통보", type: "돈을 받아 옴", amount: 6_000_000, rest: true }]);   // 일부 확정 뒤 남은 금액(검토 나-11)
     expect(moneyIn(w, "2099-01-01", "2099-12-31").rows.reduce((a, x) => a + x.amount, 0)).toBe(6_000_000);
   });
   it("성과는 선정한 달에 한 번, 입금 달 보고서엔 확정 금액 표", () => {
@@ -199,11 +198,10 @@ describe("할 일 처리 소요일(사용자 2026-11-30, 테스트 자료)", () 
 
 describe("업무 구분별 달 흐름(경영 살핌 운영 효율 마)", () => {
   const wl: Worklog = { ...emptyWorklog(),
-    cases: [{ id: "c1", title: "사안", area: "자금·지급", kind: "개선", createdAt: t, updatedAt: t }],
     entries: [
       E({ id: "a", date: "2099-01-05" }),                                  // 정기(구분 없음)
       E({ id: "b", date: "2099-01-06", kind: "이슈" }),
-      E({ id: "c", date: "2099-01-07", caseId: "c1" }),                     // 사안 구분 = 개선
+      E({ id: "c", date: "2099-01-07", kind: "개선" }),
       E({ id: "d", date: "2099-01-08", redo: { cause: "다른 담당자·부서" } }),   // 정기 + 재작업
       E({ id: "x", date: "2099-01-09", kind: "이슈", deleted: true }),      // 지운 것은 셈에서 뺌
       E({ id: "f", date: "2099-03-02", kind: "이슈" }),

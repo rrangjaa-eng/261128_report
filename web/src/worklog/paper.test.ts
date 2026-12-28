@@ -5,9 +5,9 @@ import { buildHtml, detailHtml, reportHtml } from "./paper";
 
 const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
 const wl: Worklog = { ...emptyWorklog(), entries: [
-  { id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "중복 지급 요청 발견", qty: [], caseId: null, createdAt: t, updatedAt: t,
+  { id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "중복 지급 요청 발견", qty: [], createdAt: t, updatedAt: t,
     detail: { result: "지급 전 취소", resultDate: "2099-01-05", evidence: [{ label: "메일", url: "https://mail.example/secret" }] } },
-  { id: "e2", date: "2099-01-06", area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], caseId: null, createdAt: t, updatedAt: t },
+  { id: "e2", date: "2099-01-06", area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], createdAt: t, updatedAt: t },
 ] };
 describe("업무 보고 문서(테스트 자료)", () => {
   it("총괄이 맨 앞, 초안 표시, 증빙 주소는 안 나감", () => {
@@ -48,7 +48,7 @@ describe("업무 보고 문서(테스트 자료)", () => {
   it("자료 늦음·미리 처리 표시(탓하는 말 없음)", () => {
     const w: Worklog = { ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·증빙", every: "month", day: 15, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t }],
       todos: [{ id: "td", title: "카드 전표 입력", due: "2099-01-15", area: "회계·증빙", kind: "정기", fromRoutine: "rc|2099-01-15", gotOn: "2099-01-20", doneOn: "2099-01-21", parts: [{ date: "2099-01-08", entryId: "p1" }], createdAt: t, updatedAt: t }],
-      entries: [{ id: "p1", kind: "정기", date: "2099-01-08", area: "회계·증빙", text: "카드 전표 입력 일부 처리", qty: [], caseId: null, createdAt: t, updatedAt: t }] };
+      entries: [{ id: "p1", kind: "정기", date: "2099-01-08", area: "회계·증빙", text: "카드 전표 입력 일부 처리", qty: [], createdAt: t, updatedAt: t }] };
     const h = detailHtml(newReport(w, "month", "2099-01-05", "r9", t), w, "2099-02-01");
     expect(h).toContain("준수(자료 늦음)");
     expect(h).toContain("자료 받은 날");
@@ -62,7 +62,7 @@ describe("업무 보고 문서(테스트 자료)", () => {
 describe("기간 이름은 오늘이 든 기간만 「올해·이번 달」", () => {
   for (const y of [2027, 2028, 2030]) {
     const at = `${y - 1}-12-10T01:00:00Z`;
-    const w: Worklog = { ...emptyWorklog(), entries: [{ id: "x1", date: `${y - 1}-12-10`, area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 3, unit: "건" }], caseId: null, createdAt: at, updatedAt: at }] };
+    const w: Worklog = { ...emptyWorklog(), entries: [{ id: "x1", date: `${y - 1}-12-10`, area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 3, unit: "건" }], createdAt: at, updatedAt: at }] };
     it(`${y}년 1월에 쓰는 ${y - 1}년 연간 보고`, () => {
       const h = detailHtml(newReport(w, "year", `${y - 1}-12-10`, "ry", at), w, `${y}-01-10`);
       expect(h).toContain(`<th class="n">${y - 1}년</th>`);

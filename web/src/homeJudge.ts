@@ -147,7 +147,7 @@ export function judgeHome(inp: HomeIn): Home {
 
   for (const x of inp.todos) put("업무일지", x.id, x.title, ask("todo-open", "아직 끝내지 않은 할 일입니다."),
     () => ({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const }] : [])] }));
-  // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
+  // 기한 지난 일지의 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
   for (const n of inp.lateNexts) { const key = nextTodoKey(n.entryId, n.idx); put("업무일지", `late:${key}`, n.what, ask("next-late", "다음 조치의 기한이 지났습니다."),
     () => ({ id: `late:${key}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: key, todoHow: "cont" }] })); }
 

@@ -2,7 +2,7 @@
 // 외부 AI 없이 규칙으로만. 까닭(why)을 화면에 보이고, 한 번 고치면 그 표현을 기억한다(분야 area.ts 와 같은 방식).
 // 규칙은 2026년 실제 일지 1,000건에 대어 보고 다듬었다. 「다른 부서 요청」은 대부분 평소 일이라 신호로 쓰지 않는다.
 import { phraseKey } from "./area";
-import { entryKind, type Entry, type WorkKind, type Worklog } from "./model";
+import { type Entry, type WorkKind, type Worklog } from "./model";
 
 export interface KindGuess { kind: WorkKind; why: string }
 
@@ -28,10 +28,8 @@ function daysOf(entries: readonly Entry[], text: string): number {
   return h ? m.get(h)?.size ?? 0 : 0;
 }
 
-type Target = Pick<Entry, "text"> & Partial<Pick<Entry, "caseId" | "detail" | "drafts">>;
-export function guessKind(e: Target, wl: Pick<Worklog, "entries" | "cases" | "routines" | "kindLearn">): KindGuess {
-  const c = e.caseId ? wl.cases.find((x) => x.id === e.caseId && !x.deleted) : null;
-  if (c) return { kind: entryKind({ caseId: c.id }, c), why: `사안 「${c.title}」` };
+type Target = Pick<Entry, "text"> & Partial<Pick<Entry, "detail" | "drafts">>;
+export function guessKind(e: Target, wl: Pick<Worklog, "entries" | "routines" | "kindLearn">): KindGuess {
   const key = phraseKey(e.text), learnt = key ? wl.kindLearn?.[key] : undefined;
   if (learnt) return { kind: learnt.kind, why: "전에 고친 같은 표현" };
   if (e.drafts?.length) return { kind: "정기", why: "전표·승인 기록" };
