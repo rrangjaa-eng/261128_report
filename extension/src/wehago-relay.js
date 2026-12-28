@@ -21,14 +21,15 @@ const page = Math.random().toString(36).slice(2, 10);   // 이 화면 표(다시
 // 화면 하나씩 받는 자료만 이 화면에 들고 있다가(조각마다 마지막 것), 누를 [조회]가 없을 때 넘긴다. 분개장·자금계획·카드와 조건·탭을 골라야 하는 인사 화면은 눌러서 받은 것만 쓰므로 들고 있지 않는다.
 const HOLD = [...Object.values(WEHAGO_SCREENS), ...Object.values(CLOSE_SCREENS), ...Object.values(HR_SCREENS)].filter((d) => !d.fill && !d.tab).map((d) => d.source);
 const EARLY_WAIT = 10000;   // 먼저 온 것이 있어도 이만큼은 [조회]를 찾는다(있으면 눌러서 새로 받는다)
-let early = new Map();
+const early = new Map();
 // 이것이 와야 그 화면 자료를 받은 것으로 본다: 초기이월은 계정 목록(bsflist_01)이 꼭 있어야 하고, 딸린 목록만으로는 [조회] 찾기를 멈추지 않는다.
 const isMain = (c, source) => c.source === source && (source !== "wehago_opening" || c.key.split("&")[0] === "bsflist_01");
 const hasEarly = (source) => [...early.values()].some((c) => isMain(c, source));
+const dropEarly = (source) => { for (const [k, c] of early) if (c.source === source) early.delete(k); };
 /** 먼저 온 그 자료를 넘긴다(auto 를 켜고 recent 를 비운 다음에 부른다). 그 뒤 새로 온 조각은 새것을 둔다. */
-function takeEarly(source) {
-  for (const c of early.values()) if (c.source === source && !recent.some((n) => n.source === source && n.key === c.key)) handOver({ ...c, auto: true }, {});
-  early = new Map();
+function takeEarly(source, ok = () => true) {
+  for (const c of early.values()) if (c.source === source && ok(c) && !recent.some((n) => n.source === source && n.key === c.key)) handOver({ ...c, auto: true }, {});
+  dropEarly(source);
 }
 // 진단용: 이 화면에서 온 응답의 주소 끝과 오류 번호(값은 남기지 않음)
 let heard = [];
@@ -43,17 +44,18 @@ window.addEventListener("message", (e) => {
   let source = wehagoSourceOf(m.url);
   if (!source) return;
   hear(m);
-  const hold = HOLD.includes(source) && !auto;
+  // 계정별 거래처 값은 계정 줄을 누르기 전에도 온다(화면이 첫 줄을 스스로 골라 둠). 골라진 줄은 다시 눌러도 오지 않으므로 들고 있는다(0.11.44).
+  const wait = source === "wehago_opening_trade" && openingPhase !== "detail";
+  const hold = wait || (HOLD.includes(source) && !auto);
   const only = AUTO_ONLY_SOURCES.includes(source) && !auto;
   if (only && !hold) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
-  // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 받는다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
-  if (source === "wehago_opening_trade" && openingPhase !== "detail") return;
+  // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 넘긴다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
   if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
   if (hold) early.set(`${source}|${c.key}`, c);
-  if (only) return;
+  if (only || wait) return;
   handOver(c, m);
 });
 function handOver(c, m) {
@@ -209,7 +211,7 @@ async function queryScreen(source, ms, press = true) {
   }, ms) : null;
   if (press && !found) return failed(noScreenError(`[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()} · ${came()})`));
   const b = found && found !== "data" ? found : null;
-  if (b) b.click();
+  if (b) { dropEarly("wehago_opening_trade"); b.click(); }   // 누르기 전 목록의 거래처 값은 새 목록과 섞지 않는다
   for (const t0 = Date.now(); Date.now() - t0 < ms && !main(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
   if (mine()) await settle(() => { dialog = clickLoadDialog() || dialog; return mine(); }, 2000, ms);
   if (!mine() && !press) return { ok: false, clicked: false, dialog, error: `목록이 오지 않았습니다(${came()})` };
@@ -564,6 +566,7 @@ function pressDown(fallback) {
   }
 }
 
+const ROW = 28;   // 계정 표의 줄 높이(px)
 async function queryOpening(ms) {
   openingPhase = "list";
   openingAccts = [];
@@ -590,38 +593,49 @@ async function queryOpening(ms) {
   try {
     if (!accts.length) return { ...r, detail: { ok: false, why: "목록에 계정이 없습니다", trail } };
     const grids = gridCanvases();
-    trail.push({ step: "표", 캔버스: grids.map(({ r: x }) => rect(x)), 계정수: accts.length });
-    // 첫 계정 줄: 왼쪽 표부터 머리글 아래 첫 줄을 누른다(자금계획 화면에서 쓰던 자리 42px, 안 되면 50px). 응답이 어느 계정 것인지 확인되면 그 자리로 정한다.
+    // 창숨음·조회누름·온응답(주소 끝만): 또 못 받으면 창이 가려진 탓인지, 화면이 스스로 연 목록인지 가리려고 남긴다(0.11.44).
+    trail.push({ step: "표", 캔버스: grids.map(({ r: x }) => rect(x)), 계정수: accts.length, 창숨음: !!document.hidden, 조회누름: !!r.clicked, 온응답: [...heard] });
+    // 화면이 스스로 골라 둔 줄의 거래처 값은 이미 와 있다.
+    takeEarly("wehago_opening_trade", (c) => openingAccountOf(c.key, c.rows, accts));
+    if (det().length) { note("먼저 온 것", det()); take(det()); }
+    if (got.size === accts.length) return { ...r, detail: { ok: true, got: [...got], missing: [], trail } };
+    // 첫 계정 줄: 왼쪽 표부터 머리글 아래 첫 줄을 누른다(자금계획 화면에서 쓰던 자리 42px, 안 되면 50px). 이미 골라진 줄은 눌러도 응답이 없으므로(2026-12-01 실제 기록) 그다음은 둘째 줄(70px).
+    // 응답이 어느 계정 것인지 확인되면 그 자리로 정한다.
     let first = null;
     find: for (const [gi, g] of grids.slice(0, 3).entries()) {
-      for (const dy of [42, 50]) {
+      for (const dy of [42, 50, 42 + ROW]) {
         const n0 = det().length, x = g.c.getBoundingClientRect();
         clickAt(g.c, x.x + Math.min(120, x.width / 3), x.y + dy);
         const news = await afterClick(n0, 6000);
-        note("첫 줄 누르기", news, { 표: gi, 높이: dy });
+        note("처음 누르기", news, { 표: gi, 높이: dy });
         take(news);
         const hit = news.find((c) => c.acct);
         if (hit) { first = { g, dy, idx: accts.findIndex((a) => a.code === hit.acct) }; break find; }
       }
     }
     if (!first) return { ...r, detail: { ok: false, why: "계정 줄을 눌러도 계정별 거래처 값이 오지 않았습니다", trail } };
-    // 다음 계정들: 아래 화살표로 줄을 옮기고, 응답이 없으면 그 줄 자리(28px 간격)를 직접 누른다. 어느 계정 것인지는 응답으로 확인한다.
-    for (let i = Math.max(first.idx, 0) + 1; i < accts.length; i++) {
-      if (got.has(accts[i].code)) continue;
-      let n0 = det().length;
-      pressDown(first.g.c);
-      let news = await afterClick(n0, 4000);
-      note(`아래로(${accts[i].code})`, news);
-      take(news);
-      if (got.has(accts[i].code)) continue;
-      const x = first.g.c.getBoundingClientRect(), y = x.y + first.dy + 28 * (i - Math.max(first.idx, 0));
-      if (y > x.y + x.height - 10) continue;
-      n0 = det().length;
+    // 그 줄 자리를 직접 누른다(응답이 확인된 자리에서 줄 높이만큼씩).
+    const pressRow = async (i) => {
+      const x = first.g.c.getBoundingClientRect(), y = x.y + first.dy + ROW * (i - Math.max(first.idx, 0));
+      if (y < x.y + ROW || y > x.y + x.height - 10) return;
+      const n0 = det().length;
       clickAt(first.g.c, x.x + Math.min(120, x.width / 3), y);
-      news = await afterClick(n0, 4000);
+      const news = await afterClick(n0, 4000);
       note(`줄 누르기(${accts[i].code})`, news);
       take(news);
+    };
+    // 다음 계정들: 아래 화살표로 줄을 옮기고, 응답이 없으면 그 줄 자리를 직접 누른다. 어느 계정 것인지는 응답으로 확인한다.
+    for (let i = Math.max(first.idx, 0) + 1; i < accts.length; i++) {
+      if (got.has(accts[i].code)) continue;
+      const n0 = det().length;
+      pressDown(first.g.c);
+      const news = await afterClick(n0, 4000);
+      note(`아래로(${accts[i].code})`, news);
+      take(news);
+      if (!got.has(accts[i].code)) await pressRow(i);
     }
+    // 처음 응답한 줄보다 위에 있던 계정(미리 골라져 있어 건너뛴 첫 줄): 이제 다른 줄이 골라져 있으므로 누르면 온다.
+    for (let i = 0; i < first.idx; i++) if (!got.has(accts[i].code)) await pressRow(i);
     const missing = accts.filter((a) => !got.has(a.code)).map((a) => a.code);
     return { ...r, detail: { ok: got.size > 0, got: [...got], missing, trail } };
   } finally {
