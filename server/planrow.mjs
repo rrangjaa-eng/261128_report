@@ -75,6 +75,15 @@ export function planItemIndex(listParts) {
   return (ym, code) => byMonth.get(ym ?? "")?.get(code) ?? any.get(code) ?? null;
 }
 
+/** 자금계획 줄 기록(planlog.mjs)에서 달마다 그 달 자금계획을 처음 다 받은 시각. 그때 이미 있던 줄은 언제 등록했는지 모른다.
+ *  달을 적기 전의 기록(months 없음)은 그 달 줄이 처음 나온 때로 본다. months 가 있는데 없는 달은 아직 다 받지 못한 달. */
+export function planMonthFirst(log) {
+  if (log.months) return log.months;
+  const first = {};
+  for (const l of Object.values(log.lines)) for (const [at, d] of l.h) { const ym = d.slice(0, 6); if (!first[ym] || at < first[ym]) first[ym] = at; }
+  return first;
+}
+
 /** 자금계획(목록 wehago_plan + 상세 wehago_plan_detail, 받은 자료·백업 extension 칸 꼴) → 줄 열쇠별 지금 줄과 받은 범위.
  *  같은 열쇠가 여러 조각에 있으면 늦게 받은 조각 것. 한 조각 안에 같은 열쇠가 또 있으면 #2, #3…. 0원 줄은 뺀다.
  *  months = 목록 조각이 있는 달(줄이 0이어도) → 그 달 목록의 자금항목(items)과 상세를 받은 자금항목(got). at = 조각을 받은 시각 중 가장 늦은 것. */

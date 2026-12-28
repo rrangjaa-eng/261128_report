@@ -48,6 +48,18 @@ describe("줄 기록 더하기", () => {
     expect(log.lines["101-2026110101"].x).toBeUndefined();
     expect(log.lines["101-2026110101"].h.map((e) => e[0])).toEqual(["t1", "t4"]);
   });
+  it("달마다 자금계획을 처음 다 받은 시각을 남긴다. 자금항목 상세가 빠졌으면 다 받은 때로", () => {
+    const log = emptyLog();
+    mergeSnap(log, extractPlan(bk("t1", M, { "202612/102": [] })), "t1");
+    expect(log.months).toEqual({ "202612": "t1" });
+    mergeSnap(log, extractPlan(bk("t2", M, { "202612/102": [], "202701/102": [row("101", "2026110101", "5", 1)] })), "t2");
+    expect(log.months).toEqual({ "202612": "t1", "202701": "t2" });
+  });
+  it("달을 적기 전의 기록은 그 달 줄이 처음 나온 때로 채운다", () => {
+    const log = { version: 1, from: "t1", at: "t1", last: "", lines: { "9-2026110101": { t: "9", tn: "", f: "102", io: "지급", h: [["t1", "20261226", 1], ["t3", "20270105", 1]] } } };
+    mergeSnap(log, extractPlan(bk("t4", [...M, ["202702", []]], { "202612/102": [], "202701/102": [] })), "t4");
+    expect(log.months).toEqual({ "202612": "t1", "202701": "t3", "202702": "t4" });
+  });
   it("0원 줄은 넣지 않는다", () => {
     expect(Object.keys(extractPlan(bk("t", M, { "202612/102": [row("101", "2026110101", "26", 0)] })).lines)).toEqual([]);
   });
