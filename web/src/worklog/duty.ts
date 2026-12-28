@@ -40,7 +40,7 @@ export function guessRole(e: Target, wl: Learnt): { role: Role | null; why: stri
   const learnt = wl.roleLearn?.[phraseKey(e.text)];
   if (learnt) return { role: learnt.role, why: "전에 고친 같은 표현" };
   const made = madeKind(e);
-  if (made) return { role: made === "전표" ? "직접 처리" : made === "프로젝트 수익 확인" ? "검토" : "최종 승인", why: "전표·승인 기록" };
+  if (made) return { role: made === "전표" || made === "자금계획 등록" ? "직접 처리" : made === "프로젝트 수익 확인" ? "검토" : "최종 승인", why: "전표·승인 기록" };
   let best: { role: Role; at: number; word: string } | null = null;
   for (const [role, re] of ACTS) for (const m of e.text.matchAll(re)) if (!best || m.index > best.at) best = { role, at: m.index, word: m[0] };
   return best ? { role: best.role, why: `「${best.word}」` } : { role: null, why: "맞는 단어 없음" };

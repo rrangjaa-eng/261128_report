@@ -3,7 +3,7 @@ import { esc } from "../report/format";
 import { DUTIES } from "./duty";
 import { buildPage } from "./paper";
 import { WHO_DEFAULT } from "./sheet";
-import { seoulHm } from "../calc/util";
+import { mdPad, seoulHm } from "../calc/util";
 import { AREAS, EVIDENCE_KEYS, entryOrder, nextsOf, srcUrl, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Source, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, units } from "./aggregate";
 import { yearWorks, type Work } from "./draft";
@@ -18,7 +18,7 @@ import { routineLabel, sourceRoutineOf, waitsForSource, wrapUp } from "./measure
 import { nextBizDay, prevBizDay } from "../calc/bizday";
 import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
-import { cnt } from "../calc/money";
+import { amt, cnt } from "../calc/money";
 
 /** 일지 근거 링크(쉼표로 이음): 사이트 안(#)은 같은 창, 밖 주소는 새 창, 주소 없으면 이름만. 일지 목록과 업무 보고가 함께 쓴다. */
 export const evidenceLinks = (xs: readonly Evidence[]) => xs.map((x) => x.url ? `<a href="${esc(x.url)}" target="${x.url.startsWith("#") ? "_self" : "_blank"}" rel="noopener">${esc(x.label)}</a>` : esc(x.label)).join(", ");
@@ -214,6 +214,7 @@ export const missField = (msg: string): string => MISS_FIELD.find(([k]) => msg.i
 export function draftProof(d: Draft, lg: Ledger | null): string {
   if (d.vouchers) return voucherList(d.vouchers, lg);
   if (d.projs) return `<details class="wl-vlist no-print"><summary>프로젝트 ${cnt(d.projs.length)}건 보기</summary>${grid(["번호", "행사명", "팀", "견적금액|n", "실행가|n", "수익률|n"], d.projs.map((p) => `<tr><td class="d">${esc(p.no)}</td><td>${esc(p.name || "—")}</td><td>${esc(p.team || "—")}</td><td class="n">${esc(p.quote || "—")}</td><td class="n">${esc(p.cost || "—")}</td><td class="n">${esc(p.rate || "—")}</td></tr>`))}<p class="note">인트라넷에 승인 시각이 없어, 자료를 받아 승인을 처음 확인한 날로 적습니다.</p></details>`;
+  if (d.plans) return `<details class="wl-vlist no-print"><summary>자금계획 ${cnt(d.plans.length)}건 보기</summary>${grid(["거래처", "구분", "예정일", "금액|n", "등록"], d.plans.map((p) => `<tr><td>${esc(p.partner || "—")}</td><td class="d">${esc(p.io || "—")}</td><td class="d">${mdPad(p.due)}</td><td class="n">${amt(p.amount)}</td><td>${p.was ? `예정일 변경(${mdPad(p.was)}에서)` : "새 등록"}</td></tr>`))}<p class="note">위하고에 등록 시각이 없어, 자료를 받아 처음 확인한 날로 적습니다.</p></details>`;
   const xs = d.pays ?? [];
   return `<details class="wl-vlist no-print"><summary>지급요청 ${cnt(xs.length)}건 보기</summary>${grid(["번호", "거래처", "행사명", "금액|n"], xs.map((p) => `<tr><td class="d">${esc(p.no)}</td><td>${esc(p.partner || "—")}</td><td>${esc(p.event || "—")}</td><td class="n">${esc(p.amount || "—")}</td></tr>`))}<p class="note">인트라넷에 승인 시각이 없어, 자료를 받아 승인을 처음 확인한 날로 적습니다.</p></details>`;
 }

@@ -48,6 +48,7 @@ import { mountWatch } from "./watch/ui";
 import { writeNotesKind } from "./watch/notesForm";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
+import { planLogSource } from "./planchg/log";
 import { factsFrom } from "./worklog/facts";
 import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
 import { type RawRow } from "./calc/journal";
@@ -108,7 +109,10 @@ const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(
   () => taxForReport(closingModel?.schedule ?? []), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!, logScrim = document.getElementById("log-scrim")!;
+// 자금계획 줄 기록: 자금계획 변동과 업무일지(자금계획 등록)가 함께 쓴다.
+const planLogs = planLogSource();
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
+  planLog: planLogs,
   onChange: () => { const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); drawToday(); void recalc("worklog"); },   // 경영 살핌 운영 효율 마가 업무일지를 셈
   // 일지 적기 서랍: 어느 화면에서든 열고, 저장하면 닫고 한 줄 알림(지금 화면을 떠나지 않음)
   drawer: { body: document.getElementById("log-drawer-body")!,
@@ -243,7 +247,7 @@ const watch = mountWatch(document.getElementById("watch")!, {
   refresh: () => recalc("notes"),
 });
 // 자금계획 변동(#pchg): 지난 주간 보고·처음 기록 ↔ 지금(서버 줄 기록 /api/planlog + 주간 보고 모델).
-const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul(), week: () => reportPage.nowModel("week") });
+const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul(), week: () => reportPage.nowModel("week"), log: planLogs });
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
