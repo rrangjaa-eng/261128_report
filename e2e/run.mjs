@@ -1334,6 +1334,17 @@ async function navChecks(page, log, vp) {
     if (process.env.E2E_SHOTS) await box.screenshot({ path: `${OUT}wl_day_vouchers_${vp.name}.png` });
     await page.emulateMedia({ media: "print" });
     if (await box.isVisible()) problems.push("전표 내역이 인쇄에 나옴");
+    await page.emulateMedia({ media: null });
+    // 전표 내역만 인쇄(사용자 2026-12-28 「전표 내역만 출력할 수 있는 방법이 있어?」): 화면이 몇 줄만 보이든 종이에는 모든 줄, 업무 보고는 없음.
+    await page.evaluate(() => { window.__print = window.print; window.print = () => { window.__sheet = document.querySelector("#print-sheet")?.outerHTML ?? ""; }; });
+    await box.locator("[data-vprint]").click(); await page.waitForTimeout(200);
+    const left = await page.locator("#print-sheet").count();
+    await page.evaluate(() => { window.print = window.__print; if (window.__sheet) { document.body.insertAdjacentHTML("beforeend", window.__sheet); document.body.classList.add("print-sheet-on"); } });
+    await page.emulateMedia({ media: "print" });
+    const p = await page.evaluate(() => { const s = document.querySelector("#print-sheet"), trs = [...(s?.querySelectorAll("tbody tr") ?? [])]; return { vis: trs.filter((x) => x.offsetParent).length, others: [...document.body.children].filter((x) => x !== s && x.offsetParent).length, over: Math.max(0, ...[...(s?.querySelectorAll(".grid") ?? [])].map((t) => t.scrollWidth - s.clientWidth)), px: Math.min(99, ...trs.map((x) => parseFloat(getComputedStyle(x.cells[0]).fontSize))), title: s?.querySelector("h1")?.textContent }; });
+    if (left || p.vis !== r.all || p.others || p.over > 1 || p.px < 12 || p.title !== "전표 내역") problems.push(`전표 내역 인쇄 ${JSON.stringify({ ...p, all: r.all, left })}`);
+    if (process.env.E2E_SHOTS && vp.name === "pc") { await page.emulateMedia({ media: null }); await page.pdf({ path: `${OUT}wl_voucher_sheet.pdf`, preferCSSPageSize: true }); }
+    await page.evaluate(() => { document.querySelector("#print-sheet")?.remove(); document.body.classList.remove("print-sheet-on"); });
     await page.emulateMedia({ media: null }); await box.locator(":scope > summary").click();
     await page.locator('[data-rk="week"]').click(); await page.waitForTimeout(200);
     if (await page.locator(".wl-detail").count()) problems.push("주간에 전표 내역이 보임");

@@ -1,9 +1,10 @@
-// 전표 내역 표(본인 화면에만, 인쇄 안 됨): 확인할 줄의 근거와, 일일 업무 보고 아래 「전표 내역」이 함께 쓴다. 모두 분개장 원문 값 그대로.
+// 전표 내역 표(본인 화면에만. 업무 보고 인쇄에는 안 나오고, 「전표 내역 인쇄」로 따로 뽑는다): 확인할 줄의 근거와, 일일 업무 보고 아래 「전표 내역」이 함께 쓴다. 모두 분개장 원문 값 그대로.
 import type { Ledger, VoucherFact } from "./ledger";
 import type { LedgerEdit, Worklog } from "./model";
 import { esc } from "../report/format";
 import { mdDot } from "../calc/util";
 import { grid } from "../report/docs";
+import { periodLabel } from "./aggregate";
 import { amt, cnt } from "../calc/money";
 import { dayVouchers, seoul } from "./flow";
 
@@ -33,4 +34,10 @@ export function dayVouchersHtml(wl: Worklog, lg: Ledger | null, day: string): st
   const es = (wl.ledgerEdits ?? []).filter((e) => seoul(e.at)[0] === day), sum = (k: "changed" | "removed") => es.reduce((n, e) => n + e[k].length, 0), fixed = sum("changed"), gone = sum("removed");
   return (xs.length ? `<h3 class="wl-h3">입력한 전표 ${cnt(xs.length)}건</h3>${table(xs)}` : "")
     + (fixed + gone ? `<h3 class="wl-h3">고친·지운 전표 ${cnt(fixed + gone)}건(고침 ${cnt(fixed)}건, 지움 ${cnt(gone)}건)</h3>${editTable(es)}` : "");
+}
+
+/** 「전표 내역 인쇄」 종이: 화면과 같은 표의 모든 줄. 단추·설명 문구는 싣지 않는다. 전표가 없으면 빈 글자. */
+export function dayVouchersSheet(wl: Worklog, lg: Ledger | null, day: string): string {
+  const body = dayVouchersHtml(wl, lg, day).replace(/<p class="note">.*?<\/p>/g, "");
+  return body && `<article class="kdoc wl-vsheet"><header class="kdoc-head"><h1 class="kdoc-title">전표 내역</h1></header><p>${periodLabel("day", day, day)} 입력 기준</p>${body}</article>`;
 }

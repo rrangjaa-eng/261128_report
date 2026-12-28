@@ -19,7 +19,8 @@ import { bindCandidates, completeTodoWith, dupOf, mergeDone, partTodo, editTodo,
 import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
-import { dayVouchersHtml } from "./voucherPart";
+import { dayVouchersHtml, dayVouchersSheet } from "./voucherPart";
+import { printSheet } from "../closing/printsheet";
 import { minutesOf, timeFixHtml, timeHtml } from "./timePart";
 import { setMinutes } from "./worktime";
 import { guessType, setType, type WorkType } from "./worktype";
@@ -432,7 +433,8 @@ ${us.length ? `<ul class="wl-list wl-cases" data-page="case">${us.map(row).join(
   function reportPart() {
     const t = today(), { start, end } = periodOf(rKind, rDate), rs = reportsOf(rKind, start), r = curReport();
     // 그날 입력·고친·지운 전표(사용자 2026-12-28 하루 흐름을 없애며 옮김). 초안이 없어도 볼 수 있다.
-    const vouchers = rKind === "day" ? foldHtml("전표 내역 보기(본인 화면에만, 인쇄 안 됨)", dayVouchersHtml(wl, getLedger(), start)) : "";
+    const vs = rKind === "day" ? dayVouchersHtml(wl, getLedger(), start) : "";
+    const vouchers = foldHtml("전표 내역 보기(업무 보고 인쇄에는 안 나옴)", vs && `<p class="wl-vprint"><button type="button" class="tool-btn" data-vprint>전표 내역 인쇄</button></p>${vs}`);
     const ch = periodChoices(t), nextStart = addDays(end, 1);
     const kinds = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${(["day", "week", "month", "year"] as const).map((k) => `<a href="#log/report" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</a>`).join("")}</div>`;
     const stepper = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
@@ -803,7 +805,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       await pick({ move: i, to: ds.up ? i - 1 : i + 1 });
     } else if (ds.pickauto !== undefined) { await pick("auto");
     } else if (ds.pickout !== undefined) { await pick({ key: ds.pickout, on: false });
-    } else if (ds.ract) {
+    } else if (ds.vprint !== undefined) printSheet(dayVouchersSheet(wl, getLedger(), periodOf(rKind, rDate).start));
+    else if (ds.ract) {
       const r = curReport();
       if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, newId("r", new Date()), now)); await commit(wl, "초안을 만들었습니다."); }
       else if (!r) return;
