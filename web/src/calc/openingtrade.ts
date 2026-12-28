@@ -165,7 +165,8 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
     const more = openingByTrade(rest, prevLines, null, prevStart);
     return { rows: [...done, ...more.rows], split: [...split, ...more.split], kept: [...kept, ...more.kept] };
   }
-  if (!prevLines?.length) return { rows: openingRows, split, kept };
+  // 작년 분개장이 없으면(null) 나누지 않는다. 받았는데 전표가 한 줄도 없으면 작년 초 거래처별 잔액이 그대로 이어진 것이다(그 잔액을 모르면 나눌 것이 없다).
+  if (!prevLines || (!prevLines.length && !prevStart?.size)) return { rows: openingRows, split, kept };
   // 작년 원장: 계정코드(다섯 자리) → 거래처 → 차변 − 대변. 초기이월에 있는 계정을 모두 본다.
   const codes = new Set(openingRows.map((r) => str(r.cd_acctit)));
   const net = netByTrade(prevLines, (c) => codes.has(c), prevStart);

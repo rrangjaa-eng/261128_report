@@ -235,6 +235,32 @@ describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 
       expect(got(correct(all), "20271230").map).toEqual(truth(2027));
     });
   });
+  it("전표가 한 줄도 없는 해가 끼어도(쉰 해) 거래처별 잔액이 그대로 이어진다", () => {
+    const all: Captures = {};
+    put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));
+    put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", []);
+    put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+    put(all, "wehago_opening", "bsflist_01&gisu=3", "2027-01-06T00:00:00Z", listOf(2026).map((r) => ({ ...r, gisu: "3" })));
+    put(all, "wehago_journal", jkey(2027, 3), "2027-12-30T00:00:00Z", rowsOfYear(2027));
+    // 2028년 초기이월을 받을 때 작년 자리에 보관하는 2027년 초 거래처별 값 = 2026년 초 그대로.
+    put(all, "wehago_opening", "bsflist_01&gisu=4", "2028-01-06T00:00:00Z", listOf(2028));
+    expect(new Map(all.wehago_opening_trade_prev!.parts["10800"]!.rows.map((r) => [`10800|${String(r.cd_trade).replace(/^0+/, "")}`, r.mn_tr]))).toEqual(new Map([...truth(2026)].filter(([k]) => k.startsWith("10800"))));
+  });
+  it("앞 해 초 거래처별 값의 근거(재작년 분개장)를 늦게 고쳐 받으면, 그것으로 만든 값의 때도 늦어진다(클라우드의 옛 값에 밀리지 않게)", () => {
+    const at = (when: string) => {
+      const all: Captures = {};
+      put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));
+      put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", journalOf(2026));
+      put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+      put(all, "wehago_opening", "bsflist_01&gisu=3", "2027-01-06T00:00:00Z", listOf(2027));
+      put(all, "wehago_journal", jkey(2027, 3), "2027-12-30T00:00:00Z", journalOf(2027));
+      all.wehago_journal_prev!.parts[jkey(2025, 1)]!.at = when;
+      put(all, "wehago_opening", "bsflist_01&gisu=4", "2028-01-06T00:00:00Z", listOf(2028));
+      return all.wehago_opening_trade_prev!.parts["10800"]!.at;
+    };
+    expect(at("2026-02-01T00:00:00Z")).toBe("2027-01-06T00:00:00Z");
+    expect(at("2027-12-31T00:00:00Z")).toBe("2027-12-31T00:00:00Z");
+  });
   it("백업에서 되돌린 자료로 만든 값은 되돌린 때를 따른다(클라우드의 옛 값에 밀리지 않게)", () => {
     const all: Captures = {};
     put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));

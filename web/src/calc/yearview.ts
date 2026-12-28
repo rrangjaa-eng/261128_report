@@ -149,8 +149,9 @@ function openingAt(y: string, open: ReturnType<typeof openingsByYear>, js: Map<s
   if (!j) return got;
   const before = openingAt(py, open, js), jRows = j.part.rows as RawRow[];
   const chain = tradeChainOf(before.main && { rows: before.main.part.rows as RawRow[], trades: tradesOf(before.trades) }, !!main && openingPartGisu(main.key, main.part) === "2");
-  // 만든 값의 때 = 쓴 자료 중 가장 늦은 때(백업에서 되돌린 것은 되돌린 때: 합치기가 견주는 때와 같게).
-  const at = (...es: Entry[]) => es.map((e) => e.part.put || e.part.at).sort().at(-1)!;
+  // 만든 값의 때 = 쓴 자료(앞 해 초기이월·거래처별 값까지) 중 가장 늦은 때(백업에서 되돌린 것은 되돌린 때: 합치기가 견주는 때와 같게).
+  const used = [j, ...(before.main ? [before.main] : []), ...before.trades];
+  const at = (...es: Entry[]) => [...used, ...es].map((e) => e.part.put || e.part.at).sort().at(-1)!;
   const tradeEntries = (t: Map<string, RawRow[]>, when: string, 근거: string) => [...t].map(([code, rows]) => siteEntry(code, when, rows, { 근거, 계정코드: code }));
   // 앞 해 초기이월이 0원 목록뿐이면(그 해도 이월 전에 받음) 앞 해 말 잔액을 알 수 없다. 첫 회계연도(1기)만 정말 0원이다.
   const canCarry = !!before.main && (isReal(before.main) || openingPartGisu(before.main.key, before.main.part) === "1");
@@ -159,10 +160,10 @@ function openingAt(y: string, open: ReturnType<typeof openingsByYear>, js: Map<s
   const recount = bySite(main ?? j) && canCarry && !held.length;   // 계정 금액도 사이트가 센 것이면 통째로 다시 센다
   if (isReal(main) && !recount) {
     const made = ledgerTrades(main!.part.rows as RawRow[], normalizeJournal(jRows).lines, tradesOf(held), chain);
-    return { ...got, held, trades: [...held.filter((e) => !made.has(tradePartCode(e.key, e.part) ?? "")), ...tradeEntries(made, at(main!, j), `${py}년 초 거래처별 잔액 + ${py}년 전표`)] };
+    return { ...got, held, trades: [...held.filter((e) => !made.has(tradePartCode(e.key, e.part) ?? "")), ...tradeEntries(made, at(main!), `${py}년 초 거래처별 잔액 + ${py}년 전표`)] };
   }
   if (!before.main || !canCarry) return got;
-  const carried = carryForward(before.main.part.rows as RawRow[], jRows, chain), when = at(before.main, j), 근거 = `${py}년 초기이월 + ${py}년 전표`;
+  const carried = carryForward(before.main.part.rows as RawRow[], jRows, chain), when = at(), 근거 = `${py}년 초기이월 + ${py}년 전표`;
   const made = siteEntry(`bsflist_01&gisu=site-${y}`, when, carried.whole, { 근거 });
   return { list: [made], main: made, trades: tradeEntries(carried.trades, when, 근거), held: [], carried };
 }

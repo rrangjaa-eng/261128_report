@@ -100,9 +100,9 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const lines = normalizeJournal(inp.journalRows).lines;
   const asOf = nowBookDate(lines, inp.trial?.asOf, today, { book: inp.bookDay, trial: inp.trial?.day });
   if (!asOf) return null;
-  const prev = prevYearJournal(inp.prevJournalRows ?? null, +asOf.slice(0, 4)).lines ?? [];
+  const prevBook = prevYearJournal(inp.prevJournalRows ?? null, +asOf.slice(0, 4)).lines, prev = prevBook ?? [];
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
-  const openingAll = bookOpeningByTrade(inp, prev).rows;
+  const openingAll = bookOpeningByTrade(inp, prevBook).rows;
   const plan = openPlan(planItems(withPlanDirection(raw)).items, asOf, { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev, bookDay: inp.bookDay, planDay: inp.planDay });
   const to = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   const tax = taxPayments(lines, plan, asOf, to, opening, openingAll.length ? openingAll : null, prev);
