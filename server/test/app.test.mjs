@@ -1,3 +1,4 @@
+import { WORKLOG_FORMAT } from "../worklog-format.mjs";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -154,10 +155,19 @@ describe("/api/worklog", () => {
     const h = { "x-test": "me", "x-worklog-generation": "0" };
     expect((await fetch(url, { method: "PUT", headers: h, body: "{}" })).status).toBe(403);
     expect((await fetch(url, { method: "PUT", headers: { ...h, "x-report-save": "1", origin: "https://evil.example" }, body: "{}" })).status).toBe(403);
-    const ok = await fetch(url, { method: "PUT", headers: { ...h, "x-report-save": "1" }, body: "{\"a\":1}" });
+    const ok = await fetch(url, { method: "PUT", headers: { ...h, "x-report-save": "1", "x-worklog-format": String(WORKLOG_FORMAT) }, body: "{\"a\":1}" });
     expect(ok.status).toBe(200);
     expect(puts).toEqual([["{\"a\":1}", "0"]]);
     expect((await fetch(url, { method: "DELETE", headers: h })).status).toBe(405);
+  });
+  it("배포 전에 열어 둔 창은 읽기만 한다: 저장 꼴이 옛것이면 받지 않고 새로 고침을 알린다", async () => {
+    const n = puts.length, h = { "x-test": "me", "x-worklog-generation": "0", "x-report-save": "1" };
+    for (const f of [{}, { "x-worklog-format": String(WORKLOG_FORMAT - 1) }, { "x-worklog-format": "x" }]) {
+      const r = await fetch(url, { method: "PUT", headers: { ...h, ...f }, body: "{}" });
+      expect(r.status).toBe(426); expect((await r.json()).error).toContain("새로 고");
+    }
+    expect(puts).toHaveLength(n);
+    expect((await fetch(url, { headers: { "x-test": "me" } })).status).toBe(200);
   });
 });
 

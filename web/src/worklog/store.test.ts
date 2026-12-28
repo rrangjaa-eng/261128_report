@@ -1,3 +1,4 @@
+import { WORKLOG_FORMAT } from "../../../server/worklog-format.mjs";
 import { describe, expect, it } from "vitest";
 import { memoryBackend } from "../localstore";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
@@ -186,6 +187,24 @@ describe("일지 저장(테스트 자료)", () => {
     const r = await st.save({ ...emptyWorklog(), entries: [e("n", "t")] });
     expect(r.note).toContain("못 보냈습니다");
     expect(puts).toBe(1);
+  });
+});
+
+describe("저장 꼴이 옛것인 창(배포 전에 열어 둔 창)", () => {
+  it("저장할 때 저장 꼴의 판을 보낸다. 서버가 받지 않아도 적은 것은 이 브라우저에 남고, 새로 고친 창이 서버 것과 합쳐 보낸다", async () => {
+    let need = WORKLOG_FORMAT + 1, server: { data: Worklog; gen: number } = { data: { ...emptyWorklog(), entries: [e("s", "t1")] }, gen: 5 };
+    const fake = (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) return Response.json({ data: server.data, generation: String(server.gen) });
+      const h = o.headers as Record<string, string>;
+      if (!(Number(h["x-worklog-format"]) >= need)) return Response.json({ error: "새로 고쳐 주세요" }, { status: 426 });
+      if (h["x-worklog-generation"] !== String(server.gen)) return Response.json({ data: server.data, generation: String(server.gen) }, { status: 409 });
+      server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 }; return Response.json({ generation: String(server.gen) });
+    }) as typeof fetch;
+    const db = memoryBackend(), stale = makeWorklogStore(db, fake), { wl } = await stale.load();
+    const r = await stale.save({ ...wl, entries: [...wl.entries, e("a", "t2")] });
+    expect(r.note).toContain("새로 고쳐 주세요"); expect(r.wl.entries.map((x) => x.id)).toContain("a"); expect(server.gen).toBe(5);
+    server = { data: { ...server.data, entries: [...server.data.entries, e("b", "t3")] }, gen: 6 }; need = WORKLOG_FORMAT;
+    expect((await makeWorklogStore(db, fake).load()).wl.entries.map((x) => x.id).sort()).toEqual(["a", "b", "s"]); expect(server.data.entries).toHaveLength(3);
   });
 });
 

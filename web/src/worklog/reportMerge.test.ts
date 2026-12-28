@@ -224,6 +224,12 @@ describe("세 번째 코드 검토(2026-12-28)에서 나온 경우", () => {
     const r = dg(start(), (d) => ({ ...d, topics: [], steps: [], open: [], sum: ["처음"] }), 1), old = oldWindow(r, (d) => ({ ...d, sum: ["옛 창"] }), 6);
     expect(read(both(old, dg(r, (d) => ({ ...d, sum: ["앞서 고침"] }), 5))).sum).toEqual(["옛 창"]);
   });
+  it("직접 쓴 주제와 초안 주제가 섞인 보고서를 옛 창이 고쳐도, 직접 쓴 주제가 둘이 되거나 지운 것이 돌아오지 않는다", () => {
+    const mix = both(wrote((d) => ({ ...d, topics: [{ name: "내 주제", ids: ["e4"], k: "@e4" }] }), 1), from(draft, topic(0, { what: "고침" }), 2)), other = line(mix, 0, "딴 줄", 5), names = (r: Report) => read(r).topics.map((t) => t.name).sort();
+    expect(names(mix)).toEqual(["가", "나", "내 주제"]);
+    expect(names(both(oldWindow(mix, (d) => ({ ...d, sum: ["옛 창"] }), 6), other))).toEqual(["가", "나", "내 주제"]);
+    expect(names(both(oldWindow(mix, (d) => ({ ...d, topics: d.topics.filter((t) => t.name !== "내 주제") }), 6), other))).toEqual(["가", "나"]);
+  });
   it("예전 글에 체크만 해도 그 뒤 옛 창에서 고친 글로 보지 않는다", () => {
     const { digest: _d, ...none } = start(), r: Report = { ...none, digest: { ...draft, touched: T(1) } as ReportDigest }, a = pick(r, { key: "e:e1", on: true }, 2);
     expect(read(both(a, dg(start(), topic(0, { what: "새 창" }), 3))).topics[0]!.what).toBe("새 창");
@@ -261,7 +267,7 @@ const oldOne = (d: (n: number) => number, n: number): Report => {
 };
 describe.each([["같은 초안", 0], ["직접 쓴 글과 서로 다른 초안 둘", 1], ["칸마다의 때가 없는 예전 저장본", 2], ["예전 저장본과 새것", 3], ["배포 전에 열어 둔 옛 창", 4]] as const)("여러 PC에서 아무렇게나 고치고 아무 차례로 합쳐도 같은 보고서가 된다: %s", (_n, mixed) => it.each([0, 1, 2, 3, 4, 5])("%i", (part) => {
   for (let seed = part * 50 + 1; seed <= part * 50 + 50; seed++) {
-    const d = dice(seed), pcs = mixed === 4 ? [start(), start(), d(2) ? oldOne(d, 1) : start()] : mixed === 3 ? [oldOne(d, 1), d(2) ? oldOne(d, 2) : wrote((x) => ({ ...x, sum: ["직접"] }), 1), from([draft, later2][d(2)]!, topic(0, { what: "고침" }), 1)] : mixed === 2 ? [oldOne(d, 1), oldOne(d, 2), oldOne(d, 3)] : mixed ? [wrote((x) => ({ ...x, sum: ["직접"], topics: [{ name: "내 주제", ids: ["e1", "e4"], k: "@e1" }] }), 1), from(draft, topic(0, { what: "고침" }), 1), from(later2, topic(1, { what: "새 고침" }), 1)] : [start(), start(), start()]; let n = 1;
+    const d = dice(seed), pcs = mixed === 4 ? [start(), d(2) ? wrote((x) => ({ ...x, topics: [{ name: "내 주제", ids: ["e1", "e4"], k: "@e1" }] }), 1) : start(), d(2) ? oldOne(d, 1) : start()] : mixed === 3 ? [oldOne(d, 1), d(2) ? oldOne(d, 2) : wrote((x) => ({ ...x, sum: ["직접"] }), 1), from([draft, later2][d(2)]!, topic(0, { what: "고침" }), 1)] : mixed === 2 ? [oldOne(d, 1), oldOne(d, 2), oldOne(d, 3)] : mixed ? [wrote((x) => ({ ...x, sum: ["직접"], topics: [{ name: "내 주제", ids: ["e1", "e4"], k: "@e1" }] }), 1), from(draft, topic(0, { what: "고침" }), 1), from(later2, topic(1, { what: "새 고침" }), 1)] : [start(), start(), start()]; let n = 1;
     const acts: ((r: Report, n: number) => Report)[] = [
       (r, n) => line(r, d(4), `글 ${n}`, n), (r, n) => pick(r, { key: `e:e${d(4) + 1}`, on: d(2) === 0 }, n), (r, n) => (r.picks && r.picks.length > 1 ? pick(r, { move: 0, to: 1 }, n) : r),
       (r, n) => dg(r, topic(d(3), { [["title", "what", "mean"][d(3)]!]: d(3) ? `글 ${n}` : undefined }), n), (r, n) => dg(r, (x) => ({ ...x, sum: [d(2) ? `문장 ${n}` : "", x.sum[1] ?? ""] }), n),

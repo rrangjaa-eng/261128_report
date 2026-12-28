@@ -1,6 +1,7 @@
 // 업무일지 저장: 서버(/api/worklog → 본인 버킷). 휴대폰·PC가 같은 일지를 본다.
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
+import { WORKLOG_FORMAT } from "../../../server/worklog-format.mjs";
 import { changeStored, type Backend } from "../localstore";
 import { mergeDrafts } from "./reportMerge";
 import { emptyWorklog, mergeTodo, newer, readWorklog as readRaw, type Entry, type Report, type Worklog } from "./model";
@@ -165,7 +166,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     return { wl: v, gen: String(j.generation) };
   }
   async function put(v: PendingLog, conflicts = 0): Promise<string> {
-    const r = await fetchFn("/api/worklog", { method: "PUT", headers: { "content-type": "application/json", "x-report-save": "1", "x-worklog-generation": gen }, body: JSON.stringify(v) });
+    const r = await fetchFn("/api/worklog", { method: "PUT", headers: { "content-type": "application/json", "x-report-save": "1", "x-worklog-generation": gen, "x-worklog-format": String(WORKLOG_FORMAT) }, body: JSON.stringify(v) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && conflicts < 2) {
       // 서버 일지를 못 읽으면(모양 이상) 합치지 않는다 — 빈 일지와 합쳐 서버 것을 덮어쓰지 않게(검토 2026-11-30).

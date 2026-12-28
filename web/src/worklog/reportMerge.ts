@@ -108,6 +108,7 @@ function cellsOf(r: Report, d: ReportDigest | null): { c: Cells; s: Stamps } {
   const was = old(lastAt(r)), L = layerOf(d), late = !!d && byOldWindow(r, d, r.cells ?? {}), lump = late || (!!d?.touched && !LAYERS.some((l) => r.cells?.[`${l}/touched`]));
   const s: Stamps = lump ? drop(r.cells ?? {}, isDigest) : { ...r.cells }, from = `${L}/from`;
   if (lump) s[`${L}/touched`] = { at: late ? d!.touched : old(d!.touched), del: true };
+  if (late && L === "dg") for (const p of [...Object.keys(r.cells ?? {}), ...Object.keys(r.hold ?? {})]) if (p.startsWith("my/") && !isNote(p)) s[p] = { at: d!.touched, del: true };   // 옛 창의 글은 두 벌을 한 벌로 편 것이다. 버리기만 하면 다른 PC에 남은 직접 쓴 글이 새것처럼 다시 붙는다
   if (late && (d!.off || s.off)) s.off = { at: d!.touched, ...(d!.off ? {} : { del: true }) };
   for (const p of Object.keys(plainCells(r, d))) if (!p.startsWith("edit/") && !s[p]) s[p] = { at: was };
   const c = allCells(lump ? { ...r, hold: drop(r.hold ?? {}, isDigest) } : r, d, s); if (lump) c[from] = late ? lateFrom(d!.touched) : old(d!.touched);
