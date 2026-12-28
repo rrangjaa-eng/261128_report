@@ -1,7 +1,7 @@
 // 손익·세금 › 「경영 살핌」(새 배치, 사용자 승인 2026-12-26): 작년 같은 기간보다 달라진 것을 표 한 장으로.
 // 보기 셋: 달라진 것(처음) · 모두 · 직접 적는 값. 줄을 누르면 자세히 표, 그 표의 줄을 누르면 왜 늘었는지. 숫자·확인할 것·까닭은 calc/watch.ts buildWatch 하나(여기서는 그리기만).
-import { bigChange, NOTE_SPECS, type NoteKind, type Watch, type WatchCol, type WatchDetail, type WatchNotes, type WatchRow, type WatchUnit } from "../calc/watch";
-import { amt, cnt, pct, signedAmt, signedPct, signedPctPt, withUnit } from "../calc/money";
+import { bigChange, NOTE_SPECS, type NoteKind, type Watch, type WatchCell, type WatchCol, type WatchDetail, type WatchNotes, type WatchRow, type WatchTable, type WatchUnit } from "../calc/watch";
+import { amt, cnt, eok, pct, signedAmt, signedEok, signedPct, signedPctPt, signedWonT, withUnit, wonT } from "../calc/money";
 import { ftAttrs, ftWrap } from "../report/filterTable";
 import { esc } from "../report/format";
 import { caret, ghName, nTd, pair, sheetBox, th, type Span } from "../report/sheet";
@@ -13,6 +13,7 @@ export interface WatchCtx {
   /** 직접 적은 값. 못 읽었으면 null. */ notes: WatchNotes | null;
   year: string; /** 견주는 마지막 달. */ to: number; /** 마감한 마지막 달(고를 수 있는 끝). */ last: number;
   /** 막 저장한 종류와 알림. */ saved: { kind: NoteKind; msg: string } | null;
+  /** 까닭 표의 금액을 원 단위로 보는지(아니면 만 원 단위). */ won: boolean;
 }
 
 /** 예전 화면의 항목 이름. 그 이름으로 찾아도 나온다. */
@@ -88,15 +89,27 @@ export function renderWatch(c: WatchCtx): string {
 
 // ───────── 펼친 줄 ─────────
 
-const cellText = (v: string | number | null, c: WatchCol) => (v === null ? "—" : typeof v === "string" || c.unit === null ? esc(String(v)) : unitText(v, c.unit));
+const nameOf = (v: WatchCell) => (v !== null && typeof v === "object" ? v.t : String(v ?? "—"));
 const partOf = (c: WatchCol) => (c.part ? ` data-part="${esc(c.part)}"` : c.unit === null ? "" : ' data-part=""');   // "" = 합계 칸(이름 칸은 늘 보여 묶음 없음)
-/** 표에서 「주의」 붙은 줄의 까닭(calc/watch.ts 가 쓴 것 그대로) — 표 바로 위에 한 줄씩. */
-const flagList = (d: Pick<WatchDetail, "rows">): string => { const li = d.rows.flatMap((l) => (l.flag ? [`<li><b>${esc(String(l.cells[0] ?? ""))}</b> ${esc(l.why)}</li>`] : [])).join(""); return li ? `<ul class="w-flags">${li}</ul>` : ""; };
-/** 휴대폰은 줄마다 쌓기(.ft-stack). pk = 보던 쪽을 기억하는 이름(항목·고른 줄마다 다르게). pick 이 undefined 면 줄을 고를 수 없는 표. */
-const table = (cls: string, pk: string, d: Pick<WatchDetail, "cols" | "rows">, pick?: string | null) =>
-  `${flagList(d)}<div class="w-box ft-stack"><table class="${cls}" data-pk="${esc(pk)}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}${partOf(c)}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
-    `<tr data-ft-row${pick === undefined ? "" : ` class="pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"`}>${l.cells.map((v, i) => { const c = d.cols[i]!, t = cellText(v, c);
-      return c.unit === null ? `<td class="c-name" title="${t}"${i ? ` data-l="${esc(c.label)}"` : ""}>${i === 0 && l.flag ? `<span class="tag">${esc(l.flag)}</span> ` : ""}${t}</td>` : `<td class="n" data-l="${esc(c.label)}"${partOf(c)}>${t}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+interface TableOpt { /** undefined 면 줄을 고를 수 없는 표 */ pick?: string | null; /** 금액을 만 원 단위로 줄여 보이고 원 단위는 칸에 올리면 보이게 */ short?: boolean }
+function cellHtml(v: WatchCell, c: WatchCol, first: boolean, flag: string | null, short: boolean): string {
+  if (c.unit !== null) {
+    const won = short && c.unit === "원" && typeof v === "number";
+    return `<td class="n" data-l="${esc(c.label)}"${partOf(c)}${won ? ` title="${wonT(v)}">${eok(v)}` : `>${typeof v === "number" || v === null ? unitText(v, c.unit) : esc(nameOf(v))}`}</td>`;
+  }
+  const o = v !== null && typeof v === "object" ? v : null, small = o?.sub ?? (o?.up === undefined ? "" : short ? signedEok(o.up) : signedAmt(o.up));
+  return `<td class="c-name" title="${esc(nameOf(v))}${o?.up === undefined ? "" : ` ${signedWonT(o.up)}`}"${first ? "" : ` data-l="${esc(c.label)}"`}>${first && flag ? `<span class="tag">${esc(flag)}</span> ` : ""}${esc(nameOf(v))}${small ? `<small>${esc(small)}</small>` : ""}</td>`;
+}
+/** 휴대폰은 줄마다 쌓기(.ft-stack). pk = 보던 쪽을 기억하는 이름(항목·고른 줄마다 다르게). 「주의」 줄은 노란 줄(.nd). */
+const table = (cls: string, pk: string, d: Pick<WatchTable, "cols" | "rows">, { pick, short = false }: TableOpt = {}) =>
+  `<div class="w-box ft-stack"><table class="${cls}" data-pk="${esc(pk)}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}${partOf(c)}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) => {
+    const k = [pick === undefined ? "" : "pick", l.key === pick ? "is-sel" : "", l.flag ? "nd" : ""].filter(Boolean).join(" ");
+    return `<tr data-ft-row${k ? ` class="${k}"` : ""}${pick === undefined ? "" : ` data-pick="${esc(l.key)}" tabindex="0"`}>${l.cells.map((v, i) => cellHtml(v, d.cols[i]!, i === 0, l.flag, short)).join("")}</tr>`; }).join("")}</tbody></table></div>`;
+/** 표 위: 「주의」를 정한 비교 한 줄(한 번만)과, 까닭 표가 따로 있으면 그 표와 아래 원래 표의 제목. */
+function alertHtml(d: WatchTable, pk: string, won: boolean): string {
+  const a = d.alert, t = a?.table;
+  return a ? `<p class="w-note">${esc(a.note)}</p>${t ? `<div class="w-ah"><h3>${esc(t.title)}</h3><button type="button" class="tool-btn no-print" data-won>${won ? "만 원 단위로 보기" : "원 단위로 보기"}</button></div>${table("w-t w-alert", `${pk}|alert`, t, { short: !won })}<h3>${esc(t.rest)}</h3>` : ""}` : "";
+}
 
 /** 펼친 줄의 내용. pick = 자세히 표에서 고른 줄. 직접 적는 값의 줄은 이미 그려 둔 것 그대로라 null. */
 export function watchPanel(c: WatchCtx, x: string, pick: string | null): string | null {
@@ -106,9 +119,9 @@ export function watchPanel(c: WatchCtx, x: string, pick: string | null): string 
   if (!d) return `<p class="meta">자세히 볼 자료가 없습니다.</p>`;
   const sel = pick === null ? undefined : d.rows.find((l) => l.key === pick), none = (t: string) => `<p class="meta">${t}</p>`;
   const why = sel && d.why?.length
-    ? `<h3>${esc(String(sel.cells[0] ?? ""))}, ${esc(d.pickWhy?.title ?? "")}</h3><div class="w-why">${d.why.map((t) => `<section data-by="${esc(t.by)}">${t.rows.length ? table("w-t", `${pk}|${pick}|${t.by}`, t) : none("나눠 볼 줄이 없습니다.")}</section>`).join("")}</div>`
+    ? `<h3>${esc(nameOf(sel.cells[0] ?? null))}, ${esc(d.pickWhy?.title ?? "")}</h3><div class="w-why">${d.why.map((t) => `<section data-by="${esc(t.by)}">${t.rows.length ? table("w-t", `${pk}|${pick}|${t.by}`, t) : none("나눠 볼 줄이 없습니다.")}</section>`).join("")}</div>`
     : d.pickWhy && d.rows.length ? none(esc(d.pickWhy.hint)) : "";
-  const extra = (d.extra ?? []).map((t) => `<h3>${esc(t.title)}</h3>${t.rows.length ? table("w-t", `${pk}|${t.title}`, t) : none("넣은 것이 없습니다.")}`).join("");
+  const extra = (d.extra ?? []).map((t) => `<h3>${esc(t.title)}</h3>${alertHtml(t, `${pk}|${t.title}`, c.won)}${t.rows.length ? table("w-t", `${pk}|${t.title}`, t) : none("넣은 것이 없습니다.")}`).join("");
   const notes = (d.notes ?? []).map((n) => `<button type="button" class="tool-btn" data-wnote="${n.kind}">${esc(NOTE_SPECS[n.kind].name)} 적기</button>`).join(" ");
-  return `${d.caution ? none(esc(d.caution)) : ""}${d.rows.length ? table("w-t w-detail", pk, d, d.pickWhy ? pick : undefined) : none("해당하는 줄이 없습니다.")}${why}${extra}${notes ? `<p class="no-print">${notes}</p>` : ""}<details class="meta w-how"><summary>계산 방법</summary>${esc(d.how)}</details>`;
+  return `${d.caution ? none(esc(d.caution)) : ""}${alertHtml(d, pk, c.won)}${d.rows.length ? table("w-t w-detail", pk, d, d.pickWhy ? { pick } : {}) : none("해당하는 줄이 없습니다.")}${why}${extra}${notes ? `<p class="no-print">${notes}</p>` : ""}<details class="meta w-how"><summary>계산 방법</summary>${esc(d.how)}</details>`;
 }

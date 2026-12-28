@@ -50,6 +50,8 @@ export function mountWatch(root: HTMLElement, save: { write: <K extends NoteKind
     const t = e.target as HTMLElement, f = formOf(e);
     if (f && t.closest("[data-wn-add]")) { f.querySelector("tbody")!.insertAdjacentHTML("beforeend", f.querySelector<HTMLTemplateElement>("template[data-wn-template]")!.innerHTML); touched(f); f.querySelector<HTMLElement>("tbody tr:last-child :is(input, select)")?.focus(); return; }
     if (f && t.closest("[data-wn-del]")) { t.closest("tr")!.remove(); touched(f); return; }
+    const won = t.closest<HTMLElement>("[data-won]");
+    if (won && c) { c.won = !c.won; const x = won.closest("tr.xr")!.id; sheet.keep(); root.querySelector<HTMLElement>(`#${CSS.escape(x)} [data-won]`)?.focus({ preventScroll: true }); return; }
     const to = t.closest<HTMLElement>("[data-wnote]"), tr = t.closest<HTMLElement>("tr[data-pick]");
     if (to) { const form = root.querySelector<HTMLElement>(`#x-n-${to.dataset.wnote}`)!; revealInSheet(form); sheet.keep(); form.querySelector<HTMLElement>("input, select")?.focus(); }
     else if (tr) choose(tr);
@@ -91,7 +93,7 @@ export function mountWatch(root: HTMLElement, save: { write: <K extends NoteKind
   return {
     /** 견주는 기간: 화면에서 고른 끝 달. 고르지 않았거나 해가 바뀌었으면 기본(마감한 달까지). */
     period(year: string, def: { from: number; to: number }) { return chosen?.year === year && chosen.to < def.to ? { ...def, to: chosen.to } : def; },
-    show(next: Omit<WatchCtx, "saved">) { c = { ...next, saved: c?.saved ?? null }; draw(); },
+    show(next: Omit<WatchCtx, "saved" | "won">) { c = { ...next, saved: c?.saved ?? null, won: c?.won ?? false }; draw(); },
     /** 주소가 가리키는 항목을 편다. 화면 틀(shell)이 쪽을 보인 뒤에 부른다. */
     toPlace() { const k = /^#watch\/([^/]+)/.exec(location.hash)?.[1]; if (k) goRow(decodeURIComponent(k)); },
   };

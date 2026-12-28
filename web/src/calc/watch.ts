@@ -3,7 +3,7 @@
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import { firstMonthOf } from "./prev";
-import { cnt, pct, pctPt, signedWonT, withUnit, wonT } from "./money";
+import { cnt, eokT, pct, pctPt, withUnit, wonT } from "./money";
 import { josa } from "./str";
 import { AR_DAYS } from "./inflow";
 import type { JournalLine } from "./journal";
@@ -32,7 +32,7 @@ import { payLabel } from "./payreq";
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건" | "개";
 export type WatchFlag = "주의" | null;
-/** 표 한 줄: 항목 · 지금 · 작년(모르면 null) · 재작년(나란히 보일 뿐 달라진 폭·「주의」에 쓰지 않음, 재작년 장부를 쓸 수 있고 작년과 견주는 항목에만 있음) · 확인할 것과 까닭. say = 확인할 것(주의 줄에만), why = 주의면 왜 살펴봐야 하는지(그 줄의 실제 숫자), 아니면 덧붙일 말이나 숫자를 비운 까닭(할 말이 없으면 ""). */
+/** 표 한 줄: 항목 · 지금 · 작년(모르면 null) · 재작년(나란히 보일 뿐 달라진 폭·「주의」에 쓰지 않음, 재작년 장부를 쓸 수 있고 작년과 견주는 항목에만 있음) · 확인할 것과 까닭. say = 확인할 것(주의 줄에만), why = 주의면 어디서 그런지 이름이나 숫자 하나로 짧게(자세한 숫자는 펼친 표의 칸, WatchAlert), 아니면 덧붙일 말이나 숫자를 비운 까닭(할 말이 없으면 ""). */
 export interface WatchRow { key: string; group: string; label: string; now: number | null; prev: number | null; prev2?: number | null; unit: WatchUnit; flag: WatchFlag; say: string; why: string }
 /** 눈에 띄게 달라졌나(경영 살핌의 첫 표에 넣는 기준 한 곳): 주의이거나 작년 같은 기간보다 비율은 3%p, 나머지는 10% 넘게 달라진 것. 견줄 값이 없으면 null. */
 export function bigChange(r: Pick<WatchRow, "now" | "prev" | "unit" | "flag">): boolean | null {
@@ -45,11 +45,16 @@ export function bigChange(r: Pick<WatchRow, "now" | "prev" | "unit" | "flag">): 
 /** part = 달 칸의 묶음 이름(monthCols). 표가 칸보다 넓으면 화면이 묶음마다 탭으로 나눈다. 없으면 이름·합계 칸. */
 export interface WatchCol { label: string; unit: WatchUnit | null; part?: string }
 /** 표 한 줄. cells 는 cols 순서, 모르는 값은 null. key 는 그 줄을 고를 때(원인 표) 넘기는 값. */
-/** 「주의」 줄은 까닭(why)이 꼭 있어야 한다(사용자 2026-12-27): 그 줄의 실제 숫자와 어디서 그런지. 화면은 표 바로 위에 보인다. */
-export type Alert = { flag: null; why?: undefined } | { flag: "주의"; why: string };
-export type WatchLine = { key: string; cells: (string | number | null)[] } & Alert;
-const warnBy = (why: string | null): Alert => (why === null ? { flag: null } : { flag: "주의", why });
-export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
+/** 칸 하나. t = 이름(sub = 이름 아래 작은 글자, up = 그 이름에서 늘어난 금액(원)). 금액을 글자로 바꾸는 일은 화면(만 원·원 단위 전환). */
+export type WatchCell = string | number | null | { t: string; sub?: string; up?: number };
+export interface WatchLine { key: string; cells: WatchCell[]; flag: WatchFlag }
+/** 「주의」가 붙은 까닭(사용자 2026-12-27·28): 긴 문장으로 잇지 않고 값으로 넘겨 화면이 칸으로 그린다. note = 표 위에 한 번만 보이는 한 줄(무엇끼리 견줬는지).
+ *  table = 「주의」 줄만 모은 표(그 줄의 까닭이 원래 표의 칸에 없을 때만), rest = 그 아래 원래 표의 제목. */
+export interface WatchAlert { note: string; table?: { title: string; cols: WatchCol[]; rows: WatchLine[]; rest: string } }
+/** alert: 「주의」 줄이 있는 표에는 꼭 있다(watch.test.ts 가 막음). */
+export interface WatchTable { cols: WatchCol[]; rows: WatchLine[]; alert?: WatchAlert }
+const flagIf = (on: boolean): WatchFlag => (on ? "주의" : null);
+const alertIf = (on: boolean, note: string): { alert?: WatchAlert } => (on ? { alert: { note } } : {});
 /** 펼친 자세히: 그 항목의 표 + (표에서 한 줄을 고르면) 아래 「왜 늘었나」 원인 표들 + 계산식·쓴 자료·기간 설명. */
 /** pickWhy: 표에서 줄을 고르면 why(원인 표)가 나오는 항목. hint = 고르기 전 안내, title = 고른 뒤 표 제목(「<줄 이름> · title」). 없으면 화면은 줄을 고르게 하지 않는다. */
 /** notes: 자세히 아래에 붙일 직접 넣는 칸 입력 표(종류마다 하나, 화면 watch/notesForm.ts). options = 고르는 칸(select)의 보기. */
@@ -231,8 +236,7 @@ export function buildWatch(i: WatchInput): Watch {
   const subNotes = i.notes.subsidy.map((n, k) => {
     const left = n.until ? daysBetween(i.today, n.until) : null, a = n.start ? sp.heads(n.start) : null, b = latestHeads, dash = (m: string) => `${m.slice(0, 4)}-${m.slice(4)}`;
     return { key: String(k), cells: [n.name, n.start ? dash(n.start) : null, n.until ? toIso(n.until) : null, left, n.terms, a, b],
-      ...warnBy(left !== null && left >= 0 && a !== null && b !== null && b < a
-        ? `받기 시작한 ${dash(n.start)}에는 직원이 ${cnt(a)}명이었는데 ${dash(latestPay!)}에는 ${cnt(b)}명입니다. 유지 기한 ${toIso(n.until)}까지 ${cnt(left)}일 남았습니다.${n.terms ? ` 적어 둔 조건은 「${n.terms}」입니다.` : ""}` : null) };
+      flag: flagIf(left !== null && left >= 0 && a !== null && b !== null && b < a) };
   });
   // 운영 효율 가: 프로젝트 규모별 수익률(report/derive projectSizeBands 한 곳).
   const sizes = i.projects ? projectSizeBands(i.projects) : null;
@@ -285,8 +289,7 @@ export function buildWatch(i: WatchInput): Watch {
   // 살필 항목 10 퇴직연금(DC, 사용자 카드: 한 해에 한 번 냄) — 비용표 세목을 달별로 모으기만(costMonths). 직원 급여 = 802~805(STAFF_WAGE, 인건비 직원 수와 같은 묶음).
   // 주의 = 1~12월을 보고 그 해가 끝났는데 퇴직급여가 직원 급여의 12분의 1보다 적음(근로자퇴직급여 보장법 DC 최소 부담금, 해 중간에는 아직 안 냈을 수 있어 표시 안 함).
   const retire = costMonths(pair, (c) => isCode(c, "retirePay")), wage = costMonths(pair, (c) => inAny(c, STAFF_WAGE));
-  const dcWhy = i.from === 1 && i.to === 12 && i.today > `${i.year}1231` && retire.total < wage.total / 12
-    ? `한 해 직원 급여 ${wonT(wage.total)}의 12분의 1은 ${wonT(wage.total / 12)}인데 퇴직급여는 ${wonT(retire.total)}이라 ${wonT(wage.total / 12 - retire.total)} 모자랍니다.` : null;
+  const dcShort = i.from === 1 && i.to === 12 && i.today > `${i.year}1231` && retire.total < wage.total / 12 ? wage.total / 12 - retire.total : null;
   // 연차(사용자 16:37Z 「연차 넣어봐」): 장부·수집 자료에 없어 직접 넣은 부서별 남은 일수 × 1일 임금 어림.
   // 1일 임금 = 기간 끝 달 직원 1인당 급여(StaffPay perHead, 상여·수당 포함 평균) ÷ 209시간 × 8시간(주 40시간 월 소정근로시간) — 통상임금이 아니라 어림.
   const dayPay = (() => { const ph = sp.perHead(endYm); return ph === null ? null : ph / 209 * 8; })();
@@ -303,37 +306,41 @@ export function buildWatch(i: WatchInput): Watch {
   const noRep = "고른 해의 대표 보고 자료가 없습니다.", top = <T,>(xs: readonly T[], f: (x: T) => string, none = "") => (xs.length ? f(xs[0]!) : none);
   const slow = (sc?.rows ?? []).filter((r) => r.slowing), saveFlags = save.rows.filter((r) => r.flag), subShort = subNotes.flatMap((n) => (n.flag ? [n] : []));
   const conc1 = conc?.rows[0], grew = (r: { same: number; prev: number | null }) => (r.prev === null ? 0 : r.same - r.prev);
-  // 주의가 있으면 주의를 정한 값(이름이 같은 계정은 합계)으로, 없으면 계정 하나씩으로 가장 많이 늘어난 것.
-  const up1 = saveFlags.length ? [...saveFlags].sort((a, b) => grew(b.joint ?? b) - grew(a.joint ?? a))[0] : [...save.rows].sort((a, b) => grew(b) - grew(a))[0];
+  const up1 = [...save.rows].sort((a, b) => grew(b) - grew(a))[0];
   const teamTop = [...team].sort((a, b) => b.total - a.total)[0], teamBest = teamRows.filter((t) => perGp(t) !== null).sort((a, b) => perGp(b)! - perGp(a)!)[0];
   const noTeamHead = teamRows.some((t) => !t.heads), sum = (ms: Map<string, number>) => subSum(ms) ?? 0, kinds = km?.reduce((n, m) => ({ all: n.all + m.total, issue: n.issue + m.kinds.이슈 }), { all: 0, issue: 0 });
-  // 「주의」의 까닭(사용자 2026-12-27: 살펴볼 항목마다 왜인지 전부). 정해진 문구가 아니라 그 줄의 숫자와 어디서 늘었는지. 표시 규칙과 같은 달끼리(pair.since) 견준 값만 쓴다.
+  // 「주의」의 까닭: 문장으로 잇지 않고 값으로 넘긴다(WatchAlert, 사용자 2026-12-28). 표시 규칙과 같은 달끼리(pair.since) 견준 값만 쓴다.
   const spanSame = pair.since === i.to ? `${i.to}월` : `${pair.since}~${i.to}월`;
-  const outpaceWhy = (x: { same: number; prev: number | null }, code: string | typeof isSalary, bys: typeof WHY): string => {
-    const before = x.prev ?? 0, up = x.same - before, g = save.salesSame / save.salesPrev! - 1, flat = Math.abs(g) < 0.0005;
-    // 가장 많이 늘어난 한 곳씩. 코드 없는 줄(열쇠 "")이 가장 크면 가리킬 곳이 없어 뺀다.
-    const parts = bys.map((w) => ({ label: w.label, rs: costWhy(i.lines, i.prevLines, { ...p, from: pair.since, code }, w.by) }));
-    const tops = parts.flatMap(({ label, rs }) => (rs[0] && rs[0].key && (rs[0].diff ?? 0) > 0 ? [`${label}${josa(label, "은", "는")} ${rs[0].name}(${signedWonT(rs[0].diff)})`] : []));
-    const used = i.to > pair.since ? [...new Set((parts[0]?.rs ?? []).flatMap((r) => r.months.flatMap((v, k) => (v ? [pair.since + k] : []))))] : [];
-    return [before > 0
-      ? `작년 같은 달(${spanSame}) ${wonT(before)}에서 ${wonT(x.same)}으로 ${wonT(up)}(${pct(up / before)}) 늘었습니다. 매출은 ${flat ? "그대로라" : `${pct(Math.abs(g))} ${g > 0 ? "늘어" : "줄어"}`} 매출만큼 ${g < 0 && !flat ? "줄었을" : "늘었을"} 때보다 ${wonT(x.same - before * (1 + g))} 더 나갔습니다.`
-      : before < 0 ? `작년 같은 달(${spanSame})에는 줄이는 전표가 더 많아 ${wonT(before)}이었는데 올해는 ${wonT(x.same)}으로 ${wonT(up)} 늘었습니다.`
-      : `작년 같은 달(${spanSame})에는 합계가 0원이었는데 올해 ${wonT(x.same)}이 나갔습니다.`,
-    used.length === 1 && x.same > 0 ? `${used[0]}월 한 달에만 나갔습니다.` : "", tops.length ? `${tops.join(", ")}에서 가장 많이 늘었습니다.` : ""].filter(Boolean).join(" ");
+  const growth = save.salesPrev ? save.salesSame / save.salesPrev - 1 : 0, flat = Math.abs(growth) < 0.0005, more = growth > 0 && !flat;
+  const than = more ? "매출 증가보다" : flat ? "매출에 견줘" : "매출만큼 줄었을 때보다";
+  /** 매출이 달라진 만큼보다 더 쓴 금액. 작년이 0이면 올해 전부, 작년이 마이너스면 견줄 뜻이 없어 null. */
+  const overBy = (x: { same: number; prev: number | null }) => ((x.prev ?? 0) < 0 ? null : x.same - (x.prev ?? 0) * (1 + growth));
+  const amounts = (x: { same: number; prev: number | null }) => [x.prev ?? 0, x.same, grew(x), (x.prev ?? 0) > 0 ? grew(x) / x.prev! : null, overBy(x)];
+  const alertRow = (key: string, name: string, x: { same: number; prev: number | null }, code: string | typeof isSalary, bys: typeof WHY, rest: WatchCell[] = []): WatchLine => {
+    const parts = bys.map((w) => costWhy(i.lines, i.prevLines, { ...p, from: pair.since, code }, w.by));
+    // 가장 많이 늘어난 한 곳씩. 코드 없는 줄(열쇠 "")이 가장 크면 가리킬 곳이 없어 비운다.
+    const tops = parts.map((rs): WatchCell => (rs[0]?.key && (rs[0].diff ?? 0) > 0 ? { t: rs[0].name, up: rs[0].diff! } : null));
+    const used = i.to > pair.since && x.same > 0 ? new Set((parts[0] ?? []).flatMap((r) => r.months.flatMap((v, k) => (v ? [pair.since + k] : [])))) : new Set<number>();
+    return { key, flag: "주의", cells: [used.size === 1 ? { t: name, sub: `${[...used][0]}월 한 달에만` } : name, ...amounts(x), ...tops, ...rest] };
   };
-  const saveWhy = (r: (typeof save.rows)[number]) => outpaceWhy(r, r.code, WHY)
-    + (r.joint ? ` 이름이 같은 다른 계정과 합치면 ${wonT(r.joint.prev)}에서 ${wonT(r.joint.same)}으로 ${wonT(grew(r.joint))} 늘었습니다.` : "");
-  const headNow = sp.heads(endYm), headPrev = sp.heads(prevYm(endYm));
-  const laborWhy = () => outpaceWhy(labor, isSalary, WHY.filter((w) => w.by === "dept")) + (headNow === null || headPrev === null ? "" : headNow === headPrev ? ` ${i.to}월 직원은 작년과 같은 ${cnt(headNow)}명입니다.` : ` ${i.to}월 직원은 작년 ${cnt(headPrev)}명에서 ${cnt(headNow)}명이 됐습니다.`);
-  const slowWhy = (r: (typeof slow)[number]) => `지금까지 받는 데 평균 ${cnt(Math.round(r.avgDays!))}일 걸렸는데 최근 3건은 평균 ${cnt(Math.round(r.recentAvg!))}일로 ${cnt(Math.round(r.recentAvg!) - Math.round(r.avgDays!))}일 늦어졌습니다.`
-    + (r.openBalance > 0 ? ` 아직 받을 금액이 ${wonT(r.openBalance)}이${r.oldestAge === null ? "고 며칠 지났는지는 모릅니다" : `고 가장 오래된 것은 ${cnt(r.oldestAge)}일 지났습니다`}.` : " 지금 받을 금액은 없습니다.");
-  const gapWhy = (inn: number, out: number, end: number) => `고객에게 ${wonT(inn)}을 받고 업체에 ${wonT(out)}을 내서 ${wonT(out - inn)}을 회사 통장에서 먼저 냈습니다. 그 달 말 통장 잔액은 ${wonT(end)}입니다.`;
+  const outpaceAlert = (title: string, first: string, bys: typeof WHY, rest: string, rows: WatchLine[], extraCols: WatchCol[] = []): WatchAlert => ({
+    note: `작년과 올해 ${spanSame}끼리 견준 금액입니다. 매출은 ${flat ? "작년과 비슷한데 아래 비용은 늘었습니다." : more ? `${pct(growth)} 늘었는데 아래 비용은 그보다 더 늘었습니다.` : `${pct(-growth)} 줄었는데 아래 비용은 늘었습니다.`}`,
+    table: { title, rest, rows, cols: [col(first, null), col(`작년 ${spanSame}`, "원"), col(`올해 ${spanSame}`, "원"), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col(`${than} 더 쓴 금액`, "원"),
+      ...bys.map((w) => col(`가장 많이 늘어난 ${w.label}`, null)), ...extraCols] } });
+  const upFlags = [...saveFlags].sort((a, b) => grew(b.joint ?? b) - grew(a.joint ?? a) || (a.joint?.name ?? a.name).localeCompare(b.joint?.name ?? b.name) || a.name.localeCompare(b.name));
+  // 이름이 같은 다른 계정이 있으면 「주의」를 정한 합계를 그 이름 줄들 바로 아래에 한 줄로.
+  const saveAlert = () => outpaceAlert("매출보다 빨리 늘어난 계정", "계정", WHY, "모든 계정", upFlags.flatMap((r, k) => [alertRow(r.code, r.name, r, r.code, WHY),
+    ...(r.joint && upFlags[k + 1]?.joint?.name !== r.joint.name ? [{ key: `${r.code}+`, flag: null, cells: ["이름이 같은 계정과 합계", ...amounts(r.joint), ...WHY.map(() => null)] }] : [])]));
+  const byDept = WHY.filter((w) => w.by === "dept");
+  const laborAlert = () => outpaceAlert("매출보다 빨리 늘어난 인건비", "구분", byDept, "달마다", [alertRow("labor", "인건비", labor, isSalary, byDept, [sp.heads(prevYm(endYm)), sp.heads(endYm)])],
+    [col(`작년 ${i.to}월 직원 수`, "명"), col(`올해 ${i.to}월 직원 수`, "명")]);
+  const laborOver = overBy(labor);
+  const later = (r: (typeof slow)[number]) => Math.round(r.recentAvg!) - Math.round(r.avgDays!);
   const small = sizes?.smallWorse ? sizes.bands[0]! : null, pt = (v: number) => Math.round(v * 1000) / 10;
-  const smallGap = small ? pt(sizes!.total!.rate!) - pt(small.rate!) : 0;
-  const sizeWhy = small ? `매출이 가장 작은 ${cnt(small.n)}건(가장 큰 것이 ${wonT(small.max)})의 수익률은 ${pct(small.rate)}로 전체 ${pct(sizes!.total!.rate)}보다 ${smallGap > 0.05 ? `${pctPt(smallGap)}p 낮습니다` : "조금 낮습니다(0.1%p가 안 됨)"}. ${small.loss ? `이 가운데 ${cnt(small.loss)}건은 적자입니다.` : "적자인 것은 없습니다."}` : null;
+  const smallGap = small ? pt(sizes!.total!.rate!) - pt(small.rate!) : 0, lower = smallGap > 0.05 ? `${pctPt(smallGap)}p` : "조금";
   const big = !!conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1));
-  /** 여럿이면 가장 큰 것의 까닭을 줄에, 나머지는 펼치면 하나씩. */
-  const lead = (name: string, n: number, why: string, most = "가장 큰 것은") => `${n > 1 ? `${most} ` : ""}${name}입니다. ${why}${n > 1 ? " 나머지는 줄을 펼치면 까닭이 나옵니다." : ""}`;
+  /** 목록 줄에는 이름만: 넷까지는 모두, 더 많으면 셋과 「외 N개」. */
+  const names = (xs: readonly string[], unit: string) => `${xs.length > 4 ? `${xs.slice(0, 3).join(", ")} 외 ${cnt(xs.length - 3)}${unit}` : xs.join(", ")}입니다.`;
   /** 재작년 같은 기간 값(작년과 견주는 항목). 재작년 장부를 쓸 수 없으면 비어 있고 줄에도 칸이 생기지 않는다. */
   const prev2Of: Record<string, number | null> = lines2 ? {
     "sales-conc": concPrev2?.top1 ?? null, labor: labor.prev2, subsidy: subSum(subPrev2), dc: retire.prev2Total,
@@ -345,20 +352,19 @@ export function buildWatch(i: WatchInput): Watch {
   const S = "매출과 입금", P = "사람", W = "일하는 방식", C = "비용";
   const byTrade = (x: typeof concPrev) => new Map((x?.rows ?? []).map((r) => [tradeKey(r.tradeCode), r.amount])), prevBy = byTrade(concPrev), prevBy2 = byTrade(concPrev2);   // 코드 앞 0 무시(keys.ts)
   const prev1 = conc1 && concPrev ? share(prevBy.get(tradeKey(conc1.tradeCode)) ?? 0, concPrev.sum) : null;
-  const slowTop = [...slow].sort((a, b) => b.openBalance - a.openBalance)[0];
   const rows: WatchRow[] = [
     row(S, "sales-conc", "가장 큰 거래처의 매출 비율", "%", conc?.top1 ?? null, concPrev?.top1 ?? null, conc1 ? `${conc1.tradeName}입니다.` : "거래처를 아는 매출이 없습니다.",
-      big ? { say: `매출의 ${pct(conc!.top1)}가 한 거래처에서 나옵니다.`, why: `${conc1!.tradeName}에 판 금액이 ${wonT(conc1!.amount)}입니다. ${prev1 === null ? "" : `작년 같은 기간 이 거래처 비율은 ${pct(prev1)}였습니다. `}이 거래처 일이 줄면 매출이 그만큼 빠집니다.` } : null),
+      big ? { say: `매출의 ${pct(conc!.top1)}가 한 거래처에서 나옵니다.`, why: `${conc1!.tradeName}입니다.${prev1 === null ? "" : ` 이 거래처는 작년 같은 기간에 ${pct(prev1)}였습니다.`}` } : null),
     row(S, "event-gap", "업체 지급이 고객 입금보다 많은 달", "달", cf ? gapMonths.length : null, null, cf ? (gapMonths.length ? `${gapMonths.map((m) => `${m.month}월`).join(", ")}입니다.` : "") : "그 해의 현금흐름표가 없습니다."),
     row(S, "sales-days", "입금까지 걸린 날", "일", sc?.total.avgDays ?? null, null, !sc ? noRep : sc.total.avgDays === null ? "다 받은 매출이 없습니다." : "",
-      slowTop ? { say: `최근 입금이 느려진 거래처가 ${cnt(slow.length)}곳 있습니다.`, why: lead(slowTop.tradeName, slow.length, slowWhy(slowTop), "받을 금액이 가장 큰 곳은") } : null),
-    row(P, "labor", "인건비", "원", labor.now, labor.prev, "", labor.flag ? { say: "매출보다 빨리 늘었습니다.", why: laborWhy() } : null),
+      slow.length ? { say: `최근 입금이 느려진 거래처가 ${cnt(slow.length)}곳 있습니다.`, why: names([...slow].sort((a, b) => b.openBalance - a.openBalance).map((r) => r.tradeName), "곳") } : null),
+    row(P, "labor", "인건비", "원", labor.now, labor.prev, "", labor.flag ? { say: "매출보다 빨리 늘었습니다.", why: laborOver === null ? "작년 같은 달 인건비가 마이너스라 견줄 금액이 없습니다." : !labor.prev ? "작년 같은 달에는 인건비가 없었습니다." : `${than} ${eokT(laborOver)} 더 썼습니다.` } : null),
     row(P, "subsidy", "정부지원금", "원", subSum(subNow), subSum(subPrev), i.notes.subsidy.length ? "" : "지켜야 할 조건은 직접 적는 값에 넣습니다.",
-      subShort.length ? { say: `고용을 유지할 기한이 남았는데 직원이 줄어든 지원금이 ${cnt(subShort.length)}건 있습니다.`, why: subShort.map((n) => `${n.cells[0]}입니다. ${n.why}`).join(" ") } : null),
-    row(P, "dc", "퇴직연금(DC) 부담금", "원", retire.total, retire.prevTotal, "", dcWhy ? { say: "퇴직급여가 직원 급여의 12분의 1보다 적습니다.", why: dcWhy } : null),
+      subShort.length ? { say: `고용을 유지할 기한이 남았는데 직원이 줄어든 지원금이 ${cnt(subShort.length)}건 있습니다.`, why: names(subShort.map((n) => String(n.cells[0])), "건") } : null),
+    row(P, "dc", "퇴직연금(DC) 부담금", "원", retire.total, retire.prevTotal, "", dcShort !== null ? { say: "퇴직급여가 직원 급여의 12분의 1보다 적습니다.", why: `${eokT(dcShort)} 모자랍니다.` } : null),
     row(P, "leave", "남은 연차 수당(어림)", "원", leaveSum, null, !i.notes.leave.some((n) => n.days !== null) ? "남은 연차를 적으면 계산합니다." : dayPay === null ? `${+endYm.slice(4)}월 직원 급여를 몰라 계산하지 못했습니다.` : `하루 임금을 ${wonT(dayPay)}으로 보았습니다.`),
     row(W, "proj-size", "작은 프로젝트의 수익률", "%", sizes?.bands[0]?.rate ?? null, null, !sizes ? noRep : sizes.bands.length ? `전체 수익률은 ${pct(sizes.total?.rate ?? null)}입니다.` : "끝난 프로젝트 가운데 장부 매출과 원가가 있는 것이 없습니다.",
-      sizeWhy ? { say: "작은 프로젝트의 수익률이 전체보다 낮습니다.", why: sizeWhy } : null),
+      small ? { say: "작은 프로젝트의 수익률이 전체보다 낮습니다.", why: `전체 수익률보다 ${lower} 낮고, ${small.loss ? `${cnt(small.n)}건 가운데 ${cnt(small.loss)}건이 적자입니다.` : "적자는 없습니다."}` } : null),
     row(W, "team-gp-head", "팀 1인당 매출총이익", "원", gpHead(teamRows), tpPrev ? gpHead(teamRows.map((t) => prevTeam.get(t.code))) : null,
       !teamRows.length ? "매출이 있는 팀이 없습니다." : noTeamHead ? "인원을 모르는 팀이 있어 합계를 비웠습니다." : `${teamBest!.name}${josa(teamBest!.name, "이", "가")} ${wonT(perGp(teamBest))}으로 가장 많습니다.`),
     row(W, "proj-costrate", "끝난 프로젝트의 장부 원가율", "%", costRate?.total.ledger.rate ?? null, null, !costRate ? noRep : costRate.total.ledger.rate === null ? "끝난 프로젝트 가운데 장부 매출과 원가가 있는 것이 없습니다." : costRate.total.plan.rate === null ? "" : `견적에서 잡은 실행가 비율은 ${pct(costRate.total.plan.rate)}입니다.`),
@@ -369,7 +375,7 @@ export function buildWatch(i: WatchInput): Watch {
     row(W, "interest", "순이자(이자비용 − 이자수익)", "원", netInt(intNow), intPrev ? netInt(intPrev) : null, `이자비용 ${wonT(sum(intNow.exp))}, 이자수익 ${wonT(sum(intNow.inc))}입니다.`),
     row(W, "card-repeat", "매달 결제한 카드 가맹점", "곳", i.cards ? repeat.length : null, null, !i.cards ? "위하고 카드 목록이 없습니다." : top(repeat, (r) => `금액이 가장 큰 곳은 ${r.name}, ${wonT(r.sum)}입니다.`)),
     row(C, "cost-save", "비용 합계와 늘어난 계정", "원", save.now, save.prev, up1 && grew(up1) > 0 ? `${up1.name}${josa(up1.name, "이", "가")} ${wonT(grew(up1))} 늘어 가장 많이 늘었습니다.` : "",
-      saveFlags.length ? { say: `매출보다 빨리 늘어난 계정이 ${cnt(saveFlags.length)}개 있습니다.`, why: lead(up1!.name, saveFlags.length, saveWhy(up1!)) } : null),
+      saveFlags.length ? { say: `매출보다 빨리 늘어난 계정이 ${cnt(saveFlags.length)}개 있습니다.`, why: names([...new Set(upFlags.map((r) => r.name))], "개") } : null),
     row(C, "cost-trend", "계정별 추이와 연말 예상", "원", save.now, save.prev, ""),
     row(C, "cost-team", "팀별 비용(원가 + 판관비)", "원", tp.total.cost + tp.total.sga, tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, teamTop ? `${teamTop.name}${josa(teamTop.name, "이", "가")} ${wonT(teamTop.total)}으로 가장 많습니다.` : ""),
     row(C, "cost-trade", "비용이 나간 거래처", "곳", active.filter(named).length, save.prev === null ? null : trades.filter((t) => named(t) && (t.prev ?? 0) !== 0).length, top(active.filter(named), (t) => `가장 큰 곳은 ${t.name}, ${wonT(t.now)}입니다.`)),
@@ -382,7 +388,8 @@ export function buildWatch(i: WatchInput): Watch {
   const details: Record<string, (pick?: string) => WatchDetail> = {
     "sales-conc": () => ({
       cols: [col("거래처", null), col("올해 매출", "원"), col("몫", "%"), col("누적 몫", "%"), col("작년 같은 기간", "원"), ...y2(col("재작년 같은 기간", "원"))],
-      rows: (conc?.rows ?? []).map((r, k) => ({ key: r.tradeCode, cells: [r.tradeName, r.amount, r.amount / conc!.sum, cum[k]!, concPrev ? prevBy.get(tradeKey(r.tradeCode)) ?? 0 : null, ...y2(concPrev2 ? prevBy2.get(tradeKey(r.tradeCode)) ?? 0 : null)], flag: null })),
+      rows: (conc?.rows ?? []).map((r, k) => ({ key: r.tradeCode, cells: [r.tradeName, r.amount, r.amount / conc!.sum, cum[k]!, concPrev ? prevBy.get(tradeKey(r.tradeCode)) ?? 0 : null, ...y2(concPrev2 ? prevBy2.get(tradeKey(r.tradeCode)) ?? 0 : null)], flag: flagIf(big && k === 0) })),
+      ...alertIf(big, "노란 줄 거래처의 일이 줄면 매출이 그만큼 빠집니다."),
       how: `${i.year}년 ${span} 장부 매출(매출 계정 대변 − 차변)을 거래처 코드로 묶음(코드 없는 매출·0 이하는 뺌). 몫 = 그 거래처 매출 ÷ 합계. `
         + `「주의」 = 상위 1곳 몫 30% 이상(신용평가 집중도 기준: 20% 미만 좋음 · 30% 미만 보통 · 50% 미만 주의 · 그 위 나쁨). `
         + prevHow(!!concPrev, "작년은 작년 분개장 같은 달(같은 거래처 코드)."),
@@ -392,8 +399,9 @@ export function buildWatch(i: WatchInput): Watch {
       rows: cashM.map((m) => {
         const k = m.month - i.from, inn = m.cash["고객"], out = -m.cash["업체"];
         return { key: String(m.month), cells: [`${m.month}월`, sales[k] ?? null, cogs.months[k] ?? null, inn, out, inn - out, m.op, m.end],
-          ...warnBy(out > inn ? gapWhy(inn, out, m.end) : null) };
+          flag: flagIf(out > inn) };
       }),
+      ...alertIf(gapMonths.length > 0, "노란 줄은 업체 지급이 고객 입금보다 많은 달입니다. 모자란 금액은 회사 통장에서 먼저 냈습니다."),
       how: cf
         ? `${i.year}년 ${span} 달별. 장부 매출 = 매출 계정(계산서 기준), 장부 원가 = 원가 계정(고정비·변동비 줄과 같은 값). 고객 입금·업체 지급·본업 현금 증감·달 말 잔액은 결산·세금 현금흐름표(통장 전표의 상대 계정으로 나눔, 부가세 포함 — 업체 지급은 외주·매입 대금에 협력업체에 낸 경비·미지급금·선급금 지급도 들어가 장부 원가보다 넓음) 그대로 — 그 표가 끝난 달까지라 그 뒤 달은 없음. `
           + `「주의」 = 그 달 업체 지급이 고객 입금보다 많음(행사 원가를 먼저 내고 매출 대금은 늦게 받는 달). 큰 행사 달 두세 달 뒤 잔액을 함께 봄.`
@@ -401,8 +409,9 @@ export function buildWatch(i: WatchInput): Watch {
     }),
     "sales-days": () => ({
       cols: [col("거래처", null), col("올해 매출", "원"), col("다 받은 건", "건"), col("평균 회수일", "일"), col("가장 오래 걸린 날", "일"), col(`${AR_DAYS}일 넘김 비율`, "%"),
-        col("남은 외상매출금", "원"), col("가장 오래된 경과일", "일"), col("최근 3건 평균", "일"), col("최근 느려짐", null)],
-      rows: (sc?.rows ?? []).map((r) => ({ key: r.tradeCode, cells: [r.tradeName, r.sales, r.settledCount, r.avgDays, r.maxDays, r.overRatio, r.openBalance, r.oldestAge, r.recentAvg, r.slowing ? "느려짐" : null], ...warnBy(r.slowing ? slowWhy(r) : null) })),
+        col("남은 외상매출금", "원"), col("가장 오래된 경과일", "일"), col("최근 3건 평균", "일"), col("최근 더 걸린 날", "일")],
+      rows: (sc?.rows ?? []).map((r) => ({ key: r.tradeCode, cells: [r.tradeName, r.sales, r.settledCount, r.avgDays, r.maxDays, r.overRatio, r.openBalance, r.oldestAge, r.recentAvg, r.slowing ? later(r) : null], flag: flagIf(r.slowing) })),
+      ...alertIf(slow.length > 0, "노란 줄은 최근 3건을 받는 데 평소 평균보다 더 오래 걸린 거래처입니다."),
       how: sc ? `회수 성적표(본인 확인표)와 같은 값 — 기간은 그 표대로 올해 1월 1일 ~ 기준일(고른 달과 다를 수 있음), 작년과는 견주지 않아 작년 칸은 비움. 「주의」 = 최근 느려진 거래처가 있음. ${sc.how}` : "회수 성적표(본인 확인표)가 없어 비움.",
     }),
     labor: () => ({
@@ -412,6 +421,7 @@ export function buildWatch(i: WatchInput): Watch {
         return { key: ym, cells: [`${+ym.slice(4)}월`, v, labor.prevLabor?.[k] ?? null, ...y2(labor.prev2Labor?.[k] ?? null), sp.heads(ym), labor.prevLabor ? sp.heads(prevYm(ym)) : null, ...y2(sp2?.heads(`${py2}${ym.slice(4)}`) ?? null),
           pp === null ? null : Math.round(pp), m, share(v, m)], flag: null };
       }),
+      ...(labor.flag ? { alert: laborAlert() } : {}),
       how: `${i.year}년 ${span} 달별. 인건비 = 급여·상여·퇴직급여(계정 801~806, 팀별 비용의 인건비와 같은 묶음, 퇴직연금 DC 부담금은 퇴직급여에 들어감) — 4대보험 회사 부담(세금과공과·보험료·복리후생비 계정)은 넣지 않음(계정별 추이에서 봄). `
         + `직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(임원급여 801 뺌; 상시근로자 수와 달리 주주 사원은 빼지 않음) — 급여 줄이 없거나 사원 코드 없는 급여가 있는 달은 모름. 직원 1인당 급여 = 그 사람들 급여 합 ÷ 직원 수. 매출 대비 = 인건비 ÷ 그 달 장부 매출. `
         + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 ${pct(OUTPACE_MIN)}p 이상 오름(「비용 합계와 늘어난 계정」과 같은 규칙). ` + prevHow(labor.prev !== null),
@@ -420,7 +430,8 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("달", null), col("받은 금액", "원"), col("작년 같은 달", "원"), ...y2(col("재작년 같은 달", "원")), col("직원 수", "명")],
       rows: labor.months.map((ym) => ({ key: ym, cells: [`${+ym.slice(4)}월`, subNow.get(ym.slice(4)) ?? 0, subPrev ? subPrev.get(ym.slice(4)) ?? 0 : null, ...y2(subPrev2?.get(ym.slice(4)) ?? 0), sp.heads(ym)], flag: null })),
       notes: [{ kind: "subsidy" }],
-      extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes }],
+      extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes,
+        ...alertIf(subShort.length > 0, "노란 줄은 유지 기한이 남았는데 직원 수가 받기 시작한 달보다 줄어든 지원금입니다.") }],
       how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(「인건비」와 같음). `
         + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 마지막으로 급여를 받은 달(${latestPay ? latestPay.slice(0, 4) + "-" + latestPay.slice(4) : "급여 자료 없음"})의 인원. 모르면 비움. 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
@@ -429,7 +440,8 @@ export function buildWatch(i: WatchInput): Watch {
     dc: () => ({
       cols: [col("달", null), col("직원 급여(802~805)", "원"), col("퇴직급여(806)", "원"), col("급여의 12분의 1", "원"), col("작년 같은 달 퇴직급여", "원"), ...y2(col("재작년 같은 달 퇴직급여", "원"))],
       rows: [...pair.tNow.months.map((ym, k) => ({ key: ym, cells: [`${+ym.slice(4)}월`, wage.now[k]!, retire.now[k]!, Math.round(wage.now[k]! / 12), retire.prev ? retire.prev[k]! : null, ...y2(retire.prev2?.[k] ?? null)] as (string | number | null)[], flag: null })),
-        { key: "total", cells: ["기간", wage.total, retire.total, Math.round(wage.total / 12), retire.prevTotal, ...y2(retire.prev2Total)], ...warnBy(dcWhy) }],
+        { key: "total", cells: ["기간", wage.total, retire.total, Math.round(wage.total / 12), retire.prevTotal, ...y2(retire.prev2Total)], flag: flagIf(dcShort !== null) }],
+      ...alertIf(dcShort !== null, "노란 줄은 한 해 합계입니다. 퇴직급여가 급여의 12분의 1보다 적습니다."),
       how: `${i.year}년 ${span} 장부 퇴직급여(계정 806)와 직원 급여(802~805, 임원급여 801 뺌) 달별(비용표 값). 퇴직연금이 DC형이라 회사 부채는 없고, 볼 것은 부담금을 제때 냈는지(사용자: 한 해에 한 번). `
         + `DC형 최소 부담금 = 한 해 임금 총액의 12분의 1 이상(근로자퇴직급여 보장법). 「주의」 = 1~12월을 보고 그 해가 끝났는데 퇴직급여가 직원 급여의 12분의 1보다 적음 — 해 중간에는 표시하지 않음. `
         + `급여에 상여·수당이 섞여 있고 임원 부담금도 퇴직급여에 들어갈 수 있어 어림 비교이며, 정확한 부담금은 퇴직연금 사업자 납입 내역으로 확인. ` + prevHow(retire.prev !== null),
@@ -544,10 +556,11 @@ export function buildWatch(i: WatchInput): Watch {
     },
     "proj-size": () => {
       const bs = sizes?.bands ?? [], name = (k: number) => (k === 0 && bs.length > 1 ? "1(작은 쪽)" : k === bs.length - 1 && bs.length > 1 ? `${k + 1}(큰 쪽)` : String(k + 1));
-      const line = (key: string, label: string, b: NonNullable<typeof sizes>["bands"][number], why: string | null) => ({ key, cells: [label, b.min, b.max, b.n, b.revenue, b.profit, b.rate, b.loss], ...warnBy(why) });
+      const line = (key: string, label: string, b: NonNullable<typeof sizes>["bands"][number], on: boolean) => ({ key, cells: [label, b.min, b.max, b.n, b.revenue, b.profit, b.rate, b.loss], flag: flagIf(on) });
       return {
         cols: [col("묶음", null), col("가장 작은 매출", "원"), col("가장 큰 매출", "원"), col("건수", "건"), col("매출 합", "원"), col("이익 합", "원"), col("수익률", "%"), col("적자 건수", "건")],
-        rows: [...bs.map((b, k) => line(String(k + 1), name(k), b, k === 0 ? sizeWhy : null)), ...(sizes?.total ? [line("total", "전체", sizes.total, null)] : [])],
+        rows: [...bs.map((b, k) => line(String(k + 1), name(k), b, k === 0 && !!small)), ...(sizes?.total ? [line("total", "전체", sizes.total, false)] : [])],
+        ...alertIf(!!small, `노란 줄은 매출이 가장 작은 묶음입니다. 전체 수익률보다 ${lower} 낮습니다.`),
         how: sizes ? `끝난 프로젝트(인트라넷 관리팀·대표 승인, 예전 인트라넷 프로젝트 포함) 가운데 장부 매출이 있는 ${cnt(sizes.total?.n ?? 0)}건을 장부 매출(작년 몫 포함) 작은 순으로 건수가 같게 넷으로 나눔(나누는 금액 기준은 정하지 않음, 넷보다 적으면 건수만큼). `
           + `장부 원가가 0원 이하인 프로젝트(${cnt(sizes.noCost)}건)는 수익률 순위처럼 뺌. 이익 = 장부 매출 − 장부 원가(손익·프로젝트 수익률과 같은 값), 수익률 = 이익 합 ÷ 매출 합. 「주의」 = 가장 작은 묶음 수익률이 전체보다 낮음(작은 행사가 손은 들고 남는 것이 적은지 보는 근거).`
           : "프로젝트 목록이 없어 비움.",
@@ -555,14 +568,15 @@ export function buildWatch(i: WatchInput): Watch {
     },
     "cost-save": (pick) => ({
       cols: [col("계정", null), col("올해", "원"), col("작년 같은 기간", "원"), ...y2(col("재작년 같은 기간", "원")), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col("매출 대비(올해)", "%"), col("매출 대비(작년)", "%"), ...y2(col("매출 대비(재작년)", "%"))],
-      rows: save.rows.map((r) => ({ key: r.code, cells: [r.name, r.now, r.prev, ...y2(r.prev2), r.diff, r.rate, r.shareNow, r.sharePrev, ...y2(r.sharePrev2)], ...warnBy(r.flag && saveWhy(r)) })),
+      rows: save.rows.map((r) => ({ key: r.code, cells: [r.name, r.now, r.prev, ...y2(r.prev2), r.diff, r.rate, r.shareNow, r.sharePrev, ...y2(r.sharePrev2)], flag: r.flag })),
+      ...(saveFlags.length ? { alert: saveAlert() } : {}),
       pickWhy: { hint: "줄을 누르면 거래처·팀·프로젝트별로 왜 늘었는지 봅니다.", title: "왜 늘었나" },
       ...(pick && save.rows.some((r) => r.code === pick) ? { why: WHY.map((w) => ({
         by: w.label, cols: [col(w.label, null), col("올해", "원"), col("작년 같은 기간", "원"), ...y2(col("재작년 같은 기간", "원")), col("늘어난 금액", "원")],
         rows: costWhy(i.lines, i.prevLines, { ...p, code: pick }, w.by, lines2).map((x) => ({ key: x.key, cells: [x.name, x.now, x.prev, ...y2(x.prev2), x.diff], flag: null })),
       })) } : {}),
       how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(계정마다 차변 − 대변, 계정과목 = 앞 세 자리 묶음)을 ${+i.year - 1}년 같은 달과 견줌. `
-        + `매출 대비 = 비용 ÷ 그 기간 장부 매출. 「주의」 = 늘었고 매출 대비 비율도 ${pct(OUTPACE_MIN)}p(매출 1억 원에 20만 원) 이상 오른 계정(매출이 는 만큼 는 것과 작은 금액은 뺌). 원가와 판관비에 이름이 같은 계정이 있으면 합쳐서도 그럴 때만(넣는 계정만 바꾼 것은 뺌). `
+        + `매출 대비 = 비용 ÷ 그 기간 장부 매출. 「주의」 = 늘었고 매출 대비 비율도 ${pct(OUTPACE_MIN)}p(매출 1억 원에 20만 원) 이상 오른 계정(매출이 는 만큼 는 것과 작은 금액은 뺌). 원가와 판관비에 이름이 같은 계정이 있으면 합쳐서도 그럴 때만(넣는 계정만 바꾼 것은 뺌). 더 쓴 금액 = 올해 − 작년 × (올해 매출 ÷ 작년 매출). `
         + prevHow(save.prev !== null, "작년은 작년 분개장."),
     }),
     "cost-trend": () => ({

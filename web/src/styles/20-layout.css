@@ -212,12 +212,28 @@
 .csh-watch > thead > tr > th.n:nth-last-child(2) { width: 96px; }
 .csh-watch:where(:has(> thead > tr > th.n:nth-child(5))) > thead > tr > th:first-child { width: 250px; }   /* 재작년 칸이 있을 때 */
 .csh-wn > thead > tr > th:first-child { width: 290px; }
-.w-flags { margin: 0 0 10px; padding-left: 18px; }
-.w-flags > li { margin: 3px 0; }
+.w-note { margin: 0 0 8px; }
+.w-ah { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }
+.w-ah > h3 { margin: 0; }
+.w-ah > .tool-btn { flex: none; }
+.w-t tr.nd > td { background: var(--mark); }
+.w-alert { margin-bottom: 18px; }
+.w-alert td.n:nth-child(6) { font-weight: 700; }   /* 매출 증가보다 더 쓴 금액 */
+.page table.w-alert td.c-name > small { display: block; margin-left: 0; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }   /* 이름이 길어 잘려도 늘어난 금액은 늘 보이게 이름 아래 줄에 */
 .w-t { width: 100%; }
 .w-t th.n { white-space: normal; }
 .w-t :is(th, td).n { padding-left: 5px; padding-right: 5px; }
 .w-t td.c-name { max-width: 15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 까닭 표는 이름 칸이 넷이라 좁은 PC·종이에서는 말줄임 대신 이름을 줄바꿈(말줄임 폭을 지키면 표가 창보다 넓어져 오른쪽이 잘린다) */
+@media print, (max-width: 1399px) { .page table.w-alert td.c-name { min-width: 0; max-width: none; } .page table.w-alert :is(td.c-name, th) { white-space: normal; } }
+@media screen and (min-width: 601px) { .w-box:has(> .w-alert) { overflow-x: auto; } }   /* 아주 좁은 창에서 원 단위로 볼 때 */
+@media print { .page table.w-alert :is(td, th) { padding-left: 2px; padding-right: 2px; font-size: 12px; } }
+@media (max-width: 600px) {   /* 휴대폰(줄마다 쌓기, 08번 파일과 같은 폭): 노란 바탕은 칸마다가 아니라 줄 전체에, 거래처·팀·프로젝트는 늘어난 금액까지 한 줄로 */
+  .w-t tbody > tr.nd { background: var(--mark); padding-left: 8px; padding-right: 8px; }
+  .w-t tbody > tr.nd:not(.is-sel) > td { background: none; }
+  .w-t td.c-name { max-width: none; white-space: normal; }
+  .page table.w-alert td.c-name > small { display: inline; margin-left: 8px; }
+}
 .w-how > summary { cursor: pointer; }
 .w-notes-form .own-loans-t input { width: 100%; }
 .csh .neg { color: var(--bad); }

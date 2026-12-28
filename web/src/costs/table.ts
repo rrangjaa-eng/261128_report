@@ -179,8 +179,8 @@ export interface Saving {
   shareNow: number | null; sharePrev: number | null; sharePrev2: number | null;
   /** 올해 값 가운데 작년에도 회사가 있던 달(costPair since)부터의 것. 「주의」와 그 까닭은 이것으로 견준다. */
   same: number;
-  /** 이름이 같은 다른 계정과 합친 값(same 과 같은 달, 작년). 「주의」를 정하고 까닭에 함께 적는다. 그런 계정이 없으면 null. */
-  joint: { same: number; prev: number | null } | null;
+  /** 이름이 같은 다른 계정과 합친 값(same 과 같은 달, 작년). 「주의」를 정하고 까닭에 함께 적는다. 그런 계정이 없으면 null. name = 그 이름(어느 묶음의 합계인지). */
+  joint: { name: string; same: number; prev: number | null } | null;
   /** 매출보다 빨리 늘어남(outpaces). 이름이 같은 다른 계정(원가 운반비·판관비 운반비)이 있으면 합쳐서도 그럴 때만: 넣는 계정만 바꾼 것은 는 것이 아니다. 화면에만. */
   flag: "주의" | null;
 }
@@ -222,7 +222,7 @@ export function costSavings(c: CostPair) {
     const prev = c.prev ? c.prev.get(p.code) ?? 0 : null, prev2 = c.prev2 ? c.prev2.get(p.code) ?? 0 : null;
     const diff = prev === null ? null : now - prev;
     const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev), mine = same.get(p.code) ?? 0, all = c.recent.has(p.code) ? byName.get(p.name) : undefined;
-    const joint = all && all.n > 1 ? { same: all.same, prev: prev === null ? null : all.prev } : null;
+    const joint = all && all.n > 1 ? { name: p.name, same: all.same, prev: prev === null ? null : all.prev } : null;
     return { code: p.code, name: c.nameOf(p), now, prev, prev2, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, sharePrev2: share(prev2, salesPrev2), same: mine, joint, flag: faster(mine, prev) && (!joint || faster(joint.same, joint.prev)) ? "주의" : null };
   }).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
   return { rows, salesNow, salesSame, salesPrev, salesPrev2, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null, prev2: c.tPrev2 ? c.tPrev2.total : null };
