@@ -45,28 +45,34 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    concurrency: deploy
+    # 한 번에 하나씩. queue: max 가 없으면 기다리던 새 판을 뒤늦게 온 옛 판이 밀어내 취소시킨다.
+    concurrency:
+      group: deploy
+      queue: max
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 배포 순서 확인이 커밋 앞뒤를 견준다
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
       - uses: google-github-actions/setup-gcloud@v2
+      - name: 배포 순서 확인(더 새 판이 이미 올라가 있으면 아래를 건너뜀)
+        id: order
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        run: bash scripts/deploy-order.sh
       - name: 이미지 만들기와 올리기
+        if: steps.order.outputs.deploy == 'true'
         run: |
           IMAGE="$REGION-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/$REGISTRY_REPO/$SERVICE:${{ github.sha }}"
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
-      - name: 배포 전 리비전 기억(되돌리기용)
-        run: |
-          # 서비스가 아직 없으면(첫 배포) 비어 있고, 되돌리기는 건너뛴다.
-          PREV=$(gcloud run services describe "$SERVICE" --region "$REGION" --project "${{ vars.GCP_PROJECT_ID }}" --format 'value(status.latestReadyRevisionName)' 2>/dev/null || true)
-          echo "배포 전 리비전: ${PREV:-없음}"
-          echo "PREV_REVISION=$PREV" >> "$GITHUB_ENV"
       - name: Cloud Run 배포(IAP 로 본인 계정만)
+        if: steps.order.outputs.deploy == 'true'
         id: deploy
         run: |
           set -e
@@ -79,6 +85,7 @@ jobs:
           NUM=$(echo "${{ vars.GCP_WIF_PROVIDER }}" | sed -E 's#^projects/([0-9]+)/.*#\1#')
           gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
             --no-allow-unauthenticated --iap \
+            --labels "commit=${{ github.sha }}" \
             --set-env-vars "^##^ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }}##IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE##LAW_OC=${{ secrets.LAW_OC }}##DATA_BUCKET=$PROJECT-data" \
             --quiet
           gcloud run services add-iam-policy-binding "$SERVICE" --region "$REGION" --project "$PROJECT" \
@@ -87,6 +94,7 @@ jobs:
             --project "$PROJECT" --member "user:${{ vars.ALLOWED_EMAIL }}" --role roles/iap.httpsResourceAccessor --quiet
           echo "주소: $(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format 'value(status.url)')"
       - name: 배포 뒤 확인(새 리비전 Ready, 로그인 없이 열면 IAP 가 막음)
+        if: steps.order.outputs.deploy == 'true'
         id: verify
         run: |
           set -e
@@ -108,7 +116,9 @@ jobs:
           echo "::error::배포 뒤 확인 실패(마지막 응답 $CODE)"
           exit 1
       - name: 실패하면 직전 리비전으로 트래픽 되돌리기
-        if: failure() && env.PREV_REVISION != '' && (steps.deploy.outcome == 'failure' || steps.verify.outcome == 'failure')
+        if: failure() && steps.order.outputs.live != '' && (steps.deploy.outcome == 'failure' || steps.verify.outcome == 'failure')
+        env:
+          PREV_REVISION: ${{ steps.order.outputs.live }} # 배포 전에 실제로 보여 주던 판(첫 배포면 비어 있어 건너뜀)
         run: |
           echo "::error::배포 또는 배포 뒤 확인이 실패해 트래픽을 $PREV_REVISION 으로 되돌립니다"
           gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "${{ vars.GCP_PROJECT_ID }}" \

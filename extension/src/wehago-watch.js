@@ -20,8 +20,9 @@ import { installKeepVisible } from "./keep-visible.js";
   const fix = (t) => (range && Date.now() < range.until ? setRange(t, range.start, range.end) : t);
   const fixBody = (b) => (typeof b === "string" ? fix(b) : b instanceof URLSearchParams ? new URLSearchParams(fix(b.toString())) : b);
 
-  const pass = (url, body, text) => {
-    if (wehagoSourceOf(url)) window.postMessage({ __r261128: 1, url: String(url), body, text }, location.origin);
+  // status: 오류 응답 번호(못 받은 까닭을 남기려고 번호만 알린다, 내용은 넘기지 않음)
+  const pass = (url, body, text, status) => {
+    if (wehagoSourceOf(url)) window.postMessage({ __r261128: 1, url: String(url), body, text, status }, location.origin);
   };
   const open = XMLHttpRequest.prototype.open;
   const send = XMLHttpRequest.prototype.send;
@@ -36,6 +37,7 @@ import { installKeepVisible } from "./keep-visible.js";
       const b = bodyText(body);
       this.addEventListener("load", () => {
         if (this.status === 200 && (this.responseType === "" || this.responseType === "text")) pass(this.__r261128Url, b, this.responseText);
+        else if (this.status !== 200) pass(this.__r261128Url, "", "", this.status);
       });
     }
     return send.apply(this, arguments);
@@ -55,7 +57,7 @@ import { installKeepVisible } from "./keep-visible.js";
     const p = f.apply(this, arguments);
     if (wehagoSourceOf(url)) {
       // 화면에는 응답을 바로 넘기고, 사본은 따로 읽는다(화면을 늦추지 않음).
-      p.then((res) => { if (res.ok) Promise.all([reqBody, res.clone().text()]).then(([b, t]) => pass(url, b, t)).catch(() => {}); }).catch(() => {});
+      p.then((res) => { if (res.ok) Promise.all([reqBody, res.clone().text()]).then(([b, t]) => pass(url, b, t)).catch(() => {}); else pass(url, "", "", res.status); }).catch(() => {});
     }
     return p;
   };
