@@ -17,6 +17,12 @@ const oldPc = () => {
   delete c.intranet_payments;
   return c;
 };
+/** 이 브라우저에 남은 예상 기록(보고 예상·결산 연말 어림). */
+const logs = (page) => page.evaluate(async () => {
+  const done = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const db = await done(indexedDB.open("report-261128")), st = db.transaction(db.objectStoreNames[0]).objectStore(db.objectStoreNames[0]);
+  return Promise.all(["closing-estlog", "forecastLog"].map(async (k) => !!(await done(st.get(k)))));
+});
 const status = (page) => page.locator("#status").textContent();
 async function open(captures, fresh, before) {
   const page = await (await browser.newContext({ timezoneId: "Asia/Seoul" })).newPage(), log = { unknownApi: [], worklogPosts: [], bodies: 0 }, sent = [];
@@ -65,6 +71,8 @@ try {
   const down = await open(oldPc(), fresh, (page) => page.route("**/api/latest-sig", (r) => r.fulfill({ status: 502, contentType: "application/json", body: "{}" })));
   assert.match(await status(down.page), /최신 자료를 확인하지 못해 이 PC에 있는 자료로/);
   assert.equal((await shown(down.page))[1], before[1]);
+  assert.deepEqual(await logs(same.page), [true, true]);
+  assert.deepEqual(await logs(down.page), [false, false], "확인하지 못한 옛 자료로 예상 기록을 남김");
   console.log("클라우드를 확인하지 못하면: 이 PC 자료로 보이고 그 사실을 알림");
 } finally {
   await browser.close();

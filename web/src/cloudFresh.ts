@@ -42,11 +42,11 @@ export function makeCloudFresh(o: { sig?: () => Promise<Sig>; body?: () => Promi
     return held.data;
   }
   return () => {
-    const asked = within((o.sig ?? askSig)(), o.sigMs ?? 5_000).catch((e: unknown) => ({ status: 0, error: String((e as Error)?.message ?? e) }) as Sig & { error?: string });
+    const asked = within((o.sig ?? askSig)(), o.sigMs ?? 10_000).catch((e: unknown) => ({ status: 0, error: String((e as Error)?.message ?? e) }) as Sig & { error?: string });
     return async (mine: Mine): Promise<Fresh> => {
       const keep = (state: Fresh["state"], error?: string): Fresh => ({ ...mine, state, fill: {}, ...(error ? { error } : {}) });
       const s: Sig & { error?: string } = await asked;
-      if (s.status === 404 || s.status === 503) return keep("none");
+      if (s.status === 404) return keep("none");
       if (s.status !== 200) return keep("failed", s.error ?? `응답 ${s.status}`);
       try {
         if (!(await differs(mine, s.srcSig))) return keep("same");

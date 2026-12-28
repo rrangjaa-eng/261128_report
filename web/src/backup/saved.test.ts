@@ -189,10 +189,10 @@ describe("직접 정한 값 되살리기(옛 시점)", () => {
 // 코덱스 검토 화면 틀 H05(2026-12-16): 저장본 없음(404)과 읽기 실패를 가른다. 실패면 빈 값을 최신본으로 올리지 않는다.
 describe("클라우드 값 받기: 없음과 실패를 가름", () => {
   const res = (status: number, body: unknown = {}) => (async () => ({ ok: status >= 200 && status < 300, status, json: async () => body })) as unknown as typeof fetch;
-  it.each([2027, 2030])("200은 값, 404·503은 없음, 502·네트워크 오류는 실패(%i)", async (y) => {
+  it.each([2027, 2030])("200은 값, 404는 없음, 502·503·네트워크 오류는 실패(%i)", async (y) => {
     expect(await fetchSavedState("", res(200, { madeAt: `${y}-01-05T00:00:00Z`, settings: {} }))).toMatchObject({ kind: "ok", v: { madeAt: `${y}-01-05T00:00:00Z` } });
     expect(await fetchSavedState("", res(404))).toEqual({ kind: "none" });
-    expect(await fetchSavedState("", res(503))).toEqual({ kind: "none" });
+    expect((await fetchSavedState("", res(503))).kind).toBe("failed");
     expect((await fetchSavedState("", res(502))).kind).toBe("failed");
     expect((await fetchSavedState("", (async () => { throw new Error("끊김"); }) as unknown as typeof fetch)).kind).toBe("failed");
   });

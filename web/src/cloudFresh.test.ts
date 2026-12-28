@@ -43,10 +43,10 @@ describe("사이트를 열 때 클라우드 최신본과 견주기", () => {
     const r = await makeCloudFresh({ sig: async () => ({ status: 200, sha256: "s", srcSig: null }), body: async () => bodyOf(NEW) })()(OLD);
     expect(r.state).toBe("merged");
   });
-  it("올려 둔 것이 없거나 저장 칸이 없으면 이 PC 자료 그대로", async () => {
-    for (const status of [404, 503]) {
+  it("올려 둔 것이 없으면(404) 이 PC 자료 그대로, 서버가 바쁘다는 답(503)은 확인 못 한 것", async () => {
+    for (const [status, state] of [[404, "none"], [503, "failed"]] as const) {
       const r = await makeCloudFresh({ sig: async () => ({ status }), body: async () => bodyOf(NEW) })()(OLD);
-      expect(r).toMatchObject({ state: "none", extension: OLD.extension, fill: {} });
+      expect(r).toMatchObject({ state, extension: OLD.extension, fill: {} });
     }
   });
   it("확인하지 못하면 이 PC 자료를 주되 못 했다고 알리고, 다음에는 다시 받는다", async () => {

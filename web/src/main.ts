@@ -86,7 +86,8 @@ const store = makeStore(backend);
 const payChecks = makePayoutChecks(backend);
 let closingModel: ClosingModel | null = null;
 let lastCost: ReturnType<typeof costLines> | null = null;   // 비용표 단계가 정리한 장부 줄(경영 살핌이 이어 씀)
-const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); });
+let logOk = false;   // 예상 기록을 남겨도 되는지: 확장·올린 자료를 모두 읽고 클라우드 최신본까지 확인했을 때만(보고 예상 기록·결산 연말 어림)
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); }, () => logOk);
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
@@ -383,8 +384,10 @@ async function keepFresh(f: Awaited<ReturnType<ReturnType<typeof compareCloud>>>
   await store.mergeUploads(f.uploads).catch(failed("클라우드의 올린 엑셀을 이 PC에 저장하지 못했습니다"));
   // 옛 확장은 채우기를 모른다. 화면만 최신으로 보이고, 새 확장 안내는 시작할 때 이미 띄웠다.
   if (!Object.keys(f.fill).length || isOlder(extVersion, FILL_EXT_VERSION)) return;
-  const r = await ask<{ ok: boolean; error?: string }>({ type: "merge", captures: f.fill });
-  if (!r.ok || !r.value?.ok) failed("클라우드의 최근 자료를 이 PC 확장에 저장하지 못했습니다")(new Error(r.ok ? r.value?.error ?? "응답 없음" : r.error));
+  // 확장의 답을 기다리느라 화면이 늦지 않게 뒤에서 채운다. 그사이 확장이 새로 받은 조각은 확장이 다시 합치며 지킨다.
+  void ask<{ ok: boolean; error?: string }>({ type: "merge", captures: f.fill }).then((r) => {
+    if (!r.ok || !r.value?.ok) failed("클라우드의 최근 자료를 이 PC 확장에 저장하지 못했습니다")(new Error(r.ok ? r.value?.error ?? "응답 없음" : r.error));
+  });
 }
 
 async function showOverview(extensionOk = true) {
@@ -439,9 +442,9 @@ async function showOverview(extensionOk = true) {
   summaries = profile(bookJournal(all));   // 분개장 받은 때·줄 수는 계산에 쓰는 그해 조각으로(전수 조사 A1)
   await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
+  logOk = extensionOk && ok && sure;
   await recalc("data");
-  // 예상 기록: 확장에서 자료를 받았을 때만 남긴다.
-  if (extensionOk && ok && sure) await reportPage.record().catch(failed("예상 기록을 남기지 못했습니다"));
+  if (logOk) await reportPage.record().catch(failed("예상 기록을 남기지 못했습니다"));
   return ok;
 }
 

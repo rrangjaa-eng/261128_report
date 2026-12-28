@@ -3,6 +3,7 @@ import { parseAmount, parseLooseAmount } from "../../server/amount.mjs";
 import { payDue } from "../../web/src/calc/payreq.ts";
 import { scrub } from "../../web/src/upload/scrub.ts";
 import { isObj } from "../../server/worklog.mjs";
+import { stamp } from "../../server/source-merge.mjs";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -64,9 +65,9 @@ const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
  */
 export function replacedSource(old, parts, at, label) {
   const next = Object.fromEntries(Object.entries(parts).map(([k, p]) =>
-    [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }]));
+    [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, ...(p.put ? { put: p.put } : {}), rows: p.rows, ...(p.info ? { info: p.info } : {}) }]));
   const removed = { ...(old?.removed ?? {}) };
-  for (const [k, p] of Object.entries(old?.parts ?? {})) if (!(k in next) && p?.at) removed[k] = String(p.at);
+  for (const [k, p] of Object.entries(old?.parts ?? {})) if (!(k in next) && p?.at) removed[k] = stamp(p);
   for (const k of Object.keys(next)) delete removed[k];
   return { label, at, parts: next, ...(Object.keys(removed).length ? { removed } : {}) };
 }

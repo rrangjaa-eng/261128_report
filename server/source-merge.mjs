@@ -4,7 +4,7 @@ import { isObj } from "./worklog.mjs";
 
 const partsOf = (s) => (isObj(s?.parts) ? s.parts : {});
 /** 견줄 시각: 백업에서 되돌린 조각은 되돌린 때(put), 나머지는 받은 때(at). 화면에 보이는 받은 때는 at 그대로다. */
-const stamp = (p) => String(p?.put || p?.at || "");
+export const stamp = (p) => String(p?.put || p?.at || "");
 /** 자료의 가장 늦은 시각: 조각들의 시각과, 확장이 자료를 통째로 바꾼 시각(at, 조각이 0개여도 남음 — 코덱스 검토 서버 H03) 가운데 늦은 것. */
 export const newestAt = (s) => [String(s?.at ?? ""), ...Object.values(partsOf(s)).map(stamp)].sort().at(-1) ?? "";
 
@@ -18,7 +18,7 @@ export function sigText(s) {
 
 /**
  * 같은 자료 둘을 조각별로 합친다: 최신본 조각이 더 늦은 것이면 그것을. 한쪽에만 있는 조각은 다른 쪽이 일부러 뺀 것이 아니면 남긴다.
- * 뺀 조각은 확장이 removed{조각: 뺀 조각의 받은 시각}으로 적는다 — 뺀 기록에 있는 조각은, 뺀 쪽이 자료를 통째로 받은 때(at)보다
+ * 뺀 조각은 removed{조각: 뺀 조각의 시각(stamp)}으로 적는다 — 뺀 기록에 있는 조각은, 뺀 쪽이 자료를 통째로 받은 때(at)보다
  * 늦게 다른 PC가 받은 것만 남긴다(자료를 통째로 늦게 받은 쪽의 조각 모음을 따른다). 그보다 앞서 받은 같은 조각은 되살리지 않는다(두 번 세지 않게).
  * 「언제나 뺌」이면 뺀 기록이 그 PC에 남는 동안 다른 PC가 새로 받은 조각이 저장마다 생겼다 없어진다(검토 2026-12-17).
  * 뺀 기록이 없으면 통째로 받은 때를 본다: 통째로 받은 쪽에 없고 그보다 앞서 받은 조각은 버린다. 통째로 받은 적 없는 쪽(at 없음)은
@@ -30,20 +30,22 @@ export function mergeSource(sent, latest) {
   const sr = isObj(sent?.removed) ? sent.removed : null, lr = isObj(latest?.removed) ? latest.removed : null;
   const sentAt = String(sent?.at || newestAt(sent)), latestAt = String(latest?.at || newestAt(latest));
   // 어느 쪽이 보냈든 이전에 뺀 바로 그 조각은 버린다. 뺀 뒤에 다시 받은 조각만 남긴다.
-  const deleted = (removed, at, k, p) => !!removed && Object.hasOwn(removed, k) && (removed[k] === p.at || !at || stamp(p) <= at);
+  const deleted = (removed, at, k, p) => !!removed && Object.hasOwn(removed, k) && (removed[k] === stamp(p) || (!at && !p.put) || stamp(p) <= at);
   const dropLatest = (k, b) => sr ? deleted(sr, sentAt, k, b) : (sent?.at || !latest?.at) && stamp(b) <= sentAt;
   const dropSent = (k, a) => deleted(lr, latestAt, k, a) || (!!latest?.at && (!lr || !sent?.at) && stamp(a) <= latest.at);
-  const parts = {};
+  // 여기서 뺀 조각도 뺀 기록에 적는다: 사이트가 합친 것을 서버가 다시 합칠 때 되살아나지 않게.
+  const parts = {}, gone = {};
   let kept = 0;
   for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !Object.hasOwn(lp, k))]) {
     const a = Object.hasOwn(sp, k) ? sp[k] : undefined, b = Object.hasOwn(lp, k) ? lp[k] : undefined;
-    if (a && !b && dropSent(k, a)) continue;
-    if (b && !a && dropLatest(k, b)) continue;
+    if (a && !b && dropSent(k, a)) { gone[k] = stamp(a); continue; }
+    if (b && !a && dropLatest(k, b)) { gone[k] = stamp(b); continue; }
     if (b && (!a || stamp(b) > stamp(a))) { parts[k] = b; kept++; }
     else if (a) parts[k] = a;
   }
   const source = { ...sent, parts };
   const removed = latestAt > sentAt ? { ...sr, ...lr } : { ...lr, ...sr };
+  for (const [k, at] of Object.entries(gone)) if (!(removed[k] > at)) removed[k] = at;
   for (const k of Object.keys(parts)) delete removed[k];
   if (Object.keys(removed).length) source.removed = removed;
   else delete source.removed;
@@ -95,8 +97,8 @@ export function restoredSources(target, current, at, side) {
     const t = Object.hasOwn(target, src) ? target[src] : null, c = Object.hasOwn(current, src) ? current[src] : null;
     const parts = Object.fromEntries(Object.entries(partsOf(t)).map(([k, p]) => [k, { ...p, put: at }]));
     const removed = { ...c?.removed, ...t?.removed };
-    // 뺀 기록의 뜻은 자료마다 다르다: 확장은 뺀 조각의 받은 시각(통째로 바꾼 때 at 과 함께 봄), 올린 엑셀은 지운 때.
-    for (const [k, p] of Object.entries(partsOf(c))) removed[k] = side === "uploads" ? at : p.at;
+    // 뺀 기록의 뜻은 자료마다 다르다: 확장은 뺀 조각의 시각(통째로 바꾼 때 at 과 함께 봄), 올린 엑셀은 지운 때.
+    for (const [k, p] of Object.entries(partsOf(c))) removed[k] = side === "uploads" ? at : stamp(p);
     for (const k of Object.keys(parts)) delete removed[k];
     const { removed: _, ...rest } = t ?? c;
     out[src] = { ...rest, ...(side === "extension" ? { at } : {}), parts, ...(Object.keys(removed).length ? { removed } : {}) };

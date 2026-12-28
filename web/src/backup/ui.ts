@@ -10,6 +10,8 @@ import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
 import { seoulWhen } from "../calc/util";
 import { FILL_EXT_VERSION, isOlder } from "../extversion";
 import { restoredSources } from "../../../server/source-merge.mjs";
+import { restoredArchive } from "../../../server/submissions.mjs";
+import { isObj } from "../../../server/worklog.mjs";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 export type Ask = (msg: unknown) => Promise<Answer>;
@@ -45,7 +47,7 @@ async function restoreCaptures(b: Backup, d: { ask: Ask; store: Store }, at: str
   let extension: Captures | null = null;
   if (!b.extensionSkipped) {
     const ping = await d.ask({ type: "ping" }), version = ping.ok ? (ping.value as { version?: string } | undefined)?.version : undefined;
-    if (version && isOlder(version, FILL_EXT_VERSION)) throw new Error(`수집 확장을 ${FILL_EXT_VERSION} 이상으로 바꾼 뒤 되돌려 주세요(설치 ${version}). 아무것도 바꾸지 않았습니다.`);
+    if (ping.ok && (!version || isOlder(version, FILL_EXT_VERSION))) throw new Error(`수집 확장을 ${FILL_EXT_VERSION} 이상으로 바꾼 뒤 되돌려 주세요(설치 ${version ?? "판 모름"}). 아무것도 바꾸지 않았습니다.`);
     const now = await d.ask({ type: "getAll" }), cur = now.ok ? (now.value as { captures?: unknown } | undefined)?.captures : undefined;
     extension = restoredSources(b.extension, goodCaptures(cur) ? cur : {}, at, "extension");
   }
@@ -67,13 +69,14 @@ type RestoreDeps = { ask: Ask; store: Store; backend?: Backend; now?: () => Date
 
 export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreResult> {
   const at = (d.now?.() ?? new Date()).toISOString();
+  const archive = b.settings?.reportArchive, settings = b.settings && (isObj(archive) ? { ...b.settings, reportArchive: restoredArchive(archive, at) } : b.settings);
   const result = await restoreCaptures(b, d, at);
   if (b.reportEdits) await d.edits?.restore(b.reportEdits);
   if (b.checkFixes) await d.fixes?.restore(b.checkFixes);
-  if (b.settings) await d.settings?.restore(b.settings);
+  if (settings) await d.settings?.restore(settings);
   // 이체 기록은 기존 경고를 잃지 않게 합치고, 복원한 칸에는 복원한 시각을 적는다.
   if (d.backend) {
-    const value = (k: string) => k === FIXES_KEY ? b.checkFixes && readFixes(b.checkFixes) : k === EDITS_KEY ? b.reportEdits && readEdits(b.reportEdits) : b.settings?.[k];
+    const value = (k: string) => k === FIXES_KEY ? b.checkFixes && readFixes(b.checkFixes) : k === EDITS_KEY ? b.reportEdits && readEdits(b.reportEdits) : settings?.[k];
     await changeStored(d.backend, [TRANSFER_KEY, SAVED_AT_KEY, ...TRACKED_KEYS], old => {
       const next = new Map<string, unknown>();
       if (b.transferLog?.length) {

@@ -122,13 +122,13 @@ export async function localExtras(b: Backend): Promise<{ savedAt: SavedAt; trans
   return { savedAt: readSavedAt(await b.get(SAVED_AT_KEY)), transferLog: await readLog(b) };
 }
 
-/** 서버에서 값 받기(name 없으면 최신본). ok = 받음, none = 올려 둔 것 없음(404)·저장 칸 없는 서버(503), failed = 읽기 실패.
+/** 서버에서 값 받기(name 없으면 최신본). ok = 받음, none = 올려 둔 것·저장 칸 없음(404), failed = 읽기 실패.
  *  없음과 실패를 가른다: 실패를 「없음」으로 보고 올리면 빈 값이 최신본을 덮는다(코덱스 검토 화면 틀 H05). */
 export type SavedState = { kind: "ok"; v: SavedValues } | { kind: "none" } | { kind: "failed"; error: string };
 export async function fetchSavedState(name = "", fetchFn: typeof fetch = fetch): Promise<SavedState> {
   try {
     const r = await fetchFn(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
-    if (r.status === 404 || r.status === 503) return { kind: "none" };
+    if (r.status === 404) return { kind: "none" };
     if (!r.ok) return { kind: "failed", error: `읽기 실패(${r.status})` };
     const j = await r.json();
     return { kind: "ok", v: { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {}, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) } };
