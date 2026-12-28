@@ -9,7 +9,7 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, nowBookDate, type JournalLine } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
-import { openingByTrade, openingTradeBalances } from "../calc/openingtrade";
+import { bookOpeningByTrade, openingTradeBalances } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
 import { taxPayments, vatBookLines, vatQuarterRaw, vatDue, vatSettled, hasCashCredit, type TaxItem } from "../calc/cashflow";
 import { inGroup, isCode } from "../calc/accounts";
@@ -102,7 +102,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   if (!asOf) return null;
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +asOf.slice(0, 4)).lines ?? [];
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
-  const openingAll = openingByTrade(inp.openingAllRows ?? [], prev, inp.openingTrades, inp.prevOpening?.byTrade).rows;
+  const openingAll = bookOpeningByTrade(inp, prev).rows;
   const plan = openPlan(planItems(withPlanDirection(raw)).items, asOf, { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev, bookDay: inp.bookDay, planDay: inp.planDay });
   const to = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   const tax = taxPayments(lines, plan, asOf, to, opening, openingAll.length ? openingAll : null, prev);

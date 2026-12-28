@@ -13,9 +13,6 @@ const UNBILLED_OWNER = "web/src/calc/projects.ts";   // planOf 의 plan.unbilled
 /** 초기이월 금액(mn_amt)을 거래처 열쇠가 있는 파일에서 읽어도 되는 줄과 까닭. */
 const OPENING_LINE_OK: { file: string; text: string; why: string }[] = [
   { file: "web/src/calc/keys.ts", text: "...x.openingRows.filter((r) => isLoanAcct(r.cd_acctit) && (parseAmount(r.mn_amt) ?? 0) !== 0).map((r) => tradeKey(r.cd_trade)),", why: "차입금 거래처가 「있는지」만(금액을 더하지 않음, openingtrade 가 keys 를 읽어 거꾸로 부르면 순환)" },
-  { file: "web/src/calc/yearview.ts", text: "const isReal = (e: Entry | null) => !!e && e.part.rows.some((r) => (parseAmount((r as RawRow).mn_amt) ?? 0) !== 0);", why: "올해 초기이월 자료가 비었는지만" },
-  { file: "web/src/calc/yearview.ts", text: "for (const x of rows) opening.push({ cd_acctit: code, nm_acctit: name, mn_amt: sign * x.v + 0, cd_trade: x.code, nm_trade: x.name });", why: "작년 장부로 올해 초기이월 줄을 「만드는」 곳(읽지 않음)" },
-  { file: "web/src/calc/yearview.ts", text: "opening.push({ cd_acctit: code, nm_acctit: name, mn_amt: amt });", why: "작년 장부로 올해 초기이월 줄을 「만드는」 곳(읽지 않음)" },
 ];
 /** 견적 − 장부 매출을 따로 세도 되는 줄과 까닭. */
 const UNBILLED_LINE_OK: { file: string; text: string; why: string }[] = [

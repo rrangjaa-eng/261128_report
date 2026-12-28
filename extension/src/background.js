@@ -88,7 +88,7 @@ function onCaptured(m, sender, reply) {
   if (cnoError) { reply({ ok: false, error: cnoNote() }); return false; }
   if (otherCompany(savedCno, m)) { reply({ ok: false, skipped: "다른 회사" }); return false; }
   if (collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
-  // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 계정을 누를 때 오는 계정별 값이 목록에 섞여 두 번 세지 않게.
+  // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 연 화면의 다른 조건 목록이 섞이지 않게.
   if (/^wehago_opening/.test(m.source || "") && !m.auto) { reply({ ok: true }); return false; }
   // 신용카드도 「지금 모으기」가 받은 것만 둔다(0.11.2). 모으기 창에서 온 것은 위 intercept 가 이미 받았다.
   if (m.source === "wehago_card") { reply({ ok: true }); return false; }

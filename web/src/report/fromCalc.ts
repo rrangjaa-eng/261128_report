@@ -846,7 +846,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const calcChecks: CheckResult[] = [
     ...integ.checks, ty.check, res.check, ar.check, reconcileCheck({ ...rvp, requestsNotInPlan: pickReq }, { ...rj, unpaid: rj.unpaid.filter((id) => pickReq.some((q) => q.payId === id)) }, pastLeft), tradeCheck,
     tpY.check, dup.check, unpaid.check, coll.check,
-    prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year),
+    prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year, openingSplit.kept),
   ];
   // 점검에 걸린 건 전체(화면에서 항목 아래 펼쳐 봄). 계산 모듈이 rows 를 주면 그대로, 아니면 여기서 그 점검이 센 목록을 붙인다.
   // 지급요청일이 빈 요청(인트라넷에 날짜 없음)은 등록일이 2주 안이라 들어온 것: 빈 칸 대신 그 까닭을 보인다(사용자 2026-12-08 「왜 이렇게 나와」).

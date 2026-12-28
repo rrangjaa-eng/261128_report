@@ -1,0 +1,78 @@
+// 2026-12-28 사용자 카드 「작년 장부로 만들기」: 위하고에서는 계정 금액만 받고 거래처별 값은 장부로 만든다. 해가 바뀌어도 끊기지 않아야 한다.
+// 위하고 화면을 흉내 낸다: 해마다 전표로 장부 잔액을 굴리고, 확장이 하는 것과 같은 저장(yearSave)을 거친 자료를 yearView → 거래처별 나누기에 넣어 정답과 견준다.
+import { describe, it, expect } from "vitest";
+import { yearView } from "../../web/src/calc/yearview";
+import { inputsFromCaptures } from "../../web/src/calc/fromCaptures";
+import { bookOpeningByTrade } from "../../web/src/calc/openingtrade";
+import { normalizeJournal as linesOf } from "../../web/src/calc/journal";
+import type { Captures } from "../../web/src/localstore";
+import { yearSave as saveYear } from "../src/auto-lib.js";
+
+const jr = (d: string, no: string, acct: string, dr: number, cr: number, trade = "", name = "") =>
+  ({ da_date: d, no_acct: no, cd_acctit: acct, nm_acctit: acct, mn_bungae1: dr, mn_bungae2: cr, cd_trade: trade, nm_trade: name, sq_acttax2: `${d}-${no}-${acct}` });
+const jkey = (y: number, g: number) => `start_date=${y}0101&end_date=${y}1231&gisu=${g}`;
+const part = (at: string, rows: unknown[]) => ({ at, rows: rows as Record<string, unknown>[] });
+
+describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 초기이월", () => {
+  const rowsOfYear = (y: number) => [
+    jr(`${y}0205`, "1", "10300", 400, 0, "98001", "은행"), jr(`${y}0205`, "1", "10800", 0, 400, "00011", "가"),       // 앞 해 매출 입금
+    jr(`${y}0310`, "2", "10800", 1000 + y, 0, `0002${y % 10}`, "해마다 다른 곳"), jr(`${y}0310`, "2", "41100", 0, 1000 + y),
+    jr(`${y}0910`, "3", "10800", 400, 0, "11", "가"), jr(`${y}0910`, "3", "41100", 0, 400),
+    jr(`${y}1001`, "4", "51100", 300, 0), jr(`${y}1001`, "4", "25300", 0, 300, "00031", "나"),
+    jr(`${y}1101`, "5", "25300", 250, 0, "00031", "나"), jr(`${y}1101`, "5", "10300", 0, 250, "98001", "은행"),
+    jr(`${y}1231`, "6", "81800", 10, 0), jr(`${y}1231`, "6", "20900", 0, 10),                                         // 거래처코드 없는 계정
+  ];
+  const first = [jr("20250102", "0", "10300", 5000, 0, "98001", "은행"), jr("20250102", "0", "33100", 0, 5000, "00501", "주주"), jr("20250103", "0", "10800", 400, 0, "00011", "가"), jr("20250103", "0", "41100", 0, 400)];
+  const LIAB = /^(20900|2[5-9]|3)/;
+  /** y년 초 정답: 계정|거래처 → 정상 방향 금액(앞 0 뗀 코드). 20900 은 거래처 없음. */
+  const truth = (y: number) => {
+    const m = new Map<string, number>();
+    for (let k = 2025; k < y; k++) for (const r of [...(k === 2025 ? first : []), ...rowsOfYear(k)]) {
+      if (/^[458]/.test(r.cd_acctit)) continue;
+      const key = `${r.cd_acctit}|${r.cd_trade.replace(/^0+/, "")}`;
+      m.set(key, (m.get(key) ?? 0) + (r.mn_bungae1 - r.mn_bungae2) * (LIAB.test(r.cd_acctit) ? -1 : 1));
+    }
+    return new Map([...m].filter(([, v]) => v !== 0).sort());
+  };
+  const listOf = (y: number) => {
+    const by = new Map<string, number>();
+    for (const [k, v] of truth(y)) by.set(k.split("|")[0]!, (by.get(k.split("|")[0]!) ?? 0) + v);
+    return [...by].map(([c, v]) => ({ cd_acctit: c, nm_acctit: c, mn_amt: v, gisu: String(y - 2024) }));
+  };
+  const journalOf = (y: number) => [...(y === 2025 ? first : []), ...rowsOfYear(y)];
+  const put = (all: Captures, source: string, key: string, at: string, rows: unknown[]) => {
+    const { save } = saveYear(all, source, { [key]: part(at, rows) }) as { save: Record<string, Captures[string]["parts"]> };
+    for (const [s, parts] of Object.entries(save)) all[s] = { label: s, parts };
+  };
+  const got = (all: Captures, day: string) => {
+    const { captures: v, book } = yearView(all, day), inp = inputsFromCaptures(v);
+    const r = bookOpeningByTrade(inp, linesOf(inp.prevJournalRows ?? []).lines);
+    return { book, prev: inp.prevOpening, map: new Map(r.rows.filter((x) => x.mn_amt && x.cd_acctit !== "37500").map((x) => [`${x.cd_acctit}|${String(x.cd_trade ?? "").replace(/^0+/, "")}`, x.mn_amt as number] as const).sort()) };
+  };
+
+  it.each([["12/24 위하고 값이 보관돼 있음", true], ["위하고 값이 하나도 없음", false]])("2026~2031년(%s): 1월 이월 전·이월 뒤·4월 모두 거래처마다 정답과 같다", (_, kept) => {
+    const all: Captures = {};
+    put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));
+    put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", journalOf(2026));
+    put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+    if (kept) all.wehago_opening_trade = { label: "t", parts: { "10800": part("2026-12-24T00:00:00Z", [...truth(2026)].filter(([k]) => k.startsWith("10800")).map(([k, v]) => ({ cd_trade: k.split("|")[1], nm_trade: "", mn_tr: v }))) } };
+    expect(got(all, "20261230").map).toEqual(truth(2026));
+    for (let y = 2027; y <= 2031; y++) {
+      // 1월 첫 받기 전(작년 자료만 있음)에 새해 전표가 들어온 경우: 위하고 이월 전이라 사이트가 센다.
+      put(all, "wehago_journal", jkey(y, y - 2024), `${y}-01-05T00:00:00Z`, [jr(`${y}0104`, "9", "81100", 1, 0), jr(`${y}0104`, "9", "10300", 0, 1, "98001", "은행")]);
+      const jan = got(all, `${y}0106`);
+      expect(jan.book).toMatchObject({ year: String(y), selfCarried: true });
+      expect(jan.map, `${y} 이월 전(초기이월 받기 전)`).toEqual(truth(y));
+      // 1월에 받은 새해 초기이월은 모두 0(이월 전), 그다음 이월된 것을 받는다.
+      put(all, "wehago_opening", `bsflist_01&gisu=${y - 2024}`, `${y}-01-06T00:00:00Z`, listOf(y).map((r) => ({ ...r, mn_amt: 0 })));
+      expect(got(all, `${y}0107`).map, `${y} 이월 전(0원 목록)`).toEqual(truth(y));
+      put(all, "wehago_opening", `bsflist_01&gisu=${y - 2024}`, `${y}-04-02T00:00:00Z`, listOf(y));
+      put(all, "wehago_journal", jkey(y, y - 2024), `${y}-12-30T00:00:00Z`, journalOf(y));
+      const apr = got(all, `${y}1230`);
+      expect(apr.book).toMatchObject({ year: String(y), selfCarried: false });
+      expect(apr.map, `${y} 이월 뒤`).toEqual(truth(y));
+      // 작년 초 거래처별 잔액(작년 미수·지급 시기 계산에 씀)도 이어진다.
+      expect(apr.prev!.byTrade.get("10800")!.get("11")!.v, `${y - 1} 초`).toBe(truth(y - 1).get("10800|11"));
+    }
+  });
+});

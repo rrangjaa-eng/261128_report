@@ -138,7 +138,7 @@ describe("yearView: 해별로 가른 자료", () => {
 
 describe("carryForward", () => {
   it("작년 초기이월이 거래처로 안 나뉜 계정은 나누지 않는다(거래처 모름)", () => {
-    const r = carryForward([{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 300 }], [jr("20260310", "1", "10800", 100, 0, "A"), jr("20260310", "1", "41100", 0, 100)], []);
+    const r = carryForward([{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 300 }], [jr("20260310", "1", "10800", 100, 0, "A"), jr("20260310", "1", "41100", 0, 100)], new Map());
     expect(r.opening.filter((x) => x.cd_acctit === "10800")).toEqual([{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 400 }]);
     expect(r.trades.size).toBe(0);
   });

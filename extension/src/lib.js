@@ -26,9 +26,8 @@ export const SOURCES = {
   wehago_bs: { label: "위하고 재무상태표", re: /\/smarta\/sacl0105\/main\/?(\?|$)/ },
   wehago_surplus: { label: "위하고 이익잉여금처분계산서", re: /\/smarta\/sacl0108\/plusforw\/?(\?|$)/ },
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
-  // 0.9.7: 거래처별초기이월에서 계정 줄을 누르면 오는 그 계정의 거래처별 값. 응답 주소를 아직 모르므로 sabm0109 아래 다른 응답을 모두 후보로 보고,
-  // 「지금 모으기」가 계정을 차례로 누르는 동안(relay 의 detail 단계) 온 것과, 화면이 열리며 먼저 온 것 가운데 지금 계정 목록과 맞는 것(0.11.44)만 이 이름으로 둔다.
-  wehago_opening_trade: { label: "위하고 거래처별초기이월(계정별 거래처)", re: /\/smarta\/sabm0109\/(?!bsflist)[^?]+/ },
+  // 계정별 거래처 값(0.9.7~0.11.44): 이제 화면에서 받지 않는다(0.11.45, 사이트가 작년 장부로 만듦). 전에 받아 둔 조각은 합이 맞는 동안 사이트가 쓰고, 해가 바뀌면 작년 자리로 옮긴다.
+  wehago_opening_trade: { label: "위하고 거래처별초기이월(계정별 거래처)", re: /(?!)/ },
   // 0.11.21: 기수가 바뀐 받기에서 옮겨 둔 작년 초기이월(연도 넘어갈 때 점검 「가」). 화면 응답으로는 받지 않고 「지금 모으기」가 옮긴다.
   wehago_opening_prev: { label: "위하고 작년 거래처별초기이월", re: /(?!)/ },
   wehago_opening_trade_prev: { label: "위하고 작년 거래처별초기이월(계정별 거래처)", re: /(?!)/ },
@@ -75,7 +74,7 @@ export function replacedSource(old, parts, at, label) {
   return { label, at, parts: next, ...(Object.keys(removed).length ? { removed } : {}) };
 }
 
-export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));
+export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다: 화면과 같은 한 함수(web/src/upload/scrub.ts, 중복 계산 묶음 11).
@@ -219,13 +218,6 @@ const FILING_KEY = /^(ym_|am_|mn_|da_|dt_|cnt_|ty_|yn_|no_seq)|_gu$/i;
 export const filingRows = (rows) => rows.map((r) => scrub(Object.fromEntries(Object.entries(r).filter(([k, v]) => FILING_KEY.test(k) && (typeof v === "string" || typeof v === "number")))));
 const REDUCE = { wehago_payroll: payrollMonthly, wehago_biz_income: incomeMonthly, wehago_other_income: incomeMonthly, wehago_wht_filings: filingRows };
 
-/** 객체 안에서 처음 나오는 '객체 줄 목록' 칸(응답 모양을 아직 모르는 계정별 거래처 값용). 없으면 빈 목록. */
-function firstObjArray(o) {
-  if (!isObj(o)) return null;
-  for (const v of Object.values(o)) if (Array.isArray(v) && v.some(isObj)) return v;
-  return [];
-}
-
 /** 이익잉여금처분계산서 응답 → 과목 줄(g_list). 줄마다 전기 연도(g_date 첫 줄 da_tdatey)를 붙인다. 모양이 다르면 칸 이름만 남긴 진단 줄. */
 function surplusRows(o) {
   if (!isObj(o)) return null;
@@ -242,8 +234,7 @@ export function wehagoRows(text, source) {
   if (source === "wehago_staff") { const o = inner(j); return Array.isArray(o?.emp) ? staffFacts(o) : isObj(o) ? shapeOnly([o]) : null; }
   const field = ROWS_FIELD[source];
   const rows = field ? (Array.isArray(inner(j)?.[field]) ? inner(j)[field] : null)
-    : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data
-    : source === "wehago_opening_trade" ? firstObjArray(inner(j)) : null;
+    : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : null;
   if (!rows) return null;
   const objs = rows.filter((r) => r && typeof r === "object" && !Array.isArray(r));
   return REDUCE[source] ? REDUCE[source](objs) : objs.map(scrub);
@@ -361,11 +352,6 @@ export function listTableIndex(cands) {
 /** 받은 응답의 열쇠. 시산표는 조회 날짜(기준일을 알려고), 초기이월은 응답 주소 끝(bsflist_01 등)까지. */
 export function captureKey(source, url, body) {
   if (source === "wehago_trial_balance") return dateKey(url, body);
-  if (source === "wehago_opening_trade") {
-    // 계정마다 다른 조회라 요청 값(세션·서명 값 빼고, 짧은 것만)을 모두 열쇠에 넣는다. 어느 계정인지 이 값으로 알아본다.
-    const path = String(url).split("?")[0].replace(/\/+$/, "").split("/sabm0109/").pop();
-    return [path, ...queryConditions(url, body)].join("&");
-  }
   const base = wehagoKey(url, body);
   if (source === "wehago_opening") {
     const tail = String(url).split("?")[0].replace(/\/+$/, "").split("/").pop();

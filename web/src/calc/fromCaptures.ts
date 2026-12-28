@@ -46,7 +46,7 @@ export interface CheckInputs {
   /** 받은 신용카드 목록에 카드사 목록(ty_trade 15)이 아닌 줄이 있어 쓰지 않았다(2026-12-08). 이때 cardRows 는 null. */
   cardNotCompany?: boolean;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
-  /** wehago_opening_trade(확장 0.9.7): 거래처별초기이월에서 계정마다 받은 거래처별 값. 계정코드 → 줄. 자료가 없으면 null. */
+  /** wehago_opening_trade(확장 0.9.7~0.11.44 가 받아 둔 것): 거래처별초기이월에서 계정마다 받은 거래처별 값. 없는 계정은 작년 장부로 나눈다(openingtrade.ts). 계정코드 → 줄. 자료가 없으면 null. */
   openingTrades?: Map<string, RawRow[]> | null;
   /** 작년 초기이월(wehago_opening_prev 의 bsflist_01 + 작년 계정별 거래처 값, calc/yearview.ts 가 가름). 없으면 null.
    *  rows: 작년 초 잔액(작년 말 장부 = 이것 + 작년 전표). byTrade: 거래처별 잔액(올해 초기이월을 거래처별로 나눌 때 작년 순증감에 더함). */
