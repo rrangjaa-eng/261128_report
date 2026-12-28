@@ -70,10 +70,6 @@ export const CREDIT_QUESTIONS: Record<string, Omit<Question, "key" | "affects">>
 };
 
 export type Answers = Partial<Record<keyof typeof CREDIT_QUESTIONS, string | number>>;
-/** 이미 답한 질문(고칠 수 있게 보이기용). */
-export const answeredQuestions = (a: Answers) =>
-  (Object.keys(CREDIT_QUESTIONS) as (keyof typeof CREDIT_QUESTIONS)[]).filter((k) => a[k] !== undefined && a[k] !== "").map((key) => ({ key, ...CREDIT_QUESTIONS[key] }));
-
 /** soft: 답이 없어도 판정은 막지 않지만(밝힌 가정으로 계산) 물음에는 올린다. */
 export interface Check { label: string; ok: boolean | null; fixable?: boolean; source: Source; detail: string; ask?: string[]; soft?: boolean }
 export interface CreditResult {
@@ -89,6 +85,10 @@ export interface CreditResult {
   /** 이 후보를 「자동」으로 두면 계산에 들어가는지(지금 무엇을 골라 두었든, 다른 후보는 고른 그대로). */
   autoIn?: boolean;
 }
+
+/** 계산에 넣을지·금액을 정할 수 있는 후보: 종류와 상관없이 「해당 없음」만 뺀다(그 답은 계산에 쓰지 않는다). */
+export const canUse = (r: Pick<CreditResult, "verdict">) => r.verdict !== "해당 없음";
+export const useKeys = (id: string) => [`cu_${id}`, `ca_${id}`];
 
 export type UseMode = "자동" | "넣음" | "안 넣음";
 /** 작년 법인세 신고서(확정) 칸. 예전 프로그램 입력/법인세신고.csv 와 같은 칸. */

@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
 import { closingDocs, type DocLine, type DocPane } from "./docs";
+import { minTaxRoom } from "./corptax";
 import { lawModel } from "./lawview";
 import { buildTaxes } from "./taxes";
 import { PARTS } from "./view";
@@ -104,6 +105,35 @@ describe("그 밖의 서류", () => {
     expect(D.credit.panes.map((p) => p.title)).toEqual(["이익잉여금처분계산서", "권장 배당 계산", "주주별 배당", "신용평가"]);
     expect(line(pane("credit", "이익잉여금처분계산서"), "처분할 수 있는 잉여금").v[0]).toBe(m.surplusBook.cur.unappropriated);
     expect(pane("credit", "권장 배당 계산").lines.at(-1)).toMatchObject({ kind: "f" });
+  });
+  describe("배당을 정했을 때(코드 검토 2026-12-28)", () => {
+    const cash = 7_000_000, A = { shareholders: "가 / 60 / 아니오 / 50,000,000 / 0\n나 / 40 / 아니오 / 0 / 0", cashDividend: cash };
+    const w = buildClosing(caps, A, "20261130")!, credit = closingDocs(w, {}).credit, of = (t: string) => credit.panes.find((p) => p.title === t)!;
+    it("처분계산서의 처분 줄은 주주총회에 내는 양식과 같다: 배당금 = 실제로 할 현금배당, 이익준비금·다음 해 이월도 그 배당으로", () => {
+      const s = of("이익잉여금처분계산서"), row = (t: string) => w.surplus.rows.find((r) => r.label.includes(t))!.amount;
+      expect(line(s, "배당금").v[0]).toBe(-cash);
+      expect(line(s, "이익준비금").v[0]).toBe(0 - row("이익준비금")!);
+      expect(line(s, "다음 해로 넘기는 잉여금").v[0]).toBe(row("Ⅳ."));
+      const v = (n: string) => line(s, n).v[0] as number;
+      expect(v("처분할 수 있는 잉여금") + v("임의적립금 이입") + v("이익준비금") + v("배당금") + v("임의적립금")).toBe(v("다음 해로 넘기는 잉여금"));
+    });
+    it("주주별 배당은 정한 배당으로 나누고, 배당이 0원이면 세율 선 기준임을 말한다", () => {
+      expect(line(of("주주별 배당"), "합계").v[0]).toBe(cash);
+      const none = buildClosing(caps, { ...A, cashDividend: 0 }, "20261130")!, p = closingDocs(none, {}).credit.panes.find((x) => x.title === "주주별 배당")!;
+      expect(line(p, "합계").v[0]).toBe(none.dividend!.recommended);
+      expect(p.tip).toContain("정한 배당이 없어");
+    });
+  });
+  it("장부와 10원까지 다른 납부는 맞음으로 본다(신고서 원 미만 버림)", () => {
+    const tax = { ...m.paidTax[0], date: "20260331", kind: "법인세", forYear: 2025, amount: 1_000_010, expected: 1_000_000, how: "" } as (typeof m.paidTax)[number];
+    const note = (amount: number) => JSON.stringify(closingDocs({ ...m, paidTax: [{ ...tax, amount }] }, { taxes: buildTaxes(caps, "20261130", m.schedule) }).pay.panes);
+    expect(note(1_000_010)).toContain("장부와 같음");
+    expect(note(1_000_011)).toContain("계산은 1,000,000원");
+  });
+  it("더 뺄 수 있는 금액: 최저한세가 안 걸리는 공제를 써도 줄지 않고, 남은 세금을 넘지 않는다", () => {
+    const l = (used: number, minTax: boolean) => ({ id: "x", name: "x", amount: used, used, reduction: false, nong: false, minTax });
+    expect(minTaxRoom({ computed: 100, minTaxFloor: 40, afterCredits: 70, creditLines: [l(10, true), l(20, false)] })).toEqual({ used: 10, left: 50 });
+    expect(minTaxRoom({ computed: 100, minTaxFloor: 40, afterCredits: 20, creditLines: [l(10, true), l(70, false)] })).toEqual({ used: 10, left: 20 });
   });
   it("예산: 매출에서 원가를 뺀 팀 총이익, 급여와 그 밖을 뺀 영업이익", () => {
     const p = pane("budget", "예산 손익계산서");

@@ -52,7 +52,7 @@ export function renderClosing(m: ClosingModel, v: SheetView = {}): string {
   const foot = lowerTable([{ x: "cl-check", label: "결산 숫자 점검", nd: checkNeed, text: `${bad ? `${cnt(m.selfCheck.length)}가지 가운데 ${cnt(bad)}가지를 확인해야 합니다.` : `${cnt(m.selfCheck.length)}가지가 모두 맞습니다.`} ${size}`,
     body: `${selfCheckHtml(m)}${warn ? `<p class="tool-warn">${warn}</p>` : ""}<p class="meta">${size} 장부로 셀 수 있는 것만 반영한 추정값이라 신고 전에 세무사 확인이 필요합니다.</p>` }]);
   const title = (d: ClosingDoc) => `<div data-part-head="${d.part}"${on || d.part !== part ? " hidden" : ""}><h2>${esc(d.say)}</h2><p>${esc(d.sub)}</p></div>`;
-  const side = `<div class="seg menu-seg" role="group" aria-label="보는 화면"><a class="seg-btn" href="#closing/${part}" data-side="docs" aria-pressed="${!on}">결과와 계산</a><a class="seg-btn" href="#closing/vals" data-side="vals" aria-pressed="${on}">정한 값</a></div>`;
+  const side = `<div class="seg menu-seg" role="group" aria-label="보는 화면"><a class="seg-btn" href="#closing/${part}" data-side="docs"${on ? "" : ' aria-current="true"'}>결과와 계산</a><a class="seg-btn" href="#closing/vals" data-side="vals"${on ? ' aria-current="true"' : ""}>정한 값</a></div>`;
   const pick = PARTS.map(([p]) => { const n = docNeeds(docs[p]).length; return `<button type="button" data-part="${p}" aria-pressed="${p === part}"${n ? ` title="확인할 것 ${cnt(n)}가지"` : ""}>${esc(docs[p].name)}${n ? `<span class="nd-n">${cnt(n)}</span>` : ""}</button>`; }).join("");
   const miss = values.filter((x) => x.need).length;
   return `<div class="closing" data-needs="${needs}" data-year="${m.st.year}"><section class="doc-sec sheet-box" id="${SHEET_ID}" data-fit-root>
@@ -75,7 +75,7 @@ export function showPart(root: ParentNode, to: Part | "vals"): void {
   all("[data-docs]").forEach((e) => { e.hidden = vals; });
   all("[data-vals]").forEach((e) => { e.hidden = !vals; });
   all("[data-part-head]").forEach((e) => { e.hidden = e.dataset.partHead !== to; });
-  all("[data-side]").forEach((e) => e.setAttribute("aria-pressed", String((e.dataset.side === "vals") === vals)));
+  all("[data-side]").forEach((e) => { if ((e.dataset.side === "vals") === vals) e.setAttribute("aria-current", "true"); else e.removeAttribute("aria-current"); });
   if (vals) return;
   all("[data-part-body]").forEach((e) => { e.hidden = e.dataset.partBody !== to; });
   all("button[data-part]").forEach((e) => e.setAttribute("aria-pressed", String(e.dataset.part === to)));

@@ -52,6 +52,8 @@
 .vl > tbody > .val > td:nth-child(n+3) { color: var(--muted); }
 .vl > tbody > .kid { cursor: pointer; }
 .vl > tbody > .kid > td:first-child { font-weight: 600; }
+.fold-b { all: unset; cursor: pointer; }
+.fold-b:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .vl > tbody > .kid:hover > td { background: var(--hover); }
 .vl > tbody > .kid.op > td:first-child { text-decoration: underline; text-underline-offset: 4px; }
 .vl > tbody > .val[data-in]:not([hidden]) > td:first-child { padding-left: 36px; }

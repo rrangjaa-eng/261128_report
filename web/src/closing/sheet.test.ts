@@ -61,7 +61,7 @@ describe("결산·세금 서류 화면", () => {
   it("정한 값을 보고 있으면 서류는 숨고, 돌아갈 서류를 기억한다", () => {
     const x = renderClosing(m, { ...full, part: "cash", vals: { on: true } });
     expect(x).toMatch(/<div data-docs hidden>/); expect(x).toMatch(/<div data-vals>/);
-    expect(x).toMatch(/<a class="seg-btn" href="#closing\/cash" data-side="docs" aria-pressed="false">/);
+    expect(x).toMatch(/<a class="seg-btn" href="#closing\/cash" data-side="docs">결과와 계산<\/a><a class="seg-btn" href="#closing\/vals" data-side="vals" aria-current="true">/);
     expect(h).toMatch(/<div data-vals hidden>/);
   });
   it("노란 줄 수와 메뉴 옆 표시가 같은 수다", () => {

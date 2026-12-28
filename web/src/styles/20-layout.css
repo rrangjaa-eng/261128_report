@@ -135,6 +135,10 @@
 .up-say > p { margin: 0; }
 #upload.is-over .sheet-box, #docs.is-over .sheet-box { outline: 2px solid var(--ink); outline-offset: 4px; }
 /* 거래처(.csh-cli) */
+.csh-cli > thead > tr > th:first-child { width: 218px; }
+.csh-cli > thead > tr > th.n { width: 122px; }
+.csh-cli > thead > tr > th.t { width: 112px; }
+.csh-cli > thead > tr > th.n:nth-child(7) { width: 82px; }
 .csh-rq > thead > tr > th.t:nth-child(4) { width: 16%; }
 .csh-rq > thead > tr > th.d { width: 70px; }
 .csh-rq > thead > tr > th.t:nth-child(6) { width: 118px; }
@@ -247,6 +251,7 @@
   .csh-rq { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px 74px 112px; }
   .csh-miss { --cols: minmax(150px, 1.4fr) 62px minmax(0, 1.4fr) minmax(0, 1.4fr) 62px 112px; }
   .csh-tr { --n: 5; }
+  .csh-cli { --cols: minmax(150px, 1.4fr) repeat(4, minmax(0, 1fr)) 100px 74px; }
   .csh-todo { --cols: minmax(150px, 1fr) 112px 112px 214px; }
   .csh.csh-todo > tbody > tr:not(.xr) > td.act { grid-area: 1 / 4; }
   .csh-todo > tbody > tr.ft-gh > td[colspan] { grid-column: 2 / -1; }

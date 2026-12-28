@@ -48,6 +48,9 @@ describe("값 목록", () => {
     const C = { ...A, dv_big: "있음", dv_retire: "있음" } as unknown as ClosingAnswers, mc = buildClosing(caps, C, "20261130")!, vs = closingValues(mc, C as never), docs = closingDocs(mc, {});
     const use = Object.values(docs).flatMap((d) => [...d.panes.flatMap((x) => x.lines), ...d.more]).flatMap((l) => l.use ?? []);
     expect(use.length).toBeGreaterThan(8);
+    // 권장 배당을 바꾸는 값은 그 줄에서 모두 갈 수 있다(정관 두 가지는 퇴직금·보수 한도에 쓴다)
+    const div = docs.credit.panes.flatMap((x) => x.lines).find((l) => l.id === "cl-credit-surplus")!.use;
+    expect(div).toEqual(DIV_QUESTIONS.filter((q) => q.group !== "정관").map((q) => q.key));
     for (const k of use) expect(vs.some((v) => v.key === k || v.set === k), k).toBe(true);
   });
   it("있음을 고른 큰 지출은 금액과 시기 칸이 생기고, 비면 확인할 것이 된다", () => {
@@ -57,6 +60,24 @@ describe("값 목록", () => {
     expect(vs.map((v) => v.key)).not.toContain("dv_bigAmt");
     expect(by("dv_big").need).toBe(false);
     expect(by("dv_gift").need).toBe(true);
+  });
+  it("해당 없음이 아닌 후보는 종류와 상관없이 계산에 넣을지 정할 수 있다(받은 배당의 익금불산입)", () => {
+    const got: Captures = { ...caps, wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...(caps.wehago_journal!.parts.a!.rows as object[]), j("20260601", "9", "10300", "보통예금", 3_000_000, 0), j("20260601", "9", "90300", "배당금수익", 0, 3_000_000)] } } } } as never;
+    const B = { ...A, "cu_dividend-in": "넣음", "ca_dividend-in": 900_000 } as unknown as ClosingAnswers, mc = buildClosing(got, B, "20261130")!, w = closingValues(mc, B as never), d = closingDocs(mc, {});
+    expect(w.find((v) => v.key === "cu_dividend-in")?.text).toBe("반영");
+    expect(d.credits.panes[0]!.lines.find((l) => l.id === "cl-credits-dividend-in")!.use).toEqual(["cu_dividend-in", "ca_dividend-in"]);
+    expect(d.tax.panes[1]!.lines.find((l) => l.name === "익금불산입")!.use).toEqual(["cu_dividend-in", "ca_dividend-in"]);
+  });
+  it("비워 둔 현금배당에는 화면의 권장 배당과 같은 금액이 보인다(세율 선 최대 금액이 아니라)", () => {
+    expect(by("cashDividend").sys).toBe("보류");   // 판단에 꼭 필요한 값이 비어 있다
+    const B = { ...A, dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" } as unknown as ClosingAnswers, mc = buildClosing(caps, B, "20261130", { forecast: null } as never)!;
+    expect(closingValues(mc, B as never).find((v) => v.key === "cashDividend")!.sys).toBe(mc.advice.verdict === "보류" ? "보류" : `${mc.advice.amount.toLocaleString("en-US")}원`);
+  });
+  it("예전 입력 칸 밑에 있던 도움말이 질문에 남아 있다", () => {
+    for (const q of DIV_QUESTIONS) if (q.hint && by(q.key)) expect(by(q.key).q, q.key).toContain(q.hint);
+    for (const q of m.credits.questions) expect(by(q.key).q, q.key).toContain(q.affects.join(", "));
+    expect(by("remainCost").q).toContain("99.8%");
+    expect(by("carryLoss").q).toContain("13조");
   });
   it("비우면 쓰는 값을 보여 준다", () => {
     expect(by("remainCost").sys).toBe("실행가");
@@ -130,9 +151,11 @@ describe("화면", () => {
   const h = valuesTools() + valuesHtml(vs, {});
   it("값마다 고치는 칸이 하나 있고, 많은 묶음은 접힌 한 줄로 시작한다", () => {
     for (const v of vs) expect(h.split(`data-v="${v.key}"`).length - 1, v.key).toBe(1);
-    expect(h).toMatch(/data-fold="credit"[^>]*aria-expanded="false"/);
     expect(h).toMatch(/<tr[^>]*data-v="founded"[^>]* hidden/);
     expect(h).not.toMatch(/<tr[^>]*data-v="dv_big"[^>]* hidden/);
+  });
+  it("접힌 묶음은 단추로 편다", () => {
+    expect(h).toMatch(/<tr class="kid[^>]*data-fold="credit"[^>]*><td><button type="button" class="fold-b" aria-expanded="false">/);
   });
   it("찾아온 값은 묶음을 펴고 표시한다", () => {
     const x = valuesHtml(vs, { hit: "founded" });

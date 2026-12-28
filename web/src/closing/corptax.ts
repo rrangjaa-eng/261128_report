@@ -384,9 +384,12 @@ export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<
   return { booked, annual: c.annual, source: c.source, why: c.why };
 }
 
-/** 최저한세가 걸리는 감면·공제를 얼마나 썼고 얼마를 더 쓸 수 있나(남은 법인세 − 꼭 내야 하는 최소 세금). */
-export const minTaxRoom = (e: Pick<TaxEstimate, "creditLines" | "afterCredits" | "minTaxFloor">) =>
-  ({ used: e.creditLines.filter((c) => c.minTax).reduce((n, c) => n + c.used, 0), left: Math.max(0, e.afterCredits - e.minTaxFloor) });
+/** 최저한세가 걸리는 감면·공제를 얼마나 썼고 얼마를 더 쓸 수 있나(산출세액 − 이미 쓴 것 − 꼭 내야 하는 최소 세금).
+ *  최저한세가 안 걸리는 공제(연구·인력개발비 등)는 이 한도를 줄이지 않는다. 다만 남은 법인세보다 더 뺄 수는 없다. */
+export const minTaxRoom = (e: Pick<TaxEstimate, "creditLines" | "computed" | "afterCredits" | "minTaxFloor">) => {
+  const used = e.creditLines.filter((c) => c.minTax).reduce((n, c) => n + c.used, 0);
+  return { used, left: Math.max(0, Math.min(e.afterCredits, e.computed - used - e.minTaxFloor)) };
+};
 
 /**
  * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면 → 넘어온 공제 → 올해 공제 순으로 빼되(조특법 144조 이월공제 먼저),

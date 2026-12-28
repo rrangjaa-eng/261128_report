@@ -3,7 +3,7 @@
 import { failed } from "../failNote";
 import { seoulYmd, toIso } from "../calc/util";
 import { secTabs } from "../secTabs";
-import { isEdited, mountSheet } from "../report/sheet";
+import { isEdited, markSaved, mountSheet } from "../report/sheet";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
@@ -184,8 +184,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   const fill = (f: F, v: string) => {
     if (f instanceof HTMLSelectElement && v !== "" && !Array.from(f.options).some((o) => o.value === v)) f.add(new Option(goneOption(v)[1], v));
     f.value = v;
-    if (f instanceof HTMLSelectElement) Array.from(f.options).forEach((o) => { o.defaultSelected = o.selected; });
-    else f.defaultValue = f.value;
+    markSaved(f);
   };
   /** 화면에 보이는 결산의 해. 저장은 늘 이 해로 한다(다시 계산하는 사이 model 은 이미 다른 해일 수 있다). */
   const yearShown = () => Number(el.querySelector<HTMLElement>("[data-year]")!.dataset.year);
@@ -263,7 +262,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   const values = wireValues(el, {
     drawing: () => drawing,
     now: () => (model ? { year: yearShown(), model, answers: answersNow, values: valuesNow } : null),
-    save: async (year, change, done) => { await changeAnswers(backend, year, change); await redraw(done); },
+    save: (year, change) => changeAnswers(backend, year, change), redraw,
     getStore: (k) => Promise.resolve(backend.get(k)), setStore: async (k, v) => { await backend.set(k, v); },
   });
   /** 조문을 전부 받아 견준다(단추 또는 스스로). 한 번에 하나만. */

@@ -5,7 +5,7 @@ import { toIso } from "../calc/util";
 import { findWords, hasWords } from "../find";
 import { termShow } from "../termShow";
 import { dropCleared, type ClosingAnswers, type ClosingModel } from "./build";
-import { CREDIT_QUESTIONS } from "./credits";
+import { canUse, CREDIT_QUESTIONS } from "./credits";
 import { LAST_FIELDS, NONFIN_FIELDS } from "./creditview";
 import { DIV_QUESTIONS } from "./divadvice";
 import { sameEmp } from "./headcount";
@@ -130,22 +130,22 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
     const [name, group, eff] = DIV_NAMES[q.key]!, asked = q.key.replace(/(Amt|Date)$/, "");
     if (group !== g || (asked !== q.key && a[asked] !== "있음")) continue;
     const sys = divSys[q.key] ?? "";
-    add(q.key, name, group, "credit", eff, { sys, q: q.label, kind: q.kind === "date" ? "date" : "text", ...(q.options ? { options: q.options.map((o): Opt => (o === sys ? ["", o] : o)) } : {}),
+    add(q.key, name, group, "credit", eff, { sys, q: q.hint ? `${q.label} ${q.hint}` : q.label, kind: q.kind === "date" ? "date" : "text", ...(q.options ? { options: q.options.map((o): Opt => (o === sys ? ["", o] : o)) } : {}),
       need: blank(a[q.key]) && (!!q.need || WITH_AMOUNT.some(([, amt]) => amt === q.key)) });
   } };
   div("ask");
 
   // 비워 두면 시스템 값
   const d = m.depChoice, typed = d.source === "직접 입력";
-  add("remainCost", "원가 기준", "sys", "tax", "법인세", { sys: "실행가", q: "남은 달 원가를 어디까지 넣나요? 「지급 요청만」은 장부에 없는 지급 요청만 넣습니다.", options: [["", "실행가"], ["요청", "지급 요청만"]] });
+  add("remainCost", "원가 기준", "sys", "tax", "법인세", { sys: "실행가", q: "남은 달 원가를 어디까지 넣나요? 완료된 프로젝트는 실행가를 거의 다 썼습니다(원가 ÷ 실행가 99.8%). 그래서 기본은 실행가(지급 요청 + 남은 실행가)입니다. 「지급 요청만」은 장부에 없는 지급 요청만 넣습니다.", options: [["", "실행가"], ["요청", "지급 요청만"]] });
   add("depAnnual", "한 해 감가상각비", "sys", "tax", "법인세", { sys: typed ? "자동 계산" : wonT(d.annual, "모름"), q: "세무사에게 받은 금액이 있을 때만 적습니다." });
   add("depCar", "그중 차량", "sys", "tax", "법인세", { sys: typed ? "자동 계산" : wonT(d.car, "모름"), q: "승용차 한도 계산에 씁니다." });
   add("badDebtBook", "대손충당금", "sys", "tax", "법인세", { sys: "안 쌓음", q: "결산 때 쌓나요? 쌓아야 비용이 됩니다.", options: [["", "안 쌓음"], "쌓음"] });
-  add("carryLoss", "앞 해 결손금", "sys", "tax", "법인세", { sys: "0원", q: "앞 해에서 넘어온 결손금입니다. 과세표준에서 뺍니다." });
+  add("carryLoss", "앞 해 결손금", "sys", "tax", "법인세", { sys: "0원", q: "앞 해에서 넘어온 결손금입니다. 과세표준에서 뺍니다(법인세법 13조)." });
   add("pr_interim", "중간예납세액", "sys", "tax", "더 낼 세금", { sys: wonT(blank(a.pr_interim) ? m.schedule.find((x) => x.id === `interim:${y}`)?.amount : null, "작년 신고서로 계산"), q: `${y}년 8월에 내는 금액입니다. 장부에 낸 전표가 있으면 전표 금액을 씁니다.` });
   div("sys");
-  add("cashDividend", "실제로 할 현금배당", "sys", "credit", "주주별 세금", { sys: m.dividend ? wonT(m.dividend.recommended) : "보류", q: "비우면 권장액으로 계산합니다." });
-  for (const r of m.credits.results.filter((x) => x.verdict !== "해당 없음" && (x.kind === "감면" || x.kind === "공제"))) {
+  add("cashDividend", "실제로 할 현금배당", "sys", "credit", "처분계산서, 주주별 세금", { sys: m.advice.verdict === "보류" ? "보류" : wonT(m.advice.amount), q: "비우면 권장 배당으로 계산합니다." });
+  for (const r of m.credits.results.filter(canUse)) {
     const auto = `자동(${termShow(r.autoIn ? "넣음" : "안 넣음")})`;   // 지금 고른 것이 아니라 「자동」을 골랐을 때의 결과
     add(`cu_${r.id}`, `${r.name} 계산에`, "sys", "credits", "법인세", { set: "use", sys: auto, q: r.plain, options: [["", auto], "넣음", "안 넣음"] });
     add(`ca_${r.id}`, `${r.name} 금액`, "sys", "credits", "법인세", { set: "use", sys: wonT(r.amount, "미확인"), q: "비우면 계산한 금액을 씁니다." });
@@ -167,10 +167,10 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   }
 
   // 회사 사실. 인원 질문은 급여 자료로 모를 때만 묻는다(묻고 있거나 이미 답한 것).
-  const asked = new Set(m.credits.questions.map((q) => q.key));
+  const asked = new Map(m.credits.questions.map((q) => [q.key, q.affects]));
   for (const [k, q] of Object.entries(CREDIT_QUESTIONS)) {
     if (/^(hc|headcount)/.test(k) && !asked.has(k) && blank(a[k])) continue;
-    add(k, CREDIT_NAMES[k] ?? q.label, "fact", "credits", "받을 수 있는 공제", { set: "credit", q: `${q.label} ${q.why}`, ...(q.options ? { options: q.options } : {}), kind: q.input === "date" ? "date" : "text", need: asked.has(k) && blank(a[k]) });
+    add(k, CREDIT_NAMES[k] ?? q.label, "fact", "credits", "받을 수 있는 공제", { set: "credit", q: `${q.label} ${q.why}${asked.has(k) ? ` 걸린 후보: ${asked.get(k)!.join(", ")}.` : ""}`, ...(q.options ? { options: q.options } : {}), kind: q.input === "date" ? "date" : "text", need: asked.has(k) && blank(a[k]) });
   }
   add("carKind", "장부의 차량", "fact", "tax", "승용차 한도", { q: "화물차, 9인승 이상 승합차 등은 한도가 없습니다.", options: ["승용차", "승용차 아님"] });
   add("carLog", "운행기록부", "fact", "tax", "승용차 한도", { q: "쓰지 않으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.", options: [["예", "씀"], ["아니오", "안 씀"]] });

@@ -30,7 +30,7 @@
   /* 화면 위쪽 부분 단추(.menu-seg): 상자 한 줄, 고른 것만 노랑(승인 시안 2026-12-25) */
   .menu-seg { border-color: var(--btn-line); background: var(--paper); }
   .menu-seg .seg-btn { border-left-color: var(--line); background: none; color: var(--muted); font-weight: 500; }
-  .menu-seg .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); font-weight: 700; }
+  .menu-seg .seg-btn:is([aria-pressed="true"], [aria-current]) { background: var(--accent); color: var(--ink); font-weight: 700; }
   /* 그 밖의 고르는 단추: 채움 대신 밑줄 */
   .seg:not(.menu-seg) { border: 0; border-radius: 0; background: none; gap: 18px; overflow: visible; }
   .seg:not(.menu-seg) .seg-btn, .rv-ctl .rv-kinds a { flex: 0 0 auto; border: 0; border-radius: 0; background: none; color: var(--muted); min-height: 34px; padding: 0 2px; font-weight: 500; border-bottom: 2px solid transparent; }

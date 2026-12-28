@@ -95,6 +95,22 @@ export const lawFor = (year: number): Law => ({
   personal: rule<number>("기본공제", year).value,
 });
 
+/** 배당 총액을 지분대로 나누고 주주마다 늘어나는 세금·건강보험료를 셈한다. 모르는 소득은 0으로 본다. */
+export function dividendSplit(year: number, shareholders: DividendInput["shareholders"]): (total: number) => DividendPerson[] {
+  const law = lawFor(year), hl = healthFor(year);
+  const people = shareholders.map((s) => {
+    const wage = s.wage ?? 0, interest = s.otherFinancial ?? 0, otherIncome = s.otherIncome ?? 0;
+    return { s, interest, otherBase: Math.max(0, wage - wageDeduction(wage, law.year) + otherIncome - law.personal), hp: { wage, interest, otherIncome } };
+  });
+  return (total) => people.map((p) => {
+    const amount = Math.round(total * p.s.share);
+    const tax = personTax(law, p.otherBase, p.interest, amount) - personTax(law, p.otherBase, p.interest, 0);
+    const health = Math.round(healthExtra(hl, p.hp, amount) - healthExtra(hl, p.hp, 0));
+    const extraTax = tax + health;
+    return { name: p.s.name, amount, tax, health, extraTax, effRate: amount > 0 ? extraTax / amount : 0 };
+  });
+}
+
 export function dividendPlan(input: DividendInput) {
   const { year } = input;
   const keys = LAW_KEYS;
@@ -103,16 +119,13 @@ export function dividendPlan(input: DividendInput) {
   const maxRate = dividendLineRate(year);
 
   const assumptions: string[] = [];
-  const people = input.shareholders.map((s) => {
+  for (const s of input.shareholders) {
     const unknown: string[] = [];
     if (s.wage === null) unknown.push("근로소득");
     if (s.otherFinancial === null) unknown.push("다른 금융소득");
     if (s.otherIncome === null) unknown.push("기타 소득");
     if (unknown.length) assumptions.push(`${s.name}: ${unknown.join("·")} 미확인 → 0으로 보고 계산했습니다. 반영하면 권장액이 바뀔 수 있습니다.`);
-    const wage = s.wage ?? 0;
-    const otherBase = Math.max(0, wage - wageDeduction(wage, law.year) + (s.otherIncome ?? 0) - law.personal);
-    return { s, otherBase, interest: s.otherFinancial ?? 0, hp: { wage, interest: s.otherFinancial ?? 0, otherIncome: s.otherIncome ?? 0 } };
-  });
+  }
   const shareSum = input.shareholders.reduce((n, s) => n + s.share, 0);
   if (Math.abs(shareSum - 1) > 1e-6) assumptions.push(`지분율 합이 ${pctT(shareSum)}입니다(100%가 아님). 주주 목록을 확인해 주세요.`);
   assumptions.push(`본인 기본공제 ${wonT(law.personal)}만 넣고 다른 공제·감면은 반영하지 않은 간이 계산입니다.`);
@@ -123,24 +136,18 @@ export function dividendPlan(input: DividendInput) {
   }
   assumptions.push("모든 숫자는 세무사 확인이 필요한 추정값입니다.");
 
-  const at = (total: number): DividendPerson[] => people.map((p) => {
-    const amount = Math.round(total * p.s.share);
-    const tax = personTax(law, p.otherBase, p.interest, amount) - personTax(law, p.otherBase, p.interest, 0);
-    const health = Math.round(healthExtra(hl, p.hp, amount) - healthExtra(hl, p.hp, 0));
-    const extraTax = tax + health;
-    return { name: p.s.name, amount, tax, health, extraTax, effRate: amount > 0 ? extraTax / amount : 0 };
-  });
+  const at = dividendSplit(year, input.shareholders);
   /** 이 총액에서 걸리는 이유(없으면 null). */
   const blocked = (total: number): string | null => {
     const rows = at(total);
     for (let k = 0; k < rows.length; k++) {
-      const p = people[k]!, r = rows[k]!;
-      if (p.s.minor && p.interest + r.amount > law.limit) {
-        return `${p.s.name}(미성년자)의 금융소득이 1년 ${wonT(law.limit)}을 넘게 되어 더 늘리지 않았습니다.`;
+      const p = input.shareholders[k]!, r = rows[k]!;
+      if (p.minor && (p.otherFinancial ?? 0) + r.amount > law.limit) {
+        return `${p.name}(미성년자)의 금융소득이 1년 ${wonT(law.limit)}을 넘게 되어 더 늘리지 않았습니다.`;
       }
       if (r.extraTax > r.amount * maxRate + 1) {
-        if (r.tax <= r.amount * maxRate + 1) return `더 늘리면 ${p.s.name}의 배당·이자·기타 소득이 1년 ${wonT(hl.limit)}을 넘어 건강보험료가 더 붙고, 늘어나는 세금·건강보험료가 배당의 ${pctT(maxRate)}보다 커집니다.`;
-        return `더 늘리면 ${p.s.name}의 금융소득이 ${wonT(law.limit)}을 넘어 종합과세되고${r.health > 0 ? "(건강보험료도 더 붙음)" : ""}, 늘어나는 세금이 배당의 ${pctT(maxRate)}보다 커집니다.`;
+        if (r.tax <= r.amount * maxRate + 1) return `더 늘리면 ${p.name}의 배당·이자·기타 소득이 1년 ${wonT(hl.limit)}을 넘어 건강보험료가 더 붙고, 늘어나는 세금·건강보험료가 배당의 ${pctT(maxRate)}보다 커집니다.`;
+        return `더 늘리면 ${p.name}의 금융소득이 ${wonT(law.limit)}을 넘어 종합과세되고${r.health > 0 ? "(건강보험료도 더 붙음)" : ""}, 늘어나는 세금이 배당의 ${pctT(maxRate)}보다 커집니다.`;
       }
     }
     return null;

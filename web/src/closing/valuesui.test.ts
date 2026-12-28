@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyPlan, readFiles, revert, savedText, valuesPlan } from "./valuesui";
+import { applyPlan, dateProblem, inTurn, readFiles, revert, savedText, valuesPlan } from "./valuesui";
 import type { ValueItem } from "./values";
 
 const v = (key: string, name: string, x: Partial<ValueItem> = {}) => ({ key, name, group: "fact", part: "credit", value: "", text: "", sys: "", eff: "", q: "", kind: "text", unit: "", need: false, ...x }) as ValueItem;
@@ -42,5 +42,20 @@ describe("값 파일(CSV) 올리기", () => {
     const now: Record<string, unknown> = { cr_ceo: "900 이상", late: 3 };
     revert(now, { cr_ceo: "800 미만" }, ["cr_ceo", "pr_base"]);
     expect(now).toEqual({ cr_ceo: "800 미만", late: 3 });
+  });
+});
+
+describe("적은 값을 저장하는 때", () => {
+  it("덜 적은 날짜와 연도를 적는 중의 날짜는 저장하지 않고, 비운 것은 저장한다", () => {
+    expect(dateProblem("", true)).toContain("끝까지");
+    expect(dateProblem("0002-03-25", false)).toContain("네 자리");
+    expect(dateProblem("2028-03-25", false)).toBeNull();
+    expect(dateProblem("", false)).toBeNull();
+  });
+  it("저장은 차례대로 하고, 하나가 실패해도 다음 것을 한다", async () => {
+    const log: string[] = [], go = inTurn(), job = (n: string, ms: number, bad = false) => async () => { log.push(`${n} 시작`); await new Promise((r) => setTimeout(r, ms)); log.push(`${n} 끝`); if (bad) throw new Error(n); };
+    const a = go(job("가", 20, true)).catch(() => {}), b = go(job("나", 0));
+    await Promise.all([a, b]);
+    expect(log).toEqual(["가 시작", "가 끝", "나 시작", "나 끝"]);
   });
 });

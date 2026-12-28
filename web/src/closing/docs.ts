@@ -11,7 +11,8 @@ import { health } from "./cashread";
 import { ITEMS } from "./cashstmt";
 import { renderCash, sectionHtml } from "./cashview";
 import { minTaxRoom, pairSteps } from "./corptax";
-import type { CreditResult } from "./credits";
+import { canUse, useKeys, type CreditResult } from "./credits";
+import { DIV_QUESTIONS } from "./divadvice";
 import { renderCredit } from "./creditview";
 import type { LawModel } from "./lawview";
 import { renderLaw } from "./lawview";
@@ -23,7 +24,7 @@ import type { Statements } from "./statements";
 import { renderSurplus } from "./surplusview";
 import { SOON_DAYS, taxParts, type TaxesModel } from "./taxes";
 import {
-  annualHtml, creditCalcHtml, creditWhy, depHtml, dividendHtml, lawBtn, PARTS, renderBudget, scheduleHtml, splitSecs, taxBookHtml, type Part,
+  annualHtml, creditCalcHtml, creditWhy, depHtml, dividendHtml, lawBtn, PARTS, renderBudget, samePaid, scheduleHtml, splitSecs, taxBookHtml, type Part,
 } from "./view";
 
 export interface ClosingView { part?: Part | null; taxes?: TaxesModel | null; /** 납부 일정 계산이 멈춘 까닭 */ payError?: string; law?: LawModel; /** 조문 받는 중 글 */ busy?: string; log?: EstimateLog[] }
@@ -100,7 +101,7 @@ function accountLines(st: Statements, prev: Statements | null, group: Group, end
 
 const TAX_TIP: Record<string, string> = {
   adj: "장부와 세법이 다르게 보는 금액", exclusion: "다른 회사에서 받은 배당 가운데 세금을 매기지 않는 금액", carryLoss: "앞 해 손실 가운데 남은 금액", base: "세율을 곱하는 금액",
-  credits: "세금에서 바로 빼 주는 금액", nong: "공제를 받으면 따로 내는 세금", taxTotal: "위의 세 가지 세금을 더한 금액",
+  credits: "세금에서 바로 빼 주는 금액(연말 예상에만 넣음)", nong: "공제를 받으면 따로 내는 세금", taxTotal: "위의 세 가지 세금을 더한 금액",
   prepaid: "중간예납과 이자에서 미리 뗀 세금", paidOff: "장부에 아직 없는 납부", payable: "이미 낸 세금을 뺀 나머지", net: "세금까지 빼고 회사에 남는 이익",
 };
 
@@ -152,7 +153,7 @@ function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | 
     T("pretax", "세전이익", "h", m.now.pretax, m.yearEnd.pretax, "", { tip: "손익계산서의 마지막 줄" }),
     S("adj", "세무조정", "h", tabs(book.map((s) => [s.title, s.html])), { ...(open ? { need: `세법 한도를 확인할 항목이 ${cnt(open)}개 있습니다.` } : {}), use: [...(car ? ["carKind", "carLog"] : []), ...(m.st.officerLoan > 0 ? ["officerLoan"] : [])] }),
     ...adj.filter(({ a, b }) => a?.include || b.include).map(({ a, b }): DocLine => ({ id: `cl-tax-j-${b.id}`, name: b.name, kind: "d", v: [a?.include ? a.amount : 0, m.adjYear.includes(b) && b.include ? b.amount : 0, null, ...(two ? [null] : [])], body: `${p(b.plain)}${meta(b.why)}<p class="meta">${lawBtn(b.ref)}</p>` })),
-    ...(steps.has("exclusion") ? [S("exclusion", "익금불산입", "d")] : []),
+    ...(steps.has("exclusion") ? [S("exclusion", "익금불산입", "d", "", { use: m.credits.results.filter((r) => r.kind === "익금불산입" && canUse(r)).flatMap((r) => useKeys(r.id)) })] : []),
     S("carryLoss", "이월결손금", "h", "", { use: ["carryLoss"] }),
     S("base", "과세표준", "t"),
     S("computed", steps.get("computed")!.label.replace(/^[=+−±]\s*/, ""), "h"),
@@ -191,7 +192,7 @@ function creditsDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
   const line = (r: CreditResult): DocLine => {
     const used = e.creditLines.find((l) => l.id === r.id)?.used, open = r.checks.filter((c) => c.ok === null).map((c) => c.label);
     return { id: `cl-credits-${r.id}`, name: r.name, kind: "", v: [r.verdict, used ?? null, prior(r.id)], tip: r.verdict === "조건 되면 가능" ? r.howTo || r.plain : (CREDIT_TIP[r.id] ?? first(r.plain)), body: creditWhy(r),
-      ...(r.verdict === "확인 필요" ? { need: `확인할 조건: ${open.join(", ") || r.plain}` } : {}), use: r.kind === "감면" || r.kind === "공제" ? [`cu_${r.id}`, `ca_${r.id}`] : [] };
+      ...(r.verdict === "확인 필요" ? { need: `확인할 조건: ${open.join(", ") || r.plain}` } : {}), use: canUse(r) ? useKeys(r.id) : [] };
   };
   const last = [m.prior?.empCredit, m.prior?.reduction].filter((x): x is number => x !== undefined);
   const hire = results.find((r) => r.hire?.length)?.hire ?? [];
@@ -254,10 +255,11 @@ const RATIO_TIP: Record<string, string> = { 부채비율: "자본에 견준 부�
 function creditDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
   const s = splitSecs(renderSurplus(m)), c = splitSecs(renderCredit(m)), d = splitSecs(dividendHtml(m)), cur = m.surplusBook.cur, last = m.surplusBook.years.filter((x) => x.year < m.st.year).at(-1) ?? null;
   const pick = (xs: { title: string; html: string }[], t: string) => xs.filter((x) => x.title === t).map((x) => x.html).join("");
-  const plain = (label: string) => m.surplus.rows.find((r) => r.label.includes(label))?.plain ?? "";
-  const G = (key: "carried" | "interim" | "netIncome" | "unappropriated" | "transfer" | "reserve" | "dividend" | "voluntary" | "appropriated" | "next", name: string, kind: LineKind, src: string, minus = false, x: Partial<DocLine> = {}): DocLine =>
-    ({ id: `cl-credit-s-${key}`, name, kind, v: [cur[key], last ? last[key] : null].map((n) => (n === null ? null : minus ? 0 - n : n)), body: p(plain(src)), ...x });
-  const miss = m.advice.missing.length, amount = miss ? null : m.advice.amount, per = m.dividend?.perPerson ?? [];
+  // 처분할 줄(이입·준비금·배당·적립·이월)은 주주총회에 내는 양식(surplus.ts)과 같은 줄을 읽는다: 장부에는 아직 처분 전표가 없다. 작년 칸은 장부.
+  const planRow = (label: string) => m.surplus.rows.find((r) => r.label.includes(label)), plain = (label: string) => planRow(label)?.plain ?? "";
+  const G = (key: "carried" | "interim" | "netIncome" | "unappropriated" | "transfer" | "reserve" | "dividend" | "voluntary" | "next", name: string, kind: LineKind, src: string, minus = false, x: Partial<DocLine> = {}): DocLine =>
+    ({ id: `cl-credit-s-${key}`, name, kind, v: [planRow(src)?.amount ?? null, last ? last[key] : null].map((n) => (n === null ? null : minus ? 0 - n : n)), body: p(plain(src)), ...x });
+  const miss = m.advice.missing.length, amount = miss ? null : m.advice.amount, per = m.holderPay;
   const lr = new Map((m.credit.last?.rows ?? []).map((r) => [r.key as string, r]));
   const facts = m.advice.facts.map((x, i): DocLine => ({ id: `cl-credit-f${i}`, name: x.label.replace(/^[−=]\s*/, ""), kind: x.label.startsWith("−") ? "d" : x.label.startsWith("=") ? "t" : "", v: [x.amount === null ? (x.note ?? null) : x.label.startsWith("−") ? 0 - x.amount : x.amount], ...(x.note && x.amount !== null ? { tip: x.note } : {}) }));
   const grade = `${m.credit.grade.hi} ~ ${m.credit.grade.lo}`;
@@ -272,8 +274,8 @@ function creditDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
         G("next", "다음 해로 넘기는 잉여금", "f", "Ⅳ.", false, { tip: "배당하고 남은 이익", body: `${p(plain("Ⅳ."))}${m.surplus.warnings.map(meta).join("")}` }),
       ] },
       { title: "권장 배당 계산", tip: "연말 현금에서 꼭 남길 금액을 빼면 배당할 수 있는 금액입니다.", cols: [{ name: "금액", cls: "end" }], lines: [...facts,
-        { id: "cl-credit-surplus", name: "권장 배당", kind: "f", v: [amount], tip: first(m.advice.head), body: s[0]!.html, use: ["dv_big", "dv_bigAmt", "dv_wage", "dv_gift", "dv_retire", "dv_retireAmt", "dv_loanExtend"], ...(miss ? { need: `판단에 꼭 필요한 값 ${cnt(miss)}개가 비어 있습니다.` } : {}) }] },
-      { title: "주주별 배당", tip: "권장 배당을 지분대로 나누고 소득세를 뗀 금액입니다.", cols: [{ name: "배당금", cls: "end" }, { name: "늘어나는 세금" }, { name: "건강보험료", cls: "m0" }, { name: "받는 금액" }],
+        { id: "cl-credit-surplus", name: "권장 배당", kind: "f", v: [amount], tip: first(m.advice.head), body: s[0]!.html, use: DIV_QUESTIONS.filter((q) => q.group !== "정관").map((q) => q.key), ...(miss ? { need: `판단에 꼭 필요한 값 ${cnt(miss)}개가 비어 있습니다.` } : {}) }] },
+      { title: "주주별 배당", tip: m.cashDividend || !per.length ? `${m.cashDividendFrom === "답" ? "실제로 할 현금배당" : "권장 배당"}을 지분대로 나누고 소득세를 뗀 금액입니다.` : `정한 배당이 없어, 세율이 오르지 않는 가장 큰 배당 ${wonT(m.holderTotal)}으로 견줘 본 금액입니다.`, cols: [{ name: "배당금", cls: "end" }, { name: "늘어나는 세금" }, { name: "건강보험료", cls: "m0" }, { name: "받는 금액" }],
         lines: per.length ? [...per.map((x, i): DocLine => ({ id: `cl-credit-p${i}`, name: x.name, kind: "", v: [x.amount, x.tax, x.health, x.amount - x.extraTax], tip: `배당 대비 ${pctT(x.effRate)}` })),
           { id: "cl-credit-psum", name: "합계", kind: "f", v: (["amount", "tax", "health"] as const).map((k) => per.reduce((n, x) => n + x[k], 0) as Cell).concat(per.reduce((n, x) => n + x.amount - x.extraTax, 0)) }]
           : [{ id: "cl-credit-holders", name: "주주 정보를 넣으면 계산합니다", kind: "", v: [null, null, null, null], use: ["shareholders"] }] },
@@ -325,7 +327,7 @@ function payDoc(m: ClosingModel, t: TaxesModel | null | undefined, error = ""): 
   if (!t) return { say: "낼 세금을 아직 계산하지 못했습니다", sub: error || "분개장을 모으면 낼 세금을 계산합니다.", panes: [{ title: "앞으로 낼 세금", tip: "낼 날이 빠른 순서입니다.", wide: true, cols: [{ name: "금액" }], lines: [] }], more: [] };
   const x = taxParts(t), n = t.soon.first, next = t.calendar[0], vatNeed = t.vat.filter((v) => v.state === "차이" || v.state === "납부 전표 없음").length, vatSame = t.vat.filter((v) => v.state === "맞음").length;
   const paid = [...t.vat.filter((v) => v.paid !== null).map((v) => ({ date: v.paidDate ?? v.due, name: `부가세 ${v.period}`, amount: v.paid!, note: v.state === "맞음" ? "장부와 같음" : termShow(v.state), how: "" })),
-    ...m.paidTax.map((v) => ({ date: v.date, name: v.kind, amount: v.amount, note: v.expected === null ? "견줄 값 없음" : v.expected === v.amount ? "장부와 같음" : `계산은 ${wonT(v.expected)}`, how: v.how }))].sort((a, b) => a.date.localeCompare(b.date));
+    ...m.paidTax.map((v) => ({ date: v.date, name: v.kind, amount: v.amount, note: v.expected === null ? "견줄 값 없음" : samePaid(v.amount, v.expected) ? "장부와 같음" : `계산은 ${wonT(v.expected)}`, how: v.how }))].sort((a, b) => a.date.localeCompare(b.date));
   return {
     say: t.soon.count ? `${SOON_DAYS}일 안에 낼 세금은 ${wonT(t.soon.amount, "모름")}입니다` : `${SOON_DAYS}일 안에 낼 세금이 없습니다`, sub: n ? `가장 빠른 것은 ${mdSlash(n.date)} ${n.label}입니다.` : "",
     panes: [

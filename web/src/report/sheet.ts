@@ -72,6 +72,12 @@ export function revealInSheet(el: HTMLElement): void {
 export const isEdited = (e: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): boolean =>
   e.value !== (e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue);
 
+/** 지금 칸의 값을 「고치지 않은 값」으로 삼는다(그 값을 저장했거나, 저장된 값을 칸에 넣은 뒤). */
+export function markSaved(e: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): void {
+  if (e instanceof HTMLSelectElement) Array.from(e.options).forEach((o) => { o.defaultSelected = o.selected; });
+  else e.defaultValue = e.value;
+}
+
 /** 다시 그려도 초점과 적던 값을 지킨다. done(저장을 끝낸 폼, 전부면 "all") 안의 값만 버린다. 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
  *  해마다 따로 넣는 칸은 바깥에 data-year(그 칸의 해)를 둔다: 다시 그린 칸의 해가 다르면 적던 값을 넣지 않는다(앞 해의 글이 다른 해에 저장되지 않게).
  *  줄을 더하고 빼는 묶음([data-hold])은 고쳤으면(data-dirty) 칸마다 옮기지 않고 그 묶음을 통째로 옮긴다. */
@@ -105,7 +111,8 @@ function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: Pa
   const blocks = root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants).map((b) => [b, yearOf(b)] as const) : [];
   const typed = root ? Array.from(root.querySelectorAll<Field>(":is(form, .vl) :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
     const sel = selOf(e);
-    return sel && isEdited(e) ? [[sel, nth(sel, e), e.value, yearOf(e)] as const] : [];
+    // 덜 적은 날짜(월만 지움 등)는 값이 빈 글로 읽힌다: 옮기면 새 칸에서는 「비움」이 되므로 저장된 날짜로 둔다.
+    return sel && isEdited(e) && !e.validity.badInput ? [[sel, nth(sel, e), e.value, yearOf(e)] as const] : [];
   }) : [];
   const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null, atN = at ? nth(at, act!) : 0;
   const caretAt = act && root?.contains(act) && act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;

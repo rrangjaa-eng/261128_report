@@ -334,6 +334,35 @@ async function withExtension(vp) {
     await growth.fill(""); await growth.press("Tab"); await page.waitForTimeout(1200);
     await is("비움", "bg_growth", "");
   });
+  // 사람이 실제로 적는 속도로(코드 검토 2026-12-28): 저장·다시 그리기가 도는 사이 다음 칸을 적어도, 날짜를 키보드로 고쳐도 적은 그대로 저장된다.
+  await step(`결산 · ${vp.name} · 정한 값을 빠르게 이어 적기·날짜 키보드로 고치기·되돌린 칸`, page, log, async (problems) => {
+    const is = async (say, k, w) => { const g = await saved(k); if (g !== w) problems.push(`${say}: ${k} 저장된 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(w)})`); };
+    const shows = async (say, k, w) => { const g = await val(k).locator("input").inputValue(); if (g !== w) problems.push(`${say}: ${k} 칸에 보이는 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(w)})`); };
+    const wait = () => page.waitForTimeout(1500), leave = async () => { await page.keyboard.press("Tab"); await wait(); };
+    await closingGo("#closing/vals/bg_growth");
+    await val("bg_growth").locator("input").focus();
+    await page.keyboard.type("7"); await page.keyboard.press("Tab"); await page.keyboard.type("3");   // 앞 칸을 저장하는 사이 바로 다음 칸
+    await wait(); await leave();
+    await is("이어 적기 앞 칸", "bg_growth", "7"); await is("이어 적기 다음 칸", "bg_raise", "3");
+    await page.locator("#toast.on button").click(); await wait();
+    await is("되돌리기", "bg_raise", ""); await shows("되돌리기", "bg_raise", "");
+    // 칸을 떠나며 누른 단추도 눌린다(저장하고 다시 그리느라 단추가 바뀌어 누른 것이 사라지지 않게)
+    await val("bg_raise").locator("input").fill("4"); await val("dv_gift").locator('button[data-to="있음"]').click({ delay: 250 }); await wait();
+    await is("칸을 떠나며 단추 누름", "bg_raise", "4"); await is("칸을 떠나며 단추 누름", "dv_gift", "있음");
+    await page.locator("#toast.on button").click(); await wait(); await is("단추 되돌리기", "dv_gift", null);
+    for (const k of ["bg_growth", "bg_raise"]) { await val(k).locator("input").fill(""); await leave(); }
+    // 날짜: 월 → 일 → 연도 칸을 키보드로. 연도를 적는 중간 값(0002년)은 저장하지 않는다.
+    const meet = val("dv_meet").locator("input");
+    await meet.fill("2027-03-25"); await wait(); await meet.press("Tab"); await wait(); await is("날짜 고르기", "dv_meet", "2027-03-25");
+    await meet.focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight");
+    for (const c of "2028") { await page.keyboard.press(c); await page.waitForTimeout(500); }
+    await is("연도를 적는 중", "dv_meet", "2027-03-25");
+    await page.locator("#closing [data-values-find]").focus(); await wait(); await is("연도를 고친 뒤", "dv_meet", "2028-03-25");
+    // 덜 적은 날짜는 저장하지 않고 알린다(저장된 날짜를 지우지 않음)
+    await meet.focus(); await page.keyboard.press("Backspace"); await page.locator("#closing [data-values-find]").focus(); await wait();
+    await is("월을 지우고 떠남", "dv_meet", "2028-03-25");
+    await meet.fill(""); await page.locator("#closing [data-values-find]").focus(); await wait(); await is("날짜 비움", "dv_meet", "");
+  });
   // 소수 칸(월평균 인원 등): 파일로 넣은 뒤 다른 칸을 고쳐도, 소수를 직접 고쳐도 저장된다(PR 417 코덱스 지적). 파일은 창 하나에서 전·후를 보고 넣고 한 번에 되돌린다.
   await step(`결산 · ${vp.name} · 값 파일(CSV) 넣기와 소수 칸 저장`, page, log, async (problems) => {
     const is = async (say, w) => { for (const [k, v] of Object.entries(w)) { const g = await saved(k); if (g !== v) problems.push(`${say}: ${k} 저장된 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(v)})`); } };
