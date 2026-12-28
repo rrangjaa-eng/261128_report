@@ -30,7 +30,7 @@ export interface MainPlan { on: number[]; rows: MainRow[]; first: FirstPage }
 export interface FirstPage { auto: ReadonlySet<string>; big: ReadonlyMap<string, string> }
 
 /** 쪽마다 쓸 수 있는 높이(px)와 인쇄 치수. 07-worklog.css 「글로 읽는 월간·연간」 인쇄 규칙과 짝이다. */
-export const H2 = 37, HEADROW = 25, MORE_H = 20;   // 제목 · 표 머리 · 「외 N건」 한 줄
+export const H2 = 37, HEADROW = 25, MORE_H = 20, GAIN_H = 11 * HEADROW;   // 제목 · 표 머리 · 「외 N건」 한 줄 · 영업외 수익 항목들
 const PAGE = 1005, HEAD = 64, TEXT: Metric = { line: 17.4, pad: 13, side: 6 }, BOX: Metric = { ...TEXT, side: 52 }, ROW: Metric = { line: 16.2, pad: 7, side: 16 };
 const textH = (s: string | undefined, m = TEXT) => (s ? linesOf(s, 100, m) * TEXT.line : 0);
 const rowH = (cells: [string, number][]) => Math.max(...cells.map(([t, p]) => linesOf(t, p, ROW))) * ROW.line + ROW.pad;
@@ -82,14 +82,18 @@ export function briefDoc(x: BriefInput): { html: string; first: FirstPage } {
     ...(gain ? [`${earned}은 ${gain.rows.length ? `장부 기준 <b>${wonT(gain.total)}</b>이다` : "이번 달에 없다"}.`] : []),
   ];
   const summary = `<div class="wl-sum"><b>보고 요약</b><ul>${sum.map((s) => `<li>${s}</li>`).join("")}</ul></div>`;
-  const heads = gain ? [...gain.rows, ...(before?.rows ?? []).filter((b) => !gain.rows.some((g) => g.head === b.head)).map((b) => ({ head: b.head, n: 0, amount: 0 }))] : [];
-  const won = (n: number) => (n ? cnt(n) : "—"), wasOf = (h: string) => before?.rows.find((b) => b.head === h)?.amount ?? 0;
+  const won = (n: number) => (n ? cnt(n) : "—"), gainH = (h: string) => Math.max(HEADROW, rowH([[h, 40]]));
+  // 항목 수는 장부 적요에 달려 끝이 없다: 이번 달과 지난달 가운데 큰 금액부터 GAIN_H 만큼 싣고 나머지는 한 줄로 더한다(합계는 그대로).
+  const all = [...new Set([...(gain?.rows ?? []), ...(before?.rows ?? [])].map((g) => g.head))].map((head) => { const g = gain?.rows.find((r) => r.head === head); return { head, n: g?.n ?? 0, amount: g?.amount ?? 0, was: before?.rows.find((b) => b.head === head)?.amount ?? 0 }; });
+  const size = (h: (typeof all)[number]) => Math.max(Math.abs(h.amount), Math.abs(h.was)), rank = [...all].sort((a, b) => size(b) - size(a)), fits = total(all.map((h) => gainH(h.head))) <= GAIN_H;
+  const kept = new Set(fits ? all : fitPick(rank.map((h) => gainH(h.head)), GAIN_H - HEADROW).map((i) => rank[i]!)), folded = all.filter((h) => !kept.has(h)), of = (k: "n" | "amount" | "was") => total(folded.map((h) => h[k]));
+  const heads = [...all.filter((h) => kept.has(h)), ...(folded.length ? [{ head: `그 밖의 ${cnt(folded.length)}개 항목`, n: of("n"), amount: of("amount"), was: of("was") }] : [])];
   const gains = !gain ? "" : sec(earned, "위하고 장부 적요별", grid(year ? ["항목", "전표|n", "금액(원)|n"] : ["항목", "전표|n", `${+start.slice(5, 7)}월(원)|n`, `${+prevStart.slice(5, 7)}월(원)|n`],
-    heads.map((h) => `<tr>${td(esc(h.head))}${td(h.n ? cnt(h.n) : "", "n")}${td(won(h.amount), "n")}${year ? "" : td(won(wasOf(h.head)), "n")}</tr>`),
+    heads.map((h) => `<tr>${td(esc(h.head))}${td(h.n ? cnt(h.n) : "", "n")}${td(won(h.amount), "n")}${year ? "" : td(won(h.was), "n")}</tr>`),
     `<tr><td>합계</td><td class="n">${cnt(total(gain.rows.map((g) => g.n)))}</td><td class="n">${cnt(gain.total)}</td>${year ? "" : `<td class="n">${won(before?.total ?? 0)}</td>`}</tr>`, "wl-gain"));
   const big = live?.topics.filter((t) => t.title && t.what) ?? [];
   const topicH = (t: LiveTopic) => TEXT.pad + 24 + textH(t.what) + textH(t.mean && `의미 ${t.mean}`);
-  const left = PAGE - HEAD - (x.dayOff ? textH(`근무 사항 ${x.dayOff}`) + 6 : 0) - (58 + total(sum.map((s) => textH(s.replace(/<[^>]*>/g, ""), BOX)))) - (gain ? H2 + HEADROW * (heads.length + 2) : 0) - H2;
+  const left = PAGE - HEAD - (x.dayOff ? textH(`근무 사항 ${x.dayOff}`) + 6 : 0) - (58 + total(sum.map((s) => textH(s.replace(/<[^>]*>/g, ""), BOX)))) - (gain ? H2 + 2 * HEADROW + total(heads.map((h) => gainH(h.head))) : 0) - H2;
   const plan = x.main(left, big.map((t) => ({ name: t.name, ids: t.entries.map((e) => e.id), h: topicH(t) }))), on = plan.on.map((i) => big[i]!), off = big.length - on.length, auto = plan.rows;
   const topic = (t: LiveTopic, i: number) => { const book = bookOf(t); return `<li><h3>${i + 1}. ${ai(t.title!)}<em>${when(t.entries)} · 기록 ${cnt(t.entries.length)}건${book ? ` · ${book}` : ""}</em></h3><p>${ai(t.what!)}</p>${t.mean ? `<p class="m"><b>의미</b> ${ai(t.mean)}</p>` : ""}</li>`; };
   const works = on.length ? sec("주요 업무", year ? "한 해에 걸쳐 이어진 큰일" : "이번 달에 묶어서 볼 일", `<ol class="wl-big">${on.map(topic).join("")}</ol>${off ? `<p class="plain">외 ${cnt(off)}건</p>` : ""}`, Math.max(1, on.length * 2)) : "";

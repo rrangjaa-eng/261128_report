@@ -125,6 +125,17 @@ describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(
     const s = at(non("2099-02-10", "바람개비지원금", 700)); expect(s).toMatch(/\|바람개비지원금\|+—\|+—\|+700\|/); expect(s).toContain("이번 달에 없다");
     expect(at(non("2099-01-10", "바람개비지원금", 700))).not.toContain("영업외 수익");
   });
+  it.each(["year", "month"] as const)("%s: 영업외 수익 항목이 아무리 많아도 큰 것부터 정한 높이만 싣고, 나머지는 한 줄로 더해 합계가 맞는다", (k) => {
+    const name = (i: number) => `항목${String.fromCharCode(0xac00 + i * 28)}`, set = (n: number, long = "") => setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [...Array.from({ length: n }, (_, i) => non("2099-03-10", name(i) + long, 1000 + i)), non("2099-02-10", `끊긴큰수익${long}`, 9e6), ...Array.from({ length: n }, (_, i) => non("2099-02-10", `지난${name(i)}${long}`, 10))] } as never);
+    const table = (s: string) => /<table class="[^"]*wl-gain.*?<\/table>/s.exec(s)![0], show = (r = make(k)) => buildHtml(r, lots, TODAY, true), num = (x = "") => (x === "—" || !x ? 0 : +x.replace(/,/g, ""));
+    set(3); expect(table(show())).not.toContain("그 밖의");
+    for (const [n, long] of [[40, ""], [150, ""], [60, " 가나다라 마바사아 자차카타 파하거너 더러머버"]] as const) {
+      set(n, long); const h = show(), t = table(h), cells = [...t.matchAll(/<tr>(.*?)<\/tr>/gs)].map((m) => [...m[1]!.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1]!)).filter((c) => c.length), rows = cells.slice(0, -1), sum = cells.at(-1)!;
+      expect(rows.length).toBeLessThanOrEqual(11); expect(rows.at(-1)![0]).toMatch(/^그 밖의 [\d,]+개 항목$/); expect(t).toContain("끊긴큰수익"); expect(t).toContain(name(n - 1));
+      for (const c of k === "year" ? [1, 2] : [1, 2, 3]) expect(rows.reduce((a, r) => a + num(r[c]), 0), `${n} ${c}`).toBe(num(sum[c]));
+      expect(big(text(pages(h)[0]!))).toBeGreaterThan(1);
+    }
+  });
   it("큰일 옆 장부 수익은 수익 표와 같은 부서의 금액만 센다(다른 부서의 같은 적요를 더하지 않는다)", () => {
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-03-11", "바람개비지원금", 2000, "가나팀")] } as never);
     const r = make("year"), s = first({ ...r, digest: { ...r.digest!, topics: r.digest!.topics.map((t, i) => (i ? t : { ...t, books: ["바람개비지원금"] })) } } as Report);
