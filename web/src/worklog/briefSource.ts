@@ -16,7 +16,7 @@ export function briefNeed(file: unknown, wl: Worklog, today: string): { kind: Ki
   return [{ kind: "month" as const, start: `${addMonths(today.slice(0, 7), -1)}-01` }, ...(+today.slice(5, 7) <= 2 ? [{ kind: "year" as const, start: `${year - 1}-01-01` }] : [])]
     .filter(({ kind, start }) => !have.some((b) => b.kind === kind && b.start === start) && !wl.reports.some((r) => !r.deleted && r.confirmed && r.kind === kind && r.start === start) && entriesOf(wl, kind, start).length);
 }
-/** 그 기간의 일지(묶는 데 쓰는 칸만)와 영업외 수익의 장부 적요 이름. 금액은 주지 않는다. */
+/** 그 기간의 일지(묶는 데 쓰는 칸만)와 영업외 수익의 장부 적요 이름. 장부 금액은 주지 않는다(일지에 적힌 금액은 글 그대로 보이므로 초안에 옮기지 않는다. 옮기면 digestFaults 가 거절). */
 export function briefSource(wl: Worklog, nonOp: readonly NonOpLine[], kind: Kind, start: string) {
   const { start: first, end } = periodOf(kind, start);
   if (first !== start) throw new Error(`보고 기간의 첫날이 아닙니다(${first})`);

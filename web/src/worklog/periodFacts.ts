@@ -49,9 +49,11 @@ export function monthsText(days: readonly string[]): string {
   return `${out.join("·")}월`;
 }
 
-/** 장부 적요 → 항목 이름: 「_」 뒤(사람 이름·달)와 괄호, 앞뒤 날짜, 끝의 차수를 뗀다. 남는 말이 없으면 계정 이름. 보고서에 사람 이름이 실리지 않게 하는 길이기도 하다. */
+/** 장부 적요 → 항목 이름: 「_」 뒤(사람 이름·달)와 괄호, 앞뒤 날짜(연·월까지), 끝의 차수를 뗀다. 남는 말이 없으면 계정 이름. 보고서에 사람 이름이 실리지 않게 하는 길이기도 하다. */
 export function remarkHead(remark: string, account: string): string {
-  const s = (remark.split("_")[0] ?? "").replace(/\([^)]*\)/g, " ").trim().replace(/^\d{4,8}\s*/, "").replace(/\s+[\d.~/-]+$/, "").replace(/\s*\d{1,2}월분?$/, "").replace(/\s*\d+차$/, "").trim();
+  const s = (remark.split("_")[0] ?? "").replace(/\([^)]*\)|（[^）]*）/g, " ").trim()
+    .replace(/^\d{4}(년|[-.]\d{1,2}(?!\d)([-.]\d{1,2}(?!\d))?\.?)\s*/, "").replace(/^\d{4,8}\s*/, "").replace(/^\d{1,2}월(분|\s)\s*/, "")
+    .replace(/\s+[\d.~/-]+$/, "").replace(/\s*\d{1,2}월분?$/, "").replace(/\s+\d{4}년$/, "").replace(/\s*\d+차$/, "").trim();
   return /[^\d\s]/.test(s) ? s : account;
 }
 /** 기간 안 영업외 수익: 부서 하나의 것을 적요마다 모은다. 부서는 작성 부서(문서 머리에 적은 이름)가 장부에 있으면 그 부서, 없으면 금액이 가장 큰 부서. 다른 부서까지 나눈 표는 날짜별 내역에 있다. */

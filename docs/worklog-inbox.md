@@ -56,12 +56,12 @@
 위 「지킬 것」을 그대로 지킨다. 이 단계를 예약 작업에 넣는 것은 사용자가 카드로 정한 뒤에만 한다.
 
 1. `node scripts/worklog-inbox.mjs need` 가 초안을 쓸 보고를 알려 준다(지난달, 1·2월에는 지난해도. 초안이 있거나 확정한 보고는 나오지 않는다). `[]` 이면 끝낸다.
-2. 보고마다 `node scripts/worklog-inbox.mjs source <month|year> <첫날> <저장소 밖 파일>` 로 그 기간의 일지와 장부 적요 이름을 받는다. 금액은 들어 있지 않다.
+2. 보고마다 `node scripts/worklog-inbox.mjs source <month|year> <첫날> <저장소 밖 파일>` 로 그 기간의 일지와 장부 적요 이름을 받는다. 장부 금액은 들어 있지 않다. 일지에 적힌 금액은 글 그대로 보이지만 초안에 옮기지 않는다.
 3. 일지를 **처음부터 끝까지** 읽고 아래 모양으로 저장소 밖 파일에 쓴다. 건수·기간·금액은 적지 않는다(사이트가 센다).
 4. `node scripts/worklog-inbox.mjs brief <파일>`. 거절되면 알려 준 칸을 고쳐 다시 넣는다.
 5. 받은 자료와 초안 파일을 지운다.
 
-칸은 `{ kind, start, at, sum, topics, areas, steps, open }`. `at` 은 쓴 시각(ISO). 글자 한도는 `web/src/worklog/digest.ts` 의 `MAX` 이고, 넘으면 도구가 거절한다.
+칸은 `{ kind, start, at, sum, topics, areas, steps, open }`. `at` 은 쓴 시각(ISO). 글자 한도는 `web/src/worklog/digest.ts` 의 `MAX` 이고, 넘거나 금액(「3억」「5000만」처럼 「원」 없이 적은 것도)·주소·번호가 들었거나 주제 이름이 없으면 도구가 거절한다.
 
 | 칸 | 쓰는 법 |
 | --- | --- |

@@ -57,7 +57,7 @@ export function briefDoc(x: BriefInput): string {
 
   // ── 장부: 영업외 수익과 전표
   const nonOp = x.ledger?.nonOp ?? [], gain = nonOpByRemark(nonOp, start, end, x.dept), prevStart = addMonths(start.slice(0, 7), -1), prevEnd = isoMonthEnd(prevStart);
-  const was = !year && gain ? nonOpByRemark(nonOp, `${prevStart}-01`, prevEnd, x.dept ?? gain.dept) : null, before = was?.dept === gain?.dept ? was : null;
+  const was = !year && gain ? nonOpByRemark(nonOp, `${prevStart}-01`, prevEnd, gain.dept) : null, before = was?.dept === gain?.dept ? was : null;
   const count = x.ledger ? ledgerCount(x.ledger, start, end) : null, countWas = x.ledger && !year ? ledgerCount(x.ledger, `${prevStart}-01`, prevEnd) : null;
   const bookOf = (t: LiveTopic) => { const sum = total(nonOp.filter((l: NonOpLine) => l.date >= start && l.date <= end && t.books?.includes(remarkHead(l.remark ?? "", l.accountName))).map((l) => l.amount)); return sum ? `장부 수익 ${wonT(sum)}` : ""; };
 

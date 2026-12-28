@@ -42,12 +42,13 @@ export interface InboxFile { version: 1; readAt?: string; projSeen?: Record<stri
 const timeOf = (v: unknown) => (typeof v === "string" && AT.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 /** 적어 둔 줄이 정해진 모양 그대로인가(다시 저장해도 바뀌는 칸이 없음). */
 const asSaved = (v: unknown) => { const x = itemOf(v); return !!x && isObj(v) && Object.entries(v).every(([k, w]) => (k === "at" ? timeOf(w) === x.at : k !== "date" && x[k as keyof InboxItem] === w)); };
-const same = (a: unknown, b: unknown): boolean => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i])) : isObj(a) ? isObj(b) && Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, x]) => same(x, b[k])) : a === b);
+/** 보고 초안인가: 겉모양만 본다. 손대지 않고 그대로 옮기므로, 글자 수 같은 규칙이 바뀌어도 메일 줄 저장이 막히지 않는다. */
+const isBrief = (v: unknown) => isObj(v) && (v.kind === "month" || v.kind === "year") && isDate(v.start) && typeof v.at === "string";
 const isDays = (v: unknown): v is Record<string, string> => isObj(v) && Object.entries(v).every(([k, d]) => /^\d+$/.test(k) && isDate(d));
 const BAD_FILE = "적어 둔 초안 칸의 모양이 다릅니다. 덮어쓰지 않았습니다.";
 /** 적어 둔 칸을 하나도 잃지 않고 다시 쓸 수 있나(모르는 모양이 있으면 덮어쓰지 않는다). */
 const goodFile = (v: unknown): v is InboxFile => isObj(v) && v.version === 1 && Array.isArray(v.items) && parseInbox(v).length === v.items.length && v.items.every(asSaved)
-  && (v.projSeen === undefined || isDays(v.projSeen)) && (v.briefs === undefined || (Array.isArray(v.briefs) && v.briefs.every((b) => same(b, readDigest(b)))));
+  && (v.projSeen === undefined || isDays(v.projSeen)) && (v.briefs === undefined || (Array.isArray(v.briefs) && v.briefs.every(isBrief)));
 export const firstDay = (today: string) => isoAddDays(today, -(DAYS - 1));
 /** 예약 작업의 저장(scripts/worklog-inbox.mjs): 적어 둔 칸에 새 줄을 더한다. 있는 번호는 빈 까닭·방법만 채우고 나머지는 그대로 두며, 화면에 안 보이는 지난 줄은 지운다.
  *  어긋난 줄은 빼고 몇 번째인지 알린다(그때는 readAt 을 옮기지 않아 다음에 다시 읽는다). 적어 둔 칸을 다 읽지 못하면 덮어쓰지 않게 던진다. */

@@ -1,4 +1,4 @@
-// 업무 보고 문서: 일일·주간은 첫 장(업무 총괄·처리 내역·진행 중, sheet.ts), 주간은 붙임도. 월간·연간은 1쪽 주요 업무, 2쪽 업무 처리 현황·진행 중이고 날짜별 내역은 본인 화면에만(사용자 2026-12-27). 결재란·결재 요청은 없다(사용자 2026-12-25).
+// 업무 보고 문서: 일일·주간은 첫 장(업무 총괄·처리 내역·진행 중, sheet.ts), 주간은 붙임도. 월간은 두 쪽, 연간은 세 쪽(briefDoc.ts)이고 날짜별 내역은 본인 화면에만(사용자 2026-12-27). 결재란·결재 요청은 없다(사용자 2026-12-25).
 // 한 일을 모두 육하원칙 표(언제·누가·어느 건·무엇을·왜·어떻게·결과)로 싣는다. 「성과」로 가르거나 그렇게 부르지 않는다(사용자 2026-12-25). 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import { periodWord } from "../calc/viewyear";
@@ -11,7 +11,7 @@ import type { Extra } from "./batch";
 import { actsByDay, dayRows, join, rolePage, type OngoingRow, type RolePage, type Said, type SaidLine } from "./rolepage";
 import { dayOffLine } from "./dayoff";
 import { briefDoc } from "./briefDoc";
-import { liveDigest } from "./digest";
+import { digestOf, liveDigest } from "./digest";
 import { periodFacts } from "./periodFacts";
 import { docHead, firstPage, mainHeight, paperPeriod, whoText, type MainRow } from "./sheet";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
@@ -184,7 +184,7 @@ function mainRow({ l, entries }: MainWork & { l: Line }, duty: MainRow["duty"], 
 function readable(r: Report & { kind: ReportKind }, wl: Worklog, page: RolePage, work: Line[], head: { title: string; no: string; written: string; period: string; dayOff: string; draft: boolean }): string {
   const kind = r.kind as "month" | "year", all = lines(r).filter((l) => isWork(l.item.key)), kept = new Set(all.filter((l) => !l.hidden).flatMap((l) => l.item.refs));
   const facts = periodFacts(wl, kind, r.start, r.end, new Set(all.filter((l) => l.hidden).flatMap((l) => l.item.refs).filter((id) => !kept.has(id))));
-  const dg = r.digest, live = dg && !dg.off && (head.draft || dg.ok) ? liveDigest(dg, facts.entries) : null;
+  const dg = digestOf(r), live = dg && !dg.off && (head.draft || dg.ok) ? liveDigest(dg, facts.entries) : null;
   return briefDoc({ ...head, kind, start: r.start, end: r.end, who: `${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}`, dept: wl.paper?.from?.dept, facts, page, ledger: getLedger(), live, sure: !!dg?.ok,
     mainRows: (room, skip) => { const has = (xs: readonly string[]) => xs.some((id) => skip.has(id)); return mainRows(r, wl, { ...page, ongoing: page.ongoing.filter((x) => !has(x.entries.map((e) => e.id))) }, work.filter((l) => !has(l.item.refs)), room); } });
 }
@@ -348,7 +348,7 @@ function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
     return ms.length ? grid(["날짜", "구분", "상대", "제목", "요지", "관련 업무"], ms.map(({ m, e }) => `<tr><td class="d">${md(m.date)}</td><td>${m.dir}</td><td>${esc(m.who)}</td><td>${esc(m.subject)}</td><td>${esc(m.gist)}</td><td>${esc(e.text)}</td></tr>`)) : "";
   };
   const empty = !ls.length && !p.entries.length && !kept.length && !mi.rows.length && !ahead.length && !(lc && lc.n) && !page.done.length && !page.ongoing.length;
-  if (empty && onePage) { /* 두 쪽뿐. 1쪽에 「이 기간 기록 없음」(briefPage) */ }
+  if (empty && onePage) { /* 월간·연간 문서뿐. 「이 기간 기록 없음」은 briefDoc.ts */ }
   else if (empty) add("이 기간 기록 없음", `<p class="plain">이 기간에 적은 업무일지가 없습니다.</p>`);
   else if (r.kind === "day") { /* 하루치는 첫 장 한 장뿐 */ }
   else if (r.kind === "week") {

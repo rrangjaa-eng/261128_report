@@ -39,7 +39,7 @@ import { boardCards, dropLine, finishTodo, lineEntryId, linesToLog, logLine, mov
 import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
 import { askDays, DAYOFF_ETC, dayOffText, getListTimes, setDayOff } from "./dayoff";
 import { digestFor, takeDigest, type Digest } from "./digest";
-import { digestAct, digestBox, digestFromForm, findRows, type DigestAct } from "./digestPart";
+import { digestAct, digestBox, digestFromForm, findRows, moveFolds, type DigestAct } from "./digestPart";
 import { nonOpByRemark } from "./periodFacts";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
 import { askDaysHtml, askHtml, askRows, dayOffForm, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
@@ -477,7 +477,7 @@ ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(�
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
     const dl = deadlineTable(wl, start, end), paper = reportPaper(withDigest(r), wl, t);
-    const dg = !conf && loaded && isRead(r) ? digestBox({ ...digestFor(r, briefs), entries: digestEntries(r), books: digestBooks(r), id: r.id, edit: dgEdit, folds: foldsOpen, kind: r.kind }) : "";
+    const dg = !conf && loaded && isRead(r) ? dgHtml(r) : "";
     const detail = paper.detail ? foldHtml("날짜별", `날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
     return `${bar(state, btns)}${msg}${moved}${pre}${dg}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
@@ -488,6 +488,7 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   function withDigest(r: Report): Report { const { digest } = digestFor(r, briefs); return digest ? { ...r, digest } : r; }
   function digestEntries(r: Report) { return aggregate(wl, r.kind, r.start, r.end).entries; }
   function digestBooks(r: Report) { return nonOpByRemark(getLedger()?.nonOp ?? [], r.start, r.end, wl.paper?.from?.dept)?.rows.map((x) => x.head) ?? []; }
+  const dgHtml = (r: Report) => digestBox({ ...digestFor(r, briefs), entries: digestEntries(r), books: digestBooks(r), id: r.id, edit: dgEdit, folds: foldsOpen, kind: r.kind as "month" | "year" });
   const dgForm = () => el.querySelector<HTMLFormElement>("form.wl-dg");
   /** 지금 칸에 적힌 글(칸이 닫혀 있으면 보고서의 글이나 초안). */
   function dgNow(r: Report): Digest {
@@ -497,14 +498,17 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   /** 글을 고쳐도 이미 확인한 보고서는 확인한 그대로다. */
   const dgPut = (r: Report, d: Digest) => setReport(takeDigest(r, d, isoNow(), !!r.digest?.ok));
   function dgFind(x: HTMLInputElement) { const r = curReport(), to = x.dataset.dgq!; if (r) el.querySelector(`[data-dgr="${to}"]`)!.innerHTML = findRows(dgNow(r), to, x.value, digestEntries(r)); }
+  /** 찾던 말이 남은 칸마다 찾은 일지를 다시 보인다(화면을 다시 그린 뒤). */
+  function dgLists() { for (const x of Array.from(el.querySelectorAll<HTMLInputElement>("[data-dgq]"))) if (x.value) dgFind(x); }
   /** 칸을 나갈 때 저장한다. 칸은 그대로 두고 문서만 다시 그린다(다음에 누르려던 단추가 사라지지 않게). */
   async function dgKeep() {
     const r = curReport(); if (!r) return;
     for (const x of Array.from(dgForm()!.elements)) { if (x instanceof HTMLTextAreaElement || (x instanceof HTMLInputElement && x.type !== "checkbox" && !x.dataset.dgq)) x.defaultValue = x.value; else if (x instanceof HTMLInputElement && !x.dataset.dgq) x.defaultChecked = x.checked; }
     dgPut(r, dgNow(r));
-    el.querySelector(".report-doc.wl-paper")!.innerHTML = reportPaper(withDigest(curReport()!), wl, today()).html;
+    el.querySelector(".report-doc.wl-paper")!.innerHTML = reportPaper(withDigest(curReport()!), wl, today()).html; growParts(el);
     const s = await store.save(wl); wl = s.wl; loaded = s.read;
     if (s.note !== "저장했습니다.") { note = s.note; render(); }
+    else { const bar = el.querySelector(".wl-dgbar"), now = curReport(); if (bar && now && !bar.matches(":active")) { const t = document.createElement("template"); t.innerHTML = dgHtml(now); bar.replaceWith(t.content.querySelector(".wl-dgbar")!); } }   // 직접 쓰기 시작하면 「확인했음」이 생긴다. 누르는 중인 단추는 바꾸지 않는다
     opts.onChange?.();
   }
   async function dgDo(b: HTMLElement) {
@@ -519,9 +523,10 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     if (act === "ok" || act === "off" || act === "on") { dgDrop(); setReport(takeDigest(r, d, isoNow(), act === "ok", act === "off")); await commit(wl, act === "ok" ? "요약 글을 확인했습니다. 확정본에도 실립니다." : act === "off" ? "이 보고서에는 요약 글을 쓰지 않습니다." : undefined); return; }
     // 넣기·빼기는 차례가 그대로라 찾던 말을 두고, 나머지는 차례가 바뀌어 적던 칸이 어긋나므로 보관을 지운다(적던 것은 d 에 들어 있다).
     const q = act === "in" || act === "out" ? Array.from(el.querySelectorAll<HTMLInputElement>("[data-dgq]")).map((x) => [x.name, x.value] as const) : [];
+    const open = moveFolds(foldsOpen, { act: act as DigestAct["act"], at: b.dataset.at ?? "" }, d.topics.length); foldsOpen.clear(); open.forEach((x) => foldsOpen.add(x));
     dgDrop(); dgPut(r, digestAct(d, { act: act as DigestAct["act"], ...(b.dataset.at ? { at: b.dataset.at } : {}), ...(b.dataset.ids ? { ids: JSON.parse(b.dataset.ids) as string[] } : {}) }, digestEntries(r)));
-    const saving = commit(wl), back = () => { for (const [n, v] of q) { const x = v ? el.querySelector<HTMLInputElement>(`[name="${n}"]`) : null; if (x) { x.value = v; dgFind(x); } } };
-    back(); await saving; back();
+    const saving = commit(wl), back = () => { for (const [n, v] of q) { const x = el.querySelector<HTMLInputElement>(`[name="${n}"]`); if (x) x.value = v; } dgLists(); };
+    back(); await saving;   // 저장 뒤 다시 그릴 때는 그 사이 친 말을 formKeep 이 되살리고 목록은 render 가 다시 찾는다
   }
   function dgDrop() { const f = dgForm(); if (f) forms.drop(f); }
   function wrapHtml(start: string) { return wrapHtmlOf(wl, start, today); }
@@ -538,7 +543,7 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     // 어느 탭을 그리든 먼저 적던 글·초점을 떠 두고 그린 뒤 되살린다(formKeep.ts). 이 앞에서 화면을 바꾸면 적던 글이 사라진다.
     const back = forms.keep(el);
     // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
-    if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; back(el); growParts(el); yearPickInit(open); el.querySelectorAll<HTMLElement>(".wl-done ul").forEach((ul, i) => moreList(ul, { key: `log-done-${i}` })); return; }
+    if (p === "report") { const open = !!el.querySelector<HTMLDetailsElement>(".rv-picks")?.open; el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; back(el); growParts(el); dgLists(); yearPickInit(open); el.querySelectorAll<HTMLElement>(".wl-done ul").forEach((ul, i) => moreList(ul, { key: `log-done-${i}` })); return; }
     const sp = sideOf(p);
     el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
 ${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" ? monthPart() : sp === "board" ? boardTab(p) : sp === "past" ? pastHtml(ctx(), past, noteHtml()) : todayPart()}</div>`;
@@ -834,7 +839,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
         void commit(setMinutes(typed, e.id, minutesOf(get("h"), get("m")), isoNow()), "고쳤습니다.");
       });
     }
-    else if (ds.rid) { const r = wl.reports.find((x) => x.id === ds.rid); if (r) { rKind = r.kind; rDate = r.start; rId = r.id; rEdit = false; render(); } }
+    else if (ds.rid) { const r = wl.reports.find((x) => x.id === ds.rid); if (r) { rKind = r.kind; rDate = r.start; rId = r.id; rEdit = dgEdit = false; render(); } }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = dgEdit = false; render(); }
     else if (ds.see !== undefined) { if (!ds.see && b.closest(".is-editing")) openId = null; drawPast(pastAt(ctx(), past, { see: ds.see || null })); }
     else if (ds.pday !== undefined) { drawPast(pastAt(ctx(), past, { day: ds.pday })); pastTop(); }

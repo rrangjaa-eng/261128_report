@@ -1155,6 +1155,23 @@ async function briefDigest(page, log, vp) {
       await p2.locator('[data-dg="add"]').click(); await p2.waitForTimeout(400); await p2.locator('[name="t.2.name"]').fill("새 묶음"); await p2.locator('[name="t.2.name"]').press("Tab"); await p2.waitForTimeout(300);
       await p2.locator('[data-dg="up"][data-at="t.2"]').click(); await p2.waitForTimeout(400);
       if (last().digest?.topics.map((x) => x.name).join() !== "바람개비,새 묶음,은행") problems.push(`차례 ${last().digest?.topics.map((x) => x.name).join()}`);
+      // 요약 문장 셋은 서로 섞이지 않고, 비운 절차 뒤의 단추는 그 줄에만 듣는다
+      for (const i of [1, 2]) { await p2.locator(`[name="sum.${i}"]`).fill(`문장 ${i}`); } await p2.locator('[name="sum.2"]').press("Tab"); await p2.waitForTimeout(300);
+      await p2.locator('[name="q.s"]').fill("구름은행"); await p2.locator('[data-dgr="s"] [data-dg="in"]').first().click(); await p2.waitForTimeout(400);
+      await p2.locator('[data-dgr="s"] [data-dg="in"]').first().click(); await p2.waitForTimeout(400);
+      if (last().digest?.sum.join() !== "초안 요약 문장,문장 1,문장 2") problems.push(`요약 문장 ${last().digest?.sum.join()}`);
+      const steps = last().digest?.steps.map((x) => x.id) ?? [];
+      await p2.locator('[name="s.0.text"]').fill(""); await p2.locator('[data-dg="del"][data-at="s.1"]').click(); await p2.waitForTimeout(400);
+      if (steps.length !== 3 || last().digest?.steps.map((x) => x.id).join() !== steps[2]) problems.push(`비운 줄 뒤 지우기: ${steps} → ${last().digest?.steps.map((x) => x.id)}`);
+      // 저장하는 사이 새로 친 찾는 말이 옛말로 돌아가지 않는다
+      let slow; const hold = async (r) => { if (r.request().method() !== "GET") await new Promise((ok) => { slow = ok; }); return r.fallback(); }; await p2.route("**/api/worklog", hold);
+      await p2.locator('[name="q.s"]').fill("구름은행");
+      await p2.locator('[data-dgr="s"] [data-dg="in"]').first().click(); await p2.waitForTimeout(200); await p2.locator('[name="q.s"]').fill("바람개비"); slow?.(); await p2.waitForTimeout(500);
+      if (await p2.locator('[name="q.s"]').inputValue() !== "바람개비" || !/바람개비/.test(await p2.locator('[data-dgr="s"]').innerText())) problems.push("저장하는 사이 친 찾는 말이 옛말로 돌아감");
+      await p2.locator('[data-dg="del"][data-at="s.1"]').click(); await p2.waitForTimeout(100); slow?.(); await p2.waitForTimeout(400); await p2.unroute("**/api/worklog", hold);
+      // 칸을 고친 뒤 바로 인쇄해도 쪽이 채워진다
+      await p2.locator('[name="t.0.mean"]').fill("뜻을 고침"); await p2.locator('[name="t.0.mean"]').press("Tab"); await p2.waitForTimeout(300);
+      if (await p2.locator(".wl-doc .wl-part[data-rows]").evaluateAll((xs) => xs.some((x) => x.style.flexGrow !== x.dataset.rows))) problems.push("고친 뒤 쪽을 채우는 값이 빠짐");
       const out = await p2.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (out > 1) problems.push(`화면이 옆으로 ${out}px 넘침`);
       await p2.screenshot({ path: `${OUT}wl_digest_${vp.name}.png`, fullPage: true });
       await p2.locator(".report-edits").screenshot({ path: `${OUT}wl_digest_form_${vp.name}.png` });

@@ -1,7 +1,7 @@
 // 요약 글(큰일 묶음) 확인·고치기 칸. 가상 자료.
 import { describe, expect, it } from "vitest";
 import type { Digest } from "./digest";
-import { digestAct, digestBox, digestFromForm, findRows } from "./digestPart";
+import { digestAct, digestBox, digestFromForm, findRows, moveFolds } from "./digestPart";
 import type { Entry } from "./model";
 
 const t = "2099-03-05T01:00:00.000Z";
@@ -22,9 +22,26 @@ const formOf = (h: string) => {
 describe("고치는 칸", () => {
   it("그린 칸을 그대로 읽으면 같은 글이다", () => { expect(digestFromForm(d, formOf(box()))).toEqual(d); });
   it("고친 말과 고른 장부 적요만 바뀐다", () => {
-    const f = formOf(box()); f.set("t.1.name", "은행 대출"); f.append("t.1.books", "구름이자"); f.delete("t.0.books");
+    const f = formOf(box()); f.set("t.1.name", "은행 대출"); f.append("t.1.books.1", "구름이자"); f.delete("t.0.books.0");
     const x = digestFromForm(d, f);
     expect(x.topics[1]).toEqual({ name: "은행 대출", ids: ["c"], books: ["구름이자"] }); expect(x.topics[0]!.books).toBeUndefined(); expect(x.sum).toEqual(d.sum);
+  });
+  it("칸마다 이름이 달라 다시 그릴 때 적던 글이 서로 섞이지 않는다", () => {
+    const names = [...box({ digest: { ...d, touched: "", sum: ["가", "나", "다"] } }).matchAll(/\bname="([^"]*)"/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(10); expect(new Set(names).size).toBe(names.length);
+  });
+  it("비운 줄도 차례를 지켜 이어서 누른 것이 엉뚱한 줄에 가지 않는다", () => {
+    const x2: Digest = { ...d, steps: [{ id: "a", text: "가" }, { id: "b", text: "나" }, { id: "c", text: "다" }], open: [{ id: "a", what: "가", left: "" }, { id: "b", what: "나", left: "" }] };
+    const f = formOf(box({ digest: { ...x2, touched: "" } })); f.set("s.0.text", ""); f.set("o.0.what", " "); f.set("t.0.name", ""); f.set("t.0.title", "");
+    const y = digestFromForm(x2, f);
+    expect(digestAct(y, { act: "del", at: "s.1" }, es).steps.map((s) => s.id)).toEqual(["a", "c"]);
+    expect(digestAct(y, { act: "del", at: "o.1" }, es).open.map((s) => s.id)).toEqual(["a"]);
+    expect(y.topics.map((t) => [t.name, t.ids])).toEqual([["새 주제", ["a", "b"]], ["대출", ["c"]]]);   // 이름을 비워도 묶은 일지는 남는다
+  });
+  it("펼친 주제는 옮기거나 지워도 그 주제를 따라간다", () => {
+    const go = (act: "up" | "down" | "del", at: string) => [...moveFolds(new Set(["전표", "글t.1"]), { act, at }, 3)].sort();
+    expect(go("up", "t.1")).toEqual(["글t.0", "전표"]); expect(go("down", "t.1")).toEqual(["글t.2", "전표"]); expect(go("up", "t.2")).toEqual(["글t.2", "전표"]);
+    expect(go("del", "t.0")).toEqual(["글t.0", "전표"]); expect(go("del", "t.1")).toEqual(["전표"]); expect(go("del", "s.1")).toEqual(["글t.1", "전표"]);
   });
   it("일지를 넣으면 다른 주제에서 빠지고, 빼면 어느 주제에도 없다", () => {
     const x = digestAct(d, { act: "in", at: "t.1", ids: ["a", "d"] }, es);

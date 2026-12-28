@@ -1,10 +1,10 @@
 // 월간·연간 업무 보고의 요약 글(digest.ts)을 확인하고 고치는 칸. 그리기와 바꾸는 규칙만 있고, 저장과 누르기는 ui.ts.
-// 폼의 칸 이름: sum · t.<차례>.name|title|what|mean|ids|books · a.<분야> · s.<차례>.id|text · o.<차례>.id|what|left. 찾기 칸은 q.<넣을 곳>(저장 안 함).
+// 폼의 칸 이름(모두 다르다: 다시 그릴 때 적던 값을 이름으로 되살린다 formKeep.ts): sum.<차례> · t.<차례>.name|title|what|mean|ids|books.<차례> · a.<분야> · s.<차례>.id|text · o.<차례>.id|what|left. 찾기 칸은 q.<넣을 곳>(저장 안 함).
 import { cnt } from "../calc/money";
 import { seoulDayOf } from "../calc/util";
 import { esc } from "../report/format";
 import { md } from "./aggregate";
-import { MAX, readDigest, type Digest, type ReportDigest, type Topic } from "./digest";
+import { MAX, NEW_TOPIC, readDigest, type Digest, type ReportDigest, type Topic } from "./digest";
 import { AREAS, type Entry } from "./model";
 
 export interface DigestBox { id: string /* 보고서 */; digest: ReportDigest | null; newer: Digest | null; entries: readonly Entry[] /* 이 기간의 일지 */; books: readonly string[] /* 이 기간 장부 적요 */; edit: boolean; folds: ReadonlySet<string>; kind: "month" | "year" }
@@ -33,7 +33,7 @@ function topicHtml(t: Topic, i: number, x: DigestBox, by: ReadonlyMap<string, En
   return `<li class="wl-dgt"><input type="hidden" name="${p}.ids" value="${esc(JSON.stringify(t.ids))}">
 <div class="wl-dgh">${line(`${p}.name`, t.name, MAX.name, "주제 이름")}<span class="wl-acts">${i ? btn("up", "↑", "link-btn", `${at(p)} aria-label="${esc(t.name)} 위로"`) : ""}${i < n - 1 ? btn("down", "↓", "link-btn", `${at(p)} aria-label="${esc(t.name)} 아래로"`) : ""}${btn("del", "주제 지우기", "link-btn", at(p))}</span></div>
 ${line(`${p}.title`, t.title ?? "", MAX.title, "1쪽 제목")}${area(`${p}.what`, t.what ?? "", MAX.what, "한 일", 3)}${area(`${p}.mean`, t.mean ?? "", MAX.mean, "의미", 2)}
-${books.length ? `<div class="wl-dgf"><span>장부 수익</span><div>${books.map((b) => `<label class="ed-check"><input type="checkbox" name="${p}.books" value="${esc(b)}"${t.books?.includes(b) ? " checked" : ""}> ${esc(b)}</label>`).join(" ")}</div></div>` : ""}
+${books.length ? `<div class="wl-dgf"><span>장부 수익</span><div>${books.map((b, j) => `<label class="ed-check"><input type="checkbox" name="${p}.books.${j}" value="${esc(b)}"${t.books?.includes(b) ? " checked" : ""}> ${esc(b)}</label>`).join(" ")}</div></div>` : ""}
 <details data-fold="글${p}"${x.folds.has(`글${p}`) ? " open" : ""}><summary>든 일지 ${cnt(rows.length)}건 · 넣기·빼기</summary>${finder(p, "찾아 넣기")}<ul class="wl-dgl">${rows.map((e) => `<li>${btn("out", "빼기", "link-btn", `${at(p)} data-ids="${esc(JSON.stringify([e.id]))}"`)} ${md(e.date)} ${esc(e.text)}</li>`).join("")}</ul></details></li>`;
 }
 function formHtml(x: DigestBox, d: Digest): string {
@@ -41,7 +41,7 @@ function formHtml(x: DigestBox, d: Digest): string {
   const day = (id: string) => (by.has(id) ? md(by.get(id)!.date) : "없는 일지");
   const row = (k: "s" | "o", i: number, id: string, cells: string) => `<li><input type="hidden" name="${k}.${i}.id" value="${esc(id)}"><b>${day(id)}</b>${cells}${btn("del", "지우기", "link-btn", at(`${k}.${i}`))}</li>`;
   return `<form class="wl-dg" data-keep="digest-${esc(x.id)}">
-<h3>요약 문장</h3>${Array.from({ length: MAX.sums }, (_, i) => line("sum", d.sum[i] ?? "", MAX.sum, `${i + 1}`)).join("")}
+<h3>요약 문장</h3>${Array.from({ length: MAX.sums }, (_, i) => line(`sum.${i}`, d.sum[i] ?? "", MAX.sum, `${i + 1}`)).join("")}
 <h3>큰일 묶음 ${cnt(d.topics.length)}개</h3><p class="meta">「1쪽 제목」과 「한 일」을 적은 주제가 1쪽 주요 업무에 차례대로 실립니다. 건수·기간·금액은 사이트가 셉니다.</p>
 <ol class="wl-dgs">${d.topics.map((t, i) => topicHtml(t, i, x, by)).join("")}</ol>${d.topics.length < MAX.topics ? `<p>${btn("add", "주제 더하기", "tool-btn")}</p>` : ""}
 ${areas.length ? `<h3>분야마다 주로 한 일</h3>${areas.map((a) => line(`a.${a}`, d.areas[a] ?? "", MAX.area, a)).join("")}` : ""}
@@ -60,21 +60,22 @@ export function digestBox(x: DigestBox): string {
 }
 const EMPTY: Omit<Digest, "kind"> = { start: "", at: "", sum: [], topics: [], areas: {}, steps: [], open: [] };
 
-/** 폼에 적힌 것 → 글. 종류·첫날·쓴 때는 base 의 것. */
+/** 폼에 적힌 것 → 글. 종류·첫날·쓴 때는 base 의 것. 비운 줄도 차례대로 두고, 저장할 때(takeDigest) 빠진다. */
 export function digestFromForm(base: Digest, f: FormData): Digest {
   const s = (k: string) => String(f.get(k) ?? ""), names: string[] = [];
   f.forEach((_, n) => names.push(n));
   const nth = (k: string) => [...new Set(names.filter((n) => n.startsWith(`${k}.`)).map((n) => +n.split(".")[1]!))].sort((a, b) => a - b);
   const ids = (v: string): unknown => { try { return JSON.parse(v); } catch { return []; } };
-  return readDigest({ kind: base.kind, start: base.start, at: base.at, sum: f.getAll("sum"),
-    topics: nth("t").map((i) => ({ name: s(`t.${i}.name`), title: s(`t.${i}.title`), what: s(`t.${i}.what`), mean: s(`t.${i}.mean`), ids: ids(s(`t.${i}.ids`)), books: f.getAll(`t.${i}.books`) })),
+  const under = (k: string) => names.filter((n) => n.startsWith(`${k}.`)).map(s);
+  return readDigest({ kind: base.kind, start: base.start, at: base.at, sum: under("sum"),
+    topics: nth("t").map((i) => ({ name: s(`t.${i}.name`), title: s(`t.${i}.title`), what: s(`t.${i}.what`), mean: s(`t.${i}.mean`), ids: ids(s(`t.${i}.ids`)), books: under(`t.${i}.books`) })),
     areas: Object.fromEntries(AREAS.map((a) => [a, s(`a.${a}`)])),
-    steps: nth("s").map((i) => ({ id: s(`s.${i}.id`), text: s(`s.${i}.text`) })), open: nth("o").map((i) => ({ id: s(`o.${i}.id`), what: s(`o.${i}.what`), left: s(`o.${i}.left`) })) }) ?? base;
+    steps: nth("s").map((i) => ({ id: s(`s.${i}.id`), text: s(`s.${i}.text`) })), open: nth("o").map((i) => ({ id: s(`o.${i}.id`), what: s(`o.${i}.what`), left: s(`o.${i}.left`) })) }, true) ?? base;
 }
 /** 단추 하나의 일. 일지 하나는 한 주제에만 든다. */
 export function digestAct(d: Digest, { act, at = "", ids = [] }: DigestAct, entries: readonly Entry[]): Digest {
   const [k, n] = at.split("."), i = Number(n), text = (id: string) => entries.find((e) => e.id === id)?.text ?? "", less = (xs: string[]) => xs.filter((id) => !ids.includes(id));
-  if (act === "add") return { ...d, topics: [...d.topics, { name: "새 주제", ids: [] }] };
+  if (act === "add") return { ...d, topics: [...d.topics, { name: NEW_TOPIC, ids: [] }] };
   if (act === "del") return k === "t" ? { ...d, topics: d.topics.filter((_, j) => j !== i) } : k === "s" ? { ...d, steps: d.steps.filter((_, j) => j !== i) } : { ...d, open: d.open.filter((_, j) => j !== i) };
   if (act === "in" && k === "s") return { ...d, steps: [...d.steps, ...ids.map((id) => ({ id, text: text(id).slice(0, MAX.step) }))] };
   if (act === "in" && k === "o") return { ...d, open: [...d.open, ...ids.map((id) => ({ id, what: text(id).slice(0, MAX.open), left: "" }))] };
@@ -83,4 +84,11 @@ export function digestAct(d: Digest, { act, at = "", ids = [] }: DigestAct, entr
   if (!ts[i] || !ts[to]) return d;
   [ts[i], ts[to]] = [ts[to]!, ts[i]!];
   return { ...d, topics: ts };
+}
+/** 펼쳐 둔 주제 칸(글t.<차례>)을 옮기거나 지운 뒤의 차례로 바꾼다. n = 주제 수. */
+export function moveFolds(folds: ReadonlySet<string>, { act, at = "" }: Pick<DigestAct, "act" | "at">, n: number): Set<string> {
+  const [k, x] = at.split("."), i = Number(x), was = Array.from({ length: n }, (_, j) => j), to = act === "up" ? i - 1 : i + 1;
+  if (k === "t" && act === "del") was.splice(i, 1);
+  else if (k === "t" && (act === "up" || act === "down") && to >= 0 && to < n) [was[i], was[to]] = [was[to]!, was[i]!];
+  return new Set([...[...folds].filter((f) => !f.startsWith("글t.")), ...was.flatMap((j, now) => (folds.has(`글t.${j}`) ? [`글t.${now}`] : []))]);
 }

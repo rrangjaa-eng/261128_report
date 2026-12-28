@@ -46,6 +46,10 @@ describe("초안이 있는 연간 업무 보고", () => {
     const ok = doc(mine(true), false); expect(ok).toContain("인건비를 덜었다"); expect(ok).not.toContain("wl-ai");
     expect(doc(mine(true, rep(), true))).not.toContain("인건비를 덜었다");
   });
+  it("저장된 요약 글의 모양이 깨졌으면 초안이 없는 보고서로 그린다", () => {
+    for (const bad of [{}, { topics: null, sum: 1 }, { ...year, start: "2099-02-01" }, "글"]) expect(text(doc({ ...rep(), digest: bad } as never)), JSON.stringify(bad).slice(0, 30)).toContain("업무 처리 현황");
+    expect(doc({ ...rep(), digest: { ...year, steps: null, areas: null, touched: NOW, ok: NOW } } as never)).toContain("인건비를 덜었다");
+  });
   it("보고서에서 뺀 업무의 일지는 건수에서도 큰일에서도 빠진다", () => {
     const r = rep(), k = r.items.find((x) => x.refs.includes("c") && !x.refs.includes("d"))!, s = text(pages(doc(editLine(mine(true, r), k.key, "", NOW, true)))[0]!);
     expect(s).toContain("업무 |5건|을 기록했다"); expect(s).toContain("1~2월 · 기록 2건");
@@ -58,6 +62,10 @@ describe("월간 업무 보고", () => {
   it("영업외 수익을 지난달과 나란히, 지난달에만 있던 항목도 싣는다", () => {
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-02-10", "구름이자", 700)] } as never);
     const s = text(reportHtml(rep("month"), wl, TODAY)); expect(s).toMatch(/바람개비지원금\|1\|3,000\|—\|/); expect(s).toMatch(/구름이자\|—\|—\|700\|/);
+  });
+  it("작성 부서의 수익이 이번 달에 없어 다른 부서를 실을 때도 지난달은 그 부서의 것", () => {
+    setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-02-10", "바람개비지원금", 700), non("2099-02-11", "구름이자", 50, "가나팀")] } as never);
+    const s = text(reportHtml(rep("month"), { ...wl, paper: { from: { dept: "가나팀", name: "", title: "", at: NOW } } }, TODAY)); expect(s).toMatch(/바람개비지원금\|1\|3,000\|700\|/);
   });
   it("개선으로 적은 일지는 초안이 없어도 「새로 정하거나 바꾼 것」에 날짜와 함께", () => { expect(text(reportHtml(rep("month"), wl, TODAY))).toMatch(/새로 정하거나 바꾼 것\|3\. 20\.\|결재 순서 안내/); });
 });

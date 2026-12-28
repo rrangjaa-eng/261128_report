@@ -71,7 +71,7 @@ function statusTable(p: RolePage, level: Level): string {
 }
 /** 처리 현황 표의 줄 높이 합(인쇄). 종류가 하나뿐인 구분은 구분 칸의 건수까지 두 줄. */
 const statusHeight = (p: RolePage, level: Level) => p.duties.flatMap((d) => (d.types.length ? d.types : [null]).map((x, _i, xs) => {
-  return Math.max(xs.length > 1 ? 1 : 2, linesOf(x?.type ?? "", 25.5, YEAR) + whatLines(x?.what ?? [], level).length) * YEAR.line + YEAR.pad;
+  return Math.max(xs.length > 1 ? 1 : 2, linesOf(x?.type ?? "", 22.3, YEAR) + whatLines(x?.what ?? [], level).length) * YEAR.line + YEAR.pad;
 })).reduce((a, b) => a + b, 0);
 /** 진행 중인 업무 한 줄. 직접 고친 글은 그대로. */
 const goingRow = (x: OngoingRow, year: boolean, level: Level) => ({ duty: x.duty, title: x.own.title ? x.title : clip(x.title, (year ? 22 : 36) * level), how: (x.own.how ? x.how : clip(x.how, (year ? 32 : 54) * level)) || "진행 중" });

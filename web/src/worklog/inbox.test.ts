@@ -258,6 +258,10 @@ describe("업무 보고 초안(briefs)", () => {
     const a = mergeBrief(base, brief("2031-01-01", "글"), now);
     expect(mergeInbox(a, [], { now, readAt: now }).file.briefs).toEqual(a.briefs);
   });
+  it("앞 규칙으로 적은 보고 초안이 있어도 메일 줄 저장이 막히지 않고 그대로 옮긴다", () => {
+    const odd = { ...brief("2031-01-01", "글 "), 새칸: 1 };
+    expect(mergeInbox({ ...base, briefs: [odd] }, [], { now, readAt: now }).file.briefs).toEqual([odd]);
+  });
   it("금액이 든 초안과 모르는 모양의 칸은 쓰지 않는다", () => {
     expect(() => mergeBrief(base, brief("2031-01-01", "1,000,000원 받음"), now)).toThrow("요약");
     expect(() => mergeInbox({ ...base, briefs: [{ 몰라: 1 }] }, [], { now, readAt: now })).toThrow();

@@ -308,8 +308,10 @@
   .wl-brief.wl-sheet .wl-weeks thead th.k { width: 21%; }
   .wl-brief.wl-sheet .wl-weeks thead th.w { width: 31%; }
   .wl-brief.wl-sheet .wl-year thead th.q { width: 9.5%; }
-  .wl-brief.wl-sheet .wl-year thead th.n { width: 5.1%; }
-  .wl-brief.wl-sheet .wl-year thead th.t { width: 7%; }
+  .wl-brief.wl-sheet .wl-year thead th.n { width: 4.9%; }
+  .wl-brief.wl-sheet .wl-year thead th.t { width: 6.2%; }
+  .wl-brief.wl-read .wl-year thead th.n { width: 5.1%; }
+  .wl-brief.wl-read .wl-year thead th.t { width: 7%; }
   .wl-brief.wl-sheet .wl-weeks thead th.n { width: auto; }
   .wl-doc .wl-brief.wl-sheet .wl-year :is(th, td) { padding-inline: 4px; }
   .wl-doc .wl-brief.wl-sheet .wl-year .n { padding-inline: 1px 2px; }

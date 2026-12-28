@@ -18,37 +18,47 @@ export interface ReportDigest extends Digest { touched: string; ok?: string; off
 
 /** 칸마다의 글자 수와 개수. 쪽에 들어가는 만큼이다. */
 export const MAX = { sum: 90, name: 24, title: 44, what: 260, mean: 130, area: 60, step: 60, open: 50, left: 60, sums: 3, topics: 14, steps: 16, opens: 10 } as const;
-const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+export const NEW_TOPIC = "새 주제";
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max).trim() : "");
 const idOf = (v: unknown) => (typeof v === "string" && v.length <= 200 ? v : "");
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const objs = (v: unknown) => list(v).filter(isObj);
 
-/** 정해진 칸만 꺼낸다. 종류·첫날·쓴 때가 어긋나면 null. */
-export function readDigest(v: unknown): Digest | null {
+/** 정해진 칸만 꺼낸다. 종류·첫날·쓴 때가 어긋나면 null. blanks = 고치는 칸에서 읽을 때: 비운 줄도 차례대로 둔다(누른 단추가 다른 줄에 가지 않게). */
+export function readDigest(v: unknown, blanks = false): Digest | null {
   if (!isObj(v) || (v.kind !== "month" && v.kind !== "year") || !isDate(v.start) || periodOf(v.kind, v.start).start !== v.start || typeof v.at !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(v.at) || Number.isNaN(Date.parse(v.at))) return null;
   const used = new Set<string>(), once = (id: string) => !!id && !used.has(id) && !!used.add(id);
   return {
     kind: v.kind, start: v.start, at: new Date(v.at).toISOString(),
     sum: list(v.sum).map((x) => text(x, MAX.sum)).filter(Boolean).slice(0, MAX.sums),
     topics: objs(v.topics).slice(0, MAX.topics).flatMap((t): Topic[] => {
-      const name = text(t.name, MAX.name) || text(t.title, MAX.name), title = text(t.title, MAX.title), what = text(t.what, MAX.what), mean = text(t.mean, MAX.mean), books = [...new Set(list(t.books).map((x) => text(x, 60)).filter(Boolean))];
+      const name = text(t.name, MAX.name) || text(t.title, MAX.name) || (blanks ? NEW_TOPIC : ""), title = text(t.title, MAX.title), what = text(t.what, MAX.what), mean = text(t.mean, MAX.mean), books = [...new Set(list(t.books).map((x) => text(x, 60)).filter(Boolean))];
       return name ? [{ name, ...(title ? { title } : {}), ...(what ? { what } : {}), ...(mean ? { mean } : {}), ids: list(t.ids).map(idOf).filter(once), ...(books.length ? { books } : {}) }] : [];
     }),
     areas: Object.fromEntries(isObj(v.areas) ? AREAS.flatMap((a) => { const x = text((v.areas as Record<string, unknown>)[a], MAX.area); return x ? [[a, x]] : []; }) : []),
-    steps: objs(v.steps).map((x) => ({ id: idOf(x.id), text: text(x.text, MAX.step) })).filter((x) => x.id && x.text).slice(0, MAX.steps),
-    open: objs(v.open).map((x) => ({ id: idOf(x.id), what: text(x.what, MAX.open), left: text(x.left, MAX.left) })).filter((x) => x.id && x.what).slice(0, MAX.opens),
+    steps: objs(v.steps).map((x) => ({ id: idOf(x.id), text: text(x.text, MAX.step) })).filter((x) => blanks || (x.id && x.text)).slice(0, MAX.steps),
+    open: objs(v.open).map((x) => ({ id: idOf(x.id), what: text(x.what, MAX.open), left: text(x.left, MAX.left) })).filter((x) => blanks || (x.id && x.what)).slice(0, MAX.opens),
   };
 }
 
+/** 보고서에 둔 글. 없거나 모양이 깨졌으면 null. */
+export function digestOf(r: Pick<Report, "digest">): ReportDigest | null {
+  const d = readDigest(r.digest); if (!d) return null;
+  const { touched = "", ok, off } = r.digest!;
+  return { ...d, touched, ...(ok ? { ok } : {}), ...(off ? { off } : {}) };
+}
+
+/** 요약 글에서만 더 보는 금액: 「원」 없이 적은 억·만과 일곱~아홉 자리 수. 날짜(20261224)와 「1만 명」 같은 개수는 된다. */
+const AMOUNT = /\d\s*[십백천]?\s*[만억](?!\s*(명|건|개|장|회|부|시간))|(?<!\d)(?!(19|20)\d{6}(?!\d))\d{7,9}(?!\d)/;
 /** 저장하기 전에 볼 것: 너무 길거나 저장하면 안 되는 말(금액·주소·번호)이 든 칸의 이름. 비었으면 괜찮다. */
 export function digestFaults(v: unknown): string[] {
   const d = readDigest(v);
   if (!d || !isObj(v)) return ["보고 종류·첫날·쓴 때"];
-  const out: string[] = [], see = (where: string, x: unknown, max: number) => { if (typeof x === "string" && (x.replace(/\s+/g, " ").trim().length > max || PRIVATE.test(x))) out.push(where); };
+  const out: string[] = [], see = (where: string, x: unknown, max: number) => { if (typeof x === "string" && (x.replace(/\s+/g, " ").trim().length > max || PRIVATE.test(x) || AMOUNT.test(x))) out.push(where); };
   const many = (where: string, x: unknown, max: number) => { if (list(x).length > max) out.push(`${where} ${max}개까지`); };
   many("요약", v.sum, MAX.sums); many("주제", v.topics, MAX.topics); many("절차", v.steps, MAX.steps); many("남은 일", v.open, MAX.opens);
   list(v.sum).forEach((x) => see("요약", x, MAX.sum));
-  objs(v.topics).forEach((t, i) => { for (const k of ["name", "title", "what", "mean"] as const) see(`주제 ${i + 1}`, t[k], MAX[k]); list(t.books).forEach((x) => see(`주제 ${i + 1}`, x, 60)); if (!list(t.ids).length) out.push(`주제 ${i + 1} 일지 번호`); });
+  objs(v.topics).forEach((t, i) => { if (!text(t.name, MAX.name)) out.push(`주제 ${i + 1} 이름`); for (const k of ["name", "title", "what", "mean"] as const) see(`주제 ${i + 1}`, t[k], MAX[k]); if (list(t.books).some((x) => typeof x !== "string" || x.trim().length > 60 || PRIVATE.test(x))) out.push(`주제 ${i + 1} 장부 적요`); if (!list(t.ids).length) out.push(`주제 ${i + 1} 일지 번호`); });
   if (isObj(v.areas)) for (const [a, x] of Object.entries(v.areas)) { if (!(AREAS as readonly string[]).includes(a)) out.push(`분야 이름 ${a}`); see(`분야 ${a}`, x, MAX.area); }
   objs(v.steps).forEach((x, i) => see(`절차 ${i + 1}`, x.text, MAX.step));
   objs(v.open).forEach((x, i) => { see(`남은 일 ${i + 1}`, x.what, MAX.open); see(`남은 일 ${i + 1}`, x.left, MAX.left); });
@@ -72,9 +82,9 @@ export function liveDigest(d: Digest, entries: readonly Entry[]): Live {
 export function digestFor(r: Report, briefs: readonly Digest[]): { digest: ReportDigest | null; newer: Digest | null } {
   if (r.confirmed || (r.kind !== "month" && r.kind !== "year")) return { digest: null, newer: null };
   const got = briefs.filter((b) => b.kind === r.kind && b.start === r.start).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
-  const saved = r.digest && readDigest(r.digest), { touched = "", ok, off } = r.digest ?? {};
+  const saved = digestOf(r);
   if (!saved) return { digest: got && { ...got, touched: "" }, newer: null };
-  return { digest: { ...saved, touched, ...(ok ? { ok } : {}), ...(off ? { off } : {}) }, newer: got && got.at > saved.at ? got : null };
+  return { digest: saved, newer: got && got.at > saved.at ? got : null };
 }
 /** 글을 보고서에 둔다. ok = 확인함(확정본에 들어감). off = 이 보고서에는 쓰지 않음. */
 export function takeDigest(r: Report, d: Digest, now: string, ok: boolean, off = false): Report {

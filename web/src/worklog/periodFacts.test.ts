@@ -47,6 +47,8 @@ describe("영업외 수익을 장부 적요로 묶기", () => {
     expect(remarkHead("도약장려금1차_홍길동", "x")).toBe("도약장려금");
     expect(remarkHead("2512 고용보험", "x")).toBe("고용보험");
     expect(remarkHead("예금이자 251220-260320", "x")).toBe("예금이자");
+    for (const s of ["2026년 3월분 고용보험", "2026년 고용보험", "2026-03 고용보험", "2026.03. 고용보험", "2026-03-05 고용보험", "3월 고용보험", "3월분 고용보험", "고용보험 2026년 3월", "고용보험（홍길동）"]) expect(remarkHead(s, "x"), s).toBe("고용보험");
+    expect(remarkHead("2026년 3월", "이자수익")).toBe("이자수익");
     expect(remarkHead("  ", "이자수익")).toBe("이자수익");
   });
   const l = (date: string, deptName: string, remark: string, amount: number): NonOpLine => ({ date, deptCode: deptName, deptName, account: "1", accountName: "잡이익", amount, remark });

@@ -26,6 +26,15 @@ describe("초안 모양", () => {
     expect(digestFaults({ ...D, topics: [{ name: "가", what: "a@b.com 에 보냄", ids: ["a"] }] }).join()).toContain("주제 1");
     expect(digestFaults({ ...D, topics: [{ name: "가", what: "가".repeat(400), ids: ["a"] }] }).join()).toContain("주제 1");
   });
+  it("글자 수에 맞춰 자른 글도 다시 읽으면 그대로다", () => {
+    const x = readDigest({ ...D, sum: [`${"가".repeat(89)} 나다`], topics: [{ name: `${"가".repeat(23)} 나`, ids: ["a"] }] })!;
+    expect(x.sum[0]).toBe("가".repeat(89)); expect(readDigest(x)).toEqual(x);
+  });
+  it("이름 없는 주제와 원 없이 적은 금액도 알린다", () => {
+    expect(digestFaults({ ...D, topics: [{ title: "제목만", ids: ["a"] }] }).join()).toContain("주제 1 이름");
+    for (const s of ["3억 받음", "1.2억 규모", "5000만 줄임", "3천만 절감", "12000000 입금"]) expect(digestFaults({ ...D, sum: [s] }), s).toContain("요약");
+    for (const s of ["2031년 12건 처리", "참석 1만 명 행사", "발주 4500012345 정리"]) expect(digestFaults({ ...D, sum: [s] }), s).toEqual([]);
+  });
 });
 
 describe("지금 일지에 맞추기", () => {
