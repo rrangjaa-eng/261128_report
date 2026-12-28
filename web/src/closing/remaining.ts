@@ -1,7 +1,7 @@
 // 연말 어림의 「남은 몫 예상」(설계 순서 3, 사용자 승인 2026-12-01. 진행 중인 달 장부까지 반영은 사용자 카드 2026-12-24).
 // 확정 = 장부에 넣은 그해 전표 전부(to, calc/statement bookedTo). 거기에 아직 없는 몫만 예상해 더한다 — 진행 중인 달에 낸 계산서를 「안 낸 매출」로 두 번 보거나 빠뜨리지 않는다.
 //   매출 = 인트라넷 견적(견적금액, 없으면 사전견적) − 그 프로젝트의 장부 매출. 프로젝트 코드로만 잇는다.
-//     매출이 끝난 프로젝트는 뺀다(사용자 카드 2026-12-28 「답한 대로 빼기」): 팀장 승인(정산 끝), 첫 화면에서 「이 금액으로 끝났음」이라 답한 것(calc/unbilled.ts salesEnd, 계산서 미발행과 같은 한 곳). 원가는 그대로 본다.
+//     매출이 끝난 프로젝트는 뺀다(사용자 카드 2026-12-28 「답한 대로 빼기」): 팀장 승인(정산 끝), 첫 화면에서 「이 금액으로 끝났음」이라 답한 것, 모자란 금액이 모두 다른 곳에 이미 잡힌 것(calc/billed.ts, 매출을 두 번 더하지 않게)(calc/unbilled.ts salesEnd, 계산서 미발행과 같은 한 곳). 원가는 그대로 본다.
 //   원가 = 그 프로젝트의 장부에 아직 없는 지급 요청(부가세 포함 원문 ÷ 1.1, calc/budget.ts requestedNet) + 이미 냈지만 원가로 바뀌지 않은 선급금(사용자 카드 2026-12-29 「올해 원가로 더하기」).
 //     「실행가」를 고르면 남은 실행가(실행가 − 이미 쓴 금액 − 요청, calc/budget.ts)도 더한다. 이미 쓴 금액 = 장부 원가 + 프로젝트 코드가 붙은 판관비 + 선급금.
 //   판관비 = 장부가 다 들어온 마지막 달 다음 달부터 12월까지 달마다 (그 마지막 달의 장부 판관비 − 그 달에 이미 넣은 판관비), 넘게 썼으면 0. 감가상각비·대손상각비는 뺌(결산 때 한 해 금액을 따로 넣으므로).
@@ -16,7 +16,8 @@ import type { Project, ProjectResults } from "../calc/projects";
 import { requestedNet, type BudgetRow } from "../calc/budget";
 import { addDays, addMonths } from "../calc/util";
 import { provisionalFrom } from "../calc/provisional";
-import { salesEnd, type InvoiceAnswer } from "../calc/unbilled";
+import { salesEnd, type InvoiceAnswer, type SalesEnd } from "../calc/unbilled";
+import type { Billed } from "../calc/gapclues";
 import { plSum } from "../calc/profit";
 import { corpLocalRate } from "./rules";
 import { cnt, pctT, wonT } from "../calc/money";
@@ -56,8 +57,8 @@ export interface Remaining {
   sgaSoFar: number;
   costBasis: CostBasis;
   projects: RemainProject[];
-  /** 매출이 끝나 남은 매출에서 뺀 프로젝트와 뺀 금액(견적 − 장부 매출). why: 팀장 승인 = 정산 끝, 답 = 「이 금액으로 끝났음」. */
-  settled: { code: string; name: string; amount: number; why: "팀장 승인" | "답" }[];
+  /** 매출이 끝나 남은 매출에서 뺀 프로젝트와 뺀 금액(견적 − 장부 매출). why 는 calc/unbilled.ts SalesEnd. */
+  settled: { code: string; name: string; amount: number; why: SalesEnd }[];
   /** 금액을 못 읽은 지급 요청이 있어 남은 원가를 다 세지 못한 프로젝트와 그 건수. */
   unknownRequests: { code: string; name: string; n: number }[];
   /** 견적은 있는데 행사일을 몰라 넣지 못한 프로젝트 수. */
@@ -106,6 +107,8 @@ export function remainingForecast(i: {
   open?: boolean; prevLines?: JournalLine[] | null;
   /** 첫 화면의 계산서 답(프로젝트 코드 → 답, calc/fixes invoices). */
   invoices?: Record<string, InvoiceAnswer>;
+  /** 모자란 매출이 다른 곳에 있다는 근거(프로젝트 코드 → calc/gapclues billedElsewhere). */
+  billed?: ReadonlyMap<string, Billed>;
   /** 기준일(장부로 아는 마지막 날). 장부가 다 들어온 달을 가리는 데만 쓴다. 비우면 basis. */
   asOf?: string;
   /** 장부를 센 마지막 날(넣은 그해 전표 전부, bookedTo). res·budget 도 같은 날까지 센 것이어야 한다. 비우면 basis. */
@@ -163,7 +166,7 @@ export function remainingForecast(i: {
     const p = byCode.get(r.code), b = bRow.get(r.code);
     if (!p) continue;
     const rest = b?.closed ? 0 : r.plan.unbilled ?? 0, unbilled = rest > MIN_REST ? Math.round(rest) : 0;
-    const why = unbilled && p.quote !== null ? salesEnd({ quote: p.quote, revenue: r.whole.revenue, leadDone: !!b?.leadDone, ...(i.invoices?.[r.code] ? { answer: i.invoices[r.code]! } : {}) }) : null;
+    const why = unbilled && p.quote !== null ? salesEnd({ quote: p.quote, revenue: r.whole.revenue, leadDone: !!b?.leadDone, billed: i.billed?.get(r.code), ...(i.invoices?.[r.code] ? { answer: i.invoices[r.code]! } : {}) }) : null;
     const revenue = why ? 0 : unbilled;
     const requested = requestedNet(r), prepaid = Math.round(r.prepaid.amount), sure = requested + prepaid;
     // 결산 남은 원가 「실행가」 기준은 실행가 그대로(예산 계산 바꿈과 따로, 2026-12-04). 팀장 승인 프로젝트는 정산이 끝난 것이라 남은 실행가가 없다(사용자 2026-12-04, 예상 출금과 같은 규칙).

@@ -149,7 +149,7 @@ export interface Project {
   leadDone?: boolean;
   actualRevenue: Won; actualCost: Won;
   requested: Won; done: boolean;
-  /** 남은 예산에 쓴 돈 = 오늘까지 장부 원가(올해 + 재작년·작년 몫) + 아직 원가로 대체 안 된 선급금(계산 `calc/budget.ts` BudgetRow.spent 그대로). 계산에 없는 프로젝트는 장부 원가. */
+  /** 남은 예산에 쓴 금액 = 오늘까지 장부 원가(올해 + 재작년·작년 몫) + 프로젝트 코드가 붙은 판관비 + 아직 원가로 대체 안 된 선급금(계산 `calc/budget.ts` BudgetRow.spent 그대로). 계산에 없는 프로젝트는 장부 원가. */
   budgetSpent?: Won;
   /** 금액을 읽지 못한 승인 전 지급 요청 건수: 있으면 남은 예산은 모름, 요청 금액 옆에 「모름 N건」(BudgetRow.requestUnknown). */
   requestUnknown?: number;

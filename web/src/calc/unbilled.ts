@@ -18,9 +18,12 @@ export const INVOICE_ANSWERS: Record<InvoiceAnswer["answer"], string> = { more: 
 export const invoiceSig = (x: { quote: number | null; revenue: number }) => `${x.quote ? Math.round(x.quote) : ""}|${Math.round(x.revenue)}`;
 /** 지금 금액에 맞는 답(없거나 금액이 바뀌었으면 null). 첫 화면·보고서 판정과 결산의 남은 매출이 이 한 곳을 읽는다. */
 export const validAnswer = (a: InvoiceAnswer | undefined, x: { quote: number | null; revenue: number }) => (a && a.sig === invoiceSig(x) ? a : null);
-/** 매출이 끝났다고 보는 까닭: 답 = 「이 금액으로 끝났음」, 팀장 승인 = 정산 끝(사용자 2026-12-04). 없으면 null. 계산서 미발행 판정과 결산의 남은 매출이 이 한 곳을 읽는다. */
-export function salesEnd(x: { quote: number | null; revenue: number; leadDone?: boolean; answer?: InvoiceAnswer }): "답" | "팀장 승인" | null {
-  return validAnswer(x.answer, x)?.answer === "done" ? "답" : x.leadDone ? "팀장 승인" : null;
+/** 매출이 끝났다고 보는 까닭(없으면 null): 답 = 「이 금액으로 끝났음」, 다른 곳 = 모자란 금액이 모두 다른 곳에 이미 잡힘(gapclues billedElsewhere), 팀장 승인 = 정산 끝(사용자 2026-12-04).
+ *  계산서 미발행 판정·결산의 남은 매출·수주 잔고·진행 단계가 이 한 곳을 읽는다. */
+export type SalesEnd = "답" | "다른 곳" | "팀장 승인";
+export const SALES_END_LABEL: Record<SalesEnd, string> = { 답: `「${INVOICE_ANSWERS.done}」이라고 답함`, "다른 곳": NOT_DUE_LABEL.billed, "팀장 승인": NOT_DUE_LABEL.lead };
+export function salesEnd(x: { quote: number | null; revenue: number; leadDone?: boolean; billed?: Billed; answer?: InvoiceAnswer }): SalesEnd | null {
+  return validAnswer(x.answer, x)?.answer === "done" ? "답" : x.billed?.all ? "다른 곳" : x.leadDone ? "팀장 승인" : null;
 }
 export interface InvoiceFacts {
   /** 인트라넷 목록에 있는 프로젝트인지. 장부에만 있으면 견적을 모른다. */
@@ -47,10 +50,10 @@ export function judgeInvoice(x: InvoiceFacts): Verdict {
   if (!x.eventDate) return unsure("no-event", "행사일을 알 수 없습니다.");
   if (x.eventDate >= x.asOf) return watch("before", "행사가 아직 끝나지 않았습니다.");
   // 다른 코드에 들어간 계산서(billed)는 미발행이 아니라 전표 코드·견적을 고칠 일이라, 팀장 승인이어도 그대로 알린다.
-  if (end === "팀장 승인" && !x.billed?.all) return done("lead", "인트라넷 팀장 승인으로 정산이 끝났습니다.");
+  if (end === "팀장 승인") return done("lead", "인트라넷 팀장 승인으로 정산이 끝났습니다.");
   const days = daysBetween(x.eventDate, x.asOf);
   if (days <= INVOICE_DAYS) return watch("wait", `행사 뒤 ${days}일입니다. ${INVOICE_DAYS}일까지는 계산서를 낼 시간으로 봅니다.`);
-  if (x.billed?.all) return ask("billed", x.billed.text);
+  if (end === "다른 곳") return ask("billed", x.billed!.text);
   if (said) {
     const since = daysBetween(toYmd(seoulDayOf(said.at)), x.asOf);
     return since <= INVOICE_DAYS ? watch("more", `계산서를 더 끊을 것이라고 답했습니다. ${INVOICE_DAYS}일 안에 끊기지 않으면 다시 묻습니다.`)

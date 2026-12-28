@@ -55,6 +55,10 @@ import { annualClosingSummary } from "./annual";
 import { closingSelfCheck } from "./selfcheck";
 import { parseProjects, projectResults } from "../calc/projects";
 import { budgetOutlook } from "../calc/budget";
+import { cluesOf, gapOf, projectFacts, scopeOf } from "../calc/billed";
+import { billedElsewhere, type Billed } from "../calc/gapclues";
+import { cardUses } from "../calc/recurring";
+import { buildTradeIndex } from "../calc/trades";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { remainingForecast, backtestRows, type CostBasis } from "./remaining";
 import { addMonths, monthOf, toIso } from "../calc/util";
@@ -152,6 +156,8 @@ export interface ClosingExt { minCash?: number | null; forecast?: { low: { month
 // 자금 전망(forecast)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단·유동성만 다시 한다.
 type Finish = NonNullable<ReturnType<typeof closingBase> extends Generator<void, infer T, void> ? T : never>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
+/** 다른 곳에 이미 잡힌 매출(건별 단서 셈이라 무거움): 결산 답과 상관없으니 답을 고칠 때마다 다시 세지 않는다. 열쇠 = 날짜와 점검에서 직접 정한 것. */
+const billedMemo = new WeakMap<object, { key: string; billed: ReadonlyMap<string, Billed> }>();
 /** 결산 모델 + 해마다 전망(outlooks: 대표 보고가 보고하는 해의 것을 고름)·올해 법인세 예상 기록(thisYearEst)·고른 해인지(yearPicked).
  *  화면의 결산은 작년일 수 있다(1월 기본·1~5월 작년 고름). 모델 안의 값은 모두 그 한 해로 맞추고, 다른 해 값은 따로 둔다. */
 /** 결산 모델을 한 번에 만든다. 화면은 buildClosingParts 를 job(slowly.ts)으로 나눠 돌린다(같은 계산). */
@@ -258,20 +264,31 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   yield;
   const prev = prevYearJournal(inp.prevJournalRows ?? null, st.year);
   const projects = parseProjects(inp.projectRows ?? []).items;
-  let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [];
+  let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [], billed: ReadonlyMap<string, Billed> = new Map();
   // 1월처럼 끝난 달이 없어도(closedOnly false) 기준일까지 장부로 남은 달을 예상한다(사용자 카드 2026-12-17: 며칠 치를 12달로 늘리지 않음).
   if (projects.length) {
     // 거래처 연결은 대표 보고와 같은 한 곳에서(본인이 이은 것 + 저절로 이은 것, calc/tradelinks.ts, 사용자 카드 2026-12-16·25).
     const older = prev2YearJournal(inp.prev2JournalRows, prev, st.year).lines;   // 재작년 장부: 세 해에 걸친 프로젝트의 매출·원가(대표 보고와 같게)
-    const pays = inp.paymentRows ?? [], { links } = tradeLinksFor({ payments: pays, projects, lines, prevLines: prev.lines, plan: planItems(c).items, links: ext.fixes?.trades ?? {}, year: st.year });
+    const pays = inp.paymentRows ?? [], plan = planItems(c).items, { links } = tradeLinksFor({ payments: pays, projects, lines, prevLines: prev.lines, plan, links: ext.fixes?.trades ?? {}, year: st.year });
     res = projectResults(lines, projects, pays, st.to, prev.lines, links, undefined, undefined, older);
     applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines, older);
     budgetRows = budgetOutlook(res, projects, st.to).projects;
+    yield;
+    // 모자란 매출이 다른 곳에 이미 잡혔는지: 첫 화면과 같은 판정(calc/billed.ts). 결산이 먼저 셈이 끝나야 대표 보고가 전망을 읽으므로 여기서 부른다.
+    const key = JSON.stringify([asOf, st.to, ext.fixes]), kept = billedMemo.get(c);
+    if (kept?.key === key) billed = kept.billed;
+    else {
+      const closed = new Map(budgetRows.map((b) => [b.code, b.closed])), facts = projectFacts(projects, res);
+      const gaps = scopeOf(gapOf({ res, facts, projects, asOf: st.to, hasPrev: prev.lines !== null, closedOf: (code) => closed.get(code) }), facts)?.kept ?? [];
+      billed = billedElsewhere(cluesOf({ kept: gaps, res, projects, facts, pays, trades: buildTradeIndex(lines, plan, links), asOf: st.to, lines: [...(prev.lines ?? []), ...lines], older: older ?? [],
+        dupSeen: ext.fixes?.seen ?? {}, cards: inp.cardRows ? cardUses(inp.cardRows, null, st.to) : null }));
+      billedMemo.set(c, { key, billed });
+    }
   }
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청과 선급금만.
   yield;
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
-  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, asOf, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.lines, invoices: ext.fixes?.invoices ?? {} });
+  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, asOf, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.lines, invoices: ext.fixes?.invoices ?? {}, billed });
   // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(넣은 전표 전부) + 확보(위 남은 몫 예상, 인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다. 대표 보고가 이 값을 그대로 쓴다.
   const outlook = (() => {
     const tg = ext.teamTargets?.[String(st.year)] ?? null;

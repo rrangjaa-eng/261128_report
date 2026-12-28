@@ -41,7 +41,7 @@ import { PREPAID_DAYS, prepaidAsks, prepayments } from "../calc/prepaid";
 import { MINUS_DAYS, minusBalances, minusLines } from "../calc/minusbalance";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
-import { isRough, projectFourWeeks, shownProjects } from "./derive";
+import { isRough, projectFourWeeks } from "./derive";
 import { monthlyPL, opProfit, plRows } from "../calc/profit";
 import { parseProjects, projectResults, unbookedPending } from "../calc/projects";
 import { APPROVAL_TEXT, isCeoRejected, isPaidApproval, oddPayApproval, payStage } from "../calc/approval";
@@ -50,11 +50,12 @@ import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { invoiceGap } from "../calc/invoicegap";
-import { AUTO_ENDED, profitGap, gapSummary, gapScope, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVoucherSig, gapSeenKey, gapSig, gapTotals, GAP_CAUSES } from "../calc/profitgap";
-import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, SHORT_RULES, type NotDue } from "../calc/unbilled";
+import { AUTO_ENDED, gapSummary, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVoucherSig, gapSeenKey, gapSig, gapTotals, GAP_CAUSES } from "../calc/profitgap";
+import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, salesEnd, SHORT_RULES, type NotDue } from "../calc/unbilled";
 import { amountSig, judgeRequest } from "../calc/requestjudge";
 import { REOPENED, seenDone, type Judgement } from "../calc/judge";
-import { billedElsewhere, CLUE_SUSPECT, gapClues, type Clue, type CluePay } from "../calc/gapclues";
+import { billedElsewhere, CLUE_SUSPECT, type Clue } from "../calc/gapclues";
+import { cluesOf, gapOf, projectFacts, scopeOf } from "../calc/billed";
 import { requestsVsPlan, requestsVsJournal, pastPlan, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, AUTO_DONE, WATCHING, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
@@ -276,7 +277,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const planOfReq = new Map(rvp.matched.map((m) => [m.payId, m.planId]));
   const projByCode = new Map(projects.map((p) => [p.code, p]));
   // 손익·프로젝트는 인트라넷 팀장 승인까지 끝난 프로젝트만(사용자 2026-12-02). 인트라넷에 없는(예전·장부만) 프로젝트는 그대로 둔다. 자금 예상은 바꾸지 않는다.
-  const leadOk = (code: string) => { const p = projByCode.get(code); return !p || p.leadApproved; };
+  const leadOk = (code: string) => projByCode.get(code)?.leadApproved ?? true;
   if (!projRows.length) missing.push("인트라넷 프로젝트가 없어 예산·팀을 알 수 없습니다.");
 
   yield;
@@ -680,40 +681,16 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
 
   yield;
   // ── 프로젝트 이익 차이(인트라넷 ↔ 장부) ── 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 차이.
-  const eventProj = (code: string) => projByCode.get(code) ?? res.projects.find((r) => r.code === code)?.old;
-  const gap = reuseOut("gap", () => (projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
-    asOf, hasPrev: prev.lines !== null,
-    eventOf: (code) => { const p = eventProj(code);
-      return p?.eventDate && p.eventStart ? { start: p.eventStart, end: p.eventDate } : null; },
-    closedOf: (code) => bRow.get(code)?.closed ?? !!res.projects.find((r) => r.code === code)?.old,
-  }) : null));
+  // 차이 → 단서 → 「계산서가 다른 곳에 있음」의 셈은 calc/billed.ts 한 곳(결산의 남은 매출과 같은 판정).
+  const facts = projectFacts(projects, res), eventProj = facts.event, mgmtOf = facts.mgmt;
+  const gap = reuseOut("gap", () => gapOf({ res, facts, projects, asOf, hasPrev: prev.lines !== null, closedOf: (code) => bRow.get(code)?.closed }));
   const causeName = new Map(GAP_CAUSES.map((c) => [c.key, c.name]));
-  // 관리팀 승인까지 끝난 프로젝트(지금·예전 인트라넷 '관리팀' 칸)는 차이 분석에서 뺀다(사용자 2026-12-01: 정산이 끝나 볼 필요 없음).
-  const mgmtOf = (code: string) => { const p = projByCode.get(code); return !!(p ? p.mgmtApproved : res.projects.find((r) => r.code === code)?.old?.mgmtApproved); };
-  // 원인별 대상(사용자 2026-12-04): 「장부에 원가 없음」·「장부 원가가 실행가보다 많음」은 팀장 승인된 프로젝트만, 나머지 원인은 관리팀 승인 전 프로젝트 전부.
-  const scoped = gap ? gapScope(gap.rows, (code) => ({ lead: leadOk(code), mgmt: mgmtOf(code) })) : null;
+  const scoped = scopeOf(gap, facts);
   const gapKept = gap && scoped ? { ...gap, rows: scoped.kept } : null;
   const gapOut = scoped?.excluded ?? [];
-  // 건별 추정 원인(사용자 2026-12-08 「약 40만원 적게 차이 → 어떤 건이 다르게 입력됨」, calc/gapclues.ts). 차이 있는 줄만, 한 번 계산.
   const idx = reuse("tradeIndex", () => buildTradeIndex(lines, plan.items, tradeLinks.links));
   yield;
-  const clues = reuseOutSeen("clues", () => { if (!gapKept) return new Map<string, Clue[]>();
-    const st = new Map<string, CluePay["status"]>();
-    for (const x of res.matched) st.set(x.payId, "matched");
-    for (const x of res.bookedByLiability) st.set(x.payId, "liab");
-    for (const x of res.stalePayments) st.set(x.id, "stale");
-    for (const r of res.projects) { for (const q of r.pending.items) st.set(q.id, q.liab ? "liab" : "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
-    for (const x of res.matchedAhead) st.set(x.payId, "matched");   // 미리 넣은 원가 줄에 이미 들어간 요청(장부와 견줄 때는 장부에 있음)
-    // 금액을 못 읽은 요청은 금액으로 장부 줄과 견줄 수 없어 단서 후보에서 뺀다(0원으로 맞추지 않음, 사용자 카드 Q3 2026-12-23).
-    const pays: CluePay[] = payRows.flatMap((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너)), amount = parseLooseAmount(pay.금액);
-      return amount === null ? [] : [{ id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount, partner: str(pay.파트너), reg: payReg(pay),
-        status: isCeoRejected(pay) ? "rejected" as const : st.get(id) ?? "other" as const }]; });
-    const clientTrade = (code: string) => { const n = projByCode.get(code)?.client || res.projects.find((r) => r.code === code)?.old?.client, t = n ? resolveTrade(idx, n) : null; return t?.status === "ok" ? t.code : null; };
-    return gapClues({ asOf, pays, dupSeen: fx.seen, cards: cardsAll, linked: new Set([...res.matched, ...res.matchedAhead].map((x) => x.line)), lines: bothYears, older: prev2.lines ?? [],
-      projects: res.projects.flatMap((r) => (r.plan.quote === null ? [] : [{ code: r.code, quote: Math.round(r.plan.quote), revenue: Math.round(r.whole.revenue), client: clientTrade(r.code), start: eventProj(r.code)?.eventStart ?? null }])),
-      rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
-        event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
-  });
+  const clues = reuseOutSeen("clues", () => (gapKept ? cluesOf({ kept: gapKept.rows, res, projects, facts, pays: payRows, trades: idx, asOf, lines: bothYears, older: prev2.lines ?? [], dupSeen: fx.seen, cards: cardsAll }) : new Map<string, Clue[]>()));
   // 스스로 끝내도 되는지 따질 사실(판단 구조 3단계). 원가 단서는 팀장 승인된 프로젝트만 보므로(costScope) 팀장 승인도 있어야 한다.
   const gapFacts = new Map((gapKept?.rows ?? []).map((g) => [g.code, { approved: mgmtOf(g.code) && leadOk(g.code), clue: (clues.get(g.code) ?? []).some((x) => CLUE_SUSPECT[x.rule]), unread: !!res.unknownRequests.get(g.code) }]));
   // 계산서 미발행의 반대 근거: 차이 표의 단서와 같은 한 벌에서(첫 화면·확인할 것이 차이 표와 반대로 말하지 않게, 2026-12-25).
@@ -726,7 +703,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     ...projects.map((p) => { const r = resBy.get(p.code), revenue = r?.whole.revenue ?? 0;
       return { code: p.code, name: p.name, known: true, closed: !!bRow.get(p.code)?.closed, leadDone: p.leadDone, eventDate: p.eventDate, quote: p.quote, revenue, rest: p.quote ? r?.plan.unbilled ?? p.quote : revenue > 0 ? 0 : null }; }),
     ...res.projects.filter((r) => !projByCode.has(r.code)).map((r) => ({ code: r.code, name: r.name, known: false, closed: !!r.old, eventDate: null, quote: null, revenue: r.whole.revenue, rest: null })),
-  ].map((x) => { const u = { ...x, ...billedOf(x) }; return { ...u, days: u.eventDate ? daysBetween(u.eventDate, asOf) : null, v: judgeInvoice({ ...u, asOf, ...(!past && fx.invoices[u.code] ? { answer: fx.invoices[u.code]! } : {}) }) }; }).sort((a, b) => (b.days ?? -Infinity) - (a.days ?? -Infinity) || 0);   // 오래된 것부터
+  ].map((x) => { const u = { ...x, ...billedOf(x), ...(!past && fx.invoices[x.code] ? { answer: fx.invoices[x.code]! } : {}) }; return { ...u, days: u.eventDate ? daysBetween(u.eventDate, asOf) : null, end: salesEnd(u), v: judgeInvoice({ ...u, asOf }) }; }).sort((a, b) => (b.days ?? -Infinity) - (a.days ?? -Infinity) || 0);   // 오래된 것부터
   const shortInv = invJudged.filter((u) => SHORT_RULES.has(u.v.rule))
     .map((u) => ({ rule: u.v.rule, row: { id: rid(u.code), code: u.code, date: iso(u.eventDate!), client: `[${u.code}] ${u.name}`, amount: u.rest, sig: invoiceSig(u), ...(u.billed ? { billed: u.billed } : {}), ...(u.v.rule === "more" ? { more: true as const } : {}), ...(u.v.rule === "again" ? { again: u.v.why } : {}) } }));
   const invoicesDue = shortInv.filter((x) => INVOICE_DUE.has(x.rule)).map((x) => x.row);
@@ -1421,12 +1398,14 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const stageReqs = stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests;
   model.requestVsEvent = requestsVsEvent(stageReqs, eventOf);
   model.cardUses = cards;
+  const endById = new Map(invJudged.map((u) => [rid(u.code), u.end]));
   model.extra = {
     scorecard: scorecardHtml(model.scorecard),
-    backlog: renderBacklog(backlog({ ...model, projects: shownProjects(model.projects) })),
+    // 수주 잔고와 진행 단계는 앞으로 할 일을 보는 표라 팀장 승인 전 프로젝트도 넣는다(이익 표는 승인된 것만). 매출이 끝난 것은 남은 매출로 세지 않는다.
+    backlog: renderBacklog(backlog(model, (id) => endById.get(id) ?? null)),
     breakeven: renderBreakeven(be),
     // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).
-    stages: stagesView(projectStages(stageProjectsFromResults({ projects: res.projects.filter((r) => leadOk(r.code)) }, projects, (code) => bRow.get(code)?.closed),
+    stages: stagesView(projectStages(stageProjectsFromResults(res, projects, (code) => bRow.get(code)?.closed, (code) => endById.get(rid(code)) ?? null),
       allYears, stageReqs, asOf)),
     // 제안 7: 장부 입력 지연 안내(전표일과 위하고 입력 시각만 셈, 장부 숫자는 그대로). 지난 보고에는 넣지 않는다.
     // 입력 지연의 기준 6개 달이 작년에 걸치면(1~8월) 작년 분개장도 함께 본다.

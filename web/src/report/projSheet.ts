@@ -290,8 +290,8 @@ ${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c
     if (g.uncompared.length) xs.push({ x: "pj-un", label: "비교하지 않은 프로젝트", text: `${cnt(g.uncompared.length)}개. 행사 시작 전이거나 견적·전표가 없는 것입니다.`, body: `<ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul>` });
   }
   if (goal) xs.push({ x: "pj-goal", label: "팀 목표", text: `${year}년 매출·수익률 목표를 ${hasGoal ? "고칩니다" : "넣습니다. 아직 비어 있습니다"}.`, body: goal });
-  if (m.extra?.stages) xs.push({ x: "pj-stage", label: "진행 단계", text: "프로젝트마다 어느 단계에 있고 어디서 멈췄는지 봅니다.", body: `<div id="r-o-stage">${m.extra.stages}</div>` });
-  if (m.extra?.backlog) xs.push({ x: "pj-backlog", label: "수주 잔고", text: "견적 가운데 아직 매출로 잡히지 않은 금액입니다(참고).", body: `<div id="r-o-backlog">${m.extra.backlog}</div>` });
+  if (m.extra?.stages) xs.push({ x: "pj-stage", label: "진행 단계", text: "프로젝트마다 어느 단계에 있고 어디서 멈췄는지 봅니다. 팀장 승인 전도 들어 있습니다.", body: `<div id="r-o-stage">${m.extra.stages}</div>` });
+  if (m.extra?.backlog) xs.push({ x: "pj-backlog", label: "수주 잔고", text: "견적 가운데 아직 매출로 잡히지 않은 금액입니다(참고). 팀장 승인 전도 들어 있습니다.", body: `<div id="r-o-backlog">${m.extra.backlog}</div>` });
   xs.push({ x: "pj-how", label: "계산 방법", text: "예산, 남은 예산, 수익률을 어떻게 셌는지 봅니다.", body: `<h4>올해 표</h4>${howTable(PROJ_HOW)}${pastTables(m).map(({ pv }) => `<h4>${pv.year}년 표</h4>${howTable(prevHow(pv.year))}`).join("")}` });
   return lowerTable(xs);
 }
