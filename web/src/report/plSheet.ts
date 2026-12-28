@@ -199,7 +199,7 @@ const invoiceTr = (v: InvoiceRow, why = "") =>
 function invoices(m: ReportModel): string {
   const s = m.monthSales, heads = ["일자", "거래처", "금액(원)|n"];
   return `<div><h3 id="r-inv">계산서 낼 것 <span class="meta">${cnt(s.invoicesDue.length)}건</span></h3>
-${howTable([["고른 기준", "행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트"], ["금액", "인트라넷 견적 − 장부 매출"], ["아래에 따로 둔 것", `행사 뒤 ${INVOICE_DAYS}일 안이거나 계산서가 다른 곳에 들어간 것`]])}
+${howTable([["고른 기준", "행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트"], ["금액", "인트라넷 견적 − 장부 매출"], ["아래에 따로 둔 것", `팀장 승인으로 정산이 끝났거나, 행사 뒤 ${INVOICE_DAYS}일 안이거나, 계산서가 다른 곳에 들어간 것`]])}
 ${s.invoicesDue.length ? table(heads, s.invoicesDue.map((v) => invoiceTr(v))) : `<p>없습니다.</p>`}
 ${s.invoicesOther?.length ? `<h3>미발행으로 세지 않은 것 ${cnt(s.invoicesOther.length)}건</h3>${table(heads, s.invoicesOther.map((v) => invoiceTr(v, NOT_DUE_LABEL[v.why])))}` : ""}</div>`;
 }

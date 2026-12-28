@@ -69,6 +69,43 @@ describe("남은 달 예상", () => {
   });
 });
 
+describe("매출이 끝난 프로젝트는 남은 매출에서 뺀다(사용자 카드 2026-12-28 「답한 대로 빼기」)", () => {
+  const M = 1_000_000, at = "2026-11-30T03:00:00Z";
+  const run = (o: { lead?: boolean; answer?: "more" | "done"; sig?: string; pending?: number; event?: string | null } = {}) => {
+    const ps = [P("26001", o.event === undefined ? "20261120" : o.event, 10 * M)];
+    return remainingForecast({ year: 2026, basis: "20261130", lines, projects: ps, res: res([R("26001", 4 * M, o.pending ?? 0)], ps), budget: [{ ...B("26001", 0), leadDone: !!o.lead }], costBasis: "실행가",
+      invoices: o.answer ? { "26001": { answer: o.answer, sig: o.sig ?? `${10 * M}|${4 * M}`, at } } : {} });
+  };
+  it("답이 없거나 「더 끊을 것」이면 견적 − 장부 매출을 그대로 넣는다", () => {
+    for (const x of [run(), run({ answer: "more" })]) { expect(x.revenue).toBe(6 * M); expect(x.settled).toEqual([]); }
+  });
+  it("「이 금액으로 끝났음」이면 빼고, 뺀 금액과 까닭을 남긴다", () => {
+    const x = run({ answer: "done" });
+    expect(x.revenue).toBe(0); expect(x.projects).toEqual([]);
+    expect(x.settled).toEqual([{ code: "26001", name: "행사 26001", amount: 6 * M, why: "답" }]);
+  });
+  it("답한 뒤 견적이나 장부 매출이 바뀌었으면 그 답을 쓰지 않는다(첫 화면이 다시 묻는 때와 같음)", () => {
+    const x = run({ answer: "done", sig: `${10 * M}|${3 * M}` });
+    expect(x.revenue).toBe(6 * M); expect(x.settled).toEqual([]);
+  });
+  it("팀장 승인(정산 끝)이면 답이 없어도 뺀다", () => {
+    const x = run({ lead: true });
+    expect(x.revenue).toBe(0); expect(x.settled.map((p) => p.why)).toEqual(["팀장 승인"]);
+  });
+  it("장부에 없는 지급 요청은 매출이 끝났어도 원가로 남는다", () => {
+    for (const x of [run({ answer: "done", pending: 1.1 * M }), run({ lead: true, pending: 1.1 * M })]) {
+      expect(x.revenue).toBe(0); expect(x.cogs).toBe(M); expect(x.projects.map((p) => [p.revenue, p.cost])).toEqual([[0, M]]);
+    }
+  });
+  it("작은 원가(10만 원 이하)도 매출을 뺐다고 함께 사라지지 않는다", () => {
+    expect(run({ pending: 99_000 }).cogs).toBe(90_000);
+    for (const x of [run({ answer: "done", pending: 99_000 }), run({ lead: true, pending: 99_000 })]) { expect(x.revenue).toBe(0); expect(x.cogs).toBe(90_000); }
+  });
+  it("뺀 것으로 세는 것은 원래 넣었을 프로젝트만(내년 행사·행사일 없음은 아님)", () => {
+    for (const x of [run({ lead: true, event: "20270110" }), run({ lead: true, event: null })]) { expect(x.settled).toEqual([]); expect(x.noDate).toBe(0); }
+  });
+});
+
 describe("연말 어림 = 끝난 달 장부 + 남은 달 예상", () => {
   const st = statementsFrom([], lines, "20261130");
   const rm = remainingForecast({ year: 2026, basis: "20261130", lines, projects: [P("26001", "20261215", 30_000_000)], res: res([R("26001", 0, 11_000_000)], [P("26001", "20261215", 30_000_000)]), budget: [], costBasis: "요청" });
@@ -256,9 +293,9 @@ describe("진행 중인 달 장부까지 반영(to)", () => {
     expect(x.revenue).toBe(0);
     expect(x.cogs).toBe(7_000_000);
   });
-  it("팀장 승인(정산 끝) 프로젝트는 남은 매출이 있어도 남은 실행가를 넣지 않는다(장부에 없는 요청만)", () => {
+  it("팀장 승인(정산 끝) 프로젝트는 남은 매출(사용자 카드 2026-12-28)도 남은 실행가도 넣지 않는다(장부에 없는 요청만)", () => {
     const ps = [P("26001", "20261215", 30_000_000)];
     const x = run({ projects: ps, res: res([R("26001", 10_000_000, 1_100_000)], ps), budget: [{ ...B("26001", 5_000_000), leadDone: true }] });
-    expect(x.projects.map((p) => [p.revenue, p.budgetLeft, p.cost])).toEqual([[20_000_000, 0, 1_000_000]]);
+    expect(x.projects.map((p) => [p.revenue, p.budgetLeft, p.cost])).toEqual([[0, 0, 1_000_000]]);
   });
 });

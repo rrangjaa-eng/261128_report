@@ -5,11 +5,14 @@ import { emptyFixes, FIXES_KEY, fixCount, readFixes, type CheckFixes } from "../
 import { adviceTodos, gapToJudge, projectGapTodos } from "../today";
 import { renderTodo } from "../todoSheet";
 import { gapNote } from "../summary";
+import { buildClosing } from "../closing/build";
 import { buildOwn } from "./fromCalc";
 import { monthCheck } from "./readiness";
 import { renderCeoWeek } from "./docs";
 import { renderOwn } from "./views";
 import { WATCHING } from "./checkActs";
+import { REOPENED } from "../calc/judge";
+import { NOT_DUE_LABEL } from "../calc/unbilled";
 import { mergeStamped } from "../../../server/value-sync.mjs";
 import { caps, j } from "./judge.test.data";
 
@@ -22,7 +25,7 @@ const data = (o: { rev?: number; proj?: Row; pays?: Row[]; none?: boolean } = {}
     ...(o.none ? [] : [j("20261110", "1", "1", "10800", "외상매출금", rev, 0, "1", "A", "[W1][P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, rev, "1", "A", "[W1][P1] 행사"),
       j("20261111", "2", "1", "45500", "외주용역비", 5 * M, 0, "2", "B", "[W1][P1] 행사"), j("20261111", "2", "2", "25300", "미지급금", 0, 5 * M, "2", "B")]),
     j("20261130", "6", "1", "83100", "지급수수료", 1, 0), j("20261130", "6", "2", "10300", "보통예금", 0, 1)] as never;
-  Object.assign(c.intranet_projects!.parts.p!.rows[0] as Row, { 견적금액: String(10 * M), 실행가: String(5 * M), 행사일: "2026-10-20", 팀장: "승인완료" }, o.proj);
+  Object.assign(c.intranet_projects!.parts.p!.rows[0] as Row, { 견적금액: String(10 * M), 실행가: String(5 * M), 행사일: "2026-10-20", 팀장: "미승인" }, o.proj);
   c.intranet_payments!.parts.p!.rows = (o.pays ?? []) as never;
   return c;
 };
@@ -98,6 +101,41 @@ describe("계산서 답", () => {
   });
 });
 
+describe("팀장 승인된 프로젝트는 계산서 미발행에서 뺀다(사용자 카드 2026-12-28 「미발행에서도 빼기」)", () => {
+  const lead = (o: Row = {}) => data({ proj: { 팀장: "승인완료", ...o } });
+  it("첫 화면이 묻지 않고 대표 보고에서 빠지며, 본인 확인표에 까닭과 함께 남는다", () => {
+    const m = model(undefined, lead());
+    expect(count(model())).toBe(1); expect(count(m)).toBe(0);
+    expect(rule(m, "계산서")).toMatchObject({ rule: "lead", state: "끝남" });
+    expect(m.monthSales.invoicesDue).toEqual([]);
+    expect(m.monthSales.invoicesOther).toEqual([expect.objectContaining({ code: "P1", amount: 6 * M, why: "lead" })]);
+    expect(screen(m)).toEqual([]);
+    expect(renderOwn(m, { added: new Set() }, "pl")).toContain(NOT_DUE_LABEL.lead);
+  });
+  it("계산서뿐인 차이도 함께 끝나되, 시스템이 끝낸 목록에서 다시 열 수 있다", () => {
+    const m = model(undefined, lead({ 실행가: String(5 * M) }));
+    expect(rule(m, "프로젝트 차이")).toMatchObject({ rule: "invoice-lead", state: "끝남" });
+    expect(m.checks.flatMap((c) => c.rows ?? []).filter((r) => r._reopen)).toEqual([expect.objectContaining({ _reopen: "gap:P1" })]);
+    const f = { ...emptyFixes(), seen: { "gap:P1": { at: "x", sig: REOPENED } } };
+    expect(screen(model(f, lead())).map((x) => x.grp)).toEqual(["프로젝트 차이"]);
+  });
+  it("끝낼 때의 금액을 적어 두어, 뒤에 매출이 바뀌면 다시 묻는다", () => {
+    const d = build(lead()), sig = d.settledNow["gap:P1"]!;
+    expect(sig).toBe(d.model.profitGap!.rows[0]!.sig);
+    const f = { ...emptyFixes(), closed: { "gap:P1": { at: "x", sig } } }, c = data({ rev: 2 * M, proj: { 팀장: "승인완료" } });
+    expect(rule(model(f, lead()), "프로젝트 차이").rule).toBe("invoice-lead");
+    expect(rule(model(f, c), "프로젝트 차이")).toMatchObject({ rule: "changed", state: "물어볼 것" });
+  });
+  it("예전 금액의 답이 남아 있어도 「직접 정한 것」에는 끝난 까닭을 적는다", () => {
+    const x = model(said("done", `${10 * M}|${3 * M}`), lead());
+    expect(x.checks.find((c) => c.title === "직접 정한 것")!.rows![0]!.상태).toBe(rule(x, "계산서").why);
+  });
+  it("결산에서 뺀 금액과 확인표에 남긴 금액이 같다", () => {
+    const m = model(undefined, lead()), c = buildClosing(lead(), {}, "20261201", { fixes: emptyFixes() })!;
+    expect(c.remain.settled.map((x) => [x.code, x.amount])).toEqual(m.monthSales.invoicesOther!.map((x) => [x.code, x.amount]));
+  });
+});
+
 describe("행사 뒤 30일이 지나도 장부에 전표 없는 프로젝트", () => {
   const T = "행사 끝났는데 장부에 전표 없음", rows = (m: ReturnType<typeof model>) => m.checks.find((c) => c.title === T)?.rows ?? [];
   const closed = { 관리팀: "승인완료" };
@@ -166,5 +204,49 @@ describe("지급요청일이 없는 오래된 요청", () => {
   it("지켜보는 요청은 번호로 구별한다", () => {
     const m = model(undefined, data({ pays: [{ ...pay, 지급요청일: "2026-12-30" }] }));
     expect(m.checks.find((c) => c.title === WATCHING)!.rows).toContainEqual(expect.objectContaining({ 분야: "지급 요청", 대상: "Z · 요청 1번" }));
+  });
+});
+
+describe("결산 연말 추정도 첫 화면의 계산서 답을 읽는다(사용자 카드 2026-12-28)", () => {
+  const open = () => data();   // 팀장 승인 전. 승인이면 답이 없어도 빠진다
+  const closing = (f: CheckFixes, c = open()) => buildClosing(c, {}, "20261201", { fixes: f })!;
+  it("첫 화면이 준 답 단추의 금액 그대로 저장하면 결산·올해 전망에서 함께 빠진다", () => {
+    const due = model(undefined, open()).monthSales.invoicesDue.find((x) => x.code === "P1")!;
+    const before = closing(emptyFixes()), after = closing(said("done", due.sig));
+    expect(before.remain.revenue).toBe(6 * M);
+    expect(after.remain.revenue).toBe(0);
+    expect(before.outlook.end.revenue - after.outlook.end.revenue).toBe(6 * M);
+    expect(closing(said("more", due.sig)).remain.revenue).toBe(6 * M);
+  });
+  it("인트라넷 팀장 칸이 승인완료면 답이 없어도 빠진다", () => {
+    const m = closing(emptyFixes(), data({ proj: { 팀장: "승인완료" } }));
+    expect(m.remain.revenue).toBe(0);
+    expect(m.remain.settled).toEqual([expect.objectContaining({ code: "P1", amount: 6 * M, why: "팀장 승인" })]);
+  });
+  it("기준일 뒤 날짜로 미리 넣은 매출이 있어도 두 화면의 답 금액이 같다", () => {
+    const c = open();
+    c.wehago_journal!.parts.a!.rows.push(j("20261215", "9", "1", "10800", "외상매출금", M, 0, "1", "A", "[W1][P1] 행사") as never, j("20261215", "9", "2", "40100", "용역매출", 0, M, "1", "A", "[W1][P1] 행사") as never);
+    const due = model(undefined, c).monthSales.invoicesDue.find((x) => x.code === "P1")!;
+    expect(closing(emptyFixes(), c).remain.revenue).toBe(5 * M);
+    expect(closing(said("done", due.sig), c).remain.revenue).toBe(0);
+  });
+  it("해를 넘긴 1월에도: 작년 매출과 견줘 묻고, 그 답과 팀장 승인이 새해 결산에서 함께 빠진다", () => {
+    // 작년(2026) 11월에 400만 원 매출, 새해 장부는 1월 비용 한 건뿐. 행사일부터 30일이 지났고 180일은 안 됐다.
+    const jan = (lead: string) => {
+      const c = data({ proj: { 팀장: lead, 행사일: "2026-11-20" } }), at = "2027-01-15T00:00:00Z", old = c.wehago_journal!.parts.a!;
+      c.wehago_journal_prev = { label: "작년 분개장", parts: { "2026": { ...old, at } } };
+      c.wehago_journal = { label: "분개장", parts: { a: { at, rows: [j("20270105", "1", "1", "83100", "지급수수료", 1, 0), j("20270105", "1", "2", "10300", "보통예금", 0, 1)] as never } } };
+      return c;
+    };
+    const today = "20270115", own = (f: CheckFixes) => buildOwn(jan("미승인"), today, { minCash: null, fixes: f })!.model.monthSales.invoicesDue.find((x) => x.code === "P1");
+    const jc = (f: CheckFixes, lead = "미승인") => buildClosing(jan(lead), { closingYear: 2027 }, today, { fixes: f })!;   // 1월에 고르지 않으면 작년 결산이 보인다(january.test)
+    const due = own(emptyFixes())!, yes = said("done", due.sig, "2027-01-15T01:00:00Z");
+    expect(due.sig).toBe(`${10 * M}|${4 * M}`);
+    expect(jc(emptyFixes()).st.year).toBe(2027);
+    expect(jc(emptyFixes()).remain.revenue).toBe(6 * M);
+    expect(own(yes)).toBeUndefined();
+    expect(jc(yes).remain.revenue).toBe(0);
+    expect(jc(yes).remain.settled).toEqual([expect.objectContaining({ code: "P1", amount: 6 * M, why: "답" })]);
+    expect(jc(emptyFixes(), "승인완료").remain.revenue).toBe(0);
   });
 });

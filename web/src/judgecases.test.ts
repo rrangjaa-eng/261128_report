@@ -79,6 +79,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "unbilled:no-quote": ["판단 못 함", () => inv({ quote: null, revenue: 5, rest: null }), () => inv({ quote: null, revenue: 0, rest: null }), () => inv({ revenue: 5 })],
   "unbilled:enough": ["끝남", () => inv({ rest: 100_000 }), () => inv({ rest: 100_001 }), () => inv({ rest: null })],
   "unbilled:inv-done": ["끝남", () => inv(said("done", "2026-11-20T03:00:00Z")), () => inv(said("more", "2026-11-20T03:00:00Z")), () => inv(said("done", "2026-11-20T03:00:00Z", 1))],
+  "unbilled:lead": ["끝남", [() => inv({ leadDone: true }), () => inv({ leadDone: true, billed: { all: false, text: "x" } as never })], () => inv(), () => inv({ leadDone: true, billed: { all: true, text: "x" } as never }), () => inv({ leadDone: true, eventDate: "20261201" })],
   "unbilled:no-event": ["판단 못 함", () => inv({ eventDate: null }), () => inv()],
   "unbilled:before": ["지켜보는 중", () => inv({ eventDate: "20261201" }), () => inv({ eventDate: "20261130" })],
   "unbilled:wait": ["지켜보는 중", () => inv({ eventDate: "20261101" }), () => inv({ eventDate: "20261031" }), () => inv({ eventDate: "20261201" })],
@@ -145,6 +146,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "prepaid:prepaid-carried": ["판단 못 함", () => preAll(0, 5)[0]!, () => preAll(0, 0)[0] ?? NONE, () => preAll(5, 5)[1] ?? NONE],
   // 프로젝트 차이
   "profitgap:invoice-done": ["끝남", () => gapOf({ row: noRev, inv: "inv-done" }), () => gapOf({ inv: "inv-done", facts: { clue: true } }), () => gapOf({ row: noRev, inv: "unbilled" })],
+  "profitgap:invoice-lead": ["끝남", () => gapOf({ row: noRev, inv: "lead" }), () => gapOf({ row: noRev, inv: "lead", facts: { clue: true } }), () => gapOf({ row: noRev, inv: "lead", facts: { unread: true } }), () => gapOf({ inv: "lead" })],
   "profitgap:invoice-wait": ["지켜보는 중", [() => gapOf({ row: noRev, inv: "wait" }), () => gapOf({ row: { parts: [{ key: "revenue_diff", amount: -5 }] }, inv: "wait" })], () => gapOf({ inv: "wait" }), () => gapOf({ row: { parts: [{ key: "cost_more", amount: -5 }] }, inv: "wait" }), () => gapOf({ row: noRev, inv: "unbilled" })],
   "profitgap:not-started": ["지켜보는 중", [() => gapOf({ skip: "행사 시작 전" }), () => gapOf({ skip: NV })], () => gapOf({ skip: NV, inv: "closed" })],
   "profitgap:no-vouchers-invoice": ["지켜보는 중", () => gapOf({ skip: NV, inv: "unbilled" }), () => gapOf({ skip: NV, inv: "enough" })],
