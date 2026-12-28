@@ -97,6 +97,15 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let tView: "list" | "site" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일
   let wkDate = today(), wkTime = false, moDate = today(), moView: "board" | "routine" | "time" = "board";   // 한 주 · 이달
   let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false;
+  /** 화면을 켜 둔 채 날짜가 바뀌면 「오늘」을 보던 한 주·이달·업무 보고를 새 오늘로. 본인이 옮겨 둔 기간과 고치는 중인 보고서는 그대로. 보는 중에 바뀌지 않게 탭·보고 종류를 옮길 때만 부른다. */
+  let heldDay = today();
+  const followDay = () => {
+    const t = today(), was = heldDay; if (t === was) return;
+    heldDay = t;
+    if (wkDate === was) wkDate = t;
+    if (moDate === was) moDate = t;
+    if (rDate === was && !rId && !rEdit) rDate = t;
+  };
   let dgEdit = false;   // 요약 글 고치는 칸을 폈나
   const foldsOpen = new Set<string>();   // 업무 보고에서 펼쳐 둔 칸(확정한 보고 · 전표 내역 · 날짜별 내역 따로 기억)
   let tType: string | null = null;   // 업무 시간에서 고른 업무 종류
@@ -855,7 +864,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       });
     }
     else if (ds.rid) { const r = wl.reports.find((x) => x.id === ds.rid); if (r) { rKind = r.kind; rDate = r.start; rId = r.id; rEdit = dgEdit = false; render(); } }
-    else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = dgEdit = false; render(); }
+    else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = dgEdit = false; followDay(); render(); }
     else if (ds.see !== undefined) { if (!ds.see && b.closest(".is-editing")) openId = null; drawPast(pastAt(ctx(), past, { see: ds.see || null })); }
     else if (ds.pday !== undefined) { drawPast(pastAt(ctx(), past, { day: ds.pday })); pastTop(); }
     else if (ds.pmon) { drawPast(pastAt(ctx(), past, { month: ds.pmon })); pastTop(); }
@@ -1060,7 +1069,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   el.addEventListener("dragstart", (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>("[data-card]"); drag = c?.dataset.card ?? ""; if (drag) ev.dataTransfer?.setData("text/plain", drag); });
   el.addEventListener("dragover", (ev) => { if (drag && (ev.target as HTMLElement).closest("[data-stage]")) ev.preventDefault(); });
   el.addEventListener("drop", (ev) => { const to = (ev.target as HTMLElement).closest<HTMLElement>("[data-stage]")?.dataset.stage, key = drag; drag = ""; if (to && key) { ev.preventDefault(); void moveTo(key, to as Stage); } });
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { void loadInbox(); void loadPlans(); note = "";
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { followDay(); void loadInbox(); void loadPlans(); note = "";
     if (part() === "write") closeDrawer(true);
     if (!["write", "past"].includes(part()) && openId && !forms.has(el, openId)) openId = null;   // 고치던 글이 있으면 돌아왔을 때 펼친 채로
     render(); } });

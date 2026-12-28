@@ -1793,6 +1793,22 @@ async function navChecks(page, log, vp) {
     const t = (body ? JSON.parse(body).data?.todos ?? JSON.parse(body).todos ?? [] : []).find((x) => x.id === id);
     if (t?.title !== "E2E 고친 할 일" || (want !== null && t?.due !== want)) problems.push(`고친 할 일 ${JSON.stringify(t)} (기한 ${want})`);
   });
+  // 화면을 켜 둔 채 날짜가 바뀌면(밤새, 달이 바뀔 때) 다시 들어온 한 주·이달·일일 보고는 새 날이어야 한다. 본인이 옮겨 둔 기간은 그대로(2026-12-29).
+  await step(`업무일지 · ${vp.name} · 켜 둔 채 날짜가 바뀜`, page, log, async (problems) => {
+    const o = await openPage(vp, { extension: true }), p2 = o.page;
+    await p2.goto(srv.url + "/#log/report"); await waitReady(p2, problems);
+    const visit = async (h) => { await p2.evaluate((x) => { location.hash = x; }, h); await p2.waitForTimeout(300); };
+    const day = () => p2.locator("#wl-rper").inputValue(), label = (b) => p2.locator(`[${b}]`).first().evaluate((x) => x.parentElement.textContent);
+    const see = async () => { await visit("#log/week"); const week = await label("data-wkmove"); await visit("#log/month"); const month = await label("data-momove"); await visit("#log/report"); await p2.locator('[data-rk="day"]').click(); await p2.waitForTimeout(200); return { week, month, day: await day() }; };
+    const later = () => p2.evaluate(() => { window.__clock.offset += 40 * 86400e3; return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); });
+    const a = await see(), t = await later();
+    await visit("#today"); const b = await see();
+    if (b.day !== t || b.week === a.week || b.month === a.month) problems.push(`날짜가 바뀐 뒤(${t})에도 옛 기간: ${JSON.stringify(b)}`);
+    await p2.locator('[data-rmove="-1"]').click(); await p2.waitForTimeout(200); const kept = await day();
+    await later(); await visit("#today"); await visit("#log/report");
+    if (await day() !== kept) problems.push(`본인이 옮겨 둔 날 ${kept} 이 ${await day()} 로 바뀜`);
+    problems.push(...o.log.errors); await p2.context().close();
+  });
   // 하루 흐름은 없앴다(사용자 2026-12-28). 거기에만 있던 전표 내역은 일일 업무 보고 아래 본인 화면에만: 초안이 없어도 보이고, 쪽 없이 이어지고(휴대폰은 15건씩), 업무 보고 인쇄에는 없음.
   await step(`업무일지 · ${vp.name} · 일일 전표 내역`, page, log, async (problems) => {
     await go("#log/flow"); await page.waitForTimeout(300);

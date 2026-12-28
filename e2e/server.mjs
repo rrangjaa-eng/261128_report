@@ -1,5 +1,7 @@
 // 검사용 작은 서버: 실제 서버의 화면 제공부(server/app.mjs makeHandler)를 그대로 쓰되 본인 확인(IAP)만 통과시킨다.
 // 보안 머리글(CSP 등)도 실제와 같다. /api/* 는 검사 스크립트(run.mjs)가 브라우저 쪽에서 가짜 응답으로 가로챈다.
+import { OFFSET } from "./clock-on.mjs";   // 맨 먼저: 아래 가짜 자료가 이 시계로 만들어진다
+import { installClock } from "./clock.mjs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { makeHandler } from "../server/app.mjs";
@@ -41,6 +43,7 @@ const SAVED_POINTS = Array.from({ length: 430 }, (_, i) => ({ name: `history/e2e
 
 /** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, inbox = 메일·드라이브 초안 칸, fresh = 확장이 있어도 견줄 클라우드 최신본(없으면 견줄 자료가 없는 최신본), log = {unknownApi, worklogPosts}. */
 export async function fakeApi(page, { latest, extension, saved = null, inbox = null, fresh = null, log }) {
+  await page.context().addInitScript(installClock, OFFSET);   // 화면도 같은 시계로(같은 창에서 새로 여는 쪽까지)
   const docs = [];   // 올린 서류(server/docs.mjs 모양)
   await page.route("**/api/**", (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname, get = req.method() === "GET";
