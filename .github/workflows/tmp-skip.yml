@@ -1,0 +1,52 @@
+name: 임시 배포 조건 확인
+on: pull_request
+permissions:
+  contents: read
+  actions: read
+jobs:
+  same:
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.same.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/ci-check.mjs same
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: git fetch -q --depth=1 origin 5d264c56666747c35311fb5713ff4735d36d44ca && git checkout -q 5d264c56666747c35311fb5713ff4735d36d44ca
+      - id: same
+        run: node scripts/ci-check.mjs same
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+  unit:
+    needs: same
+    if: ${{ !cancelled() && needs.same.outputs.passed != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+  screen:
+    needs: same
+    if: ${{ !cancelled() && needs.same.outputs.passed != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+  tmpcheck:
+    needs: [same, unit, screen]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/ci-check.mjs verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+  tmpdeploy:
+    needs: tmpcheck
+    if: ${{ !cancelled() && needs.tmpcheck.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 배포 조건 통과
+  tmpdefault:
+    needs: tmpcheck
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 기본 조건
