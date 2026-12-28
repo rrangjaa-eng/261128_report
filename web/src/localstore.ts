@@ -57,6 +57,14 @@ export async function updateStored<T>(backend: Backend, key: string, read: (v: u
   }
 }
 
+/** 폼에서 본인이 고친 칸만(칸 이름 → 새 값, null = 비움). 폼 전체로 저장 값을 새로 만들면 화면을 연 뒤 다른 곳에서 저장한 칸이 옛 값으로 돌아간다. */
+export type CellEdits<T> = Record<string, T | null>;
+export function putCells<T>(cur: Record<string, T> | undefined, edits: CellEdits<T>): Record<string, T> {
+  const out = { ...cur };
+  for (const [k, v] of Object.entries(edits)) if (v === null) delete out[k]; else out[k] = v;
+  return out;
+}
+
 /** 계산에만 쓰는 저장 값 읽기: 못 읽으면 화면 아래에 알리고 null(빈 값으로 조용히 계산하지 않게). 다시 쓰는 값은 guardedStore·updateStored 로. */
 export async function readNoted(backend: Backend, key: string, label: string): Promise<unknown> {
   try { return await backend.get(key); } catch (e) { failed(`${label}을(를) 읽지 못했습니다`)(e); return null; }

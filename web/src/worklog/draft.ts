@@ -218,7 +218,7 @@ export function priorityCheck(wl: Worklog, p: Period) {
   });
 }
 
-/** 연간 보고에 싣는 업무와 그 차례. 차례는 여기 한 곳에서만 정한다: 고르기 목록(all)·보고서 줄(draftItems)·1쪽(paper.ts mainRows)이 모두 이 차례 그대로다.
+/** 연간 보고에 싣는 업무와 그 차례. 차례는 여기 한 곳에서만 정한다: 고르기 목록(all)·보고서 줄(draftItems)·1쪽(paper.ts mainRows)에 실을 업무를 모두 이 차례로 고른다(1쪽은 고른 업무를 업무 구분끼리 묶어 놓는다).
  * on = 고른 업무(picks, 고른 순서). every(전체 선택)면 고른 것 뒤에 이 기간의 모든 업무(뒤에 적은 일도). 고르지 않았으면 결과를 적었거나 며칠에 걸쳐 이어서 한 끝난 일(제목이 같은 것은 하나).
  * fill = on 만으로 한 쪽이 차지 않을 때 뒤에 채울 업무(직접 뺀 off 는 채우지 않음, 사용자 2026-12-27 「페이지를 다 채워야 될거 아냐」). all = 고르기 목록(on → fill → 나머지). */
 export function yearWorks(wl: Worklog, start: string, end: string, picks: string[] | undefined, every = false, off: string[] = []): { on: Work[]; fill: Work[]; all: Work[] } {

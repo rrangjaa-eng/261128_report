@@ -111,9 +111,16 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
       expect(h).toContain('data-wn-id="x"'); expect(h).toContain('data-wn-id="나|2|"');
       expect(notesFromFields("leave", [{ dept: "가", days: "5", asOf: "", id: "x" }])).toEqual([L("가", 5, "x")]);
     });
-    it("새로 적은 줄에는 저장할 때 이름을 붙이고, 빈 줄과 이미 이름이 있는 줄은 그대로", () => {
+    it("새로 적은 줄에는 저장할 때 새 이름을 붙이고, 빈 줄과 이미 이름이 있는 줄은 그대로", () => {
       const rows: Record<string, string>[] = [{ dept: "가", days: "5", asOf: "", id: "x" }, { dept: "", days: "", asOf: "" }, { dept: "나", days: "2", asOf: "" }];
-      expect(idNotesFields("leave", rows)).toEqual([rows[0], rows[1], { ...rows[2], id: "나|2|" }]);
+      const got = idNotesFields("leave", rows);
+      expect(got.slice(0, 2)).toEqual(rows.slice(0, 2));
+      expect(got[2]).toEqual({ ...rows[2], id: expect.stringMatching(/./) });
+    });
+    // 이름이 내용이면 두 PC가 우연히 같은 값을 넣은 두 줄이 한 줄이 되고, 한쪽이 고치면 다른 쪽 줄이 사라진다(코드 검토 2026-12-28).
+    it("같은 내용을 두 번 새로 적어도 이름은 서로 다르다", () => {
+      const add = () => idNotesFields("giftAcct", [{ code: "84801" }, { code: "84801" }]).map((r) => r.id);
+      expect(new Set([...add(), ...add()]).size).toBe(4);
     });
     it("화면을 연 뒤 다른 탭에서 더한 줄·고친 줄은 남고, 지운 줄만 지운다", async () => {
       const was = [L("가", 1, "a"), L("나", 2, "b"), L("다", 3, "c")], b = await open(L("가", 1, "a"), L("나", 20, "b"), L("다", 3, "c"), L("라", 4, "d"));

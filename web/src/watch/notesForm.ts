@@ -22,11 +22,10 @@ export function notesFromFields<K extends NoteKind>(kind: K, rows: NoteFields[])
   return readWatchNotes({ [kind]: rows.map((r) => ({ ...Object.fromEntries(fs.map((f) => [f.key, rawOf(f, r[f.key] ?? "")])), id: r.id })) })[kind];
 }
 
-/** 새로 적은 줄에 이름(id)을 붙인다. 빈 줄은 그대로. 이름은 저장본의 규칙(value-sync.mjs withIds) 한 벌. */
-export function idNotesFields(kind: NoteKind, rows: NoteFields[]): NoteFields[] {
-  const read = rows.map((r) => notesFromFields(kind, [r])[0]), ids = withIds(read.filter((x) => !!x)).map((x) => x.id);
-  return rows.map((r, i) => (read[i] ? { ...r, id: ids.shift()! } : r));
-}
+/** 새로 적은 줄에 새 이름(id)을 붙인다. 빈 줄은 그대로. 내용을 이름으로 쓰는 것은 이름 없이 저장된 예전 줄뿐이다(value-sync.mjs withIds):
+ *  새 줄까지 그러면 두 PC에서 같은 값을 넣은 두 줄이 한 줄이 되고, 한쪽이 고치면 다른 쪽 줄이 사라진다. */
+export const idNotesFields = (kind: NoteKind, rows: NoteFields[]): NoteFields[] =>
+  rows.map((r) => (r.id || !notesFromFields(kind, [r]).length ? r : { ...r, id: crypto.randomUUID() }));
 
 // 달·날은 글 꼴도 본다(2026-3 같은 것). 숫자는 noteValue(0 이상 유한한 수) 하나로 — 브라우저가 받는 1e3·.5 도 그대로 받는다.
 const FORM_WHY: Record<Exclude<NoteField["type"], "text" | "select">, { re?: RegExp; why: string }> = {

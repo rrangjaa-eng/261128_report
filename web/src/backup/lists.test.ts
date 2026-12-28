@@ -66,6 +66,18 @@ describe.each(CASES)("두 PC에서 넣은 $name", ({ key, wrap, list, row }) => 
     expect(names(list(m.settings[key]))).toEqual(["새것", "처음"]);
     expect(names(list(mergeStamped(old, m).settings[key]))).toEqual(["새것", "처음"]);
   });
+  // 배포 전부터 열려 있던 탭은 목록을 통째로 쓰고 목록 시각만 적는다. 줄의 옛 시각만 보면 그 탭에서 지우거나 고친 것이 되돌아간다(코드 검토 2026-12-28).
+  it("예전 코드가 목록을 통째로 더 늦게 적었으면 줄의 옛 시각보다 그 시각이 이긴다", async () => {
+    const at = key === "manualOut" ? "s:manualOut" : key === "watchNotes" ? "s:watchNotes/subsidy" : "s:reportExtras/dates";
+    const a = pc(); await a.save(1, key, wrap([row("처음"), row("지울 것")]));
+    const s = await a.out(), first = withIds(list(s.settings[key]))[0]!, fixed = { ...first, ...row(String(first.name ?? first.id), 7), id: first.id };
+    const late: Snap = { settings: { [key]: wrap([fixed]) }, savedAt: { ...s.savedAt, [at]: { at: T(3) } } };
+    for (const m of [mergeStamped(s, late), mergeStamped(late, s)]) expect(list(m.settings[key])).toEqual([fixed]);
+    await a.pull(late);
+    expect(list(await a.raw.get(key))).toEqual([fixed]);
+    await a.save(4, key, wrap([fixed, row("새것")]));   // 그 뒤에 넣은 줄은 남는다
+    expect(names(list(mergeStamped(late, await a.out()).settings[key]))).toEqual(["새것", "처음"]);
+  });
   it("지난 기록 되살리기는 빠진 줄만 채우고 지금 있는 줄은 그대로 둔다", async () => {
     const { a } = await start(), point = { settings: { [key]: wrap([row("처음", 7), row("빠진 것")]) }, savedAt: {} };
     await a.save(2, key, wrap([{ ...withIds(list(await a.raw.get(key)))[0]!, ...(key === "watchNotes" ? { terms: "지금" } : key === "manualOut" ? { amount: 99 } : { todo: "지금" }) }]));

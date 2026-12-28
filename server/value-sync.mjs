@@ -127,10 +127,11 @@ function cellStamps(key, prefix, paths, flat, stamps) {
   const out = {};
   for (const p of mine) if (!isBox(key,p) || Object.hasOwn(flat,p) || stamps[prefix+p].del) out[prefix+p] = stamps[prefix+p];
   for (const path of paths) {
-    if (out[prefix+path]) continue;
-    const has = flat[path] != null, box = boxesOf(key,path).find(p => stamps[stampPath(key,p)]);
+    const own = out[prefix+path], has = flat[path] != null, box = boxesOf(key,path).find(p => stamps[stampPath(key,p)]);
     if (box === undefined) continue;
     const stamp = stamps[stampPath(key,box)];
+    // 목록 시각이 줄의 시각보다 늦으면 그 뒤에 예전 코드(배포 전부터 열린 탭)가 목록을 통째로 다시 적은 것이라 늦은 쪽을 쓴다.
+    if (own && !(isList(key,box) && stamp.at > own.at)) continue;
     if (isList(key,box)) { if (!has) out[prefix+path] = {at:stamp.at,del:true}; else if (!stamp.del) out[prefix+path] = stamp; }
     else if (has ? !stamp.del : stamp.del && !mine.some(p => p.startsWith(box+"/"))) out[prefix+path] = stamp;
   }

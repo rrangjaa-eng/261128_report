@@ -2,7 +2,7 @@ import { findWords, hasWords } from "../find";
 import { failed, refuseInput } from "../failNote";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
-import { guardedStore, updateStored, type Backend, type Captures } from "../localstore";
+import { guardedStore, updateStored, type Backend, type Captures, type CellEdits } from "../localstore";
 import type { CashEvent } from "../calc/cashflow";
 import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
@@ -14,7 +14,7 @@ import { renderRequests } from "./requestSheet";
 import { clientBody, renderClients } from "./clientSheet";
 import { checkBody, checkProof, CHECK_SHEET, renderChecks } from "./checkSheet";
 import type { Soon } from "../closing/taxes";
-import { mountSheet, revealInSheet } from "./sheet";
+import { isEdited, mountSheet, revealInSheet } from "./sheet";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { esc } from "./format";
 import { ftMount, type FtState } from "./filterTable";
@@ -23,7 +23,7 @@ import { payoutOff } from "../payouts/keys";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { isTransfer, MANUAL_OUT_KEY, readManualOut, saveManualOut, TRANSFER_LABEL, type ManualOut } from "../calc/manualout";
 import type { ReportModel } from "./model";
-import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
+import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, saveLoanDue, type LoanDue, type LoanState, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
 import { moreReveal, stabReveal } from "../secTabs";
@@ -33,15 +33,11 @@ import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
 import { evidenceHtml, evidenceHead, evidenceTable } from "./evidenceView";
-import { isGoalRate } from "../calc/targets";
+import { isGoalRate, readTeamTargets, saveTeamGoals, TEAM_TARGETS, type TeamTargets } from "../calc/targets";
 import { toIso } from "../calc/util";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 
 const MIN_CASH = "minCash";
-/** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
-export const TEAM_TARGETS = "teamTargets";
-
-export type TeamTargets = Record<string, Record<string, number>>;
 
 // app.ts(시안용, 가짜 자료를 불러옴)와 같은 동작. 실제 사이트가 가짜 자료 모듈을 싣지 않게 따로 둔다.
 function toggleEvidence(root: ParentNode, r: string, open?: boolean) {
@@ -121,7 +117,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
-  const settings = guardedStore(backend);   // 최소 보유현금·차입금·팀 목표(직접 넣은 출금의 저장은 saveManualOut)
+  const settings = guardedStore(backend);   // 읽기와 최소 보유현금 저장. 차입금·팀 목표·직접 넣은 출금은 고친 칸만 저장한다(saveLoanDue·saveTeamGoals·saveManualOut)
   let all: Captures = {};
   let minCash: number | null = null;
   let loanDue: LoanDue = {};
@@ -423,20 +419,20 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "whatif") { e.preventDefault(); return; }
     if (f?.id === "own-targets") {
       e.preventDefault();
-      const y = f.dataset.year || goalYear(), next: Record<string, number> = {};   // 칸 제목에 보인 해(projSheet.ts teamGoalForm)
+      const y = f.dataset.year || goalYear(), edits: CellEdits<number> = {};   // 칸 제목에 보인 해(projSheet.ts teamGoalForm)
       let badRate = false, badAmt = false;
       f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => {
         // 수익률(%)은 소수점까지, 0 이상 100 미만(calc/targets.ts 한 곳). 범위 밖이면 저장하지 않고 알린다. 매출 목표(원)는 숫자만, 0보다 클 때.
-        if (isBlank(i.value)) return;
-        if (i.name.endsWith(":rate")) { const r = parseLooseAmount(i.value, ["%"]); if (r !== null && isGoalRate(r)) next[i.name] = r; else badRate = true; return; }
-        const d = parseLooseAmount(i.value); if (d === null || d < 0) badAmt = true; else if (d > 0) next[i.name] = d;
+        const put = (v: number | null) => { if (isEdited(i)) edits[i.name] = v; };   // 고친 칸만 저장한다
+        if (isBlank(i.value)) { put(null); return; }
+        if (i.name.endsWith(":rate")) { const r = parseLooseAmount(i.value, ["%"]); if (r !== null && isGoalRate(r)) put(r); else badRate = true; return; }
+        const d = parseLooseAmount(i.value); if (d === null || d < 0) badAmt = true; else put(d > 0 ? d : null);
       });
       const msg = f.querySelector<HTMLElement>(".own-targets-msg");
       if (badRate) { msg?.replaceChildren("수익률은 0 이상 100 미만으로 넣어 주세요. 저장하지 않았습니다."); return; }
       if (badAmt) { msg?.replaceChildren("매출 목표는 1,000 꼴 원 단위 숫자로 넣어 주세요. 저장하지 않았습니다."); return; }
       msg?.replaceChildren();
-      goals = { ...goals, [y]: next };
-      await settings.set(TEAM_TARGETS, goals, "팀 목표를 저장하지 못했습니다");
+      try { goals = await saveTeamGoals(backend, y, edits); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
       rebuild();
       onChange("settings");
       return;
@@ -462,13 +458,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     if (f?.id === "own-loans") {
       e.preventDefault();
-      const next: LoanDue = {};
-      f.querySelectorAll<HTMLInputElement>("input[name^='due:']").forEach((i) => { const k = i.name.slice(4), d = i.value.replace(/-/g, ""); if (k && /^\d{8}$/.test(d)) next[k] = d; });
-      const ns: LoanStates = {};
-      f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (next[k] && (i.value === "예정" || i.value === "상환")) ns[k] = i.value; });
-      loanDue = next; loanState = ns;
-      await settings.set(LOAN_DUE_KEY, loanDue, "차입금 만기를 저장하지 못했습니다");
-      await settings.set(LOAN_STATE_KEY, loanState, "차입금 상환 상태를 저장하지 못했습니다");
+      // 고친 칸만 저장한다: 화면을 연 뒤 다른 곳에서 넣은 차입처의 만기를 지우지 않게.
+      const due: CellEdits<string> = {}, state: CellEdits<LoanState> = {};
+      f.querySelectorAll<HTMLInputElement>("input[name^='due:']").forEach((i) => { const k = i.name.slice(4), d = i.value.replace(/-/g, ""); if (k && isEdited(i)) due[k] = /^\d{8}$/.test(d) ? d : null; });
+      f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (k && isEdited(i)) state[k] = i.value === "예정" || i.value === "상환" ? i.value : null; });
+      try { ({ due: loanDue, state: loanState } = await saveLoanDue(backend, due, state)); } catch { return; }   // 저장하지 못함(알림은 updateStored). 적던 값은 그대로 둔다.
       rebuild(true);
       onChange("settings");
       return;
@@ -524,7 +518,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         loanDue = readLoanDue(await settings.get(LOAN_DUE_KEY, "차입금 만기"));
         loanState = readLoanState(await settings.get(LOAN_STATE_KEY, "차입금 상환 상태"));
         manualOut = readManualOut(await settings.get(MANUAL_OUT_KEY, "직접 넣은 출금"));
-        const g = await settings.get(TEAM_TARGETS, "팀 목표"); goals = g && typeof g === "object" ? (g as TeamTargets) : {};
+        goals = readTeamTargets(await settings.get(TEAM_TARGETS, "팀 목표"));
         loaded = [MIN_CASH, LOAN_DUE_KEY, LOAN_STATE_KEY, MANUAL_OUT_KEY, TEAM_TARGETS].every(settings.ok);   // 하나라도 못 읽었으면 다음에 다시 읽는다
       }
       if (!fixesLoaded) await loadFixes();
