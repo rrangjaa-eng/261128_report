@@ -171,6 +171,9 @@ export interface GapInvoices { asOf: string; of: ReadonlyMap<string, Verdict> }
 const INVOICE_WAITS: ReadonlySet<string> = new Set(["before", "wait", "more"]), INVOICE_ASKS: ReadonlySet<string> = new Set(["unbilled", "again", "billed"]);
 const invoiceDone = () => done("invoice-done", "계산서를 이 금액으로 끝냈다고 답했습니다.");
 
+/** 본인이 정한 것이 아니라 시스템이 스스로 끝낸 차이의 규칙. 까닭과 함께 목록에 남기고 다시 열 수 있게 한다. */
+export const AUTO_ENDED: ReadonlySet<string> = new Set(["settled", "invoice-lead"]);
+
 /** 행사 뒤 이 날수까지는 전표가 없어도 묻지 않는다(사용자 카드 2026-12-25 「30일 지나면 물어봄」). */
 export const NO_VOUCHER_DAYS = 30;
 export const noVoucherKey = (code: string) => `novouchers:${code}`;
@@ -192,15 +195,17 @@ function judgeNoVoucher(u: Uncompared, inv: GapInvoices | undefined, seen: GapRe
 function judgeDiff(r: GapRow, f: GapFacts | undefined, mine: { sig?: string } | undefined, closed: { sig: string } | undefined, iv: Verdict | undefined): Verdict {
   const sig = gapSig(r);
   if (mine?.sig === sig) return done("gap-seen", "확인함으로 내렸습니다.");
+  const changed = () => ((mine || closed) && closed?.sig !== sig ? ask("changed", "끝낸 뒤 견적·실행가·장부 매출·장부 원가 중 금액이 바뀌었습니다.") : null);
   if (mine?.sig === REOPENED) return ask("reopened", "직접 다시 연 프로젝트입니다.");
   if (r.parts.some((p) => p.key === "out_lead" && p.amount !== 0) && !partsNow(r).length) return watch("lead-wait", "원가 차이만 있습니다. 팀장 승인이 끝나면 봅니다.");
   if (iv && invoiceOnly(r)) {
     if (INVOICE_WAITS.has(iv.rule)) return watch("invoice-wait", iv.why);
     if (iv.rule === "inv-done") return invoiceDone();
+    // 팀장 승인으로 끝난 계산서: 전표가 잘못 입력된 단서가 없을 때만 함께 끝낸다(시스템이 끝낸 목록에서 다시 열 수 있음).
+    if (iv.rule === "lead" && f && !f.clue && !f.unread) return changed() ?? done("invoice-lead", "계산서 차이만 있고, 인트라넷 팀장 승인으로 정산이 끝났습니다.");
   }
   if (!f?.approved || f.clue || f.unread || r.parts.some((p) => p.key === "unknown")) return ask("differs", "인트라넷 이익과 장부 이익이 다릅니다.");
-  if ((mine || closed) && closed?.sig !== sig) return ask("changed", "끝낸 뒤 견적·실행가·장부 매출·장부 원가 중 금액이 바뀌었습니다.");
-  return done("settled", "관리팀 승인까지 끝났고, 잘못 입력된 전표·지급 요청으로 보이는 단서가 없습니다.");
+  return changed() ?? done("settled", "관리팀 승인까지 끝났고, 잘못 입력된 전표·지급 요청으로 보이는 단서가 없습니다.");
 }
 
 /** 프로젝트마다 차이 판정(판단 구조 2단계): 견줄 수 있었던 것·뺀 것·못 견준 것이 모두 상태와 까닭을 갖는다. scoped = gapScope 결과.

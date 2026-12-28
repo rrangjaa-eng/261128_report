@@ -355,7 +355,7 @@ function receivables(m: ReportModel, pre: string): string {
   const b = basis(1, `${pre}-inv`, held ? "계산서 미발행 판단 보류" : `계산서 미발행 ${cnt(inv.length)}건`, () => held ? `<p>기대는 자료가 보류라 세지 않았습니다(${esc(held)}).</p>` : g(["프로젝트", "계산서 낼 날", "안 낸 금액|n"], inv.map((v) =>
     `<tr${pick(v.id, esc(v.client), v.amount ?? 0)}><td class="cl">${clT(ref(`inv-${v.id}`, esc(v.client)), v.client)}</td><td class="nowrap">${dot(v.date)}${edMark(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : fig(`inv-${v.id}`, v.amount)) + edMark(m, "inv", v.id, "amount", "drop"))}</tr>`),
     inv.length ? `<tr><th colspan="2">합계 ${cnt(inv.length)}건</th>${n(fig("inv", invT))}</tr>` : "") +
-    remark(`행사 뒤 ${INVOICE_DAYS}일이 넘었는데 장부 매출이 견적보다 적은 프로젝트. 금액은 인트라넷 견적 − 장부 매출. 계산서가 다른 코드로 들어가 있거나 견적을 확인할 것은 뺌.`),
+    remark(`행사 뒤 ${INVOICE_DAYS}일이 넘었는데 장부 매출이 견적보다 적은 프로젝트. 금액은 인트라넷 견적 − 장부 매출. 팀장 승인으로 정산이 끝났거나, 계산서가 다른 코드로 들어가 있거나, 견적을 확인할 것은 뺌.`),
   () => held ? { sum: "판단 보류", say: `계산서 미발행은 세지 않았습니다(${esc(held)}).`, asks: [] } : ({ sum: `${cnt(inv.length)}건 ${wonT(invT)}`,
     say: inv.length ? `행사 뒤 ${INVOICE_DAYS}일이 넘었는데 장부 매출이 견적보다 적은 프로젝트가 <b>${cnt(inv.length)}건, ${eokT(invT)}</b>입니다. 계산서를 내야 매출과 입금 일정이 잡힙니다.` : `행사 뒤 ${INVOICE_DAYS}일이 넘도록 계산서를 내지 않은 것으로 보이는 프로젝트는 없습니다.`,
     asks: [ask("금액은 확정인가요?", "인트라넷 견적에서 장부 매출을 뺀 금액이라 실제로 낼 계산서와 다를 수 있습니다.")] }));

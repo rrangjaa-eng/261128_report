@@ -14,7 +14,7 @@ import { amt, cnt, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "
 import { askWhy, howBox, howSrc, howTable, type How, say, howRows, sayHtml } from "../calc/how";
 import { REOPENED } from "../calc/judge";
 import { heldBy, type JudgeKind } from "../calc/freshness";
-import { GAP_CAUSES, gapTotals } from "../calc/profitgap";
+import { AUTO_ENDED, GAP_CAUSES, gapTotals } from "../calc/profitgap";
 import { gapRows } from "../summary";
 
 /** 전체 표의 계산 방법: 표 아래 「계산 방법」 줄과 근거 서랍이 함께 읽는다. */
@@ -118,7 +118,7 @@ const MISS = `<span data-ft-miss="diff" data-ft-label="비교 안 함"></span>`;
 
 /** listed = 전체 표에 그 프로젝트 줄이 있음(팀장 승인 전은 없음). */
 function gapBody(r: ProfitGapRow, listed: boolean): string {
-  const state = r.v?.state === "끝남" ? (r.v.rule === "settled" ? "시스템이 끝냄" : "확인함") : r.v?.state === "지켜보는 중" || r.v?.state === "판단 못 함" ? r.v.why : "";
+  const state = r.v?.state === "끝남" ? (AUTO_ENDED.has(r.v.rule) ? "시스템이 끝냄" : "확인함") : r.v?.state === "지켜보는 중" || r.v?.state === "판단 못 함" ? r.v.why : "";
   return `<p>${sayHtml(`${esc([r.code, r.approval, r.closed ? "완료" : "", state].filter(Boolean).join(" · "))}. 수익률은 인트라넷 ${pct(profitRatio(r.quote, r.iProfit))}, 장부 ${pct(projectMargin(r.revenue, r.cost))}입니다.${listed ? ` <a href="#own/proj-${encodeURIComponent(r.id)}">장부 전표</a>` : ""}`)}</p>
 <div class="gap-why cs-calc">${clueList(r.clues)}${bridge(r)}</div>`;
 }

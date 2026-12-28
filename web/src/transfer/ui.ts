@@ -20,7 +20,7 @@ import { BANK_CODES, HEADER, SHEET, MAX_BYTES, acctDigits, acctNumberOk, bankCod
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, payoutsOn, type TransferPick } from "./build";
 import { addLog, logItems, readLog, type LogEntry } from "./history";
-import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplits } from "./splits";
+import { makeSplitBook } from "./splits";
 import { textSheetXlsx } from "./xlsx";
 import { payoutOff, unmatchedPayouts } from "../payouts/keys";
 import type { PayoutCheckStore } from "../payouts/checks";
@@ -61,16 +61,15 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   const ft = ftMount(el, ftStates);
   const sheet = mountSheet(el, "r-pay", "paySpan", () => renderTransfer(s));   // 아래 누르기보다 먼저 등록: 줄을 펼친 뒤 입력 칸을 그린다
   // 나누기는 지급일마다 저장해 다시 열거나 새로고침해도, 파일을 만든 뒤에도 그대로 둔다(splits.ts).
-  // 나누기를 못 읽었으면(splitsOk=false) 파일을 만들지 않는다: 나눈 계좌 대신 기본 계좌에 전액이 들어간다(코덱스 검토 계산 H03).
-  let saved: SavedSplits = {}, splitsOk = false;
-  const readSplits = async () => {
-    try { saved = readSavedSplits(await d.backend.get(TRANSFER_SPLITS)); s.splits = splitsOn(saved, s.payDate); splitsOk = true; }
-    catch (e) { splitsOk = false; failed("나눠 보내기 설정을 읽지 못했습니다")(e); }
-  };
+  // 나누기를 못 읽었으면 파일을 만들지 않는다: 나눈 계좌 대신 기본 계좌에 전액이 들어간다(코덱스 검토 계산 H03).
+  const splitBook = makeSplitBook(d.backend, d.today);
+  const readSplits = async () => { const ok = await splitBook.reload(); s.splits = splitBook.on(s.payDate); return ok; };
   const splitsReady = readSplits();
-  const keepSplits = async () => {
-    try { saved = await saveSplits(d.backend, s.payDate, s.splits, d.today()); splitsOk = true; }
-    catch { /* 못 읽어 저장하지 않음(알림은 saveSplits 가 띄움) */ }
+  const putSplit = async (key: string, parts: { id: string; amount: number }[]) => {
+    const saving = splitBook.put(s.payDate, key, parts);
+    s.splits = splitBook.on(s.payDate);
+    await saving;
+    s.splits = splitBook.on(s.payDate);
   };
   const formInputs = () => Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".pay-form input, .pay-form select"));
   /** 나누기 칸에 지금 적힌 줄(계좌 id · 적은 그대로의 금액). */
@@ -169,7 +168,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
         finally { pendingChecks--; }
       }
     }
-    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitsOn(saved, v); s.open = null; } }
+    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitBook.on(v); s.open = null; } }
     else if (t.id === "pay-import") {
       const f = t.files?.[0];
       if (!f || !s.accounts) return;
@@ -229,13 +228,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       if (sum !== need) { formError(`나눈 합계 ${wonT(sum)}이 지급액 ${wonT(need)}과 다릅니다.`); return; }
       if (use.length === 1) {
         // 한 계좌에 전액이면 나누기가 아니라 그 계좌를 기본으로 쓰는 것.
-        s.splits.delete(o.key);
-        await keepSplits();
+        await putSplit(o.key, []);
         await commit((cur) => setMain(cur, use[0]!.id, nowIso()), "그 계좌를 기본으로 정했습니다.");
         return;
       }
-      s.splits.set(o.key, use);
-      await keepSplits();
+      await putSplit(o.key, use);
       s.open = null; s.formError = ""; s.done = `${cnt(use.length)}행으로 나눴습니다. 이 지급일에는 파일을 만든 뒤에도 그대로 남습니다.`;
       draw();
     }
@@ -278,7 +275,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     }
     else if (act === "split") s.open = { ...at, kind: "split", key: b.dataset.key! };
     else if (act === "skip-sent") { const sk = (s.skip ??= new Set()); (b.dataset.keys ?? "").split("\u001f").filter(Boolean).forEach((k) => sk.add(k)); }
-    else if (act === "unsplit") { s.splits.delete(b.dataset.key!); s.open = null; await keepSplits(); }
+    else if (act === "unsplit") { s.open = null; await putSplit(b.dataset.key!, []); }
     else if (act === "main" && s.accounts) { await commit((cur) => setMain(cur, b.dataset.id!, nowIso()), "기본 계좌를 바꿨습니다.", true); return; }
     else if (act === "del" && s.accounts) {
       if (s.confirmDel !== b.dataset.id) { s.confirmDel = b.dataset.id!; draw(); return; }
@@ -299,9 +296,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
 
   async function prepare(accounts: AccountsFile) {
     const before = s.picks, previous = s.unchecked, beforeDate = s.payDate;
-    const retrySplit = !splitsOk;
-    if (retrySplit) await readSplits();
-    // 다른 탭이 바꾼 체크도 항상 저장소에서 다시 확인한다.
+    // 다른 탭이 바꾼 나누기와 체크도 항상 저장소에서 다시 확인한다. 나누기가 달라졌으면 파일 대신 확인을 먼저 받는다.
+    const splitText = () => JSON.stringify([...s.splits].sort(([a], [b]) => a.localeCompare(b))), wasOk = splitBook.ok(), was = splitText();
+    await readSplits();
+    const retrySplit = !wasOk || was !== splitText();
     try { await d.checks?.reload(); }
     catch {
       s.review = "";
@@ -309,7 +307,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       draw();
       return;
     }
-    if (!splitsOk || beforeDate !== s.payDate || before !== s.picks || pendingChecks || accounts !== s.accounts) {
+    if (!splitBook.ok() || beforeDate !== s.payDate || before !== s.picks || pendingChecks || accounts !== s.accounts) {
       s.review = "";
       s.done = "지급 목록과 나누기 설정을 다시 확인한 뒤 파일을 만들어 주세요.";
       draw();
@@ -369,9 +367,14 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       draw();
     },
     /** 클라우드에서 이체 파일 기록을 합친 뒤 다시 읽는다. */
-    async reloadLog() { s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다")(e); return s.log; }); draw(); },
+    async reloadLog(): Promise<boolean> {
+      let ok = true;
+      s.log = await readLog(d.backend).catch((e) => { ok = false; failed("이체 파일 기록을 다시 읽지 못했습니다")(e); return s.log; });
+      draw();
+      return ok;
+    },
     /** 클라우드에서 나누기를 합친 뒤 다시 읽는다. */
-    async reloadSplits() { await readSplits(); draw(); },
+    async reloadSplits(): Promise<boolean> { const ok = await readSplits(); draw(); return ok; },
   };
 }
 

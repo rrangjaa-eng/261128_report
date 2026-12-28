@@ -70,7 +70,8 @@ async function restoreCaptures(b: Backup, d: Pick<RestoreDeps, "ask" | "store" |
 }
 
 type RestoreDeps = { ask: Ask; store: Store; /** 이 PC 자료를 클라우드 최신본과 견주기(cloudFresh.ts). */ fresh?: (mine: { extension: Captures; uploads: Captures }) => Promise<Fresh>; backend?: Backend; now?: () => Date;
-  edits?: { restore(v: unknown): Promise<void> }; fixes?: { restore(v: unknown): Promise<void> }; settings?: { restore(v: unknown): Promise<void> } };
+  edits?: { restore(v: unknown): Promise<void> }; fixes?: { restore(v: unknown): Promise<void> }; settings?: { restore(v: unknown): Promise<void> };
+  /** 다 되돌린 뒤 저장된 값을 들고 있는 화면이 다시 읽게 한다(이체 기록까지 쓴 맨 뒤에 한 번). */ reread?: () => Promise<unknown> };
 
 export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreResult> {
   const at = (d.now?.() ?? new Date()).toISOString();
@@ -92,6 +93,7 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
       return next;
     });
   }
+  await d.reread?.();
   return result;
 }
 

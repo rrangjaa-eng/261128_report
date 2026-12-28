@@ -139,7 +139,7 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
 export interface ClosingExt { minCash?: number | null; forecast?: { low: { month: string; balance: number } | null; soon: SoonCash | null } | null; loanDue?: Record<string, string> | null;
   /** 팀 목표(본인 확인표, teamTargets): 해 → { "<팀 id>:rate": 목표 수익률 % }. 확정한 예산(closing-budget): 해 → 확정 예산. */
   teamTargets?: Record<string, Record<string, unknown>> | null; budgetStore?: BudgetStore | null;
-  /** 점검에서 직접 이은 프로젝트·거래처(checkFixes). 결산 계산(남은 달 예상의 프로젝트별 장부 매출·원가)에도 쓴다(사용자 2026-12-02). */
+  /** 점검에서 직접 이은 프로젝트·거래처와 첫 화면의 계산서 답(checkFixes). 결산 계산(남은 달 예상의 프로젝트별 장부 매출·원가, 매출이 끝난 프로젝트)에도 쓴다(사용자 2026-12-02·28). */
   fixes?: CheckFixes | null;
   /** 「결산할 해」로 고를 수 있는 해(1~5월의 작년·올해, calc/viewyear.ts closingYears). 없으면 분개장에 있는 해. buildClosing 이 넣는다. */
   yearChoices?: number[];
@@ -270,7 +270,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
   yield;
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
-  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, asOf, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.book });
+  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, asOf, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.book, invoices: ext.fixes?.invoices ?? {} });
   // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(넣은 전표 전부) + 확보(위 남은 몫 예상, 인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다. 대표 보고가 이 값을 그대로 쓴다.
   const outlook = (() => {
     const tg = ext.teamTargets?.[String(st.year)] ?? null;

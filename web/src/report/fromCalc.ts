@@ -50,7 +50,7 @@ import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { invoiceGap } from "../calc/invoicegap";
-import { profitGap, gapSummary, gapScope, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVoucherSig, gapSeenKey, gapSig, gapTotals, GAP_CAUSES } from "../calc/profitgap";
+import { AUTO_ENDED, profitGap, gapSummary, gapScope, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVoucherSig, gapSeenKey, gapSig, gapTotals, GAP_CAUSES } from "../calc/profitgap";
 import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, SHORT_RULES, type NotDue } from "../calc/unbilled";
 import { amountSig, judgeRequest } from "../calc/requestjudge";
 import { REOPENED, seenDone, type Judgement } from "../calc/judge";
@@ -718,7 +718,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const resBy = new Map(res.projects.map((r) => [r.code, r]));
   const invJudged = [
     ...projects.map((p) => { const r = resBy.get(p.code), revenue = r?.whole.revenue ?? 0;
-      return { code: p.code, name: p.name, known: true, closed: !!bRow.get(p.code)?.closed, eventDate: p.eventDate, quote: p.quote, revenue, rest: p.quote ? r?.plan.unbilled ?? p.quote : revenue > 0 ? 0 : null }; }),
+      return { code: p.code, name: p.name, known: true, closed: !!bRow.get(p.code)?.closed, leadDone: p.leadDone, eventDate: p.eventDate, quote: p.quote, revenue, rest: p.quote ? r?.plan.unbilled ?? p.quote : revenue > 0 ? 0 : null }; }),
     ...res.projects.filter((r) => !projByCode.has(r.code)).map((r) => ({ code: r.code, name: r.name, known: false, closed: !!r.old, eventDate: null, quote: null, revenue: r.whole.revenue, rest: null })),
   ].map((x) => { const u = { ...x, ...billedOf(x) }; return { ...u, days: u.eventDate ? daysBetween(u.eventDate, asOf) : null, v: judgeInvoice({ ...u, asOf, ...(!past && fx.invoices[u.code] ? { answer: fx.invoices[u.code]! } : {}) }) }; }).sort((a, b) => (b.days ?? -Infinity) - (a.days ?? -Infinity) || 0);   // 오래된 것부터
   const shortInv = invJudged.filter((u) => SHORT_RULES.has(u.v.rule))
@@ -1092,7 +1092,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: FIX_NAMES.amounts.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${wonT((a.side === "ledger" ? a.ledger : a.request))}`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
     ...Object.entries(fx.seen).map(([k, x]) => ({ 종류: FIX_NAMES.seen.name, 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": x.sig === REOPENED ? REOPENED : "확인함", 상태: x.sig === REOPENED ? REOPENED : "점검에서 내림", _undo: `seen|${k}` })),
     ...Object.entries(fx.invoices).map(([code, x]) => { const u = invJudged.find((y) => y.code === code), rule = u?.v.rule; return { 종류: FIX_NAMES.invoices.name, 대상: `[${code}] ${u?.name ?? ""}`.trim(), "설정값": INVOICE_ANSWERS[x.answer],
-      상태: !u ? "지금 자료에 그 프로젝트 없음" : rule === "more" || rule === "inv-done" ? "적용 중" : rule === "again" ? `${INVOICE_DAYS}일이 지나 다시 확인 필요` : x.sig !== invoiceSig(u) ? "금액이 바뀌어 다시 확인 필요" : u.v.why, _undo: `invoices|${code}` }; }),
+      상태: !u ? "지금 자료에 그 프로젝트 없음" : rule === "more" || rule === "inv-done" ? "적용 중" : rule === "again" ? `${INVOICE_DAYS}일이 지나 다시 확인 필요` : u!.v.state !== "끝남" && x.sig !== invoiceSig(u) ? "금액이 바뀌어 다시 확인 필요" : u.v.why, _undo: `invoices|${code}` }; }),
   ];
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${cnt(mine.length)}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 행마다 되돌릴 수 있습니다.`, rows: mine });
   // 「없음」으로 끝난 점검도 무엇을 몇 건 살펴봤는지 근거에 남긴다(2026-12-08).
@@ -1299,7 +1299,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const holds = holdChecks(checks, srcHolds);
   const gapV = new Map(gapJudged.map((x) => [x.code, x.v]));
   const gapRowsOut: ProfitGapRow[] = (profitGapOut?.rows ?? []).map((r) => { const v = gapV.get(r.code); return v && r.diff && !past ? { ...r, v, sig: gapSig(r) } : r; });
-  const ended = gapRowsOut.filter((r) => r.v?.rule === "settled");
+  const ended = gapRowsOut.filter((r) => AUTO_ENDED.has(r.v?.rule ?? ""));
   const settledNow = Object.fromEntries(ended.filter((r) => !fx.closed[gapSeenKey(r.code)]).map((r) => [gapSeenKey(r.code), gapSig(r)]));
   // 스스로 끝낸 것은 지우지 않고 까닭과 함께 남긴다. 줄마다 다르게 연결하거나 다시 열 수 있다.
   const autoTrades = Object.entries(tradeLinks.auto), autoDups = past ? [] : dup.all.filter((g) => g.v.rule === "dup-card");
