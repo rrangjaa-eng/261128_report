@@ -116,7 +116,7 @@ describe("경영관리 보고", () => {
     const edits = setRow(M, {}, "proj", key, { ...rowOf(M, "proj", key)!.values, planRevenue: 12345, name: "아주 긴 이름".repeat(20) }, new Date("2026-11-30T01:00:00Z"));
     const h = both(edits).out.team!.html;
     expect(h).toMatch(/<td class="n[^"]*"[^>]*>12,345<\/td>/);
-    expect(h).toMatch(/<td( data-l="[^"]*")?>(아주 긴 이름){20}<\/td>/);
+    expect(h).toMatch(/<td class="raw"( data-l="[^"]*")?>(아주 긴 이름){20}<\/td>/);
   });
   it("대표 보고 숫자가 근거와 다르면 어긋남을 잡고 요지에 밝힌다", () => {
     const M = buildOwn(caps, "20261130", { minCash: null })!.model, mh = withHistory(M, hist);
