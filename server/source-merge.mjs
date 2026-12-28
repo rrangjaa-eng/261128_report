@@ -23,6 +23,8 @@ export function sigText(s) {
  * 「언제나 뺌」이면 뺀 기록이 그 PC에 남는 동안 다른 PC가 새로 받은 조각이 저장마다 생겼다 없어진다(검토 2026-12-17).
  * 뺀 기록이 없으면 통째로 받은 때를 본다: 통째로 받은 쪽에 없고 그보다 앞서 받은 조각은 버린다. 통째로 받은 적 없는 쪽(at 없음)은
  * 조각 하나만 새로 조회했을 수 있으므로, 통째로 받은 쪽의 조각을 버리지 못한다(2026-12-28 카드 엑셀 조각이 빠졌다).
+ * 둘 다 통째로 받았으면 늦게 받은 쪽의 조각 모음을 따른다: 앞서 받은 쪽에 없다고 버리지 않는다. 해가 바뀔 때 작년 자리로 옮긴 조각은
+ * 받은 때가 한 해 전이라 앞선 최신본의 at 보다 이를 수 있다(2026-12-28 검토, 거래처별 초기이월).
  * 둘 다 at 이 없는 예전 자료만 보낸 쪽의 가장 늦은 시각을 통째로 받은 때로 본다.
  */
 export function mergeSource(sent, latest) {
@@ -31,8 +33,8 @@ export function mergeSource(sent, latest) {
   const sentAt = String(sent?.at || newestAt(sent)), latestAt = String(latest?.at || newestAt(latest));
   // 어느 쪽이 보냈든 이전에 뺀 바로 그 조각은 버린다. 뺀 뒤에 다시 받은 조각만 남긴다.
   const deleted = (removed, at, k, p) => !!removed && Object.hasOwn(removed, k) && (removed[k] === stamp(p) || (!at && !p.put) || stamp(p) <= at);
-  const dropLatest = (k, b) => sr ? deleted(sr, sentAt, k, b) : (sent?.at || !latest?.at) && stamp(b) <= sentAt;
-  const dropSent = (k, a) => deleted(lr, latestAt, k, a) || (!!latest?.at && (!lr || !sent?.at) && stamp(a) <= latest.at);
+  const dropLatest = (k, b) => sr ? deleted(sr, sentAt, k, b) : (sent?.at || !latest?.at) && !(latest?.at > sent?.at) && stamp(b) <= sentAt;
+  const dropSent = (k, a) => deleted(lr, latestAt, k, a) || (!!latest?.at && (!sent?.at || (!lr && sent.at <= latest.at)) && stamp(a) <= latest.at);
   // 여기서 뺀 조각도 뺀 기록에 적는다: 사이트가 합친 것을 서버가 다시 합칠 때 되살아나지 않게.
   const parts = {}, gone = {};
   let kept = 0;

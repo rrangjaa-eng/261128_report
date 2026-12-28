@@ -8,15 +8,15 @@ import { makeCollector } from "../src/collect.js";
 const FROM = "https://smarta.wehago.com/#/smarta/account/SABK0113?gisu=6&yminsa=2027&searchData=2027010120271231";
 
 describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
-  let ask, say, buttons, sent, canvases;
+  let ask, say, buttons, sent;
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.resetModules();
-    sent = []; buttons = []; canvases = [];
+    sent = []; buttons = [];
     let onMsg;
     vi.stubGlobal("window", { addEventListener: (t, f) => { if (t === "message") say = (d) => f({ source: globalThis.window, data: { __r261128: 1, ...d } }); } });
     vi.stubGlobal("location", { href: "https://smarta.wehago.com/" });
-    vi.stubGlobal("document", { querySelectorAll: (q) => (q === "canvas" ? canvases : buttons), querySelector: () => null, hasFocus: () => true, hidden: false });
+    vi.stubGlobal("document", { querySelectorAll: () => buttons, querySelector: () => null, hasFocus: () => true, hidden: false });
     vi.stubGlobal("chrome", { runtime: { sendMessage: async (m) => { sent.push(m); }, onMessage: { addListener: (f) => { onMsg = f; } } } });
     await import("../src/wehago-relay.js");
     ask = (m) => new Promise((r) => onMsg(m, null, r));
@@ -65,121 +65,29 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
     expect(buttons[0].click).not.toHaveBeenCalled();
   });
 
-  it("거래처별초기이월: 먼저 온 계정 목록으로 계정별 거래처 값 단계까지 간다", async () => {
-    listed();
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-    await vi.advanceTimersByTimeAsync(60000);
+  // 2026-12-28 사용자 카드: 거래처별 값은 작년 장부로 만든다. 계정 목록만 받고 계정 줄은 누르지 않는다.
+  it("거래처별초기이월: 목록을 받으면 끝이고, 계정별 거래처 값 응답은 넘기지 않는다", async () => {
+    buttons = [button("조회", () => { listed(); say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsfdetail_01/?gisu=6&bsforw_key=11", body: "", text: JSON.stringify([{ cd_trade: "1", mn_tr: 1 }]) }); })];
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(30000);
     const r = await job;
-    expect(r.ok).toBe(true);
-    expect(r.noList).toBeUndefined();
-    expect(r.detail.trail[0]).toMatchObject({ step: "표", 계정수: 1 });
+    expect(r).toMatchObject({ ok: true, clicked: true, count: 1 });
+    expect(r.detail).toBeUndefined();
+    expect([...new Set(sent.filter((m) => m.source).map((m) => m.source))]).toEqual(["wehago_opening"]);
   });
-
-  // 2026-12-28 0.11.43 실제 실패: 계정 목록은 받았는데 계정 줄을 눌러도 거래처 값이 오지 않음.
-  // 이미 골라진 줄을 다시 누르면 위하고는 요청을 보내지 않는다(2026-12-01 실제 수집 기록: 같은 줄 두 번째 누르기는 응답 없음).
-  const ACCTS = [["10300", 11], ["10500", 12], ["10800", 13]];
-  const listAll = () => say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_01/?gisu=6", body: "", text: JSON.stringify(ACCTS.map(([c, k]) => ({ cd_acctit: c, nm_acctit: "가", key_forw: k, mn_amt: 1 }))) });
-  const detail = (i) => say({ url: `https://smarta.wehago.com/smarta/sabm0109/bsfdetail_01/?gisu=6&bsforw_key=${ACCTS[i][1]}`, body: "", text: JSON.stringify([{ cd_trade: "1", mn_tr: 1, key_forw: ACCTS[i][1] }]) });
-  function table(selected, view = 20) {   // 줄 높이 28px, 머리글 한 줄, view 줄까지 보이고 더 내려가면 밀린다. 골라진 줄이 바뀔 때만 거래처 값을 부른다.
-    let top = 0;
-    class Ev { constructor(type, init) { Object.assign(this, init, { type }); } }
-    for (const k of ["PointerEvent", "MouseEvent", "KeyboardEvent"]) vi.stubGlobal(k, Ev);
-    const pick = (i) => { if (i < 0 || i >= ACCTS.length || i === selected) return; selected = i; top = Math.min(i, Math.max(top, i - view + 1)); setTimeout(() => detail(i), 300); };
-    canvases = [{ getBoundingClientRect: () => ({ x: 21, y: 114, width: 379, height: Math.min(584, 28 * (view + 1) + 10) }), dispatchEvent: (e) => { if (e.type === "click") pick(top + Math.floor((e.clientY - 114) / 28) - 1); if (e.type === "keydown") pick(selected + 1); } }];
-  }
-  const accounts = () => [...new Set(sent.filter((m) => m.source === "wehago_opening_trade").map((m) => m.acct))].sort();
-
-  it("거래처별초기이월: 첫 줄이 이미 골라져 있어도 모든 계정의 거래처 값을 받는다", async () => {
-    table(0);
-    listAll();
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-    await vi.advanceTimersByTimeAsync(120000);
+  it("거래처별초기이월: [조회]를 눌러도 딸린 목록만 오면 계정 목록이 없다고 알린다", async () => {
+    buttons = [button("조회", () => listed("02"))];
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(200000);
     const r = await job;
-    expect(r.detail).toMatchObject({ ok: true, missing: [] });
-    expect(accounts()).toEqual(["10300", "10500", "10800"]);
-  });
-
-  // 자동 검토 지적(2026-12-28): 이미 받은 계정을 건너뛰면 골라진 줄이 하나씩 밀려, 표 아래로 가려진 마지막 계정을 놓쳤다.
-  it.each([["셋째 줄이 골라져 있고 그 값이 먼저 옴", 2, 3], ["첫 줄이 골라져 있고 값은 안 옴", 0, 2]])("거래처별초기이월: 계정이 표보다 많아도 모두 받는다(%s)", async (_, selected, view) => {
-    const more = [["10900", 14], ["11000", 15], ["11100", 16], ["11200", 17], ["11300", 18]];
-    ACCTS.push(...more);
-    try {
-      table(selected, view);
-      listAll();
-      if (selected) detail(selected);
-      const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-      await vi.advanceTimersByTimeAsync(180000);
-      expect((await job).detail).toMatchObject({ ok: true, missing: [] });
-      expect(accounts()).toEqual(ACCTS.map(([c]) => c));
-    } finally { ACCTS.splice(-more.length); }
-  });
-
-  it("거래처별초기이월: 골라진 줄이 없으면 첫 줄부터 차례로 받는다", async () => {
-    table(-1);
-    buttons = [button("조회", () => listAll())];
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-    await vi.advanceTimersByTimeAsync(120000);
-    expect((await job).detail).toMatchObject({ ok: true, missing: [], got: ["10300", "10500", "10800"] });
-  });
-
-  it("거래처별초기이월: 계정이 하나뿐이고 이미 골라져 있으면 열릴 때 온 거래처 값을 쓴다", async () => {
-    const rest = ACCTS.splice(1);
-    try {
-      table(0);
-      listAll(); detail(0);
-      expect(accounts()).toEqual([]);
-      const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-      await vi.advanceTimersByTimeAsync(120000);
-      expect((await job).detail).toMatchObject({ ok: true, missing: [] });
-      expect(accounts()).toEqual(["10300"]);
-    } finally { ACCTS.push(...rest); }
-  });
-
-  it("거래처별초기이월: [조회]를 누르기 전에 온 거래처 값은 쓰지 않는다", async () => {
-    detail(0);
-    buttons = [button("조회", () => listAll())];
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-    await vi.advanceTimersByTimeAsync(120000);
-    expect((await job).detail.ok).toBe(false);
-    expect(accounts()).toEqual([]);
-  });
-
-  it("거래처별초기이월: [조회]를 누른 뒤 새 목록보다 먼저 도착한 옛 거래처 값도 쓰지 않는다", async () => {
-    buttons = [button("조회", () => { setTimeout(() => detail(0), 100); setTimeout(listAll, 1000); })];
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-    await vi.advanceTimersByTimeAsync(120000);
-    expect((await job).detail.ok).toBe(false);
-    expect(accounts()).toEqual([]);
-  });
-
-  it("거래처별초기이월: 먼저 온 것이 거래처 값 응답이 아니거나 다른 기수·모르는 계정 것이면 쓰지 않고 눌러서 받는다", async () => {
-    const stray = (path) => say({ url: `https://smarta.wehago.com/smarta/sabm0109/${path}`, body: "", text: JSON.stringify([{ cd_trade: "9", stray: 1 }]) });
-    table(0);
-    listAll();
-    stray("other_01/?gisu=6&cd_acctit=10300");
-    stray("bsfdetail_01/?gisu=5&bsforw_key=12");
-    stray("bsfdetail_01/?gisu=6&bsforw_key=999&cd_acctit=10800");
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-    await vi.advanceTimersByTimeAsync(120000);
-    const r = await job;
-    expect(r.detail).toMatchObject({ ok: true, missing: [] });
-    expect(r.detail.trail[0]).toMatchObject({ 먼저온것: 3 });
-    expect(accounts()).toEqual(["10300", "10500", "10800"]);
-    expect(sent.filter((m) => m.rows?.some((x) => x.stray))).toEqual([]);
-  });
-
-  it("거래처별초기이월: 못 받으면 창이 숨었는지·[조회]를 눌렀는지·온 응답을 기록에 남긴다", async () => {
-    listAll();
-    document.hidden = true;
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
-    await vi.advanceTimersByTimeAsync(120000);
-    expect((await job).detail.trail[0]).toMatchObject({ step: "표", 창숨음: true, 조회누름: false, 온응답: ["sabm0109/bsflist_01"] });
+    expect(r).toMatchObject({ ok: false, noList: true });
+    expect(r.error).toContain("bsflist_02");
   });
 
   // 검토 지적(2026-12-28): 딸린 목록(bsflist_02)이 계정 목록을 가리거나 [조회] 찾기를 멈추게 하면 안 된다.
   it("거래처별초기이월: 계정 목록은 먼저 오고 딸린 목록은 나중에 와도 계정 목록을 쓴다", async () => {
     listed();
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
     setTimeout(() => listed("02"), 500);
     await vi.advanceTimersByTimeAsync(60000);
     const r = await job;
@@ -193,7 +101,7 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
       if (early) listed("02");
       const b = button("조회", () => setTimeout(() => listed(), 5000));
       setTimeout(() => { buttons = [b]; }, 20000);
-      const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+      const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
       if (!early) setTimeout(() => listed("02"), 500);
       await vi.advanceTimersByTimeAsync(120000);
       const r = await job;
@@ -205,7 +113,7 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
 
   it("거래처별초기이월: 끝내 딸린 목록만 오고 [조회]도 없으면 화면을 다시 열게 알린다", async () => {
     listed("02");
-    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
     await vi.advanceTimersByTimeAsync(120000);
     expect(await job).toMatchObject({ ok: false, noScreen: true });
   });
@@ -243,12 +151,12 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
   });
 
   it("못 받으면 그 화면에서 온 응답을 문구에 남긴다(값 없이 주소 끝과 오류 번호만)", async () => {
-    say({ url: "https://smarta.wehago.com/smarta/sabm0109/init/?gisu=6", body: "", text: "{}" });
+    say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_02/?gisu=6", body: "", text: "{}" });
     say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_01/?gisu=6&wehago_s=비밀", body: "", text: "", status: 500 });
     const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
     await vi.advanceTimersByTimeAsync(120000);
     const { error } = await job;
-    expect(error).toContain("온 응답: sabm0109/init, sabm0109/bsflist_01(오류 500)");
+    expect(error).toContain("온 응답: sabm0109/bsflist_02, sabm0109/bsflist_01(오류 500)");
     expect(error).not.toContain("비밀");
   });
 
@@ -309,6 +217,19 @@ describe("모으기: 화면이 안 뜨면 새 탭으로 한 번만 다시 연다
   it("두 번 다 안 떴으면 딸린 자료가 왔어도 저장하지 않는다(예전 자료를 덮지 않게)", async () => {
     setup([{ ...blank, rows: [{ cd_acctit: "10300", mn_amt: 1 }] }], "wehago_opening");
     expect(await run(col.screen({ note: "" }, { url: FROM }, "opening", {}))).toBeInstanceOf(Error);
+    expect(saved).toEqual([]);
+  });
+  it("거래처별초기이월: 목록만 받아 저장하고 같은 해에 보관된 거래처별 값은 건드리지 않는다", async () => {
+    setup([{ ok: true, clicked: true, rows: [{ cd_acctit: "10300", mn_amt: 1 }] }], "wehago_opening");
+    const s = { note: "" };
+    expect(await run(col.screen(s, { url: FROM }, "opening", {}))).toBe(null);
+    expect(saved.map((x) => Object.keys(x))).toEqual([["wehago_opening"]]);
+    expect(s.partial).toBeUndefined();
+    expect(s.note).toBe("1줄");
+  });
+  it("거래처별초기이월: 계정 목록 없이 딸린 목록만 왔으면 실패로 두고 저장하지 않는다", async () => {
+    setup([{ ok: false, clicked: true, noList: true, error: "초기이월 계정 목록 없음", rows: [{ x: 1 }] }], "wehago_opening");
+    expect(String(await run(col.screen({ note: "" }, { url: FROM }, "opening", {})))).toContain("계정 목록 없음");
     expect(saved).toEqual([]);
   });
   it("눌렀는데 자료가 안 온 실패는 다시 열지 않는다", async () => {

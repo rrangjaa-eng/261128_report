@@ -2,7 +2,7 @@ import { cnt } from "../../web/src/calc/money.ts";
 import { parseAmount } from "../../server/amount.mjs";
 import { normDate } from "../../server/ymd.mjs";
 import { listNo } from "../../web/src/calc/listgaps.ts";
-import { journalPartYear, trialPartYear, openingPartGisu, betterJournalPart } from "../../web/src/calc/yearview.ts";
+import { journalPartYear, trialPartYear, openingPartGisu, betterJournalPart, openingToKeep } from "../../web/src/calc/yearview.ts";
 import { CARD_BOOKED, CARD_NOT_BOOKED, CARD_TRADE, cardStateOf } from "../../web/src/calc/recurring.ts";
 // 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
 export { listNo };
@@ -438,37 +438,6 @@ export function decidePrevJournal({ stored, tb, prevYear, now }) {
   return { reuse: true, why: "작년 시산표 금액이 그대로라 보관한 것을 씀" };
 }
 
-// ── 거래처별초기이월 계정별 거래처 값(0.9.7) ──
-// 위하고 화면은 왼쪽 계정 줄을 하나씩 눌러야 그 계정의 거래처별 값이 온다(사용자 2026-12-01). 「지금 모으기」가 계정을 차례로 눌러 받는다.
-
-/** 초기이월 목록 줄 → 누를 계정 [{ code, name, key }] (계정코드가 같은 줄은 한 번, 화면 순서). */
-export function openingAccounts(rows) {
-  const out = [], seen = new Set();
-  for (const r of rows || []) {
-    const code = String(r?.cd_acctit ?? "").trim();
-    if (!code || seen.has(code)) continue;
-    seen.add(code);
-    out.push({ code, name: String(r.nm_acctit ?? "").trim(), key: String(r.key_acctit ?? "").trim(), forw: String(r.key_forw ?? "").trim() });
-  }
-  return out;
-}
-
-/** 계정을 누른 뒤 온 응답이 어느 계정 것인지: 요청 값(열쇠)에 그 계정코드·계정 열쇠가 있거나, 줄이 모두 그 계정이면 그 계정. 모르면 "".
- *  0.9.9: 실제 응답(2026-12-01)은 /sabm0109/bsfdetail_01, 요청 bsforw_key = 목록 줄의 key_forw, 줄 칸 cd_trade·nm_trade·mn_tr·key_forw. */
-export function openingAccountOf(key, rows, accounts) {
-  const ps = String(key || "").split("&").slice(1).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1).trim()]);
-  const forw = ps.find(([k]) => k === "bsforw_key")?.[1];
-  if (forw) { const hit = accounts.filter((a) => a.forw && a.forw === forw); if (hit.length === 1) return hit[0].code; }
-  const vals = ps.map(([, v]) => v);
-  const byVal = accounts.filter((a) => vals.includes(a.code) || (a.key && vals.includes(a.key)));
-  if (byVal.length === 1) return byVal[0].code;
-  const forws = new Set((rows || []).map((r) => String(r?.key_forw ?? "").trim()).filter(Boolean));
-  if (forws.size === 1) { const f = [...forws][0], hit = accounts.filter((a) => a.forw === f); if (hit.length === 1) return hit[0].code; }
-  const codes = new Set((rows || []).map((r) => String(r?.cd_acctit ?? "").trim()).filter(Boolean));
-  if (codes.size === 1) { const c = [...codes][0]; if (accounts.some((a) => a.code === c)) return c; }
-  return "";
-}
-
 // 위하고 회사 확인(1단계, 사용자 결정 2026-12-08): 위하고에서 다른 회사로 바꾼 채 모으면 지금 회사 자료가 덮이므로,
 // 처음 모은 회사의 위하고 회사 번호(SmartA 주소 cno)를 기억하고 다른 회사 자료는 받지 않는다. 회사 번호는 자료 줄에 넣지 않는다.
 /** 기억한 위하고 회사 번호를 두는 확장 저장소 열쇠. */
@@ -512,19 +481,6 @@ export function cardRunPlan(r) {
 /** 남겨 둘 옛 조각 하나: at·put(백업에서 되돌린 때)·rows·info 만(중복 계산 묶음 12-다). */
 export const keepPart = (p) => ({ at: p.at, ...(p.put ? { put: p.put } : {}), rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
 
-/**
- * 계정별 거래처 값(초기이월): 이번에 못 받은 계정은 예전 조각(받은 시각 포함)을 그대로 둔다(코덱스 검토 확장 M03).
- * 예전에는 받은 계정만으로 통째로 바꿔, 못 받은 계정의 예전 거래처 값이 사라졌다. 진단 조각은 예전 것을 쓰지 않는다.
- */
-export function keepMissingOpening(parts, oldParts, missing) {
-  const out = { ...parts };
-  for (const code of missing) {
-    const p = oldParts?.[code];
-    if (p && !(code in out)) out[code] = keepPart(p);
-  }
-  return out;
-}
-
 // ── 해가 바뀌는 받기(2026-12-17 연도 넘어갈 때 점검 「가」) ──
 // 1월 첫 받기는 올해 자리(분개장·시산표·초기이월)를 새해 것으로 통째로 바꾼다. 그때 자리에 있던 작년 것을 잃으면
 // 새해 전표가 아직 없을 때 화면이 비고, 위하고가 이월하기 전 초기이월을 셀 수도 없다. 그래서 바꾸기 전에 작년 것을 「작년」 자리로 옮긴다.
@@ -547,6 +503,12 @@ export function storedPrevJournal(all, year) {
   return hit.reduce((m, e) => (!m || betterJournalPart(e, m, String(year)) ? e : m), null)?.part || null;
 }
 
+/** 올해 자리에 있는 초기이월(계정 목록)의 기수. 없거나 모르면 null. */
+function openingGisu(all) {
+  const e = Object.entries(all.wehago_opening?.parts || {}).find(([k]) => k.split("&")[0] === "bsflist_01");
+  return e ? partGisu(...e) : null;
+}
+
 /** 저장할 것 → { save: replaceSources 에 넘길 것(작년 자리로 옮긴 것 포함), changed: 올해 자리의 해가 바뀌었는지 }. all = 지금 저장소. */
 export function yearSave(all, source, parts) {
   const save = { [source]: parts };
@@ -563,6 +525,10 @@ export function yearSave(all, source, parts) {
     const moved = Object.entries(old).filter(([k, p]) => keepsYear(yearOf(k, p), ny));
     if (!ny || !moved.length) return { save, changed: false };
     save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved);
+    // 초기이월을 한 해 넘게 못 받고 있으면 옛 분개장이 정리되기 전에 작년 초기이월을 장부로 만들어 둔다(아래 wehago_opening 과 같은 자리).
+    const g = Math.max(0, ...Object.entries(parts).map(([k, p]) => partGisu(k, p) ?? 0)), had = openingGisu(all);
+    const keep = source === "wehago_journal" && had && had < g - 1 ? openingToKeep(all, g) : null;
+    if (keep) Object.assign(save, { wehago_opening_prev: keptParts(keep.list), wehago_opening_trade_prev: keptParts(keep.trades) });
     return { save, changed: true };
   }
   if (source === "wehago_journal_prev" || source === "wehago_trial_balance_prev") {
@@ -577,11 +543,13 @@ export function yearSave(all, source, parts) {
   }
   if (source === "wehago_opening") {
     const gNew = Math.max(0, ...Object.entries(parts).map(([k, p]) => partGisu(k, p) ?? 0));
-    const oldMain = Object.keys(old).find((k) => k.split("&")[0] === "bsflist_01");
-    const gOld = oldMain ? partGisu(oldMain, old[oldMain]) : null;
+    const gOld = openingGisu(all);
     if (!gNew || !gOld || gOld >= gNew) return { save, changed: false };
-    save.wehago_opening_prev = Object.fromEntries(Object.entries(old).filter(([k, p]) => partGisu(k, p) === gOld).map(([k, p]) => [k, keepPart(p)]));
-    save.wehago_opening_trade_prev = keptParts(all.wehago_opening_trade?.parts);
+    // 바로 앞 기수의 초기이월과 계정별 거래처 값을 작년 자리에 둔다. 거래처별 값은 위하고에서 받지 않고(2026-12-28 사용자 카드) 장부로 만든 것이며, 다음 해 거래처별 값의 시작 잔액이 된다.
+    const keep = openingToKeep(all, gNew);
+    save.wehago_opening_prev = keptParts(keep?.list ?? Object.fromEntries(Object.entries(old).filter(([k, p]) => partGisu(k, p) === gOld)));
+    save.wehago_opening_trade_prev = keptParts(keep?.trades ?? all.wehago_opening_trade?.parts);
+    save.wehago_opening_trade = {};   // 작년 값이 새해 초기이월 것으로 읽히지 않게
     return { save, changed: true };
   }
   return { save, changed: false };

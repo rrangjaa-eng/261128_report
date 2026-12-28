@@ -163,6 +163,15 @@ describe("carryForwardMatch (작년 말 시산표 = 올해 초기이월)", () =>
     expect(r.status).toBe("fail");
     expect(r.rows).toEqual([{ account: "10800", lastYearEnd: 300, opening: 280, diff: -20 }]);
   });
+  it("시산표는 같아도 작년 전표로 더한 거래처별 합이 초기이월과 다른 계정이 있으면 알린다(자본은 손익 대체 전이라 뺌)", () => {
+    const kept = [{ account: "10800", reason: "", diff: { ledger: 280, opening: 300 } }, { account: "37500", reason: "", diff: { ledger: 0, opening: -550 } }, { account: "20900", reason: "거래처코드 없음" }];
+    const r = carryForwardMatch(tb, "20251231", op, 2026, kept);
+    expect(r.status).toBe("fail");
+    expect(r.detail).toContain("1개 계정은 작년 장부로 더한 거래처별 합이 올해 초기이월과 달라 거래처별로 나누지 않았습니다");
+    expect(r.rows).toEqual([{ account: "10800", lastYearEnd: 280, opening: 300, diff: 20 }]);
+    expect(carryForwardMatch(tb, "20251231", op, 2026, kept.slice(1)).status).toBe("ok");
+    expect(carryForwardMatch(null, null, op, 2026, kept).detail).toContain("거래처별로 나누지 않았습니다");
+  });
   it("초기이월에 없는 계정에 작년 말 잔액이 있어도 fail", () => {
     expect(carryForwardMatch(tb, "20251231", op.slice(1), 2026).status).toBe("fail");
   });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildOwn } from "./fromCalc";
+import { yearView } from "../calc/yearview";
 import type { Captures } from "../localstore";
 import { renderCeoMonth, renderCeoYear } from "./docs";
 
@@ -265,5 +266,33 @@ describe("재작년(2025)과의 비교", () => {
     expect(m.prevYear).toMatchObject({ year: 2025, full: { revenue: 300, cost: 100 } });
     expect(m.statement!.prevEnd).toEqual({ assets: 800, liabilities: 0 });
     expect(m.prevYear2).toBeNull();
+  });
+});
+
+describe("거래처별 초기이월을 장부로 나눌 때의 점검(2026-12-28 사용자 카드 「작년 장부로 만들기」)", () => {
+  const at = "2028-04-20T00:00:00Z", trial2 = (d: string, v: number) => trial(d, 0, v, at);
+  const op = (g: number, ar: number, key = `bsflist_01&gisu=${g}`) => ({ label: "초기이월", parts: { [key]: { at, rows: [{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: ar, gisu: String(g) }] } } });
+  const ar = (y: number, v: number) => [j(`${y}0310`, "1", "1", "10800", "외상매출금", v, 0, "1", "A"), j(`${y}0310`, "1", "2", "40100", "용역매출", 0, v, "1", "A")];
+  const jp = (y: number, rows: unknown[]) => ({ [`start_date=${y}0101&end_date=${y}1231&gisu=${y - 2024}`]: { at, rows } });
+  const check = (c: unknown, day: string, until?: string) => buildOwn(yearView(c as Captures, day).captures, day, { minCash: null, ...(until ? { focus: "month", until } : {}) })!.model.checks.find((x) => x.title.startsWith("작년 말 잔액과 올해 초기이월"))!;
+  it("작년 장부로 더한 합이 올해 초기이월과 다르면 「작년 말 잔액과 올해 초기이월」 점검이 어긋남으로 알린다", () => {
+    const caps = (amt: number) => ({
+      wehago_journal: { label: "분개장", parts: jp(2026, ar(2026, 700)) }, wehago_journal_prev: { label: "작년", parts: jp(2025, ar(2025, 500)) },
+      wehago_trial_balance: trial2("20261231", 1200), wehago_opening: op(2, amt),
+    });
+    const bad = check(caps(505), "20261231");
+    expect(bad.status).toBe("fail");
+    expect(bad.detail).toContain("거래처별로 나누지 않았습니다");
+    expect(check(caps(500), "20261231").status).not.toBe("fail");
+  });
+  it("지난 달·작년 보기에서 작년 초 거래처별 잔액을 모르면 맞는 자료를 어긋났다고 하지 않는다", () => {
+    const caps = {
+      wehago_journal: { label: "분개장", parts: jp(2028, ar(2028, 10)) },
+      wehago_journal_prev: { label: "작년", parts: { ...jp(2027, ar(2027, 700)), ...jp(2026, ar(2026, 300)) } },
+      wehago_trial_balance: trial2("20280420", 1510), wehago_trial_balance_prev: trial2("20271231", 1500),
+      wehago_opening: op(4, 1500), wehago_opening_prev: op(3, 800),
+    };
+    expect(check(caps, "20280420", "20271231").status).not.toBe("fail");
+    expect(check(caps, "20280420").status).not.toBe("fail");
   });
 });

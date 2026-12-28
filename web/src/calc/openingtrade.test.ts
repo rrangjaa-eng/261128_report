@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { openingByTrade, tradeStartOf, tradeStartRows, tradeStartCovers } from "./openingtrade";
+import { ledgerTrades, openingByTrade, tradeChainOf, tradeStartOf, tradeStartRows, tradeStartCovers } from "./openingtrade";
 import { line } from "./testdata";
 
 const T = (d: string, v: string, acct: string, dr: number, cr: number, code: string, name = "") => ({ ...line(d, v, acct, dr, cr), tradeCode: code, tradeName: name });
@@ -10,7 +10,7 @@ describe("openingByTrade (거래처 칸 없는 초기이월을 작년 원장으�
     const prev = [T("20251101", "1", "10800", 500, 0, "A1", "가"), T("20251201", "2", "10800", 0, 300, "A1", "가"), T("20251210", "3", "10800", 100, 0, "0000B2", "나"), T("20251211", "4", "10800", 50, 0, "C3", "다"), T("20251220", "5", "10800", 0, 50, "C3", "다")];
     const r = openingByTrade(opening, prev);
     expect(r.rows.filter((x) => x.cd_acctit === "10800").map((x) => [x.cd_trade, x.mn_amt])).toEqual([["A1", 200], ["0000B2", 100]]);
-    expect(r.rows.find((x) => x.cd_acctit === "10300")).toEqual(opening[1]);   // 나눌 계정이 아니면 그대로
+    expect(r.rows.find((x) => x.cd_acctit === "10300")).toEqual(opening[1]);   // 작년 장부에 그 계정 줄이 없으면 그대로
     expect(r.split).toEqual([{ account: "10800", trades: 2, amount: 300, from: "작년 분개장" }]);
   });
   it("합이 다르거나 거래처코드 없는 작년 줄이 있으면 나누지 않고 까닭을 남긴다(이름으로 잇지 않음)", () => {
@@ -20,6 +20,20 @@ describe("openingByTrade (거래처 칸 없는 초기이월을 작년 원장으�
     const noCode = openingByTrade(opening, [T("20251101", "1", "10800", 200, 0, "A1", "가"), T("20251102", "2", "10800", 100, 0, "", "이름만")]);
     expect(noCode.rows).toEqual(opening);
     expect(noCode.kept[0]!.reason).toContain("거래처코드 없는");
+  });
+  it("모든 재무상태표 계정을 나눈다: 예금·선급금·차입금·자본금도(2026-12-28 위하고에서 계정별 거래처 값을 받지 않음)", () => {
+    const op = [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 900 }, { cd_acctit: "13100", nm_acctit: "선급금", mn_amt: 100 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 700 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 300 }];
+    const prev = [T("20250102", "1", "10300", 1000, 0, "98001", "은행"), T("20250102", "1", "26000", 0, 700, "98001", "은행"), T("20250102", "1", "33100", 0, 300, "00501", "주주"),
+      T("20250301", "2", "13100", 100, 0, "00301", "업체"), T("20250301", "2", "10300", 0, 100, "98001", "은행")];
+    const r = openingByTrade(op, prev);
+    expect(r.rows.map((x) => [x.cd_acctit, x.cd_trade, x.mn_amt])).toEqual([["10300", "98001", 900], ["13100", "00301", 100], ["26000", "98001", 700], ["33100", "00501", 300]]);
+    expect(r.kept).toEqual([]);
+  });
+  it("합이 달라 나누지 않은 계정은 작년 장부 합과 초기이월을 함께 남긴다(점검에서 알림). 거래처코드가 없는 계정은 다른 것이 아니다", () => {
+    const op = [{ cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 90 }, { cd_acctit: "20900", nm_acctit: "감가상각누계액", mn_amt: 40 }, { cd_acctit: "13100", nm_acctit: "선급금", mn_amt: 5 }];
+    const r = openingByTrade(op, [T("20250301", "1", "25300", 0, 70, "1", "가"), T("20250301", "2", "20900", 0, 40, "", "")]);
+    expect(r.rows).toEqual(op);
+    expect(r.kept.map((k) => [k.account, k.diff])).toEqual([["25300", { ledger: -70, opening: -90 }], ["20900", undefined], ["13100", { ledger: 0, opening: 5 }]]);
   });
   it("작년 분개장이 없거나 초기이월에 이미 거래처가 있으면 그대로", () => {
     expect(openingByTrade(opening, null).rows).toBe(opening);
@@ -72,6 +86,18 @@ describe("작년 초 잔액이 있는 해(둘째 해부터, 연도 넘어갈 때
   });
 });
 
+describe("ledgerTrades: 장부로 만든 계정별 거래처 값(다음 해로 이어 갈 조각)", () => {
+  const opening = [{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 300 }, { cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 70 }, { cd_acctit: "13300", nm_acctit: "선급비용", mn_amt: 9 }];
+  const prev = [T("20250301", "1", "10800", 300, 0, "A", "가"), T("20250301", "2", "25300", 0, 70, "B", "나"), T("20250301", "3", "13300", 9, 0, "", "")];
+  it("위하고 조각과 같은 꼴(cd_trade·nm_trade·mn_tr 정상 방향 금액)로, 나눌 수 있는 계정만", () => {
+    expect([...ledgerTrades(opening, prev, null, tradeChainOf(null, false))]).toEqual([["10800", [{ cd_trade: "A", nm_trade: "가", mn_tr: 300 }]], ["25300", [{ cd_trade: "B", nm_trade: "나", mn_tr: 70 }]]]);
+  });
+  it("합이 맞는 위하고 조각이 있는 계정은 다시 만들지 않고, 합이 안 맞는 조각은 장부 것으로 바꾼다", () => {
+    const has = new Map([["10800", [{ cd_trade: "A", nm_trade: "가", mn_tr: 300 }]], ["25300", [{ cd_trade: "Z", mn_tr: 1 }]]]);
+    expect([...ledgerTrades(opening, prev, has, tradeChainOf(null, false)).keys()]).toEqual(["25300"]);
+  });
+});
+
 describe("tradeStartRows: 거래처별 시작 잔액 → 초기이월 줄 꼴", () => {
   it("자산은 차변 잔액 그대로, 부채는 정상 방향(대변) 금액", () => {
     const start = new Map([["10800", new Map([["7", { code: "007", name: "가", v: 300 }]])], ["25100", new Map([["8", { code: "8", name: "나", v: -70 }]])]]);
@@ -108,5 +134,12 @@ describe("openingTradeBalances(중복 계산 묶음 8)", () => {
     expect(o.unknown).toBe(-200);
     expect(o.total).toBe(-1700);
     expect(openingTradeBalances(rows, (c) => c.startsWith("108")).byTrade.get("400")?.bal).toBe(700);
+  });
+});
+
+describe("합계 0원 계정(2026-12-28 검토)", () => {
+  it("부채 계정의 금액이 0원이어도 거래처 금액의 부호는 정상 방향(대변 +)이다", () => {
+    const r = openingByTrade([{ cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 0 }], [T("20251101", "1", "25300", 50, 0, "1", "가"), T("20251101", "2", "25300", 0, 50, "2", "나")]);
+    expect(r.rows.map((x) => [x.cd_trade, x.mn_amt])).toEqual([["1", -50], ["2", 50]]);
   });
 });
