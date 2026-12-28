@@ -1,40 +1,28 @@
-// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 찾기 표·근거 표가 같은 셈으로 쪽을 나누고 같은 글로 쪽을 알린다.
+// 긴 표·목록 공용 부품(사용자 카드 「B 표 안에서 이어 보기」 2026-12-28): 쪽으로 나누지 않는다. PC 는 모든 줄이 이어지고, 휴대폰만 15건씩 더 보기.
 import { describe, expect, it } from "vitest";
-import { cutPages, pageOf, pagerText, unpagedHtml } from "./pager";
+import { moreCut, moreFor, moreText, unpagedHtml } from "./pager";
 
-describe("잰 줄 높이로 쪽 나누기", () => {
-  it("묶음이 바뀌면 머리 줄 높이를 더하고, 넘치면 다음 쪽", () => {
-    const rows = [{ g: "가", h: 30 }, { g: "가", h: 30 }, { g: "나", h: 30 }, { g: "나", h: 30 }, { g: "다", h: 30 }];
-    expect(cutPages(rows, () => 20, 120)).toEqual([0, 2, 4]);
+describe("휴대폰 「더 보기」", () => {
+  const row = { row: true }, shut = { row: false };
+  it("글은 더 보일 건수와 (보인 수 / 전체)", () => {
+    expect(moreText(15, 48)).toBe("15건 더 보기 (15 / 48)");
+    expect(moreText(45, 1048)).toBe("15건 더 보기 (45 / 1,048)");
+    expect(moreText(45, 48)).toBe("3건 더 보기 (45 / 48)");
   });
-  it("묶음 없는 표: 높이가 제각각이어도 칸을 꽉 채운다(큰 줄 하나 때문에 모든 쪽을 줄이지 않음)", () => {
-    const rows = [100, 20, 20, 20, 20, 20, 20, 20].map((h) => ({ h }));
-    expect(cutPages(rows, () => 0, 140)).toEqual([0, 3]);   // 둘째 쪽은 20짜리 5줄을 다 싣는다
+  it("줄만 세고, 접힌 묶음 이름은 세지 않는다. 다음 줄에서 멈춘다", () => {
+    expect(moreCut([row, row, shut, row, shut], 2)).toBe(3);   // 두 줄 + 그 뒤 접힌 묶음
+    expect(moreCut([row, row, shut, row, shut], 3)).toBe(5);
+    expect(moreCut([shut, shut], 15)).toBe(2);
+    expect(moreCut([], 15)).toBe(0);
   });
-  it("한 쪽 줄 수 상한(max)을 넘지 않는다", () => {
-    const rows = Array.from({ length: 7 }, () => ({ h: 10 }));
-    expect(cutPages(rows, () => 0, 1000, 3)).toEqual([0, 3, 6]);
-  });
-  it("한 줄이 칸보다 커도 쪽마다 한 줄은 싣는다", () => {
-    expect(cutPages([{ h: 500 }, { h: 500 }], () => 0, 100)).toEqual([0, 1]);
-  });
-  it("줄 번호가 든 쪽", () => {
-    expect(pageOf([0, 3, 7], 0)).toBe(0);
-    expect(pageOf([0, 3, 7], 6)).toBe(1);
-    expect(pageOf([0, 3, 7], 99)).toBe(2);
+  it("찾아온 줄까지 보이게 15건 단위로 편다", () => {
+    expect([moreFor(-1), moreFor(0), moreFor(14), moreFor(15), moreFor(31)]).toEqual([15, 15, 15, 30, 45]);
   });
 });
 
-describe("쪽 글은 한 가지(쪽 · 몇 번째 / 모두 몇 건)", () => {
-  it("1 / 11쪽 · 1–12 / 111건", () => {
-    expect(pagerText(0, 11, 0, 12, 111)).toBe("1 / 11쪽 · 1–12 / 111건");
-    expect(pagerText(1, 2, 12, 16, 1234)).toBe("2 / 2쪽 · 13–16 / 1,234건");
-  });
-});
-
-describe("옮겨 보이는 표에서 쪽 나누기 흔적 빼기", () => {
-  it("다른 쪽 표시·쪽 나눔 표시·style·쪽 넘기기 줄을 빼고 거르기(ft-off)는 둔다", () => {
-    const h = `<table data-paged="1" class="ft"><tr class="pg-off row-click"><td>a</td></tr><tr class="pg-off"><td>b</td></tr><tr class="ft-off"><td>c</td></tr><tr style="display:none"><td>d</td></tr></table><nav class="ft-pager no-print"><button>‹</button></nav>`;
+describe("옮겨 보이는 표에서 화면 전용 표시 빼기", () => {
+  it("접은 묶음·더 보기 표시와 style·더 보기 단추를 빼고 거르기(ft-off)는 둔다", () => {
+    const h = `<table class="ft"><tr class="more-off row-click"><td>a</td></tr><tr class="shut-off"><td>b</td></tr><tr class="ft-off"><td>c</td></tr><tr style="display:none"><td>d</td></tr><tbody class="show-more no-print"><tr><td><button>15건 더 보기</button></td></tr></tbody></table><p class="show-more no-print"><button>15건 더 보기</button></p>`;
     expect(unpagedHtml(h)).toBe(`<table class="ft"><tr class="row-click"><td>a</td></tr><tr><td>b</td></tr><tr class="ft-off"><td>c</td></tr><tr><td>d</td></tr></table>`);
   });
 });
@@ -50,11 +38,11 @@ describe("딸린 줄(근거·펼친 내용·계좌 넣기 칸)은 몇 개든 제
     const { tailRows, markRow } = await import("./pager");
     const [a, t1, t2, t3, b, bt] = rowsOf(["", "ev-row", "ev-row", "xr", "", "xr"]);
     expect(tailRows(a!)).toEqual([t1, t2, t3]);
-    markRow(a!, "pg-off", true);
-    expect([a, t1, t2, t3].every((r) => r!.s.has("pg-off"))).toBe(true);
-    expect(b!.s.has("pg-off") || bt!.s.has("pg-off")).toBe(false);
-    markRow(a!, "pg-off", false);
-    expect([a, t1, t2, t3].some((r) => r!.s.has("pg-off"))).toBe(false);
+    markRow(a!, "more-off", true);
+    expect([a, t1, t2, t3].every((r) => r!.s.has("more-off"))).toBe(true);
+    expect(b!.s.has("more-off") || bt!.s.has("more-off")).toBe(false);
+    markRow(a!, "more-off", false);
+    expect([a, t1, t2, t3].some((r) => r!.s.has("more-off"))).toBe(false);
   });
   it("둘째·셋째 딸린 줄에서도 주인 줄을 찾는다(#own 으로 온 줄 드러내기)", async () => {
     const { headRow } = await import("./pager");
@@ -72,7 +60,7 @@ describe("딸린 줄 숨김은 한 곳(pager.ts tailRows·markRow)만", () => {
     const dir = new URL("./styles/", import.meta.url);
     for (const f of fs.readdirSync(dir)) {
       const css = fs.readFileSync(new URL(f, dir), "utf8");
-      expect(css, f).not.toMatch(/(?:pg|ft)-off\s*\+/);
+      expect(css, f).not.toMatch(/(?:shut|more|ft)-off\s*\+/);
     }
     const tsFiles = (d = ""): string[] => fs.readdirSync(new URL(`./${d}`, import.meta.url)).flatMap((n: string) => /\.test\.ts$/.test(n) ? [] : n.endsWith(".ts") ? [d + n] : n.includes(".") ? [] : tsFiles(`${d}${n}/`));
     for (const f of tsFiles().filter((x) => x !== "pager.ts")) {
