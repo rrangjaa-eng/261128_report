@@ -80,11 +80,12 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
   const ACCTS = [["10300", 11], ["10500", 12], ["10800", 13]];
   const listAll = () => say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_01/?gisu=6", body: "", text: JSON.stringify(ACCTS.map(([c, k]) => ({ cd_acctit: c, nm_acctit: "가", key_forw: k, mn_amt: 1 }))) });
   const detail = (i) => say({ url: `https://smarta.wehago.com/smarta/sabm0109/bsfdetail_01/?gisu=6&bsforw_key=${ACCTS[i][1]}`, body: "", text: JSON.stringify([{ cd_trade: "1", mn_tr: 1, key_forw: ACCTS[i][1] }]) });
-  function table(selected) {   // 줄 높이 28px, 머리글 한 줄. 골라진 줄이 바뀔 때만 거래처 값을 부른다.
+  function table(selected, view = 20) {   // 줄 높이 28px, 머리글 한 줄, view 줄까지 보이고 더 내려가면 밀린다. 골라진 줄이 바뀔 때만 거래처 값을 부른다.
+    let top = 0;
     class Ev { constructor(type, init) { Object.assign(this, init, { type }); } }
     for (const k of ["PointerEvent", "MouseEvent", "KeyboardEvent"]) vi.stubGlobal(k, Ev);
-    const pick = (i) => { if (i < 0 || i >= ACCTS.length || i === selected) return; selected = i; setTimeout(() => detail(i), 300); };
-    canvases = [{ getBoundingClientRect: () => ({ x: 21, y: 114, width: 379, height: 584 }), dispatchEvent: (e) => { if (e.type === "click") pick(Math.floor((e.clientY - 114) / 28) - 1); if (e.type === "keydown") pick(selected + 1); } }];
+    const pick = (i) => { if (i < 0 || i >= ACCTS.length || i === selected) return; selected = i; top = Math.min(i, Math.max(top, i - view + 1)); setTimeout(() => detail(i), 300); };
+    canvases = [{ getBoundingClientRect: () => ({ x: 21, y: 114, width: 379, height: Math.min(584, 28 * (view + 1) + 10) }), dispatchEvent: (e) => { if (e.type === "click") pick(top + Math.floor((e.clientY - 114) / 28) - 1); if (e.type === "keydown") pick(selected + 1); } }];
   }
   const accounts = () => [...new Set(sent.filter((m) => m.source === "wehago_opening_trade").map((m) => m.acct))].sort();
 
@@ -96,6 +97,21 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
     const r = await job;
     expect(r.detail).toMatchObject({ ok: true, missing: [] });
     expect(accounts()).toEqual(["10300", "10500", "10800"]);
+  });
+
+  // 자동 검토 지적(2026-12-28): 이미 받은 계정을 건너뛰면 골라진 줄이 하나씩 밀려, 표 아래로 가려진 마지막 계정을 놓쳤다.
+  it.each([["셋째 줄이 골라져 있고 그 값이 먼저 옴", 2, 3], ["첫 줄이 골라져 있고 값은 안 옴", 0, 2]])("거래처별초기이월: 계정이 표보다 많아도 모두 받는다(%s)", async (_, selected, view) => {
+    const more = [["10900", 14], ["11000", 15], ["11100", 16], ["11200", 17], ["11300", 18]];
+    ACCTS.push(...more);
+    try {
+      table(selected, view);
+      listAll();
+      if (selected) detail(selected);
+      const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+      await vi.advanceTimersByTimeAsync(180000);
+      expect((await job).detail).toMatchObject({ ok: true, missing: [] });
+      expect(accounts()).toEqual(ACCTS.map(([c]) => c));
+    } finally { ACCTS.splice(-more.length); }
   });
 
   it("거래처별초기이월: 골라진 줄이 없으면 첫 줄부터 차례로 받는다", async () => {

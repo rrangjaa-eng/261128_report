@@ -598,7 +598,8 @@ async function queryOpening(ms) {
   };
   const note = (step, news, extra) => trail.push({ step, ...extra, 받음: news.map((c) => ({ 열쇠: c.key.slice(0, 160), 계정: c.acct, 줄: c.rows.length, 칸: Object.keys(c.rows[0] || {}).slice(0, 30) })) });
   const got = new Set();
-  const take = (news) => { for (const c of news) if (c.acct) got.add(c.acct); };
+  let at = -1;   // 지금 골라진 계정 줄(마지막으로 답한 계정의 차례)
+  const take = (news) => { for (const c of news) if (c.acct) { got.add(c.acct); at = accts.findIndex((a) => a.code === c.acct); } };
   try {
     if (!accts.length) return { ...r, detail: { ok: false, why: "목록에 계정이 없습니다", trail } };
     const grids = gridCanvases();
@@ -625,7 +626,7 @@ async function queryOpening(ms) {
     if (!first) return { ...r, detail: { ok: false, why: "계정 줄을 눌러도 계정별 거래처 값이 오지 않았습니다", trail } };
     // 그 줄 자리를 직접 누른다(응답이 확인된 자리에서 줄 높이만큼씩).
     const pressRow = async (i) => {
-      const x = first.g.c.getBoundingClientRect(), y = x.y + first.dy + ROW * (i - Math.max(first.idx, 0));
+      const x = first.g.c.getBoundingClientRect(), y = x.y + first.dy + ROW * (i - first.idx);
       if (y < x.y + ROW || y > x.y + x.height - 10) return;
       const n0 = det().length;
       clickAt(first.g.c, x.x + Math.min(120, x.width / 3), y);
@@ -635,14 +636,17 @@ async function queryOpening(ms) {
     };
     // 처음 응답한 줄보다 위에 있던 계정(미리 골라져 있어 건너뛴 첫 줄): 이제 다른 줄이 골라져 있으므로 누르면 온다. 표가 아래로 밀리기 전에 먼저 누른다.
     for (let i = 0; i < first.idx; i++) if (!got.has(accts[i].code)) await pressRow(i);
-    // 다음 계정들: 아래 화살표로 줄을 옮기고, 응답이 없으면 그 줄 자리를 직접 누른다. 어느 계정 것인지는 응답으로 확인한다.
-    for (let i = Math.max(first.idx, 0) + 1; i < accts.length; i++) {
-      if (got.has(accts[i].code)) continue;
-      const n0 = det().length;
-      pressDown(first.g.c);
-      const news = await afterClick(n0, 4000);
-      note(`아래로(${accts[i].code})`, news);
-      take(news);
+    // 다음 계정들: 아래 화살표로 골라진 줄에서 그 계정까지 한 줄씩 옮긴다(이미 받은 계정도 건너뛰지 않고 지나간다. 건너뛰면 골라진 줄이 밀린다).
+    // 응답이 없으면 그 줄 자리를 직접 누른다. 어느 계정 것인지는 응답으로 확인한다.
+    for (let i = first.idx + 1; i < accts.length; i++) {
+      for (let left = i - at; left > 0 && at < i && !got.has(accts[i].code); left--) {
+        const n0 = det().length, next = at + 1;
+        pressDown(first.g.c);
+        const news = await afterClick(n0, 4000);
+        note(`아래로(${accts[next].code})`, news);
+        at = next;   // 응답이 없어도 줄은 옮겨진 것으로 본다. 응답이 오면 그 계정으로 고친다.
+        take(news);
+      }
       if (!got.has(accts[i].code)) await pressRow(i);
     }
     const missing = accts.filter((a) => !got.has(a.code)).map((a) => a.code);
