@@ -20,6 +20,11 @@ beforeAll(() => {
   git("checkout", "-q", first); side = commit("갈라진 판");
   // 서비스는 services.json, 리비전의 이미지는 <리비전>.image 에서 읽는 가짜 gcloud.
   writeFileSync(join(dir, "bin/gcloud"), `#!/usr/bin/env bash
+case "$*" in
+  "run services describe svc --region r --project p --format json") ;;
+  "run revisions describe "*" --region r --project p --format value(spec.containers[0].image)") ;;
+  *) echo "모르는 명령: $*" >&2; exit 64 ;;
+esac
 if [ "$2" = services ]; then
   if [ -f "$FAKE/services.err" ]; then cat "$FAKE/services.err" >&2; exit 1; fi
   cat "$FAKE/services.json"
@@ -39,7 +44,8 @@ function ask(sha, { traffic = [], images = {}, err = "" } = {}) {
   const out = join(fake, "out"); writeFileSync(out, "");
   const r = spawnSync("bash", [TOOL], { cwd: repo, encoding: "utf8",
     env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, FAKE: fake, GITHUB_OUTPUT: out, GITHUB_SHA: sha, SERVICE: "svc", REGION: "r", PROJECT: "p" } });
-  return { code: r.status, out: readFileSync(out, "utf8").trim(), log: r.stdout + r.stderr };
+  const kv = Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").filter(Boolean).map((l) => l.split("=")));
+  return { code: r.status, out: kv.deploy ? `deploy=${kv.deploy}` : "", live: kv.live ?? "", log: r.stdout + r.stderr };
 }
 const live = (sha) => ({ traffic: [{ revisionName: "rev-1", percent: 100 }], images: { "rev-1": `host/p/repo/svc:${sha}` } });
 
@@ -58,6 +64,11 @@ describe("배포 순서", () => {
     const traffic = [{ revisionName: "rev-2", percent: 0, tag: "x" }, { revisionName: "rev-1", percent: 100 }];
     expect(ask(newer, { traffic, images: { "rev-1": `h/svc:${older}`, "rev-2": `h/svc:${newer}` } }).out).toBe("deploy=true");
     expect(ask(older, { traffic, images: { "rev-1": `h/svc:${newer}`, "rev-2": `h/svc:${older}` } }).out).toBe("deploy=false");
+  });
+  it("되돌릴 곳으로 실제로 보여 주는 판을 알려 준다(준비됐지만 확인에 실패한 판이 아님)", () => {
+    const traffic = [{ revisionName: "rev-2", percent: 0, tag: "x" }, { revisionName: "rev-1", percent: 100 }];
+    expect(ask(newer, { traffic, images: { "rev-1": `h/svc:${older}` } }).live).toBe("rev-1");
+    expect(ask(newer, { err: "Cannot find service [svc]" }).live).toBe("");
   });
   it("서비스가 아직 없으면(첫 배포) 배포한다", () => {
     expect(ask(newer, { err: "ERROR: (gcloud.run.services.describe) Cannot find service [svc]" })).toMatchObject({ code: 0, out: "deploy=true" });
@@ -85,11 +96,19 @@ describe("배포 설정(deploy.yml)", () => {
   });
   it("순서 확인 뒤의 모든 단계는 확인을 통과했을 때만 돈다", () => {
     const at = steps.findIndex((s) => s.includes("scripts/deploy-order.sh"));
-    expect(at).toBeGreaterThan(0); expect(steps[at]).toContain("id: order");
+    expect(at).toBeGreaterThan(0); expect(steps[at]).toMatch(/^\s+id: order$/m);
+    expect(steps[at]).toMatch(/^\s+PROJECT: \$\{\{ vars\.GCP_PROJECT_ID \}\}$/m);
     const after = steps.slice(at + 1);
-    expect(after.length).toBeGreaterThanOrEqual(5);
+    expect(after.length).toBe(4);
     // 되돌리기 단계는 배포·확인이 실패했을 때만 도므로 건너뛴 배포에서는 돌지 않는다.
-    for (const s of after) expect(s).toMatch(/if: (steps\.order\.outputs\.deploy == 'true'|failure\(\) && .*steps\.deploy\.outcome == 'failure')/);
+    for (const s of after) expect(s).toMatch(/^\s+if: (steps\.order\.outputs\.deploy == 'true'|failure\(\) && .*steps\.deploy\.outcome == 'failure')/m);
     expect(steps.slice(0, at).some((s) => s.includes("gcloud run deploy"))).toBe(false);
+  });
+  it("이미지 이름표는 커밋 번호다(순서 확인이 이것으로 지금 판을 안다)", () => {
+    expect(deploy).toContain("$SERVICE:${{ github.sha }}\"");
+  });
+  it("실패했을 때 되돌릴 판은 순서 확인이 읽은 「보여 주던 판」 하나다", () => {
+    expect(deploy).toContain("PREV_REVISION: ${{ steps.order.outputs.live }}");
+    expect(deploy.slice(0, deploy.indexOf("id: verify"))).not.toContain("latestReadyRevisionName");
   });
 });

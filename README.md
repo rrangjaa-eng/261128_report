@@ -39,7 +39,7 @@ npm start          # node server/server.mjs
 ```
 
 `main`에 합쳐지면 GitHub Actions(`.github/workflows/deploy.yml`)가 검사 뒤 Cloud Run 서비스로 배포한다.
-더 새 판이 이미 올라가 있으면 옛 판은 배포를 건너뛴다(`scripts/deploy-order.sh`). 그래서 예전 실행을 다시 돌려도 옛 판으로 돌아가지 않는다. 되돌리려면 되돌리는 커밋을 `main`에 합친다.
+더 새 판이 이미 올라가 있으면 옛 판은 배포를 건너뛴다(`scripts/deploy-order.sh`). 그래서 예전 실행을 다시 돌려도 옛 판으로 돌아가지 않는다. 단, 이 확인이 들어가기 전(2026-12-28 이전)의 실행은 확인 없이 옛 판을 배포하니 다시 돌리지 않는다. 되돌리려면 되돌리는 커밋을 `main`에 합친다.
 저장소 Variables: `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `ALLOWED_EMAIL`. Secrets: `LAW_OC`(없으면 조문 확인만 꺼짐).
 
 ## 확장 설치·갱신

@@ -15,8 +15,9 @@ fi
 # 마지막에 만든 리비전이 아니라 방문자를 실제로 받는 리비전(배포가 실패해 되돌린 뒤에는 둘이 다르다).
 REV=$(node -e 'const t = JSON.parse(process.argv[1]).status?.traffic ?? []; console.log(t.reduce((a, b) => ((b.percent ?? 0) > (a.percent ?? 0) ? b : a), {}).revisionName ?? "")' "$SVC")
 if [ -z "$REV" ]; then say true "::warning::방문자를 받는 리비전이 없어 견주지 않고 배포"; exit 0; fi
+echo "live=$REV" >> "$GITHUB_OUTPUT"   # 배포가 실패하면 되돌아갈 판
 IMAGE=$(gcloud run revisions describe "$REV" --region "$REGION" --project "$PROJECT" --format 'value(spec.containers[0].image)')
-LIVE="${IMAGE##*:}"   # 이미지 이름표가 커밋 번호다(deploy.yml 「이미지 만들기와 올리기」).
+LIVE="${IMAGE##*:}"   # 이미지 이름표가 커밋 번호다(deploy.yml 「이미지 만들기와 올리기」). 콘솔에서 서비스 설정을 손으로 바꾸면 이름표가 사라져, 다음 배포 한 번은 견주지 못하고 경고만 남긴다.
 if ! [[ "$LIVE" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$LIVE^{commit}" 2>/dev/null; then
   say true "::warning::지금 판($REV)의 커밋을 알 수 없어 견주지 않고 배포"
 elif [ "$LIVE" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$LIVE"; then
