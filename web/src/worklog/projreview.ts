@@ -49,6 +49,9 @@ export function keepKnownDays(wl: Worklog, known: Record<string, string>): Workl
   return Object.entries(next).some(([k, d]) => wl.projSeen?.[k] !== d) ? { ...wl, projSeen: next } : wl;
 }
 
+/** 프로젝트 목록을 마지막으로 받은 날. 모르면 null. */
+export const projectsGot = (p: ProjReviews): string | null => [...p.values()].map((x) => x.day ?? "").sort().at(-1) || null;
+
 let current: ProjReviews | null = null;
 export const setProjReviews = (p: ProjReviews | null) => { current = p; };
 export const getProjReviews = () => current;

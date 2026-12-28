@@ -7,7 +7,7 @@ import { addDays, dot, md, periodLabel, periodOf } from "./aggregate";
 import { DUTY_SCOPE, type Duty } from "./duty";
 import type { PaperWho, ReportKind, Worklog } from "./model";
 import { clip } from "./draft";
-import { fitPick, fitLevel, linesOf, MAIN, ROOM, rowHeight, STATUS, YEAR, type Level } from "./pagefit";
+import { fitPick, fitLevel, HEAD, linesOf, MAIN, ROOM, rowHeight, STATUS, YEAR, type Level } from "./pagefit";
 import type { DayRow, OngoingRow, RolePage } from "./rolepage";
 
 export const WHO_DEFAULT = { from: "재무 담당", to: "대표이사" } as const;
@@ -18,13 +18,17 @@ export function paperPeriod(kind: ReportKind, start: string, end: string): strin
   return `${kind === "week" ? weekLabel(start) : periodLabel(kind, start, end)}(${md(start)} ~ ${md(end)})`;
 }
 /** 문서 머리(제목·문서 정보). */
-export function docHead(wl: Worklog, x: { title: string; no: string; written: string; period: string; draft?: boolean }): string {
+export function docHead(wl: Worklog, x: { title: string; no: string; written: string; period: string; dayOff?: string; draft?: boolean }): string {
   return `<header class="kdoc-head wl-head">${x.draft ? `<p class="wl-draft">초안</p>` : ""}<h1 class="kdoc-title">${x.title}</h1></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${x.no}</td><th>작성일</th><td>${dot(x.written)}</td></tr>
-<tr><th>보고 기간</th><td>${x.period}</td><th>작성 / 수신</th><td>${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}</td></tr>
+<tr><th>보고 기간</th><td>${x.period}</td><th>작성 / 수신</th><td>${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}</td></tr>${x.dayOff ? `
+<tr><th>근무 사항</th><td colspan="3">${esc(x.dayOff)}</td></tr>` : ""}
 </table>`;
 }
+
+/** 문서 머리 「근무 사항」 줄의 인쇄 높이. 월간은 1쪽 주요 업무의 자리에서 이만큼 뺀다. */
+export const dayOffHeight = (text: string) => rowHeight([[text, 86]], HEAD);
 
 /** 업무 구분이 같은 줄은 구분 칸을 합친다. */
 function byDuty<T extends { duty: string }>(xs: T[], cells: (x: T) => string): string[] {

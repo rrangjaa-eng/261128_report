@@ -380,7 +380,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
   await dailyReport(page, log); await fullPages(page, log, vp);
-  await doneMany(page, log, vp);
+  await dayOffs(page, log, vp); await doneMany(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -1010,19 +1010,23 @@ async function fullPages(page, log, vp) {
     const job = ["거래처 대금 지급 자료 대조", "매출 세금계산서 발행 내역 확인", "급여 자료 확인과 4대 보험 신고", "사무실 비품 구매 견적 비교", "임대차 계약 조건 검토"], area = ["자금·지급", "회계·세무", "인사·급여", "구매·조달", "총무"];
     const works = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, date: day, kind: "개선", area: area[i % 5], text: `${job[i % 5]} ${i + 1}`, qty: [], caseId: null, fromEvent: null, createdAt: at, updatedAt: at,
       detail: { problem: "받은 자료와 장부 내역이 서로 달라 다시 확인이 필요함", action: `자료를 건별로 대조함, 담당자에게 PO-${2000 + i} 내역을 다시 받음, 고친 내용을 정리함`, result: "차이를 모두 정리하고 관련 부서에 알림" } }));
-    for (const [n, going] of [[45, false], [3, false], [45, true], [3, true]]) {
+    // 문서 머리의 「근무 사항」(dayoff.ts)이 한 줄이든 여러 줄이든 두 쪽이 유지되는가
+    const offs = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${day.slice(0, 8)}${String(i + 1).padStart(2, "0")}`, { why: ["연차", "외근·출장"][i % 2], at }]));
+    for (const [n, going, off = 0] of [[45, false], [3, false], [45, true], [3, true], [45, false, 1], [45, false, 28], [3, false, 28]]) {
       const p2 = await page.context().browser().newPage({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" }), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
       try {
         await fakeApi(p2, { latest: makeLatest(), extension: false, log: log2 });
-        const data = { version: 1, entries: works(n), cases: [], reports: [],
-          todos: going ? works(n).map((e, i) => ({ id: `t${i}`, title: "담당자 회신 확인", fromEntry: e.id, createdAt: at, updatedAt: at })) : [] }, name = `${n}건${going ? "(모두 진행 중)" : ""}`;
+        const data = { version: 1, entries: works(n), cases: [], reports: [], dayOff: offs(off),
+          todos: going ? works(n).map((e, i) => ({ id: `t${i}`, title: "담당자 회신 확인", fromEntry: e.id, createdAt: at, updatedAt: at })) : [] }, name = `${n}건${going ? "(모두 진행 중)" : ""}${off ? `(근무 사항 ${off}일)` : ""}`;
         await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
         await p2.goto(new URL("/#log/report", page.url()).href); await p2.locator('[data-rk="month"]').waitFor(); await p2.waitForTimeout(800);
         for (const k of ["month", "year"]) {
           await p2.locator(`[data-rk="${k}"]`).click(); await p2.waitForTimeout(300);
           if (!(await p2.locator(".wl-doc").count())) { await p2.locator('[data-ract="new"]').first().click(); await p2.waitForTimeout(500); }
           const pages = ((await p2.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+          if (process.env.E2E_SHOTS && k === "month" && off) await p2.pdf({ path: `${OUT}wl_dayoff_month_${off}.pdf`, format: "A4", preferCSSPageSize: true });
           if (pages !== 2) problems.push(`${k} ${name}: 인쇄가 ${pages}쪽`);
+          if ((await p2.locator(".wl-doc .kdoc-info", { hasText: "근무 사항" }).count() > 0) !== (k === "month" && off > 0)) problems.push(`${k} ${name}: 근무 사항 줄이 ${k === "month" && off ? "없음" : "보임"}`);
           await p2.emulateMedia({ media: "print" }); await p2.setViewportSize({ width: 688, height: 1016 });
           const r = await p2.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((g) => { const b = g.getBoundingClientRect(), t = [...g.querySelectorAll(".item table, .item > p")].at(-1), rows = g.querySelectorAll(".item table > tbody > tr").length; return { h: b.height, gap: b.bottom - t.getBoundingClientRect().bottom, rows }; }));
           await p2.emulateMedia({ media: null }); await p2.setViewportSize({ width: vp.width, height: vp.height });
@@ -1034,6 +1038,42 @@ async function fullPages(page, log, vp) {
         problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
       } finally { await p2.close(); }
     }
+  });
+}
+
+/** 업무 기록이 없는 평일(사용자 2026-12-28): 「오늘」에서 사유를 누르면 그 줄이 사라지고, 「한 주」에서 고치고 지울 수 있다. 메일·드라이브 초안을 못 읽었으면 묻지 않는다. */
+async function dayOffs(page, log, vp) {
+  await step(`업무일지 · ${vp.name} · 업무 기록이 없는 평일`, page, log, async (problems) => {
+    const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+    try {
+      await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: { ...INBOX, items: [] }, log: log2 });
+      const data = { version: 1, entries: [], cases: [], todos: [], reports: [] }, last = () => { const j = JSON.parse(log2.worklogPosts.at(-1) ?? "{}"); return (j.data ?? j).dayOff ?? {}; };
+      await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
+      await p2.goto(new URL("/#log/write", page.url()).href);
+      const li = p2.locator(".wl-blank > li"); await li.first().waitFor({ timeout: 8000 }).catch(() => {});
+      const n = await li.count(); if (n < 2) { problems.push(`물을 날이 ${n}일`); return; }
+      await p2.screenshot({ path: `${OUT}wl_dayoff_${vp.name}.png` });
+      const out = await li.first().evaluate((x) => x.scrollWidth - x.clientWidth); if (out > 1) problems.push(`줄이 ${out}px 넘침`);
+      const day = await li.first().locator("[data-dayoff]").first().getAttribute("data-dayoff"), etc = await li.nth(1).locator("[data-dayoff]").first().getAttribute("data-dayoff");
+      await li.first().locator('[data-why="연차"]').click(); await p2.waitForTimeout(500);
+      if (last()[day]?.why !== "연차" || (await li.count()) !== n - 1) problems.push(`연차를 눌렀는데 ${JSON.stringify(last())}`);
+      await p2.locator(`[data-dayoff="${etc}"][data-why="기타"]`).click(); await p2.locator("dialog[open] [name=note]").fill("검사용 사유");
+      if (process.env.E2E_SHOTS) await p2.screenshot({ path: `${OUT}wl_dayoff_etc_${vp.name}.png` });
+      await p2.locator('dialog[open] button[value="ok"]').first().click(); await p2.waitForTimeout(500);
+      if (last()[etc]?.note !== "검사용 사유") problems.push(`기타 ${JSON.stringify(last()[etc])}`);
+      await p2.evaluate(() => { location.hash = "#log/week"; }); await p2.locator(".wl-week").waitFor();
+      const edit = p2.locator(`[data-dayoffedit="${day}"]`); for (let i = 0; i < 5 && !(await edit.count()); i++) { await p2.locator('[data-wkmove="-1"]').click(); await p2.waitForTimeout(200); }
+      if (process.env.E2E_SHOTS) await p2.screenshot({ path: `${OUT}wl_dayoff_week_${vp.name}.png` });
+      await edit.click(); if (await p2.locator("dialog[open] [name=note]").isVisible()) problems.push("연차인데 「기타」에 적는 칸이 보임");
+      await p2.locator("dialog[open] [name=why]").selectOption("반차"); await p2.locator('dialog[open] button[value="ok"]').first().click(); await p2.waitForTimeout(500);
+      if (last()[day]?.why !== "반차") problems.push(`고친 사유 ${JSON.stringify(last()[day])}`);
+      await edit.click(); await p2.locator("dialog[open] button[name=del]").click(); await p2.waitForTimeout(500);
+      if (last()[day]?.why !== "") problems.push(`지운 사유 ${JSON.stringify(last()[day])}`);
+      await p2.route("**/api/worklog-inbox", (r) => r.fulfill({ status: 500, body: "" })); await p2.goto("about:blank");
+      await p2.goto(new URL("/#log/write", page.url()).href); await p2.locator("#wl-log-add").waitFor(); await p2.waitForTimeout(1200);
+      if (await li.count()) problems.push("메일·드라이브 초안을 못 읽었는데 사유를 물음");
+      problems.push(...log2.errors.filter((x) => !/500/.test(x)).map((x) => `콘솔 오류: ${x}`));
+    } finally { await p2.close(); }
   });
 }
 
