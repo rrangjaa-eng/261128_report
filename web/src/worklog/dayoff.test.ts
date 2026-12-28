@@ -112,7 +112,7 @@ describe("업무 보고의 근무 사항", () => {
   it("주간·월간 머리에만 싣고, 적은 날이 없으면 줄도 없다", () => {
     const doc = (kind: "day" | "week" | "month" | "year", x = w) => reportPaper(newReport(x, kind, "2027-03-08", "r", NOW), x, T).html.replace(/<[^>]*>/g, "|").replace(/\u2060/g, "").replace(/\u00a0/g, " ");
     expect(doc("week")).toContain("근무 사항||3. 8.(월) 연차, 3. 10.(수) 연차");
-    expect(doc("month")).toContain("근무 사항||3. 5.(금) 연차(업무 1건 처리), 3. 8.(월) 연차, 3. 10.(수) 연차");   // 3/5 는 일지가 있는 날
+    expect(doc("month")).toContain("근무 사항| 3. 5.(금) 연차(업무 1건 처리), 3. 8.(월) 연차, 3. 10.(수) 연차");   // 3/5 는 일지가 있는 날
     for (const k of ["day", "year"] as const) expect(doc(k)).not.toContain("근무 사항");
     expect(doc("week", base)).not.toContain("근무 사항");
   });
@@ -127,7 +127,7 @@ describe("업무 보고의 근무 사항", () => {
     const on = "2027-03-09", x = setDayOff({ ...wl([]), entries: [E(on), E(on, { id: "e2", text: "다른 가상 업무" })], todos: [{ id: "t", title: "가상 할 일", doneOn: on, createdAt: NOW, updatedAt: NOW }] }, on, "연차", "", NOW);
     const check = (r: ReturnType<typeof newReport>, n: number) => {
       expect(buildPage(r, x, T).page.duties.reduce((k, d) => k + d.acts, 0)).toBe(n);
-      expect(reportPaper(r, x, T).html.replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toContain(`3. 9.(화) 연차${n ? `(업무 ${n}건 처리)` : ""}</td>`);
+      expect(reportPaper(r, x, T).html.replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toContain(`3. 9.(화) 연차${n ? `(업무 ${n}건 처리)` : ""}</`);
     };
     setLedger(lg([on, on, on]));
     try {
@@ -140,7 +140,7 @@ describe("업무 보고의 근무 사항", () => {
   it("앞 달에 적고 사유를 적은 날에 결과를 확인한 일지도 그날 건수에 든다", () => {
     const on = "2027-03-09", x = setDayOff({ ...wl([]), entries: [E("2027-02-24", { detail: { result: "가상 결과", resultDate: on } })] }, on, "병가", "", NOW), r = newReport(x, "month", on, "r", NOW);
     expect(buildPage(r, x, T).page.duties.reduce((k, d) => k + d.acts, 0)).toBe(1);
-    expect(reportPaper(r, x, T).html.replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toContain("3. 9.(화) 병가(업무 1건 처리)</td>");
+    expect(reportPaper(r, x, T).html.replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toContain("3. 9.(화) 병가(업무 1건 처리)</");
   });
   it("적은 글은 글자 그대로만 싣는다", () => {
     const x = setDayOff(base, "2027-03-08", "기타", "<b>가상</b>", NOW);

@@ -16,16 +16,16 @@ const wl: Worklog = { ...emptyWorklog(), entries: [en("a", "매출 세금계산�
   todos: [{ id: "t", title: "견적 정리", fromEntry: "c", createdAt: t, updatedAt: t }] };
 const KINDS: ReportKind[] = ["day", "week", "month", "year"];
 const doc = (k: ReportKind, w = wl, f = (r: ReturnType<typeof newReport>) => r) => reportHtml(f(newReport(w, k, D, "r", t)), w, "2099-01-09");
-const BRIEF = new Set<ReportKind>(["month", "year"]);   // 두 쪽: 주요 업무 → 처리 현황·진행 중(사용자 2026-12-27)
+const BRIEF = new Set<ReportKind>(["month", "year"]);   // 글로 읽는 월간·연간(briefDoc.ts, 사용자 2026-12-28)
 const text = (h: string) => h.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 
 describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내역·진행 중」)", () => {
-  for (const k of KINDS) it(`${KIND_LABEL[k]}: ${BRIEF.has(k) ? "주요 업무 → 처리 현황" : "총괄 → 처리 내역"} → 진행 중, 결재란과 결정 요청 없음`, () => {
+  for (const k of KINDS) it(`${KIND_LABEL[k]}: ${BRIEF.has(k) ? "요약 → 주요 업무 → 현황" : "총괄 → 처리 내역"} → 진행 중, 결재란과 결정 요청 없음`, () => {
     const h = doc(k), s = text(h);
-    expect(s).toContain(`|${KIND_LABEL[k]} 업무 보고|`);
-    const at = [BRIEF.has(k) ? "1. 주요 업무" : "1. 업무 총괄", BRIEF.has(k) ? "2. 업무 처리 현황" : "업무 처리 내역|", "3. 진행 중인 업무"].map((x) => s.indexOf(x)); expect(at.every((x, i) => x > (at[i - 1] ?? 0))).toBe(true);
-    for (const d of DUTIES) expect(s.split(BRIEF.has(k) ? `|${d}|` : DUTY_SCOPE[d]).length).toBeGreaterThan(1);
-    expect(s).toMatch(BRIEF.has(k) ? /\|계 \|\(완료 업무 2건, 진행 업무 1건\)\|.*\|3\|/ : /\|계\|.*3건\|.*2건\|.*1건\|/);
+    expect(s).toContain(BRIEF.has(k) ? ` ${KIND_LABEL[k]} 업무 보고|` : `|${KIND_LABEL[k]} 업무 보고|`);
+    const at = (BRIEF.has(k) ? ["보고 요약", "|주요 업무|", "|분야별 업무|", ...(k === "year" ? ["업무 처리 현황|", "진행 중인 업무"] : ["다음 달로 이어지는 일"])] : ["1. 업무 총괄", "업무 처리 내역|", "3. 진행 중인 업무"]).map((x) => s.indexOf(x)); expect(at.every((x, i) => x > (at[i - 1] ?? 0))).toBe(true);
+    if (k !== "month") for (const d of DUTIES) expect(s.split(BRIEF.has(k) ? `|${d}|` : DUTY_SCOPE[d]).length).toBeGreaterThan(1);
+    expect(s).toMatch(k === "month" ? /업무 \|3건\|을 기록했다\(정기 2 · 이슈 1\)/ : BRIEF.has(k) ? /\|계 \|\(완료 업무 2건, 진행 업무 1건\)\|.*\|3\|/ : /\|계\|.*3건\|.*2건\|.*1건\|/);
     expect(h).not.toMatch(/결재|정하실|class="approve|성과|업체 선정|자료 수집/);
   });
   it("붙임과 본인 화면의 날짜별 내역은 업무 내역부터 시작한다", () => {
@@ -40,7 +40,7 @@ describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내�
   it("적은 부서·이름·직함이 작성과 수신에, 안 적으면 기본값", () => {
     expect(text(doc("week"))).toContain("|재무 담당 / 대표이사|");
     const w: Worklog = { ...wl, paper: { from: { dept: "관리팀", name: "가나다", title: "과장", at: t }, to: { dept: "", name: "라마바", title: "대표이사", at: t } } };
-    for (const k of KINDS) expect(text(doc(k, w))).toContain("|관리팀 가나다 과장 / 라마바 대표이사|");
+    for (const k of KINDS) expect(text(doc(k, w))).toMatch(/관리팀 가나다 과장 \/ 라마바 대표이사\|/);
   });
   it("행 수정에서 뺀 줄은 첫 장에도 없고 고친 제목은 첫 장에도 나온다", () => {
     const h = doc("week", wl, (r) => { const k = (id: string) => r.items.find((x) => x.key.startsWith("w:") && x.refs.includes(id))!; const b = k("b");

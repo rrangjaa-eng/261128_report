@@ -17,7 +17,7 @@ function byId<T extends { id: string; updatedAt: string; putAt?: string }>(a: T[
 /** 고친 시각이 같은데 끝낸 날이 한쪽에만 있으면 그 날을 남긴다(예전 사안의 끝낸 날은 일지로 옮길 때 고친 시각을 바꾸지 않는다). */
 const mergeEntry = (x: Entry, y: Entry): Entry => { const n = newer(x, y), endedOn = n.endedOn ?? x.endedOn ?? y.endedOn; return x.updatedAt === y.updatedAt && endedOn ? { ...n, endedOn } : n; };
 /** 보고서는 마지막으로 만든·고친·눈여겨볼 일을 고른·확정한 때로 비교. */
-const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", r.dutyAt ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
+const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", r.dutyAt ?? "", r.digest?.touched ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
 /** 보고서: 확정본은 늘 이긴다(다른 기기의 늦은 초안 고침이 확정을 풀지 않게, 검토 2026-11-30). 둘 다 확정이면 먼저 확정한 것. */
 function mergeReports(a: Report[], b: Report[]): Report[] {
   const m = new Map(a.map((x) => [x.id, x]));

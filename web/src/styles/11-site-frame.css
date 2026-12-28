@@ -36,6 +36,7 @@ main { max-width: none; margin: 0; }
 /* 카드 상자 없이: 괘선으로만 나눈다 */
 .block, .closing, .tool, .collect { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 10px; }
 .fit-scroll .block, .fit-scroll section { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.fit-scroll .report-edits { padding: 16px; }   /* 고치는 칸은 테두리가 있어 안쪽 여백이 있어야 한다 */
 .fig, .fig:first-child { background: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; }
 .fig:first-child { border-left: 0; }
 .figs { gap: 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); background: none; border-radius: 0; margin: 4px 0 8px; }

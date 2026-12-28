@@ -138,8 +138,8 @@ describe("7. 빈 기간 · 다시 만들기 · 확정 보존", () => {
     const key = r.items.find((x) => x.key.startsWith("w:"))!.key;
     r = editLine(r, key, "거래처 A 중복 청구 420만 원 지급 전 정정", T);
     w.entries[1]!.detail!.result = "중복 청구 420만 원 정정 완료";
-    const { report, prevKeys } = regenerate(r, w, T);
-    const l = lines(report, prevKeys).find((x) => x.item.key === key)!;
+    const { report } = regenerate(r, w, T);
+    const l = lines(report).find((x) => x.item.key === key)!;
     expect(l.text).toBe("거래처 A 중복 청구 420만 원 지급 전 정정");
     expect(l.state).toBe("원본 바뀜");
     // 근거 일지를 지우면 고친 문장은 따로 남는다
