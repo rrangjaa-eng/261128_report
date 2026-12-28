@@ -2,6 +2,7 @@
 import type { Captures } from "../localstore";
 import { creditNeedsConfirm, creditLawText } from "./creditlaw";
 import { cashStatementOf } from "./cashshare";
+import { cashStatement, type CashStatement } from "./cashstmt";
 import { pickAsOf, yearBasisDate } from "./basis";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
@@ -9,7 +10,7 @@ import { normalizeJournal, receivedLimit, type JournalLine, type RawRow } from "
 import { journalWithExcel } from "../calc/excelJournal";
 import { yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
-import { statementsFrom, withoutClosingTransfer, lastYearEnd, trailingYear } from "./statements";
+import { statementsFrom, withoutClosingTransfer, lastYearEnd, trailingYear, type Statements } from "./statements";
 import { bookedTo } from "../calc/statement";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
 import { taxBook } from "./taxview";
@@ -463,10 +464,13 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
 
   // 예상과 실제 대조 ①: 작년 분개장에 같은 계산을 돌려 작년 신고서와 견준다(감면·공제 앞까지). 재무상태가 필요한 조정(가지급금 등)은 작년 초기이월이 없어 빠진다.
   let backCalc: { pretax: number; base: number; computed: number; local: number } | null = null;
+  let stPrev: Statements | null = null;   // 작년 장부 손익(손익계산서의 작년 칸도 이것)
+  let cashPrev: CashStatement["Y"] | null = null;   // 작년 한 해 현금흐름(현금흐름표의 작년 칸). 잔액은 올해 기초에서 거꾸로 안다
   if (prev.book?.length) {
     const pl = prev.book; // 마감 대체 전표를 뺀 작년 손익 줄
-    const stP = statementsFrom([], pl, `${st.year - 1}1231`);
-    const eP = estimateTax(stP, taxAdjustments(stP, pl, { sme }), { sme });
+    stPrev = statementsFrom([], pl, `${st.year - 1}1231`);
+    cashPrev = cashStatement([], pl, `${st.year - 1}1231`).Y;
+    const eP = estimateTax(stPrev, taxAdjustments(stPrev, pl, { sme }), { sme });
     backCalc = { pretax: eP.pretax, base: eP.base, computed: eP.computed, local: eP.local };
   }
   const back = prior || backCalc ? backtestRows(backCalc, prior, st.year - 1) : [];
@@ -514,7 +518,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       lawNeeds,
       founded: founded?.ymd ?? null,   // 설립일(YYYYMMDD) — 경영 살핌이 작년 장부의 설립 전 달을 가릴 때 씀
       asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, taxBookYear, taxBookNow, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
-      depChoice, prior, prior2, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
+      depChoice, prior, prior2, stPrev, cashPrev, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
       credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
       annual,
       answeredQuestions: answered,

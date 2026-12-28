@@ -1,10 +1,146 @@
-/* ── 결산·세금 펼침 안의 조각들: 세법 기준 칸·납부 일정·세무조정 표. 표 한 장의 틀은 20-layout.css(.csh-cl) ── */
+/* ── 결산·세금(시안 승인 2026-12-28): 서류 고르기(.docs) · 재무제표 모양 표(.fs) · 정한 값(.vl) · 펼침 안의 조각들 ── */
+.docs { display: flex; gap: 0 26px; margin-bottom: 22px; border-bottom: 1px solid var(--rule); overflow-x: auto; scrollbar-width: none; }
+.docs button { flex: none; border: 0; background: none; padding: 6px 0 8px; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.docs button[aria-pressed="true"] { font-weight: 800; background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 6px no-repeat; }
+.docs .nd-n { margin-left: 5px; padding: 0 5px; background: var(--mark); font-size: 12.5px; font-weight: 600; }
+.sheets { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 56px; align-items: start; margin-bottom: 36px; }
+.sheets > section { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; align-items: start; min-width: 0; margin: 0; padding: 0; border: 0; }
+.sheets > .w2 { grid-column: 1 / -1; }
+.sheets > section > h3 { display: flex; align-items: baseline; margin: 0; padding: 0; border: 0; font-size: 18px; line-height: 28px; font-weight: 700; }
+.sheets > section > h3 > small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--faint); }
+.sheets > section > .tip { margin: 0; padding-bottom: 12px; color: var(--muted); }
+.fs { width: 100%; table-layout: fixed; border-collapse: collapse; border-top: 1.5px solid var(--ink); }
+.fs col:first-child { width: 40%; }
+.fs > thead > tr > th { height: 38px; padding: 6px 10px; font-size: 13px; font-weight: 600; text-align: left; color: var(--muted); background: var(--bg); border: 0; box-shadow: inset 0 -1px var(--rule); }
+.fs > thead > tr > th.n { text-align: right; }
+.fs > thead > tr > th > small { margin-left: 4px; font-weight: 400; color: var(--faint); }
+.fs > tbody > tr:not(.xr) > td { height: 40px; padding: 7px 10px; font-size: 15px; line-height: 22px; border: 0; border-bottom: 1px solid var(--line); white-space: normal; vertical-align: middle; }
+.fs > tbody > tr > td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.fs > tbody > tr > td > small { display: block; font-size: 13px; line-height: 19px; font-weight: 400; color: var(--faint); }
+.fs > tbody > tr > td.end { font-weight: 600; }
+.fs > tbody > tr > td.pv { color: var(--muted); }
+.fs > tbody > tr > td.neg { color: var(--bad); }
+.fs > tbody > .fs-h > td:first-child { font-weight: 600; }
+.fs > tbody > .fs-d > td:first-child { padding-left: 28px; }
+.fs > tbody > .fs-t > td { background: var(--head); border-top: 1px solid var(--rule); border-bottom-color: var(--rule); font-weight: 600; }
+.fs > tbody > :is(.fs-t, .fs-f) > td:is(:first-child, .end) { font-weight: 700; }
+.fs > tbody > .fs-f > td { background: var(--head); border-top: 1px solid var(--ink); border-bottom: 1.5px solid var(--ink); font-weight: 700; }
+.fs > tbody > .nd > td { background: var(--mark); }
+.fs > tbody > tr { scroll-margin-top: 44px; }
+.fs .cs-b::before { content: none; }
+.fs > tbody > .csh-x { cursor: pointer; }
+.fs > tbody > .csh-x:not(.nd):hover > td { background: var(--hover); }
+.fs .cs-b[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 4px; }
+.fs > tbody > .xr > td { padding: 12px 14px 16px 28px; background: var(--hover); border-bottom: 1px solid var(--rule); }
+.fs-more > .fs > tbody > tr > td:first-child { font-weight: 600; }
+.us { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 10px 0 0; }
+/* 정한 값 */
+.vl-tools { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.vl-tools > * { height: 34px; min-height: 0; }
+.vl-tools input { width: 230px; padding: 0 10px; font: inherit; font-size: 14px; border: 1px solid var(--rule); border-radius: 4px; }
+.vl { width: 100%; table-layout: fixed; border-collapse: collapse; border-top: 1.5px solid var(--ink); }
+.vl-name { width: 20%; } .vl-now { width: 26%; } .vl-sys { width: 11%; } .vl-eff { width: 13%; }
+.vl > thead > tr > th { height: 34px; padding: 6px 8px; font-size: 13px; font-weight: 600; text-align: left; color: var(--muted); background: var(--bg); border: 0; box-shadow: inset 0 -1px var(--rule); }
+.vl > tbody > tr > td { padding: 6px 8px; font-size: 14.5px; line-height: 21px; border: 0; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: normal; }
+.vl > tbody > .gp > td { background: var(--head); font-weight: 700; border-bottom-color: var(--rule); }
+.vl > tbody > .gp .meta { margin-left: 10px; font-weight: 400; }
+.vl > tbody > .val > td:first-child { padding-left: 22px; }
+.vl > tbody > .val > td:nth-child(n+3) { color: var(--muted); }
+.vl > tbody > .kid { cursor: pointer; }
+.vl > tbody > .kid > td:first-child { font-weight: 600; }
+.vl > tbody > .kid:hover > td { background: var(--hover); }
+.vl > tbody > .kid.op > td:first-child { text-decoration: underline; text-underline-offset: 4px; }
+.vl > tbody > .val[data-in]:not([hidden]) > td:first-child { padding-left: 36px; }
+.vl > tbody > tr:is(.nd, .hit) > td { background: var(--mark); }
+.vl-cell { display: inline-flex; align-items: center; gap: 6px; }
+.vl-cell :is(input, select) { width: 150px; height: 28px; padding: 0 8px; font: inherit; font-size: 14px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
+.vl-seg { display: flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; background: var(--paper); }
+.vl-seg > button { height: 26px; padding: 0 11px; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.vl-seg > button + button { border-left: 1px solid var(--line); }
+.vl-seg > button[aria-pressed="true"] { background: var(--head); box-shadow: inset 0 -2px var(--ink); font-weight: 600; }
+.vl-seg > button:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+.cs-go .menu-seg { align-self: center; margin: 0; }
+.cs-go .menu-seg .seg-btn { display: flex; align-items: center; justify-content: center; flex: none; height: 34px; padding: 0 16px; font-size: 13.5px; text-decoration: none; white-space: nowrap; }
+.vl-cell input[aria-invalid="true"] { border-color: var(--bad); }
+.toast > button { pointer-events: auto; margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
+/* 값 파일(CSV) 창 */
+.csv-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 18px 22px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.csv-dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.csv-dialog h2 { margin: 0; font-size: 18px; }
+.csv-dialog > p { margin: 0 0 12px; }
+.csv-dialog > .fs { margin-bottom: 14px; }
+.csv-go { display: flex; justify-content: flex-end; gap: 8px; margin: 14px 0 0; }
+:is(.csv-go, .pp-head) .primary { background: var(--accent); color: var(--ink); border-color: var(--accent); font-weight: 700; }
+/* 인쇄 창(printpick.ts): 왼쪽에서 고르고 오른쪽에서 종이를 미리 본다 */
+.pp-dialog { width: min(1120px, calc(100vw - 32px)); height: min(800px, calc(100dvh - 32px)); max-width: none; max-height: none; padding: 0; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); overflow: hidden; }
+.pp-dialog[open] { display: grid; grid-template: auto minmax(0, 1fr) / 290px minmax(0, 1fr); }
+.pp-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--rule); }
+.pp-head h2 { margin: 0 auto 0 0; font-size: 18px; }
+.pp-pick { padding: 14px 18px; overflow-y: auto; border-right: 1px solid var(--rule); }
+.pp-pick > .seg { margin: 0 0 10px; }
+.pp-pick .seg-btn { flex: 1; }
+.pp-pick fieldset { margin: 0 0 8px; padding: 0; border: 0; }
+.pp-pick legend { padding: 4px 0 2px; font-size: 13px; font-weight: 600; color: var(--faint); }
+.pp-pick label { display: flex; align-items: center; gap: 9px; min-height: 32px; cursor: pointer; }
+.pp-pick label > input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--ink); }
+.pp-view { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 18px; overflow: auto; background: var(--head); }
+/* 줄여 보이되 줄바꿈은 실제 종이와 같아야 해서 zoom(글자 폭이 달라진다) 대신 그린 뒤 줄이고, 남는 자리는 음수 여백으로 거둔다 */
+.pp-view { --pp: .82; }
+.pp-view > .paper-a4 { transform: scale(var(--pp)); transform-origin: 0 0; margin: 0 calc(210mm * (var(--pp) - 1)) calc(297mm * (var(--pp) - 1)) 0; }
+.pp-view > .paper-wide { --pp: .64; margin: 0 calc(297mm * (var(--pp) - 1)) calc(210mm * (var(--pp) - 1)) 0; }
+@media (max-width: 860px) {
+  .pp-dialog { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+  .pp-dialog[open] { display: block; overflow-y: auto; }
+  .pp-head { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px 14px; }
+  .pp-pick { border-right: 0; }
+  .pp-pick label { min-height: 42px; }
+  .pp-view { padding: 12px; }
+  .pp-view { --pp: .44; }
+  .pp-view > .paper-wide { --pp: .31; }
+}
+@media (min-width: 861px) { .sheets > section > .fs > thead > tr > th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px var(--rule), 0 -12px var(--bg); } }
+@media (min-width: 861px) and (max-width: 1400px) {
+  .sheets { gap: 36px 32px; }
+  .fs > tbody > tr:not(.xr) > td { padding-left: 5px; padding-right: 5px; font-size: 14.5px; }
+  .fs > thead > tr > th { padding-left: 5px; padding-right: 5px; }
+}
+@media (max-width: 860px) {
+  .docs { gap: 0 20px; margin-bottom: 16px; }
+  .docs button { min-height: 44px; }
+  .sheets { display: block; margin-bottom: 28px; }
+  .sheets > section { display: block; }
+  .sheets > section + section { margin-top: 32px; }
+  .fs { table-layout: auto; }
+  .fs col:first-child { width: auto; }
+  .fs .m0, .vl .m0 { display: none; }
+  .fs > thead > tr > th { padding: 6px; }
+  .fs > tbody > tr:not(.xr) > td { height: 46px; padding: 8px 6px; }
+  .fs > tbody > tr > td.n { font-size: 14.5px; }
+  .fs > tbody > .fs-d > td:first-child { padding-left: 16px; }
+  .fs > tbody > .xr > td { padding: 10px 6px 14px 10px; }
+  .vl-tools { flex-wrap: wrap; }
+  .vl-tools > * { flex: 1 1 100%; min-height: 42px; }
+  .vl-tools > * { height: 34px; min-height: 0; }
+.vl-tools input { font-size: 16px; }
+  .vl, .vl > tbody { display: block; }
+  .vl > :is(colgroup, thead) { display: none; }
+  .vl > tbody > tr:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  .vl > tbody > tr > td { padding: 0; border: 0; }
+  .vl > tbody > tr > td.m0 { display: none; }
+  .vl > tbody > tr > td:is(:last-child, [colspan]) { grid-column: 1 / -1; font-size: 13.5px; }
+  .vl > tbody > tr > td:empty { display: none; }
+  .vl > tbody > .gp, .vl > tbody > .gp > td { background: var(--head); }
+  .vl > tbody > tr:is(.nd, .hit) { background: var(--mark); }
+  .vl-seg > button { height: 40px; padding: 0 13px; }
+  .vl-cell :is(input, select) { width: 148px; height: 42px; font-size: 16px; }
+}
+@media print { .fs > tbody > .xr[hidden] { display: none !important; } }
+
 .closing .more { margin: 2px 0 0; }
 .closing .more > summary { font-size: 13px; font-weight: 400; color: var(--muted); }
 .law-form .law-shown { margin: 0 0 0 26px; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .law-form .law-item .more { margin-left: 26px; }
 @media (min-width: 1100px) { .law-form .items { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; } }
-.closing-form .sh-row > details > summary { font-weight: 600; }
 /* 좁은 화면 납부 일정: 한 건을 두 줄로(날짜·종류·금액 / 상태·이름) */
 @media (max-width: 640px) {
   .taxpay .ft-stack tbody > tr[data-ft-row]:has(> td[data-l="납부일"]) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 0; align-items: baseline; }

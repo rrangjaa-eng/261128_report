@@ -146,7 +146,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   };
   const cash = mountSheet(el, "r-o-cash", "cashSpan", cashNow);
   // 손익 화면(plSheet.ts): 월간 보고와 같은 모델로. 월간 모델은 이 부분을 볼 때만 만든다(안 볼 때는 이 칸의 모델로 자리만 두고, 열 때 다시 그린다).
-  const pl = mountSheet(el, "r-o-sales", "plSpan", () => renderPl((part === "pl" ? hooks.monthModel?.()?.m : null) ?? data!.model, data!.model, hooks.closing?.() ?? null, hooks.taxSoon?.() ?? null));
+  const plHtml = (month?: ReportModel | null) => renderPl(month ?? data!.model, data!.model, hooks.closing?.() ?? null, hooks.taxSoon?.() ?? null);
+  const pl = mountSheet(el, "r-o-sales", "plSpan", () => plHtml(part === "pl" ? hooks.monthModel?.()?.m : null));
   // 프로젝트 화면(projSheet.ts): 이익이 다른 곳은 월간 보고와 같은 모델로. 손익처럼 이 부분을 볼 때만.
   const proj = mountSheet(el, "r-o-proj", "projSpan", () => renderProj((part === "proj" ? hooks.monthModel?.()?.m : null) ?? data!.model, data!.model));
   // 입금 예정·지급 요청(incomeSheet.ts·requestSheet.ts): 자금과 같은 주간 보고 모델로.
@@ -485,6 +486,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
     state: () => ({ data, st, checks: checks?.get(), captures: all, minCash, targets: goalsNow(), goals, fixes, corpTax: corpTax(), outlooks: outlooks(), loanDue, loanState, manualOut }),
     fixes: () => fixes,
+    /** 인쇄 창(printpick.ts)이 읽는 월별 손익 표. 보는 중이면 화면의 표, 아니면 같은 월간 모델로 그린 것(화면 밖). */
+    plSheet(): HTMLElement | null {
+      if (!data) return null;
+      if (part === "pl") return el.querySelector<HTMLElement>("#r-o-sales");
+      const t = document.createElement("div");
+      t.innerHTML = plHtml(hooks.monthModel?.()?.m);
+      return t.querySelector<HTMLElement>("#r-o-sales");
+    },
     /** 오늘 할 일의 [잇기]·[짝 고르기] 등: 점검 화면과 같은 고르기 창을 바로 연다(제안 2). */
     openFix(kind: FixKind, key: string) { openFix(kind, key); },
     /** 점검 줄 처리에 쓰는 바깥 기능(업무일지 할 일·자료 수집·파일 올리기). */

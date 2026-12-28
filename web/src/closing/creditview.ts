@@ -1,7 +1,6 @@
 // 「신용평가 미리보기」: 한 줄 결론(추정 등급 범위) → 까닭(쉬운 설명) → 숫자 넷 → 근거 표(재무 12·차입금 만기·비재무 11·작년 평가 비교) → 할 일과 효과 → 넣는 값 → 점수 계산 방법 → 세무사 확인.
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
-import { qField, qForm } from "./field";
 import { AREA_W, CAP, CUTS, FIN_W, NONFIN_W, UNK, type Area, type Level } from "./creditrating";
 import { toIso } from "../calc/util";
 import { cnt, pctPt, wonT } from "../calc/money";
@@ -11,10 +10,8 @@ const LV_SHOW: Partial<Record<Level, string>> = { 좋음: "양호", 나쁨: "미
 const lvShow = (lv: Level) => LV_SHOW[lv] ?? lv;
 const tag = (lv: Level | null) => (!lv || lv === "모름" ? `<span class="meta">미확인</span>` : `<span class="tag ${lv === "좋음" || lv === "보통" ? "is-in" : "is-check"}">${lvShow(lv)}</span>`);
 type Field = [key: string, label: string, options?: readonly string[], kind?: "number" | "date" | "text", hint?: string];
-const form = (title: string, note: string, fields: Field[]) =>
-  qForm(title, fields.map(([key, label, options, kind, hint]) => qField({ key, label, options, kind, hint })).join(""), note);
 
-const NONFIN_FIELDS: Field[] = [
+export const NONFIN_FIELDS: Field[] = [
   ["cr_ceo", "대표 개인 신용점수", ["900 이상", "800~899", "800 미만"]],
   ["cr_delinq", "최근 1년 금융 연체(회사·대표)", ["없음", "있음"]],
   ["cr_tax", "국세·지방세·4대보험 체납", ["없음", "있음"]],
@@ -25,7 +22,7 @@ const NONFIN_FIELDS: Field[] = [
   ["cr_site", "사업장", ["임차", "자가"], "text", "비우면 장부의 임차보증금으로 판단합니다."],
   ["prevRevenue", "작년 같은 기간(1월 1일~기준일과 같은 날) 매출(원)", undefined, "number", "작년 장부에 같은 기간이 모두 있으면 장부 값을 사용합니다."],
 ];
-const LAST_FIELDS: Field[] = [
+export const LAST_FIELDS: Field[] = [
   ["cr_lastAgency", "평가사(예: 이크레더블)"], ["cr_lastDate", "평가일", undefined, "date"], ["cr_lastYear", "결산 연도(예: 2025)", undefined, "number"],
   ["cr_lastGrade", "등급(예: BB+)"], ["cr_lastCR", "현금흐름등급(예: CR-3)"],
   ["cr_lastDebt", "부채비율(%)", undefined, "number"], ["cr_lastEquity", "자기자본비율(%)", undefined, "number"],
@@ -53,7 +50,7 @@ export function renderCredit(m: ClosingModel): string {
   const loanRows = c.loans.map((l) => `<tr><td class="lbl">${esc(l.name)}</td><td class="n">${wonT(l.balance)}<div class="meta">${l.balanceFrom}</div></td><td class="d">${l.due ? day(l.due) : "모름"}</td><td>${esc(l.kind || "—")}</td><td class="n">${wonT(l.within)}</td><td class="d">${l.status === "1년 넘음" ? esc(l.status) : `<span class="tag is-check">${esc(l.status)}</span>`}</td></tr>`).join("");
   const nonRows = c.nonfin.map((x) => `<tr><td class="lbl">${esc(x.name)}<div class="meta">${esc(x.why)}</div></td><td class="lbl">${esc(x.value)}</td><td class="d">${x.src}</td><td class="d">${tag(x.level)}</td></tr>`).join("");
   const L = c.last;
-  const lastHtml = !L ? `<p class="meta">작년에 받은 평가 결과(등급·현금흐름등급·평가서의 재무비율)를 아래 「작년 평가서 값」에 반영하면, 같은 규칙으로 작년을 계산해 실제 등급과의 차이만큼 올해 범위를 보정하고 항목별로 비교합니다.</p>`
+  const lastHtml = !L ? `<p class="meta">작년에 받은 평가 결과(등급·현금흐름등급·평가서의 재무비율)를 「정한 값」의 <a href="#closing/vals/lastRating">작년 평가서 값</a>에 넣으면, 같은 규칙으로 작년을 계산해 실제 등급과의 차이만큼 올해 범위를 보정하고 항목별로 비교합니다.</p>`
     : `<p>${esc(L.agency || "평가사")}${L.date ? ` ${esc(L.date)}` : ""} 평가(${L.year}년 결산): 등급 <b>${esc(L.gradeText || "모름")}</b>${L.cr ? ` · 현금흐름등급 ${esc(L.cr)}` : ""}</p>
 <p class="meta">같은 규칙으로 작년을 계산하면 ${esc(L.mine)}${L.adj === null ? "" : L.adj === 0 ? " → 실제와 같아 보정하지 않았습니다." : ` → 실제가 ${Math.abs(L.adj)}단계 ${L.adj > 0 ? "위" : "아래"}라 올해 범위도 ${Math.abs(L.adj)}단계 ${L.adj > 0 ? "올려" : "내려"} 보정했습니다(보정 전 ${esc(c.gradeRaw.hi)} ~ ${esc(c.gradeRaw.lo)}).`}${L.note ? ` 평가서 지적 사항: ${esc(L.note)}` : ""}</p>
 <div class="tw"><table><thead><tr><th>항목</th><th class="n">작년</th><th>작년 출처</th><th class="n">올해</th><th>변화</th></tr></thead><tbody>${L.rows.map((r) =>
@@ -82,8 +79,7 @@ ${c.loans.length ? `<h4 data-sec="차입금 만기">근거: 차입금별 만기<
 ${lastHtml}
 <h4 data-sec="신용평가 할 일">할 일과 효과: 결산 전에 하면 유리한 것</h4>
 ${c.todos.length ? `<ol class="notes">${c.todos.map((t) => `<li><b>${esc(t.title)}</b> · ${esc(t.text)}${t.effect ? `<div class="meta">효과: ${esc(t.effect)}</div>` : ""}</li>`).join("")}</ol>` : `<p class="meta">해당하는 규칙이 없습니다.</p>`}
-<details class="lines" data-key="credit-nonfin"${missing ? " open" : ""}><summary>비재무 체크리스트${missing ? ` — ${cnt(missing)}개 항목 비어 있음` : ""}</summary>${form("비재무 체크리스트", "업력은 설립일 답, 거래처 집중도와 직원 수는 장부에서 계산하므로 묻지 않습니다.", NONFIN_FIELDS)}</details>
-<details class="lines" data-key="credit-last"><summary>작년 평가서 값(해마다 한 번)</summary>${form("작년 평가서 값", "평가서에 기재된 값을 그대로 반영합니다. 비운 비율은 작년 장부로 계산한 값을 사용합니다.", LAST_FIELDS)}</details>
+<p class="meta">업력은 설립일 답, 거래처 집중도와 직원 수는 장부에서 계산합니다. 나머지는 <a href="#closing/vals/rating">신용평가 답</a>과 <a href="#closing/vals/lastRating">작년 평가서 값</a>에서 고칩니다.${missing ? ` 비어 있는 답이 ${cnt(missing)}개입니다.` : ""}</p>
 <details class="lines" data-key="credit-method"><summary>점수 계산 방법</summary><div class="tw"><table><tbody>
 <tr><td class="lbl"><b>재무 ${pctPt(FIN_W, 0)}</b></td><td class="lbl">항목마다 양호 100 · 보통 60 · 주의 30 · 미흡 0, 영역 평균에 영역 비중(${areas.map((a) => `${a} ${AREA_W[a]}`).join(" · ")})</td></tr>
 <tr><td class="lbl"><b>비재무 ${pctPt(NONFIN_W, 0)}</b></td><td class="lbl">항목 판정 평균(같은 점수표)</td></tr>

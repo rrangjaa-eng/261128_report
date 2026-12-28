@@ -384,6 +384,10 @@ export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<
   return { booked, annual: c.annual, source: c.source, why: c.why };
 }
 
+/** 최저한세가 걸리는 감면·공제를 얼마나 썼고 얼마를 더 쓸 수 있나(남은 법인세 − 꼭 내야 하는 최소 세금). */
+export const minTaxRoom = (e: Pick<TaxEstimate, "creditLines" | "afterCredits" | "minTaxFloor">) =>
+  ({ used: e.creditLines.filter((c) => c.minTax).reduce((n, c) => n + c.used, 0), left: Math.max(0, e.afterCredits - e.minTaxFloor) });
+
 /**
  * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면 → 넘어온 공제 → 올해 공제 순으로 빼되(조특법 144조 이월공제 먼저),
  * 최저한세 대상(minTax)은 과세표준의 최저한세율 아래로 내리지 않는다. 못 쓴 공제는 다음 해로, 감면은 사라진다.

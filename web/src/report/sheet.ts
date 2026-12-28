@@ -82,6 +82,7 @@ function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: Pa
     if (d.req) return `[data-req="${q(d.req)}"]`;
     if (d.pick) return `[data-pick="${q(d.pick)}"]`;
     if (d.use) return `[data-use="${q(d.use)}"]`;
+    if (d.setValue) return `[data-set-value="${q(d.setValue)}"]`;
     if (d.q) return `[data-q="${q(d.q)}"]`;
     const law = e.getAttributeNames().find((n) => n.startsWith("data-law-"));
     if (law) return `[${law}]`;
@@ -95,7 +96,7 @@ function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: Pa
   // 줄마다 같은 이름의 칸이 되풀이되는 표가 있어, 같은 칸 가운데 몇 번째인지도 함께 기억한다
   const nth = (sel: string, e: Element) => Array.from(root!.querySelectorAll(sel)).indexOf(e);
   const blocks = root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants) : [];
-  const typed = root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
+  const typed = root ? Array.from(root.querySelectorAll<Field>(":is(form, .vl) :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
     const sel = selOf(e);
     return sel && isEdited(e) ? [[sel, nth(sel, e), e.value] as const] : [];
   }) : [];

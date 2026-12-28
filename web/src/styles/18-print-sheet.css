@@ -1,6 +1,28 @@
-/* 종이 한 장 인쇄(closing/printsheet.ts): 화면에는 보이지 않고, 인쇄하는 동안만 이 판만 남긴다. 배당 설명 한 장(divprint.ts), 일일 전표 내역(worklog/voucherPart.ts). */
+/* 종이 한 장 인쇄(closing/printsheet.ts): 화면에는 보이지 않고, 인쇄하는 동안만 이 판만 남긴다. 배당 설명 한 장(divprint.ts), 일일 전표 내역(worklog/voucherPart.ts), 손익·세금 인쇄(printpick.ts). */
 #print-sheet { display: none; }
+/* 손익·세금 종이 한 장(미리보기와 인쇄가 같은 모양): 먹색과 회색만 */
+.paper-a4 { display: flex; flex-direction: column; flex: none; width: 210mm; height: 297mm; padding: 15mm 15mm 8mm; overflow: hidden; background: #fff; color: #000; font-size: 12.5px; line-height: 18px; }
+.paper-wide { width: 297mm; height: 210mm; }
+.paper-a4 h1 { margin: 0; font-size: 21px; line-height: 28px; font-weight: 700; text-align: center; letter-spacing: .02em; }
+.paper-info, .paper-a4 > footer { display: flex; justify-content: space-between; font-size: 12px; }
+.paper-info { margin: 10px 0 4px; }
+.paper-a4 > footer { padding-top: 8px; }
+.paper-body { flex: 1 1 0; min-height: 0; }
+.paper-body > section { padding: 0; border: 0; }
+.paper-body h2 { margin: 0 0 4px; padding-top: 13px; font-size: 14px; font-weight: 700; }
+.paper-body table { width: 100%; margin: 0; border-collapse: collapse; border: solid #000; border-width: 1.5px 0; font-size: 12.5px; }
+.paper-body th { padding: 3px 7px; border-bottom: 1px solid #000; background: #ececec; color: #000; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+.paper-body td { height: 21px; padding: 1px 7px; border: 0; border-bottom: 1px solid #c9c9c9; vertical-align: top; white-space: normal; }
+.paper-body :is(th, td).n { text-align: right; }
+.paper-body .d > td:first-child { padding-left: 22px; }
+.paper-body .h > td { font-weight: 600; }
+.paper-body :is(.t, .f) > td { border-top: 1px solid #000; background: #ececec; font-weight: 700; }
+@page paper { size: A4; margin: 0; }
+@page paper-wide { size: A4 landscape; margin: 0; }
 @media print {
+  .paper-a4 { page: paper; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .paper-wide { page: paper-wide; }
+  .paper-a4:last-child { break-after: auto; }
   body.print-sheet-on { height: auto; min-height: 0; overflow: visible; background: #fff; }
   body.print-sheet-on > :not(#print-sheet) { display: none !important; }
   body.print-sheet-on > #print-sheet { display: block; }

@@ -35,3 +35,13 @@ describe("찾기 핵심 숫자", () => {
     expect(figureFindItems({ tax: { ...tax, yearPay: null }, cash: null })[0]!.ans).toBe("연말 추정 추가 납부 미확인");
   });
 });
+
+describe("정한 값 찾기", () => {
+  it("이름에 없는 질문 속 낱말로도 찾는다", async () => {
+    const { findHits } = await import("./shell");
+    const items = [{ kind: "정한 값", title: "큰 지출", hash: "#closing/vals/dv_big", more: "내년에 큰 지출 계획이 있나요? 장비 이전 큰지출" }];
+    expect(findHits(items, "장비")).toHaveLength(1);
+    expect(findHits(items, "큰지출")).toHaveLength(1);
+    expect(findHits(items, "없는말")).toHaveLength(0);
+  });
+});

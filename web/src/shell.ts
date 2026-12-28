@@ -104,7 +104,7 @@ export function labelOf(hash: string): string {
 export function findHits(items: FindItem[], q: string, max = 10): FindItem[] {
   const ws = findWords(q);
   if (!ws.length) return [];
-  const hay = (x: FindItem) => `${x.title} ${x.sub ?? ""} ${x.kind}`;
+  const hay = (x: FindItem) => `${x.title} ${x.sub ?? ""} ${x.kind} ${x.more ?? ""}`;
   const hit = items.filter((x) => hasWords(hay(x), ws));
   // 이름 앞이 맞는 것 먼저
   return hit.map((x, i) => ({ x, i, s: x.title.toLowerCase().startsWith(ws[0]!) ? 0 : x.title.toLowerCase().includes(ws[0]!) ? 1 : 2 })).sort((p, q2) => p.s - q2.s || p.i - q2.i).slice(0, max).map((y) => y.x);
@@ -121,7 +121,7 @@ export interface ShellHooks {
   /** 찾기 목록(그때그때 지금 자료로) */
   findIndex(): FindItem[];
 }
-export interface FindItem { kind: string; title: string; sub?: string; hash: string; /** 찾기 목록 줄에 바로 보이는 답(예: 「수익률 31.7%」). */ ans?: string; /** 제목 옆 꼬리표(예: 「팀장 승인 전」). */ tag?: string; /** 고른 줄 옆에 보이는 숫자들(이름·값). 화면을 옮기지 않고 본다. */ detail?: [string, string][]; /** 있으면 주소를 바꾸지 않고 이것을 한다(예: 일지 적기 팝업). */ run?: () => void }
+export interface FindItem { /** 화면에는 안 보이지만 찾을 때 함께 보는 글(정한 값의 질문 등). */ more?: string; kind: string; title: string; sub?: string; hash: string; /** 찾기 목록 줄에 바로 보이는 답(예: 「수익률 31.7%」). */ ans?: string; /** 제목 옆 꼬리표(예: 「팀장 승인 전」). */ tag?: string; /** 고른 줄 옆에 보이는 숫자들(이름·값). 화면을 옮기지 않고 본다. */ detail?: [string, string][]; /** 있으면 주소를 바꾸지 않고 이것을 한다(예: 일지 적기 팝업). */ run?: () => void }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));

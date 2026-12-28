@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { parseAnswers, lawStateText, loadAnswers, changeAnswers, applyForm, recordArticle, confirmArticle, type FormCell } from "./ui";
+import { lawStateText, loadAnswers, changeAnswers, recordArticle, confirmArticle } from "./ui";
+import { applyForm, parseAnswers, type FormCell } from "./values";
 import { newShareholderIds, shareholderRows } from "./shareholders";
 import { memoryBackend, type Backend } from "../localstore";
 import { mergeSaved } from "../backup/saved";

@@ -6,7 +6,9 @@
 .page-head .menu-seg { margin: 0 0 0 auto; }
 .page-head .menu-seg .seg-btn { flex: none; height: 32px; padding: 0 16px; font-size: 13.5px; white-space: nowrap; }
 @media (max-width: 860px) {
-  .page-head .menu-seg { margin: 4px 0 0; flex-basis: 100%; }
+  .page-head .menu-seg { order: 1; margin: 4px 0 0; flex-basis: 100%; }
+  .page-head > .meta:has(~ [data-print-pick]) { flex: 1 1 0; min-width: 0; line-height: 17px; }
+  .page-head [data-print-pick] { min-height: 34px; margin-left: auto; }
   .page-head .menu-seg .seg-btn { flex: 1; padding: 0 8px; }
 }
 

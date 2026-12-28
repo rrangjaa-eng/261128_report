@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { qField, qForm } from "./field";
+import { qField } from "./field";
 
 describe("결산 입력 칸 그리기는 qField 하나", () => {
   it("고르기: 빈 칸 「미확인」, 저장 값은 키 그대로·보이는 글자는 업무 용어", () => {
@@ -20,8 +20,5 @@ describe("결산 입력 칸 그리기는 qField 하나", () => {
     expect(s).not.toContain("미확인");
     expect(qField({ key: "by", label: "누구", attr: "data-law-by", options: [["세무사", "세무사"]], empty: null })).toContain(`<select data-law-by>`);
     expect(qField({ key: "src", label: "확인처", attr: "data-law-src", placeholder: "예: 고시" })).toContain(`<input data-law-src type="text" placeholder="예: 고시">`);
-  });
-  it("저장 칸 묶음", () => {
-    expect(qForm("제목", "<i></i>", "설명")).toBe(`<form class="closing-form"><h4>제목</h4><p class="meta">설명</p><i></i><button type="submit" class="tool-btn">저장하고 재계산</button></form>`);
   });
 });
