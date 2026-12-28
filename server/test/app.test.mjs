@@ -283,3 +283,12 @@ describe("예외에도 서버가 살아 있다", () => {
     expect([bad.status, boom.status, ok.status]).toEqual([400, 500, 200]);
   });
 });
+
+describe("저장 칸이 없는 서버", () => {
+  it("최신본 지문·직접 정한 값은 「올려 둔 것 없음」(404) — 503은 서버가 바쁠 때와 가를 수 없다", async () => {
+    const s = createServer(makeHandler({ check, root: dir }));
+    await new Promise((r) => s.listen(0, r));
+    for (const p of ["latest-sig", "saved-values", "saved-points"]) expect((await fetch(`http://127.0.0.1:${s.address().port}/api/${p}`, { headers: { "x-test": "me" } })).status, p).toBe(404);
+    s.close();
+  });
+});

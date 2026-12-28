@@ -28,8 +28,8 @@ function send(res, status, body, type = "text/plain; charset=utf-8", extra = {})
 // check: 요청 머리글 → {ok, email}. root: 만든 화면 폴더(dist).
 // law: 조문 중계(lawwatch.mjs, 등록한 사이트 주소를 Referer 로). lawOc: 확장(이 PC)이 대신 받을 때 쓸 OC.
 // save: 모은 자료를 본인 버킷에 두기(cloudsave.mjs). 없으면 /api/save 는 503.
-// saved: 본인이 정한 값 꺼내기(savedvalues.mjs). 없으면 503.
-export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, saved, planlog, inbox }) {
+// saved·latestSig: 본인이 정한 값 꺼내기(savedvalues.mjs)·최신본 지문. 없으면 404(올려 둔 것 없음). 503은 서버가 바쁠 때도 오므로 「없음」으로 쓰지 않는다.
+export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, latestSig, saved, planlog, inbox }) {
   const base = normalize(root + sep);
   // 모든 요청을 한 곳에서 받아 예외를 답으로 바꾼다(코덱스 검토 서버 M10: 잘못된 주소·끊긴 업로드에 프로세스가 죽던 것).
   return async function guarded(req, res) {
@@ -58,8 +58,13 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
       res.writeHead(200, { ...SECURITY, "content-type": TYPES[".json"], "content-encoding": "gzip" });
       return res.end(req.method === "HEAD" ? "" : r.gz);
     }
+    // 최신본의 지문만(본문 없이): 사이트를 열 때 이 PC 자료와 견준다(web/src/cloudFresh.ts).
+    if (url.pathname === "/api/latest-sig") {
+      const r = latestSig ? await latestSig() : { status: 404, error: "저장 칸 없음" };
+      return send(res, r.status, JSON.stringify(r), TYPES[".json"]);
+    }
     if (url.pathname === "/api/saved-values" || url.pathname === "/api/saved-points") {
-      if (!saved) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
+      if (!saved) return send(res, 404, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
       const r = url.pathname === "/api/saved-points" ? await saved.points() : await saved.get(url.searchParams.get("name") || "");
       return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
     }

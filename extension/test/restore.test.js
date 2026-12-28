@@ -11,6 +11,10 @@ describe("백업에서 되살리기(확장)", () => {
     const c = { wehago_card: { label: "위하고 신용카드(카드사 매입)", at: "2026-12-16T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } } };
     expect(checkRestore(c).captures.wehago_card).toMatchObject({ at: "2026-12-16T00:00:00Z", removed: { a: "2026-12-10T00:00:00Z" } });
   });
+  it("되돌린 때(put)도 그대로 받는다(되돌린 조각이 클라우드의 다른 조각에 밀리지 않게)", () => {
+    const c = { wehago_journal: { label: "위하고 분개장", parts: { a: { at: "2026-11-30T00:00:00Z", put: "2026-12-28T00:00:00Z", rows: [] }, b: { at: "t", put: 3, rows: [] } } } };
+    expect(checkRestore(c).captures.wehago_journal.parts).toEqual({ a: { at: "2026-11-30T00:00:00Z", put: "2026-12-28T00:00:00Z", rows: [] }, b: { at: "t", rows: [] } });
+  });
   it("빈 자료도 받는다", () => {
     expect(checkRestore({})).toEqual({ ok: true, captures: {} });
   });

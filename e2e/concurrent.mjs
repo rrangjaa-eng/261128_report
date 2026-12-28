@@ -17,7 +17,7 @@ const code = buildSync({
         await checks.set(date, "off", id, false);
         await addLog(db, { madeAt: "2026-12-01T01:00:00.000Z", payDate: date, file: id + date,
           items: [{ tradeName: "mock", sig: id + date, amount: 1 }] });
-        await store.saveUpload(id + date, { label: id, parts: {} });
+        await store.saveUpload(id + date, { label: id, parts: { x: { at: "2026-12-01T01:00:00.000Z", rows: [] } } });
       };
       window.counts = async date => {
         await checks.reload();

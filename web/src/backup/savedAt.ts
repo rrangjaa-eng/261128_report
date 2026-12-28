@@ -2,7 +2,7 @@
 // 값 자체는 그대로 두고, 바뀐 칸의 시각만 savedAt 에 모은다. 지운 칸은 「지움 표시」(del)와 시각을 남겨 되살아나지 않게 한다.
 // 열쇠 모양(칸 주소):
 //   s:<설정 열쇠>            통째로 한 값인 설정(최소 보유현금 등)
-//   s:<설정 열쇠>/<안쪽 칸>   객체인 설정(결산 답 등)의 안쪽 칸 하나
+//   s:<설정 열쇠>/<안쪽 칸>   객체인 설정(결산 답 등)의 안쪽 칸 하나(해·지급일로 다시 나뉘면 그 안의 칸까지: byYear/2026/hcYouth)
 //   f:<종류>/<열쇠>          점검에서 직접 정한 것 한 건
 //   e:<고친 값 id>           대표 보고 고친 값 한 칸
 import { changeStored, type Backend, type Atomic } from "../localstore";
@@ -11,7 +11,7 @@ import { FIXES_KEY, FIX_KINDS } from "../calc/fixes";
 import { EDITS_KEY } from "../report/edits";
 import { TRANSFER_KEY } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
-import { payoutMembers } from "../../../server/value-sync.mjs";
+import { flatCells, payoutMembers } from "../../../server/value-sync.mjs";
 import { isObj } from "../../../server/worklog.mjs";
 
 export const SAVED_AT_KEY = "savedAt";
@@ -59,7 +59,7 @@ export function changedPaths(key: string, old: unknown, nw: unknown): [string, b
   else if (key === EDITS_KEY) each("e:", isObj(old) ? old : undefined, isObj(nw) ? nw : undefined);
   else if (isSettingKey(key)) {
     if (key === "payoutChecks") each("p:", payoutMembers(old), payoutMembers(nw));
-    if (objectMode(old, nw)) each(`s:${key}/`, isObj(old) ? old : undefined, isObj(nw) ? nw : undefined);
+    if (objectMode(old, nw)) each(`s:${key}/`, flatCells(key, old), flatCells(key, nw));
     else if (!(emptyValue(old) && emptyValue(nw)) && !same(old, nw)) out.push([`s:${key}`, emptyValue(nw)]);
   }
   return out;
