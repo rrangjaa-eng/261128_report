@@ -27,12 +27,14 @@ const has = (es: Entry[], ...ks: ("problem" | "cause" | "action" | "result")[]) 
 /** 까닭·조치·결과 가운데 적은 것의 수. 시작 계기만 있는 것은 까닭으로 치지 않는다. */
 export const told = ({ entries: es }: MainWork) => Number(has(es, "problem", "cause")) + Number(has(es, "action")) + Number(has(es, "result"));
 
-/** 일지에 적힌 금액 가운데 가장 큰 것(원). 효과 금액, 글 속의 「1,250만 원」·「29,620,000」. 적히지 않았으면 0(어림하지 않는다). */
+/** 일지에 적힌 금액 가운데 가장 큰 것(원). 효과 금액, 글 속의 「1,250만 원」·「29,620,000」·「천만 원」. 적히지 않았으면 0(어림하지 않는다). */
 export function amountIn(e: Entry): number {
   const d = e.detail, out = [d?.impact?.amount ?? 0];
   for (const t of [e.text, d?.problem, d?.cause, d?.action, d?.result]) {
     if (!t) continue;
-    for (const m of t.matchAll(/(?<![\d.]|\d,)\d(?:[\d,.억천백만]|(?<=[억만천])\s(?=\d)|\s(?=[천백만억원]))*원/g)) out.push(korAmount(m[0]) ?? 0);
+    for (const m of t.matchAll(/(?<![\d.]|\d,)\d(?:[\d,.억천백십만]|(?<=[억만천])\s(?=\d)|\s(?=[천백십만억원]))*원/g)) out.push(korAmount(m[0]) ?? 0);
+    // 숫자 없이 적은 금액(「천만 원」·「이천오백만원」). 「수천만원」처럼 얼마인지 모르는 말은 읽지 않는다.
+    for (const m of t.matchAll(/(?<![가-힣\d.,]|\d\s|[수몇]\s)[일이삼사오육칠팔구천백십억만](?:[일이삼사오육칠팔구천백십억만]|(?<=[억만])\s(?=[일이삼사오육칠팔구천백십만]))*(?<=[천백십억만])\s?원/g)) out.push(korAmount(m[0].replace(/[일이삼사오육칠팔구]/g, (x) => String("일이삼사오육칠팔구".indexOf(x) + 1))) ?? 0);
     for (const m of t.matchAll(/(?<![\d.]|\d,|(?:USD|VND|JPY|EUR|CNY|[$¥€])\s?)\d{1,3}(?:,\d{3})+(?![\d,]|\s?(?:원|건|개|명|장|매|부|만|억|천|주|회|점|달러|엔|동|유로|위안|USD|VND|JPY|EUR|CNY))/g)) out.push(parseAmount(m[0]) ?? 0);
   }
   return Math.max(...out);

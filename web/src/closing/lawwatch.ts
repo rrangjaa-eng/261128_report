@@ -11,14 +11,11 @@ import { cnt, parseAmount, pctT, wonT } from "../calc/money";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
 const UNITS: [string, number][] = [["조", 1e12], ["억", 1e8], ["만", 1e4]];
-/** '1천450' → 1450, '800' → 800, '3천' → 3000. 빈 글은 1(「천만」의 앞). */
+/** '1천450' → 1450, '2천5백' → 2500, '800' → 800, '3천' → 3000. 빈 글은 1(「천만」의 앞). */
 function small(t: string): number {
   if (!t) return 1;
-  let m = /^(\d*(?:\.\d+)?)천(\d*)$/.exec(t);
-  if (m) return Number(m[1] || 1) * 1000 + Number(m[2] || 0);
-  m = /^(\d*(?:\.\d+)?)백(\d*)$/.exec(t);
-  if (m) return Number(m[1] || 1) * 100 + Number(m[2] || 0);
-  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : 0;
+  const m = /^(?:(\d*(?:\.\d+)?)천)?(?:(\d*(?:\.\d+)?)백)?(?:(\d*(?:\.\d+)?)십)?(\d+(?:\.\d+)?)?$/.exec(t);
+  return m ? [1000, 100, 10].reduce((n, mul, i) => n + (m[i + 1] === undefined ? 0 : Number(m[i + 1] || 1) * mul), Number(m[4] ?? 0)) : 0;
 }
 /** '1천450만원' '3천600만원' '2억원' '1,400만원' '1.5억 원' → 원. 못 읽으면 null. */
 export function korAmount(text: string): number | null {
