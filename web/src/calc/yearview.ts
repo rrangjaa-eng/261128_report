@@ -50,14 +50,19 @@ function keyYear(key: string): string | null {
   }
   return null;
 }
-/** 기수 → 해: 열쇠에 기수와 해가 함께 적힌 조각(분개장·자금계획·카드)에서 모은다. */
-function gisuYears(c: Captures): Map<string, string> {
+/** 기수 → 해: 열쇠에 기수와 해가 함께 적힌 조각(분개장·자금계획·카드)에서 모은다. 기수는 해마다 하나씩 늘므로, 그 기수의 조각이 없으면(오래된 분개장이 정리됨) 아는 기수 중 가장 가까운 것에서 센다. 아는 기수가 없으면 null. */
+type GisuYear = (gisu: string | null) => string | null;
+function gisuYears(c: Captures): GisuYear {
   const m = new Map<string, string>();
   for (const s of Object.keys(c)) for (const [key] of Object.entries(c[s]?.parts ?? {})) {
     const g = param(key, "gisu"), y = keyYear(key);
     if (g && /^\d+$/.test(g) && y && !m.has(String(+g))) m.set(String(+g), y);
   }
-  return m;
+  return (g) => {
+    if (!g || !m.size) return null;
+    const near = [...m.keys()].reduce((a, b) => (Math.abs(+b - +g) < Math.abs(+a - +g) ? b : a));
+    return String(+m.get(near)! + +g - +near);
+  };
 }
 // 조각의 해·기수 읽기 세 가지는 확장(extension/src/auto-lib.js 작년 자리로 옮기기·0줄 분개장)도 이것을 쓴다(중복 계산 묶음 11).
 type PartLike = { rows?: unknown[]; info?: Record<string, unknown> };
@@ -80,10 +85,7 @@ export function openingPartGisu(key: string, part?: PartLike): string | null {
   const gs = [...new Set((part?.rows ?? []).map((r) => str((r as RawRow).gisu)).filter((x) => /^\d+$/.test(x) && +x > 0).map((x) => String(+x)))];
   return gs.length === 1 ? gs[0]! : null;
 }
-const openingYear = (e: Entry, gy: Map<string, string>) => {
-  const g = openingPartGisu(e.key, e.part);
-  return (g && gy.get(g)) ?? null;
-};
+const openingYear = (e: Entry, gy: GisuYear) => gy(openingPartGisu(e.key, e.part));
 const isReal = (e: Entry | null) => !!e && e.part.rows.some((r) => (parseAmount((r as RawRow).mn_amt) ?? 0) !== 0);
 const capture = (label: string, es: Entry[]) => ({ label, parts: Object.fromEntries(es.map((e) => [e.key, e.part])) });
 
@@ -168,9 +170,9 @@ function openingAt(y: string, open: ReturnType<typeof openingsByYear>, js: Map<s
 /** 확장용: 새 기수(gisu) 초기이월을 받아 올해 자리를 바꾸기 전에 작년 자리에 둘 것 = 바로 앞 기수의 초기이월과 계정별 거래처 값(extension/src/auto-lib.js yearSave).
  *  앞 기수 것을 못 받았거나 0원 목록만 받았어도 장부로 만들어 둔다: 여기서 끊기면 그 뒤 해의 거래처별 값을 만들 수 없다. 못 만들면 null. */
 export function openingToKeep(c: Captures, gisu: number): { list: Record<string, Part>; trades: Record<string, Part> } | null {
-  const gy = gisuYears(c), last = newest(entriesOf(c, OP).filter(isList)), y = last && openingYear(last, gy), g = last && openingPartGisu(last.key, last.part);
-  if (!y || !g) return null;
-  const o = openingAt(String(+y + gisu - 1 - +g), openingsByYear(c, (e) => openingYear(e, gy), () => null), journalsByYear(c));
+  const gy = gisuYears(c), y = gy(String(gisu - 1));
+  if (!y || !newest(entriesOf(c, OP).filter(isList))) return null;
+  const o = openingAt(y, openingsByYear(c, (e) => openingYear(e, gy), () => null), journalsByYear(c));
   const parts = (es: Entry[]) => Object.fromEntries(es.map((e) => [e.key, e.part]));
   if (!isReal(o.main)) return null;
   return { list: o.carried ? { [`bsflist_01&gisu=${gisu - 1}`]: o.main!.part } : parts(o.list), trades: parts(o.trades) };
