@@ -330,9 +330,10 @@ function dropCases(wl: OldLog): Worklog {
   const out: Worklog = { ...wl, cases: [], entries, todos: wl.todos.map(({ caseId: _c, ...t }) => t) };
   return { ...out, reports: caseReports(out, wl.entries) };
 }
-/** 확정 전 보고서에서 사안(c:<id>)으로 고른 업무·고친 줄을 그 사안 일지들의 줄기 열쇠로 옮긴다. 뺀 것은 모두 빼고, 고른 것·고친 문장은 하나에만 둔다. 확정본은 그대로. */
+/** 보고서에서 사안(c:<id>)으로 고른 업무·고친 줄을 그 사안 일지들의 줄기 열쇠로 옮긴다. 뺀 것은 모두 빼고, 고른 것·고친 문장은 하나에만 둔다.
+ *  확정한 내용(confirmed·items)은 그대로 두고, 사본을 만들 때 쓰는 고른 것·뺀 것·고친 줄은 확정본도 옮긴다. */
 function caseReports(wl: Worklog, old: OldEntry[]): Report[] {
-  const isCase = (k: string) => /^(?:[a-z]:)?c:/.test(k), hit = (r: Report) => !r.confirmed && [...(r.picks ?? []), ...(r.pickOff ?? []), ...Object.keys(r.edits ?? {})].some(isCase);
+  const isCase = (k: string) => /^(?:[a-z]:)?c:/.test(k), hit = (r: Report) => [...(r.picks ?? []), ...(r.pickOff ?? []), ...Object.keys(r.edits ?? {})].some(isCase);
   if (!wl.reports.some(hit)) return wl.reports;
   const keys = threadKeys(wl), mine = new Map<string, Entry[]>();
   for (const e of old) if (e.caseId && !e.deleted) mine.set(e.caseId, [...(mine.get(e.caseId) ?? []), e]);
@@ -345,7 +346,8 @@ function caseReports(wl: Worklog, old: OldEntry[]): Report[] {
     if (!hit(r)) return r;
     const edits: Report["edits"] = Object.fromEntries(Object.entries(r.edits ?? {}).filter(([k]) => !isCase(k)));
     for (const [k, e] of Object.entries(r.edits ?? {}).filter(([k]) => isCase(k))) {
-      const at = k.indexOf("c:"), refs = r.items.find((x) => x.key === k)?.refs, to = of(k.slice(at), (e) => !refs || refs.includes(e.id)).map((t) => k.slice(0, at) + t).filter((t) => !edits[t]);
+      const at = k.indexOf("c:"), refs = e.hide ? undefined : r.items.find((x) => x.key === k)?.refs, to = of(k.slice(at), (x) => !refs || refs.includes(x.id)).map((t) => k.slice(0, at) + t).filter((t) => !edits[t]);
+      // 고친 문장은 그 줄에 든 일지의 업무로만, 뺀 것은 나중에 더한 일지까지 그 사안의 모든 업무로.
       if (!to.length) edits[k] = e;   // 옮길 줄이 없으면 그대로 남긴다(「근거가 없어진 수정한 줄」)
       for (const t of e.hide ? to : to.slice(0, 1)) edits[t] = e;
     }

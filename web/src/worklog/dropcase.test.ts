@@ -2,6 +2,7 @@
 import { mergeWorklog } from "./store";
 import { describe, expect, it } from "vitest";
 import { readWorklog } from "./model";
+import { copyReport, freshReport, lines, yearWorks } from "./draft";
 
 const T = "2026-12-01T00:00:00.000Z";
 const e = (id: string, x: object = {}) => ({ id, date: "2026-12-01", area: "회계·증빙", text: `${id} 일`, qty: [], caseId: null, createdAt: T, updatedAt: T, ...x });
@@ -50,7 +51,7 @@ describe("예전 사안 풀기", () => {
   });
 });
 
-describe("확정 전 보고서에서 사안으로 고른 것·고친 것", () => {
+describe("보고서에서 사안으로 고른 것·고친 것", () => {
   const items = [{ key: "w:c:c", sec: "1", text: "묶음", refs: ["1", "2"] }];
   const r = (x: object) => ({ id: "r", kind: "year", start: "2026-01-01", end: "2026-12-31", version: 1, items, edits: {}, generatedAt: T, ...x });
   const base = { cases: [c("c")], entries: [e("1", { caseId: "c" }), e("2", { caseId: "c" }), e("3", { caseId: "c" }), e("4")], todos: [{ id: "t", title: "이음", fromEntry: "2", entryId: "3", createdAt: T, updatedAt: T }] };
@@ -61,6 +62,9 @@ describe("확정 전 보고서에서 사안으로 고른 것·고친 것", () =>
   it("뺀 줄은 모두 빠지고, 고친 문장은 첫 줄에 남는다", () => {
     const hide = read({ ...base, reports: [r({ edits: { "w:c:c": { text: "묶음", orig: "묶음", at: T, hide: true } } })] }).reports[0]!.edits;
     expect(Object.entries(hide).map(([k, v]) => [k, v.hide])).toEqual([["w:e:1", true], ["w:e:2", true]]);
+    // 보고서를 저장한 뒤 그 사안에 더한 일지(refs 에 없음)도 뺀다: 뺐던 사안의 나머지 일지가 다시 나오던 것(검토 지적).
+    const late = read({ ...base, reports: [r({ items: [{ ...items[0]!, refs: ["1"] }], edits: { "w:c:c": { text: "묶음", orig: "묶음", at: T, hide: true } } })] });
+    expect(lines(freshReport(late.reports[0]!, late, T)).filter((l) => !l.hidden && /^[wslo]:/.test(l.item.key)).flatMap((l) => l.item.refs)).toEqual(["4"]);
     const text = read({ ...base, reports: [r({ edits: { "w:c:c": { text: "고침", orig: "묶음", at: T } } })] }).reports[0]!.edits;
     expect(Object.entries(text).map(([k, v]) => [k, v.text])).toEqual([["w:e:1", "고침"]]);
   });
@@ -75,8 +79,11 @@ describe("확정 전 보고서에서 사안으로 고른 것·고친 것", () =>
     const w = read({ ...base, entries: [e("1", { caseId: "c", date: "2026-12-01" }), e("2", { caseId: "c", date: "2027-01-05" })], todos: [], reports: [r({ picks: ["c:c"] })] });
     expect(w.reports[0]!.picks).toEqual(["e:1"]);
   });
-  it("확정본은 그대로 둔다", () => {
-    const x = r({ picks: ["c:c"], confirmed: { at: T, items, html: "그대로" } });
-    expect(read({ ...base, reports: [x] }).reports[0]).toEqual(x);
+  it("확정한 내용은 그대로 두고, 사본을 만들면 뺀 업무·고친 문장·고른 업무가 이어진다", () => {
+    const copy = (x: object) => { const w = read({ ...base, reports: [r({ confirmed: { at: T, items, html: "그대로" }, ...x })] }), old = w.reports[0]!; expect([old.confirmed, old.items]).toEqual([{ at: T, items, html: "그대로" }, items]); return [copyReport(old, w, "r2", T), w] as const; };
+    const [none, w] = copy({ picks: [], pickOff: ["c:c"] }), y = yearWorks(w, none.start, none.end, none.picks, none.pickAll, none.pickOff);
+    expect([...y.on, ...y.fill].map((x) => x.key)).toEqual(["e:4"]);
+    expect(copy({ picks: ["c:c"] })[0].picks).toEqual(["e:2"]);
+    expect(lines(copy({ edits: { "w:c:c": { text: "묶음", orig: "묶음", at: T, hide: true } } })[0]).filter((l) => !l.hidden && /^[wslo]:/.test(l.item.key)).flatMap((l) => l.item.refs)).toEqual(["4"]);
   });
 });
