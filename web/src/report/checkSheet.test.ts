@@ -92,6 +92,10 @@ describe("점검 펼침", () => {
     expect(checkBody(model([]), "chk-없음")).toBeNull();
     expect(body({ status: "ok", title: "나", detail: "없음" })).not.toContain("check-rows");
   });
+  it("날짜는 휴대폰에서도 줄표에서 끊기지 않음(전표번호는 다음 줄로 갈 수 있음)", () => {
+    const r = first(body({ status: "fail", title: "가", detail: "1건", rows: [{ 거래처: "거래처 하나 둘 셋", "낸 전표": "2026-10-27 00007", "금액(원)": 1000 }] }));
+    expect(r).toContain('<td><span class="nowrap">2026-10-27</span> 00007</td>');
+  });
   it("건별 표: 고르기 칸은 맨 앞, 보기는 첫 칸 글 링크, 처리는 오른쪽 끝 글 단추(사용자 2026-12-07 시안)", () => {
     const h = body({ status: "fail", title: "가", detail: "2건", rows: [seenRow("a", 1000), { 날짜: "2026-10-06", 전표: "12", "금액(원)": 2000, _seen: "b", _sig: "2", _look: "b" }] }), r = first(h);
     expect(r).toMatch(/^<tr><td class="c-pick"><input type="checkbox" class="seen-pick"/);

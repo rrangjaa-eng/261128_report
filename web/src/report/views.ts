@@ -12,6 +12,7 @@ import { renderRequests } from "./requestSheet";
 import { renderClients } from "./clientSheet";
 import { renderChecks } from "./checkSheet";
 import { table, type ViewState } from "./docs";
+import { openFails } from "../calc/advice";
 import { amt, wonT } from "../calc/money";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
@@ -26,7 +27,7 @@ const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 
 /** cash: 자금 부분(cashSheet.ts), pl: 월별 손익(plSheet.ts), proj: 프로젝트(projSheet.ts), income: 입금 예정(incomeSheet.ts), req: 지급 요청(requestSheet.ts), client: 거래처(clientSheet.ts), check: 자료 점검(checkSheet.ts). 사이트는 주간·월간 보고와 같은 모델로 그린 것을 넘긴다. */
 export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo", cash = renderCash(m, st), pl = renderPl(m, m, null), proj = renderProj(m, m), income = renderIncome(m), req = renderRequests(m, st), client = renderClients(m), check = renderChecks(m)): string {
-  const fails = m.checks.filter((c) => c.status === "fail");
+  const fails = openFails(m.checks);
 
   // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
   const adv = [...m.advice].sort((a, b) => LEVEL_ORDER[a.level ?? "확인"] - LEVEL_ORDER[b.level ?? "확인"]);

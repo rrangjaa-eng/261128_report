@@ -1,7 +1,7 @@
 // 자료 › 자료 점검(#data/checks) 표 한 장(승인 목업 2026-12-27): 내가 할 것(노란 줄) · 기다리면 맞춰지는 것 · 맞는 것. 줄을 누르면 건별 표와 처리.
 // 무엇이 맞지 않는지는 점검(fromCalc.ts)이, 물어볼 것인지는 판단 결과(calc/judge.ts)가 정한다. 여기서는 읽고 묶어 그리기만 한다.
-import { CHECK_STATE } from "../checkState";
-import { failedChecks, judgeCheck } from "../calc/advice";
+import { CHECK_INSIDE, CHECK_STATE } from "../checkState";
+import { failedChecks, insideOf, judgeCheck, openFails } from "../calc/advice";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
 import { REOPENED, type Verdict } from "../calc/judge";
 import { amt, cnt, hitWonHead, unknownNote } from "../calc/money";
@@ -16,7 +16,7 @@ import { caret, ghName, nTd, pair, sheetBox, type Span, tTd, th } from "./sheet"
 export const CHECK_SHEET = "r-o-check";
 /** 본인이 직접 정한 것(되돌리기)만 모은 점검. 견주는 점검이 아니라 옆 단추의 표로 보인다. */
 const MINE = "직접 정한 것";
-const COLS = 6, SIDES = ["내가 할 것", "기다리면 맞춰지는 것", "맞는 것"] as const, RESULTS = { fail: 0, unknown: 1, ok: 2 } as const;
+const COLS = 6, SIDES = ["내가 할 것", "기다리면 맞춰지는 것", "맞는 것"] as const, RESULTS = { fail: 0, unknown: 1, inside: 2, ok: 3 } as const;
 type Row = NonNullable<Check["rows"]>[number];
 
 /** 줄마다의 처리 단추(고치기·되돌리기·파일 업로드·지금 모으기·확인함·다시 열기·할 일로). 「보기」는 첫 칸 글이라 여기 없다. */
@@ -48,14 +48,14 @@ const noteOf = (c: Check) => (c.brief ?? c.detail).split("\n").filter(Boolean).r
 export function renderChecks(m: ReportModel): string {
   const cs = m.checks.filter((c) => c.title !== MINE).sort((a, b) => RESULTS[a.status] - RESULTS[b.status]), mine = m.checks.find((c) => c.title === MINE)?.rows ?? [];
   const judged = new Map((m.judged ?? []).filter((j) => j.topic === "점검").map((j) => [j.target, j as Verdict])), failed = failedChecks(cs);
-  const fails = cs.filter((c) => c.status === "fail").length;   // 위 메뉴 배지와 같은 수
+  const fails = openFails(cs).length;   // 위 메뉴 배지와 같은 수
   let asks = 0;
   const row = (c: Check): string => {
     const v = judged.get(c.title) ?? judgeCheck(c, [], failed), x = chkRef(c.title), name = c.label ?? c.title, ok = c.status === "ok", rows = c.rows?.length ?? 0;
-    const side = v.state === "물어볼 것" ? 0 : ok && c.title !== WATCHING ? 2 : 1, n = ok && side === 2 ? 0 : rows, sum = side === 2 ? null : amountOf(c), todo = ok ? [] : toDo(c), note = v.rule === "check-part" ? v.why : noteOf(c), state = CHECK_STATE[c.status];
+    const side = v.state === "물어볼 것" ? 0 : ok && c.title !== WATCHING ? 2 : 1, n = ok && side === 2 ? 0 : rows, sum = side === 2 ? null : amountOf(c), todo = ok ? [] : toDo(c), note = v.rule === "check-part" ? v.why : noteOf(c), inside = insideOf(c, failed), state = inside ? CHECK_INSIDE : CHECK_STATE[c.status];
     if (!side) asks++;
     const acts = todo.length > 1 ? `<button type="button" class="btn sm" data-xopen="${esc(x)}">${cnt(todo.length)}건 처리</button>` : todo.length ? actsOf(todo[0]!, "btn sm").slice(0, 2).join("") : "";
-    const attrs = ftAttrs({ q: `${state} ${name} ${c.title} ${note} ${c.detail}`, s: { name, n, amt: sum?.sum ?? null }, by: { side: `${side}|${SIDES[side]}`, result: `${RESULTS[c.status]}|${state}` } });
+    const attrs = ftAttrs({ q: `${state} ${name} ${c.title} ${note} ${c.detail}`, s: { name, n, amt: sum?.sum ?? null }, by: { side: `${side}|${SIDES[side]}`, result: `${RESULTS[inside ? "inside" : c.status]}|${state}` } });
     return pair(esc(x), `<td title="${esc(name)}">${caret(esc(name), esc(x))}</td>${tTd("닿는 보고", reachOf(c.title))}${nTd("걸린 건수", rows || ok ? `${cnt(n)}건` : "—")}${nTd("걸린 금액", sum === null ? "—" : sum.sum === null ? `모름 ${cnt(sum.unknown)}건` : amt(sum.sum) + unknownNote(sum.unknown))}<td class="wy" title="${esc(note)}"><span class="chk-why">${ok ? "" : `<b>${state}</b> `}${esc(note)}${ok && rows && side === 2 ? ` <small>펼치면 ${cnt(rows)}건</small>` : ""}</span></td><td class="act" data-l="처리">${acts}</td>`,
       COLS, "", `${attrs} id="r-${esc(x)}" data-check="${esc(c.title)}"`, side ? "" : "nd");
   };
@@ -63,7 +63,7 @@ export function renderChecks(m: ReportModel): string {
   const table = `<table class="csh csh-t csh-chk"><thead><tr>${th(ftSort("맞춰 본 것", "name", 1))}${th("닿는 보고", "t")}${th(ftSort("걸린 건수", "n"), "n")}${th(ftSort("걸린 금액", "amt"), "n")}${th("확인할 것과 까닭", "wy")}${th("", "act")}</tr></thead><tbody>${body}</tbody></table>`, why = `<p class="meta">걸린 금액은 건마다 차이(차이 칸이 없으면 그 건의 금액)를 부호 없이 더한 값입니다. 여기서 처리해도 장부는 바뀌지 않고, 「${MINE}」에서 되돌립니다.</p>`;
   const spans: Span[] = [{ k: "check", name: "맞춰 본 결과", title: "장부와 자료를 맞춰 본 결과",
     lead: asks ? `확인할 것 ${cnt(asks)}가지${fails ? `(그중 불일치 ${cnt(fails)}개)` : ""}가 남았습니다. 나머지는 기다리면 맞춰지거나 이미 맞습니다.` : `${cnt(cs.length)}가지 모두 맞거나, 기다리면 맞춰집니다.`,
-    html: ftWrap("check", { find: "점검 이름·내용", ph: "점검 이름·내용 찾기", by: { options: [{ k: "side", label: "할 일" }, { k: "result", label: "결과" }], shut: [`2|${SIDES[2]}`, `2|${CHECK_STATE.ok}`], head: `<tr class="ft-gh sum">${ghName("가지")}<td colspan="${COLS - 1}"></td></tr>` } }, table) + why }];
+    html: ftWrap("check", { find: "점검 이름·내용", ph: "점검 이름·내용 찾기", by: { options: [{ k: "side", label: "할 일" }, { k: "result", label: "결과" }], shut: [`2|${SIDES[2]}`, `${RESULTS.ok}|${CHECK_STATE.ok}`], head: `<tr class="ft-gh sum">${ghName("가지")}<td colspan="${COLS - 1}"></td></tr>` } }, table) + why }];
   if (mine.length) spans.push(mineSpan(mine));
   return sheetBox(CHECK_SHEET, spans, "", "");
 }
@@ -92,7 +92,7 @@ function hitRows(c: Check): string {
     const k = kind.get(h), v = r[h], text = String(v ?? "");
     if (k === "n") return `<td class="n">${typeof v === "number" ? amt(v) : ""}</td>`;
     if (!i && r._look) return `<td class="c-look"><button type="button" class="link-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""} title="누르면 원자료 보기">${esc(text || "보기")}</button></td>`;
-    return k ? `<td class="${k}" title="${esc(text)}">${esc(text)}</td>` : `<td>${esc(text)}</td>`;
+    return k ? `<td class="${k}" title="${esc(text)}">${esc(text)}</td>` : `<td>${esc(text).replace(/\d{4}-\d\d-\d\d/g, `<span class="nowrap">$&</span>`)}</td>`;   // 휴대폰에서 날짜가 줄표에서 끊기지 않게
   };
   const pick = (r: Row) => `<td class="c-pick">${r._seen ? `<input type="checkbox" class="seen-pick" aria-label="선택" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">` : ""}</td>`;
   const bar = many ? `<div class="seen-bar no-print"><label><input type="checkbox" class="seen-pick-all"> 모두 선택</label><button type="button" class="btn sm" data-seen-many disabled>선택한 것 확인함</button></div>` : "";

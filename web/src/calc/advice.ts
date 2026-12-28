@@ -54,12 +54,18 @@ function judgeAging(t: NonNullable<AdviceInput["receivables"]>[number]): Verdict
 }
 
 /** 맞지 않는 점검: 제목 → 화면에 보일 이름. */
-export const failedChecks = (cs: NonNullable<AdviceInput["checks"]>) => new Map(cs.filter((c) => c.status === "fail").map((c) => [c.title, c.label ?? c.title]));
+export const failedChecks = (cs: readonly PartCheck[]) => new Map(cs.filter((c) => c.status === "fail").map((c) => [c.title, c.label ?? c.title]));
+type PartCheck = Pick<NonNullable<AdviceInput["checks"]>[number], "title" | "label" | "status" | "partOf">;
+/** 더 넓은 점검의 일부만 다시 보는 점검인데 그 넓은 점검도 맞지 않으면 그 이름(같은 줄이 이미 거기에 들어 있음). 아니면 undefined. */
+export const insideOf = (c: PartCheck, failed: ReadonlyMap<string, string>): string | undefined => (c.status === "fail" && c.partOf ? failed.get(c.partOf) : undefined);
+/** 불일치로 셀 점검(이 한 곳): 메뉴·자료 표·점검 표·보고 전 확인표가 모두 이 수를 쓴다. 넓은 점검에 이미 든 것은 또 세지 않는다. */
+export function openFails<T extends PartCheck>(cs: readonly T[]): T[] { const failed = failedChecks(cs); return cs.filter((c) => c.status === "fail" && !insideOf(c, failed)); }
 /** 점검 한 줄의 판단. 점검 표(report/checkSheet.ts)도 판단 뒤에 더해진 점검을 같은 규칙으로 본다. */
 export function judgeCheck(c: NonNullable<AdviceInput["checks"]>[number], holds: readonly Hold[], failed: ReadonlyMap<string, string>): Verdict {
   if (c.status === "ok") return done("check-ok", "맞습니다.");
   if (c.held) return unsure("held", c.held);
-  if (c.status === "fail" && c.partOf && failed.has(c.partOf)) return done("check-part", `「${failed.get(c.partOf)}」 점검이 같은 줄을 이미 묻습니다.`);
+  const inside = insideOf(c, failed);
+  if (inside) return done("check-part", `「${inside}」 점검이 같은 줄을 이미 묻습니다.`);
   // 자료가 오래됐다·빠졌다는 말은 보류 줄이 이미 했으므로 같은 자료·같은 까닭이면 또 묻지 않는다.
   if (sameAsHold(c, holds)) return unsure("held", SAME_AS_HOLD);
   if (c.status === "fail") return ask("check-fail", `정합성 점검 「${c.label ?? c.title}」${iGa(c.label ?? c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.`);
