@@ -108,7 +108,7 @@ const accStore: AccountStore = {
 };
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => {
   // 팀 목표가 바뀌면 결산이 올해 전망(목표 합)을 다시 세므로, 이 칸이 먼저 쓴 옛 전망이면 한 번 더 그린다(대표 연간·팀장 보고가 옛 목표로 남지 않게).
-  void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.show(own.state().captures).catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); reportsChanged(); } return pushForecast(); });
+  void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.refresh().catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); reportsChanged(); } return pushForecast(); });
   }, payChecks,
   () => taxForReport(closingModel?.schedule ?? []), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlooks ?? []);   // 결산 화면이 어느 해를 보여도 대표 보고는 보고하는 해의 전망
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
@@ -128,7 +128,7 @@ const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
 });
 document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
-mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!], own.checkProof);
+mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!], own.checkProof, own.readyRef);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
 const today = mountTodo(document.getElementById("today-list")!, {
   finish: (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)),
@@ -266,10 +266,12 @@ function showPrintPick(page: HTMLElement) {
   const b = page.querySelector<HTMLElement>("[data-print-pick]");
   if (b) b.hidden = page.id === "page-results" && !["pl", "cost"].includes(PRINT_NOW[page.id]!() ?? "");
 }
+let dataOld = false;   // 자료 표에 안 보여서 그리지 않은 새 내용이 있음(drawData)
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page, kept) => { window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
+  ownPartOf: own.partOf,
+  onShow: (page, kept) => { if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -498,6 +500,8 @@ const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
 });
 let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
 function drawData() {
+  dataOld = $("sources").closest<HTMLElement>(".page")!.hidden;
+  if (dataOld) return;   // 안 보는 표는 볼 때 그린다(onShow)
   if (document.getElementById("data-sheet")) dataSheet.redraw();
   else { const back = dataSheet.hold(); $("sources").innerHTML = dataSheet.fresh(); back(); }
   uploadPage?.draw();
@@ -751,6 +755,7 @@ async function start() {
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
     monthModel: () => reportPage.nowModel("month"),
+    monthReady: () => reportPage.monthReady(),
     closing: () => closingModel, taxSoon: () => closing.taxes()?.soon ?? null,
     todo: (key, title) => worklog.update((wl) => {
       if (wl.todos.some((x) => !x.deleted && !x.doneOn && x.fromCheck === key)) return wl;

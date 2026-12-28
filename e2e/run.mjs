@@ -382,6 +382,17 @@ async function withExtension(vp) {
     await type("pr_heads", "3.4"); await is("소수를 직접 고침", { pr_heads: "3.4", pr_youth: "1.5" });
     for (const k of ["pr_base", "pr_heads", "pr_youth"]) await type(k, "");
     await is("비움", { pr_base: "", pr_heads: "", pr_youth: "" });
+    // 다시 계산하는 사이에 적기 시작한 글은 지워지지 않는다(계산을 쉬어 가며 하므로 그사이 적을 수 있다, 2026-12-28).
+    await page.locator("#closing [data-csv-open]").click();
+    await page.locator("dialog.csv-dialog [data-csv-file]").setInputFiles({ name: "법인세신고.csv", mimeType: "text/csv", buffer: Buffer.from(`연도,구분,과세표준,상시근로자수,청년등상시근로자수\n${year},확정,1000,2.25,1.5\n`) });
+    await page.locator("dialog.csv-dialog [data-csv-apply]").waitFor();
+    await page.evaluate(() => { document.querySelector("dialog.csv-dialog [data-csv-apply]").click(); const f = document.querySelector('#closing [data-set-value="bg_growth"]'); f.value = "7"; f.dispatchEvent(new Event("input", { bubbles: true })); });
+    await page.waitForTimeout(1500);
+    const kept = await page.evaluate(() => document.querySelector('#closing [data-set-value="bg_growth"]').value);
+    if (kept !== "7") problems.push(`파일을 넣고 다시 계산하는 사이 적은 글이 지워짐: ${JSON.stringify(kept)}`);
+    await is("그 파일 값", { pr_base: "1,000", pr_heads: "2.25" });
+    await val("bg_growth").locator("input").fill(""); await val("bg_growth").locator("input").press("Tab"); await page.waitForTimeout(800);
+    for (const k of ["pr_base", "pr_heads", "pr_youth"]) await type(k, "");
   });
   // 서류 일곱과 정한 값: 표가 화면 너비 안에 다 들어간다(휴대폰에서 오른쪽 칸이 잘리지 않게).
   await step(`손익·세금 · ${vp.name} · 표가 화면 너비 안에`, page, log, async (problems) => {
@@ -454,6 +465,7 @@ async function withExtension(vp) {
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
   await costSheet(page, log, vp);
+  await ownLazy(page, log, vp);
   await gapTarget(page, log, vp);
   await clientSheet(page, log, vp);
   await manualOut(page, log, vp);
@@ -902,6 +914,34 @@ async function gapTarget(page, log, vp) {
     await page.locator('[data-ft="gap"] .ft-q').fill("없는 말"); await page.waitForTimeout(200);   // 맞는 줄이 없게 찾는다
     await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(500);
     if (!await page.evaluate((r) => !!document.getElementById(`r-${r}`)?.offsetParent, id)) problems.push(`찾기를 걸어 둔 채 찾아간 줄 ${id} 이 접힌 묶음에 숨음`);
+  });
+}
+
+/** 본인 확인표는 보는 부분만 그린다(2026-12-28 느림 고침). 열어 둔 화면에 적던 값은 다른 화면에서 저장해 다시 그려져도 남고, 근거 서랍은 안 연 화면의 줄도 연다. */
+async function ownLazy(page, log, vp) {
+  await step(`본인 확인표 · ${vp.name} · 보는 부분만 그리기`, page, log, async (problems) => {
+    const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(300); };
+    const drawn = () => page.evaluate(() => [...document.querySelectorAll("#own .opart[data-opart]:not([data-opart=todo])")].filter((d) => d.firstElementChild).map((d) => d.dataset.opart).join());
+    const save = async (v) => { await page.evaluate((x) => { const f = document.querySelector("#own-set"); f.querySelector("[name=minCash]").value = x; f.requestSubmit(); }, v); await page.waitForTimeout(700); };
+    await go("#money/cash"); await save("1,000");
+    if (await drawn() !== "cash") problems.push(`자금만 보는데 그린 부분: ${await drawn()}`);
+    await go("#results/proj");
+    if (await drawn() !== "cash,proj") problems.push(`프로젝트를 연 뒤 그린 부분: ${await drawn()}`);
+    const typed = await page.evaluate(() => { const i = document.querySelector("#own-targets input[name]"); if (!i) return null; i.value = "77"; return i.name; });
+    if (!typed) { problems.push("팀 목표 칸이 없어 적던 값을 시험하지 못함"); return; }
+    await go("#money/cash"); await save("2,000"); await save("");
+    if (await drawn() !== "cash") problems.push(`저장한 뒤 그린 부분: ${await drawn()}`);
+    await go("#results/proj");
+    const kept = await page.evaluate((n) => { const i = document.querySelector(`#own-targets input[name="${n}"]`), v = i?.value; if (i) i.value = i.defaultValue; return v; }, typed);
+    if (kept !== "77") problems.push(`다른 화면에서 저장하니 적던 팀 목표가 사라짐(${kept})`);
+    // 아직 안 연 부분의 줄도 주소와 근거 서랍으로 열린다
+    const ref = await page.evaluate(() => [...document.querySelectorAll('#r-o-proj tr[id^="r-gap-"]')].at(-1)?.id.slice(2) ?? null);
+    await go("#money/cash"); await save("3,000"); await save("");
+    if (!ref) { problems.push("차이 줄이 없어 서랍을 시험하지 못함"); return; }
+    await page.evaluate((r) => { const a = document.createElement("a"); a.href = `#own/${r}`; a.id = "e2e-ref"; document.querySelector("#own .opart:not([hidden])").append(a); a.click(); a.remove(); }, ref); await page.waitForTimeout(300);
+    const dr = await page.evaluate(() => ({ open: document.querySelector("#proof-drawer").classList.contains("open"), text: document.querySelector("#proof-drawer .drawer-b").textContent.length, hash: location.hash }));
+    if (!dr.open || !dr.text || dr.hash !== "#money/cash") problems.push(`안 연 화면의 줄이 근거 서랍에 안 열림(${JSON.stringify(dr)})`);
+    await page.keyboard.press("Escape");
   });
 }
 

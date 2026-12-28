@@ -5,6 +5,7 @@
 import type { Captures } from "./localstore";
 import type { CheckFixes } from "./calc/fixes";
 import { failed } from "./failNote";
+import { pacer } from "./slowly";
 
 /** 무엇이 바뀌었나. data=모은 자료(수집·엑셀 올리기·백업 되살리기), fixes=점검에서 직접 정한 것,
  *  settings=최소 보유현금·팀 목표, closing=결산 질문 답, payouts=금요일 출금 체크,
@@ -61,10 +62,11 @@ export function makeRecalc(steps: Step[], get: () => { all: Captures | null; fix
   const runOnce = async (change: Change, skip: string[]): Promise<string[]> => {
     const { all, fixes } = get();   // 차례가 왔을 때의 최신 자료·직접 정한 것
     if (!all) return [];
-    const ran: string[] = [];
+    const ran: string[] = [], rest = pacer();
     for (const s of steps) {
       if (skip.includes(s.name) || !NEEDS[s.name]!.includes(change)) continue;
       try { await s.run({ all, fixes, change }); ran.push(s.name); } catch (e) { failed(`「${s.name}」 화면을 다시 계산하지 못했습니다`)(e); }
+      await rest();   // 단계 사이에 메뉴 누름을 먼저 받는다
     }
     return ran;
   };

@@ -11,6 +11,7 @@
 | `web/src/shell.ts` | 위 메뉴 한 줄(`MENUS`: 현황 · 보고서 · 업무일지 · 자금 · 손익·세금 · 프로젝트 · 자료, 사용자 승인 2026-12-25)과 쪽(`PAGES` 8개)·주소 규칙. 손익·세금 = 월별 손익·비용표·결산·세금·경영 살핌. 첫 화면 `#today` 는 주간 보고 전 확인표, `#today/month` 는 월간(`web/src/report/readiness.ts`, 숫자는 대표 보고 모델 그대로), `#today/todo` 는 그 밖의 할 일(줄은 `web/src/today.ts`·`homeJudge.ts`, 표는 `web/src/todoSheet.ts`). 메뉴는 여기서 정한다. |
 | `web/src/pager.ts` | 긴 표·목록 공용 부품(쪽 없이 이어 보기: 화면에서만 숨기는 표시 `shut-off`·`more-off`, 휴대폰 「15건 더 보기」 `moreButton`, 딸린 줄 `tailRows`). `filterTable`·`secTabs` 가 모두 이것을 쓴다. |
 | `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
+| `web/src/slowly.ts` | 긴 계산을 나눠 돌리는 한 곳(`job`: 뒤에서는 쉬어 가며, 급하면 이어서 끝냄). 보고 계산·결산 계산이 쓴다. 규칙은 `docs/rules/screens.md` 「빠른 움직임」. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
 | `web/src/calc/judge.ts` · `web/src/homeJudge.ts` | 확인할 것의 판단 한 곳. 대상마다 끝남·지켜보는 중·물어볼 것·판단 못 함과 까닭. 규칙은 주제별 계산 파일에 한 벌씩(`docs/rules/data.md` 「판단은 한 곳」). 화면 코드에서 다시 따지지 않는다. |
 | `web/src/calc/how.ts` | 이유·설명을 그리는 한 곳(셈은 표 `howTable`·`howBox`, 이어 쓴 글은 문장마다 한 줄 `say`·`sayHtml`, 만드는 쪽은 `linesOf` 로 문장마다 넘김). 쓰는 때는 `docs/design/STANDARD.md` 4절, 어기면 `calc/how.guard.test.ts` 가 막는다. |

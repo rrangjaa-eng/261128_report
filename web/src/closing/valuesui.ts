@@ -6,7 +6,7 @@ import { cnt, wonT } from "../calc/money";
 import { dropCleared, type ClosingModel } from "./build";
 import { corpTaxCsvAnswers, creditSettingsAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, oldFileKind, shareholderCsvAnswers } from "./oldinput";
 import { addHolder, dropHolder, findValues, isNumeric, missingAmount, setValue, valuesDiff, type ValueChange, type ValueItem, type ValueSet } from "./values";
-import { isEdited, markSaved } from "../report/sheet";
+import { isEdited, markSaved, sentFields } from "../report/sheet";
 import { toast } from "../toast";
 
 type Answers = Record<string, unknown>;
@@ -78,8 +78,8 @@ export interface ValuesHost {
   now(): { year: number; model: ClosingModel; answers: Answers; values: ValueItem[] } | null;
   /** year 해의 답을 고쳐 저장한다. */
   save(year: number, change: (a: Answers) => void): Promise<void>;
-  /** 저장된 답으로 다시 계산해 그린다. 저장하지 않은 칸의 글은 남긴다("all" 이면 버린다). */
-  redraw(done?: "all"): Promise<void>;
+  /** 저장된 답으로 다시 계산해 그린다. 저장하지 않은 칸의 글은 남긴다. sent = 보낸 값(sentFields). */
+  redraw(sent?: () => void): Promise<void>;
   getStore(k: string): Promise<unknown>;
   setStore(k: string, v: unknown): Promise<void>;
 }
@@ -115,7 +115,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
   for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, up, true);
   const released = async () => { for (let i = 0; down && i < 25; i++) await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setTimeout(r, 0)); };
   /** 저장하고 다시 그린다. 저장에 실패하면 답이 아닌 저장 값도 앞 값으로 돌리고 false. */
-  const write = async (year: number, change: (a: Answers) => void, store: Record<string, unknown>, done?: "all"): Promise<boolean> => {
+  const write = async (year: number, change: (a: Answers) => void, store: Record<string, unknown>, sent?: () => void): Promise<boolean> => {
     const old: [string, unknown][] = [];
     try {
       for (const [k, v] of Object.entries(store)) { old.push([k, await host.getStore(k)]); await host.setStore(k, v ?? null); }
@@ -127,11 +127,11 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
       return false;
     }
     await released();
-    try { await host.redraw(done); } catch { toast("저장했지만 화면을 다시 계산하지 못했습니다. 새로고침해 주세요."); return false; }
+    try { await host.redraw(sent); } catch { toast("저장했지만 화면을 다시 계산하지 못했습니다. 새로고침해 주세요."); return false; }
     return true;
   };
   /** 저장 한 길: 바꾸고, 달라진 것을 말하고, 되돌릴 수 있게 한다. 해는 고친 그 순간의 해, 목록은 차례가 왔을 때의 것. 되돌리기도 그 해에 한다. 저장했으면 true. */
-  const commit = (change: (a: Answers, vs: ValueItem[]) => void, words: (b: ClosingModel, a: ClosingModel, now: { answers: Answers; values: ValueItem[] }) => string, store: Record<string, unknown> = {}, done?: "all") => {
+  const commit = (change: (a: Answers, vs: ValueItem[]) => void, words: (b: ClosingModel, a: ClosingModel, now: { answers: Answers; values: ValueItem[] }) => string, store: Record<string, unknown> = {}, sent?: () => void) => {
     const at = host.now();
     let ok = false;
     return inOrder(async () => {
@@ -140,7 +140,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
       // 되돌릴 것은 이 저장이 바꾼 값뿐이다: 저장 직전 값과 견준다(화면과 견주면 그사이 다른 탭에서 고친 값·결산할 해까지 되돌린다).
       let before: Answers = {}, keys: string[] = [];
       for (const k of Object.keys(store)) oldStore[k] = await host.getStore(k);
-      ok = await write(at.year, (x) => { before = { ...x }; change(x, b.values); keys = valuesDiff(before, x, b.values).map((c) => c.key); }, store, done);
+      ok = await write(at.year, (x) => { before = { ...x }; change(x, b.values); keys = valuesDiff(before, x, b.values).map((c) => c.key); }, store, sent);
       const a = host.now();
       if (!ok || !a) return;
       toast(a.year === at.year ? words(b.model, a.model, a) : `${at.year}년 결산에 저장했습니다.`, keys.length || Object.keys(store).length
@@ -225,7 +225,7 @@ ${xs.length ? `<table class="fs"><thead><tr><th>정한 값</th><th class="n">지
     dlg.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       if (t.closest("[data-csv-close]")) dlg.close();
-      else if (t.closest("[data-csv-apply]") && got) { const g = got, n = t.textContent!.replace(/ 넣기$/, ""); dlg.close(); void commit((a) => applyPlan(g, a), () => `값 ${n}를 넣고 다시 계산했습니다.`, g.store, "all"); }
+      else if (t.closest("[data-csv-apply]") && got) { const g = got, n = t.textContent!.replace(/ 넣기$/, ""); dlg.close(); void commit((a) => applyPlan(g, a), () => `값 ${n}를 넣고 다시 계산했습니다.`, g.store, sentFields(el, el)); }
     });
     dlg.showModal();
   }

@@ -115,6 +115,8 @@ export interface ShellHooks {
   /** 본인 확인표 덩어리(#own)와 부분 바꾸기 */
   ownEl: HTMLElement;
   setOwnPart(p: OwnPart): void;
+  /** #own/<항목>이 든 부분(ownPage.ts partOf). */
+  ownPartOf(ref: string): OwnPart | null;
   /** 그 화면이 보이게 된 뒤(높이 고정 칸 다시 맞추기). kept = 메뉴로 돌아왔고 그 화면이 이 주소에 이미 자리 잡고 있다: 그 뒤 펴고 고른 것을 그대로 둔다. */
   onShow(page: HTMLElement, kept: boolean): void;
   /** 일지 적기 열기 */
@@ -128,7 +130,7 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = docum
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
 
 export function mountShell(h: ShellHooks) {
-  const ownPartOf = (ref: string): OwnPart | null => (h.ownEl.querySelector<HTMLElement>(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart) ?? null;
+  const { ownPartOf } = h;
   let cur: Route = { page: "today", pane: "sum" };
   const badges: Badges = {};
   /** 메뉴를 고를 때(위 메뉴 줄·자료 단추·숫자 키) 갈 주소: 그 메뉴에서 마지막에 본 곳(제안 7).

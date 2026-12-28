@@ -1,6 +1,7 @@
 // 본인 확인표와 월간 보고가 같은 자료·같은 기준일이면 달(focus)과 상관없는 무거운 계산은 한 번만 한다(2026-12-04 되풀이 계산 고침).
 import { describe, it, expect, vi } from "vitest";
 import type { Captures } from "../localstore";
+import { emptyFixes, type CheckFixes } from "../calc/fixes";
 
 const calls: Record<string, number> = {};
 const counted = <T extends (...a: never[]) => unknown>(name: string, fn: T) => ((...a: Parameters<T>) => { calls[name] = (calls[name] ?? 0) + 1; return fn(...a); }) as T;
@@ -9,12 +10,14 @@ vi.mock("../calc/cashflow", async (orig) => { const m = await orig<typeof import
 vi.mock("../calc/inflow", async (orig) => { const m = await orig<typeof import("../calc/inflow")>(); return { ...m, expectedInflows: counted("expectedInflows", m.expectedInflows) }; });
 vi.mock("../calc/budget", async (orig) => { const m = await orig<typeof import("../calc/budget")>(); return { ...m, budgetOutlook: counted("budgetOutlook", m.budgetOutlook) }; });
 vi.mock("../calc/loans", async (orig) => { const m = await orig<typeof import("../calc/loans")>(); return { ...m, loanBooks: counted("loanBooks", m.loanBooks) }; });
+vi.mock("../calc/gapclues", async (orig) => { const m = await orig<typeof import("../calc/gapclues")>(); return { ...m, gapClues: counted("gapClues", m.gapClues) }; });
+vi.mock("../calc/minusbalance", async (orig) => { const m = await orig<typeof import("../calc/minusbalance")>(); return { ...m, minusBalances: counted("minusBalances", m.minusBalances) }; });
 vi.mock("./fromCalcParts", async (orig) => {
   const parts = await orig<typeof import("./fromCalcParts")>();
   return { ...parts, cashMovesIn: vi.fn(parts.cashMovesIn) };
 });
 const { cashMovesIn } = await import("./fromCalcParts");
-const { buildOwn } = await import("./fromCalc");
+const { buildOwn, buildOwnParts } = await import("./fromCalc");
 
 const at = "2026-12-04T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
@@ -41,7 +44,7 @@ describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함�
     for (const k of Object.keys(calls)) delete calls[k];
     buildOwn(c, "20261204", opts);
     buildOwn(c, "20261204", { ...opts, focus: "month" });
-    expect(calls).toEqual({ projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
+    expect(calls).toEqual({ gapClues: 1, minusBalances: 1, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
   });
   it("함께 써도 월간 보고·본인 확인표 숫자는 따로 만든 것과 같다", () => {
     const c = caps();
@@ -59,6 +62,30 @@ describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함�
     expect(calls.forecastMonths).toBe(2);
     expect(calls.projectResults).toBe(1);
   });
+  // 저장할 때 상관없는 것까지 다시 세던 것(2026-12-28 느림 고침). 확인함·계산서 답은 표시일 뿐이라 장부 계산을 바꾸지 않는다.
+  it("확인함·계산서 답을 저장하면 그 표시를 읽는 것만 다시 센다", () => {
+    const c = caps(), f = emptyFixes();
+    for (const k of Object.keys(calls)) delete calls[k];
+    buildOwn(c, "20261204", { ...opts, fixes: f });
+    buildOwn(c, "20261204", { ...opts, fixes: { ...f, seen: { "minus:x": { at } }, invoices: { P1: { answer: "done", sig: "x", at } } } });
+    expect(calls).toEqual({ gapClues: 2, minusBalances: 2, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
+  });
+  it("최소 보유현금만 바꾸면 장부를 다시 훑지 않는다", () => {
+    const c = caps();
+    for (const k of Object.keys(calls)) delete calls[k];
+    buildOwn(c, "20261204", opts);
+    buildOwn(c, "20261204", { ...opts, minCash: 7 });
+    expect(calls).toEqual({ gapClues: 1, minusBalances: 1, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
+  });
+  it.each(Object.entries({
+    trades: { B: { code: "1", name: "A", at } }, projects: { P1: { proNum: "7", at } }, payDates: { q1: { date: "20261218", at } }, planPairs: { "pay:q1": { key: "k", at } }, vouchers: { "pay:q1": { key: "20261120-2", at } },
+    amounts: { "pay:q1": { side: "ledger", request: 200, ledger: 300, at } }, seen: { "stale:pay:q1": { at, sig: "200" } }, invoices: { P1: { answer: "done", sig: "x", at } }, closed: { "gap:P1": { at, sig: "1" } },
+  }))("함께 쓴 뒤 직접 정한 것(%s)을 바꿔도 처음부터 센 것과 같다", (kind, v) => {
+    const withPay = () => ({ ...caps(), intranet_payments: { label: "지급요청", parts: { p: { at, rows: [{ 번호: "1", quo_num: "q1", 파트너: "B", 행사명: "[P1] 행사", 금액: "200", 등록일: "2026-11-15", 지급요청일: "2026-11-20", 관리팀: "수락완료", 대표: "수락완료" }] } } } }) as Captures;
+    const c = withPay(), fixes = { ...emptyFixes(), [kind]: v } as CheckFixes;
+    buildOwn(c, "20261204", { ...opts, fixes: emptyFixes() });
+    expect(buildOwn(c, "20261204", { ...opts, fixes })).toEqual(buildOwn(withPay(), "20261204", { ...opts, fixes }));
+  });
 });
 
 it("한 보고서 안에서 같은 달의 거래처별 입출금을 한 번만 집계한다", () => {
@@ -70,4 +97,14 @@ it("한 보고서 안에서 같은 달의 거래처별 입출금을 한 번만 �
   expect(new Set(periods).size).toBe(periods.length);
   expect(lastMonth.outTotal).toBe(200);
   expect(yearMonths.find((m) => m.month === lastMonth.month)?.out).toBe(lastMonth.outTotal);
+});
+
+describe("나눠 돌리는 계산(buildOwnParts)", () => {
+  it.each([undefined, "month"] as const)("한 번에 돌린 것과 같고 여러 번 쉰다(%s)", (focus) => {
+    const g = buildOwnParts(caps(), "20261204", { ...opts, ...(focus ? { focus } : {}) });
+    let n = 0, r = g.next();
+    while (!r.done) { n++; r = g.next(); }
+    expect(r.value).toEqual(buildOwn(caps(), "20261204", { ...opts, ...(focus ? { focus } : {}) }));
+    expect(n).toBeGreaterThan(8);   // 자료·자금·이익·팀·프로젝트·점검 묶음마다
+  });
 });

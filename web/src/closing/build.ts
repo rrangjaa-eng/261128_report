@@ -1,4 +1,5 @@
 // 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
+import { job } from "../slowly";
 import type { Captures } from "../localstore";
 import { creditNeedsConfirm, creditLawText } from "./creditlaw";
 import { cashStatementOf } from "./cashshare";
@@ -149,13 +150,15 @@ export interface ClosingExt { minCash?: number | null; forecast?: { low: { month
 
 // 같은 자료·같은 답·같은 바깥 값이면 무거운 계산은 한 번만 하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
 // 자금 전망(forecast)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단·유동성만 다시 한다.
-type Finish = NonNullable<ReturnType<typeof closingBase>>;
+type Finish = NonNullable<ReturnType<typeof closingBase> extends Generator<void, infer T, void> ? T : never>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 /** 결산 모델 + 해마다 전망(outlooks: 대표 보고가 보고하는 해의 것을 고름)·올해 법인세 예상 기록(thisYearEst)·고른 해인지(yearPicked).
  *  화면의 결산은 작년일 수 있다(1월 기본·1~5월 작년 고름). 모델 안의 값은 모두 그 한 해로 맞추고, 다른 해 값은 따로 둔다. */
-export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
+/** 결산 모델을 한 번에 만든다. 화면은 buildClosingParts 를 job(slowly.ts)으로 나눠 돌린다(같은 계산). */
+export const buildClosing = (c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) => job(buildClosingParts(c, stored, today, ext)).now();
+export function* buildClosingParts(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
   const cy = Number(today.slice(0, 4));
-  const { model, picked, ownNow } = pickClosing(c, stored, today, ext);
+  const { model, picked, ownNow } = yield* pickClosing(c, stored, today, ext);
   if (!model) return null;
   const cur = model.st.year === cy ? model : ownNow && ownNow.st.year === cy ? ownNow : null;
   const thisYearEst = cur ? estOf(cur) : null;
@@ -172,7 +175,7 @@ function estOf(m: ReturnType<Finish>) {
   return { year: m.st.year, basis: m.remain.to, method: m.remain.method, revenue: m.yearEnd.steps[0]?.amount ?? 0, pretax: m.yearEnd.pretax, base: m.yearEnd.base, payable: m.yearEnd.payable, dep: m.yearEnd.dep.year };
 }
 
-function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: ClosingExt): { model: ReturnType<Finish> | null; picked: number | null; ownNow: ReturnType<Finish> | null } {
+function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: ClosingExt): Generator<void, { model: ReturnType<Finish> | null; picked: number | null; ownNow: ReturnType<Finish> | null }, void> {
   const cy = Number(today.slice(0, 4)), py = cy - 1, month = Number(today.slice(4, 6));
   const taxLimit = receivedLimit(inputsFromCaptures(c, ext0.fixes ?? null).bookDay, today), ext: ClosingExt = { ...ext0, taxLimit };
   // 1월~올해 중간예납 기한(8/31, 쉬는 날이면 다음 영업일): 작년 분개장으로 작년을 한 번 더 결산한다(보는 해 한 곳, calc/viewyear.ts).
@@ -188,14 +191,14 @@ function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: C
   const picked0 = typeof stored.closingYear === "number" ? stored.closingYear : null;
   const picked = picked0 !== null && (!choices || choices.includes(picked0)) ? picked0 : null;
   const wantPrior = !!choices && choices.length > 1 && (picked === py || (picked === null && month === 1));
-  const prior0 = pc ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2) : null;
+  const prior0 = pc ? yield* buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2) : null;
   const prior = prior0 && prior0.st.year === py ? prior0 : null;
   // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
   const g = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`);
   const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: [...(g.how ?? []), ["근거", "작년 연말 추정", `올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없음`]] } } : ext2;
   // 작년을 보일 때도 올해 결산을 한 번 만들어 둔다(대표 보고 「올해 전망」·법인세 예상 기록은 올해 것, buildClosing outlooks·thisYearEst).
-  const ownNow = wantPrior ? buildClosingYear(c, withoutYear(stored), today, extOwn) : null;
-  const own = wantPrior ? null : buildClosingYear(c, stored, today, extOwn);
+  const ownNow = wantPrior ? yield* buildClosingYear(c, withoutYear(stored), today, extOwn) : null;
+  const own = wantPrior ? null : yield* buildClosingYear(c, stored, today, extOwn);
   const done = (model: ReturnType<Finish> | null) => ({ model, picked, ownNow });
   if (!pc) return done(own);
   if (own && own.st.year !== cy) return done(own);
@@ -212,22 +215,22 @@ function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: C
   }
   if (!due.length) return done(base);
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
-  return done(showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, extOwn, due));
+  return done(showPrior ? yield* buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : yield* buildClosingYear(c, stored, today, extOwn, due));
 }
 const withoutYear = (a: ClosingAnswers): ClosingAnswers => { const { closingYear: _y, ...rest } = a; return rest as ClosingAnswers; };
 
-function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
+function* buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): Generator<void, ReturnType<Finish> | null, void> {
   const { forecast = null, ...rest } = ext;
   const key = JSON.stringify([stored, today, rest]) + ruleStateText() + creditLawText();   // 세법 기준 확인·조문 기록이 바뀌어도 다시
   let byKey = baseMemo.get(c);
   if (!byKey) baseMemo.set(c, (byKey = new Map()));
   let fin = byKey.get(key);
   // 답을 고칠 때마다 쌓이지 않게 가장 오래된 것부터 지운다.
-  if (fin === undefined) { if (byKey.size >= 8) byKey.delete(byKey.keys().next().value!); fin = closingBase(c, stored, today, rest); byKey.set(key, fin); }
+  if (fin === undefined) { if (byKey.size >= 8) byKey.delete(byKey.keys().next().value!); fin = yield* closingBase(c, stored, today, rest); byKey.set(key, fin); }
   return fin ? fin(forecast, extraTaxes) : null;
 }
 
-function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt) {
+function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt) {
   // 점검에서 직접 이은 프로젝트·거래처도 쓴다(사용자 2026-12-02: 결산 계산에도 직접 이은 것을 쓴다).
   const inp = inputsFromCaptures(c, ext.fixes ?? null);
   if (!inp.journalRows.length) return null;
@@ -240,6 +243,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 장부를 받은 날 뒤는 모르는 날: 기준일도, 달이 끝났는지도 받은 날까지만 본다(2026-12-24).
   const limit = receivedLimit(inp.bookDay, today);
   const asOf = pickAsOf(lines.map((l) => l.date), limit, year);
+  yield;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   // 지금까지 손익·재무상태 = 장부에 넣은 그해 전표 전부(기준일 뒤 날짜로 미리 넣은 것도, 사용자 카드 2026-12-17). 위하고 결산자료입력·재무상태표와 같게.
   const st = statementsFrom(opening, lines, asOf, undefined, bookedTo(lines, asOf));
@@ -251,6 +255,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const stY = yearBasis.date === asOf && st.to === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
   // 남은 몫 예상(remaining.ts): 확정과 같은 날(st.to)까지 프로젝트별 장부 매출·원가와 장부에 없는 지급 요청을 다시 센다(인트라넷은 견적·실행가·지급 요청만 씀).
   // 작년 분개장은 여기서 한 번만 읽는다(점검 통과한 줄 lines, 손익에 쓰는 줄 book — calc/prev.ts).
+  yield;
   const prev = prevYearJournal(inp.prevJournalRows ?? null, st.year);
   const projects = parseProjects(inp.projectRows ?? []).items;
   let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [];
@@ -263,6 +268,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     budgetRows = budgetOutlook(res, projects, st.to).projects;
   }
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
+  yield;
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
   const remain = remainingForecast({ year: st.year, basis: yearBasis.date, asOf, to: st.to, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.book });
   // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(넣은 전표 전부) + 확보(위 남은 몫 예상, 인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다. 대표 보고가 이 값을 그대로 쓴다.
@@ -289,6 +295,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 감가상각비 한 해 금액: 직접 입력 > 고정자산관리대장(결산할 해에 받은 것만) > 장부로 계산 > 작년 장부.
   // 작년 분개장(위 prev)은 자산 취득 줄과 작년 상각비를 보는 데만 쓴다(올해 손익에 줄을 합치지 않음).
   const fa = inp.fixedAssets && inp.fixedAssets.year === st.year ? inp.fixedAssets.rows : null;
+  yield;
   const depChoice = chooseDepreciation({ year: st.year, manual: numA("depAnnual"), manualCar: numA("depCar"), ledgerRows: fa, lines, prevLines: prev.lines });
   if (prev.check.status === "fail") depChoice.checks.push("작년 분개장이 점검에서 어긋나 계산에 사용하지 않았습니다.");
   // 1월처럼 끝난 달이 없으면 연말 어림의 세무조정·감가상각 속도·주주 급여를 며칠 치 × 12달 대신 최근 1년 장부(작년 분개장 + 올해)로 센다
@@ -322,6 +329,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     .map((x) => ({ name: x.name, cost: x.cost, acquired: x.acquired, life: x.life ?? 0, annual: x.annual, before: x.before ?? 0 }));
   const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null, car, dep: { assets: depAssets },
     badDebt: { set: badDebtUse, allowance: bd.allowance, limit: bd.receivables * bd.rate } };
+  yield;
   const adjNow = taxAdjustments(st, lines, taxA);
   const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true, revenueYear, to: st.to });
   // 법인세 예상 조건은 한 벌: 연말 어림(oY)·지금까지(oN). 「장부대로라면」·영업외 뺀 기준도 같은 조건에 세무조정·수익만 달리한다.
@@ -360,6 +368,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     staff: facts && [0, 1, 2, 3].map((i) => staffYear(facts, { year: Y - i, upto: i ? 12 : closedM, first: firstOf(Y - i), exclude: shCodes })),
     noFact: facts ? staffPayOf(lines, `${Y}0101`, `${Y}${String(closedM).padStart(2, "0")}31`).people().map((p) => p.code).filter((k) => ![...facts.map((f) => f.code), ...shCodes].some((x) => sameEmp(x, k))) : [],
   } : null;
+  yield;
   let credits = judgeCredits({ st, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use, hire, revenueYear: revenueYearOf });
   // 익금불산입(과세표준에서 뺌)을 넣으면 산출세액이 줄어든다 → 감면율로 세는 감면도 줄어든 산출세액으로 다시 센다(검토 2026-12-16).
   const exclusions = credits.chosen.filter((x) => x.exclusion);
@@ -381,6 +390,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const nowOps = estimateTax(ops(st), adjNow, oN);
 
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
+  yield;
   const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
   const cash = cashStatementOf(inp, yearBasis.date);   // 자금 화면의 현금 보유 개월 수와 같은 계산 결과를 함께 쓴다(cashshare.ts)
@@ -394,6 +404,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 신용평가 증가율은 설립한 해를 「빠진 달 없음」으로 보지 않는다(설립일을 주지 않음): 달 수가 다른 두 기간을 그대로 나누지 않고 creditrating.ts 가 12개월로 환산해 견준다.
   const prevFull = coversMonths(prevPl, String(st.year - 1), 1, +st.asOf.slice(4, 6));
   // 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 분개장으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(statements.ts lastYearEnd).
+  yield;
   const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
   // 거래처별 초기이월은 대표 보고와 같은 한 함수(bookOpeningByTrade)로 나눈다: 미수 회수 습관·차입금 잔액이 자금 화면과 같은 값.
   const openingAll = bookOpeningByTrade(inp, prev.lines).rows;
@@ -423,6 +434,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       debt: crN("lastDebt"), equity: crN("lastEquity"), borrow: crN("lastBorrow"), current: crN("lastCurrent"), opm: crN("lastOpm"), icr: crN("lastIcr"), revenue: crN("lastRevenue") },
     lastSt,
   });
+  yield;
   const si = surplusInputsFrom(st);
   const book = surplusBook({
     lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: founded?.y ?? null,
@@ -431,9 +443,11 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   });
   const netIncome = book.cur.netIncome ?? estIncome;
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
+  yield;
   const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, books: book.years });
   // 주주: 칸(sh_<줄 이름>_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
   const employees = employeesFrom(paceLines, st.year, yearBasis.date, annualFactor(stP), stP.from, { lines, to: st.to });
+  yield;
   const sh = shareholderRows(A).length ? shareholdersFrom(A, employees)
     : { people: answers.shareholders ? parseShareholders(answers.shareholders) : [], warnings: [] as string[] };
   const people = sh.people;
@@ -456,6 +470,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
 
   // 내년 예산(순서 6): 올해 장부를 부서 코드로 나눠 팀별 성장률·늘릴 인원으로. 확정한 예산은 그해 장부와 견준다.
   // 내년 예산의 올해 1년치 = 올해 전망과 같은 남은 달 예상(remain)·프로젝트 팀(장부 프로젝트 결과 teamCode). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
+  yield;
   const teamOfProject = new Map((res?.projects ?? []).map((r) => [r.code, r.teamCode] as const));
   const plan = budgetPlan({ lines, baseYear: st.year, basis: yearBasis.date, to: st.to, answers: answers as Record<string, unknown>, targets: ext.teamTargets?.[String(st.year + 1)] ?? null,
     remain, teamOf: (code) => teamOfProject.get(code) ?? null });
@@ -464,6 +479,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const budgetCompare = thisBudget ? compareBudget(thisBudget, lines, yearBasis.date) : null;
 
   // 예상과 실제 대조 ①: 작년 분개장에 같은 계산을 돌려 작년 신고서와 견준다(감면·공제 앞까지). 재무상태가 필요한 조정(가지급금 등)은 작년 초기이월이 없어 빠진다.
+  yield;
   let backCalc: { pretax: number; base: number; computed: number; local: number } | null = null;
   let stPrev: Statements | null = null;   // 작년 장부 손익(손익계산서의 작년 칸도 이것)
   let cashPrev: CashStatement["Y"] | null = null;   // 작년 한 해 현금흐름(현금흐름표의 작년 칸). 잔액은 올해 기초에서 거꾸로 안다
@@ -482,6 +498,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     ...credits.results.filter((r) => r.verdict === "조건 되면 가능" && r.howTo).slice(0, 2).map((r) => `${r.name} 검토 — ${r.howTo}`),
     ...(badDebt.amount && !badDebtBook ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
+  yield;
   const dg = diagnose(cash);
   const annual = annualClosingSummary({ credit, todos });
   const flows = flowSignals(lines, prev.book, yearBasis.date);
