@@ -89,7 +89,7 @@ try {
   const name = async (page, v, title) => {
     await page.locator("#report-who").click();
     await page.locator('input[name="from-name"]').fill(v);
-    if (title) await page.locator('input[name="from-title"]').fill(title);
+    if (title !== undefined) await page.locator('input[name="from-title"]').fill(title);
     await page.locator('dialog[open]:has(input[name="from-name"]) button[value="ok"]').click();
     await page.locator("#report .kdoc-info", { hasText: v }).first().waitFor();
   };
@@ -105,7 +105,11 @@ try {
   }
   await yr.setViewportSize({ width: 1440, height: 900 });
   assert.deepEqual(await signs(yr), ["담당", "대표이사"]);
+  // 이름 칸에 함께 적었던 직함을 직함 칸으로 옮기면 「작성 / 수신」 글은 같아도 결재란은 바뀐다.
+  await name(yr, "가나다 실장", "");
+  assert.deepEqual(await signs(yr), ["담당", "대표이사"]);
   await name(yr, "가나다", "실장");
+  await yr.locator("#report .approve th", { hasText: "실장" }).waitFor({ timeout: 10000 });
   assert.deepEqual(await signs(yr), ["실장", "대표이사"]);
   assert.match(await who(yr), /가나다 실장 \/ 대표이사/);
   await submit(yr);
