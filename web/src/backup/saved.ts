@@ -3,7 +3,7 @@
 // 사이트가 빈 값을 다시 올려 최신본도 비었다. 그래서
 //  ① 사이트를 열 때 클라우드 최신본과 이 브라우저 값을 칸마다 견준다.
 //     2026-12-02 사용자 결정: 다르면 칸마다 더 최근에 바꾼 쪽이 이긴다(savedAt.ts 의 시각). 지운 칸도 시각이 있어 되살아나지 않는다.
-//     한쪽에 시각이 없으면(예전 자료) 예전 방식: 이 브라우저 값이 있으면 그대로, 없으면 클라우드 값으로 채운다.
+//     한쪽에만 시각이 있으면 그쪽이 이긴다(시각이 없으면 그 전에 저장한 옛 값, 2026-12-28). 둘 다 없으면 이 브라우저 값이 있으면 그대로, 없으면 클라우드 값으로 채운다.
 //  ② 「엑셀 올리기·백업」에서 지난 기록 시점을 골라 같은 규칙으로 더한다.
 import { changeStored, type Backend } from "../localstore";
 import { keepSubmissions } from "../../../server/submissions.mjs";
@@ -11,10 +11,10 @@ import { FIXES_KEY, FIX_KINDS, FIX_NAMES, isFixKind, readFixes } from "../calc/f
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
-import { SAVED_AT_KEY, TRACKED_KEYS, emptyValue, objectMode, readSavedAt, type SavedAt } from "./savedAt";
+import { SAVED_AT_KEY, TRACKED_KEYS, changedPaths, emptyValue, objectMode, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
-import { EST_LOG, mergeCells, mergeEstLog, mergePayouts, payoutMembers, pickSide } from "../../../server/value-sync.mjs";
+import { EST_LOG, mergeCells, mergeEstLog, mergePayouts, mergeSetting, payoutMembers, pickSide } from "../../../server/value-sync.mjs";
 export { pickSide } from "../../../server/value-sync.mjs";
 
 export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }
@@ -23,7 +23,7 @@ export interface MergeResult { fixes: number; settings: string[]; edits: number;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** 클라우드 값을 이 브라우저 저장소에 합친다: 칸마다 더 최근 값(시각이 없으면 이 브라우저 값 우선). */
+/** 클라우드 값을 이 브라우저 저장소에 합친다: 칸마다 더 최근 값(시각이 양쪽 다 없으면 이 브라우저 값 우선). */
 /** restore: 「직접 정한 값 되살리기」. 지금 값이 있는 칸은 건드리지 않고, 없거나 지운 칸만 옛 값으로 채워 지금 시각을 찍는다. */
 export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: boolean; now?: Date } = {}): Promise<MergeResult> {
   const ra = opt.restore ? (opt.now ?? new Date()).toISOString() : undefined;
@@ -62,7 +62,7 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
         else if (ct[at] && (!lt[at] || ct[at].at > lt[at].at)) times[at] = ct[at];
       } else if (objectMode(lv, cv) || (lv === undefined && cv === undefined && Object.keys(ct).some(p => p.startsWith(prefix) && ct[p].del))) {
         const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
-        if (mergeCells(obj, isObj(cv) ? cv : {}, prefix, lt, ct, times, ra)) {
+        if (mergeSetting(k, obj, isObj(cv) ? cv : {}, lt, ct, times, { restoreAt: ra })) {
           if (ra && k === "payoutChecks") {
             const before = payoutMembers(lv);
             for (const id of Object.keys(payoutMembers(obj))) {
@@ -91,24 +91,24 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
     const { merged, added } = mergeLogs(logs, readLogs(v.transferLog));
     if (added) { next.set(TRANSFER_KEY, merged); out.transfers = added; }
 
-    if (!same(times, lt)) next.set(SAVED_AT_KEY, times);
-
     // 같은 화면에서 다른 기간을 각각 확정한 경우에도 두 기기의 제출본을 보존한다.
-    if (!ra) {
-      const fields = ["reportArchive", "reportHistory"] as const;
-      const local = Object.fromEntries(fields.map(k => [k, old.get(k)]));
-      const base = Object.fromEntries(fields.map(k => [k, next.has(k) ? next.get(k) : old.get(k)]));
-      const joined = keepSubmissions(keepSubmissions(base, local), v.settings);
-      for (const k of fields) {
-        if (!same(joined[k], local[k])) {
-          next.set(k, joined[k]);
-          if (!out.settings.includes(SETTINGS_KEYS[k])) out.settings.push(SETTINGS_KEYS[k]);
-        } else {
-          next.delete(k);
-          out.settings = out.settings.filter(label => label !== SETTINGS_KEYS[k]);
-        }
+    // 되살리기도 같다: 더 늦게 보관했거나 확정한 문서만 바뀐다.
+    const fields = ["reportArchive", "reportHistory"] as const;
+    const local = Object.fromEntries(fields.map(k => [k, old.get(k)]));
+    const base = Object.fromEntries(fields.map(k => [k, next.has(k) ? next.get(k) : old.get(k)]));
+    const joined = keepSubmissions(keepSubmissions(base, local), v.settings);
+    for (const k of fields) {
+      if (!same(joined[k], local[k])) {
+        next.set(k, joined[k]);
+        if (!out.settings.includes(SETTINGS_KEYS[k])) out.settings.push(SETTINGS_KEYS[k]);
+        if (ra) for (const [path] of changedPaths(k, local[k], joined[k])) times[path] = { at: ra };
+      } else {
+        next.delete(k);
+        out.settings = out.settings.filter(label => label !== SETTINGS_KEYS[k]);
       }
     }
+
+    if (!same(times, lt)) next.set(SAVED_AT_KEY, times);
     return next;
   });
   return out;
@@ -122,13 +122,13 @@ export async function localExtras(b: Backend): Promise<{ savedAt: SavedAt; trans
   return { savedAt: readSavedAt(await b.get(SAVED_AT_KEY)), transferLog: await readLog(b) };
 }
 
-/** 서버에서 값 받기(name 없으면 최신본). ok = 받음, none = 올려 둔 것 없음(404)·저장 칸 없는 서버(503), failed = 읽기 실패.
+/** 서버에서 값 받기(name 없으면 최신본). ok = 받음, none = 올려 둔 것·저장 칸 없음(404), failed = 읽기 실패.
  *  없음과 실패를 가른다: 실패를 「없음」으로 보고 올리면 빈 값이 최신본을 덮는다(코덱스 검토 화면 틀 H05). */
 export type SavedState = { kind: "ok"; v: SavedValues } | { kind: "none" } | { kind: "failed"; error: string };
 export async function fetchSavedState(name = "", fetchFn: typeof fetch = fetch): Promise<SavedState> {
   try {
     const r = await fetchFn(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
-    if (r.status === 404 || r.status === 503) return { kind: "none" };
+    if (r.status === 404) return { kind: "none" };
     if (!r.ok) return { kind: "failed", error: `읽기 실패(${r.status})` };
     const j = await r.json();
     return { kind: "ok", v: { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {}, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) } };

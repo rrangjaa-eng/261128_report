@@ -155,7 +155,7 @@ const todaySeoul = () => seoulYmd(Date.now());
 /** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 추가 납부세액」을 같이 바꾸려고). */
 /** YYYYMMDD 에 n일. */
 
-export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}) {
+export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}, mayLog: () => boolean = () => true) {
   let captures: Captures = {};
   let today = todaySeoul();
   /** 주소 #closing/<단계> → 단계(오늘 할 일·다른 화면에서 바로 옴). */
@@ -233,7 +233,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     let log = (got.v as EstimateLog[] | undefined) ?? [];
     //   기록은 늘 올해 결산 것(thisYearEst) — 화면이 작년 결산을 보여도 올해 1월 연말 어림을 남긴다(연도 넘어갈 때 점검 바).
     const est = m.thisYearEst;
-    if (got.ok && est) {
+    if (got.ok && est && mayLog()) {   // 최신 자료인지 확인하지 못했으면 남기지 않는다(옛 자료의 어림이 이번 달 기록을 덮지 않게)
       const e: EstimateLog = { ...est, month: today.slice(0, 6), day: today };
       const old = log.find((x) => x.year === e.year && x.month === e.month);
       if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) {

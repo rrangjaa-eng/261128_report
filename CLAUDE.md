@@ -31,8 +31,9 @@
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추). 자금·손익·프로젝트·자료가 함께 쓴다. |
 | `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
+| `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
-| `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장(`/api/save`·`/api/worklog`·`/api/accounts`). |
+| `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`). |
 | `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다. 자료 읽기 계정은 읽기만 하고, 쓰기는 `worklog/inbox.json` 하나만 된다. 계정으로 들어가는 길은 `scripts/data-gcloud.sh` 하나. |
 | `scripts/worklog-inbox.mjs` | 메일·드라이브 초안을 버킷 `worklog/inbox.json`에 더하는 유일한 길. 예약 작업이 따르는 순서는 `docs/worklog-inbox.md`. |
 | `docs/design/STANDARD.md` | 디자인 기준 한 쪽(색·글자·화면 틀·표·인쇄·CSS 쓰는 법). 화면을 만들거나 고칠 때는 이 기준만 쓴다. |

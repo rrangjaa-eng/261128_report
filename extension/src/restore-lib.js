@@ -1,4 +1,4 @@
-// 백업에서 되살릴 자료의 모양을 살핀다(순수 함수, 시험 가능).
+// 백업에서 되살리거나 클라우드 최신본에서 채울 자료의 모양을 살핀다(순수 함수, 시험 가능).
 import { SOURCES, scrub } from "./lib.js";
 import { goodCapture } from "../../web/src/localstore.ts";
 import { isObj } from "../../server/worklog.mjs";
@@ -14,7 +14,7 @@ export function checkRestore(captures) {
     if (!Object.hasOwn(SOURCES, k)) return { ok: false, error: `모르는 자료 이름: ${k}` };
     if (!goodCapture(c)) return { ok: false, error: `자료 모양이 맞지 않습니다: ${k}` };
     const parts = {};
-    for (const [pk, p] of Object.entries(c.parts)) parts[pk] = p.info ? { at: p.at, rows: scrub(p.rows), info: { ...p.info } } : { at: p.at, rows: scrub(p.rows) };
+    for (const [pk, p] of Object.entries(c.parts)) parts[pk] = { at: p.at, ...(typeof p.put === "string" ? { put: p.put } : {}), rows: scrub(p.rows), ...(p.info ? { info: { ...p.info } } : {}) };
     // 자료를 통째로 바꾼 시각(at)·뺀 조각 기록(removed)도 그대로 — 서버가 뺀 조각을 되살리지 않게(lib.js replacedSource).
     const removed = isObj(c.removed) ? Object.fromEntries(Object.entries(c.removed).filter(([, v]) => typeof v === "string")) : {};
     out[k] = { label: SOURCES[k].label, ...(typeof c.at === "string" ? { at: c.at } : {}), parts, ...(Object.keys(removed).length ? { removed } : {}) };

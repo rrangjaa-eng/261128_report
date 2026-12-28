@@ -27,12 +27,12 @@ const SENT_KEY = "report.cloudSentSig";
 const readSent = () => { try { return localStorage.getItem(SENT_KEY) ?? ""; } catch { return ""; } };
 const writeSent = (v: string) => { try { localStorage.setItem(SENT_KEY, v); } catch { /* 저장 못 해도 다음에 그냥 올린다 */ } };
 /** 이 브라우저에는 지문의 SHA-256 해시만 남긴다(올린 엑셀·직접 정한 값 원문이 localStorage 에 남지 않게, 코덱스 검토 화면 틀 M11). */
-async function sha256(text: string): Promise<string> {
+export async function sha256(text: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 /** 받은 자료의 지문(전체 교체 시각·삭제 기록·조각 열쇠·받은 시각·줄 수). 내용 전체를 글로 바꾸지 않는다. */
-const partsSig = (c: Captures) => Object.keys(c).sort().map((s) => [s, c[s].at, c[s].removed, Object.keys(c[s].parts).sort().map((k) => [k, c[s].parts[k].at, c[s].parts[k].rows.length])]);
+const partsSig = (c: Captures) => Object.keys(c).sort().map((s) => [s, c[s].at, c[s].removed, Object.keys(c[s].parts).sort().map((k) => [k, c[s].parts[k].at, c[s].parts[k].rows.length, ...(c[s].parts[k].put ? [c[s].parts[k].put] : [])])]);
 
 /** 확장에서 자료를 받았을 때만 올린다(확장이 없는 기기에서 빈 자료로 덮지 않게). */
 let lastSentSig = "";
