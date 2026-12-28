@@ -1,9 +1,10 @@
 name: 검토 확인
 
 # 자동 검토(코덱스)가 끝나기 전에는 머지할 수 없게 한다. 막는 것은 GitHub 규칙(.github/main-ruleset.json)이고, 여기서는 끝났는지만 적는다.
-# pull_request_target: PR 이 고친 검사가 아니라 main 의 검사를 돌린다. PR 의 코드는 받지도 돌리지도 않는다.
+# pull_request_target 은 쓰지 않는다: GitHub 이 공개 저장소에서 기본으로 막아 검사가 시작하지 못한다(2026-12-28).
+# 스크립트는 PR 이 고친 것이 아니라 합칠 가지(main)의 것을 돌린다. 다른 저장소에서 온 PR 은 쓰기 권한이 없어 표시가 없고, 막힌 채 남는다.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
     branches: [main]
 
@@ -23,6 +24,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
