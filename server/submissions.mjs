@@ -1,4 +1,5 @@
 // 제출 확정은 기간별로 누적된다. 다른 PC에서 같은 종류의 보고를 확정해도 다른 기간과 이전 판을 남긴다.
+// 확정하지 않은 예전 보관본도 문서에 적힌 보관 시각으로 늦은 것을 남긴다(2026-12-28: 묶음에 시각이 없어 옛 보관본이 이겼다). 확정본은 늘 이긴다.
 // 보관 문서와 그 문서에 해당하는 비교용 숫자는 같은 쪽에서 가져온다.
 export function keepSubmissions(settings, other) {
   let archive = settings?.reportArchive;
@@ -6,13 +7,15 @@ export function keepSubmissions(settings, other) {
   let changed = false;
   for (const [screen, group] of [["week","weeks"], ["month","months"], ["year"], ["team"]]) {
     for (const [key, doc] of Object.entries(other?.reportArchive?.[screen] ?? {})) {
-      if (doc?.confirmed !== true || typeof doc.at !== "string" || typeof doc.html !== "string") continue;
+      if (!doc || typeof doc.at !== "string" || typeof doc.html !== "string") continue;
       const local = archive?.[screen]?.[key];
-      const newer = !local?.confirmed || doc.at > local.at;
+      const sure = doc.confirmed === true, newer = !local || (sure === !!local.confirmed ? doc.at > local.at : sure);
       const head = newer ? doc : local;
       const { previous, ...current } = head;
       const versions = new Map();
-      for (const d of [local, doc]) {
+      // 이전 판은 확정본에만 쌓는다. 확정 단추가 생기기 전 보관본은 늦게 보관한 것 하나만 둔다.
+      if (!sure && !newer) continue;
+      for (const d of sure ? [local, doc] : []) {
         if (!d) continue;
         const { previous: older, ...entry } = d;
         for (const rev of [...(Array.isArray(older) ? older : []), entry]) {

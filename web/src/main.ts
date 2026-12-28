@@ -10,7 +10,7 @@ import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
 import { renderRun, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
-import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, type Captures } from "./localstore";
+import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { taxForReport } from "./closing/schedule";
@@ -24,6 +24,7 @@ import { live } from "./transfer/book";
 import { makeLiveSync } from "./liveSync";
 import { journalWithExcel } from "./calc/excelJournal";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
+import { makeCloudFresh } from "./cloudFresh";
 import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
@@ -63,7 +64,7 @@ import { readBackupSnapshot } from "./backup/snapshot";
 import { restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
-import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
+import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, FILL_EXT_VERSION, extZipName, isOlder } from "./extversion";
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY, FIX_NAMES, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
@@ -369,16 +370,34 @@ async function saveCloudNow() {
 let cloudView: import("./backup/format").Backup | null = null;
 let pinged = false;   // 확장이 있는지 물어본 답을 받았는지
 
+const LINKED = "확장 연결됨";
+/** 이 PC 자료를 클라우드 최신본과 견주기(cloudFresh.ts, 2026-12-28): 어느 PC에서 열어도 늦게 받은 조각으로 보인다. */
+let freshNote = "";   // 이 견주기가 상태 줄에 쓴 말(다른 말, 예를 들어 수집 멈춤 안내는 지우지 않게)
+const noteFresh = (t: string) => { $("status").textContent = freshNote = t; };
+const compareCloud = makeCloudFresh({ onBody: () => noteFresh("내 구글 클라우드에 더 최근 자료가 있는지 견주는 중입니다…") });
+/** 견준 결과를 이 PC에 채우고 한 줄로 알린다. 채우지 못해도 화면은 최신 자료 그대로다. */
+async function keepFresh(f: Awaited<ReturnType<ReturnType<typeof compareCloud>>>) {
+  if (f.state === "failed") { noteFresh(`내 구글 클라우드의 최신 자료를 확인하지 못해 이 PC에 있는 자료로 보여 줍니다(${f.error}). 다른 PC에서 받은 자료가 빠졌을 수 있습니다. 새로고침해 보세요.`); return; }
+  if (f.state !== "merged") { if (freshNote && $("status").textContent === freshNote) $("status").textContent = LINKED; return; }
+  noteFresh("다른 PC에서 받은 더 최근 자료를 내 구글 클라우드에서 가져와 보여 줍니다.");
+  await store.mergeUploads(f.uploads).catch(failed("클라우드의 올린 엑셀을 이 PC에 저장하지 못했습니다"));
+  // 옛 확장은 채우기를 모른다. 화면만 최신으로 보이고, 새 확장 안내는 시작할 때 이미 띄웠다.
+  if (!Object.keys(f.fill).length || isOlder(extVersion, FILL_EXT_VERSION)) return;
+  const r = await ask<{ ok: boolean; error?: string }>({ type: "merge", captures: f.fill });
+  if (!r.ok || !r.value?.ok) failed("클라우드의 최근 자료를 이 PC 확장에 저장하지 못했습니다")(new Error(r.ok ? r.value?.error ?? "응답 없음" : r.error));
+}
+
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
+  const compare = extensionOk ? compareCloud() : null;   // 이 PC 자료를 읽는 동안 지문을 함께 읽는다
   backupExt = null;
   // 읽기에 실패하면 빈 자료로 바꾸지 않고 마지막으로 받은 자료를 그대로 쓴다(장부가 계산에서 통째로 빠지지 않게, 코덱스 검토 화면 틀 H06).
   // 이때는 클라우드에 올리지 않고 예상 기록도 남기지 않으며, false 를 돌려 다음 확인에서 다시 받게 한다.
   let ok = true;
   let uploads: Captures;
-  if (cloudView) uploads = cloudView.uploads;
+  if (cloudView) uploads = withParts(cloudView.uploads);
   else {
-    try { uploads = await store.loadUploads(); if (seq !== renderSeq) return false; lastUploads = uploads; }
+    try { uploads = await store.loadAll(); if (seq !== renderSeq) return false; lastUploads = withParts(uploads); }
     catch (e) { ok = false; uploads = lastUploads ?? {}; $("status").textContent = `올린 엑셀 자료를 읽지 못해 마지막으로 읽은 자료로 보여 줍니다(${String((e as Error)?.message ?? e)}). 새로고침해 보세요.`; }
   }
   if (seq !== renderSeq) return false;
@@ -394,6 +413,18 @@ async function showOverview(extensionOk = true) {
       $("status").textContent = `확장 프로그램에서 자료를 받지 못했습니다(${r.ok ? "응답 없음" : r.error}). ${lastExt ? "마지막으로 받은 자료로 보여 줍니다. " : ""}새로고침해 보세요.`;
     }
   }
+  // 둘 다 읽었을 때만 클라우드 최신본과 견준다. 확인하지 못했으면 이 PC 자료로 보이되 예상 기록은 남기지 않는다(옛 숫자가 기록되지 않게).
+  let sure = true;
+  if (compare && ok) {
+    const f = await compare({ extension: fromExt, uploads });
+    if (seq !== renderSeq) return false;
+    sure = f.state !== "failed";
+    fromExt = lastExt = f.extension; uploads = f.uploads;
+    await keepFresh(f);
+    if (seq !== renderSeq) return false;
+  }
+  uploads = withParts(uploads);
+  if (!cloudView && ok) lastUploads = uploads;
   // 확장·올린 자료를 모두 받았을 때만 본인 클라우드에 올린다(같은 내용이면 서버가 다시 쓰지 않음).
   if (extensionOk && ok) {
     // 고친 값·직접 정한 것을 못 읽었으면 올리지 않는다(빈 값이 클라우드 최신본을 덮지 않게).
@@ -410,7 +441,7 @@ async function showOverview(extensionOk = true) {
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
   await recalc("data");
   // 예상 기록: 확장에서 자료를 받았을 때만 남긴다.
-  if (extensionOk && ok) await reportPage.record().catch(failed("예상 기록을 남기지 못했습니다"));
+  if (extensionOk && ok && sure) await reportPage.record().catch(failed("예상 기록을 남기지 못했습니다"));
   return ok;
 }
 
@@ -704,7 +735,7 @@ async function start() {
     settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
-    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? cloudView.uploads : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
+    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
@@ -758,7 +789,7 @@ async function start() {
     note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
     $("status").closest(".page-head")!.after(note);
   }
-  $("status").textContent = "확장 연결됨"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
+  $("status").textContent = LINKED; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   // 확장 자료가 바뀌면(다른 탭 수집·평소 조회·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },

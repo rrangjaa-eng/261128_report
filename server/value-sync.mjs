@@ -1,7 +1,12 @@
 // 공통 충돌 판정. 복구는 빈 칸만 채운다. 동기화는 칸마다 수정 시각·삭제 표시를 함께 이동한다.
 import { isObj } from "./worklog.mjs";
 
+// 시각 있는 쪽이 시각 없는 쪽을 이긴다: 시각이 없으면 시각을 적기 전(2026-12-02)에 저장한 옛 값이다.
+// 2026-12-28 오래 안 쓴 PC의 옛 값이 새 결산 답·보고 보관본을 덮어 「이미 있는 값 우선」을 버렸다.
 export function pickSide(lv, ls, cv, cs) {
+  // 값 없이 시각만 남은 칸은 언제 무엇이 바뀌었는지 알려 주지 않는다(지움은 del 로 따로 적는다).
+  if (lv === undefined && !ls?.del) ls = undefined;
+  if (cv === undefined && !cs?.del) cs = undefined;
   if (ls && cs) {
     if (ls.at !== cs.at) return cs.at > ls.at ? "cloud" : "local";
     if (!!ls.del !== !!cs.del) return cs.del ? "cloud" : "local";
@@ -9,7 +14,8 @@ export function pickSide(lv, ls, cv, cs) {
     return JSON.stringify(cv) > JSON.stringify(lv) ? "cloud" : "local";
   }
   if (ls) return "local";
-  return lv === undefined && (cs || cv !== undefined) ? "cloud" : "local";
+  if (cs) return "cloud";
+  return lv === undefined && cv !== undefined ? "cloud" : "local";
 }
 
 export function mergeCells(local, cloud, prefix, lt, ct, times, restoreAt) {
@@ -31,6 +37,82 @@ export function mergeCells(local, cloud, prefix, lt, ct, times, restoreAt) {
     if (cv === undefined) delete local[k];
     else Object.defineProperty(local,k,{value:cv,writable:true,enumerable:true,configurable:true});
     n++;
+  }
+  return n;
+}
+
+// 안쪽이 다시 해·지급일로 나뉘는 설정과 그 묶음 칸(「*」는 아무 이름). 묶음 통째로 한쪽을 고르면 다른 기기에서 고친 칸이 사라지므로
+// 묶음 안의 칸까지 펴서 「byYear/2026/hcYouth」 꼴 주소로 견준다. 묶음 이름에는 「/」가 없다(해·지급일·정해진 이름).
+const GROUPS = {
+  teamTargets: ["*"], "closing-rules": ["*"], transferSplits: ["*"],
+  "closing-answers": ["byYear", "byYear/*"], reportExtras: ["on"],
+};
+const isGroup = (key, path) => (Object.hasOwn(GROUPS,key) ? GROUPS[key] : [])
+  .some(g => g === path || (g.endsWith("*") && path.startsWith(g.slice(0,-1)) && !path.slice(g.length-1).includes("/")));
+
+/** 설정 한 개를 칸 주소 → 값으로 편다. 묶음이 없는 설정은 바깥 칸 그대로다. */
+export function flatCells(key, value) {
+  const out = {};
+  const walk = (o, prefix) => {
+    for (const [k,v] of Object.entries(o)) {
+      const path = prefix + k;
+      if (isObj(v) && isGroup(key,path)) walk(v, path+"/");
+      else Object.defineProperty(out,path,{value:v,writable:true,enumerable:true,configurable:true});
+    }
+  };
+  if (isObj(value)) walk(value,"");
+  return out;
+}
+
+function setCell(key, obj, path, value) {
+  let at = obj, from = 0;
+  for (let i = path.indexOf("/"); i > 0 && isGroup(key,path.slice(0,i)); i = path.indexOf("/",from)) {
+    const name = path.slice(from,i);
+    if (Object.hasOwn(Object.prototype,name)) return;
+    if (!isObj(at[name])) { if (value === undefined) return; at[name] = {}; }
+    at = at[name]; from = i+1;
+  }
+  const name = path.slice(from);
+  if (value === undefined) delete at[name];
+  else Object.defineProperty(at,name,{value,writable:true,enumerable:true,configurable:true});
+}
+
+// 예전 기록은 묶음에만 시각이 있다. 값이 있는 칸은 그 시각을 물려받고, 묶음을 지운 표시는 칸 기록이 없을 때만 그 안의 칸을 지운 것으로 본다.
+function cellStamps(key, prefix, paths, flat, stamps) {
+  const mine = Object.keys(stamps).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length));
+  const out = {};
+  for (const p of mine) if (!isGroup(key,p) || Object.hasOwn(flat,p) || stamps[prefix+p].del) out[prefix+p] = stamps[prefix+p];
+  for (const path of paths) {
+    if (out[prefix+path]) continue;
+    for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/",i-1)) {
+      const group = path.slice(0,i), stamp = stamps[prefix+group];
+      if (!stamp || !isGroup(key,group)) continue;
+      if (flat[path] != null ? !stamp.del : stamp.del && !mine.some(p => p.startsWith(group+"/"))) out[prefix+path] = stamp;
+      break;
+    }
+  }
+  return out;
+}
+
+/** 객체인 설정 한 개를 칸마다 합친다(local 을 고치고 바뀐 칸 수를 돌려준다). stampedOnly: 클라우드 쪽은 시각 있는 칸만 받는다. */
+export function mergeSetting(key, local, cloud, lt, ct, times, { restoreAt, stampedOnly } = {}) {
+  const prefix = `s:${key}/`;
+  if (!Object.hasOwn(GROUPS,key) && !stampedOnly) return mergeCells(local,cloud,prefix,lt,ct,times,restoreAt);
+  const lf = flatCells(key,local), cf = flatCells(key,cloud), before = {...lf};
+  const paths = new Set([...Object.keys(lf),...Object.keys(cf),
+    ...[lt,ct].flatMap(t => Object.keys(t).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)))].filter(p => !isGroup(key,p)));
+  const ls = cellStamps(key,prefix,paths,lf,lt), cs = cellStamps(key,prefix,paths,cf,ct);
+  if (stampedOnly) for (const p of Object.keys(cf)) if (!cs[prefix+p]) delete cf[p];
+  Object.assign(times,ls);
+  const n = mergeCells(lf,cf,prefix,ls,cs,times,restoreAt);
+  for (const p of new Set([...Object.keys(before),...Object.keys(lf)])) {
+    if (JSON.stringify(before[p]) !== JSON.stringify(lf[p])) setCell(key,local,p,lf[p]);
+  }
+  // 칸마다 실제로 쓴 시각을 적었으므로 묶음 시각은 버린다. 남겨 두면 시각 없는 다른 칸이 그 시각을 얻는다. 묶음을 지운 표시는 비어 있는 동안만 둔다.
+  const left = Object.keys(lf);
+  for (const path of Object.keys(times)) {
+    const p = path.slice(prefix.length);
+    if (path.startsWith(prefix) && isGroup(key,p) && !Object.hasOwn(lf,p) && (!times[path].del || left.some(k => k.startsWith(p+"/")))) delete times[path];
   }
   return n;
 }
@@ -102,11 +184,17 @@ export function mergeEstLog(local, cloud, ls, cs, keepLocal = false) {
 }
 
 // 서버는 전송된 본문을 바탕으로 최신본에만 있거나 더 최근인 변경을 보존한다.
-// 시각 없는 옛 설정은 기존 업로드 의미를 유지한다.
+// 최신본의 시각 없는 옛 설정은 가져오지 않는다(보낸 쪽이 열 때 이미 합쳤다).
 export function mergeStamped(sent, latest) {
   const times = {...sent.savedAt};
   const settings = {...sent.settings}, checkFixes = {...sent.checkFixes}, reportEdits = {...sent.reportEdits};
   const incoming = latest?.savedAt ?? {};
+  for (const key of Object.keys(GROUPS)) {
+    const mine = settings[key], theirs = latest?.settings?.[key];
+    if ((mine !== undefined && mine !== null && !isObj(mine)) || !(isObj(mine) || isObj(theirs))) continue;
+    const obj = structuredClone(mine ?? {});
+    if (mergeSetting(key,obj,isObj(theirs) ? theirs : {},sent.savedAt ?? {},incoming,times,{stampedOnly:true})) settings[key] = obj;
+  }
   for (const [path, stamp] of Object.entries(incoming)) {
     if (!isObj(stamp) || typeof stamp.at !== "string" || !stamp.at) continue;
     if (path.startsWith("p:") || path.startsWith("s:payoutChecks/")) continue;
@@ -116,7 +204,7 @@ export function mergeStamped(sent, latest) {
       target=reportEdits; source=latest.reportEdits; key=path.slice(2);
     } else if (match) {
       const [,kind,field,sub] = match;
-      if (Object.hasOwn(Object.prototype,field)) continue;
+      if (Object.hasOwn(Object.prototype,field) || (kind === "s" && sub !== undefined && Object.hasOwn(GROUPS,field))) continue;
       const dst = kind === "s" ? settings : checkFixes;
       const src = kind === "s" ? latest.settings : latest.checkFixes;
       if (sub === undefined) { target=dst; source=src; key=field; }

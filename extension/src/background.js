@@ -4,6 +4,8 @@ import { SOURCES, replacedSource } from "./lib.js";
 import { makeCollector } from "./collect.js";
 import { checkRestore } from "./restore-lib.js";
 import { otherCompany, COMPANY_KEY } from "./auto-lib.js";
+import { mergeSources } from "../../server/source-merge.mjs";
+import { isObj } from "../../server/worklog.mjs";
 import { lawForOc } from "../../server/lawwatch.mjs";
 
 const STORE = "captures";
@@ -98,6 +100,20 @@ function onCaptured(m, sender, reply) {
   return false;
 }
 
+/** 사이트가 클라우드 최신본과 견주어 준 자료를 조각별로 합친다(0.11.39, server/source-merge.mjs 한 규칙). 그 사이 이 PC가 새로 받은 조각은 덮지 않는다.
+ *  사이트가 이미 그 자료로 보이고 있으므로 바뀜 번호(REV)는 고치지 않는다. 이 확장이 아직 모르는 자료 이름은 뺀다. */
+function fillFromCloud(captures) {
+  const known = isObj(captures) ? Object.fromEntries(Object.entries(captures).filter(([k]) => Object.hasOwn(SOURCES, k))) : captures;
+  const c = checkRestore(known);
+  if (!c.ok) return Promise.reject(new Error(c.error));
+  const job = queue.then(async () => {
+    const { extension } = mergeSources({ extension: await load(), uploads: {} }, { extension: c.captures, uploads: {} });
+    await chrome.storage.local.set({ [STORE]: extension });
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   // 위하고 회사 확인(0.11.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「지금 모으기」든 평소 조회든 버린다.
   if (m?.type === "captured" && sender.tab) {
@@ -139,6 +155,7 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }
   if (m?.type === "stop") { reply({ ok: true, stopping: collector.stop() }); return false; }   // 수집 중단(0.11.5)
   if (m?.type === "status") { reply({ ok: true, ...collector.status() }); return false; }
+  if (m?.type === "merge") { fillFromCloud(m.captures).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 클라우드 최신본의 늦은 조각 채우기(0.11.39)
   if (m?.type === "restore") { const c = checkRestore(m.captures); if (!c.ok) { reply(c); return false; } const job = queue.then(() => chrome.storage.local.set({ [STORE]: c.captures, [REV]: Date.now() })); queue = job.catch(() => {}); job.then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 백업에서 되살리기: 저장 줄에 서서 통째로 바꾼다
   return false;
 });

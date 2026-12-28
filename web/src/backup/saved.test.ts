@@ -99,10 +99,20 @@ describe("칸마다 더 최근 값", () => {
     expect(await b.get("minCash")).toBe(3);
     expect(r.settings.sort()).toEqual(["결산 질문 답", "최소 보유현금"].sort());
   });
-  it("한쪽만 시각이 있어도: 이 브라우저 값이 있으면 그대로", async () => {
+  // 2026-12-28: 오래 안 쓴 PC의 시각 없는 옛 값이 시각 있는 새 값을 이겨 결산 답·보고 보관본이 옛것으로 돌아갔다.
+  it("한쪽만 시각이 있으면 시각 있는 쪽이 이긴다(지움 표시도 같다)", async () => {
+    const b = memoryBackend();
+    await b.set("minCash", 1); await b.set("closing-answers", { a: "옛것", gone: "옛것", mine: "옛것" });
+    await b.set(SAVED_AT_KEY, { "s:closing-answers/mine": { at: T1 } });
+    await mergeSaved(b, { ...EMPTY, settings: { minCash: 9, "closing-answers": { a: "새것", mine: "시각 없는 값" } },
+      savedAt: { "s:minCash": { at: T2 }, "s:closing-answers/a": { at: T2 }, "s:closing-answers/gone": { at: T2, del: true } } });
+    expect(await b.get("minCash")).toBe(9);
+    expect(await b.get("closing-answers")).toEqual({ a: "새것", mine: "옛것" });
+  });
+  it("값 없이 시각만 남은 칸은 지움으로 보지 않는다", async () => {
     const b = memoryBackend();
     await b.set("minCash", 1);
-    await mergeSaved(b, { ...EMPTY, settings: { minCash: 9 }, savedAt: { "s:minCash": { at: T2 } } });
+    await mergeSaved(b, { ...EMPTY, savedAt: { "s:minCash": { at: T2 } } });
     expect(await b.get("minCash")).toBe(1);
   });
 });
@@ -370,5 +380,89 @@ describe("법인세 연말 추정 기록은 달마다 합친다(두 기기)", ()
     await a.set("closing-estlog", [est("202611", "20261105", 5)]);
     await mergeSaved(a, { madeAt: null, checkFixes: {}, reportEdits: {}, settings: { "closing-estlog": [est("202610", "20261031"), est("202611", "20261130", 7)] } }, { restore: true, now: BACKUP_NOW });
     expect(await a.get("closing-estlog")).toEqual([est("202610", "20261031"), est("202611", "20261105", 5)]);
+  });
+});
+
+// 2026-12-28: 결산 답은 해 안에 묶여 있어 묶음 통째로 한쪽을 골랐고, 다른 PC의 답 6개가 이 PC의 답 13개를 덮었다.
+describe("해·날짜로 묶인 설정도 안쪽 칸마다 견준다", () => {
+  const Y = "s:closing-answers/byYear/2026/";
+  const from = async (b: ReturnType<typeof memoryBackend>) => ({ madeAt: null, ...await readBackupSnapshot(b) });
+  it("두 기기가 같은 해의 다른 답을 고치면 둘 다 남는다", async () => {
+    const a = memoryBackend(), b = memoryBackend();
+    const base = { byYear: { "2026": { p: 1, q: 1, r: 1 } } };
+    await a.set("closing-answers", base); await b.set("closing-answers", base);
+    await trackedBackend(a, () => new Date(T1)).set("closing-answers", { byYear: { "2026": { p: 2, q: 1, r: 1 } } });
+    await trackedBackend(b, () => new Date(T2)).set("closing-answers", { byYear: { "2026": { p: 1, q: 3 } } });
+    expect(readSavedAt(await a.get(SAVED_AT_KEY))).toEqual({ [`${Y}p`]: { at: T1 } });
+    expect(readSavedAt(await b.get(SAVED_AT_KEY))).toEqual({ [`${Y}q`]: { at: T2 }, [`${Y}r`]: { at: T2, del: true } });
+    await mergeSaved(a, await from(b)); await mergeSaved(b, await from(a));
+    expect(await a.get("closing-answers")).toEqual({ byYear: { "2026": { p: 2, q: 3 } } });
+    expect(await b.get("closing-answers")).toEqual(await a.get("closing-answers"));
+    expect(await b.get(SAVED_AT_KEY)).toEqual(await a.get(SAVED_AT_KEY));
+  });
+  it("묶음 통째 시각만 있는 예전 기록: 같은 칸은 늦은 묶음, 한쪽에만 있는 칸은 남는다", async () => {
+    const b = memoryBackend();
+    await b.set("closing-answers", { byYear: { "2026": { both: "앞", lost: "답" } } });
+    await b.set(SAVED_AT_KEY, { "s:closing-answers/byYear": { at: T1 } });
+    await mergeSaved(b, { ...EMPTY, settings: { "closing-answers": { byYear: { "2026": { both: "뒤" } } } }, savedAt: { "s:closing-answers/byYear": { at: T2 } } });
+    expect(await b.get("closing-answers")).toEqual({ byYear: { "2026": { both: "뒤", lost: "답" } } });
+    expect(await b.get(SAVED_AT_KEY)).toEqual({ [`${Y}both`]: { at: T2 }, [`${Y}lost`]: { at: T1 } });
+  });
+  it("시각 없는 칸이 상대 묶음의 시각을 얻지 않는다", async () => {
+    const b = memoryBackend();
+    await b.set("teamTargets", { "2026": { old: 1 } });
+    await mergeSaved(b, { ...EMPTY, settings: { teamTargets: { "2026": { new: 2 } } }, savedAt: { "s:teamTargets/2026": { at: T2 } } });
+    expect(await b.get("teamTargets")).toEqual({ "2026": { old: 1, new: 2 } });
+    expect(await b.get(SAVED_AT_KEY)).toEqual({ "s:teamTargets/2026/new": { at: T2 } });
+  });
+  it("묶음을 통째로 지운 예전 표시는 그보다 앞선 칸을 지우고, 뒤에 적은 칸은 남긴다", async () => {
+    const b = memoryBackend();
+    await b.set("transferSplits", { "20261211": { t1: [1] }, "20261218": { t2: [2] } });
+    await b.set(SAVED_AT_KEY, { "s:transferSplits/20261211": { at: T1 }, "s:transferSplits/20261218/t2": { at: "2026-12-03T00:00:00.000Z" } });
+    await mergeSaved(b, { ...EMPTY, savedAt: { "s:transferSplits/20261211": { at: T2, del: true }, "s:transferSplits/20261218": { at: T2, del: true } } });
+    expect(await b.get("transferSplits")).toEqual({ "20261211": {}, "20261218": { t2: [2] } });
+  });
+  it("지난 시점 되살리기: 그해 답이 일부 있어도 빠진 답만 채운다", async () => {
+    const b = memoryBackend(); const now = new Date("2026-12-28T00:00:00.000Z");
+    await b.set("closing-answers", { byYear: { "2026": { keep: "지금" } } });
+    await b.set(SAVED_AT_KEY, { "s:closing-answers/byYear": { at: T1 } });
+    await mergeSaved(b, { ...EMPTY, settings: { "closing-answers": { byYear: { "2026": { keep: "옛", lost: "되살림" } } } } }, { restore: true, now });
+    expect(await b.get("closing-answers")).toEqual({ byYear: { "2026": { keep: "지금", lost: "되살림" } } });
+    expect(await b.get(SAVED_AT_KEY)).toEqual({ [`${Y}keep`]: { at: T1 }, [`${Y}lost`]: { at: now.toISOString() } });
+  });
+  it("바뀐 것이 없으면 저장된 모양(빈 해 포함)을 그대로 둔다", async () => {
+    const b = memoryBackend(); const v = { byYear: { "2027": {}, "2026": { p: 1 } }, x: 1 };
+    await b.set("closing-answers", v);
+    const r = await mergeSaved(b, { ...EMPTY, settings: { "closing-answers": { x: 1, byYear: { "2026": { p: 1 } } } } });
+    expect(mergedAny(r)).toBe(false);
+    expect(JSON.stringify(await b.get("closing-answers"))).toBe(JSON.stringify(v));
+  });
+});
+
+describe("확정하지 않은 예전 보고 보관본", () => {
+  const doc = (at: string, extra = {}) => ({ at, asOf: at.slice(0, 10), html: at, ...extra });
+  const month = (d: unknown) => ({ reportArchive: { month: { "2026-11": d } } });
+  it("늦게 보관한 쪽을 쓰고, 이전 판은 쌓지 않는다", async () => {
+    const b = memoryBackend();
+    await b.set("reportArchive", month(doc(T1)).reportArchive);
+    await mergeSaved(b, { ...EMPTY, settings: month(doc(T2)) });
+    expect(await b.get("reportArchive")).toEqual(month(doc(T2)).reportArchive);
+    await mergeSaved(b, { ...EMPTY, settings: month(doc(T1)) });
+    expect(await b.get("reportArchive")).toEqual(month(doc(T2)).reportArchive);
+  });
+  it("늦게 보관했어도 확정본을 이기지 못한다", async () => {
+    const b = memoryBackend();
+    await b.set("reportArchive", month(doc(T1, { confirmed: true })).reportArchive);
+    await mergeSaved(b, { ...EMPTY, settings: month(doc(T2)) });
+    expect(((await b.get("reportArchive")) as any).month["2026-11"]).toMatchObject({ at: T1, confirmed: true });
+  });
+  it("지난 시점 되살리기도 더 늦게 보관한 것만 가져오고 비교용 숫자도 함께 옮긴다", async () => {
+    const b = memoryBackend(); const now = new Date("2026-12-28T00:00:00.000Z");
+    await b.set("reportArchive", { month: { "2026-11": doc(T1), "2026-10": doc(T2) } });
+    await b.set("reportHistory", { months: { "2026-11": { n: 1 } } });
+    await mergeSaved(b, { ...EMPTY, settings: { reportArchive: { month: { "2026-11": doc(T2), "2026-10": doc(T1) } }, reportHistory: { months: { "2026-11": { n: 2 } } } } }, { restore: true, now });
+    expect(await b.get("reportArchive")).toEqual({ month: { "2026-11": doc(T2), "2026-10": doc(T2) } });
+    expect(await b.get("reportHistory")).toEqual({ months: { "2026-11": { n: 2 } } });
+    expect(readSavedAt(await b.get(SAVED_AT_KEY))["s:reportArchive/month"]).toEqual({ at: now.toISOString() });
   });
 });

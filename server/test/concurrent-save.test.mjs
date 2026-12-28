@@ -108,3 +108,19 @@ it("한 기기가 지급 제외를 해제한 뒤에도 다른 기기의 제외�
     expect(result.savedAt["p:20261204/off/A"].del).toBe(true);
   }
 });
+
+// 2026-12-28 오래 안 쓴 PC가 연 때 최신본의 새 답·보관본이 옛것으로 바뀐 사고.
+it("시각 없는 옛 값을 보내도 최신본의 시각 있는 값이 남는다(해 안의 칸까지)", () => {
+  const old = {...backup("a"), settings:{minCash:1,"closing-answers":{byYear:{"2026":{p:"옛",q:"옛만"}}}}};
+  const latest = {...backup("b"), settings:{minCash:2,"closing-answers":{byYear:{"2026":{p:"새",r:"새만",noStamp:"x"}}}},
+    savedAt:{"s:minCash":{at},"s:closing-answers/byYear/2026/p":{at},"s:closing-answers/byYear/2026/r":{at}}};
+  const r = mergeLatest(old,latest).backup;
+  expect(r.settings).toEqual({minCash:2,"closing-answers":{byYear:{"2026":{p:"새",q:"옛만",r:"새만"}}}});
+  expect(r.savedAt).toEqual(latest.savedAt);
+  expect(old.settings["closing-answers"].byYear["2026"]).toEqual({p:"옛",q:"옛만"});
+});
+it("해 안의 칸 이름이 이상해도 공용 객체를 건드리지 않는다", () => {
+  const latest = {...backup("b"), settings:{teamTargets:JSON.parse('{"__proto__":{"polluted":1}}')}, savedAt:{"s:teamTargets/__proto__/polluted":{at},"s:teamTargets/constructor/polluted":{at}}};
+  mergeLatest({...backup("a"),settings:{teamTargets:{}}},latest);
+  expect({}.polluted).toBeUndefined();
+});

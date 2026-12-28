@@ -109,3 +109,34 @@ it("평소 조회로 다시 받은 조각은 옛 삭제 표시를 없애고 다�
   expect(state.captures.wehago_journal.parts.k.rows).toEqual(msg.rows);
   expect(state.captures.wehago_journal.removed).toEqual({ b: "other" });
 });
+
+// PC를 바꿔도 같은 자료(2026-12-28): 사이트가 클라우드 최신본의 늦은 조각을 이 PC 확장에도 채운다.
+describe("클라우드 최신본으로 채우기(merge)", () => {
+  const P = (day, n) => ({ at: `2026-12-${day}T00:00:00.000Z`, rows: [{ n }] });
+  const world = async (captures, set) => {
+    const state = { captures: structuredClone(captures), capturesRev: 1 }, writes = [];
+    const io = await boot(set ?? (async (v) => { writes.push(v); Object.assign(state, structuredClone(v)); }), async () => structuredClone(state));
+    return { ...io, state, writes };
+  };
+  it("늦게 받은 조각만 바꾸고, 그 사이 이 PC가 새로 받은 조각은 덮지 않는다. 바뀜 번호는 그대로", async () => {
+    const { sendExt, state, writes } = await world({ wehago_journal: { label: "위하고 분개장", parts: { a: P("04", 1), b: P("28", 1) } } });
+    const captures = { wehago_journal: { label: "x", parts: { a: P("27", 2), b: P("27", 2) } }, wehago_plan: { label: "x", parts: { p: P("27", 2) } } };
+    expect(await sendExt({ type: "merge", captures })).toEqual({ ok: true });
+    expect(state.captures.wehago_journal.parts).toEqual({ a: P("27", 2), b: P("28", 1) });
+    expect(state.captures.wehago_plan.parts).toEqual({ p: P("27", 2) });
+    expect(writes.flatMap(Object.keys)).toEqual(["captures"]);
+  });
+  it("이 확장이 모르는 자료는 빼고 채우고, 모양이 틀리면 아무것도 바꾸지 않는다", async () => {
+    const { sendExt, state, writes } = await world({});
+    expect(await sendExt({ type: "merge", captures: { new_kind: { label: "x", parts: {} }, wehago_plan: { label: "x", parts: { p: P("27", 2) } } } })).toEqual({ ok: true });
+    expect(Object.keys(state.captures)).toEqual(["wehago_plan"]);
+    writes.length = 0;
+    expect((await sendExt({ type: "merge", captures: { wehago_plan: { label: "x", parts: [] } } })).ok).toBe(false);
+    expect((await sendExt({ type: "merge" })).ok).toBe(false);
+    expect(writes).toEqual([]);
+  });
+  it("저장하지 못하면 까닭을 답한다", async () => {
+    const { sendExt } = await world({}, async () => { throw new Error("QUOTA_BYTES"); });
+    expect(await sendExt({ type: "merge", captures: { wehago_plan: { label: "x", parts: { p: P("27", 2) } } } })).toEqual({ ok: false, error: "QUOTA_BYTES" });
+  });
+});

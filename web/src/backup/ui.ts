@@ -1,6 +1,6 @@
 // 백업·복원. 화면은 upload/ui.ts(자료 › 엑셀 올리기·백업). 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
 import { downloadFile } from "../download";
-import { changeStored, makeStore, type Backend } from "../localstore";
+import { changeStored, makeStore, type Backend, type Captures } from "../localstore";
 import { readBackupSnapshot } from "./snapshot";
 import { goodCaptures, makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
 import { readSavedAt, restoredStamps, SAVED_AT_KEY, TRACKED_KEYS } from "./savedAt";
@@ -8,10 +8,12 @@ import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLogs } from "../transfer/history";
 import { seoulWhen } from "../calc/util";
+import { FILL_EXT_VERSION, isOlder } from "../extversion";
+import { restoredSources } from "../../../server/source-merge.mjs";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 export type Ask = (msg: unknown) => Promise<Answer>;
-type Store = Pick<ReturnType<typeof makeStore>, "loadUploads" | "replaceAll">;
+type Store = Pick<ReturnType<typeof makeStore>, "loadUploads" | "loadAll" | "replaceAll">;
 
 /** 확장의 답에서 ok 가 아니면 오류 글을 꺼낸다. */
 function extReply(r: Answer, what: string): Record<string, unknown> {
@@ -36,12 +38,20 @@ export async function collectBackup(d: { ask: Ask; store: Store; backend?: Backe
 export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachable" };
 
 /** 올린 자료를 먼저 바꾸고(실패하면 아무것도 안 바뀜), 그다음 확장 자료를 바꾼다.
- *  확장이 거절하면 올린 자료를 원래대로 돌린다. 확장에 닿지 못하면 올린 자료만 되살린다. */
-async function restoreCaptures(b: Backup, d: { ask: Ask; store: Store }): Promise<RestoreResult> {
-  const before = await d.store.loadUploads();
-  await d.store.replaceAll(b.uploads);
-  if (b.extensionSkipped) return { extension: "notInBackup" };
-  const r = await d.ask({ type: "restore", captures: b.extension });
+ *  확장이 거절하면 올린 자료를 원래대로 돌린다. 확장에 닿지 못하면 올린 자료만 되살린다.
+ *  되돌린 때를 조각마다 적어, 다음에 열 때 클라우드의 되돌리기 전 자료로 도로 바뀌지 않게 한다. */
+async function restoreCaptures(b: Backup, d: { ask: Ask; store: Store }, at: string): Promise<RestoreResult> {
+  const before = await d.store.loadAll();
+  let extension: Captures | null = null;
+  if (!b.extensionSkipped) {
+    const ping = await d.ask({ type: "ping" }), version = ping.ok ? (ping.value as { version?: string } | undefined)?.version : undefined;
+    if (version && isOlder(version, FILL_EXT_VERSION)) throw new Error(`수집 확장을 ${FILL_EXT_VERSION} 이상으로 바꾼 뒤 되돌려 주세요(설치 ${version}). 아무것도 바꾸지 않았습니다.`);
+    const now = await d.ask({ type: "getAll" }), cur = now.ok ? (now.value as { captures?: unknown } | undefined)?.captures : undefined;
+    extension = restoredSources(b.extension, goodCaptures(cur) ? cur : {}, at, "extension");
+  }
+  await d.store.replaceAll(restoredSources(b.uploads, before, at, "uploads"));
+  if (!extension) return { extension: "notInBackup" };
+  const r = await d.ask({ type: "restore", captures: extension });
   if (!r.ok) return { extension: "unreachable" };
   try {
     extReply(r, "복원");
@@ -56,13 +66,13 @@ type RestoreDeps = { ask: Ask; store: Store; backend?: Backend; now?: () => Date
   edits?: { restore(v: unknown): Promise<void> }; fixes?: { restore(v: unknown): Promise<void> }; settings?: { restore(v: unknown): Promise<void> } };
 
 export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreResult> {
-  const result = await restoreCaptures(b, d);
+  const at = (d.now?.() ?? new Date()).toISOString();
+  const result = await restoreCaptures(b, d, at);
   if (b.reportEdits) await d.edits?.restore(b.reportEdits);
   if (b.checkFixes) await d.fixes?.restore(b.checkFixes);
   if (b.settings) await d.settings?.restore(b.settings);
   // 이체 기록은 기존 경고를 잃지 않게 합치고, 복원한 칸에는 복원한 시각을 적는다.
   if (d.backend) {
-    const at = (d.now?.() ?? new Date()).toISOString();
     const value = (k: string) => k === FIXES_KEY ? b.checkFixes && readFixes(b.checkFixes) : k === EDITS_KEY ? b.reportEdits && readEdits(b.reportEdits) : b.settings?.[k];
     await changeStored(d.backend, [TRANSFER_KEY, SAVED_AT_KEY, ...TRACKED_KEYS], old => {
       const next = new Map<string, unknown>();

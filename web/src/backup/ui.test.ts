@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import { collectBackup, restoreBackup, type Ask } from "./ui";
-import { makeBackup } from "./format";
+import { describeBackup, makeBackup } from "./format";
+import { mergeSources } from "../../../server/source-merge.mjs";
 import { makeStore, memoryBackend } from "../localstore";
 
-const ext = { wehago_plan: { label: "위하고 자금계획(목록)", parts: { k: { at: "t", rows: [{ a: 1 }] } } } };
-const up = { upload_journal: { label: "분개장(엑셀)", parts: {} } };
+const ext: import("../localstore").Captures = { wehago_plan: { label: "위하고 자금계획(목록)", parts: { k: { at: "t", rows: [{ a: 1 }] } } } };
+const up = { upload_journal: { label: "위하고 분개장(엑셀)", parts: { "a.xlsx": { at: "2026-11-01T00:00:00.000Z", rows: [] } } } };
+const AT = "2026-12-28T00:00:00.000Z", then = () => new Date(AT);
+const put = (c: import("../localstore").Captures, at = AT) => Object.fromEntries(Object.entries(c).map(([k, s]) => [k, { ...s, at, parts: Object.fromEntries(Object.entries(s.parts).map(([p, v]) => [p, { ...v, put: at }])) }]));
+const putUp = Object.fromEntries(Object.entries(put(up)).map(([k, { at: _, ...s }]) => [k, s]));
 const now = new Date("2026-11-30T09:05:00");
 
 describe("백업 받기", () => {
@@ -31,44 +35,79 @@ describe("백업 받기", () => {
 });
 
 describe("백업에서 되살리기", () => {
-  it("확장에 restore 를 보내고 올린 자료를 바꾼다", async () => {
+  it("확장에 restore 를 보내고 올린 자료를 바꾼다. 되돌린 조각에는 되돌린 때를 적는다", async () => {
     const store = makeStore(memoryBackend());
-    await store.replaceAll({ old: { label: "옛것", parts: {} } });
+    await store.replaceAll({ old: { label: "옛것", parts: { x: { at: "t", rows: [] } } } });
     const sent: unknown[] = [];
-    const ask: Ask = async (m) => { sent.push(m); return { ok: true, value: { ok: true } }; };
-    await restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store });
-    expect(sent).toEqual([{ type: "restore", captures: ext }]);
-    expect(await store.loadUploads()).toEqual(up);
+    const ask: Ask = async (m) => { sent.push(m); return { ok: true, value: { ok: true, captures: {} } }; };
+    await restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store, now: then });
+    expect(sent.at(-1)).toEqual({ type: "restore", captures: put(ext) });
+    expect(await store.loadUploads()).toEqual(putUp);
+  });
+  // 2026-12-28: 열 때 클라우드 최신본과 견주므로, 되돌린 자료가 다음에 열 때 도로 바뀌지 않아야 한다.
+  it("되돌린 뒤 클라우드의 되돌리기 전 자료와 합쳐도 되돌린 그대로다", async () => {
+    const T = "2026-12-20T00:00:00.000Z", newer = { at: T, rows: [{ a: 9 }] };
+    const cloud = { extension: { wehago_plan: { label: "x", at: T, parts: { k: newer, more: newer } }, wehago_loans: { label: "y", at: T, parts: { z: newer } } },
+      uploads: { upload_journal: { label: "u", parts: { "a.xlsx": newer, "b.xlsx": newer } }, upload_fundplan: { label: "v", parts: { "c.xlsx": newer } } } };
+    const store = makeStore(memoryBackend());
+    await store.replaceAll(structuredClone(cloud.uploads));
+    let kept: import("../localstore").Captures = {};
+    const ask: Ask = async (m) => {
+      const q = m as { type: string; captures: import("../localstore").Captures };
+      if (q.type === "restore") kept = q.captures;
+      return { ok: true, value: { ok: true, captures: structuredClone(cloud.extension) } };
+    };
+    await restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store, now: then });
+    const r = mergeSources({ extension: kept, uploads: await store.loadAll() }, cloud);
+    const shown = (c: import("../localstore").Captures) => Object.entries(c).flatMap(([s, v]) => Object.entries(v.parts).map(([k, p]) => [s, k, p.rows]));
+    expect(shown(r.extension)).toEqual([["wehago_plan", "k", [{ a: 1 }]]]);
+    expect(shown(r.uploads)).toEqual([["upload_journal", "a.xlsx", []]]);
+  });
+  it("되돌린 때를 모르는 옛 확장이면 아무것도 바꾸지 않고 새 확장을 받으라고 알린다", async () => {
+    const store = makeStore(memoryBackend());
+    const sent: string[] = [];
+    const ask: Ask = async (m) => { sent.push((m as { type: string }).type); return { ok: true, value: { ok: true, version: "0.11.38", captures: {} } }; };
+    await expect(restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store, now: then })).rejects.toThrow("0.11.39");
+    expect(sent).not.toContain("restore");
+    expect(await store.loadUploads()).toEqual({});
+  });
+  it("백업 파일을 읽어도 지운 기록과 되돌린 때가 남는다", () => {
+    const u = { upload_journal: { label: "위하고 분개장(엑셀)", parts: { a: { at: "t", put: AT, rows: [] } }, removed: { b: AT } }, upload_fundplan: { label: "x", parts: {}, removed: { c: AT } } };
+    const r = readBackup(JSON.stringify(makeBackup({ extension: {}, uploads: u, now })));
+    if (!r.ok) throw Error(r.error);
+    expect(r.backup.uploads.upload_journal).toEqual(u.upload_journal);
+    expect(r.backup.uploads.upload_fundplan!.removed).toEqual({ c: AT });
+    expect(describeBackup(r.backup).filter((l) => l.startsWith("올린 파일"))).toHaveLength(1);   // 다 지운 자료는 든 것으로 세지 않는다
   });
   it("확장이 없으면 올린 자료만 되살리고 확장은 못 했다고 알린다", async () => {
     const store = makeStore(memoryBackend());
     const ask: Ask = async () => ({ ok: false, error: "없음" });
-    const r = await restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store });
+    const r = await restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store, now: then });
     expect(r.extension).toBe("unreachable");
-    expect(await store.loadUploads()).toEqual(up);
+    expect(await store.loadUploads()).toEqual(putUp);
   });
   it("확장 없이 만든 백업은 확장 자료를 건드리지 않는다", async () => {
     const store = makeStore(memoryBackend());
     const sent: unknown[] = [];
     const ask: Ask = async (m) => { sent.push(m); return { ok: true, value: { ok: true } }; };
     const b = { ...makeBackup({ extension: {}, uploads: up, now }), extensionSkipped: true as const };
-    const r = await restoreBackup(b, { ask, store });
+    const r = await restoreBackup(b, { ask, store, now: then });
     expect(sent).toEqual([]);
     expect(r.extension).toBe("notInBackup");
-    expect(await store.loadUploads()).toEqual(up);
+    expect(await store.loadUploads()).toEqual(putUp);
   });
   it("올린 자료 저장이 실패하면 확장 자료는 건드리지 않는다", async () => {
     const mem = memoryBackend();
     const store = makeStore({ ...mem, set: async () => { throw new Error("저장 공간 부족"); } });
     const sent: unknown[] = [];
-    const ask: Ask = async (m) => { sent.push(m); return { ok: true, value: { ok: true } }; };
+    const ask: Ask = async (m) => { sent.push(m); return { ok: true, value: { ok: true, captures: {} } }; };
     await expect(restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store })).rejects.toThrow("저장 공간 부족");
-    expect(sent).toEqual([]);
+    expect(sent.filter((m) => (m as { type: string }).type === "restore")).toEqual([]);
   });
   it("확장이 거절하면 올린 자료는 그대로 둔다", async () => {
     const store = makeStore(memoryBackend());
-    await store.replaceAll({ old: { label: "옛것", parts: {} } });
-    const ask: Ask = async () => ({ ok: true, value: { ok: false, error: "모르는 자료 이름: x" } });
+    await store.replaceAll({ old: { label: "옛것", parts: { x: { at: "t", rows: [] } } } });
+    const ask: Ask = async (m) => ({ ok: true, value: (m as { type: string }).type === "restore" ? { ok: false, error: "모르는 자료 이름: x" } : { ok: true, captures: {} } });
     await expect(restoreBackup(makeBackup({ extension: ext, uploads: up, now }), { ask, store })).rejects.toThrow("모르는 자료 이름: x");
     expect(Object.keys(await store.loadUploads())).toEqual(["old"]);
   });
@@ -145,7 +184,7 @@ it("올린 자료에 알 수 없는 임시 항목이 있으면 백업을 보류�
 describe("복원한 값은 복원한 순간에 바꾼 값이다", () => {
   const T1 = "2026-12-01T00:00:00.000Z", T2 = "2026-12-10T00:00:00.000Z", T3 = "2026-12-20T00:00:00.000Z";
   const edit = (value: number) => ({ kind: "pay", key: "k", field: "amount", orig: 1, value, at: T1 });
-  const ask: Ask = async () => ({ ok: true, value: { ok: true } });
+  const ask: Ask = async () => ({ ok: true, value: { ok: true, captures: {} } });
   const cloud = (settings: Record<string, unknown>, savedAt: SavedAt, more: Partial<SavedValues> = {}): SavedValues => ({ madeAt: T2, settings, checkFixes: {}, reportEdits: {}, savedAt, ...more });
   const restore = async (disk: Backend, more: Partial<Parameters<typeof makeBackup>[0]>) => {
     const now = () => new Date(T3), backend = trackedBackend(disk, now);
