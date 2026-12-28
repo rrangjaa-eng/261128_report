@@ -41,20 +41,32 @@ export function changeStored(b: Backend, keys: string[], change: Change): Promis
  * 읽기·쓰기가 실패하면 알리고 오류를 넘긴다. 돌려준 값이 새 값이다.
  */
 export async function updateStored<T>(backend: Backend, key: string, read: (v: unknown) => T, apply: (cur: T) => T): Promise<T> {
+  return (await updateStoredAll(backend, [key], (vs) => [read(vs[0])] as [T], ([cur]) => [apply(cur)] as [T]))[0];
+}
+/** updateStored 를 여러 열쇠에 한 번에: 하나라도 못 쓰면 모두 쓰지 않는다. 값은 keys 차례. */
+export async function updateStoredAll<T extends unknown[]>(backend: Backend, keys: string[], read: (vs: unknown[]) => T, apply: (cur: T) => T): Promise<T> {
   let result!: T;
   let readDone = false;
   try {
-    await changeStored(backend, [key], (values) => {
-      const cur = read(values.get(key));
+    await changeStored(backend, keys, (values) => {
+      const cur = read(keys.map((k) => values.get(k)));
       readDone = true;
       result = apply(cur);
-      return new Map([[key, result]]);
+      return new Map(keys.map((k, i) => [k, result[i]]));
     });
     return result;
   } catch (e) {
     failed(readDone ? "이 브라우저에 저장하지 못했습니다" : "저장된 값을 읽지 못해 저장하지 않았습니다. 새로고침한 뒤 다시 해 주세요")(e);
     throw e;
   }
+}
+
+/** 폼에서 본인이 고친 칸만(칸 이름 → 새 값, null = 비움). 폼 전체로 저장 값을 새로 만들면 화면을 연 뒤 다른 곳에서 저장한 칸이 옛 값으로 돌아간다. */
+export type CellEdits<T> = Record<string, T | null>;
+export function putCells<T>(cur: Record<string, T> | undefined, edits: CellEdits<T>): Record<string, T> {
+  const out = { ...cur };
+  for (const [k, v] of Object.entries(edits)) if (v === null) delete out[k]; else out[k] = v;
+  return out;
 }
 
 /** 계산에만 쓰는 저장 값 읽기: 못 읽으면 화면 아래에 알리고 null(빈 값으로 조용히 계산하지 않게). 다시 쓰는 값은 guardedStore·updateStored 로. */

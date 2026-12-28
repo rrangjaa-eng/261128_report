@@ -6,7 +6,7 @@ import { DEVICE_KEYS } from "./settings";
 
 const src = new Map(Object.entries(import.meta.glob<string>("../**/*.ts", { query: "?raw", import: "default", eager: true })).filter(([f]) => !f.endsWith(".test.ts")));
 
-/** 코드가 쓰는 열쇠: set·updateStored·changeStored 의 열쇠 자리. 이름은 그 파일(없으면 다른 파일)의 상수에서 찾는다. */
+/** 코드가 쓰는 열쇠: set·updateStored·updateStoredAll·changeStored 의 열쇠 자리. 이름은 그 파일(없으면 다른 파일)의 상수에서 찾는다. */
 function writtenKeys(): { key: string; file: string }[] {
   const constsOf = (s: string) => {
     const m = new Map([...s.matchAll(/\b([A-Z][A-Z_]*)\s*=\s*"([^"]+)"/g)].map(x => [x[1]!, x[2]!]));
@@ -20,7 +20,7 @@ function writtenKeys(): { key: string; file: string }[] {
     const names = [
       ...[...s.matchAll(/\b(?:backend|disk|b|g|guard|settings|watchStore)\.set\(\s*([A-Z][A-Z_]*|"[^"]+")\s*,/g)].map(m => m[1]!),
       ...[...s.matchAll(/\bupdateStored(?:<.*?>)?\(\s*[\w.]+\s*,\s*([A-Z][A-Z_]*|"[^"]+")/g)].map(m => m[1]!),
-      ...[...s.matchAll(/\bchangeStored\(\s*[\w.]+\s*,\s*\[([^\]]*)\]/g)].flatMap(m => m[1]!.split(",").map(x => x.trim()).filter(x => /^([A-Z][A-Z_]*|"[^"]+")$/.test(x))),
+      ...[...s.matchAll(/\b(?:changeStored|updateStoredAll)\(\s*[\w.]+\s*,\s*\[([^\]]*)\]/g)].flatMap(m => m[1]!.split(",").map(x => x.trim()).filter(x => /^([A-Z][A-Z_]*|"[^"]+")$/.test(x))),
     ];
     for (const n of names) out.push({ key: n.startsWith("\"") ? n.slice(1, -1) : own.get(n) ?? all.get(n) ?? `모르는 이름 ${n}`, file });
   }
