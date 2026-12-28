@@ -22,7 +22,7 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMo
 import { checkBody } from "./checkSheet";
 import { chkRef, collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
-import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost } from "./derive";
+import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost, ledgerProfit } from "./derive";
 
 import type { Captures } from "../localstore";
 import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
@@ -41,9 +41,9 @@ export interface AuditRow { table: string; rule: string; status: "통과" | "실
 
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
-/** 근거 전표 열쇠 중 화면에 항목이 없는 것. proj-(올해 프로젝트)·projp-(작년 프로젝트 표)·projp2-(재작년)·ar-(기일 지난 채권)·in-/out-(지난달 입출금). */
-export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" | "overdue" | "projectsPrev" | "projectsPrev2">): string[] {
-  const proj = new Set(m.projects.map((p) => `proj-${p.id}`)), prev = new Set([...(m.projectsPrev?.rows ?? []).map((p) => `projp-${p.id}`), ...(m.projectsPrev2?.rows ?? []).map((p) => `projp2-${p.id}`)]), ar = new Set(m.overdue.map((r) => `ar-${r.id}`));
+/** 근거 전표 열쇠 중 화면에 항목이 없는 것. proj-(올해 프로젝트)·projp-(작년 프로젝트 표)·projp2-(재작년)·ar-(기일 지난 채권)·bill-(계산서가 다른 곳)·in-/out-(지난달 입출금). */
+export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" | "overdue" | "projectsPrev" | "projectsPrev2" | "invoiceGap">): string[] {
+  const proj = new Set(m.projects.map((p) => `proj-${p.id}`)), prev = new Set([...(m.projectsPrev?.rows ?? []).map((p) => `projp-${p.id}`), ...(m.projectsPrev2?.rows ?? []).map((p) => `projp2-${p.id}`)]), ar = new Set([...m.overdue.map((r) => `ar-${r.id}`), ...(m.invoiceGap?.rows ?? []).map((r) => `bill-${r.id}`)]);
   return Object.keys(m.evidence).filter((k) => !(proj.has(k) || prev.has(k) || ar.has(k) || /^(in|out)-/.test(k)));
 }
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
@@ -328,8 +328,8 @@ if (mm) {
   const ps = m.projects;
   const u = uniq(ps.map((p) => p.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "프로젝트 매출 합 ≤ 회사 매출", S(ps.map((p) => p.actualRevenue)) <= m.profit.ytd.revenue + 1, `${amt(S(ps.map((p) => p.actualRevenue)))} / ${amt(m.profit.ytd.revenue)}`);
-  const evBad = ps.filter((p) => { const ev = m.evidence[`proj-${p.id}`]; return ev && !eq(S(ev.map((l) => l.amount)), p.actualRevenue - p.actualCost); });
-  ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다)", evBad.length === 0, `${cnt(ps.length)}개 중 불일치 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
+  const evBad = ps.filter((p) => { const ev = m.evidence[`proj-${p.id}`]; return ev && !eq(S(ev.map((l) => l.amount)), ledgerProfit(p)); });
+  ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다, 앞선 해 포함)", evBad.length === 0, `${cnt(ps.length)}개 중 불일치 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
   ok(t, "남은 예산은 0 이상(금액 못 읽은 요청이 있으면 모름), 예산 없거나 완료된 프로젝트는 0", ps.every((p) => { const b = projectBudget(p); return b.remain === null ? !!p.requestUnknown && !p.done && !p.leadDone : b.remain >= 0 && (hasBudget(p) && !p.done || b.remain === 0); }), `예산 없음 ${cnt(ps.filter((p) => !hasBudget(p)).length)}개`);
   ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.ledger].every((x) => x === null || Number.isFinite(x)); }));
   ok(t, "요청액·실제 원가 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${amt(p.actualRevenue)} 원가 ${amt(p.actualCost)}`).slice(0, 4).join(", "));
@@ -340,8 +340,12 @@ if (mm) {
     ok(t2, "원인별 금액 합 = 차이(프로젝트마다, 원 단위)", bad.length === 0, `${cnt(gp.rows.length)}개 중 불일치 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
     const byId = new Map(ps.map((p) => [p.id, p]));
     const off = gp.rows.filter((r) => { const p = byId.get(r.id); return !p || !eq(ledgerRevenue(p) - ledgerCost(p), r.bProfit, 0.5); });
-    ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년분 포함)", off.length === 0, `불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
+    ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(재작년·작년분 포함)", off.length === 0, `불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
     ok(t2, "인트라넷 이익 = 견적 − 실행가 = 프로젝트 표 계약·실행가", gp.rows.every((r) => { const p = byId.get(r.id); return !!p && eq(p.planRevenue, r.quote, 0.5) && eq(p.planCost, r.budget, 0.5) && eq(r.quote - r.budget, r.iProfit, 0.5); }));
+  }
+  if (m.invoiceGap) {
+    const xs = m.invoiceGap.rows, off = xs.filter((r) => !eq(S((m.evidence[`bill-${r.id}`] ?? []).map((l) => l.amount)), r.revenue + r.advance));
+    ok("본인·프로젝트 / 계산서가 다른 곳", "근거 전표 합 = 장부 매출 + 선수금(프로젝트마다)", off.length === 0, `${cnt(xs.length)}곳 중 불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
   }
   ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 반영", null, `인트라넷 ${cnt(rows("intranet_projects").length - 1)}행, 화면 ${cnt(ps.length)}개(장부 행만 있는 예전 프로젝트 포함)`);
 }

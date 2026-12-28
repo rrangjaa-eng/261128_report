@@ -382,3 +382,36 @@ describe("승인 전 요청의 미지급금이 장부에 있는지(2026-12-27)",
     expect(unbookedPending(run(liab("1").map((l) => ({ ...l, projectCode: "P2" })), [pay("1")])).length).toBe(1);
   });
 });
+
+describe("세 해에 걸친 프로젝트: 재작년 장부까지 더함(사용자 카드 2026-12-28 「함께 고치기」)", () => {
+  const cur = parseProjects([{ 번호: "1", 행사명: "[P1]긴 행사", 행사일: "2027-03-01", 견적금액: "1,000", 실행가: "600" }]).items;
+  const now = [L("20270110", "1", "40100", 0, 300, "P1", "갑"), L("20270110", "2", "45100", 100, 0, "P1", "을")];
+  const prev = [L("20261210", "1", "40100", 0, 200, "P1", "갑"), L("20261210", "2", "45100", 50, 0, "P1", "을")];
+  const older = [L("20251210", "1", "40100", 0, 500, "P1", "갑"), L("20251210", "2", "45100", 100, 0, "P1", "을"), L("20251211", "3", "40100", 0, 9, "GONE", "갑")];
+  const run = (o: JournalLine[] | null, pays: Parameters<typeof projectResults>[2] = []) => projectResults(now, cur, pays, "20270131", prev, {}, undefined, undefined, o);
+  const of = (r: ReturnType<typeof run>) => r.projects.find((p) => p.code === "P1")!;
+  it("장부 전체 매출·원가·안 낸 매출·근거에 재작년 몫이 들어가고 올해 숫자는 그대로", () => {
+    const r = of(run(older));
+    expect([r.revenue, r.cost]).toEqual([300, 100]);
+    expect(r.prior).toMatchObject({ revenue: 700, cost: 150 }); expect(r.prior!.evidence).toHaveLength(4);
+    expect([r.whole.revenue, r.whole.cost, r.wholeToday.cost, r.plan.unbilled]).toEqual([1_000, 250, 250, 0]);
+    expect(of(run(null)).plan.unbilled).toBe(500);
+  });
+  it("재작년에만 있는 코드는 만들지 않는다", () => expect(run(older).projects.map((p) => p.code)).toEqual(["P1"]));
+  it("지급 요청 맞추기는 작년·올해 줄에서만 고른다(재작년의 같은 금액 줄이 후보를 늘리지 않음)", () => {
+    const pay = [{ 번호: "7", 행사명: "[P1]긴 행사", 파트너: "을", 금액: "100", 등록일: "2027-01-05" }];
+    const r = run(older, pay);
+    expect(r.matched.map((m) => m.line.date)).toEqual(["20270110"]); expect(of(r).ambiguous).toEqual([]);
+  });
+  it("재작년에 낸 선급금은 이미 낸 지출로만 세고, 금액이 같은 지급 요청의 짝으로 쓰지 않는다", () => {
+    const r = run([...older, L("20251215", "9", "13100", 80, 0, "P1", "을")], [{ 번호: "8", 행사명: "[P1]긴 행사", 파트너: "을", 금액: "80", 등록일: "2027-01-05" }]);
+    expect(r.matched).toEqual([]); expect(of(r).pending.ids).toHaveLength(1); expect(of(r).prepaid.amount).toBe(80);
+  });
+  it("작년 장부가 없으면 재작년만 따로 더하지 않는다", () => {
+    const r = projectResults(now, cur, [], "20270131", null, {}, undefined, undefined, older).projects.find((p) => p.code === "P1")!;
+    expect(r.prior).toBeNull(); expect(r.whole.revenue).toBe(300);
+  });
+  it("재작년에 낸 선급금도 아직 원가로 안 바뀌었으면 이미 낸 지출로 센다", () => {
+    expect(of(run([...older, L("20251215", "9", "13100", 80, 0, "P1", "을")])).prepaid.amount).toBe(80);
+  });
+});

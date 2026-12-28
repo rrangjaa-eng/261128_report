@@ -174,7 +174,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     if (!p) continue; // 인트라넷에 없는 코드는 예산을 모름
     // 끝난 프로젝트 = 관리팀 승인(인트라넷 '최종완료건') 또는 대표 승인. 실제 자료(2026-11-30): 관리팀 승인 55건의 원가 ÷ 실행가 99.8%라 남은 예산을 더 쓰지 않는다.
     const closed = p.mgmtApproved || p.ceoApproved;
-    // 예산(실행가)은 프로젝트 전체 몫이므로 작년에 쓴 원가도 쓴 돈에 넣는다(whole = 올해 + 작년).
+    // 예산(실행가)은 프로젝트 전체 몫이므로 앞선 해에 쓴 원가도 쓴 돈에 넣는다(whole = 올해 + 작년 + 재작년).
     // 프로젝트 코드를 붙여 판관비로 넣은 비용도 이미 쓴 것이다(사용자 카드 2026-12-29).
     // 아직 원가로 대체되지 않은 선급금도 이미 쓴 돈이다(prepaid.ts, 대체되면 원가로 옮겨 한 번만 셈). 둘 다 오늘(asOf)까지 — 남은 예산은 앞으로 나갈 출금 예상이다.
     const spent = r.wholeToday.cost + r.sgaToday + r.prepaid.amount, requested = requestedNet(r);

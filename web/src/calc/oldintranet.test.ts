@@ -13,10 +13,10 @@ const old = (code: string, name: string, inv: string, quote: string, budget: str
 });
 
 describe("예전 인트라넷 줄 모양", () => {
-  it("행사일 범위는 끝 날짜, 수익율은 수익률, pro_num 은 비우고 끝난 것으로", () => {
+  it("행사일 범위는 시작과 끝 날짜를 모두 남기고, 수익율은 수익률, pro_num 은 비우고 끝난 것으로", () => {
     const r = oldProjectRow(old("001", "가", "110", "110", "90"));
-    expect(r).toMatchObject({ 행사일: "2026-02-03", 수익률: "10%", pro_num: "", 대표이사: "승인완료(예전 인트라넷)" });
-    expect(parseProjects([r]).items[0]).toMatchObject({ code: "001", eventDate: "20260203", quote: 110, budget: 90, ceoApproved: true });
+    expect(r).toMatchObject({ 수익률: "10%", pro_num: "", 대표이사: "승인완료(예전 인트라넷)" });
+    expect(parseProjects([r]).items[0]).toMatchObject({ code: "001", eventStart: "20260201", eventDate: "20260203", quote: 110, budget: 90, ceoApproved: true });
   });
   it("올린 자료가 없으면 null", () => {
     expect(oldProjectRows({})).toBeNull();
@@ -50,6 +50,12 @@ describe("applyOldProjects", () => {
     expect(chk.detail).toContain("장부 매출 = 예전 계산서 금액 1/2");
     expect(chk.rows!.map((r) => [r.코드, r.상태])).toEqual([
       ["003", "예전 목록에 같은 코드가 둘 이상(붙이지 않음)"], ["009", "예전 목록에 없음"], ["002", "장부 매출과 예전 계산서 금액이 다름"]]);
+  });
+  it("해를 두 번 넘긴 프로젝트는 재작년 매출까지 더해 예전 계산서와 견주고, 재작년에만 있는 코드는 늘리지 않는다", () => {
+    const older = [L("20241220", "40100", 0, 40, "001"), L("20241220", "40100", 0, 5, "777")], full = [old("001", "봄", "150", "150", "90"), ...["002", "003", "009"].map((c) => old(c, c, "1", "1", "1"))].map(oldProjectRow);
+    const chk = applyOldProjects(projectResults(lines, cur, [], "20261130", prev, {}, undefined, undefined, older), full, cur, lines, prev, older);
+    expect(chk.rows!.map((r) => r.코드)).toEqual(["002", "003", "009"]);   // 001 은 110 + 40 = 계산서 150
+    expect(chk.detail).toContain("4/4");
   });
   it("올린 자료가 없으면 아무것도 바꾸지 않고 '모름'", () => {
     const res = projectResults(lines, cur, [], "20261130", prev);

@@ -559,7 +559,7 @@ export function buildWatch(i: WatchInput): Watch {
       return {
         cols: [col("팀", null), col("견적 건수", "건"), col("사전견적 합", "원"), col("실행가 합", "원"), col("실행가율", "%"), col("장부 건수", "건"), col("장부 매출 합", "원"), col("장부 원가 합", "원"), col("장부 원가율", "%")],
         rows: costRate ? [...costRate.teams.map((t) => line(t.teamId, teamLabel(t.teamId), t)), ...(costRate.teams.length ? [line("total", "전체", costRate.total)] : [])] : [],
-        how: costRate ? howRows(ended, ["실행가율", "인트라넷 실행가 합 ÷ 사전견적 합(둘 다 있는 프로젝트)"], ["장부 원가율", "장부 원가 합 ÷ 장부 매출 합(작년 몫 포함, 장부 매출 있는 프로젝트)"],
+        how: costRate ? howRows(ended, ["실행가율", "인트라넷 실행가 합 ÷ 사전견적 합(둘 다 있는 프로젝트)"], ["장부 원가율", "장부 원가 합 ÷ 장부 매출 합(재작년·작년 몫 포함, 장부 매출 있는 프로젝트)"],
           ["빠진 프로젝트", `장부 원가가 0원 이하인 ${cnt(costRate.noCost)}건은 제외`], ["팀", "프로젝트의 장부 부서"], ["쓰임", "견적을 얼마나 잘 맞추는지 봄. 두 비율을 각각 계산하고 프로젝트끼리 잇지 않음"])
           : [["비운 이유", "프로젝트 목록이 없음"]],
       };
@@ -571,7 +571,7 @@ export function buildWatch(i: WatchInput): Watch {
         cols: [col("묶음", null), col("가장 작은 매출", "원"), col("가장 큰 매출", "원"), col("건수", "건"), col("매출 합", "원"), col("이익 합", "원"), col("수익률", "%"), col("적자 건수", "건")],
         rows: [...bs.map((b, k) => line(String(k + 1), name(k), b, k === 0 && !!small)), ...(sizes?.total ? [line("total", "전체", sizes.total, false)] : [])],
         ...alertIf(!!small, `노란 줄은 매출이 가장 작은 묶음입니다. 전체 수익률보다 ${lower} 낮습니다.`),
-        how: sizes ? howRows(ended, ["묶음", `장부 매출(작년 몫 포함)이 있는 ${cnt(sizes.total?.n ?? 0)}건을 매출 작은 순으로 건수가 같게 넷으로 나눔`], ["나누는 금액", "정하지 않음. 넷보다 적으면 건수만큼"],
+        how: sizes ? howRows(ended, ["묶음", `장부 매출(재작년·작년 몫 포함)이 있는 ${cnt(sizes.total?.n ?? 0)}건을 매출 작은 순으로 건수가 같게 넷으로 나눔`], ["나누는 금액", "정하지 않음. 넷보다 적으면 건수만큼"],
           ["빠진 프로젝트", `장부 원가가 0원 이하인 ${cnt(sizes.noCost)}건(수익률 순위와 같음)`], ["이익", "장부 매출 − 장부 원가(프로젝트 화면 수익률과 같은 값)"], ["수익률", "이익 합 ÷ 매출 합"],
           ["주의", "가장 작은 묶음의 수익률이 전체보다 낮음"], ["쓰임", "작은 행사가 일손은 들고 남는 것이 적은지 봄"])
           : [["비운 이유", "프로젝트 목록이 없음"]],

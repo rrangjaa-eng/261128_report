@@ -41,7 +41,7 @@ export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: str
 export interface GapRow {
   code: string; name: string;
   quote: number; budget: number;
-  /** 장부 매출·원가(작년 몫 포함, 작년 분개장이 없으면 올해만). */
+  /** 장부 매출·원가(재작년·작년 몫 포함, 작년 분개장이 없으면 올해만). */
   revenue: number; cost: number;
   iProfit: number; bProfit: number; diff: number;
   parts: { key: GapCause; amount: number }[];
@@ -71,7 +71,7 @@ export type EventSpan = { start: string; end: string };
 
 /**
  * 차이 목록에서 뺄 프로젝트(사용자 2026-12-17 「행사가 시작되지 않았거나 전표가 없는 건은 차이 목록에서 삭제, 헷갈린다」). 뺄 까닭, 아니면 null.
- * 행사 시작 전 = 시작하는 날이 기준일 뒤(전표가 있어도). 장부에 전표 없음 = 이 프로젝트 코드의 매출·원가 전표가 올해·작년 모두 하나도 없음.
+ * 행사 시작 전 = 시작하는 날이 기준일 뒤(전표가 있어도). 장부에 전표 없음 = 이 프로젝트 코드의 매출·원가 전표가 올해·작년·재작년 모두 하나도 없음.
  * 행사일을 모르면 시작 전인지 알 수 없어 전표로만 가른다. 작년 분개장이 없어 작년 전표를 모르면(priorUnknown) 전표 없음으로 빼지 않는다.
  * 팀장·관리팀 승인 여부와 상관없이 같다. 프로젝트 표·예산·예상 출금은 이 판정을 쓰지 않는다(차이 목록만).
  */

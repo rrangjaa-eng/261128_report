@@ -21,9 +21,9 @@ import type { RawRow } from "../calc/journal";
  *  올해 장부도 다음 해 초 결산 뒤엔 같은 전표가 들어옴). 작년 분개장이 없으면 prevLines·prev2Lines null. 비용표 메뉴·경영 살핌이 같이 쓴다. */
 export function costLines(all: Captures, fixes: CheckFixes | null) {
   const inp = inputsFromCaptures(all, fixes);
-  // 작년 줄은 대표 보고·결산과 같은 점검(calc/prev.ts: 모두 작년 날짜·못 읽는 줄 없음·차변 = 대변)을 거친 book 만. 어긋나면 모름.
+  // 작년 줄은 대표 보고·결산과 같은 점검(calc/prev.ts: 모두 작년 날짜·못 읽는 줄 없음·차변 = 대변)을 거친 줄만. 어긋나면 모름.
   const b = bookYears(inp.journalRows, inp.prevJournalRows, inp.prev2JournalRows);
-  return { lines: b.lines, raw: b.raw, prevLines: b.prev?.book ?? null, prev2Lines: b.prev2, trial: inp.trial, bookDay: inp.bookDay, year: b.year };   // year = 장부의 해(1월 초 결산 전에도 작년 장부면 작년)
+  return { lines: b.lines, raw: b.raw, prevLines: b.prev?.lines ?? null, prev2Lines: b.prev2, trial: inp.trial, bookDay: inp.bookDay, year: b.year };   // year = 장부의 해(1월 초 결산 전에도 작년 장부면 작년)
 }
 
 /** costLines 결과(비용표·경영 살핌이 함께 씀). */

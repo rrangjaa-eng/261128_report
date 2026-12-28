@@ -36,7 +36,7 @@ export interface NonOpLine { date: string; deptCode: string; deptName: string; a
 export function nonOpOfBooks(cur: RawRow[], prev: RawRow[] | null | undefined): NonOpLine[] {
   // 작년 분개장은 결산·대표 보고와 같은 점검을 거친 줄만(calc/prev.ts bookYears·joinYears).
   const b = bookYears(cur, prev);
-  return nonOpFrom(b.year ? joinYears(b.prev?.book ?? null, b.lines, b.year) : b.lines);
+  return nonOpFrom(b.year ? joinYears(b.prev?.lines ?? null, b.lines, b.year) : b.lines);
 }
 export function nonOpFrom(lines: JournalLine[]): NonOpLine[] {
   return plRows(lines).filter((x) => x.sec === "영업외수익").map(({ line: l, v }) => ({

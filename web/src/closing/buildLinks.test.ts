@@ -29,3 +29,14 @@ describe("결산 남은 달 예상: 직접 이은 거래처", () => {
     expect(seen.every((a) => (a[5] as Record<string, unknown> | undefined)?.가나)).toBe(true);
   });
 });
+
+describe("결산 남은 매출: 세 해에 걸친 프로젝트", () => {
+  it("재작년 장부에 잡힌 매출까지 빼고 남은 매출을 센다(사용자 카드 2026-12-28)", () => {
+    const at = "2026-11-30T00:00:00Z", past = (d: string) => [j(d, "1", "10800", "외상매출금", 1_000_000, 0, "[W1][P1] 봄"), j(d, "1", "40100", "용역매출", 0, 1_000_000, "[W1][P1] 봄")];
+    const book = (d: string) => ({ label: "분개장", parts: { a: { at, rows: past(d) } } });
+    const rest = (more: Captures) => buildClosing({ ...caps, intranet_projects: { label: "프로젝트", parts: { a: { at, rows: [{ 번호: "1", 행사명: "[P1]봄", 팀: "가팀", 행사일: "2026-12-20", 사전견적: "9,000,500" }] } } }, ...more }, {}, "20261130", {})!.remain.projects.map((p) => [p.code, p.booked, p.revenue]);
+    const prev = { wehago_journal_prev: book("20251210") } as unknown as Captures;
+    expect(rest(prev)).toEqual([["P1", 1_000_000, 8_000_500]]);
+    expect(rest({ ...prev, wehago_journal_prev2: book("20241210") } as unknown as Captures)).toEqual([["P1", 2_000_000, 7_000_500]]);
+  });
+});

@@ -37,7 +37,7 @@ const advanceOf = (opening: OpeningEntry[], lines: JournalLine[], asOf: string) 
   -[...accountBalances(opening, lines, asOf).values()].reduce((s, b) => s + b.balance, 0);
 
 /**
- * opening·lines = 올해 초기이월과 분개장(잔액), allLines = 작년 + 올해 분개장(행사별로 나누기).
+ * opening·lines = 올해 초기이월과 분개장(잔액), allLines = 재작년 + 작년 + 올해 분개장(행사별로 나누기).
  * payables = 거래처별 미지급금 잔액. 선급금 전표는 미지급금으로 먼저 잡히므로, 그 거래처에 아직 남은 미지급금만큼은 지급 전으로 본다(늦은 전표부터).
  * share = 그 행사 매출 가운데 원가로 나갈 비율(budgetOutlook().costShare, 코드를 모르면 null).
  * planned = 곧 나갈 자금계획 지급(거래처별). 그 거래처의 다른 미지급금을 먼저 채우고 남은 만큼만 선급금 지급으로 본다.
