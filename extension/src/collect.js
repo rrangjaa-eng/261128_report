@@ -138,7 +138,7 @@ export function makeCollector({ replaceSources: save }) {
 
   /**
    * 위하고 화면 하나를 작업 탭에 열고 run(탭 번호)에게 맡긴 뒤 탭을 닫는다(화면을 여는 길은 이 함수 하나).
-   * 화면이 본문을 띄우지 못했다고 알리면(답의 noScreen: 위쪽 메뉴만 있고 [조회]·조건 칸이 없음, 2026-12-28 거래처별초기이월) 새 탭으로 한 번만 다시 연다.
+   * 화면이 본문을 띄우지 못했다고 알리면(답의 noScreen: [조회]·조건 칸이 끝내 없고 자료도 안 옴, 2026-12-28 거래처별초기이월) 새 탭으로 한 번만 다시 연다.
    * 그 밖의 실패(눌렀는데 자료가 안 옴 등)는 다시 열지 않는다.
    */
   async function onScreen(url, run) {
@@ -146,6 +146,7 @@ export function makeCollector({ replaceSources: save }) {
       const tab = await workTab(url);
       let r;
       try {
+        listeners.set(tab.id, () => {});   // 화면이 열리며 스스로 보낸 응답은 버린다(받는 곳이 없으면 배경이 저장소에 바로 써, 실패한 단계도 자료 일부만 바뀐다)
         await loaded(tab.id, 30000);
         r = await run(tab.id);
       } finally {
@@ -171,7 +172,7 @@ export function makeCollector({ replaceSources: save }) {
       return a;
     });
     if (!r?.ok) throw new Error(`${r?.error || "화면과 연결하지 못했습니다"}(위하고 로그인이 풀렸을 수 있음)`);
-    if (!got) throw new Error("3분 안에 분개장 응답이 오지 않았습니다");
+    if (!got) throw new Error("4분 안에 분개장 응답이 오지 않았습니다");
     const m = got.at(-1);
     if (!m.key.includes(`start_date=${year}0101`) || !m.key.includes(`end_date=${year}1231`)) {
       throw new Error(`기간을 ${year}년 1월 1일~12월 31일로 맞추지 못했습니다(받은 기간: ${m.key})`);
@@ -748,7 +749,7 @@ export function makeCollector({ replaceSources: save }) {
     paymentDetails,   // 시험용(단계 하나만 돌려 봄)
     hr,               // 시험용
     closing,          // 시험용
-    screen,           // 시험용
+    screen, journal, plan, card,   // 시험용
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
     /** 수집 중단(0.11.5): 모으는 중이 아니면 false. 받던 단계가 실제로 끝나야 running 이 false 가 된다(다음 수집과 겹치지 않게). */

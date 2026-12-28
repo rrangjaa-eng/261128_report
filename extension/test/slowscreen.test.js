@@ -111,6 +111,28 @@ describe("모으기: 화면이 안 뜨면 새 탭으로 한 번만 다시 연다
     expect(await run(col.screen({ note: "" }, { url: FROM }, "loans", {}))).toBeInstanceOf(Error);
     expect(opened).toHaveLength(1);
   });
+  it("화면이 열리는 동안 스스로 온 자료는 저장소에 바로 쓰지 않고 가로챈다", async () => {
+    setup([{ ok: true, rows: [{ cd_acctit: "10300", mn_amt: 1 }] }], "wehago_loans");
+    const early = [];
+    chrome.tabs.onUpdated.addListener = (f) => queueMicrotask(() => { early.push(col.intercept(1, { source: "wehago_plan", key: "k", rows: [] })); f(1, { status: "complete" }); });
+    expect(await run(col.screen({ note: "" }, { url: FROM }, "loans", {}))).toBe(null);
+    expect(early).toEqual([true]);
+  });
+  it("분개장·자금계획·신용카드·인사도 안 뜨면 다시 연다", async () => {
+    for (const [name, call] of [["journal", () => col.journal({ note: "" }, { url: FROM })], ["plan", () => col.plan({ note: "" }, { url: FROM })], ["card", () => col.card({ note: "" }, { url: FROM })]]) {
+      setup([blank], "x");
+      const e = await run(call());
+      expect(String(e?.message), name).toContain("다시 열어도");
+      expect(opened, name).toHaveLength(2);
+    }
+  });
+  it("첫 번째를 기다리다 멈추면 다시 열지 않는다", async () => {
+    setup([blank], "wehago_loans");
+    const send = chrome.tabs.sendMessage;
+    chrome.tabs.sendMessage = async (id) => { col.status().stopping = true; return send(id); };
+    await run(col.screen({ note: "" }, { url: FROM }, "loans", {}));
+    expect(opened).toHaveLength(1);
+  });
   it("위하고 화면은 모두 onScreen 으로 연다(다시 열기가 빠진 길이 생기지 않게)", () => {
     const src = readFileSync(new URL("../src/collect.js", import.meta.url), "utf8");
     expect(src.match(/await workTab\(/g)).toHaveLength(1);

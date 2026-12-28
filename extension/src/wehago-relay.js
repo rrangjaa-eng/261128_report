@@ -68,7 +68,7 @@ async function settle(count, quiet, max) {
   }
 }
 
-// 화면 본문이 뜨지 않음(위쪽 메뉴만 있고 [조회]·조건 칸이 없음): 배경이 이 표시(noScreen)를 보고 화면을 한 번 다시 연다.
+// 화면 본문이 뜨지 않음([조회]·조건 칸이 끝내 없고 자료도 안 옴): 배경이 이 표시(noScreen)를 보고 화면을 한 번 다시 연다.
 const noScreenError = (msg) => Object.assign(new Error(msg), { noScreen: true });
 const failed = (e) => ({ ok: false, clicked: false, noScreen: !!e?.noScreen, error: String(e?.message || e) });
 
@@ -120,8 +120,8 @@ async function collectMonth(ym) {
   if (!item) throw new Error(`달 목록에 ${label}이 없습니다`);
   item.click();
   await sleep(300);
-  const q = await waitFor(queryButton, 5000);
-  if (!q) throw new Error("[조회] 버튼을 찾지 못했습니다");
+  const q = await waitFor(queryButton, 60000);
+  if (!q) throw noScreenError("[조회] 버튼을 찾지 못했습니다");
   const mark = recent.length;
   q.click();
   const listed = await waitFor(() => recent.slice(mark).some((c) => c.source === "wehago_plan" && inMonth(c, ym)), 15000);
