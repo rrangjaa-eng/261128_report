@@ -98,7 +98,7 @@ const payChecks = makePayoutChecks(backend);
 let closingModel: ClosingModel | null = null;
 let lastCost: ReturnType<typeof costLines> | null = null;   // 비용표 단계가 정리한 장부 줄(경영 살핌이 이어 씀)
 let logOk = false;   // 예상 기록을 남겨도 되는지: 확장·올린 자료를 모두 읽고 클라우드 최신본까지 확인했을 때만(보고 예상 기록·결산 연말 어림)
-const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); }, () => logOk);
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); }, () => logOk, async () => { const w = await worklog.settleWho(); if (!w.known) toast("업무일지를 읽지 못해 수신 이름이 적어 둔 것과 다를 수 있습니다."); return w.paper; });   // 배당 판단의 수신 이름
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
@@ -123,6 +123,7 @@ const planLogs = planLogSource();
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
   planLog: planLogs,
   onChange: () => { const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); drawToday(); void recalc("worklog"); },   // 경영 살핌 운영 효율 마가 업무일지를 셈
+  onWho: () => reportPage.whoChanged(),   // 대표 보고의 작성·수신 이름
   // 일지 적기 서랍: 어느 화면에서든 열고, 저장하면 닫고 한 줄 알림(지금 화면을 떠나지 않음)
   drawer: { body: document.getElementById("log-drawer-body")!,
     show: (on) => { logDrawer.classList.toggle("open", on); logDrawer.setAttribute("aria-hidden", String(!on)); logScrim.hidden = !on; },
@@ -236,6 +237,7 @@ wideReports.addEventListener("change", () => { if (/^#reports/.test(location.has
 document.getElementById("report-list")!.addEventListener("click", (e) => { const t = e.target as HTMLElement; if (t.closest("[data-log-open]")) worklog.openDrawer(); else if (!t.closest("a")) t.closest(".rck tr")?.querySelector<HTMLAnchorElement>("a")?.click(); });
 // 인쇄·고친 값 저장은 목록 상태(제출함·고친 곳·낸 것)를 바꾸므로 목록·확인표(현황과 보고서 옆)·배지를 다시 그린다.
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
+  who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },

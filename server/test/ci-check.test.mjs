@@ -111,7 +111,7 @@ describe("검사 설정(deploy.yml)", () => {
     for (const n of ["unit", "screen"]) expect(job(n)).not.toContain("continue-on-error");
     expect(PKG.e2e).toBe("npm run e2e:screen && npm run e2e:text && npm run e2e:flow");
     expect(screen).toContain("npm run e2e:text");   // 그려진 화면의 긴 글 찾기
-    for (const f of ["submission", "concurrent", "cross-device", "other-pc", "settings-backup", "intranet-pages"]) expect(PKG["e2e:flow"]).toContain(`node e2e/${f}.mjs`);
+    for (const f of ["submission", "who", "concurrent", "cross-device", "other-pc", "settings-backup", "intranet-pages"]) expect(PKG["e2e:flow"]).toContain(`node e2e/${f}.mjs`);
   });
   it("없는 화면 크기를 적으면 0건으로 통과하지 않고 실패한다", () => {
     const r = spawnSync("node", [at("e2e/run.mjs")], { encoding: "utf8", env: { ...process.env, E2E_VP: "tablet", E2E_DIST: "/nonexistent" } });
