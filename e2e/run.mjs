@@ -18,7 +18,8 @@ const OUT = fileURLToPath(new URL("./out/", import.meta.url));
 // E2E_DIST: 다른 폴더의 만든 화면을 검사(검사 자체를 시험할 때). 기본은 dist/.
 const ROOT = process.env.E2E_DIST || fileURLToPath(new URL("../dist", import.meta.url));
 const DIST = `${ROOT}/index.html`;
-const VIEWPORTS = [{ name: "pc", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }].filter((v) => !process.env.E2E_VP || v.name === process.env.E2E_VP);   // E2E_VP=pc|phone: 나눠 동시에 돌릴 때
+const ALL_VIEWPORTS = [{ name: "pc", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
+const VIEWPORTS = ALL_VIEWPORTS.filter((v) => !process.env.E2E_VP || v.name === process.env.E2E_VP);   // E2E_VP=pc|phone: 나눠 동시에 돌릴 때
 const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 
 // 열어 볼 화면: 주소 → 보여야 할 쪽(#page-…)·제목 글·표가 있어야 할 곳
@@ -61,6 +62,7 @@ const LONG = ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results
 const results = [];   // { name, ok, problems[], known[], shot? }
 const started = Date.now();
 
+if (!VIEWPORTS.length) { console.error(`E2E_VP=${process.env.E2E_VP}: 없는 화면 크기입니다. ${ALL_VIEWPORTS.map((v) => v.name).join("·")} 중에서 적으세요.`); process.exit(2); }
 if (!existsSync(DIST)) { console.error("dist/index.html 이 없습니다. 먼저 npm run build"); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f, { force: true });   // PC·휴대폰 검사를 함께 돌리면 다른 쪽이 먼저 지울 수 있다
@@ -70,7 +72,7 @@ const browser = await chromium.launch();
 try {
   for (const vp of VIEWPORTS) await withExtension(vp);
   for (const vp of VIEWPORTS) await withoutExtension(vp);
-  await restoredEdits(VIEWPORTS[0]);
+  for (const vp of VIEWPORTS) if (vp.name === "pc") await restoredEdits(vp);   // 화면 크기와 상관없는 검사라 한 번만
   for (const vp of VIEWPORTS) await prev2Columns(vp);
 } finally {
   await browser.close();
