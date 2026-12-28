@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fitPick, fitLevel, linesOf, MAIN, rowHeight } from "./pagefit";
+import { fitPick, fitLevel, HEAD, linesOf, MAIN, rowHeight } from "./pagefit";
 
 describe("A4 한 쪽 채우기 셈", () => {
+  it("붙여 쓴 빈칸(U+00A0)에서는 줄을 바꾸지 않는다: 근무 사항의 날짜와 사유는 한 덩어리", () => {
+    const at = (gap: string) => linesOf(`${"가".repeat(15)} ${"나".repeat(15)}${gap}${"다".repeat(15)} ${"라".repeat(5)}`, 60, HEAD);
+    expect([at(" "), at("\u00a0")]).toEqual([2, 3]);
+  });
   it("칸 너비에 맞춰 줄 수를 센다: 짧으면 한 줄, 띄어쓰기에서 바꾸고 긴 말은 끊는다", () => {
     expect(linesOf("", 26, MAIN)).toBe(1); expect(linesOf("장부와 대조", 26, MAIN)).toBe(1);
     expect(linesOf("부서별로 목록을 나눠 보내고 받은 것부터 반영", 26, MAIN)).toBe(2); expect(linesOf("가".repeat(40), 26, MAIN)).toBe(3);

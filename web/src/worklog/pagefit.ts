@@ -6,20 +6,20 @@
 const TABLE = 686;
 /** 표 한 가지의 치수: 글줄 높이, 줄마다 더하는 위아래 여백과 괘선, 칸 좌우 여백. */
 export interface Metric { line: number; pad: number; side: number }
-export const MAIN: Metric = { line: 17.2, pad: 7, side: 20 }, STATUS: Metric = { line: 15.9, pad: 5, side: 20 }, HEAD: Metric = { line: 20.3, pad: 7, side: 34 }, YEAR: Metric = { line: 14.7, pad: 3, side: 10 };
+export const MAIN: Metric = { line: 17.2, pad: 7, side: 20 }, STATUS: Metric = { line: 15.9, pad: 5, side: 20 }, HEAD: Metric = { line: 22.3, pad: 7, side: 34 }, YEAR: Metric = { line: 14.7, pad: 3, side: 10 };
 /** 쪽마다 표의 줄이 쓸 수 있는 높이: A4 안쪽 1,016px 에서 문서 머리·항목 제목·표 머리·계 줄을 빼고 어림 오차 몫을 남긴 것. */
 export const ROOM = { main: 800, month: 855, year: 860 };
 /** 칸에 싣는 글의 길이 단계: 줄이 적은 달에는 길게, 많으면 짧게. */
 export const LEVELS = [3, 2, 1] as const;
 export type Level = (typeof LEVELS)[number];
 
-const w = (c: string) => (c === "\u2060" ? 0 : /[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " ? 3.2 : /[WM@]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
+const w = (c: string) => (c === "\u2060" ? 0 : /[\u1100-\uffdc]/.test(c) ? 11.2 : c === " " || c === "\u00a0" ? 3.2 : /[WM@]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.2 : /[\w%~]/.test(c) ? 7.8 : 5.5);
 const width = (s: string) => [...s].reduce((n, c) => n + w(c), 0);
-/** 글이 칸(표 너비의 pct%)에서 몇 줄이 되는지. 띄어쓰기에서 줄을 바꾸고, 칸보다 긴 말은 글자에서 끊는다. */
+/** 글이 칸(표 너비의 pct%)에서 몇 줄이 되는지. 띄어쓰기에서 줄을 바꾸고(U+00A0 은 붙은 글), 칸보다 긴 말은 글자에서 끊는다. */
 export function linesOf(text: string, pct: number, m: Metric): number {
   const max = (TABLE * pct) / 100 - m.side;
   let n = 1, at = 0;
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of text.split(/[^\S\u00a0]+/).filter(Boolean)) {
     const x = width(word);
     if (at && at + 3.2 + x > max) { n++; at = 0; }
     at += (at ? 3.2 : 0) + x;

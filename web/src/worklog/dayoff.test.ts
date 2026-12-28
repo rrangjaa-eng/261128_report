@@ -137,6 +137,11 @@ describe("업무 보고의 근무 사항", () => {
       check(editLine(r, l.item.key, l.text, NOW, true), 2);
     } finally { setLedger(null); }
   });
+  it("앞 달에 적고 사유를 적은 날에 결과를 확인한 일지도 그날 건수에 든다", () => {
+    const on = "2027-03-09", x = setDayOff({ ...wl([]), entries: [E("2027-02-24", { detail: { result: "가상 결과", resultDate: on } })] }, on, "병가", "", NOW), r = newReport(x, "month", on, "r", NOW);
+    expect(buildPage(r, x, T).page.duties.reduce((k, d) => k + d.acts, 0)).toBe(1);
+    expect(reportPaper(r, x, T).html.replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toContain("3. 9.(화) 병가(업무 1건 처리)</td>");
+  });
   it("적은 글은 글자 그대로만 싣는다", () => {
     const x = setDayOff(base, "2027-03-08", "기타", "<b>가상</b>", NOW);
     expect(reportPaper(newReport(x, "week", "2027-03-08", "r", NOW), x, T).html).toContain("&lt;b&gt;가상");
