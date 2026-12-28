@@ -36,6 +36,17 @@ describe("법인세 납부 일정", () => {
     expect(t.find((x) => x.id === `tax:corp:final:${Y}`)!.how).toContain("장부에 아직 없는 중간예납");
     expect(t.find((x) => x.id === `tax:corp:interim:${Y + 1}`)!.amount).toBe(7_000_000);
   });
+  // 장부 선납세금의 원천징수에는 법인세와 지방소득세(법인세의 10%) 몫이 함께 들어 있다. 합계는 그대로 두고 세금별로 가른다.
+  it.each([2027, 2030])("%i년: 원천징수 선납세금을 법인세와 지방소득세로 갈라 각각 뺀다", (Y) => {
+    const s = corpTaxSchedule(Y, { ...e, prepaid: 110_000 } as TaxEstimate, null, null, `${Y}0701`,
+      [["B1", 100_000], ["B2", 10_000]].map(([t, n]) => ({ date: `${Y}0620`, voucher: "1", seq: 1, account: "13600", accountName: "", debit: n, credit: 0, tradeCode: t, tradeName: "", remark: "" }) as never));
+    const amt = (id: string) => s.find((x) => x.id === `tax:corp:${id}`)!.amount;
+    expect([amt(`final:${Y}`), amt(`local:${Y}`)]).toEqual([20_900_000, 2_990_000]);   // 선납 110,000 = 법인세 100,000 + 지방소득세 10,000
+    expect(amt(`interim:${Y + 1}`)).toBe(9_950_000);   // (20,000,000 − 100,000) × 6/12
+    const loss = corpTaxSchedule(Y, { ...e, afterCredits: 0, nong: 0, computed: 0, local: 0, prepaid: 110_000 } as TaxEstimate, null, null, `${Y}0701`,
+      [["B1", 100_000], ["B2", 10_000]].map(([t, n]) => ({ date: `${Y}0620`, voucher: "1", seq: 1, account: "13600", accountName: "", debit: n, credit: 0, tradeCode: t, tradeName: "", remark: "" }) as never));
+    expect(loss.map((x) => [x.label, x.direction, x.amount])).toEqual([[`법인세 ${Y} 환급(확정 신고)`, "in", 100_000], [`법인지방소득세 ${Y} 환급(확정 신고)`, "in", 10_000]]);
+  });
   it("50만 원 미만 중간예납은 없다", () => {
     expect(corpTaxSchedule(2026, { ...e, afterCredits: 6_500_000 }, null, null, "20261201").map((x) => x.id)).toEqual(["tax:corp:final:2026", "tax:corp:local:2026"]);
   });
@@ -49,7 +60,7 @@ const jl = (date: string, account: string, debit: number, tradeCode: string): Jo
 
 describe("장부의 실제 납부로 보는 법인세", () => {
   const lines = [
-    jl("20260320", "26100", 9_000_000, "T1"), jl("20260320", "26100", 1_000_000, "T2"),
+    jl("20260320", "26100", 9_000_000, "T1"), jl("20260320", "26100", 900_000, "T2"),
     jl("20260825", "13600", 5_000_000, "T1"), jl("20260919", "13600", 9_480, "B1"),
   ];
   it("이자 원천징수 같은 작은 선납세금은 중간예납으로 보지 않는다", () => {
@@ -65,9 +76,48 @@ describe("장부의 실제 납부로 보는 법인세", () => {
   it("법인세와 지방소득세를 납부처 코드로 가르고 작년 신고서 값과 견준다", () => {
     const p = corpTaxPaid(2026, lines, [], { total: 10_000_000, nong: 0, paid: 1_000_000, local: 1_000_000 }, "20261231");
     expect(p.map((x) => [x.date, x.kind, x.forYear, x.amount, x.expected])).toEqual([
-      ["20260320", "법인세", 2025, 9_000_000, 9_000_000], ["20260320", "법인지방소득세", 2025, 1_000_000, 1_000_000],
+      ["20260320", "법인세", 2025, 9_000_000, 9_000_000], ["20260320", "법인지방소득세", 2025, 900_000, 900_000],
       ["20260825", "법인세 중간예납", 2026, 5_000_000, 4_500_000],
     ]);
+  });
+  it("지방소득세는 미리 뗀 지방소득세(기납부세액의 10%, 10원 아래 버림)를 빼고 견준다", () => {
+    const local = (paid: number | undefined) => corpTaxPaid(2026, lines, [], { total: 10_000_000, paid, local: 1_001_237 }, "20261231").find((x) => x.kind === "법인지방소득세")!;
+    expect(local(12_390).expected).toBe(1_000_007);   // 1,001,237 − 1,230(12,390 × 10% = 1,239 → 10원 아래 버림)
+    expect(local(12_390).how).toContain("− 미리 뗀 지방소득세 1,230원");
+    expect(local(undefined).expected).toBe(1_001_237);   // 미리 뗀 세금 칸이 비면 신고서 값 그대로
+    expect(local(undefined).how).not.toContain("미리 뗀");
+    const prev = [jl("20250620", "13600", 100_000, "B1"), jl("20250620", "13600", 10_000, "B2")];
+    expect(corpTaxPaid(2026, lines, prev, { total: 10_000_000, local: 1_001_237 }, "20261231").find((x) => x.kind === "법인지방소득세")!.expected).toBe(1_001_237);
+  });
+  // 신고서의 기납부세액에는 원천징수와 작년에 낸 중간예납이 함께 들어 있다. 중간예납은 지방소득세를 미리 뗀 것이 아니고, 올해 중간예납 계산에서도 빼지 않는다.
+  it.each([2027, 2028, 2029, 2030])("%i년: 기납부세액에 작년 중간예납이 들어 있으면 원천징수만 갈라 지방소득세와 올해 중간예납을 견준다", (y) => {
+    // 작년 장부: 원천징수 법인세 3건 1,239씩(3,717)과 건별로 10원 아래를 버린 지방소득세 120씩(360, 합계로 한 번에 세면 370), 8월 중간예납 5,000,000
+    const prev = ["0320", "0620", "1220"].flatMap((d) => [jl(`${y - 1}${d}`, "13600", 1_239, "B1"), jl(`${y - 1}${d}`, "13600", 120, "B2")]).concat(jl(`${y - 1}0828`, "13600", 5_000_000, "T1"));
+    const now = [jl(`${y}0320`, "26100", 4_996_283, "T1"), jl(`${y}0320`, "26100", 999_640, "T2"), jl(`${y}0828`, "13600", 4_998_141, "T1")];
+    const p = corpTaxPaid(y, now, prev, { total: 10_000_000, nong: 0, paid: 5_003_717, local: 1_000_000 }, `${y}1231`);
+    expect(p.map((x) => [x.kind, x.amount, x.expected])).toEqual([
+      ["법인세", 4_996_283, 4_996_283], ["법인지방소득세", 999_640, 999_640], ["법인세 중간예납", 4_998_141, 4_998_141],
+    ]);
+  });
+  it("작년 장부의 선납세금이 신고서와 이어지지 않으면 미리 뗀 지방소득세를 비율로 센다", () => {
+    const p = corpTaxPaid(2027, [jl("20270320", "26100", 1, "T2")], [jl("20260320", "13600", 900_000, "B1")], { total: 10_000_000, paid: 20_000, local: 1_000_000 }, "20271231");
+    expect(p.map((x) => x.expected)).toContain(9_980_000);
+    const q = corpTaxPaid(2027, [jl("20270430", "26100", 1, "T2")], [jl("20260320", "13600", 900_000, "B1")], { total: 10_000_000, paid: 20_000, local: 1_000_000 }, "20271231");
+    expect(q.map((x) => x.expected)).toEqual([998_000]);
+  });
+  it.each([2027, 2030])("%i년: 작년 분개장이 없으면 기납부세액에 중간예납이 들어 있는지 몰라 틀린 값으로 견주지 않는다", (y) => {
+    const now = [jl(`${y}0320`, "26100", 4_996_283, "T1"), jl(`${y}0320`, "26100", 999_640, "T2"), jl(`${y}0828`, "13600", 4_998_141, "T1")];
+    const run = (paid: number) => corpTaxPaid(y, now, null, { total: 10_000_000, nong: 0, paid, local: 1_000_000 }, `${y}1231`);
+    expect(run(5_003_717).map((x) => [x.kind, x.expected])).toEqual([["법인세", 4_996_283], ["법인지방소득세", null], ["법인세 중간예납", null]]);
+    for (const x of run(5_003_717).slice(1)) expect(x.how).toContain("작년 분개장이 없어");
+    // 중간예납 최소 금액보다 적으면 중간예납이 들어 있을 수 없으니 모두 원천징수다.
+    expect(run(17_000).map((x) => x.expected)).toEqual([9_983_000, 998_300, 4_991_500]);
+  });
+  it.each([2027, 2030])("%i년: 8~10월에 크게 뗀 이자 원천징수(같은 날 지방소득세 짝이 있음)는 중간예납으로 보지 않는다", (y) => {
+    const prev = [jl(`${y - 1}0828`, "13600", 5_000_000, "T1"), jl(`${y - 1}0920`, "13600", 700_000, "B1"), jl(`${y - 1}0920`, "13600", 70_000, "B2")];
+    const now = [jl(`${y}0828`, "13600", 4_650_000, "T1"), jl(`${y}0920`, "13600", 700_000, "B1"), jl(`${y}0920`, "13600", 70_000, "B2")];
+    const p = corpTaxPaid(y, now, prev, { total: 10_000_000, paid: 5_700_000, local: 1_000_000 }, `${y}1231`);
+    expect(p.map((x) => [x.kind, x.amount, x.expected])).toEqual([["법인세 중간예납", 4_650_000, 4_650_000]]);
   });
   it("작년 신고서가 없으면 견줄 값 없이 실제만", () => {
     expect(corpTaxPaid(2026, lines, [], null, "20261231").every((x) => x.expected === null)).toBe(true);
@@ -76,7 +126,7 @@ describe("장부의 실제 납부로 보는 법인세", () => {
   it("1~5월(그해 중간예납 전 ): 작년 중간예납 납부처로 가르고, 결산 일정의 「낸 작년 세금」과 같은 줄·같은 값", () => {
     const prev = [jl("20250828", "13600", 4_000_000, "T1")];
     const p = corpTaxPaid(2026, lines.slice(0, 2), prev, null, "20260531");
-    expect(p.map((x) => [x.kind, x.amount])).toEqual([["법인세", 9_000_000], ["법인지방소득세", 1_000_000]]);
+    expect(p.map((x) => [x.kind, x.amount])).toEqual([["법인세", 9_000_000], ["법인지방소득세", 900_000]]);
   });
   it("세무서를 모르면 날짜로(법인세 기한까지 낸 것은 법인세, 쉬는 날이면 다음 영업일), 「날짜로 가름」 표시", () => {
     const p = corpTaxPaid(2029, [jl("20290402", "26100", 10, "X"), jl("20290430", "26100", 3, "Y")], [], null, "20290630");

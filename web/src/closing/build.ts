@@ -323,7 +323,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true, revenueYear, to: st.to });
   // 법인세 예상 조건은 한 벌: 연말 어림(oY)·지금까지(oN). 「장부대로라면」·영업외 뺀 기준도 같은 조건에 세무조정·수익만 달리한다.
   // 장부에 아직 없는 중간예납을 냈다고 직접 확인했으면 더 낼 금액에서 뺀다(납부 일정과 같은 한 줄로 판단).
-  const ledger = taxLedger(st.year, lines, prior, ext.taxLimit ?? limit);
+  const ledger = taxLedger(st.year, lines, prev.lines, prior, ext.taxLimit ?? limit);
   const interim = interimRow(ledger, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
   const paidOff = interimPaidOffBook(ledger, interim, stored);
   const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain, paidOff }, oN = { carryLoss, sme, dep: depNow, paidOff };
@@ -470,7 +470,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const annual = annualClosingSummary({ credit, todos });
   const flows = flowSignals(lines, prev.book, yearBasis.date);
   const lawNeeds = RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year);
-  const paidTax = paidFromLedger(ledger, prev.lines ?? []), answered = answeredQuestions(answers);
+  const paidTax = paidFromLedger(ledger), answered = answeredQuestions(answers);
   return (forecast: ClosingExt["forecast"], extraTaxes: TaxDue[] = []) => {
     const low = forecast?.low ?? null, cashNow = forecast?.soon ?? null;
     // 현금흐름표의 유동성은 보는 해의 것: 지난 해를 보면(undefined) 그 해 말 잔액으로, 올해인데 오늘 잔액을 모르면(null) 보류. 배당 판단은 어느 해든 오늘 잔액으로.
