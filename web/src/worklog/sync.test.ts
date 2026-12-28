@@ -6,7 +6,7 @@ import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { makeWorklogStore } from "./store";
 import { syncNextTodos } from "./todos";
 
-const entry = (id: string): Entry => ({ id, date: "2024-02-29", area: "기타", text: id, qty: [], caseId: null, createdAt: "t2", updatedAt: "t2" });
+const entry = (id: string): Entry => ({ id, date: "2024-02-29", area: "기타", text: id, qty: [], createdAt: "t2", updatedAt: "t2" });
 const log = (...names: string[]): Worklog => ({ ...emptyWorklog(), entries: names.map(entry) });
 const ids = (w: Worklog) => w.entries.map((e) => e.id).sort();
 const down = async () => { throw Error("통신 끊김"); };
@@ -49,7 +49,6 @@ describe("가져오기 뒤 충돌과 재전송", () => {
   const file = () => {
     const raw = log("same", "new");
     raw.entries[0]!.detail = { next: { what: "후속", who: "", due: "2024-03-01" } };
-    raw.cases = [{ id: "case", title: "파일", area: "기타", createdAt: "t2", updatedAt: "t2" }];
     raw.todos = [{ id: "todo", title: "파일", createdAt: "t2", updatedAt: "t2" }];
     const r = importWorklog(emptyWorklog(), raw, "2024-03-01");
     if (!r.ok) throw Error(r.why);
@@ -57,7 +56,6 @@ describe("가져오기 뒤 충돌과 재전송", () => {
   };
   const serverLog = (): Worklog => ({
     ...log("same"), entries: [{ ...entry("same"), text: "서버", updatedAt: "t1", deleted: true }],
-    cases: [{ id: "case", title: "서버", area: "기타", createdAt: "t1", updatedAt: "t1" }],
     todos: [{ id: "todo", title: "서버", createdAt: "t1", updatedAt: "t1" }],
   });
   it("같은 번호는 서버 것을 보존하며 건너뛴 일지의 자동 할 일도 넣지 않는다", async () => {
@@ -72,7 +70,6 @@ describe("가져오기 뒤 충돌과 재전송", () => {
     await st.load();
     await st.save(file());
     expect(saved.entries).toEqual([...serverLog().entries, entry("new")]);
-    expect(saved.cases).toEqual(serverLog().cases);
     expect(saved.todos).toEqual(serverLog().todos);
   });
   it("오프라인에서 가져온 기록을 재시작 후 전송할 때도 같은 번호를 보호한다", async () => {
@@ -97,7 +94,6 @@ describe("가져오기 뒤 충돌과 재전송", () => {
     await st.save({ ...retry.wl, entries: [...retry.wl.entries, entry("another")] });
     expect(saved.entries.find(x => x.id === "same")).toEqual(serverLog().entries[0]);
     expect(ids(saved)).toEqual(["another", "new", "same"]);
-    expect(saved.cases).toEqual(serverLog().cases);
     expect(saved.todos).toEqual(serverLog().todos);
     expect(await db.get("worklogUnsent")).toBeUndefined();
   });

@@ -3,7 +3,7 @@ import { nextTodoKey, todoFromNext, unclaimedNexts } from "./todos";
 import type { Entry, Worklog } from "./model";
 
 const e = (id: string, nexts: string[], deleted = false): Entry => ({
-  id, kind: "요청", date: "2026-12-01", area: "회계", text: "x", qty: [], caseId: null, createdAt: "t", updatedAt: "t",
+  id, kind: "요청", date: "2026-12-01", area: "회계", text: "x", qty: [], createdAt: "t", updatedAt: "t",
   detail: { next: { what: nexts[0] ?? "", who: "", due: "" }, nextMore: nexts.slice(1).map((w) => ({ what: w, who: "갑", due: "2026-12-05" })) }, ...(deleted ? { deleted: true } : {}),
 } as unknown as Entry);
 

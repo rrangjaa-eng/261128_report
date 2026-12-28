@@ -10,7 +10,7 @@ import { isOffDay, nextBizDay } from "../calc/bizday";
 import { guessArea, learnArea, migrateAreas, suggestAreas } from "./area";
 
 const t = "2099-01-01T00:00:00Z";
-const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "자금·지급", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
+const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "자금·지급", text: o.id, qty: [], createdAt: t, updatedAt: t, ...o });
 const agg = (w: Worklog, kind: "week" | "month" | "year", d: string) => { const p = periodOf(kind, d); return aggregate(w, kind, p.start, p.end); };
 
 describe("기한 영업일(라-3)", () => {
@@ -127,8 +127,8 @@ describe("업무 범위(분야를 나눠도 처리량은 전체로)", () => {
 
 describe("분야 이름 「구매·조달」(2026-12-01 사용자)", () => {
   it("법인카드로 산 물품은 구매·조달, 카드 정산만은 회계·증빙", () => {
-    expect(guessArea({ text: "법인카드로 프로젝트 측량 소모품 구매" }, { cases: [], areaLearn: {} }).area).toBe("구매·조달");
-    expect(guessArea({ text: "법인카드 사용 내역 정산·영수증 정리" }, { cases: [], areaLearn: {} }).area).toBe("회계·증빙");
+    expect(guessArea({ text: "법인카드로 프로젝트 측량 소모품 구매" }, { areaLearn: {} }).area).toBe("구매·조달");
+    expect(guessArea({ text: "법인카드 사용 내역 정산·영수증 정리" }, { areaLearn: {} }).area).toBe("회계·증빙");
   });
   it("예전 「총무·구매」 기록은 「구매·조달」로 옮김", () => {
     const wl = { ...emptyWorklog(), entries: [{ id: "e1", date: "2026-11-30", kind: "정기", area: "총무·구매", text: "비품 구입" } as never] };

@@ -527,7 +527,7 @@ export function buildWatch(i: WatchInput): Watch {
     "work-kind": () => ({
       cols: [col("달", null), col("정기 업무", "건"), col("요청·이슈 대응", "건"), col("개선", "건"), col("계", "건"), col("요청·이슈 몫", "%"), col("재작업", "건"), col("할 일 처리 소요일(중앙값)", null)],
       rows: (km ?? []).map((m) => ({ key: m.month, cells: [`${+m.month.slice(5)}월`, m.kinds.정기, m.kinds.이슈, m.kinds.개선, m.total, m.total ? m.kinds.이슈 / m.total : null, m.redo, m.lead ? `${leadText(m.lead.median)}(${cnt(m.lead.n)}건)` : null], flag: null })),
-      how: km ? `${i.year}년 ${span} 업무일지(지운 것 뺌)를 업무 구분으로 셈(일지에 요청·이슈나 개선을 적었으면 그것, 아니면 사안 구분, 둘 다 없으면 정기 — 업무일지 목록 표시와 같음). 몫 = 요청·이슈 대응 ÷ 계 — 정기 업무 비중이 줄고 요청·이슈가 늘면 일이 밀려 드는지, 개선이 쌓이는지 보는 근거. `
+      how: km ? `${i.year}년 ${span} 업무일지(지운 것 뺌)를 업무 구분으로 셈(일지에 요청·이슈나 개선을 적었으면 그것, 없으면 정기 — 업무일지 목록 표시와 같음). 몫 = 요청·이슈 대응 ÷ 계 — 정기 업무 비중이 줄고 요청·이슈가 늘면 일이 밀려 드는지, 개선이 쌓이는지 보는 근거. `
         + `재작업 = 다시 작업한 일지 수, 할 일 처리 소요일 = 그 달 끝낸 할 일의 등록→완료 중앙값(업무 보고 「월별 관리 지표」와 같은 셈). `
         + (issueShare(kmPrev) === null ? "작년 첫 달부터 쓴 일지가 없어 작년 칸은 비움." : `작년은 작년 같은 달 일지.${issueShare(kmPrev2) === null ? "" : " 재작년은 재작년 같은 달 일지."}`)
         : "업무일지를 아직 읽지 못해 비움.",

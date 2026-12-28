@@ -6,7 +6,7 @@ import { mergeWorklog } from "./store";
 
 const NOW = "2099-06-10T01:00:00Z", T = "2099-06-10";
 let n = 0;
-const en = (date: string, text: string): Entry => ({ id: `e${++n}`, date, area: "기타", text, qty: [], caseId: null, createdAt: NOW, updatedAt: NOW });
+const en = (date: string, text: string): Entry => ({ id: `e${++n}`, date, area: "기타", text, qty: [], createdAt: NOW, updatedAt: NOW });
 const rt = (x: Partial<Routine> = {}): Routine => ({ id: "r1", title: "급여대장", area: "인사·급여·복리", every: "month", day: 25, createdAt: "2099-04-01T01:00:00Z", updatedAt: NOW, ...x });
 const pay = ["01-24", "02-25", "03-26", "04-25", "05-27"].map((d) => en(`2099-${d}`, `${+d.slice(0, 2)}월 급여대장 작성`));
 

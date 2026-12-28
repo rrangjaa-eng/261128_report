@@ -1,4 +1,5 @@
 // 월간·연간 업무 보고는 두 장: 1쪽 주요 업무, 2쪽 업무 처리 현황(종류별 내용과 주별·월별 건수)·진행 중인 업무(사용자 2026-12-27 「주요 업무를 1페이지로 하고 다른 걸 2페이지로」). 두 쪽 다 A4 아래까지 채운다(같은 날 「페이지를 다 채워야 될거 아냐」). 가상 자료.
+import { linked } from "./testkit";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptyWorklog, type Detail, type Entry, type Report, type ReportKind, type Todo, type Worklog } from "./model";
 import { confirm, editLine, newReport, pickYear, regenerate, yearWorks } from "./draft";
@@ -7,7 +8,7 @@ import { setLedger } from "./ledger";
 import { dutyPicksHtml } from "./uiParts";
 
 const t = "2099-01-05T01:00:00Z", TODAY = "2099-02-20";
-const en = (id: string, text: string, detail?: Partial<Detail>, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...(detail ? { detail: detail as Detail } : {}), ...x });
+const en = (id: string, text: string, detail?: Partial<Detail>, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...(detail ? { detail: detail as Detail } : {}), ...x });
 const W = (entries: Entry[], x: Partial<Worklog> = {}): Worklog => ({ ...emptyWorklog(), entries, ...x });
 const rep = (wl: Worklog, k: ReportKind) => newReport(wl, k, "2099-01-05", "r", t);
 const html = (wl: Worklog, r: Report) => reportHtml(r, wl, TODAY);
@@ -209,7 +210,7 @@ describe("주요 업무", () => {
     const r = rep(wl, "month"), m = mainOf(html(wl, r)); expect(r.items.some((x) => x.key.startsWith("l:"))).toBe(true); expect(m).toHaveLength(1); expect(m[0]![3]).toBe("진행 중 (승인됨)");
   });
   it("결과 글에 「진행 중단」이 있어도 진행 중 표시를 붙인다. 업무 구분은 2쪽과 같다", () => {
-    const wl = W([en("p", "급여 자료 확인", {}, { date: "2098-12-10", caseId: "c" }), en("a", "세금계산서 발행", { action: "발행", result: "협의 진행 중단하고 다시 검토" }, { caseId: "c" })], { ...open("a"), cases: [{ id: "c", title: "정산", area: "기타", createdAt: t, updatedAt: t }] });
+    const wl = linked(W([en("p", "급여 자료 확인", {}, { date: "2098-12-10" }), en("a", "세금계산서 발행", { action: "발행", result: "협의 진행 중단하고 다시 검토" })], open("a")), "p", "a");
     const h = html(wl, rep(wl, "month")); expect(mainOf(h)[0]![3]).toBe("진행 중 (협의 진행 중단하고 다시 검토)"); expect(rowsOf(h, 1)[0]![0]).toBe(rowsOf(h, 3)[0]![0]);
   });
   it("연간 「전체 선택」도 끝난 업무가 먼저, 진행 중인 업무는 뒤에", () => {
@@ -246,15 +247,13 @@ describe("주요 업무", () => {
     expect(m).toHaveLength(15); expect(m).not.toContain("미수금 입금 확인");
   });
   it("여러 날 이어진 일은 날짜 나열 없이 한 일만, 긴 글은 줄인다. 안 적은 칸은 —", () => {
-    const wl = W([en("a", "자료 요청", { action: "거래처에 요청" }, { caseId: "c" }), en("b", "답 받음", { action: "내역 대조", result: "확정" }, { caseId: "c", date: "2099-01-09" }), en("z", "명함 신청", { action: "가".repeat(300) })],
-      { cases: [{ id: "c", title: "계약 확인", area: "기타", createdAt: t, updatedAt: t, endedOn: "2099-01-09" }] });
+    const wl = linked(W([en("a", "계약 확인", { action: "거래처에 요청" }), en("b", "답 받음", { action: "내역 대조", result: "확정" }, { date: "2099-01-09" }), en("z", "명함 신청", { action: "가".repeat(300) })]), "a", "b");
     const m = mainOf(html(wl, rep(wl, "month"))), c = m.find((x) => x[0] === "계약 확인")!, z = m.find((x) => x[0] === "명함 신청")!;
     expect(c).toEqual(["계약 확인", "—", "거래처에 요청, 내역 대조", "확정"]);
     expect(z[2]!.length).toBeLessThanOrEqual(150); expect(z[2]).toMatch(/…$/); expect(z[3]).toBe("—");
   });
   it("이어진 일의 역할 꼬리표와 되풀이된 말은 뺀다. 자리가 있으면 다 싣고, 줄일 때는 말마디째", () => {
-    const wl = W([en("a", "자료 요청", { action: "거래처에 자료 요청", role: "조율" }, { caseId: "c" }), en("b", "답 받음", { action: "내역 대조.", result: "완료", role: "검토" }, { caseId: "c", date: "2099-01-08" }), en("d", "마침", { action: "차이가 나는 줄을 표로 정리해 담당 부서에 하나씩 확인함", result: "완료", role: "직접 처리" }, { caseId: "c", date: "2099-01-09" })],
-      { cases: [{ id: "c", title: "계약 확인", area: "기타", createdAt: t, updatedAt: t, endedOn: "2099-01-09" }] });
+    const wl = linked(W([en("a", "계약 확인", { action: "거래처에 자료 요청", role: "조율" }), en("b", "답 받음", { action: "내역 대조.", result: "완료", role: "검토" }, { date: "2099-01-08" }), en("d", "마침", { action: "차이가 나는 줄을 표로 정리해 담당 부서에 하나씩 확인함", result: "완료", role: "직접 처리" }, { date: "2099-01-09" })]), "a", "b", "d");
     expect(mainOf(html(wl, rep(wl, "month")))[0]).toEqual(["계약 확인", "—", "거래처에 자료 요청, 내역 대조, 차이가 나는 줄을 표로 정리해 담당 부서에 하나씩 확인함", "완료"]);
     const w2 = crowd(wl); expect(mainOf(html(w2, rep(w2, "month"))).find((x) => x[0] === "계약 확인")).toEqual(["계약 확인", "—", "거래처에 자료 요청, 내역 대조…", "완료"]);
   });
@@ -275,11 +274,9 @@ describe("주요 업무", () => {
     r = editLine(r, o.key, `${long} — 다음 조치: ${"나".repeat(70)}`, t);
     const h = html(wl, r); expect(h).toContain(long); expect(h).toContain("나".repeat(70));
   });
-  it("적은 글의 괄호는 지우지 않는다. 이 기간에 적은 것이 없는 업무의 구분은 총괄과 같다", () => {
+  it("적은 글의 괄호는 지우지 않는다", () => {
     const one = W([en("a", "대금 확인", { action: "내역 대조", result: "지급 보류 (중복 청구 확인)", resultDate: "2099-01-08" })]);
     expect(mainOf(html(one, rep(one, "month")))[0]![3]).toBe("지급 보류 (중복 청구 확인)");
-    const wl = W([en("a", "부가세 신고", {}, { caseId: "c", date: "2098-12-10" })], { cases: [{ id: "c", title: "정산 회의", area: "기타", createdAt: t, updatedAt: t, endedOn: "2099-01-09" }] });
-    const h = html(wl, rep(wl, "month")); expect(h.split("1. 주요 업무")[1]!.match(/<td class="q"[^>]*>([^<]*)/)![1]).toBe("회계·세무");
   });
   it("연간에 결과를 적은 일이 모자라면 까닭·조치를 적은 일, 그다음 나머지 일로 채운다", () => {
     const wl = W([en("a", "매출 세금계산서 정정", said), ...[..."bcdefgijklmn"].map((x, i) => en(x, `사무실 점검 ${i}`, { cause: "부서 요청" })), en("h", "명함 신청")]);

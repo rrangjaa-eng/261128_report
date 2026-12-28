@@ -268,7 +268,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(y.detail("cost-breakeven")!.cols[1]!.label).toBe("매출총이익률(2026년)");
   });
   it("업무일지 구분별 몫(운영 효율 마): 올해·작년 같은 달, 달별 표", () => {
-    const E = (id: string, date: string, kind?: "이슈" | "개선") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });
+    const E = (id: string, date: string, kind?: "이슈" | "개선") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });
     const wl = { ...emptyWorklog(), entries: [E("a", "2026-01-05"), E("b", "2026-01-06", "이슈"), E("c", "2026-01-07", "개선"), E("d", "2026-01-08", "이슈"), E("p", "2025-01-08", "이슈"), E("q", "2025-01-09")] };
     const x = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: wl, ledger: null, requests: null, loans: null, minCash: null, cards: null });
     expect(x.rows.find((q) => q.key === "work-kind")).toMatchObject({ now: 0.5, prev: 0.5, unit: "%" });
@@ -277,7 +277,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.rows[0]!.cells).toEqual(["1월", 1, 2, 1, 4, 0.5, 0, null]);
   });
   it("업무일지 작년 칸: 작년 첫 달부터 일지를 쓰지 않았으면 비움(그 달들을 다 덮을 때만)", () => {
-    const E = (id: string, date: string, kind?: "이슈") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });
+    const E = (id: string, date: string, kind?: "이슈") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });
     const wl = { ...emptyWorklog(), entries: [E("a", "2026-01-05", "이슈"), E("p", "2025-02-08", "이슈")] };
     const x = buildWatch({ founded: null, lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: wl, ledger: null, requests: null, loans: null, minCash: null, cards: null });
     expect(x.rows.find((q) => q.key === "work-kind")).toMatchObject({ now: 1, prev: null });
@@ -443,7 +443,7 @@ describe("작년 중간에 세운 회사(2025-02-01 설립, 1월 전표 없음)"
     expect(flags(110)).toEqual(["주의", "주의"]);
   });
   it("업무일지 작년 칸도 설립한 달부터 일지가 있으면 나온다", () => {
-    const e = (date: string) => ({ id: date, date, kind: "이슈" as const, area: "자금·지급" as const, text: date, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" });
+    const e = (date: string) => ({ id: date, date, kind: "이슈" as const, area: "자금·지급" as const, text: date, qty: [], createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" });
     const worklog = { ...emptyWorklog(), entries: [e("2025-02-03"), e("2026-03-03")] };
     expect(prevOfRow(buildWatch({ ...input, worklog, founded: "20250201" }), "work-kind")).not.toBeNull();
     expect(prevOfRow(buildWatch({ ...input, worklog, founded: null }), "work-kind")).toBeNull();
@@ -471,7 +471,7 @@ describe("재작년 같은 기간(사용자 카드 2026-12-27: 칸을 하나 더
   const Y = { a: book("2027", 5), b: book("2026", 3), c: book("2025", 2) };
   const lag = (y: string, days: number, at: string) => ({ at, rows: [{ da_date: `${y}0301`, no_acct: "1", dt_insert: `${y}-03-${String(1 + days).padStart(2, "0")} 10:00:00`, no_exter2: "86", nm_yuh: "매입매출전표", nm_gubun_bungae: "차변", nm_acctit: "지급수수료", mn_bungae1: 1, mn_bungae2: 0 }] });
   const L7 = lag("2027", 2, "2027-05-02T00:00:00Z"), L6 = lag("2026", 4, "2027-01-20T00:00:00Z"), L5 = lag("2025", 9, "2027-01-20T00:00:00Z");
-  const e = (date: string, kind: "이슈" | "정기" = "이슈") => ({ id: date, date, kind, area: "자금·지급" as const, text: date, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" });
+  const e = (date: string, kind: "이슈" | "정기" = "이슈") => ({ id: date, date, kind, area: "자금·지급" as const, text: date, qty: [], createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" });
   const worklog = { ...emptyWorklog(), entries: [e("2025-01-03"), e("2025-03-03", "정기"), e("2026-03-03", "정기"), e("2027-03-03")] };
   const input = { from: 1, to: 11, founded: null, remain: null, breakeven: null, scorecard: null, cash: null, notes: readWatchNotes({ giftAcct: [{ code: "84801" }] }), projects: null, teams: null, requests: null, loans: null, minCash: null, cards: null, worklog };
   const w = buildWatch({ ...input, year: "2027", today: "20271215", lines: Y.a, prevLines: Y.b, prev2Lines: Y.c, ledger: ledgerFrom(L7.rows, L7.at, L6, L5) });

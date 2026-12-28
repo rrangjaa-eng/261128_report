@@ -7,6 +7,7 @@ import { addDays, aggregate, nextKey, periodOf, stateAt, units, type Period, typ
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts, nextTodoKey, todoFromNext, todoNextKey } from "./todos";
+import { threadKeys } from "./thread";
 import { isOffDay, nextBizDay } from "../calc/bizday";
 
 
@@ -146,10 +147,11 @@ export function triggerCounts(wl: Worklog, p: Period) {
 export interface AheadRow { key: string; did: string; what: string; told: string | null; asked: string | null; state: string }
 /** 계기 「스스로」인 일 중 기간 안에 기록이 있는 것. 판단 문구는 쓰지 않고 날짜·상태만. */
 export function aheadRows(wl: Worklog, start: string, end: string): AheadRow[] {
-  // 사안 없는 정기 일지는 units 에 없으므로 한 건짜리로 더한다.
-  const loose: Unit[] = wl.entries.filter((e) => !e.deleted && !e.caseId && entryKind(e) === "정기" && e.detail?.trigger === "스스로")
-    .map((e) => ({ key: `e:${e.id}`, title: e.text, area: e.area, kind: "정기", case: null, entries: [e], confirmedOn: null, endedOn: null }));
-  return [...units(wl), ...loose].filter((u) => u.entries.some((e) => e.date >= start && e.date <= end) && story(u, end).trigger === "스스로").map((u) => {
+  // 정기 일지뿐인 일은 units 에 없으므로 한 건짜리로 더한다.
+  const us = units(wl), had = new Set(us.flatMap((u) => u.entries.map((e) => e.id)));
+  const loose: Unit[] = wl.entries.filter((e) => !e.deleted && !had.has(e.id) && e.detail?.trigger === "스스로")
+    .map((e) => ({ key: `e:${e.id}`, thread: `e:${e.id}`, title: e.text, area: e.area, kind: "정기", entries: [e], confirmedOn: null, endedOn: null }));
+  return [...us, ...loose].filter((u) => u.entries.some((e) => e.date >= start && e.date <= end) && story(u, end).trigger === "스스로").map((u) => {
     const es = u.entries.filter((e) => e.date <= end), last = <K extends "toldOn" | "askedOn">(k: K) => es.map((e) => e.detail?.[k]).filter((x): x is string => !!x).at(-1) ?? null;
     // 처리한 날 = 기간 끝까지의 마지막 결과 확인일, 없으면 기간 안 마지막 기록일.
     const did = es.map((e) => e.detail?.resultDate).filter((x): x is string => !!x && x <= end).at(-1) ?? es.filter((e) => e.date >= start).at(-1)?.date ?? es.at(-1)!.date;
@@ -230,16 +232,15 @@ export interface MoneyRow { date: string; title: string; type: ImpactType; amoun
 export function moneyIn(wl: Worklog, start: string, end: string): { rows: MoneyRow[]; decided: { title: string; type: ImpactType; amount: number; rest?: boolean }[] } {
   const live = wl.entries.filter((e) => !e.deleted);
   const on = (e: (typeof live)[number]) => e.detail?.resultDate ?? e.date;
-  const title = (e: (typeof live)[number]) => (e.caseId ? wl.cases.find((c) => c.id === e.caseId)?.title : null) ?? e.text;
   const rows = live.filter((e) => on(e) >= start && on(e) <= end && e.detail?.impact?.status === "확정" && MONEY_IN.includes(e.detail.impact.type) && e.detail.impact.amount != null)
     .map((e) => { const i = e.detail!.impact!; const ks = (e.detail!.evidence ?? []).filter((x) => x.key?.id.trim()).map((x) => `${x.key!.kind} ${x.key!.id.trim()}`);
-      return { date: on(e), title: title(e).trim(), type: i.type, amount: i.amount!, basis: [i.basis?.trim(), ...ks].filter(Boolean).join(" · ") }; })
+      return { date: on(e), title: e.text.trim(), type: i.type, amount: i.amount!, basis: [i.basis?.trim(), ...ks].filter(Boolean).join(" · ") }; })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  // 사안별 마지막 결정 금액 − 기간 끝까지 확정된 금액 합 = 아직 안 들어온 결정 금액(일부 확정 뒤 남은 금액도 유지).
-  const byUnit = new Map<string, { title: string; type: ImpactType; decided: number | null; conf: number }>();
+  // 한 업무(이어진 일지)의 마지막 결정 금액 − 기간 끝까지 확정된 금액 합 = 아직 안 들어온 결정 금액(일부 확정 뒤 남은 금액도 유지).
+  const keys = threadKeys(wl), byUnit = new Map<string, { title: string; type: ImpactType; decided: number | null; conf: number }>();
   for (const e of live.filter((x) => on(x) <= end).sort((a, b) => (on(a) < on(b) ? -1 : 1))) {
     const i = e.detail?.impact; if (!i || !MONEY_IN.includes(i.type) || i.amount == null) continue;
-    const k = e.caseId ? `c:${e.caseId}` : `e:${e.id}`, cur = byUnit.get(k) ?? { title: title(e).trim(), type: i.type, decided: null, conf: 0 };
+    const k = keys.get(e.id)!, cur = byUnit.get(k) ?? { title: e.text.trim(), type: i.type, decided: null, conf: 0 };
     if (i.status === "확정") cur.conf += i.amount;
     else if (i.status === "결정") cur.decided = i.amount;
     byUnit.set(k, cur);
@@ -270,7 +271,7 @@ export function textSuggestions(wl: Worklog, limit = 40): string[] {
   return out;
 }
 
-/** 기한 지난 사안·일지의 다음 조치 중 열린 할 일로 올라 있지 않은 것(할 일을 지웠거나 예전 일지 등) — 오늘 할 일에 올린다(제안서 2차 6-2 8번).
+/** 기한 지난 일지의 다음 조치 중 열린 할 일로 올라 있지 않은 것(할 일을 지웠거나 예전 일지 등) — 오늘 할 일에 올린다(제안서 2차 6-2 8번).
  *  다음 조치 줄마다(일지 + 줄 번호) 따로 본다. 끝낸 다음 조치(할 일 완료)는 뺀다. */
 export function lateNexts(wl: Worklog, today: string): { entryId: string; idx: number; title: string; what: string; due: string }[] {
   const open = new Set(wl.todos.filter((t) => !t.deleted && !t.doneOn && t.fromEntry).map(todoNextKey));

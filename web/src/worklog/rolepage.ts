@@ -54,7 +54,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
   const full = forReport(wl0), wl = asOf(full, end);
   const typeOf = (e: Pick<Entry, "text"> & Partial<Entry>) => guessType(e, wl).type, dutyOfType = (x: WorkType) => DUTY_OF[x];
   const all = works(wl, start, end, { shown }), byKey = new Map(all.map((w) => [w.key, w]));
-  const ids = (w: Work) => [...w.entries.map((e) => e.id), ...w.bare.map((t) => t.id), ...(w.closedOn ? [w.key] : [])];
+  const ids = (w: Work) => [...w.entries.map((e) => e.id), ...w.bare.map((t) => t.id)];
   const gone = (w: Work) => ids(w).every((id) => said.get(id) === null), edited = (w: Work) => ids(w).map((id) => said.get(id)).find(Boolean) ?? undefined;
   const cards = ongoingAt(wl, end), going = new Set(cards.map((c) => c.key));
   const ongoing = cards.filter((c) => said.get(`o:${c.key}`) !== null && !(byKey.has(c.key) && gone(byKey.get(c.key)!))).map((c): OngoingRow => {
@@ -83,7 +83,7 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
     if (!live.length && !ev.length && !whole.length) return [];
     const best = (es: Entry[]) => [...es].sort((a, b) => richness(b) - richness(a) || entryOrder(b, a))[0];
     const row = (title: string, how: string, n: number, ws: Work[], more: string[] = []): DoneRow => {
-      const days = [...ws.flatMap((w) => [...w.entries.map(dayOf), ...w.bare.map((t) => t.doneOn!), ...(w.closedOn ? [w.closedOn] : [])]), ...more].sort();
+      const days = [...ws.flatMap((w) => [...w.entries.map(dayOf), ...w.bare.map((t) => t.doneOn!)]), ...more].sort();
       return { duty, type, title, how, n, first: days[0] ?? start, last: days.at(-1) ?? end, entries: ws.filter((w) => !isDraft(w)).flatMap((w) => w.entries) };
     };
     const howOf = (w: Work) => { const e = best(w.entries.length ? w.entries : w.before); return e ? join([same(e.text) === same(w.title) ? "" : e.text, ...told(e), ...(isDraft(w) ? [] : linked([w]).filter((x) => !same(w.title).includes(same(x))))]) : ""; };
@@ -122,7 +122,6 @@ export function rolePage(wl0: Worklog, start: string, end: string, { today, pick
       if (days.length) for (const [d, n] of days) act(type, d, n); else if (!pures.get(w)) act(type, dayOf(e), 1);
     }
     for (const x of w.bare.filter((v) => !hidden(v.id))) act(type, x.doneOn!, 1);
-    if (w.closedOn && !hidden(w.key)) act(type, w.closedOn, 1);
   }
   for (const x of evs) act(EVENT_TYPE[x.type], x.date, 1);
   for (const k of KINDS) for (const [d, n] of batch.get(k)!.left) act(KIND_TYPE[k], d, n);
@@ -173,8 +172,8 @@ export function dayRows(wl0: Worklog, lg: Ledger | null, day: string, { said = n
     add("회계·세무", BATCH_TITLE.전표, `${batchText("전표", vN)}${c?.n === vN ? `(${c.bySrc.map((x) => `${x.src} ${cnt(x.n)}`).join(" · ")})` : ""}`, mine.sure ? mine.left.map((v) => v.time) : []);
   }
   for (const w of ws) {
-    const es = w.entries.filter((e) => !hidden(e.id)), bare = w.bare.filter((t) => !hidden(t.id)), closed = !!w.closedOn && !hidden(w.key);
-    if (inVoucher(w) || !es.length && !bare.length && !closed) continue;
+    const es = w.entries.filter((e) => !hidden(e.id)), bare = w.bare.filter((t) => !hidden(t.id));
+    if (inVoucher(w) || (!es.length && !bare.length)) continue;
     const times = [...es.map((e) => at.get(e.id)), ...bare.map((t) => at.get(t.id)), ...linkTimes(es)];
     const x = [...es.map((e) => e.id), ...bare.map((t) => t.id), w.key].map((id) => said.get(id)).find(Boolean), line = x && byLine.get(x.line);
     if (line) { line.times.push(...times.filter((v): v is string => !!v)); continue; }   // 보고서에서 한 줄로 모은 일은 여기서도 한 줄

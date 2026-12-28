@@ -74,14 +74,14 @@ describe("업무일지 초안", () => {
     }
   });
   it("같은 날 직접 쓴 수익 확인 일지에 근거로 붙일 수 있고 두 번 세지 않는다", () => {
-    const e: Entry = { id: "e1", kind: "정기", date: D, area: "회계·증빙", text: "프로젝트 수익률 검토", qty: [], caseId: null, createdAt: NOW, updatedAt: NOW };
+    const e: Entry = { id: "e1", kind: "정기", date: D, area: "회계·증빙", text: "프로젝트 수익률 검토", qty: [], createdAt: NOW, updatedAt: NOW };
     const w = { ...wl, entries: [e] }, d = drafts(w)[0]!;
     expect(d.same.map((x) => x.id)).toEqual(["e1"]);
     const p = rolePage(attachDraft(w, d, "e1", NOW), "2027-01-04", "2027-01-08", { today: "2027-01-09", extra: { "프로젝트 수익 확인": { [D]: 2 } } });
     expect(p.duties.find((x) => x.duty === "회계·세무")!.acts).toBe(2);
   });
   it("같은 날 따로 넣은 두 일지 중 하나를 보고서에서 빼고 다른 프로젝트의 승인이 풀리면, 뺀 프로젝트가 되살아나지 않는다", () => {
-    const e = (id: string, key: string): Entry => ({ id, kind: "정기", date: D, area: "회계·증빙", text: "프로젝트별 인트라넷 수익 확인 1건", qty: [], caseId: null, createdAt: NOW, updatedAt: NOW, drafts: [{ id: `초안|프로젝트 수익 확인|${D}`, n: 1, keys: [key] }] });
+    const e = (id: string, key: string): Entry => ({ id, kind: "정기", date: D, area: "회계·증빙", text: "프로젝트별 인트라넷 수익 확인 1건", qty: [], createdAt: NOW, updatedAt: NOW, drafts: [{ id: `초안|프로젝트 수익 확인|${D}`, n: 1, keys: [key] }] });
     const told = (left: string[]) => rolePage({ ...emptyWorklog(), entries: [e("a", "2"), e("b", "3")] }, "2027-01-04", "2027-01-08", { today: "2027-01-09", said: new Map([["a", null]]), extra: { "프로젝트 수익 확인": { [D]: left } } }).done.some((x) => x.how.includes("프로젝트 1건 인트라넷 수익 확인"));
     expect([told(["2", "3"]), told(["3"]), told(["2"])]).toEqual([true, true, false]);
   });
