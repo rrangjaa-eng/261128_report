@@ -79,6 +79,23 @@ describe("일지 저장(테스트 자료)", () => {
     const st = makeWorklogStore(memoryBackend(), fake), l = st.load(), s = st.save({ ...emptyWorklog(), entries: [e("A", "t2")] }); release();
     expect((await l).wl.entries.map((x) => x.id).sort()).toEqual(["A", "s"]); await s; expect(server.data.entries.map((x) => x.id).sort()).toEqual(["A", "s"]);
   });
+  // 코드 검토 C1(2026-12-28): 사이트를 열며 안 보낸 일지를 다시 보내는 사이에 적은 것이, 받은 일지와 안 보낸 일지를 지우던 것.
+  it.each(["보내짐", "못 보냄", "못 읽음"])("사이트를 열며 안 보낸 일지를 다시 보내는 사이에 새로 적어도 모두 남는다(%s)", async (how) => {
+    const backend = memoryBackend(), old = makeWorklogStore(backend, (async () => new Response("{}", { status: 503 })) as typeof fetch);
+    await old.save({ ...emptyWorklog(), entries: [e("안보냄", "t1")] });
+    let data: Worklog = { ...emptyWorklog(), entries: [e("서버", "t1")] }, gen = 5, held = false, release!: () => void, started!: () => void;
+    const gate = new Promise<void>((r) => { release = r; }), busy = new Promise<void>((r) => { started = r; }), hold = async () => { held = true; started(); await gate; };
+    const st = makeWorklogStore(backend, (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) { if (how === "못 읽음") { if (!held) await hold(); return new Response("{}", { status: 503 }); } return new Response(JSON.stringify({ data, generation: String(gen) })); }
+      if (!held) { await hold(); if (how === "못 보냄") return new Response("{}", { status: 503 }); }
+      if ((o.headers as Record<string, string>)["x-worklog-generation"] !== String(gen)) return new Response(JSON.stringify({ data, generation: String(gen) }), { status: 409 });
+      data = JSON.parse(String(o.body)); gen++; return new Response(JSON.stringify({ generation: String(gen) }));
+    }) as typeof fetch);
+    const loading = st.load(); await busy;
+    const saving = st.save({ ...emptyWorklog(), entries: [e("새로", "t2")] });   // 화면은 아직 빈 일지다
+    release(); await loading; const { wl } = await saving, all = ["새로", "서버", "안보냄"];
+    expect(data.entries.map((x) => x.id).sort()).toEqual(all); expect(wl.entries.map((x) => x.id).sort()).toEqual(all);
+  });
   it("서버가 안 되면 이 브라우저에 남기고 다음에 보낸다", async () => {
     const b = memoryBackend();
     const down = (async () => { throw new Error("끊김"); }) as typeof fetch;

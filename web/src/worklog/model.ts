@@ -315,11 +315,11 @@ export function readWorklog(v: unknown): Worklog | null {
 }
 
 /** 저장하는 보고서. 확정 전에는 볼 때마다 지금 일지로 줄을 만들므로(draft.ts freshReport) 줄을 저장하지 않는다: 보고서 줄이 업무일지 파일의 절반 가까이를 차지해 열고 저장할 때마다 오가던 것(2026-12-28).
- *  고친 줄은 남긴다(열쇠가 바뀌면 근거 일지로 찾아 잇는다). 뺀 줄이 있으면 다른 줄도 글 없이 열쇠와 근거만 남긴다: 빼지 않은 줄과 한 줄로 모였는지 가려야 한다(draft.ts followEdits). 확정본은 그대로. */
+ *  고친 줄은 남긴다(열쇠가 바뀌면 근거 일지로 찾아 잇는다). 뺀 줄이 있으면 다른 줄도 글 없이 열쇠와 근거만 남긴다: 빼지 않은 줄과 한 줄로 모였는지 가려야 한다(draft.ts followEdits). 이미 글 없이 남긴 줄은 그대로 둔다: 두 PC의 것을 합치는 중간에 떼면 합치는 차례에 따라 남는 줄이 달라진다(다음에 고쳐 저장할 때 떼어진다). 확정본은 그대로. */
 export function storedReport(r: Report): Report {
   if (r.confirmed) return r;
   const edits = r.edits ?? {}, all = Object.values(edits).some((e) => e.hide);
-  return { ...r, items: r.items.flatMap((x) => (edits[x.key] ? [x] : all ? [{ key: x.key, sec: x.sec, text: "", refs: x.refs }] : [])) };
+  return { ...r, items: r.items.flatMap((x) => (edits[x.key] ? [x] : all || !x.text ? [{ key: x.key, sec: x.sec, text: "", refs: x.refs }] : [])) };
 }
 /** 예전 연간 「전체 선택」(사용자 카드 2026-12-28 「날짜순 목록에서 체크」로 없앰)의 표시를 떼고, 고른 목록(picks)은 직접 고른 것일 때만 남긴다.
  *  그때는 모두 고른 채 차례를 바꾸거나 하나를 풀면 시스템 차례까지 모두 적었다 → 뺀 것 말고 모든 업무가 적혀 있으면 직접 고른 것이 아니다. 그때의 업무는 함께 저장한 줄에 남아 있다(지금 판은 고친 줄에만 글이 있어 가려진다). 뺀 것(pickOff)은 늘 남는다.

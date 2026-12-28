@@ -108,12 +108,16 @@ function readPending(v: Pending): PendingLog | null {
 
 export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch): WorklogStore {
   let wl: PendingLog = emptyWorklog(), gen = "0", read = false, chain: Promise<unknown> = Promise.resolve();
-  // 서버에서 받아 합쳤지만 화면에는 아직 돌려주지 않은 일지. 그 사이 화면이 저장하는 것(next)에는 이것이 없으므로 save 가 합친다: 그대로 두면 판 번호만 새것이라 다른 PC에서 적은 것이 서버에서 사라진다(2026-12-28).
+  // 받아서(서버·이 브라우저의 안 보낸 일지) 합쳤지만 화면에는 아직 돌려주지 않은 일지. 받은 것은 모두 receive 를 거친다. 그 사이 화면이 저장하는 것(next)에는 이것이 없으므로 save 가 합친다: 그대로 두면 판 번호만 새것이라 다른 PC에서 적은 것이 서버에서 사라진다(2026-12-28).
   let unshown: PendingLog | null = null;
-  const absorb = (theirs: PendingLog, mine: PendingLog) => { unshown = unshown ? mergeWorklog(unshown, theirs) : theirs; wl = mergePending(theirs, mine); };
+  const receive = (got: PendingLog, merged: PendingLog) => { unshown = unshown ? mergePending(unshown, got) : got; wl = merged; };
   /** 화면에 돌려줄 것. 여기서부터 화면의 일지에 모두 들어 있다. */
   const shown = (note: string) => { unshown = null; return { wl, note, read }; };
-  const queue = <T>(f: () => Promise<T>): Promise<T> => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
+  const queue = <T>(f: () => Promise<T>): Promise<T> => {
+    const p = chain.then(f);
+    chain = p.catch(() => {});
+    return p;
+  };
   // 이 브라우저에 남긴 안 보낸 일지. 못 읽었으면(읽기 실패·모양 이상) 지우지 않는다 — 저장이 성공해도 그대로 두어 일지를 잃지 않게(사후 검토 2026-12-17).
   let unsentUnread = false;
   // undefined = 읽은 대기본 없음, null = 판 번호 도입 전의 대기본.
@@ -171,7 +175,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       // 보내는 동안 새로 적은 것(save 가 바꾼 wl)까지 합친다. 보낸 사본(v)과 합치면 그 사이 적은 일지를 잃는다(코덱스 검토 화면 틀 H07).
       const next: PendingLog = mergeWorklog(v, wl);
       if (wl[FILE_IDS]) next[FILE_IDS] = wl[FILE_IDS];
-      absorb(theirs, next);
+      receive(theirs, mergePending(theirs, next));
       return put(wl, conflicts + 1);
     }
     if (!r.ok) throw new Error(j.error ?? `저장 실패(${r.status})`);
@@ -206,11 +210,11 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
         const local = await unsent();
         try {
           const s = await get(); gen = s.gen; read = true;
-          if (wl === before) wl = s.wl; else absorb(s.wl, wl);
-          if (local) { wl = mergePending(wl, local); return await flush("안 보낸 일지를 함께 저장했습니다."); }
+          receive(s.wl, wl === before ? s.wl : mergePending(s.wl, wl));
+          if (local) { receive(local, mergePending(wl, local)); return await flush("안 보낸 일지를 함께 저장했습니다."); }
           return shown(unsentUnread ? UNREAD_NOTE.trim() : "");
         } catch (e) {
-          if (local) wl = wl === before ? local : mergePending(local, wl);
+          if (local) receive(local, wl === before ? local : mergePending(local, wl));
           return shown(`서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
         }
       });

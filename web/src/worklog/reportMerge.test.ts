@@ -16,7 +16,7 @@ const shown = (r: Report): Report => { const { digest } = digestFor(r, [draft]);
 /** 화면이 저장하는 길. */
 const put = (was: Report, next: Report, n: number) => storedReport(stampReport(shown(was), next, T(n)));
 const fresh = (r: Report) => regenerate(r, wl, T(0)).report;
-const line = (r: Report, i: number, text: string, n: number) => { const f = fresh(r); return put(r, editLine(f, f.items[i]!.key, text, T(n)), n); };
+const line = (r: Report, i: number, text: string, n: number) => { const f = fresh(r); return put(r, editLine(f, f.items[i % f.items.length]!.key, text, T(n)), n); };
 const pick = (r: Report, how: YearPick, n: number) => put(r, regenerate(pickYear(r, wl, how), wl, T(n)).report, n);
 const dg = (r: Report, f: (d: Digest) => Digest, n: number, ok = !!r.digest?.ok) => put(r, takeDigest(r, f(digestFor(r, [draft]).digest!), T(n), ok), n);
 const topic = (i: number, x: object) => (d: Digest): Digest => ({ ...d, topics: d.topics.map((t, j) => (j === i ? { ...t, ...x } : t)) });
@@ -180,6 +180,20 @@ describe("코드 검토(2026-12-28)에서 나온 경우", () => {
   });
 });
 
+describe("두 번째 코드 검토(2026-12-28)에서 나온 경우", () => {
+  const off = (r: Report, n: number) => { const was = shown(r); return put(r, takeDigest(was, digestOf(was)!, T(n), false, true), n); };
+  it("「쓰지 않기」는 보고서에 대한 것이라 다른 PC가 더 나중 초안을 고쳤어도 풀리지 않는다. 그 뒤 「확인했음」이나 「다시 쓰기」를 누르면 풀린다", () => {
+    const r = start(), newer = (n: number, ok = false) => { const { digest: _d, ...none } = fresh(r), was = shownReport(none, [later2]); return storedReport(stampReport(was, takeDigest(was, topic(0, { what: "새 초안 고침" })(digestOf(was)!), T(n), ok), T(n))); };
+    expect(read(both(off(r, 3), newer(5)))).toMatchObject({ off: true, at: later2.at }); expect(read(both(off(r, 3), newer(5, true)))).not.toHaveProperty("off"); expect(read(both(off(r, 6), newer(5, true)))).toHaveProperty("off");
+    const x = off(r, 3); expect(read(both(x, put(x, takeDigest(x, digestOf(x)!, T(4), false), 4)))).not.toHaveProperty("off");
+  });
+  it("뺀 줄이 있을 때 남기는 줄 표시는 어떤 차례로 합쳐도 같다", () => {
+    const f = fresh(start()), key = f.items[0]!.key, other = f.items.find((x) => x.refs[0] !== f.items[0]!.refs[0])!.key, hide = (r: Report, k: string, n: number, h: boolean) => put(r, editLine(fresh(r), k, "글", T(n), h), n);
+    const a = hide(start(), key, 1, true), b = hide(a, key, 2, false), c0 = hide(start(), other, 3, true), c = { ...c0, items: c0.items.filter((x) => x.key === other) };
+    expect(both(both(a, b), c)).toEqual(both(a, both(b, c)));
+  });
+});
+
 /** 되풀이해도 같은 난수. */
 function dice(seed: number) { let s = seed; return (n: number) => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return (s >>> 8) % n; }; }
 const later2: Digest = { ...draft, at: "2099-03-20T00:00:00.000Z", sum: ["새 첫째", "새 둘째"] };
@@ -203,14 +217,20 @@ describe("직접 쓴 글과 서로 다른 초안 둘이 PC 세 대에 따로 있
   });
 });
 
-it.each([["같은 초안", 0], ["직접 쓴 글과 서로 다른 초안 둘", 1]] as const)("여러 PC에서 아무렇게나 고치고 아무 차례로 합쳐도 같은 보고서가 된다: %s", (_n, mixed) => {
-  for (let seed = 1; seed <= 300; seed++) {
-    const d = dice(seed), pcs = mixed ? [wrote((x) => ({ ...x, sum: ["직접"], topics: [{ name: "내 주제", ids: ["e1", "e4"], k: "@e1" }] }), 1), from(draft, topic(0, { what: "고침" }), 1), from(later2, topic(1, { what: "새 고침" }), 1)] : [start(), start(), start()]; let n = 1;
+/** 이 고침 앞에 저장한 보고서: 칸마다의 때도, 요약 글의 열쇠도 없다. */
+const oldOne = (d: (n: number) => number, n: number): Report => {
+  const pick = <T,>(xs: T[]) => xs.filter(() => d(2)), picks = pick(["e:e3", "e:e1", "e:e2"]), f = fresh(start()), i = f.items[d(3)]!, topics = pick(draft.topics.map((t) => ({ ...t, what: `옛 글 ${d(3)}` })));
+  return storedReport({ ...f, generatedAt: T(d(4)), ...(picks.length ? { picks, pickOff: ["e:e4"] } : {}), ...(d(2) ? { dutyPicks: { 총무: [`e${d(4) + 1}`] } } : {}), ...(d(2) ? { edits: { [i.key]: { text: `옛 고침 ${n}`, orig: i.text, at: T(d(4)) } } } : {}),
+    ...(d(3) ? { digest: { ...[draft, blankDigest("year", start().start), later2][d(3)]!, topics, sum: [`옛 문장 ${d(3)}`], touched: T(d(4) + 1), ...(d(3) ? {} : { ok: T(1) }), ...(d(5) ? {} : { off: true as const }) } as ReportDigest } : {}) });
+};
+describe.each([["같은 초안", 0], ["직접 쓴 글과 서로 다른 초안 둘", 1], ["칸마다의 때가 없는 예전 저장본", 2], ["예전 저장본과 새것", 3]] as const)("여러 PC에서 아무렇게나 고치고 아무 차례로 합쳐도 같은 보고서가 된다: %s", (_n, mixed) => it.each([0, 1, 2, 3, 4, 5])("%i", (part) => {
+  for (let seed = part * 50 + 1; seed <= part * 50 + 50; seed++) {
+    const d = dice(seed), pcs = mixed === 3 ? [oldOne(d, 1), d(2) ? oldOne(d, 2) : wrote((x) => ({ ...x, sum: ["직접"] }), 1), from([draft, later2][d(2)]!, topic(0, { what: "고침" }), 1)] : mixed === 2 ? [oldOne(d, 1), oldOne(d, 2), oldOne(d, 3)] : mixed ? [wrote((x) => ({ ...x, sum: ["직접"], topics: [{ name: "내 주제", ids: ["e1", "e4"], k: "@e1" }] }), 1), from(draft, topic(0, { what: "고침" }), 1), from(later2, topic(1, { what: "새 고침" }), 1)] : [start(), start(), start()]; let n = 1;
     const acts: ((r: Report, n: number) => Report)[] = [
       (r, n) => line(r, d(4), `글 ${n}`, n), (r, n) => pick(r, { key: `e:e${d(4) + 1}`, on: d(2) === 0 }, n), (r, n) => (r.picks && r.picks.length > 1 ? pick(r, { move: 0, to: 1 }, n) : r),
       (r, n) => dg(r, topic(d(3), { [["title", "what", "mean"][d(3)]!]: d(3) ? `글 ${n}` : undefined }), n), (r, n) => dg(r, (x) => ({ ...x, sum: [d(2) ? `문장 ${n}` : "", x.sum[1] ?? ""] }), n),
       (r, n) => act(r, { act: "del", at: `t.${d(3)}` }, n), (r, n) => act(r, { act: "up", at: "t.1" }, n), (r, n) => act(r, { act: "in", at: `t.${d(2)}`, ids: [`e${d(4) + 1}`] }, n), (r, n) => act(r, { act: "out", at: "t.0", ids: [`e${d(4) + 1}`] }, n),
-      (r, n) => act(r, { act: "add" }, n), (r, n) => act(r, { act: "in", at: "s", ids: [`e${d(4) + 1}`] }, n), (r, n) => act(r, { act: "del", at: "s.0" }, n), (r, n) => act(r, { act: "del", at: "o.0" }, n), (r, n) => dg(r, (x) => x, n, d(2) === 0),
+      (r, n) => (d(4) ? r : put(r, takeDigest(shown(r), digestOf(shown(r))!, T(n), false, true), n)), (r, n) => act(r, { act: "add" }, n), (r, n) => act(r, { act: "in", at: "s", ids: [`e${d(4) + 1}`] }, n), (r, n) => act(r, { act: "del", at: "s.0" }, n), (r, n) => act(r, { act: "del", at: "o.0" }, n), (r, n) => dg(r, (x) => x, n, d(2) === 0),
       (r, n) => { const f = fresh(r); return put(r, editLine(f, f.items[d(f.items.length)]!.key, "", T(n), d(3) > 0), n); }, (r, n) => put(r, { ...fresh(r), dutyPicks: { ...r.dutyPicks, [["총무", "회계"][d(2)]!]: [`e${d(4) + 1}`] } }, n),
       (r, n) => (d(6) ? r : put(r, takeDigest(r, { ...draft, at: "2099-03-11T00:00:00.000Z", sum: ["새 초안"] }, T(n), false), n)),
     ];
@@ -218,4 +238,4 @@ it.each([["같은 초안", 0], ["직접 쓴 글과 서로 다른 초안 둘", 1]
     const [a, b, c] = pcs as [Report, Report, Report], m = mergeDrafts(mergeDrafts(a, b), c);
     for (const x of [mergeDrafts(a, mergeDrafts(b, c)), mergeDrafts(c, mergeDrafts(b, a)), mergeDrafts(mergeDrafts(c, a), b), mergeDrafts(m, a), mergeDrafts(b, m), mergeDrafts(m, m)]) expect(x, `${seed}`).toEqual(m);
   }
-});
+}));

@@ -46,7 +46,7 @@ async function source(tmp, kind, start, to) {
   execFileSync(join(root, "scripts/read-cloud-data.sh"), [tmp], { stdio: ["ignore", "ignore", "pipe"] });
   const x = briefSource(worklogOf(worklog()), nonOpOf(JSON.parse(readFileSync(join(tmp, "latest.json"), "utf8"))), kind, start);
   writeFileSync(to, JSON.stringify(x, null, 1), { mode: 0o600 });
-  console.log(`일지 ${x.entries.length}건 · 장부 적요 ${x.books.length}가지 · ${x.start}~${x.end}`);
+  console.log(`일지 ${x.entries.length}건 · 일지 없이 끝낸 할 일 ${x.todos.length}건 · 장부 적요 ${x.books.length}가지 · ${x.start}~${x.end}`);
 }
 async function brief(tmp, draft, from) {
   const { mergeBrief } = await rules(tmp, "inbox"), { gen, data } = current(), file = mergeBrief(data, JSON.parse(readFileSync(draft, "utf8")), JSON.parse(readFileSync(from, "utf8")), new Date().toISOString());
