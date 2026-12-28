@@ -5,7 +5,7 @@
 //    (결산 전 위하고 재무상태표는 당기순이익을 미처분이익잉여금에 넣어 보인다). 금액 칸: 왼쪽(mn_bungae_left)이 0이 아니면 왼쪽, 비거나 0이면 오른쪽(차감 계정은 왼쪽 0 그대로)
 //    (옛 ceo_report/reconcile.py bs_balances, 2026-11-15 실제 화면: 차량운반구 왼쪽 취득가·오른쪽 0, 감가상각누계액 왼쪽 누계).
 //  · 처분계산서: 줄 이름(Ⅰ~Ⅳ, 전기이월·당기순이익 등 서식의 고정 항목)으로 읽어 장부로 계산한 처분계산서와 견준다. 계정 자료가 아니라 서식 줄이라 이름으로 읽는다.
-//    금액은 mn_cal(합계 줄), 없으면 mn_sq(옛 wehago_raw.py 와 같음).
+//    한 화면에 두 해가 나란히 온다(2026-12-28 실제 자료): 당기 = mn_calc(합계 줄)·mn_sqc, 전기 = mn_cal·mn_sq.
 import { str } from "../calc/str";
 import type { Captures } from "../localstore";
 import type { JournalLine } from "../calc/journal";
@@ -14,9 +14,7 @@ import { accountBalances } from "../calc/ledger";
 import { balanceProfit } from "../calc/profit";
 import { ACCOUNT_CODES, groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
 import { parseAmount, wonT } from "../calc/money";
-import { nextCarriedOf, unappropriatedOf, type YearSurplus } from "./surplusbook";
-import { withoutClosingTransfer } from "./statements";
-import { toIso } from "../calc/util";
+import type { YearSurplus } from "./surplusbook";
 
 export type RawRow = Record<string, unknown>;
 export interface CloseLine { label: string; wehago: number | null; ledger: number | null; diff: number | null; same: boolean | null; note?: string }
@@ -116,24 +114,24 @@ export function compareBalanceSheet(rows: RawRow[], bal: Map<string, { balance: 
 
 // ── 이익잉여금처분계산서 ──
 export interface SurplusRead {
-  /** 처분확정일(YYYYMMDD, 그다음 해 주주총회일). 없으면 빈 글자. */
-  date: string;
   carried: number | null; interim: number | null; netIncome: number | null; unappropriated: number | null;
   transfer: number | null; appropriated: number | null; reserve: number | null; dividend: number | null; voluntary: number | null; next: number | null;
   other: string[];
 }
 const ROMAN = /^(Ⅰ|Ⅱ|Ⅲ|Ⅳ|IV|I{1,3})\.?/;
-/** 처분계산서 줄 → 항목 값. 서식의 고정 항목만 읽고, 모르는 줄 이름(금액 0 이 아닌 것)은 other 에 남긴다. */
-export function readSurplusStatement(rows: RawRow[]): SurplusRead {
-  const r: SurplusRead = { date: "", carried: null, interim: null, netIncome: null, unappropriated: null, transfer: null, appropriated: null, reserve: null, dividend: null, voluntary: null, next: null, other: [] };
+/** 처분계산서의 칸: 당기 = 화면의 해, 전기 = 그 앞 해. */
+export type SurplusColumn = "당기" | "전기";
+const COLUMN_FIELDS: Record<SurplusColumn, [string, string]> = { 당기: ["mn_calc", "mn_sqc"], 전기: ["mn_cal", "mn_sq"] };
+/** 처분계산서 줄 → 고른 칸의 항목 값. 서식의 고정 항목만 읽고, 모르는 줄 이름(금액 0 이 아닌 것)은 other 에 남긴다. */
+export function readSurplusStatement(rows: RawRow[], column: SurplusColumn): SurplusRead {
+  const [total, item] = COLUMN_FIELDS[column];
+  const r: SurplusRead = { carried: null, interim: null, netIncome: null, unappropriated: null, transfer: null, appropriated: null, reserve: null, dividend: null, voluntary: null, next: null, other: [] };
   let sect = "";
   const add = (k: "voluntary", v: number) => { r[k] = (r[k] ?? 0) + v; };
   for (const row of rows) {
-    const d = str(row.da_tdatey).replace(/\D/g, "");
-    if (/^\d{8}$/.test(d)) r.date = d;
     const name = str(row.nm_sq).replace(/\s+/g, "");
     if (!name) continue;
-    const v = amt(row.mn_cal) || amt(row.mn_sq) || 0;
+    const v = amt(row[total]) || amt(row[item]) || 0;
     const head = ROMAN.exec(name)?.[1];
     if (head) sect = head;
     const body = name.replace(ROMAN, "").replace(/^\d+\.|^[가-하]\./, "");
@@ -154,51 +152,37 @@ export function readSurplusStatement(rows: RawRow[]): SurplusRead {
   return r;
 }
 
-/**
- * 위하고 처분계산서 ↔ 장부로 계산한 처분계산서(surplusBook 의 그해). 당기순이익: 결산 전표가 있으면 그 금액(확정),
- * 없으면 그해 장부 손익(지금까지) — 위하고 화면도 결산 전에는 지금까지의 손익을 보인다.
- */
-export function compareSurplusStatement(rows: RawRow[], book: YearSurplus | undefined, profitToDate: number | null, year: number, at: string): CloseCompare {
-  const w = readSurplusStatement(rows);
-  const ni = book ? (book.state === "확정" ? book.netIncome : profitToDate) : null;
-  const carried = book?.carried ?? null, interim = book?.interim ?? null;
-  const unapp = unappropriatedOf(carried, interim ?? 0, ni);
-  const appr = book ? book.appropriated : null;
-  const next = book ? nextCarriedOf(unapp, book.transfer, book.appropriated) : null;
-  const niNote = !book ? "그해 장부가 없음" : book.state === "확정" ? "12월 31일 결산 전표" : `결산 전 — ${year}년 장부 손익(지금까지)`;
-  const ls = [
-    line("전기이월 미처분이익잉여금", w.carried, carried, book?.carriedWhy),
-    line("중간배당", w.interim ?? 0, interim),
-    line("당기순이익", w.netIncome, ni, niNote),
-    line("Ⅰ. 미처분이익잉여금", w.unappropriated, unapp),
-    line("Ⅱ. 임의적립금 등의 이입액", w.transfer ?? 0, book?.transfer ?? null),
-    line("이익준비금", w.reserve ?? 0, book?.reserve ?? null, book && !book.decided ? "처분 전표가 아직 없음" : undefined),
-    line("현금배당", w.dividend ?? 0, book?.dividend ?? null),
-    line("임의적립금", w.voluntary ?? 0, book?.voluntary ?? null),
-    line("Ⅲ. 이익잉여금 처분액", w.appropriated ?? 0, appr),
-    line("Ⅳ. 차기이월 미처분이익잉여금", w.next, next),
-  ];
-  const unread = w.other;
-  const lines = [...ls].sort(differencesFirst);
-  return { kind: "이익잉여금처분계산서", year, at, basis: `장부(분개장의 결산·처분 전표와 초기이월)로 계산한 처분계산서${w.date ? ` · 위하고 처분확정일 ${toIso(w.date)}` : ""}`, lines, unread, ...tally(lines) };
+/** 위하고 처분계산서의 한 칸(당기·전기) ↔ 장부로 계산한 그해 처분계산서(surplusBook). 결산 전표가 있는 해만 부른다. */
+function compareSurplusStatement(rows: RawRow[], column: SurplusColumn, screenYear: number, book: YearSurplus, at: string): CloseCompare {
+  const w = readSurplusStatement(rows, column);
+  const lines = [
+    line("전기이월 미처분이익잉여금", w.carried, book.carried, book.carriedWhy),
+    line("중간배당", w.interim ?? 0, book.interim),
+    line("당기순이익", w.netIncome, book.netIncome, "12월 31일 결산 전표"),
+    line("Ⅰ. 미처분이익잉여금", w.unappropriated, book.unappropriated),
+    line("Ⅱ. 임의적립금 등의 이입액", w.transfer ?? 0, book.transfer),
+    line("이익준비금", w.reserve ?? 0, book.reserve, book.decided ? undefined : "처분 전표가 아직 없음"),
+    line("현금배당", w.dividend ?? 0, book.dividend),
+    line("임의적립금", w.voluntary ?? 0, book.voluntary),
+    line("Ⅲ. 이익잉여금 처분액", w.appropriated ?? 0, book.appropriated),
+    line("Ⅳ. 차기이월 미처분이익잉여금", w.next, book.next),
+  ].sort(differencesFirst);
+  return { kind: "이익잉여금처분계산서", year: book.year, at, basis: `장부(분개장의 결산·처분 전표와 초기이월)로 계산한 처분계산서 · 위하고 ${screenYear}년 화면의 ${column} 칸`, lines, unread: w.other, ...tally(lines) };
 }
 
-/** 받은 결산 화면(올해·작년)을 장부와 견준다. 그 밖의 해(확장이 보관한 재작년, 1월에 작년 결산을 볼 때의 새해) 조각은 견줄 장부가 없어 뺀다. 올해: 초기이월 + 올해 분개장. 작년: 올해 초기이월(= 작년 말 장부 잔액). */
+/**
+ * 받은 결산 화면을 보는 해·그 앞 해 장부와 견준다. 재무상태표는 그 두 해 화면만 쓴다(올해: 초기이월 + 올해 분개장, 작년: 올해 초기이월 = 작년 말 장부 잔액).
+ * 처분계산서는 그해 화면이 없으면 다음 해 화면의 전기 칸도 쓴다.
+ */
 export function compareCloseScreens(i: {
-  c: Captures; year: number; opening: OpeningEntry[]; allLines: JournalLine[]; prevAllLines: JournalLine[] | null; books: YearSurplus[];
+  c: Captures; year: number; opening: OpeningEntry[]; allLines: JournalLine[]; books: YearSurplus[];
 }): CloseCompare[] {
   const out: CloseCompare[] = [];
-  const screens = (source: "wehago_bs" | "wehago_surplus") => [...closeParts(i.c, source)].filter(([y]) => y === i.year || y === i.year - 1).sort((a, b) => b[0] - a[0]);
+  const screens = [...closeParts(i.c, "wehago_bs")].filter(([y]) => y === i.year || y === i.year - 1).sort((a, b) => b[0] - a[0]);
   const balOf = (y: number) => {
     if (y === i.year) return { bal: accountBalances(i.opening, i.allLines.filter((l) => l.date.startsWith(String(y)))), basis: `${y}년 초기이월 + ${y}년 분개장(받은 것 전부)` };
     if (y === i.year - 1 && i.opening.length) return { bal: accountBalances(i.opening, []), basis: `${i.year}년 초기이월(= ${y}년 말 장부 잔액)` };
     return null;
-  };
-  const plOf = (y: number) => {
-    const ls = y === i.year ? i.allLines : i.prevAllLines;
-    if (!ls) return null;
-    // 결산 대체 전표(계정 400 이 있는 전표)는 손익을 0으로 만들므로 뺀다.
-    return balanceProfit(accountBalances([], withoutClosingTransfer(ls.filter((l) => l.date.startsWith(String(y))))));
   };
   // 위하고 화면에 없는 계정 줄의 이름: 장부(초기이월·분개장)의 계정명(묶음 앞 세 자리마다 처음 것).
   const names = new Map<string, string>();
@@ -206,27 +190,19 @@ export function compareCloseScreens(i: {
     const g = groupOf(x[0]!);
     if (g && x[1] && !names.has(g)) names.set(g, x[1]);
   }
-  for (const [y, p] of screens("wehago_bs")) {
+  for (const [y, p] of screens) {
     const b = balOf(y);
     if (b) out.push(compareBalanceSheet(p.rows, b.bal, y, p.at, b.basis, names));
   }
-  const surplus = screens("wehago_surplus");
-  for (const [y, p] of surplus) {
+  // 처분계산서: 그해 화면의 당기 칸, 그해 화면을 못 받았으면 다음 해 화면의 전기 칸.
+  // 결산 전표가 있는 해만 견준다: 결산 전 위하고의 당기순이익에는 원가가 빠져 있어(2026-12-28 실제: 매출 − 판관비 ± 영업외) 장부 손익과 견줄 값이 아니다.
+  const surplus = closeParts(i.c, "wehago_surplus");
+  for (const y of [i.year, i.year - 1]) {
     const book = i.books.find((x) => x.year === y);
-    const cur = compareSurplusStatement(p.rows, book, plOf(y), y, p.at);
-    // 결산 전에는 위하고가 그해 화면에 작년 처분계산서를 그대로 준다(실제 자료 2026-12-07: 줄이 작년 장부와 원 단위로 같음).
-    // 그해 장부와 다르고 작년 장부와는 모두 같으면 작년 대조로 낸다. 작년 장부와도 다르면 그해 대조 그대로(다름을 숨기지 않음).
-    const prevBook = i.books.find((x) => x.year === y - 1);
-    if (cur.diff > 0 && book?.state !== "확정" && prevBook) {
-      const prev = compareSurplusStatement(p.rows, prevBook, plOf(y - 1), y - 1, p.at);
-      // 같다고 확인된 줄만 믿는다: 견줄 장부 값이 없는 줄(null)은 같음이 아니므로 당기순이익·차기이월이 같아야 한다.
-      const sure = (label: string) => prev.lines.find((l) => l.label === label)?.same === true;
-      if (prev.diff === 0 && sure("당기순이익") && sure("Ⅳ. 차기이월 미처분이익잉여금")) {
-        if (!surplus.some(([py]) => py === y - 1)) out.push({ ...prev, basis: `${prev.basis} · 위하고 ${y}년 화면이 결산 전이라 ${y - 1}년 값을 보임` });
-        continue;
-      }
-    }
-    out.push(cur);
+    if (book?.state !== "확정") continue;
+    const own = surplus.get(y), next = surplus.get(y + 1);
+    if (own) out.push(compareSurplusStatement(own.rows, "당기", y, book, own.at));
+    else if (next) out.push(compareSurplusStatement(next.rows, "전기", y + 1, book, next.at));
   }
   return out;
 }

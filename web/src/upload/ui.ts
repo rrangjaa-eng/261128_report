@@ -58,18 +58,18 @@ export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = 
 }
 
 export interface UploadPage { /** 자료가 바뀐 뒤 표를 다시 그린다(결과 글은 그대로). */ draw(): void }
-type Deps = BackupDeps & { /** 자료가 바뀜(올리기·지우기·되돌리기). */ onChange: () => void; view: () => Omit<UploadView, "backup" | "points">; saved: { apply(name: string, madeAt: string | null): Promise<MergeResult | null> } };
+type Deps = BackupDeps & { /** 자료가 바뀜(올리기·지우기·되돌리기). */ onChange: () => void; view: () => Omit<UploadView, "backup" | "points" | "pointsNote">; saved: { apply(name: string, madeAt: string | null): Promise<MergeResult | null> } };
 
 /** 자료 › 엑셀 올리기·백업(#data/upload). 결과 글과 파일 고르기는 표 밖에 두어 표를 다시 그려도 남는다. */
 export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   root.innerHTML = `<div class="up-say" role="status"><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.xls,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup");
-  let points: SavedPoint[] | undefined, last: UploadView["backup"], busy = false;
+  let points: SavedPoint[] | undefined, pointsNote: string | undefined, last: UploadView["backup"], busy = false;
   const say: Say = (t, lines = []) => {
     q(".tool-msg").textContent = t;
     q(".tool-list").replaceChildren(...lines.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
   };
-  const sheet = mountSheet(slot, UPLOAD_SHEET, "uploadSpan", () => renderUpload({ ...d.view(), backup: last, points }));
+  const sheet = mountSheet(slot, UPLOAD_SHEET, "uploadSpan", () => renderUpload({ ...d.view(), backup: last, points, pointsNote }));
   const draw = () => {
     if (slot.firstElementChild) sheet.redraw();
     else { const settle = sheet.hold(); slot.innerHTML = sheet.fresh(); settle(); }
@@ -102,11 +102,12 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
     d.onChange();
   });
   const look = () => once(async () => {
-    say("기록을 읽는 중입니다(처음에는 조금 걸립니다)…");
+    const tell = (t: string, note?: string) => { pointsNote = note; say(t); draw(); };
+    tell("기록을 읽는 중입니다…", "기록을 읽는 중입니다…");
     const got = await fetchPoints();
-    if (typeof got === "string") return say(`기록을 읽지 못했습니다: ${got}`);
-    points = got.points;
-    say((points.length ? `값이 바뀐 때 ${cnt(points.length)}곳을 찾았습니다(최근 것부터).` : "기록이 없습니다.") + (got.warn ? ` ${got.warn}.` : ""));
+    if (typeof got === "string") return tell(`기록을 읽지 못했습니다: ${got}`, `기록을 읽지 못했습니다(${got}). 「기록 보기」를 다시 눌러 주세요.`);
+    points = got;
+    tell(points.length ? `기록 ${cnt(points.length)}곳을 찾았습니다(최근 것부터).` : "기록이 없습니다.");
   });
   const add = (p: SavedPoint) => once(async () => {
     say("되살리는 중…");

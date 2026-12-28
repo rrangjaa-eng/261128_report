@@ -27,10 +27,11 @@ describe("클라우드 값 더하기", () => {
     expect(await b.get("closing-answers")).toEqual({ q1: "아니오" });
   });
   it("목록 한 줄 설명", () => {
-    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { trades: 93, seen: 7, projects: 0 }, settings: ["closing-answers"], edits: 0 } })).toBe("거래처 연결 93건 · 확인함(문제 없음) 7건 · 결산 질문 답");
+    expect(describePoint({ name: "n", madeAt: null, has: { fixes: ["trades", "seen"], settings: ["closing-answers"], edits: 2, transfers: false } })).toBe("거래처 연결 · 확인함(문제 없음) · 결산 질문 답 · 대표 보고 수정값 2항목");
     // 수정 종류 이름은 첫 화면 할 일과 같은 이름표 하나(calc/fixes.ts FIX_NAMES, 사용자 카드 2026-12-18)
-    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { planPairs: 2, vouchers: 1, amounts: 3 }, settings: [], edits: 0 } })).toBe("자금계획 대응 전표 선택 2건 · 출금 대응 전표 선택 1건 · 금액 다른 지급 요청 확인 3건");
-    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: {}, settings: [], edits: 0, transfers: 3 } })).toBe("이체 파일 기록 3건");
+    expect(describePoint({ name: "n", madeAt: null, has: { fixes: ["planPairs", "vouchers", "amounts"], settings: [], edits: 0, transfers: false } })).toBe("자금계획 대응 전표 선택 · 출금 대응 전표 선택 · 금액 다른 지급 요청 확인");
+    expect(describePoint({ name: "n", madeAt: null, has: { fixes: [], settings: [], edits: 0, transfers: true } })).toBe("이체 파일 기록");
+    expect(describePoint({ name: "n", madeAt: null, has: null })).toBe("내용 요약을 남기기 전의 기록");
   });
 });
 

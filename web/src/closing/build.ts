@@ -418,7 +418,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   });
   const netIncome = book.cur.netIncome ?? estIncome;
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
-  const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, prevAllLines: prev.lines, books: book.years });
+  const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, books: book.years });
   // 주주: 칸(sh_N_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
   const employees = employeesFrom(paceLines, st.year, yearBasis.date, annualFactor(stP), stP.from, { lines, to: st.to });
   const sh = shareholderRows(A).length ? shareholdersFrom(A, employees)
