@@ -126,6 +126,7 @@ export interface TradeChain { start: TradeStart; unknown: ReadonlySet<string> | 
 
 /**
  * before: 그해 초기이월 줄과 계정별 거래처 값. 없거나 0원 줄뿐이면(위하고 이월 전) first(그해가 첫 회계연도)일 때만 모두 0원으로 안다.
+ * 거래처 없는 0원 줄(NO_TRADES)은 「거래처가 하나도 없음을 안다」이다. 줄이 없는 조각(위하고가 거래처를 관리하지 않는 계정에 준 것)은 모름이다.
  * 합이 그해 초기이월과 다른 거래처 값도 시작 잔액으로는 쓴다: 그해 초기이월이 옛것이었으면 다음 해 합이 다시 맞는다. 맞는지는 늘 다음 해 초기이월과 견줘 정한다(openingByTrade).
  */
 export function tradeChainOf(before: { rows: RawRow[]; trades: Map<string, RawRow[]> | null } | null, first: boolean): TradeChain {
@@ -133,12 +134,13 @@ export function tradeChainOf(before: { rows: RawRow[]; trades: Map<string, RawRo
   const start = tradeStartOf(before.rows, before.trades);
   for (const r of before.rows) {
     const code = str(r.cd_acctit), ps = before.trades?.get(code), sign = openingToBalance(code, 1, str(r.nm_acctit));
-    if (start.has(code) || !ps?.length || !sign || ps.some((x) => !tradeKey(x.cd_trade) || parseAmount(x.mn_tr) === null)) continue;
-    start.set(code, new Map(ps.map((x) => [tradeKey(x.cd_trade), { code: str(x.cd_trade), name: str(x.nm_trade), v: sign * parseAmount(x.mn_tr)! }])));
+    if (start.has(code) || !ps?.length || !sign || ps.some((x) => parseAmount(x.mn_tr) === null || (!tradeKey(x.cd_trade) && parseAmount(x.mn_tr) !== 0))) continue;
+    start.set(code, new Map(ps.filter((x) => tradeKey(x.cd_trade)).map((x) => [tradeKey(x.cd_trade), { code: str(x.cd_trade), name: str(x.nm_trade), v: sign * parseAmount(x.mn_tr)! }])));
   }
   return { start, unknown: new Set(before.rows.filter((r) => parseAmount(r.mn_amt) !== 0 && !start.has(str(r.cd_acctit))).map((r) => str(r.cd_acctit))) };
 }
-const isKnown = (chain: TradeChain, acct: string) => chain.unknown !== "all" && !chain.unknown.has(acct);
+/** 그해 초 거래처별 잔액을 아는 계정인가(0원인 것을 아는 것 포함). */
+export const isKnown = (chain: TradeChain, acct: string) => chain.unknown !== "all" && !chain.unknown.has(acct);
 
 /** 거래처별로 나누지 않은 계정과 까닭. diff: 작년 장부로 더한 거래처별 합(ledger)이 초기이월(opening)과 다른 것(차변 − 대변). 거래처코드 없는 줄이 있거나 작년 초 거래처별 잔액을 모르는 계정에는 없다(bookOpeningByTrade). */
 export interface KeptOpening { account: string; reason: string; diff?: { ledger: number; opening: number } }
@@ -190,6 +192,9 @@ function naturalTrades(m: ReadonlyMap<string, { code: string; name: string; v: n
   return [...m].filter(([k, x]) => k && (zeros || Math.abs(x.v) >= 0.5)).map(([, x]) => ({ ...x, v: sign * x.v + 0 }));
 }
 
+/** 장부에 줄이 없어 거래처별 잔액이 모두 0원인 것을 안다는 표시 줄. 줄을 비워 두면 「모름」과 구별되지 않아 다음 해에 어긋남 알림이 멈춘다. */
+const NO_TRADES: RawRow = { cd_trade: "", nm_trade: "", mn_tr: 0 };
+
 /**
  * 장부로 만든 계정별 거래처 값(위하고 조각과 같은 꼴: cd_trade·nm_trade·mn_tr 정상 방향 금액). 합이 맞는 조각(have)이 이미 있는 계정은 빼고 준다.
  * 다음 해 초기이월을 나눌 때 시작 잔액이 되므로 해마다 이어 간다(calc/yearview.ts openingAt, 확장은 해가 바뀔 때 작년 자리에 함께 보관).
@@ -205,6 +210,7 @@ export function ledgerTrades(openingRows: RawRow[], prevLines: JournalLine[], ha
     // 합이 다른 계정은 0원 거래처도 남긴다: 빠지면 다음 해에 0원인 것을 「모름」으로 보아 알림이 멈춘다.
     const xs = m ? naturalTrades(m, code, str(r.nm_acctit), differs.has(code)) : [];
     if (xs.length) out.set(code, xs.map((x) => ({ cd_trade: x.code, nm_trade: x.name, mn_tr: x.v })));
+    else if (differs.has(code)) out.set(code, [NO_TRADES]);
   }
   return out;
 }

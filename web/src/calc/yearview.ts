@@ -17,7 +17,7 @@ import { balanceProfit } from "./profit";
 import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount } from "./accounts";
 /** 이월이익잉여금 묶음(375). */
 const RET = ACCOUNT_CODES.retained.prefixes[0];
-import { ledgerTrades, openingByTrade, openingTradesOf, tradeChainOf, tradePartCode, type TradeChain } from "./openingtrade";
+import { isKnown, ledgerTrades, openingByTrade, openingTradesOf, tradeChainOf, tradePartCode, type TradeChain } from "./openingtrade";
 import { parseAmount } from "./money";
 import { seoulYmd, toIso, mdKo } from "./util";
 
@@ -128,35 +128,41 @@ function openingsByYear(c: Captures, yearOf: (e: Entry) => string | null, fallba
   return { list: (y: string) => ops.filter((e) => yearOf(e) === y), trades: (y: string) => ots.filter((x) => x.y === y).map((x) => x.e) };
 }
 
-/** y년 초기이월: 받은 조각들(list)·그중 계정 목록(main)·계정별 거래처 값(trades). carried = 위하고 것이 없거나 0원이라 앞 해 말 잔액으로 사이트가 센 것. */
-type YearOpening = { list: Entry[]; main: Entry | null; trades: Entry[]; carried: ReturnType<typeof carryForward> | null };
-const siteEntry = (key: string, at: string, rows: RawRow[], info: Record<string, unknown>): Entry => ({ source: "site", key, part: { at, rows, info: { 자료: "사이트 계산", ...info } } });
+/** y년 초기이월: 받은 조각들(list)·그중 계정 목록(main)·계정별 거래처 값(trades, 그중 받아 둔 조각 = held). carried = 위하고 것이 없거나 0원이라 앞 해 말 잔액으로 사이트가 센 것. */
+type YearOpening = { list: Entry[]; main: Entry | null; trades: Entry[]; held: Entry[]; carried: ReturnType<typeof carryForward> | null };
+const SITE = "사이트 계산";
+const bySite = (e: Entry) => e.part.info?.자료 === SITE;
+const siteEntry = (key: string, at: string, rows: RawRow[], info: Record<string, unknown>): Entry => ({ source: "site", key, part: { at, rows, info: { 자료: SITE, ...info } } });
 const tradesOf = (es: Entry[]) => openingTradesOf(es.map((e) => [e.key, e.part]));
 
 /**
  * y년 초기이월을 앞 해에서 이어 만든다. 계산(yearView)과 확장의 해 넘기기(openingToKeep)가 이 하나를 쓴다.
  * 받은 초기이월이 있으면 그것 + 계정별 거래처 값(받아 둔 조각, 없는 계정은 앞 해 초 거래처별 잔액 + 앞 해 전표).
+ * 보관해 둔 조각이 사이트가 계산한 것(info.자료)이면 받은 값으로 보지 않고 다시 센다: 근거인 분개장이 그 뒤 바뀌었을 수 있다. 앞 해 자료가 정리돼 다시 셀 수 없을 때만 그대로 쓴다.
  * 없거나 모두 0원(이월 전)이면 앞 해 초기이월 + 앞 해 전표로 센다. 앞 해 것도 없으면 그 앞 해에서 같은 방법으로 온다(분개장이 있는 해까지).
  */
 function openingAt(y: string, open: ReturnType<typeof openingsByYear>, js: Map<string, Entry>): YearOpening {
   const py = String(+y - 1), list = open.list(y), own = open.trades(y), main = newest(list.filter(isList)), j = js.get(py);
-  const got: YearOpening = { list, main, trades: own, carried: null };
+  const got: YearOpening = { list, main, trades: own, held: own, carried: null };
   if (!j) return got;
   const before = openingAt(py, open, js), jRows = j.part.rows as RawRow[];
   const chain = tradeChainOf(before.main && { rows: before.main.part.rows as RawRow[], trades: tradesOf(before.trades) }, !!main && openingPartGisu(main.key, main.part) === "2");
   // 만든 값의 때 = 쓴 자료 중 가장 늦은 때(백업에서 되돌린 것은 되돌린 때: 합치기가 견주는 때와 같게).
   const at = (...es: Entry[]) => es.map((e) => e.part.put || e.part.at).sort().at(-1)!;
   const tradeEntries = (t: Map<string, RawRow[]>, when: string, 근거: string) => [...t].map(([code, rows]) => siteEntry(code, when, rows, { 근거, 계정코드: code }));
-  if (isReal(main)) {
-    const made = ledgerTrades(main!.part.rows as RawRow[], normalizeJournal(jRows).lines, tradesOf(own), chain);
-    if (!made.size) return got;
-    return { ...got, trades: [...own.filter((e) => !made.has(tradePartCode(e.key, e.part) ?? "")), ...tradeEntries(made, at(main!, j), `${py}년 초 거래처별 잔액 + ${py}년 전표`)] };
-  }
   // 앞 해 초기이월이 0원 목록뿐이면(그 해도 이월 전에 받음) 앞 해 말 잔액을 알 수 없다. 첫 회계연도(1기)만 정말 0원이다.
-  if (!before.main || !(isReal(before.main) || openingPartGisu(before.main.key, before.main.part) === "1")) return got;
+  const canCarry = !!before.main && (isReal(before.main) || openingPartGisu(before.main.key, before.main.part) === "1");
+  // 받아 둔 조각 = 받은 것 + 사이트가 계산해 둔 것 중 앞 해 초 거래처별 잔액을 이제 몰라 다시 셀 수 없는 것.
+  const held = own.filter((e) => !bySite(e) || !isKnown(chain, tradePartCode(e.key, e.part) ?? ""));
+  const recount = bySite(main ?? j) && canCarry && !held.length;   // 계정 금액도 사이트가 센 것이면 통째로 다시 센다
+  if (isReal(main) && !recount) {
+    const made = ledgerTrades(main!.part.rows as RawRow[], normalizeJournal(jRows).lines, tradesOf(held), chain);
+    return { ...got, held, trades: [...held.filter((e) => !made.has(tradePartCode(e.key, e.part) ?? "")), ...tradeEntries(made, at(main!, j), `${py}년 초 거래처별 잔액 + ${py}년 전표`)] };
+  }
+  if (!before.main || !canCarry) return got;
   const carried = carryForward(before.main.part.rows as RawRow[], jRows, chain), when = at(before.main, j), 근거 = `${py}년 초기이월 + ${py}년 전표`;
   const made = siteEntry(`bsflist_01&gisu=site-${y}`, when, carried.whole, { 근거 });
-  return { list: [made], main: made, trades: tradeEntries(carried.trades, when, 근거), carried };
+  return { list: [made], main: made, trades: tradeEntries(carried.trades, when, 근거), held: [], carried };
 }
 
 /** 확장용: 새 기수(gisu) 초기이월을 받아 올해 자리를 바꾸기 전에 작년 자리에 둘 것 = 바로 앞 기수의 초기이월과 계정별 거래처 값(extension/src/auto-lib.js yearSave).
@@ -220,7 +226,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   put(OP, jl(OP, "위하고 거래처별초기이월"), cur.list);
   put(OPP, jl(OPP, "위하고 작년 거래처별초기이월"), prev.list);
   // 올해 거래처 값은 받은 조각만 넘긴다: 없는 계정은 계산이 나눈다(openingtrade.ts bookOpeningByTrade). 작년 것은 그 계산의 시작 잔액이라 장부로 채운 것을 넘긴다.
-  put(OT, jl(OT, "위하고 계정별 거래처 초기이월"), open.trades(year));
+  put(OT, jl(OT, "위하고 계정별 거래처 초기이월"), cur.held);
   put(OTP, jl(OTP, "위하고 작년 계정별 거래처 초기이월"), prev.trades);
 
   // 위하고가 아직 이월하지 않음: 그해 초기이월(bsflist_01)이 없거나 모두 0 → 작년 말 잔액으로 사이트가 센다.

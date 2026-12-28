@@ -147,6 +147,21 @@ describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 
       expect(alarms(got(all, `${y}1230`)).map((k) => k.account), `${y}`).toEqual(["26000"]);
     }
   });
+  it("장부에 줄이 하나도 없는 계정이 다른 채로 이어져도 계속 알린다", () => {
+    run((y) => [...listOf(y), { cd_acctit: "26000", nm_acctit: "26000", mn_amt: 5, gisu: String(y - 2024) }], (y, all) => {
+      expect(alarms(got(all, `${y}1230`)).map((k) => k.account), `${y}`).toEqual(["26000"]);
+    });
+  });
+  it("위하고가 거래처 줄을 주지 않은 계정(거래처를 쓰지 않음)은 0원으로 알지 않는다", () => {
+    const all: Captures = {
+      wehago_journal_prev: { label: "p", parts: { [jkey(2026, 2)]: part("2027-02-01T00:00:00Z", journalOf(2026).filter((r) => r.cd_acctit !== "20900")) } },
+      wehago_journal: { label: "j", parts: { [jkey(2027, 3)]: part("2027-12-30T00:00:00Z", journalOf(2027)) } },
+      wehago_opening_prev: { label: "op", parts: { "bsflist_01&gisu=2": part("2026-12-24T00:00:00Z", listOf(2026)) } },
+      wehago_opening_trade_prev: { label: "tp", parts: { "20900": part("2026-12-24T00:00:00Z", []) } },
+      wehago_opening: { label: "o", parts: { "bsflist_01&gisu=3": part("2027-12-30T00:00:00Z", listOf(2027)) } },
+    };
+    expect(alarms(got(all, "20271230")).map((k) => k.account)).not.toContain("20900");
+  });
   it("작년 자리에 거래처별 값이 없어도(엑셀·옛 백업) 재작년 장부로 채워 나눈다", () => {
     const p = (y: number) => ({ [jkey(y, y - 2024)]: part(`${y + 1}-02-01T00:00:00Z`, journalOf(y)) });
     const all: Captures = {
@@ -177,6 +192,46 @@ describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 
       get("wehago_journal", jkey(y, y - 2024), `${y}-12-30T00:00:00Z`, journalOf(y));
       expect(got(pc as Captures, `${y}1230`).map, `${y}`).toEqual(truth(y));
     }
+  });
+  describe("보관해 둔 사이트 계산 값은 그 근거인 분개장이 바뀌면 다시 센다(위하고에서 받은 값만 그대로 믿는다)", () => {
+    /** 2025년 전표에서 미수 400 의 거래처를 11 → 77 로 고침(계정 합은 그대로). */
+    const fixed = () => first.map((r) => (r.cd_acctit !== "10800" ? r : { ...r, cd_trade: "00077", nm_trade: "고침" }));
+    /** 2027년까지 받은 자료: 2026년 초 거래처별 값(또는 못 받은 2026년 초기이월)이 작년 자리에 보관돼 있다. */
+    const upTo2027 = (with2026: boolean) => {
+      const all: Captures = {};
+      put(all, "wehago_opening", "bsflist_01&gisu=1", "2025-12-30T00:00:00Z", listOf(2026).map((r) => ({ ...r, mn_amt: 0, gisu: "1" })));
+      put(all, "wehago_journal", jkey(2025, 1), "2026-02-01T00:00:00Z", journalOf(2025));
+      put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", journalOf(2026));
+      if (with2026) put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+      put(all, "wehago_opening", "bsflist_01&gisu=3", "2027-01-06T00:00:00Z", listOf(2027));
+      put(all, "wehago_journal", jkey(2027, 3), "2027-12-30T00:00:00Z", journalOf(2027));
+      return all;
+    };
+    const correct = (all: Captures): Captures => ({ ...all, wehago_journal_prev: { label: "p", parts: { ...all.wehago_journal_prev!.parts, [jkey(2025, 1)]: part("2027-12-31T00:00:00Z", [...fixed(), ...rowsOfYear(2025)]) } } });
+    it.each([["받은 2026년 초기이월", true], ["못 받아 장부로 만든 2026년 초기이월", false]])("%s: 2025년 전표의 거래처를 고치면 2027년 초 거래처별 값도 따라 바뀐다", (_, with2026) => {
+      const all = upTo2027(with2026);
+      expect(got(all, "20271230").map).toEqual(truth(2027));
+      const m = got(correct(all), "20271230").map;
+      expect(m.get("10800|77")).toBe(400);
+      expect(m.get("10800|11") ?? 0).toBe(truth(2027).get("10800|11")! - 400);
+    });
+    it("작년 말 기준으로 보는 1월에도(보관한 값이 계산할 해의 것일 때) 다시 센다", () => {
+      const all = upTo2027(true);
+      all.wehago_journal!.parts[jkey(2027, 3)] = part("2027-01-06T00:00:00Z", []);
+      const r = got(correct(all), "20270106");
+      expect(r.book.year).toBe("2026");
+      expect(r.map.get("10800|77")).toBe(400);
+    });
+    it("다시 셀 앞 해 자료가 없으면 보관한 값을 그대로 쓴다", () => {
+      const all = upTo2027(true);
+      delete all.wehago_journal_prev!.parts[jkey(2025, 1)];
+      expect(got(all, "20271230").map).toEqual(truth(2027));
+    });
+    it("위하고에서 받아 둔 거래처 값은 그대로 쓴다", () => {
+      const all = upTo2027(true), saved = all.wehago_opening_trade_prev!.parts["10800"]!;
+      saved.info = { 계정코드: "10800" };
+      expect(got(correct(all), "20271230").map).toEqual(truth(2027));
+    });
   });
   it("백업에서 되돌린 자료로 만든 값은 되돌린 때를 따른다(클라우드의 옛 값에 밀리지 않게)", () => {
     const all: Captures = {};

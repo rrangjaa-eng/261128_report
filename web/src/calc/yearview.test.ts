@@ -180,7 +180,10 @@ describe("yearView: 확장이 작년 자리로 옮겨 둔 자료(0.11.21)", () =
     expect(book).toMatchObject({ year: "2027", selfCarried: true });
     const op = Object.values(v.wehago_opening!.parts)[0].rows as Record<string, unknown>[];
     expect(op.find((r) => r.cd_acctit === "10300")?.mn_amt).toBe(1150);
-    expect(Object.keys(v.wehago_opening_trade!.parts)).toEqual(["10800"]);
+    // 거래처별로 나뉜 것은 10800 하나. 장부에 줄이 없는데 초기이월 금액이 있는 계정은 「거래처 없음」 표시(거래처 없는 0원 줄)만 남는다.
+    const trades = Object.entries(v.wehago_opening_trade!.parts), withTrade = ([, p]: (typeof trades)[number]) => p.rows.some((r) => (r as Record<string, unknown>).cd_trade);
+    expect(trades.filter(withTrade).map(([k]) => k)).toEqual(["10800"]);
+    for (const [, p] of trades.filter((x) => !withTrade(x))) expect(p.rows).toEqual([{ cd_trade: "", nm_trade: "", mn_tr: 0 }]);
   });
 });
 
