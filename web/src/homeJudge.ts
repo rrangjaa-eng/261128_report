@@ -2,6 +2,7 @@
 // 들어온 값만 보는 계산이라 시험할 수 있고, 목록과 확인표 아래 건수가 모두 이 결과(items)를 읽는다.
 // 대상마다 상태와 까닭이 남는다(calc/judge.ts). 장부·자금 쪽 판단은 모델이 이미 한 것(model.judged)을 그대로 잇는다.
 import { ask, done, unsure, watch, type Judgement, type Verdict } from "./calc/judge";
+import { LOAN_STATE_LABEL } from "./calc/loans";
 import { heldBy, sameAsHold, SAME_AS_HOLD } from "./calc/freshness";
 import { FIX_NAMES, isFixKind } from "./calc/fixes";
 import { hitWonHead, amt, cnt, wonT } from "./calc/money";
@@ -75,10 +76,12 @@ type LoanRow = NonNullable<ReportModel["loans"]>[number];
  *  지난 만기에 잔액이 남았다는 말은 장부 잔액으로 하는 것이라 분개장이 보류면 하지 않는다(만기일을 모르는 것·연장 예정은 입력 값 이야기라 그대로). */
 function judgeLoan(x: LoanRow, today: string, held: boolean): Verdict {
   if (!(x.balance > 0)) return done("loan-paid", "장부 잔액이 없습니다.");
-  if (!x.due) return ask("loan-no-due", "만기일을 알 수 없어 자금 전망에 상환이 빠져 있습니다.");
+  if (x.payoff && x.payoff >= today) return watch("loan-payoff", `자금계획에 ${x.payoff} 상환이 잡혀 있습니다.`);
+  if (!x.due) return ask("loan-no-due", "만기일을 알 수 없습니다. 연장된다고 보고 자금 전망에 상환을 넣지 않았습니다.");
   if (x.due >= today) return watch("loan-before-due", `만기(${x.due}) 전입니다.`);
-  if (x.dueFrom !== "입력") return held ? unsure("held", "분개장이 판단 보류라 만기 뒤 잔액이 남았는지 알 수 없습니다.") : ask("loan-overdue", `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 입력해 주세요.`);
-  if (x.dueState === "예정") return ask("loan-extend", `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 「연장 완료」로 바꿔 주세요.`);
+  if (x.dueFrom !== "입력") return held ? unsure("held", "분개장이 판단 보류라 만기 뒤 잔액이 남았는지 알 수 없습니다.") : ask("loan-overdue", `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일을, 갚을 차입금이면 「만기 상환 예정」과 상환일을 넣어 주세요.`);
+  if (x.dueState === "예정") return ask("loan-extend", `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 새 만기일을 넣고 「${LOAN_STATE_LABEL.완료}」으로 바꿔 주세요.`);
+  if (x.dueState === "상환") return held ? unsure("held", "분개장이 판단 보류라 상환 예정일 뒤 잔액이 남았는지 알 수 없습니다.") : ask("loan-repay", `상환 예정일(${x.due})이 지났는데 장부에 잔액이 남아 있습니다. 상환 전표를 확인하거나 새 상환일을 넣어 주세요.`);
   return done("loan-answered", `만기(${x.due})를 직접 입력했습니다.`);
 }
 
