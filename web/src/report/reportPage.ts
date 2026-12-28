@@ -21,6 +21,7 @@ import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtP
 import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
+import { whoLine, type Who } from "./who";
 import { applyEdits, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
 import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
@@ -150,7 +151,7 @@ const before = <T>(xs: Record<string, T>, key: string): T | null => {
   return k ? xs[k]! : null;
 };
 /** 모델에 지난 보고 숫자를 붙인 사본. */
-export function withHistory(m: ReportModel, h: History, log: FcLog = {}): ReportModel {
+export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: Who): ReportModel {
   const lw = before(h.weeks, m.fourWeeks.payDate);
   const pmSnap = m.prevMonth ? h.months[m.prevMonth.month] ?? null : before(h.months, m.lastMonth.month);
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
@@ -163,7 +164,7 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   // 지난 예상과 실제: 1주 전 예상을 fclog.accuracy 한 규칙(장부 7일 지난 날 채점)으로. 예상 기록이 없는 날은 그 장부일 인쇄 기록의 예상(중복 계산 묶음 9).
   const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
   const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
-  return { ...m, fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
+  return { ...m, ...(who ? { who } : {}), fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
     payDate: lw.payDate, asOf: lw.asOf, at: lw.at, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
 }
 
@@ -300,7 +301,10 @@ function kindTabs(o: BarOpts): string {
 }
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
  *  기간 고르기는 칸 하나(◀▶는 그 칸의 옆 기간으로). 인쇄할 때는 모두 숨는다. */
-export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; /** 보고서 목록 줄(종류 단추 옆 상태) */ rows?: ReportRow[]; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; /** 태그만 쓴다(&amp; 같은 문자 참조는 title 에서 두 번 바뀜) */ state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; canConfirm?: boolean; /** 인쇄 단추 글자(기본 「PDF·인쇄」) */ printLabel?: string; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
+const WHO_MISS = "업무일지를 읽지 못해 작성·수신에 기본 이름이 적혀 있습니다. 새로고침한 뒤 제출하세요.";
+/** 작성·수신 이름(업무일지가 가진 값 하나). known: 이름을 읽었는지. ready: 처음 읽기가 끝남. edit: 업무 보고와 같은 창을 연다. */
+export interface WhoSource { get: () => { paper: Who; known: boolean }; ready: Promise<unknown>; edit: () => void }
+export interface BarOpts { /** 「작성·수신 정보」 단추 */ who?: boolean; tab: "report" | "mgmt"; screen: Screen; /** 보고서 목록 줄(종류 단추 옆 상태) */ rows?: ReportRow[]; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; /** 태그만 쓴다(&amp; 같은 문자 참조는 title 에서 두 번 바뀜) */ state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; canConfirm?: boolean; /** 인쇄 단추 글자(기본 「PDF·인쇄」) */ printLabel?: string; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
 export function reportBar(o: BarOpts): string {
   const base = o.tab === "report" ? "대표 보고" : "경영관리 보고";
   const seg = o.tab === "report" ? "" : `<div class="seg rv-kinds" role="group" aria-label="근거를 볼 대표 보고">${SCREENS.map(([k, l]) => `<a href="#${o.tab}/${k}" aria-pressed="${k === o.screen}">${l}</a>`).join("")}</div>`;
@@ -311,11 +315,12 @@ export function reportBar(o: BarOpts): string {
     ? `<div class="rv-step"><button type="button" class="rv-btn" data-step="${o.periodId}|${older ?? ""}" aria-label="이전 기간"${older == null ? " disabled" : ""}>◀<span class="t"> 이전</span></button><label class="rv-per"><select id="${o.periodId}" aria-label="보고 기간"${opts.length < 2 ? " disabled" : ""}>${opts.map((x) => `<option value="${esc(x.value)}"${x.value === (o.sel ?? "") ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label><button type="button" class="rv-btn" data-step="${o.periodId}|${newer ?? ""}" aria-label="다음 기간"${newer == null ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`
     : "";
   const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
+  const who = o.who ? `<button type="button" class="rv-btn" id="report-who">작성·수신 정보</button>` : "";
   const eds = o.edits ? `<button type="button" class="rv-btn" data-edits-open title="옆 칸의 「고친 곳」으로 갑니다">고친 곳 <b>${o.edits}</b></button>` : "";
   const confirm = o.printId === "report-print" && o.canConfirm !== false
     ? '<button type="button" class="rv-btn ink" id="report-confirm" title="현재 보고서를 제출본으로 보관합니다. 외부로 보내지 않습니다.">제출 확정</button>' : "";
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">${o.printLabel ?? "PDF·인쇄"}</button>` : "";
-  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${kindTabs(o)}${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${cnt(o.miss)}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${confirm}${print}</div></div>`;
+  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${kindTabs(o)}${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${cnt(o.miss)}가지</button>` : ""}<span class="sp"></span>${eds}${who}${edit}${confirm}${print}</div></div>`;
 }
 /** 인쇄 뒤 아직 제출 확정하지 않은 기간이면 한 줄(화면만, 사용자 카드 2026-12-23). 확정본이 있으면 빈 글자. */
 export function confirmNote(screen: Screen, key: string, a: Archive): string {
@@ -353,7 +358,7 @@ export function checkedReport(model: ReportModel, st: ViewState, checks: PayoutC
 
 export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void,
   /** side: 보고 옆 칸(내기 전 확인표, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. sources: 넣을 항목 「회사 기한」의 신고 일정(결산)과 업무일지. */
-  ui: { side: () => string; logToday: () => number; sources?: () => { filings: ExtraCtx["filings"]; entries: Parameters<typeof deadlineHints>[0] } } = { side: () => "", logToday: () => 0 }) {
+  ui: { side: () => string; logToday: () => number; sources?: () => { filings: ExtraCtx["filings"]; entries: Parameters<typeof deadlineHints>[0] }; who?: WhoSource } = { side: () => "", logToday: () => 0 }) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
   let fclog: FcLog = {};
@@ -371,6 +376,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   let edSt: EditStatus[] = [];   // 지금 보고에서 고친 것의 상태(옆 칸·단추 수·노란 줄이 함께 씀)
   let edOn = "";   // 「고친 곳」에서 골라 보고서에 노랗게 보이는 줄(「종류|열쇠」)
   let drawn = 0;   // 그린 차례(뒤에서 센 값을 옛 화면에 넣지 않게)
+  let sentHtml: string | undefined;   // 이 화면에서 마지막으로 확정한 문서 글
+  let confirming = false;   // 제출 확정을 저장하는 중(두 번 눌러 두 판이 남지 않게)
+  let whoTried = false, whoDrawn: string | null = null;   // 작성·수신 이름을 읽어 봤는지 · 마지막에 그린 이름
   let edHtml = "";   // 옆 칸 「고친 곳」(지금 보고에만)
   let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
   let lastMgmt: MgmtDoc | null = null;   // 마지막으로 그린 경영관리 보고(목차·고른 것 인쇄가 씀)
@@ -493,13 +501,21 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   });
   /** 조작 줄 아래 두 칸: 보고 | 옆 칸. 옆 칸은 확인표를 다시 셀 때 따로 갈아 끼운다(drawSide). */
   const withSide = (bar: string, main: string) => `${bar}<div class="rp-wrap"><div class="rp-main">${main}</div><aside id="report-side" class="no-print" aria-label="보고서 옆 칸">${extraHtml}<div id="report-check">${ui.side()}</div>${edHtml}${printedNav(confirmedList(arch), location.hash)}</aside></div>`;
+  /** 이름을 끝내 못 읽음: 문서의 이름이 적어 둔 것인지 알 수 없다. */
+  const whoMiss = () => whoTried && ui.who?.get().known === false;
+  const whoKey = () => `${whoMiss()}|${whoLine(ui.who?.get().paper)}`;
+  /** 업무일지가 바뀌었을 때: 작성·수신 이름이 달라졌을 때만 다시 그린다. */
+  function whoChanged() { if (whoDrawn !== null && whoDrawn !== whoKey()) { void keepSide(draw); drawMgmt(); } }
+  void ui.who?.ready.then(() => { whoTried = true; whoChanged(); });
+  /** 인쇄·확정 전: 이름을 다 읽을 때까지 기다린다(기본 이름으로 굳지 않게). 서버가 답하지 않으면 5초까지만. */
+  const whoReady = () => whoTried || !ui.who ? Promise.resolve() : Promise.race([ui.who.ready.then(() => {}), new Promise<void>((r) => { setTimeout(r, 5000); })]);
   function drawSide() { const box = el.querySelector("#report-check"); if (box) box.innerHTML = ui.side(); }
   function draw() {
     const r = route();
     if (!r) return;
     submittable = null;
     extraHtml = "";
-    edHtml = ""; drawn++;
+    edHtml = ""; drawn++; whoDrawn = whoKey();
     const rows = listRows();
     const { data, captures } = own.state();
     const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
@@ -535,7 +551,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits);
-    const mh = withHistory(m, hist, fclog);
+    const mh = withHistory(m, hist, fclog, ui.who?.get().paper);
     // 본인이 넣기로 고른 항목(extras.ts). 신고 일정은 오늘 기준이라 지난 보고를 다시 셀 때는 넘기지 않는다.
     const src = ui.sources?.(), ex: ExtraCtx = { filings: ch.week || raw.past ? null : src?.filings ?? null, dates: extras.dates, hints: deadlineHints(src?.entries ?? [], extras.dates),
       projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
@@ -551,10 +567,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const printId = raw.past && !yp ? "report-reprint" : "report-print";
     const key = canConfirm && printId === "report-print" ? submitKey(r.screen, m, r.arg) : "";
     if (key) submittable = { screen: r.screen, key };
-    const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, edits: liveEdits(edSt).length, miss: data.missing.length });
+    const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, who: !!ui.who && !backend.isView?.(), edits: liveEdits(edSt).length, miss: data.missing.length });
     if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn);
-    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? `<p class="meta no-print report-miss" id="report-who-miss" role="alert">${say(WHO_MISS)}</p>` : ""}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     if (!raw.past) markEdits();
+    // 방금 확정한 문서와 글이 같으면 「확정 완료」. 그 뒤 자료가 다시 계산돼 새로 그려도 풀리지 않고, 이름이나 숫자가 달라지면 다시 확정할 수 있다.
+    const sent = el.querySelector<HTMLButtonElement>("#report-confirm");
+    if (sent && sentHtml !== undefined && sentHtml === docHtml()) { sent.textContent = "확정 완료"; sent.disabled = true; }
     document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -584,7 +603,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const last = lastNeeded(raw, data, ch.week);
     if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last.settle().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
     const m = raw.past ? raw : applyEdits(raw, edits);
-    const mh = withHistory(m, hist, fclog);
+    const mh = withHistory(m, hist, fclog, ui.who?.get().paper);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
     const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, ch.week), missing: data.missing };
@@ -759,7 +778,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   stepClick(el);
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
-    if (t.id === "report-print") { print(); return; }
+    if (t.id === "report-print") { await whoReady(); print(); return; }
+    if (t.id === "report-who") { ui.who?.edit(); return; }
     if (t.dataset.exOrder !== undefined) { ordering = !ordering; await keepSide(draw, "[data-ex-order]"); return; }
     if (t.dataset.exMove) {
       const id = t.closest<HTMLElement>("li[data-extra]")!.dataset.extra as ExtraId, by = t.dataset.exMove === "-1" ? -1 : 1, scr = route()?.screen;
@@ -774,21 +794,21 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     }
     if (t.id === "report-confirm" && t instanceof HTMLButtonElement) {
       const r = route();
-      if (!r || t.disabled) return;
-      t.disabled = true;
+      if (!r || t.disabled || confirming) return;
+      const key = submittable?.key, same = () => submittable?.key === key && submittable?.screen === r.screen && route()?.screen === r.screen;
+      confirming = t.disabled = true;
       try {
+        await whoReady();
+        if (!same()) return;   // 기다리는 동안 다른 보고로 옮김: 그 보고를 확정하지 않는다
+        if (ui.who?.get().known === false) throw new Error("작성·수신 이름을 읽지 못했습니다. 새로고침한 뒤 다시 확정하세요");
         const snap = await saveSnap();
         if (!snap) throw new Error("자료와 기존 기록을 다시 불러온 뒤 확인하세요");
         onEvent?.(reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...snap, ...(r.screen === "team" ? { team: r.arg } : {}) }));
-        if (el.contains(t)) {
-          draw();
-          const btn = el.querySelector<HTMLButtonElement>("#report-confirm");
-          if (btn) { btn.textContent = "확정 완료"; btn.disabled = true; }
-        }
+        if (same()) { sentHtml = docHtml(); draw(); }
       } catch (e) {
-        t.disabled = false;
+        t.disabled = false; el.querySelector<HTMLButtonElement>("#report-confirm")?.removeAttribute("disabled");
         failed("제출본을 저장하지 못했습니다")(e);
-      }
+      } finally { confirming = false; }
       return;
     }
     if (t.id === "report-reprint") { print(); return; }   // 인쇄본·지난 달: 기록은 그대로 두고 인쇄만
@@ -869,7 +889,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { data } = own.state();
     if (!data) return null;
     const { model: raw, st } = picksOf(kind === "week" ? data.model : monthModel(), data);
-    return raw ? { m: withHistory(applyEdits(raw, edits), hist, fclog), st } : null;
+    return raw ? { m: withHistory(applyEdits(raw, edits), hist, fclog, ui.who?.get().paper), st } : null;
   }
 
   return {
@@ -894,6 +914,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     draw,
     drawSide,
     drawMgmt,
+    whoChanged,
     list: listRows,
     /** 지금 보는 것이 이번에 낼 주간·월간이면 그 종류(옆 확인표를 둘지). */
     due: () => { const r = route(); return r && checkKind(r.screen, chosen(r)); },

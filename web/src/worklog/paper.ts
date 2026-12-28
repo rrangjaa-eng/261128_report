@@ -13,7 +13,8 @@ import { dayOffLine } from "./dayoff";
 import { briefDoc, H2, HEADROW, MORE_H, type FirstPage, type MainPlan } from "./briefDoc";
 import { digestOf, liveDigest } from "./digest";
 import { periodFacts } from "./periodFacts";
-import { docHead, firstPage, mainHeight, paperPeriod, whoText, type MainRow } from "./sheet";
+import { docHead, firstPage, mainHeight, paperPeriod, type MainRow } from "./sheet";
+import { whoLine } from "../report/who";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { getProjReviews, projectsByDay } from "./projreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
@@ -215,7 +216,7 @@ function readable(r: Report & { kind: ReportKind }, wl: Worklog, page: RolePage,
   const kind = r.kind as "month" | "year", all = lines(r).filter((l) => isWork(l.item.key)), kept = new Set(all.filter((l) => !l.hidden).flatMap((l) => l.item.refs));
   const facts = periodFacts(wl, kind, r.start, r.end, new Set(all.filter((l) => l.hidden).flatMap((l) => l.item.refs).filter((id) => !kept.has(id))));
   const dg = digestOf(r), live = dg && !dg.off && (head.draft || dg.ok) ? liveDigest(dg, facts.entries) : null;
-  return briefDoc({ ...head, kind, start: r.start, end: r.end, who: `${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}`, dept: wl.paper?.from?.dept, facts, page, ledger: getLedger(), live, sure: !!dg?.ok,
+  return briefDoc({ ...head, kind, start: r.start, end: r.end, who: esc(whoLine(wl.paper)), dept: wl.paper?.from?.dept, facts, page, ledger: getLedger(), live, sure: !!dg?.ok,
     main: (left, big) => mainPlan(r, wl, page, work, left, big) });
 }
 function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {

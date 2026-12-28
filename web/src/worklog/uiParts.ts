@@ -3,7 +3,7 @@ import { howTable, say, sayHtml } from "../calc/how";
 import { esc } from "../report/format";
 import { DUTIES } from "./duty";
 import { buildPage } from "./paper";
-import { WHO_DEFAULT } from "./sheet";
+import { WHO_DEFAULT } from "../report/who";
 import { dottedDate, mdPad, seoulHm } from "../calc/util";
 import { AREAS, EVIDENCE_KEYS, entryOrder, nextsOf, srcUrl, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Source, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, units } from "./aggregate";
@@ -184,7 +184,7 @@ export function dutyPicksHtml(wl: Worklog, r: Report, today: string): string {
 export function whoHtml(wl: Worklog): string {
   const row = (k: "from" | "to", name: string) => { const w = wl.paper?.[k]; const f = (n: "dept" | "name" | "title", label: string, d = "") => `<label class="ed-field">${label}<input name="${k}-${n}" value="${esc(w ? w[n] : d)}" maxlength="40" autocomplete="off"></label>`;
     return `<fieldset class="wl-who"><legend>${name}</legend>${f("dept", "부서")}${f("name", "이름")}${f("title", "직함", WHO_DEFAULT[k])}</fieldset>`; };
-  return `<h2>작성·수신 정보</h2><p class="meta">${sayHtml(`업무 보고의 「작성 / 수신」 칸에 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.`)}</p>${row("from", "작성")}${row("to", "수신")}
+  return `<h2>작성·수신 정보</h2><p class="meta">${sayHtml(`업무 보고와 대표 보고의 작성·수신 칸에 함께 적힙니다. 다음 보고에도 그대로 쓰고, 확정한 보고서는 바뀌지 않습니다.`)}</p>${row("from", "작성")}${row("to", "수신")}
 <div class="ed-btns"><button value="ok" class="tool-btn primary">저장</button><button value="cancel" class="tool-btn" formnovalidate>취소</button></div>`;
 }
 /** 안 바뀐 쪽은 앞에 적은 시각을 그대로 둔다: 두 기기에서 한쪽씩 고쳐도 합칠 때 둘 다 남게. */

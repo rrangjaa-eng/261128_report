@@ -15,7 +15,7 @@ import { paper } from "./docs";
 import { makeSample } from "../mock/sample";
 describe("결재 문서 틀의 덧붙일 클래스(묶음 7: 만든 HTML 글을 바꾸던 것)", () => {
   it("cls 를 주면 article 에 붙는다", () => {
-    const h = paper({ m: makeSample(), kind: "경영-주간", title: "t", period: "p", to: "대표이사", approve: ["담당"], gist: "", body: "", attach: [], pending: false, cls: "mgdoc" });
+    const h = paper({ m: makeSample(), kind: "경영-주간", title: "t", period: "p", approve: ["담당"], gist: "", body: "", attach: [], pending: false, cls: "mgdoc" });
     expect(h).toMatch(/^<article class="doc kdoc mgdoc">/);
   });
 });

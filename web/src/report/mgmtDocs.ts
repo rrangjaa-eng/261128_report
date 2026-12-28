@@ -630,7 +630,7 @@ function finish(screen: MgmtScreen, m: ReportModel, ctx: MgmtCtx, o: { kind: str
   let body: string, figs: Figure[];
   try { ({ out: body, figs } = collectFigures(o.body)); } finally { built = up; }
   const rec = reconcile(ctx.ceo, figs);
-  const html = paper({ m, cls: "mgdoc", kind: o.kind, title: o.title, to: "대표이사", approve: ["담당", "대표이사"], period: o.period, unit: "원",
+  const html = paper({ m, cls: "mgdoc", kind: o.kind, title: o.title, approve: ["담당", "대표이사"], period: o.period, unit: "원",
     gist: gist(screen, rec, m), body, pending: false,
     attach: [{ title: "대표 보고 숫자 대조표", body: reconAnnex(rec) }, { title: "대표 보고에서 고친 것", body: editsAnnex(m, ctx.edits) }, { title: "계산에 빠진 것", body: missingAnnex(m, ctx.missing) }] });
   return { html, rec, bases };

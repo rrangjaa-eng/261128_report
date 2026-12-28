@@ -52,6 +52,7 @@ import { monthHtml } from "./monthPart";
 import { boardHtml } from "./boardPart";
 import { formKeeper } from "./formKeep";
 import { findProjects, projectValue, recentProjects, type PickProject } from "./projpick";
+import type { Who } from "../report/who";
 import { evidenceLinks, whoHtml, whoOf, missField, opt, dueOf, dueChips, pickDue, markDue, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, tidyHtmlOf, todoRowHtml, todoTailHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml, dutyPicksHtml } from "./uiParts";
 import { cnt, wonT } from "../calc/money";
 import { moreList, moreTable, secTabs, stabReveal } from "../secTabs";
@@ -77,7 +78,11 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
   /** 그 지급일의 대량이체 파일을 이미 만들었는지(사이트 기록). */
   madeTransfer(payDate: string): boolean;
   /** 읽어 온 업무일지(경영 살핌이 이 값을 그대로 셈). 아직 못 읽었거나 서버에서 못 읽었으면 null. */
-  current(): Worklog | null }
+  current(): Worklog | null;
+  /** 보고서에 적을 작성·수신 이름(업무 보고와 대표 보고가 한 값). known 이 false 면 적어 둔 이름을 읽지 못해 기본 이름을 믿을 수 없다. */
+  who(): { paper: Who; known: boolean };
+  /** 다른 화면(대표 보고)에서 작성·수신 정보 창 열기. done 에 저장 결과나 열지 못한 까닭을 넘긴다. */
+  editWho(done: (note: string) => void): Promise<void> }
 /** 일지 적기 서랍(사이트 틀, 2026-12-01). */
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
 
@@ -626,6 +631,10 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.leng
     f.addEventListener("submit", (ev) => { const btn = (ev as SubmitEvent).submitter as HTMLButtonElement | null; if (btn?.value === "ok") onOk(f, btn); });
     if (d.showModal) d.showModal(); else d.setAttribute("open", "");
   }
+  /** 작성·수신 정보 창: 업무 보고와 대표 보고가 함께 쓴다. */
+  function whoDialog(done?: () => void) {
+    dialog(whoHtml(wl), (f) => { void commit({ ...wl, paper: whoOf(new FormData(f), isoNow(), wl.paper) }, "작성·수신 정보를 저장했습니다.").then(done); });
+  }
   /** 일부 처리(반복 업무 회차): 오늘을 처리한 날로 남기고 일지 1건(할 일 화면·오늘 할 일 같이 씀). */
   function partDialog(id: string) {
     const td = wl.todos.find((x) => x.id === id && !x.doneOn); if (!td) return;
@@ -875,7 +884,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       if (ds.ract === "new") { setReport(newReport(wl, rKind, rDate, reportId(wl, rKind, periodOf(rKind, rDate).start), now)); await commit(wl, "초안을 만들었습니다."); }
       else if (!r) return;
       else if (ds.ract === "print") window.print();
-      else if (ds.ract === "who") dialog(whoHtml(wl), (f) => { wl = { ...wl, paper: whoOf(new FormData(f), isoNow(), wl.paper) }; void commit(wl, "작성·수신 정보를 저장했습니다."); });
+      else if (ds.ract === "who") whoDialog();
       else if (ds.ract === "edit") { rEdit = !rEdit; render(); }
       else if (ds.ract === "copy") { setReport(copyReport(r, wl, reportId(wl, r.kind, r.start), now)); await commit(wl, `${r.version + 1}판 사본을 만들었습니다.`); }
       else if (ds.ract === "confirm") {
@@ -1080,6 +1089,11 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     store, ready, openDrawer: () => openDrawer(), closeDrawer,
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.shown, doneToday: L.done.filter((x) => x.doneOn === t).length }; },
     current: () => (loaded ? wl : null),
+    who: () => ({ paper: wl.paper, known: loaded || !!wl.paper }),
+    async editWho(done) {
+      await ready;   // 일지를 못 읽었으면 열지 않는다(적어 둔 이름을 빈칸으로 덮지 않게)
+      if (loaded || wl.paper) whoDialog(() => done(note)); else done("업무일지를 읽지 못해 작성·수신 정보를 열 수 없습니다. 새로고침한 뒤 다시 누르세요.");
+    },
     madeTransfer: (pd) => madeTransfer(wl, pd),
     partTodo: (id) => partDialog(id), continueFrom: (id, idx) => { void continueFrom(id, idx); }, lateNexts: () => lateNexts(wl, today()),
     finishTodo(id) { void finishNow(id); },
