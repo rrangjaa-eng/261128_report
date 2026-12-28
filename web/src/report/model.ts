@@ -194,7 +194,7 @@ export interface ProfitGapModel {
 }
 
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
-export interface Advice { text: string; figure: Won | null; ref: string; /** 주의 > 확인 > 참고(없으면 확인으로 봄) */ level?: "주의" | "확인" | "참고" }
+export interface Advice { text: string; figure: Won | null; ref: string; /** 같은 건을 줄마다 묻는 점검의 제목: 그 줄이 첫 화면에 오르면 이 합계 문장은 또 올리지 않는다 */ check?: string; /** 주의 > 확인 > 참고(없으면 확인으로 봄) */ level?: "주의" | "확인" | "참고" }
 /** rows = 그 점검에 걸린 건 전체(있으면 화면에서 펼쳐 봄). 칸 이름은 첫 줄의 열쇠. */
 /** title·detail 은 확인함 열쇠·값으로 쓰므로 바꾸지 않는다. 화면에는 label(업무 용어 이름)·brief(두 줄: 한 줄 요약 \n 까닭) 가 있으면 그것을 보인다(2026-12-07). */
 /** evidence = 근거(무엇과 무엇을 견줬나·견준 자료 표), sources = 쓴 자료(이름·받은 때·행 수). 모든 점검에 있어야 한다(2026-12-08 사용자, checkEvidence.test.ts 가 강제). */

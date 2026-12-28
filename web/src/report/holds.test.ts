@@ -5,6 +5,9 @@ import { caps } from "./judge.test.data";
 import { reportBlocks } from "./gate";
 import { adviceTodos, gapToJudge } from "../today";
 import { checkBadge, heldCheck, knownFails, newFails } from "./checkActs";
+import { renderChecks } from "./checkSheet";
+import { monthCheck, weekCheck } from "./readiness";
+import { renderOwn } from "./views";
 import { gapNote } from "../summary";
 import type { Captures } from "../localstore";
 
@@ -90,6 +93,20 @@ describe("첫 화면 목록", () => {
   it("해가 바뀐 뒤 여는 12월 보고에는 보류가 없고, 1월의 지금 화면은 나이를 센다", () => {
     expect(buildOwn(caps(), "20270115", { minCash: null, until: "20261231" })!.model.holds).toEqual([]);
     expect(own(caps(), "20270115").holds!.map((h) => h.id)).toContain("book");
+  });
+  it("더 넓은 점검의 일부만 다시 보는 점검은 불일치 수에 또 세지 않는다: 메뉴·새 불일치·보고 전 확인표·점검 표가 같은 수", () => {
+    const whole = { status: "fail", title: "넓은 것", detail: "" } as const, part = { status: "fail", title: "좁은 것", detail: "", partOf: "넓은 것" } as const, m = own(caps());
+    expect(checkBadge([whole, part]).text).toBe("불일치 1개");
+    expect(checkBadge([{ ...whole, status: "ok" }, part]).text).toBe("불일치 1개");   // 넓은 점검이 말하지 않으면 그 점검이 말한다
+    expect(newFails([whole, part], new Set())).toBe(1);
+    expect(newFails([whole, part], new Set(["넓은 것"]))).toBe(1);   // 넓은 점검은 전부터 어긋났고 좁은 점검만 새로 어긋남: 새 문제로 알린다
+    expect(newFails([whole, part], new Set(["넓은 것", "좁은 것"]))).toBe(0);
+    const both = { ...m, checks: [whole, part] };
+    expect([weekCheck(both, { added: new Set() }).failed, monthCheck(both, null).failed]).toEqual([1, 1]);
+    expect(renderChecks(both)).toContain("확인할 것 1가지(그중 불일치 1개)");
+    // 「결과」로 묶었을 때 소계(줄 수)도 같은 수: 넓은 점검에 든 줄은 제 묶음으로.
+    expect(renderChecks(both).match(/data-by-result="[^"]*"/g)).toEqual(['data-by-result="0|불일치"', 'data-by-result="2|다른 점검에 포함"']);
+    expect(renderOwn(both, { added: new Set() }, "check")).toContain('점검 <span class="seg-n">1</span>');
   });
   it("보류가 풀려 다시 나온 옛 불일치는 새 문제로 세지 않고, 메뉴 설명은 보류 수를 함께 말한다", () => {
     const old = own(caps(), "20261220").checks, now = own(caps()).checks, known = knownFails(old);

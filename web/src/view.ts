@@ -1,11 +1,8 @@
 // 자료 살펴보기 화면의 HTML. 자료 요약(renderOverview)은 값(금액 등)을 받지 않는다.
-// 정합성 점검(renderIntegrity)만 어긋난 계정의 금액을 펼쳐 볼 때 보인다.
-import { CHECK_STATE } from "./checkState";
 import { escapeHtml as esc } from "./escape";
 import type { Summary } from "./profile";
-import type { IntegrityReport } from "./calc/integrity";
-import { seoulWhen, toIso } from "./calc/util";
-import { amt, cnt, pctT } from "./calc/money";
+import { seoulWhen } from "./calc/util";
+import { cnt, pctT } from "./calc/money";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -86,88 +83,12 @@ export function renderRun(st: RunStatus): string {
   return `<ol class="run">${li}</ol>`;
 }
 
-// ── 정합성 점검 칸 ──────────────────────────────────────────────
-// 모은 자료로 브라우저 안에서 계산한 점검 결과. 금액은 어긋난 계정 표를 펼칠 때만 보인다.
-
-const TABLE_MAX = 30;
-const isoDay = toIso;
-
-const RANK: Record<string, number> = { fail: 0, unknown: 1, note: 2, ok: 3 };
-function checkLine(cls: string, state: string, title: string, note: string, more = "") {
-  return `<li data-rank="${RANK[cls] ?? 3}" class="check is-${cls}"><span class="check-state">${esc(state)}</span><span class="check-title">${esc(title)}</span>` +
-    `<span class="check-note">${esc(note)}</span>${more}</li>`;
-}
-
-function mismatchTable(r: IntegrityReport) {
-  const rows = r.mismatches.slice(0, TABLE_MAX).map((m) =>
-    `<tr class="mm${m.flip ? " is-flip" : ""}"><td>${esc(m.account)} ${esc(m.name)}<span class="mm-kind">${esc(m.kind ?? "분류 미확인")}${m.flip ? " · 부호 반대" : ""}</span></td>` +
-    `<td class="n">${amt(m.computed)}</td><td class="n">${amt(m.trial)}</td><td class="n">${amt(m.diff)}</td></tr>`).join("");
-  const cut = r.mismatches.length > TABLE_MAX ? ` ${cnt(r.mismatches.length)}개 중 ${cnt(TABLE_MAX)}개만 보입니다(차이 큰 순).` : "";
-  return `<details class="check-more"><summary>어긋난 계정 ${cnt(r.mismatches.length)}개 보기</summary>` +
-    `<p class="meta">잔액은 차변 +, 대변 −.${cut}</p>` +
-    `<table><thead><tr><th>계정</th><th class="n">계산 잔액</th><th class="n">시산표</th><th class="n">차이</th></tr></thead><tbody>${rows}</tbody></table></details>`;
-}
-
-/** 점검 칸 한 줄(자료). 칸 그리기(renderIntegrity)와 현황 위 숫자(homeFigures)가 같은 줄 목록을 센다. */
-interface CheckRow { cls: string; state: string; title: string; note: string; more: string }
-const row = (cls: string, state: string, title: string, note: string, more = ""): CheckRow => ({ cls, state, title, note, more });
-function integrityRows(r: IntegrityReport): CheckRow[] {
-  const items = r.checks.map((c) => {
-    let more = "";
-    if (c.id === "trial-balance" && r.mismatches.length) {
-      if (r.flip && r.flip.of) {
-        const kinds = (["자산", "부채", "자본", "매출", "비용", "영업외수익"] as const).filter((k) => r.flip!.kinds[k]).map((k) => [k, r.flip!.kinds[k]] as const).map(([k, n]) => `${k} ${n}`).join(", ");
-        more += `<p class="check-sub">어긋난 ${cnt(r.flip.of)}개 중 ${cnt(r.flip.matched)}개(${pctT(r.flip.matched / r.flip.of, 0)})는 초기이월 부호를 뒤집으면 맞습니다${kinds ? ` — ${esc(kinds)}` : ""}.</p>`;
-      }
-      more += mismatchTable(r);
-    }
-    return row(c.status, CHECK_STATE[c.status], c.title, c.detail, more);
-  });
-
-  items.push(r.duplicates
-    ? row("note", "제외", "중복 행", `같은 행 ${cnt(r.duplicates)}행을 한 번만 셌습니다.`)
-    : row("ok", CHECK_STATE.ok, "중복 행", "없습니다."));
-  const reasons = r.unreadable.slice(0, TABLE_MAX).map((u) => `<li>${esc(u.source)}: ${esc(u.reason)}</li>`).join("");
-  items.push(r.unreadable.length
-    ? row("fail", "누락", "읽기 실패 행", `${cnt(r.unreadable.length)}행이 계산에서 빠졌습니다.`,
-      `<details class="check-more"><summary>사유 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
-    : row("ok", CHECK_STATE.ok, "읽기 실패 행", "없습니다."));
-
-  // 잇는 키 점검: 자료끼리 코드·번호로 이어지는 비율. 모두 이어지면 통과, 자료가 없으면 확인 못 함, 아니면 못 이은 것 목록.
-  for (const l of r.links ?? []) {
-    const state = !l.of ? "unknown" : l.ok === l.of ? "ok" : "fail";
-    const note = l.of ? `${cnt(l.ok)} / ${cnt(l.of)} (${pctT(l.of ? l.ok / l.of : null, 1, "—")}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
-    const more = l.misses.length
-      ? `<details class="check-more"><summary>미연결 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
-    items.push(row(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : CHECK_STATE[state], l.title, note, more));
-  }
-  const nc = r.nameChecks ?? [];
-  items.push(nc.length
-    ? row("fail", "확인", "계정코드 표와 이름", `${cnt(nc.length)}개 계정이 코드 표와 이름이 엇갈립니다. 계산은 코드대로 했습니다.`,
-      `<details class="check-more"><summary>계정 보기</summary><ul class="check-reasons">${nc.map((x) => `<li>${esc(x.code)} ${esc(x.name)}: ${esc(x.problem)}</li>`).join("")}</ul></details>`)
-    : row("ok", CHECK_STATE.ok, "계정코드 표와 이름", "엇갈리는 계정이 없습니다."));
-  return items;
-}
-
-export function renderIntegrity(r: IntegrityReport): string {
-  const meta: string[] = [];
-  meta.push(r.meta.asOf ? `시산표 기준일 ${isoDay(r.meta.asOf)}${r.meta.asOfFrom ? `(${r.meta.asOfFrom})` : ""}` : "시산표 기준일 미확인");
-  meta.push(r.meta.openingPart ? `초기이월 ${r.meta.openingPart}` : "초기이월 없음");
-  meta.push(`분개장 ${cnt(r.meta.journalLines)}행`);
-  // 문제 있는 줄을 위로(어긋남·빠짐 → 확인 못 함 → 뺌 → 통과). 같은 등급은 원래 순서.
-  const sorted = integrityRows(r).map((x, i) => ({ h: checkLine(x.cls, x.state, x.title, x.note, x.more), i, r: RANK[x.cls] ?? 3 })).sort((a, b) => a.r - b.r || a.i - b.i);
-  const n = (r: number) => sorted.filter((x) => x.r === r).length;
-  const parts = [n(0) && `오류 ${n(0)}`, n(1) && `미확인 ${n(1)}`, `통과 ${n(3)}`].filter(Boolean).join(" · ");
-  return `<section class="block checks"><div class="block-head"><h2>정합성 점검</h2><span class="count${n(0) ? " is-bad" : ""}">${esc(parts)}</span></div>` +
-    `<p class="meta">${esc(meta.join(" · "))}</p><ul class="check-list">${sorted.map((x) => x.h).join("")}</ul></section>`;
-}
-
 // ── 현황 맨 위 숫자 줄 ──────────────────────────────────────────
 /** 위 줄 자료 기준 시각을 정하는 핵심 자료(제안서 2차 5-2 4번, 2026-12-11). 하나만 오래돼도 「오래됨」이 뜨게 가장 오래된 것을 기준으로. */
 export const CORE_SOURCES: [string, string][] = [["wehago_journal", "분개장"], ["wehago_plan", "자금계획"], ["intranet_payments", "지급요청서"]];
-export interface HomeFigures { coreAt: string; core: { label: string; at: string }[]; have: number; total: number; lastAt: string; problems: number | null; unknown: number | null; payable: number | null; lawNeeds?: number }
+export interface HomeFigures { coreAt: string; core: { label: string; at: string }[]; have: number; total: number; lastAt: string; payable: number | null; lawNeeds?: number }
 
-export function homeFigures(summaries: Summary[], r: IntegrityReport | null, payable: number | null, lawNeeds = 0): HomeFigures {
+export function homeFigures(summaries: Summary[], payable: number | null, lawNeeds = 0): HomeFigures {
   // 「모은 자료」 표(renderSources)와 같은 셈: 정해 둔 자료 + 그 밖에 올린 자료.
   const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).length;
   const total = Object.keys(ALL_SOURCES).length + extra;
@@ -175,10 +96,6 @@ export function homeFigures(summaries: Summary[], r: IntegrityReport | null, pay
   const lastAt = summaries.map((s) => s.updatedAt).filter(Boolean).sort().at(-1) ?? "";
   const core = CORE_SOURCES.map(([k, label]) => ({ label, at: summaries.find((s) => s.source === k)?.updatedAt ?? "" }));
   const coreAt = core.map((c) => c.at).filter(Boolean).sort()[0] ?? lastAt;
-  if (!r) return { coreAt, core, have, total, lastAt, problems: null, unknown: null, payable, lawNeeds };
-  // 정합성 점검 칸(renderIntegrity)과 같은 줄 목록(integrityRows)을 센다: 못 읽은 줄, 못 이은 키, 계정코드 이름 엇갈림까지.
-  const rows = integrityRows(r);
-  const problems = rows.filter((x) => x.cls === "fail").length, unknown = rows.filter((x) => x.cls === "unknown").length;
-  return { coreAt, core, have, total, lastAt, problems, unknown, payable, lawNeeds };
+  return { coreAt, core, have, total, lastAt, payable, lawNeeds };
 }
 

@@ -22,7 +22,6 @@ h1 { font-size: 22px; font-weight: 700; margin: 0; }
 .block-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
 .count { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .count.is-warn { color: var(--warn); }
-.count.is-bad { color: var(--bad); }
 .src-cols { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .src-cols > summary, .src-cols.is-empty { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
 .src-cols > summary { cursor: pointer; list-style: none; }
@@ -60,7 +59,7 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .tool-msg { margin: 10px 0 2px; font-size: 14px; }
 .tool-list { margin: 8px 0 0; padding-left: 1.2em; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .tool-btn { flex: 1 1 100%; } }
-/* 정합성 점검: 지금 모으기 진행(.step)과 같은 줄 모양 */
+/* 결산 자체 점검 줄: 지금 모으기 진행(.step)과 같은 줄 모양 */
 .check-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .check { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .check-state { flex: 0 0 5.5em; color: var(--muted); }
@@ -68,18 +67,10 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .check.is-fail .check-state { color: #a12020; font-weight: 600; }
 .check-title { font-weight: 600; flex: 0 0 9em; }
 .check-note { color: var(--muted); flex: 1 1 200px; overflow-wrap: anywhere; }
-.check-sub { flex: 1 1 100%; margin: 0; color: #8a4b00; }
-.check-more { flex: 1 1 100%; min-width: 0; }
 /* 점검에 걸린 건 표: 칸이 많으면 표만 옆으로 민다(좁은 화면에서 글자가 세로로 쪼개지지 않게). */
 .check-rows { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .check-rows table { white-space: nowrap; }
-.check-more summary { cursor: pointer; color: var(--ink); padding: 4px 0; }
-.check-more table { margin-top: 4px; }
-.check-more .meta { margin-top: 2px; }
-.mm-kind { display: block; color: var(--muted); font-size: 12px; }
-.mm.is-flip .mm-kind { color: #8a4b00; }
-.check-reasons { margin: 4px 0 0; padding-left: 1.2em; color: var(--muted); overflow-wrap: anywhere; }
-@media (max-width: 480px) { .check-title { flex-basis: auto; } .check-more th, .check-more td { padding: 6px 4px; } }
+@media (max-width: 480px) { .check-title { flex-basis: auto; } }
 /* 결산·세금 준비 칸: 맨 위 요약 표·목차, 정합성 점검과 같은 선·색만 씀 */
 .closing h3 { font-size: 17px; margin: 28px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .closing h4 { font-size: 14px; margin: 14px 0 4px; }

@@ -3,7 +3,7 @@
 //   확인할 것(need) = 이미 내린 판단(조언·승인 상태·카드 확정 대기·프로젝트 차이·세법 기준)을 그 숫자가 있는 줄에 붙인 것.
 //   까닭(why) = 지난 보고 뒤 바뀐 일정·들고 난 금액. 알 수 없는 지난 숫자는 「기록 없음」.
 import { mdKo } from "../calc/util";
-import { cashLowText } from "../calc/advice";
+import { cashLowText, openFails } from "../calc/advice";
 import { amt, cnt, eokT, signedEokT, wonT } from "../calc/money";
 import { josa } from "../calc/str";
 import { APPROVAL_TEXT } from "../calc/approval";
@@ -69,7 +69,7 @@ export function changeText(x: PlanChange): string {
 /** 달라진 까닭을 모를 때만 차이 금액을 적는다. */
 export const moved = (now: Won | null, was: Won | null | undefined, than: string): string[] =>
   now == null || was == null ? [] : now === was ? [`${than}${than === "지난달" ? "과" : "와"} 같습니다.`] : [`${than}보다 ${wonT(Math.abs(now - was))} ${now > was ? "늘었습니다" : "줄었습니다"}.`];
-const checksOf = (m: ReportModel) => ({ failed: m.checks.filter((c) => c.status === "fail").length, unknown: m.checks.filter((c) => c.status === "unknown" && !c.held).length });
+const checksOf = (m: ReportModel) => ({ failed: openFails(m.checks).length, unknown: m.checks.filter((c) => c.status === "unknown" && !c.held).length });
 
 /** 관리팀 승인 전인 요청을 내는 출금인지. 현황 확인표와 지급 요청·이체 화면이 함께 읽는다. */
 const approvalWait = (m: ReportModel) => { const at = new Map((m.requests ?? []).map((r) => [r.id, r.approval])); return (p: Payout) => !!p.request && at.get(p.request.id) === APPROVAL_TEXT["관리팀 승인 전"]; };

@@ -19,7 +19,6 @@ import { normalizeJournal } from "../calc/journal";
 import { renderOwn } from "./views";
 import { plRows, renderPl } from "./plSheet";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
-import { renderIntegrity } from "../view";
 import { checkBody } from "./checkSheet";
 import { chkRef, collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
@@ -363,14 +362,13 @@ tryR("대표 연간", () => (renderCeoYear as any)(m, st));
 for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
 const vals = closingValues(closing, closingAns);   // 사이트처럼 서류의 「쓴 값」과 「정한 값」 표까지 그린다
 for (const [part] of PARTS) tryR("결산-" + part, () => renderClosing(closing, { part, values: vals }));
-tryR("자료 점검", () => renderIntegrity(integ));
 if (opts.pagesOut) Object.assign(opts.pagesOut, pages);
 const ownIds = new Set([...Object.entries(pages)].filter(([k]) => k.startsWith("본인-")).flatMap(([, h]) => [...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1])));
 for (const [k, h] of Object.entries(pages)) {
   const text = h.replace(/<[^>]+>/g, " ");
   const badWords = ["NaN", "undefined", "Infinity", "THROW", "null", "[object"].filter((w) => text.includes(w));
   ok(`화면 / ${k}`, "NaN·undefined·null·오류 글자 없음", badWords.length === 0, badWords.join(","));
-  if (!k.startsWith("본인-") && !k.startsWith("결산") && k !== "자료 점검") {
+  if (!k.startsWith("본인-") && !k.startsWith("결산")) {
     const refs = [...h.matchAll(/href="#own\/([^"]+)"/g)].map((x) => x[1]);
     const miss = [...new Set(refs.filter((r) => !ownIds.has(r)))];
     ok(`화면 / ${k}`, "숫자 링크가 본인 확인표 항목으로 이어짐", miss.length === 0, miss.length ? `못 찾는 링크 ${miss.length}: ${miss.slice(0, 4).join(", ")}` : `${cnt(refs.length)}개`);

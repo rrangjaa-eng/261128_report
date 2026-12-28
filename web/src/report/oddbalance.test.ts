@@ -38,14 +38,20 @@ describe("오래 남은 선급금", () => {
   it("60일이 넘고 행사가 끝났으면 점검 줄로 묻고 전표를 볼 수 있다", () => {
     const d = build(data(pre)), r = rows(d, PRE);
     expect(of(d, "선급금").map((x) => x.slice(1))).toEqual([["prepaid-old", "물어볼 것"]]);
-    expect(r).toHaveLength(1); expect(r[0]).toMatchObject({ 거래처: "을", 프로젝트: "[P1] 행사", "낸 날": "2026-09-01", "남은 금액(원)": 7_000, _sig: "7000" });
+    expect(r).toHaveLength(1); expect(r[0]).toMatchObject({ 거래처: "을", 프로젝트: "[P1] 행사", "낸 전표": "2026-09-01 92", "남은 금액(원)": 7_000, _sig: "7000" });
     expect(JSON.stringify(d.fixOptions.subjects[`look|${r[0]!._look}`])).toContain("2026-09-01");
     expect(rows(build(data(pre), { ...emptyFixes(), seen: { [String(r[0]!._seen)]: { at: "x", sig: "7000" } } }), PRE)).toEqual([]);
+  });
+  it("같은 날 같은 금액으로 따로 낸 선급금은 전표번호로 갈라 보인다(같은 줄이 되풀이된 것처럼 보이지 않게)", () => {
+    const two = [...pre, ...pre.map((x) => ({ ...x, no_acct: "93", sq_acttax2: `${x.sq_acttax2}b` }))], show = (rs: object[]) => rs.map((r) => JSON.stringify(Object.entries(r).filter(([k]) => !k.startsWith("_"))));
+    const d = build(data(two)), r = rows(d, PRE), w = rows(build(data(two, "2026-12-20")), WATCHING).filter((x) => x.분야 === "선급금");
+    expect(r).toHaveLength(2); expect(new Set(show(r)).size).toBe(2); expect(new Set(r.map((x) => x._todo)).size).toBe(2);
+    expect(w).toHaveLength(2); expect(new Set(show(w)).size).toBe(2);
   });
   it("행사가 안 끝난 프로젝트 것은 묻지 않고 지켜보는 까닭을 남긴다", () => {
     const d = build(data(pre, "2026-12-20"));
     expect(rows(d, PRE)).toEqual([]);
-    expect(rows(d, WATCHING)).toContainEqual(expect.objectContaining({ 분야: "선급금", 대상: "을 [P1]", 상태: "지켜보는 중" }));
+    expect(rows(d, WATCHING)).toContainEqual(expect.objectContaining({ 분야: "선급금", 대상: "을 [P1] · 2026-09-01 92", 상태: "지켜보는 중" }));
   });
 });
 
