@@ -65,9 +65,16 @@ describe("장부의 실제 납부로 보는 법인세", () => {
   it("법인세와 지방소득세를 납부처 코드로 가르고 작년 신고서 값과 견준다", () => {
     const p = corpTaxPaid(2026, lines, [], { total: 10_000_000, nong: 0, paid: 1_000_000, local: 1_000_000 }, "20261231");
     expect(p.map((x) => [x.date, x.kind, x.forYear, x.amount, x.expected])).toEqual([
-      ["20260320", "법인세", 2025, 9_000_000, 9_000_000], ["20260320", "법인지방소득세", 2025, 1_000_000, 1_000_000],
+      ["20260320", "법인세", 2025, 9_000_000, 9_000_000], ["20260320", "법인지방소득세", 2025, 1_000_000, 900_000],
       ["20260825", "법인세 중간예납", 2026, 5_000_000, 4_500_000],
     ]);
+  });
+  it("지방소득세는 미리 뗀 지방소득세(기납부세액의 10%, 10원 아래 버림)를 빼고 견준다", () => {
+    const local = (paid: number | undefined) => corpTaxPaid(2026, lines, [], { total: 10_000_000, paid, local: 1_001_237 }, "20261231").find((x) => x.kind === "법인지방소득세")!;
+    expect(local(12_390).expected).toBe(1_000_007);   // 1,001,237 − 1,230(12,390 × 10% = 1,239 → 10원 아래 버림)
+    expect(local(12_390).how).toContain("− 미리 뗀 지방소득세 1,230원");
+    expect(local(undefined).expected).toBe(1_001_237);   // 미리 뗀 세금 칸이 비면 신고서 값 그대로
+    expect(local(undefined).how).not.toContain("미리 뗀");
   });
   it("작년 신고서가 없으면 견줄 값 없이 실제만", () => {
     expect(corpTaxPaid(2026, lines, [], null, "20261231").every((x) => x.expected === null)).toBe(true);

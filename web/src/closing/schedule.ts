@@ -8,7 +8,7 @@ import { daysBetween, monthOf, mdPad, mdSlash } from "../calc/util";
 import type { TaxEstimate } from "./corptax";
 import type { PriorReturn } from "./credits";
 import { wonT, pctT } from "../calc/money";
-import { corpLocalDue, corpLocalRate, corpTaxDue, interimDue, interimMin, payWon } from "./rules";
+import { corpLocalDue, corpLocalRate, corpTaxDue, interimDue, interimMin, localTax, payWon } from "./rules";
 
 export interface TaxDue extends CashEvent {
   paid: boolean;
@@ -162,12 +162,15 @@ export function paidFromLedger(ledger: Ledger, prevLines: readonly JournalLine[]
   const corpDue = corpTaxDue(year - 1);
   const finals = lines.filter((l) => isCode(l.account, "taxPayable") && l.date >= `${year}0101` && l.date <= `${year}0531` && l.date <= today && l.debit > 0);
   const expCorp = prior?.total !== undefined ? prior.total + (prior.nong ?? 0) - (prior.paid ?? 0) : null;
+  // 지방소득세도 이자에서 미리 뗀 몫(법인세 원천징수의 지방소득세 비율)을 빼고 낸다.
+  const localPaid = localTax(prior?.paid ?? 0, year - 1);
+  const expLocal = prior?.local !== undefined ? prior.local - localPaid : null;
   const out: PaidTax[] = finals.map((l) => {
     const byDate = !office.size;
     const kind = (byDate ? l.date <= corpDue : office.has(tradeKey(l.tradeCode))) ? "법인세" as const : "법인지방소득세" as const;
-    const expected = kind === "법인세" ? expCorp : prior?.local ?? null;
+    const expected = kind === "법인세" ? expCorp : expLocal;
     const how = (kind === "법인세" && expCorp !== null ? `작년 신고서 총부담세액 ${wonT(prior!.total!)} + 농어촌특별세 ${wonT(prior!.nong ?? 0)} − 기납부 세금 ${wonT(prior!.paid ?? 0)}`
-      : kind === "법인지방소득세" && expected !== null ? "작년 신고서의 법인지방소득세" : "작년 신고서 값이 없어 비교하지 못했습니다")
+      : kind === "법인지방소득세" && expected !== null ? `작년 신고서의 법인지방소득세 ${wonT(prior!.local!)}${localPaid ? ` − 미리 뗀 지방소득세 ${wonT(localPaid)}` : ""}` : "작년 신고서 값이 없어 비교하지 못했습니다")
       + (byDate ? `. 중간예납 납부처(세무서)를 몰라 날짜로 가름: 법인세 기한 ${mdSlash(corpDue)}까지 낸 것은 법인세` : "");
     return { date: l.date, voucher: l.voucher, kind, forYear: year - 1, amount: l.debit, expected, how, ...(byDate ? { byDate: true as const } : {}) };
   });
