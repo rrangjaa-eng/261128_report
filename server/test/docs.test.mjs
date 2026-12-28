@@ -64,6 +64,16 @@ describe("회사 서류 보관", () => {
     expect((await put(s, { body: Buffer.concat([PDF, Buffer.alloc(DOC_MAX)]) })).status).toBe(413);
     expect(g.store.size).toBe(0);
   });
+  it("긴 이름은 200자까지, 그림 글자가 반으로 잘려도 열린다", async () => {
+    const { s } = make();
+    const { id } = await put(s, { name: `${"가".repeat(199)}📄.pdf` });
+    expect(encodeURIComponent((await s.file(id)).name)).toMatch(/%F0%9F%93%84$/);
+  });
+  it("이름을 읽지 못하면 파일을 반쪽으로 열지 않는다", async () => {
+    const { s, g } = make(), { id } = await put(s);
+    const s2 = makeDocStore({ bucket: "b", token: async () => "T", fetchFn: async (u, i) => (u.includes("fields=metadata") ? { ok: false, status: 500 } : g.fetchFn(u, i)) });
+    expect((await s2.file(id)).status).toBe(502);
+  });
   it("서류 칸 밖의 파일은 열 수 없다", async () => {
     const { s, g } = make();
     g.store.set("accounts/accounts.json", { data: Buffer.from("{}") });

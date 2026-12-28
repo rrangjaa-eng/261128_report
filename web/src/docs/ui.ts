@@ -34,8 +34,10 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
 
   // 올리기 창: 화면 안에 두면 다시 그릴 때 창이 풀리므로 body 바로 아래 하나
   const dlg = document.body.appendChild(Object.assign(document.createElement("dialog"), { className: "ed-dialog", id: "doc-dialog" }));
-  function ask(kind: DocKind | "", file?: File) {
-    if (dlg.open) return;
+  let sending = false;   // 올리는 동안은 창을 닫아도(Esc) 새로 열지 않는다: 결과가 어느 파일 것인지 섞이지 않게
+  const put = (file: File) => { const dt = new DataTransfer(); dt.items.add(file); dlg.querySelector<HTMLInputElement>("#doc-file")!.files = dt.files; };
+  function ask(kind: DocKind | "") {
+    if (sending) { say("앞서 고른 파일을 올리는 중입니다. 끝난 뒤에 다시 눌러 주세요."); return; }
     dlg.innerHTML = `<form class="ed-form"><h2>서류 올리기</h2>
 <div class="ed-field"><label for="doc-kind">서류</label><select id="doc-kind" name="kind" required><option value="">고르세요</option>${DOC_LINES.map((l) => `<option value="${l.k}"${l.k === kind ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
 <div class="ed-field"><label for="doc-file">파일</label><input type="file" id="doc-file" name="file" required accept=".pdf,.png,.jpg,.jpeg"><span class="sub">PDF, PNG, JPG. ${MAX_TEXT}까지.</span></div>
@@ -45,14 +47,12 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
 <div class="ed-btns"><button type="submit" class="tool-btn primary">올리기</button><button type="button" value="cancel" class="tool-btn">취소</button></div></form>`;
     const f = dlg.querySelector("form")!, el = <T extends HTMLElement>(s: string) => f.querySelector<T>(s)!;
     const sel = el<HTMLSelectElement>("#doc-kind"), pick = el<HTMLInputElement>("#doc-file"), date = el<HTMLInputElement>("#doc-date"), mask = el<HTMLInputElement>("[name=mask]"), err = el(".doc-err");
-    if (file) { const dt = new DataTransfer(); dt.items.add(file); pick.files = dt.files; }
     const follow = () => {
       el("label[for=doc-date]").textContent = DOC_LINES.find((l) => l.k === sel.value)?.ask ?? "날짜";
       el("[data-mask]").hidden = !(mask.required = sel.value === "shareholders");
     };
     follow();
     sel.addEventListener("change", () => { follow(); date.value = ""; mask.checked = false; });   // 날짜의 뜻이 서류마다 다르다
-    let sending = false;
     el("button[value=cancel]").addEventListener("click", () => dlg.close());
     dlg.oncancel = (e) => { if (sending) e.preventDefault(); };
     f.addEventListener("submit", (e) => {
@@ -67,7 +67,12 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
         sending = false; dlg.close();
         say(`${DOC_LINES.find((l) => l.k === k)!.name} 파일을 올렸습니다: ${x.name}`);
         void load();
-      }, (e2: Error) => { sending = false; btns.forEach((b) => { b.disabled = false; }); err.textContent = `올리지 못했습니다: ${e2.message}`; });
+      }, (e2: Error) => {
+        sending = false; btns.forEach((b) => { b.disabled = false; });
+        const why = `올리지 못했습니다: ${e2.message}`;
+        err.textContent = why;
+        if (!dlg.open) say(`${x.name} 파일을 ${why}`);
+      });
     });
     dlg.showModal();
   }
@@ -77,7 +82,12 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
     if (b?.dataset.docReload !== undefined) void load();
     else if (b?.dataset.upPick !== undefined) ask(b.dataset.upPick as DocKind | "");
   });
-  takeDrop(root, (fs) => { if (fs.length > 1) say("서류마다 날짜를 적어야 해서 한 번에 한 파일씩 올립니다."); else if (fs[0]) ask("", fs[0]); }, document.body);
+  takeDrop(root, (fs) => {
+    const tell = (t: string) => { if (dlg.open) dlg.querySelector(".doc-err")!.textContent = t; else say(t); };
+    if (sending) tell("올리는 중입니다. 끝난 뒤에 놓아 주세요.");
+    else if (fs.length > 1) tell("서류마다 날짜를 적어야 해서 한 번에 한 파일씩 올립니다.");
+    else if (fs[0]) { if (!dlg.open) ask(""); put(fs[0]); }   // 창이 떠 있으면 고른 서류·날짜는 그대로 두고 파일만
+  }, document.body);
   // 이 칸을 열 때마다 읽는다(다른 기기에서 올린 것도 보이게)
   const enter = () => { if (location.hash.startsWith(HERE)) void load(); };
   addEventListener("hashchange", enter);

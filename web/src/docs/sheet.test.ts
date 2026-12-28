@@ -25,7 +25,8 @@ describe("서류 상태", () => {
     expect(st("sme", T).text).toBe("유효기간 안");
     expect(st("sme", "2026-12-27")).toEqual({ text: "유효기간이 끝났습니다. 새로 받아 올리세요.", need: true, nd: true });
   });
-  it("임원 보수 한도는 그해 정기 주주총회 기한이 지나도 그해 결의가 없으면 올릴 것", () => {
+  it("임원 보수 한도는 정기 주주총회 기한이 지난 해의 결의가 없으면 올릴 것. 해가 바뀌어도 빠진 해는 사라지지 않는다", () => {
+    for (const today of ["2026-12-31", "2027-01-01", "2027-03-31"]) expect(st("paycap", "2025-03-20", today)).toEqual({ text: "2026년 결의서가 없습니다. 해마다 한 번 올리세요.", need: true, nd: true });
     for (const [today, need] of [["2027-03-31", false], ["2027-04-01", true], ["2030-12-31", true]] as const) expect(st("paycap", "2026-03-20", today).need).toBe(need);
     expect(st("paycap", "2027-03-20", "2027-12-31").need).toBe(false);
     expect(st("paycap", "2026-03-20", "2027-04-01").text).toBe("2027년 결의서가 없습니다. 해마다 한 번 올리세요.");
@@ -54,7 +55,7 @@ describe("서류 표", () => {
     const x = h.slice(h.indexOf('id="x-sme"'), h.indexOf('data-up="rnd"'));
     expect(x.indexOf("new.pdf")).toBeLessThan(x.indexOf("old.pdf"));
     expect(x).toContain("새&lt;b&gt;.pdf");
-    expect(text(x)).toContain("1.3MB");
+    expect(text(x)).toContain("1.2MB");
   });
   it("모두 있으면 올릴 것이 없다고 말한다", () => {
     const h = renderDocs({ docs: DOC_KINDS.map((k) => doc(k, T)), today: T });

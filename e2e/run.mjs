@@ -433,6 +433,11 @@ async function checkActs(page, log, vp) {
     await drop(1); await page.waitForTimeout(200);
     if (await dlg.locator("#doc-file").evaluate((e) => e.files[0]?.name) !== "끈0.pdf") problems.push("끌어다 놓은 파일이 창에 담기지 않음");
     if (await dlg.locator("[data-mask]").isVisible()) problems.push("주주명부가 아닌데 가림 확인이 보임");
+    // 창이 떠 있을 때 놓은 파일도 그 창에 담긴다(고른 서류·날짜는 그대로)
+    await dlg.locator("#doc-kind").selectOption("sme"); await dlg.locator("#doc-date").fill("2027-03-31");
+    await page.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(["%PDF-1.7"], "바꾼.pdf")); document.querySelector("#doc-file").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); });
+    const now = await dlg.evaluate((d) => [d.querySelector("#doc-file").files[0]?.name, d.querySelector("#doc-kind").value, d.querySelector("#doc-date").value].join());
+    if (now !== "바꾼.pdf,sme,2027-03-31") problems.push(`창에 놓은 뒤: ${now}`);
     await dlg.locator('button[value="cancel"]').click();
     await drop(2);
     if (await dlg.isVisible() || !/한 번에 한 파일씩/.test(await page.locator("#docs .up-say").innerText())) problems.push("두 파일을 놓았을 때 안내가 없음");

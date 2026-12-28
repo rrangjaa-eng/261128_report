@@ -1,10 +1,9 @@
 // 회사 서류 주고받기(server/docs.mjs, 본인 버킷 docs/). 파일은 이 브라우저에 남기지 않는다.
 import { DOC_MAX, type DocKind } from "../../../server/doc-kinds.mjs";
-import { cnt } from "../calc/money";
-import type { DocFile } from "./sheet";
+import { sizeText, type DocFile } from "./sheet";
 
 /** 파일 크기 한도(글). */
-export const MAX_TEXT = `${cnt(DOC_MAX / 1024 / 1024)}MB`;
+export const MAX_TEXT = sizeText(DOC_MAX);
 
 async function answer(r: Response): Promise<Record<string, unknown>> {
   const j = await r.json().catch(() => null);

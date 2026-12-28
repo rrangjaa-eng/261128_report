@@ -48,13 +48,16 @@ export function docState(k: DocKind, d: DocFile | undefined, today: string): { t
   }
   if (k === "sme" || k === "credit") return d.date < today ? need("유효기간이 끝났습니다. 새로 받아 올리세요.") : ok("유효기간 안");
   if (k === "paycap") {
-    const y = +today.slice(0, 4);
-    if (+d.date.slice(0, 4) < y && toYmd(today) > agmDay(y - 1)) return need(`${y}년 결의서가 없습니다. 해마다 한 번 올리세요.`);
+    // 기한이 지난 가장 최근 해. 올해 기한 전에는 작년 것이 있어야 한다(해가 바뀌었다고 빠진 해가 사라지지 않게).
+    const now = +today.slice(0, 4), y = toYmd(today) > agmDay(now - 1) ? now : now - 1;
+    if (+d.date.slice(0, 4) < y) return need(`${y}년 결의서가 없습니다. 해마다 한 번 올리세요.`);
   }
   return ok("가장 최근 것");
 }
 
-const size = (n: number) => (n >= 1_000_000 ? `${cnt(n / 1_000_000, 1)}MB` : `${cnt(Math.max(1, Math.round(n / 1000)))}KB`);
+const KB = 1024, MB = KB * KB;
+/** 파일 크기 글(목록과 한도 안내가 함께 쓴다). */
+export const sizeText = (n: number): string => (n >= MB ? `${cnt(n / MB, n % MB ? 1 : 0)}MB` : `${cnt(Math.max(1, Math.round(n / KB)))}KB`);
 const open = (d: DocFile, label: string) => `<a class="btn sm" href="/api/docs/file?id=${encodeURIComponent(d.id)}" target="_blank" rel="noopener" aria-label="${esc(label)} 열기">열기</a>`;
 
 export function renderDocs({ docs, error, today }: DocsView): string {
@@ -64,7 +67,7 @@ export function renderDocs({ docs, error, today }: DocsView): string {
   const line = (l: Line): string => {
     const mine = docs.filter((d) => d.kind === l.k), d = mine[0], s = docState(l.k, d, today);
     if (s.need) need.push(l.name);
-    const files = mine.length ? `<table><thead><tr><th>올린 때</th><th>파일</th><th>${l.ask}</th><th class="n">크기</th><th></th></tr></thead><tbody>${mine.map((x) => `<tr><td>${esc(seoulWhen(x.at) ?? x.at)}</td><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td class="n">${size(x.size)}</td><td class="act" data-l="처리">${open(x, x.name)}</td></tr>`).join("")}</tbody></table><p class="meta">새로 올려도 앞의 파일은 그대로 남습니다. 맨 나중에 올린 파일을 지금 것으로 봅니다.</p>`
+    const files = mine.length ? `<table><thead><tr><th>올린 때</th><th>파일</th><th>${l.ask}</th><th class="n">크기</th><th></th></tr></thead><tbody>${mine.map((x) => `<tr><td>${esc(seoulWhen(x.at) ?? x.at)}</td><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td class="n">${sizeText(x.size)}</td><td class="act" data-l="처리">${open(x, x.name)}</td></tr>`).join("")}</tbody></table><p class="meta">새로 올려도 앞의 파일은 그대로 남습니다. 맨 나중에 올린 파일을 지금 것으로 봅니다.</p>`
       : '<p class="meta">올린 파일이 없습니다.</p>';
     const btn = `<button type="button" class="btn sm" data-up-pick="${l.k}" aria-label="${l.name} ${d ? "새로 올리기" : "올리기"}">${d ? "새로 올리기" : "올리기"}</button>`;
     return pair(l.k, `<td>${caret(l.name, l.k)}</td>${tTd("쓰는 곳", l.use)}${dTd("보관본", d ? `${esc(d.date)}${l.tail}` : "")}<td class="wy">${esc(s.text)}</td><td class="act" data-l="처리">${d ? open(d, l.name) : ""}${btn}</td>`,

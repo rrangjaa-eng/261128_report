@@ -3,7 +3,7 @@
 // 서버는 서류 내용이나 이름을 기록(로그)에 쓰지 않고, 버킷 밖으로 보내지 않는다.
 import { randomBytes } from "node:crypto";
 import { DOC_KINDS, DOC_MAX } from "./doc-kinds.mjs";
-import { seoulStamp } from "./seoul.mjs";
+import { seoulFileStamp } from "./seoul.mjs";
 import { GCS_API, listNames, mediaUrl } from "./worklog.mjs";
 
 const DIR = "docs/";
@@ -34,14 +34,14 @@ export function makeDocStore({ bucket, token, fetchFn = globalThis.fetch, now = 
     }),
     /** 새 파일로 더한다. body: Buffer → {status, id} */
     add: guard(async ({ kind, name, date, body }) => {
-      const title = String(name ?? "").trim().slice(0, 200);
+      const title = Array.from(String(name ?? "").trim()).slice(0, 200).join("");
       if (!DOC_KINDS.includes(kind)) return { status: 400, error: "모르는 서류 종류입니다" };
       if (!title) return { status: 400, error: "파일 이름이 없습니다" };
       if (!goodDay(date)) return { status: 400, error: "날짜가 올바르지 않습니다" };
       if (body.length > DOC_MAX) return { status: 413, error: "너무 큽니다" };
       const ext = extOf(body);
       if (!ext) return { status: 415, error: "PDF, PNG, JPG 파일만 올릴 수 있습니다" };
-      const t = now(), id = `${kind}/${seoulStamp(t).slice(0, 23).replace(/[:.]/g, "-")}-${randomBytes(6).toString("hex")}.${ext}`;
+      const t = now(), id = `${kind}/${seoulFileStamp(t)}-${randomBytes(6).toString("hex")}.${ext}`;
       // 메타데이터와 파일을 한 번에 보낸다(둘 중 하나만 남는 일이 없게).
       const mark = `doc${randomBytes(16).toString("hex")}`;
       const meta = JSON.stringify({ name: DIR + id, metadata: { title, date, at: t.toISOString() } });

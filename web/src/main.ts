@@ -728,11 +728,11 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
 }
 
 async function start() {
+  mountDocsPage($("docs"), () => toIso(todaySeoul()));   // 버킷만 읽고 쓰므로 자료를 기다리지 않는다
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
   // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
   // 못 받았으면(서버 오류) 올리기 전에 다시 받아 본다. 그래도 못 받으면 올리지 않는다(cloudBase).
   await cloudBase.ready();
-  mountDocsPage($("docs"), () => toIso(todaySeoul()));
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
     settings: { restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
