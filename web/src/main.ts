@@ -54,6 +54,7 @@ import { planLogSource } from "./planchg/log";
 import { factsFrom } from "./worklog/facts";
 import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
 import { type RawRow } from "./calc/journal";
+import { setListTimes } from "./worklog/dayoff";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { projReviewsFrom, recordProjReviews, setProjReviews } from "./worklog/projreview";
 import { addEvents, collectEvent, transferEvent } from "./worklog/events";
@@ -519,6 +520,7 @@ const recalc = makeRecalc([
       // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해·작년 분개장(중복 뺀 줄, 보고 기간으로 거름).
       if (lg) lg.nonOp = nonOpOfBooks(inp.journalRows, inp.prevJournalRows);
       setLedger(lg);
+      setListTimes(inp.listAt ?? null);
       const pat = receivedAt(all.intranet_payments) || null;
       const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat, inp.listAt?.payment) : null;
       setPayReviews(pr);
@@ -528,7 +530,7 @@ const recalc = makeRecalc([
       const projs = inp.projectRows?.length ? projReviewsFrom(inp.projectRows, inp.listAt?.project) : null;
       setProjReviews(projs);
       if (projs) worklog.updateRead((wl) => recordProjReviews(wl, projs)).catch(failed("업무일지에 기록하지 못했습니다"));
-    } catch (e) { setLedger(null); setPayReviews(null); setProjReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
+    } catch (e) { setLedger(null); setListTimes(null); setPayReviews(null); setProjReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
     worklog.setData(factsFrom(all, fixes));
   } },
   { name: "점검", run: ({ all, fixes }) => {

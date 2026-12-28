@@ -1,6 +1,7 @@
 name: 검사와 배포
 
-# PR 에서 검사하고, main 에 합쳐지면 다시 검사한 뒤 Cloud Run 에 배포. 가지 push 에도 걸면 PR 마다 같은 검사가 두 번 돈다.
+# PR 에서 검사하고, main 에 합쳐지면 Cloud Run 에 배포. 합쳐진 코드가 PR 에서 통과한 코드와 꼭 같으면 다시 검사하지 않고, 다르면 모두 다시 검사한다.
+# 가지 push 에도 걸면 PR 마다 같은 검사가 두 번 돈다.
 on:
   push:
     branches: [main]
@@ -9,13 +10,36 @@ on:
 permissions:
   contents: read
 
+# PR 에 새 커밋이 오면 옛 커밋의 검사를 멈춘다. main 은 실행마다 따로 묶어 멈추지도 줄 세우지도 않는다(배포 순서는 deploy 가 맡음).
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   REGION: us-central1
   SERVICE: report-261128
   REGISTRY_REPO: ceo-report
 
 jobs:
-  check:
+  # main 에 합쳐진 코드가 이미 통과한 코드인지. 확인하지 못하면 아래 검사를 모두 돌린다.
+  same:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      passed: ${{ steps.same.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: same
+        run: node scripts/ci-check.mjs same
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  unit:
+    needs: same
+    if: ${{ !cancelled() && needs.same.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,20 +51,67 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      # 화면 자동 검사(e2e/run.mjs): 만든 화면을 Chromium 으로 열어 가짜 자료로 주요 화면을 본다. 실패하면 배포하지 않는다.
+
+  # 화면 자동 검사(e2e/run.mjs): 만든 화면을 Chromium 으로 열어 가짜 자료로 주요 화면을 본다. 화면 크기마다 나눠 동시에 돌린다.
+  screen:
+    needs: same
+    if: ${{ !cancelled() && needs.same.outputs.passed != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # 한쪽이 실패해도 다른 쪽 결과까지 본다
+      matrix:
+        include:
+          - part: pc
+            run: E2E_VP=pc npm run e2e:screen
+          - part: phone
+            run: E2E_VP=phone npm run e2e:screen && npm run e2e:flow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: ${{ matrix.run }}
       - name: 화면 검사 실패 스크린샷 올리기
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-out
+          name: e2e-out-${{ matrix.part }}
           path: e2e/out/
           if-no-files-found: ignore
+          overwrite: true
+
+  # 머지 규칙(.github/main-ruleset.json)이 보는 검사는 이 이름 하나다. GitHub 은 건너뛴 필수 검사를 통과로 보므로 늘 돌아서 직접 판정한다.
+  check:
+    needs: [same, unit, screen]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/ci-check.mjs verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+      - name: 통과한 코드의 지문 읽기
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" | tee -a "$GITHUB_OUTPUT" passed.txt
+      # 합쳐진 뒤 same 이 찾는 표시. 남기지 못해도 main 에서 검사를 다시 돌릴 뿐이라 머지를 막지 않는다.
+      - name: 통과 표시 남기기
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: passed-${{ steps.tree.outputs.tree }}
+          path: passed.txt
+          retention-days: 7
+          overwrite: true
 
   deploy:
+    # 앞 검사를 건너뛰면 기본 조건으로는 배포도 함께 건너뛴다. check 의 결과를 직접 본다.
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

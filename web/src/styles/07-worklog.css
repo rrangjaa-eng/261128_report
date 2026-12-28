@@ -139,8 +139,6 @@
 @media screen { .wl-vlist .grid { margin-top: 6px; font-size: 0.92em; } }  /* no-print 전표 목록: 화면에만 */
 @media screen and (min-width: 861px) { :is(.wl-vlist, .wl-detail) > .tw { overflow: visible; } }  /* 전표가 많아 내려도 머리줄이 본문 칸 위에 붙게(.tw 의 가로 구르기가 막음) */
 
-/* 날짜 고르기(지난 일지): 브라우저 기본 모양 대신 사이트 입력 칸과 같은 높이·테(2026-12-02 사용자 「달력 표시가 왜 저래」) */
-.wl-period input[type="date"] { font: inherit; font-size: 14px; height: 36px; padding: 0 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); font-variant-numeric: tabular-nums; }
 /* 할 일 끝내기: 다 끝남 / 일부만 됨 · 이어서(2026-12-02) */
 .wl-fin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; }
 .wl-fin .lab { font-size: 13px; color: var(--muted); }
@@ -211,6 +209,64 @@
 .wl-kcard > strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .wl-kcard > .wl-acts { margin: 6px 0 0; justify-content: flex-start; }
 .wl-kcard select { min-height: 32px; }
+/* 지난 일지(사용자 카드 2026-12-28 「달력에서 날짜 고르기」): 왼쪽 찾기·달·달력, 오른쪽 날짜마다 묶은 일지 */
+.wl-past { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 0 28px; align-items: start; }
+.wl .wl-pside input[type="search"] { max-width: none; margin: 0 0 10px; border-color: var(--rule); border-radius: 6px; background: var(--paper); }
+.wl-pcalbox button { min-width: 0; padding: 0; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); cursor: pointer; }
+.wl-pcalbox small { font-size: 12px; }
+.wl-pcalbox button:hover:not(:disabled) { background: var(--hover); }
+.wl-pcalbox button[aria-pressed="true"], .wl-pcalbox button[aria-pressed="true"]:hover { background: var(--accent); font-weight: 700; }
+.wl-pyears { display: flex; gap: 2px; margin-bottom: 6px; }
+.wl-pyears > button { height: 38px; padding: 0 12px; }
+.wl-pmons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+.wl-pmons > button { height: 38px; white-space: nowrap; }
+.wl-pcal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+.wl-pcal > b { padding: 4px 0; font-size: 12px; font-weight: 400; text-align: center; color: var(--muted); }
+.wl-pcal > button { display: flex; flex-direction: column; align-items: center; gap: 1px; height: 46px; padding: 4px 0; background: var(--head); }
+.wl-pcal > button:disabled { background: none; cursor: default; }
+.wl-pcal > button > small { line-height: 1.2; }
+.wl-plist > .block-head h2 { font-size: 16px; }
+.wl-plist > .wl-list { margin-top: 6px; border-top-color: var(--ink); }
+.wl-plist .wl-list > li:not(.wl-root) { display: block; padding: 0; }
+.wl-plist .wl-list > li.wl-dayh { display: flex; justify-content: space-between; padding: 9px 10px 6px; border-bottom-color: var(--rule); background: var(--bg); font-size: 13px; }
+.wl-plist .wl-list > li { scroll-margin: 40px 0; }
+.wl-dayh > span { color: var(--muted); }
+.wl-pbtn { display: grid; grid-template-columns: minmax(0, 1fr) 190px 150px; gap: 0 16px; align-items: baseline; width: 100%; min-height: 35px; padding: 7px 10px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.wl-pbtn:hover { background: var(--hover); }
+.wl-pbtn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-pt::before { content: "▸"; display: inline-block; width: 14px; font-size: 12px; }
+.wl-pbtn[aria-expanded="true"] > .wl-pt::before { content: "▾"; }
+.wl-pbtn[aria-expanded="true"] > .wl-pt { white-space: normal; }
+.wl-pk { font-size: 13px; color: var(--muted); }
+.wl-pfound { margin: -4px 10px 6px 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-pnote { padding: 0 10px 6px 24px; font-size: 13px; }
+.wl-plist .wl-list > li.is-sel { background: var(--hover); }
+.wl-plist .is-sel > :is(.meta, .ed-btns) { margin: 0 10px 12px 24px; }
+.wl-plist .wl-list > li.wl-root { padding-left: 10px; }
+.wl-plist .wl-list > li.wl-child { padding-left: 1.6em; }
+.wl-pread { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 12px; margin: 0; padding: 6px 16px 12px 24px; }
+.wl-pread dt { font-size: 13px; color: var(--muted); }
+.wl-pread dd { margin: 0; overflow-wrap: anywhere; }
+.wl-pnone { padding: 24px 10px; border-top: 1px solid var(--ink); }
+.wl-past mark.ft-hl { background: var(--accent); text-decoration: none; font-weight: inherit; }
+@media screen and (min-width: 1101px) and (min-height: 521px) {   /* 본문 칸만 구르고 달력과 날짜 머리줄은 붙어 있다 */
+  .wl-pside { position: sticky; top: 0; }
+  .wl-plist .wl-list > li.wl-dayh { position: sticky; top: 0; z-index: 1; }
+}
+@media (max-width: 1100px) { .wl-past { grid-template-columns: minmax(0, 1fr); gap: 16px 0; } }
+@media (max-width: 860px) {
+  .wl .wl-pside input[type="search"] { min-height: 44px; font-size: 16px; }
+  .wl-pyears > button { height: 44px; }
+  .wl-pbtn { display: block; min-height: 58px; padding: 10px 4px; }
+  .wl-pbtn > span { display: block; }
+  .wl-pt { font-size: 15px; }
+  .wl-pbtn > .wl-pt::before, .wl-pbtn[aria-expanded="true"] > .wl-pt::before { content: none; }
+  .wl-pbtn > .wl-pt { white-space: normal; }
+  .wl-pk { margin-top: 2px; }
+  .wl-pk:empty { display: none; }
+  .wl-pfound, .wl-pnote { margin-left: 4px; padding-left: 0; }
+  .wl-pfound { white-space: normal; }
+}
 /* 업무 보고 문서 머리와 첫 장(sheet.ts, 사용자 승인 시안 2026-12-25): 결재란이 없어 제목이 가운데 */
 .wl-doc .kdoc-head.wl-head { display: block; position: relative; }
 .wl-doc .wl-head > .wl-draft { position: absolute; left: 0; top: 0; }
@@ -309,3 +365,6 @@
   .wl-kcol { min-height: 0; }
   .wl-dprow { grid-template-columns: minmax(0, 1fr); }
 }
+/* 업무 기록이 없는 평일의 사유(dayoff.ts, 2026-12-28): 적는 말은 「기타」를 골랐을 때만 */
+.wl-doff { margin: 0 0 6px; font-size: 13px; }
+.ed-form:not(:has([name="why"] option:last-child:checked)) .wl-doffnote { display: none; }

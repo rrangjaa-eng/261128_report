@@ -46,7 +46,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
     for (const [k, v] of Object.entries(m)) { const said = [a?.[k], b?.[k]].find((x) => x?.at === v.at && x.log); if (!v.log && said) m[k] = said; }
     return m;
   };
-  const evOff = later(theirs.evOff, mine.evOff);
+  const evOff = later(theirs.evOff, mine.evOff), dayOff = later(theirs.dayOff, mine.dayOff);
   const ledgerEdits = [...new Map([...(theirs.ledgerEdits ?? []), ...(mine.ledgerEdits ?? [])].map((e) => [e.at, e])).values()].sort((a, b) => (a.at < b.at ? -1 : 1));
   const routines = byId(theirs.routines ?? [], mine.routines ?? []);
   const months = { ...(theirs.months ?? {}) };
@@ -61,7 +61,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const paper = later(theirs.paper, mine.paper);
   const payApproved = firstSeen(theirs.payApproved, mine.payApproved), projSeen = firstSeen(theirs.projSeen, mine.projSeen);
   return { version: 1, entries: byId(theirs.entries, mine.entries, mergeEntry), cases: [], reports: mergeReports(theirs.reports, mine.reports),
-    todos: byId(theirs.todos, mine.todos, mergeTodo), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(projSeen).length ? { projSeen } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
+    todos: byId(theirs.todos, mine.todos, mergeTodo), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(projSeen).length ? { projSeen } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(Object.keys(dayOff).length ? { dayOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
 
 /** 최신본의 기존 번호는 가져온 줄보다 우선한다. 일반 편집은 기존 수정 시각 비교를 따른다. */

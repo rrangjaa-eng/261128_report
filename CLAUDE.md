@@ -30,7 +30,7 @@
 | `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 올리기·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
 | `web/src/docs` | 자료 › 서류 표(회사 서류 아홉 가지). `sheet.ts` 는 그리기와 상태 판단, `store.ts` 는 서버와 주고받기, `ui.ts` 는 올리기 창. 원본 파일은 버킷 `docs/` 에만 있다. |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추). 자금·손익·프로젝트·자료가 함께 쓴다. |
-| `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
+| `web/src/worklog` | 업무일지·업무 보고. 지난 일지(찾기·달력·목록)는 `pastPart.ts`, 일지 한 건의 적힌 내용과 찾기는 `entryFacts.ts`. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
@@ -50,13 +50,13 @@ npm ci
 npm run typecheck   # tsc --noEmit
 npm test            # vitest run (server·web·extension 테스트)
 npm run build       # vite build → dist/
-npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromium 에서 주요 화면 열기(e2e/run.mjs)
+npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromium 에서 주요 화면 열기(e2e/run.mjs)과 저장 흐름. 나눠 돌리기: e2e:screen(E2E_VP=pc|phone)·e2e:flow
 ```
 
 CI(`.github/workflows/deploy.yml`):
 
-- PR(초안 포함)을 열거나 고칠 때 한 번: typecheck → test → build → e2e. PR 없는 가지는 검사하지 않는다. main과 충돌이 있는 PR도 검사가 돌지 않으니 먼저 합친다.
-- `main`에 push(머지)되면 검사 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만). 더 새 판이 이미 올라가 있으면 옛 판은 건너뛴다(`scripts/deploy-order.sh`).
+- PR(초안 포함)을 열거나 고칠 때 한 번: 계산 시험(typecheck → test → build)과 화면 검사(PC, 휴대폰·저장 흐름)를 셋으로 나눠 동시에 돌리고, `check`가 결과를 모은다. 머지 규칙은 `check` 하나를 본다. 새 커밋을 올리면 옛 커밋의 검사는 멈춘다. PR 없는 가지는 검사하지 않는다. main과 충돌이 있는 PR도 검사가 돌지 않으니 먼저 합친다.
+- `main`에 push(머지)되면 합쳐진 코드가 PR에서 통과한 코드와 꼭 같을 때(파일 전체의 지문으로 견줌, `scripts/ci-check.mjs`)만 검사를 건너뛰고, 다르거나 확인하지 못하면 모두 다시 검사한다. 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만). 더 새 판이 이미 올라가 있으면 옛 판은 건너뛴다(`scripts/deploy-order.sh`).
 
 ## 일하는 순서
 
@@ -65,8 +65,8 @@ CI(`.github/workflows/deploy.yml`):
 1. 계획: 작은 일(파일 한두 개, 쉽게 되돌림)은 한 줄로 알리고 바로 한다. 그 밖은 이유·목표·성공 기준을 적어 사용자 승인을 받는다. 결정이 필요한 것은 결정 카드로(질문 하나에 카드 하나).
 2. 만들기·고치기: `test-driven-development`. 실패하는 테스트를 먼저 쓰고 실패를 본 뒤 고친다.
 3. 버그·테스트 실패·CI 실패: `systematic-debugging`. 원인을 찾기 전에 고치지 않는다.
-4. 확인: `verification-before-completion`. typecheck·test·build 를 새로 돌려 결과를 본 뒤에만 「됐다」고 말한다. 숫자·화면이 바뀔 수 있는 고침은 `node scripts/real-check.mjs` 로 실제 자료의 전·후를 견준다(같으면 0, 다르면 1, 못 견주면 2). 화면 겉모양은 이 검사가 보지 않으므로 화면 사진으로 대조한다.
-5. 머지 전: `requesting-code-review`. 지적은 고치거나 까닭을 들어 반박한다. 자동 검토(코덱스)는 초안을 ready로 바꿀 때 시작된다. 끝나지 않았거나 해결하지 않은 지적 대화가 있으면 머지되지 않는다(`scripts/review-gate.mjs`, `.github/main-ruleset.json`). ready 뒤에 커밋을 올렸으면 초안으로 바꿨다가 다시 ready로 해서 새로 검토받는다. 「응답 없음」으로 풀린 PR은 머지 카드에 그렇게 적는다. 나온 지적과 고친 내용은 사용자에게도 쉬운 말로 알린다.
+4. 확인: `verification-before-completion`. 작업 중에는 typecheck와 고친 곳에 닿는 시험만 돌린다(`npx vitest related --run <고친 파일>`, 걸리는 시험이 없다고 나오면 그 파일을 글로 읽는 검사(`*guard*`·`server/test`)를 직접 돌린다. 화면은 `npm run build` 뒤 `E2E_VP=pc npm run e2e:screen`처럼 필요한 쪽만). 전체 시험은 PR의 GitHub 검사가 한 번 돌리고, 마지막 커밋의 `check`가 통과한 것을 본 뒤에만 「됐다」고 말한다. GitHub 검사가 실패하면 그 검사를 여기서 돌려 원인을 찾는다. 숫자·화면이 바뀔 수 있는 고침은 `node scripts/real-check.mjs` 로 실제 자료의 전·후를 견준다(같으면 0, 다르면 1, 못 견주면 2). 화면 겉모양은 이 검사가 보지 않으므로 화면 사진으로 대조한다.
+5. 머지 전: `requesting-code-review`. 단, 작은 고침은 이 검토를 빼고 자동 검토(코덱스)만 받는다. 작은 고침은 시험·문서를 뺀 코드 파일이 3개 이하이고, 금액·세금 계산, 저장 자료(저장·합치기·되돌리기), 로그인·권한, 배포·자동 검사 설정을 건드리지 않는 것이다. 애매하면 작은 고침으로 보지 않는다. 자동 검토가 「응답 없음」으로 풀리면 작은 고침도 `requesting-code-review`를 받는다. 머지 카드에 어느 검토를 받았는지 적는다. 지적은 고치거나 까닭을 들어 반박한다. 자동 검토(코덱스)는 초안을 ready로 바꿀 때 시작된다. 끝나지 않았거나 해결하지 않은 지적 대화가 있으면 머지되지 않는다(`scripts/review-gate.mjs`, `.github/main-ruleset.json`). ready 뒤에 커밋을 올렸으면 초안으로 바꿨다가 다시 ready로 해서 새로 검토받는다. 「응답 없음」으로 풀린 PR은 머지 카드에 그렇게 적는다. 나온 지적과 고친 내용은 사용자에게도 쉬운 말로 알린다.
 6. 머지·배포: 점검을 다 통과해도 매번 사용자 확인 뒤.
 
 결정이 생기면 그 작업 PR에서 `docs/rules/`의 맞는 주제 파일(숫자·업무 규칙)이나 `docs/design/STANDARD.md`(모양)도 함께 고친다.

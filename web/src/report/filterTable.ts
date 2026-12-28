@@ -113,12 +113,12 @@ const okOfState = (r: HTMLElement, s: FtState, words = findWords(s.q)) => (s.k =
 /** 이 칸의 표 줄만(펼친 줄 안에 든 표의 줄은 세지 않는다). */
 const rowsOf = (box: HTMLElement) => Array.from(box.querySelectorAll<HTMLTableRowElement>(":scope > .ft-scroll > table > tbody > tr[data-ft-row]"));
 
-/** 찾은 글자 굵게(사용자 선택 2026-12-02): 보이는 줄의 글자 칸에서 찾는 말을 <mark class="ft-hl">로 감싼다. 단추·입력 칸 안은 건드리지 않는다. */
-function markWords(box: HTMLElement, rows: HTMLElement[], words: string[]) {
+/** 찾은 글자 굵게(사용자 선택 2026-12-02): 보이는 줄의 글자 칸에서 찾는 말을 <mark class="ft-hl">로 감싼다. 단추(data-mark 를 단 줄 단추는 빼고)·입력 칸 안은 건드리지 않는다. 지난 일지도 쓴다. */
+export function markWords(box: HTMLElement, rows: HTMLElement[], words: string[]) {
   box.querySelectorAll("mark.ft-hl").forEach((m) => { const p = m.parentNode!; p.replaceChild(document.createTextNode(m.textContent ?? ""), m); p.normalize(); });
   if (!words.length || typeof document.createTreeWalker !== "function") return;
   for (const r of rows) {
-    const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("button, label, input, select, textarea, mark") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("button:not([data-mark]), label, input, select, textarea, mark") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     const texts: Text[] = [];
     for (let n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
     for (const t of texts) {

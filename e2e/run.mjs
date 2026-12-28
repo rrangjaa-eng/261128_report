@@ -18,7 +18,8 @@ const OUT = fileURLToPath(new URL("./out/", import.meta.url));
 // E2E_DIST: 다른 폴더의 만든 화면을 검사(검사 자체를 시험할 때). 기본은 dist/.
 const ROOT = process.env.E2E_DIST || fileURLToPath(new URL("../dist", import.meta.url));
 const DIST = `${ROOT}/index.html`;
-const VIEWPORTS = [{ name: "pc", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }].filter((v) => !process.env.E2E_VP || v.name === process.env.E2E_VP);   // E2E_VP=pc|phone: 나눠 동시에 돌릴 때
+const ALL_VIEWPORTS = [{ name: "pc", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
+const VIEWPORTS = ALL_VIEWPORTS.filter((v) => !process.env.E2E_VP || v.name === process.env.E2E_VP);   // E2E_VP=pc|phone: 나눠 동시에 돌릴 때
 const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 
 // 열어 볼 화면: 주소 → 보여야 할 쪽(#page-…)·제목 글·표가 있어야 할 곳
@@ -61,6 +62,7 @@ const LONG = ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results
 const results = [];   // { name, ok, problems[], known[], shot? }
 const started = Date.now();
 
+if (!VIEWPORTS.length) { console.error(`E2E_VP=${process.env.E2E_VP}: 없는 화면 크기입니다. ${ALL_VIEWPORTS.map((v) => v.name).join("·")} 중에서 적으세요.`); process.exit(2); }
 if (!existsSync(DIST)) { console.error("dist/index.html 이 없습니다. 먼저 npm run build"); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f, { force: true });   // PC·휴대폰 검사를 함께 돌리면 다른 쪽이 먼저 지울 수 있다
@@ -70,7 +72,7 @@ const browser = await chromium.launch();
 try {
   for (const vp of VIEWPORTS) await withExtension(vp);
   for (const vp of VIEWPORTS) await withoutExtension(vp);
-  await restoredEdits(VIEWPORTS[0]);
+  for (const vp of VIEWPORTS) if (vp.name === "pc") await restoredEdits(vp);   // 화면 크기와 상관없는 검사라 한 번만
   for (const vp of VIEWPORTS) await prev2Columns(vp);
 } finally {
   await browser.close();
@@ -419,7 +421,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
   await dailyReport(page, log); await fullPages(page, log, vp);
-  await doneMany(page, log, vp);
+  await dayOffs(page, log, vp); await doneMany(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -1049,19 +1051,23 @@ async function fullPages(page, log, vp) {
     const job = ["거래처 대금 지급 자료 대조", "매출 세금계산서 발행 내역 확인", "급여 자료 확인과 4대 보험 신고", "사무실 비품 구매 견적 비교", "임대차 계약 조건 검토"], area = ["자금·지급", "회계·세무", "인사·급여", "구매·조달", "총무"];
     const works = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, date: day, kind: "개선", area: area[i % 5], text: `${job[i % 5]} ${i + 1}`, qty: [], caseId: null, fromEvent: null, createdAt: at, updatedAt: at,
       detail: { problem: "받은 자료와 장부 내역이 서로 달라 다시 확인이 필요함", action: `자료를 건별로 대조함, 담당자에게 PO-${2000 + i} 내역을 다시 받음, 고친 내용을 정리함`, result: "차이를 모두 정리하고 관련 부서에 알림" } }));
-    for (const [n, going] of [[45, false], [3, false], [45, true], [3, true]]) {
+    // 문서 머리의 「근무 사항」(dayoff.ts)이 한 줄이든 여러 줄이든 두 쪽이 유지되는가
+    const offs = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${day.slice(0, 8)}${String(i + 1).padStart(2, "0")}`, { why: ["연차", "외근·출장"][i % 2], at }]));
+    for (const [n, going, off = 0] of [[45, false], [3, false], [45, true], [3, true], [45, false, 1], [45, false, 28], [3, false, 28]]) {
       const p2 = await page.context().browser().newPage({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" }), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
       try {
         await fakeApi(p2, { latest: makeLatest(), extension: false, log: log2 });
-        const data = { version: 1, entries: works(n), cases: [], reports: [],
-          todos: going ? works(n).map((e, i) => ({ id: `t${i}`, title: "담당자 회신 확인", fromEntry: e.id, createdAt: at, updatedAt: at })) : [] }, name = `${n}건${going ? "(모두 진행 중)" : ""}`;
+        const data = { version: 1, entries: works(n), cases: [], reports: [], dayOff: offs(off),
+          todos: going ? works(n).map((e, i) => ({ id: `t${i}`, title: "담당자 회신 확인", fromEntry: e.id, createdAt: at, updatedAt: at })) : [] }, name = `${n}건${going ? "(모두 진행 중)" : ""}${off ? `(근무 사항 ${off}일)` : ""}`;
         await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
         await p2.goto(new URL("/#log/report", page.url()).href); await p2.locator('[data-rk="month"]').waitFor(); await p2.waitForTimeout(800);
         for (const k of ["month", "year"]) {
           await p2.locator(`[data-rk="${k}"]`).click(); await p2.waitForTimeout(300);
           if (!(await p2.locator(".wl-doc").count())) { await p2.locator('[data-ract="new"]').first().click(); await p2.waitForTimeout(500); }
           const pages = ((await p2.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+          if (process.env.E2E_SHOTS && k === "month" && off) await p2.pdf({ path: `${OUT}wl_dayoff_month_${off}.pdf`, format: "A4", preferCSSPageSize: true });
           if (pages !== 2) problems.push(`${k} ${name}: 인쇄가 ${pages}쪽`);
+          if ((await p2.locator(".wl-doc .kdoc-info", { hasText: "근무 사항" }).count() > 0) !== (k === "month" && off > 0)) problems.push(`${k} ${name}: 근무 사항 줄이 ${k === "month" && off ? "없음" : "보임"}`);
           await p2.emulateMedia({ media: "print" }); await p2.setViewportSize({ width: 688, height: 1016 });
           const r = await p2.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((g) => { const b = g.getBoundingClientRect(), t = [...g.querySelectorAll(".item table, .item > p")].at(-1), rows = g.querySelectorAll(".item table > tbody > tr").length; return { h: b.height, gap: b.bottom - t.getBoundingClientRect().bottom, rows }; }));
           await p2.emulateMedia({ media: null }); await p2.setViewportSize({ width: vp.width, height: vp.height });
@@ -1073,6 +1079,42 @@ async function fullPages(page, log, vp) {
         problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
       } finally { await p2.close(); }
     }
+  });
+}
+
+/** 업무 기록이 없는 평일(사용자 2026-12-28): 「오늘」에서 사유를 누르면 그 줄이 사라지고, 「한 주」에서 고치고 지울 수 있다. 메일·드라이브 초안을 못 읽었으면 묻지 않는다. */
+async function dayOffs(page, log, vp) {
+  await step(`업무일지 · ${vp.name} · 업무 기록이 없는 평일`, page, log, async (problems) => {
+    const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+    try {
+      await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: { ...INBOX, items: [] }, log: log2 });
+      const data = { version: 1, entries: [], cases: [], todos: [], reports: [] }, last = () => { const j = JSON.parse(log2.worklogPosts.at(-1) ?? "{}"); return (j.data ?? j).dayOff ?? {}; };
+      await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
+      await p2.goto(new URL("/#log/write", page.url()).href);
+      const li = p2.locator(".wl-blank > li"); await li.first().waitFor({ timeout: 8000 }).catch(() => {});
+      const n = await li.count(); if (n < 2) { problems.push(`물을 날이 ${n}일`); return; }
+      await p2.screenshot({ path: `${OUT}wl_dayoff_${vp.name}.png` });
+      const out = await li.first().evaluate((x) => x.scrollWidth - x.clientWidth); if (out > 1) problems.push(`줄이 ${out}px 넘침`);
+      const day = await li.first().locator("[data-dayoff]").first().getAttribute("data-dayoff"), etc = await li.nth(1).locator("[data-dayoff]").first().getAttribute("data-dayoff");
+      await li.first().locator('[data-why="연차"]').click(); await p2.waitForTimeout(500);
+      if (last()[day]?.why !== "연차" || (await li.count()) !== n - 1) problems.push(`연차를 눌렀는데 ${JSON.stringify(last())}`);
+      await p2.locator(`[data-dayoff="${etc}"][data-why="기타"]`).click(); await p2.locator("dialog[open] [name=note]").fill("검사용 사유");
+      if (process.env.E2E_SHOTS) await p2.screenshot({ path: `${OUT}wl_dayoff_etc_${vp.name}.png` });
+      await p2.locator('dialog[open] button[value="ok"]').first().click(); await p2.waitForTimeout(500);
+      if (last()[etc]?.note !== "검사용 사유") problems.push(`기타 ${JSON.stringify(last()[etc])}`);
+      await p2.evaluate(() => { location.hash = "#log/week"; }); await p2.locator(".wl-week").waitFor();
+      const edit = p2.locator(`[data-dayoffedit="${day}"]`); for (let i = 0; i < 5 && !(await edit.count()); i++) { await p2.locator('[data-wkmove="-1"]').click(); await p2.waitForTimeout(200); }
+      if (process.env.E2E_SHOTS) await p2.screenshot({ path: `${OUT}wl_dayoff_week_${vp.name}.png` });
+      await edit.click(); if (await p2.locator("dialog[open] [name=note]").isVisible()) problems.push("연차인데 「기타」에 적는 칸이 보임");
+      await p2.locator("dialog[open] [name=why]").selectOption("반차"); await p2.locator('dialog[open] button[value="ok"]').first().click(); await p2.waitForTimeout(500);
+      if (last()[day]?.why !== "반차") problems.push(`고친 사유 ${JSON.stringify(last()[day])}`);
+      await edit.click(); await p2.locator("dialog[open] button[name=del]").click(); await p2.waitForTimeout(500);
+      if (last()[day]?.why !== "") problems.push(`지운 사유 ${JSON.stringify(last()[day])}`);
+      await p2.route("**/api/worklog-inbox", (r) => r.fulfill({ status: 500, body: "" })); await p2.goto("about:blank");
+      await p2.goto(new URL("/#log/write", page.url()).href); await p2.locator("#wl-log-add").waitFor(); await p2.waitForTimeout(1200);
+      if (await li.count()) problems.push("메일·드라이브 초안을 못 읽었는데 사유를 물음");
+      problems.push(...log2.errors.filter((x) => !/500/.test(x)).map((x) => `콘솔 오류: ${x}`));
+    } finally { await p2.close(); }
   });
 }
 
@@ -1466,6 +1508,26 @@ async function navChecks(page, log, vp) {
       await page.locator("dialog[open] [name=who]").fill("E2E 팀"); await page.locator("dialog[open] button[value=ok]").click(); await page.waitForTimeout(500);
       if (!(await page.locator(`[data-stage="회신 기다림"] [data-card="${key}"]`).textContent().catch(() => ""))?.includes("E2E 팀")) problems.push("옮긴 카드가 「회신 기다림」에 없음");
     } else problems.push("진행 건 카드가 하나도 없음");
+  });
+  // 지난 일지(사용자 카드 2026-12-28 「달력에서 날짜 고르기」): 한 주에서 날짜로 와서 찾고, 펼치고, 고친다.
+  await step(`업무일지 · ${vp.name} · 지난 일지 달력`, page, log, async (problems) => {
+    const last = () => { const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"); return j.data ?? j; };
+    await go("#log/past"); await page.waitForTimeout(300);
+    const day = page.locator('.wl-pcal button[aria-pressed="false"]:not([disabled])').last();
+    if (!(await day.count())) { problems.push("달력에 일지 있는 날이 없음"); return; }
+    await day.click(); await page.waitForTimeout(200);
+    if (await page.locator(".wl-dayh").count() !== 1) problems.push("날을 골랐는데 날짜 머리줄이 하나가 아님");
+    const find = page.locator("#wl-past-find [name=q]");
+    await find.pressSequentially("E2E 부가세"); await page.waitForTimeout(200);
+    if (!(await find.evaluate((x) => x === document.activeElement)) || await find.inputValue() !== "E2E 부가세") problems.push("찾는 말을 치는 동안 초점이나 글자를 잃음");
+    if (await page.locator(".wl-pbtn").count() !== 1 || !(await page.locator(".wl-past mark").count())) problems.push(`찾은 줄 ${await page.locator(".wl-pbtn").count()}개, 표시 ${await page.locator(".wl-past mark").count()}개`);
+    await page.locator(".wl-pbtn").first().click(); await page.locator(".wl-plist [data-open]").first().click(); await page.waitForTimeout(200);
+    await page.locator("#wl-line-form [name=result]").fill("E2E 지난 결과"); await page.locator("#wl-line-form button.primary").click(); await page.waitForTimeout(500);
+    if (!last().entries?.some((x) => x.detail?.result === "E2E 지난 결과")) problems.push("지난 일지에서 고친 결과가 저장 안 됨");
+    if (await find.inputValue() !== "E2E 부가세" || await page.locator(".wl-pbtn").count() !== 1) problems.push("저장한 뒤 찾던 상태가 풀림");
+    await find.fill("없는말없는말"); await page.waitForTimeout(200);
+    if (!(await page.locator(".wl-pnone").count())) problems.push("못 찾았을 때 안내가 없음");
+    await find.fill(""); await page.waitForTimeout(100);
   });
   // 제안서 2차 6-2 3·5번(2026-12-11): Esc 로 닫은 새 기록은 다시 열면 적던 그대로. 할 일 「고치기」로 제목·기한(다음 주 칩)을 바꾼다.
   await step(`업무일지 · ${vp.name} · Esc 보관·할 일 고치기`, page, log, async (problems) => {
