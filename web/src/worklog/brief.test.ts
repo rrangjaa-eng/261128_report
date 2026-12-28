@@ -195,6 +195,14 @@ describe("주요 업무", () => {
     }
     const none = regenerate(pickYear(rep(wl, "year"), wl, "none"), wl, t).report; expect(html(wl, none).split('class="wl-pg"')[1]).toContain("해당 없음");
   });
+  it("앞에서 이어진 진행 업무가 늘 하던 업무보다 먼저다. 직접 고른 늘 하던 업무와 이어지기만 한 늘 하던 업무의 자리는 그대로(자동 검토 2026-12-28)", () => {
+    const usual = crowd(W([])).entries.map((e, i) => ({ ...e, text: `주간 점검 ${String.fromCharCode(0xac00 + i * 28)}` })), carried = (id: string, text: string) => en(id, text, { action: "서류 접수" }, { date: "2098-12-10" });
+    const wl = W([...usual, carried("a", "대출 만기 연장"), carried("w", "주간 회의 자료")], open("a", "w")), names = (r: Report) => mainOf(html(wl, r)).map((x) => x[0]!);
+    for (const k of ["month", "year"] as const) { const m = names(rep(wl, k)); expect(m).toContain("대출 만기 연장"); expect(m).not.toContain("주간 회의 자료"); expect(m.length).toBeGreaterThan(5); }
+    const ids = usual.map((e) => e.id), two = ids.slice(-2), last = usual.slice(-2).map((e) => e.text);
+    expect(names({ ...rep(wl, "month"), dutyPicks: { 총무: two } })).toEqual(expect.arrayContaining([...last, "대출 만기 연장"]));
+    expect(names(regenerate({ ...rep(wl, "year"), picks: ids.map((x) => `e:${x}`) }, wl, t).report)).not.toContain("대출 만기 연장");
+  });
   it("연간에서 뺀 업무는 이어진 업무로도 처리 내역으로도 다시 실리지 않는다(코드 검토 2026-12-27)", () => {
     const one = (h: string) => h.split('class="wl-pg"')[1]!;
     const wl = W([en("a", "대출 만기 연장", { ...said, resultDate: "2099-01-08" }, { date: "2098-12-10" }), en("b", "명함 신청")], open("a")), r0 = rep(wl, "year");
