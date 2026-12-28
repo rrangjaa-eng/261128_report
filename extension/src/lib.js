@@ -21,7 +21,7 @@ export const SOURCES = {
   wehago_fixed_assets: { label: "위하고 고정자산관리대장", re: /\/smarta\/saas0107\/allfixlist\/?(\?|$)/ },
   // 0.10.0: 결산 화면 두 개(장부와 줄 단위 대조용). 응답 주소는 예전 프로그램(ceo_report)이 읽던 것과 같다.
   // 재무상태표(SACL0105) /sacl0105/main → main 칸(계정 줄 cd_acctit·nm_acctit·mn_bungae_left/right).
-  // 이익잉여금처분계산서(SACL0108) /sacl0108/plusforw → g_list 칸(과목 줄 nm_sq·ty_depth·mn_sq·mn_cal), g_date 칸에 처분확정일(da_tdatey).
+  // 이익잉여금처분계산서(SACL0108) /sacl0108/plusforw → g_list 칸(과목 줄 nm_sq·ty_depth, 당기 금액 mn_sqc·mn_calc, 전기 금액 mn_sq·mn_cal), g_date 칸에 전기 연도(da_tdatey).
   wehago_bs: { label: "위하고 재무상태표", re: /\/smarta\/sacl0105\/main\/?(\?|$)/ },
   wehago_surplus: { label: "위하고 이익잉여금처분계산서", re: /\/smarta\/sacl0108\/plusforw\/?(\?|$)/ },
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
@@ -174,7 +174,7 @@ function firstObjArray(o) {
   return [];
 }
 
-/** 이익잉여금처분계산서 응답 → 과목 줄(g_list). 줄마다 처분확정일(g_date 첫 줄 da_tdatey)을 붙인다. 모양이 다르면 칸 이름만 남긴 진단 줄. */
+/** 이익잉여금처분계산서 응답 → 과목 줄(g_list). 줄마다 전기 연도(g_date 첫 줄 da_tdatey)를 붙인다. 모양이 다르면 칸 이름만 남긴 진단 줄. */
 function surplusRows(o) {
   if (!isObj(o)) return null;
   if (!Array.isArray(o.g_list)) return [{ 진단: 1, 줄수: 0, 칸: Object.keys(o).sort().join(",").slice(0, 2000) }];
