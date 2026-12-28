@@ -129,12 +129,12 @@ function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[], room: numb
   const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []), before: threads.get(id(l))?.entries }));
   const open = (x: { l: Line }) => !!goingOf(x.l);
   const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
-  const xs = r.kind === "year" ? all : [...picked, ...mainOrder(all.filter((x) => !open(x)), wl), ...mainOrder(all.filter(open), wl)];
+  const xs = r.kind === "year" ? all : [...picked, ...mainOrder(all.filter((x) => !picked.includes(x)), wl, r.end, { after: picked, going: open })];
   const cut = (x: string, n: number, l: Level) => brief(x, n * l), here = new Set([...all.map((x) => id(x.l)), ...(r.pickOff ?? [])].map(matter));
   type Cand = { own: boolean; row: (l: Level) => MainRow };
   const works = [...new Set(xs)].map((x): Cand => ({ own: x.l.state === "고침" || x.l.state === "원본 바뀜", row: (l) => mainRow(x, goingOf(x.l)?.duty ?? mainDuty(x, wl), l, goingOf(x.l)) }));
   // 앞에서 이어지기만 한 업무와 처리 내역은 업무 줄이 없어 2쪽과 같은 계산(rolepage.ts)의 글을 쓴다. 연간에서 뺀 업무는 여기서도 싣지 않는다(처리 내역은 업무를 묶은 글이라 뺀 업무가 있으면 통째로).
-  const none = r.kind === "year" && !!r.picks && !r.picks.length;
+  const none = r.kind === "year" && !!r.picks && !r.picks.length && !r.pickAll;
   const before = none ? [] : page.ongoing.filter((x) => !here.has(x.key) && !x.entries.some((e) => e.date >= r.start)).map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: x.own.title ? x.title : clip(x.title, 30 * l), why: "", how: x.own.how ? x.how : cut(x.how, 48, l), result: GOING }) }));
   const acts = none || r.pickOff?.length || works.length || before.length ? [] : page.done.map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: clip(x.title, 30 * l), why: "", how: cut(x.how, 48, l), result: "" }) }));
   const ws = [...works, ...before, ...acts].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => x.row(l));

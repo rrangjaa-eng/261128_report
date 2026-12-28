@@ -24,7 +24,7 @@ const eight = W([
 const many = W([...eight.entries, ...Array.from({ length: 8 }, (_, i) => en(`m${i}`, `${["사무실 비품 정리", "지출 증빙 보완", "급여 자료 정리", "계약서 검토"][i % 4]} ${i}`, { action: "처리함" }))]);
 /** 한 쪽에 다 들어가지 않을 만큼 많은 업무(제목은 저마다 다름). */
 const lots = W([...many.entries, ...Array.from({ length: 40 }, (_, i) => en(`z${i}`, `${["거래처 대금 지급", "세금계산서 발행", "급여 자료 확인", "비품 구매", "사무실 점검"][i % 5]} ${i}`, said))]);
-const crowd = (wl: Worklog): Worklog => ({ ...wl, entries: [...wl.entries, ...Array.from({ length: 40 }, (_, i) => en(`z${i}`, `사무실 점검 ${i + 100}`, { action: "층마다 돌며 고칠 곳을 적음, 업체 두 곳에 견적을 받아 견줌, 고친 뒤 다시 돌며 하나씩 확인함, 남은 곳은 목록으로 정리해 둠, 다음 점검 날을 정해 알림" }))] });
+const crowd = (wl: Worklog): Worklog => ({ ...wl, entries: [...wl.entries, ...Array.from({ length: 40 }, (_, i) => en(`z${i}`, `사무실 점검 ${String.fromCharCode(0xac00 + i * 28)}`, { action: "층마다 돌며 고칠 곳을 적음, 업체 두 곳에 견적을 받아 견줌, 고친 뒤 다시 돌며 하나씩 확인함, 남은 곳은 목록으로 정리해 둠, 다음 점검 날을 정해 알림" }))] });
 /** 처리 현황 표의 줄: [종류, 내용, 기간마다 건수…, 계]. 연간은 종류와 내용이 한 칸. */
 const nums = (r: string[]) => r.filter((x) => /^(—|[\d,]+)$/.test(x)).map((x) => (x === "—" ? 0 : +x.replace(/,/g, "")));
 /** 처리 현황의 계 줄: 기간마다 건수, 끝은 계. */
@@ -160,7 +160,7 @@ describe("주요 업무", () => {
     expect(names).toEqual(expect.arrayContaining(["미수금 입금 확인", "2월 급여대장 작성", "법인카드 영수증 정리"]));
     const full = mainOf(html(lots, rep(lots, "month"))).map((x) => x[0]);
     expect(full.length).toBeGreaterThan(16); expect(full.length).toBeLessThan(35);
-    expect(full).toContain("미수금 입금 확인"); expect(full).not.toContain("법인카드 영수증 정리");
+    expect(full).toContain("미수금 입금 확인"); expect(full).toContain("법인카드 영수증 정리");   // 번호만 다른 비슷한 업무보다 앞(사용자 2026-12-28)
     expect(mainOf(html(eight, rep(eight, "month")))).toHaveLength(8);
     expect(m[0]).toEqual(["매출 세금계산서 발행 오류 정정", "금액이 서로 다름", "건별로 대조", "차이 정리"]);
   });
@@ -281,7 +281,7 @@ describe("주요 업무", () => {
   it("연간에 결과를 적은 일이 모자라면 까닭·조치를 적은 일, 그다음 나머지 일로 채운다", () => {
     const wl = W([en("a", "매출 세금계산서 정정", said), ...[..."bcdefgijklmn"].map((x, i) => en(x, `사무실 점검 ${i}`, { cause: "부서 요청" })), en("h", "명함 신청")]);
     const names = mainOf(html(wl, rep(wl, "year"))).map((x) => x[0]); expect(names).toHaveLength(14); expect(names[0]).toBe("매출 세금계산서 정정"); expect(names).toContain("명함 신청");
-    expect(yearWorks(wl, "2099-01-01", "2099-12-31", undefined).fill.at(-1)!.title).toBe("명함 신청");
+    expect(yearWorks(wl, "2099-01-01", "2099-12-31", undefined).fill.slice(0, 2).map((w) => w.title)).toEqual(["사무실 점검 0", "명함 신청"]);   // 번호만 다른 점검은 하나만 앞에(사용자 2026-12-28)
   });
   it("제목이 같은 업무는 하나만 앞에 두고, 되풀이는 다른 업무가 모자랄 때만 싣는다", () => {
     const wl = W([...["01", "03", "05"].map((m) => en(`a${m}`, "지출 증빙 보완", said, { date: `2099-${m}-05` })), ...Array.from({ length: 6 }, (_, i) => en(`v${i}`, `사무실 점검 ${i}`, { action: "점검" })), en("b", "미수금 입금 확인", said), en("c", "부가세 신고 자료 정리", { action: "장부와 대조" }), en("d", "차량 보험 갱신", { action: "견적 비교" }), en("e", "급여대장 작성", { action: "대장 작성" }), en("f", "구매 계약서 검토", { action: "조항 검토" })]);

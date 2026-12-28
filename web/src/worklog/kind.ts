@@ -4,12 +4,13 @@
 import { phraseKey } from "./area";
 import { type Entry, type WorkKind, type Worklog } from "./model";
 
-export interface KindGuess { kind: WorkKind; why: string }
+/** soft = 드물 때만 이슈로 보는 말(「미지급」·「지원금」)로 정한 것. */
+export interface KindGuess { kind: WorkKind; why: string; soft?: true }
 
 /** 일하는 방법을 새로 정하거나 바꿈. 거래처·개인에게 방법을 알려 준 것(「결제 방법 안내」)은 아니다. */
-const IMPROVE = /개선|자동화|매뉴얼|일원화|표준화|의무화|전사(?:에)?\s?공지|필수\s?기재|규(?:칙|정)\s?제정|(?:절차|양식|서식|기준|방식|규정|체계|프로세스)\S{0,2}\s*(?:추가|신설|마련|변경|바꾸|바꿨|바꿔|개편|정비|통일|만들|도입|수립)|양식대로\s*(?:요청|제출|작성)하(?:게|도록)/;
+export const IMPROVE = /개선|자동화|매뉴얼|일원화|표준화|의무화|전사(?:에)?\s?공지|필수\s?기재|규(?:칙|정)\s?제정|(?:절차|양식|서식|기준|방식|규정|체계|프로세스)\S{0,2}\s*(?:추가|신설|마련|변경|바꾸|바꿨|바꿔|개편|정비|통일|만들|도입|수립)|양식대로\s*(?:요청|제출|작성)하(?:게|도록)/;
 /** 잘못된 것·평소와 다른 것을 찾거나 바로잡음. 되풀이하는 일이라도 이 말이 있으면 이슈. 「계정정보」의 「정정」은 아니다. */
-const ISSUE = /오류|잘못|이중|중복|누락|불일치|오입금|오지급|오발행|과다|초과\s?(?:지급|청구)|분쟁|보류|반려|(?<!계)정정|맞지 않|차액|평소와 다른|결제 실패|거래\s?거절|승인\s?거절|입금자\s?(?:모름|불명|미상)|계좌\s?변경|수정\s?(?:세금)?\s?계산서|(?:취소|수정)\s?(?:후|하고|해서)?\s?(?:재?발행|발급)|(?<!기)재발행/;
+export const ISSUE = /오류|잘못|이중|중복|누락|불일치|오입금|오지급|오발행|과다|초과\s?(?:지급|청구)|분쟁|보류|반려|(?<!계)정정|맞지 않|차액|평소와 다른|결제 실패|거래\s?거절|승인\s?거절|입금자\s?(?:모름|불명|미상)|계좌\s?변경|수정\s?(?:세금)?\s?계산서|(?:취소|수정)\s?(?:후|하고|해서)?\s?(?:재?발행|발급)|(?<!기)재발행/;
 /** 드물면 이슈, 여러 날 되풀이하면 평소 일. */
 const MAYBE = /미지급|미수금|미수취|미결제|미발행|미신고|지원금|장려금|보조금|환급|환불|재계산|해지|연체|체납|독촉/;
 const REPEAT_DAYS = 3;
@@ -40,7 +41,7 @@ export function guessKind(e: Target, wl: Pick<Worklog, "entries" | "routines" | 
   const imp = said(IMPROVE); if (imp) return { kind: "개선", why: `「${imp}」` };
   const iss = said(ISSUE); if (iss) return { kind: "이슈", why: `「${iss}」` };
   const n = daysOf(wl.entries, e.text); if (n >= REPEAT_DAYS) return { kind: "정기", why: `같은 일을 ${n}일 적음` };
-  const may = said(MAYBE); if (may) return { kind: "이슈", why: `「${may}」` };
+  const may = said(MAYBE); if (may) return { kind: "이슈", why: `「${may}」`, soft: true };
   return { kind: "정기", why: "평소 하는 일" };
 }
 

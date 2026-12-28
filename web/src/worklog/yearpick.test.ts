@@ -18,6 +18,12 @@ describe("연간 보고에 실을 업무 고르기(사용자 2026-12-27 「전�
     expect(rows(regenerate(r, later, t).report)).toContain("s:e:d");
     expect(rows(copyReport({ ...r }, { ...later, reports: [r] }, "y2", t))).toContain("s:e:d");
   });
+  it("전체 선택은 차례까지 굳히지 않는다: 고르는 기준이나 일지가 바뀌면 시스템 차례도 새로 정한다. 직접 고른 업무는 앞에 남는다", () => {
+    const all = run(year(), wl0, "all"), fix = { ...E("d", "2099-04-05", "끝"), text: "급여대장 오류를 바로잡음" }, wl = { ...wl0, entries: [...wl0.entries, fix] };
+    expect(rows(regenerate(all, wl, t).report)[0]).toBe("s:e:d");
+    const mine = run(run(year(), wl0, { key: "e:c", on: true }), wl0, "all");
+    expect(rows(regenerate(mine, wl, t).report).slice(0, 2)).toEqual(["s:e:a", "s:e:c"]);
+  });
   it("전체 해제는 하나도 싣지 않고(하나씩 모두 푼 것과 같음), 자동으로 고르기는 처음처럼 시스템이 고른다", () => {
     const none = run(run(year(), wl0, "all"), wl0, "none");
     expect(rows(none)).toEqual([]); expect(rows(regenerate(none, wl0, t).report)).toEqual([]);

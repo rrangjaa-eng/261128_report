@@ -7,6 +7,7 @@ import { mdPad, seoulHm } from "../calc/util";
 import { AREAS, EVIDENCE_KEYS, entryOrder, nextsOf, srcUrl, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Source, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, units } from "./aggregate";
 import { yearWorks, type Work } from "./draft";
+import { MAIN_RULE, mainWhy } from "./mainworks";
 import { doneBy, type Thread } from "./thread";
 import { tidyList } from "./tidy";
 import { liveParts, todoList } from "./todos";
@@ -175,7 +176,7 @@ export function dutyPicksHtml(wl: Worklog, r: Report, today: string): string {
   const rows = DUTIES.map((duty) => ({ duty, es: done.filter((x) => x.duty === duty).flatMap((x) => x.entries).sort(entryOrder) })).filter((x) => x.es.length);
   if (!rows.length) return "";
   const sel = (x: (typeof rows)[number], i: number) => { const id = r.dutyPicks?.[x.duty]?.[i] ?? ""; return `<select data-dpick="${esc(x.duty)}" aria-label="${esc(x.duty)} 따로 실을 업무 ${i + 1}">${opt("", i && !month ? "없음" : "자동")}${x.es.map((e) => opt(e.id, `${md(e.date)} ${e.text}`, e.id === id)).join("")}</select>`; };
-  return `<details class="block wl-dpick no-print"><summary>${month ? "주요 업무 고르기" : "처리 내역에 따로 실을 업무 고르기"}</summary><p class="meta">${month ? `고른 업무부터 싣고, 1쪽이 찰 때까지 까닭·조치·결과를 적은 업무를 시스템이 채웁니다.` : "업무 구분마다 두 가지까지 따로 한 줄로 싣습니다. 고르지 않으면 조치나 결과를 적은 업무를 시스템이 고릅니다."}</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.es.length)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
+  return `<details class="block wl-dpick no-print"><summary>${month ? "주요 업무 고르기" : "처리 내역에 따로 실을 업무 고르기"}</summary><p class="meta">${month ? `고른 업무부터 싣고, 1쪽이 찰 때까지 시스템이 채웁니다. ${MAIN_RULE}` : "업무 구분마다 두 가지까지 따로 한 줄로 싣습니다. 고르지 않으면 조치나 결과를 적은 업무를 시스템이 고릅니다."}</p>${rows.map((x) => `<div class="wl-dprow"><span>${esc(x.duty)} <span class="meta">${cnt(x.es.length)}건</span></span>${sel(x, 0)}${sel(x, 1)}</div>`).join("")}</details>`;
 }
 /** 작성·수신에 적을 부서·이름·직함(사용자 2026-12-25). 한 번 적으면 다음 보고에도 쓴다. */
 export function whoHtml(wl: Worklog): string {
@@ -193,8 +194,9 @@ export function whoOf(fd: FormData, at: string, was: Worklog["paper"]): NonNulla
 export function yearPicksHtml(wl: Worklog, r: Report) {
   const { on, fill, all } = yearWorks(wl, r.start, r.end, r.picks, r.pickAll, r.pickOff), auto = new Set(fill), full = !!r.pickAll;
   if (!all.length) return "";
-  const row = (u: Work, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : auto.has(u) ? `<span class="wl-acts"><button type="button" class="link-btn" data-pickout="${esc(u.key)}">싣지 않기</button></span>` : r.pickOff?.includes(u.key) ? `<span class="wl-acts meta">싣지 않음</span>` : ""}</li>`;
-  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><p class="meta">고른 업무부터 1쪽이 찰 때까지 싣고, 모자라면 나머지 업무로 시스템이 채웁니다. 채우지 않을 업무는 「싣지 않기」를 누릅니다. 다 싣지 못한 업무는 「날짜별 내역」에서 봅니다.</p><p class="wl-pickall"><label class="ed-check"><input type="checkbox" data-pickall="${full ? "all" : on.length ? "some" : "none"}"${full ? " checked" : ""}> 전체 선택</label>${r.picks ? `<button type="button" class="link-btn" data-pickauto>자동으로 고르기</button>` : ""}</p><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
+  const whyOf = (u: Work) => { const x = mainWhy(u, wl, r.end).why; return x.length ? ` <span class="meta">${esc(x.join(" · "))}</span>` : ""; };
+  const row = (u: Work, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${whyOf(u)}${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : auto.has(u) ? `<span class="wl-acts"><button type="button" class="link-btn" data-pickout="${esc(u.key)}">싣지 않기</button></span>` : r.pickOff?.includes(u.key) ? `<span class="wl-acts meta">싣지 않음</span>` : ""}</li>`;
+  return `<details class="rv-picks no-print"><summary>연간 보고에 실을 업무 선택·순서 (${cnt(all.length)}건 중 ${cnt(on.length)}건)</summary><p class="meta">고른 업무부터 1쪽이 찰 때까지 싣고, 모자라면 시스템이 채웁니다. ${MAIN_RULE} 채우지 않을 업무는 「싣지 않기」를 누릅니다. 다 싣지 못한 업무는 「날짜별 내역」에서 봅니다.</p><p class="wl-pickall"><label class="ed-check"><input type="checkbox" data-pickall="${full ? "all" : on.length ? "some" : "none"}"${full ? " checked" : ""}> 전체 선택</label>${r.picks ? `<button type="button" class="link-btn" data-pickauto>자동으로 고르기</button>` : ""}</p><ol class="wl-list">${all.map((u, i) => row(u, i < on.length, i)).join("")}</ol></details>`;
 }
 
 /** 저장이 막힌 오류 글 → 그 칸의 이름(적기 창 3탭에서 그 칸이 든 탭을 열고 초점). 위에서부터 먼저 맞는 것. 못 가리면 ""(지금 탭 그대로).

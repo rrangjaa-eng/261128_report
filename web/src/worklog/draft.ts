@@ -8,7 +8,7 @@ import { guessRole, guessTrigger } from "./duty";
 import { BATCH_HOW } from "./batch";
 import { madeKind } from "./drafts";
 import type { Card } from "./board";
-import { MAIN_MAX, mainOrder } from "./mainworks";
+import { MAIN_MAX, mainOrder, mainWhy } from "./mainworks";
 import { asOf, ongoingAt } from "./matter";
 import { doneBy, threadIndex } from "./thread";
 import { cnt, withUnit, wonT } from "../calc/money";
@@ -221,21 +221,21 @@ export function priorityCheck(wl: Worklog, p: Period) {
 }
 
 /** 연간 보고에 싣는 업무와 그 차례. 차례는 여기 한 곳에서만 정한다: 고르기 목록(all)·보고서 줄(draftItems)·1쪽(paper.ts mainRows)에 실을 업무를 모두 이 차례로 고른다(1쪽은 고른 업무를 업무 구분끼리 묶어 놓는다).
- * on = 고른 업무(picks, 고른 순서). every(전체 선택)면 고른 것 뒤에 이 기간의 모든 업무(뒤에 적은 일도). 고르지 않았으면 결과를 적었거나 며칠에 걸쳐 이어서 한 끝난 일(제목이 같은 것은 하나).
+ * on = 고른 업무(picks, 고른 순서). every(전체 선택)면 고른 것 뒤에 이 기간의 모든 업무(뒤에 적은 일도). 고르지 않았으면 끝난 일 가운데 시스템이 고른 것(mainworks.ts: 주요·드문 업무, 결과를 적었거나 며칠에 걸쳐 이어서 한 일. 늘 하던 일과 같은 제목은 뺌).
  * fill = on 만으로 한 쪽이 차지 않을 때 뒤에 채울 업무(직접 뺀 off 는 채우지 않음, 사용자 2026-12-27 「페이지를 다 채워야 될거 아냐」). all = 고르기 목록(on → fill → 나머지). */
 export function yearWorks(wl: Worklog, start: string, end: string, picks: string[] | undefined, every = false, off: string[] = []): { on: Work[]; fill: Work[]; all: Work[] } {
   const ws = works(wl, start, end, { decided: false, shown: shownIn(wl, "year", start).entries }), { keys } = threadIndex(forReport(wl));
-  const going = new Set(ongoingAt(asOf(forReport(wl), end), end).map((c) => c.key)), late = (w: Work) => Number(going.has(w.key));
+  const open = new Set(ongoingAt(asOf(forReport(wl), end), end).map((c) => c.key)), going = (w: Work) => open.has(w.key), titles = new Set<string>();
   const sure = (w: Work) => w.entries.length > 1 || w.entries.some((e) => e.detail?.result?.trim());
-  // 시스템이 정하는 차례: 끝난 일(sure 먼저) → 제목이 앞과 같은 되풀이 → 진행 중. 무리 안에서는 mainOrder(mainworks.ts).
-  const base = [...mainOrder(ws.filter(sure), wl), ...mainOrder(ws.filter((w) => !sure(w)), wl)], seen = new Set<string>();
-  const first = base.filter((w) => !late(w) && !seen.has(w.title) && seen.add(w.title)), lead = new Set(first), sys = [...first, ...base.filter((w) => !lead.has(w)).sort((a, b) => late(a) - late(b))];
+  const auto = (w: Work) => { const y = mainWhy(w, wl, end); return !going(w) && !titles.has(w.title) && (y.pick || (y.tier !== "되풀이" && sure(w))) && !!titles.add(w.title); };
   // 예전에 고른 열쇠는 일지 하나(e:)였다 → 그 일지가 든 줄기로 찾는다.
   const byKey = new Map(ws.map((w) => [w.key, w])), find = (k: string) => byKey.get(k) ?? byKey.get(keys.get(k.replace(/^e:/, "")) ?? "");
-  const chosen = picks?.map(find).filter((w): w is Work => !!w), on = [...new Set(every ? [...(chosen ?? []), ...sys] : chosen ?? first.filter(sure))];
-  const used = new Set(on), titles = new Set(on.filter((w) => !late(w)).map((w) => w.title)), out = new Set(off.map(find)), again = (w: Work) => Number(titles.has(w.title));
-  const fill = sys.filter((w) => !used.has(w) && !out.has(w)).sort((a, b) => late(a) - late(b) || again(a) - again(b)).slice(0, Math.max(0, MAIN_MAX - titles.size));
-  return { on, fill, all: [...new Set([...on, ...fill, ...sys])] };
+  const chosen = picks?.map(find).filter((w): w is Work => !!w), out = new Set(off.map(find));
+  /** 앞에 실은 것(front) 뒤에 나머지를 시스템 차례로. 진행 중인 것과 제목이 같은 일은 뒤로 보내지 않는다. */
+  const rest = (front: Work[], xs = ws) => mainOrder(xs.filter((w) => !front.includes(w)), wl, end, { after: front.filter((w) => !going(w)), going });
+  const on = [...new Set(every ? [...(chosen ?? []), ...rest(chosen ?? [])] : chosen ?? rest([]).filter(auto))];
+  const more = rest(on, ws.filter((w) => !out.has(w))), fill = more.slice(0, Math.max(0, MAIN_MAX - on.filter((w) => !going(w)).length));
+  return { on, fill, all: [...new Set([...on, ...more, ...rest(on)])] };
 }
 
 /** 연간 업무 고르기: 전체 선택 · 전체 해제 · 자동으로 고르기 · 하나 고르기·빼기 · 차례 바꾸기. 줄은 regenerate 가 다시 만든다. */
@@ -245,7 +245,7 @@ export function pickYear(r: Report, wl: Worklog, how: YearPick): Report {
   if (how === "auto") return rest;
   const { on, all } = yearWorks(wl, r.start, r.end, r.picks, how === "all" || r.pickAll), order = on.map((w) => w.key);
   if (how === "none") return { ...rest, picks: [], pickOff: all.map((w) => w.key) };   // 하나씩 모두 푼 것과 같다
-  if (how === "all") return { ...rest, picks: order, pickAll: true };
+  if (how === "all") return { ...rest, picks: r.picks ?? [], pickAll: true };   // 직접 고른 것만 앞에 남긴다. 시스템 차례까지 적어 두면 그 뒤 일지나 기준이 바뀌어도 옛 차례로 실린다
   if ("key" in how) {
     const picks = [...order.filter((k) => k !== how.key), ...(how.on ? [how.key] : [])];
     const off = [...(r.pickOff ?? []).filter((k) => k !== how.key), ...(how.on ? [] : [how.key])];   // 체크를 푼 업무는 빈 자리에도 다시 채우지 않는다

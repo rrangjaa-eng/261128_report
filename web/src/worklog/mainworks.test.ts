@@ -1,0 +1,110 @@
+// 월간·연간 「주요 업무」 고르는 기준(사용자 2026-12-28 「기존의 업무들과 계속 유사한 업무들은 고르지 말고 평소 업무보다 드문 업무가 있으면 그것도 고르게 해」). 가상 자료.
+import { describe, expect, it } from "vitest";
+import { emptyWorklog, type Detail, type Entry, type Worklog } from "./model";
+import { newReport } from "./draft";
+import { dutyPicksHtml, yearPicksHtml } from "./uiParts";
+import { reportHtml } from "./paper";
+import { amountIn, MAIN_RULE, mainOrder, mainWhy, type MainWork } from "./mainworks";
+
+const t = "2099-01-05T01:00:00Z", END = "2099-12-31";
+let n = 0;
+const en = (date: string, text: string, detail?: Partial<Detail>): Entry => ({ id: `e${++n}`, date, area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...(detail ? { detail: detail as Detail } : {}) });
+/** 한 해 내내 되풀이한 일: 거래처만 다른 계산서 발행(달마다 두 번)과 카드 영수증 정리(달마다 한 번). */
+const names = ["가람", "나래", "다솜", "라온", "마루", "바다", "사랑", "아람", "자람", "차오", "카라", "타래"];
+const usual = () => names.flatMap((x, i) => { const m = String(i + 1).padStart(2, "0"); return [en(`2099-${m}-03`, `${x}상사 세금계산서를 발행했다`), en(`2099-${m}-18`, `매출 세금계산서 발행_${x}산업`), en(`2099-${m}-10`, `법인카드 영수증 정리(${i + 1}월)`)]; });
+const wlOf = (...es: Entry[]): Worklog => ({ ...emptyWorklog(), entries: [...usual(), ...es] });
+const work = (e: Entry): MainWork => ({ title: e.text, entries: [e] });
+const order = (wl: Worklog, es = wl.entries) => mainOrder(es.map(work), wl, END).map((w) => w.title);
+const why = (wl: Worklog, e: Entry) => mainWhy(work(e), wl, END);
+
+describe("주요 업무 고르는 기준", () => {
+  it("거래처 이름만 다른 되풀이 업무는 자세히 적었어도 고르지 않고 맨 뒤에 둔다", () => {
+    const again = en("2099-12-20", "하늘상사 세금계산서를 발행했다", { cause: "요청", action: "발행", result: "끝" }), plain = en("2099-12-21", "명함 신청");
+    const wl = wlOf(again, plain);
+    expect(why(wl, again)).toMatchObject({ pick: false, tier: "되풀이" });
+    expect(order(wl, [again, plain])).toEqual(["명함 신청", "하늘상사 세금계산서를 발행했다"]);
+  });
+  it("붙여 쓴 제목도 같은 업무로 센다", () => {
+    const e = en("2099-12-20", "매출세금계산서발행_하늘상사");
+    expect(why(wlOf(e), e).tier).toBe("되풀이");
+  });
+  it("대표 지시, 회사에 영향을 준 일은 자세히 적은 평소 업무보다 먼저다", () => {
+    const boss = en("2099-12-01", "사무실 후보지 등기부 검토", { trigger: "대표 지시" }), fix = en("2099-12-02", "급여대장 오류를 바로잡음"), save = en("2099-12-03", "보험 다시 견적", { impact: { type: "세금·비용을 줄임", status: "확정" } as Detail["impact"] });
+    const long = [en("2099-03-04", "차량 정비 예약", { cause: "가", action: "나", result: "다" }), en("2099-06-04", "차량 정비 예약"), en("2099-09-04", "차량 정비 예약")];
+    const wl = wlOf(boss, fix, save, ...long);
+    expect(order(wl, [long[0]!, boss, fix, save]).at(-1)).toBe("차량 정비 예약");
+    expect(why(wl, boss).why).toContain("대표 지시"); expect(why(wl, fix).why).toContain("문제 해결"); expect(why(wl, save).why).toContain("세액·비용 감면");
+  });
+  it("대표 지시라도 늘 하던 일이면 고르지 않는다", () => {
+    const e = en("2099-12-20", "하늘상사 세금계산서를 발행했다", { trigger: "대표 지시" });
+    expect(why(wlOf(e), e)).toMatchObject({ pick: false, tier: "되풀이" });
+  });
+  it("늘 하던 일이라도 드문 문제를 바로잡았으면 고른다", () => {
+    const e = en("2099-12-20", "세금계산서 이중 발행을 찾아 바로잡음");
+    expect(why(wlOf(e), e)).toMatchObject({ pick: true, tier: "주요" });
+  });
+  it("평소보다 드문 업무를 고르고, 앞이 모두 주요 업무로 차지 않게 섞는다", () => {
+    const rare = en("2099-12-05", "정기예금 해지 처리"), big = ["급여대장 오류를 바로잡음", "보험료 오류를 바로잡음", "퇴직금 오류를 바로잡음", "연차수당 오류를 바로잡음"].map((x) => en("2099-12-02", x));
+    const wl = wlOf(rare, ...big);
+    expect(why(wl, rare)).toMatchObject({ pick: true, tier: "드묾" });
+    expect(order(wl, [...big, rare]).indexOf(rare.text)).toBe(2);
+  });
+  it("기록이 석 달·스무 날이 안 되면 드물다고 하지 않는다", () => {
+    const e = en("2099-01-05", "정기예금 해지 처리"), wl = { ...emptyWorklog(), entries: [e, en("2099-01-06", "명함 신청")] };
+    expect(mainWhy(work(e), wl, "2099-01-31").tier).toBe("그 밖");
+  });
+  it("기간 뒤에 적은 일지는 판단에 넣지 않는다(지난달 보고가 나중에 바뀌지 않게)", () => {
+    const e = en("2099-07-05", "정기예금 해지 처리"), later = ["08", "09", "10", "11", "12"].map((m) => en(`2099-${m}-05`, "정기예금 해지 처리")), wl = wlOf(e, ...later);
+    expect(mainWhy(work(e), wl, "2099-07-31").tier).toBe("드묾"); expect(mainWhy(work(e), wl, END).tier).toBe("되풀이");
+  });
+  it("비슷한 주요 업무가 여럿이면 하나만 앞에 둔다", () => {
+    const a = en("2099-11-02", "인턴십 지원금 신청 접수"), b = en("2099-12-02", "인턴십 지원금 신청 보완"), c = en("2099-12-05", "명함 신청");
+    expect(order(wlOf(a, b, c), [a, b, c]).at(-1)).toMatch(/인턴십 지원금/);
+  });
+  it("전표·승인 기록을 그대로 넣은 줄은 되풀이로 본다", () => {
+    const e = { ...en("2099-12-20", "장부 전표 5건 입력"), drafts: [{ id: "2099-12-20|전표", made: "장부 전표 5건 입력" }] } as unknown as Entry;
+    expect(why(wlOf(e), e).tier).toBe("되풀이");
+  });
+  it("전달·확인·문의로 끝난 연락은 드물어도 「드묾」으로 고르지 않는다", () => {
+    const e = en("2099-12-20", "정기예금 만기 안내문을 전달했다");
+    expect(why(wlOf(e), e)).toMatchObject({ pick: false, tier: "그 밖" });
+  });
+  it("「10월 정산」처럼 때마다 돌아오는 일은 드물다고 하지 않는다", () => {
+    const e = en("2099-12-20", "10월 물류비 정산표 작성");
+    expect(why(wlOf(e), e).tier).toBe("그 밖");
+    const w = en("2099-12-21", "주간 자금 보고 작성"); expect(why(wlOf(w), w).tier).toBe("되풀이");
+  });
+  it("그 밖의 업무는 까닭·조치·결과를 많이 적은 것부터, 진행 중은 끝난 것 다음·되풀이보다 앞이다", () => {
+    const wl0 = emptyWorklog(), a = en("2099-01-05", "명함 신청"), b = en("2099-01-06", "차량 정비 예약", { action: "예약", result: "끝" }), c = en("2099-01-07", "비품 구매", { action: "구매", result: "끝" }), wl = { ...wl0, entries: [a, b, c] };
+    expect(mainOrder([a, b, c].map(work), wl, "2099-01-31").at(-1)!.title).toBe("명함 신청");
+    const again = en("2099-12-20", "하늘상사 세금계산서를 발행했다"), w2 = wlOf(again, a, b);
+    expect(mainOrder([again, b, a].map(work), w2, END, { going: (w) => w.title === b.text }).map((w) => w.title)).toEqual(["명함 신청", "차량 정비 예약", "하늘상사 세금계산서를 발행했다"]);
+  });
+  it("직접 고른 업무와 비슷한 업무는 뒤로 간다", () => {
+    const a = en("2099-11-02", "인턴십 지원금 신청 접수"), b = en("2099-12-02", "인턴십 지원금 신청 보완"), c = en("2099-12-05", "명함 신청");
+    expect(mainOrder([b, c].map(work), wlOf(a, b, c), END, { after: [work(a)] }).map((w) => w.title)).toEqual(["명함 신청", "인턴십 지원금 신청 보완"]);
+  });
+  it("금액은 적힌 것만 읽는다", () => {
+    expect(amountIn(en("2099-12-01", "보험 해지 환급 1,250만 원"))).toBe(12_500_000);
+    expect(amountIn(en("2099-12-01", "납입금_29,620,000"))).toBe(29_620_000);
+    expect(amountIn(en("2099-12-01", "대출 3억 5천만 원 연장"))).toBe(350_000_000);
+    expect(amountIn(en("2099-12-01", "용역비 29,620,000원 지급"))).toBe(29_620_000);
+    expect(amountIn(en("2099-12-01", "보증금 1억2천만원, 월세 350만 원"))).toBe(120_000_000);
+    expect(amountIn(en("2099-12-01", "대출 1.5억 원 상환"))).toBe(150_000_000);
+    expect(amountIn(en("2099-12-01", "전표 1,250건 입력"))).toBe(0);
+    expect(amountIn(en("2099-12-01", "3개월 지원"))).toBe(0);
+    expect(amountIn(en("2099-12-01", "12월 2026 500만원 정산"))).toBe(5_000_000);
+    expect(amountIn(en("2099-12-01", "효과", { impact: { type: "돈을 지킴", amount: 7_000_000, status: "확정" } as Detail["impact"] }))).toBe(7_000_000);
+  });
+  it("적힌 금액이 1천만 원 이상이면 주요 업무이고 까닭에 적는다", () => {
+    const e = en("2099-12-01", "대출 3억 원 연장");
+    expect(why(wlOf(e), e)).toMatchObject({ pick: true, tier: "주요" }); expect(why(wlOf(e), e).why).toContain("금액이 큼");
+  });
+  it("고르는 화면에는 기준과 업무마다 고른 까닭이 보이고, 보고서에는 싣지 않는다", () => {
+    const wl = wlOf(en("2099-12-01", "사무실 후보지 등기부 검토", { trigger: "대표 지시" }));
+    const y = newReport(wl, "year", "2099-12-01", "y", t), m = newReport(wl, "month", "2099-12-01", "m", t), h = yearPicksHtml(wl, y);
+    expect(h).toContain(MAIN_RULE); expect(h).toMatch(/등기부 검토<\/label> <span class="meta">대표 지시/); expect(h).toMatch(/비슷한 업무 \d+일/);
+    expect(dutyPicksHtml(wl, m, END)).toContain(MAIN_RULE);
+    for (const r of [y, m]) expect(reportHtml(r, wl, END)).not.toMatch(/비슷한 업무|드문 업무/);
+  });
+});

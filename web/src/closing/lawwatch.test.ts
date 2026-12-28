@@ -47,6 +47,7 @@ describe("조문 속 숫자 읽기", () => {
     expect(korAmount("2억원")).toBe(200_000_000);
     expect(korAmount("1,400만원")).toBe(14_000_000);
     expect(korAmount("1억5천만원")).toBe(150_000_000);
+    expect(korAmount("1.5억 원")).toBe(150_000_000);
   });
   it("금액과 비율을 모은다", () => {
     const n = numbers("연 3천600만원, 1,500,000원, 100분의 7, 1만분의 719, 10분의 1, 15퍼센트");

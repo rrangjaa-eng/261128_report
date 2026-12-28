@@ -18,9 +18,9 @@ function small(t: string): number {
   if (m) return Number(m[1] || 1) * 1000 + Number(m[2] || 0);
   m = /^(\d*)백(\d*)$/.exec(t);
   if (m) return Number(m[1] || 1) * 100 + Number(m[2] || 0);
-  return /^\d+$/.test(t) ? Number(t) : 0;
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : 0;
 }
-/** '1천450만원' '3천600만원' '2억원' '1,400만원' → 원. 못 읽으면 null. */
+/** '1천450만원' '3천600만원' '2억원' '1,400만원' '1.5억 원' → 원. 못 읽으면 null. */
 export function korAmount(text: string): number | null {
   let rest = text.replace(/[\s,]/g, "").replace("원", ""), total = 0;
   for (const [u, mul] of UNITS) {
@@ -28,7 +28,7 @@ export function korAmount(text: string): number | null {
     if (i >= 0) { total += small(rest.slice(0, i)) * mul; rest = rest.slice(i + 1); }
   }
   if (rest) total += small(rest);
-  return total || null;
+  return Math.round(total) || null;
 }
 /** 조문 글의 적용기한(「2027년 12월 31일 이전에 끝나는 과세연도까지」·「…31일이 속하는 과세연도까지」) 가운데 가장 늦은 해. 없으면 null. */
 export function sunsetYear(text: string): number | null {
