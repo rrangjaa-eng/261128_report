@@ -320,7 +320,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     kind: answers.carKind ?? null, log: answers.carLog ?? null, carryIn: prior?.carOver ?? null,
     prior: prior?.base !== undefined && prior.bookPretax !== undefined && prior.carOver !== undefined ? { base: prior.base, bookPretax: prior.bookPretax, carOver: prior.carOver } : null,
   };
-  // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 연말 어림에서 뺀다.
+  // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 지금까지·연말 어림에서 같은 금액을 뺀다(사용자 2026-12-28).
   const badDebtBook = answers.badDebtBook === "쌓음";
   const bd = badDebtHint(st, 0); // 연말 어림의 확정과 같은 날 매출채권으로
   const badDebtUse = badDebtBook ? bd.amount : 0;
@@ -337,7 +337,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   const ledger = taxLedger(st.year, lines, prev.lines, prior, ext.taxLimit ?? limit);
   const interim = interimRow(ledger, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
   const paidOff = interimPaidOffBook(ledger, interim, stored);
-  const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain, paidOff }, oN = { carryLoss, sme, dep: depNow, paidOff };
+  const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtBook ? badDebtUse : undefined, remain, paidOff }, oN = { carryLoss, sme, dep: depNow, badDebt: badDebtBook ? badDebtUse : undefined, paidOff };
   const plainYear = estimateTax(st, adjYear, oY);
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위). 고른 것(cu_)·고친 금액(ca_)을 따른다.
   const use: Record<string, { mode?: UseMode; amount?: number | null }> = {};
@@ -442,6 +442,8 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
       : { amount: estIncome, why: `${st.year}년 연말 추정: 세전이익 ${wonT(yearEnd.pretax)} − 법인세 ${wonT(yearEnd.afterCredits)} − 법인지방소득세 ${wonT(yearEnd.local)}` },
   });
   const netIncome = book.cur.netIncome ?? estIncome;
+  // 결산 확정 값: 결산 전표가 들어온 장부 그대로(감가상각비·대손충당금을 더 반영하지 않음). 전표 전에는 확정이 아니라 null(잉여금 「확정」과 같은 판단).
+  const booked = book.cur.state === "확정" ? estimateTax(st, adjYear, { yearEnd: true, carryLoss, sme, credits: credits.chosen, paidOff }) : null;
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
   yield;
   const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, books: book.years });
@@ -537,7 +539,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
       cash, soon, cashAsOf: cashNow?.date ?? null,   // 배당 판단에 쓴 잔액의 날
       lawNeeds,
       founded: founded?.ymd ?? null,   // 설립일(YYYYMMDD) — 경영 살핌이 작년 장부의 설립 전 달을 가릴 때 씀
-      asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, taxBookYear, taxBookNow, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
+      asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, booked, nowOps, yearEndOps, adjNow, adjYear, taxBookYear, taxBookNow, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
       depChoice, prior, prior2, stPrev, cashPrev, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
       credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", holderPay, holderTotal, articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
       annual,

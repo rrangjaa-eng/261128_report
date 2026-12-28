@@ -3,7 +3,7 @@
 // 숫자는 장부(분개장) 값 그대로: 계정마다 차변 − 대변. 다른 자료로 보정하지 않는다.
 // 계정 판단은 계정코드로만(accounts.ts). 세목(64301 등)은 앞 세 자리 묶음(64300) 아래 「세부」 줄이 된다.
 // 부서는 분개장 부서 코드(nm_dept 맨 앞 대괄호)로만 거른다.
-import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection, parentCode, inGroup } from "../calc/accounts";
+import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection, parentCode, isYearEndCost } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
@@ -369,15 +369,15 @@ export interface TrendRow {
   prev: number | null; prevYear: number | null;
   /** 재작년 같은 기간·재작년 한 해. 같은 규칙. */
   prev2: number | null; prevYear2: number | null;
-  /** 연말 예상: 판관비(감가상각비 뺌)만 = 넣은 그해 장부 전부 + 남은 판관비 나눔(결산 계산이 낸 remain.sgaYearEnd). 그 밖은 결산이 계정별로 세지 않아 null. */
+  /** 연말 예상: 판관비(감가상각비·대손상각비 뺌)만 = 넣은 그해 장부 전부 + 남은 판관비 나눔(결산 계산이 낸 remain.sgaYearEnd). 그 밖은 결산이 계정별로 세지 않아 null. */
   yearEnd: number | null;
 }
 /** 비용표 한 벌(costPair)에 연말 예상을 붙인다: 결산의 남은 달 예상(remain, 결산 계산이 한 번 낸 것)을 계정별로 나눈 것만 쓴다(다시 셈하지 않음).
- *  연말 예상이 있는 계정(근거 달에만 있는 계정 포함)은 모두 줄로 둬서 칸 합 = 넣은 그해 판관비 전부(감가상각비 뺌) + 남은 판관비. */
+ *  연말 예상이 있는 계정(근거 달에만 있는 계정 포함)은 모두 줄로 둬서 칸 합 = 넣은 그해 판관비 전부(감가상각비·대손상각비 뺌) + 남은 판관비. */
 export function costTrend(c: CostPair, remain: Remaining | null) {
   const use = remain && remain.basis.slice(0, 4) === c.o.year ? remain : null;
   const ye = use ? new Map(use.sgaYearEnd.map((a) => [a.code, a.amount] as [string, number])) : null;
-  const sgaOnly = (code: string) => plSection(code) === "판관비" && !inGroup(code, "depreciation");
+  const sgaOnly = (code: string) => plSection(code) === "판관비" && !isYearEndCost(code);
   const codes = [...c.parents.map((p) => ({ code: p.code, name: c.nameOf(p) })),
     ...[...(ye?.keys() ?? [])].filter((k) => !c.parents.some((p) => p.code === k)).map((k) => ({ code: k, name: nameIn(c.lines, k) }))];
   const byCode = new Map(c.tNow.groups.flatMap((g) => g.parents).map((p) => [p.code, p]));
