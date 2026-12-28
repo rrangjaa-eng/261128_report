@@ -376,6 +376,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   let editing = false;
   let edSt: EditStatus[] = [];   // 지금 보고에서 고친 것의 상태(옆 칸·단추 수·노란 줄이 함께 씀)
   let edOn = "";   // 「고친 곳」에서 골라 보고서에 노랗게 보이는 줄(「종류|열쇠」)
+  let openedEdits: Edits = {};   // 줄 고치기 창을 열 때의 고친 값(그사이 다른 기기에서 온 값은 손대지 않은 칸이면 남긴다)
   let drawnAt = "", drawLater = false;   // 마지막에 그린 주소 · 줄 고치기 창이 닫히면 다시 그릴 것이 있음
   let drawn = 0;   // 그린 차례(뒤에서 센 값을 옛 화면에 넣지 않게)
   let sentHtml: string | undefined;   // 이 화면에서 마지막으로 확정한 문서 글
@@ -731,10 +732,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   }
 
   /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */
-  async function saveEdits(next: Edits, toLog = true, replace = false) {
+  async function saveEdits(next: Edits, toLog = true, replace = false, old = edits) {
     // 다른 탭이 그 사이 저장한 줄을 지우지 않게 저장소 값을 다시 읽어 이 탭에서 바뀐 줄만 반영한다(클라우드 되살리기는 통째로).
     // 고친 값의 읽기·쓰기 실패는 updateStored 가 알리고 넘긴다 → 저장 안 된 고침은 화면·업무일지에 남기지 않는다.
-    const old = edits;
     if (replace) { await backend.set(EDITS_KEY, next); edits = next; }   // 복원: 저장하지 못하면 실패를 넘겨 복원이 멈추게
     else {
       try { edits = await updateStored(backend, EDITS_KEY, readEdits, (cur) => mergeEdits(cur, old, next)); }
@@ -770,6 +770,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const html = editForm(lastRaw, edits, kind, key);
     if (!html) return;
     dlg.innerHTML = html;
+    openedEdits = edits;
     dlg.showModal?.();
     if (!dlg.showModal) dlg.setAttribute("open", "");
     dlg.querySelector<HTMLElement>("input,select")?.focus();
@@ -879,9 +880,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const vals = how === "reset"
       ? Object.fromEntries(FIELDS[kind].fields.map((x) => [x.field, rowOf(base, kind, key)?.values[x.field] ?? null]))
       : formValues(kind, (n) => (fd.get(n) as string | null), (n) => fd.get(n) === "on");
-    let next = setRow(base, edits, kind, key, vals, new Date());
+    // 「원래대로」는 그사이 온 값까지 그 줄을 모두 되돌리고, 「저장」은 창을 연 때와 견줘 바꾼 칸만 반영한다.
+    const old = how === "reset" ? edits : openedEdits;
+    let next = setRow(base, old, kind, key, vals, new Date());
     if (how === "reset") next = Object.fromEntries(Object.entries(next).filter(([, x]) => !(x.kind === kind && x.key === key)));
-    await saveEdits(next);
+    await saveEdits(next, true, false, old);
   });
   el.addEventListener("input", (e) => { const i = e.target as HTMLInputElement; if (i.closest("form[data-extra-date]")) dateDraft = { ...dateDraft, [i.name]: i.value }; });
   el.addEventListener("change", (e) => {

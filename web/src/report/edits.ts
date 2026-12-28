@@ -208,7 +208,7 @@ export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
   return { ...m, payouts, unplannedRequests, overdue, monthSales: { ...m.monthSales, invoicesDue }, projects, edited, groupLabels };
 }
 
-/** 한 줄의 고친 값을 바꾼다. 원자료와 같은 값으로 바꾸면 고친 것에서 뺀다(되돌리기). */
+/** 한 줄의 고친 값을 바꾼다. 원자료와 같은 값으로 바꾸면 고친 것에서 뺀다(되돌리기). 이미 그렇게 고쳐 둔 칸은 고친 때도 그대로 둔다(손대지 않은 칸이 새로 고친 것이 되지 않게). */
 export function setRow(m: ReportModel, edits: Edits, kind: EditKind, key: string, values: Record<string, Val>, now: Date): Edits {
   const r = rowOf(m, kind, key);
   const out = { ...edits };
@@ -216,7 +216,7 @@ export function setRow(m: ReportModel, edits: Edits, kind: EditKind, key: string
     const id = editId(kind, key, field);
     const orig = r?.values[field] ?? out[id]?.orig ?? null;
     if (value === orig) delete out[id];
-    else out[id] = { kind, key, field, value, orig, at: now.toISOString(), ...(r?.label ? { label: r.label } : {}) };
+    else if (out[id]?.value !== value || out[id]?.orig !== orig) out[id] = { kind, key, field, value, orig, at: now.toISOString(), ...(r?.label ? { label: r.label } : {}) };
   }
   return out;
 }
