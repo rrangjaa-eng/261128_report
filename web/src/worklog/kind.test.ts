@@ -4,7 +4,7 @@ import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { mergeWorklog } from "./store";
 
 const NOW = "2099-01-05T01:00:00Z";
-const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", text, qty: [], caseId: null, createdAt: NOW, updatedAt: NOW, ...x });
+const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", text, qty: [], createdAt: NOW, updatedAt: NOW, ...x });
 const wlOf = (...entries: Entry[]): Worklog => ({ ...emptyWorklog(), entries });
 const k = (text: string, wl = wlOf(), x: Partial<Entry> = {}) => guessKind({ text, ...x }, wl).kind;
 
@@ -37,10 +37,6 @@ describe("업무 구분을 시스템이 정함(사용자 2026-12-25)", () => {
     expect(k("거래처 확인", wlOf(), { detail: { impact: { type: "돈을 받아 옴" } } })).toBe("이슈");
     expect(k("거래처 확인", wlOf(), { detail: { impact: { type: "시간·다시 작업을 줄임" } } })).toBe("개선");
     expect(k("거래처 확인", wlOf(), { detail: { result: "확인함", resultDate: "2099-01-05" } })).toBe("정기");   // 결과만으로는 바꾸지 않음
-  });
-  it("이어진 사안이 있으면 그 사안의 구분", () => {
-    const wl: Worklog = { ...wlOf(), cases: [{ id: "c", title: "가상 건", area: "기타", kind: "개선", createdAt: NOW, updatedAt: NOW }] };
-    expect(k("전달", wl, { caseId: "c" })).toBe("개선");
   });
   it("고치면 그 일지가 바뀌고 같은 표현에 기억한다", () => {
     const wl = setKind(wlOf(en("a", "2099-01-05", "가상상사 3건 확인", { kind: "정기", kindWhy: "평소 하는 일" })), "a", "이슈", NOW);

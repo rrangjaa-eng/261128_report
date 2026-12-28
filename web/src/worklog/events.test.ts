@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog } from "./model";
-import { addEvents, candidates, checkSpan, deadlineRows, madeTransfer, entryFromEvent, recordChecks, reportPrintEvent, transferEvent } from "./events";
+import { addEvents, candidates, deadlineRows, madeTransfer, entryFromEvent, reportPrintEvent, transferEvent } from "./events";
 
 const T = "2099-01-05T01:00:00Z"; // 테스트용 가상 날짜
 describe("사이트 기록 잇기(테스트 자료)", () => {
@@ -28,14 +28,6 @@ describe("사이트 기록 잇기(테스트 자료)", () => {
     const rows = deadlineRows(wl, "2099-01-01", "2099-01-31");
     expect(rows.map((r) => [r.type, r.onTime])).toEqual([["이체 파일", true], ["대표 보고 인쇄", false]]);
   });
-  it("점검 이력: 바뀐 날만 남기고 발견일·해소일 후보", () => {
-    let wl = recordChecks(emptyWorklog(), "2099-01-01", [{ id: "k", title: "잔액 대조", status: "ok" }]);
-    wl = recordChecks(wl, "2099-01-02", [{ id: "k", title: "잔액 대조", status: "fail" }]);
-    const same = recordChecks(wl, "2099-01-03", [{ id: "k", title: "잔액 대조", status: "fail" }]);
-    expect(same).toBe(wl);
-    wl = recordChecks(wl, "2099-01-05", [{ id: "k", title: "잔액 대조", status: "ok" }]);
-    expect(checkSpan(wl, "k")).toEqual({ title: "잔액 대조", found: "2099-01-02", resolved: "2099-01-05" });
-  });
 });
 
 import { draftItems, lint, newReport } from "./draft";
@@ -44,7 +36,7 @@ describe("대표가 알아보는 업무 줄(테스트 자료)", () => {
   it("문제→조치→결과→금액(근거) 순서, 정기 기한 줄", () => {
     const t = "2099-01-05T01:00:00Z";
     let wl = addEvents(emptyWorklog(), [transferEvent({ madeAt: t, payDate: "20990106", file: "x", items: [{ sig: "a", amount: 1 }] })], t);
-    wl = { ...wl, entries: [{ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "중복 지급 요청 발견", qty: [], caseId: null, createdAt: t, updatedAt: t,
+    wl = { ...wl, entries: [{ id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "중복 지급 요청 발견", qty: [], createdAt: t, updatedAt: t,
       detail: { problem: "같은 계산서로 요청 2건", action: "한 건 반려 요청", result: "1건 지급 전 취소", resultDate: "2099-01-05", impact: { type: "돈을 지킴", amount: 3300000, basis: "요청 R-1" } } }] };
     const items = draftItems(wl, "week", "2099-01-05", "2099-01-11");
     expect(items.find((x) => x.key === "w:e:e1")!.text).toBe("1. 5. [자금·지급] 중복 지급 요청 발견 — 문제: 같은 계산서로 요청 2건 — 계기: 자체 수행 — 조치: 한 건 반려 요청 — 결과: 1건 지급 전 취소 (1. 5. 확인) — 금액: 오지급 방지 3,300,000원(요청 R-1)");

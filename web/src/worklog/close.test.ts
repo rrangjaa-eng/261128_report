@@ -7,7 +7,7 @@ import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
 
 // 사용자 카드 2026-12-25 「비워도 끝낼 수 있게」: 결과 없이 끝내면 그 일지는 끝난 일로 남고 성과로는 세지 않는다.
 const at = "2099-01-05T01:00:00Z", now = "2099-01-06T01:00:00Z", day = "2099-01-06";
-const en = (id: string, d?: Entry["detail"]): Entry => ({ id, kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "가상 일", qty: [], caseId: null, createdAt: at, updatedAt: at, ...(d ? { detail: d } : {}) });
+const en = (id: string, d?: Entry["detail"]): Entry => ({ id, kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "가상 일", qty: [], createdAt: at, updatedAt: at, ...(d ? { detail: d } : {}) });
 const td: Todo = { id: "t1", title: "가상 할 일", kind: "이슈", area: "자금·지급", createdAt: at, updatedAt: at };
 const base = (es: Entry[] = []): Worklog => ({ ...emptyWorklog(), entries: es, todos: [td] });
 const week = (w: Worklog) => aggregate(w, "week", "2099-01-05", "2099-01-11");

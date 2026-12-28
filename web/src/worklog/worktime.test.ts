@@ -8,7 +8,7 @@ const D = "2099-01-05";
 /** 서울 시각으로 적은 일지. */
 const en = (id: string, hm: string, text: string, x: Partial<Entry> = {}): Entry => {
   const at = new Date(`${x.date ?? D}T${hm}:00+09:00`).toISOString();
-  return { id, date: D, area: "기타", text, qty: [], caseId: null, createdAt: at, updatedAt: at, ...x };
+  return { id, date: D, area: "기타", text, qty: [], createdAt: at, updatedAt: at, ...x };
 };
 const wlOf = (...entries: Entry[]): Worklog => ({ ...emptyWorklog(), entries });
 const lgOf = (...time: string[]) => ({ vouchers: time.map((t, i) => ({ key: `20990105-0000${i}`, inserted: D, time: t })) }) as unknown as Ledger;

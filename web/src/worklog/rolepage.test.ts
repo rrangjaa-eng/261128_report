@@ -8,7 +8,7 @@ import { BATCH_HOW } from "./batch";
 import { dayRows, rolePage } from "./rolepage";
 
 const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
-const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...x });
+const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...x });
 const td = (id: string, title: string, x: Partial<Todo> = {}): Todo => ({ id, title, createdAt: t, updatedAt: t, ...x });
 const S = "2099-01-01", E = "2099-01-31";
 const page = (x: Partial<Worklog>, s = S, e = E, picks = {}) => rolePage({ ...emptyWorklog(), ...x }, s, e, { today: "2099-02-01", picks });
@@ -32,9 +32,9 @@ describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐�
     expect(p.done[0]!.how).toBe("중복 매입 계산서 발견, 발행처에 취소 요청, 정정 완료");
   });
   it("기간 뒤에 끝난 일은 그 기간에는 진행 중, 기간 뒤에 생긴 일은 없다", () => {
-    const x: Partial<Worklog> = { entries: [en("a", "사무실 이전 검토", { caseId: "c" }), en("z", "계약 체결", { date: "2099-02-03", caseId: "c", detail: { result: "체결", resultDate: "2099-02-03" } })],
-      cases: [{ id: "c", title: "사무실 이전", area: "총무", endedOn: "2099-02-03", createdAt: t, updatedAt: t } as never], todos: [td("n", "2월에 생긴 할 일", { createdAt: "2099-02-02T01:00:00Z" })] };
-    expect(page(x).ongoing.map((o) => o.title)).toEqual(["사무실 이전"]);
+    const x: Partial<Worklog> = { entries: [en("a", "사무실 이전 검토"), en("z", "계약 체결", { date: "2099-02-03", detail: { result: "체결", resultDate: "2099-02-03" } })],
+      todos: [td("m", "계약 체결", { fromEntry: "a", entryId: "z", doneOn: "2099-02-03" }), td("n", "2월에 생긴 할 일", { createdAt: "2099-02-02T01:00:00Z" })] };
+    expect(page(x).ongoing.map((o) => o.title)).toEqual(["사무실 이전 검토"]);
     const feb = page(x, "2099-02-01", "2099-02-28");
     expect(feb.ongoing).toEqual([]); expect(feb.duties.reduce((n, d) => n + d.done, 0)).toBe(1);
   });
@@ -42,7 +42,7 @@ describe("대표용 첫 장 계산(사용자 2026-12-25 「업무가 진행됐�
     expect(page({ todos: [td("a", "비품 구매"), td("b", "월 결산", { fromRoutine: "r|2099-01-31", due: "2099-01-31" })] }).ongoing).toEqual([]);
   });
   it("진행 상황에 대표의 결정을 재촉하는 말이 없다", () => {
-    const p = page({ entries: [en("a", "복합기 교체 견적 비교", { kind: "이슈", caseId: "c", detail: { decisionNeeded: "업체 선정" } })], cases: [{ id: "c", title: "복합기 교체", area: "총무", createdAt: t, updatedAt: t } as never] });
+    const p = page({ entries: [en("a", "복합기 교체 견적 비교", { kind: "이슈", detail: { decisionNeeded: "업체 선정" } })], todos: [td("t", "견적 정리", { fromEntry: "a" })] });
     expect(p.ongoing).toHaveLength(1); expect(JSON.stringify(p.ongoing.map((o) => [o.title, o.how]))).not.toMatch(/결정|결재|선정/);
   });
   it("정기 업무 기한 준수를 구분마다 나눈다", () => {
@@ -172,7 +172,7 @@ describe("일일 업무 보고의 처리 내역(사용자 2026-12-25 「일일�
 
 describe("일일 업무 보고의 처리 내용", () => {
   it("승인·전표로 넣은 일은 주간과 같은 정해진 방법을 적는다", () => {
-    const text = "지급요청 관리팀 승인 2건", x: Entry = { id: "p", kind: "정기", date: "2099-01-06", area: "자금·지급", text, drafts: [{ id: "초안|관리팀 승인|2099-01-06", n: 2, made: text }], qty: [], caseId: null, createdAt: "2099-01-06T01:00:00Z", updatedAt: "2099-01-06T01:00:00Z" };
+    const text = "지급요청 관리팀 승인 2건", x: Entry = { id: "p", kind: "정기", date: "2099-01-06", area: "자금·지급", text, drafts: [{ id: "초안|관리팀 승인|2099-01-06", n: 2, made: text }], qty: [], createdAt: "2099-01-06T01:00:00Z", updatedAt: "2099-01-06T01:00:00Z" };
     expect(dayRows({ ...emptyWorklog(), entries: [x] }, null, "2099-01-06").map((r) => r.how)).toEqual([BATCH_HOW["관리팀 승인"]]);
   });
 });

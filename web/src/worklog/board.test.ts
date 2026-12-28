@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { boardCards, dropLine, finishTodo, linesToLog, logLine, moveCard } from "./board";
 import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
-import { editTodo, mergeDone, reopenTodo } from "./todos";
+import { editTodo, reopenTodo } from "./todos";
 import { mergeWorklog } from "./store";
+import { linked } from "./testkit";
 
 const T = "2099-03-10", A = "2099-03-05T01:00:00Z", NOW = "2099-03-10T02:00:00Z", LATER = "2099-03-10T03:00:00Z";
-const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", text, qty: [], caseId: null, createdAt: A, updatedAt: A, ...x });
+const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", text, qty: [], createdAt: A, updatedAt: A, ...x });
 const td = (id: string, title: string, x: Partial<Todo> = {}): Todo => ({ id, title, createdAt: A, updatedAt: A, ...x });
 const wl0 = (x: Partial<Worklog>): Worklog => ({ ...emptyWorklog(), ...x });
+/** 다음 할 일로 이어진 일지 둘. */
+const pair = (x: Partial<Entry> = {}) => linked(wl0({ entries: [en("a", "2099-03-04", "미지급 확인"), en("b", "2099-03-05", "찾음", x)] }), "a", "b");
 const one = (wl: Worklog) => boardCards(wl, T).map((c) => [c.title, c.stage]);
 
 describe("진행 건: 이어지는 일만 카드로(사용자 2026-12-25 칸반)", () => {
@@ -62,12 +65,11 @@ describe("카드 옮기기", () => {
     expect(linesToLog(b).map((l) => l.text)).toEqual(["임대료 정산서: 총무팀에 회신 요청"]);
     expect(linesToLog(moveCard(b, boardCards(b, T)[0]!, "할 일", { today: T, now: "2099-03-10T04:00:00Z" }))).toEqual([]);
   });
-  it("사안을 끝남으로 옮기면 사안이 끝나고, 다시 옮기면 풀린다", () => {
-    const c = wl0({ cases: [{ id: "c1", title: "미지급 확인", area: "기타", createdAt: A, updatedAt: A }], entries: [en("a", "2099-03-05", "찾음", { caseId: "c1" })] });
-    const w = moveCard(c, boardCards(c, T)[0]!, "끝남", { today: T, now: NOW });
-    expect(w.cases[0]!.endedOn).toBe(T); expect(linesToLog(w).map((l) => l.text)).toEqual(["미지급 확인: 마침"]);
+  it("끝난 건을 하는 중으로 돌렸다가 끝남으로 옮기면 끝나고, 다시 옮기면 풀린다", () => {
+    const p = pair(), c = moveCard(p, boardCards(p, T)[0]!, "하는 중", { today: T, now: "2099-03-10T01:00:00Z" }), w = moveCard(c, boardCards(c, T)[0]!, "끝남", { today: T, now: NOW });
+    expect(one(w)).toEqual([["미지급 확인", "끝남"]]); expect(linesToLog(w).map((l) => l.text)).toEqual(["찾음: 마침"]);
     const b = moveCard(w, boardCards(w, T)[0]!, "하는 중", { today: T, now: LATER });
-    expect(b.cases[0]!.endedOn).toBeUndefined(); expect(one(b)).toEqual([["미지급 확인", "하는 중"]]);
+    expect(one(b)).toEqual([["미지급 확인", "하는 중"]]);
   });
   it("옮긴 뒤 새 다음 할 일이 생기면 다시 계산하고, 다른 기기 것과 합쳐도 단계가 남는다", () => {
     const w = moveCard(wl, card(), "회신 기다림", { who: "총무팀", today: T, now: NOW });
@@ -91,17 +93,17 @@ describe("되돌리기·기록과 어긋남·두 창(검토 2026-12-25)", () => 
   it("할 일 목록에서 완료를 풀면 카드도 끝남에 남지 않는다", () => {
     expect(one(reopenTodo(moveCard(wl, card(wl), "끝남", { today: T, now: NOW }), "t1", LATER))).toEqual([["임대료 정산서", "할 일"]]);
   });
-  const kase = (x: Partial<Entry> = {}) => wl0({ cases: [{ id: "c1", title: "미지급 확인", area: "기타", createdAt: A, updatedAt: A }], entries: [en("a", "2099-03-05", "찾음", { caseId: "c1", ...x })] });
-  it("옮긴 뒤 사안이 다른 화면에서 끝나면 끝남을 따른다", () => {
-    const w = moveCard(kase(), card(kase()), "회신 기다림", { who: "총무팀", today: T, now: NOW });
-    expect(one({ ...w, cases: w.cases.map((c) => ({ ...c, endedOn: T })) })).toEqual([["미지급 확인", "끝남"]]);
+  it("옮긴 뒤 남은 할 일이 다른 화면에서 끝나면 끝남을 따른다", () => {
+    const p = pair(), c = { ...p, todos: [...p.todos, td("t9", "정리 확인", { fromEntry: "b" })] }, w = moveCard(c, card(c), "회신 기다림", { who: "총무팀", today: T, now: NOW });
+    expect(one(w)).toEqual([["미지급 확인", "회신 기다림"]]);
+    expect(one({ ...w, todos: w.todos.map((t) => (t.id === "t9" ? { ...t, doneOn: T, doneAt: LATER, updatedAt: LATER } : t)) })).toEqual([["미지급 확인", "끝남"]]);
   });
   it("결과가 적힌 건을 다시 회신 기다림으로 옮기면 「넣기」 뒤에도 남고, 그 뒤 결과를 적은 일지가 생기면 끝남", () => {
-    const c = kase({ detail: { result: "찾아서 정리" } });
+    const c = pair({ detail: { result: "찾아서 정리" } });
     expect(one(c)).toEqual([["미지급 확인", "끝남"]]);
     const w = put(moveCard(c, card(c), "회신 기다림", { who: "총무팀", today: T, now: NOW }));
     expect(one(w)).toEqual([["미지급 확인", "회신 기다림"]]);
-    const x = { ...w, entries: [...w.entries, en("z", T, "마무리", { caseId: "c1", createdAt: "2099-03-10T05:00:00Z", detail: { result: "회신 받아 정리" } })] };
+    const x = linked({ ...w, entries: [...w.entries, en("z", T, "마무리", { createdAt: "2099-03-10T05:00:00Z", detail: { result: "회신 받아 정리" } })] }, "b", "z");
     expect(one(x)).toEqual([["미지급 확인", "끝남"]]);
   });
   it("두 창에서 같은 줄을 넣어도 일지는 한 건", () => {
@@ -138,7 +140,8 @@ describe("되돌리기·기록과 어긋남·두 창(검토 2026-12-25)", () => 
     }
   });
   it("답을 옮길 때 「직접 쓴 일지에 묶음」도 함께 옮긴다: 완료를 풀어도 직접 쓴 일지는 지우지 않는다", () => {
-    const w = finishTodo({ ...wl, entries: [en("k", T, "직접 쓴 일지")] }, "t1", T, NOW), kept = mergeDone(put(w), "t1", "k", "2099-03-10T04:00:00Z"), ed = editTodo(w, "t1", { title: "고침" }, "2099-03-10T05:00:00Z");
+    const w = finishTodo({ ...wl, entries: [en("k", T, "직접 쓴 일지")] }, "t1", T, NOW), p = put(w),
+      kept: Worklog = { ...p, entries: p.entries.map((e) => (e.id === "k" ? e : { ...e, deleted: true as const, updatedAt: "2099-03-10T04:00:00Z" })), todos: p.todos.map((x) => ({ ...x, entryId: "k", bound: true as const, updatedAt: "2099-03-10T04:00:00Z" })) }, ed = editTodo(w, "t1", { title: "고침" }, "2099-03-10T05:00:00Z");
     for (const m of [mergeWorklog(kept, ed), mergeWorklog(ed, kept)]) {
       expect(m.todos[0]).toMatchObject({ entryId: "k", bound: true });
       expect(reopenTodo(m, "t1", "2099-03-10T06:00:00Z").entries.find((e) => e.id === "k")!.deleted).toBeUndefined();
