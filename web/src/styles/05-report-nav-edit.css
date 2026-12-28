@@ -38,6 +38,7 @@
 .ed-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .ed-field label.ed-check { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 14px; min-height: 40px; }
 .ed-field input:not([type="checkbox"]), .ed-field select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 10px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
+.ed-field input[type="file"] { padding: 6px 10px; }
 .ed-field .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
 .ed-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .ed-btns .primary { background: #1f2731; color: #fff; border-color: #1f2731; }
