@@ -210,7 +210,7 @@ function depAdjustment(st: Statements, assets: DepAsset[], scope: Scope): Adjust
     id: "depreciation", name: "감가상각비(승용차 말고 다른 자산)", plain: "자산마다 내용연수로 정한 한도까지만 올해 비용이고, 넘게 상각한 몫은 뒤 해에 한도가 남을 때 비용이 됩니다.",
     // 한도는 정액으로 셌다. 장부의 상각 방법(정액·정률)을 알 수 없으므로 넘는 몫은 예상에 넣지 않고 확인을 받는다(정률이면 한도가 더 큼, 법인세법 시행령 26조).
     amount: add, include: add <= 0, status: add > 0 ? "확인 필요" : "넣음",
-    why: `${scope.yearEnd ? "한 해" : `1~${st.months}월`} 자산별 장부 상각비와 세법 한도(정액으로 셈): ${rows.join(", ")}.${add > 0 ? " 장부가 정률법이면 한도가 더 커서 넘지 않을 수 있어 법인세 예상에는 넣지 않았습니다(세무사 확인)." : ""}`,
+    why: `${scope.yearEnd ? "한 해" : `1~${st.months}월`} 자산별 장부 상각비와 세법 한도(정액으로 셈): ${rows.join(", ")}.${add > 0 ? "\n장부가 정률법이면 한도가 더 커서 넘지 않을 수 있어 법인세 예상에는 넣지 않았습니다(세무사 확인)." : ""}`,
     ref: { law: "법인세법", jo: 23 }, lines: [],
     side: [{ key: "depreciation", name: "감가상각비(승용차 말고 다른 자산)", plain: "자산 종류별 내용연수로 정한 한도까지 비용", book: b, tax: t, diff: add, nature: "다음 해로 넘어감",
       carry: { open: 0, openFrom: NO_PRIOR, add, use: 0, close: add } }],

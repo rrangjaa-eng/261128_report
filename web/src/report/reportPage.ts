@@ -499,8 +499,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { model: raw, st } = picksOf(base, data);
     if (!raw) { el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>자료 없음</b> · ${asOf}` }), ""); return; }
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
-    const past = yp ? `<p class="meta no-print report-past">${say(`${yp}년 장부로 재계산한 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 항목은 비웁니다.${arch.year?.[yp] ? ` 당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
-      : raw.past ? `<p class="meta no-print report-past">${say(`${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 재계산한 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 항목은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
+    const past = yp ? `<p class="meta no-print report-past">${say(`${yp}년 장부로 재계산한 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 항목은 비웁니다.${arch.year?.[yp] ? `\n당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
+      : raw.past ? `<p class="meta no-print report-past">${say(`${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 재계산한 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 항목은 비웁니다.${arch.month?.[raw.lastMonth.month] ? `\n당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
       : ch.week ? weekNote(ch.week, captures) : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;

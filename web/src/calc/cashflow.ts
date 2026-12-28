@@ -614,7 +614,7 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
     return { month, inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0), endBalance: ds.at(-1)!.balance, expectedOut: sumExpected(expected, `${month}01`, endOfMonth(month)), expectedIn: sumExpected(expected, `${month}01`, endOfMonth(month), "in") };
   });
   const excluded = [
-    ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 알 수 없습니다.${(t.estimate ?? t.accrued) !== undefined ? ` ${t.estimate !== undefined ? "어림한" : "지금까지 쌓인"} ${wonT((t.estimate ?? t.accrued)!)}은 예상 출금으로만 보입니다.` : ""}` })),
+    ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 알 수 없습니다.${(t.estimate ?? t.accrued) !== undefined ? `\n${t.estimate !== undefined ? "어림한" : "지금까지 쌓인"} ${wonT((t.estimate ?? t.accrued)!)}은 예상 출금으로만 보입니다.` : ""}` })),
     ...tax.items.filter((t) => t.status === "check").map((t) => ({ id: t.id, reason: `${t.period} 세금이 자금계획의 원전표로 못 연결된 지급 줄(${(t.candidates ?? []).join(", ")})에 들어 있을 수 있어 더하지 않았습니다. 확인 필요.` })),
     ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 알 수 없어 반영하지 않았습니다.` })),
   ];

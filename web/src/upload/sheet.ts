@@ -1,6 +1,6 @@
 // 자료 › 엑셀 올리기·백업(#data/upload) 표 한 장(승인 목업 2026-12-27): 엑셀 올리기 여섯 줄 · 백업과 되돌리기 세 줄. 그리기만 한다.
 // 올린 분개장을 계산에 쓰는지는 calc/excelJournal.ts(main.ts excelNotes)가, 올려야 하는 파일은 점검(rows 의 _upload)이 정한다. 움직임은 upload/ui.ts.
-import { say, sayHtml } from "../calc/how";
+import { linesOf, say, sayHtml } from "../calc/how";
 import type { Captures } from "../localstore";
 import { describePoint, type SavedPoint } from "../backup/saved";
 import { CARD_EXCEL } from "../calc/recurring";
@@ -67,7 +67,7 @@ export function renderUpload(v: UploadView): string {
     const each = n > 1 && k !== "card" && !v.readOnly;
     const files = n ? `<table><thead><tr><th>${k === "card" ? "받은 때" : "올린 때"}</th><th>파일</th><th class="n">줄 수</th>${each ? "<th></th>" : ""}</tr></thead><tbody>${ps.map(([f, p]) => `<tr><td>${esc(seoulWhen(p.at) ?? p.at)}</td><td>${k === "card" ? "위하고에 올린 엑셀" : esc(f)}</td><td class="n">${cnt(p.rows.length)}</td>${each ? act(`<button type="button" class="btn sm" data-up-del="${k}" data-file="${esc(f)}">이 파일만 지우기</button>`) : ""}</tr>`).join("")}</tbody></table>` : "<p>아직 없습니다.</p>";
     const hint = k === "card" ? "위하고 신용카드에서 엑셀로 올린 롯데카드 이용내역입니다. 「자료 수집」을 누르면 함께 받습니다."
-      : `파일 종류는 머리글로 알아봅니다: ${KINDS[k].need}.${k === "upload_old_projects" ? ` ${OLD_PATH}` : " 같은 이름의 파일을 다시 올리면 새것으로 바뀝니다."}`;
+      : `파일 종류는 머리글로 알아봅니다: ${KINDS[k].need}.${k === "upload_old_projects" ? ` ${OLD_PATH}` : "\n같은 이름의 파일을 다시 올리면 새것으로 바뀝니다."}`;
     return pair(k, `<td>${caret(name, k)}</td>${tTd("언제 쓰나", use)}${dTd("마지막", n ? esc(seoulWhen(ps[0]![1].at) ?? "") : "")}${nTd("줄 수", n ? cnt(rowsOf(ps)) : "")}<td class="wy">${say(state)}</td>${act(btns)}`,
       COLS, `${files}<p class="meta">${say(hint)}</p>`, ` data-up="${k}"`, need.some((l) => l.k === k) ? "nd" : "");
   };
@@ -87,5 +87,5 @@ export function renderUpload(v: UploadView): string {
     : v.extension === null ? ["확장 프로그램을 확인하고 있습니다", ""]
     : v.extension ? ["지금 올릴 파일은 없습니다", "롯데카드만 위하고에 올리고, 나머지는 자동으로 받고 있습니다. 자동으로 못 받을 때만 여기서 올립니다."]
     : ["확장 프로그램이 없어 자동으로 받지 못합니다", "급하면 위하고에서 내려받은 엑셀(.xlsx)을 여기서 올리세요."];
-  return sheetBox(UPLOAD_SHEET, [{ k: "up", name: "올리기와 백업", title: title!, lead: v.readOnly ? lead! : `${lead} ${drop}`.trim(), html }], `<button type="button" class="btn pri" data-up-pick=""${off}>파일 고르기</button>`, "");
+  return sheetBox(UPLOAD_SHEET, [{ k: "up", name: "올리기와 백업", title: title!, lead: v.readOnly ? lead! : linesOf(lead, drop), html }], `<button type="button" class="btn pri" data-up-pick=""${off}>파일 고르기</button>`, "");
 }

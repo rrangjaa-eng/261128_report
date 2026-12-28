@@ -89,7 +89,7 @@ ${pastHtml}
 ${wehagoHtml}
 <h4 data-sec="잉여금 할 일">할 일과 효과</h4>
 <ol class="notes">${todos.map((t) => `<li>${say(t)}</li>`).join("")}</ol>
-<p class="meta">${sayHtml(`<a href="#closing/vals/dv_big">배당 판단에 쓰는 값</a>${a.missing.length ? ` 가운데 꼭 넣을 값 ${cnt(a.missing.length)}개가 비어 있습니다.` : "은 「정한 값」에서 고칩니다."} 자본금·이익준비금·당기순이익·차입금 만기와 연장 여부·최소 보유현금은 장부와 자금 화면 값을 그대로 씁니다.`)}</p>
+<p class="meta">${sayHtml(`<a href="#closing/vals/dv_big">배당 판단에 쓰는 값</a>${a.missing.length ? `\n가운데 꼭 넣을 값 ${cnt(a.missing.length)}개가 비어 있습니다.` : "은 「정한 값」에서 고칩니다."} 자본금·이익준비금·당기순이익·차입금 만기와 연장 여부·최소 보유현금은 장부와 자금 화면 값을 그대로 씁니다.`)}</p>
 <details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(surplusChoices(y).length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${surplusChoices(y).map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${say(g)}</td><td class="lbl">${say(w)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-steps"><summary>결산 때 처리 순서 ${steps.length}단계</summary><ol class="notes">${steps.map(([w, t]) => `<li><b>${esc(w)}</b> · ${say(t)}</li>`).join("")}</ol></details>
 <details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${cnt(ARTICLE_RULES.length)}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${say(p)}</td></tr>`).join("")}</tbody></table></div></details>

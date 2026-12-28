@@ -80,5 +80,9 @@ describe("이어 쓴 글은 문장마다 한 줄", () => {
     expect(sayHtml("하나입니다. 둘입니다.")).toBe("하나입니다. 둘입니다.");
     const once = sayHtml(`${a} 둘입니다.`);
     expect(sayHtml(once)).toBe(once);
+    // 태그 안의 줄바꿈에서는 나누지 않고, 이미 줄로 그린 글이 섞여도 나머지는 나눈다(코드 검토 2026-12-28)
+    const tagged = `<b title="하나\n둘">${"가".repeat(40)}\n${"나".repeat(40)}</b>`;
+    expect(sayHtml(tagged)).toBe(tagged);
+    expect(sayHtml([once, `${a} 셋입니다.`])).toBe(`<span class="say"><span>${once}</span> <span>${a}</span> <span>셋입니다.</span></span>`);
   });
 });

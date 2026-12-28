@@ -25,7 +25,7 @@ const SIDES = ["입금", "출금", "입금·출금 모름"] as const;
 const goneWhy = (r: ChangeRow): string => r.gone === "입출금됨" ? `${mdKo(r.goneOn!)} 통장${r.dir === "in" ? "에 들어와" : "에서 나가"} 예정에서 빠졌습니다.`
   : r.gone === "취소 추정" ? "예정에서 빠졌고 원전표도 장부에 없어 취소된 것으로 봅니다."
   : r.gone === "아직 안 나감" ? "예정에서 빠졌는데 장부에는 원전표만 있고 입출금이 없습니다."
-  : `예정에서 빠졌는데 까닭을 정하지 못했습니다. ${r.note}`;
+  : `예정에서 빠졌는데 까닭을 정하지 못했습니다.\n${r.note}`;
 const pastWhy = (r: ChangeRow) => `예정일이 지났${r.dir ? `는데 아직 ${r.dir === "in" ? "들어오지" : "나가지"} 않았습니다` : "습니다"}.`;
 const lost = (r: ChangeRow) => r.kind === "없어짐" && (r.gone === "모름" || r.gone === "아직 안 나감");
 
@@ -101,13 +101,13 @@ function firstSpan(c: PlanCtx): Span {
   const n = (k: string) => rows.filter((r) => has(r, k)).length, changed = rows.filter((r) => r.kind.endsWith("바뀜")).length;
   const goneN = (["입출금됨", "아직 안 나감", "취소 추정", "모름"] as const).map((k) => [k === "모름" ? "미확인" : k, rows.filter((r) => r.gone === k).length] as const).filter(([, v]) => v).map(([k, v]) => `${k} ${cnt(v)}`).join(", ");
   const mon = mondayOf(c.today), ym = c.today.slice(0, 6), when = (r: ChangeRow) => [r.lastDay >= mon ? "week" : "", r.lastDay.slice(0, 6) === ym ? "month" : ""].filter(Boolean);
-  const tr = rows.map((r) => { const x = `f-${r.key}`, why = r.kind === "새로 생김" ? `기록을 남긴 뒤 새로 잡혔습니다.${r.times ? " 그 뒤 바뀌었습니다." : ""}` : r.kind === "없어짐" ? goneWhy(r) : movedWhy({ date: r.firstDate!, amount: r.firstAmt! }, { date: r.nowDate!, amount: r.nowAmt! });
+  const tr = rows.map((r) => { const x = `f-${r.key}`, why = r.kind === "새로 생김" ? `기록을 남긴 뒤 새로 잡혔습니다.${r.times ? "\n그 뒤 바뀌었습니다." : ""}` : r.kind === "없어짐" ? goneWhy(r) : movedWhy({ date: r.firstDate!, amount: r.firstAmt! }, { date: r.nowDate!, amount: r.nowAmt! });
     return pair(esc(x), `${nameCell(r, x)}${dTd("바뀐 것", kindWord(r))}${dTd("처음 날짜", d(r.firstDate))}${dTd("지금 날짜", d(r.nowDate))}${nTd("처음 금액", amt(r.firstAmt))}${nTd("지금 금액", amt(r.nowAmt), " tot")}${dTd("바뀐 횟수", r.times && r.kind !== "없어짐" ? `${cnt(r.times)}번` : "")}${dTd("마지막 바뀐 날", d(r.lastDay))}<td class="wy">${say(why)}</td>`, 9, steps(r, y),
       attrsOf(r, keysOf(r), when(r), { times: r.times, last: r.lastDay }), "kid"); }).join("");
   const html = wrap("chg-first", { sort: ["last", -1], chips: [{ k: "all", label: "전체", n: rows.length }, ...KINDS.map(([k, label]) => ({ k, label, n: n(k) }))], group: { label: "마지막 바뀐 때", options: [["week", "이번 주"], ["month", "이번 달"]] } }, `<td></td>`.repeat(7) + `<td class="wy"></td>`,
     `<table class="csh csh-t csh-chg csh-chg2"><thead><tr>${th(ftSort("거래처", "name", 1))}${th("바뀐 것", "d")}${th(ftSort("처음 날짜", "was", 1), "d")}${th(ftSort("지금 날짜", "now", 1), "d")}${th(ftSort("처음 금액", "wasA"), "n")}${th(ftSort("지금 금액", "nowA"), "n tot")}${th(ftSort("바뀐 횟수", "times"), "d")}${th(ftSort("마지막 바뀐 날", "last"), "d")}${th("달라진 까닭", "wy")}</tr></thead><tbody>${tr}</tbody></table>`);
   return { k: "first", name: "처음 계획과 견주기", title: `처음 적힌 계획과 달라진 것 ${cnt(rows.length)}건`,
-    lead: `날짜나 금액이 바뀐 것 ${cnt(changed)}건, 신규 ${cnt(n("new"))}건, 삭제됨 ${cnt(n("gone"))}건${goneN ? `(${goneN})` : ""}입니다.${c.log.from ? ` ${shortDate(seoulDay(c.log.from), y)}부터 남긴 기록과 ${shortDate(seoulDay(c.now.at), y)}에 받은 자금계획을 견줍니다.` : ""}`,
+    lead: `날짜나 금액이 바뀐 것 ${cnt(changed)}건, 신규 ${cnt(n("new"))}건, 삭제됨 ${cnt(n("gone"))}건${goneN ? `(${goneN})` : ""}입니다.${c.log.from ? `\n${shortDate(seoulDay(c.log.from), y)}부터 남긴 기록과 ${shortDate(seoulDay(c.now.at), y)}에 받은 자금계획을 견줍니다.` : ""}`,
     html: rows.length ? html : `<p class="meta">처음 기록과 달라진 줄이 없습니다.</p>` };
 }
 

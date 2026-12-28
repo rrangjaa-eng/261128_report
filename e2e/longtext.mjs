@@ -19,8 +19,8 @@ const ROUTES = ["today", "today/month", "today/todo", "log", "log/report", "mone
   "closing/fs", "closing/law", "closing/tax", "closing/credits", "closing/cash", "closing/credit", "closing/budget", "closing/pay", "closing/vals", "data", "data/sources", "data/checks", "data/upload", "data/docs", "reports", "report/week", "report/month", "mgmt/week", "mgmt/month"];
 /** 그대로 두는 글과 까닭. 새 글을 여기에 넣어 지나가게 하지 말고, 만드는 쪽에서 줄로 나눈다(calc/how.ts linesOf·howRows). */
 const KEEP = {
-  ".kdoc, .report-doc": "대표 보고서·업무 보고 문서(인쇄 양식)",
-  ".csh-rq td.t": "지급 요청에 사람이 적은 내용(원문)",
+  ".kdoc:not(.mgdoc)": "대표 보고서·업무 보고 문서(인쇄 양식)",
+  ".csh-rq td.t, .mgdoc td.raw": "지급 요청에 사람이 적은 내용과 본인이 고친 값(원문)",
   "#report-edits": "본인이 고친 보고서 글의 원래 값과 고친 값",
   "#data-foot": "자료마다 받은 때를 이은 기준 시각 줄",
 };
@@ -40,6 +40,12 @@ const scan = ({ keep, limit }) => {
     const flush = () => { const s = t.replace(/\s+/g, " ").trim(); t = ""; const many = (s.match(/[가-힣)」]\.(?=\s)/g) ?? []).length > 0, words = s.split(/, | · /); if (!many && words.length > 3 && s.length / words.length < 20) return; if (s.length > (many ? limit.many : limit.one)) out.push([at(e), s]); };
     const walk = (n) => { for (const c of n.childNodes) { if (c.nodeName === "BR") flush(); else if (c.nodeType === 3) t += c.data; else if (inline(c)) walk(c); else if (c.nodeType === 1) flush(); } };
     walk(e); flush();
+  }
+  // 줄로 나눈 글이 제 칸 밖으로 나가 옆 글자와 겹치는 곳.
+  for (const e of document.querySelectorAll(".say > span, .ln")) {
+    const box = e.closest("td, th, li, dd, p"); if (!box || !e.getClientRects().length || e.closest(keep)) continue;
+    const r = document.createRange(); r.selectNodeContents(e);
+    if (r.getBoundingClientRect().right > box.getBoundingClientRect().right + 2) out.push([`칸을 넘음 ${at(box)}`, e.textContent.trim()]);
   }
   return out;
 };

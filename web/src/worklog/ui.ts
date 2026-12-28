@@ -541,7 +541,7 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.leng
             const cur = await store.load(); wl = cur.wl;
             const again = importWorklog(wl, raw, today());
             if (!again.ok) { note = `가져오지 않았습니다: ${again.why}`; render(); return; }
-            await commit(again.wl, `파일에서 일지 ${cnt(again.added.entries)}건을 넣었습니다.${again.replaced.off ? ` 예전 일지 ${cnt(again.replaced.off)}건은 지웠습니다.` : ""}`);
+            await commit(again.wl, `파일에서 일지 ${cnt(again.added.entries)}건을 넣었습니다.${again.replaced.off ? `\n예전 일지 ${cnt(again.replaced.off)}건은 지웠습니다.` : ""}`);
           } catch (e) { note = `가져오지 않았습니다: ${(e as Error).message}`; render(); }
         });
     }
@@ -946,8 +946,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       let next = putEntry(wl, { entry, areaPicked: r.areaPicked, today: t, now });
       if (!was && tid) { next = completeTodoWith(next, tid, entry.id, { date: t, now, ...(r.part ? { carried: true } : {}) }); }
       const put = next.entries.find((e) => e.id === entry.id)!, u = units(next).find((x) => x.entries.some((e) => e.id === entry.id)), conf = u ? confirmedWith(wl, u) : [];
-      const tail = (put.areaCheck ? " 분야를 못 정해 「분야 확인 필요」로 두었습니다. 그 줄을 펼쳐 추천 분야를 누르세요." : "") + (conf.length ? ` 확정한 ${conf.map((c) => `${KIND_LABEL[c.kind]} ${periodLabel(c.kind, c.start, c.end)}`).join(", ")} 보고는 그대로입니다.` : "");
-      await commit(next, (was ? "고쳤습니다." : r.part && tid ? `기록했습니다. 남은 일 「${nextsOf(entry.detail).map((x) => x.what).join("」「")}」을 할 일에 올리고 이 일과 이었습니다.` : `기록했습니다.${!was && tid ? " 할 일도 이 일지로 끝냈습니다." : ""}`) + tail);
+      const tail = (put.areaCheck ? "\n분야를 못 정해 「분야 확인 필요」로 두었습니다. 그 줄을 펼쳐 추천 분야를 누르세요." : "") + (conf.length ? `\n확정한 ${conf.map((c) => `${KIND_LABEL[c.kind]} ${periodLabel(c.kind, c.start, c.end)}`).join(", ")} 보고는 그대로입니다.` : "");
+      await commit(next, (was ? "고쳤습니다." : r.part && tid ? `기록했습니다. 남은 일 「${nextsOf(entry.detail).map((x) => x.what).join("」「")}」을 할 일에 올리고 이 일과 이었습니다.` : `기록했습니다.${!was && tid ? "\n할 일도 이 일지로 끝냈습니다." : ""}`) + tail);
       if (more) { drNote = note; renderDrawer(); } else { closeDrawer(); opts.drawer.saved(note); }
     } else if (f.id === "wl-line-form") {
       ev.preventDefault();

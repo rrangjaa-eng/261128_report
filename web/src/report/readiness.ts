@@ -146,7 +146,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
   // 계산서 미발행: 보고서가 적는 건수·금액과 같은 목록(monthSales.invoicesDue, 판정 calc/unbilled.ts). 「더 끊을 것」으로 답한 것은 보고서에는 세고 여기서는 묻지 않는다.
   const dueAll = invoiceHeld(m) ? [] : m.monthSales.invoicesDue, more = dueAll.filter((x) => x.more).length;
   const inv = dueAll.filter((x) => !x.more).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)), big = inv[0];
-  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다${more ? `(더 끊을 것으로 답한 ${cnt(more)}곳 제외)` : ""}.${big.amount ? ` 가장 큰 곳은 ${big.client} ${eokT(big.amount)}입니다.` : ""}`] : [];
+  const invNeed = big ? [`계산서를 덜 낸 것으로 보이는 프로젝트가 ${cnt(inv.length)}곳 있습니다${more ? `(더 끊을 것으로 답한 ${cnt(more)}곳 제외)` : ""}.${big.amount ? `\n가장 큰 곳은 ${big.client} ${eokT(big.amount)}입니다.` : ""}`] : [];
 
   const pg = gapToJudge(m), gaps = gapRows(pg), g = gaps[0], tot = gapTotals(gaps), ended = gapDone(pg), waits = gapWait(pg), left = [ended ? `확인이 끝난 ${cnt(ended)}곳` : "", waits ? `계산서나 팀장 승인을 기다리는 ${cnt(waits)}곳` : ""].filter(Boolean), endedNote = left.length ? [`${left.join("과 ")}은 뺐습니다.`] : [];
   return {

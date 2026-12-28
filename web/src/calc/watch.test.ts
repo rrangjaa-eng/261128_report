@@ -550,7 +550,7 @@ describe("확인할 것과 까닭: 주의 줄은 무엇을 확인할지 말하�
   const of = (o: Partial<WatchInput> = {}) => new Map(buildWatch({ ...E, ...o }).rows.map((x) => [x.key, x]));
   it("주의 줄에만 확인할 말이 있다", () => {
     for (const x of of().values()) expect([!!x.say, !x.flag || !!x.why], x.key).toEqual([x.flag === "주의", true]);
-    expect(of().get("sales-conc")).toMatchObject({ say: "매출의 100.0%가 한 거래처에서 나옵니다.", why: "거래처1입니다. 이 거래처는 작년 같은 기간에 100.0%였습니다." });
+    expect(of().get("sales-conc")).toMatchObject({ say: "매출의 100.0%가 한 거래처에서 나옵니다.", why: "거래처1입니다.\n이 거래처는 작년 같은 기간에 100.0%였습니다." });
     expect(of().get("cost-save")).toMatchObject({ say: "매출보다 빨리 늘어난 계정이 1개 있습니다.", why: "지급수수료입니다." });
   });
   it("숫자가 비면 까닭을 적는다", () => {
@@ -653,7 +653,7 @@ describe("「주의」의 까닭은 문장이 아니라 칸에 나눠 담은 값
   it("가장 큰 거래처가 작년과 다르면 까닭의 작년 비율이 이 거래처 것임을 적는다(작년 칸은 작년에 가장 컸던 곳)", () => {
     const sale = (d: string, v: number, t: string) => r(d, "41200", "용역매출", 0, v, t);
     const q = buildWatch({ ...N, founded: null, lines: normalizeJournal([sale("20260110", 800, "1"), sale("20260110", 200, "2")]).lines, prevLines: normalizeJournal([sale("20250110", 100, "1"), sale("20250110", 900, "2")]).lines, year: "2026", from: 1, to: 1 }).rows.find((x) => x.key === "sales-conc")!;
-    expect([q.prev, q.why]).toEqual([0.9, "거래처1입니다. 이 거래처는 작년 같은 기간에 10.0%였습니다."]);
+    expect([q.prev, q.why]).toEqual([0.9, "거래처1입니다.\n이 거래처는 작년 같은 기간에 10.0%였습니다."]);
   });
   it("작년 인건비가 마이너스면 없었다고 적지 않는다", () => {
     const x = make([P("20260210", "80200", "직원급여(판)", 1000, "", "")], [P("20250210", "80200", "직원급여(판)", -500, "", "")]);

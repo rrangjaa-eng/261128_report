@@ -6,7 +6,7 @@ import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, TradeRow, Won } from "./model";
 import { teamGp } from "../calc/teamprofit";
 import { howTable, sayHtml, say, type How } from "../calc/how";
-import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
+import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
 import { expectedCarry, invoiceHeld, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, spareCash, withExpected, ledgerRevenue, ledgerCost, lowestDay } from "./derive";
 import { marginRatio } from "../calc/profit";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
@@ -132,7 +132,7 @@ function runCash(opening: Won, rows: CashRow[], spans: { from: string; to: strin
 }
 
 function cashTable(sp: CashSpan, head: string, endRef: string | null, open = false): string {
-  const rows = sp.lines.map(({ row, bal }) => `<tr><td class="nowrap">${md(row.date)}</td><td>${row.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(row.label)}<span class="sub">${esc(row.src)}</span></td>${n(row.kind === "들어옴" ? amt(row.amount) : "")}${n(row.kind === "나감" ? amt(row.amount) : "")}${n(bal == null ? "" : amt(bal))}</tr>`);
+  const rows = sp.lines.map(({ row, bal }) => `<tr><td class="nowrap">${md(row.date)}</td><td>${row.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td class="raw">${esc(row.label)}<span class="sub">${esc(row.src)}</span></td>${n(row.kind === "들어옴" ? amt(row.amount) : "")}${n(row.kind === "나감" ? amt(row.amount) : "")}${n(bal == null ? "" : amt(bal))}</tr>`);
   const endCell = endRef ? fig(endRef, sp.end) : amt(sp.end);
   return `<details class="mg-fold"${open ? " open" : ""}><summary><span>${head}</span><span class="mg-sum">들어올 ${amt(sp.in)} · 나갈 ${amt(sp.out)} · 끝 잔액 ${amt(sp.end)}</span></summary>${g(["날짜", "구분", "내용", "입금 예정|n", "출금 예정|n", "그날 끝 잔액|n"], rows, `<tr><th colspan="3">${cnt(sp.lines.length)}건 · 끝 잔액</th>${n(amt(sp.in))}${n(amt(sp.out))}${n(endCell)}</tr>`)}</details>`;
 }
@@ -178,8 +178,8 @@ function basis(idx: number, id: string, title: string, body: () => string, text:
   } finally { cur = up; }
   Object.assign(b, { asks: [], ...text(b) });
   built?.push(b);
-  const asks = b.asks.length ? `<dl class="mg-asks">${b.asks.map(([q, a]) => `<dt>물으시면 「${q}」</dt><dd>${a}</dd>`).join("")}</dl>` : "";
-  b.html = `<aside class="mg-say no-print"><p class="mg-say-h">대표님께 이렇게 설명</p><p>${b.say}</p>${asks}</aside>${out}`;
+  const asks = b.asks.length ? `<dl class="mg-asks">${b.asks.map(([q, a]) => `<dt>물으시면 「${q}」</dt><dd>${sayHtml(a)}</dd>`).join("")}</dl>` : "";
+  b.html = `<aside class="mg-say no-print"><p class="mg-say-h">대표님께 이렇게 설명</p><p>${sayHtml(b.say)}</p>${asks}</aside>${out}`;
   return `<section class="mg-basis" id="mgb-${id}" data-basis="${id}">${sub(idx, title, b.html)}</section>`;
 }
 /** 근거 묶음 하나만(현황 확인표 행 → 오른쪽 서랍). 문서에 그린 그대로. */
@@ -197,6 +197,8 @@ function pick(key: string, label: string, amount: Won): string {
 }
 
 /** 건별 줄의 계산 방법: 좁은 칸에 끼지 않게 그 줄 바로 아래 온 너비 줄에 둔다. 고른 것만 인쇄할 때는 앞 줄을 따른다(CSS .mg-how). */
+/** 표 밑 풀이. 이 문서는 본인이 보므로 긴 것은 문장마다 한 줄. */
+const remark = (s: string): string => `<p class="remark">${sayHtml(`※ ${s}`)}</p>`;
 const howLine = (h: How | undefined, cols: number): string => (h?.length ? `<tr class="mg-how"><td colspan="${cols}">${howTable(h)}</td></tr>` : "");
 
 const biggest = <T extends { amount: Won }>(xs: T[]) => xs.reduce<T | undefined>((a, x) => (!a || x.amount > a.amount ? x : a), undefined);
@@ -217,7 +219,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
     const qcell = q ? `${esc(q.requester)} ${md(q.date)}<span class="sub">요청 ${amt(q.amount)}${q.amount !== p.amount ? " <b>금액 다름</b>" : ""}</span>` : `<b>요청서 없음</b>`;
     const pname = pr ? m.projects.find((x) => x.id === pr.code)?.name ?? pr.name : "";
     const proj = pr ? `${pjT(esc(pname), pname)}<span class="sub">${esc(pr.code)}</span>` : "";
-    return `<tr${pick(p.id, `${esc(p.client)}${pname ? ` · ${esc(pname)}` : ""}`, p.amount)}><td class="c">${i + 1}</td><td class="cl">${clT(ref(payRef(p.id), esc(p.client)), p.client)}<span class="sub">${src}</span></td><td class="pj">${proj}${edMark(m, kind, key, "project")}</td><td>${esc(cut(what))}${edMark(m, kind, key, "what")}</td><td>${qcell}</td>${n((withFig ? fig(payRef(p.id), p.amount) : amt(p.amount)) + edMark(m, kind, key, "amount", "drop"))}</tr>`;
+    return `<tr${pick(p.id, `${esc(p.client)}${pname ? ` · ${esc(pname)}` : ""}`, p.amount)}><td class="c">${i + 1}</td><td class="cl">${clT(ref(payRef(p.id), esc(p.client)), p.client)}<span class="sub">${src}</span></td><td class="pj">${proj}${edMark(m, kind, key, "project")}</td><td class="raw">${esc(cut(what))}${edMark(m, kind, key, "what")}</td><td>${qcell}</td>${n((withFig ? fig(payRef(p.id), p.amount) : amt(p.amount)) + edMark(m, kind, key, "amount", "drop"))}</tr>`;
   };
   const cols = ["번호", "거래처·근거", "프로젝트", "내용", "지급요청서", "금액|n"];
   const total = sumOf(pays);
@@ -229,7 +231,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
     () => {
       const big = biggest(pays);
       return { sum: `${cnt(pays.length)}건 ${wonT(total)}`,
-        say: `이번 ${day(m.fourWeeks.payDate)} 출금은 <b>${cnt(pays.length)}건, ${eokT(total)}</b>입니다. 위하고 자금계획에 이날 지급으로 잡힌 건과, 자금 화면에서 체크한 인트라넷 지급요청을 더했습니다.${big ? ` 가장 큰 건은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}`,
+        say: `이번 ${day(m.fourWeeks.payDate)} 출금은 <b>${cnt(pays.length)}건, ${eokT(total)}</b>입니다. 위하고 자금계획에 이날 지급으로 잡힌 건과, 자금 화면에서 체크한 인트라넷 지급요청을 더했습니다.${big ? `\n가장 큰 건은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}`,
         asks: [ask("이 건은 무엇 때문에 나가나요?", "「내용」 칸이 지급 내용, 「지급요청서」 칸이 요청자·요청일입니다. 원문은 인트라넷 지급요청에서 같은 요청 번호로 찾습니다."),
           ...(noReq ? [ask("요청서 없음은 무엇인가요?", `자금계획에는 있지만 짝지은 인트라넷 지급요청서가 없는 ${cnt(noReq)}건입니다. 「거래처·근거」 칸의 자금계획 번호(거래처코드-날짜번호)로 위하고 전표를 찾습니다.`)] : [])] };
     }) +
@@ -262,10 +264,10 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
     const big = groups[0];
     return { sum: `${cnt(groups.length)}개 ${wonT(total)}`,
       say: groups.length
-        ? `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 <b>${cnt(groups.length)}개 프로젝트, ${eokT(total)}</b>입니다. 남은 예산 = 예산 − 장부 원가 − 장부에 아직 없는 지급 요청이고, 부가세를 더했습니다.${big ? ` 가장 큰 곳은 ${esc(big.code)} ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""} 어림값이라 잔액에는 넣지 않았습니다.`
+        ? `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 <b>${cnt(groups.length)}개 프로젝트, ${eokT(total)}</b>입니다. 남은 예산 = 예산 − 장부 원가 − 장부에 아직 없는 지급 요청이고, 부가세를 더했습니다.${big ? `\n가장 큰 곳은 ${esc(big.code)} ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""} 어림값이라 잔액에는 넣지 않았습니다.`
         : `${span} 프로젝트 남은 예산에서 나갈 것으로 어림한 원가는 없습니다. 정산이 끝났거나(팀장·관리팀 승인) 남은 예산이 0인 프로젝트는 넣지 않습니다.`,
       asks: [ask("예산은 무엇인가요?", "인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽입니다. 실행가는 나중에 채워지는 경우가 있어 둘 중 큰 값을 씁니다."),
-        ask("언제 나가나요?", "「나갈 날」 칸입니다. 행사일 뒤 장부에서 프로젝트 원가가 실제로 나간 달(중앙값)의 마지막 금요일로 잡았고, 줄마다 「계산」 칸에 식을 적었습니다."),
+        ask("언제 나가나요?", "「나갈 날」 칸입니다. 행사일 뒤 장부에서 프로젝트 원가가 실제로 나간 달(중앙값)의 마지막 금요일로 잡았고, 줄 바로 아래에 식을 적었습니다."),
         ask("예산을 넘으면요?", "예산은 어림값이라 넘는지 따지지 않습니다. 남은 예산이 0 이하면 예상 출금도 없습니다.")] };
   });
 }
@@ -282,7 +284,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
       (Math.abs(acc - fw.opening) < 0.5 ? remark(`출발 잔액 ${wonT(fw.opening)} = 계좌 합계.`) : remark(`<span class="warn">출발 잔액 ${wonT(fw.opening)}이 계좌 합계와 ${wonT(fw.opening - acc)} 다름.</span>`))
     : `<p class="plain">${sayHtml(`계좌별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
   () => ({ sum: `${wonT(fw.opening)}`,
-    say: `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? ` 계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
+    say: `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? `\n계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
     asks: [ask("어디 잔액인가요?", "장부(위하고 시산표)의 예금 계좌별 잔액입니다. 정기예금은 따로 둡니다.")] })));
   // 나. 날짜별 자금계획 + 금요일 출금
   const rows: CashRow[] = fw.plan
@@ -307,10 +309,10 @@ function weekCash(m: ReportModel, st: ViewState): string {
   const lowE = pj.lowExp;
   const lowV = r.low.balance;   // 대표 보고는 확정분(그래프·표와 같은 값, 사용자 2026-12-04)
   parts.push(basis(1, "w-weeks", "날짜별 입금·출금 예정(자금계획 + 확실한 예상)", () => tbl() +
-    remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${wonT(r.low.balance)}${exp.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${wonT(lowE.balance)}` : ""} → 대표 보고 금액 ${figT("fw-low", lowV)}.${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}.` : ""}` +
+    remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${wonT(r.low.balance)}.${exp.length ? `\n예상까지 넣으면 ${md(lowE.date)} ${wonT(lowE.balance)}.` : ""}\n대표 보고 금액 ${figT("fw-low", lowV)}.${m.minCash ? `\n최소 보유현금 ${wonT(m.minCash)}.` : ""}` +
       (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${cnt(flowGap.length)}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : "")),
   () => ({ sum: `가장 적은 잔액 ${md(r.low.date)} ${wonT(lowV)}`,
-    say: `앞으로 4주 동안 위하고 자금계획의 입금·출금 예정과 확실한 예상(지급 요청·고정 지출·카드 대금·세금 등)을 날짜순으로 더했습니다. 잔액이 가장 적은 날은 <b>${md(r.low.date)}, ${eokT(lowV)}</b>입니다.${m.minCash ? ` 최소 보유현금 ${eokT(m.minCash)}${spareCash(lowV, m.minCash) < 0 ? "보다 적습니다" : "보다 많습니다"}.` : ""}${exp.length ? ` 어림 예상까지 넣으면 ${md(lowE.date)} ${eokT(lowE.balance)}입니다.` : ""}`,
+    say: `앞으로 4주 동안 위하고 자금계획의 입금·출금 예정과 확실한 예상(지급 요청·고정 지출·카드 대금·세금 등)을 날짜순으로 더했습니다. 잔액이 가장 적은 날은 <b>${md(r.low.date)}, ${eokT(lowV)}</b>입니다.${m.minCash ? `\n최소 보유현금 ${eokT(m.minCash)}${spareCash(lowV, m.minCash) < 0 ? "보다 적습니다" : "보다 많습니다"}.` : ""}${exp.length ? `\n어림 예상까지 넣으면 ${md(lowE.date)} ${eokT(lowE.balance)}입니다.` : ""}`,
     asks: [ask("주마다 끝 잔액은요?", "주마다 펼친 표의 맨 아래 「끝 잔액」입니다. 대표 보고 4주 표와 같은 값입니다."),
       ask("어림 예상은 왜 따로인가요?", "프로젝트 남은 예산·미수 입금은 날짜·금액이 어림값이라 잔액에 넣지 않고 아래 묶음에 따로 적었습니다.")] })));
   parts.push(budgetBasis(m, 2, "w-budget", roughAll, "4주 안"));
@@ -344,7 +346,7 @@ function receivables(m: ReportModel, pre: string): string {
   () => {
     const old = od.reduce<(typeof od)[number] | undefined>((x, r) => (!x || r.daysLate > x.daysLate ? r : x), undefined);
     return { sum: `${cnt(od.length)}건 ${wonT(sumOf(od))}`,
-      say: od.length ? `입금 예정일이 지났는데 아직 들어오지 않은 외상매출금은 <b>${cnt(od.length)}건, ${eokT(sumOf(od))}</b>입니다.${old ? ` 가장 오래된 건은 ${esc(old.client)} ${eokT(old.amount)}로 ${cnt(old.daysLate)}일 지났습니다.` : ""}` : "입금 예정일이 지난 외상매출금은 없습니다.",
+      say: od.length ? `입금 예정일이 지났는데 아직 들어오지 않은 외상매출금은 <b>${cnt(od.length)}건, ${eokT(sumOf(od))}</b>입니다.${old ? `\n가장 오래된 건은 ${esc(old.client)} ${eokT(old.amount)}로 ${cnt(old.daysLate)}일 지났습니다.` : ""}` : "입금 예정일이 지난 외상매출금은 없습니다.",
       asks: [ask("입금 예정일은 어떻게 정했나요?", "자금계획의 입금 예정일입니다. 자금계획에 없으면 그 거래처가 지금까지 입금해 온 평균 날 수로 어림했습니다."),
         ask("근거는요?", "줄마다 「근거 전표」를 펼치면 매출(외상) 전표가 나옵니다. 일부 받은 건은 받은 만큼 뺀 금액입니다.")] };
   });
@@ -376,7 +378,7 @@ function salesBasis(m: ReportModel, idx: number, id: string): string {
   () => {
     const big = biggest(rows.map((t) => ({ ...t, amount: t.month })));
     return { sum: `${cnt(rows.length)}곳 ${wonT(total)}`,
-      say: `${month(s.month)} 매출은 <b>${eokT(total)}</b>이고 거래처 ${cnt(rows.length)}곳에서 나왔습니다.${big ? ` 가장 큰 곳은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}${s.complete ? "" : " 이달은 아직 마감 전이라 더 늘 수 있습니다."}`,
+      say: `${month(s.month)} 매출은 <b>${eokT(total)}</b>이고 거래처 ${cnt(rows.length)}곳에서 나왔습니다.${big ? `\n가장 큰 곳은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}${s.complete ? "" : "\n이달은 아직 마감 전이라 더 늘 수 있습니다."}`,
       asks: [ask("매출 기준은요?", "장부(분개장) 매출 계정에 잡힌 금액입니다. 입금 여부와는 따로입니다.")] };
   });
 }
@@ -391,14 +393,14 @@ function monthInOut(m: ReportModel): string {
   const side = (xs: typeof lm.inItems, word: string, total: Won) => (): BasisText => {
     const big = biggest(xs);
     return { sum: `${cnt(xs.length)}줄 ${wonT(total)}`,
-      say: `${month(lm.month)} ${word} ${eokT(total)}을 거래처(상대 계정)별 ${cnt(xs.length)}줄로 묶었습니다.${big ? ` 가장 큰 줄은 ${esc(big.label)} ${eokT(big.amount)}입니다.` : ""}`,
+      say: `${month(lm.month)} ${word} ${eokT(total)}을 거래처(상대 계정)별 ${cnt(xs.length)}줄로 묶었습니다.${big ? `\n가장 큰 줄은 ${esc(big.label)} ${eokT(big.amount)}입니다.` : ""}`,
       asks: [ask("전표로 볼 수 있나요?", "줄마다 「근거 전표 N줄」을 펼치면 장부 전표(날짜·전표 번호·계정·적요)가 나옵니다. 「근거 전표 줄까지」를 켜고 인쇄하면 전표 줄도 나옵니다.")] };
   };
   return basis(0, "m-flow", `${month(lm.month)} 자금 수지${lm.complete ? "" : "(마감 전)"}`, () => g(["월초 잔액|n", "입금|n", "출금|n", "정기예금 예치(−해지)|n", "월말 잔액|n"],
       [`<tr>${n(amt(start))}${n(fig("inout", inS))}${n(fig("inout", outS))}${n(amt(dep))}${n(fig(`flow-${lm.month}`, end))}</tr>`]) +
       remark("월말 잔액: 분개장 현금·예금 계정 잔액. 월초 잔액 = 월말 − 입금 + 출금 + 정기예금 예치액. 계좌 간 이체는 뺌."),
     () => ({ sum: `입금 ${wonT(inS)} · 출금 ${wonT(outS)} · 월말 ${wonT(end)}`,
-      say: `${month(lm.month)} 한 달 동안 <b>입금 ${eokT(inS)}, 출금 ${eokT(outS)}</b>이었고 월말 잔액은 ${eokT(end)}입니다. 통장 사이 이체는 입금·출금에서 뺐습니다.${dep ? ` 정기예금 예치 ${eokT(dep)}은 출금이 아니라 따로 적었습니다.` : ""}${lm.complete ? "" : " 아직 마감 전이라 바뀔 수 있습니다."}`,
+      say: `${month(lm.month)} 한 달 동안 <b>입금 ${eokT(inS)}, 출금 ${eokT(outS)}</b>이었고 월말 잔액은 ${eokT(end)}입니다. 통장 사이 이체는 입금·출금에서 뺐습니다.${dep ? `\n정기예금 예치 ${eokT(dep)}은 출금이 아니라 따로 적었습니다.` : ""}${lm.complete ? "" : "\n아직 마감 전이라 바뀔 수 있습니다."}`,
       asks: [ask("월초 잔액은요?", "월말 잔액 − 입금 + 출금 + 정기예금 예치로 거꾸로 낸 값입니다.")] })) +
     basis(1, "m-in", `입금 ${cnt(lm.inItems.length)}줄`, () => g(["거래처(상대 계정)", "근거", "금액|n"], items(lm.inItems, "in"), `<tr><th colspan="2">합계</th>${n(amt(inS))}</tr>`), side(lm.inItems, "입금", inS)) +
     basis(2, "m-out", `출금 ${cnt(lm.outItems.length)}줄`, () => g(["거래처(상대 계정)", "근거", "금액|n"], items(lm.outItems, "out"), `<tr><th colspan="2">합계</th>${n(amt(outS))}</tr>`), side(lm.outItems, "출금", outS));
@@ -439,7 +441,7 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
     const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })), expectedCarry(m.sixMonths, ms[0]?.month));
     const hasExp = ex.some((f) => f.endExp !== f.end);
     const lowE = hasExp ? lowestMonth(ex, "endExp") : null;
-    return day + remark(`월말 잔액이 가장 적은 달: ${month(lowM.month, y)} 말 ${wonT(lowM.end)}${lowE ? `, 예상 입출금까지 넣으면 ${month(lowE.month, y)} 말 ${wonT(lowE.endExp)}` : ""} → 대표 보고 금액 ${figT(`flow-${lowM.month}`, lowM.end)}.`);
+    return day + remark(`월말 잔액이 가장 적은 달: ${month(lowM.month, y)} 말 ${wonT(lowM.end)}.${lowE ? `\n예상 입출금까지 넣으면 ${month(lowE.month, y)} 말 ${wonT(lowE.endExp)}.` : ""}\n대표 보고 금액 ${figT(`flow-${lowM.month}`, lowM.end)}.`);
   };
   const expRows = ms.filter((f) => f.expIn || f.expOut).map((f) => `<tr><td>${month(f.month, y)}</td>${n(amt(f.expIn))}${n(amt(f.expOut))}</tr>`);
   return basis(idx, id, title, () => tbl() + low() +
@@ -447,7 +449,7 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
     remark(`출발: 오늘(${dot(m.asOf)}) 잔액 ${wonT(m.fourWeeks.opening)}. 자금계획 줄 + 자금계획에 없는 만기 상환 예정 대출·세금(그 밖의 대출은 만기에 연장).` +
       (gap.length ? `<br><span class="warn">대표 보고 달별 합과 다른 달: ${gap.map((s) => month(s.to.slice(0, 7), y)).join(", ")}.</span>` : "")),
   () => ({ sum: lowM ? `가장 적은 달 ${month(lowM.month, y)} 말 ${wonT(lowM.end)}` : `${cnt(shown.length)}달`,
-    say: `${span} 동안 자금계획 입금·출금 예정과 만기 상환 예정 대출·세금 등 확실한 예상을 오늘 잔액 ${eokT(m.fourWeeks.opening)}부터 더해 달마다 월말 잔액을 냈습니다.${lowM ? ` 월말 잔액이 가장 적은 달은 <b>${month(lowM.month, y)}, ${eokT(lowM.end)}</b>입니다.` : ""}`,
+    say: `오늘 잔액 ${eokT(m.fourWeeks.opening)}에서 시작해 ${span}의 월말 잔액을 냈습니다.\n더한 것은 자금계획 입금·출금 예정과 만기 상환 예정 대출·세금 등 확실한 예상입니다.${lowM ? `\n월말 잔액이 가장 적은 달은 <b>${month(lowM.month, y)}, ${eokT(lowM.end)}</b>입니다.` : ""}`,
     asks }));
 }
 
@@ -469,7 +471,7 @@ function profitBasis(m: ReportModel, idx: number, id: string, withMonth: boolean
   () => {
     const big = biggest(m.costAccounts.map((a) => ({ ...a, amount: a.ytd })));
     return { sum: `${withMonth ? `이달 ${wonT(revM - costM)} · ` : ""}올해 ${wonT(revY - costY)}`,
-      say: `${withMonth ? `${esc(p.month.label)} 이익은 <b>${eokT(revM - costM)}</b>(매출 ${eokT(revM)} − 비용 ${eokT(costM)}), ` : ""}${esc(p.ytd.label)} 이익은 <b>${eokT(revY - costY)}</b>(매출 ${eokT(revY)} − 비용 ${eokT(costY)})입니다. 비용은 원가와 판관비 계정을 모두 더한 것이고 영업외 손익은 넣지 않았습니다.${big ? ` 올해 가장 큰 비용 계정은 ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""}`,
+      say: `${withMonth ? `${esc(p.month.label)} 이익은 <b>${eokT(revM - costM)}</b>(매출 ${eokT(revM)} − 비용 ${eokT(costM)})입니다.\n` : ""}${esc(p.ytd.label)} 이익은 <b>${eokT(revY - costY)}</b>(매출 ${eokT(revY)} − 비용 ${eokT(costY)})입니다. 비용은 원가와 판관비 계정을 모두 더한 것이고 영업외 손익은 넣지 않았습니다.${big ? `\n올해 가장 큰 비용 계정은 ${esc(big.name)} ${eokT(big.amount)}입니다.` : ""}`,
       asks: [ask("감가상각비는요?", `비용 계정 안에 들어 있습니다(올해 ${eokT(p.ytd.depreciation)}).`), ask("기준은요?", "위하고 분개장 그대로이고 위하고 결산자료와 원 단위로 같습니다.")] };
   });
 }
@@ -494,7 +496,7 @@ function teamBasis(m: ReportModel, idx: number, id: string, withMonth: boolean, 
   const ds = d.filter((x) => tid.has(x.id));
   return basis(idx, id, "팀(분개장 부서 코드)별 손익", () => g(cols, [...rows(), ...unkRow()]) +
     remark("팀 = 분개장 부서 코드. 프로젝트 판관비 = 판관비 중 프로젝트 코드가 붙은 줄. 팀 총이익 = 매출 − 원가 − 프로젝트 판관비(대표 월간 보고 팀 표). 그 밖 판관비(급여 포함)까지 빼면 올해 이익. 매출 없는 부서(경영관리 등) 비용은 팀에 나누지 않음." +
-      (tg.length ? ` 연 목표(본인이 넣은 한 해 목표): ${tg.map((t) => `${esc(t.name)} ${wonT(t.targetYear)}`).join(", ")}.` : "")),
+      (tg.length ? `\n연 목표(본인이 넣은 한 해 목표): ${tg.map((t) => `${esc(t.name)} ${wonT(t.targetYear)}`).join(", ")}.` : "")),
   () => ({ sum: `${cnt(ds.length)}팀 올해 매출 ${wonT(ds.reduce((a, x) => a + x.ytd.revenue, 0))}`,
     say: `팀 실적은 장부(분개장)의 부서 코드로 나눴습니다. ${ds.map((x) => `${esc(x.name)} 올해 매출 ${eokT(x.ytd.revenue)}, 팀 총이익 ${eokT(teamGp(x.ytd))}`).join(" · ")}.`,
     asks: [ask("팀 총이익은 무엇인가요?", "매출 − 원가 − 프로젝트 코드가 붙은 판관비입니다. 대표 월간 보고 팀 표와 같은 값입니다."),
@@ -514,7 +516,7 @@ function yearPL(m: ReportModel): string {
   () => {
     const best = biggest(m.plMonths.map((x) => ({ month: x.month, amount: x.revenue - x.cost })));
     return { sum: `${cnt(m.plMonths.length)}달 이익 ${wonT(rev - cost)}`,
-      say: `올해 ${cnt(m.plMonths.length)}달 동안 매출 ${eokT(rev)}, 비용 ${eokT(cost)}로 이익은 <b>${eokT(rev - cost)}</b>입니다.${best ? ` 이익이 가장 큰 달은 ${month(best.month)}(${eokT(best.amount)})입니다.` : ""}`,
+      say: `올해 ${cnt(m.plMonths.length)}달 동안 매출 ${eokT(rev)}, 비용 ${eokT(cost)}로 이익은 <b>${eokT(rev - cost)}</b>입니다.${best ? `\n이익이 가장 큰 달은 ${month(best.month)}(${eokT(best.amount)})입니다.` : ""}`,
       asks: [ask("달마다 이익이 들쭉날쭉한 이유는요?", "행사가 끝난 달에 매출과 원가가 몰려 잡히기 때문입니다. 달별 줄을 고르면 그 달만 인쇄할 수 있습니다.")] };
   });
 }
@@ -561,9 +563,9 @@ function profitGapBasis(m: ReportModel, idx: number, id: string, only?: Set<stri
       `<tr${pick(r.id, `${esc(r.code)} ${esc(r.name)}`, r.diff)}><td>${esc(r.code)}</td><td>${esc(r.name)}<span class="sub">견적 ${amt(r.quote)} − 실행가 ${amt(r.budget)} / 장부 매출 ${amt(r.revenue)} − 원가 ${amt(r.cost)}</span><span class="sub">까닭: ${esc(r.parts.map((p) => `${p.name} ${signedAmt(p.amount)}`).join(" · "))}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</td><td>${esc(r.approval)}</td>${n(amt(r.iProfit))}${n(amt(r.bProfit))}${n(signedAmt(r.diff))}</tr>`),
       `<tr><th colspan="3">합계 ${cnt(diffRows.length)}개</th>${n(amt(dt.iProfit))}${n(amt(dt.bProfit))}${n(signedAmt(total))}</tr>`);
     return t1 +
-      remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${cnt(rows.length)}개: 인트라넷 이익 ${wonT(sI)}, 장부 이익 ${wonT(sB)}.${!only && gp.excluded.n ? ` 관리팀 승인까지 끝난 ${cnt(gp.excluded.n)}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
-        (!only && (gp.unassigned.cost || gp.unassigned.revenue) ? ` 프로젝트 코드가 없는 장부 원가 ${wonT(gp.unassigned.cost)}·매출 ${wonT(gp.unassigned.revenue)}은 프로젝트에 나누지 않음.` : "") +
-        (!only && gp.uncompared.length ? ` 견적 없음·인트라넷에 없음·행사 시작 전·장부에 전표 없음으로 견주지 않은 프로젝트 ${cnt(gp.uncompared.length)}개.` : "")) +
+      remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${cnt(rows.length)}개: 인트라넷 이익 ${wonT(sI)}, 장부 이익 ${wonT(sB)}.${!only && gp.excluded.n ? `\n관리팀 승인까지 끝난 ${cnt(gp.excluded.n)}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
+        (!only && (gp.unassigned.cost || gp.unassigned.revenue) ? `\n프로젝트 코드가 없는 장부 원가 ${wonT(gp.unassigned.cost)}·매출 ${wonT(gp.unassigned.revenue)}은 프로젝트에 나누지 않음.` : "") +
+        (!only && gp.uncompared.length ? `\n견적 없음·인트라넷에 없음·행사 시작 전·장부에 전표 없음으로 견주지 않은 프로젝트 ${cnt(gp.uncompared.length)}개.` : "")) +
       (diffRows.length ? t2 + remark("차이 큰 순. 까닭 줄의 금액을 인트라넷 이익에 더하면 장부 이익.") : "");
   },
   () => {
@@ -581,7 +583,7 @@ function editsAnnex(m: ReportModel, st: EditStatus[]): string {
   if (!st.length) return `<p class="plain">대표 보고에서 고친 것 없음.</p>`;
   const show = (x: EditStatus, v: unknown) => editValueText(m, x.edit.kind, x.edit.field, v, amt);
   // 금액만 숫자 칸(오른쪽·한 줄). 이름·글 값은 글 칸 — 숫자 칸(nowrap)에 긴 이름이 들어가면 인쇄에서 표가 종이 밖으로 나감.
-  const cell = (x: EditStatus, v: unknown) => FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.type === "won" ? n(show(x, v)) : `<td>${show(x, v)}</td>`;
+  const cell = (x: EditStatus, v: unknown) => FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.type === "won" ? n(show(x, v)) : `<td class="raw">${show(x, v)}</td>`;
   return g(["줄", "칸", "원래 값", "고친 값", "상태"], st.map((x) => `<tr><td>${FIELDS[x.edit.kind].title}<span class="sub">${esc(x.label)}${editCode(x.edit) && !x.label.includes(x.edit.key) ? ` · ${esc(editCode(x.edit))}` : ""}</span></td><td>${FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.label ?? esc(x.edit.field)}</td>${cell(x, x.edit.orig)}${cell(x, x.edit.value)}<td>${x.state}</td></tr>`)) +
     remark("원자료(위하고·인트라넷)는 그대로 두고 대표 보고에만 쓴 값. 위 근거 표의 (고침) 줄.");
 }

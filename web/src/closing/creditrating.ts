@@ -222,7 +222,7 @@ const PLAIN: Partial<Record<FinKey, (v: number) => string>> = {
 const say = (k: FinKey, v: number) => (PLAIN[k] ? `${fmt(k, v)}(${PLAIN[k]!(v)})` : fmt(k, v));
 
 /** 추정 범위 뒤에 붙는 말: 미확인 항목이 없으면 붙이지 않는다. */
-export const unknownNote = (n: number) => (n > 0 ? ` 미확인 항목(${cnt(n)}개)을 채울수록 범위가 좁아집니다.` : "");
+export const unknownNote = (n: number) => (n > 0 ? `\n미확인 항목(${cnt(n)}개)을 채울수록 범위가 좁아집니다.` : "");
 export function creditPreview(st: Statements, input: CreditInput) {
   const loans = input.loans ?? [];
   const moved = movedToCurrent(loans);
@@ -299,7 +299,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   if (ocf !== null && ocf < 0) {
     const ar = st.receivables, x = Math.min(ar, -ocf);
     todos.push({ title: "매출채권 회수를 결산일 전으로 당기기",
-      text: `올해 영업활동 현금흐름이 ${wonT(ocf)}입니다(현금흐름 「미흡」).${ar > 0 ? ` 매출채권 ${wonT(ar)}을 12월 31일 전에 회수하면 회수한 만큼 영업활동 현금흐름이 늘고, 유동자산 안에서 매출채권이 현금으로 바뀝니다.` : " 12월 31일 전에 회수할 매출 대금을 당겨 받으면 그만큼 늘어납니다."}`,
+      text: `올해 영업활동 현금흐름이 ${wonT(ocf)}입니다(현금흐름 「미흡」).${ar > 0 ? `\n매출채권 ${wonT(ar)}을 12월 31일 전에 회수하면 회수한 만큼 영업활동 현금흐름이 늘고, 유동자산 안에서 매출채권이 현금으로 바뀝니다.` : "\n12월 31일 전에 회수할 매출 대금을 당겨 받으면 그만큼 늘어납니다."}`,
       effect: ar > 0 ? `예: ${wonT(x)} 회수 시 영업활동 현금흐름 ${wonT(ocf)} → ${wonT(ocf + x)}` : "" });
   }
   for (const l of loans) if (l.status === "만기 지남") todos.push({ title: "만기 지난 차입금 확인",
@@ -352,7 +352,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     if (bad) {
       const v = last.values[bad]!, now = raw[bad].v, name = FIN.find((f) => f[0] === bad)![2];
       const better = now !== null && (bad === "debt" || bad === "borrow" ? now < v : now > v);
-      explain.push(`작년 등급을 가장 낮춘 항목은 ${name} ${say(bad, v)}입니다.${now !== null ? ` 올해는 ${say(bad, now)}로 ${better ? "개선되었습니다" : "악화되었습니다"}.` : ""}`);
+      explain.push(`작년 등급을 가장 낮춘 항목은 ${name} ${say(bad, v)}입니다.${now !== null ? `\n올해는 ${say(bad, now)}로 ${better ? "개선되었습니다" : "악화되었습니다"}.` : ""}`);
     }
   } else if (ly?.grade) explain.push(`작년 등급 「${ly.grade}」은 알아볼 수 없는 글자라 비교하지 않았습니다.`);
   explain.push(`올해 추정 범위는 ${range}입니다${last?.adj ? "(작년 실제 등급에 맞춰 보정)" : ""}.${unknownNote(unknownCount)}`);

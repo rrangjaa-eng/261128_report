@@ -245,8 +245,8 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
   const lead = !g ? "분개장과 인트라넷 프로젝트 목록을 수집하면 나옵니다."
     : held.length ? `${held.map((h) => `${h.name} ${h.state}`).join(", ")}라 판단을 미뤘습니다. 자료를 다시 받으면 판단합니다.`
     : !diffN ? "비교한 곳은 모두 이익이 맞습니다."
-    : `이익이 다른 ${cnt(diffN)}곳 가운데 확인이 안 끝난 것은 ${cnt(left)}곳입니다.${fix ? ` 노란 줄 ${cnt(fix)}곳은 고치면 맞춰집니다.` : " 고칠 것은 없습니다."}`;
-  const bad = g && !g.balanced ? " 원인별 합이 차이와 어긋난 줄이 있습니다." : "", n = shownProjects(m.projects).length;
+    : `이익이 다른 ${cnt(diffN)}곳 가운데 확인이 안 끝난 것은 ${cnt(left)}곳입니다.${fix ? `\n노란 줄 ${cnt(fix)}곳은 고치면 맞춰집니다.` : "\n고칠 것은 없습니다."}`;
+  const bad = g && !g.balanced ? "\n원인별 합이 차이와 어긋난 줄이 있습니다." : "", n = shownProjects(m.projects).length;
   const spans: Span[] = [
     { k: "d", name: "이익이 다른 곳", title: "월간 보고에 들어가는 프로젝트 이익 차이", lead: lead + bad, html: g ? gapTable(rep, g, m) : `<p class="meta">인트라넷 프로젝트 목록이 없어 비교하지 못했습니다.</p>` },
     { k: "all", name: "전체 표", title: `${m.asOf.slice(0, 4)}년 프로젝트 ${cnt(n)}개`, lead: "견적·실행가는 인트라넷, 매출·원가는 장부 값입니다. 해를 넘긴 프로젝트는 작년분까지 더했습니다.", html: allTable(m) },

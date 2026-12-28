@@ -175,7 +175,7 @@ ${m.paidTax.some((x) => x.expected === null && !x.unsplit) ? `<p class="meta"><a
   return `<h3 id="c-schedule">납부 일정</h3>${m.schedule.length ? `<table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
     `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(x.label)}${howTable(x.how ?? [])}</td><td class="n">${wonT(x.amount, "모름")}</td><td class="d">${status(x)}</td></tr>`).join("")}</tbody></table>
 <p class="meta" role="status" data-tax-msg>실제 납부한 금액을 확인한 뒤 「납부했음」을 누르세요. 기한이 지났더라도 납부 전표나 직접 확인이 없으면 「납부 확인 필요」로 표시하고 예상 출금에서는 뺍니다.</p>
-<p class="meta">${sayHtml(`납부 예정 세금은 자금 예상의 예상 출금에 들어갑니다.${m.schedule.some((x) => x.direction === "in") ? " 환급은 받는 날을 몰라 자금 예상에 넣지 않습니다." : ""} 중간예납은 ${wonT(interimMin(m.st.year))} 미만이면 없습니다. 기한이 휴일이면 다음 영업일까지입니다.`)}</p>` : ""}
+<p class="meta">${sayHtml(`납부 예정 세금은 자금 예상의 예상 출금에 들어갑니다.${m.schedule.some((x) => x.direction === "in") ? "\n환급은 받는 날을 몰라 자금 예상에 넣지 않습니다." : ""} 중간예납은 ${wonT(interimMin(m.st.year))} 미만이면 없습니다. 기한이 휴일이면 다음 영업일까지입니다.`)}</p>` : ""}
 ${paid}`;
 }
 

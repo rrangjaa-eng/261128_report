@@ -1335,7 +1335,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const preOf = new Map(preAsks.map((x) => [x.key, [x.code && ` [${x.code}]`, paidOn(x) && ` · ${paidOn(x)}`].filter(Boolean).join("")])), minusAcc = new Map(minus.map((x) => [x.key, x.account]));
   const watchName = (x: Judgement) => (x.topic === "선급금" ? `${x.name}${preOf.get(x.target) ?? ""}` : x.topic === "마이너스 잔액" ? `${x.name} · ${minusAcc.get(x.target)}` : x.topic === "계산서" || x.topic === "프로젝트 차이" ? `[${x.target}] ${x.name}`.trim() : x.topic === "지급 요청" ? `${x.name} · 요청 ${noOf(x.target)}번` : x.name || x.target);
   const watched = quiet.filter((x) => x.rule !== "held").sort((a, b) => watchOrder(a) - watchOrder(b));
-  if (quiet.length) model.checks.push({ status: "ok", title: WATCHING, detail: `아직 물을 때가 아니라 지켜보는 ${cnt(watched.filter((x) => x.state === "지켜보는 중").length)}건, 자료로 정할 수 없는 ${cnt(watched.filter((x) => x.state === "판단 못 함").length)}건입니다.${heldN ? ` 자료가 오래됐거나 모자라 판단을 보류한 ${cnt(heldN)}건은 따로 셉니다.` : ""} 조건이 바뀌면 저절로 묻거나 끝냅니다.`,
+  if (quiet.length) model.checks.push({ status: "ok", title: WATCHING, detail: `아직 물을 때가 아니라 지켜보는 ${cnt(watched.filter((x) => x.state === "지켜보는 중").length)}건, 자료로 정할 수 없는 ${cnt(watched.filter((x) => x.state === "판단 못 함").length)}건입니다.${heldN ? `\n자료가 오래됐거나 모자라 판단을 보류한 ${cnt(heldN)}건은 따로 셉니다.` : ""} 조건이 바뀌면 저절로 묻거나 끝냅니다.`,
     ...(watched.length ? { rows: watched.map((x) => ({ 분야: x.topic, 대상: watchName(x), 상태: x.state, 까닭: x.why })) } : {}) });
   attachEvidence(model.checks, c);
   // 손익분기: 본인 확인표 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다.

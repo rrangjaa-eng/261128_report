@@ -358,7 +358,7 @@ export function buildWatch(i: WatchInput): Watch {
   const prev1 = conc1 && concPrev ? share(prevBy.get(tradeKey(conc1.tradeCode)) ?? 0, concPrev.sum) : null;
   const rows: WatchRow[] = [
     row(S, "sales-conc", "가장 큰 거래처의 매출 비율", "%", conc?.top1 ?? null, concPrev?.top1 ?? null, conc1 ? `${conc1.tradeName}입니다.` : "거래처를 아는 매출이 없습니다.",
-      big ? { say: `매출의 ${pct(conc!.top1)}가 한 거래처에서 나옵니다.`, why: `${conc1!.tradeName}입니다.${prev1 === null ? "" : ` 이 거래처는 작년 같은 기간에 ${pct(prev1)}였습니다.`}` } : null),
+      big ? { say: `매출의 ${pct(conc!.top1)}가 한 거래처에서 나옵니다.`, why: `${conc1!.tradeName}입니다.${prev1 === null ? "" : `\n이 거래처는 작년 같은 기간에 ${pct(prev1)}였습니다.`}` } : null),
     row(S, "event-gap", "업체 지급이 고객 입금보다 많은 달", "달", cf ? gapMonths.length : null, null, cf ? (gapMonths.length ? `${gapMonths.map((m) => `${m.month}월`).join(", ")}입니다.` : "") : "그 해의 현금흐름표가 없습니다."),
     row(S, "sales-days", "입금까지 걸린 날", "일", sc?.total.avgDays ?? null, null, !sc ? noRep : sc.total.avgDays === null ? "다 받은 매출이 없습니다." : "",
       slow.length ? { say: `최근 입금이 느려진 거래처가 ${cnt(slow.length)}곳 있습니다.`, why: names([...slow].sort((a, b) => b.openBalance - a.openBalance).map((r) => r.tradeName), "곳") } : null),

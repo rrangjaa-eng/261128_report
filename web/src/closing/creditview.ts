@@ -53,7 +53,7 @@ export function renderCredit(m: ClosingModel): string {
   const L = c.last;
   const lastHtml = !L ? `<p class="meta">${sayHtml(`작년에 받은 평가 결과(등급·현금흐름등급·평가서의 재무비율)를 「정한 값」의 <a href="#closing/vals/lastRating">작년 평가서 값</a>에 넣으면, 같은 규칙으로 작년을 계산해 실제 등급과의 차이만큼 올해 범위를 보정하고 항목별로 비교합니다.`)}</p>`
     : `<p>${esc(L.agency || "평가사")}${L.date ? ` ${esc(L.date)}` : ""} 평가(${L.year}년 결산): 등급 <b>${esc(L.gradeText || "모름")}</b>${L.cr ? ` · 현금흐름등급 ${esc(L.cr)}` : ""}</p>
-<p class="meta">${sayHtml(`같은 규칙으로 작년을 계산하면 ${esc(L.mine)}${L.adj === null ? "" : L.adj === 0 ? " → 실제와 같아 보정하지 않았습니다." : ` → 실제가 ${Math.abs(L.adj)}단계 ${L.adj > 0 ? "위" : "아래"}라 올해 범위도 ${Math.abs(L.adj)}단계 ${L.adj > 0 ? "올려" : "내려"} 보정했습니다(보정 전 ${esc(c.gradeRaw.hi)} ~ ${esc(c.gradeRaw.lo)}).`}${L.note ? ` 평가서 지적 사항: ${esc(L.note)}` : ""}`)}</p>
+<p class="meta">${sayHtml(`같은 규칙으로 작년을 계산하면 ${esc(L.mine)}${L.adj === null ? "" : L.adj === 0 ? "\n→ 실제와 같아 보정하지 않았습니다." : `\n→ 실제가 ${Math.abs(L.adj)}단계 ${L.adj > 0 ? "위" : "아래"}라 올해 범위도 ${Math.abs(L.adj)}단계 ${L.adj > 0 ? "올려" : "내려"} 보정했습니다(보정 전 ${esc(c.gradeRaw.hi)} ~ ${esc(c.gradeRaw.lo)}).`}${L.note ? ` 평가서 지적 사항: ${esc(L.note)}` : ""}`)}</p>
 <div class="tw"><table><thead><tr><th>항목</th><th class="n">작년</th><th>작년 출처</th><th class="n">올해</th><th>변화</th></tr></thead><tbody>${L.rows.map((r) =>
       `<tr><td class="lbl">${esc(r.name)}</td><td class="n">${esc(r.last)} ${r.lastLevel ? tag(r.lastLevel) : ""}</td><td class="d">${esc(r.src)}</td><td class="n">${esc(r.now)} ${r.nowLevel ? tag(r.nowLevel) : ""}</td><td class="d">${r.change === "악화" ? `<span class="tag is-check">악화</span>` : esc(r.change)}</td></tr>`).join("")}</tbody></table></div>`;
   const missing = c.questions.length;
@@ -86,7 +86,7 @@ ${c.loans.length ? `<h4 data-sec="차입금 만기">근거: 차입금별 만기<
 ${lastHtml}
 <h4 data-sec="신용평가 할 일">할 일과 효과: 결산 전에 하면 유리한 것</h4>
 ${c.todos.length ? `<ol class="notes">${c.todos.map((t) => `<li><b>${esc(t.title)}</b> · ${say(t.text)}${t.effect ? `<div class="meta">효과: ${say(t.effect)}</div>` : ""}</li>`).join("")}</ol>` : `<p class="meta">해당하는 규칙이 없습니다.</p>`}
-<p class="meta">${sayHtml(`업력은 설립일 답, 거래처 집중도와 직원 수는 장부에서 계산합니다. 나머지는 <a href="#closing/vals/rating">신용평가 답</a>과 <a href="#closing/vals/lastRating">작년 평가서 값</a>에서 고칩니다.${missing ? ` 비어 있는 답이 ${cnt(missing)}개입니다.` : ""}`)}</p>
+<p class="meta">${sayHtml(`업력은 설립일 답, 거래처 집중도와 직원 수는 장부에서 계산합니다. 나머지는 <a href="#closing/vals/rating">신용평가 답</a>과 <a href="#closing/vals/lastRating">작년 평가서 값</a>에서 고칩니다.${missing ? `\n비어 있는 답이 ${cnt(missing)}개입니다.` : ""}`)}</p>
 <details class="lines" data-key="credit-method"><summary>점수 계산 방법</summary><div class="tw"><table><tbody>
 <tr><td class="lbl"><b>재무 ${pctPt(FIN_W, 0)}</b></td><td class="lbl">항목마다 양호 100 · 보통 60 · 주의 30 · 미흡 0, 영역 평균에 영역 비중(${areas.map((a) => `${a} ${AREA_W[a]}`).join(" · ")})</td></tr>
 <tr><td class="lbl"><b>비재무 ${pctPt(NONFIN_W, 0)}</b></td><td class="lbl">항목 판정 평균(같은 점수표)</td></tr>

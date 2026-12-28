@@ -84,7 +84,7 @@ export function renderBacklog(b: Backlog): string {
   const T = b.total;
   const foot = `<tr class="sum"><th colspan="3">합계 (${cnt(T.count)}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pct(T.revenue / T.quote) : "—"}</td></tr>`;
   const note = `<p class="meta">완료된 프로젝트 ${cnt(b.doneCount)}개, 견적이 없는 프로젝트 ${cnt(b.noQuoteCount)}개는 제외했습니다.`
-    + (b.overCount ? ` 장부 매출이 견적보다 큰 프로젝트 ${cnt(b.overCount)}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.` : "") + `</p>`;
+    + (b.overCount ? `\n장부 매출이 견적보다 큰 프로젝트 ${cnt(b.overCount)}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.` : "") + `</p>`;
   return `<h3>수주 잔고 (참고)</h3>`
     + `<p class="meta">${sayHtml(`견적에는 올랐지만 아직 장부 매출로 잡히지 않은 금액입니다. 참고용이라 다른 숫자에는 넣지 않습니다.`)}</p>`
     + note

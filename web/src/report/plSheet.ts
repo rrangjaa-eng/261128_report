@@ -289,7 +289,7 @@ export function renderPl(rep: ReportModel, now: ReportModel, c: PlClosing | null
   const thisYear = yearTable(now, quarters(now.plMonths, now.monthSales.month), [{ head: `올해 지금까지${prov(now.profit.ytd)}`, at: String(ny), tot: true, p: ytdOf(now, cn) }, { head: "연말 예상", p: yearEndOf(cn, taxOf(c, ny)) }, ...pastHeads(now, yearHeads(now, now)).map((x, i) => ({ ...x, p: past[i]! }))], (a) => !here.has(a));
   const pastTable = (y: PrevYear, p: Period) => yearTable(now, quarters(y.months, null), [{ head: `${y.year}년${prevProv(y)}`, tot: true, blank: "기록 없음", p }], () => false);
   const lastYear = now.prevYear ? pastTable(now.prevYear, past[0]!) : `<p class="meta">작년 분개장을 수집하면 나옵니다.</p>`;
-  const lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${rep.profit.month.provisional ? ` ${rep.profit.month.label}은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`;
+  const lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${rep.profit.month.provisional ? `\n${rep.profit.month.label}은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`;
   return sheetBox("r-o-sales", [
     { k: "m", name: `${rep.profit.month.label} 보고`, title: `월간 보고에 들어가는 ${rep.profit.month.label} 손익`, lead, html: `<table class="csh csh-r">${headTr(cols, `<th class="wy">확인할 것과 달라진 까닭</th>`)}<tbody>${body}</tbody></table>` },
     { k: "y", name: `${ny}년 달마다`, title: `${ny}년 달마다 손익`, lead: "이번 분기는 달별로, 나머지는 분기로 묶었습니다. 당월과 전월은 장부 입력이 덜 끝난 잠정 숫자입니다.", html: thisYear },

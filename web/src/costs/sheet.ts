@@ -113,7 +113,7 @@ function reportSpan(c: CostCtx, s: CostState): Span {
   const html = ftWrap("cost-m", { ...ftOpt, by: { options: [{ k: "sec", label: "구분" }], shut: [], always: SECS.slice(0, 2).map(([, n], i) => `${i + 1}|${n}`), notes, head: `<tr class="ft-gh sum">${ghName("개")}${sums(`<td class="wy" data-ft-note></td>`)}</tr>` } },
     `<table class="csh csh-t csh-cost"><thead><tr>${headName("원")}${th(ftSort(H.month, "month"), "n tot")}${th(ftSort(H.last, "last"), "n")}${th(ftSort("달라진 금액", "diff"), "n")}${th(ftSort(H.ytd, "ytd"), "n")}${th("비율", "n")}${th(ftSort(H.prev, "prev"), "n")}${two ? th(ftSort(H.prev2, "prev2"), "n") : ""}${th("확인할 것과 달라진 까닭", "wy")}</tr></thead><tbody>${tr}</tbody><tfoot><tr class="sum"><td>비용 합계<small><span data-ft-n></span>개</small></td>${sums(`<td class="wy"></td>`)}</tr></tfoot></table>`);
   return { k: "m", name: `${r.m}월 보고`, title: "월간 보고의 매출원가와 판관비를 이루는 비용",
-    lead: `${!all ? "고른 팀의 비용만 봅니다. 확인할 것은 전체로 볼 때 나옵니다." : need + off ? `확인할 것 ${cnt(need + off)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${prov ? ` ${r.m}월은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`,
+    lead: `${!all ? "고른 팀의 비용만 봅니다. 확인할 것은 전체로 볼 때 나옵니다." : need + off ? `확인할 것 ${cnt(need + off)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${prov ? `\n${r.m}월은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`,
     go: goOf("m", deptPick(c, s, r.year), s, "m"), html: r.rows.length ? html : noCost(`${r.year}년에`, s) };
 }
 
@@ -138,7 +138,7 @@ function monthsSpan(c: CostCtx, s: CostState): Span {
     `<table class="csh csh-y csh-costy"><thead><tr>${headName("원")}${heads.map((h, i) => th(ftSort(h, `c${i}`), "n")).join("")}${th(ftSort("합계", "tot"), "n tot")}${th("비율", "n")}</tr></thead><tbody>${tr}</tbody><tfoot><tr class="sum"><td>비용 합계<small><span data-ft-n></span>개</small></td>${sums}</tr></tfoot></table>`);
   const mo = (k: "from" | "to", label: string) => pick(k, label, Array.from({ length: 12 }, (_, i) => option(String(i + 1), `${i + 1}월${k === "from" ? "부터" : "까지"}`, i + 1 === s[k])).join(""));
   return { k: "y", name: "달마다", title: `${s.year}년 ${s.from === s.to ? `${s.from}월` : `${s.from}월부터 ${s.to}월까지`} 비용`,
-    lead: `이자와 법인세까지 장부의 비용 전부입니다. 숫자를 누르면 그 기간의 전표가 열립니다.${s.to - s.from >= 6 ? " 여섯 달이 넘어 앞은 분기로 묶었습니다. 달별 숫자는 엑셀에 모두 있습니다." : ""}`,
+    lead: `이자와 법인세까지 장부의 비용 전부입니다. 숫자를 누르면 그 기간의 전표가 열립니다.${s.to - s.from >= 6 ? "\n여섯 달이 넘어 앞은 분기로 묶었습니다. 달별 숫자는 엑셀에 모두 있습니다." : ""}`,
     go: goOf("y", `${pick("year", "연도", yearsOf(c).map((y) => option(y, `${y}년`, y === s.year)).join(""))}${mo("from", "시작 달")}${mo("to", "끝 달")}${deptPick(c, s, s.year)}${check("subs", "세부 보기", s.subs)}`, s, "y"),
     html: rows.length ? html : noCost("이 기간에", s) };
 }

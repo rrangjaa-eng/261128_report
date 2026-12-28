@@ -58,14 +58,16 @@ export function rawTexts(src: string): string[] {
 }
 
 /** 이은 글이 저장한 값(확인함 표시)의 열쇠라 바꾸면 이미 확인한 것이 풀리는 곳. */
-const KEYS: Record<string, string> = { "calc/prev.ts": "점검의 자세한 글(확인함 값)" };
-/** 문장 여럿을 빈칸으로 한 덩어리로 잇는 코드와, 이은 글을 문장 끝에서 되돌려 나누는 코드. */
+const KEYS: Record<string, string> = Object.fromEntries(["calc/prev.ts", "calc/collection.ts", "calc/reconcile.ts", "calc/trades.ts"].map((f) => [f, "점검의 자세한 글(확인함 값)"]));
+/** 문장 여럿을 빈칸으로 한 덩어리로 잇는 코드(앞 문장 뒤에 붙이려고 빈칸으로 시작하는 문장 조각 포함)와, 이은 글을 문장 끝에서 되돌려 나누는 코드. */
 export function glued(src: string): string[] {
   const sf = ts.createSourceFile("x.ts", src, ts.ScriptTarget.Latest, true), out: string[] = [];
   const visit = (n: ts.Node): void => {
+    const t = ts.isTemplateExpression(n) ? n.head.text + n.templateSpans.map((x) => `○${x.literal.text}`).join("") : ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) ? n.text : "";
+    if (/^ \S/.test(t) && /[가-힣)」○]\.(<\/\w+>)*\s*$/.test(t)) out.push(n.getText(sf));
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
       const on = n.expression.expression.getText(sf), arg = n.arguments[0];
-      if (n.expression.name.text === "join" && arg && ts.isStringLiteral(arg) && arg.text === " " && /다\.["`'<]|\b(why|need|warnings|errors|notes|says)\b/.test(on) && !/<\w/.test(on)) out.push(on);   // 단추·꼬리표처럼 이미 그린 HTML 을 나란히 두는 것은 글이 아니다
+      if (n.expression.name.text === "join" && arg && ts.isStringLiteral(arg) && arg.text === " " && /다\.["`'<]|\b(why|need|quiet|warnings|errors|notes|says)\b/.test(on) && !/<\w/.test(on)) out.push(on);   // 단추·꼬리표처럼 이미 그린 HTML 을 나란히 두는 것은 글이 아니다
       if (n.expression.name.text === "split" && arg && ts.isRegularExpressionLiteral(arg) && /\\\./.test(arg.text) && / |\\s/.test(arg.text)) out.push(n.getText(sf));
     }
     ts.forEachChild(n, visit);
@@ -96,6 +98,8 @@ describe("긴 설명은 한 덩어리로 그리지 않는다", () => {
     expect(glued('const a = [x ? "늘었습니다." : "", b].filter(Boolean).join(" ");')).toHaveLength(1);
     expect(glued('const a = r.why.join(" "), b = holds.map((h) => h.why).join(" ");')).toHaveLength(2);
     expect(glued('const [a, ...b] = why.split(/(?<=\\.) /);')).toHaveLength(1);
+    expect(glued('const a = `늘었습니다.${x ? " 가장 큰 곳입니다." : ""}`, b = lead + ` ${n}건은 뺐습니다.`;')).toHaveLength(2);
+    expect(glued('const a = `늘었습니다.${x ? "\\n가장 큰 곳입니다." : ""}`;')).toEqual([]);
     expect(glued('const a = linesOf(x && "늘었습니다."), b = ["is-sel", "op"].filter(Boolean).join(" ");')).toEqual([]);
   });
   it("문장은 만드는 쪽에서 줄로 나눠 넘긴다(linesOf)", () => {
