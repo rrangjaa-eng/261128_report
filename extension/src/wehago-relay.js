@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, reqCounts, reqListCount, AUTO_ONLY_SOURCES, HR_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, HR_SCREENS, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, HR_SCREENS, WEHAGO_SCREENS, CLOSE_SCREENS, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { planMonthOf } from "../../server/planrow.mjs";
 
@@ -17,23 +17,41 @@ let openingAccts = [];
 let seq = 0;
 const page = Math.random().toString(36).slice(2, 10);   // 이 화면 표(다시 읽히면 번호가 1부터라 배경이 화면마다 센다)
 
-// 사원등록처럼 열리는 순간 한 번만 오는 응답: 「지금 모으기」의 부탁보다 먼저 올 수 있어 줄인 판정만 이 화면에 잠깐 들고 있다가 부탁을 받으면 넘긴다.
-const OPEN_ONCE = Object.values(HR_SCREENS).filter((d) => d.open).map((d) => d.source);
-let early = null;
+// 화면이 열리는 순간 스스로 보낸 응답은 「지금 모으기」의 부탁보다 먼저 올 수 있다(사원등록, 2026-12-28 거래처별초기이월: [조회]가 없고 목록은 이미 지나가 버려졌다).
+// 화면 하나씩 받는 자료만 이 화면에 들고 있다가(조각마다 마지막 것), 누를 [조회]가 없을 때 넘긴다. 분개장·자금계획·카드와 조건·탭을 골라야 하는 인사 화면은 눌러서 받은 것만 쓰므로 들고 있지 않는다.
+const HOLD = [...Object.values(WEHAGO_SCREENS), ...Object.values(CLOSE_SCREENS), ...Object.values(HR_SCREENS)].filter((d) => !d.fill && !d.tab).map((d) => d.source);
+const EARLY_WAIT = 10000;   // 먼저 온 것이 있어도 이만큼은 [조회]를 찾는다(있으면 눌러서 새로 받는다)
+let early = new Map();
+const hasEarly = (source) => [...early.values()].some((c) => c.source === source);
+/** 먼저 온 그 자료를 넘긴다(auto 를 켜고 recent 를 비운 다음에 부른다). */
+function takeEarly(source) {
+  for (const c of early.values()) if (c.source === source) handOver({ ...c, auto: true }, {});
+  early = new Map();
+}
+// 진단용: 이 화면에서 온 응답의 주소 끝과 오류 번호(값은 남기지 않음)
+let heard = [];
+function hear(m) {
+  const at = String(m.url).split(/[?#]/)[0].replace(/\/+$/, "").split("/smarta/").pop().split("/").slice(0, 2).join("/");
+  const t = at + (m.status ? `(오류 ${+m.status})` : "");
+  if (!heard.includes(t) && heard.length < 12) heard.push(t);
+}
 window.addEventListener("message", (e) => {
   const m = e.data;
   if (e.source !== window || !m || m.__r261128 !== 1 || typeof m.url !== "string" || typeof m.text !== "string") return;
   let source = wehagoSourceOf(m.url);
   if (!source) return;
-  const once = OPEN_ONCE.includes(source) && !auto;
-  if (AUTO_ONLY_SOURCES.includes(source) && !auto && !once) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
+  hear(m);
+  const hold = HOLD.includes(source) && !auto;
+  const only = AUTO_ONLY_SOURCES.includes(source) && !auto;
+  if (only && !hold) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
   // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 받는다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
   if (source === "wehago_opening_trade" && openingPhase !== "detail") return;
   if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
-  if (once) { early = c; return; }
+  if (hold) early.set(`${source}|${c.key}`, c);
+  if (only) return;
   handOver(c, m);
 });
 function handOver(c, m) {
@@ -178,8 +196,14 @@ async function queryScreen(source, ms, press = true) {
   const mine = () => recent.filter((c) => c.source === source).length;
   // 기다리는 시간 내내 [조회]를 찾는다(2026-12-28: 예전엔 15초만 찾아, 그 뒤에 뜬 화면은 [조회]가 있어도 누르지 않고 자료만 기다리다 실패했다).
   // [조회]가 보이면 누르고, 그 전에 화면이 스스로 자료를 보내면(열기·'불러오시겠습니까' 확인만으로 오는 화면) 누르지 않는다.
-  const found = press ? await waitFor(() => { dialog = clickLoadDialog() || dialog; return queryButton() || (mine() ? "data" : null); }, ms) : null;
-  if (press && !found) return failed(noScreenError(`[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()})`));
+  const t0 = Date.now();
+  const found = press ? await waitFor(() => {
+    dialog = clickLoadDialog() || dialog;
+    const b = queryButton();
+    if (!b && !mine() && hasEarly(source) && Date.now() - t0 >= EARLY_WAIT) takeEarly(source);
+    return b || (mine() ? "data" : null);
+  }, ms) : null;
+  if (press && !found) return failed(noScreenError(`[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()} · 온 응답: ${heard.join(", ") || "없음"})`));
   const b = found && found !== "data" ? found : null;
   if (b) b.click();
   for (const t0 = Date.now(); Date.now() - t0 < ms && !mine(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
@@ -508,8 +532,7 @@ async function queryHr(m, ms) {
     r = await queryScreen(m.source, ms, false);
   } else if (m.open) {
     const waiting = queryScreen(m.source, ms, false);   // 받은 것 비우고 auto 를 켠 다음에 먼저 온 것을 넘긴다
-    if (early?.source === m.source) handOver({ ...early, auto: true }, {});
-    early = null;
+    takeEarly(m.source);
     r = await waiting;
     if (!r.ok) r.noScreen = true;   // 누르는 단추가 없는 화면이라 자료가 안 왔으면 화면이 안 뜬 것이다(배경이 한 번 다시 연다)
   } else {

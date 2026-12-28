@@ -52,6 +52,64 @@ describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
     expect((await job).noScreen).toBeFalsy();
   });
 
+  // 2026-12-28 0.11.41 실제 실패: 본문(「불러오기」)은 떴는데 [조회]가 없고, 목록은 화면이 열릴 때 이미 와서 버려졌다.
+  it("[조회]가 없는 화면은 부탁하기 전에 온 목록을 쓴다", async () => {
+    buttons = [button("불러오기")];
+    listed();
+    expect(sent.every((m) => !m.auto)).toBe(true);
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(await job).toMatchObject({ ok: true, clicked: false, count: 1 });
+    expect(sent.filter((m) => m.auto)).toHaveLength(1);
+    expect(sent.at(-1)).toMatchObject({ source: "wehago_opening", auto: true, rows: [{ cd_acctit: "10300" }] });
+    expect(buttons[0].click).not.toHaveBeenCalled();
+  });
+
+  it("거래처별초기이월: 먼저 온 계정 목록으로 계정별 거래처 값 단계까지 간다", async () => {
+    listed();
+    const job = ask({ type: "queryOpening", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(60000);
+    const r = await job;
+    expect(r.ok).toBe(true);
+    expect(r.noList).toBeUndefined();
+    expect(r.detail.trail[0]).toMatchObject({ step: "표", 계정수: 1 });
+  });
+
+  it("조건이나 탭을 골라야 하는 인사 화면은 먼저 온 것을 쓰지 않는다", async () => {
+    say({ url: "https://smarta.wehago.com/smarta/swbu0103/tab1?gisu=6", body: "", text: JSON.stringify({ data: [{ a: 1 }] }) });
+    const job = ask({ type: "queryScreen", source: "wehago_biz_income", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect((await job).ok).toBe(false);
+  });
+
+  it("[조회]가 있는 화면은 먼저 온 것을 쓰지 않고 눌러서 새로 받는다", async () => {
+    listed();
+    const b = button("조회", listed);
+    setTimeout(() => { buttons = [b]; }, 5000);
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(await job).toMatchObject({ ok: true, clicked: true, count: 1 });
+    expect(sent.filter((m) => m.auto)).toHaveLength(1);
+  });
+
+  it("먼저 온 것이 다른 화면 자료면 쓰지 않는다", async () => {
+    listed();
+    const job = ask({ type: "queryScreen", source: "wehago_loans", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(await job).toMatchObject({ ok: false, noScreen: true });
+    expect(sent.filter((m) => m.auto)).toHaveLength(0);
+  });
+
+  it("못 받으면 그 화면에서 온 응답을 문구에 남긴다(값 없이 주소 끝과 오류 번호만)", async () => {
+    say({ url: "https://smarta.wehago.com/smarta/sabm0109/init/?gisu=6", body: "", text: "{}" });
+    say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_01/?gisu=6&wehago_s=비밀", body: "", text: "", status: 500 });
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    const { error } = await job;
+    expect(error).toContain("온 응답: sabm0109/init, sabm0109/bsflist_01(오류 500)");
+    expect(error).not.toContain("비밀");
+  });
+
   it("분개장·자금계획·신용카드·인사 화면도 안 뜨면 같은 표시로 알린다", async () => {
     for (const m of [{ type: "clickQuery" }, { type: "collectMonth", ym: "202702" }, { type: "queryCard" }, { type: "queryHr", source: "wehago_payroll", tab: "신고리스트" }, { type: "queryHr", source: "wehago_payroll", fill: "earners" }]) {
       const job = ask(m);
