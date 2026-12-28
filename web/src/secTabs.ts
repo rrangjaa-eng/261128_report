@@ -102,9 +102,9 @@ export function moreTable(table: HTMLTableElement | null, opt: { key?: string } 
   // 딸린 줄(pager.ts TAIL_ROW)은 건수에 세지 않고 윗줄과 함께 숨긴다(markRow).
   if (table && tb) moreRows(tb, Array.from(tb.rows).filter((r) => !r.matches(TAIL_ROW)), colsOf(table), opt.key);
 }
-/** 긴 카드 목록(ul.items 등). 규칙은 표와 같다. */
+/** 긴 카드 목록(ul.items 등). 규칙은 표와 같다. 머리줄([data-lead])은 건수에 세지 않고 바로 뒤 줄과 함께 숨는다. */
 export function moreList(ul: HTMLElement | null, opt: { key?: string } = {}): void {
-  if (ul) moreRows(ul, Array.from(ul.children) as HTMLElement[], 0, opt.key);
+  if (ul) moreRows(ul, (Array.from(ul.children) as HTMLElement[]).filter((r) => !r.matches("[data-lead]")), 0, opt.key, Array.from(ul.children) as HTMLElement[]);
 }
 const openers = new WeakMap<Element, () => void>();   // 줄 → 그 줄까지 펴는 함수
 /** 휴대폰에서 아직 안 편 줄(또는 딸린 줄·줄 안의 것)이면 그 줄까지 편다. 표가 표 안에 있으면 바깥 표도. */
@@ -114,7 +114,7 @@ export function moreReveal(el: Element): void {
 onNarrow(() => document.querySelectorAll(".is-target, .is-sel").forEach(moreReveal));
 const mounted = new WeakSet<Element>();
 const keptMore = new Map<string, number>();   // 다시 그려도 기억할 편 건수
-function moreRows(list: HTMLElement, rows: HTMLElement[], cols: number, key?: string): void {
+function moreRows(list: HTMLElement, rows: HTMLElement[], cols: number, key?: string, all: HTMLElement[] = []): void {
   if (rows.length <= PHONE_ROWS || mounted.has(list)) return;
   mounted.add(list);
   // 고른 줄(is-target·is-sel)이 뒤에 있으면 그 줄까지 편 채로 시작한다(filterTable 과 같은 규칙).
@@ -122,6 +122,8 @@ function moreRows(list: HTMLElement, rows: HTMLElement[], cols: number, key?: st
   const draw = () => {
     if (key) keptMore.set(key, n);
     rows.forEach((r, i) => markRow(r, MORE_OFF, i >= n));
+    let off = false;
+    for (const x of [...all].reverse()) if (x.matches("[data-lead]")) markRow(x, MORE_OFF, off); else off = x.classList.contains(MORE_OFF);
     say(Math.min(n, rows.length), rows.length);
   };
   const say = moreButton(list, cols, () => { n += PHONE_ROWS; draw(); });
