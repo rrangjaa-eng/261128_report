@@ -1,4 +1,4 @@
-// 요약 글(큰일 묶음) 확인·고치기 칸. 가상 자료.
+// 요약 글(주요 과제 묶음) 확인·고치기 칸. 가상 자료.
 import { describe, expect, it } from "vitest";
 import type { Digest } from "./digest";
 import { digestAct, digestBox, digestFromForm, findRows, moveFolds } from "./digestPart";
@@ -36,7 +36,7 @@ describe("고치는 칸", () => {
     const y = digestFromForm(x2, f);
     expect(digestAct(y, { act: "del", at: "s.1" }, es).steps.map((s) => s.id)).toEqual(["a", "c"]);
     expect(digestAct(y, { act: "del", at: "o.1" }, es).open.map((s) => s.id)).toEqual(["a"]);
-    expect(y.topics.map((t) => [t.name, t.ids])).toEqual([["새 주제", ["a", "b"]], ["대출", ["c"]]]);   // 이름을 비워도 묶은 일지는 남는다
+    expect(y.topics.map((t) => [t.name, t.ids])).toEqual([["새 과제", ["a", "b"]], ["대출", ["c"]]]);   // 이름을 비워도 묶은 일지는 남는다
   });
   it("펼친 주제는 옮기거나 지워도 그 주제를 따라간다", () => {
     const go = (act: "up" | "down" | "del", at: string) => [...moveFolds(new Set(["전표", "글t.1"]), { act, at }, 3)].sort();
@@ -49,7 +49,7 @@ describe("고치는 칸", () => {
     expect(digestAct(x, { act: "out", at: "t.1", ids: ["a"] }, es).topics.map((y) => y.ids)).toEqual([["b"], ["c", "d"]]);
   });
   it("주제를 더하고 옮기고 지운다. 절차와 남은 일은 고른 일지의 글로 시작한다", () => {
-    expect(digestAct(d, { act: "add" }, es).topics.at(-1)).toEqual({ k: expect.any(String), name: "새 주제", ids: [] });
+    expect(digestAct(d, { act: "add" }, es).topics.at(-1)).toEqual({ k: expect.any(String), name: "새 과제", ids: [] });
     expect(digestAct(d, { act: "up", at: "t.1" }, es).topics.map((y) => y.name)).toEqual(["대출", "지원금"]);
     expect(digestAct(d, { act: "up", at: "t.0" }, es).topics.map((y) => y.name)).toEqual(["지원금", "대출"]);
     expect(digestAct(d, { act: "del", at: "t.0" }, es).topics.map((y) => y.name)).toEqual(["대출"]);

@@ -125,8 +125,8 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
 
 /** 월간·연간의 「주요 업무」: 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 실을 업무는 연간이면 보고서 줄의 차례(draft.ts yearWorks 한 곳), 월간이면 직접 고른 업무 다음에 mainOrder 차례로 고르고(둘 다 직접 고른 업무, 직접 고친 줄이 먼저), 고른 뒤 업무 구분끼리 묶어 놓는다.
  *  끝난 업무로 차지 않으면 진행 중인 업무(이 기간에 적은 것, 그다음 앞에서 이어지기만 한 것)로, 그래도 남으면 늘 하던 업무로 채운다. 실을 업무가 하나도 없으면 장부 전표 같은 처리 내역(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」).
- *  큰일(초안이 묶은 것)과 업무 줄의 자리도 여기 한 곳에서 나눈다(사용자 카드 2026-12-28 「체크하면 1쪽에 먼저」): 사람이 정한 업무(체크 → 직접 고친 줄)의 자리를 먼저 떼고 남는 자리에 큰일을, 그래도 남는 자리에 시스템이 고른 업무를 싣는다.
- *  큰일에 묶인 업무는 그 큰일이 1쪽에 실릴 때만 줄로 되풀이하지 않는다. 자리가 없어 밀린 큰일의 업무는 다른 업무와 똑같이 다룬다. 무엇을 실었는지(first)는 고르는 칸이 그대로 읽는다. */
+ *  주요 과제(초안이 묶은 것)과 업무 줄의 자리도 여기 한 곳에서 나눈다(사용자 카드 2026-12-28 「체크하면 1쪽에 먼저」): 사람이 정한 업무(체크 → 직접 고친 줄)의 자리를 먼저 떼고 남는 자리에 주요 과제를, 그래도 남는 자리에 시스템이 고른 업무를 싣는다.
+ *  주요 과제에 묶인 업무는 그 주요 과제가 1쪽에 실릴 때만 줄로 되풀이하지 않는다. 자리가 없어 밀린 주요 과제의 업무는 다른 업무와 똑같이 다룬다. 무엇을 실었는지(first)는 고르는 칸이 그대로 읽는다. */
 function mainPlan(r: Report, wl: Worklog, page: RolePage, ls: Line[], left: number, big: readonly { name: string; ids: string[]; h: number }[]): MainPlan {
   // 고르는 데는 기간 끝까지의 기록만 쓴다(뒤에 확인한 결과의 금액·효과를 보지 않는다). 연간의 업무 줄(draft.ts works)과 같다.
   const by = new Map(asOf(wl, r.end).entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), { byKey: threads, keys } = threadIndex(wl);
@@ -147,7 +147,7 @@ function mainPlan(r: Report, wl: Worklog, page: RolePage, ls: Line[], left: numb
   const none = r.kind === "year" && !!r.pickOff?.length && !ls.length;
   const before = none ? [] : page.ongoing.filter((x) => !here.has(x.key) && !x.entries.some((e) => e.date >= r.start)).map((x): Cand => ({ key: x.key, refs: x.entries.map((e) => e.id), tier: 2, last: usual({ title: x.title, entries: [], before: x.entries.flatMap((e) => by.get(e.id) ?? []) }), row: (l) => ({ duty: x.duty, what: x.own.title ? x.title : clip(x.title, 30 * l), why: "", how: x.own.how ? x.how : cut(x.how, 48, l), result: GOING }) }));
   const acts = none || r.pickOff?.length || ls.length || before.length ? [] : page.done.map((x): Cand => ({ refs: [], tier: 2, row: (l) => ({ duty: x.duty, what: clip(x.title, 30 * l), why: "", how: cut(x.how, 48, l), result: "" }) }));
-  /** 줄로 실을 수 있는 업무의 차례: 실은 큰일(on)에 든 업무는 뺀다. 볼 줄 수를 줄일 때도 체크한 업무와 고친 줄이 먼저(시스템 차례로 뒤에 있다고 빠지지 않게). */
+  /** 줄로 실을 수 있는 업무의 차례: 실은 주요 과제(on)에 든 업무는 뺀다. 볼 줄 수를 줄일 때도 체크한 업무와 고친 줄이 먼저(시스템 차례로 뒤에 있다고 빠지지 않게). */
   const orderOf = (on: readonly number[]) => {
     const inBig = new Set(on.flatMap((i) => big[i]!.ids)), out = (refs: readonly string[]) => !refs.some((x) => inBig.has(x)), free = all.filter((x) => out(x.l.item.refs)), mine = picked.filter((x) => free.includes(x));
     const xs = r.kind === "year" ? free : [...mine, ...mainOrder(free.filter((x) => !mine.includes(x)), wl, r.end, { after: mine, going: open })];
@@ -156,16 +156,16 @@ function mainPlan(r: Report, wl: Worklog, page: RolePage, ls: Line[], left: numb
     return order.filter((x) => near.has(x));
   };
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0), tall = new Map<Cand, number>(), h = (x: Cand) => { let n = tall.get(x); if (n === undefined) tall.set(x, n = mainHeight(x.row(1))); return n; };
-  // ① 큰일의 차례: 사람이 정한 업무가 든 큰일부터. 하나는 꼭 싣고, 다 못 실으면 「외 N건」 한 줄도 자리를 쓴다.
+  // ① 주요 과제의 차례: 사람이 정한 업무가 든 주요 과제부터. 하나는 꼭 싣고, 다 못 실으면 「외 N건」 한 줄도 자리를 쓴다.
   const over = H2 + HEADROW, man = [...cand.values()], tierOf = big.map((t) => { const has = new Set(t.ids); return Math.min(2, ...man.filter((x) => x.tier < 2 && x.refs.some((e) => has.has(e))).map((x) => x.tier)); });
   const lead = tierOf.indexOf(Math.min(...tierOf)), most = left - over - (big[lead]?.h ?? 0) - (big.length > 1 ? MORE_H : 0);
-  /** ② 사람이 정한 업무 줄에 떼어 둘 높이(제목까지). 많아도 절반까지, 첫 줄은 절반보다 길어도 큰일 하나와 함께 들어가면 싣는다. 들어갈 줄이 없으면 떼지 않는다. */
+  /** ② 사람이 정한 업무 줄에 떼어 둘 높이(제목까지). 많아도 절반까지, 첫 줄은 절반보다 길어도 주요 과제 하나와 함께 들어가면 싣는다. 들어갈 줄이 없으면 떼지 않는다. */
   const claim = (ws: Cand[]) => {
     const mine = ws.filter((x) => x.tier < 2), hs = mine.map(h), tiers = mine.map((x) => x.tier), half = left / 2 - over;
     let on = fitPick(hs, half, tiers); if (sum(on.map((i) => hs[i]!)) > most) on = fitPick(hs, Math.min(half, most), tiers, false);
     return on.length ? over + sum(on.map((i) => hs[i]!)) : 0;
   };
-  /** ③ 떼고 남은 자리에 큰일을 싣는다. 큰일이 밀리면 그 안의 체크한 업무가 줄로 나오므로 다시 뗀다(밀린 큰일은 되돌아오지 않아 늘 끝난다). */
+  /** ③ 떼고 남은 자리에 주요 과제를 싣는다. 주요 과제가 밀리면 그 안의 체크한 업무가 줄로 나오므로 다시 뗀다(밀린 주요 과제는 되돌아오지 않아 늘 끝난다). */
   let top = big.map((_, i) => i), ws = orderOf(top);
   for (;;) {
     const room = left - claim(ws), cost = (on: number[]) => sum(on.map((i) => big[i]!.h)) + (on.length < big.length ? MORE_H : 0);
@@ -174,7 +174,7 @@ function mainPlan(r: Report, wl: Worklog, page: RolePage, ls: Line[], left: numb
     if (next.length === top.length) break;
     top = next; ws = orderOf(top);
   }
-  // ④ 남는 자리를 업무 줄로 채운다. 큰일 아래에 시스템이 고른 업무뿐이면 자리가 얼마 안 남았을 때는 표를 따로 두지 않는다.
+  // ④ 남는 자리를 업무 줄로 채운다. 주요 과제 아래에 시스템이 고른 업무뿐이면 자리가 얼마 안 남았을 때는 표를 따로 두지 않는다.
   const rest = left - sum(top.map((i) => big[i]!.h)) - (top.length < big.length ? MORE_H : 0), room = big.length ? rest - over : left - HEADROW;
   const fit = fitPick(ws.map(h), room, ws.map((x) => x.tier), !big.length).map((i) => ws[i]!), on = big.length && rest <= H2 + 110 && !fit.some((x) => x.tier < 2) ? [] : fit;
   const level = fitLevel((l) => sum(on.map((x) => mainHeight(x.row(l)))), room), inTop = new Map(top.flatMap((i) => big[i]!.ids.map((x) => [x, big[i]!.name] as const)));
@@ -210,7 +210,7 @@ function mainRow({ l, entries }: MainWork & { l: Line }, duty: MainRow["duty"], 
   const result = of("결과"), plain = auto ? sure.reduce((t, x) => t.replaceAll(x, ""), result.replace(/앞의 \S+건 생략; /, "")) : result;
   return { duty, what: !auto ? q.title : going?.own.title ? going.title : clip(q.title, 30 * level), why: short(of("왜"), 46), how: short(auto ? of("어떻게").replace(ROLE_TAG, "") : of("어떻게"), 48), result: going ? goingResult(short(plain, 26)) : short(plain, 26) };
 }
-/** 월간·연간 문서: 세는 것과 초안을 모아 briefDoc.ts 에 넘긴다. 이 보고서에서 뺀 줄의 일지는 건수와 큰일에서도 뺀다. 확인하지 않은 초안은 화면에만 보이고 확정본(draft 아님)에는 들어가지 않는다. */
+/** 월간·연간 문서: 세는 것과 초안을 모아 briefDoc.ts 에 넘긴다. 이 보고서에서 뺀 줄의 일지는 건수와 주요 과제에서도 뺀다. 확인하지 않은 초안은 화면에만 보이고 확정본(draft 아님)에는 들어가지 않는다. */
 function readable(r: Report & { kind: ReportKind }, wl: Worklog, page: RolePage, work: Line[], head: { title: string; no: string; written: string; period: string; dayOff: string; draft: boolean }) {
   const kind = r.kind as "month" | "year", all = lines(r).filter((l) => isWork(l.item.key)), kept = new Set(all.filter((l) => !l.hidden).flatMap((l) => l.item.refs));
   const facts = periodFacts(wl, kind, r.start, r.end, new Set(all.filter((l) => l.hidden).flatMap((l) => l.item.refs).filter((id) => !kept.has(id))));

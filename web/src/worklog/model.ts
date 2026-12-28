@@ -194,7 +194,7 @@ export interface Report {
   picks?: string[];                      // 연간에서 직접 체크한 업무(열쇠, 체크한 차례). 1쪽에 먼저 싣고 나머지는 시스템이 채운다
   pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
-  digest?: ReportDigest;                 // 월간·연간의 큰일 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
+  digest?: ReportDigest;                 // 월간·연간의 주요 과제 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
   dutyAt?: string;                       // 예전 저장본(2026-12-28 앞)에서 dutyPicks 를 고른 때. 지금은 cells 에 적는다
   cells?: Stamps;                        // 확정 전: 칸마다 고치거나 지운 때(reportMerge.ts). 두 PC에서 고친 것을 칸마다 합친다
   hold?: Record<string, unknown>;        // 확정 전: 보고서에 안 보이지만 합칠 때 쓰는 칸(reportMerge.ts). 지운 주제에 들었던 글과 일지, 직접 바꾼 차례

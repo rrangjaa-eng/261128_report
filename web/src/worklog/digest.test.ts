@@ -1,10 +1,10 @@
-// Claude 초안(큰일 묶기와 글): 모양 검사, 지운 일지 거르기, 확인 전에는 확정본에 안 들어가기.
+// Claude 초안(주요 과제 묶기와 글): 모양 검사, 지운 일지 거르기, 확인 전에는 확정본에 안 들어가기.
 import { describe, expect, it } from "vitest";
 import { digestFaults, digestFor, liveDigest, readDigest, takeDigest, type Digest } from "./digest";
 import { emptyWorklog, type Entry, type Report } from "./model";
 
 const e = (id: string, date: string): Entry => ({ id, date, area: "기타", text: id, createdAt: "", updatedAt: "" } as Entry);
-const D: Digest = { kind: "year", start: "2031-01-01", at: "2032-01-02T00:00:00.000Z", sum: ["한 해 문장"], topics: [{ name: "가", title: "가를 마침", what: "했다", mean: "뜻", ids: ["a", "b", "zz"], books: ["지원금"] }, { name: "나", ids: ["zz"] }], areas: { "기타": "주로" }, steps: [{ id: "b", text: "바꿈" }, { id: "zz", text: "없음" }], open: [{ id: "a", what: "남은 일", left: "제출" }] };
+const D: Digest = { kind: "year", start: "2031-01-01", at: "2032-01-02T00:00:00.000Z", sum: ["한 해 문장입니다."], topics: [{ name: "가", title: "가를 마침", what: "했습니다.", mean: "뜻입니다.", ids: ["a", "b", "zz"], books: ["지원금"] }, { name: "나", ids: ["zz"] }], areas: { "기타": "주로" }, steps: [{ id: "b", text: "바꿈" }, { id: "zz", text: "없음" }], open: [{ id: "a", what: "남은 일", left: "제출" }] };
 const r = { id: "r", kind: "year", start: "2031-01-01", end: "2031-12-31", version: 1, items: [], edits: {}, generatedAt: "2032-01-01T00:00:00Z" } as Report;
 
 describe("초안 모양", () => {
@@ -23,17 +23,37 @@ describe("초안 모양", () => {
   it("저장하면 안 되는 글(금액·주소)이나 너무 긴 글이 어디인지 알린다", () => {
     expect(digestFaults(D)).toEqual([]);
     expect(digestFaults({ ...D, sum: ["3,000,000원 받음"] }).join()).toContain("요약");
-    expect(digestFaults({ ...D, topics: [{ name: "가", what: "a@b.com 에 보냄", ids: ["a"] }] }).join()).toContain("주제 1");
-    expect(digestFaults({ ...D, topics: [{ name: "가", what: "가".repeat(400), ids: ["a"] }] }).join()).toContain("주제 1");
+    expect(digestFaults({ ...D, topics: [{ name: "가", what: "a@b.com 에 보냄", ids: ["a"] }] }).join()).toContain("과제 1");
+    expect(digestFaults({ ...D, topics: [{ name: "가", what: "가".repeat(400), ids: ["a"] }] }).join()).toContain("과제 1");
   });
   it("글자 수에 맞춰 자른 글도 다시 읽으면 그대로다", () => {
     const x = readDigest({ ...D, sum: [`${"가".repeat(89)} 나다`], topics: [{ name: `${"가".repeat(23)} 나`, ids: ["a"] }] })!;
     expect(x.sum[0]).toBe("가".repeat(89)); expect(readDigest(x)).toEqual(x);
   });
+  it("보고서에 쓰지 않는 말투(사용자 2026-12-28 「큰일이었다, 큰일 이런게 업무적 용어는 아니고」)는 어느 칸에 있든 거절하고 무슨 말인지 알린다", () => {
+    for (const s of ["퇴직연금 납입이 가장 큰 일이었다.", "이어진 큰일은 두 가지다.", "나갈 돈을 확인", "되풀이한 일"]) {
+      expect(digestFaults({ ...D, sum: [s] }).join(), s).toMatch(/요약\(보고서 용어 아님: .+\)/);
+      expect(digestFaults({ ...D, topics: [{ name: "가", mean: s, ids: ["a"] }] }).join(), s).toContain("과제 1(보고서 용어 아님");
+    }
+    for (const s of ["주요 과제는 퇴직연금 도입입니다.", "규모가 큰 일정을 조정했습니다.", "큰 일본 거래처에 송금했습니다.", "돈의문 행사를 정산했습니다."]) expect(digestFaults({ ...D, sum: [s] }), s).toEqual([]);
+  });
+  it("요약·한 일·의미의 문장은 대표에게 보고하는 말투(…니다.)로 끝나야 한다(사용자 2026-12-28 「실장이 대표에게 보고하는 말투로 바꿔」)", () => {
+    for (const s of ["서류를 제출했다.", "서류 제출", "서류를 제출했습니다. 은행도 방문했다."]) {
+      expect(digestFaults({ ...D, sum: [s] }), s).toEqual(["요약(보고 말투 아님: 문장 끝은 「…니다.」)"]);
+      for (const k of ["what", "mean"]) expect(digestFaults({ ...D, topics: [{ ...D.topics[0], [k]: s }] }), `${k} ${s}`).toEqual(["과제 1(보고 말투 아님: 문장 끝은 「…니다.」)"]);
+    }
+    expect(digestFaults({ ...D, sum: ["보증(4.17 만기)을 연장했습니다. 대출도 연장했습니다."] })).toEqual([]);
+  });
+  it("1쪽에 싣는 과제는 한 일과 의미가 모두 있어야 한다(사용자 2026-12-28 「의미는 넣어야지!」)", () => {
+    const { mean, what, ...t } = D.topics[0]!;
+    expect(digestFaults({ ...D, topics: [{ ...t, what }] })).toEqual(["과제 1 의미"]);
+    expect(digestFaults({ ...D, topics: [{ ...t, mean }] })).toEqual(["과제 1 한 일"]);
+    expect(digestFaults({ ...D, topics: [{ name: "나", ids: ["a"] }] })).toEqual([]);
+  });
   it("이름 없는 주제와 원 없이 적은 금액도 알린다", () => {
-    expect(digestFaults({ ...D, topics: [{ title: "제목만", ids: ["a"] }] }).join()).toContain("주제 1 이름");
+    expect(digestFaults({ ...D, topics: [{ title: "제목만", ids: ["a"] }] }).join()).toContain("과제 1 이름");
     for (const s of ["3억 받음", "1.2억 규모", "5000만 줄임", "3천만 절감", "12000000 입금"]) expect(digestFaults({ ...D, sum: [s] }), s).toContain("요약");
-    for (const s of ["2031년 12건 처리", "참석 1만 명 행사", "발주 4500012345 정리"]) expect(digestFaults({ ...D, sum: [s] }), s).toEqual([]);
+    for (const s of ["2031년 12건을 처리했습니다.", "참석 1만 명 행사였습니다.", "발주 4500012345를 정리했습니다."]) expect(digestFaults({ ...D, sum: [s] }), s).toEqual([]);
   });
 });
 
@@ -49,7 +69,7 @@ describe("지금 일지에 맞추기", () => {
 describe("보고서에 붙이기", () => {
   it("보고서에 아직 없으면 받은 초안 가운데 가장 새것을 확인 전으로 보인다", () => {
     const x = digestFor(r, [{ ...D, sum: ["옛것"], at: "2032-01-01T00:00:00.000Z" }, D, { ...D, start: "2030-01-01" }]);
-    expect(x.digest!.sum).toEqual(["한 해 문장"]);
+    expect(x.digest!.sum).toEqual(["한 해 문장입니다."]);
     expect(x.digest!.ok).toBeUndefined();
     expect(x.newer).toBeNull();
   });

@@ -74,13 +74,25 @@ export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: str
   return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), ...(prev.projSeen ? { projSeen: prev.projSeen } : {}), ...(prev.briefs ? { briefs: prev.briefs } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, filled, expired: all.length - keep.length, rejected };
 }
 const BRIEFS = 30;
+/** 글이 그 일지를 말하는지: 글의 두 글자 묶음이 일지(제목·까닭·방법·결과)에 40% 넘게 들어 있어야 한다. 번호를 잘못 적으면 절차 연표의 날짜가 틀린다(2026-12-28). */
+const SAME = 0.4;
+const squash = (s: string) => s.toLowerCase().replace(/[^가-힣a-z0-9]/g, "");
+const tells = (text: string, e: Record<string, unknown>) => { const s = squash(text), all = squash(["text", "cause", "problem", "action", "result"].map((k) => String(e[k] ?? "")).join("")), pairs = [...new Set([...s].slice(1).map((c, i) => s[i] + c))]; return pairs.filter((p) => all.includes(p)).length >= pairs.length * SAME; };
+/** 초안의 일지 번호가 받은 자료에 있고, 절차·미완료 업무의 글이 그 일지와 맞는지. 어긋난 줄의 이름. */
+function strayIds(b: Digest, entries: unknown): string[] {
+  const by = new Map((Array.isArray(entries) ? entries : []).filter(isObj).map((e) => [e.id, e])), GONE = "(받은 자료에 없는 일지)";
+  const line = (where: string, id: string, text: string) => { const e = by.get(id); return !e ? [`${where}${GONE}`] : tells(text, e) ? [] : [`${where}(${String(e.date)} 「${String(e.text)}」와 다른 내용)`]; };
+  return [...b.topics.flatMap((t, i) => (t.ids.every((id) => by.has(id)) ? [] : [`과제 ${i + 1}${GONE}`])), ...b.steps.flatMap((x, i) => line(`절차 ${i + 1}`, x.id, x.text)), ...b.open.flatMap((x, i) => line(`미완료 업무 ${i + 1}`, x.id, x.what))];
+}
 /** 예약 작업의 업무 보고 초안 저장: 같은 보고(종류·첫날)의 앞 초안은 바꾸고, 줄과 읽은 때는 그대로 둔다. 너무 길거나 금액·주소가 든 초안은 던진다.
  *  source = 초안을 쓸 때 받은 자료(briefSource). 지금 일지가 아니라 그때 본 일지의 지문을 적는다: 쓰는 사이에 바뀐 일지도 다음에 잡힌다. */
 export function mergeBrief(prev: unknown, add: unknown, source: unknown, now: string): InboxFile {
   if (!goodFile(prev)) throw new Error(BAD_FILE);
   if (!isObj(source) || !isObj(add) || typeof source.src !== "string" || !source.src || source.kind !== add.kind || source.start !== add.start) throw new Error("초안과 받은 자료의 보고가 다릅니다. source 로 받은 그 파일을 함께 주세요.");
   const b = readDigest({ ...add, at: now }), bad = digestFaults({ ...add, at: now });
-  if (!b || bad.length) throw new Error(`보고 초안을 고쳐야 합니다(너무 길거나, 금액·주소·번호가 있거나, 칸이 어긋남): ${bad.join(", ")}`);
+  if (!b || bad.length) throw new Error(`보고 초안을 고쳐야 합니다(너무 길거나, 금액·주소·번호가 있거나, 보고서 용어가 아니거나, 칸이 어긋남): ${bad.join(", ")}`);
+  const stray = strayIds(b, source.entries);
+  if (stray.length) throw new Error(`일지 번호를 고쳐야 합니다: ${stray.join(", ")}`);
   const rest = (prev.briefs ?? []).filter((x) => x.kind !== b.kind || x.start !== b.start);
   return { ...prev, briefs: [{ ...b, src: source.src }, ...rest].sort((x, y) => y.at.localeCompare(x.at)).slice(0, BRIEFS) };
 }

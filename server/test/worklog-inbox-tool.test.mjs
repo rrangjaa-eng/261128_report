@@ -67,14 +67,14 @@ describe("초안 저장 도구", () => {
     const r = run("source", "month", first, file("src.json")); expect(r.stderr).toBe(""); expect(JSON.parse(readFileSync(file("src.json"), "utf8")).entries).toEqual([{ id: "a", date: day, area: "기타", kind: "정기", text: "가상 업무" }]);
     expect(run("source", "month", first, resolve(import.meta.dirname, "x.json")).status).toBe(2);
     const put = (what) => { writeFileSync(file("b.json"), JSON.stringify({ kind: "month", start: first, sum: [what], topics: [{ name: "가상", ids: ["a"] }] })); return run("brief", file("b.json"), file("src.json")); };
-    expect(put("첫 글").status).toBe(0); expect(put("새 글").stdout).toContain("주제 1");
-    expect(saved().briefs.map((b) => b.sum)).toEqual([["새 글"]]); expect(saved()).toMatchObject({ readAt: at, items: [line()] });
+    expect(put("첫 글입니다.").status).toBe(0); expect(put("새 글입니다.").stdout).toContain("과제 1");
+    expect(saved().briefs.map((b) => b.sum)).toEqual([["새 글입니다."]]); expect(saved()).toMatchObject({ readAt: at, items: [line()] });
     expect(JSON.parse(run("need").stdout)).not.toContainEqual({ kind: "month", start: first });
     const log = JSON.parse(readFileSync(file("worklog.json"), "utf8")); writeFileSync(file("worklog.json"), JSON.stringify({ ...log, entries: [...log.entries, { ...log.entries[0], id: "b", text: "늦게 적은 업무" }] }));
     expect(JSON.parse(run("need").stdout)).toContainEqual({ kind: "month", start: first });   // 일지가 바뀌면 다시 쓴다
-    expect(put("옛 자료로 쓴 글").status).toBe(0); expect(JSON.parse(run("need").stdout)).toContainEqual({ kind: "month", start: first });   // 쓰는 사이 바뀐 일지도 잡힌다
-    run("source", "month", first, file("src.json")); expect(put("새 글").status).toBe(0); expect(JSON.parse(run("need").stdout)).not.toContainEqual({ kind: "month", start: first });
-    expect(put("1,000,000원 받음").status).toBe(2); expect(saved().briefs[0].sum).toEqual(["새 글"]); expect(readdirSync(file("tmp"))).toEqual([]);
+    expect(put("옛 자료로 쓴 글입니다.").status).toBe(0); expect(JSON.parse(run("need").stdout)).toContainEqual({ kind: "month", start: first });   // 쓰는 사이 바뀐 일지도 잡힌다
+    run("source", "month", first, file("src.json")); expect(put("새 글입니다.").status).toBe(0); expect(JSON.parse(run("need").stdout)).not.toContainEqual({ kind: "month", start: first });
+    expect(put("1,000,000원을 받았습니다.").status).toBe(2); expect(put("새 글이다.").stderr).toContain("보고 말투"); expect(saved().briefs[0].sum).toEqual(["새 글입니다."]); expect(readdirSync(file("tmp"))).toEqual([]);
   }, 30000);
   it("쓰는 법이 틀리면 아무것도 하지 않는다", () => { expect(run("add").status).toBe(2); expect(run().status).toBe(2); });
 });

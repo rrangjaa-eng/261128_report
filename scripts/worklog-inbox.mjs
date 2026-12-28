@@ -51,7 +51,7 @@ async function source(tmp, kind, start, to) {
 async function brief(tmp, draft, from) {
   const { mergeBrief } = await rules(tmp, "inbox"), { gen, data } = current(), file = mergeBrief(data, JSON.parse(readFileSync(draft, "utf8")), JSON.parse(readFileSync(from, "utf8")), new Date().toISOString());
   save(tmp, file, gen); const b = file.briefs[0];
-  console.log(`${b.start.slice(0, b.kind === "year" ? 4 : 7)} ${b.kind === "year" ? "연간" : "월간"} 업무 보고 초안을 저장했습니다: 주제 ${b.topics.length} · 절차 ${b.steps.length} · 남은 일 ${b.open.length}`);
+  console.log(`${b.start.slice(0, b.kind === "year" ? 4 : 7)} ${b.kind === "year" ? "연간" : "월간"} 업무 보고 초안을 저장했습니다: 과제 ${b.topics.length} · 절차 ${b.steps.length} · 미완료 업무 ${b.open.length}`);
 }
 async function add(tmp) {
   const list = JSON.parse(readFileSync(listFile, "utf8"));

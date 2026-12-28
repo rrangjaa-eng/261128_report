@@ -23,9 +23,9 @@ describe("업무 보고 양식(사용자 2026-12-25 「1안 총괄·처리 내�
   for (const k of KINDS) it(`${KIND_LABEL[k]}: ${BRIEF.has(k) ? "요약 → 주요 업무 → 현황" : "총괄 → 처리 내역"} → 진행 중, 결재란과 결정 요청 없음`, () => {
     const h = doc(k), s = text(h);
     expect(s).toContain(BRIEF.has(k) ? ` ${KIND_LABEL[k]} 업무 보고|` : `|${KIND_LABEL[k]} 업무 보고|`);
-    const at = (BRIEF.has(k) ? ["보고 요약", "|주요 업무|", "|분야별 업무|", ...(k === "year" ? ["업무 처리 현황|", "진행 중인 업무"] : ["다음 달로 이어지는 일"])] : ["1. 업무 총괄", "업무 처리 내역|", "3. 진행 중인 업무"]).map((x) => s.indexOf(x)); expect(at.every((x, i) => x > (at[i - 1] ?? 0))).toBe(true);
+    const at = (BRIEF.has(k) ? ["보고 요약", "|주요 업무|", "|분야별 업무|", ...(k === "year" ? ["업무 처리 현황|", "진행 중인 업무"] : ["다음 달 이월 업무"])] : ["1. 업무 총괄", "업무 처리 내역|", "3. 진행 중인 업무"]).map((x) => s.indexOf(x)); expect(at.every((x, i) => x > (at[i - 1] ?? 0))).toBe(true);
     if (k !== "month") for (const d of DUTIES) expect(s.split(BRIEF.has(k) ? `|${d}|` : DUTY_SCOPE[d]).length).toBeGreaterThan(1);
-    expect(s).toMatch(k === "month" ? /업무 \|3건\|을 기록했다\(정기 2 · 이슈 1\)/ : BRIEF.has(k) ? /\|계 \|\(완료 업무 2건, 진행 업무 1건\)\|.*\|3\|/ : /\|계\|.*3건\|.*2건\|.*1건\|/);
+    expect(s).toMatch(k === "month" ? /업무 \|3건\|을 처리했습니다\(정기 2 · 이슈 1\)/ : BRIEF.has(k) ? /\|계 \|\(완료 업무 2건, 진행 업무 1건\)\|.*\|3\|/ : /\|계\|.*3건\|.*2건\|.*1건\|/);
     expect(h).not.toMatch(/결재|정하실|class="approve|성과|업체 선정|자료 수집/);
   });
   it("붙임과 본인 화면의 날짜별 내역은 업무 내역부터 시작한다", () => {

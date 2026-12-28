@@ -1,12 +1,13 @@
-// 큰일로 묶은 초안이 있는 월간·연간 업무 보고(사용자 카드 2026-12-28 「A 글로 읽는 안」). 가상 자료.
+// 주요 과제로 묶은 초안이 있는 월간·연간 업무 보고(사용자 카드 2026-12-28 「A 글로 읽는 안」). 가상 자료.
 import { afterEach, describe, expect, it } from "vitest";
 import { editLine, newReport, regenerate } from "./draft";
 import type { Digest } from "./digest";
-import { takeDigest } from "./digest";
+import { COLLOQUIAL, takeDigest } from "./digest";
 import { setLedger } from "./ledger";
 import { emptyWorklog, type Entry, type Report, type Worklog } from "./model";
 import { buildHtml, reportHtml, reportPaper } from "./paper";
 
+const FIXED = import.meta.glob(["./briefDoc.ts", "./digestPart.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const t = "2099-03-05T01:00:00Z", NOW = "2099-12-28T01:00:00Z", TODAY = "2099-12-28";
 const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", kind: "정기", text, qty: [], createdAt: t, updatedAt: t, ...x });
 const wl: Worklog = { ...emptyWorklog(), entries: [
@@ -25,7 +26,7 @@ afterEach(() => setLedger(null));
 
 describe("초안이 있는 연간 업무 보고", () => {
   const doc = (r: Report, draft = true) => buildHtml(r, wl, TODAY, draft), mine = (ok: boolean, r = rep(), off = false) => takeDigest(r, year, NOW, ok, off);
-  it("세 쪽: 요약·영업외 수익·주요 업무 / 월별·분야별 / 주제별 진행·절차 개선·남은 일", () => {
+  it("세 쪽: 요약·영업외 수익·주요 업무 / 월별·분야별 / 과제별 추진 현황·절차 개선·남은 일", () => {
     book(); const p = pages(doc(mine(true))), s = p.map(text);
     expect(p).toHaveLength(3);
     expect(s[0]).toContain("바람개비 지원금을 신청부터 점검까지 맡음"); expect(s[0]).toContain("1~2·4월 · 기록 3건 · 장부 수익 5,000원"); expect(s[0]).toContain("인건비를 덜었다.");
@@ -34,7 +35,7 @@ describe("초안이 있는 연간 업무 보고", () => {
   });
   it("장부 적요에서 사람 이름은 싣지 않고, 합계는 이 해의 전표만", () => {
     book(); const s = text(pages(doc(mine(true)))[0]!);
-    expect(s).toContain("관리팀이 가져온 영업외 수익"); expect(s).toMatch(/바람개비지원금\|2\|5,000\|/); expect(s).not.toContain("가나다");
+    expect(s).toContain("관리팀에서 확보한 영업외 수익"); expect(s).toMatch(/바람개비지원금\|2\|5,000\|/); expect(s).not.toContain("가나다");
   });
   it("부서 칸이 빈 전표뿐이면 부서 이름 없이 「영업외 수익」으로 적는다", () => {
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [{ ...non("2099-02-10", "바람개비지원금", 3000, "부서 없음"), deptCode: "" }] } as never);
@@ -55,7 +56,7 @@ describe("초안이 있는 연간 업무 보고", () => {
     const full = { ...year, topics: [{ ...year.topics[0]!, name: "바람개비를 맡음" }] };
     for (let m = 1; m < 8; m++) {
       const on = keys.filter((_, i) => m & (1 << i)), d = { ...full, ...none, ...Object.fromEntries(on.map((k) => [k, full[k]])) } as Digest;
-      for (const draft of [true, false]) { const last = text(pages(doc(takeDigest(rep(), d, NOW, true), draft))[2]!); for (const k of keys) expect(last.includes(mark[k]), `${on} 중 ${k} ${draft}`).toBe(on.includes(k)); expect(last.includes("|업무 처리 현황|"), `${on}`).toBe(!on.includes("topics")); expect(last).toContain("|아직 끝나지 않은 일|"); }
+      for (const draft of [true, false]) { const last = text(pages(doc(takeDigest(rep(), d, NOW, true), draft))[2]!); for (const k of keys) expect(last.includes(mark[k]), `${on} 중 ${k} ${draft}`).toBe(on.includes(k)); expect(last.includes("|업무 처리 현황|"), `${on}`).toBe(!on.includes("topics")); expect(last).toContain("|미완료 업무|"); }
     }
   });
   it("주제 14개를 가장 긴 글로 채워도 절차 개선과 남은 일의 자리는 남기고, 못 실은 주제는 몇 개인지 적는다", () => {
@@ -63,18 +64,26 @@ describe("초안이 있는 연간 업무 보고", () => {
     const topics = Array.from({ length: 14 }, (_, i) => ({ name: `${long(23)}${String.fromCharCode(65 + i)}`, ids: es.filter((_e, j) => j % 14 === i).map((e) => e.id) }));
     const d = { kind: "year", start: "2099-01-01", at: NOW, sum: [], topics, areas: {}, steps: es.slice(0, 16).map((e) => ({ id: e.id, text: long(60) })), open: es.slice(0, 10).map((e) => ({ id: e.id, what: long(50), left: long(60) })) } as unknown as Digest;
     const p3 = (x: Digest) => pages(buildHtml(takeDigest(newReport(many, "year", "2099-03-05", "r", NOW), x, NOW, true, false), many, TODAY, false))[2]!;
-    const h = p3(d), rows = (h.match(/<table[^>]*wl-topics[\s\S]*?<\/table>/)?.[0].match(/<tr/g) ?? []).length - 2, off = +(/외 (\d+)개 주제/.exec(h)?.[1] ?? 0);
+    const h = p3(d), rows = (h.match(/<table[^>]*wl-topics[\s\S]*?<\/table>/)?.[0].match(/<tr/g) ?? []).length - 2, off = +(/외 (\d+)개 과제/.exec(h)?.[1] ?? 0);
     expect(off).toBeGreaterThan(0); expect(rows + off).toBe(14); expect(h).toContain("절차 개선"); expect(h).toContain("wl-open");
-    expect(p3({ ...d, topics: topics.slice(0, 5) } as Digest)).not.toContain("개 주제");   // 들어가면 모두
+    expect(p3({ ...d, topics: topics.slice(0, 5) } as Digest)).not.toContain("개 과제");   // 들어가면 모두
   });
-  it("보고서에서 뺀 업무의 일지는 건수에서도 큰일에서도 빠진다", () => {
+  it("보고서에서 뺀 업무의 일지는 건수에서도 주요 과제에서도 빠진다", () => {
     const r = rep(), k = r.items.find((x) => x.refs.includes("c") && !x.refs.includes("d"))!, s = text(pages(doc(editLine(mine(true, r), k.key, "", NOW, true)))[0]!);
-    expect(s).toContain("업무 |5건|을 기록했다"); expect(s).toContain("1~2월 · 기록 2건");
+    expect(s).toContain("업무 |5건|을 처리했습니다"); expect(s).toContain("1~2월 · 기록 2건");
   });
   it("글은 글자 그대로만 싣고 문서 안에 style 을 넣지 않는다", () => {
     const h = doc(takeDigest(rep(), { ...year, sum: ["<b>굵게</b>"] }, NOW, true)); expect(h).toContain("&lt;b&gt;굵게"); expect(h).not.toContain("style=");
   });
 });
+it("문서와 고치는 칸의 정해진 글에 보고서에 쓰지 않는 말투가 없다(사용자 2026-12-28 「큰일이었다, 큰일 이런게 업무적 용어는 아니고」)", () => {
+  for (const [f, src] of Object.entries(FIXED)) expect(src.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "").match(COLLOQUIAL)?.[0], f).toBeUndefined();
+});
+it("문서의 정해진 문장은 실장이 대표에게 보고하는 말투다(사용자 2026-12-28 「경영관리업무를 맡은 실장이 대표에게 보고하는 말투로 바꿔」)", () => {
+  const said = FIXED["./briefDoc.ts"]!.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "").match(/[가-힣]다(?=[.<"`$}])/g) ?? [];
+  expect(said.length).toBeGreaterThan(4); expect(said.filter((x) => x !== "니다")).toEqual([]);
+});
+
 describe("월간 업무 보고", () => {
   it("영업외 수익을 지난달과 나란히, 지난달에만 있던 항목도 싣는다", () => {
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-02-10", "구름이자", 700)] } as never);
@@ -84,21 +93,21 @@ describe("월간 업무 보고", () => {
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-02-10", "바람개비지원금", 700), non("2099-02-11", "구름이자", 50, "가나팀")] } as never);
     const s = text(reportHtml(rep("month"), { ...wl, paper: { from: { dept: "가나팀", name: "", title: "", at: NOW } } }, TODAY)); expect(s).toMatch(/바람개비지원금\|1\|3,000\|700\|/);
   });
-  it("개선으로 적은 일지는 초안이 없어도 「새로 정하거나 바꾼 것」에 날짜와 함께", () => { expect(text(reportHtml(rep("month"), wl, TODAY))).toMatch(/새로 정하거나 바꾼 것\|3\. 20\.\|결재 순서 안내/); });
+  it("개선으로 적은 일지는 초안이 없어도 「절차 신설·변경」에 날짜와 함께", () => { expect(text(reportHtml(rep("month"), wl, TODAY))).toMatch(/절차 신설·변경\|3\. 20\.\|결재 순서 안내/); });
 });
 
-describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(사용자 카드 2026-12-28 「체크하면 1쪽에 먼저」)", () => {
+describe("주요 과제가 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(사용자 카드 2026-12-28 「체크하면 1쪽에 먼저」)", () => {
   const word = "가나다라 마바사아 자차카타 파하거너 더러머버 ".repeat(5).trim();
   const lots: Worklog = { ...wl, entries: Array.from({ length: 60 }, (_, i) => en(`n${i}`, `2099-03-${String(1 + (i % 28)).padStart(2, "0")}`, `업무 ${String.fromCharCode(0xac00 + i * 28)}`)) };
-  const dg = (kind: "month" | "year", start: string): Digest => ({ kind, start, at: NOW, sum: [], areas: {}, steps: [], open: [], topics: Array.from({ length: 8 }, (_, i) => ({ name: `주제 ${i}`, title: `큰일 ${i}`, what: word.slice(0, 200), mean: word.slice(0, 100), ids: [`n${i}`] })) });
-  const first = (r: Report) => text(pages(buildHtml(r, lots, TODAY, true))[0]!), big = (s: string) => (s.match(/큰일 \d/g) ?? []).length;
+  const dg = (kind: "month" | "year", start: string): Digest => ({ kind, start, at: NOW, sum: [], areas: {}, steps: [], open: [], topics: Array.from({ length: 8 }, (_, i) => ({ name: `주제 ${i}`, title: `주요 과제 ${i}`, what: word.slice(0, 200), mean: word.slice(0, 100), ids: [`n${i}`] })) });
+  const first = (r: Report) => text(pages(buildHtml(r, lots, TODAY, true))[0]!), big = (s: string) => (s.match(/주요 과제 \d/g) ?? []).length;
   const make = (k: "month" | "year", x: Partial<Report> = {}) => { const r = regenerate({ ...newReport(lots, k, "2099-03-05", "r", NOW), ...x }, lots, NOW).report; return takeDigest(r, dg(k, r.start), NOW, true); };
   it.each([["year", { picks: ["e:n50"] }], ["month", { dutyPicks: { 총무: ["n50"] } }]] as const)("%s", (k, x) => {
     const name = lots.entries[50]!.text, was = first(make(k)), now = first(make(k, x as never));
     expect(big(was)).toBeGreaterThan(3); expect(was).not.toContain(`|${name}|`);
     expect(now).toContain("그 밖의 업무"); expect(now).toContain(`|${name}|`); expect(big(now)).toBeGreaterThanOrEqual(big(was) - 1);
   });
-  it("연간에 아주 많이 골라도 큰일은 절반까지만 밀린다. 큰일에 묶인 업무는 되풀이해 싣지 않는다", () => {
+  it("연간에 아주 많이 골라도 주요 과제는 절반까지만 밀린다. 주요 과제에 묶인 업무는 되풀이해 싣지 않는다", () => {
     const now = first(make("year", { picks: lots.entries.map((e) => `e:${e.id}`) })), was = first(make("year"));
     expect(big(now)).toBeGreaterThanOrEqual(Math.floor(big(was) / 2) - 1); expect(big(now)).toBeGreaterThan(1); expect(now).not.toContain(`|${lots.entries[0]!.text}|`);
   });
@@ -113,25 +122,25 @@ describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(
   it.each(["year", "month"] as const)("%s: 직접 고친 줄은 시스템 차례로 아무리 뒤여도 실린다", (k) => {
     const last = make(k).items.filter((x) => /^[ws]:/.test(x.key)).at(-1)!; expect(first(edit(make(k), last.refs[0]!, "짧게 고친글"))).toContain("짧게 고친글");
   });
-  // 큰일 위의 장부 수익 줄 수를 바꾸면 남는 높이가 조금씩 달라진다.
+  // 주요 과제 위의 장부 수익 줄 수를 바꾸면 남는 높이가 조금씩 달라진다.
   const rowsOf = (n: number) => setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: Array.from({ length: n }, (_, i) => non("2099-03-10", `항목${"가나다라마"[i]}`, 1000)) } as never);
-  const sized = (r: Report, n: number, count: number) => ({ ...r, digest: { ...r.digest!, topics: Array.from({ length: count }, (_, i) => ({ name: `주제 ${i}`, title: `큰일 ${i}`, what: word.slice(0, 40 + n), mean: word.slice(0, i % 2 ? 0 : n), ids: [`n${i}`] })) } }) as Report;
-  it.each(([["year", { picks: ["e:n50"] }], ["month", { dutyPicks: { 총무: ["n50"] } }]] as const).flatMap(([k, x]) => [4, 6, 8].map((c) => [k, c, x] as const)))("%s 큰일 %d개: 큰일의 길이와 개수가 어떻든 체크한 업무는 1쪽에 실린다(큰일만 밀어내고 자기는 빠지지 않는다)", (k, c, x) => {
-    const miss: string[] = [], r = make(k, x as never);   // 보고서는 한 번만 만든다(큰일과 수익 줄만 달라진다)
+  const sized = (r: Report, n: number, count: number) => ({ ...r, digest: { ...r.digest!, topics: Array.from({ length: count }, (_, i) => ({ name: `주제 ${i}`, title: `주요 과제 ${i}`, what: word.slice(0, 40 + n), mean: word.slice(0, i % 2 ? 0 : n), ids: [`n${i}`] })) } }) as Report;
+  it.each(([["year", { picks: ["e:n50"] }], ["month", { dutyPicks: { 총무: ["n50"] } }]] as const).flatMap(([k, x]) => [4, 6, 8].map((c) => [k, c, x] as const)))("%s 주요 과제 %d개: 주요 과제의 길이와 개수가 어떻든 체크한 업무는 1쪽에 실린다(주요 과제만 밀어내고 자기는 빠지지 않는다)", (k, c, x) => {
+    const miss: string[] = [], r = make(k, x as never);   // 보고서는 한 번만 만든다(주요 과제와 수익 줄만 달라진다)
     for (let n = 0; n <= 120; n += 6) for (const m of [0, 1, 2, 3, 4, 5]) { rowsOf(m); if (!first(sized(r, n, c)).includes(`|${lots.entries[50]!.text}|`)) miss.push(`${n}자 ${c}개 수익 ${m}줄`); }
     expect(miss).toEqual([]);
   });
-  it.each(["year", "month"] as const)("%s: 큰일에 묶인 업무를 체크하면 그 큰일을 먼저 싣는다. 고르는 칸이 읽는 것(first.big)은 실제로 실린 큰일뿐이다", (k) => {
-    const r = make(k, (k === "year" ? { picks: ["e:n7"] } : { dutyPicks: { 총무: ["n7"] } }) as never), was = make(k), names = (r: Report) => [...new Set(reportPaper(r, lots, TODAY).first!.big.values())].map((x) => x.replace("주제", "큰일")), shown = (r: Report) => [...new Set(first(r).match(/큰일 \d/g))];
-    expect(first(was)).not.toContain("큰일 7"); expect(names(was)).toEqual(shown(was)); expect(first(r)).toContain("큰일 7"); expect(names(r)).toEqual(shown(r));
+  it.each(["year", "month"] as const)("%s: 주요 과제에 묶인 업무를 체크하면 그 주요 과제를 먼저 싣는다. 고르는 칸이 읽는 것(first.big)은 실제로 실린 주요 과제뿐이다", (k) => {
+    const r = make(k, (k === "year" ? { picks: ["e:n7"] } : { dutyPicks: { 총무: ["n7"] } }) as never), was = make(k), names = (r: Report) => [...new Set(reportPaper(r, lots, TODAY).first!.big.values())].map((x) => x.replace("주제", "주요 과제")), shown = (r: Report) => [...new Set(first(r).match(/주요 과제 \d/g))];
+    expect(first(was)).not.toContain("주요 과제 7"); expect(names(was)).toEqual(shown(was)); expect(first(r)).toContain("주요 과제 7"); expect(names(r)).toEqual(shown(r));
   });
-  it("체크한 업무가 여러 큰일에 나뉘어 있으면, 자리가 없어 밀린 큰일의 체크한 업무는 한 줄로라도 실린다", () => {
+  it("체크한 업무가 여러 주요 과제에 나뉘어 있으면, 자리가 없어 밀린 주요 과제의 체크한 업무는 한 줄로라도 실린다", () => {
     const s = first(make("year", { picks: Array.from({ length: 8 }, (_, i) => `e:n${i}`) }));
-    expect(big(s)).toBeLessThan(8); for (let i = 0; i < 8; i++) expect(s.includes(`큰일 ${i}`) || s.includes(`|${lots.entries[i]!.text}|`), `${i}`).toBe(true);
+    expect(big(s)).toBeLessThan(8); for (let i = 0; i < 8; i++) expect(s.includes(`주요 과제 ${i}`) || s.includes(`|${lots.entries[i]!.text}|`), `${i}`).toBe(true);
   });
   it("이번 달 영업외 수익이 없어도 지난달에 있었으면 표에 지난달 금액을 견준다", () => {
     const at = (...xs: ReturnType<typeof non>[]) => { setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: xs } as never); return text(buildHtml(rep("month"), wl, TODAY, true)); };
-    const s = at(non("2099-02-10", "바람개비지원금", 700)); expect(s).toMatch(/\|바람개비지원금\|+—\|+—\|+700\|/); expect(s).toContain("이번 달에 없다");
+    const s = at(non("2099-02-10", "바람개비지원금", 700)); expect(s).toMatch(/\|바람개비지원금\|+—\|+—\|+700\|/); expect(s).toContain("이번 달에 없습니다");
     expect(at(non("2099-01-10", "바람개비지원금", 700))).not.toContain("영업외 수익");
   });
   it.each(["year", "month"] as const)("%s: 영업외 수익 항목이 아무리 많아도 큰 것부터 정한 높이만 싣고, 나머지는 한 줄로 더해 합계가 맞는다", (k) => {
@@ -145,12 +154,12 @@ describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(
       expect(big(text(pages(h)[0]!))).toBeGreaterThan(1);
     }
   });
-  it("큰일 옆 장부 수익은 수익 표와 같은 부서의 금액만 센다(다른 부서의 같은 적요를 더하지 않는다)", () => {
+  it("주요 과제 옆 장부 수익은 수익 표와 같은 부서의 금액만 센다(다른 부서의 같은 적요를 더하지 않는다)", () => {
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-03-11", "바람개비지원금", 2000, "가나팀")] } as never);
     const r = make("year"), s = first({ ...r, digest: { ...r.digest!, topics: r.digest!.topics.map((t, i) => (i ? t : { ...t, books: ["바람개비지원금"] })) } } as Report);
     expect(s).toContain("|3,000|"); expect(s).toContain("장부 수익 3,000원"); expect(s).not.toContain("5,000");
   });
-  it("올해 업무가 모두 큰일에 묶여도 앞에서 이어진 진행 업무는 실리고, 묶인 업무를 처리 내역으로 되풀이하지 않는다", () => {
+  it("올해 업무가 모두 주요 과제에 묶여도 앞에서 이어진 진행 업무는 실리고, 묶인 업무를 처리 내역으로 되풀이하지 않는다", () => {
     const next = { next: { what: "회신 받기", who: "", due: "" } }, few: Worklog = { ...wl, todos: [{ id: "tp", title: "다음 조치", fromEntry: "p", createdAt: t, updatedAt: t }], entries: [en("p", "2098-12-10", "구름다리 보수 협의", { detail: next } as never), en("q", "2099-02-03", "바람개비 신청"), en("z", "2099-02-04", "명함 신청")] };
     const base = newReport(few, "year", "2099-03-05", "r", NOW), topics = [{ name: "바람개비", title: "바람개비를 맡음", what: "신청했다.", ids: ["q", "z"] }];
     const show = (r: Report) => text(pages(buildHtml(takeDigest(r, { ...dg("year", "2099-01-01"), topics }, NOW, true), few, TODAY, true))[0]!);
