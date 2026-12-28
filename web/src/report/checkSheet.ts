@@ -1,7 +1,7 @@
 // 자료 › 자료 점검(#data/checks) 표 한 장(승인 목업 2026-12-27): 내가 할 것(노란 줄) · 기다리면 맞춰지는 것 · 맞는 것. 줄을 누르면 건별 표와 처리.
 // 무엇이 맞지 않는지는 점검(fromCalc.ts)이, 물어볼 것인지는 판단 결과(calc/judge.ts)가 정한다. 여기서는 읽고 묶어 그리기만 한다.
 import { CHECK_STATE } from "../checkState";
-import { failedChecks, judgeCheck } from "../calc/advice";
+import { failedChecks, judgeCheck, openFails } from "../calc/advice";
 import { FIX_NAMES, isFixKind } from "../calc/fixes";
 import { REOPENED, type Verdict } from "../calc/judge";
 import { amt, cnt, hitWonHead, unknownNote } from "../calc/money";
@@ -48,7 +48,7 @@ const noteOf = (c: Check) => (c.brief ?? c.detail).split("\n").filter(Boolean).r
 export function renderChecks(m: ReportModel): string {
   const cs = m.checks.filter((c) => c.title !== MINE).sort((a, b) => RESULTS[a.status] - RESULTS[b.status]), mine = m.checks.find((c) => c.title === MINE)?.rows ?? [];
   const judged = new Map((m.judged ?? []).filter((j) => j.topic === "점검").map((j) => [j.target, j as Verdict])), failed = failedChecks(cs);
-  const fails = cs.filter((c) => c.status === "fail").length;   // 위 메뉴 배지와 같은 수
+  const fails = openFails(cs).length;   // 위 메뉴 배지와 같은 수
   let asks = 0;
   const row = (c: Check): string => {
     const v = judged.get(c.title) ?? judgeCheck(c, [], failed), x = chkRef(c.title), name = c.label ?? c.title, ok = c.status === "ok", rows = c.rows?.length ?? 0;
@@ -92,7 +92,7 @@ function hitRows(c: Check): string {
     const k = kind.get(h), v = r[h], text = String(v ?? "");
     if (k === "n") return `<td class="n">${typeof v === "number" ? amt(v) : ""}</td>`;
     if (!i && r._look) return `<td class="c-look"><button type="button" class="link-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""} title="누르면 원자료 보기">${esc(text || "보기")}</button></td>`;
-    return k ? `<td class="${k}" title="${esc(text)}">${esc(text)}</td>` : `<td>${esc(text)}</td>`;
+    return k ? `<td class="${k}" title="${esc(text)}">${esc(text)}</td>` : `<td>${esc(text).replace(/\d{4}-\d\d-\d\d/g, `<span class="nowrap">$&</span>`)}</td>`;   // 휴대폰에서 날짜가 줄표에서 끊기지 않게
   };
   const pick = (r: Row) => `<td class="c-pick">${r._seen ? `<input type="checkbox" class="seen-pick" aria-label="선택" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">` : ""}</td>`;
   const bar = many ? `<div class="seen-bar no-print"><label><input type="checkbox" class="seen-pick-all"> 모두 선택</label><button type="button" class="btn sm" data-seen-many disabled>선택한 것 확인함</button></div>` : "";

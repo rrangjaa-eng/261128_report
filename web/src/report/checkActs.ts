@@ -10,6 +10,7 @@
 //   _info  1  참고 줄: 이 줄만 남아도 점검은 통과로 본다(확인함으로 다른 줄을 다 내렸을 때).
 // 계산(숫자)은 바꾸지 않는다. 확인함은 점검 표시만 내린다.
 import type { Check } from "./model";
+import { openFails } from "../calc/advice";
 import { isSeen, type CheckFixes } from "../calc/fixes";
 import { cnt } from "../calc/money";
 import { KIND_NAMES } from "../calc/freshness";
@@ -72,9 +73,9 @@ export const heldCheck = (c: Pick<Check, "held">, row: Record<string, unknown>):
 /** 자료를 모으기 전에 이미 알던 불일치(보류로 가려 둔 것 포함). */
 export const knownFails = (checks: readonly Check[]): Set<string> => new Set(checks.filter((c) => c.status === "fail" || c.heldFail).map((c) => c.title));
 /** 모은 뒤 새로 생긴 불일치 수. 보류가 풀려 다시 나온 옛 불일치는 새 문제가 아니다. */
-export const newFails = (checks: readonly Check[], known: ReadonlySet<string>): number => checks.filter((c) => c.status === "fail" && !known.has(c.title)).length;
+export const newFails = (checks: readonly Check[], known: ReadonlySet<string>): number => openFails(checks).filter((c) => !known.has(c.title)).length;
 /** 메뉴·탭 옆 점검 표시: 불일치가 있으면 그 수, 없고 보류만 있으면 보류 수. 설명은 둘 다. */
 export function checkBadge(checks: readonly Check[]): { text: string; title: string } {
-  const f = checks.filter((c) => c.status === "fail").length, h = checks.filter((c) => c.held).length;
+  const f = openFails(checks).length, h = checks.filter((c) => c.held).length;
   return { text: f ? `불일치 ${cnt(f)}개` : h ? `보류 ${cnt(h)}개` : "", title: [f ? `불일치 점검 ${cnt(f)}개` : "", h ? `판단 보류 ${cnt(h)}개` : ""].filter(Boolean).join(" · ") };
 }
