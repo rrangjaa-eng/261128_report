@@ -177,18 +177,12 @@ export interface LoanResult {
 
 /**
  * 만기가 from 다음 날~to 인 일시상환(ty_refund2 에 '일시') 가운데 만기 상환 예정으로 정한 것(repay, calc/loans.ts willRepay)만 만기일에 잔액(mn_janac)만큼 출금. 나머지는 연장된다고 보고 넣지 않는다(사용자 2026-12-28).
- * 자금계획 지급에 같은 차입처(거래처코드 tradeKey: 차입금현황 cd_trade = 자금계획 cd_trade)·같은 금액이 만기 앞뒤 31일 안에 있으면 그 줄이 상환이라 보고(표시와 상관없이) 더하지 않음. 원금이 잔액에 없는 줄(notPrincipal, loanForecastRows)은 빼고 찾음.
+ * 자금계획의 어느 줄이 만기 상환인지는 여기서 다시 찾지 않는다. loanForecastRows(calc/loans.ts)가 정한 그 줄의 id(payoff)가 있으면 이미 계획에 있는 상환이라 더하지 않는다(표시와 상관없이).
  */
-export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, to: string): LoanResult {
+export function loanMaturities(loans: RawRow[], from: string, to: string): LoanResult {
   const res: LoanResult = { events: [], matches: [], notModeled: [], unreadable: [] };
-  const used = new Set<string>();
-  // 같은 차입처·금액에서는 먼저 만기인 건에 가장 이른 유효 계획부터 배정한다.
-  // 뒤 만기일수록 31일 구간의 양 끝이 모두 뒤로 가므로, 뒤에서만 쓸 수 있는 계획을 남긴다.
-  const payments = plan.filter((p) => p.direction === "out" && p.date > from && p.date <= to)
-    .sort(byLocalDateId);
-  const ordered = loans.map((r, i) => ({ r, i, due: normDate(r.da_expire) }))
-    .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? ""));
-  ordered.forEach(({ r, i, due }) => {
+  loans.forEach((r, i) => {
+    const due = normDate(r.da_expire);
     const loanId = `loan:${i}`;
     const amount = parseAmount(r.mn_janac);
     if (amount === null) { res.unreadable.push({ row: r, reason: `잔액을 읽을 수 없음: ${str(r.mn_janac)}` }); return; }
@@ -198,11 +192,8 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
     // 만기가 지났는데 잔액이 남음: 연장됐는지 자료가 늦은지 몰라 넣지 않고 보여만 준다.
     if (due <= from) { res.notModeled.push({ loanId, tradeName, amount, due, type: `만기 지남(${type})` }); return; }
     const trade = tradeKey(r.cd_trade);
-    const hit = trade && payments.find((p) => !used.has(p.id) && p.amount === amount && !(r.notPrincipal as Set<string> | undefined)?.has(p.id)
-      && tradeKey(p.tradeCode) === trade && Math.abs(daysBetween(due, p.date)) <= 31);
-    if (hit) {
-      used.add(hit.id);
-      res.matches.push({ loanId, trade, tradeName, amount, due, status: "inPlan", planId: hit.id });
+    if (r.payoff) {
+      res.matches.push({ loanId, trade, tradeName, amount, due, status: "inPlan", planId: str(r.payoff) });
     } else if (!type.includes("일시")) {
       res.notModeled.push({ loanId, tradeName, amount, due, type });
     } else if (r.repay) {
@@ -605,7 +596,7 @@ export interface MonthForecast {
 export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; extra: CashEvent[]; loans: RawRow[]; lines: JournalLine[]; opening?: OpeningEntry[]; openingRows?: RawRow[] | null; expected?: CashEvent[]; prevLines?: JournalLine[] }): MonthForecast {
   const asOf = inp.start.asOf, from = addDays(asOf, 1);
   const first = monthOf(from), last = addMonths(first, 5), to = endOfMonth(last);
-  const loan = loanMaturities(inp.loans, inp.plan, asOf, to);
+  const loan = loanMaturities(inp.loans, asOf, to);
   const tax = taxPayments(inp.lines, inp.plan, asOf, to, inp.opening ?? [], inp.openingRows ?? null, inp.prevLines ?? []);
   const all = [...inp.plan, ...inp.extra, ...loan.events, ...tax.events];
   const days = simulate(inp.start.balance, all, from, to);

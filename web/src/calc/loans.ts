@@ -155,30 +155,29 @@ export function loanBooks(inp: { lines: JournalLine[]; prevLines?: JournalLine[]
 export type PrincipalOf = (p: PlanItem, trade: string) => number | null;
 const unknownPrincipal: PrincipalOf = () => null;
 
-/** 그 차입처의 만기 상환으로 볼 자금계획 줄인지: 그때 남은 잔액(left)과 같은 원금이 만기 앞뒤 31일 안(loanMaturities 와 같은 기준). */
+/** 그 차입처의 만기 상환으로 볼 자금계획 줄인지: 그때 남은 잔액(left)과 같은 원금이 만기 앞뒤 31일 안. 이 판단은 여기 한 곳에서만 한다(loanMaturities 는 정한 줄을 받기만). */
 const isPayoff = (b: LoanBook, p: PlanItem, left: number, of: PrincipalOf) =>
   !!b.due && Math.abs(daysBetween(b.due, p.date)) <= 31 && (of(p, b.key) ?? p.amount) === left;
 const plannedOuts = (b: LoanBook, plan: readonly PlanItem[], asOf: string) =>
   plan.filter((p) => p.direction === "out" && p.date > asOf && tradeKey(p.tradeCode) === b.key).sort((x, y) => x.date.localeCompare(y.date));
 
 /** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부에서 만기(자금계획에 상환이 있으면 그 지급일) 전에 나갈 원금(분할 상환 예상 pays, 자금계획의 원금)을 뺀 것(두 번 세지 않게), 만기는 쓰는 만기일(입력 우선), repay = 만기에 갚는 것(willRepay). 만기를 모르는 건은 뺀다(noDue 로 따로 알림).
- *  notPrincipal = 원금이 잔액에 없는 계획 줄(금액이 같아도 만기 상환으로 짝짓지 않는다), planned = 자금계획에 만기 상환이 잡힌 차입처. 전망 기간 밖의 만기도 본다(배당 판단은 더 먼 만기까지 보므로). */
+ *  payoff = 만기 상환으로 본 자금계획 줄의 id(없으면 null), planned = 자금계획에 만기 상환이 잡힌 차입처. 전망 기간 밖의 만기도 본다(배당 판단은 더 먼 만기까지 보므로). */
 export function loanForecastRows(loans: LoanBook[], pays: readonly Installment[] = [], plan: readonly PlanItem[] = [], asOf = "", of: PrincipalOf = unknownPrincipal): { rows: RawRow[]; noDue: LoanBook[]; planned: Set<string> } {
   const planned = new Set<string>();
   const withDue = loans.filter((b) => b.due && b.balance > 0);
-  const leftAtDue = (b: LoanBook) => {
+  const atDue = (b: LoanBook): { left: number; payoff: string | null } => {
     const est = pays.filter((p) => p.key === b.key).flatMap((p) => p.events), outs = plannedOuts(b, plan, asOf).filter((p) => of(p, b.key) !== 0);
     /** 그날까지 나갈 원금(분할 상환 예상 + 앞선 계획의 원금)을 뺀 잔액. 계획의 상환은 만기가 아니라 그 지급일의 잔액과 견준다(만기 뒤 31일 안에 갚는 계획도 있어서). */
     const leftBy = (date: string, plans: readonly PlanItem[]) => b.balance - est.reduce((s, e) => s + (e.date <= date ? e.amount : 0), 0) - plans.reduce((s, p) => s + (of(p, b.key) ?? 0), 0);
     for (const [i, p] of outs.entries()) {
       const left = leftBy(p.date, outs.slice(0, i));
-      if (isPayoff(b, p, left, of)) { planned.add(b.key); return p.amount === left ? left : 0; }   // 이 줄이 만기 상환. 이자를 합쳐 낸 줄은 금액으로 짝지을 수 없어, 남은 것이 없다고 넘긴다
+      if (isPayoff(b, p, left, of)) { planned.add(b.key); return { left, payoff: p.id }; }
     }
-    return Math.max(leftBy(b.due!, outs.filter((p) => p.date <= b.due!)), 0);
+    return { left: Math.max(leftBy(b.due!, outs.filter((p) => p.date <= b.due!)), 0), payoff: null };
   };
-  const notPrincipal = (b: LoanBook) => new Set(plannedOuts(b, plan, asOf).filter((p) => of(p, b.key) === 0).map((p) => p.id));
   return {
-    rows: withDue.map((b) => ({ notPrincipal: notPrincipal(b), cd_trade: b.key, nm_trade: b.name, mn_janac: leftAtDue(b), da_expire: b.due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") })),
+    rows: withDue.map((b) => { const { left, payoff } = atDue(b); return { payoff, cd_trade: b.key, nm_trade: b.name, mn_janac: left, da_expire: b.due, repay: willRepay(b), ty_refund2: willRepay(b) ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") }; }),
     noDue: loans.filter((b) => !b.due && b.balance > 0), planned,
   };
 }
