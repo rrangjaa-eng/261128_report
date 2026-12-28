@@ -323,7 +323,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true, revenueYear, to: st.to });
   // 법인세 예상 조건은 한 벌: 연말 어림(oY)·지금까지(oN). 「장부대로라면」·영업외 뺀 기준도 같은 조건에 세무조정·수익만 달리한다.
   // 장부에 아직 없는 중간예납을 냈다고 직접 확인했으면 더 낼 금액에서 뺀다(납부 일정과 같은 한 줄로 판단).
-  const ledger = taxLedger(st.year, lines, prev.lines ?? [], prior, ext.taxLimit ?? limit);
+  const ledger = taxLedger(st.year, lines, prev.lines, prior, ext.taxLimit ?? limit);
   const interim = interimRow(ledger, numA("pr_interim"), ext.interimGuess?.year === st.year ? ext.interimGuess : null);
   const paidOff = interimPaidOffBook(ledger, interim, stored);
   const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain, paidOff }, oN = { carryLoss, sme, dep: depNow, paidOff };
