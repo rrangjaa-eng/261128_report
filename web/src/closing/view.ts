@@ -196,12 +196,12 @@ export function scheduleHtml(m: ClosingModel) {
   const paidRows = m.paidTax.map((x) => {
     const diff = x.expected === null ? null : x.amount - x.expected;
     const state = diff === null ? "견줄 값 없음" : Math.abs(diff) <= 10 ? "맞음" : "차이";
-    return `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(`${x.kind} ${x.forYear}`)}${x.expected !== null || x.byDate ? `<div class="meta">${esc(x.how)}</div>` : ""}</td><td class="n">${wonT(x.amount, "모름")}</td><td class="n">${x.expected === null ? "—" : wonT(x.expected, "모름")}</td><td><span class="tag${state === "맞음" ? "" : " is-check"}">${state}</span>${diff !== null && state === "차이" ? `<div class="meta">${wonT(diff, "모름")}</div>` : ""}</td></tr>`;
+    return `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(`${x.kind} ${x.forYear}`)}${x.expected !== null || x.byDate || x.unsplit ? `<div class="meta">${esc(x.how)}</div>` : ""}</td><td class="n">${wonT(x.amount, "모름")}</td><td class="n">${x.expected === null ? "—" : wonT(x.expected, "모름")}</td><td><span class="tag${state === "맞음" ? "" : " is-check"}">${state}</span>${diff !== null && state === "차이" ? `<div class="meta">${wonT(diff, "모름")}</div>` : ""}</td></tr>`;
   }).join("");
   const paid = m.paidTax.length ? `<h4>올해 실제로 낸 법인세</h4>
 <p class="meta">장부의 납부 전표(미지급세금 261, 선납세금 136)에서 읽은 금액과, 작년 신고서 값으로 계산한 금액을 비교합니다. 법인세와 지방소득세는 납부처 코드로 가릅니다.</p>
 <table><thead><tr><th>납부일</th><th>세금</th><th class="n">실제 납부</th><th class="n">신고서로 계산</th><th>상태</th></tr></thead><tbody>${paidRows}</tbody></table>
-${m.paidTax.some((x) => x.expected === null) ? `<p class="meta">「작년 신고서와 대조」 줄에 총부담세액·기납부세액·지방소득세를 입력하면 비교합니다.</p>` : ""}` : "";
+${m.paidTax.some((x) => x.expected === null && !x.unsplit) ? `<p class="meta">「작년 신고서와 대조」 줄에 총부담세액·기납부세액·지방소득세를 입력하면 비교합니다.</p>` : ""}` : "";
   return `<h3 id="c-schedule">납부 일정</h3>${m.schedule.length ? `<table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
     `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${wonT(x.amount, "모름")}</td><td class="d">${status(x)}</td></tr>`).join("")}</tbody></table>
 <p class="meta" role="status" data-tax-msg>실제 납부한 금액을 확인한 뒤 「납부했음」을 누르세요. 기한이 지났더라도 납부 전표나 직접 확인이 없으면 「납부 확인 필요」로 표시하고 예상 출금에서는 뺍니다.</p>

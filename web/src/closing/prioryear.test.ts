@@ -173,3 +173,16 @@ it("12/31 전에 받았어도 다 받은 표시가 있는 작년 장부는 새�
   expect(method(cap({ 지문기준일: "2026-12-31" }))).toBe("없음");
   expect(method(cap())).toBe("예상");
 });
+
+// 결산 화면까지 이어지는지: 작년 분개장을 넘기지 않으면 기납부세액에 든 작년 중간예납을 원천징수로 보아 대조가 틀린다(2026-12-28).
+it.each([2027, 2028, 2030])("%i년 결산: 낸 세금을 작년 신고서와 견줄 때 작년 분개장의 중간예납·원천징수를 쓴다", (y) => {
+  const t = (date: string, no: string, acct: string, n: number, trade: string) => [{ ...j(date, no, acct, "세금", n, 0), cd_trade: trade }, j(date, no, "10300", "보통예금", 0, n)];
+  const one = (rows: unknown[]) => ({ label: "분개장", parts: { a: { at: `${y}-12-20T03:00:00Z`, rows } } });
+  const prev = [...t(`${y - 1}0620`, "1", "13600", 100_000, "8"), ...t(`${y - 1}0620`, "2", "13600", 10_000, "9"), ...t(`${y - 1}0828`, "3", "13600", 5_000_000, "7")];
+  const cur = [...t(`${y}0320`, "1", "26100", 4_900_000, "7"), ...t(`${y}0320`, "2", "26100", 990_000, "6"), ...t(`${y}0828`, "3", "13600", 4_950_000, "7")];
+  const answers = { byYear: { [y]: { pr_total: 10_000_000, pr_nong: 0, pr_paid: 5_100_000, pr_local: 1_000_000 } } } as never;
+  const at = (withPrev: boolean) => buildClosing({ wehago_journal: one(cur), ...(withPrev ? { wehago_journal_prev: one(prev) } : {}) } as unknown as Captures, answers, `${y}1220`)!
+    .paidTax.map((x) => [x.kind, x.amount, x.expected]);
+  expect(at(true)).toEqual([["법인세", 4_900_000, 4_900_000], ["법인지방소득세", 990_000, 990_000], ["법인세 중간예납", 4_950_000, 4_950_000]]);
+  expect(at(false).map((x) => x[2])).toEqual([4_900_000, null, null]);
+});
