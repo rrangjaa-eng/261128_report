@@ -2,7 +2,7 @@
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
 import { changeStored, type Backend } from "../localstore";
-import { emptyWorklog, mergeTodo, newer, readWorklog as readRaw, type Report, type Worklog } from "./model";
+import { emptyWorklog, mergeTodo, newer, readWorklog as readRaw, type Entry, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { FILE_IDS, fixImportedTimes, type FileIds, type PendingLog } from "./importFile";
 import { keepEarlier } from "./payreview";
@@ -14,6 +14,8 @@ function byId<T extends { id: string; updatedAt: string; putAt?: string }>(a: T[
   for (const x of b) { const y = m.get(x.id); m.set(x.id, y ? one(y, x) : x); }
   return [...m.values()];
 }
+/** 고친 시각이 같은데 끝낸 날이 한쪽에만 있으면 그 날을 남긴다(예전 사안의 끝낸 날은 일지로 옮길 때 고친 시각을 바꾸지 않는다). */
+const mergeEntry = (x: Entry, y: Entry): Entry => { const n = newer(x, y), endedOn = n.endedOn ?? x.endedOn ?? y.endedOn; return x.updatedAt === y.updatedAt && endedOn ? { ...n, endedOn } : n; };
 /** 보고서는 마지막으로 만든·고친·눈여겨볼 일을 고른·확정한 때로 비교. */
 const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", r.dutyAt ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
 /** 보고서: 확정본은 늘 이긴다(다른 기기의 늦은 초안 고침이 확정을 풀지 않게, 검토 2026-11-30). 둘 다 확정이면 먼저 확정한 것. */
@@ -58,7 +60,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   };
   const paper = later(theirs.paper, mine.paper);
   const payApproved = firstSeen(theirs.payApproved, mine.payApproved), projSeen = firstSeen(theirs.projSeen, mine.projSeen);
-  return { version: 1, entries: byId(theirs.entries, mine.entries), cases: [], reports: mergeReports(theirs.reports, mine.reports),
+  return { version: 1, entries: byId(theirs.entries, mine.entries, mergeEntry), cases: [], reports: mergeReports(theirs.reports, mine.reports),
     todos: byId(theirs.todos, mine.todos, mergeTodo), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(projSeen).length ? { projSeen } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
 

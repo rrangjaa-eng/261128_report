@@ -1,4 +1,5 @@
 // 사안 없애기(사용자 카드 2026-12-28 「사안 없애기」): 읽을 때 한 곳(model.ts readWorklog)에서 풀고, 일지·할 일은 그대로 남긴다.
+import { mergeWorklog } from "./store";
 import { describe, expect, it } from "vitest";
 import { readWorklog } from "./model";
 
@@ -39,6 +40,10 @@ describe("예전 사안 풀기", () => {
     expect(readWorklog({ ...once, cases: [c("c")], entries: once.entries.map((x) => ({ ...x, caseId: "c" })) })).toEqual(once);
   });
 
+  it("사안을 끝내기 전 사본과 합쳐도 끝낸 날이 남는다", () => {
+    const at = (endedOn?: string) => read({ cases: [c("c", endedOn ? { endedOn } : {})], entries: [e("1", { caseId: "c" })] });
+    expect([mergeWorklog(at("2026-12-05"), at()), mergeWorklog(at(), at("2026-12-05"))].map((w) => w.entries[0]!.endedOn)).toEqual(["2026-12-05", "2026-12-05"]);
+  });
   it("끝낸 날을 옮겨도 일지를 고친 시각은 그대로다(다른 기기에서 나중에 고친 글을 덮지 않게)", () => {
     const w = read({ cases: [c("c", { endedOn: "2026-12-05", updatedAt: "2026-12-05T00:00:00.000Z" })], entries: [e("1", { caseId: "c" })] });
     expect([w.entries[0]!.endedOn, w.entries[0]!.updatedAt]).toEqual(["2026-12-05", T]);
