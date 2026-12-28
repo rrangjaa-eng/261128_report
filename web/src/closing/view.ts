@@ -222,7 +222,7 @@ export function creditCalcHtml(m: ClosingModel) {
 export function shareholderHtml(m: ClosingModel) {
   const wageOpts = [NO_WAGE, ...m.employees.map((e) => [e.code, `[${e.code}] ${e.name} · 연 ${wonT(e.paid, "모름")}`] as const), OWN_WAGE] as const;
   const wageOf = (sel: string) => (sel === NO_WAGE || sel === OWN_WAGE ? sel : m.employees.find((e) => sameEmp(sel, e.code))?.code ?? sel);
-  const wageOptsOf = (v: string) => (v === "" || wageOpts.some(([k]) => k === v) ? wageOpts : [...wageOpts, goneOption(v)]);
+  const wageOptsOf = (v: string) => (v === "" || wageOpts.some((o) => (typeof o === "string" ? o : o[0]) === v) ? wageOpts : [...wageOpts, goneOption(v)]);
   const v = (n: number | null) => (n === null ? "" : String(n));
   // i = 바뀌지 않는 줄 이름(칸 열쇠), title = 화면에 보이는 이름. 새 줄 틀의 이름은 NEW_ROW 로 두고 더할 때 채운다(ui.ts).
   const row = (i: string, title: string, r: ClosingModel["shareholderForm"][number] | null) => `<fieldset class="sh-row" data-sh-row="${i}"><details class="lines" data-key="sh-${i}"${r?.name ? "" : " open"}><summary>${title}${r?.name ? ` · ${esc(r.name)} · 지분 ${r.share == null ? "모름" : pctPtT(r.share, 4)}` : ""}</summary>
