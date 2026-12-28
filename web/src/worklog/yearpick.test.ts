@@ -4,7 +4,7 @@ import { emptyWorklog, type Entry, type Report, type Worklog } from "./model";
 import { yearPicksHtml } from "./uiParts";
 
 const t = "2099-01-05T00:00:00.000Z";
-const E = (id: string, date: string, result = ""): Entry => ({ id, kind: "개선", date, area: "자금·지급", text: `업무 ${id}`, qty: [], caseId: null, fromEvent: null, createdAt: t, updatedAt: t, ...(result ? { detail: { result, resultDate: date } } : {}) }) as unknown as Entry;
+const E = (id: string, date: string, result = ""): Entry => ({ id, kind: "개선", date, area: "자금·지급", text: `업무 ${id}`, qty: [], fromEvent: null, createdAt: t, updatedAt: t, ...(result ? { detail: { result, resultDate: date } } : {}) }) as unknown as Entry;
 const wl0: Worklog = { ...emptyWorklog(), entries: [E("a", "2099-01-05", "끝"), E("b", "2099-02-05"), E("c", "2099-03-05")] };
 const year = (wl = wl0) => newReport(wl, "year", "2099-06-01", "y", t);
 const rows = (r: Report) => r.items.filter((x) => x.sec === "2").map((x) => x.key);

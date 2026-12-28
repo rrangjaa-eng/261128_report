@@ -6,7 +6,7 @@ import { reportHtml } from "./paper";
 // 「기타」 효과 직접 입력(사용자 2026-12-02). 테스트용 가상 자료.
 const t = "2099-01-05T01:00:00Z";
 const wl: Worklog = { ...emptyWorklog(), entries: [
-  { id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "거래처 문의 대응", qty: [], caseId: null, createdAt: t, updatedAt: t,
+  { id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "거래처 문의 대응", qty: [], createdAt: t, updatedAt: t,
     detail: { result: "재거래 약속", resultDate: "2099-01-05", impact: { type: "기타", other: "거래처 신뢰 회복" } } },
 ] };
 describe("효과 「기타」 직접 입력", () => {

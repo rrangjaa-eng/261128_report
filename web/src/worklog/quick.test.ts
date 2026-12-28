@@ -66,7 +66,7 @@ describe("칸 셋 고치기(한 일·프로젝트·결과)", () => {
 });
 
 describe("큰 적기 창 저장(putEntry)", () => {
-  const base = { id: "e1", date: "2099-04-15", area: "자금·지급" as const, text: "주간 자금 보고", qty: [], caseId: null, createdAt: "2099-04-15T01:00:00Z", updatedAt: "2099-04-15T01:00:00Z" };
+  const base = { id: "e1", date: "2099-04-15", area: "자금·지급" as const, text: "주간 자금 보고", qty: [], createdAt: "2099-04-15T01:00:00Z", updatedAt: "2099-04-15T01:00:00Z" };
   const NOW = "2099-04-15T03:00:00Z", put = (wl: Worklog, entry: Entry, o: Partial<Parameters<typeof putEntry>[1]> = {}) => putEntry(wl, { entry, today: "2099-04-15", now: NOW, ...o });
   it("고쳐도 직접 고친 업무 시간처럼 창에 없는 값은 남는다", () => {
     const wl = { ...emptyWorklog(), entries: [{ ...base, minutes: 40, fromEvent: "ev1", drafts: [{ id: "d", n: 2 }] }] };

@@ -8,9 +8,8 @@ import { mergeWorklog } from "./store";
 import { dutyPicksHtml, whoOf } from "./uiParts";
 
 const D = "2099-01-05", t = `${D}T01:00:00Z`; // 테스트용 가상 자료
-const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: D, area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...x });
+const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: D, area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...x });
 const td = (id: string, title: string, x: Partial<Todo> = {}): Todo => ({ id, title, createdAt: t, updatedAt: t, ...x });
-const kase = (id: string, title: string, x = {}) => ({ id, title, area: "총무", createdAt: t, updatedAt: t, ...x }) as never;
 const W = (x: Partial<Worklog>): Worklog => ({ ...emptyWorklog(), ...x });
 const rep = (wl: Worklog, k: ReportKind = "week", d = D) => newReport(wl, k, d, "r", t);
 const TODAY = "2099-02-20";
@@ -70,7 +69,7 @@ describe("처리 건수는 실제로 처리한 수(사용자 2026-12-25 「이�
   });
   it("전표를 근거로 붙인 일지를 빼면 전표도 빠지고, 이어진 초안도 같다", () => {
     ledger();
-    for (const w of [W({ entries: [en("m", "장부 전표 정리", { drafts: link2 })] }), W({ entries: [dv("m")], todos: [td("t", "증빙 확인", { fromEntry: "m" })] }), W({ entries: [dv("m", { caseId: "c" })], cases: [kase("c", "장부 정리")] })]) {
+    for (const w of [W({ entries: [en("m", "장부 전표 정리", { drafts: link2 })] }), W({ entries: [dv("m")], todos: [td("t", "증빙 확인", { fromEntry: "m" })] })]) {
       const r = rep(w); expect(duties(w, hide(r, key(r, "w:")))).toEqual([]);
     }
   });
@@ -144,18 +143,18 @@ describe("이 기간에 끝난 일은 일지가 없어도 처리한 업무", () 
     const r = rep(w); expect(sum(w, hide(r, key(r, "w:")))).toEqual([0, 0]);
     const d = rep(w, "day"); expect(first(text(w, hide(d, key(d, "w:"))))).not.toContain("비품 발주");
   });
-  it("지난달에 적고 이번 달에 끝낸 사안은 이번 달 완료", () => {
-    const w = W({ entries: [en("a", "복합기 견적 비교", { caseId: "c" })], cases: [kase("c", "복합기 교체", { endedOn: "2099-02-10" })] });
+  it("지난달에 적고 이번 달에 끝낸 업무는 이번 달 완료", () => {
+    const w = W({ entries: [en("a", "복합기 견적 비교")], todos: [td("t", "복합기 설치 확인", { fromEntry: "a", doneOn: "2099-02-10" })] });
     expect(sum(w, rep(w, "month"))).toEqual([0, 1]);
     const feb = rep(w, "month", "2099-02-10"); expect(sum(w, feb)).toEqual([1, 0]);
-    expect(page(w, feb).done[0]).toMatchObject({ how: expect.stringContaining("복합기 교체"), first: "2099-02-10", last: "2099-02-10" });
+    expect(page(w, feb).done[0]).toMatchObject({ how: expect.stringContaining("복합기"), first: "2099-02-10", last: "2099-02-10" });
     expect(sum(w, rep(w, "month", "2099-03-10"))).toEqual([0, 0]);
   });
 });
 
 describe("첫 장과 붙임의 진행 중이 같다", () => {
-  it("결과를 비운 이슈 일지, 확인일 없는 결과가 있는 사안", () => {
-    const w = W({ entries: [en("a", "프린터 고장 접수", { kind: "이슈" }), en("b", "요금 정산", { caseId: "c", detail: { result: "정산 끝" } }), en("d", "창고 정리 계획", { caseId: "k" })], cases: [kase("c", "요금 착오"), kase("k", "창고 정리")] });
+  it("결과를 비운 이슈 일지, 확인일 없는 결과가 있는 일지", () => {
+    const w = W({ entries: [en("a", "프린터 고장 접수", { kind: "이슈" }), en("b", "요금 정산", { detail: { result: "정산 끝" } }), en("d", "창고 정리 계획")], todos: [td("t", "창고 정리", { fromEntry: "d" })] });
     for (const k of ["day", "week", "month", "year"] as const) {
       const r = rep(w, k);
       expect(r.items.filter((x) => x.key.startsWith("o:")).map((x) => x.key.slice(2))).toEqual(page(w, r).ongoing.map((x) => x.key));

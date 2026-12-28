@@ -5,7 +5,7 @@ import { mergeWorklog } from "./store";
 import { WORK_TYPES } from "./worktype";
 
 const NOW = "2099-01-05T01:00:00Z", LATER = "2099-01-06T01:00:00Z";
-const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", text, qty: [], caseId: null, createdAt: NOW, updatedAt: NOW, ...x });
+const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", text, qty: [], createdAt: NOW, updatedAt: NOW, ...x });
 const wlOf = (...entries: Entry[]): Worklog => ({ ...emptyWorklog(), entries });
 const role = (text: string, x: Partial<Entry> = {}, wl = wlOf()) => guessRole({ text, ...x }, wl).role;
 const why = (text: string, x: Partial<Entry> = {}, wl = wlOf()) => guessTrigger({ text, ...x }, wl).trigger;

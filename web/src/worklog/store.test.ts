@@ -4,7 +4,7 @@ import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { makeWorklogStore, mergeWorklog } from "./store";
 import { copyReport, newReport } from "./draft";
 
-const e = (id: string, at: string, text = id): Entry => ({ id, date: "2099-01-01", area: "기타", text, qty: [], caseId: null, createdAt: at, updatedAt: at });
+const e = (id: string, at: string, text = id): Entry => ({ id, date: "2099-01-01", area: "기타", text, qty: [], createdAt: at, updatedAt: at });
 describe("일지 저장(테스트 자료)", () => {
   it("합치기: id 별로 나중에 고친 것", () => {
     const a: Worklog = { ...emptyWorklog(), entries: [e("1", "t1", "옛"), e("2", "t1")] };

@@ -104,7 +104,7 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
 }
 
 /** 초안 → 일지. 자료 출처(basis)는 화면의 확인할 줄에만 보이고 일지·보고에는 적지 않는다(사용자 2026-12-01 「자료 수집 같은 건 업무에 넣지 마」). */
-export const entryFromDraft = (d: Draft, now: string): Entry => ({ id: d.entryId, kind: "정기", date: d.date, area: d.area, text: d.text, drafts: [{ ...linkOf(d), made: d.text }], qty: [], caseId: null, createdAt: now, updatedAt: now });
+export const entryFromDraft = (d: Draft, now: string): Entry => ({ id: d.entryId, kind: "정기", date: d.date, area: d.area, text: d.text, drafts: [{ ...linkOf(d), made: d.text }], qty: [], createdAt: now, updatedAt: now });
 export const addDraft = (wl: Worklog, d: Draft, now: string): Worklog => putRow(wl, entryFromDraft(d, now));
 /** 직접 쓴 일지에 근거로 붙인다. 글·구분·분야는 그대로. */
 export function attachDraft(wl: Worklog, d: Draft, entryId: string, now: string): Worklog {

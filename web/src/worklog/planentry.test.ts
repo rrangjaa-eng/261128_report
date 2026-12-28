@@ -65,7 +65,7 @@ describe("업무 보고", () => {
     expect(batchOf("자금계획 등록", undefined, wl.entries, D, D, () => false).left.size).toBe(0);
   });
   it("직접 쓴 일지에 붙이면 그 일지가 건수를 가진다", () => {
-    const e: Entry = { id: "e1", kind: "정기", date: D, area: "자금·지급", text: "자금계획 정리", qty: [], caseId: null, createdAt: NOW, updatedAt: NOW };
+    const e: Entry = { id: "e1", kind: "정기", date: D, area: "자금·지급", text: "자금계획 정리", qty: [], createdAt: NOW, updatedAt: NOW };
     const w0 = { ...emptyWorklog(), entries: [e] }, d = drafts(w0)[0]!;
     expect(d.same.map((x) => x.id)).toEqual(["e1"]);
     const w = attachDraft(w0, d, "e1", NOW);

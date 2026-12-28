@@ -5,13 +5,13 @@ import { nestByThread, rootOfThread, threadKeys } from "./thread";
 import { draftItems, newReport } from "./draft";
 import { buildHtml } from "./paper";
 import { dayFlow } from "./flow";
-import { fixEvidence, joinCase, moveResult, tidyList } from "./tidy";
+import { fixEvidence, moveResult, tidyList } from "./tidy";
 
 // 테스트용 가상 자료(사용자 2026-12-01: 할 일 등록·완료가 떨어져 보이고, 완료가 결과와 안 이어짐)
 const t = "2099-01-01T00:00:00Z";
-const en = (id: string, date: string, text: string, at: string, d?: Entry["detail"], caseId: string | null = null): Entry =>
-  ({ id, kind: "정기", date, area: "세무·신고", text, qty: [], caseId, createdAt: at, updatedAt: at, ...(d ? { detail: d } : {}) });
-// 사안 없이 「다음 할 일」로만 이어진 일: 요청 → (할 일) → 받음
+const en = (id: string, date: string, text: string, at: string, d?: Entry["detail"]): Entry =>
+  ({ id, kind: "정기", date, area: "세무·신고", text, qty: [], createdAt: at, updatedAt: at, ...(d ? { detail: d } : {}) });
+// 「다음 할 일」로 이어진 일: 요청 → (할 일) → 받음
 const w0: Worklog = { ...emptyWorklog(), entries: [
   en("a", "2099-01-05", "가상 서류 회신 요청", "2099-01-05T01:00:00Z", { next: { what: "가상 서류 받기", who: "", due: "2099-01-08" } }),
   en("x", "2099-01-06", "다른 일", "2099-01-06T01:00:00Z"),
@@ -21,7 +21,7 @@ const w2: Worklog = completeTodoWith({ ...w1, entries: [...w1.entries, en("b", "
   "t1", "b", { date: "2099-01-07", now: "2099-01-07T02:00:00Z" });
 
 describe("한 가지 일 = 한 줄기", () => {
-  it("다음 할 일로 생긴 할 일을 끝낸 일지는 사안 없이도 같은 줄기", () => {
+  it("다음 할 일로 생긴 할 일을 끝낸 일지는 같은 줄기", () => {
     const k = threadKeys(w2);
     expect(k.get("b")).toBe(k.get("a"));
     expect(k.get("x")).not.toBe(k.get("a"));
@@ -64,21 +64,18 @@ describe("한 번 정리", () => {
     expect(fixEvidence({ label: "링크", url: "https://a.example" })).toBeNull();
   });
   it("지운 일지에만 있는 결과를 찾아 옮긴다", () => {
-    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "가상 사안", area: "자금·지급", createdAt: t, updatedAt: t }],
-      entries: [{ ...en("d", "2099-01-06", "가상 요청", t, { result: "재상신 완료" }, "c"), deleted: true }, en("k", "2099-01-06", "가상 확인", t, undefined, "c")] };
+    const w: Worklog = { ...emptyWorklog(),
+      entries: [{ ...en("d", "2099-01-06", "가상 요청", t, { result: "재상신 완료" }), deleted: true }, en("k", "2099-01-06", "가상 확인", t)],
+      todos: [{ id: "tk", title: "가상 확인", fromEntry: "d", entryId: "k", doneOn: "2099-01-06", createdAt: t, updatedAt: t }] };
     const x = tidyList(w).find((i) => i.kind === "잃은 결과")!;
     expect(x.entries.map((e) => e.id)).toEqual(["k"]);
     expect(moveResult(w, "d", "k", t).entries.find((e) => e.id === "k")!.detail!.result).toBe("재상신 완료");
   });
-  it("같은 날 같은 글 두 번 · 따로 떨어진 일(사안은 본인이 고름)", () => {
-    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "가상 사안", area: "세무·신고", createdAt: t, updatedAt: t }],
-      entries: [en("p", "2099-01-06", "가상 구매 요청", t), en("q", "2099-01-06", "가상 구매요청", t), en("s", "2099-01-06", "가상 계산", t)],
-      todos: [{ id: "tt", title: "가상 계산", doneOn: "2099-01-06", entryId: "s", createdAt: t, updatedAt: t }] };
+  it("같은 날 같은 글 두 번", () => {
+    const w: Worklog = { ...emptyWorklog(),
+      entries: [en("p", "2099-01-06", "가상 구매 요청", t), en("q", "2099-01-06", "가상 구매요청", t), en("s", "2099-01-06", "가상 계산", t)] };
     const xs = tidyList(w);
     expect(xs.find((i) => i.kind === "같은 날 같은 일")!.entries.map((e) => e.id)).toEqual(["p", "q"]);
-    expect(xs.find((i) => i.kind === "따로 떨어진 일")!.todoId).toBe("tt");
-    const j = joinCase(w, "tt", "c", t);
-    expect(j.entries.find((e) => e.id === "s")!.caseId).toBe("c");
     expect(tidyList({ ...w, dismissed: xs.map((i) => `tidy:${i.id}`) })).toEqual([]);
   });
 });

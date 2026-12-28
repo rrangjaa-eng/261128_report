@@ -1,3 +1,4 @@
+import { linked } from "./testkit";
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { newReport } from "./draft";
@@ -6,7 +7,7 @@ import { getLedger, ledgerCutNote, setLedger } from "./ledger";
 import { setPayReviews } from "./payreview";
 
 const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
-const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], caseId: null, createdAt: t, updatedAt: t, ...x });
+const en = (id: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...x });
 const wl: Worklog = { ...emptyWorklog(), entries: [en("a", "매출 세금계산서 발행"), en("b", "중복 계산서 발견", { detail: { trigger: "스스로", action: "발행처에 정리 요청" } }), en("c", "2월 급여대장 작성", { minutes: 77 })],
   events: [{ id: "이체 파일|1", type: "이체 파일", at: t, date: "2099-01-05", label: "이체" }, { id: "자료 수집|1", type: "자료 수집", at: t, date: "2099-01-05", label: "수집" }] };
 const first = (h: string) => h.slice(h.indexOf("wl-sheet"), h.indexOf("wl-enc")).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
@@ -39,8 +40,8 @@ describe("대표용 첫 장과 붙임(사용자 2026-12-25)", () => {
     expect(row("q")).toMatch(/\|총무\|/); expect(row("q")).not.toContain("기타");
   });
   it("지난주에 시작한 건은 시작할 때 적은 까닭을 「왜」에 잇는다", () => {
-    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "증빙 누락 정리", area: "기타", createdAt: t, updatedAt: t }],
-      entries: [en("p", "누락 목록 정리", { date: "2098-12-30", caseId: "c", detail: { trigger: "다른 부서 요청" } }), en("q", "4건 첨부", { caseId: "c" })] };
-    expect(newReport(w, "week", "2099-01-05", "r", t).items.find((x) => x.key === "w:c:c")!.text).toContain("계기: 다른 부서 요청");
+    const w = linked({ ...emptyWorklog(),
+      entries: [en("p", "누락 목록 정리", { date: "2098-12-30", detail: { trigger: "다른 부서 요청" } }), en("q", "4건 첨부")] }, "p", "q");
+    expect(newReport(w, "week", "2099-01-05", "r", t).items.find((x) => x.key === "w:e:p")!.text).toContain("계기: 다른 부서 요청");
   });
 });

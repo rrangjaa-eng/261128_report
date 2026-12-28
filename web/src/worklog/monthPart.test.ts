@@ -6,7 +6,7 @@ import { emptyWorklog, type Entry, type Routine, type Todo, type Worklog } from 
 import { syncRoutineTodos } from "./measures";
 
 const T = "2099-04-15", at = (d: string) => `${d}T01:00:00Z`;
-const E = (id: string, date: string, text: string, o: Partial<Entry> = {}): Entry => ({ id, date, area: "자금·지급", text, qty: [], caseId: null, createdAt: at(date), updatedAt: at(date), ...o });
+const E = (id: string, date: string, text: string, o: Partial<Entry> = {}): Entry => ({ id, date, area: "자금·지급", text, qty: [], createdAt: at(date), updatedAt: at(date), ...o });
 const D = (o: Partial<Todo> & { id: string }): Todo => ({ title: o.id, createdAt: at(T), updatedAt: at(T), ...o });
 const W = (o: Partial<Worklog>): Worklog => ({ ...emptyWorklog(), ...o });
 const pay = ["2099-01-24", "2099-02-25", "2099-03-24"].map((d, i) => E(`p${i}`, d, "급여대장 정리"));
