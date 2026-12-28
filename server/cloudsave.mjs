@@ -7,6 +7,7 @@
 import { mergeLogs } from "./transfer-ledger.mjs";
 import { mergeStamped } from "./value-sync.mjs";
 import { keepSubmissions } from "./submissions.mjs";
+import { SIG_LEN, mergeSources, newestAt, sigText } from "./source-merge.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { gunzip, gunzipSync, gzipSync } from "node:zlib";
 import { promisify } from "node:util";
@@ -75,9 +76,6 @@ export function shrank(before, after) {
   return Object.entries(before).some(([k, n]) => !(after[k] >= n));
 }
 
-/** 자료의 가장 늦은 시각: 조각들의 받은 시각과, 확장이 자료를 통째로 바꾼 시각(at, 조각이 0개여도 남음 — 코덱스 검토 서버 H03) 가운데 늦은 것. */
-const newestAt = (s) => [String(s?.at ?? ""), ...Object.values(isObj(s?.parts) ? s.parts : {}).map((p) => String(p?.at ?? ""))].sort().at(-1) ?? "";
-
 /** 자료마다 가장 늦게 받은 시각({"extension/wehago_journal": "2026-…"}). 최신본 메타에 두어, 옛 자료를 가진 탭의 저장을 알아본다. */
 export function sourceTimes(b) {
   const out = {};
@@ -101,8 +99,7 @@ export function sourceSigs(b) {
   const out = {};
   for (const side of ["extension", "uploads"]) {
     for (const [src, s] of Object.entries(isObj(b[side]) ? b[side] : {})) {
-      const parts = Object.entries(isObj(s?.parts) ? s.parts : {}).map(([k, p]) => `${k}=${p?.at ?? ""}`).sort().join("\n");
-      out[`${side}/${src}`] = createHash("sha256").update(JSON.stringify([parts, s?.at, s?.removed])).digest("hex").slice(0, 12);
+      out[`${side}/${src}`] = createHash("sha256").update(sigText(s)).digest("hex").slice(0, SIG_LEN);
     }
   }
   return out;
@@ -120,40 +117,7 @@ export function needMerge(cur, b) {
   return olderSources(cur.srcAt, sourceTimes(b)).length > 0;
 }
 
-/**
- * 같은 자료 둘을 조각별로 합친다: 최신본 조각이 더 늦게 받은 것이면 그것을. 보낸 쪽에 없는 조각은 보낸 쪽이 일부러 뺀 것이 아니면 남긴다.
- * 뺀 조각은 확장이 removed{조각: 뺀 조각의 받은 시각}으로 적는다 — 뺀 기록에 있는 조각은, 보낸 쪽이 자료를 통째로 받은 때(at)보다
- * 늦게 다른 PC가 받은 것만 남긴다(자료를 통째로 늦게 받은 쪽의 조각 모음을 따른다). 그보다 앞서 받은 같은 조각은 되살리지 않는다(두 번 세지 않게).
- * 「언제나 뺌」이면 뺀 기록이 그 PC에 남는 동안 다른 PC가 새로 받은 조각이 저장마다 생겼다 없어진다(검토 2026-12-17).
- * removed 가 없는 예전 자료만 보낸 쪽의 가장 늦은 시각보다 뒤에 받은 것을 남긴다.
- */
-export function mergeSource(sent, latest) {
-  const sp = isObj(sent?.parts) ? sent.parts : {}, lp = isObj(latest?.parts) ? latest.parts : {};
-  const sr = isObj(sent?.removed) ? sent.removed : null;
-  const lr = isObj(latest?.removed) ? latest.removed : null;
-  const sentAt = String(sent?.at || newestAt(sent)), latestAt = String(latest?.at || newestAt(latest));
-  // 어느 쪽이 보냈든 이전에 뺀 바로 그 조각은 버린다. 뺀 뒤에 다시 받은 조각만 남긴다.
-  const deleted = (removed, at, k, p) => removed && Object.hasOwn(removed, k)
-    && (removed[k] === p.at || !at || String(p.at ?? "") <= at);
-  const parts = {};
-  let kept = 0;
-  for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !(k in lp))]) {
-    const a = sp[k], b = lp[k];
-    if (a && !b && deleted(lr, latestAt, k, a)) continue;
-    if (b && !a && (sr ? deleted(sr, sentAt, k, b) : String(b.at ?? "") <= sentAt)) continue;
-    if (b && (!a || String(b.at ?? "") > String(a.at ?? ""))) { parts[k] = b; kept++; }
-    else if (a) parts[k] = a;
-  }
-  const source = { ...sent, parts };
-  const removed = latestAt > sentAt ? { ...sr, ...lr } : { ...lr, ...sr };
-  for (const k of Object.keys(parts)) delete removed[k];
-  if (Object.keys(removed).length) source.removed = removed;
-  else delete source.removed;
-  if (latest?.at && latest.at > (sent?.at ?? "")) source.at = latest.at;
-  return { source, kept };
-}
-
-/** 보낸 백업에 최신본을 조각별로 합친다. 최신본에만 있는 자료는 남긴다(그 자료를 아직 받지 않은 PC가 지우지 않게). 자료 순서는 최신본을 따른다(같은 내용이면 지문도 같게). */
+/** 보낸 백업에 최신본을 합친다: 정한 값은 칸마다(value-sync.mjs), 받은 자료는 조각별로(source-merge.mjs). */
 export function mergeLatest(sent, latest) {
   const out = mergeStamped(sent, latest), kept = [];
   if (JSON.stringify([out.savedAt,out.settings,out.reportEdits,out.checkFixes]) !==
@@ -167,22 +131,9 @@ export function mergeLatest(sent, latest) {
       kept.push("transferLog");
     }
   }
-  for (const side of ["extension", "uploads"]) {
-    const S = isObj(sent[side]) ? sent[side] : {}, L = isObj(latest?.[side]) ? latest[side] : {};
-    const m = {};
-    for (const src of [...Object.keys(L), ...Object.keys(S).filter((k) => !(k in L))]) {
-      if (!(src in S)) { m[src] = L[src]; kept.push(src); continue; }
-      if (!(src in L)) { m[src] = S[src]; continue; }
-      const r = mergeSource(S[src], L[src]);
-      m[src] = r.source;
-      // 옛 확장의 평소 조회는 삭제 표시와 같은 번호의 조각을 함께 보낼 수 있다.
-      // 삭제 시각이 양쪽에서 같아도 실제로 빠진 조각이 있으면 병합한 본문을 저장한다.
-      const dropped = Object.keys(S[src]?.parts ?? {}).some(k => !Object.hasOwn(r.source.parts, k));
-      if (r.kept || dropped || JSON.stringify(r.source.removed) !== JSON.stringify(S[src].removed) || r.source.at !== S[src].at) kept.push(src);
-    }
-    out[side] = m;
-  }
-  return { backup: out, kept };
+  const src = mergeSources(sent, latest);
+  out.extension = src.extension; out.uploads = src.uploads;
+  return { backup: out, kept: [...kept, ...src.kept] };
 }
 
 /** 압축 본문 → 확인된 백업. 아니면 {error}. */
@@ -214,23 +165,20 @@ export function editsName(now) {
   return `history/${seoulIso(now)}-edits.json.gz`;
 }
 
+/** 최신본의 버전·메타(본문은 받지 않음). 없으면 null. */
+async function latestMeta(fetchFn, b, auth) {
+  const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?fields=metadata,generation`, { headers: { authorization: auth } });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`지금 자료 확인 실패(${r.status})`);
+  const { metadata: m = {}, generation } = await r.json();
+  if (typeof generation !== "string" || !/^[1-9]\d*$/.test(generation)) throw new Error("최신 자료 버전을 확인할 수 없습니다");
+  const read = (v) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
+  return { generation, syncSig: m.syncSig, sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: read(m.editSizes), hold: m.hold ?? null, srcAt: read(m.srcAt), srcSig: read(m.srcSig) };
+}
+
 // onSaved(name, backup): 새로 저장한 뒤 부른다(이미 읽은 백업을 넘겨 다시 받거나 풀지 않게, 자금계획 기록용).
 export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date(), onSaved }) {
   const b = encodeURIComponent(bucket);
-
-  async function current(auth) {
-    const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?fields=metadata,generation`, { headers: { authorization: auth } });
-    if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`지금 자료 확인 실패(${r.status})`);
-    const {metadata: m = {}, generation} = await r.json();
-    if (typeof generation !== "string" || !/^[1-9]\d*$/.test(generation)) throw new Error("최신 자료 버전을 확인할 수 없습니다");
-    let sizes = null;
-    try { sizes = m.editSizes ? JSON.parse(m.editSizes) : null; } catch { sizes = null; }
-    let srcAt = null, srcSig = null;
-    try { srcAt = m.srcAt ? JSON.parse(m.srcAt) : null; } catch { srcAt = null; }
-    try { srcSig = m.srcSig ? JSON.parse(m.srcSig) : null; } catch { srcSig = null; }
-    return { generation, syncSig: m.syncSig, sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null, srcAt, srcSig };
-  }
 
   async function latestBody(auth, generation) {
     const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?alt=media&ifGenerationMatch=${generation}`, { headers: { authorization: auth, "accept-encoding": "gzip" } });
@@ -273,7 +221,7 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
   };
 
   async function saveVersion(auth, sent, gz) {
-    const cur = await current(auth);
+    const cur = await latestMeta(fetchFn, b, auth);
     let sha256 = fingerprint(sent);
     if (cur?.sha256 === sha256) return {status:200, saved:false, same:true};
     let backup = sent, kept = [];
@@ -309,6 +257,18 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     if (onSaved) await onSaved(name, backup);
     return { status: 200, saved: true, name, ...(kept.length ? { kept } : {}) };
   }
+}
+
+/** 최신본의 해시와 자료별 지문만 읽기: 사이트를 열 때 이 PC 자료와 먼저 견준다(web/src/cloudFresh.ts, 2026-12-28). → {status, sha256?, srcSig?, error?} */
+export function makeCloudSig({ bucket, token, fetchFn = globalThis.fetch }) {
+  return async function sig() {
+    try {
+      const m = await latestMeta(fetchFn, encodeURIComponent(bucket), `Bearer ${await token()}`);
+      return m ? { status: 200, sha256: m.sha256, srcSig: m.srcSig } : { status: 404, error: "올려 둔 자료가 없습니다" };
+    } catch (e) {
+      return { status: 502, error: String(e?.message || e) };
+    }
+  };
 }
 
 /** 최신 자료 읽기(제안 2: 확장이 없는 기기에서 읽기 전용으로 보기). 버킷의 latest.json.gz 를 그대로 돌려준다.

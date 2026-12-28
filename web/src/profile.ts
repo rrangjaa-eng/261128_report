@@ -4,7 +4,8 @@ import { parseAmount } from "./calc/money";
 
 export type Kind = "날짜" | "숫자" | "글자" | "빈칸";
 /** info: 확장 0.4.0이 화면 조각에 붙이는 설명(기준일·받은시각·받은줄수·전체건수 등). */
-export interface Part { at: string; rows: Record<string, unknown>[]; info?: Record<string, string | number> }
+/** at = 받은 때(화면에 보임), put = 백업에서 되돌린 때(다른 PC와 견줄 때만 씀). */
+export interface Part { at: string; put?: string; rows: Record<string, unknown>[]; info?: Record<string, string | number> }
 export interface Capture { label: string; parts: Record<string, Part>; at?: string; removed?: Record<string, string> }
 
 /** 「진단」 조각: 확장이 못 받은 까닭을 남긴 것. 받은 자료가 아니다. */

@@ -3,6 +3,7 @@ import { parseAmount, parseLooseAmount } from "../../server/amount.mjs";
 import { payDue } from "../../web/src/calc/payreq.ts";
 import { scrub } from "../../web/src/upload/scrub.ts";
 import { isObj } from "../../server/worklog.mjs";
+import { stamp } from "../../server/source-merge.mjs";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -60,13 +61,13 @@ export const AUTO_ONLY_SOURCES = [...HR_SOURCES, ...CLOSE_SOURCES, "wehago_card"
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
 /**
  * 한 자료를 통째로 바꾼 모습(background replaceSources). 조각은 줄 목록, 또는 {rows, info, at}(예전 조각을 그대로 남길 땐 at 으로 받은 때를 지킨다).
- * at = 자료를 통째로 바꾼 시각(조각이 0개여도 남음). removed = 이번에 뺀 옛 조각과 그 조각의 받은 시각 — 서버가 다른 PC 최신본에서 그 조각을 되살리지 않게. 이 PC가 통째로 받은 뒤(at)에 다른 PC가 새로 받은 같은 조각만 남긴다(server/cloudsave.mjs mergeSource).
+ * at = 자료를 통째로 바꾼 시각(조각이 0개여도 남음). removed = 이번에 뺀 옛 조각과 그 조각의 받은 시각 — 서버가 다른 PC 최신본에서 그 조각을 되살리지 않게. 이 PC가 통째로 받은 뒤(at)에 다른 PC가 새로 받은 같은 조각만 남긴다(server/source-merge.mjs mergeSource).
  */
 export function replacedSource(old, parts, at, label) {
   const next = Object.fromEntries(Object.entries(parts).map(([k, p]) =>
-    [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }]));
+    [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, ...(p.put ? { put: p.put } : {}), rows: p.rows, ...(p.info ? { info: p.info } : {}) }]));
   const removed = { ...(old?.removed ?? {}) };
-  for (const [k, p] of Object.entries(old?.parts ?? {})) if (!(k in next) && p?.at) removed[k] = String(p.at);
+  for (const [k, p] of Object.entries(old?.parts ?? {})) if (!(k in next) && p?.at) removed[k] = stamp(p);
   for (const k of Object.keys(next)) delete removed[k];
   return { label, at, parts: next, ...(Object.keys(removed).length ? { removed } : {}) };
 }

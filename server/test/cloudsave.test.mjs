@@ -263,7 +263,8 @@ describe("옛 자료로 최신본 덮지 않기", () => {
   });
 });
 
-import { mergeSource, sourceTimes } from "../cloudsave.mjs";
+import { sourceTimes } from "../cloudsave.mjs";
+import { mergeSource } from "../source-merge.mjs";
 // 코덱스 검토 서버 H03: 정상으로 받아 비워진 자료(조각 0개)가 최신본의 옛 조각으로 되살아나던 것.
 describe("비워진 자료는 되살리지 않는다", () => {
   it.each([2027, 2030])("%i년: 자료를 통째로 다시 받은 시각(at)보다 앞서 받은 최신본 조각은 남기지 않는다", (Y) => {
@@ -358,4 +359,22 @@ it("연말 추정: 같은 날 다시 남긴 달은 나중에 저장한 값이 �
   const mk = (pretax, h) => backup({ settings: { "closing-estlog": [{ year: 2026, month: "202612", day: "20261231", pretax }] }, savedAt: { "s:closing-estlog": { at: `2026-12-31T${h}:00:00.000Z` } } });
   const newer = mk(1000, "05"), older = mk(900, "01");
   for (const [a, b] of [[newer, older], [older, newer]]) expect(mergeLatest(a, b).backup.settings["closing-estlog"][0].pretax).toBe(1000);
+});
+
+// PC를 바꿔도 최신 자료가 보이게(2026-12-28): 사이트를 열 때 본문 없이 지문만 먼저 견준다.
+describe("최신본 지문만 읽기", () => {
+  const token = async () => "t", ok = (metadata) => ({ ok: true, status: 200, json: async () => ({ generation: "3", metadata }) });
+  const read = async (fetchFn) => (await import("../cloudsave.mjs")).makeCloudSig({ bucket: "b", token, fetchFn })();
+  it("최신본의 해시와 자료별 지문을 준다(본문은 받지 않음)", async () => {
+    const urls = [];
+    const r = await read(async (u) => { urls.push(u); return ok({ sha256: "s", srcSig: '{"extension/a":"1"}', madeAt: "x" }); });
+    expect(r).toEqual({ status: 200, sha256: "s", srcSig: { "extension/a": "1" } });
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).not.toContain("alt=media");
+  });
+  it("없으면 404, 실패는 502", async () => {
+    expect((await read(async () => ({ ok: false, status: 404 }))).status).toBe(404);
+    expect((await read(async () => ({ ok: false, status: 500 }))).status).toBe(502);
+    expect((await read(async () => { throw new Error("x"); })).status).toBe(502);
+  });
 });

@@ -1,5 +1,5 @@
 // 백업 파일 모양. 이 PC에 내려받고, 되살릴 때 고른 파일을 읽는다. 어디로도 보내지 않는다.
-import { goodCapture, type Captures } from "../localstore";
+import { goodCapture, withParts, type Captures } from "../localstore";
 import { KINDS } from "../upload/parse";
 import { scrubRow } from "../upload/scrub";
 import { ALL_SOURCES } from "../view";
@@ -72,8 +72,10 @@ export function readBackup(text: string): ReadResult {
   // 손으로 고친 백업이어도 개인정보 칸은 다시 걸러 낸다.
   const uploads: Captures = {};
   for (const [k, c] of Object.entries(j.uploads)) {
-    uploads[k] = { label: KINDS[k as keyof typeof KINDS].label, parts: Object.fromEntries(Object.entries(c.parts).map(([pk, p]) =>
-      [pk, { at: p.at, rows: p.rows.map((row) => (isObj(row) ? scrubRow(row) : row)) }])) };
+    // 지운 기록(removed)·되돌린 때(put)는 다른 PC와 견줄 때 쓰므로 함께 읽는다(server/source-merge.mjs).
+    const removed = Object.fromEntries(Object.entries(isObj(c.removed) ? c.removed : {}).filter(([, v]) => typeof v === "string")) as Record<string, string>;
+    uploads[k] = { label: KINDS[k as keyof typeof KINDS].label, ...(Object.keys(removed).length ? { removed } : {}), parts: Object.fromEntries(Object.entries(c.parts).map(([pk, p]) =>
+      [pk, { at: p.at, ...(typeof p.put === "string" ? { put: p.put } : {}), rows: p.rows.map((row) => (isObj(row) ? scrubRow(row) : row)) }])) };
   }
   return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : null, settings: isObj(j.settings) ? j.settings : null, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) }) };
 }
@@ -87,7 +89,7 @@ export function backupFileName(now: Date): string {
 export function describeBackup(b: Backup): string[] {
   const line = (where: string, c: Captures) => Object.values(c).map((x) =>
     `${where}: ${x.label} ${cnt(Object.values(x.parts).reduce((n, p) => n + p.rows.length, 0))}행`);
-  const lines = [...line("확장", b.extension), ...line("올린 파일", b.uploads)];
+  const lines = [...line("확장", b.extension), ...line("올린 파일", withParts(b.uploads))];
   if (b.transferLog?.length) lines.push(`이체 파일 기록 ${cnt(b.transferLog.length)}건(기존 기록과 합침)`);
   if (b.savedAt) lines.push("직접 정한 값의 변경 시각 포함");
   return lines.length ? lines : ["(자료 없음)"];

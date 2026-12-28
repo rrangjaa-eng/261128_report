@@ -3,6 +3,7 @@
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { makeHandler } from "../server/app.mjs";
+import { sourceSigs } from "../server/cloudsave.mjs";
 
 export async function startServer(root = fileURLToPath(new URL("../dist", import.meta.url))) {
   const handle = makeHandler({ check: async () => ({ ok: true, email: "tester@example.com" }), root });
@@ -23,6 +24,8 @@ export async function fakeExtension(page, captures) {
         : t === "status" ? window.__status ?? { ok: true, running: false, finishedAt: "", steps: [] }
         : t === "collect" ? (window.__collects = [...(window.__collects || []), msg], { ok: true, started: false })
         : t === "restore" ? { ok: true }
+        // 클라우드 최신본으로 채우기(0.11.39): 다음 getAll 부터 채운 자료를 준다.
+        : t === "merge" ? (window.__merges = [...(window.__merges || []), msg.captures], Object.assign(captures, structuredClone(msg.captures)), { ok: true })
         : t === "law" ? { status: 503, error: "검사용 확장" }
         : undefined;
       setTimeout(() => cb(v), 5);
@@ -31,8 +34,8 @@ export async function fakeExtension(page, captures) {
   }, captures);
 }
 
-/** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, inbox = 메일·드라이브 초안 칸, log = {unknownApi, worklogPosts}. */
-export async function fakeApi(page, { latest, extension, saved = null, inbox = null, log }) {
+/** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, inbox = 메일·드라이브 초안 칸, fresh = 확장이 있어도 견줄 클라우드 최신본(없으면 견줄 자료가 없는 최신본), log = {unknownApi, worklogPosts}. */
+export async function fakeApi(page, { latest, extension, saved = null, inbox = null, fresh = null, log }) {
   await page.route("**/api/**", (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname, get = req.method() === "GET";
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body) });
@@ -43,7 +46,8 @@ export async function fakeApi(page, { latest, extension, saved = null, inbox = n
         if (p === "/api/worklog" && !get) log.worklogPosts.push(req.postData() ?? "");
         return json(get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" });
       case "/api/worklog-inbox": return json({ status: 200, data: inbox, generation: inbox ? "1" : "0" });
-      case "/api/latest": return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);
+      case "/api/latest-sig": return fresh ? json({ status: 200, sha256: "e2e", srcSig: sourceSigs(fresh) }) : json({ status: 200, sha256: "e2e", srcSig: {} });
+      case "/api/latest": if (fresh) { log.bodies = (log.bodies ?? 0) + 1; return json(fresh); } return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);
       case "/api/law": {
         const q = u.searchParams;
         return json({ status: 200, law: q.get("law"), jo: Number(q.get("jo")), sub: Number(q.get("sub") || 0), title: "검사용 조문", mst: "0",
