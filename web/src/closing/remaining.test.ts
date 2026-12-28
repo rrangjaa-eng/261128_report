@@ -45,6 +45,19 @@ describe("남은 달 예상", () => {
     expect(f("요청").sgaMonthly).toBe(4_000_000);
     expect(remainingForecast({ year: 2026, basis: "20261031", lines, projects, res: r, budget, costBasis: "요청" }).sga).toBe(9_000_000 * 2);
   });
+  it("대손상각비도 결산 때 한 번 넣는 비용이라 매달 되풀이로 보지 않는다: 근거 달에 전표가 있어도 남은 판관비는 그대로(2026-12-28)", () => {
+    const g = (o: Partial<Parameters<typeof remainingForecast>[0]>) => remainingForecast({ year: 2026, basis: "20261031", lines, projects: [], res: null, budget: [], costBasis: "요청", ...o });
+    const bad = (d: string) => [L(d, "b", "83500", 5_000_000, 0, "대손상각비"), L(d, "b", "10900", 0, 5_000_000)];
+    const plain = g({}), x = g({ lines: [...lines, ...bad("20261031")] });
+    expect([x.sga, x.sgaMonthly, x.sgaSoFar]).toEqual([plain.sga, plain.sgaMonthly, plain.sgaSoFar]);
+    expect(x.sgaYearEnd.some((a) => a.code.startsWith("835"))).toBe(false);
+    for (const [y, basis, open] of [[2027, "20270115", true], [2027, "20270228", false], [2030, "20300115", true]] as const) {
+      const pay = [L(`${y - 1}1210`, "p", "80100", 1_000_000, 0, "급여")];
+      const f2 = (prevLines: JournalLine[]) => g({ year: y, basis, open, lines: [], prevLines }).sga;
+      expect(f2([...pay, ...bad(`${y - 1}1231`)])).toBe(f2(pay));
+      expect(f2(pay)).toBeGreaterThan(0);
+    }
+  });
   it("12월 말 장부면 남은 달이 없고, 인트라넷 자료가 없으면 남은 매출 0(늘리지 않음, 새 일감 넣지 않음 2026-12-17)", () => {
     expect(remainingForecast({ year: 2026, basis: "20261231", lines, projects, res: r, budget, costBasis: "요청" }).method).toBe("없음");
     const x = remainingForecast({ year: 2026, basis: "20261130", lines, projects: [], res: null, budget: [], costBasis: "요청" });

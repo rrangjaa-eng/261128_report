@@ -66,6 +66,14 @@ describe("손익 표의 줄(plRows)", () => {
     const e = closing(m).yearEnd.steps.find((s) => s.key === "net")!.amount;
     expect(v("net", 3)).toBe(e);
   });
+  it("「지금까지」 대손상각비도 결산 조정에 들어가 세전이익·당기순이익까지 이어진다(2026-12-28)", () => {
+    const m = month11(), c = closing(m), base = plRows(m, m, c), bad = 4 * M;
+    const step = (k: string, d: number) => { const s = c.now.steps.find((x) => x.key === k)!; s.amount += d; };
+    step("baddebt", -bad); step("pretax", -bad); step("net", -bad);
+    const rows = plRows(m, m, c), v = (r: typeof rows, id: string) => of(r, id).cells[2] ?? 0;
+    for (const id of ["adj", "pretax", "net"]) expect(v(rows, id)).toBe(v(base, id) - bad);
+    for (const id of ["sales", "cogs", "sga", "op", "nonop"]) expect(v(rows, id)).toBe(v(base, id));
+  });
   it("확인할 것은 현황 확인표의 판단 그대로, 원가 카드는 매출원가 줄에", () => {
     const m = month11();
     m.cardWait = [{ date: "2026-11-20", card: "", shop: "가", account: "외주", state: "미정", amount: 3 * M, cost: true }, { date: "2026-11-21", card: "", shop: "나", account: "식대", state: "미정", amount: 1 * M }] as ReportModel["cardWait"];

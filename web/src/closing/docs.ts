@@ -109,10 +109,10 @@ const TAX_TIP: Record<string, string> = {
 function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | "name"> {
   const steps = new Map(pairSteps(m.now, m.yearEnd).map((s) => [s.key, s])), sp = m.stPrev, two = !!m.prior2;
   const at = (k: string, side: "a" | "b") => steps.get(k)?.[side]?.amount ?? null;
-  /** 풀이와 그 숫자의 근거: 지금까지와 연말 예상이 다르게 셈한 줄은 둘 다 적는다. */
+  /** 풀이와 그 숫자의 근거: 지금까지와 연말 예상이 다르게 셈한 줄은 둘 다 적고, 같으면 앞말 없이 한 번만 적는다. */
   const help = (k: string) => {
     const s = steps.get(k), n = s?.a?.note ?? "", t = s?.b?.note ?? "";
-    return s ? `${p(s.plain)}${meta(n && `지금까지: ${n}`)}${meta(t && t !== n ? `연말 예상: ${t}` : "")}` : "";
+    return s ? `${p(s.plain)}${n === t ? meta(n) : `${meta(n && `지금까지: ${n}`)}${meta(t && `연말 예상: ${t}`)}`}` : "";
   };
   /** 비용 줄은 세액 계산에서 음수로 빼지만 서류에는 쓴 금액을 양수로 적는다. */
   const cost = (k: string, side: "a" | "b") => { const v = at(k, side); return v === null ? null : 0 - v; };
@@ -122,7 +122,7 @@ function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | 
   const sgaEnd = new Map<string, number>();
   for (const x of m.remain.sgaYearEnd) sgaEnd.set(parentCode(x.code), (sgaEnd.get(parentCode(x.code)) ?? 0) + x.amount);
   const rev = accountLines(m.st, sp, "매출", () => null);
-  const bad = `<h3 id="c-baddebt">대손충당금</h3>${p(m.badDebt.text)}${howTable([["매출채권(외상매출금·받을어음·미수금)", m.badDebt.receivables], ["쌓을 수 있는 한도", m.badDebt.receivables * m.badDebt.rate, `매출채권 × 설정률 ${pct(m.badDebt.rate, 0)}`], ["− 이미 쌓은 충당금", m.badDebt.allowance], ["= 더 쌓을 수 있는 금액", m.badDebt.amount, m.badDebt.receivables * m.badDebt.rate < m.badDebt.allowance ? "이미 한도보다 많이 쌓아 0" : ""]])}<p class="meta">쌓기로 고를 때만 법인세 연말 추정에서 제외합니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>`;
+  const bad = `<h3 id="c-baddebt">대손충당금</h3>${p(m.badDebt.text)}${howTable([["매출채권(외상매출금·받을어음·미수금)", m.badDebt.receivables], ["쌓을 수 있는 한도", m.badDebt.receivables * m.badDebt.rate, `매출채권 × 설정률 ${pct(m.badDebt.rate, 0)}`], ["− 이미 쌓은 충당금", m.badDebt.allowance], ["= 더 쌓을 수 있는 금액", m.badDebt.amount, m.badDebt.receivables * m.badDebt.rate < m.badDebt.allowance ? "이미 한도보다 많이 쌓아 0" : ""]])}<p class="meta">쌓기로 고를 때만 지금까지와 연말 예상 이익에서 뺍니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>`;
   const cols: DocCol[] = [{ name: "지금까지", small: `1~${m.st.months}월`, cls: "m0" }, { name: "연말 예상", cls: "end" }, { name: "작년", cls: "pv" }];
   const pl: DocLine[] = [
     L("revenue", "매출", "h", [at("revenue", "a"), at("revenue", "b"), sp?.revenue ?? null], "", `${meta(remainHow(m))}${remainHtml(m)}`, { use: ["remainCost"] }), ...(rev.length > 1 ? rev : []),
