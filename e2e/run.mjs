@@ -1092,30 +1092,33 @@ async function fullPages(page, log, vp) {
   await step("월간·연간 업무 보고가 두 쪽을 채움", page, log, async (problems) => {
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), at = `${day}T01:00:00.000Z`;
     const job = ["거래처 대금 지급 자료 대조", "매출 세금계산서 발행 내역 확인", "급여 자료 확인과 4대 보험 신고", "사무실 비품 구매 견적 비교", "임대차 계약 조건 검토"], area = ["자금·지급", "회계·세무", "인사·급여", "구매·조달", "총무"];
-    const works = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, date: day, kind: "개선", area: area[i % 5], text: `${job[i % 5]} ${i + 1}`, qty: [], caseId: null, fromEvent: null, createdAt: at, updatedAt: at,
+    const works = (n, off = 0) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, date: off > 1 ? `${day.slice(0, 8)}${String((i % off) + 1).padStart(2, "0")}` : day, kind: "개선", area: area[i % 5], text: `${job[i % 5]} ${i + 1}`, qty: [], caseId: null, fromEvent: null, createdAt: at, updatedAt: at,
       detail: { problem: "받은 자료와 장부 내역이 서로 달라 다시 확인이 필요함", action: `자료를 건별로 대조함, 담당자에게 PO-${2000 + i} 내역을 다시 받음, 고친 내용을 정리함`, result: "차이를 모두 정리하고 관련 부서에 알림" } }));
     // 문서 머리의 「근무 사항」(dayoff.ts)이 한 줄이든 여러 줄이든 두 쪽이 유지되는가
-    const offs = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${day.slice(0, 8)}${String(i + 1).padStart(2, "0")}`, { why: ["연차", "외근·출장"][i % 2], at }]));
-    for (const [n, going, off = 0] of [[45, false], [3, false], [45, true], [3, true], [45, false, 1], [45, false, 28], [3, false, 28]]) {
+    const offs = (n, note) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${day.slice(0, 8)}${String(i + 1).padStart(2, "0")}`, note ? { why: "기타", note, at } : { why: ["연차", "외근·출장"][i % 2], at }]));
+    const LONG = "가상회사와거래처실무자가함께하는외부교육과정에하루종일참석하고자료를정리함";   // 「기타」에 길게 적은 사유(띄어쓰기 없이 37자)
+    for (const [n, going, off = 0, note = ""] of [[45, false], [3, false], [45, true], [3, true], [45, false, 1], [45, false, 28], [3, false, 28], [45, false, 14, LONG]]) {
       const p2 = await page.context().browser().newPage({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" }), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
       try {
         await fakeApi(p2, { latest: makeLatest(), extension: false, log: log2 });
-        const data = { version: 1, entries: works(n), cases: [], reports: [], dayOff: offs(off),
-          todos: going ? works(n).map((e, i) => ({ id: `t${i}`, title: "담당자 회신 확인", fromEntry: e.id, createdAt: at, updatedAt: at })) : [] }, name = `${n}건${going ? "(모두 진행 중)" : ""}${off ? `(근무 사항 ${off}일)` : ""}`;
+        const data = { version: 1, entries: works(n, off), cases: [], reports: [], dayOff: offs(off, note),
+          todos: going ? works(n).map((e, i) => ({ id: `t${i}`, title: "담당자 회신 확인", fromEntry: e.id, createdAt: at, updatedAt: at })) : [] }, name = `${n}건${going ? "(모두 진행 중)" : ""}${off ? `(근무 사항 ${off}일${note ? ", 긴 사유" : ""})` : ""}`;
         await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
         await p2.goto(new URL("/#log/report", page.url()).href); await p2.locator('[data-rk="month"]').waitFor(); await p2.waitForTimeout(800);
         for (const k of ["month", "year"]) {
           await p2.locator(`[data-rk="${k}"]`).click(); await p2.waitForTimeout(300);
           if (!(await p2.locator(".wl-doc").count())) { await p2.locator('[data-ract="new"]').first().click(); await p2.waitForTimeout(500); }
           const pages = ((await p2.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
-          if (process.env.E2E_SHOTS && k === "month" && off) await p2.pdf({ path: `${OUT}wl_dayoff_month_${off}.pdf`, format: "A4", preferCSSPageSize: true });
+          if (process.env.E2E_SHOTS && k === "month" && off && !note) await p2.pdf({ path: `${OUT}wl_dayoff_month_${off}.pdf`, format: "A4", preferCSSPageSize: true });
           if (pages !== 2) problems.push(`${k} ${name}: 인쇄가 ${pages}쪽`);
           if ((await p2.locator(".wl-doc .kdoc-info", { hasText: "근무 사항" }).count() > 0) !== (k === "month" && off > 0)) problems.push(`${k} ${name}: 근무 사항 줄이 ${k === "month" && off ? "없음" : "보임"}`);
+          if (k === "month" && off > 1) { const has = (await p2.locator(".wl-doc .kdoc-info").innerText()).match(/업무\s\d+건\s처리/g)?.length ?? 0; if (has < Math.min(n, off)) problems.push(`${k} ${name}: 처리 건수가 붙은 날 ${has}일`); }   // 가짜 장부의 오늘 전표도 붙는다
           await p2.emulateMedia({ media: "print" }); await p2.setViewportSize({ width: 688, height: 1016 });
           const r = await p2.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((g) => { const b = g.getBoundingClientRect(), t = [...g.querySelectorAll(".item table, .item > p")].at(-1), rows = g.querySelectorAll(".item table > tbody > tr").length; return { h: b.height, gap: b.bottom - t.getBoundingClientRect().bottom, rows }; }));
           await p2.emulateMedia({ media: null }); await p2.setViewportSize({ width: vp.width, height: vp.height });
           for (const [i, x] of r.entries()) { if (x.h > 1016 || x.h < 1000) problems.push(`${k} ${name} ${i + 1}쪽 높이 ${x.h.toFixed(0)}px(A4 안쪽 1,016px)`); if (x.gap > 4) problems.push(`${k} ${name} ${i + 1}쪽 아래가 ${x.gap.toFixed(0)}px 빔`); }
-          if (r[0].rows < Math.min(n, 9)) problems.push(`${k} ${name}: 1쪽에 ${r[0].rows}줄뿐`);
+          // 근무 사항이 28일이면 날마다 건수가 붙어 문서 머리가 길어진 만큼 주요 업무가 한 줄 덜 실린다. 쪽이 차는지는 위에서 본다.
+          if (r[0].rows < Math.min(n, note ? 1 : k === "month" && off > 1 ? 8 : 9)) problems.push(`${k} ${name}: 1쪽에 ${r[0].rows}줄뿐`);
           const done = going ? await p2.locator(".wl-main tbody tr td:last-child").evaluateAll((xs) => xs.filter((x) => !x.textContent.startsWith("진행 중")).length) : 0;
           if (done) problems.push(`${k} ${name}: 결과 칸에 「진행 중」이 없는 줄 ${done}개`);
         }
