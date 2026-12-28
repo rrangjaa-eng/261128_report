@@ -14,6 +14,7 @@ import { closingMeta, PARTS, type Part } from "./view";
 import { SHEET_ID, openPlace, renderClosing, showPart, showPick } from "./sheet";
 import { printSheet } from "./printsheet";
 import { dividendSheet } from "./divprint";
+import type { Who } from "../report/who";
 import type { ClosingModel } from "./build";
 import { taxStatus, setTaxConfirmation, type TaxDue } from "./schedule";
 import { buildTaxes, type TaxesModel } from "./taxes";
@@ -129,7 +130,7 @@ const todaySeoul = () => seoulYmd(Date.now());
 /** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 추가 납부세액」을 같이 바꾸려고). */
 /** YYYYMMDD 에 n일. */
 
-export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}, mayLog: () => boolean = () => true) {
+export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}, mayLog: () => boolean = () => true, who: () => Promise<Who> = async () => undefined) {
   let captures: Captures = {};
   let today = todaySeoul();
   /** 주소 #closing/<단계> → 단계(오늘 할 일·다른 화면에서 바로 옴). */
@@ -352,7 +353,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       return;
     }
     // 배당 설명 한 장: 결재 보고서 양식 A4 한 장만 인쇄한다(화면은 그대로).
-    if (t.closest("[data-div-print]") && model) { printSheet(dividendSheet(model)); return; }
+    if (t.closest("[data-div-print]") && model) { const m = model; printSheet(dividendSheet(m, await who())); return; }
     // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
     if (t.closest("[data-budget-confirm]") && model) {
       try {

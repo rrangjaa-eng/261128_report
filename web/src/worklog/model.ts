@@ -260,7 +260,7 @@ export interface Worklog { version: 1; entries: Entry[]; cases: []; reports: Rep
   /** 고친 이름표 「무엇을 했나」·「왜 시작했나」(표현 → 값, null = 비움). duty.ts, 사용자 2026-12-25. */
   roleLearn?: Record<string, { role: Role | null; at: string }>;
   triggerLearn?: Record<string, { trigger: Trigger | null; at: string }>;
-  /** 업무 보고의 작성·수신에 적는 부서·이름·직함. 한 번 적으면 다음 보고에도 쓴다(사용자 2026-12-25). 비면 sheet.ts 의 기본값. */
+  /** 업무 보고와 대표 보고의 작성·수신에 적는 부서·이름·직함. 한 번 적으면 다음 보고에도 쓴다(사용자 2026-12-25·12-28). 비면 report/who.ts 의 기본값. */
   paper?: Partial<Record<"from" | "to", PaperWho>>;
   /** 진행 건에서 옮긴 단계(할 일 id → 단계). 나중에 옮긴 것이 이긴다(board.ts). */
   stages?: Record<string, StageMark>;

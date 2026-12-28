@@ -19,6 +19,7 @@ import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, signedEok, signedPct, signedPctPt, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
 import type { How } from "../calc/how";
+import { whoLine, whoText } from "./who";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -142,7 +143,9 @@ function labelRow(row: string, heads: string[]): string {
   });
 }
 export interface Paper {
-  m: ReportModel; kind: string; title: string; period: string; to: string;
+  m: ReportModel; kind: string; title: string; period: string;
+  /** 받는 사람이 문서마다 정해진 것(팀장 보고 「○○팀장」)만. 비우면 적어 둔 수신 이름(who.ts). */
+  to?: string;
   approve: string[]; gist: string; body: string; attach: { title: string; body: string }[]; pending: boolean; lead?: string;
   /** 문서 정보에 한 번 적는 금액 단위. 기본 「억·만 원」 */
   unit?: string;
@@ -164,9 +167,9 @@ export function paper(o: Paper): string {
 ${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${noCell}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>
-${o.ceo ? `<tr><th>보고 기간</th><td>${o.period}</td><th>작성 / 수신</th><td>재무 담당 / ${o.to}</td></tr>
+${o.ceo ? `<tr><th>보고 기간</th><td>${o.period}</td><th>작성 / 수신</th><td>${esc(whoLine(m.who))}</td></tr>
 </table>
-${item(1, `총괄 현황<span class="unit">금액 단위: ${unit}</span>`, o.gist)}` : `<tr><th>수신</th><td>${o.to}</td><th>작성</th><td>재무 담당</td></tr>
+${item(1, `총괄 현황<span class="unit">금액 단위: ${unit}</span>`, o.gist)}` : `<tr><th>수신</th><td>${esc(o.to ?? whoText(m.who?.to, "to"))}</td><th>작성</th><td>${esc(whoText(m.who?.from, "from"))}</td></tr>
 <tr><th>보고 기간</th><td>${o.period}</td><th>금액 단위</th><td>${unit}</td></tr>
 </table>
 <section class="gist-sec gist-box"><h2>보고 요약</h2>${o.gist}</section>`}
@@ -359,7 +362,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState, added: Added = []):
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   const s = m.monthSales, od = m.overdue, lw = m.lastWeek, late = od.filter(isLongLate).length;
   const payDay = day(m.fourWeeks.payDate);
-  return paper({ m, kind: "주간", ceo: true, title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, to: "대표이사", approve: ["담당", "대표이사"],
+  return paper({ m, kind: "주간", ceo: true, title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(lastOf(pj.weeks).to)} (4주)`,
     gist: gistTable("전주 대비", [
       { g: "결재 요청", name: "금요일 출금", amt: figE("pay", pj.payTotal), diff: dif(pj.payTotal, lw?.payTotal), note: pays.length ? `${payDay} 지급분 ${cnt(pays.length)}건${unreadNote(m)} 승인 요청` : `${payDay} 지급 예정 없음${unreadNote(m)}`, ask: true },
@@ -733,7 +736,7 @@ function monthFlow(m: ReportModel): string {
 export function renderCeoMonth(m: ReportModel, _st: ViewState, added: Added = []): string {
   const lm = m.lastMonth, p = m.profit, pm = m.prevMonth, od = m.overdue, ol = m.outlook ?? null;
   const ML = month(lm.month), CUM = esc(p.ytd.label), low = lowestDay(m), none = m.fourWeeks.noBalance;
-  return paper({ m, kind: "월간", ceo: true, title: `${lm.month.slice(0, 4)}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
+  return paper({ m, kind: "월간", ceo: true, title: `${lm.month.slice(0, 4)}년 ${ML} 월간 보고`, approve: ["담당", "대표이사"],
     period: `${dot(`${lm.month}-01`)} ~ ${dot(periodEnd(lm.month, m.asOf))}`,
     gist: gistTable("전월 대비", [
       { g: "손익", name: `매출${mark(m.monthSales.complete)}`, amt: figE("sales", m.monthSales.sales), diff: dif(m.monthSales.sales, pm?.sales), note: `${CUM} ${eok(p.ytd.revenue)}` },
@@ -791,7 +794,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState, added: Added = [])
   const ol = m.outlook ?? null, od = m.overdue, debt = ledgerLoans(m) ?? loans.reduce((a, x) => a + loanBal(x), 0);
   const growth = py && py.same.revenue > 0 ? `전년 동기 대비 ${signedPct(py.now.revenue / py.same.revenue - 1)}` : "";
   const group = (g: string, xs: Project[]) => xs.map((x, i) => projRow(m, x, i ? "" : `<th class="g"${xs.length > 1 ? ` rowspan="${xs.length}"` : ""}>${g}</th>`));
-  return paper({ m, kind: "연간", ceo: true, title: `${y}년 연간 경영 보고`, to: "대표이사", approve: ["담당", "대표이사"],
+  return paper({ m, kind: "연간", ceo: true, title: `${y}년 연간 경영 보고`, approve: ["담당", "대표이사"],
     period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
     gist: gistTable("증감", [
       { g: "손익", name: `매출${provMark(p.ytd)}`, amt: eok(p.ytd.revenue), diff: py ? dif(py.now.revenue, py.same.revenue) : "—", note: [growth, tY && `목표의 ${pct(p.ytd.revenue / tY, 0)}`].filter(Boolean).join(", ") || "장부 기준" },
