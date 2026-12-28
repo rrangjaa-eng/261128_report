@@ -35,6 +35,10 @@ describe("이어진 업무의 결과를 하나씩 센다", () => {
     expect(lines[0]!.text).toContain("셋째");
     expect(lines[0]!.text).not.toContain("첫 결과");
   });
+  it("이 기간에 적은 일지의 결과는 그 업무 줄에 있으므로 늦은 결과 줄로 또 싣지 않는다", () => {
+    const x = { ...chain(E("가", "2099-03-03"), E("나", "2099-04-04", { result: "됨", resultDate: "2099-03-10" })), reports: [conf("month", "2099-03-01", "2099-04-01T00:00:00Z", [])] };
+    expect(draftItems(x, "month", "2099-04-01", "2099-04-30").filter((i) => i.res?.includes("나")).map((i) => i.key)).toEqual(["w:e:가"]);
+  });
 });
 
 describe("앞 일지에 결과가 있어도 뒤에 남은 일은 남은 일이다", () => {

@@ -3,7 +3,7 @@
 화면: `web/src/worklog/ui.ts` · `web/src/worklog/uiParts.ts` · `web/src/worklog/boardPart.ts` · `web/src/worklog/dayPart.ts` · `web/src/styles/07-worklog.css`
 요청: 사용자 카드 「사안 없애기」. 색·글꼴·표 모양은 그대로.
 
-- [x] 푸는 곳은 한 곳: 저장본을 읽을 때 `web/src/worklog/model.ts` 의 `dropCases`. 일지·할 일의 수와 글은 그대로이고(고친 시각은 끝낸 날을 옮긴 일지만 사안을 고친 때로), 사안에만 있던 뜻(업무 구분, 끝낸 날)은 일지로 옮김.
+- [x] 푸는 곳은 한 곳: 저장본을 읽을 때 `web/src/worklog/model.ts` 의 `dropCases`. 일지·할 일의 수·글·고친 시각은 그대로이고, 사안에만 있던 뜻(업무 구분, 끝낸 날)은 일지로 옮김.
 - [x] 없앤 화면: 「사안」 탭과 목록, 일지 적기의 사안 고르기, 「이어서 기록」, 겹침 알림과 하나로 합치기. 옛 주소 `#log/case` 는 「오늘」로 감.
 - [x] 이어지는 일은 「다음 할 일」로만 묶임. 업무 한 건 = 줄기(`web/src/worklog/thread.ts`) 하나로, 업무 보고와 진행 건이 같은 것을 씀. 확인된 결과와 바로잡은 금액은 결과를 적은 일지마다 하나씩 셈(`aggregate.ts` `units`).
 - [x] 앞 일지에 결과를 적었어도 뒤 일지에 남은 다음 조치는 기한이 지나면 「오늘」에 뜸.

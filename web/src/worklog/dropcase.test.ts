@@ -39,9 +39,9 @@ describe("예전 사안 풀기", () => {
     expect(readWorklog({ ...once, cases: [c("c")], entries: once.entries.map((x) => ({ ...x, caseId: "c" })) })).toEqual(once);
   });
 
-  it("끝낸 사안을 고친 시각이 더 나중이면 그 시각을 따른다(다른 기기의 옛 일지가 끝낸 것을 덮지 않게)", () => {
-    const L = "2026-12-05T00:00:00.000Z", w = read({ cases: [c("c", { endedOn: "2026-12-05", updatedAt: L })], entries: [e("1", { caseId: "c" }), e("2", { caseId: "c", detail: { result: "맞춤", resultDate: "2026-12-01" } })] });
-    expect(w.entries.map((x) => x.updatedAt)).toEqual([L, T]);
+  it("끝낸 날을 옮겨도 일지를 고친 시각은 그대로다(다른 기기에서 나중에 고친 글을 덮지 않게)", () => {
+    const w = read({ cases: [c("c", { endedOn: "2026-12-05", updatedAt: "2026-12-05T00:00:00.000Z" })], entries: [e("1", { caseId: "c" })] });
+    expect([w.entries[0]!.endedOn, w.entries[0]!.updatedAt]).toEqual(["2026-12-05", T]);
   });
 });
 
@@ -58,6 +58,17 @@ describe("확정 전 보고서에서 사안으로 고른 것·고친 것", () =>
     expect(Object.entries(hide).map(([k, v]) => [k, v.hide])).toEqual([["w:e:1", true], ["w:e:2", true]]);
     const text = read({ ...base, reports: [r({ edits: { "w:c:c": { text: "고침", orig: "묶음", at: T } } })] }).reports[0]!.edits;
     expect(Object.entries(text).map(([k, v]) => [k, v.text])).toEqual([["w:e:1", "고침"]]);
+  });
+  it("옮길 업무가 없거나 그 줄을 이미 고쳤으면 고친 문장을 지우지 않는다", () => {
+    const at = (key: string, text: string) => ({ [key]: { text, orig: "묶음", at: T } });
+    const gone = read({ ...base, reports: [r({ items: [], edits: at("w:c:없음", "남김") })] }).reports[0]!.edits;
+    expect(gone["w:c:없음"]?.text).toBe("남김");
+    const taken = read({ ...base, entries: [e("1", { caseId: "c" })], todos: [], reports: [r({ edits: { ...at("w:c:c", "사안 글"), ...at("w:e:1", "먼저 고침") } })] }).reports[0]!.edits;
+    expect([taken["w:e:1"]?.text, taken["w:c:c"]?.text]).toEqual(["먼저 고침", "사안 글"]);
+  });
+  it("고른 사안은 그 보고 기간에 한 업무로 잇는다", () => {
+    const w = read({ ...base, entries: [e("1", { caseId: "c", date: "2026-12-01" }), e("2", { caseId: "c", date: "2027-01-05" })], todos: [], reports: [r({ picks: ["c:c"] })] });
+    expect(w.reports[0]!.picks).toEqual(["e:1"]);
   });
   it("확정본은 그대로 둔다", () => {
     const x = r({ picks: ["c:c"], confirmed: { at: T, items, html: "그대로" } });

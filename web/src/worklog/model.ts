@@ -307,7 +307,7 @@ export function readWorklog(v: unknown): Worklog | null {
 }
 
 /** 예전 「사안」(여러 일지를 묶던 칸)이 있는 저장본. 사용자 카드 2026-12-28 「사안 없애기」. */
-type OldCase = { id: string; kind?: WorkKind; endedOn?: string; updatedAt: string; deleted?: true };
+type OldCase = { id: string; kind?: WorkKind; endedOn?: string; deleted?: true };
 type OldEntry = Entry & { caseId?: string | null };
 type OldTodo = Todo & { caseId?: string | null };
 type OldLog = Omit<Worklog, "cases" | "entries" | "todos"> & { cases: OldCase[]; entries: OldEntry[]; todos: OldTodo[] };
@@ -322,7 +322,7 @@ function dropCases(wl: OldLog): Worklog {
     if (!caseId) return e;
     const c = cases.get(caseId);
     if (!e.kind || e.kind === "정기") e.kind = c?.kind && c.kind !== "정기" ? c.kind : "이슈";
-    if (c?.endedOn && !e.endedOn && !e.detail?.result?.trim() && !waits.has(e.id)) { e.endedOn = c.endedOn; if (c.updatedAt > e.updatedAt) e.updatedAt = c.updatedAt; }   // 다른 기기의 옮기기 전 일지와 합칠 때 끝낸 것이 남게
+    if (c?.endedOn && !e.endedOn && !e.detail?.result?.trim() && !waits.has(e.id)) e.endedOn = c.endedOn;
     if (e.areaWhy?.startsWith("사안 「")) delete e.areaWhy;
     if (e.kindWhy?.startsWith("사안 「")) delete e.kindWhy;
     return e;
@@ -336,8 +336,8 @@ function caseReports(wl: Worklog, old: OldEntry[]): Report[] {
   if (!wl.reports.some(hit)) return wl.reports;
   const keys = threadKeys(wl), mine = new Map<string, Entry[]>();
   for (const e of old) if (e.caseId && !e.deleted) mine.set(e.caseId, [...(mine.get(e.caseId) ?? []), e]);
-  const of = (k: string, refs?: string[]) => [...new Set([...(mine.get(k.slice(2)) ?? [])].sort(entryOrder).filter((e) => !refs || refs.includes(e.id)).map((e) => keys.get(e.id)!))];
-  const open = (ks: string[], f: (xs: string[]) => string[]) => [...new Set(ks.flatMap((k) => (isCase(k) ? f(of(k)) : [k])))];
+  const of = (k: string, ok: (e: Entry) => boolean = () => true) => [...new Set([...(mine.get(k.slice(2)) ?? [])].sort(entryOrder).filter(ok).map((e) => keys.get(e.id)!))];
+  const open = (ks: string[], f: (k: string) => string[]) => [...new Set(ks.flatMap((k) => (isCase(k) ? f(k) : [k])))];
   // 고른 사안은 그중 하나로만: 모두 옮기면 고른 업무 몇 건이 수십 건으로 늘어 한 쪽을 다 차지한다. 가장 여러 날 이어진 것, 같으면 결과를 적은 것, 그다음 나중 것.
   const size = (k: string) => { const es = wl.entries.filter((e) => keys.get(e.id) === k); return es.length * 2 + Number(es.some((e) => e.detail?.result?.trim())); };
   const main = (xs: string[]) => xs.reduce<string[]>((a, x) => (a.length && size(a[0]!) > size(x) ? a : [x]), []);
@@ -345,10 +345,11 @@ function caseReports(wl: Worklog, old: OldEntry[]): Report[] {
     if (!hit(r)) return r;
     const edits: Report["edits"] = Object.fromEntries(Object.entries(r.edits ?? {}).filter(([k]) => !isCase(k)));
     for (const [k, e] of Object.entries(r.edits ?? {}).filter(([k]) => isCase(k))) {
-      const at = k.indexOf("c:"), to = of(k.slice(at), r.items.find((x) => x.key === k)?.refs).map((t) => k.slice(0, at) + t).filter((t) => !edits[t]);
+      const at = k.indexOf("c:"), refs = r.items.find((x) => x.key === k)?.refs, to = of(k.slice(at), (e) => !refs || refs.includes(e.id)).map((t) => k.slice(0, at) + t).filter((t) => !edits[t]);
+      if (!to.length) edits[k] = e;   // 옮길 줄이 없으면 그대로 남긴다(「근거가 없어진 수정한 줄」)
       for (const t of e.hide ? to : to.slice(0, 1)) edits[t] = e;
     }
-    return { ...r, edits, ...(r.picks ? { picks: open(r.picks, main) } : {}), ...(r.pickOff ? { pickOff: open(r.pickOff, (xs) => xs) } : {}) };
+    return { ...r, edits, ...(r.picks ? { picks: open(r.picks, (k) => main(of(k, (e) => e.date >= r.start && e.date <= r.end))) } : {}), ...(r.pickOff ? { pickOff: open(r.pickOff, (k) => of(k)) } : {}) };
   });
 }
 

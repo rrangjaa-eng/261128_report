@@ -192,8 +192,11 @@ const lateItem = (wl: Worklog, us: Unit[], sec: string, end: string) => {
   const u = us[0]!, all = us.flatMap((x) => x.entries), upTo = all.filter((e) => e.date <= end), es = upTo.length ? upTo : all;   // 일한 날이 기간 뒤뿐이면 그대로
   return it(`l:${u.thread}`, sec, `${workLine(wl, { key: u.thread, title: u.title.trim(), area: u.area, entries: es, before: [], bare: [], rootId: es[0]!.id, open: [], same: false }, "", end)} — 결과 확인일: ${uniq(us.map((x) => md(x.confirmedOn!))).join(", ")}`, upTo.map((e) => e.id), resOf(es, end));
 };
-/** 한 업무에서 늦게 확인된 결과가 여럿이면 한 줄로(한 가지 일은 한 줄). */
-const lateItems = (wl: Worklog, late: Unit[], sec: string, end: string) => [...new Set(late.map((u) => u.thread))].map((k) => lateItem(wl, late.filter((u) => u.thread === k), sec, end));
+/** 한 업무에서 늦게 확인된 결과가 여럿이면 한 줄로(한 가지 일은 한 줄). 결과를 이 기간 일지에 적었으면 그 업무 줄에 이미 있다. */
+const lateItems = (wl: Worklog, p: Period, sec: string, end: string) => {
+  const late = p.late.filter((u) => !within(u.entries.at(-1)!.date, p.start, p.end));
+  return [...new Set(late.map((u) => u.thread))].map((k) => lateItem(wl, late.filter((u) => u.thread === k), sec, end));
+};
 /** 진행 중 줄. 업무 보고에는 대표가 정할 것을 싣지 않으므로(사용자 2026-12-25) 결정 대기도 진행 중으로 적는다. */
 const openItem = (wl: Worklog, c: Card, sec: string): Item => {
   const nx = c.todos.filter((t) => !t.doneOn).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")), t = nx[0], from = t?.fromEntry ? c.entries.find((e) => e.id === t.fromEntry) : undefined;
@@ -257,7 +260,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   if (kind === "day" || kind === "week") {
     // 한 가지 일은 한 줄(사용자 2026-12-01), 모든 업무를 육하원칙으로(사용자 2026-12-25).
     for (const w of works(wl, start, end, { shown })) out.push(workItem(wl, w, "1", start, end));
-    out.push(...lateItems(wl, p.late, "1l", end));
+    out.push(...lateItems(wl, p, "1l", end));
     for (const c of ongoing) out.push(openItem(wl, c, "3"));
   } else if (kind === "month") {
     for (const a of AREAS) {
@@ -269,7 +272,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
     }
     for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `재작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${cnt(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
     for (const w of mergeSame(works(wl, start, end, { decided: false, shown })).sort((x, y) => AREAS.indexOf(x.area) - AREAS.indexOf(y.area))) out.push(workItem(wl, w, "2", start, end, { decided: false }));
-    out.push(...lateItems(wl, p.late, "2l", end));
+    out.push(...lateItems(wl, p, "2l", end));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "2", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
     for (const c of ongoing) out.push(openItem(wl, c, "5"));
   } else {
