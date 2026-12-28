@@ -28,6 +28,9 @@ export function shareholderRows(a: Record<string, unknown>): string[] {
   return ids.sort((x, y) => (old(x) && old(y) ? Number(x) - Number(y) : old(x) ? -1 : old(y) ? 1 : x < y ? -1 : 1));
 }
 
+/** 새 줄 틀에서 줄 이름이 들어갈 자리(사원 이름 등 다른 글과 겹치지 않는 글자). */
+export const NEW_ROW = "@새줄@";
+
 /** 새 주주 줄 n 개의 이름. 어느 기기에서 만들어도 겹치지 않고, 글자 차례가 더한 차례다. */
 export function newShareholderIds(n: number): string[] {
   const at = Date.now().toString(36);

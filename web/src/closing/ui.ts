@@ -8,7 +8,8 @@ import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
 import { answersFor, buildClosing, dropCleared, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
-import { newShareholderIds, shareholderRowOf, shareholderRows } from "./shareholders";
+import { goneOption } from "./field";
+import { NEW_ROW, newShareholderIds, shareholderRowOf, shareholderRows } from "./shareholders";
 import { closingMeta, PARTS, type Part } from "./view";
 import { SHEET_ID, openPlace, renderClosing, showPart } from "./sheet";
 import { printSheet } from "./printsheet";
@@ -214,11 +215,12 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
 
   /** 저장된 값을 칸에 넣고, 그 값을 「고치지 않은 값」으로 삼는다(적던 값인지는 이것과 견줘 안다). */
   const fill = (f: F, v: string) => {
+    if (f instanceof HTMLSelectElement && v !== "" && !Array.from(f.options).some((o) => o.value === v)) f.add(new Option(goneOption(v)[1], v));
     f.value = v;
     if (f instanceof HTMLSelectElement) Array.from(f.options).forEach((o) => { o.defaultSelected = o.selected; });
     else f.defaultValue = f.value;
   };
-  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(해를 바꿈·파일을 가져옴 — 앞 해의 글이 다른 해에 들어가면 안 된다).
+  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(파일을 가져옴). 해가 바뀌면 앞 해의 글은 옮기지 않는다(결산 표의 data-year).
    *  펼친 칸(details)은 순서로 기억해 다시 펼친다. */
   const draw = async (done?: Element | "all") => {
     // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
@@ -330,9 +332,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     ev.preventDefault();
     const cells = fieldsIn(formEl).map((f): FormCell => ({ key: f.dataset.q!, value: f.value, edited: isEdited(f) }));
     const drawn = formEl.querySelector<HTMLElement>(".sh-rows")?.dataset.rows?.split(",").filter(Boolean);
-    try { await changeAnswers(backend, model?.st.year ?? Number(today.slice(0, 4)), (a) => applyForm(a, cells, drawn)); }
+    try { await changeAnswers(backend, Number(formEl.closest<HTMLElement>("[data-year]")!.dataset.year), (a) => applyForm(a, cells, drawn)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
-    await redraw(formEl.matches(".year") ? "all" : formEl);
+    await redraw(formEl);
   });
   // 예전 프로그램 파일 고르기: 이 브라우저에서만 읽어 답에 합친다.
   el.addEventListener("change", async (ev) => {
@@ -387,7 +389,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const tpl = formEl.querySelector<HTMLTemplateElement>("template[data-sh-template]")!;
       const rows = formEl.querySelector<HTMLElement>(".sh-rows")!;
       rows.dataset.dirty = "";
-      rows.insertAdjacentHTML("beforeend", tpl.innerHTML.replace("주주 NEW", `주주 ${rows.querySelectorAll("[data-sh-row]").length + 1}`).replaceAll("NEW", newShareholderIds(1)[0]!));
+      rows.insertAdjacentHTML("beforeend", tpl.innerHTML.replaceAll(NEW_ROW, newShareholderIds(1)[0]!));
       return;
     }
     if (t.closest("[data-sh-del]")) { const r = t.closest("[data-sh-row]"), b = r?.closest<HTMLElement>(".sh-rows"); if (b) b.dataset.dirty = ""; r?.remove(); return; }

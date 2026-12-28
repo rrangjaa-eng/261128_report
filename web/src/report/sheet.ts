@@ -72,10 +72,10 @@ export const isEdited = (e: HTMLInputElement | HTMLSelectElement | HTMLTextAreaE
   e.value !== (e instanceof HTMLSelectElement ? (Array.from(e.options).find((o) => o.defaultSelected) ?? e.options[0])?.value ?? "" : e.defaultValue);
 
 /** 다시 그려도 초점과 적던 값을 지킨다. done(저장을 끝낸 폼, 전부면 "all") 안의 값만 버린다. 그리기 전에 부르고, 돌려받은 함수를 새로 그린 칸에 부른다.
+ *  해마다 따로 넣는 칸은 바깥에 data-year(그 칸의 해)를 둔다: 다시 그린 칸의 해가 다르면 적던 값을 넣지 않는다(앞 해의 글이 다른 해에 저장되지 않게).
  *  줄을 더하고 빼는 묶음([data-hold])은 고쳤으면(data-dirty) 칸마다 옮기지 않고 그 묶음을 통째로 옮긴다. */
 function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: ParentNode | null) => void {
   type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-  const wants = (e: Element) => done !== "all" && !done?.contains(e);
   const selOf = (e: HTMLElement): string | null => {
     const q = CSS.escape, d = e.dataset, form = e.closest("form")?.id, name = (e as Field).name;
     if (d.pay) return `[data-pay="${q(d.pay)}"]`;
@@ -92,19 +92,26 @@ function holdInputs(root: ParentNode | null, done?: Element | "all"): (fresh: Pa
     if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
     return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
   };
+  // 저장하는 사이 화면이 다시 그려졌으면 저장을 끝낸 폼은 화면에 없다: 같은 칸이 든 지금 폼을 찾는다.
+  const saved = !root || !(done instanceof Element) || root.contains(done) ? done
+    : Array.from(done.querySelectorAll<Field>("input, select, textarea")).map((e) => { const s = selOf(e); return s ? root.querySelector(s)?.closest("form") : null; }).find((f) => f) ?? undefined;
+  const wants = (e: Element) => saved !== "all" && !saved?.contains(e);
+  const yearOf = (e: Element | null | undefined) => e?.closest<HTMLElement>("[data-year]")?.dataset.year;
   // 줄마다 같은 이름의 칸이 되풀이되는 표가 있어, 같은 칸 가운데 몇 번째인지도 함께 기억한다
   const nth = (sel: string, e: Element) => Array.from(root!.querySelectorAll(sel)).indexOf(e);
-  const blocks = root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants) : [];
+  const blocks = root ? Array.from(root.querySelectorAll<HTMLElement>("[data-hold][data-dirty]")).filter(wants).map((b) => [b, yearOf(b)] as const) : [];
   const typed = root ? Array.from(root.querySelectorAll<Field>("form :is(input, select, textarea)")).filter((e) => wants(e) && !e.closest("[data-hold]")).flatMap((e) => {
     const sel = selOf(e);
-    return sel && isEdited(e) ? [[sel, nth(sel, e), e.value] as const] : [];
+    return sel && isEdited(e) ? [[sel, nth(sel, e), e.value, yearOf(e)] as const] : [];
   }) : [];
   const act = document.activeElement as HTMLElement | null, at = act && root?.contains(act) ? selOf(act) : null, atN = at ? nth(at, act!) : 0;
   const caretAt = act && root?.contains(act) && act instanceof HTMLInputElement ? [act.selectionStart, act.selectionEnd] as const : null;
   return (fresh) => {
-    for (const [sel, n, v] of typed) { const e = fresh?.querySelectorAll<Field>(sel)[n]; if (e) e.value = v; }
-    for (const b of blocks) fresh?.querySelector(`[data-hold="${CSS.escape(b.dataset.hold!)}"]`)?.replaceWith(b);
-    const e = act && blocks.some((b) => b.contains(act)) ? (act as HTMLInputElement) : at ? fresh?.querySelectorAll<HTMLInputElement>(at)[atN] : null;
+    // 이미 그 자리에 있는 칸은 건드리지 않는다(한글을 적는 중에 떼었다 붙이면 글자가 깨진다).
+    for (const [sel, n, v, y] of typed) { const e = fresh?.querySelectorAll<Field>(sel)[n]; if (e && e.value !== v && yearOf(e) === y) e.value = v; }
+    for (const [b, y] of blocks) { const e = fresh?.querySelector(`[data-hold="${CSS.escape(b.dataset.hold!)}"]`); if (e && e !== b && yearOf(e) === y) e.replaceWith(b); }
+    const e = act && blocks.some(([b]) => b.isConnected && b.contains(act)) ? (act as HTMLInputElement) : at ? fresh?.querySelectorAll<HTMLInputElement>(at)[atN] : null;
+    if (e === document.activeElement) return;
     e?.focus({ preventScroll: true });
     if (e && caretAt && caretAt[0] !== null) e.setSelectionRange(caretAt[0], caretAt[1]);
   };

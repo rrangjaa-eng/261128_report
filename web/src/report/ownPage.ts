@@ -109,7 +109,7 @@ function manualOutForm(xs: ManualOut[], asOf: string, banks: ReportModel["banks"
   };
   const what = (x: ManualOut) => (isTransfer(x) ? `${esc(x.from.name)} → ${esc(x.to.name)}<span class="sub">${esc(x.label)} · 출금 합계에 안 넣음</span>` : esc(x.label));
   const rows = xs.map((x) => `<tr${x.date <= cut ? ' class="is-past"' : ""}><td>${d(x.date)}${sub(x)}</td><td>${what(x)}</td><td class="n">${amt(x.amount)}</td><td><button type="submit" class="link-btn" name="del" value="${esc(x.id)}" formnovalidate>삭제</button></td></tr>`).join("");
-  const pairs = banks.flatMap((f, i) => banks.map((t, j) => (i === j ? "" : `<option value="${i}:${j}">${esc(f.name)} → ${esc(t.name)}</option>`))).join("");
+  const pairs = banks.flatMap((f) => banks.map((t) => (f.key === t.key ? "" : `<option value="${esc(JSON.stringify([f.key, t.key]))}">${esc(f.name)} → ${esc(t.name)}</option>`))).join("");
   const pick = banks.length > 1 ? ` <select name="bank" aria-label="통장 간 이체"><option value="">일반 출금</option>${pairs}</select>` : "";
   return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용">${pick}</td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">반영한 금액·날짜 그대로 예상 출금에 들어갑니다(이번 금요일 것은 금요일 출금 표에 줄로). 장부에 들어오면 지워 주세요. 통장 간 이체는 금요일 출금 표에 줄로만 보이고, 장부에 같은 이체가 들어오면 빠집니다.</span></form>`;
 }
@@ -445,9 +445,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (by?.name === "del") change = { del: by.value };
       else {
         const fd = new FormData(f), date = String(fd.get("date") ?? "").replace(/-/g, ""), amount = parseLooseAmount(String(fd.get("amount") ?? "")) ?? NaN;
-        // 통장 간 이체: 고른 보낸·받는 통장(장부 통장 목록 순번). 내용을 비우면 「통장 간 이체」.
-        const [fi, ti] = String(fd.get("bank") ?? "").split(":").map(Number), bs = data?.model.banks ?? [];
-        const from = fi !== undefined ? bs[fi] : undefined, to = ti !== undefined ? bs[ti] : undefined;
+        // 통장 간 이체: 고른 보낸·받는 통장(통장 열쇠: 다시 계산해 목록 차례가 바뀌어도 고른 통장 그대로). 내용을 비우면 「통장 간 이체」.
+        const [fk, tk] = JSON.parse(String(fd.get("bank") || "[]")) as string[], bank = (k?: string) => data?.model.banks.find((b) => b.key === k);
+        const from = bank(fk), to = bank(tk);
         const label = String(fd.get("label") ?? "").trim() || (from && to ? TRANSFER_LABEL : "");
         if (!/^\d{8}$/.test(date) || !label || !(amount > 0)) { f.querySelector<HTMLElement>(".own-manual-msg")?.replaceChildren("날짜·내용·금액을 모두 입력해 주세요."); return; }
         change = { add: { id: `m${Date.now().toString(36)}`, date, label, amount, ...(from && to ? { from, to } : {}) } };
