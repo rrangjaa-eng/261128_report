@@ -362,6 +362,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
   await dailyReport(page, log); await fullPages(page, log, vp);
+  await doneMany(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -1018,6 +1019,33 @@ async function fullPages(page, log, vp) {
   });
 }
 
+/** 확정한 보고가 많을 때(주간 20건, 맨 앞 주는 두 판): 기간 칸으로 옛 보고를 골라도 목록에서 지금 보는 줄이 보이고, 좁은 화면에서도 판 번호가 잘리지 않는다. */
+async function doneMany(page, log, vp) {
+  await step(`업무 보고 · ${vp.name} · 확정한 보고 20건`, page, log, async (problems) => {
+    const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+    try {
+      await fakeApi(p2, { latest: makeLatest(), extension: false, log: log2 });
+      const iso = (n) => new Date(Date.UTC(2026, 6, 6 + n)).toISOString().slice(0, 10);   // 2026-07-06 월요일부터
+      const one = (i, version = 1) => ({ id: `r${i}-${version}`, kind: "week", start: iso(i * 7), end: iso(i * 7 + 6), version, items: [], edits: {}, generatedAt: `${iso(i * 7 + 6)}T01:00:00.000Z`, updatedAt: `${iso(i * 7 + 6)}T01:00:00.000Z`,
+        confirmed: { at: `${iso(i * 7 + 6)}T01:00:00.000Z`, items: [], html: "<p>검사용 확정본</p>" } });
+      const data = { version: 1, entries: [], cases: [], todos: [], reports: [...Array.from({ length: 20 }, (_, i) => one(i)), one(0, 2)] };
+      await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
+      await p2.goto(new URL("/#log/report", page.url()).href); await p2.locator('[data-rk="week"]').waitFor(); await p2.waitForTimeout(800);
+      await p2.locator('[data-rk="week"]').click(); await p2.locator(".wl-done > summary").click();
+      const pick = p2.locator("#wl-rper");
+      const old = await pick.locator("option").evaluateAll((xs) => xs.at(-1).value);
+      await pick.selectOption(old); await p2.waitForTimeout(400);
+      const cur = p2.locator('.wl-done a[aria-current="page"]');
+      if (await cur.count() !== 1 || !(await cur.isVisible())) { problems.push("옛 보고를 고르면 목록에 지금 보는 줄이 안 보임"); return; }
+      const cut = await p2.locator(".wl-done .rn-t", { hasText: "2판" }).evaluateAll((xs) => xs.filter((x) => {
+        const r = document.createRange(), t = x.firstChild; r.setStart(t, 0); r.setEnd(t, 2); return r.getBoundingClientRect().right > x.getBoundingClientRect().right; }).length);
+      if (cut) problems.push("판 번호가 잘림");
+      await cur.scrollIntoViewIfNeeded(); await p2.screenshot({ path: `${OUT}wl_done_many_${vp.name}.png` });
+      problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
+    } finally { await p2.close(); }
+  });
+}
+
 /** 인쇄 글씨 9pt(12px) 아래 없음(STANDARD 5절, 2026-12-17): 인쇄 매체·A4 본문 너비로 종이마다 실제 그려진 글자 크기를 잰다.
  *  CSS 글을 읽는 검사(styles.standard.test)가 못 보는 em·%·상속·미디어 조건과, 비율로 줄어드는 그림(SVG) 글자까지 본다. */
 async function printSizes(page, log, vp) {
@@ -1559,6 +1587,24 @@ async function navChecks(page, log, vp) {
     await page.locator("[data-pickauto]").click(); await page.waitForTimeout(300);
     if (await page.locator("[data-pickauto]").count()) problems.push("「자동으로 고르기」를 눌러도 고른 것이 남음");
     await page.locator('[data-rk="week"]').click();
+  });
+  // 확정한 보고 목록(사용자 2026-12-28 「넣어」): 확정하면 모이고, 다른 보고를 보다가 누르면 그때 확정본이 열린다. 인쇄에는 없다.
+  await step(`업무 보고 · ${vp.name} · 확정한 보고 목록`, page, log, async (problems) => {
+    await go("#log/report"); await page.waitForTimeout(300);
+    await page.locator('[data-rk="month"]').click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
+    await page.locator('[data-ract="confirm"]').click(); await page.locator('#wl-modal button[value="ok"]').click(); await page.waitForTimeout(500);
+    await page.locator('[data-rk="year"]').click(); await page.locator(".wl-done > summary").click(); await page.waitForTimeout(200);
+    const rows = page.locator(".wl-done a[data-rid]");
+    if (await rows.count() !== 1) problems.push(`확정한 보고 ${await rows.count()}줄`);
+    await rows.first().click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".rv-state").innerText()).includes("확정본")) problems.push("눌러도 확정본이 안 열림");
+    if (!(await page.locator('.wl-done[open] a[aria-current="page"]').isVisible())) problems.push("펼침이나 지금 보는 줄 표시가 사라짐");
+    if (await page.locator(".wl-done").evaluate((e) => e.scrollWidth > e.clientWidth + 1)) problems.push("목록이 옆으로 넘침");
+    await page.screenshot({ path: `e2e/out/wl_done_${vp.name}.png` });
+    await page.emulateMedia({ media: "print" });
+    if (await page.locator(".wl-done").isVisible()) problems.push("확정한 보고 목록이 인쇄에 나옴");
+    await page.emulateMedia({ media: null }); await page.locator(".wl-done > summary").click(); await page.locator('[data-rk="week"]').click();
   });
   // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
   await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {

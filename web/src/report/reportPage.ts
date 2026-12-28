@@ -26,6 +26,7 @@ import { deadlineHints } from "../closing/deadlines";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
 import { endOfMonth, mdKo, seoulDayOf } from "../calc/util";
+import { donePart, type PrintedRow } from "./doneList";
 import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { isoAddDays, toIso } from "../calc/util";
@@ -239,8 +240,6 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
 
 /** 보고서 목록 한 줄(이번에 낼 것·다른 보고). 현황 오른쪽 요약도 같은 줄을 쓴다. */
 export interface ReportRow { kind: string; period: string; status: string; tone: "ok" | "warn" | "bad" | "info"; open: string; /** 대표 보고 이번 기간 열쇠(기간 칸으로 연 주소 「open/key」도 이 줄) */ key?: string; /** 일지 적기 단추(업무 보고). 열기는 업무일지 메뉴의 「업무 보고」 탭으로(2026-12-02). */ log?: boolean; /** 낼 날(YYYY-MM-DD). 정해진 규칙이 있는 주간만(금요일, 공휴일이면 앞 영업일) */ due?: string }
-/** 낸 것(인쇄본) 한 줄. */
-export interface PrintedRow { label: string; date: string; href: string; at: string }
 const ARCH_NAME: Record<ArchScreen, string> = { week: "주간", month: "월간", year: "연간" };
 /** 남긴 인쇄본 → 낸 것 목록(인쇄한 때 늦은 순, n개). 기간 이름은 기간 칸(periodOptions)과 같은 꼴. */
 export function printedList(a: Archive, n = 6): PrintedRow[] {
@@ -260,11 +259,6 @@ export function confirmedList(a: Archive, n = 6): PrintedRow[] {
   }));
   return [...printedList(confirmed, n), ...teams].sort((p, q) => q.at.localeCompare(p.at)).slice(0, n);
 }
-const sec = (h: string, body: string) => `<h2 class="rn-h">${h}</h2>${body}`;
-const navItem = (cur: string | undefined, href: string, title: string, right: string) =>
-  `<li><a class="rn-i" href="${esc(href)}"${href === cur ? ' aria-current="page"' : ""}><span class="rn-t">${esc(title)}</span>${right}</a></li>`;
-const donePart = (title: string, printed: PrintedRow[], cur: string | undefined) =>
-  sec(title, printed.length ? `<ul>${printed.map((p) => navItem(cur, p.href, p.label, `<span class="rn-d">${esc(p.date)}</span>`)).join("")}</ul>` : `<p class="meta">아직 제출을 확정한 보고가 없습니다.</p>`);
 /** 보고 옆 「낸 것」(넓은 화면): 목록과 같은 줄. */
 export const printedNav = (printed: PrintedRow[], here: string): string => `<nav class="rep-nav no-print" aria-label="낸 보고서">${donePart("낸 것", printed, here)}</nav>`;
 /** 현황 확인표에서 읽어 온 확인할 것 수와 한 줄(다시 세지 않음). 아직 안 셌으면 없음. */
