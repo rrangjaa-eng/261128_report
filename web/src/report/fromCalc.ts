@@ -329,14 +329,19 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 자금계획에 이미 있는 법인세 납부는 일정에서 뺀다(전망에 두 번 넣지 않음). 이미 낸 계획 줄(planDone)은 견주지 않는다.
   const planLinks = reuse("planLinks", () => linkPlanToJournal(plan.items, lines, prev.lines));
   const bothYears = [...(prev.lines ?? []), ...lines];
+  const linesOfVoucher = groupByVoucher(bothYears), linkOf = new Map(planLinks.map((l) => [l.planId, l]));
+  const originsOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? l.vouchers.map((v) => linesOfVoucher.get(v) ?? []) : []; };   // 금액까지 맞은 원전표만(같은 날·거래처·금액이면 여럿)
+  const originOf = (id: string) => originsOf(id)[0] ?? [];
   const { events: corpTaxEv, planIds: corpPlanIds } = corpTaxNotInPlan((opts.corpTax ?? []).filter((e) => e.date > asOf && e.direction !== "in"), plan.items.filter((p) => !planDone.has(p.id)), planLinks, bothYears);
   for (const e of (opts.corpTax ?? []).filter((x) => x.date > asOf && x.direction === "in")) missing.push(`${e.label} ${wonT(e.amount)}은 받는 날을 몰라 자금 전망에 넣지 않았습니다`);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
   const lb = reuseOut("lb", () => loanBooks({ lines, prevLines: prev.lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
   const sixTo = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
-  const loanPay = installments(lb.loans, plan.items, asOf, sixTo);
-  const loanFc = loanForecastRows(lb.loans, loanPay);
+  // 자금계획 줄의 원금 몫: 원전표의 차입금 차변(이자 제외). 원전표를 모르면 null.
+  const loanPrincipal = (p: PlanItem, trade: string) => { const v = originOf(p.id); return v.length ? planPrincipal(p.amount, v, trade) : null; };
+  const loanPay = installments(lb.loans, plan.items, asOf, sixTo, loanPrincipal);
+  const loanFc = loanForecastRows(lb.loans, loanPay, plan.items, asOf, loanPrincipal);
   for (const b of loanFc.noDue) missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기일을 알 수 없습니다. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다(만기에 갚을 차입금이면 자금 화면의 차입금 표에서 「만기 상환 예정」과 상환일을 넣으세요)`);
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanPay.some((x) => x.key === b.key))
     missing.push(willRepay(b) ? `${b.name} 차입금 ${wonT(b.balance)}은 상환 예정일(${iso(b.due)})이 지났는데 장부에 잔액이 남아 있어 자금 전망에 상환을 넣지 못했습니다. 상환 전표를 확인하거나 자금 화면의 차입금 표에 새 상환일을 넣으세요` : `${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다. 새 만기일(갚을 차입금이면 「만기 상환 예정」과 상환일)을 자금 화면의 차입금 표에 넣으세요`);
@@ -464,9 +469,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     overdue.push({ id, key: keyOfAr(x.id), keyAlt: altOfAr(x.id), client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf), notExpected: true });
   }
 
-  const linesOfVoucher = groupByVoucher(bothYears), linkOf = new Map(planLinks.map((l) => [l.planId, l]));
-  const originsOf = (id: string) => { const l = linkOf.get(id)!; return l.status === "하나" || l.status === "여럿" ? l.vouchers.map((v) => linesOfVoucher.get(v) ?? []) : []; };   // 금액까지 맞은 원전표만(같은 날·거래처·금액이면 여럿)
-  const originOf = (id: string) => originsOf(id)[0] ?? [];
   const projName = (code: string) => projByCode.get(code)?.name ?? "";
   const incoming = incomingOf({ plan: plan.items, done: planDone, links: planLinks, vouchers: linesOfVoucher, trades: ar.trades, asOf, end4, rid, projectName: projName,
     late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ id: rid(e.id), src: e.id })) });
@@ -825,7 +827,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       ...mf.loanMatches.filter((x) => inSpan(x.planId === null ? x.due : planOutOn(planById.get(x.planId)!))).map((x) => ({ trade: x.trade, amount: x.amount })),
       ...loanPay.flatMap((x) => x.events.filter((e) => inSpan(e.date)).map((e) => ({ trade: x.key, amount: e.amount }))),
       ...plan.items.filter((p) => isPlanOut(p) && !matched.has(p.id) && loanKeys.has(tradeKey(p.tradeCode)))
-        .map((p) => ({ trade: tradeKey(p.tradeCode), amount: planPrincipal(p.amount, originOf(p.id), tradeKey(p.tradeCode)) })).filter((x) => x.amount > 0),
+        .map((p) => ({ trade: tradeKey(p.tradeCode), amount: loanPrincipal(p, tradeKey(p.tradeCode)) ?? 0 })).filter((x) => x.amount > 0),
     ];
     const corp = [...plan.items.filter((p) => isPlanOut(p) && corpPlanIds.has(p.id)), ...corpTaxEv.filter((e) => inSpan(e.date))];
     const monthOut = of(cur)?.out ?? 0, sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
