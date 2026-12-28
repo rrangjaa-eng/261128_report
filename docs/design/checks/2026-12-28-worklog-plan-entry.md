@@ -9,3 +9,4 @@
 - [x] 그 달 자금계획을 처음 받은 수집에 이미 있던 줄은 새 등록으로 세지 않음(서버 줄 기록의 `months`).
 - [x] 줄 기록을 받는 곳은 `web/src/planchg/log.ts` 하나. 「자금계획 변동」과 함께 씀.
 - [x] 근거: `worklog/planentry.test.ts`, `planchg/ui.test.ts`, `server/test/planlog.test.mjs`, e2e 「확인할 줄(자금계획 등록)」(PC·휴대폰).
+- [x] 12월 1일 등록분부터 올라옴(전표·승인은 그대로 12월 21일부터). 최근 30일까지만 보이는 것은 같음. `worklog/drafts.test.ts`.

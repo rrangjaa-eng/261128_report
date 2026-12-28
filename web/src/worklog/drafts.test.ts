@@ -1,5 +1,6 @@
 // 업무일지 자동 초안(사용자 2026-12-25): 위하고 전표 입력·인트라넷 승인 기록 → 날짜별 초안 → 확인한 것만 일지. 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
+import type { PlanEntry } from "./planentry";
 import { addDraft, attachDraft, DRAFT_FROM, draftsOf, entryFromDraft } from "./drafts";
 import { emptyWorklog, setEvOff, type Entry, type Worklog } from "./model";
 import type { Ledger } from "./ledger";
@@ -126,5 +127,13 @@ describe("하루 기록(한 일은 한 번만)", () => {
   });
   it("글을 고쳐서 확인했으면 적은 내용이 보인다", () => {
     expect(texts({ ...base, text: "카드 전표 정리, 증빙 누락 2건 확인" }, T)).toEqual(["일지"]);
+  });
+});
+
+describe("초안을 만들기 시작하는 날", () => {
+  const plan = (day: string): PlanEntry => ({ key: `입금|${day}`, day, partner: "가상상사", io: "입금", due: "20270110", amount: 100 });
+  it("자금계획 등록은 등록 기록이 남아 있는 12월 1일부터, 전표는 기능을 넣은 12월 21일부터", () => {
+    const ds = draftsOf(emptyWorklog(), ledger([...vs(1, "카드", "09", "2026-12-18"), ...vs(1, "카드", "09", "2026-12-21")]), null, "2026-12-28", null, ["2026-11-30", "2026-12-01", "2026-12-18", "2026-12-24"].map(plan));
+    expect(ds.map((d) => `${d.kind} ${d.date}`)).toEqual(["자금계획 등록 2026-12-24", "전표 2026-12-21", "자금계획 등록 2026-12-18", "자금계획 등록 2026-12-01"]);
   });
 });

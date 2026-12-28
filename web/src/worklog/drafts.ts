@@ -15,6 +15,8 @@ import { seenProjects, type ProjInfo, type ProjReviews } from "./projreview";
 
 /** 이날부터 초안을 만든다(기능을 넣은 주의 월요일). 그 앞은 이미 직접 적었거나 승인 확인일이 등록일로 남아 있다. */
 export const DRAFT_FROM = "2026-12-21";
+/** 자금계획 등록만 앞에서부터: 줄 기록이 11월 30일에 시작해 12월 1일부터 등록한 날을 안다(사용자 카드 2026-12-28 「등록한 건 모두 세기」). */
+const PLAN_FROM = "2026-12-01";
 const DAYS = 30;
 export type DraftKind = "전표" | "자금계획 등록" | "관리팀 승인" | "대표 승인" | "프로젝트 수익 확인";
 const KINDS: Record<DraftKind, { area: Area; basis: string; like: RegExp }> = {
@@ -59,8 +61,8 @@ const live = (wl: Worklog) => wl.entries.filter((e) => !e.deleted);
 
 /** 최근 30일 초안: 「안 씀」은 맨 아래, 그 안에서 최근 날짜 먼저. 확인한 뒤 같은 날 건수가 늘면 는 만큼만. */
 export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, today: string, projs: ProjReviews | null = null, plans: PlanEntry[] | null = null): Draft[] {
-  const back = isoAddDays(today, -(DAYS - 1)), from = back > DRAFT_FROM ? back : DRAFT_FROM;
-  const inRange = (d: string | undefined): d is string => !!d && d >= from && d <= today;
+  const back = isoAddDays(today, -(DAYS - 1));
+  const inRange = (d: string | undefined, start = DRAFT_FROM): d is string => !!d && d >= back && d >= start && d <= today;
   const entries = live(wl), done = new Map<string, DraftLink[]>();
   for (const e of entries) for (const d of e.drafts ?? []) done.set(d.id, [...(done.get(d.id) ?? []), d]);
   const out: Draft[] = [];
@@ -95,7 +97,7 @@ export function draftsOf(wl: Worklog, lg: Ledger | null, pr: PayReviews | null, 
   if (projs) group("프로젝트 수익 확인", seenProjects(projs, wl.projSeen).filter(([, d]) => inRange(d)).map(([k, d]): [string, string] => [d, k]),
     (rest, more) => ({ projs: rest.map((k) => projs.get(k)!.info), keys: rest, text: `프로젝트별 인트라넷 수익 확인 ${cnt(rest.length)}건${more ? " 추가" : ""}` }),
     (all, links) => notHad(all, links, (k) => k));
-  if (plans) group("자금계획 등록", plans.filter((x) => inRange(x.day)).map((x) => [x.day, x]), (rest, more) => {
+  if (plans) group("자금계획 등록", plans.filter((x) => inRange(x.day, PLAN_FROM)).map((x) => [x.day, x]), (rest, more) => {
     const moved = rest.filter((x) => x.was).length;
     return { plans: rest, keys: rest.map((x) => x.key), text: `자금계획 등록 ${cnt(rest.length)}건${more ? " 추가" : ""}${moved ? `(${rest.length > moved ? `새 등록 ${cnt(rest.length - moved)} · ` : ""}예정일 변경 ${cnt(moved)})` : ""}` };
   }, (all, links) => notHad(all, links, (x) => x.key));
