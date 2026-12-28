@@ -72,6 +72,28 @@ describe("머지 조건 표시", () => {
     expect(f.statuses[0][1]).toContain("초안");
     expect(f.waited()).toBe(0);
   });
+  it("닫았다 다시 연 PR 은 검토가 시작되지 않으니, 시간이 지나도 풀지 않는다", async () => {
+    const f = fake([[note(part("completed", OLD), part("completed", OLD))]]);
+    await gate(pr({ action: "reopened" }), f.io);
+    expect(f.statuses.map((s) => s[0])).toEqual(["pending"]);
+    expect(f.waited()).toBe(0);
+  });
+  it("이미 검토받은 커밋이면 새 커밋·다시 열기 때도 바로 푼다", async () => {
+    for (const action of ["reopened", "synchronize"]) {
+      const f = fake([[note(part("completed"), part("completed"))]]);
+      await gate(pr({ action }), f.io);
+      expect(f.statuses.map((s) => s[0])).toEqual(["success"]);
+    }
+  });
+  it("표시를 적다 잠깐 실패해도 다시 적고, 계속 실패하면 오류로 끝난다", async () => {
+    const f = fake([[note(part("completed"), part("completed"))]]);
+    const write = f.io.setStatus; let fails = 2;
+    f.io.setStatus = async (...a) => { if (a[0] === "success" && fails-- > 0) throw new Error("502"); return write(...a); };
+    await gate(pr(), f.io);
+    expect(f.statuses.at(-1)[0]).toBe("success");
+    f.io.setStatus = async () => { throw new Error("403"); };
+    await expect(gate(pr(), f.io)).rejects.toThrow("403");
+  });
   it("표시 글은 GitHub 한도(140자) 안이다", async () => {
     for (const p of [pr(), pr({ action: "synchronize" })]) {
       const f = fake([[]]); await gate(p, f.io);
@@ -87,9 +109,9 @@ describe("설정", () => {
     expect(yml).not.toMatch(/^\s+ref:/m);
     expect(yml).not.toMatch(/npm |contents: write/);
   });
-  it("검토가 시작되거나 커밋이 바뀌는 때마다 돌고, 기다리던 앞 실행은 멈춘다", () => {
+  it("검토가 시작되거나 커밋이 바뀌는 때마다 돌고, 다른 커밋·다른 계기의 실행은 서로 멈추지 않는다", () => {
     expect(yml).toContain("types: [opened, reopened, ready_for_review, synchronize]");
-    expect(yml).toContain("cancel-in-progress: true");
+    expect(yml).toContain("group: review-gate-${{ github.event.pull_request.head.sha }}-${{ github.event.action }}");
   });
   it("GitHub 규칙 파일이 요구하는 이름과 검사가 적는 이름이 같다", () => {
     const rule = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../.github/main-ruleset.json"), "utf8"));

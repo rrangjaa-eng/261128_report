@@ -24,28 +24,38 @@ export function reviewOf(comments, sha) {
 
 export async function gate({ action, draft, sha }, { comments, setStatus, sleep, now }) {
   if (draft) return; // 초안은 어차피 머지되지 않고, 표시가 없으면 막힌 채다.
-  if (action === "synchronize") {
-    await setStatus("pending", "새 커밋은 검토 전입니다. PR을 초안으로 바꿨다가 다시 ready로 하면 검토가 시작됩니다.");
-    return;
+  const mark = async (state, text) => {
+    for (let left = 4; ; left--) {
+      try { return await setStatus(state, text); } catch (e) {
+        if (!left) throw e;
+        console.log(`표시를 적지 못해 다시 적습니다: ${e.message}`);
+        await sleep(5_000);
+      }
+    }
+  };
+  const done = async () => {
+    try { return reviewOf(await comments(), sha) === "done"; } catch (e) { console.log(`댓글을 읽지 못했습니다: ${e.message}`); return false; }
+  };
+  const pass = () => mark("success", "이 커밋의 자동 검토가 끝났습니다.");
+  // 새 커밋과 다시 열기는 검토를 시작시키지 않는다. 기다려도 오지 않으니 시간으로 풀지 않는다.
+  if (action === "synchronize" || action === "reopened") {
+    return (await done()) ? pass()
+      : mark("pending", "이 커밋은 검토 전입니다. PR을 초안으로 바꿨다가 다시 ready로 하면 검토가 시작됩니다.");
   }
-  await setStatus("pending", "자동 검토가 끝나기를 기다립니다(최대 15분).");
-  const end = now() + WAIT_MS;
-  for (;;) {
-    try {
-      if (reviewOf(await comments(), sha) === "done") { await setStatus("success", "이 커밋의 자동 검토가 끝났습니다."); return; }
-    } catch (e) { console.log(`댓글을 읽지 못해 다시 봅니다: ${e.message}`); }
+  await mark("pending", "자동 검토가 끝나기를 기다립니다(최대 15분).");
+  for (const end = now() + WAIT_MS; ; await sleep(EVERY_MS)) {
+    if (await done()) return pass();
     if (now() >= end) break;
-    await sleep(EVERY_MS);
   }
   console.log("::warning::자동 검토가 15분 동안 끝나지 않아 검토 없이 풉니다");
-  await setStatus("success", "응답 없음: 15분 동안 자동 검토가 끝나지 않아 검토 없이 풀었습니다.");
+  await mark("success", "응답 없음: 15분 동안 자동 검토가 끝나지 않아 검토 없이 풀었습니다.");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_SERVER_URL, GITHUB_RUN_ID, ACTION, DRAFT, SHA, PR } = process.env;
   const api = async (path, body) => {
     const r = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${path}`, {
-      method: body ? "POST" : "GET", body: body && JSON.stringify(body),
+      method: body ? "POST" : "GET", signal: AbortSignal.timeout(20_000), body: body && JSON.stringify(body),
       headers: { authorization: `Bearer ${GITHUB_TOKEN}`, accept: "application/vnd.github+json" } });
     if (!r.ok) throw new Error(`${path}: ${r.status}`);
     return r.json();

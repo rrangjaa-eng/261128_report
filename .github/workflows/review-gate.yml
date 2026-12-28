@@ -12,8 +12,9 @@ permissions:
   pull-requests: read
   statuses: write
 
+# 커밋과 계기마다 따로. PR 하나로 묶으면 새 커밋을 올린 실행이 바로 뒤의 검토 기다리는 실행을 멈출 수 있다.
 concurrency:
-  group: review-gate-${{ github.event.pull_request.number }}
+  group: review-gate-${{ github.event.pull_request.head.sha }}-${{ github.event.action }}
   cancel-in-progress: true
 
 jobs:
