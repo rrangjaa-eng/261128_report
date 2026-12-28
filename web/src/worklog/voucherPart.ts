@@ -1,22 +1,22 @@
 // 전표 내역 표(본인 화면에만. 업무 보고 인쇄에는 안 나오고, 「전표 내역 인쇄」로 따로 뽑는다): 확인할 줄의 근거와, 일일 업무 보고 아래 「전표 내역」이 함께 쓴다. 모두 분개장 원문 값 그대로.
-import type { Ledger, VoucherFact } from "./ledger";
+import type { Ledger, LedgerVoucher } from "./ledger";
+import { byTime } from "./drafts";
 import type { LedgerEdit, Worklog } from "./model";
 import { esc } from "../report/format";
 import { mdDot } from "../calc/util";
 import { grid } from "../report/docs";
 import { periodLabel } from "./aggregate";
 import { amt, cnt } from "../calc/money";
-import { dayVouchers, seoul } from "./flow";
+import { seoul } from "./flow";
 
-/** 전표 한 건: 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액). */
-export interface VoucherRow { time: string; key: string; fact?: VoucherFact }
 const BASIS = "계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계.";
 const noOf = (key: string) => `${mdDot(key)} ${+key.slice(9)}번`;
-const table = (xs: VoucherRow[]) => grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${noOf(v.key)}</td><td>${esc(v.fact?.account || "—")}</td><td>${esc(v.fact?.trade || "—")}</td><td class="n">${v.fact ? amt(v.fact.amount) : "—"}</td></tr>`))
+/** 전표 한 건에 한 줄(입력 시각 차례). 입력 시각이 없는 전표도 「—」로 보인다. */
+const table = (xs: LedgerVoucher[], lg: Ledger | null) => grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], [...xs].sort(byTime).map((v) => { const f = v.key ? lg?.facts?.get(v.key) : undefined; return `<tr><td class="d">${esc(v.time || "—")}</td><td class="d">${v.key ? noOf(v.key) : "—"}</td><td>${esc(f?.account || "—")}</td><td>${esc(f?.trade || "—")}</td><td class="n">${f ? amt(f.amount) : "—"}</td></tr>`; }))
   + `<p class="note">${BASIS} 분개장 원문 값 그대로.</p>`;
 
 /** 확인할 줄(전표 초안) 아래 펼쳐 보는 전표별 목록. */
-export const voucherList = (xs: VoucherRow[]): string => `<details class="wl-vlist no-print"><summary>전표 ${cnt(xs.length)}건 보기</summary>${table(xs)}</details>`;
+export const voucherList = (xs: LedgerVoucher[], lg: Ledger | null): string => `<details class="wl-vlist no-print"><summary>전표 ${cnt(xs.length)}건 보기</summary>${table(xs, lg)}</details>`;
 
 /** 고친·지운 전표. 분개장엔 고친 시각이 없어 분개장을 받은 시각으로(사용자 2026-12-09). */
 function editTable(es: LedgerEdit[]): string {
@@ -29,10 +29,9 @@ function editTable(es: LedgerEdit[]): string {
 
 /** 일일 업무 보고 아래 그날의 전표 내역: 입력한 전표와 고친·지운 전표. 둘 다 없으면 빈 글자. */
 export function dayVouchersHtml(wl: Worklog, lg: Ledger | null, day: string): string {
-  const xs = dayVouchers(lg, day).map((v): VoucherRow => { const fact = lg!.facts?.get(v.key); return { ...v, ...(fact ? { fact } : {}) }; })
-    .sort((a, b) => (a.time + a.key < b.time + b.key ? -1 : 1));
+  const xs = (lg?.vouchers ?? []).filter((v) => v.inserted === day);
   const es = (wl.ledgerEdits ?? []).filter((e) => seoul(e.at)[0] === day), sum = (k: "changed" | "removed") => es.reduce((n, e) => n + e[k].length, 0), fixed = sum("changed"), gone = sum("removed");
-  return (xs.length ? `<h3 class="wl-h3">입력한 전표 ${cnt(xs.length)}건</h3>${table(xs)}` : "")
+  return (xs.length ? `<h3 class="wl-h3">입력한 전표 ${cnt(xs.length)}건</h3>${table(xs, lg)}` : "")
     + (fixed + gone ? `<h3 class="wl-h3">고친·지운 전표 ${cnt(fixed + gone)}건(고침 ${cnt(fixed)}건, 지움 ${cnt(gone)}건)</h3>${editTable(es)}` : "");
 }
 

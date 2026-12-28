@@ -86,7 +86,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let openId: string | null = null;            // 목록에서 펼친 일지
   let tView: "list" | "site" = "list";        // 오늘 오른쪽 칸: 오늘 일지 | 사이트에서 한 일
   let wkDate = today(), wkTime = false, moDate = today(), moView: "board" | "routine" | "time" = "board";   // 한 주 · 이달
-  let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, detailOpen = false;
+  let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false;
+  const foldsOpen = new Set<string>();   // 보고서 아래 펼쳐 둔 칸(전표 내역 · 날짜별 내역 따로 기억)
   let tType: string | null = null;   // 업무 시간에서 고른 업무 종류
   let caseQ = "";
   let facts: FactsOf | null = null;
@@ -429,12 +430,12 @@ ${us.length ? `<ul class="wl-list wl-cases" data-long="case">${us.map(row).join(
     });
   }
   /** 보고서 아래 본인 화면에만 펼쳐 보는 칸(인쇄 안 됨). */
-  const foldHtml = (name: string, body: string) => (body ? `<details class="block wl-detail no-print"${detailOpen ? " open" : ""}><summary>${name}</summary>${body}</details>` : "");
+  const foldHtml = (key: "전표" | "날짜별", name: string, body: string) => (body ? `<details class="block wl-detail no-print" data-fold="${key}"${foldsOpen.has(key) ? " open" : ""}><summary>${name}</summary>${body}</details>` : "");
   function reportPart() {
     const t = today(), { start, end } = periodOf(rKind, rDate), rs = reportsOf(rKind, start), r = curReport();
     // 그날 입력·고친·지운 전표(사용자 2026-12-28 하루 흐름을 없애며 옮김). 초안이 없어도 볼 수 있다.
     const vs = rKind === "day" ? dayVouchersHtml(wl, getLedger(), start) : "";
-    const vouchers = foldHtml("전표 내역 보기(업무 보고 인쇄에는 안 나옴)", vs && `<p class="wl-vprint"><button type="button" class="tool-btn" data-vprint>전표 내역 인쇄</button></p>${vs}`);
+    const vouchers = foldHtml("전표", "전표 내역 보기(업무 보고 인쇄에는 안 나옴)", vs && `<p><button type="button" class="tool-btn" data-vprint>전표 내역 인쇄</button></p>${vs}`);
     const ch = periodChoices(t), nextStart = addDays(end, 1);
     const kinds = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${(["day", "week", "month", "year"] as const).map((k) => `<a href="#log/report" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</a>`).join("")}</div>`;
     const stepper = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
@@ -471,7 +472,7 @@ ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(�
     const cut = conf ? "" : ledgerCutNote(getLedger(), end, t), cutHtml = cut ? `<p class="rv-check no-print"><b>확정 전에</b><span>${esc(cut)}</span></p>` : "";
     const picks = conf ? "" : cutHtml + dutyPicksHtml(wl, r, t) + (rKind === "year" ? yearPicks(r) : "");
     const dl = deadlineTable(wl, start, end), paper = reportPaper(r, wl, t);
-    const detail = paper.detail ? foldHtml(`날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
+    const detail = paper.detail ? foldHtml("날짜별", `날짜별 내역 보기(본인 화면에만, 인쇄 안 됨${r.confirmed ? ", 지금 일지 기준" : ""})`, `<div class="report-doc wl-paper">${paper.detail}</div>`) : vouchers;
     return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${paper.html}</div>${detail}${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
@@ -656,7 +657,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
   const roots = [el, dr];
   const on = (type: string, fn: (ev: Event, R: HTMLElement) => unknown) => { for (const r of roots) r.addEventListener(type, (ev) => fn(ev, r)); };
   // 초안 근거 목록도 휴대폰에서 15건씩(하루 전표 100건이 넘기도 함). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
-  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-detail")) detailOpen = (d as HTMLDetailsElement).open; if (d.matches?.("details.wl-vlist[open], .wl-detail[open]")) d.querySelectorAll<HTMLTableElement>(":scope > .tw > .grid").forEach((x) => moreTable(x)); }, true);
+  el.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.(".wl-detail")) foldsOpen[(d as HTMLDetailsElement).open ? "add" : "delete"](d.dataset.fold!); if (d.matches?.("details.wl-vlist[open], .wl-detail[open]")) d.querySelectorAll<HTMLTableElement>(":scope > .tw > .grid").forEach((x) => moreTable(x)); }, true);
   on("click", async (ev, R) => {
     const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn, a[data-rk]");
     if (!b) return;

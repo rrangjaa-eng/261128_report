@@ -1381,11 +1381,11 @@ async function navChecks(page, log, vp) {
     await go("#log/flow"); await page.waitForTimeout(300);
     if (!(await page.locator("[data-tview=site]").count()) || (await page.locator("[data-tview=flow]").count())) problems.push("옛 하루 흐름 주소가 「오늘」로 가지 않거나 탭이 남음");
     await go("#log/report"); await page.locator('[data-rk="day"]').click(); await page.waitForTimeout(300);
-    const box = page.locator(".wl-detail"), rows = box.locator("tbody tr");
+    const box = page.locator(".wl-detail"), rows = box.locator("tbody:not(.show-more) tr");
     if ((await box.count()) !== 1) { problems.push("전표 내역 칸이 없음"); return; }
     if (await rows.first().isVisible()) problems.push("처음부터 펼쳐져 있음");
     await box.locator(":scope > summary").click(); await page.waitForTimeout(300);
-    const r = await box.evaluate((d) => { const vis = [...d.querySelectorAll("tbody tr")].filter((x) => x.offsetParent), t = d.querySelector(".grid"); return { head: d.querySelector("h3")?.textContent ?? "", all: d.querySelectorAll("tbody tr").length, vis: vis.length, over: t.scrollWidth - t.parentElement.clientWidth, zero: vis.filter((x) => x.lastElementChild.textContent.trim() === "0").length }; });
+    const r = await box.evaluate((d) => { const trs = [...d.querySelectorAll("tbody:not(.show-more) tr")], vis = trs.filter((x) => x.offsetParent), t = d.querySelector(".grid"); return { head: d.querySelector("h3")?.textContent ?? "", all: trs.length, vis: vis.length, over: t.scrollWidth - t.parentElement.clientWidth, zero: vis.filter((x) => x.lastElementChild.textContent.trim() === "0").length }; });
     if (!r.head.includes("입력한 전표") || !r.vis || r.vis !== ((vp.name === "phone") ? Math.min(15, r.all) : r.all) || r.zero || r.over > 1) problems.push(`전표 내역 ${JSON.stringify(r)}`);
     if (!(vp.name === "phone")) {   // 전표가 많은 날: 내려도 머리줄이 붙어 있다
       const top = await box.evaluate(async (d) => { const t = d.querySelector(".grid"), b = t.tBodies[0], add = []; for (let i = 0; i < 80; i++) { const c = b.rows[i % 5].cloneNode(true); add.push(c); b.append(c); }
@@ -1410,7 +1410,7 @@ async function navChecks(page, log, vp) {
     await page.evaluate(() => { document.querySelector("#print-sheet")?.remove(); document.body.classList.remove("print-sheet-on"); });
     await page.emulateMedia({ media: null }); await box.locator(":scope > summary").click();
     await page.locator('[data-rk="week"]').click(); await page.waitForTimeout(200);
-    if (await page.locator(".wl-detail").count()) problems.push("주간에 전표 내역이 보임");
+    if (await page.locator('.wl-detail[data-fold="전표"]').count()) problems.push("주간에 전표 내역이 보임");
   });
   // 자동 초안(사용자 2026-12-25): 확인하면 일지 한 건, 안 씀은 표시로 남음.
   await step(`업무일지 · ${vp.name} · 확인할 줄(자동 초안)`, page, log, async (problems) => {
