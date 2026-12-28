@@ -39,5 +39,17 @@ export function fitPick(hs: number[], room: number, tier: number[] = [], must = 
   });
   return on.sort((a, b) => a - b);
 }
+/** 높이 room 에 실을 줄: 다 들어가면 전부, 아니면 「외 N건」 한 줄(more)의 자리를 먼저 떼고 들어가는 만큼. h = 그 한 줄까지 더한 높이. */
+export function fold(hs: number[], room: number, more: number, tier: number[] = []): { ids: number[]; off: number; h: number } {
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0), ids = fitPick(hs, sum(hs) <= room ? room : room - more, tier), off = hs.length - ids.length;
+  return { ids, off, h: sum(ids.map((i) => hs[i]!)) + (off ? more : 0) };
+}
+/** 한 쪽을 나눠 쓰는 칸. least = 이 칸에 꼭 남겨 둘 높이, draw = 받은 높이 안에서 그린다. */
+export interface Part { least: number; draw: (room: number) => { h: number; html: string } }
+/** 칸을 중요한 차례로 그린다. 앞 칸은 뒤 칸들의 몫(least)을 뺀 만큼만 받으므로, 몫의 합이 room 안이면 어느 칸의 글이 길어도 쪽을 넘지 않는다. */
+export function share(room: number, parts: Part[]): string[] {
+  let left = room;
+  return parts.map((p, i) => { const r = p.draw(left - parts.slice(i + 1).reduce((a, q) => a + q.least, 0)); left -= r.h; return r.html; });
+}
 /** 다 들어가는 가장 긴 단계. */
 export const fitLevel = (height: (l: Level) => number, room: number): Level => LEVELS.find((l) => height(l) <= room) ?? 1;

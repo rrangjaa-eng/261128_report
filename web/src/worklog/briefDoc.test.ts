@@ -58,6 +58,15 @@ describe("초안이 있는 연간 업무 보고", () => {
       for (const draft of [true, false]) { const last = text(pages(doc(takeDigest(rep(), d, NOW, true), draft))[2]!); for (const k of keys) expect(last.includes(mark[k]), `${on} 중 ${k} ${draft}`).toBe(on.includes(k)); expect(last.includes("|업무 처리 현황|"), `${on}`).toBe(!on.includes("topics")); expect(last).toContain("|아직 끝나지 않은 일|"); }
     }
   });
+  it("주제 14개를 가장 긴 글로 채워도 절차 개선과 남은 일의 자리는 남기고, 못 실은 주제는 몇 개인지 적는다", () => {
+    const long = (n: number) => "가".repeat(n - 1), es = Array.from({ length: 56 }, (_, i) => en(`m${i}`, `2099-${String(1 + (i % 12)).padStart(2, "0")}-05`, `${i} ${long(80)}`)), many: Worklog = { ...emptyWorklog(), entries: es };
+    const topics = Array.from({ length: 14 }, (_, i) => ({ name: `${long(23)}${String.fromCharCode(65 + i)}`, ids: es.filter((_e, j) => j % 14 === i).map((e) => e.id) }));
+    const d = { kind: "year", start: "2099-01-01", at: NOW, sum: [], topics, areas: {}, steps: es.slice(0, 16).map((e) => ({ id: e.id, text: long(60) })), open: es.slice(0, 10).map((e) => ({ id: e.id, what: long(50), left: long(60) })) } as unknown as Digest;
+    const p3 = (x: Digest) => pages(buildHtml(takeDigest(newReport(many, "year", "2099-03-05", "r", NOW), x, NOW, true, false), many, TODAY, false))[2]!;
+    const h = p3(d), rows = (h.match(/<table[^>]*wl-topics[\s\S]*?<\/table>/)?.[0].match(/<tr/g) ?? []).length - 2, off = +(/외 (\d+)개 주제/.exec(h)?.[1] ?? 0);
+    expect(off).toBeGreaterThan(0); expect(rows + off).toBe(14); expect(h).toContain("절차 개선"); expect(h).toContain("wl-open");
+    expect(p3({ ...d, topics: topics.slice(0, 5) } as Digest)).not.toContain("개 주제");   // 들어가면 모두
+  });
   it("보고서에서 뺀 업무의 일지는 건수에서도 큰일에서도 빠진다", () => {
     const r = rep(), k = r.items.find((x) => x.refs.includes("c") && !x.refs.includes("d"))!, s = text(pages(doc(editLine(mine(true, r), k.key, "", NOW, true)))[0]!);
     expect(s).toContain("업무 |5건|을 기록했다"); expect(s).toContain("1~2월 · 기록 2건");

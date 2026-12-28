@@ -464,7 +464,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await mgmtPick(page, log, vp);
   if (vp.name === "pc") await printSizes(page, log, vp);
   await dailyReport(page, log); await fullPages(page, log, vp);
-  await dayOffs(page, log, vp); await briefDigest(page, log, vp); await doneMany(page, log, vp);
+  await dayOffs(page, log, vp); await briefDigest(page, log, vp); if (vp.name === "pc") await briefFull(page, log, vp); await doneMany(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -1122,6 +1122,30 @@ async function fullPages(page, log, vp) {
           const done = going ? await p2.locator(".wl-main tbody tr td:last-child").evaluateAll((xs) => xs.filter((x) => !x.textContent.startsWith("진행 중")).length) : 0;
           if (done) problems.push(`${k} ${name}: 결과 칸에 「진행 중」이 없는 줄 ${done}개`);
         }
+        problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
+      } finally { await p2.close(); }
+    }
+  });
+}
+
+/** 요약 글을 칸마다 가장 길게 채워도(digest.ts MAX) 인쇄한 쪽이 A4 를 넘지 않는다: 어느 한 칸이 다른 칸의 자리를 먹지 않는지 연간·월간을 실제 높이로 잰다. */
+async function briefFull(page, log, vp) {
+  await step(`업무 보고 · ${vp.name} · 가장 길게 채운 요약 글도 쪽을 넘지 않음`, page, log, async (problems) => {
+    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), at = `${day}T01:00:00.000Z`, long = (n) => "가나다라 마바사 ".repeat(40).slice(0, n - 1) + "끝";
+    const areas = ["자금·지급", "회계·증빙", "세무·신고", "인사·급여·복리", "구매·조달", "경영 보고·분석", "내부통제·개선", "기타"], types = ["세금계산서 발행", "부가세", "급여", "채용", "은행 대출", "구매 견적", "지원금", "연말정산", "회의", "지급"], why = ["대표 지시", "다른 부서 요청", "스스로"];
+    const entries = Array.from({ length: 160 }, (_, i) => ({ id: `g${i}`, date: day, kind: ["정기", "이슈", "개선"][i % 3], area: areas[i % 8], text: `${types[i % 10]} ${i} ${long(60)}`, qty: [], createdAt: at, updatedAt: at, detail: { trigger: why[i % 3] } }));
+    const brief = (kind, start) => ({ kind, start, at, sum: [long(90), long(90), long(90)], topics: Array.from({ length: 14 }, (_, i) => ({ name: `${long(20)}${i}`, title: long(44), what: long(260), mean: long(130), ids: entries.filter((_e, j) => j % 14 === i).map((e) => e.id) })), areas: Object.fromEntries(areas.map((a) => [a, long(60)])), steps: Array.from({ length: 16 }, (_, i) => ({ id: `g${i}`, text: long(60) })), open: Array.from({ length: 10 }, (_, i) => ({ id: `g${i}`, what: long(50), left: long(60) })) });
+    const data = { version: 1, entries, cases: [], todos: [], reports: [] }, briefs = [brief("year", `${day.slice(0, 4)}-01-01`), brief("month", `${day.slice(0, 7)}-01`)];
+    for (const [kind, n] of [["year", 3], ["month", 2]]) {
+      const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [] };
+      try {
+        await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: { ...INBOX, items: [], briefs }, log: log2 });
+        await p2.route("**/api/worklog", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: 200, data, generation: "1" }) }) : r.fallback()));
+        await p2.goto(new URL("/#log/report", page.url()).href); await p2.locator(`[data-rk="${kind}"]`).click(); await p2.waitForTimeout(800);
+        if (!(await p2.locator(".wl-doc").count())) await p2.locator('[data-ract="new"]').first().click(); await p2.waitForTimeout(500);
+        await p2.emulateMedia({ media: "print" }); await p2.setViewportSize({ width: 688, height: 1016 }); await p2.waitForTimeout(200);
+        const pages = await p2.evaluate(() => [...document.querySelectorAll(".wl-doc .wl-pg")].map((x) => { const full = x.getBoundingClientRect().height; x.style.minHeight = "0"; const own = x.getBoundingClientRect().height; x.style.minHeight = ""; return { full: Math.round(full), own: Math.round(own), ai: x.querySelectorAll(".wl-ai").length }; }));
+        if (pages.length !== n || pages.some((x) => x.own > 1013 || x.full > 1014 || !x.ai)) problems.push(`${kind === "year" ? "연간" : "월간"} 쪽 높이(A4 1013): ${JSON.stringify(pages)}`);
         problems.push(...log2.errors.map((x) => `콘솔 오류: ${x}`));
       } finally { await p2.close(); }
     }
