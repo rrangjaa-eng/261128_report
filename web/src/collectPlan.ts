@@ -40,7 +40,7 @@ export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "proj", label: "인트라넷 프로젝트 목록", sub: "작년·올해", steps: ["intranet_projects", "intranet_projects_prev"], sources: ["intranet_projects", "intranet_projects_prev"], every: "day", everyLabel: "매일", use: ALL },
   { key: "card", label: "위하고 신용카드(카드사 매입)", sub: "", steps: ["card"], sources: ["wehago_card"], every: "week", everyLabel: "매주", use: CEO },
   { key: "projnext", label: "인트라넷 프로젝트 목록(내년)", sub: "", steps: ["intranet_projects_next"], sources: ["intranet_projects_next"], every: "week", everyLabel: "매주", use: ["month", "year", "team"] },
-  { key: "hr", label: "위하고 인사 4종", sub: "급여·사업소득·기타소득·원천세 신고", steps: ["payroll", "biz_income", "other_income", "wht_filings"], sources: ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"], every: "month", everyLabel: "매달 1~9일", use: ["closing"] },
+  { key: "hr", label: "위하고 인사 5종", sub: "급여·사원별 공제 조건·사업소득·기타소득·원천세 신고", steps: ["payroll", "staff", "biz_income", "other_income", "wht_filings"], sources: ["wehago_payroll", "wehago_staff", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"], every: "month", everyLabel: "매달 1~9일", use: ["closing"] },
   { key: "loans", label: "위하고 차입금현황", sub: "", steps: ["loans"], sources: ["wehago_loans"], every: "month", everyLabel: "매달", use: CEO },
   { key: "fixed", label: "위하고 고정자산관리대장", sub: "", steps: ["fixed_assets"], sources: ["wehago_fixed_assets"], every: "month", everyLabel: "매달", use: ["closing"] },
   { key: "close", label: "위하고 재무상태표 · 이익잉여금처분계산서", sub: "올해·작년", steps: ["close_bs", "close_surplus"], sources: ["wehago_bs", "wehago_surplus"], every: "month", everyLabel: "매달", use: ["closing"] },

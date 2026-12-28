@@ -12,6 +12,9 @@ const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "no-r
   "x-frame-options": "DENY", "cache-control": "no-store",
   "content-security-policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
 
+// 서류 파일은 새 탭에서 브라우저 PDF 보기로 연다. 그 보기가 막히지 않게 CSP 만 바꾸고(종류는 docs.mjs 가 PDF·PNG·JPG 로 한정), 다른 사이트가 끌어다 쓰지 못하게 한다.
+const DOC_FILE = { "content-security-policy": "script-src 'none'; object-src 'self'; base-uri 'none'; frame-ancestors 'none'", "cross-origin-resource-policy": "same-origin" };
+
 // 화면 파일 보내기(2026-12-04 느림 고침): 예전에는 모든 파일을 「저장 금지」·압축 없이 보내 열 때마다 JS 1.1MB 를 다시 받았다.
 // - 이름에 지문이 붙은 /assets/ 파일(vite 가 내용이 바뀌면 이름을 바꿈)은 1년 보관(immutable). index.html 등은 그대로 저장 금지.
 // - 글자 파일(html·js·css·svg·json)은 브라우저가 받으면 gzip 으로 보낸다. 압축본은 파일 이름으로 담아 둔다(배포 뒤 바뀌지 않음).
@@ -29,7 +32,7 @@ function send(res, status, body, type = "text/plain; charset=utf-8", extra = {})
 // law: 조문 중계(lawwatch.mjs, 등록한 사이트 주소를 Referer 로). lawOc: 확장(이 PC)이 대신 받을 때 쓸 OC.
 // save: 모은 자료를 본인 버킷에 두기(cloudsave.mjs). 없으면 /api/save 는 503.
 // saved·latestSig: 본인이 정한 값 꺼내기(savedvalues.mjs)·최신본 지문. 없으면 404(올려 둔 것 없음). 503은 서버가 바쁠 때도 오므로 「없음」으로 쓰지 않는다.
-export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, latestSig, saved, planlog, inbox }) {
+export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, latestSig, saved, planlog, inbox, docs }) {
   const base = normalize(root + sep);
   // 모든 요청을 한 곳에서 받아 예외를 답으로 바꾼다(코덱스 검토 서버 M10: 잘못된 주소·끊긴 업로드에 프로세스가 죽던 것).
   return async function guarded(req, res) {
@@ -49,6 +52,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
     if (url.pathname === "/api/save" && req.method === "POST") return saveRequest(req, res, save);
     if (url.pathname === "/api/worklog") return storeRequest(req, res, worklog, "일지");
     if (url.pathname === "/api/accounts") return storeRequest(req, res, accounts, "계좌");
+    if (url.pathname === "/api/docs" && req.method === "POST") return docRequest(req, res, docs, url.searchParams);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
     // 올려 둔 최신 자료(읽기만): 확장이 없는 기기에서 보기용. 본인 확인(check)을 지난 요청만 여기까지 온다.
     if (url.pathname === "/api/latest") {
@@ -73,6 +77,13 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
       if (!inbox) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
       const r = await inbox.get();
       return send(res, r.status, JSON.stringify(r), TYPES[".json"]);
+    }
+    // 회사 서류(docs.mjs): 목록과 파일 열기.
+    if (url.pathname === "/api/docs" || url.pathname === "/api/docs/file") {
+      if (!docs) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
+      const r = url.pathname === "/api/docs" ? await docs.list() : await docs.file(url.searchParams.get("id") || "");
+      if (!r.body) return send(res, r.status, JSON.stringify(r), TYPES[".json"]);
+      return send(res, 200, req.method === "HEAD" ? "" : r.body, r.type, { ...DOC_FILE, "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(r.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` });
     }
     // 자금계획 줄 기록(planlog.mjs): 자금 현황 「자금계획 변동」이 읽는다.
     if (url.pathname === "/api/planlog") {
@@ -118,40 +129,48 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
   }
 }
 
-// 업무일지·거래처 계좌 읽기·쓰기(worklog.mjs makeJsonStore). 쓰기는 /api/save 와 같은 막이(직접 붙이는 머리글 + 같은 출처).
+// 쓰는 요청의 막이와 본문 읽기 한 곳(/api/save·/api/worklog·/api/accounts·/api/docs). 막으면 답을 보내고 null.
+// 다른 사이트가 본인 로그인으로 몰래 보내지 못하게: 직접 붙이는 머리글(남의 사이트는 사전 확인에서 막힘)과 같은 출처만.
+async function readBody(req, res, max, ready, what = "") {
+  const fail = (status, error) => { send(res, status, JSON.stringify({ error }), TYPES[".json"]); return null; };
+  if (req.headers["x-report-save"] !== "1") return fail(403, "허용되지 않은 요청");
+  const origin = req.headers.origin;
+  if (origin && origin !== `https://${req.headers.host}` && origin !== `http://${req.headers.host}`) return fail(403, "다른 출처");
+  if (!ready) return fail(503, `${what}저장 칸 없음`);
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > max) return fail(413, "너무 큽니다");
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
+
+// 업무일지·거래처 계좌 읽기·쓰기(worklog.mjs makeJsonStore).
 async function storeRequest(req, res, store, what) {
   const json = TYPES[".json"];
   if (!store) return send(res, 503, JSON.stringify({ error: `${what} 저장 칸 없음` }), json);
   if (req.method === "GET") { const r = await store.get(); return send(res, r.status, JSON.stringify(r), json); }
   if (req.method !== "PUT") return send(res, 405, JSON.stringify({ error: "허용되지 않은 요청" }), json);
-  if (req.headers["x-report-save"] !== "1") return send(res, 403, JSON.stringify({ error: "허용되지 않은 요청" }), json);
-  const origin = req.headers.origin;
-  if (origin && origin !== `https://${req.headers.host}` && origin !== `http://${req.headers.host}`) return send(res, 403, JSON.stringify({ error: "다른 출처" }), json);
-  const chunks = [];
-  let size = 0;
-  for await (const c of req) {
-    size += c.length;
-    if (size > (store.max ?? WORKLOG_MAX)) return send(res, 413, JSON.stringify({ error: "너무 큽니다" }), json);
-    chunks.push(c);
-  }
-  const r = await store.put(Buffer.concat(chunks).toString("utf8"), req.headers["x-store-generation"] ?? req.headers["x-worklog-generation"]);
+  const body = await readBody(req, res, store.max ?? WORKLOG_MAX, store);
+  if (!body) return;
+  const r = await store.put(body.toString("utf8"), req.headers["x-store-generation"] ?? req.headers["x-worklog-generation"]);
   send(res, r.status, JSON.stringify(r), json);
 }
 
-// 다른 사이트가 본인 로그인으로 몰래 보내지 못하게: 직접 붙이는 머리글(남의 사이트는 사전 확인에서 막힘)과 같은 출처만.
+// 모은 자료 백업(cloudsave.mjs)
 async function saveRequest(req, res, save) {
-  const json = TYPES[".json"];
-  if (req.headers["x-report-save"] !== "1") return send(res, 403, JSON.stringify({ error: "허용되지 않은 요청" }), json);
-  const origin = req.headers.origin;
-  if (origin && origin !== `https://${req.headers.host}` && origin !== `http://${req.headers.host}`) return send(res, 403, JSON.stringify({ error: "다른 출처" }), json);
-  if (!save) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), json);
-  const chunks = [];
-  let size = 0;
-  for await (const c of req) {
-    size += c.length;
-    if (size > MAX_BYTES) return send(res, 413, JSON.stringify({ error: "너무 큽니다" }), json);
-    chunks.push(c);
-  }
-  const r = await save(Buffer.concat(chunks));
-  send(res, r.status, JSON.stringify(r), json);
+  const body = await readBody(req, res, MAX_BYTES, save);
+  if (!body) return;
+  const r = await save(body);
+  send(res, r.status, JSON.stringify(r), TYPES[".json"]);
+}
+
+// 회사 서류 올리기(docs.mjs): 본문은 파일 그대로, 종류·이름·날짜는 주소에.
+async function docRequest(req, res, docs, q) {
+  const body = await readBody(req, res, docs?.max, docs, "서류 ");
+  if (!body) return;
+  const r = await docs.add({ kind: q.get("kind"), name: q.get("name"), date: q.get("date"), body });
+  send(res, r.status, JSON.stringify(r), TYPES[".json"]);
 }

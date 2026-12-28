@@ -40,6 +40,7 @@ const SAVED_POINTS = Array.from({ length: 430 }, (_, i) => ({ name: `history/e2e
 
 /** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, inbox = 메일·드라이브 초안 칸, fresh = 확장이 있어도 견줄 클라우드 최신본(없으면 견줄 자료가 없는 최신본), log = {unknownApi, worklogPosts}. */
 export async function fakeApi(page, { latest, extension, saved = null, inbox = null, fresh = null, log }) {
+  const docs = [];   // 올린 서류(server/docs.mjs 모양)
   await page.route("**/api/**", (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname, get = req.method() === "GET";
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body) });
@@ -49,6 +50,12 @@ export async function fakeApi(page, { latest, extension, saved = null, inbox = n
       case "/api/worklog": case "/api/accounts":
         if (p === "/api/worklog" && !get) log.worklogPosts.push(req.postData() ?? "");
         return json(get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" });
+      case "/api/docs": {
+        if (get) return json({ status: 200, docs });
+        const kind = u.searchParams.get("kind");
+        docs.unshift({ id: `${kind}/e2e-${docs.length}.pdf`, kind, name: u.searchParams.get("name"), date: u.searchParams.get("date"), at: "2026-12-28T06:00:00.000Z", size: req.postDataBuffer()?.length ?? 0 });
+        return json({ status: 200, id: docs[0].id });
+      }
       case "/api/worklog-inbox": return json({ status: 200, data: inbox, generation: inbox ? "1" : "0" });
       case "/api/latest-sig": return fresh ? json({ status: 200, sha256: "e2e", srcSig: sourceSigs(fresh) }) : json({ status: 200, sha256: "e2e", srcSig: {} });
       case "/api/latest": if (fresh) { log.bodies = (log.bodies ?? 0) + 1; return json(fresh); } return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);

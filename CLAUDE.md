@@ -28,12 +28,14 @@
 | `web/src/report/checkSheet.ts` | 자료 점검 표(내가 할 것·기다리면 맞춰지는 것·맞는 것, 옆 단추로 직접 정한 것). 맞는지는 점검 결과, 물어볼 것인지는 판단 결과(`calc/advice.ts` `judgeCheck`)를 읽기만 한다. 건별 표와 처리 단추는 펼칠 때 만든다. |
 | `web/src/dataSheet.ts` | 자료 표(받는 때·쓰는 보고·맞춰 본 결과, 옆 단추로 자료별 항목). 받을 때는 `collectPlan.ts`, 맞춰 본 결과는 점검 결과를 읽기만 한다. |
 | `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 올리기·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
+| `web/src/docs` | 자료 › 서류 표(회사 서류 아홉 가지). `sheet.ts` 는 그리기와 상태 판단, `store.ts` 는 서버와 주고받기, `ui.ts` 는 올리기 창. 원본 파일은 버킷 `docs/` 에만 있다. |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추). 자금·손익·프로젝트·자료가 함께 쓴다. |
 | `web/src/worklog` | 업무일지·업무 보고. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`). |
+| `server/docs.mjs` · `server/doc-kinds.mjs` | 회사 서류를 버킷 `docs/` 에 더하고(덮어쓰기·지우기 없음) 여는 곳(`/api/docs`·`/api/docs/file`). 서류 종류와 크기 한도는 `doc-kinds.mjs` 하나를 서버와 화면이 함께 쓴다. |
 | `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다. 자료 읽기 계정은 읽기만 하고, 쓰기는 `worklog/inbox.json` 하나만 된다. 계정으로 들어가는 길은 `scripts/data-gcloud.sh` 하나. |
 | `scripts/worklog-inbox.mjs` | 메일·드라이브 초안을 버킷 `worklog/inbox.json`에 더하는 유일한 길. 예약 작업이 따르는 순서는 `docs/worklog-inbox.md`. |
 | `docs/design/STANDARD.md` | 디자인 기준 한 쪽(색·글자·화면 틀·표·인쇄·CSS 쓰는 법). 화면을 만들거나 고칠 때는 이 기준만 쓴다. |

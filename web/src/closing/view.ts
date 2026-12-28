@@ -9,6 +9,7 @@ import type { ClosingModel } from "./build";
 import type { LineRef, CarryYear } from "./corptax";
 import { GROUPS, type BookRow, type TaxBook } from "./taxview";
 import type { CreditResult, Question } from "./credits";
+import type { StaffYear } from "./headcount";
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { PRIOR_FIELDS } from "./oldinput";
 import { NO_WAGE, OWN_WAGE } from "./shareholders";
@@ -105,13 +106,23 @@ ${carForm}
 }
 
 const MARK = { true: "✓", false: "✗", null: "?" } as const;
+/** 통합고용 세액공제의 사원별 판정: 사원 코드마다 센 달 수와 까닭(이름은 받지 않음). 적게 센 사람부터. */
+function staffTableHtml(s: StaffYear | undefined) {
+  if (!s) return "";
+  const rows = [...s.rows].sort((a, b) => a.months - b.months || a.code.localeCompare(b.code)), out = rows.filter((r) => !r.months).length;
+  return `<details class="lines" data-key="hire-staff" open><summary>사원별 판정 ${cnt(rows.length)}명${out ? ` (뺀 사람 ${cnt(out)}명)` : ""}</summary>
+<table><thead><tr><th>사원 코드</th><th class="n">센 달/사업한 달</th><th>판정</th><th>청년 등</th></tr></thead><tbody>${rows.map((r) =>
+    `<tr><td>${esc(r.code)}</td><td class="n">${r.months}/${s.of}</td><td>${esc(r.why)}</td><td>${r.months ? esc(r.youth) : "—"}</td></tr>`).join("")}</tbody></table></details>`;
+}
 /** 판정 근거(조건마다 맞음·안 맞음·미확인), 조문, 근거 전표. */
 export function creditWhy(r: CreditResult) {
+  // 가정하고 계산에 넣은 조건(ok)이라도 모르는 것이면 ? 로 보인다.
+  const state = (c: CreditResult["checks"][number]) => (c.ok && c.source === "모름" ? null : c.ok);
   const checks = r.checks.map((c) =>
-    `<li class="ck ck-${c.ok === null ? "unk" : c.ok ? "ok" : "no"}"><span class="ck-mark">${MARK[String(c.ok) as "true"]}</span>${esc(c.label)} <span class="src">${esc(c.source)}</span> <span class="meta">${esc(c.detail)}</span></li>`).join("");
+    `<li class="ck ck-${state(c) === null ? "unk" : c.ok ? "ok" : "no"}"><span class="ck-mark">${MARK[String(state(c)) as "true"]}</span>${esc(c.label)} <span class="src">${esc(c.source)}</span> <span class="meta">${esc(c.detail)}</span></li>`).join("");
   return `<p class="item-plain">${esc(r.plain)}</p><ul class="cks">${checks}</ul>
 ${r.verdict === "조건 되면 가능" && r.howTo ? `<p class="howto">이렇게 하면 됩니다: ${esc(r.howTo)}</p>` : ""}
-<p class="meta">${r.amount !== null ? `${r.verdict === "해당 없음" ? "" : `계산한 금액 ${wonT(r.amount, "모름")}. `}${esc(r.amountNote)} ` : ""}${lawBtn(r.ref)}</p>${lineTableHtml(r.lines)}`;
+<p class="meta">${r.amount !== null ? `${r.verdict === "해당 없음" ? "" : `계산한 금액 ${wonT(r.amount, "모름")}. `}${esc(r.amountNote)} ` : ""}${lawBtn(r.ref)}</p>${staffTableHtml(r.staff)}${lineTableHtml(r.lines)}`;
 }
 /** 후보 하나를 계산에 넣을지·금액을 얼마로 할지. 후보마다 제 폼이라 그것만 저장한다. */
 export const creditUse = (r: CreditResult) => qForm("계산에 넣기", qField({ key: `cu_${r.id}`, label: "계산에", options: ["넣음", "안 넣음"], empty: `자동(${termShow(r.inCalc ? "넣음" : "안 넣음")})` })

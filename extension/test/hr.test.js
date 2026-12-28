@@ -28,7 +28,7 @@ describe("인사 화면 응답 알아보기", () => {
   });
   it("인사 단계는 자금계획 뒤, 인트라넷 앞", () => {
     const ids = STEPS.map((s) => s.id);
-    expect(ids.slice(ids.indexOf("plan") + 1, ids.indexOf("intranet_projects"))).toEqual(["payroll", "biz_income", "other_income", "wht_filings"]);
+    expect(ids.slice(ids.indexOf("plan") + 1, ids.indexOf("intranet_projects"))).toEqual(["payroll", "staff", "biz_income", "other_income", "wht_filings"]);
   });
 });
 

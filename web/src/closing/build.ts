@@ -5,7 +5,7 @@ import { cashStatementOf } from "./cashshare";
 import { pickAsOf, yearBasisDate } from "./basis";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
-import { normalizeJournal, receivedLimit, type RawRow } from "../calc/journal";
+import { normalizeJournal, receivedLimit, type JournalLine, type RawRow } from "../calc/journal";
 import { journalWithExcel } from "../calc/excelJournal";
 import { yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
@@ -24,7 +24,7 @@ import { employeesFrom, shareholdersFrom, shareholderRowOf, shareholderRows, OWN
 /** id = 줄 이름(칸 열쇠 sh_<id>_*). saved = 칸으로 저장된 줄(예전 글에서 옮겨 보이는 줄은 아님). */
 export interface ShareholderField { id: string; saved: boolean; name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
 import { isCode } from "../calc/accounts";
-import type { UseMode } from "./credits";
+import type { PriorReturn, UseMode } from "./credits";
 import { coversMonths, joinYears, prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
 import { judgeCredits, answeredQuestions, foundedOf, type Answers } from "./credits";
@@ -36,7 +36,7 @@ import { loanBooks } from "../calc/loans";
 import { planItems } from "../calc/parts";
 import { tradeLinksFor } from "../calc/tradelinks";
 import { bookOpeningByTrade } from "../calc/openingtrade";
-import { headcountOf, staffPayOf } from "./headcount";
+import { headcountOf, hiredFrom, readStaff, sameEmp, staffPayOf, staffYear } from "./headcount";
 import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
 import { salesConcentration } from "../calc/sales";
@@ -97,7 +97,7 @@ export { pickAsOf, yearBasisDate };
  * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
  * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
  */
-export const isYearly = (k: string) => /^(pr_|cu_|ca_|cr_last)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Youth|YouthPrev|YouthPrev2|PrevPrev|Prev3)$/.test(k)
+export const isYearly = (k: string) => /^(pr_|cu_|ca_|cr_last)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Kin|Youth|YouthAdd|YouthPrev|YouthPrev2|PrevPrev|Prev3)$/.test(k)
   // 신용평가 답 가운데 해마다 바뀌는 것(연도 넘어갈 때 점검 20): 대표 경력 연수·최근 1년 연체·체납·소송·대표 신용점수. 인증·결산 방식·사업장은 그대로 둔다.
   || /^cr_(exp|delinq|tax|suit|ceo)$/.test(k)
   // 그해에 매인 답(코덱스 검토 결산 H10): 세무사 예상 순이익·주총일·배당 지급일·큰 지출·임원 보수 한도·인원·대손 선택·작년 같은 기간 매출.
@@ -342,11 +342,21 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const shCodes = Object.entries(A).flatMap(([k, v]) => (shareholderRowOf(k) && k.endsWith("_wage") && typeof v === "string" && /^\d+$/.test(v) ? [v] : []));
   const founded = foundedOf(A.founded);
   const payrollOf = (y: number) => c.wehago_payroll?.parts?.[`year=${y}`]?.rows?.filter((r) => !r.진단) ?? null;
-  const hcArg = { excludeCodes: shCodes, other: numA("hcOther") ?? 0 };
+  // 사원등록 판정(1년이 되는 달·청년 등·임원)이 있으면 임원은 근무한 달만 빼고(입사일을 모르면 빼지 않음) 그 밖에 뺄 사람은 답 hcKin, 없으면 답 hcOther(임원까지 든 수).
+  // 뺄 사람 수는 작년·올해, 옛 기준·새 기준에서 똑같이 뺀다.
+  const facts = readStaff(c.wehago_staff?.parts);
+  const officers = (facts ?? []).filter((f) => f.officer && f.since && !shCodes.some((x) => sameEmp(x, f.code))).map((f) => ({ code: f.code, from: hiredFrom(f), last: f.last }));
+  const hcArg = { excludeCodes: shCodes, other: numA(facts ? "hcKin" : "hcOther") ?? 0, officers };
+  const firstOf = (y: number) => (founded?.y === y ? founded.m : 1), before = (y: number) => !!founded && founded.y > y;
+  const closedM = Number(yearBasis.date.slice(4, 6)), Y = st.year;
+  const headsOf = (y: number, ls: JournalLine[], upto = 12) => before(y) ? null : headcountOf({ ...hcArg, year: y, lines: ls, payroll: payrollOf(y), uptoMonth: upto, firstMonth: firstOf(y) });
+  // 신고서에 적은 인원: 앞 해 결산의 「작년 신고서」 칸까지 거슬러 읽는다([올해(없음), 작년, 재작년, 3년 전]).
+  const filedOf = (p: PriorReturn | null) => (p?.heads !== undefined ? { heads: p.heads, youth: p.youth ?? null } : null);
   const hire = yearBasis.closedOnly ? {
-    now: headcountOf({ ...hcArg, year: st.year, lines, payroll: payrollOf(st.year), uptoMonth: Number(yearBasis.date.slice(4, 6)), firstMonth: founded?.y === st.year ? founded.m : 1 }),
-    prev: founded && founded.y >= st.year ? null
-      : headcountOf({ ...hcArg, year: st.year - 1, lines: prev.lines ?? [], payroll: payrollOf(st.year - 1), uptoMonth: 12, firstMonth: founded?.y === st.year - 1 ? founded.m : 1 }),
+    now: headsOf(Y, lines, closedM), prev: headsOf(Y - 1, prev.lines ?? []), prev2: headsOf(Y - 2, []), prev3: headsOf(Y - 3, []),
+    filed: [null, filedOf(prior), filedOf(prior2), filedOf(priorFrom(answersFor(stored, Y - 2) as Record<string, unknown>))],
+    staff: facts && [0, 1, 2, 3].map((i) => staffYear(facts, { year: Y - i, upto: i ? 12 : closedM, first: firstOf(Y - i), exclude: shCodes })),
+    noFact: facts ? staffPayOf(lines, `${Y}0101`, `${Y}${String(closedM).padStart(2, "0")}31`).people().map((p) => p.code).filter((k) => ![...facts.map((f) => f.code), ...shCodes].some((x) => sameEmp(x, k))) : [],
   } : null;
   let credits = judgeCredits({ st, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use, hire, revenueYear: revenueYearOf });
   // 익금불산입(과세표준에서 뺌)을 넣으면 산출세액이 줄어든다 → 감면율로 세는 감면도 줄어든 산출세액으로 다시 센다(검토 2026-12-16).

@@ -6,6 +6,7 @@ import { makeLawProxy } from "./lawwatch.mjs";
 import { makeCloudSave, makeCloudRead, makeCloudSig, metadataToken, SNAPSHOT_NAME } from "./cloudsave.mjs";
 import { makeInboxRead, makeWorklogStore } from "./worklog.mjs";
 import { makeAccountStore } from "./accounts.mjs";
+import { makeDocStore } from "./docs.mjs";
 import { makeSavedValues } from "./savedvalues.mjs";
 import { makePlanLog } from "./planlog.mjs";
 import { makeHistoryPrune } from "./historyprune.mjs";
@@ -39,6 +40,8 @@ const worklog = bucket ? makeWorklogStore({ bucket, token }) : undefined;
 const inbox = bucket ? makeInboxRead({ bucket, token }) : undefined;
 // 거래처 계좌도 같은 버킷 accounts/ 에(지급 화면 이체 파일용).
 const accounts = bucket ? makeAccountStore({ bucket, token }) : undefined;
+// 회사 서류 원본도 같은 버킷 docs/ 에(자료 › 서류).
+const docs = bucket ? makeDocStore({ bucket, token }) : undefined;
 // 본인이 정한 값을 최신본·기록에서 꺼내기(브라우저 저장소를 지워도 되살림).
 const saved = bucket ? makeSavedValues({ bucket, token }) : undefined;
-createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts, latest, latestSig, saved, planlog, inbox })).listen(port, () => console.log(`listening on ${port}`));
+createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts, latest, latestSig, saved, planlog, inbox, docs })).listen(port, () => console.log(`listening on ${port}`));

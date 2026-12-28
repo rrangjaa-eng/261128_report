@@ -13,6 +13,7 @@ import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
+import { mountDocsPage } from "./docs/ui";
 import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
 import { closingForecast } from "./report/derive";
@@ -266,14 +267,14 @@ watchFit(PAGES.map((t) => $(`page-${t}`)));
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
   const screens: FindItem[] = ([["현황 · 주간 보고 확인", "#today"], ["현황 · 월간 보고 확인", "#today/month"], ["그 밖의 할 일", "#today/todo"], ["업무일지", "#log"], ["자금", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["월별 손익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"], ["경영 살핌", "#watch"],
-    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
+    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"], ["서류", "#data/docs"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
   screens.splice(2, 0, { kind: "기능", title: "일지 작성", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
   const fns: FindItem[] = ([[FIX_NAMES.trades.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.projects.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.planPairs.name, "자료 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 › 점검", `#own/${chkRef("직접 정한 것")}`],
     ["최소 보유현금", "자금 › 4주", "#own/mincash"], ["거래처 계좌", "자금 › 대량이체 파일", "#money/pay"], ["팀 목표", "프로젝트", "#own/team-goal"], ["예산 확정", "손익·세금 › 결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 입력·확정")}`],
-    ["세법 기준 값 수정", "손익·세금 › 결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "손익·세금 › 결산·세금", "#closing/pay"], ["백업 다운로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["확장 다운로드", "자료 › 수집 자료", "#data/sources"]] as const)
+    ["세법 기준 값 수정", "손익·세금 › 결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "손익·세금 › 결산·세금", "#closing/pay"], ["백업 다운로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["서류 올리기", "자료 › 서류", "#data/docs"], ["확장 다운로드", "자료 › 수집 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
   // 「거래처 잇기」는 실제 점검 이름으로(못 찾으면 점검 화면)
@@ -727,6 +728,7 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
 }
 
 async function start() {
+  mountDocsPage($("docs"), () => toIso(todaySeoul()));   // 버킷만 읽고 쓰므로 자료를 기다리지 않는다
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
   // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
   // 못 받았으면(서버 오류) 올리기 전에 다시 받아 본다. 그래도 못 받으면 올리지 않는다(cloudBase).

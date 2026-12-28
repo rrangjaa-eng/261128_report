@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeHandler } from "../app.mjs";
+import { MAX_BYTES } from "../cloudsave.mjs";
 
 let dir, server, base, lawCalls = [];
 const law = async (q) => { lawCalls.push(q); return { status: 200, law: q.law, jo: q.jo, sub: q.sub, text: "가짜 조문" }; };
@@ -115,6 +116,12 @@ describe("/api/save (본인 버킷에 두기)", () => {
     const b = await fetch(url, { method: "POST", headers: { "x-test": "me", "x-report-save": "1", origin: "https://evil.example" }, body: "x" });
     s.close();
     expect([a.status, b.status]).toEqual([403, 403]); expect(n).toBe(0);
+  });
+  it("한도를 넘으면 413, 저장 안 부름", async () => {
+    let n = 0; const { s, url } = await start(async () => { n++; return { status: 200 }; });
+    const r = await fetch(url, { method: "POST", headers: { "x-test": "me", "x-report-save": "1" }, body: Buffer.alloc(MAX_BYTES + 1) });
+    s.close();
+    expect(r.status).toBe(413); expect(n).toBe(0);
   });
   it("허용되면 본문을 그대로 넘기고 결과를 돌려준다", async () => {
     let got; const { s, url } = await start(async (buf) => { got = buf; return { status: 200, saved: true }; });

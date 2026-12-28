@@ -135,7 +135,7 @@ describe("해마다 바뀌는 답은 해별로(#20 신용평가, #26 통합고�
     expect(answersFor(saved, 2027)).toMatchObject({ cr_exp: 11 });
   });
   it("재작년·3년 전 인원 답도 해마다 따로", () => {
-    for (const k of ["hcPrevPrev", "hcPrev3", "hcYouthPrev2"]) expect(isYearly(k)).toBe(true);
+    for (const k of ["hcPrevPrev", "hcPrev3", "hcYouthPrev2", "hcKin", "hcYouthAdd"]) expect(isYearly(k)).toBe(true);
   });
 });
 
@@ -143,13 +143,14 @@ describe("통합고용 3년차(#26): 재작년에 늘어난 몫도 센다", () =
   for (const y of [2027, 2028, 2029]) {
     it(`${y}년: ${y - 2}년에 늘어난 인원(3년차)까지`, () => {
       // 3년 전 4명 → 재작년 6명 → 작년 7명 → 올해 8명
-      const c = hireCredit({ year: y, zone: "수도권", now: 8, prev: 7, prevPrev: 6, prev3: 4 });
+      const h = (...ns: (number | null)[]) => ns.map((n) => (n === null ? null : { old: n, fresh: n }));
+      const c = hireCredit({ year: y, zone: "수도권", heads: h(8, 7, 6, 4) });
       expect(c.lines.map((x) => [x.cohort, x.nth, x.people])).toEqual([[y, 1, 1], [y - 1, 2, 1], [y - 2, 3, 2]]);
       expect(c.lines[2]!.amount).toBe(2 * perHead("수도권", y - 2, 3, false));
-      // 올해 인원이 재작년보다 줄면 3년차 몫은 없다
-      expect(hireCredit({ year: y, zone: "수도권", now: 5, prev: 7, prevPrev: 6, prev3: 4 }).lines.some((x) => x.nth === 3)).toBe(false);
+      // 올해 인원이 재작년보다 줄면 종전 규정(2025년 증가분)은 3년차 몫이 없고, 새 규정은 남아 있는 만큼(5 − 4 = 1명)만 센다
+      expect(hireCredit({ year: y, zone: "수도권", heads: h(5, 7, 6, 4) }).lines.filter((x) => x.nth === 3).map((x) => x.people)).toEqual(y === 2027 ? [] : [1]);
       // 3년 전 인원을 모르면 3년차 몫은 세지 않는다
-      expect(hireCredit({ year: y, zone: "수도권", now: 8, prev: 7, prevPrev: 6, prev3: null }).lines.some((x) => x.nth === 3)).toBe(false);
+      expect(hireCredit({ year: y, zone: "수도권", heads: h(8, 7, 6, null) }).lines.some((x) => x.nth === 3)).toBe(false);
     });
     it(`${y}년: 재작년·3년 전 인원 답으로 판정, 모르면 묻는다`, () => {
       const L = (d: string, a: string, dr: number, cr: number, nm: string): JournalLine => ({ ...line(d, "1", a, dr, cr), accountName: nm });

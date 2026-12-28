@@ -413,6 +413,39 @@ async function collectEach(page, log, vp) {
 
 /** 점검 줄 바로 처리(2026-12-02 사용자 「점검을 했으면 처리를 바로」): 처리 칸 단추, [확인함] 누르면 그 줄이 내려가고 「직접 정한 것」에 생김, [보기] 창. */
 async function checkActs(page, log, vp) {
+  await step(`서류 올리기 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/docs"; });
+    await page.waitForFunction(() => /올릴 서류가 9가지/.test(document.querySelector("#docs-sheet")?.textContent ?? ""), null, { timeout: 8000 });
+    const pdf = { name: "검사 명부.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 e2e") }, dlg = page.locator("#doc-dialog"), row = page.locator('#docs-sheet tr[data-up="shareholders"]');
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (wide > 0) problems.push(`가로로 ${wide}px 넘침`);
+    // 주주명부는 가렸다고 표시해야만 보내진다
+    await row.locator("[data-up-pick]").click();
+    if (!/기준일/.test(await dlg.innerText())) problems.push("주주명부 날짜 이름이 「기준일」이 아님");
+    await dlg.locator("#doc-file").setInputFiles(pdf); await dlg.locator("#doc-date").fill("2026-12-01");
+    await dlg.locator("button[type=submit]").click(); await page.waitForTimeout(200);
+    if (!(await dlg.isVisible())) problems.push("가렸다는 표시 없이 주주명부가 올라감");
+    await dlg.locator("[name=mask]").check(); await dlg.locator("button[type=submit]").click();
+    await page.waitForFunction(() => /올릴 서류가 8가지/.test(document.querySelector("#docs-sheet")?.textContent ?? ""), null, { timeout: 8000 });
+    if (!/2026-12-01 기준[\s\S]*가장 최근 것[\s\S]*열기[\s\S]*새로 올리기/.test(await row.innerText())) problems.push(`올린 뒤 줄: ${await row.innerText()}`);
+    // 끌어다 놓으면 그 파일이 담긴 창이 뜨고, 옆 칸(엑셀 올리기)은 받지 않는다
+    const drop = (n) => page.evaluate((n) => { const dt = new DataTransfer(); for (let i = 0; i < n; i++) dt.items.add(new File(["%PDF-1.7"], `끈${i}.pdf`)); document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); }, n);
+    await drop(1); await page.waitForTimeout(200);
+    if (await dlg.locator("#doc-file").evaluate((e) => e.files[0]?.name) !== "끈0.pdf") problems.push("끌어다 놓은 파일이 창에 담기지 않음");
+    if (await dlg.locator("[data-mask]").isVisible()) problems.push("주주명부가 아닌데 가림 확인이 보임");
+    // 창이 떠 있을 때 놓은 파일도 그 창에 담긴다(고른 서류·날짜는 그대로)
+    await dlg.locator("#doc-kind").selectOption("sme"); await dlg.locator("#doc-date").fill("2027-03-31");
+    await page.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(["%PDF-1.7"], "바꾼.pdf")); document.querySelector("#doc-file").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); });
+    const now = await dlg.evaluate((d) => [d.querySelector("#doc-file").files[0]?.name, d.querySelector("#doc-kind").value, d.querySelector("#doc-date").value].join());
+    if (now !== "바꾼.pdf,sme,2027-03-31") problems.push(`창에 놓은 뒤: ${now}`);
+    await dlg.locator('button[value="cancel"]').click();
+    await drop(2);
+    if (await dlg.isVisible() || !/한 번에 한 파일씩/.test(await page.locator("#docs .up-say").innerText())) problems.push("두 파일을 놓았을 때 안내가 없음");
+    if (/읽/.test(await page.locator("#upload .up-say").innerText())) problems.push("엑셀 올리기가 서류를 받음");
+    await row.locator(".cs-b").click();
+    if (!/검사 명부\.pdf/.test(await page.locator("#x-shareholders").innerText())) problems.push("펼친 곳에 올린 파일이 없음");
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}docs_${vp.name}.png` });
+  });
   await step(`엑셀 올리기 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
     const row = page.locator('#upload-sheet tr[data-up="upload_old_projects"]'), said = page.locator("#upload .up-say");
