@@ -1482,6 +1482,20 @@ async function navChecks(page, log, vp) {
     if (e.length !== 1) problems.push(`넣은 일지 ${JSON.stringify(e)}`);
     if (await li.count()) problems.push("넣은 초안이 목록에 남음");
   });
+  // 자금계획 등록(사용자 카드 2026-12-28 「등록한 건 모두 세기」): 새로 나타난 줄과 예정일을 바꾼 줄이 한 줄로 올라오고, 넣으면 일지가 된다.
+  await step(`업무일지 · ${vp.name} · 확인할 줄(자금계획 등록)`, page, log, async (problems) => {
+    await go("#log/write"); await page.waitForTimeout(500);
+    const li = page.locator(".wl-ask > li", { hasText: "자금계획 등록 2건(새 등록 1 · 예정일 변경 1)" });
+    if (!(await li.count())) { problems.push("자금계획 등록 초안이 없음"); return; }
+    await li.locator("details.wl-vlist > summary").click(); await page.waitForTimeout(200);
+    const t = await li.locator("details.wl-vlist tbody").innerText();
+    if (!/검사등록상사/.test(t) || !/예정일 변경\(12\/26에서\)/.test(t)) problems.push(`근거 ${t}`);
+    await li.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}wl_plan_${vp.name}.png` });
+    await li.locator("[data-ask=ok]").click(); await page.waitForTimeout(500);
+    const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"), e = ((j.data ?? j).entries ?? []).filter((x) => x.drafts?.some((d) => d.id.startsWith("초안|자금계획 등록|") && d.n === 2));
+    if (e.length !== 1) problems.push(`넣은 일지 ${JSON.stringify(e)}`);
+    if (await li.count()) problems.push("넣은 초안이 목록에 남음");
+  });
   // 메일·드라이브 초안(업무일지 2단계): 한 일은 일지로, 할 일 후보는 할 일로, 뺀 줄은 되돌릴 수 있다. 원본은 링크로만.
   await step(`업무일지 · ${vp.name} · 확인할 줄(메일·드라이브)`, page, log, async (problems) => {
     await go("#log/write"); await page.waitForTimeout(300);
