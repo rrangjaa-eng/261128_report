@@ -12,7 +12,7 @@ export interface Thread {
 }
 
 /** 일지 id → 줄기 열쇠. 혼자인 일지도 자기 열쇠(e:<id>)를 받는다. */
-export function threadKeys(wl: Worklog): Map<string, string> {
+export function threadKeys(wl: Pick<Worklog, "entries" | "todos">): Map<string, string> {
   const live = wl.entries.filter((e) => !e.deleted);
   const ids = new Set(live.map((e) => e.id));
   const up = new Map<string, string>();

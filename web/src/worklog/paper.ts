@@ -5,7 +5,7 @@ import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, ROLES, ROLE_NAME, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
 import { DUTIES, dutyOf } from "./duty";
-import { MAIN_MAX, mainDuty, mainOrder, type MainWork } from "./mainworks";
+import { MAIN_MAX, mainDuty, mainOrder, mainWhy, type MainWork } from "./mainworks";
 import { fitPick, fitLevel, ROOM, type Level } from "./pagefit";
 import type { Extra } from "./batch";
 import { dayRows, join, rolePage, type OngoingRow, type RolePage, type Said, type SaidLine } from "./rolepage";
@@ -18,6 +18,7 @@ import { addDays, aggregate, compareQty, confirmedText, md, periodOf, prevPeriod
 import { clip, freshReport, impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
+import { asOf } from "./matter";
 import { threadIndex } from "./thread";
 import { docNo, esc } from "../report/format";
 import { addMonths } from "../calc/util";
@@ -120,24 +121,28 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
 }
 
 /** 월간·연간의 「주요 업무」: 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 실을 업무는 연간이면 보고서 줄의 차례(draft.ts yearWorks 한 곳), 월간이면 직접 고른 업무 다음에 mainOrder 차례로 고르고, 고른 뒤 업무 구분끼리 묶어 놓는다.
- *  끝난 업무로 차지 않으면 진행 중인 업무(이 기간에 적은 것, 그다음 앞에서 이어지기만 한 것)로 채운다. 실을 업무가 하나도 없으면 장부 전표 같은 처리 내역(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」). */
+ *  끝난 업무로 차지 않으면 진행 중인 업무(이 기간에 적은 것, 그다음 앞에서 이어지기만 한 것)로, 그래도 남으면 늘 하던 업무로 채운다. 실을 업무가 하나도 없으면 장부 전표 같은 처리 내역(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」). */
 function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[], room: number): MainRow[] {
-  const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), { byKey: threads, keys } = threadIndex(wl);
+  // 고르는 데는 기간 끝까지의 기록만 쓴다(뒤에 확인한 결과의 금액·효과를 보지 않는다). 연간의 업무 줄(draft.ts works)과 같다.
+  const by = new Map(asOf(wl, r.end).entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), { byKey: threads, keys } = threadIndex(wl);
   // 진행 중 줄·처리 현황과 같은 업무 열쇠로 견준다: 늦게 확인된 결과 줄(l:)과 예전에 고른 열쇠는 일지 하나라 그 일지가 든 줄기로.
   const matter = (k: string) => (threads.has(k) ? k : keys.get(k.replace(/^e:/, "")) ?? k), goingOf = (l: Line) => going.get(matter(id(l)));
   const own = new Set(ls.filter((l) => !l.item.key.startsWith("l:")).map(id));
-  const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []), before: threads.get(id(l))?.entries }));
+  const all = ls.filter((l) => !l.item.key.startsWith("l:") || !own.has(id(l))).map((l): MainWork & { l: Line } => ({ l, title: parse(l.text).title, entries: l.item.refs.flatMap((x) => by.get(x) ?? []), before: threads.get(id(l))?.entries.flatMap((e) => by.get(e.id) ?? []) }));
   const open = (x: { l: Line }) => !!goingOf(x.l);
   const ids = [0, 1].flatMap((i) => DUTIES.flatMap((d) => r.dutyPicks?.[d]?.[i] ?? [])), picked = ids.flatMap((x) => all.find((w) => w.l.item.refs.includes(x)) ?? []);
-  const xs = r.kind === "year" ? all : [...picked, ...mainOrder(all.filter((x) => !open(x)), wl), ...mainOrder(all.filter(open), wl)];
+  const xs = r.kind === "year" ? all : [...picked, ...mainOrder(all.filter((x) => !picked.includes(x)), wl, r.end, { after: picked, going: open })];
   const cut = (x: string, n: number, l: Level) => brief(x, n * l), here = new Set([...all.map((x) => id(x.l)), ...(r.pickOff ?? [])].map(matter));
-  type Cand = { own: boolean; row: (l: Level) => MainRow };
-  const works = [...new Set(xs)].map((x): Cand => ({ own: x.l.state === "고침" || x.l.state === "원본 바뀜", row: (l) => mainRow(x, goingOf(x.l)?.duty ?? mainDuty(x, wl), l, goingOf(x.l)) }));
+  const fixed = (l: Line) => l.state === "고침" || l.state === "원본 바뀜";
+  type Cand = { own: boolean; last?: boolean; row: (l: Level) => MainRow };
+  // 늘 하던 업무는 이어지기만 한 업무보다도 뒤에(직접 고르거나 고친 줄은 제자리).
+  const chosen = new Set(r.kind === "year" ? r.picks?.map(matter) : picked.map((x) => matter(id(x.l)))), usual = (x: MainWork) => mainWhy(x, wl, r.end).tier === "되풀이";
+  const works = [...new Set(xs)].map((x): Cand => ({ last: !chosen.has(matter(id(x.l))) && !fixed(x.l) && usual(x), own: fixed(x.l), row: (l) => mainRow(x, goingOf(x.l)?.duty ?? mainDuty(x, wl), l, goingOf(x.l)) }));
   // 앞에서 이어지기만 한 업무와 처리 내역은 업무 줄이 없어 2쪽과 같은 계산(rolepage.ts)의 글을 쓴다. 연간에서 뺀 업무는 여기서도 싣지 않는다(처리 내역은 업무를 묶은 글이라 뺀 업무가 있으면 통째로).
-  const none = r.kind === "year" && !!r.picks && !r.picks.length;
-  const before = none ? [] : page.ongoing.filter((x) => !here.has(x.key) && !x.entries.some((e) => e.date >= r.start)).map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: x.own.title ? x.title : clip(x.title, 30 * l), why: "", how: x.own.how ? x.how : cut(x.how, 48, l), result: GOING }) }));
+  const none = r.kind === "year" && !!r.picks && !r.picks.length && !r.pickAll;
+  const before = none ? [] : page.ongoing.filter((x) => !here.has(x.key) && !x.entries.some((e) => e.date >= r.start)).map((x): Cand => ({ last: usual({ title: x.title, entries: [], before: x.entries.flatMap((e) => by.get(e.id) ?? []) }), own: false, row: (l) => ({ duty: x.duty, what: x.own.title ? x.title : clip(x.title, 30 * l), why: "", how: x.own.how ? x.how : cut(x.how, 48, l), result: GOING }) }));
   const acts = none || r.pickOff?.length || works.length || before.length ? [] : page.done.map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: clip(x.title, 30 * l), why: "", how: cut(x.how, 48, l), result: "" }) }));
-  const ws = [...works, ...before, ...acts].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => x.row(l));
+  const line = [...works, ...before], ws = [...line.filter((x) => !x.last), ...line.filter((x) => x.last), ...acts].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => x.row(l));
   const on = fitPick(at(1).map(mainHeight), room, ws.map((x) => x.own)), rows = (l: Level) => { const xs = at(l); return on.map((i) => xs[i]!); };
   const level = fitLevel((l) => rows(l).reduce((h, x) => h + mainHeight(x), 0), room);
   return rows(level).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
