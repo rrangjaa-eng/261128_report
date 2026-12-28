@@ -37,7 +37,7 @@ import { guessRole, guessTrigger, setRole, setTrigger } from "./duty";
 import { addEntryLine, addTodoLine, editLineEntry, putEntry, resultDay } from "./quick";
 import { boardCards, dropLine, finishTodo, lineEntryId, linesToLog, logLine, moveCard } from "./board";
 import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
-import { askDays, DAYOFF_ETC, dayOffText, setDayOff } from "./dayoff";
+import { askDays, DAYOFF_ETC, dayOffText, getListTimes, setDayOff } from "./dayoff";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
 import { askDaysHtml, askHtml, askRows, dayOffForm, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import { monthHtml } from "./monthPart";
@@ -128,7 +128,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
 
 
   /** 사유를 물을 날: 일지·초안·자금계획 기록을 모두 읽은 뒤에만(못 읽은 날을 「기록 없음」으로 묻지 않게). */
-  const offAsks = (rows: ReturnType<typeof asks>) => (loaded && !inboxBad && !planBad && (plans || !opts.planLog) ? askDays(wl, { today: today(), lg: getLedger(), pr: getPayReviews(), projs: getProjReviews(), inbox: { items: inbox, readAt }, asks: rows }) : []);
+  const offAsks = (rows: ReturnType<typeof asks>) => (loaded && !inboxBad && !planBad && (plans || !opts.planLog) ? askDays(wl, { today: today(), lg: getLedger(), lists: getListTimes(), inbox: { items: inbox, readAt }, asks: rows }) : []);
   const saveDayOff = (day: string, why: string, note: string) => { const next = setDayOff(wl, day, why, note, isoNow()); return commit(next, why ? `${md(day)} 사유를 「${dayOffText(next, day)}」로 적었습니다. 「한 주」에서 고칠 수 있습니다.` : `${md(day)} 사유를 지웠습니다.`); };
   const dayOffDialog = (day: string, why?: string) => dialog(dayOffForm(wl, day, why), (f, btn) => { const fd = new FormData(f); void saveDayOff(day, btn?.name === "del" ? "" : String(fd.get("why") ?? ""), String(fd.get("note") ?? "")); });
 

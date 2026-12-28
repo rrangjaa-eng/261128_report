@@ -6,8 +6,6 @@ import { addDays, md, weekday } from "./aggregate";
 import { firstDay, type InboxItem } from "./inbox";
 import { gotFor, type Ledger } from "./ledger";
 import type { Worklog } from "./model";
-import type { PayReviews } from "./payreview";
-import { projectsGot, type ProjReviews } from "./projreview";
 
 /** 이날부터 묻는다(사용자 승인 설계 2026-12-28). 그 앞은 「한 주」에서 직접 적을 수 있다. */
 export const DAYOFF_FROM = "2026-12-01";
@@ -28,14 +26,21 @@ export function blankDays(wl: Worklog, start: string, end: string): string[] {
   const has = new Set(wl.entries.filter((e) => !e.deleted).map((e) => e.date));
   return workdays(start, end).filter((d) => !has.has(d) && !dayOffText(wl, d));
 }
+/** 지급요청·프로젝트 목록을 해마다 받은 때(calc/yearLists.ts yearAt). 해마다 따로 받으므로 그날이 든 해의 것을 본다. */
+export type ListTimes = Record<"project" | "payment", Record<string, string>>;
+let current: ListTimes | null = null;
+export const setListTimes = (x: ListTimes | null) => { current = x; };
+export const getListTimes = () => current;
+const dayOf = (at: string | undefined) => (at ? seoulIso(at) : "");
 /** 사유를 물을 날, 최근 날부터: 지난 평일 가운데 일지·전표·승인·끝낸 할 일·사이트 기록·확인할 줄(뺀 줄도)이 모두 없는 날.
  *  확인할 줄은 최근 30일만 보이므로 그 앞은 묻지 않는다. 장부·지급요청·프로젝트 목록·메일과 드라이브 가운데 하나라도 그날 뒤에 받지 않았으면 기록이 없다고 할 수 없어 묻지 않는다. */
-export function askDays(wl: Worklog, x: { today: string; lg: Ledger | null; pr: Pick<PayReviews, "asOf"> | null; projs: ProjReviews | null; inbox: { items: readonly Pick<InboxItem, "date">[]; readAt?: string }; asks: readonly { date: string }[] }): string[] {
-  const { lg } = x, first = firstDay(x.today), got = [x.pr?.asOf, x.projs && projectsGot(x.projs), x.inbox.readAt && seoulIso(Date.parse(x.inbox.readAt))].map((d) => d || "").sort()[0]!;
-  if (!lg || !got) return [];
+export function askDays(wl: Worklog, x: { today: string; lg: Ledger | null; lists: ListTimes | null; inbox: { items: readonly Pick<InboxItem, "date">[]; readAt?: string }; asks: readonly { date: string }[] }): string[] {
+  const { lg } = x, first = firstDay(x.today), read = x.inbox.readAt;
+  if (!lg || !x.lists || !read) return [];
+  const got = (d: string) => [gotFor(lg, d), ...[x.lists!.payment, x.lists!.project].map((m) => dayOf(m[d.slice(0, 4)])), dayOf(read)].map((g) => g || "").sort()[0]!;
   const seen = new Set<string | undefined>([...lg.vouchers.map((v) => v.inserted), ...[wl.payApproved, wl.paidSeen, wl.projSeen].flatMap((m) => Object.values(m ?? {})),
     ...(wl.events ?? []).map((e) => e.date), ...wl.todos.filter((t) => !t.deleted).map((t) => t.doneOn), ...x.asks.map((r) => r.date), ...x.inbox.items.map((i) => i.date)]);
-  return blankDays(wl, first > DAYOFF_FROM ? first : DAYOFF_FROM, addDays(x.today, -1)).filter((d) => !seen.has(d) && d < (gotFor(lg, d) ?? "") && d < got).reverse();
+  return blankDays(wl, first > DAYOFF_FROM ? first : DAYOFF_FROM, addDays(x.today, -1)).filter((d) => !seen.has(d) && d < got(d)).reverse();
 }
 
 /** 주간·월간 업무 보고 머리의 「근무 사항」(사용자 카드 2026-12-28 「주간·월간에 한 줄 싣기」). 사이에 다른 근무일이 없는 같은 사유는 한 번에. 적은 날이 없으면 "". */

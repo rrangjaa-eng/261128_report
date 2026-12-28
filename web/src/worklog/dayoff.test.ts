@@ -16,9 +16,9 @@ const NOW = "2027-03-12T01:00:00.000Z", T = "2027-03-12";
 const E = (date: string, o: Partial<Entry> = {}): Entry => ({ id: `e${date}`, kind: "정기", date, area: "기타", text: "가상 업무", qty: [], createdAt: NOW, updatedAt: NOW, ...o });
 const lg = (inserted: string[] = [], asOf = T): Ledger => ({ vouchers: inserted.map((d, i) => ({ inserted: d, time: "09:00", type: "일반전표", src: "카드", key: `20270301-0000${i}` })), noInsert: 0, excluded: 0, asOf });
 const wl = (dates: string[], o: Partial<Worklog> = {}): Worklog => ({ ...emptyWorklog(), entries: dates.map((d) => E(d)), ...o });
-const base = wl(["2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05"]), pay = (asOf: string | null) => ({ dates: [], asOf }), proj = (day?: string) => new Map([["1", { ok: false, info: {} as never, ...(day ? { day } : {}) }]]), box = (readAt?: string, dates: string[] = []) => ({ items: dates.map((date) => ({ date })), ...(readAt ? { readAt } : {}) });
+const base = wl(["2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05"]), at = (day: string) => `${day}T01:00:00.000Z`, both = (years: Record<string, string>) => ({ project: years, payment: years }), box = (readAt?: string, dates: string[] = []) => ({ items: dates.map((date) => ({ date })), ...(readAt ? { readAt } : {}) });
 type Got = Parameters<typeof askDays>[1];
-const got = (today = T): Got => ({ today, lg: lg([], today), pr: pay(today), projs: proj(today), inbox: box(`${today}T01:00:00.000Z`), asks: [] });
+const got = (today = T): Got => ({ today, lg: lg([], today), lists: both({ 2026: at(today), 2027: at(today) }), inbox: box(at(today)), asks: [] });
 const ask = (w: Worklog, x: Partial<Got> = {}) => askDays(w, { ...got(), ...x }).filter((d) => d > "2027-03-01");
 
 describe("기록 없는 평일", () => {
@@ -52,18 +52,24 @@ describe("사유를 물을 날", () => {
     expect(ask(base, { inbox: box("2027-03-09T15:10:00.000Z") })).toEqual(["2027-03-09", "2027-03-08"]);   // 서울 3/10 00:10
   });
   it("지급요청·프로젝트 목록·메일을 아직 받지 못했으면 묻지 않는다(승인이나 메일이 있었는지 모른다)", () => {
-    expect([ask(base, { pr: null }), ask(base, { pr: pay(null) }), ask(base, { projs: null }), ask(base, { projs: proj() }), ask(base, { inbox: box() })]).toEqual([[], [], [], [], []]);
-    expect(ask(base, { pr: pay("2027-03-10") })).toEqual(["2027-03-09", "2027-03-08"]);
-    expect(ask(base, { projs: proj("2027-03-09") })).toEqual(["2027-03-08"]);
+    const y = { 2027: at(T) };
+    expect([ask(base, { lists: null }), ask(base, { lists: { project: y, payment: {} } }), ask(base, { lists: { project: {}, payment: y } }), ask(base, { inbox: box() })]).toEqual([[], [], [], []]);
+    expect(ask(base, { lists: { project: y, payment: { 2027: at("2027-03-10") } } })).toEqual(["2027-03-09", "2027-03-08"]);
+    expect(ask(base, { lists: { project: { 2027: at("2027-03-09") }, payment: y } })).toEqual(["2027-03-08"]);
+  });
+  it("목록을 받은 날은 그날이 든 해의 목록으로 본다: 다른 해 목록을 나중에 받은 것은 상관없다", () => {
+    expect(ask(base, { lists: both({ 2027: at("2027-03-09"), 2028: at(T) }) })).toEqual(["2027-03-08"]);
+    const jan = askDays(emptyWorklog(), { ...got("2027-01-06"), lg: ledgerFrom([], at("2027-01-06"), { rows: [{ da_date: "20261210", no_acct: "1" }] as never, at: at("2027-01-06") }), lists: both({ 2026: at("2026-12-22"), 2027: at("2027-01-06") }) });
+    expect([jan.filter((d) => d < "2027"), jan.filter((d) => d >= "2027")]).toEqual([["2026-12-21", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-15", "2026-12-14", "2026-12-11", "2026-12-10", "2026-12-09", "2026-12-08"], ["2027-01-05", "2027-01-04"]]);
   });
   it("메일의 할 일을 넣은 뒤에도 그날은 묻지 않는다: 읽어 온 메일·드라이브 줄의 날짜로 본다", () => {
     expect(ask(base, { inbox: box(got().inbox.readAt, ["2027-03-09"]) })).toEqual(["2027-03-11", "2027-03-10", "2027-03-08"]);
   });
   it("작년 장부를 못 받은 새해에는 작년 날을 묻지 않는다", () => {
     const cur = ledgerFrom([{ da_date: "20270104", no_acct: "1", dt_insert: "2027-01-04T09:00:00" }] as never, "2027-01-06T01:00:00Z"), prev = { rows: [{ da_date: "20261210", no_acct: "1", dt_insert: "2026-12-10T09:00:00" }] as never, at: "2027-01-06T01:00:00Z" };
-    const at = (l: Ledger) => askDays(emptyWorklog(), { ...got("2027-01-06"), lg: l });
-    expect(at(cur)).toEqual(["2027-01-05"]);
-    expect(at(ledgerFrom([], "2027-01-06T01:00:00Z", prev))).toContain("2026-12-30");
+    const by = (l: Ledger) => askDays(emptyWorklog(), { ...got("2027-01-06"), lg: l });
+    expect(by(cur)).toEqual(["2027-01-05"]);
+    expect(by(ledgerFrom([], "2027-01-06T01:00:00Z", prev))).toContain("2026-12-30");
   });
   it("2026-12-01 앞은 묻지 않고, 확인할 줄이 보이는 최근 30일만 묻는다", () => {
     const all = (today: string) => askDays(emptyWorklog(), got(today));
