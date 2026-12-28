@@ -470,7 +470,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     steps: [
       ...plRows(st, rm),
       { key: "dep", plain: "차량·장비처럼 여러 해 쓰는 자산의 값을 쓰는 해마다 나눠 비용으로 넣는 것입니다. 결산 때 넣을 몫을 미리 반영합니다.", label: "± 감가상각비(결산 때 반영할 것)", amount: depAdj, note: depNote },
-      { key: "baddebt", plain: "못 받을 수도 있는 매출채권에 대비해 비용으로 쌓는 금액입니다. 「쌓음」을 고를 때만 이익에서 뺍니다.", label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: badDebt ? `결산 때 쌓기로 고름: 매출채권 × ${pctT(rule<number>("대손충당금률", st.year).value)} − 이미 쌓은 것` : "뺄 금액 없음(미설정이거나 이미 한도만큼 쌓음)" },
+      { key: "baddebt", plain: "못 받을 수도 있는 매출채권에 대비해 비용으로 쌓는 금액입니다. 「쌓음」을 고를 때만 이익에서 뺍니다.", label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: badDebt ? `결산 때 쌓기로 고름: 매출채권 × ${pctT(rule<number>("대손충당금률", st.year).value)} − 이미 쌓은 것` : o.badDebt === undefined ? "쌓지 않음으로 계산(「쌓음」을 고르면 이익에서 뺌)" : "이미 한도만큼 쌓아 더 뺄 금액 없음" },
       { key: "pretax", plain: "법인세를 빼기 전의 이익입니다. 장부(회계) 기준 이익이고, 세금 계산은 여기서 시작합니다.", label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? `\n+ 남은 몫 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}${badDebt ? " + 대손상각비 줄" : ""}` },
       { key: "adj", plain: "장부에는 비용이지만 세법이 비용으로 인정하지 않는 몫(접대비 한도를 넘은 금액 등)을 이익에 다시 더합니다. 항목은 이 줄을 펴면 있습니다.", label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },

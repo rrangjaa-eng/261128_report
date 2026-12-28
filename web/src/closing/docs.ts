@@ -109,10 +109,10 @@ const TAX_TIP: Record<string, string> = {
 function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | "name"> {
   const steps = new Map(pairSteps(m.now, m.yearEnd).map((s) => [s.key, s])), sp = m.stPrev, two = !!m.prior2;
   const at = (k: string, side: "a" | "b") => steps.get(k)?.[side]?.amount ?? null;
-  /** 풀이와 그 숫자의 근거: 지금까지와 연말 예상이 다르게 셈한 줄은 둘 다 적는다. */
+  /** 풀이와 그 숫자의 근거: 지금까지와 연말 예상이 다르게 셈한 줄은 둘 다 적고, 같으면 앞말 없이 한 번만 적는다. */
   const help = (k: string) => {
     const s = steps.get(k), n = s?.a?.note ?? "", t = s?.b?.note ?? "";
-    return s ? `${p(s.plain)}${meta(n && `지금까지: ${n}`)}${meta(t && t !== n ? `연말 예상: ${t}` : "")}` : "";
+    return s ? `${p(s.plain)}${n === t ? meta(n) : `${meta(n && `지금까지: ${n}`)}${meta(t && `연말 예상: ${t}`)}`}` : "";
   };
   /** 비용 줄은 세액 계산에서 음수로 빼지만 서류에는 쓴 금액을 양수로 적는다. */
   const cost = (k: string, side: "a" | "b") => { const v = at(k, side); return v === null ? null : 0 - v; };

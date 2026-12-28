@@ -109,7 +109,7 @@ describe("세무조정 어림", () => {
     expect(ye.pretax).toBe(ye0.pretax - 5_000_000);
     for (const e of [now, ye]) expect(e.steps.find((x) => x.key === "baddebt")!.note).toContain("결산 때 쌓기로 고름");
     expect(now.steps.find((x) => x.key === "pretax")!.note).toContain("대손상각비 줄");
-    expect(now0.steps.find((x) => x.key === "baddebt")!.note).toContain("뺄 금액 없음");
+    expect(now0.steps.find((x) => x.key === "baddebt")!.note).toContain("쌓지 않음으로 계산");
   });
   it("감가상각비: 한 해 금액을 모르면 늘린 값 그대로(줄은 0)", () => {
     const dep = depreciationInput(st, lines, { annual: null, source: "없음", why: "없음" });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { answersFor, storeAnswers, buildClosing, yearBasisDate } from "./build";
 import type { Captures } from "../localstore";
+import { compareHtml } from "./remainview";
 import { setRuleState } from "./rules";
 import { setCreditLaw } from "./creditlaw";
 
@@ -61,6 +62,32 @@ describe("결산 칸 모델", () => {
     expect(b.badDebt.amount).toBe(0);
     expect(b.now.steps.find((s) => s.key === "baddebt")!.amount).toBe(0);
     expect(b.now.pretax).toBe(a.now.pretax);
+    expect(b.yearEnd.steps.find((s) => s.key === "baddebt")!.amount).toBe(0);
+    expect(b.yearEnd.pretax).toBe(b.st.pretax - b.remain.sga);
+    expect(b.remain.sga).toBe(0);   // 11월 대손상각비 전표를 12월에도 되풀이로 보지 않는다
+  });
+  it("대손상각비 0원의 까닭을 나눠 적는다: 쌓지 않음으로 고름 / 이미 한도만큼 쌓음", () => {
+    const note = (m: NonNullable<ReturnType<typeof buildClosing>>) => m.now.steps.find((s) => s.key === "baddebt")!.note;
+    const full: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "2026-11-30T00:00:00Z", rows: [
+      ...caps.wehago_journal!.parts.a!.rows, j("20261130", "99", "83500", "대손상각비", 5_000_000, 0), j("20261130", "99", "10900", "대손충당금", 0, 5_000_000)] } } } };
+    expect(note(buildClosing(caps, {}, "20261130")!)).toContain("쌓지 않음");
+    expect(note(buildClosing(full, { badDebtBook: "쌓음" }, "20261130")!)).toContain("이미 한도만큼");
+  });
+  it("결산 확정 값은 결산 전표가 들어온 장부 그대로: 한도보다 적게 쌓아도 남은 한도를 또 빼지 않고, 전표 전에는 확정 줄이 없다", () => {
+    const y26 = [...caps.wehago_journal!.parts.a!.rows, j("20261231", "98", "83500", "대손상각비", 3_000_000, 0), j("20261231", "98", "10900", "대손충당금", 0, 3_000_000)];
+    const net = 500_000_000 - 10_000_000 - 3_000_000;
+    const end = [j("20261231", "99", "40000", "손익", net, 0), j("20261231", "99", "37700", "미처분이익잉여금", 0, net)];
+    const at = (rows: unknown[]) => buildClosing({ wehago_journal: { label: "분개장", parts: { a: { at: "2027-02-10T00:00:00Z", rows: [j("20270105", "1", "81300", "접대비", 1_000, 0), j("20270105", "1", "10300", "보통예금", 0, 1_000)] } } },
+      wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "2027-02-10T00:00:00Z", rows: rows as never[] } } } }, { closingYear: 2026, byYear: { 2026: { badDebtBook: "쌓음" } } } as never, "20270210")!;
+    const open = at(y26), done = at([...y26, ...end]);
+    expect(open.st.year).toBe(2026);
+    expect(open.booked).toBeNull();
+    expect(compareHtml(open, [])).not.toContain("결산 확정(");
+    expect(done.booked!.pretax).toBe(done.st.pretax);
+    expect(done.booked!.pretax).toBe(net);
+    expect(done.booked!.base).toBeLessThan(done.booked!.pretax + 10_000_001);
+    expect(compareHtml(done, [])).toContain("결산 확정(2026-12-31 장부)");
+    expect(compareHtml(done, [])).toContain("487,000,000");
   });
   it("'해당' 감면은 연말 어림 법인세에서 뺀다", () => {
     const m = buildClosing(caps, { founded: "2025-03-02", industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "예", independent: "아니오" }, "20261130")!;

@@ -144,8 +144,8 @@ describe("영업외수익을 뺀 기준: 전체 기준과 같은 장부 줄", ()
   it("장부 기준(지금까지) 표가 접히지 않고 연말 어림보다 먼저, 법인세 예상 표와 같은 줄 수로 나온다", () => {
     const h = opsHtml(m);
     expect(h).not.toContain("<details");
-    expect(h.indexOf("장부 기준</h4>")).toBeGreaterThan(0);
-    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf(`<h4 data-pg-with>연말 추정</h4>`));   // 지금까지와 연말 어림은 한 쪽에(2026-12-02 사용자)
+    expect(h.indexOf("결산 때 넣을 비용까지 반영</h4>")).toBeGreaterThan(0);
+    expect(h.indexOf("결산 때 넣을 비용까지 반영</h4>")).toBeLessThan(h.indexOf(`<h4 data-pg-with>연말 추정</h4>`));   // 지금까지와 연말 어림은 한 쪽에(2026-12-02 사용자)
     expect((h.match(/<tr/g) ?? []).length).toBe(2 * (m.now.steps.length + 1));
   });
 });
