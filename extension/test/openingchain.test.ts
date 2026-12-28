@@ -246,6 +246,18 @@ describe("위하고 거래처별 값 없이 해마다 이어지는 거래처별 
     put(all, "wehago_opening", "bsflist_01&gisu=4", "2028-01-06T00:00:00Z", listOf(2028));
     expect(new Map(all.wehago_opening_trade_prev!.parts["10800"]!.rows.map((r) => [`10800|${String(r.cd_trade).replace(/^0+/, "")}`, r.mn_tr]))).toEqual(new Map([...truth(2026)].filter(([k]) => k.startsWith("10800"))));
   });
+  it.each([["못 읽는 행이 있음", { mn_bungae1: "깨짐" }], ["차변 합과 대변 합이 다름", { mn_bungae1: 0 }]])("점검에서 못 쓴다고 본 분개장(%s)으로는 거래처별 값을 만들지 않고, 다음 해에도 모르는 것으로 둔다", (_, broken) => {
+    const all: Captures = {};
+    put(all, "wehago_journal_prev", jkey(2025, 1), "2026-02-01T00:00:00Z", [...journalOf(2025), { ...jr("20251215", "8", "10800", 7, 0, "00088", "라"), ...broken }, jr("20251215", "8", "41100", 0, 7)]);
+    put(all, "wehago_journal", jkey(2026, 2), "2026-12-30T00:00:00Z", journalOf(2026));
+    put(all, "wehago_opening", "bsflist_01&gisu=2", "2026-12-24T00:00:00Z", listOf(2026));
+    put(all, "wehago_opening", "bsflist_01&gisu=3", "2027-01-06T00:00:00Z", listOf(2027));
+    expect(all.wehago_opening_trade_prev!.parts).toEqual({});
+    put(all, "wehago_journal", jkey(2027, 3), "2027-12-30T00:00:00Z", journalOf(2027));
+    const r = got(all, "20271230");
+    expect([...r.map.keys()].filter((k) => k.startsWith("10800"))).toEqual(["10800|"]);
+    expect(alarms(r)).toEqual([]);
+  });
   it("앞 해 초 거래처별 값의 근거(재작년 분개장)를 늦게 고쳐 받으면, 그것으로 만든 값의 때도 늦어진다(클라우드의 옛 값에 밀리지 않게)", () => {
     const at = (when: string) => {
       const all: Captures = {};

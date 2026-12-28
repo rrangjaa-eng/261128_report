@@ -14,6 +14,7 @@ import type { Part } from "../profile";
 import { normalizeJournal, normDate, receivedDay, receivedLimit, yearEndMark, type RawRow } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
 import { balanceProfit } from "./profit";
+import { prevYearJournal } from "./prev";
 import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount } from "./accounts";
 /** 이월이익잉여금 묶음(375). */
 const RET = ACCOUNT_CODES.retained.prefixes[0];
@@ -148,7 +149,9 @@ function openingAt(y: string, open: ReturnType<typeof openingsByYear>, js: Map<s
   const got: YearOpening = { list, main, trades: own, held: own, carried: null };
   if (!j) return got;
   const before = openingAt(py, open, js), jRows = j.part.rows as RawRow[];
-  const chain = tradeChainOf(before.main && { rows: before.main.part.rows as RawRow[], trades: tradesOf(before.trades) }, !!main && openingPartGisu(main.key, main.part) === "2");
+  // 점검(prev.ts prevYearJournal)에서 못 쓴다고 본 분개장으로는 거래처별 값을 만들지 않는다: 빠진 행이 있는 채로 다음 해 시작 잔액이 되면 뒤에서는 드러나지 않는다.
+  const usable = !jRows.length || !!prevYearJournal(jRows, +y).lines;
+  const chain = !usable ? tradeChainOf(null, false) : tradeChainOf(before.main && { rows: before.main.part.rows as RawRow[], trades: tradesOf(before.trades) }, !!main && openingPartGisu(main.key, main.part) === "2");
   // 만든 값의 때 = 쓴 자료(앞 해 초기이월·거래처별 값까지) 중 가장 늦은 때(백업에서 되돌린 것은 되돌린 때: 합치기가 견주는 때와 같게).
   const used = [j, ...(before.main ? [before.main] : []), ...before.trades];
   const at = (...es: Entry[]) => [...used, ...es].map((e) => e.part.put || e.part.at).sort().at(-1)!;
@@ -157,13 +160,13 @@ function openingAt(y: string, open: ReturnType<typeof openingsByYear>, js: Map<s
   const canCarry = !!before.main && (isReal(before.main) || openingPartGisu(before.main.key, before.main.part) === "1");
   // 받아 둔 조각 = 받은 것 + 사이트가 계산해 둔 것 중 앞 해 초 거래처별 잔액을 이제 몰라 다시 셀 수 없는 것.
   const held = own.filter((e) => !bySite(e) || !isKnown(chain, tradePartCode(e.key, e.part) ?? ""));
-  const recount = bySite(main ?? j) && canCarry && !held.length;   // 계정 금액도 사이트가 센 것이면 통째로 다시 센다
+  const recount = bySite(main ?? j) && canCarry && usable && !held.length;   // 계정 금액도 사이트가 센 것이면 통째로 다시 센다
   if (isReal(main) && !recount) {
-    const made = ledgerTrades(main!.part.rows as RawRow[], normalizeJournal(jRows).lines, tradesOf(held), chain);
+    const made = ledgerTrades(main!.part.rows as RawRow[], usable ? normalizeJournal(jRows).lines : [], tradesOf(held), chain);
     return { ...got, held, trades: [...held.filter((e) => !made.has(tradePartCode(e.key, e.part) ?? "")), ...tradeEntries(made, at(main!), `${py}년 초 거래처별 잔액 + ${py}년 전표`)] };
   }
   if (!before.main || !canCarry) return got;
-  const carried = carryForward(before.main.part.rows as RawRow[], jRows, chain), when = at(), 근거 = `${py}년 초기이월 + ${py}년 전표`;
+  const all = carryForward(before.main.part.rows as RawRow[], jRows, chain), carried = usable ? all : { whole: all.whole, opening: all.whole, trades: new Map<string, RawRow[]>() }, when = at(), 근거 = `${py}년 초기이월 + ${py}년 전표`;
   const made = siteEntry(`bsflist_01&gisu=site-${y}`, when, carried.whole, { 근거 });
   return { list: [made], main: made, trades: tradeEntries(carried.trades, when, 근거), held: [], carried };
 }
