@@ -51,6 +51,12 @@ describe("applyOldProjects", () => {
     expect(chk.rows!.map((r) => [r.코드, r.상태])).toEqual([
       ["003", "예전 목록에 같은 코드가 둘 이상(붙이지 않음)"], ["009", "예전 목록에 없음"], ["002", "장부 매출과 예전 계산서 금액이 다름"]]);
   });
+  it("해를 두 번 넘긴 프로젝트는 재작년 매출까지 더해 예전 계산서와 견주고, 재작년에만 있는 코드는 늘리지 않는다", () => {
+    const older = [L("20241220", "40100", 0, 40, "001"), L("20241220", "40100", 0, 5, "777")], full = [old("001", "봄", "150", "150", "90"), ...["002", "003", "009"].map((c) => old(c, c, "1", "1", "1"))].map(oldProjectRow);
+    const chk = applyOldProjects(projectResults(lines, cur, [], "20261130", prev, {}, undefined, undefined, older), full, cur, lines, prev, older);
+    expect(chk.rows!.map((r) => r.코드)).toEqual(["002", "003", "009"]);   // 001 은 110 + 40 = 계산서 150
+    expect(chk.detail).toContain("4/4");
+  });
   it("올린 자료가 없으면 아무것도 바꾸지 않고 '모름'", () => {
     const res = projectResults(lines, cur, [], "20261130", prev);
     expect(applyOldProjects(res, null, cur, lines, prev).status).toBe("unknown");

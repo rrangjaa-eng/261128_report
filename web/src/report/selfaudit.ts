@@ -340,7 +340,7 @@ if (mm) {
     ok(t2, "원인별 금액 합 = 차이(프로젝트마다, 원 단위)", bad.length === 0, `${cnt(gp.rows.length)}개 중 불일치 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
     const byId = new Map(ps.map((p) => [p.id, p]));
     const off = gp.rows.filter((r) => { const p = byId.get(r.id); return !p || !eq(ledgerRevenue(p) - ledgerCost(p), r.bProfit, 0.5); });
-    ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년분 포함)", off.length === 0, `불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
+    ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(재작년·작년분 포함)", off.length === 0, `불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
     ok(t2, "인트라넷 이익 = 견적 − 실행가 = 프로젝트 표 계약·실행가", gp.rows.every((r) => { const p = byId.get(r.id); return !!p && eq(p.planRevenue, r.quote, 0.5) && eq(p.planCost, r.budget, 0.5) && eq(r.quote - r.budget, r.iProfit, 0.5); }));
   }
   if (m.invoiceGap) {

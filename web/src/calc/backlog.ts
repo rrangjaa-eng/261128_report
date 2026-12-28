@@ -12,7 +12,7 @@ export interface BacklogRow {
   code: string; name: string; teamId: string; team: string;
   /** 인트라넷 견적금액(없으면 사전견적), 부가세 뺀 공급가액. */
   quote: Won;
-  /** 장부 매출(공급가액): 올해 + 해를 넘긴 프로젝트의 작년 몫. */
+  /** 장부 매출(공급가액): 올해 + 해를 넘긴 프로젝트의 재작년·작년 몫. */
   revenue: Won;
   /** 남은 수주 = max(0, 견적 − 장부 매출). */
   remain: Won;
@@ -64,7 +64,7 @@ export function backlog(m: Pick<ReportModel, "projects" | "teams">): Backlog {
   return {
     teams, doneCount, noQuoteCount, overCount,
     total: { quote: sum("quote"), revenue: sum("revenue"), remain: sum("remain"), over: sum("over"), count: teams.reduce((s, t) => s + t.rows.length, 0) },
-    how: howRows(["남은 수주", "인트라넷 견적 − 장부 매출"], ["인트라넷 견적", "견적금액, 없으면 사전견적(부가세 제외)"], ["장부 매출", "분개장 매출 공급가액. 해를 넘긴 프로젝트는 작년분 포함"], ["연결 기준", "프로젝트 번호(코드)"], ["진행률", "장부 매출 ÷ 견적"],
+    how: howRows(["남은 수주", "인트라넷 견적 − 장부 매출"], ["인트라넷 견적", "견적금액, 없으면 사전견적(부가세 제외)"], ["장부 매출", "분개장 매출 공급가액. 해를 넘긴 프로젝트는 재작년·작년분 포함"], ["연결 기준", "프로젝트 번호(코드)"], ["진행률", "장부 매출 ÷ 견적"],
       ["견적을 넘은 매출", "남은 수주는 0으로 보고 초과분을 따로 적음"], ["제외", `완료된 프로젝트 ${cnt(doneCount)}개, 견적이 없는 프로젝트 ${cnt(noQuoteCount)}개`], ["쓰임", "참고용. 견적은 확정 매출이 아니라 자금 전망·대표 보고에 반영하지 않음"]),
   };
 }

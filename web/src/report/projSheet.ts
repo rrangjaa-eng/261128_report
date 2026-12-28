@@ -26,7 +26,7 @@ const PROJ_HOW: How = [
   ["남은 예산", "예산 − 사용액 − 요청", "완료된 프로젝트는 0"],
   ["자금 전망", "남은 예산에 부가세를 더해 「예상」 지출로 따로 넣음", "팀장 승인(정산 끝)이 난 프로젝트는 넣지 않음"],
   ["수익률", "(장부 매출 − 장부 원가) ÷ 장부 매출", "장부 매출이나 장부 원가가 아직 없으면 —"],
-  ["장부 금액", "위하고 장부의 프로젝트 행", "해를 넘긴 프로젝트는 작년분 포함"],
+  ["장부 금액", "위하고 장부의 프로젝트 행", "해를 넘긴 프로젝트는 재작년·작년분 포함"],
   ["전표 부호", "매출 +, 원가 −", "합계가 지금까지 이익"],
   ["보이는 프로젝트", "인트라넷 목록에서 팀장 승인까지 완료된 것만"],
 ];
@@ -34,7 +34,7 @@ const PROJ_HOW: How = [
 const GAP_HOW: How = [
   ["기준", "장부", "인트라넷 이익은 대어 보는 값으로만 쓰고 보고 숫자에는 반영하지 않음"],
   ["인트라넷 이익", "견적금액 − 실행가", "견적금액이 없으면 사전견적"],
-  ["장부 이익", "장부 매출 − 장부 원가", "프로젝트 코드가 붙은 행, 해를 넘긴 것은 작년분 포함"],
+  ["장부 이익", "장부 매출 − 장부 원가", "프로젝트 코드가 붙은 행, 해를 넘긴 것은 재작년·작년분 포함"],
   ["= 이익 차이", "장부 이익 − 인트라넷 이익", "+면 장부 이익이 더 큼"],
   ["원인별 금액", "차이를 원인마다 나눔", "모두 더하면 차이와 원 단위로 같음"],
   ["지급 요청", "같은 프로젝트 코드·금액의 원가 전표가 없는 것만", "부가세를 뺀(÷1.1) 금액으로, 원가 차이가 남는 만큼만"],
@@ -255,7 +255,7 @@ function prevTable(m: ReportModel, pv: NonNullable<ReportModel["projectsPrev"]>,
     const { x, rate } = q, ref = `${key}-${x.id}`, ev = evRow(m, ref, 1);
     const attrs = ` id="r-${esc(ref)}" data-code="${esc(x.code)}"${ftAttrs({ k: [...(loss(q) ? ["loss"] : []), ...(low(q) ? ["low"] : []), ...(x.carried ? ["carried"] : [])], q: `${x.name} ${x.code} ${x.client} ${x.team}`,
       s: { name: x.name, team: x.team, rev: x.revenue, cost: x.cost, rate, quote: x.quote, bud: x.budget }, by: { team: x.team ? `1|${x.team}` : "2|팀 없음", client: clientKey(x.client) } })}`;
-    const more = `${howTable(howRows(["프로젝트", [x.code, x.client].filter(Boolean).join(" · ")], ["견적", amt(x.quote)], ["예산", amt(x.budget)], !!x.carried && [`${thisYear}년 장부에도 있음`, key === "projp" ? "올해 표에는 작년분까지 더해 나옴" : "올해 표에는 작년분까지만 더해 재작년분은 없음"]))}<div class="cs-calc">${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">장부 전표가 없습니다.</p>`}</div>`;
+    const more = `${howTable(howRows(["프로젝트", [x.code, x.client].filter(Boolean).join(" · ")], ["견적", amt(x.quote)], ["예산", amt(x.budget)], !!x.carried && [`${thisYear}년 장부에도 있음`, "올해 표에는 이 해 몫까지 더해 나옴"]))}<div class="cs-calc">${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">장부 전표가 없습니다.</p>`}</div>`;
     return pair(esc(ref), `<td>${caret(esc(x.name), esc(ref))}${sub(x.code)}</td><td data-l="팀">${esc(x.team || "—")}</td>${nTd("장부 매출", amt(x.revenue))}${nTd("장부 원가", amt(x.cost))}${nTd("장부 이익", amt(x.revenue - x.cost), " tot")}${nTd("수익률", pctPt(rate), loss(q) ? " bad" : "")}${nTd("견적", amt(x.quote))}${nTd("예산", amt(x.budget))}`, 8, more, attrs, "kid");
   }).join("");
   const sums = `<td></td>${sumTd("장부 매출", "rev")}${sumTd("장부 원가", "cost")}<td class="n tot" data-l="장부 이익" data-ft-less="rev,cost"></td><td class="n" data-l="수익률" data-ft-margin="rev,cost"></td>${sumTd("견적", "quote", "", " data-ft-known")}${sumTd("예산", "bud", "", " data-ft-known")}`;
@@ -284,7 +284,7 @@ ${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c
   ["판관비", "인트라넷 이익에는 없고 회사 영업이익에서는 더 뺌", "급여·사무실·공통 경비. 장부가 다 맞아도 인트라넷 이익이 늘 더 큼. 금액은 「매출·이익」에"],
   ["프로젝트 코드가 없는 원가", un.cost, "회사 전체에만 있고 프로젝트별 이익에서는 빠짐"],
   ["프로젝트 코드가 없는 매출", un.revenue, `원가와 합쳐 ${cnt(un.lines)}행. 위하고에서 프로젝트를 반영하면 다음 수집부터 이어짐`],
-  ["기간", "인트라넷은 프로젝트 전체, 장부는 전표 날짜의 해", "해를 넘긴 프로젝트는 작년 분개장분을 더해 비교"],
+  ["기간", "인트라넷은 프로젝트 전체, 장부는 전표 날짜의 해", "해를 넘긴 프로젝트는 받아 둔 재작년·작년 장부를 더해 비교"],
   ["장부에만 있는 손익", "프로젝트가 아닌 매출·원가, 감가상각, 이자", "인트라넷에 없음"],
 ))}</div>` });
     if (g.uncompared.length) xs.push({ x: "pj-un", label: "비교하지 않은 프로젝트", text: `${cnt(g.uncompared.length)}개. 행사 시작 전이거나 견적·전표가 없는 것입니다.`, body: `<ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul>` });
@@ -307,7 +307,7 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
   const spans: Span[] = [
     { k: "d", name: "이익이 다른 곳", title: "월간 보고에 들어가는 프로젝트 이익 차이", lead: lead + bad, html: g ? gapTable(rep, g, m) : `<p class="meta">인트라넷 프로젝트 목록이 없어 비교하지 못했습니다.</p>` },
     ...invSpan(m),
-    { k: "all", name: "전체 표", title: `${m.asOf.slice(0, 4)}년 프로젝트 ${cnt(n)}개`, lead: "견적·실행가는 인트라넷, 매출·원가는 장부 값입니다. 해를 넘긴 프로젝트는 작년분까지 더했습니다.", html: allTable(m) },
+    { k: "all", name: "전체 표", title: `${m.asOf.slice(0, 4)}년 프로젝트 ${cnt(n)}개`, lead: "견적·실행가는 인트라넷, 매출·원가는 장부 값입니다. 해를 넘긴 프로젝트는 재작년·작년분까지 더했습니다.", html: allTable(m) },
     ...pastTables(m).map(({ k, key, pv }): Span => ({ k, name: `${pv.year}년`, title: `${pv.year}년 프로젝트`, ...prevTable(m, pv, key) })),
     { k: "etc", name: "원인·팀 목표", title: "원인별로 모아 보기와 팀 목표", lead: "차이를 원인별로 모은 표, 팀 목표 넣기, 진행 단계와 수주 잔고입니다.", html: lower(m) },
   ];

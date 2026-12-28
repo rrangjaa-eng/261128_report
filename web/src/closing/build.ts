@@ -27,7 +27,7 @@ import { employeesFrom, shareholdersFrom, shareholderRowOf, shareholderRows, OWN
 export interface ShareholderField { id: string; saved: boolean; name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
 import { isCode } from "../calc/accounts";
 import type { PriorReturn, UseMode } from "./credits";
-import { coversMonths, joinYears, prevYearJournal } from "../calc/prev";
+import { coversMonths, joinYears, prev2YearJournal, prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
 import { judgeCredits, foundedOf, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
@@ -262,9 +262,10 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   // 1월처럼 끝난 달이 없어도(closedOnly false) 기준일까지 장부로 남은 달을 예상한다(사용자 카드 2026-12-17: 며칠 치를 12달로 늘리지 않음).
   if (projects.length) {
     // 거래처 연결은 대표 보고와 같은 한 곳에서(본인이 이은 것 + 저절로 이은 것, calc/tradelinks.ts, 사용자 카드 2026-12-16·25).
+    const older = prev2YearJournal(inp.prev2JournalRows, prev, st.year).lines;   // 재작년 장부: 세 해에 걸친 프로젝트의 매출·원가(대표 보고와 같게)
     const pays = inp.paymentRows ?? [], { links } = tradeLinksFor({ payments: pays, projects, lines, prevLines: prev.lines, plan: planItems(c).items, links: ext.fixes?.trades ?? {}, year: st.year });
-    res = projectResults(lines, projects, pays, st.to, prev.lines, links);
-    applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);
+    res = projectResults(lines, projects, pays, st.to, prev.lines, links, undefined, undefined, older);
+    applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines, older);
     budgetRows = budgetOutlook(res, projects, st.to).projects;
   }
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.

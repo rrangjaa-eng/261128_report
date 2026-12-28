@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { buildOwn } from "./fromCalc";
 import { caps, j } from "./judge.test.data";
+import { ledgerRevenue } from "./derive";
 import { auditAll, evidenceOffScreen } from "./selfaudit";
 
 /** [P1] 장부 매출 500원. [P2] 는 행사 시작 전이고 매출 전표가 [P1] 이 아닌 제 코드로 90원만 있다. */
@@ -69,5 +70,12 @@ describe("계산서가 다른 곳", () => {
     const c = caps(); Object.assign(c.intranet_projects!.parts.p!.rows[0] as object, bill); c.wehago_journal!.parts.a!.rows.push(...adv("20261120", "8", 70, "[W1][P1] 행사"));
     const r = auditAll(c, "20261201")!.find((x) => x.rule.startsWith("근거 전표 합 = 장부 매출 + 선수금"))!;
     expect(r.status).toBe("통과"); expect(r.detail).toMatch(/^1곳 중 불일치 0/);
+  });
+  it("「이익이 다른 곳」·「전체 표」도 같은 재작년 장부를 더한다: 전체 표의 장부 매출 = 계산서 비교의 장부 매출", () => {
+    const rev = (d: string, amt: number) => [j(d, "1", "1", "10800", "외상매출금", amt, 0, "1", "A", "[W1][P1] 행사"), j(d, "1", "2", "40100", "용역매출", 0, amt, "1", "A", "[W1][P1] 행사")];
+    const m = built((c) => { (c.intranet_projects!.parts.p!.rows[0] as Record<string, string>).계산서 = "1"; book(c, "wehago_journal_prev", rev("20251210", 200)); book(c, "wehago_journal_prev2", rev("20241210", 100)); });
+    const p = m.projects.find((x) => x.id === m.invoiceGap!.rows[0]!.id)!;
+    expect(p.prior!.revenue).toBe(300); expect(ledgerRevenue(p)).toBe(m.invoiceGap!.rows[0]!.revenue);
+    const g = m.profitGap?.rows.find((r) => r.code === "P1"); if (g) expect(g.revenue).toBe(ledgerRevenue(p));
   });
 });

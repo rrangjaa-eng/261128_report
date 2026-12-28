@@ -59,7 +59,7 @@ export const STALL_KINDS: Record<StallKind, { label: string; plain: string; todo
   },
 };
 
-/** 단계 판단에 넣는 프로젝트 한 건. revenue·cost 는 장부 값 그대로(작년 분개장이 있으면 작년 몫 포함 = ProjectResult.whole). */
+/** 단계 판단에 넣는 프로젝트 한 건. revenue·cost 는 장부 값 그대로(재작년·작년 분개장이 있으면 그 몫 포함 = ProjectResult.whole). */
 export interface StageProject {
   code: string; name: string; team: string;
   /** 인트라넷 견적금액(없으면 사전견적). 모르면 null. */
@@ -177,7 +177,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
   const byStage = STAGE_ORDER.map((stage) => ({ stage, n: rows.filter((r) => r.stage === stage).length })).filter((x) => x.n);
   const excludedDone = includeDone ? 0 : projects.length - kept.length;
   const how = howRows(["매출 발행", "장부 매출(매출 계정, 프로젝트 코드가 붙은 행의 대변 − 차변)이 있음"], ["원가 발생", "장부 매출은 없고 장부 원가가 있음"], ["지급요청만 있음", "장부 매출·원가는 없고 지급요청이 있음"], ["견적만 있음", "인트라넷 견적만 있음. 날짜 근거가 없어 며칠째인지 알 수 없음"],
-    ["장부 매출·원가", "위하고 장부 값 그대로. 작년 분개장이 있으면 작년분 포함"], ["입금 완료", "반영하지 않음. 입금 전표는 거래처코드로만 이어져 프로젝트를 알 수 없음"],
+    ["장부 매출·원가", "위하고 장부 값 그대로. 재작년·작년 분개장이 있으면 그 몫까지 포함"], ["입금 완료", "반영하지 않음. 입금 전표는 거래처코드로만 이어져 프로젝트를 알 수 없음"],
     ["마지막 움직임", "마지막 장부 전표일과 마지막 지급요청의 지급 날(지급예정일·지급요청일, 없으면 등록일) 중 늦은 날"], ["멈춘 날", `장부일 ${iso(asOf)} − 마지막 움직임`, "오늘로 세면 장부가 늦는 만큼 늘어나므로 장부일로 셈"],
     ["멈춤 기준", `${stallDays}일 이상`], ...STALL_DAYS_WHY, ["잠정 구간", `마지막 움직임이 ${iso(fromDay)} 이후(당월·전월)면 날 수와 관계없이 멈춤으로 보지 않음`], ["예산 넘음", "기준으로 쓰지 않음"],
     ["완료된 프로젝트", includeDone ? "반영함" : `관리팀·대표 승인 또는 예전 인트라넷 ${cnt(excludedDone)}개는 제외`]);

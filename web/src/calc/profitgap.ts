@@ -41,7 +41,7 @@ export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: str
 export interface GapRow {
   code: string; name: string;
   quote: number; budget: number;
-  /** 장부 매출·원가(작년 몫 포함, 작년 분개장이 없으면 올해만). */
+  /** 장부 매출·원가(재작년·작년 몫 포함, 작년 분개장이 없으면 올해만). */
   revenue: number; cost: number;
   iProfit: number; bProfit: number; diff: number;
   parts: { key: GapCause; amount: number }[];

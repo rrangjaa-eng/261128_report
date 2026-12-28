@@ -98,15 +98,15 @@ export interface ProjectResult {
   teamCode: string | null; team: string;
   /** revenue·cost·profit·rate 는 올해 분개장만(전사 합과 맞춰 보는 숫자). */
   revenue: number; cost: number; profit: number; rate: number | null;
-  /** 작년 분개장에 있는 이 프로젝트의 매출·원가(해를 넘긴 프로젝트). 작년 분개장을 안 넘기면 null(모름). */
+  /** 앞선 해(작년, 받아 둔 재작년) 분개장에 있는 이 프로젝트의 매출·원가(해를 넘긴 프로젝트). 작년 분개장을 안 넘기면 null(모름). */
   prior: { revenue: number; cost: number; evidence: string[] } | null;
-  /** 프로젝트 전체(작년 + 올해). 작년 분개장이 없으면 올해 숫자와 같다. 수익률·실행가 대비는 이 숫자로 본다. */
+  /** 프로젝트 전체(재작년 + 작년 + 올해). 작년 분개장이 없으면 올해 숫자와 같다. 수익률·실행가 대비는 이 숫자로 본다. */
   whole: { revenue: number; cost: number; profit: number; rate: number | null };
   /** whole 과 같되 올해 몫은 asOf(오늘)까지만. 남은 예산(자금 전망)의 바탕 — 잔액·예상은 오늘 기준(사용자 카드 2026-12-17). plTo 가 없으면 whole 과 같다. */
   wholeToday: { revenue: number; cost: number };
-  /** unbilled = 계산서 안 낸 매출(견적 − 장부 매출 전부(작년 몫 포함)). 견적이 없으면 null. 결산 남은 달 예상·대표 보고 「계산서 낼 것」·프로젝트 단계가 이 한 값을 쓴다(문턱만 화면별, 중복 계산 묶음 8). */
+  /** unbilled = 계산서 안 낸 매출(견적 − 장부 매출 전부(앞선 해 몫 포함)). 견적이 없으면 null. 결산 남은 달 예상·대표 보고 「계산서 낼 것」·프로젝트 단계가 이 한 값을 쓴다(문턱만 화면별, 중복 계산 묶음 8). */
   plan: { quote: number | null; budget: number | null; profit: number | null; rate: number | null; unbilled: number | null };
-  /** 확정 원가(작년 + 올해) ÷ 실행가. 실행가를 모르면 null. */
+  /** 확정 원가(재작년 + 작년 + 올해) ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
   /** 장부에 아직 없는 지급 요청. items = 요청마다 금액(부가세 포함 원문)·예정일(지급예정일, 없으면 지급요청일, 둘 다 없으면 null)·거래처. */
   pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string; /** 등록일 */ reg?: string | null;
@@ -156,12 +156,14 @@ export interface ProjectResults {
  * asOf(포함)까지 분개장 줄로 프로젝트별 확정 매출(매출 계정)·원가(accounts.ts isCost). 판관비는 프로젝트 원가가 아님.
  * 지급 요청이 이미 장부에 있는지: 파트너 이름으로 분개장 이름→거래처코드 표에서 코드를 찾고(여럿이면 확인 필요), 같은 프로젝트의 원가 줄 중 그 코드이고 금액이 요청액 또는 요청액÷1.1(부가세 뺌, 반올림)과 같은 줄.
  * prevLines(작년 분개장, 있으면): 올해 목록에 있는 프로젝트의 작년 매출·원가를 prior·whole 에 더한다. 올해 숫자(revenue·cost)와 전사 합 점검에는 넣지 않는다.
- * 작년에만 있고 올해 줄도 인트라넷 목록에도 없는 프로젝트는 만들지 않는다. 지급 요청이 작년 장부에 이미 있는지도 함께 본다.
+ * olderLines(재작년 분개장, 있으면): 세 해에 걸친 프로젝트의 매출·원가를 prior·whole 에 함께 더하고 선급금도 이어 센다(사용자 카드 2026-12-28 「함께 고치기」).
+ *   지급 요청 맞추기에는 쓰지 않는다(요청 목록은 올해 앞뒤 한 해뿐이라, 재작년의 같은 금액 줄은 후보만 늘려 못 고르게 한다).
+ * 앞선 해에만 있고 올해 줄도 인트라넷 목록에도 없는 프로젝트는 만들지 않는다. 지급 요청이 작년 장부에 이미 있는지도 함께 본다.
  * 장부 줄 하나는 요청 하나에만 맞춘다. 후보가 둘 이상이면 맞추지 않고 ambiguous(확인 필요). 점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가(따로 셈).
  * plTo(asOf 뒤, 그해 안): 손익 숫자(revenue·cost·profit·rate·근거·미지정·전사 합)는 그날까지 넣은 전표 전부(사용자 카드 2026-12-17: 보고·결산 손익 = 넣은 전표 전부).
- *   whole(작년+올해)도 그날까지. 남은 예산(자금 전망)은 wholeToday(asOf 까지), 지급 요청 맞추기도 asOf 까지 그대로(잔액·예상은 오늘 기준).
+ *   whole(재작년+작년+올해)도 그날까지. 남은 예산(자금 전망)은 wholeToday(asOf 까지), 지급 요청 맞추기도 asOf 까지 그대로(잔액·예상은 오늘 기준).
  */
-export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}, plTo?: string, prepaid?: Prepaid): ProjectResults {
+export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}, plTo?: string, prepaid?: Prepaid, olderLines: JournalLine[] | null = null): ProjectResults {
   const to = plTo && plTo > asOf ? plTo : asOf;
   const local = withholdOf(+asOf.slice(0, 4));   // 원천징수 맞추기의 세율·개인지방소득세 비율(기준일 해 기준표, 한 번만 읽음)
   const toNow = new Map<string, { revenue: number; cost: number }>();   // asOf 까지 올해 몫(whole 바탕)
@@ -207,19 +209,19 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
 
   for (const [r, d] of depts) if (d.size === 1) { const [c, n] = [...d.entries()][0]!; r.teamCode = c; r.team = n; }
 
-  // 작년 분개장: 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만.
-  for (const x of plRows(prevLines ?? [])) {
+  // 앞선 해 분개장(재작년·작년): 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만. 요청의 짝 후보(costLines)는 작년 줄만.
+  for (const [ls, match] of [[prevLines && olderLines, false], [prevLines, true]] as const) for (const x of plRows(ls ?? [])) {
     const l = x.line;
     if (!l.projectCode || !by.has(l.projectCode) || (x.sec !== "매출" && x.sec !== "원가")) continue;
     const pr = by.get(l.projectCode)!.prior!;
     if (x.sec === "매출") pr.revenue += x.v;
-    else { pr.cost += x.v; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
+    else { pr.cost += x.v; if (match) (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
     pr.evidence.push(lineId(l));
   }
 
   // 선급금: 아직 원가로 대체되지 않은 것은 이미 낸 지출이다. 지급요청과 잇는 장부 줄 후보에 넣고(같은 열쇠: 프로젝트 코드 + 금액),
   // 남은 예산의 쓴 금액에 더한다(budget.ts). 원가·수익률에는 넣지 않는다(장부 원가만). 같은 지출은 어디 있든 한 번만(사용자 2026-12-17).
-  const pre = prepaid ?? prepayments([...(prevLines ?? []), ...lines], asOf);
+  const pre = prepaid ?? prepayments([...(olderLines ?? []), ...(prevLines ?? []), ...lines], asOf);
   const preLines = new Map<string, JournalLine[]>();
   for (const p of pre.open) {
     const code = p.line.projectCode;
