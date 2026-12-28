@@ -36,7 +36,7 @@ export async function uploadFiles(files: FileLike[], store: Store, read: Reader 
 }
 
 /** el 에 끌어다 놓은 파일을 받는다(파일을 끌 때만). area 를 넓히면 그 안 어디에 놓아도 받고, 표시는 el 에 한다. el 이 안 보이면 받지 않는다. */
-function takeDrop(el: HTMLElement, take: (files: File[]) => unknown, area: HTMLElement = el): void {
+export function takeDrop(el: HTMLElement, take: (files: File[]) => unknown, area: HTMLElement = el): void {
   const mine = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && el.offsetParent !== null;
   area.addEventListener("dragover", (e) => { if (!mine(e)) return; e.preventDefault(); el.classList.add("is-over"); });
   area.addEventListener("dragleave", (e) => { if (!area.contains(e.relatedTarget as Node | null)) el.classList.remove("is-over"); });

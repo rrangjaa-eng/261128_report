@@ -2,6 +2,8 @@
 
 /** 서울 시각을 UTC 꼴로 적은 글 "YYYY-MM-DDTHH:MM:SS.sssZ"(앞 23자까지 서울 날짜·시각). */
 export const seoulStamp = (now) => new Date(now.getTime() + 9 * 3600 * 1000).toISOString();
+/** 버킷 파일 이름에 쓰는 서울 시각 "YYYY-MM-DDTHH-MM-SS-sss". */
+export const seoulFileStamp = (now) => seoulStamp(now).slice(0, 23).replace(/[:.]/g, "-");
 /** 서울 날짜 "YYYY-MM-DD". */
 export const seoulIso = (now) => seoulStamp(now).slice(0, 10);
 /** 서울 날짜 "YYYYMMDD". */
