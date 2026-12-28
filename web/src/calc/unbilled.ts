@@ -16,6 +16,8 @@ export interface InvoiceAnswer { answer: "more" | "done"; sig: string; at: strin
 export const INVOICE_ANSWERS: Record<InvoiceAnswer["answer"], string> = { more: "더 끊을 것", done: "이 금액으로 끝났음" };
 /** 답이 맞는 금액. 견적이나 장부 매출이 바뀌면 답을 쓰지 않고 다시 묻는다. */
 export const invoiceSig = (x: { quote: number | null; revenue: number }) => `${x.quote ? Math.round(x.quote) : ""}|${Math.round(x.revenue)}`;
+/** 지금 금액에 맞는 답(없거나 금액이 바뀌었으면 null). 첫 화면·보고서 판정과 결산의 남은 매출이 이 한 곳을 읽는다. */
+export const validAnswer = (a: InvoiceAnswer | undefined, x: { quote: number | null; revenue: number }) => (a && a.sig === invoiceSig(x) ? a : null);
 export interface InvoiceFacts {
   /** 인트라넷 목록에 있는 프로젝트인지. 장부에만 있으면 견적을 모른다. */
   known: boolean;
@@ -34,7 +36,7 @@ export function judgeInvoice(x: InvoiceFacts): Verdict {
   if (!x.known) return unsure("not-listed", "인트라넷 목록에 없어 견적을 알 수 없습니다.");
   if (!x.quote && x.revenue > 0) return unsure("no-quote", "인트라넷 견적이 없어 매출이 다 끊겼는지 알 수 없습니다.");
   if (x.rest !== null && x.rest <= INVOICE_SLACK) return done("enough", "장부 매출이 견적과 맞습니다(10만 원 안).");
-  const said = x.answer && x.answer.sig === invoiceSig(x) ? x.answer : null;
+  const said = validAnswer(x.answer, x);
   if (said?.answer === "done") return done("inv-done", "이 금액으로 끝났다고 답했습니다.");
   if (!x.eventDate) return unsure("no-event", "행사일을 알 수 없습니다.");
   if (x.eventDate >= x.asOf) return watch("before", "행사가 아직 끝나지 않았습니다.");

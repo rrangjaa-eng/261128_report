@@ -671,7 +671,7 @@ function goalAnnex(m: ReportModel): { title: string; body: string }[] {
   if (!o && !chart) return [];
   const p = (b: string, t: string) => `<p class="plain"><b>${b}</b>: ${t}</p>`;
   const basis = o && p("확정", `장부에 반영된 매출·영업이익(${dot(toIso(o.basis))} 전표 기준).`) +
-    p("확보", "인트라넷에 등록된 프로젝트의 잔여 매출(견적 − 장부 매출)과 잔여 원가, 잔여 판관비. 결산·세금 화면의 연말 추정과 같은 값. 미등록 수주는 제외.") +
+    p("확보", "인트라넷에 등록된 프로젝트의 잔여 매출(견적 − 장부 매출)과 잔여 원가, 잔여 판관비. 결산·세금 화면의 연말 추정과 같은 값. 미등록 수주는 제외. 정산이 끝난 프로젝트의 잔여 매출도 제외.") +
     p("연말 전망", "확정 + 확보.");
   if (!chart) return [{ title: "연말 전망 산출 기준", body: basis! }];
   return [basis ? { title: "팀별 달성률 및 연말 전망 산출 기준", body: subs([["팀별 매출 목표 달성률", chart], ["연말 전망 산출 기준", basis]]) } : { title: "팀별 달성률", body: chart }];

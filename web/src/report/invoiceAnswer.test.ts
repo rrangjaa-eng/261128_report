@@ -5,6 +5,7 @@ import { emptyFixes, FIXES_KEY, fixCount, readFixes, type CheckFixes } from "../
 import { adviceTodos, gapToJudge, projectGapTodos } from "../today";
 import { renderTodo } from "../todoSheet";
 import { gapNote } from "../summary";
+import { buildClosing } from "../closing/build";
 import { buildOwn } from "./fromCalc";
 import { monthCheck } from "./readiness";
 import { renderCeoWeek } from "./docs";
@@ -166,5 +167,25 @@ describe("지급요청일이 없는 오래된 요청", () => {
   it("지켜보는 요청은 번호로 구별한다", () => {
     const m = model(undefined, data({ pays: [{ ...pay, 지급요청일: "2026-12-30" }] }));
     expect(m.checks.find((c) => c.title === WATCHING)!.rows).toContainEqual(expect.objectContaining({ 분야: "지급 요청", 대상: "Z · 요청 1번" }));
+  });
+});
+
+describe("결산 연말 추정도 첫 화면의 계산서 답을 읽는다(사용자 카드 2026-12-28)", () => {
+  const open = () => data({ proj: { 팀장: "미승인" } });   // 팀장 승인이면 답이 없어도 빠진다(remaining.test)
+  const closing = (f: CheckFixes, c = open()) => buildClosing(c, {}, "20261201", { fixes: f })!;
+  it("첫 화면이 준 답 단추의 금액 그대로 저장하면 결산·올해 전망에서 함께 빠진다", () => {
+    const due = model(undefined, open()).monthSales.invoicesDue.find((x) => x.code === "P1")!;
+    const before = closing(emptyFixes()), after = closing(said("done", due.sig));
+    expect(before.remain.revenue).toBe(6 * M);
+    expect(after.remain.revenue).toBe(0);
+    expect(before.outlook.end.revenue - after.outlook.end.revenue).toBe(6 * M);
+    expect(closing(said("more", due.sig)).remain.revenue).toBe(6 * M);
+  });
+  it("기준일 뒤 날짜로 미리 넣은 매출이 있어도 두 화면의 답 금액이 같다", () => {
+    const c = open();
+    c.wehago_journal!.parts.a!.rows.push(j("20261215", "9", "1", "10800", "외상매출금", M, 0, "1", "A", "[W1][P1] 행사") as never, j("20261215", "9", "2", "40100", "용역매출", 0, M, "1", "A", "[W1][P1] 행사") as never);
+    const due = model(undefined, c).monthSales.invoicesDue.find((x) => x.code === "P1")!;
+    expect(closing(emptyFixes(), c).remain.revenue).toBe(5 * M);
+    expect(closing(said("done", due.sig), c).remain.revenue).toBe(0);
   });
 });
