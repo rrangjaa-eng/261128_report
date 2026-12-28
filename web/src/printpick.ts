@@ -47,7 +47,9 @@ export function sheetHtml(d: PaperDoc, date: string): string {
 
 // ───────── 화면의 표 읽기 ─────────
 
-const textOf = (e: Element | null | undefined) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
+const flat = (t: string) => t.replace(/\s+/g, " ").trim();
+/** 칸의 글. 화면에서 한 줄씩 나눈 칸(.ln, 세율 구간)은 종이에서도 한 줄씩. */
+const textOf = (e: Element | null | undefined): string => { const ln = Array.from(e?.querySelectorAll(".ln") ?? []); return ln.length ? ln.map((l) => flat(l.textContent ?? "")).join("\n") : flat(e?.textContent ?? ""); };
 /** 이름 칸: 단추나 첫 글만(아래 짧은 뜻과 코드는 화면에만). */
 function nameOf(cell: Element): string {
   const c = cell.cloneNode(true) as Element;

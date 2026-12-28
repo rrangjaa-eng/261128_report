@@ -57,13 +57,14 @@ function lawDoc(law: LawModel | undefined, busy = ""): Omit<ClosingDoc, "part" |
   if (!law) return { say: "세법 기준을 읽는 중입니다", sub: "", panes: [{ title: "세율과 한도", tip: "올해 세금 계산에 쓰는 기준입니다.", wide: true, noUnit: true, cols: [{ name: "올해" }], lines: [] }], more: [] };
   const by = new Map(splitSecs(renderLaw(law, busy)).map((s) => [s.id, s.html])), n = law.needs + law.credits.filter((c) => !c.ok && c.missing).length;
   const changed = law.rows.filter((r) => r.shown !== showRule(r.key, rule(r.key, law.year - 1).value));
+  const bands = (t: string) => t.split(" / ").join("\n");   // 세율 구간은 한 줄에 하나씩
   return {
     say: n ? `세율과 한도 ${cnt(n)}개를 확인해야 합니다` : `${law.year}년 세율과 한도를 모두 확인했습니다`,
     sub: changed.length ? `작년과 다른 것은 ${changed[0]!.label}${changed.length > 1 ? ` 등 ${cnt(changed.length)}개` : ""}입니다.` : "작년과 다른 값이 없습니다.",
     panes: [{
       title: "세율과 한도", tip: "올해 세금 계산에 쓰는 기준입니다. 작년과 다른 값을 견주어 보세요.", wide: true, noUnit: true,
-      cols: [{ name: `${law.year}년`, cls: "end" }, { name: `${law.year - 1}년`, cls: "pv m0" }, { name: "근거", cls: "x m0" }, { name: "확인", cls: "x" }],
-      lines: law.rows.map((r) => ({ id: `cl-law-r-${r.key}`, name: r.label, kind: "", v: [r.shown, showRule(r.key, rule(r.key, law.year - 1).value), r.article, r.status], body: (changed.includes(r) ? p(`작년과 다릅니다. ${law.year - 1}년 기준: ${showRule(r.key, rule(r.key, law.year - 1).value)}`) : "") + (r.note ? p(r.note) : "") })),
+      cols: [{ name: `${law.year}년`, cls: "end wn" }, { name: `${law.year - 1}년`, cls: "pv m0 wn" }, { name: "근거", cls: "x m0" }, { name: "확인", cls: "x" }],
+      lines: law.rows.map((r) => ({ id: `cl-law-r-${r.key}`, name: r.label, kind: "", v: [bands(r.shown), bands(showRule(r.key, rule(r.key, law.year - 1).value)), r.article, r.status], body: (changed.includes(r) ? p(`작년과 다릅니다. ${law.year - 1}년 기준: ${showRule(r.key, rule(r.key, law.year - 1).value)}`) : "") + (r.note ? p(r.note) : "") })),
     }],
     more: [
       more("law", "vals", "세율과 한도 확인하고 고치기", "세무사에게 확인한 값이나 바뀐 값은 여기서 적습니다.", by.get("c-lawvals") ?? "", n ? `${cnt(n)}개를 세무사나 조문으로 확인해야 합니다.` : ""),
@@ -198,7 +199,7 @@ function creditsDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
   const room = minTaxRoom(e);
   return {
     say: sum ? `올해 ${wonT(sum)}을 감면·공제받는 것으로 계산했습니다` : "올해 넣은 감면·공제가 없습니다",
-    sub: `받을 수 있는 것 ${count("해당")}, 조건을 답해야 하는 것 ${count("확인 필요")}, 해당 없음 ${count("해당 없음")}입니다.`,
+    sub: `받을 수 있는 것 ${count("해당")}, 조건을 답해야 하는 것 ${count("확인 필요")}, 조건을 갖추면 받는 것 ${count("조건 되면 가능")}, 해당 없음 ${count("해당 없음")}입니다.`,
     panes: [
       { title: "감면·공제 명세서", tip: "세금을 줄여 주는 제도마다 우리 회사가 해당하는지 본 결과입니다.", wide: true, cols: [{ name: "판정", cls: "x" }, { name: "올해", cls: "end" }, { name: "작년", cls: "pv" }],
         lines: [...VERDICTS.flatMap((v) => results.filter((r) => r.verdict === v).map(line)), { id: "cl-credits-sum", name: "감면·공제 합계", kind: "f", v: [null, sum, last.length ? last.reduce((a, b) => a + b, 0) : null] }] },
@@ -238,7 +239,7 @@ function cashDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
         C("total", "현금 증감", "t", Y.total, q?.total ?? null),
         C("end", "기말 현금", "f", cf.end, q ? cf.start : null, { tip: "지금 있는 현금", ...(cf.diff ? { need: `기말 잔액이 장부와 ${wonT(Math.abs(cf.diff))} 다릅니다.` } : {}) }),
       ] },
-      { title: "재무 상태 살핌", tip: "현금과 차입금이 무리 없는 수준인지 봅니다.", noUnit: true, cols: [{ name: "판단", cls: "x" }, { name: "올해", cls: "x" }],
+      { title: "재무 상태 살핌", tip: "현금과 차입금이 무리 없는 수준인지 봅니다.", noUnit: true, cols: [{ name: "판단", cls: "x" }, { name: "올해", cls: "x wt" }],
         lines: health(cf, m.soon).rows.map((r, i) => ({ id: `cl-cash-h${i}`, name: r.q, kind: "", v: [LEVEL[r.level], r.a] })) },
     ],
     more: [more("cash", "health", "재무 상태를 본 방법", "이익, 현금 만드는 힘, 갚을 능력을 함께 봅니다.", html("c-cash")), more("cash", "table", "달마다 보기", "이익과 현금이 다른 까닭과 달마다 오간 금액입니다.", html("현금흐름표")),
@@ -331,7 +332,7 @@ function payDoc(m: ClosingModel, t: TaxesModel | null | undefined, error = ""): 
       { title: "앞으로 낼 세금", tip: "낼 날이 빠른 순서입니다.", cols: [{ name: "낼 날", cls: "x" }, { name: "금액", cls: "end" }, { name: "상태", cls: "x" }],
         lines: [...t.due.map((d): DocLine => ({ id: `cl-pay-${d.id}`, name: d.label, kind: "", v: [toIso(d.date), d.amount, termShow(d.state)], tip: d.kind, body: p(d.how), ...(d.state === "확인 필요" ? { need: "자금계획에 같은 세금일 수 있는 줄이 있습니다." } : {}) })),
           ...(t.due.length ? [{ id: "cl-pay-sum", name: "합계", kind: "f" as const, v: [null, t.due.reduce((s, d) => s + (d.amount ?? 0), 0), null] }] : [])] },
-      { title: "올해 이미 낸 세금", tip: "장부에 적힌 납부 금액과 맞는지 함께 봅니다.", cols: [{ name: "낸 날", cls: "x" }, { name: "금액", cls: "end" }, { name: "대조", cls: "x" }],
+      { title: "이미 낸 세금", tip: "장부에 적힌 납부 금액과 맞는지 함께 봅니다.", cols: [{ name: "낸 날", cls: "x" }, { name: "금액", cls: "end" }, { name: "대조", cls: "x" }],
         lines: paid.map((v, i): DocLine => ({ id: `cl-pay-d${i}`, name: v.name, kind: "", v: [toIso(v.date), v.amount, v.note], body: p(v.how) })) },
     ],
     more: [

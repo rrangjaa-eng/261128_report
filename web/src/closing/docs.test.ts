@@ -83,6 +83,11 @@ describe("그 밖의 서류", () => {
   it("줄마다 숫자 칸 수가 머리칸과 같다", () => {
     for (const d of Object.values(D)) for (const p of d.panes) for (const l of p.lines) expect(l.v.length, `${p.title} ${l.name}`).toBe(p.cols.length);
   });
+  it("감면·공제: 위 글의 개수를 더하면 표의 줄 수(「조건 되면 가능」도 센다)", () => {
+    const d = D.credits, ns = [...d.sub.matchAll(/(\d+)개/g)].map((x) => Number(x[1]));
+    expect(ns).toHaveLength(4);
+    expect(ns.reduce((a, b) => a + b, 0)).toBe(d.panes[0]!.lines.length - 1);
+  });
   it("감면·공제: 살펴본 제도가 한 줄씩 빠짐없이", () => {
     const ls = pane("credits", "감면·공제 명세서").lines;
     for (const r of m.credits.results) expect(ls.filter((l) => l.name === r.name), r.name).toHaveLength(1);

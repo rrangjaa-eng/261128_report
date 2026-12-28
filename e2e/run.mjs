@@ -373,6 +373,8 @@ async function withExtension(vp) {
     if (names.size !== 10) problems.push(`전부: 항목 ${names.size}개(기대 10개)`);
     for (const x of all) if (x.over > 1) problems.push(`${x.name}: 종이를 ${x.over}px 넘침`);
     const label = await page.locator("[data-pp-go]").textContent();
+    const band = await page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4 tbody tr")].find((r) => r.cells[0].textContent === "법인세율 구간")?.cells[1].textContent.split("\n").length ?? 0);
+    if (band !== 4) problems.push(`종이의 법인세율 구간이 ${band}줄(기대 4줄, 구간마다 한 줄)`);
     if (label !== `${all.length}장 인쇄하기`) problems.push(`단추 「${label}」, 종이 ${all.length}장`);
     await page.locator("[data-pp-go]").click(); await page.waitForTimeout(200);
     const end = await page.evaluate(() => { const r = [window.__printed, !!document.querySelector("#print-sheet")]; window.print = window.__print; return r; });

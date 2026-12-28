@@ -9,6 +9,8 @@ import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
 import { taxForReport } from "../closing/schedule";
 import { renderClosing } from "../closing/sheet";
+import { PARTS } from "../closing/view";
+import { closingValues } from "../closing/values";
 import { groupOf } from "../closing/classify";
 import { parentCode } from "../calc/accounts";
 import { isCode } from "../calc/accounts";
@@ -359,7 +361,8 @@ tryR("대표 주간", () => (renderCeoWeek as any)(m, st));
 if (mm) tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
 tryR("대표 연간", () => (renderCeoYear as any)(m, st));
 for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
-for (const part of ["tax", "credits", "credit", "budget"]) tryR("결산-" + part, () => renderClosing(closing, { part: part as any }));
+const vals = closingValues(closing, closingAns);   // 사이트처럼 서류의 「쓴 값」과 「정한 값」 표까지 그린다
+for (const [part] of PARTS) tryR("결산-" + part, () => renderClosing(closing, { part, values: vals }));
 tryR("자료 점검", () => renderIntegrity(integ));
 if (opts.pagesOut) Object.assign(opts.pagesOut, pages);
 const ownIds = new Set([...Object.entries(pages)].filter(([k]) => k.startsWith("본인-")).flatMap(([, h]) => [...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1])));

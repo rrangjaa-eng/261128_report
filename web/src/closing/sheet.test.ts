@@ -43,6 +43,12 @@ describe("결산·세금 서류 화면", () => {
     for (const d of Object.values(docs)) for (const l of [...d.panes.flatMap((x) => x.lines), ...d.more]) expect(h.split(new RegExp(`(?:id|data-x)="${l.id}"`)).length - 1, l.id).toBe(1);
     for (const d of Object.values(docs)) for (const p of d.panes) for (const l of p.lines) for (const v of l.v) if (typeof v === "number") expect(rowOf(h, l.id), l.id).toContain(amt(v));
   });
+  it("세율 구간은 구간마다 한 줄, 줄 이름의 날짜는 가운데서 갈리지 않는다", () => {
+    const r = rowOf(h, "cl-law-r-법인세율");
+    expect(r.match(/<span class="ln">/g)!.length).toBeGreaterThanOrEqual(6);
+    expect(text(r)).not.toContain(" / ");
+    for (const x of part(h, "pay").matchAll(/<tr class="fs-[^>]*id="cl-pay-[^"]*">[\s\S]*?<\/tr>/g)) for (const d of x[0].match(/(.{17})\d{4}-\d{2}-\d{2}/g) ?? []) expect(d).toContain('class="nb">');
+  });
   it("입력 칸은 정한 값 한 장에만 있다(세법 값 확인은 세법 기준에)", () => {
     for (const p of PARTS7.filter((x) => x !== "law")) expect(part(h, p), p).not.toMatch(/<input|<select|<textarea/);
     for (const v of full.values) expect(h.includes(`data-set-value="${v.key}"`), v.key).toBe(true);

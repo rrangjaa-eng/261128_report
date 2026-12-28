@@ -18,9 +18,11 @@ export interface SheetView extends ClosingView { values?: ValueItem[]; vals?: Va
 
 // ───────── 그리기 ─────────
 
+/** 화면 글: 줄바꿈(\n)은 한 줄씩, 날짜는 가운데서 갈리지 않게. */
+const shown = (t: string): string => { const x = esc(t).replace(/\d{4}-\d{2}-\d{2}/g, '<span class="nb">$&</span>'); return x.includes("\n") ? x.split("\n").map((l) => `<span class="ln">${l}</span>`).join("") : x; };
 const cell = (v: Cell | undefined, c: DocCol): string => {
   const x = c.cls?.split(" ").includes("x"), neg = typeof v === "number" && v < 0;
-  return `<td class="${x ? "" : "n "}${c.cls ?? ""}${neg ? " neg" : ""}" data-l="${esc(c.name)}">${v == null || v === "" ? "—" : typeof v === "number" ? amt(v) : esc(v)}</td>`;
+  return `<td class="${x ? "" : "n "}${c.cls ?? ""}${neg ? " neg" : ""}" data-l="${esc(c.name)}">${v == null || v === "" ? "—" : typeof v === "number" ? amt(v) : shown(v)}</td>`;
 };
 /** 줄에 쓴 정한 값: 「이름: 지금 값」, 누르면 정한 값의 그 줄로. */
 function useHtml(keys: string[] | undefined, by: Map<string, ValueItem>): string {
@@ -31,10 +33,12 @@ function useHtml(keys: string[] | undefined, by: Map<string, ValueItem>): string
 function lineHtml(l: DocLine, cols: DocCol[], by: Map<string, ValueItem>): string {
   const body = (l.body ?? "") + useHtml(l.use, by), cls = `${l.kind ? `fs-${l.kind}` : "fs-n"}${l.need ? " nd" : ""}`, note = l.need ?? l.tip;
   const name = (label: string) => `<td>${label}${note ? `<small>${esc(note)}</small>` : ""}</td>${cols.map((c, i) => cell(l.v[i], c)).join("")}`;
-  return body ? pair(l.id, name(caret(esc(l.name), l.id)), cols.length + 1, `<div class="cs-calc cl-x">${body}</div>`, "", cls) : `<tr class="${cls}" id="${l.id}">${name(esc(l.name))}</tr>`;
+  return body ? pair(l.id, name(caret(shown(l.name), l.id)), cols.length + 1, `<div class="cs-calc cl-x">${body}</div>`, "", cls) : `<tr class="${cls}" id="${l.id}">${name(shown(l.name))}</tr>`;
 }
+/** 칸 너비 이름만: m0 휴대폰에서 숨김 · wn 세율 구간 · wt 글이 긴 칸. */
+const widthOf = (c: DocCol) => { const w = (c.cls ?? "").split(" ").filter((x) => ["m0", "wn", "wt"].includes(x)).join(" "); return w && ` class="${w}"`; };
 function paneHtml(p: DocPane, by: Map<string, ValueItem>): string {
-  return `<section${p.wide ? ` class="w2"` : ""}><h3>${esc(p.title)}${p.noUnit ? "" : "<small>단위: 원</small>"}</h3><p class="tip">${esc(p.tip)}</p><table class="fs"><colgroup><col>${p.cols.map((c) => `<col${c.cls?.includes("m0") ? ` class="m0"` : ""}>`).join("")}</colgroup><thead><tr><th>항목</th>${p.cols.map((c) => `<th class="${c.cls?.split(" ").includes("x") ? "" : "n "}${c.cls ?? ""}">${esc(c.name)}${c.small ? `<small>${esc(c.small)}</small>` : ""}</th>`).join("")}</tr></thead><tbody>${p.lines.map((l) => lineHtml(l, p.cols, by)).join("") || `<tr><td colspan="${p.cols.length + 1}">표에 적을 줄이 없습니다.</td></tr>`}</tbody></table></section>`;
+  return `<section${p.wide ? ` class="w2"` : ""}><h3>${esc(p.title)}${p.noUnit ? "" : "<small>단위: 원</small>"}</h3><p class="tip">${esc(p.tip)}</p><table class="fs"><colgroup><col>${p.cols.map((c) => `<col${widthOf(c)}>`).join("")}</colgroup><thead><tr><th>항목</th>${p.cols.map((c) => `<th class="${c.cls?.split(" ").includes("x") ? "" : "n "}${c.cls ?? ""}">${esc(c.name)}${c.small ? `<small>${esc(c.small)}</small>` : ""}</th>`).join("")}</tr></thead><tbody>${p.lines.map((l) => lineHtml(l, p.cols, by)).join("") || `<tr><td colspan="${p.cols.length + 1}">표에 적을 줄이 없습니다.</td></tr>`}</tbody></table></section>`;
 }
 const moreHtml = (xs: DocLine[], by: Map<string, ValueItem>) => (xs.length ? `<section class="w2 fs-more"><h3>함께 볼 자료</h3><p class="tip">표에 줄로 들어가지 않는 계산과 목록입니다.</p><table class="fs"><tbody>${xs.map((l) => lineHtml(l, [], by)).join("")}</tbody></table></section>` : "");
 
