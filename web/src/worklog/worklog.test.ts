@@ -52,12 +52,13 @@ const dupCase = () => {
 };
 
 describe("3. 한 이슈를 세 날짜에", () => {
-  it("활동 3건, 성과 사례 1건", () => {
+  it("활동 3건, 적은 결과마다 하나씩 2건, 보고 줄은 하나", () => {
     const p = agg(dupCase(), "month", "2026-12-01");
     expect(p.entries.length).toBe(2);   // 11/30 은 11월
     const y = agg(dupCase(), "year", "2026-12-01");
     expect(y.entries.length).toBe(3);
-    expect(y.achievements.length).toBe(1);
+    expect(y.achievements.map((u) => u.confirmedOn)).toEqual(["2026-12-02", "2026-12-04"]);
+    expect(draftItems(dupCase(), "year", "2026-01-01", "2026-12-31").filter((x) => x.key.startsWith("s:"))).toHaveLength(1);
   });
   it("문장은 입력 그대로, 수익·절감으로 바꾸지 않는다", () => {
     const text = draftItems(dupCase(), "year", "2026-01-01", "2026-12-31").map((x) => x.text).join("\n");
@@ -94,13 +95,13 @@ describe("4. 기간에 걸친 일", () => {
 });
 
 describe("5. 중복 합산 없음", () => {
-  it("이어진 한 가지 일이 여러 주에 나와도 월·연간 성과는 1", () => {
+  it("적은 결과는 주·월·연간에서 저마다 한 번씩만 센다", () => {
     const w = dupCase();
     const weeks = ["2026-11-30", "2026-12-07"].map((d) => agg(w, "week", d));
-    expect(weeks[0]!.achievements.length).toBe(1);   // 12/2 확인(주 11/30~12/6)
+    expect(weeks[0]!.achievements.length).toBe(2);   // 12/2·12/4 확인(주 11/30~12/6)
     expect(weeks[1]!.achievements.length).toBe(0);
-    expect(agg(w, "month", "2026-12-01").achievements.length).toBe(1);
-    expect(agg(w, "year", "2026-12-01").achievements.length).toBe(1);
+    expect(agg(w, "month", "2026-12-01").achievements.length).toBe(2);
+    expect(agg(w, "year", "2026-12-01").achievements.length).toBe(2);
   });
 });
 

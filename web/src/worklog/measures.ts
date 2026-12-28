@@ -150,7 +150,7 @@ export function aheadRows(wl: Worklog, start: string, end: string): AheadRow[] {
   // 정기 일지뿐인 일은 units 에 없으므로 한 건짜리로 더한다.
   const us = units(wl), had = new Set(us.flatMap((u) => u.entries.map((e) => e.id)));
   const loose: Unit[] = wl.entries.filter((e) => !e.deleted && !had.has(e.id) && e.detail?.trigger === "스스로")
-    .map((e) => ({ key: `e:${e.id}`, title: e.text, area: e.area, kind: "정기", entries: [e], confirmedOn: null, endedOn: null }));
+    .map((e) => ({ key: `e:${e.id}`, thread: `e:${e.id}`, title: e.text, area: e.area, kind: "정기", entries: [e], confirmedOn: null, endedOn: null }));
   return [...us, ...loose].filter((u) => u.entries.some((e) => e.date >= start && e.date <= end) && story(u, end).trigger === "스스로").map((u) => {
     const es = u.entries.filter((e) => e.date <= end), last = <K extends "toldOn" | "askedOn">(k: K) => es.map((e) => e.detail?.[k]).filter((x): x is string => !!x).at(-1) ?? null;
     // 처리한 날 = 기간 끝까지의 마지막 결과 확인일, 없으면 기간 안 마지막 기록일.

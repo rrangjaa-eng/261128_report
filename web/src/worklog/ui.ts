@@ -78,7 +78,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   let note = "";
   let editing: string | null = null;           // 고치는 일지 id
   // todoId = 할 일을 끝내며 쓰는 기록(저장하면 그 할 일이 이 일지로 완료, 일지는 하나만).
-  let prefill: Partial<Entry> & { detailOpen?: boolean; todoId?: string } = {};
+  let prefill: Partial<Entry> & { todoId?: string } = {};
   // 기록 화면 목록: null = 최근 30건, 날짜 = 그날 일지만(사용자 2026-11-30 「전날이나 지정한 날짜의 업무일지는?」).
   let wDay: string | null = null;
   const forms = formKeeper();                  // 다시 그리거나 다른 탭에 다녀와도 적던 글을 지킴
@@ -144,7 +144,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     // 구분: 「자동」이 기본(시스템이 정함, 사용자 2026-12-25). 직접 고른 일지를 고칠 때만 그 구분이 골라져 있다.
     const kindSel = editing ? (e.kindWhy ? "" : e.kind ?? "") : prefill.kind ?? "";
     const todo = !editing && prefill.todoId ? wl.todos.find((x) => x.id === prefill.todoId && !x.doneOn) : undefined;
-    const moreOpen = !!(editing || prefill.detailOpen);
+    const moreOpen = !!editing;
     // 분야: 새로 쓸 때는 「자동」(사이트가 정함, 사용자 2026-11-30). 고칠 때는 그 일지의 분야(자동으로 정한 것이면 자동).
     const areaSel = editing ? (e.areaWhy ? "" : e.area ?? "") : prefill.area ?? "";
     const ceo = !!(d.toldOn || d.askedOn);

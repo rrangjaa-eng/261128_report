@@ -154,7 +154,7 @@ ${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${
 /** 보고서에 실린 업무·기간 일지의 근거 전표 → 지금 장부 값(확정할 때 남기고, 확정 뒤 바뀌면 알림). */
 export function ledgerSnapOf(wl: Worklog, r: Report): Record<string, string> {
   const ks = new Set(r.items.map((x) => x.key.replace(/^[a-z0-9]+:/, "")));
-  const es = units(wl).filter((u) => ks.has(u.key) || u.entries.some((e) => e.date >= r.start && e.date <= r.end)).flatMap((u) => u.entries).filter((e) => e.date <= r.end);
+  const es = units(wl).filter((u) => ks.has(u.thread) || u.entries.some((e) => e.date >= r.start && e.date <= r.end)).flatMap((u) => u.entries).filter((e) => e.date <= r.end);
   const out: Record<string, string> = {};
   for (const e of es) for (const x of e.detail?.evidence ?? []) if (x.key?.kind === "전표") { const c = checkVoucher(getLedger(), x.key.id); if (c.key && c.text) out[c.key] = c.text; }
   return out;

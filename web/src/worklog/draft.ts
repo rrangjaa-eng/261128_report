@@ -53,7 +53,6 @@ export function story(u: Pick<Unit, "entries">, end: string) {
   return { problem, actions, results, metrics, metricsRaw, decisions, evidence, keys, facts, trigger, scope, impact, count: es.length };
 }
 
-const refsOf = (u: Unit, end: string) => u.entries.filter((e) => e.date <= end).map((e) => e.id);
 const it = (key: string, sec: string, text: string, refs: string[], res?: string[]): Item => ({ key, sec, text, refs, ...(res ? { res } : {}) });
 /** 이 줄에 결과가 실린 일지. */
 const resOf = (es: Entry[], end: string) => es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).map((e) => e.id);
@@ -189,10 +188,12 @@ const proofOf = (evs: Evidence[], keysOnly: boolean) => {
 const sumQty = (es: Entry[]) => { const m = new Map<string, Entry["qty"][number]>(); for (const q of es.flatMap((e) => e.qty)) { const k = `${q.item.trim()}|${q.unit.trim()}`, x = m.get(k); if (x) x.amount += q.amount; else m.set(k, { ...q }); } return [...m.values()]; };
 const workItem = (wl: Worklog, w: Work, sec: string, start: string, end: string, { pre = "w:", decided = true } = {}) => it(pre + w.key, sec, workLine(wl, w, start, end, decided), [...w.entries.map((e) => e.id), ...w.bare.map((t) => t.id)], resOf(w.entries, end));
 /** 지난 보고 뒤 확인된 결과(검토 결정 라-1): 확정한 앞 기간 보고에 없던 결과. 그 확정본은 그대로 둔다. */
-const lateItem = (wl: Worklog, u: Unit, sec: string, end: string) => {
-  const upTo = u.entries.filter((e) => e.date <= end), es = upTo.length ? upTo : u.entries;   // 일한 날이 기간 뒤뿐이면 그대로
-  return it(`l:${u.key}`, sec, `${workLine(wl, { key: u.key, title: u.title.trim(), area: u.area, entries: es, before: [], bare: [], rootId: es[0]!.id, open: [], same: false }, "", end)} — 결과 확인일: ${md(u.confirmedOn!)}`, refsOf(u, end), resOf(es, end));
+const lateItem = (wl: Worklog, us: Unit[], sec: string, end: string) => {
+  const u = us[0]!, all = us.flatMap((x) => x.entries), upTo = all.filter((e) => e.date <= end), es = upTo.length ? upTo : all;   // 일한 날이 기간 뒤뿐이면 그대로
+  return it(`l:${u.thread}`, sec, `${workLine(wl, { key: u.thread, title: u.title.trim(), area: u.area, entries: es, before: [], bare: [], rootId: es[0]!.id, open: [], same: false }, "", end)} — 결과 확인일: ${uniq(us.map((x) => md(x.confirmedOn!))).join(", ")}`, upTo.map((e) => e.id), resOf(es, end));
 };
+/** 한 업무에서 늦게 확인된 결과가 여럿이면 한 줄로(한 가지 일은 한 줄). */
+const lateItems = (wl: Worklog, late: Unit[], sec: string, end: string) => [...new Set(late.map((u) => u.thread))].map((k) => lateItem(wl, late.filter((u) => u.thread === k), sec, end));
 /** 진행 중 줄. 업무 보고에는 대표가 정할 것을 싣지 않으므로(사용자 2026-12-25) 결정 대기도 진행 중으로 적는다. */
 const openItem = (wl: Worklog, c: Card, sec: string): Item => {
   const nx = c.todos.filter((t) => !t.doneOn).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")), t = nx[0], from = t?.fromEntry ? c.entries.find((e) => e.id === t.fromEntry) : undefined;
@@ -203,11 +204,12 @@ const openItem = (wl: Worklog, c: Card, sec: string): Item => {
 export function priorityCheck(wl: Worklog, p: Period) {
   const prev = prevPeriod(p.kind, p.start);
   const conf = wl.reports.find((r) => !r.deleted && r.kind === p.kind && r.start === prev.start && r.confirmed);
-  const keys = conf ? conf.confirmed!.items.filter((x) => x.key.startsWith("o:")).map((x) => x.key.slice(2)) : ongoingAt(wl, prev.end).map((c) => c.key);
+  const was = conf ? conf.confirmed!.items.filter((x) => x.key.startsWith("o:")).map((x) => ({ key: x.key.slice(2), refs: x.refs })) : ongoingAt(wl, prev.end).map((c) => ({ key: c.key, refs: [] }));
   const now = asOf(forReport(wl), p.end), { keys: of, byKey } = threadIndex(now), going = new Set(ongoingAt(wl, p.end).map((c) => c.key));
-  return keys.flatMap((k0) => {
-    // 확정본에 남은 열쇠(처음 일지)가 그 뒤 다른 줄기로 묶였으면 그 줄기로.
-    const k = byKey.has(k0) ? k0 : of.get(k0.replace(/^e:/, "")) ?? k0, th = byKey.get(k), todo = k.startsWith("t:") ? now.todos.find((t) => t.id === k.slice(2) && !t.deleted) : undefined;
+  // 확정본에 남은 열쇠가 지금 줄기가 아니면(그 뒤 다른 줄기로 묶임, 예전 사안) 그 줄의 근거 일지가 든 줄기로. 여럿이면 아직 하는 것, 없으면 마지막 것.
+  const find = (key: string, refs: string[]) => { if (byKey.has(key)) return key; const ks = [key.replace(/^e:/, ""), ...refs].flatMap((id) => of.get(id) ?? []); return ks.find((k) => going.has(k)) ?? ks.at(-1) ?? key; };
+  return [...new Set(was.map((x) => find(x.key, x.refs)))].flatMap((k) => {
+    const th = byKey.get(k), todo = k.startsWith("t:") ? now.todos.find((t) => t.id === k.slice(2) && !t.deleted) : undefined;
     if (!th && !todo) return [];
     const did = th?.entries.some((e) => e.date >= p.start && e.date <= p.end);
     const res = going.has(k) ? (did ? "진행함" : "기록 없음") : th?.entries.some((e) => e.detail?.result?.trim()) ? "결과 확인" : "끝냄";
@@ -255,7 +257,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   if (kind === "day" || kind === "week") {
     // 한 가지 일은 한 줄(사용자 2026-12-01), 모든 업무를 육하원칙으로(사용자 2026-12-25).
     for (const w of works(wl, start, end, { shown })) out.push(workItem(wl, w, "1", start, end));
-    for (const u of p.late) out.push(lateItem(wl, u, "1l", end));
+    out.push(...lateItems(wl, p.late, "1l", end));
     for (const c of ongoing) out.push(openItem(wl, c, "3"));
   } else if (kind === "month") {
     for (const a of AREAS) {
@@ -267,7 +269,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
     }
     for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `재작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${cnt(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
     for (const w of mergeSame(works(wl, start, end, { decided: false, shown })).sort((x, y) => AREAS.indexOf(x.area) - AREAS.indexOf(y.area))) out.push(workItem(wl, w, "2", start, end, { decided: false }));
-    for (const u of p.late) out.push(lateItem(wl, u, "2l", end));
+    out.push(...lateItems(wl, p.late, "2l", end));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "2", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
     for (const c of ongoing) out.push(openItem(wl, c, "5"));
   } else {
@@ -367,17 +369,14 @@ const APPROVED = /(승인|결정됨|적용됨|채택)/;
 
 /** 확정 전에 볼 것: 근거·상태와 맞지 않을 수 있는 말. 막지는 않고 알려 준다. */
 export function lint(r: Report, wl: Worklog): { key: string; text: string; why: string }[] {
-  const all = new Map(units(wl).map((u) => [u.key, u])), going = new Set(ongoingAt(wl, r.end).map((c) => c.key));
+  // 「절감」은 줄어든 세금·비용의 확정 금액이 있는 업무에만 허용(사용자 질문 2026-11-30 답).
+  const saved = new Set(units(wl).filter((u) => { const i = story(u, r.end).impact; return i?.type === "세금·비용을 줄임" && i.status === "확정" && i.amount != null; }).map((u) => u.thread)), going = new Set(ongoingAt(wl, r.end).map((c) => c.key));
   const out: { key: string; text: string; why: string }[] = [];
   for (const l of lines(r)) {
     if (l.hidden) continue;
     const unitKey = l.item.key.replace(/^[a-z0-9]+:/, "");
-    const u = all.get(unitKey);
     const t = l.text;
-    // 「절감」은 줄어든 세금·비용의 확정 금액이 있을 때만 허용(사용자 질문 2026-11-30 답).
-    const imp = u ? story(u, r.end).impact : null;
-    const okSave = imp?.type === "세금·비용을 줄임" && imp.status === "확정" && imp.amount != null;
-    const tt = okSave ? t.replace(/절감/g, "") : t;
+    const tt = saved.has(unitKey) ? t.replace(/절감/g, "") : t;
     if (BIG.test(tt) && !BIG.test(l.auto)) out.push({ key: l.item.key, text: t, why: "절감·수익·연간 같은 말이 입력한 근거에 없습니다." });
     if (going.has(unitKey) && DONE.test(t) && !DONE.test(l.auto)) out.push({ key: l.item.key, text: t, why: `이 업무는 ${r.end.slice(5).replace("-", "/")} 기준 '진행 중'입니다.` });
     if (APPROVED.test(t) && !APPROVED.test(l.auto)) out.push({ key: l.item.key, text: t, why: "승인·적용은 경영진 결정 항목에 적은 것만 사용합니다." });

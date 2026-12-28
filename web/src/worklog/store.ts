@@ -135,7 +135,8 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
         changes.set(ASIDE, [...(Array.isArray(prev) ? prev : []), old]);
         moved = true;
       }
-      changes.set(KEY, { wl: combined, rev, imports: combined[FILE_IDS] });
+      const ids = combined[FILE_IDS];
+      changes.set(KEY, { wl: combined, rev, imports: ids && { ...ids, cases: new Set<string>() } });   // cases: 아직 새로고침하지 않은 옛 화면이 이 칸을 읽는다
       return changes;
     });
     if (combined !== wl) wl = mergePending(combined, wl);

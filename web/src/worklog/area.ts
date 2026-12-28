@@ -100,7 +100,7 @@ const SPLIT: Record<string, { to: Area[]; fallback: Area | null }> = {
   "비용·정산": { to: ["회계·증빙", "자금·지급", "세무·신고", "인사·급여·복리"], fallback: "회계·증빙" },
   "세무·급여": { to: ["세무·신고", "인사·급여·복리"], fallback: null },   // 2026-12-01: 세금 신고와 급여·복리로 갈림, 못 정하면 확인 필요
 };
-const NONE: Pick<Worklog, "cases" | "areaLearn"> = { cases: [], areaLearn: {} };
+const NONE: Pick<Worklog, "areaLearn"> = { areaLearn: {} };
 const isArea = (x: string): x is Area => (AREAS as readonly string[]).includes(x);
 /** 예전 분야 하나를 옮긴다. check = 못 정해 「분야 확인 필요」. */
 function moveArea(old: string, x: { text: string; qty?: Qty[]; detail?: Detail }): { area: Area; why?: string; check?: true } {

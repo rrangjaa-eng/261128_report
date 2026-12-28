@@ -38,4 +38,29 @@ describe("예전 사안 풀기", () => {
     expect(readWorklog(once)).toEqual(once);
     expect(readWorklog({ ...once, cases: [c("c")], entries: once.entries.map((x) => ({ ...x, caseId: "c" })) })).toEqual(once);
   });
+
+  it("끝낸 사안을 고친 시각이 더 나중이면 그 시각을 따른다(다른 기기의 옛 일지가 끝낸 것을 덮지 않게)", () => {
+    const L = "2026-12-05T00:00:00.000Z", w = read({ cases: [c("c", { endedOn: "2026-12-05", updatedAt: L })], entries: [e("1", { caseId: "c" }), e("2", { caseId: "c", detail: { result: "맞춤", resultDate: "2026-12-01" } })] });
+    expect(w.entries.map((x) => x.updatedAt)).toEqual([L, T]);
+  });
+});
+
+describe("확정 전 보고서에서 사안으로 고른 것·고친 것", () => {
+  const items = [{ key: "w:c:c", sec: "1", text: "묶음", refs: ["1", "2"] }];
+  const r = (x: object) => ({ id: "r", kind: "year", start: "2026-01-01", end: "2026-12-31", version: 1, items, edits: {}, generatedAt: T, ...x });
+  const base = { cases: [c("c")], entries: [e("1", { caseId: "c" }), e("2", { caseId: "c" }), e("3", { caseId: "c" }), e("4")], todos: [{ id: "t", title: "이음", fromEntry: "2", entryId: "3", createdAt: T, updatedAt: T }] };
+  it("고른 업무는 그 사안에서 가장 여러 날 이어진 업무 하나로(고른 수가 늘지 않게), 뺀 업무는 모두로 이어진다", () => {
+    const w = read({ ...base, reports: [r({ picks: ["e:4", "c:c"], pickOff: ["c:c"] })] });
+    expect([w.reports[0]!.picks, w.reports[0]!.pickOff]).toEqual([["e:4", "e:2"], ["e:1", "e:2"]]);
+  });
+  it("뺀 줄은 모두 빠지고, 고친 문장은 첫 줄에 남는다", () => {
+    const hide = read({ ...base, reports: [r({ edits: { "w:c:c": { text: "묶음", orig: "묶음", at: T, hide: true } } })] }).reports[0]!.edits;
+    expect(Object.entries(hide).map(([k, v]) => [k, v.hide])).toEqual([["w:e:1", true], ["w:e:2", true]]);
+    const text = read({ ...base, reports: [r({ edits: { "w:c:c": { text: "고침", orig: "묶음", at: T } } })] }).reports[0]!.edits;
+    expect(Object.entries(text).map(([k, v]) => [k, v.text])).toEqual([["w:e:1", "고침"]]);
+  });
+  it("확정본은 그대로 둔다", () => {
+    const x = r({ picks: ["c:c"], confirmed: { at: T, items, html: "그대로" } });
+    expect(read({ ...base, reports: [x] }).reports[0]).toEqual(x);
+  });
 });

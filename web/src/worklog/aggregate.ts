@@ -1,5 +1,5 @@
 // 기간 집계. 보고서는 늘 원본 일지에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
-// 결과 확인 건 = "업무 단위"(다음 할 일로 이어진 개선·이슈 일지 묶음, 이어진 것이 없으면 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
+// 결과 확인 건 = "업무 단위"의 결과 확인일이 기간 안에 있는 것. 단위 = 다음 할 일로 이어진 개선·이슈 일지를 결과를 적은 일지마다 끊은 것(정기 업무는 결과를 적어도 운영 실적). 한 결과는 확인일이 든 기간에서 한 번만.
 import { dottedDate as dot, seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd, mdDot } from "../calc/util";
 import type { Detail, Entry, Item, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES, entryOrder } from "./model";
@@ -38,7 +38,8 @@ const inP = (d: string | undefined, s: string, e: string) => !!d && d >= s && d 
 
 // ───────── 업무 단위 ─────────
 export interface Unit {
-  key: string;                    // e:<처음 일지 id> = 줄기 열쇠(thread.ts)
+  key: string;                    // e:<이 단위의 첫 일지 id>
+  thread: string;                 // 이 단위가 든 줄기의 열쇠(thread.ts). 줄기의 첫 단위는 key 와 같다
   title: string; area: Area; kind: WorkKind;
   entries: Entry[];               // 날짜순, 지운 것 빼고
   confirmedOn: string | null;     // 결과가 처음 확인된 날
@@ -49,21 +50,21 @@ export interface Unit {
 const live = <T extends { deleted?: true }>(xs: T[]) => xs.filter((x) => !x.deleted);
 const hasResult = (e: Entry) => !!e.detail?.result?.trim() && !!e.detail?.resultDate;
 
+/** 줄기(다음 할 일로 이어진 일지)를 결과를 적은 일지마다 끊는다. 이어진 일에 결과가 둘이면 둘 다 세고, 앞 결과가 뒤에 남은 일을 끝난 것으로 만들지 않게.
+ *  구분은 줄기에서 하나로 보고, 줄기가 모두 정기면 단위로 세지 않는다. */
 export function units(wl: Worklog): Unit[] {
   const done: Record<string, string> = {};
   for (const t of live(wl.todos)) if (t.fromEntry && t.doneOn) done[nextKey(t.fromEntry, t.fromIdx ?? 0)] = t.doneOn;
   const nd = (es: Entry[]) => { const o: Record<string, string> = {}; for (const e of es) for (const n of nextsOf(e.detail)) { const k = nextKey(e.id, n.idx); if (done[k]) o[k] = done[k]!; } return Object.keys(o).length ? { nextDone: o } : {}; };
   return threads(wl).flatMap((th): Unit[] => {
-    const es = th.entries, kind = es.map(entryKind).find((k) => k !== "정기");
-    return kind ? [{ key: th.key, title: th.root.text, area: th.root.area, kind, entries: es, confirmedOn: firstResult(es), endedOn: es.at(-1)!.endedOn ?? null, ...nd(es) }] : [];
+    const kind = th.entries.map(entryKind).find((k) => k !== "정기"), parts: Entry[][] = [];
+    if (!kind) return [];
+    for (const e of th.entries) { const cur = parts.at(-1); if (!cur || hasResult(cur.at(-1)!)) parts.push([e]); else cur.push(e); }
+    return parts.map((es) => { const e = es[0]!, z = es.at(-1)!; return { key: `e:${e.id}`, thread: th.key, title: e.text, area: e.area, kind, entries: es, confirmedOn: hasResult(z) ? z.detail!.resultDate! : null, endedOn: z.endedOn ?? null, ...nd(es) }; });
   }).sort((a, b) => entryOrder(a.entries[0]!, b.entries[0]!));
 }
 /** 결과 뒤 괄호: 「12. 1. 대표이사 확인」. */
 export const confirmedText = (d: Detail) => `${d.resultDate ? `${md(d.resultDate)} ` : ""}${d.resultBy?.trim() ? `${d.resultBy.trim()} ` : ""}확인`;
-function firstResult(es: Entry[]): string | null {
-  const ds = es.filter(hasResult).map((e) => e.detail!.resultDate!).sort();
-  return ds[0] ?? null;
-}
 
 /** 기간 끝날 기준 상태. */
 export type UnitState = "결과 확인" | "결정 대기" | "진행 중" | "끝남";
@@ -86,16 +87,6 @@ export function pendingDecision(u: Unit, end: string): string | null {
 }
 /** 끝낸 다음 조치 기록(nextDone)의 열쇠: 첫 줄은 일지 id, 둘째 줄부터 일지#줄 번호. */
 export const nextKey = (id: string, idx: number) => (idx ? `${id}#${idx}` : id);
-/** 가장 늦게 적은 일지의 다음 할 일 중 아직 안 끝난 것. 여러 개면 기한 빠른 것 하나 + 「외 N건」(사용자 2026-12-07). */
-export function latestNext(u: Unit, end: string) {
-  let last: Entry | null = null;
-  for (const e of u.entries) if (e.date <= end && nextsOf(e.detail).length) last = e;
-  if (!last) return null;
-  const open = nextsOf(last.detail).filter((n) => { const d = u.nextDone?.[nextKey(last!.id, n.idx)]; return !(d && d <= end); });   // 할 일로 끝낸 다음 조치는 뺀다
-  if (!open.length) return null;
-  const first = [...open].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.idx - b.idx)[0]!;
-  return { what: first.what + (open.length > 1 ? ` 외 ${cnt(open.length - 1)}건` : ""), who: first.who, due: first.due, date: last.date, id: last.id };
-}
 
 // ───────── 기간 집계 ─────────
 /** site = 그중 사이트 기록(「일지로」를 누르지 않은 이체 파일·인쇄·대조·수집)에서 온 양(검토 결정 라-2). */
@@ -106,7 +97,6 @@ export interface Period {
   qty: QtyTotal[];                // 처리량: 항목·단위가 같은 것끼리만 합침
   achievements: Unit[];           // 결과 확인일이 기간 안
   late: Unit[];                   // 지난 보고 뒤 확인된 결과: 결과 확인일은 앞 기간인데, 그 기간을 확정한 뒤 이 기간에 적은 것(주간·월간만, 검토 결정 라-1)
-  followUps: Unit[];              // 기간 안 기록이 있지만 이미 결과 확인됐거나 끝낸 업무(후속 기록, 검토 나-3)
   progressed: Unit[];             // 기간 안에 기록이 있으나 기간 끝까지 결과 확인 전(발견·진행)
   decisions: { unit: Unit | null; entry: Entry }[];   // 기간 안에 받은 경영진 결정
   byArea: { area: Area; entries: number }[];
@@ -150,7 +140,6 @@ export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: st
     qty: [...qmap.values()].sort((a, b) => AREAS.indexOf(a.areas[0]!) - AREAS.indexOf(b.areas[0]!) || a.item.localeCompare(b.item, "ko")),
     achievements: all.filter((u) => inP(u.confirmedOn ?? undefined, start, end) && !isShown(shown, u)),
     late: kind === "year" ? [] : lateUnits(wl, all, kind, start, end),
-    followUps: all.filter((u) => touched(u) && !inP(u.confirmedOn ?? undefined, start, end) && ((u.confirmedOn && u.confirmedOn < start) || (u.endedOn && u.endedOn <= end))),
     progressed: all.filter((u) => touched(u) && !(u.confirmedOn && u.confirmedOn <= end) && !(u.endedOn && u.endedOn <= end)),
     decisions: live(wl.entries).filter((e) => e.detail?.decision && inP(e.detail.decision.date, start, end)).sort((a, b) => (a.detail!.decision!.date < b.detail!.decision!.date ? -1 : 1))
       .map((e) => ({ unit: unitOf.get(e.id) ?? null, entry: e })),
@@ -160,32 +149,31 @@ export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: st
   };
 }
 
-/** 확정한 보고 줄에 결과가 실린 것: 줄이 남긴 일지 번호(res). 그 칸이 없던 때 확정한 줄(a·s·l)은 열쇠가 곧 결과를 실은 단위다. */
-interface Shown { units: Set<string>; entries: Set<string> }
-function resultsIn(items: Item[], out: Shown = { units: new Set(), entries: new Set() }): Shown {
+/** 확정한 보고 줄에 결과가 실린 일지: 줄이 남긴 일지 번호(res). 그 칸이 없던 때 확정한 줄(a·s·l)은 열쇠의 일지, 예전 사안 줄(c:)은 그 줄의 근거 일지(refs). */
+interface Shown { entries: Set<string> }
+function resultsIn(items: Item[], out: Shown = { entries: new Set() }): Shown {
   for (const x of items) {
     if (x.res) { for (const id of x.res) out.entries.add(id); continue; }
-    const m = /^(?:a|s|l):(.+)$/.exec(x.key);
-    if (m) { out.units.add(m[1]!); if (m[1]!.startsWith("e:")) out.entries.add(m[1]!.slice(2)); }
+    const m = /^[asl]:([ec]):(.+)$/.exec(x.key);
+    if (m) for (const id of m[1] === "e" ? [m[2]!] : x.refs) out.entries.add(id);
   }
   return out;
 }
-const isShown = (s: Shown, u: Pick<Unit, "key" | "entries">) => s.units.has(u.key) || u.entries.some((e) => s.entries.has(e.id));
+const isShown = (s: Shown, u: Pick<Unit, "entries">) => u.entries.some((e) => s.entries.has(e.id));
 /** 같은 종류의 다른 기간 확정본에 이미 결과가 실린 것(확인일을 나중에 고쳐도 다시 세지 않게, 검토 반영 2026-11-30). 지난 보고 뒤 확인된 결과(l:)도 포함. */
 export function shownIn(wl: Worklog, kind: ReportKind, start: string): Shown {
-  const out: Shown = { units: new Set(), entries: new Set() };
+  const out: Shown = { entries: new Set() };
   for (const r of wl.reports) if (!r.deleted && r.kind === kind && r.start !== start && r.confirmed) resultsIn(r.confirmed.items, out);
   return out;
 }
 /** 이 단위가 실린 확정본(종류·기간). 고칠 때 알림용. */
-export function confirmedWith(wl: Worklog, u: Pick<Unit, "key" | "entries">) {
+export function confirmedWith(wl: Worklog, u: Pick<Unit, "entries">) {
   return wl.reports.filter((r) => !r.deleted && r.confirmed && isShown(resultsIn(r.confirmed.items), u)).map((r) => ({ kind: r.kind, start: r.start, end: r.end, version: r.version }));
 }
 export const resultOrder = (a: Entry, b: Entry) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1);
-/** 결과를 적은 날(서울): 결과가 처음 확인된 일지를 마지막으로 저장한 날. */
+/** 결과를 적은 날(서울): 결과를 적은 일지를 마지막으로 저장한 날. */
 export function resultWrittenAt(u: Unit): string | null {
-  const e = u.entries.filter(hasResult).sort(resultOrder)[0];
-  return e ? e.updatedAt : null;
+  return u.confirmedOn ? u.entries.at(-1)!.updatedAt : null;
 }
 /** 지난 보고 뒤 확인된 결과(검토 결정 라-1): 결과 확인일이 든 앞 기간이 이미 확정됐고(확정 시각 뒤에 결과를 적음) 그 확정본에 없으며, 결과를 적은 날이 이 기간인 것.
  *  확정본은 건드리지 않는다. 다른 기간 확정본에 이미 실린 것은 다시 싣지 않는다(연간은 결과 확인일 기준 한 번만 세므로 여기서 빼지 않음). */

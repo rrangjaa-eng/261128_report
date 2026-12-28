@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Entry, type Routine, type Worklog } from "./model";
 import { confirm, copyReport, editLine, freshReport, lines, newReport, orphanEdits, regenerate } from "./draft";
 import { buildHtml, detailHtml } from "./paper";
-import { aggregate, latestNext, pendingDecision, units } from "./aggregate";
+import { aggregate, pendingDecision, units } from "./aggregate";
 import { decisionRows, keptRows, occurrence, routineLabel, syncRoutineTodos } from "./measures";
 
 const t = "2099-01-02T01:00:00Z";
@@ -69,13 +69,6 @@ describe("검토 오류 고침(테스트 자료)", () => {
     expect(detailHtml(r, wl, "2099-02-01")).toContain("「규정」");
     r = editLine(r, "r:d2", "", t, true);
     expect(detailHtml(r, wl, "2099-02-01")).not.toContain("「규정」");
-  });
-  it("10. 할 일로 끝낸 다음 조치는 더 안 나온다", () => {
-    const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "n1", date: "2099-01-05", kind: "이슈", detail: { problem: "문제", next: { what: "확인", who: "", due: "2099-01-07" } } })],
-      todos: [{ id: "tn", title: "확인", due: "2099-01-07", area: "회계·증빙", fromEntry: "n1", doneOn: "2099-01-06", createdAt: t, updatedAt: t }] };
-    const u = units(wl)[0]!;
-    expect(latestNext(u, "2099-01-05")?.what).toBe("확인");
-    expect(latestNext(u, "2099-01-10")).toBeNull();
   });
   it("11. 결과 확인 뒤 후속 기록만 있는 달도 「기록 없음」이 아니다", () => {
     const wl: Worklog = linked({ ...emptyWorklog(),
