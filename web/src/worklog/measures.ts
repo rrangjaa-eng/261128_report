@@ -8,7 +8,8 @@ import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts, nextTodoKey, todoFromNext, todoNextKey } from "./todos";
 import { threadKeys } from "./thread";
-import { isOffDay, nextBizDay } from "../calc/bizday";
+import { blankDays } from "./dayoff";
+import { nextBizDay } from "../calc/bizday";
 
 
 // ───────── 나-1 반복 업무 틀 ─────────
@@ -253,9 +254,7 @@ export function moneyIn(wl: Worklog, start: string, end: string): { rows: MoneyR
 // ───────── 나-2 금요일 마무리 ─────────
 /** 주간 초안 전에 볼 것: 기록 없는 평일, 결과 안 적은 이슈·개선(이번 주 기록 있음), 기한 지난 할 일. */
 export function wrapUp(wl: Worklog, weekStart: string, today: string) {
-  const days = Array.from({ length: 5 }, (_, i) => addDays(weekStart, i)).filter((d) => d <= today && !isOffDay(d));   // 공휴일은 빠진 날이 아님(제안서 2차 6-2 4번)
-  const live = wl.entries.filter((e) => !e.deleted);
-  const empty = days.filter((d) => !live.some((e) => e.date === d));
+  const end = addDays(weekStart, 4), empty = blankDays(wl, weekStart, end < today ? end : today);   // 공휴일과 사유를 적은 날은 빠진 날이 아님(제안서 2차 6-2 4번, 사용자 2026-12-28)
   const p = aggregate(wl, "week", weekStart, addDays(weekStart, 6));
   const noResult = p.progressed.filter((u: Unit) => u.kind !== "정기");
   const overdue = wl.todos.filter((t) => !t.deleted && !t.doneOn && t.due && t.due < today);

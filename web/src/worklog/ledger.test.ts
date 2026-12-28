@@ -89,6 +89,11 @@ describe("받은 날은 서울 날짜(테스트 자료)", () => {
     expect([gotFor(early, "2098-12-31"), gotFor(early, "2099-01-31")]).toEqual(["2098-12-30", "2099-03-05"]);
     const blank = ledgerFrom([], "2099-03-05T01:00:00Z", { rows: [row("", "", ""), row("20981210", "1", "2098-12-12T09:00:00")] as never, at: "2098-12-30T01:00:00Z" });
     expect(gotFor(blank, "2098-12")).toBe("2098-12-30");
+    // 작년 장부를 못 받았으면 올해 장부 받은 날로 답하지 않는다(모름). 새해 첫 전표 전에는 올해 날도 올해 장부 받은 날.
+    const only = ledgerFrom([row("20990105", "1", "2099-01-08T09:00:00")] as never, "2099-03-05T01:00:00Z");
+    expect([gotFor(only, "2098-12-31"), gotFor(only, "2099-01-31")]).toEqual([null, "2099-03-05"]);
+    expect(gotFor(ledgerFrom([], "2099-01-02T01:00:00Z", year("2098", "2099-01-02T01:00:00Z")), "2099-01-01")).toBe("2099-01-02");
+    expect(gotFor(ledgerFrom([row("20981230", "1", "2098-12-30T09:00:00")] as never, "2099-01-02T01:00:00Z"), "2098-12-30")).toBe("2099-01-02");
   });
   it("지급요청 자료 받은 날도 같은 규칙", async () => {
     const { payReviewsFrom } = await import("./payreview");

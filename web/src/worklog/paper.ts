@@ -9,7 +9,8 @@ import { MAIN_MAX, mainDuty, mainOrder, type MainWork } from "./mainworks";
 import { fitPick, fitLevel, ROOM, type Level } from "./pagefit";
 import type { Extra } from "./batch";
 import { dayRows, join, rolePage, type OngoingRow, type RolePage, type Said, type SaidLine } from "./rolepage";
-import { briefPage, docHead, firstPage, paperPeriod, type MainRow, mainHeight } from "./sheet";
+import { dayOffLine } from "./dayoff";
+import { briefPage, docHead, firstPage, paperPeriod, type MainRow, dayOffHeight, mainHeight } from "./sheet";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { getProjReviews, projectsByDay } from "./projreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
@@ -120,7 +121,7 @@ export function buildPage(r: Report, wl: Worklog, today: string) {
 
 /** 월간·연간의 「주요 업무」: 1쪽이 찰 때까지(pagefit.ts). 자리가 남으면 칸마다 더 길게 싣는다. 실을 업무는 연간이면 보고서 줄의 차례(draft.ts yearWorks 한 곳), 월간이면 직접 고른 업무 다음에 mainOrder 차례로 고르고, 고른 뒤 업무 구분끼리 묶어 놓는다.
  *  끝난 업무로 차지 않으면 진행 중인 업무(이 기간에 적은 것, 그다음 앞에서 이어지기만 한 것)로 채운다. 실을 업무가 하나도 없으면 장부 전표 같은 처리 내역(사용자 2026-12-27 「모든 업무가 진행중이어도 1쪽이 비면 안되는데?」). */
-function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[] {
+function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[], room: number): MainRow[] {
   const by = new Map(wl.entries.map((e) => [e.id, e])), going = new Map(page.ongoing.map((x) => [x.key, x])), id = (l: Line) => l.item.key.slice(2), { byKey: threads, keys } = threadIndex(wl);
   // 진행 중 줄·처리 현황과 같은 업무 열쇠로 견준다: 늦게 확인된 결과 줄(l:)과 예전에 고른 열쇠는 일지 하나라 그 일지가 든 줄기로.
   const matter = (k: string) => (threads.has(k) ? k : keys.get(k.replace(/^e:/, "")) ?? k), goingOf = (l: Line) => going.get(matter(id(l)));
@@ -137,8 +138,8 @@ function mainRows(r: Report, wl: Worklog, page: RolePage, ls: Line[]): MainRow[]
   const before = none ? [] : page.ongoing.filter((x) => !here.has(x.key) && !x.entries.some((e) => e.date >= r.start)).map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: x.own.title ? x.title : clip(x.title, 30 * l), why: "", how: x.own.how ? x.how : cut(x.how, 48, l), result: GOING }) }));
   const acts = none || r.pickOff?.length || works.length || before.length ? [] : page.done.map((x): Cand => ({ own: false, row: (l) => ({ duty: x.duty, what: clip(x.title, 30 * l), why: "", how: cut(x.how, 48, l), result: "" }) }));
   const ws = [...works, ...before, ...acts].slice(0, MAIN_MAX), at = (l: Level) => ws.map((x) => x.row(l));
-  const on = fitPick(at(1).map(mainHeight), ROOM.main, ws.map((x) => x.own)), rows = (l: Level) => { const xs = at(l); return on.map((i) => xs[i]!); };
-  const level = fitLevel((l) => rows(l).reduce((h, x) => h + mainHeight(x), 0), ROOM.main);
+  const on = fitPick(at(1).map(mainHeight), room, ws.map((x) => x.own)), rows = (l: Level) => { const xs = at(l); return on.map((i) => xs[i]!); };
+  const level = fitLevel((l) => rows(l).reduce((h, x) => h + mainHeight(x), 0), room);
   return rows(level).sort((a, b) => DUTIES.indexOf(a.duty) - DUTIES.indexOf(b.duty));
 }
 /** 진행 중인 업무의 결과 칸: 끝난 일로 읽히지 않게 앞에 적는다. */
@@ -217,9 +218,10 @@ function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end, wl.payApproved) : null;
   const prNote = pr ? "승인 확인일 기준, 삭제 건 뺌" : "";
   const { page, days } = buildPage(r, wl, today);
-  const head = docHead(wl, { title: `${KIND_LABEL[r.kind]} 업무 보고`, no: reportNo(r, r.kind === "day" ? r.start : today), written: today, period: paperPeriod(r.kind, r.start, r.end), draft });
+  const dayOff = r.kind === "week" || r.kind === "month" ? dayOffLine(wl, r.start, r.end) : "";
+  const head = docHead(wl, { title: `${KIND_LABEL[r.kind]} 업무 보고`, no: reportNo(r, r.kind === "day" ? r.start : today), written: today, period: paperPeriod(r.kind, r.start, r.end), dayOff, draft });
   const onePage = r.kind === "month" || r.kind === "year";
-  const first = r.kind === "month" || r.kind === "year" ? briefPage(head, page, mainRows(r, wl, page, work), r.kind, r.start) : head + firstPage(page, r.kind, r.start, days);
+  const first = r.kind === "month" || r.kind === "year" ? briefPage(head, page, mainRows(r, wl, page, work, ROOM.main - (dayOff ? dayOffHeight(dayOff) : 0)), r.kind, r.start) : head + firstPage(page, r.kind, r.start, days);
 
   const body: string[] = [];
   let no = 0;

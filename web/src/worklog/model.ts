@@ -268,6 +268,8 @@ export interface Worklog { version: 1; entries: Entry[]; cases: []; reports: Rep
   projSeen?: Record<string, string>;
   /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
   evOff?: Record<string, { off: boolean; at: string }>;
+  /** 업무 기록이 없는 평일의 사유(YYYY-MM-DD → 고른 사유, 누른 시각). note = 「기타」에 적은 글, why "" = 지움. 나중에 누른 것이 이긴다(dayoff.ts, 사용자 2026-12-28). */
+  dayOff?: Record<string, { why: string; note?: string; at: string }>;
   /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 일일 업무 보고 아래 본인 화면에만. */
   ledgerEdits?: LedgerEdit[];
 }

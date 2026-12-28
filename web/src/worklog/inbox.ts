@@ -42,7 +42,7 @@ const PRIVATE = /\S@\S+\.\S|₩|\d{1,3}(,\d{3})+|\d\s*[십백천만억]*\s*원(?
 /** 적어 둔 줄이 정해진 모양 그대로인가(다시 저장해도 바뀌는 칸이 없음). */
 const asSaved = (v: unknown) => { const x = itemOf(v); return !!x && isObj(v) && Object.entries(v).every(([k, w]) => (k === "at" ? timeOf(w) === x.at : k !== "date" && x[k as keyof InboxItem] === w)); };
 const isDays = (v: unknown): v is Record<string, string> => isObj(v) && Object.entries(v).every(([k, d]) => /^\d+$/.test(k) && isDate(d));
-const firstDay = (today: string) => isoAddDays(today, -(DAYS - 1));
+export const firstDay = (today: string) => isoAddDays(today, -(DAYS - 1));
 /** 예약 작업의 저장(scripts/worklog-inbox.mjs): 적어 둔 칸에 새 줄을 더한다. 있는 번호는 빈 까닭·방법만 채우고 나머지는 그대로 두며, 화면에 안 보이는 지난 줄은 지운다.
  *  어긋난 줄은 빼고 몇 번째인지 알린다(그때는 readAt 을 옮기지 않아 다음에 다시 읽는다). 적어 둔 칸을 다 읽지 못하면 덮어쓰지 않게 던진다. */
 export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: string; readAt: string }): { file: InboxFile; added: number; same: number; filled: number; expired: number; rejected: number[] } {
@@ -66,12 +66,12 @@ export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: str
   return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), ...(isDays(prev.projSeen) ? { projSeen: prev.projSeen } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, filled, expired: all.length - keep.length, rejected };
 }
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */
-export async function readInbox(fetchFn: typeof fetch = fetch): Promise<{ items: InboxItem[]; projSeen: Record<string, string> } | null> {
+export async function readInbox(fetchFn: typeof fetch = fetch): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; readAt?: string } | null> {
   try {
     const r = await fetchFn("/api/worklog-inbox", { headers: { accept: "application/json" } });
     if (!r.ok) return null;
     const data = (await r.json()).data, days = isObj(data) && isObj(data.projSeen) ? data.projSeen : {};
-    return { items: parseInbox(data), projSeen: Object.fromEntries(Object.entries(days).filter((x): x is [string, string] => isDays({ [x[0]]: x[1] }))) };
+    return { items: parseInbox(data), ...(isObj(data) && typeof data.readAt === "string" && !Number.isNaN(Date.parse(data.readAt)) ? { readAt: data.readAt } : {}), projSeen: Object.fromEntries(Object.entries(days).filter((x): x is [string, string] => isDays({ [x[0]]: x[1] }))) };
   } catch { return null; }
 }
 

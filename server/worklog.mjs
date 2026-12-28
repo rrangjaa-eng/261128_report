@@ -33,7 +33,7 @@ export const jsonHistoryName = (dir, now) => `${dir}/history/${seoulFileStamp(no
 /** 일지 모양인지(서버는 모양만 본다. 칸 검사는 화면에서). 화면 readWorklog 도 이 함수로 겉모양을 본다(중복 계산 묶음 11). */
 export function goodWorklog(v) {
   return isObj(v) && v.version === 1 && Array.isArray(v.entries) && Array.isArray(v.cases) && Array.isArray(v.reports)
-    && (v.todos === undefined || Array.isArray(v.todos)) && (v.checks === undefined || isObj(v.checks)) && (v.events === undefined || Array.isArray(v.events)) && (v.dismissed === undefined || Array.isArray(v.dismissed)) && (v.routines === undefined || Array.isArray(v.routines)) && (v.months === undefined || isObj(v.months));
+    && (v.todos === undefined || Array.isArray(v.todos)) && (v.checks === undefined || isObj(v.checks)) && (v.events === undefined || Array.isArray(v.events)) && (v.dismissed === undefined || Array.isArray(v.dismissed)) && (v.routines === undefined || Array.isArray(v.routines)) && (v.months === undefined || isObj(v.months)) && (v.dayOff === undefined || isObj(v.dayOff));
 }
 
 export const worklogHistoryName = (now) => jsonHistoryName("worklog", now);

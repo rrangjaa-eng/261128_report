@@ -365,3 +365,6 @@
   .wl-kcol { min-height: 0; }
   .wl-dprow { grid-template-columns: minmax(0, 1fr); }
 }
+/* 업무 기록이 없는 평일의 사유(dayoff.ts, 2026-12-28): 적는 말은 「기타」를 골랐을 때만 */
+.wl-doff { margin: 0 0 6px; font-size: 13px; }
+.ed-form:not(:has([name="why"] option:last-child:checked)) .wl-doffnote { display: none; }
