@@ -13,7 +13,14 @@
 .rv-picks { margin: 0 0 12px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; font-size: 13px; }
 .rv-picks summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .rv-picks ol { margin: 6px 0 0; }
+/* 확정한 보고(사용자 2026-12-28): 종류 넷을 나란히, 줄 모양은 대표 보고 「낸 것」(.rep-nav). 많으면 칸 안에서 이어 본다. */
+.wl-done { margin: 0 0 12px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
+.wl-done > summary { cursor: pointer; color: var(--ink); font-size: 13px; font-weight: 600; }
 .wl-pickall { display: flex; align-items: center; gap: 16px; margin: 8px 0 0; }
+@media screen and (min-width: 861px) {
+  .wl-done .rep-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px; margin-top: 8px; }
+  .wl-done .rep-nav ul { max-height: 216px; overflow: auto; }
+}
 @media screen and (max-width: 860px) {
   .rv-ver, .rv-close { flex: 1 1 100%; } .rv-ver select { flex: 1; }
   .wl-rv .rv-state .rv-btn { flex: 1 1 auto; padding: 0 6px; }

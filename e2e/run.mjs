@@ -1519,6 +1519,24 @@ async function navChecks(page, log, vp) {
     if (await page.locator("[data-pickauto]").count()) problems.push("「자동으로 고르기」를 눌러도 고른 것이 남음");
     await page.locator('[data-rk="week"]').click();
   });
+  // 확정한 보고 목록(사용자 2026-12-28 「넣어」): 확정하면 모이고, 다른 보고를 보다가 누르면 그때 확정본이 열린다. 인쇄에는 없다.
+  await step(`업무 보고 · ${vp.name} · 확정한 보고 목록`, page, log, async (problems) => {
+    await go("#log/report"); await page.waitForTimeout(300);
+    await page.locator('[data-rk="month"]').click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
+    await page.locator('[data-ract="confirm"]').click(); await page.locator('#wl-modal button[value="ok"]').click(); await page.waitForTimeout(500);
+    await page.locator('[data-rk="year"]').click(); await page.locator(".wl-done > summary").click(); await page.waitForTimeout(200);
+    const rows = page.locator(".wl-done a[data-rid]");
+    if (await rows.count() !== 1) problems.push(`확정한 보고 ${await rows.count()}줄`);
+    await rows.first().click(); await page.waitForTimeout(300);
+    if (!(await page.locator(".rv-state").innerText()).includes("확정본")) problems.push("눌러도 확정본이 안 열림");
+    if (!(await page.locator('.wl-done[open] a[aria-current="page"]').isVisible())) problems.push("펼침이나 지금 보는 줄 표시가 사라짐");
+    if (await page.locator(".wl-done").evaluate((e) => e.scrollWidth > e.clientWidth + 1)) problems.push("목록이 옆으로 넘침");
+    await page.screenshot({ path: `e2e/out/wl_done_${vp.name}.png` });
+    await page.emulateMedia({ media: "print" });
+    if (await page.locator(".wl-done").isVisible()) problems.push("확정한 보고 목록이 인쇄에 나옴");
+    await page.emulateMedia({ media: null }); await page.locator(".wl-done > summary").click(); await page.locator('[data-rk="week"]').click();
+  });
   // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
   await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {
     let down = true;
