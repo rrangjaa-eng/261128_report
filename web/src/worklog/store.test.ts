@@ -53,6 +53,32 @@ describe("일지 저장(테스트 자료)", () => {
     expect(server.data.entries.map((x) => x.id).sort()).toEqual(["A", "B", "s"]);
     expect(st.current().entries.map((x) => x.id).sort()).toEqual(["A", "B", "s"]);
   });
+  // 코드 검토 I-5(2026-12-28): 서버 것을 합쳐 다시 보내는 사이 화면이 또 저장해도, 화면이 아직 못 본 다른 PC 일지가 사라지지 않는다.
+  it.each(["합쳐 보내기가 성공", "합쳐 보내기도 실패"])("받아 합친 다른 PC 일지는 화면이 받기 전에 온 저장에도 남는다: %s", async (how) => {
+    let server = { data: { ...emptyWorklog(), entries: [e("s", "t1")] } as Worklog, gen: 5 }, puts = 0, release!: () => void, started!: () => void;
+    const gate = new Promise<void>((r) => { release = r; }), second = new Promise<void>((r) => { started = r; });
+    const fake = (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) return Response.json({ data: emptyWorklog(), generation: "4" });
+      if (++puts === 2) { started(); await gate; if (how.endsWith("실패")) throw new Error("끊김"); }
+      if ((o.headers as Record<string, string>)["x-worklog-generation"] !== String(server.gen)) return Response.json({ data: server.data, generation: String(server.gen) }, { status: 409 });
+      server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 }; return Response.json({ generation: String(server.gen) });
+    }) as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), fake), { wl } = await st.load(), a = { ...wl, entries: [e("A", "t2")] };
+    const pa = st.save(a); await second;   // 서버 것(s)을 합쳐 다시 보내는 중
+    const pb = st.save({ ...a, entries: [...a.entries, e("B", "t3")] }); release(); await pa; const r = await pb;
+    for (const x of [server.data, r.wl, st.current()]) expect(x.entries.map((y) => y.id).sort()).toEqual(["A", "B", "s"]);
+    const less = { ...r.wl, dismissed: ["x"] }; await st.save(less); await st.save({ ...less, dismissed: [] }); expect(server.data.dismissed ?? []).toEqual([]);   // 화면이 받은 뒤에는 화면 것 그대로
+  });
+  it("읽는 사이 화면이 저장한 것과 읽은 것이 모두 남는다", async () => {
+    let server = { data: { ...emptyWorklog(), entries: [e("s", "t1")] } as Worklog, gen: 5 }, release!: () => void; const gate = new Promise<void>((r) => { release = r; });
+    const fake = (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) { const now = structuredClone(server); await gate; return Response.json({ data: now.data, generation: String(now.gen) }); }
+      if ((o.headers as Record<string, string>)["x-worklog-generation"] !== String(server.gen)) return Response.json({ data: server.data, generation: String(server.gen) }, { status: 409 });
+      server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 }; return Response.json({ generation: String(server.gen) });
+    }) as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), fake), l = st.load(), s = st.save({ ...emptyWorklog(), entries: [e("A", "t2")] }); release();
+    expect((await l).wl.entries.map((x) => x.id).sort()).toEqual(["A", "s"]); await s; expect(server.data.entries.map((x) => x.id).sort()).toEqual(["A", "s"]);
+  });
   it("서버가 안 되면 이 브라우저에 남기고 다음에 보낸다", async () => {
     const b = memoryBackend();
     const down = (async () => { throw new Error("끊김"); }) as typeof fetch;

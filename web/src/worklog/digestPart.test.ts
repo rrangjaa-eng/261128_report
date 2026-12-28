@@ -53,8 +53,8 @@ describe("고치는 칸", () => {
     expect(digestAct(d, { act: "up", at: "t.1" }, es).topics.map((y) => y.name)).toEqual(["대출", "지원금"]);
     expect(digestAct(d, { act: "up", at: "t.0" }, es).topics.map((y) => y.name)).toEqual(["지원금", "대출"]);
     expect(digestAct(d, { act: "del", at: "t.0" }, es).topics.map((y) => y.name)).toEqual(["대출"]);
-    expect(digestAct(d, { act: "in", at: "s", ids: ["d"] }, es).steps.at(-1)).toEqual({ id: "d", text: "명함 신청" });
-    expect(digestAct(d, { act: "in", at: "o", ids: ["d"] }, es).open.at(-1)).toEqual({ id: "d", what: "명함 신청", left: "" });
+    expect(digestAct(d, { act: "in", at: "s", ids: ["d"] }, es).steps.at(-1)).toEqual({ k: "@d", id: "d", text: "명함 신청" });
+    expect(digestAct(d, { act: "in", at: "o", ids: ["d"] }, es).open.at(-1)).toEqual({ k: "@d", id: "d", what: "명함 신청", left: "" });
     expect(digestAct(d, { act: "del", at: "s.0" }, es).steps).toEqual([]);
   });
   it("찾은 일지마다 지금 어느 주제에 있는지 보이고, 이미 든 것은 빼고 찾는다", () => {

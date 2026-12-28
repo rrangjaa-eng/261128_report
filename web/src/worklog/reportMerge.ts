@@ -1,117 +1,200 @@
 // 확정 전 업무 보고서를 고친 칸마다 합치는 규칙. 통째로 한쪽을 고르면 다른 PC에서 고친 것이 사라진다(2026-12-28).
 // 보고서를 칸 주소 → 값으로 펴고, 고친 칸에만 고친 때를 적어(Report.cells) 칸마다 나중 것을 남긴다. 견주는 규칙은 설정·결산 답과 같은 것(server/value-sync.mjs mergeCells)을 쓴다.
-// 칸: edit/<줄> 고친 문장 · pick/<업무> 체크함·풀음 · duty/<역할> 대표용 첫 장 · dg/… 요약 글(아래 digestCells). 차례(order/pick·order/topic)는 값이 아니라 바꾼 때만 적는다.
+// 칸: edit/<줄> 고친 문장 · pick/<업무> 체크함·풀음 · duty/<역할> 대표용 첫 장 · dg/… 요약 글(아래 digestCells) · order/pick 직접 바꾼 차례.
+// 요약 글의 칸은 두 벌을 따로 지닌다: dg/… = 받은 초안과 거기서 고친 것, my/… = 초안 없이 직접 쓴 것. 보이는 글은 두 벌에서 칸마다 나중 것이다(view).
+// 한 벌로 섞으면 어느 칸이 직접 쓴 것인지 알 수 없어, 그 초안이 더 나중 초안에 질 때 직접 쓴 글까지 함께 사라진다.
+// 보고서에 안 보이는 칸도 버리지 않는다(Report.hold): 지운 주제의 글과 일지를 버리면, 그 주제가 살아 있는 다른 PC와 합칠 때 옛 내용이 새것으로 보인다.
 import { mergeCells } from "../../../server/value-sync.mjs";
-import { digestOf, type ReportDigest, type Topic } from "./digest";
-import { storedReport, type ItemEdit, type Report, type Stamps } from "./model";
+import { digestFor, digestOf, NEW_TOPIC, ownDigest, type Digest, type ReportDigest } from "./digest";
+import { storedReport, type Item, type ItemEdit, type Report, type Stamps, type Worklog } from "./model";
 
 type Cells = Record<string, unknown>;
+type Group = "t" | "s" | "o";
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const startsWith = (p: string) => ([k]: readonly [string, ...unknown[]]) => k.startsWith(p);
 /** 앞말(p)이 붙은 칸들을 앞말 없이. */
-const under = (c: Cells, p: string) => Object.entries(c).filter(startsWith(p)).map(([k, v]) => [k.slice(p.length), v] as const);
-const TEXTS = ["name", "title", "what", "mean", "books"] as const;
+const under = (c: Cells, p: string) => Object.entries(c).filter(([k]) => k.startsWith(p)).map(([k, v]) => [k.slice(p.length), v] as const);
+const drop = <T>(c: Record<string, T>, f: (p: string) => boolean) => Object.fromEntries(Object.entries(c).filter(([p]) => !f(p)));
+const some = <K extends string, T extends object>(k: K, v: T) => (Object.keys(v).length ? { [k]: v } as Record<K, T> : {});
+const latest = (...xs: (string | undefined)[]) => xs.reduce<string>((a, x) => (x && x > a ? x : a), "");
 
-/** 요약 글의 칸: dg/t/<주제>(있음) · dg/f/<주제>/<칸> · dg/e/<일지> = 든 주제 · dg/sum/<차례> · dg/a/<분야> · dg/s·o/<일지> 절차·남은 일 · dg/state 확인함·쓰지 않음. */
+/** 요약 글의 주제(t)·절차(s)·남은 일(o)과 그 안의 칸. */
+const FIELDS: Record<Group, readonly string[]> = { t: ["name", "title", "what", "mean", "books"], s: ["id", "text"], o: ["id", "what", "left"] };
+const GROUPS = Object.keys(FIELDS) as Group[];
+const rowsOf = (d: ReportDigest | null, g: Group): readonly { k?: string }[] => (!d ? [] : g === "t" ? d.topics : g === "s" ? d.steps : d.open);
+type Layer = "dg" | "my";
+const LAYERS: readonly Layer[] = ["dg", "my"];
+/** 요약 글의 칸 주소를 그 벌의 주소로. */
+const onto = (l: Layer, p: string) => l + p.slice(2);
+const isDraft = (p: string) => p.startsWith("dg/"), isDigest = (p: string) => isDraft(p) || p.startsWith("my/");
+/** 글을 새로 적을 때 들어갈 벌. */
+const layerOf = (d: Digest | null): Layer => (d && ownDigest(d) ? "my" : "dg");
+
+/** 요약 글의 칸: dg/<t·s·o>/<열쇠> 있음 · dg/f/<t·s·o>/<열쇠>/<칸> · dg/e/<일지> = 든 주제 · dg/sum/<자리> · dg/a/<분야> · dg/state 확인한 때·쓰지 않음. 이 밖에 dg/order/<t·s·o> 직접 바꾼 차례와 dg/touched 마지막으로 고친 때. */
 function digestCells(d: ReportDigest): Cells {
-  const out: Cells = {}, rows = (k: string, xs: readonly { id: string }[]) => { for (const x of xs) { let p = `dg/${k}/${x.id}`; while (p in out) p += "#"; out[p] = x; } };
-  d.sum.forEach((x, i) => { out[`dg/sum/${i}`] = x; });
-  for (const t of d.topics) {
-    out[`dg/t/${t.k}`] = true;
-    for (const f of TEXTS) if (t[f]?.length) out[`dg/f/${t.k}/${f}`] = f === "books" ? [...t.books!].sort() : t[f];
-    for (const id of t.ids) out[`dg/e/${id}`] = t.k;
+  const out: Cells = {};
+  d.sum.forEach((x, i) => { if (x) out[`dg/sum/${i}`] = x; });
+  for (const g of GROUPS) for (const x of rowsOf(d, g) as readonly Record<string, unknown>[]) {
+    out[`dg/${g}/${x.k}`] = true;
+    for (const f of FIELDS[g]) { const v = x[f]; if (Array.isArray(v) ? v.length : v) out[`dg/f/${g}/${x.k}/${f}`] = Array.isArray(v) ? [...v].sort() : v; }
   }
+  for (const t of d.topics) for (const id of t.ids) out[`dg/e/${id}`] = t.k;
   for (const [a, x] of Object.entries(d.areas)) out[`dg/a/${a}`] = x;
-  rows("s", d.steps); rows("o", d.open);
-  if (d.ok || d.off) out["dg/state"] = d.off ? "off" : "ok";
+  if (d.ok || d.off) out["dg/state"] = d.off ? "off" : d.ok;
   return out;
 }
-function cellsOf(r: Report, d = digestOf(r)): Cells {
-  const out: Cells = d ? digestCells(d) : {};
+/** 이 칸이 딸린 주제·절차·남은 일의 칸. 그것이 지워졌으면 이 칸은 지운 것이 아니라 함께 안 보이는 것이다. */
+const ownerOf = (p: string, v: unknown) => (p.startsWith("dg/f/") ? `dg/${p.slice(5, p.lastIndexOf("/"))}` : p.startsWith("dg/e/") ? `dg/t/${String(v)}` : null);
+/** 요약 글이 아닌 칸. */
+function plainCells(r: Report): Cells {
+  const out: Cells = {};
   for (const [k, e] of Object.entries(r.edits)) out[`edit/${k}`] = e;
   for (const k of r.pickOff ?? []) out[`pick/${k}`] = "off";
   for (const k of r.picks ?? []) out[`pick/${k}`] = "on";
   for (const [k, ids] of Object.entries(r.dutyPicks ?? {})) out[`duty/${k}`] = ids;
   return out;
 }
-const topicKeys = (d: ReportDigest | null) => (d?.topics ?? []).map((t) => t.k!);
-/** 양쪽에 다 있는 것끼리의 차례가 바뀌었는지(더하거나 뺀 것은 차례를 바꾼 것이 아니다). */
-const reordered = (a: readonly string[], b: readonly string[]) => !same(a.filter((x) => b.includes(x)), b.filter((x) => a.includes(x)));
+
+/** 두 벌에서 보이는 칸을 고른다: 칸마다 나중에 고친 벌, 때가 같으면 직접 쓴 것. 딸린 주제가 지워졌으면 이 칸도 안 보인다. 돌려주는 것은 칸(dg/… 주소)과 그 칸이 온 벌. */
+function view(c: Cells, s: Stamps): { c: Cells; from: Record<string, Layer> } {
+  const out: Cells = {}, from: Record<string, Layer> = {}, drafted = Object.keys(c).some(isDraft);
+  const all = [...new Set(Object.keys(c).filter(isDigest).map((p) => onto("dg", p)))], time = (p: string) => s[p]?.at ?? "";
+  for (const own of [false, true]) for (const p of all) {   // 주제·절차·남은 일이 보이는지부터 정하고, 거기 딸린 칸을 본다
+    if ((ownerOf(p, "") !== null) !== own) continue;
+    const my = onto("my", p);
+    if (p === "dg/state" && drafted && !(p in c)) continue;   // 직접 쓴 글만 확인한 것은 함께 실린 초안까지 확인한 것이 아니다
+    const l: Layer = my in c && !(p === "dg/state" && drafted) && (!(p in c) || time(my) >= time(p)) ? "my" : "dg", v = c[onto(l, p)], o = ownerOf(p, v);
+    if (o === null || o in out) { out[p] = v; from[p] = l; }
+  }
+  return { c: out, from };
+}
+
+/** 차례: 직접 바꾼 차례(said)에 든 것 먼저, 나머지는 초안에서의 차례 → 더한 차례. 칸의 값과 때만 보므로 어느 PC에서 어떤 순서로 합쳐도 같다. */
+function arrange(keys: readonly string[], order: unknown, at: (k: string) => string = () => ""): string[] {
+  const said = new Map(((order as string[] | undefined) ?? []).map((k, i) => [k, i])), first = (k: string) => (/^\d+$/.test(k) ? +k : Infinity);
+  const by = <T extends string | number>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...keys].sort((a, b) => by(said.get(a) ?? Infinity, said.get(b) ?? Infinity) || by(first(a), first(b)) || by(at(a), at(b)) || by(a, b));
+}
+const pickAt = (s: Stamps) => (k: string) => s[`pick/${k}`]?.at ?? "";
+/** 보고서에 놓인 차례가 위 규칙의 차례와 다르면(직접 바꿈) 그 차례를 적는다. */
+function keepOrder(r: Report, d: ReportDigest | null, c: Cells, s: Stamps, at: (p: string) => string) {
+  const put = (p: string, now: readonly string[], rule: string[]) => { if (!same(rule, now)) { s[p] = { at: at(p) }; c[p] = [...now]; } };
+  put("order/pick", r.picks ?? [], arrange(r.picks ?? [], c["order/pick"], pickAt(s)));
+  const v = view(c, s).c;
+  for (const g of GROUPS) { const now = rowsOf(d, g).map((x) => x.k!); put(onto(layerOf(d), `dg/order/${g}`), now, arrange(now, v[`dg/order/${g}`])); }
+}
+/** 보고서에 안 보이는 칸: 차례, 딸린 주제가 지워진 것, 다른 벌에 가린 것. */
+function hidden(c: Cells, s: Stamps): Cells {
+  const { from } = view(c, s);
+  return Object.fromEntries(Object.entries(c).filter(([p]) => (isDigest(p) ? p.includes("/order/") || from[onto("dg", p)] !== p.slice(0, 2) : p.startsWith("order/"))));
+}
+/** 저장된 보고서 → 두 벌의 모든 칸. 보이는 칸은 때를 적은 벌의 것이고, 때가 없으면 받은 초안 그대로다. */
+function allCells(r: Report, d: ReportDigest | null): Cells {
+  const out: Cells = { ...plainCells(r), ...r.hold }, s = r.cells ?? {}, own = layerOf(d) === "my";
+  if (d) for (const [p, v] of Object.entries(digestCells(d))) { const my = onto("my", p); out[own || (s[my] && !s[my].del && !(my in out)) ? my : p] = v; }
+  return out;
+}
+
+/** 이 칸에 앞서 적힌 때보다 늘 뒤인 때. 시계가 느린 PC에서 나중에 고친 것이 지지 않게 한다. */
+const after = (at: string, was: string) => { const t = Date.parse(was); return at > was || Number.isNaN(t) ? at : new Date(t + 1).toISOString(); };
 
 /** 고친 칸마다 고친 때를 적는다. was = 화면에 보이던 보고서(받은 초안을 붙인 것): 저장본에 글이 없던 것과 견주면 손대지 않은 칸까지 모두 고친 것이 된다. */
 export function stampReport(was: Report | undefined, now: Report, at: string): Report {
-  const { cells: _c, ...next } = now;
-  if (!was || now.confirmed) return next;
-  const wd = digestOf(was), nd = digestOf(now), swapped = wd?.at !== nd?.at;   // 다른 초안으로 바꾸면 앞 초안의 칸 기록은 뜻이 없다
-  const old = cellsOf(was, swapped ? null : wd), cur = cellsOf(now, swapped ? null : nd);
-  const cells: Stamps = Object.fromEntries(Object.entries(was.cells ?? {}).filter(([p]) => !(swapped && (p.startsWith("dg/") || p === "order/topic"))));
-  const kept = new Set(Object.values(now.edits).map((e) => JSON.stringify(e)));
-  for (const p of new Set([...Object.keys(old), ...Object.keys(cur)])) {
-    if (same(old[p], cur[p])) continue;
-    const topic = /^dg\/f\/([^/]+)\//.exec(p)?.[1] ?? (p.startsWith("dg/e/") ? String(cur[p] ?? "") : "");
-    if (p in cur) {
-      if (p.startsWith("edit/")) delete cells[p]; else cells[p] = { at };   // 고친 문장은 제 때(at)를 지닌다
-      if (topic) cells[`dg/t/${topic}`] = { at };
-    } else if (p.startsWith("edit/")) {
-      const e = old[p] as ItemEdit; cells[p] = { at: kept.has(JSON.stringify(e)) ? e.at : at, del: true };   // 줄 열쇠만 바뀐 것(draft.ts followEdits)은 새로 고친 것이 아니다
-    } else if (p.startsWith("dg/f/") && !(`dg/t/${topic}` in cur) || p.startsWith("dg/e/") && !(`dg/t/${String(old[p])}` in cur)) {
-      delete cells[p];   // 주제를 통째로 지운 것: 그 주제 한 칸만 지운 것으로 적는다. 다른 PC에서 그 뒤에 고쳤으면 온전히 되살아난다
-    } else cells[p] = { at, del: true };
+  const { cells: _c, hold: _h, ...next } = now;
+  if (now.confirmed) { const { seen: _s, ...done } = next; return done; }
+  if (!was) return next;
+  const wd = digestOf(was), nd = digestOf(now), kept = !!wd && wd.at === nd?.at, L = layerOf(nd);
+  const cells: Stamps = { ...was.cells }, old: Cells = allCells(was, wd), edits = { ...now.edits };
+  const before = { ...cells }, wasAt = (p: string) => latest(...(isDigest(p) ? LAYERS.map((l) => before[onto(l, p)]?.at) : [before[p]?.at]), p.startsWith("edit/") ? (old[p] as ItemEdit | undefined)?.at : undefined), later = (p: string) => after(at, wasAt(p));
+  // 다른 초안으로 바꾼 것: 앞 초안의 칸은 뜻이 없으니 떼고, 직접 쓴 글은 지운 것으로 적는다(다른 PC에 남은 것이 되돌아오지 않게). 받은 초안이 새 바탕이다.
+  if (!kept) {
+    for (const o of [cells, old]) for (const p of Object.keys(o)) if (isDraft(p)) delete o[p];
+    for (const p of Object.keys(old)) if (isDigest(p)) { delete old[p]; cells[p] = { at: later(p), del: true }; }
+    if (nd && L === "dg") Object.assign(old, digestCells(nd));
   }
-  if (reordered(was.picks ?? [], now.picks ?? [])) cells["order/pick"] = { at };
-  if (!swapped && reordered(topicKeys(wd), topicKeys(nd))) cells["order/topic"] = { at };
-  return { ...next, ...(Object.keys(cells).length ? { cells } : {}) };
+  const v = view(old, cells), cur = nd ? digestCells(nd) : {}, out = { ...old };
+  const rowAt = (o: string): Layer => v.from[o] ?? L;   // 주제·절차·남은 일이 든 벌
+  const touch = (o: string | null) => { if (o && o in cur) cells[onto(rowAt(o), o)] = { at: later(o) }; };
+  for (const p of new Set([...Object.keys(v.c), ...Object.keys(cur)])) {
+    const x = v.c[p], y = cur[p], owner = ownerOf(p, x);
+    if (p.startsWith("dg/order/") || same(x, y)) continue;
+    if (y === undefined && owner && !(owner in cur)) continue;   // 주제를 통째로 지운 것: 그 주제 한 칸만 지운 것이다
+    if (y === undefined) for (const l of LAYERS) { const q = onto(l, p); if (q in out) { delete out[q]; cells[q] = { at: later(p), del: true }; } }
+    else {
+      const to = p.startsWith("dg/e/") ? rowAt(ownerOf(p, y)!) : v.from[p] ?? (owner ? rowAt(owner) : L), other = onto(v.from[p] ?? to, p);
+      if (other !== onto(to, p)) { delete out[other]; cells[other] = { at: later(p), del: true }; }   // 다른 벌의 주제로 옮긴 일지
+      out[onto(to, p)] = y; cells[onto(to, p)] = { at: later(p) };
+    }
+    // 비우거나 뺀 것도 그 주제를 고친 것이다: 다른 PC에서 먼저 지웠어도 나중에 고친 주제는 남는다.
+    touch(owner); touch(ownerOf(p, y));
+  }
+  if (nd?.touched && nd.touched !== wd?.touched) cells[`${L}/touched`] = { at: later("dg/touched"), del: true };
+  const plain = plainCells(now), moved = new Set(Object.values(now.edits).map((e) => JSON.stringify(e)));
+  for (const p of new Set([...Object.keys(old).filter((k) => !isDigest(k) && !k.startsWith("order/")), ...Object.keys(plain)])) {
+    const x = old[p], y = plain[p];
+    if (same(x, y)) continue;
+    if (y === undefined) delete out[p]; else out[p] = y;
+    if (!p.startsWith("edit/")) { cells[p] = { at: later(p), ...(y === undefined ? { del: true } : {}) }; continue; }
+    const e = (y ?? x) as ItemEdit, prev = wasAt(p);
+    if (y === undefined) cells[p] = { at: moved.has(JSON.stringify(e)) ? e.at : later(p), del: true };   // 줄 열쇠만 바뀐 것(draft.ts followEdits)은 새로 고친 것이 아니다
+    else { if (e.at <= prev) edits[p.slice(5)] = { ...e, at: after(e.at, prev) }; delete cells[p]; }   // 고친 문장은 제 때(at)를 지닌다
+  }
+  keepOrder(now, nd, out, cells, later);
+  return { ...next, edits, ...some("cells", cells), ...some("hold", hidden(out, cells)) };
 }
+/** 화면이 보고서를 저장하는 길은 모두 여기를 지난다(ui.ts setReport). briefs = 받은 요약 글 초안. */
+export function putReport(wl: Worklog, x: Report, briefs: readonly Digest[], at: string): Worklog {
+  const was = wl.reports.find((r) => r.id === x.id), r = storedReport(stampReport(was && shownReport(was, briefs), x, at));
+  return { ...wl, reports: was ? wl.reports.map((y) => (y.id === r.id ? r : y)) : [...wl.reports, r] };
+}
+/** 화면에 보이는 보고서: 둔 글이 없으면 받은 초안을 붙인다. */
+export const shownReport = (r: Report, briefs: readonly Digest[]): Report => { const { digest } = digestFor(r, briefs); return digest ? { ...r, digest } : r; };
 
 /** 마지막으로 만들거나 고친 때. 칸마다의 때가 없던 저장본(2026-12-28 앞)에서는 이것으로 나중 쪽을 가린다. dutyAt 은 그때의 칸. */
-const lastAt = (r: Report) => [r.generatedAt, r.dutyAt ?? "", r.digest?.touched ?? "", ...Object.values(r.edits).map((e) => e.at), ...Object.values(r.cells ?? {}).map((s) => s.at)].sort().at(-1)!;
-/** 견줄 때 쓰는 칸과 그 고친 때. */
-const side = (r: Report, d: ReportDigest | null) => {
-  const c = cellsOf(r, d), s: Stamps = { ...(r.cells ?? {}) };
+const lastAt = (r: Report) => latest(r.generatedAt, r.dutyAt, r.digest?.touched, ...Object.values(r.edits).map((e) => e.at), ...Object.values(r.cells ?? {}).map((s) => s.at));
+/** 견줄 때 쓰는 칸과 그 고친 때. no = 견주지 않을 칸(진 초안). */
+function side(r: Report, d: ReportDigest | null, no: (p: string) => boolean) {
+  const c = allCells(r, d), s: Stamps = { ...r.cells };
   for (const [k, e] of under(c, "edit/")) s[`edit/${k}`] = { at: (e as ItemEdit).at };
-  if (!d) for (const p of Object.keys(s)) if (p.startsWith("dg/") || p === "order/topic") delete s[p];
-  return { c, s };
-};
+  if (d?.touched && !LAYERS.some((l) => s[`${l}/touched`])) s[`${layerOf(d)}/touched`] = { at: d.touched, del: true };
+  keepOrder(r, d, c, s, () => lastAt(r));
+  return { c: drop(c, no), s: drop(s, no) };
+}
+/** 열쇠 없이 저장한 글(2026-12-28 앞): 무엇이 같은 주제인지 알 수 없어 칸마다 합치지 못한다. */
+const unkeyed = (r: Report) => [r.digest?.topics, r.digest?.steps, r.digest?.open].some((xs) => Array.isArray(xs) && xs.some((x) => !x?.k));
 
 /** 확정 전 보고서 둘을 합친다. 어느 쪽을 먼저 주어도 결과가 같다. */
 export function mergeDrafts(x: Report, y: Report): Report {
-  const [a, b] = [lastAt(x), JSON.stringify(x)] >= [lastAt(y), JSON.stringify(y)] ? [x, y] : [y, x];
-  let da = digestOf(a), db = digestOf(b);
-  // 서로 다른 초안에서 고친 글은 섞지 않는다: 나중에 쓴 초안이 이긴다.
-  if (da && db && da.at !== db.at) { if (da.at > db.at) db = null; else da = null; }
-  const A = side(a, da), B = side(b, db), c = A.c, at: Stamps = { ...A.s };
-  mergeCells(c, B.c, "", A.s, B.s, at);
-  /** 나중에 차례를 바꾼 쪽의 차례를 따르고, 그쪽에 없는 것은 뒤에 붙인다. */
-  const order = (name: string, xs: readonly string[], ys: readonly string[], has: (k: string) => boolean) => {
-    const s = A.s[name], t = B.s[name], theirs = !!t && (!s || t.at > s.at);
-    if (theirs) at[name] = t;
-    return [...new Set(theirs ? [...ys, ...xs] : [...xs, ...ys])].filter(has);
-  };
-  const edits = Object.fromEntries(under(c, "edit/")) as Report["edits"], dutyPicks = Object.fromEntries(under(c, "duty/")) as NonNullable<Report["dutyPicks"]>;
-  const picks = order("order/pick", a.picks ?? [], b.picks ?? [], (k) => c[`pick/${k}`] === "on"), off = order("", a.pickOff ?? [], b.pickOff ?? [], (k) => c[`pick/${k}`] === "off");
-  const items = [...new Map([...b.items, ...a.items].map((i) => [i.key, i])).values()];
-  const cells = Object.fromEntries(Object.entries(at).filter(([p]) => !(p.startsWith("edit/") && p in c)));
-  const { picks: _p, pickOff: _o, dutyPicks: _d, digest: _g, cells: _c, ...rest } = a, base = da ?? db;
+  const rank = (f: (r: Report) => string) => { const [p, q] = [f(x), f(y)]; return p > q || (p === q && JSON.stringify(x) >= JSON.stringify(y)) ? [x, y] as const : [y, x] as const; };
+  const [a, b] = rank(lastAt), [made] = rank((r) => r.generatedAt);
+  const da = digestOf(a), db = digestOf(b), none = (_p: string) => false; let na: (p: string) => boolean = none, nb = none;
+  // 서로 다른 초안에서 고친 글은 섞지 않는다: 나중에 쓴 초안이 이긴다. 초안 없이 직접 쓴 글은 어느 초안과도 칸마다 합친다.
+  if (da && db && (unkeyed(a) || unkeyed(b))) { if (da.touched >= db.touched) nb = isDigest; else na = isDigest; }
+  else if (da && db && da.at !== db.at && !ownDigest(da) && !ownDigest(db)) { if (da.at > db.at) nb = isDraft; else na = isDraft; }
+  const A = side(a, da, na), B = side(b, db, nb), c = A.c, s: Stamps = { ...A.s };
+  mergeCells(c, B.c, "", A.s, B.s, s);
+  const picked = (v: string) => arrange(under(c, "pick/").filter(([, x]) => x === v).map(([k]) => k), c["order/pick"], pickAt(s)), picks = picked("on"), off = picked("off");
+  // 고친 줄의 근거는 그 줄을 나중에 고친 쪽의 것. 차례는 뜻이 없어 열쇠 순으로 둔다.
+  const items = new Map<string, Item>(), itemAt = (r: Report, i: Item) => (r.edits[i.key]?.at ?? " ") + JSON.stringify(i), from = new Map<string, string>();
+  for (const r of [a, b]) for (const i of r.items) { const w = itemAt(r, i); if (w >= (from.get(i.key) ?? "")) { items.set(i.key, i); from.set(i.key, w); } }
+  const digest = digestFrom([...(na === isDigest ? [] : [da]), ...(nb === isDigest ? [] : [db])].flatMap((d) => d ?? []), c, s);
+  const { picks: _p, pickOff: _o, dutyPicks: _d, digest: _g, cells: _c, hold: _h, seen: _s, ...rest } = a;
   return storedReport({
-    ...rest, items, edits, generatedAt: [a.generatedAt, b.generatedAt].sort().at(-1)!,
-    ...(picks.length ? { picks } : {}), ...(off.length ? { pickOff: off } : {}), ...(Object.keys(dutyPicks).length ? { dutyPicks } : {}),
-    ...(base ? { digest: digestFrom(base, da ? db : null, c, order("order/topic", topicKeys(da), topicKeys(db), (k) => `dg/t/${k}` in c)) } : {}),
-    ...(Object.keys(cells).length ? { cells } : {}),
+    ...rest, items: [...items.values()].sort((p, q) => (p.key < q.key ? -1 : 1)), edits: Object.fromEntries(under(c, "edit/")) as Report["edits"], generatedAt: made.generatedAt, ...(made.seen !== undefined ? { seen: made.seen } : {}),
+    ...(picks.length ? { picks } : {}), ...(off.length ? { pickOff: off } : {}), ...some("dutyPicks", Object.fromEntries(under(c, "duty/")) as Record<string, string[]>),
+    ...(digest ? { digest } : {}), ...some("cells", drop(s, (p) => p.startsWith("edit/") && p in c)), ...some("hold", hidden(c, s)),
   });
 }
-/** 합친 칸 → 요약 글. 일지·절차·남은 일의 차례는 나중에 고친 쪽(a)을 따른다. */
-function digestFrom(a: ReportDigest, b: ReportDigest | null, c: Cells, topics: readonly string[]): ReportDigest {
-  const seen = (f: (d: ReportDigest) => readonly string[]) => [...new Set([...f(a), ...(b ? f(b) : [])])], ids = seen((d) => d.topics.flatMap((t) => t.ids));
-  const rows = <T extends { id: string }>(k: "s" | "o", f: (d: ReportDigest) => readonly T[]): T[] => {
-    const left = new Map(under(c, `dg/${k}/`)) as Map<string, T>;
-    return seen((d) => f(d).map((x) => x.id)).flatMap((id) => [...left].filter(([p]) => p.replace(/#+$/, "") === id).map(([, x]) => x));
-  };
-  const state = c["dg/state"], ok = [a.ok, b?.ok].filter((x) => x).sort().at(-1);
+/** 합친 칸 → 요약 글. */
+function digestFrom(ds: readonly ReportDigest[], all: Cells, s: Stamps): ReportDigest | null {
+  const [d] = [...ds].sort((a, b) => Number(ownDigest(a)) - Number(ownDigest(b)) || (a.at < b.at ? 1 : -1)); if (!d) return null;
+  const { c } = view(all, s), state = c["dg/state"];
+  const rows = (g: Group, blank: object) => arrange(under(c, `dg/${g}/`).map(([k]) => k), c[`dg/order/${g}`]).map((k) => ({ k, ...blank, ...Object.fromEntries(under(c, `dg/f/${g}/${k}/`)) }));
+  const ids = under(c, "dg/e/").sort(([x], [y]) => (x < y ? -1 : 1)), sum = under(c, "dg/sum/");
   return {
-    kind: a.kind, start: a.start, at: a.at, touched: [a.touched, b?.touched ?? ""].sort().at(-1)!,
-    sum: under(c, "dg/sum/").sort(([x], [y]) => +x - +y).map(([, x]) => x as string),
-    topics: topics.map((k) => ({ k, ...(Object.fromEntries(under(c, `dg/f/${k}/`)) as Pick<Topic, "name">), ids: ids.filter((id) => c[`dg/e/${id}`] === k) })),
-    areas: Object.fromEntries(under(c, "dg/a/")) as ReportDigest["areas"], steps: rows("s", (d) => d.steps), open: rows("o", (d) => d.open),
-    ...(state === "off" ? { off: true as const } : state === "ok" && ok ? { ok } : {}),
+    kind: d.kind, start: d.start, at: d.at, touched: latest(...Object.entries(s).filter(([p]) => isDigest(p)).map(([, x]) => x.at)),
+    sum: Array.from({ length: Math.max(0, ...sum.map(([i]) => +i + 1)) }, (_, i) => String(c[`dg/sum/${i}`] ?? "")),
+    topics: rows("t", { name: NEW_TOPIC }).map((t) => ({ ...t, ids: ids.filter(([, k]) => k === t.k).map(([id]) => id) })) as ReportDigest["topics"],
+    areas: Object.fromEntries(under(c, "dg/a/")), steps: rows("s", { id: "", text: "" }) as ReportDigest["steps"], open: rows("o", { id: "", what: "", left: "" }) as ReportDigest["open"],
+    ...(state === "off" ? { off: true as const } : state ? { ok: String(state) } : {}),
   };
 }

@@ -197,6 +197,8 @@ export interface Report {
   digest?: ReportDigest;                 // 월간·연간의 큰일 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
   dutyAt?: string;                       // 예전 저장본(2026-12-28 앞)에서 dutyPicks 를 고른 때. 지금은 cells 에 적는다
   cells?: Stamps;                        // 확정 전: 칸마다 고치거나 지운 때(reportMerge.ts). 두 PC에서 고친 것을 칸마다 합친다
+  hold?: Record<string, unknown>;        // 확정 전: 보고서에 안 보이지만 합칠 때 쓰는 칸(reportMerge.ts). 지운 주제에 들었던 글과 일지, 직접 바꾼 차례
+  seen?: string;                         // 마지막으로 저장할 때 줄에 있던 일지·할 일(번호의 짧은 해시). 여기 없는 줄이 「새 항목」(draft.ts isNewIn)
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
   ledgerSeen?: Record<string, string>;   // 확정할 때 근거 전표의 장부 값(열쇠 → 한 줄). 확정 뒤 장부가 바뀌면 알림만.

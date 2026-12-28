@@ -248,14 +248,18 @@ describe("까닭과 방법(사용자 2026-12-26 「왜 어떻게의 내용이 �
 describe("업무 보고 초안(briefs)", () => {
   const base = { version: 1, readAt: "2031-02-01T00:00:00.000Z", projSeen: { "12": "2031-01-02" }, items: [] };
   const brief = (start: string, sum: string) => ({ kind: "month", start, at: "2031-02-01T00:00:00Z", sum: [sum], topics: [{ name: "가", ids: ["a"] }], areas: {}, steps: [], open: [] });
-  const now = "2031-02-02T00:00:00.000Z";
+  const now = "2031-02-02T00:00:00.000Z", src = (start: string, src = "1-a-b") => ({ kind: "month", start, src });
   it("같은 보고의 초안은 바꾸고 다른 보고의 초안·줄·읽은 때는 남긴다", () => {
-    const a = mergeBrief(mergeBrief(base, brief("2031-01-01", "옛것"), now), brief("2030-12-01", "다른 달"), now), b = mergeBrief(a, brief("2031-01-01", "새것"), now);
+    const a = mergeBrief(mergeBrief(base, brief("2031-01-01", "옛것"), src("2031-01-01"), now), brief("2030-12-01", "다른 달"), src("2030-12-01"), now), b = mergeBrief(a, brief("2031-01-01", "새것"), src("2031-01-01"), now);
     expect(b.briefs!.map((x) => [x.start, x.sum[0]]).sort()).toEqual([["2030-12-01", "다른 달"], ["2031-01-01", "새것"]]);
     expect(b).toMatchObject({ readAt: base.readAt, projSeen: base.projSeen, items: [] });
   });
+  it("쓸 때 본 일지의 지문을 함께 적고, 다른 보고의 자료나 지문 없는 자료로는 쓰지 않는다", () => {
+    const b = brief("2031-01-01", "글"); expect(mergeBrief(base, b, src("2031-01-01", "3-x-y"), now).briefs![0]!.src).toBe("3-x-y");
+    for (const bad of [src("2030-12-01"), { ...src("2031-01-01"), kind: "year" }, src("2031-01-01", ""), undefined]) expect(() => mergeBrief(base, b, bad, now)).toThrow("받은 자료");
+  });
   it("줄을 더할 때 보고 초안을 지우지 않는다", () => {
-    const a = mergeBrief(base, brief("2031-01-01", "글"), now);
+    const a = mergeBrief(base, brief("2031-01-01", "글"), src("2031-01-01"), now);
     expect(mergeInbox(a, [], { now, readAt: now }).file.briefs).toEqual(a.briefs);
   });
   it("앞 규칙으로 적은 보고 초안이 있어도 메일 줄 저장이 막히지 않고 그대로 옮긴다", () => {
@@ -263,7 +267,7 @@ describe("업무 보고 초안(briefs)", () => {
     expect(mergeInbox({ ...base, briefs: [odd] }, [], { now, readAt: now }).file.briefs).toEqual([odd]);
   });
   it("금액이 든 초안과 모르는 모양의 칸은 쓰지 않는다", () => {
-    expect(() => mergeBrief(base, brief("2031-01-01", "1,000,000원 받음"), now)).toThrow("요약");
+    expect(() => mergeBrief(base, brief("2031-01-01", "1,000,000원 받음"), src("2031-01-01"), now)).toThrow("요약");
     expect(() => mergeInbox({ ...base, briefs: [{ 몰라: 1 }] }, [], { now, readAt: now })).toThrow();
   });
   it("사이트는 모양이 맞는 초안만 읽는다", async () => {

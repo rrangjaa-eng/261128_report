@@ -6,12 +6,12 @@ import type { Backend } from "../localstore";
 import {
   AREAS, MONEY_IN, DECISION_OUTCOMES, TRIGGERS, TRIGGER_NAME, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_LABEL, WORK_KIND_NAME, REDO_CAUSES, ROLES, ROLE_NAME, emptyWorklog, entryProblems, newId,
   type Area, type EvidenceKey, type MailNote, mailLabel, type Role, type Routine, type Stage, type Todo, type Trigger, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
-  nextsOf, packNexts, setEvOff, evDismissed, type SiteEvent, storedReport,
+  nextsOf, packNexts, setEvOff, evDismissed, type SiteEvent,
 } from "./model";
 import { aggregate, confirmedWith, md, periodLabel, periodOf, addDays, units } from "./aggregate";
 import { threadIndex, type Thread } from "./thread";
 import { fixEntryEvidence, isLink, linkUrl, moveResult } from "./tidy";
-import { confirm, copyReport, editLine, freshReport, isNewSince, lines, lint, newReport, orphanEdits, regenerate, reportId, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
+import { confirm, copyReport, editLine, freshReport, isNewIn, lines, lint, newReport, orphanEdits, regenerate, reportId, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
 import { buildHtml, deadlineTable, reportPaper, type Paper } from "./paper";
 import { growParts } from "./sheet";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
@@ -38,8 +38,8 @@ import { addEntryLine, addTodoLine, editLineEntry, putEntry, resultDay } from ".
 import { boardCards, dropLine, finishTodo, lineEntryId, linesToLog, logLine, moveCard } from "./board";
 import { addCandidate, routineCandidates, skipCandidate } from "./monthboard";
 import { askDays, DAYOFF_ETC, dayOffText, getListTimes, setDayOff } from "./dayoff";
-import { digestFor, takeDigest, type Digest } from "./digest";
-import { stampReport } from "./reportMerge";
+import { blankDigest, digestFor, takeDigest, type Digest } from "./digest";
+import { putReport, shownReport } from "./reportMerge";
 import { digestAct, digestBox, digestFromForm, findRows, moveFolds, type DigestAct } from "./digestPart";
 import { nonOpByRemark } from "./periodFacts";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
@@ -466,7 +466,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
       : `<button type="button" class="rv-btn" data-ract="who">작성·수신 정보</button><button type="button" class="rv-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "수정 끝" : "행 수정"}</button><button type="button" class="rv-btn ink" data-ract="confirm">확정</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`;
     const moved = lgMoved.length ? `<p class="rv-check no-print"><span class="bad">확정 뒤 장부 변경(확정본은 그대로)</span> ${lgMoved.map((x) => `${esc(x.was)} → ${x.now ? esc(x.now) : "장부에서 삭제됨"}`).join("; ")}</p>` : "";
     const pre = rKind === "week" && !conf ? wrapHtml(start) : "";
-    const ls = lines(r, isNewSince(wl, savedReport()?.generatedAt ?? ""));
+    const ls = lines(r, isNewIn(savedReport(), wl));
     const entries = new Map(wl.entries.map((e) => [e.id, e])), refs = (l: Line) => l.item.refs.flatMap((id) => entries.get(id) ?? []);
     const editor = !conf && rEdit ? `<section class="report-edits wl-edits no-print"><h2>행 수정</h2><p class="meta">보고서는 열 때마다 지금 일지로 새로 만들고, 수정한 문장은 그대로 남습니다. 근거가 바뀌면 「원본 변경」으로 알려 드립니다.</p>
 <form data-keep="lines-${esc(r.id)}"><ol class="wl-lines">${ls.map((l) => `<li data-key="${esc(l.item.key)}"><span class="wl-tag${l.state === "원본 바뀜" ? " is-warn" : ""}">${l.state}</span>
@@ -488,14 +488,14 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   const picksOf = (r: Report, paper: Paper) => (r.kind === "year" ? yearPicksHtml(wl, r, paper.first) : "");
   const isRead = (r: Report): r is Report & { kind: "month" | "year" } => r.kind === "month" || r.kind === "year";
   /** 저장한 글이 없으면 받아 둔 초안을 붙여 그린다. */
-  function withDigest(r: Report): Report { const { digest } = digestFor(r, briefs); return digest ? { ...r, digest } : r; }
+  const withDigest = (r: Report) => shownReport(r, briefs);
   function digestEntries(r: Report) { return aggregate(wl, r.kind, r.start, r.end).entries; }
   function digestBooks(r: Report) { return nonOpByRemark(getLedger()?.nonOp ?? [], r.start, r.end, wl.paper?.from?.dept)?.rows.map((x) => x.head) ?? []; }
   const dgHtml = (r: Report) => digestBox({ ...digestFor(r, briefs), entries: digestEntries(r), books: digestBooks(r), id: r.id, edit: dgEdit, folds: foldsOpen, kind: r.kind as "month" | "year" });
   const dgForm = () => el.querySelector<HTMLFormElement>("form.wl-dg");
   /** 지금 칸에 적힌 글(칸이 닫혀 있으면 보고서의 글이나 초안). */
   function dgNow(r: Report): Digest {
-    const f = dgForm(), base = digestFor(r, briefs).digest ?? { kind: r.kind as "month" | "year", start: r.start, at: `${r.start}T00:00:00.000Z`, sum: [], topics: [], areas: {}, steps: [], open: [] };
+    const f = dgForm(), base = digestFor(r, briefs).digest ?? blankDigest(r.kind as "month" | "year", r.start);
     return f ? digestFromForm(base, new FormData(f)) : base;
   }
   /** 글을 고쳐도 이미 확인한 보고서는 확인한 그대로다. */
@@ -614,7 +614,7 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.leng
   }
 
   /** 보고서를 고치는 길은 모두 여기를 지난다: 보이던 것과 달라진 칸에 고친 때를 적는다(reportMerge.ts). */
-  function setReport(x: Report) { const was = wl.reports.find((y) => y.id === x.id), r = storedReport(stampReport(was && withDigest(was), x, isoNow())); wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
+  function setReport(x: Report) { wl = putReport(wl, x, briefs, isoNow()); rId = x.id; }
   function dialog(html: string, onOk: (f: HTMLFormElement, btn?: HTMLButtonElement | null) => void, _root: HTMLElement = el) {
     // 물음 창은 body 바로 아래 하나만 둔다. 화면 안에 두면 다시 그리기·한 칸 스크롤(fit.ts)이 창을 옮길 때 모달이 풀려
     // 페이지 아래(화면 밖)에 열린 채 남는다 → 「저장하고 할 일 완료」를 눌러도 아무 일도 없어 보임(사용자 2026-12-02 「효과를 안 적으니 저장이 안 된다」).

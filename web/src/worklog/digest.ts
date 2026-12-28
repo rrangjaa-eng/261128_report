@@ -11,8 +11,8 @@ export interface Topic { k?: string; name: string; title?: string; what?: string
 export interface Digest {
   kind: "month" | "year"; start: string; at: string;   // at = 초안을 쓴 때
   sum: string[]; topics: Topic[]; areas: Partial<Record<Area, string>>;
-  steps: { id: string; text: string }[];               // 새로 정하거나 바꾼 절차. 날짜는 그 일지에서
-  open: { id: string; what: string; left: string }[];  // 연간의 끝나지 않은 일. id = 마지막 기록
+  steps: { k?: string; id: string; text: string }[];               // 새로 정하거나 바꾼 절차. 날짜는 그 일지에서. k = 줄의 열쇠(주제와 같다)
+  open: { k?: string; id: string; what: string; left: string }[];  // 연간의 끝나지 않은 일. id = 마지막 기록
 }
 /** 보고서에 둔 글. ok = 확인한 때(없으면 확인 전), off = 이 보고서에는 쓰지 않음, touched = 마지막으로 고친 때. */
 export interface ReportDigest extends Digest { touched: string; ok?: string; off?: true }
@@ -25,28 +25,39 @@ const idOf = (v: unknown) => (typeof v === "string" && v.length <= 200 ? v : "")
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const objs = (v: unknown) => list(v).filter(isObj);
 
-/** 정해진 칸만 꺼낸다. 종류·첫날·쓴 때가 어긋나면 null. blanks = 고치는 칸에서 읽을 때: 비운 줄도 차례대로 둔다(누른 단추가 다른 줄에 가지 않게). */
+const keyOf = (v: Record<string, unknown>) => (idOf(v.k) ? { k: idOf(v.k) } : {});
+/** 요약 문장은 자리(첫째·둘째·셋째)가 정해져 있다: 앞 문장을 비워도 뒤 문장이 당겨지지 않는다(당겨지면 다른 PC에서 고친 문장과 어긋난다). 뒤의 빈 자리만 뗀다. */
+const slots = (xs: string[]) => { while (xs.length && !xs.at(-1)) xs.pop(); return xs; };
+
+/** 정해진 칸만 꺼낸다. 개수는 초안을 받을 때 본다(digestFaults): 여기서 자르면 두 PC에서 더한 것을 합쳤을 때 말없이 사라진다. 종류·첫날·쓴 때가 어긋나면 null. blanks = 고치는 칸에서 읽을 때: 비운 줄도 차례대로 둔다(누른 단추가 다른 줄에 가지 않게). */
 export function readDigest(v: unknown, blanks = false): Digest | null {
   if (!isObj(v) || (v.kind !== "month" && v.kind !== "year") || !isDate(v.start) || periodOf(v.kind, v.start).start !== v.start || typeof v.at !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(v.at) || Number.isNaN(Date.parse(v.at))) return null;
   const used = new Set<string>(), once = (id: string) => !!id && !used.has(id) && !!used.add(id);
   return {
     kind: v.kind, start: v.start, at: new Date(v.at).toISOString(),
-    sum: list(v.sum).map((x) => text(x, MAX.sum)).filter(Boolean).slice(0, MAX.sums),
-    topics: objs(v.topics).slice(0, MAX.topics).flatMap((t): Topic[] => {
+    sum: slots(list(v.sum).slice(0, MAX.sums).map((x) => text(x, MAX.sum))),
+    topics: objs(v.topics).flatMap((t): Topic[] => {
       const name = text(t.name, MAX.name) || text(t.title, MAX.name) || (blanks ? NEW_TOPIC : ""), title = text(t.title, MAX.title), what = text(t.what, MAX.what), mean = text(t.mean, MAX.mean), books = [...new Set(list(t.books).map((x) => text(x, 60)).filter(Boolean))];
-      return name ? [{ ...(idOf(t.k) ? { k: idOf(t.k) } : {}), name, ...(title ? { title } : {}), ...(what ? { what } : {}), ...(mean ? { mean } : {}), ids: list(t.ids).map(idOf).filter(once), ...(books.length ? { books } : {}) }] : [];
+      return name ? [{ ...keyOf(t), name, ...(title ? { title } : {}), ...(what ? { what } : {}), ...(mean ? { mean } : {}), ids: list(t.ids).map(idOf).filter(once), ...(books.length ? { books } : {}) }] : [];
     }),
     areas: Object.fromEntries(isObj(v.areas) ? AREAS.flatMap((a) => { const x = text((v.areas as Record<string, unknown>)[a], MAX.area); return x ? [[a, x]] : []; }) : []),
-    steps: objs(v.steps).map((x) => ({ id: idOf(x.id), text: text(x.text, MAX.step) })).filter((x) => blanks || (x.id && x.text)).slice(0, MAX.steps),
-    open: objs(v.open).map((x) => ({ id: idOf(x.id), what: text(x.what, MAX.open), left: text(x.left, MAX.left) })).filter((x) => blanks || (x.id && x.what)).slice(0, MAX.opens),
+    steps: objs(v.steps).map((x) => ({ ...keyOf(x), id: idOf(x.id), text: text(x.text, MAX.step) })).filter((x) => blanks || (x.id && x.text)),
+    open: objs(v.open).map((x) => ({ ...keyOf(x), id: idOf(x.id), what: text(x.what, MAX.open), left: text(x.left, MAX.left) })).filter((x) => blanks || (x.id && x.what)),
   };
 }
 
-/** 주제마다 열쇠를 붙인다. 초안에서의 차례라 어느 PC에서나 같다(그 뒤 차례를 바꾸거나 이름을 고쳐도 같은 주제로 합친다, reportMerge.ts). 새로 더한 주제는 더할 때 받는다(digestPart.ts). */
+/** 주제·절차·남은 일마다 열쇠를 붙인다. 초안에서의 차례라 어느 PC에서나 같다(그 뒤 차례를 바꾸거나 이름을 고쳐도 같은 것으로 합친다, reportMerge.ts). 새로 더한 것은 더할 때 받는다(digestPart.ts). */
 function keyed<T extends Digest>(d: T): T {
-  const used = new Set(d.topics.map((t) => t.k)), key = (i: number) => { while (used.has(String(i))) i += d.topics.length; used.add(String(i)); return String(i); };
-  return d.topics.every((t) => t.k) ? d : { ...d, topics: d.topics.map((t, i) => (t.k ? t : { ...t, k: key(i) })) };
+  const put = <R extends { k?: string }>(xs: R[]): R[] => {
+    const all = new Set(xs.map((x) => x.k)), used = new Set<string>(), free = (i: number) => { while (all.has(String(i))) i += xs.length; all.add(String(i)); return String(i); };
+    return xs.map((x, i) => { const k = x.k && !used.has(x.k) ? x.k : free(i); used.add(k); return k === x.k ? x : { ...x, k }; });
+  };
+  return { ...d, topics: put(d.topics), steps: put(d.steps), open: put(d.open) };
 }
+/** 초안 없이 직접 쓰기 시작한 글. 쓴 때는 기간의 첫날이라 뒤에 오는 초안보다 늘 앞선다. */
+const blankAt = (start: string) => `${start}T00:00:00.000Z`;
+export const blankDigest = (kind: Digest["kind"], start: string): Digest => ({ kind, start, at: blankAt(start), sum: [], topics: [], areas: {}, steps: [], open: [] });
+export const ownDigest = (d: Digest) => d.at === blankAt(d.start);
 /** 보고서에 둔 글. 없거나 모양이 깨졌으면 null. */
 export function digestOf(r: Pick<Report, "digest">): ReportDigest | null {
   const d = readDigest(r.digest); if (!d) return null;
@@ -77,7 +88,7 @@ export interface Live { sum: string[]; topics: LiveTopic[]; areas: Digest["areas
 export function liveDigest(d: Digest, entries: readonly Entry[]): Live {
   const by = new Map(entries.map((e) => [e.id, e])), day = (a: { entry: Entry }, b: { entry: Entry }) => a.entry.date.localeCompare(b.entry.date);
   return {
-    sum: d.sum, areas: d.areas,
+    sum: d.sum.filter(Boolean), areas: d.areas,
     topics: d.topics.map(({ ids, ...t }) => ({ ...t, entries: ids.flatMap((id) => by.get(id) ?? []).sort((a, b) => a.date.localeCompare(b.date)) })).filter((t) => t.entries.length),
     steps: d.steps.flatMap(({ id, text }) => (by.has(id) ? [{ entry: by.get(id)!, text }] : [])).sort(day),
     open: d.open.flatMap(({ id, what, left }) => (by.has(id) ? [{ entry: by.get(id)!, what, left }] : [])).sort(day),
