@@ -6,10 +6,13 @@
 //   id = 다시 읽어도 바뀌지 않는 번호(영문·숫자·-·_). 같은 메일에서 두 줄이 나오거나 같은 문서를 다른 날 고쳤으면 번호를 달리한다.
 //   kind = 한 번 적은 번호의 종류는 바꾸지 않는다(이미 일지로 넣은 줄이 할 일로 또 생기지 않게).
 //   readAt = 여기까지 다 읽었다는 때(예약 작업만 쓴다). 쓰기는 scripts/worklog-inbox.mjs 한 길(mergeInbox).
+//   briefs = 월간·연간 업무 보고의 글 초안(digest.ts). 종류와 첫날마다 하나, 새로 쓰면 바뀐다. 글과 일지 번호만 있고 금액은 없다.
 //   projSeen = 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날. 이 기능 전의 백업에서 찾은 날만 한 번 적었고(공개 저장소에 번호를 두지 않으려고), 사이트가 업무일지에 옮긴다(projreview.ts).
 //   at = 메일을 보낸 시각 / 문서를 마지막으로 고친 시각(시간대까지 적은 ISO). 처리 시각으로 쓰므로 실제 시각만 적는다.
 import { isoAddDays, seoulIso } from "../calc/util";
 import { isObj } from "../../../server/worklog.mjs";
+import { PRIVATE } from "./private";
+import { digestFaults, readDigest, type Digest } from "./digest";
 import { evDismissed, isDate, putIn, putRow, srcUrl, type Entry, type Source, type Worklog } from "./model";
 import type { PickProject } from "./projpick";
 import { addEntryLine, addTodoLine } from "./quick";
@@ -35,19 +38,22 @@ export function parseInbox(v: unknown): InboxItem[] {
   for (const x of v.items) { const i = itemOf(x); if (i && !by.has(keyOf(i))) by.set(keyOf(i), i); }
   return [...by.values()];
 }
-export interface InboxFile { version: 1; readAt?: string; projSeen?: Record<string, string>; items: Omit<InboxItem, "date">[] }   // readAt = 여기까지 다 읽었다는 때(다음 번은 여기부터)
+export interface InboxFile { version: 1; readAt?: string; projSeen?: Record<string, string>; briefs?: Digest[]; items: Omit<InboxItem, "date">[] }   // readAt = 여기까지 다 읽었다는 때(다음 번은 여기부터)
 const timeOf = (v: unknown) => (typeof v === "string" && AT.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
-/** 저장하면 안 되는 것: 메일 주소, 금액, 계좌·카드·주민·전화번호. 날짜(2026-12-24)·프로젝트 번호·발주 번호(10자리)는 된다. */
-const PRIVATE = /\S@\S+\.\S|₩|\d{1,3}(,\d{3})+|\d\s*[십백천만억]*\s*원(?!가|천|본)|\d{2,6}-\d{2,7}-\d{3,}|\d{6}-\d{7}|\d{11,}/;
 /** 적어 둔 줄이 정해진 모양 그대로인가(다시 저장해도 바뀌는 칸이 없음). */
 const asSaved = (v: unknown) => { const x = itemOf(v); return !!x && isObj(v) && Object.entries(v).every(([k, w]) => (k === "at" ? timeOf(w) === x.at : k !== "date" && x[k as keyof InboxItem] === w)); };
+const same = (a: unknown, b: unknown): boolean => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i])) : isObj(a) ? isObj(b) && Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, x]) => same(x, b[k])) : a === b);
 const isDays = (v: unknown): v is Record<string, string> => isObj(v) && Object.entries(v).every(([k, d]) => /^\d+$/.test(k) && isDate(d));
+const BAD_FILE = "적어 둔 초안 칸의 모양이 다릅니다. 덮어쓰지 않았습니다.";
+/** 적어 둔 칸을 하나도 잃지 않고 다시 쓸 수 있나(모르는 모양이 있으면 덮어쓰지 않는다). */
+const goodFile = (v: unknown): v is InboxFile => isObj(v) && v.version === 1 && Array.isArray(v.items) && parseInbox(v).length === v.items.length && v.items.every(asSaved)
+  && (v.projSeen === undefined || isDays(v.projSeen)) && (v.briefs === undefined || (Array.isArray(v.briefs) && v.briefs.every((b) => same(b, readDigest(b)))));
 export const firstDay = (today: string) => isoAddDays(today, -(DAYS - 1));
 /** 예약 작업의 저장(scripts/worklog-inbox.mjs): 적어 둔 칸에 새 줄을 더한다. 있는 번호는 빈 까닭·방법만 채우고 나머지는 그대로 두며, 화면에 안 보이는 지난 줄은 지운다.
  *  어긋난 줄은 빼고 몇 번째인지 알린다(그때는 readAt 을 옮기지 않아 다음에 다시 읽는다). 적어 둔 칸을 다 읽지 못하면 덮어쓰지 않게 던진다. */
 export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: string; readAt: string }): { file: InboxFile; added: number; same: number; filled: number; expired: number; rejected: number[] } {
   const old = parseInbox(prev), readAt = timeOf(a.readAt);
-  if (!isObj(prev) || prev.version !== 1 || !Array.isArray(prev.items) || old.length !== prev.items.length || !prev.items.every(asSaved) || (prev.projSeen !== undefined && !isDays(prev.projSeen))) throw new Error("적어 둔 초안 칸의 모양이 다릅니다. 덮어쓰지 않았습니다.");
+  if (!goodFile(prev)) throw new Error(BAD_FILE);
   const before = prev.readAt === undefined ? null : timeOf(prev.readAt), past = (x: string | null) => !!x && Date.parse(x) <= Date.parse(a.now);
   if (!past(readAt) || (prev.readAt !== undefined && !past(before))) throw new Error("읽은 때는 시간대까지 적은 지난 시각이어야 합니다.");
   const by = new Map(old.map((x) => [keyOf(x), x])), rejected: number[] = [];
@@ -63,15 +69,24 @@ export function mergeInbox(prev: unknown, add: readonly unknown[], a: { now: str
   });
   const from = firstDay(seoulIso(a.now)), all = [...by.values()], keep = all.filter((x) => x.date >= from);
   const upTo = rejected.length || (before && before > readAt!) ? before : readAt;
-  return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), ...(isDays(prev.projSeen) ? { projSeen: prev.projSeen } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, filled, expired: all.length - keep.length, rejected };
+  return { file: { version: 1, ...(upTo ? { readAt: upTo } : {}), ...(prev.projSeen ? { projSeen: prev.projSeen } : {}), ...(prev.briefs ? { briefs: prev.briefs } : {}), items: keep.map(({ date: _, ...x }) => x) }, added, same, filled, expired: all.length - keep.length, rejected };
+}
+const BRIEFS = 30;
+/** 예약 작업의 업무 보고 초안 저장: 같은 보고(종류·첫날)의 앞 초안은 바꾸고, 줄과 읽은 때는 그대로 둔다. 너무 길거나 금액·주소가 든 초안은 던진다. */
+export function mergeBrief(prev: unknown, add: unknown, now: string): InboxFile {
+  if (!goodFile(prev)) throw new Error(BAD_FILE);
+  const b = readDigest(isObj(add) ? { ...add, at: now } : add), bad = digestFaults(isObj(add) ? { ...add, at: now } : add);
+  if (!b || bad.length) throw new Error(`보고 초안을 고쳐야 합니다(너무 길거나, 금액·주소·번호가 있거나, 칸이 어긋남): ${bad.join(", ")}`);
+  const rest = (prev.briefs ?? []).filter((x) => x.kind !== b.kind || x.start !== b.start);
+  return { ...prev, briefs: [b, ...rest].sort((x, y) => y.at.localeCompare(x.at)).slice(0, BRIEFS) };
 }
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */
-export async function readInbox(fetchFn: typeof fetch = fetch): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; readAt?: string } | null> {
+export async function readInbox(fetchFn: typeof fetch = fetch): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; briefs: Digest[]; readAt?: string } | null> {
   try {
     const r = await fetchFn("/api/worklog-inbox", { headers: { accept: "application/json" } });
     if (!r.ok) return null;
     const data = (await r.json()).data, days = isObj(data) && isObj(data.projSeen) ? data.projSeen : {};
-    return { items: parseInbox(data), ...(isObj(data) && typeof data.readAt === "string" && !Number.isNaN(Date.parse(data.readAt)) ? { readAt: data.readAt } : {}), projSeen: Object.fromEntries(Object.entries(days).filter((x): x is [string, string] => isDays({ [x[0]]: x[1] }))) };
+    return { items: parseInbox(data), briefs: isObj(data) && Array.isArray(data.briefs) ? data.briefs.flatMap((x) => readDigest(x) ?? []) : [], ...(isObj(data) && typeof data.readAt === "string" && !Number.isNaN(Date.parse(data.readAt)) ? { readAt: data.readAt } : {}), projSeen: Object.fromEntries(Object.entries(days).filter((x): x is [string, string] => isDays({ [x[0]]: x[1] }))) };
   } catch { return null; }
 }
 

@@ -112,7 +112,7 @@ describe("업무 보고의 근무 사항", () => {
   it("주간·월간 머리에만 싣고, 적은 날이 없으면 줄도 없다", () => {
     const doc = (kind: "day" | "week" | "month" | "year", x = w) => reportPaper(newReport(x, kind, "2027-03-08", "r", NOW), x, T).html.replace(/<[^>]*>/g, "|").replace(/\u00a0/g, " ");
     expect(doc("week")).toContain("근무 사항||3. 8.(월) 연차, 3. 10.(수) 연차");
-    expect(doc("month")).toContain("근무 사항||3. 5.(금) ~ 3. 8.(월) 연차, 3. 10.(수) 연차");
+    expect(doc("month")).toContain("근무 사항| 3. 5.(금) ~ 3. 8.(월) 연차, 3. 10.(수) 연차");
     for (const k of ["day", "year"] as const) expect(doc(k)).not.toContain("근무 사항");
     expect(doc("week", base)).not.toContain("근무 사항");
   });

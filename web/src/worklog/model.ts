@@ -2,6 +2,7 @@
 // 일지(활동 1건) → 기간별 업무 보고(초안 → 고치기 → 확정).
 // 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 결과가 확인된 고유 건 / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
+import type { ReportDigest } from "./digest";
 import { mdDot } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import { goodWorklog, isObj } from "../../../server/worklog.mjs";
@@ -192,6 +193,7 @@ export interface Report {
   pickAll?: true;                        // 연간 「전체 선택」(사용자 2026-12-27): 그 뒤에 적은 업무도 모두. picks 는 차례로만 쓴다
   pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
+  digest?: ReportDigest;                 // 월간·연간의 큰일 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
   dutyAt?: string;                       // dutyPicks 를 고른 때(합칠 때 나중 것이 이기게)
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로

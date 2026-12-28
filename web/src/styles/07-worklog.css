@@ -330,7 +330,7 @@
 @media print {
   .wl-doc .wl-brief.wl-sheet .grid :is(th, td) { padding-block: 3px; line-height: 1.35; }
   .wl-doc .wl-brief.wl-sheet .item > h2 { margin-top: 16px; }
-  .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .wl-part:first-child h2 { margin-top: 0; }
+  .wl-doc .wl-brief.wl-sheet:not(.wl-read) .wl-pg + .wl-pg .wl-part:first-child h2 { margin-top: 0; }
   .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .grid :is(th, td) { padding-block: 2px; line-height: 1.25; }
   .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .wl-year :is(th, td) { padding-block: 1px; line-height: 1.15; }
   .wl-doc .wl-brief.wl-sheet .wl-pg + .wl-pg .wl-part + .wl-part h2 { margin-top: 10px; }
@@ -341,6 +341,75 @@
   .wl-brief .wl-part > .item, .wl-brief .wl-part .tw { flex: 1 0 auto; }
   .wl-brief .wl-part .tw { display: flex; }
   .wl-brief .wl-part .grid td.q { vertical-align: middle; }
+}
+/* 글로 읽는 월간·연간(worklog/briefDoc.ts, 사용자 카드 2026-12-28 「A 글로 읽는 안」): 제목은 왼쪽, 요약 상자, 주요 업무는 글로 */
+.wl-read .wl-bh { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
+.wl-read .wl-bh :is(p, h1) { margin: 0; }
+.wl-doc .wl-read .wl-bh :is(h1, .t) { font-size: 24px; line-height: 1.2; font-weight: 700; text-align: left; }
+.wl-read .wl-bh > div:first-child { flex: none; }
+.wl-doc .wl-read .wl-bh .wl-draft { float: none; display: inline-block; margin: 0 0 0 10px; padding: 0 8px; font-size: 13px; line-height: 1.5; vertical-align: 4px; }
+.wl-read .wl-bh p { font-size: 12px; color: var(--muted); }
+.wl-doc .wl-read .wl-bh .t { color: var(--ink); }
+.wl-read .wl-bm { font-size: 12px; color: var(--muted); text-align: right; line-height: 1.5; }
+.wl-read .wl-off { margin: 6px 0 0; }
+.wl-read .wl-off b { margin-right: 8px; }
+.wl-read .wl-sum { border: 1.5px solid var(--ink); padding: 8px 14px; margin: 10px 0 2px; }
+.wl-read .wl-sum ul { margin: 3px 0 0; padding-left: 18px; }
+.wl-read .wl-sec > h2 { font-size: 15px; margin: 12px 0 5px; padding: 0; border: 0; }
+.wl-read .wl-sec > h2 small { margin-left: 7px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.wl-read :is(.wl-big, .wl-time) { margin: 0; padding: 0; list-style: none; }
+.wl-read .wl-big > li { border-top: 1px solid var(--line); padding: 6px 0; }
+.wl-read .wl-big h3 { margin: 0; font-size: 14px; }
+.wl-read .wl-big h3 em { margin-left: 7px; font-size: 12px; font-style: normal; font-weight: 400; color: var(--muted); }
+.wl-read .wl-big p { margin: 2px 0 0; }
+.wl-read .wl-big .m { color: var(--muted); }
+.wl-read .wl-big .m b { color: var(--ink); }
+.wl-read .wl-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: end; }
+.wl-read .wl-col { text-align: center; font-size: 12px; }
+.wl-read .wl-col b { display: block; }
+.wl-read .wl-col svg { display: block; }
+.wl-read .wl-col span { display: block; border-top: 1px solid var(--ink); margin: 0 -4px; padding-top: 3px; }
+.wl-read .wl-legend { display: flex; gap: 14px; margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.wl-read .wl-legend svg { margin-right: 4px; vertical-align: -1px; }
+.wl-read .wl-hb { display: block; }
+.wl-doc .wl-read :is(.wl-areas, .wl-why, .wl-topics, .wl-open) td { vertical-align: middle; }
+.wl-doc .wl-read .grid tbody td.n { font-weight: 400; }
+.wl-doc .wl-read .grid tbody tr > td { overflow-wrap: break-word; }
+.wl-read :is(.wl-big, .wl-sum, .wl-time) { word-break: keep-all; }
+.wl-read .wl-time { border-left: 1px solid var(--ink); margin-left: 4px; }
+.wl-read .wl-time li { position: relative; padding: 2px 0 2px 68px; }
+.wl-read .wl-time li::before { content: ""; position: absolute; left: -4px; top: 9px; width: 7px; height: 7px; background: var(--ink); border-radius: 50%; }
+.wl-read .wl-time b { position: absolute; left: 12px; }
+@media screen { .wl-read .wl-ai { background: var(--mark); } }
+@media (min-width: 600px), print {
+  .wl-read .wl-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .wl-read .wl-gain thead th:first-child { width: 40%; }
+  .wl-read .wl-areas thead :is(th:nth-child(1), th:nth-child(4)) { width: 17%; }
+  .wl-read .wl-areas thead th:nth-child(2) { width: 9%; }
+  .wl-read .wl-areas thead th:nth-child(3) { width: 14%; }
+  .wl-read .wl-again thead th.n { width: 9%; }
+  .wl-read .wl-why thead th:nth-child(1) { width: 30%; }
+  .wl-read .wl-why thead th:nth-child(2) { width: 12%; }
+  .wl-read .wl-src thead th:first-child { width: 40%; }
+  .wl-read .wl-topics thead th:nth-child(1) { width: 22%; }
+  .wl-read .wl-topics thead th:nth-child(2) { width: 17%; }
+  .wl-read .wl-topics thead th:nth-child(3) { width: 9%; }
+  .wl-read .wl-topics thead th:nth-child(4) { width: 14%; }
+  .wl-read .wl-open thead th:nth-child(1) { width: 40%; }
+  .wl-read .wl-open thead th.c { width: 16%; }
+}
+@media screen and (max-width: 600px) {
+  .wl-read .wl-bh { flex-direction: column; align-items: flex-start; }
+  .wl-read .wl-bm { text-align: left; }
+  .wl-read .wl-big h3 em { display: block; margin: 0; }
+  .wl-read .wl-chart { gap: 3px; }
+  .wl-read .wl-col span { margin: 0 -1.5px; }
+  .wl-doc .wl-read .grid tr > td:has(> .wl-hb) { display: none; }
+}
+@media print {
+  .wl-doc .wl-read { font-size: 13px; line-height: 1.34; }
+  .wl-doc .wl-brief.wl-read .wl-pg .wl-sec h2 { margin: 10px 0 5px; }
+  .wl-read .wl-big { display: flex; flex-direction: column; justify-content: space-between; flex: 1 0 auto; }
 }
 /* 월간·연간의 날짜별 내역, 일일의 전표 내역: 본인 화면에만 */
 .wl-detail > summary { cursor: pointer; font-weight: 600; font-size: 14px; }

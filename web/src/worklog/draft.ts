@@ -356,7 +356,7 @@ export function confirm(r: Report, html: string, now: string): Report {
 export function copyReport(r: Report, wl: Worklog, id: string, now: string): Report {
   const version = Math.max(...wl.reports.filter((x) => !x.deleted && x.kind === r.kind && x.start === r.start).map((x) => x.version)) + 1;
   const items = draftItems(wl, r.kind, r.start, r.end, r.picks, r.pickAll, r.pickOff);
-  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, picks: r.picks, ...(r.pickAll ? { pickAll: r.pickAll } : {}), ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
+  return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items, edits: { ...followEdits(r, items) }, picks: r.picks, ...(r.pickAll ? { pickAll: r.pickAll } : {}), ...(r.pickOff ? { pickOff: r.pickOff } : {}), ...(r.digest ? { digest: r.digest } : {}), ...(r.dutyPicks ? { dutyPicks: r.dutyPicks, dutyAt: now } : {}), generatedAt: now };
 }
 
 /** 화면에 보일 보고서: 확정 전이면 늘 지금 일지로 만든 줄(고친 문장은 그대로). 저장된 초안이 예전 것이면 새 일지와 새 양식의 칸이 비어 보이던 것(사용자 2026-12-26 「왜 어떻게의 내용이 다 비어있는데?」).

@@ -6,9 +6,7 @@
 const TABLE = 686;
 /** 표 한 가지의 치수: 글줄 높이, 줄마다 더하는 위아래 여백과 괘선, 칸 좌우 여백. */
 export interface Metric { line: number; pad: number; side: number }
-export const MAIN: Metric = { line: 17.2, pad: 7, side: 20 }, STATUS: Metric = { line: 15.9, pad: 5, side: 20 }, HEAD: Metric = { line: 20.3, pad: 7, side: 34 }, YEAR: Metric = { line: 14.7, pad: 3, side: 10 };
-/** 쪽마다 표의 줄이 쓸 수 있는 높이: A4 안쪽 1,016px 에서 문서 머리·항목 제목·표 머리·계 줄을 빼고 어림 오차 몫을 남긴 것. */
-export const ROOM = { main: 800, month: 855, year: 860 };
+export const MAIN: Metric = { line: 17.2, pad: 7, side: 20 }, STATUS: Metric = { line: 15.9, pad: 5, side: 20 }, YEAR: Metric = { line: 14.7, pad: 3, side: 10 };
 /** 칸에 싣는 글의 길이 단계: 줄이 적은 달에는 길게, 많으면 짧게. */
 export const LEVELS = [3, 2, 1] as const;
 export type Level = (typeof LEVELS)[number];

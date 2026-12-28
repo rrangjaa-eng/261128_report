@@ -1,0 +1,59 @@
+// 큰일로 묶은 초안이 있는 월간·연간 업무 보고(사용자 카드 2026-12-28 「A 글로 읽는 안」). 가상 자료.
+import { afterEach, describe, expect, it } from "vitest";
+import { editLine, newReport } from "./draft";
+import type { Digest } from "./digest";
+import { takeDigest } from "./digest";
+import { setLedger } from "./ledger";
+import { emptyWorklog, type Entry, type Report, type Worklog } from "./model";
+import { buildHtml, reportHtml } from "./paper";
+
+const t = "2099-03-05T01:00:00Z", NOW = "2099-12-28T01:00:00Z", TODAY = "2099-12-28";
+const en = (id: string, date: string, text: string, x: Partial<Entry> = {}): Entry => ({ id, date, area: "기타", kind: "정기", text, qty: [], createdAt: t, updatedAt: t, ...x });
+const wl: Worklog = { ...emptyWorklog(), entries: [
+  en("a", "2099-01-05", "바람개비 지원금 신청"), en("b", "2099-02-05", "바람개비 지원금 증빙 제출"), en("c", "2099-04-05", "바람개비 지원금 현장 점검", { kind: "이슈" }),
+  en("d", "2099-03-02", "구름은행 대출 연장"), en("e", "2099-03-20", "결재 순서 안내", { kind: "개선" }), en("f", "2099-12-01", "명함 신청"),
+] };
+const year: Digest = { kind: "year", start: "2099-01-01", at: NOW, sum: ["지원금을 처음부터 끝까지 맡았다."],
+  topics: [{ name: "바람개비 지원금", title: "바람개비 지원금을 신청부터 점검까지 맡음", what: "신청하고 증빙을 냈다.", mean: "인건비를 덜었다.", ids: ["a", "b", "c", "없는번호"], books: ["바람개비지원금"] }, { name: "대출", ids: ["d"] }],
+  areas: { 기타: "지원금과 대출" }, steps: [{ id: "e", text: "결재 순서를 하나로 정함" }], open: [{ id: "d", what: "대출 연장", left: "은행 회신" }] };
+const non = (date: string, remark: string, amount: number, dept = "관리팀") => ({ date, deptCode: "10", deptName: dept, account: "930", accountName: "잡이익", amount, remark });
+const book = () => setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-02-10", "바람개비지원금_가나다", 3000), non("2099-05-10", "바람개비지원금", 2000), non("2098-05-10", "바람개비지원금", 700)] } as never);
+const rep = (k: "month" | "year" = "year", d = "2099-03-05") => newReport(wl, k, d, "r", NOW);
+const pages = (h: string) => h.split('class="wl-pg"').slice(1);
+const text = (h: string) => h.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+afterEach(() => setLedger(null));
+
+describe("초안이 있는 연간 업무 보고", () => {
+  const doc = (r: Report, draft = true) => buildHtml(r, wl, TODAY, draft), mine = (ok: boolean, r = rep(), off = false) => takeDigest(r, year, NOW, ok, off);
+  it("세 쪽: 요약·영업외 수익·주요 업무 / 월별·분야별 / 주제별 진행·절차 개선·남은 일", () => {
+    book(); const p = pages(doc(mine(true))), s = p.map(text);
+    expect(p).toHaveLength(3);
+    expect(s[0]).toContain("바람개비 지원금을 신청부터 점검까지 맡음"); expect(s[0]).toContain("1~2·4월 · 기록 3건 · 장부 수익 5,000원"); expect(s[0]).toContain("인건비를 덜었다.");
+    expect(s[1]).toContain("|월별 기록|"); expect(s[1]).toContain("지원금과 대출");
+    expect(s[2]).toContain("바람개비 지원금 현장 점검(4.\u00a05.)"); expect(s[2]).toMatch(/3월\|결재 순서를 하나로 정함/); expect(s[2]).toMatch(/대출 연장\|3\. 2\.\|은행 회신/);
+  });
+  it("장부 적요에서 사람 이름은 싣지 않고, 합계는 이 해의 전표만", () => {
+    book(); const s = text(pages(doc(mine(true)))[0]!);
+    expect(s).toContain("관리팀이 가져온 영업외 수익"); expect(s).toMatch(/바람개비지원금\|2\|5,000\|/); expect(s).not.toContain("가나다");
+  });
+  it("확인하지 않은 초안은 화면에서만 노랗게 보이고 확정본에는 들어가지 않는다", () => {
+    expect(doc(mine(false))).toContain('class="wl-ai"');
+    const fixed = doc(mine(false), false); expect(fixed).not.toMatch(/wl-ai|인건비를 덜었다|결재 순서를 하나로/); expect(text(fixed)).toContain("업무 처리 현황");
+    const ok = doc(mine(true), false); expect(ok).toContain("인건비를 덜었다"); expect(ok).not.toContain("wl-ai");
+    expect(doc(mine(true, rep(), true))).not.toContain("인건비를 덜었다");
+  });
+  it("보고서에서 뺀 업무의 일지는 건수에서도 큰일에서도 빠진다", () => {
+    const r = rep(), k = r.items.find((x) => x.refs.includes("c") && !x.refs.includes("d"))!, s = text(pages(doc(editLine(mine(true, r), k.key, "", NOW, true)))[0]!);
+    expect(s).toContain("업무 |5건|을 기록했다"); expect(s).toContain("1~2월 · 기록 2건");
+  });
+  it("글은 글자 그대로만 싣고 문서 안에 style 을 넣지 않는다", () => {
+    const h = doc(takeDigest(rep(), { ...year, sum: ["<b>굵게</b>"] }, NOW, true)); expect(h).toContain("&lt;b&gt;굵게"); expect(h).not.toContain("style=");
+  });
+});
+describe("월간 업무 보고", () => {
+  it("영업외 수익을 지난달과 나란히, 지난달에만 있던 항목도 싣는다", () => {
+    setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-02-10", "구름이자", 700)] } as never);
+    const s = text(reportHtml(rep("month"), wl, TODAY)); expect(s).toMatch(/바람개비지원금\|1\|3,000\|—\|/); expect(s).toMatch(/구름이자\|—\|—\|700\|/);
+  });
+  it("개선으로 적은 일지는 초안이 없어도 「새로 정하거나 바꾼 것」에 날짜와 함께", () => { expect(text(reportHtml(rep("month"), wl, TODAY))).toMatch(/새로 정하거나 바꾼 것\|3\. 20\.\|결재 순서 안내/); });
+});

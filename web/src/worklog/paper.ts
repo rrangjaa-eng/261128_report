@@ -2,26 +2,29 @@
 // 한 일을 모두 육하원칙 표(언제·누가·어느 건·무엇을·왜·어떻게·결과)로 싣는다. 「성과」로 가르거나 그렇게 부르지 않는다(사용자 2026-12-25). 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import { periodWord } from "../calc/viewyear";
-import type { Metric, Report, Worklog } from "./model";
+import type { Metric, Report, ReportKind, Worklog } from "./model";
 import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, ROLES, ROLE_NAME, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
 import { DUTIES, dutyOf } from "./duty";
 import { MAIN_MAX, mainDuty, mainOrder, mainWhy, type MainWork } from "./mainworks";
-import { fitPick, fitLevel, ROOM, type Level } from "./pagefit";
+import { fitPick, fitLevel, type Level } from "./pagefit";
 import type { Extra } from "./batch";
 import { dayRows, join, rolePage, type OngoingRow, type RolePage, type Said, type SaidLine } from "./rolepage";
 import { dayOffLine } from "./dayoff";
-import { briefPage, docHead, firstPage, paperPeriod, type MainRow, dayOffHeight, mainHeight } from "./sheet";
+import { briefDoc } from "./briefDoc";
+import { liveDigest } from "./digest";
+import { periodFacts } from "./periodFacts";
+import { docHead, firstPage, mainHeight, paperPeriod, whoText, type MainRow } from "./sheet";
 import { approvalDates, getPayReviews, payReviewCount } from "./payreview";
 import { getProjReviews, projectsByDay } from "./projreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
-import { addDays, aggregate, compareQty, confirmedText, md, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
+import { addDays, aggregate, compareQty, confirmedText, md, periodLabel, periodOf, prevPeriod, shownIn, units, type Period, type Unit } from "./aggregate";
 import { clip, freshReport, impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
 import { asOf } from "./matter";
 import { threadIndex } from "./thread";
 import { docNo, esc } from "../report/format";
-import { addMonths } from "../calc/util";
+import { addMonths, dottedDate } from "../calc/util";
 import { FS } from "../report/charts";
 
 /** 업무 보고 표: 모든 줄이 비었거나 「—」뿐인 칸은 뺀다(빈 칸이 자리만 차지하지 않게). 합계 줄·합친 칸이 있는 표는 그대로. */
@@ -177,6 +180,14 @@ function mainRow({ l, entries }: MainWork & { l: Line }, duty: MainRow["duty"], 
   const result = of("결과"), plain = auto ? sure.reduce((t, x) => t.replaceAll(x, ""), result.replace(/앞의 \S+건 생략; /, "")) : result;
   return { duty, what: !auto ? q.title : going?.own.title ? going.title : clip(q.title, 30 * level), why: short(of("왜"), 46), how: short(auto ? of("어떻게").replace(ROLE_TAG, "") : of("어떻게"), 48), result: going ? goingResult(short(plain, 26)) : short(plain, 26) };
 }
+/** 월간·연간 문서: 세는 것과 초안을 모아 briefDoc.ts 에 넘긴다. 이 보고서에서 뺀 줄의 일지는 건수와 큰일에서도 뺀다. 확인하지 않은 초안은 화면에만 보이고 확정본(draft 아님)에는 들어가지 않는다. */
+function readable(r: Report & { kind: ReportKind }, wl: Worklog, page: RolePage, work: Line[], head: { title: string; no: string; written: string; period: string; dayOff: string; draft: boolean }): string {
+  const kind = r.kind as "month" | "year", all = lines(r).filter((l) => isWork(l.item.key)), kept = new Set(all.filter((l) => !l.hidden).flatMap((l) => l.item.refs));
+  const facts = periodFacts(wl, kind, r.start, r.end, new Set(all.filter((l) => l.hidden).flatMap((l) => l.item.refs).filter((id) => !kept.has(id))));
+  const dg = r.digest, live = dg && !dg.off && (head.draft || dg.ok) ? liveDigest(dg, facts.entries) : null;
+  return briefDoc({ ...head, kind, start: r.start, end: r.end, who: `${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}`, dept: wl.paper?.from?.dept, facts, page, ledger: getLedger(), live, sure: !!dg?.ok,
+    mainRows: (room, skip) => { const has = (xs: readonly string[]) => xs.some((id) => skip.has(id)); return mainRows(r, wl, { ...page, ongoing: page.ongoing.filter((x) => !has(x.entries.map((e) => e.id))) }, work.filter((l) => !has(l.item.refs)), room); } });
+}
 function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const wl = forReport(wl0);
   const p = aggregate(wl, r.kind, r.start, r.end);
@@ -224,9 +235,9 @@ function build(r: Report, wl0: Worklog, today: string, draft: boolean): Paper {
   const prNote = pr ? "승인 확인일 기준, 삭제 건 뺌" : "";
   const { page, days } = buildPage(r, wl, today);
   const dayOff = r.kind === "week" || r.kind === "month" ? dayOffLine(wl, r.start, r.end) : "";
-  const head = docHead(wl, { title: `${KIND_LABEL[r.kind]} 업무 보고`, no: reportNo(r, r.kind === "day" ? r.start : today), written: today, period: paperPeriod(r.kind, r.start, r.end), dayOff, draft });
-  const onePage = r.kind === "month" || r.kind === "year";
-  const first = r.kind === "month" || r.kind === "year" ? briefPage(head, page, mainRows(r, wl, page, work, ROOM.main - (dayOff ? dayOffHeight(dayOff) : 0)), r.kind, r.start) : head + firstPage(page, r.kind, r.start, days);
+  const title = `${KIND_LABEL[r.kind]} 업무 보고`, docNo = reportNo(r, r.kind === "day" ? r.start : today), period = paperPeriod(r.kind, r.start, r.end), onePage = r.kind === "month" || r.kind === "year";
+  const first = r.kind === "month" || r.kind === "year" ? readable(r, wl, page, work, { title: `${periodLabel(r.kind, r.start, r.end)} ${title}`, no: docNo, written: today, period: `${dottedDate(r.start)} ~ ${md(today >= r.start && today < r.end ? today : r.end)}`, dayOff, draft })
+    : docHead(wl, { title, no: docNo, written: today, period, dayOff, draft }) + firstPage(page, r.kind, r.start, days);
 
   const body: string[] = [];
   let no = 0;

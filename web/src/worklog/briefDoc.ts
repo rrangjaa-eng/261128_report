@@ -1,0 +1,123 @@
+// 월간·연간 업무 보고 문서(사용자 카드 2026-12-28 「A 글로 읽는 안」). 연간 세 쪽: 요약·주요 업무 / 분야별·월별 / 주제별 진행. 월간 두 쪽: 요약·주요 업무 / 이번 달 현황.
+// 건수·금액·그래프는 일지와 장부에서 센 것(periodFacts.ts·ledger.ts), 큰일 묶음과 글은 초안(digest.ts)이다. 초안이 없으면 자동으로 고른 주요 업무와 업무 처리 현황이 그 자리를 채운다.
+// 그래프는 SVG 속성으로만 그린다(사이트 보안 설정이 HTML 안의 style 을 막음). 쪽에 몇 줄 실을지는 인쇄 높이 어림으로 정하고, 남는 높이는 07-worklog.css 가 나눈다.
+import { josa } from "../calc/str";
+import { cnt, wonT } from "../calc/money";
+import { addMonths, dottedDate, isoMonthEnd } from "../calc/util";
+import { grid } from "../report/docs";
+import { esc } from "../report/format";
+import { addDays, md } from "./aggregate";
+import type { Live, LiveTopic } from "./digest";
+import { clip } from "./draft";
+import { ledgerCount, SRC_ORDER, type Ledger, type NonOpLine } from "./ledger";
+import type { Entry } from "./model";
+import { fitPick, linesOf, type Metric } from "./pagefit";
+import { kindText, monthsText, nonOpByRemark, remarkHead, type Facts, type KindCount } from "./periodFacts";
+import type { RolePage } from "./rolepage";
+import { goingTable, mainTable, statusAndGoing, type MainRow } from "./sheet";
+
+export interface BriefInput {
+  kind: "month" | "year"; start: string; end: string;
+  title: string; no: string; written: string; period: string; who: string; dept?: string; dayOff: string; draft: boolean;
+  facts: Facts; page: RolePage; ledger: Ledger | null;
+  live: Live | null; sure: boolean;                                  // sure = 초안을 확인함(표시 없이)
+  mainRows: (room: number, skip: ReadonlySet<string>) => MainRow[];  // 자동으로 고른 주요 업무: 높이 room 만큼, skip 에 든 일지는 빼고
+}
+
+/** 쪽마다 쓸 수 있는 높이(px)와 인쇄 치수. 07-worklog.css 「글로 읽는 월간·연간」 인쇄 규칙과 짝이다. */
+const PAGE = 1005, HEAD = 64, H2 = 37, HEADROW = 25, TEXT: Metric = { line: 17.4, pad: 13, side: 6 }, BOX: Metric = { ...TEXT, side: 52 }, ROW: Metric = { line: 16.2, pad: 7, side: 16 };
+const textH = (s: string | undefined, m = TEXT) => (s ? linesOf(s, 100, m) * TEXT.line : 0);
+const rowH = (cells: [string, number][]) => Math.max(...cells.map(([t, p]) => linesOf(t, p, ROW))) * ROW.line + ROW.pad;
+const total = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+
+const FILL = { 정기: "#1b1d21", 이슈: "#a8a8a8", 개선: "#fff" } as const, KINDS = ["정기", "이슈", "개선"] as const;
+const bar = (v: number, max: number) => `<svg class="wl-hb" viewBox="0 0 100 8" preserveAspectRatio="none" width="100%" height="8" aria-hidden="true"><rect width="100" height="8" fill="#ececec"/><rect width="${((v / Math.max(max, 1)) * 100).toFixed(1)}" height="8" fill="#444"/></svg>`;
+/** 달·주차별 쌓은 막대. */
+function chart(slots: Facts["slots"], height: number): string {
+  const max = Math.max(1, ...slots.map((s) => s.c.n)), px = (n: number) => (n ? Math.max(2, Math.round((n / max) * height)) : 0);
+  const col = ({ name, c }: { name: string; c: KindCount }) => {
+    let y = 0;
+    const parts = [...KINDS].reverse().flatMap((k) => { const h = px(c[k]); if (!h) return []; const r = `<rect x="1" y="${y + 0.5}" width="98" height="${Math.max(h - 1, 1)}" fill="${FILL[k]}"${k === "개선" ? ` stroke="#1b1d21" vector-effect="non-scaling-stroke"` : ""}/>`; y += h; return [r]; });
+    return `<div class="wl-col"><b>${c.n ? cnt(c.n) : "—"}</b>${y ? `<svg viewBox="0 0 100 ${y}" preserveAspectRatio="none" width="100%" height="${y}" aria-hidden="true">${parts.join("")}</svg>` : ""}<span>${name}</span></div>`;
+  };
+  const key = (k: (typeof KINDS)[number]) => `<span><svg width="10" height="10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" fill="${FILL[k]}" stroke="#1b1d21"/></svg>${k === "이슈" ? "요청·이슈 대응" : k}</span>`;
+  return `<div class="wl-chart">${slots.map(col).join("")}</div><p class="wl-legend">${KINDS.map(key).join("")}</p>`;
+}
+
+const sec = (title: string, small: string, html: string, rows = 0) => `<section class="wl-part wl-sec" data-rows="${rows}"><h2>${title}${small ? `<small>${small}</small>` : ""}</h2>${html}</section>`;
+const td = (html: string, c = "") => `<td${c ? ` class="${c}"` : ""}>${html || "—"}</td>`;
+const MORE = (n: number, cols: number) => `<tr><td colspan="${cols}">외 ${cnt(n)}건</td></tr>`;
+
+export function briefDoc(x: BriefInput): string {
+  const { kind, start, end, facts: f, live, page } = x, year = kind === "year", pages = year ? 3 : 2;
+  const ai = (s: string) => (x.sure || !s ? esc(s) : `<span class="wl-ai">${esc(s)}</span>`);
+  const head = (n: number, title: string, sub: string, right: string) => `<header class="wl-bh"><div>${n === 1 ? `<h1>${title}${x.draft ? `<span class="wl-draft">초안</span>` : ""}</h1>` : `<p class="t">${title}</p>`}<p>${n} / ${pages} · ${sub}</p></div><div class="wl-bm">${right}</div></header>`;
+  const pg = (...parts: string[]) => `<div class="wl-pg">${parts.join("")}</div>`;
+  const when = (es: readonly Entry[]) => (year ? monthsText(es.map((e) => e.date)) : days(es[0]!.date, es.at(-1)!.date));
+
+  // ── 장부: 영업외 수익과 전표
+  const nonOp = x.ledger?.nonOp ?? [], gain = nonOpByRemark(nonOp, start, end, x.dept), prevStart = addMonths(start.slice(0, 7), -1), prevEnd = isoMonthEnd(prevStart);
+  const was = !year && gain ? nonOpByRemark(nonOp, `${prevStart}-01`, prevEnd, x.dept ?? gain.dept) : null, before = was?.dept === gain?.dept ? was : null;
+  const count = x.ledger ? ledgerCount(x.ledger, start, end) : null, countWas = x.ledger && !year ? ledgerCount(x.ledger, `${prevStart}-01`, prevEnd) : null;
+  const bookOf = (t: LiveTopic) => { const sum = total(nonOp.filter((l: NonOpLine) => l.date >= start && l.date <= end && t.books?.includes(remarkHead(l.remark ?? "", l.accountName))).map((l) => l.amount)); return sum ? `장부 수익 ${wonT(sum)}` : ""; };
+
+  // ── 1쪽: 요약 · 영업외 수익 · 주요 업무
+  const top = f.repeats[0], why = f.triggers[0], span = year ? "한 해 동안" : `${+start.slice(5, 7)}월에`;
+  const sum: string[] = !f.total.n && !count?.n ? [page.done.length ? `일지 없이 처리한 업무가 <b>${cnt(page.done.length)}건</b> 있다.` : "이 기간 기록 없음"] : [
+    `${span} 업무 <b>${cnt(f.total.n)}건</b>을 기록했다(${kindText(f.total)}).`,
+    ...(count?.n ? [`장부 전표 <b>${cnt(count.n)}건</b>을 입력했다${countWas?.n ? `(지난달 ${cnt(countWas.n)}건)` : ""}.`] : []),
+    ...(live?.sum.length ? live.sum.map(ai) : f.areas.length > 1 ? [`많이 한 분야는 ${f.areas.slice(0, 3).map((a) => `${esc(a.area)} ${cnt(a.c.n)}건`).join(", ")}이다.`] : []),
+    ...(year && top ? [`가장 많이 한 일은 ${esc(top.type)}(${cnt(top.n)}건)이다.`] : []),
+    ...(year && why ? [`시작한 계기를 알 수 있는 ${cnt(f.triggered)}건 가운데 ${esc(why.name)}${josa(why.name, "이", "가")} ${cnt(why.n)}건으로 가장 많다.`] : []),
+    ...(gain ? [`${esc(gain.dept)}${josa(gain.dept, "이", "가")} 가져온 영업외 수익은 장부 기준 <b>${wonT(gain.total)}</b>이다.`] : []),
+  ];
+  const summary = `<div class="wl-sum"><b>보고 요약</b><ul>${sum.map((s) => `<li>${s}</li>`).join("")}</ul></div>`;
+  const heads = gain ? [...gain.rows, ...(before?.rows ?? []).filter((b) => !gain.rows.some((g) => g.head === b.head)).map((b) => ({ head: b.head, n: 0, amount: 0 }))] : [];
+  const won = (n: number) => (n ? cnt(n) : "—"), wasOf = (h: string) => before?.rows.find((b) => b.head === h)?.amount ?? 0;
+  const gains = !gain ? "" : sec(`${esc(gain.dept)}${josa(gain.dept, "이", "가")} 가져온 영업외 수익`, "위하고 장부 적요별", grid(year ? ["항목", "전표|n", "금액(원)|n"] : ["항목", "전표|n", `${+start.slice(5, 7)}월(원)|n`, `${+prevStart.slice(5, 7)}월(원)|n`],
+    heads.map((h) => `<tr>${td(esc(h.head))}${td(h.n ? cnt(h.n) : "", "n")}${td(won(h.amount), "n")}${year ? "" : td(won(wasOf(h.head)), "n")}</tr>`),
+    `<tr><td>합계</td><td class="n">${cnt(total(gain.rows.map((g) => g.n)))}</td><td class="n">${cnt(gain.total)}</td>${year ? "" : `<td class="n">${won(before?.total ?? 0)}</td>`}</tr>`, "wl-gain"));
+  const big = live?.topics.filter((t) => t.title && t.what) ?? [];
+  const topicH = (t: LiveTopic) => TEXT.pad + 24 + textH(t.what) + textH(t.mean && `의미 ${t.mean}`);
+  let left = PAGE - HEAD - (x.dayOff ? textH(`근무 사항 ${x.dayOff}`) + 6 : 0) - (58 + total(sum.map((s) => textH(s.replace(/<[^>]*>/g, ""), BOX)))) - (gain ? H2 + HEADROW * (heads.length + 2) : 0) - H2;
+  const on = big.length ? fitPick(big.map(topicH), left).map((i) => big[i]!) : [], off = big.length - on.length;
+  left -= total(on.map(topicH)) + (off ? 20 : 0);
+  const topic = (t: LiveTopic, i: number) => { const book = bookOf(t); return `<li><h3>${i + 1}. ${ai(t.title!)}<em>${when(t.entries)} · 기록 ${cnt(t.entries.length)}건${book ? ` · ${book}` : ""}</em></h3><p>${ai(t.what!)}</p>${t.mean ? `<p class="m"><b>의미</b> ${ai(t.mean)}</p>` : ""}</li>`; };
+  const works = on.length ? sec("주요 업무", year ? "한 해에 걸쳐 이어진 큰일" : "이번 달에 묶어서 볼 일", `<ol class="wl-big">${on.map(topic).join("")}</ol>${off ? `<p class="plain">외 ${cnt(off)}건</p>` : ""}`, Math.max(1, on.length * 2)) : "";
+  const skip = new Set(big.flatMap((t) => t.entries.map((e) => e.id))), auto = on.length ? (left > H2 + 110 ? x.mainRows(left - H2 - HEADROW, skip) : []) : x.mainRows(left - HEADROW, skip);
+  const rest = auto.length || !on.length ? sec(on.length ? "그 밖의 업무" : "주요 업무", "", auto.length ? mainTable(auto) : `<p class="plain">${f.total.n || page.done.length || page.ongoing.length ? "해당 없음" : "이 기간 기록 없음"}</p>`, auto.length) : "";
+  const first = pg(head(1, x.title, year ? "한 해 요약과 주요 업무" : "이번 달 요약과 주요 업무", `문서번호 ${x.no}<br>기간 ${x.period}<br>작성 ${dottedDate(x.written)} · ${x.who}`), x.dayOff ? `<p class="wl-off"><b>근무 사항</b> ${esc(x.dayOff)}</p>` : "", summary, gains, works, rest);
+
+  // ── 2쪽: 어디에 얼마나
+  const most = f.areas[0]?.c.n ?? 0, mainly = (a: Facts["areas"][number]) => live?.areas[a.area] ?? a.types.slice(0, 3).join(", ");
+  const areas = !f.areas.length ? "" : sec("분야별 업무", "", grid(["분야", "건수|n", "|b", "정기·이슈·개선|n", "주로 한 일"], f.areas.map((a) => `<tr>${td(esc(a.area))}${td(`<b>${cnt(a.c.n)}</b>`, "n")}<td>${bar(a.c.n, most)}</td>${td(KINDS.map((k) => cnt(a.c[k])).join(" · "), "n")}${td(live?.areas[a.area] ? ai(mainly(a)) : esc(mainly(a)))}</tr>`), "", "wl-areas"), f.areas.length);
+  const areaH = f.areas.length ? H2 + HEADROW + total(f.areas.map((a) => rowH([[mainly(a), 40], [a.area, 17]]))) : 0;
+  const steps = live?.steps.length ? live.steps.map((s) => ({ entry: s.entry, text: ai(s.text), plain: s.text })) : f.entries.filter((e) => e.kind === "개선").map((e) => ({ entry: e, text: esc(clip(e.text, 60)), plain: clip(e.text, 60) }));
+  const stepH = (s: { plain: string }) => linesOf(s.plain, 88, TEXT) * TEXT.line + 4;
+  const stepSec = (title: string, room: number) => { const ids = steps.length ? fitPick(steps.map(stepH), room) : [], n = steps.length - ids.length; return { h: ids.length ? H2 + total(ids.map((i) => stepH(steps[i]!))) + (n ? 20 : 0) : 0, html: ids.length ? sec(title, "", `<ol class="wl-time">${ids.map((i) => steps[i]!).map((s) => `<li><b>${year ? `${+s.entry.date.slice(5, 7)}월` : md(s.entry.date)}</b>${s.text}</li>`).join("")}</ol>${n ? `<p class="plain">외 ${cnt(n)}건</p>` : ""}`) : "" }; };
+  const topName = `<b>${x.title}</b><br>${x.period}`;
+  if (!year) {
+    const src = count?.n || countWas?.n ? SRC_ORDER.flatMap((s) => { const a = count!.bySrc.find((y) => y.src === s)?.n ?? 0, b = countWas!.bySrc.find((y) => y.src === s)?.n ?? 0; return a || b ? [`<tr>${td(s)}${td(won(a), "n")}${td(won(b), "n")}</tr>`] : []; }) : [];
+    const books = src.length ? sec("장부 전표 입력", "입력일 기준", grid(["자료", `${+start.slice(5, 7)}월(건)|n`, `${+prevStart.slice(5, 7)}월(건)|n`], src, `<tr><td>합계</td><td class="n">${won(count!.n)}</td><td class="n">${won(countWas!.n)}</td></tr>`, "wl-src")) : "";
+    const twoH = H2 + Math.max(170, books ? HEADROW * (src.length + 2) : 0), st = stepSec("새로 정하거나 바꾼 것", Math.max(80, PAGE - HEAD - twoH - areaH - H2 - 220));
+    const going = goingTable(page, Math.max(90, PAGE - HEAD - twoH - areaH - st.h - H2 - HEADROW));
+    return `<div class="wl-sheet wl-brief wl-read">${first}${pg(head(2, "이번 달 업무 현황", "어디에 얼마나 일했고 무엇이 이어지나", topName), `<div class="wl-two">${sec("주차별 기록", "단위: 건", chart(f.slots, 110))}${books}</div>`, areas, st.html, sec("다음 달로 이어지는 일", "", going.html, going.n))}</div>`;
+  }
+  const rep = f.repeats.slice(0, 10), pairs = Array.from({ length: Math.ceil(rep.length / 2) }, (_, i) => [rep[i * 2], rep[i * 2 + 1]]);
+  const again = !rep.length ? "" : sec("되풀이한 일", "", grid(["업무", "건수|n", "달 수|n", "업무", "건수|n", "달 수|n"], pairs.map((p) => `<tr>${p.map((r) => (r ? `${td(esc(r.type))}${td(cnt(r.n), "n")}${td(`${r.months}개월`, "n")}` : "<td></td><td></td><td></td>")).join("")}</tr>`), "", "wl-again"), pairs.length);
+  const whys = !f.triggers.length ? "" : sec("일을 시작한 계기", `계기를 알 수 있는 ${cnt(f.triggered)}건`, grid(["계기", "건수|n", "|b"], f.triggers.map((t) => `<tr>${td(esc(t.name))}${td(cnt(t.n), "n")}<td>${bar(t.n, f.triggered)}</td></tr>`), "", "wl-why"), f.triggers.length);
+  const second = pg(head(2, "분야별·월별 업무", "어디에 얼마나 일했나", topName), sec("월별 기록", "단위: 건", chart(f.slots, 150)), areas, again, whys);
+
+  // ── 3쪽: 주제별 진행(초안) 또는 업무 처리 현황(자동)
+  if (!live?.topics.length) { const s = statusAndGoing(page, PAGE - HEAD - 2 * H2 - 2 * HEADROW); return `<div class="wl-sheet wl-brief wl-read">${first}${second}${pg(head(3, "업무 처리 현황", "종류마다 한 일과 이어지는 일", topName), sec("업무 처리 현황", "단위: 건", s.status, s.types), sec("진행 중인 업무", "", s.going, s.rows))}</div>`; }
+  const ts = live.topics, max = Math.max(...ts.map((t) => t.entries.length)), recent = (t: LiveTopic) => { const e = t.entries.at(-1)!; return `${clip(e.text, 44)}(${md(e.date).replace(" ", "\u00a0")})`; };
+  const table = sec("주제별 진행", "", grid(["주제", "기간", "기록|n", "|b", "가장 최근에 한 일"], ts.map((t) => `<tr>${td(ai(t.name))}${td(monthsText(t.entries.map((e) => e.date)))}${td(cnt(t.entries.length), "n")}<td>${bar(t.entries.length, max)}</td>${td(esc(recent(t)))}</tr>`), "", "wl-topics"), ts.length);
+  const tableH = H2 + HEADROW + total(ts.map((t) => rowH([[t.name, 22], [recent(t), 38]])));
+  const opens = live.open, openH = (o: (typeof opens)[number]) => rowH([[o.what, 40], [o.left, 44]]), need = opens.length ? Math.min(total(opens.map(openH)), 170) : 170;
+  const st = stepSec("절차 개선", Math.max(90, PAGE - HEAD - tableH - 2 * H2 - HEADROW - need)), roomLeft = Math.max(80, PAGE - HEAD - tableH - st.h - H2 - HEADROW);
+  const pick = opens.length ? fitPick(opens.map(openH), roomLeft) : [], going = opens.length ? null : goingTable(page, roomLeft), more = opens.length - pick.length;
+  const openSec = going ? sec("아직 끝나지 않은 일", "", going.html, going.n) : sec("아직 끝나지 않은 일", "", grid(["일", "마지막 기록|c", "남은 것"], [...pick.map((i) => opens[i]!).map((o) => `<tr>${td(ai(o.what))}${td(md(o.entry.date), "c")}${td(ai(o.left))}</tr>`), ...(more ? [MORE(more, 3)] : [])], "", "wl-open"), pick.length);
+  return `<div class="wl-sheet wl-brief wl-read">${first}${second}${pg(head(3, "주제별 진행과 절차 개선", "이어 간 일과 바꾼 것", topName), table, st.html, openSec)}</div>`;
+}
+/** 「12. 1. ~ 5.」 */
+const days = (a: string, b: string) => (a === b ? md(a) : addDays(a, 0).slice(0, 7) === b.slice(0, 7) ? `${md(a)} ~ ${+b.slice(8)}.` : `${md(a)} ~ ${md(b)}`);

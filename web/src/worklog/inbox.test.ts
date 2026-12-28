@@ -1,7 +1,7 @@
 // 메일·드라이브 초안(업무일지 2단계). 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
 import { askHtml, askRows } from "./dayPart";
-import { fillFromInbox, inboxOf, mergeInbox, parseInbox, readInbox, takeInbox, type InboxItem } from "./inbox";
+import { fillFromInbox, inboxOf, mergeBrief, mergeInbox, parseInbox, readInbox, takeInbox, type InboxItem } from "./inbox";
 import { emptyWorklog, setEvOff, type Worklog } from "./model";
 import { mergeWorklog } from "./store";
 import { dayTimes } from "./worktime";
@@ -44,7 +44,7 @@ describe("초안 칸 읽기", () => {
 describe("서버에서 읽기", () => {
   const f = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
   it("칸이 아직 없으면 빈 목록, 못 읽은 것과 구분한다", async () => {
-    expect(await readInbox(f(200, { status: 200, data: null }))).toEqual({ items: [], projSeen: {} });
+    expect(await readInbox(f(200, { status: 200, data: null }))).toEqual({ items: [], briefs: [], projSeen: {} });
     expect(await readInbox(f(200, { status: 200, data: box(mail()) }))).toMatchObject({ items: [{ id: mail().id }] });
     expect((await readInbox(f(200, { status: 200, data: { ...box(mail()), projSeen: { "7": "2099-01-05", "8": "모름", "9": "2099-02-31", "x y": "2099-01-05", "10": 3 } } })))!.projSeen).toEqual({ "7": "2099-01-05" });
     expect(await readInbox(f(502, { error: "x" }))).toBeNull();
@@ -242,5 +242,28 @@ describe("까닭과 방법(사용자 2026-12-26 「왜 어떻게의 내용이 �
     expect(fillFromInbox(wl, [one()])).toBe(wl);
     const gone: Worklog = { ...wl, entries: [{ ...wl.entries[0]!, deleted: true }] };
     expect(fillFromInbox(gone, [one(full)])).toBe(gone);
+  });
+});
+
+describe("업무 보고 초안(briefs)", () => {
+  const base = { version: 1, readAt: "2031-02-01T00:00:00.000Z", projSeen: { "12": "2031-01-02" }, items: [] };
+  const brief = (start: string, sum: string) => ({ kind: "month", start, at: "2031-02-01T00:00:00Z", sum: [sum], topics: [{ name: "가", ids: ["a"] }], areas: {}, steps: [], open: [] });
+  const now = "2031-02-02T00:00:00.000Z";
+  it("같은 보고의 초안은 바꾸고 다른 보고의 초안·줄·읽은 때는 남긴다", () => {
+    const a = mergeBrief(mergeBrief(base, brief("2031-01-01", "옛것"), now), brief("2030-12-01", "다른 달"), now), b = mergeBrief(a, brief("2031-01-01", "새것"), now);
+    expect(b.briefs!.map((x) => [x.start, x.sum[0]]).sort()).toEqual([["2030-12-01", "다른 달"], ["2031-01-01", "새것"]]);
+    expect(b).toMatchObject({ readAt: base.readAt, projSeen: base.projSeen, items: [] });
+  });
+  it("줄을 더할 때 보고 초안을 지우지 않는다", () => {
+    const a = mergeBrief(base, brief("2031-01-01", "글"), now);
+    expect(mergeInbox(a, [], { now, readAt: now }).file.briefs).toEqual(a.briefs);
+  });
+  it("금액이 든 초안과 모르는 모양의 칸은 쓰지 않는다", () => {
+    expect(() => mergeBrief(base, brief("2031-01-01", "1,000,000원 받음"), now)).toThrow("요약");
+    expect(() => mergeInbox({ ...base, briefs: [{ 몰라: 1 }] }, [], { now, readAt: now })).toThrow();
+  });
+  it("사이트는 모양이 맞는 초안만 읽는다", async () => {
+    const f = (async () => new Response(JSON.stringify({ data: { ...base, briefs: [brief("2031-01-01", "글"), { 몰라: 1 }] } }))) as unknown as typeof fetch;
+    expect((await readInbox(f))!.briefs.map((x) => x.sum)).toEqual([["글"]]);
   });
 });

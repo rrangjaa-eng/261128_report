@@ -20,7 +20,7 @@ function make(seed: number): Worklog {
   return { ...emptyWorklog(), entries, todos };
 }
 /** 1쪽 「주요 업무」 줄의 제목(업무 구분 칸 다음 칸). */
-const printed = (h: string) => [...h.split('class="wl-pg"')[1]!.split("1. 주요 업무")[1]!.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]!.replace(/<[^>]+>/g, "").trim())).filter((x) => x.length).map((x) => x.at(-4)!);
+const printed = (h: string) => [...h.split('class="wl-pg"')[1]!.split("<h2>주요 업무")[1]!.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]!.replace(/<[^>]+>/g, "").trim())).filter((x) => x.length).map((x) => x.at(-4)!);
 
 describe("연간 업무 보고: 고르기 목록의 차례 = 싣는 차례", () => {
   const hows: [string, (wl: Worklog) => YearPick | null][] = [["자동 고르기", () => null], ["전체 선택", () => "all"], ["일부만 고름", (wl) => ({ key: yearWorks(wl, "2099-01-01", "2099-12-31", undefined).all.at(-1)!.key, on: true })], ["하나 뺌", (wl) => ({ key: yearWorks(wl, "2099-01-01", "2099-12-31", undefined).all[0]!.key, on: false })]];

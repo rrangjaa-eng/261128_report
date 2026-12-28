@@ -1,4 +1,4 @@
-// 월간·연간 업무 보고는 두 장: 1쪽 주요 업무, 2쪽 업무 처리 현황(종류별 내용과 주별·월별 건수)·진행 중인 업무(사용자 2026-12-27 「주요 업무를 1페이지로 하고 다른 걸 2페이지로」). 두 쪽 다 A4 아래까지 채운다(같은 날 「페이지를 다 채워야 될거 아냐」). 가상 자료.
+// 초안이 없을 때의 월간(두 쪽)·연간(세 쪽) 업무 보고: 1쪽 요약과 자동으로 고른 주요 업무, 그다음 쪽 현황(사용자 2026-12-27 「주요 업무를 1페이지로」, 2026-12-28 「A 글로 읽는 안」). 모든 쪽을 A4 아래까지 채운다(같은 날 「페이지를 다 채워야 될거 아냐」). 가상 자료.
 import { linked } from "./testkit";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptyWorklog, type Detail, type Entry, type Report, type ReportKind, type Todo, type Worklog } from "./model";
@@ -13,8 +13,9 @@ const W = (entries: Entry[], x: Partial<Worklog> = {}): Worklog => ({ ...emptyWo
 const rep = (wl: Worklog, k: ReportKind) => newReport(wl, k, "2099-01-05", "r", t);
 const html = (wl: Worklog, r: Report) => reportHtml(r, wl, TODAY);
 const heads = (h: string) => [...h.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, "").replace(/^\d+\.\s*/, "").trim());
-/** n번째 항목의 줄마다 칸 글(머리 줄 뺌). */
-const rowsOf = (h: string, n: number) => [...(h.split(/<section|<h2/).filter((x) => x.includes("<table") && !x.includes("kdoc-info"))[n - 1] ?? "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]!.replace(/<[^>]+>/g, "").trim())).filter((x) => x.length);
+/** 항목(1 주요 업무 · 2 업무 처리 현황(연간) · 3 이어지는 일)의 줄마다 칸 글(머리 줄 뺌). */
+const NAMES = [/^주요 업무/, /^업무 처리 현황/, /^(진행 중인 업무|다음 달로 이어지는 일)/];
+const rowsOf = (h: string, n: number) => [...(h.split(/<h2>/).slice(1).find((x) => NAMES[n - 1]!.test(x)) ?? "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]!.replace(/<[^>]+>/g, "").trim())).filter((x) => x.length);
 const mainOf = (h: string) => rowsOf(h, 1).map((r) => r.slice(-4));
 const said = { problem: "금액이 서로 다름", action: "건별로 대조", result: "차이 정리" };
 const eight = W([
@@ -28,15 +29,15 @@ const crowd = (wl: Worklog): Worklog => ({ ...wl, entries: [...wl.entries, ...Ar
 /** 처리 현황 표의 줄: [종류, 내용, 기간마다 건수…, 계]. 연간은 종류와 내용이 한 칸. */
 const nums = (r: string[]) => r.filter((x) => /^(—|[\d,]+)$/.test(x)).map((x) => (x === "—" ? 0 : +x.replace(/,/g, "")));
 /** 처리 현황의 계 줄: 기간마다 건수, 끝은 계. */
-const statusSum = (h: string) => nums(rowsOf(h.slice(h.indexOf("2. 업무 처리 현황") - 5), 1).at(-1)!);
+const statusSum = (h: string) => nums(rowsOf(h, 2).at(-1)!);
+/** 주차별·월별 그래프의 건수. */
+const bars = (h: string) => [...h.matchAll(/class="wl-col"><b>([^<]+)</g)].map((m) => (m[1] === "—" ? 0 : +m[1]!));
 afterEach(() => setLedger(null));
 
-describe("월간·연간 업무 보고는 1쪽 주요 업무, 2쪽 처리 현황·진행 중", () => {
-  it.each(["month", "year"] as const)("%s: 세 항목뿐이고 붙임이 없다. 확정본에도 붙임이 없다", (k) => {
+describe("초안이 없는 월간·연간 업무 보고", () => {
+  it.each(["month", "year"] as const)("%s: 쪽마다 정해진 항목뿐이고 붙임이 없다. 확정본에도 붙임이 없다", (k) => {
     const r = rep(eight, k), h = html(eight, r);
-    expect(heads(h)).toEqual(["주요 업무", "업무 처리 현황 (단위: 건)", "진행 중인 업무"]);
-    expect(h.match(/class="wl-pg"/g)).toHaveLength(2);
-    const [, one, two] = h.split('class="wl-pg"'); expect(one).toContain("kdoc-title"); expect(one).toContain("1. 주요 업무"); expect(one).not.toContain("2. 업무"); expect(two).toContain("3. 진행 중인 업무");
+    expect(h.split('class="wl-pg"').slice(1).map(heads)).toEqual(k === "month" ? [["주요 업무"], ["주차별 기록단위: 건", "분야별 업무"  , "다음 달로 이어지는 일"]] : [["주요 업무"], ["월별 기록단위: 건", "분야별 업무", "되풀이한 일"], ["업무 처리 현황단위: 건", "진행 중인 업무"]]);
     expect(h).not.toMatch(/붙임|기한 준수|담당 업무|완료 예정일/);
     expect(confirm(r, buildHtml(r, eight, TODAY, false), t).confirmed!.html).not.toContain("붙임");
   });
@@ -51,9 +52,9 @@ describe("월간·연간 업무 보고는 1쪽 주요 업무, 2쪽 처리 현황
       expect(h).toContain(long); expect(mainOf(h).length).toBeGreaterThan(4);
     }
   });
-  it("기록이 없는 기간도 두 쪽뿐이다: 쪽 밖에 항목을 더 붙이지 않는다", () => {
+  it("기록이 없는 기간도 쪽 수가 같다: 쪽 밖에 항목을 더 붙이지 않는다", () => {
     const wl = emptyWorklog();
-    for (const k of ["month", "year"] as const) { const h = html(wl, rep(wl, k)); expect(heads(h)).toHaveLength(3); expect(h).toContain("이 기간 기록 없음"); }
+    for (const k of ["month", "year"] as const) { const h = html(wl, rep(wl, k)); expect(h.match(/class="wl-pg"/g)).toHaveLength(k === "month" ? 2 : 3); expect(heads(h)).toHaveLength(k === "month" ? 3 : 4); expect(h).toContain("이 기간 기록 없음"); }
   });
   it("주간은 그대로: 처리 내역과 붙임", () => {
     const h = html(eight, rep(eight, "week"));
@@ -87,40 +88,38 @@ describe("업무 처리 현황", () => {
     expect(p.duties[0]!.types[0]).toMatchObject({ type: "전표 입력·장부 정리", n: 3 });   // 많은 것부터
   });
   // 2099-01-01 은 목요일: 1주차 1~4일, 2주차 5~11일, 3주차 12~18일, 4주차 19~25일, 5주차 26~31일.
-  it("월간은 주별, 연간은 월별 건수이고 줄마다·칸마다 더하면 계와 같다", () => {
+  it("월별 건수이고 줄마다·칸마다 더하면 계와 같다", () => {
     book("2099-01-02", "2099-01-12", "2099-01-12", "2099-03-03", "2099-12-31");
     const wl = W([en("a", "매출 세금계산서 발행 오류 정정", said), en("d", "미수금 입금 확인", said, { date: "2099-01-30" }), en("e", "미수금 입금 확인", said, { date: "2099-07-01" })]);
-    const m = rowsOf(html(wl, rep(wl, "month")), 2), y = rowsOf(html(wl, rep(wl, "year")), 2);
-    expect(nums(m.find((x) => x.includes("전표 입력·장부 정리"))!)).toEqual([1, 0, 2, 0, 0, 3]);
-    expect(nums(m.at(-1)!)).toEqual([1, 1, 2, 0, 1, 5]);
+    const y = rowsOf(html(wl, rep(wl, "year")), 2);
     expect(nums(y.find((x) => x.some((c) => c.startsWith("전표 입력·장부 정리")))!)).toEqual([3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 5]);
     expect(nums(y.at(-1)!)).toEqual([5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 8]);
-    for (const rows of [m, y]) for (const x of rows.map(nums).filter((v) => v.length > 1)) expect(x.slice(0, -1).reduce((a, b) => a + b, 0)).toBe(x.at(-1));
+    for (const x of y.map(nums).filter((v) => v.length > 1)) expect(x.slice(0, -1).reduce((a, b) => a + b, 0)).toBe(x.at(-1));
   });
   it("주차는 주간 보고 이름과 같다. 앞뒤 달 주차에 걸친 날은 첫 주·마지막 주에 넣어 빠지지 않는다", () => {
     // 2099-05-01(금)은 4월 5주차라 5월 첫 칸에. 2099-06-29·30(월·화)은 7월 1주차라 6월 마지막 칸에.
     const wl = W([en("a", "미수금 입금 확인", said, { date: "2099-05-01" }), en("b", "미수금 입금 확인", said, { date: "2099-06-30" })]);
-    const of = (d: string) => nums(rowsOf(reportHtml(newReport(wl, "month", d, "r", t), wl, "2099-12-31"), 2).at(-1)!);
-    expect(of("2099-05-01")).toEqual([1, 0, 0, 0, 1]); expect(of("2099-06-01")).toEqual([0, 0, 0, 1, 1]);
+    const of = (d: string) => bars(reportHtml(newReport(wl, "month", d, "r", t), wl, "2099-12-31"));
+    expect(of("2099-05-01")).toEqual([1, 0, 0, 0]); expect(of("2099-06-01")).toEqual([0, 0, 0, 1]);
   });
   it("일지에 짝지은 전표는 전표를 넣은 날에 센다", () => {
-    book("2099-01-02", "2099-01-12", "2099-01-12");
-    const wl = W([en("a", "카드 전표 입력", {}, { date: "2099-01-20", drafts: [{ id: "draft|전표|2099-01-12", n: 2 }] } as never)]);
-    expect(nums(rowsOf(html(wl, rep(wl, "month")), 2).at(-1)!)).toEqual([1, 0, 2, 0, 0, 3]);
+    book("2099-01-02", "2099-02-12", "2099-02-12");
+    const wl = W([en("a", "카드 전표 입력", {}, { date: "2099-03-20", drafts: [{ id: "draft|전표|2099-02-12", n: 2 }] } as never)]);
+    expect(statusSum(html(wl, rep(wl, "year")))).toEqual([1, 2, ...Array(10).fill(0), 3]);
   });
   it("주요 내용은 일지에 적은 업무와 자료에서 센 건수만. 뺀 업무는 싣지 않고, 칸에 다 못 실으면 「등」", () => {
     book("2099-01-02");
-    const wl = W(["미수금 입금 확인", "외화 입금 정리", "입금 예정일 확인"].map((x, i) => en(`d${i}`, x, i ? undefined : said))), r = rep(wl, "month");
-    const row = (x: Report) => rowsOf(html(wl, x), 2).find((v) => v.includes("입금·미수 확인"))!;
-    expect(row(r).join("|")).toContain("미수금 입금 확인, 외화 입금 정리, 입금 예정일 확인|");
+    const wl = W(["미수금 입금 확인", "외화 입금 정리", "입금 예정일 확인"].map((x, i) => en(`d${i}`, x, i ? undefined : said))), r = rep(wl, "year");
+    const row = (x: Report) => rowsOf(html(wl, x), 2).find((v) => v.some((c) => c.startsWith("입금·미수 확인")))!;
+    expect(row(r).join("|")).toContain("미수금 입금 확인외화 입금 정리입금 예정일 확인|");
     const lots = W(Array.from({ length: 9 }, (_, i) => en(`d${i}`, `거래처 ${i} 미수금 입금 확인`)));
-    expect(rowsOf(html(lots, rep(lots, "month")), 2).find((v) => v.includes("입금·미수 확인"))!.join("|")).toMatch(/거래처 \d 미수금 입금 확인 등\|/);
-    const k = r.items.find((x) => x.text.includes("미수금 입금 확인") && x.key.startsWith("w:"))!;
+    expect(rowsOf(html(lots, rep(lots, "year")), 2).find((v) => v.some((c) => c.startsWith("입금·미수 확인")))!.join("|")).toMatch(/거래처 \d 미수금[^|]* 등\|/);
+    const k = r.items.find((x) => x.refs.length === 1 && x.refs[0] === "d0")!;
     expect(row(editLine(r, k.key, "", t, true)).join("|")).not.toContain("미수금");
-    expect(rowsOf(html(wl, r), 2).find((v) => v.includes("전표 입력·장부 정리"))!.join("|")).toContain("전표 1건 입력");
+    expect(rowsOf(html(wl, r), 2).find((v) => v.some((c) => c.startsWith("전표 입력·장부 정리")))!.join("|")).toContain("전표 1건 입력");
   });
   it("구분마다 처리 건수, 맨 아래에 완료·진행 업무 수. 처리한 것이 없는 구분은 —", () => {
-    const wl = W([en("a", "미수금 입금 확인", said)]), h = html(wl, rep(wl, "month"));
+    const wl = W([en("a", "미수금 입금 확인", said)]), h = html(wl, rep(wl, "year"));
     expect(h).toMatch(/자금<br><span class="s">1건<\/span>/); expect(h).toContain("(완료 업무 1건, 진행 업무 0건)");
     expect(rowsOf(h, 2).find((x) => x[0]!.startsWith("총무"))!.slice(1).every((x) => x === "—" || x === "0")).toBe(true);
   });
@@ -130,7 +129,6 @@ describe("앞 기간에 적고 이 기간에 결정한 업무", () => {
   it("결과를 앞 기간에 확인했으면 이 기간에 결정한 날의 달·주에 센다", () => {
     const wl = W([en("x", "사무실 임대차 계약 검토", { result: "검토함", resultDate: "2098-12-20", decision: { by: "대표", what: "계약", outcome: "승인", date: "2099-01-08" } } as never, { date: "2098-12-10" })]);
     expect(statusSum(html(wl, rep(wl, "year")))).toEqual([1, ...Array(11).fill(0), 1]);
-    expect(statusSum(html(wl, rep(wl, "month"))).slice(0, 3)).toEqual([0, 1, 0]);
   });
 });
 describe("진행 중 줄에서 빼거나 고친 업무는 처리 현황도 따른다", () => {
@@ -147,10 +145,10 @@ describe("진행 중 줄에서 빼거나 고친 업무는 처리 현황도 따�
   });
 });
 describe("휴대폰에서 보는 처리 현황", () => {
-  it("계가 줄마다 크게 보일 칸이고, 건수 없는 주·달은 접을 표시가 붙는다", () => {
+  it("계가 줄마다 크게 보일 칸이고, 건수 없는 달은 접을 표시가 붙는다", () => {
     const wl = emptyWorklog(); setLedger({ vouchers: [{ inserted: "2099-01-07", time: "09:00", type: "일반전표", src: "카드", key: "20990105-1" }], noInsert: 0, excluded: 0, asOf: "2099-01-31" });
-    try { for (const k of ["month", "year"] as const) { const tr = html(wl, rep(wl, k)).split("2. 업무 처리 현황")[1]!.match(/<tr class="duty">[\s\S]*?<\/tr>/)![0];
-      expect(tr.match(/class="n key"[^>]*>1</g)).toHaveLength(1); expect(tr.match(/class="n z"[^>]*>—</g)!.length).toBe((tr.match(/<td class="n/g)!.length) - 2); } } finally { setLedger(null); }
+    try { const tr = html(wl, rep(wl, "year")).split("<h2>업무 처리 현황")[1]!.match(/<tr class="duty">[\s\S]*?<\/tr>/)![0];
+      expect(tr.match(/class="n key"[^>]*>1</g)).toHaveLength(1); expect(tr.match(/class="n z"[^>]*>—</g)!.length).toBe((tr.match(/<td class="n/g)!.length) - 2); } finally { setLedger(null); }
   });
 });
 describe("주요 업무", () => {
