@@ -292,7 +292,7 @@
   .wl-brief .wl-part .tw { display: flex; }
   .wl-brief .wl-part .grid td.q { vertical-align: middle; }
 }
-/* 월간·연간의 날짜별 내역: 본인 화면에만 */
+/* 월간·연간의 날짜별 내역, 일일의 전표 내역: 본인 화면에만 */
 .wl-detail > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .wl-doc .wl-enc { margin: 22px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; }
 .wl-doc .wl-enc b { margin-right: 6px; }
