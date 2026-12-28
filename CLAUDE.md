@@ -20,7 +20,7 @@
 | `web/src/closing/values.ts` · `valuesview.ts` · `valuesui.ts` | 결산에 쓰는 「정한 값」 한 장. 목록·묶음·쓰는 곳은 `values.ts`, 그리기는 `valuesview.ts`, 바로 저장·되돌리기·값 파일(CSV)은 `valuesui.ts`. 저장 길은 `closing/ui.ts` 하나. 새 입력 칸은 여기에만 더한다. |
 | `web/src/printpick.ts` · `web/src/toast.ts` | 손익·세금 네 화면의 인쇄 고르기(지금 보는 것만·골라서·전부, 미리보기) · 아래 한 줄 알림과 되돌리기. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
-| `web/src/report/who.ts` | 보고서의 작성·수신 이름을 읽는 한 곳(업무 보고·대표 보고·경영관리 보고·배당 판단). 저장과 고치는 창은 업무일지(`worklog.paper`, `worklog/ui.ts` `editWho`) 하나. |
+| `web/src/report/who.ts` | 보고서의 작성·수신 이름을 읽고 결재란(`signBox`)을 그리는 한 곳(업무 보고·대표 보고·경영관리 보고·배당 판단). 저장과 고치는 창은 업무일지(`worklog.paper`, `worklog/ui.ts` `editWho`) 하나. |
 | `web/src/report/extras.ts` | 대표 보고서에 넣을지 본인이 고르는 항목 일곱 가지의 목록·표·고른 상태. 셈은 `calc/usable`·`workload`·`ended`·`cardteam`·`clientchange` 와 `closing/deadlines`·`staffcost` 에 하나씩. |
 | `web/src/report/editsBox.ts` | 대표 보고 옆 「고친 곳」 표. 그리기만. 고친 값·줄 이름은 `report/edits.ts`(`editStatus`), 노란 줄과 되돌리기는 `reportPage.ts`. |
 | `web/src/report/cashSheet.ts` | 자금 화면 4주 표(3개월은 월간 보고와 같은 달 합계). 줄·확인할 것은 대표 보고 모델과 `readiness.ts` 를 읽기만 한다. |

@@ -4,7 +4,7 @@ import { mdDot } from "../calc/util";
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { articleTodos } from "./articles";
-import { whoText, type Who } from "../report/who";
+import { signBox, whoText, type Who } from "../report/who";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 
 const dot = (d: string) => `${d.slice(0, 4)}. ${mdDot(d)}`;
@@ -18,7 +18,6 @@ function list(xs: string[], max: number, tag = "ul") {
 
 export function dividendSheet(m: ClosingModel, who?: Who): string {
   const a = m.advice, b = m.surplusBook.cur, d = m.dividend, p = m.payout, y = b.year;
-  const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   const facts = a.facts.filter((f) => f.amount !== null);
   const figs: [string, string][] = [
     ["이번 주주총회 처분 대상(미처분이익잉여금)", `${wonT(b.unappropriated, "모름")}${b.state === "확정" ? "" : ` (${b.state})`}`],
@@ -42,7 +41,7 @@ export function dividendSheet(m: ClosingModel, who?: Who): string {
   const items = ([["사유", list(a.reasons, 4)], ["판단 근거", factHtml], ["배당 총액별 세금·건강보험료", levels], ["배당과 급여(상여) 견주기", payout], ["할 일", list(todos, 2, "ol")]] as [string, string][])
     .filter(([, h]) => h);
   return `<article class="doc kdoc div-sheet">
-<header class="kdoc-head"><h1 class="kdoc-title">${y}년 이익잉여금 처분·배당 판단</h1><div class="kdoc-top">${approve}</div></header>
+<header class="kdoc-head"><h1 class="kdoc-title">${y}년 이익잉여금 처분·배당 판단</h1><div class="kdoc-top">${signBox(who)}</div></header>
 <table class="kdoc-info">
 <tr><th>작성일</th><td>${dot(m.asOf)}</td><th>기준일</th><td>${dot(m.st.to)} 장부${m.cashAsOf ? `(현금은 ${dot(m.cashAsOf)})` : ""}</td></tr>
 <tr><th>수신</th><td>${esc(whoText(who?.to, "to"))}</td><th>금액 단위</th><td>원</td></tr>
