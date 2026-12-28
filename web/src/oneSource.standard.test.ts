@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mdDot, mdKo, mdPad, mdSlash } from "./calc/util";
 import { MORE_OFF } from "./pager";
-import { moreTable } from "./secTabs";
+import { moreList, moreTable } from "./secTabs";
 
 type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string[] };
 const fs = (await import("node:" + "fs")) as Fs;
@@ -25,8 +25,9 @@ describe("화면 부품 한 곳", () => {
   it("찾기 칸이 있는 파일은 find.ts 로 찾고, 찾는 말을 통째로 견주지 않는다", () => {
     const text = (f: string) => fs.readFileSync(new URL(f, src), "utf8");
     const boxes = walk("").filter((f) => text(f).includes('type="search"')).map((f) => (f === "worklog/uiParts.ts" ? "worklog/projpick.ts" : f));   // uiParts 는 칸만 그리고 찾기는 projpick
-    expect(boxes.sort()).toEqual(["report/filterTable.ts", "report/ownPage.ts", "worklog/projpick.ts"]);
-    for (const f of [...boxes, "shell.ts"]) expect(/import \{[^}]*hasWords[^}]*\} from "\.{1,2}\/find"/.test(text(f)), f).toBe(true);
+    expect(boxes.sort()).toEqual(["report/filterTable.ts", "report/ownPage.ts", "worklog/pastPart.ts", "worklog/projpick.ts"]);
+    const finder: Record<string, string> = { "worklog/pastPart.ts": "worklog/entryFacts.ts" };   // 지난 일지는 찾기 칸을 그리고, 무엇이 맞는지는 entryFacts 가 본다
+    for (const f of [...boxes, "shell.ts"].map((x) => finder[x] ?? x)) expect(/import \{[^}]*hasWords[^}]*\} from "\.{1,2}\/find"/.test(text(f)), f).toBe(true);
     expect(hits("find.ts", /\.includes\((q|caseQ|query|norm\(q\)|q\.toLowerCase\(\))\)/)).toEqual([]);
   });
   it("낱말 나누기는 find.ts, 내려받기는 download.ts, 점검 상태 이름은 checkState.ts 만 한다", () => {
@@ -40,6 +41,16 @@ describe("화면 부품 한 곳", () => {
     vi.stubGlobal("document", { createElement: el });
     moreTable({ tBodies: [{ rows, after() {} }], rows: [{ cells: [{ colSpan: 1 }] }], dataset: {} } as never);
     expect(rows.map((r) => r.classList.contains(MORE_OFF)).indexOf(true)).toBe(15);
+  });
+  it("목록의 머리줄(data-lead: 날짜·원래 건)은 15건에 세지 않고, 이어지는 줄이 숨으면 함께 숨는다", () => {
+    const li = (lead: boolean) => { const c = new Set<string>(); return { matches: (q: string) => lead && q === "[data-lead]", nextElementSibling: null as unknown, classList: { contains: (x: string) => c.has(x), toggle: (x: string, on: boolean) => (on ? c.add(x) : c.delete(x)) } }; };
+    const el = () => ({ append() {}, setAttribute() {}, addEventListener() {}, style: {}, dataset: {} });
+    vi.stubGlobal("document", { createElement: el });
+    const kids = [li(true), ...Array.from({ length: 15 }, () => li(false)), li(true), li(true), li(false)];
+    kids.forEach((k, i) => { k.nextElementSibling = kids[i + 1] ?? null; });
+    moreList({ children: kids, after() {} } as never);
+    expect(kids.map((k) => k.classList.contains(MORE_OFF)).indexOf(true)).toBe(16);
+    expect(kids.filter((k) => k.classList.contains(MORE_OFF))).toHaveLength(3);
   });
   it("표·목록을 쪽으로 나누는 길이 남아 있지 않다(사용자 카드 B안 2026-12-28: 표 안에서 이어 보기)", () => {
     expect(hits("", /ft-pager|data-ftp|data-tp=|cutPages|pageTable|pageList|pagerText|perPage|pg-off|PAGE_OFF/)).toEqual([]);

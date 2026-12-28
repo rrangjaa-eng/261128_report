@@ -1428,6 +1428,26 @@ async function navChecks(page, log, vp) {
       if (!(await page.locator(`[data-stage="회신 기다림"] [data-card="${key}"]`).textContent().catch(() => ""))?.includes("E2E 팀")) problems.push("옮긴 카드가 「회신 기다림」에 없음");
     } else problems.push("진행 건 카드가 하나도 없음");
   });
+  // 지난 일지(사용자 카드 2026-12-28 「달력에서 날짜 고르기」): 한 주에서 날짜로 와서 찾고, 펼치고, 고친다.
+  await step(`업무일지 · ${vp.name} · 지난 일지 달력`, page, log, async (problems) => {
+    const last = () => { const j = JSON.parse(log.worklogPosts.at(-1) ?? "{}"); return j.data ?? j; };
+    await go("#log/past"); await page.waitForTimeout(300);
+    const day = page.locator('.wl-pcal button[aria-pressed="false"]:not([disabled])').last();
+    if (!(await day.count())) { problems.push("달력에 일지 있는 날이 없음"); return; }
+    await day.click(); await page.waitForTimeout(200);
+    if (await page.locator(".wl-dayh").count() !== 1) problems.push("날을 골랐는데 날짜 머리줄이 하나가 아님");
+    const find = page.locator("#wl-past-find [name=q]");
+    await find.pressSequentially("E2E 부가세"); await page.waitForTimeout(200);
+    if (!(await find.evaluate((x) => x === document.activeElement)) || await find.inputValue() !== "E2E 부가세") problems.push("찾는 말을 치는 동안 초점이나 글자를 잃음");
+    if (await page.locator(".wl-pbtn").count() !== 1 || !(await page.locator(".wl-past mark").count())) problems.push(`찾은 줄 ${await page.locator(".wl-pbtn").count()}개, 표시 ${await page.locator(".wl-past mark").count()}개`);
+    await page.locator(".wl-pbtn").first().click(); await page.locator(".wl-plist [data-open]").first().click(); await page.waitForTimeout(200);
+    await page.locator("#wl-line-form [name=result]").fill("E2E 지난 결과"); await page.locator("#wl-line-form button.primary").click(); await page.waitForTimeout(500);
+    if (!last().entries?.some((x) => x.detail?.result === "E2E 지난 결과")) problems.push("지난 일지에서 고친 결과가 저장 안 됨");
+    if (await find.inputValue() !== "E2E 부가세" || await page.locator(".wl-pbtn").count() !== 1) problems.push("저장한 뒤 찾던 상태가 풀림");
+    await find.fill("없는말없는말"); await page.waitForTimeout(200);
+    if (!(await page.locator(".wl-pnone").count())) problems.push("못 찾았을 때 안내가 없음");
+    await find.fill(""); await page.waitForTimeout(100);
+  });
   // 제안서 2차 6-2 3·5번(2026-12-11): Esc 로 닫은 새 기록은 다시 열면 적던 그대로. 할 일 「고치기」로 제목·기한(다음 주 칩)을 바꾼다.
   await step(`업무일지 · ${vp.name} · Esc 보관·할 일 고치기`, page, log, async (problems) => {
     await go("#log");
