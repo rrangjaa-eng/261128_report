@@ -1355,7 +1355,7 @@ async function mgmtHow(page, log, vp) {
     await page.evaluate(() => { location.hash = "#mgmt/week"; }); await page.waitForTimeout(400);
     // 가짜 자료에는 계산 방법이 딸린 줄이 없어, 쌓는 표에 같은 모양의 줄을 넣어 잰다(표를 쌓을지는 mgmtBasis.test.ts 가 본다).
     const n = await page.evaluate(() => {
-      const row = [...document.querySelectorAll("#mgmt table.grid.stack > tbody > tr")].find((x) => x.getClientRects().length);
+      const row = [...document.querySelectorAll("#mgmt .mg-basis table.grid.stack > tbody > tr")].find((x) => x.getClientRects().length);
       row?.insertAdjacentHTML("afterend", `<tr class="mg-how"><td colspan="4"><table class="how-t"><tbody><tr><th>사전견적으로 낸 예산</th><td class="n">10,000,000원</td><td>사전견적 13,000,000원 × 원가율 72.6% = 회사 전체 완료된 프로젝트의 장부 원가 ÷ 장부 매출</td></tr><tr class="sum"><th>= 예산</th><td class="n">10,000,000원</td><td>둘 중 큰 금액</td></tr></tbody></table></td></tr>`);
       const xs = [...document.querySelectorAll("#mgmt .mg-how")].filter((x) => x.getClientRects().length);
       return { all: xs.length, wide: xs.filter((x) => x.closest(".grid").getBoundingClientRect().right > innerWidth + 1).length, bold: xs.flatMap((x) => [...x.querySelectorAll(".how-t tr:not(.sum) > td")]).filter((x) => +getComputedStyle(x).fontWeight >= 600).length }; });
