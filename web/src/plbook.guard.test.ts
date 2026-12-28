@@ -19,7 +19,7 @@ const DC = /\b(debit|dr)\s*-\s*[\w.]*credit\b|\bcredit\s*-\s*[\w.]*debit\b|[+-]=
  */
 const ALLOW: Record<string, { n: number; why: string }> = {
   "report/selfaudit.ts": { n: 1, why: "스스로 점검: 시산표 잔액에 시산표 날 뒤 전표를 차변 + 꼴로 더함(손익 계산과 따로 세는 대조)" },
-  "report/fromCalc.ts": { n: 7, why: "근거 줄 원문 표시(차변−대변), 통장·예금 잔액, 미지급 잔액" },
+  "report/fromCalc.ts": { n: 6, why: "근거 줄 원문 표시(차변−대변), 통장·예금 잔액, 미지급 잔액" },
   "report/fromCalcParts.ts": { n: 1, why: "통장 줄 하나의 들고 남(근거 줄). 전표 단위 셈은 calc/transfers.ts voucherCash" },
   "report/incoming.ts": { n: 1, why: "매출 전표 한 장의 부가세예수금(부채) 몫" },
   "collectdiff.ts": { n: 2, why: "새로 받은 전표 차변 합(받기 전·후 견주기)" },
@@ -40,7 +40,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "calc/prev.ts": { n: 2, why: "작년 분개장 차변·대변 합 맞음" },
   "calc/checks.ts": { n: 3, why: "전표 차변·대변 맞음" },
   "calc/budget.ts": { n: 1, why: "부가세대급금(자산) 합" },
-  "calc/statement.ts": { n: 4, why: "원가 대체 전표의 재고자산(진행중행사)이 들어온 만큼 나갔는지와 모두 매출원가로 갔는지, 위하고 시산표 계정 잔액(손익 계정 포함)을 기준일로 옮기는 셈: 모든 계정을 한 방식으로 굴림(시산표 기준 재무제표)" },
+  "calc/statement.ts": { n: 5, why: "통장 잔액을 거슬러 세는 날짜별 증감, 원가 대체 전표의 재고자산(진행중행사)이 들어온 만큼 나갔는지와 모두 매출원가로 갔는지, 위하고 시산표 계정 잔액(손익 계정 포함)을 기준일로 옮기는 셈: 모든 계정을 한 방식으로 굴림(시산표 기준 재무제표)" },
   "closing/corptax.ts": { n: 1, why: "가지급금(자산) 줄" },
   "closing/cashstmt.ts": { n: 6, why: "현금흐름표: 현금 잔액과 상대 계정(손익 계정 포함, 전표별 현금 짝)" },
   "closing/statements.ts": { n: 1, why: "법인세 결산분개 전 선납세금(계정 잔액은 calc/ledger.ts accountBalances)" },

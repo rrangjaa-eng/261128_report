@@ -42,6 +42,17 @@ export function rollLines(lines: readonly JournalLine[], trialAsOf: string, asOf
   return { sign: back ? -1 : 1, lines: lines.filter((l) => l.date > lo && l.date <= hi && (!keep || keep(l.account))) };
 }
 
+/** keep 계정의 「그날 다음 날 ~ to」 증감(차변 − 대변)을 날마다 묻는 함수. 줄은 한 번만 훑어 날짜별로 모아 두고 쓴다(날마다 장부를 다시 훑지 않게). */
+export function netSince(lines: readonly JournalLine[], to: string, keep: (code: string) => boolean): (day: string) => number {
+  const by = new Map<string, number>();
+  for (const l of lines) if (l.date <= to && keep(l.account)) by.set(l.date, (by.get(l.date) ?? 0) + l.debit - l.credit);
+  // 늦은 날부터 쌓은 합: tail[i] = days[i] 부터 to 까지
+  const days = [...by.keys()].sort().reverse(), tail: number[] = [];
+  let sum = 0;
+  for (const d of days) tail.push((sum += by.get(d)!));
+  return (day) => { let lo = 0, hi = days.length; while (lo < hi) { const m = (lo + hi) >> 1; if (days[m]! > day) lo = m + 1; else hi = m; } return lo ? tail[lo - 1]! : 0; };
+}
+
 /**
  * 시산표 계정별 잔액(차변 − 대변)에 기준일 사이 분개장 줄을 더하고 빼 asOf 날 잔액을 낸다. 세목은 앞 세 자리 묶음(xxx00)으로.
  * 시산표가 없거나 기준일을 모르거나 금액을 못 읽으면 null(틀린 표를 만들지 않는다).
@@ -102,7 +113,13 @@ export interface PLSum { revenue: number; cost: number; sga: number; nonOpIncome
  * 진행 중인 행사가 남아 일부만 넘긴 해는 빼면 장부 원가가 달라지므로 둔다.
  * 마감 전 해(올해)에는 이런 전표가 없어 줄이 그대로다. 판별 규칙은 여기 한 곳뿐(결산·보고·비용표가 함께 씀).
  */
+const opened = new WeakMap<JournalLine[], JournalLine[]>();   // 같은 분개장(배열)이면 한 번만(보고·결산·작년 비교가 함께 씀)
 export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
+  let out = opened.get(lines);
+  if (!out) opened.set(lines, (out = dropClosing(lines)));
+  return out;
+}
+function dropClosing(lines: JournalLine[]): JournalLine[] {
   const has400 = new Set<string>(), hasEq = new Set<string>(), hasPL = new Set<string>(), hasOther = new Set<string>();
   for (const l of lines) {
     const k = voucherKey(l);

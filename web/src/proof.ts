@@ -55,7 +55,7 @@ export function openProofHtml(title: string, html: string, tabs?: SecDef[]): HTM
 export function closeProof(): void { closeHtml?.(); }
 
 /** checkOf = 점검 줄(chk-…)의 서랍 내용(report/checkSheet.ts checkProof). 건별 표는 펼 때 만들어져 화면에서 옮겨 올 수 없다. */
-export function mountProof(drawer: HTMLElement, scopes: HTMLElement[], checkOf: (ref: string) => { title: string; html: string } | null = () => null) {
+export function mountProof(drawer: HTMLElement, scopes: HTMLElement[], checkOf: (ref: string) => { title: string; html: string } | null = () => null, readyRef: (ref: string) => void = () => {}) {
   const title = drawer.querySelector<HTMLElement>(".drawer-h h2")!, body = drawer.querySelector<HTMLElement>(".drawer-b")!;
   const show = (on: boolean) => { drawer.classList.toggle("open", on); drawer.setAttribute("aria-hidden", String(!on)); if (!on) { body.innerHTML = ""; document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof")); } };
   const goLink = (hash?: string | null) => hash ? `<p class="proof-go"><a class="btn sm" href="${esc(hash)}">화면에서 보기</a></p>` : "";
@@ -136,7 +136,9 @@ ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · 
   function openRef(ref: string, mark?: Element | null) {
     if (NAV_ONLY.test(ref)) return false;
     if (openKey(ref, mark)) return true;
-    const el = document.getElementById(`r-${ref}`), chk = checkOf(ref);
+    const chk = checkOf(ref);
+    if (!chk) readyRef(ref);   // 안 보는 화면의 줄은 아직 안 그렸을 수 있다(ownPage.ts)
+    const el = document.getElementById(`r-${ref}`);
     if (chk) return reveal(chk.title, `${chk.html}${goLink(`#own/${ref}`)}`, el);
     if (!el) return false;
     if (el.tagName === "TR") return openRow(el as HTMLTableRowElement, ref);

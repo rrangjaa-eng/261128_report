@@ -12,7 +12,12 @@ import { parseAmount } from "./amount.mjs";
 import { str } from "./str.mjs";
 
 /** 거래처코드 비교용: 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 숫자 아닌 코드는 앞뒤 공백만 뗀 그대로. 비었거나 0뿐이면 "". */
-export const tradeKey = (v) => { const s = str(v); return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s; };
+export const tradeKey = (v) => {
+  const s = str(v);   // 장부 줄마다 수십만 번 불려 정규식 대신 글자를 한 번만 본다
+  let zeros = 0;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c < 48 || c > 57) return s; if (c === 48 && zeros === i) zeros++; }
+  return zeros ? s.slice(zeros) : s;
+};
 
 const ORIGIN = /-\s*(\d{10})\s*-\s*(\d{8})(\d{2})\s*-/;
 /** 자금계획 비고 → 원전표(거래처코드 10자리·일자·순번). 못 믿으면 까닭. */
