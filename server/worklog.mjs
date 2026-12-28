@@ -1,7 +1,7 @@
 // 업무일지(사용자 요청 2026-11-30): 본인 버킷 worklog/worklog.json 에 둔다. PC·휴대폰에서 같은 일지를 쓰려는 것.
 // 두 기기에서 동시에 고쳐도 덮어쓰지 않게, 읽을 때 받은 판 번호(generation)가 그대로일 때만 쓴다(아니면 409 + 지금 판).
 // 쓸 때마다 worklog/history/<서울 시각>.json 에 사본을 남긴다(잘못 지워도 되살릴 수 있게). 외부 서비스로는 보내지 않는다.
-import { seoulStamp } from "./seoul.mjs";
+import { seoulFileStamp } from "./seoul.mjs";
 export const WORKLOG = "worklog/worklog.json";
 // 한도: 한 해 약 1MB씩 늘어 5MB 는 몇 해 안에 찬다(연도 넘어갈 때 점검 #31) → 30MB(백업 압축 본문 한도와 같은 크기, Cloud Run 요청 한도 32MB 안).
 // 사이트 web/src/worklog/importFile.ts IMPORT_MAX 가 이 값을 그대로 쓴다.
@@ -29,7 +29,7 @@ export async function listNames({ fetchFn = globalThis.fetch, bucket, auth, pref
 }
 
 /** 버킷 JSON 칸의 사본 이름 「<칸>/history/<서울 시각>.json」(업무일지·계좌). */
-export const jsonHistoryName = (dir, now) => `${dir}/history/${seoulStamp(now).slice(0, 23).replace(/[:.]/g, "-")}.json`;
+export const jsonHistoryName = (dir, now) => `${dir}/history/${seoulFileStamp(now)}.json`;
 /** 일지 모양인지(서버는 모양만 본다. 칸 검사는 화면에서). 화면 readWorklog 도 이 함수로 겉모양을 본다(중복 계산 묶음 11). */
 export function goodWorklog(v) {
   return isObj(v) && v.version === 1 && Array.isArray(v.entries) && Array.isArray(v.cases) && Array.isArray(v.reports)

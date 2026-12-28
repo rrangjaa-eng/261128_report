@@ -17,7 +17,7 @@ export const MENUS: readonly Menu[] = [
   { id: "money", name: "자금", go: "money", parts: [{ go: "money/cash", name: "주별 예상" }, { go: "money/pchg", name: "자금계획 변동" }, { go: "money/in", name: "입금 예정" }, { go: "money/req", name: "지급 요청" }, { go: "money/pay", name: "대량이체 파일" }] },
   { id: "profit", name: "손익·세금", go: "results/pl", badge: "closing", parts: [{ go: "results/pl", name: "월별 손익" }, { go: "results/cost", name: "비용표" }, { go: "closing", name: "결산·세금", badge: "closing" }, { go: "watch", name: "경영 살핌", badge: "watch" }] },
   { id: "project", name: "프로젝트", go: "results/proj", parts: [{ go: "results/proj", name: "프로젝트" }, { go: "results/clients", name: "거래처" }] },
-  { id: "data", name: "자료", go: "data", badge: "checks", parts: [{ go: "data/sources", name: "수집 자료", badge: "sources" }, { go: "data/checks", name: "점검", badge: "checks" }, { go: "data/upload", name: "엑셀 업로드·백업" }] },
+  { id: "data", name: "자료", go: "data", badge: "checks", parts: [{ go: "data/sources", name: "수집 자료", badge: "sources" }, { go: "data/checks", name: "점검", badge: "checks" }, { go: "data/upload", name: "엑셀 업로드·백업" }, { go: "data/docs", name: "서류" }] },
 ];
 /** 고쳐야 할 것이 있다는 뜻의 숫자(빨간 글) */
 const BAD: ReadonlySet<BadgeId> = new Set<BadgeId>(["today", "checks"]);
@@ -46,7 +46,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
     case "mgmt": return { page: "reports", pane: "mgmt" };
     case "closing": return { page: "closing", pane: null };
     case "watch": return { page: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/ui.ts)
-    case "data": return { page: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
+    case "data": return { page: "data", pane: ["sources", "checks", "upload", "docs"].includes(b) ? b : "sources" };
     case "own": { const ref = decodeURIComponent([b, ...rest].filter(Boolean).join("/")); const p = ref ? ownPartOf(ref) : null; return OWN_HOME[p ?? "todo"]; }
     default: return { page: "today", pane: "sum" };
   }
