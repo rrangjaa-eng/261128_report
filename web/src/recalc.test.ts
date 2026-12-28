@@ -33,7 +33,7 @@ describe("모든 메뉴가 「다시 계산」 한 곳에 들어 있다", () => 
     for (const n of Object.keys(NEEDS)) expect(main, n).toContain(`name: "${n}"`);
   });
   it("단계가 빠지면 만들 때 멈춘다", () => {
-    expect(() => makeRecalc([{ name: "점검", run: () => {} }], () => ({ all: {}, fixes: emptyFixes() }))).toThrow(/빠졌습니다/);
+    expect(() => makeRecalc([{ name: "업무일지", run: () => {} }], () => ({ all: {}, fixes: emptyFixes() }))).toThrow(/빠졌습니다/);
   });
 });
 
@@ -45,11 +45,11 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
     const recalc = makeRecalc(steps, () => ({ all: {}, fixes }));
     return { log, recalc, setFixes: (f: typeof fixes) => { fixes = f; } };
   };
-  it("점검에서 직접 정한 것 → 현황 점검·업무일지·본인 확인표·대표 보고·현황 숫자가 새 값으로", async () => {
+  it("점검에서 직접 정한 것 → 업무일지·본인 확인표·대표 보고·현황 숫자가 새 값으로", async () => {
     const t = make();
     t.setFixes(setFix(emptyFixes(), "trades", "가나다", { code: "123", name: "가나다", at: "" }));
     const ran = await t.recalc("fixes");
-    expect(ran).toEqual(expect.arrayContaining(["점검", "업무일지", "본인 확인표", "대표 보고", "현황 숫자"]));
+    expect(ran).toEqual(expect.arrayContaining(["업무일지", "본인 확인표", "대표 보고", "현황 숫자"]));
     expect(t.log.every((x) => x.trades === 1)).toBe(true);
   });
   it("최소 보유현금·팀 목표 → 본인 확인표·대표 보고·현황 숫자", async () => {

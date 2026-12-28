@@ -107,6 +107,13 @@ describe("맞춰 본 결과", () => {
     expect(left.length).toBeGreaterThan(3);
     for (const c of left) expect(h, c.title).toContain(`href="#own/${chkRef(c.title)}"`);
   });
+  it("더 넓은 점검의 일부만 다시 보는 점검은 불일치로 또 세지 않고, 펼친 표에는 어느 점검에 든 것인지 적어 남긴다", () => {
+    const W = "잇는 키 · 분개장 매출·원가 행 → 프로젝트 코드", P = "잇는 키 · 분개장 매출 행 → 프로젝트 코드";
+    const h = draw({ checks: [chk(P, "fail", { label: "매출 줄", partOf: W }), chk(W, "fail", { label: "매출·원가 줄" })] });
+    expect(h).toContain("불일치 점검 1개");
+    expect(h).toContain("불일치 1개: 매출·원가 줄<");
+    expect(h).toContain("「매출·원가 줄」에 포함");
+  });
   it("자료 하나로 가를 수 없는 점검은 「여러 자료 함께」 줄에 남긴다(빠뜨리지 않음)", () => {
     const h = draw({ checks: [chk("읽기 실패 행", "fail")] });
     expect(line(h, "many")).toContain("불일치 1개: 읽기 실패 행");

@@ -1,9 +1,9 @@
 // 현황 「그 밖의 할 일」의 줄 만들기: 프로젝트 차이·본인 확인표·업무일지·결산·세금에 흩어진 할 일을 한 꼴(TodayItem)로. 그리기와 움직임은 todoSheet.ts, 무엇을 올릴지는 homeJudge.ts.
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
 import { mdSlash as md } from "./calc/util";
-import type { InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
+import type { Advice, InvoiceRow, ProfitGapModel, ReportModel } from "./report/model";
 import { heldBy } from "./calc/freshness";
-import { isCashRef } from "./report/format";
+import { chkRef, isCashRef } from "./report/format";
 import { gapRows } from "./summary";
 import { gapSeenKey, invoiceOnly } from "./calc/profitgap";
 import { INVOICE_ANSWERS } from "./calc/unbilled";
@@ -62,6 +62,8 @@ export function adviceKind(ref: string): { kind: TodayKind; act: string } {
   return { kind: "손익·프로젝트", act: "근거 보기" };
 }
 
+/** 이 문장이 말하는 건의 줄이 이미 올라왔는지: 그 점검의 문장이거나, 같은 건을 줄마다 묻는 점검이 따로 있는 문장(advice.check). */
+const toldBy = (a: Pick<Advice, "ref" | "check">, told: ReadonlySet<string>): boolean => told.has(a.ref) || (!!a.check && told.has(chkRef(a.check)));
 /** 본인 확인표 「확인할 것」(model.advice)을 첫 화면 줄로. told = 처리할 줄이 이미 올라온 점검의 주소(같은 점검을 문장으로 또 올리지 않음). 판단 보류 줄은 다시 모으기 단추. invoiced = 「계산서 미발행」에 오른 프로젝트 코드. */
 export function adviceTodos(m: ReportModel | null | undefined, today: string, told: ReadonlySet<string> = new Set()): { items: TodayItem[]; invoiced: Set<string> } {
   const invoiced = new Set<string>(), gapCodes = new Set(gapRows(gapToJudge(m)).map((r) => r.code));
@@ -71,7 +73,7 @@ export function adviceTodos(m: ReportModel | null | undefined, today: string, to
     if (inv?.billed?.all) return gapCodes.has(inv.code) ? [] : invoiceTodo(inv, a.ref, today);
     if (inv) { invoiced.add(inv.code); return invoiceTodo(inv, a.ref, today); }
     if (a.ref.startsWith("hold-")) return { id: a.ref, kind: "점검", title: a.text, level: "주의", acts: [{ label: "지금 모으기", own: { act: "collect", key: "" } }, { label: "수집 자료 보기", hash: "#data/sources" }, ...(m!.holds?.find((h) => `hold-${h.id}` === a.ref)?.checks ? [{ label: "보류한 점검 보기", hash: "#own/o-check" }] : [])] };
-    if (told.has(a.ref)) return [];
+    if (toldBy(a, told)) return [];
     const k = adviceKind(a.ref);
     return { id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}` }] };
   });
