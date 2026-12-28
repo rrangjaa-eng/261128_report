@@ -117,12 +117,12 @@
   .fs { table-layout: auto; }
   .fs col:is(:first-child, .wn, .wt) { width: auto; }
   .fs :is(.nb, .ln) { font-size: 13px; letter-spacing: -.02em; }
+  .fs .ln { white-space: normal; }
   .fs .m0, .vl .m0 { display: none; }
   .fs > thead > tr > th { padding: 6px 4px; }
   .fs > tbody > tr:not(.xr) > td { height: 46px; padding: 8px 4px; }
-  .fs > tbody > tr > td.n { font-size: 14.5px; }
+  .fs > tbody > tr > td.n { font-size: 14px; }
   .fs > tbody > .fs-d > td:first-child { padding-left: 14px; }
-  .fs > tbody > tr > td:first-child { overflow-wrap: anywhere; }
   .fs > tbody > .xr > td { padding: 10px 6px 14px 10px; }
   .vl-tools { flex-wrap: wrap; }
   .vl-tools > * { flex: 1 1 100%; min-height: 42px; }
@@ -139,6 +139,8 @@
   .vl-seg > button { height: 40px; padding: 0 13px; }
   .vl-cell :is(input, select) { width: 148px; height: 42px; font-size: 16px; }
 }
+/* 좁은 휴대폰(360px): 글자를 줄여 표가 화면 너비 안에 든다 */
+@media (max-width: 380px) { .fs > tbody > tr:not(.xr) > td, .fs > tbody > tr > td.n, .fs :is(.nb, .ln) { font-size: 12.5px; letter-spacing: -.03em; } .fs > tbody > tr:not(.xr) > td, .fs > thead > tr > th { padding-left: 2px; padding-right: 2px; } }
 @media print { .fs > tbody > .xr[hidden] { display: none !important; } }
 
 .closing .more { margin: 2px 0 0; }

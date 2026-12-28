@@ -18,8 +18,8 @@ export interface SheetView extends ClosingView { values?: ValueItem[]; vals?: Va
 
 // ───────── 그리기 ─────────
 
-/** 화면 글: 줄바꿈(\n)은 한 줄씩, 날짜는 가운데서 갈리지 않게. */
-const shown = (t: string): string => { const x = esc(t).replace(/\d{4}-\d{2}-\d{2}/g, '<span class="nb">$&</span>'); return x.includes("\n") ? x.split("\n").map((l) => `<span class="ln">${l}</span>`).join("") : x; };
+/** 화면 글: 줄바꿈(\n)은 한 줄씩, 날짜는 가운데서 갈리지 않게, 좁은 화면에서는 가운뎃점 뒤에서 줄을 바꿔도 되게. */
+const shown = (t: string): string => { const x = esc(t).replace(/\d{4}-\d{2}-\d{2}/g, '<span class="nb">$&</span>').replace(/·(?=\S)/g, "·<wbr>"); return x.includes("\n") ? x.split("\n").map((l) => `<span class="ln">${l}</span>`).join("") : x; };
 const cell = (v: Cell | undefined, c: DocCol): string => {
   const x = c.cls?.split(" ").includes("x"), neg = typeof v === "number" && v < 0;
   return `<td class="${x ? "" : "n "}${c.cls ?? ""}${neg ? " neg" : ""}" data-l="${esc(c.name)}">${v == null || v === "" ? "—" : typeof v === "number" ? amt(v) : shown(v)}</td>`;
@@ -32,7 +32,7 @@ function useHtml(keys: string[] | undefined, by: Map<string, ValueItem>): string
 }
 function lineHtml(l: DocLine, cols: DocCol[], by: Map<string, ValueItem>): string {
   const body = (l.body ?? "") + useHtml(l.use, by), cls = `${l.kind ? `fs-${l.kind}` : "fs-n"}${l.need ? " nd" : ""}`, note = l.need ?? l.tip;
-  const name = (label: string) => `<td>${label}${note ? `<small>${esc(note)}</small>` : ""}</td>${cols.map((c, i) => cell(l.v[i], c)).join("")}`;
+  const name = (label: string) => `<td>${label}${note ? `<small>${shown(note)}</small>` : ""}</td>${cols.map((c, i) => cell(l.v[i], c)).join("")}`;
   return body ? pair(l.id, name(caret(shown(l.name), l.id)), cols.length + 1, `<div class="cs-calc cl-x">${body}</div>`, "", cls) : `<tr class="${cls}" id="${l.id}">${name(shown(l.name))}</tr>`;
 }
 /** 칸 너비 이름만: m0 휴대폰에서 숨김 · wn 세율 구간 · wt 글이 긴 칸. */
@@ -64,6 +64,11 @@ export function renderClosing(m: ClosingModel, v: SheetView = {}): string {
 
 // ───────── 움직임 ─────────
 
+/** 고른 서류 이름이 보이게(휴대폰에서는 이름 줄이 옆으로 길다). */
+export function showPick(root: ParentNode): void {
+  const nav = root.querySelector<HTMLElement>("nav.docs"), on = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
+  if (nav && on) nav.scrollLeft += on.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - on.offsetWidth) / 2;
+}
 /** 서류 하나, 또는 「정한 값」을 보인다. */
 export function showPart(root: ParentNode, to: Part | "vals"): void {
   const vals = to === "vals", all = <T extends HTMLElement>(q: string) => Array.from(root.querySelectorAll<T>(q));
@@ -75,6 +80,7 @@ export function showPart(root: ParentNode, to: Part | "vals"): void {
   all("[data-part-body]").forEach((e) => { e.hidden = e.dataset.partBody !== to; });
   all("button[data-part]").forEach((e) => e.setAttribute("aria-pressed", String(e.dataset.part === to)));
   all<HTMLAnchorElement>('[data-side="docs"]').forEach((e) => { e.href = `#closing/${to}`; });
+  showPick(root);
 }
 const headName = (h: Element) => (h as HTMLElement).dataset.sec || shortTitle(h.textContent!.trim());
 /** 서류 안에서 이름으로 찾아갈 수 있는 곳: 줄 이름과 그 안의 제목(같은 이름은 앞의 것). 찾기 상자와 주소가 함께 쓴다. */

@@ -354,6 +354,15 @@ async function withExtension(vp) {
     for (const k of ["pr_base", "pr_heads", "pr_youth"]) await type(k, "");
     await is("비움", { pr_base: "", pr_heads: "", pr_youth: "" });
   });
+  // 서류 일곱과 정한 값: 표가 화면 너비 안에 다 들어간다(휴대폰에서 오른쪽 칸이 잘리지 않게).
+  await step(`손익·세금 · ${vp.name} · 표가 화면 너비 안에`, page, log, async (problems) => {
+    for (const h of ["law", "tax", "credits", "cash", "credit", "budget", "pay", "vals"]) {
+      await closingGo(`closing/${h}`);
+      const over = await page.evaluate(() => { const box = document.querySelector("#closing-sheet"), right = box.getBoundingClientRect().right; return [...box.querySelectorAll("table.fs, table.vl")].filter((t) => t.offsetParent && !t.closest(".xr")).map((t) => Math.round(t.getBoundingClientRect().right - right)).filter((x) => x > 0); });
+      if (h !== "vals" && !(await page.evaluate(() => { const n = document.querySelector("nav.docs").getBoundingClientRect(), b = document.querySelector('nav.docs [aria-pressed="true"]').getBoundingClientRect(); return b.left >= n.left - 1 && b.right <= n.right + 1; }))) problems.push(`#closing/${h}: 고른 서류 이름이 가려짐`);
+      if (over.length) problems.push(`#closing/${h}: 표가 오른쪽으로 ${over.join("·")}px 넘침`);
+    }
+  });
   // 인쇄 창(printpick.ts): 지금 보는 것만·골라서·전부. 종이의 줄 수가 화면 표와 같고, 어느 장도 넘치거나 잘리지 않는다.
   await step(`손익·세금 · ${vp.name} · 항목별·전부 인쇄`, page, log, async (problems) => {
     const pick = "[data-print-pick]:visible";

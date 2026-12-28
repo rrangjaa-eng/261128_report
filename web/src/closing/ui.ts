@@ -10,7 +10,7 @@ import { readNoted, updateStored, type Backend, type Captures } from "../localst
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { goneOption } from "./field";
 import { closingMeta, PARTS, type Part } from "./view";
-import { SHEET_ID, openPlace, renderClosing, showPart } from "./sheet";
+import { SHEET_ID, openPlace, renderClosing, showPart, showPick } from "./sheet";
 import { printSheet } from "./printsheet";
 import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
@@ -255,7 +255,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const v = answers[k];
       if (v !== undefined) fill(f, String(v));
     }
-    back();
+    back(); showPick(el);
     values.apply();
     if (waiting) { if (onVals) goValue(waiting); else goSec(part, waiting); waiting = null; }
   };
