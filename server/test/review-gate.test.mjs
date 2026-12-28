@@ -94,6 +94,13 @@ describe("머지 조건 표시", () => {
       expect(f.statuses.map((s) => s[0])).toEqual(["success"]);
     }
   });
+  it("막는 표시를 적는 사이에 검토가 끝나 다른 실행이 풀었으면, 그 표시를 덮은 채 끝내지 않는다", async () => {
+    for (const action of ["synchronize", "reopened"]) {
+      const f = fake([[], [note(part("completed"), part("completed"))]]);
+      await gate(pr({ action }), f.io);
+      expect(f.statuses.map((s) => s[0])).toEqual(["pending", "success"]);
+    }
+  });
   it("표시를 적다 잠깐 실패해도 다시 적고, 계속 실패하면 오류로 끝난다", async () => {
     const f = fake([[note(part("completed"), part("completed"))]]);
     const write = f.io.setStatus; let fails = 2;

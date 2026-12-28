@@ -49,8 +49,11 @@ export async function gate({ action, draft, sha }, { comments, setStatus, sleep,
   const pass = () => mark("success", "이 커밋의 자동 검토가 끝났습니다.");
   // 새 커밋과 다시 열기는 검토를 시작시키지 않는다. 기다려도 오지 않으니 시간으로 풀지 않는다.
   if (action === "synchronize" || action === "reopened") {
-    return (await done()) ? pass()
-      : mark("pending", "이 커밋은 검토 전입니다. PR을 초안으로 바꿨다가 다시 ready로 하면 검토가 시작됩니다.");
+    if (await done()) return pass();
+    await mark("pending", "이 커밋은 검토 전입니다. PR을 초안으로 바꿨다가 다시 ready로 하면 검토가 시작됩니다.");
+    // 적는 사이에 검토가 끝나 다른 실행이 이미 풀었을 수 있다. 다시 보지 않으면 그 표시를 덮은 채 막혀 남는다.
+    if (await done()) await pass();
+    return;
   }
   await mark("pending", "자동 검토가 끝나기를 기다립니다(최대 15분).");
   for (const end = now() + WAIT_MS; ; await sleep(EVERY_MS)) {
