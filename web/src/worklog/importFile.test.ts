@@ -100,3 +100,62 @@ describe("2026 일괄 입력분 종료 처리(테스트 자료)", () => {
     expect(fixImportedTimes(r).entries).toEqual(r.entries);
   });
 });
+
+describe("옛 일괄 입력 줄을 새로 읽은 줄로 바꾸기(사용자 카드 2026-12-28 「새것으로 바꾸기」, 테스트 자료)", () => {
+  const AT = "2026-12-11T12:00:00.000Z";
+  const old = (id: string, o: Partial<Entry> = {}) => e(id, { createdAt: AT, updatedAt: AT, ...o });
+  const file = (replaces: unknown, ...news: Entry[]) => ({ ...emptyWorklog(), entries: news, replaces });
+  const live = (w: Worklog) => w.entries.filter((x) => !x.deleted).map((x) => x.id).sort();
+  const run = (cur: Partial<Worklog>, raw: unknown) => {
+    const r = importWorklog({ ...emptyWorklog(), ...cur }, raw, "2026-12-28");
+    if (!r.ok) throw Error(r.why);
+    return r;
+  };
+  it("파일이 바꾸라고 적은 손대지 않은 옛 줄만 지운 표시를 하고 새 줄을 더한다", () => {
+    const r = run({ entries: [old("imp26-1"), old("imp26-2"), e("mine")] }, file(["imp26-1"], e("n1")));
+    expect(live(r.wl)).toEqual(["imp26-2", "mine", "n1"]);
+    expect(r.wl.entries.find((x) => x.id === "imp26-1")).toMatchObject({ deleted: true, text: "imp26-1" });
+    expect(r.replaced).toEqual({ off: 1, kept: 0 });
+  });
+  it("새 줄이 지운 표시뿐이거나 이미 지워져 살아 있는 새 줄이 없으면 옛 줄을 지우지 않는다", () => {
+    const cur = { ...emptyWorklog(), entries: [old("imp26-1")] };
+    expect(importWorklog(cur, file(["imp26-1"], e("n1", { deleted: true })), "2026-12-28").ok).toBe(false);
+    expect(importWorklog(cur, file(["imp26-1"], e("n1"), e("n2", { deleted: true })), "2026-12-28").ok).toBe(false);
+    expect(importWorklog({ ...cur, entries: [...cur.entries, e("n1", { deleted: true })] }, file(["imp26-1"], e("n1")), "2026-12-28").ok).toBe(false);
+  });
+  it("고친 옛 줄과 직접 적은 줄은 파일에 적혀 있어도 그대로 둔다", () => {
+    const r = run({ entries: [old("imp26-1", { updatedAt: "2026-12-20T01:00:00.000Z" }), e("mine", { updatedAt: AT })] }, file(["imp26-1", "mine"], e("n1")));
+    expect(live(r.wl)).toEqual(["imp26-1", "mine", "n1"]);
+    expect(r.replaced).toEqual({ off: 0, kept: 2 });
+  });
+  it("할 일과 이어진 옛 줄은 그대로 둔다(다음 할 일·끝낸 일지·나눠 한 일지), 지운 할 일은 세지 않는다", () => {
+    const t = (id: string, o: object) => ({ id, title: id, createdAt: "t1", updatedAt: "t1", ...o });
+    const todos = [t("a", { fromEntry: "imp26-1" }), t("b", { entryId: "imp26-2" }), t("c", { parts: [{ date: "2026-03-02", entryId: "imp26-3" }] }), t("d", { fromEntry: "imp26-4", deleted: true })];
+    const r = run({ entries: ["1", "2", "3", "4"].map((n) => old(`imp26-${n}`)), todos }, file(["imp26-1", "imp26-2", "imp26-3", "imp26-4"], e("n1")));
+    expect(live(r.wl)).toEqual(["imp26-1", "imp26-2", "imp26-3", "n1"]);
+    expect(r.replaced).toEqual({ off: 1, kept: 3 });
+  });
+  it("같은 파일을 두 번 올려도 새 줄이 겹치지 않고 더 바뀌는 것이 없다", () => {
+    const raw = file(["imp26-1", "없는 줄"], e("n1")), one = run({ entries: [old("imp26-1")] }, raw), two = run(one.wl, raw);
+    expect(live(two.wl)).toEqual(["n1"]);
+    expect(two.replaced).toEqual({ off: 0, kept: 0 });
+    expect(two.added.entries).toBe(0);
+  });
+  it("새 줄 하나라도 칸 검사에 걸리면 옛 줄을 지우지 않게 아무것도 넣지 않는다", () => {
+    const r = importWorklog({ ...emptyWorklog(), entries: [old("imp26-1")] }, file(["imp26-1"], e("n1"), e("n2", { text: " " })), "2026-12-28");
+    expect(r).toMatchObject({ ok: false, why: expect.stringContaining("n2") });
+  });
+  it("바꿀 줄 목록이 글자 목록이 아니면 넣지 않는다", () => {
+    for (const bad of ["imp26-1", [1], {}]) expect(importWorklog({ ...emptyWorklog(), entries: [old("imp26-1")] }, file(bad, e("n1")), "2026-12-28").ok).toBe(false);
+  });
+  it("새 줄이 없거나 새 줄이 바꿀 옛 줄과 같은 id면 넣지 않는다(옛 줄만 지워지지 않게)", () => {
+    const cur = { ...emptyWorklog(), entries: [old("imp26-1")] };
+    for (const raw of [file(["imp26-1"]), file(["imp26-1"], e("imp26-1")), file(["imp26-1"], e("n1"), e("imp26-1"))]) expect(importWorklog(cur, raw, "2026-12-28").ok).toBe(false);
+  });
+  it("같은 파일에 든 할 일과 이어진 옛 줄도 그대로 둔다", () => {
+    const todo = { id: "t9", title: "할 일", createdAt: "t1", updatedAt: "t1", fromEntry: "imp26-1" };
+    const r = run({ entries: [old("imp26-1"), old("imp26-2")] }, { ...file(["imp26-1", "imp26-2"], e("n1")), todos: [todo] });
+    expect(live(r.wl)).toEqual(["imp26-1", "n1"]);
+    expect(r.replaced).toEqual({ off: 1, kept: 1 });
+  });
+});

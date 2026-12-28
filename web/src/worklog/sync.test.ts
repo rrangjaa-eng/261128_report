@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { memoryBackend } from "../localstore";
 import { importWorklog } from "./importFile";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
-import { makeWorklogStore } from "./store";
+import { makeWorklogStore, mergeWorklog } from "./store";
 import { syncNextTodos } from "./todos";
 
 const entry = (id: string): Entry => ({ id, date: "2024-02-29", area: "기타", text: id, qty: [], createdAt: "t2", updatedAt: "t2" });
@@ -42,6 +42,47 @@ describe("두 창의 미전송 일지", () => {
     });
     await retry.load();
     expect(ids((await makeWorklogStore(db, server).load()).wl)).toEqual(["a", "b"]);
+  });
+});
+
+describe("옛 일괄 입력 줄을 바꾸다가 다른 기기와 부딪힐 때(2026-12-28)", () => {
+  const AT = "2026-12-11T12:00:00.000Z";
+  const old = (id: string, o: Partial<Entry> = {}): Entry => ({ ...entry(id), createdAt: AT, updatedAt: AT, ...o });
+  const swapped = () => {
+    const r = importWorklog({ ...emptyWorklog(), entries: [old("imp26-1"), old("imp26-2")] }, { ...log("new"), replaces: ["imp26-1", "imp26-2"] }, "2026-12-28");
+    if (!r.ok) throw Error(r.why);
+    return r.wl;
+  };
+  const live = (w: Worklog) => ids({ ...w, entries: w.entries.filter((e) => !e.deleted) });
+  // 다른 기기가 그 사이 한 줄을 고쳤다: 고친 줄은 남고, 손대지 않은 줄만 바뀐다.
+  const other = (): Worklog => ({ ...emptyWorklog(), entries: [old("imp26-1", { text: "고친 글", updatedAt: "2026-12-12T00:00:00.000Z" }), old("imp26-2")] });
+  it("저장이 부딪혀 합쳐져도 고친 줄은 남고 손대지 않은 줄은 되살아나지 않는다", async () => {
+    let n = 0, saved = emptyWorklog();
+    const st = makeWorklogStore(memoryBackend(), async (_, o) => {
+      if (!o?.method) return Response.json({ data: null, generation: "0" });
+      if (!n++) return Response.json({ data: other(), generation: "1" }, { status: 409 });
+      saved = JSON.parse(String(o.body));
+      return Response.json({ generation: "2" });
+    });
+    await st.load();
+    await st.save(swapped());
+    expect(live(saved)).toEqual(["imp26-1", "new"]);
+    expect(saved.entries.find((e) => e.id === "imp26-1")?.text).toBe("고친 글");
+  });
+  it("통신이 끊겨 남겨 둔 것을 다시 보낼 때도 같다", async () => {
+    const db = memoryBackend();
+    await makeWorklogStore(db, down).save(swapped());
+    expect(live((await makeWorklogStore(db, online(other())).load()).wl)).toEqual(["imp26-1", "new"]);
+  });
+  it("손대지 않은 옛 줄이 담긴 대기본을 늦게 보내도 지운 줄은 되살아나지 않는다", () => {
+    const stale = { ...emptyWorklog(), entries: [old("imp26-1"), old("imp26-2")] };
+    expect(live(mergeWorklog(swapped(), stale))).toEqual(["new"]);
+    expect(live(mergeWorklog(stale, swapped()))).toEqual(["new"]);
+  });
+  it("그 사이 다른 기기에서 할 일과 이어진 옛 줄은 어느 쪽을 먼저 보내도 남는다", () => {
+    const todo = { id: "t1", title: "할 일", createdAt: "t1", updatedAt: "t2", doneOn: "2026-12-28", entryId: "imp26-1" };
+    const tied = { ...emptyWorklog(), entries: [old("imp26-1"), old("imp26-2")], todos: [todo] };
+    for (const m of [mergeWorklog(tied, swapped()), mergeWorklog(swapped(), tied), mergeWorklog(mergeWorklog(tied, swapped()), swapped())]) expect(live(m)).toEqual(["imp26-1", "new"]);
   });
 });
 
