@@ -949,7 +949,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
 
   render();
   void loadInbox();
-  void loadPlans();
+  void loadPlans(); opts.planLog?.onRenew(() => { void loadPlans(); });
   const ready = store.load().then(async (r) => {
     wl = r.wl; note = r.note; loaded = r.read; tried = true;   // 서버에서 못 읽었으면 경영 살핌은 「못 읽음」으로(0건으로 보이지 않게)
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));

@@ -129,3 +129,17 @@ it("줄이 든 목록을 통째로 견주는 설정이 없다", () => {
   const whole = (Object.keys(SETTINGS_KEYS) as SettingKey[]).filter(k => !PLAIN_ROWS[k]).filter(k => { const f = flatCells(k, SAMPLE[k]); return rows(SAMPLE[k]) && (!Object.keys(f).length || Object.values(f).some(rows)); });
   expect(whole).toEqual([]);
 });
+
+it("모두 지운 빈 목록의 시각도 합친 뒤에 남아, 오래된 PC의 줄이 되살아나지 않는다", () => {
+  const at = "2026-12-20T00:00:00.000Z", before = "2026-12-10T00:00:00.000Z";
+  for (const [key, path, empty, old] of [
+    ["watchNotes", "s:watchNotes/subsidy", { subsidy: [] }, { subsidy: [{ id: "1", name: "가상" }] }],
+    ["manualOut", "s:manualOut", [], [{ id: "1", date: "20261231", label: "가상", amount: 1 }]],
+  ] as const) {
+    const latest = { settings: { [key]: empty }, savedAt: { [path]: { at } } };
+    const next = mergeStamped({ settings: {}, savedAt: {} }, latest);   // 이 설정을 모르는 새 PC가 올림
+    expect(next.savedAt).toMatchObject({ [path]: { at } });
+    const stale = mergeStamped({ settings: { [key]: old }, savedAt: { [path]: { at: before } } }, next);
+    expect(JSON.stringify(stale.settings)).not.toContain("가상");
+  }
+});

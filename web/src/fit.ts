@@ -51,6 +51,19 @@ export function fitPage(page: HTMLElement): void {
   if (y) box.scrollTop = y;
 }
 
+/** root 안을 통째로 다시 그리면 스크롤 칸도 새로 생긴다. 그리기 전에 부르고, 그린 뒤 돌려받은 함수를 부르면 바로 다시 감싸 보던 자리로 돌린다
+ *  (감싸기 전에 줄로 스크롤하면 그 뒤 감쌀 때 자리가 풀린다). */
+export function keepFit(root: HTMLElement): () => void {
+  const old = root.querySelector<HTMLElement>(".fit-scroll"), y = old?.scrollTop ?? 0;
+  return () => {
+    const page = root.closest<HTMLElement>(".page.fit:not([hidden])");
+    if (!page || old?.isConnected) return;
+    fitPage(page);
+    const now = root.querySelector<HTMLElement>(".fit-scroll");
+    if (now && y) { now.scrollTop = y; now.dataset.y = String(y); }
+  };
+}
+
 /** 화면마다 그려질 때마다 다시 감싼다. 부분 고르기를 누르면 스크롤 칸을 맨 위로. */
 export function watchFit(pages: HTMLElement[]): void {
   for (const page of pages) {

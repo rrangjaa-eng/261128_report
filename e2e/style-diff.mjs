@@ -20,7 +20,7 @@ const VPS = [{ name: "pc", width: 1280, height: 800 }, { name: "wide", width: 19
   { name: "paper", width: 700, height: 1000, printOnly: true }];
 const HASHES = ["#today", "#today/month", "#today/todo", "#log", "#log/todo", "#log/past", "#log/report",
   "#money", "#money/req", "#money/cash", "#money/in", "#money/pay", "#money/pchg", "#results", "#results/proj", "#results/pl", "#results/cost", "#results/clients",
-  "#reports", "#closing", "#closing/pay", "#closing/law", "#data", "#data/checks", "#data/sources", "#data/upload", "#data/docs",
+  "#reports", "#closing", "#closing/credits", "#closing/credit", "#closing/budget", "#closing/rating", "#closing/pay", "#closing/law", "#closing/vals", "#data", "#data/checks", "#data/sources", "#data/upload", "#data/docs",
   "#report/week", "#report/month", "#report/year", "#report/team", "#mgmt/week", "#mgmt/month",
   "#closing@sheet"];   // 「설명 한 장 인쇄」(body.print-sheet-on) 모양
 // SD_ONLY="#money,#closing" 처럼 주면 그 주소만, SD_VP="pc" 처럼 주면 그 크기만 본다(고치는 중에 빨리 볼 때).

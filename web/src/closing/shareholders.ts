@@ -28,6 +28,7 @@ export function shareholderRows(a: Record<string, unknown>): string[] {
   return ids.sort((x, y) => (old(x) && old(y) ? Number(x) - Number(y) : old(x) ? -1 : old(y) ? 1 : x < y ? -1 : 1));
 }
 
+
 /** 새 주주 줄 n 개의 이름. 어느 기기에서 만들어도 겹치지 않고, 글자 차례가 더한 차례다. */
 export function newShareholderIds(n: number): string[] {
   const at = Date.now().toString(36);

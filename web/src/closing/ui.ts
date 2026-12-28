@@ -8,6 +8,7 @@ import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, updateStored, type Backend, type Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
+import { goneOption } from "./field";
 import { closingMeta, PARTS, type Part } from "./view";
 import { SHEET_ID, openPlace, renderClosing, showPart } from "./sheet";
 import { printSheet } from "./printsheet";
@@ -180,11 +181,14 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
 
   /** 저장된 값을 칸에 넣고, 그 값을 「고치지 않은 값」으로 삼는다(적던 값인지는 이것과 견줘 안다). */
   const fill = (f: F, v: string) => {
+    if (f instanceof HTMLSelectElement && v !== "" && !Array.from(f.options).some((o) => o.value === v)) f.add(new Option(goneOption(v)[1], v));
     f.value = v;
     if (f instanceof HTMLSelectElement) Array.from(f.options).forEach((o) => { o.defaultSelected = o.selected; });
     else f.defaultValue = f.value;
   };
-  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(해를 바꿈·파일을 가져옴 — 앞 해의 글이 다른 해에 들어가면 안 된다).
+  /** 화면에 보이는 결산의 해. 저장은 늘 이 해로 한다(다시 계산하는 사이 model 은 이미 다른 해일 수 있다). */
+  const yearShown = () => Number(el.querySelector<HTMLElement>("[data-year]")!.dataset.year);
+  /** 다시 그린다. 저장하지 않은 칸의 글은 늘 지킨다(공용 sheet.hold). 버릴 때만 done: 저장을 끝낸 폼, 또는 "all"(파일을 가져옴). 해가 바뀌면 앞 해의 글은 옮기지 않는다(결산 표의 data-year).
    *  펼친 칸(details)은 순서로 기억해 다시 펼친다. */
   const draw = async (done?: Element | "all") => {
     // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
@@ -254,10 +258,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (waiting) { if (onVals) goValue(waiting); else goSec(part, waiting); waiting = null; }
   };
   const redraw = async (done?: Element | "all") => { await draw(done); onModel(model); };
-  const yearNow = () => model?.st.year ?? Number(today.slice(0, 4));
   const values = wireValues(el, {
-    now: () => (model ? { model, answers: answersNow, values: valuesNow } : null),
-    save: async (change, done) => { await changeAnswers(backend, yearNow(), change); await redraw(done); },
+    now: () => (model ? { year: yearShown(), model, answers: answersNow, values: valuesNow } : null),
+    save: async (year, change, done) => { await changeAnswers(backend, year, change); await redraw(done); },
     getStore: (k) => Promise.resolve(backend.get(k)), setStore: async (k, v) => { await backend.set(k, v); },
   });
   /** 조문을 전부 받아 견준다(단추 또는 스스로). 한 번에 하나만. */
@@ -289,7 +292,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         const k = c.dataset.rk as RuleKey | `credit:${string}`;
         return [k, k.startsWith("credit:") ? null : readRuleInput(formEl, k as RuleKey)];
       });
-      const year = model?.st.year ?? Number(today.slice(0, 4));
+      const year = yearShown();
       let r: Awaited<ReturnType<typeof confirmRules>>;
       try { r = await confirmRules(backend, year, picks, { by: val("[data-law-by]") === "자료" ? "자료" : "세무사", src: val("[data-law-src]"), who: val("[data-law-who]"), effective: val("[data-law-eff]"), memo: val("[data-law-memo]"), at: today }); }
       catch { r = { ok: false, error: "이 브라우저에 저장하지 못했습니다." }; }
@@ -302,9 +305,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (!formEl.matches("form.closing-form.year")) return;
     ev.preventDefault();
     const cells = fieldsIn(formEl).map((f): FormCell => ({ key: f.dataset.q!, value: f.value, edited: isEdited(f) }));
-    try { await changeAnswers(backend, yearNow(), (a) => applyForm(a, cells)); }
+    try { await changeAnswers(backend, yearShown(), (a) => applyForm(a, cells)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
-    await redraw("all");
+    await redraw(formEl);
   });
   // 결산할 해는 고르면 바로 다시 계산
   el.addEventListener("change", (ev) => { (ev.target as HTMLInputElement).closest<HTMLFormElement>("form.year")?.requestSubmit(); });

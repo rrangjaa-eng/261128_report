@@ -380,6 +380,7 @@ async function saveCloudNow() {
     const data = await readBackupSnapshot(backend);
     if (seq !== renderSeq || backend.isView()) return;
     const r = await saveToCloud({ extension, ...data, now });
+    if (r?.ok && r.saved) planLogs.renew();   // 서버는 저장할 때 자금계획 줄 기록을 채운다
     if (seq === renderSeq) showCloud(r, now);
   } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); }
 }
@@ -504,8 +505,8 @@ $("sources").addEventListener("toggle", (e) => { const d = e.target as HTMLDetai
 
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
 const recalc = makeRecalc([
-  // 받은 때·받기부터 그린다(뒤 계산이 늦거나 실패해도 비지 않게). 맞춰 본 결과는 본인 확인표 뒤에 채운다.
-  { name: "자료", run: () => { checked = false; drawData(); } },
+  // 맨 먼저 옛 자금계획 줄 기록을 버린다(업무일지·자금계획 변동이 새로 받음). 받은 때·받기부터 그린다(뒤 계산이 늦거나 실패해도 비지 않게). 맞춰 본 결과는 본인 확인표 뒤에 채운다.
+  { name: "자료", run: () => { planLogs.expire(); checked = false; drawData(); } },
   // 지급(대량이체): 자금계획 원문과 금요일 출금 체크를 쓴다.
   { name: "지급", run: ({ all }) => transfer.show(all) },
   { name: "업무일지", run: ({ all, fixes }) => {
@@ -537,7 +538,7 @@ const recalc = makeRecalc([
   } },
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관). 정리한 줄(costLines)은 경영 살핌이 다시 정리하지 않고 이어 쓴다.
   { name: "비용표", run: ({ all, fixes }) => { lastCost = costLines(all, fixes); costs.show(lastCost); } },
-  { name: "자금계획 변동", run: ({ all, fixes, change }) => planChg.show(all, fixes, change) },
+  { name: "자금계획 변동", run: ({ all, fixes }) => planChg.show(all, fixes) },
   // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
   // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
   { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch((e) => { failed("결산을 다시 계산하지 못했습니다")(e); return null; }); } },

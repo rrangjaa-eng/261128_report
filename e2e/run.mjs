@@ -316,7 +316,9 @@ async function withExtension(vp) {
     const first = await saved("dv_big"), growth = val("bg_growth").locator("input");
     await growth.focus(); await page.keyboard.type("7");   // 적기만 하고 아직 저장하지 않은 칸
     // 다른 칸이 저장돼 다시 그려도(초점은 그대로) 적던 글과 초점이 남는다
+    const rowTop = () => page.evaluate(() => Math.round(document.querySelector('#closing tr[data-v="bg_growth"]').getBoundingClientRect().top)), was = await rowTop();
     await page.evaluate(() => document.querySelector('#closing [data-set-value="dv_big"][data-to="없음"]').click()); await page.waitForTimeout(1500);
+    if (Math.abs((await rowTop()) - was) > 90) problems.push(`값을 저장하자 보던 자리가 옮겨짐(${was}px → ${await rowTop()}px)`);
     await is("고르자마자", "dv_big", "없음");
     const kept = await page.evaluate(() => [document.querySelector('#closing [data-set-value="bg_growth"]').value, document.activeElement?.dataset?.setValue ?? document.activeElement?.tagName].join());
     if (kept !== "7,bg_growth") problems.push(`다시 그린 뒤 적던 값·초점: ${kept} (기대 7,bg_growth)`);
@@ -326,16 +328,15 @@ async function withExtension(vp) {
     const hit = await page.evaluate(() => [...document.querySelectorAll("#closing [data-vals] tr.val")].filter(visible).map((r) => r.cells[0].textContent));
     if (!hit.length || !hit.every((t) => t.includes("성장률"))) problems.push(`「성장률」 찾기 결과: ${hit.join(", ")}`);
     await page.locator("#closing [data-values-find]").fill("");
-    // 해를 고르면 앞 해에 적던 글이 따라가지 않는다(가짜 자료는 한 해뿐이라 제출만 한다)
-    await page.evaluate(() => { document.querySelector('#closing [data-set-value="bg_growth"]').value = "7"; document.querySelector("#closing form.year").requestSubmit(); }); await page.waitForTimeout(1500);
-    const v = await growth.inputValue();
-    if (v !== "") problems.push(`해를 바꿨는데 앞 해의 글이 남음(${v})`);
+    // 적던 7 은 찾기 칸으로 옮길 때 저장됐다. 비워 둔다(해를 바꿀 때 적던 글은 두 해가 있는 settings-backup.mjs 에서 본다).
+    await growth.fill(""); await growth.press("Tab"); await page.waitForTimeout(1200);
+    await is("비움", "bg_growth", "");
   });
   // 소수 칸(월평균 인원 등): 파일로 넣은 뒤 다른 칸을 고쳐도, 소수를 직접 고쳐도 저장된다(PR 417 코덱스 지적). 파일은 창 하나에서 전·후를 보고 넣고 한 번에 되돌린다.
   await step(`결산 · ${vp.name} · 값 파일(CSV) 넣기와 소수 칸 저장`, page, log, async (problems) => {
     const is = async (say, w) => { for (const [k, v] of Object.entries(w)) { const g = await saved(k); if (g !== v) problems.push(`${say}: ${k} 저장된 값 ${JSON.stringify(g)} (기대 ${JSON.stringify(v)})`); } };
     await closingGo("#closing/vals/pr_heads");
-    const year = Number(await page.evaluate(() => document.querySelector("#closing form.year select").value)) - 1;
+    const year = Number(await page.evaluate(() => document.querySelector("#closing [data-year]").dataset.year)) - 1;
     const put = async () => {
       await page.locator("#closing [data-csv-open]").click();
       await page.locator("dialog.csv-dialog [data-csv-file]").setInputFiles({ name: "법인세신고 (1).csv", mimeType: "text/csv", buffer: Buffer.from(`연도,구분,과세표준,상시근로자수,청년등상시근로자수\n${year},확정,1000,2.25,1.5\n`) });

@@ -57,10 +57,10 @@ export function savedText(before: Pick<ClosingModel, "advice" | "yearEnd">, afte
 // ───────── 움직임 ─────────
 
 export interface ValuesHost {
-  /** 지금 화면의 모델·그해 답·정한 값 목록. 아직 못 그렸으면 null. */
-  now(): { model: ClosingModel; answers: Answers; values: ValueItem[] } | null;
-  /** 그해 답을 고쳐 저장하고 다시 계산해 그린다. done = 저장을 끝낸 칸(그 칸의 적던 글은 버린다). */
-  save(change: (a: Answers) => void, done?: Element | "all"): Promise<void>;
+  /** 지금 화면의 해·모델·그해 답·정한 값 목록. 아직 못 그렸으면 null. */
+  now(): { year: number; model: ClosingModel; answers: Answers; values: ValueItem[] } | null;
+  /** year 해의 답을 고쳐 저장하고 다시 계산해 그린다. done = 저장을 끝낸 칸(그 칸의 적던 글은 버린다). */
+  save(year: number, change: (a: Answers) => void, done?: Element | "all"): Promise<void>;
   getStore(k: string): Promise<unknown>;
   setStore(k: string, v: unknown): Promise<void>;
 }
@@ -89,20 +89,21 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
     if (f && f.value !== q) f.value = q;
   };
   const fail = () => toast("저장하지 못했습니다. 새로고침한 뒤 다시 해 주세요.");
-  /** 저장 한 길: 바꾸고, 달라진 것을 말하고, 되돌릴 수 있게 한다. */
+  /** 저장 한 길: 바꾸고, 달라진 것을 말하고, 되돌릴 수 있게 한다. 되돌리기는 그사이 결산할 해를 바꿔도 저장한 그 해에 한다. */
   const commit = async (change: (a: Answers) => void, say: (b: ClosingModel, a: ClosingModel, now: { answers: Answers; values: ValueItem[] }) => string, done?: Element | "all", store: Record<string, unknown> = {}) => {
     const b = host.now();
     if (!b) return;
-    const before = { ...b.answers }, oldStore: Record<string, unknown> = {};
+    // 되돌릴 것은 이 저장이 바꾼 값뿐이다: 저장 직전 값과 견준다(화면과 견주면 그사이 다른 탭에서 고친 값·결산할 해까지 되돌린다).
+    let before: Answers = {}, keys: string[] = [];
+    const oldStore: Record<string, unknown> = {};
     try {
       for (const [k, v] of Object.entries(store)) { oldStore[k] = await host.getStore(k); await host.setStore(k, v); }
-      await host.save(change, done);
+      await host.save(b.year, (x) => { before = { ...x }; change(x); keys = valuesDiff(before, x, b.values).map((c) => c.key); }, done);
     } catch { fail(); return; }
     const a = host.now();
     if (!a) return;
-    const keys = valuesDiff(before, a.answers, a.values).map((x) => x.key);
     toast(say(b.model, a.model, a), keys.length || Object.keys(store).length ? async () => {
-      try { for (const [k, v] of Object.entries(oldStore)) await host.setStore(k, v ?? null); await host.save((x) => revert(x, before, keys), "all"); toast("되돌렸습니다."); } catch { fail(); }
+      try { for (const [k, v] of Object.entries(oldStore)) await host.setStore(k, v ?? null); await host.save(b.year, (x) => revert(x, before, keys)); toast("되돌렸습니다."); } catch { fail(); }
     } : undefined);
   };
   const set = async (key: string, raw: string, field: Element) => {
@@ -125,7 +126,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
     const b = t.closest<HTMLElement>("button[data-set-value]"), row = t.closest<HTMLElement>("tr[data-fold]"), del = t.closest<HTMLElement>("[data-holder-del]"), x = host.now();
     if (b) void set(b.dataset.setValue!, b.dataset.to ?? "", b);
     else if (t.closest("[data-holder-add]") && x) { open.add("shareholders"); void commit((a) => addHolder(a, x.values), () => "주주 한 명을 더했습니다. 이름과 지분율을 적어 주세요."); }
-    else if (del && x) void commit((a) => dropHolder(a, x.values, del.dataset.holderDel!), () => "주주를 뺐습니다.", "all");
+    else if (del && x) void commit((a) => dropHolder(a, x.values, del.dataset.holderDel!), () => "주주를 뺐습니다.");
     else if (t.closest("[data-csv-open]")) openCsv();
     else if (row && !t.closest("a, input, select")) fold(row.dataset.fold!);
   });
@@ -148,7 +149,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
       const input = e.target as HTMLInputElement, x = host.now();
       if (!x || !input.files?.length) return;
       try {
-        got = readFiles(await Promise.all(Array.from(input.files).map(async (f) => ({ name: f.name, text: await f.text() }))), x.model.st.year);
+        got = readFiles(await Promise.all(Array.from(input.files).map(async (f) => ({ name: f.name, text: await f.text() }))), x.year);
         const store: Record<string, unknown> = {};
         for (const k of Object.keys(got.store)) store[k] = await host.getStore(k);
         const xs = valuesPlan(got, x.answers, store, x.values), n = got.files.filter((f) => f.used).length;

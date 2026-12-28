@@ -51,7 +51,7 @@ export function renderClosing(m: ClosingModel, v: SheetView = {}): string {
   const side = `<div class="seg menu-seg" role="group" aria-label="보는 화면"><a class="seg-btn" href="#closing/${part}" data-side="docs" aria-pressed="${!on}">결과와 계산</a><a class="seg-btn" href="#closing/vals" data-side="vals" aria-pressed="${on}">정한 값</a></div>`;
   const pick = PARTS.map(([p]) => { const n = docNeeds(docs[p]).length; return `<button type="button" data-part="${p}" aria-pressed="${p === part}"${n ? ` title="확인할 것 ${cnt(n)}가지"` : ""}>${esc(docs[p].name)}${n ? `<span class="nd-n">${cnt(n)}</span>` : ""}</button>`; }).join("");
   const miss = values.filter((x) => x.need).length;
-  return `<div class="closing" data-needs="${needs}"><section class="doc-sec sheet-box" id="${SHEET_ID}" data-fit-root>
+  return `<div class="closing" data-needs="${needs}" data-year="${m.st.year}"><section class="doc-sec sheet-box" id="${SHEET_ID}" data-fit-root>
 <header><div class="cs-t">${PARTS.map(([p]) => title(docs[p])).join("")}<div data-part-head="vals"${on ? "" : " hidden"}><h2>결산·세금에 쓰는 정한 값</h2><p>고르면 바로 저장합니다. 결산·세금 계산이 쓰는 값은 모두 여기에 있습니다.${miss ? ` 답하지 않은 값이 ${cnt(miss)}개 있습니다.` : ""}</p></div></div>
 <div class="cs-go no-print"><form class="closing-form cs-pick year">${years}</form>${side}</div></header>
 <div data-docs${on ? " hidden" : ""}><nav class="docs no-print" aria-label="서류 고르기">${pick}</nav>${PARTS.map(([p]) => `<div data-part-body="${p}"${p === part ? "" : " hidden"}><div class="sheets">${docs[p].panes.map((x) => paneHtml(x, by)).join("")}${moreHtml(docs[p].more, by)}</div><!--/${p}--></div>`).join("")}${foot}</div>

@@ -9,6 +9,7 @@ import { CREDIT_QUESTIONS } from "./credits";
 import { LAST_FIELDS, NONFIN_FIELDS } from "./creditview";
 import { DIV_QUESTIONS } from "./divadvice";
 import { sameEmp } from "./headcount";
+import { goneOption } from "./field";
 import { PRIOR_FIELDS } from "./oldinput";
 import { agmDay } from "./rules";
 import { newShareholderIds, NO_WAGE, OWN_WAGE, shareholderRowOf, shareholderRows } from "./shareholders";
@@ -119,6 +120,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   const out: ValueItem[] = [], y = m.st.year;
   const add = (key: string, name: string, group: ValueGroup, part: Part, eff: string, x: { set?: ValueSet; value?: string; sys?: string; q?: string; options?: readonly Opt[]; kind?: ValueItem["kind"]; need?: boolean } = {}) => {
     const value = x.value ?? str(a[key]), options = x.options?.map((o): [string, string] => (typeof o === "string" ? [o, termShow(o)] : [o[0], termShow(o[1])]));
+    if (options && value && value !== x.sys && !options.some(([v]) => v === value)) options.push([...goneOption(value)]);
     out.push({ key, name, group, part, value, text: showOf(key, value, options), sys: termShow(x.sys ?? ""), eff, q: x.q ?? "", ...(x.set ? { set: x.set } : {}), ...(options ? { options } : {}), kind: isNumeric(key) ? "number" : x.kind ?? "text", unit: unitOf(key), need: x.need ?? false });
   };
 
@@ -176,7 +178,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   div("fact");
   const wages: Opt[] = [NO_WAGE, ...m.employees.map((e): Opt => [e.code, `[${e.code}] ${e.name} · 연 ${wonT(e.paid, "모름")}`]), OWN_WAGE];
   holders.forEach((h, i) => { for (const f of ["name", "share", "minor", "wage"] as const) add(`sh_${h.id}_${f}`, `${no(i)} ${HOLDER_NAMES[f]}`, "fact", "credit", "주주별 세금", { set: "shareholders",
-    value: f === "wage" && h.wage !== NO_WAGE && h.wage !== OWN_WAGE ? m.employees.find((e) => sameEmp(h.wage, e.code))?.code ?? "" : str(h[f]), q: f === "wage" ? "장부 급여 줄의 사원으로 고르면 금액을 장부에서 읽습니다." : "",
+    value: f === "wage" && h.wage !== NO_WAGE && h.wage !== OWN_WAGE ? m.employees.find((e) => sameEmp(h.wage, e.code))?.code ?? str(h.wage) : str(h[f]), q: f === "wage" ? "장부 급여 줄의 사원으로 고르면 금액을 장부에서 읽습니다." : "",
     ...(f === "minor" ? { options: ["아니오", "예"] } : f === "wage" ? { options: wages } : {}) }); });
   for (const f of NONFIN_FIELDS) if (f[0] !== "prevRevenue") rating(f, "fact", "rating", f[0] === "cr_site" ? "장부로 판단" : "");
 

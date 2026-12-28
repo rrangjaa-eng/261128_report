@@ -72,6 +72,18 @@ describe("값 목록", () => {
   });
 });
 
+describe("지금 고를 목록에 없는 저장값(그만둔 사원 등)", () => {
+  const at = (k: string, v: string) => { const B = { ...A, [k]: v } as unknown as ClosingAnswers; return closingValues(buildClosing(caps, B, "20261130")!, B as never).find((x) => x.key === k)!; };
+  it("무엇이 저장돼 있는지 보이고 그 값이 골라져 있다", () => {
+    const v = at("sh_0_wage", "9999");
+    expect([v.value, v.text]).toEqual(["9999", "목록에 없음(9999)"]);
+    expect(valuesHtml([v])).toContain('<option value="9999" selected>목록에 없음(9999)</option>');
+  });
+  it("고를 수 있는 값과 시스템 값에는 붙이지 않는다", () => {
+    for (const [k, x] of [["sh_0_wage", "받지 않음"], ["sh_0_wage", "직접 입력"], ["sh_0_wage", ""], ["dv_loanExtend", "예"], ["badDebtBook", "안 쌓음"], ["remainCost", "실행가"]] as const) expect(at(k, x).options!.map(([, t]) => t).join(), `${k} ${x}`).not.toContain("목록에 없음");
+  });
+});
+
 describe("값 하나 바꾸기", () => {
   const run = (a: Record<string, unknown>, f: (x: Record<string, unknown>) => unknown) => { const x = { ...a }; f(x); return x; };
   it("그 칸만 바꾸고, 비우면 지운다", () => {
