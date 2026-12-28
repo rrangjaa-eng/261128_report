@@ -1,6 +1,7 @@
 // 판단 한 곳의 공통 꼴(판단 구조 2단계, 2026-12-25). 주제마다 대상 전체를 넣고, 대상 하나하나가 반드시 네 상태 중 하나와 까닭을 얻는다.
 // 예전에는 조건에 안 맞는 대상을 목록에서 빼기만 해서, 뺐다는 사실이 어디에도 남지 않았다(빈틈 점검 26가지의 원인).
 // 규칙은 주제의 계산 파일에 하나씩 있고(calc/unbilled·unplannedpay·minusbalance·prepaid·requestjudge·profitgap·advice, 첫 화면 입력은 homeJudge), 여기는 꼴과 보류만 정한다.
+import { linesOf } from "./how";
 import { heldBy, type Hold, type JudgeKind } from "./freshness";
 
 /** 끝남 = 더 할 일 없음, 지켜보는 중 = 때가 되면 저절로 풀리거나 다시 판단함, 물어볼 것 = 사용자가 답할 것, 판단 못 함 = 자료가 모자라 결론을 못 냄. */
@@ -23,7 +24,7 @@ export const seenDone = (v: Verdict, seen: boolean): Verdict => (seen && v.state
 /** 기대는 자료가 보류면 결론을 내지 않는다. 보류가 아니면 null. */
 export function heldVerdict(kind: JudgeKind, holds: readonly Hold[]): Verdict | null {
   const h = heldBy(kind, holds);
-  return h.length ? unsure("held", h.map((x) => x.why).join(" ")) : null;
+  return h.length ? unsure("held", linesOf(...h.map((x) => x.why))) : null;
 }
 
 /** 주제 하나의 판단: 넣은 대상 수 = 나온 판단 수. fn 은 결론을 비울 수 없다(Verdict 를 꼭 돌려줌). */

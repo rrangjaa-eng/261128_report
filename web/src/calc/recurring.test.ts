@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText, misadds } from "./how";
 import { cardUses, CARD_USED, recurringOutflows } from "./recurring";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
@@ -109,7 +110,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     expect(at("202611")!.amount).toBe(200_000);
     expect(at("202612")!.amount).toBe(200_000);
     expect(at("202612")!.label).toContain("직전 달 실제");
-    expect(at("202612")!.how).toContain("직전 달");
+    expect(howText(at("202612")!.how)).toContain("직전 달");
     expect(at("202701")!.amount).toBe(200_000);
     // 작년 자료가 아예 없으면 직전 달
     expect(recurringOutflows(cur, [], "20261110", "20261231").events.find((e) => e.id === "rec:sga:816:E1:202612")!.amount).toBe(200_000);
@@ -185,6 +186,12 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
       const q = card([...base, ...k2]);
       expect(ev(q)).toEqual([["20261220", 750_000], ["20270120", 412_500]]);
     });
+    it("더 낸 카드에 목록 밖 카드가 있어도 「계산 방법」 표의 줄을 더하면 결과가 된다", () => {
+      const k2 = ["20260920", "20261020", "20261120"].flatMap((d, i) => pay(d, `k2${i}`, 150_000, "K2", "가상카드_2222"));
+      const es = card([...base, ...k2, ...pay("20261127", "pp", 1_000_000)]).events.filter((e) => e.id.startsWith("rec:card:"));
+      expect(es.map((e) => howText(e.how)).join()).toContain("+ 더 낸 금액");
+      expect(es.flatMap((e) => misadds(e.how!))).toEqual([]);
+    });
     it("카드 한 장씩 세고, 두 달 사용의 두 배·100만 원 넘게 더 낸 카드(선결제)는 0으로 두고 다른 카드에서 빼지 않는다", () => {
       const k3 = pay("20261110", "k3p", 5_000_000, "K3", "가상카드_3333");
       const q = recurringOutflows([...base, ...k3], [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, C("20261010", 2, 100_000, "K3")], CARD_USED, "20261130"));
@@ -254,7 +261,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const bc = lines.map((l) => (l.tradeName === "가상카드_1111" ? { ...l, tradeName: "비씨_1111" } : l));
     const ev = recurringOutflows(bc, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:"));
     expect(ev.map((e) => e.date)).toEqual(["20261125", "20261228", "20270125", "20270225"]);
-    expect(ev[0]!.how).toContain("쉬는 날이면 다음 영업일");
+    expect(howText(ev[0]!.how)).toContain("쉬는 날이면 다음 영업일");
   });
 });
 
@@ -268,7 +275,7 @@ describe("미지급비용 잔액 설명 글의 거래처 이름", () => {
     const opening = [{ cd_acctit: "26200", cd_trade: "A1", nm_trade: "가상용역 미지급비용 지급", mn_amt: 2_400_000 }];
     const r = recurringOutflows(ls, [], "20261110", "20261231", [], opening);
     const ev = r.events.find((e) => e.id.includes("acc:A1"))!;
-    expect(ev.how).toContain("장부 미지급비용(262) 가상용역 미지급비용 지급 장부일 잔액");
+    expect(howText(ev.how)).toContain("장부 미지급비용(262) 잔액 900,000원 가상용역 미지급비용 지급 장부일 잔액");
   });
 });
 

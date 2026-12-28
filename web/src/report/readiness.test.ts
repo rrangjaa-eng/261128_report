@@ -137,7 +137,7 @@ describe("월간 보고 확인표", () => {
   });
   it("계산서를 안 낸 것으로 보이는 프로젝트는 한 줄로 묶어 매출 줄에", () => {
     const c = month((m) => { m.monthSales.invoicesDue = m.monthSales.invoicesDue.slice(1); });
-    expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다. 가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
+    expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다.\n가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
     expect(row(c, "sales").href).toBe("#own/inv-i3");
   });
   it("이익이 다른 프로젝트: 곳 수·차이 합·가장 큰 곳과 까닭", () => {

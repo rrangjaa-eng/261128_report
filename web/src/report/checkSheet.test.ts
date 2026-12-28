@@ -38,7 +38,7 @@ describe("점검 표", () => {
     expect(r).toContain(`data-check="${t}"`);
     expect(text(r)).toContain("장부 매출·원가 줄 → 프로젝트 코드");
     expect(text(r)).not.toContain("nm_project");
-    expect(text(r)).toContain("불일치 코드가 붙은 줄 1/2 · 코드가 없는 줄은 빠집니다.");
+    expect(text(r)).toContain("불일치 코드가 붙은 줄 1/2 코드가 없는 줄은 빠집니다.");
     expect([cell(r, "닿는 보고"), cell(r, "걸린 건수"), cell(r, "걸린 금액")]).toEqual(["모든 보고", "2건", "1,300"]);
   });
   it("걸린 금액: 차이 칸이 있으면 그 칸, 금액 칸이 없으면 줄표", () => {
@@ -88,7 +88,7 @@ describe("점검 펼침", () => {
   it("내용 전체와 건별 표(숨은 칸은 빼고), 근거 보기. 모르는 줄이면 null", () => {
     const h = body({ status: "fail", title: "가", detail: "nm 긴 글", brief: "첫 줄\n둘째 줄", rows: [{ 번호: "471", "금액(원)": 3575000, _info: 1 }], sources: ["위하고 분개장 · 3행"] });
     expect(text(h)).toContain("첫 줄 둘째 줄"); expect(h).toContain("<td>471</td>"); expect(h).toContain("3,575,000"); expect(h).not.toContain("_info");
-    expect(h).toContain("위하고 분개장 · 3행"); expect(h).toContain('data-chk-ev="가"');
+    expect(h).toContain('<td>위하고 분개장</td><td>3행</td>'); expect(h).toContain('data-chk-ev="가"');
     expect(checkBody(model([]), "chk-없음")).toBeNull();
     expect(body({ status: "ok", title: "나", detail: "없음" })).not.toContain("check-rows");
   });

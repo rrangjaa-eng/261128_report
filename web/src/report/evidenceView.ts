@@ -4,6 +4,7 @@ import { CHECK_STATE } from "../checkState";
 import type { SecDef } from "../secTabs";
 import type { Check } from "./model";
 import { esc } from "./format";
+import { say } from "../calc/how";
 import { amt, cnt } from "../calc/money";
 
 const cell = (v: unknown) => (typeof v === "number" ? `<td class="n">${amt(v)}</td>` : `<td title="${esc(String(v ?? ""))}">${esc(String(v ?? ""))}</td>`);
@@ -23,8 +24,8 @@ export function hitTable(c: Check): { heads: string[]; rows: unknown[][] } | nul
 export function evidenceHtml(c: Check): { title: string; html: string; tabs: SecDef[] } {
   const ev = c.evidence ?? { facts: [], tables: [] };
   const facts: [string, string][] = [["판정", CHECK_STATE[c.status]], ...ev.facts, ["결과", c.detail]];
-  const src = c.sources?.length ? `<h3 class="proof-h">쓴 자료</h3><ul class="ev-src">${c.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
-  const parts = [`<div class="ev-sum"><dl class="proof-dl">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${src}</div>`];
+  const src = c.sources?.length ? `<h3 class="proof-h">쓴 자료</h3><ul class="ev-src">${c.sources.map((s) => `<li>${say(s)}</li>`).join("")}</ul>` : "";
+  const parts = [`<div class="ev-sum"><dl class="proof-dl">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${say(v)}</dd>`).join("")}</dl>${src}</div>`];
   const tabs: SecDef[] = [{ title: "계산", start: ".ev-sum" }];
   ev.tables.forEach((t, i) => {
     parts.push(`<section class="look-sec ev-sec" data-i="${i}"><h3 class="proof-h">${esc(t.title)}${t.note ? ` <small>${esc(t.note)}</small>` : ""}</h3>${t.rows.length ? evidenceTable(t.heads, t.rows) : `<p class="meta">줄이 없습니다.</p>`}</section>`);

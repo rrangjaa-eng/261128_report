@@ -17,6 +17,7 @@ import { addDays, daysBetween, weekdayOf, mdSlash as md, mdKo } from "./util";
 import { payDayFrom, payFriday } from "./bizday";
 import { linkPlanToJournal, planOrigin, tradeKey, voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
+import { howRows } from "./how";
 
 /** 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤(사용자 업무 규칙). 회수 가정·늦은 거래처·성적표 「넘김」이 모두 이 값 하나(중복 계산 묶음 12). */
 export const AR_DAYS = 60;
@@ -147,7 +148,7 @@ export function latePlanOutflows(plan: PlanItem[], asOf: string, done: Set<strin
     paid: late.filter((p) => done.has(p.id)).map((p) => p.id),
     events: late.filter((p) => !done.has(p.id) && p.date !== today).map((p) => ({
       id: `late:${p.id}`, planId: p.id, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date, cat: "예정일 지난 자금계획",
-      how: `자금계획 지급 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있고, 장부에서 이미 지급한 것으로 확인되지 않음. 금액은 자금계획 그대로, 날짜는 이번 주 금요일.`,
+      how: howRows(["금액", p.amount, "자금계획 그대로"], ["넣은 까닭", `지급 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 지급한 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]),
     })),
   };
 }
@@ -192,7 +193,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
   // 장부에서 이미 들어온 것으로 확인되는 지난 입금은 다시 세지 않는다(done = 받은 계획 전체로 한 번 판정한 끝난 줄).
   for (const { p } of planIn) if (p.date <= asOf && !inp.done?.has(p.id)) {
     events.push({ id: `late:${p.id}`, date: fri, direction: "in", amount: p.amount, source: "plan", label: `${p.label} (예정일 지남)`, client: p.tradeName || p.itemName, lateFrom: p.date, cat: "예정일 지난 자금계획",
-      how: `자금계획 입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있고, 장부에서 이미 들어온 것으로 확인되지 않음. 금액은 자금계획 그대로, 날짜는 이번 주 금요일.` });
+      how: howRows(["금액", p.amount, "자금계획 그대로"], ["넣은 까닭", `입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 들어온 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]) });
   }
 
   type Open = { t: Receivables["trades"][number]; key: string; id: string; date: string; amount: number };
@@ -235,7 +236,8 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     if (age > d.limit) { stale.push({ id: o.id, tradeName: o.t.tradeName, date: o.date, amount: o.amount, days: age, limit: d.limit }); continue; }
     const due = addDays(o.date, d.days);
     const ev: ExpectedIn = { id: o.id, date: due > asOf ? due : fri, direction: "in", amount: o.amount, source: "receivable", client: o.t.tradeName, label: `${o.t.tradeName} 미수(매출 ${o.date}, 자금계획에 없음, ${d.basis})`, dateAssumed: true, cat: "자금계획에 없는 미수",
-      how: `금액: 장부 외상매출금(108) 이 거래처의 남은 미수(먼저 난 매출부터 입금으로 지움). 날짜: 매출일 ${md(o.date)} + ${d.basis}${due <= asOf ? "이 이미 지나 이번 주 금요일" : ""}. 자금계획에 이 거래처 입금이 없어 날짜를 이렇게 잡음.` };
+      how: howRows(["금액", o.amount, "장부 외상매출금(108)에 남은 이 거래처 미수"], ["남은 미수 세는 법", "먼저 난 매출부터 입금으로 지움"], ["입금까지 걸리는 날", d.basis],
+        ["날짜", `매출일 ${md(o.date)} + ${d.days}일${due <= asOf ? "이 이미 지나 이번 주 금요일" : ""}`], ["날짜를 계산한 까닭", "자금계획에 이 거래처 입금이 없음"]) };
     if (due <= asOf) ev.lateFrom = due;
     events.push(ev);
   }

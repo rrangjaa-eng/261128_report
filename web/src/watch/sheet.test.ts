@@ -4,7 +4,7 @@ import { labelOf, routeOf } from "../shell";
 import { diffText, flagCount, renderWatch, rowIdOf, unitText, watchPanel, type WatchCtx } from "./sheet";
 
 const row = (o: Partial<WatchRow>): WatchRow => ({ key: "k", group: "비용", label: "항목", now: 1, prev: 1, unit: "원", flag: null, say: "", why: "", ...o });
-const D: WatchDetail = { cols: [{ label: "계정", unit: null }, { label: "올해", unit: "원" }, { label: "몫", unit: "%", part: "달마다" }], how: "올해에서 작년을 뺍니다.",
+const D: WatchDetail = { cols: [{ label: "계정", unit: null }, { label: "올해", unit: "원" }, { label: "몫", unit: "%", part: "달마다" }], how: [["차이", "올해에서 작년을 뺍니다."]],
   rows: [{ key: "831", cells: ["지급수수료", 1_234_567, 0.123], flag: "주의" }, { key: "812", cells: ["여비", null, null], flag: null }] };
 const E = readWatchNotes(null);
 const ctx = (rows: WatchRow[], o: Partial<WatchCtx> = {}, detail: Watch["detail"] = () => D): WatchCtx =>

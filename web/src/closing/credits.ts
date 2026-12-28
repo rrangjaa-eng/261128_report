@@ -349,7 +349,7 @@ export function judgeCredits(ctx: Ctx) {
     push({ id: "rnd", name: "연구·인력개발비 세액공제", kind: "공제", plain: `연구소·전담부서의 연구 인건비 등을 쓰면 중소기업은 그 ${pctT(CREDIT_NUM.rnd, 4)}를 공제합니다.`,
       checks, ref: { law: "조세특례제한법", jo: 10 }, minTax: false, lines: rndLines.map((l) => taxLineRef(l, plValue(l))),
       amount: rndSpend > 0 ? Math.round(rndSpend * CREDIT_NUM.rnd) : null, amountNote: `올해 연구개발비 × ${pctT(CREDIT_NUM.rnd, 4)}(중소기업 당기분 방식, 증가분 방식이 더 클 수 있음). 중소기업은 최저한세를 적용하지 않음`,
-      howTo: "기업부설연구소나 연구개발전담부서를 인정받고, 연구원 인건비 등을 장부에서 연구개발비 계정으로 나눠 입력하면 자동으로 계산합니다(지금은 급여 계정에 섞여 있으면 셀 수 없습니다)." });
+      howTo: "기업부설연구소나 연구개발전담부서를 인정받고, 연구원 인건비 등을 장부에서 연구개발비 계정으로 나눠 입력하세요. 그러면 자동으로 계산합니다(지금은 급여 계정에 섞여 있으면 셀 수 없습니다)." });
   }
   // 6. 통합투자 세액공제(24조)
   {

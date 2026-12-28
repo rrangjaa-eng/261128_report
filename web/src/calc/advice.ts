@@ -72,7 +72,7 @@ export function judgeCheck(c: NonNullable<AdviceInput["checks"]>[number], holds:
   return c.rows?.some((r) => r._fix || r._seen || r._collect || r._upload) ? ask("check-rows", "점검에 처리할 건이 있습니다.") : unsure("check-unknown", c.detail || "맞는지 알 수 없습니다.");
 }
 
-const cashPartNote = (holds: readonly Hold[]) => { const part = partFor("cash-low", holds); return part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : ""; };
+const cashPartNote = (holds: readonly Hold[]) => { const part = partFor("cash-low", holds); return part.length ? `\n${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : ""; };
 /** 4주 잔액(이 한 곳): 최소 보유현금을 정했으면 그보다 낮을 때, 빈칸이면 0원 아래로 갈 때 묻는다(사용자 카드 2026-12-17). */
 function judgeCashLow(low: { date: string; balance: number } | null | undefined, min: number | null, holds: readonly Hold[]): Verdict {
   const held = heldVerdict("cash-low", holds);
@@ -126,12 +126,12 @@ export function adviseFrom(judged: readonly Judgement[], inp: AdviceInput): Advi
   const of = (topic: string, target = topic) => asks.get(topic)?.get(target);
   const rows = <T>(xs: readonly T[] | undefined, topic: string, id: (x: T) => string, rule?: string) => (xs ?? []).filter((x) => { const j = of(topic, id(x)); return !!j && (!rule || j.rule === rule); });
   const seen = (topic: string, rule: string) => judged.filter((j) => j.topic === topic && j.rule === rule && j.state === "끝남").length;
-  const less = (n: number, unit: string) => (n ? ` 확인함으로 내린 ${cnt(n)}${unit}은 뺐습니다.` : "");
+  const less = (n: number, unit: string) => (n ? `\n확인함으로 내린 ${cnt(n)}${unit}은 뺐습니다.` : "");
   const sum = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0);
   const out: Advice[] = [];
   const add = (id: string, level: Level, text: string, figure: number | null = null) => { out.push({ id, level, text, figure }); };
 
-  for (const h of inp.holds ?? []) add(`hold:${h.id}`, "주의", `판단 보류: ${h.why} 그때까지 이 자료로 하는 판단(${heldNames(h).join("·")})은 하지 않습니다.${h.checks ? ` 이 자료에 기대는 점검 ${cnt(h.checks)}개${h.rows ? `(처리할 것 ${cnt(h.rows)}건)` : ""}도 보류합니다.` : ""}`);
+  for (const h of inp.holds ?? []) add(`hold:${h.id}`, "주의", `판단 보류: ${h.why} 그때까지 이 자료로 하는 판단(${heldNames(h).join("·")})은 하지 않습니다.${h.checks ? `\n이 자료에 기대는 점검 ${cnt(h.checks)}개${h.rows ? `(처리할 것 ${cnt(h.rows)}건)` : ""}도 보류합니다.` : ""}`);
   const min = of("최소 보유현금"); if (min) add("min-cash-unset", "참고", min.why);
   const low = of("4주 잔액"); if (low) add("cash-low", "주의", low.why, inp.weeks!.lowest!.balance);
   const sus = of("가수금"); if (sus) add("suspense", "참고", sus.why);
@@ -139,7 +139,7 @@ export function adviseFrom(judged: readonly Judgement[], inp: AdviceInput): Advi
   const later = rows(inp.later, "4주 뒤 잔액", (m) => m.month).flatMap((m) => (m.end === null ? [] : [{ ...m, end: m.end }]));
   if (later.length) {
     const worst = later.reduce((a, b) => (b.end < a.end ? b : a)), part = partFor("cash-low", inp.holds ?? []);
-    add(`later-low:${worst.month}`, "확인", `4주 뒤부터 6개월 안에 월말 잔액이 ${inp.minCash === null ? "0원" : `기준(${wonT(inp.minCash)})`}보다 낮은 달이 ${cnt(later.length)}개월 있습니다. 가장 적은 달은 ${ym(worst.month)} 말 ${wonT(worst.end)}입니다(확정분).${worst.complete ? "" : " 그 달 자금계획이 다 들어오지 않아 바뀔 수 있습니다."}${part.length ? ` ${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : ""}`, worst.end);
+    add(`later-low:${worst.month}`, "확인", `4주 뒤부터 6개월 안에 월말 잔액이 ${inp.minCash === null ? "0원" : `기준(${wonT(inp.minCash)})`}보다 낮은 달이 ${cnt(later.length)}개월 있습니다. 가장 적은 달은 ${ym(worst.month)} 말 ${wonT(worst.end)}입니다(확정분).${worst.complete ? "" : "\n그 달 자금계획이 다 들어오지 않아 바뀔 수 있습니다."}${part.length ? `\n${part.map((h) => h.name).join("·")} 일부가 빠진 값입니다.` : ""}`, worst.end);
   }
   for (const t of rows(inp.receivables, "미수", (x) => tradeKey(x.tradeCode) || x.tradeName)) add(`aging:${tradeKey(t.tradeCode)}`, "확인", of("미수", tradeKey(t.tradeCode) || t.tradeName)!.why);
   for (const u of rows(inp.invoices, "계산서", (x) => x.code)) add(`invoice:${u.code}`, "확인", `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다${u.v.rule === "again" ? `. ${u.v.why}` : u.billed?.all ? `. 계산서를 안 낸 것이 아닐 수 있습니다: ${u.billed.text}` : `(계산서 미발행으로 보임).${u.billed ? ` 다만 ${u.billed.text}` : ""}`}`, u.rest);

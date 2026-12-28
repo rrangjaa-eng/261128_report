@@ -1,5 +1,6 @@
 // 현황 「그 밖의 할 일」(#today/todo) 표 한 장(승인 목업 2026-12-27): 이번 주 안에(노란 줄) · 천천히 해도 되는 것. 줄을 누르면 근거와 나머지 단추.
 // 무엇을 올릴지는 homeJudge.ts, 줄 하나의 글과 근거는 today.ts 에 있다. 여기서는 순서를 정하고 그리고 단추를 넘기기만 한다.
+import { say, linesOf } from "./calc/how";
 import { cnt, amt } from "./calc/money";
 import { isoAddDays, mdSlash, weekdayOf } from "./calc/util";
 import { escapeText as esc } from "./escape";
@@ -41,15 +42,15 @@ export function renderTodo({ items, today, done, notes }: TodoCtx): string {
   const xs = sortTodo(items, today), n = xs.filter((x) => soon(x, today)).length;
   const row = (x: TodayItem): string => {
     const id = `td-${encodeURIComponent(x.id)}`, now = soon(x, today), g = groupKey(x), why = x.sub ?? "", show = cellActs(x.acts), rest = x.acts.filter((a) => !show.includes(a));
-    const body = `<div class="cs-calc">${x.facts?.length ? `<table><tbody>${x.facts.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</tbody></table>` : `<p>${esc(why || x.title)}</p>`}${rest.length ? `<p class="acts no-print">${rest.map(button).join("")}</p>` : ""}</div>`;
+    const body = `<div class="cs-calc">${x.facts?.length ? `<table><tbody>${x.facts.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${say(v)}</td></tr>`).join("")}</tbody></table>` : `<p>${say(why || x.title)}</p>`}${rest.length ? `<p class="acts no-print">${rest.map(button).join("")}</p>` : ""}</div>`;
     const attrs = ftAttrs({ q: `${x.title} ${why} ${g}`, s: { name: x.title, due: x.due ?? null, amt: x.amt ?? null }, by: { when: `${now ? 0 : 1}|${WHEN[now ? 0 : 1]}`, kind: `${HOME_GROUPS.indexOf(g)}|${g}` } });
-    return pair(id, `<td title="${esc(x.title)}">${caret(esc(x.title), id)}${sub(g)}</td>${dTd("언제까지", dueText(x, today), x.due && x.due <= today ? " is-low" : "")}${nTd("걸린 금액", x.amt === undefined ? "" : amt(x.amt))}<td class="wy">${esc(why)}</td><td class="act" data-l="처리">${show.map(button).join("")}</td>`, COLS, body, attrs, now ? "nd" : "");
+    return pair(id, `<td title="${esc(x.title)}">${caret(esc(x.title), id)}${sub(g)}</td>${dTd("언제까지", dueText(x, today), x.due && x.due <= today ? " is-low" : "")}${nTd("걸린 금액", x.amt === undefined ? "" : amt(x.amt))}<td class="wy">${say(why)}</td><td class="act" data-l="처리">${show.map(button).join("")}</td>`, COLS, body, attrs, now ? "nd" : "");
   };
   const table = `<table class="csh csh-t csh-todo"><thead><tr>${th(ftSort("할 일", "name", 1))}${th(ftSort("언제까지", "due", 1), "d")}${th(ftSort("걸린 금액", "amt"), "n")}${th("왜 남아 있나", "wy")}${th("", "act")}</tr></thead><tbody>${xs.map(row).join("")}</tbody></table>`;
   const html = xs.length ? ftWrap("todo", { find: "할 일·거래처·프로젝트", ph: "할 일 찾기", by: { options: [{ k: "when", label: "언제까지" }, { k: "kind", label: "종류" }], shut: [], head: `<tr class="ft-gh sum">${ghName("가지")}<td colspan="${COLS - 1}"></td></tr>` } }, table)
     : `<p class="meta">지금 확인할 것이 없습니다.</p>`;
-  const lead = [n ? `이번 주 안에 할 일 ${cnt(n)}가지가 노란 줄입니다.` : "이번 주 안에 꼭 할 일은 없습니다.", done ? `오늘 끝낸 일은 ${cnt(done)}건입니다.` : ""].filter(Boolean).join(" ");
-  const foot = HOME_GROUPS.filter((g) => notes[g] && xs.some((x) => groupKey(x) === g)).map((g) => `<p class="meta">${esc(g)}: ${notes[g]}</p>`).join("");
+  const lead = linesOf(n ? `이번 주 안에 할 일 ${cnt(n)}가지가 노란 줄입니다.` : "이번 주 안에 꼭 할 일은 없습니다.", done ? `오늘 끝낸 일은 ${cnt(done)}건입니다.` : "");
+  const foot = HOME_GROUPS.filter((g) => notes[g] && xs.some((x) => groupKey(x) === g)).map((g) => `<div class="meta"><h4>${esc(g)}</h4>${notes[g]}</div>`).join("");
   return sheetBox(TODO_SHEET, [{ k: "todo", name: "할 일", title: `그 밖에 남은 일 ${cnt(xs.length)}가지`, lead, html }], "", foot);
 }
 

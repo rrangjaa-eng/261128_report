@@ -117,7 +117,7 @@ describe("세금 납부 경계일과 절사", () => {
 describe("30일 안에 낼 세금 한 규칙(전수 조사 묶음 6)", () => {
   it("오늘부터 30일 안 기한의 안 낸 세금 전부: 자금계획에 이미 있는 세금도 센다", async () => {
     const { soonOf } = await import("./taxes");
-    const r = (date: string, state: "낼 것" | "자금계획에 있음" | "어림", amount: number | null) => ({ id: date, date, kind: "부가세" as const, label: date, amount, state, how: "" });
+    const r = (date: string, state: "낼 것" | "자금계획에 있음" | "어림", amount: number | null) => ({ id: date, date, kind: "부가세" as const, label: date, amount, state, how: [] });
     const s = soonOf([r("20261210", "자금계획에 있음", 100), r("20261230", "어림", null), r("20261231", "낼 것", 5)], "20261130");
     expect(s.rows.map((d) => d.date)).toEqual(["20261210", "20261230"]);   // 12/30 = 오늘 + 30일까지
     expect(s).toMatchObject({ amount: 100, count: 2 });

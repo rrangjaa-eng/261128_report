@@ -1,5 +1,6 @@
 // 거래처 화면 한 장(사용자 승인 2026-12-26): 거래처를 받을 금액이 있는 곳 · 낼 금액이 있는 곳 · 오갈 금액이 없는 곳으로 묶는다.
 // 읽기만 한다: 금액 = 장부(clients.ts), 받을 것 = 입금 예정 표와 같은 줄(incomeSheet.ts incomeRows), 자금계획에 없는 미지급 = 판단 결과(calc/unplannedpay.ts → m.judged).
+import { howTable, say, askWhy, linesOf } from "../calc/how";
 import type { ClientRow, ReportModel } from "./model";
 import { chkRef, esc, md } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
@@ -30,9 +31,9 @@ function noteOf(c: ClientRow, l: Links): { bold: string; why: string; pay: boole
   const moved = [...new Set(ins.filter((r) => !r.late).map((r) => r.why).filter(Boolean))];
   const late = sum(ins.filter((r) => r.late));
   return { pay: asks, late,
-    bold: [asks ? `미지급금 ${wonT(gap)}이 자금계획에 없습니다.` : "", long[0] ? `입금이 ${long[0].bold}` : ""].filter(Boolean).join(" "),
-    why: [asks ? "낼 날을 정하면 됩니다." : j && (j.state === "판단 못 함" || j.rule === "minus" || gap > 0) ? `${gap > 0 && j.state === "끝남" ? `자금계획에 없는 ${wonT(gap)}은 ` : ""}${j.why}` : "",
-      late > 0 ? `약속한 날이 지난 입금 ${wonT(late)}.` : "", moved[0] ?? "", moved.length > 1 ? `달라진 일정 ${cnt(moved.length - 1)}건 더.` : ""].filter(Boolean).join(" ") };
+    bold: linesOf(asks ? `미지급금 ${wonT(gap)}이 자금계획에 없습니다.` : "", long[0] ? `입금이 ${long[0].bold}` : ""),
+    why: linesOf(asks ? "낼 날을 정하면 됩니다." : j && (j.state === "판단 못 함" || j.rule === "minus" || gap > 0) ? `${gap > 0 && j.state === "끝남" ? `자금계획에 없는 ${wonT(gap)}은 ` : ""}${j.why}` : "",
+      late > 0 ? `약속한 날이 지난 입금 ${wonT(late)}.` : "", moved[0] ?? "", moved.length > 1 ? `달라진 일정 ${cnt(moved.length - 1)}건 더.` : "") };
 }
 
 /** 다음에 오갈 날: 자금계획의 입금과 출금 가운데 먼저 오는 것. */
@@ -50,7 +51,7 @@ function due(name: string, total: number, rows: { projects: readonly { code: str
   if (!rows.length && total < 0) return `<div><h3>${name}</h3><p class="meta">${minus(total)}</p></div>`;
   const tr = (a: string, b: string, n: number, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${a}</td><td>${b}</td><td class="n">${amt(n)}</td></tr>`;
   return `<div><h3>${name}</h3>${table(["프로젝트", "날짜", "금액|n"], [...(rest > 0 ? [tr("—", "자금계획에 없음", rest)] : []), ...rows.map((r) => tr(projLinks(r.projects), r.guess ? `자금계획에 없음(예상 ${md(r.date)})` : md(r.date), r.amount))], rest < 0 ? "" : tr("합계", "", total, "sum"))}
-${rest < 0 ? `<p class="meta">${total < 0 ? minus(total) : `자금계획이 장부 잔액보다 ${wonT(-rest)} 많습니다. 아직 전표가 없거나, 세금·이자처럼 외상 장부를 거치지 않는 금액이면 이렇게 됩니다.`}</p>` : ""}${rest > 0 && none ? `<p class="meta">${esc(none)}</p>` : ""}</div>`;
+${rest < 0 ? `<p class="meta">${total < 0 ? minus(total) : say(`자금계획이 장부 잔액보다 ${wonT(-rest)} 많습니다. 아직 전표가 없거나, 세금·이자처럼 외상 장부를 거치지 않는 금액이면 이렇게 됩니다.`)}</p>` : ""}${rest > 0 && none ? `<p class="meta">${say(none)}</p>` : ""}</div>`;
 }
 
 /** 펼친 내역(줄을 펼 때 만든다, mountSheet 의 fill). */
@@ -72,7 +73,7 @@ export function renderClients(m: ReportModel): string {
   const money = (label: string, v: number, cls = "") => nTd(label, v ? amt(v) : "—", `${cls}${v < 0 ? " neg" : ""}`);
   const tr = sorted.map(({ c, g, note, next }) => { const x = esc(xOf(c));
     const attrs = ` id="r-${x}"${ftAttrs({ k: [...(g < 2 ? ["open"] : []), ...(note.late > 0 ? ["late"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, ap: c.ap, next: next?.date ?? null, days: c.avgDays }, by: { side: `${g}|${SIDES[g]}` } })}`;
-    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${md(next.date)} ${next.kind}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${note.bold ? `<b>${esc(note.bold)}</b> ` : ""}${esc(note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
+    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${md(next.date)} ${next.kind}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${askWhy(note.bold, note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
   const sums = `${sumTd("올해 매출", "sales")}${sumTd("올해 매입", "buy")}${sumTd("받을 금액", "ar", " now")}${sumTd("낼 금액", "ap", " now")}<td colspan="3"></td>`;
   const html = ftWrap("client", { find: "거래처", ph: "거래처 찾기", def: open ? "open" : "all",
     chips: [{ k: "open", label: "받거나 낼 것이 있는 곳", n: open }, ...(late ? [{ k: "late", label: "약속한 날이 지난 곳", n: late }] : []), { k: "all", label: "모두", n: cs.length }],
@@ -80,7 +81,10 @@ export function renderClients(m: ReportModel): string {
   `<table class="csh csh-t csh-cli"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("올해 매출", "sales"), "n")}${th(ftSort("올해 매입", "buy"), "n")}${th(ftSort("받을 금액", "ar"), "n now")}${th(ftSort("낼 금액", "ap"), "n now")}${th(ftSort("다음에 오갈 날", "next", 1), "t")}${th(ftSort("입금까지", "days"), "n")}${th("확인할 것", "wy")}</tr></thead><tbody>${tr}</tbody>
 <tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>곳</small></td>${sums}</tr></tfoot></table>`);
   const gaps = nd.filter((r) => r.note.pay), gapSum = gaps.reduce((a, r) => a + (l.gap.get(r.c.id) ?? 0), 0), longN = nd.filter((r) => (l.ins.get(r.c.key) ?? []).some((i) => i.bold)).length;
-  const lead = !nd.length ? "확인할 것이 없습니다." : [`확인할 것 ${cnt(nd.length)}가지가 남았습니다.`, gaps.length ? `자금계획에 없는 미지급금이 ${cnt(gaps.length)}곳, ${wonT(gapSum)}입니다.` : "", longN ? `입금이 오래 늦은 곳이 ${cnt(longN)}곳입니다.` : ""].filter(Boolean).join(" ");
+  const lead = !nd.length ? "확인할 것이 없습니다." : linesOf(`확인할 것 ${cnt(nd.length)}가지가 남았습니다.`, gaps.length ? `자금계획에 없는 미지급금이 ${cnt(gaps.length)}곳, ${wonT(gapSum)}입니다.` : "", longN ? `입금이 오래 늦은 곳이 ${cnt(longN)}곳입니다.` : "");
   return sheetBox("r-o-client", [{ k: "client", name: "거래처", title: `받을 거래처 ${cnt(owe)}곳, 낼 거래처 ${cnt(pay)}곳`, lead, html: cs.length ? html : `<p class="meta">거래처 자료가 없습니다.</p>` }], "",
-    `<p class="meta">단위 원. 올해 매출·매입은 부가세를 제외한 장부 금액, 받을 금액·낼 금액은 부가세를 더한 장부 잔액입니다. 거래처코드로 연결된 것만 반영했습니다. 입금까지는 매출일부터 다 받은 날까지의 평균입니다.</p>`);
+    howTable([
+      ["단위", "원"], ["올해 매출·매입", "장부 금액", "부가세 제외"], ["받을 금액·낼 금액", "장부 잔액", "부가세 포함"],
+      ["연결", "거래처코드로 연결된 것만 반영"], ["입금까지", "매출일부터 다 받은 날까지의 평균"],
+    ]));
 }

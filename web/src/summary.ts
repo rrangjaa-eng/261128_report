@@ -1,6 +1,6 @@
 // 프로젝트별 장부·인트라넷 이익 차이를 읽는 공통 부품: 차이 큰 순 목록(gapRows)과 묶음 머리 설명(gapNote).
 // 현황 확인표(report/readiness.ts)·「확인할 것」 목록(today.ts 묶음)·보고 기록이 함께 쓴다. 숫자는 손익·프로젝트 화면이 쓰는 모델 그대로(새 계산 없음).
-import { escapeText as esc } from "./escape";
+import { howRows, howTable } from "./calc/how";
 import type { ProfitGapModel } from "./report/model";
 import { cnt, eok, signedEok } from "./calc/money";
 import { gapTotals } from "./calc/profitgap";
@@ -24,7 +24,13 @@ export function gapNote(gap: ProfitGapModel | null | undefined, invoicedOnly = 0
   const all = gap.rows ?? [], n = gapRows(gap).length, k = gapDone(gap), w = gapWait(gap);
   const { iProfit: ip, bProfit: bp } = gapTotals(all);
   const causes = [...(gap.summary ?? [])].filter((c) => c.n > 0 && !c.key.startsWith("out_")).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
-  const text = esc(`${cnt(all.length)}개 중 ${cnt(n)}개 다름${k ? ` · 확인이 끝난 ${cnt(k)}개 제외` : ""}${w ? ` · 계산서나 팀장 승인을 기다리는 ${cnt(w)}개 제외` : ""} · 인트라넷 이익 ${eok(ip)} · 장부 이익 ${eok(bp)} · 차이 ${signedEok(bp - ip)}${causes.length ? ` · 사유 ${causes.map((c) => `${c.name} ${signedEok(c.amount)}`).join(", ")}` : ""}${invoicedOnly ? ` · 계산서 미발행 ${cnt(invoicedOnly)}개는 그 묶음에` : ""}`);
+  const table = howTable(howRows(
+    ["비교한 프로젝트", `${cnt(all.length)}개`, `그중 ${cnt(n)}개 다름`],
+    k > 0 && ["확인이 끝난 프로젝트", `${cnt(k)}개`, "제외"],
+    w > 0 && ["계산서나 팀장 승인을 기다리는 프로젝트", `${cnt(w)}개`, "제외"],
+    ["인트라넷 이익", eok(ip)], ["장부 이익", eok(bp)],
+    ["= 차이", signedEok(bp - ip), causes.length ? `큰 사유: ${causes.map((c) => `${c.name} ${signedEok(c.amount)}`).join(", ")}` : undefined],
+    invoicedOnly > 0 && ["계산서 미발행", `${cnt(invoicedOnly)}개`, "그 묶음에 있음"]));
   // 프로젝트별 차이 표 전체(원인 칸까지)는 손익·프로젝트의 본인 확인표 그 줄로. 다른 프로젝트가 없으면 프로젝트 표로.
-  return `${text} <a href="${n + k + w ? "#own/gap-rows" : "#results/proj"}">차이 표 전부</a>`;
+  return `${table}<a href="${n + k + w ? "#own/gap-rows" : "#results/proj"}">차이 표 전부</a>`;
 }

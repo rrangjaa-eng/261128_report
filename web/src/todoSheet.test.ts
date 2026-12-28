@@ -65,7 +65,7 @@ describe("그 밖의 할 일", () => {
   });
   it("종류의 합계 설명은 그 종류 줄이 있을 때만 표 아래 한 줄", () => {
     const n = { "프로젝트 차이": '합계 <a href="#own/gap-rows">차이 표 전부</a>' };
-    expect(draw([it1({ kind: "손익·프로젝트", grp: "프로젝트 차이" })], 0, n)).toContain('프로젝트 차이: 합계 <a href="#own/gap-rows">차이 표 전부</a>');
+    expect(draw([it1({ kind: "손익·프로젝트", grp: "프로젝트 차이" })], 0, n)).toContain('<h4>프로젝트 차이</h4>합계 <a href="#own/gap-rows">차이 표 전부</a>');
     expect(draw([it1({})], 0, n)).not.toContain("차이 표 전부");
   });
   it("특수 글자는 막는다", () => {

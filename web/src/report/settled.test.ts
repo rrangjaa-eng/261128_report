@@ -42,7 +42,7 @@ describe("승인 끝·전표 단서 없는 프로젝트 차이", () => {
     expect(verdict(d)).toMatchObject({ rule: "settled", state: "끝남" });
     expect(d.model.profitGap!.rows[0]).toMatchObject({ code: "P1", diff: -50, v: { rule: "settled" } });
     expect(gapRows(d.model.profitGap)).toEqual([]);
-    expect(gapNote(d.model.profitGap)).toContain("확인이 끝난 1개 제외");
+    expect(gapNote(d.model.profitGap)).toMatch(/확인이 끝난 프로젝트<\/th><td class="n">1개<\/td><td>제외/);
     expect(projectGapTodos(d.model.profitGap)).toEqual([]);
     expect(autoRows(d)).toEqual([expect.objectContaining({ 종류: "프로젝트 차이", 대상: "[P1] 행사", 까닭: expect.stringContaining("관리팀 승인"), _reopen: "gap:P1" })]);
     expect(checkBody(d.model, chkRef(AUTO_DONE))).toContain(`data-seen="gap:P1" data-sig="${REOPENED}"`);

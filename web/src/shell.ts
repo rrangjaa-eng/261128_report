@@ -1,3 +1,4 @@
+import { say } from "./calc/how";
 import { findWords, hasWords } from "./find";
 import { escapeText as esc } from "./escape";
 // 사이트 틀(2026-12-25 사용자 승인 목업): 위 메뉴 한 줄(현황·보고서·업무일지·자금·손익·세금·프로젝트, 오른쪽 찾기·일지 작성·자료). 휴대폰은 같은 메뉴 줄이 아래에 붙는다.
@@ -267,7 +268,7 @@ export function mountShell(h: ShellHooks) {
   const drawSide = () => {
     const x = hits[at];
     if (list.hidden || !x?.detail?.length) { side.hidden = true; return; }
-    side.innerHTML = `<h3>${esc(x.title)}</h3>${x.sub ? `<p class="fs-sub">${esc(x.sub)}</p>` : ""}<dl>${x.detail.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p class="fs-hint">Enter 를 누르면 그 화면으로 갑니다</p>`;
+    side.innerHTML = `<h3>${esc(x.title)}</h3>${x.sub ? `<p class="fs-sub">${say(x.sub)}</p>` : ""}<dl>${x.detail.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${say(v)}</dd></div>`).join("")}</dl><p class="fs-hint">Enter 를 누르면 그 화면으로 갑니다</p>`;
     side.hidden = false;
   };
   const pick = (i: number) => { at = i; $$("li[data-i]", list).forEach((li) => li.setAttribute("aria-selected", String(Number(li.dataset.i) === at))); drawSide(); };

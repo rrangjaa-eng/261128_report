@@ -7,6 +7,7 @@ import type { FixOption } from "./fromCalcTypes";
 import type { TradeHint } from "../calc/tradehints";
 import { plSection } from "../calc/accounts";
 import { amt, cnt, wonT } from "../calc/money";
+import { linesOf } from "../calc/how";
 import { trialNets } from "../calc/statement";
 import { opProfit, opProfitCogs } from "../calc/profit";
 import { tradeKey, voucherKey } from "../calc/keys";
@@ -94,7 +95,7 @@ export function trialRecon(
   const reconCheck: Check = !recon
     ? { status: "unknown", title: "위하고 시산표와 매출·비용·이익", detail: trial ? "시산표 기준일이 보고 기준일과 달라(또는 금액을 못 읽어) 맞춰 볼 수 없습니다." : "시산표 자료가 없어 맞춰 볼 수 없습니다.", evidence }
     : reconBad.length
-      ? { status: "fail", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 다름: ${reconBad.map((r) => `${r.label} 시산표 ${amt(r.trial)} / 보고서 ${amt(r.report)} (차이 ${amt(r.report - r.trial)})`).join(", ")}`, evidence }
+      ? { status: "fail", title: "위하고 시산표와 매출·비용·이익", brief: linesOf(`시산표와 다른 항목 ${cnt(reconBad.length)}개(${recon.asOf} 기준)`, ...reconBad.map((r) => `${r.label}: 시산표 ${amt(r.trial)}, 보고서 ${amt(r.report)}, 차이 ${amt(r.report - r.trial)}`)), detail: `${recon.asOf} 기준 다름: ${reconBad.map((r) => `${r.label} 시산표 ${amt(r.trial)} / 보고서 ${amt(r.report)} (차이 ${amt(r.report - r.trial)})`).join(", ")}`, evidence }
       : { status: "ok", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 매출·원가·판관비·영업이익·영업외수익·영업외비용·세전 이익 7행 모두 원 단위까지 같음(영업이익 ${wonT(recon.rows[3]!.report)}).`, evidence };
   return { recon, reconCheck };
 }

@@ -153,9 +153,9 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     if (combined !== wl) receive(combined, mergePending(combined, wl));
     readRev = rev;
     unsentUnread = false;
-    return "이 브라우저에 두었다가 다음에 다시 보냅니다." + (moved ? " 모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다." : "");
+    return "이 브라우저에 두었다가 다음에 다시 보냅니다." + (moved ? "\n모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다." : "");
   }
-  const UNREAD_NOTE = " 이 브라우저에 남은 안 보낸 일지를 읽지 못했습니다(지우지 않고 둡니다).";
+  const UNREAD_NOTE = "\n이 브라우저에 남은 안 보낸 일지를 읽지 못했습니다(지우지 않고 둡니다).";
   async function get(): Promise<{ wl: Worklog; gen: string }> {
     const r = await fetchFn("/api/worklog", { headers: { accept: "application/json" } });
     const j = await r.json();
@@ -215,7 +215,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
           return shown(unsentUnread ? UNREAD_NOTE.trim() : "");
         } catch (e) {
           if (local) receive(local, wl === before ? local : mergePending(local, wl));
-          return shown(`서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
+          return shown(`서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
         }
       });
     },

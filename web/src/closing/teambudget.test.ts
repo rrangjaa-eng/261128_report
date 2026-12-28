@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JournalLine } from "../calc/journal";
+import { misadds } from "../calc/how";
 import { budgetPlan, compareBudget, confirmBudget, readBudgetStore, teamId } from "./teambudget";
 
 // 손자료(실제 금액 아님). 계정: 401 매출 · 451 원가 · 802 직원급여 · 812 판관비.
@@ -75,6 +76,12 @@ describe("내년 예산 — 팀별", () => {
     expect(p.total.salary).toBe(2112);   // 1920 × 1.1
     expect(p.total.other).toBe(960);     // 480 × 2
     expect(p.total.profit).toBe(p.total.gp - 2112 - 960);
+  });
+  it("계산 방법 표: 인상률·물가·늘릴 인원 줄을 더하면 예산표의 급여·기타 판관비와 같다", () => {
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_raise: 10, bg_inflation: 100, bg_h_01: 2, bg_hm_01: 11 }, remain, teamOf });
+    const at = (k: string) => p.basis.find((r) => r[0] === k)?.[1];
+    expect(misadds(p.basis)).toEqual([]);
+    expect([at("+ 급여 인상 몫"), at("+ 늘릴 인원"), at("= 급여 예산"), at("= 기타 판관비 예산")]).toEqual([expect.closeTo(192), expect.closeTo(440), p.total.salary, p.total.other]);
   });
   // 코덱스 검토 M08: 프로젝트 코드가 붙은 급여는 팀 총이익(프로젝트 코드 붙은 판관비)에서 이미 뺐으므로 급여 줄에서 다시 빼지 않는다.
   it.each([2027, 2028, 2030])("%i년: 프로젝트 코드 붙은 급여는 급여 예산에 두 번 들어가지 않는다", (Y) => {

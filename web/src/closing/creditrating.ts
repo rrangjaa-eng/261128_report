@@ -222,7 +222,7 @@ const PLAIN: Partial<Record<FinKey, (v: number) => string>> = {
 const say = (k: FinKey, v: number) => (PLAIN[k] ? `${fmt(k, v)}(${PLAIN[k]!(v)})` : fmt(k, v));
 
 /** 추정 범위 뒤에 붙는 말: 미확인 항목이 없으면 붙이지 않는다. */
-export const unknownNote = (n: number) => (n > 0 ? ` 미확인 항목(${cnt(n)}개)을 채울수록 범위가 좁아집니다.` : "");
+export const unknownNote = (n: number) => (n > 0 ? `\n미확인 항목(${cnt(n)}개)을 채울수록 범위가 좁아집니다.` : "");
 export function creditPreview(st: Statements, input: CreditInput) {
   const loans = input.loans ?? [];
   const moved = movedToCurrent(loans);
@@ -240,7 +240,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     const lm = f && f.y === lyYear ? 12 - (f.m - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산
     const base = (lastRev * 12) / lm;
     growth = { v: (annual / base - 1) * 100 };
-    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} 대비 올해 ${input.revenueYear.detail}`;
+    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} · 올해 ${input.revenueYear.detail}`;
   } else growth = { v: null, why: "작년 같은 기간 장부가 모두 있지 않음(작년 매출을 반영하면 계산)" };
 
   const raw = finRaw(st, { annual, growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
@@ -299,7 +299,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   if (ocf !== null && ocf < 0) {
     const ar = st.receivables, x = Math.min(ar, -ocf);
     todos.push({ title: "매출채권 회수를 결산일 전으로 당기기",
-      text: `올해 영업활동 현금흐름이 ${wonT(ocf)}입니다(현금흐름 「미흡」).${ar > 0 ? ` 매출채권 ${wonT(ar)}을 12월 31일 전에 회수하면 회수한 만큼 영업활동 현금흐름이 늘고, 유동자산 안에서 매출채권이 현금으로 바뀝니다.` : " 12월 31일 전에 회수할 매출 대금을 당겨 받으면 그만큼 늘어납니다."}`,
+      text: `올해 영업활동 현금흐름이 ${wonT(ocf)}입니다(현금흐름 「미흡」).${ar > 0 ? `\n매출채권 ${wonT(ar)}을 12월 31일 전에 회수하면 회수한 만큼 영업활동 현금흐름이 늘고, 유동자산 안에서 매출채권이 현금으로 바뀝니다.` : "\n12월 31일 전에 회수할 매출 대금을 당겨 받으면 그만큼 늘어납니다."}`,
       effect: ar > 0 ? `예: ${wonT(x)} 회수 시 영업활동 현금흐름 ${wonT(ocf)} → ${wonT(ocf + x)}` : "" });
   }
   for (const l of loans) if (l.status === "만기 지남") todos.push({ title: "만기 지난 차입금 확인",
@@ -307,7 +307,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   if (moved > 0) {
     const before = st.currentLiab > 0 ? (st.currentAssets / st.currentLiab) * 100 : null, after = raw.current.v;
     todos.push({ title: "1년 안 만기 차입금 정리",
-      text: `결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${wonT(moved)}(${loans.filter((l) => Math.min(l.within, l.long) > 0).map((l) => `${l.name} ${wonT(Math.min(l.within, l.long))} · ${l.status}`).join(", ")})이 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨집니다. 연장·대환을 결산 전에 확정해 두면 유동비율 하락을 피할 수 있습니다.`,
+      text: `결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${wonT(moved)}이 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨집니다.\n${loans.filter((l) => Math.min(l.within, l.long) > 0).map((l) => `${l.name} ${wonT(Math.min(l.within, l.long))}(${l.status})`).join("\n")}\n연장·대환을 결산 전에 확정해 두면 유동비율 하락을 피할 수 있습니다.`,
       effect: before !== null && after !== null ? `유동비율 ${pctPt(before)} → ${pctPt(after)}(옮기기 전 → 후)` : "" });
   } else if (loans.some((l) => l.status === "만기 모름" && l.long > 0)) {
     const x = loans.filter((l) => l.status === "만기 모름" && l.long > 0).reduce((n, l) => n + l.long, 0);
@@ -352,7 +352,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     if (bad) {
       const v = last.values[bad]!, now = raw[bad].v, name = FIN.find((f) => f[0] === bad)![2];
       const better = now !== null && (bad === "debt" || bad === "borrow" ? now < v : now > v);
-      explain.push(`작년 등급을 가장 낮춘 항목은 ${name} ${say(bad, v)}입니다.${now !== null ? ` 올해는 ${say(bad, now)}로 ${better ? "개선되었습니다" : "악화되었습니다"}.` : ""}`);
+      explain.push(`작년 등급을 가장 낮춘 항목은 ${name} ${say(bad, v)}입니다.${now !== null ? `\n올해는 ${say(bad, now)}로 ${better ? "개선되었습니다" : "악화되었습니다"}.` : ""}`);
     }
   } else if (ly?.grade) explain.push(`작년 등급 「${ly.grade}」은 알아볼 수 없는 글자라 비교하지 않았습니다.`);
   explain.push(`올해 추정 범위는 ${range}입니다${last?.adj ? "(작년 실제 등급에 맞춰 보정)" : ""}.${unknownNote(unknownCount)}`);

@@ -1,5 +1,6 @@
 // 자금 가정 바꿔 보기(제안 12, 사용자 2026-12-02 승인): 「입금이 늦어지면·덜 들어오면·출금이 더 생기면」 4주 잔액이 어떻게 되는지 본다.
 // 이 화면에서만 계산한다. 장부·자금계획·대표 보고·저장된 값은 하나도 바꾸지 않는다(가정은 저장하지 않는다).
+import { howRows, howTable, sayHtml } from "../calc/how";
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
 import { projection } from "./docs";
@@ -67,7 +68,7 @@ export function applyWhatIf(m: ReportModel, w: WhatIf): { model: ReportModel; mo
 
 /** 결과 표: 지금 전망과 가정 전망을 주마다 나란히. */
 export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
-  if (isNoWhatIf(w)) return `<p class="meta">가정을 반영하면 지금 전망과 나란히 보입니다. 예: 입금이 14일 늦어지면, 입금 예정의 80%만 들어오면.</p>`;
+  if (isNoWhatIf(w)) return `<p class="meta">${sayHtml(`가정을 반영하면 지금 전망과 나란히 보입니다. 예: 입금이 14일 늦어지면, 입금 예정의 80%만 들어오면.`)}</p>`;
   const base = projection(m, st);
   const x = applyWhatIf(m, w);
   const alt = projection(x.model, st);
@@ -92,7 +93,8 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
   return `<p>${verdict}</p>
 <table><thead><tr><th>주</th><th class="n">지금 전망 주말 잔액</th><th class="n">가정한 주말 잔액</th><th class="n">차이</th></tr></thead><tbody>${rows}</tbody>
 <tfoot><tr><th>가장 적은 날</th><td class="n">${md(lowB.date)} ${amt(lowB.balance)}</td><td class="n"><b>${md(lowA.date)} ${amt(lowA.balance)}</b></td><td class="n">${signedAmt(lowA.balance - lowB.balance)}</td></tr></tfoot></table>
-<p class="meta">계산: 지금 4주 전망(자금계획${hasExp ? " + 예상 입출금" : ""}, 체크한 금요일 출금 포함)에서 ${esc(parts)} 바꿔 다시 더했습니다.${x.moved ? ` 4주 밖으로 밀려 이 기간에 안 들어오는 입금 ${wonT(x.moved)}.` : ""}${x.less ? ` 덜 들어오는 것으로 본 금액 ${wonT(x.less)}.` : ""} 출금 예정은 그대로 두었습니다. 이 화면에서만 보는 계산이며 장부·자금계획·대표 보고는 바뀌지 않고, 가정은 저장되지 않습니다.</p>`;
+${howTable(howRows(["바탕", "지금 4주 전망", `자금계획${hasExp ? " + 예상 입출금" : ""}, 체크한 금요일 출금 포함`], ["바꾼 것", parts, "출금 예정은 그대로 둠"],
+    !!x.moved && ["4주 밖으로 밀린 입금", x.moved], !!x.less && ["덜 들어오는 것으로 본 금액", x.less], ["저장", "안 함", "이 화면에서만 보는 계산. 장부·자금계획·대표 보고는 그대로"]))}`;
 }
 
 /** 가정 넣는 칸 + 결과 자리. 자금 화면의 「가정 바꿔 보기」 줄에 펼친다. */

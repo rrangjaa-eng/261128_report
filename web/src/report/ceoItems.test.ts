@@ -90,7 +90,7 @@ describe("연간 보고", () => {
   it("차입금: 잔액은 장부가 기준, 차입금현황과 다르면 차이를 적고, 만기 지난 건은 이자 전표로 이어지는지 본다", () => {
     const m = withClosing();
     m.loans = [{ name: "가은행", balance: 200_000_000, ledger: 200_000_000, due: "2026-04-17", expired: true, kind: "일시", interestAfterDue: "2026-11-17" },
-      { name: "나캐피탈", balance: 280_000_000, ledger: 280_000_000, listed: 300_000_000, due: "2030-09-21", expired: false, kind: "분할(원리금)", pay: { amount: 1_232_000, day: 21, how: "근거" } }];
+      { name: "나캐피탈", balance: 280_000_000, ledger: 280_000_000, listed: 300_000_000, due: "2030-09-21", expired: false, kind: "분할(원리금)", pay: { amount: 1_232_000, day: 21, how: [["근거", "약정"]] } }];
     const t = text(renderCeoYear(m, st()));
     expect(t).toContain("만기 경과 1건");
     expect(t).toContain("2026. 11. 17.까지 이자 납부, 만기 확인 필요");

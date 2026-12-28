@@ -34,6 +34,7 @@ import type { PayTiming } from "./paytiming";
 import { payDayFrom, payFriday } from "./bizday";
 import { thisWeekFriday } from "./inflow";
 import { cnt, pct, pctPtT, pctT, wonT } from "./money";
+import { howRows, type HowRow } from "./how";
 
 
 const VAT = VAT_RATE;
@@ -197,26 +198,30 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
       const dated = q.date !== null && q.date > asOf;
       // 날짜: 요청서의 지급예정일(앞날) → 없으면 등록일 + 그 파트너의 실제 지급까지 걸린 날(중앙값, 2건 이상) → 회사 전체 중앙값 → 그날이 지났거나 모르면 다음 금요일.
       let date = dated ? q.date! : thisWeekFriday(asOf);
-      let when = dated ? `요청서의 지급예정일 ${md(q.date!)}.` : q.date !== null ? `요청서의 지급예정일 ${md(q.date)}이 지났는데 장부에 지급이 없어 다음 금요일.` : "지급예정일이 없어 다음 금요일.";
+      let when = dated ? `요청서의 지급예정일 ${md(q.date!)}` : q.date !== null ? `요청서의 지급예정일 ${md(q.date)}이 지났는데 장부에 지급이 없어 다음 금요일` : "지급예정일이 없어 다음 금요일", took: HowRow | null = null;
       if (q.date === null && q.reg) {
         const h = opts.timing?.byPartner.get(q.partner), c = opts.timing?.company;
         const d = h ?? c ?? null;
         if (d) {
           const due = addDays(q.reg, d.days);
-          const base = h ? `이 파트너의 요청이 등록 뒤 실제로 나가기까지 걸린 날(장부, ${cnt(h.count)}건 중앙값) ${h.days}일` : `회사 전체 요청이 등록 뒤 실제로 나가기까지 걸린 날(장부, ${cnt(c!.count)}건 중앙값) ${c!.days}일`;
-          if (due > asOf) { date = due; when = `지급예정일이 없어 등록일 ${md(q.reg)} + ${base}.`; }
-          else when = `지급예정일이 없고 등록일 ${md(q.reg)} + ${base}이 이미 지나 다음 금요일.`;
+          took = ["지급까지 걸린 날", `${d.days}일`, `${h ? "이 파트너" : "회사 전체"} 요청이 등록 뒤 실제로 나가기까지, 장부 ${cnt(d.count)}건 중앙값`];
+          if (due > asOf) { date = due; when = `지급예정일이 없어 등록일 ${md(q.reg)} + ${d.days}일`; }
+          else when = `지급예정일이 없고, 등록일 ${md(q.reg)} + ${d.days}일이 이미 지나 다음 금요일`;
         }
       }
       const ev: CashEvent = { id: `req:${q.id}`, date, direction: "out", amount: q.amount, source: "payment", label: `[${r.code}] ${q.partner} 지급 요청(장부·자금계획에 없음)`, cat: "지급 요청(장부에 없음)",
-        how: `금액: 인트라넷 지급요청서 금액 그대로(부가세 포함). 이 프로젝트 장부 원가에 같은 금액(÷1.1·원천세 뗀 금액 포함) 행이 없고 대표 승인 전. 날짜: ${when}` };
+        how: howRows(["금액", q.amount, "인트라넷 지급요청서 금액 그대로(부가세 포함)"], ["넣은 까닭", "대표 승인 전이고, 이 프로젝트 장부 원가에 같은 금액 전표가 없음"],
+          ["같은 금액이란", "요청 금액, ÷1.1(부가세 뺀 금액), 원천세 뗀 금액"], took, ["날짜", when]) };
       if (!dated) ev.dateAssumed = true;
       events.push(ev);
     }
-    const estText = est === null ? "" : `${estFrom} ${wonT(base!)} × ${costRate.basis}`;
-    const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonT(est)}보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonT(p.budget)}보다 큼` : ""}`;
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", project: { code: r.code, name: p.name }, label: `[${r.code}] ${p.name} 남은 예산`, cat: BUDGET_CAT,
-      how: `예산 ${wonT(budget!)}(${budgetText}) − 장부 원가 ${wonT(r.wholeToday.cost)}${r.prepaid.amount ? ` − 원가로 대체 전 선급금 ${wonT(r.prepaid.amount)}` : ""} − 장부에 없는 지급 요청 ${wonT(requested)}(÷1.1) = 남은 예산 ${wonT(remain!)}. 부가세 ${pct(vatRate, 1)}(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonT(cash!)}${due.length > 1 ? `, ${cnt(due.length)}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 행사 뒤 ${cnt(BUDGET_PAY_MONTHS)}달째 달 마지막 금요일(지났으면 남은 금요일들).` }));
+      how: howRows(est !== null && ["사전견적으로 낸 예산", est, `${estFrom} ${wonT(base!)} × ${costRate.basis}`], p.budget !== null && ["인트라넷 실행가", p.budget],
+        ["= 예산", budget!, est === null ? "사전견적이 없어 실행가" : p.budget === null ? "실행가가 없어 사전견적 기준" : "둘 중 큰 금액"],
+        ["− 장부 원가", r.wholeToday.cost], !!r.prepaid.amount && ["− 선급금", r.prepaid.amount, "원가로 대체되기 전 금액"], ["− 장부에 없는 지급 요청", requested, "요청 금액 ÷ 1.1"], ["= 남은 예산", remain!],
+        ["+ 부가세", cash! - remain!, `${pct(vatRate, 1)}, ${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"}`],
+        ["= 예상 출금", cash!, due.length > 1 ? `${cnt(due.length)}번에 나눔` : undefined],
+        ["날짜", `행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 행사 뒤 ${cnt(BUDGET_PAY_MONTHS)}달째 달 마지막 금요일(지났으면 남은 금요일들)`]) }));
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 알 수 없습니다."
       : budget === null ? "사전견적·실행가가 없어 남은 예산을 알 수 없습니다."
       : closed ? "완료된 프로젝트라 지급 예정으로 잡지 않습니다."

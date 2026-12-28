@@ -13,6 +13,7 @@ import { hasTradeCode, tradeKey } from "./keys";
 import { settledStats } from "./collection";
 import { esc } from "../report/format";
 import { amt, cnt, pctT, withUnit } from "./money";
+import { howBox, howRows, type How } from "./how";
 
 /** 「최근 느려짐」: 최근 다 받은 건수, 판단에 필요한 최소 전체 건수(최근 3 + 그 앞 2), 전체 평균보다 긴 배수·일수. */
 export const RECENT_N = 3;
@@ -43,7 +44,7 @@ export interface Scorecard {
   total: { sales: number; settledCount: number; settledAmount: number; avgDays: number | null; maxDays: number | null; overRatio: number | null; openBalance: number; oldestAge: number | null };
   /** 코드가 없어 표에서 뺀 거래처 수(올해 매출·회수·잔액 중 하나라도 있는 곳만 셈) */
   noCode: number;
-  how: string;
+  how: How;
 }
 
 const EPS = 1e-6;
@@ -95,12 +96,11 @@ export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearS
     overRatio: allAmt > EPS ? all.filter((x) => x.days > AR_DAYS).reduce((s, x) => s + x.amount, 0) / allAmt : null,
     openBalance: rows.reduce((s, r) => s + r.openBalance, 0), oldestAge: ages.length ? Math.max(...ages) : null,
   };
-  const how = `기간 ${yearStart.slice(0, 4)}년 ${mdKo(yearStart)} ~ ${mdKo(asOf)}, 거래처코드(숫자)로 묶음. `
-    + `올해 매출 = 매출 계정 대변 − 차변(장부 값). 다 받은 건 = 먼저 난 매출부터 입금액으로 지웠을 때 올해 다 받은 매출(매출일부터 마지막 입금일까지 걸린 날). `
-    + `평균 회수일 = Σ(걸린 날 × 금액) ÷ Σ금액(금액 가중). ${AR_DAYS}일 넘김 비율 = 걸린 날이 ${AR_DAYS}일을 넘긴 다 받은 금액 ÷ 다 받은 금액. `
-    + `남은 잔액·가장 오래된 경과일 = 아직 안 지워진 매출(기준일까지, 날짜를 아는 것만 경과일). `
-    + `「최근 느려짐」 = 다 받은 건이 ${cnt(SLOW_MIN_COUNT)}건 이상인 거래처에서, 최근에 다 받은 ${cnt(RECENT_N)}건의 가중 평균이 그 거래처 올해 전체 가중 평균의 ${cnt(SLOW_RATIO, 1)}배 이상이면서 ${cnt(SLOW_MIN_GAP_DAYS)}일 이상 길 때(건수가 입력하면 판단하지 않음). `
-    + `합계의 평균은 모든 다 받은 건을 한꺼번에 가중한 값. 코드 없는 거래처 ${cnt(noCode)}곳은 표에서 제외했습니다. 점수·등급은 매기지 않습니다.`;
+  const how = howRows(["기간", `${yearStart.slice(0, 4)}년 ${mdKo(yearStart)} ~ ${mdKo(asOf)}`], ["묶는 기준", "거래처코드(숫자)"], ["올해 매출", "매출 계정 대변 − 차변(장부 값)"],
+    ["다 받은 건", "먼저 난 매출부터 입금액으로 지웠을 때 올해 다 받은 매출"], ["걸린 날", "매출일부터 마지막 입금일까지"], ["평균 회수일", "Σ(걸린 날 × 금액) ÷ Σ금액(금액이 클수록 많이 반영)"],
+    [`${AR_DAYS}일 넘김 비율`, `걸린 날이 ${AR_DAYS}일을 넘긴 다 받은 금액 ÷ 다 받은 금액`], ["남은 잔액·경과일", "기준일까지 아직 안 지워진 매출. 경과일은 날짜를 아는 것만"],
+    ["최근 느려짐", `최근 ${cnt(RECENT_N)}건의 평균 회수일이 올해 전체 평균의 ${cnt(SLOW_RATIO, 1)}배 이상이면서 ${cnt(SLOW_MIN_GAP_DAYS)}일 이상 길 때`], ["느려짐 판단 대상", `다 받은 건이 ${cnt(SLOW_MIN_COUNT)}건 이상인 거래처`],
+    ["합계의 평균", "모든 다 받은 건을 한꺼번에 평균(금액이 클수록 많이 반영)"], ["제외", `코드 없는 거래처 ${cnt(noCode)}곳`], ["점수·등급", "매기지 않음"]);
   return { rows, total, noCode, how };
 }
 
@@ -129,6 +129,6 @@ export function scorecardHtml(c: Scorecard): string {
   const foot = `<tr><th>합계·전체 가중 평균</th><td class="n">${amt(t.sales)}</td><td class="n">${cnt(t.settledCount)}</td><td class="n">${amt(t.settledAmount)}</td><td class="n">${withUnit(t.avgDays, "일", "—")}</td><td class="n">${withUnit(t.maxDays, "일", "—")}</td><td class="n">${pctT(t.overRatio, 0)}</td><td class="n">${amt(t.openBalance)}</td><td class="n">${withUnit(t.oldestAge, "일", "—")}</td></tr>`;
   return `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${tr || `<tr><td colspan="${head.length}">올해 매출·회수·남은 외상매출금이 있는 거래처가 없습니다.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table>`
     + (c.noCode ? `<p class="meta">거래처코드가 없는 ${cnt(c.noCode)}곳은 표에서 제외했습니다.</p>` : "")
-    + `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(c.how)}</p></details>`;
+    + howBox(c.how);
 }
 

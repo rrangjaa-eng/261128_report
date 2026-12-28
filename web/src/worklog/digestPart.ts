@@ -1,5 +1,6 @@
 // 월간·연간 업무 보고의 요약 글(digest.ts)을 확인하고 고치는 칸. 그리기와 바꾸는 규칙만 있고, 저장과 누르기는 ui.ts.
 // 폼의 칸 이름(모두 다르다: 다시 그릴 때 적던 값을 이름으로 되살린다 formKeep.ts): sum.<차례> · t.<차례>.k|name|title|what|mean|ids|books.<차례> · a.<분야> · s.<차례>.id|text · o.<차례>.id|what|left. 찾기 칸은 q.<넣을 곳>(저장 안 함).
+import { say } from "../calc/how";
 import { cnt } from "../calc/money";
 import { seoulDayOf } from "../calc/util";
 import { findWords, hasWords } from "../find";
@@ -43,7 +44,7 @@ function formHtml(x: DigestBox, d: Digest): string {
   const row = (k: "s" | "o", i: number, { k: key = "", id }: { k?: string; id: string }, cells: string) => `<li><input type="hidden" name="${k}.${i}.k" value="${esc(key)}"><input type="hidden" name="${k}.${i}.id" value="${esc(id)}"><b>${day(id)}</b>${cells}${btn("del", "지우기", "link-btn", at(`${k}.${i}`))}</li>`;
   return `<form class="wl-dg" data-keep="digest-${esc(x.id)}">
 <h3>요약 문장</h3>${Array.from({ length: MAX.sums }, (_, i) => line(`sum.${i}`, d.sum[i] ?? "", MAX.sum, `${i + 1}`)).join("")}
-<h3>큰일 묶음 ${cnt(d.topics.length)}개</h3><p class="meta">「1쪽 제목」과 「한 일」을 적은 주제가 1쪽 주요 업무에 차례대로 실립니다. 건수·기간·금액은 사이트가 셉니다.</p>
+<h3>큰일 묶음 ${cnt(d.topics.length)}개</h3><p class="meta">${say("「1쪽 제목」과 「한 일」을 적은 주제가 1쪽 주요 업무에 차례대로 실립니다. 건수·기간·금액은 사이트가 셉니다.")}</p>
 <ol class="wl-dgs">${d.topics.map((t, i) => topicHtml(t, i, x, by)).join("")}</ol>${d.topics.length < MAX.topics ? `<p>${btn("add", "주제 더하기", "tool-btn")}</p>` : ""}
 ${areas.length ? `<h3>분야마다 주로 한 일</h3>${areas.map((a) => line(`a.${a}`, d.areas[a] ?? "", MAX.area, a)).join("")}` : ""}
 <h3>${year ? "절차 개선" : "새로 정하거나 바꾼 것"}</h3><ul class="wl-dgr">${d.steps.map((s, i) => row("s", i, s, `<input name="s.${i}.text" value="${esc(s.text)}" maxlength="${MAX.step}" aria-label="바꾼 것">`)).join("")}</ul>${d.steps.length < MAX.steps ? finder("s", "일지에서 더하기") : ""}

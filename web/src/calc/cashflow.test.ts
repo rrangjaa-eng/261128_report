@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { howText, misadds } from "./how";
 import { parsePlan, startingCash, forecastWeeks, loanMaturities, taxPayments, forecastMonths, vatBookLines, vatQuarterRaw } from "./cashflow";
 import { line } from "./testdata";
 
@@ -182,11 +183,20 @@ describe("taxPayments", () => {
     const direct = [T("20270120", "d", "25500", 700, 0, "TAX"), T("20270120", "d", "10300", 0, 700)];
     expect(taxPayments([...base, ...direct], [], "20270120", "20270131").items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: 0, status: "none" });
   });
+  it("부가세: 분기 몫보다 더 냈거나 환급 분기여도 「계산 방법」 표의 줄을 더하면 결과가 된다", () => {
+    const T = (d: string, v: string, a: string, dr: number, cr: number, t = "") => ({ ...line(d, v, a, dr, cr), tradeCode: t });
+    const q4 = (sales: number, buys: number) => taxPayments([T("20261105", "2", "25500", 0, sales), T("20261106", "3", "13500", buys, 0), T("20270120", "d", "25500", 90_000, 0, "TAX"), T("20270120", "d", "10300", 0, 90_000)], [], "20270120", "20270131").items.find((i) => i.id === "tax:vat:2026Q4")!;
+    const over = q4(70_000, 0), back = q4(10_000, 50_000);
+    expect(over.amount).toBe(0);
+    expect(howText(over.how)).toContain("+ 더 낸 금액 20,000");
+    expect(howText(back.how)).not.toContain("= 낼 금액");
+    expect([misadds(over.how!), misadds(back.how!)]).toEqual([[], []]);
+  });
   it("끝난 분기 부가세도 마지막 달이 아직 잠정이면 늦은 계산서로 바뀔 수 있다고 근거에 적음(금액은 그대로)", () => {
     const ls = [line("20260905", "1", "25500", 0, 1_000_000), line("20261015", "2", "81100", 10, 0)];
     const at = (asOf: string) => taxPayments(ls, [], asOf, "20261031").items.find((i) => i.id === "tax:vat:2026Q3")!;
     expect(at("20261015")).toMatchObject({ amount: 1_000_000, status: "added" });
-    expect(at("20261015").how).toContain("9월 계산서가 더 들어오면 바뀜");
+    expect(howText(at("20261015").how)).toContain("9월 계산서가 더 들어오면 바뀜");
   });
   it("1월: 작년 4분기 부가세는 작년 분개장(prevLines)으로 센다(올해 분개장엔 작년 줄이 없다)", () => {
     const prev = [line("20261015", "1", "25500", 0, 1_000_000), line("20261020", "2", "13500", 300_000, 0), line("20261231", "3", "81100", 0, 0)];
@@ -265,7 +275,7 @@ describe("taxPayments", () => {
     const jan = taxPayments(ls, [], "20261231", "20270131", [], [{ cd_acctit: "25400", mn_amt: 60, cd_trade: "T1" }]);
     const t1 = jan.items.find((i) => i.id === "tax:wht:202612:T1")!;
     expect(t1).toMatchObject({ due: "20270111", amount: 60, period: "2026 하반기" });   // 60(기초) − 60 − 60 + 120 = 60
-    expect(t1.how).toContain("반기 납부");
+    expect(howText(t1.how)).toContain("반기 납부");
     expect(t1).toMatchObject({ cycle: "semiannual", viaAccrual: false, payee: { code: "T1" } });
     expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ cycle: "monthly", viaAccrual: false });
     expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ amount: 5, due: "20270111" });
@@ -275,9 +285,9 @@ describe("taxPayments", () => {
     const ls = [W("20260110", "a", 60, 0), W("20260710", "b", 60, 0),
       ...["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 10)), W("20261205", "x", 0, 3)];
     const r = taxPayments(ls, [], "20261207", "20270131", [], [{ cd_acctit: "25400", mn_amt: 60, cd_trade: "T1" }]);
-    const hows = [...r.items, ...r.expected].filter((x) => x.id.includes(":T1")).map((x) => x.how ?? "").join(" | ");
+    const hows = [...r.items, ...r.expected].filter((x) => x.id.includes(":T1")).map((x) => howText(x.how)).join(" | ");
     // 장부일 잔액 53, 11월 말 잔액 50 + 남은 1달 × 10 = 60
-    expect(hows).toContain("11월 말 잔액 50원에 남은 1달은 11월 실제 10원씩 더 쌓인다고 보고 60원으로 추정");
+    expect(hows).toContain("11월 말 잔액 50원\n+ 남은 1달 10원 11월 실제 10원씩 더 쌓인다고 봄\n= 추정 금액 60원");
   });
   it("1~3월에는 올해 기록이 짧아 작년 분개장으로 반기 납부를 알아본다(2026-12-04 점검: 실제 1~3월에 매달로 잘못 봄)", () => {
     const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });

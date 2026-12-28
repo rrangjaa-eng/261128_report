@@ -72,6 +72,24 @@ describe("경영관리 보고 근거 묶음", () => {
   });
 });
 
+describe("계산 방법은 그 줄 바로 아래 온 너비 줄에(인쇄에서 좁은 칸에 끼지 않게)", () => {
+  // 「계산」 칸을 없애 칸이 셋으로 준 표가 휴대폰에서 풀려 화면보다 넓어졌음(2026-12-28).
+  it("계산 방법이 딸린 표는 칸이 셋이어도 휴대폰에서 줄마다 쌓는다", () => {
+    const d = docs(makeSample()), html = `${d.week!.html}${d.month!.html}${d.year!.html}`;
+    const wide = [...html.matchAll(/<table class="(grid[^"]*)">((?:(?!<table class="grid).)*?)<tr class="mg-how">/gs)].filter((x) => !x[1].split(" ").includes("stack"));
+    expect(html).toContain('<tr class="mg-how">'); expect(wide.map((x) => x[1])).toEqual([]);
+  });
+  it("표 안에 든 계산 방법은 모두 .mg-how 줄에 있고, 바로 앞은 고를 수 있는 건별 줄이다", () => {
+    const html = docs(makeSample()).week!.html;
+    const rows = [...html.matchAll(/<tr( data-pick="[^"]*")?[^>]*>(<td class="(?:pj|nowrap)"(?:(?!<\/tr>).)*)<\/tr><tr class="mg-how"><td colspan="(\d)"><table class="how-t">/gs)];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [, key, cells, cols] of rows) { expect(key).toBeTruthy(); expect(cells!.match(/<td/g)!.length).toBe(+cols!); }
+    // 다른 줄의 칸 안에는 계산 방법 표가 없다
+    expect(html.match(/<tr class="mg-how">/g)!.length).toBe(rows.length);
+    expect(html).not.toMatch(/<tr data-pick="[^"]*">(?:(?!<\/tr>).)*<table class="how-t">/s);
+  });
+});
+
 describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 질문)", () => {
   it("주간: 프로젝트마다 한 줄(코드·이름·금액), 합계 = 4주 안 남은 예산 예상 출금 합", () => {
     const m = makeSample();
@@ -88,7 +106,7 @@ describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 �
   it("월간·연간: 남은 예산 예상 출금을 프로젝트·달별로 보이고 계산식(how)을 함께 적는다", () => {
     const m = makeSample();
     // 실제 길: calc/budget.ts 의 예상 출금(CashEvent) → toExpected(id 는 rid 로 바뀜) → 근거 묶음. id 글자 꼴에 기대지 않는다.
-    const how = "예산 3,000,000원 − 장부 원가 2,000,000원 = 남은 예산 1,000,000원. 부가세 10.0%";
+    const how = [["예산", 3_000_000], ["− 장부 원가", 2_000_000], ["= 남은 예산", 1_000_000]] as const;
     const ev = (n: number, date: string, amount: number): CashEvent => ({ id: `budget:P2604:${n}`, project: { code: "P2604", name: "지역 축제 운영" }, date, direction: "out", amount, source: "budget", label: "[P2604] 축제 남은 예산", cat: BUDGET_CAT, how });
     m.expectedAll = [ev(1, "20270129", 1_100_000), ev(2, "20270226", 550_000)].map(toExpected);
     const all = docs(m);
@@ -97,7 +115,7 @@ describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 �
       expect(b, k).toBeTruthy();
       const sec = sectionOf(all[k]!.html, id);
       expect(sec, k).toContain("P2604");
-      expect(sec, k).toContain("남은 예산 1,000,000원");
+      expect(sec, k).toContain('<th>= 남은 예산</th><td class="n">1,000,000원</td>');
       expect(b.rows.map((r) => r.key), k).toEqual([`${id}:P2604`]); // 두 번 나눠 나가도 프로젝트 한 줄
       expect(sec, k).not.toMatch(/(?<![\w-])budget[_:]/); // 안쪽 id 가 화면·설명에 나오지 않음
     }
@@ -144,7 +162,7 @@ describe("리뷰에서 찾은 것(2026-12-17): 근거 묶음 밖으로 새는 �
 
   it("남은 예산: 프로젝트 이름은 예상 줄 자료로 받는다(프로젝트 목록에 없는 코드도 이름이 바로 나옴)", () => {
     const m = makeSample();
-    const ev: CashEvent = { id: "budget:Z9999", project: { code: "Z9999", name: "가상 박람회" }, date: "20270129", direction: "out", amount: 1_100_000, source: "budget", label: "[Z9999] 가상 박람회 남은 예산", cat: BUDGET_CAT, how: "예산 − 장부 원가" };
+    const ev: CashEvent = { id: "budget:Z9999", project: { code: "Z9999", name: "가상 박람회" }, date: "20270129", direction: "out", amount: 1_100_000, source: "budget", label: "[Z9999] 가상 박람회 남은 예산", cat: BUDGET_CAT, how: [["예산", "예산 − 장부 원가"]] };
     m.expectedAll = [ev].map(toExpected);
     const d = docs(m).month!;
     const b = d.bases.find((x) => x.id === "m-budget")!;

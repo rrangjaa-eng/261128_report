@@ -53,7 +53,7 @@ describe("보고서에 넣을 항목", () => {
     expect(rows.map((r) => [/^"(\w+)"/.exec(r)![1], / checked/.test(r), /<b>(.*?)<\/b><\/summary>/.exec(r)![1]])).toEqual([
       ["usable", false, "2억 4,000만"], ["workload", false, "1월·3월 부족"], ["deadlines", false, "2건"], ["ended", false, "0건"], ["card", true, "3,000만"]]);
     expect(rows[0]).toContain("<table");
-    expect(/class="ex-how">(.*?)</.exec(rows[0]!)![1]).toContain("선수금");
+    expect(/class="ex-how">(.*?)<\/div>/.exec(rows[0]!)![1]).toContain("선수금");
     expect(html).not.toContain("<b>여비</b>");
   });
   it("자료가 없으면 「자료 없음」이고 골라 두었어도 보고서에 빈 표를 넣지 않는다", () => {

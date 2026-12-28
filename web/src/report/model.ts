@@ -13,6 +13,7 @@ import { teamGp } from "../calc/teamprofit";
 import type { Billed, Clue } from "../calc/gapclues";
 import type { NotDue } from "../calc/unbilled";
 import type { PlanChange } from "./changes";
+import type { How } from "../calc/how";
 export type Won = number;
 
 /** 아직 자료가 다 안 들어온 기간이면 false. 화면에 "아직 다 안 입금"이 붙는다. */
@@ -65,7 +66,7 @@ export interface SettledFlow { key: string; date: string; kind: "들어옴" | "�
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 /** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
-export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: string; /** 이 예상이 나온 프로젝트(남은 예산, calc/cashflow CashEvent.project) */ project?: { code: string; name: string } }
+export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: How; /** 이 예상이 나온 프로젝트(남은 예산, calc/cashflow CashEvent.project) */ project?: { code: string; name: string } }
 
 /** 6개월 전망 잔액에 넣은 입출금 한 건(자금계획 줄·대출 만기·세금). key = 거래처코드(t:) · 자금항목(item:) · 대출·세금 id. */
 export interface ForecastLine { date: string; kind: "들어옴" | "나감"; source: "자금계획" | "대출 상환" | "세금" | "그 밖"; key: string; label: string; amount: Won }
@@ -248,7 +249,7 @@ export interface ReportModel {
   /** 오늘 잔액과 곧 나갈 확실한 출금(sixMonths 의 출금 그대로). 현금 보유 개월 수와 결산의 배당 판단이 함께 쓴다. 잔액을 모르거나 지난 보고면 없음. */
   soon?: SoonCash | null;
   /** 현금 보유 개월 수: 결산 현금흐름표의 유동성 값 그대로(closing/cashshare.ts). 지난 보고나 최근 지출이 없으면 없음. */
-  runway?: { months: number; level: "ok" | "warn" | "info"; basis: string; to: string } | null;
+  runway?: { months: number; level: "ok" | "warn" | "info"; how: How } | null;
 
   // 대표 주간
   payouts: Payout[];
@@ -371,6 +372,6 @@ export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: st
  *  interestAfterDue: 차입금현황 만기 뒤에도 그 거래처코드로 이자비용 전표가 있으면 마지막 전표 날짜(대출이 이어지고 있다는 장부 근거).
  *  repaid·interest: 올해 원금 상환액·이자비용(장부). pay: 장부의 상환 패턴으로 본 분할 상환(매달 day 일에 amount, how = 근거). */
 export interface Loan { key?: string; name: string; balance: Won; due: string | null; dueFrom?: "입력" | "차입금현황" | null; /** 직접 넣은 만기일의 상태: 완료(만기에 연장, 기본)·예정(연장 예정, 미확정)·상환(만기 상환 예정). */ dueState?: "완료" | "예정" | "상환" | null; /** 만기에 갚는 것(상환 예정이거나 자금계획에 상환이 있음). 아니면 연장으로 본다. */ repay?: boolean; /** 자금계획이 잔액을 다 갚는 날(YYYY-MM-DD). 없으면 그런 계획이 없음. */ payoff?: string; expired: boolean; kind: string; ledger?: Won | null; listed?: Won | null;
-  interestAfterDue?: string | null; interestLast?: string | null; repaid?: Won; interest?: Won; pay?: { amount: Won; day: number; how: string } }
+  interestAfterDue?: string | null; interestLast?: string | null; repaid?: Won; interest?: Won; pay?: { amount: Won; day: number; how: How } }
 export type { StatementSection, StatementRow } from "../calc/statement";
 export interface Statement { asOf: string; rows: StatementRow[]; /** 작년 말(작년 12/31 시산표) 자산·부채 총계. 없으면 null. */ prevEnd?: { assets: Won; liabilities: Won } | null; /** 재작년 말(재작년 12/31 시산표). 없으면 null. */ prevEnd2?: { assets: Won; liabilities: Won } | null }

@@ -1,6 +1,7 @@
 // 손익·세금 › 「비용표」(새 배치, 사용자 승인 2026-12-26): 월간 보고의 매출원가·판관비를 이루는 계정들을 표 한 장으로.
 // ① 보고 달: 보고 달 · 지난달 · 달라진 금액 · 올해 지금까지 · 비율 · 작년 · 재작년(그 장부가 있을 때) · 확인할 것과 달라진 까닭. ② 달마다: 연도·기간을 골라 비용 전부(영업외·법인세까지).
 // 숫자는 비용표 계산(table.ts, 분개장 차변 − 대변) 그대로. 확인할 것은 월별 손익(plRows)과 같은 말, 거래처 까닭은 costWhy 가 센 것.
+import { say, askWhy } from "../calc/how";
 import { hasSubs, buildCostTable, costWhy, deptsOf, evidenceOf, type CostParent, type CostTable, type TrialCheck } from "./table";
 import { parentCode, plSection, type PLSection } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
@@ -101,18 +102,18 @@ const qOf = (r: { name: string; code: string; subs: { code: string; name: string
 function reportSpan(c: CostCtx, s: CostState): Span {
   const r = reportCosts(c, s.dept), all = s.dept === null, pl = all ? plRows(c.rep, c.now, null).filter((x) => x.id === "cogs" || x.id === "sga") : [];
   const need = needCount({ rows: pl }), off = c.trial?.diffs.length ? 1 : 0, prov = c.rep.profit.month.provisional;   // 잠정인지는 월별 손익과 같은 보고 모델에서 읽는다
-  const notes = Object.fromEntries((["cogs", "sga"] as const).map((id, i) => { const x = pl.find((y) => y.id === id), say = x ? sayOf(x) : "";
-    return [`${i + 1}|${SECS[i]![1]}`, { html: `${say ? `<b>${esc(say)}</b> ` : ""}${esc(x?.why.join(" ") ?? "")}`, nd: !!say }]; }));
+  const notes = Object.fromEntries((["cogs", "sga"] as const).map((id, i) => { const x = pl.find((y) => y.id === id), warn = x ? sayOf(x) : "";
+    return [`${i + 1}|${SECS[i]![1]}`, { html: askWhy(warn, x?.why ?? []), nd: !!warn }]; }));
   const same = r.year === c.today.slice(0, 4), H = { month: `${r.m}월${prov ? " (잠정)" : ""}`, last: `${r.m > 1 ? r.m - 1 : 12}월(지난달)`, ytd: same ? "올해 지금까지" : `${r.year}년`, prev: same ? "작년" : `${+r.year - 1}년`, prev2: same ? "재작년" : `${+r.year - 2}년` };
   const two = r.total.prev2 !== null;   // 재작년 칸은 재작년 장부가 있을 때만
   const tr = r.rows.map((x) => { const id = `m-${x.code}`, d = x.last === null ? null : x.month - x.last;
-    return pair(id, `<td title="${esc(x.name)}">${caret(esc(x.name), id)}${code(x.code)}</td>${nTd(H.month, amt(x.month), " tot")}${nTd(H.last, amt(x.last, NONE))}${diffTd(d)}${nTd(H.ytd, amt(x.ytd))}${nTd("비율", pct(r.total.ytd ? x.ytd / r.total.ytd : null))}${nTd(H.prev, amt(x.prev, NONE))}${two ? nTd(H.prev2, amt(x.prev2, NONE)) : ""}<td class="wy">${esc(x.why)}</td>`, two ? 9 : 8, "",
+    return pair(id, `<td title="${esc(x.name)}">${caret(esc(x.name), id)}${code(x.code)}</td>${nTd(H.month, amt(x.month), " tot")}${nTd(H.last, amt(x.last, NONE))}${diffTd(d)}${nTd(H.ytd, amt(x.ytd))}${nTd("비율", pct(r.total.ytd ? x.ytd / r.total.ytd : null))}${nTd(H.prev, amt(x.prev, NONE))}${two ? nTd(H.prev2, amt(x.prev2, NONE)) : ""}<td class="wy">${say(x.why)}</td>`, two ? 9 : 8, "",
       ftAttrs({ q: qOf(x), by: { sec: groupOf(x.code) }, s: { name: x.name, month: x.month, last: x.last, diff: d, ytd: x.ytd, prev: x.prev, prev2: x.prev2 } }), "kid"); }).join("");
   const sums = (last: string) => `${sumTd(H.month, "month", " tot")}${r.total.last === null ? nTd(H.last, NONE) + nTd("달라진 금액", NONE) : sumTd(H.last, "last") + sumTd("달라진 금액", "diff")}${sumTd(H.ytd, "ytd")}<td class="n" data-l="비율" data-ft-pct="ytd" data-ft-of="${r.total.ytd}"></td>${r.total.prev === null ? nTd(H.prev, NONE) : sumTd(H.prev, "prev")}${two ? sumTd(H.prev2, "prev2") : ""}${last}`;
   const html = ftWrap("cost-m", { ...ftOpt, by: { options: [{ k: "sec", label: "구분" }], shut: [], always: SECS.slice(0, 2).map(([, n], i) => `${i + 1}|${n}`), notes, head: `<tr class="ft-gh sum">${ghName("개")}${sums(`<td class="wy" data-ft-note></td>`)}</tr>` } },
     `<table class="csh csh-t csh-cost"><thead><tr>${headName("원")}${th(ftSort(H.month, "month"), "n tot")}${th(ftSort(H.last, "last"), "n")}${th(ftSort("달라진 금액", "diff"), "n")}${th(ftSort(H.ytd, "ytd"), "n")}${th("비율", "n")}${th(ftSort(H.prev, "prev"), "n")}${two ? th(ftSort(H.prev2, "prev2"), "n") : ""}${th("확인할 것과 달라진 까닭", "wy")}</tr></thead><tbody>${tr}</tbody><tfoot><tr class="sum"><td>비용 합계<small><span data-ft-n></span>개</small></td>${sums(`<td class="wy"></td>`)}</tr></tfoot></table>`);
   return { k: "m", name: `${r.m}월 보고`, title: "월간 보고의 매출원가와 판관비를 이루는 비용",
-    lead: `${!all ? "고른 팀의 비용만 봅니다. 확인할 것은 전체로 볼 때 나옵니다." : need + off ? `확인할 것 ${cnt(need + off)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${prov ? ` ${r.m}월은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`,
+    lead: `${!all ? "고른 팀의 비용만 봅니다. 확인할 것은 전체로 볼 때 나옵니다." : need + off ? `확인할 것 ${cnt(need + off)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."}${prov ? `\n${r.m}월은 장부 입력이 덜 끝난 잠정 숫자입니다.` : ""}`,
     go: goOf("m", deptPick(c, s, r.year), s, "m"), html: r.rows.length ? html : noCost(`${r.year}년에`, s) };
 }
 
@@ -137,7 +138,7 @@ function monthsSpan(c: CostCtx, s: CostState): Span {
     `<table class="csh csh-y csh-costy"><thead><tr>${headName("원")}${heads.map((h, i) => th(ftSort(h, `c${i}`), "n")).join("")}${th(ftSort("합계", "tot"), "n tot")}${th("비율", "n")}</tr></thead><tbody>${tr}</tbody><tfoot><tr class="sum"><td>비용 합계<small><span data-ft-n></span>개</small></td>${sums}</tr></tfoot></table>`);
   const mo = (k: "from" | "to", label: string) => pick(k, label, Array.from({ length: 12 }, (_, i) => option(String(i + 1), `${i + 1}월${k === "from" ? "부터" : "까지"}`, i + 1 === s[k])).join(""));
   return { k: "y", name: "달마다", title: `${s.year}년 ${s.from === s.to ? `${s.from}월` : `${s.from}월부터 ${s.to}월까지`} 비용`,
-    lead: `이자와 법인세까지 장부의 비용 전부입니다. 숫자를 누르면 그 기간의 전표가 열립니다.${s.to - s.from >= 6 ? " 여섯 달이 넘어 앞은 분기로 묶었습니다. 달별 숫자는 엑셀에 모두 있습니다." : ""}`,
+    lead: `이자와 법인세까지 장부의 비용 전부입니다. 숫자를 누르면 그 기간의 전표가 열립니다.${s.to - s.from >= 6 ? "\n여섯 달이 넘어 앞은 분기로 묶었습니다. 달별 숫자는 엑셀에 모두 있습니다." : ""}`,
     go: goOf("y", `${pick("year", "연도", yearsOf(c).map((y) => option(y, `${y}년`, y === s.year)).join(""))}${mo("from", "시작 달")}${mo("to", "끝 달")}${deptPick(c, s, s.year)}${check("subs", "세부 보기", s.subs)}`, s, "y"),
     html: rows.length ? html : noCost("이 기간에", s) };
 }

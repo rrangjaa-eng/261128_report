@@ -1,6 +1,7 @@
 // 자료 › 수집 자료: 표 한 장(사용자 승인 목업 2026-12-25). 함께 받는 자료 12줄을 받는 주기로 묶고,
 // 줄마다 마지막 받은 때 · 다음 받을 날 · 쓰는 보고 · 맞춰 본 결과. 받을 때가 됐거나 맞지 않는 줄만 노랑.
 // 새 셈·새 판단 없음: 받을 때는 collectPlan.ts, 맞춰 본 결과는 점검(본인 확인표 model.checks)과 카드 확정 대기를 그 자료의 줄에 붙인 것.
+import { say, linesOf } from "./calc/how";
 import { collectPlan, bundleGroups, bundleSteps, dueSteps, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
 import { failedChecks, insideOf, openFails } from "./calc/advice";
 import { cnt } from "./calc/money";
@@ -37,9 +38,9 @@ const of = (xs: readonly Check[], s: Check["status"]) => xs.filter((c) => c.stat
 /** 맞춰 본 결과 한 칸. need = 노란 줄로 둘 것. any = 점검을 한 번이라도 했는지. cards 는 신용카드 줄만(null = 견주지 못함). */
 function result(xs: readonly Check[], any: boolean, cards?: number | null): { need: boolean; html: string } {
   const bad = openFails(xs), dunno = of(xs, "unknown");
-  const say = [bad.length ? `불일치 ${cnt(bad.length)}개: ${names(bad)}` : "", cards ? `카드 ${cnt(cards)}건이 아직 장부에 없습니다.` : ""].filter(Boolean);
+  const facts = [bad.length ? `불일치 ${cnt(bad.length)}개: ${names(bad)}` : "", cards ? `카드 ${cnt(cards)}건이 아직 장부에 없습니다.` : ""].filter(Boolean);
   const rest = dunno.length ? `미확인 점검 ${cnt(dunno.length)}개` : "";
-  if (say.length) return { need: true, html: say.map((x) => `<b>${esc(x)}</b>`).join(" ") + (rest ? ` ${rest}` : "") };
+  if (facts.length) return { need: true, html: facts.map((x) => `<b>${esc(x)}</b>`).join(" ") + (rest ? ` ${rest}` : "") };
   if (rest || !any) return { need: false, html: rest };
   const none = cards === undefined ? "맞춰 보는 점검 없음" : "장부와 견주지 못함";
   return { need: false, html: xs.length ? "모두 맞음" : cards === 0 ? "장부에 없는 카드 없음" : `<span class="meta">${none}</span>` };
@@ -52,7 +53,7 @@ function detail(xs: readonly Check[], cards: number, got: readonly { label: stri
   if (cards) checks.unshift(`<tr><td><a href="#own/cardwait">장부에 아직 없는 카드</a></td><td><b>${cnt(cards)}건</b></td></tr>`);
   const left = checks.length ? `<div><h3>맞춰 본 것</h3><table><thead><tr><th>점검</th><th>결과</th></tr></thead><tbody>${checks.join("")}</tbody></table></div>` : "";
   const right = got.length ? `<div><h3>받은 기록</h3><table><thead><tr><th>자료</th><th>받은 때</th><th>기간</th><th class="n">줄 수</th></tr></thead><tbody>${got.map(({ label, s }) =>
-    `<tr><td>${esc(label)}</td><td>${s ? esc(when(s.updatedAt)) : "아직 없음"}</td><td>${s?.dateRange ? `${esc(s.dateRange.from)} ~ ${esc(s.dateRange.to)}` : "—"}</td><td class="n">${s ? cnt(s.rows) : "—"}</td></tr>`).join("")}</tbody></table>${note ? `<p class="meta">${esc(note)}</p>` : ""}</div>` : "";
+    `<tr><td>${esc(label)}</td><td>${s ? esc(when(s.updatedAt)) : "아직 없음"}</td><td>${s?.dateRange ? `${esc(s.dateRange.from)} ~ ${esc(s.dateRange.to)}` : "—"}</td><td class="n">${s ? cnt(s.rows) : "—"}</td></tr>`).join("")}</tbody></table>${note ? `<p class="meta">${say(note)}</p>` : ""}</div>` : "";
   return left && right ? `<div class="cs-two">${left}${right}</div>` : left || right;
 }
 
@@ -63,8 +64,8 @@ function lead(due: readonly CollectPlanRow[], checks: readonly Check[], cards: n
   const found = [bad ? `불일치 점검 ${cnt(bad)}개` : "", dunno ? `미확인 점검 ${cnt(dunno)}개` : "", cards ? `장부에 없는 카드 ${cnt(cards)}건` : ""].filter(Boolean);
   return {
     title: week.length ? `주간 보고에 쓸 자료 ${cnt(week.length)}가지를 받을 때입니다` : "주간 보고에 쓸 자료는 모두 받았습니다",
-    text: [rest.length ? `그 밖에 ${rest.map((r) => nameOf(r.label)[0]).join(", ")}${josa(nameOf(rest.at(-1)!.label)[0], "을", "를")} 받을 때입니다.` : "",
-      found.length ? `${found.join(", ")}${josa(found.at(-1)!, "이", "가")} 남아 있습니다.` : checks.length ? "받은 자료가 모두 서로 맞습니다." : "받은 자료끼리 아직 맞춰 보지 못했습니다."].filter(Boolean).join(" "),
+    text: linesOf(rest.length ? `그 밖에 ${rest.map((r) => nameOf(r.label)[0]).join(", ")}${josa(nameOf(rest.at(-1)!.label)[0], "을", "를")} 받을 때입니다.` : "",
+      found.length ? `${found.join(", ")}${josa(found.at(-1)!, "이", "가")} 남아 있습니다.` : checks.length ? "받은 자료가 모두 서로 맞습니다." : "받은 자료끼리 아직 맞춰 보지 못했습니다."),
   };
 }
 

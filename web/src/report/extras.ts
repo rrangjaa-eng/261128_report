@@ -11,6 +11,7 @@ import type { ClientGroup } from "../calc/clientchange";
 import { clT, flowTable, grid, n, pjT, projName, remark } from "./docs";
 import { day, esc, md, month } from "./format";
 import type { ReportModel } from "./model";
+import { howTable, type How, sayHtml } from "../calc/how";
 
 export type ExtraScreen = "week" | "month" | "year";
 export type ExtraId = "usable" | "workload" | "deadlines" | "ended" | "card" | "clients" | "staff";
@@ -21,7 +22,7 @@ interface Extra {
   /** 옆 칸에 보일 지금 값과 보고서에 들어갈 표. 자료가 없으면 null. */
   draw: (m: ReportModel, c: ExtraCtx) => { title?: string; value: string; body: string } | null;
   /** 계산 방법(본인 화면에만). */
-  how: string;
+  how: How;
 }
 const less = (v: number) => (v ? eok(-v) : eok(0));
 const tr = (cells: string, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}>${cells}</tr>`;
@@ -31,7 +32,7 @@ const notes = (...xs: (string | false | 0)[]) => { const t = xs.filter(Boolean).
 
 export const EXTRAS: Extra[] = [
   { id: "usable", name: "실제로 쓸 수 있는 자금", screens: ["week", "month"],
-    how: "통장 잔액 − 선수금 가운데 앞으로 행사 원가로 나갈 금액(행사마다 선수금 × 원가 비율 − 그 행사에 먼저 지급한 선급금) − 다음 달 말까지 납부할 부가세·원천세·4대보험(회사 부담분 포함). 기간이 끝나지 않은 세금은 자금 전망의 추정액입니다. 개월 수는 한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값입니다.",
+    how: [["쓸 수 있는 자금", "통장 잔액 − 선수금 중 원가로 나갈 금액 − 납부할 세금·보험료"], ["선수금 중 원가", "행사마다 선수금 × 원가 비율 − 그 행사에 먼저 지급한 선급금"], ["세금·보험료", "다음 달 말까지 납부할 부가세·원천세·4대보험(회사 부담분 포함)"], ["끝나지 않은 기간", "자금 전망의 추정액"], ["개월 수", "한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값"]],
     draw: (m) => {
       const u = m.usable;
       if (!u) return null;
@@ -44,7 +45,7 @@ export const EXTRAS: Extra[] = [
       ]) };
     } },
   { id: "workload", name: "앞으로 석 달 일감과 고정비", screens: ["month"],
-    how: "인트라넷에 등록된 행사를 행사 시작 달로 나눕니다. 예상 이익 = 사전 견적 − 예산(실행가와 견적 × 원가율 중 큰 쪽). 아직 등록되지 않은 일감은 넣지 않고, 이번 달은 세지 않습니다. 고정비 = 장부가 다 들어온 최근 3달 판관비 평균. 자금 전망 숫자에는 쓰지 않습니다.",
+    how: [["나누는 기준", "인트라넷에 등록된 행사를 시작 달로 나눔"], ["예상 이익", "사전 견적 − 예산(실행가와 견적 × 원가율 중 큰 쪽)"], ["고정비", "장부가 다 들어온 최근 3달 판관비 평균"], ["넣지 않은 것", "아직 등록되지 않은 일감, 이번 달"], ["자금 전망", "쓰지 않음"]],
     draw: (m, c) => {
       if (m.past || m.fixedAvg === undefined) return null;
       const w = workload(c.projects, m.asOf, m.fixedAvg);
@@ -58,14 +59,14 @@ export const EXTRAS: Extra[] = [
         ], "ex3") + notes(unknown > 0 && `견적 또는 예산 미정 ${cnt(unknown)}건은 예상 이익에서 제외.`, w.noDate > 0 && `행사일 미정 ${cnt(w.noDate)}건 제외.`) };
     } },
   { id: "deadlines", name: "회사 기한", screens: ["month"],
-    how: "앞으로 석 달 안의 세금 신고·납부 일정(결산·세금), 차입금 만기, 아래에 직접 넣은 기한을 날짜순으로 모읍니다.",
+    how: [["세금", "앞으로 석 달 안의 신고·납부 일정(결산·세금)"], ["차입금", "만기"], ["직접 넣은 기한", "아래에서 넣은 것"], ["순서", "날짜순"]],
     draw: (m, c) => {
       if (m.past || !c.filings) return null;
       const rows = deadlines({ asOf: m.asOf, filings: c.filings, loans: m.loans ?? [], dates: c.dates });
       return { value: `${cnt(rows.length)}건`, body: rows.length ? grid(["기한", "내용", "할 일"], rows.map((r) => tr(`<td class="nowrap">${day(r.date)}</td>` + td(esc(r.what)) + td(esc(r.todo) || "—")))) : `<p class="none">석 달 안 기한 없음</p>` };
     } },
   { id: "ended", name: "끝난 행사 결산", screens: ["month"],
-    how: "보고 달에 끝난 행사 가운데 관리팀 또는 팀장 승인으로 정산이 끝난 것만 장부 매출·원가·이익을 보입니다. 보고 달 뒤에 들어온 원가도 지금 장부까지 넣습니다. 나머지는 정산 중 건수로만 셉니다.",
+    how: [["넣는 행사", "보고 달에 끝났고 관리팀 또는 팀장 승인으로 정산이 끝난 것"], ["금액", "장부 매출·원가·이익. 보고 달 뒤에 들어온 원가도 지금 장부까지 포함"], ["나머지", "정산 중 건수로만 셈"]],
     draw: (m, c) => {
       const e = endedEvents(c.projects, m.lastMonth.month, m.asOf), team = new Map(m.teams.map((t) => [t.id, t.name]));
       return { title: `${month(m.lastMonth.month)} 끝난 행사 결산`, value: e.loss ? `손실 ${cnt(e.loss)}건` : `${cnt(e.count)}건`,
@@ -75,7 +76,7 @@ export const EXTRAS: Extra[] = [
           notes(e.open > 0 && `정산 중 ${cnt(e.open)}건 제외.`) };
     } },
   { id: "card", name: "법인카드 사용", screens: ["month"],
-    how: "법인카드로 잡힌 전표(카드 거래처의 미지급금·미지급비용)의 원가·판관비를 부서별로 더합니다. 아직 장부에 반영하지 않은 카드 사용은 들어 있지 않습니다. 직원별로는 나누지 않습니다.",
+    how: [["금액", "법인카드 전표(카드 거래처의 미지급금·미지급비용)의 원가·판관비"], ["나누는 기준", "부서. 직원별로는 나누지 않음"], ["넣지 않은 것", "아직 장부에 반영하지 않은 카드 사용"]],
     draw: (m) => {
       const c = m.cardTeams;
       if (!c) return null;
@@ -84,7 +85,7 @@ export const EXTRAS: Extra[] = [
         tr(td("계") + n(eok(c.amount)) + n(signedEok(c.amount - c.before)) + td(""), "tot")) };
     } },
   { id: "clients", name: "고객 변화", screens: ["year"],
-    how: "작년과 올해 장부 매출을 거래처 코드로 견줍니다. 신규 = 올해만 매출이 있는 곳, 계속 = 두 해 모두, 거래 없음 = 작년에만. 작년은 1년 전체, 올해는 보고 기준일까지입니다. 재작년 장부가 있으면 재작년 매출도 보이고, 재작년에만 매출이 있던 곳은 「작년부터 매출 없음」입니다.",
+    how: [["견주는 기준", "장부 매출을 거래처 코드로 견줌"], ["신규", "올해만 매출이 있는 곳"], ["계속", "두 해 모두 매출이 있는 곳"], ["거래 없음", "작년에만 매출이 있는 곳"], ["기간", "작년은 1년 전체, 올해는 보고 기준일까지"], ["재작년", "장부가 있으면 매출도 보임. 재작년에만 매출이 있던 곳은 「작년부터 매출 없음」"]],
     draw: (m) => {
       const c = m.clientChange;
       if (!c) return null;
@@ -97,7 +98,7 @@ export const EXTRAS: Extra[] = [
       ].filter(Boolean), tr(td("계") + n(`${cnt(c.added.n + c.kept.n + c.gone.n + (c.old?.n ?? 0))}곳`) + was2(c.before2) + n(eok(c.before)) + n(eok(c.now)) + td(""), "tot")) };
     } },
   { id: "staff", name: "인원과 급여", screens: ["year"],
-    how: "장부의 직원 급여(계정 802~805)와 급여 전표의 사원 수로 셉니다. 회사 합계만 있고 직원별 금액은 없습니다. 인상 금액 = 올해 월평균 급여 합계 × 12 × 인상률, 채용 금액 = 1인당 한 달 급여 × 12.",
+    how: [["자료", "장부의 직원 급여(계정 802~805)와 급여 전표의 사원 수"], ["보이는 범위", "회사 합계만. 직원별 금액은 없음"], ["인상 금액", "올해 월평균 급여 합계 × 12 × 인상률"], ["채용 금액", "1인당 한 달 급여 × 12"]],
     draw: (m) => {
       const s = m.staffCost;
       if (!s) return null;
@@ -181,7 +182,7 @@ export function extrasPanel(s: ExtraStore, screen: ExtraScreen, m: ReportModel, 
     if (ordering) return `${box}<div class="ex-move"><span>${x.name}</span>${move(-1, "위로", i === 0)}${move(1, "아래로", i === list.length - 1)}</div></li>`;
     const d = x.draw(m, c);
     return box +
-      `<details${ui.open.has(x.id) ? " open" : ""}><summary><span>${x.name}</span><b>${d ? d.value : "자료 없음"}</b></summary>${d ? `<div class="kdoc kdoc-ceo">${d.body}</div>` : ""}${x.id === "deadlines" ? dateBox(c, ui.readonly, ui.draft ?? {}) : ""}<p class="ex-how">${x.how}</p></details></li>`;
+      `<details${ui.open.has(x.id) ? " open" : ""}><summary><span>${x.name}</span><b>${d ? d.value : "자료 없음"}</b></summary>${d ? `<div class="kdoc kdoc-ceo">${d.body}</div>` : ""}${x.id === "deadlines" ? dateBox(c, ui.readonly, ui.draft ?? {}) : ""}<div class="ex-how">${howTable(x.how)}</div></details></li>`;
   });
-  return `<section class="ex-side"><div class="ex-top"><h2>보고서에 넣을 항목</h2>${list.length > 1 ? `<button type="button" class="btn ghost sm" data-ex-order>${ordering ? "순서 바꾸기 끝내기" : "순서 바꾸기"}</button>` : ""}</div>${ui.readonly ? `<p class="meta">골라서 보고 인쇄할 수 있지만 이 기기에서는 저장되지 않습니다. 새로고침하면 PC에서 고른 대로 돌아갑니다.</p>` : ""}<ul>${rows.join("")}</ul></section>`;
+  return `<section class="ex-side"><div class="ex-top"><h2>보고서에 넣을 항목</h2>${list.length > 1 ? `<button type="button" class="btn ghost sm" data-ex-order>${ordering ? "순서 바꾸기 끝내기" : "순서 바꾸기"}</button>` : ""}</div>${ui.readonly ? `<p class="meta">${sayHtml(`골라서 보고 인쇄할 수 있지만 이 기기에서는 저장되지 않습니다. 새로고침하면 PC에서 고른 대로 돌아갑니다.`)}</p>` : ""}<ul>${rows.join("")}</ul></section>`;
 }

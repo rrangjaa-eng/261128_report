@@ -210,7 +210,7 @@ function depAdjustment(st: Statements, assets: DepAsset[], scope: Scope): Adjust
     id: "depreciation", name: "감가상각비(승용차 말고 다른 자산)", plain: "자산마다 내용연수로 정한 한도까지만 올해 비용이고, 넘게 상각한 몫은 뒤 해에 한도가 남을 때 비용이 됩니다.",
     // 한도는 정액으로 셌다. 장부의 상각 방법(정액·정률)을 알 수 없으므로 넘는 몫은 예상에 넣지 않고 확인을 받는다(정률이면 한도가 더 큼, 법인세법 시행령 26조).
     amount: add, include: add <= 0, status: add > 0 ? "확인 필요" : "넣음",
-    why: `${scope.yearEnd ? "한 해" : `1~${st.months}월`} 자산별 장부 상각비와 세법 한도(정액으로 셈): ${rows.join(", ")}.${add > 0 ? " 장부가 정률법이면 한도가 더 커서 넘지 않을 수 있어 법인세 예상에는 넣지 않았습니다(세무사 확인)." : ""}`,
+    why: `${scope.yearEnd ? "한 해" : `1~${st.months}월`} 자산별 장부 상각비와 세법 한도(정액으로 셈): ${rows.join(", ")}.${add > 0 ? "\n장부가 정률법이면 한도가 더 커서 넘지 않을 수 있어 법인세 예상에는 넣지 않았습니다(세무사 확인)." : ""}`,
     ref: { law: "법인세법", jo: 23 }, lines: [],
     side: [{ key: "depreciation", name: "감가상각비(승용차 말고 다른 자산)", plain: "자산 종류별 내용연수로 정한 한도까지 비용", book: b, tax: t, diff: add, nature: "다음 해로 넘어감",
       carry: { open: 0, openFrom: NO_PRIOR, add, use: 0, close: add } }],
@@ -311,7 +311,7 @@ function carAdjustment(st: Statements, yearCost: YearCost, c: CarInfo | undefine
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${pctT(part)})`;
   const parts = [
-    per ? `${when} 차마다 감가상각비 − 한도(대당 ${wonT(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}): ${per.map((x) => `${wonT(x.dep * part)}·${cnt(x.months)}달`).join(", ")} → 넘은분 합 ${wonT(over)}`
+    per ? `${when} 차마다 감가상각비 − 한도(대당 ${wonT(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}) · 차마다 상각비와 보유 월: ${per.map((x) => `${wonT(x.dep * part)}(${cnt(x.months)}달)`).join(", ")} · 넘은분 합 ${wonT(over)}`
       : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${wonT(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${wonT(over)}`,
     log === "아니오" ? `운행기록부가 없어 차 비용 ${wonT(cost)}(차량유지비 + 감가상각비) 중 ${wonT(costLimit)}까지만 업무용 → ${wonT(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
     back ? `한도가 남아 작년에 넘어온 감가상각비 ${wonT(back)}을 비용으로 돌림` : "",
@@ -471,7 +471,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       ...plRows(st, rm),
       { key: "dep", plain: "차량·장비처럼 여러 해 쓰는 자산의 값을 쓰는 해마다 나눠 비용으로 넣는 것입니다. 결산 때 넣을 몫을 미리 반영합니다.", label: "± 감가상각비(결산 때 반영할 것)", amount: depAdj, note: depNote },
       { key: "baddebt", plain: "못 받을 수도 있는 매출채권에 대비해 비용으로 쌓는 금액입니다. 「쌓음」을 고를 때만 이익에서 뺍니다.", label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? `결산 때 쌓기로 고름: 매출채권 × ${pctT(rule<number>("대손충당금률", st.year).value)} − 이미 쌓은 것` : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
-      { key: "pretax", plain: "법인세를 빼기 전의 이익입니다. 장부(회계) 기준 이익이고, 세금 계산은 여기서 시작합니다.", label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? ` + 남은 몫 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
+      { key: "pretax", plain: "법인세를 빼기 전의 이익입니다. 장부(회계) 기준 이익이고, 세금 계산은 여기서 시작합니다.", label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? `\n+ 남은 몫 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
       { key: "adj", plain: "장부에는 비용이지만 세법이 비용으로 인정하지 않는 몫(접대비 한도를 넘은 금액 등)을 이익에 다시 더합니다. 항목은 이 줄을 펴면 있습니다.", label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
       ...(exclusion ? [{ key: "exclusion", plain: "장부에는 수익이지만 세법은 수익으로 보지 않아 세금 계산에서 빼는 금액입니다.", label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${wonT(c.amount)}`).join(", ") }] : []),
@@ -509,7 +509,7 @@ export function carryRows(e: TaxEstimate): SideRow[] {
 function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps"] {
   const r = (n: number) => Math.round(n);
   const note = `1~${st.months}월 장부 누계`;
-  const plus = (book: number, more: number, what: string) => (rm && rm.months ? `1~${st.months}월 장부 ${wonT(book)} + 남은 몫 예상 ${wonT(more)}(${what})` : null);
+  const plus = (book: number, more: number, what: string) => (rm && rm.months ? `1~${st.months}월 장부 ${wonT(book)}\n+ 남은 몫 예상 ${wonT(more)}(${what})` : null);
   const x = rm ?? { revenue: 0, cogs: 0, sga: 0 };
   return [
     { key: "revenue", plain: "올해 판 금액입니다. 장부 매출(세금계산서 기준)을 씁니다.", label: "매출", amount: r(st.revenue) + x.revenue, note: plus(st.revenue, x.revenue, "견적 − 장부 매출") ?? note },

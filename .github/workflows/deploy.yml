@@ -62,7 +62,7 @@ jobs:
       matrix:
         include:
           - part: pc
-            run: E2E_VP=pc npm run e2e:screen
+            run: E2E_VP=pc npm run e2e:screen && npm run e2e:text
           - part: phone
             run: E2E_VP=phone npm run e2e:screen && npm run e2e:flow
     steps:
