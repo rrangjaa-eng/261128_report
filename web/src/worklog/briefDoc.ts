@@ -9,10 +9,10 @@ import { esc } from "../report/format";
 import { addDays, md } from "./aggregate";
 import type { Live, LiveTopic } from "./digest";
 import { clip } from "./draft";
-import { ledgerCount, SRC_ORDER, type Ledger, type NonOpLine } from "./ledger";
+import { ledgerCount, SRC_ORDER, type Ledger } from "./ledger";
 import type { Entry } from "./model";
 import { fitPick, linesOf, type Metric } from "./pagefit";
-import { kindText, monthsText, nonOpByRemark, remarkHead, type Facts, type KindCount } from "./periodFacts";
+import { kindText, monthsText, nonOpByRemark, type Facts, type KindCount } from "./periodFacts";
 import type { RolePage } from "./rolepage";
 import { goingTable, mainTable, statusAndGoing, type MainRow } from "./sheet";
 
@@ -65,7 +65,8 @@ export function briefDoc(x: BriefInput): { html: string; first: FirstPage } {
   const nonOp = x.ledger?.nonOp ?? [], gain = nonOpByRemark(nonOp, start, end, x.dept), prevStart = addMonths(start.slice(0, 7), -1), prevEnd = isoMonthEnd(prevStart);
   const was = !year && gain ? nonOpByRemark(nonOp, `${prevStart}-01`, prevEnd, gain.dept) : null, before = was?.dept === gain?.dept ? was : null;
   const count = x.ledger ? ledgerCount(x.ledger, start, end) : null, countWas = x.ledger && !year ? ledgerCount(x.ledger, `${prevStart}-01`, prevEnd) : null;
-  const bookOf = (t: LiveTopic) => { const sum = total(nonOp.filter((l: NonOpLine) => l.date >= start && l.date <= end && t.books?.includes(remarkHead(l.remark ?? "", l.accountName))).map((l) => l.amount)); return sum ? `장부 수익 ${wonT(sum)}` : ""; };
+  /** 큰일 옆 장부 수익: 아래 수익 표의 줄을 그대로 읽는다(부서와 기간을 따로 고르지 않는다). */
+  const bookOf = (t: LiveTopic) => { const sum = total((gain?.rows ?? []).filter((g) => t.books?.includes(g.head)).map((g) => g.amount)); return sum ? `장부 수익 ${wonT(sum)}` : ""; };
 
   // ── 1쪽: 요약 · 영업외 수익 · 주요 업무
   const top = f.repeats[0], why = f.triggers[0], span = year ? "한 해 동안" : `${+start.slice(5, 7)}월에`;
