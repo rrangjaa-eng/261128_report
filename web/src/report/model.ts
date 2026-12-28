@@ -238,6 +238,8 @@ export type UnreadRequest = Omit<PaymentRequest, "amount"> & { raw: string };
 export interface ReportModel {
   company: string;
   asOf: string;                 // 기준일(오늘)
+  /** 문서에 적을 작성·수신 이름(who.ts). 화면이 그릴 때 붙인다. */
+  who?: import("./who").Who;
   /** 지난 보고(그 달 말일까지 다시 센 것): 지금 장부일. 앞날 숫자(6개월·내년)는 비어 있다. */
   past?: { latest: string };
   /** 오래됐거나 일부만 받아 판단에 쓰지 않는 자료(calc/freshness.ts). 지난 보고는 비어 있다. */

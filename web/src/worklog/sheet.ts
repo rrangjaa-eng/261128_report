@@ -3,15 +3,14 @@
 import { cnt } from "../calc/money";
 import { grid, item, weekLabel, weekName } from "../report/docs";
 import { esc } from "../report/format";
+import { whoLine } from "../report/who";
 import { addDays, dot, md, periodLabel, periodOf } from "./aggregate";
 import { DUTY_SCOPE, type Duty } from "./duty";
-import type { PaperWho, ReportKind, Worklog } from "./model";
+import type { ReportKind, Worklog } from "./model";
 import { clip } from "./draft";
 import { fitLevel, fold, LEVELS, linesOf, MAIN, rowHeight, STATUS, YEAR, type Level } from "./pagefit";
 import type { DayRow, OngoingRow, RolePage } from "./rolepage";
 
-export const WHO_DEFAULT = { from: "재무 담당", to: "대표이사" } as const;
-export const whoText = (w: PaperWho | undefined, k: "from" | "to") => [w?.dept, w?.name, w?.title].map((x) => x?.trim()).filter(Boolean).join(" ") || WHO_DEFAULT[k];
 /** 보고 기간: 「2026년 12월 4주차(12. 21. ~ 12. 27.)」 꼴. */
 export function paperPeriod(kind: ReportKind, start: string, end: string): string {
   if (kind === "day") return periodLabel(kind, start, end);
@@ -22,7 +21,7 @@ export function docHead(wl: Worklog, x: { title: string; no: string; written: st
   return `<header class="kdoc-head wl-head">${x.draft ? `<p class="wl-draft">초안</p>` : ""}<h1 class="kdoc-title">${x.title}</h1></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${x.no}</td><th>작성일</th><td>${dot(x.written)}</td></tr>
-<tr><th>보고 기간</th><td>${x.period}</td><th>작성 / 수신</th><td>${esc(whoText(wl.paper?.from, "from"))} / ${esc(whoText(wl.paper?.to, "to"))}</td></tr>${x.dayOff ? `
+<tr><th>보고 기간</th><td>${x.period}</td><th>작성 / 수신</th><td>${esc(whoLine(wl.paper))}</td></tr>${x.dayOff ? `
 <tr><th>근무 사항</th><td colspan="3">${esc(x.dayOff)}</td></tr>` : ""}
 </table>`;
 }

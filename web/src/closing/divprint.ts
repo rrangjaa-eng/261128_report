@@ -4,6 +4,7 @@ import { mdDot } from "../calc/util";
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { articleTodos } from "./articles";
+import { whoText, type Who } from "../report/who";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 
 const dot = (d: string) => `${d.slice(0, 4)}. ${mdDot(d)}`;
@@ -15,7 +16,7 @@ function list(xs: string[], max: number, tag = "ul") {
   return `<${tag} class="ds-list">${xs.slice(0, max).map((t) => `<li>${esc(t)}</li>`).join("")}</${tag}>${more}`;
 }
 
-export function dividendSheet(m: ClosingModel): string {
+export function dividendSheet(m: ClosingModel, who?: Who): string {
   const a = m.advice, b = m.surplusBook.cur, d = m.dividend, p = m.payout, y = b.year;
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   const facts = a.facts.filter((f) => f.amount !== null);
@@ -44,7 +45,7 @@ export function dividendSheet(m: ClosingModel): string {
 <header class="kdoc-head"><h1 class="kdoc-title">${y}년 이익잉여금 처분·배당 판단</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>작성일</th><td>${dot(m.asOf)}</td><th>기준일</th><td>${dot(m.st.to)} 장부${m.cashAsOf ? `(현금은 ${dot(m.cashAsOf)})` : ""}</td></tr>
-<tr><th>수신</th><td>대표이사</td><th>금액 단위</th><td>원</td></tr>
+<tr><th>수신</th><td>${esc(whoText(who?.to, "to"))}</td><th>금액 단위</th><td>원</td></tr>
 </table>
 <section class="gist-sec gist-box"><h2>보고 요약</h2><p class="ds-head"><b>${esc(a.head)}</b></p>
 <table class="grid ds-figs"><tbody>${figs.map(([k, v]) => `<tr><th>${esc(k)}</th><td class="n">${esc(v)}</td></tr>`).join("")}</tbody></table>

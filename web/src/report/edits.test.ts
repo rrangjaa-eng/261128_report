@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
-import { applyEdits, editStatus, liveEdits, readEdits, setRow, editId, paygKey } from "./edits";
+import { applyEdits, editStatus, liveEdits, mergeEdits, readEdits, setRow, editId, paygKey } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
 import { editsBox } from "./editsBox";
 import { editForm, formValues, wonFieldBad } from "./reportPage";
@@ -378,4 +378,16 @@ describe("본부·팀 겹침", () => {
     expect(h).not.toContain("A본부 합계");
     expect(h).toMatch(/회사 전체 인원은 AB본부 합계 .* 2\.0명/);
   });
+});
+
+it("고치는 창을 연 사이 다른 기기에서 온 값은 손대지 않은 칸이면 남는다", () => {
+  const m = model(), p = m.payouts[0]!, k = p.key!, id = (f: string) => editId("pay", k, f), later = new Date(now.getTime() + 60_000);
+  const theirs = (v: number) => setRow(m, {}, "pay", k, { amount: v }, new Date(now.getTime() + 30_000));
+  // 창을 열 때 금액을 고친 적이 없었다: 내용만 고쳐 저장한다.
+  const a = mergeEdits(theirs(7), {}, setRow(m, {}, "pay", k, { amount: p.amount, what: "고친 내용" }, later));
+  expect([a[id("amount")]?.value, a[id("what")]?.value]).toEqual([7, "고친 내용"]);
+  // 창을 열 때 금액이 5로 고쳐져 있었고 그사이 7이 왔다.
+  const open = setRow(m, {}, "pay", k, { amount: 5 }, now);
+  const b = mergeEdits(theirs(7), open, setRow(m, open, "pay", k, { amount: 5, what: "고친 내용" }, later));
+  expect([b[id("amount")]?.value, b[id("what")]?.value]).toEqual([7, "고친 내용"]);
 });
