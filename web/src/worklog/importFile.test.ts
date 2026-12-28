@@ -142,4 +142,8 @@ describe("옛 일괄 입력 줄을 새로 읽은 줄로 바꾸기(사용자 카�
   it("바꿀 줄 목록이 글자 목록이 아니면 넣지 않는다", () => {
     for (const bad of ["imp26-1", [1], {}]) expect(importWorklog({ ...emptyWorklog(), entries: [old("imp26-1")] }, file(bad, e("n1")), "2026-12-28").ok).toBe(false);
   });
+  it("새 줄이 없거나 새 줄이 바꿀 옛 줄과 같은 id면 넣지 않는다(옛 줄만 지워지지 않게)", () => {
+    const cur = { ...emptyWorklog(), entries: [old("imp26-1")] };
+    for (const raw of [file(["imp26-1"]), file(["imp26-1"], e("imp26-1")), file(["imp26-1"], e("n1"), e("imp26-1"))]) expect(importWorklog(cur, raw, "2026-12-28").ok).toBe(false);
+  });
 });

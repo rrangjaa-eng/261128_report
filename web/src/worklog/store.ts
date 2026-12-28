@@ -4,7 +4,7 @@
 import { changeStored, type Backend } from "../localstore";
 import { emptyWorklog, mergeTodo, newer, readWorklog as readRaw, type Entry, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
-import { FILE_IDS, fixImportedTimes, type FileIds, type PendingLog } from "./importFile";
+import { FILE_IDS, fixImportedTimes, keepTied, type FileIds, type PendingLog } from "./importFile";
 import { keepEarlier } from "./payreview";
 /** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). 2026 일괄 입력분 작성 시각도 바로잡는다(2026-12-11). */
 const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
@@ -60,8 +60,8 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   };
   const paper = later(theirs.paper, mine.paper);
   const payApproved = firstSeen(theirs.payApproved, mine.payApproved), projSeen = firstSeen(theirs.projSeen, mine.projSeen);
-  return { version: 1, entries: byId(theirs.entries, mine.entries, mergeEntry), cases: [], reports: mergeReports(theirs.reports, mine.reports),
-    todos: byId(theirs.todos, mine.todos, mergeTodo), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(projSeen).length ? { projSeen } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(Object.keys(dayOff).length ? { dayOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
+  return keepTied({ version: 1, entries: byId(theirs.entries, mine.entries, mergeEntry), cases: [], reports: mergeReports(theirs.reports, mine.reports),
+    todos: byId(theirs.todos, mine.todos, mergeTodo), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(paper).length ? { paper } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(kindLearn).length ? { kindLearn } : {}), ...(Object.keys(typeLearn).length ? { typeLearn } : {}), ...(Object.keys(roleLearn).length ? { roleLearn } : {}), ...(Object.keys(triggerLearn).length ? { triggerLearn } : {}), ...(Object.keys(stages).length ? { stages } : {}), ...(Object.keys(routineOff).length ? { routineOff } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(theirs.paidSeen || mine.paidSeen ? { paidSeen: firstSeen(theirs.paidSeen, mine.paidSeen) } : {}), ...(Object.keys(projSeen).length ? { projSeen } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(Object.keys(dayOff).length ? { dayOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) });
 }
 
 /** 최신본의 기존 번호는 가져온 줄보다 우선한다. 일반 편집은 기존 수정 시각 비교를 따른다. */

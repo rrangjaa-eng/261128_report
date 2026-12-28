@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { memoryBackend } from "../localstore";
 import { importWorklog } from "./importFile";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
-import { makeWorklogStore } from "./store";
+import { makeWorklogStore, mergeWorklog } from "./store";
 import { syncNextTodos } from "./todos";
 
 const entry = (id: string): Entry => ({ id, date: "2024-02-29", area: "기타", text: id, qty: [], createdAt: "t2", updatedAt: "t2" });
@@ -73,6 +73,16 @@ describe("옛 일괄 입력 줄을 바꾸다가 다른 기기와 부딪힐 때(2
     const db = memoryBackend();
     await makeWorklogStore(db, down).save(swapped());
     expect(live((await makeWorklogStore(db, online(other())).load()).wl)).toEqual(["imp26-1", "new"]);
+  });
+  it("손대지 않은 옛 줄이 담긴 대기본을 늦게 보내도 지운 줄은 되살아나지 않는다", () => {
+    const stale = { ...emptyWorklog(), entries: [old("imp26-1"), old("imp26-2")] };
+    expect(live(mergeWorklog(swapped(), stale))).toEqual(["new"]);
+    expect(live(mergeWorklog(stale, swapped()))).toEqual(["new"]);
+  });
+  it("그 사이 다른 기기에서 할 일과 이어진 옛 줄은 어느 쪽을 먼저 보내도 남는다", () => {
+    const todo = { id: "t1", title: "할 일", createdAt: "t1", updatedAt: "t2", doneOn: "2026-12-28", entryId: "imp26-1" };
+    const tied = { ...emptyWorklog(), entries: [old("imp26-1"), old("imp26-2")], todos: [todo] };
+    for (const m of [mergeWorklog(tied, swapped()), mergeWorklog(swapped(), tied), mergeWorklog(mergeWorklog(tied, swapped()), swapped())]) expect(live(m)).toEqual(["imp26-1", "new"]);
   });
 });
 

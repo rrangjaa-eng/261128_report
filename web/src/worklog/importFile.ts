@@ -54,6 +54,8 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   });
   // 새 줄이 빠진 채 옛 줄만 지워지지 않게, 바꾸는 파일은 하나라도 걸리면 통째로 넣지 않는다.
   if (replaces.length && bad.length) return { ok: false, why: `칸 검사에 걸린 줄이 있어 옛 줄도 바꾸지 않았습니다(${bad.slice(0, 3).map((b) => `${b.id}: ${b.why}`).join(" / ")}${bad.length > 3 ? ` 외 ${cnt(bad.length - 3)}건` : ""}).` };
+  // 새 줄 없이 옛 줄만 지워지지 않게: 새 줄이 없거나 새 줄 id가 바꿀 옛 줄과 같으면 넣지 않는다.
+  if (replaces.length && (!inc.entries.length || inc.entries.some((e) => replaces.includes(e.id)))) return { ok: false, why: "바꿀 줄 목록은 있는데 새 일지가 없거나, 새 일지의 id가 바꿀 옛 일지와 같습니다." };
   const swap = swapOld(current, new Set(replaces));
   const prev = (current as PendingLog)[FILE_IDS];
   const append = (old: Set<string> | undefined, rows: { id: string }[]) => new Set([...(old ?? []), ...rows.map((x) => x.id)]);
@@ -91,8 +93,10 @@ export function fixImportedTimes(wl: Worklog): Worklog {
 // 지운 시각은 지금이 아니라 손대지 않은 줄의 시각 바로 다음(1/1000초 뒤)으로 적는다: 합칠 때 나중에 고친 줄이 남으므로(newer),
 // 손대지 않은 줄은 지운 표시가 이기고 다른 기기에서 그 사이 고친 줄은 고친 쪽이 이긴다.
 const IMP26_OFF_AT = "2026-12-11T12:00:00.001Z";
+/** 살아 있는 할 일과 이어진 일지: 다음 할 일이 나온 일지, 끝내며 쓴 일지, 나눠 한 일지. */
+const tiedIds = (todos: Todo[]) => new Set(todos.filter((t) => !t.deleted).flatMap((t) => [t.fromEntry, t.entryId, ...(t.parts ?? []).map((p) => p.entryId)]));
 function swapOld(wl: Worklog, ids: Set<string>): { entries: Entry[]; off: number; kept: number } {
-  const tied = new Set(wl.todos.filter((t) => !t.deleted).flatMap((t) => [t.fromEntry, t.entryId, ...(t.parts ?? []).map((p) => p.entryId)]));
+  const tied = tiedIds(wl.todos);
   let off = 0, kept = 0;
   const entries = wl.entries.map((e): Entry => {
     if (e.deleted || !ids.has(e.id)) return e;
@@ -101,4 +105,10 @@ function swapOld(wl: Worklog, ids: Set<string>): { entries: Entry[]; off: number
     return { ...e, deleted: true, updatedAt: IMP26_OFF_AT };
   });
   return { entries, off, kept };
+}
+/** 합친 뒤: 바꾸며 지운 옛 줄이 그 사이 다른 기기에서 할 일과 이어졌으면 되살린다(할 일을 이어도 일지의 고친 시각은 바뀌지 않아 합치기만으로는 알 수 없다). */
+export function keepTied(wl: Worklog): Worklog {
+  const tied = tiedIds(wl.todos), back = (e: Entry) => !!e.deleted && imp(e.id) && e.updatedAt === IMP26_OFF_AT && tied.has(e.id);
+  if (!wl.entries.some(back)) return wl;
+  return { ...wl, entries: wl.entries.map((e) => { if (!back(e)) return e; const { deleted: _d, ...rest } = e; return { ...rest, updatedAt: IMP26_BAD_AT }; }) };
 }
