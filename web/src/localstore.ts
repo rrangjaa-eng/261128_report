@@ -41,14 +41,18 @@ export function changeStored(b: Backend, keys: string[], change: Change): Promis
  * 읽기·쓰기가 실패하면 알리고 오류를 넘긴다. 돌려준 값이 새 값이다.
  */
 export async function updateStored<T>(backend: Backend, key: string, read: (v: unknown) => T, apply: (cur: T) => T): Promise<T> {
+  return (await updateStoredAll(backend, [key], (vs) => [read(vs[0])] as [T], ([cur]) => [apply(cur)] as [T]))[0];
+}
+/** updateStored 를 여러 열쇠에 한 번에: 하나라도 못 쓰면 모두 쓰지 않는다. 값은 keys 차례. */
+export async function updateStoredAll<T extends unknown[]>(backend: Backend, keys: string[], read: (vs: unknown[]) => T, apply: (cur: T) => T): Promise<T> {
   let result!: T;
   let readDone = false;
   try {
-    await changeStored(backend, [key], (values) => {
-      const cur = read(values.get(key));
+    await changeStored(backend, keys, (values) => {
+      const cur = read(keys.map((k) => values.get(k)));
       readDone = true;
       result = apply(cur);
-      return new Map([[key, result]]);
+      return new Map(keys.map((k, i) => [k, result[i]]));
     });
     return result;
   } catch (e) {

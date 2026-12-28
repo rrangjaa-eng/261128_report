@@ -513,7 +513,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     async show(captures: Captures) {
       all = captures;
       if (!loaded) {
-        // 못 읽은 값은 알리고(guardedStore), 그 키는 다시 읽힐 때까지 저장하지 않는다 — 빈 값에 한 칸만 넣어 저장하면 나머지가 지워진다.
+        // 못 읽은 값은 알리고(guardedStore), 최소 보유현금은 다시 읽힐 때까지 저장하지 않는다. 나머지는 저장할 때 다시 읽어 고친 칸만 넣는다.
         const v = await settings.get(MIN_CASH, "최소 보유현금"); minCash = typeof v === "number" ? v : null;
         loanDue = readLoanDue(await settings.get(LOAN_DUE_KEY, "차입금 만기"));
         loanState = readLoanState(await settings.get(LOAN_STATE_KEY, "차입금 상환 상태"));
