@@ -85,6 +85,7 @@
 /* 프로젝트: 다른 곳 표(.csh-g) · 전체 표(.csh-p) · 작년 표(.csh-q). 묶음 소계 줄(.ft-gh)은 눌러 접고 편다 */
 .csh-g > thead > tr > th:first-child { width: 280px; }
 .csh-g > thead > tr > th.d { width: 60px; }
+.csh-g > thead > tr > th.n { width: 122px; }
 .csh-p > thead > tr > th:nth-child(n) { width: auto; }
 .csh-p > thead > tr > th:first-child { width: 250px; }
 .csh-p > thead > tr > th.d { width: 58px; }

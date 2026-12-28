@@ -117,7 +117,7 @@ async function withExtension(vp) {
   await step(`보고서에 넣을 항목 · ${vp.name}`, page, log, async (problems) => {
     const at = async () => { await page.evaluate(() => { location.hash = "#report/month"; }); await page.waitForSelector("#report-side li[data-extra]"); await page.waitForTimeout(400); };
     const see = () => page.evaluate(() => ({ items: [...document.querySelectorAll("#report-side li[data-extra]")].map((x) => x.dataset.extra).join(), on: [...document.querySelectorAll("#report-side li[data-extra] > input:checked")].length,
-      heads: [...document.querySelectorAll("#report .report-doc h2")].map((h) => h.textContent), wide: document.documentElement.scrollWidth > innerWidth }));
+      heads: [...document.querySelectorAll("#report .report-doc h2")].map((h) => h.textContent), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth }));
     const has = (s, w) => s.heads.some((h) => /^\d+\. /.test(h) && h.includes(w));
     await at();
     const a = await see();
@@ -172,10 +172,10 @@ async function withExtension(vp) {
       const vis = (el) => !!el && el.getClientRects().length > 0, box = (s) => document.querySelector(s)?.getBoundingClientRect();
       const doc = box("#report .report-doc"), side = box("#report-side");
       return { hash: location.hash, nav: vis(document.querySelector("#report-list .rep-nav")), on: document.querySelector('#report .rv-tabs [aria-pressed="true"]')?.getAttribute("href") ?? null, tabs: document.querySelectorAll("#report .rv-tabs a").length,
-        doc: vis(document.querySelector("#report .report-doc")), rows: document.querySelectorAll("#report-side .rck tr[data-ck]").length, home: document.querySelectorAll("#check-week .rck tr[data-ck]").length, printed: vis(document.querySelector("#report-side .rep-nav")), beside: !!doc && !!side && side.left >= doc.right && side.right <= innerWidth };
+        doc: vis(document.querySelector("#report .report-doc")), rows: document.querySelectorAll("#report-side .rck tr[data-ck]").length, home: document.querySelectorAll("#check-week .rck tr[data-ck]").length, printed: vis(document.querySelector("#report-side .rep-nav")), beside: !!doc && !!side && side.left >= doc.right && side.right <= document.documentElement.clientWidth };
     });
     if (vp.name === "phone") {
-      const h = await page.evaluate(() => ({ next: document.querySelector("#report-list h2")?.textContent ?? "", btn: document.querySelector("#report-list .btn.pri")?.getAttribute("href") ?? "", rows: document.querySelectorAll("#report-list .rck tbody tr").length, wide: document.scrollingElement.scrollWidth - innerWidth }));
+      const h = await page.evaluate(() => ({ next: document.querySelector("#report-list h2")?.textContent ?? "", btn: document.querySelector("#report-list .btn.pri")?.getAttribute("href") ?? "", rows: document.querySelectorAll("#report-list .rck tbody tr").length, wide: document.scrollingElement.scrollWidth - document.documentElement.clientWidth }));
       if (!h.next.startsWith("다음은") || !/^#report\//.test(h.btn) || h.rows !== 6 || h.wide > 1) problems.push(`휴대폰 첫 화면(다음 보고·여섯 줄)이 아님: ${JSON.stringify(h)}`);
     }
     if (vp.name === "phone") { if (s.hash !== "#reports" || !s.nav || s.doc) problems.push(`휴대폰 보고서 메뉴가 목록 한 화면이 아님: ${JSON.stringify(s)}`); return; }
@@ -483,7 +483,7 @@ async function withExtension(vp) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await page.waitForTimeout(300);
     await page.evaluate(() => document.querySelectorAll("details.more").forEach((d) => { d.open = true; }));
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     console.log(`  캡처 ${vp.name} ${hash}: 펼친 뒤 쪽 가로 넘침 ${wide}px`);
     // 본문(main)이 안에서 구르므로 쪽 전체 대신 보이는 참고 칸을 하나씩 찍는다.
     for (const id of await page.evaluate(() => [...document.querySelectorAll("details.more[id], #extget")].filter((e) => visible(e)).map((e) => e.id)))
@@ -507,8 +507,8 @@ async function collectEach(page, log, vp) {
     await page.locator('#sources button[data-collect-bundle="week"]').click(); await page.waitForTimeout(200);
     const week = await page.evaluate(() => window.__collects.at(-1)?.only ?? null);
     if (!week || !week.includes("journal") || !week.includes("card") || week.includes("loans")) problems.push(`매주 묶음이 보낸 단계 ${JSON.stringify(week)}`);
-    const shape = await page.evaluate(() => ({ head: visible(document.querySelector("#sources thead")), wide: document.documentElement.scrollWidth - innerWidth,
-      out: [...document.querySelectorAll("#sources .btn")].filter((b) => visible(b) && b.getBoundingClientRect().right > innerWidth + 1).length,
+    const shape = await page.evaluate(() => ({ head: visible(document.querySelector("#sources thead")), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      out: [...document.querySelectorAll("#sources .btn")].filter((b) => visible(b) && b.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length,
       use: [...document.querySelectorAll('#sources tr[data-x] > td[data-l="쓰는 보고"]')].filter((t) => visible(t) && t.textContent).length }));
     if (shape.out) problems.push(`화면 밖으로 넘친 단추 ${shape.out}개`);
     if (shape.head !== vp.width > 860) problems.push(`머리줄 보임 ${shape.head}`);
@@ -533,7 +533,7 @@ async function checkActs(page, log, vp) {
     await page.evaluate(() => { location.hash = "#data/docs"; });
     await page.waitForFunction(() => /올릴 서류가 9가지/.test(document.querySelector("#docs-sheet")?.textContent ?? ""), null, { timeout: 8000 });
     const pdf = { name: "검사 명부.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 e2e") }, dlg = page.locator("#doc-dialog"), row = page.locator('#docs-sheet tr[data-up="shareholders"]');
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (wide > 0) problems.push(`가로로 ${wide}px 넘침`);
     // 주주명부는 가렸다고 표시해야만 보내진다
     await row.locator("[data-up-pick]").click();
@@ -595,7 +595,7 @@ async function checkActs(page, log, vp) {
     const seen = await page.evaluate(() => { const p = document.querySelector("#upload .tool-msg"), r = p.getBoundingClientRect(), at = document.elementFromPoint(r.left + 10, r.top + r.height / 2); return !!at && p.parentElement.contains(at); });
     if (!seen) problems.push("목록 아래쪽에서 「이 값 더하기」를 누르면 결과 글이 화면에 안 보임");
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}upload_said_${vp.name}.png` });
-    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.scrollingElement.scrollHeight - innerHeight]);
+    const over = await page.evaluate(() => [document.documentElement.scrollWidth - document.documentElement.clientWidth, document.scrollingElement.scrollHeight - innerHeight]);
     if (over[0] > 1 || (vp.width > 860 && over[1] > 2)) problems.push(`넘침 ${over}`);
   });
   await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
@@ -638,7 +638,7 @@ async function checkActs(page, log, vp) {
     if (!(await tl.count())) problems.push("현황 확인할 것에 점검 [보기] 단추가 없음");
     else {
       await tl.click(); await page.waitForSelector("#proof-drawer.open", { timeout: 5000 }); await settled(page, "#proof-drawer");
-      const d = await page.evaluate(() => { const x = [document.querySelector("#proof-drawer.open")].find((e) => e && visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
+      const d = await page.evaluate(() => { const x = [document.querySelector("#proof-drawer.open")].find((e) => e && visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= document.documentElement.clientWidth + 1 }; });
       if (!d.open || !d.rows || !d.inView) problems.push(`[보기] 창: ${JSON.stringify(d)}`);
       await shot("2_look");
       await page.keyboard.press("Escape"); await page.waitForTimeout(150);
@@ -880,7 +880,7 @@ async function projYear(page, log, vp) {
   await step(`손익·프로젝트 · ${vp.name} · 작년 프로젝트`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#results/proj"; }); await page.waitForTimeout(300);
     await page.screenshot({ path: `${OUT}proj_cur_${vp.name}.png` });
-    const cut = await page.evaluate(() => [...document.querySelectorAll("#r-o-proj > header > .cs-seg button")].filter((b) => b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent));
+    const cut = await page.evaluate(() => [...document.querySelectorAll("#r-o-proj > header > .cs-seg button")].filter((b) => b.getBoundingClientRect().right > document.documentElement.clientWidth).map((b) => b.textContent));
     if (cut.length) problems.push(`화면 밖으로 잘린 단추: ${cut.join(", ")}`);
     // 계산서가 다른 곳(2026-12-28): 단추를 누르면 그 표만 보이고 줄이 있다.
     const inv = page.locator('#page-results #r-o-proj button[data-span="inv"]');
@@ -1369,7 +1369,7 @@ async function mgmtHow(page, log, vp) {
       const row = [...document.querySelectorAll("#mgmt .mg-basis table.grid.stack > tbody > tr")].find((x) => x.getClientRects().length);
       row?.insertAdjacentHTML("afterend", `<tr class="mg-how"><td colspan="4"><table class="how-t"><tbody><tr><th>사전견적으로 낸 예산</th><td class="n">10,000,000원</td><td>사전견적 13,000,000원 × 원가율 72.6% = 회사 전체 완료된 프로젝트의 장부 원가 ÷ 장부 매출</td></tr><tr class="sum"><th>= 예산</th><td class="n">10,000,000원</td><td>둘 중 큰 금액</td></tr></tbody></table></td></tr>`);
       const xs = [...document.querySelectorAll("#mgmt .mg-how")].filter((x) => x.getClientRects().length);
-      return { all: xs.length, wide: xs.filter((x) => x.closest(".grid").getBoundingClientRect().right > innerWidth + 1).length, bold: xs.flatMap((x) => [...x.querySelectorAll(".how-t tr:not(.sum) > td")]).filter((x) => +getComputedStyle(x).fontWeight >= 600).length }; });
+      return { all: xs.length, wide: xs.filter((x) => x.closest(".grid").getBoundingClientRect().right > document.documentElement.clientWidth + 1).length, bold: xs.flatMap((x) => [...x.querySelectorAll(".how-t tr:not(.sum) > td")]).filter((x) => +getComputedStyle(x).fontWeight >= 600).length }; });
     if (!n.all) problems.push("계산 방법 줄이 없음");
     if (n.wide) problems.push(`화면보다 넓은 계산 방법 표 ${n.wide}개`);
     if (n.bold) problems.push(`합계가 아닌데 굵은 칸 ${n.bold}개`);
@@ -1455,7 +1455,7 @@ async function editsSide(page, log, vp) {
     if (!(await btn.isVisible())) { problems.push("위 줄에 「고친 곳」 단추가 없음"); return; }
     await btn.click(); await page.waitForTimeout(150);
     const see = () => page.evaluate(() => {
-      const inView = (el) => { const r = el?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1; };
+      const inView = (el) => { const r = el?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= document.documentElement.clientWidth + 1; };
       const box = document.querySelector("#report-side #report-edits"), on = document.querySelectorAll("#report .report-doc .ed-on");
       return { title: inView(box?.querySelector("h2")), rows: box?.querySelectorAll("[data-undo]").length ?? 0, wide: box ? box.scrollWidth - box.clientWidth : -1, on: on.length, onView: inView(on[0]), pressed: box?.querySelectorAll('[aria-pressed="true"]').length ?? 0, doc: document.scrollingElement.scrollHeight - innerHeight };
     });
@@ -1556,7 +1556,7 @@ async function navChecks(page, log, vp) {
     await go("#money/req");
     for (const [k, id] of [["noreq", "nr"], ["noev", "ne"]]) {
       await page.locator(`#r-o-req button[data-span="${k}"]`).click(); await page.waitForTimeout(200);
-      const r = await page.evaluate((id) => ({ rows: [...document.querySelectorAll(`#r-o-req tr[id^="r-${id}-"]`)].filter((x) => x.getClientRects().length).length, none: [...document.querySelectorAll("#r-o-req [data-span-pane] p.meta")].some((x) => x.getClientRects().length && x.textContent.includes("모두 지급 요청이 있습니다")), wide: document.documentElement.scrollWidth > innerWidth + 1 }), id);
+      const r = await page.evaluate((id) => ({ rows: [...document.querySelectorAll(`#r-o-req tr[id^="r-${id}-"]`)].filter((x) => x.getClientRects().length).length, none: [...document.querySelectorAll("#r-o-req [data-span-pane] p.meta")].some((x) => x.getClientRects().length && x.textContent.includes("모두 지급 요청이 있습니다")), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }), id);
       if (!r.rows && !(k === "noreq" && r.none)) problems.push(`${k} 표에 보이는 줄이 없음`);
       if (r.wide) problems.push(`${k} 표가 화면 옆으로 넘침`);
     }
@@ -2164,7 +2164,7 @@ async function prev2Columns(vp) {
       await page.goto(srv.url + "/" + hash);
       await waitReady(page, problems);
       await page.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some((e) => window.visible(e) && (e.innerText.includes(w) || !!e.querySelector(`[data-l*="${w}"]`))), [sel, want], { timeout: 5000 }).catch(() => problems.push(`「${want}」이 보이지 않음`));
-      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (over > 0) problems.push(`가로로 ${over}px 넘침`);
       if (vp.name === "phone") return;
       for (const w of [1000, 1180, vp.width]) {   // 좁은 PC 에서도 머리글이 한 줄(칸 수를 정해 둔 격자)

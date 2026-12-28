@@ -9,24 +9,20 @@
 // 예전 지급 요청 목록은 읽지 않는다: 예전 요청은 모두 끝난 건이고 원가 줄은 이미 분개장 코드로 프로젝트에 붙어 있다.
 import type { Captures } from "../localstore";
 import type { CheckResult } from "./checks";
-import { normDate, type JournalLine, type RawRow } from "./journal";
-import { eventDateOf, parseProjects, planOf, type Project, type ProjectResults } from "./projects";
+import type { JournalLine, RawRow } from "./journal";
+import { parseProjects, planOf, type Project, type ProjectResults } from "./projects";
 import { plSum } from "./profit";
 import { cnt, parseLooseAmount } from "./money";
-import { toIso } from "./util";
 
 export const OLD_SOURCE = "upload_old_projects";
 
-/** 예전 목록 줄 → 지금 인트라넷 프로젝트 줄 모양. 머리글 '행사일▲'·'수익율', 행사일 '시작~끝'은 끝 날짜. */
+/** 예전 목록 줄 → 지금 인트라넷 프로젝트 줄 모양. 머리글 '행사일▲'·'수익율', 행사일 '시작~끝'은 그대로 둔다: 시작·끝은 지금 인트라넷과 같이 projects.ts eventSpanOf 가 읽는다. */
 export function oldProjectRow(r: RawRow): RawRow {
   const out: RawRow = {};
   for (const [k, v] of Object.entries(r)) {
     const key = k.replace(/[▲▼\s]/g, "");
     out[key === "수익율" ? "수익률" : key] = v;
   }
-  // 기간이면 끝나는 날(지금 인트라넷과 같은 함수, projects.ts eventDateOf).
-  const end = normDate(out.행사일) ? null : eventDateOf(out.행사일);
-  if (end) out.행사일 = toIso(end);
   out.pro_num = "";             // 예전 내부번호는 지금 인트라넷 pro_num 과 다른 번호다(겹치지 않게 비움)
   out.대표이사 = "승인완료(예전 인트라넷)"; // 끝난 행사(남은 예산 없음)
   return out;

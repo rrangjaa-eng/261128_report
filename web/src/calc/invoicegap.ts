@@ -5,7 +5,7 @@ import { inGroup, isRevenue } from "./accounts";
 import { parseLooseAmount, isBlank } from "./money";
 import { projectTitle, type JournalLine } from "./journal";
 import { plSum } from "./profit";
-import type { Project, ProjectResults } from "./projects";
+import type { Project } from "./projects";
 import { lineId } from "./util";
 
 export interface InvoiceGapRow {
@@ -14,7 +14,7 @@ export interface InvoiceGapRow {
   listed: boolean;
   /** 인트라넷 계산서 칸. */
   invoiced: number;
-  /** 장부 매출(작년 몫 포함) · 이 코드로 남아 있는 선수금(행사 전 계산서는 매출이 아니라 선수금으로 잡힌다). */
+  /** 장부 매출(앞 해 몫 포함) · 이 코드로 남아 있는 선수금(행사 전 계산서는 매출이 아니라 선수금으로 잡힌다). */
   revenue: number; advance: number;
   /** 장부(매출 + 선수금) − 인트라넷 계산서. */
   diff: number;
@@ -23,11 +23,11 @@ export interface InvoiceGapRow {
 }
 export interface InvoiceGap { /** 차이 큰 순. */ rows: InvoiceGapRow[]; /** 견준 프로젝트 수. */ n: number; /** 계산서 칸을 못 읽어 견주지 못한 코드. */ unread: string[] }
 
-/** lines = 작년 + 올해 분개장(res 가 센 날짜까지).
- *  outside = 지금 목록에 없는 장부 코드도 볼 때: 장부의 해(그 해 전표가 있는 코드만)와 예전 인트라넷 코드(여기 있으면 3월 이전 프로젝트라 뺀다). 예전 목록을 모르면 null(가릴 수 없어 보지 않는다). */
-export function invoiceGap(projects: readonly Project[], res: ProjectResults, lines: readonly JournalLine[], outside: { year: string; old: ReadonlySet<string> } | null = null): InvoiceGap {
-  const revenue = new Map(res.projects.map((r) => [r.code, r.whole.revenue])), book = new Map<string, { advance: number; lines: string[]; last: JournalLine }>();
-  for (const l of lines) {
+/** lines = 받아 둔 분개장 전부(재작년·작년·올해. 해를 넘긴 프로젝트의 첫 계산서부터). to(YYYYMMDD) 뒤로 미리 넣은 전표는 매출도 선수금도 보지 않는다.
+ *  old = 예전 인트라넷 코드. 주면 지금·예전 목록에 모두 없는 장부 코드(to 의 해에 전표가 있는 것만)도 본다. 예전 목록을 모르면 null(3월 이전 프로젝트인지 가릴 수 없어 보지 않는다). */
+export function invoiceGap(projects: readonly Project[], lines: readonly JournalLine[], to: string, old: ReadonlySet<string> | null = null): InvoiceGap {
+  const seen = lines.filter((l) => l.date <= to), revenue = plSum(seen, { secs: ["매출"], key: (x) => x.line.projectCode }), book = new Map<string, { advance: number; lines: string[]; last: JournalLine }>();
+  for (const l of seen) {
     const adv = inGroup(l.account, "advanceReceived");
     if (!l.projectCode || !(adv || isRevenue(l.account))) continue;
     const b = book.get(l.projectCode) ?? book.set(l.projectCode, { advance: 0, lines: [], last: l }).get(l.projectCode)!;
@@ -40,9 +40,7 @@ export function invoiceGap(projects: readonly Project[], res: ProjectResults, li
     const v = isBlank(p.invoicedRaw) ? 0 : parseLooseAmount(p.invoicedRaw), was = by.get(p.code);
     by.set(p.code, { p: was?.p ?? p, invoiced: v === null || was?.invoiced === null ? null : v + (was?.invoiced ?? 0), listed: true });
   }
-  if (outside) for (const [code, b] of book) if (!by.has(code) && !outside.old.has(code) && b.last.date.startsWith(outside.year)) by.set(code, { p: { name: projectTitle(b.last), client: b.last.tradeName }, invoiced: 0, listed: false });
-  // 매출은 프로젝트 결과(res)와 같은 값. res 에 없는 코드(올해 매출·원가 줄이 없고 선수금뿐)만 같은 셈(plSum)으로 더한다.
-  for (const [code, v] of plSum(lines, { secs: ["매출"], key: (x) => (x.line.projectCode && by.has(x.line.projectCode) && !revenue.has(x.line.projectCode) ? x.line.projectCode : null) })) revenue.set(code, v);
+  if (old) for (const [code, b] of book) if (!by.has(code) && !old.has(code) && b.last.date.startsWith(to.slice(0, 4))) by.set(code, { p: { name: projectTitle(b.last), client: b.last.tradeName }, invoiced: 0, listed: false });
   const rows: InvoiceGapRow[] = [], unread: string[] = [];
   for (const [code, { p, invoiced, listed }] of by) {
     if (invoiced === null) { unread.push(code); continue; }

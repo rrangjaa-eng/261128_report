@@ -738,11 +738,11 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const approvalOf = (code: string): string => { const p = projByCode.get(code), o = p ? null : resBy.get(code)?.old;
     return (o ? "예전 인트라넷 · " : "") + (mgmtOf(code) ? "관리팀 승인 끝" : (p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : leadOk(code) ? "팀장 승인" : "팀장 승인 전"); };
   // 인트라넷 계산서 금액과 장부 매출이 다른 곳(사용자 카드 2026-12-28, calc/invoicegap.ts): 견주기만 하고 보고 숫자·이익 차이 판정에는 넣지 않는다.
-  // 인트라넷 칸은 지금 값뿐이라 지난 보고에서는 비교하지 않는다. 장부 줄은 res 가 센 것과 같은 작년 + 올해 전표.
+  // 인트라넷 칸은 지금 값뿐이라 지난 보고에서는 비교하지 않는다. 장부 줄은 재작년부터 plEnd 까지 넣은 전표.
   const inv = past || !projects.length ? null : reuse("invoiceGap", () => { const old = oldProjectRows(c);
-    return invoiceGap(projects, res, bothYears, old && { year: asOf.slice(0, 4), old: new Set(parseProjects(old).items.map((p) => p.code)) }); });
+    return { ...invoiceGap(projects, [...(prev2.lines ?? []), ...bothYears], plEnd, old && new Set(parseProjects(old).items.map((p) => p.code))), noOld: !old }; });
   for (const r of inv?.rows ?? []) evSigned(`bill-${rid(r.code)}`, r.lines, -1);
-  const invoiceGapOut = inv && { n: inv.n, unread: inv.unread, noPrev: prev.lines === null, rows: inv.rows.map(({ lines: _lines, ...r }) => ({ id: rid(r.code), ...r, ...eventDay(r.code), approval: r.listed ? approvalOf(r.code) : "" })) };
+  const invoiceGapOut = inv && { n: inv.n, unread: inv.unread, noPrev: prev.lines === null, noOld: inv.noOld, rows: inv.rows.map(({ lines: _lines, ...r }) => ({ id: rid(r.code), ...r, ...eventDay(r.code), ...startDay(r.code), approval: r.listed ? approvalOf(r.code) : "" })) };
   const profitGapOut = gap && gapKept ? {
     excluded: { ...(({ n, diffN, iProfit, bProfit }) => ({ n, diffN, iProfit, bProfit }))(gapTotals(gapOut)), rows: gapOut.map((r) => ({ id: rid(r.code), iProfit: r.iProfit, diff: r.diff })) },
     rows: gapKept.rows.map((g) => ({

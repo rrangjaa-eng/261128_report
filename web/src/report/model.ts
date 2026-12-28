@@ -196,8 +196,8 @@ export interface ProfitGapModel {
 
 /** 계산서가 다른 곳. diff = 장부(매출 + 선수금) − 인트라넷 계산서. 근거 전표는 evidence[`bill-${id}`]. */
 export interface InvoiceGapModel {
-  rows: { id: string; code: string; name: string; client: string; /** 인트라넷 목록에 있음(false = 장부에만 있는 코드) */ listed: boolean; invoiced: Won; revenue: Won; advance: Won; diff: Won; event?: string; approval: string }[];
-  /** 견준 프로젝트 수. */ n: number; /** 계산서 칸을 못 읽어 견주지 못한 코드. */ unread: string[]; /** 작년 분개장이 없어 작년에 낸 계산서가 장부 쪽에 없다. */ noPrev: boolean;
+  rows: { id: string; code: string; name: string; client: string; /** 인트라넷 목록에 있음(false = 장부에만 있는 코드) */ listed: boolean; invoiced: Won; revenue: Won; advance: Won; diff: Won; event?: string; /** 여러 날 행사의 시작하는 날 */ eventStart?: string; approval: string }[];
+  /** 견준 프로젝트 수. */ n: number; /** 계산서 칸을 못 읽어 견주지 못한 코드. */ unread: string[]; /** 작년 분개장이 없어 작년에 낸 계산서가 장부 쪽에 없다. */ noPrev: boolean; /** 예전 인트라넷 파일이 없어 장부에만 있는 코드는 견주지 못했다. */ noOld: boolean;
 }
 
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { invoiceGap } from "./invoicegap";
-import { parseProjects, projectResults } from "./projects";
+import { parseProjects } from "./projects";
 import { lineId } from "./util";
 import type { JournalLine } from "./journal";
 
@@ -14,7 +14,7 @@ const L = (kind: "rev" | "adv" | "cost", code: string | null, amt: number, date 
 const P = (code: string, 계산서: string, 행사일 = "2026-10-01", 클라이언트 = "가상거래처") => ({ 행사명: `[${code}] 행사 ${code}`, 클라이언트, 행사일, 계산서, 견적금액: "1,000", 실행가: "500" });
 const run = (ps: Record<string, string>[], lines: JournalLine[], prev: JournalLine[] = [], old: string[] | null = null) => {
   const { items } = parseProjects(ps);
-  return invoiceGap(items, projectResults(lines, items, [], "20261130", prev), [...prev, ...lines], old && { year: "2026", old: new Set(old) });
+  return invoiceGap(items, [...prev, ...lines], "20261231", old && new Set(old));
 };
 
 describe("인트라넷 계산서 금액과 장부 매출이 다른 프로젝트", () => {
@@ -36,6 +36,16 @@ describe("인트라넷 계산서 금액과 장부 매출이 다른 프로젝트"
   });
   it("해를 넘긴 프로젝트는 작년 장부 매출도 더한다", () => {
     expect(run([P("A", "900")], [L("rev", "A", 400)], [L("rev", "A", 500, "20251220")]).rows).toEqual([]);
+  });
+  it("세 해에 걸친 프로젝트도 첫해 매출과 선수금부터 센다(2028년에 보아도 맞다)", () => {
+    const at = (ls: JournalLine[]) => invoiceGap(parseProjects([P("A", "900")]).items, ls, "20281231", null).rows;
+    expect(at([L("rev", "A", 200, "20261220"), L("rev", "A", 500, "20270301"), L("rev", "A", 200, "20280110")])).toEqual([]);
+    expect(at([L("adv", "A", 900, "20261220"), L("adv", "A", -900, "20270301"), L("rev", "A", 900, "20270301")])).toEqual([]);
+  });
+  it("끝 날 뒤로 미리 넣은 전표는 매출도 선수금도 근거도 세지 않는다", () => {
+    const ls = [L("adv", "A", 900, "20261220"), L("adv", "A", -900, "20270105"), L("rev", "A", 900, "20270105")];
+    expect(run([P("A", "900")], ls).rows).toEqual([]);
+    expect(run([P("A", "0")], ls).rows.map((r) => [r.advance, r.revenue, r.lines.length])).toEqual([[900, 0, 1]]);
   });
   it("근거 전표는 매출과 선수금 줄뿐이고 합이 장부 금액과 같다", () => {
     const ls = [L("rev", "A", 400), L("rev", "A", -100), L("adv", "A", 50), L("cost", "A", 77), L("rev", "B", 9)], r = run([P("A", "900")], ls).rows[0]!;

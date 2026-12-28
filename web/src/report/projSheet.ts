@@ -13,7 +13,7 @@ import { payLabel } from "../calc/payreq";
 import { amt, cnt, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
 import { askWhy, howBox, howSrc, howTable, type How, say, howRows, sayHtml } from "../calc/how";
 import { REOPENED } from "../calc/judge";
-import { heldBy } from "../calc/freshness";
+import { heldBy, type JudgeKind } from "../calc/freshness";
 import { GAP_CAUSES, gapTotals } from "../calc/profitgap";
 import { gapRows } from "../summary";
 
@@ -45,11 +45,11 @@ const GAP_HOW: How = [
 /** 계산서가 다른 곳의 계산 방법. */
 const INV_HOW: How = [
   ["인트라넷 계산서", "인트라넷 프로젝트 목록의 「계산서」 칸", "비어 있으면 0원. 대어 보는 값으로만 쓰고 보고 숫자에는 반영하지 않음"],
-  ["장부 매출", "이 프로젝트 코드가 붙은 매출 전표", "작년분 포함"],
+  ["장부 매출", "이 프로젝트 코드가 붙은 매출 전표", "받아 둔 재작년·작년 장부 포함"],
   ["장부 선수금", "이 프로젝트 코드로 남아 있는 선수금", "행사 전에 먼저 낸 계산서는 매출이 아니라 선수금으로 잡힘"],
   ["= 차이", "장부 매출 + 장부 선수금 − 인트라넷 계산서", "−면 장부가 적음"],
-  ["비교한 곳", "인트라넷 목록의 모든 프로젝트", "행사 시작 전과 팀장 승인 전도 포함. 올해 장부에만 있고 지금·예전 목록에 없는 코드도 포함"],
-  ["거래처 소계", "거래처로 묶어 소계가 0원이면 코드만 서로 바뀐 것"],
+  ["비교한 곳", "인트라넷 목록의 모든 프로젝트", "행사 시작 전과 팀장 승인 전도 포함. 예전 인트라넷 파일이 있으면 올해 장부에만 있는 코드도 포함"],
+  ["거래처 소계", "거래처로 묶어 소계가 0원이면 코드만 서로 바뀌었을 수 있음"],
 ];
 
 /** 팀 목표 두 칸의 뜻과 쓰는 곳. */
@@ -148,6 +148,9 @@ function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
 <tfoot><tr class="sum"><td>이익이 다른 곳<small><span data-ft-n></span>곳</small></td><td></td>${sums}</tr>${same.length ? fixed("이익이 맞는 곳", same) : ""}${fixed("비교한 곳 모두", g.rows)}</tfoot></table>`)}</div>`;
 }
 
+/** 기대는 자료가 오래됐거나 일부만 왔으면 판단을 미룬 까닭(calc/freshness.ts). 비면 판단한다. 두 표가 함께 쓴다. */
+const heldSay = (kind: JudgeKind, m: ReportModel): string => { const h = heldBy(kind, m.holds ?? []); return h.length ? `${h.map((x) => `${x.name} ${x.state}`).join(", ")}라 판단을 미뤘습니다. 자료를 다시 받으면 판단합니다.` : ""; };
+
 // ───────── 계산서가 다른 곳 ─────────
 
 type InvRow = InvoiceGapModel["rows"][number];
@@ -155,16 +158,18 @@ type InvRow = InvoiceGapModel["rows"][number];
 const INV_ODD = 100;
 const INV_GROUPS = { less: "1|장부가 적은 곳", more: "2|장부가 많은 곳", odd: "3|끝수만 다른 곳" } as const;
 const invGroup = (r: InvRow): keyof typeof INV_GROUPS => (Math.abs(r.diff) <= INV_ODD ? "odd" : r.diff < 0 ? "less" : "more");
-const invAsk = (r: InvRow): string => (invGroup(r) === "odd" ? "끝수 차이입니다."
+/** 확인할 것. 까닭은 모르므로 볼 곳만 적는다. ev = 근거 전표가 있음(합이 0원인 것과 전표가 없는 것은 다르다). */
+const invAsk = (r: InvRow, ev: boolean): string => (invGroup(r) === "odd" ? "끝수 차이입니다."
   : !r.listed ? "인트라넷 목록에 없는 코드입니다. 전표에 적은 코드가 맞는지 봅니다."
-  : r.diff > 0 ? "다른 프로젝트 전표가 이 코드로 들어왔는지 봅니다."
+  : r.diff > 0 ? "다른 프로젝트 전표가 이 코드로 들어왔는지, 인트라넷 「계산서」 칸이 덜 적혔는지 봅니다."
+  : ev && !r.revenue && !r.advance ? "이 코드의 전표가 서로 지워져 0원입니다. 취소한 계산서가 인트라넷에 남았는지 봅니다."
   : !r.revenue && !r.advance ? "이 코드로 잡힌 매출과 선수금이 없습니다. 전표에 다른 코드가 붙었는지 봅니다."
-  : "매출 전표에 코드가 빠졌는지, 다른 코드가 붙었는지 봅니다.");
+  : "매출 전표에 코드가 빠졌는지, 다른 코드가 붙었는지, 인트라넷 「계산서」 칸이 맞는지 봅니다.");
 
-function invTable(m: ReportModel, g: InvoiceGapModel): string {
+function invTable(m: ReportModel, g: InvoiceGapModel, held: boolean): string {
   const cols = 7, n = (k: keyof typeof INV_GROUPS) => g.rows.filter((r) => invGroup(r) === k).length;
   const rows = g.rows.map((r) => {
-    const x = `bill-${esc(r.id)}`, k = invGroup(r), early = !!r.event && r.event > m.asOf, ask = invAsk(r), state = [early ? "행사 시작 전" : "", r.approval].filter(Boolean).join(" · "), ev = evRow(m, `bill-${r.id}`, 1);
+    const x = `bill-${esc(r.id)}`, k = invGroup(r), start = r.eventStart ?? r.event, early = !!start && start > m.asOf, ask = held ? "" : invAsk(r, !!m.evidence[`bill-${r.id}`]?.length), state = [early ? "행사 시작 전" : "", r.approval].filter(Boolean).join(" · "), ev = evRow(m, `bill-${r.id}`, 1);
     const attrs = ` id="r-${x}" data-code="${esc(r.code)}"${ftAttrs({ k: [k], q: `${r.name} ${r.code} ${r.client} ${state} ${ask}`,
       s: { name: r.name, ev: r.event ?? null, inv: r.invoiced, rev: r.revenue, adv: r.advance, diff: r.diff, abs: Math.abs(r.diff) }, by: { way: INV_GROUPS[k], client: clientKey(r.client) } })}`;
     const body = `<p>${esc([r.code, r.client, state].filter(Boolean).join(" · "))}</p>
@@ -182,10 +187,12 @@ function invTable(m: ReportModel, g: InvoiceGapModel): string {
 function invSpan(m: ReportModel): Span[] {
   const g = m.invoiceGap;
   if (!g) return [];
-  const lead = [g.rows.length ? `비교한 ${cnt(g.n)}곳 가운데 ${cnt(g.rows.length)}곳은 인트라넷 계산서와 장부 금액이 다릅니다.` : g.n ? `비교한 ${cnt(g.n)}곳은 모두 맞습니다.` : g.unread.length ? "" : "비교할 프로젝트가 없습니다.",
+  const wait = heldSay("invoice", m);
+  const lead = [wait || (g.rows.length ? `비교한 ${cnt(g.n)}곳 가운데 ${cnt(g.rows.length)}곳은 인트라넷 계산서와 장부 금액이 다릅니다.` : g.n ? `비교한 ${cnt(g.n)}곳은 모두 맞습니다.` : g.unread.length ? "" : "비교할 프로젝트가 없습니다."),
     g.noPrev ? "작년 분개장이 없어 작년에 낸 계산서는 장부에 없는 것으로 보일 수 있습니다." : "",
+    g.noOld ? "예전 인트라넷 프로젝트 파일이 없어 장부에만 있는 코드는 비교하지 못했습니다." : "",
     g.unread.length ? `계산서 칸을 못 읽은 ${cnt(g.unread.length)}곳(${g.unread.join(", ")})은 비교하지 못했습니다.` : ""].filter(Boolean).join("\n");
-  return [{ k: "inv", name: "계산서가 다른 곳", title: "인트라넷 계산서와 장부 매출이 다른 프로젝트", lead, html: g.rows.length ? invTable(m, g) : "" }];
+  return [{ k: "inv", name: "계산서가 다른 곳", title: "인트라넷 계산서와 장부 매출이 다른 프로젝트", lead, html: g.rows.length ? invTable(m, g, !!wait) : "" }];
 }
 
 // ───────── 전체 표 ─────────
@@ -291,9 +298,9 @@ ${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c
 
 /** rep = 지금 낼 월간 보고의 모델(이익이 다른 곳), m = 본인 모델(전체 표·작년 표·아래 목록). */
 export function renderProj(rep: ReportModel, m: ReportModel): string {
-  const g = rep.profitGap, held = heldBy("gap", rep.holds ?? []), diffN = g ? gapTotals(g.rows).diffN : 0, left = gapRows(g).length, fix = g?.rows.filter((r) => r.diff && gapGroup(r).k === "fix").length ?? 0;
+  const g = rep.profitGap, wait = heldSay("gap", rep), diffN = g ? gapTotals(g.rows).diffN : 0, left = gapRows(g).length, fix = g?.rows.filter((r) => r.diff && gapGroup(r).k === "fix").length ?? 0;
   const lead = !g ? "분개장과 인트라넷 프로젝트 목록을 수집하면 나옵니다."
-    : held.length ? `${held.map((h) => `${h.name} ${h.state}`).join(", ")}라 판단을 미뤘습니다. 자료를 다시 받으면 판단합니다.`
+    : wait ? wait
     : !diffN ? "비교한 곳은 모두 이익이 맞습니다."
     : `이익이 다른 ${cnt(diffN)}곳 가운데 확인이 안 끝난 것은 ${cnt(left)}곳입니다.${fix ? `\n노란 줄 ${cnt(fix)}곳은 고치면 맞춰집니다.` : "\n고칠 것은 없습니다."}`;
   const bad = g && !g.balanced ? "\n원인별 합이 차이와 어긋난 줄이 있습니다." : "", n = shownProjects(m.projects).length;
