@@ -1,13 +1,15 @@
 // 자금계획 등록(사용자 카드 2026-12-28 「등록한 건 모두 세기」): 새로 등록한 줄과 예정일을 바꾼 줄을 자료를 받아 처음 확인한 날로 센다. 테스트용 가상 자료.
 import { describe, expect, it } from "vitest";
 import type { PlanLog, PlanLogLine } from "../calc/planchanges";
-import { batchOf, KIND_TYPE } from "./batch";
+import { isoAddDays } from "../calc/util";
+import { batchOf, KIND_TYPE, matched } from "./batch";
 import { askHtml, askRows } from "./dayPart";
 import { addDraft, attachDraft, draftsOf } from "./drafts";
 import { DUTY_OF, guessRole } from "./duty";
 import { emptyWorklog, type Entry, type Worklog } from "./model";
 import { planEntries } from "./planentry";
 import { rolePage } from "./rolepage";
+import { mergeWorklog } from "./store";
 import { guessType } from "./worktype";
 
 const D = "2027-01-05", T = "2027-01-06", NOW = "2027-01-06T01:00:00.000Z";
@@ -71,5 +73,22 @@ describe("업무 보고", () => {
     const w = attachDraft(w0, d, "e1", NOW);
     expect(drafts(w)).toEqual([]);
     expect(page(w).duties.reduce((n, x) => n + x.acts, 0)).toBe(3);
+  });
+  const acts = (w: Worklog, from = D, to = D) => page(w, from, to).duties.reduce((n, x) => n + x.acts, 0);
+  it("넣은 일지의 날짜를 고치면 고친 날 보고에서 그 건수 그대로 센다", () => {
+    const wl = addDraft(emptyWorklog(), drafts(emptyWorklog())[0]!, NOW), next = isoAddDays(D, 1);
+    const moved = { ...wl, entries: wl.entries.map((e) => ({ ...e, date: next })) };
+    expect(acts(moved)).toBe(0);
+    expect(acts(moved, next, next)).toBe(3);
+    expect(page(moved, next, next).done[0]!.how).toContain("자금계획 3건 등록");
+    expect(acts(moved, D, next)).toBe(3);
+  });
+  it("두 기기에서 같은 등록을 따로 넣고 붙였어도 한 번만 센다", () => {
+    const e: Entry = { id: "e1", kind: "정기", date: D, area: "자금·지급", text: "자금계획 정리", qty: [], createdAt: NOW, updatedAt: NOW };
+    const w0 = { ...emptyWorklog(), entries: [e] }, d = drafts(w0)[0]!;
+    const both = mergeWorklog(addDraft(w0, d, NOW), attachDraft(w0, d, "e1", "2099-01-01T00:00:00.000Z"));
+    expect(both.entries).toHaveLength(2);
+    const b = batchOf("자금계획 등록", undefined, both.entries, D, D, () => false);
+    expect(both.entries.reduce((n, x) => n + matched(b, x.id), 0)).toBe(3);
   });
 });

@@ -129,11 +129,18 @@ describe("서버가 기록을 끝까지 못 채웠을 때(사후 검토 2026-12-
 describe("줄 기록은 한 번 받아 함께 쓴다", () => {
   it("동시에 물으면 한 번만 받고, 5분 안에는 받은 것을, 새로 달라면 다시 받는다", async () => {
     let n = 0;
-    const src = planLogSource(async () => { n++; return { log: null, error: `${n}` }; });
+    const src = planLogSource(async () => ({ log: { version: 1, from: null, at: `${++n}`, last: "", lines: {} } }));
     expect(src.has()).toBe(false);
     const [a, b] = await Promise.all([src.get(), src.get()]);
-    expect([a.error, b.error, n, src.has()]).toEqual(["1", "1", 1, true]);
-    expect((await src.get()).error).toBe("1");
-    expect((await src.get(true)).error).toBe("2");
+    expect([a.log?.at, b.log?.at, n, src.has()]).toEqual(["1", "1", 1, true]);
+    expect((await src.get()).log?.at).toBe("1");
+    expect((await src.get(true)).log?.at).toBe("2");
+  });
+  it("못 받았거나 끝까지 못 채운 것은 두고 쓰지 않는다: 다시 물으면 다시 받는다", async () => {
+    let n = 0;
+    const src = planLogSource(async () => { n++; return { log: null, error: `${n}` }; });
+    const [a, b] = await Promise.all([src.get(), src.get()]);
+    expect([a.error, b.error]).toEqual(["1", "1"]);
+    expect((await src.get()).error).toBe("2");
   });
 });

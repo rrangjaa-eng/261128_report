@@ -114,8 +114,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   async function loadPlans() {
     if (!location.hash.startsWith("#log")) return;
     if (!opts.planLog) return;
-    const { log } = await opts.planLog.get(), was = planBad;
-    planBad = !log;
+    const { log, error } = await opts.planLog.get(), was = planBad;
+    planBad = !log || !!error;   // 끝까지 못 채운 기록도 알린다
     if (log && log !== plansOf) { plansOf = log; plans = planEntries(log); } else if (planBad === was) return;
     showAsks();
   }

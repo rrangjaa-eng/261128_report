@@ -17,13 +17,13 @@ export const fetchPlanLog: LogFetch = async () => {
   } catch { return { log: null, error: "행 기록을 받지 못했습니다(연결)" }; }
 };
 
-export interface PlanLogSource { /** 받은 지 5분이 안 됐으면 그것을, fresh 면 새로 받는다. 받는 중이면 그것을 함께 기다린다. */ get(fresh?: boolean): Promise<PlanLogRead>; /** 한 번이라도 받았나. */ has(): boolean }
+export interface PlanLogSource { /** 받은 지 5분이 안 됐으면 그것을, fresh 거나 앞서 못 받았으면(끝까지 못 채운 것 포함) 새로 받는다. 받는 중이면 그것을 함께 기다린다. */ get(fresh?: boolean): Promise<PlanLogRead>; /** 한 번이라도 받았나. */ has(): boolean }
 export function planLogSource(fetchLog: LogFetch = fetchPlanLog): PlanLogSource {
   let got: { r: PlanLogRead; t: number } | null = null, wait: Promise<PlanLogRead> | null = null;
   return {
     has: () => !!got,
     get(fresh = false) {
-      if (got && !fresh && Date.now() - got.t <= 5 * 60_000) return Promise.resolve(got.r);
+      if (got && !got.r.error && !fresh && Date.now() - got.t <= 5 * 60_000) return Promise.resolve(got.r);
       return (wait ??= fetchLog().then((r) => { got = { r, t: Date.now() }; return r; }).finally(() => { wait = null; }));
     },
   };
