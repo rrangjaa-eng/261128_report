@@ -207,17 +207,19 @@ export function closeYearMismatch(year, rows) {
  * 0.9.6: 인사 화면 네 개(원천세 신고서를 채울 만큼만). 화면 주소는 #/smarta/humanresource/번호.
  * fill "earners": 귀속년월 1~12월·소득자 전체를 고른 뒤 [조회](사업·기타소득조회). earnerKey: 그 조회 요청에서 고른 소득자가 실리는 칸
  * (2026-12-17 실제 요청 기록 — 사업 cd_buemp, 기타 cd_etemps). 받는 쪽은 이 칸이 비면(0명) 그해를 받지 않는다. tab: 그 탭을 누르면 목록이 온다(원천세신고 「신고리스트」).
+ * open: 화면을 열면 자료가 한 번 오고 [조회]를 누르지 않는다(사원등록).
  * 소득자별근로소득원천징수부(사원을 한 줄씩 눌러야 함)는 받지 않는다: 근로 소득세는 장부 예수금에서 사업·기타 몫을 빼서 본다.
  */
 export const HR_SCREENS = {
   payroll: { code: "SWSA0105", source: "wehago_payroll", label: "위하고 급여 달별 합계" },
+  staff: { code: "SWPM0108", source: "wehago_staff", label: "위하고 사원별 공제 조건", open: true },
   biz_income: { code: "SWBU0103", source: "wehago_biz_income", label: "위하고 사업소득 달별 합계", fill: "earners", earnerKey: "cd_buemp" },
   other_income: { code: "SWET0107", source: "wehago_other_income", label: "위하고 기타소득 달별 합계", fill: "earners", earnerKey: "cd_etemps" },
   wht_filings: { code: "SWTA0101", source: "wehago_wht_filings", label: "위하고 원천세 신고 목록", tab: "신고리스트" },
 };
-/** 인사 화면을 받을 해: 올해. 1~3월에는 작년도(1월 반기 신고·3월 결산이 작년 몫이라). */
+/** 인사 화면을 받을 해: 올해. 1~3월에는 작년도(1월 반기 신고·3월 결산이 작년 몫이라). 사원등록(staff)은 해와 상관없는 목록 하나라 올해만. */
 /** 0.9.11: 급여 달별 합계(payroll)만은 늘 작년도 받는다 — 통합고용 세액공제가 작년 월평균 인원과 올해를 견주기 때문(달별 인원만, 이름·번호 없음). */
-export const hrYears = (now, id) => { const { y, m } = seoulParts(now); return m <= 3 || id === "payroll" ? [y, y - 1] : [y]; };
+export const hrYears = (now, id) => { const { y, m } = seoulParts(now); return id !== "staff" && (m <= 3 || id === "payroll") ? [y, y - 1] : [y]; };
 
 /** 「지금 모으기」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
 export const STEPS = [
@@ -232,6 +234,7 @@ export const STEPS = [
   { id: "journal_prev", label: "위하고 작년 분개장", wehago: true },
   { id: "plan", label: "위하고 자금계획", wehago: true },
   { id: "payroll", label: HR_SCREENS.payroll.label, wehago: true },
+  { id: "staff", label: HR_SCREENS.staff.label, wehago: true },
   { id: "biz_income", label: HR_SCREENS.biz_income.label, wehago: true },
   { id: "other_income", label: HR_SCREENS.other_income.label, wehago: true },
   { id: "wht_filings", label: HR_SCREENS.wht_filings.label, wehago: true },

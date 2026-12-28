@@ -17,18 +17,27 @@ let openingAccts = [];
 let seq = 0;
 const page = Math.random().toString(36).slice(2, 10);   // 이 화면 표(다시 읽히면 번호가 1부터라 배경이 화면마다 센다)
 
+// 사원등록처럼 열리는 순간 한 번만 오는 응답: 「지금 모으기」의 부탁보다 먼저 올 수 있어 줄인 판정만 이 화면에 잠깐 들고 있다가 부탁을 받으면 넘긴다.
+const OPEN_ONCE = Object.values(HR_SCREENS).filter((d) => d.open).map((d) => d.source);
+let early = null;
 window.addEventListener("message", (e) => {
   const m = e.data;
   if (e.source !== window || !m || m.__r261128 !== 1 || typeof m.url !== "string" || typeof m.text !== "string") return;
   let source = wehagoSourceOf(m.url);
   if (!source) return;
-  if (AUTO_ONLY_SOURCES.includes(source) && !auto) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
+  const once = OPEN_ONCE.includes(source) && !auto;
+  if (AUTO_ONLY_SOURCES.includes(source) && !auto && !once) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
   // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 받는다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
   if (source === "wehago_opening_trade" && openingPhase !== "detail") return;
   if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
+  if (once) { early = c; return; }
+  handOver(c, m);
+});
+function handOver(c, m) {
+  const { source, rows } = c;
   if (source === "wehago_opening_trade") c.acct = openingAccountOf(c.key, rows, openingAccts);
   if (auto) recent.push(c);
   // 사업·기타소득 등 인사 화면(묶음 6): 요청의 값 이름과 목록 개수만 남긴다(소득자를 몇 명 골라 조회했는지 보려고, 값은 남기지 않음).
@@ -46,7 +55,7 @@ window.addEventListener("message", (e) => {
   c.seq = ++seq;
   c.page = page;
   chrome.runtime.sendMessage(c);
-});
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -492,6 +501,11 @@ async function queryHr(m, ms) {
     auto = true;
     t.click();
     r = await queryScreen(m.source, ms, false);
+  } else if (m.open) {
+    const waiting = queryScreen(m.source, ms, false);   // 받은 것 비우고 auto 를 켠 다음에 먼저 온 것을 넘긴다
+    if (early?.source === m.source) handOver({ ...early, auto: true }, {});
+    early = null;
+    r = await waiting;
   } else {
     if (m.fill === "earners") await fillEarners();
     r = await queryScreen(m.source, ms);

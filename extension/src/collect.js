@@ -334,7 +334,7 @@ export function makeCollector({ replaceSources: save }) {
     for (const year of hrYears(now, id)) {
       const url = year === seoulYear(now) ? yearScreenUrl(src.url, def.code, year, "humanresource") : smartaScreenUrl(src.url, def.code, year, "humanresource");
       if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
-      const { got, r, short } = await queryYearScreen(url, { type: "queryHr", source: def.source, ms: SCREEN_MS, fill: def.fill || "", tab: def.tab || "" });
+      const { got, r, short } = await queryYearScreen(url, { type: "queryHr", source: def.source, ms: SCREEN_MS, fill: def.fill || "", tab: def.tab || "", open: !!def.open });
       // 해마다 따로 실패한다(settleYears): 한 해를 못 받아도 받은 해는 저장하고, 못 받은 해는 예전 조각을 그대로 두며 단계는 「일부 못 함」.
       // 0.9.11·제안서 2차 5-2 5번은 작년만, 연도 넘어갈 때 점검 「마」(2026-12-17)는 올해도(1월에 새해 화면이 아직 안 열려도 작년 급여 합계는 받게).
       const fail = (error) => results.push({ year, error });
@@ -343,14 +343,14 @@ export function makeCollector({ replaceSources: save }) {
       if (r?.year && r.year !== String(year)) { fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`); continue; }
       // 마지막 조회(조건을 고른 뒤 누른 것). 소득자를 고르는 화면은 소득자가 실린 마지막 응답(뒤늦게 온 다른 응답 하나로 그해를 버리지 않게).
       const m = (def.earnerKey && got.filter((x) => x.earners > 0).at(-1)) || got.at(-1);
-      if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
+      if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 읽지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
       // 묶음 6-2: 소득자를 고르는 화면은 요청에 소득자가 실렸는지로 확인한다(머리줄 체크를 누른 것만 믿지 않음). 0명이면 그해는 받지 않는다.
       if (def.earnerKey && !(m.earners > 0)) { fail("소득자를 고르지 못한 채 조회되어(요청에 소득자 0명) 받지 않았습니다"); continue; }
       // 요청모양(묶음 6): 값 이름과 목록 개수만(값·이름은 남기지 않음).
       results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "", ...(def.earnerKey ? { 고른소득자수: m.earners } : {}), ...(m.shape ? { 요청모양: m.shape } : {}) } } });
     }
     const note = await saveYears(s, def.source, results, old, () => true);
-    s.note = `${note} · 달별 합계만(이름·번호 저장 안 함)`;
+    s.note = `${note} · ${id === "staff" ? "사원 코드별 판정만(이름·주민번호·생년월일" : "달별 합계만(이름·번호"} 저장 안 함)`;
   }
 
   // 결산 화면(0.10.0): 재무상태표·이익잉여금처분계산서. 해마다 기수를 바꾼 주소로 열고 [조회]만 누른다. 조각 열쇠 year=그해.
@@ -687,6 +687,7 @@ export function makeCollector({ replaceSources: save }) {
       journal_prev: (s, src) => journalPrev(s, src),
       plan: (s, src) => plan(s, src),
       payroll: (s, src) => hr(s, src, "payroll"),
+      staff: (s, src) => hr(s, src, "staff"),
       biz_income: (s, src) => hr(s, src, "biz_income"),
       other_income: (s, src) => hr(s, src, "other_income"),
       wht_filings: (s, src) => hr(s, src, "wht_filings"),
