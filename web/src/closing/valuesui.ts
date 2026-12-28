@@ -120,8 +120,9 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
       for (const [k, v] of Object.entries(store)) { old.push([k, await host.getStore(k)]); await host.setStore(k, v ?? null); }
       await host.save(year, change);
     } catch {
-      for (const [k, v] of old) await host.setStore(k, v ?? null).catch(() => {});
-      toast("저장하지 못했습니다. 새로고침한 뒤 다시 해 주세요.");
+      let half = false;   // 앞 값으로 돌리지도 못함: 일부만 저장된 채다
+      for (const [k, v] of old) { try { await host.setStore(k, v ?? null); } catch { half = true; } }
+      toast(half ? "일부만 저장됐습니다. 새로고침한 뒤 정한 값을 확인해 주세요." : "저장하지 못했습니다. 새로고침한 뒤 다시 해 주세요.");
       return false;
     }
     await released();
