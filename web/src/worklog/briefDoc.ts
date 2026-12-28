@@ -14,14 +14,14 @@ import type { Entry } from "./model";
 import { fitPick, linesOf, type Metric } from "./pagefit";
 import { kindText, monthsText, nonOpByRemark, remarkHead, type Facts, type KindCount } from "./periodFacts";
 import type { RolePage } from "./rolepage";
-import { goingTable, mainTable, statusAndGoing, type MainRow } from "./sheet";
+import { goingTable, mainHeight, mainTable, statusAndGoing, type MainRow } from "./sheet";
 
 export interface BriefInput {
   kind: "month" | "year"; start: string; end: string;
   title: string; no: string; written: string; period: string; who: string; dept?: string; dayOff: string; draft: boolean;
   facts: Facts; page: RolePage; ledger: Ledger | null;
   live: Live | null; sure: boolean;                                  // sure = 초안을 확인함(표시 없이)
-  mainRows: (room: number, skip: ReadonlySet<string>) => MainRow[];  // 자동으로 고른 주요 업무: 높이 room 만큼, skip 에 든 일지는 빼고
+  mainRows: (room: number, skip: ReadonlySet<string>, only?: boolean) => MainRow[];  // 주요 업무: 높이 room 만큼(직접 고른 업무 먼저, 남는 자리는 자동), skip 에 든 일지는 빼고. only = 직접 고른 업무만 모두
 }
 
 /** 쪽마다 쓸 수 있는 높이(px)와 인쇄 치수. 07-worklog.css 「글로 읽는 월간·연간」 인쇄 규칙과 짝이다. */
@@ -81,11 +81,14 @@ export function briefDoc(x: BriefInput): string {
   const big = live?.topics.filter((t) => t.title && t.what) ?? [];
   const topicH = (t: LiveTopic) => TEXT.pad + 24 + textH(t.what) + textH(t.mean && `의미 ${t.mean}`);
   let left = PAGE - HEAD - (x.dayOff ? textH(`근무 사항 ${x.dayOff}`) + 6 : 0) - (58 + total(sum.map((s) => textH(s.replace(/<[^>]*>/g, ""), BOX)))) - (gain ? H2 + HEADROW * (heads.length + 2) : 0) - H2;
-  const on = big.length ? fitPick(big.map(topicH), left).map((i) => big[i]!) : [], off = big.length - on.length;
+  const skip = new Set(big.flatMap((t) => t.entries.map((e) => e.id)));
+  // 직접 고른 업무의 자리를 먼저 남기고 큰일을 싣는다(사용자 카드 2026-12-28 「체크하면 1쪽에 먼저」). 많이 골라도 큰일 자리는 절반을 지킨다.
+  const mineH = big.length ? total(x.mainRows(0, skip, true).map(mainHeight)) : 0, keep = mineH ? Math.min(H2 + HEADROW + mineH + 20, left / 2) : 0;
+  const on = big.length ? fitPick(big.map(topicH), left - keep).map((i) => big[i]!) : [], off = big.length - on.length;
   left -= total(on.map(topicH)) + (off ? 20 : 0);
   const topic = (t: LiveTopic, i: number) => { const book = bookOf(t); return `<li><h3>${i + 1}. ${ai(t.title!)}<em>${when(t.entries)} · 기록 ${cnt(t.entries.length)}건${book ? ` · ${book}` : ""}</em></h3><p>${ai(t.what!)}</p>${t.mean ? `<p class="m"><b>의미</b> ${ai(t.mean)}</p>` : ""}</li>`; };
   const works = on.length ? sec("주요 업무", year ? "한 해에 걸쳐 이어진 큰일" : "이번 달에 묶어서 볼 일", `<ol class="wl-big">${on.map(topic).join("")}</ol>${off ? `<p class="plain">외 ${cnt(off)}건</p>` : ""}`, Math.max(1, on.length * 2)) : "";
-  const skip = new Set(big.flatMap((t) => t.entries.map((e) => e.id))), auto = on.length ? (left > H2 + 110 ? x.mainRows(left - H2 - HEADROW, skip) : []) : x.mainRows(left - HEADROW, skip);
+  const auto = on.length ? (left > H2 + (keep ? 60 : 110) ? x.mainRows(left - H2 - HEADROW, skip) : []) : x.mainRows(left - HEADROW, skip);
   const rest = auto.length || !on.length ? sec(on.length ? "그 밖의 업무" : "주요 업무", "", auto.length ? mainTable(auto) : `<p class="plain">${f.total.n || page.done.length || page.ongoing.length ? "해당 없음" : "이 기간 기록 없음"}</p>`, auto.length) : "";
   const first = pg(head(1, x.title, year ? "한 해 요약과 주요 업무" : "이번 달 요약과 주요 업무", `문서번호 ${x.no}<br>기간 ${x.period}<br>작성 ${dottedDate(x.written)} · ${x.who}`), x.dayOff ? `<p class="wl-off"><b>근무 사항</b> ${esc(x.dayOff)}</p>` : "", summary, gains, works, rest);
 

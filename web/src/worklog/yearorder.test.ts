@@ -1,4 +1,4 @@
-// 연간 업무 보고의 차례는 한 곳(draft.ts yearWorks)에서만 정한다: 고르기 목록의 차례 = 보고서에 싣는 차례(사용자 2026-12-28 「둘 다 고치기」).
+// 연간 업무 보고의 차례는 한 곳(draft.ts yearWorks)에서만 정한다: 체크한 업무 → 시스템 차례(사용자 2026-12-28 「둘 다 고치기」).
 // 예전에는 인쇄(paper.ts)가 차례를 따로 다시 정해, 업무가 1쪽을 넘으면 목록 앞쪽 업무가 빠지고 뒤쪽 업무가 실렸다. 가상 자료.
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Detail, type Entry, type Todo, type Worklog } from "./model";
@@ -22,14 +22,14 @@ function make(seed: number): Worklog {
 /** 1쪽 「주요 업무」 줄의 제목(업무 구분 칸 다음 칸). */
 const printed = (h: string) => [...h.split('class="wl-pg"')[1]!.split("<h2>주요 업무")[1]!.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]!.replace(/<[^>]+>/g, "").trim())).filter((x) => x.length).map((x) => x.at(-4)!);
 
-describe("연간 업무 보고: 고르기 목록의 차례 = 싣는 차례", () => {
-  const hows: [string, (wl: Worklog) => YearPick | null][] = [["자동 고르기", () => null], ["전체 선택", () => "all"], ["일부만 고름", (wl) => ({ key: yearWorks(wl, "2099-01-01", "2099-12-31", undefined).all.at(-1)!.key, on: true })], ["하나 뺌", (wl) => ({ key: yearWorks(wl, "2099-01-01", "2099-12-31", undefined).all[0]!.key, on: false })]];
-  it.each(hows)("%s: 목록 앞쪽 업무를 건너뛰고 뒤쪽 업무를 싣지 않는다", (_n, how) => {
+describe("연간 업무 보고: 정한 차례 = 싣는 차례", () => {
+  const hows: [string, (wl: Worklog) => YearPick | null][] = [["자동 고르기", () => null], ["맨 뒤 업무를 고름", (wl) => ({ key: yearWorks(wl, "2099-01-01", "2099-12-31").fill.at(-1)!.key, on: true })], ["하나 뺌", (wl) => ({ key: yearWorks(wl, "2099-01-01", "2099-12-31").fill[0]!.key, on: false })]];
+  it.each(hows)("%s: 앞 차례 업무를 건너뛰고 뒤쪽 업무를 싣지 않는다", (_n, how) => {
     for (let seed = 1; seed <= 30; seed++) {
       const wl = make(seed), h = how(wl);
       let r = newReport(wl, "year", "2099-01-05", "r", t);
       if (h) r = regenerate(pickYear(r, wl, h), wl, t).report;
-      const names = printed(reportHtml(r, wl, "2099-12-31")), list = yearWorks(wl, r.start, r.end, r.picks, r.pickAll, r.pickOff).all.map((w) => w.title);
+      const names = printed(reportHtml(r, wl, "2099-12-31")), y = yearWorks(wl, r.start, r.end, r.picks, r.pickOff), list = [...y.on, ...y.fill].map((w) => w.title);
       expect(names.length, `씨앗 ${seed}`).toBeGreaterThan(4);
       expect([...names].sort(), `씨앗 ${seed}`).toEqual(list.slice(0, names.length).sort());
     }
@@ -37,8 +37,7 @@ describe("연간 업무 보고: 고르기 목록의 차례 = 싣는 차례", () 
   it("시스템이 고르는 차례: 결과를 적었거나 며칠 이어진 일 → 나머지 끝난 일 → 같은 제목이 되풀이된 일 → 진행 중", () => {
     const en = (id: string, text: string, result?: string): Entry => ({ id, date: "2099-01-05", area: "기타", text, qty: [], createdAt: t, updatedAt: t, ...(result ? { detail: { result } as Detail } : {}) });
     const wl: Worklog = { ...emptyWorklog(), entries: [en("going", "대출 연장", "접수"), en("a1", "증빙 보완", "끝"), en("a2", "증빙 보완", "끝"), en("plain", "명함 신청")], todos: [{ id: "t", title: "심사 확인", fromEntry: "going", createdAt: t, updatedAt: t } as Todo] };
-    const y = yearWorks(wl, "2099-01-01", "2099-12-31", undefined);
-    expect(y.all.map((w) => w.title)).toEqual(["증빙 보완", "명함 신청", "증빙 보완", "대출 연장"]);
-    expect(y.on.map((w) => w.title)).toEqual(["증빙 보완"]);   // 되풀이·진행 중은 앞의 것이 모자랄 때 채우는 업무
+    const y = yearWorks(wl, "2099-01-01", "2099-12-31");
+    expect(y.fill.map((w) => w.title)).toEqual(["증빙 보완", "명함 신청", "증빙 보완", "대출 연장"]); expect(y.on).toEqual([]);
   });
 });

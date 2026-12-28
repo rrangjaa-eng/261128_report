@@ -189,8 +189,7 @@ export interface Report {
   copiedFrom?: string;
   items: Item[];                         // 마지막으로 만든 자동 초안
   edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
-  picks?: string[];                      // 연간 대표 사례 순서(업무 열쇠). 없으면 자동 순서.
-  pickAll?: true;                        // 연간 「전체 선택」(사용자 2026-12-27): 그 뒤에 적은 업무도 모두. picks 는 차례로만 쓴다
+  picks?: string[];                      // 연간에서 직접 체크한 업무(열쇠, 체크한 차례). 1쪽에 먼저 싣고 나머지는 시스템이 채운다
   pickOff?: string[];                    // 연간에서 직접 체크를 푼 업무(사용자 2026-12-27 「페이지를 다 채워야」): 1쪽 빈 자리를 채울 때도 넣지 않는다
   dutyPicks?: Partial<Record<string, string[]>>;   // 역할 → 대표용 첫 장에 실을 일지(직접 고름, 사용자 2026-12-25). 없으면 자동
   digest?: ReportDigest;                 // 월간·연간의 큰일 묶음과 글(digest.ts). 확인(ok)해야 확정본에 들어간다
@@ -307,8 +306,12 @@ export function readWorklog(v: unknown): Worklog | null {
     && v.cases.every((c) => isObj(c) && typeof c.id === "string" && typeof c.title === "string")
     && v.reports.every((r) => isObj(r) && typeof r.id === "string" && readable(r.start) && readable(r.end) && Array.isArray(r.items));
   if (!ok) return null;
-  return dropCases({ ...(v as unknown as OldLog), todos: (v.todos as OldTodo[] | undefined) ?? [] });
+  return dropCases({ ...(v as unknown as OldLog), reports: (v.reports as OldReport[]).map(dropPickAll), todos: (v.todos as OldTodo[] | undefined) ?? [] });
 }
+
+/** 예전 연간 「전체 선택」(사용자 카드 2026-12-28 「날짜순 목록에서 체크」로 없앰). 모두 고른 것은 아무것도 고르지 않은 것과 차례가 같아 표시만 뗀다. 직접 고른 것(picks)은 남고 확정본은 그대로. */
+type OldReport = Report & { pickAll?: true };
+const dropPickAll = (r: OldReport): Report => { if (r.confirmed || !("pickAll" in r)) return r; const { pickAll: _a, ...rest } = r; return rest; };
 
 /** 예전 「사안」(여러 일지를 묶던 칸)이 있는 저장본. 사용자 카드 2026-12-28 「사안 없애기」. */
 type OldCase = { id: string; kind?: WorkKind; endedOn?: string; deleted?: true };

@@ -73,9 +73,9 @@ describe("주요 업무 고르는 기준", () => {
     const e = en("2099-12-20", "정기예금 만기 안내문을 전달했다", { trigger: "대표 지시" });
     expect(why(wlOf(e), e).why).toEqual(["대표 지시"]);
   });
-  it("연간 자동 고르기도 비슷한 업무는 하나만 고른다", () => {
-    const es = [en("2099-11-02", "인턴십 지원금 신청 접수"), en("2099-12-02", "인턴십 지원금 신청 보완")], wl = wlOf(...es);
-    expect(yearWorks(wl, "2099-01-01", END, undefined).on.filter((w) => /인턴십/.test(w.title))).toHaveLength(1);
+  it("연간 자동 고르기도 비슷한 업무는 하나만 앞에 둔다", () => {
+    const es = [en("2099-11-02", "인턴십 지원금 신청 접수"), en("2099-12-02", "인턴십 지원금 신청 보완"), en("2099-12-03", "사무실 이전 계약 검토"), en("2099-12-04", "퇴직연금 운용사 변경")], wl = wlOf(...es);
+    expect(yearWorks(wl, "2099-01-01", END).fill.slice(0, 3).filter((w) => /인턴십/.test(w.title))).toHaveLength(1);
   });
   it("「10월 정산」처럼 때마다 돌아오는 일은 드물다고 하지 않는다", () => {
     const e = en("2099-12-20", "10월 물류비 정산표 작성");

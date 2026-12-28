@@ -1,6 +1,6 @@
 // 큰일로 묶은 초안이 있는 월간·연간 업무 보고(사용자 카드 2026-12-28 「A 글로 읽는 안」). 가상 자료.
 import { afterEach, describe, expect, it } from "vitest";
-import { editLine, newReport } from "./draft";
+import { editLine, newReport, regenerate } from "./draft";
 import type { Digest } from "./digest";
 import { takeDigest } from "./digest";
 import { setLedger } from "./ledger";
@@ -68,4 +68,21 @@ describe("월간 업무 보고", () => {
     const s = text(reportHtml(rep("month"), { ...wl, paper: { from: { dept: "가나팀", name: "", title: "", at: NOW } } }, TODAY)); expect(s).toMatch(/바람개비지원금\|1\|3,000\|700\|/);
   });
   it("개선으로 적은 일지는 초안이 없어도 「새로 정하거나 바꾼 것」에 날짜와 함께", () => { expect(text(reportHtml(rep("month"), wl, TODAY))).toMatch(/새로 정하거나 바꾼 것\|3\. 20\.\|결재 순서 안내/); });
+});
+
+describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(사용자 카드 2026-12-28 「체크하면 1쪽에 먼저」)", () => {
+  const word = "가나다라 마바사아 자차카타 파하거너 더러머버 ".repeat(5).trim();
+  const lots: Worklog = { ...wl, entries: Array.from({ length: 60 }, (_, i) => en(`n${i}`, `2099-03-${String(1 + (i % 28)).padStart(2, "0")}`, `업무 ${String.fromCharCode(0xac00 + i * 28)}`)) };
+  const dg = (kind: "month" | "year", start: string): Digest => ({ kind, start, at: NOW, sum: [], areas: {}, steps: [], open: [], topics: Array.from({ length: 8 }, (_, i) => ({ name: `주제 ${i}`, title: `큰일 ${i}`, what: word.slice(0, 200), mean: word.slice(0, 100), ids: [`n${i}`] })) });
+  const first = (r: Report) => text(pages(buildHtml(r, lots, TODAY, true))[0]!), big = (s: string) => (s.match(/큰일 \d/g) ?? []).length;
+  const make = (k: "month" | "year", x: Partial<Report> = {}) => { const r = regenerate({ ...newReport(lots, k, "2099-03-05", "r", NOW), ...x }, lots, NOW).report; return takeDigest(r, dg(k, r.start), NOW, true); };
+  it.each([["year", { picks: ["e:n50"] }], ["month", { dutyPicks: { 총무: ["n50"] } }]] as const)("%s", (k, x) => {
+    const name = lots.entries[50]!.text, was = first(make(k)), now = first(make(k, x as never));
+    expect(big(was)).toBeGreaterThan(3); expect(was).not.toContain(`|${name}|`);
+    expect(now).toContain("그 밖의 업무"); expect(now).toContain(`|${name}|`); expect(big(now)).toBeGreaterThanOrEqual(big(was) - 1);
+  });
+  it("연간에 아주 많이 골라도 큰일은 절반까지만 밀린다. 큰일에 묶인 업무는 되풀이해 싣지 않는다", () => {
+    const now = first(make("year", { picks: lots.entries.map((e) => `e:${e.id}`) })), was = first(make("year"));
+    expect(big(now)).toBeGreaterThanOrEqual(Math.floor(big(was) / 2) - 1); expect(big(now)).toBeGreaterThan(1); expect(now).not.toContain(`|${lots.entries[0]!.text}|`);
+  });
 });

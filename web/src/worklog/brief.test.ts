@@ -34,6 +34,9 @@ const statusSum = (h: string) => nums(rowsOf(h, 2).at(-1)!);
 const bars = (h: string) => [...h.matchAll(/class="wl-col"><b>([^<]+)</g)].map((m) => (m[1] === "—" ? 0 : +m[1]!));
 afterEach(() => setLedger(null));
 
+/** 고를 수 있는 업무를 하나씩 모두 뺀 연간 보고. */
+const noneOf = (wl: Worklog, r: Report) => regenerate(yearWorks(wl, r.start, r.end).fill.reduce((x, w) => pickYear(x, wl, { key: w.key, on: false }), r), wl, t).report;
+
 describe("초안이 없는 월간·연간 업무 보고", () => {
   it.each(["month", "year"] as const)("%s: 쪽마다 정해진 항목뿐이고 붙임이 없다. 확정본에도 붙임이 없다", (k) => {
     const r = rep(eight, k), h = html(eight, r);
@@ -183,7 +186,7 @@ describe("주요 업무", () => {
     const wl = W(eight.entries, open("a", "b")), r = regenerate({ ...rep(wl, "year"), picks: ["e:h"] }, wl, t).report;
     expect(mainOf(html(wl, r))).toHaveLength(8); expect(yearWorks(wl, r.start, r.end, r.picks).fill.slice(-2).map((w) => w.key).sort()).toEqual(["e:a", "e:b"]);
     const off = mainOf(html(wl, regenerate(pickYear(r, wl, { key: "e:a", on: false }), wl, t).report)).map((x) => x[0]); expect(off).toHaveLength(7); expect(off).not.toContain("매출 세금계산서 발행 오류 정정");
-    expect(html(wl, regenerate(pickYear(r, wl, "none"), wl, t).report).split('class="wl-pg"')[1]).toContain("해당 없음");
+    expect(html(wl, noneOf(wl, r)).split('class="wl-pg"')[1]).toContain("해당 없음");
   });
   it("이 기간에 적은 것이 없어도 앞에서 이어진 진행 업무로 채운다. 뺀 줄은 싣지 않는다", () => {
     const wl = W([en("a", "대출 만기 연장", { action: "서류 접수" }, { date: "2098-12-10" })], open("a"));
@@ -191,7 +194,8 @@ describe("주요 업무", () => {
       const r = rep(wl, k), m = mainOf(html(wl, r)); expect(m).toHaveLength(1); expect(m[0]![0]).toBe("대출 만기 연장"); expect(m[0]![2]).toContain("서류 접수"); expect(m[0]![3]).toBe("진행 중");
       expect(html(wl, editLine(r, r.items.find((x) => x.key.startsWith("o:"))!.key, "", t, true))).not.toContain("대출 만기 연장");
     }
-    const none = regenerate(pickYear(rep(wl, "year"), wl, "none"), wl, t).report; expect(html(wl, none).split('class="wl-pg"')[1]).toContain("해당 없음");
+    // 고를 수 있는 업무를 모두 뺐으면 이어지기만 한 업무로도 채우지 않는다.
+    const w2 = W([...wl.entries, en("b", "명함 신청")], open("a")); expect(html(w2, noneOf(w2, rep(w2, "year"))).split('class="wl-pg"')[1]).toContain("해당 없음");
   });
   it("앞에서 이어진 진행 업무가 늘 하던 업무보다 먼저다. 직접 고른 늘 하던 업무와 이어지기만 한 늘 하던 업무의 자리는 그대로(자동 검토 2026-12-28)", () => {
     const usual = crowd(W([])).entries.map((e, i) => ({ ...e, text: `주간 점검 ${String.fromCharCode(0xac00 + i * 28)}` })), carried = (id: string, text: string) => en(id, text, { action: "서류 접수" }, { date: "2098-12-10" });
@@ -224,9 +228,9 @@ describe("주요 업무", () => {
     const wl = linked(W([en("p", "급여 자료 확인", {}, { date: "2098-12-10" }), en("a", "세금계산서 발행", { action: "발행", result: "협의 진행 중단하고 다시 검토" })], open("a")), "p", "a");
     const h = html(wl, rep(wl, "month")); expect(mainOf(h)[0]![3]).toBe("진행 중 (협의 진행 중단하고 다시 검토)"); expect(rowsOf(h, 1)[0]![0]).toBe(rowsOf(h, 3)[0]![0]);
   });
-  it("연간 「전체 선택」도 끝난 업무가 먼저, 진행 중인 업무는 뒤에", () => {
+  it("연간은 끝난 업무가 먼저, 진행 중인 업무는 뒤에", () => {
     const wl = W([...lots.entries.map((e) => ({ ...e, detail: undefined })), ...Array.from({ length: 20 }, (_, i) => en(`o${i}`, `계약 갱신 ${i}`, said))], open(...Array.from({ length: 20 }, (_, i) => `o${i}`)));
-    const all = regenerate(pickYear(rep(wl, "year"), wl, "all"), wl, t).report; expect(mainOf(html(wl, all)).some((x) => x[3]!.startsWith("진행 중"))).toBe(false);
+    expect(mainOf(html(wl, rep(wl, "year"))).some((x) => x[3]!.startsWith("진행 중"))).toBe(false);
   });
   it("장부 전표뿐인 기간은 처리한 내역을 1쪽에 싣는다. 기록이 전혀 없을 때만 비었다고 적는다", () => {
     const wl = emptyWorklog(); expect(html(wl, rep(wl, "month"))).toContain("이 기간 기록 없음");
@@ -239,7 +243,7 @@ describe("주요 업무", () => {
     const f = mainOf(html(lots, { ...rep(lots, "month"), dutyPicks: { "구매·카드": ["h"] } })).map((x) => x[0]); expect(f).toContain("법인카드 영수증 정리");
   });
   it("연간은 고른 업무부터 한 쪽이 찰 때까지. 적게 골랐으면 나머지 업무로 채우고, 체크를 푼 업무는 채우지 않는다", () => {
-    const r0 = rep(eight, "year"), all = regenerate(pickYear(rep(lots, "year"), lots, "all"), lots, t).report, order = yearWorks(lots, all.start, all.end, all.picks, true).on;
+    const r0 = rep(eight, "year"), all = rep(lots, "year"), order = yearWorks(lots, all.start, all.end).fill;
     expect(order).toHaveLength(56);
     const on = mainOf(html(lots, all)).map((x) => x[0]); expect(on.length).toBeGreaterThan(16); expect(on.length).toBeLessThan(35);
     expect(on.sort()).toEqual(order.slice(0, on.length).map((w) => w.title).sort());
@@ -292,7 +296,7 @@ describe("주요 업무", () => {
   it("연간에 결과를 적은 일이 모자라면 까닭·조치를 적은 일, 그다음 나머지 일로 채운다", () => {
     const wl = W([en("a", "매출 세금계산서 정정", said), ...[..."bcdefgijklmn"].map((x, i) => en(x, `사무실 점검 ${i}`, { cause: "부서 요청" })), en("h", "명함 신청")]);
     const names = mainOf(html(wl, rep(wl, "year"))).map((x) => x[0]); expect(names).toHaveLength(14); expect(names[0]).toBe("매출 세금계산서 정정"); expect(names).toContain("명함 신청");
-    expect(yearWorks(wl, "2099-01-01", "2099-12-31", undefined).fill.slice(0, 2).map((w) => w.title)).toEqual(["사무실 점검 0", "명함 신청"]);   // 번호만 다른 점검은 하나만 앞에(사용자 2026-12-28)
+    expect(yearWorks(wl, "2099-01-01", "2099-12-31").fill.slice(1, 3).map((w) => w.title)).toEqual(["사무실 점검 0", "명함 신청"]);   // 번호만 다른 점검은 하나만 앞에(사용자 2026-12-28)
   });
   it("제목이 같은 업무는 하나만 앞에 두고, 되풀이는 다른 업무가 모자랄 때만 싣는다", () => {
     const wl = W([...["01", "03", "05"].map((m) => en(`a${m}`, "지출 증빙 보완", said, { date: `2099-${m}-05` })), ...Array.from({ length: 6 }, (_, i) => en(`v${i}`, `사무실 점검 ${i}`, { action: "점검" })), en("b", "미수금 입금 확인", said), en("c", "부가세 신고 자료 정리", { action: "장부와 대조" }), en("d", "차량 보험 갱신", { action: "견적 비교" }), en("e", "급여대장 작성", { action: "대장 작성" }), en("f", "구매 계약서 검토", { action: "조항 검토" })]);

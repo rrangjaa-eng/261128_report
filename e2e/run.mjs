@@ -1823,19 +1823,26 @@ async function navChecks(page, log, vp) {
     await page.emulateMedia({ media: null }); await page.setViewportSize({ width: vp.width, height: vp.height });
     await tr.locator("xpath=ancestor::table").screenshot({ path: `e2e/out/wl_why_${vp.name}.png` }).catch(() => problems.push("업무 보고 사진을 못 찍음"));
   });
-  // 연간 업무 고르기의 전체 선택(사용자 2026-12-27): 전부 싣고, 하나 빼면 중간 표시, 고를 때마다 목록이 접히지 않는다.
-  await step(`업무 보고 · ${vp.name} · 연간 전체 선택`, page, log, async (problems) => {
+  // 연간 업무 고르기(사용자 카드 2026-12-28 「날짜순 목록에서 체크」): 체크하면 맨 위로, 1쪽에 실림, 화살표로 차례, 싣지 않기, 고를 때마다 목록이 접히지 않는다.
+  await step(`업무 보고 · ${vp.name} · 연간 업무 고르기`, page, log, async (problems) => {
     await go("#log/report"); await page.waitForTimeout(300);
     await page.locator('[data-rk="year"]').click(); await page.waitForTimeout(300);
     if (!(await page.locator(".wl-doc").count())) await page.locator('[data-ract="new"]').first().click();
     await page.locator(".rv-picks > summary").click();
-    const all = page.locator("[data-pickall]"), look = () => all.evaluate((x) => ({ on: x.checked, some: x.indeterminate, open: x.closest("details").open, n: document.querySelectorAll("[data-pick]").length, picked: document.querySelectorAll("[data-pick]:checked").length }));
-    if (await all.isChecked()) await all.uncheck();
-    await all.check(); await page.waitForTimeout(300); let s = await look();
-    if (!s.n || !s.on || s.some || !s.open || s.picked !== s.n) problems.push(`전체 선택 뒤 ${JSON.stringify(s)}`);
-    await page.locator("[data-pick]").first().click(); await page.waitForTimeout(300); s = await look();
-    if (s.on || !s.open || s.picked !== s.n - 1 || s.some !== s.picked > 0) problems.push(`하나 뺀 뒤 ${JSON.stringify(s)}`);
-    await page.locator(".rv-picks").screenshot({ path: `e2e/out/wl_pickall_${vp.name}.png` }).catch(() => {});
+    if (await page.locator("[data-pickauto]").count()) { await page.locator("[data-pickauto]").click(); await page.waitForTimeout(300); }
+    const look = () => page.locator(".rv-picks").evaluate((x) => ({ open: x.open, keys: [...x.querySelectorAll("[data-pick]")].map((i) => i.dataset.pick), on: [...x.querySelectorAll("[data-pick]:checked")].map((i) => i.dataset.pick) }));
+    const s0 = await look(), [k1, k2] = [s0.keys[2], s0.keys[1]], box = (k) => page.locator(`[data-pick="${k}"]`), name = (await box(k1).locator("xpath=..").innerText()).replace(/^\s*\d+\. \d+\.\s*/, "").trim();
+    if (s0.on.length || s0.keys.length < 3) problems.push(`처음부터 체크돼 있음 ${JSON.stringify(s0)}`);
+    await box(k1).click(); await page.waitForTimeout(300); await box(k2).click(); await page.waitForTimeout(300); let s = await look();
+    if (!s.open || s.on.join() !== [k1, k2].join() || s.keys.slice(0, 2).join() !== s.on.join()) problems.push(`체크 뒤 ${JSON.stringify(s)}`);
+    if (!(await page.locator(".wl-pg").first().innerText()).includes(name.slice(0, 12))) problems.push(`체크한 업무가 1쪽에 없음: ${name}`);
+    await page.locator(".rv-picks").screenshot({ path: `e2e/out/wl_yearpick_${vp.name}.png` }).catch(() => {});
+    await page.locator('.rv-picks [data-up="1"]').click(); await page.waitForTimeout(300); s = await look();
+    if (s.on.join() !== [k2, k1].join()) problems.push(`차례 바꾼 뒤 ${JSON.stringify(s)}`);
+    await box(k2).click(); await page.waitForTimeout(300); await page.locator("[data-pickout]").first().click(); await page.waitForTimeout(300); s = await look();
+    if (!s.open || s.on.join() !== k1 || (await page.locator(".rv-picks li", { hasText: "싣지 않음" }).count()) !== 2) problems.push(`뺀 뒤 ${JSON.stringify(s)}`);
+    await page.locator("[data-pickauto]").click(); await page.waitForTimeout(300); s = await look();
+    if (s.on.length || s.keys.join() !== s0.keys.join()) problems.push(`자동으로 고른 뒤 ${JSON.stringify(s)}`);
     // 초안이 없는 연간은 세 쪽(사용자 카드 2026-12-28): 자동으로 고른 주요 업무와 업무 처리 현황이 들어가고, 날짜별 내역은 펼쳐 보고 인쇄에는 없다. 다시 그려도 펼침이 남는다.
     const heads = await page.locator(".wl-doc").first().locator("h2").allTextContents();
     if (["주요 업무", "월별 기록", "분야별 업무", "업무 처리 현황", "진행 중인 업무"].some((x) => !heads.some((h) => h.startsWith(x)))) problems.push(`연간 문서 항목 ${heads.join("|")}`);

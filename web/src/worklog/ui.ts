@@ -530,8 +530,8 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   }
   function dgDrop() { const f = dgForm(); if (f) forms.drop(f); }
   function wrapHtml(start: string) { return wrapHtmlOf(wl, start, today); }
-  function yearPicks(r: Report) { return yearPicksHtml(wl, r); }
-  /** 연간에 실을 업무를 고치고 줄을 다시 만든다(고르기·차례·전체 선택이 모두 이 길). */
+  function yearPicks(r: Report) { return yearPicksHtml(wl, withDigest(r)); }
+  /** 연간에 실을 업무를 고치고 줄을 다시 만든다(고르기·차례가 모두 이 길). */
   async function pick(how: YearPick) { const r = curReport()!, x = pickYear(r, wl, how); if (x === r) return; setReport(regenerate(x, wl, isoNow()).report); await commit(wl); }
 
   // ───────── 그리기 ─────────
@@ -551,11 +551,10 @@ ${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" 
     if (sp === "past") pastRows();
     else el.querySelectorAll<HTMLElement>("ul[data-long]").forEach((ul) => moreList(ul, { key: `log-${p}-${ul.dataset.long}` }));
   }
-  /** 연간 업무 고르기: 하나 고를 때마다 접히지 않게 하고, 긴 목록은 휴대폰에서 15건씩, 일부만 골랐으면 「전체 선택」을 중간 표시로. */
+  /** 연간 업무 고르기: 하나 고를 때마다 접히지 않게 하고, 긴 목록은 휴대폰에서 15건씩. */
   function yearPickInit(open: boolean) {
     const box = el.querySelector<HTMLDetailsElement>(".rv-picks"); if (!box) return;
     box.open = open; moreList(box.querySelector("ol"), { key: `log-report-yearpick-${curReport()?.id}` });
-    box.querySelector<HTMLInputElement>("[data-pickall]")!.indeterminate = !!box.querySelector('[data-pickall="some"]');
   }
   /** 그날 일지 목록에서 한 줄을 펼쳐 보인다(오늘이면 「오늘」, 지난 날이면 「지난 일지」). */
   function showEntry(date: string, id: string | null) {
@@ -909,7 +908,6 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.id === "wl-rper") { rDate = x.value; rId = null; rEdit = dgEdit = false; render(); }
     else if (x.dataset.pick !== undefined) {
       await pick({ key: x.dataset.pick, on: (x as HTMLInputElement).checked });
-    } else if (x.dataset.pickall !== undefined) { await pick((x as HTMLInputElement).checked ? "all" : "none");
     } else if (x.matches("[data-hide]") || x.matches(".wl-lines textarea")) {
       const li = x.closest<HTMLElement>("li[data-key]")!, r = curReport()!;
       const box = li.querySelector("textarea")!, text = box.value, hide = li.querySelector<HTMLInputElement>("[data-hide]")!.checked;
