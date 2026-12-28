@@ -112,6 +112,11 @@ describe("큰일이 1쪽에 있어도 직접 고른 업무는 1쪽에 실린다(
     const s = first(make("year", { picks: Array.from({ length: 8 }, (_, i) => `e:n${i}`) }));
     expect(big(s)).toBeLessThan(8); for (let i = 0; i < 8; i++) expect(s.includes(`큰일 ${i}`) || s.includes(`|${lots.entries[i]!.text}|`), `${i}`).toBe(true);
   });
+  it("이번 달 영업외 수익이 없어도 지난달에 있었으면 표에 지난달 금액을 견준다", () => {
+    const at = (...xs: ReturnType<typeof non>[]) => { setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: xs } as never); return text(buildHtml(rep("month"), wl, TODAY, true)); };
+    const s = at(non("2099-02-10", "바람개비지원금", 700)); expect(s).toMatch(/\|바람개비지원금\|+—\|+—\|+700\|/); expect(s).toContain("이번 달에 없다");
+    expect(at(non("2099-01-10", "바람개비지원금", 700))).not.toContain("영업외 수익");
+  });
   it("큰일 옆 장부 수익은 수익 표와 같은 부서의 금액만 센다(다른 부서의 같은 적요를 더하지 않는다)", () => {
     setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: TODAY, nonOp: [non("2099-03-10", "바람개비지원금", 3000), non("2099-03-11", "바람개비지원금", 2000, "가나팀")] } as never);
     const r = make("year"), s = first({ ...r, digest: { ...r.digest!, topics: r.digest!.topics.map((t, i) => (i ? t : { ...t, books: ["바람개비지원금"] })) } } as Report);

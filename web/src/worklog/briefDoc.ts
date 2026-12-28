@@ -62,8 +62,10 @@ export function briefDoc(x: BriefInput): { html: string; first: FirstPage } {
   const when = (es: readonly Entry[]) => (year ? monthsText(es.map((e) => e.date)) : days(es[0]!.date, es.at(-1)!.date));
 
   // ── 장부: 영업외 수익과 전표
-  const nonOp = x.ledger?.nonOp ?? [], gain = nonOpByRemark(nonOp, start, end, x.dept), prevStart = addMonths(start.slice(0, 7), -1), prevEnd = isoMonthEnd(prevStart);
-  const was = !year && gain ? nonOpByRemark(nonOp, `${prevStart}-01`, prevEnd, gain.dept) : null, before = was?.dept === gain?.dept ? was : null;
+  // 이번 달에 없고 지난달에만 있으면 지난달 부서로 0과 견준다(끊긴 수익이 표에서 사라지지 않게).
+  const nonOp = x.ledger?.nonOp ?? [], now = nonOpByRemark(nonOp, start, end, x.dept), prevStart = addMonths(start.slice(0, 7), -1), prevEnd = isoMonthEnd(prevStart);
+  const was = year ? null : nonOpByRemark(nonOp, `${prevStart}-01`, prevEnd, now?.dept ?? x.dept), before = was && (!now || was.dept === now.dept) ? was : null;
+  const gain = now ?? (before && { dept: before.dept, rows: [], total: 0 });
   const count = x.ledger ? ledgerCount(x.ledger, start, end) : null, countWas = x.ledger && !year ? ledgerCount(x.ledger, `${prevStart}-01`, prevEnd) : null;
   /** 큰일 옆 장부 수익: 아래 수익 표의 줄을 그대로 읽는다(부서와 기간을 따로 고르지 않는다). */
   const bookOf = (t: LiveTopic) => { const sum = total((gain?.rows ?? []).filter((g) => t.books?.includes(g.head)).map((g) => g.amount)); return sum ? `장부 수익 ${wonT(sum)}` : ""; };
@@ -77,7 +79,7 @@ export function briefDoc(x: BriefInput): { html: string; first: FirstPage } {
     ...(live?.sum.length ? live.sum.map(ai) : f.areas.length > 1 ? [`많이 한 분야는 ${f.areas.slice(0, 3).map((a) => `${esc(a.area)} ${cnt(a.c.n)}건`).join(", ")}이다.`] : []),
     ...(year && top ? [`가장 많이 한 일은 ${esc(top.type)}(${cnt(top.n)}건)이다.`] : []),
     ...(year && why ? [`시작한 계기를 알 수 있는 ${cnt(f.triggered)}건 가운데 ${esc(why.name)}${josa(why.name, "이", "가")} ${cnt(why.n)}건으로 가장 많다.`] : []),
-    ...(gain ? [`${earned}은 장부 기준 <b>${wonT(gain.total)}</b>이다.`] : []),
+    ...(gain ? [`${earned}은 ${gain.rows.length ? `장부 기준 <b>${wonT(gain.total)}</b>이다` : "이번 달에 없다"}.`] : []),
   ];
   const summary = `<div class="wl-sum"><b>보고 요약</b><ul>${sum.map((s) => `<li>${s}</li>`).join("")}</ul></div>`;
   const heads = gain ? [...gain.rows, ...(before?.rows ?? []).filter((b) => !gain.rows.some((g) => g.head === b.head)).map((b) => ({ head: b.head, n: 0, amount: 0 }))] : [];
