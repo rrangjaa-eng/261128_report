@@ -409,7 +409,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   }
   /** 이 보고에서 고친 것의 상태. 다시 셀 수 있는 지급 주는 지금 주와 바로 앞 주 둘이라, 이 주에 없는 줄은 나머지 한 주에서 찾아본다. */
   const lastWeek = (data: OwnData) => weekJob(weekBefore(currentPeriod("week", data)));
-  const editsOf = (m: ReportModel, data: OwnData, week?: string) => editStatus(m, edits, () => (week ? data.model : lastWeek(data).now()?.model ?? null));
+  function editsOf(m: ReportModel, data: OwnData, week?: string): EditStatus[] {
+    try { return editStatus(m, edits, () => (week ? data.model : lastWeek(data).now()?.model ?? null)); }
+    // 앞 주를 못 세면 빠졌는지 알 수 없다: 알리고, 이 자료에 있는 것만으로 보고서는 연다.
+    catch (e) { failed("앞 주 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits)); }
+  }
   /** 이 자료에 없는 고친 줄을 찾으려면 아직 못 센 앞 주가 있어야 하면 그 일감. */
   const lastNeeded = (m: ReportModel, data: OwnData, week?: string, st = editStatus(m, edits)): Job<OwnData | null> | null => {
     if (week || st.every((x) => x.state !== "자료에 없음")) return null;
@@ -426,7 +430,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       edSt = editsOf(m, data);
       edHtml = editsBox(m, edSt, doc, edOn);
       const box = el.querySelector("#report-edits"); if (box) box.outerHTML = edHtml;
-    }).catch(failed("앞 주 보고에서 고친 줄을 찾지 못했습니다"));
+    }).catch(failed("보고서 옆 「고친 곳」을 다시 그리지 못했습니다"));
     return liveEdits(st);
   }
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
