@@ -163,7 +163,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   /** 주소에 단계가 없으면(#closing) 늘 이 단계. 마지막 본 단계 기억은 메뉴를 고를 때 shell 이 주소로 바꿔 준다. */
   const FIRST: Part = "tax";
   let part: Part | null = partOf(location.hash) ?? FIRST;
-  /** 표 한 장: 줄 펼치기·쪽 나누기·초점 지키기는 공용 부품(report/sheet.ts), 단계 펼치기는 여기. */
+  /** 표 한 장: 줄 펼치기·초점 지키기는 공용 부품(report/sheet.ts), 단계 펼치기는 여기. */
   let view: () => string = () => "";
   const sheet = mountSheet(el, SHEET_ID, "closing-span", () => view());
   const pick = (p: Part | null) => {

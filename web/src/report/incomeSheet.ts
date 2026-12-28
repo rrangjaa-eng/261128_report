@@ -73,7 +73,7 @@ export function renderIncome(m: ReportModel): string {
     const attrs = ` id="${esc(r.id)}"${ftAttrs({ g: r.info.key || r.client, q: `${r.client} ${p.map((q) => `${q.code} ${q.name}`).join(" ")}`, s: { name: r.client, proj: p[0]?.name ?? null, inv: r.info.invoice, due: r.due, was: r.was, amt: r.amount }, by: { when: groupKey(r.g) } })}`;
     return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice ?? undefined))}${dTd("들어올 날", md(r.due), " now")}${dTd("지난 보고", day(r.was ?? undefined))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${r.bold ? `<b>${esc(r.bold)}</b> ` : ""}${esc(r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
-  const html = ftWrap("in", { find: "거래처·프로젝트", ph: "거래처·프로젝트", limit: 40, group: { label: "거래처", options: clients },
+  const html = ftWrap("in", { find: "거래처·프로젝트", ph: "거래처·프로젝트", group: { label: "거래처", options: clients },
     by: { options: [{ k: "when", label: "언제" }], shut: [], always: [groupKey(0), groupKey(1)], head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },
   `<table class="csh csh-t csh-in"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("프로젝트", "proj", 1), "t")}${th(ftSort("계산서", "inv", 1), "d")}${th(ftSort("들어올 날", "due", 1), "d now")}${th(ftSort("지난 보고", "was", 1), "d")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것과 달라진 까닭", "wy")}</tr></thead><tbody>${tr}</tbody>
 <tfoot><tr class="sum" id="r-ar"><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr>${ageRow(m.overdue)}</tfoot></table>`);

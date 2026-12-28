@@ -41,7 +41,7 @@ function missTable(id: string, on: string, rows: MissRow[], names: readonly stri
       calcBox(`${tr("프로젝트", projLinks(r.projects))}${tr("내용", esc(r.what) || "—")}${tr(on, day(r.on ?? undefined))}${tr("낼 날", day(r.due ?? undefined))}${r.more ?? ""}`), attrs, `kid${r.bold ? " nd" : ""}`);
   };
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
-  return ftWrap(id, { find: "거래처·프로젝트 번호·이름", ph: "거래처·프로젝트", limit: 40, by: { options: [{ k: "when", label: "묶음" }], shut: shut.filter((g) => rows.some((r) => r.g === g)).map(key), head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },
+  return ftWrap(id, { find: "거래처·프로젝트 번호·이름", ph: "거래처·프로젝트", by: { options: [{ k: "when", label: "묶음" }], shut: shut.filter((g) => rows.some((r) => r.g === g)).map(key), head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },
     `<table class="csh csh-t csh-miss"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort(on, "date"), "d")}${th(ftSort("프로젝트", "proj", 1), "t")}${th(ftSort("내용", "what", 1), "t")}${th(ftSort("낼 날", "due", 1), "d now")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것", "wy")}</tr></thead><tbody>${rows.map(row).join("")}</tbody>
 <tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr></tfoot></table>`);
 }
@@ -93,7 +93,7 @@ export function renderRequests(m: ReportModel, st: ViewState): string {
   };
   const sums = `<td></td><td></td><td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
   const doneN = rs.filter((r) => r.state === "승인 끝남").length;
-  const html = ftWrap("rq", { find: "거래처·프로젝트 번호·이름", ph: "거래처·프로젝트", limit: 40, chips: [{ k: "open", label: "승인 전", n: rs.length - doneN }, { k: "done", label: "승인 완료", n: doneN }, { k: "all", label: "전부", n: rs.length }], group: { label: "등록한 때", def: "recent", options: [["recent", `최근 ${RECENT_DAYS}일`], ["year", "올해"], ["all", "모두"]] },
+  const html = ftWrap("rq", { find: "거래처·프로젝트 번호·이름", ph: "거래처·프로젝트", chips: [{ k: "open", label: "승인 전", n: rs.length - doneN }, { k: "done", label: "승인 완료", n: doneN }, { k: "all", label: "전부", n: rs.length }], group: { label: "등록한 때", def: "recent", options: [["recent", `최근 ${RECENT_DAYS}일`], ["year", "올해"], ["all", "모두"]] },
     by: { options: [{ k: "when", label: "낼 때" }], shut: [key(3), ...(rs.some((r) => r.rule === "rejected") ? [key(4)] : [])], always: [key(0)], head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },
   `<table class="csh csh-t csh-rq"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("등록일", "date"), "d")}${th(ftSort("프로젝트", "proj", 1), "t")}${th(ftSort("내용", "what", 1), "t")}${th(ftSort("낼 날", "due", 1), "d now")}${th(ftSort("승인", "st", 1), "t")}${th("자금계획", "t")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것", "wy")}</tr></thead><tbody>${rs.map(row).join("")}</tbody>
 <tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr></tfoot></table>`);

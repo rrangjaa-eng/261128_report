@@ -55,6 +55,9 @@ const ROUTES = [
 const KNOWN = [];
 const knownSeen = new Set();
 
+/** 긴 표가 있는 화면(이어 보기·더 보기·인쇄 검사). */
+const LONG = ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows", "#watch"];
+
 const results = [];   // { name, ok, problems[], known[], shot? }
 const started = Date.now();
 
@@ -196,15 +199,11 @@ async function withExtension(vp) {
     const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report .rv-tabs"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
     if (!/^#report\//.test(b.hash) || !b.back.includes("현황") || !b.above) problems.push(`현황에서 온 보고서 돌아가기 줄 ${JSON.stringify(b)}`);
   });
-  // 펼친 줄이 든 표를 다시 그려도(자료가 바뀌어 다시 계산) 그 줄이 다른 쪽으로 숨지 않고, 나뉜 쪽이 있으면 쪽 넘기는 단추가 보인다(펼친 칸 안 표의 단추와 섞이지 않게).
+  // 펼친 줄이 든 표를 다시 그려도(자료가 바뀌어 다시 계산) 그 줄이 펴진 채 숨지 않는다.
   if (vp.name === "pc") await step(`표 한 장 · ${vp.name} · 다시 그려도 펴 둔 줄이 보임`, page, log, async (problems) => {
-    const look = () => page.evaluate(() => {
-      const box = [...document.querySelectorAll("#r-watch-t [data-ft]")].find((b) => b.offsetParent), row = box.querySelector(":scope > .ft-scroll > table > tbody > tr.xr:not([hidden])");
-      return { open: !!row?.offsetHeight, off: box.querySelectorAll(":scope > .ft-scroll > table > tbody > tr[data-ft-row].pg-off").length, nav: !box.querySelector(":scope > .ft-pager").hidden };
-    });
-    const check = async (when) => { const r = await look(); if (!r.open) problems.push(`${when}: 펴 둔 줄이 안 보임`); if (r.off && !r.nav) problems.push(`${when}: 다른 쪽에 ${r.off}줄이 있는데 쪽 넘기는 단추가 없음`); };
+    const check = async (when) => { if (!(await page.evaluate(() => { const box = [...document.querySelectorAll("#r-watch-t [data-ft]")].find((b) => b.offsetParent); return !!box.querySelector(":scope > .ft-scroll > table > tbody > tr.xr:not([hidden])")?.offsetHeight; }))) problems.push(`${when}: 펴 둔 줄이 안 보임`); };
     await page.evaluate(() => { location.hash = "#watch"; }); await page.waitForTimeout(300);
-    await page.locator("#r-watch-t button[data-span]").nth(1).click();   // 줄이 많아 쪽이 나뉘는 「모두」 보기
+    await page.locator("#r-watch-t button[data-span]").nth(1).click();   // 줄이 많은 「모두」 보기
     await page.evaluate(() => { location.hash = "#watch/cost-trend"; }); await page.waitForTimeout(300);
     await check("주소로 폄");
     const to = page.locator('#watch select[data-k="to"]:visible'), was = await to.inputValue(), opts = await to.locator("option").evaluateAll((os) => os.map((o) => o.value));
@@ -252,16 +251,6 @@ async function withExtension(vp) {
     // 고르지 않은 칸은 화면에서만 숨긴다(인쇄 = 모든 칸).
     await page.emulateMedia({ media: "print" }); const paper = await heads(); await page.emulateMedia({ media: "screen" });
     if (!paper.includes("올해") || !paper.includes("1월")) problems.push(`인쇄에서 칸이 빠짐: ${paper}`);
-    // 지금 쪽의 금액이 짧아도 다른 쪽에 긴 금액이 있으면 탭을 그대로 둔다.
-    const kept = await page.evaluate(async () => {
-      const t = document.querySelector("#x-a-cost-trend .w-detail"), row = t.tBodies[0].rows[0], c = row.cloneNode(true);
-      t.querySelectorAll("tbody td.n").forEach((td) => { td.textContent = "1"; });
-      c.classList.add("pg-off"); c.querySelectorAll("td.n").forEach((td) => { td.textContent = "123,456,789"; }); t.tBodies[0].append(c);
-      const box = t.parentElement; box.style.paddingRight = "1px"; await new Promise((ok) => setTimeout(ok, 80));
-      const nav = box.parentElement.querySelector(".stabs"), r = { nav: !!nav && visible(nav), off: c.classList.contains("pg-off") };
-      c.remove(); box.style.paddingRight = ""; return r;
-    });
-    if (!kept.nav || !kept.off) problems.push(`다른 쪽의 긴 금액을 안 재고 탭을 거둠 ${JSON.stringify(kept)}`);
     await page.setViewportSize({ width: 3200, height: 800 }); await page.waitForTimeout(400);
     const all = await heads();
     if (!all.includes("올해") || !all.includes("1월") || await page.locator("#x-a-cost-trend .stabs:visible").count()) problems.push(`넓으면 모든 칸을 탭 없이: ${all}`);
@@ -351,9 +340,11 @@ async function withExtension(vp) {
     const y = await page.evaluate(() => scrollY);
     if (y) problems.push(`작은 탭을 바꿔도 쪽이 ${y}px 내려가 있음`);
   });
-  if (vp.name === "pc") await pagerFill(page, log, vp);
-  if (vp.name === "pc") await printAllRows(page, log, vp);
-  if (vp.name === "pc") await tailFollow(page, log, vp);
+  if (vp.name === "pc") await movedBox(page, log, vp);
+  if (vp.name === "pc") await longTables(page, log, vp);
+  else await moreRows(page, log, vp);
+  await printAllRows(page, log, vp);
+  await tailFollow(page, log, vp);
   if (vp.name === "pc") await navChecks(page, log, vp);
   await topbarFits(page, log, vp);
   await editsSide(page, log, vp);
@@ -496,144 +487,178 @@ async function checkActs(page, log, vp) {
   });
 }
 
-/** 오늘 할 일은 쪽으로 나뉘므로(2026-12-02) 찾는 단추가 보일 때까지 「다음 ›」을 누른다. */
+/** 휴대폰에서는 15건까지만 보이므로 찾는 것이 보일 때까지 「더 보기」를 누른다(PC 는 모든 줄이 이어져 있다). */
 async function todayFind(page, loc0) {
-  // 다른 쪽 줄도 그려져 있고 화면에서만 숨는다(pg-off, 인쇄 = 모든 줄) → 지금 쪽에 보이는 것을 찾을 때까지 넘긴다.
-  const loc = loc0.filter({ visible: true }).first(), back = page.locator('#todo-sheet .ft-pager [data-ftp="-1"]').filter({ visible: true }).first();
-  // 화면을 떠났다 와도 보던 쪽 그대로이므로 첫 쪽부터 찾는다.
-  for (let i = 0; i < 40 && (await back.count()) && !(await back.isDisabled()); i++) await back.click();
-  for (let i = 0; i < 40 && !(await loc.count()); i++) {
-    const nx = page.locator('#todo-sheet .ft-pager [data-ftp="1"]').filter({ visible: true }).first();
-    if (!(await nx.count()) || (await nx.isDisabled())) break;
-    await nx.click(); await page.waitForTimeout(120);
-  }
+  const loc = loc0.filter({ visible: true }).first(), more = page.locator("#todo-sheet [data-more]").filter({ visible: true }).first();
+  for (let i = 0; i < 40 && !(await loc.count()) && (await more.count()); i++) { await more.click(); await page.waitForTimeout(80); }
   return loc;
 }
 
-/** 쪽 나눈 표 인쇄 = 모든 줄(사용자 카드 Q9, 2026-12-24): 화면은 한 쪽만, 인쇄하면 거른 결과의 모든 줄. 거르기·찾기로 빠진 줄(ft-off)은 인쇄에도 빠진다. */
-async function printAllRows(page, log, vp) {
-  await step(`쪽 표 인쇄 · ${vp.name} · 모든 줄`, page, log, async (problems) => {
-    let paged = 0;
-    // PC 는 쪽이 나뉘는 줄 수가 화면 높이에 달려 있다(칸에 맞춰 자름). 가짜 자료로도 꼭 나뉘게 낮은 창에서 본다.
-    const was = page.viewportSize();
-    if (vp.name === "pc") { await page.setViewportSize({ width: vp.width, height: 600 }); await page.waitForTimeout(400); }
-    // 줄 수 = 쪽 글 「… / N건」의 N(거른 결과 전부). 묶어 보는 표는 쪽 글에 N이 없어 거르기에 남은 본 줄을 센다. 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
-    // 표는 쪽 넘김 줄을 감싼 칸에 붙인 표시로 찾는다.
-    const pick = `(tb) => (tb ? [...tb.children].filter((r) => !r.matches(".ev-row, .ft-sub, .xr, .ft-gh")) : [])`;
-    for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
-      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
-      // 앞 화면에서 붙인 표시를 먼저 지운다(남아 있으면 다른 화면의 표를 센다).
-      const navs = await page.evaluate(() => (document.querySelectorAll("[data-pt]").forEach((x) => x.removeAttribute("data-pt")), [...document.querySelectorAll(".ft-pager")]).filter((n) => !n.hidden && n.offsetParent).map((nav, i) => {
-        // 그 쪽 넘김 줄의 표: 찾기 표(.ft)는 감싼 칸 안, 근거 표(pageTable)는 바로 앞 표
-        const tb = nav.closest(".ft")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
-        if (tb) tb.dataset.pt = String(i);
-        return { id: `[data-pt="${i}"]`, total: Number((nav.querySelector(".ft-pn")?.textContent ?? "").match(/\/ ([\d,]+)건/)?.[1]?.replace(/,/g, "") ?? (tb?.querySelectorAll(":scope > tr[data-ft-row]:not(.ft-off)").length || NaN)) };
-      }));
-      await page.emulateMedia({ media: "print" }); await page.waitForTimeout(400);
-      const prt = await page.evaluate(([ids, src]) => {
-        const rowsOf = new Function(`return ${src}`)();
-        return ids.map((id) => ({ id, shown: rowsOf(document.querySelector(`tbody${id}`)).filter((r) => getComputedStyle(r).display !== "none").length }));
-      }, [navs.map((x) => x.id), pick]);
-      await page.emulateMedia({ media: "screen" }); await page.waitForTimeout(300);
-      for (const x of navs) {
-        if (!Number.isFinite(x.total)) continue;
-        paged++;
-        const p = prt.find((y) => y.id === x.id);
-        if (!p || p.shown !== x.total) problems.push(`${h} ${x.id}: 인쇄 ${p?.shown ?? "?"}줄 / 거른 결과 ${x.total}건(모든 줄이어야 함)`);
-      }
+/** 본인 확인표 상자는 메뉴마다 자리를 옮긴다. 다른 메뉴에서 본 뒤 자료 점검으로 가도 칸이 화면 안에 있고 끝까지 내려간다(2026-12-28: 표 아래가 잘리고 구르지도 않던 오류). */
+async function movedBox(page, log, vp) {
+  await step(`자료 점검 · ${vp.name} · 다른 메뉴를 보고 와도 끝까지 보임`, page, log, async (problems) => {
+    for (const from of ["#money/in", "#results/clients"]) {
+      await page.evaluate((h) => { location.hash = h; }, from); await page.waitForTimeout(400);
+      await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
+      const r = await page.evaluate(() => { const b = [...document.querySelectorAll("#page-data .fit-scroll")].find((x) => x.offsetParent), x = b?.getBoundingClientRect(); return b ? { end: Math.round(x.bottom), win: innerHeight, roll: getComputedStyle(b).overflowY } : null; });
+      if (!r) problems.push(`${from} → 자료 점검: 스크롤 칸이 없음`);
+      else if (r.end > r.win || r.roll !== "auto") problems.push(`${from} → 자료 점검: 칸 아래 끝 ${r.end}px 이 화면(${r.win}px) 밖 ${JSON.stringify(r)}`);
     }
-    if (vp.name === "pc") { await page.setViewportSize(was); await page.waitForTimeout(300); }
-    if (!paged) problems.push("쪽이 나뉜 표가 하나도 없어 인쇄 검사를 못 함(가짜 자료 확인)");
+  });
+}
+
+/** 긴 표(사용자 카드 「B 표 안에서 이어 보기」 2026-12-28): 쪽이 없고, 표 안에서 내리면 찾기 줄·머리줄·지금 묶음 이름·합계가 붙어 있다. 고른 줄은 정렬해도 보이고, 거르면 표 맨 위부터. */
+async function longTables(page, log, vp) {
+  await step(`긴 표 · ${vp.name} · 표 안에서 이어 보기`, page, log, async (problems) => {
+    await page.setViewportSize({ width: vp.width, height: 560 });
+    let rolled = 0, groups = 0, foots = 0;
+    for (const h of LONG) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500);
+      const r = await page.evaluate(async () => {
+        const out = { bad: [], rolled: 0, groups: 0, foots: 0 }, wait = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+        if ([...document.querySelectorAll(".ft-pager, [data-tp], [data-ftp]")].some((n) => n.offsetParent)) out.bad.push("쪽 넘기는 단추가 있음");
+        if ([...document.querySelectorAll("[data-more]")].some((n) => n.offsetParent)) out.bad.push("PC 에 「더 보기」가 보임");
+        for (const ft of [...document.querySelectorAll(".page:not([hidden]) .ft")].filter((x) => x.offsetParent)) {
+          const t = ft.querySelector(":scope > .ft-scroll > table"), body = t?.tBodies[0];
+          if (!body) continue;
+          // 접힌 묶음을 모두 편다(긴 표로)
+          for (let i = 0; i < 30; i++) { const b = body.querySelector(':scope > tr.ft-gh button[aria-expanded="false"]'); if (!b) break; b.click(); }
+          const rows = [...body.children].filter((x) => x.matches("[data-ft-row]") && !x.classList.contains("ft-off")), hid = rows.filter((x) => !x.offsetParent).length;
+          if (hid) out.bad.push(`${ft.dataset.ft}: 거르지 않은 ${hid}줄이 안 보임`);
+          let sc = ft; while (sc && !(/auto|scroll/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight + 200)) sc = sc.parentElement;
+          if (!sc || !rows.length) continue;
+          const mid = rows[Math.floor(rows.length * 0.6)], sb = sc.getBoundingClientRect();
+          sc.scrollTop += mid.getBoundingClientRect().top - sb.top - sb.height / 2; await wait();
+          if (mid.getBoundingClientRect().top - t.getBoundingClientRect().top < 260) continue;   // 짧은 표
+          out.rolled++;
+          // 붙은 것의 가운데를 눌러 보면 그것이 나와야 한다(가려지거나 화면 밖이면 다른 것)
+          const seen = (el, name) => { const x = el.getBoundingClientRect(), at = document.elementFromPoint(x.left + Math.min(20, x.width / 2), x.top + x.height / 2); if (x.top < sb.top - 3 || x.bottom > sb.bottom + 1 || !(at && (el.contains(at) || at.contains(el)))) out.bad.push(`${ft.dataset.ft}: 내리면 ${name}이 안 보임(${Math.round(x.top - sb.top)}~${Math.round(x.bottom - sb.top)} / ${Math.round(sb.height)}px, 그 자리 ${at?.className || at?.tagName})`); return x; };
+          const bar = ft.querySelector(":scope > .ft-bar"), th = t.tHead.rows[0].cells[0];
+          const b = seen(bar, "찾기 줄"), hd = seen(th, "머리줄");
+          if (hd.top > b.bottom + 1 || hd.top < b.bottom - 4) out.bad.push(`${ft.dataset.ft}: 찾기 줄과 머리줄이 안 이어짐(${Math.round(b.bottom)} / ${Math.round(hd.top)})`);
+          let g = mid; while (g && !g.matches(".ft-gh")) g = g.previousElementSibling;
+          if (g) { out.groups++; const x = seen(g.cells[0], "지금 묶음 이름"); if (x.top > hd.bottom + 1 || x.top < hd.bottom - 4) out.bad.push(`${ft.dataset.ft}: 머리줄과 묶음 이름이 안 이어짐(${Math.round(hd.bottom)} / ${Math.round(x.top)})`); }
+          const sum = [...(t.tFoot?.rows ?? [])].filter((x) => x.matches(".sum")).pop();
+          if (sum) { out.foots++; seen(sum.cells[0], "합계 줄"); }
+          for (const c of [...ft.querySelectorAll(".ft-bar, thead th, tr.ft-gh > td, tfoot td")].filter((c) => c.offsetParent && getComputedStyle(c).position === "sticky")) if (/^rgba\(.*, 0\)$|transparent/.test(getComputedStyle(c).backgroundColor)) { out.bad.push(`${ft.dataset.ft}: 붙어 있는 ${c.tagName}.${c.className} 에 바탕이 없음`); break; }
+          if ([...t.querySelectorAll("td thead th")].some((c) => c.offsetParent && getComputedStyle(c).position === "sticky")) out.bad.push(`${ft.dataset.ft}: 펼친 칸 안 표의 머리줄이 바깥 머리줄과 겹쳐 붙음`);
+          // 고른 줄은 정렬해도 보이고, 고른 줄이 없으면 표 맨 위부터
+          const sort = t.tHead.querySelector(".ft-sort");
+          if (!sort) continue;
+          mid.classList.add("is-sel"); sort.click(); await wait();
+          const m = mid.getBoundingClientRect(); if (m.top < sb.top || m.bottom > sb.bottom) out.bad.push(`${ft.dataset.ft}: 정렬하니 고른 줄이 안 보임`);
+          mid.classList.remove("is-sel"); sort.click(); await wait();
+          const top = bar.getBoundingClientRect().top; if (rows.length && Math.min(...rows.map((x) => x.getBoundingClientRect().top)) < sb.top || top < sb.top - 3) out.bad.push(`${ft.dataset.ft}: 정렬했는데 표 맨 위로 안 감`);
+          sort.click(); await wait();   // 처음 순서로(정렬은 저장된다)
+          // 붙어 있는 묶음 이름을 눌러 접으면 그 묶음 이름이 그대로 보인다
+          if (!g) continue;
+          sc.scrollTop += mid.getBoundingClientRect().top - sb.top - sb.height / 2; await wait();
+          g.querySelector("button").click(); await wait(); seen(g.cells[0], "접은 묶음 이름"); g.querySelector("button").click();
+        }
+        return out;
+      });
+      rolled += r.rolled; groups += r.groups; foots += r.foots;
+      problems.push(...r.bad.map((x) => `${h} ${x}`));
+    }
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    if (!rolled || !groups || !foots) problems.push(`긴 표가 모자라 검사를 못 함(가짜 자료) ${JSON.stringify({ rolled, groups, foots })}`);
+  });
+}
+
+/** 휴대폰: 처음 15건, 「15건 더 보기」로 이어 편다. 보인 수를 단추가 말하고, 다 펴면 단추가 없어진다. */
+async function moreRows(page, log, vp) {
+  await step(`긴 표 · ${vp.name} · 15건 더 보기`, page, log, async (problems) => {
+    let used = 0;
+    for (const h of LONG) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500);
+      const r = await page.evaluate(() => {
+        const bad = []; let used = 0;
+        for (const ft of [...document.querySelectorAll(".page:not([hidden]) .ft")].filter((x) => x.offsetParent)) {
+          const body = ft.querySelector(":scope > .ft-scroll > table")?.tBodies[0];
+          if (!body) continue;
+          for (let i = 0; i < 30; i++) { const b = [...body.querySelectorAll(':scope > tr.ft-gh button[aria-expanded="false"]')].find((x) => x.offsetParent); if (!b) break; b.click(); }
+          const all = [...body.children].filter((x) => x.matches("[data-ft-row]") && !x.matches(".ft-off, .shut-off")), n = () => all.filter((x) => x.offsetParent).length;
+          const more = () => [...ft.querySelectorAll(":scope > .ft-scroll > table > tbody.show-more [data-more]")].find((x) => x.offsetParent);
+          if (all.length > 15 && n() !== 15) bad.push(`${ft.dataset.ft}: 처음에 ${n()}줄(15줄이어야 함)`);
+          for (let want = 15; more(); want += 15) {
+            used++;
+            const text = `${Math.min(15, all.length - want)}건 더 보기 (${want} / ${all.length.toLocaleString("en-US")})`;
+            if (want === 15 && more().offsetWidth < ft.clientWidth - 24) bad.push(`${ft.dataset.ft}: 단추가 한 줄을 다 차지하지 않음(${more().offsetWidth}px / ${ft.clientWidth}px)`);
+            if (more().textContent !== text) { bad.push(`${ft.dataset.ft}: 단추 글 「${more().textContent}」(「${text}」이어야 함)`); break; }
+            more().click();
+            if (n() !== Math.min(want + 15, all.length)) { bad.push(`${ft.dataset.ft}: 더 보기를 눌렀는데 ${n()}줄`); break; }
+            if (want > 600) { bad.push(`${ft.dataset.ft}: 더 보기가 끝나지 않음`); break; }
+          }
+          if (n() !== all.length) bad.push(`${ft.dataset.ft}: 다 폈는데 ${n()} / ${all.length}줄`);
+        }
+        return { bad, used };
+      });
+      used += r.used; problems.push(...r.bad.map((x) => `${h} ${x}`));
+    }
+    if (!used) problems.push("15건 넘는 표가 없어 검사를 못 함(가짜 자료)");
+  });
+}
+
+/** 검사하려고 접은 묶음은 펴고 편 줄은 접는다(접은 상태는 이 브라우저에 남아 뒤 검사가 줄을 못 찾는다). */
+function reopen(page) { return page.evaluate(() => document.querySelectorAll('.ft-gh button[data-back]').forEach((b) => { delete b.dataset.back; if (b.getAttribute("aria-expanded") === "false") b.click(); })
+  || document.querySelectorAll('.cs-b[data-back]').forEach((b) => { delete b.dataset.back; b.click(); })); }
+
+/** 긴 표 인쇄 = 모든 줄(사용자 카드 Q9, 2026-12-24): 접은 묶음·휴대폰에서 아직 안 편 줄도 인쇄에는 나온다. 거르기·찾기로 빠진 줄(ft-off)은 인쇄에도 빠진다. */
+async function printAllRows(page, log, vp) {
+  await step(`긴 표 인쇄 · ${vp.name} · 모든 줄`, page, log, async (problems) => {
+    let hid = 0;
+    // 줄 = 거르기에 남은 본 줄. 딸린 줄(근거 전표·펼친 내용)·묶음 머리 줄은 세지 않는다.
+    const count = () => page.evaluate(() => [...document.querySelectorAll(".page:not([hidden]) .ft")].map((ft) => { const rows = [...ft.querySelectorAll(":scope > .ft-scroll > table > tbody > tr[data-ft-row]:not(.ft-off)")]; return { id: ft.dataset.ft, all: rows.length, shown: rows.filter((r) => getComputedStyle(r).display !== "none").length }; }));
+    for (const h of LONG) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500);
+      // 펴 둔 묶음 하나를 접어 숨은 줄을 만든다
+      await page.evaluate(() => document.querySelectorAll(".page:not([hidden]) .ft").forEach((ft) => { const g = ft.offsetParent && ft.querySelector('tr.ft-gh button[aria-expanded="true"]'); if (g) { g.click(); g.dataset.back = ""; } }));
+      const scr = await count();
+      await page.emulateMedia({ media: "print" }); await page.waitForTimeout(200);
+      for (const x of await count()) if (x.shown !== x.all) problems.push(`${h} ${x.id}: 인쇄 ${x.shown}줄 / 거른 결과 ${x.all}건(모든 줄이어야 함)`);
+      await page.emulateMedia({ media: "screen" }); await page.waitForTimeout(150);
+      await reopen(page);
+      hid += scr.reduce((n, x) => n + x.all - x.shown, 0);
+    }
+    if (!hid) problems.push("화면에서 숨은 줄이 하나도 없어 인쇄 검사를 못 함(가짜 자료 확인)");
   });
 }
 
 /** 딸린 줄(근거 전표·펼친 내용·계좌 넣기 칸, pager.ts TAIL_ROW)은 몇 개든 제 윗줄과 함께 숨고 보인다(전수 조사 뒤 남은 것 1, 2026-12-24).
- *  찾기 표 tbody 의 줄은 본 줄(data-ft-row) 아니면 딸린 줄뿐이어야 한다(그 밖의 줄은 정렬·쪽 나누기에서 떨어져 남음). */
+ *  찾기 표 tbody 의 줄은 본 줄(data-ft-row) 아니면 딸린 줄뿐이어야 한다(그 밖의 줄은 정렬에서 떨어져 남음). */
 async function tailFollow(page, log, vp) {
   await step(`딸린 줄 · ${vp.name} · 윗줄과 함께 숨음`, page, log, async (problems) => {
-    let tails = 0, turned = 0;
+    let tails = 0, hid = 0;
     for (const h of ["#money/req", "#results/proj", "#results/cost", "#own/gap-rows", "#own"]) {
-      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
-      // 보이는 쪽 넘김 줄마다 다른 쪽으로 넘긴다(다음이 막혔으면 이전).
-      turned += await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).reduce((k, n) => {
-        const b = [...n.querySelectorAll("[data-tp], [data-ftp]")].find((x) => !x.disabled);
-        if (b) { b.click(); return k + 1; }
-        return k;
-      }, 0));
-      await page.waitForTimeout(300);
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500);
       const r = await page.evaluate(() => {
         const TAIL = "tr.ev-row, tr.ft-sub, tr.xr";
         const shown = (e) => getComputedStyle(e).display !== "none";
-        const out = { odd: [], bad: [], n: 0 };
-        document.querySelectorAll(".ft tbody > tr").forEach((tr) => { if (tr.parentElement.closest("tr")) return;   // 딸린 줄 안에 든 표의 줄
+        const out = { odd: [], bad: [], n: 0, hid: 0 };
+        // 줄을 하나 편 채 그 묶음을 접는다
+        for (const ft of [...document.querySelectorAll(".page:not([hidden]) .ft")].filter((x) => x.offsetParent)) {
+          const row = [...ft.querySelectorAll("tr.csh-x[data-ft-row]")].find((x) => x.offsetParent);
+          let g = row; while (g && !g.matches(".ft-gh")) g = g.previousElementSibling;
+          if (g) { const x = row.querySelector(".cs-b"); if (x) { x.click(); x.dataset.back = ""; } const b = g.querySelector("button"); b.click(); b.dataset.back = ""; }
+        }
+        document.querySelectorAll(".ft tbody:not(.show-more) > tr").forEach((tr) => { if (tr.parentElement.closest("tr")) return;   // 딸린 줄 안에 든 표의 줄
           if (!tr.matches("[data-ft-row], .ft-gh") && !tr.matches(TAIL)) out.odd.push(tr.outerHTML.slice(0, 80)); });
         document.querySelectorAll(TAIL).forEach((t) => {
           let head = t.previousElementSibling;
           while (head && head.matches(TAIL)) head = head.previousElementSibling;
           if (!head) return;
           out.n++;
-          if (!shown(head) && shown(t)) out.bad.push(`${head.id || head.textContent.trim().slice(0, 20)} → ${t.className}`);
+          if (!shown(head)) { out.hid++; if (shown(t)) out.bad.push(`${head.id || head.textContent.trim().slice(0, 20)} → ${t.className}`); }
         });
         return out;
       });
-      tails += r.n;
+      await reopen(page);
+      tails += r.n; hid += r.hid;
       if (r.odd.length) problems.push(`${h}: 찾기 표에 본 줄도 딸린 줄도 아닌 줄 ${r.odd.length}개(${r.odd[0]})`);
       if (r.bad.length) problems.push(`${h}: 윗줄이 숨었는데 보이는 딸린 줄 ${r.bad.length}개(${r.bad[0]})`);
     }
     if (!tails) problems.push("딸린 줄이 하나도 없어 검사를 못 함(가짜 자료 확인)");
-    if (!turned) problems.push("쪽을 넘긴 표가 하나도 없어 숨은 윗줄을 못 봄(가짜 자료 확인)");
-  });
-}
-
-/** 쪽 나누기 공용 부품(2026-12-17 사용 편의성 3단계): 쪽 글은 한 가지, 칸이 넘치지 않고, 아래가 비지 않게 칸을 채우며, 쪽을 넘겨도 고른 줄이 든 쪽을 지킨다. */
-async function pagerFill(page, log, vp) {
-  await step(`쪽 나누기 · ${vp.name} · 한 가지 쪽 글, 칸을 채우고 넘치지 않음`, page, log, async (problems) => {
-    for (const h of ["#today/todo", "#money/req", "#money/cash", "#money/in", "#results/proj", "#results/cost", "#own/gap-rows"]) {
-      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
-      const ps = await page.evaluate(() => [...document.querySelectorAll(".ft-pager")].filter((n) => !n.hidden && n.offsetParent).map((nav) => {
-        const pn = nav.querySelector(".ft-pn"), sc = nav.closest(".fit-scroll, .drawer-b");
-        const tb = nav.closest(".ft")?.querySelector("tbody") ?? nav.previousElementSibling?.querySelector?.("tbody");
-        const rows = tb ? [...tb.children].filter((r) => r.offsetParent && getComputedStyle(r).display !== "none" && !r.classList.contains("ft-off")) : [];
-        const tall = Math.max(0, ...rows.map((r) => r.getBoundingClientRect().height));
-        let below = 0;   // 쪽 넘기기 줄 아래에 그 칸 안에서 보이는 것
-        for (let e = nav; sc && e && e !== sc; e = e.parentElement) for (let n = e.nextElementSibling; n; n = n.nextElementSibling) if (n.offsetParent && n.getBoundingClientRect().height > 0) below++;
-        const last = nav.querySelector('[data-ftp="1"], [data-tp="1"]')?.disabled;
-        return { text: pn && !pn.hidden ? pn.textContent : null, over: sc ? sc.scrollHeight - sc.clientHeight : 0, gap: sc ? Math.round(sc.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom) : 0, tall, below, last };
-      }));
-      for (const x of ps) {
-        if (x.text != null && !/^\d+ \/ \d+쪽( · [\d,]+–[\d,]+ \/ [\d,]+건)?$/.test(x.text)) problems.push(`${h} 쪽 글이 다른 꼴: ${x.text}`);
-        if (x.over > 2) problems.push(`${h} 쪽을 나눴는데 칸이 ${x.over}px 넘침`);
-        if (!x.below && !x.last && x.tall && x.gap > x.tall + 24) problems.push(`${h} 쪽 아래가 ${x.gap}px 빔(줄 하나 ${Math.round(x.tall)}px)`);
-      }
-    }
-    // 둘째 쪽에서 고른 줄은 정렬을 바꿔도 보이고, 합계 줄은 쪽마다 칸 안에 보인다(2026-12-17 사용자 결정 「고른 줄 유지·합계 늘 보임」).
-    // 가짜 자료에서 둘째 쪽이 있는 첫 표(줄 높이가 바뀌면 쪽 수도 바뀌므로 화면을 하나로 정하지 않는다).
-    let box = null, at = "";
-    // 가짜 자료가 한 쪽에 다 들어가면 낮은 화면(560px)에서 다시 찾는다.
-    for (const [h, tall] of [vp.height, 560].flatMap((y) => ["#money/req", "#results/proj", "#results/cost", "#money/in"].map((x) => [x, y]))) {
-      await page.setViewportSize({ width: vp.width, height: tall });
-      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
-      const b = page.locator(".page:visible .ft:visible").filter({ has: page.locator('.ft-pager:not([hidden]) [data-ftp="1"]:not([disabled])') }).filter({ has: page.locator('.ft-chip[aria-pressed="true"]') }).first();
-      // 거르기를 누르면 둘째 쪽 단추 조건이 바뀔 수 있으므로 찾은 표를 표시로 못 박아 다시 찾는다.
-      if (await b.count()) { await b.evaluate((x) => { x.dataset.e2eBox = "1"; }); box = page.locator('[data-e2e-box="1"]'); at = h; break; }
-    }
-    if (!box) { problems.push("둘째 쪽이 있는 표가 없음(가짜 자료)"); return; }
-    await box.locator('[data-ftp="1"]').click(); await page.waitForTimeout(200);
-    const key = await box.evaluate((b) => { const r = [...b.querySelectorAll(":scope > .ft-scroll > table > tbody > tr:not(.ft-gh)")].find((x) => x.offsetParent && !x.classList.contains("ft-off"));
-      if (!r) return null; r.classList.add("is-sel"); r.dataset.e2eSel = "1"; return true; });
-    if (!key) { problems.push(`${at} 둘째 쪽에 줄이 없음`); return; }
-    // 지금 고른 거르기 단추를 다시 누르면(줄 순서 그대로) 고른 줄이 든 둘째 쪽에 머문다. 정렬을 바꿔도 그 줄이 보인다.
-    await box.locator('.ft-chip[aria-pressed="true"]').first().click(); await page.waitForTimeout(250);
-    if (!(await box.evaluate((b) => { const r = b.querySelector('[data-e2e-sel="1"]'); return !!r && !!r.offsetParent && !r.classList.contains("ft-off"); }))) problems.push(`${at} 거르기 단추를 다시 누르니 고른 줄이 든 쪽을 떠남`);
-    await box.locator(".ft-sort").first().click(); await page.waitForTimeout(250);
-    const st = await box.evaluate((b) => { const r = b.querySelector('[data-e2e-sel="1"]'), f = b.querySelector(":scope > .ft-scroll > table > tfoot"), sc = b.closest(".fit-scroll");
-      const sb = sc?.getBoundingClientRect(), fb = f?.getBoundingClientRect();
-      return { shown: !!r && !!r.offsetParent && !r.classList.contains("ft-off"), foot: !f ? null : fb.height > 0 && (!sb || fb.bottom <= sb.bottom + 1) }; });
-    if (!st.shown) problems.push(`${at} 둘째 쪽에서 고른 줄이 정렬 뒤 안 보임`);
-    if (st.foot === false) problems.push(`${at} 합계 줄이 칸 안에 안 보임`);
-    // 정렬은 저장되므로 처음 순서로 되돌려 둔다(누를 때마다 처음 방향 → 반대 → 처음 순서).
-    for (let i = 0; i < 2; i++) { await box.locator(".ft-sort").first().click(); await page.waitForTimeout(150); }
-    await page.setViewportSize({ width: vp.width, height: vp.height });
+    if (!hid) problems.push("숨은 윗줄이 하나도 없어 검사를 못 함(가짜 자료 확인)");
   });
 }
 
@@ -741,14 +766,14 @@ async function payWeek(page, log, vp) {
   });
 }
 
-/** 손익 표: 펼친 칸의 다른 쪽에 있는 줄도 주소로 찾아가면 그 쪽이 열려 보인다(STANDARD 「스크롤」). */
+/** 손익 표: 펼친 칸 안 긴 표의 뒤쪽 줄도 주소로 찾아가면 화면 안에 보인다(휴대폰은 「더 보기」 뒤에 있던 줄까지 편다). */
 async function plTarget(page, log, vp) {
-  await step(`손익 · ${vp.name} · 다른 쪽에 있는 줄 찾아가기`, page, log, async (problems) => {
+  await step(`손익 · ${vp.name} · 긴 표 뒤쪽 줄 찾아가기`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#results/pl"; }); await page.waitForTimeout(300);
-    const id = await page.evaluate(() => document.querySelector("#r-o-sales .xr tr.pg-off[id^='r-']")?.id.slice(2) ?? null);
-    if (!id) { problems.push("쪽으로 나뉜 표가 없어 시험하지 못함(가짜 자료의 줄 수를 늘릴 것)"); return; }
+    const id = await page.evaluate(() => { const xs = [...document.querySelectorAll("#r-o-sales .xr table")].map((t) => [...t.tBodies[0].rows].filter((r) => /^r-/.test(r.id))).sort((a, b) => b.length - a.length)[0]; return xs?.length > 10 ? xs[xs.length - 1].id.slice(2) : null; });
+    if (!id) { problems.push("긴 표가 없어 시험하지 못함(가짜 자료의 줄 수를 늘릴 것)"); return; }
     await page.evaluate((r) => { location.hash = `#own/${r}`; }, id); await page.waitForTimeout(300);
-    const got = await page.evaluate((r) => { const e = document.getElementById(`r-${r}`); return { shown: !!e?.offsetParent, mark: !!e?.classList.contains("is-target") }; }, id);
+    const got = await page.evaluate((r) => { const e = document.getElementById(`r-${r}`), b = e?.getBoundingClientRect(); return { shown: !!e?.offsetParent && b.top >= 0 && b.bottom <= innerHeight, mark: !!e?.classList.contains("is-target") }; }, id);
     if (!got.shown || !got.mark) problems.push(`찾아간 줄 ${id} 이 안 보임(${JSON.stringify(got)})`);
   });
 }

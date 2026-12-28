@@ -59,15 +59,3 @@ describe("현황 주소와 프로젝트 차이 합계", () => {
     expect(MENUS.find((m) => m.id === "today")!.parts.map((p) => routeOf(`#${p.go}`).pane)).toEqual(["sum", "month"]);
   });
 });
-
-describe("쪽 나누기는 잰 줄 높이로(묶음 머리 줄 몫까지, 2026-12-17)", () => {
-  it("묶음이 바뀌면 머리 줄 높이를 더하고, 넘치면 다음 쪽", async () => {
-    const { cutPages } = await import("./pager");
-    const rows = [{ g: "가", h: 30 }, { g: "가", h: 30 }, { g: "나", h: 30 }, { g: "나", h: 30 }, { g: "다", h: 30 }];
-    // 머리 20 + 30 + 30 = 80, 「나」 머리 20 + 30 = 130 > 120 → 둘째 쪽은 「나」부터(이어서 머리 20)
-    expect(cutPages(rows, () => 20, 120)).toEqual([0, 2, 4]);
-    expect(cutPages(rows, () => 20, 1000)).toEqual([0]);
-    expect(cutPages(rows, () => 20, 10)).toEqual([0, 1, 2, 3, 4]);   // 한 줄도 안 들어가도 쪽마다 한 줄은
-    expect(cutPages([], () => 20, 100)).toEqual([0]);
-  });
-});
