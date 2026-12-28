@@ -109,14 +109,14 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
   it("만기 상환 예정이면 만기에는 그 전 분할 상환을 뺀 남은 잔액만 갚는다(두 번 세지 않음)", () => {
     const b = { ...r.loans.find((x) => x.key === "679")!, due: "20270131", dueState: "상환" as const }, pay = installments([b], [], "20261130", "20270331"), before = pay[0]!.events.reduce((s, e) => s + e.amount, 0);
     expect(before).toBeGreaterThan(0);
-    expect(loanForecastRows([b], pay).rows[0]!.mn_janac).toBe(b.balance - before);
+    expect(loanForecastRows([b], [], "20261130").rows[0]!.mn_janac).toBe(b.balance - before);
   });
   describe("자금계획의 차입처 지급과 맞추기(만기까지 나가는 원금의 합은 잔액을 넘지 않는다)", () => {
     const base = { ...r.loans.find((x) => x.key === "679")!, balance: 10_200_000, due: "20270131", dueState: "상환" as const }, M = 1_020_000;
     const pay = (id: string, date: string, amount: number) => ({ id, date, direction: "out", amount, source: "plan", label: "", tradeCode: "679" }) as unknown as PlanItem;
     const run = (plan: PlanItem[], principal: Record<string, number> = {}, b: typeof base = base) => {
       const of = (p: PlanItem) => principal[p.id] ?? null, est = installments([b], plan, "20261130", "20270331", of);
-      const fc = loanForecastRows([b], est, plan, "20261130", of), row = fc.rows[0]!, m = loanMaturities([row], "20261130", "20270331");
+      const fc = loanForecastRows([b], plan, "20261130", of), row = fc.rows[0]!, m = loanMaturities([row], "20261130", "20270331");
       return { est: est.flatMap((x) => x.events.map((e) => [e.date.slice(0, 6), e.amount])), left: row.mn_janac, added: m.events.map((e) => e.amount), match: m.matches.map((x) => x.planId), planned: [...fc.planned] };
     };
     it("지금 잔액 그대로 갚는 계획이 있으면 그 계획이 상환이고, 분할 상환 예상·만기 상환을 더하지 않는다", () =>
@@ -135,14 +135,35 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
     it("원금과 이자를 합쳐 낸 줄도 원금이 남은 잔액과 같으면 그 줄이 만기 상환이다", () =>
       expect(run([pay("p", "20270131", base.balance + 7_000)], { p: base.balance }, { ...base, repayments: [] }))
         .toEqual({ est: [], left: base.balance, added: [], match: ["p"], planned: ["679"] }));
-    it("만기에서 32일 넘게 떨어졌거나 다른 거래처의 지급은 금액이 같아도 만기 상환이 아니다", () => {
+    it("만기보다 훨씬 이르거나 늦게 다 갚는 계획도 상환이라 만기에 또 더하지 않는다", () => {
+      for (const d of [addDays(base.due, -40), addDays(base.due, 45)]) for (const known of [{}, { p: base.balance }] as Record<string, number>[])
+        expect(run([pay("p", d, base.balance)], known)).toMatchObject({ est: [], added: [], match: ["p"], planned: ["679"] });
+    });
+    it("만기에 갚는 차입금: 만기 전 계획이 어떤 금액·날짜로 섞여도 분할 상환 예상 + 계획의 원금 + 만기 상환 = 잔액", () => {
+      const dates = ["20261205", "20261221", "20270110", "20270121", "20270131"], parts = [M / 2, M, M * 3, base.balance / 2, base.balance - M, base.balance - M / 2], wrong: string[] = [];
+      for (const d1 of dates) for (const d2 of dates.filter((d) => d > d1)) for (const a of parts) for (const c of [0, ...parts]) {
+        if (a + c > base.balance) continue;
+        const r = run([pay("a", d1, a), pay("c", d2, c || 70_000)], { a, c }), sum = r.est.reduce((s, [, x]) => s + Number(x), 0) + a + c + r.added.reduce((s, x) => s + x, 0);
+        if (sum !== base.balance) wrong.push(`${d1} ${a} ${d2} ${c} → ${sum}`);
+      }
+      expect(wrong).toEqual([]);
+    });
+    it("다른 거래처의 지급은 금액이 같아도 상환이 아니다(거래처코드 앞 0은 무시)", () => {
       const b = { ...base, repayments: [] };
-      for (const d of [addDays(base.due, -32), addDays(base.due, 32)]) expect(run([pay("p", d, base.balance)], {}, b)).toMatchObject({ added: [base.balance], planned: [] });
       expect(run([{ ...pay("p", base.due, base.balance), tradeCode: "999" }], {}, b)).toMatchObject({ added: [base.balance], planned: [] });
       expect(run([{ ...pay("p", base.due, base.balance), tradeCode: "0000000679" }], {}, b)).toMatchObject({ added: [], match: ["p"] });
     });
     it("기준일까지의 계획은 만기 상환으로 보지 않는다", () =>
       expect(run([pay("p", "20261130", base.balance)], {}, { ...base, due: "20261205", repayments: [] })).toMatchObject({ added: [base.balance], planned: [] }));
+    it("한 달 상환액과 다른 원금을 먼저 갚고 나머지를 다 갚는 계획이면, 그 뒤 달에 분할 상환을 더하지 않는다", () => {
+      const half = M / 2, b = { ...base, dueState: "완료" as never };
+      expect(run([pay("a", "20261221", half), pay("p", "20270115", base.balance - half)], { a: half }, b))
+        .toEqual({ est: [], left: base.balance - half, added: [], match: ["p"], planned: ["679"] });
+      expect(run([pay("a", "20261221", half), pay("p", "20270225", base.balance - half)], { a: half }, b))
+        .toEqual({ est: [], left: base.balance - half, added: [], match: ["p"], planned: ["679"] });
+    });
+    it("원전표를 모르는 지급이 한 달 상환액과 같으면 그달 분할 상환이다", () =>
+      expect(run([pay("a", "20261221", M), pay("p", "20270115", base.balance - M)])).toEqual({ est: [], left: base.balance - M, added: [], match: ["p"], planned: ["679"] }));
     it("원금이 잔액에 없는 지급(이자·이미 전표로 뺀 원금)은 금액이 남은 잔액과 같아도 만기 상환으로 보지 않는다", () =>
       expect(run([pay("i", "20270125", base.balance - M)], { i: 0 })).toEqual({ est: [["202612", M]], left: base.balance - M, added: [base.balance - M], match: [null], planned: [] }));
     it.each(["완료", "상환"] as const)("만기 앞뒤 31일 어느 날에 다 갚는 계획이든 상환으로 보고, 나가는 원금의 합은 잔액과 같다(%s)", (state) => {
@@ -164,7 +185,7 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
     });
     it("이자만 내는 계획은 원금으로 빼지 않는다: 그 뒤 달 분할 상환이 끊기지 않음", () => {
       const b = { ...base, balance: M * 2, due: "20280131", dueState: "완료" as never };
-      expect(run([pay("i", "20261221", M * 2)], { i: 0 }, b).est).toEqual([["202701", M]]);
+      expect(run([pay("i", "20261221", M * 2)], { i: 0 }, b).est).toEqual([["202701", M], ["202702", M]]);
     });
   });
   it("상환이 끊겼으면(두 달 넘게 없음) 추정하지 않음", () => expect(installments(r.loans, [], "20270228", "20270831")).toEqual([]));
