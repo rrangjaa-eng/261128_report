@@ -1,0 +1,118 @@
+// 화면 본문이 늦게 뜨거나 안 뜰 때(2026-12-28 거래처별초기이월: 위쪽 메뉴 단추만 보이고 [조회]가 15초 안에 없어 포기). 값은 가짜.
+// - 화면 쪽: 기다리는 시간 내내 [조회]를 찾고, 나타나면 누른다. 끝내 없으면 「화면이 안 떴음」(noScreen)을 알린다.
+// - 배경 쪽: 「화면이 안 떴음」이면 작업 탭을 새로 한 번 더 연다(다른 까닭의 실패는 다시 열지 않음).
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { makeCollector } from "../src/collect.js";
+
+const FROM = "https://smarta.wehago.com/#/smarta/account/SABK0113?gisu=6&yminsa=2027&searchData=2027010120271231";
+
+describe("화면 스크립트: [조회]가 늦게 나타나는 화면", () => {
+  let ask, say, buttons, sent;
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    sent = []; buttons = [];
+    let onMsg;
+    vi.stubGlobal("window", { addEventListener: (t, f) => { if (t === "message") say = (d) => f({ source: globalThis.window, data: { __r261128: 1, ...d } }); } });
+    vi.stubGlobal("location", { href: "https://smarta.wehago.com/" });
+    vi.stubGlobal("document", { querySelectorAll: () => buttons, querySelector: () => null, hasFocus: () => true, hidden: false });
+    vi.stubGlobal("chrome", { runtime: { sendMessage: async (m) => { sent.push(m); }, onMessage: { addListener: (f) => { onMsg = f; } } } });
+    await import("../src/wehago-relay.js");
+    ask = (m) => new Promise((r) => onMsg(m, null, r));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const button = (t, click = () => {}) => { const b = { children: [], innerText: t, getBoundingClientRect: () => ({ width: 50 }), closest: () => b, click: vi.fn(click) }; return b; };
+  const listed = () => say({ url: "https://smarta.wehago.com/smarta/sabm0109/bsflist_01/?gisu=6", body: "", text: JSON.stringify([{ cd_acctit: "10300", nm_acctit: "가", mn_amt: 1 }]) });
+
+  it("40초 뒤에 나타난 [조회]도 누르고 자료를 받는다", async () => {
+    buttons = [button("검색")];
+    const b = button("조회", listed);
+    setTimeout(() => { buttons = [button("검색"), b]; }, 40000);
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    const r = await job;
+    expect(b.click).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: true, clicked: true, count: 1 });
+  });
+
+  it("끝내 [조회]도 자료도 없으면 화면이 안 떴다고 알린다", async () => {
+    buttons = [button("검색")];
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    const r = await job;
+    expect(r).toMatchObject({ ok: false, noScreen: true });
+    expect(r.error).toContain("[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다");
+  });
+
+  it("[조회]를 눌렀는데 자료가 안 온 것은 화면이 안 뜬 것이 아니다", async () => {
+    buttons = [button("조회")];
+    const job = ask({ type: "queryScreen", source: "wehago_opening", ms: 60000 });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect((await job).noScreen).toBeFalsy();
+  });
+
+  it("분개장·자금계획·신용카드·인사 화면도 안 뜨면 같은 표시로 알린다", async () => {
+    for (const m of [{ type: "clickQuery" }, { type: "collectMonth", ym: "202702" }, { type: "queryCard" }, { type: "queryHr", source: "wehago_payroll", tab: "신고리스트" }, { type: "queryHr", source: "wehago_payroll", fill: "earners" }]) {
+      const job = ask(m);
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(await job, m.type).toMatchObject({ ok: false, noScreen: true });
+    }
+  });
+});
+
+describe("모으기: 화면이 안 뜨면 새 탭으로 한 번만 다시 연다", () => {
+  let opened, saved, col, removed;
+  // replies: 연 차례마다 화면이 하는 답. rows 가 있으면 자료도 보낸다.
+  function setup(replies, source) {
+    let nextId = 1;
+    opened = []; saved = []; removed = [];
+    globalThis.chrome = {
+      storage: { local: { get: async () => ({ captures: {} }) } },
+      runtime: { getManifest: () => ({ version: "0" }) },
+      windows: { create: async () => ({ id: 99 }), get: async () => ({ id: 99 }) },
+      tabs: {
+        create: async () => ({ id: nextId++ }),
+        remove: async (id) => { removed.push(id); },
+        update: async (id, { url }) => { opened.push(url); },
+        onUpdated: { addListener: (f) => queueMicrotask(() => f(nextId - 1, { status: "complete" })), removeListener: () => {} },
+        sendMessage: async (id) => {
+          const { rows, ...r } = replies[Math.min(opened.length, replies.length) - 1];
+          if (rows) col.intercept(id, { type: "captured", source, auto: true, key: "gisu=6", rows });
+          return r;
+        },
+      },
+    };
+    col = makeCollector({ replaceSources: async (x) => { saved.push(x); } });
+  }
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2027, 1, 10)); });
+  afterEach(() => { vi.useRealTimers(); delete globalThis.chrome; });
+  const run = async (p) => { const job = p.then(() => null, (e) => e); await vi.advanceTimersByTimeAsync(400000); return job; };
+  const blank = { ok: false, clicked: false, noScreen: true, error: "[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다" };
+
+  it("처음엔 안 떴다가 다시 열어 받으면 저장한다", async () => {
+    setup([blank, { ok: true, rows: [{ cd_acctit: "10300", mn_amt: 1 }] }], "wehago_loans");
+    expect(await run(col.screen({ note: "" }, { url: FROM }, "loans", {}))).toBe(null);
+    expect(opened).toHaveLength(2);
+    expect(opened[1]).toBe(opened[0]);
+    expect(removed).toEqual([1, 2]);
+    expect(Object.keys(saved[0])).toContain("wehago_loans");
+  });
+  it("두 번 다 안 뜨면 그 까닭으로 실패하고 더 열지 않는다", async () => {
+    setup([blank], "wehago_loans");
+    const e = await run(col.screen({ note: "" }, { url: FROM }, "loans", {}));
+    expect(String(e.message)).toContain("[조회] 버튼을 찾지 못했고");
+    expect(String(e.message)).toContain("다시 열어도");
+    expect(opened).toHaveLength(2);
+    expect(saved).toEqual([]);
+  });
+  it("눌렀는데 자료가 안 온 실패는 다시 열지 않는다", async () => {
+    setup([{ ok: false, clicked: true }], "wehago_loans");
+    expect(await run(col.screen({ note: "" }, { url: FROM }, "loans", {}))).toBeInstanceOf(Error);
+    expect(opened).toHaveLength(1);
+  });
+  it("위하고 화면은 모두 onScreen 으로 연다(다시 열기가 빠진 길이 생기지 않게)", () => {
+    const src = readFileSync(new URL("../src/collect.js", import.meta.url), "utf8");
+    expect(src.match(/await workTab\(/g)).toHaveLength(1);
+  });
+});

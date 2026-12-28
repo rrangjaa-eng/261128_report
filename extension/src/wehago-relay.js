@@ -68,6 +68,10 @@ async function settle(count, quiet, max) {
   }
 }
 
+// 화면 본문이 뜨지 않음(위쪽 메뉴만 있고 [조회]·조건 칸이 없음): 배경이 이 표시(noScreen)를 보고 화면을 한 번 다시 연다.
+const noScreenError = (msg) => Object.assign(new Error(msg), { noScreen: true });
+const failed = (e) => ({ ok: false, clicked: false, noScreen: !!e?.noScreen, error: String(e?.message || e) });
+
 function queryButton() {
   const el = [...document.querySelectorAll("button, a, span, div")]
     .find((x) => x.children.length === 0 && visible(x) && isQueryLabel(x.innerText || x.textContent));
@@ -77,7 +81,7 @@ function queryButton() {
 // 진단용: 화면에 보이는 단추 글자 몇 개(자료 값은 담지 않음)
 function buttonLabels() {
   const t = [...document.querySelectorAll("button")].filter(visible).map((b) => (b.innerText || "").trim().replace(/\s+/g, " ")).filter((x) => x && x.length <= 12);
-  return [...new Set(t)].slice(0, 12).join(", ") || "없음";
+  return [...new Set(t)].slice(0, 30).join(", ") || "없음";   // 위쪽 메뉴 단추만 12개라 본문 단추까지 보이게 30개(2026-12-28)
 }
 
 /**
@@ -108,7 +112,7 @@ async function collectMonth(ym) {
   const picker = document.querySelector(".WSC_LUXMonthPicker");
   if (!picker) {
     if (document.querySelector(".WSC_LUXDatePicker")) throw new Error("자금계획 화면이 '계획월' 보기로 열리지 않았습니다(날짜 보기로 열림)");
-    throw new Error("자금계획 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
+    throw noScreenError("자금계획 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
   }
   const find = () => [...document.querySelectorAll("li a, li")].find((e) => e.textContent.trim() === label);
   let item = find();
@@ -163,14 +167,15 @@ async function queryScreen(source, ms, press = true) {
   auto = true;   // [조회]가 없는 화면(열거나 '불러오시겠습니까'만 확인하면 오는 화면)도 받게 먼저 켠다
   let dialog = clickLoadDialog() || "";
   const mine = () => recent.filter((c) => c.source === source).length;
+  // 기다리는 시간 내내 [조회]를 찾는다(2026-12-28: 예전엔 15초만 찾아, 그 뒤에 뜬 화면은 [조회]가 있어도 누르지 않고 자료만 기다리다 실패했다).
   // [조회]가 보이면 누르고, 그 전에 화면이 스스로 자료를 보내면(열기·'불러오시겠습니까' 확인만으로 오는 화면) 누르지 않는다.
-  const found = press ? await waitFor(() => { dialog = clickLoadDialog() || dialog; return queryButton() || (mine() ? "data" : null); }, 15000) : null;
+  const found = press ? await waitFor(() => { dialog = clickLoadDialog() || dialog; return queryButton() || (mine() ? "data" : null); }, ms) : null;
+  if (press && !found) return failed(noScreenError(`[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()})`));
   const b = found && found !== "data" ? found : null;
   if (b) b.click();
   for (const t0 = Date.now(); Date.now() - t0 < ms && !mine(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
   if (mine()) await settle(() => { dialog = clickLoadDialog() || dialog; return mine(); }, 2000, ms);
   if (!mine() && !press) return { ok: false, clicked: false, dialog, error: "목록이 오지 않았습니다" };
-  if (!mine() && !b) return { ok: false, clicked: false, dialog, error: `[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()})` };
   return { ok: mine() > 0, clicked: !!b, count: mine(), dialog };
 }
 
@@ -402,12 +407,12 @@ async function queryCard(ms) {
     return r;
   } catch (e) {
     mark(`실패: ${e?.message || e}`);
-    return { ok: false, clicked: false, error: String(e?.message || e), trail };
+    return { ...failed(e), trail };
   }
 }
 async function queryCardRun(ms, mark) {
   cardSent = 0;
-  if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw new Error("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
+  if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw noScreenError("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
   mark(`화면 열림(구분 ${condText("구분")} · 자료 ${condText("자료")} · 전표상태 ${statusText()})`);
   return queryCardByPicking(ms, mark);
 }
@@ -453,7 +458,7 @@ async function queryCardByPicking(ms, mark) {
 // 사업·기타소득조회: 귀속년월 달력에서 1월~12월을 고르고, 소득자 코드도움을 열어 머리줄 체크(전체)를 누른 뒤 [확인].
 async function fillEarners() {
   const dateBtn = await waitFor(() => [...document.querySelectorAll("span.icon_datefield")].filter(visible)[0], 30000);
-  if (!dateBtn) throw new Error("귀속년월 칸을 찾지 못했습니다(위하고 로그인이 풀렸거나 인사 화면 권한이 없을 수 있음)");
+  if (!dateBtn) throw noScreenError("귀속년월 칸을 찾지 못했습니다(위하고 로그인이 풀렸거나 인사 화면 권한이 없을 수 있음)");
   (dateBtn.closest("button") || dateBtn).click();
   const cal = await waitFor(() => [...document.querySelectorAll(".LS_calendar")].find(visible), 3000);
   if (!cal) throw new Error("귀속년월 달력이 열리지 않았습니다");
@@ -488,7 +493,7 @@ async function queryHr(m, ms) {
   if (m.tab) {
     // 탭 줄(li)이 아니라 단추를 눌러야 목록이 온다(예전 확장과 같음).
     const t = await waitFor(() => [...document.querySelectorAll("button, a")].find((e) => visible(e) && (e.innerText || "").trim() === m.tab), 30000);
-    if (!t) return { ok: false, clicked: false, error: `「${m.tab}」 탭을 찾지 못했습니다(보이는 단추: ${buttonLabels()})` };
+    if (!t) throw noScreenError(`「${m.tab}」 탭을 찾지 못했습니다(보이는 단추: ${buttonLabels()})`);
     auto = true;
     t.click();
     r = await queryScreen(m.source, ms, false);
@@ -587,10 +592,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
     // 화면 스크립트(다른 세계)에는 문서 이벤트로 알린다(postMessage 는 보낸 쪽 창이 달라 보여 걸러짐).
     if (m.range) document.dispatchEvent(new CustomEvent("r261128-range", { detail: JSON.stringify({ start: m.range.start, end: m.range.end }) }));
-    waitFor(queryButton, 20000).then((b) => { if (b) { auto = true; b.click(); } send({ ok: !!b }); });
+    waitFor(queryButton, 60000).then((b) => { if (b) { auto = true; b.click(); send({ ok: true }); } else send(failed(noScreenError(`[조회] 버튼을 찾지 못했습니다(보이는 단추: ${buttonLabels()})`))); });
     return true;
   }
-  const queryFailed = (e) => send({ ok: false, clicked: false, error: String(e.message || e) });
+  const queryFailed = (e) => send(failed(e));
   if (m?.type === "queryScreen") {
     queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(send, queryFailed);
     return true;
@@ -609,7 +614,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   if (m?.type === "collectMonth") {
     auto = true;
-    collectMonth(m.ym).then(() => send({ ok: true }), (e) => send({ ok: false, error: String(e.message || e) }));
+    collectMonth(m.ym).then(() => send({ ok: true }), queryFailed);
     return true;
   }
   return false;
