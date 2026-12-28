@@ -173,6 +173,7 @@
 .cl-x td.how p { margin: 0; }
 .cl-x > :first-child, .cl-x .grp > :first-child { margin-top: 0; }
 .cl-x > h3:first-child, .cl-x .grp[data-tab] > h3:first-child { display: none; }   /* 줄 이름·작은 탭 이름이 제목이다 */
+.cl-x .tw { width: 0; min-width: 100%; }   /* 긴 표는 제 칸 안에서만 옆으로 민다(칸 너비를 밀면 휴대폰에서 화면 전체가 옆으로 넘친다) */
 /* 고르기 칸들(.cs-pick, 비용표): 팀·기간·체크·받기 */
 .cs-pick { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 10px; }
 .cs-pick select { font: inherit; font-size: 13.5px; height: 32px; padding: 0 6px; border: 1px solid var(--rule); border-radius: 4px; }

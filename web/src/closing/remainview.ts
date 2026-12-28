@@ -8,7 +8,7 @@ import { cogsHow, sgaHow, type EstimateLog } from "./remaining";
 import { INVOICE_ANSWERS, INVOICE_DAYS } from "../calc/unbilled";
 import { toIso } from "../calc/util";
 import { opProfitCogs } from "../calc/profit";
-import { cnt, signedWonT, wonT } from "../calc/money";
+import { amt, cnt, signedWonT, wonT } from "../calc/money";
 const gap = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);   // 두 값 차이(어느 쪽이든 없으면 모름)
 
 const day = toIso;
@@ -42,7 +42,7 @@ export function remainHtml(m: ClosingModel): string {
   const r = m.remain;
   if (r.method !== "예상") return "";
   const net = opProfitCogs(r);
-  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${wonT(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${wonT(p.booked, "모름")}</td><td class="n">${wonT(p.revenue, "모름")}</td><td class="n">${wonT(p.requested, "모름")}</td><td class="n">${wonT(p.prepaid, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : wonT(p.budgetLeft, "모름")}</td></tr>`).join("");
+  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${amt(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${amt(p.booked, "모름")}</td><td class="n">${amt(p.revenue, "모름")}</td><td class="n">${amt(p.requested, "모름")}</td><td class="n">${amt(p.prepaid, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : amt(p.budgetLeft, "모름")}</td></tr>`).join("");
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>
 <p><b>연말까지 이익이 ${wonT(Math.abs(net), "모름")} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
@@ -55,7 +55,7 @@ ${howTable(howRows(
   ["= 남은 이익", net, "영업외 손익은 예상하지 않습니다."]))}
 <details class="lines" data-key="remain-rows"><summary>프로젝트 ${cnt(r.projects.length)}개 근거 보기</summary>
 <div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">선급금</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr><td colspan="5">합계</td><td class="n">${wonT(sum((p) => p.revenue), "모름")}</td><td class="n">${wonT(sum((p) => p.requested), "모름")}</td><td class="n">${wonT(sum((p) => p.prepaid), "모름")}</td><td class="n">${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}</td></tr></tfoot></table></div>
+<tfoot><tr><td colspan="5">합계</td><td class="n">${amt(sum((p) => p.revenue), "모름")}</td><td class="n">${amt(sum((p) => p.requested), "모름")}</td><td class="n">${amt(sum((p) => p.prepaid), "모름")}</td><td class="n">${amt(sum((p) => p.budgetLeft ?? 0), "모름")}</td></tr></tfoot></table></div>
 ${howTable(howRows(
   ["기준", `${day(r.to)}까지의 장부`],
   ["반영한 프로젝트 ①", "행사일이 있는 프로젝트", "관리팀·대표 승인이 끝나면 지급 요청과 선급금만 넣음"],
