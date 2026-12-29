@@ -19,6 +19,14 @@ const before = (): Captures => ({
 });
 
 describe("collectDiff", () => {
+  it("해가 바뀌는 첫 받기: 시산표·초기이월은 같은 해끼리만 견준다", () => {
+    const tb = (y: number, n: number) => ({ label: "시산표", parts: { [`ac_start_date=${y}0101&search_date=${y}1231`]: { at: "2099-01-01T00:00:00Z", rows: Array.from({ length: n }, (_, i) => ({ i })) } } });
+    const op = (g: number, n: number) => ({ label: "초기이월", parts: { [`bsflist_01&gisu=${g}`]: { at: "2099-01-01T00:00:00Z", rows: Array.from({ length: n }, (_, i) => ({ i })) } } });
+    const b: Captures = { wehago_trial_balance: tb(2026, 50), wehago_opening: op(2, 40) };
+    const a: Captures = { wehago_trial_balance: tb(2027, 5), wehago_trial_balance_prev: tb(2026, 50), wehago_opening: op(3, 0), wehago_opening_prev: op(2, 40) };
+    expect(collectDiff(b, a).others).toEqual([]);
+    expect(collectDiff(b, { ...a, wehago_trial_balance_prev: tb(2026, 52) }).others).toEqual([{ source: "wehago_trial_balance", label: expect.any(String), before: 50, after: 52 }]);
+  });
   it("분개장: 새·없어진·바뀐 전표(줄 순서 무관)", () => {
     const a = before();
     a.wehago_journal = cap("분개장", [

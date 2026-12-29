@@ -109,3 +109,36 @@ describe("기기 자료 전체", () => {
     expect(sigText(src({ x: part(10, { put: D(12) }) }))).not.toBe(sigText(src({ x: part(10) })));
   });
 });
+
+// 한 자리에 여러 해를 두는 자료: 그해를 받은 적 없는 PC(또는 앞 해를 지우던 옛 확장)가 통째로 받아도 다른 해 조각은 지우지 못한다(문제 분석 1-1 검토, 2026-12-29).
+describe("한 자리에 여러 해를 두는 자료", () => {
+  const ck = (y, x = "") => `dt_from=${y}0101&dt_to=${y}1231&gisu=1${x}`, J = (d) => `2027-01-${d}T00:00:00Z`, p = (at) => ({ at, rows: [at] });
+  const both = (name, a, b) => [[a, b], [b, a]].map(([x, y]) => Object.keys(mergeSources({ extension: { [name]: x } }, { extension: { [name]: y } }).extension[name].parts).sort());
+  const cloud = src({ [ck(2026)]: p(D(28)), [ck(2026, "&자료=엑셀")]: p(D(28)) }, { at: D(28) });
+  it("옛 확장이 올해만 남기고 작년을 뺀 기록을 적어도 작년 카드 목록은 남는다", () => {
+    const old = replacedSource(cloud, { [ck(2027)]: [1] }, J("05"), "카드");
+    for (const k of both("wehago_card", old, cloud)) expect(k).toEqual([ck(2026), ck(2026, "&자료=엑셀"), ck(2027)]);
+  });
+  it("작년 조각이 없는 PC가 올해 것을 받아도 작년 것은 남는다(카드·작년 장부·재무상태표)", () => {
+    for (const [name, key] of [["wehago_card", ck], ["wehago_journal_prev", (y) => `start_date=${y}0101&end_date=${y}1231`], ["wehago_trial_balance_prev", (y) => `ac_start_date=${y}0101&search_date=${y}1231`], ["wehago_bs", (y) => `year=${y}`]]) {
+      const mine = src({ [key(2027)]: p(J("05")) }, { at: J("05") }), top = src({ [key(2026)]: p(D(28)) }, { at: D(28) });
+      for (const k of both(name, mine, top)) expect(k, name).toEqual([key(2026), key(2027)]);
+    }
+  });
+  it("같은 해를 다시 받으며 빠진 조각, 앞 세 해보다 오래된 해, 해가 없는 조각은 전처럼 뺀다", () => {
+    const top = src({ [ck(2026)]: p(D(27)), [ck(2026, "&자료=엑셀")]: p(D(27)), [ck(2022)]: p(D(27)), x: p(D(27)) }, { at: D(27) });
+    for (const k of both("wehago_card", src({ [ck(2026)]: p(D(28)) }, { at: D(28) }), top)) expect(k).toEqual([ck(2026)]);
+  });
+  it("결산 자료가 일부러 뺀 해(처분 전 자료)와 백업으로 되돌린 자료는 되살리지 않는다", () => {
+    const top = src({ "year=2025": p(D(20)), "year=2026": p(D(20)) }, { at: D(20) });
+    for (const k of both("wehago_bs", replacedSource(top, { "year=2026": [1] }, D(28), "재무"), top)) expect(k).toEqual(["year=2026"]);
+    const back = restoredSources({ c: src({ [ck(2025)]: p(D(10)) }, { at: D(10) }) }, { c: cloud }, D(29), "extension").c;
+    for (const k of both("wehago_card", back, cloud)) expect(k).toEqual([ck(2025)]);
+  });
+  it("두 번 합쳐도 같다", () => {
+    const old = replacedSource(cloud, { [ck(2027)]: [1] }, J("05"), "카드"), m = (a, b) => mergeSources({ extension: { wehago_card: a } }, { extension: { wehago_card: b } }).extension.wehago_card;
+    const once = m(old, cloud);
+    expect(sigText(m(once, cloud))).toBe(sigText(once));
+    expect(sigText(m(cloud, once))).toBe(sigText(once));
+  });
+});

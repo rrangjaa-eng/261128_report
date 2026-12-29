@@ -33,6 +33,22 @@ describe("분개장: 새해 것으로 바꿀 때", () => {
   });
 });
 
+describe("작년 자리에 이미 더 나은 작년 것이 있을 때(1월에 작년 것을 먼저 받음)", () => {
+  it("올해 자리의 12월 옛것이 1월에 받은 작년 분개장·시산표를 덮지 않는다", () => {
+    const tb = (y) => `ac_start_date=${y}0101&search_date=${y}1231&ym_insa=${y}`;
+    const all = {
+      wehago_journal: { parts: { [jk(2026, 2)]: part("2026-12-28T00:00:00Z") } }, wehago_journal_prev: { parts: { [jk(2026, 2)]: part("2027-01-04T00:00:00Z") } },
+      wehago_trial_balance: { parts: { [tb(2026)]: part("2026-12-31T00:00:00Z") } }, wehago_trial_balance_prev: { parts: { [tb(2026)]: part("2027-01-04T00:00:00Z") } },
+    };
+    expect(yearSave(all, "wehago_journal", { [jk(2027, 3)]: { rows: [] } }).save.wehago_journal_prev[jk(2026, 2)].at).toBe("2027-01-04T00:00:00Z");
+    expect(yearSave(all, "wehago_trial_balance", { [tb(2027)]: { rows: [] } }).save.wehago_trial_balance_prev[tb(2026)].at).toBe("2027-01-04T00:00:00Z");
+  });
+  it("작년 자리 것이 0줄이거나 더 옛것이면 올해 자리 것으로 바꾼다", () => {
+    const all = { wehago_journal: { parts: { [jk(2026, 2)]: part("2026-12-28T00:00:00Z") } }, wehago_journal_prev: { parts: { [jk(2026, 2)]: part("2027-01-04T00:00:00Z", []) } } };
+    expect(yearSave(all, "wehago_journal", { [jk(2027, 3)]: { rows: [] } }).save.wehago_journal_prev[jk(2026, 2)].rows).toHaveLength(1);
+  });
+});
+
 describe("작년 분개장을 새로 받을 때", () => {
   it("그 앞 해 조각은 남기고 같은 해는 새것으로", () => {
     const all = { wehago_journal_prev: { parts: { [jk(2025, 1)]: part("a"), [jk(2026, 2)]: part("b") } } };

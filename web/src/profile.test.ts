@@ -11,6 +11,17 @@ describe("받은 때(한 곳)", () => {
   });
 });
 
+describe("카드의 받은 때", () => {
+  const ck = (y: number) => `dt_from=${y}0101&dt_to=${y}1231`, p = (at: string) => ({ at, rows: [{ a: 1 }] });
+  const at = (parts: Record<string, { at: string; rows: Record<string, unknown>[] }>) => profile({ wehago_card: { label: "카드", parts } })[0]!.updatedAt;
+  it("작년 목록만 새로 받았으면 받은 것으로 치지 않는다", () => {
+    expect(at({ [ck(2027)]: p("2027-01-04T00:00:00Z"), [ck(2026)]: p("2027-01-20T00:00:00Z") })).toBe("2027-01-04T00:00:00Z");
+    expect(at({ [ck(2026)]: p("2027-01-20T00:00:00Z") })).toBe("2026-12-31T14:59:59Z");
+    expect(at({ [ck(2026)]: p("2026-12-28T00:00:00Z"), [`${ck(2026)}&자료=엑셀`]: p("2026-12-29T00:00:00Z") })).toBe("2026-12-29T00:00:00Z");
+    expect(at({ old: p("2026-12-28T00:00:00Z") })).toBe("2026-12-28T00:00:00Z");
+  });
+});
+
 describe("칸 종류", () => {
   it("날짜·숫자·글자·빈칸을 가린다", () => {
     expect(kindOf(["20261130", "2026-11-01", "2026.10.05", ""])).toBe("날짜");

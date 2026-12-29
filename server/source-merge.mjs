@@ -16,6 +16,21 @@ export function sigText(s) {
   return JSON.stringify([sorted(partsOf(s)).map(([k, p]) => [k, p?.at ?? "", ...(p?.put ? [p.put] : [])]), s?.at ?? "", sorted(s?.removed)]);
 }
 
+/** 한 자리에 여러 해(앞 세 해까지, 확장 keepsYear)를 두는 자료. 받는 것은 그해 조각뿐이라, 통째로 받은 때(at)가 다른 해 조각까지 새로 받았다는 뜻이 아니다. */
+const MANY_YEARS = new Set(["wehago_card", "wehago_journal_prev", "wehago_trial_balance_prev", "wehago_bs", "wehago_surplus", "wehago_payroll", "wehago_staff", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"]);
+const yearOf = (k) => +(/(?:^|&)(?:start_date|ac_start_date|dt_from|year)=(\d{4})/.exec(k)?.[1] ?? 0);
+/**
+ * 버리는 쪽(s)이 조각 k 의 해를 받은 적이 없는가 → 그러면 버리지 못한다(2026-12-29: 작년 카드 조각이 없는 PC가 1월에 받자 클라우드의 작년 12월 사용분이 사라질 뻔함).
+ * 앞 세 해보다 오래된 해와 백업으로 되돌린 자료(조각마다 put = at)는 전처럼 버린다. 뺀 기록에 적힌 조각은 일부러 뺀 것이다.
+ * 카드만 뺀 기록도 따르지 않는다: 확장 0.11.45 까지는 올해 것을 받으면 작년 조각을 뺐다. 카드의 조각을 일부러 빼는 것은 같은 해를 다시 받을 때뿐이다.
+ */
+function neverGot(name, s, k, last) {
+  const y = MANY_YEARS.has(name) ? yearOf(k) : 0, ps = Object.entries(partsOf(s));
+  if (!y || y < last - 3 || ps.some(([x]) => yearOf(x) === y)) return false;
+  if (s?.at && ps.every(([, p]) => p.put === s.at)) return false;
+  return name === "wehago_card" || !(isObj(s?.removed) && Object.hasOwn(s.removed, k));
+}
+
 /**
  * 같은 자료 둘을 조각별로 합친다: 최신본 조각이 더 늦은 것이면 그것을. 한쪽에만 있는 조각은 다른 쪽이 일부러 뺀 것이 아니면 남긴다.
  * 뺀 조각은 removed{조각: 뺀 조각의 시각(stamp)}으로 적는다 — 뺀 기록에 있는 조각은, 뺀 쪽이 자료를 통째로 받은 때(at)보다
@@ -27,8 +42,8 @@ export function sigText(s) {
  * 받은 때가 한 해 전이라 앞선 최신본의 at 보다 이를 수 있다(2026-12-28 검토, 거래처별 초기이월).
  * 둘 다 at 이 없는 예전 자료만 보낸 쪽의 가장 늦은 시각을 통째로 받은 때로 본다.
  */
-export function mergeSource(sent, latest) {
-  const sp = partsOf(sent), lp = partsOf(latest);
+export function mergeSource(sent, latest, name = "") {
+  const sp = partsOf(sent), lp = partsOf(latest), last = Math.max(0, ...Object.keys(sp).map(yearOf), ...Object.keys(lp).map(yearOf));
   const sr = isObj(sent?.removed) ? sent.removed : null, lr = isObj(latest?.removed) ? latest.removed : null;
   const sentAt = String(sent?.at || newestAt(sent)), latestAt = String(latest?.at || newestAt(latest));
   // 어느 쪽이 보냈든 이전에 뺀 바로 그 조각은 버린다. 뺀 뒤에 다시 받은 조각만 남긴다.
@@ -40,8 +55,8 @@ export function mergeSource(sent, latest) {
   let kept = 0;
   for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !Object.hasOwn(lp, k))]) {
     const a = Object.hasOwn(sp, k) ? sp[k] : undefined, b = Object.hasOwn(lp, k) ? lp[k] : undefined;
-    if (a && !b && dropSent(k, a)) { gone[k] = stamp(a); continue; }
-    if (b && !a && dropLatest(k, b)) { gone[k] = stamp(b); continue; }
+    if (a && !b && dropSent(k, a) && !neverGot(name, latest, k, last)) { gone[k] = stamp(a); continue; }
+    if (b && !a && dropLatest(k, b) && !neverGot(name, sent, k, last)) { gone[k] = stamp(b); continue; }
     if (b && (!a || stamp(b) > stamp(a))) { parts[k] = b; kept++; }
     else if (a) parts[k] = a;
   }
@@ -82,7 +97,7 @@ export function mergeSources(sent, latest) {
     for (const src of new Set([...Object.keys(L), ...Object.keys(S)])) {
       if (!Object.hasOwn(L, src)) { out[side][src] = S[src]; continue; }
       if (!Object.hasOwn(S, src)) { out[side][src] = L[src]; out.kept.push(src); continue; }
-      const { source, kept } = (side === "uploads" ? mergeUploaded : mergeSource)(S[src], L[src]);
+      const { source, kept } = (side === "uploads" ? mergeUploaded : mergeSource)(S[src], L[src], src);
       out[side][src] = source;
       // 옛 확장의 평소 조회는 삭제 표시와 같은 번호의 조각을 함께 보낼 수 있다. 실제로 빠진 조각이 있어도 달라진 자료다.
       if (kept || sigText(source) !== sigText(S[src])) out.kept.push(src);

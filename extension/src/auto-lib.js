@@ -515,10 +515,11 @@ function openingGisu(all) {
 export function yearSave(all, source, parts) {
   const save = { [source]: parts };
   const old = all[source]?.parts || {};
-  const merge = (prevSource, yearOf, newYear, moved) => {
+  const merge = (prevSource, yearOf, newYear, moved, better) => {
     const out = {};
     for (const [k, p] of Object.entries(all[prevSource]?.parts || {})) { const y = yearOf(k, p); if (keepsYear(y, newYear)) out[k] = keepPart(p); }
-    for (const [k, p] of moved) out[k] = keepPart(p);
+    // 1월에 작년 것을 먼저 새로 받았으면 작년 자리에 더 나은 것이 있다. 올해 자리의 12월 옛것으로 덮지 않는다(2026-12-29 검토).
+    for (const [k, p] of moved) if (!out[k] || better({ key: k, part: p }, { key: k, part: out[k] }, String(yearOf(k, p)))) out[k] = keepPart(p);
     return out;
   };
   if (source === "wehago_journal" || source === "wehago_trial_balance") {
@@ -526,7 +527,7 @@ export function yearSave(all, source, parts) {
     const ny = Math.max(0, ...Object.entries(parts).map(([k, p]) => yearOf(k, p) ?? 0));
     const moved = Object.entries(old).filter(([k, p]) => keepsYear(yearOf(k, p), ny));
     if (!ny || !moved.length) return { save, changed: false };
-    save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved);
+    save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved, source === "wehago_journal" ? betterJournalPart : (a, b) => String(a.part.at ?? "") > String(b.part.at ?? ""));
     // 초기이월을 한 해 넘게 못 받고 있으면 옛 분개장이 정리되기 전에 작년 초기이월을 장부로 만들어 둔다(아래 wehago_opening 과 같은 자리).
     const g = Math.max(0, ...Object.entries(parts).map(([k, p]) => partGisu(k, p) ?? 0)), had = openingGisu(all);
     const keep = source === "wehago_journal" && had && had < g - 1 ? openingToKeep(all, g) : null;
