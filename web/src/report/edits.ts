@@ -239,6 +239,11 @@ export function undoEdit(m: ReportModel, edits: Edits, id: string, doc: EditDoc 
   const pair = e?.period && !pastDrop(m, e, doc) ? (x: Edit) => x.kind === e.kind && x.key === e.key && x.field === e.field && x.at === e.at && !!x.period && now.includes(x.period) : () => false;
   return Object.fromEntries(Object.entries(edits).filter(([k, x]) => k !== id && !pair(x)));
 }
+/** 자료에서 빠져 쓰지 않는 고친 값을 한 번에 지운다. st = editStatus 결과. */
+export function dropUnused(edits: Edits, st: readonly EditStatus[]): Edits {
+  const gone = new Set(st.filter((x) => x.state === "자료에 없음").map((x) => x.id));
+  return Object.fromEntries(Object.entries(edits).filter(([id]) => !gone.has(id)));
+}
 /** 「원래대로」: 한 줄에서 지금 보고에 쓰는 고친 값을 모두 되돌린다. */
 export const resetRow = (m: ReportModel, edits: Edits, kind: EditKind, key: string, doc: EditDoc = "week"): Edits =>
   Object.entries(edits).filter(([, x]) => x.kind === kind && x.key === key && !pastDrop(m, x, doc)).reduce((out, [id]) => undoEdit(m, out, id, doc), edits);

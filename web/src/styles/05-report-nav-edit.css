@@ -92,6 +92,8 @@ td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
   .ed-side h2 { margin: 0; font-size: 17px; font-weight: 800; scroll-margin-top: 12px; }
   .ed-side h2:focus { outline: 0; }
   .ed-side p { margin: 6px 0 10px; font-size: 14px; color: var(--muted); }
+  .ed-unused { margin-top: 14px; }
+  .ed-unused summary { cursor: pointer; font-size: 14px; font-weight: 700; }
   .ed-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; font-variant-numeric: tabular-nums; }
   .ed-tbl th, .ed-tbl td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ed-tbl thead th { font-size: 12.5px; font-weight: 600; color: var(--muted); }

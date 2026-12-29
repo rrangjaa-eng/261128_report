@@ -22,7 +22,7 @@ import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
 import { signBox, whoLine, type Who } from "./who";
-import { pastTexts, applyEdits, resetRow, undoEdit, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
+import { pastTexts, applyEdits, resetRow, dropUnused, undoEdit, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
 import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
 import { deadlineHints } from "../closing/deadlines";
@@ -397,6 +397,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const g = guardedStore(backend);
   let edits: Edits = {};
   let editing = false;
+  /** 「안 쓰는 고침」을 펴 두었으면 다시 그려도 편 채로. */
+  const goneOpen = () => !!el.querySelector<HTMLDetailsElement>("#report-edits .ed-unused")?.open;
   let edSt: EditStatus[] = [];   // 지금 보고에서 고친 것의 상태(옆 칸·단추 수·노란 줄이 함께 씀)
   let edOn = "";   // 「고친 곳」에서 골라 보고서에 노랗게 보이는 줄(「종류|열쇠」)
   let openedEdits: Edits = {};   // 줄 고치기 창을 열 때의 고친 값(그사이 다른 기기에서 온 값은 손대지 않은 칸이면 남긴다)
@@ -463,7 +465,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     void last.settle().then(() => {
       if (mine !== drawn) return;   // 그사이 다시 그렸으면 그쪽이 알아서 한다
       edSt = editsOf(m, data, sc);
-      edHtml = editsBox(m, edSt, doc, edOn);
+      edHtml = editsBox(m, edSt, doc, edOn, goneOpen());
       const box = el.querySelector("#report-edits"); if (box) box.outerHTML = edHtml;
     }).catch(failed("보고서 옆 「고친 곳」을 다시 그리지 못했습니다"));
     return liveEdits(st);
@@ -617,7 +619,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const key = canConfirm && printId === "report-print" ? submitKey(r.screen, m, r.arg) : "";
     if (key) submittable = { screen: r.screen, key };
     const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, who: !!ui.who && !backend.isView?.(), edits: liveEdits(edSt).length, miss: data.missing.length });
-    if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn);
+    if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn, goneOpen());
     el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? whoMissHtml("report-who-miss") : ""}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     if (!raw.past) markEdits();
     // 방금 확정한 문서와 글이 같으면 「확정 완료」. 그 뒤 자료가 다시 계산돼 새로 그려도 풀리지 않고, 이름이나 숫자가 달라지면 다시 확정할 수 있다.
@@ -810,10 +812,10 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     return ok;
   }
   /** 고친 값을 원래대로 돌리는 저장: 아래 알림에서 도로 넣을 수 있다. 그사이 다시 고친 줄은 건드리지 않는다. */
-  async function clearEdits(next: Edits) {
+  async function clearEdits(next: Edits, said = "고친 값을 원래대로 돌렸습니다.") {
     const was = edits, gone = Object.keys(was).filter((id) => JSON.stringify(was[id]) !== JSON.stringify(next[id]));
     if (!(await saveEdits(next)) || !gone.length) return;
-    toast("고친 값을 원래대로 돌렸습니다.", () => {
+    toast(said, () => {
       const back = { ...edits };
       for (const id of gone) if (JSON.stringify(edits[id]) === JSON.stringify(next[id])) back[id] = was[id]!;
       void keepSide(async () => { if (await saveEdits(back, false)) toast("고친 값을 다시 넣었습니다."); });
@@ -907,6 +909,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (goTo) { edOn = goTo === edOn ? "" : goTo; markEdits(); if (edOn) el.querySelector(".report-doc .ed-on")?.scrollIntoView({ block: "center" }); return; }
     const undo = t.closest<HTMLElement>("[data-undo]")?.dataset.undo;
     if (undo) { if (lastRaw) { const next = undoEdit(lastRaw, edits, undo, route()?.screen); await keepSide(() => clearEdits(next), "#report-edits h2"); } return; }
+    if (t.closest("[data-undo-gone]")) { const next = dropUnused(edits, edSt), n = Object.keys(edits).length - Object.keys(next).length; await keepSide(() => clearEdits(next, `안 쓰는 고침 ${cnt(n)}건을 지웠습니다.`), "#report-edits h2"); return; }
     if (!editing) return;
     const row = t.closest<HTMLElement>(".report-doc [data-edit]");
     if (!row) return;
