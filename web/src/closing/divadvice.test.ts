@@ -69,6 +69,12 @@ describe("배당·이월·보류 판단", () => {
     expect(a.cashForDividend).toBe(120_000_000);
     expect(a.amount).toBe(90_000_000); // 한도 150 − 60
   });
+  it("큰 지출의 시기가 지났으면 또 빼지 않고, 시기를 확인하라고 알린다(2026-12-29 문제 분석 4-9)", () => {
+    const at = (bigDate: string) => adviseDividend({ ...base, answers: { ...full, big: "있음", bigAmt: 20_000_000, bigDate } });
+    expect(at("2026-12-01")).toMatchObject({ cashForDividend: 180_000_000, bigPast: null });
+    expect(at("2026-11-30")).toMatchObject({ cashForDividend: 200_000_000, bigPast: "2026-11-30" });
+    expect(at("2026-11-30").reasons.join(" ")).toContain("큰 지출의 시기 2026-11-30이 지나 차감하지 않았습니다");
+  });
   it("현금흐름 유형은 괜찮고 재무 건전성만 주의면 주의가 나온 항목을 까닭으로 적는다", () => {
     const a = adviseDividend({ ...base, health: { name: "안정형", level: "ok", healthLevel: "warn", warns: ["유동성"], basis: "1~11월" } });
     expect(a.verdict).toBe("이월");

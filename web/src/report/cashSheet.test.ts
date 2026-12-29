@@ -155,3 +155,16 @@ describe("자금 화면(renderCash)", () => {
     expect(html()).not.toMatch(/class="figs|r-o-cash-more|class="cash-line/);
   });
 });
+
+describe("4주 출금 건별: 남은 예산은 프로젝트마다 한 줄(2026-12-29 문제 분석 4-10)", () => {
+  it("금요일마다 나눈 몫을 한 줄로 묶고 합계는 그대로다", () => {
+    const m = planned(), w = projection(m, st()).weeks;
+    const e = (i: number, code: string, amount: number) => ({ id: `budget:${code}:${i}`, date: w[i]!.from, kind: "나감" as const, label: `[${code}] 행사 남은 예산`, amount, cat: "프로젝트 남은 예산", project: { code, name: "행사" } });
+    m.fourWeeks.expected = [e(0, "101", 100), e(1, "101", 100), e(2, "101", 101), e(1, "102", 70)];
+    const h = renderCash(m, st()), rows = h.split("<tr").filter((r) => r.includes("예상 출금") && /행사 남은 예산/.test(r));
+    const one = rows.filter((r) => r.includes("[101]") && r.includes("3번에 나눠"));
+    expect(one).toHaveLength(1);
+    expect(one[0]).toContain(">301<");
+    expect(rows.filter((r) => r.includes("[102]") && !r.includes("번"))).toHaveLength(1);
+  });
+});

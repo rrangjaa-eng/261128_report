@@ -8,7 +8,7 @@ import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
 import { cnt, signedWonT, wonT } from "../calc/money";
 
-export type WeekRow = { date: string; label: string; tail?: string; sign: "+" | "−"; amount: number; rough: boolean; pay?: boolean; ref?: string; /** 무엇끼리 묶나: 자금계획 열쇠(t:거래처코드·item:자금항목) · cat:예상 종류 · pay(금요일 출금) · plan(건별 없음) */ key: string };
+export type WeekRow = { /** 이 예상이 나온 프로젝트 코드(남은 예산) */ project?: string; date: string; label: string; tail?: string; sign: "+" | "−"; amount: number; rough: boolean; pay?: boolean; ref?: string; /** 무엇끼리 묶나: 자금계획 열쇠(t:거래처코드·item:자금항목) · cat:예상 종류 · pay(금요일 출금) · plan(건별 없음) */ key: string };
 /** 한 주의 입출금 줄(이름은 글자 그대로). 주별 표(projectFourWeeks)·대표 보고(mgmtDocs)와 같은 규칙: 자금계획 건별(없으면 날짜별 합), 금요일 자금계획 출금은 체크한 출금으로 갈음(날짜는 payDayIn), 체크해 넣은 지급 요청은 예상에서 뺌. 주 서랍과 자금 화면의 4주 표가 함께 쓴다. */
 export function weekRows(m: ReportModel, st: ViewState, w: { from: string; to: string }): WeekRow[] {
   const fw = m.fourWeeks, pays = payoutsOf(m, st).filter((p) => p.checked), pd = payDayIn(fw);
@@ -20,7 +20,7 @@ export function weekRows(m: ReportModel, st: ViewState, w: { from: string; to: s
   return [
     ...(inWeek(pd) ? pays.map((p): WeekRow => ({ date: pd, label: p.client, sign: "−", amount: p.amount, rough: false, pay: true, ref: `pay-${p.id}`, key: "pay" })) : []),
     ...plan,
-    ...(fw.expected ?? []).filter((e) => inWeek(e.date) && !taken.has(e.id)).map((e): WeekRow => ({ date: e.date, label: e.label, tail: isRough(e) ? "" : catTail(e.label, e.cat ?? "예상"), sign: e.kind === "들어옴" ? "+" : "−", amount: e.amount, rough: isRough(e), key: `cat:${e.cat ?? "예상"}` })),
+    ...(fw.expected ?? []).filter((e) => inWeek(e.date) && !taken.has(e.id)).map((e): WeekRow => ({ date: e.date, label: e.label, tail: isRough(e) ? "" : catTail(e.label, e.cat ?? "예상"), sign: e.kind === "들어옴" ? "+" : "−", amount: e.amount, rough: isRough(e), key: `cat:${e.cat ?? "예상"}`, ...(e.project ? { project: e.project.code } : {}) })),
   ].sort((x, y) => x.date.localeCompare(y.date) || y.amount - x.amount);
 }
 

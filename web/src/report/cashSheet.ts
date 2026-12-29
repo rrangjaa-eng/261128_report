@@ -106,10 +106,24 @@ function lowHow(m: ReportModel, pj: ReturnType<typeof projection>): How {
     !none && m.fourWeeks.expected.length > 0 && ["예상까지 반영하면", pj.lowExp.balance, day(pj.lowExp.date)]);
 }
 
+/** 금요일마다 나눈 어림(남은 예산)은 프로젝트마다 한 줄로: 첫 날짜에 합계와 횟수(2026-12-29 문제 분석 4-10). 확정 줄은 그대로. */
+function byProject(rows: WeekRow[]): WeekRow[] {
+  const at = new Map<string, WeekRow & { times: number }>(), out: WeekRow[] = [];
+  for (const r of rows) {
+    const k = r.rough && r.project ? `${r.key}|${r.project}` : null, was = k ? at.get(k) : undefined;
+    if (was) { was.amount += r.amount; was.times++; continue; }
+    const row = { ...r, times: 1 };
+    if (k) at.set(k, row);
+    out.push(row);
+  }
+  for (const r of at.values()) if (r.times > 1) r.label += ` · ${cnt(r.times)}번에 나눠`;
+  return out;
+}
+
 function panels(m: ReportModel, st: ViewState, s: CashSlots): Record<string, string> {
   const pj = projection(m, st), fw = m.fourWeeks;
   const lines = (sign: "+" | "−") => {
-    const rows = pj.weeks.flatMap((w) => weekRows(m, st, w)).filter((r) => r.sign === sign), kind = sign === "+" ? "입금" : "출금", rough = rows.filter((r) => r.rough).length;
+    const rows = byProject(pj.weeks.flatMap((w) => weekRows(m, st, w)).filter((r) => r.sign === sign)), kind = sign === "+" ? "입금" : "출금", rough = rows.filter((r) => r.rough).length;
     return `<div><h3>${kind} 건별 <span class="meta">4주 ${cnt(rows.length)}건${rough ? ` · 그중 예상 ${cnt(rough)}건은 합계에 안 넣음` : ""}</span></h3>${table(["날짜", "구분", "내용", "금액(원)|n"], rows.length ? rows.map((r) =>
       `<tr><td>${md(r.date)}</td><td>${r.rough ? `예상 ${kind}` : kind}</td><td>${r.ref ? `<a class="ref" href="#own/${esc(r.ref)}">${esc(r.label)}</a>` : esc(r.label)}</td><td class="n">${amt(r.amount)}</td></tr>`) : [`<tr><td colspan="4" class="meta">4주 안에 잡힌 ${kind}이 없습니다.</td></tr>`])}</div>`;
   };

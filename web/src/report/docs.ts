@@ -14,7 +14,7 @@ import { unescapeHtml } from "../escape";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart } from "./charts";
 import { cashDayBars, cashMonthBars, goalBar } from "./tableBars";
-import { dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
+import { isoAddDays, dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
 import { BUDGET_CAT, BUDGET_LEFT_HOW, SPENT_HOW } from "../calc/budget";
 import { UNEVEN_CAT } from "../calc/recurring";
 import { earlyWord } from "./changes";
@@ -300,6 +300,15 @@ export function fourWeekChart(m: ReportModel, pj: Projection): string {
     floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${eokAxis(m.minCash)}` } : undefined,
     low: lowI >= 0 ? { i: lowI, text: `가장 적음 ${md(pj.low.date)} ${eokAxis(pj.low.balance)}` } : undefined });
 }
+/** 4주 표가 끝난 뒤 7일 안에 낼 큰 세금(BIG_EVENT 이상) 한 줄(사용자 카드 2026-12-29 「한 줄 적기」). 표의 금액·잔액은 그대로. 금액은 6개월 전망의 것을 읽기만 한다. */
+function taxAfterWeeks(m: ReportModel, end: string): string {
+  const to = isoAddDays(end, 7), name = (s: string) => esc(s.replace(/\s*\(.*\)$/, "").replace(/ \d{4}(Q\d|\d\d)$/, ""));
+  const xs = [...m.sixMonths.flatMap((f) => f.events).filter((e) => e.kind === "세금").map((e) => ({ ...e, open: false })),
+    ...(m.expectedAll ?? []).filter((e) => e.kind === "나감" && (e.cat === "세금" || e.cat === "법인세")).map((e) => ({ ...e, open: e.id.endsWith(":accrued") }))]
+    .filter((e) => e.date > end && e.date <= to && e.amount >= BIG_EVENT).sort((a, b) => a.date.localeCompare(b.date));
+  return xs.length ? remark(`4주 이후 ${xs.map((e) => `${md(e.date)} ${name(e.label)} ${eokT(e.amount)} 납부 예정${e.open ? "(지금까지 장부 기준)" : ""}`).join(", ")}.`) : "";
+}
+
 /** 주간 자금수지: 전주 이월 + 입금 − 출금 = 차주 이월, 아래에 날짜별 잔액 막대(사용자 카드 2026-12-25). 숫자는 4주 잔액(Projection) 그대로. */
 function weekFlow(m: ReportModel, pj: Projection): string {
   // 확정 = 자금계획 + 확실한 예상(지급 요청·고정 지출·세금 등), 추정 = 어림 예상(프로젝트 남은 예산·미수 입금)까지(사용자 2026-12-04).
@@ -316,7 +325,7 @@ function weekFlow(m: ReportModel, pj: Projection): string {
     { name: "차주 이월", kind: "tot", cells: [...ws.map((w, i) => bal(figE(`fw-w${i}`, w.end))), bal(eok(end.end))] },
   ], "s5") + (none ? "" : cashDayBars({ days: pj.days, low: pj.low, minCash: m.minCash })) +
     (!none && end.endExp !== end.end ? remark(`추정 입출금 포함 시 ${weekName(end.from)} 주말 잔액 ${eokT(end.endExp)}.`) : "") +
-    (fcLine(m) ? remark(fcLine(m)) : "");
+    taxAfterWeeks(m, end.to) + (fcLine(m) ? remark(fcLine(m)) : "");
 }
 
 /** 주간 외상매출금: 연체 건별(거래처명은 줄임표 없이 전체, 사용자 2026-12-02) + 계산서 미발행 합계(건별은 본인 확인표·경영관리 보고, 사용자 2026-11-30). */

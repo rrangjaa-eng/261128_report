@@ -65,6 +65,12 @@ describe("값 목록", () => {
     expect(div).toEqual(DIV_QUESTIONS.filter((q) => q.group !== "정관").map((q) => q.key));
     for (const k of use) expect(vs.some((v) => v.key === k || v.set === k), k).toBe(true);
   });
+  it("큰 지출의 시기가 지났으면 시기 칸이 확인할 것이 된다(2026-12-29 문제 분석 4-9)", () => {
+    const B = { ...A, dv_big: "있음", dv_bigAmt: 1000, dv_bigDate: "2026-02-01" } as unknown as ClosingAnswers, mb = buildClosing(caps, B, "20261130")!;
+    const at = (bigPast: string | null) => closingValues({ ...mb, advice: { ...mb.advice, bigPast } }, B as never).find((v) => v.key === "dv_bigDate")!;
+    expect(at("2026-02-01").need).toBe(true); expect(at("2026-02-01").q).toContain("시기가 지났습니다");
+    expect(at(null).need).toBe(false); expect(at(null).q).not.toContain("시기가 지났습니다");
+  });
   it("있음을 고른 큰 지출은 금액과 시기 칸이 생기고, 비면 확인할 것이 된다", () => {
     const B = { ...A, dv_big: "있음" } as unknown as ClosingAnswers, w = closingValues(buildClosing(caps, B, "20261130")!, B as never);
     expect(w.map((v) => v.key)).toEqual(expect.arrayContaining(["dv_bigAmt", "dv_bigDate"]));
