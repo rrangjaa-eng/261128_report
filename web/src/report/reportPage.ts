@@ -34,7 +34,7 @@ import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { isoAddDays, toIso } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
-import { amt, cnt, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
+import { amt, cnt, eokT, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -145,6 +145,12 @@ export function monthSnap(m: ReportModel): MonthSnap {
   return { month: lm.month, in: lm.inTotal, out: lm.outTotal, sales: m.monthSales.sales, profit: profitOf(m.profit.month), end: lm.end, overdue: sum(m.overdue),
     ...(m.profit.month.sga == null ? {} : { sga: m.profit.month.sga }), ...(m.profitGap ? { gapN: gapRows(m.profitGap).length, gaps: Object.fromEntries(m.profitGap.rows.filter((r) => r.diff).map((r) => [r.id, r.diff])) } : {}) };
 }
+const DRIFT = [["sales", "매출"], ["profit", "영업이익"], ["in", "입금"], ["out", "출금"], ["end", "월말 잔액"]] as const;
+/** 확정한 월간 보고의 숫자와 지금 숫자. 보고서에 찍히는 금액(억·만원)이 달라진 것만. */
+function driftOf(was: MonthSnap | undefined, now: MonthSnap | null): NonNullable<ReportModel["drift"]> {
+  const items = !was || !now || was.month !== now.month ? [] : DRIFT.flatMap(([k, label]) => (eokT(was[k]) === eokT(now[k]) ? [] : [{ label, was: was[k], now: now[k] }]));
+  return items.length ? [{ month: now!.month, items }] : [];
+}
 /** 지금 것보다 앞선 것 중 가장 늦은 것. */
 const before = <T>(xs: Record<string, T>, key: string): T | null => {
   const k = Object.keys(xs).filter((x) => x < key).sort().at(-1);
@@ -164,7 +170,8 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: W
   // 지난 예상과 실제: 1주 전 예상을 fclog.accuracy 한 규칙(장부 7일 지난 날 채점)으로. 예상 기록이 없는 날은 그 장부일 인쇄 기록의 예상(중복 계산 묶음 9).
   const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
   const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
-  return { ...m, ...(who ? { who } : {}), fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
+  const drift = m.past ? [] : [...driftOf(h.months[m.lastMonth.month], monthSnap(m)), ...driftOf(m.prevMonth ? h.months[m.prevMonth.month] : undefined, m.prevMonth)];
+  return { ...m, ...(who ? { who } : {}), ...(drift.length ? { drift } : {}), fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
     payDate: lw.payDate, asOf: lw.asOf, at: lw.at, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
 }
 

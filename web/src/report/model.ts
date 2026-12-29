@@ -281,6 +281,8 @@ export interface ReportModel {
   cashDays: CashDay[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
   prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number; /** 그때 프로젝트마다의 이익 차이(id → 금액, 2026-12-25 부터 남김) */ gaps?: Record<string, Won> } | null;
+  /** 확정한 월간 보고에 적힌 숫자가 지금 장부와 다른 것(화면 확인표에만). 보고 달마다. 없으면 싣지 않는다. */
+  drift?: { month: string; items: { label: string; was: Won; now: Won }[] }[];
   teams: Team[];
   profit: Profit;
   // 대표 연간

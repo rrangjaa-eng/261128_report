@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { memoryBackend } from "../localstore";
 import { makeSample } from "../mock/sample";
-import { projection } from "./docs";
+import { projection, renderCeoMonth } from "./docs";
 import { ARCH, monthSnap, mountReport, weekSnap, withHistory, type History } from "./reportPage";
 import type { OwnData } from "./fromCalc";
 import { monthCheck, needCount, payInfo, renderCheck, srcText, taxOf, weekCheck } from "./readiness";
@@ -153,6 +153,14 @@ describe("월간 보고 확인표", () => {
     const c = month((m) => { m.monthSales.invoicesDue = m.monthSales.invoicesDue.slice(1); });
     expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다.\n가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
     expect(row(c, "sales").href).toBe("#own/inv-i3");
+  });
+  it("낸 보고와 달라진 숫자는 표 아래 한 줄로 적고, 확인할 것 수에는 넣지 않는다. 대표 보고 종이에는 없다", () => {
+    const m = makeSample(), n = needCount(monthCheck(m, tax)); m.drift = [{ month: "2026-10", items: [{ label: "영업이익", was: 100_000_000, now: 97_000_000 }] }];
+    const c = monthCheck(m, tax), said = "10월 보고를 확정한 뒤 장부가 바뀌었습니다. 영업이익이 1억원에서 9,700만원으로 달라졌습니다.";
+    expect(needCount(c)).toBe(n);
+    for (const side of [true, false]) expect(text(renderCheck(c, { other: 0, side }))).toContain(said);
+    expect(text(renderCheck(monthCheck(makeSample(), tax), { other: 0 }))).not.toContain("확정한 뒤");
+    expect(renderCeoMonth(m, st)).toBe(renderCeoMonth({ ...m, drift: undefined }, st));
   });
   it("이익이 다른 프로젝트: 곳 수·차이 합·가장 큰 곳과 까닭", () => {
     const g = (id: string, diff: number, name: string) => ({ id, code: id, name, iProfit: 0, bProfit: diff, diff, parts: [{ key: "k", name: "장부에 원가 없음", amount: diff }] });

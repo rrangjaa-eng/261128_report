@@ -45,6 +45,23 @@ describe("대표 보고: 지난달은 자료 계산값이 기본", () => {
   });
 });
 
+describe("낸 월간 보고와 달라진 숫자(2026-12-29 문제 분석 5-2)", () => {
+  const E = 100_000_000;
+  const now = () => { const m = makeSample(); m.prevMonth = { month: "2026-10", in: 3 * E, out: 2 * E, sales: 5 * E, profit: 0.97 * E, end: 8 * E, overdue: null }; return m; };
+  const h = (o: object, months: History["months"] = {}): History => ({ weeks: {}, months: { "2026-10": { ...now().prevMonth!, ...o }, ...months } });
+  it("지난달 보고에 적은 숫자가 지금 장부와 다르면 그 칸과 두 금액을 남긴다", () => {
+    expect(withHistory(now(), h({ profit: E })).drift).toEqual([{ month: "2026-10", items: [{ label: "영업이익", was: E, now: 0.97 * E }] }]);
+  });
+  it("보고서에 찍히는 금액이 그대로면(원 단위 차이) 달라졌다고 하지 않는다. 기록이 없는 달도 마찬가지", () => {
+    expect(withHistory(now(), h({ profit: 0.97 * E + 3 })).drift).toBeUndefined();
+    expect(withHistory(now(), { weeks: {}, months: {} }).drift).toBeUndefined();
+  });
+  it("이미 확정한 이번 보고 달도 견준다", () => {
+    const m = now(), s = monthSnap(m);
+    expect(withHistory(m, h({}, { [s.month]: { ...s, sales: s.sales + E } })).drift).toEqual([{ month: s.month, items: [{ label: "매출", was: s.sales + E, now: s.sales }] }]);
+  });
+});
+
 describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
   it("예상 기록이 없으면 인쇄 기록을 같은 채점 규칙(장부 7일 지난 날, 1주 전 예상)으로 견준다", () => {
     const m0 = makeSample();
