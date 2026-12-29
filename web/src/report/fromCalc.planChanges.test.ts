@@ -26,8 +26,8 @@ describe("바뀐 일정: 일찍 들어온 입금", () => {
   const m = buildOwn(caps(), "20261209", { minCash: 0, loanDue: null, loanState: null })!.model;
   it("장부로 실제 들고 난 것을 거래처·날짜별로 남긴다(통장 간 이체는 뺌)", () => {
     expect(m.fourWeeks.settled).toEqual(expect.arrayContaining([
-      { key: "t:5", date: "2026-12-08", kind: "들어옴", amount: 500 },
-      { key: "t:2", date: "2026-11-20", kind: "나감", amount: 200 },
+      { key: "t:5", date: "2026-12-08", kind: "들어옴", amount: 500, label: "다" },
+      { key: "t:2", date: "2026-11-20", kind: "나감", amount: 200, label: "B" },
     ]));
     expect(m.fourWeeks.settled!.some((x) => x.date === "2026-11-21")).toBe(false);
   });
