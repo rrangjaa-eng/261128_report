@@ -34,17 +34,17 @@ describe.each([2027, 2030])("%i년 이익준비금 비율", (year) => {
   });
 });
 
-// 전수 조사 묶음 6: 원천 소득세율·중소기업 매출 기준도 기준표에서 읽는다(2027년 사업소득 2% 인하안·중소기업 기준 상향안이 나와 있음).
+// 전수 조사 묶음 6: 원천 소득세율·중소기업 매출 기준도 기준표에서 읽는다(사업소득은 2027년부터 2%, 중소기업 기준 상향안이 나와 있음).
 describe.each([2027, 2030])("%i년 원천 소득세율이 바뀌면", (year) => {
-  it("사업소득 2%가 되면 지급요청 맞추기가 2%로 뗀 금액을 같은 건으로 본다(작년 3%도 함께)", async () => {
+  it("지급요청 맞추기가 그해 비율(확인한 1%)과 작년 비율로 뗀 금액을 같은 건으로 본다", async () => {
     const { fitsPay } = await import("../calc/projects");
     const { withholdOf } = await import("./rules");
-    setRuleState(confirm(year, "사업소득원천세율", 0.02));
+    setRuleState(confirm(year, "사업소득원천세율", 0.01));
     const w = withholdOf(year);
-    expect(w.rates).toContain(0.02);
-    expect(fitsPay(1_000_000, 978_000, w)).toBe(true);    // 2%: 소득세 20,000 · 지방 2,000
-    expect(w.rates).toContain(0.03);                       // 작년 3%도 함께(해가 바뀐 직후 작년 비율로 뗀 지급)
-    expect(fitsPay(1_000_000, 967_000, w)).toBe(true);
+    expect(w.rates).toContain(0.01);
+    expect(fitsPay(1_000_000, 989_000, w)).toBe(true);    // 1%: 소득세 10,000 · 지방 1,000
+    // 작년 비율도 함께(해가 바뀐 직후 작년 비율로 뗀 지급): 2027년엔 3%, 2030년엔 2%
+    expect(fitsPay(1_000_000, year === 2027 ? 967_000 : 978_000, w)).toBe(true);
   });
   it("원천세 용어 글도 그 비율", async () => {
     const { whtWords } = await import("./whtform");

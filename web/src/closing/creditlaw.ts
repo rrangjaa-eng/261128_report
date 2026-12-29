@@ -21,6 +21,12 @@ export const CREDIT_NUM = {
   wage: 0.2,
 } as const;
 const N = CREDIT_NUM, SME = N.sme;
+/** 수도권 중기업의 특별세액감면(7조①2호 나목): 2026년까지 지식기반산업 10%, 2027년 시작 과세연도부터 출판업·창작·예술·여가 서비스업 15%(조특법 제22152호). */
+export const smeMediumCapital = (year: number) => (year >= 2027 ? { rate: 0.15, who: "출판업·창작·예술·여가 서비스업" } : { rate: SME.medium.knowledgeCapital, who: "지식기반산업" });
+export const smeRates = (year: number) => {
+  const { knowledgeCapital: _, ...medium } = SME.medium;
+  return [...new Set([...Object.values(SME.small), ...Object.values(medium), smeMediumCapital(year).rate])].sort((a, b) => a - b);
+};
 
 const J = (jo: number, sub?: number): ArticleRef => ({ law: "조세특례제한법", jo, ...(sub ? { sub } : {}) });
 /** year: 결산 해(통합고용 1명당 금액은 그해에 늘어난 인원의 금액). */
@@ -29,7 +35,7 @@ export function creditLaws(year: number): CreditLaw[] {
   return [
     { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [N.startup.half, N.startup.full] },
     { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [N.venture] },
-    { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [SME.limit, SME.cutPerHead], ratio: [...new Set([...Object.values(SME.small), ...Object.values(SME.medium)])].sort((a, b) => a - b) },
+    { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [SME.limit, SME.cutPerHead], ratio: smeRates(year) },
     { id: "employment", name: "통합고용 세액공제", ref: J(29, 8), won: hire, ratio: [] },
     { id: "carry", name: "넘어온 세액공제(이월)", ref: J(144), won: [], ratio: [] },
     { id: "rnd", name: "연구·인력개발비 세액공제", ref: J(10), won: [], ratio: [N.rnd] },

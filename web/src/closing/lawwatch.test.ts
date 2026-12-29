@@ -165,7 +165,7 @@ describe("화면에서 확인한 값", () => {
     expect(rule("최저한세율", 2026)).toMatchObject({ value: 0.08, status: "세무사 확인" });
     expect(rule("법인세율", 2026).status).toBe("자료확인");
     expect(rule<[number, number][]>("법인세율", 2026).value.at(-1)).toEqual([Infinity, 0.21]);
-    expect(rule("최저한세율", 2027).status).toBe("확인 필요"); // 다른 해에는 번지지 않음
+    expect(rule("최저한세율", 2027)).toMatchObject({ value: 0.07, status: "자료확인" }); // 다른 해에는 번지지 않음
   });
   it("화면: 확인 필요 개수와 못 받은 이유", async () => {
     const { store, rows } = await checkAll(2026, "20261201", undefined, async (ref) => (ref.law === "상법" ? { ok: false, reason: "LAW_OC 없음" } : good(ref)));

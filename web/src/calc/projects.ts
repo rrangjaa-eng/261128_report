@@ -560,7 +560,7 @@ export function fitsPay(line: number, pay: number, w: Withhold): boolean {
   return line === pay || sameWon(line, netOfGross(pay)) || w.rates.some((r) => afterWithholding(line, r, w.local) === pay);
 }
 
-/** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(rules.ts localOf: 소득세 × 개인지방소득세 비율, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */
+/** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(rules.ts localOf: 소득세 × 개인지방소득세 비율, 10원 미만 버림). rate 0.03 사업소득(2027년부터 0.02), 0.08 기타소득(필요경비 60% 뒤 20%). */
 export function afterWithholding(gross: number, rate: number, local: number): number {
   const tax = tenWon(gross * rate);
   return gross - tax - localOf(tax, local);

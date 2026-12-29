@@ -1,7 +1,7 @@
 // 법인세 감면·공제 판정. 고정 목록이 아니라 넓은 후보 목록을 지금 회사 자료와 답에 맞춰 판정한다(사용자 2026-11-30).
 // 판정: 해당(조건이 모두 맞음) · 확인 필요(모르는 조건이 있음 → 질문) · 해당 없음 · 조건 되면 가능(바꿀 수 있는 조건만 안 맞음).
 // 결과마다 근거(자료 줄·답)와 조문을 붙인다. 감면율·공제율은 간이 계산이며 모두 세무사 확인이 필요하다.
-import { creditLawState, CREDIT_NUM } from "./creditlaw";
+import { creditLawState, CREDIT_NUM, smeMediumCapital, smeRates as smeRatesOf } from "./creditlaw";
 import { confirmedOf, rule } from "./rules";
 import type { JournalLine } from "../calc/journal";
 import { plValue } from "../calc/profit";
@@ -243,7 +243,8 @@ export function judgeCredits(ctx: Ctx) {
     if (ind && small !== null && capital !== null) {
       const { small: sm, medium: md } = CREDIT_NUM.sme;
       if (small) rate = ind.retail ? sm.retail : capital ? sm.capital : sm.local;
-      else rate = capital ? (ind.knowledge ? md.knowledgeCapital : 0) : ind.retail ? md.retailLocal : md.local;
+      // 2027년부터 수도권 중기업은 출판업 등만 받는다: 정보통신업 답만으로는 출판업(소프트웨어 개발 포함 여부)을 알 수 없어 비워 두고 확인 필요로 둔다.
+      else rate = capital ? (!ind.knowledge ? 0 : year >= 2027 ? null : smeMediumCapital(year).rate) : ind.retail ? md.retailLocal : md.local;
     }
     // 소기업 기준은 감면율을 고르는 데만 쓴다: 넘으면 중기업 감면율(코덱스 검토 M01, 예전엔 중기업이면 「해당 없음」이 됨).
     const sizeCheck: Check = small === null ? smallCheck
@@ -252,7 +253,7 @@ export function judgeCredits(ctx: Ctx) {
       regionCheck("규모·지역에 맞는 감면율", () => (rate === null ? null : rate > 0))];
     // 한도(CREDIT_NUM.sme.limit). 상시근로자가 작년보다 줄면 줄어든 1명당 cutPerHead 씩 한도가 준다(7조 ③).
     const { limit: cap, cutPerHead } = CREDIT_NUM.sme;
-    const smeRates = [...Object.values(CREDIT_NUM.sme.small), ...Object.values(CREDIT_NUM.sme.medium)];
+    const smeRates = smeRatesOf(year);
     const smePlain = `중소기업이면 업종·규모·지역에 따라 법인세를 ${pctT(Math.min(...smeRates), 4)}~${pctT(Math.max(...smeRates), 4)} 감면합니다(한도 ${wonT(cap)}).`;
     const limit = Math.max(0, cap - Math.round(hcDown * cutPerHead));
     const limitNote = hcDown > 0 ? `한도 ${wonT(limit)}(상시근로자 ${cnt(hcDown, 2)}명 감소 × ${wonT(cutPerHead)}을 ${wonT(cap)}에서 뺌)` : `한도 ${wonT(cap)}`;

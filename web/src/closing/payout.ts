@@ -51,12 +51,12 @@ const STEP = DIV_STEP;
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */
 /** 근로소득세액공제 표(소득세법 제59조): 산출세액 기준선·공제율, 총급여 구간별 한도 [구간 상한, 시작 한도, 줄이는 비율, 최소 한도]. 조문 대조는 tablelaw.ts. */
 /** 해별 근로소득세액공제 표. 해마다 세법 기준표(rules.ts 근로소득세액공제)의 해와 같이 더한다(연도 넘어갈 때 점검 #27). */
-export const WAGE_CREDIT_YEARS: Record<number, { split: number; low: number; base: number; high: number; caps: readonly [number, number, number, number][] }> = {
-  2026: {
-    split: 1_300_000, low: 0.55, base: 715_000, high: 0.3,
-    caps: [[33_000_000, 740_000, 0, 740_000], [70_000_000, 740_000, 0.008, 660_000], [120_000_000, 660_000, 0.5, 500_000], [Infinity, 500_000, 0.5, 200_000]],
-  },
+const WAGE_CREDIT_2026: { split: number; low: number; base: number; high: number; caps: readonly [number, number, number, number][] } = {
+  split: 1_300_000, low: 0.55, base: 715_000, high: 0.3,
+  caps: [[33_000_000, 740_000, 0, 740_000], [70_000_000, 740_000, 0.008, 660_000], [120_000_000, 660_000, 0.5, 500_000], [Infinity, 500_000, 0.5, 200_000]],
 };
+/** 2027년: 소득세법 제22151호(2026-12-22 공포)에 59조 개정 없음. */
+export const WAGE_CREDIT_YEARS: Record<number, typeof WAGE_CREDIT_2026> = { 2026: WAGE_CREDIT_2026, 2027: WAGE_CREDIT_2026 };
 export function wageCredit(gross: number, wageTax: number, year: number): number {
   const t = byYear(WAGE_CREDIT_YEARS, year);
   const c = wageTax <= t.split ? wageTax * t.low : t.base + (wageTax - t.split) * t.high;

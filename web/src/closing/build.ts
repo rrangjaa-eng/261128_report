@@ -328,12 +328,13 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   const depY = { ...depNow, pace: depreciationInput(stP, paceLines, depChoice).booked * annualFactor(stP) };
 
   const carAssets = depChoice.assets.filter((x) => x.account && isCode(x.account, "vehicle"));
+  const heldCars = carAssets.filter((x) => monthsIn(x.acquired, st.year) > 0);
   const car: CarInfo = {
-    dep: depChoice.car, months: carAssets.map((x) => monthsIn(x.acquired, st.year)).filter((m) => m > 0),
+    dep: depChoice.car, months: heldCars.map((x) => monthsIn(x.acquired, st.year)), acquired: heldCars.map((x) => x.acquired),
     // 차를 하나씩 알 때만 한도를 차마다 본다.
     // 장부로 계산한 자산은 같은 계정·31일 안 취득을 한 자산으로 묶으므로(차 두 대가 한 줄이 될 수 있음) 고정자산관리대장일 때만.
     ...(carAssets.length && carAssets.every((x) => x.acquired) && depChoice.source === "고정자산관리대장"
-      ? { perCar: carAssets.map((x) => ({ dep: x.annual, months: monthsIn(x.acquired, st.year) })).filter((x) => x.months > 0) } : {}),
+      ? { perCar: carAssets.map((x) => ({ dep: x.annual, months: monthsIn(x.acquired, st.year), acquired: x.acquired })).filter((x) => x.months > 0) } : {}),
     // 해마다 남은 금액(한도 넘은 감가상각비)을 차마다 정액으로 센다: 취득가·취득일·내용연수를 아는 차만.
     assets: carAssets.flatMap((x) => (x.cost > 0 && x.acquired ? [{ cost: x.cost, acquired: x.acquired, life: x.life ?? 5 }] : [])),
     kind: answers.carKind ?? null, log: answers.carLog ?? null, carryIn: prior?.carOver ?? null,

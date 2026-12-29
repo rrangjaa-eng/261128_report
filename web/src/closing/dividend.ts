@@ -27,12 +27,12 @@ const STEP = DIV_STEP;
 /** 근로소득공제(한도 2천만 원). */
 /** 근로소득공제 표(소득세법 제47조): [총급여 상한, 그 구간 공제율, 앞 구간까지 공제액]. 조문 대조는 tablelaw.ts. */
 /** 해별 근로소득공제 표. 해마다 세법 기준표(rules.ts 근로소득공제)의 해와 같이 더한다(연도 넘어갈 때 점검 #27). */
-export const WAGE_DED_YEARS: Record<number, { table: readonly [number, number, number][]; cap: number }> = {
-  2026: {
-    table: [[5_000_000, 0.7, 0], [15_000_000, 0.4, 3_500_000], [45_000_000, 0.15, 7_500_000], [100_000_000, 0.05, 12_000_000], [Infinity, 0.02, 14_750_000]],
-    cap: 20_000_000,
-  },
+const WAGE_DED_2026: { table: readonly [number, number, number][]; cap: number } = {
+  table: [[5_000_000, 0.7, 0], [15_000_000, 0.4, 3_500_000], [45_000_000, 0.15, 7_500_000], [100_000_000, 0.05, 12_000_000], [Infinity, 0.02, 14_750_000]],
+  cap: 20_000_000,
 };
+/** 2027년: 소득세법 제22151호(2026-12-22 공포)에 47조 개정 없음. */
+export const WAGE_DED_YEARS: Record<number, typeof WAGE_DED_2026> = { 2026: WAGE_DED_2026, 2027: WAGE_DED_2026 };
 /** 그해에 쓸 표: 고르는 해는 세법 기준표와 같은 lawYear(rules.ts). */
 export function byYear<T>(t: Record<number, T>, year: number): T {
   return t[lawYear(Object.keys(t).map(Number), year)]!;
