@@ -38,9 +38,10 @@ import { plannedPays, type CashEvent, type PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
 import { cardCompanyOf, tradeKey, groupByVoucher } from "./keys";
 import { thisWeekFriday } from "./inflow";
-import { byDateId, addMonths, endOfMonth, median, monthOf } from "./util";
+import { byDateId, addDays, addMonths, endOfMonth, median, monthOf } from "./util";
 import type { RawRow } from "./journal";
 import { dueOn } from "./bizday";
+import { dayIn, payDue, payMonths, SLID_DAYS } from "./slidpay";
 import { openingTradeBalances } from "./openingtrade";
 import { howRows, type HowRow } from "./how";
 import { oldAccruals, type OldAccrual, type OldPayAnswer } from "./oldaccrual";
@@ -50,23 +51,12 @@ const SMALL = 100_000;
 export const UNEVEN_CAT = "들쭉날쭉한 지출";
 /** 가장 큰 달이 가운데 달의 두 배를 넘거나 가장 작은 달이 절반이 안 되면 들쭉날쭉한 것으로 본다. */
 const isUneven = (xs: number[]) => { const mid = median(xs)!; return Math.max(...xs) > 2 * mid || Math.min(...xs) < mid / 2; };
-const dayIn = (m: string, day: number): string => { const end = endOfMonth(m); return `${m}${String(Math.min(day, +end.slice(6, 8))).padStart(2, "0")}`; };
-/** 그 달(m)의 지급일이 쉬는 날에 걸려 밀린 날. 평소 지급일은 다른 달들의 가운데 값이고, 늘 말일에 내면 그 달 말일. 아는 달이 없으면 null. */
-function slidDue(m: string, others: readonly string[]): string | null {
-  const day = median(others.map((d) => +d.slice(6, 8)));
-  if (day === null) return null;
-  const toEnd = median(others.map((d) => +endOfMonth(monthOf(d)).slice(6, 8) - +d.slice(6, 8)))!;
-  return dueOn(toEnd === 0 ? endOfMonth(m) : dayIn(m, day));
-}
-/** 날마다 낸 금액 → 달마다 낸 금액과 마지막 지급일. 지급일이 쉬는 날이라 다음 달 첫 영업일에 낸 것은 앞 달 것으로 센다(앞 달에 낸 것이 없을 때만). */
+/** 날마다 낸 금액 → 달마다 낸 금액과 마지막 지급일. 밀려서 다음 달에 낸 것은 앞 달 것(slidpay.ts), 그 지급일은 앞 달 말일로 둔다. */
 function paysByMonth(pays: ReadonlyMap<string, number>): Map<string, { amount: number; lastDay: number }> {
-  const per = new Map<string, { amount: number; lastDay: number }>(), dates = [...pays.keys()].sort(), months = new Set(dates.map(monthOf));
-  const last = [...months].map((m) => dates.filter((d) => monthOf(d) === m).pop()!);
-  for (const d of dates) {
-    const m = monthOf(d), prev = addMonths(m, -1);
-    const slid = !months.has(prev) && slidDue(prev, last.filter((x) => monthOf(x) !== m)) === d;
-    const k = slid ? prev : m, c = per.get(k) ?? { amount: 0, lastDay: 0 };
-    c.amount += pays.get(d)!; c.lastDay = Math.max(c.lastDay, slid ? +endOfMonth(prev).slice(6, 8) : +d.slice(6, 8));
+  const per = new Map<string, { amount: number; lastDay: number }>();
+  for (const [d, k] of payMonths(pays.keys())) {
+    const c = per.get(k) ?? { amount: 0, lastDay: 0 }, on = k === monthOf(d) ? d : endOfMonth(k);
+    c.amount += pays.get(d)!; c.lastDay = Math.max(c.lastDay, +on.slice(6, 8));
     per.set(k, c);
   }
   return per;
@@ -355,10 +345,10 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   const items: RecurringItem[] = [], events: CashEvent[] = [], skipped: RecurringSkip[] = [], old: OldAccrual[] = [];
   for (const [key, s] of [...series].sort((a, b) => a[0].localeCompare(b[0]))) {
     const card = key.startsWith("card:") ? key.slice(5) : null;
-    // 끝난 달의 지급일이 쉬는 날이라 다음 달로 밀렸고 그날이 아직 안 왔으면, 그 달 몫은 남은 예정이고 앞 석 달은 한 달 앞이다.
+    // 끝난 달의 지급일이 쉬는 날이라 다음 달로 밀렸고 아직 안 냈으면(밀린 날에서 SLID_DAYS 까지), 그 달 몫은 남은 예정이고 앞 석 달은 한 달 앞이다.
     const doneMs = [...s.per].filter(([m]) => m < lastClosed).map(([m, x]) => dayIn(m, x.lastDay));
-    const slid = !card && lastBooked === lastClosed && !s.per.has(lastClosed) ? slidDue(lastClosed, doneMs) : null, waiting = slid && slid > asOf && monthOf(slid) > lastClosed ? slid : null;
-    const months3 = waiting ? base.map((m) => addMonths(m, -1)) : base;
+    const slid = !card && !s.per.has(lastClosed) ? payDue(lastClosed, doneMs) : null, waiting = slid && monthOf(slid) > lastClosed && asOf <= addDays(slid, SLID_DAYS) ? slid : null;
+    const months3 = waiting && lastBooked === lastClosed ? base.map((m) => addMonths(m, -1)) : base;
     const paid = months3.map((m) => ({ month: m, amount: Math.round(s.per.get(m)?.amount ?? 0) }));
     if (!paid.every((p) => p.amount > 0)) continue;
     const costShare = s.accrued > 0 ? s.accruedCost / s.accrued : 0;
@@ -366,6 +356,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     if (average < SMALL) continue;
     const usualDay = median(months3.map((m) => s.per.get(m)!.lastDay))!;
     const trades = [...s.trades].sort();
+    /** 그 달 지급일(영업일로 옮긴 날). 그 달 몫을 이미 냈으면 null: 다음 달 초의 자금계획 줄은 그 달 것이 아니다. */
+    const dueOf = (m: string) => (s.per.has(m) ? null : payDue(m, doneMs));
     const net = (v: number) => Math.round(v * (1 - costShare));
     const lastMonth = net(paid[2]!.amount);
     const list = card ? listBy.get(card) : undefined;
@@ -458,9 +450,10 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         amount = Math.round(Math.max(0, v) + (fromList ? list.extra : 0));
       }
       if (amount < SMALL / 10 || amount <= 0) continue;
-      if (m === cur && date <= asOf && dueOn(date) <= asOf) date = fri;
+      const late = (m === cur || (!!waiting && m === lastClosed)) && date <= asOf && dueOn(date) <= asOf;
+      if (late) date = fri;
       if (date > to) continue;
-      const same = plannedPays(plan, m, trades);
+      const same = plannedPays(plan, m, trades, card ? undefined : dueOf);
       if (same.length) { skipped.push({ key, label: s.label, month: m, amount, reason: "inPlan", planIds: same.map((p) => p.id) }); continue; }
       if (!how.length) {
         const cut = costShare > 0.005 ? `원가 몫 ${pctT(costShare, 0)}를 제외한 금액(프로젝트 예산과 겹침)` : undefined;
@@ -469,7 +462,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
           : howRows(...paid.map((p): HowRow => [`${+p.month.slice(4, 6)}월 실제 출금`, p.amount]),
             [basis === "lastMonth" ? "직전 달 금액 그대로" : "3개월 평균", full, cut], m === cur && paidNow > 0 && ["− 당월 이미 나간 금액", paidNow], costRow))];
       }
-      how.push(...howRows(prepaidRow, ["= 예상 출금", amount], ["날짜", `${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}`]));
+      how.push(...howRows(prepaidRow, ["= 예상 출금", amount], ["날짜", `${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${late ? "이 지나 이번 주 금요일" : ""}`]));
       const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : uneven && !fromBal ? UNEVEN_CAT : "고정 지출", how };
       events.push(ev);
       // 거래처 없는 고정 출금을 넣은 달에, 같은 달 거래처코드 없는 자금계획 지급 줄이 있으면 둘이 같은 돈인지 이을 열쇠가 없다(둘 다 예상에 들어감).

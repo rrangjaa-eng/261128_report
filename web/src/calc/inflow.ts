@@ -15,7 +15,7 @@ import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
 import { addDays, daysBetween, weekdayOf, mdSlash as md, mdKo } from "./util";
 import { payDayFrom, payFriday } from "./bizday";
-import { openingGaps } from "./openingtrade";
+import { openingGaps, type TradeChain } from "./openingtrade";
 import { linkPlanToJournal, planOrigin, tradeKey, voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 import { howRows } from "./how";
@@ -39,9 +39,9 @@ export function prevPayFriday(payDate: string): string {
  * 그 거래처의 장부일 잔액(초기이월 + 분개장)을 같은 거래처 자금계획 줄에 예정일이 늦은 것부터 채워 보고, 잔액이 모자라 못 채운 줄을 끝난 것으로 본다
  * (장부에 줄 돈·받을 돈이 그만큼 남아 있지 않으므로). 초기이월이 없거나 원전표를 못 찾은 줄은 판단하지 않는다(끝나지 않은 것으로 둠).
  */
-/** 장부: 올해 분개장·초기이월, 작년 분개장(원전표가 작년인 자금계획 줄을 잇는 데만 씀).
+/** 장부: 올해 분개장·초기이월, 작년 분개장(원전표가 작년인 자금계획 줄을 잇고, 이월이 넘어왔는지 보는 데 씀), 작년 초 거래처별 잔액(tradeChain).
  *  bookDay·planDay: 장부·자금계획을 받은 날(fromCaptures). 다르면 겹치는 기간을 맞춘다. 모르면 비움. */
-export interface Book { lines: JournalLine[]; openingRows: RawRow[] | null; prevLines?: JournalLine[] | null; bookDay?: string | null; planDay?: string | null }
+export interface Book { lines: JournalLine[]; openingRows: RawRow[] | null; prevLines?: JournalLine[] | null; tradeChain?: TradeChain | null; bookDay?: string | null; planDay?: string | null }
 /** 장부를 자금계획보다 나중에 받았으면 자금계획을 받은 날(그 뒤 장부는 자금계획이 모름), 아니면 null. */
 const planBehind = (b: Book): string | null => (b.bookDay && b.planDay && b.planDay < b.bookDay ? b.planDay : null);
 
@@ -50,7 +50,7 @@ export const settledPlanIds = (plan: PlanItem[], book: Book, asOf: string): Set<
  *  left = 일부만 받은 입금 줄에 남은 금액(그 거래처 미수가 그만큼만 남음). 지급은 줄이지 않는다(나갈 금액을 작게 보이지 않게). */
 export interface PlanSettlement { done: Set<string>; judged: Set<string>; left: Map<string, number> }
 export function planSettlement(plan: PlanItem[], book: Book, asOf: string): PlanSettlement {
-  const { lines, openingRows, prevLines } = book;
+  const { lines, openingRows, prevLines, tradeChain } = book;
   const done = new Set<string>(), judged = new Set<string>(), partly = new Map<string, number>();
   if (!openingRows) return { done, judged, left: partly };
   const bal = {
@@ -59,7 +59,7 @@ export function planSettlement(plan: PlanItem[], book: Book, asOf: string): Plan
   };
   const ok: Record<"in" | "out", readonly CodeSet[]> = { out: TRADE_PAYABLES, in: ["receivable"] };
   // 올해 초 거래처별 잔액을 모르면(초기이월이 거래처별로 안 나뉘었거나 아직 이월 전) 잔액 0은 「끝남」이 아니라 「모름」이다. 입금·지급 같은 규칙.
-  const known = (dir: "in" | "out") => !openingGaps(openingRows, prevLines ?? null, (c) => inAny(c, ok[dir])).size;
+  const known = (dir: "in" | "out") => !openingGaps(openingRows, prevLines ?? null, (c) => inAny(c, ok[dir]), tradeChain).size;
   const sure = { in: known("in"), out: known("out") };
   // 자금계획을 받은 뒤 장부에 들어온 지급·입금 금액. 한 전표에서 여러 건을 따로 냈으면 건별로 보고,
   // 새로 생긴 줄이 같은 전표·거래처에 함께 있으면 순액으로 본다(외상매입금↔미지급금으로 옮긴 전표는 지급이 아님).

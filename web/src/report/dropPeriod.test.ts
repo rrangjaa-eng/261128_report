@@ -60,6 +60,11 @@ describe("이번 보고에서 빼기", () => {
     const n = nextWeek(m), id = editStatus(n, dropped, undefined, "week").find((x) => x.edit.key === ar)!.id;
     for (const e of [undoEdit(n, dropped, id, "week"), resetRow(n, dropped, "ar", ar, "week")]) expect(applyEdits(n, e, "month").overdue.some((o) => o.key === ar)).toBe(false);
   });
+  it("같은 달 다음 주에 또 뺀 것을 되돌리면 그 전 상태로 돌아간다(앞 주에 함께 뺀 월간 몫은 남음)", () => {
+    const n = nextWeek(m), two = setRow(n, dropped, "ar", ar, { drop: true }, new Date("2026-12-07T10:00:00Z"));
+    const back = undoEdit(n, two, editStatus(n, two, undefined, "week").find((x) => x.edit.key === ar && x.state === "적용")!.id, "week");
+    expect(back).toEqual(dropped);
+  });
   it("뺀 그 주에 되돌리면 주간과 월간 모두에 다시 들어온다", () => {
     const id = editStatus(m, dropped, undefined, "week").find((x) => x.edit.key === ar)!.id;
     for (const e of [undoEdit(m, dropped, id, "week"), resetRow(m, dropped, "ar", ar, "week"), setRow(m, dropped, "ar", ar, { drop: false }, now)])

@@ -260,7 +260,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
   // 선급금 한 번만 세기(prepaid.ts): 한 번 계산해 요청↔장부 맞추기·남은 예산이 함께 쓴다.
   const pre = reuse("prepaid", () => prepayments(allYears, asOf));
-  const book: Book = { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev.lines, bookDay: inp.bookDay, planDay: inp.planDay };
+  const book: Book = { lines, openingRows: openingAll.length ? openingAll : null, prevLines: prev.lines, tradeChain: inp.tradeChain, bookDay: inp.bookDay, planDay: inp.planDay };
   // 장부가 자금계획보다 나중에 받은 것이면 그 사이 끝난 줄을 뺀다(inflow.ts openPlan). 지난 보고는 앞날 숫자를 내지 않아 그대로.
   // 끝난 줄 판정은 받은 계획 전체로 한 번만 하고 앞날 줄·지난 입금·지난 지급이 함께 쓴다(다시 판정하면 한 지급을 두 번 씀).
   yield;
@@ -1001,7 +1001,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     rows: noVouchers.map(({ code, name, u }) => ({ 프로젝트: `[${code}] ${name}`, "행사 끝난 날": iso(u.end!), "견적(원)": u.quote ?? "모름",
       ...seenCols(seenLabels, noVoucherKey(code), noVoucherSig(u), `장부에 전표 없는 프로젝트 [${code}]`, { todo: `[${code}] ${name} 장부 전표 확인` }) })) });
   // 마이너스로 남은 채무·원가로 안 바뀐 선급금(사용자 카드 2026-12-25, 판정 calc/minusbalance.ts·calc/prepaid.ts). 물어볼 것만 줄로, 나머지는 「지켜보는 중·판단 못 함」에. 장부 숫자는 그대로.
-  const minus = past ? [] : reuseSeen("minus", () => minusBalances({ lines, prevLines: prev.lines, openingRows: book.openingRows, asOf, seen: fx.seen }));
+  const minus = past ? [] : reuseSeen("minus", () => minusBalances({ lines, prevLines: prev.lines, openingRows: book.openingRows, tradeChain: inp.tradeChain, asOf, seen: fx.seen }));
   const preAsks = past ? [] : prepaidAsks(pre, asOf, (code) => eventProj(code)?.eventDate ?? null, fx.seen, { openingRows: book.openingRows, prevLines: older });
   /** 선급금 한 건을 가르는 이름(날짜와 전표번호): 같은 날 같은 금액으로 따로 낸 것이 같은 줄로 보이지 않게. 전표가 아닌 묶음(더 대체한 거래처·이월)은 빈 글자. */
   const paidOn = (x: { date: string; voucher: string }) => (x.voucher ? `${iso(x.date)} ${x.voucher}` : "");

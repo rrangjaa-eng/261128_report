@@ -4,6 +4,7 @@ import { expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlemen
 import { parsePlan, forecastWeeks } from "./cashflow";
 import { receivables } from "./receivables";
 import { linkPlanToJournal } from "./keys";
+import { tradeChainOf } from "./openingtrade";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -189,6 +190,17 @@ describe("이미 끝난 자금계획 줄은 다시 세지 않음(원전표 + 거
     it("지급도 이월 전이면 잔액 0을 낸 것으로 보지 않는다", () => {
       const p = parsePlan([{ date: "20270104", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2026122001-[지급예정일:2027.01.04]-" }]).items;
       expect([...settledPlanIds(p, { lines: [], openingRows: [], prevLines: [L("20261220", "3", "25300", 0, 2_200, "8", "팔")] }, "20270105")]).toEqual([]);
+    });
+    // 재검토 지적(2026-12-29): 작년에 다 갚아 이월이 0원인 계정이 있으면 그 방향의 끝남 판정이 한 해 내내 꺼졌다.
+    it("작년 초 잔액을 작년에 다 갚아 0원으로 넘어온 계정은 이월 전이 아니다(작년 초 잔액을 알 때)", () => {
+      const p = parsePlan([{ date: "20270304", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2027020101-[지급예정일:2027.03.04]-" }]).items;
+      const lines = [L("20270201", "1", "25300", 0, 2_200, "8", "팔"), L("20270228", "2", "25300", 2_200, 0, "8", "팔")], prevLines = [L("20260301", "3", "25100", 5_000, 0, "9", "구")];
+      const chain = tradeChainOf({ rows: [{ cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 5_000 }], trades: new Map([["25100", [{ cd_trade: "9", nm_trade: "구", mn_tr: 5_000 }]]]) }, false);
+      const openingRows = [{ cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 0 }], done = (tradeChain?: typeof chain) => [...settledPlanIds(p, { lines, openingRows, prevLines, tradeChain }, "20270310")];
+      expect(done(chain)).toEqual([p[0]!.id]);
+      expect(done(), "작년 초 잔액을 모르면 그대로 모름").toEqual([]);
+      // 작년에 덜 갚았는데 이월이 비었으면 작년 초 잔액을 알아도 아직 이월 전이다.
+      expect([...settledPlanIds(p, { lines, openingRows, prevLines: [L("20260301", "3", "25100", 4_000, 0, "9", "구")], tradeChain: chain }, "20270310")]).toEqual([]);
     });
     it("지급은 일부만 냈어도 그대로 둔다(출금 예정을 작게 보이지 않게)", () => {
       const p = parsePlan([{ date: "20261210", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2026102001-[지급예정일:2026.12.10]-" }]).items;
