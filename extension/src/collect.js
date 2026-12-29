@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
+import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, cardScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, prevYearOpen, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { sameYearList } from "../../web/src/calc/parts.ts";
@@ -357,24 +357,36 @@ export function makeCollector({ replaceSources: save }) {
 
   // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).
   // 줄마다 전표상태가 있어야 받는다(장부에 이미 든 것과 아직 안 든 것을 나누는 칸, 사용자 2026-11-30).
+  // 해마다 따로 받고 따로 실패한다. 받은 해만 바꾸고 다른 해 조각은 그대로 둔다(yearSave). 1~3월에는 작년 목록도 다시 받는다(prevYearOpen).
   async function card(s, src) {
-    // 못 받으면 까닭과 화면에서 한 일을 「진단」 조각으로 남긴다(0.11.9): 버킷에서 바로 읽어 원인을 가리게. 전에 받은 조각은 그대로 둔다.
-    const dg = {};
-    try { await cardRun(s, src, dg); }
-    catch (e) {
-      if (!stopped() && !dg.saved) {   // 새 자료를 이미 넣은 뒤의 오류면 진단으로 덮지 않는다
-        try {
-          const old = (await chrome.storage.local.get("captures")).captures?.[CARD_SCREEN.source]?.parts;
-          await replaceSources({ [CARD_SCREEN.source]: cardDiagParts(old, { version: chrome.runtime.getManifest().version, error: e?.message || e, trail: dg.trail || [] }) });
-        } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
+    const now = new Date(), year = seoulYear(now), years = prevYearOpen(now) ? [year, year - 1] : [year];
+    const bits = [], bad = [], trail = [];
+    let parts = {};
+    for (const y of years) {
+      const dg = {};
+      try { const r = await cardRun(src, dg, y); parts = { ...parts, ...r.parts }; bits.push(years.length > 1 ? `${y}년 ${r.note}` : r.note); }
+      catch (e) {
+        if (stopped()) throw e;
+        const why = String(e?.message || e);
+        bad.push(years.length > 1 ? `${y}년 못 받음(${why})` : why);
+        trail.push(...(dg.trail || []));
       }
-      throw e;
     }
+    const old = (await chrome.storage.local.get("captures")).captures || {};
+    let save = Object.keys(parts).length ? yearSave(old, CARD_SCREEN.source, parts).save : null;
+    // 못 받은 해가 있으면 까닭과 화면에서 한 일을 「진단」 조각으로 남긴다(0.11.9): 버킷에서 바로 읽어 원인을 가리게.
+    if (bad.length) save = { [CARD_SCREEN.source]: cardDiagParts(save?.[CARD_SCREEN.source] ?? old[CARD_SCREEN.source]?.parts, { version: chrome.runtime.getManifest().version, error: bad.join(" · "), trail }) };
+    if (bad.length === years.length) {
+      try { await replaceSources(save); } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
+      throw new Error(bad.join(" · "));
+    }
+    await replaceSources(save);
+    if (bad.length) s.partial = (s.partial || 0) + bad.length;
+    s.note = [...bits, ...bad].join(" · ");
   }
-  async function cardRun(s, src, dg) {
-    // 올해 기수·연도로 맞춘 주소로 연다(0.11.4): 열린 위하고 탭이 작년 기수여도 작년 목록을 받지 않게.
-    const now = new Date(), year = seoulYear(now);
-    const url = thisYearScreenUrl(src.url, CARD_SCREEN.code, now);
+  async function cardRun(src, dg, year) {
+    // 받을 해의 기수·연도로 맞춘 주소로 연다(0.11.4): 열린 위하고 탭이 다른 기수여도 그해 목록을 받게.
+    const url = cardScreenUrl(src.url, year);
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
     const caps = [];
     const r = await onScreen(url, async (tabId) => {
@@ -391,11 +403,11 @@ export function makeCollector({ replaceSources: save }) {
       } finally { stepNotes.delete(tabId); }
     });
     if (!caps.length) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
-    // 올해 기간의 카드사 목록(조건 값 15)은 언제 왔든 쓴다. 엑셀 후보는 엑셀 항목을 고른 뒤(relay 가 알려 준 자리 from) 온 것만.
+    // 그해 기간의 카드사 목록(조건 값 15)은 언제 왔든 쓴다. 엑셀 후보는 엑셀 항목을 고른 뒤(relay 가 알려 준 자리 from) 온 것만.
     const ex = r?.excel;
     const sp = splitCardCaptures(caps, ex ? ex.from || caps.length : caps.length, year);
     const m = sp.company;
-    if (!m && !caps.some((c) => cardYearOf(c.key) === year)) throw new Error(`올해(${year}년) 카드 목록이 아닙니다(받은 것: ${sp.other.map((y) => y ?? "기간 모름").join("·")}). 위하고 회계 연도를 올해로 바꾼 뒤 다시 받아 주세요`);
+    if (!m && !caps.some((c) => cardYearOf(c.key) === year)) throw new Error(`${year}년 카드 목록이 아닙니다(받은 것: ${sp.other.map((y) => y ?? "기간 모름").join("·")}). 위하고 회계 연도를 ${year}년으로 바꾼 뒤 다시 받아 주세요`);
     if (!m) throw new Error(`카드사 목록이 오지 않았습니다(받은 응답: ${cardCapturesNote(caps)}). 받지 않고 이전 자료를 그대로 둡니다`);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
     const plan = cardRunPlan(r);
@@ -416,12 +428,10 @@ export function makeCollector({ replaceSources: save }) {
     const listProblem = cardListProblem(r?.status, m.rows, hadRows, r?.statusOptions);
     if (listProblem) throw new Error(listProblem);
     const booked = m.rows.filter((y) => CARD_BOOKED.has(cardStateOf(y))).length;
-    await replaceSources({ [CARD_SCREEN.source]: parts });
-    dg.saved = true;
     const all = [...m.rows, ...(x ? x.rows : [])];
     const notBooked = all.filter((y) => CARD_NOT_BOOKED.has(cardStateOf(y))).length;
     const excelNote = x ? `엑셀 ${cnt(x.rows.length)}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
-    s.note = `카드사 ${cnt(m.rows.length)}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${cnt(notBooked)}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}${r?.status == null ? " · 전표상태 칸을 읽지 못함" : ""}`;
+    return { parts, note: `카드사 ${cnt(m.rows.length)}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${cnt(notBooked)}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}${r?.status == null ? " · 전표상태 칸을 읽지 못함" : ""}` };
   }
 
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.

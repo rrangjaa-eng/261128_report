@@ -30,6 +30,21 @@ describe("collectDiff", () => {
     expect(d.journal).toMatchObject({ added: 1, removed: 1, changed: 1, addedDebit: 9000 });
     expect(d.journal!.top[0]).toMatchObject({ date: "2099-01-05", amount: 9000 });
   });
+  // 해 넘김(문제 분석 1-5, 2026-12-29): 1월 첫 받기에서 올해 자리의 장부가 작년 것에서 새해 것으로 바뀐다.
+  it("분개장은 같은 해끼리 견준다: 새해 첫 받기에서 작년 전표를 없어진 것으로 세지 않고, 작년 전표를 고친 것은 센다", () => {
+    const y26 = (no: string, amount = 100) => jl(no, "81100", amount, 0, { da_date: "20981230" }), y27 = (no: string) => jl(no, "81100", 5, 0, { sq_acttax2: `n${no}` });
+    const k = (y: number) => `start_date=${y}0101&end_date=${y}1231`;
+    const b: Captures = { wehago_journal: cap("분개장", [y26("1"), y26("2")], k(2098)) };
+    const a: Captures = { wehago_journal: cap("분개장", [y27("1")], k(2099)), wehago_journal_prev: cap("작년", [y26("1"), y26("2", 300)], k(2098)) };
+    expect(collectDiff(b, a).journal).toMatchObject({ added: 1, removed: 0, changed: 1, addedDebit: 5 });
+    delete a.wehago_journal_prev;   // 작년 장부가 뒤 자료에 없으면 견줄 수 없다
+    expect(collectDiff(b, a).journal).toMatchObject({ added: 1, removed: 0, changed: 0 });
+  });
+  it("처음 받은 작년 장부는 새 전표로 세지 않는다", () => {
+    const a = before();
+    a.wehago_journal_prev = cap("작년", [jl("9", "81100", 5, 0, { da_date: "20980105" })]);
+    expect(collectDiff(before(), a).journal).toMatchObject({ added: 0, removed: 0, changed: 0 });
+  });
   it("자금계획: 열쇠 없이 거래처·항목·일자·금액으로 새로 생김·없어짐·일자·금액 바뀜", () => {
     const a = before();
     a.wehago_plan_detail = cap("자금계획", [

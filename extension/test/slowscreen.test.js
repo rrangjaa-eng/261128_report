@@ -249,7 +249,7 @@ describe("모으기: 화면이 안 뜨면 새 탭으로 한 번만 다시 연다
       setup([blank], "x");
       const e = await run(call());
       expect(String(e?.message), name).toContain("다시 열어도");
-      expect(opened, name).toHaveLength(2);
+      expect(opened, name).toHaveLength(name === "card" ? 4 : 2);   // 신용카드는 1~3월에 올해·작년 두 화면
     }
   });
   it("첫 번째를 기다리다 멈추면 다시 열지 않는다", async () => {

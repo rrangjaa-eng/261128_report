@@ -324,8 +324,8 @@ export function excelResult(got) {
   return filled.length ? { error: checkExcelCardRows(filled.at(-1).rows) } : { capture: null };
 }
 // ── 올해 목록만(0.11.4, 2026-12-08: 열린 위하고 탭이 작년 기수여서 2025년 목록이 올해 것 자리에 저장됨) ──
-/** 화면을 올해 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
-export const thisYearScreenUrl = (fromUrl, screen, now = new Date()) => smartaScreenUrl(fromUrl, screen, seoulYear(now)) || smartaScreenUrl(fromUrl, screen);
+/** 카드 화면을 그해(year) 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
+export const cardScreenUrl = (fromUrl, year) => smartaScreenUrl(fromUrl, CARD_SCREEN.code, year) || smartaScreenUrl(fromUrl, CARD_SCREEN.code);
 /** 카드 목록 응답 열쇠(dt_from=YYYYMMDD…)의 조회 연도. 없으면 null. */
 export const cardYearOf = (key) => { const m = String(key ?? "").match(/(?:^|&)dt_from=(\d{4})\d{4}/); return m ? +m[1] : null; };
 /** 올해 기간으로 조회한 응답만 고른다. other = 걸러 낸 응답의 연도(오류 글에 씀). */
@@ -552,8 +552,19 @@ export function yearSave(all, source, parts) {
     save.wehago_opening_trade = {};   // 작년 값이 새해 초기이월 것으로 읽히지 않게
     return { save, changed: true };
   }
+  // 카드 목록은 한 자리에 여러 해를 둔다(화면이 조각을 모두 함께 읽음): 이번에 받은 해만 새것으로 바꾸고 앞 세 해 것은 남긴다.
+  // 1월 첫 받기가 작년 12월 사용분을 지우면 1월에 낼 카드 대금이 예상에서 빠진다(문제 분석 1-1, 2026-12-29).
+  if (source === CARD_SCREEN.source) {
+    const got = new Set(Object.keys(parts).map(cardYearOf)), kept = Object.entries(keptParts(old));
+    const last = Math.max(0, ...got, ...kept.map(([k]) => cardYearOf(k) ?? 0));
+    for (const [k, p] of kept) { const y = cardYearOf(k); if (!got.has(y) && (y === last || keepsYear(y, last))) save[source] = { ...save[source], [k]: p }; }
+    return { save, changed: false };
+  }
   return { save, changed: false };
 }
+
+/** 작년 장부가 아직 바뀌는 때(1~3월, 법인세 신고 3/31 까지)인가. 이때는 카드 목록을 작년 것도 다시 받는다: 12월 사용의 전표상태가 「미반영」으로 굳지 않게. */
+export const prevYearOpen = (now = new Date()) => seoulParts(now).m <= 3;
 
 // ── 해마다 따로 받기(2026-12-17 연도 넘어갈 때 점검 「마」) ──
 // 1월에는 위하고에 새 기수 화면이 아직 없거나 비어 있을 수 있다. 그때 올해 것을 못 받았다고 작년 확정 자료(결산·급여)까지 버리지 않게

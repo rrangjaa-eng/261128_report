@@ -1,6 +1,6 @@
 // 제안 8 「수집 전후 달라진 것 요약」: 자료 수집 전(before)과 후(after)의 자료를 견줘 무엇이 달라졌는지 짧게 보인다.
 // 열쇠는 코드로만 잡는다(이름으로 맞추지 않음). 줄 순서가 달라도 같은 것으로 본다. 장부 값은 바꾸지 않고 세기만 한다.
-//  - 분개장: 전표일(da_date)+전표번호(no_acct). 줄은 normalizeJournal 로 읽어 중복을 한 번만 센다.
+//  - 분개장(올해·작년): 같은 해끼리 전표일(da_date)+전표번호(no_acct). 줄은 normalizeJournal 로 읽어 중복을 한 번만 센다.
 //  - 자금계획 상세: 받을 때마다 줄 번호가 바뀔 수 있어(report/changes.ts) 번호는 쓰지 않는다. 비고의 원전표(거래처코드·일자·순번), 없으면 입출금·거래처코드·자금항목 코드로 묶고
 //    그 안에서 일자·금액이 같은 것끼리 짝을 짓는다(planFromParts: 조각끼리 겹친 같은 줄은 한 번만).
 //  - 인트라넷 지급요청(작년·올해·내년 목록): quo_num(요청 고유번호, paymentKey). 목록 번호는 다시 매겨져 쓰지 않는다.
@@ -11,6 +11,7 @@ import { voucherKey } from "./calc/keys";
 import { payDue, payDueText } from "./calc/payreq";
 import { str } from "./calc/str";
 import { planItems, paymentKey } from "./calc/parts";
+import { journalRowsByYear } from "./calc/yearview";
 import { withPlanDirection } from "./calc/plandir";
 import { YEAR_LIST_SOURCES, yearListRows, type YearListResult } from "./calc/yearLists";
 import { amt, cnt, parseLooseAmount } from "./calc/money";
@@ -21,7 +22,6 @@ import { howBox, type How, say } from "./calc/how";
 
 const TOP = 5;
 const partsOf = (c: Captures, s: string) => Object.entries(c[s]?.parts ?? {});
-const rowsOf = (c: Captures, s: string): RawRow[] => partsOf(c, s).flatMap(([, p]) => p.rows as RawRow[]);
 const ymd = toIso;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -82,7 +82,12 @@ function vouchers(rows: RawRow[]): Map<string, V> {
   return out;
 }
 function journalDiff(b: Captures, a: Captures): JournalDiff {
-  const vb = vouchers(rowsOf(b, "wehago_journal")), va = vouchers(rowsOf(a, "wehago_journal"));
+  // 같은 해끼리만 견준다. 1월 첫 받기에서 올해 자리의 장부가 작년 것에서 새해 것으로 바뀌어도 작년 전표가 없어진 것으로 세지 않는다(문제 분석 1-5).
+  // 앞뒤에 다 있는 해와, 앞에 없던 새해(뒤 자료의 가장 늦은 해)만 센다. 처음 받은 지난 해 장부는 새 전표가 아니다.
+  const jb = journalRowsByYear(b), ja = journalRowsByYear(a), last = [...jb.keys()].sort().pop() ?? "";
+  const years = [...ja.keys()].filter((y) => jb.has(y) || y > last);
+  const of = (m: Map<string, RawRow[]>) => vouchers(years.flatMap((y) => m.get(y) ?? []));
+  const vb = of(jb), va = of(ja);
   let added = 0, changed = 0, addedDebit = 0;
   const news: BigItem[] = [];
   for (const [k, v] of va) {
@@ -189,7 +194,7 @@ function payDiff(b: Captures, a: Captures): PayDiff | null {
   return { added, addedAmount, addedUnknown, statusChanged, removed, top: news.slice(0, TOP) };
 }
 
-const SPECIAL = new Set(["wehago_journal", "wehago_plan_detail", ...YEAR_LIST_SOURCES.payment]);
+const SPECIAL = new Set(["wehago_journal", "wehago_journal_prev", "wehago_plan_detail", ...YEAR_LIST_SOURCES.payment]);
 const count = (c: Captures, s: string) => partsOf(c, s).reduce((n, [, p]) => n + p.rows.length, 0);
 
 export function collectDiff(before: Captures, after: Captures): Diff {

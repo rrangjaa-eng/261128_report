@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
 import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, scrub, AUTO_ONLY_SOURCES } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, cardDiagParts, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo } from "../src/auto-lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, cardDiagParts, cardCapturesNote, hasCompanyList, cardScreenUrl, smartaScreenUrl, baseDate, screenInfo } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -328,9 +328,9 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
   });
   it("신용카드 화면은 올해 기수·연도로 맞춘 주소로 연다(열린 탭이 작년 기수여도)", () => {
     const src = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=1&yminsa=2025&searchDate=20251231";
-    expect(thisYearScreenUrl(src, "SAAC0105", new Date(2026, 11, 8))).toBe("https://smarta.wehago.com/#/smarta/account/SAAC0105?cno=123&cd_com=abc&gisu=2&yminsa=2026");
+    expect(cardScreenUrl(src, 2026)).toBe("https://smarta.wehago.com/#/smarta/account/SAAC0105?cno=123&cd_com=abc&gisu=2&yminsa=2026");
     // 기수·연도를 못 읽는 주소면 열린 탭 그대로(받은 뒤 기간 확인이 거른다)
-    expect(thisYearScreenUrl("https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123", "SAAC0105", new Date(2026, 11, 8))).toBe("https://smarta.wehago.com/#/smarta/account/SAAC0105?cno=123");
+    expect(cardScreenUrl("https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123", 2026)).toBe("https://smarta.wehago.com/#/smarta/account/SAAC0105?cno=123");
   });
   it("엑셀 목록은 카드사 목록과 다른 열쇠로 둔다(기간이 같아도 덮지 않게)", () => {
     expect(excelCardKey("dt_from=20260101&dt_to=20261231")).toBe("dt_from=20260101&dt_to=20261231&자료=엑셀");

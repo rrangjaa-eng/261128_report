@@ -13,7 +13,7 @@ import { openPrintPick } from "./printpick";
 import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, UPLOADS, type Captures } from "./localstore";
-import { yearView } from "./calc/yearview";
+import { journalRowsByYear, yearView } from "./calc/yearview";
 import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { mountDocsPage } from "./docs/ui";
 import { taxForReport } from "./closing/schedule";
@@ -655,9 +655,9 @@ async function watchRun(idleSkip = false) {
       if (sawRunning && failsBefore) showNewProblems(failsBefore);
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
       if (sawRunning && beforeCollect && lastAll) {
-        const last = { at: new Date().toISOString(), diff: collectDiff(bookJournal(beforeCollect), bookJournal(lastAll)) };
+        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
         // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
-        const jr = (c: Captures) => Object.values(bookJournal(c).wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);
+        const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
         const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
         if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
         beforeCollect = null;
