@@ -300,7 +300,9 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     finally { s.busy = false; draw(); }
   }
 
-  const up = new Set<string>();   // 클라우드에 올라간 것을 확인한 파일 이름
+  // 클라우드에 올라간 것을 확인한 파일과, 못 올린 파일. 알림은 못 올린 것 가운데 아직 확인되지 않은 파일만 적는다.
+  const up = new Set<string>(), failedUp = new Set<string>();
+  const warnUnsent = () => { const was = s.unsent ?? ""; s.unsent = [...failedUp].filter((f) => !up.has(f)).join(", "); if (s.unsent !== was) draw(); };
   /** 지금 상태로 만들 파일(화면에 보이는 것과 같은 셈). */
   const plan = () => {
     const use = s.picks.filter(p => !s.unchecked.has(p.id) && !s.skip?.has(p.key));
@@ -399,7 +401,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     s.done = `${file} 내려받음 — ${cnt(lines.length)}행 ${wonT(lines.reduce((x, l) => x + l.amount, 0))}`;
     draw();
     // 다른 PC가 바로 알 수 있게 기다리지 않고 올린다. 못 올렸으면 알린다.
-    void d.push?.().catch(() => false).then((ok) => { if (ok) up.add(file); s.unsent = up.has(file) ? "" : file; draw(); });
+    void d.push?.().catch(() => false).then((ok) => { (ok ? up : failedUp).add(file); warnUnsent(); });
   }
 
   readLog(d.backend).then((l) => { s.log = l; d.onLeft?.(); d.onLog?.(l); }).catch(failed("이체 파일 기록을 읽지 못했습니다"));
@@ -417,7 +419,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       return notMade(s.log, due.flatMap((l) => l.picks), now, payDate);
     },
     /** 이 PC의 값이 클라우드에 올라갔을 때 올라간 기록과 함께 부른다: 그 기록이 들어 있으면 「올리지 못했습니다」 알림을 지운다(다른 저장의 늦은 실패도 다시 띄우지 않는다). */
-    pushed(log: readonly LogEntry[]) { for (const e of log) up.add(e.file); if (s.unsent && up.has(s.unsent)) { s.unsent = ""; draw(); } },
+    pushed(log: readonly LogEntry[]) { for (const e of log) up.add(e.file); warnUnsent(); },
     /** 대표 보고 모델이 바뀌면 부른다: 요청서 내용·승인 전 표시만 새로. */
     redraw() {
       const pays = d.pays?.(), text = (m?: ReadonlyMap<string, PayInfo>) => JSON.stringify([...(m ?? [])]);

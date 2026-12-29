@@ -244,6 +244,37 @@ it("만들고 나면 기록을 바로 클라우드에 올리고, 못 올리면 �
   expect(n).toBe(1);
   await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
 });
+/** 파일 이름에 초까지 들어가므로 두 파일을 다른 시각에 만든다. */
+const clockAt = (hms: string) => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ["setTimeout", "Date"], now: new Date(`2026-12-04T${hms}Z`) }); };
+it("먼저 만든 파일이 늦게 올라가도, 나중 파일을 못 올렸다는 알림은 남는다", async () => {
+  const done: ((ok: boolean) => void)[] = [];
+  const x = await screen([1000], false, { push: () => new Promise<boolean>((r) => { done.push(r); }) });
+  const names = async () => (await readLog(x.backend)).map((e) => e.file);
+  clockAt("01:00:01"); await x.make();
+  clockAt("01:00:09"); await x.make(); await x.make();
+  const [a, b] = (await names()).sort();
+  expect(a).not.toBe(b);
+  const warned = () => /role="alert">.*클라우드에 올리지 못했습니다/.exec(x.el.innerHTML)?.[0] ?? "";
+  done[1]!(false);
+  await vi.waitFor(() => expect(warned()).toContain(b!));
+  done[0]!(true);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  expect(warned()).toContain(b!);
+  expect(warned()).not.toContain(a!);
+  x.ui.pushed((await readLog(x.backend)).filter((e) => e.file === a));
+  expect(warned()).toContain(b!);
+  x.ui.pushed(await readLog(x.backend));
+  expect(warned()).toBe("");
+});
+it("두 파일을 모두 못 올렸으면 둘 다 알리고, 올라간 것부터 뺀다", async () => {
+  const x = await screen([1000], false, { push: async () => false });
+  clockAt("01:00:01"); await x.make();
+  clockAt("01:00:09"); await x.make(); await x.make();
+  const log = await readLog(x.backend), [a, b] = log.map((e) => e.file).sort();
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain(`${a}, ${b} 파일을 만든 기록`));
+  x.ui.pushed(log.filter((e) => e.file === b));
+  expect(x.el.innerHTML).toContain(`${a} 파일을 만든 기록`);
+});
 it("읽기 전용 보기에서는 기록이 남지 않으므로 만들지 않는다", async () => {
   const x = await screen([1000], false, { readOnly: () => true });
   await x.make();

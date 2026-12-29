@@ -5,6 +5,7 @@ import { accountBalances, type OpeningEntry } from "../calc/ledger";
 import { debitNormal, groupOf, type Group } from "./classify";
 import { inAny, isCode, LOANS, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
 import { opProfitCogs, plRows } from "../calc/profit";
+import { interimSeason } from "./rules";
 
 /** 빌린 돈: 가수금 + 차입금(accounts.ts LOANS). */
 const BORROWING: readonly CodeSet[] = ["suspense", ...LOANS];
@@ -39,6 +40,7 @@ interface Paid { l: JournalLine; left: number; accrued: boolean }
 
 /** 올해 미리 낸 세금 = 올해 낸 줄에서 취소하고 남은 금액의 합(0보다 작아지지 않는다). 앞 해에서 넘어온 선납세금(carried)은 앞 해 신고에서 뺄 몫이라 세지 않는다.
  *  정리 전표(선납세금이 법인세비용·미지급세금과 반대쪽에 있는 전표)는 신고에 쓴 것이라 낸 금액을 깎지 않고 넘어온 몫에서만 덜어내며, 되돌리면 낸 것으로 세지 않고 덜어낸 곳에 채운다(2026-12-29).
+ *  다만 중간예납 때(8~10월) 「선납세금 / 미지급세금」은 금액이 꼭 같은 되돌림이 아니면 새로 세운 중간예납이다.
  *  그 밖에 줄인 것은 ① 거래처(한쪽이 비어 있으면 금액만)·금액이 같은 올해 납부의 취소, ② 넘어온 몫, ③ 올해 낸 몫 차례로 뺀다.
  *  금액이 같은지는 줄과 전표 합계 둘 다로 본다(여러 줄로 적고 한 줄로 되돌리기도 함). */
 function prepaidThisYear(all: JournalLine[], start: string, carried: number, vouchers: Map<string, TaxVoucher>): number {
@@ -85,7 +87,7 @@ function prepaidThisYear(all: JournalLine[], start: string, carried: number, vou
     if (l.date < start) { carried += n; continue; }
     if (n >= 0) {
       let left = l.credit < 0 ? restore(settle, n) : settle ? restore(true, n, l) : n;
-      if (left > 0 && settle && !viaPayable && l.credit >= 0 && !spent(left, l)) left = restore(true, left);
+      if (left > 0 && settle && l.credit >= 0 && !(viaPayable ? interimSeason(l.date) : spent(left, l))) left = restore(true, left);
       if (left > 0) open.push({ l, left, accrued: settle && viaPayable });
       continue;
     }

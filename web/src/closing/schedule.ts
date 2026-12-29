@@ -8,7 +8,7 @@ import { daysBetween, monthOf, mdPad, mdSlash } from "../calc/util";
 import type { TaxEstimate } from "./corptax";
 import type { PriorReturn } from "./credits";
 import { wonT, pctT } from "../calc/money";
-import { corpLocalDue, corpLocalRate, corpTaxDue, interimDue, interimMin, localTax, payWon } from "./rules";
+import { corpLocalDue, corpLocalRate, corpTaxDue, interimDue, interimMin, interimSeason, localTax, payWon } from "./rules";
 import { howRows, type How } from "../calc/how";
 
 export interface TaxDue extends CashEvent {
@@ -73,7 +73,7 @@ function withheldPairs(year: number, lines: readonly JournalLine[]) {
 export const interimOf = (total: number, withheld: number) => Math.floor((total - withheld) * 6 / 12);
 export const interimLines = (year: number, lines: readonly JournalLine[]) => {
   const withheld = withheldPairs(year, lines).lines;
-  const tax = lines.filter((l) => isCode(l.account, "prepaidTax") && l.debit > 0 && !withheld.has(l) && l.date >= `${year}0801` && l.date <= `${year}1031`);
+  const tax = lines.filter((l) => isCode(l.account, "prepaidTax") && l.debit > 0 && !withheld.has(l) && l.date.startsWith(String(year)) && interimSeason(l.date));
   const min = interimMin(year);
   const office = new Set(tax.filter((l) => l.date <= `${year}0930` && l.debit >= min).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   return tax.filter((l) => l.debit >= min || (l.date >= `${year}1001` && !!l.tradeCode && office.has(tradeKey(l.tradeCode))));

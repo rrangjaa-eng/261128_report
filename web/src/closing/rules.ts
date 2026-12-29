@@ -255,6 +255,8 @@ export const corpTaxDue = (y: number) => dueOn(`${y + 1}0331`);
 /** y 사업연도 법인지방소득세: 다음 해 4월 30일(지방세법 103조의23, 법인세 기한 + 1달). */
 export const corpLocalDue = (y: number) => dueOn(`${y + 1}0430`);
 /** 중간예납을 내는 최소 금액(이 금액 미만이면 없음). */
+/** 법인세 중간예납을 장부에 적는 때(8~10월: 기한 8/31과 나눠 내는 두 달, 법인세법 63조). */
+export const interimSeason = (date: string) => date.slice(4) >= "0801" && date.slice(4) <= "1031";
 export const interimMin = (y: number) => rule<number>("중간예납최소", y).value;
 /** y 사업연도 법인세 중간예납: 그해 8월 31일(법인세법 63조, 사업연도 시작 6개월 뒤 2개월 안). */
 export const interimDue = (y: number) => dueOn(`${y}0831`);
