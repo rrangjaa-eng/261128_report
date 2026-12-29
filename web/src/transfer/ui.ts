@@ -341,7 +341,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   const learn = async (theirs: LogEntry[]) => { if (mergeLogs(await readLog(d.backend), theirs).added) await addLog(d.backend, ...theirs); };
   // 화면이 보여 준 것과 저장소·클라우드의 지금 값을 견준다. 다르면 파일 대신 무엇이 바뀌었는지 보이고 확인을 받는다.
   // 다른 탭은 이 브라우저 저장소로, 다른 PC는 클라우드로 알 수 있다(2026-12-29 문제 분석 2-1·2-2).
-  async function prepare(again = 0) {
+  async function prepare(again = 0): Promise<void> {
     const before = plan(), beforeDate = s.payDate, hadReview = !!s.review;
     // 도중에 멈춰도 그때까지 다시 받은 것이 화면 값이 되므로, 바뀐 것은 멈춘 까닭과 함께 바로 알린다(다음에 누를 때는 이미 아는 것이 된다).
     const stop = (msg: string) => {
