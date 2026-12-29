@@ -37,9 +37,36 @@ try {
     await page.waitForTimeout(500);
     const at = await page.evaluate(() => { const e = document.activeElement; return { key: e?.dataset.key ?? null, label: e?.textContent ?? e?.tagName }; });
     assert.deepEqual(at, { key: next, label: "이 금액으로 끝났음" }, `${name}: 처리 뒤 초점`);
+    // 단추로 편 줄: 이름이 붙은 머리줄에 가리지 않는다
+    const hidden = async (sel, what) => {
+      const r = await page.evaluate((sel) => {
+        const go = document.querySelector(sel); if (!go) return null;
+        const box = go.closest(".sheet-box"); go.click();
+        const tr = box.querySelector(`tr[data-x="${CSS.escape(go.dataset.xopen)}"]`), th = tr.closest("table").querySelector("thead"), head = th && getComputedStyle(th).display !== "none" ? th.getBoundingClientRect().bottom : 0;
+        return { top: Math.round(tr.getBoundingClientRect().top), bottom: Math.round(tr.getBoundingClientRect().bottom), head: Math.round(head), h: innerHeight, open: !tr.nextElementSibling.hidden };
+      }, sel);
+      assert.ok(r, `${name} · ${what}: 단추가 없음`);
+      assert.ok(r.open && r.top >= r.head - 2 && r.bottom <= r.h, `${name} · ${what}: 편 줄 이름이 가림 ${JSON.stringify(r)}`);
+    };
+    await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
+    await hidden("#r-o-check tr.nd [data-xopen]", "점검 「N건 처리」");
+    // 가정: 지울 것이 있을 때만 켜지고, 지워도 보던 자리 그대로
+    await page.evaluate(() => { location.hash = "#money"; }); await page.waitForTimeout(400);
+    await hidden('[data-xopen="whatif"]', "가정 바꿔 보기");
+    const wipe = page.locator('#whatif button[type="reset"]');
+    assert.ok(await wipe.isDisabled(), `${name}: 가정이 없는데 「가정 삭제」가 켜짐`);
+    await page.fill("#wi-delay", "14"); assert.ok(await wipe.isEnabled(), `${name}: 가정을 적었는데 「가정 삭제」가 꺼짐`);
+    await toY(page, 100000); const wy = await yOf(page);
+    await page.evaluate(() => document.querySelector('#whatif button[type="reset"]').click()); await near(wy, "가정 삭제 뒤");
+    assert.ok(await wipe.isDisabled(), `${name}: 지운 뒤에도 「가정 삭제」가 켜짐`);
+    // 경영 살핌: 「N개 모두」를 누르면 그 표로
+    await page.evaluate(() => { location.hash = "#watch"; }); await page.waitForSelector("#watch [data-span-go]:visible");
+    await page.locator("#watch [data-span-go]:visible").first().click();
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.span), "all", `${name}: 「모두」 단추로 초점`);
+    assert.ok(await page.locator('#watch [data-span-pane="all"] table').isVisible(), `${name}: 모두 표가 안 보임`);
     await ctx.close();
   }
-  console.log("옮겨 다니기: 뒤로·앞으로·새로고침은 보던 자리, 새로 열면 맨 위, 처리한 뒤 초점은 다음 줄 같은 단추(PC·휴대폰)");
+  console.log("옮겨 다니기: 뒤로·앞으로·새로고침은 보던 자리, 새로 열면 맨 위, 처리한 뒤 초점은 다음 줄 같은 단추, 편 줄 이름은 안 가림, 가정 삭제, 경영 살핌 모두(PC·휴대폰)");
 } finally {
   await browser.close();
   await server.close();

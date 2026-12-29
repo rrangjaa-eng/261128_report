@@ -56,6 +56,7 @@
 .cs-t h2 { margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; }
 .cs-t p { margin: 2px 0 0; font-size: 15.5px; }
 .csh { width: 100%; margin: 0; table-layout: fixed; font-size: 14.5px; }
+.csh > tbody > tr[data-x] { scroll-margin-top: 44px; }   /* 찾아가거나 펼 때 붙은 머리줄에 이름이 안 가리게 */
 .csh > thead > tr > th { width: 114px; padding: 6px 8px; white-space: nowrap; }
 .csh-w > thead > tr > th:nth-last-child(2) { width: 112px; }
 .csh > thead > tr > th:first-child { width: 190px; }

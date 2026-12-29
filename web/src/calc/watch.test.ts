@@ -206,6 +206,15 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(m.cols.map((c) => c.label)).toEqual(["거래처", ...["1월"], "올해", "달 평균", "작년 같은 기간"]);
     expect(m.rows.map((x) => x.cells)).toEqual([["거래처1", 1000, 1000, 1000, 350]]);
   });
+  it("급여만 나간 거래처(직원 급여 묶음)는 거래처 수와 순위에서 빼고 표 아래쪽에 급여로 적는다(2026-12-29 E-43)", () => {
+    const pay = normalizeJournal([r("20260110", "80200", "직원급여(판)", 9000, 0, "77")]).lines;
+    const x = buildWatch({ founded: null, lines: [...now, ...pay], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
+    const q = (k: string) => x.rows.find((y) => y.key === k)!;
+    expect(q("cost-trade")).toMatchObject({ now: 1, why: "가장 큰 곳은 거래처1, 1,000원입니다." });
+    expect(q("cost-monthly").why).toBe("이 거래처들에 나간 금액은 모두 1,000원입니다.");   // 위 줄과 같은 숫자를 되풀이하지 않는다
+    expect(x.detail("cost-trade")!.rows.map((y) => y.cells[0])).toEqual(["거래처1", { t: "거래처77", sub: "급여" }]);
+    expect(x.detail("cost-monthly")!.rows).toHaveLength(1);
+  });
   it("되돌려 받기만 한 거래처(비용이 0보다 큰 달 없음)는 쓴 달 0·달 평균 비움", () => {
     const rf = normalizeJournal([r("20260115", "83100", "지급수수료(판)", 0, 300, "9")]).lines;
     const x = buildWatch({ founded: null, lines: [...now, ...rf], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });

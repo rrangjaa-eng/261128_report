@@ -78,7 +78,7 @@ export function renderWatch(c: WatchCtx): string {
   const big = rows.filter((r) => bigChange(r)), same = rows.filter((r) => bigChange(r) === false).length, unknown = rows.length - big.length - same, all = `${cnt(rows.length)}개 모두`;
   const need = flagCount(rows), lead = `${need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄입니다.` : "확인할 것이 없습니다."} ${c.year}년 ${c.to > 1 ? `1월부터 ${c.to}월까지를` : "1월을"} 작년${hasPrev2(c) ? "·재작년" : ""} 같은 달과 견줍니다.`;
   const left = ([["작년과 비슷한 것", same], ["작년 값이 없어 견줄 수 없는 것", unknown]] as const).filter(([, n]) => n);
-  const foot = left.map(([t, n]) => `<tr><td title="${t}">${t}</td><td class="n tot">${cnt(n)}개</td>${`<td class="n"></td>`.repeat(hasPrev2(c) ? 3 : 2)}<td class="wy">「${all}」에서 봅니다.</td></tr>`).join("");
+  const foot = left.map(([t, n]) => `<tr><td title="${t}">${t}</td><td class="n tot">${cnt(n)}개</td>${`<td class="n"></td>`.repeat(hasPrev2(c) ? 3 : 2)}<td class="wy"><button type="button" class="link-btn no-print" data-span-go="all">${all}</button></td></tr>`).join("");
   const note = c.to === c.last ? "" : `<p class="meta">${NOT_BY_MONTH}</p>`;
   return sheetBox(SHEET_ID, [
     { k: "chg", name: "달라진 것", title: "작년보다 눈에 띄게 달라진 것", lead, go: monthPick(c, "chg"),

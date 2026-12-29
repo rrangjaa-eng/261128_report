@@ -343,9 +343,10 @@ function budgetDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
 
 function payDoc(m: ClosingModel, t: TaxesModel | null | undefined, error = ""): Omit<ClosingDoc, "part" | "name"> {
   if (!t) return { say: "낼 세금을 아직 계산하지 못했습니다", sub: error || "분개장을 모으면 낼 세금을 계산합니다.", panes: [{ title: "앞으로 낼 세금", tip: "낼 날이 빠른 순서입니다.", wide: true, cols: [{ name: "금액" }], lines: [] }], more: [] };
-  const x = taxParts(t), n = t.soon.first, next = t.calendar[0], vatNeed = t.vat.filter((v) => v.state === "차이" || v.state === "납부 전표 없음").length, vatSame = t.vat.filter((v) => v.state === "맞음").length;
-  const paid = [...t.vat.filter((v) => v.paid !== null).map((v) => ({ date: v.paidDate ?? v.due, name: `부가세 ${v.period}`, amount: v.paid!, note: v.state === "맞음" ? "장부와 같음" : termShow(v.state), how: "" })),
-    ...m.paidTax.map((v) => ({ date: v.date, name: v.kind, amount: v.amount, note: v.expected === null ? "견줄 값 없음" : samePaid(v.amount, v.expected) ? "장부와 같음" : `계산은 ${wonT(v.expected)}`, how: v.how }))].sort((a, b) => a.date.localeCompare(b.date));
+  const x = taxParts(t), n = t.soon.first, next = t.calendar[0], vatOff = t.vat.filter((v) => v.state === "차이").length, vatMiss = t.vat.filter((v) => v.state === "납부 전표 없음").length, vatSame = t.vat.filter((v) => v.state === "맞음").length;
+  const paid = [...t.vat.filter((v) => v.paid !== null).map((v) => ({ date: v.paidDate ?? v.due, name: `부가세 ${v.period}`, amount: v.paid!, note: v.state === "맞음" ? "장부와 같음" : termShow(v.state), how: "",
+    ...(v.state === "차이" ? { need: `장부로 계산하면 ${wonT(v.calc)}인데 ${wonT(v.paid!)}을 냈습니다.` } : {}) })),
+    ...m.paidTax.map((v) => ({ date: v.date, name: v.kind, amount: v.amount, note: v.expected === null ? "견줄 값 없음" : samePaid(v.amount, v.expected) ? "장부와 같음" : `계산은 ${wonT(v.expected)}`, how: v.how, need: undefined }))].sort((a, b) => a.date.localeCompare(b.date));
   return {
     say: t.soon.count ? `${SOON_DAYS}일 안에 낼 세금은 ${wonT(t.soon.amount, "모름")}입니다` : `${SOON_DAYS}일 안에 낼 세금이 없습니다`, sub: n ? `가장 빠른 것은 ${mdSlash(n.date)} ${n.label}입니다.` : "",
     panes: [
@@ -353,11 +354,11 @@ function payDoc(m: ClosingModel, t: TaxesModel | null | undefined, error = ""): 
         lines: [...t.due.map((d): DocLine => ({ id: `cl-pay-${d.id}`, name: d.label, kind: "", v: [toIso(d.date), d.amount, termShow(d.state)], tip: d.kind, body: p(d.how), ...(d.state === "확인 필요" ? { need: "자금계획에 같은 세금일 수 있는 줄이 있습니다." } : {}) })),
           ...(t.due.length ? [{ id: "cl-pay-sum", name: "합계", kind: "f" as const, v: [null, t.due.reduce((s, d) => s + (d.amount ?? 0), 0), null] }] : [])] },
       { title: "이미 낸 세금", tip: "장부에 적힌 납부 금액과 맞는지 함께 봅니다.", cols: [{ name: "낸 날", cls: "x" }, { name: "금액", cls: "end" }, { name: "대조", cls: "x" }],
-        lines: paid.map((v, i): DocLine => ({ id: `cl-pay-d${i}`, name: v.name, kind: "", v: [toIso(v.date), v.amount, v.note], body: p(v.how) })) },
+        lines: paid.map((v, i): DocLine => ({ id: `cl-pay-d${i}`, name: v.name, kind: "", v: [toIso(v.date), v.amount, v.note], body: p(v.how), ...(v.need ? { need: v.need } : {}) })) },
     ],
     more: [
       more("pay", "advice", "챙길 것과 까닭", t.advice[0]?.text ?? "지금 따로 챙길 것은 없습니다.", x.advice), more("pay", "calendar", "신고 일정", next ? `다음은 ${mdSlash(next.date)}까지 ${next.what}입니다.` : "", x.calendar),
-      more("pay", "vat", "지난 부가세 대조", vatSame ? `장부로 계산한 부가세와 실제로 낸 금액이 ${cnt(vatSame)}개 분기 모두 같습니다.` : "아직 견줄 수 있는 납부가 없습니다.", x.vat, vatNeed ? `계산과 납부가 다른 분기가 ${cnt(vatNeed)}개 있습니다.` : ""),
+      more("pay", "vat", "지난 부가세 대조", vatOff ? `계산과 납부가 다른 분기가 ${cnt(vatOff)}개 있습니다. 「이미 낸 세금」의 노란 줄입니다.` : vatSame ? `장부로 계산한 부가세와 실제로 낸 금액이 ${cnt(vatSame)}개 분기 모두 같습니다.` : "아직 견줄 수 있는 납부가 없습니다.", x.vat, vatMiss ? `납부 전표가 없는 분기가 ${cnt(vatMiss)}개 있습니다.` : ""),
       more("pay", "payees", "원천세·4대보험 내는 곳", "내는 곳마다 남은 예수금과 마지막 납부를 봅니다.", x.payees), more("pay", "wht", "원천세 신고서에 적을 숫자", "신고서 칸 순서대로 적어 둔 금액입니다.", `${x.wht}${x.words}`),
     ],
   };

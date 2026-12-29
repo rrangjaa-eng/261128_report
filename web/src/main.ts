@@ -48,6 +48,7 @@ import { lead, needCount, payInfo, renderCheck, srcText } from "./report/readine
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
 import { figureFindItems } from "./findFigures";
+import { screenItems } from "./findScreens";
 import { projection, unreadNote } from "./report/docs";
 import { mountTodo } from "./todoSheet";
 import { judgeHome } from "./homeJudge";
@@ -312,9 +313,7 @@ watchFit(PAGES.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["현황 · 주간 보고 확인", "#today"], ["현황 · 월간 보고 확인", "#today/month"], ["그 밖의 할 일", "#today/todo"], ["업무일지", "#log"], ["자금", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["월별 손익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"], ["경영 살핌", "#watch"],
-    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"], ["서류", "#data/docs"]] as const)
-    .map(([title, hash]) => ({ kind: "화면", title, hash }));
+  const screens = screenItems();
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
   screens.splice(2, 0, { kind: "기능", title: "일지 작성", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로

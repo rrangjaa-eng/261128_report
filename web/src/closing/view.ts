@@ -244,7 +244,7 @@ export const PARTS = [["law", "세법 기준"], ["tax", "법인세"], ["credits"
 export type Part = (typeof PARTS)[number][0];
 
 /** 쪽 제목 줄에 함께 보이는 기준일. */
-export const closingMeta = (m: ClosingModel) => `${esc(day(m.asOf))} 기준 · 세무사 확인 필요 추정값`;
+export const closingMeta = (m: ClosingModel) => `${esc(day(m.asOf))} 기준 추정값 · 신고 금액은 세무사 확인`;
 /** 내년 예산(순서 6): 결론 → 팀 표 → 달별 표 → 기준 넣기 → 확정 → 확정 예산과 실적 비교 → 계산 방법. */
 export function renderBudget(m: ClosingModel) {
   const p = m.plan, c = m.planConfirmed, cmp = m.budgetCompare;

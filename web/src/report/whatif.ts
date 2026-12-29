@@ -106,7 +106,7 @@ export function whatIfBlock(m: ReportModel, st: ViewState, w: WhatIf): string {
 <label for="wi-pct">입금 예정의</label><input id="wi-pct" name="inPct" type="number" min="0" max="100" step="5" inputmode="numeric" value="${w.inPct === 100 ? "" : w.inPct}" placeholder="100"><span>%만 입금</span>
 <label for="wi-out">출금이 더</label><input id="wi-out" name="extraOut" inputmode="numeric" autocomplete="off" value="${w.extraOut ? amt(w.extraOut) : ""}" placeholder="0"><span>원</span>
 <label for="wi-date">출금일</label><input id="wi-date" name="extraDate" type="date" min="${from}" max="${to}" value="${w.extraDate || from}">
-<button type="reset" class="tool-btn">가정 삭제</button>
+<button type="reset" class="tool-btn"${isNoWhatIf(w) ? " disabled" : ""}>가정 삭제</button>
 </form>
 <div id="whatif-out" aria-live="polite">${whatIfResult(m, st, w)}</div>
 </div>`;

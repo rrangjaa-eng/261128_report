@@ -205,9 +205,16 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>(`#${id}`);
     if (!b) return;
+    const sg = t.closest<HTMLElement>("[data-span-go]");
+    if (sg) { const s = b.querySelector<HTMLElement>(`button[data-span="${CSS.escape(sg.dataset.spanGo!)}"]`); s?.click(); s?.focus(); return; }   // 표 안의 글에서 옆 단추의 표로
     const sp = t.closest<HTMLElement>("[data-span]"), go = t.closest<HTMLElement>("[data-xopen]"), tr = t.closest<HTMLElement>("tr[data-x]"), link = t.closest("tr.csh-x")?.querySelector<HTMLAnchorElement>("td:first-child > a");
     if (sp) { span = sp.dataset.span!; keepSet(keepKey, span); showSpan(b, span); }
-    else if (go) { setOpen(go.dataset.xopen!); b.querySelector(`#${CSS.escape(`x-${go.dataset.xopen}`)}`)?.scrollIntoView({ block: "nearest" }); }
+    else if (go) {
+      setOpen(go.dataset.xopen!);
+      // 편 내용을 보이게 하고, 그다음 그 줄 이름을 붙은 머리줄 아래로(.csh 의 scroll-margin). 예전에는 이름이 머리줄에 가려 무엇을 폈는지 몰랐다(2026-12-29).
+      const xr = b.querySelector<HTMLElement>(`#${CSS.escape(`x-${go.dataset.xopen}`)}`);
+      xr?.scrollIntoView({ block: "nearest" }); xr?.previousElementSibling?.scrollIntoView({ block: "nearest" });
+    }
     else if (tr && (t.closest(".cs-b") || !t.closest("a, button, input, label, select, summary"))) setOpen(tr.dataset.x === open ? null : tr.dataset.x!);
     else if (link && !t.closest("a")) link.click();
   });

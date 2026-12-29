@@ -27,7 +27,7 @@ import type { PayoutCheckStore } from "../payouts/checks";
 import { isTransfer, MANUAL_OUT_KEY, readManualOut, saveManualOut, TRANSFER_LABEL, type ManualOut } from "../calc/manualout";
 import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, saveLoanDue, type LoanDue, type LoanState, type LoanStates } from "../calc/loans";
-import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
+import { isNoWhatIf, NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
 import { moreReveal, stabReveal } from "../secTabs";
 import { OLD_PAY_ANSWERS } from "../calc/oldaccrual";
@@ -430,10 +430,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     whatIf = w;
     const out = el.querySelector("#whatif-out");
     if (out) { const c = cashModel(); out.innerHTML = whatIfResult(c.m, c.st, whatIf); }
+    el.querySelector<HTMLButtonElement>('#whatif button[type="reset"]')!.disabled = isNoWhatIf(w);
   };
   el.addEventListener("input", (e) => {
     const f = (e.target as HTMLElement).closest<HTMLFormElement>("form#whatif");
     if (!f || !data) return;
+    el.querySelector<HTMLElement>("#whatif-out")?.style.removeProperty("min-height");
     const fd = new FormData(f);
     showWhatIf(readWhatIf((n) => (fd.has(n) ? String(fd.get(n)) : null), data.model));
   });
@@ -443,7 +445,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 넣었던 값이 칸의 처음 값으로 남아 있을 수 있어 직접 비운다.
     e.preventDefault();
     f.querySelectorAll<HTMLInputElement>("input").forEach((i) => { i.value = i.type === "date" ? i.min : ""; });
+    // 결과 표가 없어져 화면이 짧아지면 보던 자리가 옮겨 간다. 다시 적을 때까지 그 높이를 둔다. 꺼진 단추에 있던 초점은 첫 칸으로(2026-12-29).
+    const out = el.querySelector<HTMLElement>("#whatif-out");
+    if (out) out.style.minHeight = `${out.offsetHeight}px`;
     showWhatIf(NO_WHATIF);
+    f.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
   });
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;

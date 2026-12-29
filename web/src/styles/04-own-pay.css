@@ -75,3 +75,4 @@
 .closing-check h4 { margin: 0; font-size: 14px; }
 .check.is-unknown .check-state { color: #8a4b00; }
 
+#whatif-out { display: flow-root; }   /* 가정을 지울 때 높이를 그대로 두려면 안쪽 여백까지 이 칸 안에 있어야 한다(ownPage.ts) */

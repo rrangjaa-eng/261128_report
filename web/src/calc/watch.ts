@@ -9,7 +9,7 @@ import { AR_DAYS } from "./inflow";
 import type { JournalLine } from "./journal";
 import { costFixedVar, costLabor, costLeafNames, costMonths, costPair, ymd, costSavings, costTrend, costWhy, isSalary, type WhyRow, monthSales, OUTPACE_MIN, share, type Period, type WhyBy } from "../costs/table";
 import { staffPayOf } from "../closing/headcount";
-import { inAny, isCode, STAFF_WAGE } from "./accounts";
+import { inAny, isCode, SALARY, STAFF_WAGE } from "./accounts";
 import { plSum } from "./profit";
 import { addDays, daysBetween, seoulIso, toIso } from "./util";
 import type { Breakeven } from "./breakeven";
@@ -205,9 +205,12 @@ export function buildWatch(i: WatchInput): Watch {
   const everyMonth = (x: { used: number }) => x.used === nMonths;
   // 거래처 코드 없는 줄(급여·감가상각 등)은 표에 한 줄로 두되 「곳」 수와 「매달 나간 거래처」에서는 뺀다(해지·재협상할 거래처가 아님).
   const trades = costWhy(i.lines, i.prevLines, { ...p, code: null }, "trade", lines2).map((t) => ({ ...t, used: usedMonths(t.months) }));
-  trades.sort((a, b) => b.now - a.now);
+  // 급여(퇴직급여 빼고)만 나간 거래처 코드는 직원 급여 묶음이다: 거래처 수·순위·「매달」에서 빼고 표에서는 거래처 뒤에 「급여」로 둔다(2026-12-29).
+  const wages = new Map(costWhy(i.lines, i.prevLines, { ...p, code: (c) => inAny(c, SALARY) && !isCode(c, "retirePay") }, "trade", lines2).map((t) => [t.key, t]));
+  const isPay = (t: { key: string; now: number; prev: number | null }) => { const g = wages.get(t.key); return !!t.key && !!g && g.now === t.now && (g.prev ?? 0) === (t.prev ?? 0); };
+  trades.sort((a, b) => +isPay(a) - +isPay(b) || b.now - a.now);
   const active = trades.filter((t) => t.now !== 0);
-  const named = (t: { key: string }) => hasTradeCode(t.key);   // 거래처 수 세기 한 기준(keys.ts, 숫자 코드만)
+  const named = (t: (typeof trades)[number]) => hasTradeCode(t.key) && !isPay(t);   // 거래처 수 세기 한 기준(keys.ts, 숫자 코드만)
   const monthly = active.filter((t) => named(t) && everyMonth(t));
   const fv = costFixedVar(pair, save.salesNow), fixed = fv[0]!, be = i.breakeven;
   // 매출 거래처 쏠림: salesConcentration 한 값(신용평가 집중도와 같음). 작년은 비용표가 작년 장부로 그 달들을 다 덮을 때만.
@@ -383,7 +386,7 @@ export function buildWatch(i: WatchInput): Watch {
     row(C, "cost-trend", "계정별 추이와 연말 예상", "원", save.now, save.prev, ""),
     row(C, "cost-team", "팀별 비용(원가 + 판관비)", "원", tp.total.cost + tp.total.sga, tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, teamTop ? `${teamTop.name}${josa(teamTop.name, "이", "가")} ${wonT(teamTop.total)}으로 가장 많습니다.` : ""),
     row(C, "cost-trade", "비용이 나간 거래처", "곳", active.filter(named).length, save.prev === null ? null : trades.filter((t) => named(t) && (t.prev ?? 0) !== 0).length, top(active.filter(named), (t) => `가장 큰 곳은 ${t.name}, ${wonT(t.now)}입니다.`)),
-    row(C, "cost-monthly", "매달 비용이 나간 거래처", "곳", monthly.length, null, top(monthly, (t) => `가장 큰 곳은 ${t.name}, ${wonT(t.now)}입니다.`)),
+    row(C, "cost-monthly", "매달 비용이 나간 거래처", "곳", monthly.length, null, monthly.length ? `이 거래처들에 나간 금액은 모두 ${wonT(monthly.reduce((n, t) => n + t.now, 0))}입니다.` : ""),
     row(C, "cost-fixed", "고정비(판관비)", "원", fixed.now, fixed.prev, `변동비(원가)는 ${wonT(cogs.now)}입니다.`),
     row(C, "cost-breakeven", "한 달 손익분기 매출", "원", be?.amount ?? null, null, !be ? noRep : be.amount === null ? be.reason || "계산할 자료가 모자랍니다." : be.avgRevenue === null ? "" : `올해 달 평균 매출은 ${wonT(be.avgRevenue)}입니다.`),
     row(C, "gift", "경품·상품권 비용", "원", gift?.total ?? null, gift?.prevTotal ?? null, giftBy.length ? `${giftBy.map((g) => g.name).join(", ")} 계정입니다.` : "경품·상품권으로 볼 계정을 고르면 나옵니다."),
@@ -609,14 +612,14 @@ export function buildWatch(i: WatchInput): Watch {
     }),
     "cost-trade": () => ({
       cols: [col("거래처", null), col("올해", "원"), col("작년 같은 기간", "원"), ...y2(col("재작년 같은 기간", "원")), col("늘어난 금액", "원"), col("쓴 달", "달"), col("달 평균", "원")],
-      rows: trades.map((t) => ({ key: t.key, cells: [t.name, t.now, t.prev, ...y2(t.prev2), t.diff, t.used, t.used ? Math.round(t.now / t.used) : null], flag: null })),
-      how: howRows(period, ["비용", "장부 원가·판관비·영업외비용을 거래처 코드로 나눔(코드 앞 0 무시)"], ["거래처 코드 없는 줄", "「거래처 코드 없음」 한 줄로 모으고 「곳」 수에서 제외"], ["넣는 거래처", `작년${lines2 ? "이나 재작년" : ""}에만 비용이 있던 곳도 표시`],
+      rows: trades.map((t) => ({ key: t.key, cells: [isPay(t) ? { t: t.name, sub: "급여" } : t.name, t.now, t.prev, ...y2(t.prev2), t.diff, t.used, t.used ? Math.round(t.now / t.used) : null], flag: null })),
+      how: howRows(period, ["비용", "장부 원가·판관비·영업외비용을 거래처 코드로 나눔(코드 앞 0 무시)"], ["거래처 코드 없는 줄", "「거래처 코드 없음」 한 줄로 모으고 「곳」 수에서 제외"], ["급여", "급여만 나간 줄은 거래처가 아니라 「곳」 수와 순위에서 제외"], ["넣는 거래처", `작년${lines2 ? "이나 재작년" : ""}에만 비용이 있던 곳도 표시`],
         ["쓴 달", "그 거래처 비용이 0보다 큰 달 수"], ["달 평균", "올해 ÷ 쓴 달"], ...prevHow(save.prev !== null)),
     }),
     "cost-monthly": () => ({
       cols: [col("거래처", null), ...monthCols(trend.months, "원"), col("올해", "원"), col("달 평균", "원"), col("작년 같은 기간", "원"), ...y2(col("재작년 같은 기간", "원"))],
       rows: monthly.map((t) => ({ key: t.key, cells: [t.name, ...t.months, t.now, Math.round(t.now / nMonths), t.prev, ...y2(t.prev2)], flag: null })),
-      how: howRows(period, ["넣는 거래처", "모든 달에 비용(원가·판관비·영업외비용)이 0보다 큰 곳. 거래처 코드 없는 줄은 제외"], ["쓰임", "임차·리스·정기 구독·용역 계약처럼 해지·재협상을 살필 곳을 찾음"], ["순서", "금액 큰 순(금액 기준 없음)"],
+      how: howRows(period, ["넣는 거래처", "모든 달에 비용(원가·판관비·영업외비용)이 0보다 큰 곳. 거래처 코드 없는 줄과 급여는 제외"], ["쓰임", "임차·리스·정기 구독·용역 계약처럼 해지·재협상을 살필 곳을 찾음"], ["순서", "금액 큰 순(금액 기준 없음)"],
         ...prevHow(save.prev !== null)),
     }),
     "cost-fixed": () => ({

@@ -67,5 +67,8 @@ describe("자금 가정 바꿔 보기", () => {
     const bad = whatIfResult(m, st(), w({ extraOut: 10 ** 13, extraDate: m.fourWeeks.weeks[0]!.from }));
     expect(bad).toContain("모자랍니다");
     expect(whatIfBlock(m, st(), NO_WHATIF)).toContain(`id="whatif"`);
+    // 지울 가정이 없으면 「가정 삭제」는 꺼 둔다(2026-12-29 E-51)
+    expect(whatIfBlock(m, st(), NO_WHATIF)).toContain('<button type="reset" class="tool-btn" disabled>');
+    expect(whatIfBlock(m, st(), w({ delayDays: 14 }))).toContain('<button type="reset" class="tool-btn">');
   });
 });
