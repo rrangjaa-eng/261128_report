@@ -75,7 +75,6 @@
   .kdoc-ceo { page: ceo; }
   .kdoc-ceo .annex { break-inside: avoid; }
   .kdoc-ceo.kdoc .attach + .annex { margin-top: 0; }
-  .kdoc-ceo.kdoc .annex ~ .annex { break-before: auto; }
   .kdoc-ceo .grid tr > *, .kdoc-ceo .kdoc-info th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 /* 휴대폰: 넓은 표는 09 의 줄마다 쌓기 그대로. 묶음 이름(th.g)은 줄 이름이 되거나(손익·자금수지·전망), 묶음 위 작은 글씨가 된다(총괄 현황·연체·프로젝트). */

@@ -95,6 +95,23 @@ describe("경영관리 보고", () => {
       expect(d.html).toContain(`붙임 1의 대표 보고 숫자 ${d.rec.length}개`);
     }
   });
+  it("붙임 1의 항목은 사람이 읽는 이름만: 안쪽 부호(fw-w0·in-in0·proj-…)가 보이지 않는다", () => {
+    const { out, data } = both({});
+    for (const [k, d] of Object.entries(out)) for (const r of d.rec) {
+      expect(r.label, `${k} ${r.ref}`).not.toMatch(/[a-z]+-|\b(in|out)\d|\brest\b/);
+      expect(d.html).not.toContain(`<span class="sub">${r.ref}</span>`);
+    }
+    expect(out.week!.rec.find((r) => r.ref === "fw-w0")!.label).toMatch(/^\d+월 \d주차 끝 잔액$/);
+    expect(out.month!.rec.filter((r) => r.ref === "inout").map((r) => r.label)).toEqual(["지난달 입금 합계", "지난달 출금 합계"]);
+    const p = data.model.projects[0]!;
+    expect(reconcile([{ ref: `proj-${p.id}`, value: 1 }], [], data.model)[0]!.label).toBe(`프로젝트 ${p.name}`);
+  });
+  it("붙임 2: 자료에서 빠져 쓰지 않는 고침은 줄마다 싣지 않고 건수 한 줄만", () => {
+    const old = (n: number) => ({ [`pay|gone${n}|amount`]: { kind: "pay", key: `gone${n}`, field: "amount", value: 1, orig: 2, at: "2026-11-01T00:00:00Z" } });
+    const { out } = both({ ...old(1), ...old(2) } as unknown as Edits);
+    expect(out.week!.html).toContain("자료에서 빠져 쓰지 않는 고침 2건은 싣지 않음.");
+    expect(out.week!.html).not.toContain("<td>자료에 없음</td>");
+  });
   const projEdit = () => {
     const M = buildOwn(caps, "20261130", { minCash: null })!.model, key = M.projects[0]!.id;
     return { M, key, edits: setRow(M, {}, "proj", key, { ...rowOf(M, "proj", key)!.values, planRevenue: 12345 }, new Date("2026-11-30T01:00:00Z")) };
@@ -107,9 +124,9 @@ describe("경영관리 보고", () => {
     expect(out.team!.html).toContain("12,345");
     expect(out.team!.html).not.toContain("대표 보고에서 고친 것 없음");
   });
-  it("붙임 「고친 것」: 자료에서 빠진 줄도 이름으로, 내부 열쇠는 보이지 않는다", () => {
+  it("붙임 「고친 것」: 자료에서 빠진 줄은 싣지 않으므로 내부 열쇠도 보이지 않는다", () => {
     const h = both({ x: { kind: "pay", key: "plan:00777-2026113001", field: "amount", value: 5, orig: 6, at: "", label: "가상상사" } }).out.team!.html;
-    expect(h).toContain("가상상사");
+    expect(h).toContain("고침 1건은 싣지 않음");
     expect(h).not.toContain("plan:00777");
   });
   it("붙임 「고친 것」: 금액만 숫자 칸(오른쪽·한 줄), 이름 같은 글 값은 글 칸(길면 줄바꿈 — 인쇄에서 표가 종이 밖으로 나가지 않게)", () => {

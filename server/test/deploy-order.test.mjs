@@ -107,6 +107,7 @@ describe("배포 설정(deploy.yml)", () => {
   it("배포할 때 커밋 번호를 리비전에 적는다(순서 확인이 이것으로 지금 판을 안다)", () => {
     // 이미지 주소는 Cloud Run 이 sha256 꼴로 바꿀 수 있어 커밋을 알아내는 데 쓰지 않는다.
     expect(steps.find((s) => s.includes("gcloud run deploy"))).toContain('--labels "commit=${{ github.sha }}"');
+    expect(steps.find((s) => s.includes("gcloud run deploy"))).toContain("--memory 1Gi");
   });
   it("실패했을 때 되돌릴 판은 순서 확인이 읽은 「보여 주던 판」 하나다", () => {
     expect(deploy).toContain("PREV_REVISION: ${{ steps.order.outputs.live }}");

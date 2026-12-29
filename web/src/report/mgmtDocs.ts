@@ -28,7 +28,7 @@ export type MgmtScreen = "week" | "month" | "year" | "team";
 export interface Recon { ref: string; label: string; ceo: Won; mgmt: Won | null; ok: boolean }
 
 /** 대표 보고에 찍힌 숫자(항목·값)가 경영관리 보고에 같은 항목·같은 값으로 있는지. 0.5원 안이면 같다. */
-export function reconcile(ceo: Figure[], mg: Figure[]): Recon[] {
+export function reconcile(ceo: Figure[], mg: Figure[], m?: ReportModel): Recon[] {
   const seen = new Set<string>(), out: Recon[] = [];
   for (const f of ceo) {
     const k = `${f.ref}|${Math.round(f.value)}`;
@@ -39,35 +39,36 @@ export function reconcile(ceo: Figure[], mg: Figure[]): Recon[] {
     // 대표 보고에 이 항목 값이 하나뿐이면, 경영관리 보고의 같은 항목은 모두 그 값이어야 한다(한 곳만 맞고 다른 곳이 틀린 것을 잡음).
     const single = ceo.every((c) => c.ref !== f.ref || Math.abs(c.value - f.value) < 0.5);
     const odd = single ? same.find((g) => Math.abs(g.value - f.value) >= 0.5) : undefined;
-    out.push({ ref: f.ref, label: refLabel(f.ref), ceo: f.value, mgmt: odd ? odd.value : hit ? hit.value : same[0]?.value ?? null, ok: !!hit && !odd });
+    out.push({ ref: f.ref, label: refLabel(f, m), ceo: f.value, mgmt: odd ? odd.value : hit ? hit.value : same[0]?.value ?? null, ok: !!hit && !odd });
   }
   return out;
 }
 
-/** 항목 코드 → 사람이 읽는 이름. */
-export function refLabel(r: string): string {
+/** 항목 코드 → 사람이 읽는 이름(붙임 1·어긋남 알림). 줄 이름은 모델에서 찾고, 안쪽 부호는 보이지 않는다. */
+function refLabel({ ref: r, value }: Figure, md?: ReportModel): string {
   const m = (re: RegExp) => re.exec(r);
+  const lm = md?.lastMonth;
   if (r === "pay") return "금요일 출금 합계";
   if (r === "ar") return "연체 외상매출금 합계";
   if (r === "sales") return "매출";
   if (r === "fw-low") return "4주 중 가장 적은 잔액";
-  if (r === "inout") return "지난달 입금·출금";
+  if (r === "inout") return !lm ? "지난달 입금·출금" : `지난달 ${Math.abs(value - lm.inTotal) < 0.5 ? "입금" : "출금"} 합계`;
   if (r === "profit-month") return "이달 이익";
   if (r === "profit-ytd") return "올해 누계 이익";
   if (r === "o-dept") return "팀 이익(올해)";
   if (r === "o-dept-gp") return "팀 총이익(올해)";
   let x;
-  if ((x = m(/^fw-amt(\d)$/))) return `${+x[1]! + 1}주째 주말 잔액`;
+  if ((x = m(/^fw-w(\d)$/))) { const w = md?.fourWeeks.weeks[+x[1]!]; return `${w ? weekName(w.from) : `${+x[1]! + 1}주째`} 끝 잔액`; }
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
   if ((x = m(/^payg-(.+)$/))) return `출금 묶음(자금항목 ${x[1]})`;
   if ((x = m(/^(pay|req)-(.+)$/))) return `출금 ${x[2]}`;
   if ((x = m(/^ar-(.+)$/))) return `연체 외상매출금 ${x[1]}`;
   if (r === "inv") return "계산서 미발행 합계";
   if ((x = m(/^inv-(.+)$/))) return `계산서 ${x[1]}`;
-  if ((x = m(/^in-(.+)$/))) return `입금 ${x[1]}`;
-  if ((x = m(/^out-(.+)$/))) return `출금 ${x[1]}`;
-  if ((x = m(/^team-(.+)$/))) return `팀 실적 ${x[1]}`;
-  if ((x = m(/^proj-(.+)$/))) return `프로젝트 ${x[1]}`;
+  if ((x = m(/^in-(.+)$/))) return `지난달 입금: ${lm?.inItems.find((i) => i.id === x![1])?.label ?? "그 밖"}`;
+  if ((x = m(/^out-(.+)$/))) return `지난달 출금: ${lm?.outItems.find((i) => i.id === x![1])?.label ?? "그 밖"}`;
+  if ((x = m(/^team-(.+)$/))) return `팀 실적: ${md?.teams.find((t) => t.id === x![1])?.name ?? "그 밖"}`;
+  if ((x = m(/^proj-(.+)$/))) return `프로젝트 ${md?.projects.find((p) => p.id === x![1])?.name ?? x[1]}`;
   return r;
 }
 
@@ -571,7 +572,7 @@ function profitGapBasis(m: ReportModel, idx: number, id: string, only?: Set<stri
   () => {
     const top = [...sum1].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0];
     return { sum: `${cnt(diffRows.length)}개 차이 ${signedWonT(total)}`,
-      say: `프로젝트 ${cnt(rows.length)}개의 인트라넷 이익(견적 − 실행가)은 ${eokT(sI)}, 장부 이익(장부 매출 − 장부 원가)은 ${eokT(sB)}입니다. 차이가 있는 프로젝트는 ${cnt(diffRows.length)}개이고${top ? ` 가장 큰 원인은 「${esc(top.name)}」(${cnt(top.n)}개, ${signedWonT(top.amount)})` : ""}입니다. 기준은 장부이고 인트라넷 이익은 견주어 보는 값입니다.`,
+      say: `프로젝트 ${cnt(rows.length)}개의 인트라넷 이익(견적 − 실행가)은 ${eokT(sI)}, 장부 이익(장부 매출 − 장부 원가)은 ${eokT(sB)}입니다. 차이가 있는 프로젝트는 ${cnt(diffRows.length)}개${top ? `이고 가장 큰 원인은 「${esc(top.name)}」(${cnt(top.n)}개, ${signedWonT(top.amount)})` : ""}입니다. 기준은 장부이고 인트라넷 이익은 견주어 보는 값입니다.`,
       asks: [ask("차이는 손해라는 뜻인가요?", "아닙니다. 아직 장부에 원가·매출이 다 들어오지 않았거나 실행가가 덜 채워진 경우가 대부분입니다. 원인별 표의 「장부 정리 뒤」 칸이 정리 뒤 남을지 여부입니다.")] };
   });
 }
@@ -579,25 +580,27 @@ function profitGapBasis(m: ReportModel, idx: number, id: string, only?: Set<stri
 
 /** 줄 이름 옆에 적을 번호: 사람이 쓰는 프로젝트 번호·지급요청 번호만. 자금계획·전표 열쇠는 안쪽 값이라 적지 않는다. */
 const editCode = (e: EditStatus["edit"]) => (e.kind === "proj" || e.kind === "inv" ? e.key : e.kind === "req" ? `지급요청 ${e.key}` : "");
-function editsAnnex(m: ReportModel, st: EditStatus[]): string {
-  if (!st.length) return `<p class="plain">대표 보고에서 고친 것 없음.</p>`;
+function editsAnnex(m: ReportModel, all: EditStatus[]): string {
+  const st = all.filter((x) => x.state !== "자료에 없음"), gone = all.length - st.length;
+  const left = gone ? remark(`자료에서 빠져 쓰지 않는 고침 ${cnt(gone)}건은 싣지 않음.`) : "";
+  if (!st.length) return `<p class="plain">대표 보고에서 고친 것 없음.</p>${left}`;
   const show = (x: EditStatus, v: unknown) => editValueText(m, x.edit.kind, x.edit.field, v, amt);
   // 금액만 숫자 칸(오른쪽·한 줄). 이름·글 값은 글 칸 — 숫자 칸(nowrap)에 긴 이름이 들어가면 인쇄에서 표가 종이 밖으로 나감.
   const cell = (x: EditStatus, v: unknown) => FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.type === "won" ? n(show(x, v)) : `<td class="raw">${show(x, v)}</td>`;
   return g(["줄", "칸", "원래 값", "고친 값", "상태"], st.map((x) => `<tr><td>${FIELDS[x.edit.kind].title}<span class="sub">${esc(x.label)}${editCode(x.edit) && !x.label.includes(x.edit.key) ? ` · ${esc(editCode(x.edit))}` : ""}</span></td><td>${FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.label ?? esc(x.edit.field)}</td>${cell(x, x.edit.orig)}${cell(x, x.edit.value)}<td>${x.state}</td></tr>`)) +
-    remark("원자료(위하고·인트라넷)는 그대로 두고 대표 보고에만 쓴 값. 위 근거 표의 (고침) 줄.");
+    remark("원자료(위하고·인트라넷)는 그대로 두고 대표 보고에만 쓴 값. 위 근거 표의 (고침) 줄.") + left;
 }
 
 function reconAnnex(rec: Recon[]): string {
   const bad = rec.filter((r) => !r.ok);
   return g(["항목", "대표 보고|n", "경영관리 보고|n", "결과"], [...bad, ...rec.filter((r) => r.ok)].map((r) =>
-    `<tr${r.ok ? "" : ` class="strong"`}><td>${esc(r.label)}<span class="sub">${esc(r.ref)}</span></td>${n(amt(r.ceo))}${n(r.mgmt == null ? "근거 없음" : amt(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`)) +
+    `<tr${r.ok ? "" : ` class="strong"`}><td>${esc(r.label)}</td>${n(amt(r.ceo))}${n(r.mgmt == null ? "근거 없음" : amt(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`)) +
     remark("대표 보고에서 누를 수 있는 숫자를 모두 원 단위로 대조. 경영관리 보고 숫자는 위 건별 줄을 더해 다시 낸 값.");
 }
 
 function missingAnnex(m: ReportModel, missing: string[]): string {
   return (missing.length ? `<ol class="mg-list">${missing.map((t) => `<li>${say(t)}</li>`).join("")}</ol>` : `<p class="plain">빠진 것 없음.</p>`) +
-    remark(`기준일(장부 마지막 날) ${dot(m.asOf)}. 계산은 위하고 분개장·시산표·자금계획·인트라넷 프로젝트·지급요청을 그대로 씀.`);
+    remark(`기준일(장부 마지막 날) ${dot(m.asOf)} 계산은 위하고 분개장·시산표·자금계획·인트라넷 프로젝트·지급요청을 그대로 씀.`);
 }
 
 // ───────── 문서 ─────────
@@ -619,7 +622,7 @@ function gist(screen: MgmtScreen, rec: Recon[], m: ReportModel): string {
     ? bad.length ? `<p class="gist-line mg-bad">${sayHtml(`<b>대표 보고 숫자 ${cnt(rec.length)}개 중 ${cnt(bad.length)}개가 근거와 어긋남.</b> 붙임 1에서 확인. 고치기 전에는 인쇄하지 않음.`)}</p>`
       : `<p class="gist-line">붙임 1의 대표 보고 숫자 ${cnt(rec.length)}개를 모두 아래 근거 합계와 원 단위로 대조했고 <b>모두 일치</b>합니다.</p>`
     : `<p class="gist-line">대조할 대표 보고 숫자가 없음.</p>`;
-  const rows = KEYS[screen].flatMap(([k, label]) => rec.filter((r) => r.ref === k).map((r) => `<tr${r.ok ? "" : ` class="strong"`}><td>${k === "inout" ? `1. 지난달 ${Math.abs(r.ceo - m.lastMonth.inTotal) < 0.5 ? "입금" : "출금"}` : label}</td>${n(amt(r.ceo))}${n(r.mgmt == null ? "근거 없음" : amt(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`));
+  const rows = KEYS[screen].flatMap(([k, label]) => rec.filter((r) => r.ref === k).map((r) => `<tr${r.ok ? "" : ` class="strong"`}><td>${k === "inout" ? `1. ${r.label}` : label}</td>${n(amt(r.ceo))}${n(r.mgmt == null ? "근거 없음" : amt(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`));
   return head + (rows.length ? g(["대표 보고 항목", "대표 보고|n", "근거 합계|n", "대조"], rows) : "");
 }
 
@@ -629,7 +632,7 @@ function finish(screen: MgmtScreen, m: ReportModel, ctx: MgmtCtx, o: { kind: str
   built = bases;
   let body: string, figs: Figure[];
   try { ({ out: body, figs } = collectFigures(o.body)); } finally { built = up; }
-  const rec = reconcile(ctx.ceo, figs);
+  const rec = reconcile(ctx.ceo, figs, m);
   const html = paper({ m, cls: "mgdoc", kind: o.kind, title: o.title, period: o.period, unit: "원",
     gist: gist(screen, rec, m), body, pending: false,
     attach: [{ title: "대표 보고 숫자 대조표", body: reconAnnex(rec) }, { title: "대표 보고에서 고친 것", body: editsAnnex(m, ctx.edits) }, { title: "계산에 빠진 것", body: missingAnnex(m, ctx.missing) }] });
