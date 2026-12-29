@@ -460,8 +460,10 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     if (!out.includes(cur)) out.push(cur);
     return out.sort().reverse().map((s) => {
       const rs = reportsOf(rKind, s), last = rs.at(-1), c = [...rs].reverse().find((x) => x.confirmed);
-      const st = !last ? "없음" : last.confirmed ? `확정 ${md(seoulDayOf(last.confirmed.at))}` : c ? `${last.version}판 초안` : "초안";
-      return { value: s, label: `${periodLabel(rKind, s, periodOf(rKind, s).end)} · ${st}` };
+      const st = !last ? "" : last.confirmed ? `확정 ${md(seoulDayOf(last.confirmed.at))}` : c ? `${last.version}판 초안` : "초안";
+      // 휴대폰에서도 끝이 잘리지 않게 올해의 주에는 해를 떼고, 보고서가 없는 기간에는 상태를 적지 않는다
+      const name = periodLabel(rKind, s, periodOf(rKind, s).end), short = rKind === "week" && s.slice(0, 4) === t.slice(0, 4) ? name.replace(/^\d{4}\. /, "") : name;
+      return { value: s, label: st ? `${short} · ${st}` : short };
     });
   }
   /** 보고서 아래 본인 화면에만 펼쳐 보는 칸(인쇄 안 됨). */
@@ -481,7 +483,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
     const inPeriod = aggregate(wl, rKind, start, end).entries.length;   // 보고서 요약과 같은 거르기(forReport)
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${cnt(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
-      + `${msg}<p class="rv-empty">${sayHtml(`이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).`)}</p>${vouchers}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
+      + `${msg}<p class="rv-empty">${sayHtml(`이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다.${rKind === "month" || rKind === "year" ? " 주간 보고서를 이어 붙인 것이 아니라 그 기간 일지 전체를 봅니다." : ""}`)}</p>${vouchers}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
     // 확정 뒤 장부 바뀜: 확정본은 그대로 두고 알림만(사용자 2026-11-30 「이미 입력된 전표가 나중에 수정되는 건?」).

@@ -36,6 +36,7 @@ import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, byTrade, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { daysBetween, isoAddDays, toIso, toYmd } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
+import { headingsOf, jumped, jumpHtml } from "./jump";
 import { amt, cnt, eokT, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
@@ -620,7 +621,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (key) submittable = { screen: r.screen, key };
     const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, who: !!ui.who && !backend.isView?.(), edits: liveEdits(edSt).length, miss: data.missing.length });
     if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn, goneOpen());
-    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? whoMissHtml("report-who-miss") : ""}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? whoMissHtml("report-who-miss") : ""}${past}${fc}${ed ? tip : ""}${jumpHtml(headingsOf(doc))}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     if (!raw.past) markEdits();
     // 방금 확정한 문서와 글이 같으면 「확정 완료」. 그 뒤 자료가 다시 계산돼 새로 그려도 풀리지 않고, 이름이나 숫자가 달라지면 다시 확정할 수 있다.
     const sent = el.querySelector<HTMLButtonElement>("#report-confirm");
@@ -673,7 +674,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 고른 것만 인쇄·근거 전표 줄까지(사용자 2026-12-17). 어긋남이 있으면 인쇄를 모두 막는다.
     // 왼쪽 칸: 인쇄 고르기(고른 것만 인쇄·근거 전표 줄까지) + 근거 목차. 위 줄은 「전체 인쇄」만(위 줄이 넘치지 않게).
     const tools = bad ? "" : `<div class="mg-print"><button type="button" class="rv-btn pri" id="mgmt-print-pick"${picked.size ? "" : " disabled"}>고른 <b>${picked.size}</b>개 인쇄</button><label class="rv-chk" title="켜면 전체 인쇄에도 근거 전표 목록을 펼칩니다(고른 것만 인쇄는 늘 펼침)"><input type="checkbox" id="mgmt-ev"> 근거 전표 줄까지 <span class="mg-evn" id="mgmt-ev-n"></span></label></div>`;
-    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${whoMiss() ? whoMissHtml("mgmt-who-miss") : ""}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${linked(doc.html, m, data.model)}</div></div>`;
+    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${whoMiss() ? whoMissHtml("mgmt-who-miss") : ""}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside>${jumpHtml(doc.bases.map((b) => [`mgb-${b.id}`, esc(`${b.no} ${b.title}`)]))}<div class="report-doc">${linked(doc.html, m, data.model)}</div></div>`;
     const evN = mgEl.querySelectorAll(".mgdoc table.mg-evt tbody tr").length, evEl = mgEl.querySelector("#mgmt-ev-n");
     if (evEl) evEl.textContent = evN ? `(${cnt(evN)}줄, 약 ${cnt(evPages(evN))}쪽 더)` : "(없음)";
     pickUi?.drawn();
@@ -951,6 +952,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   });
   el.addEventListener("input", (e) => { const i = e.target as HTMLInputElement; if (i.closest("form[data-extra-date]")) dateDraft = { ...dateDraft, [i.name]: i.value }; });
   el.addEventListener("change", (e) => {
+    if (jumped(el, e)) return;
     const t = e.target as HTMLSelectElement;
     const box = e.target as HTMLInputElement, id = box.type === "checkbox" && box.closest<HTMLElement>("li[data-extra]")?.dataset.extra, scr = route()?.screen;
     if (id && scr && scr !== "team") { void saveExtras((cur) => setExtra(cur, id as ExtraId, scr, box.checked), `li[data-extra="${id}"] > input`); return; }
@@ -969,6 +971,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
     });
     mgEl.addEventListener("change", (e) => {
+      if (jumped(mgEl, e)) return;
       const t = e.target as HTMLSelectElement;
       if (t.id === "mgmt-team-pick") location.hash = `#mgmt/team/${encodeURIComponent(t.value)}`;
       if (t.id === "mgmt-period") { const r = route("mgmt"); if (r) location.hash = `#mgmt/${r.screen}${t.value ? `/${t.value}` : ""}`; }

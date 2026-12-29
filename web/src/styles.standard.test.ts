@@ -123,6 +123,11 @@ describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절
     }
     expect(bad).toEqual([]);
   });
+  it("화면 글씨도 12px 아래로 줄이지 않는다(휴대폰 칸 이름·작은 글 포함). 크기를 안 정한 small 은 바탕 규칙이 12px 를 지킨다", () => {
+    const bad = files.flatMap((f) => [...css(f).matchAll(/([^{};]+)\{[^{}]*?\bfont(?:-size)?:[^;{}]*?(?<![\w.-])([\d.]+)px/g)].filter((m) => +m[2]! > 0 && +m[2]! < 12).map((m) => `${f}: ${m[1]!.trim()} → ${m[2]}px`));
+    expect(bad).toEqual([]);
+    expect(css("01-base.css")).toMatch(/(^|\})\s*small \{ font-size: max\(12px, /);
+  });
   it("코드로 그리는 그림(SVG)은 글자 크기를 숫자로 박지 않는다 — report/charts.ts FS 한 곳(12 = 인쇄 9pt)", () => {
     const src = new URL("./", import.meta.url);
     const all = (fs as unknown as { readdirSync(p: URL, o: { recursive: true }): string[] }).readdirSync(src, { recursive: true })

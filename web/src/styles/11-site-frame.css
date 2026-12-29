@@ -114,7 +114,7 @@ input, select, textarea { background-color: var(--paper); }
 .btn.ghost { border-color: var(--rule); font-weight: 500; }
 .btn.sm { height: 32px; padding: 0 10px; font-size: 13px; }
 .btn:disabled { opacity: .45; cursor: default; }
-.btn kbd { font: 11px/16px var(--font); border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; opacity: .8; }
+.btn kbd { font: 12px/16px var(--font); border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; opacity: .8; }
 main { padding: 18px 28px 0; }
 .page-head { display: flex; gap: 14px; flex-wrap: wrap; flex: none; margin-bottom: 4px; }
 .page-head h1 { font-size: 24px; letter-spacing: -.01em; }

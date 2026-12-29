@@ -125,6 +125,7 @@
   .fs > thead > tr > th { padding: 6px 4px; }
   .fs > tbody > tr:not(.xr) > td { height: 46px; padding: 8px 4px; }
   .fs > tbody > tr > td.n { font-size: 14px; }
+  .fs > tbody > tr > td.x { min-width: 4.6em; }   /* 「조건 되면 가능」 같은 짧은 말이 세 줄로 쪼개지지 않게 */
   .fs > tbody > .fs-d > td:first-child { padding-left: 14px; }
   .fs > tbody > .xr > td { padding: 10px 6px 14px 10px; }
   .vl-tools { flex-wrap: wrap; }
