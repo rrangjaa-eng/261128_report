@@ -103,3 +103,14 @@ export function editTodo(wl: Worklog, id: string, a: { title?: string; due?: str
     return { ...rest, title, ...(due ? { due } : {}), updatedAt: now };
   }) };
 }
+
+/** 방금 지운 일지·할 일·반복 업무의 번호(지운 직후 「되돌리기」, 문제 분석 3-3). */
+export function justDeleted(before: Worklog, after: Worklog): Set<string> {
+  const live = (wl: Worklog) => new Set([...wl.entries, ...wl.todos, ...(wl.routines ?? [])].filter((x) => !x.deleted).map((x) => x.id)), left = live(after);
+  return new Set([...live(before)].filter((id) => !left.has(id)));
+}
+/** 지운 것을 다시 살린다. 그 사이 다른 기기가 고친 내용은 그대로 두고 지운 표시만 뗀다. */
+export function revive(wl: Worklog, ids: ReadonlySet<string>, now: string): Worklog {
+  const back = <T extends { id: string; deleted?: true; updatedAt: string }>(xs: T[]): T[] => xs.map((x) => { if (!x.deleted || !ids.has(x.id)) return x; const { deleted: _off, ...rest } = x; return { ...rest, updatedAt: now } as T; });
+  return { ...wl, entries: back(wl.entries), todos: back(wl.todos), ...(wl.routines ? { routines: back(wl.routines) } : {}) };
+}

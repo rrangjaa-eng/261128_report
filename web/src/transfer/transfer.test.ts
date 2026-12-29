@@ -9,7 +9,7 @@ import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } fro
 import { textSheetXlsx, crc32 } from "./xlsx";
 import { addLog, lastSent, logItems, readLog, repeats, tradeOfSig } from "./history";
 import { tradeKey } from "../calc/keys";
-import { addAccount, bookOf, editAccount, emptyAccounts, importBook, live, removeAccount, setMain } from "./book";
+import { addAccount, bookOf, editAccount, emptyAccounts, importBook, live, removeAccount, reviveAccount, setMain } from "./book";
 import { memoryBackend } from "../localstore";
 import { readWorkbook } from "../upload/xlsx";
 
@@ -206,6 +206,15 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
     f = removeAccount(two.file, id, T2);
     expect(live(f).map((a) => [a.holder, a.main])).toEqual([["다른", true]]);
     expect(f.accounts.find((a) => a.id === id)!.deleted).toBe(true);
+  });
+  it("지운 직후 되돌리면 기본이던 계좌는 다시 기본이 되고, 다른 거래처 계좌는 그대로다", () => {
+    let f = addAccount(emptyAccounts(), { code: "300", name: "가상새곳", bank: "신한", number: "1", holder: "가" }, T).file;
+    f = addAccount(f, { code: "300", name: "가상새곳", bank: "국민", number: "2", holder: "나" }, T).file;
+    const was = live(f).find((a) => a.main)!, other = live(f).find((a) => !a.main)!;
+    const back = reviveAccount(removeAccount(f, was.id, T2), was, T2);
+    expect(live(back).map((a) => [a.id, a.main]).sort()).toEqual([[was.id, true], [other.id, false]].sort());
+    const minor = reviveAccount(removeAccount(f, other.id, T2), other, T2);
+    expect(live(minor).filter((a) => a.main).map((a) => a.id)).toEqual([was.id]);
   });
   it("지운 계좌는 고치거나 기본으로 정하지 못한다", () => {
     const f = base(), id = live(f)[0]!.id, gone = removeAccount(f, id, T2);

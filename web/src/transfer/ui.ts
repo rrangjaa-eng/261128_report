@@ -14,7 +14,7 @@ import { mountSheet } from "../report/sheet";
 import type { PayInfo } from "../report/readiness";
 import { AccountFileError, readAccountBook } from "./accounts";
 import { decodeText } from "../upload/csv";
-import { AccountChanged, addAccount, bookOf, editAccount, importBook, removeAccount, setMain, type AccountsFile } from "./book";
+import { AccountChanged, addAccount, bookOf, editAccount, importBook, removeAccount, reviveAccount, setMain, type AccountsFile } from "./book";
 import { makeAccountStore, type AccountStore } from "./accountStore";
 import { BANK_CODES, HEADER, SHEET, MAX_BYTES, acctDigits, acctNumberOk, bankCode, bankNear, holderOk } from "./bank";
 import { payDayFrom } from "../calc/bizday";
@@ -24,6 +24,7 @@ import { makeSplitBook } from "./splits";
 import { textSheetXlsx } from "./xlsx";
 import { payoutOff, unmatchedPayouts } from "../payouts/keys";
 import type { PayoutCheckStore } from "../payouts/checks";
+import { toast } from "../toast";
 import { seoulClock } from "../calc/util";
 import { cnt, wonT } from "../calc/money";
 import { BANKS, accsOf, evenParts, givenOf, leftText, parseWon, renderTransfer, splitRow, type Open, type TransferState } from "./sheet";
@@ -284,7 +285,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     else if (act === "main" && s.accounts) { await commit((cur) => setMain(cur, b.dataset.id!, nowIso()), "기본 계좌를 바꿨습니다.", true); return; }
     else if (act === "del" && s.accounts) {
       if (s.confirmDel !== b.dataset.id) { s.confirmDel = b.dataset.id!; draw(); return; }
-      await commit((cur) => removeAccount(cur, b.dataset.id!, nowIso()), "계좌를 지웠습니다.");
+      const was = s.accounts.accounts.find((a) => a.id === b.dataset.id);
+      if (await commit((cur) => removeAccount(cur, b.dataset.id!, nowIso()), "계좌를 지웠습니다.") && was) toast("계좌를 지웠습니다.", () => { void commit((cur) => reviveAccount(cur, was, nowIso()), "지운 계좌를 되돌렸습니다."); });
       return;
     } else return;
     draw();

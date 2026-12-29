@@ -19,7 +19,7 @@ vi.mock("./fromCalcParts", async (orig) => {
 const { cashMovesIn } = await import("./fromCalcParts");
 const { buildOwn, buildOwnParts } = await import("./fromCalc");
 /** 이름 찾는 함수(fixOptions.look)는 만들 때마다 새 함수라 값만 견준다. */
-const vals = (x: ReturnType<typeof buildOwn>) => { const { look: _look, ...fixOptions } = x.fixOptions; return { ...x, fixOptions }; };
+const vals = (x: ReturnType<typeof buildOwn>) => { const { look: _look, ...fixOptions } = x!.fixOptions; return { ...x, fixOptions }; };
 
 const at = "2026-12-04T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>

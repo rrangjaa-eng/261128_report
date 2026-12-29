@@ -111,6 +111,12 @@ export function removeAccount(f: AccountsFile, id: string, now: string): Account
   return { version: 1, accounts: next };
 }
 
+/** 방금 지운 계좌를 되돌린다(지운 직후 「되돌리기」, 문제 분석 3-3). 기본이던 계좌는 다시 기본으로. */
+export function reviveAccount(f: AccountsFile, was: SavedAccount, now: string): AccountsFile {
+  const back = { version: 1 as const, accounts: f.accounts.map((a) => { if (a.id !== was.id || !a.deleted) return a; const { deleted: _off, ...rest } = a; return { ...rest, updatedAt: now }; }) };
+  return was.main ? setMain(back, was.id, now) : back;
+}
+
 /** 예전 거래처계좌.csv(readAccountBook 결과) 가져오기. 이미 계좌가 있는 거래처코드는 건너뛴다. */
 export function importBook(f: AccountsFile, book: AccountBook, now: string): { file: AccountsFile; added: number; skipped: number } {
   const have = new Set(live(f).map((a) => tradeKey(a.code)));

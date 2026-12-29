@@ -94,8 +94,8 @@ export function renderUpload(v: UploadView): string {
     COLS, `${points}<p class="meta">${sayHtml(`고른 값만 그때 값으로 바꿉니다. 그 뒤에 새로 넣은 값과 받은 자료는 바꾸지 않습니다.`)}</p>`, ' data-up="saved"');
   const group = (name: string, n: number) => `<tr class="sum"><td>${name}${sub(`${cnt(n)}가지`)}</td><td colspan="${COLS - 1}"></td></tr>`;
   const html = `<table class="csh csh-t csh-up"><thead><tr>${th("파일")}${th("언제 쓰나", "t")}${th("마지막", "d")}${th("줄 수", "n")}${th("상태", "wy")}${th("", "act")}</tr></thead><tbody>${group("엑셀 올리기", LINES.length)}${LINES.map(kindRow).join("")}${group("백업과 되돌리기", 3)}${
-    backRow("save", "백업 파일 받기", "컴퓨터를 바꾸기 전에", at(v.backup?.save), "<b>회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요.</b>", '<button type="button" class="btn sm" data-bk="save">받기</button>')}${
-    backRow("restore", "백업에서 되돌리기", "받아 둔 백업 파일로 모두 되돌릴 때", at(v.backup?.restore), "지금 자료가 바뀌므로 먼저 묻습니다.", `<button type="button" class="btn sm" data-bk="restore"${off}>파일 고르기</button>`)}${saved}</tbody></table>`;
+    backRow("save", "백업 파일 받기", "컴퓨터를 바꾸기 전에", at(v.backup?.save), "<b>회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요.</b> 업무일지·거래처 계좌·회사 서류는 들어 있지 않습니다.", '<button type="button" class="btn sm" data-bk="save">받기</button>')}${
+    backRow("restore", "백업에서 되돌리기", "받아 둔 백업 파일로 모두 되돌릴 때", at(v.backup?.restore), "지금 자료가 바뀌므로 먼저 묻습니다. 업무일지·거래처 계좌·회사 서류는 바뀌지 않습니다.", `<button type="button" class="btn sm" data-bk="restore"${off}>파일 고르기</button>`)}${saved}</tbody></table>`;
   const drop = "파일을 이 화면 아무 곳에나 끌어다 놓아도 됩니다.";
   const [title, lead] = v.readOnly ? ["읽기 전용 보기라 여기서는 올릴 수 없습니다", "올리거나 되돌리려면 수집 확장이 있는 PC에서 여세요."]
     : need.length ? [`올릴 파일이 ${cnt(need.length)}가지 있습니다`, `${need.map((l) => l.name).join(", ")}입니다.`]
