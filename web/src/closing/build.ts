@@ -100,15 +100,22 @@ export function parseShareholders(text: string): Shareholder[] {
 export { pickAsOf, yearBasisDate };
 
 /**
- * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
- * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
+ * 답마다 해별로 둘지(yearly) 해가 바뀌어도 이어 쓸지(shared). 해별 답은 byYear[결산할 해]에 따로 두어 지난해 답이 새 해 계산에 섞이지 않는다.
+ * 둘 다 여기 적는다: 어느 쪽에도 없는 칸은 null 이고 values.test.ts 가 막는다(예전엔 빠뜨린 칸이 말없이 이어 쓰였음, 1-6).
  */
-export const isYearly = (k: string) => /^(pr_|cu_|ca_|cr_last)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Kin|Youth|YouthAdd|YouthPrev|YouthPrev2|PrevPrev|Prev3)$/.test(k)
-  // 신용평가 답 가운데 해마다 바뀌는 것(연도 넘어갈 때 점검 20): 대표 경력 연수·최근 1년 연체·체납·소송·대표 신용점수. 인증·결산 방식·사업장은 그대로 둔다.
-  || /^cr_(exp|delinq|tax|suit|ceo)$/.test(k)
-  // 그해에 매인 답(코덱스 검토 결산 H10): 세무사 예상 순이익·주총일·배당 지급일·큰 지출·임원 보수 한도·인원·대손 선택·작년 같은 기간 매출.
-  || YEARLY_KEYS.has(k);
-const YEARLY_KEYS = new Set(["dv_netIncome", "dv_meet", "dv_pay", "dv_big", "dv_bigAmt", "dv_bigDate", "dv_payCap", "headcountNow", "headcountPrev", "badDebtBook", "prevRevenue"]);
+const YEARLY = [
+  /^(pr_|cu_|ca_|cr_last)/, /^(depAnnual|depCar|carryLoss|cashDividend|prevRevenue|badDebtBook)$/,   // 작년 신고서·공제 고르기·직접 넣은 금액·대손 선택
+  /^headcount(Now|Prev)$/, /^hc(Other|Kin|Youth|YouthAdd|YouthPrev|YouthPrev2|PrevPrev|Prev3)$/,
+  /^cr_(exp|delinq|tax|suit|ceo)$/,   // 신용평가: 대표 경력 연수·최근 1년 연체·체납·소송·대표 신용점수(연도 넘어갈 때 점검 20)
+  /^dv_(netIncome|meet|pay|big|bigAmt|bigDate|payCap)$/,   // 코덱스 검토 결산 H10
+  /^dv_(wage|gift)$/, /^bg_/, /^sh_[^_]+_(wageAmt|fin|other)$/,   // 급여·증여 계획, 다음 해 예산, 주주 소득(1-6)
+];
+const SHARED = [
+  /^(closingYear|remainCost|carKind|carLog|officerLoan|shareholders)$/, /^dv_(retire|retireAmt|retireRule)$/, /^sh_[^_]+_(name|share|minor|wage)$/, /^cr_/,
+  /^(founded|industry|region|youngFounder|independent|labApproved|venture|wageGrowth|profitShare|winwinPay|videoContent|techIncome|ventureInvest|foreignTax|moved)$/,
+];
+export const answerScope = (k: string): "yearly" | "shared" | null => (YEARLY.some((r) => r.test(k)) ? "yearly" : SHARED.some((r) => r.test(k)) ? "shared" : null);
+export const isYearly = (k: string) => answerScope(k) === "yearly";
 /** 해별 칸이 생기기 전(2026년)에 맨 위에 둔 해마다 다른 답은 2026년 것으로 본다. */
 const LEGACY_YEAR = 2026;
 type Stored = Record<string, unknown> & { byYear?: Record<string, Record<string, unknown>> };
@@ -134,6 +141,9 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
   const legacy = pick(s, true);
   if (Object.keys(legacy).length && year !== LEGACY_YEAR) byYear[String(LEGACY_YEAR)] = { ...legacy, ...(byYear[String(LEGACY_YEAR)] ?? {}) };
   byYear[String(year)] = pick(flat, true);
+  // 주주 줄은 모든 해가 함께 쓰므로, 지운 줄의 해별 칸(소득)이 다른 해에 이름 없는 줄로 남지 않게 함께 지운다.
+  const gone = shareholderRows(answersFor(stored, year)).filter((id) => !shareholderRows(flat).includes(id)).map((id) => `sh_${id}_`);
+  if (gone.length) for (const [y, a] of Object.entries(byYear)) dropCleared((byYear[y] = { ...a }), gone);
   return { ...pick(flat, false), byYear } as ClosingAnswers;
 }
 

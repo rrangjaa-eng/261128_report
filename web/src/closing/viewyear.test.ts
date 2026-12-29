@@ -135,6 +135,20 @@ describe("해마다 바뀌는 답은 해별로(#20 신용평가, #26 통합고�
     expect(answersFor(saved, 2026)).toMatchObject({ cr_exp: 10 });
     expect(answersFor(saved, 2027)).toMatchObject({ cr_exp: 11 });
   });
+  it("계획·예산·주주 소득은 해마다 새로, 회사 방침과 차 사실은 이어 쓴다(1-6)", () => {
+    for (const k of ["dv_wage", "dv_gift", "bg_growth", "bg_raise", "bg_inflation", "bg_g_10", "bg_h_10", "bg_hm_10", "sh_0_wageAmt", "sh_0_fin", "sh_0_other"]) expect(isYearly(k), k).toBe(true);
+    for (const k of ["dv_retire", "dv_retireAmt", "remainCost", "carKind", "carLog", "sh_0_name", "sh_0_share", "sh_0_minor", "sh_0_wage"]) expect(isYearly(k), k).toBe(false);
+    // 2026년에 적은 답은 2026년 것으로 남는다
+    const stored = { bg_raise: 3, dv_wage: "올림", dv_retire: "없음", sh_0_name: "가", sh_0_fin: 5 } as never;
+    expect(answersFor(stored, 2026)).toMatchObject({ bg_raise: 3, dv_wage: "올림", sh_0_fin: 5 });
+    expect(answersFor(stored, 2027)).toEqual({ dv_retire: "없음", sh_0_name: "가" });
+  });
+  it("새해에 주주 줄을 지우면 앞 해에 남은 그 줄의 소득도 지운다(이름 없는 주주가 앞 해에 생기지 않게)", () => {
+    const stored = { sh_0_name: "가", sh_1_name: "나", sh_1_share: 40, byYear: { 2026: { sh_1_fin: 5, sh_0_fin: 1 } } } as never;
+    const flat = { ...answersFor(stored, 2027) } as Record<string, unknown>;
+    delete flat.sh_1_name; delete flat.sh_1_share;
+    expect(answersFor(storeAnswers(stored, flat, 2027), 2026)).toEqual({ sh_0_name: "가", sh_0_fin: 1 });
+  });
   it("재작년·3년 전 인원 답도 해마다 따로", () => {
     for (const k of ["hcPrevPrev", "hcPrev3", "hcYouthPrev2", "hcKin", "hcYouthAdd"]) expect(isYearly(k)).toBe(true);
   });

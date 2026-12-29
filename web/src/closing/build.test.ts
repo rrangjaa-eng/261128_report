@@ -197,11 +197,11 @@ describe("한 해 속도는 끝난 달까지, 확정은 넣은 장부 전부(사
   });
   // 코덱스 검토 결산 H10: 배당 판단의 예상 순이익·주총일·지급일, 인원, 대손 선택, 작년 등급 등은 그해 답. 이미 2026년 칸(byYear)이 있어도 맨 위 옛 값은 2026년 것.
   it.each([2027, 2028, 2030])("그해 답(dv_netIncome·dv_meet·headcount·badDebtBook·cr_last*)은 %i년에 섞이지 않는다", (y) => {
-    const old = { byYear: { "2026": { pr_total: 1 } }, dv_netIncome: 100, dv_meet: "2026-03-20", dv_pay: "2026-04-20", headcountNow: 9, headcountPrev: 8, badDebtBook: "쌓음", cr_lastGrade: "BB", dv_wage: "없음" } as never;
+    const old = { byYear: { "2026": { pr_total: 1 } }, dv_netIncome: 100, dv_meet: "2026-03-20", dv_pay: "2026-04-20", headcountNow: 9, headcountPrev: 8, badDebtBook: "쌓음", cr_lastGrade: "BB", dv_wage: "없음", dv_retire: "없음" } as never;
     expect(answersFor(old, 2026)).toMatchObject({ dv_netIncome: 100, dv_meet: "2026-03-20", headcountNow: 9, badDebtBook: "쌓음", cr_lastGrade: "BB", pr_total: 1 });
     const fresh = answersFor(old, y) as Record<string, unknown>;
-    for (const k of ["dv_netIncome", "dv_meet", "dv_pay", "headcountNow", "headcountPrev", "badDebtBook", "cr_lastGrade"]) expect(fresh[k]).toBeUndefined();
-    expect(fresh.dv_wage).toBe("없음");   // 계획 답은 공통
+    for (const k of ["dv_netIncome", "dv_meet", "dv_pay", "headcountNow", "headcountPrev", "badDebtBook", "cr_lastGrade", "dv_wage"]) expect(fresh[k]).toBeUndefined();
+    expect(fresh.dv_retire).toBe("없음");   // 회사 방침은 이어 쓴다. 급여 계획은 해마다 새로(1-6)
     // 새 해에 저장해도 2026년 옛 값은 2026년 칸으로 옮겨 남는다.
     const saved = storeAnswers(old, { ...fresh, dv_netIncome: 7 }, y);
     expect(answersFor(saved, y)).toMatchObject({ dv_netIncome: 7 });

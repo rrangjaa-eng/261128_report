@@ -1,6 +1,7 @@
 // 「정한 값」 한 장(시안 승인 2026-12-28): 결산이 쓰는 값의 목록 하나를 화면·통합 찾기·값 파일이 함께 쓴다.
 import { describe, it, expect } from "vitest";
-import { buildClosing, type ClosingAnswers } from "./build";
+import { answerScope, buildClosing, type ClosingAnswers } from "./build";
+import { CREDIT_QUESTIONS } from "./credits";
 import { closingDocs } from "./docs";
 import { DIV_QUESTIONS } from "./divadvice";
 import { PRIOR_FIELDS } from "./oldinput";
@@ -16,6 +17,17 @@ const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at:
 const A = { sh_0_name: "가", sh_0_share: 60, sh_1_name: "나", sh_1_share: 40, dv_big: "없음", pr_base: 90_000_000 } as ClosingAnswers;
 const m = buildClosing(caps, A, "20261130")!;
 const vs = closingValues(m, A as never), by = (k: string) => vs.find((v) => v.key === k)!;
+
+describe("새 칸은 해마다 새로 물을지 꼭 정한다(1-6)", () => {
+  it("정한 값의 모든 칸이 해별·이어 쓰는 것 가운데 하나로 적혀 있다", () => {
+    const B = { ...A, dv_big: "있음", dv_retire: "있음", officerLoan: "예" } as unknown as ClosingAnswers;
+    const keys = closingValues(buildClosing(caps, B, "20261130")!, B as never).map((v) => v.key);
+    expect(keys.filter((k) => answerScope(k) === null)).toEqual([]);
+    expect(Object.keys(CREDIT_QUESTIONS).filter((k) => answerScope(k) === null)).toEqual([]);
+    expect(DIV_QUESTIONS.map((q) => q.key).filter((k) => answerScope(k) === null)).toEqual([]);
+    expect(answerScope("새로만든칸")).toBeNull();
+  });
+});
 
 describe("감면·공제의 「자동」", () => {
   // 고르기 전 이름이 고른 뒤 결과와 반대로 보여 안내까지 잘못 나간 일(2026-12-28): 저장된 상태가 아니라 골랐을 때의 결과를 적는다.
