@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { gzipSync } from "node:zlib";
 import { makeSavedValues } from "../savedvalues.mjs";
-import { editSizes } from "../cloudsave.mjs";
+import { editSizes, summaryOf } from "../cloudsave.mjs";
 
 const bk = (fx, settings = {}) => ({ kind: "report-261128-backup", version: 1, madeAt: "2026-12-01T11:20:11.000Z", extension: { big: 1 }, uploads: {}, checkFixes: fx, settings });
 function fake(objs) {
@@ -60,7 +60,7 @@ describe("시점 목록", () => {
     expect(r.status).toBe(200); expect(r.points).toHaveLength(900);
     expect(r.points[0].name).toBe(items.at(-1).name);
     expect(urls.filter((u) => !u.includes("/o?prefix="))).toEqual([]);
-    for (const u of urls) expect(decodeURIComponent(u)).toContain("metadata(madeAt,editSizes)");   // 요약을 달라고 해야 버킷이 준다
+    for (const u of urls) expect(decodeURIComponent(u)).toContain("metadata(madeAt,has,editSizes)");   // 요약을 달라고 해야 버킷이 준다
   });
   it("그날 「정한 값」 기록도 만든 시각 순서로 서고, 기록이 아닌 이름은 뺀다", async () => {
     const { s } = listed([
@@ -69,6 +69,13 @@ describe("시점 목록", () => {
       { name: "history/other.txt" },
     ]);
     expect((await s.points()).points.map((p) => p.name)).toEqual(["history/2026-12-02-edits.json.gz", "history/2026-12-02T09-00-00.json.gz"]);
+  });
+  it("새 요약(has)과 2026-12-29 앞 요약(editSizes)을 같게 읽는다", async () => {
+    const b = { ...bk({ trades: { 가: { code: "1" } } }, { minCash: 5, watchNotes: {} }), reportEdits: { a: { v: "x" }, d: { v: "y" } }, transferLog: [{ file: "f" }] };
+    const old = meta("2026-12-02T00:00:00.000Z", b), now = { madeAt: old.madeAt, has: JSON.stringify(summaryOf(editSizes(b))) };
+    const { s } = listed([{ name: "history/2026-12-02T09-00-00.json.gz", metadata: old }, { name: "history/2026-12-02T09-00-01.json.gz", metadata: now }]);
+    const [x, y] = (await s.points()).points;
+    expect(x.has).toEqual(y.has); expect(y.has).toEqual({ fixes: ["trades"], settings: ["minCash"], edits: 2, transfers: true });
   });
   it("담긴 항목을 알리고 빈 항목은 뺀다. 요약이 없는 옛 기록은 모른다고 준다", async () => {
     const b = { ...bk({ trades: { 가: { code: "1" } }, seen: {} }, { minCash: 5, "closing-answers": { a: 1 }, watchNotes: {} }), reportEdits: { "a|b.c|what": { v: "x" }, d: { v: "y" } }, transferLog: [{ file: "f" }] };

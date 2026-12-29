@@ -60,7 +60,7 @@ export function dataFingerprint(b) {
 }
 
 
-/** 본인이 정한 값의 항목별 크기({"settings.minCash": 글자 수 …}). 줄어든 항목이 있는지 보는 데만 쓴다(값은 담지 않음). */
+/** 본인이 정한 값의 항목별 크기({"settings.minCash": 글자 수 …}). 줄어든 항목이 있는지 보는 데만 쓴다. 고친 값마다 한 칸이라 꼬리표에 적지 않는다. */
 export function editSizes(b) {
   const out = {};
   for (const part of ["settings", "checkFixes", "reportEdits"]) {
@@ -70,13 +70,27 @@ export function editSizes(b) {
   if (Array.isArray(b.transferLog)) out.transferLog = JSON.stringify(b.transferLog).length;   // savedAt 은 값이 아니라 시각이라 크기를 보지 않는다
   return out;
 }
+/** 되돌리기 「기록 보기」 목록에 보일 담긴 항목 요약. 항목 이름은 정해진 수뿐이고, 계속 쌓이는 보고서 고친 값은 건수만 센다(2026-12-29: 고친 값마다 이름을 적다 꼬리표 한도에 가까워짐). */
+export const summaryOf = (sizes) => {
+  const names = (part) => Object.keys(sizes).filter((k) => k.startsWith(part) && sizes[k] !== 2).map((k) => k.slice(part.length));   // 빈 묶음({}·[]·"")은 두 글자라 뺀다
+  return { fixes: names("checkFixes."), settings: names("settings."), edits: names("reportEdits.").length, transfers: sizes.transferLog > 2 };
+};
+/** 버킷이 파일 하나의 꼬리표(이름과 값)에 받아 주는 크기. 넘으면 저장 자체를 거절하므로, 없어도 되는 요약부터 뺀다. */
+export const META_BYTES = 8192;
+export const metaBytes = (meta) => Object.entries(meta).reduce((n, [k, v]) => n + Buffer.byteLength(k) + Buffer.byteLength(String(v)), 0);
+/** 꼬리표를 한도 안으로: 목록에 보일 요약 → 자료별 지문 순으로 뺀다. 둘 다 없으면 읽는 쪽이 본문을 읽어 견준다. */
+export function fitMeta(meta) {
+  const out = { ...meta };
+  for (const k of ["has", "srcSig"]) if (metaBytes(out) > META_BYTES) delete out[k];
+  return out;
+}
 /** 앞 저장보다 없어지거나 줄어든 항목이 있나(사이트 자료를 지운 뒤의 빈 저장 등). 앞 크기를 모르면 줄었다고 본다. */
 export function shrank(before, after) {
   if (!isObj(before)) return true;
   return Object.entries(before).some(([k, n]) => !(after[k] >= n));
 }
 
-/** 자료마다 가장 늦게 받은 시각({"extension/wehago_journal": "2026-…"}). 최신본 메타에 두어, 옛 자료를 가진 탭의 저장을 알아본다. */
+/** 자료마다 가장 늦게 받은 시각({"extension/wehago_journal": "2026-…"}). 지문(srcSig) 없이 이 시각만 적힌 예전 최신본과 견줄 때 쓴다. */
 export function sourceTimes(b) {
   const out = {};
   for (const side of ["extension", "uploads"]) {
@@ -114,7 +128,7 @@ export function needMerge(cur, b) {
   // 이전 형식은 동기화 지문이 없으므로 한 번 본문을 읽는다.
   if (!cur.syncSig || cur.syncSig !== syncSig(b)) return true;
   if (isObj(cur.srcSig)) { const sig = sourceSigs(b); return Object.entries(cur.srcSig).some(([k, v]) => sig[k] !== v); }
-  return olderSources(cur.srcAt, sourceTimes(b)).length > 0;
+  return !isObj(cur.srcAt) || olderSources(cur.srcAt, sourceTimes(b)).length > 0;   // 지문도 시각도 없으면 본문을 읽어 견준다
 }
 
 /** 보낸 백업에 최신본을 합친다: 정한 값은 칸마다(value-sync.mjs), 받은 자료는 조각별로(source-merge.mjs). */
@@ -173,7 +187,7 @@ async function latestMeta(fetchFn, b, auth) {
   const { metadata: m = {}, generation } = await r.json();
   if (typeof generation !== "string" || !/^[1-9]\d*$/.test(generation)) throw new Error("최신 자료 버전을 확인할 수 없습니다");
   const read = (v) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
-  return { generation, syncSig: m.syncSig, sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: read(m.editSizes), hold: m.hold ?? null, srcAt: read(m.srcAt), srcSig: read(m.srcSig) };
+  return { generation, syncSig: m.syncSig, sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, hold: m.hold ?? null, srcAt: read(m.srcAt), srcSig: read(m.srcSig) };
 }
 
 // onSaved(name, backup): 새로 저장한 뒤 부른다(이미 읽은 백업을 넘겨 다시 받거나 풀지 않게, 자금계획 기록용).
@@ -224,10 +238,11 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const cur = await latestMeta(fetchFn, b, auth);
     let sha256 = fingerprint(sent);
     if (cur?.sha256 === sha256) return {status:200, saved:false, same:true};
-    let backup = sent, kept = [];
+    let backup = sent, kept = [], before = null;
     if (needMerge(cur, sent)) {
       const latest = await latestBody(auth, cur.generation);
       if (!latest) return null;
+      before = editSizes(latest);
       const combined = mergeLatest(sent, latest);
       kept = combined.kept;
       if (kept.length) {
@@ -241,13 +256,13 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const dataSha256 = dataFingerprint(backup);
     // 모은 자료가 그대로면 그날 「정한 값」 기록 하나에 덮어쓴다. 자료 지문이 없는 예전 최신본 뒤에는 한 번 새 기록을 남긴다.
     // 단, 정한 값 중 없어지거나 줄어든 항목이 있으면(사이트 자료를 지운 뒤의 저장 등) 덮어쓰지 않고 새 기록으로 남겨, 앞 기록이 그대로 남게 한다.
-    const sizes = editSizes(backup);
+    // 앞 크기는 위에서 읽은 최신본 본문으로 잰다. 정한 값이 바뀐 저장은 늘 본문을 읽고 합친다(needMerge).
     const sameData = !!cur?.dataSha256 && cur.dataSha256 === dataSha256;
     // 줄어든 저장이 있던 날은 그날 끝까지 덮어쓰지 않는다(줄기 전 기록이 뒤 저장에 덮이지 않게).
     const timestamp = now(), day = editsName(timestamp);
-    const hold = sameData && (cur.hold === day || shrank(cur.editSizes, sizes));
+    const hold = sameData && (cur.hold === day || shrank(before, editSizes(backup)));
     let name = sameData && !hold ? day : historyName(timestamp);
-    const meta = { syncSig: syncSig(backup), sha256, dataSha256, madeAt: backup.madeAt, editSizes: JSON.stringify(sizes), srcAt: JSON.stringify(sourceTimes(backup)), srcSig: JSON.stringify(sourceSigs(backup)), ...(hold ? { hold: day } : {}) };
+    const meta = fitMeta({ syncSig: syncSig(backup), sha256, dataSha256, madeAt: backup.madeAt, srcSig: JSON.stringify(sourceSigs(backup)), has: JSON.stringify(summaryOf(editSizes(backup))), ...(hold ? { hold: day } : {}) });
     // 같은 밀리초라도 이미 있는 시각 기록은 덮지 않는다. 기록이 성공해야 최신본을 바꾼다.
     if (!await put(auth, name, gz, meta)) {
       name = historyName(timestamp, true);
