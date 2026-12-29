@@ -19,7 +19,8 @@ import { makeAccountStore, type AccountStore } from "./accountStore";
 import { BANK_CODES, HEADER, SHEET, MAX_BYTES, acctDigits, acctNumberOk, bankCode, bankNear, holderOk } from "./bank";
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
-import { addLog, logItems, notMade, readLog, repeats, type LogEntry, type Repeat } from "./history";
+import type { Claims } from "./claims";
+import { addLog, logItems, mergeLogs, notMade, readLog, repeats, type LogEntry, type Repeat } from "./history";
 import { makeSplitBook } from "./splits";
 import { textSheetXlsx } from "./xlsx";
 import { payoutOff, unmatchedPayouts } from "../payouts/keys";
@@ -53,7 +54,7 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
 }
 
 /** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. accounts: 거래처 계좌 저장소(기본 /api/accounts). latest: 다른 PC가 저장한 지금 값(이체 파일 기록·체크·나누기)을 클라우드에서 받아 이 브라우저에 더한다(못 받으면 false). push: 이 브라우저 값을 클라우드에 바로 올린다(못 올리면 false). readOnly: 읽기 전용 보기인가(기록이 남지 않아 파일을 만들지 않음). onLeft: left() 의 답이 달라질 수 있을 때(계좌를 읽음·기록이 늘어남). pays: 대표 주간 보고의 이번 출금(요청서 내용·승인 전 여부). */
-export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore; latest?: () => Promise<boolean>; onLeft?: () => void; push?: () => Promise<boolean>; readOnly?: () => boolean; pays?: () => ReadonlyMap<string, PayInfo> }) {
+export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore; latest?: () => Promise<boolean>; claims?: Claims; onLeft?: () => void; push?: () => Promise<boolean>; readOnly?: () => boolean; pays?: () => ReadonlyMap<string, PayInfo> }) {
   const store = d.accounts ?? makeAccountStore();
   let all: Captures = {};
   const s: TransferState = { payDate: payDayFrom(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), accounts: null, accError: "",
@@ -336,9 +337,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     return { out, picked: picked.length > 0 };
   };
 
+  /** 서버에서 받은 기록 가운데 이 브라우저에 없는 것만 더한다. */
+  const learn = async (theirs: LogEntry[]) => { if (mergeLogs(await readLog(d.backend), theirs).added) await addLog(d.backend, ...theirs); };
   // 화면이 보여 준 것과 저장소·클라우드의 지금 값을 견준다. 다르면 파일 대신 무엇이 바뀌었는지 보이고 확인을 받는다.
   // 다른 탭은 이 브라우저 저장소로, 다른 PC는 클라우드로 알 수 있다(2026-12-29 문제 분석 2-1·2-2).
-  async function prepare() {
+  async function prepare(again = 0) {
     const before = plan(), beforeDate = s.payDate, hadReview = !!s.review;
     // 도중에 멈춰도 그때까지 다시 받은 것이 화면 값이 되므로, 바뀐 것은 멈춘 까닭과 함께 바로 알린다(다음에 누를 때는 이미 아는 것이 된다).
     const stop = (msg: string) => {
@@ -348,7 +351,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     };
     s.done = "다른 PC에서 만든 기록과 계좌를 확인하고 있습니다.";
     draw();
-    const verified = await (d.latest?.() ?? Promise.resolve(true)).catch(() => false);
+    let verified = await (d.latest?.() ?? Promise.resolve(true)).catch(() => false);
+    // 전체 백업이 올라가기 전이라도 다른 PC가 방금 만든 것을 안다. 기록을 받아야 아래에서 먼저 잡을 수 있다.
+    let claims = d.claims;
+    try { if (claims) await learn(await claims.load()); }
+    catch (e) { failed("다른 PC에서 만든 이체 파일 기록을 받지 못했습니다")(e); verified = false; claims = undefined; }
     // 답이 늦을 수 있는 계좌를 먼저 받고, 이 브라우저의 값(나누기·체크·만든 기록)은 그 뒤에 읽는다: 기다리는 사이 다른 탭이 만든 기록을 놓치지 않게.
     let accFail = "";
     try { s.accounts = await store.load(); } catch (e) { accFail = (e as Error).message; }
@@ -387,15 +394,22 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       return;
     }
     if (!lines.length) return stop("넣을 지급이 없습니다.");
-    s.review = "";
     const made = new Date();
     const stamp = seoulClock(made).slice(11).replace(/:/g, "");   // 서울 HHMMSS
     const file = `shinhan-transfer_${s.payDate}_${stamp}.xlsx`;
     const bytes = textSheetXlsx(SHEET, [HEADER, ...fileRows(lines)]) as BlobPart;
-    const entry = { madeAt: made.toISOString(), payDate: s.payDate, file, items: logItems(lines) };
+    const entry = { madeAt: made.toISOString(), payDate: s.payDate, file, items: logItems(lines, s.picks) };
+    // 서버에 먼저 적은 쪽만 만든다. 그 사이 다른 PC가 만들었으면 그 기록을 받아 처음부터 다시 견준다.
+    if (claims) {
+      let theirs: LogEntry[] | null;
+      try { theirs = await claims.take(entry); if (theirs) await learn(theirs); }
+      catch (e) { return stop(`서버에 이체 파일 기록을 남기지 못해 파일을 만들지 않았습니다(${(e as Error).message}). 다시 시도해 주세요.`); }
+      if (theirs) return again < 3 ? prepare(again + 1) : stop("다른 PC에서 이체 파일을 만들고 있어 파일을 만들지 않았습니다. 잠시 뒤 다시 시도해 주세요.");
+    }
+    s.review = "";
     // 기록을 먼저 남기고 내려받는다: 기록 없이 파일만 나가면 다시 누를 때 같은 지급이 또 만들어진다.
     try { await addLog(d.backend, entry); }
-    catch (e) { failed("이체 파일 기록을 저장하지 못했습니다")(e); return stop("이체 파일 기록을 저장하지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요."); }
+    catch (e) { void claims?.drop(entry); failed("이체 파일 기록을 저장하지 못했습니다")(e); return stop("이체 파일 기록을 저장하지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요."); }
     downloadFile(file, bytes, XLSX_TYPE);
     s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다(「이미 만든 파일에 있음」 표시가 늦을 수 있음)")(e); return s.log; });
     d.onLeft?.();
@@ -418,7 +432,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       const use = d.checks ? picks.filter((p) => !payoutOff(off, p.key, p.legacy)) : payDate === s.payDate ? picks.filter((p) => !s.unchecked.has(p.id)) : picks;
       const { lines, blocked } = buildTransfer(use, bookOf(s.accounts), payDate === s.payDate ? s.splits : splitBook.on(payDate)), now = new Date().toISOString();
       const due = [...lines, ...blocked.filter((b) => b.kind === "choose" || b.kind === "split" || b.kind === "bad")];
-      return notMade(s.log, due.flatMap((l) => l.picks), now, payDate);
+      return notMade(s.log, due.flatMap((l) => l.picks), now, payDate, picks);
     },
     /** 이 PC의 값이 클라우드에 올라갔을 때 올라간 기록과 함께 부른다: 그 기록이 들어 있으면 「올리지 못했습니다」 알림을 지운다(다른 저장의 늦은 실패도 다시 띄우지 않는다). */
     pushed(log: readonly LogEntry[]) { for (const e of log) up.add(e.file); warnUnsent(); },

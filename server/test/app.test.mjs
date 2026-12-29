@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeHandler } from "../app.mjs";
+import { makeTransferMade } from "../transfer-made.mjs";
 import { MAX_BYTES } from "../cloudsave.mjs";
 import { WORKLOG_MAX } from "../worklog.mjs";
 import { gzipSync } from "node:zlib";
@@ -234,6 +235,31 @@ describe("/api/accounts", () => {
     const r = await fetch(`http://127.0.0.1:${s2.address().port}/api/accounts`, { headers: { "x-test": "me" } });
     s2.close();
     expect(r.status).toBe(503);
+  });
+});
+
+describe("/api/transfer-made(만든 이체 파일을 먼저 잡기)", () => {
+  it("판 번호가 어긋나면 지금 기록을 돌려주고, 모양이 틀리면 받지 않는다", async () => {
+    let text = null, gen = 0;
+    const fetchFn = async (u, o = {}) => {
+      if (u.includes("history")) return new Response("{}");
+      if (o.method !== "POST") return text === null ? new Response("", { status: 404 }) : new Response(text, { headers: { "x-goog-generation": String(gen) } });
+      if (new URL(u).searchParams.get("ifGenerationMatch") !== String(gen)) return new Response("", { status: 412 });
+      text = o.body; gen++;
+      return new Response(JSON.stringify({ generation: String(gen) }));
+    };
+    const srv = createServer(makeHandler({ check, root: dir, transferMade: makeTransferMade({ bucket: "b", token: async () => "t", fetchFn }) }));
+    await new Promise((r) => srv.listen(0, r));
+    const url = `http://127.0.0.1:${srv.address().port}/api/transfer-made`;
+    const put = (body, g) => fetch(url, { method: "PUT", headers: { "x-test": "me", "x-report-save": "1", "x-store-generation": g }, body: JSON.stringify(body) });
+    const e = (file) => ({ madeAt: "2026-12-29T00:00:00.000Z", payDate: "20270101", file, items: [{ sig: "s@1", tradeName: "가상", amount: 1 }] });
+    expect((await fetch(url)).status).toBe(403);
+    expect((await put({ version: 1, log: [e("a")] }, "0")).status).toBe(200);
+    const late = await put({ version: 1, log: [e("b")] }, "0");
+    expect(late.status).toBe(409);
+    expect((await late.json()).data.log.map((x) => x.file)).toEqual(["a"]);
+    expect((await put({ version: 1, log: [{ file: "c" }] }, "1")).status).toBe(400);
+    srv.close();
   });
 });
 

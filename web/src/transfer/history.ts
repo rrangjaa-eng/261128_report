@@ -16,29 +16,43 @@ export async function readLog(b: Backend): Promise<LogEntry[]> {
   return readLogs(await b.get(KEY));
 }
 
-export async function addLog(b: Backend, e: LogEntry): Promise<void> {
-  await updateStored(b, KEY, readLogs, log => mergeLogs(log, [e]).merged);
+export async function addLog(b: Backend, ...es: LogEntry[]): Promise<void> {
+  await updateStored(b, KEY, readLogs, log => mergeLogs(log, es).merged);
 }
 
-/** 나눈 줄은 같은 지급을 여러 줄이 함께 가지므로 지급마다 한 번만 남긴다. */
-export const logItems = (lines: TransferLine[]) =>
-  [...new Map(lines.flatMap((l) => l.picks.map((p) => [p.sig, { sig: p.sig, tradeName: p.tradeName, amount: p.amount }] as const))).values()];
+/** 나눈 줄은 같은 지급을 여러 줄이 함께 가지므로 지급마다 한 번만 남긴다. all = 그날 지급 모두: 구분되지 않는 같은 지급이 몇 건 가운데 하나였는지(of)도 남긴다. */
+export const logItems = (lines: TransferLine[], all: readonly TransferPick[] = lines.flatMap((l) => l.picks)) => {
+  const of = (p: TransferPick) => new Set(all.filter((q) => payoutGroup(q.key) === payoutGroup(p.key)).map((q) => q.key)).size;
+  return [...new Map(lines.flatMap((l) => l.picks.map((p) => [p.sig, { sig: p.sig, tradeName: p.tradeName, amount: p.amount, of: of(p) }] as const))).values()];
+};
 
 /** 최근 45일 안에 만든 기록, 새것부터. */
 const recentLog = (log: LogEntry[], now: string) => log.filter((e) => Date.parse(e.madeAt) >= Date.parse(now) - REPEAT_DAYS * 86_400_000).reverse();
 
-/** 그 지급일(payDate)의 지급 가운데 그날 파일에 같은 금액으로 들어 있지 않은 수. 다른 지급일의 파일은 나눠 내는 다른 회차일 수 있어 만든 것으로 세지 않는다(만들 때 repeats 가 알린다).
- *  서로 구분되지 않는 같은 지급은 낼 건수에서 기록에 든 건수를 빼고, 같은 지급을 두 번 만든 기록은 한 번만 센다.
+/** 서로 구분되지 않는 같은 지급 한 묶음. made = 만든 줄의 차례, of = 마지막 기록을 만들 때의 건수. */
+interface Same { rows: Map<string, TransferPick>; made: Set<number>; of?: number }
+/** 건수가 줄었으면 만든 것부터 출금돼 자금계획에서 없어진 것으로 보고, 남은 줄에 차례를 다시 매긴다. */
+function shrinkTo(g: Same, n: number) {
+  if (g.of !== undefined && n < g.of) g.made = new Set(Array.from({ length: Math.max(0, g.made.size - (g.of - n)) }, (_, i) => i + 1));
+  g.of = n;
+}
+
+/** 그 지급일(payDate)에 낼 지급(picks) 가운데 그날 파일에 같은 금액으로 들어 있지 않은 수. 다른 지급일의 파일은 나눠 내는 다른 회차일 수 있어 만든 것으로 세지 않는다(만들 때 repeats 가 알린다).
+ *  서로 구분되지 않는 같은 지급은 만든 줄을 빼고 세고, 같은 지급을 두 번 만든 기록은 한 번만 센다. all = 제외한 것까지 그날 지급 모두(건수가 줄었는지는 이것으로 본다).
  *  자금항목이 적히지 않은 기록은 항목만 다른 지급 모두와 맞지만, 기록 한 건은 지급 한 건에만 짝짓는다. */
-export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: string, payDate: string): number {
-  const stored = [...new Set(recentLog(log, now).filter((e) => e.payDate === payDate).flatMap((e) => e.items.map((i) => i.sig)))];
-  const byGroup = new Map<string, { rows: Map<string, TransferPick>; made: Set<number> }>();
-  for (const p of picks) { const g = payoutGroup(p.key); (byGroup.get(g) ?? byGroup.set(g, { rows: new Map(), made: new Set() }).get(g)!).rows.set(p.key, p); }
+export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: string, payDate: string, all: readonly TransferPick[] = picks): number {
+  const byGroup = new Map<string, Same>();
+  for (const p of [...all, ...picks]) { const g = payoutGroup(p.key); (byGroup.get(g) ?? byGroup.set(g, { rows: new Map(), made: new Set() }).get(g)!).rows.set(p.key, p); }
   const groups = [...byGroup.values()];
-  const fits = stored.map((sig) => ({ nth: payoutNth(sig), to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, sig))) }));
-  // 한 지급만 가리키는 기록부터 짝짓는다. 여럿에 맞는 기록은 이미 짝지은 것과 같은 지급일 수 있으면 더 세지 않는다.
-  for (const { nth, to } of fits.sort((a, b) => a.to.length - b.to.length)) if (!to.some((g) => g.made.has(nth))) to[0]?.made.add(nth);
-  return groups.reduce((n, g) => n + Math.max(0, g.rows.size - g.made.size), 0);
+  const fits = recentLog(log, now).reverse().filter((e) => e.payDate === payDate)
+    .flatMap((e) => e.items.map((i) => ({ nth: payoutNth(i.sig), of: i.of, to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, i.sig))) })));
+  // 한 지급만 가리키는 기록부터 만든 차례대로 짝짓는다. 여럿에 맞는 기록은 이미 짝지은 것과 같은 지급일 수 있으면 더 세지 않는다.
+  for (const { nth, of, to } of fits.sort((a, b) => a.to.length - b.to.length)) {
+    if (of && to.length === 1) shrinkTo(to[0]!, of);
+    if (!to.some((g) => g.made.has(nth))) to[0]?.made.add(nth);
+  }
+  for (const g of groups) shrinkTo(g, g.rows.size);
+  return new Set(picks.filter((p) => !byGroup.get(payoutGroup(p.key))!.made.has(payoutNth(p.key))).map((p) => p.key)).size;
 }
 
 /** was = 지난 파일에 담긴 금액(같은 전표인데 금액이 다를 때만). */

@@ -23,6 +23,7 @@ import { mountOwn } from "./report/ownPage";
 import { mountReport, reportNav, type NeedOf } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
+import { makeClaims } from "./transfer/claims";
 import { live } from "./transfer/book";
 import { makeLiveSync } from "./liveSync";
 import { announcing } from "./otherTabs";
@@ -248,7 +249,7 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { const
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), push: () => sendCloud(), readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), claims: makeClaims(), push: () => sendCloud(), readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.

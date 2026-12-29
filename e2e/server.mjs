@@ -53,7 +53,7 @@ export async function fakeApi(page, { latest, extension, saved = null, inbox = n
     switch (p) {
       case "/api/me": return json({ email: "tester@example.com" });
       case "/api/save": return json({ status: 200, saved: true });
-      case "/api/worklog": case "/api/accounts":
+      case "/api/worklog": case "/api/accounts": case "/api/transfer-made":
         if (p === "/api/worklog" && !get) log.worklogPosts.push(req.postData() ?? "");
         return json(get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" });
       case "/api/docs": {

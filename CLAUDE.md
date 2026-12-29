@@ -44,6 +44,7 @@
 | `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`). |
+| `server/transfer-made.mjs` · `web/src/transfer/claims.ts` | 이체 파일을 만들기 직전에 먼저 적는 기록 한 장(버킷 `transfer/made.json`). 두 PC가 동시에 만드는 것을 막는다. 합치는 규칙은 `server/transfer-ledger.mjs` 하나. |
 | `server/docs.mjs` · `server/doc-kinds.mjs` | 회사 서류를 버킷 `docs/` 에 더하고(덮어쓰기·지우기 없음) 여는 곳(`/api/docs`·`/api/docs/file`). 서류 종류와 크기 한도는 `doc-kinds.mjs` 하나를 서버와 화면이 함께 쓴다. |
 | `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다. 자료 읽기 계정은 읽기만 하고, 쓰기는 `worklog/inbox.json` 하나만 된다. 계정으로 들어가는 길은 `scripts/data-gcloud.sh` 하나. |
 | `scripts/worklog-inbox.mjs` | 메일·드라이브 초안과 월간·연간 요약 글 초안을 버킷 `worklog/inbox.json`에 더하는 유일한 길. 예약 작업이 따르는 순서는 `docs/worklog-inbox.md`. |
