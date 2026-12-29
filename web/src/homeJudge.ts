@@ -24,6 +24,8 @@ export interface HomeIn {
   targets: Record<string, unknown> | null | undefined;
   /** 그 출금일의 이체 파일을 이미 만들었는지(업무일지 기록) */
   madeTransfer: (payDate: string) => boolean;
+  /** 그 출금일에 낼 지급 가운데 만든 이체 파일에 같은 금액으로 들어 있지 않은 수(transfer/ui.ts left). 계좌를 아직 못 읽어 모르면 null. */
+  transferLeft: (payDate: string) => number | null;
   closing: { lawNeeds: number; planConfirmed: boolean; planYear: number } | null;
   /** 30일 안에 낼 세금(closing/taxes.ts soonOf). 결산 자료가 없으면 null. */
   taxes: readonly { id: string; date: string; label: string; amount: number | null; state: string }[] | null;
@@ -120,9 +122,10 @@ export function judgeHome(inp: HomeIn): Home {
   items.push(...adv.items);
 
   const pd = m?.fourWeeks.payDate ?? "";
+  const madePay = !!pd && inp.madeTransfer(pd), leftPay = madePay ? inp.transferLeft(pd) ?? 0 : 0;
   put("대량이체", pd || "출금일", "이번 금요일 이체 파일", !m ? noModel : !m.payouts.some((x) => x.checked) ? done("no-payout", "이번 금요일에 나갈 건이 없습니다.")
-    : pd < t ? done("pay-past", "출금일이 지났습니다.") : inp.madeTransfer(pd) ? done("pay-made", "이체 파일을 만들었습니다.") : ask("pay-file", "이체 파일을 아직 만들지 않았습니다."),
-    () => ({ id: "pay", kind: "자금", title: `${mdKo(pd)} 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다.", due: pd, acts: [{ label: "대량이체 파일", hash: "#money/pay" }] }));
+    : pd < t ? done("pay-past", "출금일이 지났습니다.") : leftPay ? ask("pay-left", `이체 파일을 만들었지만 파일에 없는 지급이 ${cnt(leftPay)}건 있습니다.`) : madePay ? done("pay-made", "이번 지급을 모두 넣어 이체 파일을 만들었습니다.") : ask("pay-file", "이체 파일을 아직 만들지 않았습니다."),
+    () => ({ id: "pay", kind: "자금", title: `${mdKo(pd)} 출금 대량이체 파일`, sub: leftPay ? `이체 파일을 만들었지만 파일에 없는 지급이 ${cnt(leftPay)}건 있습니다. 새로 더해졌거나 금액이 바뀐 지급입니다.` : "출금할 건을 확인하고 이체 파일을 만듭니다.", due: pd, acts: [{ label: "대량이체 파일", hash: "#money/pay" }] }));
 
   put("세법 기준", "law", "법인세 세율·한도", !cl ? noClosing : cl.lawNeeds ? ask("law-needs", `확인할 기준이 ${cnt(cl.lawNeeds)}개 있습니다.`) : done("law-ok", "모두 확인했습니다."),
     () => ({ id: "law", kind: "세금", title: `세법 기준 ${cnt(cl!.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law" }] }));

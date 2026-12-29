@@ -2,8 +2,8 @@
 // 같은 지급을 45일 안에 다시 파일에 담으면 알린다(두 번 보내지 않게).
 import { updateStored, type Backend } from "../localstore";
 import { tradeKey } from "../calc/keys";
-import { matchesPayout } from "../payouts/keys";
-import type { TransferLine } from "./build";
+import { matchesPayout, voucherOfSig } from "../payouts/keys";
+import type { TransferLine, TransferPick } from "./build";
 
 import { readLogs, mergeLogs, type LogEntry } from "../../../server/transfer-ledger.mjs";
 export { readLogs, mergeLogs, logCut, type LogEntry } from "../../../server/transfer-ledger.mjs";
@@ -24,17 +24,26 @@ export async function addLog(b: Backend, e: LogEntry): Promise<void> {
 export const logItems = (lines: TransferLine[]) =>
   [...new Map(lines.flatMap((l) => l.picks.map((p) => [p.sig, { sig: p.sig, tradeName: p.tradeName, amount: p.amount }] as const))).values()];
 
-/** 이번 줄의 지급 중 최근 days 안에 만든 파일에 이미 담긴 것 → [거래처, 금액, 예전 만든 때, 예전 파일]. */
-export function repeats(log: LogEntry[], lines: TransferLine[], now: string, days = REPEAT_DAYS) {
-  const from = Date.parse(now) - days * 86_400_000;
+/** was = 지난 파일에 담긴 금액(같은 전표인데 금액이 다를 때만). */
+export interface Repeat { sig: string; tradeName: string; amount: number; madeAt: string; file: string; was?: number }
+/** 이번 줄의 지급 중 최근 45일 안에 만든 파일에 이미 담긴 것. 똑같은 지급이 없으면 같은 전표가 다른 금액으로 담겼는지도 본다(2026-12-29 문제 분석 2-3).
+ *  rows = 지금 자금계획의 지급 모두: 한 전표를 나눠 낸 다른 줄로 담긴 것은 이 줄의 옛 금액으로 보지 않는다. */
+export function repeats(log: LogEntry[], lines: TransferLine[], now: string, rows: readonly TransferPick[] = lines.flatMap((l) => l.picks)): Repeat[] {
+  const from = Date.parse(now) - REPEAT_DAYS * 86_400_000;
   const recent = log.filter(e => Date.parse(e.madeAt) >= from).reverse();
-  const out: { sig: string; tradeName: string; amount: number; madeAt: string; file: string }[] = [];
+  const out: Repeat[] = [];
   const seen = new Set<string>();
   for (const l of lines) for (const p of l.picks) {
     if (seen.has(p.sig)) continue;
     seen.add(p.sig);
+    const base = { sig: p.sig, tradeName: p.tradeName, amount: p.amount };
     const hit = recent.find((e) => e.items.some((i) => matchesPayout(p, i.sig)));
-    if (hit) out.push({ sig: p.sig, tradeName: p.tradeName, amount: p.amount, madeAt: hit.madeAt, file: hit.file });
+    if (hit) { out.push({ ...base, madeAt: hit.madeAt, file: hit.file }); continue; }
+    if (!p.legacy?.startsWith("ref:")) continue;
+    for (const e of recent) {
+      const was = e.items.find((i) => i.amount !== p.amount && voucherOfSig(i.sig) === p.legacy && !rows.some((q) => matchesPayout(q, i.sig)));
+      if (was) { out.push({ ...base, madeAt: e.madeAt, file: e.file, was: was.amount }); break; }
+    }
   }
   return out;
 }

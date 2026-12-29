@@ -76,6 +76,12 @@ export function matchesPayout(p: { key: string; sig: string; oldSig?: string; le
   return !!p.oldSig && stored.replace(/\|\d+$/, "") === p.oldSig.replace(/\|\d+$/, "");
 }
 
+/** 저장된 지급 표가 가리키는 원전표(ref:…). 원전표 없는 줄이나 2026-12-17 전 꼴은 알 수 없어 빈 글. 금액이 바뀐 같은 전표를 알아보는 데만 쓴다. */
+export function voucherOfSig(stored: string): string {
+  const base = stored.startsWith("part:") ? decodeURIComponent(stored.split(":")[1]!) : stored.replace(/@-?\d+(#\d+)?$/, "");
+  return base.startsWith("ref:") ? base : "";
+}
+
 /** 예전 자료는 전표 통째로 제외되어 있다. 개별 선택을 바꾸기 전까지 그 뜻을 유지한다. */
 export function payoutOff(off: Set<string>, key: string, legacy?: string): boolean {
   return off.has(key) || (!!legacy && off.has(legacy));

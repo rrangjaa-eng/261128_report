@@ -51,8 +51,8 @@ function gapRowOf(ref: string, row: HTMLTableRowElement): HTMLTableRowElement | 
 }
 
 /** 서랍으로 열지 않고 그 화면으로 가는 항목. */
-// 값을 넣는 곳(최소 보유현금·팀 목표)과 목록 전체는 그 화면으로 간다. 점검 한 줄(chk-)은 서랍에 연다(사용자 2026-12-02 「오른쪽으로 창이 뜨는 거 맞아?」).
-const NAV_ONLY = /^(o-check$|mincash$|team-goal$|o-advice$)/;
+// 값을 넣는 곳(최소 보유현금·예정 출금 직접 입력·차입금 만기일·가정해 보기·팀 목표)은 서랍에 옮기면 넣는 칸이 빠진다. 목록 전체와 함께 그 화면으로 간다. 점검 한 줄(chk-)은 서랍에 연다(사용자 2026-12-02 「오른쪽으로 창이 뜨는 거 맞아?」).
+export const NAV_ONLY = /^(o-check|mincash|manual|loans|o-whatif|team-goal|o-advice)$/;
 
 /** 서랍의 앞·다음으로 넘기는 줄: 눌러 서랍을 여는 줄과, 링크로 서랍에 여는 프로젝트 줄. */
 const STEP_ROW = ":is(tr.row-click, tr[data-ft-row][data-x])";

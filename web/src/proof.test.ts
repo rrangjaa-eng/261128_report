@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rowBody } from "./proof";
+import { NAV_ONLY, rowBody } from "./proof";
 import { howTable } from "./calc/how";
 
 const HOW = howTable([["장부 이익", "매출 − 원가"]]);
@@ -20,4 +20,9 @@ describe("줄 서랍 본문(2026-12-04 제안서 4번: 프로젝트 서랍은 �
     expect(h.indexOf("proof-how")).toBeLessThan(h.indexOf("proof-dl"));
     expect(h).not.toContain("<details");
   });
+});
+
+it("값을 넣는 칸으로 가는 링크는 서랍에 열지 않고 그 화면으로 간다(2026-12-29 문제 분석 2-5)", () => {
+  for (const ref of ["mincash", "manual", "loans", "o-whatif", "team-goal"]) expect(NAV_ONLY.test(ref), ref).toBe(true);
+  for (const ref of ["pay", "chk-a", "proj-26001", "manual-a"]) expect(NAV_ONLY.test(ref), ref).toBe(false);
 });

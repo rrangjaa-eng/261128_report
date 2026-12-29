@@ -219,6 +219,20 @@ describe("클라우드 값 받기: 없음과 실패를 가름", () => {
     expect(await Promise.all([gate.ready(), gate.ready(), gate.ready()])).toEqual([true, true, true]);
     expect([gets, applies]).toEqual([1, 1]);
   });
+  it("again: 이미 받았어도 다시 받아 다른 PC의 값을 더하고, 먼저 시작한 받기 뒤에 새로 받는다", async () => {
+    const at = (madeAt: string): SavedState => ({ kind: "ok", v: { madeAt, checkFixes: {}, settings: {}, reportEdits: {}, savedAt: {}, transferLog: [] } });
+    const states: SavedState[] = [at("1"), at("2"), at("3"), { kind: "failed", error: "502" }];
+    const applied: unknown[] = [];
+    const gate = makeCloudBase(async () => { await new Promise((r) => setTimeout(r, 2)); return states.shift()!; }, async (v) => { applied.push(v.madeAt); });
+    const first = gate.ready();
+    expect(await gate.again()).toBe(true);   // 도는 중이던 옛 받기(1)가 아니라 새로 받은 값(2)까지
+    expect(await first).toBe(true);
+    expect(applied).toEqual(["1", "2"]);
+    expect(await gate.again()).toBe(true);
+    expect(applied).toEqual(["1", "2", "3"]);
+    expect(await gate.again()).toBe(false);   // 못 받으면 알린다(파일 만들기를 보류)
+    expect(await gate.ready()).toBe(true);
+  });
 });
 
 describe("올릴 값 읽기 실패", () => {

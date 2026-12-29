@@ -150,7 +150,7 @@ const today = mountTodo(document.getElementById("today-list")!, {
 function drawToday() {
   // 무엇을 확인할지는 homeJudge.ts 한 곳에서 판단하고, 여기서는 값을 모아 넘기고 결과를 그리기만 한다.
   const t = toIso(todaySeoul()), wt = worklog.todos();
-  const { items, notes } = judgeHome({ today: t, model: own.state().data?.model, targets: own.state().targets, madeTransfer: (d) => worklog.madeTransfer(d),
+  const { items, notes } = judgeHome({ today: t, model: own.state().data?.model, targets: own.state().targets, madeTransfer: (d) => worklog.madeTransfer(d), transferLeft: (d) => transfer.left(d.replace(/-/g, "")),
     closing: closingModel ? { lawNeeds: closingModel.lawNeeds ?? 0, planConfirmed: !!closingModel.planConfirmed, planYear: closingModel.plan.year } : null,
     taxes: closing.taxes()?.soon.rows ?? null, todos: wt.open, lateNexts: worklog.lateNexts() });
   const td = document.getElementById("today-date");
@@ -239,7 +239,7 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { const
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.

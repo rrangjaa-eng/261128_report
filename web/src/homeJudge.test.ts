@@ -8,7 +8,7 @@ import { chkRef } from "./report/format";
 import { JUDGE_STATES } from "./calc/judge";
 
 const own = (today = "20261201") => buildOwn(caps(), today, { minCash: 100000 })!.model;
-const inp = (o: Partial<HomeIn> = {}): HomeIn => ({ today: "2026-12-01", model: own(), targets: {}, madeTransfer: () => false, closing: { lawNeeds: 0, planConfirmed: true, planYear: 2027 }, taxes: [], todos: [], lateNexts: [], ...o });
+const inp = (o: Partial<HomeIn> = {}): HomeIn => ({ today: "2026-12-01", model: own(), targets: {}, madeTransfer: () => false, transferLeft: () => null, closing: { lawNeeds: 0, planConfirmed: true, planYear: 2027 }, taxes: [], todos: [], lateNexts: [], ...o });
 const ids = (o: Partial<HomeIn> = {}) => judgeHome(inp(o)).items.map((x) => x.id);
 const of = (o: Partial<HomeIn>, topic: string) => judgeHome(inp(o)).judged.filter((j) => j.topic === topic);
 const loan = (o: object) => ({ ...own(), loans: [{ key: "7", name: "은행", balance: 100, due: null, dueFrom: "모름", ...o }] }) as unknown as ReportModel;
@@ -35,6 +35,12 @@ describe("첫 화면 판단", () => {
     expect(of({ model: m, today: "2026-12-31" }, "대량이체")[0]).toMatchObject({ state: "끝남" });
     expect(of({ model: { ...m, payouts: [] } }, "대량이체")[0]).toMatchObject({ state: "끝남" });
     expect(judgeHome(inp({ model: m })).items.find((x) => x.id === "pay")).toMatchObject({ kind: "자금", title: "12월 4일 출금 대량이체 파일", due: d, acts: [{ hash: "#money/pay" }] });
+  });
+  it("이체 파일을 만든 뒤 파일에 없는 지급이 생기면 다시 올린다(2026-12-29 문제 분석 2-4)", () => {
+    const m = { ...own(), payouts: [{ id: "a", client: "A", amount: 1, checked: true }] } as unknown as ReportModel, d = m.fourWeeks.payDate;
+    const h = judgeHome(inp({ model: m, madeTransfer: (x) => x === d, transferLeft: (x) => (x === d ? 2 : 0) }));
+    expect(h.items.find((x) => x.id === "pay")).toMatchObject({ sub: "이체 파일을 만들었지만 파일에 없는 지급이 2건 있습니다. 새로 더해졌거나 금액이 바뀐 지급입니다.", due: d });
+    expect(of({ model: m, madeTransfer: () => true, transferLeft: () => 0 }, "대량이체")[0]).toMatchObject({ state: "끝남" });
   });
   it("세법 기준·세금 납부·내년 예산", () => {
     const h = judgeHome(inp({ closing: { lawNeeds: 3, planConfirmed: false, planYear: 2027 }, taxes: [{ id: "x", date: "20261210", label: "원천세", amount: null, state: "예정" }] }));

@@ -1067,6 +1067,14 @@ async function manualOut(page, log, vp) {
 
 /** 대량이체 계좌 입력 칸(사용자 카드 2026-12-23): 넣던 중 화면을 다시 그려도 값·커서가 남고, 고치면 지난 오류가 사라지고, 흔한 은행 이름·구분 기호를 알아듣는다. */
 async function transferAccount(page, log, vp) {
+  await step(`대량이체 · ${vp.name} · 예정 출금 적기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#money/pay"; }); await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}pay_${vp.name}.png` });
+    // 넣는 칸으로 바로 가야 한다(근거 서랍이 먼저 열리면 값을 넣을 수 없다, 2026-12-29)
+    await page.locator('#page-money a[href="#own/manual"], #r-pay a[href="#own/manual"]').first().click(); await page.waitForTimeout(500);
+    if (!(await page.locator("#own-manual").isVisible().catch(() => false))) problems.push("예정 출금 넣는 칸이 보이지 않음");
+    if (await page.evaluate(() => [...document.querySelectorAll("dialog")].some((d) => d.open))) problems.push("서랍·창이 열려 칸을 가림");
+  });
   await step(`대량이체 · ${vp.name} · 계좌 입력 칸`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/pay"; });
     // 가짜 자금계획의 가상외주 지급일 = 다음 달 4일(fixtures.mjs)
