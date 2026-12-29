@@ -91,13 +91,14 @@ const selOf = (e: HTMLElement): string | null => {
   if (d.q) return `[data-q="${q(d.q)}"]`;
   const law = e.getAttributeNames().find((n) => n.startsWith("data-law-"));
   if (law) return `[${law}]`;
+  if (d.cell !== undefined) return `[data-cell="${q(d.cell)}"]`;
   if (d.point) return `[data-point="${q(d.point)}"]`;
   if (d.bk) return `[data-bk="${q(d.bk)}"]`;
   if (d.upDel) return `[data-up-del="${q(d.upDel)}"]${d.file === undefined ? ":not([data-file])" : `[data-file="${q(d.file)}"]`}`;
   if (d.upPick !== undefined) return `[data-up-pick="${q(d.upPick)}"]`;
   if (e.matches(".ft-q")) return ".ft-q";
   if (e.matches(".cs-b")) return `.cs-b[aria-controls="${q(e.getAttribute("aria-controls")!)}"]`;
-  return form && name ? `#${q(form)} [name="${q(name)}"]` : null;
+  return form && name ? `#${q(form)} [name="${q(name)}"]` : e.id ? `#${q(e.id)}` : null;
 };
 /** 줄마다 같은 이름의 칸이 되풀이되는 표가 있어, 같은 칸 가운데 몇 번째인지. */
 const nthOf = (root: ParentNode, sel: string, e: Element) => Array.from(root.querySelectorAll(sel)).indexOf(e);

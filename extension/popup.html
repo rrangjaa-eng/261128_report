@@ -2,11 +2,13 @@
 <html lang="ko">
 <head><meta charset="utf-8"><title>대표 보고 자료 모으기</title>
 <style>
-body { width: 300px; margin: 0; padding: 14px; font: 14px/1.5 "Malgun Gothic", sans-serif; color: #1a1a1a; }
+body { width: 420px; margin: 0; padding: 14px; font: 14px/1.5 "Malgun Gothic", sans-serif; color: #1a1a1a; }
 h1 { font-size: 15px; margin: 0 0 8px; }
 table { width: 100%; border-collapse: collapse; }
 td { padding: 4px 0; border-bottom: 1px solid #eee; }
-td.n { text-align: right; color: #444; }
+td.n { text-align: right; color: #444; white-space: nowrap; padding-left: 10px; }
+h2 { font-size: 13px; margin: 12px 0 4px; }
+ul { margin: 0; padding-left: 18px; font-size: 12px; }
 p { color: #666; font-size: 12px; }
 button { margin-top: 10px; padding: 4px 10px; }
 </style></head>
@@ -14,7 +16,8 @@ button { margin-top: 10px; padding: 4px 10px; }
 <h1>모은 자료</h1>
 <p id="company"></p>
 <table id="list"></table>
-<p>위하고에서 화면을 열고 조회하면 여기에 쌓입니다. 인트라넷 프로젝트·지급요청 목록은 「지금 모으기」로 받은 것만 저장합니다. 자료는 이 PC 브라우저에만 있습니다.</p>
+<div id="missed-box" hidden><h2>마지막에 다 받지 못한 것</h2><ul id="missed"></ul></div>
+<p>사이트에서 자료 수집을 눌러 받은 것만 저장합니다. 직접 열어 본 화면은 지급 요청서만 저장합니다. 이 목록의 자료는 이 PC 브라우저에 있습니다.</p>
 <button id="clear">모은 자료 지우기</button>
 <button id="forget" hidden>기억한 회사 지우기</button>
 <script src="popup.js"></script>

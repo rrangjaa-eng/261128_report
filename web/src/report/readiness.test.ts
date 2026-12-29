@@ -244,6 +244,11 @@ describe("확인표 그리기", () => {
   it("낸 보고는 제출한 날을 보인다", () => {
     expect(text(renderCheck(weekCheck(makeSample(), st), { other: 0, submitted: "12/4" }))).toContain("12/4에 제출했습니다.");
   });
+  it("받는 주기를 넘긴 자료는 한 줄로만 알리고 확인할 것 수와 판단은 그대로다", () => {
+    const c = weekCheck(makeSample(), st), h = renderCheck(c, { other: 0, late: "받는 주기를 넘긴 자료: 신용카드 21일 전 받음(매주)" });
+    expect(text(h)).toContain("받는 주기를 넘긴 자료: 신용카드 21일 전 받음(매주)"); expect(h).toContain('href="#data/sources"');
+    expect(h.replace(/<p class="ck-src">받는.*?<\/p>/, "")).toBe(renderCheck(c, { other: 0 }));
+  });
   it("아래 줄: 쓴 자료와 그 밖의 할 일", () => {
     const h = renderCheck(weekCheck(makeSample(), st), { other: 1234, src: "분개장 09:00 <b>" });
     expect(text(h)).toContain("쓴 자료: 분개장 09:00");

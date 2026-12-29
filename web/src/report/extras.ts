@@ -123,6 +123,15 @@ export const EXTRAS: Extra[] = [
 export interface ExtraStore { on: Record<string, true>; dates: OwnDate[]; order?: Partial<Record<ExtraScreen, ExtraId[]>> }
 export const EXTRAS_KEY = "reportExtras";
 const slot = (id: ExtraId, s: ExtraScreen) => `${id}:${s}`;
+/** 고른 칸(on/<항목>:<보고>)의 이름: 「주간 · 항목 이름」. 모르면 빈 글. */
+export function extraName(path: string): string {
+  const at: Record<string, string> = { week: "주간", month: "월간", year: "연간" };
+  if (path.startsWith("order/")) return `${at[path.slice(6)] ?? ""} · 항목 차례`;
+  const [id, screen] = path.replace(/^on\//, "").split(":"), x = EXTRAS.find((e) => e.id === id);
+  return x && screen ? `${at[screen] ?? ""} · ${x.name}` : "";
+}
+/** 바꾼 차례(order/<보고>)를 항목 이름으로 이어 적은 글. */
+export const orderNames = (ids: unknown): string => (Array.isArray(ids) ? ids.flatMap((id) => EXTRAS.find((e) => e.id === id)?.name ?? []).join(", ") : "");
 const SLOTS = new Set(EXTRAS.flatMap((x) => x.screens.map((s) => slot(x.id, s))));
 export const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 /** 저장 값 읽기: 모르는 열쇠와 모양이 다른 줄은 버린다. 처음에는 모두 「넣지 않음」. */

@@ -39,9 +39,12 @@
 | `web/src/worklog` | 업무일지·업무 보고. 지난 일지(찾기·달력·목록)는 `pastPart.ts`, 일지 한 건의 적힌 내용과 찾기는 `entryFacts.ts`. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). 월간·연간 업무 보고는 문서 `briefDoc.ts`, 건수·기간 `periodFacts.ts`, 요약 글 `digest.ts`, 확인·고치는 칸 `digestPart.ts`, 초안 쓰는 쪽이 읽을 자료 `briefSource.ts`. 확정 전 보고서를 고친 칸마다 합치는 규칙은 `reportMerge.ts`. |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `web/src/otherTabs.ts` | 저장소에 쓴 값이 바뀌면 같은 브라우저의 다른 탭에 알리는 한 곳. 받은 탭은 `main.ts` `rereadSaved` 로 다시 읽는다. |
+| `web/src/askServer.ts` · `keepTrying.ts` · `newBuild.ts` | 서버에 말을 거는 한 곳(기다리는 시간·압축·로그인 풀림과 끊김을 가리는 말). 화면 코드에서 `fetch` 를 바로 부르지 않는다(`askServer.test.ts` 가 막음) · 못 보낸 것을 저절로 다시 보내는 한 곳 · 켜 둔 창보다 새 판이 올라갔는지 견주는 곳. |
+| `web/src/collectRun.ts` · `extension/src/runlog.js` | 자료 수집이 끝난 뒤 남기는 것: 확장이 단계마다 마지막 결과를 적고(`runlog.js`), 사이트가 읽어 못 받은 자료와 달라진 것을 보인다(`collectRun.ts`). |
 | `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
-| `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`). |
+| `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`·`/api/transfer-made`). |
+| `server/transfer-made.mjs` · `web/src/transfer/claims.ts` | 이체 파일을 만들기 직전에 먼저 적는 기록 한 장(버킷 `transfer/made.json`). 두 PC가 동시에 만드는 것을 막는다. 합치는 규칙은 `server/transfer-ledger.mjs` 하나. |
 | `server/docs.mjs` · `server/doc-kinds.mjs` | 회사 서류를 버킷 `docs/` 에 더하고(덮어쓰기·지우기 없음) 여는 곳(`/api/docs`·`/api/docs/file`). 서류 종류와 크기 한도는 `doc-kinds.mjs` 하나를 서버와 화면이 함께 쓴다. |
 | `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다. 자료 읽기 계정은 읽기만 하고, 쓰기는 `worklog/inbox.json` 하나만 된다. 계정으로 들어가는 길은 `scripts/data-gcloud.sh` 하나. |
 | `scripts/worklog-inbox.mjs` | 메일·드라이브 초안과 월간·연간 요약 글 초안을 버킷 `worklog/inbox.json`에 더하는 유일한 길. 예약 작업이 따르는 순서는 `docs/worklog-inbox.md`. |

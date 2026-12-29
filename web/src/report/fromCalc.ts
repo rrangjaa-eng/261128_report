@@ -51,6 +51,7 @@ import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { invoiceGap } from "../calc/invoicegap";
 import { AUTO_ENDED, gapSummary, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVoucherSig, gapSeenKey, gapSig, gapTotals, GAP_CAUSES } from "../calc/profitgap";
+import { fixTarget, fixValue, type FixLook } from "../calc/fixtext";
 import { OLD_PAY_ANSWERS } from "../calc/oldaccrual";
 import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, salesEnd, SHORT_RULES, type NotDue } from "../calc/unbilled";
 import { amountSig, judgeRequest } from "../calc/requestjudge";
@@ -88,7 +89,7 @@ export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fro
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
 
 import { str, iso, isoM, rid, rows, isCash, isDeposit, planCashDays, reportMonthOf, toExpected } from "./fromCalcUtil";
-import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
+import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, tradeOptionsOf, forecastLinesOf } from "./fromCalcParts";
 import { accountList, buildCostTable } from "../costs/table";
 
 /** 일부만 받으면 판단을 보류하는 자료(calc/freshness.ts)와 그 수집 칸. */
@@ -1073,18 +1074,24 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const planLabel = (p: PlanItem) => `${iso(p.date)} ${p.tradeName || p.itemName} ${wonT(p.amount)}`;
   const partnerUsed = new Set(payRows.map((r) => str(r.파트너)));
   const proName = new Map(projRows.map((r) => [str(r.pro_num), str(r.행사명원래 ?? r.행사명)]));
+  const fixLook: FixLook = {
+    payNo: (id) => (payById.has(id) ? noOf(id) : undefined),
+    project: (n) => proName.get(n), code: (code) => invJudged.find((y) => y.code === code)?.name,
+    trade: (k) => recurring.old.find((y) => y.key === k)?.tradeName || bothYears.find((l) => tradeKey(l.tradeCode) === k)?.tradeName || undefined,
+    plan: (key) => { const p = planPairs.resolve(key); return p ? planLabel(p) : undefined; },
+  };
   const mine: NonNullable<Check["rows"]> = [
-    ...Object.entries(fx.trades).map(([name, x]) => ({ 종류: FIX_NAMES.trades.name, 대상: name, "설정값": `${x.code} ${x.name}`, 상태: partnerUsed.has(name) ? "적용 중" : "지금 자료에 그 이름 없음", _undo: `trades|${name}` })),
-    ...Object.entries(fx.projects).map(([code, x]) => ({ 종류: FIX_NAMES.projects.name, 대상: `장부 [${code}]`, "설정값": proName.get(x.proNum) ?? `인트라넷 ${x.proNum}번`, 상태: proName.has(x.proNum) ? "적용 중" : "지금 자료에 그 프로젝트 없음", _undo: `projects|${code}` })),
-    ...Object.entries(fx.payDates).map(([key, x]) => ({ 종류: FIX_NAMES.payDates.name, 대상: `요청 ${noOf(`pay:${key}`)}번`, "설정값": iso(x.date), 상태: payById.has(`pay:${key}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${key}` })),
-    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planPairs.resolve(x.key); return { 종류: FIX_NAMES.planPairs.name, 대상: `요청 ${noOf(id)}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : planPairs.candidates.has(x.key) ? "선택 재확인" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
-    ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: FIX_NAMES.vouchers.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && voucherKey(m) === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
-    ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: FIX_NAMES.amounts.name, 대상: `요청 ${noOf(id)}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${wonT((a.side === "ledger" ? a.ledger : a.request))}`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
+    ...Object.entries(fx.trades).map(([name, x]) => ({ 종류: FIX_NAMES.trades.name, 대상: name, "설정값": fixValue("trades", x, fixLook), 상태: partnerUsed.has(name) ? "적용 중" : "지금 자료에 그 이름 없음", _undo: `trades|${name}` })),
+    ...Object.entries(fx.projects).map(([code, x]) => ({ 종류: FIX_NAMES.projects.name, 대상: fixTarget("projects", code, fixLook), "설정값": fixValue("projects", x, fixLook), 상태: proName.has(x.proNum) ? "적용 중" : "지금 자료에 그 프로젝트 없음", _undo: `projects|${code}` })),
+    ...Object.entries(fx.payDates).map(([key, x]) => ({ 종류: FIX_NAMES.payDates.name, 대상: fixTarget("payDates", key, fixLook), "설정값": fixValue("payDates", x, fixLook), 상태: payById.has(`pay:${key}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${key}` })),
+    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planPairs.resolve(x.key); return { 종류: FIX_NAMES.planPairs.name, 대상: fixTarget("planPairs", id, fixLook), "설정값": fixValue("planPairs", x, fixLook), 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : planPairs.candidates.has(x.key) ? "선택 재확인" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
+    ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: FIX_NAMES.vouchers.name, 대상: fixTarget("vouchers", id, fixLook), "설정값": fixValue("vouchers", x, fixLook), 상태: rj.paid.some((m) => m.payId === id && voucherKey(m) === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
+    ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: FIX_NAMES.amounts.name, 대상: fixTarget("amounts", id, fixLook), "설정값": fixValue("amounts", a, fixLook), 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
     ...Object.entries(fx.seen).map(([k, x]) => ({ 종류: FIX_NAMES.seen.name, 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": x.sig === REOPENED ? REOPENED : "확인함", 상태: x.sig === REOPENED ? REOPENED : "점검에서 내림", _undo: `seen|${k}` })),
-    ...Object.entries(fx.invoices).map(([code, x]) => { const u = invJudged.find((y) => y.code === code), rule = u?.v.rule; return { 종류: FIX_NAMES.invoices.name, 대상: `[${code}] ${u?.name ?? ""}`.trim(), "설정값": INVOICE_ANSWERS[x.answer],
+    ...Object.entries(fx.invoices).map(([code, x]) => { const u = invJudged.find((y) => y.code === code), rule = u?.v.rule; return { 종류: FIX_NAMES.invoices.name, 대상: fixTarget("invoices", code, fixLook), "설정값": fixValue("invoices", x, fixLook),
       상태: !u ? "지금 자료에 그 프로젝트 없음" : rule === "more" || rule === "inv-done" ? "적용 중" : rule === "again" ? `${INVOICE_DAYS}일이 지나 다시 확인 필요` : u!.v.state !== "끝남" && x.sig !== invoiceSig(u) ? "금액이 바뀌어 다시 확인 필요" : u.v.why, _undo: `invoices|${code}` }; }),
   ];
-  mine.push(...Object.entries(fx.oldPays).map(([k, x]) => { const u = recurring.old.find((y) => y.key === k); return { 종류: FIX_NAMES.oldPays.name, 대상: u?.tradeName || bothYears.find((l) => tradeKey(l.tradeCode) === k)?.tradeName || `거래처 ${k}`, "설정값": OLD_PAY_ANSWERS[x.answer],
+  mine.push(...Object.entries(fx.oldPays).map(([k, x]) => { const u = recurring.old.find((y) => y.key === k); return { 종류: FIX_NAMES.oldPays.name, 대상: fixTarget("oldPays", k, fixLook), "설정값": fixValue("oldPays", x, fixLook),
     상태: !u ? "지금 출금 예상에 그 거래처 없음" : u.v.rule === "old-ask" ? "금액이 바뀌어 다시 확인 필요" : u.v.state === "끝남" && u.old ? "적용 중" : u.v.why, _undo: `oldPays|${k}` }; }));
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${cnt(mine.length)}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 행마다 되돌릴 수 있습니다.`, rows: mine });
   // 「없음」으로 끝난 점검도 무엇을 몇 건 살펴봤는지 근거에 남긴다(2026-12-08).
@@ -1237,8 +1244,8 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   // 계좌 일치 후보 → 고르기 창 후보(같은 거래처코드는 한 줄로, 근거를 이어 붙임). 장부 근거(tradeOpt)도 함께.
   const hintOptions = (hs: TradeHint[]): FixOption[] => hintOptionsOf(hs, tradeOpt);
   const fixOptions: FixOptions = {
-    trades: [...tradeOpt].map(([code, t]) => ({ v: code, name: t.name, label: `${t.name} (${code})`, sub: [t.n ? `장부 ${cnt(t.n)}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : "", t.memo, t.plan ? `자금계획 ${cnt(t.plan)}줄` : ""].filter(Boolean).join(" · ") }))
-      .sort((a, b) => a.label.localeCompare(b.label, "ko")),
+    look: fixLook,
+    trades: tradeOptionsOf(tradeOpt, fx.trades, payRows.map((r) => str(r.파트너))),
     projects: projRows.filter((r) => { const code = projectCode(r.행사명원래 ?? r.행사명); return str(r.pro_num) && (!code || !ledgerCodes.has(code)) && !Object.values(fx.projects).some((x) => x.proNum === str(r.pro_num)); })
       .map((r) => ({ v: str(r.pro_num), label: str(r.행사명), sub: [str(r.클라이언트), str(r.행사일) ? `행사일 ${str(r.행사일)}` : "", str(r.팀), (() => { const q = parseLooseAmount(r.견적금액) || parseLooseAmount(r.사전견적) || 0; return q ? `견적 ${wonT(q)}` : "견적 금액 없음"; })(), `인트라넷 ${str(r.pro_num)}번`].filter(Boolean).join(" · ") })),
     plans: Object.fromEntries([...Object.entries(rvp.candidates), ...pickReq.map((q) => [q.payId, freePlans(q.payId).map((p) => p.id)] as const).filter(([, xs]) => xs.length)].map(([id, ps]) => [id, ps.filter(pid => planPairs.byId.has(pid)).map(pid => planById.get(pid)!).map((p) => ({ v: planPairs.byId.get(p.id)!, label: planLabel(p), sub: planSub(p) }))])),

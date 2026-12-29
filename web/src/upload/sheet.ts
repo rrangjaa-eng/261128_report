@@ -2,6 +2,7 @@
 // 올린 분개장을 계산에 쓰는지는 calc/excelJournal.ts(main.ts excelNotes)가, 올려야 하는 파일은 점검(rows 의 _upload)이 정한다. 움직임은 upload/ui.ts.
 import { linesOf, say, sayHtml } from "../calc/how";
 import type { Captures } from "../localstore";
+import type { CompareRow } from "../backup/compare";
 import { describePoint, type SavedPoint } from "../backup/saved";
 import { CARD_EXCEL } from "../calc/recurring";
 import { cnt } from "../calc/money";
@@ -33,6 +34,8 @@ export interface UploadView {
   points?: readonly SavedPoint[];
   /** 기록을 읽는 중·못 읽은 까닭. 목록이 뜰 자리에 바로 보인다. */
   pointsNote?: string;
+  /** 고른 기록과 지금 값의 다른 곳, 바꾸려고 고른 칸(주소). 있으면 기록 목록 자리에 뜬다. */
+  compare?: { point: SavedPoint; rows: readonly CompareRow[]; picked: ReadonlySet<string> };
 }
 
 const LINES: { k: UploadKind | "card"; name: string; use: string }[] = [
@@ -51,6 +54,21 @@ export const pointWhen = (p: SavedPoint): string => {
   const w = p.madeAt ? seoulWhen(p.madeAt) : null, m = p.name.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})/);
   return w ?? (m ? `${+m[2]!}월 ${+m[3]!}일 ${m[4]}:${m[5]}` : p.name);
 };
+
+/** 「고른 N가지를 그때 값으로 바꾸기」(고를 때마다 글만 바꾼다). */
+export const swapLabel = (n: number) => (n ? `고른 ${cnt(n)}가지를 그때 값으로 바꾸기` : "바꿀 값을 고르세요");
+
+/** 긴 값은 줄이고 전체는 마우스를 올리면 보인다. */
+const clip = (s: string, max = 80) => (s.length > max ? `<span title="${esc(s)}">${esc(s.slice(0, max))}…</span>` : esc(s));
+const NOT_HERE = "대표 보고 비교 기록과 4주 예상 잔액 기록은 시스템이 스스로 남기는 것이라 여기서 견주지 않습니다.";
+/** 그때 기록과 지금 값의 다른 곳. 지금 비어 있는 것만 미리 골라 둔다(고르기는 ui.ts). */
+function compareTable({ point, rows, picked }: NonNullable<UploadView["compare"]>, off: string): string {
+  const back = '<button type="button" class="btn sm" data-bk="points">기록 목록으로</button>', blank = rows.filter((r) => r.blank).length;
+  if (!rows.length) return `<p>${esc(pointWhen(point))}의 기록에 있는 직접 정한 값이 지금 값과 같습니다.</p><p class="meta">${NOT_HERE}</p><p>${back}</p>`;
+  const line = (r: CompareRow) => `<tr><td class="c-pick">${r.stuck ? "" : `<input type="checkbox" class="seen-pick" data-cell="${esc(r.path)}" aria-label="${esc([r.kind, r.name].filter(Boolean).join(" "))} 고르기"${picked.has(r.path) ? " checked" : ""}${off}>`}</td><td>${esc(r.kind)}${r.name ? ` ${sub(r.name)}` : ""}${r.stuck ? sub("예전 번호라 지금 요청과 이을 수 없어 되돌리지 못합니다") : ""}</td><td data-l="지금 값">${clip(r.now || "빈 칸")}</td><td data-l="그때 값">${clip(r.then || "빈 칸")}</td></tr>`;
+  return `<p>${say(linesOf(`${pointWhen(point)}의 기록과 다른 곳 ${cnt(rows.length)}가지입니다.`, blank && `지금 비어 있는 ${cnt(blank)}가지는 미리 골라 두었습니다.`))}</p><table class="cmp-t" data-pk="saved-compare"><thead><tr><th></th><th>항목</th><th>지금 값</th><th>그때 값</th></tr></thead><tbody>${rows.map(line).join("")}</tbody></table>
+<p><button type="button" class="btn sm" data-bk="swap"${picked.size ? off : " disabled"}>${swapLabel(picked.size)}</button> ${back}</p><p class="meta">${NOT_HERE}</p>`;
+}
 
 export function renderUpload(v: UploadView): string {
   const asked = new Set(v.checks.flatMap((c) => c.rows ?? []).map((r) => String(r._upload ?? "")).filter(Boolean));
@@ -73,14 +91,14 @@ export function renderUpload(v: UploadView): string {
   };
   const backRow = (k: string, name: string, use: string, last: string, state: string, btn: string) => `<tr class="kid" data-up="${k}"><td>${name}</td>${tTd("언제 쓰나", use)}${dTd("마지막", last)}${nTd("줄 수", "")}<td class="wy">${state}</td>${act(btn)}</tr>`;
   const at = (iso: string | undefined) => (iso ? esc(seoulWhen(iso) ?? iso) : "한 적 없음"), ps = v.points;
-  const points = v.pointsNote ? `<p>${say(v.pointsNote)}</p>` : ps?.length ? `<table data-pk="saved-points"><thead><tr><th>저장한 때</th><th>그때 직접 정한 값</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr><td>${esc(pointWhen(p))}</td><td>${esc(describePoint(p))}</td>${act(`<button type="button" class="btn sm" data-point="${i}"${off}>이 값 더하기</button>`)}</tr>`).join("")}</tbody></table>`
+  const points = v.compare ? compareTable(v.compare, off) : v.pointsNote ? `<p>${say(v.pointsNote)}</p>` : ps?.length ? `<table data-pk="saved-points"><thead><tr><th>저장한 때</th><th>그때 직접 정한 값</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr><td>${esc(pointWhen(p))}</td><td>${esc(describePoint(p))}</td>${act(`<button type="button" class="btn sm" data-point="${i}">지금 값과 견주기</button>`)}</tr>`).join("")}</tbody></table>`
     : `<p>${ps ? "기록이 없습니다." : "「기록 보기」를 누르면 클라우드에서 읽습니다."}</p>`;
-  const saved = pair("saved", `<td>${caret("직접 정한 값 되돌리기", "saved")}</td>${tTd("언제 쓰나", "거래처 잇기, 결산 답, 최소 보유현금을 잘못 고쳤을 때")}${dTd("마지막", ps?.length ? esc(pointWhen(ps[0]!)) : "")}${nTd("줄 수", ps ? `${cnt(ps.length)}곳` : "")}<td class="wy">저장한 때마다 클라우드에 기록이 남습니다.</td>${act('<button type="button" class="btn sm" data-bk="look" data-xopen="saved">기록 보기</button>')}`,
-    COLS, `${points}<p class="meta">${sayHtml(`고른 때의 값을 지금 값에 더합니다. 지금 값은 그대로 두고, 받은 자료는 바꾸지 않습니다.`)}</p>`, ' data-up="saved"');
+  const saved = pair("saved", `<td>${caret("직접 정한 값 되돌리기", "saved")}</td>${tTd("언제 쓰나", "거래처 잇기, 결산 답, 최소 보유현금을 잘못 고쳤을 때")}${dTd("마지막", ps?.length ? esc(pointWhen(ps[0]!)) : "")}${nTd("줄 수", ps ? `${cnt(ps.length)}곳` : "")}<td class="wy">자료를 받은 때마다 기록이 남고, 값만 고친 날은 그날 마지막 것이 남습니다.</td>${act('<button type="button" class="btn sm" data-bk="look" data-xopen="saved">기록 보기</button>')}`,
+    COLS, `${points}<p class="meta">${sayHtml(`고른 값만 그때 값으로 바꿉니다. 그 뒤에 새로 넣은 값과 받은 자료는 바꾸지 않습니다.`)}</p>`, ' data-up="saved"');
   const group = (name: string, n: number) => `<tr class="sum"><td>${name}${sub(`${cnt(n)}가지`)}</td><td colspan="${COLS - 1}"></td></tr>`;
   const html = `<table class="csh csh-t csh-up"><thead><tr>${th("파일")}${th("언제 쓰나", "t")}${th("마지막", "d")}${th("줄 수", "n")}${th("상태", "wy")}${th("", "act")}</tr></thead><tbody>${group("엑셀 올리기", LINES.length)}${LINES.map(kindRow).join("")}${group("백업과 되돌리기", 3)}${
-    backRow("save", "백업 파일 받기", "컴퓨터를 바꾸기 전에", at(v.backup?.save), "<b>회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요.</b>", '<button type="button" class="btn sm" data-bk="save">받기</button>')}${
-    backRow("restore", "백업에서 되돌리기", "받아 둔 백업 파일로 모두 되돌릴 때", at(v.backup?.restore), "지금 자료가 바뀌므로 먼저 묻습니다.", `<button type="button" class="btn sm" data-bk="restore"${off}>파일 고르기</button>`)}${saved}</tbody></table>`;
+    backRow("save", "백업 파일 받기", "컴퓨터를 바꾸기 전에", at(v.backup?.save), sayHtml(["<b>회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요.</b>", "업무일지도 들어 있습니다. 거래처 계좌·회사 서류는 들어 있지 않습니다."]), '<button type="button" class="btn sm" data-bk="save">받기</button>')}${
+    backRow("restore", "백업에서 되돌리기", "받아 둔 백업 파일로 모두 되돌릴 때", at(v.backup?.restore), sayHtml(["지금 자료가 바뀌므로 먼저 묻습니다.", "업무일지는 지금 것을 두고 없는 것만 채웁니다.", "거래처 계좌·회사 서류는 바뀌지 않습니다."]), `<button type="button" class="btn sm" data-bk="restore"${off}>파일 고르기</button>`)}${saved}</tbody></table>`;
   const drop = "파일을 이 화면 아무 곳에나 끌어다 놓아도 됩니다.";
   const [title, lead] = v.readOnly ? ["읽기 전용 보기라 여기서는 올릴 수 없습니다", "올리거나 되돌리려면 수집 확장이 있는 PC에서 여세요."]
     : need.length ? [`올릴 파일이 ${cnt(need.length)}가지 있습니다`, `${need.map((l) => l.name).join(", ")}입니다.`]

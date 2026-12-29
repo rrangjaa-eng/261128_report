@@ -7,6 +7,14 @@ import { copyReport, newReport } from "./draft";
 
 const e = (id: string, at: string, text = id): Entry => ({ id, date: "2099-01-01", area: "기타", text, qty: [], createdAt: at, updatedAt: at });
 describe("일지 저장(테스트 자료)", () => {
+  it("한 번 읽은 뒤 끊기면 이번에는 새로 읽지 못했다고 돌려준다(백업에 옛 일지를 최신처럼 담지 않게)", async () => {
+    let down = false;
+    const fake = (async () => { if (down) throw new TypeError("끊김"); return new Response(JSON.stringify({ data: { ...emptyWorklog(), entries: [e("s", "t1")] }, generation: "1" }), { status: 200 }); }) as unknown as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), fake);
+    expect((await st.load()).fresh).toBe(true);
+    down = true;
+    expect(await st.load()).toMatchObject({ read: true, fresh: false });
+  });
   it("합치기: id 별로 나중에 고친 것", () => {
     const a: Worklog = { ...emptyWorklog(), entries: [e("1", "t1", "옛"), e("2", "t1")] };
     const b: Worklog = { ...emptyWorklog(), entries: [e("1", "t2", "새"), e("3", "t2")] };
@@ -97,6 +105,20 @@ describe("일지 저장(테스트 자료)", () => {
     release(); await loading; const { wl } = await saving, all = ["새로", "서버", "안보냄"];
     expect(data.entries.map((x) => x.id).sort()).toEqual(all); expect(wl.entries.map((x) => x.id).sort()).toEqual(all);
   });
+  it("못 읽었거나 못 보낸 것이 있는지, 지금 보내는 중인지 알려 준다(저절로 다시 보내기·창 닫기 확인)", async () => {
+    let up = false, release!: () => void; const gate = new Promise<void>((r) => { release = r; });
+    const st = makeWorklogStore(memoryBackend(), (async (_u: string, o?: RequestInit) => {
+      if (!up) throw new Error("끊김");
+      if (o?.method) await gate;
+      return Response.json({ data: null, generation: "1" });
+    }) as typeof fetch);
+    expect([st.behind(), st.sending()]).toEqual([false, false]);      // 아직 읽어 보기 전
+    await st.load(); expect(st.behind()).toBe(true);                   // 못 읽음
+    await st.save({ ...emptyWorklog(), entries: [e("x", "t")] }); expect([st.behind(), st.sending()]).toEqual([true, false]);
+    up = true; const l = st.load(); await new Promise((r) => { setTimeout(r, 5); });
+    expect(st.sending()).toBe(true); release(); await l;
+    expect([st.behind(), st.sending()]).toEqual([false, false]);
+  });
   it("서버가 안 되면 이 브라우저에 남기고 다음에 보낸다", async () => {
     const b = memoryBackend();
     const down = (async () => { throw new Error("끊김"); }) as typeof fetch;
@@ -112,6 +134,37 @@ describe("일지 저장(테스트 자료)", () => {
     const st2 = makeWorklogStore(b, up);
     expect((await st2.load()).note).toContain("안 보낸 일지");
     expect(put!.entries[0]!.id).toBe("x");
+  });
+  // 3차 검토(2026-12-29): 저절로 다시 읽기가 메모리에만 남은 일지를 서버 것으로 덮던 것.
+  it("서버에도 이 브라우저에도 못 남긴 일지는, 연결이 돌아와 다시 읽을 때 서버 것과 합쳐 보낸다", async () => {
+    let up = true, server = { data: { ...emptyWorklog(), entries: [e("s", "t1")] } as Worklog, gen: 1 };
+    const b = memoryBackend(), full = { ...b, get: b.get, set: async () => { throw new Error("자리 없음"); }, update: async () => { throw new Error("자리 없음"); } } as unknown as typeof b;
+    const st = makeWorklogStore(full, (async (_u: string, o?: RequestInit) => {
+      if (!up) throw new Error("끊김");
+      if (o?.method) server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 };
+      return Response.json({ ...(o?.method ? {} : { data: server.data }), generation: String(server.gen) });
+    }) as typeof fetch);
+    const { wl } = await st.load();
+    up = false;
+    expect((await st.save({ ...wl, entries: [...wl.entries, e("x", "t2")] })).note).toContain("이 창을 닫기 전에");
+    up = true;
+    const r = await st.load();
+    for (const w of [r.wl, st.current(), server.data]) expect(w.entries.map((x) => x.id).sort()).toEqual(["s", "x"]);
+    expect(st.behind()).toBe(false);
+  });
+  it("못 보낸 일지를 다른 탭이 대신 보냈으면 다시 읽은 뒤 더 되풀이하지 않는다", async () => {
+    let up = false, server = { data: emptyWorklog() as Worklog, gen: 1 };
+    const b = memoryBackend(), f = (async (_u: string, o?: RequestInit) => {
+      if (!up) throw new Error("끊김");
+      if (o?.method) server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 };
+      return Response.json({ ...(o?.method ? {} : { data: server.data }), generation: String(server.gen) });
+    }) as typeof fetch;
+    const one = makeWorklogStore(b, f), two = makeWorklogStore(b, f);
+    await one.load(); await one.save({ ...emptyWorklog(), entries: [e("x", "t")] });
+    up = true;
+    await two.load(); expect(two.behind()).toBe(false);
+    const r = await one.load();
+    expect([one.behind(), r.wl.entries.length, server.data.entries.length]).toEqual([false, 1, 1]);
   });
   // 사후 검토(2026-12-17): 이 브라우저에 남긴 안 보낸 일지를 못 읽었으면 지우지 않고 알린다(저장 성공 뒤 지워 일지를 잃던 것).
   it("안 보낸 일지를 못 읽었으면 저장해도 지우지 않고 알린다", async () => {

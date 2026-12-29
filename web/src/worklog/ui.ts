@@ -15,9 +15,12 @@ import { fixEntryEvidence, isLink, linkUrl, moveResult } from "./tidy";
 import { confirm, copyReport, editLine, freshReport, isNewIn, lines, lint, newReport, orphanEdits, regenerate, reportId, setProjectName, pickYear, setFacts, type FactsOf, type Line, type YearPick } from "./draft";
 import { buildHtml, deadlineTable, reportPaper, type Paper } from "./paper";
 import { growParts } from "./sheet";
-import { completeTodoWith, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
+import { toast } from "../toast";
+import { completeTodoWith, partTodo, editTodo, reopenGuard, justDeleted, reopenTodo, revive, syncNextTodos, todoList } from "./todos";
 import { candidates, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
+import { fillFresh } from "./fill";
+import type { WorklogBackup } from "../backup/ui";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
 import { dayVouchersHtml, dayVouchersSheet } from "./voucherPart";
 import { printSheet } from "../closing/printsheet";
@@ -69,6 +72,8 @@ const todayIso = () => seoulIso(Date.now());
 const FIN_ALL = "한 일을 적고 저장하면 이 할 일이 끝나고 일지는 이것 하나만 남습니다.";
 
 export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; updateRead(f: (wl: Worklog) => Worklog): Promise<void>;
+  /** 못 읽었거나 못 보낸 일지를 다시 한다. */
+  again(): Promise<void>;
   /** 어느 화면에서든 일지 적기(서랍). 업무일지 기록 화면이면 그 칸으로 간다. */
   openDrawer(): void; closeDrawer(keep?: boolean): void; todayCount(): number;
   /** 오늘 할 일 화면에 올릴 할 일(안 끝난 것)과 오늘 끝낸 수. */
@@ -77,6 +82,8 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
   finishTodo(id: string): void; partTodo(id: string): void; continueFrom(entryId: string, idx: number): void; lateNexts(): ReturnType<typeof lateNexts>;
   /** 그 지급일의 대량이체 파일을 이미 만들었는지(사이트 기록). */
   madeTransfer(payDate: string): boolean;
+  /** 내려받는 백업에 담을 일지 읽기와, 백업의 일지로 없는 것만 채우기(backup/ui.ts). 서버의 일지를 읽지 못하면 null. */
+  backup: WorklogBackup;
   /** 읽어 온 업무일지(경영 살핌이 이 값을 그대로 셈). 아직 못 읽었거나 서버에서 못 읽었으면 null. */
   current(): Worklog | null;
   /** 보고서에 적을 작성·수신 이름(업무 보고와 대표 보고가 한 값). known 이 false 면 서버의 이름을 읽지 못해 지금 이름을 믿을 수 없다. */
@@ -157,12 +164,15 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   const saveDayOff = (day: string, why: string, note: string) => { const next = setDayOff(wl, day, why, note, isoNow()); return commit(next, why ? `${md(day)} 사유를 「${dayOffText(next, day)}」로 적었습니다. 「한 주」에서 고칠 수 있습니다.` : `${md(day)} 사유를 지웠습니다.`); };
   const dayOffDialog = (day: string, why?: string) => dialog(dayOffForm(wl, day, why), (f, btn) => { const fd = new FormData(f); void saveDayOff(day, btn?.name === "del" ? "" : String(fd.get("why") ?? ""), String(fd.get("note") ?? "")); });
 
-  async function commit(next: Worklog, msg?: string) {
+  /** undo = 지운 직후 아래 알림에 「되돌리기」를 함께 보인다. */
+  async function commit(next: Worklog, msg?: string, undo = false) {
     next = syncRoutineTodos(syncNextTodos(next, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
+    const gone = undo ? justDeleted(wl, next) : null;   // 일지와 함께 지워진 다음 할 일까지
     wl = next; render(); opts.onWho?.();   // 저장이 끝나기 전에도 보고서가 고친 이름을 쓰게
     const r = await store.save(next);
     wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.(); note = msg && r.note === "저장했습니다." ? msg : r.note;
     render(); opts.onChange?.();
+    if (gone?.size) toast(note, () => { void commit(revive(wl, gone), "지운 것을 되돌렸습니다."); });
   }
 
   // ───────── 요약 ─────────
@@ -674,7 +684,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
       const fd = new FormData(f), k = btn?.dataset.k;
       if (k === "fin") { openTodo(td); return; }
       if (k === "part") { setTimeout(() => partDialog(td.id), 0); return; }   // 이 창이 닫힌 뒤 연다
-      if (k === "del") { const now = isoNow(); commit({ ...wl, todos: wl.todos.map((x) => (x.id === td.id ? { ...x, deleted: true as const, updatedAt: now } : x)) }, "할 일을 지웠습니다."); return; }
+      if (k === "del") { const now = isoNow(); commit({ ...wl, todos: wl.todos.map((x) => (x.id === td.id ? { ...x, deleted: true as const, updatedAt: now } : x)) }, "할 일을 지웠습니다.", true); return; }
       commit(editTodo(wl, td.id, { title: String(fd.get("title") ?? ""), ...(fixed ? {} : { due: String(fd.get("due") ?? "") }) }, isoNow()), "할 일을 고쳤습니다.");
     });
     const box = document.querySelector("body > #wl-modal [data-duebox]");
@@ -809,7 +819,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
     else if (ds.rtnext) { const a = advanceRoutine(wl, ds.rtnext, t, now, () => newId("t", new Date())); if (a.due) await commit(a.wl, `다음 회차(${md(a.due)} 기한)를 할 일에 올렸습니다. 「일부 처리」나 완료를 누르세요.`); }
     else if (ds.part) partDialog(ds.part);
     else if (ds.tedit) editDialog(ds.tedit);
-    else if (ds.rtdel) { const id = ds.rtdel; await commit({ ...wl, routines: (wl.routines ?? []).map((r) => (r.id === id ? { ...r, deleted: true as const, updatedAt: now } : r)) }, "반복 업무를 지웠습니다(이미 올라온 할 일은 그대로)."); }
+    else if (ds.rtdel) { const id = ds.rtdel; await commit({ ...wl, routines: (wl.routines ?? []).map((r) => (r.id === id ? { ...r, deleted: true as const, updatedAt: now } : r)) }, "반복 업무를 지웠습니다(이미 올라온 할 일은 그대로).", true); }
     else if (ds.open !== undefined) { if (line) forms.drop(line); openId = ds.open || null; render(); if (openId) el.querySelector<HTMLInputElement>("#wl-line-form [name=text]")?.focus(); }
     else if (ds.goday) showEntry(ds.goday, ds.to ?? null);
     else if (ds.edit) {   // 펼친 줄에서 적던 칸을 먼저 저장하고 큰 창으로
@@ -818,7 +828,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
       openId = null; if (next !== wl) void commit(next); else render();
       openDrawer({}, id);
     }
-    else if (ds.del) { const id = ds.del; await commit({ ...wl, entries: wl.entries.map((e) => (e.id === id ? { ...e, deleted: true as const, updatedAt: now } : e)) }, "지웠습니다(확정한 보고서 근거는 그대로 남습니다)."); }
+    else if (ds.del) { const id = ds.del; await commit({ ...wl, entries: wl.entries.map((e) => (e.id === id ? { ...e, deleted: true as const, updatedAt: now } : e)) }, "지웠습니다(확정한 보고서 근거는 그대로 남습니다).", true); }
     else if (ds.ev) { const e = (wl.events ?? []).find((x) => x.id === ds.ev)!; await commit({ ...wl, entries: [...wl.entries, entryFromEvent(e, newId("e", new Date()), now)] }, "일지로 남겼습니다."); }
     else if (ds.ask) {
       const r = asks().find((x) => x.id === ds.id), l = linesToLog(wl).find((x) => x.key === ds.id);
@@ -1072,7 +1082,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       ev.preventDefault();
       const v = String(new FormData(f).get("closeDays") ?? "").trim(), m = periodOf("month", rDate).start.slice(0, 7), now = isoNow();
       const months = { ...(wl.months ?? {}) };
-      if (v === "") delete months[m]; else months[m] = { closeDays: Math.max(0, Math.round(Number(v))), updatedAt: now };
+      months[m] = { ...(v === "" ? {} : { closeDays: Math.max(0, Math.round(Number(v))) }), updatedAt: now };   // 비운 것도 비운 때를 남긴다(다른 기기나 백업의 옛 값이 되살아나지 않게)
       forms.drop(f);
       await commit({ ...wl, months }, "월 결산 소요일을 저장했습니다.");
     }
@@ -1096,14 +1106,29 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });
+  /** 서버의 최신 일지를 다시 받는다. */
+  async function pull() { const r = await store.load(); wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.(); return r; }
+  /** 못 읽었거나 못 보낸 것을 다시 한다(main.ts 가 연결이 돌아왔을 때 부름). 여전히 안 되면 화면을 다시 그리지 않는다. */
+  async function again() {
+    const was = note, r = await pull();
+    note = store.behind() ? r.note : r.note || "서버와 다시 이어졌습니다.";
+    if (note !== was) { render(); opts.onChange?.(); }
+  }
   const who = () => ({ paper: wl.paper, known: everRead });
   async function update(f: (wl: Worklog) => Worklog) { await ready; const next = f(wl); if (next !== wl) await commit(next); }
   /** 적어 둔 것과 견주어 「처음」「전부터」를 가리는 기록은 서버의 일지를 읽었을 때만. 못 읽은 빈 일지에 적으면 합칠 때 알던 것을 덮는다. 다음에 읽었을 때 다시 적힌다. */
   async function updateRead(f: (wl: Worklog) => Worklog) { await ready; if (loaded) await update(f); }
   return {
-    store, ready, openDrawer: () => openDrawer(), closeDrawer,
+    store, ready, again, openDrawer: () => openDrawer(), closeDrawer,
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.shown, doneToday: L.done.filter((x) => x.doneOn === t).length }; },
     current: () => (loaded ? wl : null),
+    backup: {
+      async read() { await ready; const r = await pull(); render(); return r.fresh ? wl : null; },
+      async fill(w) {
+        await ready;
+        return fillFresh(w, { pull, save: (x) => commit(x, "백업에 있던 일지를 채웠습니다."), show: render, behind: () => store.behind() });
+      },
+    },
     who,
     settleWho: async () => { await Promise.race([read, new Promise<void>((r) => { setTimeout(r, 5000); })]); return who(); },
     async editWho(done) { await this.settleWho(); whoDialog(done); },

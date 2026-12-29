@@ -29,7 +29,7 @@ describe("엑셀 올리기·백업 표", () => {
   it("클라우드 자료를 보는 중(읽기 전용)이면 지우기 단추가 없다", () => {
     const h = renderUpload(view({ uploads: J, readOnly: true, points: [{ name: "x", madeAt: "2026-12-25T05:10:00Z", has: { fixes: [], settings: [], edits: 0, transfers: false } }] }));
     expect(h).not.toContain("data-up-del");
-    for (const b of h.match(/<button[^>]*data-(?:up-pick|bk="restore"|point)[^>]*>/g)!) expect(b).toContain(" disabled");   // 바꿔도 저장되지 않는 일은 누를 수 없다
+    for (const b of h.match(/<button[^>]*data-(?:up-pick|bk="restore"|bk="swap")[^>]*>/g)!) expect(b).toContain(" disabled");   // 바꿔도 저장되지 않는 일은 누를 수 없다
     expect(text(h)).toContain("읽기 전용 보기라 여기서는 올릴 수 없습니다");
   });
   it("분개장이 계산에 쓰이면 어느 달인지, 보류면 노란 줄과 제목", () => {
@@ -67,14 +67,35 @@ describe("엑셀 올리기·백업 표", () => {
     const h = renderUpload(view({ backup: { save: "2026-12-18T01:00:00Z" } }));
     expect(text(row(h, "save"))).toContain("12월 18일");
     expect(text(row(h, "save"))).toContain("이 PC 밖으로 옮기지 마세요.");
+    expect(text(row(h, "save"))).toContain("업무일지도 들어 있습니다. 거래처 계좌·회사 서류는 들어 있지 않습니다.");
+    expect(text(row(h, "restore"))).toContain("업무일지는 지금 것을 두고 없는 것만 채웁니다.");
     expect(text(row(h, "restore"))).toContain("한 적 없음");
   });
-  it("직접 정한 값: 기록을 읽으면 시점마다 「이 값 더하기」, 파일 이름은 글자로만", () => {
-    expect(text(xr(renderUpload(view()), "saved"))).toContain("지금 값은 그대로");
+  it("직접 정한 값: 기록을 읽으면 시점마다 「지금 값과 견주기」, 파일 이름은 글자로만", () => {
+    expect(text(xr(renderUpload(view()), "saved"))).toContain("고른 값만 그때 값으로");
     const h = renderUpload(view({ points: [{ name: "x<1>", madeAt: "2026-12-25T05:10:00Z", has: { fixes: [], settings: ["최소 보유현금"], edits: 0, transfers: false } }] }));
     expect(text(row(h, "saved"))).toContain("1곳");
     expect(xr(h, "saved")).toContain('data-point="0"');
     expect(text(xr(h, "saved"))).toContain("최소 보유현금");
+  });
+  it("기록을 고르면 지금 값과 그때 값이 나란히 나오고, 고른 것만 바꾼다고 말한다", () => {
+    const point = { name: "x", madeAt: "2026-12-25T05:10:00Z", has: null }, rows = [{ path: "s:minCash", kind: "최소 보유현금", name: "", now: "", then: "100원", blank: true }, { path: "f:trades/<a>", kind: "거래처 연결", name: "<a>", now: "1 가", then: "2 나", blank: false }];
+    const h = renderUpload(view({ points: [point], compare: { point, rows, picked: new Set(["s:minCash"]) } }));
+    expect(text(h)).toContain("다른 곳 2가지"); expect(text(h)).toMatch(/최소 보유현금 ?빈 칸 ?100원/); expect(text(h)).toMatch(/1 가 ?2 나/);
+    expect(h).toContain('data-cell="s:minCash" aria-label="최소 보유현금 고르기" checked');
+    expect(h).not.toContain("<a>"); expect(h).not.toContain("data-point");
+    expect(h).toContain("고른 1가지를 그때 값으로 바꾸기");
+    expect(renderUpload(view({ compare: { point, rows, picked: new Set() } }))).toMatch(/data-bk="swap" disabled/);
+    expect(text(xr(renderUpload(view({ compare: { point, rows: [], picked: new Set() } })), "saved"))).toContain("지금 값과 같습니다");
+    expect(text(renderUpload(view({ compare: { point, rows: [], picked: new Set() } })))).toContain("4주 예상 잔액 기록은 시스템이 스스로 남기는 것이라 여기서 견주지 않습니다");
+  });
+  it("미리 고른 수를 적고, 이을 수 없는 옛 번호는 고르는 칸 없이 까닭을 적고, 긴 값은 줄인다", () => {
+    const point = { name: "x", madeAt: "2026-12-25T05:10:00Z", has: null }, row = { kind: "지급일", now: "", was: "" };
+    const rows = [{ ...row, path: "s:a", name: "", then: "가".repeat(200), blank: true }, { ...row, path: "f:payDates/12", name: "예전 번호 12", then: "2026-12-25", blank: false, stuck: true as const }];
+    const h = renderUpload(view({ compare: { point, rows, picked: new Set(["s:a"]) } }));
+    expect(text(h)).toContain("지금 비어 있는 1가지는 미리 골라 두었습니다");
+    expect(h).not.toContain('data-cell="f:payDates/12"'); expect(text(h)).toContain("예전 번호라 지금 요청과 이을 수 없어");
+    expect(text(h)).toContain(`${"가".repeat(80)}…`); expect(text(h)).not.toContain("가".repeat(81));
   });
   it("기록을 읽는 중이거나 못 읽었으면 목록 자리에서 바로 말한다", () => {
     const b = text(xr(renderUpload(view({ pointsNote: "기록을 읽지 못했습니다: 503" })), "saved"));

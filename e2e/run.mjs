@@ -590,11 +590,22 @@ async function checkActs(page, log, vp) {
     // 목록 아래쪽에서 눌러도 결과 글이 보이는 자리에 있다(사용자 2026-12-28 「변경된게 없는 것 같은데?」: 결과 글이 화면 밖 맨 위에만 나왔다).
     const btn = page.locator("#x-saved [data-point]").nth(12);
     await btn.scrollIntoViewIfNeeded(); await btn.click();
-    await page.waitForFunction(() => /더할 값이 없습니다/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 8000 });
+    await page.waitForFunction(() => /다른 곳이 2가지/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 8000 });
     await page.waitForTimeout(300);
     const seen = await page.evaluate(() => { const p = document.querySelector("#upload .tool-msg"), r = p.getBoundingClientRect(), at = document.elementFromPoint(r.left + 10, r.top + r.height / 2); return !!at && p.parentElement.contains(at); });
-    if (!seen) problems.push("목록 아래쪽에서 「이 값 더하기」를 누르면 결과 글이 화면에 안 보임");
-    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}upload_said_${vp.name}.png` });
+    if (!seen) problems.push("목록 아래쪽에서 「지금 값과 견주기」를 누르면 결과 글이 화면에 안 보임");
+    if (process.env.E2E_SHOTS) { await page.locator("#x-saved table").scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}upload_said_${vp.name}.png` }); }
+    // 고른 것만 그때 값으로 바뀐다: 하나를 빼고 바꾼 뒤 다시 견주면 뺀 것만 남는다(문제 분석 3-4).
+    const cells = page.locator("#x-saved [data-cell]"), swap = page.locator('#x-saved [data-bk="swap"]');
+    if (await cells.count() !== 2 || !/고른 2가지/.test(await swap.innerText())) problems.push(`견준 표 ${await page.locator("#x-saved").innerText()}`);
+    await page.locator('#x-saved [data-cell="s:minCash"]').uncheck();
+    if (!/고른 1가지/.test(await swap.innerText())) problems.push("고른 수가 단추에 안 바뀜");
+    await swap.click();
+    await page.waitForFunction(() => /값으로 바꿨습니다/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 15000 });
+    await page.locator("#x-saved [data-point]").first().click();
+    await page.waitForFunction(() => /다른 곳이 1가지/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 8000 });
+    await page.locator('#x-saved [data-bk="points"]').click();
+    if (await page.locator("#x-saved [data-point]").count() !== 430) problems.push("「기록 목록으로」를 눌러도 목록이 안 뜸");
     const over = await page.evaluate(() => [document.documentElement.scrollWidth - document.documentElement.clientWidth, document.scrollingElement.scrollHeight - innerHeight]);
     if (over[0] > 1 || (vp.width > 860 && over[1] > 2)) problems.push(`넘침 ${over}`);
   });
@@ -2054,7 +2065,9 @@ async function navChecks(page, log, vp) {
     await page.locator("#collect").click(); await page.waitForTimeout(400);
     const st = () => page.evaluate(() => ({ run: document.querySelector("#to-data").classList.contains("is-run"), text: document.querySelector("#collect").textContent, off: document.querySelector("#collect").disabled }));
     const on = await st(); if (!on.run || on.text !== "수집 중…") problems.push(`모으는 동안 표시 ${JSON.stringify(on)}`);
-    await page.evaluate(() => { window.__status = { ok: false }; }); await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__status = { ok: false }; });
+    // 크롬이 확장을 다시 시작하는 틈일 수 있어 약 10초 더 물어본 뒤 끊겼다고 알린다.
+    await page.waitForFunction(() => !document.querySelector("#collect").disabled, null, { timeout: 20_000 }).catch(() => {});
     const off = await st(); if (off.run || off.off || off.text !== "자료 수집") problems.push(`끊긴 뒤 표시 ${JSON.stringify(off)}`);
     await page.evaluate(() => { delete window.__status; });
   });
@@ -2067,12 +2080,12 @@ async function topbarFits(page, log, vp) {
     const was = page.viewportSize();
     await page.evaluate(() => { const n = document.querySelector("#newprob"), a = document.querySelector("#asof"); n.textContent = "새 문제 없음"; n.hidden = false; document.querySelector("#cloudfail").hidden = false;
       window.__asof = a.innerHTML; a.innerHTML = a.innerHTML.replace(/(\d+:\d\d)/, "$1 · 2025년 말 잔액으로 이월") + (a.textContent.includes("오래됨") ? "" : "<b>오래됨</b>"); });
-    for (const w of vp.name === "phone" ? [390, 360, 320] : [1280, 1100, 1024, 961, 861]) {
+    for (const w of vp.name === "phone" ? [390, 360, 320] : [1280, 1201, 1200, 1100, 961, 861]) {
       await page.setViewportSize({ width: w, height: was.height }); await page.waitForTimeout(120);
       const r = await page.evaluate(() => { const b = { left: document.querySelector("#to-data").getBoundingClientRect().left, right: Math.max(...[...document.querySelectorAll("#to-data, #to-data *")].filter((x) => x.getClientRects().length && !x.closest(".wide")).map((x) => x.getBoundingClientRect().right)) }, l = document.querySelector("#log-open").getBoundingClientRect(), m = [...document.querySelectorAll("#menu a")].pop().getBoundingClientRect(), t = document.querySelector(".top-rt").getBoundingClientRect(), W = document.documentElement.clientWidth;
         return { W, end: Math.round(b.right), over: b.right > W || document.documentElement.scrollWidth > W, hit: l.right > b.left + 1 || (m.top < t.bottom && m.right > t.left + 1) }; });
       if (r.over || r.hit) problems.push(`너비 ${w}: 위 줄이 넘치거나 겹침 ${JSON.stringify(r)}`);
-      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}top_${w}.png`, clip: { x: 0, y: 0, width: w, height: 60 } });
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}top_${w}.png`, clip: { x: 0, y: 0, width: w, height: 100 } });
     }
     await page.setViewportSize(was);
     await page.evaluate(() => { document.querySelector("#newprob").hidden = true; document.querySelector("#cloudfail").hidden = true; document.querySelector("#asof").innerHTML = window.__asof; });

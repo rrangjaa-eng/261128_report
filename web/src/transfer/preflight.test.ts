@@ -3,7 +3,8 @@ import { memoryBackend } from "../localstore";
 import { makePayoutChecks } from "../payouts/checks";
 import { readWorkbook } from "../upload/xlsx";
 import { payoutsOn } from "./build";
-import { addLog, notMade, readLog, repeats } from "./history";
+import { makeClaims, type Claims } from "./claims";
+import { addLog, notMade, readLog, repeats, type LogEntry } from "./history";
 import { makeSplitBook } from "./splits";
 import { mountTransfer } from "./ui";
 
@@ -21,7 +22,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(
 type Acc = import("./book").AccountsFile;
 const accounts = (number = "0".repeat(12)): Acc => ({ version: 1, accounts: [{ id: "a", code: "101", name: "가상", bank: "신한", number, holder: "", main: true, updatedAt: at }] });
 /** cloud: 만들기 직전 클라우드 값을 합치는 흉내(false = 못 받음). book: 계좌 서버의 지금 목록. */
-async function screen(amounts: number[], broken = false, o: { cloud?: (b: ReturnType<typeof memoryBackend>) => Promise<boolean>; book?: () => Acc; today?: () => string; push?: () => Promise<boolean>; readOnly?: () => boolean; load?: () => Promise<Acc> } = {}) {
+async function screen(amounts: number[], broken = false, o: { cloud?: (b: ReturnType<typeof memoryBackend>) => Promise<boolean>; book?: () => Acc; today?: () => string; push?: () => Promise<boolean>; readOnly?: () => boolean; load?: () => Promise<Acc>; claims?: Claims } = {}) {
   const backend = memoryBackend(), other = makePayoutChecks(backend);
   const checks = makePayoutChecks({ get: async k => {
     if (broken) throw new Error("읽기 실패");
@@ -37,7 +38,7 @@ async function screen(amounts: number[], broken = false, o: { cloud?: (b: Return
   const blobs: Blob[] = [];
   vi.spyOn(URL, "createObjectURL").mockImplementation(blob => { blobs.push(blob as Blob); return "blob:test"; });
   vi.useFakeTimers({ toFake: ["setTimeout"] });
-  const ui = mountTransfer(el as unknown as HTMLElement, { backend, checks, today: o.today ?? (() => date), ...(o.push ? { push: o.push } : {}), ...(o.readOnly ? { readOnly: o.readOnly } : {}), latest: async () => { const ok = await (o.cloud?.(backend) ?? true); if (ok) { await checks.reload(); await ui.reloadLog(); await ui.reloadSplits(); } return ok; }, accounts: {
+  const ui = mountTransfer(el as unknown as HTMLElement, { backend, checks, today: o.today ?? (() => date), ...(o.push ? { push: o.push } : {}), ...(o.readOnly ? { readOnly: o.readOnly } : {}), ...(o.claims ? { claims: o.claims } : {}), latest: async () => { const ok = await (o.cloud?.(backend) ?? true); if (ok) { await checks.reload(); await ui.reloadLog(); await ui.reloadSplits(); } return ok; }, accounts: {
     load: o.load ?? (async () => o.book?.() ?? accounts()),
     current: () => ({ version: 1, accounts: [] }),
     save: async () => { throw Error("계좌 저장 안 함"); },
@@ -396,4 +397,159 @@ it("올리지 못했다는 알림은 다른 것을 눌러도 남고, 클라우�
   expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다");
   x.ui.pushed(await readLog(x.backend));
   expect(x.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
+});
+// 같은 거래처·금액 두 건의 남은 수(문제 분석 2, 3차). 낸 지급은 자금계획에서 없어지고 남은 줄이 다시 첫째가 된다.
+it("같은 지급 두 건 가운데 한 건을 만들어 낸 뒤 자료를 다시 받으면, 아직 만들지 않은 한 건이 남는다", async () => {
+  const x = await screen([1000, 1000]);
+  await x.check(x.picks[1].id, false);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(1);
+  await x.check(x.picks[1].id, true);
+  expect(x.ui.left(date)).toBe(1);
+  x.ui.show({ wehago_plan_detail: { label: "가상", parts: partsFor([1000]) } });   // 첫 건이 출금돼 목록에서 없어짐
+  expect(x.ui.left(date)).toBe(1);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(2);
+  expect(x.ui.left(date)).toBe(0);
+});
+it("같은 지급 두 건을 모두 만들었으면 한 건이 출금돼 없어져도 남은 것이 없다", async () => {
+  const x = await screen([1000, 1000]);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(1);
+  x.ui.show({ wehago_plan_detail: { label: "가상", parts: partsFor([1000]) } });
+  expect(x.ui.left(date)).toBe(0);
+});
+it("이미 만든 첫 건을 제외해도 만들지 않은 둘째 건은 남고, 만들지 않은 것을 제외하면 남지 않는다", async () => {
+  const x = await screen([1000, 1000]);
+  await x.check(x.picks[1].id, false);
+  await x.make(); await x.make();
+  expect(x.ui.left(date)).toBe(0);
+  await x.check(x.picks[1].id, true);
+  await x.check(x.picks[0].id, false);
+  expect(x.ui.left(date)).toBe(1);
+});
+// 두 PC가 거의 동시에 만들기(문제 분석 2, 3차): 서버에서 먼저 잡은 쪽만 파일을 만든다.
+const other = (amount = 1000, madeAt = new Date().toISOString()) => ({ madeAt, payDate: date, file: "다른PC.xlsx", items: [{ sig: payoutsOn(partsFor([1000]), date).picks[0]!.sig.replace("@1000", `@${amount}`), tradeName: "가상", amount }] });
+/** 서버의 한 파일을 판 번호로 지키는 흉내. onPut: 쓰기 직전에 끼어드는 다른 PC. */
+function server(o: { onPut?: (put: (e: LogEntry) => void) => void; lostReply?: () => boolean; down?: () => boolean } = {}) {
+  let log: LogEntry[] = [], gen = 0;
+  const reply = (status: number, j: object) => new Response(JSON.stringify(j), { status });
+  const fetchFn = (async (_: string, init?: RequestInit) => {
+    if (o.down?.()) throw new Error("끊김");
+    if (init?.method !== "PUT") return reply(200, { data: gen ? { version: 1, log } : null, generation: String(gen) });
+    o.onPut?.(e => { log = [...log, e]; gen++; });
+    if ((init.headers as Record<string, string>)["x-store-generation"] !== String(gen)) return reply(409, { data: { version: 1, log }, generation: String(gen) });
+    log = JSON.parse(String(init.body)).log; gen++;
+    if (o.lostReply?.()) throw new Error("끊김");
+    return reply(200, { generation: String(gen) });
+  }) as typeof fetch;
+  return { fetchFn, log: () => log };
+}
+it("다른 PC가 같은 지급을 한발 먼저 만들었으면 파일을 만들지 않고 알린다", async () => {
+  let first = true;
+  const s = server({ onPut: put => { if (first) { first = false; put(other()); } } });
+  const x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*1,000원/);
+  expect(s.log().map(e => e.file)).toEqual(["다른PC.xlsx"]);
+  await x.make();   // 확인하고 다시 누르면 만든다
+  expect(x.blobs).toHaveLength(1);
+  expect(s.log()).toHaveLength(2);
+});
+it("한발 먼저 만든 것이 다른 지급이면 그대로 이어서 만든다", async () => {
+  let first = true;
+  const s = server({ onPut: put => { if (first) { first = false; put({ ...other(), items: [{ sig: "ref:999-1@5", tradeName: "다른 곳", amount: 5 }] }); } } });
+  const x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+  expect(s.log()).toHaveLength(2);
+});
+it("답이 끊겨 만들지 못한 파일은 만든 것으로 남기지 않는다", async () => {
+  let lost = true;
+  const s = server({ lostReply: () => { const was = lost; lost = false; return was; } });
+  const x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("파일을 만들지 않았습니다");
+  await vi.waitFor(() => expect(s.log()).toHaveLength(0));
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+  expect(await readLog(x.backend)).toHaveLength(1);
+});
+it("만든 기록을 받지 못하면 한 번 보류하고, 다시 누르면 만든다", async () => {
+  const x = await screen([1000], false, { claims: makeClaims(server({ down: () => true }).fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("다른 PC에서 만든 기록을 받지 못했습니다");
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("다른 PC가 만든 기록은 전체 올리기보다 먼저 알 수 있다", async () => {
+  const s = server(), put = makeClaims(s.fetchFn), theirs = other(); await put.load(); await put.take(theirs); await put.made([theirs]);
+  const x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음/);
+});
+it("거두지 못한 「만드는 중」 기록은 만든 것으로 세지 않고, 만들 때 한 번 확인만 받는다", async () => {
+  let puts = 0, dead = false;
+  const s = server({ lostReply: () => ++puts === 1 && (dead = true), down: () => dead });
+  const a = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await a.make();
+  expect(a.blobs).toHaveLength(0);
+  expect(s.log()).toHaveLength(1);   // 답도 거두기도 끊겨 서버에 남았다
+  dead = false;
+  const b = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await b.make();
+  expect(b.blobs).toHaveLength(0);
+  expect(b.el.innerHTML).toMatch(/만들고 있거나 만들다 만 파일에 있음.*1,000원/);
+  expect(b.ui.left(date)).toBe(1);
+  expect(await readLog(b.backend)).toHaveLength(0);
+  await b.make();
+  expect(b.blobs).toHaveLength(1);
+  expect(b.ui.left(date)).toBe(0);
+});
+it("파일을 내려받으면 서버의 「만드는 중」을 만든 것으로 바꾼다", async () => {
+  const s = server(), x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+  await vi.waitFor(() => { expect(s.log()).toHaveLength(1); expect(s.log()[0]!.making).toBeUndefined(); });
+});
+it("서버를 못 본 채 만든 파일도 이어지면 서버 기록에 들어가 다른 PC가 안다", async () => {
+  let dead = true;
+  const s = server({ down: () => dead }), claims = makeClaims(s.fetchFn);
+  const a = await screen([1000], false, { claims });
+  await a.make(); await a.make();
+  expect(a.blobs).toHaveLength(1);
+  await vi.waitFor(() => expect(claims.behind()).toBe(true));
+  dead = false;
+  await claims.settle();
+  expect(claims.behind()).toBe(false);
+  const b = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await b.make();
+  expect(b.blobs).toHaveLength(0);
+  expect(b.el.innerHTML).toMatch(/이미 만든 파일에 있음/);
+});
+it("기록을 못 받아 확인을 받은 뒤 연결이 돌아왔고 바뀐 것이 없으면 다시 막지 않는다", async () => {
+  let dead = true;
+  const s = server({ down: () => dead }), x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  dead = false;
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("건수(of)를 남기지 않던 예전 기록도 두 건 가운데 둘째를 만든 뒤 한 건이 남으면 남은 것으로 센다", async () => {
+  const two = payoutsOn(partsFor([1000, 1000]), date).picks, one = payoutsOn(partsFor([1000]), date).picks, now = new Date().toISOString();
+  const log = [{ madeAt: now, payDate: date, file: "옛.xlsx", items: [{ sig: two[1]!.sig, tradeName: "가상", amount: 1000 }] }];
+  expect(notMade(log, two, now, date)).toBe(1);
+  expect(notMade(log, one, now, date)).toBe(1);
+});
+it("건수(of)가 없는 예전 기록의 차례는 「적어도 그만큼」으로만 본다: 셋 가운데 뒤엣것을 먼저 만들어도, 다시 만들어도 만든 것이 풀리지 않는다", async () => {
+  const three = payoutsOn(partsFor([1000, 1000, 1000]), date).picks, now = new Date().toISOString();
+  const made = (...nth: number[]) => nth.map((n, i) => ({ madeAt: now, payDate: date, file: `${i}.xlsx`, items: [{ sig: three[n - 1]!.sig, tradeName: "가상", amount: 1000 }] }));
+  expect(notMade(made(1, 2, 3, 2), three, now, date)).toBe(0);
+  expect(notMade(made(3, 2), three, now, date)).toBe(1);
+  expect(notMade(made(2, 3), three, now, date)).toBe(1);
 });

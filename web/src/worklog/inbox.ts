@@ -9,6 +9,7 @@
 //   briefs = 월간·연간 업무 보고의 글 초안(digest.ts). 종류와 첫날마다 하나, 새로 쓰면 바뀐다. 글과 일지 번호만 있고 금액은 없다. src = 쓸 때 본 일지의 지문(briefSource.ts): 일지가 바뀌면 다시 쓴다.
 //   projSeen = 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날. 이 기능 전의 백업에서 찾은 날만 한 번 적었고(공개 저장소에 번호를 두지 않으려고), 사이트가 업무일지에 옮긴다(projreview.ts).
 //   at = 메일을 보낸 시각 / 문서를 마지막으로 고친 시각(시간대까지 적은 ISO). 처리 시각으로 쓰므로 실제 시각만 적는다.
+import { askServer } from "../askServer";
 import { isoAddDays, seoulIso } from "../calc/util";
 import { isObj } from "../../../server/worklog.mjs";
 import { PRIVATE } from "./private";
@@ -104,7 +105,7 @@ export function mergeBrief(prev: unknown, add: unknown, source: unknown, now: st
   return { ...prev, briefs: [{ ...b, src: source.src }, ...rest].sort((x, y) => y.at.localeCompare(x.at)).slice(0, BRIEFS) };
 }
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */
-export async function readInbox(fetchFn: typeof fetch = fetch): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; briefs: Digest[]; readAt?: string } | null> {
+export async function readInbox(fetchFn: typeof fetch = askServer): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; briefs: Digest[]; readAt?: string } | null> {
   try {
     const r = await fetchFn("/api/worklog-inbox", { headers: { accept: "application/json" } });
     if (!r.ok) return null;

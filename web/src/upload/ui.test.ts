@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import { uploadFiles, type FileLike } from "./ui";
 import { makeStore, memoryBackend } from "../localstore";
 import type { Grid } from "./parse";
+import page from "../../index.html?raw";
+import uiSrc from "./ui.ts?raw";
+import checkSrc from "../report/checkSheet.ts?raw";
 
 // 읽기는 가짜로 바꿔 끼운다(칸 표를 바로 준다). 가짜 자료만 쓴다.
 const J_HEAD = ["전표일자", "전표번호", "구분", "Code", "계정과목", "차변", "대변", "거래처", "Code", "적요"];
@@ -46,5 +49,13 @@ describe("올린 것 지우기", () => {
     expect(await store.removeUpload("upload_fundplan", [{ name: "a", at: "0" }, { name: "b", at: "2" }, { name: "없음", at: "1" }])).toBe(1);
     expect(Object.keys((await store.loadUploads()).upload_fundplan!.parts)).toEqual(["a"]);
     expect(await store.removeUpload("upload_journal", [{ name: "a", at: "1" }])).toBe(0);
+  });
+});
+
+describe("받는 파일 안내(문제 분석 8-21·8-22)", () => {
+  it("읽지 못하는 .xls 는 고르는 칸에 없고, 구분은 표 머리글로 한다고 적는다", () => {
+    for (const x of [page, uiSrc, checkSrc]) expect(x).not.toMatch(/accept="[^"]*\.xls[,"]/);
+    expect(page).not.toContain("파일 이름으로 자료를 구분");
+    expect(page).toContain("표 머리글로 자료를 구분");
   });
 });

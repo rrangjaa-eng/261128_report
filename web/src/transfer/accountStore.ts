@@ -3,7 +3,7 @@
 // 다른 기기가 먼저 고쳤으면 서버가 409 + 최신본을 준다 → 그 최신본에 같은 일을 다시 적용해 보낸다.
 // 계좌 원문은 브라우저 저장소(IndexedDB 등)에 남기지 않는다. 못 보내면 화면에 알리고 메모리에만 둔다.
 import { failed } from "../failNote";
-import { inTime, whyFailed } from "../inTime";
+import { askServer, whyFailed } from "../askServer";
 import { emptyAccounts, readAccountsFile, type AccountsFile } from "./book";
 
 export interface AccountStore {
@@ -14,11 +14,10 @@ export interface AccountStore {
 }
 
 /** readOnly: 읽기 전용 보기(확장 없는 기기)면 서버에 보내지 않는다(다른 PC 계좌가 바뀌지 않게, 코덱스 검토 화면 틀 H08). */
-export function makeAccountStore(rawFetch: typeof fetch = (...a) => fetch(...a), readOnly: () => boolean = () => false): AccountStore {
-  const fetchFn = inTime(rawFetch);
+export function makeAccountStore(fetchFn: typeof fetch = askServer, readOnly: () => boolean = () => false): AccountStore {
   let file = emptyAccounts(), gen = "0", chain: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
-    const p = chain.then(run).catch((e) => { throw (e as Error)?.name === "TimeoutError" ? new Error(whyFailed(e)) : e; });
+    const p = chain.then(run).catch((e) => { const why = whyFailed(e); throw why === (e as Error)?.message ? e : new Error(why); });
     chain = p.catch(() => {});
     return p;
   };

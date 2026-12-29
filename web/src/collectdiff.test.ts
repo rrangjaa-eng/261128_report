@@ -125,7 +125,7 @@ describe("collectDiff", () => {
   });
   it("그 밖 자료는 줄 수만, 같으면 달라진 것이 없다", () => {
     expect(collectDiff(before(), before()).none).toBe(true);
-    expect(renderCollectDiff(collectDiff(before(), before()), "")).toContain("달라진 것이 없습니다");
+    expect(renderCollectDiff(collectDiff(before(), before()), "")).toContain("나머지 자료도 줄 수가 그대로");
     const a = before(); a.wehago_loans = cap("차입", [{ a: 1 }, { a: 2 }, { a: 3 }]);
     const d = collectDiff(before(), a);
     expect(d.others).toEqual([{ source: "wehago_loans", label: "위하고 차입금현황", before: 2, after: 3 }]);

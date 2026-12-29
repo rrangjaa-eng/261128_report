@@ -129,6 +129,12 @@ export function answersFor(stored: ClosingAnswers, year: number): ClosingAnswers
   return { ...pick(s, false), ...legacy, ...(s.byYear?.[String(year)] ?? {}) } as ClosingAnswers;
 }
 
+/** 맨 위에 남은 해마다 다른 답을 2026년 칸으로 옮긴 모양(뜻은 그대로). 지난 기록과 지금 답을 같은 칸끼리 견줄 때 쓴다. */
+export function yearPlaced(stored: ClosingAnswers): ClosingAnswers {
+  const s = stored as Stored, legacy = pick(s, true);
+  return (Object.keys(legacy).length ? { ...pick(s, false), byYear: { ...(s.byYear ?? {}), [LEGACY_YEAR]: { ...legacy, ...(s.byYear?.[LEGACY_YEAR] ?? {}) } } } : stored) as ClosingAnswers;
+}
+
 /** 줄을 빼고 더하는 칸(주주 등)의 답 지우기: clear 의 열쇠와 같거나, 「_」로 끝나는 열쇠로 시작하는 답을 지운다. 칸 저장·예전 파일 가져오기가 함께 쓴다. */
 export function dropCleared(answers: Record<string, unknown>, clear: readonly string[]): void {
   for (const k of Object.keys(answers)) if (clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete answers[k];
@@ -137,9 +143,7 @@ export function dropCleared(answers: Record<string, unknown>, clear: readonly st
 /** 그해 답(flat, answersFor 모양) → 저장할 답. 다른 해 답은 그대로 둔다. */
 export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknown>, year: number): ClosingAnswers {
   const s = stored as Stored;
-  const byYear = { ...(s.byYear ?? {}) };
-  const legacy = pick(s, true);
-  if (Object.keys(legacy).length && year !== LEGACY_YEAR) byYear[String(LEGACY_YEAR)] = { ...legacy, ...(byYear[String(LEGACY_YEAR)] ?? {}) };
+  const byYear = { ...((year !== LEGACY_YEAR ? (yearPlaced(stored) as Stored) : s).byYear ?? {}) };
   byYear[String(year)] = pick(flat, true);
   // 주주 줄은 모든 해가 함께 쓰므로, 지운 줄의 해별 칸(소득)이 다른 해에 이름 없는 줄로 남지 않게 함께 지운다.
   const gone = shareholderRows(answersFor(stored, year)).filter((id) => !shareholderRows(flat).includes(id)).map((id) => `sh_${id}_`);

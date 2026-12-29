@@ -48,6 +48,9 @@ export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 금액(거래처별 값은 작년 장부로 계산)", steps: ["opening"], sources: ["wehago_opening"], moved: ["wehago_opening_trade", "wehago_opening_prev", "wehago_opening_trade_prev"], every: "year", everyLabel: "해마다 1~3월", use: CEO },
 ];
 
+/** 따로 받지 않고 해가 바뀔 때 옮겨 두는 자리. */
+export const MOVED_SOURCES: ReadonlySet<string> = new Set(COLLECT_GROUPS.flatMap((g) => g.moved ?? []));
+
 export interface CollectPlanRow extends CollectGroup {
   /** 묶음 안 자료 중 가장 오래 전에 받은 시각(ISO, by "newest" 면 가장 최근). 없으면 빈칸. */
   last: string;
@@ -101,6 +104,16 @@ export function collectPlan(lastBySource: Record<string, string | undefined>, no
 /** 받을 때 된 묶음의 확장 단계 이름(표 순서). */
 export const dueSteps = (rows: CollectPlanRow[]) => rows.filter((r) => r.due).flatMap((r) => r.steps);
 
+
+/** 자료 이름과 어디서 받는지. */
+export const nameOf = (label: string): [string, string] => { const m = /^(위하고|인트라넷) (.+)$/.exec(label); return m ? [m[2]!, m[1]!] : [label, ""]; };
+
+/** 보고 전 확인표의 한 줄(사용자 카드 2026-12-29): 그 보고가 쓰는 자료 가운데 매주·매달·해마다 받는 것이 받는 주기를 넘겼을 때만. 매일 받는 자료는 「판단 보류」(calc/freshness.ts)가 본다. 없으면 "". */
+export function lateText(report: ReportId, lastBySource: Record<string, string | undefined>, now: Date = new Date()): string {
+  const late = collectPlan(lastBySource, now).filter((r) => r.due && r.every !== "day" && r.use.includes(report));
+  const days = (iso: string) => Math.round((seoulMidnight(seoulDay(now.getTime())) - seoulMidnight(seoulDay(Date.parse(iso)))) / DAY);
+  return late.length ? `받는 주기를 넘긴 자료: ${late.map((r) => `${nameOf(r.label)[0]} ${r.last ? `${days(r.last)}일 전 받음` : "아직 받지 않음"}(${r.everyLabel})`).join(", ")}` : "";
+}
 
 /** 표에 적는 「쓰는 보고」. */
 export const useText = (g: Pick<CollectGroup, "use">): string => (g.use.includes("closing") ? "결산·세금" : g.use.length === REPORTS.length ? "모든 보고" : REPORTS.filter((r) => g.use.includes(r.id)).map((r) => r.name).join(", "));

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderOverview, ALL_SOURCES } from "./view";
+import { MOVED_SOURCES } from "./collectPlan";
 import type { Summary } from "./profile";
 
 const s: Summary = {
@@ -25,8 +26,8 @@ describe("자료 살펴보기 화면", () => {
   });
   it("아직 안 모은 자료도 목록에 '아직 없음'으로 보인다", () => {
     const html = renderOverview([s]);
-    for (const label of Object.values(ALL_SOURCES)) expect(html).toContain(label);
-    expect(html.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - 1);
+    for (const [k, label] of Object.entries(ALL_SOURCES)) if (!MOVED_SOURCES.has(k)) expect(html).toContain(label);
+    expect(html.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - MOVED_SOURCES.size - 1);
   });
 });
 
@@ -84,7 +85,7 @@ describe("현황 맨 위 숫자 줄", () => {
 import { statusHtml, STATUS, stopNote } from "./view";
 // 사용자 2026-12-28 「맨 위에 자료에 설명은 한줄로 하게 해」: 쪽 제목 옆 글은 짧은 한 줄, 까닭·덧붙임은 따로(마우스를 올리면·휴대폰).
 describe("자료 제목 옆 상태 글은 한 줄", () => {
-  const err = "응답 없음", all = [STATUS.linked, STATUS.comparing, STATUS.merged, STATUS.compareFailed(err), STATUS.uploadsFailed(err), STATUS.extFailed(err, true), STATUS.extFailed(err, false), STATUS.oneNeedsNew(""), STATUS.noExt, STATUS.noLink(err), STATUS.oldExt, STATUS.notStarted(), STATUS.notStarted(err), STATUS.viewOnly("12월 28일 17:58")];
+  const err = "응답 없음", all = [STATUS.linked, STATUS.comparing, STATUS.merged, STATUS.compareFailed(err), STATUS.uploadsFailed(err), STATUS.extFailed(err, true), STATUS.extFailed(err, false), STATUS.oneNeedsNew(""), STATUS.noExt, STATUS.noLink(err), STATUS.oldExt, STATUS.notStarted(), STATUS.notStarted(err), STATUS.viewOnly("12월 28일 17:58"), STATUS.viewFailed(err)];
   it("보이는 글은 60자를 넘지 않고 줄을 나누지 않는다", () => {
     expect(all.filter((x) => x.line.length > 60 || /\n|<br/.test(x.line)).map((x) => x.line)).toEqual([]);
     const h = statusHtml(STATUS.viewOnly("12월 28일 17:58"));
@@ -119,5 +120,16 @@ describe("자료 기준 시각", () => {
     const f = homeFigures([sum("wehago_card", "2026-12-11T00:00:00Z")], null);
     expect(f.coreAt).toBe("2026-12-11T00:00:00Z");
     expect(f.core.every((c) => c.at === "")).toBe(true);
+  });
+});
+
+describe("따로 받지 않는 자료(문제 분석 8-19)", () => {
+  it("해가 바뀔 때 옮겨 두는 자리는 있을 때만 센다", () => {
+    const one = (source: string): Summary => ({ ...s, source });
+    const kinds = Object.keys(ALL_SOURCES), moved = [...MOVED_SOURCES];
+    const now = homeFigures(kinds.filter((k) => !moved.includes(k)).map(one), null);
+    expect([now.have, now.total]).toEqual([kinds.length - 3, kinds.length - 3]);
+    const later = homeFigures(kinds.filter((k) => k !== "wehago_opening_trade").map(one), null);
+    expect([later.have, later.total]).toEqual([kinds.length - 1, kinds.length - 1]);
   });
 });

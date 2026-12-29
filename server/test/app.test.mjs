@@ -5,7 +5,10 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeHandler } from "../app.mjs";
+import { makeTransferMade } from "../transfer-made.mjs";
 import { MAX_BYTES } from "../cloudsave.mjs";
+import { WORKLOG_MAX } from "../worklog.mjs";
+import { gzipSync } from "node:zlib";
 
 let dir, server, base, lawCalls = [];
 const law = async (q) => { lawCalls.push(q); return { status: 200, law: q.law, jo: q.jo, sub: q.sub, text: "가짜 조문" }; };
@@ -32,7 +35,14 @@ describe("서버", () => {
     expect(await r.text()).toContain("hi");
     expect(r.headers.get("x-frame-options")).toBe("DENY");
   });
-  it("/api/me 는 로그인 계정을 준다", async () => { expect(await (await get("/api/me")).json()).toEqual({ email: "me@example.com" }); });
+  it("/api/me 는 로그인 계정을 준다", async () => { expect(await (await get("/api/me")).json()).toEqual({ email: "me@example.com", build: "" }); });
+  it("/api/me 는 지금 올라가 있는 화면의 판도 준다(켜 둔 창이 새 판을 알게)", async () => {
+    const d = await mkdtemp(join(tmpdir(), "build-"));
+    await writeFile(join(d, "index.html"), '<script type="module" crossorigin src="/assets/index-B7scXBJg.js"></script>');
+    const s = createServer(makeHandler({ check, root: d })); await new Promise((r) => s.listen(0, r));
+    try { expect((await (await fetch(`http://127.0.0.1:${s.address().port}/api/me`, { headers: { "x-test": "me" } })).json()).build).toBe("/assets/index-B7scXBJg.js"); }
+    finally { s.close(); await rm(d, { recursive: true }); }
+  });
   it("폴더 밖 파일은 못 읽는다", async () => { expect((await get("/..%2f..%2fetc%2fpasswd")).status).toBe(404); });
   it("POST 는 받지 않는다", async () => {
     expect((await fetch(base + "/", { method: "POST", headers: { "x-test": "me" } })).status).toBe(405);
@@ -160,6 +170,18 @@ describe("/api/worklog", () => {
     expect(puts).toEqual([["{\"a\":1}", "0"]]);
     expect((await fetch(url, { method: "DELETE", headers: h })).status).toBe(405);
   });
+  it("압축해 보낸 본문은 풀어서 저장하고, 풀어서 한도를 넘거나 깨진 것은 받지 않는다", async () => {
+    const h = { "x-test": "me", "x-worklog-generation": "3", "x-report-save": "1", "x-worklog-format": String(WORKLOG_FORMAT), "x-report-gzip": "1" }, n = puts.length;
+    expect((await fetch(url, { method: "PUT", headers: h, body: gzipSync('{"b":"가"}') })).status).toBe(200);
+    expect(puts.at(-1)).toEqual(['{"b":"가"}', "3"]);
+    expect((await fetch(url, { method: "PUT", headers: h, body: gzipSync(Buffer.alloc(WORKLOG_MAX + 1, 32)) })).status).toBe(413);
+    expect((await fetch(url, { method: "PUT", headers: h, body: "깨진 글" })).status).toBe(400);
+    expect(puts).toHaveLength(n + 1);
+  });
+  it("일지는 압축해 준다(받을 수 있다고 한 때만)", async () => {
+    expect((await fetch(url, { headers: { "x-test": "me", "accept-encoding": "gzip" } })).headers.get("content-encoding")).toBe("gzip");
+    expect((await fetch(url, { headers: { "x-test": "me", "accept-encoding": "identity" } })).headers.get("content-encoding")).toBeNull();
+  });
   it("배포 전에 열어 둔 창은 읽기만 한다: 저장 꼴이 옛것이면 받지 않고 새로 고침을 알린다", async () => {
     const n = puts.length, h = { "x-test": "me", "x-worklog-generation": "0", "x-report-save": "1" };
     for (const f of [{}, { "x-worklog-format": String(WORKLOG_FORMAT - 1) }, { "x-worklog-format": "x" }]) {
@@ -213,6 +235,36 @@ describe("/api/accounts", () => {
     const r = await fetch(`http://127.0.0.1:${s2.address().port}/api/accounts`, { headers: { "x-test": "me" } });
     s2.close();
     expect(r.status).toBe(503);
+  });
+});
+
+describe("/api/transfer-made(만든 이체 파일을 먼저 잡기)", () => {
+  it("판 번호가 어긋나면 지금 기록을 돌려주고, 모양이 틀리면 받지 않는다", async () => {
+    let text = null, gen = 0;
+    const fetchFn = async (u, o = {}) => {
+      if (u.includes("history")) return new Response("{}");
+      if (o.method !== "POST") return text === null ? new Response("", { status: 404 }) : new Response(text, { headers: { "x-goog-generation": String(gen) } });
+      if (new URL(u).searchParams.get("ifGenerationMatch") !== String(gen)) return new Response("", { status: 412 });
+      text = o.body; gen++;
+      return new Response(JSON.stringify({ generation: String(gen) }));
+    };
+    const srv = createServer(makeHandler({ check, root: dir, transferMade: makeTransferMade({ bucket: "b", token: async () => "t", fetchFn }) }));
+    await new Promise((r) => srv.listen(0, r));
+    const url = `http://127.0.0.1:${srv.address().port}/api/transfer-made`;
+    const put = (body, g) => fetch(url, { method: "PUT", headers: { "x-test": "me", "x-report-save": "1", "x-store-generation": g }, body: JSON.stringify(body) });
+    const e = (file) => ({ madeAt: "2026-12-29T00:00:00.000Z", payDate: "20270101", file, items: [{ sig: "s@1", tradeName: "가상", amount: 1 }] });
+    expect((await fetch(url)).status).toBe(403);
+    expect((await put({ version: 1, log: [e("a")] }, "0")).status).toBe(200);
+    const late = await put({ version: 1, log: [e("b")] }, "0");
+    expect(late.status).toBe(409);
+    expect((await late.json()).data.log.map((x) => x.file)).toEqual(["a"]);
+    expect((await put({ version: 1, log: [{ file: "c" }] }, "1")).status).toBe(400);
+    // 모르는 칸(계좌번호 등)이나 읽히지 않는 지급이 섞이면 원문 그대로 남기지 않게 받지 않는다.
+    const odd = e("d");
+    expect((await put({ version: 1, log: [{ ...odd, items: [{ ...odd.items[0], number: "1" }] }] }, "1")).status).toBe(400);
+    expect((await put({ version: 1, log: [{ ...odd, items: [...odd.items, { sig: 1 }] }] }, "1")).status).toBe(400);
+    expect((await put({ version: 1, log: [{ ...e("d"), making: true }] }, "1")).status).toBe(200);
+    srv.close();
   });
 });
 

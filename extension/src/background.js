@@ -3,6 +3,7 @@
 import { SOURCES, replacedSource } from "./lib.js";
 import { makeCollector } from "./collect.js";
 import { checkRestore } from "./restore-lib.js";
+import { COLLECT_LOG, NOTICE_ICON, runNotice } from "./runlog.js";
 import { otherCompany, COMPANY_KEY } from "./auto-lib.js";
 import { mergeSources } from "../../server/source-merge.mjs";
 import { isObj } from "../../server/worklog.mjs";
@@ -42,7 +43,7 @@ async function saveNow(source, key, rows) {
   const all = await load();
   const s = all[source] || { label: SOURCES[source].label, parts: {} };
   s.parts[key] = { at: new Date().toISOString(), rows };
-  // 통째로 다시 받는 경우처럼 평소 조회로 되찾은 조각도 삭제 목록에서 뺀다.
+  // 통째로 다시 받는 경우처럼 같은 자리를 다시 받아 되찾은 조각도 삭제 목록에서 뺀다.
   if (s.removed && Object.hasOwn(s.removed, key)) {
     delete s.removed[key];
     if (!Object.keys(s.removed).length) delete s.removed;
@@ -70,6 +71,10 @@ function replaceSources(bySource) {
 const collector = makeCollector({ replaceSources: (bySource) => {
   if (collector.status().stopping) throw new Error("수집 중단");
   return replaceSources(bySource);
+}, onDone: (steps) => {
+  // 끝남·실패를 컴퓨터 알림으로(0.11.47). 알림이 꺼져 있으면 아무 일도 없다: 같은 내용이 자료 화면과 확장 창에 남는다.
+  const n = runNotice(steps);
+  if (n) chrome.notifications?.create("collect", { type: "basic", iconUrl: NOTICE_ICON, ...n });
 } });
 
 // 기억한 위하고 회사 번호는 메모리에 두고(시작 때 읽고, 바뀌면 고침) 받은 응답을 예전처럼 바로 넘긴다.
@@ -88,13 +93,9 @@ function onCaptured(m, sender, reply) {
   if (cnoError) { reply({ ok: false, error: cnoNote() }); return false; }
   if (otherCompany(savedCno, m)) { reply({ ok: false, skipped: "다른 회사" }); return false; }
   if (collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
-  // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 연 화면의 다른 조건 목록이 섞이지 않게.
-  if (/^wehago_opening/.test(m.source || "") && !m.auto) { reply({ ok: true }); return false; }
-  // 신용카드도 「지금 모으기」가 받은 것만 둔다(0.11.2). 모으기 창에서 온 것은 위 intercept 가 이미 받았다.
-  if (m.source === "wehago_card") { reply({ ok: true }); return false; }
-  // 인트라넷 목록도 「지금 모으기」가 끝까지 받은 것만 둔다(0.11.35, 2026-12-23): 본인이 검색하거나 쪽을 넘겨 본 화면은 조건이 주소에 안 남아
-  // 모아 둔 목록의 같은 쪽을 덮었고, 그만큼 프로젝트·지급요청이 빠졌다.
-  if (/^intranet_(projects|payments)$/.test(m.source || "")) { reply({ ok: true, skipped: "직접 본 목록" }); return false; }
+  // 본인이 직접 연 화면은 지급 요청서 보기만 저장한다(요청마다 따로 두어 섞이지 않음). 그 밖은 「지금 모으기」가 끝까지 받은 것만 둔다:
+  // 거래처를 골라 보거나 기간을 좁힌 조회, 쪽만 넘겨 본 목록이 모아 둔 자료에 섞이거나 같은 자리를 덮었다(0.9.7·0.11.2·0.11.35 에 자료마다 막던 것을 0.11.47 에 한 규칙으로).
+  if (m.source !== "intranet_payment_details") { reply({ ok: true, skipped: "직접 본 화면" }); return false; }
   if (m.rows?.length) { save(m.source, m.key, m.rows).then(() => { saveOk(); reply({ ok: true }); }, (e) => reply({ ok: false, error: saveFailed(e) })); return true; }
   reply({ ok: true });
   return false;
@@ -115,7 +116,7 @@ function fillFromCloud(captures) {
 }
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  // 위하고 회사 확인(0.11.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「지금 모으기」든 평소 조회든 버린다.
+  // 위하고 회사 확인(0.11.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「지금 모으기」든 직접 연 화면이든 버린다.
   if (m?.type === "captured" && sender.tab) {
     const generation = clearGeneration;
     const capture = () => generation === clearGeneration ? onCaptured(m, sender, reply) : reply({ ok: false, skipped: "자료 지움" });
@@ -127,12 +128,14 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "forgetCompany") { chrome.storage.local.remove(COMPANY_KEY).then(() => reply({ ok: true })); return true; }
   if (m?.type === "cardStep" && sender.tab) { collector.cardStep(sender.tab.id, m.t); return false; }
   if (m?.type === "isCollectTab") { reply({ yes: !!(sender.tab && collector.isCollectTab(sender.tab.id)) }); return false; }
-  if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }
+  if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, at: s.at || Object.values(s.parts).map((p) => p.at || "").sort().at(-1) || "", rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }
+  if (m?.type === "lastRun") { collector.report().then(reply, (e) => reply({ steps: [], last: {}, error: String(e?.message || e) })); return true; }
   if (m?.type === "clear") {
     clearGeneration++;
     collector.stop();
     // 저장 중이던 작업이 끝난 뒤 자료와 변경 번호를 한 번에 바꾼다.
-    const job = queue.then(() => chrome.storage.local.set({ [STORE]: {}, [REV]: Date.now() }));
+    const job = queue.then(() => chrome.storage.local.set({ [STORE]: {}, [REV]: Date.now(), [COLLECT_LOG]: { run: null, last: {} } }));
+    collector.forget();
     queue = job.catch(() => {});
     job.then(() => reply({ ok: true }), e => reply({ ok: false, error: saveFailed(e) }));
     return true;
@@ -147,14 +150,14 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   // 기억한 회사 번호를 못 읽으면 응답을 받지 않으므로 모으기도 시작하지 않고 까닭을 답한다(단계마다 시간 초과로 끝나지 않게, 사후 검토 2026-12-17).
   if (m?.type === "collect") {
     const generation = clearGeneration;
-    readCno().then(() => reply(generation !== clearGeneration ? { ok: false, error: "자료 지움" } : cnoError ? { ok: false, error: cnoNote() } : { ok: true, started: collector.start(m.only) }));
+    readCno().then(() => reply(generation !== clearGeneration ? { ok: false, error: "자료 지움" } : cnoError ? { ok: false, error: cnoNote() } : { ok: true, started: collector.start(m.only, m.asked) }));
     return true;
   }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.
   if (m?.type === "law") { lawForOc(m.oc)({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "조문 받기 실패" })); return true; }
   if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }
   if (m?.type === "stop") { reply({ ok: true, stopping: collector.stop() }); return false; }   // 수집 중단(0.11.5)
-  if (m?.type === "status") { reply({ ok: true, ...collector.status() }); return false; }
+  if (m?.type === "status") { collector.report().then((r) => reply({ ok: true, ...r }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }
   if (m?.type === "merge") { fillFromCloud(m.captures).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 클라우드 최신본의 늦은 조각 채우기(0.11.39)
   if (m?.type === "restore") { const c = checkRestore(m.captures); if (!c.ok) { reply(c); return false; } const job = queue.then(() => chrome.storage.local.set({ [STORE]: c.captures, [REV]: Date.now() })); queue = job.catch(() => {}); job.then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 백업에서 되살리기: 저장 줄에 서서 통째로 바꾼다
   return false;

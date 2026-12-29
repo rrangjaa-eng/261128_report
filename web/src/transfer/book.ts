@@ -111,6 +111,17 @@ export function removeAccount(f: AccountsFile, id: string, now: string): Account
   return { version: 1, accounts: next };
 }
 
+/** 방금 지운 계좌를 되돌린다(지운 직후 「되돌리기」, 문제 분석 3-3). 기본이던 계좌는, 지울 때 저절로 물려받은 계좌가 아직 기본일 때만 다시 기본으로: 그 사이 다른 기기가 정한 기본은 덮지 않는다. */
+export function reviveAccount(f: AccountsFile, was: SavedAccount, now: string): AccountsFile {
+  const gone = f.accounts.find((a) => a.id === was.id);
+  if (!gone?.deleted) return f;
+  const k = tradeKey(gone.code), mates = live(f).filter((a) => tradeKey(a.code) === k), main = mates.find((a) => a.main);
+  if (mates.some((a) => a.bank === gone.bank && a.number === gone.number && a.holder === gone.holder)) throw new AccountChanged("지운 뒤 같은 계좌를 다시 넣어 두어 되돌리지 않았습니다.");
+  const { deleted: _off, ...rest } = gone;
+  const back = { version: 1 as const, accounts: f.accounts.map((a) => (a === gone ? { ...rest, updatedAt: now } : a)) };
+  return !main || (was.main && main.updatedAt === gone.updatedAt) ? setMain(back, was.id, now) : back;
+}
+
 /** 예전 거래처계좌.csv(readAccountBook 결과) 가져오기. 이미 계좌가 있는 거래처코드는 건너뛴다. */
 export function importBook(f: AccountsFile, book: AccountBook, now: string): { file: AccountsFile; added: number; skipped: number } {
   const have = new Set(live(f).map((a) => tradeKey(a.code)));

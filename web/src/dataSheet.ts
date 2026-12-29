@@ -2,12 +2,13 @@
 // 줄마다 마지막 받은 때 · 다음 받을 날 · 쓰는 보고 · 맞춰 본 결과. 받을 때가 됐거나 맞지 않는 줄만 노랑.
 // 새 셈·새 판단 없음: 받을 때는 collectPlan.ts, 맞춰 본 결과는 점검(본인 확인표 model.checks)과 카드 확정 대기를 그 자료의 줄에 붙인 것.
 import { say, linesOf } from "./calc/how";
-import { collectPlan, bundleGroups, bundleSteps, dueSteps, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
+import { collectPlan, bundleGroups, bundleSteps, dueSteps, nameOf, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
+import { groupMiss, type LastTries, type Miss } from "./collectRun";
 import { failedChecks, insideOf, openFails } from "./calc/advice";
 import { cnt } from "./calc/money";
 import { CHECK_STATE } from "./checkState";
 import { josa } from "./calc/str";
-import { mdKo } from "./calc/util";
+import { mdKo, seoulIso } from "./calc/util";
 import { AUTO_DONE, WATCHING } from "./report/checkActs";
 import { groupOf } from "./report/checkEvidence";
 import { chkRef, esc } from "./report/format";
@@ -23,6 +24,8 @@ export interface DataInput {
   /** 장부에 아직 없는 카드 건수. null = 카드 자료가 없어 견주지 못함. */
   cards: number | null;
   now?: number;
+  /** 단계마다 마지막으로 받아 본 결과(확장 기록). 못 받은 것이 있으면 그 줄에 적는다. */
+  last?: LastTries;
   /** 자료별 한 줄(엑셀 분개장을 계산에 쓴 달 등). */
   notes?: Record<string, string>;
 }
@@ -30,7 +33,6 @@ export interface DataInput {
 const COLS = 6;
 const WHEN: Record<Every, string> = { day: "매일", week: "매주", month: "매달", year: "해마다" };
 /** 「위하고 자금계획」 → 자금계획 · 위하고 */
-const nameOf = (label: string): [string, string] => { const m = /^(위하고|인트라넷) (.+)$/.exec(label); return m ? [m[2]!, m[1]!] : [label, ""]; };
 const td = (l: string, html: string) => `<td class="d" data-l="${l}">${html}</td>`;
 const names = (xs: readonly Check[]) => xs.slice(0, 2).map((c) => c.label ?? c.title).join(", ") + (xs.length > 2 ? ` 외 ${cnt(xs.length - 2)}개` : "");
 const of = (xs: readonly Check[], s: Check["status"]) => xs.filter((c) => c.status === s);
@@ -46,15 +48,22 @@ function result(xs: readonly Check[], any: boolean, cards?: number | null): { ne
   return { need: false, html: xs.length ? "모두 맞음" : cards === 0 ? "장부에 없는 카드 없음" : `<span class="meta">${none}</span>` };
 }
 
+const MISS: Record<string, string> = { "못 함": "받지 못함", "일부 못 함": "일부만 받음" };
+/** 마지막에 못 받은 것 한 줄: 「12월 8일 09:40에 받지 못함」. 하나라도 통째로 못 받았으면 그 말로, 때는 가장 늦은 것. */
+const missLine = (xs: readonly Miss[]) => (xs.length ? `<b>${esc(when(xs.map((x) => x.at).sort().at(-1)!))}에 ${MISS[xs.some((x) => x.state === "못 함") ? "못 함" : "일부 못 함"]}</b><br>` : "");
+/** 확인한 날과 첫 자료(작년 분개장)를 받은 날이 다르면 그 날도 적는다: 시산표가 그대로면 분개장은 다시 받지 않는다. */
+const olderFirst = (r: CollectPlanRow, first: string | undefined) => (r.by === "newest" && first && r.last && seoulIso(Date.parse(first)) !== seoulIso(Date.parse(r.last)) ? sub(`분개장은 ${mdKo(seoulIso(Date.parse(first)))} 것`) : "");
+
 /** 펼친 칸: 맞춰 본 것(누르면 그 점검) · 받은 기록. */
-function detail(xs: readonly Check[], cards: number, got: readonly { label: string; s?: Summary }[], note: string): string {
+function detail(xs: readonly Check[], cards: number, got: readonly { label: string; s?: Summary }[], note: string, miss: readonly Miss[] = []): string {
   const order = { fail: 0, unknown: 1, ok: 2 }, failed = failedChecks(xs);
   const checks = [...xs].sort((a, b) => order[a.status] - order[b.status]).map((c) => { const inside = insideOf(c, failed); return `<tr><td><a href="#own/${chkRef(c.title)}">${esc(c.label ?? c.title)}</a></td><td>${inside ? `「${esc(inside)}」에 포함` : c.status === "fail" ? `<b>${CHECK_STATE.fail}</b>` : CHECK_STATE[c.status]}</td></tr>`; });
   if (cards) checks.unshift(`<tr><td><a href="#own/cardwait">장부에 아직 없는 카드</a></td><td><b>${cnt(cards)}건</b></td></tr>`);
   const left = checks.length ? `<div><h3>맞춰 본 것</h3><table><thead><tr><th>점검</th><th>결과</th></tr></thead><tbody>${checks.join("")}</tbody></table></div>` : "";
   const right = got.length ? `<div><h3>받은 기록</h3><table><thead><tr><th>자료</th><th>받은 때</th><th>기간</th><th class="n">줄 수</th></tr></thead><tbody>${got.map(({ label, s }) =>
     `<tr><td>${esc(label)}</td><td>${s ? esc(when(s.updatedAt)) : "아직 없음"}</td><td>${s?.dateRange ? `${esc(s.dateRange.from)} ~ ${esc(s.dateRange.to)}` : "—"}</td><td class="n">${s ? cnt(s.rows) : "—"}</td></tr>`).join("")}</tbody></table>${note ? `<p class="meta">${say(note)}</p>` : ""}</div>` : "";
-  return left && right ? `<div class="cs-two">${left}${right}</div>` : left || right;
+  const why = miss.length ? `<h3>받지 못한 까닭</h3><table class="miss-t"><thead><tr><th>단계</th><th>때</th><th>결과</th><th>까닭</th></tr></thead><tbody>${miss.map((m) => `<tr><td>${esc(m.label || "이 자료")}</td><td>${esc(when(m.at))}</td><td>${MISS[m.state] ?? esc(m.state)}</td><td>${esc(m.note)}</td></tr>`).join("")}</tbody></table>` : "";
+  return why + (left && right ? `<div class="cs-two">${left}${right}</div>` : left || right);
 }
 
 /** 머리 한 줄: 주간 보고에 쓸 자료부터, 그 밖에 받을 것, 맞춰 본 결과. */
@@ -69,17 +78,17 @@ function lead(due: readonly CollectPlanRow[], checks: readonly Check[], cards: n
   };
 }
 
-export function renderData({ summaries, checks, cards, now = Date.now(), notes = {} }: DataInput): string {
+export function renderData({ summaries, checks, cards, now = Date.now(), notes = {}, last }: DataInput): string {
   const by = new Map(summaries.map((x) => [x.source, x])), any = checks.length > 0;
   const plan = collectPlan(Object.fromEntries(summaries.map((x) => [x.source, x.updatedAt])), new Date(now)), due = plan.filter((r) => r.due);
   const at = new Map<string | null, Check[]>();
   for (const c of checks) if (!c.title.startsWith(AUTO_DONE) && !c.title.startsWith(WATCHING)) { const k = groupOf(c.title); at.set(k, [...(at.get(k) ?? []), c]); }
 
   const row = (r: CollectPlanRow): string => {
-    const [name, from] = nameOf(r.label), xs = at.get(r.key) ?? [], card = r.key === "card" ? cards : undefined, res = result(xs, any, card);
+    const [name, from] = nameOf(r.label), xs = at.get(r.key) ?? [], card = r.key === "card" ? cards : undefined, res = result(xs, any, card), miss = groupMiss(r.steps, last, r.last);
     const got = [...r.sources.map((k) => ({ label: ALL_SOURCES[k]!, s: by.get(k) })), ...(r.moved ?? []).filter((k) => by.has(k)).map((k) => ({ label: ALL_SOURCES[k]!, s: by.get(k) }))];
-    return pair(r.key, `<td>${caret(esc(name), r.key)}${sub(from)}</td>${td("마지막 받은 때", r.last ? esc(when(r.last)) : "아직 없음")}${td("다음 받을 날", r.due ? "<b>받을 때</b>" : esc(mdKo(r.next)))}${td("쓰는 보고", useText(r))}<td class="wy">${res.html}</td><td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td>`,
-      COLS, detail(xs, card ?? 0, got, r.sub ? `${r.sub}. 받는 주기(추천) ${r.everyLabel}.` : `받는 주기(추천) ${r.everyLabel}.`), "", `kid${r.due || res.need ? " nd" : ""}`);
+    return pair(r.key, `<td>${caret(esc(name), r.key)}${sub(from)}</td>${td("마지막 받은 때", r.last ? esc(when(r.last)) + olderFirst(r, by.get(r.sources[0]!)?.updatedAt) : "아직 없음")}${td("다음 받을 날", r.due ? "<b>받을 때</b>" : esc(mdKo(r.next)))}${td("쓰는 보고", useText(r))}<td class="wy">${missLine(miss)}${res.html}</td><td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td>`,
+      COLS, detail(xs, card ?? 0, got, r.sub ? `${r.sub}. 받는 주기(추천) ${r.everyLabel}.` : `받는 주기(추천) ${r.everyLabel}.`, miss), "", `kid${r.due || miss.length || res.need ? " nd" : ""}`);
   };
   const head = (label: string, act = "", note = "") => `<tr class="sum"><td>${label}</td><td colspan="${COLS - 2}" class="d">${note}</td><td class="act">${act}</td></tr>`;
   const bundle = (every: Every) => { const b = BUNDLES.find((x) => x.every === every); if (!b) return "";

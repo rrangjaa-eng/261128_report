@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { COLLECT_GROUPS, collectPlan, dueSteps, bundleSteps, isOldData } from "./collectPlan";
+import { COLLECT_GROUPS, collectPlan, dueSteps, bundleSteps, isOldData, lateText } from "./collectPlan";
 import { ALL_SOURCES } from "./view";
 
 // 서울 시각으로 만든 순간(UTC+9)
@@ -90,5 +90,20 @@ describe("오래된 자료 = 서울 날짜가 바뀌면(사용자 카드 2026-12
     expect(isOldData("2026-12-05T15:00:00Z", now)).toBe(false);    // 서울 12-06 00:00
     expect(isOldData("2026-12-04T16:00:00Z", Date.parse("2026-12-05T14:00:00Z"))).toBe(false);   // 22시간 지났어도 같은 서울 날(12-05)
     expect(isOldData("", now)).toBe(false);
+  });
+});
+
+describe("받는 주기를 넘긴 자료 한 줄(사용자 카드 2026-12-29)", () => {
+  const now = new Date("2026-12-29T03:00:00Z"), fresh = "2026-12-29T00:00:00Z";
+  const all = (over: Record<string, string | undefined>) => ({ ...Object.fromEntries(COLLECT_GROUPS.flatMap((g) => g.sources).map((s) => [s, fresh])), ...over });
+  it("매주·매달·해마다 받는 자료만, 그 보고가 쓰는 것만, 며칠 전에 받았는지", () => {
+    expect(lateText("week", all({}), now)).toBe("");
+    expect(lateText("week", all({ wehago_journal: "2026-12-01T00:00:00Z", wehago_card: "2026-12-08T00:00:00Z", wehago_loans: "2026-11-20T00:00:00Z", wehago_fixed_assets: "2026-01-01T00:00:00Z" }), now))
+      .toBe("받는 주기를 넘긴 자료: 신용카드(카드사 매입) 21일 전 받음(매주), 차입금현황 39일 전 받음(매달)");
+  });
+  it("주기 안이면 말하지 않고, 다 받지 않은 자료는 그렇게 적는다", () => {
+    expect(lateText("week", all({ wehago_card: "2026-12-23T00:00:00Z" }), now)).toBe("");
+    expect(lateText("month", all({ intranet_projects_next: undefined }), now)).toBe("받는 주기를 넘긴 자료: 프로젝트 목록(내년) 아직 받지 않음(매주)");
+    expect(lateText("week", all({ intranet_projects_next: undefined }), now)).toBe("");
   });
 });

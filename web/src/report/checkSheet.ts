@@ -28,7 +28,7 @@ function actsOf(r: Row, cls: string): string[] {
   const s = (k: string) => esc(String(r[k] ?? "")), [kind = "", ...k] = String(r._fix ?? r._undo ?? "").split("|"), key = esc(k.join("|")), pri = cls === "link-btn" ? `${cls} pri` : cls;
   return [
     r._undo ? `<button type="button" class="${cls}" data-undo="${esc(kind)}" data-key="${key}">되돌리기</button>` : r._fix ? `<button type="button" class="${pri}" data-fix="${esc(kind)}" data-key="${key}">${isFixKind(kind) ? FIX_NAMES[kind].act : "수정"}</button>` : "",
-    r._upload ? `<label class="${pri}">파일 업로드<input type="file" hidden multiple accept=".xlsx,.xls,.csv" data-upload="${s("_upload")}"></label>` : "",
+    r._upload ? `<label class="${pri}">파일 업로드<input type="file" hidden multiple accept=".xlsx,.csv" data-upload="${s("_upload")}"></label>` : "",
     r._collect ? `<button type="button" class="${pri}" data-collect="1">지금 모으기</button>` : "",
     r._seen ? `<button type="button" class="${cls}" data-seen="${s("_seen")}" data-sig="${s("_sig")}">확인함</button>` : "",
     r._reopen ? `<button type="button" class="${cls}" data-seen="${s("_reopen")}" data-sig="${REOPENED}">다시 열기</button>` : "",

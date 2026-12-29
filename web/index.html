@@ -12,7 +12,7 @@
   <header class="topbar">
     <nav class="menu" id="menu" aria-label="메뉴"></nav>
     <div class="top-rt">
-      <a class="newprob" id="newprob" href="#data/checks" hidden></a><a class="newprob" id="cloudfail" href="#data/sources" hidden>클라우드<span class="wide"> 저장</span> 실패</a>
+      <a class="newprob" id="newprob" href="#data/checks" hidden></a><a class="newprob" id="cloudfail" href="#data/sources" hidden>클라우드<span class="wide"> 저장</span> 실패</a><button type="button" class="newprob ok" id="newbuild" title="적던 글을 저장한 뒤 누르세요. 새로고침해야 고친 계산으로 보입니다." hidden>새 판<span class="wide">이 있습니다</span> · 새로고침</button>
       <div class="find" role="search">
         <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트·거래처·화면 찾기" autocomplete="off" aria-label="통합 검색" aria-controls="find-list" aria-expanded="false">
         <kbd class="find-key" aria-hidden="true">/</kbd>
@@ -26,19 +26,19 @@
     <div class="page" id="page-today">
       <div class="page-head"><h1></h1><span class="meta" id="today-meta"><span id="today-date"></span></span><div class="seg menu-seg no-print" role="group"></div></div>
       <div id="wl-alert"></div>
-      <div class="pane" data-pane="sum"><div id="check-week"></div></div>
-      <div class="pane" data-pane="month" hidden><div id="check-month"></div></div>
-      <div class="pane" data-pane="todo" hidden><div class="home-main"><div data-own="todo"><div id="own"></div></div><div id="today-list"></div></div></div>
+      <div class="pane" data-pane="sum"><div id="check-week" class="wait"></div></div>
+      <div class="pane" data-pane="month" hidden><div id="check-month" class="wait"></div></div>
+      <div class="pane" data-pane="todo" hidden><div class="home-main"><div data-own="todo"><div id="own" class="wait"></div></div><div id="today-list" class="wait"></div></div></div>
     </div>
     <div class="page" id="page-log" hidden>
       <div class="page-head"><h1></h1><span class="meta">어느 화면에서든 위 「+ 일지 작성」(J 키)로 바로 적습니다</span></div>
-      <div class="pane"><div id="worklog"></div></div>
+      <div class="pane"><div id="worklog" class="wait"></div></div>
     </div>
     <div class="page" id="page-money" hidden>
       <div class="page-head"><h1></h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group"></div></div>
       <div class="pane" data-pane="cash" data-own="cash"></div>
-      <div class="pane" data-pane="pchg" hidden><div id="pchg"></div></div>
-      <div class="pane" data-pane="pay" hidden><div id="transfer"></div></div>
+      <div class="pane" data-pane="pchg" hidden><div id="pchg" class="wait"></div></div>
+      <div class="pane" data-pane="pay" hidden><div id="transfer" class="wait"></div></div>
       <div class="pane" data-pane="in" data-own="in" hidden></div>
       <div class="pane" data-pane="req" data-own="req" hidden></div>
     </div>
@@ -47,27 +47,27 @@
       <div class="pane" data-pane="pl" data-own="pl"></div>
       <div class="pane" data-pane="proj" data-own="proj" hidden></div>
       <div class="pane" data-pane="clients" data-own="client" hidden></div>
-      <div class="pane" data-pane="cost" hidden><div id="cost"></div></div>
+      <div class="pane" data-pane="cost" hidden><div id="cost" class="wait"></div></div>
     </div>
     <div class="page" id="page-watch" hidden>
       <div class="page-head"><h1></h1><div class="seg menu-seg no-print" role="group"></div><button type="button" class="btn sm no-print" data-print-pick>인쇄</button></div>
-      <div id="watch"></div>
+      <div id="watch" class="wait"></div>
     </div>
     <div class="page" id="page-reports" hidden>
       <div class="page-head"><h1></h1><span class="meta">대표 보고·경영관리 보고·업무 보고를 한곳에서</span><div class="seg menu-seg no-print" role="group"></div></div>
-      <div id="report-list"></div>
+      <div id="report-list" class="wait"></div>
       <div class="pane" data-pane="list"></div>
-      <div class="pane" data-pane="report" hidden><div id="report"></div></div>
-      <div class="pane" data-pane="mgmt" hidden><div id="mgmt"></div></div>
+      <div class="pane" data-pane="report" hidden><div id="report" class="wait"></div></div>
+      <div class="pane" data-pane="mgmt" hidden><div id="mgmt" class="wait"></div></div>
     </div>
     <div class="page" id="page-closing" hidden>
       <div class="page-head"><h1></h1><span class="meta" id="closing-meta"></span><div class="seg menu-seg no-print" role="group"></div><button type="button" class="btn sm no-print" data-print-pick>인쇄</button></div>
-      <div class="pane"><div id="closing"></div></div>
+      <div class="pane"><div id="closing" class="wait"></div></div>
     </div>
     <div class="page" id="page-data" hidden>
       <div class="page-head"><h1></h1><span class="meta" id="status">확장 프로그램 확인 중…</span><button type="button" class="btn sm" id="collect" disabled>자료 수집</button><button type="button" class="btn sm" id="collect-stop" hidden>수집 중단</button><div class="seg menu-seg no-print" role="group"></div></div>
       <div id="run"></div>
-      <div class="pane" data-pane="sources"><div id="collectdiff"></div><div id="sources"></div><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 반영합니다 · <label class="lnk">파일 선택<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div class="src-foot"><p class="status" id="cloud"></p><div class="status data-foot no-print"><span id="data-foot"></span><span id="who"></span><button type="button" class="link-btn" id="changes-open">변경 사항</button></div><div class="status" id="extget"><b>확장 다운로드</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 다운로드</a>
+      <div class="pane" data-pane="sources"><div id="collectdiff"></div><div id="sources" class="wait"></div><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 표 머리글로 자료를 구분해 반영합니다 · <label class="lnk">파일 선택<input type="file" multiple accept=".xlsx,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div class="src-foot"><p class="status" id="cloud"></p><div class="status data-foot no-print"><span id="data-foot"></span><span id="who"></span><button type="button" class="link-btn" id="changes-open">변경 사항</button></div><div class="status" id="extget"><b>확장 다운로드</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 다운로드</a>
         <details><summary>설치·갱신 방법</summary>
           <p><b>처음 설치</b></p>
           <ol><li>내려받은 zip을 풉니다.</li><li>크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켭니다.</li><li>「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 선택하세요.</li></ol>

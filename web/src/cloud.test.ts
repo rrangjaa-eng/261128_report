@@ -21,7 +21,7 @@ describe("내 구글 클라우드에 올리기", () => {
     const real = globalThis.fetch, wait = AbortSignal.timeout;
     AbortSignal.timeout = () => wait.call(AbortSignal, 5);
     globalThis.fetch = ((_u: unknown, i?: RequestInit) => new Promise((_, no) => { if (!i?.signal) no(new Error("시간 제한 없음")); else i.signal.addEventListener("abort", () => no(i.signal!.reason)); })) as typeof fetch;
-    try { expect(await saveToCloud({ extension: ext, uploads: {}, now: new Date() })).toEqual({ ok: false, error: "오래 기다려도 답이 없음" }); }
+    try { expect(await saveToCloud({ extension: ext, uploads: {}, now: new Date() })).toEqual({ ok: false, error: "오래 기다려도 답이 없습니다" }); }
     finally { globalThis.fetch = real; AbortSignal.timeout = wait; }
   });
   it("실패는 오류로, 화면 한 줄은 자료가 PC에 있다고 알린다", async () => {
@@ -42,7 +42,7 @@ describe("읽기 전용 보기(확장이 없는 기기)", () => {
   it("올려 둔 자료를 읽어 백업 모양으로 확인한다", async () => {
     const ok = await loadCloudView(async () => ({ status: 200, text: async () => JSON.stringify(backup) }));
     expect(ok.ok && ok.backup.madeAt).toBe("2026-12-02T00:00:00.000Z");
-    expect(await loadCloudView(async () => ({ status: 404, text: async () => "" }))).toEqual({ ok: false, error: "올려 둔 자료가 없습니다" });
+    expect(await loadCloudView(async () => ({ status: 404, text: async () => "" }))).toEqual({ ok: false, none: true, error: "올려 둔 자료가 없습니다" });
     expect((await loadCloudView(async () => ({ status: 200, text: async () => "{}" }))).ok).toBe(false);
     expect((await loadCloudView(async () => { throw new Error("끊김"); })).ok).toBe(false);
   });
@@ -168,4 +168,26 @@ it("읽기 전용에서 다른 기기의 변경 시각과 올린 자료를 혼�
   expect(await b.get("uploads")).toEqual({});
   expect(await b.get("minCash")).toBeUndefined();
   expect(await disk.get("minCash")).toBe(50);
+});
+
+it("읽기 전용 보기에서 정한 값을 바꾸면 남지 않는다는 것을 알릴 수 있게 부른다(이 기기만의 값은 아님)", async () => {
+  const lost: string[] = [], b = viewBackend(memoryBackend(), (k) => lost.push(k));
+  await b.set("minCash", 1); expect(lost).toEqual([]);
+  b.viewOnly(new Map());
+  await b.set("minCash", 2); await b.set("worklogUnsent", { wl: 1 }); await b.atomic!(["teamTargets"], () => new Map([["teamTargets", {}]]));
+  expect(lost).toEqual(["minCash", "teamTargets"]);
+});
+
+it("클라우드 자료를 받기 전에도 읽기 전용이다: 이 기기 값은 읽되 바꾼 값은 남기지 않고 알리며, 올려 둔 자료가 없으면 보통 저장소로 돌아간다", async () => {
+  const lost: string[] = [], disk = memoryBackend(), b = viewBackend(disk, (k) => lost.push(k));
+  await disk.set("minCash", 1);
+  b.viewOnly(new Map());
+  expect(await b.get("minCash")).toBe(1);
+  await b.set("minCash", 2);
+  expect(lost).toEqual(["minCash"]);
+  expect(await disk.get("minCash")).toBe(1);
+  b.viewOnly(null);
+  expect(b.isView()).toBe(false);
+  await b.set("minCash", 3);
+  expect(await disk.get("minCash")).toBe(3);
 });

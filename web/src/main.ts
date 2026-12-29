@@ -7,14 +7,14 @@ import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
 import { toast } from "./toast";
 import { agoKo } from "./ago";
-import { isOldData } from "./collectPlan";
+import { isOldData, lateText } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
 import { openPrintPick } from "./printpick";
 import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, UPLOADS, type Captures } from "./localstore";
 import { journalRowsByYear, yearView } from "./calc/yearview";
-import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
+import { VIEW_ONLY, mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { mountDocsPage } from "./docs/ui";
 import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
@@ -23,19 +23,27 @@ import { mountOwn } from "./report/ownPage";
 import { mountReport, reportNav, type NeedOf } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
+import { makeClaims } from "./transfer/claims";
 import { live } from "./transfer/book";
 import { makeLiveSync } from "./liveSync";
 import { announcing } from "./otherTabs";
 import { journalWithExcel } from "./calc/excelJournal";
+import { askServer, whyFailed } from "./askServer";
+import { keepTrying } from "./keepTrying";
+import { isNewer, myBuild } from "./newBuild";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { makeCloudFresh } from "./cloudFresh";
 import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
-import { EDITS_KEY } from "./report/edits";
+import { applyPicked, compareSaved, joinPayKeys } from "./backup/compare";
+import { yearListRows } from "./calc/yearLists";
+import { costLeafNames, costPair } from "./costs/table";
+import { EDITS_KEY, editPair } from "./report/edits";
 import { moreTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
+import { afterRun, baselineOf, COLLECT_BEFORE, idleRun, readBaseline, wasCut, type Baseline } from "./collectRun";
 import { lead, needCount, payInfo, renderCheck, srcText } from "./report/readiness";
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
@@ -90,7 +98,10 @@ const fromTabs = { rev: 0, keys: new Set<string>() };
 tabLine.onmessage = (e: MessageEvent<string[]>) => { fromTabs.rev++; for (const k of e.data) fromTabs.keys.add(k); };
 const disk = announcing(indexedDbBackend(), (keys) => tabLine.postMessage(keys));
 // 직접 정한 값이 바뀔 때마다 칸별 바뀐 시각을 적고, 저장이 끝나면 본인 클라우드에 다시 올린다(화면마다 따로 부르지 않는다, backup/savedAt.ts).
-const backend = viewBackend(trackedBackend(disk, undefined, () => saveCloudAgain()));
+// 읽기 전용 보기(확장 없는 기기)에서 본인이 값을 바꾸면 남지 않는다고 바로 알린다(저절로 적는 기록은 누른 뒤가 아니라서 빠진다).
+const backend = viewBackend(trackedBackend(disk, undefined, () => saveCloudAgain()), () => {
+  if (navigator.userActivation?.isActive) setTimeout(() => toast("이 기기에서는 저장되지 않습니다. 수집 확장이 있는 PC에서 바꾸세요."), 400);   // 화면마다 띄우는 「저장했습니다」보다 뒤에
+});
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
@@ -173,10 +184,12 @@ function drawChecks() {
   paintChecks();
   own.redrawSheets(); planChg.redraw(); transfer.redraw(); costs.redraw();   // 자금·손익 화면도 같은 보고 모델을 쓴다
 }
+/** 그 보고가 쓰는 자료 가운데 받는 주기를 넘긴 것 한 줄. */
+const lateOf = (kind: "week" | "month") => (summaries.length ? lateText(kind, Object.fromEntries(summaries.map((x) => [x.source, x.updatedAt]))) : "");
 function paintChecks() {
   const put = (id: string, c: Checked | undefined) => {
     if (c === undefined) return;
-    $(id).innerHTML = c ? renderCheck(c.check, { other: ckOther, blocks: c.blocks, src: ckSrc, ...(c.submitted ? { submitted: c.submitted } : {}) })
+    $(id).innerHTML = c ? renderCheck(c.check, { other: ckOther, blocks: c.blocks, src: ckSrc, late: lateOf(c.check.kind), ...(c.submitted ? { submitted: c.submitted } : {}) })
       : `<p class="meta">${sayHtml(`분개장을 수집하면 보고서 숫자를 확인할 수 있습니다. <a href="#data/sources">자료 수집</a>`)}</p>`;
   };
   put("check-week", ckWeek);
@@ -195,7 +208,7 @@ function paintChecks() {
 /** 보고서 옆 칸(승인 시안 2026-12-25): 현황과 같은 확인표(다시 세지 않음). 만들 수 없는 보고는 까닭이 보고 자리에 있으므로 확인표를 비운다. */
 function reportSide(): string {
   const k = sideKind(), c = k === "week" ? ckWeek : k === "month" ? ckMonth : null;
-  return c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, ...(c.submitted ? { submitted: c.submitted } : {}) }) : "";
+  return c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, late: lateOf(c.check.kind), ...(c.submitted ? { submitted: c.submitted } : {}) }) : "";
 }
 addEventListener("hashchange", () => { if ((monthShown() || listShown()) && ckMonth === undefined) paintChecks(); });
 // 확인표 행 어디를 눌러도 첫 칸 링크처럼 그 숫자의 근거로 간다. 근거 묶음(data-basis)은 화면(현황·보고서)을 떠나지 않고 오른쪽 서랍에 연다.
@@ -239,7 +252,8 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { const
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), push: () => { clearTimeout(cloudTimer); return saveCloudNow(); }, readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
+const claims = makeClaims();
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), claims, push: () => sendCloud(), readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
@@ -356,9 +370,24 @@ function ask<T>(msg: unknown): Promise<Answer<T>> {
   });
 }
 
-fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $("who").textContent = me.email; }).catch(() => {});
+/** 로그인 계정과 지금 올라가 있는 판을 묻는다. 창으로 돌아올 때마다(1분에 한 번까지), 켜 둔 동안 10분마다 다시 물어 새 판이면 위 줄에 알린다. */
+let askedMe = 0;
+async function askMe() {
+  if (Date.now() - askedMe < 60_000 || document.visibilityState !== "visible") return;
+  askedMe = Date.now();
+  try {
+    const r = await askServer("/api/me"), me = r.ok ? await r.json() as { email?: string; build?: string } : null;
+    if (!me) return;
+    $("who").textContent = me.email ?? "";
+    $("newbuild").hidden = !isNewer(myBuild(), me.build);
+  } catch (e) { console.warn("판 확인", whyFailed(e)); }   // 저장·계산과 무관하다. 저장이 안 되는 것은 저장하는 곳이 알린다
+}
+void askMe(); setInterval(() => { void askMe(); }, 10 * 60_000);
+document.addEventListener("visibilitychange", () => { void askMe(); });
+$("newbuild").addEventListener("click", () => { location.reload(); });
 
 // 확장이 모은 자료 + 엑셀로 올린 자료를 합쳐 보인다. 확장이 없거나 답이 없어도 올린 자료는 보인다.
+let shown = 0;       // 자료까지 다 받은 마지막 그리기
 let renderSeq = 0;   // 늦게 끝난 옛 그리기가 새 결과를 덮지 않게 한다
 let lastExt: Captures | null = null;   // 읽기 실패 때 표시용
 let backupExt: Captures | null = null; // 이번 화면에서 확장·업로드를 모두 읽어야 다시 보낼 수 있다
@@ -368,12 +397,17 @@ let extAnswered = false;   // 마지막 그리기에서 확장이 자료를 주�
 /** 본인이 정한 값(대표 보고 고친 값·직접 정한 것·설정·체크)이 바뀌면 같은 자료와 함께 본인 클라우드에 다시 올린다(확장 자료를 받은 적 있을 때만).
  *  잇달아 바꾸면 마지막 것만 2초 뒤 한 번 올린다. */
 let cloudTimer: ReturnType<typeof setTimeout> | undefined;
-function saveCloudAgain() { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { void saveCloudNow(); }, 2000); }
+let changed = 0, sent = 0, cloudFailed = false, cloudJobs = 0;   // 바꾼 번호와 그 가운데 올린 번호: 다르면 아직 다른 PC에 가지 않은 값이 있다
+/** 올리지 못했거나 아직 안 올린 값이 있고 지금 올려도 되나. */
+const cloudDue = () => !!backupExt && !backend.isView() && !cloudJobs && (cloudFailed || changed > sent);
+const sendCloud = () => { clearTimeout(cloudTimer); return saveCloudNow(); };
+function saveCloudAgain() { changed++; clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { void saveCloudNow(); }, 2000); }
 /** 클라우드 저장 결과: 자료 수집 화면 한 줄 + 실패면 어느 화면에서나 보이게 위 줄에 표시(2026-12-02 점검 23). */
 function showCloud(r: Parameters<typeof cloudLine>[0], now: Date) {
   $("cloud").textContent = cloudLine(r, seoulHm(now));
   const f = $("cloudfail");
-  f.hidden = !r || r.ok;
+  cloudFailed = !!r && !r.ok;
+  f.hidden = !cloudFailed;
   if (r && !r.ok) f.title = `내 구글 클라우드에 올리지 못했습니다(${r.error}). 자료는 이 PC에 그대로 있습니다.`;
 }
 /** 클라우드 최신본을 이 브라우저에 더한 뒤에만 올린다(시작 때 못 받았으면 올리기 전에 다시 받음, 코덱스 검토 화면 틀 H05). */
@@ -383,19 +417,28 @@ const cloudBase = makeCloudBase(() => fetchSavedState(), async (v) => {
 });
 /** 확장 자료·올린 자료·직접 정한 값을 본인 클라우드에 올린다. 어느 하나라도 못 읽었으면 올리지 않는다(빈 값이 최신본을 덮지 않게). */
 async function saveCloudNow(): Promise<boolean> {
-  const extension = backupExt, seq = renderSeq, now = new Date();
+  const extension = backupExt, seq = renderSeq, now = new Date(), upTo = changed;
   if (!extension || backend.isView()) return false;
+  cloudJobs++;
   try {
-    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 새로고침해 보세요" }, now); return false; }
+    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 저절로 다시 해 봅니다" }, now); return false; }
     const data = await readBackupSnapshot(backend);
     if (seq !== renderSeq || backend.isView()) return false;
     const r = await saveToCloud({ extension, ...data, now });
     if (r?.ok && r.saved) planLogs.renew();   // 서버는 저장할 때 자금계획 줄 기록을 채운다
     if (seq === renderSeq) showCloud(r, now);
-    if (r?.ok) transfer.pushed(data.transferLog);
+    if (r?.ok) { sent = Math.max(sent, upTo); transfer.pushed(data.transferLog); }
     return !!r?.ok;
-  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); return false; }
+  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `올리지 못했습니다: ${whyFailed(e)}` }, now); return false; }
+  finally { cloudJobs--; }
 }
+/** 다른 PC에 아직 가지 않은 값이 있는 채로 화면을 떠나면 바로 올리기 시작하고, 창을 닫으려 하면 한 번 묻는다(브라우저가 정한 글로만 물을 수 있다). */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && changed > sent && cloudDue()) void sendCloud(); });
+addEventListener("beforeunload", (e) => {
+  const values = changed > sent && !!backupExt && !backend.isView();
+  if (values && cloudDue()) void sendCloud();
+  if (values || worklog.store.sending()) e.preventDefault();
+});
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
 let cloudView: import("./backup/format").Backup | null = null;
@@ -470,7 +513,7 @@ async function showOverview(extensionOk = true) {
     else ok = false;
   }
   const all = mergeCaptures(fromExt, uploads);
-  lastAll = all;
+  lastAll = all; shown = seq;
   summaries = profile(bookJournal(all));   // 분개장 받은 때·줄 수는 계산에 쓰는 그해 조각으로(전수 조사 A1)
   await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
@@ -504,7 +547,7 @@ let summaries: Summary[] = [];
 let checked = false;
 const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
   const m = checked ? own.state().data?.model : undefined;
-  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes });
+  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes, last: lastTries });
 });
 let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
 function drawData() {
@@ -636,50 +679,72 @@ async function watchRun(idleSkip = false) {
   const btn = $("collect") as HTMLButtonElement;
   // 모으는 중 표시(단추 글·자료 단추)는 여기 한 곳에서 켜고 끈다. 도중에 확장이 답을 못 해도 남지 않는다.
   const mark = (on: boolean) => { btn.disabled = on; btn.textContent = on ? "수집 중…" : "자료 수집"; shell.collecting(on); syncSrcButtons(); };
-  let sawRunning = false;
+  let sawRunning = !idleSkip, misses = 0;
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
-    if (!r.ok || !r.value?.ok) { mark(false); ($("collect-stop") as HTMLButtonElement).hidden = true; return; }
-    // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
-    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "일부 못 함" || s.state === "멈춤") });
-    mark(r.value.running);
-    // 수집 중단(확장 0.11.5부터): 모으는 동안만 「자료 수집」 옆에. 누르면 받던 단계가 정리될 때까지 「멈추는 중…」.
     const stop = $("collect-stop") as HTMLButtonElement;
-    stop.hidden = !r.value.running || isOlder(extVersion, "0.11.5");
-    stop.disabled = !!r.value.stopping;
-    stop.textContent = r.value.stopping ? "멈추는 중…" : "수집 중단";
-    if (!r.value.running) {
-      // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
-      if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length })]);
-      if (sawRunning || !idleSkip) await showOverview();
-      if (sawRunning && stopNote(r.value.steps)) tell({ line: stopNote(r.value.steps) });
-      // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
-      if (sawRunning && failsBefore) showNewProblems(failsBefore);
-      // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
-      if (sawRunning && beforeCollect && lastAll) {
-        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
-        // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
-        const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
-        const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
-        if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
-        beforeCollect = null;
-        showCollectDiff(last);
-        void backend.set(COLLECT_DIFF, last).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
-      }
+    if (!r.ok || !r.value?.ok) {
+      // 모으는 중에는 크롬이 확장을 다시 시작하는 짧은 틈일 수 있어 몇 번 더 묻는다. 그래도 답이 없으면 끊겼다고 알린다(예전에는 말없이 멈춤).
+      if (sawRunning && ++misses <= 5) { await new Promise((res) => setTimeout(res, 2000)); continue; }
+      mark(false); stop.hidden = true;
+      if (sawRunning) { $("run").innerHTML = ""; tell(STATUS.collectLost); }
+      return;
+    }
+    misses = 0;
+    const st = r.value;
+    // 모으는 동안은 모든 단계, 방금 끝났으면 못 한 단계만. 전에 못 받은 것은 아래 표의 그 줄에 적힌다(collectRun.ts).
+    $("run").innerHTML = renderRun(st.running ? st : idleRun(st, sawRunning));
+    mark(st.running);
+    // 수집 중단(확장 0.11.5부터): 모으는 동안만 「자료 수집」 옆에. 누르면 받던 단계가 정리될 때까지 「멈추는 중…」.
+    stop.hidden = !st.running || isOlder(extVersion, "0.11.5");
+    stop.disabled = !!st.stopping;
+    stop.textContent = st.stopping ? "멈추는 중…" : "수집 중단";
+    if (!st.running) {
+      lastTries = st.last;
+      if (sawRunning || !idleSkip) await showOverview(); else drawData();   // 못 받은 자료를 그 줄에
+      if (wasCut(sawRunning, st)) tell(STATUS.collectCut);
+      else if (sawRunning && stopNote(st.steps)) tell({ line: stopNote(st.steps) });
+      await endRun(st, sawRunning);
       return;
     }
     sawRunning = true;
     await new Promise((res) => setTimeout(res, 1000));
   }
 }
+/** 단계마다 마지막으로 받아 본 결과(확장 0.11.47부터). 자료 표가 읽는다. */
+let lastTries: RunStatus["last"];
+/** 모으기 직전의 자료와 불일치. 새로고침해도 남게 이 브라우저에도 둔다(끝나고 견주면 비움). */
+let beforeRun: Baseline | null = null;
+/** 수집이 끝난 뒤 한 번: 업무일지 후보 · 새 문제 · 달라진 것 · 고친 전표. 모으는 중에 새로고침했거나 창을 닫았어도 다음에 열 때 한다.
+ *  때는 수집이 끝난 때를 쓴다: 두 탭이 함께 해도 기록이 한 번만 남는다. */
+async function endRun(st: RunStatus, sawRunning: boolean) {
+  const kept = beforeRun ?? readBaseline(await readNoted(backend, COLLECT_BEFORE, "수집 직전 자료"));
+  const base = kept && (afterRun(kept, st) || (sawRunning && kept === beforeRun)) ? kept : null;
+  if (!base && !sawRunning) return;
+  const at = st.finishedAt || new Date().toISOString(), got = st.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length;
+  if (got) logEvents([collectEvent({ at, sources: got })]);
+  if (!base) return;
+  // 다른 곳에서 다시 그리기 시작해 이쪽이 먼저 끝났으면 새 자료가 들어올 때까지 기다린다. 끝내 못 받았으면 직전 자료를 남겨 두고 다음에 열 때 견준다(옛 자료끼리 견줘 「달라진 것 없음」이 되지 않게).
+  for (let i = 0; i < 120 && shown !== renderSeq; i++) await new Promise((res) => setTimeout(res, 500));
+  if (!lastAll || shown !== renderSeq || !extAnswered) return;
+  showNewProblems(new Set(base.fails));
+  const last = { at, diff: collectDiff(base.before, lastAll) };
+  // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
+  const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
+  const le = ledgerEditsOf(jr(base.before), jr(lastAll), at);
+  if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
+  // 기다리는 사이 새 수집을 시작했으면 그 수집의 직전 자료는 지우지 않는다(끝나고 그것으로 견준다).
+  const again = beforeRun !== null && beforeRun !== kept;
+  if (!again) beforeRun = null;
+  showCollectDiff(last);
+  await backend.set(COLLECT_DIFF, last).then(() => (again ? undefined : backend.set(COLLECT_BEFORE, null))).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
+}
 
 const COLLECT_DIFF = "lastCollectDiff";
-let failsBefore: Set<string> | null = null;
 /** 본인 확인 점검: 메뉴 옆 숫자·수집 뒤 「새 문제」가 함께 쓴다(세는 법은 report/checkActs.ts). */
 const ownChecks = () => own.state().data?.model.checks ?? [];
 /** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
 function showNewProblems(before: Set<string>) {
-  failsBefore = null;
   const a = $("newprob") as HTMLAnchorElement, n = newFails(ownChecks(), before);
   a.textContent = n ? `새 문제 ${cnt(n)}건` : "새 문제 없음";
   a.title = a.textContent;
@@ -689,7 +754,6 @@ function showNewProblems(before: Set<string>) {
   a.dataset.timer = String(setTimeout(() => { a.hidden = true; }, 10 * 60_000));
   a.onclick = () => { a.hidden = true; };
 }
-let beforeCollect: Captures | null = null;
 function showCollectDiff(v: unknown) {
   const x = v as { at?: string; diff?: Diff } | null;
   $("collectdiff").innerHTML = x?.diff && typeof x.at === "string" ? renderCollectDiff(x.diff, x.at) : "";
@@ -701,8 +765,8 @@ function syncSrcButtons() {
   $("sources").querySelectorAll<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due]").forEach((b) => { b.disabled = off; });
 }
 let extVersion = "";
-/** only: 받을 확장 단계 이름(항목별 받기, 확장 0.11.0부터). 없으면 전부. */
-async function collect(only?: string[]) {
+/** only: 받을 확장 단계 이름(항목별 받기, 확장 0.11.0부터). 없으면 전부. asked: 자료 줄 하나의 「받기」를 눌렀나(여럿을 함께 받는 단추가 아님). */
+async function collect(only?: string[], asked = false) {
   const btn = $("collect") as HTMLButtonElement;
   if (only && isOlder(extVersion, "0.11.0")) {
     tell(STATUS.oneNeedsNew(extVersion));
@@ -711,9 +775,8 @@ async function collect(only?: string[]) {
   if (only && !only.length) return;
   btn.disabled = true;
   syncSrcButtons();
-  beforeCollect = lastAll;
-  failsBefore = knownFails(ownChecks());
-  const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only } : { type: "collect" });
+  const base = lastAll && baselineOf(new Date().toISOString(), lastAll, knownFails(ownChecks()));
+  const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only, asked } : { type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
     tell(!r.ok && r.error === "없음" ? STATUS.noExt
@@ -724,6 +787,8 @@ async function collect(only?: string[]) {
     syncSrcButtons();
     return;
   }
+  beforeRun = base;
+  if (base) void backend.set(COLLECT_BEFORE, base).catch(failed("수집 직전 자료를 저장하지 못했습니다"));
   watchRun();
 }
 
@@ -746,9 +811,11 @@ async function rereadSaved(): Promise<boolean> {
 }
 
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
-async function applySaved(v: SavedValues | null, restore = false): Promise<MergeResult | null> {
-  if (!v) return null;
-  const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
+async function applySaved(v: SavedValues | null): Promise<MergeResult | null> {
+  return v && afterMerge(await mergeSaved(mergeBackend(), v));
+}
+const mergeBackend = () => (backend.isView() ? backend : disk);   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
+async function afterMerge(r: MergeResult): Promise<MergeResult> {
   if (!mergedAny(r)) return r;
   if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY));   // 못 읽으면 빈 값으로 덮지 않고 멈춘다(다시 받을 때 다시 한다)
   await rereadSaved();
@@ -769,7 +836,38 @@ const tabs = makeLiveSync({
   visible: () => canRedraw(),
 });
 
+/** 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다. 못 받으면 까닭을 알리고, 연결되면 다시 받는다. */
+let viewLeft = false;   // 클라우드 자료를 못 받아 다시 받아야 하나
+async function openView() {
+  const cv = await loadCloudView(), was = viewLeft, f = $("cloudfail");
+  viewLeft = !cv.ok && !cv.none;
+  f.hidden = !viewLeft;
+  if (!cv.ok) {
+    if (cv.none) { backend.viewOnly(null); return; }   // 올려 둔 자료가 없으면 이 기기가 처음이다
+    tell(STATUS.viewFailed(cv.error));
+    f.textContent = "자료를 못 받음 · 다시"; f.title = `클라우드 자료를 받지 못했습니다(${cv.error}). 누르면 다시 받습니다.`;
+    f.onclick = (e) => { e.preventDefault(); void again.view.now(); };
+    return;
+  }
+  cloudView = cv.backup;
+  backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
+  await rereadSaved();
+  tell(STATUS.viewOnly(seoulWhen(cv.backup.madeAt) ?? cv.backup.madeAt));
+  $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
+  if (was) await showOverview(false);
+}
+/** 못 보낸 것·못 받은 것을 저절로 다시(keepTrying.ts). */
+const again = {
+  cloud: keepTrying({ due: cloudDue, run: sendCloud }),
+  log: keepTrying({ due: () => worklog.store.behind() && canRedraw(), run: () => worklog.again() }),
+  view: keepTrying({ due: () => viewLeft, run: openView }),
+  made: keepTrying({ due: () => claims.behind() && !backend.isView(), run: () => claims.settle() }),
+};
+for (const k of Object.values(again)) k.start();
+
 async function start() {
+  // 디스크가 모자랄 때 브라우저가 이 사이트 자료를 저절로 지우지 않게 청한다. 답은 브라우저가 정하고, 안 되면 지금까지와 같다.
+  void navigator.storage?.persist?.().then((ok) => { if (!ok) console.info("브라우저가 자료 지킴을 받아들이지 않음"); }, (e) => console.warn("자료 지킴", e));
   await tabs.prime();   // 저장된 값을 읽기 전부터 센다(여는 사이 다른 탭이 저장한 것도 놓치지 않게)
   mountDocsPage($("docs"), () => toIso(todaySeoul()));   // 버킷만 읽고 쓰므로 자료를 기다리지 않는다
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
@@ -778,11 +876,23 @@ async function start() {
   await cloudBase.ready();
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
-    settings: { restore: async (v) => { await restoreSettings(backend, v); } }, reread: rereadSaved,
+    settings: { restore: async (v) => { await restoreSettings(backend, v); } }, reread: rereadSaved, worklog: worklog.backup,
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
-    saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
-    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
-  mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
+    // 견준 기록을 그대로 쥐고 있다가 고른 것만 바꾼다(그 사이 서버 기록이 바뀌어도 본 값이 들어간다).
+    saved: { compare: async (name, madeAt) => {
+      const o = own.state().data;
+      if (!o) return "wait";   // 이름을 붙일 자료가 없으면 코드·번호로만 보여 고를 수 없다
+      const got = await fetchSaved(name);
+      if (!got || got.madeAt !== madeAt) return null;
+      const m = o.model, v = joinPayKeys(got, yearListRows(lastAll ?? {}, "payment").rows);
+      const names = lastCost ? costLeafNames(costPair(lastCost.lines, lastCost.prevLines, { year: shownYear(lastCost) ?? todaySeoul().slice(0, 4), from: 1, to: 12, founded: closingModel?.founded ?? null }, lastCost.prev2Lines)) : null;
+      const rows = await compareSaved(mergeBackend(), v, { fix: o.fixOptions.look, edit: (now, then) => editPair(m, now, then, o.fixOptions.look.trade),
+        account: (code) => names?.get(code), credit: (id) => closingModel?.credits.results.find((r) => r.id === id)?.name,
+        team: (id) => m.teams.find((t) => t.id === id)?.name, closing: () => closing.values() ?? [] });
+      return { rows, apply: async (picked) => { const r = await applyPicked(mergeBackend(), v, picked); if (r !== "moved" && mergedAny(await afterMerge(r))) { await recalc("data"); void saveCloudAgain(); } return r; } };
+    } },
+    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: backend.isView(), note: x.notes.upload_journal, held: x.held }; } });
+  mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store, () => backend.isView());
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
@@ -796,14 +906,14 @@ async function start() {
     }).then(() => drawToday()),
     todoKeys: () => new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean)),
     collect: () => { ($("collect") as HTMLButtonElement).click(); },
-    upload: async (files) => { const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
+    upload: async (files) => { if (backend.isView()) return [VIEW_ONLY]; const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
   });
   // 수집 자료 표(2026-12-08): 줄 「받기」 = 그 묶음만, 「받을 때 된 것 받기」 = 받을 때 된 묶음만, 매일·매주·매달 묶음 = 그 주기까지(전부는 위 「자료 수집」).
   $("sources").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due]");
     if (!b || b.disabled) return;
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
-    void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
+    void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean), b.dataset.collectSteps !== undefined && b.dataset.collectBundle === undefined);
   });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
@@ -811,18 +921,10 @@ async function start() {
   extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
     tell(STATUS.noExt);
-    // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
-    const cv = await loadCloudView();
-    if (cv.ok) {
-      cloudView = cv.backup;
-      backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
-      await rereadSaved();
-      const at = seoulWhen(cv.backup.madeAt) ?? cv.backup.madeAt;
-      tell(STATUS.viewOnly(at));
-      $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
-    }
+    backend.viewOnly(new Map());   // 클라우드 자료를 받기 전(못 받은 동안도)에 바꾼 값이 이 기기에만 남았다가 가려지지 않게
+    await openView();
     await showOverview(false);
-    if (!cloudView) tabs.start();   // 읽기 전용 보기가 아니면 이 브라우저에 저장하는 화면이다
+    if (!backend.isView()) tabs.start();   // 읽기 전용 보기가 아니면 이 브라우저에 저장하는 화면이다
     return;
   }
   extensionReady = true;
@@ -836,7 +938,7 @@ async function start() {
     $("status").closest(".page-head")!.after(note);
   }
   tell(STATUS.linked); $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
-  // 확장 자료가 바뀌면(다른 탭 수집·평소 조회·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
+  // 확장 자료가 바뀌면(다른 탭 수집·직접 열어 본 지급 요청서·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },
     onChange: () => showOverview(),
@@ -860,4 +962,4 @@ async function start() {
   watchRun(true);   // 이미 모으는 중이면 이어서 보여 준다
 }
 
-start();
+void start().finally(() => document.body.classList.add("ready"));   // 이때부터 빈 칸은 「불러오는 중」이 아니라 정말 빈 것(20-layout.css .wait)
