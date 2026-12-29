@@ -27,13 +27,16 @@ export interface TeamPlan {
   hires: number; hireMonth: number;
   monthly: { revenue: number; gp: number }[];
 }
+/** 팀을 모르는 매출·원가(부서가 여럿이거나 없는 프로젝트의 남은 몫, 부서 없는 장부 줄). 팀에는 안 넣고 회사 금액에는 넣어,
+ *  올해 예상이 회사 연말 전망(법인세 예상)과 같게 한다. 성장률은 회사 것, 총이익률은 팀 전체의 올해 것. 매출이 없으면 총이익은 올해 금액 그대로. */
+export interface NoTeamPlan { projects: number; actualRevenue: number; baseRevenue: number; baseGp: number; rate: number; revenue: number; gp: number; monthly: { revenue: number; gp: number }[] }
 export interface PlanMonth { month: number; revenue: number; gp: number; salary: number; other: number; profit: number }
 export interface BudgetPlan {
   /** 예산 해(올해 + 1). */
   year: number; baseYear: number;
   /** 올해 실적을 센 마지막 달(to 의 달) — 화면의 「1~N월」. */
   bookedMonths: number;
-  teams: TeamPlan[]; months: PlanMonth[];
+  teams: TeamPlan[]; noTeam: NoTeamPlan | null; months: PlanMonth[];
   total: { revenue: number; gp: number; salary: number; other: number; profit: number };
   /** 올해 연말 전망(견주기용). */
   base: { revenue: number; gp: number; salary: number; other: number; profit: number };
@@ -127,9 +130,19 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
       rateFrom, revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
   }
   if (!teams.length) missing.push("올해 매출이 있는 부서가 없습니다.");
-  // 팀을 모르거나(장부 부서 여럿·없음) 올해 매출 없는 부서의 프로젝트 남은 몫은 팀 기준에 넣지 않는다 → 건수를 알린다.
   const left = rm.projects.filter((p) => (p.revenue || p.cost) && !teams.some((t) => t.code === i.teamOf?.(p.code)));
-  if (left.length) missing.push(`남은 달 예상 중 팀 예산에 넣지 못한 프로젝트 ${cnt(left.length)}곳(팀을 모르거나 올해 매출 없는 부서)은 팀 매출·총이익 기준에서 빠졌습니다.`);
+  const loose = tp.depts.filter((d) => !isTeam(d)), leftSum = teamRemain(left, () => true), looseRev = loose.reduce((n, d) => n + d.revenue, 0);
+  // 팀이 아닌 부서의 프로젝트 코드 붙은 판관비는 위에서 급여·기타로 셌다(sgaKind) → 여기서는 매출 − 원가만.
+  const noEnd = teamYearEnd({ revenue: looseRev, gp: looseRev - loose.reduce((n, d) => n + d.cost, 0) }, leftSum);
+  const teamBase = { revenue: teams.reduce((n, t) => n + t.baseRevenue, 0), gp: teams.reduce((n, t) => n + t.baseGp, 0) };
+  let noTeam: NoTeamPlan | null = null;
+  if (Math.abs(noEnd.revenue) >= 1 || Math.abs(noEnd.gp) >= 1) {
+    const rate = profitRatio(teamBase.revenue, teamBase.gp) ?? 0, revenue = Math.round(noEnd.revenue * (1 + (growthAll ?? 0) / 100)), year = noEnd.revenue ? revenue * rate : noEnd.gp;
+    const monthly = weights.map((w) => ({ revenue: Math.round(revenue * w), gp: Math.round(year * w) }));
+    noTeam = { projects: left.length, actualRevenue: looseRev, baseRevenue: noEnd.revenue, baseGp: noEnd.gp, rate, revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), monthly };
+    if (left.length) missing.push(`팀을 모르는 프로젝트 ${cnt(left.length)}곳(장부 부서가 없거나 올해 매출 없는 부서)의 남은 매출과 원가는 「팀을 모름」 줄로 따로 넣었습니다.`);
+  }
+  const parts = noTeam ? [...teams, noTeam] : teams;
   if (noRate) missing.push(`올해 총이익률을 알 수 없는 팀 ${cnt(noRate)}곳(장부 원가가 아직 없음)은 총이익 예산을 0원으로 셌습니다. 팀 목표 수익률을 넣으면 그 값을 씁니다.`);
   if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${cnt(noGrowth)}곳은 0%(올해와 같음)로 셌습니다.`);
   if (hiresAsked) {
@@ -140,12 +153,12 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const salaryEnd = salary + remSalary, otherEnd = other + remOther;
   const salaryYear = salaryEnd * (1 + raise), otherYear = otherEnd * (1 + infl);
   const months: PlanMonth[] = weights.map((_, k) => {
-    const revenue = teams.reduce((n, t) => n + t.monthly[k]!.revenue, 0), gp = teams.reduce((n, t) => n + t.monthly[k]!.gp, 0);
+    const revenue = parts.reduce((n, t) => n + t.monthly[k]!.revenue, 0), gp = parts.reduce((n, t) => n + t.monthly[k]!.gp, 0);
     const sal = Math.round(salaryYear / 12 + hireCost[k]!), oth = Math.round(otherYear / 12);
     return { month: k + 1, revenue, gp, salary: sal, other: oth, profit: gp - sal - oth };
   });
   const sum = (f: keyof Omit<PlanMonth, "month">) => months.reduce((n, m) => n + m[f], 0);
-  const baseRev = teams.reduce((n, t) => n + t.baseRevenue, 0), baseGp = teams.reduce((n, t) => n + t.baseGp, 0);
+  const baseRev = teamBase.revenue + (noTeam?.baseRevenue ?? 0), baseGp = teamBase.gp + (noTeam?.baseGp ?? 0);
   // 계산에 사용한 기준: 줄마다 이름·금액·근거(calc/how).
   const basis = howRows(
     ["올해 1년치", "올해 연말 전망", `${Y}년 1~${Number(to.slice(4, 6))}월에 장부에 넣은 전표 전부 + 남은 몫 예상. 12달로 늘리지 않습니다.`],
@@ -153,6 +166,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     !!known.length && ["월별 매출", "올해 월별 매출 비중으로 나눔", closed < 12 ? `남은 ${cnt(12 - closed)}달은 실적 달 평균만큼` : ""],
     ["팀 매출 예산", "올해 연말 전망 매출 × (1 + 팀 성장률)", "팀 성장률이 비면 회사 성장률"],
     ["팀 총이익", "매출 × 총이익률", "본인 확인표에 반영한 팀 목표 수익률, 없으면 올해 연말 전망 총이익률"],
+    !!noTeam && ["팀을 모르는 매출·원가", "내년은 회사 성장률과 팀 전체의 올해 총이익률", `올해 매출 ${wonT(noTeam.baseRevenue)}, 총이익 ${wonT(noTeam.baseGp)}`],
     ["올해 연말 전망 총이익률", "(매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출"],
     ["올해 급여·상여·퇴직급여", salary, "계정 801~806. 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외"],
     ["+ 급여의 남은 달 몫", remSalary],
@@ -166,7 +180,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     ["= 기타 판관비 예산", sum("other"), "12개월에 똑같이 나누고 달마다 원 단위로 맞춤"],
     ["영업이익", "팀 총이익 − 급여 − 기타 판관비", "영업외 손익과 법인세는 반영하지 않았습니다. 모두 추정값입니다."]);
   return {
-    year: Y + 1, baseYear: Y, bookedMonths: Number(to.slice(4, 6)), teams, months, perHead,
+    year: Y + 1, baseYear: Y, bookedMonths: Number(to.slice(4, 6)), teams, noTeam, months, perHead,
     total: { revenue: sum("revenue"), gp: sum("gp"), salary: sum("salary"), other: sum("other"), profit: sum("profit") },
     base: { revenue: baseRev, gp: baseGp, salary: salaryEnd, other: otherEnd, profit: baseGp - salaryEnd - otherEnd },
     basis, missing,

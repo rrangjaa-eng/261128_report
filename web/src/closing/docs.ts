@@ -3,7 +3,7 @@
 import { parentCode } from "../calc/accounts";
 import { howTable, say, sayLines, type How } from "../calc/how";
 import { cnt, pct, pctT, wonT } from "../calc/money";
-import { mdSlash, toIso } from "../calc/util";
+import { mdKo, mdSlash, toIso } from "../calc/util";
 import { parentName, shortName } from "../costs/table";
 import { escapeHtmlValue as esc } from "../escape";
 import { termShow } from "../termShow";
@@ -239,7 +239,7 @@ function cashDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
   // 초기이월이 없으면 첫날 잔액을 0원으로 세지 않고 모름으로 둔다(문제 분석 1-2, 2026-12-29).
   const unknown: Partial<DocLine> = cf.start !== null ? {} : { need: "초기이월 자료가 없어 잔액을 알 수 없습니다. 자료 수집에서 거래처별초기이월이나 작년 말 시산표를 받아 주세요." };
   return {
-    say: `올해 현금과 예금이 ${wonT(Math.abs(Y.total))} ${Y.total >= 0 ? "늘었습니다" : "줄었습니다"}`,
+    say: `${mdKo(cf.to)}까지 올해 현금과 예금이 ${wonT(Math.abs(Y.total))} ${Y.total >= 0 ? "늘었습니다" : "줄었습니다"}`,
     sub: `${cf.year}년 1월 1일부터 ${toIso(cf.to)}까지 장부의 보통예금 거래로 만든 표입니다.`,
     panes: [
       { title: "현금흐름표", tip: TIP, cols: [{ name: "지금까지", cls: "end", small: `1~${+cf.to.slice(4, 6)}월` }, { name: "작년", cls: "pv" }], lines: [
@@ -249,7 +249,7 @@ function cashDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
         C("total", "현금 증감", "t", Y.total, q?.total ?? null),
         C("end", "기말 현금", "f", cf.end, q ? cf.start : null, { tip: `${toIso(cf.to)} 장부에 있는 현금`, ...unknown, ...(cf.diff ? { need: `기말 잔액이 장부와 ${wonT(Math.abs(cf.diff))} 다릅니다.` } : {}) }),
       ] },
-      { title: "재무 상태 살핌", tip: "현금과 차입금이 무리 없는 수준인지 봅니다.", noUnit: true, cols: [{ name: "판단", cls: "x" }, { name: "올해", cls: "x wt" }],
+      { title: "재무 상태 살핌", tip: `현금과 차입금이 무리 없는 수준인지 봅니다. 이익은 1~${+cf.to.slice(4, 6)}월 장부 금액이라 12월까지 넣은 법인세 예상의 이익과 다릅니다.`, noUnit: true, cols: [{ name: "판단", cls: "x" }, { name: "올해", cls: "x wt", small: `1~${+cf.to.slice(4, 6)}월 장부` }],
         lines: health(cf, m.soon).rows.map((r, i) => ({ id: `cl-cash-h${i}`, name: r.q, kind: "", v: [LEVEL[r.level], r.a], ...(r.how ? { body: howTable(r.how) } : {}) })) },
     ],
     more: [more("cash", "health", "재무 상태를 본 방법", "이익, 현금 만드는 힘, 갚을 능력을 함께 봅니다.", html("c-cash")), more("cash", "table", "달마다 보기", "이익과 현금이 다른 까닭과 달마다 오간 금액입니다.", html("현금흐름표")),
@@ -319,6 +319,7 @@ function budgetDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
       ] },
       { title: "팀별 매출 예산", tip: "내년 매출 예산을 팀마다 나눈 금액입니다.", cols: [...cols, { name: "늘릴 인원", cls: "m0" }], lines: [
         ...b.teams.map((t): DocLine => ({ id: `cl-budget-t-${t.code}`, name: t.name, kind: "", v: [t.revenue, t.baseRevenue, `${cnt(t.hires)}명`], use: [`bg_g_${t.code}`, `bg_h_${t.code}`, `bg_hm_${t.code}`] })),
+        ...(b.noTeam ? [{ id: "cl-budget-tnone", name: "팀을 모름", kind: "" as const, v: [b.noTeam.revenue, b.noTeam.baseRevenue, null], tip: "장부 부서가 없어 팀을 알 수 없는 프로젝트의 매출" }] : []),
         { id: "cl-budget-tsum", name: "합계", kind: "f", v: [T.revenue, B.revenue, `${cnt(b.teams.reduce((n, t) => n + t.hires, 0))}명`] },
       ] },
     ],

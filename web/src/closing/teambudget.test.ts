@@ -48,12 +48,24 @@ describe("내년 예산 — 팀별", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain: { projects: [], sgaByAccount: [{ code: "802", amount: 700 }, { code: "812", amount: 200 }] } });
     expect([p.base.salary, p.base.other]).toEqual([1200 + 700, 300 + 200]);
   });
-  it("팀을 모르는 프로젝트의 남은 몫은 팀 기준에 넣지 않고 알린다", () => {
-    const r2 = { projects: [...remain.projects, { code: "26999", revenue: 500, cost: 100 }], sgaByAccount: [{ code: "802", amount: 720 }, { code: "812", amount: 180 }] };
-    const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain: r2, teamOf });
+  it("팀을 모르는 매출·원가는 팀에는 넣지 않고 회사 예산과 올해 예상에는 넣는다: 올해 예상이 회사 연말 전망과 같다(문제 분석 5-7)", () => {
+    const r2 = { projects: [...remain.projects, { code: "26999", revenue: 500, cost: 100 }], sgaByAccount: remain.sgaByAccount };
+    const ls = [...lines, L("20260620", "45100", 30, 0, "")];   // 부서 없는 원가
+    const p = budgetPlan({ lines: ls, baseYear: 2026, basis: "20260630", answers: { bg_growth: 10 }, remain: r2, teamOf });
     expect(p.teams.map((t) => t.baseRevenue)).toEqual([9000, 3000]);
-    expect(p.missing.join()).toContain("팀 예산에 넣지 못한 프로젝트 1곳");
-    expect(budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain, teamOf }).missing.join()).not.toContain("넣지 못한");
+    // 매출 = 장부 9000 + 남은 3500, 영업이익 = 매출 − 원가(6000+30+1900) − 판관비(2100+900)
+    expect(p.base).toMatchObject({ revenue: 12500, gp: 3970, profit: 3970 - 1920 - 480 });
+    expect(p.noTeam).toMatchObject({ projects: 1, baseRevenue: 500, baseGp: 370, revenue: 550, rate: 0.3 });   // 총이익률은 팀 전체 3600 ÷ 12000
+    expect(Math.abs(p.total.revenue - (9900 + 3300 + 550))).toBeLessThan(12);   // 달마다 원 단위로 맞춘 끝수
+    expect(p.missing.join()).toContain("팀을 모르는 프로젝트 1곳");
+    const q = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain, teamOf });
+    expect(q.noTeam).toBeNull();
+    expect(q.missing.join()).not.toContain("팀을 모르는");
+  });
+  it("팀을 모르는 원가만 있으면 올해 금액 그대로 내년 총이익에서 뺀다", () => {
+    const p = budgetPlan({ lines: [...lines, L("20260620", "45100", 120, 0, "")], baseYear: 2026, basis: "20260630", answers: {}, remain, teamOf });
+    expect(p.noTeam).toMatchObject({ projects: 0, baseRevenue: 0, baseGp: -120, revenue: 0, gp: -120 });
+    expect(p.total.gp).toBe(p.teams.reduce((n, t) => n + t.gp, 0) - 120);
   });
   it("총이익률: 올해 연말 전망 총이익률(매출 − 원가 − 프로젝트 코드 붙은 판관비), 팀 목표 수익률이 있으면 그 값", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, targets: { [`${teamId("02")}:rate`]: 30 }, remain, teamOf });

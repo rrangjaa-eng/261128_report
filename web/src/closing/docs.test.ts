@@ -99,6 +99,11 @@ describe("그 밖의 서류", () => {
     const ls = pane("credits", "감면·공제 명세서").lines;
     for (const r of m.credits.results) expect(ls.filter((l) => l.name === r.name), r.name).toHaveLength(1);
   });
+  it("현금흐름 서류: 제목과 「재무 상태 살핌」에 어느 날까지의 금액인지 적는다(문제 분석 5-8·5-9)", () => {
+    const d = D.cash, to = m.cash.to, mon = +to.slice(4, 6);
+    expect(d.say).toMatch(new RegExp(`^${mon}월 ${+to.slice(6, 8)}일까지 올해 현금과 예금이 `));
+    expect(pane("cash", "재무 상태 살핌").cols[1]).toMatchObject({ name: "올해", small: `1~${mon}월 장부` });
+  });
   it("현금흐름표: 기초에서 기말까지 이어지고, 작년 칸은 작년 전표에서", () => {
     const p = pane("cash", "현금흐름표"), v = (n: string, c = 0) => line(p, n).v[c] as number;
     expect(v("기초 현금") + v("영업활동") + v("투자활동") + v("재무활동")).toBe(v("기말 현금"));
