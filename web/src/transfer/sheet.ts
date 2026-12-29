@@ -1,6 +1,6 @@
 // 대량이체 화면 한 장(사용자 승인 2026-12-26): 지급일에 나갈 지급마다 한 줄 — 은행과 계좌 · 예금주 · 마지막 이체 · 금액 · 확인할 것.
 // 그리기만 한다. 파일에 들어가는 줄은 build.ts 의 결과, 승인 전 여부와 요청서 내용은 대표 보고 모델(readiness.ts payInfo)을 읽는다. 움직임은 ui.ts.
-import { say, sayHtml } from "../calc/how";
+import { linesOf, say, sayHtml } from "../calc/how";
 import { tradeKey } from "../calc/keys";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 import { mdKo, seoulIso, toIso } from "../calc/util";
@@ -40,6 +40,8 @@ export interface TransferState {
   log: LogEntry[];
   now: string;
   done: string;
+  /** 만든 기록을 클라우드에 아직 올리지 못한 파일 이름(없으면 올렸거나 만들지 않음). */
+  unsent?: string;
   review?: string;
   /** 만들기를 눌러 다른 PC의 기록·계좌를 확인하는 중: 단추를 끈다. */
   busy?: boolean;
@@ -139,6 +141,7 @@ export function renderTransfer(s: TransferState): string {
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${cnt(s.unreadable)}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
   ${s.accError ? `<p class="tool-warn">거래처 계좌를 읽지 못했습니다(${esc(s.accError)}). <button type="button" class="tool-btn is-small" data-act="reload">다시 읽기</button></p>` : ""}
   ${s.review ? `<p class="tool-warn" role="alert">${say(s.review)}</p>` : ""}
+  ${s.unsent ? `<p class="tool-warn" role="alert">${say(linesOf(`${s.unsent} 파일을 만든 기록을 클라우드에 올리지 못했습니다.`, "다른 PC에서는 이 파일을 모르니 이 PC에서 이어서 해 주세요."))}</p>` : ""}
   ${s.done && ready ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
   ${sheetBox("r-pay", spans, "", "")}
 </section>`;

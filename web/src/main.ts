@@ -392,6 +392,7 @@ async function saveCloudNow(): Promise<boolean> {
     const r = await saveToCloud({ extension, ...data, now });
     if (r?.ok && r.saved) planLogs.renew();   // 서버는 저장할 때 자금계획 줄 기록을 채운다
     if (seq === renderSeq) showCloud(r, now);
+    if (r?.ok) transfer.pushed();
     return !!r?.ok;
   } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); return false; }
 }

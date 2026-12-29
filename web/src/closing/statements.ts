@@ -31,6 +31,33 @@ export interface Statements {
   unknownAccounts: string[];
 }
 
+/** 올해 미리 낸 세금. 앞 해에서 넘어온 선납세금(carried)은 앞 해 신고에서 뺄 몫이라 세지 않는다. 날짜 차례로(같은 날은 낸 것 먼저) 덜어낸 금액을
+ *  ① 법인세와 맞댄 전표면 넘어온 몫에서만, ② 올해 먼저 낸 것과 거래처(한쪽이 비어 있으면 금액만)·금액이 같으면 그 취소, ③ 그 밖에는 넘어온 몫, 올해 낸 몫 차례로 뺀다. */
+function prepaidThisYear(all: JournalLine[], start: string, carried: number, settled: (l: JournalLine) => boolean): number {
+  // 같은 칸에 음수로 적어 되돌린 줄은 되돌린 줄과 함께 지운다.
+  const rows: JournalLine[] = [], amountOf = (l: JournalLine) => l.debit - l.credit;
+  const same = (a: JournalLine, b: JournalLine) => !tradeKey(a.tradeCode) || !tradeKey(b.tradeCode) || tradeKey(a.tradeCode) === tradeKey(b.tradeCode);
+  const lastOf = (xs: JournalLine[], ok: (x: JournalLine) => boolean) => xs.map(ok).lastIndexOf(true);
+  for (const l of [...all].sort((x, y) => (x.date === y.date ? Math.sign(amountOf(y)) - Math.sign(amountOf(x)) : x.date < y.date ? -1 : 1))) {
+    const i = l.debit < 0 || l.credit < 0 ? lastOf(rows, (x) => x.debit === -l.debit && x.credit === -l.credit && same(x, l)) : -1;
+    if (i >= 0) rows.splice(i, 1); else rows.push(l);
+  }
+  let paid = 0;
+  const open: JournalLine[] = [];   // 올해 낸 것 가운데 아직 취소되지 않은 줄
+  for (const l of rows) {
+    const n = amountOf(l);
+    if (l.date < start) { carried += n; continue; }
+    if (n >= 0) { paid += n; open.push(l); continue; }
+    if (settled(l)) { carried -= Math.min(-n, Math.max(0, carried)); continue; }
+    const i = lastOf(open, (x) => amountOf(x) === -n && same(x, l));
+    if (i >= 0) { open.splice(i, 1); paid += n; continue; }
+    const old = Math.min(-n, Math.max(0, carried)); carried -= old;
+    // 넘어온 몫보다 많이 덜어냈으면 자료가 넘어온 몫을 몰랐던 것(초기이월 없음)이라, 나중에 낸 세금에서 빼지 않는다.
+    paid -= Math.min(-n - old, Math.max(0, paid));
+  }
+  return paid;
+}
+
 export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], asOf: string, from?: string, toIn?: string): Statements {
   const to = toIn && toIn > asOf ? toIn : asOf;
   const year = Number(asOf.slice(0, 4)), start = from ?? `${year}0101`;
@@ -42,24 +69,10 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const bal = accountBalances(opening, lines, to);
   const unknown = new Set<string>([...opening.map((o) => o.account), ...bal.keys()].filter((c) => !groupOf(c)));
   const plRaw = new Map<string, { name: string; amount: number }>();
-  // 법인세 결산분개(차 법인세비용 / 대 선납세금·미지급세금)가 든 전표: 그 전표의 선납세금 대변은 선납액에서 빼지 않는다(결산분개 전 잔액, 코덱스 검토 H03).
-  // 결산분개를 두 전표로 나눴으면 12월 31일에 미지급세금과 맞댄 전표도 같은 것이다.
-  const taxVouchers = new Set(lines.filter((l) => l.date <= to && (groupOf(l.account, l.accountName) === "법인세" || (l.date === `${year}1231` && isCode(l.account, "taxPayable") && l.debit > 0))).map((l) => voucherKey(l)));
-  // 앞 해에서 넘어온 선납세금은 앞 해 신고에서 뺄 몫이다. 올해 낸 것만 센다. 덜어낸 금액은 날짜 차례로
-  // ① 같은 거래처·같은 금액을 올해 먼저 낸 것이 있으면 그 전표의 취소, ② 넘어온 몫, ③ 그때까지 올해 낸 몫에서 뺀다.
-  // 그래도 남으면 넘어온 몫을 자료가 몰랐던 것(초기이월 없음)이라, 나중에 낸 세금에서 빼지 않는다.
-  let carried = opening.filter((o) => isCode(o.account, "prepaidTax")).reduce((n, o) => n + o.amount, 0), paidIn = 0;
-  const undo = new Map<string, number>();
-  for (const l of lines.filter((x) => x.date <= to && isCode(x.account, "prepaidTax")).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))) {
-    if (l.date < start) { carried += l.debit - l.credit; continue; }
-    const k = (n: number) => `${tradeKey(l.tradeCode)}|${n}`;
-    if (l.debit) { paidIn += l.debit; undo.set(k(l.debit), (undo.get(k(l.debit)) ?? 0) + 1); }
-    if (!l.credit || taxVouchers.has(voucherKey(l))) continue;
-    const same = undo.get(k(l.credit)) ?? 0;
-    if (same) { undo.set(k(l.credit), same - 1); paidIn -= l.credit; continue; }
-    const old = Math.min(l.credit, Math.max(0, carried)); carried -= old;
-    paidIn -= Math.min(l.credit - old, Math.max(0, paidIn));
-  }
+  // 법인세와 맞댄 전표(차 법인세비용 또는 미지급세금 / 대 선납세금): 낸 것을 취소한 것이 아니라 신고에 쓴 것이다. 올해 낸 몫에서 빼지 않고(결산분개 전 잔액, 코덱스 검토 H03) 넘어온 몫에서만 덜어낸다.
+  const settled = new Set(lines.filter((l) => l.date <= to && (groupOf(l.account, l.accountName) === "법인세" || (isCode(l.account, "taxPayable") && l.debit > 0))).map((l) => voucherKey(l)));
+  const prepaid = prepaidThisYear(lines.filter((l) => l.date <= to && isCode(l.account, "prepaidTax")), start,
+    opening.filter((o) => isCode(o.account, "prepaidTax")).reduce((n, o) => n + o.amount, 0), (l) => settled.has(voucherKey(l)));
   // 손익 계정 금액(정상 방향)은 calc/profit.ts plRows 한 곳에서.
   for (const x of plRows(lines)) {
     if (x.date < start || x.date > to) continue;
@@ -95,7 +108,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     pretax: operating + nonOpIn - nonOpOut, taxBooked: sumPl("법인세"),
     currentAssets, nonCurrentAssets, totalAssets, currentLiab, nonCurrentLiab, totalLiab,
     equity: totalAssets - totalLiab,
-    receivables: sumCodes(TRADE_RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: paidIn, officerLoan,
+    receivables: sumCodes(TRADE_RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: prepaid, officerLoan,
     balances, pl, unknownAccounts: [...unknown].sort(),
   };
 }

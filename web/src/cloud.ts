@@ -1,5 +1,6 @@
 // 모은 자료를 본인 구글 클라우드 버킷에 둔다(서버 /api/save, 본인 로그인만).
 // Claude 가 읽기 전용 계정으로 직접 확인하려는 것. 내용은 「백업 파일 받기」와 같다(계좌는 은행·끝 4자리만, 거래처계좌.csv 는 안 올림).
+import { inTime, whyFailed } from "./inTime";
 import { BACKUP_KEYS } from "./backup/snapshot";
 import { DEVICE_KEYS } from "./backup/settings";
 import { changeStored, UPLOADS, type Backend, type Captures } from "./localstore";
@@ -11,7 +12,8 @@ export type CloudResult = { ok: true; saved: boolean; at: string } | { ok: false
 
 type Post = (body: Blob) => Promise<{ status: number; json: () => Promise<unknown> }>;
 
-const defaultPost: Post = (body) => fetch("/api/save", {
+/** 자료 전체를 보내고 서버가 합치기까지 기다리므로 3분. */
+const defaultPost: Post = (body) => inTime(fetch, 180_000)("/api/save", {
   method: "POST", body, headers: { "content-type": "application/gzip", "x-report-save": "1" }, credentials: "same-origin",
 });
 
@@ -63,7 +65,7 @@ export async function saveToCloud(a: { extension: Captures; uploads: Captures; n
     if (!a.post) { lastSentSig = sig; lastSent = { extension: a.extension, small }; writeSent(quick); }
     return { ok: true, saved: !!j.saved, at: a.now.toISOString() };
   } catch (e) {
-    return { ok: false, error: String((e as Error).message ?? e) };
+    return { ok: false, error: whyFailed(e) };
   }
 }
 

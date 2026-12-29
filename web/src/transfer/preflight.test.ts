@@ -21,7 +21,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(
 type Acc = import("./book").AccountsFile;
 const accounts = (number = "0".repeat(12)): Acc => ({ version: 1, accounts: [{ id: "a", code: "101", name: "가상", bank: "신한", number, holder: "", main: true, updatedAt: at }] });
 /** cloud: 만들기 직전 클라우드 값을 합치는 흉내(false = 못 받음). book: 계좌 서버의 지금 목록. */
-async function screen(amounts: number[], broken = false, o: { cloud?: (b: ReturnType<typeof memoryBackend>) => Promise<boolean>; book?: () => Acc; today?: () => string; push?: () => Promise<boolean>; readOnly?: () => boolean } = {}) {
+async function screen(amounts: number[], broken = false, o: { cloud?: (b: ReturnType<typeof memoryBackend>) => Promise<boolean>; book?: () => Acc; today?: () => string; push?: () => Promise<boolean>; readOnly?: () => boolean; load?: () => Promise<Acc> } = {}) {
   const backend = memoryBackend(), other = makePayoutChecks(backend);
   const checks = makePayoutChecks({ get: async k => {
     if (broken) throw new Error("읽기 실패");
@@ -38,7 +38,7 @@ async function screen(amounts: number[], broken = false, o: { cloud?: (b: Return
   vi.spyOn(URL, "createObjectURL").mockImplementation(blob => { blobs.push(blob as Blob); return "blob:test"; });
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const ui = mountTransfer(el as unknown as HTMLElement, { backend, checks, today: o.today ?? (() => date), ...(o.push ? { push: o.push } : {}), ...(o.readOnly ? { readOnly: o.readOnly } : {}), latest: async () => { const ok = await (o.cloud?.(backend) ?? true); if (ok) { await checks.reload(); await ui.reloadLog(); await ui.reloadSplits(); } return ok; }, accounts: {
-    load: async () => o.book?.() ?? accounts(),
+    load: o.load ?? (async () => o.book?.() ?? accounts()),
     current: () => ({ version: 1, accounts: [] }),
     save: async () => { throw Error("계좌 저장 안 함"); },
   } });
@@ -263,4 +263,56 @@ it("나눈 합계가 어긋나거나 기본 계좌가 없어 못 넣은 지급�
   const book: Acc = { version: 1, accounts: [...accounts().accounts.map(a => ({ ...a, main: false })), { ...accounts("3".repeat(12)).accounts[0]!, id: "b", main: false }] };
   const x = await screen([1000], false, { book: () => book });
   expect(x.ui.left(date)).toBe(1);
+});
+
+// 고친 뒤 다시 검토(2026-12-29)에서 나온 것.
+it("기본 계좌가 없어 막혀 있던 거래처를 다른 PC가 넣을 수 있게 했으면 알리고 보류한다", async () => {
+  const two = (main: string): Acc => ({ version: 1, accounts: ["a", "b"].map((id, i) => ({ ...accounts(`${i}`.repeat(8) + "2345").accounts[0]!, id, main: id === main })) });
+  let book = two("");
+  const x = await screen([1000], false, { book: () => book });
+  book = two("b");
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이제 파일에 넣음 · 가상 .*끝 2345/);
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("만든 기록을 저장하지 못하면 파일도 만들지 않는다(다시 누를 때 또 만들어지지 않게)", async () => {
+  const x = await screen([1000]);
+  const set = x.backend.set;
+  x.backend.set = async (k, v) => { if (k === "transferLog") throw new Error("저장 공간 없음"); return set(k, v); };
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("이체 파일 기록을 저장하지 못해 파일을 만들지 않았습니다");
+  x.backend.set = set;
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("계좌를 다시 받는 사이 다른 탭이 만든 기록도 확인한다", async () => {
+  let add: (() => Promise<void>) | null = null;
+  const x = await screen([1000], false, { load: async () => { const f = add; add = null; await f?.(); return accounts(); } });
+  add = () => addLog(x.backend, entry("다른탭.xlsx", 1000));
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*1,000원/);
+});
+it("구분되지 않는 같은 지급 두 건 가운데 한 건만 만들었으면 한 건이 남는다", async () => {
+  const x = await screen([1000, 1000]);
+  await x.check(x.picks[0].id, false);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(1);
+  await x.check(x.picks[0].id, true);
+  expect(x.ui.left(date)).toBe(1);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(2);
+  expect(x.ui.left(date)).toBe(0);
+});
+it("올리지 못했다는 알림은 다른 것을 눌러도 남고, 클라우드에 올라가면 사라진다", async () => {
+  const x = await screen([1000], false, { push: async () => false });
+  await x.make();
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
+  await x.pick("2026-12-11");
+  expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다");
+  x.ui.pushed();
+  expect(x.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
 });

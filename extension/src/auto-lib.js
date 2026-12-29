@@ -3,6 +3,7 @@ import { parseAmount } from "../../server/amount.mjs";
 import { normDate } from "../../server/ymd.mjs";
 import { listNo } from "../../web/src/calc/listgaps.ts";
 import { journalPartYear, trialPartYear, openingPartGisu, betterJournalPart, openingToKeep } from "../../web/src/calc/yearview.ts";
+import { keepsYear, partYear } from "../../server/source-merge.mjs";
 import { CARD_BOOKED, CARD_NOT_BOOKED, CARD_TRADE, cardStateOf } from "../../web/src/calc/recurring.ts";
 // 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
 export { listNo };
@@ -327,7 +328,7 @@ export function excelResult(got) {
 /** 카드 화면을 그해(year) 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
 export const cardScreenUrl = (fromUrl, year) => smartaScreenUrl(fromUrl, CARD_SCREEN.code, year) || smartaScreenUrl(fromUrl, CARD_SCREEN.code);
 /** 카드 목록 응답 열쇠(dt_from=YYYYMMDD…)의 조회 연도. 없으면 null. */
-export const cardYearOf = (key) => { const m = String(key ?? "").match(/(?:^|&)dt_from=(\d{4})\d{4}/); return m ? +m[1] : null; };
+export const cardYearOf = (key) => partYear(String(key ?? "")) || null;
 /** 올해 기간으로 조회한 응답만 고른다. other = 걸러 낸 응답의 연도(오류 글에 씀). */
 export function cardCapturesOfYear(got, year) {
   const keep = got.filter((m) => cardYearOf(m.key) === year);
@@ -493,8 +494,6 @@ const num = (s) => (s ? +s : null);
 const journalYearOf = (k, p) => num(journalPartYear(k, p));
 const trialYearOf = (k, p) => num(trialPartYear(k, p));
 const partGisu = (k, p) => num(openingPartGisu(k, p));
-/** 새해에도 남겨 둘 예전 해인가: 가장 늦은 해(last)의 앞 세 해. 1월에 작년 보고를 내면 그 보고의 재작년이 3년 전이다(사용자 2026-12-27). 해마다 받는 자료 모두 이 규칙 하나. */
-const keepsYear = (y, last) => !!y && y < last && y >= last - 3;
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
 /** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
 export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));

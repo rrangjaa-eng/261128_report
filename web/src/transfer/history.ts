@@ -2,7 +2,7 @@
 // 같은 지급을 45일 안에 다시 파일에 담으면 알린다(두 번 보내지 않게).
 import { updateStored, type Backend } from "../localstore";
 import { tradeKey } from "../calc/keys";
-import { matchesPayout, voucherOfSig } from "../payouts/keys";
+import { matchesPayout, payoutGroup, voucherOfSig } from "../payouts/keys";
 import type { TransferLine, TransferPick } from "./build";
 
 import { readLogs, mergeLogs, type LogEntry } from "../../../server/transfer-ledger.mjs";
@@ -24,13 +24,25 @@ export async function addLog(b: Backend, e: LogEntry): Promise<void> {
 export const logItems = (lines: TransferLine[]) =>
   [...new Map(lines.flatMap((l) => l.picks.map((p) => [p.sig, { sig: p.sig, tradeName: p.tradeName, amount: p.amount }] as const))).values()];
 
+/** 최근 45일 안에 만든 기록, 새것부터. */
+const recentLog = (log: LogEntry[], now: string) => log.filter((e) => Date.parse(e.madeAt) >= Date.parse(now) - REPEAT_DAYS * 86_400_000).reverse();
+
+/** 만든 파일에 같은 금액으로 들어 있지 않은 지급 수. 서로 구분되지 않는 같은 지급은 낼 건수에서 기록에 든 건수를 뺀다(두 번 만든 같은 지급은 한 번만 셈). */
+export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: string): number {
+  const stored = [...new Set(recentLog(log, now).flatMap((e) => e.items.map((i) => i.sig)))];
+  const groups = new Map<string, Map<string, TransferPick>>();
+  for (const p of picks) { const g = payoutGroup(p.key); (groups.get(g) ?? groups.set(g, new Map()).get(g)!).set(p.key, p); }
+  let n = 0;
+  for (const g of groups.values()) { const ps = [...g.values()]; n += Math.max(0, ps.length - stored.filter((sig) => ps.some((p) => matchesPayout(p, sig))).length); }
+  return n;
+}
+
 /** was = 지난 파일에 담긴 금액(같은 전표인데 금액이 다를 때만). */
 export interface Repeat { sig: string; tradeName: string; amount: number; madeAt: string; file: string; was?: number }
 /** 이번 줄의 지급 중 최근 45일 안에 만든 파일에 이미 담긴 것. 똑같은 지급이 없으면 같은 전표가 다른 금액으로 담겼는지도 본다(2026-12-29 문제 분석 2-3).
  *  rows = 지금 자금계획의 지급 모두: 한 전표를 나눠 낸 다른 줄로 담긴 것은 이 줄의 옛 금액으로 보지 않는다. */
 export function repeats(log: LogEntry[], lines: readonly (Partial<TransferLine> & { picks: TransferPick[] })[], now: string, rows: readonly TransferPick[] = lines.flatMap((l) => l.picks)): Repeat[] {
-  const from = Date.parse(now) - REPEAT_DAYS * 86_400_000;
-  const recent = log.filter(e => Date.parse(e.madeAt) >= from).reverse();
+  const recent = recentLog(log, now);
   const out: Repeat[] = [];
   const seen = new Set<string>();
   for (const l of lines) for (const p of l.picks) {

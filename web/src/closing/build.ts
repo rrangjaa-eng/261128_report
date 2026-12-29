@@ -1,7 +1,7 @@
 // 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
 import { job } from "../slowly";
 import type { Captures } from "../localstore";
-import { creditNeedsConfirm, creditLawText } from "./creditlaw";
+import { lawNeedsOf, creditLawText } from "./creditlaw";
 import { cashStatementOf } from "./cashshare";
 import { cashStatement, type CashStatement } from "./cashstmt";
 import { pickAsOf, yearBasisDate } from "./basis";
@@ -31,7 +31,7 @@ import { coversMonths, joinYears, prev2YearJournal, prevYearJournal } from "../c
 import { compareCloseScreens } from "./wehagoclose";
 import { judgeCredits, foundedOf, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
-import { corpTax, rule, RULE_KEYS, ruleStateText } from "./rules";
+import { corpTax, rule, ruleStateText } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
 import { loanBooks } from "../calc/loans";
@@ -536,7 +536,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   const dg = diagnose(cash);
   const annual = annualClosingSummary({ credit, todos });
   const flows = flowSignals(lines, prev.lines, yearBasis.date);
-  const lawNeeds = RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year);
+  const lawNeeds = lawNeedsOf(st.year, payYear, founded?.y ?? null);
   const paidTax = paidFromLedger(ledger);
   return (forecast: ClosingExt["forecast"], extraTaxes: TaxDue[] = []) => {
     const low = forecast?.low ?? null, cashNow = forecast?.soon ?? null;
@@ -555,7 +555,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
       { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 비교합니다(내년 예산 확정 기능을 만든 뒤)." },
     ];
     const advice = adviseDividend({
-      year: st.year, payYear, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
+      year: st.year, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
       now: cashNow, minCash,
       taxes: taxToPay(schedule).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
       loans: cashNow?.debts ?? [], answers: divAnswers,   // 현금과 같은 날의 차입금 잔액(보는 해 말 잔액이 아님)

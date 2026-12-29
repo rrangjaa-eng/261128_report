@@ -215,8 +215,8 @@ describe("1월에 보는 작년 결산", () => {
     const rows = [...rows2026, { ...j("20260301", "7", "81300", "접대비", 50_000_000, 0), nm_remark: "올해 감사 선물" }, j("20260301", "7", "10300", "보통예금", 0, 50_000_000)];
     const c = { ...jan(cur2027), wehago_journal_prev: { label: "작년", parts: { a: { at: "x", rows } } }, wehago_opening_prev: open } as Captures;
     const html = renderClosing(at(c), { values: closingValues(at(c), {} as never), vals: {} });
-    const text = html.replace(/[올작내]\u2060[해년]/g, "");
-    expect(html.replace(/\u2060/g, "")).toContain("올해 감사 선물");
+    const text = html.replaceAll("올해 감사 선물", "").replaceAll("「작년 신고서」", "");
+    expect(html).toContain("올해 감사 선물");
     expect(text.replace(/<div data-part-(?:body|head)="pay"[\s\S]*?(?=<div data-part-|$)/g, "").match(/.{0,30}(?:올해|작년|내년).{0,20}/g)).toBeNull();
     expect(text).toContain("2026년 현금과 예금이");
     expect(renderClosing(buildClosing(jan(cur2027), { closingYear: 2027 } as never, "20270215")!)).toContain("올해 현금과 예금이");

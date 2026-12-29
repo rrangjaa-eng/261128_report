@@ -4,7 +4,7 @@
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { progressive, rule, taxCut, type RuleKey } from "./rules";
-import { LAW_KEYS, healthExtra, healthFor, lawFor, personIncomeTax, withLocal, wageDeduction, byYear, DIV_STEP, type Law, type Shareholder } from "./dividend";
+import { HOLDER_KEYS, healthExtra, healthFor, lawFor, personIncomeTax, withLocal, wageDeduction, byYear, DIV_STEP, type Law, type Shareholder } from "./dividend";
 import { pctT, wonT } from "../calc/money";
 
 export interface PayoutInput {
@@ -145,7 +145,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
     "법인세는 감면·공제와 최저한세를 반영하지 않고 세율 구간만으로 셌습니다.",
     "회사 급여를 받지 않는 주주의 건강보험료(지역가입자·피부양자 자격)는 반영하지 않았습니다.",
   ];
-  const keys: RuleKey[] = [...LAW_KEYS, "법인세율", "근로소득공제", "근로소득세액공제", "건강보험료율", "장기요양보험료비율", "보수외소득기준"];
+  const keys: RuleKey[] = [...HOLDER_KEYS, "법인세율"];
   for (const k of keys) {
     const r = rule(k, k === "법인세율" ? year : payYear);
     if (r.status === "확인 필요") assumptions.push(`${k}: ${r.note}`);

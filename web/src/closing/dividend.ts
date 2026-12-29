@@ -3,7 +3,7 @@
 // 건강보험료: 회사 급여를 받는 주주(직장가입자)의 보수 외 소득(금융·그 밖의 소득)이 기준을 넘는 몫에 붙는 소득월액보험료(장기요양 포함, 본인이 다 냄).
 // 배당 총액별 세금표(옛 plan 의 table): 권장액, +1천만, +3천만, 2배(한도 안)에서 주주마다 세금·건강보험료.
 // 간이 계산: 본인 기본공제(기준표 「기본공제」)만 빼고 다른 공제·감면은 넣지 않는다. 세무사 확인 필요 어림값.
-import { lawYear, localOf, personLocalRate, tenWon, progressive, rule, type RuleKey } from "./rules";
+import { lawYear, localOf, personLocalRate, tenWon, progressive, rule, RULE_KEYS, type RuleKey } from "./rules";
 import { pctT, wonT } from "../calc/money";
 
 export interface Shareholder {
@@ -18,8 +18,10 @@ export interface Shareholder {
   /** 그 밖의 종합소득금액(사업·임대 등, 1년). 모르면 null. */
   otherIncome: number | null;
 }
-/** 배당을 지급하는 해: 지급 예정일의 해, 비우면 결산하는 해의 다음 해. 주주의 세금과 건강보험료는 이 해의 세법으로 센다(한도와 이익준비금은 결산하는 해). */
-export const dividendPayYear = (year: number, pay?: string): number => { const y = Number(/^\d{4}/.exec(pay ?? "")?.[0]); return y >= year ? y : year + 1; };
+/** 배당 지급일(YYYYMMDD): 적은 지급 예정일. 비었거나 결산하는 해보다 앞이면 다음 해 4월 30일. 배당에 쓸 현금과 주주 세금이 같은 날을 쓴다. */
+export const dividendPay = (year: number, pay?: string): string => { const d = (pay ?? "").replace(/\D/g, ""); return d.length === 8 && Number(d.slice(0, 4)) >= year ? d : `${year + 1}0430`; };
+/** 배당을 지급하는 해. 주주의 세금과 건강보험료는 이 해의 세법으로 센다(한도와 이익준비금은 결산하는 해). */
+export const dividendPayYear = (year: number, pay?: string): number => Number(dividendPay(year, pay).slice(0, 4));
 /** year = 지급하는 해. */
 export interface DividendInput { year: number; shareholders: Shareholder[]; distributable: number; cashCap?: number }
 
@@ -86,6 +88,12 @@ export function healthExtra(h: HealthLaw, p: { wage: number; interest: number; o
 }
 
 export const LAW_KEYS: RuleKey[] = ["금융소득기준", "배당원천세율", "배당가산율", "개인지방소득세비율", "소득세율", "기본공제"];
+/** 주주의 세금과 건강보험료를 셀 때 쓰는 기준 모두: 지급하는 해의 값을 쓴다. */
+export const HOLDER_KEYS: RuleKey[] = [...LAW_KEYS, "근로소득공제", "근로소득세액공제", ...HEALTH_KEYS];
+/** 결산 하나에 쓰는 세법 기준과 그 값의 해. 주주 세금 기준은 지급하는 해, 나머지는 결산하는 해. 개인지방소득세 비율은 원천세에도 써서 두 해 모두. 「세법 기준」 화면·확인할 수·조문 대조가 함께 쓴다. */
+export const lawUses = (year: number, payYear = year): { key: RuleKey; year: number }[] => [
+  ...RULE_KEYS.filter((k) => payYear === year || k === "개인지방소득세비율" || !HOLDER_KEYS.includes(k)).map((key) => ({ key, year })),
+  ...(payYear === year ? [] : HOLDER_KEYS.map((key) => ({ key, year: payYear })))];
 /** 배당에서 떼는 세금 비율(배당 원천 소득세율 × (1 + 개인지방소득세 비율)). 배당 권장의 「세율 선」과 그 글은 모두 이 값. */
 export const dividendLineRate = (year: number) => rule<number>("배당원천세율", year).value * (1 + personLocalRate(year));
 export const lawFor = (year: number): Law => ({

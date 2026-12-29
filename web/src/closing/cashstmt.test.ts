@@ -1,4 +1,5 @@
 import { howText } from "../calc/how";
+import { NO_BALANCE } from "./cashread";
 import { describe, it, expect } from "vitest";
 import { cashStatement } from "./cashstmt";
 import { diagnose, health, improve, insights } from "./cashread";
@@ -112,6 +113,12 @@ describe("현금흐름 풀이", () => {
     expect(h.rows[2]!.a).toContain("보류");
     expect(h.verdict).not.toContain("현금 회수가");
     expect(renderCash(cf, null)).toContain("보류");
+  });
+  it("초기이월이 없어 잔액을 모르면 결론도 유동성은 보류라고 적는다", () => {
+    const h = health({ ...cf, end: null });
+    expect(h.rows[2]!.a).toContain("보류");
+    expect(h.verdict).not.toContain("현금 회수가");
+    expect(h.verdict).toContain(NO_BALANCE);
   });
   it("세 칸 부호로 상태를 판정한다", () => {
     const d = diagnose(cf);

@@ -17,6 +17,13 @@ describe("내 구글 클라우드에 올리기", () => {
     expect(await saveToCloud({ extension: {}, uploads: {}, now: new Date(), post: async () => { n++; return { status: 200, json: async () => ({}) }; } })).toBeNull();
     expect(n).toBe(0);
   });
+  it("서버가 답하지 않으면 끝없이 기다리지 않고 실패로 알린다", async () => {
+    const real = globalThis.fetch, wait = AbortSignal.timeout;
+    AbortSignal.timeout = () => wait.call(AbortSignal, 5);
+    globalThis.fetch = ((_u: unknown, i?: RequestInit) => new Promise((_, no) => { if (!i?.signal) no(new Error("시간 제한 없음")); else i.signal.addEventListener("abort", () => no(i.signal!.reason)); })) as typeof fetch;
+    try { expect(await saveToCloud({ extension: ext, uploads: {}, now: new Date() })).toEqual({ ok: false, error: "오래 기다려도 답이 없음" }); }
+    finally { globalThis.fetch = real; AbortSignal.timeout = wait; }
+  });
   it("실패는 오류로, 화면 한 줄은 자료가 PC에 있다고 알린다", async () => {
     const r = await saveToCloud({ extension: ext, uploads: {}, now: new Date(), post: async () => ({ status: 502, json: async () => ({ error: "저장 실패(403)" }) }) });
     expect(r).toEqual({ ok: false, error: "저장 실패(403)" });

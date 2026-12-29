@@ -134,3 +134,19 @@ describe("매출 흐름", () => {
   it("늘면 양호", () => { expect(flowSignals(months([100, 100, 100, 120, 120, 120]), null, "20261130")[0]!.level).toBe("ok"); });
   it("끝난 달이 여섯 달이 안 되면 보류", () => { expect(flowSignals(months([1, 1, 1]), null, "20260831")[0]!.level).toBe("hold"); });
 });
+
+// 다시 검토 지적(2026-12-29): 세금은 다음 해 지급으로, 현금은 적은 날로 세어 둘이 달랐다.
+describe("결산하는 해보다 앞선 배당 지급일", () => {
+  const taxes = [{ label: "법인세", date: "20270331", amount: 50_000_000 }];
+  it("쓰지 않고 다음 해 4월 30일로 보며 그렇게 적는다", () => {
+    const a = adviseDividend({ ...base, taxes, answers: { ...full, pay: "2025-04-30" } });
+    expect(a.cashForDividend).toBe(adviseDividend({ ...base, taxes }).cashForDividend);
+    expect(a.timing).toContain("배당 지급 2027-04-30");
+    expect(a.reasons.join(" ")).toContain("2025-04-30");
+  });
+  it("맞는 날은 그대로 쓴다", () => {
+    const a = adviseDividend({ ...base, taxes, answers: { ...full, pay: "2027-03-20" } });
+    expect(a.cashForDividend).toBe(200_000_000);
+    expect(a.timing).toContain("배당 지급 2027-03-20");
+  });
+});

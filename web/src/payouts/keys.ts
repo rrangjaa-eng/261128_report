@@ -68,10 +68,13 @@ export function payoutKeys(rows: PlanItem[]) {
   }));
 }
 
+/** 서로 구분되지 않는 같은 지급의 묶음(끝 순번을 뗀 열쇠). */
+export const payoutGroup = (key: string) => key.replace(/:\d+$/, "");
+
 /** 재수집 뒤 같은 그룹의 줄 수·순서가 달라질 수 있다. 예전 순번만으로 후보를 제외하지 않는다. */
 export function matchesPayout(p: { key: string; sig: string; oldSig?: string; legacy?: string; amount: number }, stored: string) {
   if (stored === p.sig || stored === p.oldSig) return true;
-  if (stored.startsWith("part:")) return stored.replace(/:\d+$/, "") === p.key.replace(/:\d+$/, "");
+  if (stored.startsWith("part:")) return payoutGroup(stored) === payoutGroup(p.key);
   if (p.legacy && stored.replace(/#\d+$/, "") === `${p.legacy}@${p.amount}`) return true;
   return !!p.oldSig && stored.replace(/\|\d+$/, "") === p.oldSig.replace(/\|\d+$/, "");
 }

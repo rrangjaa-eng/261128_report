@@ -53,6 +53,7 @@ export function health(cf: CashStatement, soon?: SoonCash | null): Health {
   const warn = rows.filter((x) => x.level === "warn");
   if (!warn.length && rows.every((x) => x.level === "ok")) return { verdict: "양호합니다 — 흑자이고, 영업활동 현금흐름이 이익을 뒷받침하며, 현금 보유도 충분합니다.", level: "ok", rows, runway };
   if (!warn.length && soon === null) return { verdict: "수익성과 현금 창출에는 경고 신호가 없습니다 — 유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다.", level: "info", rows, runway };
+  if (!warn.length && cash === null) return { verdict: `수익성과 현금 창출에는 경고 신호가 없습니다 — 유동성은 판단하지 못했습니다. ${NO_BALANCE}`, level: "info", rows, runway };
   if (!warn.length) return { verdict: "흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.", level: "info", rows, runway };
   return { verdict: `주의가 필요합니다 — ${warn.map((x) => x.q.split(" (")[0]).join(" · ")}에서 경고 신호가 있습니다.`, level: "warn", rows, runway };
 }

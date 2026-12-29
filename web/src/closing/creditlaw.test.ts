@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { creditLawMissing, creditLawState, creditLaws, creditMiss, setCreditLaw } from "./creditlaw";
+import { creditLawMissing, creditLawState, creditLaws, creditMiss, creditNeedsConfirm, setCreditLaw } from "./creditlaw";
+import { lawModel, renderLaw } from "./lawview";
+import { setRuleState } from "./rules";
 import { checkAll, numbers, watchList } from "./lawwatch";
 import type { ArticleResult } from "./lawcheck";
 
@@ -210,5 +212,31 @@ describe("창업·벤처 감면의 기한은 창업한 해와 견준다", () => 
     const s = await at(2030, "startup");
     expect(s.ok).toBe(true);
     expect(s.text).toContain("2027년 12월 31일");
+  });
+});
+
+// 다시 검토 지적(2026-12-29): 기한이 지나 멈춘 감면·공제는 「값 확인하고 저장」에서 확인하라고 적으면서 그 칸에 없었다. 설립한 해도 몰라 창업·벤처는 아예 표시되지 않았다.
+describe("기한이 지난 감면·공제도 확인하는 칸에 있다", () => {
+  const T = "2027년 12월 31일까지 경영성과급을 지급하는 경우";
+  it("확인하는 칸·확인할 수에 들고, 확인하면 빠진다", async () => {
+    const { store } = await checkAll(2028, "20280110", undefined, async () => art(T));
+    setCreditLaw(store);
+    const m = lawModel(2028, store), c = m.credits.find((x) => x.id === "profit-share")!;
+    expect(c).toMatchObject({ ok: false, ended: true });
+    expect(renderLaw(m)).toContain('data-rk="credit:profit-share"');
+    expect(creditNeedsConfirm(2028)).toBe(m.credits.filter((x) => !x.ok && (x.missing || x.ended)).length);
+    const n = creditNeedsConfirm(2028);
+    setRuleState({ "2028": { "credit:profit-share": { value: true, by: "세무사", src: "곳", who: "사람", effective: "", at: "20280111" } } });
+    expect(creditNeedsConfirm(2028)).toBe(n - 1);
+    setRuleState();
+  });
+  it("창업 감면은 설립한 해를 알면 확인하는 칸에 든다", async () => {
+    const { store } = await checkAll(2028, "20280110", undefined, async () => art("2027년 12월 31일 이전에 창업한 중소기업 100분의 50 100분의 75 100분의 100 100분의 25 100분의 30"));
+    setCreditLaw(store);
+    const id = creditLaws(2028).find((c) => c.from === "창업")!.id;
+    const of = (foundedYear: number | null) => lawModel(2028, store, undefined, { foundedYear }).credits.find((c) => c.id === id)!;
+    expect(of(2028)).toMatchObject({ ok: false, ended: true });
+    expect(of(2020).ended).toBe(false);
+    expect(creditNeedsConfirm(2028, 2028)).toBeGreaterThan(creditNeedsConfirm(2028, 2020));
   });
 });

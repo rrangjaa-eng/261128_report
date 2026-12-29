@@ -142,3 +142,71 @@ describe("한 자리에 여러 해를 두는 자료", () => {
     expect(sigText(m(cloud, once))).toBe(sigText(once));
   });
 });
+
+// 해가 바뀌는 첫 받기는 올해 자리의 작년 것을 작년 자리로 옮긴다. 다른 PC가 더 늦게 받아 둔 작년 것이 있으면 합칠 때 그것이 작년 자리로 간다(2026-12-29 재검토).
+describe("해가 바뀐 뒤 다른 PC가 더 늦게 받은 작년 것", () => {
+  const J = (d) => `2027-01-${d}T00:00:00Z`, p = (at) => ({ at, rows: [at] });
+  const jk = (y) => `start_date=${y}0101&end_date=${y}1231&gisu=${y - 2024}`, tk = (y) => `ac_start_date=${y}0101&search_date=${y}1231&ym_insa=${y}`, ok = (g) => `bsflist_01&gisu=${g}`;
+  const both = (a, b) => {
+    const x = mergeSources({ extension: a, uploads: {} }, { extension: b, uploads: {} }), y = mergeSources({ extension: b, uploads: {} }, { extension: a, uploads: {} });
+    for (const n of Object.keys(x.extension)) expect(sigText({ ...y.extension[n], removed: null }), n).toBe(sigText({ ...x.extension[n], removed: null }));
+    for (const other of [a, b]) { const again = mergeSources({ extension: x.extension, uploads: {} }, { extension: other, uploads: {} }); for (const n of Object.keys(x.extension)) expect(sigText(again.extension[n]), n).toBe(sigText(x.extension[n])); }
+    return x;
+  };
+  it.each([["wehago_journal", jk], ["wehago_trial_balance", tk]])("%s: 늦게 받은 작년 조각을 작년 자리에 둔다", (name, key) => {
+    const early = src({ [key(2026)]: p(D(20)) }, { at: D(20) });
+    const first = { [name]: replacedSource(early, { [key(2027)]: [1] }, J("05"), "장부"), [`${name}_prev`]: src({ [key(2026)]: p(D(20)) }, { at: J("05") }) };
+    const late = { [name]: src({ [key(2026)]: p(D(31)) }, { at: D(31) }) };
+    const r = both(first, late);
+    expect(Object.keys(r.extension[name].parts)).toEqual([key(2027)]);
+    expect(r.extension[`${name}_prev`].parts[key(2026)].at).toBe(D(31));
+    expect(mergeSources({ extension: first, uploads: {} }, { extension: late, uploads: {} }).kept).toContain(`${name}_prev`);
+    // 작년 자리가 아예 없는 PC끼리도 잃지 않고, 새해에 다시 받은 작년 것은 옛것으로 덮지 않는다.
+    expect(both({ [name]: first[name] }, late).extension[`${name}_prev`].parts[key(2026)].at).toBe(D(31));
+    expect(both({ ...first, [`${name}_prev`]: src({ [key(2026)]: p(J("20")) }, { at: J("20") }) }, late).extension[`${name}_prev`].parts[key(2026)].at).toBe(J("20"));
+  });
+  it("백업으로 되돌린 자료 옆에 되돌리기 전 조각을 옮겨 두지 않는다", () => {
+    const cur = { j: src({ [jk(2026)]: p(D(31)) }, { at: D(31) }) }, back = restoredSources({ j: src({ [jk(2027)]: p(J("05")) }, { at: J("05") }) }, cur, J("10"), "extension").j;
+    expect(both({ wehago_journal: back }, { wehago_journal: cur.j }).extension.wehago_journal_prev).toBeUndefined();
+  });
+  it("초기이월은 목록과 거래처별 값을 한 묶음으로: 늦게 받은 앞 기수 묶음이 작년 자리로 가고, 새 기수에 섞이지 않는다", () => {
+    const first = { wehago_opening: replacedSource(src({ [ok(2)]: p(D(20)) }, { at: D(20) }), { [ok(3)]: [1] }, J("05"), "이월"),
+      wehago_opening_trade: replacedSource(src({ 10800: p(D(20)), 13100: p(D(20)) }, { at: D(20) }), {}, J("05"), "거래처"),
+      wehago_opening_prev: src({ [ok(2)]: p(D(20)) }, { at: J("05") }), wehago_opening_trade_prev: src({ 10800: p(D(20)), 13100: p(D(20)) }, { at: J("05") }) };
+    const late = { wehago_opening: src({ [ok(2)]: p(D(31)) }, { at: D(31) }), wehago_opening_trade: src({ 10800: p(D(31)), 25100: p(D(31)) }, { at: D(31) }) };
+    const r = both(first, late).extension;
+    expect(Object.keys(r.wehago_opening.parts)).toEqual([ok(3)]);
+    expect(r.wehago_opening_trade.parts).toEqual({});
+    expect(r.wehago_opening_prev.parts[ok(2)].at).toBe(D(31));
+    expect(r.wehago_opening_trade_prev.parts).toEqual(late.wehago_opening_trade.parts);
+    // 먼저 받은 PC의 작년 묶음이 더 늦으면 그대로 둔다.
+    const early = { wehago_opening: src({ [ok(2)]: p(D(10)) }, { at: D(10) }), wehago_opening_trade: src({ 10800: p(D(10)), 25100: p(D(10)) }, { at: D(10) }) };
+    expect(both(first, early).extension.wehago_opening_trade_prev.parts).toEqual(first.wehago_opening_trade_prev.parts);
+  });
+  it("작년 카드 목록을 옛것으로 가진 PC가 올해 것을 받아도 다른 PC가 더 늦게 받은 작년 엑셀 카드 조각은 남는다", () => {
+    const ck = (y, x = "") => `dt_from=${y}0101&dt_to=${y}1231&gisu=1${x}`;
+    const old = { wehago_card: src({ [ck(2026)]: p(D(10)), [ck(2027)]: p(J("05")) }, { at: J("05") }) };
+    const top = { wehago_card: src({ [ck(2026)]: p(D(28)), [ck(2026, "&자료=엑셀")]: p(D(28)) }, { at: D(28) }) };
+    expect(Object.keys(both(old, top).extension.wehago_card.parts).sort()).toEqual([ck(2026), ck(2026, "&자료=엑셀"), ck(2027)]);
+  });
+  it("여러 해 자료도 어떤 조각 모음이든 두 번 합친 결과가 같다", () => {
+    let seed = 11;
+    const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    const names = { wehago_card: [2025, 2026, 2027].flatMap((y) => [`dt_from=${y}0101&dt_to=${y}1231`, `dt_from=${y}0101&dt_to=${y}1231&자료=엑셀`]), wehago_bs: [2025, 2026, 2027].map((y) => `year=${y}`),
+      wehago_journal: [jk(2026), jk(2027)], wehago_journal_prev: [jk(2025), jk(2026)] };
+    const make = (side, ks) => {
+      const parts = {}, removed = {}, back = !rnd(5), at = `2027-01-${10 + rnd(15)}T00:00:0${side}Z`;
+      for (const k of ks) {
+        const r = rnd(4), t = `2026-12-${10 + rnd(20)}T00:00:0${side}Z`;
+        if (r < 2) parts[k] = { at: t, rows: [side], ...(back ? { put: at } : {}) };
+        else if (r === 2) removed[k] = t;
+      }
+      return src(parts, { ...(back || Object.keys(removed).length || rnd(3) ? { at } : {}), ...(Object.keys(removed).length ? { removed } : {}) });
+    };
+    for (let i = 0; i < 8_000; i++) {
+      const [a, b] = [1, 2].map((side) => Object.fromEntries(Object.entries(names).filter(() => rnd(6)).map(([n, ks]) => [n, make(side, ks)])));
+      const once = mergeSources({ extension: a }, { extension: b }).extension, again = mergeSources({ extension: once }, { extension: b }).extension;
+      for (const n of Object.keys(once)) if (sigText(again[n]) !== sigText(once[n])) expect(again[n], `${n} ${JSON.stringify([a, b])}`).toEqual(once[n]);
+    }
+  });
+});

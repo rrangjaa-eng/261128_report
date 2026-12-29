@@ -15,11 +15,12 @@ import { minTaxRoom, pairSteps } from "./corptax";
 import { canUse, useKeys, type CreditResult } from "./credits";
 import { DIV_QUESTIONS } from "./divadvice";
 import { renderCredit } from "./creditview";
-import type { LawModel } from "./lawview";
+import type { LawModel, LawRow } from "./lawview";
+import { creditAsk } from "./creditlaw";
 import { renderLaw } from "./lawview";
 import { compareHtml, opsHtml, remainHow, remainHtml } from "./remainview";
 import type { EstimateLog } from "./remaining";
-import { rule, showRule } from "./rules";
+import { rule, ruleLabel, showRule } from "./rules";
 import { taxStatus } from "./schedule";
 import type { Statements } from "./statements";
 import { renderSurplus } from "./surplusview";
@@ -58,17 +59,21 @@ const more = (part: Part, key: string, name: string, tip: string, body: string, 
 
 function lawDoc(law: LawModel | undefined, busy = ""): Omit<ClosingDoc, "part" | "name"> {
   if (!law) return { say: "세법 기준을 읽는 중입니다", sub: "", panes: [{ title: "세율과 한도", tip: "올해 세금 계산에 쓰는 기준입니다.", wide: true, noUnit: true, cols: [{ name: "올해" }], lines: [] }], more: [] };
-  const by = new Map(splitSecs(renderLaw(law, busy)).map((s) => [s.id, s.html])), n = law.needs + law.credits.filter((c) => !c.ok && c.missing).length;
-  const changed = law.rows.filter((r) => r.shown !== showRule(r.key, rule(r.key, law.year - 1).value));
+  const by = new Map(splitSecs(renderLaw(law, busy)).map((s) => [s.id, s.html])), n = law.needs + law.credits.filter(creditAsk).length;
+  const own = law.rows.filter((r) => r.year === law.year), holder = law.rows.filter((r) => r.year !== law.year);   // 결산하는 해 기준 · 배당을 지급하는 해 기준
+  const before = (r: LawRow) => showRule(r.key, rule(r.key, r.year - 1).value), changed = own.filter((r) => r.shown !== before(r));
+  const cols = (y: number) => [{ name: `${y}년`, cls: "end wn" }, { name: `${y - 1}년`, cls: "pv m0 wn" }, { name: "근거", cls: "x m0" }, { name: "확인", cls: "x" }];
+  const lines = (rows: LawRow[]): DocLine[] => rows.map((r) => ({ id: `cl-law-r-${r.id}`, name: ruleLabel(r.key), kind: "", v: [bands(r.shown), bands(before(r)), r.article, r.status],
+    body: (r.shown !== before(r) ? p(`${r.year - 1}년과 다릅니다. ${r.year - 1}년 기준: ${before(r)}`) : "") + (r.note ? p(r.note) : "") }));
   const bands = (t: string) => t.split(" / ").join("\n");   // 세율 구간은 한 줄에 하나씩
   return {
     say: n ? `세율과 한도 ${cnt(n)}개를 확인해야 합니다` : `${law.year}년 세율과 한도를 모두 확인했습니다`,
     sub: changed.length ? `작년과 다른 것은 ${changed[0]!.label}${changed.length > 1 ? ` 등 ${cnt(changed.length)}개` : ""}입니다.` : "작년과 다른 값이 없습니다.",
     panes: [{
       title: "세율과 한도", tip: "올해 세금 계산에 쓰는 기준입니다. 작년과 다른 값을 견주어 보세요.", wide: true, noUnit: true,
-      cols: [{ name: `${law.year}년`, cls: "end wn" }, { name: `${law.year - 1}년`, cls: "pv m0 wn" }, { name: "근거", cls: "x m0" }, { name: "확인", cls: "x" }],
-      lines: law.rows.map((r) => ({ id: `cl-law-r-${r.key}`, name: r.label, kind: "", v: [bands(r.shown), bands(showRule(r.key, rule(r.key, law.year - 1).value)), r.article, r.status], body: (changed.includes(r) ? p(`작년과 다릅니다. ${law.year - 1}년 기준: ${showRule(r.key, rule(r.key, law.year - 1).value)}`) : "") + (r.note ? p(r.note) : "") })),
-    }],
+      cols: cols(law.year), lines: lines(own),
+    }, ...(holder.length ? [{ title: "배당을 받는 주주의 세금 기준", tip: `배당은 ${holder[0]!.year}년에 지급하므로 주주의 세금과 건강보험료는 ${holder[0]!.year}년 값으로 셉니다.`, wide: true, noUnit: true,
+      cols: cols(holder[0]!.year), lines: lines(holder) }] : [])],
     more: [
       more("law", "vals", "세율과 한도 확인하고 고치기", "세무사에게 확인한 값이나 바뀐 값은 여기서 적습니다.", by.get("c-lawvals") ?? "", n ? `${cnt(n)}개를 세무사나 조문으로 확인해야 합니다.` : ""),
       ...(law.credits.length ? [more("law", "credits", "감면·공제 조문 대조", "계산에 쓰는 비율과 금액이 조문 어디에 있는지 견준 결과입니다.", by.get("c-lawcredits") ?? "")] : []),
