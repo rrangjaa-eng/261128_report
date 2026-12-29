@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DOC_MAX } from "../../../server/doc-kinds.mjs";
-import { checkFile, listDocs, sendDoc } from "./store";
+import { checkFile, listDocs, maybeSent, sendDoc } from "./store";
 
 const answer = (status: number, body: unknown, calls: [string, RequestInit?][] = []) => (async (u: string, i?: RequestInit) => { calls.push([u, i]); return new Response(typeof body === "string" ? body : JSON.stringify(body), { status }); }) as typeof fetch;
 const f = new File(["%PDF-"], "정관 & 부칙.pdf");
@@ -25,4 +25,12 @@ describe("서류 주고받기", () => {
     expect(checkFile(new File([], "a.pdf"))).toContain("빈 파일");
     expect(checkFile({ name: "a.pdf", size: DOC_MAX + 1 })).toContain("20MB");
   });
+});
+
+it("답을 못 받은 것은 올라갔을 수 있다: 그냥 다시 올리게 하지 않고 목록부터 보게 한다", () => {
+  const e = (name: string) => Object.assign(new Error("x"), { name });
+  expect(maybeSent(e("TimeoutError"))).toBe(true);
+  expect(maybeSent(new TypeError("Failed to fetch"))).toBe(true);
+  expect(maybeSent(new Error("PDF 만"))).toBe(false);
+  expect(maybeSent(e("LoginError"))).toBe(false);
 });

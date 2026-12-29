@@ -150,7 +150,7 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   // 기억한 회사 번호를 못 읽으면 응답을 받지 않으므로 모으기도 시작하지 않고 까닭을 답한다(단계마다 시간 초과로 끝나지 않게, 사후 검토 2026-12-17).
   if (m?.type === "collect") {
     const generation = clearGeneration;
-    readCno().then(() => reply(generation !== clearGeneration ? { ok: false, error: "자료 지움" } : cnoError ? { ok: false, error: cnoNote() } : { ok: true, started: collector.start(m.only) }));
+    readCno().then(() => reply(generation !== clearGeneration ? { ok: false, error: "자료 지움" } : cnoError ? { ok: false, error: cnoNote() } : { ok: true, started: collector.start(m.only, m.asked) }));
     return true;
   }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.

@@ -7,7 +7,7 @@ import { esc } from "../report/format";
 import { mountSheet } from "../report/sheet";
 import { takeDrop } from "../upload/ui";
 import { DOC_LINES, DOCS_SHEET, MASK_NOTE, renderDocs, type DocFile } from "./sheet";
-import { checkFile, listDocs, MAX_TEXT, sendDoc } from "./store";
+import { checkFile, listDocs, maybeSent, MAX_TEXT, sendDoc } from "./store";
 
 const HERE = "#data/docs";
 /** today: 오늘 날짜(YYYY-MM-DD, 서울). */
@@ -70,9 +70,11 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
         void load();
       }, (e2: Error) => {
         sending = false; btns.forEach((b) => { b.disabled = false; });
-        const why = `올리지 못했습니다: ${whyFailed(e2)}`;
+        const unsure = maybeSent(e2);
+        if (unsure) void load();   // 올라갔으면 뒤의 목록에 보인다
+        const why = unsure ? `올렸는지 답을 받지 못했습니다(${whyFailed(e2)}). 서류 목록에 있는지 본 뒤, 없으면 다시 올리세요.` : `올리지 못했습니다: ${whyFailed(e2)}`;
         err.textContent = why;
-        if (!dlg.open) say(`${x.name} 파일을 ${why}`);
+        if (!dlg.open) say(`${x.name}: ${why}`);
       });
     });
     dlg.showModal();

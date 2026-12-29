@@ -21,15 +21,18 @@ export function savedRun(log, now) {
   return { cut: true, log: { run: { ...run, finishedAt: now, steps }, last: steps.filter((s) => s.note === CUT).reduce((l, s) => withLast(l, s, now), last) } };
 }
 
-/** 전에 줄이 있던 자료가 0줄로 왔으면 까닭(바꾸지 않음), 괜찮으면 빈 글자. asked = 그 자료만 골라 받음(정말 비었을 때 저장하는 길). */
-export function emptyProblem(label, oldParts, rows, asked) {
-  if (rows > 0 || asked) return "";
+const ZERO = "0줄로 왔습니다";
+/** 0줄을 저장해도 되나: 그 줄의 「받기」를 직접 눌렀고(asked) 바로 앞에도 0줄이라 거절했을 때만. 한 번 우연히 빈 답이 온 것으로 옛 자료를 지우지 않는다. */
+export const emptyOk = (last, id, asked) => !!asked && String(last?.[id]?.note).includes(ZERO);
+/** 전에 줄이 있던 자료가 0줄로 왔으면 까닭(바꾸지 않음), 괜찮으면 빈 글자. ok = emptyOk. */
+export function emptyProblem(label, oldParts, rows, ok) {
+  if (rows > 0 || ok) return "";
   const had = Object.values(keptParts(oldParts)).reduce((n, p) => n + p.rows.length, 0);
-  return had ? `${label} 자료가 0줄로 왔습니다(전에는 ${cnt(had)}줄). 정말 비었으면 그 줄의 「받기」로 다시 받아 주세요` : "";
+  return had ? `${label} 자료가 ${ZERO}(전에는 ${cnt(had)}줄). 정말 비었으면 그 줄의 「받기」로 다시 받아 주세요` : "";
 }
 
 /** 화면이 답하지 않아 실패한 것인가(로그인 풀림·연결 끊김). 내용이 이상해 받지 않은 것은 사이트가 답한 것이라 세지 않는다. */
-export const noAnswer = (note) => /로그인|오지 않|열리지 않|연결하지 못|찾지 못/.test(String(note));
+export const noAnswer = (note) => /로그인|오지 않|열리지 않|연결하지 못/.test(String(note)) && !/찾지 못/.test(String(note));
 
 /** 수집이 끝났을 때 컴퓨터 알림에 적을 글(다른 창에서 일하는 동안 끝나도 알게). 본인이 멈췄으면 null. 금액·거래처는 적지 않는다. */
 export function runNotice(steps) {

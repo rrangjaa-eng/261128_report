@@ -421,7 +421,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     void d.push?.().catch(() => false).then((ok) => { (ok ? up : failedUp).add(file); warnUnsent(); });
   }
 
-  readLog(d.backend).then((l) => { s.log = l; d.onLeft?.(); d.onLog?.(l); }).catch(failed("이체 파일 기록을 읽지 못했습니다"));
+  readLog(d.backend).then((l) => { s.log = l; d.onLeft?.(); d.onLog?.(l); if (l.length) void d.claims?.made(l); }).catch(failed("이체 파일 기록을 읽지 못했습니다"));
   void splitsReady.then(load);
   return {
     /** 모은 자료가 바뀔 때마다 부른다. */

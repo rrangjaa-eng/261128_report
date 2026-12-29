@@ -249,7 +249,8 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { const
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), claims: makeClaims(), push: () => sendCloud(), readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
+const claims = makeClaims();
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), claims, push: () => sendCloud(), readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
@@ -383,6 +384,7 @@ document.addEventListener("visibilitychange", () => { void askMe(); });
 $("newbuild").addEventListener("click", () => { location.reload(); });
 
 // 확장이 모은 자료 + 엑셀로 올린 자료를 합쳐 보인다. 확장이 없거나 답이 없어도 올린 자료는 보인다.
+let shown = 0;       // 자료까지 다 받은 마지막 그리기
 let renderSeq = 0;   // 늦게 끝난 옛 그리기가 새 결과를 덮지 않게 한다
 let lastExt: Captures | null = null;   // 읽기 실패 때 표시용
 let backupExt: Captures | null = null; // 이번 화면에서 확장·업로드를 모두 읽어야 다시 보낼 수 있다
@@ -424,7 +426,7 @@ async function saveCloudNow(): Promise<boolean> {
     if (seq === renderSeq) showCloud(r, now);
     if (r?.ok) { sent = Math.max(sent, upTo); transfer.pushed(data.transferLog); }
     return !!r?.ok;
-  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); return false; }
+  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `올리지 못했습니다: ${whyFailed(e)}` }, now); return false; }
   finally { cloudJobs--; }
 }
 /** 다른 PC에 아직 가지 않은 값이 있는 채로 화면을 떠나면 바로 올리기 시작하고, 창을 닫으려 하면 한 번 묻는다(브라우저가 정한 글로만 물을 수 있다). */
@@ -508,7 +510,7 @@ async function showOverview(extensionOk = true) {
     else ok = false;
   }
   const all = mergeCaptures(fromExt, uploads);
-  lastAll = all;
+  lastAll = all; shown = seq;
   summaries = profile(bookJournal(all));   // 분개장 받은 때·줄 수는 계산에 쓰는 그해 조각으로(전수 조사 A1)
   await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
@@ -718,7 +720,10 @@ async function endRun(st: RunStatus, sawRunning: boolean) {
   if (!base && !sawRunning) return;
   const at = st.finishedAt || new Date().toISOString(), got = st.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length;
   if (got) logEvents([collectEvent({ at, sources: got })]);
-  if (!base || !lastAll) return;
+  if (!base) return;
+  // 다른 곳에서 다시 그리기 시작해 이쪽이 먼저 끝났으면 새 자료가 들어올 때까지 기다린다. 끝내 못 받았으면 직전 자료를 남겨 두고 다음에 열 때 견준다(옛 자료끼리 견줘 「달라진 것 없음」이 되지 않게).
+  for (let i = 0; i < 120 && shown !== renderSeq; i++) await new Promise((res) => setTimeout(res, 500));
+  if (!lastAll || shown !== renderSeq || !extAnswered) return;
   showNewProblems(new Set(base.fails));
   const last = { at, diff: collectDiff(base.before, lastAll) };
   // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
@@ -755,8 +760,8 @@ function syncSrcButtons() {
   $("sources").querySelectorAll<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due]").forEach((b) => { b.disabled = off; });
 }
 let extVersion = "";
-/** only: 받을 확장 단계 이름(항목별 받기, 확장 0.11.0부터). 없으면 전부. */
-async function collect(only?: string[]) {
+/** only: 받을 확장 단계 이름(항목별 받기, 확장 0.11.0부터). 없으면 전부. asked: 자료 줄 하나의 「받기」를 눌렀나(여럿을 함께 받는 단추가 아님). */
+async function collect(only?: string[], asked = false) {
   const btn = $("collect") as HTMLButtonElement;
   if (only && isOlder(extVersion, "0.11.0")) {
     tell(STATUS.oneNeedsNew(extVersion));
@@ -766,7 +771,7 @@ async function collect(only?: string[]) {
   btn.disabled = true;
   syncSrcButtons();
   const base = lastAll && baselineOf(new Date().toISOString(), lastAll, knownFails(ownChecks()));
-  const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only } : { type: "collect" });
+  const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only, asked } : { type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
     tell(!r.ok && r.error === "없음" ? STATUS.noExt
@@ -833,7 +838,7 @@ async function openView() {
   viewLeft = !cv.ok && !cv.none;
   f.hidden = !viewLeft;
   if (!cv.ok) {
-    if (cv.none) return;
+    if (cv.none) { backend.viewOnly(null); return; }   // 올려 둔 자료가 없으면 이 기기가 처음이다
     tell(STATUS.viewFailed(cv.error));
     f.textContent = "자료를 못 받음 · 다시"; f.title = `클라우드 자료를 받지 못했습니다(${cv.error}). 누르면 다시 받습니다.`;
     f.onclick = (e) => { e.preventDefault(); void again.view.now(); };
@@ -851,6 +856,7 @@ const again = {
   cloud: keepTrying({ due: cloudDue, run: sendCloud }),
   log: keepTrying({ due: () => worklog.store.behind() && canRedraw(), run: () => worklog.again() }),
   view: keepTrying({ due: () => viewLeft, run: openView }),
+  made: keepTrying({ due: () => claims.behind() && !backend.isView(), run: () => claims.settle() }),
 };
 for (const k of Object.values(again)) k.start();
 
@@ -876,8 +882,8 @@ async function start() {
         team: (id) => m?.teams.find((t) => t.id === id)?.name, closing: () => closing.values() ?? [] });
       return { rows, apply: async (picked) => { const r = await applyPicked(mergeBackend(), v, picked); if (r !== "moved" && mergedAny(await afterMerge(r))) { await recalc("data"); void saveCloudAgain(); } return r; } };
     } },
-    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
-  mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store, () => !!cloudView);
+    view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: backend.isView(), note: x.notes.upload_journal, held: x.held }; } });
+  mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store, () => backend.isView());
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
@@ -891,14 +897,14 @@ async function start() {
     }).then(() => drawToday()),
     todoKeys: () => new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean)),
     collect: () => { ($("collect") as HTMLButtonElement).click(); },
-    upload: async (files) => { if (cloudView) return [VIEW_ONLY]; const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
+    upload: async (files) => { if (backend.isView()) return [VIEW_ONLY]; const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
   });
   // 수집 자료 표(2026-12-08): 줄 「받기」 = 그 묶음만, 「받을 때 된 것 받기」 = 받을 때 된 묶음만, 매일·매주·매달 묶음 = 그 주기까지(전부는 위 「자료 수집」).
   $("sources").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due]");
     if (!b || b.disabled) return;
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
-    void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
+    void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean), b.dataset.collectSteps !== undefined && b.dataset.collectBundle === undefined);
   });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
@@ -906,9 +912,10 @@ async function start() {
   extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
     tell(STATUS.noExt);
+    backend.viewOnly(new Map());   // 클라우드 자료를 받기 전(못 받은 동안도)에 바꾼 값이 이 기기에만 남았다가 가려지지 않게
     await openView();
     await showOverview(false);
-    if (!cloudView) tabs.start();   // 읽기 전용 보기가 아니면 이 브라우저에 저장하는 화면이다
+    if (!backend.isView()) tabs.start();   // 읽기 전용 보기가 아니면 이 브라우저에 저장하는 화면이다
     return;
   }
   extensionReady = true;

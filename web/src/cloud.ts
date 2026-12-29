@@ -99,7 +99,7 @@ export function viewValues(b: Backup, keys: { edits: string; fixes: string }): M
 
 /** 읽기 전용 저장소: 백업 대상은 백업 값만, 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다).
  *  이 기기만의 열쇠(DEVICE_KEYS: 못 보낸 일지 등)는 보기에서도 이 기기에 읽고 쓴다(메모리에만 두면 창을 닫을 때 사라진다). */
-export function viewBackend<B extends Backend>(disk: B, onLost?: (key: string) => void): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
+export function viewBackend<B extends Backend>(disk: B, onLost?: (key: string) => void): B & { viewOnly(values: Map<string, unknown> | null): void; isView(): boolean } {
   let mem: Map<string, unknown> | null = null;
   const local = (k: string) => !mem || Object.hasOwn(DEVICE_KEYS, k);
   const overlay: Backend = {
@@ -108,7 +108,8 @@ export function viewBackend<B extends Backend>(disk: B, onLost?: (key: string) =
   };
   return { ...disk, ...overlay,
     atomic: (keys: string[], change: Parameters<NonNullable<Backend["atomic"]>>[1]) => changeStored(keys.every(local) ? disk : overlay, keys, change),
-    viewOnly(values: Map<string, unknown>) { mem = new Map(values); },
+    /** null = 읽기 전용이 아님. */
+    viewOnly(values: Map<string, unknown> | null) { mem = values && new Map(values); },
     isView: () => mem !== null,
   };
 }

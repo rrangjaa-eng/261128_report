@@ -177,3 +177,17 @@ it("읽기 전용 보기에서 정한 값을 바꾸면 남지 않는다는 것�
   await b.set("minCash", 2); await b.set("worklogUnsent", { wl: 1 }); await b.atomic!(["teamTargets"], () => new Map([["teamTargets", {}]]));
   expect(lost).toEqual(["minCash", "teamTargets"]);
 });
+
+it("클라우드 자료를 받기 전에도 읽기 전용이다: 이 기기 값은 읽되 바꾼 값은 남기지 않고 알리며, 올려 둔 자료가 없으면 보통 저장소로 돌아간다", async () => {
+  const lost: string[] = [], disk = memoryBackend(), b = viewBackend(disk, (k) => lost.push(k));
+  await disk.set("minCash", 1);
+  b.viewOnly(new Map());
+  expect(await b.get("minCash")).toBe(1);
+  await b.set("minCash", 2);
+  expect(lost).toEqual(["minCash"]);
+  expect(await disk.get("minCash")).toBe(1);
+  b.viewOnly(null);
+  expect(b.isView()).toBe(false);
+  await b.set("minCash", 3);
+  expect(await disk.get("minCash")).toBe(3);
+});

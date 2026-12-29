@@ -21,6 +21,8 @@ export async function sendDoc(d: { kind: DocKind; date: string; file: File }, fe
   const q = new URLSearchParams({ kind: d.kind, date: d.date, name: d.file.name });
   await answer(await fetchFn(`/api/docs?${q}`, { method: "POST", headers: { "x-report-save": "1", "content-type": "application/octet-stream" }, body: d.file }));
 }
+/** 보냈는데 답을 못 받았나(시간 초과·끊김). 올라갔을 수 있어 그대로 다시 올리면 같은 서류가 둘이 된다. */
+export const maybeSent = (e: unknown): boolean => e instanceof TypeError || (e as Error)?.name === "TimeoutError";
 /** 보내기 전 확인(없으면 null). 내용까지 보는 것은 서버. */
 export function checkFile(f: Pick<File, "name" | "size">): string | null {
   if (!/\.(pdf|png|jpe?g)$/i.test(f.name)) return "PDF, PNG, JPG 파일만 올릴 수 있습니다.";
