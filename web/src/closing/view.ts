@@ -24,7 +24,7 @@ export function lineTableHtml(all: LineRef[], max = 20) {
   if (!all.length) return "";
   const ls = [...all].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const rows = ls.slice(0, max).map((l) =>
-    `<tr><td>${esc(day(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName || l.account)}</td><td>${esc(l.remark)}</td><td class="n">${wonT(l.amount, "모름")}</td></tr>`).join("");
+    `<tr><td>${esc(day(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName || l.account)}</td><td data-raw>${esc(l.remark)}</td><td class="n">${wonT(l.amount, "모름")}</td></tr>`).join("");
   return `<details class="lines"><summary>근거 자료 ${cnt(ls.length)}행${ls.length > max ? ` (큰 순 ${cnt(max)}행만)` : ""}</summary>
 <table><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
@@ -143,7 +143,7 @@ export function shortTitle(t: string): string {
 /** 감가상각비: 어디서 온 금액인지·자산·점검과 직접 넣기. */
 export function depHtml(m: ClosingModel) {
   const d = m.depChoice;
-  const rows = d.assets.map((a) => `<tr><td>${esc(a.name)}</td><td>${esc(a.account ?? "미확인")}</td><td>${esc(day(a.acquired))}</td><td class="n">${wonT(a.cost, "모름")}</td><td class="n">${wonT(a.annual, "모름")}</td></tr>`).join("");
+  const rows = d.assets.map((a) => `<tr><td data-raw>${esc(a.name)}</td><td>${esc(a.account ?? "미확인")}</td><td>${esc(day(a.acquired))}</td><td class="n">${wonT(a.cost, "모름")}</td><td class="n">${wonT(a.annual, "모름")}</td></tr>`).join("");
   return `<h3 id="c-dep">감가상각비</h3>
 <p>한 해 <b>${wonT(d.annual, "모름")}</b>${d.car !== null ? ` (그중 차량 ${wonT(d.car, "모름")})` : ""} <span class="tag">${esc(d.source)}</span></p>
 <p class="meta">${sayHtml(`${esc(d.why)}. 고르는 순서: 직접 입력 → 위하고 고정자산관리대장(확장 0.9.5로 모음) → 장부로 계산 → 작년 장부.`)}</p>

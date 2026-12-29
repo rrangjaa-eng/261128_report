@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
 import type { Captures } from "../localstore";
+import { closingDocs } from "./docs";
+import { renderClosing } from "./sheet";
+import { closingValues } from "./values";
+import { yearWords } from "./yearwords";
 
 // 손자료(실제 금액 아님). 1월이 되면 확장은 올해 분개장만 새로 모으고 작년 것은 「작년 분개장」으로 둔다.
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -122,7 +126,6 @@ describe("작년 자료 메모", () => {
   });
 });
 
-import { renderClosing } from "./sheet";
 import { setTaxConfirmation } from "./schedule";
 it("기한이 지난 전년도 법인세는 직접 확인하거나 전표가 있어야 납부 완료", () => {
   const c = jan(cur2027);
@@ -185,4 +188,38 @@ it.each([2027, 2028, 2030])("%i년 결산: 낸 세금을 작년 신고서와 견
     .paidTax.map((x) => [x.kind, x.amount, x.expected]);
   expect(at(true)).toEqual([["법인세", 4_900_000, 4_900_000], ["법인지방소득세", 990_000, 990_000], ["법인세 중간예납", 4_950_000, 4_950_000]]);
   expect(at(false).map((x) => x[2])).toEqual([4_900_000, null, null]);
+});
+
+// 문제 분석 1-2·1-8(2026-12-29)
+describe("1월에 보는 작년 결산", () => {
+  const open = { label: "작년 초기이월", parts: { "bsflist_01&gisu=2": { at: "x", rows: [
+    { cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 90_000_000 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 90_000_000 }] as never[] } } };
+  const at = (c: Captures, today = "20270115") => buildClosing(c, { closingYear: 2026 } as never, today)!;
+  it("작년 말 시산표를 아직 못 받았으면 갖고 있는 작년 초기이월로 기초 현금을 센다", () => {
+    const m = at({ ...jan(cur2027), wehago_opening_prev: open });
+    expect(m.st.year).toBe(2026);
+    expect(m.hasOpening).toBe(true);
+    expect([m.cash!.start, m.cash!.end]).toEqual([90_000_000, 80_000_000]);
+  });
+  it("0원뿐인 작년 초기이월은 쓰지 않는다", () => {
+    const zero = { label: "x", parts: { "bsflist_01&gisu=2": { at: "x", rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 0 }] as never[] } } };
+    expect(at({ ...jan(cur2027), wehago_opening_prev: zero }).hasOpening).toBe(false);
+  });
+  it("작년 초 잔액을 알 길이 없으면 기초·기말 현금은 0원이 아니라 모름", () => {
+    const m = at(jan(cur2027)), lines = closingDocs(m).cash.panes[0]!.lines;
+    for (const id of ["cl-cash-start", "cl-cash-end"]) expect(lines.find((l) => l.id === id)).toMatchObject({ v: [null, null], need: expect.stringContaining("초기이월") });
+  });
+  it("보는 결산이 지난 해면 「올해」「작년」을 연도로 적고, 전표 적요는 그대로 둔다", () => {
+    const rows = [...rows2026, { ...j("20260301", "7", "81300", "접대비", 50_000_000, 0), nm_remark: "올해 감사 선물" }, j("20260301", "7", "10300", "보통예금", 0, 50_000_000)];
+    const c = { ...jan(cur2027), wehago_journal_prev: { label: "작년", parts: { a: { at: "x", rows } } }, wehago_opening_prev: open } as Captures;
+    const html = renderClosing(at(c), { values: closingValues(at(c), {} as never), vals: {} });
+    const text = html.replace(/<td data-raw>[^<]*<\/td>/g, "");
+    expect(html).toContain("올해 감사 선물");
+    expect(text.replace(/<div data-part-(?:body|head)="pay"[\s\S]*?(?=<div data-part-|$)/g, "").match(/.{0,30}(?:올해|작년|내년).{0,20}/g)).toBeNull();
+    expect(text).toContain("2026년 현금과 예금이");
+    expect(renderClosing(buildClosing(jan(cur2027), { closingYear: 2027 } as never, "20270215")!)).toContain("올해 현금과 예금이");
+  });
+});
+it("연도 말 바꾸기: 조사까지 맞춘다", () => {
+  expect(yearWords("올해로 끝, 올해가 작년보다, 올해를 재작년·내년과, 올해는 2026 올해, 올해 말", 2026)).toBe("2026년으로 끝, 2026년이 2025년보다, 2026년을 2024년·2027년과, 2026년은 2026년, 2026년 말");
 });

@@ -4,8 +4,8 @@ import { escapeHtmlValue as esc } from "../escape";
 import { cnt } from "../calc/money";
 import { GROUPS, SETS, showNumber, type ValueItem, type ValueSet } from "./values";
 
-/** hit = 찾아온 값이나 묶음의 열쇠 · open = 펴 둔 묶음 · warnings = 주주 지분율 합 등 알릴 것. */
-export interface ValuesView { hit?: string | null; open?: ReadonlySet<string>; warnings?: string[] }
+/** hit = 찾아온 값이나 묶음의 열쇠 · open = 펴 둔 묶음 · warnings = 주주 지분율 합 등 알릴 것 · words = 지난 해 결산일 때 묶음 이름의 「작년」을 연도로 바꾸기. */
+export interface ValuesView { hit?: string | null; open?: ReadonlySet<string>; warnings?: string[]; words?: (t: string) => string }
 /** 이보다 많은 묶음은 접힌 한 줄로 시작한다. */
 const FOLD = 6;
 
@@ -42,7 +42,7 @@ export function valuesHtml(vs: ValueItem[], x: ValuesView = {}): string {
       if (!holders && xs.length < FOLD) return xs.map((v) => row(v, { hit: x.hit === v.key || (!!v.set && x.hit === v.set), hidden: false })).join("");
       const set = k as ValueSet, open = !!x.open?.has(set) || x.hit === set || xs.some((v) => v.key === x.hit), blank = xs.filter((v) => !v.value).length, need = xs.filter((v) => v.need).length;
       const state = !xs.length ? "아직 없음" : need ? `${cnt(need)}개 답 안 함` : blank === xs.length ? (g[0] === "sys" ? `${cnt(xs.length)}개 모두 시스템 값` : `${cnt(xs.length)}개 모두 빈칸`) : blank ? `${cnt(xs.length)}개 가운데 ${cnt(xs.length - blank)}개 적음` : `${cnt(xs.length)}개 모두 적음`;
-      return `<tr class="kid${open ? " op" : ""}${need || warn ? " nd" : ""}${x.hit === set ? " hit" : ""}" data-fold="${set}"><td><button type="button" class="fold-b" aria-expanded="${open}">${esc(SETS[set])}</button></td><td>${state}</td><td class="m0"></td><td class="m0">${esc(xs[0]?.eff ?? "주주별 세금")}</td><td class="wr">${warn ? say(warn) : xs.length ? `${esc(xs.slice(0, 3).map((v) => v.name).join(", "))}${xs.length > 3 ? " 등" : ""}` : "주주를 넣으면 배당과 세금을 주주마다 계산합니다."}</td></tr>`
+      return `<tr class="kid${open ? " op" : ""}${need || warn ? " nd" : ""}${x.hit === set ? " hit" : ""}" data-fold="${set}"><td><button type="button" class="fold-b" aria-expanded="${open}">${esc(x.words?.(SETS[set]) ?? SETS[set])}</button></td><td>${state}</td><td class="m0"></td><td class="m0">${esc(xs[0]?.eff ?? "주주별 세금")}</td><td class="wr">${warn ? say(warn) : xs.length ? `${esc(xs.slice(0, 3).map((v) => v.name).join(", "))}${xs.length > 3 ? " 등" : ""}` : "주주를 넣으면 배당과 세금을 주주마다 계산합니다."}</td></tr>`
         + xs.map((v) => row(v, { hit: x.hit === v.key, hidden: !open })).join("") + (add ? `<tr class="val" data-in="${set}"${open ? "" : " hidden"}><td colspan="5">${add}</td></tr>` : "");
     }).join("")}`;
   };

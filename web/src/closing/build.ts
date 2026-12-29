@@ -158,6 +158,7 @@ const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 /** 다른 곳에 이미 잡힌 매출(건별 단서 셈이라 무거움): 결산 답과 상관없으니 답을 고칠 때마다 다시 세지 않는다. 열쇠 = 날짜와 점검에서 직접 정한 것. */
 const billedMemo = new WeakMap<object, { key: string; billed: ReadonlyMap<string, Billed> }>();
 /** 결산 모델 + 해마다 전망(outlooks: 대표 보고가 보고하는 해의 것을 고름)·올해 법인세 예상 기록(thisYearEst)·고른 해인지(yearPicked).
+ *  todayYear = 오늘의 해(결산할 해와 다르면 화면 글이 「올해」 대신 연도를 쓴다, yearwords.ts).
  *  화면의 결산은 작년일 수 있다(1월 기본·1~5월 작년 고름). 모델 안의 값은 모두 그 한 해로 맞추고, 다른 해 값은 따로 둔다. */
 /** 결산 모델을 한 번에 만든다. 화면은 buildClosingParts 를 job(slowly.ts)으로 나눠 돌린다(같은 계산). */
 export const buildClosing = (c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) => job(buildClosingParts(c, stored, today, ext)).now();
@@ -172,7 +173,7 @@ export function* buildClosingParts(c: Captures, stored: ClosingAnswers, today: s
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i).sort((a, b) => a.year - b.year);
   const taxByYear = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => ({ year: x.st.year, payable: x.yearEnd.payable, lawNeeds: x.lawNeeds }))
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i);   // 현황 확인표가 보고하는 해의 것을 고른다
-  return { ...model, thisYearEst, outlooks, taxByYear, yearPicked: picked !== null && picked === model.closingYear };
+  return { ...model, todayYear: cy, thisYearEst, outlooks, taxByYear, yearPicked: picked !== null && picked === model.closingYear };
 }
 /** 법인세 예상 기록(closing-estlog) 한 줄에 넣을 값. 남은 달이 없으면(한 해가 끝난 장부) null. */
 function estOf(m: ReturnType<Finish>) {

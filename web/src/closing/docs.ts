@@ -27,6 +27,7 @@ import { SOON_DAYS, taxParts, type TaxesModel } from "./taxes";
 import {
   annualHtml, creditCalcHtml, creditWhy, depHtml, dividendHtml, lawBtn, PARTS, renderBudget, samePaid, scheduleHtml, splitSecs, taxBookHtml, type Part,
 } from "./view";
+import { yearWords, yearWordsHtml } from "./yearwords";
 
 export interface ClosingView { part?: Part | null; taxes?: TaxesModel | null; /** 납부 일정 계산이 멈춘 까닭 */ payError?: string; law?: LawModel; /** 조문 받는 중 글 */ busy?: string; log?: EstimateLog[] }
 
@@ -229,17 +230,19 @@ function cashDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
   const cf = m.cash, q = m.cashPrev, TIP = "이익이 실제 현금으로 얼마나 들어왔는지 보여 줍니다.";
   if (!cf) return { say: "분개장이 없어 현금흐름표를 만들 수 없습니다", sub: "분개장을 모으면 만듭니다.", panes: [{ title: "현금흐름표", tip: TIP, wide: true, cols: [{ name: "지금까지" }], lines: [] }], more: [] };
   const secs = splitSecs(renderCash(cf, m.soon)), html = (t: string) => secs.find((s) => s.title === t || s.id === t)?.html ?? "", Y = cf.Y;
-  const C = (key: string, name: string, kind: LineKind, a: number, b: number | null, x: Partial<DocLine> = {}): DocLine => ({ id: `cl-cash-${key}`, name, kind, v: [a, b], ...x });
+  const C = (key: string, name: string, kind: LineKind, a: number | null, b: number | null, x: Partial<DocLine> = {}): DocLine => ({ id: `cl-cash-${key}`, name, kind, v: [a, b], ...x });
+  // 초기이월이 없으면 첫날 잔액을 0원으로 세지 않고 모름으로 둔다(문제 분석 1-2, 2026-12-29).
+  const unknown: Partial<DocLine> = m.hasOpening ? {} : { need: "초기이월 자료가 없어 잔액을 알 수 없습니다. 자료 수집에서 거래처별초기이월이나 작년 말 시산표를 받아 주세요." };
   return {
     say: `올해 현금과 예금이 ${wonT(Math.abs(Y.total))} ${Y.total >= 0 ? "늘었습니다" : "줄었습니다"}`,
     sub: `${cf.year}년 1월 1일부터 ${toIso(cf.to)}까지 장부의 보통예금 거래로 만든 표입니다.`,
     panes: [
       { title: "현금흐름표", tip: TIP, cols: [{ name: "지금까지", cls: "end", small: `1~${+cf.to.slice(4, 6)}월` }, { name: "작년", cls: "pv" }], lines: [
-        C("start", "기초 현금", "h", cf.start, q ? cf.start - q.total : null, { tip: "올해 첫날 있던 현금" }),
+        C("start", "기초 현금", "h", m.hasOpening ? cf.start : null, q && m.hasOpening ? cf.start - q.total : null, { tip: "올해 첫날 있던 현금", ...unknown }),
         ...FLOW.flatMap(([k, name, tip]) => [C(k, name, "h", Y[k], q?.[k] ?? null, { tip, body: sectionHtml(cf, k) }),
           ...ITEMS.filter((i) => i[1] === k && (Y.cash[i[0]] || q?.cash[i[0]])).map((i) => C(`i-${i[0]}`, i[2], "d", Y.cash[i[0]], q ? q.cash[i[0]] : null, { body: p(i[3]) }))]),
         C("total", "현금 증감", "t", Y.total, q?.total ?? null),
-        C("end", "기말 현금", "f", cf.end, q ? cf.start : null, { tip: "지금 있는 현금", ...(cf.diff ? { need: `기말 잔액이 장부와 ${wonT(Math.abs(cf.diff))} 다릅니다.` } : {}) }),
+        C("end", "기말 현금", "f", m.hasOpening ? cf.end : null, q && m.hasOpening ? cf.start : null, { tip: `${toIso(cf.to)} 장부에 있는 현금`, ...unknown, ...(cf.diff ? { need: `기말 잔액이 장부와 ${wonT(Math.abs(cf.diff))} 다릅니다.` } : {}) }),
       ] },
       { title: "재무 상태 살핌", tip: "현금과 차입금이 무리 없는 수준인지 봅니다.", noUnit: true, cols: [{ name: "판단", cls: "x" }, { name: "올해", cls: "x wt" }],
         lines: health(cf, m.soon).rows.map((r, i) => ({ id: `cl-cash-h${i}`, name: r.q, kind: "", v: [LEVEL[r.level], r.a], ...(r.how ? { body: howTable(r.how) } : {}) })) },
@@ -346,10 +349,21 @@ function payDoc(m: ClosingModel, t: TaxesModel | null | undefined, error = ""): 
   };
 }
 
+type Doc = Omit<ClosingDoc, "part" | "name">;
+/** 서류의 글을 모두 연도로 적은 것. 줄 id·칸 모양 이름·정한 값 열쇠는 그대로. */
+function inYears(d: Doc, y: number): Doc {
+  const t = (x: string) => yearWords(x, y), opt = <K extends string>(k: K, x: string | undefined, f = t) => (x === undefined ? {} : { [k]: f(x) });
+  const line = (l: DocLine): DocLine => ({ ...l, name: t(l.name), v: l.v.map((c) => (typeof c === "string" ? t(c) : c)), ...opt("tip", l.tip), ...opt("need", l.need), ...opt("body", l.body, (x) => yearWordsHtml(x, y)) });
+  return { say: t(d.say), sub: t(d.sub), more: d.more.map(line),
+    panes: d.panes.map((p) => ({ ...p, title: t(p.title), tip: t(p.tip), cols: p.cols.map((c) => ({ ...c, name: t(c.name) })), lines: p.lines.map(line) })) };
+}
+
 /** 서류 일곱 가지(차례와 이름은 view.ts PARTS). */
 export function closingDocs(m: ClosingModel, v: ClosingView = {}): Record<Part, ClosingDoc> {
   const of: Record<Part, Omit<ClosingDoc, "part" | "name">> = { law: lawDoc(v.law, v.busy), tax: taxDoc(m, v.log ?? []), credits: creditsDoc(m), cash: cashDoc(m), credit: creditDoc(m), budget: budgetDoc(m), pay: payDoc(m, v.taxes, v.payError) };
-  return Object.fromEntries(PARTS.map(([part, name]) => [part, { part, name, ...of[part] }])) as Record<Part, ClosingDoc>;
+  // 지난 해 결산을 보는 중이면 「올해」「작년」을 연도로(yearwords.ts). 납부 일정은 늘 오늘 기준이라 그대로 둔다.
+  const y = m.st.year, dated = y !== m.todayYear;
+  return Object.fromEntries(PARTS.map(([part, name]) => [part, { part, name, ...(dated && part !== "pay" ? inYears(of[part], y) : of[part]) }])) as Record<Part, ClosingDoc>;
 }
 /** 확인할 것이 있는 줄(노란 줄). */
 export const docNeeds = (d: ClosingDoc): DocLine[] => [...d.panes.flatMap((x) => x.lines), ...d.more].filter((l) => l.need);
