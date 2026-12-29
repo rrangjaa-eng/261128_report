@@ -67,7 +67,9 @@ export function renderOverview(summaries: Summary[]): string {
 
 export interface RunStep { label: string; state: string; note: string }
 /** last = 단계마다 마지막으로 받아 본 결과(확장 0.11.47부터). */
-export interface RunStatus { running: boolean; stopping?: boolean; finishedAt: string; steps: RunStep[]; last?: LastTries }
+export interface RunStatus { running: boolean; stopping?: boolean; finishedAt: string; steps: RunStep[]; last?: LastTries; byAuto?: boolean; auto?: AutoState }
+/** 매시간 자동 수집 상태(확장 0.11.48부터, extension/src/autorun.js). ready = 확장이 회사를 기억해 시작할 수 있나. */
+export interface AutoState { on: boolean; ready: boolean; last: string; next: string }
 
 /** 수집 중단(사용자 2026-12-08) 뒤 위 줄 한 줄: 끝난 단계는 새 자료, 받던·남은 단계는 예전 자료 그대로. 멈춘 단계가 없으면 빈 글자. */
 export function stopNote(steps: RunStep[]): string {
@@ -94,6 +96,7 @@ export const STATUS = {
   noLink: (e: string): Status => ({ line: "확장과 연결하지 못했습니다. 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.", more: why(e) }),
   collectLost: { line: "수집하던 확장이 답하지 않습니다. 새로고침해서 어디까지 받았는지 보세요.", more: "받던 단계의 예전 자료는 그대로 있습니다." } as Status,
   collectCut: { line: "수집이 도중에 끊겼습니다. 받은 때를 보고 빠진 것만 다시 받으세요.", more: "크롬이 확장을 다시 시작했습니다. 받던 단계의 예전 자료는 그대로 있습니다." } as Status,
+  already: { line: "지금 다른 수집이 진행 중이라 누르신 자료는 받지 않았습니다. 끝난 뒤 다시 누르세요.", more: "매시간 자동 수집이거나 다른 탭에서 시작한 수집입니다." } as Status,
   notStarted: (e = ""): Status => ({ line: "수집을 시작하지 못했습니다. 잠시 뒤 다시 누르세요.", more: why(e) }),
   viewFailed: (e: string): Status => ({ line: "클라우드 자료를 받지 못했습니다. 연결되면 저절로 다시 받습니다.", more: `이 기기에는 수집 확장이 없어 내 구글 클라우드 자료로 보여 줍니다. ${why(e)}`.trim() }),
   viewOnly: (at: string): Status => ({ line: `읽기 전용 보기: 클라우드 자료(${at} 저장), 바꾼 값은 저장되지 않습니다.`, more: "이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료를 보여 줍니다." }),
@@ -101,7 +104,7 @@ export const STATUS = {
 /** 한 줄 글은 그대로, 덧붙임은 PC에서는 숨기고(마우스를 올리면 보임) 휴대폰에서는 이어서 보인다(styles/20-layout.css .st-more). */
 export const statusHtml = (s: Status): string => esc(s.line) + (s.more ? `<span class="st-more"> ${esc(s.more)}</span>` : "");
 
-/** 지금 모으기 진행: 단계마다 한 줄(이름 · 상태 · 설명). */
+/** 자료 수집 진행: 단계마다 한 줄(이름 · 상태 · 설명). */
 export function renderRun(st: RunStatus): string {
   if (!st.steps.length) return "";
   const li = st.steps.map((s) =>

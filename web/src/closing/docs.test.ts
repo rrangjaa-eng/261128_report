@@ -172,3 +172,25 @@ describe("그 밖의 서류", () => {
     expect(d.sub).toBe("멈춘 까닭");
   });
 });
+
+describe("추정 서류는 제목 옆에 추정이라고 적는다(문제 분석 6-3·6-6)", () => {
+  const marks = (d: ReturnType<typeof closingDocs>, p: "tax" | "credits" | "credit" | "cash" | "law") => d[p].panes.map((x) => [x.title, x.mark ?? ""]);
+  it("신고 서류와 이름이 같은 표에 붙고 장부 그대로인 표에는 없다", () => {
+    const EST = "추정 · 세무사 확인 전";
+    expect(marks(D, "tax")).toEqual([["손익계산서", EST], ["법인세 계산서", EST]]);
+    expect(Object.fromEntries(marks(D, "credit"))).toMatchObject({ 이익잉여금처분계산서: EST, "권장 배당 계산": EST });
+    expect(Object.fromEntries(marks(D, "credits"))["감면·공제 명세서"]).toBe(EST);
+    expect(Object.fromEntries(marks(D, "cash"))["현금흐름표"]).toBe("");
+    expect(pane("credit", "이익잉여금처분계산서").cols[0]!.name).toBe("연말 예상");
+  });
+  it("결산 전표가 들어와 순이익이 확정되면 처분계산서에서 추정과 예상을 뺀다", () => {
+    const c2: Captures = { ...caps, wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...year("2026", 1),
+      j("20261231", "90", "40100", "용역매출", 500_000_000, 0), j("20261231", "90", "90100", "이자수익", 1_000_000, 0), j("20261231", "90", "81300", "접대비", 0, 30_000_000), j("20261231", "90", "80200", "급여_본사", 0, 40_000_000),
+      j("20261231", "90", "46000", "외주비", 0, 100_000_000), j("20261231", "90", "40000", "손익", 0, 331_000_000), j("20261231", "91", "40000", "손익", 331_000_000, 0), j("20261231", "91", "37500", "이월이익잉여금", 0, 331_000_000)] } } } };
+    const b = buildClosing(c2, { closingYear: 2026 }, "20270320")!;
+    expect(b.surplusBook.cur.state).toBe("확정");
+    const x = closingDocs(b, {}).credit.panes.find((q) => q.title === "이익잉여금처분계산서")!;
+    expect([x.mark ?? "", x.cols[0]!.name]).toEqual(["", "2026년 결산"]);
+    expect(b.surplus.rows.find((r) => r.label.includes("당기순이익"))!.plain).toBe("올해 번 이익(세금 제외한 뒤)");
+  });
+});

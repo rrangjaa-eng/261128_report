@@ -73,9 +73,10 @@
 @media print {
   @page ceo { margin: 14mm 14mm 16mm; @bottom-left { content: var(--doc-no, ""); font: 9pt var(--font); color: #555; } @bottom-right { content: counter(page) " / " counter(pages); font: 9pt var(--font); color: #555; } }
   .kdoc-ceo { page: ceo; }
+  .kdoc-ceo.kdoc .item { padding: 4px 0; }   /* 화면 틀의 안쪽 여백(12px)이 종이에도 들어와 항목마다 벌어졌다 */
   .kdoc-ceo .annex { break-inside: avoid; }
+  .kdoc-ceo.kdoc :is(.sub-item, .annex):has(.grid tr:nth-child(11)) { break-inside: auto; }   /* 긴 표가 든 것까지 통째로 옮기면 앞쪽이 반쯤 빈다 → 11줄부터는 이어 나누고(머리줄 되풀이) 짧은 표만 통째로 */
   .kdoc-ceo.kdoc .attach + .annex { margin-top: 0; }
-  .kdoc-ceo.kdoc .annex ~ .annex { break-before: auto; }
   .kdoc-ceo .grid tr > *, .kdoc-ceo .kdoc-info th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 /* 휴대폰: 넓은 표는 09 의 줄마다 쌓기 그대로. 묶음 이름(th.g)은 줄 이름이 되거나(손익·자금수지·전망), 묶음 위 작은 글씨가 된다(총괄 현황·연체·프로젝트). */

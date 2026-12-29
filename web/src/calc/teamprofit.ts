@@ -30,7 +30,7 @@ export interface DeptProfit {
   salesRows: string[];
   /** 영업외 수익·비용(이자·지원금 등). 이익(profit)에는 넣지 않고 따로 둔다. 경영관리 등 매출 없는 부서의 성과로 보인다(예전 프로그램, 사용자 2026-11-03·12-01). */
   nonOpIn: number; nonOpOut: number;
-  /** sga 를 팀이 아닐 때의 규칙(sgaKind team=false)으로 나눈 급여·상여·퇴직급여(801~806)와 그 밖. sga = labor + expense.
+  /** sga 를 팀이 아닐 때의 규칙(sgaKind team=false)으로 나눈 급여·상여·퇴직급여(801~806·808)와 그 밖. sga = labor + expense.
    *  projectLabor = labor 가운데 프로젝트 코드 붙은 몫. 팀(매출 있는 부서)이면 teamCosts 가 프로젝트 몫을 행사 쪽으로 옮긴다(같은 sgaKind 규칙). */
   labor: number; expense: number; projectLabor: number;
   /** sga 가운데 프로젝트 코드 없는 급여(직원급여 802 계정). 예전 프로그램 부서비용.csv 의 급여 칸과 같은 계정(사용자 2026-11-03). */
@@ -44,7 +44,7 @@ export interface DeptProfit {
   profit: number;
 }
 /** 판관비 한 줄이 팀 표의 어디에 드는가(한 규칙: 팀 이익·결산 팀 예산·경영 살핌 ③ 이 함께 씀).
- *  project = 팀의 프로젝트 코드 붙은 판관비(팀 총이익에서 뺌, 사용자 2026-12-01), labor = 급여·상여·퇴직급여(801~806), expense = 그 밖.
+ *  project = 팀의 프로젝트 코드 붙은 판관비(팀 총이익에서 뺌, 사용자 2026-12-01), labor = 급여·상여·퇴직급여(801~806·808), expense = 그 밖.
  *  team = 그 줄의 부서가 팀(매출 있는 부서)으로 셈해지는가. 팀이 아니면 프로젝트 코드가 붙어도 급여·기타로 둔다(코덱스 검토 M08). */
 export function sgaKind(l: JournalLine, team: boolean): "project" | "labor" | "expense" {
   if (team && (l.wehagoProject || l.projectCode)) return "project";

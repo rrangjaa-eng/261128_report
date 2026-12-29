@@ -426,3 +426,24 @@ it("팀 이름의 특수 문자와 밑줄 표기가 같은 제출본으로 섞�
   const { teamArchiveKey } = await import("./reportPage");
   expect(teamArchiveKey("2026-12-01","A/B")).not.toBe(teamArchiveKey("2026-12-01","A_2FB"));
 });
+
+describe("제출 확정 되돌리기(문제 분석 7-5)", () => {
+  const old = { html: "old", at: "2026-10-23T09:00:00Z", asOf: "2026-10-22", confirmed: true }, mine = { html: "new", at: "2026-10-24T09:00:00Z", asOf: "2026-10-23", confirmed: true };
+  it("방금 확정한 판만 빼고 앞 판으로 돌린다", async () => {
+    const { addArchive, dropArchive } = await import("./reportPage");
+    const a = addArchive(addArchive({}, "month", "2026-09", old), "month", "2026-10", old);
+    expect(dropArchive(addArchive(a, "month", "2026-10", mine), "month", "2026-10", mine.at, "T")).toEqual({ ...a, off: { [mine.at]: "T" } });
+    expect(dropArchive(addArchive(a, "month", "2026-11", mine), "month", "2026-11", mine.at, "T")).toEqual({ ...a, off: { [mine.at]: "T" } });
+  });
+  it("같은 날 확정한 앞 판이 남으면 업무 보고의 확정 기록을 빼지 않는다", async () => {
+    const { addArchive, dropArchive, confirmedOn } = await import("./reportPage");
+    const first = { ...mine, at: "2026-10-24T01:00:00Z" }, twice = addArchive(addArchive({}, "month", "2026-10", first), "month", "2026-10", mine);
+    expect(confirmedOn(dropArchive(twice, "month", "2026-10", mine.at), "month", "2026-10", "2026-10-24")).toBe(true);
+    expect(confirmedOn(dropArchive(addArchive({}, "month", "2026-10", mine), "month", "2026-10", mine.at), "month", "2026-10", "2026-10-24")).toBe(false);
+  });
+  it("그 뒤 다른 창이 다시 확정했으면 그대로 둔다", async () => {
+    const { addArchive, dropArchive } = await import("./reportPage");
+    const later = addArchive(addArchive({}, "month", "2026-10", mine), "month", "2026-10", { ...mine, at: "2026-10-24T09:01:00Z" });
+    expect(dropArchive(later, "month", "2026-10", mine.at)).toBe(later);
+  });
+});

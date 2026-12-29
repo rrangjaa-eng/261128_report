@@ -42,3 +42,22 @@ describe("입금 예정: 지난 보고와 달라진 까닭", () => {
     expect(h).toContain("4주 안에 3건, 23,000,000원이 들어옵니다");
   });
 });
+
+describe("연체 외상매출금을 누르면 늦은 곳의 목록(문제 분석 7-1)", () => {
+  const tpl = (m: ReturnType<typeof makeSample>) => renderIncome(m).match(/<template class="proof-t" data-key="ar"[\s\S]*?<\/template>/)?.[0] ?? "";
+  const r = (id: string, daysLate: number, amount: number) => ({ id, key: id, client: id, amount, dueDate: "2026-10-01", daysLate });
+  it("늦은 곳마다 한 줄, 오래 늦은 것부터, 합계는 보고서의 연체 금액과 같다. 「화면에서 보기」는 맨 위 줄로", () => {
+    const m = makeSample(); m.overdue = [r("늦은곳", 5, 100), r("오래된곳", 61, 2_000), r("한달넘은곳", 31, 30)];
+    const h = tpl(m), body = h.slice(h.indexOf("<tbody>"));
+    expect([...body.matchAll(/<tr[^>]*><td>([^<]+)/g)].map((x) => x[1])).toEqual(["오래된곳", "한달넘은곳", "늦은곳"]);
+    expect(body).toContain("<b>61일</b>"); expect(body).toContain("<td class=\"n\">5일</td>");
+    expect(h).toContain("합계 3건"); expect(h).toContain("2,130");
+    expect(h).toContain('data-go="#own/ar-오래된곳"');
+    expect(renderIncome(m)).toMatch(/<tr id="r-ar"><td>늦은 날수/);   // 표의 합계(입금 예정 전부)를 연체라고 보이지 않는다
+  });
+  it("자금계획에 입금 날짜가 없는 오래된 미수(조언이 말한 곳)도 함께 보인다", () => {
+    const m = makeSample(); m.judged = [{ topic: "미수", target: "1", name: "계획없는곳", rule: "ar-late", state: "물어볼 것", why: "계획없는곳 미수 5원이 60일 넘게 남아 있습니다." }, { topic: "미수", target: "2", name: "답한곳", rule: "ar-late", state: "끝남", why: "" }];
+    expect(tpl(m)).toContain("계획없는곳 미수 5원이 60일 넘게 남아 있습니다."); expect(tpl(m)).not.toContain("답한곳");
+  });
+  it("늦은 것이 없으면 없다고 말한다", () => { const m = makeSample(); m.overdue = []; m.judged = []; expect(tpl(m)).toContain("약속한 날이 지난 입금이 없습니다."); });
+});

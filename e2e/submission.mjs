@@ -57,8 +57,20 @@ try {
   await week.emulateMedia({ media: "print" });
   assert.equal(await ask(week).isVisible(), false);
   await week.emulateMedia({ media: "screen" });
+  // 확정을 바로 되돌리면 제출본이 남지 않고 다시 확정할 수 있다(문제 분석 7-5).
+  await submit(week);
+  await week.locator("#toast button", { hasText: "되돌리기" }).click();
+  await week.locator("#report-confirm", { hasText: "제출 확정" }).waitFor();
+  assert.deepEqual(await counts(week), [0, 0]);
+  await ask(week).waitFor();
   await submit(week);
   assert.equal(await ask(week).count(), 0);
+  // 사라진 알림의 「되돌리기」는 그 자리를 눌러도 눌리지 않는다.
+  const undo = week.locator("#toast button", { hasText: "되돌리기" }), at = await undo.boundingBox();
+  await week.locator("#toast:not(.on)").waitFor({ state: "attached", timeout: 10000 });
+  await week.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  assert.equal(await undo.isDisabled(), true);
+  assert.equal(await week.locator("#report-confirm").isDisabled(), true);
   // 확정한 뒤 다시 인쇄해도 알리지 않고, 「확정 완료」 표시도 풀리지 않는다.
   await week.locator("#report-print").click();
   assert.equal(await ask(week).count(), 0);

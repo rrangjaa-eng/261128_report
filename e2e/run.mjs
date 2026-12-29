@@ -406,7 +406,7 @@ async function withExtension(vp) {
   // 인쇄 창(printpick.ts): 지금 보는 것만·골라서·전부. 종이의 줄 수가 화면 표와 같고, 어느 장도 넘치거나 잘리지 않는다.
   await step(`손익·세금 · ${vp.name} · 항목별·전부 인쇄`, page, log, async (problems) => {
     const pick = "[data-print-pick]:visible";
-    for (const [h, n] of [["#results/pl", 1], ["#results/cost", 1], ["#results/proj", 0], ["#results/clients", 0], ["#watch", 1], ["#closing/tax", 1]]) {
+    for (const [h, n] of [["#results/pl", 1], ["#results/cost", 1], ["#results/proj", 1], ["#results/clients", 1], ["#money/cash", 1], ["#money/pay", 1], ["#today", 0], ["#today/month", 0], ["#today/todo", 1], ["#watch", 1], ["#closing/tax", 1]]) {
       await closingGo(h); const c = await page.locator(pick).count(); if (c !== n) problems.push(`${h}: 인쇄 단추 ${c}개(기대 ${n}개)`);
     }
     const sheets = () => page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4")].map((p) => { const b = p.querySelector(".paper-body"); return { name: p.querySelector("h1").textContent, info: p.querySelector(".paper-info").textContent, rows: [...p.querySelectorAll("tbody tr")].length, over: Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth) }; }));
@@ -433,6 +433,56 @@ async function withExtension(vp) {
     if (end[0] !== all.length || end[1]) problems.push(`인쇄한 종이 ${end[0]}장(기대 ${all.length}장), 인쇄 뒤 종이가 화면에 남음: ${end[1]}`);
     await page.locator("[data-pp-close]").click();
     await page.locator(".pp-dialog").waitFor({ state: "detached", timeout: 2000 }).catch(() => problems.push("닫은 창이 남음"));
+  });
+  // 브라우저의 인쇄(Ctrl+P, 9-5)와 엑셀로 받기(9-6): 표 한 장 화면은 종이 모양으로 나오고, 거르기에 남은 줄이 모두 들어가며, 종이를 넘지 않는다.
+  await step(`표 화면 · ${vp.name} · Ctrl+P 종이와 엑셀로 받기`, page, log, async (problems) => {
+    const titles = new Set();
+    for (const h of ["#money/cash", "#money/in", "#money/req", "#money/pchg", "#results/proj", "#results/clients", "#today/todo", "#data/checks", "#results/pl", "#watch", "#data/sources", "#data/upload", "#data/docs", "#closing/vals"]) {
+      await closingGo(h);
+      const r = await page.evaluate(() => {
+        const box = [...document.querySelectorAll(".page:not([hidden]) .sheet-box")].find((b) => b.offsetParent), t = [...box.querySelectorAll("table.csh:not(.csh-l), table.vl")].find((x) => x.offsetParent);
+        const rows = t ? [...t.tBodies].flatMap((b) => [...b.rows]).filter((x) => x.dataset.ftRow !== undefined && !x.matches(".ft-off")).length : 0;
+        // 「정한 값」은 접은 묶음의 줄까지 모두 들어가야 한다(재검토 2026-12-29: 접은 줄이 종이에서 빠졌다)
+        const vals = t?.matches(".vl") ? [...t.tBodies[0].rows].filter((x) => !x.matches(".no-print")).length : null;
+        window.dispatchEvent(new Event("beforeprint"));
+        const info = document.querySelector("#print-sheet .paper-info")?.textContent ?? "";
+        const ps = [...document.querySelectorAll("#print-sheet .paper-a4")], n = ps.reduce((s, p) => s + p.querySelectorAll("tbody tr").length, 0);
+        const over = ps.map((p) => { const b = p.querySelector(".paper-body"); return Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth); }).filter((x) => x > 1);
+        const arrow = ps.some((p) => /[▲▼]/.test([...p.querySelectorAll("thead th")].map((x) => x.textContent).join("")));
+        window.dispatchEvent(new Event("afterprint"));
+        return { table: !!t, rows, vals, info, sheets: ps.length, n, over, left: !!document.querySelector("#print-sheet"), arrow, xlsx: box.querySelectorAll("[data-sheet-xlsx]").length };
+      });
+      if (r.table && (!r.sheets || r.n < r.rows)) problems.push(`${h}: 종이 ${r.sheets}장 ${r.n}줄(화면 ${r.rows}줄)`);
+      if (r.vals !== null && (r.n !== r.vals || !/\d{4}년 결산/.test(r.info))) problems.push(`${h}: 종이 ${r.n}줄(모두 ${r.vals}줄), 머리 「${r.info}」`);
+      if (/^#(money\/(cash|in)|data\/(sources|upload|docs)|closing)/.test(h) && r.table && r.info.includes("단위: 원") !== h.startsWith("#money")) problems.push(`${h}: 종이 머리의 단위가 틀림 「${r.info}」`);
+      if (r.over.length) problems.push(`${h}: 종이를 ${r.over.join("·")}px 넘침`);
+      if (r.arrow) problems.push(`${h}: 종이의 칸 이름에 정렬 화살표가 남음`);
+      if (r.left) problems.push(`${h}: 인쇄 뒤 종이가 화면에 남음`);
+      // 「인쇄」 단추는 고르는 창 없이 Ctrl+P 와 같은 종이를 바로 낸다. 탭 이름은 화면 이름이다.
+      if (/^#(money|results\/(proj|clients)|today|data|closing)/.test(h)) {
+        await page.evaluate(() => { window.__print = window.print; window.__printed = 0; window.print = () => { window.__printed++; }; });
+        await page.locator("[data-print-pick]:visible").click(); await page.waitForTimeout(100);
+        const p = await page.evaluate(() => { window.print = window.__print; return [window.__printed, !!document.querySelector(".pp-dialog"), document.title]; });
+        if (p[0] !== (r.table ? 1 : 0) || p[1]) problems.push(`${h}: 인쇄 단추로 ${p[0]}번 인쇄, 고르는 창 ${p[1]}`);
+        titles.add(p[2]);
+      }
+      if (!/^#(data\/(sources|upload|docs)|closing)/.test(h) && r.xlsx !== 1) problems.push(`${h}: 엑셀로 받기 단추 ${r.xlsx}개(기대 1개)`);
+    }
+    // 「정한 값」에서 찾은 뒤: 찾은 줄만, 무엇으로 찾았는지와 함께
+    await page.fill("[data-values-find]", "주주"); await page.waitForTimeout(100);
+    const f = await page.evaluate(() => { const on = [...document.querySelectorAll("table.vl tbody tr")].filter((x) => !x.hidden).length; window.dispatchEvent(new Event("beforeprint")); const n = document.querySelectorAll("#print-sheet tbody tr").length, info = document.querySelector("#print-sheet .paper-info")?.textContent ?? "", text = document.querySelector("#print-sheet")?.textContent ?? ""; window.dispatchEvent(new Event("afterprint")); return { on, n, info, text }; });
+    if (!f.on || f.n !== f.on || !f.info.includes("「주주」")) problems.push(`정한 값에서 찾은 뒤 종이 ${f.n}줄(화면 ${f.on}줄), 머리 「${f.info}」`);
+    if (/이 주주 빼기/.test(f.text)) problems.push("정한 값 종이에 단추 글이 찍힘");
+    await page.fill("[data-values-find]", "없는말없는말"); await page.waitForTimeout(100);
+    const e = await page.evaluate(() => { window.dispatchEvent(new Event("beforeprint")); const t = document.querySelector("#print-sheet tbody")?.textContent ?? ""; window.dispatchEvent(new Event("afterprint")); return t; });
+    if (e !== "맞는 줄이 없습니다") problems.push(`찾은 값이 없을 때 종이 「${e}」`);
+    await page.fill("[data-values-find]", "");
+    if (titles.size !== 12) problems.push(`탭 이름이 화면마다 다르지 않음: ${[...titles].join(" · ")}`);
+    if (vp.name === "pc") {
+      await closingGo("#money/in");
+      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.locator("[data-sheet-xlsx]:visible").click()]);
+      if (!/^income_\d{4}-\d{2}-\d{2}\.xlsx$/.test(file.suggestedFilename())) problems.push(`엑셀 파일 이름 「${file.suggestedFilename()}」`);
+    }
   });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
     // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)
@@ -544,7 +594,7 @@ async function checkActs(page, log, vp) {
     await dlg.locator("[name=mask]").check(); await dlg.locator("button[type=submit]").click();
     await page.waitForFunction(() => /올릴 서류가 8가지/.test(document.querySelector("#docs-sheet")?.textContent ?? ""), null, { timeout: 8000 });
     if (!/2026-12-01 기준[\s\S]*가장 최근 것[\s\S]*열기[\s\S]*새로 올리기/.test(await row.innerText())) problems.push(`올린 뒤 줄: ${await row.innerText()}`);
-    // 끌어다 놓으면 그 파일이 담긴 창이 뜨고, 옆 칸(엑셀 올리기)은 받지 않는다
+    // 끌어다 놓으면 그 파일이 담긴 창이 뜨고, 옆 칸(엑셀 업로드)은 받지 않는다
     const drop = (n) => page.evaluate((n) => { const dt = new DataTransfer(); for (let i = 0; i < n; i++) dt.items.add(new File(["%PDF-1.7"], `끈${i}.pdf`)); document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); }, n);
     await drop(1); await page.waitForTimeout(200);
     if (await dlg.locator("#doc-file").evaluate((e) => e.files[0]?.name) !== "끈0.pdf") problems.push("끌어다 놓은 파일이 창에 담기지 않음");
@@ -557,12 +607,12 @@ async function checkActs(page, log, vp) {
     await dlg.locator('button[value="cancel"]').click();
     await drop(2);
     if (await dlg.isVisible() || !/한 번에 한 파일씩/.test(await page.locator("#docs .up-say").innerText())) problems.push("두 파일을 놓았을 때 안내가 없음");
-    if (/읽/.test(await page.locator("#upload .up-say").innerText())) problems.push("엑셀 올리기가 서류를 받음");
+    if (/읽/.test(await page.locator("#upload .up-say").innerText())) problems.push("엑셀 업로드가 서류를 받음");
     await row.locator(".cs-b").click();
     if (!/검사 명부\.pdf/.test(await page.locator("#x-shareholders").innerText())) problems.push("펼친 곳에 올린 파일이 없음");
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}docs_${vp.name}.png` });
   });
-  await step(`엑셀 올리기 · ${vp.name}`, page, log, async (problems) => {
+  await step(`엑셀 업로드 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
     const row = page.locator('#upload-sheet tr[data-up="upload_old_projects"]'), said = page.locator("#upload .up-say");
     if (await page.locator("#upload-sheet tr[data-up]").count() !== 9) problems.push("줄이 9개가 아님");
@@ -2130,7 +2180,7 @@ async function withoutExtension(vp) {
     if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
     await checkRoute(page, ROUTES.find((x) => x.hash === "#data"), problems);
   });
-  await step(`확장 없음 · ${vp.name} · 엑셀 올리기는 읽기 전용`, page, log, async (problems) => {
+  await step(`확장 없음 · ${vp.name} · 엑셀 업로드는 읽기 전용`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
     const s = await page.evaluate(() => ({ title: document.querySelector("#upload-sheet h2")?.textContent ?? "", row: document.querySelector('#upload-sheet tr[data-up="upload_fundplan"]')?.textContent ?? "",
       on: document.querySelectorAll('#upload [data-up-pick]:enabled, #upload [data-bk="restore"]:enabled, #upload [data-up-del]').length }));

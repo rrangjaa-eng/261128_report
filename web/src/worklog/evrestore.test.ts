@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyWorklog, evDismissed, setEvOff, type Worklog } from "./model";
+import { emptyWorklog, evDismissed, redoEvent, setEvOff, undoEvent, type Worklog } from "./model";
 import { addEvents, candidates, transferEvent } from "./events";
 import { mergeWorklog } from "./store";
 import { dayFlow } from "./flow";
@@ -42,5 +42,18 @@ describe("업무 보고 처리량", () => {
     expect(site(setEvOff(base, [tr.id], true, T))).toBe(0);   // 안 씀이면 보고에서 빠짐
     expect(site({ ...base, dismissed: [tr.id] })).toBe(0);
     expect(site(setEvOff({ ...base, dismissed: [tr.id] }, [tr.id], false, T))).toBeGreaterThan(0);
+  });
+});
+
+describe("제출 확정 되돌리기와 다시 확정(2026-12-29)", () => {
+  const wl = addEvents(emptyWorklog(), [tr], T), later = "2099-01-05T02:00:00Z";
+  it("되돌리면 빠지고, 다시 확정하면(다른 PC·새로고침 뒤에도) 다시 센다", () => {
+    const off = undoEvent(wl, tr.id, T), saved = JSON.parse(JSON.stringify(off)) as Worklog;
+    expect(evDismissed(off, tr.id)).toBe(true);
+    expect(evDismissed(redoEvent(saved, tr.id, later), tr.id)).toBe(false);
+  });
+  it("본인이 「안 씀」으로 뺀 것은 되돌리고 다시 확정해도 빠진 채로 둔다", () => {
+    const mine = setEvOff(wl, [tr.id], true, T);
+    expect(evDismissed(redoEvent(undoEvent(mine, tr.id, later), tr.id, later), tr.id)).toBe(true);
   });
 });

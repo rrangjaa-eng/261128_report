@@ -8,6 +8,7 @@ import { parentName, shortName } from "../costs/table";
 import { escapeHtmlValue as esc } from "../escape";
 import { termShow } from "../termShow";
 import type { ClosingModel } from "./build";
+import { settledSum } from "./schedule";
 import { health } from "./cashread";
 import { ITEMS } from "./cashstmt";
 import { renderCash, sectionHtml } from "./cashview";
@@ -46,8 +47,11 @@ export interface DocLine {
 }
 /** cls: end 가장 크게 볼 칸 · pv 지난 해 · x 글 · m0 휴대폰에서 뺌. */
 export interface DocCol { name: string; cls?: string; small?: string }
-export interface DocPane { title: string; tip: string; cols: DocCol[]; lines: DocLine[]; /** 두 칸 너비 */ wide?: boolean; /** 금액이 없는 표(「단위: 원」을 안 적음) */ noUnit?: boolean }
+export interface DocPane { title: string; tip: string; cols: DocCol[]; lines: DocLine[]; /** 두 칸 너비 */ wide?: boolean; /** 제목 옆에 붙는 말(종이에도 나온다) */ mark?: string; /** 금액이 없는 표(「단위: 원」을 안 적음) */ noUnit?: boolean }
 export interface ClosingDoc { part: Part; name: string; say: string; sub: string; panes: DocPane[]; /** 표에 줄로 들어가지 않는 내역(화면에만) */ more: DocLine[] }
+
+/** 신고 서류와 이름이 같은 표가 확정된 서류로 읽히지 않게 제목 옆에 적는 말(문제 분석 6-3). */
+const EST = "추정 · 세무사 확인 전";
 
 const first = (t: string) => sayLines(t)[0]!;
 const p = (t: string | How) => (typeof t !== "string" ? (t.length ? howTable(t) : "") : t ? `<p>${say(t)}</p>` : "");
@@ -176,13 +180,14 @@ function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | 
     ...(steps.has("paidOff") ? [S("paidOff", "직접 확인한 중간예납", "d")] : []),
     S("payable", "더 낼 세금", "f"), S("net", "당기순이익", "f"),
   ];
+  const fixed = settledSum(m.schedule, m.st.year);   // 장부에 확정된 이 해 세금(schedule.ts settledTax)
   const pay = m.yearEnd.payable, paid = Math.abs((at("prepaid", "b") ?? 0) + (at("paidOff", "b") ?? 0));
   return {
-    say: pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
-    sub: `${paid ? `이미 낸 ${wonT(paid)}을 뺀 금액이고, ` : ""}지방소득세와 농어촌특별세를 합친 세무사 확인 전 예상 금액입니다.`,
+    say: fixed !== null ? `장부에 확정된 ${m.st.year}년 법인세와 지방소득세는 선납세금을 빼고 ${wonT(fixed)}입니다` : pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
+    sub: fixed !== null ? `결산 전표의 미지급세금에서 읽었습니다. 아래 표는 이 계산으로 예상한 금액이고, 더 낼 세금을 ${wonT(pay, "모름")}으로 봅니다.` : `${paid ? `이미 낸 ${wonT(paid)}을 뺀 금액이고, ` : ""}지방소득세와 농어촌특별세를 합친 세무사 확인 전 예상 금액입니다.`,
     panes: [
-      { title: "손익계산서", tip: "매출에서 비용을 차례로 빼면 세전이익이 남습니다.", cols, lines: pl },
-      { title: "법인세 계산서", tip: "세전이익을 세법에 맞게 고친 뒤 세금을 계산합니다.", cols: [...cols, ...(two ? [{ name: "재작년", cls: "pv m0" }] : [])], lines },
+      { title: "손익계산서", mark: EST, tip: "매출에서 비용을 차례로 빼면 세전이익이 남습니다.", cols, lines: pl },
+      { title: "법인세 계산서", mark: EST, tip: "세전이익을 세법에 맞게 고친 뒤 세금을 계산합니다.", cols: [...cols, ...(two ? [{ name: "재작년", cls: "pv m0" }] : [])], lines },
     ],
     more: [
       more("tax", "ops", "영업외수익을 뺀 기준", "이자나 지원금 없이 본업만으로 낼 세금을 봅니다.", opsHtml(m)),
@@ -212,12 +217,12 @@ function creditsDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
     say: sum ? `올해 ${wonT(sum)}을 감면·공제받는 것으로 계산했습니다` : "올해 넣은 감면·공제가 없습니다",
     sub: `받을 수 있는 것 ${count("해당")}, 조건을 답해야 하는 것 ${count("확인 필요")}, 조건을 갖추면 받는 것 ${count("조건 되면 가능")}, 해당 없음 ${count("해당 없음")}입니다.`,
     panes: [
-      { title: "감면·공제 명세서", tip: "세금을 줄여 주는 제도마다 우리 회사가 해당하는지 본 결과입니다.", wide: true, cols: [{ name: "판정", cls: "x" }, { name: "올해", cls: "end" }, { name: "작년", cls: "pv" }],
+      { title: "감면·공제 명세서", mark: EST, tip: "세금을 줄여 주는 제도마다 우리 회사가 해당하는지 본 결과입니다.", wide: true, cols: [{ name: "판정", cls: "x" }, { name: "올해", cls: "end" }, { name: "작년", cls: "pv" }],
         lines: [...VERDICTS.flatMap((v) => results.filter((r) => r.verdict === v).map(line)), { id: "cl-credits-sum", name: "감면·공제 합계", kind: "f", v: [null, sum, last.length ? last.reduce((a, b) => a + b, 0) : null] }] },
-      ...(hire.length ? [{ title: "통합고용 공제 계산", tip: "늘어난 직원 수에 한 명당 공제액을 곱합니다.", cols: [{ name: "직원 수", cls: "x" }, { name: "공제액", cls: "end" }],
+      ...(hire.length ? [{ title: "통합고용 공제 계산", mark: EST, tip: "늘어난 직원 수에 한 명당 공제액을 곱합니다.", cols: [{ name: "직원 수", cls: "x" }, { name: "공제액", cls: "end" }],
         lines: [...hire.map((h, i): DocLine => ({ id: `cl-credits-h${i}`, name: `${h.cohort}년에 늘어난 직원, ${h.nth === 1 ? "첫해" : `${h.nth}년째`}`, kind: "", v: [`${cnt(h.people, 2)}명`, h.amount], body: p(h.text) })),
           { id: "cl-credits-hsum", name: "공제액 합계", kind: "f" as const, v: [null, hire.reduce((n, h) => n + h.amount, 0)] }] }] : []),
-      { title: "더 뺄 수 있는지", tip: "공제가 많아도 꼭 내야 하는 최소 세금이 있습니다.", cols: [{ name: "금액", cls: "end" }], lines: [
+      { title: "더 뺄 수 있는지", mark: EST, tip: "공제가 많아도 꼭 내야 하는 최소 세금이 있습니다.", cols: [{ name: "금액", cls: "end" }], lines: [
         { id: "cl-credits-l0", name: "산출세액", kind: "", v: [e.computed], tip: "공제를 빼기 전 세금" },
         { id: "cl-credits-l1", name: "최소한 내야 하는 세금(최저한세)", kind: "", v: [e.minTaxFloor], tip: "공제를 받아도 이보다 적게 낼 수 없음" },
         { id: "cl-credits-l2", name: "최저한세가 걸리는 감면·공제", kind: "", v: [room.used], tip: "이미 뺀 금액" },
@@ -275,20 +280,20 @@ function creditDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
   const miss = m.advice.missing.length, amount = miss ? null : m.advice.amount, per = m.holderPay;
   const lr = new Map((m.credit.last?.rows ?? []).map((r) => [r.key as string, r]));
   const facts = m.advice.facts.map((x, i): DocLine => ({ id: `cl-credit-f${i}`, name: x.label.replace(/^[−=]\s*/, ""), kind: x.label.startsWith("−") ? "d" : x.label.startsWith("=") ? "t" : "", v: [x.amount === null ? (x.note ?? null) : x.label.startsWith("−") ? 0 - x.amount : x.amount], ...(x.note && x.amount !== null ? { tip: x.note } : {}) }));
-  const grade = `${m.credit.grade.hi} ~ ${m.credit.grade.lo}`;
+  const settled = cur.state === "확정", grade = `${m.credit.grade.hi} ~ ${m.credit.grade.lo}`;
   return {
     say: miss ? "권장 배당은 값을 정하면 계산합니다" : amount ? `권장 배당은 ${wonT(amount)}입니다` : m.advice.head, sub: `${m.advice.timing}. 신용등급은 ${grade}로 예상합니다.`,
     panes: [
-      { title: "이익잉여금처분계산서", tip: "쌓인 이익 가운데 얼마를 배당하고 얼마를 남기는지 보여 줍니다.", cols: [{ name: "연말 예상", cls: "end" }, { name: "작년", cls: "pv" }], lines: [
+      { title: "이익잉여금처분계산서", ...(settled ? {} : { mark: EST }), tip: "쌓인 이익 가운데 얼마를 배당하고 얼마를 남기는지 보여 줍니다.", cols: [{ name: settled ? "올해 결산" : "연말 예상", cls: "end" }, { name: "작년", cls: "pv" }], lines: [
         G("carried", "앞 해에서 넘어온 잉여금", "h", "전기이월", false, { tip: "배당하지 않고 남겨 둔 이익", body: p(cur.carriedWhy) }), G("interim", "중간배당", "d", "중간배당", true),
         G("netIncome", "당기순이익", "h", "당기순이익", false, { body: p(cur.netWhy) }),
         G("unappropriated", "처분할 수 있는 잉여금", "t", "Ⅰ.", false, { tip: "배당하거나 남길 수 있는 이익" }), G("transfer", "임의적립금 이입", "d", "Ⅱ."),
         G("reserve", "이익준비금", "d", "이익준비금", true, { tip: "배당할 때 법에 따라 따로 쌓는 금액" }), G("dividend", "배당금", "d", "2. 배당금", true, { use: ["cashDividend"] }), G("voluntary", "임의적립금", "d", "3. 임의적립금", true),
         G("next", "다음 해로 넘기는 잉여금", "f", "Ⅳ.", false, { tip: "배당하고 남은 이익", body: `${p(plain("Ⅳ."))}${m.surplus.warnings.map(meta).join("")}` }),
       ] },
-      { title: "권장 배당 계산", tip: "연말 현금에서 꼭 남길 금액을 빼면 배당할 수 있는 금액입니다.", cols: [{ name: "금액", cls: "end" }], lines: [...facts,
+      { title: "권장 배당 계산", mark: EST, tip: "연말 현금에서 꼭 남길 금액을 빼면 배당할 수 있는 금액입니다.", cols: [{ name: "금액", cls: "end" }], lines: [...facts,
         { id: "cl-credit-surplus", name: "권장 배당", kind: "f", v: [amount], tip: first(m.advice.head), body: s[0]!.html, use: DIV_QUESTIONS.filter((q) => q.group !== "정관").map((q) => q.key), ...(miss ? { need: `판단에 꼭 필요한 값 ${cnt(miss)}개가 비어 있습니다.` } : {}) }] },
-      { title: "주주별 배당", tip: m.cashDividend || !per.length ? `${m.cashDividendFrom === "답" ? "실제로 할 현금배당" : "권장 배당"}을 지분대로 나누고 소득세를 뗀 금액입니다.` : `정한 배당이 없어, 세율이 오르지 않는 가장 큰 배당 ${wonT(m.holderTotal)}으로 견줘 본 금액입니다.`, cols: [{ name: "배당금", cls: "end" }, { name: "늘어나는 세금" }, { name: "건강보험료", cls: "m0" }, { name: "받는 금액" }],
+      { title: "주주별 배당", mark: EST, tip: m.cashDividend || !per.length ? `${m.cashDividendFrom === "답" ? "실제로 할 현금배당" : "권장 배당"}을 지분대로 나누고 소득세를 뗀 금액입니다.` : `정한 배당이 없어, 세율이 오르지 않는 가장 큰 배당 ${wonT(m.holderTotal)}으로 견줘 본 금액입니다.`, cols: [{ name: "배당금", cls: "end" }, { name: "늘어나는 세금" }, { name: "건강보험료", cls: "m0" }, { name: "받는 금액" }],
         lines: per.length ? [...per.map((x, i): DocLine => ({ id: `cl-credit-p${i}`, name: x.name, kind: "", v: [x.amount, x.tax, x.health, x.amount - x.extraTax], tip: `배당 대비 ${pctT(x.effRate)}` })),
           { id: "cl-credit-psum", name: "합계", kind: "f", v: (["amount", "tax", "health"] as const).map((k) => per.reduce((n, x) => n + x[k], 0) as Cell).concat(per.reduce((n, x) => n + x.amount - x.extraTax, 0)) }]
           : [{ id: "cl-credit-holders", name: "주주 정보를 넣으면 계산합니다", kind: "", v: [null, null, null, null], use: ["shareholders"] }] },
@@ -339,9 +344,10 @@ function budgetDoc(m: ClosingModel): Omit<ClosingDoc, "part" | "name"> {
 
 function payDoc(m: ClosingModel, t: TaxesModel | null | undefined, error = ""): Omit<ClosingDoc, "part" | "name"> {
   if (!t) return { say: "낼 세금을 아직 계산하지 못했습니다", sub: error || "분개장을 모으면 낼 세금을 계산합니다.", panes: [{ title: "앞으로 낼 세금", tip: "낼 날이 빠른 순서입니다.", wide: true, cols: [{ name: "금액" }], lines: [] }], more: [] };
-  const x = taxParts(t), n = t.soon.first, next = t.calendar[0], vatNeed = t.vat.filter((v) => v.state === "차이" || v.state === "납부 전표 없음").length, vatSame = t.vat.filter((v) => v.state === "맞음").length;
-  const paid = [...t.vat.filter((v) => v.paid !== null).map((v) => ({ date: v.paidDate ?? v.due, name: `부가세 ${v.period}`, amount: v.paid!, note: v.state === "맞음" ? "장부와 같음" : termShow(v.state), how: "" })),
-    ...m.paidTax.map((v) => ({ date: v.date, name: v.kind, amount: v.amount, note: v.expected === null ? "견줄 값 없음" : samePaid(v.amount, v.expected) ? "장부와 같음" : `계산은 ${wonT(v.expected)}`, how: v.how }))].sort((a, b) => a.date.localeCompare(b.date));
+  const x = taxParts(t), n = t.soon.first, next = t.calendar[0], vatOff = t.vat.filter((v) => v.state === "차이").length, vatMiss = t.vat.filter((v) => v.state === "납부 전표 없음").length, vatSame = t.vat.filter((v) => v.state === "맞음").length;
+  const paid = [...t.vat.filter((v) => v.paid !== null).map((v) => ({ date: v.paidDate ?? v.due, name: `부가세 ${v.period}`, amount: v.paid!, note: v.state === "맞음" ? "장부와 같음" : termShow(v.state), how: "",
+    ...(v.state === "차이" ? { need: `장부로 계산하면 ${wonT(v.calc)}인데 ${wonT(v.paid!)}을 냈습니다.` } : {}) })),
+    ...m.paidTax.map((v) => ({ date: v.date, name: v.kind, amount: v.amount, note: v.expected === null ? "견줄 값 없음" : samePaid(v.amount, v.expected) ? "장부와 같음" : `계산은 ${wonT(v.expected)}`, how: v.how, need: undefined }))].sort((a, b) => a.date.localeCompare(b.date));
   return {
     say: t.soon.count ? `${SOON_DAYS}일 안에 낼 세금은 ${wonT(t.soon.amount, "모름")}입니다` : `${SOON_DAYS}일 안에 낼 세금이 없습니다`, sub: n ? `가장 빠른 것은 ${mdSlash(n.date)} ${n.label}입니다.` : "",
     panes: [
@@ -349,11 +355,11 @@ function payDoc(m: ClosingModel, t: TaxesModel | null | undefined, error = ""): 
         lines: [...t.due.map((d): DocLine => ({ id: `cl-pay-${d.id}`, name: d.label, kind: "", v: [toIso(d.date), d.amount, termShow(d.state)], tip: d.kind, body: p(d.how), ...(d.state === "확인 필요" ? { need: "자금계획에 같은 세금일 수 있는 줄이 있습니다." } : {}) })),
           ...(t.due.length ? [{ id: "cl-pay-sum", name: "합계", kind: "f" as const, v: [null, t.due.reduce((s, d) => s + (d.amount ?? 0), 0), null] }] : [])] },
       { title: "이미 낸 세금", tip: "장부에 적힌 납부 금액과 맞는지 함께 봅니다.", cols: [{ name: "낸 날", cls: "x" }, { name: "금액", cls: "end" }, { name: "대조", cls: "x" }],
-        lines: paid.map((v, i): DocLine => ({ id: `cl-pay-d${i}`, name: v.name, kind: "", v: [toIso(v.date), v.amount, v.note], body: p(v.how) })) },
+        lines: paid.map((v, i): DocLine => ({ id: `cl-pay-d${i}`, name: v.name, kind: "", v: [toIso(v.date), v.amount, v.note], body: p(v.how), ...(v.need ? { need: v.need } : {}) })) },
     ],
     more: [
       more("pay", "advice", "챙길 것과 까닭", t.advice[0]?.text ?? "지금 따로 챙길 것은 없습니다.", x.advice), more("pay", "calendar", "신고 일정", next ? `다음은 ${mdSlash(next.date)}까지 ${next.what}입니다.` : "", x.calendar),
-      more("pay", "vat", "지난 부가세 대조", vatSame ? `장부로 계산한 부가세와 실제로 낸 금액이 ${cnt(vatSame)}개 분기 모두 같습니다.` : "아직 견줄 수 있는 납부가 없습니다.", x.vat, vatNeed ? `계산과 납부가 다른 분기가 ${cnt(vatNeed)}개 있습니다.` : ""),
+      more("pay", "vat", "지난 부가세 대조", vatOff ? `계산과 납부가 다른 분기가 ${cnt(vatOff)}개 있습니다. 「이미 낸 세금」의 노란 줄입니다.` : vatSame ? `장부로 계산한 부가세와 실제로 낸 금액이 ${cnt(vatSame)}개 분기 모두 같습니다.` : "아직 견줄 수 있는 납부가 없습니다.", x.vat, vatMiss ? `납부 전표가 없는 분기가 ${cnt(vatMiss)}개 있습니다.` : ""),
       more("pay", "payees", "원천세·4대보험 내는 곳", "내는 곳마다 남은 예수금과 마지막 납부를 봅니다.", x.payees), more("pay", "wht", "원천세 신고서에 적을 숫자", "신고서 칸 순서대로 적어 둔 금액입니다.", `${x.wht}${x.words}`),
     ],
   };

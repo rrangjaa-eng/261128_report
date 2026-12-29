@@ -381,7 +381,7 @@ describe("직접 넣은 값은 모두 백업에 실린다", () => {
   });
 });
 
-describe("법인세 연말 추정 기록은 달마다 합친다(두 기기)", () => {
+describe("법인세 연말 예상 기록은 달마다 합친다(두 기기)", () => {
   const est = (month: string, day: string, pretax = 1) => ({ year: +month.slice(0, 4), month, day, pretax });
   it.each([2026, 2027, 2030])("다른 기기에만 있는 달을 잃지 않고, 같은 달은 나중 날 것(%i)", async (y) => {
     const a = memoryBackend();

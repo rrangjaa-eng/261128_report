@@ -7,7 +7,7 @@ import { keepsYear, partYear } from "../../server/source-merge.mjs";
 import { CARD_BOOKED, CARD_NOT_BOOKED, CARD_TRADE, cardStateOf } from "../../web/src/calc/recurring.ts";
 // 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
 export { listNo };
-// 「지금 모으기」에 쓰는 순수 함수(시험 가능).
+// 「자료 수집」에 쓰는 순수 함수(시험 가능).
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -212,7 +212,7 @@ export const HR_SCREENS = {
 /** 0.9.11: 급여 달별 합계(payroll)만은 늘 작년도 받는다 — 통합고용 세액공제가 작년 월평균 인원과 올해를 견주기 때문(달별 인원만, 이름·번호 없음). */
 export const hrYears = (now, id) => { const { y, m } = seoulParts(now); return id !== "staff" && (m <= 3 || id === "payroll") ? [y, y - 1] : [y]; };
 
-/** 「지금 모으기」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
+/** 「자료 수집」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
 export const STEPS = [
   { id: "journal", label: "위하고 분개장", wehago: true },
   { id: "trial_balance", label: WEHAGO_SCREENS.trial_balance.label, wehago: true },

@@ -203,7 +203,7 @@ export function renderWhtForm(f: WhtForm | null): string {
       ? `${esc(cur.label)} 원천세 신고서에 적을 소득세는 ${cur.partial ? "지금까지 " : ""}<b>${wonT(tot(cur, "tax"))}</b>, 지방소득세는 <b>${wonT(tot(cur, "local"))}</b>입니다. ${esc(day(cur.due))}까지 신고하고 납부합니다.`
       : `${esc(cur.label)} 원천세 신고서 숫자 중 일부를 채우지 못했습니다(아래 사유).`;
   const todo: string[] = [];
-  if (missing.length) todo.push(`받지 않은 자료: ${missing.map((g) => g.label).join(", ")}. 확장 0.9.6 이상으로 「지금 모으기」를 누르면 채워집니다. 사원·소득자 이름과 번호는 받지 않고 월별 합계만 받습니다.`);
+  if (missing.length) todo.push(`받지 않은 자료: ${missing.map((g) => g.label).join(", ")}. 확장 0.9.6 이상으로 「자료 수집」를 누르면 채워집니다. 사원·소득자 이름과 번호는 받지 않고 월별 합계만 받습니다.`);
   todo.push(...f.unknown, ...f.notes);
   for (const x of f.filings.filter((r) => r.state === "다름")) todo.push(`${x.period} 신고한 소득세 ${wonT(x.filed)}와 장부 예수금 ${wonT(x.book)}이 다릅니다. 급여·사업소득 전표의 원천세 행이 빠졌거나 금액이 다른지, 연말정산 환급·추가 납부가 신고서에 섞였는지 세무사에게 물어보세요.`);
   const fil = f.filings.length ? `<details class="lines" data-key="wht-filed"><summary>지난 신고 ${cnt(f.filings.length)}건과 장부 대조</summary><p class="meta">${sayHtml(`위하고에 저장된 신고서의 소득세와, 같은 기간 장부 예수금(소득세 납부처) 대변 합을 비교합니다. 1,000원 안이면 「같음」.`)}</p><div class="ft-stack"><table><thead><tr><th>기간</th><th>구분</th><th>상태</th><th class="n">신고한 소득세</th><th class="n">장부 예수금</th></tr></thead><tbody>${f.filings.map((x) => `<tr data-ft-row><td class="c-code">${esc(x.period)}</td><td data-l="구분">${esc(x.kind || "—")}</td><td data-l="상태"><span class="tag${x.state === "다름" ? " is-check" : ""}">${esc(termShow(x.state))}</span></td><td data-l="신고한 소득세" class="n">${wonT(x.filed)}</td><td data-l="장부 예수금" class="n">${wonT(x.book)}</td></tr>`).join("")}</tbody></table></div></details>` : "";

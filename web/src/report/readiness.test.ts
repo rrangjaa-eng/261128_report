@@ -40,6 +40,20 @@ describe("주간 보고 확인표", () => {
     m.minCash = projection(m, st).low.balance + 1;   // 4주 안도 모자라면 그 말이 먼저, 가는 곳도 4주 표
     const r = row(weekCheck(m, st), "low"); expect(r.need).toHaveLength(2); expect(r.need[0]).toContain("낮아집니다"); expect(r.href).toBe("#own/fw-low");
   });
+  it("한 줄이 여러 할 일을 말하면 할 일마다 갈 곳을 적는다(7-3)", () => {
+    const m = makeSample(); m.advice.push({ text: "자금계획에 없는 거래처 9곳.", figure: 1, ref: "ap", level: "확인" });
+    const c = weekCheck(m, st), h = renderCheck(c, { other: 0 });
+    expect(row(c, "out4w").go).toEqual([{ label: "지급 요청 고르기", href: "#own/req" }, { label: "미지급금 보기", href: "#own/ap" }]);
+    for (const x of [h, renderCheck(c, { other: 0, side: true })]) { expect(x).toContain('<a href="#own/ap">미지급금 보기</a>'); expect(x).toContain('<a href="#own/req">지급 요청 고르기</a>'); }
+    expect(row(weekCheck(makeSample(), st), "out4w").go).toBeUndefined();   // 갈 곳이 하나면 줄 이름의 링크로 충분하다
+  });
+  it("출금 줄: 승인 전인 요청과 금액을 못 읽은 요청은 있는 곳이 다르다", () => {
+    const m = makeSample(), p = m.payouts.find((x) => x.checked && x.request)!;
+    m.requests = [{ id: p.request!.id, approval: "관리팀 승인 전" } as never]; m.unreadRequests = [{ id: "u" } as never];
+    expect(row(weekCheck(m, st), "pay").go).toEqual([{ label: "출금 고르기", href: "#own/pay" }, { label: "못 읽은 요청 보기", href: "#own/unread" }]);
+    m.requests = [];
+    expect(row(weekCheck(m, st), "pay")).toMatchObject({ href: "#own/unread" });
+  });
   it("「참고」 조언은 확인할 것이 아니다", () => {
     const m = makeSample(); m.advice = m.advice.map((a) => ({ ...a, level: "참고" as const }));
     expect(needCount(weekCheck(m, st))).toBe(0);
@@ -151,8 +165,8 @@ describe("월간 보고 확인표", () => {
   });
   it("계산서를 안 낸 것으로 보이는 프로젝트는 한 줄로 묶어 매출 줄에", () => {
     const c = month((m) => { m.monthSales.invoicesDue = m.monthSales.invoicesDue.slice(1); });
-    expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다.\n가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
-    expect(row(c, "sales").href).toBe("#own/inv-i3");
+    expect(row(c, "sales").need).toEqual(["계산서 미발행 프로젝트가 2곳 있습니다.\n가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
+    expect(row(c, "sales").href).toBe("#today/todo/invoice");   // 가장 큰 한 곳이 아니라 답 단추가 있는 목록으로(7-2)
   });
   it("낸 보고와 달라진 숫자는 표 아래 한 줄로 적고, 확인할 것 수에는 넣지 않는다. 대표 보고 종이에는 없다", () => {
     const m = makeSample(), n = needCount(monthCheck(m, tax)); m.drift = [{ month: "2026-10", items: [{ label: "영업이익", was: 100_000_000, now: 97_000_000 }] }];
@@ -165,7 +179,7 @@ describe("월간 보고 확인표", () => {
   it("이익이 다른 프로젝트: 곳 수·차이 합·가장 큰 곳과 까닭", () => {
     const g = (id: string, diff: number, name: string) => ({ id, code: id, name, iProfit: 0, bProfit: diff, diff, parts: [{ key: "k", name: "장부에 원가 없음", amount: diff }] });
     const c = month((m) => { m.profitGap = { rows: [g("A", -7_600_000, "시승 행사"), g("B", 1_000_000, "체육대회"), g("C", 0, "같음")] } as unknown as ProfitGapModel; m.prevMonth!.gapN = 7; });
-    expect(row(c, "gap")).toMatchObject({ note: "2곳", now: -6_600_000, was: null, wasText: "7곳", href: "#own/gap-A" });
+    expect(row(c, "gap")).toMatchObject({ note: "2곳", now: -6_600_000, was: null, wasText: "7곳", href: "#own/gap-rows" });   // 두 곳을 말하면 두 곳이 다 있는 표로(7-2)
     expect(row(c, "gap").need[0]).toBe("시승 행사가 −760만원으로 가장 많이 다릅니다(장부에 원가 없음).");
     expect(row(month((m) => { m.profitGap = { rows: [] } as unknown as ProfitGapModel; }), "gap").need).toEqual([]);
     expect(row(month(), "gap").now).toBeNull();   // 인트라넷 목록을 아직 안 받음
@@ -232,6 +246,7 @@ describe("확인표 그리기", () => {
     m.checks.push({ status: "fail", title: "어긋난 점검", detail: "" });
     const bad = text(renderCheck(weekCheck(m, st), { other: 4 }));
     expect(bad).toContain("맞지 않은 점검 1개");
+    expect(bad.split("맞지 않은 점검")).toHaveLength(2);   // 머리글 문장과 바로 가기에 두 번 적지 않는다
     expect(bad).not.toContain("맞습니다.");
     expect(bad).not.toContain("지금 낼 수 있습니다");
   });
@@ -249,11 +264,27 @@ describe("확인표 그리기", () => {
     expect(text(h)).toContain("받는 주기를 넘긴 자료: 신용카드 21일 전 받음(매주)"); expect(h).toContain('href="#data/sources"');
     expect(h.replace(/<p class="ck-src">받는.*?<\/p>/, "")).toBe(renderCheck(c, { other: 0 }));
   });
-  it("아래 줄: 쓴 자료와 그 밖의 할 일", () => {
+  it("머리글에 남은 일을 종류마다 이름 붙여 한 줄로, 저마다 그 화면으로 간다(찾아가는 링크가 표 맨 아래에만 있지 않다)", () => {
+    const m = makeSample(); m.checks = m.checks.filter((c) => c.status === "ok");
+    m.checks.push({ status: "fail", title: "가", detail: "" }, { status: "fail", title: "나", detail: "" }, { status: "unknown", title: "다", detail: "" });
+    for (const side of [false, true]) {
+      const h = renderCheck(weekCheck(m, st), { other: 83, side }), nums = h.match(/<p class="ck-nums">([\s\S]*?)<\/p>/)![1]!;
+      expect(nums).toContain('<a href="#data/checks">맞지 않은 점검 2개</a>');
+      expect(nums).toContain('<a href="#today/todo">그 밖의 할 일 83건</a>');
+      expect(h.indexOf('class="ck-nums"')).toBeLessThan(h.indexOf("<table"));
+      expect(h.split("#today/todo")).toHaveLength(2);
+    }
+  });
+  it("월간 확인표의 점검 수는 지난달 말 자료로 센 것이라 그렇게 적는다(점검 화면은 오늘 자료라 수가 다를 수 있다)", () => {
+    const c = weekCheck(makeSample(), st);
+    expect(renderCheck({ ...c, kind: "month", failed: 2, unknown: 0 }, { other: 0 })).toContain('<a href="#data/checks">지난달 말 자료로 맞지 않은 점검 2개</a>');
+  });
+  it("아래 줄: 쓴 자료, 그 밖의 할 일은 머리글에", () => {
     const h = renderCheck(weekCheck(makeSample(), st), { other: 1234, src: "분개장 09:00 <b>" });
     expect(text(h)).toContain("쓴 자료: 분개장 09:00");
     expect(h).toContain("&lt;b&gt;");
     expect(h).toContain('<a href="#today/todo">그 밖의 할 일 1,234건</a>');
+    expect(h.match(/<p class="ck-src">쓴 자료[\s\S]*?<\/p>/)![0]).not.toContain("#today/todo");
     expect(renderCheck(weekCheck(makeSample(), st), { other: 0 })).not.toContain("#today/todo");
   });
 });
@@ -334,6 +365,8 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     const c = { taxByYear: [{ year: 2027, payable: 5, lawNeeds: 1 }], outlooks: [] };
     expect(taxOf(c, 2027)).toEqual({ payable: 5, prev: null, lawNeeds: 1 });
     expect(taxOf(c, 2026)).toBeNull();
+    const booked = taxOf({ ...c, taxByYear: [{ year: 2027, payable: 34_000_000, settled: 26_300_000, lawNeeds: 0 }] }, 2027);
+    expect(row(monthCheck(makeSample(), booked), "tax")).toMatchObject({ note: "장부에 확정", now: 26_300_000, why: [expect.stringContaining("34,000,000원")] });
     expect(taxOf(null, 2026)).toBeNull();
     expect(row(monthCheck(makeSample(), null), "tax").why.join(" ")).toMatch(/결산·세금에서 20\d\d년/);
   });
@@ -367,9 +400,9 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     const m = ok(makeSample()); m.checks.push({ status: "unknown", title: "a", detail: "", held: "오래됨" });
     expect(weekCheck(m, st).unknown).toBe(0);
   });
-  it("출금 줄에 확인할 것이 있으면 출금 고르는 화면으로 간다", () => {
+  it("출금 줄에 확인할 것이 못 읽은 요청뿐이면 그 요청 목록으로 간다", () => {
     const m = makeSample(); m.unreadRequests = [{ ...m.unplannedRequests[0]!, raw: "?" }];
-    expect(row(weekCheck(m, st), "pay").href).toBe("#own/pay");
+    expect(row(weekCheck(m, st), "pay").href).toBe("#own/unread");
   });
   it("같은 숫자: 조사를 맞춘다(지난달과·지난 보고와)", () => {
     const m = makeSample(); m.profit.month.sga = 7; m.prevMonth = { ...m.prevMonth!, sga: 7 }; m.cardWait = [];

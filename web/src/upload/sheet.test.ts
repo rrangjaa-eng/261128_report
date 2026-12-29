@@ -9,7 +9,7 @@ const xr = (h: string, x: string) => h.match(new RegExp(`<tr class="xr" id="x-${
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const J: Captures = { upload_journal: { label: "위하고 분개장(엑셀)", parts: { "b.xlsx": part("2026-12-02T01:00:00Z", 1200), "a.xlsx": part("2026-11-02T01:00:00Z", 30) } } };
 
-describe("엑셀 올리기·백업 표", () => {
+describe("엑셀 업로드·백업 표", () => {
   it("올리는 자료 여섯 줄과 백업 세 줄. 올릴 것이 없으면 그렇게 말한다", () => {
     const h = renderUpload(view());
     expect([...h.matchAll(/<tr[^>]* data-up="([^"]+)"/g)].map((m) => m[1])).toEqual(["upload_journal", "upload_sales_purchase", "upload_tax_invoice", "upload_fundplan", "card", "upload_old_projects", "save", "restore", "saved"]);

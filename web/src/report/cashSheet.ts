@@ -8,7 +8,8 @@ import { CAT_HOW, expectedByCat, fourWeekChart, fridayTransfers, inCell, monthCe
 import { weekProof, weekRows, type WeekRow } from "./proofs";
 import { changeWhy, moved, needCount, sayOf, weekCheck, type CheckRow } from "./readiness";
 import { evBtn, row } from "./ownRow";
-import { caret, lowerTable, pair, sheetBox, sub } from "./sheet";
+import { caret, day as cellDay, lowerTable, pair, sheetBox, sub } from "./sheet";
+import { rid } from "./fromCalcUtil";
 import { amt, cnt, signedAmt, wonT } from "../calc/money";
 import { howBox, howTable, say, howRows, type How, sayHtml, askWhy } from "../calc/how";
 
@@ -125,14 +126,17 @@ function panels(m: ReportModel, st: ViewState, s: CashSlots): Record<string, str
   const lines = (sign: "+" | "−") => {
     const rows = byProject(pj.weeks.flatMap((w) => weekRows(m, st, w)).filter((r) => r.sign === sign)), kind = sign === "+" ? "입금" : "출금", rough = rows.filter((r) => r.rough).length;
     return `<div><h3>${kind} 건별 <span class="meta">4주 ${cnt(rows.length)}건${rough ? ` · 그중 예상 ${cnt(rough)}건은 합계에 안 넣음` : ""}</span></h3>${table(["날짜", "구분", "내용", "금액(원)|n"], rows.length ? rows.map((r) =>
-      `<tr><td>${md(r.date)}</td><td>${r.rough ? `예상 ${kind}` : kind}</td><td>${r.ref ? `<a class="ref" href="#own/${esc(r.ref)}">${esc(r.label)}</a>` : esc(r.label)}</td><td class="n">${amt(r.amount)}</td></tr>`) : [`<tr><td colspan="4" class="meta">4주 안에 잡힌 ${kind}이 없습니다.</td></tr>`])}</div>`;
+      `<tr><td>${cellDay(r.date, m.asOf)}</td><td>${r.rough ? `예상 ${kind}` : kind}</td><td>${r.ref ? `<a class="ref" href="#own/${esc(r.ref)}">${esc(r.label)}</a>` : esc(r.label)}</td><td class="n">${amt(r.amount)}</td></tr>`) : [`<tr><td colspan="4" class="meta">4주 안에 잡힌 ${kind}이 없습니다.</td></tr>`])}</div>`;
   };
-  const ap = m.unplannedPayables ?? [];
+  // 확인함으로 내린 곳은 확인표·할 일이 세지 않으므로 따로 묶는다(같은 판단 m.judged 를 읽는다).
+  const ap = m.unplannedPayables ?? [], apOff = new Set((m.judged ?? []).filter((j) => j.topic === "미지급" && j.state === "끝남").map((j) => rid(j.target)));
+  const apAsk = ap.filter((x) => !apOff.has(x.id)), apSeen = ap.filter((x) => apOff.has(x.id));
+  const apTable = (xs: typeof ap, name: string) => table(["거래처", "자금계획에 없는 금액|n"], xs.map((x) =>
+    `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${amt(x.balance)} − 자금계획 ${amt(x.planned)}</span></td><td class="n"><b>${amt(x.gap)}</b></td></tr>`),
+    `<tr><th>${name} ${cnt(xs.length)}곳</th><td class="n">${amt(xs.reduce((a, x) => a + x.gap, 0))}</td></tr>`);
   const apBox = ap.length ? `<div><h3 id="r-ap">자금계획에 없는 미지급금 <span class="meta">4주 전망에 안 들어 있음</span></h3>
 ${howTable(howRows(["금액", "장부 잔액 − 자금계획 지급", "외상매입금·미지급금, 거래처코드로 견줌"], !!m.planUntil && ["자금계획", `${+m.planUntil.slice(0, 4)}년 ${+m.planUntil.slice(5, 7)}월까지 받은 것으로 계산`], ["할 일", "지급할 금액이면 위하고 자금계획에 넣기"]))}
-${table(["거래처", "자금계획에 없는 금액|n"], ap.map((x) =>
-    `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${amt(x.balance)} − 자금계획 ${amt(x.planned)}</span></td><td class="n"><b>${amt(x.gap)}</b></td></tr>`),
-    `<tr><th>합계 ${cnt(ap.length)}곳</th><td class="n">${amt(ap.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}</div>` : "";
+${apAsk.length ? apTable(apAsk, "확인할 곳 합계") : ""}${apSeen.length ? apTable(apSeen, "확인함으로 내린 곳") : ""}</div>` : "";
   const pay = `<div><h3 id="r-pay-h">${day(fw.payDate)} 출금</h3>
 <p class="meta">${say([`체크를 풀면 대표 보고와 4주 잔액에서 빠집니다.`, `지급요청서와 대조: 요청서 없음 ${cnt(m.payouts.filter((x) => !x.request && !x.manual).length)}건, 금액 불일치 ${cnt(m.payouts.filter((x) => x.request && x.request.amount !== x.amount).length)}건.`])}</p>
 ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.payouts.map((x) => row(m, `pay-${x.id}`,
@@ -142,13 +146,13 @@ ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.pay
   const what = (q: { reason?: string; requester?: string }) => esc([q.reason, q.requester].filter(Boolean).join(" · "));
   const req = m.unplannedRequests.length ? `<h3 id="r-req">자금계획에 없는 지급 요청 <span class="meta">체크한 것만 금요일 출금에 더함</span></h3>
 ${table(["", "요청일", "거래처 · 내용", "금액(원)|n"], m.unplannedRequests.map((q) =>
-    `<tr id="r-req-${esc(q.id)}"><td class="chk"><input type="checkbox" data-req="${esc(q.id)}"${st.added.has(q.id) ? " checked" : ""} aria-label="${esc(q.client)} 더하기"></td><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${what(q)}</span></td><td class="n">${amt(q.amount)}</td></tr>`))}` : `<p class="meta" id="r-req">자금계획에 없는 지급 요청은 없습니다.</p>`;
+    `<tr id="r-req-${esc(q.id)}"><td class="chk"><input type="checkbox" data-req="${esc(q.id)}"${st.added.has(q.id) ? " checked" : ""} aria-label="${esc(q.client)} 더하기"></td><td>${cellDay(q.date, m.asOf)}</td><td>${esc(q.client)}<span class="sub">${what(q)}</span></td><td class="n">${amt(q.amount)}</td></tr>`))}` : `<p class="meta" id="r-req">자금계획에 없는 지급 요청은 없습니다.</p>`;
   const unread = m.unreadRequests.length ? `<h3 id="r-unread">금액을 읽지 못한 지급 요청 <span class="meta">합계·잔액에 안 넣음 · 인트라넷에서 금액 확인</span></h3>
 ${table(["요청일", "거래처 · 내용", "금액(원)|n"], m.unreadRequests.map((q) =>
-    `<tr id="r-unread-${esc(q.id)}"><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${what(q)}</span></td><td class="n">모름<span class="sub">${esc(q.raw) || "빈 칸"}</span></td></tr>`))}` : "";
+    `<tr id="r-unread-${esc(q.id)}"><td>${cellDay(q.date, m.asOf)}</td><td>${esc(q.client)}<span class="sub">${what(q)}</span></td><td class="n">모름<span class="sub">${esc(q.raw) || "빈 칸"}</span></td></tr>`))}` : "";
   const rw = m.runway;
   return {
-    acct: `<h3>계좌별 잔액 <span class="meta">분개장 ${esc(m.asOf)}까지 · 정기예금은 따로</span></h3>${table(["계좌", "잔액(원)|n", ""], m.accounts.map((a) => row(m, `acct-${a.id}`, `<td>${esc(a.bank)} ${esc(a.name)}</td><td class="n">${amt(a.balance)}</td><td class="n">${evBtn(m, `acct-${a.id}`)}</td>`, 3)),
+    acct: `<h3>예금 종류별 잔액 <span class="meta">분개장 ${esc(m.asOf)}까지 · 정기예금은 따로</span></h3>${table(["계좌", "잔액(원)|n", ""], m.accounts.map((a) => row(m, `acct-${a.id}`, `<td>${esc(a.bank)} ${esc(a.name)}</td><td class="n">${amt(a.balance)}</td><td class="n">${evBtn(m, `acct-${a.id}`)}</td>`, 3)),
       `<tr id="r-acct"><th>합계</th><td class="n">${fw.noBalance ? "모름" : amt(fw.opening)}</td><td></td></tr>`)}`,
     in: lines("+"),
     out: `<div class="cs-two">${apBox}${lines("−")}</div>${apBox ? "" : `<p class="meta" id="r-ap">장부의 미지급금은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}`,
@@ -173,7 +177,7 @@ const EXP_HOW: How = [
 function expected(m: ReportModel): string {
   const four = m.fourWeeks.expected, all = m.expectedAll ?? four, ids = new Set(four.map((e) => e.id)), cats = expectedByCat(all), later = all.filter((e) => !ids.has(e.id));
   const item = (e: (typeof all)[number], withId: boolean) =>
-    `<tr${withId ? ` id="r-exp-${esc(e.id)}"` : ""}><td>${md(e.date)}</td><td>${e.kind} · ${esc(e.label)}${withId && !isRough(e) ? `<span class="sub">잔액에 넣음</span>` : ""}${howBox(e.how)}</td><td class="n">${signedAmt(e.kind === "나감" ? -e.amount : e.amount)}</td></tr>`;
+    `<tr${withId ? ` id="r-exp-${esc(e.id)}"` : ""}><td>${cellDay(e.date, m.asOf)}</td><td>${e.kind} · ${esc(e.label)}${withId && !isRough(e) ? `<span class="sub">잔액에 넣음</span>` : ""}${howBox(e.how)}</td><td class="n">${signedAmt(e.kind === "나감" ? -e.amount : e.amount)}</td></tr>`;
   return `<div id="r-exp"><p class="meta">자금계획에 아직 없는 입출금을 장부·인트라넷 자료로 추정한 것입니다.</p>${howTable(EXP_HOW)}
 <div class="cs-two"><div><h3>4주 안 ${cnt(four.length)}건 <span class="meta">그중 추정 ${cnt(four.filter(isRough).length)}건은 잔액 미반영</span></h3>${four.length ? table(["일자", "내용", "금액(원)|n"], four.map((e) => item(e, true))) : `<p>없습니다.</p>`}</div>
 <div id="r-exp-how"><h3>예상(추정) 계산 방법 <span class="meta">6개월 ${cnt(all.length)}건</span></h3>${all.length ? table(["구분", "건수|n", "입금 예정|n", "출금 예정|n"], cats.map((c) => `<tr><td>${esc(c.cat)}${howTable(CAT_HOW[c.cat] ?? [])}</td><td class="n">${cnt(c.count)}</td><td class="n">${c.in ? amt(c.in) : ""}</td><td class="n">${c.out ? amt(c.out) : ""}</td></tr>`),
@@ -188,7 +192,7 @@ function cardWait(m: ReportModel): string {
   if (!xs.length) return `<p class="meta" id="r-cardwait">장부에 아직 없는 카드 사용은 없습니다(위하고 신용카드 확정 대기 0건).</p>`;
   return `<h3 id="r-cardwait">장부에 아직 없는 카드 사용 <span class="meta">위하고 신용카드에서 전표 확정 전 · 최근 사용 순</span></h3>
 ${table(["사용일", "카드", "가맹점", "계정", "상태", "금액(원)|n"], xs.map((x) =>
-    `<tr><td class="d">${md(x.date)}</td><td>${esc(x.card) || `<span class="meta">카드사 모름</span>`}</td><td>${esc(x.shop)}</td><td>${x.account && x.account !== x.state ? esc(x.account) : `<span class="meta">미정</span>`}${x.cost ? `<span class="sub">원가</span>` : ""}</td><td>${esc(x.state)}</td><td class="n">${amt(x.amount)}</td></tr>`),
+    `<tr><td class="d">${cellDay(x.date, m.asOf)}</td><td>${esc(x.card) || `<span class="meta">카드사 모름</span>`}</td><td>${esc(x.shop)}</td><td>${x.account && x.account !== x.state ? esc(x.account) : `<span class="meta">미정</span>`}${x.cost ? `<span class="sub">원가</span>` : ""}</td><td>${esc(x.state)}</td><td class="n">${amt(x.amount)}</td></tr>`),
     `<tr><th colspan="5">합계 ${cnt(xs.length)}건</th><td class="n">${amt(sum(xs))}</td></tr>`)}`;
 }
 
@@ -211,7 +215,7 @@ function fourWeekTable(m: ReportModel, rows: CashRow[], p: Record<string, string
     const cls = [r.under ? "kid" : "sum", ask ? "nd" : ""].filter(Boolean).join(" "), at = ` data-row="${r.id}"`;
     return r.open ? pair(r.open, head, cols, p[r.open]!, at, cls) : `<tr class="${cls}"${at}>${head}</tr>`;
   }).join("");
-  return `<table class="csh csh-w"><thead><tr><th>원</th>${weeks.map((w, i) => `<th class="n" id="r-fw-w${i}"><button type="button" class="lnk" data-proof="week-${i}" title="이 주의 입출금 보기">${md(w.from)}~${md(w.to)}</button></th>`).join("")}<th class="n tot">4주 합</th><th class="n">${esc(prev)}</th><th class="wy">확인할 것과 달라진 까닭</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="csh csh-w"><thead><tr><th>항목(단위: 원)</th>${weeks.map((w, i) => `<th class="n" id="r-fw-w${i}"><button type="button" class="lnk" data-proof="week-${i}" title="이 주의 입출금 보기">${md(w.from)}~${md(w.to)}</button></th>`).join("")}<th class="n tot">4주 합</th><th class="n">${esc(prev)}</th><th class="wy">확인할 것과 달라진 까닭</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 /** 3개월: 월간 보고의 「앞으로 자금」과 같은 달(planWindow). 거래처별은 자료가 달 합계뿐이라 없다. */
@@ -221,7 +225,7 @@ function monthTable(m: ReportModel): string {
   const known = !m.fourWeeks.noBalance;
   const line = (id: string, label: string, f: (x: (typeof ms)[number]) => Won, cls = "sum", bal = false) =>
     `<tr class="${cls}" data-row="${id}"><td>${label}</td>${ms.map((x) => { const v = f(x); return `<td class="n${id === "end" && known && spareOf(m, v) < 0 ? " is-low" : ""}" data-l="${month(x.month, y)}">${bal && !known ? "모름" : id === "in" ? inCell(x, amt) : amt(v)}</td>`; }).join("")}</tr>`;
-  return `<table class="csh csh-m"><thead><tr><th>원</th>${ms.map((x) => `<th class="n">${monthCell({ ...x, events: [] }, y)}</th>`).join("")}</tr></thead><tbody>${[
+  return `<table class="csh csh-m"><thead><tr><th>항목(단위: 원)</th>${ms.map((x) => `<th class="n">${monthCell({ ...x, events: [] }, y)}</th>`).join("")}</tr></thead><tbody>${[
     line("open", "시작 잔액", (x) => x.end - x.in + x.out + (x.deposit ?? 0), "sum", true), line("in", "들어올 금액", (x) => x.in), line("out", "나갈 금액", (x) => x.out),
     ...(ms.some((x) => x.deposit) ? [line("dep", "정기예금에 넣는 금액", (x) => x.deposit ?? 0, "kid")] : []),
     line("end", "끝 잔액", (x) => x.end, "sum", true),
@@ -251,5 +255,5 @@ export function renderCash(m: ReportModel, st: ViewState, slots: CashSlots = {})
     { k: "3m", name: "3개월", title: "월간 보고에 들어가는 3개월 자금", lead: `이번 달부터 ${month(addMonthsIso(m.asOf.slice(0, 7), 3))}까지입니다.`, html: monthTable(m) },
   ], `<button type="button" class="btn" data-xopen="whatif">가정 바꿔 보기</button><a class="btn pri" href="#money/pay">이체 파일 만들기</a>`,
   `${lower(m, rows, p)}
-${pj.weeks.map((w, i) => weekProof(m, st, i, w)).join("")}`);
+${pj.weeks.map((w, i) => weekProof(m, st, i, w)).join("")}`, "cash");
 }

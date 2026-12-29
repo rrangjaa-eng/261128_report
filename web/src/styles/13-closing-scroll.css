@@ -7,6 +7,7 @@
 .sheets > section { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; align-items: start; min-width: 0; margin: 0; padding: 0; border: 0; }
 .sheets > .w2 { grid-column: 1 / -1; }
 .sheets > section > h3 { display: flex; align-items: baseline; margin: 0; padding: 0; border: 0; font-size: 18px; line-height: 28px; font-weight: 700; }
+.sheets > section > h3 > .est { margin-left: 8px; font-size: 13px; font-weight: 400; font-style: normal; color: var(--faint); }
 .sheets > section > h3 > small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--faint); }
 .sheets > section > .tip { margin: 0; word-break: keep-all; padding-bottom: 12px; color: var(--muted); }
 .fs { width: 100%; table-layout: fixed; border-collapse: collapse; border-top: 1.5px solid var(--ink); }
@@ -23,7 +24,6 @@
 .fs > tbody > tr > td > small { display: block; font-size: 13px; line-height: 19px; font-weight: 400; color: var(--faint); }
 .fs > tbody > tr > td.end { font-weight: 600; }
 .fs > tbody > tr > td.pv { color: var(--muted); }
-.fs > tbody > tr > td.neg { color: var(--bad); }
 .fs > tbody > .fs-h > td:first-child { font-weight: 600; }
 .fs > tbody > .fs-d > td:first-child { padding-left: 28px; }
 .fs > tbody > .fs-t > td { background: var(--head); border-top: 1px solid var(--rule); border-bottom-color: var(--rule); font-weight: 600; }
@@ -68,7 +68,7 @@
 .cs-go .menu-seg { align-self: center; margin: 0; }
 .cs-go .menu-seg .seg-btn { display: flex; align-items: center; justify-content: center; flex: none; height: 34px; padding: 0 16px; font-size: 13.5px; text-decoration: none; white-space: nowrap; }
 .vl-cell input[aria-invalid="true"] { border-color: var(--bad); }
-.toast > button { pointer-events: auto; margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
+.toast.on > button { pointer-events: auto; margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
 /* 값 파일(CSV) 창 */
 .csv-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 18px 22px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .csv-dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
@@ -124,6 +124,7 @@
   .fs > thead > tr > th { padding: 6px 4px; }
   .fs > tbody > tr:not(.xr) > td { height: 46px; padding: 8px 4px; }
   .fs > tbody > tr > td.n { font-size: 14px; }
+  .fs > tbody > tr > td.x { min-width: 4.6em; }   /* 「조건 되면 가능」 같은 짧은 말이 세 줄로 쪼개지지 않게 */
   .fs > tbody > .fs-d > td:first-child { padding-left: 14px; }
   .fs > tbody > .xr > td { padding: 10px 6px 14px 10px; }
   .vl-tools { flex-wrap: wrap; }

@@ -2,7 +2,7 @@
 //   · 올해 1년치 = 올해 연말 전망(결산 모델 outlook 과 같은 값: 넣은 그해 장부 전부 + 확보한 남은 몫 예상). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
 //     팀 = 넣은 그해 장부(부서 코드, teamProfit) + 그 팀 프로젝트의 남은 매출·원가(calc/outlook teamYearEnd). 팀은 코드로만 잇는다.
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 연말 전망 총이익률.
-//   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
+//   · 그 밖의 판관비 = 급여(801~806·808) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
 import { howRows, type How } from "../calc/how";
 import { inAny, SALARY } from "../calc/accounts";
@@ -45,6 +45,8 @@ export interface BudgetPlan {
   base: { revenue: number; gp: number; salary: number; other: number; profit: number };
   perHead: number | null;
   basis: How; missing: string[];
+  /** 안 적어 0%로 계산한 기준(확정하기 전에 묻는다). */
+  unset: string[];
 }
 
 export interface BudgetInput {
@@ -66,6 +68,13 @@ export interface BudgetInput {
 /** 본인 확인표 팀 목표의 팀 id(calc/targets.ts). */
 export { teamIdOf as teamId } from "../calc/targets";
 const numAns = (a: Record<string, unknown>, k: string) => (typeof a[k] === "number" && Number.isFinite(a[k] as number) ? (a[k] as number) : null);
+
+/** 한 해 금액을 비중대로 달마다 원 단위로. 앞에서부터 쌓은 금액을 반올림해 빼므로 열두 달의 합이 한 해 금액과 꼭 같다(문제 분석 6-7). */
+function byMonths(total: number, weights: readonly number[]): number[] {
+  const whole = Math.round(total);
+  let cum = 0, put = 0;
+  return weights.map((w, k) => { cum += w; const upto = k === weights.length - 1 ? whole : Math.round(whole * cum), v = upto - put; put = upto; return v; });
+}
 
 export function budgetPlan(i: BudgetInput): BudgetPlan {
   const Y = i.baseYear, from = `${Y}0101`, to = i.to && i.to > i.basis ? i.to : i.basis;
@@ -128,7 +137,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const hm = numAns(A, `bg_hm_${d.code}`);
     const hireMonth = hm !== null && hm >= 1 && hm <= 12 ? Math.floor(hm) : 1;
     if (hires > 0) { hiresAsked += hires; if (perHead !== null) for (let k = hireMonth - 1; k < 12; k++) hireCost[k]! += hires * perHead * (1 + raise); }
-    const monthly = weights.map((w) => { const r = Math.round(revenue * w); return { revenue: r, gp: Math.round(r * rate) }; });
+    const gpBy = byMonths(revenue * rate, weights), monthly = byMonths(revenue, weights).map((r, k) => ({ revenue: r, gp: gpBy[k]! }));
     teams.push({ code: d.code, name: d.name, actualRevenue: d.revenue, actualGp: gpNow, baseRevenue, baseGp: end.gp, growth: g ?? 0, growthSet: g !== null, rate,
       rateFrom, revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
   }
@@ -144,7 +153,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const sold = teamYearEnd({ revenue: 0, gp: 0 }, teamRemain(left.filter((p) => p.revenue > 0), () => true));   // 남은 매출이 있는 프로젝트. 나머지는 올해 금액 그대로
     const all = profitRatio(teamBase.revenue, teamBase.gp), own = profitRatio(sold.revenue, sold.gp), rate = all ?? own ?? 0;
     const grown = sold.revenue * (1 + (growthAll ?? 0) / 100), revenue = Math.round(noEnd.revenue - sold.revenue + grown), year = noEnd.gp - sold.gp + grown * rate;
-    const monthly = weights.map((w) => ({ revenue: Math.round(revenue * w), gp: Math.round(year * w) }));
+    const gpBy = byMonths(year, weights), monthly = byMonths(revenue, weights).map((r, k) => ({ revenue: r, gp: gpBy[k]! }));
     noTeam = { projects: left.length, actualRevenue: booked.revenue, baseRevenue: noEnd.revenue, baseGp: noEnd.gp, rate, rateFrom: all !== null ? "팀 전체" : own !== null ? "올해 실적" : "모름", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), monthly };
     if (left.length) missing.push(`팀을 모르는 프로젝트 ${cnt(left.length)}곳(장부 부서가 없거나 올해 매출 없는 부서)의 남은 매출과 원가는 「${NO_TEAM}」 줄로 따로 넣었습니다.`);
     if (Math.abs(booked.revenue) >= 1 || Math.abs(booked.gp) >= 1) missing.push(`부서가 없는 장부 원가와 매출 없는 부서의 원가(매출 ${wonT(booked.revenue)}, 총이익 ${wonT(booked.gp)})는 「${NO_TEAM}」 줄에 올해 금액 그대로 넣었습니다.`);
@@ -158,11 +167,14 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   }
   if (numAns(A, "bg_raise") === null || numAns(A, "bg_inflation") === null) missing.push("급여 인상률·물가 상승률을 반영하지 않은 항목은 0%로 셌습니다.");
 
+  const unset = [noGrowth > 0 && "팀 매출 성장률", numAns(A, "bg_raise") === null && "급여 인상률", numAns(A, "bg_inflation") === null && "물가 상승률"].filter((x): x is string => !!x);
+
   const salaryEnd = salary + remSalary, otherEnd = other + remOther;
   const salaryYear = salaryEnd * (1 + raise), otherYear = otherEnd * (1 + infl);
+  const even = Array<number>(12).fill(1 / 12), salBy = byMonths(salaryYear, even), othBy = byMonths(otherYear, even);
   const months: PlanMonth[] = weights.map((_, k) => {
     const revenue = parts.reduce((n, t) => n + t.monthly[k]!.revenue, 0), gp = parts.reduce((n, t) => n + t.monthly[k]!.gp, 0);
-    const sal = Math.round(salaryYear / 12 + hireCost[k]!), oth = Math.round(otherYear / 12);
+    const sal = salBy[k]! + Math.round(hireCost[k]!), oth = othBy[k]!;
     return { month: k + 1, revenue, gp, salary: sal, other: oth, profit: gp - sal - oth };
   });
   const sum = (f: keyof Omit<PlanMonth, "month">) => months.reduce((n, m) => n + m[f], 0);
@@ -176,7 +188,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     ["팀 총이익", "매출 × 총이익률", "본인 확인표에 반영한 팀 목표 수익률, 없으면 올해 연말 전망 총이익률"],
     !!noTeam && [NO_TEAM, `프로젝트의 남은 매출은 회사 성장률과 ${noTeam.rateFrom === "올해 실적" ? "그 프로젝트들의" : "팀 전체의"} 올해 총이익률로, 부서 없는 장부 금액은 올해 그대로`, `올해 매출 ${wonT(noTeam.baseRevenue)}, 총이익 ${wonT(noTeam.baseGp)}`],
     ["올해 연말 전망 총이익률", "(매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출"],
-    ["올해 급여·상여·퇴직급여", salary, "계정 801~806. 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외"],
+    ["올해 급여·상여·퇴직급여", salary, "계정 801~806·808. 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외"],
     ["+ 급여의 남은 달 몫", remSalary],
     raise !== 0 && ["+ 급여 인상 몫", salaryEnd * raise, `위 두 금액의 ${pctT(raise)}`],
     hiresAsked > 0 && perHead !== null && ["+ 늘릴 인원", hireCost.reduce((n, x) => n + x, 0), `${cnt(hiresAsked)}명, 입사 달부터 1명당 한 달 ${wonT(perHead * (1 + raise))}`],
@@ -191,7 +203,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     year: Y + 1, baseYear: Y, bookedMonths: Number(to.slice(4, 6)), teams, noTeam, months, perHead,
     total: { revenue: sum("revenue"), gp: sum("gp"), salary: sum("salary"), other: sum("other"), profit: sum("profit") },
     base: { revenue: baseRev, gp: baseGp, salary: salaryEnd, other: otherEnd, profit: baseGp - salaryEnd - otherEnd },
-    basis, missing,
+    basis, missing, unset,
   };
 }
 
@@ -202,7 +214,12 @@ export interface ConfirmedBudget {
   months: PlanMonth[];
 }
 export type BudgetStore = Record<string, ConfirmedBudget>;
+/** 비운 성장률·인상률. 직접 정한 0%와 갈라 보인다. */
+export const NO_SET = "안 적음(0%로 계산)";
 export const BUDGET_KEY = "closing-budget";
+
+/** 확정하기 전에 물을 글: 안 적어 0%로 계산한 것. 모두 적었으면 빈 글. */
+export const confirmAsk = (p: BudgetPlan): string => (p.unset.length ? `안 적은 값이 있어 0%로 계산했습니다: ${p.unset.join(", ")}.\n이대로 ${p.year}년 예산으로 확정할까요?` : "");
 
 export const confirmBudget = (p: BudgetPlan, today: string): ConfirmedBudget =>
   ({ year: p.year, at: today, teams: p.teams.map((t) => ({ code: t.code, name: t.name, monthly: t.monthly })), months: p.months });

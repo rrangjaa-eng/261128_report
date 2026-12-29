@@ -53,6 +53,7 @@ describe("표 한 장", () => {
     expect([...p.matchAll(/data-x="c-(\w+)"/g)].map((m) => m[1])).toEqual(["a", "d"]);
     expect(p).toMatch(/작년과 비슷한 것[\s\S]*?1개/);
     expect(p).toMatch(/작년 값이 없어 견줄 수 없는 것[\s\S]*?1개/);
+    expect(p).toContain('data-span-go="all">4개 모두</button>');   // 글이 아니라 눌러 그 표로(2026-12-29 E-43)
     expect([...paneOf(h, "all").matchAll(/data-x="a-(\w+)"/g)].map((m) => m[1])).toEqual(["a", "b", "c", "d"]);
   });
   it("확인할 것이 있는 줄만 노랗고, 확인할 것은 굵게 까닭은 이어서", () => {

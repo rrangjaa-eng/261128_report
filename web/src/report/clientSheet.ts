@@ -2,9 +2,9 @@
 // 읽기만 한다: 금액 = 장부(clients.ts), 받을 것 = 입금 예정 표와 같은 줄(incomeSheet.ts incomeRows), 자금계획에 없는 미지급 = 판단 결과(calc/unplannedpay.ts → m.judged).
 import { howTable, say, askWhy, linesOf } from "../calc/how";
 import type { ClientRow, ReportModel } from "./model";
-import { chkRef, esc, md } from "./format";
+import { chkRef, esc } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
-import { caret, ghName, nTd, pair, projLinks, sheetBox, sumTd, tTd, th } from "./sheet";
+import { caret, day, ghName, nTd, pair, projLinks, sheetBox, sumTd, tTd, th } from "./sheet";
 import { incomeRows, type IncomeRow } from "./incomeSheet";
 import { sum } from "./derive";
 import { table } from "./docs";
@@ -45,12 +45,12 @@ function nextOf(c: ClientRow): { date: string; kind: "입금" | "출금"; amount
 const minus = (n: number) => `장부 잔액이 마이너스(${wonT(n)})입니다. 더 오갔거나 전표의 거래처가 다를 수 있으니 원장을 확인해 주세요.`;
 
 /** 오갈 것의 표: 자금계획 줄 + 계획에 없는 몫 = 장부 잔액. */
-function due(name: string, total: number, rows: { projects: readonly { code: string; name: string }[]; date: string; amount: number; guess?: boolean }[], none: string): string {
+function due(ref: string, name: string, total: number, rows: { projects: readonly { code: string; name: string }[]; date: string; amount: number; guess?: boolean }[], none: string): string {
   const rest = total - sum(rows);
   if (!rows.length && !total) return "";
   if (!rows.length && total < 0) return `<div><h3>${name}</h3><p class="meta">${minus(total)}</p></div>`;
   const tr = (a: string, b: string, n: number, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${a}</td><td>${b}</td><td class="n">${amt(n)}</td></tr>`;
-  return `<div><h3>${name}</h3>${table(["프로젝트", "날짜", "금액|n"], [...(rest > 0 ? [tr("—", "자금계획에 없음", rest)] : []), ...rows.map((r) => tr(projLinks(r.projects), r.guess ? `자금계획에 없음(예상 ${md(r.date)})` : md(r.date), r.amount))], rest < 0 ? "" : tr("합계", "", total, "sum"))}
+  return `<div><h3>${name}</h3>${table(["프로젝트", "날짜", "금액|n"], [...(rest > 0 ? [tr("—", "자금계획에 없음", rest)] : []), ...rows.map((r) => tr(projLinks(r.projects), r.guess ? `자금계획에 없음(예상 ${day(r.date, ref)})` : day(r.date, ref), r.amount))], rest < 0 ? "" : tr("합계", "", total, "sum"))}
 ${rest < 0 ? `<p class="meta">${total < 0 ? minus(total) : say(`자금계획이 장부 잔액보다 ${wonT(-rest)} 많습니다. 아직 전표가 없거나, 세금·이자처럼 외상 장부를 거치지 않는 금액이면 이렇게 됩니다.`)}</p>` : ""}${rest > 0 && none ? `<p class="meta">${say(none)}</p>` : ""}</div>`;
 }
 
@@ -59,8 +59,8 @@ export function clientBody(m: ReportModel, x: string): string | null {
   const c = m.clients?.find((r) => xOf(r) === x);
   if (!c) return null;
   const l = linksOf(m), j = l.judged.get(c.key), ps = [...c.projects].sort((a, b) => b.sales - a.sales || b.purchases - a.purchases);
-  const ins = due("받을 것", c.ar, (l.ins.get(c.key) ?? []).map((r) => ({ projects: r.info.projects, date: r.due, amount: r.amount, guess: r.info.guess })).sort((a, b) => a.date.localeCompare(b.date)), "");
-  const outs = due("낼 것", c.ap, c.outs, noteOf(c, l).pay ? "낼 날을 정해 자금계획에 넣으면 4주 자금에 들어갑니다." : j?.why ?? "");
+  const ins = due(m.asOf, "받을 것", c.ar, (l.ins.get(c.key) ?? []).map((r) => ({ projects: r.info.projects, date: r.due, amount: r.amount, guess: r.info.guess })).sort((a, b) => a.date.localeCompare(b.date)), "");
+  const outs = due(m.asOf, "낼 것", c.ap, c.outs, noteOf(c, l).pay ? "낼 날을 정해 자금계획에 넣으면 4주 자금에 들어갑니다." : j?.why ?? "");
   const go = noteOf(c, l).pay ? `<p><a href="#own/${chkRef(PLAN_CHECK)}">어느 전표인지 점검에서 보기</a></p>` : "";
   const year = ps.length ? `<h3>올해 프로젝트</h3>${table(["프로젝트", "매출|n", "매입|n"], ps.map((p) => `<tr><td>${p.code ? projLinks([p]) : "프로젝트 없음"}</td><td class="n">${p.sales ? amt(p.sales) : "—"}</td><td class="n">${p.purchases ? amt(p.purchases) : "—"}</td></tr>`))}` : `<h3>올해 프로젝트</h3><p class="meta">올해 매출·매입이 없습니다.</p>`;
   return `<div class="cs-two"><div>${ins}${outs}${go}${ins || outs ? "" : `<p class="meta">받을 것도 낼 것도 없습니다.</p>`}</div><div>${year}</div></div>`;
@@ -70,10 +70,10 @@ export function renderClients(m: ReportModel): string {
   const l = linksOf(m), cs = (m.clients ?? []).map((c) => ({ c, g: sideOf(c), note: noteOf(c, l), next: nextOf(c) }));
   const nd = cs.filter((r) => r.note.bold), side = (g: number) => cs.filter((r) => r.g === g).length, owe = side(0), pay = side(1), late = cs.filter((r) => r.note.late > 0).length, open = owe + pay;
   const sorted = [...cs].sort((a, b) => a.g - b.g || Number(!!b.note.bold) - Number(!!a.note.bold) || (a.g === 1 ? b.c.ap - a.c.ap : b.c.ar - a.c.ar || b.c.sales - a.c.sales || b.c.purchases - a.c.purchases));
-  const money = (label: string, v: number, cls = "") => nTd(label, v ? amt(v) : "—", `${cls}${v < 0 ? " neg" : ""}`);
+  const money = (label: string, v: number, cls = "") => nTd(label, v ? amt(v) : "—", cls);
   const tr = sorted.map(({ c, g, note, next }) => { const x = esc(xOf(c));
     const attrs = ` id="r-${x}"${ftAttrs({ k: [...(g < 2 ? ["open"] : []), ...(note.late > 0 ? ["late"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, ap: c.ap, next: next?.date ?? null, days: c.avgDays }, by: { side: `${g}|${SIDES[g]}` } })}`;
-    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${md(next.date)} ${next.kind} ${wonT(next.amount)}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${askWhy(note.bold, note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
+    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${day(next.date, m.asOf)} ${next.kind} ${wonT(next.amount)}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${askWhy(note.bold, note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
   const sums = `${sumTd("올해 매출", "sales")}${sumTd("올해 매입", "buy")}${sumTd("받을 금액", "ar", " now")}${sumTd("낼 금액", "ap", " now")}<td colspan="3"></td>`;
   const html = ftWrap("client", { find: "거래처", ph: "거래처 찾기", def: open ? "open" : "all",
     chips: [{ k: "open", label: "받거나 낼 것이 있는 곳", n: open }, ...(late ? [{ k: "late", label: "약속한 날이 지난 곳", n: late }] : []), { k: "all", label: "모두", n: cs.length }],
@@ -86,5 +86,5 @@ export function renderClients(m: ReportModel): string {
     howTable([
       ["단위", "원"], ["올해 매출·매입", "장부 금액", "부가세 제외"], ["받을 금액·낼 금액", "장부 잔액", "부가세 포함"],
       ["연결", "거래처코드로 연결된 것만 반영"], ["입금까지", "매출일부터 다 받은 날까지의 평균"],
-    ]));
+    ]), "clients");
 }

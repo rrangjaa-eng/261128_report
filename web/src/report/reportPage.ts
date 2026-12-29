@@ -22,18 +22,21 @@ import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
 import { signBox, whoLine, type Who } from "./who";
-import { pastTexts, applyEdits, resetRow, undoEdit, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
+import { pastTexts, applyEdits, resetRow, dropUnused, undoEdit, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
 import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
 import { deadlineHints } from "../closing/deadlines";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
+import { toast } from "../toast";
+import { dropUndone } from "../../../server/submissions.mjs";
 import { endOfMonth, mdKo, seoulDayOf } from "../calc/util";
 import { donePart, type PrintedRow } from "./doneList";
 import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, byTrade, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { daysBetween, isoAddDays, toIso, toYmd } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
+import { headingsOf, jumped, jumpHtml } from "./jump";
 import { amt, cnt, eokT, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
@@ -43,7 +46,9 @@ const HIST = "reportHistory";
 type WeekSnap = NonNullable<ReportModel["lastWeek"]> & { payDate: string; asOf?: string; fc?: Record<string, number>; plan?: PlanFlow[];
   /** 지난 지급 주를 뒤에 모은 자료로 다시 센 것(그날 한 예상이 아님 → 예상 채점에 쓰지 않음). */ rebuilt?: true };
 type MonthSnap = NonNullable<ReportModel["prevMonth"]>;
-export interface History { weeks: Record<string, WeekSnap>; months: Record<string, MonthSnap> }
+/** of: 이 숫자를 남긴 확정 문서의 보관 시각. 되돌린 확정의 숫자를 다른 기기와 합칠 때 가려 뺀다(server/submissions.mjs). 이 표시가 생기기 전 숫자에는 없다. */
+type Kept<T> = T & { of?: string };
+export interface History { weeks: Record<string, Kept<WeekSnap>>; months: Record<string, Kept<MonthSnap>> }
 
 // ── 지난 보고 보기(사용자 2026-12-01: 지난 달·지난 주 보고를 볼 수 있어야) ──
 // 제출본: 확정할 때 대표에게 낸 문서를 그대로 남긴다(주간·월간·연간). 주간의 앞날 4주처럼 그때 자금계획으로만 낼 수 있는 숫자는 이것으로만 다시 본다.
@@ -65,7 +70,8 @@ function submitKey(screen: Screen, m: ReportModel, arg: string): string {
 export type ArchScreen = "week" | "month" | "year";
 interface Revision { html: string; at: string; asOf: string; confirmed?: boolean; team?: string }
 export interface Arch extends Revision { previous?: Revision[] }
-export type Archive = Partial<Record<Screen, Record<string, Arch>>>;
+/** off: 되돌린 확정의 보관 시각 → 되돌린 때(server/submissions.mjs dropUndone). */
+export type Archive = Partial<Record<Screen, Record<string, Arch>>> & { off?: Record<string, string> };
 /** 주소 끝(#report/<화면>/<기간>[/p]) → 기간과 인쇄본 여부. 기간 꼴이 아니면 지금 보고. */
 export function parsePeriod(screen: ArchScreen, arg: string): { period: string; printed: boolean } | null {
   const [period = "", p] = arg.split("/");
@@ -84,6 +90,13 @@ export function addArchive(a: Archive, screen: Screen, period: string, x: Arch):
   for (const k of keys.slice(0, Math.max(0, keys.length - ARCH_KEEP))) delete cur[k];
   return { ...a, [screen]: cur };
 }
+/** 방금 확정한 판(at)을 되돌린다. 그 뒤 다른 창이 다시 확정했으면 그대로 둔다. */
+export const dropArchive = (a: Archive, screen: Screen, period: string, at: string, now = new Date().toISOString()): Archive => (a[screen]?.[period]?.at === at ? dropUndone({ ...a, off: { ...a.off, [at]: now } }) : a);
+/** 이날(서울) 확정한 판이 아직 남았나. 업무 보고의 확정 기록은 기간마다 하루 한 건이라, 남은 판이 있으면 기록을 빼지 않는다. */
+export const confirmedOn = (a: Archive, screen: Screen, period: string, day: string): boolean => {
+  const d = a[screen]?.[period];
+  return !!d && [d, ...(d.previous ?? [])].some((x) => x.confirmed === true && seoulDayOf(x.at) === day);
+};
 function archiveOptions(doc: Arch | undefined, k: string, label: string) {
   if (!doc) return [];
   const title = (x: Revision) => x.confirmed ? `${label} 제출본(${md(seoulDayOf(x.at))} 확정)` : `${label} 인쇄본(${md(seoulDayOf(x.at))} 인쇄)`;
@@ -375,7 +388,7 @@ export function checkedReport(model: ReportModel, st: ViewState, checks: PayoutC
   return { model: { ...model, payouts }, st: { ...st, added: new Set(saved?.add) } };
 }
 
-export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] }; partOf?: (ref: string) => string | null }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void,
+export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] }; partOf?: (ref: string) => string | null }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent, undone?: boolean) => void,
   /** side: 보고 옆 칸(내기 전 확인표, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. sources: 넣을 항목 「회사 기한」의 신고 일정(결산)과 업무일지. */
   ui: { side: () => string; logToday: () => number; sources?: () => { filings: ExtraCtx["filings"]; entries: Parameters<typeof deadlineHints>[0] }; who?: WhoSource } = { side: () => "", logToday: () => 0 }) {
   let hist: History = { weeks: {}, months: {} };
@@ -392,6 +405,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const g = guardedStore(backend);
   let edits: Edits = {};
   let editing = false;
+  /** 「안 쓰는 고침」을 펴 두었으면 다시 그려도 편 채로. */
+  const goneOpen = () => !!el.querySelector<HTMLDetailsElement>("#report-edits .ed-unused")?.open;
   let edSt: EditStatus[] = [];   // 지금 보고에서 고친 것의 상태(옆 칸·단추 수·노란 줄이 함께 씀)
   let edOn = "";   // 「고친 곳」에서 골라 보고서에 노랗게 보이는 줄(「종류|열쇠」)
   let openedEdits: Edits = {};   // 줄 고치기 창을 열 때의 고친 값(그사이 다른 기기에서 온 값은 손대지 않은 칸이면 남긴다)
@@ -407,6 +422,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const picked: Picked = new Map();   // 경영관리 보고에서 고른 근거 묶음·줄(종류·기간을 바꿔도 같은 묶음이면 남음)
   let pickUi: { drawn: () => void } | null = null;   // 목차·고르기(그린 뒤 줄 고르기 칸을 붙임)
 
+  // 브라우저 탭 이름(「PDF로 저장」 때 파일 이름)은 보고서마다 적어 두고, 그 보고서를 보고 있을 때만 바꾼다. 다른 화면에서는 화면 이름이 탭 이름이다(main.ts onShow).
+  const titles = { report: "대표 보고", mgmt: "경영관리 보고" };
+  const titled = (tab: "report" | "mgmt", t: string) => { titles[tab] = t; if (route(tab)) document.title = t; };
   const route = (tab: "report" | "mgmt" = "report"): { screen: Screen; arg: string } | null => {
     const [t, s = "week", ...rest] = location.hash.slice(1).split("/");
     if (t !== tab) return null;
@@ -437,28 +455,29 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { st, checks } = own.state();
     return base && checks && base !== data.model ? checkedReport(base, st, checks) : { model: base, st };
   }
-  /** 이 보고에서 고친 것의 상태. 다시 셀 수 있는 지급 주는 지금 주와 바로 앞 주 둘이라, 이 주에 없는 줄은 나머지 한 주에서 찾아본다. */
+  /** 이 보고에서 고친 것의 상태. 이 보고에 없는 줄은 열어 볼 수 있는 다른 보고(이번 주·바로 앞 주·월간)에서 찾아본다. 거기 있으면 쓰는 고침이라 지우자고 하지 않는다. */
   const lastWeek = (data: OwnData) => weekJob(weekBefore(currentPeriod("week", data)));
-  function editsOf(m: ReportModel, data: OwnData, sc: EditDoc, week?: string): EditStatus[] {
-    try { return editStatus(m, edits, () => (week ? data.model : lastWeek(data).now()?.model ?? null), sc); }
-    // 앞 주를 못 세면 빠졌는지 알 수 없다: 알리고, 이 자료에 있는 것만으로 보고서는 연다.
-    catch (e) { failed("앞 주 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits, undefined, sc)); }
+  const others = (data: OwnData) => [lastWeek(data), monthJob()];
+  function editsOf(m: ReportModel, data: OwnData, sc: EditDoc): EditStatus[] {
+    try { return editStatus(m, edits, () => [data.model, ...others(data).map((j) => j.now()?.model ?? null)], sc); }
+    // 다른 보고를 못 세면 빠졌는지 알 수 없다: 알리고, 이 자료에 있는 것만으로 보고서는 연다.
+    catch (e) { failed("다른 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits, undefined, sc)); }
   }
-  /** 이 자료에 없는 고친 줄을 찾으려면 아직 못 센 앞 주가 있어야 하면 그 일감. */
-  const lastNeeded = (m: ReportModel, data: OwnData, week?: string, st = editStatus(m, edits)): Job<OwnData | null> | null => {
-    if (week || st.every((x) => x.state !== "자료에 없음")) return null;
-    const last = lastWeek(data);
-    return last.done() ? null : last;
+  /** 이 자료에 없는 고친 줄을 찾는 데 아직 못 센 다른 보고가 있으면 그것들을 세는 일. */
+  const lastNeeded = (m: ReportModel, data: OwnData, st = editStatus(m, edits)): (() => Promise<unknown>) | null => {
+    if (st.every((x) => x.state !== "자료에 없음")) return null;
+    const left = others(data).filter((j) => !j.done());
+    return left.length ? async () => { for (const j of left) await j.settle(); } : null;
   };
-  /** 앞 주를 다 세기 전에는 이 자료에 있는 것만 보이고, 다 세면 「자료에서 빠진 것」을 옆 칸에 더한다(그 몇 줄 때문에 보고서가 늦게 열리지 않게). */
-  function editsNow(m: ReportModel, data: OwnData, doc: string, sc: EditDoc, week?: string): EditStatus[] {
-    const st = editStatus(m, edits, undefined, sc), last = lastNeeded(m, data, week, st);
-    if (!last) return editsOf(m, data, sc, week);
+  /** 다른 보고를 다 세기 전에는 이 자료에 있는 것만 보이고, 다 세면 「자료에서 빠진 것」을 옆 칸에 더한다(그 몇 줄 때문에 보고서가 늦게 열리지 않게). */
+  function editsNow(m: ReportModel, data: OwnData, doc: string, sc: EditDoc): EditStatus[] {
+    const st = editStatus(m, edits, undefined, sc), last = lastNeeded(m, data, st);
+    if (!last) return editsOf(m, data, sc);
     const mine = drawn;
-    void last.settle().then(() => {
+    void last().then(() => {
       if (mine !== drawn) return;   // 그사이 다시 그렸으면 그쪽이 알아서 한다
       edSt = editsOf(m, data, sc);
-      edHtml = editsBox(m, edSt, doc, edOn);
+      edHtml = editsBox(m, edSt, doc, edOn, goneOpen());
       const box = el.querySelector("#report-edits"); if (box) box.outerHTML = edHtml;
     }).catch(failed("보고서 옆 「고친 곳」을 다시 그리지 못했습니다"));
     return liveEdits(st);
@@ -563,13 +582,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const rows = listRows();
     const { data, captures } = own.state();
     const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
+    titled("report", "대표 보고");   // 아래에서 문서를 그리면 그 제목으로 바꾼다
     if (!data) { el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, state: "<b>자료 없음</b>" }), `<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`); return; }
     const asOf = `장부 ${md(data.model.asOf)}까지`;
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
       el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, state: `<b>만들지 않음</b> · ${asOf}`, link }), `<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul><p class="meta">${sayHtml(`틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 수집하면 바로 만듭니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.`)}</p></section>`);
-      document.title = "대표 보고";
       return;
     }
     const ch = chosen(r);
@@ -582,7 +601,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         ? withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>${d.confirmed ? "제출 확정본" : "이전 인쇄본"}</b> · ${md(seoulDayOf(d.at))} · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" }), `<p class="meta no-print report-past">${md(seoulDayOf(d.at))}에 ${d.confirmed ? "제출 확정한 문서입니다." : "인쇄를 요청한 문서입니다. 제출 여부는 확인되지 않았습니다."} 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`)
         : withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: "<b>인쇄본 없음</b>" }), `<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`);
       lastRaw = null;
-      document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
+      titled("report", docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`);
       return;
     }
     const base = ch.week ? weekModel(ch.week) : r.screen === "month" || (r.screen === "year" && ch.until) ? monthModel(ch.until) : data.model;
@@ -604,7 +623,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const doc = linked(r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? renderCeoMonth(mh, st, added) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg), m, data.model);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">${sayHtml(`테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.`)}</p>` : "";
-    edSt = raw.past ? [] : editsNow(raw, data, doc, r.screen, ch.week);
+    edSt = raw.past ? [] : editsNow(raw, data, doc, r.screen);
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
     const canConfirm = !backend.isView?.() && !ed && (r.screen !== "team" || !!teamOf(m,r.arg));
@@ -612,13 +631,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const key = canConfirm && printId === "report-print" ? submitKey(r.screen, m, r.arg) : "";
     if (key) submittable = { screen: r.screen, key };
     const bar = reportBar({ tab: "report", screen: r.screen, rows, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId, canConfirm, who: !!ui.who && !backend.isView?.(), edits: liveEdits(edSt).length, miss: data.missing.length });
-    if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn);
-    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? whoMissHtml("report-who-miss") : ""}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    if (!raw.past) edHtml = editsBox(raw, edSt, doc, edOn, goneOpen());
+    el.innerHTML = `${withSide(bar, `<div class="no-print" id="report-ask" role="status">${askHtml()}</div>${whoMiss() ? whoMissHtml("report-who-miss") : ""}${past}${fc}${ed ? tip : ""}${jumpHtml(headingsOf(doc))}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>`)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     if (!raw.past) markEdits();
     // 방금 확정한 문서와 글이 같으면 「확정 완료」. 그 뒤 자료가 다시 계산돼 새로 그려도 풀리지 않고, 이름이나 숫자가 달라지면 다시 확정할 수 있다.
     const sent = el.querySelector<HTMLButtonElement>("#report-confirm");
     if (sent && sentHtml !== undefined && sentHtml === docHtml()) { sent.textContent = "확정 완료"; sent.disabled = true; }
-    document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
+    titled("report", docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`);
   }
 
   /** 숫자 링크를 근거 화면에 실제로 있는 줄로만(docs.ts linkToOwn). */
@@ -634,11 +653,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const sub = r.arg ? `/${encodeURIComponent(r.arg)}` : "";
     const link = `<a class="report-basis" href="#report/${r.screen}${sub}">대표 보고로</a>`;
     const bar = (o: Partial<BarOpts> & { state: string }) => reportBar({ tab: "mgmt", screen: r.screen, rows: listRows(), link, ...o });
+    titled("mgmt", "경영관리 보고");
     if (!data) { mgEl.innerHTML = `${bar({ state: "<b>자료 없음</b>" })}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`; return; }
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
       mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul><p class="meta">${sayHtml(`대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.`)}</p></section>`;
-      document.title = "경영관리 보고";
       return;
     }
     const ch = chosen(r);
@@ -646,14 +665,14 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.includes("/p")), sel: ch.printed ? ch.printed.period : ch.period };
     const { model: raw, st } = picksOf(base, data);
     if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
-    // 고친 줄이 이번 자료에 없어 앞 주를 세야 하면 다 센 뒤에 그린다(근거 문서는 빠진 줄까지 한 번에 담아야 한다).
-    const last = lastNeeded(raw, data, ch.week);
-    if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last.settle().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
+    // 고친 줄이 이번 자료에 없어 다른 보고를 세야 하면 다 센 뒤에 그린다(근거 문서는 빠진 줄까지 한 번에 담아야 한다).
+    const last = lastNeeded(raw, data);
+    if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
     const m = raw.past ? raw : applyEdits(raw, edits, r.screen);
     const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
-    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen, ch.week), missing: data.missing };
+    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen), missing: data.missing };
     const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
@@ -666,18 +685,18 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 고른 것만 인쇄·근거 전표 줄까지(사용자 2026-12-17). 어긋남이 있으면 인쇄를 모두 막는다.
     // 왼쪽 칸: 인쇄 고르기(고른 것만 인쇄·근거 전표 줄까지) + 근거 목차. 위 줄은 「전체 인쇄」만(위 줄이 넘치지 않게).
     const tools = bad ? "" : `<div class="mg-print"><button type="button" class="rv-btn pri" id="mgmt-print-pick"${picked.size ? "" : " disabled"}>고른 <b>${picked.size}</b>개 인쇄</button><label class="rv-chk" title="켜면 전체 인쇄에도 근거 전표 목록을 펼칩니다(고른 것만 인쇄는 늘 펼침)"><input type="checkbox" id="mgmt-ev"> 근거 전표 줄까지 <span class="mg-evn" id="mgmt-ev-n"></span></label></div>`;
-    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${whoMiss() ? whoMissHtml("mgmt-who-miss") : ""}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${linked(doc.html, m, data.model)}</div></div>`;
+    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${whoMiss() ? whoMissHtml("mgmt-who-miss") : ""}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside>${jumpHtml(doc.bases.map((b) => [`mgb-${b.id}`, esc(`${b.no} ${b.title}`)]))}<div class="report-doc">${linked(doc.html, m, data.model)}</div></div>`;
     const evN = mgEl.querySelectorAll(".mgdoc table.mg-evt tbody tr").length, evEl = mgEl.querySelector("#mgmt-ev-n");
     if (evEl) evEl.textContent = evN ? `(${cnt(evN)}줄, 약 ${cnt(evPages(evN))}쪽 더)` : "(없음)";
     pickUi?.drawn();
-    document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
+    titled("mgmt", docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`);
   }
 
-  async function saveSnap(): Promise<{ payDate?: string; month?: string; year?: string } | null> {
+  async function saveSnap(): Promise<{ payDate?: string; month?: string; year?: string; undo?: () => Promise<{ ok: boolean; still?: boolean }> } | null> {
     const r = route(); const { data, captures } = own.state();
     if (!r || !data) return null;
     if (reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo").length) return null;
-    const out: { payDate?: string; month?: string; year?: string } = {};
+    const out: { payDate?: string; month?: string; year?: string; undo?: () => Promise<{ ok: boolean; /** 같은 날 확정한 앞 판이 남음 */ still?: boolean }> } = {};
     // 연간: 1월에 장부로 다시 센 작년 보고도 제출본으로 남긴다(연도 넘어갈 때 점검 #23). 열쇠·장부일은 그 보고의 해·장부일.
     const yUntil = r.screen === "year" ? chosen(r).until : undefined;
     if (r.screen === "year") out.year = yUntil ? yUntil.slice(0, 4) : data.model.asOf.slice(0, 4);
@@ -696,18 +715,34 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (!key) return null;
     const doc = { html, at: new Date().toISOString(), asOf: model.asOf, confirmed: true, ...(team ? {team:team.name} : {}) };
     // 다른 탭이 확정한 기간을 남기고, 비교용 숫자와 문서를 한 트랜잭션으로 저장한다.
-    let nextHist!: History, nextArch!: Archive;
+    let nextHist!: History, nextArch!: Archive, was!: History;
     await changeStored(backend, [HIST, ARCH], values => {
       const h = values.get(HIST) as History | undefined;
+      was = { weeks: {...h?.weeks}, months: {...h?.months} };
       nextHist = { weeks: {...h?.weeks}, months: {...h?.months} };
-      if (w) nextHist.weeks[w.payDate] = w;
-      if (month) nextHist.months[month.month] = month;
+      if (w) nextHist.weeks[w.payDate] = { ...w, of: doc.at };
+      if (month) nextHist.months[month.month] = { ...month, of: doc.at };
       nextArch = addArchive((values.get(ARCH) ?? {}) as Archive, r.screen, key, doc);
       return new Map<string,unknown>([[HIST,nextHist],[ARCH,nextArch]]);
     });
     hist = nextHist;
     arch = nextArch;
     sentHtml = html;   // 실제로 보관한 글
+    out.undo = async () => {
+      let ok = false;
+      await changeStored(backend, [HIST, ARCH], values => {
+        const a = (values.get(ARCH) ?? {}) as Archive, left = dropArchive(a, r.screen, key, doc.at);
+        ok = left !== a;
+        if (!ok) return new Map();
+        const h = values.get(HIST) as History | undefined, back = { weeks: {...h?.weeks}, months: {...h?.months} };
+        if (w) { if (was.weeks[w.payDate]) back.weeks[w.payDate] = was.weeks[w.payDate]!; else delete back.weeks[w.payDate]; }
+        if (month) { if (was.months[month.month]) back.months[month.month] = was.months[month.month]!; else delete back.months[month.month]; }
+        hist = back; arch = left;
+        return new Map<string,unknown>([[HIST,back],[ARCH,left]]);
+      });
+      if (ok && sentHtml === html) sentHtml = undefined;
+      return { ok, still: confirmedOn(arch, r.screen, key, seoulDayOf(doc.at)) };
+    };
     return out;
   }
 
@@ -755,13 +790,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   }
 
   /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */
-  async function saveEdits(next: Edits, toLog = true, replace = false, old = edits) {
+  async function saveEdits(next: Edits, toLog = true, replace = false, old = edits): Promise<boolean> {
     // 다른 탭이 그 사이 저장한 줄을 지우지 않게 저장소 값을 다시 읽어 이 탭에서 바뀐 줄만 반영한다(클라우드 되살리기는 통째로).
     // 고친 값의 읽기·쓰기 실패는 updateStored 가 알리고 넘긴다 → 저장 안 된 고침은 화면·업무일지에 남기지 않는다.
     if (replace) { await backend.set(EDITS_KEY, next); edits = next; }   // 복원: 저장하지 못하면 실패를 넘겨 복원이 멈추게
     else {
       try { edits = await updateStored(backend, EDITS_KEY, readEdits, (cur) => mergeEdits(cur, old, next)); }
-      catch { return; }
+      catch { return false; }
     }
     // 새로 고친 줄은 업무일지 후보로(줄마다 하루 한 번) — 저장된 뒤에만.
     const at = new Date().toISOString();
@@ -771,6 +806,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     onEdits?.(edits);
     draw();
     drawMgmt();
+    return true;
   }
   /** 옆 칸에서 누른 것으로 다시 그릴 때: 옆 칸이 구른 자리를 지키고 focus 가운데 먼저 있는 것으로 초점을 돌려준다. */
   async function keepSide(redraw: () => void | Promise<void>, ...focus: string[]) {
@@ -786,6 +822,16 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     try { extras = await updateStored(backend, EXTRAS_KEY, readExtras, apply); ok = true; } catch { /* updateStored 가 알림 */ }
     await keepSide(draw, ...focus);
     return ok;
+  }
+  /** 고친 값을 원래대로 돌리는 저장: 아래 알림에서 도로 넣을 수 있다. 그사이 다시 고친 줄은 건드리지 않는다. */
+  async function clearEdits(next: Edits, said = "고친 값을 원래대로 돌렸습니다.") {
+    const was = edits, gone = Object.keys(was).filter((id) => JSON.stringify(was[id]) !== JSON.stringify(next[id]));
+    if (!(await saveEdits(next)) || !gone.length) return;
+    toast(said, () => {
+      const back = { ...edits };
+      for (const id of gone) if (JSON.stringify(edits[id]) === JSON.stringify(next[id])) back[id] = was[id]!;
+      void keepSide(async () => { if (await saveEdits(back, false)) toast("고친 값을 다시 넣었습니다."); });
+    });
   }
   function openEdit(kind: EditKind, key: string) {
     const dlg = el.querySelector<HTMLDialogElement>("#ed-dialog");
@@ -853,8 +899,15 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         drawnNow();
         const snap = await saveSnap();
         if (!snap) throw new Error("자료와 기존 기록을 다시 불러온 뒤 확인하세요");
-        onEvent?.(reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...snap, ...(r.screen === "team" ? { team: r.arg } : {}) }));
-        if (same()) draw();
+        const { undo, ...of } = snap, ev = reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...of, ...(r.screen === "team" ? { team: r.arg } : {}) });
+        onEvent?.(ev);
+        if (same()) { draw(); if (document.activeElement === document.body) el.querySelector<HTMLElement>("#report-print")?.focus({ preventScroll: true }); }   // 누른 단추가 「확정 완료」로 바뀌어 사라진다
+        toast(`${SCREENS.find(([k]) => k === r.screen)![1]} 보고를 제출본으로 확정했습니다.`, () => void undo!().then(({ ok, still }) => {
+          if (!ok) { toast("그사이 다시 확정한 제출본이 있어 되돌리지 않았습니다."); return; }
+          if (!still) onEvent?.(ev, true);
+          draw();
+          toast("제출 확정을 되돌렸습니다.");
+        }).catch(failed("되돌리지 못했습니다")));
       } catch (e) {
         if (same()) { t.disabled = false; el.querySelector<HTMLButtonElement>("#report-confirm")?.removeAttribute("disabled"); }   // 옮겨 간 보고의 「확정 완료」는 건드리지 않는다
         failed("제출본을 저장하지 못했습니다")(e);
@@ -867,7 +920,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const goTo = t.closest("[data-undo]") ? undefined : t.closest("#report-edits tr")?.querySelector<HTMLElement>("[data-ed-go]")?.dataset.edGo;
     if (goTo) { edOn = goTo === edOn ? "" : goTo; markEdits(); if (edOn) el.querySelector(".report-doc .ed-on")?.scrollIntoView({ block: "center" }); return; }
     const undo = t.closest<HTMLElement>("[data-undo]")?.dataset.undo;
-    if (undo) { if (lastRaw) { const next = undoEdit(lastRaw, edits, undo, route()?.screen); await keepSide(() => saveEdits(next), "#report-edits h2"); } return; }
+    if (undo) { if (lastRaw) { const next = undoEdit(lastRaw, edits, undo, route()?.screen); await keepSide(() => clearEdits(next), "#report-edits h2"); } return; }
+    if (t.closest("[data-undo-gone]")) { const next = dropUnused(edits, edSt), n = Object.keys(edits).length - Object.keys(next).length; await keepSide(() => clearEdits(next, `안 쓰는 고침 ${cnt(n)}건을 지웠습니다.`), "#report-edits h2"); return; }
     if (!editing) return;
     const row = t.closest<HTMLElement>(".report-doc [data-edit]");
     if (!row) return;
@@ -905,10 +959,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 「원래대로」는 그사이 온 값까지 그 줄을 모두 되돌리고, 「저장」은 창을 연 때와 견줘 바꾼 칸만 반영한다.
     const old = how === "reset" ? edits : openedEdits;
     const next = how === "reset" ? resetRow(base, old, kind, key, route()?.screen) : setRow(base, old, kind, key, vals, new Date(), route()?.screen);
-    await saveEdits(next, true, false, old);
+    if (how === "reset") await clearEdits(next); else await saveEdits(next, true, false, old);
   });
   el.addEventListener("input", (e) => { const i = e.target as HTMLInputElement; if (i.closest("form[data-extra-date]")) dateDraft = { ...dateDraft, [i.name]: i.value }; });
   el.addEventListener("change", (e) => {
+    if (jumped(el, e)) return;
     const t = e.target as HTMLSelectElement;
     const box = e.target as HTMLInputElement, id = box.type === "checkbox" && box.closest<HTMLElement>("li[data-extra]")?.dataset.extra, scr = route()?.screen;
     if (id && scr && scr !== "team") { void saveExtras((cur) => setExtra(cur, id as ExtraId, scr, box.checked), `li[data-extra="${id}"] > input`); return; }
@@ -927,6 +982,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
     });
     mgEl.addEventListener("change", (e) => {
+      if (jumped(mgEl, e)) return;
       const t = e.target as HTMLSelectElement;
       if (t.id === "mgmt-team-pick") location.hash = `#mgmt/team/${encodeURIComponent(t.value)}`;
       if (t.id === "mgmt-period") { const r = route("mgmt"); if (r) location.hash = `#mgmt/${r.screen}${t.value ? `/${t.value}` : ""}`; }
@@ -964,6 +1020,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     draw,
     drawSide,
     drawMgmt,
+    /** 지금 보는 보고서의 탭 이름. 보고서 화면이 아니면 null. */
+    title: () => (route("report") ? titles.report : route("mgmt") ? titles.mgmt : null),
     whoChanged,
     list: listRows,
     /** 지금 보는 것이 이번에 낼 주간·월간이면 그 종류(옆 확인표를 둘지). */

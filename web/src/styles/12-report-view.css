@@ -58,7 +58,7 @@
 .ex-side li[data-extra] > input { width: 18px; height: 18px; margin: 11px 0 0; }
 .ex-side summary { display: flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 9px 0; font-size: 14px; list-style: none; cursor: pointer; }
 .ex-side summary::-webkit-details-marker { display: none; }
-.ex-side summary > span::after { content: " ▸"; color: var(--muted); font-size: 11px; }
+.ex-side summary > span::after { content: " ▸"; color: var(--muted); font-size: 12px; }
 .ex-side details[open] > summary > span::after { content: " ▾"; }
 .ex-side summary b { margin-left: auto; text-align: right; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 .ex-side details .kdoc { font-size: 13px; }
@@ -102,6 +102,15 @@
   #page-reports .rv-state .sp ~ .rv-btn { flex: 1; }
   .rv-tabs { flex: 1 1 100%; }
   #report-side .rep-nav { display: none; }   /* 휴대폰은 「← 보고서 목록」에 있다 */
+}
+
+/* 긴 보고의 항목 바로 가기(report/jump.ts): 굴려도 위에 붙어 있다. 넓은 화면은 옆 칸·목차가 대신한다. */
+.rp-jump { display: none; }
+@media screen and (max-width: 1100px) {
+  .rp-jump { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; max-width: 860px; margin: 0 auto 8px; padding: 6px 0; background: var(--bg); font-size: 13px; color: var(--muted); }
+  .rp-jump span { flex: none; }
+  .rp-jump select { flex: 1; min-width: 0; height: 40px; }
+  .report-doc :is(h2, .mg-basis) { scroll-margin-top: 58px; }
 }
 
 /* 종이: 거의 흰 바탕 위 흰 종이, 회색 괘선 한 줄 테두리(둥근 모서리·그림자 없음) */

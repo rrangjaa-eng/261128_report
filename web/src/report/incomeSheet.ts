@@ -3,7 +3,7 @@
 import { howTable, say, askWhy, linesOf } from "../calc/how";
 import type { InvoiceInfo, PlanFlow, Receivable, ReportModel } from "./model";
 import { LATE_DAYS, isLongLate, sum } from "./derive";
-import { esc, md } from "./format";
+import { esc } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { caret, dTd, day, ghName, lowerTable, nTd, pair, projLinks, sheetBox, sumTd, tTd, th, type LowerRow } from "./sheet";
 import { evBtn, evRow } from "./ownRow";
@@ -45,7 +45,7 @@ function body(m: ReportModel, r: IncomeRow): string {
   const tr = (label: string, v: string) => `<tr><td>${label}</td><td class="n">${v}</td></tr>`;
   const mine = `<h3>이 계산서</h3>${info.net == null ? `<p class="meta">자금계획의 원전표로 장부 전표 하나를 찾지 못해 금액을 나누지 않았습니다.</p>` : `<table><tbody>${tr("부가세 뺀 금액", amt(info.net))}${tr("부가세", amt(info.vat))}</tbody></table>`}
 <p>프로젝트: ${projLinks(info.projects)}</p>${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : ""}`;
-  return `<div class="cs-two"><div class="cs-calc">${mine}</div><div class="cs-calc"><h3>${esc(r.client)}에서 지금까지 준 날</h3>${paid.length ? table(["계산서", "들어온 날", "걸린 날|n", "금액|n"], paid.map((p) => `<tr><td>${md(p.date)}</td><td>${md(p.paidOn)}</td><td class="n">${cnt(p.days)}일</td><td class="n">${amt(p.amount)}</td></tr>`)) : `<p class="meta">다 받은 기록이 없습니다.</p>`}</div></div>`;
+  return `<div class="cs-two"><div class="cs-calc">${mine}</div><div class="cs-calc"><h3>${esc(r.client)}에서 지금까지 준 날</h3>${paid.length ? table(["계산서", "들어온 날", "걸린 날|n", "금액|n"], paid.map((p) => `<tr><td>${day(p.date, m.asOf)}</td><td>${day(p.paidOn, m.asOf)}</td><td class="n">${cnt(p.days)}일</td><td class="n">${amt(p.amount)}</td></tr>`)) : `<p class="meta">다 받은 기록이 없습니다.</p>`}</div></div>`;
 }
 
 /** 지난 입금을 늦은 날수 구간으로 나눈 합계 한 줄. LATE_DAYS 넘은 구간은 굵게(줄의 굵은 말과 같은 기준). */
@@ -54,7 +54,16 @@ function ageRow(late: readonly Receivable[]): string {
   const cut = [{ name: `${LATE_DAYS}일 이하`, to: LATE_DAYS }, { name: `${LATE_DAYS + 1}~${LATE_DAYS * 2}일`, to: LATE_DAYS * 2 }, { name: `${LATE_DAYS * 2 + 1}일 넘음`, to: Infinity }];
   const part = cut.map((c, i) => { const xs = late.filter((r) => r.daysLate <= c.to && r.daysLate > (i ? cut[i - 1]!.to : -Infinity));
     return `${c.name} ${cnt(xs.length)}건 ${i && xs.length ? `<b>${amt(sum(xs))}</b>` : amt(sum(xs))}`; });
-  return `<tr id="r-ar-age"><td>늦은 날수</td><td class="wy" colspan="${COLS - 1}">${part.join(" · ")}</td></tr>`;
+  return `<tr id="r-ar"><td>늦은 날수<small>전체</small></td><td class="wy" colspan="${COLS - 1}">${part.join(" · ")}</td></tr>`;
+}
+
+/** 보고서·확인표에서 「연체 외상매출금」을 누르면 여는 목록(proof.ts openKey). 표의 합계 줄은 입금 예정 전부라 연체의 근거가 되지 않는다. */
+function lateProof(m: ReportModel): string {
+  const xs = [...m.overdue].sort((a, b) => b.daysLate - a.daysLate || b.amount - a.amount), old = (m.judged ?? []).filter((j) => j.topic === "미수" && j.state === "물어볼 것");
+  return `<template class="proof-t" data-key="ar" data-title="약속한 날이 지난 입금" data-go="#own/${xs[0] ? `ar-${esc(xs[0].id)}` : "o-in"}">${xs.length ? table(["거래처", "들어올 날", "늦은 날수|n", "금액|n"], xs.map((r) =>
+    `<tr><td>${esc(r.client)}</td><td>${day(r.dueDate, m.asOf)}</td><td class="n">${isLongLate(r) ? `<b>${cnt(r.daysLate)}일</b>` : `${cnt(r.daysLate)}일`}</td><td class="n">${amt(r.amount)}</td></tr>`),
+    `<tr class="sum"><td colspan="3">합계 ${cnt(xs.length)}건</td><td class="n">${amt(sum(xs))}</td></tr>`) : `<p class="meta">약속한 날이 지난 입금이 없습니다.</p>`}
+${old.length ? `<h3>자금계획에 입금 날짜가 없는 오래된 미수 ${cnt(old.length)}곳</h3><p class="meta">${say(`위 합계에는 없습니다. 위하고 자금계획에 입금 날짜를 넣으면 됩니다.`)}</p><ul>${old.map((j) => `<li>${say(j.why)}</li>`).join("")}</ul>` : ""}</template>`;
 }
 
 function lower(m: ReportModel): string {
@@ -72,13 +81,13 @@ export function renderIncome(m: ReportModel): string {
   const late = of(0), in4 = of(1), clients = [...new Map(rows.map((r) => [r.info.key || r.client, r.client]))].sort((a, b) => a[1].localeCompare(b[1], "ko"));
   const tr = rows.map((r) => { const x = r.id.slice(2), p = r.info.projects;
     const attrs = ` id="${esc(r.id)}"${ftAttrs({ g: r.info.key || r.client, q: `${r.client} ${p.map((q) => `${q.code} ${q.name}`).join(" ")}`, s: { name: r.client, proj: p[0]?.name ?? null, inv: r.info.invoice, due: r.due, was: r.was, amt: r.amount }, by: { when: groupKey(r.g) } })}`;
-    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice ?? undefined))}${dTd("들어올 날", md(r.due), " now")}${dTd("지난 보고", day(r.was ?? undefined))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${askWhy(r.bold, r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
+    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice, m.asOf))}${dTd("들어올 날", day(r.due, m.asOf), " now")}${dTd("지난 보고", day(r.was, m.asOf))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${askWhy(r.bold, r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
   const html = ftWrap("in", { find: "거래처·프로젝트", ph: "거래처·프로젝트", group: { label: "거래처", options: clients },
     by: { options: [{ k: "when", label: "언제" }], shut: [], always: [groupKey(0), groupKey(1)], head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },
   `<table class="csh csh-t csh-in"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("프로젝트", "proj", 1), "t")}${th(ftSort("계산서", "inv", 1), "d")}${th(ftSort("들어올 날", "due", 1), "d now")}${th(ftSort("지난 보고", "was", 1), "d")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것과 달라진 까닭", "wy")}</tr></thead><tbody>${tr}</tbody>
-<tfoot><tr class="sum" id="r-ar"><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr>${ageRow(m.overdue)}</tfoot></table>`);
+<tfoot><tr class="sum"${m.overdue.length ? "" : ` id="r-ar"`}><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr>${ageRow(m.overdue)}</tfoot></table>`);
   return sheetBox("r-o-in", [{ k: "in", name: "입금 예정", title: "주간 보고에 들어가는 입금 예정",
     lead: `4주 안에 ${in4.length ? `${said(in4)}이 들어옵니다` : "들어올 입금이 없습니다"}. ${late.length ? `약속한 날이 지난 입금은 ${said(late)}입니다.` : "약속한 날이 지난 입금은 없습니다."}`,
-    html: rows.length ? html : `<p class="meta">입금 예정이 없습니다.</p>` }], "", lower(m));
+    html: rows.length ? html : `<p class="meta" id="r-ar">입금 예정이 없습니다.</p>` }], "", lateProof(m) + lower(m), "income");
 }

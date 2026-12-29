@@ -1,7 +1,7 @@
 // 「정한 값」 한 장의 목록(시안 승인 2026-12-28): 결산·세금 계산이 쓰는 값은 모두 여기 한 번씩만 있다.
 // 화면(valuesview.ts)·통합 찾기(main.ts)·값 파일의 전과 후(ui.ts)가 이 목록 하나를 읽고, 저장은 setValue 한 길로 한다.
 import { yearWords } from "./yearwords";
-import { cnt, parseLooseAmount, pctPtT, wonT } from "../calc/money";
+import { cnt, parseLooseAmount, pctPtT, pctT, wonT } from "../calc/money";
 import { toIso } from "../calc/util";
 import { findWords, hasWords } from "../find";
 import { termShow } from "../termShow";
@@ -15,6 +15,7 @@ import { goneOption } from "./field";
 import { PRIOR_FIELDS } from "./oldinput";
 import { agmDay } from "./rules";
 import { newShareholderIds, NO_WAGE, OWN_WAGE, shareholderRowOf, shareholderRows } from "./shareholders";
+import { NO_SET } from "./teambudget";
 import type { Part } from "./view";
 
 type Answers = Record<string, unknown>;
@@ -44,6 +45,8 @@ export interface ValueItem {
   kind: "text" | "number" | "date"; unit: string;
   /** 꼭 적어야 하는데 비어 있음. */
   need: boolean;
+  /** 적은 값이 있을 법하지 않을 때 되묻는 글(oddValue). 막지 않는다. 없으면 빈 글. */
+  odd: string;
 }
 
 const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcKin", "hcYouthAdd", "hcYouth", "hcYouthPrev", "hcPrevPrev", "hcPrev3", "hcYouthPrev2", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
@@ -57,6 +60,27 @@ const UNITS = ["원", "%", "명", "월", "년", "배"];
 const numberOf = (raw: string) => parseLooseAmount(raw, UNITS);
 /** 숫자를 칸에 보이는 글자로: 쉼표, 소수는 저장된 그대로. 해(연도)에는 쉼표를 찍지 않는다. */
 export const showNumber = (k: string, v: string) => { const n = Number(v); return k === "cr_lastYear" || !Number.isFinite(n) ? v : cnt(n, (v.split(".")[1] ?? "").length); };
+
+/** 음수가 될 수 있는 칸: 손익·성장률·기타 소득·지난 평가서의 비율. */
+const MAY_MINUS = /^(dv_netIncome|bg_(growth|raise|inflation|[gh]_.*)|pr_bookPretax|cr_last(Equity|Opm|Icr)|sh_[^_]+_other)$/;
+/** 회사 전체 금액이라 이보다 작으면 백만원·억 단위로 적은 것으로 보고 되묻는 칸과 금액. */
+const BIG_WON = /^(dv_(bigAmt|retireAmt|netIncome)|cashDividend|prevRevenue|depAnnual|cr_lastRevenue|sh_[^_]+_wageAmt)$/, SMALL_WON = 100_000;
+/** 적은 값이 있을 법한 범위·단위·해를 벗어나면 되묻는 글, 아니면 빈 글(문제 분석 6-2). 칸마다의 범위는 여기 한 곳. y = 결산할 해. */
+export function oddValue(k: string, value: string, y: number): string {
+  if (!value) return "";
+  if (k === "dv_meet" || k === "dv_pay") return Number(value.slice(0, 4)) === y + 1 ? "" : `${y}년 결산의 ${k === "dv_meet" ? "주주총회" : "배당 지급"}은 보통 ${y + 1}년입니다. 날짜의 해를 확인해 주세요.`;
+  if (!isNumeric(k)) return "";
+  const n = Number(value), unit = unitOf(k), shown = `${showNumber(k, value)}${unit}`;
+  if (!Number.isFinite(n)) return "";
+  if (/_share$/.test(k)) return n < 0 || n > 100 ? `지분율은 0%와 100% 사이입니다. 지금 ${shown}로 적혀 있습니다.` : "";
+  if (/^bg_hm_/.test(k)) return Number.isInteger(n) && n >= 1 && n <= 12 ? "" : "입사 달은 1월부터 12월 사이의 숫자로 적습니다.";
+  if (k === "cr_lastYear") return n >= 2000 && n <= y ? "" : `${y}년보다 앞선 결산 연도를 네 자리로 적습니다.`;
+  if (n < 0 && !MAY_MINUS.test(k)) return `음수 ${shown}로 적혀 있습니다. 빼는 금액도 양수로 적습니다.`;
+  const tiny = /^bg_(raise|inflation)$/.test(k) ? 0.2 : 1;   // 인상률·물가는 0.5%도 있는 값이다. 0.03처럼 적은 것만 되묻는다
+  if (/^bg_(growth|raise|inflation|g_.*)$/.test(k) && n !== 0 && ((n > -tiny && n < tiny) || n < -100 || n > 100)) return `${shown}로 계산합니다. ${n > -tiny && n < tiny ? `${pctT(n, 4)}라면 ${showNumber(k, String(Math.round(n * 1e6) / 1e4))}으로 적습니다.` : "맞는지 확인해 주세요."}`;
+  if (BIG_WON.test(k) && n !== 0 && Math.abs(n) < SMALL_WON) return `${shown}으로 계산합니다. 백만원이 아니라 원 단위로 적습니다.`;
+  return "";
+}
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -123,7 +147,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   const add = (key: string, name: string, group: ValueGroup, part: Part, eff: string, x: { set?: ValueSet; value?: string; sys?: string; q?: string; options?: readonly Opt[]; kind?: ValueItem["kind"]; need?: boolean } = {}) => {
     const value = x.value ?? str(a[key]), options = x.options?.map((o): [string, string] => (typeof o === "string" ? [o, termShow(o)] : [o[0], termShow(o[1])]));
     if (options && value && value !== x.sys && !options.some(([v]) => v === value)) options.push([...goneOption(value)]);
-    out.push({ key, name, group, part, value, text: showOf(key, value, options), sys: termShow(x.sys ?? ""), eff, q: x.q ?? "", ...(x.set ? { set: x.set } : {}), ...(options ? { options } : {}), kind: isNumeric(key) ? "number" : x.kind ?? "text", unit: unitOf(key), need: x.need ?? false });
+    out.push({ key, name, group, part, value, text: showOf(key, value, options), sys: termShow(x.sys ?? ""), eff, q: x.q ?? "", ...(x.set ? { set: x.set } : {}), ...(options ? { options } : {}), kind: isNumeric(key) ? "number" : x.kind ?? "text", unit: unitOf(key), need: x.need ?? false, odd: options ? "" : oddValue(key, value, y) });
   };
 
   // 배당·퇴직금 판단에 쓰는 것(divadvice.ts 질문). 금액·시기는 「있음」일 때만.
@@ -144,7 +168,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   add("depCar", "그중 차량", "sys", "tax", "법인세", { sys: typed ? "자동 계산" : wonT(d.car, "모름"), q: "승용차 한도 계산에 씁니다." });
   add("badDebtBook", "대손충당금", "sys", "tax", "법인세", { sys: "안 쌓음", q: "결산 때 쌓나요? 쌓아야 비용이 됩니다.", options: [["", "안 쌓음"], "쌓음"] });
   add("carryLoss", "앞 해 결손금", "sys", "tax", "법인세", { sys: "0원", q: "앞 해에서 넘어온 결손금입니다. 과세표준에서 뺍니다(법인세법 13조)." });
-  add("pr_interim", "중간예납세액", "sys", "tax", "더 낼 세금", { sys: wonT(blank(a.pr_interim) ? m.schedule.find((x) => x.id === `interim:${y}`)?.amount : null, "작년 신고서로 계산"), q: `${y}년 8월에 내는 금액입니다. 장부에 낸 전표가 있으면 전표 금액을 씁니다.` });
+  add("pr_interim", "중간예납세액", "sys", "tax", "더 낼 세금", { sys: wonT(blank(a.pr_interim) ? m.schedule.find((x) => x.id === `tax:corp:interim:${y}`)?.amount : null, "작년 신고서로 계산"), q: `${y}년 8월에 내는 금액입니다. 장부에 낸 전표가 있으면 전표 금액을 씁니다.` });
   div("sys");
   add("cashDividend", "실제로 할 현금배당", "sys", "credit", "처분계산서, 주주별 세금", { sys: m.advice.verdict === "보류" ? "보류" : wonT(m.advice.amount), q: "비우면 권장 배당으로 계산합니다." });
   for (const r of m.credits.results.filter(canUse)) {
@@ -158,10 +182,10 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   const rating = ([k, label, options, kind, hint]: (typeof NONFIN_FIELDS)[number], group: ValueGroup, set?: ValueSet, sys = "") =>
     add(k, RATING_NAMES[k] ?? label, group, "credit", "신용등급 예상", { ...(set ? { set } : {}), sys, q: hint ? `${label}. ${hint}` : label, ...(options ? { options } : {}), kind: kind === "date" ? "date" : "text" });
   rating(NONFIN_FIELDS.find(([k]) => k === "prevRevenue")!, "sys", undefined, "작년 장부 값");
-  const growth = blank(a.bg_growth) ? "0%" : pctPtT(Number(a.bg_growth), 4);
-  add("bg_growth", "매출 성장률", "sys", "budget", "내년 예산", { set: "budget", sys: "0%", q: "팀 성장률이 빈 팀에 씁니다." });
-  add("bg_raise", "급여 인상률", "sys", "budget", "내년 예산", { set: "budget", sys: "0%" });
-  add("bg_inflation", "물가 상승률", "sys", "budget", "내년 예산", { set: "budget", sys: "0%", q: "급여 말고 다른 판매비와관리비에 씁니다." });
+  const growth = blank(a.bg_growth) ? NO_SET : pctPtT(Number(a.bg_growth), 4);
+  add("bg_growth", "매출 성장률", "sys", "budget", "내년 예산", { set: "budget", sys: NO_SET, q: "팀 성장률이 빈 팀에 씁니다." });
+  add("bg_raise", "급여 인상률", "sys", "budget", "내년 예산", { set: "budget", sys: NO_SET });
+  add("bg_inflation", "물가 상승률", "sys", "budget", "내년 예산", { set: "budget", sys: NO_SET, q: "급여 말고 다른 판매비와관리비에 씁니다." });
   for (const t of m.plan.teams) {
     add(`bg_g_${t.code}`, `${t.name} 성장률`, "sys", "budget", "내년 예산", { set: "budget", sys: growth });
     add(`bg_h_${t.code}`, `${t.name} 늘릴 인원`, "sys", "budget", "내년 예산", { set: "budget", sys: "0명" });
@@ -232,10 +256,10 @@ export const dropHolder = (answers: Answers, vs: ValueItem[], id: string): void 
 /** 「있음」을 골랐는데 금액이 빈 칸. */
 export const missingAmount = (a: Answers): string | null => WITH_AMOUNT.find(([k, amt]) => a[k] === "있음" && blank(a[amt]))?.[1] ?? null;
 
-export interface ValueChange { key: string; name: string; now: string; next: string }
+export interface ValueChange { key: string; name: string; now: string; next: string; /** 넣을 값을 되묻는 글(oddValue) */ odd?: string }
 /** 두 답에서 다른 값만(목록 차례, 목록에 없는 열쇠는 뒤에). */
-export function valuesDiff(before: Answers, after: Answers, vs: ValueItem[]): ValueChange[] {
+export function valuesDiff(before: Answers, after: Answers, vs: ValueItem[], year?: number): ValueChange[] {
   const keys = [...new Set([...vs.map((v) => v.key), ...Object.keys(before), ...Object.keys(after)])].filter((k) => k !== "byYear" && str(before[k]) !== str(after[k]));
   const text = (k: string, a: Answers) => showOf(k, str(a[k]), vs.find((v) => v.key === k)?.options) || "—";
-  return keys.map((k) => ({ key: k, name: nameOf(k, vs), now: text(k, before), next: text(k, after) }));
+  return keys.map((k) => ({ key: k, name: nameOf(k, vs), now: text(k, before), next: text(k, after), ...(year && oddValue(k, str(after[k]), year) ? { odd: oddValue(k, str(after[k]), year) } : {}) }));
 }

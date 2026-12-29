@@ -80,6 +80,13 @@ describe("결산·세금 서류 화면", () => {
     expect(vat("납부 전")).toContain("아직 견줄 수 있는 납부가 없습니다");
     expect(vat("맞음")).toContain("1개 분기 모두 같습니다");
   });
+  it("낸 부가세가 계산과 다르면 그 세금 줄이 노랗고 한 번만 센다(2026-12-29 E-48)", () => {
+    const pay = (state: string, paid: number | null) => closingDocs(m, { ...full, taxes: { ...full.taxes!, vat: [{ period: "2026년 3분기", due: "20261025", calc: 1000, paid, paidDate: null, waiting: 0, state }] } as never }).pay;
+    const base = docNeeds(pay("맞음", 1000)).length, diff = docNeeds(pay("차이", 3000));
+    expect(diff).toHaveLength(base + 1);
+    expect(diff.find((l) => l.name === "부가세 2026년 3분기")?.need).toBe("장부로 계산하면 1,000원인데 3,000원을 냈습니다.");
+    expect(docNeeds(pay("납부 전표 없음", null)).find((l) => l.id === "cl-pay-vat")?.need).toContain("1개");
+  });
   it("예전 화면의 묶음이 하나도 빠지지 않고 한 번씩만 있다", () => {
     for (const id of ["c-law", "c-lawvals", "c-lawcredits", "c-ops", "c-schedule", "c-dep", "c-adj", "c-baddebt", "c-compare", "c-cash", "c-annual", "c-pay", "c-calendar", "c-wht"])
       expect(h.split(`id="${id}"`).length - 1, id).toBe((id === "c-schedule" && !m.schedule.length) || (id === "c-lawcredits" && !full.law.credits.length) ? 0 : 1);

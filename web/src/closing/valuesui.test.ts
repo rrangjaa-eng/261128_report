@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyPlan, dateProblem, inTurn, readFiles, revert, savedText, valuesPlan } from "./valuesui";
+import { applyPlan, dateProblem, inTurn, readFiles, revert, savedText, valuesPlan, storeBack } from "./valuesui";
 import type { ValueItem } from "./values";
 
 const v = (key: string, name: string, x: Partial<ValueItem> = {}) => ({ key, name, group: "fact", part: "credit", value: "", text: "", sys: "", eff: "", q: "", kind: "text", unit: "", need: false, ...x }) as ValueItem;
@@ -40,8 +40,23 @@ describe("값 파일(CSV) 올리기", () => {
   });
   it("되돌리기는 바뀐 값만 앞으로 돌린다", () => {
     const now: Record<string, unknown> = { cr_ceo: "900 이상", late: 3 };
-    revert(now, { cr_ceo: "800 미만" }, ["cr_ceo", "pr_base"]);
+    revert(now, { cr_ceo: "800 미만" }, ["cr_ceo", "pr_base"], { ...now });
     expect(now).toEqual({ cr_ceo: "800 미만", late: 3 });
+  });
+  it("그사이 다른 창에서 다시 고친 값은 되돌리기가 덮지 않는다", () => {
+    const now: Record<string, unknown> = { cr_ceo: "1000 이상", pr_base: 5 };
+    expect(revert(now, { cr_ceo: "800 미만" }, ["cr_ceo", "pr_base"], { cr_ceo: "900 이상", pr_base: 5 })).toBe(1);
+    expect(now).toEqual({ cr_ceo: "1000 이상" });
+    expect(revert(now, { cr_ceo: "800 미만" }, ["cr_ceo"], { cr_ceo: "900 이상" })).toBe(0);
+  });
+});
+
+describe("답이 아닌 저장 값(최소 보유현금) 되돌리기", () => {
+  it("그사이 다른 창에서 다시 고쳤으면 덮지 않는다", async () => {
+    const at = (v: unknown) => async () => v;
+    expect(await storeBack(at(300), { minCash: 300 }, { minCash: 200 })).toEqual({ minCash: 200 });
+    expect(await storeBack(at(500), { minCash: 300 }, { minCash: 200 })).toEqual({});
+    expect(await storeBack(at(undefined), { minCash: null }, { minCash: 200 })).toEqual({ minCash: 200 });
   });
 });
 

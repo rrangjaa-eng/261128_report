@@ -4,6 +4,7 @@ import { SOURCES, replacedSource } from "./lib.js";
 import { makeCollector } from "./collect.js";
 import { checkRestore } from "./restore-lib.js";
 import { COLLECT_LOG, NOTICE_ICON, runNotice } from "./runlog.js";
+import { AUTO, autoNotice, autoSteps, inHours, nextSlot } from "./autorun.js";
 import { otherCompany, COMPANY_KEY } from "./auto-lib.js";
 import { mergeSources } from "../../server/source-merge.mjs";
 import { isObj } from "../../server/worklog.mjs";
@@ -52,7 +53,7 @@ async function saveNow(source, key, rows) {
   await chrome.storage.local.set({ [STORE]: all, [REV]: Date.now() });
 }
 
-/** 한 자료의 조각을 통째로 바꾼다(지금 모으기가 끝까지 받았을 때만). */
+/** 한 자료의 조각을 통째로 바꾼다(자료 수집이 끝까지 받았을 때만). */
 function replaceSources(bySource) {
   const job = queue.then(async () => {
     const all = await load();
@@ -71,14 +72,53 @@ function replaceSources(bySource) {
 const collector = makeCollector({ replaceSources: (bySource) => {
   if (collector.status().stopping) throw new Error("수집 중단");
   return replaceSources(bySource);
-}, onDone: (steps) => {
+}, onDone: (steps, byAuto) => {
   // 끝남·실패를 컴퓨터 알림으로(0.11.47). 알림이 꺼져 있으면 아무 일도 없다: 같은 내용이 자료 화면과 확장 창에 남는다.
-  const n = runNotice(steps);
-  if (n) chrome.notifications?.create("collect", { type: "basic", iconUrl: NOTICE_ICON, ...n });
+  // 손으로 받은 것은 늘 알리고, 받은 결과를 자동 수집의 「이미 알린 것」에도 적는다(손으로 받아 풀린 뒤 다시 안 되면 새로 알리게).
+  if (!byAuto) tellPc(runNotice(steps));
+  readAuto().then(async (a) => { const { told, notice } = autoNotice(steps, a.told || ""); if (byAuto) tellPc(notice); await setAuto({ told }); }).catch((e) => console.warn("자동 수집 알림", e));
 } });
+function tellPc(n) { if (n) chrome.notifications?.create("collect", { type: "basic", iconUrl: NOTICE_ICON, ...n }); }
+
+// 매시간 자동 수집(0.11.48, autorun.js). 크롬이 켜져 있는 동안만 울린다.
+const readAuto = async () => (await chrome.storage.local.get(AUTO))[AUTO] || {};
+let autoWrites = Promise.resolve();   // 끄기와 받은 때 적기가 겹쳐도 앞의 것이 지워지지 않게 한 줄로
+function setAuto(x) {
+  const job = autoWrites.then(async () => chrome.storage.local.set({ [AUTO]: { ...(await readAuto()), ...x } }));
+  autoWrites = job.catch(() => {});
+  return job;
+}
+const setAlarm = () => chrome.alarms.create(AUTO, { when: nextSlot(Date.now()) });
+/** 확장이 켜질 때마다: 켜져 있는데 맞춰 둔 시각이 없으면(처음 설치·크롬이 지움) 맞춘다. */
+async function armAuto() {
+  if ((await readAuto()).off) await chrome.alarms.clear(AUTO);
+  else if (!(await chrome.alarms.get(AUTO))) await setAlarm();
+}
+/** 처음 한 번은 본인이 「자료 수집」을 눌러 회사를 기억해야 시작한다(엉뚱한 회사가 열려 있을 때 스스로 기억하지 않게). */
+const autoReady = async () => !!(await chrome.storage.local.get(COMPANY_KEY))[COMPANY_KEY];
+async function autoInfo() {
+  const a = await readAuto(), t = a.off ? undefined : (await chrome.alarms.get(AUTO))?.scheduledTime;
+  return { on: !a.off, next: t ? new Date(t).toISOString() : "", last: a.last || "", ready: await autoReady() };
+}
+async function onAuto() {
+  if ((await readAuto()).off) return;
+  await setAlarm();
+  const now = Date.now();
+  if (!inHours(now) || !(await autoReady())) return;
+  const generation = clearGeneration;
+  await readCno();
+  const steps = autoSteps(await load(), now);
+  if (cnoError || generation !== clearGeneration) return;
+  if (collector.start(steps, false, true)) await setAuto({ last: new Date(now).toISOString() });   // 이미 모으는 중이면 건너뛴다
+}
+chrome.alarms?.onAlarm.addListener((x) => (x.name === AUTO ? onAuto().catch((e) => console.warn("자동 수집", e)) : undefined));
+const arm = () => armAuto().catch((e) => console.warn("자동 수집 시각", e));
+if (chrome.alarms) { arm(); chrome.runtime.onStartup?.addListener(arm); }   // 크롬을 켤 때도(확장이 저절로 깨지 않아 시각을 못 맞추는 일이 없게)
+/** 사이트가 묻는 수집 상태에 자동 수집 상태를 함께. */
+const fullReport = async () => ({ ...(await collector.report()), ...(chrome.alarms ? { auto: await autoInfo() } : {}) });
 
 // 기억한 위하고 회사 번호는 메모리에 두고(시작 때 읽고, 바뀌면 고침) 받은 응답을 예전처럼 바로 넘긴다.
-// 저장소를 읽고 넘기면 늦어져, 「지금 모으기」가 달마다 기다리는 응답(자금계획 등)을 놓칠 수 있다.
+// 저장소를 읽고 넘기면 늦어져, 「자료 수집」가 달마다 기다리는 응답(자금계획 등)을 놓칠 수 있다.
 // 못 읽으면 「기억한 회사 없음」으로 보지 않는다(그러면 다른 회사 확인이 꺼진다): cnoError 를 두고 응답을 받지 않으며, 다음 응답 때 다시 읽는다(사후 검토 2026-12-17).
 let savedCno = "", cnoError = "";
 const readCno = () => chrome.storage.local.get(COMPANY_KEY).then((v) => { savedCno = v[COMPANY_KEY] || ""; cnoError = ""; }, (e) => { cnoError = String(e?.message || e); });
@@ -93,7 +133,7 @@ function onCaptured(m, sender, reply) {
   if (cnoError) { reply({ ok: false, error: cnoNote() }); return false; }
   if (otherCompany(savedCno, m)) { reply({ ok: false, skipped: "다른 회사" }); return false; }
   if (collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
-  // 본인이 직접 연 화면은 지급 요청서 보기만 저장한다(요청마다 따로 두어 섞이지 않음). 그 밖은 「지금 모으기」가 끝까지 받은 것만 둔다:
+  // 본인이 직접 연 화면은 지급 요청서 보기만 저장한다(요청마다 따로 두어 섞이지 않음). 그 밖은 「자료 수집」가 끝까지 받은 것만 둔다:
   // 거래처를 골라 보거나 기간을 좁힌 조회, 쪽만 넘겨 본 목록이 모아 둔 자료에 섞이거나 같은 자리를 덮었다(0.9.7·0.11.2·0.11.35 에 자료마다 막던 것을 0.11.47 에 한 규칙으로).
   if (m.source !== "intranet_payment_details") { reply({ ok: true, skipped: "직접 본 화면" }); return false; }
   if (m.rows?.length) { save(m.source, m.key, m.rows).then(() => { saveOk(); reply({ ok: true }); }, (e) => reply({ ok: false, error: saveFailed(e) })); return true; }
@@ -116,7 +156,7 @@ function fillFromCloud(captures) {
 }
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  // 위하고 회사 확인(0.11.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「지금 모으기」든 직접 연 화면이든 버린다.
+  // 위하고 회사 확인(0.11.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「자료 수집」든 직접 연 화면이든 버린다.
   if (m?.type === "captured" && sender.tab) {
     const generation = clearGeneration;
     const capture = () => generation === clearGeneration ? onCaptured(m, sender, reply) : reply({ ok: false, skipped: "자료 지움" });
@@ -157,7 +197,8 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "law") { lawForOc(m.oc)({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "조문 받기 실패" })); return true; }
   if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }
   if (m?.type === "stop") { reply({ ok: true, stopping: collector.stop() }); return false; }   // 수집 중단(0.11.5)
-  if (m?.type === "status") { collector.report().then((r) => reply({ ok: true, ...r }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }
+  if (m?.type === "status") { fullReport().then((r) => reply({ ok: true, ...r }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }
+  if (m?.type === "auto") { setAuto({ off: !m.on, told: "" }).then(armAuto).then(autoInfo).then((auto) => reply({ ok: true, auto }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 자동 수집 끄고 켜기(0.11.48)
   if (m?.type === "merge") { fillFromCloud(m.captures).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 클라우드 최신본의 늦은 조각 채우기(0.11.39)
   if (m?.type === "restore") { const c = checkRestore(m.captures); if (!c.ok) { reply(c); return false; } const job = queue.then(() => chrome.storage.local.set({ [STORE]: c.captures, [REV]: Date.now() })); queue = job.catch(() => {}); job.then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 백업에서 되살리기: 저장 줄에 서서 통째로 바꾼다
   return false;

@@ -3,7 +3,7 @@
 import type { InvoiceGapModel, PrevYearProject, ProfitGapModel, ProfitGapRow, Project, ReportModel } from "./model";
 import { budgetOf, hasBudget, ledgerCost, ledgerProfit, ledgerRevenue, projectBudget, projectRates, shownProjects } from "./derive";
 import { profitRatio, projectMargin, projectMarginPct, marginRatio } from "../calc/profit";
-import { esc, md } from "./format";
+import { esc } from "./format";
 import { ftAttrs, ftSort, ftWrap, type FtChip } from "./filterTable";
 import { caret, day, ghName, lowerTable, nTd, pair, sheetBox, sub, sumTd, th, type LowerRow, type Span } from "./sheet";
 import { evBtn, evRow } from "./ownRow";
@@ -73,11 +73,11 @@ ${howTable(GOAL_HOW)}</div>` : "";
 
 const CLUE = new Map(CLUE_RULES.map((c) => [c.key, c]));
 /** 건별 추정 원인(calc/gapclues.ts, 사용자 2026-12-08): 앞 3개는 늘 보이고 나머지는 「다른 추정」으로 접는다. 원인마다 근거(장부 줄·요청)를 펼쳐 본다. */
-function clueList(cs: ProfitGapRow["clues"], show = 3): string {
+function clueList(cs: ProfitGapRow["clues"], ref: string, show = 3): string {
   if (!cs.length) return "";
   const one = (c: (typeof cs)[number]) => {
     const r = CLUE.get(c.rule);
-    const ev = [...c.lines.map((l) => `<tr><td>${md(l.date)}</td><td>${esc(l.project)}</td><td class="c-name">${esc(l.account)}<span class="sub">${esc(l.trade)}</span></td><td class="n">${amt(l.amount)}</td></tr>`),
+    const ev = [...c.lines.map((l) => `<tr><td>${day(l.date, ref)}</td><td>${esc(l.project)}</td><td class="c-name">${esc(l.account)}<span class="sub">${esc(l.trade)}</span></td><td class="n">${amt(l.amount)}</td></tr>`),
       ...c.reqs.map((q) => `<tr><td>요청 ${esc(payLabel(q.no, q.id))}</td><td></td><td class="c-name">${esc(q.partner)}</td><td class="n">${amt(q.amount)}</td></tr>`)];
     const head = `<b>${esc(r?.name ?? c.rule)}</b> <span class="clue-amt">${amt(c.amount)}</span> <span class="clue-side">${esc(r?.side ?? "")}</span><span class="clue-text">${say(c.text)}</span>`;
     return `<li class="clue">${ev.length ? `<details><summary>${head} <span class="clue-ev">근거 ${ev.length}</span></summary><table class="ev clue-tb"><thead><tr><th>일자·번호</th><th>프로젝트</th><th>계정 · 거래처</th><th class="n">금액(원)</th></tr></thead><tbody>${ev.join("")}</tbody></table></details>` : `<div class="clue-plain">${head}</div>`}</li>`;
@@ -97,7 +97,7 @@ ${[...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((p) =
 
 const STAYS = new Map<string, string>(GAP_CAUSES.map((c) => [c.key, c.stays])), TODO = new Map<string, string>(GAP_CAUSES.map((c) => [c.key, c.todo]));
 /** 장부나 인트라넷을 고치면 없어지는 원인(원인을 못 찾은 것도 사람이 봐야 한다). */
-const isFix = (key: string) => STAYS.get(key) === "수정하면 없어짐" || key === "unknown";
+const isFix = (key: string) => STAYS.get(key) === "고치면 맞춰짐" || key === "unknown";
 const COMING = ["시간이 지나면 없어짐", "자료를 받으면 없어짐"];
 const biggest = (r: ProfitGapRow) => [...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
 
@@ -119,10 +119,10 @@ export function gapGroup(r: ProfitGapRow): (typeof GROUPS)[number] {
 const MISS = `<span data-ft-miss="diff" data-ft-label="비교 안 함"></span>`;
 
 /** listed = 전체 표에 그 프로젝트 줄이 있음(팀장 승인 전은 없음). */
-function gapBody(r: ProfitGapRow, listed: boolean): string {
+function gapBody(r: ProfitGapRow, listed: boolean, ref: string): string {
   const state = r.v?.state === "끝남" ? (AUTO_ENDED.has(r.v.rule) ? "시스템이 끝냄" : "확인함") : r.v?.state === "지켜보는 중" || r.v?.state === "판단 못 함" ? r.v.why : "";
   return `<p>${sayHtml(`${esc([r.code, r.approval, r.closed ? "완료" : "", state].filter(Boolean).join(" · "))}. 수익률은 인트라넷 ${pct(profitRatio(r.quote, r.iProfit))}, 장부 ${pct(projectMargin(r.revenue, r.cost))}입니다.${listed ? ` <a href="#own/proj-${encodeURIComponent(r.id)}">장부 전표</a>` : ""}`)}</p>
-<div class="gap-why cs-calc">${clueList(r.clues)}${bridge(r)}</div>`;
+<div class="gap-why cs-calc">${clueList(r.clues, ref)}${bridge(r)}</div>`;
 }
 
 function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
@@ -130,7 +130,7 @@ function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
   const diffs = g.rows.filter((r) => r.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.code.localeCompare(b.code)), same = g.rows.filter((r) => !r.diff);
   const was = rep.prevMonth?.gaps, cols = was ? 7 : 6;
   const n = (f: (r: ProfitGapRow) => boolean) => diffs.filter(f).length;
-  const chips: FtChip[] = [{ k: "all", label: "전체", n: diffs.length }, { k: "fix", label: "수정하면 없어짐", n: n((r) => r.parts.some((p) => isFix(p.key))) },
+  const chips: FtChip[] = [{ k: "all", label: "전체", n: diffs.length }, { k: "fix", label: "고치면 맞춰짐", n: n((r) => r.parts.some((p) => isFix(p.key))) },
     ...[...CLUE_RULES.map((c) => ({ k: `c-${c.key}`, label: c.name, n: n((r) => r.clues.some((x) => x.rule === c.key)) })), ...g.summary.map((c) => ({ k: c.key, label: c.name, n: n((r) => r.parts.some((p) => p.key === c.key)) }))].sort((a, b) => b.n - a.n)].filter((c) => c.k === "all" || c.n);
   const rows = diffs.map((r) => {
     const grp = gapGroup(r), nd = grp.k === "fix", parts = biggest(r), why = parts.map((p) => `${p.name} ${signedAmt(p.amount)}`).join(" · "), x = `g-${esc(r.id)}`;
@@ -139,7 +139,7 @@ function gapTable(rep: ReportModel, g: ProfitGapModel, m: ReportModel): string {
     const attrs = ` id="r-gap-${esc(r.id)}" data-code="${esc(r.code)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`,
       s: { name: r.name, ev: r.event ?? null, ip: r.iProfit, bp: r.bProfit, diff: r.diff, abs: Math.abs(r.diff), was: was ? was[r.id] ?? null : null }, by: { state: `${GROUPS.indexOf(grp)}|${grp.name}` } })}`;
     const ask = act ? `${TODO.get(act.key) ?? ""}.` : r.v?.rule === REOPENED ? "다시 연 것입니다." : "";
-    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event)}</td>${nTd("인트라넷 이익", amt(r.iProfit))}${nTd("장부 이익", amt(r.bProfit))}${nTd("이익 차이", signedAmt(r.diff), " tot")}${was ? nTd("지난달 차이", signedAmt(was[r.id])) : ""}<td class="wy">${askWhy(ask, why)}</td>`, cols, gapBody(r, listed.has(r.id)), attrs, `kid${nd ? " nd" : ""}`);
+    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event, m.asOf)}</td>${nTd("인트라넷 이익", amt(r.iProfit))}${nTd("장부 이익", amt(r.bProfit))}${nTd("이익 차이", signedAmt(r.diff), " tot")}${was ? nTd("지난달 차이", signedAmt(was[r.id])) : ""}<td class="wy">${askWhy(ask, why)}</td>`, cols, gapBody(r, listed.has(r.id), m.asOf), attrs, `kid${nd ? " nd" : ""}`);
   }).join("");
   const fixed = (label: string, xs: ProfitGapRow[], open = "") => { const t = gapTotals(xs);
     return `<tr class="sum"><td>${open || label}<small>${cnt(xs.length)}곳</small></td><td></td>${nTd("인트라넷 이익", amt(t.iProfit))}${nTd("장부 이익", amt(t.bProfit))}${nTd("이익 차이", signedAmt(t.diff), " tot")}${was ? "<td></td>" : ""}<td class="wy"></td></tr>`; };
@@ -177,7 +177,7 @@ function invTable(m: ReportModel, g: InvoiceGapModel, held: boolean): string {
     const body = `<p>${esc([r.code, r.client, state].filter(Boolean).join(" · "))}</p>
 <div class="cs-two"><div class="cs-calc">${howTable(howRows(["장부 매출", r.revenue], ["+ 장부 선수금", r.advance], ["− 인트라넷 계산서", r.invoiced], ["= 차이", signedWonT(r.diff)]))}</div>
 <div class="cs-calc">${ev ? `${evBtn(m, `bill-${r.id}`)}<table><tbody>${ev}</tbody></table>` : `<p class="meta">이 코드로 잡힌 매출·선수금 전표가 없습니다.</p>`}</div></div>`;
-    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event)}</td>${nTd("인트라넷 계산서", amt(r.invoiced))}${nTd("장부 매출", amt(r.revenue))}${nTd("장부 선수금", amt(r.advance))}${nTd("차이", signedAmt(r.diff), " tot")}<td class="wy">${askWhy(ask, early ? "행사 시작 전" : "")}</td>`, cols, body, attrs, "kid");
+    return pair(x, `<td>${caret(esc(r.name), x)}${sub(r.code)}</td><td class="d" data-l="행사">${day(r.event, m.asOf)}</td>${nTd("인트라넷 계산서", amt(r.invoiced))}${nTd("장부 매출", amt(r.revenue))}${nTd("장부 선수금", amt(r.advance))}${nTd("차이", signedAmt(r.diff), " tot")}<td class="wy">${askWhy(ask, early ? "행사 시작 전" : "")}</td>`, cols, body, attrs, "kid");
   }).join("");
   const sums = `${sumTd("인트라넷 계산서", "inv")}${sumTd("장부 매출", "rev")}${sumTd("장부 선수금", "adv")}${sumTd("차이", "diff", " tot", " data-ft-sign")}<td class="wy"></td>`;
   return `<div data-how>${howSrc(INV_HOW)}${ftWrap("inv", { find: "이름·번호·거래처", ph: "이름·번호·거래처",
@@ -228,7 +228,7 @@ function allTable(m: ReportModel): string {
       s: { name: x.name, ev: x.event ?? null, quote: x.planRevenue, rev, plan: x.planCost, cost, ip, bp: ledgerProfit(x), diff, abs: diff == null ? null : Math.abs(diff), rate, pay: x.requested, payu: x.requestUnknown ?? 0 },
       by: { month: monthKey(x.event), team: `${team < 0 ? 99 : team}|${teamName(m, x.teamId) || "팀 없음"}`, client: clientKey(x.client) } })}`;
     const pay = x.requested ? `${amt(x.requested)}${unknownNote(x.requestUnknown ?? 0)}` : x.requestUnknown ? unknownNote(x.requestUnknown).slice(3) : "—";
-    return pair(esc(ref), `<td>${caret(esc(x.name), esc(ref))}${sub(x.client)}</td><td class="d" data-l="행사">${day(x.event)}</td>${nTd("견적", x.planRevenue ? amt(x.planRevenue) : "—")}${nTd("장부 매출", amt(rev))}${nTd("실행가", x.planCost ? amt(x.planCost) : "—")}${nTd("장부 원가", amt(cost))}${nTd("인트라넷 이익", amt(ip))}${nTd("장부 이익", amt(ledgerProfit(x)))}${nTd("이익 차이", diff === 0 ? "맞음" : signedAmt(diff), " tot")}${nTd("수익률", pctPt(rate), rate != null && rate < 0 ? " bad" : "")}${nTd("낼 금액", pay)}`, heads, projBody(m, x, ip, q.why), attrs, "kid");
+    return pair(esc(ref), `<td>${caret(esc(x.name), esc(ref))}${sub(x.client)}</td><td class="d" data-l="행사">${day(x.event, m.asOf)}</td>${nTd("견적", x.planRevenue ? amt(x.planRevenue) : "—")}${nTd("장부 매출", amt(rev))}${nTd("실행가", x.planCost ? amt(x.planCost) : "—")}${nTd("장부 원가", amt(cost))}${nTd("인트라넷 이익", amt(ip))}${nTd("장부 이익", amt(ledgerProfit(x)))}${nTd("이익 차이", diff === 0 ? "맞음" : signedAmt(diff), " tot")}${nTd("수익률", pctPt(rate), rate != null && rate < 0 ? " bad" : "")}${nTd("낼 금액", pay)}`, heads, projBody(m, x, ip, q.why), attrs, "kid");
   }).join("");
   const sums = `<td></td>${sumTd("견적", "quote")}${sumTd("장부 매출", "rev")}${sumTd("실행가", "plan")}${sumTd("장부 원가", "cost")}${sumTd("인트라넷 이익", "ip", "", " data-ft-known")}${sumTd("장부 이익", "bp")}${sumTd("이익 차이", "diff", " tot", " data-ft-sign data-ft-known")}<td class="n" data-l="수익률" data-ft-margin="rev,cost"></td>${sumTd("낼 금액", "pay", "", ' data-ft-unk="payu"')}`;
   return `<div data-how>${howSrc(PROJ_HOW)}${ftWrap("proj", { ph: "이름·번호·거래처", find: "이름·번호·거래처·팀",
@@ -279,7 +279,7 @@ function lower(m: ReportModel): string {
     const diffRows = g.rows.filter((r) => r.diff), { iProfit: sI, bProfit: sB } = gapTotals(g.rows), un = g.unassigned, ex = g.excluded, top = [...g.summary].sort((a, b) => b.n - a.n)[0];
     const clueN = CLUE_RULES.map((c) => { const hit = diffRows.filter((r) => r.clues.some((x) => x.rule === c.key)); return { key: c.key, n: hit.length, amount: hit.reduce((a, r) => a + r.clues.filter((x) => x.rule === c.key).reduce((b, x) => b + x.amount, 0), 0) }; }).filter((c) => c.n);
     xs.push({ x: "pj-cause", label: "원인별로 모은 차이", text: top ? `원인 ${cnt(g.summary.length)}가지. 가장 많은 것은 「${top.name}」 ${cnt(top.n)}곳입니다.` : "다른 곳이 없습니다.", body: `<div id="r-gap" class="cs-calc">${howTable(howRows(["장부 이익", sB, `비교한 ${cnt(g.rows.length)}개`], ["− 인트라넷 이익", sI], ["= 차이", signedWonT(sB - sI)], !!ex.n && ["뺀 프로젝트", `${cnt(ex.n)}개`, "관리팀 승인까지 끝나 정산이 끝남"]))}
-${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c) => `<tr><td>${c.stays === "수정하면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)}</span><span class="sub">${say(c.todo)}</span></td><td class="n">${cnt(c.n)}</td><td class="n">${signedAmt(c.amount)}</td></tr>`),
+${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c) => `<tr><td>${c.stays === "고치면 맞춰짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)}</span><span class="sub">${say(c.todo)}</span></td><td class="n">${cnt(c.n)}</td><td class="n">${signedAmt(c.amount)}</td></tr>`),
   `<tr><th>합계 = 장부 이익 ${amt(sB)} − 인트라넷 이익 ${amt(sI)}</th><td class="n">${cnt(diffRows.length)}</td><td class="n">${signedAmt(sB - sI)}</td></tr>`)}${howBox(GAP_HOW)}</div>` });
     xs.push({ x: "pj-kinds", label: "원인을 짚는 규칙", text: `규칙 ${cnt(CLUE_RULES.length)}가지 가운데 ${cnt(clueN.length)}가지가 이번에 걸렸습니다.`, body: `<div id="r-gap-clues"><div id="r-gap-kinds">${table(["구분", "원인", "무엇을 보고 짚나", "프로젝트|n", "영향 금액|n"], CLUE_RULES.map((c) => { const x = clueN.find((y) => y.key === c.key); return `<tr${x ? "" : ` class="clue-zero"`}><td>${esc(c.side)}</td><td>${esc(c.name)}</td><td class="c-name">${esc(c.how)}</td><td class="n">${x ? cnt(x.n) : "—"}</td><td class="n">${x ? amt(x.amount) : "—"}</td></tr>`; }))}</div></div>` });
     xs.push({ x: "pj-etc", label: "회사 이익과 다른 까닭", text: "장부를 다 정리해도 프로젝트 이익의 합과 회사 영업이익은 다릅니다.", body: `<div class="cs-calc">${howTable(howRows(
@@ -313,5 +313,5 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
     ...pastTables(m).map(({ k, key, pv }): Span => ({ k, name: `${pv.year}년`, title: `${pv.year}년 프로젝트`, ...prevTable(m, pv, key) })),
     { k: "etc", name: "원인·팀 목표", title: "원인별로 모아 보기와 팀 목표", lead: "차이를 원인별로 모은 표, 팀 목표 넣기, 진행 단계와 수주 잔고입니다.", html: lower(m) },
   ];
-  return sheetBox("r-o-proj", spans, `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, "");
+  return sheetBox("r-o-proj", spans, `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, "", "projects");
 }

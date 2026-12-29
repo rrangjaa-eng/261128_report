@@ -50,7 +50,7 @@ describe("결산 칸 모델", () => {
     expect(b.now.base).toBe(m.now.base - 5_000_000);             // 과세표준·세금까지 이어진다
     expect(b.now.taxTotal).toBeLessThan(m.now.taxTotal);
     expect(b.adjNow.find((x) => x.id === "baddebt")?.amount).toBe(b.adjYear.find((x) => x.id === "baddebt")!.amount);
-    expect(b.badDebt.text).not.toContain("연말 추정에서 제외");
+    expect(b.badDebt.text).not.toContain("연말 예상에서 제외");
     expect(b.annual.todo.join()).not.toContain("대손충당금");
   });
   it("결산 때 대손충당금 전표를 넣으면 장부 비용으로 한 번만 빠지고 이 줄은 0이 된다(지금까지·연말 모두)", () => {
@@ -297,5 +297,18 @@ describe("세무조정 나란히: 장부대로라면은 세무조정만 뺀 것"
     expect(m.yearEnd.carryLoss).toBeGreaterThan(0);
     expect(m.taxBookYear.summary.more).toBe(effects);
     expect(m.taxBookYear.summary.never).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("순이익 풀이는 셈에 쓴 세금을 모두 적는다(문제 분석 6-4)", () => {
+  it("뺀 금액을 모두 빼면 답이 된다. 농어촌특별세가 있으면 그것도 적는다", async () => {
+    const { netParts, netWhy } = await import("./corptax");
+    const e = { pretax: 1000, afterCredits: 90, local: 12, nong: 3 };
+    expect(netParts(e).reduce((n, [, v]) => n - v, e.pretax)).toBe(895);
+    expect(netWhy(e)).toBe("세전이익 1,000원 − 법인세 90원 − 법인지방소득세 12원 − 농어촌특별세 3원");
+    expect(netWhy({ ...e, nong: 0 })).not.toContain("농어촌특별세");
+    const m = buildClosing(caps, {}, "20261130")!;
+    expect(m.surplusBook.cur.netWhy).toContain(netWhy(m.yearEnd));
+    expect(netParts(m.yearEnd).reduce((n, [, v]) => n - v, m.yearEnd.pretax)).toBe(m.yearEnd.netIncome);
   });
 });

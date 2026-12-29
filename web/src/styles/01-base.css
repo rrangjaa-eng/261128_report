@@ -59,7 +59,7 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .tool-msg { margin: 10px 0 2px; font-size: 14px; }
 .tool-list { margin: 8px 0 0; padding-left: 1.2em; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .tool-btn { flex: 1 1 100%; } }
-/* 결산 자체 점검 줄: 지금 모으기 진행(.step)과 같은 줄 모양 */
+/* 결산 자체 점검 줄: 자료 수집 진행(.step)과 같은 줄 모양 */
 .check-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .check { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .check-state { flex: 0 0 5.5em; color: var(--muted); }
@@ -82,13 +82,14 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .closing .item-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .closing .item-head .n { margin-left: auto; }
 .closing .item-plain { margin: 2px 0; font-size: 14px; }
+small { font-size: max(12px, .85em); }   /* 작은 글도 12px 아래로는 줄이지 않는다 */
 .tag { font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; }
 .tag.is-check { color: #8a4b00; border-color: #8a4b00; }
 .closing .ck { font-size: 13px; padding: 1px 0; }
 .closing .ck-mark { display: inline-block; width: 1.4em; font-weight: 700; }
 .closing .ck-no .ck-mark { color: #a12020; }
 .closing .ck-unk .ck-mark { color: #8a4b00; }
-.closing .src { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+.closing .src { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .closing .howto { font-size: 13px; margin: 4px 0; }
 .closing button.law { font: inherit; font-size: 12px; background: none; border: 0; border-bottom: 1px dotted var(--muted); padding: 0; color: var(--ink); cursor: pointer; }
 .closing .law-state { font-size: 12px; color: var(--muted); }

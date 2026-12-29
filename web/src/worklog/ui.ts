@@ -1,6 +1,6 @@
 // 「업무일지」 메뉴: 기록 · 할 일 · 업무 보고. 맨 위에 요약 숫자(서로 더하지 않음).
 // 흐름(사용자 요청): 짧게 기록 → 남은 일은 다음 할 일로 잇기 → 기간 고르면 초안 → 고치기 → 확정(사본으로만 다시 고침).
-import { sayHtml, say } from "../calc/how";
+import { linesOf, sayHtml, say } from "../calc/how";
 import { seoulDayOf, seoulHm, seoulIso } from "../calc/util";
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
@@ -16,6 +16,7 @@ import { confirm, copyReport, editLine, freshReport, isNewIn, lines, lint, newRe
 import { buildHtml, deadlineTable, reportPaper, type Paper } from "./paper";
 import { growParts } from "./sheet";
 import { toast } from "../toast";
+import { josa } from "../calc/str";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, justDeleted, reopenTodo, revive, syncNextTodos, todoList } from "./todos";
 import { candidates, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
@@ -164,15 +165,16 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   const saveDayOff = (day: string, why: string, note: string) => { const next = setDayOff(wl, day, why, note, isoNow()); return commit(next, why ? `${md(day)} 사유를 「${dayOffText(next, day)}」로 적었습니다. 「한 주」에서 고칠 수 있습니다.` : `${md(day)} 사유를 지웠습니다.`); };
   const dayOffDialog = (day: string, why?: string) => dialog(dayOffForm(wl, day, why), (f, btn) => { const fd = new FormData(f); void saveDayOff(day, btn?.name === "del" ? "" : String(fd.get("why") ?? ""), String(fd.get("note") ?? "")); });
 
-  /** undo = 지운 직후 아래 알림에 「되돌리기」를 함께 보인다. */
-  async function commit(next: Worklog, msg?: string, undo = false) {
+  /** undo = 아래 알림에 「되돌리기」를 함께 보인다. true 는 지운 것을 되살리고, 함수는 그대로 부른다. */
+  async function commit(next: Worklog, msg?: string, undo: boolean | (() => void) = false) {
     next = syncRoutineTodos(syncNextTodos(next, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
-    const gone = undo ? justDeleted(wl, next) : null;   // 일지와 함께 지워진 다음 할 일까지
+    const gone = undo === true ? justDeleted(wl, next) : null;   // 일지와 함께 지워진 다음 할 일까지
     wl = next; render(); opts.onWho?.();   // 저장이 끝나기 전에도 보고서가 고친 이름을 쓰게
     const r = await store.save(next);
     wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.(); note = msg && r.note === "저장했습니다." ? msg : r.note;
     render(); opts.onChange?.();
-    if (gone?.size) toast(note, () => { void commit(revive(wl, gone), "지운 것을 되돌렸습니다."); });
+    if (typeof undo === "function") toast(note, undo);
+    else if (gone?.size) toast(note, () => { void commit(revive(wl, gone), "지운 것을 되돌렸습니다."); });
   }
 
   // ───────── 요약 ─────────
@@ -458,8 +460,10 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     if (!out.includes(cur)) out.push(cur);
     return out.sort().reverse().map((s) => {
       const rs = reportsOf(rKind, s), last = rs.at(-1), c = [...rs].reverse().find((x) => x.confirmed);
-      const st = !last ? "없음" : last.confirmed ? `확정 ${md(seoulDayOf(last.confirmed.at))}` : c ? `${last.version}판 초안` : "초안";
-      return { value: s, label: `${periodLabel(rKind, s, periodOf(rKind, s).end)} · ${st}` };
+      const st = !last ? "" : last.confirmed ? `확정 ${md(seoulDayOf(last.confirmed.at))}` : c ? `${last.version}판 초안` : "초안";
+      // 휴대폰에서도 끝이 잘리지 않게 올해의 주에는 해를 떼고, 보고서가 없는 기간에는 상태를 적지 않는다
+      const name = periodLabel(rKind, s, periodOf(rKind, s).end), short = rKind === "week" && s.slice(0, 4) === t.slice(0, 4) ? name.replace(/^\d{4}\. /, "") : name;
+      return { value: s, label: st ? `${short} · ${st}` : short };
     });
   }
   /** 보고서 아래 본인 화면에만 펼쳐 보는 칸(인쇄 안 됨). */
@@ -479,7 +483,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
     const inPeriod = aggregate(wl, rKind, start, end).entries.length;   // 보고서 요약과 같은 거르기(forReport)
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${cnt(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
-      + `${msg}<p class="rv-empty">${sayHtml(`이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).`)}</p>${vouchers}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
+      + `${msg}<p class="rv-empty">${sayHtml(linesOf("이 기간 보고서가 아직 없습니다.", "「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다.", (rKind === "month" || rKind === "year") && "주간 보고서를 이어 붙인 것이 아니라 그 기간 일지 전체를 봅니다."))}</p>${vouchers}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
     // 확정 뒤 장부 바뀜: 확정본은 그대로 두고 알림만(사용자 2026-11-30 「이미 입력된 전표가 나중에 수정되는 건?」).
@@ -605,7 +609,7 @@ ${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" 
     if (part() === to) render(); else location.hash = `#log/${to}`;
   }
 
-  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${tabLinks(sp)}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 고친 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
+  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${tabLinks(sp)}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 고친 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 일지 작성</button></div>`; }
 
   // 업무일지 파일 가져오기(2026-12-11): 고른 파일의 새 id만 더한다(importFile.ts). 넣기 전에 건수를 보이고 확인받는다.
   function importDialog() {
@@ -695,13 +699,18 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
   function openTodo(td: Todo) { openDrawer({ todoId: td.id, text: td.title, ...(td.project ? { project: td.project } : {}), ...(td.kind && !td.fromRoutine ? { kind: td.kind } : {}), ...(td.area ? { area: td.area } : {}) }); }
   /** 할 일 끝내기: 바로 끝낸다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고른다(사용자 2026-12-25). */
   async function finishNow(id: string) {
-    const next = finishTodo(wl, id, today(), isoNow());
-    if (next !== wl) await commit(next, "끝냈습니다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고르세요.");
+    await finishWith(wl, id, isoNow());
+  }
+  /** 현황에서 눌러도 보이게 아래 한 줄로 알리고, 그 자리에서 되돌린다. 그사이 다시 열거나 다시 끝낸 할 일은 건드리지 않는다. */
+  async function finishWith(base: Worklog, id: string, now: string) {
+    const next = finishTodo(base, id, today(), now), title = base.todos.find((t) => t.id === id)?.title ?? "";
+    if (next !== base) await commit(next, `「${title}」${josa(title, "을", "를")} 끝냈습니다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고르세요.`,
+      () => { if (wl.todos.find((t) => t.id === id)?.doneAt === now) void commit(reopenTodo(wl, id, isoNow()), "할 일을 다시 열었습니다.").then(() => toast(note)); });
   }
   /** 기한 지난 다음 조치 끝내기(제안서 2차 6-2 8번): 그 조치의 할 일을 되살리거나 올리고 끝낸다(조치도 끝남). */
   async function continueFrom(entryId: string, idx: number) {
     const now = isoNow(), r = reviveNextTodo(wl, entryId, idx, now, () => newId("t", new Date()));
-    if (r.id) await commit(finishTodo(r.wl, r.id, today(), now), "끝냈습니다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고르세요.");
+    if (r.id) await finishWith(r.wl, r.id, now);
   }
   /** 적기 창의 「보고에 쓸 내용 더 적기」 안 3탭(사용 편의성 5단계, 코덱스 05): 공용 작은 탭(secTabs)으로 한 번에 한 단계만. 열 때마다 첫 탭부터. */
   function formTabs(R: HTMLElement) {

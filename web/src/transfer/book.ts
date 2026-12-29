@@ -53,7 +53,7 @@ export function bookOf(f: AccountsFile): AccountBook {
 /** 고칠 계좌. 그 사이 다른 기기에서 지웠으면 고치지 않고 알린다(지운 계좌를 되살리거나, 안 고쳐졌는데 저장했다고 하지 않게). */
 function target(f: AccountsFile, id: string): SavedAccount {
   const a = f.accounts.find((x) => x.id === id && !x.deleted);
-  if (!a) throw new AccountChanged("이미 지워진 계좌입니다. 저장된 계좌 목록을 확인해 주세요.");
+  if (!a) throw new AccountChanged("이미 지워진 계좌입니다. 거래처 계좌 목록을 확인해 주세요.");
   return a;
 }
 

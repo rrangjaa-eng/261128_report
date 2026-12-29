@@ -39,4 +39,14 @@ describe("분개장 고친·지운 전표(사용자 2026-12-09 카드)", () => {
     const b = addLedgerEdit(emptyWorklog(), { ...e, at: "2099-03-10T01:00:00Z" });
     expect(mergeWorklog(a, b).ledgerEdits?.map((x) => x.at)).toEqual([AT, "2099-03-10T01:00:00Z"]);
   });
+  it("같은 고침을 두 PC가 저마다 찾아도 한 번만 남고, 다시 고치면 새로 남는다(매시간 자동 수집)", () => {
+    const e = ledgerEditsOf(before as never, after as never, AT)!, L = "2099-03-10T01:00:00Z";
+    const a = addLedgerEdit(emptyWorklog(), e);
+    expect(addLedgerEdit(a, { ...e, at: L })).toBe(a);
+    const again = { at: L, changed: [e.changed[0]!, { ...e.changed[1]!, now: "또 고침" }], removed: e.removed };
+    expect(addLedgerEdit(a, again).ledgerEdits?.[1]).toEqual({ at: L, changed: [again.changed[1]], removed: [] });
+    // 고쳤다가 되돌린 뒤 다시 같은 값으로 고친 것은 새 고침이다
+    const back = addLedgerEdit(a, { at: L, changed: [{ key: e.changed[0]!.key, was: e.changed[0]!.now, now: e.changed[0]!.was }], removed: [] });
+    expect(addLedgerEdit(back, { at: "2099-03-11T01:00:00Z", changed: [e.changed[0]!], removed: [] }).ledgerEdits).toHaveLength(3);
+  });
 });

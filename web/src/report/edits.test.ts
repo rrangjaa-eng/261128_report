@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
-import { applyEdits, editStatus, pastTexts, liveEdits, mergeEdits, readEdits, setRow, editId, paygKey } from "./edits";
+import { applyEdits, editStatus, pastTexts, liveEdits, mergeEdits, readEdits, setRow, editId, paygKey, dropUnused } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
 import { editsBox } from "./editsBox";
 import { editForm, formValues, wonFieldBad } from "./reportPage";
@@ -27,9 +27,10 @@ describe("다른 지급 주 보고에서 고친 것", () => {
   it("이 주 모델에 없어도 다른 주에 있으면 「자료에서 빠진 것」으로 보이지 않고, 둘 다 없을 때만 빠진 것", () => {
     const m = model(), p = m.payouts[0]!, e = setRow(m, {}, "pay", p.key!, { amount: 1_000 }, now);
     const last = { ...m, payouts: m.payouts.slice(1) };
-    expect(editStatus(last, e, () => m)).toEqual([]);
-    expect(editsBox(last, editStatus(last, e, () => m), "")).not.toContain("지우기");
-    expect(editStatus(last, e, () => last).map((x) => x.state)).toEqual(["자료에 없음"]);
+    expect(editStatus(last, e, () => [m])).toEqual([]);
+    expect(editsBox(last, editStatus(last, e, () => [m]), "")).not.toContain("지우기");
+    expect(editStatus(last, e, () => [last]).map((x) => x.state)).toEqual(["자료에 없음"]);
+    expect(editStatus(last, e, () => [last, null, m]), "다른 보고 하나에라도 있으면 빠진 것이 아니다").toEqual([]);
     expect(liveEdits(editStatus(last, e))).toEqual([]);
     expect(editStatus(m, e, () => { throw new Error("없는 줄이 없으면 다른 주를 셈하지 않는다"); })).toHaveLength(1);
   });
@@ -140,13 +141,16 @@ describe("대표 보고 고친 값", () => {
     expect(editsBox(m, editStatus(m, {}), "")).toContain("이 보고서에서 고친 곳이 없습니다.");
   });
 
-  it("자료에서 빠져 안 쓰는 것은 맨 아래 따로, 「지우기」", () => {
+  it("자료에서 빠져 안 쓰는 것은 맨 아래 한 줄로 접고, 펴면 줄마다 「지우기」와 「모두 지우기」", () => {
     const m = model(), [a, b] = [m.payouts[0]!, m.payouts[1]!];
     let e = setRow(m, {}, "pay", a.key!, { amount: 5 }, now);
     e = setRow(m, e, "pay", b.key!, { amount: 6 }, now);
     const gone = model(); gone.payouts.shift();
     const html = editsBox(gone, editStatus(gone, e), renderCeoWeek(applyEdits(gone, e), { added: new Set() }));
-    const at = html.indexOf("자료에서 빠져 지금은 쓰지 않는 것");
+    const at = html.indexOf("안 쓰는 고침 1건");
+    expect(html.slice(at - 80, at)).toMatch(/<details[^>]*><summary[^>]*>$/);   // 접어 둔다: 오래 쓰면 수십 건이 쌓여 쓰는 고침을 가린다
+    expect(html.slice(at)).toContain("data-undo-gone");
+    expect(dropUnused(e, editStatus(gone, e))).toEqual(Object.fromEntries(Object.entries(e).filter(([, x]) => x.key === b.key)));
     expect(html).toContain("고친 곳 1</h2>");
     expect(html.indexOf(b.client)).toBeLessThan(at);
     expect(html.slice(at)).toContain(a.client);

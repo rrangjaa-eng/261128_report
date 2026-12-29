@@ -1,17 +1,17 @@
 // 대표 보고 옆 「고친 곳」(승인 시안 2026-12-27): 보고서를 덮던 서랍 대신 옆 칸 표. 칸마다 원래 | 고친 값 | 되돌리기.
 // 이름을 누르면 보고서의 그 줄을 노랗게 하고 화면 안으로 옮긴다(reportPage.ts showEdit). 그 줄이 이 보고서에 없으면 이름만 적는다.
-// 지난 보고에서만 뺀 줄과 자료에서 빠진 줄은 고친 값을 쓰지 않으므로 맨 아래에 따로 모아 지우게 한다.
+// 지난 보고에서만 뺀 줄은 아래에 따로, 자료에서 빠져 안 쓰는 줄은 맨 아래 한 줄로 접어 두고 한 번에 지울 수 있게 한다.
 import { FIELDS, editRowId, editValueText, liveEdits, type EditKind, type EditStatus, type Val } from "./edits";
 import { esc } from "./format";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 import type { ReportModel } from "./model";
 
 const KIND_ORDER: EditKind[] = ["pay", "payg", "req", "ar", "inv", "proj"];
 const plain = (html: string) => html.replace(/<[^>]+>/g, "");
 const isGone = (x: EditStatus) => x.state === "자료에 없음", isPast = (x: EditStatus) => x.state === "지난 보고";
 
-/** st = editStatus 결과, doc = 지금 그린 보고서 글(그 줄이 있는지 봄), on = 노랗게 한 줄(「종류|열쇠」). */
-export function editsBox(base: ReportModel, st: EditStatus[], doc: string, on = ""): string {
+/** st = editStatus 결과, doc = 지금 그린 보고서 글(그 줄이 있는지 봄), on = 노랗게 한 줄(「종류|열쇠」), open = 안 쓰는 고침을 펴 둠. */
+export function editsBox(base: ReportModel, st: EditStatus[], doc: string, on = "", open = false): string {
   const live = liveEdits(st), gone = st.filter(isGone), past = st.filter(isPast);
   const show = (x: EditStatus, v: Val) => editValueText(base, x.edit.kind, x.edit.field, v, wonT);
   const at = (x: EditStatus) => FIELDS[x.edit.kind].fields.findIndex((f) => f.field === x.edit.field);
@@ -28,8 +28,10 @@ export function editsBox(base: ReportModel, st: EditStatus[], doc: string, on = 
   };
   const kinds = KIND_ORDER.map((k) => [k, sorted(live.filter((x) => x.edit.kind === k))] as const).filter(([, xs]) => xs.length);
   const body = kinds.map(([k, xs]) => `<tbody role="rowgroup"><tr role="row" class="ed-k"><th role="rowheader" scope="colgroup" colspan="4">${esc(FIELDS[k].title)}</th></tr>${xs.map(row).join("")}</tbody>`).join("")
-    + ([["지난 보고에서만 뺀 것(이 보고에는 들어감)", past], ["자료에서 빠져 지금은 쓰지 않는 것", gone]] as const).filter(([, xs]) => xs.length).map(([t, xs]) => `<tbody role="rowgroup"><tr role="row" class="ed-k ed-gone"><th role="rowheader" scope="colgroup" colspan="4">${t}</th></tr>${sorted(xs).map(row).join("")}</tbody>`).join("");
+    + (past.length ? `<tbody role="rowgroup"><tr role="row" class="ed-k"><th role="rowheader" scope="colgroup" colspan="4">지난 보고에서만 뺀 것(이 보고에는 들어감)</th></tr>${sorted(past).map(row).join("")}</tbody>` : "");
+  const table = (rows: string) => `<table class="ed-tbl" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">줄</th><th role="columnheader" class="n">원래</th><th role="columnheader" class="n">고친 값</th><th role="columnheader" class="ed-act"><span class="vh">되돌리기</span></th></tr></thead>${rows}</table>`;
+  const unused = gone.length ? `<details class="ed-unused"${open ? " open" : ""}><summary>안 쓰는 고침 ${cnt(gone.length)}건</summary><p>고친 줄이 자료에서 빠져 보고서에 쓰지 않습니다. <button type="button" class="btn sm" data-undo-gone>모두 지우기</button></p>${table(`<tbody role="rowgroup">${sorted(gone).map(row).join("")}</tbody>`)}</details>` : "";
   return `<section class="ed-side" id="report-edits" aria-label="고친 곳"><h2 tabindex="-1">고친 곳${live.length ? ` ${live.length}` : ""}</h2>`
-    + (st.length ? `<p>원래 자료는 그대로 있고 대표 보고에서만 바뀝니다.</p><table class="ed-tbl" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">줄</th><th role="columnheader" class="n">원래</th><th role="columnheader" class="n">고친 값</th><th role="columnheader" class="ed-act"><span class="vh">되돌리기</span></th></tr></thead>${body}</table>` : `<p>이 보고서에서 고친 곳이 없습니다.</p>`)
+    + (body ? `<p>원래 자료는 그대로 있고 대표 보고에서만 바뀝니다.</p>${table(body)}` : `<p>이 보고서에서 고친 곳이 없습니다.</p>`) + unused
     + `</section>`;
 }

@@ -83,6 +83,7 @@
 @media print {
   .gist-sec.gist-box { break-inside: avoid; }
   .kdoc .annex { margin-top: 0; padding-top: 0; }
+  .kdoc .annex ~ .annex { margin-top: 24px; }
   .kdoc figure.chart-scroll::after, .kdoc-ceo td.pic::after, .kdoc-ceo .flow-bars::after { display: none; }
   .kdoc .grid thead th, .kdoc-info th, .kdoc .approve th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

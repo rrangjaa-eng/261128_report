@@ -133,6 +133,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 @media print {
   .kdoc table, .grid th, .grid td { font-size: 9.5pt; }
   .annex { break-before: page; border-top: none; margin-top: 0; padding-top: 0; }
+  .annex ~ .annex { break-before: auto; }   /* 첫 붙임만 새 쪽에서 시작하고 다음 붙임은 이어 붙인다 */
   .item, .sub-item { break-inside: auto; }
   .grid tr { break-inside: avoid; }
   /* 표가 쪽을 넘을 때 앞·뒤 쪽에 줄이 셋보다 적게 남지 않게(한 줄만 넘어가는 쪽을 만들지 않음). */

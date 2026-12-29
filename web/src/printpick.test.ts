@@ -1,6 +1,7 @@
 // 손익·세금 네 화면의 인쇄(시안 승인 2026-12-28): 고를 것 목록과 종이 한 장의 글. 화면 표를 읽어 쪽으로 나누는 일은 e2e/run.mjs 가 본다.
 import { describe, expect, it } from "vitest";
-import { ALL_IDS, GROUPS, paperTable, presetOf, sheetHtml, type PaperTable } from "./printpick";
+import { ALL_IDS, GROUPS, paperTable, presetOf, sheetHtml } from "./printpick";
+import type { PaperTable } from "./readTable";
 import { MENUS } from "./shell";
 import { PARTS } from "./closing/view";
 

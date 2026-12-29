@@ -1,5 +1,7 @@
+import { josaRo } from "./calc/str";
 import { say } from "./calc/how";
-import { findWords, hasWords } from "./find";
+import { mountPlaces } from "./navplace";
+import { findWords, firstSounds, hasWords } from "./find";
 import { escapeText as esc } from "./escape";
 // 사이트 틀(2026-12-25 사용자 승인 목업): 위 메뉴 한 줄(현황·보고서·업무일지·자금·손익·세금·프로젝트, 오른쪽 찾기·일지 작성·자료). 휴대폰은 같은 메뉴 줄이 아래에 붙는다.
 // 화면(쪽 #page-…)은 여덟 개 그대로 두고, 어느 메뉴의 어느 부분인지는 아래 MENUS 한 곳에서만 정한다. 메뉴 줄·부분 단추·쪽 제목·숫자 키를 모두 여기서 그린다.
@@ -86,13 +88,13 @@ export function segHtml(r: Route, badges: Badges = {}): string {
 }
 
 /** 주소 → 돌아가기 줄에 쓰는 이름. */
-export function labelOf(hash: string): string {
+export function labelOf(hash: string, ownPartOf?: (ref: string) => OwnPart | null): string {
   const [a = "", b = ""] = hash.replace(/^#/, "").split("/");
   const K: Record<string, string> = { week: "주간", month: "월간", year: "연간", team: "팀장" };
   if (a === "report") return `대표 ${K[b] ?? "주간"} 보고`;
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
-  const r = routeOf(hash);
+  const r = routeOf(hash, ownPartOf);
   // 메뉴에 없는 부분과, 단추 이름만으로는 어디인지 모르는 것만 따로 적는다
   const own: Record<string, string> = { "today/month": "현황 월간 보고", "today/todo": "그 밖의 할 일", "reports/list": "보고서 목록" };
   const m = menuOf(r), first = routeOf(`#${m.go}`);
@@ -107,8 +109,8 @@ export function findHits(items: FindItem[], q: string, max = 10): FindItem[] {
   if (!ws.length) return [];
   const hay = (x: FindItem) => `${x.title} ${x.sub ?? ""} ${x.kind} ${x.more ?? ""}`;
   const hit = items.filter((x) => hasWords(hay(x), ws));
-  // 이름 앞이 맞는 것 먼저
-  return hit.map((x, i) => ({ x, i, s: x.title.toLowerCase().startsWith(ws[0]!) ? 0 : x.title.toLowerCase().includes(ws[0]!) ? 1 : 2 })).sort((p, q2) => p.s - q2.s || p.i - q2.i).slice(0, max).map((y) => y.x);
+  // 이름 앞이 맞는 것 먼저. 화면은 비슷한 말로 맞아도 이름에 그 말이 든 거래처 여럿에 밀리지 않게 그다음(2026-12-29)
+  return hit.map((x, i) => ({ x, i, s: x.title.toLowerCase().startsWith(ws[0]!) || firstSounds(x.title).startsWith(ws[0]!) ? 0 : x.kind === "화면" || hasWords(x.title, [ws[0]!]) ? 1 : 2 })).sort((p, q2) => p.s - q2.s || p.i - q2.i).slice(0, max).map((y) => y.x);
 }
 
 export interface ShellHooks {
@@ -118,7 +120,8 @@ export interface ShellHooks {
   /** #own/<항목>이 든 부분(ownPage.ts partOf). */
   ownPartOf(ref: string): OwnPart | null;
   /** 그 화면이 보이게 된 뒤(높이 고정 칸 다시 맞추기). kept = 메뉴로 돌아왔고 그 화면이 이 주소에 이미 자리 잡고 있다: 그 뒤 펴고 고른 것을 그대로 둔다. */
-  onShow(page: HTMLElement, kept: boolean): void;
+  /** again = 되돌아온 방문(브라우저의 뒤로·앞으로, 화면 안 「돌아가기」): 보던 모습을 그대로 둔다. */
+  onShow(page: HTMLElement, kept: boolean, again: boolean): void;
   /** 일지 적기 열기 */
   openLog(): void;
   /** 찾기 목록(그때그때 지금 자료로) */
@@ -155,7 +158,7 @@ export function mountShell(h: ShellHooks) {
 
   // 화면마다 마지막으로 자리 잡은 주소. 메뉴·부분 단추로 돌아온 것이면 주소가 가리키는 줄로 다시 데려가지 않는다(그 뒤에 펴 둔 줄을 잃지 않게).
   const placed = new Map<string, string>();
-  let byMenu = false;
+  let byMenu = false, again = false;
   const goMenu = (to: string) => { if (location.hash !== to) { byMenu = true; location.hash = to; } };
 
   function show() {
@@ -178,7 +181,8 @@ export function mountShell(h: ShellHooks) {
     const kept = byMenu && placed.get(r.page) === location.hash;
     byMenu = false;
     placed.set(r.page, location.hash);
-    h.onShow(page, kept);
+    h.onShow(page, kept, again);
+    again = false;
   }
 
   // ── 마지막 본 곳(메뉴마다·부분마다, 이 브라우저에만) ──
@@ -197,7 +201,7 @@ export function mountShell(h: ShellHooks) {
   // 바꾸기가 앞 hashchange 가 오기 전에 일어날 수 있어(두 이벤트 모두 바뀐 주소를 봄) 떠난 주소(oldURL)로 가린다.
   let redirectFrom: string | null = null;
   const scrollBox = (page: Element | null) => page?.querySelector<HTMLElement>(".pane:not([hidden]) .fit-scroll, :scope > .fit-scroll") ?? null;
-  const curPage = () => document.querySelector<HTMLElement>("main > .page:not([hidden])");
+  const places = mountPlaces(() => scrollBox(document.querySelector("main > .page:not([hidden])")));
   document.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='#']");
     // 메뉴를 고름: 마지막 본 곳으로(새 탭으로 여는 누르기는 브라우저에 맡김)
@@ -212,12 +216,13 @@ export function mountShell(h: ShellHooks) {
     setTimeout(() => { if (e.defaultPrevented) jump = null; }, 0);
   }, true);
   addEventListener("hashchange", (e) => {
+    places.leave();
     const old = new URL((e as HashChangeEvent).oldURL).hash, from = jump?.from ?? old;
     const redirected = redirectFrom !== null && old === redirectFrom;
     if (redirected) redirectFrom = null;
     const a = routeOf(from, ownPartOf), b = routeOf(location.hash, ownPartOf);
     if (jump && (a.page !== b.page || a.pane !== b.pane) && !/^#own\//.test(from)) {
-      back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.page}`))?.scrollTop || scrollY || 0 };
+      back = { hash: from, label: labelOf(from, ownPartOf), what: jump.what, y: places.now() };
     } else if (!jump && !redirected && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
     jump = null;
   }, true);
@@ -226,7 +231,7 @@ export function mountShell(h: ShellHooks) {
     if (!back || location.hash === back.hash) return;
     const b = document.createElement("div");
     b.className = "backbar no-print";
-    b.innerHTML = `<a href="${esc(back.hash)}" data-back>← ${esc(back.label)}로 돌아가기</a>${back.what ? `<span>「${esc(back.what)}」에서 왔습니다</span>` : ""}<button type="button" class="x" aria-label="돌아가기 행 닫기">닫기</button>`;
+    b.innerHTML = `<a href="${esc(back.hash)}" data-back>← ${esc(back.label)}${josaRo(back.label)} 돌아가기</a>${back.what ? `<span>「${esc(back.what)}」에서 왔습니다</span>` : ""}<button type="button" class="x" aria-label="돌아가기 행 닫기">닫기</button>`;
     page.prepend(b);
   }
   document.addEventListener("click", (e) => {
@@ -235,12 +240,11 @@ export function mountShell(h: ShellHooks) {
     const a = t.closest<HTMLAnchorElement>(".backbar a[data-back]");
     if (!a || !back) return;
     e.preventDefault();
-    const to = back; back = null;
+    const to = back; back = null; again = true;
     location.hash = to.hash;
-    // 보던 자리로(높이 맞추기가 끝난 뒤)
-    setTimeout(() => { const box = scrollBox(curPage()); if (box) { box.scrollTop = to.y; box.dataset.y = String(to.y); } if (to.y && (!box || box.scrollHeight <= box.clientHeight + 1)) scrollTo(0, to.y); }, 60);
+    addEventListener("hashchange", () => places.go(to.y), { once: true });   // 그 화면을 그린 뒤(show 다음에 부른다)
   });
-  addEventListener("hashchange", show);
+  addEventListener("hashchange", () => { again ||= places.seen(); show(); places.arrive(); });
 
   // 부분 단추: 주소를 바꾼다(뒤로 가기 됨)
   document.addEventListener("click", (e) => {
@@ -307,7 +311,7 @@ export function mountShell(h: ShellHooks) {
     else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
   });
 
-  show();
+  show(); places.arrive();
   return {
     /** 본인 확인표를 다시 그린 뒤(#own/<항목>이면 그 항목이 든 메뉴로) */
     refresh() { const r = routeOf(location.hash, ownPartOf); if (r.page !== cur.page || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },

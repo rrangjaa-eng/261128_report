@@ -1,7 +1,8 @@
 // 「메뉴마다 표 한 장」의 공용 부품(사용자 승인 2026-12-25): 줄을 누르면 바로 아래 펼침 · 기간 단추 · 표 아래 한 줄 목록.
 // 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)·자료(dataSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
 import { say } from "../calc/how";
-import { esc, md } from "./format";
+import { shortDate } from "../calc/util";
+import { esc } from "./format";
 import { keepGet, keepSet } from "../keep";
 import { moreTable } from "../secTabs";
 import { keepFit } from "../fit";
@@ -12,7 +13,8 @@ export const caret = (label: string, x: string) => `<button type="button" class=
 export const sub = (t?: string) => (t ? `<small>${esc(t)}</small>` : "");
 
 // 칸 하나씩: 날짜 글자 · 숫자 칸 · 거른 줄의 합 칸 · 묶음 소계 줄의 이름 칸 · 머리 칸
-export const day = (iso: string | undefined) => (iso ? md(iso) : "—");
+/** 표 칸의 날짜: 자릿수를 맞춘 「12/05」, 보는 해(ref 의 해)가 아니면 「2027/01/11」. 문장 안의 날짜는 calc/util.ts 의 mdKo·mdSlash. */
+export const day = (iso: string | null | undefined, ref: string) => (iso ? shortDate(iso, +ref.slice(0, 4)) : "—");
 export const nTd = (label: string, html: string, cls = "") => `<td class="n${cls}" data-l="${label}">${html}</td>`;
 export const sumTd = (label: string, col: string, cls = "", attrs = "") => `<td class="n${cls}" data-l="${label}" data-ft-sum="${col}"${attrs}></td>`;
 /** 소계 줄의 이름 칸: 누르면 그 묶음을 펴고 접는다(filterTable.ts). */
@@ -37,12 +39,12 @@ export const lowerTable = (xs: LowerRow[]): string => `<table class="csh csh-l">
 
 /** 기간(또는 보는 틀) 하나: 단추 이름 · 제목과 한 줄 · 표. 첫 것이 처음 보이는 것. */
 export interface Span { k: string; name: string; title: string; lead: string; html: string; /** 이 기간에서만 보이는 오른쪽 단추 */ go?: string }
-/** 표 한 장: 위 단추와 제목, 기간마다 표, 그 아래(foot). go = 오른쪽 단추들. */
-export function sheetBox(id: string, spans: Span[], go: string, foot: string): string {
+/** 표 한 장: 위 단추와 제목, 기간마다 표, 그 아래(foot). go = 오른쪽 단추들. xlsx = 「엑셀로 받기」의 파일 이름(영문). 보이는 표를 읽어 만드는 일은 main.ts 한 곳. */
+export function sheetBox(id: string, spans: Span[], go: string, foot: string, xlsx = ""): string {
   const pane = (s: Span, i: number, html: string) => `<div data-span-pane="${s.k}"${i ? " hidden" : ""}>${html}</div>`;
   return `<section class="doc-sec sheet-box" id="${id}" data-fit-root><header>${spans.length > 1 ? `<div class="seg cs-seg no-print" role="group" aria-label="보는 표">${spans.map((s, i) => `<button type="button" class="seg-btn" data-span="${s.k}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div>` : ""}
 <div class="cs-t">${spans.map((s, i) => pane(s, i, `<h2>${esc(s.title)}</h2><p>${say(s.lead)}</p>`)).join("")}</div>
-<div class="cs-go no-print">${go}${spans.map((s, i) => (s.go ? pane(s, i, s.go) : "")).join("")}</div></header>
+<div class="cs-go no-print">${xlsx ? `<button type="button" class="btn" data-sheet-xlsx="${xlsx}">엑셀로 받기</button>` : ""}${go}${spans.map((s, i) => (s.go ? pane(s, i, s.go) : "")).join("")}</div></header>
 ${spans.map((s, i) => pane(s, i, s.html)).join("")}
 ${foot}</section>`;
 }
@@ -159,12 +161,34 @@ export interface Sheet {
   /** 바깥에서(찾아와서) 바뀐 펼침·기간을 기억한다. */
   keep(): void;
 }
+/** 처리한 줄이 사라져도 키보드 초점이 표 안에 남게 한다(예전에는 문서 처음으로 돌아가 다음 줄까지 Tab 을 다시 눌러야 했다).
+ *  누른 단추와 같은 이름의 단추가 있는 다음 줄들(없으면 앞 줄)을 누를 때 적어 두고, 다시 그린 뒤 그 단추가 없으면 먼저 남아 있는 것으로 간다. */
+export function nextActs(root: ParentNode, b: HTMLElement): string[] {
+  const same = Array.from(root.querySelectorAll<HTMLElement>("tr button")).filter((x) => x.textContent === b.textContent), i = same.indexOf(b);
+  return [...same.slice(i), ...same.slice(0, Math.max(i, 0)).reverse()].flatMap((x) => { const s = actSel(x); return s ? [s] : []; });
+}
+/** 줄의 단추를 다시 찾는 이름: 단추에 적힌 data-* 전부(처리할 대상의 열쇠가 들어 있다). */
+const actSel = (e: HTMLElement): string | null => {
+  const ds = e.getAttributeNames().filter((n) => n.startsWith("data-") && n !== "data-busy");
+  return ds.length ? `button${ds.map((n) => `[${n}="${CSS.escape(e.getAttribute(n)!)}"]`).join("")}` : null;
+};
 /** 표 한 장의 움직임. root 는 다시 그려도 남는 바깥 칸, draw 는 #id 표의 HTML. 고른 기간은 keepKey 로 이 브라우저에 기억.
  *  fill(줄 x) = 펼칠 때 만드는 내역(계정마다 전표 수백 줄처럼 미리 다 그리면 무거운 것). null 이면 이미 그려 둔 내역 그대로.
  *  after(내역 줄) = 만든 내역에 작은 탭을 다는 일(보인 뒤). 표의 data-pk = 휴대폰에서 편 건수를 기억하는 이름(없으면 그 줄의 몇 번째 표인지). */
 export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw: () => string, fill?: (x: string) => string | null, after?: (xr: HTMLElement) => void): Sheet {
   let open: string | null = null, html = "", span = keepGet<string>(keepKey) ?? null;
   const box = () => root.querySelector<HTMLElement>(`#${id}`);
+  let acted: string[] = [];
+  root.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("tr button"), t = box(); acted = b && t?.contains(b) && !b.matches(".cs-b") ? nextActs(t, b) : []; }, true);
+  /** 그린 뒤: 초점을 잃었고 누른 단추도 없어졌으면 다음 줄의 같은 단추로. */
+  const follow = () => {
+    const b = box(), [mine, ...next] = acted;
+    if (!b || !mine || (document.activeElement && document.activeElement !== document.body) || b.querySelector(mine)) return;
+    acted = [];
+    const to = next.map((s) => b.querySelector<HTMLElement>(s)).find((x) => x && !(x as HTMLButtonElement).disabled && x.getClientRects().length) ?? b.querySelector<HTMLElement>(".cs-t h2");
+    if (to && !to.matches("button")) to.tabIndex = -1;   // 갈 단추가 없으면 표 제목으로. 글자 칸(찾기)에 두면 적는 중으로 보아 저절로 다시 그리기가 멈춘다
+    to?.focus();
+  };
   // 펼친 칸의 긴 표는 휴대폰에서 15건씩 더 보기(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
   const longs = (xr: HTMLElement) => xr.querySelectorAll<HTMLTableElement>("table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => moreTable(t, { key: t.dataset.pk ?? `${id}|${xr.id}|${i}` }));
   const filled = new WeakMap<HTMLElement, string>();   // 같은 내역이면 다시 만들지 않는다(편 건수·펴 둔 설명 그대로)
@@ -184,9 +208,16 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>(`#${id}`);
     if (!b) return;
+    const sg = t.closest<HTMLElement>("[data-span-go]");
+    if (sg) { const s = b.querySelector<HTMLElement>(`button[data-span="${CSS.escape(sg.dataset.spanGo!)}"]`); s?.click(); s?.focus(); return; }   // 표 안의 글에서 옆 단추의 표로
     const sp = t.closest<HTMLElement>("[data-span]"), go = t.closest<HTMLElement>("[data-xopen]"), tr = t.closest<HTMLElement>("tr[data-x]"), link = t.closest("tr.csh-x")?.querySelector<HTMLAnchorElement>("td:first-child > a");
     if (sp) { span = sp.dataset.span!; keepSet(keepKey, span); showSpan(b, span); }
-    else if (go) { setOpen(go.dataset.xopen!); b.querySelector(`#${CSS.escape(`x-${go.dataset.xopen}`)}`)?.scrollIntoView({ block: "nearest" }); }
+    else if (go) {
+      setOpen(go.dataset.xopen!);
+      // 편 내용을 보이게 하고, 그다음 그 줄 이름을 붙은 머리줄 아래로(.csh 의 scroll-margin). 예전에는 이름이 머리줄에 가려 무엇을 폈는지 몰랐다(2026-12-29).
+      const xr = b.querySelector<HTMLElement>(`#${CSS.escape(`x-${go.dataset.xopen}`)}`);
+      xr?.scrollIntoView({ block: "nearest" }); xr?.previousElementSibling?.scrollIntoView({ block: "nearest" });
+    }
     else if (tr && (t.closest(".cs-b") || !t.closest("a, button, input, label, select, summary"))) setOpen(tr.dataset.x === open ? null : tr.dataset.x!);
     else if (link && !t.closest("a")) link.click();
   });
@@ -194,7 +225,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   return {
     fresh: () => (html = draw()),
     peek: draw,
-    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); }; },
+    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); queueMicrotask(follow); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
       if (!b) return;
@@ -206,6 +237,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
       settle();
       fit();
       back(box());
+      queueMicrotask(follow);   // 부른 쪽이 묶음을 접고 거른 뒤(applyAll) 보이는 단추를 고르게
     },
     keep() {
       const b = box();

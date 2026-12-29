@@ -273,7 +273,7 @@ export interface Worklog { version: 1; entries: Entry[]; cases: []; reports: Rep
   /** 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날(목록을 받은 날, 서울). 「미승인」 = 아직, 「모름」 = 처음 볼 때 이미 승인(projreview.ts). 사용자 2026-12-26. */
   projSeen?: Record<string, string>;
   /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
-  evOff?: Record<string, { off: boolean; at: string }>;
+  evOff?: Record<string, { off: boolean; at: string; /** 그 일을 되돌려서 뺀 것(제출 확정). 본인이 「안 씀」으로 뺀 것과 달리 다시 하면 다시 센다. */ undone?: true }>;
   /** 업무 기록이 없는 평일의 사유(YYYY-MM-DD → 고른 사유, 누른 시각). note = 「기타」에 적은 글, why "" = 지움. 나중에 누른 것이 이긴다(dayoff.ts, 사용자 2026-12-28). */
   dayOff?: Record<string, { why: string; note?: string; at: string }>;
   /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 일일 업무 보고 아래 본인 화면에만. */
@@ -281,10 +281,16 @@ export interface Worklog { version: 1; entries: Entry[]; cases: []; reports: Rep
 }
 /** 전표 한 건의 고침·지움. key = 전표 열쇠 YYYYMMDD-NNNNN, was·now = 장부 값 한 줄(voucherText). */
 export interface LedgerEdit { at: string; changed: { key: string; was: string; now: string }[]; removed: { key: string; was: string }[] }
-/** 받은 시각이 같은 기록은 한 번만. */
-export function addLedgerEdit(wl: Worklog, e: LedgerEdit): Worklog {
-  if ((wl.ledgerEdits ?? []).some((x) => x.at === e.at)) return wl;
-  return { ...wl, ledgerEdits: [...(wl.ledgerEdits ?? []), e].sort((a, b) => (a.at < b.at ? -1 : 1)) };
+/** 받은 시각이 같은 기록은 한 번만. 그 전표의 마지막 기록과 같은 내용이면 뺀다: 매시간 자동 수집에서는 여러 PC가 같은 고침을 저마다 찾는다. */
+export function addLedgerEdit(wl: Worklog, x: LedgerEdit): Worklog {
+  const had = wl.ledgerEdits ?? [];
+  if (had.some((h) => h.at === x.at)) return wl;
+  const seen = new Map<string, string>(), id = (v: { was: string; now?: string }) => JSON.stringify([v.was, v.now ?? null]);
+  for (const h of had) for (const v of [...h.changed, ...h.removed]) seen.set(v.key, id(v));   // 받은 때 차례라 마지막 것이 남는다
+  const fresh = <T extends { key: string; was: string }>(xs: T[]) => xs.filter((v) => seen.get(v.key) !== id(v));
+  const e: LedgerEdit = { at: x.at, changed: fresh(x.changed), removed: fresh(x.removed) };
+  if (!e.changed.length && !e.removed.length) return wl;
+  return { ...wl, ledgerEdits: [...had, e].sort((a, b) => (a.at < b.at ? -1 : 1)) };
 }
 /** 사이트 기록이 「안 씀」으로 업무 보고에서 빠졌는가. */
 export function evDismissed(wl: Pick<Worklog, "evOff" | "dismissed">, id: string): boolean {
@@ -295,6 +301,12 @@ export function evDismissed(wl: Pick<Worklog, "evOff" | "dismissed">, id: string
 export function setEvOff(wl: Worklog, ids: string[], off: boolean, now: string): Worklog {
   return { ...wl, evOff: { ...(wl.evOff ?? {}), ...Object.fromEntries(ids.map((id) => [id, { off, at: now }])) } };
 }
+/** 되돌린 일의 기록을 뺀다. 본인이 이미 「안 씀」으로 뺀 것은 그대로 둔다. */
+export function undoEvent(wl: Worklog, id: string, now: string): Worklog {
+  return evDismissed(wl, id) ? wl : { ...wl, evOff: { ...(wl.evOff ?? {}), [id]: { off: true, at: now, undone: true } } };
+}
+/** 되돌려서 빠진 일을 다시 했으면 다시 센다. */
+export const redoEvent = (wl: Worklog, id: string, now: string): Worklog => (wl.evOff?.[id]?.undone ? setEvOff(wl, [id], false, now) : wl);
 export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

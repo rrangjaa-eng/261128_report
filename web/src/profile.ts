@@ -24,6 +24,8 @@ const cardReceivedAt = (c: Capture): string => {
   const at = receivedAt({ parts: Object.fromEntries(ps.filter((x) => x.y === last).map((x, i) => [String(i), x.p])) }), end = `${last}-12-31T14:59:59Z`;
   return last && at > end ? end : at;
 };
+/** 자료 하나의 받은 때(화면의 「마지막 받은 때」와 확장의 자동 수집이 함께 씀). */
+export const updatedAtOf = (source: string, c: Capture): string => (source === "wehago_card" ? cardReceivedAt(c) : receivedAt(c));
 export interface Column { name: string; filled: number; kind: Kind }
 export interface Summary {
   source: string; label: string; rows: number; parts: number; updatedAt: string;
@@ -67,7 +69,7 @@ export function profile(captures: Record<string, Capture>): Summary[] {
       const ds = rows.map((r) => isoDate(r[dateCol.name])).filter((d): d is string => !!d).sort();
       return ds.length ? { column: dateCol.name, from: ds[0]!, to: ds[ds.length - 1]! } : null;
     });
-    const updatedAt = source === "wehago_card" ? cardReceivedAt(c) : receivedAt(c);
+    const updatedAt = updatedAtOf(source, c);
     return { source, label: c.label, rows: rows.length, parts: parts.length, updatedAt, get dateRange() { return range(); }, get columns() { return cols(); } };
   });
 }

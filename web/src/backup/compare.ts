@@ -47,7 +47,7 @@ export interface CompareLook {
 
 // 하나씩 고를 일이 없는 기록: 지금 없는 것만 채운다. 이름은 화면 말로, 나머지 설정은 칸마다 고른다.
 const RECORDS: Partial<Record<SettingKey, string>> = {
-  "closing-articles": "세법 조문 글(바뀌었는지 견주는 기준)", "closing-lawwatch": "세법 조문 확인 기록", "closing-estlog": "매월 남긴 법인세 연말 추정", reportArchive: "대표 보고 제출본", payoutChecks: "금요일 출금 체크", transferSplits: "지급 나누기",
+  "closing-articles": "세법 조문 글(바뀌었는지 견주는 기준)", "closing-lawwatch": "세법 조문 확인 기록", "closing-estlog": "매월 남긴 법인세 연말 예상", reportArchive: "대표 보고 제출본", payoutChecks: "금요일 출금 체크", transferSplits: "지급 나누기",
 };
 /** 시스템이 날마다·보고마다 스스로 남기는 기록: 본인이 고친 값이 아니라 여기서 견주지 않는다(화면에 그렇게 적는다). */
 const LOGS = new Set<SettingKey>(["reportHistory", "forecastLog"]);

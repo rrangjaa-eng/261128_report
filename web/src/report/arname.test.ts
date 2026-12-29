@@ -7,10 +7,10 @@ type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string
 const fs = (await import("node:" + "fs")) as Fs;
 const src = new URL("../", import.meta.url);
 const read = (f: string) => fs.readFileSync(new URL(f, src), "utf8");
-/** 결산(closing/) 밖 모든 화면·계산 코드: 결산만 108·110·120 합을 쓴다. worklog/model.ts 는 업무 분야 예시 낱말(금액 아님)이라 뺀다. */
+/** 결산(closing/) 밖 모든 화면·계산 코드: 결산만 108·110·120 합을 쓴다. worklog/model.ts 는 업무 분야 예시 낱말, findScreens.ts 는 찾기에서 함께 알아듣는 말(화면에 안 보임)이라 뺀다. */
 const walk = (d: string): string[] => fs.readdirSync(new URL(d, src)).flatMap((f) =>
   f.endsWith(".ts") ? (f.endsWith(".test.ts") ? [] : [`${d}${f}`]) : /^[\w-]+$/.test(f) ? walk(`${d}${f}/`) : []);
-const AR108 = walk("").filter((f) => !f.startsWith("closing/") && f !== "worklog/model.ts");
+const AR108 = walk("").filter((f) => !f.startsWith("closing/") && !["worklog/model.ts", "findScreens.ts"].includes(f));
 
 describe("매출채권 이름 둘", () => {
   it("108 만 세는 화면·보고는 「매출채권」이라 부르지 않는다(외상매출금)", () => {

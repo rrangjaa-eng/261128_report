@@ -17,15 +17,15 @@ const day = toIso;
 /** 연말 어림 표 아래 한 줄 설명(어떤 방법으로 셌는지). */
 export function remainHow(m: ClosingModel): string {
   const r = m.remain, bm = +r.basis.slice(4, 6);
-  if (r.method === "없음") return "한 해가 완료된 장부라 연말 추정은 장부 누계 그대로입니다.";
+  if (r.method === "없음") return "한 해가 완료된 장부라 연말 예상은 장부 누계 그대로입니다.";
   const none = r.noIntranet ? "\n인트라넷 프로젝트 자료가 없어 남은 매출·원가는 넣지 않았습니다(판관비만)." : "";
   const upto = r.to > m.asOf ? `${day(r.to)} 날짜 전표까지` : `${day(r.to)}까지`;
-  if (r.open) return `연말 추정 = 지금까지 장부(${upto}) + 아직 장부에 없는 남은 몫 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.${none}`;
-  return `연말 추정 = 지금까지 장부(${upto}) + 아직 장부에 없는 남은 몫 예상입니다. 남은 판관비는 장부가 다 들어온 마지막 달(${r.sgaFrom && +r.sgaFrom.slice(0, 4) < m.st.year ? `${r.sgaFrom.slice(0, 4)}년 ` : ""}${r.sgaMonth}월) 실제에서 그 뒤 달마다 이미 넣은 것을 뺀 값입니다.${none}`;
+  if (r.open) return `연말 예상 = 지금까지 장부(${upto}) + 아직 장부에 없는 남은 몫 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.${none}`;
+  return `연말 예상 = 지금까지 장부(${upto}) + 아직 장부에 없는 남은 몫 예상입니다. 남은 판관비는 장부가 다 들어온 마지막 달(${r.sgaFrom && +r.sgaFrom.slice(0, 4) < m.st.year ? `${r.sgaFrom.slice(0, 4)}년 ` : ""}${r.sgaMonth}월) 실제에서 그 뒤 달마다 이미 넣은 것을 뺀 값입니다.${none}`;
 }
 
 const WORDS: [string, string][] = [
-  ["연말 추정", "올해가 끝났을 때의 이익과 세금을 미리 산출한 값입니다. 장부에 넣은 것은 그대로 쓰고, 아직 장부에 없는 몫만 예상해 더합니다."],
+  ["연말 예상", "올해가 끝났을 때의 이익과 세금을 미리 산출한 값입니다. 장부에 넣은 것은 그대로 쓰고, 아직 장부에 없는 몫만 예상해 더합니다."],
   ["견적", "인트라넷에 기재된 그 행사의 매출 금액(견적금액, 없으면 사전견적). 부가세를 제외한 금액입니다."],
   ["남은 매출", "견적에서 이미 장부에 매출로 잡힌 금액을 제외한 것. 계산서를 아직 내지 않은 매출입니다. 팀장 승인으로 정산이 끝났거나, 「이 금액으로 끝났음」이라고 답했거나, 모자란 금액이 다른 곳에 이미 잡혔거나 견적이 부가세 포함으로 적힌 프로젝트는 뺍니다."],
   ["지급 요청", "인트라넷 지급요청서 가운데 아직 장부에 없는 것. 부가세를 제외하고 원가로 계산합니다."],
@@ -70,7 +70,7 @@ ${howTable(howRows(
   }),
   r.noDate > 0 && ["넣지 못한 프로젝트", `${cnt(r.noDate)}개`, "행사일이 없음"]))}</details>
 <h4>할 일과 효과</h4>
-<ul class="notes"><li>${sayHtml(`인트라넷 견적금액과 행사일이 맞는지 확인하세요. 견적이 바뀌면 연말 추정 매출이 그만큼 바뀝니다.`)}</li>
+<ul class="notes"><li>${sayHtml(`인트라넷 견적금액과 행사일이 맞는지 확인하세요. 견적이 바뀌면 연말 예상 매출이 그만큼 바뀝니다.`)}</li>
 <li>${sayHtml(`계산서를 더 내지 않을 프로젝트는 <a href="#today/todo">현황의 「계산서 미발행」 줄</a>에서 「${INVOICE_ANSWERS.done}」을 누르세요. 남은 매출에서 빠집니다. 줄은 행사 뒤 ${INVOICE_DAYS}일이 지나면 나옵니다. 「${INVOICE_ANSWERS.more}」이라고 답한 것은 자료 점검의 「직접 정한 것」에서 바꿉니다. 「프로젝트 차이」로 나온 것은 전표 코드나 견적을 고치면 맞춰집니다.`)}</li>
 <li>올해 안에 세금계산서를 내지 않을 행사가 있으면 그만큼 올해 이익과 법인세가 줄어듭니다.</li>
 <li>${sayHtml(`남은 실행가를 다 사용하지 않을 것 같으면 <a href="#closing/vals/remainCost">남은 달 원가</a>를 「지급 요청·선급금만」으로 바꿔 보세요. 지금 차이는 원가 ${wonT(sum((p) => p.budgetLeft ?? 0), "모름")}입니다.`)}</li></ul>
@@ -97,9 +97,9 @@ ${f ? `<tr class="sum"><td>신고서(${y}년분)</td><td class="n">${f.bookPreta
   return `<h3 id="c-compare">예상과 실제 대조</h3>
 ${head}
 ${backTable}
-<h4>${y}년 매월 남긴 연말 추정</h4>
+<h4>${y}년 매월 남긴 연말 예상</h4>
 ${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 추정</th><th class="n">과세표준 추정</th><th class="n">추가 납부세액 추정</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
-<p class="meta">${sayHtml(`이 화면을 열 때마다 그달의 연말 추정을 한 행 남깁니다(동월은 마지막 값). ${actual ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}다음 해 결산에서 「${asIs("작년 신고서")}」 항목에 ${y}년 신고서 값을 반영하면 맨 아래에 붙습니다.`)}</p>
+<p class="meta">${sayHtml(`이 화면을 열 때마다 그달의 연말 예상을 한 행 남깁니다(동월은 마지막 값). ${actual ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}다음 해 결산에서 「${asIs("작년 신고서")}」 항목에 ${y}년 신고서 값을 반영하면 맨 아래에 붙습니다.`)}</p>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>${sayHtml(`차이가 큰 항목은 세무사에게 어떤 조정이 들어갔는지 물어, 해마다 되풀이되는 것이면 알려 주세요. 계산에 반영하면 올해 추정이 그만큼 가까워집니다.`)}</li>
 <li>${sayHtml(`매월 추정이 크게 바뀌면 그달 견적·지급 요청·팀장 승인·계산서 답이 바뀐 것입니다. 「잔여 월 예상」의 프로젝트 표에서 확인하세요.`)}</li></ul>`;
@@ -119,5 +119,5 @@ export function opsHtml(m: ClosingModel): string {
 <p><b>지금까지(1~${m.st.months}월) 이익에서 영업외수익 ${wonT(nonOp, "모름")}을 빼면 세전이익은 ${wonT(m.nowOps.pretax, "모름")}, 세금은 ${wonT(tax(m.nowOps), "모름")}입니다.</b></p>
 <p class="meta">${sayHtml(`사유: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 제외하고 봅니다. 실제 신고와 납부할 세금은 「전체(신고 기준)」입니다. 두 기준은 같은 장부 값과 같은 계산(세무조정·감면·공제)을 쓰고 「+ 영업외수익」 행만 제외했습니다. 영업외비용은 빼지 않았습니다.`)}</p>
 <h4 data-pg-with>지금까지(1~${m.st.months}월): 장부에 결산 때 넣을 비용까지 반영</h4>${table(m.now, m.nowOps)}
-<h4 data-pg-with>연말 추정</h4><p class="meta">${sayHtml(`영업외수익 ${wonT(m.yearEnd.pretax - m.yearEndOps.pretax, "모름")}을 제외하면 연말 추정 세전이익은 ${wonT(m.yearEndOps.pretax, "모름")}, 세금은 ${wonT(tax(m.yearEndOps), "모름")}입니다. 추정하는 방법은 「2. 법인세」 줄과 같습니다.`)}</p>${table(m.yearEnd, m.yearEndOps)}`;
+<h4 data-pg-with>연말 예상</h4><p class="meta">${sayHtml(`영업외수익 ${wonT(m.yearEnd.pretax - m.yearEndOps.pretax, "모름")}을 제외하면 연말 예상 세전이익은 ${wonT(m.yearEndOps.pretax, "모름")}, 세금은 ${wonT(tax(m.yearEndOps), "모름")}입니다. 추정하는 방법은 「법인세 계산서」와 같습니다.`)}</p>${table(m.yearEnd, m.yearEndOps)}`;
 }

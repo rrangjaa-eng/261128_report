@@ -7,7 +7,7 @@ import type { CheckFixes } from "./calc/fixes";
 import { failed } from "./failNote";
 import { pacer } from "./slowly";
 
-/** 무엇이 바뀌었나. data=모은 자료(수집·엑셀 올리기·백업 되살리기), fixes=점검에서 직접 정한 것,
+/** 무엇이 바뀌었나. data=모은 자료(수집·엑셀 업로드·백업 되살리기), fixes=점검에서 직접 정한 것,
  *  settings=최소 보유현금·팀 목표, closing=결산 질문 답, payouts=금요일 출금 체크,
  *  accounts=거래처 계좌(/api/accounts, 지급 화면이 읽고 고침 — 본인 확인표 거래처 잇기 후보(계좌 일치)에 씀),
  *  worklog=업무일지(읽어 오거나 고침 — 경영 살핌 운영 효율 마가 셈),

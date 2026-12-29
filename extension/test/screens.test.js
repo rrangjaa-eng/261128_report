@@ -209,7 +209,7 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(checkCardRows([ok, { ...ok, ty_trade: 6 }])).toContain("카드사 목록이 아닙니다");
     expect(checkCardRows([{ ...ok, ty_trade: 6 }])).toContain("카드사 목록이 아닙니다");
   });
-  it("카드 목록은 「지금 모으기」가 누른 조회만 받는다(위하고에서 직접 조건을 걸어 본 일부 목록이 전체 목록을 덮지 않게)", () => {
+  it("카드 목록은 「자료 수집」가 누른 조회만 받는다(위하고에서 직접 조건을 걸어 본 일부 목록이 전체 목록을 덮지 않게)", () => {
     expect(AUTO_ONLY_SOURCES).toContain("wehago_card");
     expect(AUTO_ONLY_SOURCES).not.toContain("wehago_journal");
   });

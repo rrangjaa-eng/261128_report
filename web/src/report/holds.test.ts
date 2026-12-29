@@ -121,11 +121,11 @@ describe("첫 화면 목록", () => {
     expect(checkBadge([{ status: "unknown", title: "가", detail: "", held: "x" }]).text).toBe("보류 1개");
     expect(checkBadge([{ status: "ok", title: "가", detail: "" }])).toEqual({ text: "", title: "" });
   });
-  it("보류 줄에는 「지금 모으기」 단추가 있다", () => {
+  it("보류 줄에는 「자료 수집」 단추가 있다", () => {
     const { items } = adviceTodos(own(caps(), "20261220"), "2026-12-20");
     const h = items.filter((x) => x.title.startsWith("판단 보류"));
     expect(h).toHaveLength(4);
-    for (const x of h) expect(x.acts[0]).toMatchObject({ label: "지금 모으기", own: { act: "collect" } });
+    for (const x of h) expect(x.acts[0]).toMatchObject({ label: "자료 수집", own: { act: "collect" } });
   });
   it("보류한 점검의 줄은 내지 않지만, 다시 모으기·파일 올리기 줄은 남긴다", () => {
     expect(heldCheck({ held: "x" }, { _seen: "dup:1" })).toBe(true);

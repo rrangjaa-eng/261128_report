@@ -1,6 +1,6 @@
 // 자료 수집이 끝난 뒤 화면에 남기는 것(문제 분석 2026-12-29 8-1·8-10): 못 받은 자료, 끊긴 수집, 새로고침 뒤에도 견줄 직전 자료.
 import { describe, expect, it } from "vitest";
-import { afterRun, baselineOf, groupMiss, idleRun, readBaseline, wasCut } from "./collectRun";
+import { afterRun, baselineOf, groupMiss, idleRun, readBaseline, sameParts, wasCut } from "./collectRun";
 import type { RunStatus } from "./view";
 
 const T1 = "2026-12-29T00:30:00.000Z", T2 = "2026-12-29T01:00:00.000Z";
@@ -33,5 +33,16 @@ describe("모으기 직전 자료", () => {
     expect(afterRun(b, st({ finishedAt: "2026-12-29T00:00:00.000Z" }))).toBe(false);
     expect(afterRun(b, st({ finishedAt: "" }))).toBe(false);
     expect(afterRun(null, st())).toBe(false);
+  });
+});
+
+describe("직전 자료를 새로 둘 때(매시간 자동 수집: 사이트를 열지 않은 동안 받은 것도 견주게 늘 둔다)", () => {
+  const cap = (at: string, k = "2026") => ({ label: "분개장", parts: { [k]: { at, rows: [] } } });
+  it("조각마다 받은 때가 모두 같으면 같은 자료", () => expect(sameParts({ a: cap(T1) }, { a: cap(T1) })).toBe(true));
+  it("늦게 받은 조각, 새 조각, 새 자료가 있으면 다른 자료", () => {
+    expect(sameParts({ a: cap(T1) }, { a: cap(T2) })).toBe(false);
+    expect(sameParts({ a: cap(T1) }, { a: cap(T1, "2025") })).toBe(false);
+    expect(sameParts({ a: cap(T1) }, { a: cap(T1), b: cap(T1) })).toBe(false);
+    expect(sameParts({ a: cap(T1), b: cap(T1) }, { a: cap(T1) })).toBe(false);
   });
 });

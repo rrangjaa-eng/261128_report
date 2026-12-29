@@ -156,6 +156,7 @@ jobs:
           NUM=$(echo "${{ vars.GCP_WIF_PROVIDER }}" | sed -E 's#^projects/([0-9]+)/.*#\1#')
           gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
             --no-allow-unauthenticated --iap \
+            --memory 1Gi \
             --labels "commit=${{ github.sha }}" \
             --set-env-vars "^##^ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }}##IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE##LAW_OC=${{ secrets.LAW_OC }}##DATA_BUCKET=$PROJECT-data" \
             --quiet

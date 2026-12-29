@@ -59,8 +59,8 @@
 .rck tr[data-ck]:hover td { background: var(--hover, transparent); }
 .rck tr.nd, .rck tr.nd:hover td { background: var(--mark); }
 /* 자금 4주 표: 합계 줄·4주 합 연한 바탕, 확인할 줄 연노랑, 최소 보유현금보다 적은 칸 붉은 글자 */
-.csh > :is(tbody, tfoot) > tr.sum > td:not(.wy), .csh .tot { background: var(--head); }
-.csh > :is(tbody, tfoot) > tr.csh-x:hover > td { background: var(--hover, transparent); }
+.csh > :is(tbody, tfoot) > tr.sum:not(.nd) > td:not(.wy), .csh > :is(tbody, tfoot) > tr:not(.nd) > .tot, .csh > thead .tot { background: var(--head); }
+.csh > :is(tbody, tfoot) > tr.csh-x:hover:not(.nd) > td { background: var(--hover, transparent); }
 .csh > :is(tbody, tfoot) > tr.nd > td, .csh > :is(tbody, tfoot) > tr.nd:hover > td { background: var(--mark); }
 .csh td.is-low { color: var(--bad); }
 @media (max-width: 860px) { .csh > :is(tbody, tfoot) > tr.sum { background: var(--head); } .csh > :is(tbody, tfoot) > tr.nd { background: var(--mark); } .csh > :is(tbody, tfoot) > tr:not(.xr) > td:nth-child(n) { background: none; } }

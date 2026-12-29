@@ -24,7 +24,7 @@ export const idleRun = (st: RunStatus, justEnded: boolean): RunStatus =>
 /** 모으는 중이었는데 끝난 때도 단계도 없이 멈춰 있다 = 크롬이 확장을 다시 시작했다(결과를 남기지 않는 0.11.46까지). */
 export const wasCut = (wasRunning: boolean, st: RunStatus): boolean => wasRunning && !st.running && !st.finishedAt && !st.steps.length;
 
-/** 모으기 직전의 자료와 불일치. 수집이 끝나 견줄 때까지 이 브라우저에 둔다. */
+/** 모으기 직전의 자료와 불일치. 늘 이 브라우저에 둔다: 매시간 자동 수집은 사이트를 열지 않은 동안에도 끝나므로, 마지막으로 본 자료를 두어야 견줄 수 있다. startedAt = 그 자료를 읽은 때. */
 export const COLLECT_BEFORE = "collectBefore";
 export interface Baseline { startedAt: string; before: Captures; fails: string[] }
 export const baselineOf = (startedAt: string, before: Captures, fails: ReadonlySet<string>): Baseline => ({ startedAt, before, fails: [...fails] });
@@ -34,3 +34,8 @@ export function readBaseline(v: unknown): Baseline | null {
 }
 /** 직전 자료를 남긴 그 수집이 끝났나. 시각은 같은 컴퓨터(사이트와 확장)의 것이다. */
 export const afterRun = (b: Baseline | null, st: RunStatus): boolean => !!b && !st.running && !!st.finishedAt && Date.parse(st.finishedAt) >= Date.parse(b.startedAt);
+/** 두 자료의 조각이 모두 같은 때 받은 것인가(같으면 직전 자료를 다시 쓰지 않는다). */
+export function sameParts(a: Captures, b: Captures): boolean {
+  const sig = (c: Captures) => Object.entries(c).flatMap(([k, x]) => Object.entries(x.parts).map(([p, v]) => `${k}/${p}/${v.at}`)).sort().join("|");
+  return sig(a) === sig(b);
+}

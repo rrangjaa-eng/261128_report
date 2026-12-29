@@ -10,7 +10,7 @@
     "e2e": "npm run e2e:screen && npm run e2e:text && npm run e2e:flow",
     "e2e:screen": "node e2e/run.mjs",
     "e2e:text": "node e2e/longtext.mjs",
-    "e2e:flow": "node e2e/submission.mjs && node e2e/who.mjs && node e2e/concurrent.mjs && node e2e/two-tabs.mjs && node e2e/cross-device.mjs && node e2e/other-pc.mjs && node e2e/settings-backup.mjs && node e2e/reconnect.mjs && node e2e/intranet-pages.mjs && node e2e/collect-run.mjs"
+    "e2e:flow": "node e2e/submission.mjs && node e2e/who.mjs && node e2e/move.mjs && node e2e/concurrent.mjs && node e2e/two-tabs.mjs && node e2e/cross-device.mjs && node e2e/other-pc.mjs && node e2e/settings-backup.mjs && node e2e/reconnect.mjs && node e2e/intranet-pages.mjs && node e2e/collect-run.mjs"
   },
   "dependencies": {
     "jose": "6.2.18",

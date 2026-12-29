@@ -13,7 +13,7 @@ export const SETTINGS_KEYS = {
   "closing-rules": "세법 기준 확인 값",
   "closing-articles": "조문별 확인한 글(바뀌었는지 견주는 기준)",
   "closing-lawwatch": "세법 조문 확인 기록",
-  "closing-estlog": "매월 남긴 법인세 연말 추정",
+  "closing-estlog": "매월 남긴 법인세 연말 예상",
   "closing-budget": "확정한 연간 예산",
   reportHistory: "대표 보고 비교 기록(예상과 실제 비교)",
   forecastLog: "수집 때마다 남긴 4주 예상 잔액(예상 정확도 표)",
@@ -26,7 +26,7 @@ export const SETTINGS_KEYS = {
 /** 백업에 싣지 않고 이 기기에만 두는 열쇠와 까닭. 새 열쇠는 위 목록이나 여기 가운데 하나에 꼭 적는다(keys.test.ts). */
 export const DEVICE_KEYS = {
   lastCollectDiff: "이 브라우저의 마지막 수집 전후 비교(다시 수집하면 새로 만듦)",
-  collectBefore: "자료 수집을 누르기 직전의 자료(끝나면 견주고 비움. 자료 자체는 백업에 따로 들어감)",
+  collectBefore: "마지막으로 본 자료(다음 수집이 끝나면 견주고 새것으로 바꿈. 자료 자체는 백업에 따로 들어감)",
   worklogUnsent: "서버에 못 보낸 일지(다음에 열 때 업무일지 서버로 보내고 지움)",
   worklogUnsentUnreadable: "모양이 이상해 읽지 못한 안 보낸 일지(옮겨 둠)",
   backupTimes: "이 PC에서 백업 파일을 받은 때와 되돌린 때(이 브라우저의 일이라 되돌릴 값이 아님)",

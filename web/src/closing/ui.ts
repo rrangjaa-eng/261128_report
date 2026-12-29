@@ -20,7 +20,7 @@ import { taxStatus, setTaxConfirmation, type TaxDue } from "./schedule";
 import { buildTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, fetchDelegated, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, proofsOf, storeYears, tablesUnchecked, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
-import { BUDGET_KEY, confirmBudget, readBudgetStore } from "./teambudget";
+import { BUDGET_KEY, confirmAsk, confirmBudget, readBudgetStore } from "./teambudget";
 import { creditLaws, creditLawMissing, setCreditLaw } from "./creditlaw";
 import { foundedOf } from "./credits";
 import { lawModel, readRuleInput, wireLaw } from "./lawview";
@@ -253,7 +253,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const opened = all().filter((d) => !d.dataset.key).map((d) => d.open);
     drawing = true;
     try { el.innerHTML = sheet.fresh(); } finally { drawing = false; }
-    // 한 줄 안에서 갈라 보는 것(계산·남은 달 예상…, 항목별 연말 추정 | 지금까지)은 작은 탭으로. 안쪽 탭부터 묶어야 바깥 탭이 통째로 옮긴다.
+    // 한 줄 안에서 갈라 보는 것(계산·남은 달 예상…, 항목별 연말 예상 | 지금까지)은 작은 탭으로. 안쪽 탭부터 묶어야 바깥 탭이 통째로 옮긴다.
     el.querySelectorAll<HTMLElement>(".tb-scope").forEach((box) => {
       const gs = Array.from(box.querySelectorAll<HTMLElement>(":scope > .grp"));
       gs.forEach((g, i) => { g.dataset.g = String(i); });
@@ -365,7 +365,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
     if (t.closest("[data-budget-confirm]") && model) {
       try {
-        const plan = model.plan;
+        const plan = model.plan, ask = confirmAsk(plan);
+        if (ask && !confirm(ask)) return;
         await updateStored(backend, BUDGET_KEY, readBudgetStore, (all) => ({ ...all, [String(plan.year)]: confirmBudget(plan, today) })); // 못 읽으면 덮어쓰지 않고 아래 catch 로
         await redraw();
       } catch { const s = el.querySelector<HTMLElement>("[data-budget-msg]"); if (s) s.textContent = "이 브라우저에 저장하지 못했습니다."; }

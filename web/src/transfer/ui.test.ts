@@ -33,7 +33,7 @@ describe("대량이체 화면: 표 한 장(사용자 승인 2026-12-26)", () => 
     const h = renderTransfer(base());
     expect(rowOf(h, "a")).not.toMatch(/class="[^"]*\bnd\b/);
     expect(rowOf(h, "b")).toMatch(/class="[^"]*\bnd\b.*거래처코드가 없습니다/s);
-    expect(rowOf(h, "c")).toMatch(/저장된 계좌가 없습니다.*data-act="add" data-key="202"/s);
+    expect(rowOf(h, "c")).toMatch(/거래처 계좌가 없습니다.*data-act="add" data-key="202"/s);
     expect(h).toMatch(/파일에 못 넣는 것<\/button><\/td><td class="wy">2건, 800원/);
     expect(h).toContain("확인할 것 2가지가 남았습니다");
   });
@@ -112,9 +112,9 @@ describe("대량이체 화면: 표 한 장(사용자 승인 2026-12-26)", () => 
     expect(evenParts(1000, 3)).toEqual([334, 333, 333]);
     expect(evenParts(900, 2)).toEqual([450, 450]);
   });
-  it("저장된 계좌는 옆 단추로: 거래처마다 은행·예금주·마지막 이체·고치기·지우기, 더하기와 예전 파일 가져오기", () => {
+  it("거래처 계좌는 옆 단추로: 거래처마다 은행·예금주·마지막 이체·고치기·지우기, 더하기와 예전 파일 가져오기", () => {
     const h = renderTransfer(base());
-    expect(h).toContain("저장된 계좌 1곳");
+    expect(h).toContain("거래처 계좌 1곳");
     expect(h).toContain('data-ft="pay-accounts"');
     expect(h).toMatch(/data-act="new"[^>]*>계좌 더하기/);
     expect(renderTransfer(base({ accounts: emptyAccounts() }))).toContain("예전 거래처계좌.csv 한 번 가져오기");
@@ -185,7 +185,7 @@ describe("계좌 확인 필요 표시(2026-12-16)", () => {
     expect(rowOf(h, "a")).toMatch(/\bnd\b.*계좌를 확인해 주세요.*12\.10 바뀐 계좌 · 다른 거래처와 같은 계좌: 가상새곳\(202\)/s);
     expect(h).not.toContain("100000000001");
   });
-  it("저장된 계좌의 그 행에도 같은 표시, 30일 지나면 바뀐 계좌 표시는 사라짐", () => {
+  it("거래처 계좌의 그 행에도 같은 표시, 30일 지나면 바뀐 계좌 표시는 사라짐", () => {
     const h = renderTransfer(base({ accounts: twin, now: "2027-02-01T00:00:00.000Z" }));
     expect(accRow(h, "202")).toContain("다른 거래처와 같은 계좌: 가상무대(101)");
     expect(h).not.toContain("바뀐 계좌");

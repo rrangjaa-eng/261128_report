@@ -19,6 +19,8 @@ import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
 import type { OldPayAnswer } from "./oldaccrual";
 import type { InvoiceAnswer } from "./unbilled";
+import { josa } from "./str";
+import { cnt } from "./money";
 import { isObj } from "../../../server/worklog.mjs";
 
 export const FIXES_KEY = "checkFixes";
@@ -96,6 +98,21 @@ export function setFix<K extends FixKind>(f: CheckFixes, kind: K, key: string, v
   const next = { ...f[kind] } as Record<string, unknown>;
   if (value === null) delete next[key]; else next[key] = value;
   return { ...f, [kind]: next };
+}
+
+/** 한 번에 저장한 것 한 건(value 가 null 이면 지운 것). */
+export type FixSet = { [K in FixKind]: { kind: K; key: string; value: CheckFixes[K][string] | null } }[FixKind];
+/** 방금 저장한 것(mine)을 그 앞(was)의 값으로 돌린다(알림의 「되돌리기」, 문제 분석 7-4). 그사이 다른 창이 다시 정한 것은 건드리지 않는다.
+ *  내가 쓴 값인지는 적은 때(at)로 견준다: 저장 뒤 stampSeen 이 확인함에 금액을 덧붙인다. */
+export function takeBack(f: CheckFixes, was: CheckFixes, mine: FixSet[]): CheckFixes {
+  return mine.reduce((g, x) => (g[x.kind][x.key]?.at === x.value?.at ? setFix(g, x.kind, x.key, was[x.kind][x.key] ?? null) : g), f);
+}
+/** 저장한 뒤 한 줄로 알리는 말. title = 그 건의 이름(모르면 빈 글). */
+export function fixSaid(list: FixSet[], title: (kind: FixKind, key: string) => string): string {
+  const x = list[0]!, one = list.length === 1 ? title(x.kind, x.key) : "", t = one && `「${one}」`;
+  if (x.kind === "seen" && x.value) return `${t ? `${t}${josa(one, "을", "를")}` : list.length > 1 ? `${cnt(list.length)}건을` : "이 건을"} 확인함으로 저장했습니다.`;
+  const name = x.kind === "seen" ? "확인함" : FIX_NAMES[x.kind].name;
+  return `${t ? `${t} ` : ""}${name}${josa(name, "을", "를")} ${x.value ? "저장했습니다" : "지웠습니다"}.`;
 }
 
 const CODE = /^\s*\[([^\]]+)\]\s*/;

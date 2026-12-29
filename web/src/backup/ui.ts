@@ -1,4 +1,4 @@
-// 백업·복원. 화면은 upload/ui.ts(자료 › 엑셀 올리기·백업). 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
+// 백업·복원. 화면은 upload/ui.ts(자료 › 엑셀 업로드·백업). 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
 import { downloadFile } from "../download";
 import { changeStored, makeStore, type Backend, type Captures } from "../localstore";
 import { readBackupSnapshot } from "./snapshot";
@@ -131,6 +131,8 @@ export async function saveBackupFile(d: BackupDeps, say: Say): Promise<boolean> 
   } catch (e) { say(`백업하지 못했습니다: ${(e as Error).message}`); return false; }
 }
 
+/** 되돌린 확장 자료는 다음 수집이 새로 받은 것으로 바꾼다. */
+const HOURLY = "위하고·인트라넷 자료는 다음에 수집할 때 새로 받은 것으로 바뀝니다. 되돌린 자료를 그대로 두고 보려면 자료 화면 맨 위 줄에서 「자동 수집」을 꺼 두세요.";
 /** 고른 백업 파일로 되돌린다. 무엇이 들었는지 보여 주고 먼저 묻는다. 되돌렸으면 true. */
 export async function restoreBackupFile(f: { text(): Promise<string> }, d: BackupDeps, say: Say, sure: (t: string) => boolean = (t) => confirm(t)): Promise<boolean> {
   try {
@@ -141,8 +143,8 @@ export async function restoreBackupFile(f: { text(): Promise<string> }, d: Backu
     if (!sure(`지금 자료를 이 백업(${made} 만듦)으로 바꿉니다.\n\n${lines.join("\n")}`)) { say("되돌리지 않았습니다."); return false; }
     const done = await restoreBackup(r.backup, d);
     say(linesOf({
-      restored: "백업에서 되살렸습니다.",
-      notInBackup: linesOf("백업을 복원했습니다.", "이 백업에 없는 확장 자료는 그대로 두었습니다."),
+      restored: linesOf("백업에서 되살렸습니다.", HOURLY),
+      notInBackup: linesOf("백업을 복원했습니다.", "이 백업에 없는 확장 자료는 그대로 두었습니다.", HOURLY),
       unreachable: linesOf("확장 자료 외의 백업 내용을 되살렸습니다.", "확장 프로그램이 없어 확장 자료는 되살리지 못했습니다."),
     }[done.extension], worklogText(done.worklog)), lines);
     return true;

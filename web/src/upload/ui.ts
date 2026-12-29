@@ -1,4 +1,4 @@
-// 엑셀 올리기(비상용): 확장 없이 손으로 내려받은 엑셀과 예전 인트라넷 CSV 를 읽어 저장한다.
+// 엑셀 업로드(비상용): 확장 없이 손으로 내려받은 엑셀과 예전 인트라넷 CSV 를 읽어 저장한다.
 // 올린 자료는 확장 자료와 함께 본인 버킷 백업에 들어간다(main.ts saveToCloud).
 import { indexedDbBackend, makeStore, readNoted, updateStored } from "../localstore";
 import { BACKUP_TIMES, readBackupTimes } from "../backup/settings";
@@ -46,7 +46,7 @@ export function takeDrop(el: HTMLElement, take: (files: File[]) => unknown, area
 }
 
 export const VIEW_ONLY = "읽기 전용 보기라 올리지 않았습니다. 수집 확장이 있는 PC에서 올리세요.";
-/** 받은 자료 쪽 끌어 놓기 칸(2026-12-01 시안): 엑셀 올리기와 같은 길(uploadFiles)로 저장한다. */
+/** 받은 자료 쪽 끌어 놓기 칸(2026-12-01 시안): 엑셀 업로드와 같은 길(uploadFiles)로 저장한다. */
 export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = makeStore(indexedDbBackend()), readOnly: () => boolean = () => false): void {
   const input = el.querySelector<HTMLInputElement>("input[type=file]"), msg = el.querySelector<HTMLElement>(".drop-msg");
   async function take(files: File[]) {
@@ -66,7 +66,7 @@ type Deps = BackupDeps & { /** 자료가 바뀜(올리기·지우기·되돌리�
 /** 고른 기록과 지금 값의 다른 곳. null = 기록을 못 읽음, "wait" = 화면이 아직 자료를 읽는 중이라 이름을 붙일 수 없음. apply = 고른 것만 그때 값으로("moved" = 견준 뒤 지금 값이 바뀌어 바꾸지 않음). */
 export interface Compared { rows: CompareRow[]; apply(picked: CompareRow[]): Promise<MergeResult | "moved"> }
 
-/** 자료 › 엑셀 올리기·백업(#data/upload). 결과 글과 파일 고르기는 표 밖에 두어 표를 다시 그려도 남는다. */
+/** 자료 › 엑셀 업로드·백업(#data/upload). 결과 글과 파일 고르기는 표 밖에 두어 표를 다시 그려도 남는다. */
 export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   root.innerHTML = `<div class="up-say" role="status"><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup");

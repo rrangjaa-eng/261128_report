@@ -9,7 +9,7 @@ const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const col = (i: number) => String.fromCharCode(65 + i);   // 칸은 많아야 4 + 12 = 16(P)
 
 // 스타일 번호(cellXfs 순서)
-const S = { text: 1, num: 2, pct: 3, head: 4, gText: 5, gNum: 6, gPct: 7, title: 8, vText: 9, vPct: 10, center: 11 } as const;
+export const S = { text: 1, num: 2, pct: 3, head: 4, gText: 5, gNum: 6, gPct: 7, title: 8, vText: 9, vPct: 10, center: 11 } as const;
 const STYLES = `${X}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>
 <fonts count="2"><font><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/></font></fonts>
@@ -31,7 +31,7 @@ const STYLES = `${X}<styleSheet xmlns="http://schemas.openxmlformats.org/spreads
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 </cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
-type Cell = { v: string | number | null; s: number };
+export type Cell = { v: string | number | null; s: number };
 
 export interface XlsxOpt { deptLabel: string; hideSalary: boolean }
 
@@ -85,19 +85,22 @@ export function costSheet(t: CostTable, o: XlsxOpt): { rows: Cell[][]; merges: s
 
 export function costXlsx(t: CostTable, o: XlsxOpt): Uint8Array {
   const { rows, merges } = costSheet(t, o);
+  return bookXlsx("비용표", rows, [22, 18, 15, 8, ...t.months.map(() => 13)], merges);
+}
+/** 시트 하나짜리 엑셀(숫자 칸·합친 칸·칸 너비, A4 가로 한 쪽 너비로 인쇄). 비용표와 「엑셀로 받기」(sheetXlsx.ts)가 함께 쓴다. */
+export function bookXlsx(name: string, rows: readonly Cell[][], widths: readonly number[], merges: readonly string[] = []): Uint8Array {
   const body = rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => {
     const ref = `${col(j)}${i + 1}`;
     if (c.v === null || c.v === "") return `<c r="${ref}" s="${c.s}"/>`;
     if (typeof c.v === "number") return `<c r="${ref}" s="${c.s}"><v>${c.v}</v></c>`;
     return `<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${esc(c.v)}</t></is></c>`;
   }).join("")}</row>`).join("");
-  const nm = t.months.length;
-  const cols = `<cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="15" customWidth="1"/><col min="4" max="4" width="8" customWidth="1"/><col min="5" max="${4 + nm}" width="13" customWidth="1"/></cols>`;
+  const cols = `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`;
   const mc = merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
   return zipStore([
     ["[Content_Types].xml", `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
     ["_rels/.rels", `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", `${X}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="비용표" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ["xl/workbook.xml", `${X}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${esc(name)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ["xl/_rels/workbook.xml.rels", `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", STYLES],
     ["xl/worksheets/sheet1.xml", `${X}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${cols}<sheetData>${body}</sheetData>${mc}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`],

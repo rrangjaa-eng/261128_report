@@ -118,7 +118,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const facts: Fact[] = [];
   const keep = a.retire === "있음" ? a.retireAmt ?? 0 : 0;
   const limit = Math.max(i.limit - keep, 0);
-  facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 추정" : "결산 전표 기준" });
+  facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 예상" : "결산 전표 기준" });
   facts.push({ label: `배당 한도(이익준비금 적립분${keep ? "·퇴직금 유보" : ""} 차감)`, amount: limit });
   facts.push({ label: `현금·예금 잔액(${iso(n.date)}, 장부)`, amount: n.balance, note: n.deposit ? `정기예금·적금 ${wonT(n.deposit)}은 넣지 않음` : undefined });
   const minus: { label: string; amount: number }[] = [];

@@ -5,7 +5,7 @@ import { CREDIT_QUESTIONS } from "./credits";
 import { closingDocs } from "./docs";
 import { DIV_QUESTIONS } from "./divadvice";
 import { PRIOR_FIELDS } from "./oldinput";
-import { closingValues, findValues, setValue, addHolder, dropHolder, valuesDiff, missingAmount } from "./values";
+import { closingValues, findValues, oddValue, setValue, addHolder, dropHolder, valuesDiff, missingAmount } from "./values";
 import { valuesHtml, valuesTools } from "./valuesview";
 import type { Captures } from "../localstore";
 
@@ -166,6 +166,7 @@ describe("값 파일의 전과 후", () => {
 
 describe("화면", () => {
   const h = valuesTools() + valuesHtml(vs, {});
+  expect(h).toMatch(/<tr class="val no-print" data-in="shareholders"/);   // 「주주 더하기」 줄은 종이에 없다
   it("값마다 고치는 칸이 하나 있고, 많은 묶음은 접힌 한 줄로 시작한다", () => {
     for (const v of vs) expect(h.split(`data-v="${v.key}"`).length - 1, v.key).toBe(1);
     expect(h).toMatch(/<tr[^>]*data-v="founded"[^>]* hidden/);
@@ -179,4 +180,29 @@ describe("화면", () => {
     expect(x).toMatch(/<tr class="[^"]*hit[^"]*" data-v="founded"(?![^>]* hidden)/);
   });
   it("파일 올리는 단추는 하나뿐이다", () => { expect(h.split("data-csv-open").length - 1).toBe(1); });
+});
+
+describe("있을 법하지 않은 값은 그 칸 옆에서 되묻는다(문제 분석 6-2)", () => {
+  const odd = (k: string, v: string | number) => oddValue(k, String(v), 2026);
+  it("음수·다른 단위·다른 해를 되묻는다", () => {
+    expect(odd("carryLoss", -5_000_000)).toContain("음수");
+    expect(odd("dv_netIncome", 350)).toContain("350원");
+    expect(odd("bg_growth", 0.1)).toContain("0.1%");
+    expect(odd("bg_g_1", 1000)).toContain("1,000%");
+    expect(odd("dv_meet", "2026-03-31")).toContain("2027년");
+    expect(odd("dv_pay", "2026-04-30")).toContain("2027년");
+    expect(odd("sh_a_share", -50)).toContain("0%와 100%");
+    expect(odd("sh_a_share", 150)).toContain("0%와 100%");
+    expect(odd("bg_hm_1", 13)).toContain("1월부터 12월");
+  });
+  it("있을 만한 값·빈 칸·고르는 값은 묻지 않는다", () => {
+    for (const [k, v] of [["carryLoss", 0], ["dv_netIncome", -30_000_000], ["bg_growth", -5], ["bg_raise", 3.5], ["bg_raise", 0.9], ["bg_inflation", 0.5], ["dv_meet", "2027-03-31"], ["dv_pay", "2027-04-30"], ["sh_a_share", 1], ["sh_a_other", -1_000_000], ["cr_lastOpm", -3.2], ["pr_heads", 21.5], ["dv_big", "있음"], ["carryLoss", ""]] as const) expect([k, odd(k, v)]).toEqual([k, ""]);
+  });
+  it("표에서 그 줄 옆에 보이고, 접힌 묶음에도 몇 개인지 적는다", () => {
+    const B = { ...A, carryLoss: -5, sh_0_share: -50, bg_growth: 0.1 } as unknown as ClosingAnswers, b = buildClosing(caps, B, "20261130")!, xs = closingValues(b, B as never);
+    expect(xs.filter((v) => v.odd).map((v) => v.key).sort()).toEqual(["bg_growth", "carryLoss", "sh_0_share"]);
+    const h = valuesHtml(xs);
+    expect(h).toMatch(/<tr class="val nd" data-v="carryLoss">.*?음수/s);
+    expect(h).toMatch(/data-fold="budget".*?1개 확인해 주세요/s);
+  });
 });

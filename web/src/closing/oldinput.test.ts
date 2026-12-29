@@ -17,10 +17,16 @@ describe("예전 프로그램 파일", () => {
     expect(corpTaxCsvAnswers(TAX, 2028).answers).toEqual({});
   });
   it("주주: 회사 급여 '예'는 사원을 고르게 비워 둔다", () => {
-    const r = shareholderCsvAnswers("이름,지분율,미성년자,회사급여,다른금융소득,그밖소득\n가,50,아니오,예,,\n나,0.5,예,아니오,100,\n");
+    const r = shareholderCsvAnswers("이름,지분율,미성년자,회사급여,다른금융소득,그밖소득\n가,50,아니오,예,,\n나,50,예,아니오,100,\n");
     const ids = shareholderRows(r.answers), named = Object.fromEntries(Object.entries(r.answers).map(([k, v]) => [k.replace(/^sh_([^_]+)_/, (_, i) => `sh_${ids.indexOf(i)}_`), v]));
     expect(named).toEqual({ sh_0_name: "가", sh_0_share: 50, sh_0_minor: "아니오", sh_1_name: "나", sh_1_share: 50, sh_1_minor: "예", sh_1_wage: "받지 않음", sh_1_fin: 100 });
     expect(r.note).toContain("1명은 사원 목록에서");
+  });
+  it("지분율의 단위는 파일 전체로 정한다: 1%를 100%로 읽지 않는다(6-5)", () => {
+    const shares = (t: string) => Object.entries(shareholderCsvAnswers(`이름,지분율\n${t}`).answers).filter(([k]) => k.endsWith("_share")).map(([, v]) => v);
+    expect(shares("가,98.5\n나,1\n다,0.5\n")).toEqual([98.5, 1, 0.5]);
+    expect(shares("가,0.6\n나,0.39\n다,0.01\n")).toEqual([60, 39, 1]);
+    expect(shares("가,60%\n나,40%\n")).toEqual([60, 40]);
   });
   it("같은 주주.csv 를 두 기기에서 가져와도 줄 이름이 같아 합쳐도 두 벌이 되지 않는다. 줄 차례는 파일 차례", () => {
     const text = "이름,지분율\n나,50\n가,30\n가,20\n", a = shareholderCsvAnswers(text).answers;

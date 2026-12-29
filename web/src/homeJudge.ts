@@ -52,7 +52,7 @@ export function checkItem(c: Check, r: Row, kind: string, have: ReadonlySet<stri
   const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
   const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [], here = `#own/${chkRef(c.title)}`;
   if (fx && isFixKind(kind)) acts.push({ label: FIX_NAMES[kind].act, fix: fx });
-  if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" } });
+  if (r._collect) acts.push({ label: "자료 수집", own: { act: "collect", key: "" } });
   if (r._upload) acts.push({ label: "파일 업로드", hash: here, now: true });
   if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
   else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });

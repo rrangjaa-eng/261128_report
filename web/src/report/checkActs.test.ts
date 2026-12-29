@@ -79,7 +79,7 @@ describe("점검 줄 확인함(사용자 2026-12-02 「점검을 했으면 처�
     expect(r._sig).toBe("x");
     expect(labels[String(r._seen)]).toBe("점검 「장부 매출·원가 줄 → 프로젝트 코드」");
   });
-  it("다시 모으면 풀리는 점검: 지금 점검 이름(수집 행 수·빠진 행)에 [지금 모으기]", () => {
+  it("다시 모으면 풀리는 점검: 지금 점검 이름(수집 행 수·빠진 행)에 [자료 수집]", () => {
     expect(isCollectCheck("수집 행 수")).toBe(true);
     expect(isCollectCheck("빠진 행 · 인트라넷 지급 요청")).toBe(true);
     expect(isCollectCheck("분개장 최신 여부")).toBe(true);

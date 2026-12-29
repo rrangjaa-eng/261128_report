@@ -1,7 +1,8 @@
 // 현황 「그 밖의 할 일」 표 한 장(승인 목업 2026-12-27 KST): 이번 주 안에(노란 줄) · 천천히 해도 되는 것.
 import { describe, expect, it } from "vitest";
 import type { TodayItem } from "./today";
-import { cellActs, renderTodo, soon, sortTodo } from "./todoSheet";
+import { cellActs, renderTodo, soon, sortTodo, todoKind } from "./todoSheet";
+import { groupOpen, openOnly } from "./report/filterTable";
 import { TODO_LABEL } from "./report/checkActs";
 
 const t = "2026-12-01";   // 화요일
@@ -26,7 +27,7 @@ describe("그 밖의 할 일", () => {
   });
   it("제목에 남은 가지 수, 한 줄에 이번 주 안에 할 일 수와 오늘 끝낸 일", () => {
     const h = draw([it1({ id: "a", due: "2026-11-28" }), it1({ id: "b", level: "확인" })], 2);
-    expect(h).toContain("<h2>그 밖에 남은 일 2가지</h2>");
+    expect(h).toContain("<h2>그 밖의 할 일 2가지</h2>");
     expect(h).toContain("이번 주 안에 할 일 1가지가 노란 줄입니다. 오늘 끝낸 일은 2건입니다.");
     expect(draw([it1({ level: "확인" })])).toContain("이번 주 안에 꼭 할 일은 없습니다.");
     expect(draw([])).toContain("지금 확인할 것이 없습니다.");
@@ -38,6 +39,13 @@ describe("그 밖의 할 일", () => {
     expect(a).toContain("11/28(토) 지남"); expect(a).toContain("is-low"); expect(a).toContain("<small>내 할 일</small>");
     expect(a).toContain("일지의 다음 할 일"); expect(b).toContain("12/10(목)"); expect(b).toContain("1,234,567");
     expect(trOf(draw([it1({ due: t })]), "a")).toContain("오늘");
+  });
+  it("기한이 없는 줄은 빈칸 대신 「기한 없음」, 급한 묶음에 든 까닭도 적는다. 종류는 이름보다 먼저 보인다", () => {
+    const h = draw([it1({ id: "w", level: "주의", title: "아주 긴 이름" }), it1({ id: "c", level: "확인" })]);
+    expect(trOf(h, "w")).toMatch(/data-l="언제까지"[^>]*>기한 없음<small>먼저 볼 것<\/small>/);
+    expect(trOf(h, "c")).toMatch(/data-l="언제까지"[^>]*>기한 없음</);
+    expect(trOf(h, "w").indexOf("<small>점검</small>")).toBeLessThan(trOf(h, "w").indexOf(">아주 긴 이름") + 1 || Infinity);
+    expect(h).toContain("기한은 없지만 먼저 볼 것 1가지");
   });
   it("언제까지로 묶고, 종류로도 묶어 볼 수 있다(예전 묶음 순서 그대로)", () => {
     const h = draw([it1({ level: "주의" }), it1({ id: "b", kind: "손익·프로젝트", grp: "프로젝트 차이", level: "확인" })]);
@@ -72,4 +80,13 @@ describe("그 밖의 할 일", () => {
     const h = draw([it1({ id: 'fix-trades|"<x>', title: "<b>" })]);
     expect(h).not.toContain("<x>"); expect(h).toContain("&lt;b&gt;");
   });
+});
+
+it("종류를 정해 온 주소(#today/todo/invoice)는 종류로 묶고 그 묶음만 편다(문제 분석 7-2)", () => {
+  expect(todoKind("#today/todo/invoice")).toBe("1|계산서 미발행");
+  for (const h of ["#today/todo", "#today/todo/x", "#today", "#own/invoice"]) expect(todoKind(h)).toBeNull();
+  const s = { k: "all", q: "가", g: "", sort: "", dir: 1 as const, more: 15 }, names = ["0|프로젝트 차이", "1|계산서 미발행"];
+  openOnly(s, "kind", names[1]!);
+  expect(s).toMatchObject({ by: "kind", q: "" });
+  expect(names.map((n) => groupOpen(s, { k: "all" }, names, n))).toEqual([false, true]);
 });

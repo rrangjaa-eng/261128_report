@@ -46,7 +46,7 @@ export interface CostTable {
 
 /** 원가(5·6·7xx) = 행사비용, 나머지(8xx 판관비, 9xx 영업외) = 경비. */
 export const groupKeyOf = (code: string): GroupKey => (isCostCode(code) ? "cost" : "exp");
-/** 급여 계정(801~806): 공유용 엑셀에서 달별 칸을 숨긴다(첨부 양식 「개별내역 공개 불가」). */
+/** 급여 계정(801~806·808): 공유용 엑셀에서 달별 칸을 숨긴다(첨부 양식 「개별내역 공개 불가」). */
 export const isSalary = (code: string) => inAny(code, SALARY);
 
 /** 보이는 이름: 끝의 (도)·(판) 표시는 묶음이 이미 말해 주므로 뺀다. */
@@ -227,7 +227,7 @@ export function costSavings(c: CostPair) {
 
 /** 경영 살핌 ⑤ 고정·변동: 손익분기(calc/breakeven.ts)와 같은 규칙 — 고정비 = 판관비 전부, 변동비 = 원가, 영업외비용은 따로.
  *  비용표 한 벌(costPair)의 계정 묶음 값을 구분별로 모으기만 한다(장부를 다시 읽지 않음). salesNow = costSavings 가 낸 그 기간 매출. */
-/** 인건비(급여·상여·퇴직급여 801~806, 팀별 인건비와 같은 묶음) 달별: 비용표 계정 값을 모으기만 한다. 작년·재작년은 같은 달(비용표가 그 해 장부로 그 달들을 다 덮을 때만). */
+/** 인건비(급여·상여·퇴직급여 801~806·808, 팀별 인건비와 같은 묶음) 달별: 비용표 계정 값을 모으기만 한다. 작년·재작년은 같은 달(비용표가 그 해 장부로 그 달들을 다 덮을 때만). */
 export function costLabor(c: CostPair, s: { salesSame: number; salesPrev: number | null }) {
   const m = costMonths(c, isSalary), labor = m.now, prevLabor = m.prev;
   const n = m.total, p = m.prevTotal, same = sumFrom(labor, c.since - c.o.from);

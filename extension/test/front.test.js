@@ -92,3 +92,19 @@ describe("cardRunPlan: 카드 단계 결과 읽기(0.11.13)", () => {
   });
   it("조회 주소를 바꾸는 방법은 쓰지 않는다(0.11.12 실제 실패)", () => expect(CARD_SCREEN.excelTrade).toBeUndefined());
 });
+
+describe("작업 창을 닫을 때(4차 검토, 2026-12-29): 본인이 그 창에 연 탭은 남긴다", () => {
+  afterEach(() => { delete globalThis.chrome; });
+  it("확장이 연 탭과 처음의 빈 탭만 닫고, 창을 통째로 닫지 않는다", async () => {
+    const col = setupCollector(OLD), closed = [];
+    chrome.windows.create = async () => ({ id: 7, tabs: [{ id: 500 }] });
+    chrome.windows.remove = vi.fn(async () => {});
+    chrome.tabs.remove = async (id) => { closed.push(id); };
+    col.start(["trial_balance"]);
+    await vi.waitFor(() => expect(col.status().running).toBe(false), { timeout: 5000 });
+    expect(chrome.windows.remove).not.toHaveBeenCalled();
+    expect(closed).toContain(500);
+    expect(closed.some((id) => id >= 10 && id < 500)).toBe(true);
+    expect(closed).not.toContain(3);   // 본인이 열어 둔 위하고 탭
+  });
+});

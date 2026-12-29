@@ -44,7 +44,7 @@ it("보고서는 지난주 보고를 다 세기를 기다리지 않고 바로 �
 });
 
 describe("지난주 보고 계산이 실패하면", () => {
-  const NOTE = "앞 주 보고에서 고친 줄을 찾지 못했습니다(앞 주 계산 오류).";
+  const NOTE = "다른 보고에서 고친 줄을 찾지 못했습니다(앞 주 계산 오류).";
   const failing = () => { built.fail = true; const notes: string[] = []; setFailSink((x) => notes.push(x)); vi.spyOn(console, "error").mockImplementation(() => {}); return notes; };
 
   it("알리고, 보고서는 다시 그려도 그대로 열린다(빠졌는지 모르는 줄을 「빠짐」으로 적지 않는다)", async () => {

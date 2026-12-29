@@ -87,6 +87,10 @@ describe("묶어 보기(프로젝트 화면, 사용자 승인 2026-12-25): 묶�
     s.q = ""; expect(open()).toEqual(["나"]);
     s.open = []; expect(open()).toEqual([]);
   });
+  it("펴 둔 묶음의 줄을 다 처리해 묶음이 없어지면 처음처럼 첫 묶음을 편다(다 접힌 채로 남지 않게)", () => {
+    const s: FtState = { k: "all", q: "", g: "", sort: "", dir: 1, more: 15, open: ["가"] }, names = ["나", "다"];
+    expect(names.filter((n) => groupOpen(s, { k: "all" }, names, n))).toEqual(["나"]);
+  });
   it("처음 접어 둘 묶음을 정하면 나머지는 모두 펴고, 처음 고른 칸(예: 최근 90일)은 거르는 중으로 보지 않는다", () => {
     const s: FtState = { k: "all", q: "", g: "90", sort: "", dir: 1, more: 15 }, names = ["가", "나", "다"], def = { k: "all", g: "90", shut: ["다"] };
     const open = () => names.filter((n) => groupOpen(s, def, names, n));

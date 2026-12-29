@@ -11,7 +11,7 @@ const J_HEAD = ["전표일자", "전표번호", "구분", "Code", "계정과목"
 const line = (n: number) => ["2026-10-01", String(n), "", "", "x", 1, "", "", "", ""];
 const file = (name: string): FileLike => ({ name, arrayBuffer: async () => new ArrayBuffer(0) });
 
-describe("엑셀 올리기", () => {
+describe("엑셀 업로드", () => {
   it("파일마다 읽어 저장하고, 같은 자료의 다른 파일과 합친다", async () => {
     const store = makeStore(memoryBackend());
     const grids: Record<string, Grid[]> = {

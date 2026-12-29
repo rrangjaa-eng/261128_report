@@ -115,5 +115,5 @@ export const SHEET_ID = "r-chg";
 /** 견줄 지난 보고가 없으면(처음 쓰는 때) 빈 화면 대신 처음 계획과 견준 것을 먼저 보인다. */
 export function renderPlanChanges(c: PlanCtx, w: WeekNow, warn = ""): string {
   const b = planBridge(c, w), last = lastSpan(c, b), first = firstSpan(c);
-  return sheetBox(SHEET_ID, b ? [last, first] : [first, last], "", warn ? `<p class="meta">${say(warn)}</p>` : "");
+  return sheetBox(SHEET_ID, b ? [last, first] : [first, last], "", warn ? `<p class="meta">${say(warn)}</p>` : "", "plan_changes");
 }

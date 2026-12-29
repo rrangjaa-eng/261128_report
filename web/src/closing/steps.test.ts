@@ -22,7 +22,7 @@ describe("법인세 예상 항목 풀이", () => {
 });
 
 describe("두 계산의 줄은 이름(key)으로 짝짓는다", () => {
-  // 익금불산입은 연말 추정에만 줄이 생긴다(build.ts). 줄 순서로 짝지으면 그 아래 줄이 한 칸씩 밀린다(리뷰 2026-12-17).
+  // 익금불산입은 연말 예상에만 줄이 생긴다(build.ts). 줄 순서로 짝지으면 그 아래 줄이 한 칸씩 밀린다(리뷰 2026-12-17).
   const ex = estimateTax(st, [], { yearEnd: true, credits: [{ id: "d", name: "수입배당금", amount: 10_000_000, exclusion: true }] as never });
   it("한쪽에만 있는 줄도 그리고, 다른 줄은 제 짝 금액", () => {
     expect(ex.steps.length).toBe(now.steps.length + 1);

@@ -68,7 +68,20 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[], checkOf: 
   const title = drawer.querySelector<HTMLElement>(".drawer-h h2")!, body = drawer.querySelector<HTMLElement>(".drawer-b")!;
   const show = (on: boolean) => { drawer.classList.toggle("open", on); drawer.setAttribute("aria-hidden", String(!on)); if (!on) { body.innerHTML = ""; document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof")); } };
   const goLink = (hash?: string | null) => hash ? `<p class="proof-go"><a class="btn sm" href="${esc(hash)}">화면에서 보기</a></p>` : "";
+  // 연 곳: 닫으면 초점을 그리로 돌린다(그사이 다시 그렸으면 같은 줄의 단추로). 안 그러면 문서 맨 처음부터 다시 눌러 와야 한다.
+  let opener: HTMLElement | null = null, openerAt = "";
+  function close() {
+    const inside = drawer.contains(document.activeElement);
+    show(false);
+    if (inside) (opener?.isConnected ? opener : openerAt ? document.getElementById(openerAt)?.querySelector<HTMLElement>("button, a[href]") : null)?.focus({ preventScroll: true });
+  }
   function reveal(t: string, html: string, mark?: Element | null, tabs?: SecDef[]) {
+    // 서랍을 연 채 화면의 다른 줄을 눌렀으면 그 줄이 연 곳이다. 서랍 안에서 넘기거나 누른 것은 처음 연 곳 그대로.
+    const on = document.activeElement;
+    if (!drawer.classList.contains("open") || (!stepping && !drawer.contains(on))) {
+      opener = on instanceof HTMLElement && on !== document.body ? on : mark?.querySelector<HTMLElement>("button, a[href]") ?? null;
+      openerAt = opener?.closest("[id]")?.id ?? "";
+    }
     title.textContent = t;
     // 화면 표에서 옮겨 온 HTML의 화면 전용 표시(접은 묶음·더 보기)는 뺀다(pager.ts unpagedHtml 한 곳).
     body.innerHTML = unpagedHtml(html);
@@ -144,7 +157,7 @@ ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · 
     if (NAV_ONLY.test(ref)) return false;
     if (openKey(ref, mark)) return true;
     const chk = checkOf(ref);
-    if (!chk) readyRef(ref);   // 안 보는 화면의 줄은 아직 안 그렸을 수 있다(ownPage.ts)
+    if (!chk) { readyRef(ref); if (openKey(ref, mark)) return true; }   // 안 보는 화면의 줄과 목록은 아직 안 그렸을 수 있다(ownPage.ts)
     const el = document.getElementById(`r-${ref}`);
     if (chk) return reveal(chk.title, `${chk.html}${goLink(`#own/${ref}`)}`, el);
     if (!el) return false;
@@ -193,11 +206,11 @@ ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · 
       openRow(tr, ref);
     }
   }, true);
-  closeBtn.addEventListener("click", () => show(false));
+  closeBtn.addEventListener("click", close);
   openHtml = (t, html, tabs) => { reveal(t, html, null, tabs); return body; };
-  closeHtml = () => show(false);
+  closeHtml = close;
   drawer.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest(".proof-go a")) show(false); });
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer.classList.contains("open")) show(false); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer.classList.contains("open")) close(); });
   addEventListener("hashchange", () => show(false));
   return { open, openRef, openKey, close: () => show(false) };
 }
