@@ -246,6 +246,14 @@ describe("예상 기록으로 본 예상 정확도(제안 1·18)", () => {
     expect(html).toContain("입금 일정이 뒤로 밀림");
   });
 
+  it("언제부터 센 며칠 전인지와 기록 날짜를 적고, 가장 크게 틀린 예상을 거래처별로 풀어 보인다(문제 분석 4-7)", () => {
+    const l2 = { ...log, [ago(13)]: { asOf: ago(13), at: "x", opening: 1, fc: { [m.asOf]: m.fourWeeks.opening + 9_000_000 }, plan: [{ key: "t:Z", date: ago(3), kind: "들어옴" as const, label: "가상회사", amount: 8_000_000 }] } };
+    const t = accuracyNote({ ...m, fourWeeks: { ...m.fourWeeks, settled: [] } }, l2).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), d = (n: number) => `${+ago(n).slice(5, 7)}/${+ago(n).slice(8)}`;
+    expect(t).toContain(`${d(0)}보다 1주 전(${d(7)} 기록)`);
+    expect(t).toContain(`${d(0)}보다 2주 전(${d(13)} 기록, 13일 전)`);
+    expect(t).toMatch(new RegExp(`${d(13)} 예상과 거래처별로 다른 것.*가상회사 입금 8,000,000 0 −8,000,000`));
+  });
+
   it("대표 주간 보고 4주 자금 아래에 지난 예상과 실제 한 줄이 들어간다(기록 없으면 없음)", () => {
     const h: History = { weeks: {}, months: {} };
     const mh = withHistory(m, h, log);

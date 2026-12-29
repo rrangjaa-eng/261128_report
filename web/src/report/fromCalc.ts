@@ -554,7 +554,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     return items;
   };
   // 최근 두 달 장부로 실제 들고 난 것(한 건씩): 지난 보고의 어느 줄이 이미 들고 났는지 가린다(report/changes.ts, 사용자 2026-12-17). 같은 날 같은 거래처라도 합치지 않아야 금액으로 줄을 찾는다.
-  const settledMoves = cashMoveList(span, byVoucher, addDays(asOf, -62), asOf).moves.map((x): SettledFlow => ({ key: x.key, date: iso(x.date), kind: x.net >= 0 ? "들어옴" : "나감", amount: Math.abs(x.net) }));
+  const settledMoves = cashMoveList(span, byVoucher, addDays(asOf, -62), asOf).moves.map((x): SettledFlow => ({ key: x.key, label: x.label, date: iso(x.date), kind: x.net >= 0 ? "들어옴" : "나감", amount: Math.abs(x.net) }));
   const inItems = top(lm.ins, "in"), outItems = top(lm.outs, "out");
   // 예정 이체(직접 넣은 예정 출금 중 통장을 고른 것): 장부의 실제 이체와 앞뒤 3일로 맞춘다(calc/transfers.ts). 금요일 출금 표에 줄로만(합계·잔액에 안 넣음).
   const ledgerTr = bankTransfers(lines, addDays(asOf, -400), addDays(asOf, 400));

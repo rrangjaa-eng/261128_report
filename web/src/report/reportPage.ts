@@ -31,8 +31,8 @@ import type { SiteEvent } from "../worklog/model";
 import { endOfMonth, mdKo, seoulDayOf } from "../calc/util";
 import { donePart, type PrintedRow } from "./doneList";
 import { isoM, reportMonthOf } from "./fromCalcUtil";
-import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
-import { isoAddDays, toIso } from "../calc/util";
+import { FCLOG, accuracy, addSnap, byTrade, causes, sameSnap, type FcLog } from "../calc/fclog";
+import { daysBetween, isoAddDays, toIso, toYmd } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
 import { amt, cnt, eokT, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
 
@@ -191,15 +191,19 @@ export function accuracyNote(m: ReportModel, fclog: FcLog, h: History = { weeks:
   // 견줄 기록이 생기기 전에는 안내 줄을 내지 않는다(2026-12-04 제안서 14번: 표 없는 안내가 보고서를 밀어냄).
   if (!rows.some((r) => r.made)) return "";
   const head = rows.find((r) => r.made)!;
+  // 「N주 전」은 오늘이 아니라 견주는 날(on)부터 센다. 기록이 딱 그날 것이 아니면 며칠 전 것인지도 적는다.
+  const when = (r: (typeof rows)[number]) => { const back = r.made ? daysBetween(toYmd(r.made), toYmd(on)) : 0; return `${md(on)}보다 ${r.label}${r.made ? `(${md(r.made)} 기록${back === r.days ? "" : `, ${back}일 전`})` : ""}`; };
   const tr = rows.map((r) => r.made
-    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "—" : `${pctPt(r.pct, 1)}`}</td><td class="n">${r.avgPct == null ? "—" : `${pctPt(r.avgPct, 1)} (${cnt(r.n)}번)`}</td></tr>`
-    : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
-  const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
-  const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], on, rows[0]!.diff) : null;
-  const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${say(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
-  return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${pctPt(head.pct, 1)})`}`} <span class="meta">눌러서 표 보기</span></summary>
+    ? `<tr><td>${when(r)}</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "—" : `${pctPt(r.pct, 1)}`}</td><td class="n">${r.avgPct == null ? "—" : `${pctPt(r.avgPct, 1)} (${cnt(r.n)}번)`}</td></tr>`
+    : `<tr><td>${when(r)}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
+  // 까닭은 가장 크게 틀린 예상 하나를 푼다.
+  const worst = rows.filter((r) => r.made && r.diff).sort((a, b) => Math.abs(b.diff!) - Math.abs(a.diff!))[0], s1 = worst && log[worst.made!];
+  const cs = s1 ? causes(s1, m.fourWeeks.plan ?? [], on, worst.diff!) : null, bt = s1 && m.fourWeeks.settled ? byTrade(s1, m.fourWeeks.settled, on, worst.diff!) : null;
+  const why = (cs ? `<table><thead><tr><th>${md(s1!.asOf)} 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${say(c.how)}</td></tr>`).join("")}</tbody></table>` : "")
+    + (bt?.rows.length ? `<table><thead><tr><th>${md(s1!.asOf)} 예상과 거래처별로 다른 것</th><th>구분</th><th class="n">그때 계획(원)</th><th class="n">실제(장부)</th><th class="n">잔액에 준 영향</th></tr></thead><tbody>${bt.rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${r.kind === "들어옴" ? "입금" : "출금"}</td><td class="n">${amt(r.planned)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.effect)}</td></tr>`).join("")}<tr><td colspan="4">그 밖${bt.more ? `(거래처 ${cnt(bt.more)}곳 더, ` : "("}급여·세금처럼 거래처가 없는 것, 계획에 없던 예상 금액)</td><td class="n">${signedAmt(bt.rest)}</td></tr></tbody></table>` : "");
+  return `<details class="no-print report-fc"><summary>예상 정확도: ${md(on)} 잔액이 ${md(head.made!)}에 예상한 것보다 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${pctPt(head.pct, 1)})`}`} <span class="meta">눌러서 표 보기</span></summary>
 <table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(on)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
-${howTable(howRows(["예상 기록", "자료를 모을 때마다 그날 본 4주 예상 잔액", "자금계획 + 예상 입출금, 장부일마다 한 줄"], ["견주는 날", "7일 지난 날만 지금 장부 잔액과 견줌", "장부 입력이 늦기 때문"], ["기록이 없는 날", "최대 3일 더 앞 기록을 씀", "예상 기록이 아예 없는 날은 그날 인쇄한 주간 보고의 예상"], ["오차율", "|차이| ÷ |예상|"], ["평균", "기록된 모든 날의 같은 간격 예상", `기록 ${n}일치`], ["장부 숫자", "바꾸지 않음"]))}</details>`;
+${howTable(howRows(["예상 기록", "자료를 모을 때마다 그날 본 4주 예상 잔액", "자금계획 + 예상 입출금, 장부일마다 한 줄"], ["견주는 날", "7일 지난 날만 지금 장부 잔액과 견줌", "장부 입력이 늦기 때문"], ["기록이 없는 날", "앞뒤 3일 안에서 가장 가까운 기록을 씀", "예상 기록이 아예 없는 날은 그날 인쇄한 주간 보고의 예상"], ["오차율", "|차이| ÷ |예상|"], ["평균", "기록된 모든 날의 같은 간격 예상", `기록 ${n}일치`], ["장부 숫자", "바꾸지 않음"]))}</details>`;
 }
 
 /** 줄 하나를 고치는 입력 창. */

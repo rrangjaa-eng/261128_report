@@ -62,7 +62,7 @@ export interface FourWeeks {
 /** 자금계획 한 줄. key = 거래처코드(없으면 item:자금항목 코드) — 받을 때마다 바뀌는 줄 번호 대신 쓰는 묶음 열쇠. ref = 원전표 열쇠(2026-12-27 부터 남김, 원전표를 모르는 줄과 옛 기록엔 없음): 있으면 지난 보고의 줄과 이것으로 잇는다. */
 export interface PlanFlow { ref?: string; key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 /** 장부로 실제 들고 난 것 한 건(통장 줄 하나, 통장 간 이체·정기예금 뺌). key 는 PlanFlow 와 같은 꼴(t:거래처코드, 없으면 a:계정). */
-export interface SettledFlow { key: string; date: string; kind: "들어옴" | "나감"; amount: Won }
+export interface SettledFlow { key: string; label?: string; date: string; kind: "들어옴" | "나감"; amount: Won }
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 /** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
