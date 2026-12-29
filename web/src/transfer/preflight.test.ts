@@ -4,6 +4,7 @@ import { makePayoutChecks } from "../payouts/checks";
 import { readWorkbook } from "../upload/xlsx";
 import { payoutsOn } from "./build";
 import { addLog, readLog, repeats } from "./history";
+import { makeSplitBook } from "./splits";
 import { mountTransfer } from "./ui";
 
 const date = "20261204", at = "2026-12-01T12:00:00.000Z";
@@ -20,7 +21,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(
 type Acc = import("./book").AccountsFile;
 const accounts = (number = "0".repeat(12)): Acc => ({ version: 1, accounts: [{ id: "a", code: "101", name: "가상", bank: "신한", number, holder: "", main: true, updatedAt: at }] });
 /** cloud: 만들기 직전 클라우드 값을 합치는 흉내(false = 못 받음). book: 계좌 서버의 지금 목록. */
-async function screen(amounts: number[], broken = false, o: { cloud?: (b: ReturnType<typeof memoryBackend>) => Promise<boolean>; book?: () => Acc; today?: () => string } = {}) {
+async function screen(amounts: number[], broken = false, o: { cloud?: (b: ReturnType<typeof memoryBackend>) => Promise<boolean>; book?: () => Acc; today?: () => string; push?: () => Promise<boolean>; readOnly?: () => boolean } = {}) {
   const backend = memoryBackend(), other = makePayoutChecks(backend);
   const checks = makePayoutChecks({ get: async k => {
     if (broken) throw new Error("읽기 실패");
@@ -36,7 +37,7 @@ async function screen(amounts: number[], broken = false, o: { cloud?: (b: Return
   const blobs: Blob[] = [];
   vi.spyOn(URL, "createObjectURL").mockImplementation(blob => { blobs.push(blob as Blob); return "blob:test"; });
   vi.useFakeTimers({ toFake: ["setTimeout"] });
-  const ui = mountTransfer(el as unknown as HTMLElement, { backend, checks, today: o.today ?? (() => date), latest: async () => { const ok = await (o.cloud?.(backend) ?? true); if (ok) { await checks.reload(); await ui.reloadLog(); await ui.reloadSplits(); } return ok; }, accounts: {
+  const ui = mountTransfer(el as unknown as HTMLElement, { backend, checks, today: o.today ?? (() => date), ...(o.push ? { push: o.push } : {}), ...(o.readOnly ? { readOnly: o.readOnly } : {}), latest: async () => { const ok = await (o.cloud?.(backend) ?? true); if (ok) { await checks.reload(); await ui.reloadLog(); await ui.reloadSplits(); } return ok; }, accounts: {
     load: async () => o.book?.() ?? accounts(),
     current: () => ({ version: 1, accounts: [] }),
     save: async () => { throw Error("계좌 저장 안 함"); },
@@ -131,7 +132,7 @@ it("재확인하는 사이에 선택이 또 바뀌면 다시 보류", async () =
 // 다른 PC가 만든 기록·계좌(2026-12-29 문제 분석 2-1·2-2): 만들기 직전에 클라우드의 지금 값으로 다시 확인한다.
 it("다른 PC에서 이미 만든 파일에 있는 지급이면 알리고 보류, 다시 누르면 만든다", async () => {
   const made = payoutsOn(partsFor([1000]), date).picks.map(p => ({ sig: p.sig, tradeName: p.tradeName, amount: p.amount }));
-  const x = await screen([1000, 2000], false, { cloud: async b => { await addLog(b, { file: "다른PC.xlsx", madeAt: new Date().toISOString(), payDate: date, items: made }); return true; } });
+  const x = await screen([1000, 2000], false, { cloud: async b => { await addLog(b, { file: "다른PC.xlsx", madeAt: "2026-12-03T01:00:00.000Z", payDate: date, items: made }); return true; } });
   await x.make();
   expect(x.blobs).toHaveLength(0);
   expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*가상.*1,000원/);
@@ -197,4 +198,69 @@ it("지난 이체 파일을 펼치면 거래처와 금액이 보인다", async (
   const x = await screen([1000]);
   await x.make();
   expect(x.el.innerHTML).toMatch(/<details[^>]*>\s*<summary>[^<]*1건[\s\S]*가상<\/td><td class="n">1,000/);
+});
+
+// 네 영역 검토(2026-12-29)에서 나온 것: 알리지 않은 변경으로 파일이 만들어지는 길.
+const items = (amount: number) => payoutsOn(partsFor([amount]), date).picks.map(p => ({ sig: p.sig, tradeName: p.tradeName, amount: p.amount }));
+const entry = (file: string, amount: number, madeAt = new Date().toISOString()) => ({ file, madeAt, payDate: date, items: items(amount) });
+it("다른 금액으로 이미 표시된 전표를 다른 PC가 지금 금액으로 만들었으면 보류한다", async () => {
+  const x = await screen([2000], false, { cloud: async b => { await addLog(b, entry("다른PC.xlsx", 2000, "2026-12-03T01:00:00.000Z")); return true; } });
+  await addLog(x.backend, entry("앞.xlsx", 1000, "2026-12-02T01:00:00.000Z"));
+  await x.ui.reloadLog();
+  expect(x.el.innerHTML).toContain("같은 전표가 1,000원으로 있습니다");
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*2,000원/);
+});
+it("계좌 받기에 실패해도 그 전에 받은 다른 PC 기록은 그때 알린다", async () => {
+  let fail = false;
+  const x = await screen([1000], false, { cloud: async b => { await addLog(b, entry("다른PC.xlsx", 1000)); return true; }, book: () => { if (fail) throw new Error("끊김"); return accounts(); } });
+  fail = true;
+  await x.make();
+  expect(x.el.innerHTML).toMatch(/계좌를 다시 받지 못해.*이미 만든 파일에 있음.*1,000원/);
+});
+it("나누기와 계좌가 함께 바뀌면 계좌가 바뀐 것도 알린다", async () => {
+  let book = accounts();
+  const x = await screen([1000], false, { book: () => book, cloud: async b => { await makeSplitBook(b, () => date).put(date, "101", [{ id: "a", amount: 400 }, { id: "a", amount: 600 }]); return true; } });
+  book = accounts("1".repeat(8) + "2345");
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/나눠 보내기 설정을 다시 불러왔습니다/);
+  expect(x.el.innerHTML).toMatch(/계좌가 바뀜.*가상.*끝 2345/);
+  expect(x.el.innerHTML).not.toContain("..");
+});
+it("방금 만든 파일과 같은 지급이면 바로 또 만들지 않고 한 번 확인받는다", async () => {
+  const x = await screen([1000]);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(1);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*1,000원/);
+  await x.make();
+  expect(x.blobs).toHaveLength(2);
+});
+it("만들고 나면 기록을 바로 클라우드에 올리고, 못 올리면 알린다", async () => {
+  let n = 0;
+  const x = await screen([1000], false, { push: async () => { n++; return false; } });
+  await x.make();
+  expect(n).toBe(1);
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
+});
+it("읽기 전용 보기에서는 기록이 남지 않으므로 만들지 않는다", async () => {
+  const x = await screen([1000], false, { readOnly: () => true });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("읽기 전용 보기");
+});
+it("확인하는 동안에는 단추가 꺼지고, 끝나면 다시 켜진다", async () => {
+  let go = (_: boolean) => {};
+  const x = await screen([1000], false, { cloud: () => new Promise<boolean>(r => { go = r; }) });
+  const run = x.make();
+  expect(x.el.innerHTML).toMatch(/id="pay-make" disabled/);
+  await vi.waitFor(() => go(false));
+  await run;
+  expect(x.el.innerHTML).not.toMatch(/id="pay-make" disabled/);
+});
+it("나눈 합계가 어긋나거나 기본 계좌가 없어 못 넣은 지급도 남은 지급으로 센다", async () => {
+  const book: Acc = { version: 1, accounts: [...accounts().accounts.map(a => ({ ...a, main: false })), { ...accounts("3".repeat(12)).accounts[0]!, id: "b", main: false }] };
+  const x = await screen([1000], false, { book: () => book });
+  expect(x.ui.left(date)).toBe(1);
 });

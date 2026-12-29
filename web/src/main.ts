@@ -239,7 +239,7 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { const
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), push: () => { clearTimeout(cloudTimer); return saveCloudNow(); }, readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
@@ -382,17 +382,18 @@ const cloudBase = makeCloudBase(() => fetchSavedState(), async (v) => {
   if (r && mergedAny(r)) await recalc("data");   // 시작 뒤 늦게 받아 더했으면 모든 화면을 다시(시작 때는 자료가 아직 없어 그냥 지나감)
 });
 /** 확장 자료·올린 자료·직접 정한 값을 본인 클라우드에 올린다. 어느 하나라도 못 읽었으면 올리지 않는다(빈 값이 최신본을 덮지 않게). */
-async function saveCloudNow() {
+async function saveCloudNow(): Promise<boolean> {
   const extension = backupExt, seq = renderSeq, now = new Date();
-  if (!extension || backend.isView()) return;
+  if (!extension || backend.isView()) return false;
   try {
-    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 새로고침해 보세요" }, now); return; }
+    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 새로고침해 보세요" }, now); return false; }
     const data = await readBackupSnapshot(backend);
-    if (seq !== renderSeq || backend.isView()) return;
+    if (seq !== renderSeq || backend.isView()) return false;
     const r = await saveToCloud({ extension, ...data, now });
     if (r?.ok && r.saved) planLogs.renew();   // 서버는 저장할 때 자금계획 줄 기록을 채운다
     if (seq === renderSeq) showCloud(r, now);
-  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); }
+    return !!r?.ok;
+  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); return false; }
 }
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */

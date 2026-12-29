@@ -41,6 +41,8 @@ export interface TransferState {
   now: string;
   done: string;
   review?: string;
+  /** 만들기를 눌러 다른 PC의 기록·계좌를 확인하는 중: 단추를 끈다. */
+  busy?: boolean;
   /** 이번 파일에서 뺀 지급(체크 열쇠 key). 금요일 출금 체크와 따로 — 파일을 나눠 만들 때만 쓴다. 지급일을 바꾸면 비운다. */
   skip?: Set<string>;
   /** 이번 금요일 출금마다 요청서 내용과 관리팀 승인 전 여부(체크 열쇠로). 대표 주간 보고의 지급일에만 있다. */
@@ -129,7 +131,7 @@ export function renderTransfer(s: TransferState): string {
     : s.accError ? "거래처 계좌를 읽지 못해 파일을 만들 수 없습니다." : !ready ? "거래처 계좌를 읽는 중입니다."
     : need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄만 보고 파일을 만들면 됩니다.`
     : lines.length ? unknown ? `계좌는 모두 맞습니다. 승인을 확인하지 못한 지급이 ${cnt(unknown)}건 있습니다(지급 요청서가 없거나 못 읽음).` : "계좌와 승인이 모두 맞습니다. 바로 파일을 만들 수 있습니다." : "이번 파일에 넣을 것을 골라 주세요.";
-  const make = ready ? `<button type="button" class="btn pri" id="pay-make"${lines.length ? "" : " disabled"}>${s.review ? "확인 후 이체 파일 만들기" : "이체 파일 만들기"}${lines.length ? ` (${cnt(lines.length)}행)` : ""}</button>` : "";
+  const make = ready ? `<button type="button" class="btn pri" id="pay-make"${lines.length && !s.busy ? "" : " disabled"}>${s.review ? "확인 후 이체 파일 만들기" : "이체 파일 만들기"}${lines.length ? ` (${cnt(lines.length)}행)` : ""}</button>` : "";
   const spans = [{ k: "now", name: "이번 이체", title: `${day} 이체 ${ready ? `${cnt(lines.length)}건, ${wonT(out)}` : `${cnt(on.length)}건, ${wonT(total)}`}`, lead, html: `${table}${lowerTable([...(ready && s.picks.length ? [useRow(on.filter((p) => skip.has(p.key)), lines, again), blockedRow(blocked)] : []), logRow(s.log)])}`,
     go: `<label class="pay-date">지급일 <input type="date" id="pay-date" value="${toIso(s.payDate)}"></label><a class="btn" href="#own/manual" title="자금계획에 없는 출금을 예상 출금에 적습니다. 이체 파일에는 들어가지 않으니 은행에서 따로 보내세요.">예정 출금 적기(파일에는 안 들어감)</a>${make}` },
   ...(ready ? [savedSpan(s, openX, warnOf)] : [])];
@@ -165,7 +167,7 @@ function blockedRow(blocked: Blocked[]) {
 function logRow(log: LogEntry[]) {
   const xs = [...log].sort((a, b) => b.madeAt.localeCompare(a.madeAt)), sum = (e: LogEntry) => e.items.reduce((a, i) => a + i.amount, 0), t = xs[0];
   return { x: "log", label: "지난 이체 파일", text: t ? `${md(seoulIso(t.madeAt))}에 ${cnt(t.items.length)}건, ${wonT(sum(t))}` : "아직 만든 파일이 없습니다.",
-    body: t ? `<table><thead><tr><th>만든 날</th><th>지급일</th><th>보낸 곳</th><th class="n">금액</th></tr></thead><tbody>${xs.map((e) => `<tr><td title="${esc(e.file)}">${md(seoulIso(e.madeAt))}</td><td>${md(toIso(e.payDate))}</td><td><details><summary>${cnt(e.items.length)}건 보기</summary><table><tbody>${e.items.map((i) => `<tr><td>${esc(i.tradeName || "(거래처 없음)")}</td><td class="n">${amt(i.amount)}</td></tr>`).join("")}</tbody></table><p class="meta">${esc(e.file)}</p></details></td><td class="n">${amt(sum(e))}</td></tr>`).join("")}</tbody></table>` : `<p class="meta">파일을 만들면 여기에 남습니다.</p>` };
+    body: t ? `<table><thead><tr><th>만든 날</th><th>지급일</th><th>거래처</th><th class="n">금액</th></tr></thead><tbody>${xs.map((e) => `<tr><td title="${esc(e.file)}">${md(seoulIso(e.madeAt))}</td><td>${md(toIso(e.payDate))}</td><td><details><summary>${cnt(e.items.length)}건 보기</summary><table><tbody>${e.items.map((i) => `<tr><td>${esc(i.tradeName || "(거래처 없음)")}</td><td class="n">${amt(i.amount)}</td></tr>`).join("")}</tbody></table><p class="meta">${esc(e.file)}</p></details></td><td class="n">${amt(sum(e))}</td></tr>`).join("")}</tbody></table>` : `<p class="meta">파일을 만들면 여기에 남습니다.</p>` };
 }
 
 /** 저장된 계좌: 계좌마다 한 줄. */

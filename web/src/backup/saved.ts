@@ -14,6 +14,7 @@ import { SETTINGS_KEYS, type SettingKey } from "./settings";
 import { SAVED_AT_KEY, TRACKED_KEYS, changedPaths, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
+import { inTime, whyFailed } from "../inTime";
 import { mergeCells, mergeSetting } from "../../../server/value-sync.mjs";
 export { pickSide } from "../../../server/value-sync.mjs";
 
@@ -95,12 +96,12 @@ export async function localExtras(b: Backend): Promise<{ savedAt: SavedAt; trans
 export type SavedState = { kind: "ok"; v: SavedValues } | { kind: "none" } | { kind: "failed"; error: string };
 export async function fetchSavedState(name = "", fetchFn: typeof fetch = fetch): Promise<SavedState> {
   try {
-    const r = await fetchFn(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
+    const r = await inTime(fetchFn)(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
     if (r.status === 404) return { kind: "none" };
     if (!r.ok) return { kind: "failed", error: `읽기 실패(${r.status})` };
     const j = await r.json();
     return { kind: "ok", v: { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {}, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) } };
-  } catch (e) { return { kind: "failed", error: String((e as Error)?.message ?? e) }; }
+  } catch (e) { return { kind: "failed", error: whyFailed(e) }; }
 }
 /** 받았으면 값, 아니면 null(옛 시점 되살리기용). */
 export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Promise<SavedValues | null> {

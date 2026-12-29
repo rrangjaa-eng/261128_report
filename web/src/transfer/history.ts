@@ -28,7 +28,7 @@ export const logItems = (lines: TransferLine[]) =>
 export interface Repeat { sig: string; tradeName: string; amount: number; madeAt: string; file: string; was?: number }
 /** 이번 줄의 지급 중 최근 45일 안에 만든 파일에 이미 담긴 것. 똑같은 지급이 없으면 같은 전표가 다른 금액으로 담겼는지도 본다(2026-12-29 문제 분석 2-3).
  *  rows = 지금 자금계획의 지급 모두: 한 전표를 나눠 낸 다른 줄로 담긴 것은 이 줄의 옛 금액으로 보지 않는다. */
-export function repeats(log: LogEntry[], lines: TransferLine[], now: string, rows: readonly TransferPick[] = lines.flatMap((l) => l.picks)): Repeat[] {
+export function repeats(log: LogEntry[], lines: readonly (Partial<TransferLine> & { picks: TransferPick[] })[], now: string, rows: readonly TransferPick[] = lines.flatMap((l) => l.picks)): Repeat[] {
   const from = Date.parse(now) - REPEAT_DAYS * 86_400_000;
   const recent = log.filter(e => Date.parse(e.madeAt) >= from).reverse();
   const out: Repeat[] = [];

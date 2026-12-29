@@ -66,6 +66,9 @@ export interface AccountInput { code: string; name: string; bank: string; number
 /** 계좌 하나 더하기. 그 거래처의 첫 계좌이거나 main 이면 기본으로(다른 계좌의 기본은 푼다). */
 export function addAccount(f: AccountsFile, a: AccountInput, now: string): { file: AccountsFile; id: string } {
   const k = tradeKey(a.code);
+  // 저장은 됐는데 답을 못 받아 다시 눌렀으면 같은 계좌가 이미 있다. 두 번 넣지 않는다.
+  const same = live(f).find((x) => tradeKey(x.code) === k && x.bank === a.bank.trim() && x.number === digits(a.number) && x.holder === a.holder.trim());
+  if (same) return { file: a.main ? setMain(f, same.id, now) : f, id: same.id };
   const first = !live(f).some((x) => tradeKey(x.code) === k);
   const main = first || !!a.main;
   const id = newId();

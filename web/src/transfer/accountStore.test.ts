@@ -81,3 +81,16 @@ describe("거래처 계좌 저장: 읽기 전용 보기", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+it("답이 도중에 끊긴 계좌 목록은 빈 목록으로 읽지 않는다", async () => {
+  const cut = (async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("끊김"); } })) as unknown as typeof fetch;
+  await expect(makeAccountStore(cut).load()).rejects.toThrow();
+});
+it("받기와 저장에 시간 제한을 둔다", async () => {
+  const seen: unknown[] = [];
+  const f = (async (_: string, i: RequestInit) => { seen.push(i.signal); return new Response(JSON.stringify({ data: null, generation: "1" }), { status: 200 }); }) as unknown as typeof fetch;
+  const s = makeAccountStore(f);
+  await s.load(); await s.save((c) => c);
+  expect(seen.every((x) => x instanceof AbortSignal)).toBe(true);
+  expect(seen).toHaveLength(2);
+});
