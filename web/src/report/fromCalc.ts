@@ -17,7 +17,7 @@ import { normalizeJournal, nowBookDate, normDate, projectCode, type JournalLine,
 import { planItems, planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { job } from "../slowly";
-import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
+import { startingCash, forecastWeeks, forecastMonths, onBizDays, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
 import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, thisWeekFriday, type Book } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
@@ -374,7 +374,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanFc.planned.has(b.key) && !loanPay.some((x) => x.key === b.key))
     missing.push(willRepay(b) ? `${b.name} 차입금 ${wonT(b.balance)}은 상환 예정일(${iso(b.due)})이 지났는데 장부에 잔액이 남아 있어 자금 전망에 상환을 넣지 못했습니다. 상환 전표를 확인하거나 자금 화면의 차입금 표에 새 상환일을 넣으세요` : `${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다. 새 만기일(갚을 차입금이면 「만기 상환 예정」과 상환일)을 자금 화면의 차입금 표에 넣으세요`);
   if (Math.abs(lb.noTrade) >= 0.5) missing.push(`차입금 계정 잔액 ${wonT(lb.noTrade)}은 거래처코드가 없어 차입처별로 나누지 못했습니다`);
-  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events, ...corpTaxEv, ...loanPay.flatMap((x) => x.events), ...manualOutEvents(opts.manualOut ?? [], asOf)];
+  const expectedEv: CashEvent[] = onBizDays([...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events, ...corpTaxEv, ...loanPay.flatMap((x) => x.events), ...manualOutEvents(opts.manualOut ?? [], asOf)]);
   yield;
   const mf = reuseOut("mf", () => forecastMonths({ start, plan: plan.items, extra: [], loans: loanFc.rows, lines, opening, openingRows: book.openingRows, expected: expectedEv, prevLines: prev.lines ?? [] }));
   // 4주 전망: 세금(끝난 기간 부가세·원천세 등 + 기간 중 쌓인 것)·차입금 만기도 확실한 예상으로(사용자 2026-12-04 「넣어」). 6달 계산의 결과를 그대로 씀.

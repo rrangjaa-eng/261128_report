@@ -16,6 +16,7 @@ import { bulletChart, columnsChart, lineChart } from "./charts";
 import { cashDayBars, cashMonthBars, goalBar } from "./tableBars";
 import { dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
 import { BUDGET_CAT, BUDGET_LEFT_HOW, SPENT_HOW } from "../calc/budget";
+import { UNEVEN_CAT } from "../calc/recurring";
 import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, signedEok, signedPct, signedPctPt, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
@@ -79,6 +80,7 @@ export const CAT_HOW: Record<string, How> = {
   "자금계획에 없는 미수": [["금액", "장부 외상매출금의 남은 금액"], ["날짜", "매출일 + 그 거래처가 입금해 온 날 수(기록이 적으면 회사 평균)"]],
   "카드 대금": [["다음 결제", "위하고 카드 사용 목록의 실제 사용액"], ["그 뒤", "이번 달 사용을 한 달 치로 환산한 금액과 앞 석 달 평균 중 큰 쪽 + 이미 장부에 든 프로젝트 원가"], ["제외", "장부에 아직 없는 프로젝트 원가(남은 예산과 겹침)"]],
   "고정 지출": [["급여·임차료 등", "장부에서 매월 되풀이해 나간 직전 달 금액"], ["미지급비용", "급여 등은 장부 잔액"]],
+  [UNEVEN_CAT]: [["금액", "앞 석 달 평균(미지급비용은 직전 달)"], ["넣는 것", "석 달 모두 나갔지만 가장 큰 달이 가운데 달의 두 배를 넘거나 가장 작은 달이 절반이 안 되는 지출"], ["잔액", "넣지 않음"]],
   "법인세": [["법인세", "다음 해 3월 31일. 연말 어림(감면 뒤 + 농어촌특별세 − 선납세금)"], ["법인지방소득세", "4월 30일. 산출세액 × 결산 기준표의 비율"], ["중간예납", "8월 31일"]],
   "차입금 만기": [["금액", "자금 화면에서 「만기 상환 예정」으로 정한 차입금의 잔액"], ["날짜", "상환일"], ["넣지 않는 것", "연장된다고 보는 나머지, 자금계획에 같은 차입처·금액이 있는 것"]],
   "차입금 분할 상환": [["금액·날짜", "장부에서 매달 이어진 원금 상환의 직전 금액을 같은 날짜로"], ["이자", "고정 지출에 따로 있음"]],

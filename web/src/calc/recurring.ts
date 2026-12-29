@@ -18,7 +18,7 @@
 //     다음 결제 = 끝난 달 사용 + 그 앞 달 사용 중 그 달 안에 안 낸 것 − 끝난 달 1일부터 기준일까지 그 카드 거래처코드로 예금에서 나간 돈. 미리 낸 돈(음수)은 뒤 결제들에서 뺀다.
 //     카드 목록에 없는 카드 거래처코드(목록에 없는 카드·하이패스 등)는 그 코드로 앞 석 달 낸 돈의 평균을 결제마다 더한다.
 //     그다음 결제는 안 끝난 달 지금까지 사용(원가 뺌, 한 달 치로 환산)과 평균 중 큰 것 + 그달 장부에 든 원가, 그 뒤는 평균.
-//   - 나머지: 앞 석 달 평균.
+//   - 나머지: 앞 석 달 평균. 석 달이 크게 다르면(미지급비용의 뒤 달 포함) 확정이 아닌 어림으로 둔다(UNEVEN_CAT).
 // 예전 프로그램: 자금계획에 손으로 넣지 않은 고정 지출이 전망에서 빠져 잔액이 많게 보였다.
 // - 장부에서 실제로 현금·예금이 나간 전표만 본다(현금·예금 대변이 있는 전표). 그 전표의 차변 줄로 무슨 돈인지 나눈다(코드로만).
 //     판관비(801~900, 감가상각 제외) → sga:계정묶음[:거래처코드] · 영업외비용(931~997) → nonop:계정묶음[:거래처코드]
@@ -46,6 +46,10 @@ import { howRows, type HowRow } from "./how";
 import { oldAccruals, type OldAccrual, type OldPayAnswer } from "./oldaccrual";
 
 const SMALL = 100_000;
+/** 석 달 금액이 크게 달라 평균·직전 달이 다음 금액을 말해 주지 못하는 지출의 묶음 이름(4-4, 2026-12-29). 확정 잔액에 넣지 않는 어림이다(report/derive.ts isRough). */
+export const UNEVEN_CAT = "들쭉날쭉한 지출";
+/** 가장 큰 달이 가운데 달의 두 배를 넘거나 가장 작은 달이 절반이 안 되면 들쭉날쭉한 것으로 본다. */
+const isUneven = (xs: number[]) => { const mid = median(xs)!; return Math.max(...xs) > 2 * mid || Math.min(...xs) < mid / 2; };
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
 const isAccrual = (l: JournalLine) => inAny(l.account, OWED);
 /** 카드 전표 줄: 미지급금(253) 또는 미지급비용(262, 예전 프로그램 실제 자료는 이쪽) 중 거래처 이름이 '카드사_끝번호'. */
@@ -367,6 +371,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const accTrade = key.startsWith("acc:") && key.length > 4 && openingRows ? key.slice(4) : "";
     const acc = accruals.get(accTrade);
     if (acc) old.push(acc);
+    // 카드·급여·임차료·보험료·이자·공과금은 금액을 아는 방법이 따로 있어 가르지 않는다.
+    const uneven = !card && !fixed && !seasonal && isUneven(paid.map((p) => p.amount));
     let firstAcc = true;
     let firstPay = true; // 카드: 다음 결제는 장부의 안 낸 몫 그대로, 그다음 결제는 장부 몫과 평균 중 큰 것(그달 사용이 아직 다 안 들어옴)
 
@@ -389,7 +395,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (card && CARD_PAY_DAY[card]) date = dueOn(date);   // 쉬는 날(토·일·공휴일)이면 다음 영업일
       const paidNow = m === cur ? net(s.per.get(m)?.amount ?? 0) : 0;
       const fromBal = basis === "accrualBalance";   // 잔액은 이미 낸 돈이 빠진 값
-      if (!fromBal && m === cur && paidNow >= (1 - REST) * full) continue; // 이번 달 몫은 이미 나갔다
+      if (!fromBal && m === cur && (paidNow >= (1 - REST) * full || (uneven && paidNow > 0))) continue; // 이번 달 몫은 이미 나갔다(들쭉날쭉하면 한 번 낸 것으로 끝: 평균과의 차이는 낼 금액이 아니다)
       let amount = m === cur && !fromBal ? full - paidNow : full;
       let how: HowRow[] = [], prepaidRow: HowRow | null = null, costRow: HowRow | false = false;
       if (hasCardData) {
@@ -442,7 +448,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
             [basis === "lastMonth" ? "직전 달 금액 그대로" : "3개월 평균", full, cut], m === cur && paidNow > 0 && ["− 당월 이미 나간 금액", paidNow], costRow))];
       }
       how.push(...howRows(prepaidRow, ["= 예상 출금", amount], ["날짜", `${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(쉬는 날이면 다음 영업일)` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}`]));
-      const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
+      const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : uneven && !fromBal ? UNEVEN_CAT : "고정 지출", how };
       events.push(ev);
       // 거래처 없는 고정 출금을 넣은 달에, 같은 달 거래처코드 없는 자금계획 지급 줄이 있으면 둘이 같은 돈인지 이을 열쇠가 없다(둘 다 예상에 들어감).
       if (!trades.length) for (const p of plannedPays(plan, m, [""])) unkeyed.add(p.id);

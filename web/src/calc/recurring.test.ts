@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { howText, misadds } from "./how";
-import { cardUses, CARD_USED, recurringOutflows } from "./recurring";
+import { cardUses, CARD_USED, recurringOutflows, UNEVEN_CAT } from "./recurring";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 import type { PlanItem } from "./cashflow";
@@ -100,6 +100,17 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const ev = q.events.find((e) => e.id === "rec:sga:801:202612")!;
     expect(ev).toMatchObject({ amount: 1_200_000 });
     expect(ev.label).toContain("직전 달 실제");
+  });
+  // 4-4(2026-12-29 전수 조사): 한 달만 크게 나간 거래처의 석 달 평균은 확정 출금이 아니라 어림이다.
+  it("석 달 금액이 크게 다른 지출은 「들쭉날쭉한 지출」로 가르고, 이번 달에 이미 냈으면 평균과의 차이를 또 넣지 않는다", () => {
+    const pay = (d: string, v: number, t: string) => [L(d, `z${t}`, "83100", v, 0, t, "용역사", "지급수수료"), L(d, `z${t}`, "10300", 0, v)];
+    const wild = [...lines, ...pay("20260812", 300_000, "Z1"), ...pay("20260912", 3_000_000, "Z1"), ...pay("20261012", 300_000, "Z1"),
+      ...pay("20260812", 300_000, "Z2"), ...pay("20260912", 360_000, "Z2"), ...pay("20261012", 300_000, "Z2")];
+    const q = recurringOutflows(wild, [], "20261110", "20261231"), cat = (t: string) => [...new Set(q.events.filter((e) => e.id.startsWith("rec:sga:") && e.id.includes(`:${t}:`)).map((e) => e.cat))];
+    expect(cat("Z1")).toEqual([UNEVEN_CAT]);
+    expect(cat("Z2")).toEqual(["고정 지출"]);
+    const paidOnce = recurringOutflows([...wild, ...pay("20261105", 300_000, "Z1")], [], "20261110", "20261231");
+    expect(paidOnce.events.filter((e) => e.id.includes(":Z1:")).map((e) => e.date.slice(0, 6))).toEqual(["202612"]);
   });
   it("수도광열비·전력비·세금과공과도 직전 달 실제(작년 같은 달을 쓰지 않음, 2026-11-30 실제 자료로 오차가 더 작았음)", () => {
     const util = (y: string, m: string, v: number) => [L(`${y}${m}20`, `u${y}${m}`, "81600", v, 0, "E1", "전력", "전력비"), L(`${y}${m}20`, `u${y}${m}`, "10300", 0, v)];

@@ -20,7 +20,7 @@ const TITLE = "작년부터 그대로인 미지급비용";
 const check = (d: ReturnType<typeof build>) => d.model.checks.find((c) => c.title === TITLE);
 const mine = (d: ReturnType<typeof build>) => d.model.checks.find((c) => c.title === "직접 정한 것")?.rows?.[0];
 const said = (answer: "pay" | "not", sig = "500000") => setFix(emptyFixes(), "oldPays", "7", { answer, sig, at });
-const outText = (d: ReturnType<typeof build>) => JSON.stringify(d.model.fourWeeks);
+const outText = (d: ReturnType<typeof build>) => JSON.stringify([d.model.fourWeeks, d.model.expectedAll]);   // 12/25은 쉬는 날이라 12/28로 옮겨져 4주 밖이다
 
 describe("작년부터 그대로인 미지급비용 묻기", () => {
   it("저장 형태가 맞는 것만 읽는다", () => {

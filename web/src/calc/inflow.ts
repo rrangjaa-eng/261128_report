@@ -18,6 +18,7 @@ import { payDayFrom, payFriday } from "./bizday";
 import { linkPlanToJournal, planOrigin, tradeKey, voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 import { howRows } from "./how";
+import { wonT } from "./money";
 
 /** 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤(사용자 업무 규칙). 회수 가정·늦은 거래처·성적표 「넘김」이 모두 이 값 하나(중복 계산 묶음 12). */
 export const AR_DAYS = 60;
@@ -197,7 +198,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
   // 장부에서 이미 들어온 것으로 확인되는 지난 입금은 다시 세지 않는다(done = 받은 계획 전체로 한 번 판정한 끝난 줄).
   for (const { p } of planIn) if (p.date <= asOf && !inp.done?.has(p.id)) {
     events.push({ id: `late:${p.id}`, date: fri, direction: "in", amount: p.amount, source: "plan", label: `${p.label} (예정일 지남)`, client: p.tradeName || p.itemName, lateFrom: p.date, cat: "예정일 지난 자금계획",
-      how: howRows(["금액", p.amount, p.billed ? `자금계획 ${p.billed.toLocaleString("ko-KR")}원 가운데 아직 안 들어온 미수` : "자금계획 그대로"], ["넣은 까닭", `입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 들어온 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]) });
+      how: howRows(["금액", p.amount, p.billed ? `자금계획 ${wonT(p.billed)} 가운데 아직 안 들어온 미수` : "자금계획 그대로"], ["넣은 까닭", `입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 들어온 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]) });
   }
 
   type Open = { t: Receivables["trades"][number]; key: string; id: string; date: string; amount: number };

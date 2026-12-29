@@ -13,6 +13,7 @@ import { byLocalDateId, addDays, addMonths, endOfMonth, lineId, monthOf, daysBet
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey, groupByVoucher } from "./keys";
 import { openingTradeBalances } from "./openingtrade";
 import { howRows, type How, type HowRow } from "./how";
+import { dueOn } from "./bizday";
 
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
 const openingToBalanceOf = (o: OpeningEntry) => openingToBalance(o.account, o.amount, o.name) ?? 0;
@@ -74,6 +75,11 @@ export interface CashEvent {
   /** 이 예상이 나온 프로젝트(남은 예산). 근거를 프로젝트별로 묶고 이름을 보일 때 id·label 글자를 풀지 않고 이것을 쓴다. */
   project?: { code: string; name: string };
 }
+/** 예상 줄의 날짜가 쉬는 날이면 다음 영업일로(4-5, 2026-12-29). 종류마다 따로 옮기지 않고 예상을 모은 자리에서 한 번 옮긴다. 본인이 직접 넣은 날짜와 자금계획 날짜는 그대로 둔다. */
+export const onBizDays = (events: readonly CashEvent[]): CashEvent[] => events.map((e) => {
+  const date = e.source === "manual" || e.source === "plan" ? e.date : dueOn(e.date);
+  return date === e.date ? e : { ...e, date, ...(e.how ? { how: [...e.how, ["날짜 옮김", `${mdSlash(e.date)}이 쉬는 날이라 다음 영업일`] as HowRow] } : {}) };
+});
 export interface PlanItem extends CashEvent {
   source: "plan";
   itemCode: string; itemName: string; tradeCode: string; tradeName: string; remark: string;

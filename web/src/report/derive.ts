@@ -4,6 +4,7 @@ import { lowestMonth } from "../calc/lowestMonth";
 import { isoAddDays } from "../calc/util";
 import { heldBy } from "../calc/freshness";
 import { BUDGET_CAT, budgetLeft, budgetOfParts } from "../calc/budget";
+import { UNEVEN_CAT } from "../calc/recurring";
 import { marginPct, noProjectCost, profitRatio, projectMarginPct } from "../calc/profit";
 
 /** 「30일 넘게 연체」 = 31일째부터(30일째는 빼기, 사용자 카드 2026-12-17). 대표 보고·본인 확인표·경과 구간이 이것 하나. */
@@ -13,9 +14,9 @@ export const isLongLate = (r: { daysLate: number }): boolean => r.daysLate > LAT
 export const sum = (xs: { amount: Won }[]) => xs.reduce((a, x) => a + x.amount, 0);
 
 
-/** 어림잡은 예상(사용자 2026-12-04): 프로젝트 남은 예산·자금계획에 없는 미수 입금·예정일 지난 자금계획 입금. 잔액에 넣지 않고 「예상까지」로만.
+/** 어림잡은 예상(사용자 2026-12-04): 프로젝트 남은 예산·자금계획에 없는 미수 입금·예정일 지난 자금계획 입금·석 달 금액이 크게 다른 지출(4-4, 2026-12-29). 잔액에 넣지 않고 「예상까지」로만.
  *  나머지 예상(지급 요청·고정 지출·카드 대금·세금·차입금 상환·직접 넣은 예정 출금·예정일 지난 자금계획 출금)은 확실한 것이라 확정 잔액에 넣는다. */
-export const ROUGH_CATS = [BUDGET_CAT, "자금계획에 없는 미수"];
+export const ROUGH_CATS = [BUDGET_CAT, UNEVEN_CAT, "자금계획에 없는 미수"];
 export const isRough = (e: { cat?: string; kind?: string; direction?: string }) =>
   ROUGH_CATS.includes(e.cat ?? "") || (e.cat === "예정일 지난 자금계획" && (e.kind === "들어옴" || e.direction === "in"));
 export interface WeekRow { from: string; to: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; endExp: Won }

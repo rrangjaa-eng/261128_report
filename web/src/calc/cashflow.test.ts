@@ -2,6 +2,16 @@ import { describe, it, expect } from "vitest";
 import { howText, misadds } from "./how";
 import { parsePlan, startingCash, forecastWeeks, loanMaturities, taxPayments, forecastMonths, vatBookLines, vatQuarterRaw } from "./cashflow";
 import { line } from "./testdata";
+import { onBizDays, type CashEvent } from "./cashflow";
+
+describe("예상 줄의 날짜는 한 곳에서 영업일로 옮긴다(4-5)", () => {
+  const ev = (id: string, date: string, source: CashEvent["source"] = "recurring"): CashEvent => ({ id, date, source, direction: "out", amount: 1, label: id, how: [["날짜", "20일"]] });
+  it("쉬는 날이면 다음 영업일, 영업일과 직접 넣은 날짜는 그대로", () => {
+    const r = onBizDays([ev("sat", "20270220"), ev("holiday", "20270101"), ev("wed", "20270106"), ev("mine", "20270220", "manual")]);
+    expect(r.map((e) => e.date)).toEqual(["20270222", "20270104", "20270106", "20270220"]);
+    expect(howText(r[0]!.how!)).toContain("2/20이 쉬는 날이라 다음 영업일");
+  });
+});
 
 // 모든 금액은 손으로 만든 것. 정답은 아래 주석의 손계산.
 const trial = [
