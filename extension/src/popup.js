@@ -1,18 +1,16 @@
-import { SOURCES } from "./lib.js";
-import { cnt } from "../../web/src/calc/money.ts";
+import { listRows, missed } from "./popupview.js";
 
 const list = document.getElementById("list");
 async function draw() {
-  const sum = await chrome.runtime.sendMessage({ type: "summary" });
-  list.innerHTML = "";
-  for (const [k, s] of Object.entries(SOURCES)) {
-    const got = sum[k];
+  const [sum, run] = await Promise.all([chrome.runtime.sendMessage({ type: "summary" }), chrome.runtime.sendMessage({ type: "lastRun" })]);
+  list.replaceChildren(...listRows(sum).map((r) => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td></td><td class="n"></td>`;
-    tr.children[0].textContent = s.label;
-    tr.children[1].textContent = got ? `${cnt(got.rows)}줄` : "아직 없음";
-    list.appendChild(tr);
-  }
+    for (const [text, cls] of [[r.label, ""], [r.at, "n"], [r.rows, "n"]]) { const td = document.createElement("td"); td.className = cls; td.textContent = text; tr.appendChild(td); }
+    return tr;
+  }));
+  const bad = missed(run?.last);
+  document.getElementById("missed-box").hidden = !bad.length;
+  document.getElementById("missed").replaceChildren(...bad.map((x) => { const li = document.createElement("li"); li.textContent = x; return li; }));
 }
 // 위하고 회사 확인(0.11.3): 이 확장이 모으는 위하고 회사 번호. 지우면 다음 「지금 모으기」 때 그때 열린 회사를 새로 기억한다.
 async function drawCompany() {
@@ -27,7 +25,9 @@ document.getElementById("forget").addEventListener("click", async () => {
 });
 drawCompany();
 document.getElementById("clear").addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "clear" });
+  if (!confirm("이 PC에 모은 자료와 수집 기록을 모두 지웁니다. 다시 쓰려면 자료를 처음부터 받아야 합니다. 지울까요?")) return;
+  const r = await chrome.runtime.sendMessage({ type: "clear" });
+  if (!r?.ok) alert(`지우지 못했습니다(${r?.error || "응답 없음"}).`);
   draw();
 });
 draw();

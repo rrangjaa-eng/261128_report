@@ -903,7 +903,7 @@ async function start() {
     $("status").closest(".page-head")!.after(note);
   }
   tell(STATUS.linked); $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
-  // 확장 자료가 바뀌면(다른 탭 수집·평소 조회·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
+  // 확장 자료가 바뀌면(다른 탭 수집·직접 열어 본 지급 요청서·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },
     onChange: () => showOverview(),

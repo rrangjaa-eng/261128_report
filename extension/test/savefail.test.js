@@ -18,7 +18,7 @@ async function boot(setImpl, getImpl = async () => ({})) {
   const sendExt = (m) => new Promise((ok) => { onExt(m, {}, ok); });
   return { send, sendExt, badge };
 }
-const msg = { type: "captured", source: "wehago_journal", key: "k", rows: [{ a: 1 }] };
+const msg = { type: "captured", source: "intranet_payment_details", key: "k", rows: [{ a: 1 }] };
 
 describe("평소 조회 자료 저장", () => {
   it("저장이 실패하면 ok:false 와 까닭을 답하고 확장 단추에 「!」", async () => {
@@ -103,11 +103,11 @@ it("저장 대기 중 지우기를 눌러도 먼저 받은 자료가 되살아�
 });
 
 it("평소 조회로 다시 받은 조각은 옛 삭제 표시를 없애고 다른 삭제 표시는 남긴다", async () => {
-  const state = { captures: { wehago_journal: { label: "분개장", parts: {}, removed: { k: "old", b: "other" } } } };
+  const state = { captures: { intranet_payment_details: { label: "상세", parts: {}, removed: { k: "old", b: "other" } } } };
   const { send } = await boot(async (v) => Object.assign(state, v), async () => structuredClone(state));
   expect(await send(msg)).toEqual({ ok: true });
-  expect(state.captures.wehago_journal.parts.k.rows).toEqual(msg.rows);
-  expect(state.captures.wehago_journal.removed).toEqual({ b: "other" });
+  expect(state.captures.intranet_payment_details.parts.k.rows).toEqual(msg.rows);
+  expect(state.captures.intranet_payment_details.removed).toEqual({ b: "other" });
 });
 
 // PC를 바꿔도 같은 자료(2026-12-28): 사이트가 클라우드 최신본의 늦은 조각을 이 PC 확장에도 채운다.

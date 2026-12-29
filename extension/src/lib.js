@@ -470,9 +470,9 @@ export function previewRow({ query, inputs, cells, items = [] }) {
 }
 
 /** 상세를 읽을 지급 요청: 목록 줄의 pro_num·quo_num(rowIds)이 있고 지급 날(지급예정일, 없으면 지급요청일)이 기준일(YYYYMMDD) 90일 전부터(날짜를 모르면 읽음). 같은 주소는 한 번. */
-export function pickDetails(rows, today) {
-  const t = new Date(Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8) - 90));
-  const from = t.toISOString().slice(0, 10).replace(/-/g, "");
+export function pickDetails(rows, today, days = 90) {
+  // days = Infinity: 날짜로 가르지 않고 목록의 요청 모두.
+  const from = days === Infinity ? "" : new Date(Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8) - days)).toISOString().slice(0, 10).replace(/-/g, "");
   const out = [];
   for (const r of rows) {
     const q = r?.pro_num && r?.quo_num ? `pro_num=${r.pro_num}&quo_num=${r.quo_num}&cmd=check` : "";

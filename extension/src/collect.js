@@ -2,6 +2,7 @@
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
 import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, cardScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, prevYearOpen, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
+import { COLLECT_LOG, emptyProblem, noAnswer, savedRun, withLast } from "./runlog.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { sameYearList } from "../../web/src/calc/parts.ts";
 import { CARD_BOOKED, CARD_EXCEL, CARD_NOT_BOOKED, cardStateOf } from "../../web/src/calc/recurring.ts";
@@ -11,9 +12,12 @@ import { CARD_BOOKED, CARD_EXCEL, CARD_NOT_BOOKED, cardStateOf } from "../../web
 const PLAN_MONTHS_AFTER = 3;
 const MAX_PAGES = 300;
 const SCREEN_MS = 60000;       // 새 화면: [조회] 뒤 첫 응답을 기다리는 시간
+const DETAIL_MS = 30000;       // 지급 요청서 한 건을 기다리는 시간
+const KNOWN_BAD = 3, KNOWN_BAD_MS = 8000;   // 이만큼 이어서 못 읽은 요청서는 한 번만 짧게 열어 본다(인트라넷에서 깨진 요청서)
+const GIVE_UP = 3;             // 이만큼 이어서 답이 없으면 로그인이 풀린 것으로 보고 멈춘다(예전: 요청서 100건이면 1시간 40분을 기다림)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function makeCollector({ replaceSources: save }) {
+export function makeCollector({ replaceSources: save, onDone = () => {} }) {
   let status = { running: false, stopping: false, steps: [], finishedAt: "" };
   // 수집 중단(0.11.5, 사용자 2026-12-08): 멈추면 기다리던 것은 바로 끝내고, 연 창·탭을 닫고, 받던 단계가 쓰려던 자료는 버린다.
   // 단계마다 쓸 자료를 모아 두었다가 그 단계가 끝날 때 한꺼번에 쓴다(pending). 그래서 멈추면 끝난 단계는 새 자료, 받던 단계·남은 단계는 예전 자료 그대로.
@@ -60,7 +64,7 @@ export function makeCollector({ replaceSources: save }) {
   /** 탭에서 온 captured 를 단계가 가로챘으면 true(저장소에 바로 쓰지 않음). */
   function intercept(tabId, msg) {
     heard(tabId, msg?.seq, msg?.page);
-    // 멈춘 수집의 탭에서 늦게 온 응답은 받지도 쓰지도 않는다(평소 조회로 저장되지 않게).
+    // 멈춘 수집의 탭에서 늦게 온 응답은 받지도 쓰지도 않는다(직접 연 화면으로 저장되지 않게).
     if (dropTabs.has(tabId)) return true;
     const f = listeners.get(tabId);
     if (!f) return false;
@@ -263,7 +267,11 @@ export function makeCollector({ replaceSources: save }) {
     // 초기이월은 계정 금액만 받는다: 거래처별 값은 사이트가 작년 장부로 만든다(web/src/calc/openingtrade.ts, 2026-12-28 사용자 카드).
     // 시산표·초기이월은 해(기수)가 바뀌면 자리에 있던 작년 것을 작년 자리로 옮긴다(yearSave).
     const kept = (await chrome.storage.local.get("captures")).captures || {};
-    await replaceSources(yearSave(kept, def.source, parts).save);
+    const { save, changed } = yearSave(kept, def.source, parts);
+    // 해가 바뀌어 옛것을 작년 자리로 옮긴 것이 아닌데 0줄이면 바꾸지 않는다.
+    const empty = changed ? "" : emptyProblem(def.label, kept[def.source]?.parts, rows, ctx.asked);
+    if (empty) throw new Error(empty);
+    await replaceSources(save);
     const bits = [`${cnt(rows)}줄`];
     if (total !== null) bits.push(counted >= total ? `화면 전체 ${cnt(total)}건` : `화면 전체 ${cnt(total)}건 중 ${cnt(counted)}줄만 받음`);
     if (id === "trial_balance") {
@@ -436,7 +444,7 @@ export function makeCollector({ replaceSources: save }) {
 
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
   // 달마다 계획월 고르기 → [조회] → 자금항목 줄마다 상세. 모든 달을 받았을 때만 바꿔 넣는다.
-  async function plan(s, src) {
+  async function plan(s, src, asked) {
     const months = planMonths(new Date(), PLAN_MONTHS_AFTER + 1);
     const buf = [];
     try {
@@ -459,8 +467,11 @@ export function makeCollector({ replaceSources: save }) {
       }
       const by = { wehago_plan: {}, wehago_plan_detail: {} };
       for (const m of buf) if (by[m.source]) by[m.source][m.key] = m.rows;
-      await replaceSources(by);
       const n = Object.values(by.wehago_plan_detail).reduce((a, r) => a + r.length, 0);
+      const old = (await chrome.storage.local.get("captures")).captures || {};
+      const empty = emptyProblem("자금계획", old.wehago_plan_detail?.parts, n, asked);
+      if (empty) throw new Error(empty);
+      await replaceSources(by);
       s.note = `${cnt(months.length)}개월 · 상세 ${cnt(n)}줄`;
     } finally { /* 탭은 위에서 닫음 */ }
   }
@@ -474,12 +485,12 @@ export function makeCollector({ replaceSources: save }) {
   // ⑤ 끝나면(실패해도) 연도 칸을 처음 해로 돌려 둔다: 본인이 보던 화면·다음 수집이 바뀌지 않게.
   // 올해가 아닌 자리만: 받은 것이 올해 목록과 같으면 그 해 목록이 아니므로 비우고, 실패하면 까닭을 「진단」 조각으로 남긴다(올해 자리는 실패해도 건드리지 않음).
   // slot: 이 자리의 해(올해·내년·작년 = 시작할 때 정한 해, 받을 해가 없어도). 「없음」 조각 열쇠에 붙인다(0.11.28).
-  async function intranetList(s, kind, year, store, slot) {
+  async function intranetList(s, kind, year, store, slot, asked) {
     const source = kind === "project" ? "intranet_projects" : "intranet_payments";
     const own = store === source;   // 올해 자리
     // 받을 것이 없을 때도 줄 없는 조각 하나를 남긴다: 사이트 「받을 때」가 받은 것으로 알아보게(진단 조각과 달리 받은 것).
     const none = (why) => replaceSources({ [store]: { [intranetPartKey("없음", slot)]: { rows: [], info: { 없음: why } } } });
-    if (year === null) { await none("새 인트라넷 첫 해 전"); s.note = "받을 해 없음(새 인트라넷 첫 해 전)"; return; }
+    if (year === null) { untouched.add(s); await none("새 인트라넷 첫 해 전"); s.note = "받을 해 없음(새 인트라넷 첫 해 전)"; return; }
     const tab = await openTab({ url: "about:blank", active: false });
     // 한 일을 차례로 적어 둔다(화면 짜임만. 자료 값은 아님, 0.9.3). 올해가 아닌 자리에서 실패하면 「진단」으로 남겨 까닭을 찾는다.
     const trail = [];
@@ -565,6 +576,12 @@ export function makeCollector({ replaceSources: save }) {
       }
       if (!ended) throw new Error(`${cnt(MAX_PAGES)}쪽을 넘겨도 끝이 나오지 않았습니다`);
       if (last !== null && last !== 1) throw new Error(`마지막 번호가 ${last}입니다(1까지 와야 함). 이번 목록은 저장하지 않았습니다`);
+      if (!rows) {
+        const all = (await chrome.storage.local.get("captures")).captures || {};
+        const same = Object.fromEntries(Object.entries(all[store]?.parts || {}).filter(([k]) => k === intranetPartKey(k, year)));
+        const empty = emptyProblem(`${year}년 목록`, same, 0, asked);
+        if (empty) throw new Error(empty);
+      }
       if (!own) {
         // 내용으로 확인한다: 올해 목록과 같으면 그 해 목록이 아니다. 저장하지 않고, 예전에 잘못 저장된 것도 비운다.
         const all = (await chrome.storage.local.get("captures")).captures || {};
@@ -607,15 +624,15 @@ export function makeCollector({ replaceSources: save }) {
     // 올해 ± 1년 목록의 요청 모두(0.11.19). 상세 열쇠는 pro_num·quo_num 이라 해가 달라도 겹치지 않는다.
     const rows = ["intranet_payments", "intranet_payments_next", "intranet_payments_prev"].flatMap((k) => Object.values(all[k]?.parts || {}).flatMap((p) => p.rows || []));
     const today = seoulYmd8();
-    const queries = pickDetails(rows, today);
+    const queries = pickDetails(rows, today), listed = pickDetails(rows, today, Infinity);
     if (!rows.length) throw new Error("지급 요청 목록이 없어 상세를 읽을 수 없습니다");
     let tab = await openTab({ url: "about:blank", active: false });
     const parts = {};
-    const failed = [];
+    const failed = [], known = [];   // 이번에 새로 못 읽은 것 · 전부터 안 열리는 것
     const oldDetails = all.intranet_payment_details?.parts || {};
-    let kept = 0;
-    const open = async (q) => {
-      const wait = waitCaptured(tab.id, (m) => m.source === "intranet_payment_details" && m.key === q, 30000);
+    let kept = 0, got1 = 0, inRow = 0, cut = 0;   // inRow: 이어서 못 읽은 건수, cut: 멈춰서 열지 않은 건수
+    const open = async (q, ms) => {
+      const wait = waitCaptured(tab.id, (m) => m.source === "intranet_payment_details" && m.key === q, ms);
       await chrome.tabs.update(tab.id, { url: `https://intranet.plant8.co.kr/preview/paymentwrite?${q}` });
       return wait;
     };
@@ -629,30 +646,66 @@ export function makeCollector({ replaceSources: save }) {
     };
     try {
       for (const [i, q] of queries.entries()) {
-        let got = await open(q);
-        if (!got) { await fresh(); got = await open(q); }
-        if (got) parts[q] = got.at(-1).rows;
+        const prev = oldDetails[q], times = Number(prev?.info?.못읽음) || 0, bad = times >= KNOWN_BAD;
+        if (inRow >= GIVE_UP) {
+          // 로그인이 풀린 것으로 보고 멈춘 뒤: 열지 않는다. 예전 상세는 그대로, 없던 것은 못 읽은 것으로 알린다.
+          cut++;
+          if (!prev) failed.push(q);
+          parts[q] = prev ? keepPart(prev) : { rows: [], info: { 못읽음: 1 } };
+          continue;
+        }
+        let got = await open(q, bad ? KNOWN_BAD_MS : DETAIL_MS);
+        if (!got && !bad) { await fresh(); got = await open(q, DETAIL_MS); }
+        if (got) { parts[q] = got.at(-1).rows; got1++; inRow = 0; }
         else {
-          // 못 읽은 건: 예전에 읽은 상세가 있으면 지우지 않고 그대로 둔다(못읽음 표시는 남김, 제안서 2차 5-2 5번).
-          const where = await fresh(), prev = oldDetails[q];
-          failed.push(q);
-          parts[q] = prev ? { ...keepPart(prev), info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
+          // 못 읽은 건: 예전에 읽은 상세가 있으면 지우지 않고 그대로 둔다(못읽음 = 이어서 못 읽은 횟수, 제안서 2차 5-2 5번).
+          const where = await fresh();
+          if (bad) known.push(q); else { failed.push(q); inRow++; }
+          parts[q] = { ...(prev ? keepPart(prev) : { rows: [] }), info: { ...(prev?.info || {}), 못읽음: times + 1, 열린주소: where } };
           if (prev?.rows?.length) kept++;
         }
         s.note = `${cnt(i + 1)} / ${cnt(queries.length)}건${failed.length ? ` · 못 읽음 ${cnt(failed.length)}` : ""}`;
       }
-      if (queries.length && failed.length === queries.length) throw new Error(`상세 ${cnt(queries.length)}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음) · 예전 자료는 그대로 둠`);
+      const why = inRow >= GIVE_UP ? `이어서 ${cnt(GIVE_UP)}건을 읽지 못해 멈췄습니다. 인트라넷에 로그인한 뒤 다시 받아 주세요` : "";
+      if (failed.length && !got1) throw new Error(why || `상세 ${cnt(queries.length)}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음)`);
+      // 지급일이 90일 지나 다시 열지 않는 요청도 이미 읽은 상세는 남긴다(예전: 90일이 지나면 지워져 지난 지급의 품목·세부가 사라짐).
+      for (const q of listed) if (!(q in parts) && oldDetails[q]?.rows?.length) parts[q] = keepPart(oldDetails[q]);
       await replaceSources({ intranet_payment_details: parts });
-      if (failed.length) s.partial = failed.length;
-      s.note = `${cnt((queries.length - failed.length))}건(지급요청일 90일 전부터)${failed.length ? ` · 못 읽은 ${cnt(failed.length)}건${kept ? `(${cnt(kept)}건은 예전 상세 그대로)` : ""}: ${failed.join(", ")}` : ""}`;
+      if (failed.length || cut) s.partial = failed.length || cut;
+      s.note = [`${cnt(got1)}건(지급요청일 90일 전부터)`, why, cut ? `열지 않은 ${cnt(cut)}건은 예전 그대로` : "",
+        failed.length ? `못 읽은 ${cnt(failed.length)}건${kept ? `(${cnt(kept)}건은 예전 상세 그대로)` : ""}: ${failed.slice(0, 10).join(", ")}${failed.length > 10 ? ` 외 ${cnt(failed.length - 10)}건` : ""}` : "",
+        known.length ? `전부터 안 열리는 ${cnt(known.length)}건은 이번에도 안 열림` : ""].filter(Boolean).join(" · ");
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});
     }
   }
 
+  // 수집 기록(runlog.js). 기록을 못 읽거나 못 남겨도 수집은 계속한다(까닭은 logError 로 화면에 알린다).
+  const untouched = new WeakSet();   // 사이트를 열지 않고 끝난 단계(받을 해가 없음): 사이트가 답하는지 알 수 없어 이어 실패한 수를 바꾸지 않는다
+  let logError = "";
+  async function readLog() {
+    try { return savedRun((await chrome.storage.local.get(COLLECT_LOG))[COLLECT_LOG], new Date().toISOString()).log; }
+    catch (e) { logError = String(e?.message || e); return { run: null, last: {} }; }
+  }
+  async function writeLog(log) {
+    try { await chrome.storage.local.set({ [COLLECT_LOG]: log }); logError = ""; } catch (e) { logError = String(e?.message || e); }
+  }
+  /** 사이트·확장 창에 답할 수집 상태: 모으는 중이면 지금 것, 아니면 저장해 둔 마지막 수집. last = 단계마다 마지막으로 받아 본 결과. */
+  async function report() {
+    const raw = (await chrome.storage.local.get(COLLECT_LOG).catch(() => ({})))[COLLECT_LOG];
+    if (status.running || status.steps.length) return { ...status, last: raw?.last || {}, ...(logError ? { logError } : {}) };
+    const { cut, log } = savedRun(raw, new Date().toISOString());
+    if (cut) await writeLog(log);
+    return { running: false, stopping: false, steps: log.run?.steps || [], finishedAt: log.run?.finishedAt || "", last: log.last };
+  }
+
   async function run(only) {
     status = { running: true, stopping: false, steps: [], finishedAt: "" };
-    const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
+    const startedAt = new Date().toISOString();
+    let last = (await readLog()).last;
+    const keepLog = () => writeLog({ run: { startedAt, finishedAt: status.finishedAt, steps: status.steps.map((s) => ({ ...s })) }, last });
+    const asked = only?.length === 1;   // 이 한 단계만 골랐으면 직접 누른 것
+    const ctx = { journalAt: "", asked };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
     const yrs = intranetYears();     // 올해·내년·작년은 한 번만 정한다(12/31 자정을 넘기는 수집도 같은 해로)
     const work = {
       journal: async (s, src) => { ctx.journalAt = (await journal(s, src)) || ""; },
@@ -663,19 +716,19 @@ export function makeCollector({ replaceSources: save }) {
       fixed_assets: (s, src) => screen(s, src, "fixed_assets", ctx),
       opening: (s, src) => screen(s, src, "opening", ctx),
       card: (s, src) => card(s, src),
-      journal_prev: (s, src) => journalPrev(s, src, only?.length === 1),   // 이 한 단계만 골랐으면 직접 누른 것
-      plan: (s, src) => plan(s, src),
+      journal_prev: (s, src) => journalPrev(s, src, asked),
+      plan: (s, src) => plan(s, src, asked),
       payroll: (s, src) => hr(s, src, "payroll"),
       staff: (s, src) => hr(s, src, "staff"),
       biz_income: (s, src) => hr(s, src, "biz_income"),
       other_income: (s, src) => hr(s, src, "other_income"),
       wht_filings: (s, src) => hr(s, src, "wht_filings"),
-      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects", yrs.now),
-      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next", yrs.next),
-      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev", yrs.now - 1),
-      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments", yrs.now),
-      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next", yrs.next),
-      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev", yrs.now - 1),
+      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects", yrs.now, asked),
+      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next", yrs.next, asked),
+      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev", yrs.now - 1, asked),
+      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments", yrs.now, asked),
+      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next", yrs.next, asked),
+      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev", yrs.now - 1, asked),
       intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.
@@ -691,10 +744,18 @@ export function makeCollector({ replaceSources: save }) {
       if (!c.ok) { why = c.error; src = null; }
       else if (c.remember) await chrome.storage.local.set({ [COMPANY_KEY]: c.remember });
     }
+    const silent = { true: 0, false: 0 };   // 사이트(위하고·인트라넷)마다 답 없이 이어 실패한 단계 수
+    const done = async (s) => { last = withLast(last, s, new Date().toISOString()); await keepLog(); };
     for (const [s, job, needsWehago] of jobs) {
       if (stopped()) { s.state = "멈춤"; s.note = "멈춰서 안 받음 · 예전 자료 그대로"; continue; }
-      if (needsWehago && !src) { s.state = "못 함"; s.note = why; continue; }
+      if (needsWehago && !src) { s.state = "못 함"; s.note = why; await done(s); continue; }
+      if (silent[needsWehago] >= GIVE_UP) {
+        const site = needsWehago ? "위하고가" : "인트라넷이";
+        s.state = "못 함"; s.note = `${site} ${GIVE_UP === 3 ? "세" : GIVE_UP} 번 이어서 답하지 않아 열지 않았습니다. 로그인한 뒤 다시 받아 주세요 · 예전 자료는 그대로 둠`;
+        await done(s); continue;
+      }
       s.state = "받는 중";
+      await keepLog();
       pending = [];
       let err = null;
       try { await job(s, src); } catch (e) { err = e; }
@@ -704,6 +765,8 @@ export function makeCollector({ replaceSources: save }) {
       try { for (const w of writes) await save(w); } catch (e) { err ??= e; }
       if (err) { s.state = "못 함"; s.note = String(err.message || err) + " · 예전 자료는 그대로 둠"; }
       else s.state = s.partial ? "일부 못 함" : "끝";   // 일부만 못 받음: 받은 것은 새 자료, 못 받은 것은 예전 자료 그대로(제안서 2차 5-2 5번)
+      if (!untouched.has(s)) silent[needsWehago] = err && noAnswer(err.message || err) ? silent[needsWehago] + 1 : 0;
+      await done(s);
     }
     } finally {
       clearInterval(beat);
@@ -714,6 +777,8 @@ export function makeCollector({ replaceSources: save }) {
       pending = null;
       status.running = false;
       status.finishedAt = new Date().toISOString();
+      await keepLog();
+      onDone(status.steps);
     }
   }
 
@@ -728,6 +793,9 @@ export function makeCollector({ replaceSources: save }) {
     screen, journal, plan, card,   // 시험용
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
+    report,
+    /** 자료를 지웠을 때: 메모리에 남은 지난 수집 결과도 지운다(모으는 중이면 멈춘 뒤 저장되므로 그대로). */
+    forget: () => { if (!status.running) status = { running: false, stopping: false, steps: [], finishedAt: "" }; },
     /** 수집 중단(0.11.5): 모으는 중이 아니면 false. 받던 단계가 실제로 끝나야 running 이 false 가 된다(다음 수집과 겹치지 않게). */
     stop() {
       if (!status.running) return false;
