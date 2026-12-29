@@ -88,6 +88,8 @@ export interface PlanItem extends CashEvent {
   itemCode: string; itemName: string; tradeCode: string; tradeName: string; remark: string;
   /** 위하고가 비고에 자동으로 적는 원 전표 열쇠 "거래처코드-YYYYMMDDNN"(없으면 null). 줄 번호와 달리 다시 받아도 같다. */
   ref?: string | null;
+  /** 전망이 날짜를 옮겨 센 줄의 원래 예정일(예정일이 지나 이번 주 금요일로 옮긴 지급). 어느 달 몫인지는 이 날로 본다(plannedPays). 옮기지 않았으면 없음. */
+  planned?: string;
   /** 일부만 받아 남은 미수까지 줄인 입금 줄의 원래 금액(inflow.ts openPlan). 줄이지 않았으면 없음. */
   billed?: number;
 }
@@ -95,9 +97,9 @@ export interface PlanItem extends CashEvent {
 /** 자금계획에 이미 잡힌 지급: 그 달(YYYYMM), 그 거래처코드(앞 0 뗀 것)들의 지급 줄. 매달 되풀이되는 예상(차입금 분할 상환·고정 지출)을 겹쳐 넣지 않게 하는 판정 한 곳.
  *  paid: 그 거래처에 지금까지 낸 날(장부). 주면 쉬는 날이라 다음 달로 밀린 날에 잡힌 줄을 앞 달 몫으로 센다(지난 출금과 같은 판정, slidpay.ts payMonths). 안 주면 달력의 달. */
 export function plannedPays(plan: readonly PlanItem[], month: string, trades: readonly string[], paid?: readonly string[]): PlanItem[] {
-  const mine = plan.filter((p) => p.direction === "out" && trades.includes(tradeKey(p.tradeCode)));
-  const of = paid && mine.length ? payMonths([...paid, ...mine.map((p) => p.date)], paid) : null;
-  return mine.filter((p) => (of?.get(p.date) ?? monthOf(p.date)) === month);
+  const mine = plan.filter((p) => p.direction === "out" && trades.includes(tradeKey(p.tradeCode))), on = (p: PlanItem) => p.planned ?? p.date;
+  const of = paid && mine.length ? payMonths([...paid, ...mine.map(on)], paid) : null;
+  return mine.filter((p) => (of?.get(on(p)) ?? monthOf(on(p))) === month);
 }
 
 /** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" + 그 줄 거래처코드 → "0000000101-2026100603"(keys.ts planRefOf). */

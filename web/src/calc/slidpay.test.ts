@@ -59,6 +59,22 @@ describe("밀린 지급: 안 낸 달마다 예상 하나", () => {
     const ls = [...ds].flatMap((d): JournalLine[] => [{ ...line(d, d, "81900", 500_000, 0), tradeCode: "R", tradeName: "건물주" }, line(d, d, "10300", 0, 500_000)]);
     expect(recurringOutflows(ls, [], "20270131", "20270331").events.map((e) => e.id.slice(-6))).toEqual(["202701", "202702", "202703"]);
   });
+  it("평소 횟수와 지급일은 장부의 지난 지급에서만 배운다(자금계획의 다른 지급이 섞여도)", () => {
+    const paid = ["20270226", "20270331", "20270430"], plan = ["20270510", "20270531", "20270610", "20270630", "20270710", "20270802"];
+    expect(payMonths([...paid, ...plan], paid).get("20270802")).toBe("202708");
+  });
+  it("예정일이 지난 자금계획 상환은 원래 예정일의 달 몫이다(이번 주 금요일로 옮겨 세어도 예상을 또 넣지 않음)", () => {
+    const openingRows = [{ cd_acctit: "29300", cd_trade: "R", mn_amt: 90_000_000 }], lines = ["202608", "202609", "202610"].flatMap((m) => pay("29300")(m, 30));
+    const late = plans(["20261204"]).map((p) => ({ ...p, planned: "20261130" }));
+    expect(installments(loanBooks({ lines, openingRows, loanRows: [], asOf: "20261130" }).loans, late, "20261130", "20261231", () => 500_000).flatMap((x) => x.events).map((e) => [e.id.slice(-6), e.date])).toEqual([["202612", "20261230"]]);
+  });
+  it("두 번 내던 곳이 지난달 몫을 한 번에 다 냈으면 더 기다리지 않는다", () => {
+    const L = (d: string, acct: string, amt: number): JournalLine[] => [{ ...line(d, `${d}${acct}`, acct, amt, 0), tradeCode: "R", tradeName: "건물주" }, line(d, `${d}${acct}`, "10300", 0, amt)];
+    const two = ["202609", "202610", "202611", "202612"].flatMap((m) => [15, 31].flatMap((day) => L(dueOn(dayIn(m, day)), "81900", 500_000)));
+    const at = (asOf: string) => recurringOutflows([...two, ...L("20270115", "81900", 1_400_000)], [], asOf, "20270331").events.map((e) => `${e.id.slice(-6)} ${e.amount}`);
+    expect(at("20270202")).toEqual(["202702 1400000", "202703 1400000"]);
+    expect(at("20270210")).toEqual(at("20270202"));
+  });
   it("상환일이 되었는데 상환 전표가 없으면 이번 주 금요일의 상환 예정으로 남는다", () => {
     const openingRows = [{ cd_acctit: "29300", cd_trade: "R", mn_amt: 90_000_000 }], lines = ["202608", "202609", "202610"].flatMap((m) => pay("29300")(m, 16));
     const at = (asOf: string) => installments(loanBooks({ lines, openingRows, loanRows: [], asOf }).loans, [], asOf, "20261231", () => 500_000).flatMap((x) => x.events).map((e) => e.date);

@@ -23,11 +23,11 @@ export const isSlid = (due: string | null, d: string): boolean => !!due && month
 /** 한 달 지급: 달, 낸 횟수(날 수), 마지막 지급일(밀린 것은 그 달 말일). */
 interface PayMonth { month: string; n: number; last: string }
 
-/** 그 달(m)에 몇 번, 마지막은 언제 내는 곳인가: 가까운 석 달(앞 달부터, 모자라면 뒤 달)의 가운데 횟수와 그 횟수를 채운 달들의 마지막 지급일로 본다. 고정 지출 금액·날짜도 같은 석 달을 본다. */
+/** 그 달(m)에 몇 번, 마지막은 언제 내는 곳인가: 가까운 석 달(앞 달부터, 모자라면 뒤 달)의 가운데 횟수와 마지막 지급일로 본다. 고정 지출 금액·날짜도 같은 석 달을 본다. */
 function usualOf(m: string, all: readonly PayMonth[]): { n: number; due: string | null } {
   const before = all.filter((x) => x.month < m).slice(-3), near = [...before, ...all.filter((x) => x.month > m).slice(0, 3 - before.length)];
   const n = near.map((x) => x.n).sort((a, b) => a - b)[(near.length - 1) >> 1] ?? 0;
-  return { n, due: payDue(m, near.filter((x) => x.n >= n).map((x) => x.last)) };
+  return { n, due: payDue(m, near.map((x) => x.last)) };
 }
 const push = (to: PayMonth[], month: string, last: string) => { const x = to.at(-1)?.month === month ? to.at(-1)! : null; if (x) { x.n++; x.last = last; } else to.push({ month, n: 1, last }); };
 

@@ -1,3 +1,5 @@
+import taxesSrc from "./taxes.ts?raw";
+import fromCalcSrc from "../report/fromCalc.ts?raw";
 import { describe, it, expect } from "vitest";
 import { buildTaxes, taxParts } from "./taxes";
 import type { Captures } from "../localstore";
@@ -25,6 +27,10 @@ describe("세금 납부(결산·세금)", () => {
     const x = buildTaxes(caps, "20261130")!;
     expect(x.due.filter((d) => d.kind === "원천세·4대보험").map((d) => d.cycle)).toEqual(x.due.filter((d) => d.kind === "원천세·4대보험").map(() => "monthly"));
     expect(x.due.filter((d) => d.kind === "원천세·4대보험").length).toBeGreaterThan(0);
+  });
+  it("작년 장부를 못 쓰면 빈 장부가 아니라 없음(null)으로 넘긴다: 대표 보고(fromCalc)와 같은 끝남 판정", () => {
+    expect(taxesSrc).toContain("prevLines: prevBook.lines, tradeChain");
+    expect(fromCalcSrc).toContain("prevLines: prev.lines, tradeChain");
   });
   it("분개장이 없으면 null, 화면은 안내 한 줄", () => {
     expect(buildTaxes({}, "20261130")).toBeNull();

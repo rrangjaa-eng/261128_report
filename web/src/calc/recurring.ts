@@ -346,7 +346,9 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   for (const [key, s] of [...series].sort((a, b) => a[0].localeCompare(b[0]))) {
     const card = key.startsWith("card:") ? key.slice(5) : null;
     // 끝난 달의 지급일이 쉬는 날이라 다음 달로 밀렸고 아직 안 냈으면(밀린 날에서 SLID_DAYS 까지), 그 달 몫은 남은 예정이고 앞 석 달은 한 달 앞이다.
-    const paidDays = [...s.pays.keys()], waiting = card ? null : slidWait(lastClosed, paidDays, asOf);
+    const paidDays = [...s.pays.keys()], amtOf = (m: string) => s.per.get(m)?.amount ?? 0;
+    // 횟수는 모자라도 금액을 평소만큼 이미 냈으면(두 번 낼 것을 한 번에) 기다리지 않는다.
+    const wait = card ? null : slidWait(lastClosed, paidDays, asOf), waiting = wait && amtOf(lastClosed) < (1 - REST) * [1, 2, 3].reduce((a, k) => a + amtOf(addMonths(lastClosed, -k)), 0) / 3 ? wait : null;
     const months3 = waiting && lastBooked === lastClosed ? base.map((m) => addMonths(m, -1)) : base;
     const paid = months3.map((m) => ({ month: m, amount: Math.round(s.per.get(m)?.amount ?? 0) }));
     if (!paid.every((p) => p.amount > 0)) continue;

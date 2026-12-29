@@ -370,7 +370,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   // 자금계획 줄 가운데 장부 잔액에 아직 남은 원금: 원전표의 차입금 차변(이자 제외). 전표가 기준일까지 들어갔으면 잔액에서 이미 빠져 0, 원전표를 모르면 null.
   const loanPrincipal = (p: PlanItem, trade: string) => { const v = originOf(p.id); return v.length ? planPrincipal(p.amount, v.filter((l) => l.date > asOf), trade) : null; };
   // 자금계획은 전망에서 실제로 나가는 날로 넘긴다: 예정일이 지난 줄은 옮겨 센 날(planOutOn), 장부에서 이미 나간 줄은 뺀 것(openOuts).
-  const loanPlan = openOuts.map((p) => ({ ...p, date: planOutOn(p) }));
+  const loanPlan = openOuts.map((p) => ({ ...p, date: planOutOn(p), planned: p.date }));
   const loanPay = installments(lb.loans, loanPlan, asOf, sixTo, loanPrincipal).map((x) => ({ ...x, events: onBizDays(x.events) })), loanFc = loanForecastRows(lb.loans, loanPlan, asOf, loanPrincipal);
   for (const b of loanFc.noDue) missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기일을 알 수 없습니다. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다(만기에 갚을 차입금이면 자금 화면의 차입금 표에서 「만기 상환 예정」과 상환일을 넣으세요)`);
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanFc.planned.has(b.key) && !loanPay.some((x) => x.key === b.key))
