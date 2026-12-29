@@ -22,7 +22,7 @@ export interface Statements {
   currentAssets: number; nonCurrentAssets: number; totalAssets: number;
   currentLiab: number; nonCurrentLiab: number; totalLiab: number; equity: number;
   receivables: number; allowance: number; borrowings: number;
-  /** 선납세금(136) 잔액. 법인세 결산분개로 덜어낸 몫은 되돌려 센다(결산분개 전 잔액). */
+  /** 올해 미리 낸 세금(136, 올해 전표만). 앞 해에서 넘어온 잔액은 넣지 않고, 법인세 결산분개로 덜어낸 몫은 빼지 않는다. */
   prepaidTax: number; officerLoan: number;
   /** 계정코드 → { name, balance(정상 방향), group } (기준일 잔액). */
   balances: Map<string, { name: string; balance: number; group: Group }>;
@@ -44,8 +44,13 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const plRaw = new Map<string, { name: string; amount: number }>();
   // 법인세 결산분개(차 법인세비용 / 대 선납세금·미지급세금)가 든 전표: 그 전표의 선납세금 대변은 선납액에서 빼지 않는다(결산분개 전 잔액, 코덱스 검토 H03).
   const taxVouchers = new Set(lines.filter((l) => l.date <= to && groupOf(l.account, l.accountName) === "법인세").map((l) => voucherKey(l)));
-  let prepaidBack = 0;
-  for (const l of lines) if (l.date <= to && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(voucherKey(l))) prepaidBack += l.credit;
+  // 앞 해에서 넘어온 선납세금은 앞 해 신고에서 뺄 몫이다. 올해 덜어낸 금액은 넘어온 몫부터 쓴 것으로 보고, 올해 전표로 낸 것만 센다.
+  let carried = opening.filter((o) => isCode(o.account, "prepaidTax")).reduce((n, o) => n + o.amount, 0), paidIn = 0, taken = 0;
+  for (const l of lines) {
+    if (l.date > to || !isCode(l.account, "prepaidTax")) continue;
+    if (l.date < start) carried += l.debit - l.credit;
+    else { paidIn += l.debit; if (!taxVouchers.has(voucherKey(l))) taken += l.credit; }
+  }
   // 손익 계정 금액(정상 방향)은 calc/profit.ts plRows 한 곳에서.
   for (const x of plRows(lines)) {
     if (x.date < start || x.date > to) continue;
@@ -81,7 +86,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     pretax: operating + nonOpIn - nonOpOut, taxBooked: sumPl("법인세"),
     currentAssets, nonCurrentAssets, totalAssets, currentLiab, nonCurrentLiab, totalLiab,
     equity: totalAssets - totalLiab,
-    receivables: sumCodes(TRADE_RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: sumCodes(["prepaidTax"]) + prepaidBack, officerLoan,
+    receivables: sumCodes(TRADE_RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: paidIn - Math.max(0, taken - Math.max(0, carried)), officerLoan,
     balances, pl, unknownAccounts: [...unknown].sort(),
   };
 }

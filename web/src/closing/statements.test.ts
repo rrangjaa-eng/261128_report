@@ -53,6 +53,19 @@ describe("손익·재무상태 어림", () => {
     expect(statementsFrom([], ls, `${y}1231`).prepaidTax).toBe(100);
     expect(statementsFrom([], ls, `${y}0930`).prepaidTax).toBe(100);
   });
+  it("작년에서 넘어온 선납세금은 새해에 낸 세금으로 세지 않는다(작년 신고에서 뺄 몫)", () => {
+    const op = [...opening, { account: "13600", name: "선납세금", amount: 100 }];
+    const held = [line("20270210", "1", "13600", 10, 0), line("20270210", "1", "90100", 0, 10)];
+    const against = [line("20270331", "2", "26100", 100, 0), line("20270331", "2", "13600", 0, 100)];   // 작년 미지급세금과 상계
+    const booked = [line("20270331", "3", "99800", 100, 0), line("20270331", "3", "13600", 0, 100)];   // 작년 법인세로 정리
+    const wrong = [line("20270401", "4", "10300", 4, 0), line("20270401", "4", "13600", 0, 4)];   // 상계한 뒤 올해 몫을 고친 것
+    const p = (ls: ReturnType<typeof line>[], day = "20271231") => statementsFrom(op, ls, day).prepaidTax;
+    expect(p([], "20270131")).toBe(0);
+    expect(p(held)).toBe(10);
+    expect(p([...held, ...against])).toBe(10);
+    expect(p([...held, ...booked])).toBe(10);
+    expect(p([...held, ...against, ...wrong])).toBe(6);
+  });
 });
 
 describe("작년 12월 31일 장부(lastYearEnd, 연도 넘어갈 때 점검 「가」)", () => {
