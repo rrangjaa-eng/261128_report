@@ -41,6 +41,8 @@ export async function fakeExtension(page, captures) {
 const SAVED_POINTS = Array.from({ length: 430 }, (_, i) => ({ name: `history/e2e-${i}.json.gz`, madeAt: new Date(Date.UTC(2026, 11, 27, 5, 15) - i * 3600e3).toISOString(),
   has: i < 270 ? { fixes: ["trades"], settings: ["closing-answers", "minCash"], edits: 2, transfers: true } : null }));
 
+const PAST = { checkFixes: { trades: { "검사옛상사": { code: "99990", name: "검사옛상사", at: "2026-12-01T00:00:00.000Z" } } }, settings: { minCash: 12345678 } };   // 고른 지난 기록의 값
+
 /** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, inbox = 메일·드라이브 초안 칸, fresh = 확장이 있어도 견줄 클라우드 최신본(없으면 견줄 자료가 없는 최신본), log = {unknownApi, worklogPosts}. */
 export async function fakeApi(page, { latest, extension, saved = null, inbox = null, fresh = null, log }) {
   await page.context().addInitScript(installClock, OFFSET);   // 화면도 같은 시계로(같은 창에서 새로 여는 쪽까지)
@@ -75,7 +77,7 @@ export async function fakeApi(page, { latest, extension, saved = null, inbox = n
           items: hire ? [{ law: "조세특례제한법 시행령", jo: 26, sub: 8, title: "제26조의8", effective: "20260918", text: "법 제29조의8제1항 검사용 가짜 시행령: 400만원, 900만원, 1천만원" }] : [] });
       }
       case "/api/law-oc": return json({ oc: "" });
-      case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: SAVED_POINTS.find((x) => x.name === u.searchParams.get("name"))?.madeAt ?? null, checkFixes: {}, settings: {}, reportEdits: {}, ...(saved ?? {}) });
+      case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: SAVED_POINTS.find((x) => x.name === u.searchParams.get("name"))?.madeAt ?? null, checkFixes: {}, settings: {}, reportEdits: {}, ...(saved ?? {}), ...(u.searchParams.get("name") ? PAST : {}) });
       case "/api/saved-points": return json({ status: 200, points: SAVED_POINTS });
       // 자금계획 줄 기록(server/planlog.mjs 모양): 지금 자금계획에 없는 줄 하나 → 「없어짐」 한 줄. 오늘 새로 나타난 줄 하나와 예정일이 바뀐 줄 하나 → 업무일지 「자금계획 등록 2건」
       case "/api/planlog": return json({ status: 200, more: false, log: { version: 1, from: "2026-11-30T00:00:00.000Z", at: "2026-11-30T00:00:00.000Z", last: "",

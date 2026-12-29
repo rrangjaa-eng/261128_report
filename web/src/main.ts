@@ -35,7 +35,9 @@ import { makeCloudFresh } from "./cloudFresh";
 import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
-import { EDITS_KEY } from "./report/edits";
+import { applyPicked, compareSaved } from "./backup/compare";
+import { NO_LOOK } from "./calc/fixtext";
+import { EDITS_KEY, editPair } from "./report/edits";
 import { moreTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
@@ -780,9 +782,11 @@ async function rereadSaved(): Promise<boolean> {
 }
 
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
-async function applySaved(v: SavedValues | null, restore = false): Promise<MergeResult | null> {
-  if (!v) return null;
-  const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
+async function applySaved(v: SavedValues | null): Promise<MergeResult | null> {
+  return v && afterMerge(await mergeSaved(mergeBackend(), v));
+}
+const mergeBackend = () => (backend.isView() ? backend : disk);   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
+async function afterMerge(r: MergeResult): Promise<MergeResult> {
   if (!mergedAny(r)) return r;
   if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY));   // 못 읽으면 빈 값으로 덮지 않고 멈춘다(다시 받을 때 다시 한다)
   await rereadSaved();
@@ -844,7 +848,15 @@ async function start() {
   uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
     settings: { restore: async (v) => { await restoreSettings(backend, v); } }, reread: rereadSaved,
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
-    saved: { apply: async (name, madeAt) => { const v = await fetchSaved(name); if (!v || v.madeAt !== madeAt) return null; const r = await applySaved(v, true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } },
+    // 견준 기록을 그대로 쥐고 있다가 고른 것만 바꾼다(그 사이 서버 기록이 바뀌어도 본 값이 들어간다).
+    saved: { compare: async (name, madeAt) => {
+      const v = await fetchSaved(name), o = own.state().data;
+      if (!v || v.madeAt !== madeAt) return null;
+      const m = o?.model;
+      const rows = await compareSaved(mergeBackend(), v, { fix: o?.fixOptions.look ?? NO_LOOK, edit: (now, then) => (m ? editPair(m, now, then, o!.fixOptions.look.trade) : [then.label ?? String(then.key), String(now?.value ?? ""), String(then.value ?? "")]),
+        team: (id) => m?.teams.find((t) => t.id === id)?.name, closing: () => closing.values() ?? [] });
+      return { rows, apply: async (picked) => { const r = await applyPicked(mergeBackend(), v, picked); if (r !== "moved" && mergedAny(await afterMerge(r))) { await recalc("data"); void saveCloudAgain(); } return r; } };
+    } },
     view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.

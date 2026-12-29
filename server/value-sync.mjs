@@ -110,6 +110,20 @@ function setCell(key, obj, path, value) {
   else Object.defineProperty(at,name,{value,writable:true,enumerable:true,configurable:true});
 }
 
+/** 설정 한 개에서 원하는 칸만 남긴 사본(지난 기록에서 고른 칸만 되돌리기). 목록은 줄마다 가린다. */
+export function keepCells(key, value, want) {
+  const cells = flatCells(key,value), lists = new Map();
+  let out = structuredClone(value);
+  for (const p of Object.keys(cells)) {
+    const list = listOf(key,p);
+    if (list === undefined) { if (!want(p)) setCell(key,out,p,undefined); continue; }
+    if (!lists.has(list)) lists.set(list,[]);
+    if (want(p)) lists.get(list).push(cells[p]);
+  }
+  for (const [list,rows] of lists) if (list) setCell(key,out,list,rows); else out = rows;
+  return out;
+}
+
 /** 칸을 바로 담은 묶음·목록들의 주소(안쪽부터, 설정 자체가 목록이면 끝에 ""). */
 function boxesOf(key, path) {
   const out = [];

@@ -2,11 +2,12 @@
 // 올린 자료는 확장 자료와 함께 본인 버킷 백업에 들어간다(main.ts saveToCloud).
 import { indexedDbBackend, makeStore, readNoted, updateStored } from "../localstore";
 import { BACKUP_TIMES, readBackupTimes } from "../backup/settings";
+import type { CompareRow } from "../backup/compare";
 import { fetchPoints, type MergeResult, type SavedPoint } from "../backup/saved";
 import { restoreBackupFile, saveBackupFile, type BackupDeps, type Say } from "../backup/ui";
 import { mountSheet } from "../report/sheet";
 import { KINDS, mergeUpload, parseSheets, UploadError, type Grid, type UploadKind } from "./parse";
-import { pointWhen, renderUpload, UPLOAD_SHEET, type UploadView } from "./sheet";
+import { pointWhen, swapLabel, renderUpload, UPLOAD_SHEET, type UploadView } from "./sheet";
 import { readWorkbook } from "./xlsx";
 import { readCsv } from "./csv";
 import { cnt } from "../calc/money";
@@ -58,18 +59,21 @@ export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = 
 }
 
 export interface UploadPage { /** 자료가 바뀐 뒤 표를 다시 그린다(결과 글은 그대로). */ draw(): void }
-type Deps = BackupDeps & { /** 자료가 바뀜(올리기·지우기·되돌리기). */ onChange: () => void; view: () => Omit<UploadView, "backup" | "points" | "pointsNote">; saved: { apply(name: string, madeAt: string | null): Promise<MergeResult | null> } };
+type Deps = BackupDeps & { /** 자료가 바뀜(올리기·지우기·되돌리기). */ onChange: () => void; view: () => Omit<UploadView, "backup" | "points" | "pointsNote" | "compare">; saved: { compare(name: string, madeAt: string | null): Promise<Compared | null> } };
+/** 고른 기록과 지금 값의 다른 곳. apply = 고른 것만 그때 값으로("moved" = 견준 뒤 지금 값이 바뀌어 바꾸지 않음). */
+export interface Compared { rows: CompareRow[]; apply(picked: CompareRow[]): Promise<MergeResult | "moved"> }
 
 /** 자료 › 엑셀 올리기·백업(#data/upload). 결과 글과 파일 고르기는 표 밖에 두어 표를 다시 그려도 남는다. */
 export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   root.innerHTML = `<div class="up-say" role="status"><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.xls,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup");
   let points: SavedPoint[] | undefined, pointsNote: string | undefined, last: UploadView["backup"], busy = false;
+  let compare: (Compared & { point: SavedPoint; picked: Set<string> }) | undefined;
   const say: Say = (t, lines = []) => {
     q(".tool-msg").textContent = t;
     q(".tool-list").replaceChildren(...lines.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
   };
-  const sheet = mountSheet(slot, UPLOAD_SHEET, "uploadSpan", () => renderUpload({ ...d.view(), backup: last, points, pointsNote }));
+  const sheet = mountSheet(slot, UPLOAD_SHEET, "uploadSpan", () => renderUpload({ ...d.view(), backup: last, points, pointsNote, compare }));
   const draw = () => {
     if (slot.firstElementChild) sheet.redraw();
     else { const settle = sheet.hold(); slot.innerHTML = sheet.fresh(); settle(); }
@@ -106,15 +110,32 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
     tell("기록을 읽는 중입니다…", "기록을 읽는 중입니다…");
     const got = await fetchPoints();
     if (typeof got === "string") return tell(`기록을 읽지 못했습니다: ${got}`, `기록을 읽지 못했습니다(${got}). 「기록 보기」를 다시 눌러 주세요.`);
-    points = got;
+    points = got; compare = undefined;
     tell(points.length ? `기록 ${cnt(points.length)}곳을 찾았습니다(최근 것부터).` : "기록이 없습니다.");
   });
-  const add = (p: SavedPoint) => once(async () => {
-    say("되살리는 중…");
-    const r = await d.saved.apply(p.name, p.madeAt).catch(() => null);
-    if (!r) return say("기록이 바뀌었거나 읽지 못했습니다. 「기록 보기」를 다시 눌러 주세요.");
+  const LOST = "기록이 바뀌었거나 읽지 못했습니다. 「기록 보기」를 다시 눌러 주세요.";
+  const open = async (p: SavedPoint) => {
+    const got = await d.saved.compare(p.name, p.madeAt);
+    if (got) compare = { ...got, point: p, picked: new Set(got.rows.filter((r) => r.blank).map((r) => r.path)) };
+    return got;
+  };
+  const look1 = (p: SavedPoint) => once(async () => {
+    say("지금 값과 견주는 중…");
+    const got = await open(p);
+    say(!got ? LOST : got.rows.length ? `${pointWhen(p)}의 기록과 다른 곳이 ${cnt(got.rows.length)}가지입니다. 바꿀 것을 고르세요.` : `${pointWhen(p)}의 기록과 지금 값이 같습니다.`);
+  });
+  const swap = () => once(async () => {
+    const c = compare, rows = c?.rows.filter((r) => c.picked.has(r.path)) ?? [];
+    if (!c || !rows.length) return;
+    if (d.view().readOnly) return say("읽기 전용 보기라 바꾸지 않았습니다. 수집 확장이 있는 PC에서 하세요.");
+    const over = rows.filter((r) => !r.blank).length;
+    if (over && !confirm(`지금 값 ${cnt(over)}가지가 ${pointWhen(c.point)}의 값으로 바뀝니다.`)) return say("바꾸지 않았습니다.");
+    say("바꾸는 중…");
+    const r = await c.apply(rows);
+    if (r === "moved") { await open(c.point); return say("견준 뒤에 지금 값이 바뀌어 아무것도 바꾸지 않았습니다. 새로 견준 표에서 다시 고르세요."); }
+    compare = undefined;
     const parts = [r.fixes ? `직접 정한 것 ${cnt(r.fixes)}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${cnt(r.edits)}항목` : "", r.transfers ? `이체 파일 기록 ${cnt(r.transfers)}건` : ""].filter(Boolean);
-    say(parts.length ? `${pointWhen(p)}의 값을 더했습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.` : "더할 값이 없습니다(이미 다 있음).");
+    say(`${pointWhen(c.point)}의 값으로 바꿨습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.`);
   });
 
   files.addEventListener("change", () => { const fs = Array.from(files.files ?? []); files.value = ""; void upload(fs); });
@@ -132,7 +153,16 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
     else if (s.bk === "save") void once(async () => { if (await saveBackupFile(d, say)) await mark("save"); });
     else if (s.bk === "restore") back.click();
     else if (s.bk === "look") void look();
-    else if (s.point) { const p = points?.[Number(s.point)]; if (p) void add(p); }
+    else if (s.point) { const p = points?.[Number(s.point)]; if (p) void look1(p); }
+    else if (s.bk === "points") { compare = undefined; draw(); }
+    else if (s.bk === "swap") void swap();
+  });
+  root.addEventListener("change", (e) => {
+    const c = e.target as HTMLInputElement, cell = c.dataset?.cell;
+    if (!compare || cell === undefined) return;
+    if (c.checked) compare.picked.add(cell); else compare.picked.delete(cell);
+    const b = q<HTMLButtonElement>('[data-bk="swap"]');
+    b.disabled = !compare.picked.size; b.textContent = swapLabel(compare.picked.size);
   });
   takeDrop(root, upload, document.body);   // 제목 줄·표 아래 빈 곳에 놓아도 브라우저가 파일을 열지 않게
   void readLast().then(draw);

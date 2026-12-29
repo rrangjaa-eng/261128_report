@@ -4,7 +4,7 @@
 // 프로젝트·계산서 = 프로젝트 코드, 외상매출금 = 거래처코드 + 매출 전표 줄(또는 자금계획 원 전표).
 // 합계·잔액·판단은 고친 줄로 다시 계산된다(derive 가 모델에서 계산하므로). 합계 자체는 고치지 않는다.
 import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
-import { cnt } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 import { payGroups } from "./derive";
 import { esc } from "./format";
 import { mdKo } from "../calc/util";
@@ -47,15 +47,17 @@ export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
     { field: "done", label: "완료", type: "bool" }] },
 };
 
-/** 고친 값 한 칸을 글로(대표 보고의 고친 목록·경영관리 「고친 것」 붙임이 함께 씀, 보고서 안 다시 빼기 묶음). 금액 꼴만 화면이 고른다. */
-export function editValueText(m: Pick<ReportModel, "projects" | "teams">, kind: EditKind, field: string, v: unknown, won: (n: number) => string): string {
+/** 고친 값 한 칸을 화면 글(HTML)로(대표 보고의 고친 목록·경영관리 「고친 것」 붙임이 함께 씀, 보고서 안 다시 빼기 묶음). 금액 꼴만 화면이 고른다. */
+export const editValueText = (...a: Parameters<typeof editValuePlain>): string => esc(editValuePlain(...a));
+/** 같은 값을 꾸밈 없는 글로. */
+export function editValuePlain(m: Pick<ReportModel, "projects" | "teams">, kind: EditKind, field: string, v: unknown, won: (n: number) => string): string {
   const t = FIELDS[kind].fields.find((f) => f.field === field)?.type;
   if (v === null || v === "") return "없음";
   if (t === "bool") return v ? "예" : "아니오";
   if (t === "won" && typeof v === "number") return won(v);
-  if (t === "project") return esc(m.projects.find((p) => p.id === v)?.name ?? String(v));
-  if (t === "team") return esc(m.teams.find((x) => x.id === v)?.name ?? String(v));
-  return esc(String(v));
+  if (t === "project") return m.projects.find((p) => p.id === v)?.name ?? String(v);
+  if (t === "team") return m.teams.find((x) => x.id === v)?.name ?? String(v);
+  return String(v);
 }
 
 /** 글자 칸은 줄바꿈·겹친 빈칸을 한 칸으로(입력 칸이 줄바꿈을 못 담아, 안 고쳤는데 고친 것으로 잡히지 않게). */
@@ -128,6 +130,12 @@ function goneName(m: ReportModel, e: Edit): string {
     case "payg": { const d = e.key.slice(e.key.lastIndexOf("@") + 1); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${mdKo(d)}에 낸 같은 항목 묶음` : "같은 항목 묶음"; }
     default: { const t = tradeOf(e.key); return (t && [...m.payouts, ...m.overdue].find((x) => tradeOf(x.key) === t || tradeOf(x.keyAlt) === t)?.client) || "이름이 남지 않은 거래처"; }
   }
+}
+
+/** 지난 기록의 고친 값과 지금 고친 값을 나란히(직접 정한 값 되돌리기): [무엇, 지금 고친 값, 그때 고친 값]. 지금 고치지 않았으면 빈 글. */
+export function editPair(m: ReportModel, now: Edit | undefined, then: Edit, trade: (code: string) => string | undefined): [string, string, string] {
+  const f = FIELDS[then.kind].fields.find((x) => x.field === then.field), show = (e: Edit) => editValuePlain(m, e.kind, e.field, e.value, (n) => wonT(n));
+  return [`${rowOf(m, then.kind, then.key)?.label ?? then.label ?? trade(tradeOf(then.key)) ?? goneName(m, then)}${f ? ` · ${f.label}` : ""}${then.period ? ` (${then.period})` : ""}`, now ? show(now) : "", show(then)];
 }
 
 /** 아직 보고서에 쓰는 고친 값(자료에서 빠졌거나 지난 보고에서만 뺀 것은 아님). 「고친 곳 N」은 어디서나 이 수. */

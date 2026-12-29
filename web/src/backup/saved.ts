@@ -27,60 +27,62 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** 클라우드 값을 이 브라우저 저장소에 합친다: 칸마다 더 최근 값(시각이 양쪽 다 없으면 이 브라우저 값 우선). */
 /** restore: 「직접 정한 값 되살리기」. 지금 값이 있는 칸은 건드리지 않고, 없거나 지운 칸만 옛 값으로 채워 지금 시각을 찍는다. */
 export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: boolean; now?: Date } = {}): Promise<MergeResult> {
-  const ra = opt.restore ? (opt.now ?? new Date()).toISOString() : undefined;
-  const keys = [SAVED_AT_KEY, TRANSFER_KEY, ...TRACKED_KEYS];
-  const out: MergeResult = { fixes: 0, settings: [], edits: 0, transfers: 0 };
+  let out: MergeResult | null = null;
   // 비교 중 다른 탭이 추가한 지급·제출 기록을 덮지 않도록 읽기와 쓰기를 묶는다.
-  await changeStored(b, keys, old => {
-    const next = new Map<string, unknown>();
-    const lt = readSavedAt(old.get(SAVED_AT_KEY)), ct = readSavedAt(v.savedAt);
-    const fixesRaw = old.get(FIXES_KEY), editsRaw = old.get(EDITS_KEY);
-    const logs = readLogs(old.get(TRANSFER_KEY));
-    const times: SavedAt = { ...lt };
+  await changeStored(b, MERGE_KEYS, old => { const m = mergeInto(old, v, opt.restore ? (opt.now ?? new Date()).toISOString() : undefined); out = m.out; return m.next; });
+  return out!;
+}
+export const MERGE_KEYS = [SAVED_AT_KEY, TRANSFER_KEY, ...TRACKED_KEYS];
+/** 합친 값과 결과만 셈한다(쓰지 않음). ra 가 있으면 되살리기: 빈 칸만 채워 그 시각을 적는다. */
+export function mergeInto(old: ReadonlyMap<string, unknown>, v: SavedValues, ra?: string): { next: Map<string, unknown>; out: MergeResult } {
+  const out: MergeResult = { fixes: 0, settings: [], edits: 0, transfers: 0 };
+  const next = new Map<string, unknown>();
+  const lt = readSavedAt(old.get(SAVED_AT_KEY)), ct = readSavedAt(v.savedAt);
+  const fixesRaw = old.get(FIXES_KEY), editsRaw = old.get(EDITS_KEY);
+  const logs = readLogs(old.get(TRANSFER_KEY));
+  const times: SavedAt = { ...lt };
 
-    // 점검에서 직접 정한 것: 종류마다 건별로
-    const cur = readFixes(fixesRaw), add = readFixes(v.checkFixes);
-    let fixN = 0;
-    for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times, ra);
-    if (fixN) next.set(FIXES_KEY, cur);
-    out.fixes = fixN;
+  // 점검에서 직접 정한 것: 종류마다 건별로
+  const cur = readFixes(fixesRaw), add = readFixes(v.checkFixes);
+  let fixN = 0;
+  for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times, ra);
+  if (fixN) next.set(FIXES_KEY, cur);
+  out.fixes = fixN;
 
-    // 설정: 열쇠마다. 규칙은 서버 저장과 같은 한 벌(value-sync.mjs mergeSetting).
-    for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
-      const { value, changed } = mergeSetting(k, old.get(k), Object.hasOwn(v.settings, k) ? v.settings[k] : undefined, lt, ct, times, { restoreAt: ra });
-      if (changed) { next.set(k, value ?? null); out.settings.push(SETTINGS_KEYS[k]); }
+  // 설정: 열쇠마다. 규칙은 서버 저장과 같은 한 벌(value-sync.mjs mergeSetting).
+  for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
+    const { value, changed } = mergeSetting(k, old.get(k), Object.hasOwn(v.settings, k) ? v.settings[k] : undefined, lt, ct, times, { restoreAt: ra });
+    if (changed) { next.set(k, value ?? null); out.settings.push(SETTINGS_KEYS[k]); }
+  }
+
+  // 대표 보고 고친 값: 칸마다
+  const ce = readEdits(editsRaw) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
+  out.edits = mergeCells(ce, ae, "e:", lt, ct, times, ra);
+  if (out.edits) next.set(EDITS_KEY, ce);
+
+  // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합
+  const { merged, added } = mergeLogs(logs, readLogs(v.transferLog));
+  if (added) { next.set(TRANSFER_KEY, merged); out.transfers = added; }
+
+  // 같은 화면에서 다른 기간을 각각 확정한 경우에도 두 기기의 제출본을 보존한다.
+  // 되살리기도 같다: 더 늦게 보관했거나 확정한 문서만 바뀐다.
+  const fields = ["reportArchive", "reportHistory"] as const;
+  const local = Object.fromEntries(fields.map(k => [k, old.get(k)]));
+  const base = Object.fromEntries(fields.map(k => [k, next.has(k) ? next.get(k) : old.get(k)]));
+  const joined = keepSubmissions(keepSubmissions(base, local), v.settings);
+  for (const k of fields) {
+    if (!same(joined[k], local[k])) {
+      next.set(k, joined[k]);
+      if (!out.settings.includes(SETTINGS_KEYS[k])) out.settings.push(SETTINGS_KEYS[k]);
+      if (ra) for (const [path] of changedPaths(k, local[k], joined[k])) times[path] = { at: ra };
+    } else {
+      next.delete(k);
+      out.settings = out.settings.filter(label => label !== SETTINGS_KEYS[k]);
     }
+  }
 
-    // 대표 보고 고친 값: 칸마다
-    const ce = readEdits(editsRaw) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
-    out.edits = mergeCells(ce, ae, "e:", lt, ct, times, ra);
-    if (out.edits) next.set(EDITS_KEY, ce);
-
-    // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합
-    const { merged, added } = mergeLogs(logs, readLogs(v.transferLog));
-    if (added) { next.set(TRANSFER_KEY, merged); out.transfers = added; }
-
-    // 같은 화면에서 다른 기간을 각각 확정한 경우에도 두 기기의 제출본을 보존한다.
-    // 되살리기도 같다: 더 늦게 보관했거나 확정한 문서만 바뀐다.
-    const fields = ["reportArchive", "reportHistory"] as const;
-    const local = Object.fromEntries(fields.map(k => [k, old.get(k)]));
-    const base = Object.fromEntries(fields.map(k => [k, next.has(k) ? next.get(k) : old.get(k)]));
-    const joined = keepSubmissions(keepSubmissions(base, local), v.settings);
-    for (const k of fields) {
-      if (!same(joined[k], local[k])) {
-        next.set(k, joined[k]);
-        if (!out.settings.includes(SETTINGS_KEYS[k])) out.settings.push(SETTINGS_KEYS[k]);
-        if (ra) for (const [path] of changedPaths(k, local[k], joined[k])) times[path] = { at: ra };
-      } else {
-        next.delete(k);
-        out.settings = out.settings.filter(label => label !== SETTINGS_KEYS[k]);
-      }
-    }
-
-    if (!same(times, lt)) next.set(SAVED_AT_KEY, times);
-    return next;
-  });
-  return out;
+  if (!same(times, lt)) next.set(SAVED_AT_KEY, times);
+  return { next, out };
 }
 
 export const mergedAny = (r: MergeResult) => r.fixes + r.settings.length + r.edits + r.transfers > 0;

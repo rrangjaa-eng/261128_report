@@ -126,6 +126,7 @@
 .csh-up > thead > tr > th.act { width: 146px; }
 .csh.csh-up > tbody > tr > td.act, .csh-up .xr td.act { text-align: right; white-space: nowrap; }
 .csh-up td.act .btn + .btn { margin-left: 6px; }
+.csh-up .xr td.c-pick { width: 36px; }
 .csh-up > tbody > tr.kid > td.wy > b { font-weight: 600; }
 /* 서류(.csh-doc): 줄 수 칸 없는 .csh-up */
 .csh-doc > thead > tr > th.t { width: 21%; }

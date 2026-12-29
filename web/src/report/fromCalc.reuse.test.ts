@@ -18,6 +18,8 @@ vi.mock("./fromCalcParts", async (orig) => {
 });
 const { cashMovesIn } = await import("./fromCalcParts");
 const { buildOwn, buildOwnParts } = await import("./fromCalc");
+/** 이름 찾는 함수(fixOptions.look)는 만들 때마다 새 함수라 값만 견준다. */
+const vals = (x: ReturnType<typeof buildOwn>) => { const { look: _look, ...fixOptions } = x.fixOptions; return { ...x, fixOptions }; };
 
 const at = "2026-12-04T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
@@ -49,8 +51,8 @@ describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함�
   it("함께 써도 월간 보고·본인 확인표 숫자는 따로 만든 것과 같다", () => {
     const c = caps();
     const own = buildOwn(c, "20261204", opts)!, mon = buildOwn(c, "20261204", { ...opts, focus: "month" })!;
-    expect(mon).toEqual(buildOwn(caps(), "20261204", { ...opts, focus: "month" }));
-    expect(own).toEqual(buildOwn(caps(), "20261204", opts));
+    expect(vals(mon)).toEqual(vals(buildOwn(caps(), "20261204", { ...opts, focus: "month" })));
+    expect(vals(own)).toEqual(vals(buildOwn(caps(), "20261204", opts)));
     expect(mon.model.monthSales.month).not.toBe(own.model.monthSales.month);   // 달은 다름(11월·12월)
   });
   it("팀 목표가 다르면 예산·자금 전망은 다시 세고, 목표와 상관없는 프로젝트 계산은 함께 쓴다", () => {
@@ -84,7 +86,7 @@ describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함�
     const withPay = () => ({ ...caps(), intranet_payments: { label: "지급요청", parts: { p: { at, rows: [{ 번호: "1", quo_num: "q1", 파트너: "B", 행사명: "[P1] 행사", 금액: "200", 등록일: "2026-11-15", 지급요청일: "2026-11-20", 관리팀: "수락완료", 대표: "수락완료" }] } } } }) as Captures;
     const c = withPay(), fixes = { ...emptyFixes(), [kind]: v } as CheckFixes;
     buildOwn(c, "20261204", { ...opts, fixes: emptyFixes() });
-    expect(buildOwn(c, "20261204", { ...opts, fixes })).toEqual(buildOwn(withPay(), "20261204", { ...opts, fixes }));
+    expect(vals(buildOwn(c, "20261204", { ...opts, fixes }))).toEqual(vals(buildOwn(withPay(), "20261204", { ...opts, fixes })));
   });
 });
 
@@ -104,7 +106,7 @@ describe("나눠 돌리는 계산(buildOwnParts)", () => {
     const g = buildOwnParts(caps(), "20261204", { ...opts, ...(focus ? { focus } : {}) });
     let n = 0, r = g.next();
     while (!r.done) { n++; r = g.next(); }
-    expect(r.value).toEqual(buildOwn(caps(), "20261204", { ...opts, ...(focus ? { focus } : {}) }));
+    expect(vals(r.value)).toEqual(vals(buildOwn(caps(), "20261204", { ...opts, ...(focus ? { focus } : {}) })));
     expect(n).toBeGreaterThan(8);   // 자료·자금·이익·팀·프로젝트·점검 묶음마다
   });
 });

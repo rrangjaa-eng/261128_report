@@ -590,11 +590,22 @@ async function checkActs(page, log, vp) {
     // 목록 아래쪽에서 눌러도 결과 글이 보이는 자리에 있다(사용자 2026-12-28 「변경된게 없는 것 같은데?」: 결과 글이 화면 밖 맨 위에만 나왔다).
     const btn = page.locator("#x-saved [data-point]").nth(12);
     await btn.scrollIntoViewIfNeeded(); await btn.click();
-    await page.waitForFunction(() => /더할 값이 없습니다/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 8000 });
+    await page.waitForFunction(() => /다른 곳이 2가지/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 8000 });
     await page.waitForTimeout(300);
     const seen = await page.evaluate(() => { const p = document.querySelector("#upload .tool-msg"), r = p.getBoundingClientRect(), at = document.elementFromPoint(r.left + 10, r.top + r.height / 2); return !!at && p.parentElement.contains(at); });
-    if (!seen) problems.push("목록 아래쪽에서 「이 값 더하기」를 누르면 결과 글이 화면에 안 보임");
-    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}upload_said_${vp.name}.png` });
+    if (!seen) problems.push("목록 아래쪽에서 「지금 값과 견주기」를 누르면 결과 글이 화면에 안 보임");
+    if (process.env.E2E_SHOTS) { await page.locator("#x-saved table").scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}upload_said_${vp.name}.png` }); }
+    // 고른 것만 그때 값으로 바뀐다: 하나를 빼고 바꾼 뒤 다시 견주면 뺀 것만 남는다(문제 분석 3-4).
+    const cells = page.locator("#x-saved [data-cell]"), swap = page.locator('#x-saved [data-bk="swap"]');
+    if (await cells.count() !== 2 || !/고른 2가지/.test(await swap.innerText())) problems.push(`견준 표 ${await page.locator("#x-saved").innerText()}`);
+    await page.locator('#x-saved [data-cell="s:minCash"]').uncheck();
+    if (!/고른 1가지/.test(await swap.innerText())) problems.push("고른 수가 단추에 안 바뀜");
+    await swap.click();
+    await page.waitForFunction(() => /값으로 바꿨습니다/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 15000 });
+    await page.locator("#x-saved [data-point]").first().click();
+    await page.waitForFunction(() => /다른 곳이 1가지/.test(document.querySelector("#upload .tool-msg")?.textContent ?? ""), null, { timeout: 8000 });
+    await page.locator('#x-saved [data-bk="points"]').click();
+    if (await page.locator("#x-saved [data-point]").count() !== 430) problems.push("「기록 목록으로」를 눌러도 목록이 안 뜸");
     const over = await page.evaluate(() => [document.documentElement.scrollWidth - document.documentElement.clientWidth, document.scrollingElement.scrollHeight - innerHeight]);
     if (over[0] > 1 || (vp.width > 860 && over[1] > 2)) problems.push(`넘침 ${over}`);
   });

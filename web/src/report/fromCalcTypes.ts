@@ -13,6 +13,8 @@ export interface FixSubject { title?: string; from: string; to: string; facts: [
 /** 고를 후보 한 개: 값(v), 한 줄 이름(label), 비교할 근거(sub). */
 export interface FixOption { v: string; label: string; sub?: string; name?: string }
 export interface FixOptions {
+  /** 직접 정한 것의 대상·값을 읽히는 글로 바꿀 때 쓰는 지금 자료의 이름(calc/fixtext.ts). */
+  look: import("../calc/fixtext").FixLook;
   trades: FixOption[];
   projects: FixOption[];
   plans: Record<string, FixOption[]>;

@@ -4,6 +4,7 @@ type Dict = Record<string,unknown>;
 export function pickSide(lv: unknown, ls: Stamp | undefined, cv: unknown, cs: Stamp | undefined): "local" | "cloud";
 export function mergeCells(local: Dict, cloud: Dict, prefix: string, lt: Stamps, ct: Stamps, times: Stamps, restoreAt?: string): number;
 export function flatCells(key: string, value: unknown): Dict;
+export function keepCells(key: string, value: unknown, want: (path: string) => boolean): unknown;
 export function withIds<T extends object>(list: readonly T[]): (T & {id: string})[];
 export function emptyValue(v: unknown): boolean;
 export function cellMode(key: string, a: unknown, b: unknown): boolean;
