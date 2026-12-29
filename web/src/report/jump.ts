@@ -10,13 +10,13 @@ export const headingsOf = (html: string): Heading[] =>
 export const jumpHtml = (hs: Heading[]): string => hs.length < 3 ? ""
   : `<label class="rp-jump no-print"><span>바로 가기</span><select data-jump><option value="">항목 고르기</option>${hs.map(([at, name]) => `<option value="${esc(at)}">${name}</option>`).join("")}</select></label>`;
 
-/** 고르면 그 항목으로. 숫자는 문서 안 h2 의 차례, 그 밖은 요소 id. 다시 같은 항목을 고를 수 있게 상자는 처음으로 돌린다. */
+/** 고르면 그 항목으로. 숫자는 문서 안 h2 의 차례, 그 밖은 요소 id. 고른 것은 상자에 남긴다(키보드 화살표로 다음 항목에 가게). 다시 누르면 처음으로 돌려 같은 항목도 또 고를 수 있다. */
 export function jumped(root: HTMLElement, e: Event): boolean {
   const s = e.target as HTMLSelectElement;
   if (!s.matches?.("[data-jump]")) return false;
   const doc = root.querySelector(".report-doc"), at = s.value;
   const to = /^\d+$/.test(at) ? doc?.querySelectorAll("h2")[+at] : doc?.querySelector(`#${CSS.escape(at)}`);
-  s.value = "";
+  s.addEventListener("pointerdown", () => { s.value = ""; }, { once: true });
   to?.scrollIntoView({ block: "start" });
   return true;
 }

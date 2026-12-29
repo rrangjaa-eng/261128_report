@@ -14,9 +14,11 @@ export const reached = (b: { scrollHeight: number; clientHeight: number }, y: nu
 export interface Places {
   /** 지금 화면을 떠나기 전에(다른 화면을 그리기 전에). */
   leave(): void;
+  /** 지금 방문이 앞서 본 방문으로 되돌아온 것인가(새 화면을 그리기 전에). */
+  seen(): boolean;
   /** 새 화면을 그린 뒤. 되돌아온 방문이면 보던 자리로 간다. */
   arrive(): void;
-  /** 이 자리로 간다. 표가 아직 짧으면 길어질 때까지 기다리고, 그사이 직접 움직이면 그만둔다. */
+  /** 이 자리로 간다. 표가 짧으면 맨 아래까지 가서 길어지기를 기다리고, 그사이 직접 움직이면 그만둔다. */
   go(y: number): void;
   /** 지금 화면의 스크롤한 자리. */
   now(): number;
@@ -26,29 +28,30 @@ export function mountPlaces(boxOf: () => HTMLElement | null): Places {
   const read = (): Record<string, number> => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "{}") ?? {}; } catch { return {}; } };
   const write = (m: Record<string, number>) => { try { sessionStorage.setItem(KEY, JSON.stringify(m)); } catch { /* 못 적으면 맨 위부터 볼 뿐이다 */ } };
   const idOf = (): string | null => { const v = (history.state as { navAt?: unknown } | null)?.navAt; return typeof v === "string" ? v : null; };
-  let cur: string | null = null, timer = 0;
+  let cur: string | null = null, timer = 0, aim = 0;   // aim: 표가 길어지기를 기다리는 동안 가려는 자리
   history.scrollRestoration = "manual";   // 브라우저가 따로 옮기면 두 자리가 다툰다
   const scrolls = (b: HTMLElement | null): b is HTMLElement => !!b && b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY);
-  const stop = () => { clearInterval(timer); timer = 0; };
+  const stop = () => { clearInterval(timer); timer = aim = 0; };
   for (const ev of ["wheel", "touchmove", "keydown", "pointerdown"]) addEventListener(ev, stop, { passive: true, capture: true });
   const now = () => { const b = boxOf(); return scrolls(b) ? b.scrollTop : scrollY; };
-  const save = () => { if (cur) write(keepPlace(read(), cur, now())); };
+  const save = () => { if (cur) write(keepPlace(read(), cur, aim || now())); };
   addEventListener("pagehide", save);
   function go(y: number) {
     stop();
     if (y <= 0) return;
+    aim = y;
     const until = Date.now() + WAIT_MS;
     const step = () => {
       const b = boxOf(), box = scrolls(b) ? b : null;
-      if (reached(box ?? document.documentElement, y)) {
-        if (box) { box.scrollTop = y; box.dataset.y = String(y); } else scrollTo(0, y);
-        stop();
-      } else if (Date.now() > until) stop();
+      // 아직(또는 자료가 줄어 이제는) 짧으면 갈 수 있는 맨 아래로 가고, 길어지는 대로 이어 간다
+      if (box) { box.scrollTop = y; box.dataset.y = String(box.scrollTop); } else scrollTo(0, y);
+      if (reached(box ?? document.documentElement, y) || Date.now() > until) stop();
     };
     timer = window.setInterval(step, STEP_MS);
   }
   return {
     now, go,
+    seen: () => idOf() !== null,
     leave: () => { stop(); save(); },
     arrive() {
       const seen = idOf();

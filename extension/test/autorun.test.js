@@ -25,9 +25,14 @@ describe("시각(서울)", () => {
 describe("받는 자료", () => {
   const now = at("2026-12-29T14:00:00");
   const got = (t, skip = []) => Object.fromEntries(COLLECT_GROUPS.flatMap((g) => g.sources).filter((s) => !skip.includes(s)).map((s) => [s, { parts: { "year=2026": { at: iso(t), rows: [] } } }]));
-  it("매일 받는 자료는 방금 받았어도 매시간 다시 받는다", () => expect(autoSteps(got(now - 60e3), now)).toEqual(bundleSteps("day")));
+  const others = (xs) => xs.filter((x) => /^intranet_.*_(next|prev)$/.test(x)), daily = bundleSteps("day").filter((x) => !others([x]).length);
+  it("매일 받는 자료는 방금 받았어도 매시간 다시 받는다. 인트라넷 작년·내년 목록은 그날 받았으면 뺀다", () => {
+    expect(autoSteps(got(now - 60e3), now)).toEqual(daily);
+    expect(others(bundleSteps("day"))).toHaveLength(4);
+    expect(autoSteps(got(now - 24 * 3600e3), now)).toEqual(expect.arrayContaining(bundleSteps("day")));
+  });
   it("매주·매달·해마다 받는 자료는 받을 때가 된 것만 더한다", () => {
-    expect(autoSteps(got(now - 60e3, ["wehago_card"]), now)).toEqual([...bundleSteps("day"), "card"]);
+    expect(autoSteps(got(now - 60e3, ["wehago_card"]), now)).toEqual([...daily, "card"]);
     expect(autoSteps({ ...got(now - 60e3), wehago_loans: { parts: { a: { at: "2026-11-20T00:00:00Z", rows: [] } } } }, now)).toContain("loans");
   });
   it("못 받은 까닭만 남은 자료는 받은 것으로 치지 않는다", () => expect(autoSteps({ ...got(now), wehago_card: { parts: { 진단: { at: iso(now), rows: [] } } } }, now)).toContain("card"));
@@ -42,6 +47,12 @@ describe("알림", () => {
     expect(autoNotice([bad], a.told)).toEqual({ told: a.told, notice: null });
   });
   it("다시 받은 뒤 또 안 되면 새로 알린다", () => { const a = autoNotice([bad], ""), b = autoNotice([ok], a.told); expect(autoNotice([bad], b.told).notice).not.toBeNull(); });
+  it("못 받던 것 가운데 일부만 풀리면 다시 알리지 않고, 새로 안 되는 것이 있으면 알린다", () => {
+    const b2 = { ...bad, id: "ledger" };
+    expect(autoNotice([bad, { ...b2, state: "끝" }], "plan,ledger")).toEqual({ told: "plan", notice: null });
+    expect(autoNotice([bad, b2], "plan").notice).not.toBeNull();
+  });
+  it("그 자료만 손으로 받아 풀리면 그 기록만 지운다", () => expect(autoNotice([ok], "plan,ledger").told).toBe("ledger"));
   it("멈춘 수집은 알린 기록을 바꾸지 않는다", () => expect(autoNotice([{ ...ok, state: "멈춤" }], "plan")).toEqual({ told: "plan", notice: null }));
 });
 
@@ -49,9 +60,9 @@ describe("확장 배경", () => {
   async function boot(state = {}, now = at("2026-12-29T14:00:05"), alarm) {
     vi.useFakeTimers({ now, toFake: ["Date"] });
     vi.resetModules();
-    let onAlarm, onExt; const alarms = alarm ? { [AUTO]: alarm } : {}, notes = [], tabsMade = [];
+    let onAlarm, onExt, onStart; const alarms = alarm ? { [AUTO]: alarm } : {}, notes = [], tabsMade = [];
     globalThis.chrome = {
-      runtime: { getManifest: () => ({ version: "0" }), getPlatformInfo: () => {}, onMessage: { addListener: () => {} }, onMessageExternal: { addListener: (f) => { onExt = f; } } },
+      runtime: { getManifest: () => ({ version: "0" }), getPlatformInfo: () => {}, onStartup: { addListener: (f) => { onStart = f; } }, onMessage: { addListener: () => {} }, onMessageExternal: { addListener: (f) => { onExt = f; } } },
       storage: { local: { get: async (k) => (typeof k === "string" ? { [k]: structuredClone(state[k]) } : structuredClone(state)), set: async (v) => { Object.assign(state, structuredClone(v)); }, remove: async () => {} }, onChanged: { addListener: () => {} } },
       alarms: { get: async (n) => alarms[n], create: async (n, o) => { alarms[n] = { name: n, scheduledTime: o.when }; }, clear: async (n) => { delete alarms[n]; }, onAlarm: { addListener: (f) => { onAlarm = f; } } },
       action: { setBadgeText: async () => {}, setTitle: async () => {} },
@@ -61,7 +72,7 @@ describe("확장 배경", () => {
     };
     await import("../src/background.js");
     await new Promise((r) => setTimeout(r, 0));
-    return { state, alarms, notes, fire: () => onAlarm({ name: AUTO }), sendExt: (m) => new Promise((ok) => { onExt(m, {}, ok); }) };
+    return { state, alarms, notes, fire: () => onAlarm({ name: AUTO }), startup: () => onStart(), sendExt: (m) => new Promise((ok) => { onExt(m, {}, ok); }) };
   }
   afterEach(() => { vi.useRealTimers(); delete globalThis.chrome; });
   const done = (b) => vi.waitFor(async () => { const s = await b.sendExt({ type: "status" }); expect(s.running).toBe(false); expect(s.steps.length).toBeGreaterThan(0); });
@@ -69,6 +80,11 @@ describe("확장 배경", () => {
   it("켜지면 다음 정각을 맞추고, 이미 맞춰 둔 것은 건드리지 않는다", async () => {
     expect((await boot()).alarms[AUTO].scheduledTime).toBe(at("2026-12-29T15:00:00"));
     expect((await boot({}, undefined, { scheduledTime: 5 })).alarms[AUTO].scheduledTime).toBe(5);
+  });
+  it("크롬을 다시 켜면 지워진 시각을 다시 맞춘다", async () => {
+    const b = await boot(); delete b.alarms[AUTO];
+    await b.startup();
+    expect(b.alarms[AUTO].scheduledTime).toBe(at("2026-12-29T15:00:00"));
   });
   it("울리면 다음 시각을 맞추고 받기를 시작한다. 받은 때를 남긴다", async () => {
     const { COMPANY_KEY } = await import("../src/auto-lib.js");

@@ -185,7 +185,8 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
     const b = box(), [mine, ...next] = acted;
     if (!b || !mine || (document.activeElement && document.activeElement !== document.body) || b.querySelector(mine)) return;
     acted = [];
-    const to = next.map((s) => b.querySelector<HTMLElement>(s)).find((x) => x && x.getClientRects().length) ?? b.querySelector<HTMLElement>(".ft-q");
+    const to = next.map((s) => b.querySelector<HTMLElement>(s)).find((x) => x && !(x as HTMLButtonElement).disabled && x.getClientRects().length) ?? b.querySelector<HTMLElement>(".cs-t h2");
+    if (to && !to.matches("button")) to.tabIndex = -1;   // 갈 단추가 없으면 표 제목으로. 글자 칸(찾기)에 두면 적는 중으로 보아 저절로 다시 그리기가 멈춘다
     to?.focus();
   };
   // 펼친 칸의 긴 표는 휴대폰에서 15건씩 더 보기(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
@@ -224,7 +225,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   return {
     fresh: () => (html = draw()),
     peek: draw,
-    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); follow(); }; },
+    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); queueMicrotask(follow); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
       if (!b) return;
@@ -236,7 +237,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
       settle();
       fit();
       back(box());
-      follow();
+      queueMicrotask(follow);   // 부른 쪽이 묶음을 접고 거른 뒤(applyAll) 보이는 단추를 고르게
     },
     keep() {
       const b = box();

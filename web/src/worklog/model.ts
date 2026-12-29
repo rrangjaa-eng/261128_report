@@ -273,7 +273,7 @@ export interface Worklog { version: 1; entries: Entry[]; cases: []; reports: Rep
   /** 프로젝트 고유번호 → 관리팀 승인을 처음 확인한 날(목록을 받은 날, 서울). 「미승인」 = 아직, 「모름」 = 처음 볼 때 이미 승인(projreview.ts). 사용자 2026-12-26. */
   projSeen?: Record<string, string>;
   /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
-  evOff?: Record<string, { off: boolean; at: string }>;
+  evOff?: Record<string, { off: boolean; at: string; /** 그 일을 되돌려서 뺀 것(제출 확정). 본인이 「안 씀」으로 뺀 것과 달리 다시 하면 다시 센다. */ undone?: true }>;
   /** 업무 기록이 없는 평일의 사유(YYYY-MM-DD → 고른 사유, 누른 시각). note = 「기타」에 적은 글, why "" = 지움. 나중에 누른 것이 이긴다(dayoff.ts, 사용자 2026-12-28). */
   dayOff?: Record<string, { why: string; note?: string; at: string }>;
   /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 일일 업무 보고 아래 본인 화면에만. */
@@ -301,6 +301,12 @@ export function evDismissed(wl: Pick<Worklog, "evOff" | "dismissed">, id: string
 export function setEvOff(wl: Worklog, ids: string[], off: boolean, now: string): Worklog {
   return { ...wl, evOff: { ...(wl.evOff ?? {}), ...Object.fromEntries(ids.map((id) => [id, { off, at: now }])) } };
 }
+/** 되돌린 일의 기록을 뺀다. 본인이 이미 「안 씀」으로 뺀 것은 그대로 둔다. */
+export function undoEvent(wl: Worklog, id: string, now: string): Worklog {
+  return evDismissed(wl, id) ? wl : { ...wl, evOff: { ...(wl.evOff ?? {}), [id]: { off: true, at: now, undone: true } } };
+}
+/** 되돌려서 빠진 일을 다시 했으면 다시 센다. */
+export const redoEvent = (wl: Worklog, id: string, now: string): Worklog => (wl.evOff?.[id]?.undone ? setEvOff(wl, [id], false, now) : wl);
 export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

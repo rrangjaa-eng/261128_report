@@ -437,31 +437,33 @@ async function withExtension(vp) {
   // 브라우저의 인쇄(Ctrl+P, 9-5)와 엑셀로 받기(9-6): 표 한 장 화면은 종이 모양으로 나오고, 거르기에 남은 줄이 모두 들어가며, 종이를 넘지 않는다.
   await step(`표 화면 · ${vp.name} · Ctrl+P 종이와 엑셀로 받기`, page, log, async (problems) => {
     const titles = new Set();
-    for (const h of ["#money/cash", "#money/in", "#money/req", "#money/pchg", "#results/proj", "#results/clients", "#today/todo", "#data/checks", "#results/pl", "#watch"]) {
+    for (const h of ["#money/cash", "#money/in", "#money/req", "#money/pchg", "#results/proj", "#results/clients", "#today/todo", "#data/checks", "#results/pl", "#watch", "#data/sources", "#data/upload", "#data/docs", "#closing/vals"]) {
       await closingGo(h);
       const r = await page.evaluate(() => {
-        const box = [...document.querySelectorAll(".page:not([hidden]) .sheet-box")].find((b) => b.offsetParent), t = [...box.querySelectorAll("table.csh:not(.csh-l)")].find((x) => x.offsetParent);
+        const box = [...document.querySelectorAll(".page:not([hidden]) .sheet-box")].find((b) => b.offsetParent), t = [...box.querySelectorAll("table.csh:not(.csh-l), table.vl")].find((x) => x.offsetParent);
         const rows = t ? [...t.tBodies].flatMap((b) => [...b.rows]).filter((x) => x.dataset.ftRow !== undefined && !x.matches(".ft-off")).length : 0;
         window.dispatchEvent(new Event("beforeprint"));
         const ps = [...document.querySelectorAll("#print-sheet .paper-a4")], n = ps.reduce((s, p) => s + p.querySelectorAll("tbody tr").length, 0);
         const over = ps.map((p) => { const b = p.querySelector(".paper-body"); return Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth); }).filter((x) => x > 1);
+        const arrow = ps.some((p) => /[▲▼]/.test([...p.querySelectorAll("thead th")].map((x) => x.textContent).join("")));
         window.dispatchEvent(new Event("afterprint"));
-        return { table: !!t, rows, sheets: ps.length, n, over, left: !!document.querySelector("#print-sheet"), xlsx: box.querySelectorAll("[data-sheet-xlsx]").length };
+        return { table: !!t, rows, sheets: ps.length, n, over, left: !!document.querySelector("#print-sheet"), arrow, xlsx: box.querySelectorAll("[data-sheet-xlsx]").length };
       });
       if (r.table && (!r.sheets || r.n < r.rows)) problems.push(`${h}: 종이 ${r.sheets}장 ${r.n}줄(화면 ${r.rows}줄)`);
       if (r.over.length) problems.push(`${h}: 종이를 ${r.over.join("·")}px 넘침`);
+      if (r.arrow) problems.push(`${h}: 종이의 칸 이름에 정렬 화살표가 남음`);
       if (r.left) problems.push(`${h}: 인쇄 뒤 종이가 화면에 남음`);
       // 「인쇄」 단추는 고르는 창 없이 Ctrl+P 와 같은 종이를 바로 낸다. 탭 이름은 화면 이름이다.
-      if (/^#(money|results\/(proj|clients)|today)/.test(h)) {
+      if (/^#(money|results\/(proj|clients)|today|data|closing)/.test(h)) {
         await page.evaluate(() => { window.__print = window.print; window.__printed = 0; window.print = () => { window.__printed++; }; });
         await page.locator("[data-print-pick]:visible").click(); await page.waitForTimeout(100);
         const p = await page.evaluate(() => { window.print = window.__print; return [window.__printed, !!document.querySelector(".pp-dialog"), document.title]; });
         if (p[0] !== (r.table ? 1 : 0) || p[1]) problems.push(`${h}: 인쇄 단추로 ${p[0]}번 인쇄, 고르는 창 ${p[1]}`);
         titles.add(p[2]);
       }
-      if (r.xlsx !== 1) problems.push(`${h}: 엑셀로 받기 단추 ${r.xlsx}개(기대 1개)`);
+      if (!/^#(data\/(sources|upload|docs)|closing)/.test(h) && r.xlsx !== 1) problems.push(`${h}: 엑셀로 받기 단추 ${r.xlsx}개(기대 1개)`);
     }
-    if (titles.size !== 7) problems.push(`탭 이름이 화면마다 다르지 않음: ${[...titles].join(" · ")}`);
+    if (titles.size !== 12) problems.push(`탭 이름이 화면마다 다르지 않음: ${[...titles].join(" · ")}`);
     if (vp.name === "pc") {
       await closingGo("#money/in");
       const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.locator("[data-sheet-xlsx]:visible").click()]);

@@ -11,7 +11,9 @@ export function numOf(t: string): { v: number; pct: boolean } | null {
   return n === null ? null : { v: pct ? Number((n / 100).toFixed(6)) : n, pct };
 }
 export function tableRows(d: PaperDoc, date: string): Cell[][] {
-  const t = d.tables[0]!;
+  const t = d.tables[0]!, unknown: string[] = [];
+  // 「3,000 · 모름 1건」은 더한 값을 숫자로 두고(더하고 걸러 쓸 수 있게) 모름은 표 아래에 적는다
+  const known = (v: string, row: string, col: string): string => { const m = /^(.*\S) · (모름 \S+건)$/.exec(v); if (!m || !numOf(m[1]!)) return v; unknown.push(`${row}의 ${col}: ${m[2]}은 더하지 않음`); return m[1]!; };
   const cell = (v: string, x: boolean, bold: boolean): Cell => {
     const n = x ? null : numOf(v);
     return n ? { v: n.v, s: n.pct ? (bold ? S.gPct : S.pct) : bold ? S.gNum : S.num } : { v: v === "—" || v === "" ? null : v, s: bold ? S.gText : S.vText };
@@ -19,7 +21,8 @@ export function tableRows(d: PaperDoc, date: string): Cell[][] {
   return [
     [{ v: [d.name, `${date} 기준`, d.note, t.unit ? "단위: 원" : ""].filter(Boolean).join(" · "), s: S.title }],
     [t.first ?? "", ...t.cols.map((c) => c.name)].map((v) => ({ v, s: S.head })),
-    ...t.rows.map((r) => { const b = r.kind === "t" || r.kind === "f"; return [cell(r.name, true, b), ...r.cells.map((c, i) => cell(c, t.cols[i]!.x, b))]; }),
+    ...t.rows.map((r) => { const b = r.kind === "t" || r.kind === "f"; return [cell(r.name, true, b), ...r.cells.map((c, i) => cell(t.cols[i]!.x ? c : known(c, r.name, t.cols[i]!.name), t.cols[i]!.x, b))]; }),
+    ...unknown.map((v): Cell[] => [{ v, s: S.vText }]),
   ];
 }
 /** 칸 너비: 가장 긴 글에 맞추되 8~60(한글 한 글자는 두 칸). */

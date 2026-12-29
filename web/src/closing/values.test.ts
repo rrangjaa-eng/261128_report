@@ -195,7 +195,7 @@ describe("있을 법하지 않은 값은 그 칸 옆에서 되묻는다(문제 �
     expect(odd("bg_hm_1", 13)).toContain("1월부터 12월");
   });
   it("있을 만한 값·빈 칸·고르는 값은 묻지 않는다", () => {
-    for (const [k, v] of [["carryLoss", 0], ["dv_netIncome", -30_000_000], ["bg_growth", -5], ["bg_raise", 3.5], ["dv_meet", "2027-03-31"], ["dv_pay", "2027-04-30"], ["sh_a_share", 1], ["sh_a_other", -1_000_000], ["cr_lastOpm", -3.2], ["pr_heads", 21.5], ["dv_big", "있음"], ["carryLoss", ""]] as const) expect([k, odd(k, v)]).toEqual([k, ""]);
+    for (const [k, v] of [["carryLoss", 0], ["dv_netIncome", -30_000_000], ["bg_growth", -5], ["bg_raise", 3.5], ["bg_raise", 0.9], ["bg_inflation", 0.5], ["dv_meet", "2027-03-31"], ["dv_pay", "2027-04-30"], ["sh_a_share", 1], ["sh_a_other", -1_000_000], ["cr_lastOpm", -3.2], ["pr_heads", 21.5], ["dv_big", "있음"], ["carryLoss", ""]] as const) expect([k, odd(k, v)]).toEqual([k, ""]);
   });
   it("표에서 그 줄 옆에 보이고, 접힌 묶음에도 몇 개인지 적는다", () => {
     const B = { ...A, carryLoss: -5, sh_0_share: -50, bg_growth: 0.1 } as unknown as ClosingAnswers, b = buildClosing(caps, B, "20261130")!, xs = closingValues(b, B as never);

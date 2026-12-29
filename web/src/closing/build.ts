@@ -18,7 +18,7 @@ import { taxBook } from "./taxview";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { taxLedger, scheduleFromLedger, interimRow, interimPaidOffBook, paidFromLedger, corpTaxPaid, priorTaxSchedule, settledTax, taxToPay, confirmedTax, type TaxDue } from "./schedule";
+import { taxLedger, scheduleFromLedger, interimRow, interimPaidOffBook, paidFromLedger, corpTaxPaid, priorTaxSchedule, settledInterim, settledSum, settledTax, taxToPay, confirmedTax, type TaxDue } from "./schedule";
 import { priorYearCaptures } from "./prioryear";
 import { closingYears, priorYearNeeded, PRIOR_UNTIL_MONTH } from "../calc/viewyear";
 import { employeesFrom, shareholdersFrom, shareholderRowOf, shareholderRows, OWN_WAGE } from "./shareholders";
@@ -186,7 +186,7 @@ export function* buildClosingParts(c: Captures, stored: ClosingAnswers, today: s
   // 대표 보고는 보고하는 해의 전망을 고른다(본인 확인표·대표 보고 = 장부의 해. 1월에 여는 작년 12월 보고는 지난 보고라 전망을 넣지 않음). 해마다 하나, 작년 먼저.
   const outlooks = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => x.outlook)
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i).sort((a, b) => a.year - b.year);
-  const taxByYear = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => ({ year: x.st.year, payable: x.yearEnd.payable, lawNeeds: x.lawNeeds }))
+  const taxByYear = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => ({ year: x.st.year, payable: x.yearEnd.payable, settled: settledSum(x.schedule, x.st.year), lawNeeds: x.lawNeeds }))
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i);   // 현황 확인표가 보고하는 해의 것을 고른다
   return { ...model, todayYear: cy, thisYearEst, outlooks, taxByYear, yearPicked: picked !== null && picked === model.closingYear, autoYear: auto };
 }
@@ -215,8 +215,11 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   const prior0 = pc ? yield* buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2) : null;
   const prior = prior0 && prior0.st.year === py ? prior0 : null;
   // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
-  const g = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`);
-  const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: [...(g.how ?? []), ["근거", "작년 연말 예상", `올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없음`]] } } : ext2;
+  //   작년 세금이 장부에 확정됐으면 확정 세액에서 센다(사용자 카드 2026-12-29 「확정 금액으로」).
+  const pyLines = prior ? normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines : [];
+  const settled = prior ? settledTax(py, pyLines, ownLines, taxLimit) : null;
+  const g0 = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`), g = g0 && settledInterim(py, g0, settled, pyLines, prior!.yearEnd.nong ?? 0);
+  const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: [...(g.how ?? []), ["근거", settled ? "장부에 확정된 작년 세금" : "작년 연말 예상", `올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없음`]] } } : ext2;
   // 작년을 보일 때도 올해 결산을 한 번 만들어 둔다(대표 보고 「올해 전망」·법인세 예상 기록은 올해 것, buildClosing outlooks·thisYearEst).
   const ownNow = wantPrior ? yield* buildClosingYear(c, withoutYear(stored), today, extOwn) : null;
   const own = wantPrior ? null : yield* buildClosingYear(c, stored, today, extOwn);
@@ -231,10 +234,10 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   if (month <= PRIOR_UNTIL_MONTH) {
     // 올해 장부에서 이미 낸 작년 세금(261 차변)을 법인세·지방소득세로 갈라 낸 것으로 본다(검토 2026-12-04: 서로 넘기지 않음).
     // 올해 장부는 계산과 같은 줄(엑셀로 바꾼 달 포함, excelJournal.ts — 검토 2026-12-11).
-    const pyLines = normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines;
     const paidList = corpTaxPaid(cy, ownLines, pyLines, null, taxLimit);
-    due.push(...priorTaxSchedule(py, prior.schedule, paidList, settledTax(py, pyLines, ownLines, taxLimit), today));
+    due.push(...priorTaxSchedule(py, prior.schedule, paidList, settled, today));
   }
+  if (showPrior && g && g !== g0) due.push(g);   // 작년 결산 화면의 일정도 같은 금액
   if (!due.length) return done(base);
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
   return done(showPrior ? yield* buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : yield* buildClosingYear(c, stored, today, extOwn, due));
@@ -551,7 +554,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     const hl = health(cash, soon);
     const minCash = ext.minCash ?? null;
     // 1~5월: 작년 결산에서 온 작년 세금(extraTaxes)을 같은 id 의 올해 일정 대신 앞에 둔다. 납부 일정과 배당 판단이 같은 목록을 쓴다.
-    const combined = extraTaxes.length ? [...extraTaxes, ...schedule0.filter((x) => !extraTaxes.some((d) => d.id === x.id))] : schedule0;
+    const combined = extraTaxes.length ? [...extraTaxes, ...schedule0.filter((x) => !extraTaxes.some((d) => d.id === x.id))].filter((x) => x.amount > 0) : schedule0;
     const schedule = combined.map((x) => confirmedTax(x, stored));
     const signals: Signal[] = [
       low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",

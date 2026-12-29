@@ -72,7 +72,7 @@ import { setListTimes } from "./worklog/dayoff";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { projReviewsFrom, recordProjReviews, setProjReviews } from "./worklog/projreview";
 import { addEvents, collectEvent, transferEvent } from "./worklog/events";
-import { addLedgerEdit, newId, setEvOff, type SiteEvent } from "./worklog/model";
+import { addLedgerEdit, newId, redoEvent, undoEvent, type SiteEvent } from "./worklog/model";
 import { checkArea } from "./worklog/area";
 import { splitNextKey } from "./worklog/todos";
 import { makeRecalc, type Change } from "./recalc";
@@ -249,13 +249,9 @@ function drawReportList() {
   const wk = rows.find((r) => r.open === "#report/week");
   shell.badge("reports", wk && wk.tone !== "ok" ? `${wk.due ? dowOf(wk.due) : "금"}요일` : "");
 }
-/** 되돌린 제출 확정(undone)은 업무 보고에서 뺀다. 같은 날 다시 확정하면 다시 센다. 본인이 「안 씀」으로 뺀 것은 다시 확정해도 그대로 둔다. */
-const undoneEvents = new Set<string>();
+/** 되돌린 제출 확정(undone)은 업무 보고에서 빼고, 다시 확정하면(다른 PC·새로고침 뒤에도) 다시 센다. 본인이 「안 씀」으로 뺀 것은 그대로 둔다. */
 function reportEvent(ev: SiteEvent, undone = false) {
-  const back = undoneEvents.has(ev.id);
-  undoneEvents[undone ? "add" : "delete"](ev.id);
-  if (!undone && !back) { logEvents([ev]); return; }
-  worklog.update((wl) => { const now = new Date().toISOString(); return setEvOff(addEvents(wl, [ev], now), [ev.id], undone, now); }).catch(failed("업무일지에 기록하지 못했습니다"));
+  worklog.update((wl) => { const now = new Date().toISOString(); return (undone ? undoEvent : redoEvent)(addEvents(wl, [ev], now), ev.id, now); }).catch(failed("업무일지에 기록하지 못했습니다"));
 }
 const reportsChanged = () => { drawReportList(); drawChecks(); };
 addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportNav(); });
@@ -290,10 +286,11 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 const $ = (id: string) => document.getElementById(id)!;
 
 // 사이트 틀(shell.ts): 위 메뉴 한 줄(메뉴·찾기·일지 작성·자료). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
-// 인쇄(printpick.ts): 손익·세금 네 화면은 고르는 창, 그 밖의 표 한 장 화면(자금·프로젝트·거래처·할 일)은 보이는 표를 바로 종이로. 현황은 할 일을 볼 때만 단추가 보인다.
+// 인쇄(printpick.ts): 손익·세금 네 화면은 고르는 창, 그 밖의 표 한 장 화면(자금·프로젝트·거래처·할 일·자료·정한 값)은 보이는 표를 바로 종이로. 현황은 할 일을 볼 때만 단추가 보인다.
 const PRINT_NOW: Record<string, () => string | undefined> = {
   "page-results": () => document.querySelector<HTMLElement>("#page-results > .pane:not([hidden])")?.dataset.pane,
-  "page-closing": () => document.querySelector<HTMLElement>('#closing button[data-part][aria-pressed="true"]')?.dataset.part ?? "tax",
+  // 「정한 값」을 보는 동안은 서류가 아니라 보이는 값 표를 종이로(readTable.ts readScreen)
+  "page-closing": () => document.querySelector("#closing [data-vals]:not([hidden])") ? undefined : document.querySelector<HTMLElement>('#closing button[data-part][aria-pressed="true"]')?.dataset.part,
   "page-watch": () => "watch",
 };
 function showPrintPick(page: HTMLElement) {
@@ -307,7 +304,7 @@ const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
   ownPartOf: own.partOf,
-  onShow: (page, kept) => { document.title = reportPage.title() ?? hereName(); if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); today.toKind(location.hash); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
+  onShow: (page, kept, again) => { document.title = reportPage.title() ?? hereName(); if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (!again) today.toKind(location.hash); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -839,6 +836,7 @@ async function collect(only?: string[], asked = false) {
     syncSrcButtons();
     return;
   }
+  if (r.value.started === false) { tell(STATUS.already); watchRun(); return; }   // 이미 모으는 중(자동 수집·다른 탭): 누른 것을 말없이 버리지 않는다
   beforeRun = base;
   if (base) void backend.set(COLLECT_BEFORE, base).catch(failed("수집 직전 자료를 저장하지 못했습니다"));
   watchRun();

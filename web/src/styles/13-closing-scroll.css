@@ -68,7 +68,7 @@
 .cs-go .menu-seg { align-self: center; margin: 0; }
 .cs-go .menu-seg .seg-btn { display: flex; align-items: center; justify-content: center; flex: none; height: 34px; padding: 0 16px; font-size: 13.5px; text-decoration: none; white-space: nowrap; }
 .vl-cell input[aria-invalid="true"] { border-color: var(--bad); }
-.toast > button { pointer-events: auto; margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
+.toast.on > button { pointer-events: auto; margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
 /* 값 파일(CSV) 창 */
 .csv-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 18px 22px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .csv-dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }

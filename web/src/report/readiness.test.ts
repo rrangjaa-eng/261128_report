@@ -275,6 +275,10 @@ describe("확인표 그리기", () => {
       expect(h.split("#today/todo")).toHaveLength(2);
     }
   });
+  it("월간 확인표의 점검 수는 지난달 말 자료로 센 것이라 그렇게 적는다(점검 화면은 오늘 자료라 수가 다를 수 있다)", () => {
+    const c = weekCheck(makeSample(), st);
+    expect(renderCheck({ ...c, kind: "month", failed: 2, unknown: 0 }, { other: 0 })).toContain('<a href="#data/checks">지난달 말 자료로 맞지 않은 점검 2개</a>');
+  });
   it("아래 줄: 쓴 자료, 그 밖의 할 일은 머리글에", () => {
     const h = renderCheck(weekCheck(makeSample(), st), { other: 1234, src: "분개장 09:00 <b>" });
     expect(text(h)).toContain("쓴 자료: 분개장 09:00");
@@ -361,6 +365,8 @@ describe("검토에서 나온 것(2026-12-25)", () => {
     const c = { taxByYear: [{ year: 2027, payable: 5, lawNeeds: 1 }], outlooks: [] };
     expect(taxOf(c, 2027)).toEqual({ payable: 5, prev: null, lawNeeds: 1 });
     expect(taxOf(c, 2026)).toBeNull();
+    const booked = taxOf({ ...c, taxByYear: [{ year: 2027, payable: 34_000_000, settled: 26_300_000, lawNeeds: 0 }] }, 2027);
+    expect(row(monthCheck(makeSample(), booked), "tax")).toMatchObject({ note: "장부에 확정", now: 26_300_000, why: [expect.stringContaining("34,000,000원")] });
     expect(taxOf(null, 2026)).toBeNull();
     expect(row(monthCheck(makeSample(), null), "tax").why.join(" ")).toMatch(/결산·세금에서 20\d\d년/);
   });

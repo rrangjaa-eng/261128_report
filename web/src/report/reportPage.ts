@@ -68,8 +68,8 @@ function submitKey(screen: Screen, m: ReportModel, arg: string): string {
 export type ArchScreen = "week" | "month" | "year";
 interface Revision { html: string; at: string; asOf: string; confirmed?: boolean; team?: string }
 export interface Arch extends Revision { previous?: Revision[] }
-/** off: 되돌린 확정의 보관 시각(server/submissions.mjs dropUndone). */
-export type Archive = Partial<Record<Screen, Record<string, Arch>>> & { off?: Record<string, true> };
+/** off: 되돌린 확정의 보관 시각 → 되돌린 때(server/submissions.mjs dropUndone). */
+export type Archive = Partial<Record<Screen, Record<string, Arch>>> & { off?: Record<string, string> };
 /** 주소 끝(#report/<화면>/<기간>[/p]) → 기간과 인쇄본 여부. 기간 꼴이 아니면 지금 보고. */
 export function parsePeriod(screen: ArchScreen, arg: string): { period: string; printed: boolean } | null {
   const [period = "", p] = arg.split("/");
@@ -89,7 +89,12 @@ export function addArchive(a: Archive, screen: Screen, period: string, x: Arch):
   return { ...a, [screen]: cur };
 }
 /** 방금 확정한 판(at)을 되돌린다. 그 뒤 다른 창이 다시 확정했으면 그대로 둔다. */
-export const dropArchive = (a: Archive, screen: Screen, period: string, at: string): Archive => (a[screen]?.[period]?.at === at ? dropUndone({ ...a, off: { ...a.off, [at]: true } }) : a);
+export const dropArchive = (a: Archive, screen: Screen, period: string, at: string, now = new Date().toISOString()): Archive => (a[screen]?.[period]?.at === at ? dropUndone({ ...a, off: { ...a.off, [at]: now } }) : a);
+/** 이날(서울) 확정한 판이 아직 남았나. 업무 보고의 확정 기록은 기간마다 하루 한 건이라, 남은 판이 있으면 기록을 빼지 않는다. */
+export const confirmedOn = (a: Archive, screen: Screen, period: string, day: string): boolean => {
+  const d = a[screen]?.[period];
+  return !!d && [d, ...(d.previous ?? [])].some((x) => x.confirmed === true && seoulDayOf(x.at) === day);
+};
 function archiveOptions(doc: Arch | undefined, k: string, label: string) {
   if (!doc) return [];
   const title = (x: Revision) => x.confirmed ? `${label} 제출본(${md(seoulDayOf(x.at))} 확정)` : `${label} 인쇄본(${md(seoulDayOf(x.at))} 인쇄)`;
@@ -448,25 +453,26 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { st, checks } = own.state();
     return base && checks && base !== data.model ? checkedReport(base, st, checks) : { model: base, st };
   }
-  /** 이 보고에서 고친 것의 상태. 다시 셀 수 있는 지급 주는 지금 주와 바로 앞 주 둘이라, 이 주에 없는 줄은 나머지 한 주에서 찾아본다. */
+  /** 이 보고에서 고친 것의 상태. 이 보고에 없는 줄은 열어 볼 수 있는 다른 보고(이번 주·바로 앞 주·월간)에서 찾아본다. 거기 있으면 쓰는 고침이라 지우자고 하지 않는다. */
   const lastWeek = (data: OwnData) => weekJob(weekBefore(currentPeriod("week", data)));
-  function editsOf(m: ReportModel, data: OwnData, sc: EditDoc, week?: string): EditStatus[] {
-    try { return editStatus(m, edits, () => (week ? data.model : lastWeek(data).now()?.model ?? null), sc); }
-    // 앞 주를 못 세면 빠졌는지 알 수 없다: 알리고, 이 자료에 있는 것만으로 보고서는 연다.
-    catch (e) { failed("앞 주 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits, undefined, sc)); }
+  const others = (data: OwnData) => [lastWeek(data), monthJob()];
+  function editsOf(m: ReportModel, data: OwnData, sc: EditDoc): EditStatus[] {
+    try { return editStatus(m, edits, () => [data.model, ...others(data).map((j) => j.now()?.model ?? null)], sc); }
+    // 다른 보고를 못 세면 빠졌는지 알 수 없다: 알리고, 이 자료에 있는 것만으로 보고서는 연다.
+    catch (e) { failed("다른 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits, undefined, sc)); }
   }
-  /** 이 자료에 없는 고친 줄을 찾으려면 아직 못 센 앞 주가 있어야 하면 그 일감. */
-  const lastNeeded = (m: ReportModel, data: OwnData, week?: string, st = editStatus(m, edits)): Job<OwnData | null> | null => {
-    if (week || st.every((x) => x.state !== "자료에 없음")) return null;
-    const last = lastWeek(data);
-    return last.done() ? null : last;
+  /** 이 자료에 없는 고친 줄을 찾는 데 아직 못 센 다른 보고가 있으면 그것들을 세는 일. */
+  const lastNeeded = (m: ReportModel, data: OwnData, st = editStatus(m, edits)): (() => Promise<unknown>) | null => {
+    if (st.every((x) => x.state !== "자료에 없음")) return null;
+    const left = others(data).filter((j) => !j.done());
+    return left.length ? async () => { for (const j of left) await j.settle(); } : null;
   };
-  /** 앞 주를 다 세기 전에는 이 자료에 있는 것만 보이고, 다 세면 「자료에서 빠진 것」을 옆 칸에 더한다(그 몇 줄 때문에 보고서가 늦게 열리지 않게). */
-  function editsNow(m: ReportModel, data: OwnData, doc: string, sc: EditDoc, week?: string): EditStatus[] {
-    const st = editStatus(m, edits, undefined, sc), last = lastNeeded(m, data, week, st);
-    if (!last) return editsOf(m, data, sc, week);
+  /** 다른 보고를 다 세기 전에는 이 자료에 있는 것만 보이고, 다 세면 「자료에서 빠진 것」을 옆 칸에 더한다(그 몇 줄 때문에 보고서가 늦게 열리지 않게). */
+  function editsNow(m: ReportModel, data: OwnData, doc: string, sc: EditDoc): EditStatus[] {
+    const st = editStatus(m, edits, undefined, sc), last = lastNeeded(m, data, st);
+    if (!last) return editsOf(m, data, sc);
     const mine = drawn;
-    void last.settle().then(() => {
+    void last().then(() => {
       if (mine !== drawn) return;   // 그사이 다시 그렸으면 그쪽이 알아서 한다
       edSt = editsOf(m, data, sc);
       edHtml = editsBox(m, edSt, doc, edOn, goneOpen());
@@ -615,7 +621,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const doc = linked(r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? renderCeoMonth(mh, st, added) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg), m, data.model);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">${sayHtml(`테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.`)}</p>` : "";
-    edSt = raw.past ? [] : editsNow(raw, data, doc, r.screen, ch.week);
+    edSt = raw.past ? [] : editsNow(raw, data, doc, r.screen);
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
     const canConfirm = !backend.isView?.() && !ed && (r.screen !== "team" || !!teamOf(m,r.arg));
@@ -657,14 +663,14 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.includes("/p")), sel: ch.printed ? ch.printed.period : ch.period };
     const { model: raw, st } = picksOf(base, data);
     if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
-    // 고친 줄이 이번 자료에 없어 앞 주를 세야 하면 다 센 뒤에 그린다(근거 문서는 빠진 줄까지 한 번에 담아야 한다).
-    const last = lastNeeded(raw, data, ch.week);
-    if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last.settle().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
+    // 고친 줄이 이번 자료에 없어 다른 보고를 세야 하면 다 센 뒤에 그린다(근거 문서는 빠진 줄까지 한 번에 담아야 한다).
+    const last = lastNeeded(raw, data);
+    if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
     const m = raw.past ? raw : applyEdits(raw, edits, r.screen);
     const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
-    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen, ch.week), missing: data.missing };
+    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen), missing: data.missing };
     const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
@@ -684,11 +690,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     titled("mgmt", docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`);
   }
 
-  async function saveSnap(): Promise<{ payDate?: string; month?: string; year?: string; undo?: () => Promise<boolean> } | null> {
+  async function saveSnap(): Promise<{ payDate?: string; month?: string; year?: string; undo?: () => Promise<{ ok: boolean; still?: boolean }> } | null> {
     const r = route(); const { data, captures } = own.state();
     if (!r || !data) return null;
     if (reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo").length) return null;
-    const out: { payDate?: string; month?: string; year?: string; undo?: () => Promise<boolean> } = {};
+    const out: { payDate?: string; month?: string; year?: string; undo?: () => Promise<{ ok: boolean; /** 같은 날 확정한 앞 판이 남음 */ still?: boolean }> } = {};
     // 연간: 1월에 장부로 다시 센 작년 보고도 제출본으로 남긴다(연도 넘어갈 때 점검 #23). 열쇠·장부일은 그 보고의 해·장부일.
     const yUntil = r.screen === "year" ? chosen(r).until : undefined;
     if (r.screen === "year") out.year = yUntil ? yUntil.slice(0, 4) : data.model.asOf.slice(0, 4);
@@ -733,7 +739,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         return new Map<string,unknown>([[HIST,back],[ARCH,left]]);
       });
       if (ok && sentHtml === html) sentHtml = undefined;
-      return ok;
+      return { ok, still: confirmedOn(arch, r.screen, key, seoulDayOf(doc.at)) };
     };
     return out;
   }
@@ -894,9 +900,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         const { undo, ...of } = snap, ev = reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...of, ...(r.screen === "team" ? { team: r.arg } : {}) });
         onEvent?.(ev);
         if (same()) { draw(); if (document.activeElement === document.body) el.querySelector<HTMLElement>("#report-print")?.focus({ preventScroll: true }); }   // 누른 단추가 「확정 완료」로 바뀌어 사라진다
-        toast(`${SCREENS.find(([k]) => k === r.screen)![1]} 보고를 제출본으로 확정했습니다.`, () => void undo!().then((ok) => {
+        toast(`${SCREENS.find(([k]) => k === r.screen)![1]} 보고를 제출본으로 확정했습니다.`, () => void undo!().then(({ ok, still }) => {
           if (!ok) { toast("그사이 다시 확정한 제출본이 있어 되돌리지 않았습니다."); return; }
-          onEvent?.(ev, true);
+          if (!still) onEvent?.(ev, true);
           draw();
           toast("제출 확정을 되돌렸습니다.");
         }).catch(failed("되돌리지 못했습니다")));

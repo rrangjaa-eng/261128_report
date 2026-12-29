@@ -8,6 +8,7 @@ import { parentName, shortName } from "../costs/table";
 import { escapeHtmlValue as esc } from "../escape";
 import { termShow } from "../termShow";
 import type { ClosingModel } from "./build";
+import { settledSum } from "./schedule";
 import { health } from "./cashread";
 import { ITEMS } from "./cashstmt";
 import { renderCash, sectionHtml } from "./cashview";
@@ -179,11 +180,11 @@ function taxDoc(m: ClosingModel, log: EstimateLog[]): Omit<ClosingDoc, "part" | 
     ...(steps.has("paidOff") ? [S("paidOff", "직접 확인한 중간예납", "d")] : []),
     S("payable", "더 낼 세금", "f"), S("net", "당기순이익", "f"),
   ];
-  const fixed = m.schedule.filter((x) => x.estimate !== undefined && x.id.endsWith(`:${m.st.year}`));   // 장부에 확정된 이 해 세금(schedule.ts settledTax)
+  const fixed = settledSum(m.schedule, m.st.year);   // 장부에 확정된 이 해 세금(schedule.ts settledTax)
   const pay = m.yearEnd.payable, paid = Math.abs((at("prepaid", "b") ?? 0) + (at("paidOff", "b") ?? 0));
   return {
-    say: fixed.length ? `장부에 확정된 ${m.st.year}년 법인세와 지방소득세는 ${wonT(fixed.reduce((n, x) => n + x.settled!, 0))}입니다` : pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
-    sub: fixed.length ? `결산 전표의 미지급세금에서 읽었습니다. 아래 표는 이 계산으로 예상한 금액이고, 더 낼 세금을 ${wonT(pay, "모름")}으로 봅니다.` : `${paid ? `이미 낸 ${wonT(paid)}을 뺀 금액이고, ` : ""}지방소득세와 농어촌특별세를 합친 세무사 확인 전 예상 금액입니다.`,
+    say: fixed !== null ? `장부에 확정된 ${m.st.year}년 법인세와 지방소득세는 선납세금을 빼고 ${wonT(fixed)}입니다` : pay < 0 ? `돌려받을 법인세는 ${wonT(-pay)}으로 예상합니다` : `더 낼 법인세는 ${wonT(pay, "모름")}으로 예상합니다`,
+    sub: fixed !== null ? `결산 전표의 미지급세금에서 읽었습니다. 아래 표는 이 계산으로 예상한 금액이고, 더 낼 세금을 ${wonT(pay, "모름")}으로 봅니다.` : `${paid ? `이미 낸 ${wonT(paid)}을 뺀 금액이고, ` : ""}지방소득세와 농어촌특별세를 합친 세무사 확인 전 예상 금액입니다.`,
     panes: [
       { title: "손익계산서", mark: EST, tip: "매출에서 비용을 차례로 빼면 세전이익이 남습니다.", cols, lines: pl },
       { title: "법인세 계산서", mark: EST, tip: "세전이익을 세법에 맞게 고친 뒤 세금을 계산합니다.", cols: [...cols, ...(two ? [{ name: "재작년", cls: "pv m0" }] : [])], lines },

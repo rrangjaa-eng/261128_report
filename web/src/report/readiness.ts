@@ -23,13 +23,16 @@ export interface CheckRow { id: string; label: string; note: string; now: Won | 
   /** 오래됐거나 일부만 받아 이 줄을 판단하지 못한 자료(calc/freshness.ts). 있으면 「이상 없음」이 아니라 「판단 보류」다. */ held?: Hold[] }
 export interface ReportCheck { kind: "week" | "month"; title: string; prev: string; rows: CheckRow[]; /** 확정한 보고와 달라진 숫자(월간). 알림일 뿐 확인할 것 수에는 안 셈 */ drift?: string[]; /** 맞지 않은 점검·확인하지 못한 점검 수 */ failed: number; unknown: number }
 /** 법인세 줄: 결산 연말 예상(closing 모델). prev = 지난달 연말 어림 기록. */
-export interface CheckTax { payable: number | null; prev: PrevEstimate | null; lawNeeds: number }
+export interface CheckTax { /** 연말 예상 */ payable: number | null; /** 장부에 확정된 금액(있으면 이것이 기준, 예상은 옆에) */ settled?: number | null; prev: PrevEstimate | null; lawNeeds: number }
 
 /** 보고하는 해의 법인세. 결산 화면은 다른 해를 보고 있을 수 있다(1~5월 작년·올해 고르기): 그 해 것이 없으면 null(모름). */
-export function taxOf(c: { taxByYear: { year: number; payable: number; lawNeeds: number }[]; outlooks: { year: number; prev: PrevEstimate | null }[] } | null, year: number): CheckTax | null {
+export function taxOf(c: { taxByYear: { year: number; payable: number; settled?: number | null; lawNeeds: number }[]; outlooks: { year: number; prev: PrevEstimate | null }[] } | null, year: number): CheckTax | null {
   const t = c?.taxByYear.find((x) => x.year === year);
-  return t ? { payable: t.payable, prev: c!.outlooks.find((o) => o.year === year)?.prev ?? null, lawNeeds: t.lawNeeds } : null;
+  return t ? { payable: t.payable, ...(t.settled != null ? { settled: t.settled } : {}), prev: c!.outlooks.find((o) => o.year === year)?.prev ?? null, lawNeeds: t.lawNeeds } : null;
 }
+
+/** 더 낼 법인세: 장부에 확정됐으면 그 금액, 아니면 연말 예상(사용자 카드 2026-12-29). 확인표와 손익 표가 함께 쓴다. */
+export const taxDue = (t: CheckTax | null): number | null => t?.settled ?? t?.payable ?? null;
 
 const own = (ref: string) => `#own/${ref}`;
 /** 행을 누르면 갈 곳: 처리할 일이 있으면 그 화면, 없으면 그 보고서 숫자의 근거 묶음(같은 모델이라 달·기준일이 어긋나지 않는다). */
@@ -169,7 +172,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
       row("profit", "영업이익", p.provisional ? "잠정" : "", profit, pm?.profit, [], cards.length ? [`위 카드가 장부에 들어오면 ${eokT(sum(cards))} 줄어듭니다.`] : [], to("month", "m-pl")),
       row("gap", "이익이 다른 프로젝트", pg ? `${cnt(gaps.length)}곳` : "", pg ? tot.bProfit - tot.iProfit : null, null,
         g ? [`${g.name}${josa(g.name, "이", "가")} ${signedEokT(g.diff)}으로 가장 많이 다릅니다${g.why ? `(${g.why})` : ""}.`] : [], pg ? (g || left.length ? endedNote : [pg.rows.length ? "장부와 인트라넷이 모두 같습니다." : "견줄 수 있는 프로젝트가 없습니다."]) : ["인트라넷 프로젝트 목록을 수집하면 나옵니다."], { href: own("gap-rows") }, pm?.gapN == null ? undefined : `${cnt(pm.gapN)}곳`),
-      row("tax", "더 낼 법인세", "연말 예상", tax?.payable ?? null, tax?.prev?.payable, tax?.lawNeeds ? [`세법 기준 ${cnt(tax.lawNeeds)}개를 확인해야 합니다.`] : [], tax ? [] : [`결산·세금에서 ${ym.slice(0, 4)}년을 고르면 나옵니다.`], { href: tax?.lawNeeds ? "#closing/law" : "#closing/tax" }),
+      row("tax", "더 낼 법인세", tax?.settled != null ? "장부에 확정" : "연말 예상", taxDue(tax), tax?.prev?.payable, tax?.lawNeeds ? [`세법 기준 ${cnt(tax.lawNeeds)}개를 확인해야 합니다.`] : [], tax ? (tax.settled != null ? [`이 계산의 연말 예상은 ${wonT(tax.payable, "모름")}입니다.`] : []) : [`결산·세금에서 ${ym.slice(0, 4)}년을 고르면 나옵니다.`], { href: tax?.lawNeeds ? "#closing/law" : "#closing/tax" }),
       row("cash", "통장 잔액", `${month(ym)} 말`, m.lastMonth.end, pm?.end, [], [], to("month", "m-flow")),
     ], m),
   };
@@ -181,7 +184,7 @@ export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ othe
 const badChecks = (c: ReportCheck): string[] => [c.failed ? `맞지 않은 점검 ${cnt(c.failed)}개` : "", c.unknown ? `확인하지 못한 점검 ${cnt(c.unknown)}개` : ""].filter(Boolean);
 /** 확인표 밖에 남은 일을 종류마다 이름과 수로, 저마다 그 화면으로(확인표의 수는 바로 위 문장이 말한다). */
 function numsHtml(c: ReportCheck, other: number): string {
-  const xs = [...badChecks(c).map((t) => `<a href="#data/checks">${t}</a>`), ...(other ? [`<a href="#today/todo">그 밖의 할 일 ${cnt(other)}건</a>`] : [])];
+  const xs = [...badChecks(c).map((t) => `<a href="#data/checks">${c.kind === "month" ? "지난달 말 자료로 " : ""}${t}</a>`), ...(other ? [`<a href="#today/todo">그 밖의 할 일 ${cnt(other)}건</a>`] : [])];
   return xs.length ? `<p class="ck-nums">${xs.join("")}</p>` : "";
 }
 /** 머리 한 줄: 확인할 것 수와, 나머지가 정말 맞는지(맞지 않은 점검이 있으면 맞다고 하지 않는다). linked = 그 점검 수를 바로 가기(numsHtml)가 따로 말하는 자리. */

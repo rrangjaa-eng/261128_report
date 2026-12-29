@@ -37,6 +37,11 @@ describe("엑셀 칸", () => {
     const r = tableRows({ name: "가", est: false, tables: [{ ...t, rows: [{ name: "26047", kind: "", cells: ["26047", "1"] }] }] }, "2026-12-29");
     expect(r[2]!.map((c) => c.v)).toEqual(["26047", "26047", 1]);
   });
+  it("「모름 N건」이 붙은 합계도 숫자 칸이고, 모름은 표 아래에 적는다", () => {
+    const r = tableRows({ name: "가", est: false, tables: [{ ...t, rows: [{ name: "모두", kind: "f", cells: ["", "3,000 · 모름 1건"] }] }] }, "2026-12-29").map((x) => x.map((c) => c.v));
+    expect(r[2]).toEqual(["모두", null, 3000]);
+    expect(r[3]).toEqual(["모두의 금액: 모름 1건은 더하지 않음"]);
+  });
   it("엑셀 파일(zip)로 만들고 글은 막는다", () => {
     const s = new TextDecoder().decode(sheetXlsx({ name: "입금 예정", est: false, tables: [t] }, "2026-12-29"));
     expect(s.slice(0, 2)).toBe("PK");

@@ -123,13 +123,19 @@ export function makeCollector({ replaceSources: save, onDone = () => {} }) {
   // 그 창의 탭에는 화면 스크립트가 '보이는 중'으로 알고 그리게 하는 장치를 켠다(isCollectTab). [조회]·응답은 창이 가려져도 된다.
   // 다만 2026-12-09 진단: 창이 숨으면 조건 목록(고르는 칸)은 열리지 않았다 → 신용카드는 목록 대신 조회 조건을 바꾼다(0.11.12).
   // 자금계획(달 고르기·표 줄 누르기)·초기이월(표 줄 누르기)·사업·기타소득(달력·코드도움)도 화면을 누르므로 같은 약점이 있을 수 있다(미확인).
-  let workWin = null;
+  let workWin = null, blank = null;   // blank: 창을 열 때 함께 생긴 빈 탭
+  /** 작업 창 닫기: 확장이 연 탭만 닫는다. 남는 탭이 없으면 창은 크롬이 닫고, 본인이 그 창에 연 탭이 있으면 창이 남는다. */
+  function closeWork() {
+    if (blank !== null) chrome.tabs.remove(blank).catch(() => {});
+    for (const id of opened) chrome.tabs.remove(id).catch(() => {});
+    workWin = blank = null;
+  }
   const collectTabs = new Set();
   async function workTab(url) {
     if (workWin) { try { await chrome.windows.get(workWin); } catch { workWin = null; } }
     // 창은 빈 탭 하나로 열어 두고(화면 탭을 닫아도 창이 남게), 화면은 그 창의 새 탭(창 안에서 앞쪽)으로 연다.
     if (stopped()) throw new Error(STOP);
-    if (!workWin) workWin = (await chrome.windows.create({ url: "about:blank", focused: false, state: "normal", width: 1200, height: 860 })).id;
+    if (!workWin) { const w = await chrome.windows.create({ url: "about:blank", focused: false, state: "normal", width: 1200, height: 860 }); workWin = w.id; blank = w.tabs?.[0]?.id ?? null; }
     const tab = await openTab({ windowId: workWin, url: "about:blank", active: true });
     collectTabs.add(tab.id);   // 화면 스크립트가 묻기 전에 표시해 둔다
     await chrome.tabs.update(tab.id, { url });
@@ -780,9 +786,8 @@ export function makeCollector({ replaceSources: save, onDone = () => {} }) {
     }
     } finally {
       clearInterval(beat);
-      if (workWin) { chrome.windows.remove(workWin).catch(() => {}); workWin = null; }
+      closeWork();
       collectTabs.clear();
-      for (const id of opened) chrome.tabs.remove(id).catch(() => {});
       opened.clear();
       pending = null;
       status.running = false;
@@ -813,8 +818,7 @@ export function makeCollector({ replaceSources: save, onDone = () => {} }) {
       status.stopping = true;
       for (const id of [...opened, ...collectTabs, ...listeners.keys()]) dropTabs.add(id);
       for (const f of [...aborts]) f();
-      if (workWin) { chrome.windows.remove(workWin).catch(() => {}); workWin = null; }
-      for (const id of opened) chrome.tabs.remove(id).catch(() => {});
+      closeWork();
       return true;
     },
     /** only: 받을 단계 이름 목록(0.11.0 항목별 받기). 없으면 전부. 고른 것이 하나도 없으면 시작하지 않는다.

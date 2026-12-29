@@ -18,14 +18,14 @@ import { byQuarter, esc, month, rateGap } from "./format";
 import { pend, table } from "./docs";
 import { evBtn, row } from "./ownRow";
 import { caret, day, lowerTable, pair, sheetBox, sub, type LowerRow } from "./sheet";
-import { monthCheck, moved, needCount, sayOf, taxOf, type CheckRow, type CheckTax } from "./readiness";
+import { monthCheck, moved, needCount, sayOf, taxDue, taxOf, type CheckRow, type CheckTax } from "./readiness";
 
 /** 결산 모델에서 이 화면이 읽는 것(closing/build.ts ClosingModel 의 일부). */
 export interface PlClosing {
   st: { year: number };
   now: { steps: Step[]; payable: number }; yearEnd: { steps: Step[]; payable: number };
   prior: PriorReturn | null; /** 재작년 신고서 값(앞 해 결산에 넣어 둔 작년 신고서) */ prior2?: PriorReturn | null;
-  taxByYear: { year: number; payable: number; lawNeeds: number }[];
+  taxByYear: { year: number; payable: number; settled?: number | null; lawNeeds: number }[];
   outlooks: NonNullable<Parameters<typeof taxOf>[0]>["outlooks"];
   lawNeeds: number;
   cash: { year: number; Y: { total: number } } | null;
@@ -57,9 +57,9 @@ function ytdOf(m: ReportModel, c: PlClosing | null): Period {
 }
 /** 더 낼 법인세만은 결산 화면이 다른 해를 보고 있어도 현황 확인표와 같은 값(taxOf)을 쓴다. */
 function yearEndOf(c: PlClosing | null, tax: CheckTax | null): Period {
-  if (!c) return { ...UNKNOWN, due: tax?.payable ?? null };
+  if (!c) return { ...UNKNOWN, due: taxDue(tax) };
   const s = (k: string) => stepOf(c.yearEnd.steps, k);
-  return { revenue: s("revenue"), cost: -(s("cogs") + s("sga")), sga: -s("sga"), nonOp: s("nonOpIn") + s("nonOpOut"), adj: s("dep") + s("baddebt"), tax: -s("taxTotal"), due: tax?.payable ?? null };
+  return { revenue: s("revenue"), cost: -(s("cogs") + s("sga")), sga: -s("sga"), nonOp: s("nonOpIn") + s("nonOpOut"), adj: s("dep") + s("baddebt"), tax: -s("taxTotal"), due: taxDue(tax) };
 }
 /** 앞 해(작년·재작년): 분개장 한 해 합, 세금은 그해 신고서(결산에 넣은 값)가 있을 때만. */
 function pastYearOf(y: PrevYear | null | undefined, p: PriorReturn | null | undefined): Period {

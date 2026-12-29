@@ -60,16 +60,16 @@ function refLabel({ ref: r, value }: Figure, md?: ReportModel): string {
   let x;
   if ((x = m(/^fw-w(\d)$/))) { const w = md?.fourWeeks.weeks[+x[1]!]; return `${w ? weekName(w.from) : `${+x[1]! + 1}주째`} 끝 잔액`; }
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
-  if ((x = m(/^payg-(.+)$/))) return `출금 묶음(자금항목 ${x[1]})`;
-  if ((x = m(/^(pay|req)-(.+)$/))) return `출금 ${x[2]}`;
-  if ((x = m(/^ar-(.+)$/))) return `연체 외상매출금 ${x[1]}`;
+  if ((x = m(/^payg-(.+)$/))) return `출금 묶음(${md?.payouts.find((p) => p.item === x![1])?.itemName ?? "그 밖"})`;
+  if ((x = m(/^(pay|req)-(.+)$/))) return `출금 ${(x[1] === "req" ? md?.unplannedRequests : md?.payouts)?.find((p) => p.id === x![2])?.client ?? "그 밖"}`;
+  if ((x = m(/^ar-(.+)$/))) return `연체 외상매출금 ${md?.overdue.find((o) => o.id === x![1])?.client ?? "그 밖"}`;
   if (r === "inv") return "계산서 미발행 합계";
-  if ((x = m(/^inv-(.+)$/))) return `계산서 ${x[1]}`;
+  if ((x = m(/^inv-(.+)$/))) return `계산서 ${md?.monthSales.invoicesDue.find((v) => v.id === x![1])?.client ?? "그 밖"}`;
   if ((x = m(/^in-(.+)$/))) return `지난달 입금: ${lm?.inItems.find((i) => i.id === x![1])?.label ?? "그 밖"}`;
   if ((x = m(/^out-(.+)$/))) return `지난달 출금: ${lm?.outItems.find((i) => i.id === x![1])?.label ?? "그 밖"}`;
   if ((x = m(/^team-(.+)$/))) return `팀 실적: ${md?.teams.find((t) => t.id === x![1])?.name ?? "그 밖"}`;
-  if ((x = m(/^proj-(.+)$/))) return `프로젝트 ${md?.projects.find((p) => p.id === x![1])?.name ?? x[1]}`;
-  return r;
+  if ((x = m(/^proj-(.+)$/))) return `프로젝트 ${md?.projects.find((p) => p.id === x![1])?.name ?? "그 밖"}`;
+  return "그 밖";
 }
 
 // ───────── 공통 ─────────

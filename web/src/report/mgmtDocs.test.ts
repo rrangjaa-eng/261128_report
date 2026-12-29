@@ -99,12 +99,17 @@ describe("경영관리 보고", () => {
     const { out, data } = both({});
     for (const [k, d] of Object.entries(out)) for (const r of d.rec) {
       expect(r.label, `${k} ${r.ref}`).not.toMatch(/[a-z]+-|\b(in|out)\d|\brest\b/);
+      expect(r.label, `${k} ${r.ref}`).not.toMatch(/_\d|\||plan:/);
       expect(d.html).not.toContain(`<span class="sub">${r.ref}</span>`);
     }
     expect(out.week!.rec.find((r) => r.ref === "fw-w0")!.label).toMatch(/^\d+월 \d주차 끝 잔액$/);
     expect(out.month!.rec.filter((r) => r.ref === "inout").map((r) => r.label)).toEqual(["지난달 입금 합계", "지난달 출금 합계"]);
     const p = data.model.projects[0]!;
     expect(reconcile([{ ref: `proj-${p.id}`, value: 1 }], [], data.model)[0]!.label).toBe(`프로젝트 ${p.name}`);
+    // 거래처 줄의 부호(ar_9003_0 꼴)는 거래처 이름으로, 자료에 없으면 「그 밖」
+    const m = { ...data.model, overdue: [{ id: "ar_9003_0", client: "가나기획", amount: 1, dueDate: "2026-11-01", daysLate: 1 }] }, name = (ref: string) => reconcile([{ ref, value: 1 }], [], m)[0]!.label;
+    expect(name("ar-ar_9003_0")).toBe("연체 외상매출금 가나기획");
+    expect(["ar-x_1", "inv-x_1", "pay-x_1", "req-x_1", "payg-x_1"].map(name)).toEqual(["연체 외상매출금 그 밖", "계산서 그 밖", "출금 그 밖", "출금 그 밖", "출금 묶음(그 밖)"]);
   });
   it("붙임 2: 자료에서 빠져 쓰지 않는 고침은 줄마다 싣지 않고 건수 한 줄만", () => {
     const old = (n: number) => ({ [`pay|gone${n}|amount`]: { kind: "pay", key: `gone${n}`, field: "amount", value: 1, orig: 2, at: "2026-11-01T00:00:00Z" } });

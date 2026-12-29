@@ -1,3 +1,4 @@
+import { josaRo } from "./calc/str";
 import { say } from "./calc/how";
 import { mountPlaces } from "./navplace";
 import { findWords, firstSounds, hasWords } from "./find";
@@ -119,7 +120,8 @@ export interface ShellHooks {
   /** #own/<항목>이 든 부분(ownPage.ts partOf). */
   ownPartOf(ref: string): OwnPart | null;
   /** 그 화면이 보이게 된 뒤(높이 고정 칸 다시 맞추기). kept = 메뉴로 돌아왔고 그 화면이 이 주소에 이미 자리 잡고 있다: 그 뒤 펴고 고른 것을 그대로 둔다. */
-  onShow(page: HTMLElement, kept: boolean): void;
+  /** again = 되돌아온 방문(브라우저의 뒤로·앞으로, 화면 안 「돌아가기」): 보던 모습을 그대로 둔다. */
+  onShow(page: HTMLElement, kept: boolean, again: boolean): void;
   /** 일지 적기 열기 */
   openLog(): void;
   /** 찾기 목록(그때그때 지금 자료로) */
@@ -156,7 +158,7 @@ export function mountShell(h: ShellHooks) {
 
   // 화면마다 마지막으로 자리 잡은 주소. 메뉴·부분 단추로 돌아온 것이면 주소가 가리키는 줄로 다시 데려가지 않는다(그 뒤에 펴 둔 줄을 잃지 않게).
   const placed = new Map<string, string>();
-  let byMenu = false;
+  let byMenu = false, again = false;
   const goMenu = (to: string) => { if (location.hash !== to) { byMenu = true; location.hash = to; } };
 
   function show() {
@@ -179,7 +181,8 @@ export function mountShell(h: ShellHooks) {
     const kept = byMenu && placed.get(r.page) === location.hash;
     byMenu = false;
     placed.set(r.page, location.hash);
-    h.onShow(page, kept);
+    h.onShow(page, kept, again);
+    again = false;
   }
 
   // ── 마지막 본 곳(메뉴마다·부분마다, 이 브라우저에만) ──
@@ -228,7 +231,7 @@ export function mountShell(h: ShellHooks) {
     if (!back || location.hash === back.hash) return;
     const b = document.createElement("div");
     b.className = "backbar no-print";
-    b.innerHTML = `<a href="${esc(back.hash)}" data-back>← ${esc(back.label)}로 돌아가기</a>${back.what ? `<span>「${esc(back.what)}」에서 왔습니다</span>` : ""}<button type="button" class="x" aria-label="돌아가기 행 닫기">닫기</button>`;
+    b.innerHTML = `<a href="${esc(back.hash)}" data-back>← ${esc(back.label)}${josaRo(back.label)} 돌아가기</a>${back.what ? `<span>「${esc(back.what)}」에서 왔습니다</span>` : ""}<button type="button" class="x" aria-label="돌아가기 행 닫기">닫기</button>`;
     page.prepend(b);
   }
   document.addEventListener("click", (e) => {
@@ -237,11 +240,11 @@ export function mountShell(h: ShellHooks) {
     const a = t.closest<HTMLAnchorElement>(".backbar a[data-back]");
     if (!a || !back) return;
     e.preventDefault();
-    const to = back; back = null;
+    const to = back; back = null; again = true;
     location.hash = to.hash;
     addEventListener("hashchange", () => places.go(to.y), { once: true });   // 그 화면을 그린 뒤(show 다음에 부른다)
   });
-  addEventListener("hashchange", () => { show(); places.arrive(); });
+  addEventListener("hashchange", () => { again ||= places.seen(); show(); places.arrive(); });
 
   // 부분 단추: 주소를 바꾼다(뒤로 가기 됨)
   document.addEventListener("click", (e) => {

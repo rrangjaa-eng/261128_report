@@ -76,7 +76,8 @@ export function oddValue(k: string, value: string, y: number): string {
   if (/^bg_hm_/.test(k)) return Number.isInteger(n) && n >= 1 && n <= 12 ? "" : "입사 달은 1월부터 12월 사이의 숫자로 적습니다.";
   if (k === "cr_lastYear") return n >= 2000 && n <= y ? "" : `${y}년보다 앞선 결산 연도를 네 자리로 적습니다.`;
   if (n < 0 && !MAY_MINUS.test(k)) return `음수 ${shown}로 적혀 있습니다. 빼는 금액도 양수로 적습니다.`;
-  if (/^bg_(growth|raise|inflation|g_.*)$/.test(k) && n !== 0 && ((n > -1 && n < 1) || n < -100 || n > 100)) return `${shown}로 계산합니다. ${n > -1 && n < 1 ? `${pctT(n, 4)}라면 ${showNumber(k, String(Math.round(n * 1e6) / 1e4))}으로 적습니다.` : "맞는지 확인해 주세요."}`;
+  const tiny = /^bg_(raise|inflation)$/.test(k) ? 0.2 : 1;   // 인상률·물가는 0.5%도 있는 값이다. 0.03처럼 적은 것만 되묻는다
+  if (/^bg_(growth|raise|inflation|g_.*)$/.test(k) && n !== 0 && ((n > -tiny && n < tiny) || n < -100 || n > 100)) return `${shown}로 계산합니다. ${n > -tiny && n < tiny ? `${pctT(n, 4)}라면 ${showNumber(k, String(Math.round(n * 1e6) / 1e4))}으로 적습니다.` : "맞는지 확인해 주세요."}`;
   if (BIG_WON.test(k) && n !== 0 && Math.abs(n) < SMALL_WON) return `${shown}으로 계산합니다. 백만원이 아니라 원 단위로 적습니다.`;
   return "";
 }
@@ -167,7 +168,7 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   add("depCar", "그중 차량", "sys", "tax", "법인세", { sys: typed ? "자동 계산" : wonT(d.car, "모름"), q: "승용차 한도 계산에 씁니다." });
   add("badDebtBook", "대손충당금", "sys", "tax", "법인세", { sys: "안 쌓음", q: "결산 때 쌓나요? 쌓아야 비용이 됩니다.", options: [["", "안 쌓음"], "쌓음"] });
   add("carryLoss", "앞 해 결손금", "sys", "tax", "법인세", { sys: "0원", q: "앞 해에서 넘어온 결손금입니다. 과세표준에서 뺍니다(법인세법 13조)." });
-  add("pr_interim", "중간예납세액", "sys", "tax", "더 낼 세금", { sys: wonT(blank(a.pr_interim) ? m.schedule.find((x) => x.id === `interim:${y}`)?.amount : null, "작년 신고서로 계산"), q: `${y}년 8월에 내는 금액입니다. 장부에 낸 전표가 있으면 전표 금액을 씁니다.` });
+  add("pr_interim", "중간예납세액", "sys", "tax", "더 낼 세금", { sys: wonT(blank(a.pr_interim) ? m.schedule.find((x) => x.id === `tax:corp:interim:${y}`)?.amount : null, "작년 신고서로 계산"), q: `${y}년 8월에 내는 금액입니다. 장부에 낸 전표가 있으면 전표 금액을 씁니다.` });
   div("sys");
   add("cashDividend", "실제로 할 현금배당", "sys", "credit", "처분계산서, 주주별 세금", { sys: m.advice.verdict === "보류" ? "보류" : wonT(m.advice.amount), q: "비우면 권장 배당으로 계산합니다." });
   for (const r of m.credits.results.filter(canUse)) {

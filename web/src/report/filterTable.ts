@@ -99,7 +99,8 @@ export const groupNames = (having: readonly string[], always: readonly string[],
 /** 이 묶음을 펴서 보일지. 거르거나 찾는 동안에는 맞는 줄이 안 숨게 모두 편다. */
 export function groupOpen(s: FtState, def: FtDef, names: readonly string[], name: string): boolean {
   if (filtering(s, def)) return !(s.shut?.at === filterSig(s) && s.shut.xs.includes(name));
-  return s.open ? s.open.includes(name) : def.shut ? !def.shut.includes(name) : names[0] === name;
+  // 펴 둔 묶음이 모두 없어졌으면(다 처리함) 처음 모습으로. 일부러 다 접은 것(빈 목록)은 그대로 둔다
+  return s.open && (!s.open.length || s.open.some((x) => names.includes(x))) ? s.open.includes(name) : def.shut ? !def.shut.includes(name) : names[0] === name;
 }
 export function toggleGroup(s: FtState, def: FtDef, names: readonly string[], name: string): void {
   const next = names.filter((n) => (n === name) !== groupOpen(s, def, names, n));

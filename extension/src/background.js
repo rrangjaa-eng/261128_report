@@ -53,7 +53,7 @@ async function saveNow(source, key, rows) {
   await chrome.storage.local.set({ [STORE]: all, [REV]: Date.now() });
 }
 
-/** 한 자료의 조각을 통째로 바꾼다(자료 수집가 끝까지 받았을 때만). */
+/** 한 자료의 조각을 통째로 바꾼다(자료 수집이 끝까지 받았을 때만). */
 function replaceSources(bySource) {
   const job = queue.then(async () => {
     const all = await load();
@@ -74,8 +74,9 @@ const collector = makeCollector({ replaceSources: (bySource) => {
   return replaceSources(bySource);
 }, onDone: (steps, byAuto) => {
   // 끝남·실패를 컴퓨터 알림으로(0.11.47). 알림이 꺼져 있으면 아무 일도 없다: 같은 내용이 자료 화면과 확장 창에 남는다.
-  if (!byAuto) { tellPc(runNotice(steps)); return; }
-  readAuto().then(async (a) => { const { told, notice } = autoNotice(steps, a.told || ""); tellPc(notice); await setAuto({ told }); }).catch((e) => console.warn("자동 수집 알림", e));
+  // 손으로 받은 것은 늘 알리고, 받은 결과를 자동 수집의 「이미 알린 것」에도 적는다(손으로 받아 풀린 뒤 다시 안 되면 새로 알리게).
+  if (!byAuto) tellPc(runNotice(steps));
+  readAuto().then(async (a) => { const { told, notice } = autoNotice(steps, a.told || ""); if (byAuto) tellPc(notice); await setAuto({ told }); }).catch((e) => console.warn("자동 수집 알림", e));
 } });
 function tellPc(n) { if (n) chrome.notifications?.create("collect", { type: "basic", iconUrl: NOTICE_ICON, ...n }); }
 
@@ -111,7 +112,8 @@ async function onAuto() {
   if (collector.start(steps, false, true)) await setAuto({ last: new Date(now).toISOString() });   // 이미 모으는 중이면 건너뛴다
 }
 chrome.alarms?.onAlarm.addListener((x) => (x.name === AUTO ? onAuto().catch((e) => console.warn("자동 수집", e)) : undefined));
-if (chrome.alarms) armAuto().catch((e) => console.warn("자동 수집 시각", e));
+const arm = () => armAuto().catch((e) => console.warn("자동 수집 시각", e));
+if (chrome.alarms) { arm(); chrome.runtime.onStartup?.addListener(arm); }   // 크롬을 켤 때도(확장이 저절로 깨지 않아 시각을 못 맞추는 일이 없게)
 /** 사이트가 묻는 수집 상태에 자동 수집 상태를 함께. */
 const fullReport = async () => ({ ...(await collector.report()), ...(chrome.alarms ? { auto: await autoInfo() } : {}) });
 

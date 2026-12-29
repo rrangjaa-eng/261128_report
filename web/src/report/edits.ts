@@ -141,12 +141,12 @@ export function editPair(m: ReportModel, now: Edit | undefined, then: Edit, trad
 /** 아직 보고서에 쓰는 고친 값(자료에서 빠졌거나 지난 보고에서만 뺀 것은 아님). 「고친 곳 N」은 어디서나 이 수. */
 export const liveEdits = (st: EditStatus[]) => st.filter((x) => x.state !== "자료에 없음" && x.state !== "지난 보고");
 /** 고친 값 하나하나가 지금 자료에서 어떤 상태인지(고친 뒤 원자료가 바뀌었거나 그 줄이 사라졌는지).
- *  other: 고를 수 있는 다른 지급 주의 모델. 여기 없어도 거기 있는 줄은 빠진 것이 아니라 그 주 보고의 것이므로 넣지 않는다(없는 줄이 있을 때만 부른다). */
-export function editStatus(m: ReportModel, edits: Edits, other?: () => ReportModel | null, doc: EditDoc = "week"): EditStatus[] {
+ *  other: 열어 볼 수 있는 다른 보고(이번 주·앞 주·월간)의 모델들. 여기 없어도 그중 하나에 있는 줄은 빠진 것이 아니라 그 보고의 것이므로 넣지 않는다(없는 줄이 있을 때만 부른다). */
+export function editStatus(m: ReportModel, edits: Edits, other?: () => readonly (ReportModel | null)[], doc: EditDoc = "week"): EditStatus[] {
   return Object.entries(edits).flatMap(([id, e]): EditStatus[] => {
     if (e.period && e.period.length !== periodOf(m, doc).length) return [];   // 주간에서는 월간 몫, 월간에서는 주간 몫을 보이지 않는다
-    const r = rowOf(m, e.kind, e.key), o = r ? null : other?.();
-    if (o && rowOf(o, e.kind, e.key)) return [];
+    const r = rowOf(m, e.kind, e.key);
+    if (!r && other?.().some((o) => o && rowOf(o, e.kind, e.key))) return [];
     if (!r) return [{ id, edit: e, label: goneName(m, e), key: e.key, now: null, state: "자료에 없음" }];
     const now = r.values[e.field] ?? null;
     return [{ id, edit: e, label: r.label, key: r.key ?? e.key, now, state: pastDrop(m, e, doc) ? "지난 보고" : now === e.orig ? "적용" : "원자료 바뀜" }];

@@ -27,9 +27,10 @@ describe("다른 지급 주 보고에서 고친 것", () => {
   it("이 주 모델에 없어도 다른 주에 있으면 「자료에서 빠진 것」으로 보이지 않고, 둘 다 없을 때만 빠진 것", () => {
     const m = model(), p = m.payouts[0]!, e = setRow(m, {}, "pay", p.key!, { amount: 1_000 }, now);
     const last = { ...m, payouts: m.payouts.slice(1) };
-    expect(editStatus(last, e, () => m)).toEqual([]);
-    expect(editsBox(last, editStatus(last, e, () => m), "")).not.toContain("지우기");
-    expect(editStatus(last, e, () => last).map((x) => x.state)).toEqual(["자료에 없음"]);
+    expect(editStatus(last, e, () => [m])).toEqual([]);
+    expect(editsBox(last, editStatus(last, e, () => [m]), "")).not.toContain("지우기");
+    expect(editStatus(last, e, () => [last]).map((x) => x.state)).toEqual(["자료에 없음"]);
+    expect(editStatus(last, e, () => [last, null, m]), "다른 보고 하나에라도 있으면 빠진 것이 아니다").toEqual([]);
     expect(liveEdits(editStatus(last, e))).toEqual([]);
     expect(editStatus(m, e, () => { throw new Error("없는 줄이 없으면 다른 주를 셈하지 않는다"); })).toHaveLength(1);
   });

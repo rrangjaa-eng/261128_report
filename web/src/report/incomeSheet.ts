@@ -54,7 +54,7 @@ function ageRow(late: readonly Receivable[]): string {
   const cut = [{ name: `${LATE_DAYS}일 이하`, to: LATE_DAYS }, { name: `${LATE_DAYS + 1}~${LATE_DAYS * 2}일`, to: LATE_DAYS * 2 }, { name: `${LATE_DAYS * 2 + 1}일 넘음`, to: Infinity }];
   const part = cut.map((c, i) => { const xs = late.filter((r) => r.daysLate <= c.to && r.daysLate > (i ? cut[i - 1]!.to : -Infinity));
     return `${c.name} ${cnt(xs.length)}건 ${i && xs.length ? `<b>${amt(sum(xs))}</b>` : amt(sum(xs))}`; });
-  return `<tr id="r-ar"><td>늦은 날수</td><td class="wy" colspan="${COLS - 1}">${part.join(" · ")}</td></tr>`;
+  return `<tr id="r-ar"><td>늦은 날수<small>전체</small></td><td class="wy" colspan="${COLS - 1}">${part.join(" · ")}</td></tr>`;
 }
 
 /** 보고서·확인표에서 「연체 외상매출금」을 누르면 여는 목록(proof.ts openKey). 표의 합계 줄은 입금 예정 전부라 연체의 근거가 되지 않는다. */

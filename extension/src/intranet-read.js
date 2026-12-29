@@ -22,7 +22,7 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
     return;
   }
 
-  // 표가 없어도 빈 줄로 알린다(자료 수집가 "끝쪽"을 알아보게). 빈 줄은 저장하지 않는다.
+  // 표가 없어도 빈 줄로 알린다(자료 수집이 "끝쪽"을 알아보게). 빈 줄은 저장하지 않는다.
   // 줄마다 링크(href)·onclick 글자도 읽어 고유번호(pro_num·quo_num)를 붙인다. 표 글자에 안 보이는 키라 버리면 안 된다.
   const kind = source === "intranet_projects" ? "project" : "payment";
   const refsOf = (tr) => [...tr.querySelectorAll("a[href], [onclick]")].flatMap((el) => [el.getAttribute("href"), el.getAttribute("onclick")]).filter(Boolean);
@@ -35,7 +35,7 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
     : [];
   // 맨 위 합계 줄(번호 칸에 금액, pro_num 없음)은 줄이 아니다. 번호 칸이 있는 목록에서 번호가 정수가 아닌 줄은 버린다.
   const listRows = dropTotalRows(rows);
-  // 0.9.2: 연도 고르는 칸과 쪽 넘기는 링크도 알린다(값만. 자료 수집가 내년 목록을 받을 때 쓴다).
+  // 0.9.2: 연도 고르는 칸과 쪽 넘기는 링크도 알린다(값만. 자료 수집이 내년 목록을 받을 때 쓴다).
   const selects = () => [...document.querySelectorAll("select")];
   // 쪽 링크: 주소에 page 가 있거나 글자가 숫자뿐인 링크. 목록 줄 안의 링크(번호 칸 등)는 쪽 링크가 아니다.
   const pagers = () => [...document.querySelectorAll("a")].filter((a) => !body.some((tr) => tr.contains(a)) && (/page=\d+/.test(a.getAttribute("href") || "") || /^\d{1,3}$/.test(text(a).trim())));
@@ -66,7 +66,7 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
   const searchButton = (s) => [...(s.form || document).querySelectorAll("button, input[type=button], input[type=submit], input[type=image], a, img[onclick]")]
     .find((el) => /^(조회|검색|찾기|search)$/i.test((el.value || el.getAttribute("alt") || text(el)).replace(/\s+/g, "").trim()));
   const runSearch = (s, go) => { if (go) go.click(); else if (s.form) HTMLFormElement.prototype.submit.call(s.form); };
-  // 자료 수집가 시킬 때만: 연도 칸을 바꿔 조회(사람이 고르는 것과 같은 동작), 그 해로 다음 쪽 조회. 그 밖에는 누르지 않는다.
+  // 자료 수집이 시킬 때만: 연도 칸을 바꿔 조회(사람이 고르는 것과 같은 동작), 그 해로 다음 쪽 조회. 그 밖에는 누르지 않는다.
   chrome.runtime.onMessage.addListener((msg, _from, reply) => {
     if (msg?.type === "pickYear") {
       const s = selects()[msg.index];

@@ -148,20 +148,41 @@ function taxBalance(total: number, remaining: number) {
 
 /** 장부에 확정된 그해 세금(결산 전표): final = 법인세·농어촌특별세, local = 법인지방소득세, date = 마지막 전표 날. */
 export interface SettledTax { final: number; local: number; date: string }
+/** 세금을 낸 곳 가운데 세무서(법인세)를 고른다: 중간예납을 낸 곳. 모르면 둘 이상일 때 큰 쪽(지방소득세는 법인세보다 훨씬 작다), 한 곳뿐이면 가를 수 없어 빈 집합. 확정 세액과 낸 세금이 함께 쓴다. */
+function officeOf(known: ReadonlySet<string>, by: ReadonlyMap<string, number>): ReadonlySet<string> {
+  if (known.size || by.size < 2) return known;
+  return new Set([[...by].sort((a, b) => b[1] - a[1])[0]![0]]);
+}
+const byTrade = (rows: readonly JournalLine[], amount: (l: JournalLine) => number) => {
+  const by = new Map<string, number>();
+  for (const l of rows) by.set(tradeKey(l.tradeCode), (by.get(tradeKey(l.tradeCode)) ?? 0) + amount(l));
+  return by;
+};
 /**
- * 법인세 비용(998~999)과 같은 전표의 미지급세금(261)만 센다(261 에는 부가세 정리도 들어온다). 그해 전표와 다음 해 5월까지의 전표를 본다.
- * 거래처가 그해 중간예납을 낸 곳이면 법인세, 아니면 지방소득세. 낸 곳을 모르면 큰 쪽이 법인세(지방소득세는 그 10%). 둘로 가를 수 없으면 null(예상을 그대로 씀).
+ * 법인세 비용(998~999)과 같은 전표의 미지급세금(261)만 센다(261 에는 부가세 정리도 들어온다). 통장에서 나간 납부 전표는 뺀다(끝수를 998로 함께 적으면 낸 금액이 확정 세액에서 빠진다).
+ * 그해 6월부터 다음 해 5월까지의 전표를 본다: 1~5월에 넣은 세금은 앞 해 몫이다(corpTaxPaid 가 낸 세금을 보는 때와 같음).
+ * 법인세와 지방소득세는 낸 곳으로 가른다(officeOf). 둘로 가를 수 없으면 null(예상을 그대로 씀).
  */
 export function settledTax(year: number, lines: readonly JournalLine[], nextLines: readonly JournalLine[], today: string): SettledTax | null {
-  const inYear = [...lines.filter((l) => l.date.startsWith(String(year))), ...nextLines.filter((l) => l.date >= `${year + 1}0101` && l.date <= `${year + 1}0531`)].filter((l) => l.date <= today);
-  const hits = [...groupByVoucher(inYear).values()].filter((v) => v.some((l) => plSection(l.account) === "법인세")).flat().filter((l) => isCode(l.account, "taxPayable"));
-  const by = new Map<string, number>();
-  for (const l of hits) by.set(tradeKey(l.tradeCode), (by.get(tradeKey(l.tradeCode)) ?? 0) + l.credit - l.debit);
-  const office = new Set(interimLines(year, lines).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
-  const top = [...by].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const inTerm = [...lines, ...nextLines].filter((l) => l.date >= `${year}0601` && l.date <= `${year + 1}0531` && l.date <= today);
+  const hits = [...groupByVoucher(inTerm).values()].filter((v) => v.some((l) => plSection(l.account) === "법인세") && !v.some((l) => isCode(l.account, "cash"))).flat().filter((l) => isCode(l.account, "taxPayable"));
+  const by = byTrade(hits, (l) => l.credit - l.debit);
+  const office = officeOf(new Set(interimLines(year, lines).map((l) => tradeKey(l.tradeCode)).filter(Boolean)), by);
   let final = 0, local = 0;
-  for (const [code, n] of by) if (office.size ? office.has(code) : code === top) final += n; else local += n;
+  for (const [code, n] of by) if (office.has(code)) final += n; else local += n;
   return final > 0 && local > 0 ? { final, local, date: hits.reduce((d, l) => (l.date > d ? l.date : d), "") } : null;
+}
+/** 다음 해 중간예납(row = 연말 예상에서 센 줄)을 확정 세액에서 다시 센다: 총부담 − 원천징수 = 확정 법인세 − 농어촌특별세 + 그해 낸 중간예납. */
+export function settledInterim(year: number, row: TaxDue, settled: SettledTax | null, lines: readonly JournalLine[], nong: number): TaxDue {
+  if (!settled) return row;
+  const paid = debitSum(interimLines(year, lines)), n = payWon(interimOf(settled.final - nong + paid, 0));
+  return { ...row, amount: n < interimMin(year + 1) ? 0 : n, estimate: row.amount, how: howRows([`장부에 확정된 ${year}년 법인세`, settled.final, "미지급세금(261) 전표"], !!nong && ["− 농어촌특별세", nong], !!paid && [`+ ${year}년 중간예납`, paid], ["× 6/12", "6개월분"], ["연말 예상으로 센 금액", row.amount, "견줘 보는 값"]) };
+}
+
+/** 장부에 확정된 그해 법인세와 지방소득세(선납세금을 뺀 금액). 확정 전이면 null. 결산 머리글과 현황 확인표·손익 표가 함께 쓴다. */
+export function settledSum(schedule: readonly TaxDue[], year: number): number | null {
+  const rows = schedule.filter((x) => x.settled !== undefined && x.id.endsWith(`:${year}`));
+  return rows.length ? rows.reduce((n, x) => n + x.settled!, 0) : null;
 }
 
 /** 작년 세금에서 올해 실제 지급분을 세목별로 뺀다. 잔액 변경 시 직접 확인도 다시 대조한다.
@@ -215,7 +236,7 @@ type Ledger = ReturnType<typeof taxLedger>;
 /**
  * 그해 장부에서 실제로 낸 법인세(오늘까지): 1~5월 미지급세금(261) 차변 = 작년분 법인세·지방소득세, 8~10월 선납세금(136) 차변 = 그해 중간예납(분납 포함).
  * 법인세와 지방소득세는 이름이 아니라 납부처 코드로 가른다: 중간예납(국세)을 낸 납부처(그해 또는 작년, prevLines = 작년 분개장)와 같으면 법인세, 다르면 지방소득세.
- * 1~5월엔 그해 중간예납이 아직 없어 작년 납부처를 쓴다. 납부처를 모르면 날짜로(법인세 신고 기한, 쉬는 날이면 다음 영업일까지 낸 것은 법인세).
+ * 1~5월엔 그해 중간예납이 아직 없어 작년 납부처를 쓴다. 납부처를 모르면 날짜로(법인세 신고 기한, 쉬는 날이면 다음 영업일까지 낸 것은 법인세), 두 곳에 모두 기한 전에 냈으면 큰 쪽이 법인세.
  * 결산 일정의 「올해 장부에서 낸 작년 세금」(build.ts)도 이 목록을 더해 쓴다(중복 계산 묶음 4, 2026-12-17). 작년 신고서(prior)가 있으면 신고서 값과 견준다.
  */
 export function corpTaxPaid(year: number, lines: readonly JournalLine[], prevLines: readonly JournalLine[] | null, prior: PriorReturn | null, today: string): PaidTax[] {
@@ -223,9 +244,11 @@ export function corpTaxPaid(year: number, lines: readonly JournalLine[], prevLin
 }
 export function paidFromLedger(ledger: Ledger): PaidTax[] {
   const { year, lines, prevLines, prior, today, settled } = ledger;
-  const office = new Set([...settled, ...interimLines(year - 1, prevLines ?? [])].map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+  const known = new Set([...settled, ...interimLines(year - 1, prevLines ?? [])].map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   const corpDue = corpTaxDue(year - 1);
   const finals = lines.filter((l) => isCode(l.account, "taxPayable") && l.date >= `${year}0101` && l.date <= `${year}0531` && l.date <= today && l.debit > 0);
+  // 법인세 기한 앞뒤로 나눠 냈으면 날짜로 갈리고, 기한 전에 함께 냈으면 날짜로는 못 갈라 금액으로 가른다.
+  const office = finals.some((l) => l.date > corpDue) ? known : officeOf(known, byTrade(finals.filter((l) => tradeKey(l.tradeCode)), (l) => l.debit));
   const expCorp = prior?.total !== undefined ? prior.total + (prior.nong ?? 0) - (prior.paid ?? 0) : null;
   const localPaid = ledger.withheld?.local ?? null;   // 지방소득세도 이자에서 미리 뗀 몫을 빼고 낸다
   const expLocal = prior?.local !== undefined && localPaid !== null ? prior.local - localPaid : null;
@@ -235,7 +258,7 @@ export function paidFromLedger(ledger: Ledger): PaidTax[] {
     const expected = kind === "법인세" ? expCorp : expLocal;
     const how = howRows(...(kind === "법인세" && expCorp !== null ? [["작년 신고서 총부담세액", prior!.total!], ["+ 농어촌특별세", prior!.nong ?? 0], ["− 기납부 세금", prior!.paid ?? 0]] as const
       : kind === "법인지방소득세" && expected !== null ? [["작년 신고서 지방소득세", prior!.local!], !!localPaid && (["− 미리 뗀 지방소득세", localPaid] as const)] as const : kind === "법인지방소득세" && localPaid === null ? UNSPLIT : NO_PRIOR),
-      byDate && ["세금 구분", `${mdSlash(corpDue)}까지 낸 것은 법인세`, "중간예납 납부처(세무서)를 몰라 법인세 기한으로 나눔"]);
+      byDate && ["세금 구분", `${mdSlash(corpDue)}까지 낸 것은 법인세`, "중간예납 납부처(세무서)를 몰라 법인세 기한으로 나눔"], !byDate && !known.size && ["세금 구분", "많이 낸 곳이 법인세", "중간예납 납부처(세무서)를 몰라 낸 금액으로 나눔"]);
     return { date: l.date, voucher: l.voucher, kind, forYear: year - 1, amount: l.debit, expected, how, ...(expected === null && kind !== "법인세" && !ledger.withheld ? { unsplit: true as const } : {}), ...(byDate ? { byDate: true as const } : {}) };
   });
   for (const l of settled) out.push({ date: l.date, voucher: l.voucher, kind: "법인세 중간예납", forYear: year, amount: l.debit, expected: ledger.expected, how: ledger.how, ...(!ledger.withheld ? { unsplit: true as const } : {}) });

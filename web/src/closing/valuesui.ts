@@ -44,9 +44,12 @@ export function valuesPlan(got: ReadFiles, answers: Answers, store: Record<strin
   applyPlan(got, next);
   return [...valuesDiff(answers, next, vs, year), ...Object.entries(got.store).filter(([k, x]) => x !== store[k]).map(([k, x]) => ({ key: k, name: STORE_NAMES[k] ?? k, now: show(store[k]), next: show(x) }))];
 }
-/** 바뀐 열쇠만 앞 값으로. */
-export function revert(answers: Answers, before: Answers, keys: string[]): void {
-  for (const k of keys) { if (before[k] === undefined) delete answers[k]; else answers[k] = before[k]; }
+/** 바뀐 열쇠만 앞 값으로. 그사이 다른 창에서 다시 고친 칸(saved 와 다름)은 그대로 둔다. */
+export function revert(answers: Answers, before: Answers, keys: string[], saved: Answers): void {
+  for (const k of keys) {
+    if (answers[k] !== saved[k]) continue;
+    if (before[k] === undefined) delete answers[k]; else answers[k] = before[k];
+  }
 }
 
 /** 저장한 뒤 한 줄: 달라진 결과가 먼저, 없으면 정한 값. miss = 아직 빈 금액 칸의 이름. */
@@ -138,13 +141,13 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
       if (!at) return;
       const now = host.now(), b = now?.year === at.year ? now : at, oldStore: Record<string, unknown> = {};
       // 되돌릴 것은 이 저장이 바꾼 값뿐이다: 저장 직전 값과 견준다(화면과 견주면 그사이 다른 탭에서 고친 값·결산할 해까지 되돌린다).
-      let before: Answers = {}, keys: string[] = [];
+      let before: Answers = {}, saved: Answers = {}, keys: string[] = [];
       for (const k of Object.keys(store)) oldStore[k] = await host.getStore(k);
-      ok = await write(at.year, (x) => { before = { ...x }; change(x, b.values); keys = valuesDiff(before, x, b.values).map((c) => c.key); }, store, sent);
+      ok = await write(at.year, (x) => { before = { ...x }; change(x, b.values); saved = { ...x }; keys = valuesDiff(before, x, b.values).map((c) => c.key); }, store, sent);
       const a = host.now();
       if (!ok || !a) return;
       toast(a.year === at.year ? words(b.model, a.model, a) : `${at.year}년 결산에 저장했습니다.`, keys.length || Object.keys(store).length
-        ? () => void inOrder(async () => { if (await write(at.year, (x) => revert(x, before, keys), oldStore)) toast("되돌렸습니다."); }) : undefined);
+        ? () => void inOrder(async () => { if (await write(at.year, (x) => revert(x, before, keys, saved), oldStore)) toast("되돌렸습니다."); }) : undefined);
     }).then(() => ok);
   };
   type Field = HTMLInputElement | HTMLSelectElement;

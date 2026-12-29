@@ -96,6 +96,7 @@ export const STATUS = {
   noLink: (e: string): Status => ({ line: "확장과 연결하지 못했습니다. 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.", more: why(e) }),
   collectLost: { line: "수집하던 확장이 답하지 않습니다. 새로고침해서 어디까지 받았는지 보세요.", more: "받던 단계의 예전 자료는 그대로 있습니다." } as Status,
   collectCut: { line: "수집이 도중에 끊겼습니다. 받은 때를 보고 빠진 것만 다시 받으세요.", more: "크롬이 확장을 다시 시작했습니다. 받던 단계의 예전 자료는 그대로 있습니다." } as Status,
+  already: { line: "지금 다른 수집이 진행 중이라 누르신 자료는 받지 않았습니다. 끝난 뒤 다시 누르세요.", more: "매시간 자동 수집이거나 다른 탭에서 시작한 수집입니다." } as Status,
   notStarted: (e = ""): Status => ({ line: "수집을 시작하지 못했습니다. 잠시 뒤 다시 누르세요.", more: why(e) }),
   viewFailed: (e: string): Status => ({ line: "클라우드 자료를 받지 못했습니다. 연결되면 저절로 다시 받습니다.", more: `이 기기에는 수집 확장이 없어 내 구글 클라우드 자료로 보여 줍니다. ${why(e)}`.trim() }),
   viewOnly: (at: string): Status => ({ line: `읽기 전용 보기: 클라우드 자료(${at} 저장), 바꾼 값은 저장되지 않습니다.`, more: "이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료를 보여 줍니다." }),
