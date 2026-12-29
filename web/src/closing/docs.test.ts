@@ -47,6 +47,12 @@ describe("손익계산서", () => {
     expect(add(kids(p, "판매비와관리비"), 1)).toBe(line(p, "판매비와관리비").v[1]);
     expect(kids(p, "매출원가").map((l) => l.v[1])).toEqual([null]);
   });
+  it("이름이 같은 계정 둘은 코드를 붙여 가른다(문제 분석 5-14)", () => {
+    const c2: Captures = { ...caps, wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...year("2026", 1),
+      j("20260510", "8", "80600", "퇴직급여(판)", 3_000_000, 0), j("20260510", "8", "80800", "퇴직급여(판)", 2_000_000, 0), j("20260510", "8", "10300", "보통예금", 0, 5_000_000)] } } } };
+    const d = closingDocs(buildClosing(c2, {}, "20261130")!, { taxes: buildTaxes(c2, "20261130", []), law: lawModel(2026, undefined) }).tax.panes.find((x) => x.title === "손익계산서")!;
+    expect(d.lines.map((l) => l.name).filter((n) => n.startsWith("퇴직급여"))).toEqual(["퇴직급여(806)", "퇴직급여(808)"]);
+  });
   it("대손상각비는 0원이어도 줄과 안내를 남긴다", () => {
     const l = line(p, "대손상각비(충당금 설정)");
     expect(l.v[1]).toBe(0);

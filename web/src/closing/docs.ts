@@ -1,6 +1,6 @@
 // 결산·세금 서류 일곱 가지(시안 승인 2026-12-28): 항목마다 재무제표·결산표처럼 보는 표의 줄. 화면(sheet.ts)과 종이(print/)가 같은 줄을 쓴다.
 // 여기서는 줄의 차례와 이름만 정한다. 금액은 결산 모델(build.ts)과 납부 일정(taxes.ts)을 읽기만 하고, 줄을 누르면 나오는 까닭과 내역은 view.ts 와 주제별 화면 조각을 그대로 쓴다.
-import { parentCode } from "../calc/accounts";
+import { parentCode, rowNames } from "../calc/accounts";
 import { howTable, say, sayLines, type How } from "../calc/how";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 import { mdKo, mdSlash, toIso } from "../calc/util";
@@ -99,11 +99,13 @@ function accountLines(st: Statements, prev: Statements | null, group: Group, end
     return out;
   };
   const now = sums(st), last = sums(prev);
-  return [...subs.keys()].sort().map((k): DocLine => {
+  const rows = [...subs.keys()].sort().map((k): DocLine => {
     const codes = [...subs.get(k)!].sort(), one = (c: string, s: Statements | null) => s?.pl.get(c)?.amount ?? 0;
     const body = codes.length > 1 ? `<table class="est"><thead><tr><th>세목</th><th class="n">지금까지</th>${prev ? `<th class="n">작년</th>` : ""}</tr></thead><tbody>${codes.map((c) => `<tr><td>${esc(shortName(names.get(c)!))}</td><td class="n">${wonT(one(c, st))}</td>${prev ? `<td class="n">${wonT(one(c, prev))}</td>` : ""}</tr>`).join("")}</tbody></table>` : "";
     return { id: `cl-tax-a${k}`, name: parentName(k, names, codes), kind: "d", v: [now.get(k) ?? 0, end(k, now.get(k) ?? 0), prev ? (last.get(k) ?? 0) : null], body };
   }).filter((l) => l.v.some((x) => x));
+  const shown = rowNames(rows.map((l) => ({ code: l.id.slice("cl-tax-a".length), name: l.name })));
+  return rows.map((l, i) => ({ ...l, name: shown[i]! }));
 }
 
 const TAX_TIP: Record<string, string> = {

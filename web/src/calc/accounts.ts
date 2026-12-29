@@ -132,6 +132,15 @@ function setsOf(code: string): ReadonlySet<CodeSet> {
 export const isCode = (code: string, set: CodeSet): boolean => (setsMemo.get(code) ?? setsOf(code)).has(set);
 /** 여러 묶음 중 하나에 드는지. */
 export const inAny = (code: string, sets: readonly CodeSet[]): boolean => sets.some((s) => isCode(code, s));
+/** 결산표에 한 줄씩 늘어놓을 때의 계정 이름: 외상매출금 계정은 장부 이름이 달라도 외상매출금임을 적고(「외상매출금(수입수수료미수금)」),
+ *  같은 이름이 둘이면 코드 앞 세 자리를 붙인다(「퇴직급여(806)」). 대표 연간 보고 붙임과 결산 손익계산서가 같이 쓴다(문제 분석 5-14). */
+export function rowNames(rows: readonly { code: string; name: string }[]): string[] {
+  const ar = ACCOUNT_CODES.receivable.label;
+  return rows.map((r) => {
+    if (isCode(r.code, "receivable") && !r.name.includes(ar)) return `${ar}(${r.name})`;
+    return rows.some((x) => x !== r && x.name === r.name) ? `${r.name}(${r.code.slice(0, 3)})` : r.name;
+  });
+}
 /** 결산 때 한 해 몫을 한 번 넣는 비용(감가상각비·대손상각비): 매달 되풀이로 보지 않고, 결산이 한 해 금액을 따로 넣는다(사용자 2026-12-28 「대손상각비도 감가상각비처럼」).
  *  연말 예상의 남은 판관비(closing/remaining.ts)와 계정별 연말 예상(costs/table.ts)이 함께 묻는다. */
 export const isYearEndCost = (code: string): boolean => inAny(code, ["depreciation", "badDebtCost"]);

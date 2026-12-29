@@ -24,6 +24,17 @@ function withClosing(): ReportModel {
   return m;
 }
 
+describe("붙임 결산표의 계정 이름(문제 분석 5-14)", () => {
+  it("같은 이름 계정이 둘이면 코드를 붙이고, 외상매출금 계정은 외상매출금임을 적는다", () => {
+    const m = withClosing();
+    m.statement!.rows.push(R("10800", "수입수수료미수금", "유동자산", 40_000_000) as never, R("80600", "퇴직급여", "판관비", 5_000_000) as never, R("80800", "퇴직급여", "판관비", 7_000_000) as never);
+    const t = text(renderCeoYear(m, st()));
+    expect(t).toContain("외상매출금(수입수수료미수금)");
+    expect(t).toContain("퇴직급여(806)"); expect(t).toContain("퇴직급여(808)");
+    expect(t).toContain("직원급여 "); expect(t).not.toContain("직원급여(");
+  });
+});
+
 describe("예상까지 넣은 잔액", () => {
   const six = [{ month: "2026-12", end: 100, expIn: 0, expOut: 30 }, { month: "2027-01", end: 200, expIn: 10, expOut: 0 }, { month: "2027-02", end: 150, expIn: 0, expOut: 5 }];
   it("내년 달만 잘라 봐도 올해 남은 달의 예상을 이어 받는다(월간 보고와 같은 값)", () => {

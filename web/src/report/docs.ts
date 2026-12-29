@@ -2,7 +2,7 @@
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요약(대표 보고는 「1. 총괄 현황」) · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임(끝. 없음, 사용자 2026-12-01)
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
 import { lowestMonth } from "../calc/lowestMonth";
-import { LOANS, inAny } from "../calc/accounts";
+import { LOANS, inAny, rowNames } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { teamGrossRate } from "./model";
 import { teamGp, teamSplit } from "../calc/teamprofit";
@@ -560,7 +560,10 @@ function profitRemark(m: ReportModel) {
 const secSum = (st: Statement, ss: StatementSection[]) => st.rows.filter((r) => ss.includes(r.section)).reduce((a, r) => a + r.amount, 0);
 // 본문과 붙임의 자산·부채는 같은 합계를 쓴다. 손익 대조는 별도로 계산한다.
 function statementSheet(st: Statement) {
-  const acc = (sec: StatementSection) => st.rows.filter((r) => r.section === sec).map((r) => `<tr><td>${esc(r.name)}</td>${n(amt(r.amount))}</tr>`);
+  const acc = (sec: StatementSection) => {
+    const rs = st.rows.filter((r) => r.section === sec), names = rowNames(rs);
+    return rs.map((r, i) => `<tr><td>${esc(names[i]!)}</td>${n(amt(r.amount))}</tr>`);
+  };
   const subt = (label: string, v: number, strong = false) => `<tr class="${strong ? "strong" : "subtotal"}"><th>${label}</th>${n(amt(v))}</tr>`;
   return { st, acc, subt, assets: secSum(st, ["유동자산", "비유동자산"]), liabilities: secSum(st, ["유동부채", "비유동부채"]) };
 }
@@ -698,7 +701,7 @@ function goalAnnex(m: ReportModel): { title: string; body: string }[] {
   const o = m.outlook ?? null, chart = teamChart(m);
   if (!o && !chart) return [];
   const p = (b: string, t: string) => `<p class="plain"><b>${b}</b>: ${t}</p>`;
-  const basis = o && p("확정", `장부에 반영된 매출·영업이익(${dot(toIso(o.basis))} 전표 기준).`) +
+  const basis = o && p("확정", `장부에 반영된 매출·영업이익(${dot(toIso(o.basis))} 전표 기준${toIso(o.basis) > toIso(m.asOf) ? ", 미리 넣은 전표 포함" : ""}).`) +
     p("확보", "인트라넷에 등록된 프로젝트의 잔여 매출(견적 − 장부 매출)과 잔여 원가, 잔여 판관비. 결산·세금 화면의 연말 추정과 같은 값. 미등록 수주는 제외. 매출이 끝난 프로젝트의 잔여 매출도 제외.") +
     p("연말 전망", "확정 + 확보.");
   if (!chart) return [{ title: "연말 전망 산출 기준", body: basis! }];
