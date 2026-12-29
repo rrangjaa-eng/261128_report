@@ -178,6 +178,7 @@
 .cl-x .tw { width: 0; min-width: 100%; }   /* 긴 표는 제 칸 안에서만 옆으로 민다(칸 너비를 밀면 휴대폰에서 화면 전체가 옆으로 넘친다) */
 /* 고르기 칸들(.cs-pick, 비용표): 팀·기간·체크·받기 */
 .cs-pick { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 10px; }
+.cs-pick .year-kept { font-size: 13.5px; font-weight: 700; }
 .cs-pick select { font: inherit; font-size: 13.5px; height: 32px; padding: 0 6px; border: 1px solid var(--rule); border-radius: 4px; }
 .cs-ck { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; white-space: nowrap; }
 /* 표 안의 누르는 숫자(.cn): 누르면 그 전표가 펼쳐진다 */

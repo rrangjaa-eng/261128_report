@@ -115,6 +115,28 @@ it("적용기한 문구 읽기", async () => {
   expect(sunsetYear("2027년 12월 31일 이전에 끝나는 과세연도까지 … 2025년 12월 31일 이전에 끝나는 과세연도까지")).toBe(2027);
   expect(sunsetYear("2028년 12월 31일이 속하는 과세연도까지")).toBe(2028);
   expect(sunsetYear("2027년 12월 31일 이전에 창업한")).toBeNull();
+  const { lastDayYear } = await import("./lawwatch");
+  expect(lastDayYear("2024년 12월 31일 이전에 창업한 … 2027년 12월 31일 이전에 창업한")).toBe(2027);
+  expect(lastDayYear("2028년 12월 31일까지 지급하는 경우")).toBe(2028);
+  expect(lastDayYear("2026년 12월 31일(제2호는 2029년 12월 31일)까지 발생한")).toBe(2029);
+  expect(lastDayYear("2023년 12월 31일이 속하는 과세연도의 임금")).toBeNull();
+});
+describe("「…까지 지급」·「…이전에 창업」 꼴 기한과 못 읽은 기한(문제 분석 1-13)", () => {
+  const at = async (year: number, text: string) => { setCreditLaw((await checkAll(year, `${year}0110`, undefined, async () => art(text))).store); return (id: string) => creditLawState(id, year)!; };
+  it("기한이 지난 결산 해는 확인 필요, 기한 안이면 그대로", async () => {
+    const T = "2027년 12월 31일까지 경영성과급을 지급하는 경우";
+    expect((await at(2027, T))("profit-share").ok).toBe(true);
+    const s = (await at(2028, T))("profit-share");
+    expect(s.ok).toBe(false);
+    expect(s.text).toContain("2027년 12월 31일");
+  });
+  it("기한이 있는 혜택인데 조문에서 못 읽으면 「적용기한을 읽지 못함」이라 적고, 기한이 없는 혜택에는 적지 않는다", async () => {
+    const s = await at(2027, "글");
+    expect(s("profit-share").text).toContain("적용기한을 조문에서 읽지 못했습니다");
+    expect(s("carry").text).not.toContain("적용기한");
+    const t = await at(2030, "2029년 12월 31일까지 국가전략기술사업화시설에 투자하는 경우 100분의 10");
+    expect(t("investment").text).not.toContain("적용기한");   // 일반 투자에는 기한이 없다
+  });
 });
 describe.each([2027, 2028, 2030])("%i년 결산의 적용기한", (year) => {
   const SME7 = "100분의 5 100분의 10 100분의 15 100분의 20 100분의 30, 1억원, 1명당 500만원. 2027년 12월 31일 이전에 끝나는 과세연도까지 감면한다.";

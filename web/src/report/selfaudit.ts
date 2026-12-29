@@ -77,6 +77,8 @@ const mon = buildOwn(all, T, { minCash, targets, fixes, corpTax, loanDue, loanSt
 const m = own.model, mm = mon?.model ?? null;
 if (!mm) ok("대표 월간", "작년 분개장(지난달 자료)", null, "작년 분개장이 없어 월간 보고를 만들지 못함");
 const inp = inputsFromCaptures(all, fixes);
+/** 장부의 해. 새해에 작년 장부로 보고를 만들 때 오늘의 해(Y)로 달을 찾으면 맞는 숫자를 틀렸다고 하므로, 장부의 달·날짜를 견주는 곳은 이 해를 쓴다. */
+const BY = inp.journalRows.map((r) => String(r.da_date ?? "").replace(/\D/g, "").slice(0, 4)).filter(Boolean).sort()[0] ?? Y;
 const integ = runIntegrity(inp, T);
 // 배당 판단은 본인 확인표의 자금 전망을 받아야 나온다(main.ts pushForecast 와 같음).
 const closing = buildClosing(all, closingAns, T, { ...closingExt, minCash, forecast: closingForecast(m) })!;
@@ -193,13 +195,13 @@ const chain = (t: string, ms: any[], start: number | null, actual: boolean) => {
   ok(t, "음수·숫자 아닌 들고 남 없음", ms.every((f) => f.in >= 0 && f.out >= 0 && !bad(f.end)), "");
 };
 chain("대표 연간 / 올해 매월 자금(실제)", m.yearMonths, cashOpen, true);
-ok("대표 연간 / 올해 매월 자금(실제)", "1월 시작 = 초기이월 현금(101~103)", m.yearMonths[0]?.month === `${Y}-01`, `초기이월 ${amt(cashOpen)}`);
+ok("대표 연간 / 올해 매월 자금(실제)", "1월 시작 = 초기이월 현금(101~103)", m.yearMonths[0]?.month === `${BY}-01`, `초기이월 ${amt(cashOpen)}`);
 ok("대표 연간 / 올해 매월 자금(실제)", "마지막 달 말 = 오늘 계좌 합(기준일이 월말)", eq(m.yearMonths.at(-1)!.end, S(m.accounts.map((a) => a.balance))), `${amt(m.yearMonths.at(-1)!.end)} vs ${amt(S(m.accounts.map((a) => a.balance)))}`);
 chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMonths.at(-1)!.end, false);
 {
   const last6 = m.sixMonths.at(-1)!;
   const ny = m.nextYear;
-  chain("대표 연간 / 내년 상반기", ny, m.sixMonths.find((f) => f.month === `${Y}-12`)?.end ?? null, false);
+  chain("대표 연간 / 내년 상반기", ny, m.sixMonths.find((f) => f.month === `${BY}-12`)?.end ?? null, false);
   const planMonths = Object.keys(all.wehago_plan?.parts ?? {}).map((k) => { const d = planMonthOf(k); return d ? `${d.slice(0, 4)}-${d.slice(4)}` : ""; }).filter(Boolean).sort();
   const outside = ny.filter((f) => f.month > planMonths.at(-1)! && f.complete !== false);
   ok("대표 연간 / 내년 상반기", "기간 경계: 자금계획을 안 받은 달은 '다 안 들어옴'으로 표시", outside.length === 0, `받은 자금계획 ${planMonths[0]}~${planMonths.at(-1)}, 표시 없이 나온 달 ${outside.map((f) => f.month).join(",") || "없음"}`);
@@ -225,7 +227,7 @@ if (mm) {
   ok(t, "매출 = 결산 손익(다른 계산 길)", eq(p.revenue, closing.st.revenue), `${amt(closing.st.revenue)}`);
   ok(t, "매월 매출 합 = 누계", eq(S(m.plMonths.map((x) => x.revenue)), p.revenue), `${amt(S(m.plMonths.map((x) => x.revenue)))}`);
   ok(t, "매월 비용 합 = 누계 비용", eq(S(m.plMonths.map((x) => x.cost)), p.cost), `${amt(S(m.plMonths.map((x) => x.cost)))} vs ${amt(p.cost)}`);
-  const pm = m.plMonths.find((x) => x.month === m.profit.month.label.replace(/월$/, "").padStart(2, "0").replace(/^/, `${Y}-`));
+  const pm = m.plMonths.find((x) => x.month === m.profit.month.label.replace(/월$/, "").padStart(2, "0").replace(/^/, `${BY}-`));
   ok("본인·손익 / 이익(당월)", "= 매월 표의 동월", !!pm && eq(pm.revenue, m.profit.month.revenue) && eq(pm.cost, m.profit.month.cost), "");
   ok("본인·손익 / 이익(당월)", "감가상각비 0 아님(올해 장부에 있으면)", m.profit.depreciationYear > 0 || tbSum((c) => isCode(c, "depreciation")) === 0, `장부 감가상각비 ${amt(tbSum((c) => isCode(c, "depreciation")))}`);
 }
@@ -251,7 +253,7 @@ if (mm) {
   for (const r of inp.journalRows) {   // 계산에 쓴 줄(엑셀로 바꾼 달 포함, 검토 2026-12-11)
     const k = String(r.sq_acttax2 ?? ""); if (k) { if (seen.has(k)) continue; seen.add(k); }
     const g = grp(String(r.cd_acctit ?? "")), d = String(r.da_date ?? "").replace(/\D/g, "");
-    if (!g || d > `${Y}1231` || !d.startsWith(Y)) continue;   // 보고 손익 = 그해 넣은 전표 전부(사용자 카드 2026-12-17)
+    if (!g || d > `${BY}1231` || !d.startsWith(BY)) continue;   // 보고 손익 = 그해 넣은 전표 전부(사용자 카드 2026-12-17)
     const v = byM.get(d.slice(0, 6)) ?? { rev: 0, cost: 0, noi: 0, noe: 0 }, dr = n(r.mn_bungae1) - n(r.mn_bungae2);
     if (g === "매출") v.rev -= dr; else if (g === "원가" || g === "판관비") v.cost += dr; else if (g === "영업외수익") v.noi -= dr; else if (g === "영업외비용") v.noe += dr;
     byM.set(d.slice(0, 6), v);
@@ -260,7 +262,7 @@ if (mm) {
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 매출·비용·영업외 = 분개장 원문 행의 그달 합(추정·보정 없음)", offM.length === 0, offM.length ? offM.map((x) => x.month).join(",") + " 차이" : m.plMonths.map((x) => `${+x.month.slice(5)}월 ${amt(x.revenue - x.cost)}`).join(" · "));
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 이익 합 = 시산표 영업이익", same ? eq(S(m.plMonths.map((x) => x.revenue - x.cost)), opTB, 0.5) : null, `${amt(S(m.plMonths.map((x) => x.revenue - x.cost)))} vs ${amt(opTB)}`);
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 영업외 합 = 누계", eq(S(m.plMonths.map((x) => x.nonOpIncome ?? 0)), p.nonOpIncome ?? 0, 0.5) && eq(S(m.plMonths.map((x) => x.nonOpExpense ?? 0)), p.nonOpExpense ?? 0, 0.5), "");
-  const lastM = m.plMonths.find((x) => x.month === `${Y}-${m.profit.month.label.replace(/월$/, "").padStart(2, "0")}`) ?? m.plMonths.at(-1)!;   // 당월(뒤 달에 미리 넣은 전표가 있어도)
+  const lastM = m.plMonths.find((x) => x.month === `${BY}-${m.profit.month.label.replace(/월$/, "").padStart(2, "0")}`) ?? m.plMonths.at(-1)!;   // 당월(뒤 달에 미리 넣은 전표가 있어도)
   ok("대조 / 월별 손익 ↔ 분개장 원문", "당월 이익 표 = 월별 표의 당월(매출·비용·영업외)", eq(lastM.revenue, m.profit.month.revenue, 0.5) && eq(lastM.cost, m.profit.month.cost, 0.5) && eq(lastM.nonOpIncome ?? 0, m.profit.month.nonOpIncome ?? 0, 0.5), `${amt(profitOf(m.profit.month))}`);
   // 부서·팀·프로젝트
   const dp = m.deptPL ?? [];
@@ -412,7 +414,7 @@ for (const [k, h] of Object.entries(pages)) {
   const lack = want.filter((k) => !det.has(k));
   ok("수집 / 위하고 자금계획", "요약에 있는 자금항목마다 상세가 있음", lack.length === 0, `요약 ${want.length}, 상세 ${det.size}, 없음 ${lack.join(",")}`);
   const jd = inp.journalRows.map((r) => String(r.da_date));
-  ok("수집 / 분개장", "기간 경계: 모두 올해", jd.every((d) => d.startsWith(Y)), `${cnt(jd.length)}행, ${jd.sort()[0]}~${jd.at(-1)}`);
+  ok("수집 / 분개장", "기간 경계: 모두 올해", jd.every((d) => d.startsWith(BY)), `${cnt(jd.length)}행, ${jd.sort()[0]}~${jd.at(-1)}`);
   const tbi = Object.values(all.wehago_trial_balance?.parts ?? {})[0] as any;
   ok("수집 / 시산표", "기준일 = 오늘", tbi ? String(tbi.info?.기준일 ?? "").replace(/-/g, "") === T : null, String(tbi?.info?.기준일 ?? "자료 없음"));
   const pdq = Object.keys(all.intranet_payment_details?.parts ?? {});

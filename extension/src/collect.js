@@ -212,7 +212,7 @@ export function makeCollector({ replaceSources: save }) {
 
   // 작년 분개장: 보관한 것이 있고 작년 시산표 금액이 그대로면(30일 안) 다시 받지 않는다(사용자 2026-11-30).
   // 올해 분개장(wehago_journal)과 다른 이름으로 둔다(계산에서 두 번 세지 않게).
-  async function journalPrev(s, src) {
+  async function journalPrev(s, src, asked) {
     const year = seoulYear() - 1;
     const tb = await prevTrial(src, year).catch(() => null);
     // 작년 말 시산표 줄도 남긴다(계산 쪽이 올해 초기이월과 맞춰 봄). 기준일이 작년 12/31일 때만.
@@ -221,7 +221,7 @@ export function makeCollector({ replaceSources: save }) {
       await replaceSources(yearSave(all, "wehago_trial_balance_prev", { [tb.key]: { rows: tb.rows, info: { 받은시각: tb.at, 받은줄수: tb.rows.length, 기준일: tb.asOf, 지문: tb.fp } } }).save);
     }
     const stored = storedPrevJournal(all, year);   // 작년 자리에 여러 해가 있을 수 있어 그해 것을 고른다
-    const d = decidePrevJournal({ stored, tb, prevYear: year, now: new Date() });
+    const d = decidePrevJournal({ stored, tb, prevYear: year, now: new Date(), asked });
     if (d.reuse) { s.note = `바뀐 것 없음 · 보관한 ${cnt(stored.rows.length)}줄 그대로 씀`; return; }
     const m = await fetchJournal(src, year, true);
     const info = { 받은시각: m.at, 받은줄수: m.rows.length, 지문: tb?.fp ?? "", 지문기준일: tb?.asOf ?? "", 받은까닭: d.why };
@@ -663,7 +663,7 @@ export function makeCollector({ replaceSources: save }) {
       fixed_assets: (s, src) => screen(s, src, "fixed_assets", ctx),
       opening: (s, src) => screen(s, src, "opening", ctx),
       card: (s, src) => card(s, src),
-      journal_prev: (s, src) => journalPrev(s, src),
+      journal_prev: (s, src) => journalPrev(s, src, only?.length === 1),   // 이 한 단계만 골랐으면 직접 누른 것
       plan: (s, src) => plan(s, src),
       payroll: (s, src) => hr(s, src, "payroll"),
       staff: (s, src) => hr(s, src, "staff"),

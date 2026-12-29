@@ -44,7 +44,7 @@ export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "loans", label: "위하고 차입금현황", sub: "", steps: ["loans"], sources: ["wehago_loans"], every: "month", everyLabel: "매달", use: CEO },
   { key: "fixed", label: "위하고 고정자산관리대장", sub: "", steps: ["fixed_assets"], sources: ["wehago_fixed_assets"], every: "month", everyLabel: "매달", use: ["closing"] },
   { key: "close", label: "위하고 재무상태표 · 이익잉여금처분계산서", sub: "올해·작년", steps: ["close_bs", "close_surplus"], sources: ["wehago_bs", "wehago_surplus"], every: "month", everyLabel: "매달", use: ["closing"] },
-  { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "작년 시산표가 그대로면 다시 받지 않음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월", by: "newest", use: ALL },
+  { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "여럿을 함께 받을 때는 작년 시산표 금액이 그대로면 분개장을 다시 받지 않고, 이 줄의 「받기」는 늘 새로 받음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월", by: "newest", use: ALL },
   { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 금액(거래처별 값은 작년 장부로 계산)", steps: ["opening"], sources: ["wehago_opening"], moved: ["wehago_opening_trade", "wehago_opening_prev", "wehago_opening_trade_prev"], every: "year", everyLabel: "해마다 1~3월", use: CEO },
 ];
 

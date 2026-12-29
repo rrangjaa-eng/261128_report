@@ -168,13 +168,14 @@ const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 /** 다른 곳에 이미 잡힌 매출(건별 단서 셈이라 무거움): 결산 답과 상관없으니 답을 고칠 때마다 다시 세지 않는다. 열쇠 = 날짜와 점검에서 직접 정한 것. */
 const billedMemo = new WeakMap<object, { key: string; billed: ReadonlyMap<string, Billed> }>();
 /** 결산 모델 + 해마다 전망(outlooks: 대표 보고가 보고하는 해의 것을 고름)·올해 법인세 예상 기록(thisYearEst)·고른 해인지(yearPicked).
+ *  autoYear = 고르지 않았으면 보였을 해(고를 해가 하나뿐이면 null). 직접 고른 해와 다르면 화면이 알리고 한 번에 되돌린다.
  *  todayYear = 오늘의 해(결산할 해와 다르면 화면 글이 「올해」 대신 연도를 쓴다, yearwords.ts).
  *  화면의 결산은 작년일 수 있다(1월 기본·1~5월 작년 고름). 모델 안의 값은 모두 그 한 해로 맞추고, 다른 해 값은 따로 둔다. */
 /** 결산 모델을 한 번에 만든다. 화면은 buildClosingParts 를 job(slowly.ts)으로 나눠 돌린다(같은 계산). */
 export const buildClosing = (c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) => job(buildClosingParts(c, stored, today, ext)).now();
 export function* buildClosingParts(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
   const cy = Number(today.slice(0, 4));
-  const { model, picked, ownNow } = yield* pickClosing(c, stored, today, ext);
+  const { model, picked, ownNow, auto } = yield* pickClosing(c, stored, today, ext);
   if (!model) return null;
   const cur = model.st.year === cy ? model : ownNow && ownNow.st.year === cy ? ownNow : null;
   const thisYearEst = cur ? estOf(cur) : null;
@@ -183,7 +184,7 @@ export function* buildClosingParts(c: Captures, stored: ClosingAnswers, today: s
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i).sort((a, b) => a.year - b.year);
   const taxByYear = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => ({ year: x.st.year, payable: x.yearEnd.payable, lawNeeds: x.lawNeeds }))
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i);   // 현황 확인표가 보고하는 해의 것을 고른다
-  return { ...model, todayYear: cy, thisYearEst, outlooks, taxByYear, yearPicked: picked !== null && picked === model.closingYear };
+  return { ...model, todayYear: cy, thisYearEst, outlooks, taxByYear, yearPicked: picked !== null && picked === model.closingYear, autoYear: auto };
 }
 /** 법인세 예상 기록(closing-estlog) 한 줄에 넣을 값. 남은 달이 없으면(한 해가 끝난 장부) null. */
 function estOf(m: ReturnType<Finish>) {
@@ -191,7 +192,7 @@ function estOf(m: ReturnType<Finish>) {
   return { year: m.st.year, basis: m.remain.to, method: m.remain.method, revenue: m.yearEnd.steps[0]?.amount ?? 0, pretax: m.yearEnd.pretax, base: m.yearEnd.base, payable: m.yearEnd.payable, dep: m.yearEnd.dep.year };
 }
 
-function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: ClosingExt): Generator<void, { model: ReturnType<Finish> | null; picked: number | null; ownNow: ReturnType<Finish> | null }, void> {
+function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: ClosingExt): Generator<void, { model: ReturnType<Finish> | null; picked: number | null; ownNow: ReturnType<Finish> | null; auto: number | null }, void> {
   const cy = Number(today.slice(0, 4)), py = cy - 1, month = Number(today.slice(4, 6));
   const taxLimit = receivedLimit(inputsFromCaptures(c, ext0.fixes ?? null).bookDay, today), ext: ClosingExt = { ...ext0, taxLimit };
   // 1월~올해 중간예납 기한(8/31, 쉬는 날이면 다음 영업일): 작년 분개장으로 작년을 한 번 더 결산한다(보는 해 한 곳, calc/viewyear.ts).
@@ -206,7 +207,7 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   //   고를 수 없는 해(2년 전 등)를 골라 둔 값은 고르지 않은 것으로 본다.
   const picked0 = typeof stored.closingYear === "number" ? stored.closingYear : null;
   const picked = picked0 !== null && (!choices || choices.includes(picked0)) ? picked0 : null;
-  const wantPrior = !!choices && choices.length > 1 && (picked === py || (picked === null && month === 1));
+  const auto = choices && choices.length > 1 ? (month === 1 ? py : cy) : null, wantPrior = auto !== null && (picked ?? auto) === py;
   const prior0 = pc ? yield* buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2) : null;
   const prior = prior0 && prior0.st.year === py ? prior0 : null;
   // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
@@ -215,7 +216,7 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   // 작년을 보일 때도 올해 결산을 한 번 만들어 둔다(대표 보고 「올해 전망」·법인세 예상 기록은 올해 것, buildClosing outlooks·thisYearEst).
   const ownNow = wantPrior ? yield* buildClosingYear(c, withoutYear(stored), today, extOwn) : null;
   const own = wantPrior ? null : yield* buildClosingYear(c, stored, today, extOwn);
-  const done = (model: ReturnType<Finish> | null) => ({ model, picked, ownNow });
+  const done = (model: ReturnType<Finish> | null) => ({ model, picked, ownNow, auto });
   if (!pc) return done(own);
   if (own && own.st.year !== cy) return done(own);
   if (!prior) return done(own);

@@ -41,6 +41,11 @@ describe("표 × 규칙 전수 점검", () => {
     expect(r.find((x) => x.table === "대표 월간" && x.rule.includes("작년 분개장"))).toMatchObject({ status: "확인 못 함" });
     expect(r.filter((x) => /^대표 월간 \/ (전월|이익)/.test(x.table))).toEqual([]);
   });
+  it.each([2026, 2028])("%i년 12월 장부만 있는 새해 첫 주에도 달을 장부의 해로 찾는다(맞는 숫자를 틀렸다고 하지 않게)", (y) => {
+    const dec = JSON.parse(JSON.stringify(caps).replace(/2026/g, String(y))) as Captures;
+    const bad = (T: string) => auditAll(dec, T)!.filter((x) => x.status === "실패").map((x) => `${x.table} | ${x.rule}`).filter((x) => /손익|월별|매월 자금|내년 상반기|기간 경계: 모두/.test(x));
+    expect(bad(`${y + 1}0104`)).toEqual(bad(`${y}1231`));
+  });
   it("자료가 없으면 null", () => {
     expect(auditAll({} as Captures, "20261130")).toBeNull();
   });

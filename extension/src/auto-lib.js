@@ -428,8 +428,10 @@ export function trialFingerprint(rows) {
 
 const MAX_AGE_DAYS = 30;
 /** 보관한 작년 분개장 조각(stored: {at, rows, info})을 그대로 쓸지. tb: 이번에 읽은 작년 시산표 {fp, asOf} 또는 null. */
-export function decidePrevJournal({ stored, tb, prevYear, now }) {
+export function decidePrevJournal({ stored, tb, prevYear, now, asked = false }) {
   if (!stored) return { reuse: false, why: "처음 받음" };
+  // 시산표는 금액 합계만 견줘 적요·거래처·프로젝트만 고친 전표를 모른다 → 그 줄 「받기」를 직접 누르면 늘 새로 받는다.
+  if (asked) return { reuse: false, why: "「받기」를 직접 눌러 새로 받음" };
   if (!tb?.fp) return { reuse: false, why: "작년 시산표를 읽지 못해 다시 받음" };
   if (tb.asOf !== `${prevYear}-12-31`) return { reuse: false, why: `작년 시산표 기준일이 ${tb.asOf}라 다시 받음` };
   if (stored.info?.지문기준일 !== `${prevYear}-12-31`) return { reuse: false, why: "보관한 것이 다른 해 것" };

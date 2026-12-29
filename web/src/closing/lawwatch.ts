@@ -6,7 +6,7 @@ import { articleLabel, type ArticleRef, type ArticleResult, type DelegatedResult
 import { creditLaws, creditMiss, creditWhere, itemsFor, type CreditLaw } from "./creditlaw";
 export { itemsFor };
 import { tableNumbers } from "./tablelaw";
-import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type Proofs, type RuleKey } from "./rules";
+import { LATEST, RULE_KEYS, rule, ruleAfter, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type Proofs, type RuleKey } from "./rules";
 import { cnt, parseAmount, pctT, wonT } from "../calc/money";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
@@ -32,6 +32,11 @@ export function sunsetYear(text: string): number | null {
   const ys = [...text.matchAll(/(\d{4})년\s*12월\s*31일(?:이\s*속하는|\s*이전에\s*끝나는)\s*과세연도/g)].map((m) => Number(m[1]));
   return ys.length ? Math.max(...ys) : null;
 }
+/** 조문 글의 「YYYY년 12월 31일까지」·「…이전에 창업한」 기한 가운데 가장 늦은 해(괄호 안에 다른 기한이 있으면 그것까지). 없으면 null. */
+export function lastDayYear(text: string): number | null {
+  const ys = [...text.matchAll(/(\d{4})년\s*12월\s*31일\s*(?:\([^()]*\)\s*)?(?:까지|이전)/g)].flatMap((m) => [...m[0].matchAll(/(\d{4})년\s*12월\s*31일/g)].map((x) => Number(x[1])));
+  return ys.length ? Math.max(...ys) : null;
+}
 const DEN: Record<string, number> = { "1천": 1000, "1만": 10000 };
 /** 조문 글 → 금액(원)과 비율. '100분의 7', '1만분의 719', '10분의 1', '15퍼센트'. */
 export function numbers(text: string): { won: number[]; ratio: number[] } {
@@ -44,6 +49,14 @@ export function numbers(text: string): { won: number[]; ratio: number[] } {
   }
   for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*(?:퍼센트|%)/g)) ratio.add(+(Number(m[1]) / 100).toFixed(8));
   return { won: [...won].sort((a, b) => a - b), ratio: [...ratio].sort((a, b) => a - b) };
+}
+/** 값 하나를 견줄 숫자. 조문에 비율이 여럿인 값(rules.ts after)은 그 말 바로 뒤 첫 비율만 남긴다. */
+export function numbersFor(key: RuleKey, text: string): { won: number[]; ratio: number[] } {
+  const after = ruleAfter(key);
+  if (!after) return numbers(text);
+  const re = new RegExp(after.split(" ").join("\\s*") + "([^.]{0,40})", "g"), ratio: number[] = [];
+  for (const m of text.matchAll(re)) { const first = /(?:1천|1만|\d[\d,]*)분의\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:퍼센트|%)/.exec(m[1]!); if (first) ratio.push(...numbers(first[0]).ratio); }
+  return { won: [], ratio };
 }
 const near = (pool: number[], v: number, tol = 1e-6 * Math.max(1, Math.abs(v))) => pool.some((p) => Math.abs(p - v) < tol);
 
@@ -88,6 +101,8 @@ export interface WatchItem { hash: string; effective: string; checkedAt: string;
   cmiss?: Record<string, string>; cyear?: number;
   /** 적용기한: 법률 조문 글의 「YYYY년 12월 31일 이전에 끝나는 과세연도까지」 가운데 가장 늦은 해. 글에 없으면 없음. */
   until?: number;
+  /** 「…12월 31일까지 지급」·「…이전에 창업」처럼 과세연도로 적지 않은 기한 가운데 가장 늦은 해. */
+  lastDay?: number;
   /** 계산표(tablelaw.ts) 열쇠 → 조문에 안 보인 표의 숫자(글). 이 칸이 없으면 표 대조 전(옛 기록). */
   tmiss?: Record<string, string> }
 export interface WatchStore {
@@ -119,10 +134,10 @@ const NO_DELEG = async (): Promise<DelegatedResult> => ({ ok: true, items: [], n
 /** 기준 값이 어느 조문에 있는가: 혼자서 값을 다 가진 조문들, 없으면 값 조각이 하나라도 있는 조문들. */
 function ruleWhere(key: RuleKey, value: unknown, srcs: Source[], year: number): string {
   if (!provable(key)) return "";
-  const each = srcs.filter((s) => valueInText(key, value, numbers(s.text), year, true));
+  const each = srcs.filter((s) => valueInText(key, value, numbersFor(key, s.text), year, true));
   if (each.length) return each.map((s) => s.label).join(", ");
   // 값이 여러 조문에 나뉘어 있으면(구간 상한은 법률, 세율은 시행령 등) 합쳐서 다 있을 때 조각이 있는 조문들.
-  if (!valueInText(key, value, numbers(srcs.map((s) => s.text).join("\n")), year, true)) return "";
+  if (!valueInText(key, value, numbersFor(key, srcs.map((s) => s.text).join("\n")), year, true)) return "";
   const kind = ruleKind(key), v = value as [number, number][];
   const won = kind === "원" ? [Number(value)] : kind === "구간" ? v.map(([hi]) => hi).filter(Number.isFinite) : [];
   const ratio = kind === "비율" ? [Number(value)] : kind === "구간" ? v.map(([, r]) => r) : [];
@@ -163,9 +178,12 @@ export async function checkAll(
     const changed = !!last && (last.hash !== r.hash || (last.dhash !== undefined && last.dhash !== d.hash));
     const state: WatchState = !last ? "처음 받음" : changed ? "개정됨" : "같음";
     const srcs: Source[] = [{ label: w.tag, text: r.text }, ...d.items.map((a) => ({ label: `${a.law} ${a.title}`, text: a.text }))];
-    const nums = numbers(srcs.map((x) => x.text).join("\n")), each = srcs.map((x) => ({ label: x.label, nums: numbers(x.text) }));
+    const allText = srcs.map((x) => x.text).join("\n"), nums = numbers(allText), each = srcs.map((x) => ({ label: x.label, nums: numbers(x.text) }));
     const deleg = d.items.map((a) => `${a.law} ${a.title}`);
-    const until = sunsetYear(r.text);
+    const until = sunsetYear(r.text), lastDay = lastDayYear(r.text), textYear = Number(r.effective.slice(0, 4));
+    const seen = (k: RuleKey, v: unknown, y: number) => valueInText(k, v, ruleAfter(k) ? numbersFor(k, allText) : nums, y);
+    // 새해 조문으로 앞 해 결산을 함께 볼 때: 그 조문에 새해 값이 있으면 앞 해 값이 없는 것이 맞다(지난번 확인한 것을 그대로 둔다).
+    const newer = (k: RuleKey, y: number) => textYear > y && seen(k, rule(k, textYear).value, textYear);
     let mainNames: string[] = [];
     for (const y of years) {
       const wy = lists.get(y)!.find((x) => x.tag === w.tag) ?? w;
@@ -179,7 +197,10 @@ export async function checkAll(
           continue;
         }
         const v = rule(k, y).value;
-        if (!valueInText(k, v, nums, y)) miss[k] = old?.miss[k] ?? today;
+        if (!seen(k, v, y)) {
+          if (!newer(k, y)) miss[k] = old?.miss[k] ?? today;
+          else if (old?.where?.[k]) where[k] = old.where[k]!;
+        }
         else { const at = ruleWhere(k, v, srcs, y); if (at) where[k] = at; }
       }
       const names = Object.keys(miss).map((k) => `${ruleLabel(k as RuleKey)}${tmiss[k] ? `(${tmiss[k]})` : ""}`);
@@ -192,7 +213,7 @@ export async function checkAll(
       }
       const changedAt = state === "개정됨" ? today : last?.changedAt ?? old?.changedAt;
       items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums), cmiss, cyear: y, deleg, dhash: d.hash, where, cwhere, tmiss,
-        ...(until ? { until } : {}), ...(changedAt ? { changedAt } : {}) };
+        ...(until ? { until } : {}), ...(lastDay ? { lastDay } : {}), ...(changedAt ? { changedAt } : {}) };
       if (y === main) mainNames = names;
     }
     const also = deleg.length ? ` · 함께 본 조문: ${deleg.slice(0, 8).join(", ")}${deleg.length > 8 ? ` 외 ${cnt(deleg.length - 8)}개` : ""}${d.cut ? "(너무 많아 앞 40개만)" : ""}` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";

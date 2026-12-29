@@ -326,6 +326,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   el.addEventListener("change", (ev) => { (ev.target as HTMLInputElement).closest<HTMLFormElement>("form.year")?.requestSubmit(); });
   el.addEventListener("click", async (ev) => {
     const t = ev.target as HTMLElement;
+    const auto = t.closest("button[data-year-auto]")?.closest("form");
+    if (auto) { auto.querySelector<HTMLSelectElement>('[data-q="closingYear"]')!.value = ""; auto.requestSubmit(); return; }
     const taxButton = t.closest<HTMLButtonElement>("button[data-tax-confirm]");
     if (taxButton && model) {
       const item = model.schedule.find((x) => x.id === taxButton.dataset.taxConfirm);

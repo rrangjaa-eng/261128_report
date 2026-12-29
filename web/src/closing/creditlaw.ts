@@ -7,7 +7,9 @@ import { confirmedOf, confirmText, linkedRule } from "./rules";
 import { toIso } from "../calc/util";
 import { cnt, pctT, wonT } from "../calc/money";
 
-export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
+export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[];
+  /** 법에 적용기한이 있는 혜택인가. 이월·일반 투자·일반 연구비처럼 기한이 없으면 없음(조문 속 다른 기한을 이 혜택 것으로 읽지 않는다). */
+  ends?: true }
 
 /** 감면·공제 계산에 쓰는 숫자. 계산(credits.ts)과 조문 대조(creditLaws)가 이 한 곳을 함께 쓴다. */
 export const CREDIT_NUM = {
@@ -33,20 +35,20 @@ const J = (jo: number, sub?: number): ArticleRef => ({ law: "조세특례제한�
 export function creditLaws(year: number): CreditLaw[] {
   const hire = [...new Set((["수도권", "지방"] as const).flatMap((z) => ([1, 2, 3] as const).flatMap((n) => [perHead(z, year, n, false), perHead(z, year, n, true)])))];
   return [
-    { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [N.startup.half, N.startup.full] },
-    { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [N.venture] },
-    { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [SME.limit, SME.cutPerHead], ratio: smeRates(year) },
-    { id: "employment", name: "통합고용 세액공제", ref: J(29, 8), won: hire, ratio: [] },
+    { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [N.startup.half, N.startup.full], ends: true },
+    { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [N.venture], ends: true },
+    { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [SME.limit, SME.cutPerHead], ratio: smeRates(year), ends: true },
+    { id: "employment", name: "통합고용 세액공제", ref: J(29, 8), won: hire, ratio: [], ends: true },
     { id: "carry", name: "넘어온 세액공제(이월)", ref: J(144), won: [], ratio: [] },
     { id: "rnd", name: "연구·인력개발비 세액공제", ref: J(10), won: [], ratio: [N.rnd] },
     { id: "investment", name: "통합투자 세액공제", ref: J(24), won: [], ratio: [N.investment] },
-    { id: "wage", name: "근로소득 증대 세액공제", ref: J(29, 4), won: [], ratio: [N.wage] },
-    { id: "profit-share", name: "성과공유 중소기업 경영성과급 세액공제", ref: J(19), won: [], ratio: [] },
-    { id: "winwin", name: "상생결제 지급금액 세액공제", ref: J(7, 4), won: [], ratio: [] },
-    { id: "video", name: "영상콘텐츠 제작비용 세액공제", ref: J(25, 6), won: [], ratio: [] },
-    { id: "tech", name: "기술이전·대여 소득 세액감면", ref: J(12), won: [], ratio: [] },
-    { id: "venture-invest", name: "내국법인의 벤처기업 등 출자 세액공제", ref: J(13, 2), won: [], ratio: [] },
-    { id: "relocate", name: "수도권 밖으로 이전한 중소기업 세액감면", ref: J(63), won: [], ratio: [] },
+    { id: "wage", name: "근로소득 증대 세액공제", ref: J(29, 4), won: [], ratio: [N.wage], ends: true },
+    { id: "profit-share", name: "성과공유 중소기업 경영성과급 세액공제", ref: J(19), won: [], ratio: [], ends: true },
+    { id: "winwin", name: "상생결제 지급금액 세액공제", ref: J(7, 4), won: [], ratio: [], ends: true },
+    { id: "video", name: "영상콘텐츠 제작비용 세액공제", ref: J(25, 6), won: [], ratio: [], ends: true },
+    { id: "tech", name: "기술이전·대여 소득 세액감면", ref: J(12), won: [], ratio: [], ends: true },
+    { id: "venture-invest", name: "내국법인의 벤처기업 등 출자 세액공제", ref: J(13, 2), won: [], ratio: [], ends: true },
+    { id: "relocate", name: "수도권 밖으로 이전한 중소기업 세액감면", ref: J(63), won: [], ratio: [], ends: true },
     { id: "foreign", name: "외국납부세액공제", ref: { law: "법인세법", jo: 57 }, won: [], ratio: [] },
     { id: "dividend-in", name: "수입배당금 익금불산입", ref: { law: "법인세법", jo: 18, sub: 2 }, won: [], ratio: [] },
     // 계산 규칙의 근거(점검 2026-12-02): 감면과 투자공제를 같은 해 함께 못 받음, 통합투자 공제에서 빼는 자산. 숫자는 쓰지 않아 조문을 받았는지·바뀌었는지만 본다.
@@ -74,7 +76,7 @@ export function creditWhere(c: Pick<CreditLaw, "won" | "ratio">, srcs: { label: 
 /** missing: 계산에 쓰는 값이 조문(시행령·시행규칙 포함)에 안 보임 — 화면은 글자가 아니라 이 칸으로 센다. */
 export type CreditLawState = { ok: boolean; text: string; confirmed?: boolean; missing?: boolean };
 /** 조문 기록의 한 조문 줄에서 읽는 것(lawwatch.ts WatchItem 과 같은 모양). */
-interface Item { effective: string; checkedAt: string; changedAt?: string; until?: number; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
+interface Item { effective: string; checkedAt: string; changedAt?: string; until?: number; lastDay?: number; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
 
 type Store = { items: Record<string, Item>; byYear?: Record<string, Record<string, Item>> };
@@ -109,6 +111,11 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
     const why = `${tag}의 적용기한이 ${it.until}년 12월 31일 이전에 끝나는 과세연도까지라 ${year}년에는 적용되지 않을 수 있습니다`;
     return confOk ? confirmed(why) : { ok: false, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
+  if (c.ends && !it.until && it.lastDay && year > it.lastDay) {
+    const why = `${tag}에 적힌 가장 늦은 기한이 ${it.lastDay}년 12월 31일이라, 그 뒤의 지급·투자·창업에는 적용되지 않을 수 있습니다`;
+    return confOk ? confirmed(why) : { ok: false, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
+  }
+  const noEnd = c.ends && !it.until && !it.lastDay ? " · 적용기한을 조문에서 읽지 못했습니다(끝나는 해는 세무사 확인)" : "";
   const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${cnt(it.deleg.length)}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
   const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}${deleg}`;
   if (it.cmiss[id]) {
@@ -118,7 +125,7 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
   }
   const changed = it.changedAt ? ` · ${iso(it.changedAt)}에 조문 글이 바뀐 것을 보았습니다(요건이 바뀌었는지 세무사 확인)` : "";
   const where = it.cwhere?.[id] ? `계산에 사용하는 값이 조문에 있음 · ${it.cwhere[id].replace(/; /g, " · ")}` : `계산에 사용하는 값 ${numbers}이(가) 조문에 있음`;
-  return { ok: true, text: `${head} · ${numbers ? where : "금액은 세무사 계산이라 조문을 받았는지만 봄"}${changed}${confOk ? ` · 확인함(${confirmText(conf!)})` : ""}` };
+  return { ok: true, text: `${head} · ${numbers ? where : "금액은 세무사 계산이라 조문을 받았는지만 봄"}${noEnd}${changed}${confOk ? ` · 확인함(${confirmText(conf!)})` : ""}` };
 }
 /** 조문을 아직 못 받았거나, 다른 해 값으로 대조했거나, 시행령까지 보지 않은 후보가 있는가(스스로 확인할 때를 정함). */
 export const creditLawMissing = (year: number) => store !== null && creditLaws(year).some((c) => {
