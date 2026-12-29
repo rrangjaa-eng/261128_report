@@ -3,7 +3,7 @@ import { howText, misadds } from "./how";
 import { cardUses, CARD_USED, recurringOutflows, UNEVEN_CAT } from "./recurring";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
-import type { PlanItem } from "./cashflow";
+import { onBizDays, type PlanItem } from "./cashflow";
 
 const L = (d: string, v: string, acct: string, dr: number, cr: number, trade = "", name = "", an = ""): JournalLine =>
   ({ ...line(d, v, acct, dr, cr), tradeCode: trade, tradeName: name, accountName: an });
@@ -46,6 +46,23 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     expect(ev("rec:sga:801:202611").date).toBe("20261125");
     expect(ev("rec:sga:801:202612").date).toBe("20261225");
     expect(r.events.filter((e) => e.id.startsWith("rec:sga:801:")).map((e) => e.id.slice(-6))).toEqual(["202611", "202612", "202701", "202702", "202703", "202704"]);
+  });
+  // 검토 지적(2026-12-29): 2026-10-31은 토요일이라 말일 지급이 11-02로 밀린다. 밀린 지급은 앞 달 것이다.
+  describe("말일이 쉬는 날이라 다음 달 첫 영업일에 낸 지출", () => {
+    const rent = (d: string) => [L(d, "m" + d, "81900", 500_000, 0, "R2", "건물주", "임차료"), L(d, "m" + d, "10300", 0, 500_000)];
+    const ids = (ls: JournalLine[], asOf: string) => recurringOutflows([...lines, ...ls], [], asOf, "20261231").events.filter((e) => e.id.startsWith("rec:sga:819:R2:")).map((e) => [e.id.slice(-6), e.date]);
+    const until = ["20260731", "20260831", "20260930"].flatMap(rent);
+    it("앞 달 것으로 세어 석 달 연속이 끊기지 않고, 이번 달 몫을 이미 낸 것으로 보지 않는다", () => {
+      expect(ids([...until, ...rent("20261102")], "20261110")).toEqual([["202611", "20261130"], ["202612", "20261231"]]);
+      expect(ids([...until, ...rent("20261102"), ...rent("20261130")], "20261201")).toEqual([["202612", "20261231"]]);
+    });
+    it("밀린 날이 아직 안 왔으면 앞 달 몫이 남은 것으로 넣는다", () => {
+      expect(ids(until, "20261031")).toEqual([["202610", "20261102"], ["202611", "20261130"], ["202612", "20261231"]]);
+      expect(ids(until, "20261101")).toEqual([["202610", "20261102"], ["202611", "20261130"], ["202612", "20261231"]]);
+    });
+    it("본디 달 초에 내는 지출은 그 달 것이다", () => {
+      expect(ids(["20260803", "20260901", "20261001", "20261102"].flatMap(rent), "20261110").map(([m]) => m)).toEqual(["202612"]);
+    });
   });
   it("이번 달 몫이 이미 나갔으면 넣지 않음", () => {
     const paid = [...lines, L("20261105", "r", "81900", 500_000, 0, "R1", "건물주", "임차료"), L("20261105", "r", "10300", 0, 500_000)];
@@ -303,15 +320,15 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
   });
   it("카드 결제일은 예전 프로그램 카드결제일(신한 15·롯데 14·비씨 25, 토·일이면 다음 월요일)", () => {
     const shin = lines.map((l) => (l.tradeName === "가상카드_1111" ? { ...l, tradeName: "신한_1111" } : l));
-    const ev = recurringOutflows(shin, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:"));
+    const ev = onBizDays(recurringOutflows(shin, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:")));
     // 2026-11-15 일요일 → 11/16, 12/15 화, 2027-01-15 금, 2027-02-15 월
     expect(ev.map((e) => e.date)).toEqual(["20261116", "20261215", "20270115", "20270215"]);
   });
   it("카드 결제일이 공휴일이면 다음 영업일(비씨 25일: 2026-12-25 성탄절 → 12-28 월)", () => {
     const bc = lines.map((l) => (l.tradeName === "가상카드_1111" ? { ...l, tradeName: "비씨_1111" } : l));
-    const ev = recurringOutflows(bc, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:"));
+    const ev = onBizDays(recurringOutflows(bc, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:")));
     expect(ev.map((e) => e.date)).toEqual(["20261125", "20261228", "20270125", "20270225"]);
-    expect(howText(ev[0]!.how)).toContain("쉬는 날이면 다음 영업일");
+    expect(howText(ev[1]!.how)).toContain("쉬는 날이라 다음 영업일");
   });
 });
 

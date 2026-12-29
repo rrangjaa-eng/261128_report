@@ -244,7 +244,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const linked = [today, asOf, year, past, fx.trades, fx.projects, fx.payDates, fx.planPairs, fx.vouchers];
   const reuse = reuseFor(raw, linked), reuseSeen = reuseFor(raw, [linked, fx.seen]);
   // 바깥 값(팀 목표·법인세 일정·차입금 만기·직접 넣은 출금)에 달린 예산·자금 전망은 그 값까지 같을 때만 함께 쓴다.
-  const outside = [targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null];
+  const outside = [targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null, fx.oldPays];   // 묵은 미지급 답도 예상 출금을 바꾼다
   const reuseOut = reuseFor(raw, [linked, outside]), reuseOutSeen = reuseFor(raw, [linked, outside, fx.seen]);
   // 초기이월에 거래처 칸이 없으면 작년 원장의 거래처별 순증감으로 나눈다(합이 초기이월과 같을 때만, calc/openingtrade.ts).
   // 지난 기간을 날짜로 잘라 보는 계산(지난달 들고 남·계획 대비 실제·지급 요청 출금 찾기·전표 보기)은 작년 분개장 줄도 함께 본다:
@@ -315,11 +315,8 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
       companyDays,
     } });
   });
-  // 자금계획 입금 줄과 이어진 미수(inflow.inPlan)의 입금 예정일. 아직 안 지난 것만: 60일을 넘겨도 늦은 미수로 묻지 않는다(judgeAging).
-  const arPlanned = (() => {
-    const dates = new Map(plan.items.filter((p) => p.date >= asOf).map((p) => [p.id, p.date])), at = new Map(inflow.inPlan.map((x) => [x.id, dates.get(x.planId) ?? null]));
-    return ar.trades.map((t) => ({ ...t, open: t.open.map((o, i) => ({ ...o, plan: at.get(arId(t.tradeCode, i)) ?? null })) }));
-  })();
+  // 자금계획에 입금 예정일이 잡힌 미수는 60일을 넘겨도 늦은 미수로 묻지 않는다(judgeAging). 짝은 예상 입금과 같은 것(inflow.planned).
+  const arPlanned = ar.trades.map((t) => ({ ...t, open: t.open.map((o, i) => ({ ...o, plan: inflow.planned.get(arId(t.tradeCode, i)) ?? null })) }));
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${cnt(inflow.stale.length)}건(${wonT(inflow.stale.reduce((a, x) => a + x.amount, 0))})은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 반영하지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${cnt(inflow.stale.length - 3)}건` : ""}`);
   yield;
   const { res, oldCheck } = reuse("res", () => {
@@ -374,7 +371,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const loanPrincipal = (p: PlanItem, trade: string) => { const v = originOf(p.id); return v.length ? planPrincipal(p.amount, v.filter((l) => l.date > asOf), trade) : null; };
   // 자금계획은 전망에서 실제로 나가는 날로 넘긴다: 예정일이 지난 줄은 옮겨 센 날(planOutOn), 장부에서 이미 나간 줄은 뺀 것(openOuts).
   const loanPlan = openOuts.map((p) => ({ ...p, date: planOutOn(p) }));
-  const loanPay = installments(lb.loans, loanPlan, asOf, sixTo, loanPrincipal), loanFc = loanForecastRows(lb.loans, loanPlan, asOf, loanPrincipal);
+  const loanPay = installments(lb.loans, loanPlan, asOf, sixTo, loanPrincipal).map((x) => ({ ...x, events: onBizDays(x.events) })), loanFc = loanForecastRows(lb.loans, loanPlan, asOf, loanPrincipal);
   for (const b of loanFc.noDue) missing.push(`${b.name} 차입금 ${wonT(b.balance)}은 만기일을 알 수 없습니다. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다(만기에 갚을 차입금이면 자금 화면의 차입금 표에서 「만기 상환 예정」과 상환일을 넣으세요)`);
   for (const b of lb.loans) if (b.due && b.due <= asOf && b.balance > 0 && !loanFc.planned.has(b.key) && !loanPay.some((x) => x.key === b.key))
     missing.push(willRepay(b) ? `${b.name} 차입금 ${wonT(b.balance)}은 상환 예정일(${iso(b.due)})이 지났는데 장부에 잔액이 남아 있어 자금 전망에 상환을 넣지 못했습니다. 상환 전표를 확인하거나 자금 화면의 차입금 표에 새 상환일을 넣으세요` : `${b.name} 차입금 ${wonT(b.balance)}은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된다고 보고 상환을 자금 전망에 넣지 않았습니다. 새 만기일(갚을 차입금이면 「만기 상환 예정」과 상환일)을 자금 화면의 차입금 표에 넣으세요`);
@@ -479,7 +476,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   // 늦어진 미수: 예정일 지난 자금계획 입금 + 예상 입금일이 지난(자금계획에 없는) 미수 + 그 거래처가 받아 온 것보다 더 밀린 미수(stale, 예상 입금에는 안 넣음)
   const openEv = new Map<string, string>();
   const arKey = new Map<string, string>();   // 대표 보고에서 고칠 열쇠: 거래처코드 + 매출 전표 줄(순번 i 는 바뀔 수 있어 안 씀)
-  for (const t of ar.trades) t.open.forEach((o, i) => { openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence); arKey.set(`ar:${t.tradeCode}:${i}`, `ar:${tradeKey(t.tradeCode)}:${o.evidence}`); });
+  for (const t of ar.trades) t.open.forEach((o, i) => { openEv.set(arId(t.tradeCode, i), o.evidence); arKey.set(arId(t.tradeCode, i), `ar:${tradeKey(t.tradeCode)}:${o.evidence}`); });
   const ins = plan.items.filter((p) => p.direction === "in"), inKeys = planEditKeys(ins);
   const planRefOf = new Map(ins.map((p, i) => [`late:${p.id}`, inKeys[i]!]));
   const keyOfAr = (eid: string) => arKey.get(eid) ?? planRefOf.get(eid)?.key ?? null;
@@ -1445,12 +1442,12 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
  *  원전표가 그 목록에 하나뿐이면 예전 열쇠 plan:원전표, 한 원전표가 여러 줄로 나뉘었으면 plan:원전표|예정일|금액(같은 것이 또 있으면 |2…).
  *  나뉜 열쇠는 목록 순서·다른 주와 무관하게 그 줄로 정해진다. alt: 원전표가 하나뿐일 때 나뉜 열쇠 — 나뉜 줄 하나가 빠져 하나만 남아도 그 줄의 고친 값을 찾는다.
  *  나뉜 줄에는 예전 열쇠를 alt 로 주지 않는다(한 줄을 고친 값이 다른 줄까지 바꾸므로). */
-export function planEditKeys(ps: { ref?: string | null; date: string; amount: number }[]): { key: string | null; alt: string | null }[] {
+export function planEditKeys(ps: { ref?: string | null; date: string; amount: number; billed?: number }[]): { key: string | null; alt: string | null }[] {
   const n = new Map<string, number>(), seen = new Map<string, number>();
   for (const p of ps) if (p.ref) n.set(p.ref, (n.get(p.ref) ?? 0) + 1);
   return ps.map((p) => {
     if (!p.ref) return { key: null, alt: null };
-    const k = `plan:${p.ref}|${p.date}|${p.amount}`, i = (seen.get(k) ?? 0) + 1;
+    const k = `plan:${p.ref}|${p.date}|${p.billed ?? p.amount}`, i = (seen.get(k) ?? 0) + 1;
     seen.set(k, i);
     const split = i > 1 ? `${k}|${i}` : k;
     return n.get(p.ref) === 1 ? { key: `plan:${p.ref}`, alt: split } : { key: split, alt: null };

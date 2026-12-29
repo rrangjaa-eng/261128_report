@@ -91,7 +91,7 @@ describe("비용 계정별: 원가·판관비에 같은 이름 계정이 있으�
   it("구분까지 같으면 계정 코드도 붙임(두 줄이 한 이름으로 보이지 않게)", () => {
     const ls = normalizeJournal([row("20260105", "81100", "기타경비", 10), row("20260105", "83100", "기타경비", 5)]).lines;
     const a = accountList(buildCostTable(ls, { year: "2026", from: 1, to: 1, secs: ["원가", "판관비"] }), "202601");
-    expect(a.map((x) => x.name)).toEqual(["기타경비(판관비 81100)", "기타경비(판관비 83100)"]);
+    expect(a.map((x) => x.name)).toEqual(["기타경비(판관비 811)", "기타경비(판관비 831)"]);
   });
 });
 

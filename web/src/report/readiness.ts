@@ -153,7 +153,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
   const pg = gapToJudge(m), gaps = gapRows(pg), g = gaps[0], tot = gapTotals(gaps), ended = gapDone(pg), waits = gapWait(pg), left = [ended ? `확인이 끝난 ${cnt(ended)}곳` : "", waits ? `계산서나 팀장 승인을 기다리는 ${cnt(waits)}곳` : ""].filter(Boolean), endedNote = left.length ? [`${left.join("과 ")}은 뺐습니다.`] : [];
   return {
     kind: "month", title: `${month(ym)} 월간 보고`, prev: pm ? `지난달(${month(pm.month)})` : "지난달", ...checksOf(m),
-    drift: (m.drift ?? []).map((d) => `${month(d.month)} 보고를 확정한 뒤 장부가 바뀌었습니다. ${d.items.map((x) => `${x.label}${josa(x.label, "이", "가")} ${eokT(x.was)}에서 ${eokT(x.now)}으로`).join(", ")} 달라졌습니다.`),
+    drift: (m.drift ?? []).map((d) => `${month(d.month)} 보고를 확정한 뒤 숫자가 바뀌었습니다. ${d.items.map((x) => `${x.label}${josa(x.label, "이", "가")} ${eokT(x.was)}에서 ${eokT(x.now)}으로`).join(", ")} 달라졌습니다.`),
     rows: withHolds([
       row("sales", "매출", "", m.monthSales.sales, pm?.sales, invNeed, [], to("month", "m-sales", big ? `inv-${big.id}` : null)),
       row("gross", "매출총이익", "", gross, pm && pmSga != null ? pm.profit + pmSga : null, costCard, [], to("month", "m-pl", costCard.length ? "cardwait" : null)),

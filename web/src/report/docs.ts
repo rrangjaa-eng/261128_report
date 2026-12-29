@@ -7,7 +7,7 @@ import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, Repo
 import { teamGrossRate } from "./model";
 import { teamGp, teamSplit } from "../calc/teamprofit";
 import { cardTradeOf } from "../calc/keys";
-import { addMonthsIso, expectedCarry, invoiceHeld, lowestDay, payDayIn, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection, spareCash } from "./derive";
+import { addMonthsIso, expectedCarry, invoiceHeld, lowestDay, payDayIn, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withBooked, withExpected, type Projection, spareCash } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
 import { day, docNo, esc, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { unescapeHtml } from "../escape";
@@ -305,10 +305,10 @@ export function fourWeekChart(m: ReportModel, pj: Projection): string {
 /** 4주 표가 끝난 뒤 7일 안에 낼 큰 세금(BIG_EVENT 이상) 한 줄(사용자 카드 2026-12-29 「한 줄 적기」). 표의 금액·잔액은 그대로. 금액은 6개월 전망의 것을 읽기만 한다. */
 function taxAfterWeeks(m: ReportModel, end: string): string {
   const to = isoAddDays(end, 7), name = (s: string) => esc(s.replace(/\s*\(.*\)$/, "").replace(/ \d{4}(Q\d|\d\d)$/, ""));
-  const xs = [...m.sixMonths.flatMap((f) => f.events).filter((e) => e.kind === "세금").map((e) => ({ ...e, open: false })),
-    ...(m.expectedAll ?? []).filter((e) => e.kind === "나감" && (e.cat === "세금" || e.cat === "법인세")).map((e) => ({ ...e, open: e.id.endsWith(":accrued") }))]
+  const xs = [...m.sixMonths.flatMap((f) => f.events).filter((e) => e.kind === "세금").map((e) => ({ ...e, basis: undefined })),
+    ...(m.expectedAll ?? []).filter((e) => e.kind === "나감" && (e.cat === "세금" || e.cat === "법인세"))]
     .filter((e) => e.date > end && e.date <= to && e.amount >= BIG_EVENT).sort((a, b) => a.date.localeCompare(b.date));
-  return xs.length ? remark(`4주 이후 ${xs.map((e) => `${md(e.date)} ${name(e.label)} ${eokT(e.amount)} 납부 예정${e.open ? "(지금까지 장부 기준)" : ""}`).join(", ")}.`) : "";
+  return xs.length ? remark(`4주 이후 ${xs.map((e) => `${md(e.date)} ${name(e.label)} ${eokT(e.amount)} 납부 예정${e.basis === "soFar" ? "(지금까지 장부 기준)" : e.basis === "rough" ? "(추정)" : ""}`).join(", ")}.`) : "";
 }
 
 /** 주간 자금수지: 전주 이월 + 입금 − 출금 = 차주 이월, 아래에 날짜별 잔액 막대(사용자 카드 2026-12-25). 숫자는 4주 잔액(Projection) 그대로. */
@@ -805,7 +805,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState, added: Added = [])
   const nyLabel = nyLast === 6 || !nyLast ? "내년 상반기" : `내년 1~${nyLast}월`;
   // 올해 달마다: 지난 달은 장부, 이번 달부터는 계획(sixMonths). 같은 달이 둘 다 있으면 장부에 든 입출금과 앞으로의 계획을 더한다(앞 달 말 + 입금 − 출금 = 그 달 말, 표 제목 「12월은 계획」·요지 「올해 말(계획)」과 같은 값).
   const planned = new Set(m.sixMonths.map((f) => f.month)), booked = new Map(m.yearMonths.filter((f) => f.month <= m.asOf.slice(0, 7)).map((f) => [f.month, f]));
-  const yearRows = [...m.yearMonths.filter((f) => !planned.has(f.month)), ...m.sixMonths.map((f) => { const b = booked.get(f.month); return b ? { ...f, in: b.in + f.in, out: b.out + f.out } : f; })].filter((f) => f.month.startsWith(y)).sort((a, b) => a.month.localeCompare(b.month));
+  const yearRows = [...m.yearMonths.filter((f) => !planned.has(f.month)), ...m.sixMonths.map((f) => { const b = booked.get(f.month); return b ? withBooked(f, b) : f; })].filter((f) => f.month.startsWith(y)).sort((a, b) => a.month.localeCompare(b.month));
   const tY = m.teams.reduce((a, t) => a + t.targetYear, 0);
   const { top, bottom } = topBottomProfit(shownProjects(m.projects));
   const first = m.yearMonths[0];

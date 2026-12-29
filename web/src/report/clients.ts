@@ -49,7 +49,7 @@ export function clientRows(x: ClientIn, id: (k: string) => string): ClientRow[] 
   for (const t of x.ap) { if (!t.balance || !tradeKey(t.tradeCode)) continue; const r = get(t); if (r) r.ap += t.balance; }
   for (const l of x.late) { const r = byCode(l.tradeCode); if (r) r.arLate += l.amount; }
   // 자금계획에만 있는 거래처(이자·세금·새 거래처 선급금 등)도 줄을 만든다: 다음에 오갈 날을 보이는 표라 빠지면 모른다.
-  for (const p of [...x.planIn].sort((a, b) => a.due.localeCompare(b.due))) { const r = p.key.startsWith("t:") ? get({ tradeCode: p.key.slice(2), tradeName: p.client }) : null; if (r && !r.nextIn) r.nextIn = { date: p.due, amount: p.amount }; }
+  for (const p of [...x.planIn].sort((a, b) => a.due.localeCompare(b.due))) { const r = p.key.startsWith("t:") ? get({ tradeCode: p.key.slice(2), tradeName: p.client }) : null; if (!r) continue; if (!r.nextIn) r.nextIn = { date: p.due, amount: p.amount }; else if (r.nextIn.date === p.due) r.nextIn.amount += p.amount; }   // 같은 날 여러 건은 합계
   for (const { tradeCode, tradeName, ...o } of [...x.planOut].sort((a, b) => a.date.localeCompare(b.date))) { if (tradeKey(tradeCode)) get({ tradeCode, tradeName })?.outs.push(o); }
   for (const h of x.habits) { const r = byCode(h.tradeCode); if (r) r.avgDays = Math.round(h.avgDays); }
   for (const r of m.values()) r.projects = r.projects.filter((p) => p.sales || p.purchases);   // 매출과 취소가 상쇄된 프로젝트

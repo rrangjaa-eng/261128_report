@@ -9,7 +9,7 @@ import { inAny, SALARY } from "../calc/accounts";
 import { plRows, profitRatio } from "../calc/profit";
 import { teamRemain, teamYearEnd } from "../calc/outlook";
 import type { JournalLine } from "../calc/journal";
-import { isTeam, sgaKind, teamGp, teamProfit } from "../calc/teamprofit";
+import { isTeam, sgaKind, teamGp, teamProfit, teamSplit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
 import { cnt, pctT, wonT } from "../calc/money";
 import { staffPayOf } from "./headcount";
@@ -27,9 +27,12 @@ export interface TeamPlan {
   hires: number; hireMonth: number;
   monthly: { revenue: number; gp: number }[];
 }
-/** 팀을 모르는 매출·원가(부서가 여럿이거나 없는 프로젝트의 남은 몫, 부서 없는 장부 줄). 팀에는 안 넣고 회사 금액에는 넣어,
- *  올해 예상이 회사 연말 전망(법인세 예상)과 같게 한다. 성장률은 회사 것, 총이익률은 팀 전체의 올해 것. 매출이 없으면 총이익은 올해 금액 그대로. */
-export interface NoTeamPlan { projects: number; actualRevenue: number; baseRevenue: number; baseGp: number; rate: number; revenue: number; gp: number; monthly: { revenue: number; gp: number }[] }
+/** 팀 표에서 팀이 아닌 몫을 모은 줄의 이름(예산·비교·서류가 함께 쓴다). */
+export const NO_TEAM = "팀을 모르거나 매출 없는 부서";
+/** 팀이 아닌 몫(부서가 여럿이거나 없는 프로젝트의 남은 몫, 부서 없는 장부 줄). 팀에는 안 넣고 회사 금액에는 넣어,
+ *  올해 예상이 회사 연말 전망(법인세 예상)과 같게 한다. 남은 매출이 있는 프로젝트만 회사 성장률과 총이익률(팀 전체 → 그 프로젝트들 → 모름)로 추정하고,
+ *  부서 없는 장부 금액과 매출 없는 프로젝트의 원가는 올해 금액 그대로 둔다(비율에 묻혀 사라지지 않게). */
+export interface NoTeamPlan { projects: number; actualRevenue: number; baseRevenue: number; baseGp: number; rate: number; rateFrom: "팀 전체" | "올해 실적" | "모름"; revenue: number; gp: number; monthly: { revenue: number; gp: number }[] }
 export interface PlanMonth { month: number; revenue: number; gp: number; salary: number; other: number; profit: number }
 export interface BudgetPlan {
   /** 예산 해(올해 + 1). */
@@ -131,16 +134,21 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   }
   if (!teams.length) missing.push("올해 매출이 있는 부서가 없습니다.");
   const left = rm.projects.filter((p) => (p.revenue || p.cost) && !teams.some((t) => t.code === i.teamOf?.(p.code)));
-  const loose = tp.depts.filter((d) => !isTeam(d)), leftSum = teamRemain(left, () => true), looseRev = loose.reduce((n, d) => n + d.revenue, 0);
-  // 팀이 아닌 부서의 프로젝트 코드 붙은 판관비는 위에서 급여·기타로 셌다(sgaKind) → 여기서는 매출 − 원가만.
-  const noEnd = teamYearEnd({ revenue: looseRev, gp: looseRev - loose.reduce((n, d) => n + d.cost, 0) }, leftSum);
+  const loose = tp.depts.filter((d) => !isTeam(d)), leftSum = teamRemain(left, () => true);
+  // 팀이 아닌 부서의 프로젝트 코드 붙은 판관비는 위에서 급여·기타로 셌다(teamSplit·sgaKind 한 규칙).
+  const booked = { revenue: loose.reduce((n, d) => n + d.revenue, 0), gp: loose.reduce((n, d) => n + teamSplit(d, false).gp, 0) };
+  const noEnd = teamYearEnd(booked, leftSum);
   const teamBase = { revenue: teams.reduce((n, t) => n + t.baseRevenue, 0), gp: teams.reduce((n, t) => n + t.baseGp, 0) };
   let noTeam: NoTeamPlan | null = null;
   if (Math.abs(noEnd.revenue) >= 1 || Math.abs(noEnd.gp) >= 1) {
-    const rate = profitRatio(teamBase.revenue, teamBase.gp) ?? 0, revenue = Math.round(noEnd.revenue * (1 + (growthAll ?? 0) / 100)), year = noEnd.revenue ? revenue * rate : noEnd.gp;
+    const sold = teamYearEnd({ revenue: 0, gp: 0 }, teamRemain(left.filter((p) => p.revenue > 0), () => true));   // 남은 매출이 있는 프로젝트. 나머지는 올해 금액 그대로
+    const all = profitRatio(teamBase.revenue, teamBase.gp), own = profitRatio(sold.revenue, sold.gp), rate = all ?? own ?? 0;
+    const grown = sold.revenue * (1 + (growthAll ?? 0) / 100), revenue = Math.round(noEnd.revenue - sold.revenue + grown), year = noEnd.gp - sold.gp + grown * rate;
     const monthly = weights.map((w) => ({ revenue: Math.round(revenue * w), gp: Math.round(year * w) }));
-    noTeam = { projects: left.length, actualRevenue: looseRev, baseRevenue: noEnd.revenue, baseGp: noEnd.gp, rate, revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), monthly };
-    if (left.length) missing.push(`팀을 모르는 프로젝트 ${cnt(left.length)}곳(장부 부서가 없거나 올해 매출 없는 부서)의 남은 매출과 원가는 「팀을 모름」 줄로 따로 넣었습니다.`);
+    noTeam = { projects: left.length, actualRevenue: booked.revenue, baseRevenue: noEnd.revenue, baseGp: noEnd.gp, rate, rateFrom: all !== null ? "팀 전체" : own !== null ? "올해 실적" : "모름", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), monthly };
+    if (left.length) missing.push(`팀을 모르는 프로젝트 ${cnt(left.length)}곳(장부 부서가 없거나 올해 매출 없는 부서)의 남은 매출과 원가는 「${NO_TEAM}」 줄로 따로 넣었습니다.`);
+    if (Math.abs(booked.revenue) >= 1 || Math.abs(booked.gp) >= 1) missing.push(`부서가 없는 장부 원가와 매출 없는 부서의 원가(매출 ${wonT(booked.revenue)}, 총이익 ${wonT(booked.gp)})는 「${NO_TEAM}」 줄에 올해 금액 그대로 넣었습니다.`);
+    if (sold.revenue && noTeam.rateFrom === "모름") missing.push(`「${NO_TEAM}」 줄은 올해 총이익률을 알 수 없는 상태(원가가 아직 없음)라 프로젝트 매출의 총이익을 0원으로 셌습니다.`);
   }
   const parts = noTeam ? [...teams, noTeam] : teams;
   if (noRate) missing.push(`올해 총이익률을 알 수 없는 팀 ${cnt(noRate)}곳(장부 원가가 아직 없음)은 총이익 예산을 0원으로 셌습니다. 팀 목표 수익률을 넣으면 그 값을 씁니다.`);
@@ -166,7 +174,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     !!known.length && ["월별 매출", "올해 월별 매출 비중으로 나눔", closed < 12 ? `남은 ${cnt(12 - closed)}달은 실적 달 평균만큼` : ""],
     ["팀 매출 예산", "올해 연말 전망 매출 × (1 + 팀 성장률)", "팀 성장률이 비면 회사 성장률"],
     ["팀 총이익", "매출 × 총이익률", "본인 확인표에 반영한 팀 목표 수익률, 없으면 올해 연말 전망 총이익률"],
-    !!noTeam && ["팀을 모르는 매출·원가", "내년은 회사 성장률과 팀 전체의 올해 총이익률", `올해 매출 ${wonT(noTeam.baseRevenue)}, 총이익 ${wonT(noTeam.baseGp)}`],
+    !!noTeam && [NO_TEAM, `프로젝트의 남은 매출은 회사 성장률과 ${noTeam.rateFrom === "올해 실적" ? "그 프로젝트들의" : "팀 전체의"} 올해 총이익률로, 부서 없는 장부 금액은 올해 그대로`, `올해 매출 ${wonT(noTeam.baseRevenue)}, 총이익 ${wonT(noTeam.baseGp)}`],
     ["올해 연말 전망 총이익률", "(매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출"],
     ["올해 급여·상여·퇴직급여", salary, "계정 801~806. 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외"],
     ["+ 급여의 남은 달 몫", remSalary],
@@ -216,7 +224,7 @@ export interface BudgetCompare {
   company: CompareRow[];
   /** 달마다 매출·영업이익. */
   monthly: { month: number; revenue: CompareRow; profit: CompareRow }[];
-  /** 팀별 누계 매출·팀 총이익. 확정 뒤 새로 생긴 부서는 예산 0. */
+  /** 팀별 누계 매출·팀 총이익. 확정 뒤 새로 생긴 부서는 예산 0. 회사 합계에서 팀 합을 뺀 몫이 있으면 맨 끝에 NO_TEAM 줄(예산·실적 모두) → 줄을 더하면 회사 합계. */
   teams: { code: string; name: string; revenue: CompareRow; gp: CompareRow }[];
 }
 const row = (label: string, budget: number, actual: number): CompareRow => ({ label, budget, actual, diff: actual - budget, ratio: budget ? actual / budget : null });
@@ -246,14 +254,18 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
   const tp = teamProfit(lines, `${c.year}0101`, basis);
   const codes = new Map<string, string>(c.teams.map((t) => [t.code, t.name]));
   for (const d of tp.depts) if (isTeam(d) && !codes.has(d.code)) codes.set(d.code, d.name);
+  const teams = [...codes].map(([code, name]) => {
+    const b = c.teams.find((t) => t.code === code)?.monthly.slice(0, upto) ?? [], d = tp.depts.find((x) => x.code === code);
+    // 프로젝트 코드 붙은 판관비는 위 회사 실적과 같이 예산에 있는 팀만 총이익에서 뺀다(teamSplit).
+    return { code, name, revenue: row("매출", b.reduce((n, x) => n + x.revenue, 0), d?.revenue ?? 0), gp: row("팀 총이익", b.reduce((n, x) => n + x.gp, 0), d ? teamSplit(d, budgetTeams.has(code)).gp : 0) };
+  });
+  const rest = (k: "revenue" | "gp", label: string) => row(label, sb(k) - teams.reduce((n, t) => n + t[k].budget, 0), sa(k) - teams.reduce((n, t) => n + t[k].actual, 0));
+  const none = { code: "none", name: NO_TEAM, revenue: rest("revenue", "매출"), gp: rest("gp", "팀 총이익") };
+  if ([none.revenue, none.gp].some((r) => Math.abs(r.budget) >= 1 || Math.abs(r.actual) >= 1)) teams.push(none);
   return {
-    year: c.year, at: c.at, uptoMonth: upto,
+    year: c.year, at: c.at, uptoMonth: upto, teams,
     company: [row("매출", sb("revenue"), sa("revenue")), row("팀 총이익", sb("gp"), sa("gp")), row("급여", sb("salary"), sa("salary")),
       row("기타 판관비", sb("other"), sa("other")), row("영업이익", sb("profit"), Ac.reduce((n, a) => n + profitOf(a), 0))],
     monthly: B.map((m, k) => ({ month: m.month, revenue: row("매출", m.revenue, Ac[k]!.revenue), profit: row("영업이익", m.profit, profitOf(Ac[k]!)) })),
-    teams: [...codes].map(([code, name]) => {
-      const b = c.teams.find((t) => t.code === code)?.monthly.slice(0, upto) ?? [], d = tp.depts.find((x) => x.code === code);
-      return { code, name, revenue: row("매출", b.reduce((n, x) => n + x.revenue, 0), d?.revenue ?? 0), gp: row("팀 총이익", b.reduce((n, x) => n + x.gp, 0), d ? teamGp(d) : 0) };
-    }),
   };
 }

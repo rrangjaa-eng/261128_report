@@ -70,6 +70,8 @@ export interface CashEvent {
   dateAssumed?: boolean;
   /** 추정 종류(보고서 붙임의 묶음 이름). 자금계획 줄에는 없다. */
   cat?: string;
+  /** 세금 예상의 근거: soFar = 지금까지 넣은 전표로 쌓인 금액, rough = 앞선 실제로 어림. */
+  basis?: "soFar" | "rough";
   /** 이 금액·날짜를 어떻게 냈는지: 계산식·쓴 자료·기간·숫자(사용자 지시 2026-11-30: 추정은 계산 방법을 다 볼 수 있게). */
   how?: How;
   /** 이 예상이 나온 프로젝트(남은 예산). 근거를 프로젝트별로 묶고 이름을 보일 때 id·label 글자를 풀지 않고 이것을 쓴다. */
@@ -580,7 +582,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     id: i.id, date: i.due, direction: "out", amount: i.amount!, source: "tax", label: nameOf(i), ...(i.how ? { how: i.how } : {}),
   }));
   const expected: CashEvent[] = items.filter((i) => i.status === "unknown" && (i.estimate ?? i.accrued) !== undefined).map((i) => ({
-    id: `${i.id}:accrued`, date: i.due, direction: "out", amount: (i.estimate ?? i.accrued)!, source: "tax", label: `${nameOf(i)} (${i.estimate !== undefined ? "어림, 직전 달 실제 기준" : "기간 중, 지금까지 쌓인 금액"})`, cat: "세금", ...(i.how ? { how: i.how } : {}),
+    id: `${i.id}:accrued`, date: i.due, direction: "out", amount: (i.estimate ?? i.accrued)!, source: "tax", label: `${nameOf(i)} (${i.estimate !== undefined ? "어림, 직전 달 실제 기준" : "기간 중, 지금까지 쌓인 금액"})`, cat: "세금", basis: i.estimate !== undefined ? "rough" : "soFar", ...(i.how ? { how: i.how } : {}),
   }));
   return { items, events, expected };
 }

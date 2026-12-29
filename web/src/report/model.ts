@@ -66,7 +66,7 @@ export interface SettledFlow { key: string; label?: string; date: string; kind: 
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 /** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
-export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: How; /** 이 예상이 나온 프로젝트(남은 예산, calc/cashflow CashEvent.project) */ project?: { code: string; name: string } }
+export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; basis?: "soFar" | "rough"; how?: How; /** 이 예상이 나온 프로젝트(남은 예산, calc/cashflow CashEvent.project) */ project?: { code: string; name: string } }
 
 /** 6개월 전망 잔액에 넣은 입출금 한 건(자금계획 줄·대출 만기·세금). key = 거래처코드(t:) · 자금항목(item:) · 대출·세금 id. */
 export interface ForecastLine { date: string; kind: "들어옴" | "나감"; source: "자금계획" | "대출 상환" | "세금" | "그 밖"; key: string; label: string; amount: Won }
@@ -280,7 +280,7 @@ export interface ReportModel {
    *  달 말일 = 월말 잔액(end), 추정 말일 = withExpected 의 endExp. 월간 보고의 잔액 흐름·「3개월 최저 잔액」이 함께 쓴다(사용자 카드 2026-12-25). */
   cashDays: CashDay[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number; /** 그때 프로젝트마다의 이익 차이(id → 금액, 2026-12-25 부터 남김) */ gaps?: Record<string, Won> } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; /** 통장 잔액을 모르면 null */ end: Won | null; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number; /** 그때 프로젝트마다의 이익 차이(id → 금액, 2026-12-25 부터 남김) */ gaps?: Record<string, Won> } | null;
   /** 확정한 월간 보고에 적힌 숫자가 지금 장부와 다른 것(화면 확인표에만). 보고 달마다. 없으면 싣지 않는다. */
   drift?: { month: string; items: { label: string; was: Won; now: Won }[] }[];
   teams: Team[];

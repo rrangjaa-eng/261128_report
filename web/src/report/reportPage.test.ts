@@ -48,17 +48,28 @@ describe("대표 보고: 지난달은 자료 계산값이 기본", () => {
 describe("낸 월간 보고와 달라진 숫자(2026-12-29 문제 분석 5-2)", () => {
   const E = 100_000_000;
   const now = () => { const m = makeSample(); m.prevMonth = { month: "2026-10", in: 3 * E, out: 2 * E, sales: 5 * E, profit: 0.97 * E, end: 8 * E, overdue: null }; return m; };
+  const sent = (...ks: string[]) => ({ month: Object.fromEntries(ks.map((k) => [k, { html: "", at: "", asOf: "", confirmed: true }])) });
+  const hist = (m: Parameters<typeof withHistory>[0], x: History, ...ks: string[]) => withHistory(m, x, {}, undefined, sent(...ks));
   const h = (o: object, months: History["months"] = {}): History => ({ weeks: {}, months: { "2026-10": { ...now().prevMonth!, ...o }, ...months } });
   it("지난달 보고에 적은 숫자가 지금 장부와 다르면 그 칸과 두 금액을 남긴다", () => {
-    expect(withHistory(now(), h({ profit: E })).drift).toEqual([{ month: "2026-10", items: [{ label: "영업이익", was: E, now: 0.97 * E }] }]);
+    expect(hist(now(), h({ profit: E }), "2026-10").drift).toEqual([{ month: "2026-10", items: [{ label: "영업이익", was: E, now: 0.97 * E }] }]);
   });
   it("보고서에 찍히는 금액이 그대로면(원 단위 차이) 달라졌다고 하지 않는다. 기록이 없는 달도 마찬가지", () => {
-    expect(withHistory(now(), h({ profit: 0.97 * E + 3 })).drift).toBeUndefined();
-    expect(withHistory(now(), { weeks: {}, months: {} }).drift).toBeUndefined();
+    expect(hist(now(), h({ profit: 0.97 * E + 3 }), "2026-10").drift).toBeUndefined();
+    expect(hist(now(), { weeks: {}, months: {} }, "2026-10").drift).toBeUndefined();
+  });
+  it("인쇄만 해 보고 확정하지 않은 달은 견주지 않는다", () => {
+    expect(withHistory(now(), h({ profit: E })).drift).toBeUndefined();
+    expect(withHistory(now(), h({ profit: E }), {}, undefined, { month: { "2026-10": { html: "", at: "", asOf: "" } } }).drift).toBeUndefined();
+  });
+  it("통장 잔액을 모르고 센 달은 잔액을 남기지 않아 0원에서 바뀐 것처럼 말하지 않는다", () => {
+    const m = now(); m.fourWeeks.noBalance = true;
+    expect(monthSnap(m).end).toBeNull();
+    expect(hist(now(), h({ end: null }), "2026-10").drift).toBeUndefined();
   });
   it("이미 확정한 이번 보고 달도 견준다", () => {
     const m = now(), s = monthSnap(m);
-    expect(withHistory(m, h({}, { [s.month]: { ...s, sales: s.sales + E } })).drift).toEqual([{ month: s.month, items: [{ label: "매출", was: s.sales + E, now: s.sales }] }]);
+    expect(hist(m, h({}, { [s.month]: { ...s, sales: s.sales + E } }), s.month).drift).toEqual([{ month: s.month, items: [{ label: "매출", was: s.sales + E, now: s.sales }] }]);
   });
 });
 

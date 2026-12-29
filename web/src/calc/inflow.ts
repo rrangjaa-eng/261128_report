@@ -15,6 +15,7 @@ import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
 import { addDays, daysBetween, weekdayOf, mdSlash as md, mdKo } from "./util";
 import { payDayFrom, payFriday } from "./bizday";
+import { openingGaps } from "./openingtrade";
 import { linkPlanToJournal, planOrigin, tradeKey, voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 import { howRows } from "./how";
@@ -52,12 +53,14 @@ export function planSettlement(plan: PlanItem[], book: Book, asOf: string): Plan
   const { lines, openingRows, prevLines } = book;
   const done = new Set<string>(), judged = new Set<string>(), partly = new Map<string, number>();
   if (!openingRows) return { done, judged, left: partly };
-  const pay = payables(lines, openingRows, asOf);
   const bal = {
-    out: new Map(pay.trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
+    out: new Map(payables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
     in: new Map(receivables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
   };
   const ok: Record<"in" | "out", readonly CodeSet[]> = { out: TRADE_PAYABLES, in: ["receivable"] };
+  // 올해 초 거래처별 잔액을 모르면(초기이월이 거래처별로 안 나뉘었거나 아직 이월 전) 잔액 0은 「끝남」이 아니라 「모름」이다. 입금·지급 같은 규칙.
+  const known = (dir: "in" | "out") => !openingGaps(openingRows, prevLines ?? null, (c) => inAny(c, ok[dir])).size;
+  const sure = { in: known("in"), out: known("out") };
   // 자금계획을 받은 뒤 장부에 들어온 지급·입금 금액. 한 전표에서 여러 건을 따로 냈으면 건별로 보고,
   // 새로 생긴 줄이 같은 전표·거래처에 함께 있으면 순액으로 본다(외상매입금↔미지급금으로 옮긴 전표는 지급이 아님).
   // 그 뒤 새 매입·매출을 같은 금액으로 바로 끝낸 것은 옛 계획 줄을 끝낸 것이 아니라서 뺀다(2026-12-24).
@@ -107,7 +110,7 @@ export function planSettlement(plan: PlanItem[], book: Book, asOf: string): Plan
     }
     for (const p of ps) if (done.has(p.id)) judged.add(p.id);
     let left = bal[dir].get(t) ?? 0;
-    if (left < 0 && pay.unknownOpening) continue;   // 초기이월 중 거래처를 모르는 몫이 있어 이 거래처 잔액을 모른다(미지급만 음수가 나온다)
+    if (!sure[dir]) continue;   // 그대로 둔다(위 paidExact 로 찾은 것만 끝난 것)
     for (const p of ps) judged.add(p.id);
     for (const p of byDate.reverse()) {
       if (done.has(p.id)) continue;
@@ -170,6 +173,8 @@ const MIN_HABIT = 2;
 /** 미수 한 줄(거래처의 i번째 남은 매출)의 이름. inPlan·stale·events 가 이 이름을 쓴다. */
 export const arId = (tradeCode: string, i: number) => `ar:${tradeCode}:${i}`;
 export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string; done?: Set<string>; habits?: InflowHabits }): {
+  /** 미수 → 자금계획에 잡힌 입금 예정일. 그 미수를 다 받는 계획이 아직 안 지난 날로 있을 때만. */
+  planned: Map<string, string>;
   events: ExpectedIn[]; inPlan: { id: string; planId: string }[]; notInPlan: string[]; mismatch: InflowMismatch[];
   ambiguous: { planId: string; ids: string[] }[];
   /** 날짜를 짐작한(자금계획에 없는) 미수 금액 합. */
@@ -227,6 +232,20 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     else if (cands.length > 1) { used.add(x.p.id); cands.forEach((o) => done.add(o.id)); ambiguous.push({ planId: x.p.id, ids: cands.map((o) => o.id) }); }
   }
 
+  // 짝이 정해진 미수는 그 계획의 날, 나머지는 거래처마다 남은 계획(예정일 순)으로 이른 미수부터 채운다(나눠 받기·한 번에 받기).
+  const planned = new Map<string, string>(), dateOf = new Map(planIn.map((x) => [x.p.id, x.p.date])), paired = new Set(inPlan.map((x) => x.planId));
+  for (const x of inPlan) if (dateOf.get(x.planId)! >= asOf) planned.set(x.id, dateOf.get(x.planId)!);
+  const spare = new Map<string, { date: string; left: number }[]>();
+  for (const x of planIn) if (x.key && !paired.has(x.p.id) && !inp.done?.has(x.p.id)) (spare.get(x.key) ?? spare.set(x.key, []).get(x.key)!).push({ date: x.p.date, left: x.p.amount });
+  for (const ps of spare.values()) ps.sort((a, b) => a.date.localeCompare(b.date));
+  const matched = new Set(inPlan.map((x) => x.id));
+  for (const o of opens) {
+    const ps = matched.has(o.id) ? undefined : spare.get(o.key);
+    let need = o.amount, first = "", last = "";
+    while (ps?.length && need > 0.5) { const p = ps[0]!, use = Math.min(p.left, need); first ||= p.date; last = p.date; need -= use; p.left -= use; if (p.left <= 0.5) ps.shift(); }
+    if (last && need <= 0.5 && first >= asOf) planned.set(o.id, last);
+  }
+
   const byTrade = new Map<string, InflowMismatch>();
   for (const o of opens) {
     if (done.has(o.id)) continue;
@@ -249,5 +268,5 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     events.push(ev);
   }
   const assumedTotal = events.filter((e) => e.source === "receivable").reduce((a, e) => a + e.amount, 0);
-  return { events, inPlan, notInPlan, mismatch, ambiguous, assumedTotal, undated, stale };
+  return { planned, events, inPlan, notInPlan, mismatch, ambiguous, assumedTotal, undated, stale };
 }

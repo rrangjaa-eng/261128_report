@@ -156,7 +156,7 @@ describe("월간 보고 확인표", () => {
   });
   it("낸 보고와 달라진 숫자는 표 아래 한 줄로 적고, 확인할 것 수에는 넣지 않는다. 대표 보고 종이에는 없다", () => {
     const m = makeSample(), n = needCount(monthCheck(m, tax)); m.drift = [{ month: "2026-10", items: [{ label: "영업이익", was: 100_000_000, now: 97_000_000 }] }];
-    const c = monthCheck(m, tax), said = "10월 보고를 확정한 뒤 장부가 바뀌었습니다. 영업이익이 1억원에서 9,700만원으로 달라졌습니다.";
+    const c = monthCheck(m, tax), said = "10월 보고를 확정한 뒤 숫자가 바뀌었습니다. 영업이익이 1억원에서 9,700만원으로 달라졌습니다.";
     expect(needCount(c)).toBe(n);
     for (const side of [true, false]) expect(text(renderCheck(c, { other: 0, side }))).toContain(said);
     expect(text(renderCheck(monthCheck(makeSample(), tax), { other: 0 }))).not.toContain("확정한 뒤");

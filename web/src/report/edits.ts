@@ -9,19 +9,23 @@ import { payGroups } from "./derive";
 import { esc } from "./format";
 import { mdKo } from "../calc/util";
 import { tradeKey } from "../calc/keys";
+import { isoM, reportMonthOf } from "./fromCalcUtil";
 
 export type EditKind = "pay" | "payg" | "req" | "ar" | "inv" | "proj";
 export type Val = string | number | boolean | null;
-export interface Edit { kind: EditKind; key: string; field: string; value: Val; /** 고칠 때의 원자료 값 */ orig: Val; at: string; /** 고칠 때의 줄 이름. 줄이 자료에서 빠져도 무엇을 고쳤는지 보이게(열쇠는 사람이 읽는 글이 아님). 2026-12-27 전에 고친 것에는 없다. */ label?: string; /** 「이번 보고에서 빼기」를 누른 보고: 그 지급 주(금요일)와 그 월간 보고 달. 이 보고에서만 뺀다(2026-12-29). 없으면 기간을 남기기 전에 뺀 것이라 그대로 쓴다. */ period?: { week: string; month: string } }
+export interface Edit { kind: EditKind; key: string; field: string; value: Val; /** 고칠 때의 원자료 값 */ orig: Val; at: string; /** 고칠 때의 줄 이름. 줄이 자료에서 빠져도 무엇을 고쳤는지 보이게(열쇠는 사람이 읽는 글이 아님). 2026-12-27 전에 고친 것에는 없다. */ label?: string; /** 「이번 보고에서 빼기」의 보고 기간: 주간 = 지급 주 금요일(YYYY-MM-DD), 월간·연간·팀장 = 보고 달(YYYY-MM). 그 보고에서만 뺀다(2026-12-29). 없으면 기간을 남기기 전에 뺀 것이라 늘 쓴다. */ period?: string }
 export type Edits = Record<string, Edit>;
 export const EDITS_KEY = "reportEdits";
 
 /** 어느 보고를 그리는지. 주간은 지급 주, 나머지는 월간 보고 달로 「이번 보고」를 가른다. */
 export type EditDoc = "week" | "month" | "year" | "team";
-/** 지난 보고에서만 뺀 것이면 true(이 보고에는 쓰지 않는다). */
-const pastDrop = (m: ReportModel, e: Edit, doc: EditDoc) => e.field === "drop" && !!e.period && (doc === "week" ? e.period.week !== m.fourWeeks.payDate : e.period.month !== m.lastMonth.month);
+/** 이 자료로 그리는 보고의 기간. 월간 보고 달은 모델의 지난달 칸이 아니라 기준일에서 읽는다(월말이 기준일이면 모델마다 지난달 칸이 다르다). */
+const periodOf = (m: ReportModel, doc: EditDoc) => (doc === "week" ? m.fourWeeks.payDate : isoM(reportMonthOf(m.asOf.replace(/-/g, ""))));
+/** 다른 보고 기간에서만 뺀 것이면 true(이 보고에는 쓰지 않는다). */
+const pastDrop = (m: ReportModel, e: Edit, doc: EditDoc) => !!e.period && e.period !== periodOf(m, doc);
 
-export const editId = (kind: EditKind, key: string, field: string) => `${kind}|${key}|${field}`;
+/** 고친 값 한 칸의 자리. 「이번 보고에서 빼기」는 기간마다 따로 남긴다: 다음 보고에서 또 빼도 앞 보고의 것이 남는다. */
+export const editId = (kind: EditKind, key: string, field: string, period?: string) => `${kind}|${key}|${field}${period ? `|${period}` : ""}`;
 
 export type FieldType = "text" | "won" | "date" | "bool" | "project" | "team";
 export interface FieldDef { field: string; label: string; type: FieldType }
@@ -132,6 +136,7 @@ export const liveEdits = (st: EditStatus[]) => st.filter((x) => x.state !== "자
  *  other: 고를 수 있는 다른 지급 주의 모델. 여기 없어도 거기 있는 줄은 빠진 것이 아니라 그 주 보고의 것이므로 넣지 않는다(없는 줄이 있을 때만 부른다). */
 export function editStatus(m: ReportModel, edits: Edits, other?: () => ReportModel | null, doc: EditDoc = "week"): EditStatus[] {
   return Object.entries(edits).flatMap(([id, e]): EditStatus[] => {
+    if (e.period && e.period.length !== periodOf(m, doc).length) return [];   // 주간에서는 월간 몫, 월간에서는 주간 몫을 보이지 않는다
     const r = rowOf(m, e.kind, e.key), o = r ? null : other?.();
     if (o && rowOf(o, e.kind, e.key)) return [];
     if (!r) return [{ id, edit: e, label: goneName(m, e), key: e.key, now: null, state: "자료에 없음" }];
@@ -220,16 +225,29 @@ export function applyEdits(m: ReportModel, edits: Edits, doc: EditDoc = "week"):
   return { ...m, payouts, unplannedRequests, overdue, monthSales: { ...m.monthSales, invoicesDue }, projects, edited, groupLabels };
 }
 
-/** 한 줄의 고친 값을 바꾼다. 원자료와 같은 값으로 바꾸면 고친 것에서 뺀다(되돌리기). 이미 그렇게 고쳐 둔 칸은 고친 때도 그대로 둔다(손대지 않은 칸이 새로 고친 것이 되지 않게). */
+/** 고친 것 하나를 되돌린다. 지금 보고에서 뺀 것이면 그때 함께 남긴 짝(주간 몫·월간 몫)도 지금 보고 기간인 것만 함께 지운다. 다른 기간의 보고에서 뺀 것은 남긴다. */
+export function undoEdit(m: ReportModel, edits: Edits, id: string, doc: EditDoc = "week"): Edits {
+  const e = edits[id], now = [periodOf(m, "week"), periodOf(m, "month")];
+  const pair = e?.period && !pastDrop(m, e, doc) ? (x: Edit) => x.kind === e.kind && x.key === e.key && x.field === e.field && x.at === e.at && !!x.period && now.includes(x.period) : () => false;
+  return Object.fromEntries(Object.entries(edits).filter(([k, x]) => k !== id && !pair(x)));
+}
+/** 「원래대로」: 한 줄에서 지금 보고에 쓰는 고친 값을 모두 되돌린다. */
+export const resetRow = (m: ReportModel, edits: Edits, kind: EditKind, key: string, doc: EditDoc = "week"): Edits =>
+  Object.entries(edits).filter(([, x]) => x.kind === kind && x.key === key && !pastDrop(m, x, doc)).reduce((out, [id]) => undoEdit(m, out, id, doc), edits);
+
+/** 한 줄의 고친 값을 바꾼다. 원자료와 같은 값으로 바꾸면 고친 것에서 뺀다(되돌리기). 이미 그렇게 고쳐 둔 칸은 고친 때도 그대로 둔다(손대지 않은 칸이 새로 고친 것이 되지 않게).
+ *  「이번 보고에서 빼기」는 이번 주간 몫과 이번 월간 몫으로 남긴다(한 번 빼면 이번 주 보고와 그 달 보고에서 함께 빠진다). */
 export function setRow(m: ReportModel, edits: Edits, kind: EditKind, key: string, values: Record<string, Val>, now: Date, doc: EditDoc = "week"): Edits {
   const r = rowOf(m, kind, key);
-  const out = { ...edits };
+  let out = { ...edits };
   for (const [field, value] of Object.entries(values)) {
-    const id = editId(kind, key, field);
-    const orig = r?.values[field] ?? out[id]?.orig ?? null;
-    const period = field === "drop" ? { week: m.fourWeeks.payDate, month: m.lastMonth.month } : undefined, was = out[id], past = !!was && pastDrop(m, was, doc);
-    if (value === orig) { if (!past) delete out[id]; }   // 지난 보고에서만 뺀 것은 다른 보고(예: 아직 낼 월간)에서 쓰고 있을 수 있어 남긴다
-    else if (was?.value !== value || was?.orig !== orig || past) out[id] = { kind, key, field, value, orig, at: now.toISOString(), ...(r?.label ? { label: r.label } : {}), ...(period ? { period } : {}) };
+    const was = Object.entries(out).find(([, e]) => e.kind === kind && e.key === key && e.field === field && !pastDrop(m, e, doc));
+    const orig = r?.values[field] ?? was?.[1].orig ?? null;
+    if (value === orig) { if (was) out = undoEdit(m, out, was[0], doc); continue; }
+    if (was?.[1].value === value && was[1].orig === orig) continue;
+    const e: Edit = { kind, key, field, value, orig, at: now.toISOString(), ...(r?.label ? { label: r.label } : {}) };
+    if (field !== "drop") out[editId(kind, key, field)] = e;
+    else for (const period of [periodOf(m, "week"), periodOf(m, "month")]) out[editId(kind, key, field, period)] ??= { ...e, period };
   }
   return out;
 }
@@ -237,13 +255,12 @@ export function setRow(m: ReportModel, edits: Edits, kind: EditKind, key: string
 /** 저장된 값이 고친 값 모양인지(손상·옛 모양이면 버린다). */
 export function readEdits(v: unknown): Edits {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
-  const per = (p: unknown): { period?: Edit["period"] } => { const x = p as Edit["period"] | null; return x && typeof x === "object" && typeof x.week === "string" && typeof x.month === "string" ? { period: { week: x.week, month: x.month } } : {}; };
   const ok = (x: unknown) => x === null || ["string", "number", "boolean"].includes(typeof x);
   const out: Edits = {};
   for (const [id, e] of Object.entries(v as Record<string, unknown>)) {
     const x = e as Partial<Edit>;
     if (x && typeof x === "object" && typeof x.kind === "string" && x.kind in FIELDS && typeof x.key === "string" && typeof x.field === "string" && ok(x.value) && ok(x.orig))
-      out[id] = { kind: x.kind as EditKind, key: x.key, field: x.field, value: x.value as Val, orig: x.orig as Val, at: typeof x.at === "string" ? x.at : "", ...(typeof x.label === "string" && x.label ? { label: x.label } : {}), ...per(x.period) };
+      out[id] = { kind: x.kind as EditKind, key: x.key, field: x.field, value: x.value as Val, orig: x.orig as Val, at: typeof x.at === "string" ? x.at : "", ...(typeof x.label === "string" && x.label ? { label: x.label } : {}), ...(typeof x.period === "string" && x.period ? { period: x.period } : {}) };
   }
   return out;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JournalLine } from "../calc/journal";
 import { misadds } from "../calc/how";
-import { budgetPlan, compareBudget, confirmBudget, readBudgetStore, teamId } from "./teambudget";
+import { budgetPlan, compareBudget, confirmBudget, NO_TEAM, readBudgetStore, teamId } from "./teambudget";
 
 // 손자료(실제 금액 아님). 계정: 401 매출 · 451 원가 · 802 직원급여 · 812 판관비.
 const L = (date: string, account: string, debit: number, credit: number, dept: string, x: Partial<JournalLine> = {}): JournalLine =>
@@ -55,7 +55,8 @@ describe("내년 예산 — 팀별", () => {
     expect(p.teams.map((t) => t.baseRevenue)).toEqual([9000, 3000]);
     // 매출 = 장부 9000 + 남은 3500, 영업이익 = 매출 − 원가(6000+30+1900) − 판관비(2100+900)
     expect(p.base).toMatchObject({ revenue: 12500, gp: 3970, profit: 3970 - 1920 - 480 });
-    expect(p.noTeam).toMatchObject({ projects: 1, baseRevenue: 500, baseGp: 370, revenue: 550, rate: 0.3 });   // 총이익률은 팀 전체 3600 ÷ 12000
+    expect(p.noTeam).toMatchObject({ projects: 1, baseRevenue: 500, baseGp: 370, revenue: 550, rate: 0.3, rateFrom: "팀 전체" });   // 총이익률은 팀 전체 3600 ÷ 12000
+    expect(Math.abs(p.noTeam!.gp - (550 * 0.3 - 30))).toBeLessThan(12);   // 부서 없는 장부 원가 30은 올해 금액 그대로 뺀다
     expect(Math.abs(p.total.revenue - (9900 + 3300 + 550))).toBeLessThan(12);   // 달마다 원 단위로 맞춘 끝수
     expect(p.missing.join()).toContain("팀을 모르는 프로젝트 1곳");
     const q = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, remain, teamOf });
@@ -66,6 +67,20 @@ describe("내년 예산 — 팀별", () => {
     const p = budgetPlan({ lines: [...lines, L("20260620", "45100", 120, 0, "")], baseYear: 2026, basis: "20260630", answers: {}, remain, teamOf });
     expect(p.noTeam).toMatchObject({ projects: 0, baseRevenue: 0, baseGp: -120, revenue: 0, gp: -120 });
     expect(p.total.gp).toBe(p.teams.reduce((n, t) => n + t.gp, 0) - 120);
+  });
+  it("팀을 모르는 프로젝트의 매출이 조금 있어도 부서 없는 장부 원가와 매출 없는 프로젝트의 원가는 사라지지 않는다", () => {
+    const r2 = { projects: [...remain.projects, { code: "26999", revenue: 10, cost: 5 }, { code: "26998", revenue: 0, cost: 240 }], sgaByAccount: [] };
+    const p = budgetPlan({ lines: [...lines, L("20260620", "45100", 1200, 0, "")], baseYear: 2026, basis: "20260630", answers: {}, remain: r2, teamOf });
+    expect(p.noTeam!.baseGp).toBe(5 - 1200 - 240);
+    expect(Math.abs(p.noTeam!.gp - (10 * 0.3 - 1200 - 240))).toBeLessThan(12);
+    expect(p.missing.join()).toContain("부서가 없는 장부 원가");
+  });
+  it("팀 총이익률을 모르면 팀을 모르는 프로젝트 자체의 비율로 세고, 그것도 모르면 0원으로 센다고 알린다", () => {
+    const solo = (cost: number) => budgetPlan({ lines: [L("20260620", "81200", 50, 0, "09")], baseYear: 2026, basis: "20260630", answers: {}, remain: { projects: [{ code: "26999", revenue: 1200, cost }], sgaByAccount: [] } });
+    expect(solo(900).noTeam).toMatchObject({ rate: 0.25, rateFrom: "올해 실적", gp: 300 });
+    expect(solo(0).noTeam).toMatchObject({ rate: 0, rateFrom: "모름", gp: 0 });
+    expect(solo(0).missing.join()).toContain("총이익률을 알 수 없는");
+    expect(solo(900).missing.join()).not.toContain("총이익률을 알 수 없는");
   });
   it("총이익률: 올해 연말 전망 총이익률(매출 − 원가 − 프로젝트 코드 붙은 판관비), 팀 목표 수익률이 있으면 그 값", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, targets: { [`${teamId("02")}:rate`]: 30 }, remain, teamOf });
@@ -145,6 +160,17 @@ describe("예산 확정과 실적 비교", () => {
     expect(r.teams.find((t) => t.code === "01")!.revenue).toMatchObject({ budget: 3000, actual: 6000 });
     expect(r.monthly).toHaveLength(3);
     expect(compareBudget(c, year(2026, 3), "20260331")).toBeNull();               // 다른 해 장부와는 견주지 않음
+  });
+  it("팀 합에 「팀을 모름」 줄을 더하면 예산도 실적도 회사 합계와 같다(부서 없는 전표·예산에 없던 새 팀)", () => {
+    const remain = { projects: [{ code: "26999", revenue: 1200, cost: 900 }], sgaByAccount: [] };
+    const nb = confirmBudget(budgetPlan({ lines: [...year(2026, 12), L("20261120", "45100", 360, 0, "")], baseYear: 2026, basis: "20261231", answers: {}, remain }), "20261220");
+    const ls = [...year(2027, 3), L("20270220", "45100", 70, 0, ""), L("20270220", "40100", 0, 900, "07"), L("20270220", "81200", 40, 0, "07", { projectCode: "27007" })];
+    const r = compareBudget(nb, ls, "20270331")!, add = (k: "revenue" | "gp", f: "budget" | "actual") => r.teams.reduce((n, t) => n + t[k][f], 0);
+    expect(r.teams.at(-1)!.name).toBe(NO_TEAM);
+    for (const f of ["budget", "actual"] as const) { expect(add("revenue", f)).toBe(r.company[0]![f]); expect(add("gp", f)).toBe(r.company[1]![f]); }
+    expect(r.teams.at(-1)!.gp.actual).toBe(-70);
+    expect(r.teams.at(-1)!.revenue.budget).toBeGreaterThan(0);
+    expect(compareBudget(c, year(2027, 3), "20270331")!.teams.map((t) => t.name)).not.toContain(NO_TEAM);   // 없으면 줄도 없다
   });
   it("견줄 때도 프로젝트 코드 붙은 급여는 급여가 아니라 팀 총이익 쪽(예산과 같은 기준)", () => {
     const extra = [1, 2, 3].map((m) => L(`20270${m}20`, "80200", 30, 0, "01", { projectCode: "27001", empCode: "0003" }));

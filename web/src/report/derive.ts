@@ -1,5 +1,5 @@
 // ReportModel 에서 화면이 바로 쓰는 숫자(합계·4주 잔액·수익률)를 만든다. 화면 표시용 작은 계산만.
-import type { FourWeeks, Payout, Project, ProfitPeriod, ReportModel, Won } from "./model";
+import type { FourWeeks, MonthFlow, Payout, Project, ProfitPeriod, ReportModel, Won } from "./model";
 import { lowestMonth } from "../calc/lowestMonth";
 import { isoAddDays } from "../calc/util";
 import { heldBy } from "../calc/freshness";
@@ -186,6 +186,12 @@ export function topBottomProfit(ps: Project[], n = 5): { top: Project[]; bottom:
 export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms: T[], carry: Won = 0): (T & { endExp: Won })[] {
   let acc = carry;
   return ms.map((f) => { acc += f.expIn - f.expOut; return { ...f, endExp: f.end + acc }; });
+}
+
+/** 기준일이 든 달: 장부에 든 입출금과 앞으로의 계획을 더한 한 달. 장부에 입금이 있으면 「계획 없음」이 아니다. */
+export function withBooked(plan: MonthFlow, booked: Pick<MonthFlow, "in" | "out">): MonthFlow {
+  const { noIn, ...f } = plan, x = { ...f, in: booked.in + f.in, out: booked.out + f.out };
+  return noIn && !x.in ? { ...x, noIn } : x;
 }
 
 /** "2026-12" + k달 → "2027-03" */

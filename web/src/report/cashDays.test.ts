@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { buildOwn } from "./fromCalc";
 import type { Captures } from "../localstore";
 import { makeSample } from "../mock/sample";
-import { lowestDay, planWindow, withExpected } from "./derive";
+import { lowestDay, planWindow, withBooked, withExpected } from "./derive";
 import type { ReportModel } from "./model";
 
 // 월간 보고의 날짜별 잔액(사용자 카드 2026-12-25: 3개월 최저 잔액 = 날짜별 가장 낮은 날).
@@ -60,5 +60,14 @@ describe("가짜 자료의 날짜별 잔액", () => {
     }
     expect(m.cashDays.filter((d) => d.date.startsWith(m.lastMonth.month)).at(-1)!.bal).toBe(m.lastMonth.end);
     expect(lowestDay(m)!.balance).toBeLessThanOrEqual(Math.min(...planWindow(m).map((f) => f.end)));
+  });
+});
+
+describe("withBooked", () => {
+  const plan = { month: "2026-12", in: 0, out: 30, end: 0, expIn: 0, expOut: 0, noIn: true } as Parameters<typeof withBooked>[0];
+  it("이번 달 장부에 입금이 있으면 「계획 없음」이 아니라 그 금액이고, 장부에도 없으면 그대로 「계획 없음」이다", () => {
+    expect(withBooked(plan, { in: 50, out: 20 })).toMatchObject({ in: 50, out: 50 });
+    expect(withBooked(plan, { in: 50, out: 20 })).not.toHaveProperty("noIn");
+    expect(withBooked(plan, { in: 0, out: 20 })).toMatchObject({ in: 0, noIn: true });
   });
 });

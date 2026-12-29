@@ -480,6 +480,14 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(s.loans).toEqual(expect.arrayContaining([{ trade: "92", amount: 200 }, { trade: "91", amount: 10 }]));
     expect(s.loans.every((x) => x.amount <= s.out)).toBe(true);
   });
+  it("분할 상환일이 쉬는 날이라 다음 달로 밀리면 곧 나갈 금액의 차입금에도 넣지 않는다(출금 합계와 같은 날짜)", () => {
+    const rep = ["20260731", "20260831", "20260930"].flatMap((d, i) => [{ ...j(d, `7${i}`, `7${i}1`, "26000", "단기차입금", 10, 0), cd_trade: "91", nm_trade: "은행91" }, j(d, `7${i}`, `7${i}2`, "10300", "보통예금", 0, 10)]);
+    const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal, ...rep] } } },
+      wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 500, cd_trade: "91", nm_trade: "은행91" }] } } } } as Captures);
+    const s = buildOwn(c, "20260930", { minCash: 0 })!.model.soon!;   // 10-31은 토요일이라 11-02에 나간다
+    expect(s.nextEnd).toBe("20261031");
+    expect(s.loans).toEqual([]);
+  });
   // 사용자 2026-12-28 「이 회사는 기본적으로 전부 연장된다고 봐」: 자금 화면·대표 보고·여유 자금이 모두 이 전망을 쓴다.
   it("만기 대출은 상환 예정으로 정한 것만 전망에서 뺀다(4주·6개월·배당 판단이 같은 값)", () => {
     const c = caps({ wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "단기차입금", mn_amt: 200, cd_trade: "92", nm_trade: "은행92" }] } } } } as Captures);

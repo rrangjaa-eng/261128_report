@@ -42,6 +42,13 @@ describe("작년부터 그대로인 미지급비용 묻기", () => {
     expect(outText(not).replace(/줄 금액[^"]*/g, "")).toBe(outText(before).replace(/줄 금액[^"]*/g, ""));
     expect(outText(pay)).not.toBe(outText(before));
   });
+  // 화면은 같은 자료로 답만 바꿔 다시 계산한다: 월별·4주 예상이 앞서 계산해 둔 값으로 남지 않아야 한다.
+  it("같은 자료에서 답을 바꾸면 월별 예상도 바뀐다", () => {
+    const c = caps(), at2 = (fixes?: CheckFixes) => buildOwn(c, "20261130", { minCash: null, fixes })!.model;
+    const dec = (m: ReturnType<typeof at2>) => m.sixMonths.find((x) => x.month === "2026-12")!.out, before = at2(), pay = at2(said("pay"));
+    expect(dec(pay) - dec(before)).toBe(500_000);
+    expect(JSON.stringify(pay.fourWeeks)).toBe(JSON.stringify(build(said("pay")).model.fourWeeks));
+  });
   it("금액이 바뀌면 다시 묻는다", () => {
     const d = build(said("pay", "400000"));
     expect(check(d)).toBeTruthy();

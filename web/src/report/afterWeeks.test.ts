@@ -11,7 +11,7 @@ const vat = (after: number, amount: number, how: "정해짐" | "쌓이는 중" =
   const m = makeSample(), date = isoAddDays(end(m), after);
   m.sixMonths = m.sixMonths.map((f) => ({ ...f, events: [] })); m.expectedAll = [];
   if (how === "정해짐") m.sixMonths[0]!.events = [{ date, kind: "세금", label: "부가세 2026Q4", amount }];
-  else m.expectedAll = [{ id: "tax:vat:2026Q4:accrued", date, kind: "나감", label: "부가세 2026Q4 (기간 중, 지금까지 쌓인 금액)", amount, cat: "세금" }];
+  else m.expectedAll = [{ id: "tax:vat:2026Q4:accrued", date, kind: "나감", label: "부가세 2026Q4 (기간 중, 지금까지 쌓인 금액)", amount, cat: "세금", basis: "soFar" }];
   return m;
 };
 const line = (m: ReportModel) => /<p class="remark">※ 4주 이후[^<]*/.exec(renderCeoWeek(m, st))?.[0] ?? "";
@@ -22,6 +22,11 @@ describe("주간 보고: 4주 표 바로 뒤의 큰 세금", () => {
     expect(line(m)).toContain(`4주 이후 ${+d.slice(5, 7)}/${+d.slice(8)} 부가세 `);
     expect(line(m)).toContain("납부 예정");
     expect(line(m)).not.toContain("Q4");
+  });
+  it("쌓이는 중인 금액과 앞 달로 어림한 금액을 다르게 적는다", () => {
+    const m = vat(1, 30_000_000); expect(line(m)).toContain("납부 예정(지금까지 장부 기준)");
+    m.expectedAll![0]!.basis = "rough"; expect(line(m)).toContain("납부 예정(추정)");
+    expect(line(vat(1, 30_000_000, "정해짐"))).toMatch(/납부 예정\.$/);
   });
   it("8일 뒤이거나 4주 안이거나 1,000만 원보다 작으면 적지 않는다", () => {
     expect(line(vat(7, 10_000_000))).not.toBe("");
