@@ -1,5 +1,6 @@
 // 사이트를 열 때 이 PC의 받은 자료와 내 구글 클라우드 최신본을 견주어, 어느 PC에서든 늦게 받은 조각으로 보이게 한다(2026-12-28).
 // 먼저 지문(/api/latest-sig)만 견주고, 다를 때만 본문(/api/latest)을 받는다. 합치는 규칙은 서버 저장과 같은 한 벌(server/source-merge.mjs).
+import { askServer } from "./askServer";
 import { loadCloudView, sha256, type CloudView } from "./cloud";
 import type { Captures } from "./localstore";
 import { SIG_LEN, mergeSources, sigText } from "../../server/source-merge.mjs";
@@ -12,7 +13,7 @@ interface Mine { extension: Captures; uploads: Captures }
 export interface Fresh extends Mine { state: "same" | "merged" | "none" | "failed"; fill: Captures; error?: string }
 
 const askSig = async (): Promise<Sig> => {
-  const r = await fetch("/api/latest-sig", { credentials: "same-origin" });
+  const r = await askServer("/api/latest-sig");
   return r.status === 200 ? { ...(await r.json() as object), status: 200 } : { status: r.status };
 };
 

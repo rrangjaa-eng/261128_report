@@ -14,7 +14,7 @@ import { SETTINGS_KEYS, type SettingKey } from "./settings";
 import { SAVED_AT_KEY, TRACKED_KEYS, changedPaths, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
-import { inTime, whyFailed } from "../inTime";
+import { askServer, askWith, whyFailed } from "../askServer";
 import { mergeCells, mergeSetting } from "../../../server/value-sync.mjs";
 export { pickSide } from "../../../server/value-sync.mjs";
 
@@ -94,9 +94,9 @@ export async function localExtras(b: Backend): Promise<{ savedAt: SavedAt; trans
 /** 서버에서 값 받기(name 없으면 최신본). ok = 받음, none = 올려 둔 것·저장 칸 없음(404), failed = 읽기 실패.
  *  없음과 실패를 가른다: 실패를 「없음」으로 보고 올리면 빈 값이 최신본을 덮는다(코덱스 검토 화면 틀 H05). */
 export type SavedState = { kind: "ok"; v: SavedValues } | { kind: "none" } | { kind: "failed"; error: string };
-export async function fetchSavedState(name = "", fetchFn: typeof fetch = fetch): Promise<SavedState> {
+export async function fetchSavedState(name = "", fetchFn: typeof fetch = askServer): Promise<SavedState> {
   try {
-    const r = await inTime(fetchFn)(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
+    const r = await fetchFn(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
     if (r.status === 404) return { kind: "none" };
     if (!r.ok) return { kind: "failed", error: `읽기 실패(${r.status})` };
     const j = await r.json();
@@ -104,7 +104,7 @@ export async function fetchSavedState(name = "", fetchFn: typeof fetch = fetch):
   } catch (e) { return { kind: "failed", error: whyFailed(e) }; }
 }
 /** 받았으면 값, 아니면 null(옛 시점 되살리기용). */
-export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Promise<SavedValues | null> {
+export async function fetchSaved(name = "", fetchFn: typeof fetch = askServer): Promise<SavedValues | null> {
   const s = await fetchSavedState(name, fetchFn);
   return s.kind === "ok" ? s.v : null;
 }
@@ -133,13 +133,13 @@ export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedVa
 }
 
 /** 기록 시점 목록(최근 것부터). 실패면 오류 글. */
-export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<SavedPoint[] | string> {
+export async function fetchPoints(fetchFn: typeof fetch = askWith(120_000)): Promise<SavedPoint[] | string> {
   try {
     const r = await fetchFn("/api/saved-points", { headers: { accept: "application/json" } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return String(j.error ?? r.status);
     return Array.isArray(j.points) ? j.points : [];
-  } catch (e) { return String((e as Error).message ?? e); }
+  } catch (e) { return whyFailed(e); }
 }
 
 /** 목록 한 줄 설명: 「거래처 연결 · 확인함 · 결산 질문 답 · 대표 보고 수정값 3항목」 */

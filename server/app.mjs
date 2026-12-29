@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gzip, gzipSync } from "node:zlib";
 import { basename, extname, join, normalize, sep } from "node:path";
-import { MAX_BYTES } from "./cloudsave.mjs";
+import { MAX_BYTES, unzip } from "./cloudsave.mjs";
 import { WORKLOG_MAX } from "./worklog.mjs";
 import { WORKLOG_FORMAT } from "./worklog-format.mjs";
 
@@ -22,6 +23,7 @@ const DOC_FILE = { "content-security-policy": "script-src 'none'; object-src 'se
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const TEXTY = new Set([".html", ".js", ".css", ".svg", ".json"]);
 const gzCache = new Map();
+const takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
 export const isHashedAsset = (path) => /^\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/.test(path);
 
 function send(res, status, body, type = "text/plain; charset=utf-8", extra = {}) {
@@ -35,6 +37,9 @@ function send(res, status, body, type = "text/plain; charset=utf-8", extra = {})
 // saved·latestSig: 본인이 정한 값 꺼내기(savedvalues.mjs)·최신본 지문. 없으면 404(올려 둔 것 없음). 503은 서버가 바쁠 때도 오므로 「없음」으로 쓰지 않는다.
 export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, latestSig, saved, planlog, inbox, docs }) {
   const base = normalize(root + sep);
+  // 지금 올라가 있는 화면의 판 = index.html 이 부르는 첫 스크립트 이름(내용이 바뀌면 vite 가 이름을 바꾼다). 켜 둔 창이 자기 것과 견준다(web/src/newBuild.ts).
+  let build;
+  const buildName = () => (build ??= readFile(join(base, "index.html"), "utf8").then((s) => /<script[^>]*\ssrc="(\/assets\/[^"]+)"/.exec(s)?.[1] ?? "", () => ""));
   // 모든 요청을 한 곳에서 받아 예외를 답으로 바꾼다(코덱스 검토 서버 M10: 잘못된 주소·끊긴 업로드에 프로세스가 죽던 것).
   return async function guarded(req, res) {
     try { await handle(req, res); }
@@ -92,7 +97,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
       const r = await planlog.get();
       return send(res, r.status, JSON.stringify(r), TYPES[".json"]);
     }
-    if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
+    if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email, build: await buildName() }), TYPES[".json"]);
     if (url.pathname === "/api/law" || url.pathname === "/api/law-delegated") {
       const q = url.searchParams, num = (v) => (v === null || v === "" ? undefined : Number(v));
       const article = { law: q.get("law") || "", jo: num(q.get("jo")), sub: num(q.get("sub")) ?? 0 };
@@ -115,7 +120,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
       // .zip(확장 내려받기)은 화면에 열지 않고 내려받게 한다.
       const extra = ext === ".zip" ? { "content-disposition": `attachment; filename="${basename(file)}"` } : {};
       if (isHashedAsset(path)) extra["cache-control"] = IMMUTABLE;
-      const gz = TEXTY.has(ext) && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+      const gz = TEXTY.has(ext) && takesGzip(req);
       let body;
       if (TEXTY.has(ext)) extra.vary = "accept-encoding";
       if (gz) {
@@ -145,20 +150,28 @@ async function readBody(req, res, max, ready, what = "") {
     if (size > max) return fail(413, "너무 큽니다");
     chunks.push(c);
   }
-  return Buffer.concat(chunks);
+  const body = Buffer.concat(chunks);
+  if (req.headers["x-report-gzip"] !== "1") return body;
+  // 화면이 압축해 보낸 큰 글(web/src/askServer.ts). 한도는 푼 크기로도 본다.
+  try { return await unzip(body, max); }
+  catch (e) { return e?.code === "ERR_BUFFER_TOO_LARGE" ? fail(413, "너무 큽니다") : fail(400, "압축을 풀 수 없음"); }
 }
 
 // 업무일지·거래처 계좌 읽기·쓰기(worklog.mjs makeJsonStore).
 async function storeRequest(req, res, store, what, format = 0) {
   const json = TYPES[".json"];
   if (!store) return send(res, 503, JSON.stringify({ error: `${what} 저장 칸 없음` }), json);
-  if (req.method === "GET") { const r = await store.get(); return send(res, r.status, JSON.stringify(r), json); }
+  const answer = async (r) => {
+    const s = JSON.stringify(r);
+    return takesGzip(req) ? send(res, r.status, await promisify(gzip)(s), json, { "content-encoding": "gzip", vary: "accept-encoding" }) : send(res, r.status, s, json);
+  };
+  if (req.method === "GET") return answer(await store.get());
   if (req.method !== "PUT") return send(res, 405, JSON.stringify({ error: "허용되지 않은 요청" }), json);
   const body = await readBody(req, res, store.max ?? WORKLOG_MAX, store);
   if (!body) return;
   if (format && !(Number(req.headers["x-worklog-format"]) >= format)) return send(res, 426, JSON.stringify({ error: "이 창은 새 판이 나오기 전에 열어 둔 창입니다. 새로 고치면 적은 것까지 합쳐 저장합니다" }), json);
   const r = await store.put(body.toString("utf8"), req.headers["x-store-generation"] ?? req.headers["x-worklog-generation"]);
-  send(res, r.status, JSON.stringify(r), json);
+  return answer(r);
 }
 
 // 모은 자료 백업(cloudsave.mjs)

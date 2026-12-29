@@ -69,6 +69,8 @@ const todayIso = () => seoulIso(Date.now());
 const FIN_ALL = "한 일을 적고 저장하면 이 할 일이 끝나고 일지는 이것 하나만 남습니다.";
 
 export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; updateRead(f: (wl: Worklog) => Worklog): Promise<void>;
+  /** 못 읽었거나 못 보낸 일지를 다시 한다. */
+  again(): Promise<void>;
   /** 어느 화면에서든 일지 적기(서랍). 업무일지 기록 화면이면 그 칸으로 간다. */
   openDrawer(): void; closeDrawer(keep?: boolean): void; todayCount(): number;
   /** 오늘 할 일 화면에 올릴 할 일(안 끝난 것)과 오늘 끝낸 수. */
@@ -1096,12 +1098,19 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });
+  /** 못 읽었거나 못 보낸 것을 다시 한다(main.ts 가 연결이 돌아왔을 때 부름). 여전히 안 되면 화면을 다시 그리지 않는다. */
+  async function again() {
+    const r = await store.load(), was = note;
+    wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.();
+    note = store.behind() ? r.note : r.note || "서버와 다시 이어졌습니다.";
+    if (note !== was) { render(); opts.onChange?.(); }
+  }
   const who = () => ({ paper: wl.paper, known: everRead });
   async function update(f: (wl: Worklog) => Worklog) { await ready; const next = f(wl); if (next !== wl) await commit(next); }
   /** 적어 둔 것과 견주어 「처음」「전부터」를 가리는 기록은 서버의 일지를 읽었을 때만. 못 읽은 빈 일지에 적으면 합칠 때 알던 것을 덮는다. 다음에 읽었을 때 다시 적힌다. */
   async function updateRead(f: (wl: Worklog) => Worklog) { await ready; if (loaded) await update(f); }
   return {
-    store, ready, openDrawer: () => openDrawer(), closeDrawer,
+    store, ready, again, openDrawer: () => openDrawer(), closeDrawer,
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.shown, doneToday: L.done.filter((x) => x.doneOn === t).length }; },
     current: () => (loaded ? wl : null),
     who,

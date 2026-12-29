@@ -1,5 +1,8 @@
 // 근거 조문 확인: 먼저 사이트 서버(/api/law, 등록한 사이트 주소로)에 묻고, 못 받으면 확장(이 PC)에 묻는다.
 // 어느 쪽이든 보내는 것은 법령 이름·조문 번호(와 OC)뿐.
+import { askWith, needsLogin, whyFailed } from "../askServer";
+/** 서버가 법령 사이트에 여러 번 물을 수 있어 넉넉히 기다린다. */
+const askLaw = askWith(90_000);
 export type ArticleRef = { law: string; jo: number; sub?: number };
 export type Article = { status: number; law: string; jo: number; sub: number; title: string; mst: string;
   effective: string; text: string; hash: string; fetchedAt: string };
@@ -16,7 +19,7 @@ async function lawOc(fetchImpl: typeof fetch) {
 }
 
 export async function fetchArticle(ref: ArticleRef, deps: { ask: Ask; fetchImpl?: typeof fetch }): Promise<ArticleResult> {
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  const fetchImpl = deps.fetchImpl ?? askLaw;
   const sub = ref.sub ?? 0;
   let reason = "조문을 받지 못함(연결 또는 응답 오류)";
   try {
@@ -24,7 +27,7 @@ export async function fetchArticle(ref: ArticleRef, deps: { ask: Ask; fetchImpl?
     const body = await r.json();
     if (r.ok && body?.status === 200) return { ok: true, ...(body as Article) };
     reason = body?.error || `서버 응답 ${r.status}`;
-  } catch { /* 확장으로 */ }
+  } catch (e) { if (needsLogin(e)) reason = whyFailed(e); }   // 확장으로
   // 서버가 못 받으면 확장이 이 PC 에서(PC IP 를 등록한 경우)
   try {
     const oc = await lawOc(fetchImpl);
@@ -41,7 +44,7 @@ export type Delegated = { law: string; jo: number; sub: number; title: string; e
 export type DelegatedResult = { ok: true; items: Delegated[]; none: string[]; cut: boolean; hash: string } | { ok: false; reason: string };
 
 export async function fetchDelegated(ref: ArticleRef, deps: { ask: Ask; fetchImpl?: typeof fetch }): Promise<DelegatedResult> {
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  const fetchImpl = deps.fetchImpl ?? askLaw;
   const sub = ref.sub ?? 0;
   type Body = { status?: number; error?: string; items?: Delegated[]; none?: string[]; cut?: boolean; hash?: string };
   const good = (b: Body | undefined): DelegatedResult | null =>
@@ -53,7 +56,7 @@ export async function fetchDelegated(ref: ArticleRef, deps: { ask: Ask; fetchImp
     const g = r.ok ? good(body) : null;
     if (g) return g;
     reason = body?.error || `서버 응답 ${r.status}`;
-  } catch { /* 확장으로 */ }
+  } catch (e) { if (needsLogin(e)) reason = whyFailed(e); }   // 확장으로
   try {
     const oc = await lawOc(fetchImpl);
     if (!oc) return { ok: false, reason };

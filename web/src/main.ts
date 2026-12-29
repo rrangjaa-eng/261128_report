@@ -27,6 +27,9 @@ import { live } from "./transfer/book";
 import { makeLiveSync } from "./liveSync";
 import { announcing } from "./otherTabs";
 import { journalWithExcel } from "./calc/excelJournal";
+import { askServer, whyFailed } from "./askServer";
+import { keepTrying } from "./keepTrying";
+import { isNewer, myBuild } from "./newBuild";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { makeCloudFresh } from "./cloudFresh";
 import { mountWorklog } from "./worklog/ui";
@@ -90,7 +93,10 @@ const fromTabs = { rev: 0, keys: new Set<string>() };
 tabLine.onmessage = (e: MessageEvent<string[]>) => { fromTabs.rev++; for (const k of e.data) fromTabs.keys.add(k); };
 const disk = announcing(indexedDbBackend(), (keys) => tabLine.postMessage(keys));
 // 직접 정한 값이 바뀔 때마다 칸별 바뀐 시각을 적고, 저장이 끝나면 본인 클라우드에 다시 올린다(화면마다 따로 부르지 않는다, backup/savedAt.ts).
-const backend = viewBackend(trackedBackend(disk, undefined, () => saveCloudAgain()));
+// 읽기 전용 보기(확장 없는 기기)에서 본인이 값을 바꾸면 남지 않는다고 바로 알린다(저절로 적는 기록은 누른 뒤가 아니라서 빠진다).
+const backend = viewBackend(trackedBackend(disk, undefined, () => saveCloudAgain()), () => {
+  if (navigator.userActivation?.isActive) setTimeout(() => toast("이 기기에서는 저장되지 않습니다. 수집 확장이 있는 PC에서 바꾸세요."), 400);   // 화면마다 띄우는 「저장했습니다」보다 뒤에
+});
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
@@ -239,7 +245,7 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { const
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), push: () => { clearTimeout(cloudTimer); return saveCloudNow(); }, readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), push: () => sendCloud(), readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
@@ -356,7 +362,21 @@ function ask<T>(msg: unknown): Promise<Answer<T>> {
   });
 }
 
-fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $("who").textContent = me.email; }).catch(() => {});
+/** 로그인 계정과 지금 올라가 있는 판을 묻는다. 창으로 돌아올 때마다(1분에 한 번까지), 켜 둔 동안 10분마다 다시 물어 새 판이면 위 줄에 알린다. */
+let askedMe = 0;
+async function askMe() {
+  if (Date.now() - askedMe < 60_000 || document.visibilityState !== "visible") return;
+  askedMe = Date.now();
+  try {
+    const r = await askServer("/api/me"), me = r.ok ? await r.json() as { email?: string; build?: string } : null;
+    if (!me) return;
+    $("who").textContent = me.email ?? "";
+    $("newbuild").hidden = !isNewer(myBuild(), me.build);
+  } catch (e) { console.warn("판 확인", whyFailed(e)); }   // 저장·계산과 무관하다. 저장이 안 되는 것은 저장하는 곳이 알린다
+}
+void askMe(); setInterval(() => { void askMe(); }, 10 * 60_000);
+document.addEventListener("visibilitychange", () => { void askMe(); });
+$("newbuild").addEventListener("click", () => { location.reload(); });
 
 // 확장이 모은 자료 + 엑셀로 올린 자료를 합쳐 보인다. 확장이 없거나 답이 없어도 올린 자료는 보인다.
 let renderSeq = 0;   // 늦게 끝난 옛 그리기가 새 결과를 덮지 않게 한다
@@ -368,12 +388,17 @@ let extAnswered = false;   // 마지막 그리기에서 확장이 자료를 주�
 /** 본인이 정한 값(대표 보고 고친 값·직접 정한 것·설정·체크)이 바뀌면 같은 자료와 함께 본인 클라우드에 다시 올린다(확장 자료를 받은 적 있을 때만).
  *  잇달아 바꾸면 마지막 것만 2초 뒤 한 번 올린다. */
 let cloudTimer: ReturnType<typeof setTimeout> | undefined;
-function saveCloudAgain() { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { void saveCloudNow(); }, 2000); }
+let changed = 0, sent = 0, cloudFailed = false, cloudJobs = 0;   // 바꾼 번호와 그 가운데 올린 번호: 다르면 아직 다른 PC에 가지 않은 값이 있다
+/** 올리지 못했거나 아직 안 올린 값이 있고 지금 올려도 되나. */
+const cloudDue = () => !!backupExt && !backend.isView() && !cloudJobs && (cloudFailed || changed > sent);
+const sendCloud = () => { clearTimeout(cloudTimer); return saveCloudNow(); };
+function saveCloudAgain() { changed++; clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { void saveCloudNow(); }, 2000); }
 /** 클라우드 저장 결과: 자료 수집 화면 한 줄 + 실패면 어느 화면에서나 보이게 위 줄에 표시(2026-12-02 점검 23). */
 function showCloud(r: Parameters<typeof cloudLine>[0], now: Date) {
   $("cloud").textContent = cloudLine(r, seoulHm(now));
   const f = $("cloudfail");
-  f.hidden = !r || r.ok;
+  cloudFailed = !!r && !r.ok;
+  f.hidden = !cloudFailed;
   if (r && !r.ok) f.title = `내 구글 클라우드에 올리지 못했습니다(${r.error}). 자료는 이 PC에 그대로 있습니다.`;
 }
 /** 클라우드 최신본을 이 브라우저에 더한 뒤에만 올린다(시작 때 못 받았으면 올리기 전에 다시 받음, 코덱스 검토 화면 틀 H05). */
@@ -383,19 +408,28 @@ const cloudBase = makeCloudBase(() => fetchSavedState(), async (v) => {
 });
 /** 확장 자료·올린 자료·직접 정한 값을 본인 클라우드에 올린다. 어느 하나라도 못 읽었으면 올리지 않는다(빈 값이 최신본을 덮지 않게). */
 async function saveCloudNow(): Promise<boolean> {
-  const extension = backupExt, seq = renderSeq, now = new Date();
+  const extension = backupExt, seq = renderSeq, now = new Date(), upTo = changed;
   if (!extension || backend.isView()) return false;
+  cloudJobs++;
   try {
-    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 새로고침해 보세요" }, now); return false; }
+    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 저절로 다시 해 봅니다" }, now); return false; }
     const data = await readBackupSnapshot(backend);
     if (seq !== renderSeq || backend.isView()) return false;
     const r = await saveToCloud({ extension, ...data, now });
     if (r?.ok && r.saved) planLogs.renew();   // 서버는 저장할 때 자금계획 줄 기록을 채운다
     if (seq === renderSeq) showCloud(r, now);
-    if (r?.ok) transfer.pushed(data.transferLog);
+    if (r?.ok) { sent = Math.max(sent, upTo); transfer.pushed(data.transferLog); }
     return !!r?.ok;
   } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); return false; }
+  finally { cloudJobs--; }
 }
+/** 다른 PC에 아직 가지 않은 값이 있는 채로 화면을 떠나면 바로 올리기 시작하고, 창을 닫으려 하면 한 번 묻는다(브라우저가 정한 글로만 물을 수 있다). */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && changed > sent && cloudDue()) void sendCloud(); });
+addEventListener("beforeunload", (e) => {
+  const values = changed > sent && !!backupExt && !backend.isView();
+  if (values && cloudDue()) void sendCloud();
+  if (values || worklog.store.sending()) e.preventDefault();
+});
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
 let cloudView: import("./backup/format").Backup | null = null;
@@ -769,7 +803,37 @@ const tabs = makeLiveSync({
   visible: () => canRedraw(),
 });
 
+/** 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다. 못 받으면 까닭을 알리고, 연결되면 다시 받는다. */
+let viewLeft = false;   // 클라우드 자료를 못 받아 다시 받아야 하나
+async function openView() {
+  const cv = await loadCloudView(), was = viewLeft, f = $("cloudfail");
+  viewLeft = !cv.ok && !cv.none;
+  f.hidden = !viewLeft;
+  if (!cv.ok) {
+    if (cv.none) return;
+    tell(STATUS.viewFailed(cv.error));
+    f.textContent = "자료를 못 받음 · 다시"; f.title = `클라우드 자료를 받지 못했습니다(${cv.error}). 누르면 다시 받습니다.`;
+    f.onclick = (e) => { e.preventDefault(); void again.view.now(); };
+    return;
+  }
+  cloudView = cv.backup;
+  backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
+  await rereadSaved();
+  tell(STATUS.viewOnly(seoulWhen(cv.backup.madeAt) ?? cv.backup.madeAt));
+  $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
+  if (was) await showOverview(false);
+}
+/** 못 보낸 것·못 받은 것을 저절로 다시(keepTrying.ts). */
+const again = {
+  cloud: keepTrying({ due: cloudDue, run: sendCloud }),
+  log: keepTrying({ due: () => worklog.store.behind() && canRedraw(), run: () => worklog.again() }),
+  view: keepTrying({ due: () => viewLeft, run: openView }),
+};
+for (const k of Object.values(again)) k.start();
+
 async function start() {
+  // 디스크가 모자랄 때 브라우저가 이 사이트 자료를 저절로 지우지 않게 청한다. 답은 브라우저가 정하고, 안 되면 지금까지와 같다.
+  void navigator.storage?.persist?.().then((ok) => { if (!ok) console.info("브라우저가 자료 지킴을 받아들이지 않음"); }, (e) => console.warn("자료 지킴", e));
   await tabs.prime();   // 저장된 값을 읽기 전부터 센다(여는 사이 다른 탭이 저장한 것도 놓치지 않게)
   mountDocsPage($("docs"), () => toIso(todaySeoul()));   // 버킷만 읽고 쓰므로 자료를 기다리지 않는다
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
@@ -811,16 +875,7 @@ async function start() {
   extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
     tell(STATUS.noExt);
-    // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
-    const cv = await loadCloudView();
-    if (cv.ok) {
-      cloudView = cv.backup;
-      backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
-      await rereadSaved();
-      const at = seoulWhen(cv.backup.madeAt) ?? cv.backup.madeAt;
-      tell(STATUS.viewOnly(at));
-      $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
-    }
+    await openView();
     await showOverview(false);
     if (!cloudView) tabs.start();   // 읽기 전용 보기가 아니면 이 브라우저에 저장하는 화면이다
     return;

@@ -39,6 +39,7 @@
 | `web/src/worklog` | 업무일지·업무 보고. 지난 일지(찾기·달력·목록)는 `pastPart.ts`, 일지 한 건의 적힌 내용과 찾기는 `entryFacts.ts`. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). 월간·연간 업무 보고는 문서 `briefDoc.ts`, 건수·기간 `periodFacts.ts`, 요약 글 `digest.ts`, 확인·고치는 칸 `digestPart.ts`, 초안 쓰는 쪽이 읽을 자료 `briefSource.ts`. 확정 전 보고서를 고친 칸마다 합치는 규칙은 `reportMerge.ts`. |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `web/src/otherTabs.ts` | 저장소에 쓴 값이 바뀌면 같은 브라우저의 다른 탭에 알리는 한 곳. 받은 탭은 `main.ts` `rereadSaved` 로 다시 읽는다. |
+| `web/src/askServer.ts` · `keepTrying.ts` · `newBuild.ts` | 서버에 말을 거는 한 곳(기다리는 시간·압축·로그인 풀림과 끊김을 가리는 말). 화면 코드에서 `fetch` 를 바로 부르지 않는다(`askServer.test.ts` 가 막음) · 못 보낸 것을 저절로 다시 보내는 한 곳 · 켜 둔 창보다 새 판이 올라갔는지 견주는 곳. |
 | `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`). |

@@ -1,6 +1,7 @@
 // 자료 › 서류(#data/docs): 목록 읽기, 올리기 창, 끌어다 놓기. 표는 docs/sheet.ts, 서버와 주고받기는 docs/store.ts.
 // 파일은 본인 버킷에만 저장하므로 확장이 없는 기기(휴대폰)에서도 올릴 수 있다.
 import { DOC_KINDS, type DocKind } from "../../../server/doc-kinds.mjs";
+import { whyFailed } from "../askServer";
 import { failed } from "../failNote";
 import { esc } from "../report/format";
 import { mountSheet } from "../report/sheet";
@@ -26,7 +27,7 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
     try { const got = await listDocs(); if (mine === turn) docs = got; }
     catch (e) {
       if (mine !== turn) return;
-      error = (e as Error).message;
+      error = whyFailed(e);
       if (docs) failed("서류 목록")(e);   // 앞서 읽은 목록은 그대로 둔다
     }
     draw();
@@ -69,7 +70,7 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
         void load();
       }, (e2: Error) => {
         sending = false; btns.forEach((b) => { b.disabled = false; });
-        const why = `올리지 못했습니다: ${e2.message}`;
+        const why = `올리지 못했습니다: ${whyFailed(e2)}`;
         err.textContent = why;
         if (!dlg.open) say(`${x.name} 파일을 ${why}`);
       });

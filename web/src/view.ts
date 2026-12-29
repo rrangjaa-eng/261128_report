@@ -90,6 +90,7 @@ export const STATUS = {
   oneNeedsNew: (ver: string): Status => ({ line: "항목별 받기는 새 확장에서 됩니다. 아래 「확장 다운로드」로 바꾼 뒤 새로고침하세요.", more: `확장 0.11.0부터 됩니다(설치 ${ver || "확인 안 됨"}). 위 「자료 수집」(전부 받기)은 지금도 됩니다.` }),
   noLink: (e: string): Status => ({ line: "확장과 연결하지 못했습니다. 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.", more: why(e) }),
   notStarted: (e = ""): Status => ({ line: "수집을 시작하지 못했습니다. 잠시 뒤 다시 누르세요.", more: why(e) }),
+  viewFailed: (e: string): Status => ({ line: "클라우드 자료를 받지 못했습니다. 연결되면 저절로 다시 받습니다.", more: `이 기기에는 수집 확장이 없어 내 구글 클라우드 자료로 보여 줍니다. ${why(e)}`.trim() }),
   viewOnly: (at: string): Status => ({ line: `읽기 전용 보기: 클라우드 자료(${at} 저장), 바꾼 값은 저장되지 않습니다.`, more: "이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료를 보여 줍니다." }),
 };
 /** 한 줄 글은 그대로, 덧붙임은 PC에서는 숨기고(마우스를 올리면 보임) 휴대폰에서는 이어서 보인다(styles/20-layout.css .st-more). */

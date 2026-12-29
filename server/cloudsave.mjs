@@ -20,9 +20,11 @@ const KIND = "report-261128-backup";
 const TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 const API = GCS_API;
 const gunzipAsync = promisify(gunzip);
+/** 압축을 풀되 푼 크기가 max 를 넘으면 실패(code ERR_BUFFER_TOO_LARGE). */
+export const unzip = (buf, max) => gunzipAsync(buf, { maxOutputLength: max });
 /** 버킷에서 받은 몸(압축이면 풀어서, 200MB 까지) → JSON. 압축 풀기는 비동기(그동안 다른 요청이 기다리지 않게). */
 export async function unzipJson(buf) {
-  const plain = buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b ? await gunzipAsync(buf, { maxOutputLength: 200 * 1024 * 1024 }) : buf;
+  const plain = buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b ? await unzip(buf, 200 * 1024 * 1024) : buf;
   return JSON.parse(plain.toString("utf8"));
 }
 

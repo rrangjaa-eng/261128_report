@@ -1,6 +1,7 @@
 // 업무일지 저장: 서버(/api/worklog → 본인 버킷). 휴대폰·PC가 같은 일지를 본다.
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
+import { askServer, whyFailed } from "../askServer";
 import { WORKLOG_FORMAT } from "../../../server/worklog-format.mjs";
 import { changeStored, type Backend } from "../localstore";
 import { mergeDrafts } from "./reportMerge";
@@ -95,6 +96,10 @@ export interface WorklogStore {
   load(): Promise<{ wl: Worklog; note: string; read: boolean }>;
   save(next: Worklog): Promise<{ wl: Worklog; note: string; read: boolean }>;
   current(): Worklog;
+  /** 서버 것을 못 읽었거나 못 보낸 일지가 남았나(저절로 다시 할 것). 한 번 읽어 본 뒤부터. */
+  behind(): boolean;
+  /** 지금 보내는 중인가. 이때 창을 닫으면 방금 적은 것이 아직 어디에도 남지 않았을 수 있다. */
+  sending(): boolean;
 }
 const KEY = "worklogUnsent";
 /** 모양이 이상해 읽지 못한 안 보낸 일지를 지우지 않고 옮겨 두는 곳(목록). */
@@ -107,8 +112,8 @@ function readPending(v: Pending): PendingLog | null {
   return w;
 }
 
-export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch): WorklogStore {
-  let wl: PendingLog = emptyWorklog(), gen = "0", read = false, chain: Promise<unknown> = Promise.resolve();
+export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = askServer): WorklogStore {
+  let wl: PendingLog = emptyWorklog(), gen = "0", read = false, tried = false, left = false, jobs = 0, chain: Promise<unknown> = Promise.resolve();
   // 받아서(서버·이 브라우저의 안 보낸 일지) 합쳤지만 화면에는 아직 돌려주지 않은 일지. 받은 것은 모두 receive 를 거친다. 그 사이 화면이 저장하는 것(next)에는 이것이 없으므로 save 가 합친다: 그대로 두면 판 번호만 새것이라 다른 PC에서 적은 것이 서버에서 사라진다(2026-12-28).
   let unshown: PendingLog | null = null;
   const receive = (got: PendingLog, merged: PendingLog) => { unshown = unshown ? mergePending(unshown, got) : got; wl = merged; };
@@ -154,7 +159,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     if (combined !== wl) receive(combined, mergePending(combined, wl));
     readRev = rev;
     unsentUnread = false;
-    return "이 브라우저에 두었다가 다음에 다시 보냅니다." + (moved ? "\n모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다." : "");
+    return "이 브라우저에 두었다가 연결되면 저절로 다시 보냅니다." + (moved ? "\n모양이 이상해 읽지 못한 옛 안 보낸 일지는 지우지 않고 따로 옮겨 두었습니다." : "");
   }
   const UNREAD_NOTE = "\n이 브라우저에 남은 안 보낸 일지를 읽지 못했습니다(지우지 않고 둡니다).";
   async function get(): Promise<{ wl: Worklog; gen: string }> {
@@ -185,13 +190,15 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     const warn = j.warn ? `${j.warn}.` : "";
     return conflicts ? ("다른 기기에서 수정 내역과 합쳐 저장했습니다. " + warn).trim() : warn || "저장했습니다.";
   }
-  async function flush(note: string): Promise<{ wl: Worklog; note: string; read: boolean }> {
+  const flush = async (note: string) => { jobs++; try { return await sendAll(note); } finally { jobs--; } };
+  async function sendAll(note: string): Promise<{ wl: Worklog; note: string; read: boolean }> {
     let msg: string;
     const sentRev = readRev;
-    try { msg = await put(wl); }
+    try { msg = await put(wl); left = false; }
     catch (e) {
+      left = true;
       const note = await remember().catch(() => "이 브라우저에도 남기지 못했습니다 — 이 창을 닫기 전에 다시 저장해 주세요.");
-      return shown(`서버에 못 보냈습니다(${(e as Error).message}). ${note}`);
+      return shown(`서버에 못 보냈습니다(${whyFailed(e)}). ${note}`);
     }
     // 전송 중에 다른 창이 보탠 기록은 새 판이다. 내가 보낸 판만 지운다.
     const cleared = unsentUnread || sentRev === undefined || await changeStored(backend, [KEY], (values) => {
@@ -204,6 +211,8 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
   }
   return {
     current: () => wl,
+    behind: () => tried && (left || !read),
+    sending: () => jobs > 0,
     // 저장과 한 줄로 선다: 보내는 중에 읽으면 보내기 전의 서버 것을 받아 방금 적은 것이 사라진다. 읽는 사이 화면이 저장한 것은 받은 것과 합친다.
     load() {
       const before = wl;
@@ -215,14 +224,16 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
           if (local) { receive(local, mergePending(wl, local)); return await flush("안 보낸 일지를 함께 저장했습니다."); }
           return shown(unsentUnread ? UNREAD_NOTE.trim() : "");
         } catch (e) {
+          if (local) left = true;
           if (local) receive(local, wl === before ? local : mergePending(local, wl));
-          return shown(`서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
-        }
+          return shown(`서버에서 일지를 못 읽었습니다(${whyFailed(e)}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
+        } finally { tried = true; }
       });
     },
     save(next) {
       wl = unshown ? mergePending(unshown, next) : next;
-      return queue(() => flush("저장했습니다."));
+      jobs++;   // 차례를 기다리는 동안도 보내는 중으로 센다
+      return queue(() => flush("저장했습니다.")).finally(() => { jobs--; });
     },
   };
 }

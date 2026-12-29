@@ -1,6 +1,6 @@
 // 모은 자료를 본인 구글 클라우드 버킷에 둔다(서버 /api/save, 본인 로그인만).
 // Claude 가 읽기 전용 계정으로 직접 확인하려는 것. 내용은 「백업 파일 받기」와 같다(계좌는 은행·끝 4자리만, 거래처계좌.csv 는 안 올림).
-import { inTime, whyFailed } from "./inTime";
+import { askWith, gzip, whyFailed } from "./askServer";
 import { BACKUP_KEYS } from "./backup/snapshot";
 import { DEVICE_KEYS } from "./backup/settings";
 import { changeStored, UPLOADS, type Backend, type Captures } from "./localstore";
@@ -13,14 +13,9 @@ export type CloudResult = { ok: true; saved: boolean; at: string } | { ok: false
 type Post = (body: Blob) => Promise<{ status: number; json: () => Promise<unknown> }>;
 
 /** 자료 전체를 보내고 서버가 합치기까지 기다리므로 3분. */
-const defaultPost: Post = (body) => inTime(fetch, 180_000)("/api/save", {
-  method: "POST", body, headers: { "content-type": "application/gzip", "x-report-save": "1" }, credentials: "same-origin",
+const defaultPost: Post = (body) => askWith(180_000)("/api/save", {
+  method: "POST", body, headers: { "content-type": "application/gzip", "x-report-save": "1" }
 });
-
-async function gzip(text: string): Promise<Blob> {
-  const s = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
-  return new Response(s).blob();
-}
 
 /** 받은 조각 수(줄 수 아님). */
 const partCount = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys(s.parts).length, 0);
@@ -77,15 +72,16 @@ export function cloudLine(r: CloudResult | null, timeText: string): string {
 }
 
 /** 올려 둔 최신 자료를 읽는다(제안 2: 확장이 없는 기기의 읽기 전용 보기). 서버 /api/latest, 본인 로그인만. */
-export type CloudView = { ok: true; backup: Backup } | { ok: false; error: string };
-export async function loadCloudView(get: () => Promise<{ status: number; text: () => Promise<string> }> = () => fetch("/api/latest", { credentials: "same-origin" })): Promise<CloudView> {
+export type CloudView = { ok: true; backup: Backup } | { ok: false; error: string; /** 못 받은 것이 아니라 올려 둔 자료가 없음. */ none?: boolean };
+export async function loadCloudView(get: () => Promise<{ status: number; text: () => Promise<string> }> = () => askWith(120_000)("/api/latest")): Promise<CloudView> {
   try {
     const r = await get();
-    if (r.status !== 200) return { ok: false, error: r.status === 404 ? "올려 둔 자료가 없습니다" : `응답 ${r.status}` };
+    if (r.status === 404) return { ok: false, none: true, error: "올려 둔 자료가 없습니다" };
+    if (r.status !== 200) return { ok: false, error: `응답 ${r.status}` };
     const b = readBackup(await r.text());
     return b.ok ? { ok: true, backup: b.backup } : { ok: false, error: b.error };
   } catch (e) {
-    return { ok: false, error: String((e as Error).message ?? e) };
+    return { ok: false, error: whyFailed(e) };
   }
 }
 
@@ -103,12 +99,12 @@ export function viewValues(b: Backup, keys: { edits: string; fixes: string }): M
 
 /** 읽기 전용 저장소: 백업 대상은 백업 값만, 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다).
  *  이 기기만의 열쇠(DEVICE_KEYS: 못 보낸 일지 등)는 보기에서도 이 기기에 읽고 쓴다(메모리에만 두면 창을 닫을 때 사라진다). */
-export function viewBackend<B extends Backend>(disk: B): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
+export function viewBackend<B extends Backend>(disk: B, onLost?: (key: string) => void): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
   let mem: Map<string, unknown> | null = null;
   const local = (k: string) => !mem || Object.hasOwn(DEVICE_KEYS, k);
   const overlay: Backend = {
     get: async (k: string) => (mem?.has(k) ? structuredClone(mem.get(k)) : disk.get(k)),
-    set: async (k: string, v: unknown) => { if (local(k)) await disk.set(k, v); else mem!.set(k, structuredClone(v)); },
+    set: async (k: string, v: unknown) => { if (local(k)) await disk.set(k, v); else { mem!.set(k, structuredClone(v)); onLost?.(k); } },
   };
   return { ...disk, ...overlay,
     atomic: (keys: string[], change: Parameters<NonNullable<Backend["atomic"]>>[1]) => changeStored(keys.every(local) ? disk : overlay, keys, change),

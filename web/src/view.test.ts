@@ -84,7 +84,7 @@ describe("현황 맨 위 숫자 줄", () => {
 import { statusHtml, STATUS, stopNote } from "./view";
 // 사용자 2026-12-28 「맨 위에 자료에 설명은 한줄로 하게 해」: 쪽 제목 옆 글은 짧은 한 줄, 까닭·덧붙임은 따로(마우스를 올리면·휴대폰).
 describe("자료 제목 옆 상태 글은 한 줄", () => {
-  const err = "응답 없음", all = [STATUS.linked, STATUS.comparing, STATUS.merged, STATUS.compareFailed(err), STATUS.uploadsFailed(err), STATUS.extFailed(err, true), STATUS.extFailed(err, false), STATUS.oneNeedsNew(""), STATUS.noExt, STATUS.noLink(err), STATUS.oldExt, STATUS.notStarted(), STATUS.notStarted(err), STATUS.viewOnly("12월 28일 17:58")];
+  const err = "응답 없음", all = [STATUS.linked, STATUS.comparing, STATUS.merged, STATUS.compareFailed(err), STATUS.uploadsFailed(err), STATUS.extFailed(err, true), STATUS.extFailed(err, false), STATUS.oneNeedsNew(""), STATUS.noExt, STATUS.noLink(err), STATUS.oldExt, STATUS.notStarted(), STATUS.notStarted(err), STATUS.viewOnly("12월 28일 17:58"), STATUS.viewFailed(err)];
   it("보이는 글은 60자를 넘지 않고 줄을 나누지 않는다", () => {
     expect(all.filter((x) => x.line.length > 60 || /\n|<br/.test(x.line)).map((x) => x.line)).toEqual([]);
     const h = statusHtml(STATUS.viewOnly("12월 28일 17:58"));

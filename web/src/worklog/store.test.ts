@@ -97,6 +97,20 @@ describe("일지 저장(테스트 자료)", () => {
     release(); await loading; const { wl } = await saving, all = ["새로", "서버", "안보냄"];
     expect(data.entries.map((x) => x.id).sort()).toEqual(all); expect(wl.entries.map((x) => x.id).sort()).toEqual(all);
   });
+  it("못 읽었거나 못 보낸 것이 있는지, 지금 보내는 중인지 알려 준다(저절로 다시 보내기·창 닫기 확인)", async () => {
+    let up = false, release!: () => void; const gate = new Promise<void>((r) => { release = r; });
+    const st = makeWorklogStore(memoryBackend(), (async (_u: string, o?: RequestInit) => {
+      if (!up) throw new Error("끊김");
+      if (o?.method) await gate;
+      return Response.json({ data: null, generation: "1" });
+    }) as typeof fetch);
+    expect([st.behind(), st.sending()]).toEqual([false, false]);      // 아직 읽어 보기 전
+    await st.load(); expect(st.behind()).toBe(true);                   // 못 읽음
+    await st.save({ ...emptyWorklog(), entries: [e("x", "t")] }); expect([st.behind(), st.sending()]).toEqual([true, false]);
+    up = true; const l = st.load(); await new Promise((r) => { setTimeout(r, 5); });
+    expect(st.sending()).toBe(true); release(); await l;
+    expect([st.behind(), st.sending()]).toEqual([false, false]);
+  });
   it("서버가 안 되면 이 브라우저에 남기고 다음에 보낸다", async () => {
     const b = memoryBackend();
     const down = (async () => { throw new Error("끊김"); }) as typeof fetch;
