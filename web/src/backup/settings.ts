@@ -26,7 +26,7 @@ export const SETTINGS_KEYS = {
 /** 백업에 싣지 않고 이 기기에만 두는 열쇠와 까닭. 새 열쇠는 위 목록이나 여기 가운데 하나에 꼭 적는다(keys.test.ts). */
 export const DEVICE_KEYS = {
   lastCollectDiff: "이 브라우저의 마지막 수집 전후 비교(다시 수집하면 새로 만듦)",
-  collectBefore: "자료 수집을 누르기 직전의 자료(끝나면 견주고 비움. 자료 자체는 백업에 따로 들어감)",
+  collectBefore: "마지막으로 본 자료(다음 수집이 끝나면 견주고 새것으로 바꿈. 자료 자체는 백업에 따로 들어감)",
   worklogUnsent: "서버에 못 보낸 일지(다음에 열 때 업무일지 서버로 보내고 지움)",
   worklogUnsentUnreadable: "모양이 이상해 읽지 못한 안 보낸 일지(옮겨 둠)",
   backupTimes: "이 PC에서 백업 파일을 받은 때와 되돌린 때(이 브라우저의 일이라 되돌릴 값이 아님)",

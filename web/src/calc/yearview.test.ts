@@ -268,7 +268,7 @@ describe("분개장 조각은 기간으로 고른다(전수 조사 A1, 2026-12-2
 
 describe("betterJournalPart: 확장과 화면이 한 규칙(전수 조사 A1 리뷰)", () => {
   const e = (key: string, at: string, rows: unknown[]) => ({ key, part: part(at, rows) });
-  it("줄이 없는 1월 1일부터 조각(지금 모으기로 받은 새해 빈 조각)은 줄이 있는 늦은 조각을 이기지 않는다", () => {
+  it("줄이 없는 1월 1일부터 조각(자료 수집로 받은 새해 빈 조각)은 줄이 있는 늦은 조각을 이기지 않는다", () => {
     const empty = e("start_date=20270101&end_date=20271231&gisu=3", "2027-01-02T00:00:00Z", []);
     const some = e("start_date=20270105&end_date=20270110&gisu=3", "2027-01-10T00:00:00Z", j27);
     expect(betterJournalPart(some, empty, "2027")).toBe(true);

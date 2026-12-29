@@ -23,13 +23,13 @@ const headOf = (note: string): string[] => (note.length > ROW_MAX ? sayLines(not
 const COLS = 6, SIDES = ["내가 할 것", "기다리면 맞춰지는 것", "맞는 것"] as const, RESULTS = { fail: 0, unknown: 1, inside: 2, ok: 3 } as const;
 type Row = NonNullable<Check["rows"]>[number];
 
-/** 줄마다의 처리 단추(고치기·되돌리기·파일 업로드·지금 모으기·확인함·다시 열기·할 일로). 「보기」는 첫 칸 글이라 여기 없다. */
+/** 줄마다의 처리 단추(고치기·되돌리기·파일 업로드·자료 수집·확인함·다시 열기·할 일로). 「보기」는 첫 칸 글이라 여기 없다. */
 function actsOf(r: Row, cls: string): string[] {
   const s = (k: string) => esc(String(r[k] ?? "")), [kind = "", ...k] = String(r._fix ?? r._undo ?? "").split("|"), key = esc(k.join("|")), pri = cls === "link-btn" ? `${cls} pri` : cls;
   return [
     r._undo ? `<button type="button" class="${cls}" data-undo="${esc(kind)}" data-key="${key}">되돌리기</button>` : r._fix ? `<button type="button" class="${pri}" data-fix="${esc(kind)}" data-key="${key}">${isFixKind(kind) ? FIX_NAMES[kind].act : "수정"}</button>` : "",
     r._upload ? `<label class="${pri}">파일 업로드<input type="file" hidden multiple accept=".xlsx,.csv" data-upload="${s("_upload")}"></label>` : "",
-    r._collect ? `<button type="button" class="${pri}" data-collect="1">지금 모으기</button>` : "",
+    r._collect ? `<button type="button" class="${pri}" data-collect="1">자료 수집</button>` : "",
     r._seen ? `<button type="button" class="${cls}" data-seen="${s("_seen")}" data-sig="${s("_sig")}">확인함</button>` : "",
     r._reopen ? `<button type="button" class="${cls}" data-seen="${s("_reopen")}" data-sig="${REOPENED}">다시 열기</button>` : "",
     r._todo ? `<button type="button" class="${cls}" data-todo="${s("_todo")}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">${TODO_LABEL}</button>` : "",

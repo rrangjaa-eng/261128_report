@@ -299,7 +299,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   const saveSeen = (list: { key: string; sig: string }[]) => { const at = stamp(); return saveFixes(list.map((x) => ({ kind: "seen", key: x.key, value: { at, ...(x.sig ? { sig: x.sig } : {}) } }))); };
   const stamp = () => new Date().toISOString();
 
-  // ── 점검 줄 바로 처리(사용자 2026-12-02): 확인함·보기·할 일로·지금 모으기·파일 올리기. 업무일지·수집·올리기는 main 이 이어 준다. ──
+  // ── 점검 줄 바로 처리(사용자 2026-12-02): 확인함·보기·할 일로·자료 수집·파일 올리기. 업무일지·수집·올리기는 main 이 이어 준다. ──
   let hooks: OwnHooks = {};
   /** 이미 업무일지 할 일에 넣은 줄은 「할 일에 있음」으로. */
   function markTodos(root: ParentNode) {

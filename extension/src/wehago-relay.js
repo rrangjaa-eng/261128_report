@@ -1,12 +1,12 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
-// 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
+// 「자료 수집」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, reqCounts, reqListCount, AUTO_ONLY_SOURCES, HR_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, HR_SCREENS, WEHAGO_SCREENS, CLOSE_SCREENS, requestCno } from "./auto-lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { planMonthOf } from "../../server/planrow.mjs";
 
-// 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
+// 「자료 수집」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
 let auto = false;   // 확장이 [조회]를 누른 뒤에 온 응답인지
 let cardSent = 0;   // 이번 카드 조회에서 배경으로 보낸 카드 목록 응답 수(엑셀 항목을 고르기 전·후를 나누는 데 씀)
@@ -14,7 +14,7 @@ let cardSent = 0;   // 이번 카드 조회에서 배경으로 보낸 카드 목
 let seq = 0;
 const page = Math.random().toString(36).slice(2, 10);   // 이 화면 표(다시 읽히면 번호가 1부터라 배경이 화면마다 센다)
 
-// 화면이 열리는 순간 스스로 보낸 응답은 「지금 모으기」의 부탁보다 먼저 올 수 있다(사원등록, 2026-12-28 거래처별초기이월: [조회]가 없고 목록은 이미 지나가 버려졌다).
+// 화면이 열리는 순간 스스로 보낸 응답은 「자료 수집」의 부탁보다 먼저 올 수 있다(사원등록, 2026-12-28 거래처별초기이월: [조회]가 없고 목록은 이미 지나가 버려졌다).
 // 화면 하나씩 받는 자료만 이 화면에 들고 있다가(조각마다 마지막 것), 누를 [조회]가 없을 때 넘긴다. 분개장·자금계획·카드와 조건·탭을 골라야 하는 인사 화면은 눌러서 받은 것만 쓰므로 들고 있지 않는다.
 const HOLD = [...Object.values(WEHAGO_SCREENS), ...Object.values(CLOSE_SCREENS), ...Object.values(HR_SCREENS)].filter((d) => !d.fill && !d.tab).map((d) => d.source);
 const EARLY_WAIT = 10000;   // 먼저 온 것이 있어도 이만큼은 [조회]를 찾는다(있으면 눌러서 새로 받는다)
@@ -45,7 +45,7 @@ window.addEventListener("message", (e) => {
   hear(m);
   const hold = HOLD.includes(source) && !auto;
   const only = AUTO_ONLY_SOURCES.includes(source) && !auto;
-  if (only && !hold) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
+  if (only && !hold) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「자료 수집」가 누른 조회만 받는다
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
@@ -75,7 +75,7 @@ function handOver(c, m) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 「지금 모으기」가 연 작업 탭이면, 창이 가려지거나 내려가 있어도 위하고가 표를 그리도록 화면 스크립트에 알린다.
+// 「자료 수집」가 연 작업 탭이면, 창이 가려지거나 내려가 있어도 위하고가 표를 그리도록 화면 스크립트에 알린다.
 chrome.runtime.sendMessage({ type: "isCollectTab" }).then((r) => {
   if (r?.yes) document.dispatchEvent(new CustomEvent("r261128-keepvisible"));
 }).catch(() => {});

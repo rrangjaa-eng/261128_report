@@ -1,4 +1,4 @@
-// 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
+// 「자료 수집」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
 import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, cardScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, prevYearOpen, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
@@ -705,15 +705,15 @@ export function makeCollector({ replaceSources: save, onDone = () => {} }) {
     if (status.running || status.steps.length) return { ...status, last: raw?.last || {}, ...(logError ? { logError } : {}) };
     const { cut, log } = savedRun(raw, new Date().toISOString());
     if (cut) await writeLog(log);
-    return { running: false, stopping: false, steps: log.run?.steps || [], finishedAt: log.run?.finishedAt || "", last: log.last };
+    return { running: false, stopping: false, steps: log.run?.steps || [], finishedAt: log.run?.finishedAt || "", byAuto: !!log.run?.byAuto, last: log.last };
   }
 
   let last = {};   // 단계마다 마지막 결과. 자료를 지우면(forget) 모으는 중에도 비운다
-  async function run(only, asked) {
-    status = { running: true, stopping: false, steps: [], finishedAt: "" };
+  async function run(only, asked, byAuto) {
+    status = { running: true, stopping: false, steps: [], finishedAt: "", byAuto };
     const startedAt = new Date().toISOString();
     last = (await readLog()).last;
-    const keepLog = () => writeLog({ run: { startedAt, finishedAt: status.finishedAt, steps: status.steps.map((s) => ({ ...s })) }, last });
+    const keepLog = () => writeLog({ run: { startedAt, byAuto, finishedAt: status.finishedAt, steps: status.steps.map((s) => ({ ...s })) }, last });
     const zeroOk = (id) => emptyOk(last, id, asked);
     const ctx = { journalAt: "", emptyOk: zeroOk };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
     const yrs = intranetYears();     // 올해·내년·작년은 한 번만 정한다(12/31 자정을 넘기는 수집도 같은 해로)
@@ -788,7 +788,7 @@ export function makeCollector({ replaceSources: save, onDone = () => {} }) {
       status.running = false;
       status.finishedAt = new Date().toISOString();
       await keepLog();
-      onDone(status.steps);
+      onDone(status.steps, byAuto);
     }
   }
 
@@ -818,11 +818,12 @@ export function makeCollector({ replaceSources: save, onDone = () => {} }) {
       return true;
     },
     /** only: 받을 단계 이름 목록(0.11.0 항목별 받기). 없으면 전부. 고른 것이 하나도 없으면 시작하지 않는다.
+     *  byAuto: 매시간 자동 수집이 시작했나(autorun.js).
      *  asked: 자료 줄의 「받기」를 직접 눌렀나(0.11.47부터 사이트가 알려 준다. 옛 사이트는 한 단계만 고른 것으로 본다). */
-    start(only, asked = only?.length === 1) {
+    start(only, asked = only?.length === 1, byAuto = false) {
       if (status.running) return false;
       if (only != null && !pickSteps(only).length) return false;
-      run(only, asked).catch((e) => { status.running = false; status.steps.push({ label: "오류", state: "못 함", note: String(e.message || e) }); });
+      run(only, asked, byAuto).catch((e) => { status.running = false; status.steps.push({ label: "오류", state: "못 함", note: String(e.message || e) }); });
       return true;
     },
   };

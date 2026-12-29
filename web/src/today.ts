@@ -10,7 +10,7 @@ import { INVOICE_ANSWERS } from "./calc/unbilled";
 import { signedWonT, wonT } from "./calc/money";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
-/** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02), invoice = 계산서 답(todo = 답, sig = 그때 금액). */
+/** own: 점검 줄 바로 처리(확인함·보기·할 일로·자료 수집, 사용자 2026-12-02), invoice = 계산서 답(todo = 답, sig = 그때 금액). */
 export interface TodayOwnAct { act: "seen" | "look" | "todo" | "collect" | "invoice"; key: string; sig?: string; todo?: string }
 export interface TodayAct { label: string; hash?: string; todo?: string; todoHow?: "part" | "cont"; fix?: string; own?: TodayOwnAct; off?: boolean; /** 가 볼 화면이지만 그 줄을 끝내는 처리(파일 올리기)라 줄에 바로 보인다 */ now?: boolean }
 export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[];
@@ -72,7 +72,7 @@ export function adviceTodos(m: ReportModel | null | undefined, today: string, to
     // 모자란 금액이 모두 다른 곳에 있으면 미발행이 아니다: 프로젝트 차이 줄이 같은 일을 말하면 그 줄 하나로 둔다.
     if (inv?.billed?.all) return gapCodes.has(inv.code) ? [] : invoiceTodo(inv, a.ref, today);
     if (inv) { invoiced.add(inv.code); return invoiceTodo(inv, a.ref, today); }
-    if (a.ref.startsWith("hold-")) return { id: a.ref, kind: "점검", title: a.text, level: "주의", acts: [{ label: "지금 모으기", own: { act: "collect", key: "" } }, { label: "수집 자료 보기", hash: "#data/sources" }, ...(m!.holds?.find((h) => `hold-${h.id}` === a.ref)?.checks ? [{ label: "보류한 점검 보기", hash: "#own/o-check" }] : [])] };
+    if (a.ref.startsWith("hold-")) return { id: a.ref, kind: "점검", title: a.text, level: "주의", acts: [{ label: "자료 수집", own: { act: "collect", key: "" } }, { label: "수집 자료 보기", hash: "#data/sources" }, ...(m!.holds?.find((h) => `hold-${h.id}` === a.ref)?.checks ? [{ label: "보류한 점검 보기", hash: "#own/o-check" }] : [])] };
     if (toldBy(a, told)) return [];
     const k = adviceKind(a.ref);
     return { id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}` }] };

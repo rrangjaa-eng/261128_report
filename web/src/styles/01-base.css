@@ -59,7 +59,7 @@ th { background: var(--head); font-weight: 600; font-size: 13px; }
 .tool-msg { margin: 10px 0 2px; font-size: 14px; }
 .tool-list { margin: 8px 0 0; padding-left: 1.2em; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .tool-btn { flex: 1 1 100%; } }
-/* 결산 자체 점검 줄: 지금 모으기 진행(.step)과 같은 줄 모양 */
+/* 결산 자체 점검 줄: 자료 수집 진행(.step)과 같은 줄 모양 */
 .check-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .check { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .check-state { flex: 0 0 5.5em; color: var(--muted); }

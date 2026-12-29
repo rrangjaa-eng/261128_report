@@ -4,7 +4,7 @@
 //   _seen  열쇠, _sig 그때 값  [확인함] — 장부·원자료는 그대로, 이 줄만 점검에서 내린다. 값(_sig)이 바뀌면 다시 나온다.
 //   _todo  할 일 제목  [할 일로] — 위하고·인트라넷에서만 고칠 수 있는 건을 업무일지 할 일로 넘긴다.
 //   _look  열쇠  [보기] — 그 건의 원자료(장부 줄 등)를 창으로 본다(fixOptions.subjects["look|열쇠"]).
-//   _collect 1  [지금 모으기] — 확장으로 다시 받으면 풀리는 건.
+//   _collect 1  [자료 수집] — 확장으로 다시 받으면 풀리는 건.
 //   _upload 자료 종류  [파일 올리기] — 그 자리에서 파일을 올린다.
 //   _reopen 열쇠  [다시 열기] — 시스템이 스스로 끝낸 건을 본인이 다시 연다(「다시 엶」 표시로 저장, 저절로 다시 닫지 않음).
 //   _info  1  참고 줄: 이 줄만 남아도 점검은 통과로 본다(확인함으로 다른 줄을 다 내렸을 때).
@@ -29,13 +29,13 @@ export function seenCols(labels: Record<string, string>, key: string, sig: strin
   return { _seen: key, _sig: String(sig), ...(more.todo ? { _todo: more.todo } : {}), ...(more.look ? { _look: key } : {}) };
 }
 
-/** 줄이 없는데 통과가 아닌 점검: 점검 전체를 한 줄로 두어 [확인함]·[지금 모으기] 등을 붙인다. 내용(detail)이 바뀌면 다시 나온다. */
+/** 줄이 없는데 통과가 아닌 점검: 점검 전체를 한 줄로 두어 [확인함]·[자료 수집] 등을 붙인다. 내용(detail)이 바뀌면 다시 나온다. */
 export function checkLevelRow(c: Check, labels: Record<string, string>, extra: Row = {}): Row {
   // 열쇠는 점검 이름(title, 화면 글은 label), 값은 내용(detail). 이름·내용 글을 바꾸면 저장된 확인함을 calc/fixes.ts SEEN_MOVES 로 옮긴다.
   return { 내용: "이 점검 전체", ...seenCols(labels, `chk:${c.title}`, c.detail, `점검 「${c.label ?? c.title}」`), ...extra };
 }
 
-/** 다시 모으면 풀리는 점검(이름 앞머리로 고른다): 줄이 없을 때 [지금 모으기]를 붙인다. 점검 이름을 바꾸면 여기도 함께. */
+/** 다시 모으면 풀리는 점검(이름 앞머리로 고른다): 줄이 없을 때 [자료 수집]를 붙인다. 점검 이름을 바꾸면 여기도 함께. */
 export const isCollectCheck = (title: string) => /^(분개장 최신 여부|수집 행 수|빠진 행 · |내년 인트라넷 목록|지급 요청 상세)/.test(title);
 
 /**

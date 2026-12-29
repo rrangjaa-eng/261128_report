@@ -100,7 +100,7 @@ function journalSpan(e: JPart, y: string): { lines: boolean; fromJan1: boolean; 
 }
 /** 같은 해(y) 분개장 조각 a 가 b 보다 그해 장부로 나은가(전수 조사 A1, 2026-12-23). 화면(yearView)과 확장(보관한 작년 분개장 고르기)이 이 하나를 쓴다.
  *  평소 위하고에서 한 달만 조회해도 조각이 받아지므로 가장 늦게 받은 것만 고르면 그 한 달이 그해 장부가 된다.
- *  ① 줄이 있는 것(새해 「지금 모으기」의 빈 조각이 이기지 않게) ② 1월 1일부터 ③ 더 늦은 날까지 담은 것 ④ 늦게 받은 것. */
+ *  ① 줄이 있는 것(새해 「자료 수집」의 빈 조각이 이기지 않게) ② 1월 1일부터 ③ 더 늦은 날까지 담은 것 ④ 늦게 받은 것. */
 export function betterJournalPart(a: JPart, b: JPart, y: string): boolean {
   const x = journalSpan(a, y), z = journalSpan(b, y);
   if (x.lines !== z.lines) return x.lines;

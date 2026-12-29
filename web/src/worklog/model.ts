@@ -281,10 +281,16 @@ export interface Worklog { version: 1; entries: Entry[]; cases: []; reports: Rep
 }
 /** 전표 한 건의 고침·지움. key = 전표 열쇠 YYYYMMDD-NNNNN, was·now = 장부 값 한 줄(voucherText). */
 export interface LedgerEdit { at: string; changed: { key: string; was: string; now: string }[]; removed: { key: string; was: string }[] }
-/** 받은 시각이 같은 기록은 한 번만. */
-export function addLedgerEdit(wl: Worklog, e: LedgerEdit): Worklog {
-  if ((wl.ledgerEdits ?? []).some((x) => x.at === e.at)) return wl;
-  return { ...wl, ledgerEdits: [...(wl.ledgerEdits ?? []), e].sort((a, b) => (a.at < b.at ? -1 : 1)) };
+/** 받은 시각이 같은 기록은 한 번만. 그 전표의 마지막 기록과 같은 내용이면 뺀다: 매시간 자동 수집에서는 여러 PC가 같은 고침을 저마다 찾는다. */
+export function addLedgerEdit(wl: Worklog, x: LedgerEdit): Worklog {
+  const had = wl.ledgerEdits ?? [];
+  if (had.some((h) => h.at === x.at)) return wl;
+  const seen = new Map<string, string>(), id = (v: { was: string; now?: string }) => JSON.stringify([v.was, v.now ?? null]);
+  for (const h of had) for (const v of [...h.changed, ...h.removed]) seen.set(v.key, id(v));   // 받은 때 차례라 마지막 것이 남는다
+  const fresh = <T extends { key: string; was: string }>(xs: T[]) => xs.filter((v) => seen.get(v.key) !== id(v));
+  const e: LedgerEdit = { at: x.at, changed: fresh(x.changed), removed: fresh(x.removed) };
+  if (!e.changed.length && !e.removed.length) return wl;
+  return { ...wl, ledgerEdits: [...had, e].sort((a, b) => (a.at < b.at ? -1 : 1)) };
 }
 /** 사이트 기록이 「안 씀」으로 업무 보고에서 빠졌는가. */
 export function evDismissed(wl: Pick<Worklog, "evOff" | "dismissed">, id: string): boolean {

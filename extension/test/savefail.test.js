@@ -74,7 +74,7 @@ describe("기억한 위하고 회사 번호를 못 읽으면", () => {
     const { send } = await boot(async () => {}, async (k) => { if (k === "wehagoCno") throw new Error("읽기 실패"); return {}; });
     expect(await send({ type: "company" })).toEqual({ error: "읽기 실패" });
   });
-  it("「지금 모으기」도 시작하지 않고 까닭을 답한다(단계마다 시간 초과로 끝나지 않게)", async () => {
+  it("「자료 수집」도 시작하지 않고 까닭을 답한다(단계마다 시간 초과로 끝나지 않게)", async () => {
     const { sendExt } = await boot(async () => {}, async (k) => { if (k === "wehagoCno") throw new Error("읽기 실패"); return {}; });
     const r = await sendExt({ type: "collect" });
     expect(r.ok).toBe(false);

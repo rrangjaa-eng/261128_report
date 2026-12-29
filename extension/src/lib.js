@@ -9,13 +9,13 @@ import { seoulYear } from "./auto-lib.js";
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
   wehago_journal: { label: "위하고 분개장", re: /\/smarta\/sabk0113\/?(\?|$)/ },
-  // 0.7.0: 작년 분개장. 응답 주소는 올해 분개장과 같아(sabk0113) 받는 쪽은 wehago_journal 로 알아보고, 「지금 모으기」가 이 이름으로 둔다.
+  // 0.7.0: 작년 분개장. 응답 주소는 올해 분개장과 같아(sabk0113) 받는 쪽은 wehago_journal 로 알아보고, 「자료 수집」가 이 이름으로 둔다.
   wehago_journal_prev: { label: "위하고 작년 분개장", re: /(?!)/ },
   wehago_plan: { label: "위하고 자금계획(목록)", re: /\/smarta\/safm0102\/?(\?|$)/ },
   wehago_plan_detail: { label: "위하고 자금계획(상세)", re: /\/smarta\/safm0102\/detail\/?(\?|$)/ },
   // 0.4.0: 응답 주소 규칙은 실제 위하고에서 쓰던 예전 확장(NEED)과 같다. 시산표 /sacl0104/account, 차입금 /safm0109, 초기이월 /sabm0109/bsflist(_01 등)
   wehago_trial_balance: { label: "위하고 합계잔액시산표", re: /\/smarta\/sacl0104\/account\/?(\?|$)/ },
-  // 0.7.0: 작년 12/31 합계잔액시산표(작년 분개장을 다시 받을지 판단 + 올해 초기이월과 대조). 「지금 모으기」가 이 이름으로 둔다.
+  // 0.7.0: 작년 12/31 합계잔액시산표(작년 분개장을 다시 받을지 판단 + 올해 초기이월과 대조). 「자료 수집」가 이 이름으로 둔다.
   wehago_trial_balance_prev: { label: "위하고 작년 말 시산표", re: /(?!)/ },
   wehago_loans: { label: "위하고 차입금현황", re: /\/smarta\/safm0109\/?(\?|$)/ },
   // 0.9.5: 고정자산관리대장(SAAS0107). 응답 주소 /smarta/saas0107/allfixlist(예전 확장 NEED 와 같음). 줄마다 자산코드(cd_fixast, 없으면 소계)·취득일·취득가·당기 상각비(mn_ctdepre1).
@@ -28,7 +28,7 @@ export const SOURCES = {
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
   // 계정별 거래처 값(0.9.7~0.11.44): 이제 화면에서 받지 않는다(0.11.45, 사이트가 작년 장부로 만듦). 전에 받아 둔 조각은 합이 맞는 동안 사이트가 쓰고, 해가 바뀌면 작년 자리로 옮긴다.
   wehago_opening_trade: { label: "위하고 거래처별초기이월(계정별 거래처)", re: /(?!)/ },
-  // 0.11.21: 기수가 바뀐 받기에서 옮겨 둔 작년 초기이월(연도 넘어갈 때 점검 「가」). 화면 응답으로는 받지 않고 「지금 모으기」가 옮긴다.
+  // 0.11.21: 기수가 바뀐 받기에서 옮겨 둔 작년 초기이월(연도 넘어갈 때 점검 「가」). 화면 응답으로는 받지 않고 「자료 수집」가 옮긴다.
   wehago_opening_prev: { label: "위하고 작년 거래처별초기이월", re: /(?!)/ },
   wehago_opening_trade_prev: { label: "위하고 작년 거래처별초기이월(계정별 거래처)", re: /(?!)/ },
   // 0.8.0: 신용카드(SAAC0105) 구분 2.매입·자료 2.카드사 목록. 실제 응답 주소 /smarta/saac0105/15/(2026-11-30 확인, 끝 숫자는 화면 조건).
@@ -43,9 +43,9 @@ export const SOURCES = {
   wehago_other_income: { label: "위하고 기타소득 달별 합계", re: /\/swet0107\/other\/tab01\/?(\?|$)/ },
   wehago_wht_filings: { label: "위하고 원천세 신고 목록", re: /\/swta0101\/sglist\/?(\?|$)/ },
   intranet_projects: { label: "인트라넷 프로젝트 목록", re: /^\/project\/index(\/\d+)?\/?$/ },
-  // 0.9.0: 내년 프로젝트 목록(gyear=내년). 장부에 이미 내년 프로젝트 코드(27001 등)가 쓰이기 때문. 「지금 모으기」가 이 이름으로 둔다.
+  // 0.9.0: 내년 프로젝트 목록(gyear=내년). 장부에 이미 내년 프로젝트 코드(27001 등)가 쓰이기 때문. 「자료 수집」가 이 이름으로 둔다.
   intranet_projects_next: { label: "인트라넷 프로젝트 목록(내년)", re: /(?!)/ },
-  // 0.11.19: 올해 ± 1년(사용자 2026-12-17). 1월에 기본 연도가 바뀌어도 작년 것이 계속 들어오게. 「지금 모으기」만 이 이름으로 둔다.
+  // 0.11.19: 올해 ± 1년(사용자 2026-12-17). 1월에 기본 연도가 바뀌어도 작년 것이 계속 들어오게. 「자료 수집」만 이 이름으로 둔다.
   intranet_projects_prev: { label: "인트라넷 프로젝트 목록(작년)", re: /(?!)/ },
   intranet_payments: { label: "인트라넷 지급 요청", re: /^\/payment\/index(\/\d+)?\/?$/ },
   intranet_payments_next: { label: "인트라넷 지급 요청(내년)", re: /(?!)/ },
@@ -54,11 +54,11 @@ export const SOURCES = {
   intranet_payment_details: { label: "인트라넷 지급 요청 상세", re: /^\/preview\/paymentwrite\/?$/ },
 };
 
-/** 인사 화면 자료(0.9.6). 「지금 모으기」가 누른 조회의 응답만 받는다(평소에 화면을 볼 때는 쌓지 않음). */
+/** 인사 화면 자료(0.9.6). 「자료 수집」가 누른 조회의 응답만 받는다(평소에 화면을 볼 때는 쌓지 않음). */
 export const HR_SOURCES = ["wehago_payroll", "wehago_staff", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"];
-/** 결산 화면 자료(0.10.0). 「지금 모으기」가 누른 조회만 받는다(해마다 따로 열어 받으므로 평소 화면을 볼 때 온 것과 섞이지 않게). */
+/** 결산 화면 자료(0.10.0). 「자료 수집」가 누른 조회만 받는다(해마다 따로 열어 받으므로 평소 화면을 볼 때 온 것과 섞이지 않게). */
 export const CLOSE_SOURCES = ["wehago_bs", "wehago_surplus"];
-// 「지금 모으기」가 누른 조회만 받는 자료. 신용카드(0.11.2): 위하고에서 직접 조건을 걸어 본 일부 목록·다른 자료(국세청) 목록이 전체 목록을 덮지 않게.
+// 「자료 수집」가 누른 조회만 받는 자료. 신용카드(0.11.2): 위하고에서 직접 조건을 걸어 본 일부 목록·다른 자료(국세청) 목록이 전체 목록을 덮지 않게.
 export const AUTO_ONLY_SOURCES = [...HR_SOURCES, ...CLOSE_SOURCES, "wehago_card"];
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
 /**
@@ -411,7 +411,7 @@ export function rowIds(kind, refs) {
   return kind === "payment" ? { pro_num: pro, quo_num: quo } : { pro_num: pro };
 }
 
-/** 조회 요청 글자(쿼리·JSON·주소)의 start_date·end_date 값만 바꾼다. 「지금 모으기」의 분개장 조회에만 쓴다(사용자 결정 2026-11-30). */
+/** 조회 요청 글자(쿼리·JSON·주소)의 start_date·end_date 값만 바꾼다. 「자료 수집」의 분개장 조회에만 쓴다(사용자 결정 2026-11-30). */
 export function setRange(text, start, end) {
   return String(text)
     .replace(/(["']?start_date["']?\s*[:=]\s*["']?)\d{8}/, `$1${start}`)

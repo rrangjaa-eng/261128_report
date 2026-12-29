@@ -71,7 +71,7 @@ describe("리뷰에서 나온 빈틈", () => {
   });
 });
 
-describe("분개장 조회 기간 바꾸기(「지금 모으기」 때만)", () => {
+describe("분개장 조회 기간 바꾸기(「자료 수집」 때만)", () => {
   it("쿼리 글자의 start_date·end_date 만 바꾸고 나머지는 그대로", () => {
     expect(setRange("start_date=20260101&end_date=20261130&gisu=2", "20260101", "20261231"))
       .toBe("start_date=20260101&end_date=20261231&gisu=2");

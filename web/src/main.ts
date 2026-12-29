@@ -43,7 +43,7 @@ import { EDITS_KEY, editPair } from "./report/edits";
 import { moreTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
-import { afterRun, baselineOf, COLLECT_BEFORE, idleRun, readBaseline, wasCut, type Baseline } from "./collectRun";
+import { afterRun, baselineOf, COLLECT_BEFORE, idleRun, readBaseline, sameParts, wasCut, type Baseline } from "./collectRun";
 import { lead, needCount, payInfo, renderCheck, srcText } from "./report/readiness";
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
@@ -488,6 +488,7 @@ async function showOverview(extensionOk = true) {
   if (seq !== renderSeq) return false;
   let fromExt: Captures = cloudView ? cloudView.extension : {};
   extAnswered = false;
+  const readAt = new Date().toISOString();
   if (extensionOk) {
     const r = await ask<{ ok: boolean; captures: Record<string, Capture> }>({ type: "getAll" });
     if (seq !== renderSeq) return false;
@@ -520,7 +521,7 @@ async function showOverview(extensionOk = true) {
     else ok = false;
   }
   const all = mergeCaptures(fromExt, uploads);
-  lastAll = all; shown = seq;
+  lastAll = all; shown = seq; lastRead = readAt;
   summaries = profile(bookJournal(all));   // 분개장 받은 때·줄 수는 계산에 쓰는 그해 조각으로(전수 조사 A1)
   await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
@@ -531,6 +532,7 @@ async function showOverview(extensionOk = true) {
 }
 
 let lastAll: Captures | null = null;
+let lastRead = "";   // 그 자료를 확장에서 읽기 시작한 때
 /** 분개장만 계산이 쓰는 그해 조각으로 바꾼 사본(yearView 가 고른 것, betterJournalPart). 받은 때·엑셀 「계산에 씀」·수집 전후·고친 전표가 계산과 같은 조각을 보게(전수 조사 A1 리뷰). */
 function bookJournal(c: Captures): Captures {
   const j = yearView(c, todaySeoul()).captures.wehago_journal;
@@ -554,7 +556,7 @@ let summaries: Summary[] = [];
 let checked = false;
 const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
   const m = checked ? own.state().data?.model : undefined;
-  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes, last: lastTries });
+  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes, last: lastTries, auto: lastAuto });
 });
 let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
 function drawData() {
@@ -682,7 +684,12 @@ const canRedraw = () => document.visibilityState === "visible" && !document.quer
 
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
 // 처음 열 때(idleSkip)는 막 그렸으므로 수집 중이 아니었으면 다시 그리지 않는다(같은 계산 두 번, 2026-12-16 점검).
+let watching = 0;   // 지금 진행 상황을 보고 있는 수(켜 둔 화면이 자동 수집을 알아챘을 때 겹쳐 보지 않게)
 async function watchRun(idleSkip = false) {
+  watching++;
+  try { await followRun(idleSkip); } finally { watching--; }
+}
+async function followRun(idleSkip: boolean) {
   const btn = $("collect") as HTMLButtonElement;
   // 모으는 중 표시(단추 글·자료 단추)는 여기 한 곳에서 켜고 끈다. 도중에 확장이 답을 못 해도 남지 않는다.
   const mark = (on: boolean) => { btn.disabled = on; btn.textContent = on ? "수집 중…" : "자료 수집"; shell.collecting(on); syncSrcButtons(); };
@@ -707,7 +714,9 @@ async function watchRun(idleSkip = false) {
     stop.disabled = !!st.stopping;
     stop.textContent = st.stopping ? "멈추는 중…" : "수집 중단";
     if (!st.running) {
-      lastTries = st.last;
+      lastTries = st.last; lastAuto = st.auto;
+      // 자동 수집은 본인이 누른 것이 아니라 글을 적는 중일 수 있다. 다시 그리기와 견주기는 바뀐 자료를 따라가는 쪽(live)이 적는 일이 끝난 뒤에 한다.
+      if (st.byAuto && sawRunning) { drawData(); return; }
       if (sawRunning || !idleSkip) await showOverview(); else drawData();   // 못 받은 자료를 그 줄에
       if (wasCut(sawRunning, st)) tell(STATUS.collectCut);
       else if (sawRunning && stopNote(st.steps)) tell({ line: stopNote(st.steps) });
@@ -720,21 +729,25 @@ async function watchRun(idleSkip = false) {
 }
 /** 단계마다 마지막으로 받아 본 결과(확장 0.11.47부터). 자료 표가 읽는다. */
 let lastTries: RunStatus["last"];
-/** 모으기 직전의 자료와 불일치. 새로고침해도 남게 이 브라우저에도 둔다(끝나고 견주면 비움). */
+/** 매시간 자동 수집 상태(확장 0.11.48부터). 자료 표 맨 위 줄이 읽는다. */
+let lastAuto: RunStatus["auto"];
+/** 「자료 수집」을 누르기 직전의 자료와 불일치. 이 브라우저에도 둔다(collectRun.ts COLLECT_BEFORE). */
 let beforeRun: Baseline | null = null;
 /** 수집이 끝난 뒤 한 번: 업무일지 후보 · 새 문제 · 달라진 것 · 고친 전표. 모으는 중에 새로고침했거나 창을 닫았어도 다음에 열 때 한다.
  *  때는 수집이 끝난 때를 쓴다: 두 탭이 함께 해도 기록이 한 번만 남는다. */
-async function endRun(st: RunStatus, sawRunning: boolean) {
+let ending: Promise<void> = Promise.resolve();   // 「자료 수집」과 바뀐 자료 따라가기가 함께 끝나도 하나씩
+const endRun = (st: RunStatus, sawRunning: boolean) => (ending = ending.then(() => compareRun(st, sawRunning)).catch(failed("수집 전후를 견주지 못했습니다")));
+async function compareRun(st: RunStatus, sawRunning: boolean) {
   const kept = beforeRun ?? readBaseline(await readNoted(backend, COLLECT_BEFORE, "수집 직전 자료"));
   const base = kept && (afterRun(kept, st) || (sawRunning && kept === beforeRun)) ? kept : null;
-  if (!base && !sawRunning) return;
+  if (!base && !sawRunning) { await keepBaseline(kept); return; }
   const at = st.finishedAt || new Date().toISOString(), got = st.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length;
-  if (got) logEvents([collectEvent({ at, sources: got })]);
-  if (!base) return;
+  if (got && !st.byAuto) logEvents([collectEvent({ at, sources: got })]);
+  if (!base) { await keepBaseline(null); return; }
   // 다른 곳에서 다시 그리기 시작해 이쪽이 먼저 끝났으면 새 자료가 들어올 때까지 기다린다. 끝내 못 받았으면 직전 자료를 남겨 두고 다음에 열 때 견준다(옛 자료끼리 견줘 「달라진 것 없음」이 되지 않게).
   for (let i = 0; i < 120 && shown !== renderSeq; i++) await new Promise((res) => setTimeout(res, 500));
   if (!lastAll || shown !== renderSeq || !extAnswered) return;
-  showNewProblems(new Set(base.fails));
+  if (!st.byAuto || newFails(ownChecks(), new Set(base.fails))) showNewProblems(new Set(base.fails));
   const last = { at, diff: collectDiff(base.before, lastAll) };
   // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
   const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
@@ -743,8 +756,14 @@ async function endRun(st: RunStatus, sawRunning: boolean) {
   // 기다리는 사이 새 수집을 시작했으면 그 수집의 직전 자료는 지우지 않는다(끝나고 그것으로 견준다).
   const again = beforeRun !== null && beforeRun !== kept;
   if (!again) beforeRun = null;
-  showCollectDiff(last);
-  await backend.set(COLLECT_DIFF, last).then(() => (again ? undefined : backend.set(COLLECT_BEFORE, null))).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
+  // 매시간 자동 수집에서 달라진 것이 없으면 앞서 보이던 달라진 것을 그대로 둔다.
+  if (!st.byAuto || !last.diff.none) { showCollectDiff(last); await backend.set(COLLECT_DIFF, last).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다")); }
+  if (!again) await keepBaseline(null);
+}
+/** 지금 보이는 자료를 다음 수집과 견줄 직전 자료로 둔다. kept = 이미 둔 것(자료가 그대로면 다시 쓰지 않음). 다 읽고 맞춰 본 자료만 둔다. */
+async function keepBaseline(kept: Baseline | null) {
+  if (!lastAll || shown !== renderSeq || !extAnswered || !checked || (kept && sameParts(kept.before, lastAll))) return;
+  await backend.set(COLLECT_BEFORE, baselineOf(lastRead, lastAll, knownFails(ownChecks()))).catch(failed("수집 직전 자료를 저장하지 못했습니다"));
 }
 
 const COLLECT_DIFF = "lastCollectDiff";
@@ -900,7 +919,7 @@ async function start() {
     } },
     view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: backend.isView(), note: x.notes.upload_journal, held: x.held }; } });
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store, () => backend.isView());
-  // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
+  // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [자료 수집] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
     monthModel: () => reportPage.nowModel("month"),
@@ -917,6 +936,15 @@ async function start() {
   });
   // 수집 자료 표(2026-12-08): 줄 「받기」 = 그 묶음만, 「받을 때 된 것 받기」 = 받을 때 된 묶음만, 매일·매주·매달 묶음 = 그 주기까지(전부는 위 「자료 수집」).
   $("sources").addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-auto]");
+    if (a) {   // 매시간 자동 수집 끄기·켜기(확장이 기억한다)
+      a.disabled = true;
+      void ask<{ ok: boolean; auto?: RunStatus["auto"]; error?: string }>({ type: "auto", on: a.dataset.auto === "on" }).then((r) => {
+        if (r.ok && r.value?.ok) lastAuto = r.value.auto; else failed("자동 수집을 바꾸지 못했습니다")(new Error(r.ok ? r.value?.error ?? "응답 없음" : r.error));
+        drawData();
+      });
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due]");
     if (!b || b.disabled) return;
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
@@ -948,10 +976,16 @@ async function start() {
   // 확장 자료가 바뀌면(다른 탭 수집·직접 열어 본 지급 요청서·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },
-    onChange: () => showOverview(),
+    onChange: async () => {
+      const r = await ask<RunStatus & { ok: boolean }>({ type: "status" }), st = r.ok && r.value?.ok ? r.value : null;
+      if (st) { lastTries = st.last; lastAuto = st.auto; }
+      const done = await showOverview();
+      if (done && st && !watching) await endRun(st, false);   // 이 화면이 누르지 않은 수집(자동 수집·다른 탭)
+      return done;
+    },
     visible: canRedraw,
     // 어느 탭에서든 수집 중이면 끝날 때까지 미룬다(단계마다 버킷에 반쯤 모은 자료를 올리지 않게).
-    hold: async () => { const r = await ask<RunStatus & { ok: boolean }>({ type: "status" }); return !!(r.ok && r.value?.running); },
+    hold: async () => { const r = await ask<RunStatus & { ok: boolean }>({ type: "status" }); const on = !!(r.ok && r.value?.running); if (on && !watching) void watchRun(true); return on; },
   });
   await live.prime();
   // 확장이 답하지 않을 때만 멈춘다. 올린 자료만 못 읽었으면 수집 단추·바뀜 따라가기는 그대로 건다(다시 그리면 다시 읽음).

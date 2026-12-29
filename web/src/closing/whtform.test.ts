@@ -58,7 +58,7 @@ describe("원천세 신고서에 적을 숫자", () => {
     expect(e.halves[0]!.biz.tax).toBeNull();
     const html = renderWhtForm(e);
     expect(html).toContain("아직 받지 않아");
-    expect(html).toContain("지금 모으기");
+    expect(html).toContain("자료 수집");
   });
   it("총지급액 칸을 못 찾으면 비워 두고 받은 칸 이름을 알린다. 비율이 10%가 아니면 나누지 않는다", () => {
     const c2: Captures = { ...caps, wehago_biz_income: { label: "", parts: part([{ ym: "202607", 건수: 1, 인원: 1, am_xyz: 10, am_income: 300, am_inhabit: 30 }]) } };

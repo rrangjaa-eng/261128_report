@@ -33,7 +33,7 @@ describe("자료 살펴보기 화면", () => {
 
 import { renderRun } from "./view";
 
-describe("지금 모으기 진행 표시", () => {
+describe("자료 수집 진행 표시", () => {
   const st = { running: true, finishedAt: "", steps: [
     { label: "위하고 분개장", state: "끝", note: "14,951줄" },
     { label: "위하고 자금계획", state: "받는 중", note: "2026년 12월 받는 중" },

@@ -190,3 +190,22 @@ describe("마지막에 받지 못한 자료(문제 분석 8-1·8-11)", () => {
     expect(line(draw(), "prev")).not.toContain("분개장은");
   });
 });
+
+describe("매시간 자동 수집 한 줄(확장 0.11.48부터)", () => {
+  const auto = { on: true, ready: true, last: "2026-12-08T02:00:00Z", next: "2026-12-08T04:00:00Z" };
+  const top = (h: string) => h.match(/<td>자동 수집<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+  it("켜져 있으면 받는 시간과 마지막·다음, 「끄기」", () => {
+    const x = top(draw({ auto }));
+    expect(x).toContain("매일 9시부터 19시까지 매시간");
+    expect(x).toContain("마지막 12월 8일 11:00");
+    expect(x).toContain("다음 12월 8일 13:00");
+    expect(x).toMatch(/data-auto="off"[^>]*>끄기</);
+  });
+  it("꺼져 있으면 「켜기」만, 회사를 아직 모르면 시작하는 법", () => {
+    const off = top(draw({ auto: { ...auto, on: false, next: "" } }));
+    expect(off).toMatch(/data-auto="on"[^>]*>켜기</);
+    expect(off).not.toContain("다음");
+    expect(top(draw({ auto: { ...auto, ready: false, last: "" } }))).toContain("「자료 수집」을 한 번 누르면 시작합니다");
+  });
+  it("자동 수집을 모르는 옛 확장이면 줄이 없다", () => expect(draw()).not.toContain("자동 수집"));
+});

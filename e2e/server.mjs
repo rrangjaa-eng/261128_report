@@ -23,8 +23,11 @@ export async function fakeExtension(page, captures) {
     const runtime = { lastError: undefined, sendMessage(_id, msg, cb) {
       const t = msg && msg.type;
       const v = t === "ping" ? { ok: true, version: "9.9.9" }
-        : t === "getAll" ? (window.__getAll = (window.__getAll || 0) + 1, { ok: true, captures: structuredClone(captures) })
+        : t === "getAll" ? (window.__getAll = (window.__getAll || 0) + 1, { ok: true, captures: structuredClone(window.__captures ?? captures) })
         : t === "status" ? window.__status ?? { ok: true, running: false, finishedAt: "", steps: [] }
+        : t === "rev" ? { ok: true, rev: window.__rev ?? 1 }
+        // 매시간 자동 수집 끄기·켜기(0.11.48)
+        : t === "auto" ? { ok: true, auto: (window.__status.auto = { ...window.__status.auto, on: msg.on }) }
         : t === "collect" ? (window.__collects = [...(window.__collects || []), msg], { ok: true, started: false })
         : t === "restore" ? { ok: true }
         // 클라우드 최신본으로 채우기(0.11.39): 다음 getAll 부터 채운 자료를 준다.

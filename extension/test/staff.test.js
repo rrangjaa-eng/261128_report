@@ -9,7 +9,7 @@ const data = (...e) => ({ rank: [{ position_rank_no: 1, position_rank_name: "사
 const one = (over) => staffFacts(data(emp(over)), NOW)[0];
 
 describe("사원등록 판정", () => {
-  it("응답 주소로 알아보고, 「지금 모으기」 때만 받는다", () => {
+  it("응답 주소로 알아보고, 「자료 수집」 때만 받는다", () => {
     expect(wehagoSourceOf("https://smarta.wehago.com/smarta/swpm0108/condition")).toBe("wehago_staff");
     expect(AUTO_ONLY_SOURCES).toContain("wehago_staff");
     expect(HR_SCREENS.staff).toMatchObject({ code: "SWPM0108", source: "wehago_staff", open: true });

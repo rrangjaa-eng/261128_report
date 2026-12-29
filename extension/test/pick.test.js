@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { STEPS, pickSteps } from "../src/auto-lib.js";
 
 describe("항목별 받기(0.11.0): 받을 단계 고르기", () => {
-  it("목록이 없으면 전부(예전 「지금 모으기」와 같음)", () => {
+  it("목록이 없으면 전부(예전 「자료 수집」와 같음)", () => {
     expect(pickSteps(undefined)).toEqual(STEPS);
     expect(pickSteps(null)).toEqual(STEPS);
   });
