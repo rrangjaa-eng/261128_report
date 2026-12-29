@@ -1,6 +1,6 @@
 // 대표 보고 옆 「고친 곳」(승인 시안 2026-12-27): 보고서를 덮던 서랍 대신 옆 칸 표. 칸마다 원래 | 고친 값 | 되돌리기.
 // 이름을 누르면 보고서의 그 줄을 노랗게 하고 화면 안으로 옮긴다(reportPage.ts showEdit). 그 줄이 이 보고서에 없으면 이름만 적는다.
-// 자료에서 빠진 줄은 고친 값을 쓰지 않으므로 맨 아래에 따로 모아 지우게 한다.
+// 지난 보고에서만 뺀 줄과 자료에서 빠진 줄은 고친 값을 쓰지 않으므로 맨 아래에 따로 모아 지우게 한다.
 import { FIELDS, editRowId, editValueText, liveEdits, type EditKind, type EditStatus, type Val } from "./edits";
 import { esc } from "./format";
 import { wonT } from "../calc/money";
@@ -8,11 +8,11 @@ import type { ReportModel } from "./model";
 
 const KIND_ORDER: EditKind[] = ["pay", "payg", "req", "ar", "inv", "proj"];
 const plain = (html: string) => html.replace(/<[^>]+>/g, "");
-const isGone = (x: EditStatus) => x.state === "자료에 없음";
+const isGone = (x: EditStatus) => x.state === "자료에 없음", isPast = (x: EditStatus) => x.state === "지난 보고";
 
 /** st = editStatus 결과, doc = 지금 그린 보고서 글(그 줄이 있는지 봄), on = 노랗게 한 줄(「종류|열쇠」). */
 export function editsBox(base: ReportModel, st: EditStatus[], doc: string, on = ""): string {
-  const live = liveEdits(st), gone = st.filter(isGone);
+  const live = liveEdits(st), gone = st.filter(isGone), past = st.filter(isPast);
   const show = (x: EditStatus, v: Val) => editValueText(base, x.edit.kind, x.edit.field, v, wonT);
   const at = (x: EditStatus) => FIELDS[x.edit.kind].fields.findIndex((f) => f.field === x.edit.field);
   // 줄 순서: 종류 → 원자료가 바뀐 줄 먼저 → 이름. 한 줄의 칸들은 붙여서.
@@ -21,14 +21,14 @@ export function editsBox(base: ReportModel, st: EditStatus[], doc: string, on = 
     || a.label.localeCompare(b.label, "ko") || editRowId(a).localeCompare(editRowId(b)) || at(a) - at(b));
   const cell = (v: string, cls: string, sub = "") => `<td role="cell" class="n${cls}" title="${plain(v)}">${v}${sub}</td>`;
   const row = (x: EditStatus) => {
-    const id = editRowId(x), f = FIELDS[x.edit.kind].fields[at(x)]?.label ?? x.edit.field, off = isGone(x), here = !off && doc.includes(`data-edit="${esc(id)}"`);
+    const id = editRowId(x), f = FIELDS[x.edit.kind].fields[at(x)]?.label ?? x.edit.field, off = isGone(x) || isPast(x), here = !off && doc.includes(`data-edit="${esc(id)}"`);
     const name = here ? `<button type="button" class="ed-go" data-ed-go="${esc(id)}" aria-pressed="${id === on}" title="${esc(x.label)}">${esc(x.label)}</button>` : `<span class="ed-nm" title="${esc(x.label)}">${esc(x.label)}</span>`;
     const now = x.state === "원자료 바뀜" ? `<small class="warn">지금 ${show(x, x.now)}</small>` : "";
     return `<tr role="row"${here && id === on ? ` class="on"` : ""}><td role="cell" class="ed-what">${name}<small title="${esc(f)}">${esc(f)}</small></td>${cell(show(x, x.edit.orig), " was", now)}${cell(`<b>${show(x, x.edit.value)}</b>`, " new")}<td role="cell" class="ed-act"><button type="button" class="btn sm" data-undo="${esc(x.id)}" aria-label="${off ? "지우기" : "되돌리기"}: ${esc(x.label)} ${esc(f)}">${off ? "지우기" : "되돌리기"}</button></td></tr>`;
   };
   const kinds = KIND_ORDER.map((k) => [k, sorted(live.filter((x) => x.edit.kind === k))] as const).filter(([, xs]) => xs.length);
   const body = kinds.map(([k, xs]) => `<tbody role="rowgroup"><tr role="row" class="ed-k"><th role="rowheader" scope="colgroup" colspan="4">${esc(FIELDS[k].title)}</th></tr>${xs.map(row).join("")}</tbody>`).join("")
-    + (gone.length ? `<tbody role="rowgroup"><tr role="row" class="ed-k ed-gone"><th role="rowheader" scope="colgroup" colspan="4">자료에서 빠져 지금은 쓰지 않는 것</th></tr>${sorted(gone).map(row).join("")}</tbody>` : "");
+    + ([["지난 보고에서만 뺀 것(이 보고에는 들어감)", past], ["자료에서 빠져 지금은 쓰지 않는 것", gone]] as const).filter(([, xs]) => xs.length).map(([t, xs]) => `<tbody role="rowgroup"><tr role="row" class="ed-k ed-gone"><th role="rowheader" scope="colgroup" colspan="4">${t}</th></tr>${sorted(xs).map(row).join("")}</tbody>`).join("");
   return `<section class="ed-side" id="report-edits" aria-label="고친 곳"><h2 tabindex="-1">고친 곳${live.length ? ` ${live.length}` : ""}</h2>`
     + (st.length ? `<p>원래 자료는 그대로 있고 대표 보고에서만 바뀝니다.</p><table class="ed-tbl" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">줄</th><th role="columnheader" class="n">원래</th><th role="columnheader" class="n">고친 값</th><th role="columnheader" class="ed-act"><span class="vh">되돌리기</span></th></tr></thead>${body}</table>` : `<p>이 보고서에서 고친 곳이 없습니다.</p>`)
     + `</section>`;
