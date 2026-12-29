@@ -107,7 +107,7 @@
 /* 긴 보고의 항목 바로 가기(report/jump.ts): 굴려도 위에 붙어 있다. 넓은 화면은 옆 칸·목차가 대신한다. */
 .rp-jump { display: none; }
 @media screen and (max-width: 1100px) {
-  .rp-jump { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; max-width: 860px; margin: 0 auto 8px; padding: 6px 0; background: var(--bg); font-size: 13px; color: var(--muted); }
+  .rp-jump { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; max-width: 860px; margin: 0 auto 8px; padding: 6px 0; background: var(--bg); font-size: 13px; color: var(--muted); }
   .rp-jump span { flex: none; }
   .rp-jump select { flex: 1; min-width: 0; height: 40px; }
   .report-doc :is(h2, .mg-basis) { scroll-margin-top: 58px; }

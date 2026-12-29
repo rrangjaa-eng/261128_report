@@ -96,11 +96,11 @@ export const ACCOUNT_CODES = {
   soldCost: { label: "매출원가", prefixes: ["451", "452", "453", "454", "455", "456", "457", "458", "459"] },
   plSummary: { label: "손익", prefixes: ["400"] },
   // ── 비용 ── 원가(5·6·7xx)와 판관비(8xx)가 끝 두 자리를 같이 쓴다(813 접대비 ↔ 613 접대비(도)).
-  // 급여(801~806)는 쓰임이 갈려 넷으로 나눈다. 묶어 쓸 때는 SALARY, 직원 인건비는 STAFF_WAGE.
+  // 급여(801~806·808)는 쓰임이 갈려 넷으로 나눈다. 묶어 쓸 때는 SALARY, 직원 인건비는 STAFF_WAGE.
   officerPay: { label: "임원급여", prefixes: ["801"] },
   staffPay: { label: "직원급여", prefixes: ["802"] },
   staffOtherPay: { label: "상여금·제수당·잡급", prefixes: ["803", "804", "805"] },
-  retirePay: { label: "퇴직급여", prefixes: ["806"] },
+  retirePay: { label: "퇴직급여", prefixes: ["806", "808"] },
   entertain: { label: "접대비(기업업무추진비)", prefixes: ["513", "613", "713", "813"] },
   /** 계절 비용: 수도광열비·전력비·세금과공과(직전 달 실제로 예상, recurring.ts). */
   utilities: { label: "수도광열비·전력비·세금과공과", prefixes: ["815", "816", "817"] },
@@ -167,7 +167,7 @@ export const TRADE_PAYABLES: readonly CodeSet[] = ["payable", "accrued"];
 export const OWED: readonly CodeSet[] = ["accrued", "accruedExpense"];
 /** 거래처에 줄 채무 원전표(외상매입금·지급어음·미지급금 251~253): 미지급 근거 서랍이 쓴다. 미지급비용(262)은 넣지 않는다. */
 export const AP_LINES: readonly CodeSet[] = ["payable", "notesPayable", "accrued"];
-/** 급여·상여·퇴직급여(801~806). */
+/** 급여·상여·퇴직급여(801~806·808). */
 export const SALARY: readonly CodeSet[] = ["officerPay", "staffPay", "staffOtherPay", "retirePay"];
 /** 직원 인건비(직원급여·상여·제수당·잡급 802~805). 임원급여(801)는 뺀다: 결산 팀 예산 인건비·고용 공제 인원이 함께 쓴다. */
 export const STAFF_WAGE: readonly CodeSet[] = ["staffPay", "staffOtherPay"];

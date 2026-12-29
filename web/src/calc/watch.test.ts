@@ -207,13 +207,17 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(m.rows.map((x) => x.cells)).toEqual([["거래처1", 1000, 1000, 1000, 350]]);
   });
   it("급여만 나간 거래처(직원 급여 묶음)는 거래처 수와 순위에서 빼고 표 아래쪽에 급여로 적는다(2026-12-29 E-43)", () => {
-    const pay = normalizeJournal([r("20260110", "80200", "직원급여(판)", 9000, 0, "77")]).lines;
+    // 퇴직급여는 계정이 둘(806·808)이고 직원 급여와 같은 거래처 코드로 적히기도 한다
+    const pay = normalizeJournal([r("20260110", "80200", "직원급여(판)", 9000, 0, "77"), r("20260112", "80600", "퇴직급여(판)", 300, 0, "77"), r("20260112", "80800", "퇴직급여(판)", 200, 0, "77")]).lines;
     const x = buildWatch({ founded: null, lines: [...now, ...pay], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
     const q = (k: string) => x.rows.find((y) => y.key === k)!;
     expect(q("cost-trade")).toMatchObject({ now: 1, why: "가장 큰 곳은 거래처1, 1,000원입니다." });
     expect(q("cost-monthly").why).toBe("이 거래처들에 나간 금액은 모두 1,000원입니다.");   // 위 줄과 같은 숫자를 되풀이하지 않는다
     expect(x.detail("cost-trade")!.rows.map((y) => y.cells[0])).toEqual(["거래처1", { t: "거래처77", sub: "급여" }]);
     expect(x.detail("cost-monthly")!.rows).toHaveLength(1);
+    expect(q("labor").now).toBe(9500);
+    const fund = normalizeJournal([r("20260112", "80800", "퇴직급여(판)", 5000, 0, "88")]).lines;   // 퇴직급여만 나간 곳은 퇴직연금 회사라 거래처다
+    expect(buildWatch({ founded: null, lines: [...now, ...fund], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null }).rows.find((y) => y.key === "cost-trade")!.now).toBe(2);
   });
   it("되돌려 받기만 한 거래처(비용이 0보다 큰 달 없음)는 쓴 달 0·달 평균 비움", () => {
     const rf = normalizeJournal([r("20260115", "83100", "지급수수료(판)", 0, 300, "9")]).lines;
@@ -380,7 +384,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       const x = buildWatch({ founded: null, ...base, lines: a, prevLines: b, year: "2026", from: 1, to: 12, today: "20270105", notes: readWatchNotes(null) });
       expect(x.rows.find((q) => q.key === "dc")).toMatchObject({ now: 50, prev: 90, flag: "주의" });
       const d = x.detail("dc")!;
-      expect(d.cols.map((c) => c.label)).toEqual(["달", "직원 급여(802~805)", "퇴직급여(806)", "급여의 12분의 1", "작년 같은 달 퇴직급여"]);
+      expect(d.cols.map((c) => c.label)).toEqual(["달", "직원 급여(802~805)", "퇴직급여(806·808)", "급여의 12분의 1", "작년 같은 달 퇴직급여"]);
       expect(d.rows[0]!.cells).toEqual(["1월", 1000, 0, Math.round(1000 / 12), 0]);
       expect(d.rows.at(-1)).toEqual({ key: "total", cells: ["기간", 1200, 50, 100, 90], flag: "주의" });
       expect(d.alert!.note).toContain("12분의 1보다 적습니다"); expect(x.rows.find((q) => q.key === "dc")!.why).toBe("50원 모자랍니다.");
@@ -490,7 +494,7 @@ describe("재작년 같은 기간(사용자 카드 2026-12-27: 칸을 하나 더
   // 해마다 금액이 다른 같은 꼴의 장부. k = 배율.
   const book = (y: string, k: number, from = 1) => normalizeJournal(Array.from({ length: 13 - from }, (_, x) => String(from + x).padStart(2, "0")).flatMap((m) => [
     { ...r(`${y}${m}05`, "80200", "직원급여(판)", 100 * k, 0, "9"), nm_emp: "[0001]가" }, r(`${y}${m}06`, "80600", "퇴직급여(판)", 9 * k, 0, "9"), r(`${y}${m}07`, "84801", "행사진행비_상품권", 7 * k, 0, "2"),
-    r(`${y}${m}08`, "45500", "외주용역비(도)", 300 * k, 0, "3"), r(`${y}${m}09`, "83100", "지급수수료(판)", 20 * k), r(`${y}${m}10`, "83100", "지급수수료(판)", 30, 0, `${4 + k}`),
+    r(`${y}${m}08`, "45500", "외주용역비(도)", 300 * k, 0, "3"), r(`${y}${m}09`, "83100", "지급수수료(판)", 20 * k), r(`${y}${m}10`, "83100", "지급수수료(판)", 30, 0, `${14 + k}`),
     r(`${y}${m}11`, "93100", "이자비용", 3 * k), r(`${y}${m}12`, "92200", "정부지원금수익", 0, 11 * k), r(`${y}${m}20`, "41200", "용역매출", 0, 1000 * k, "8"), r(`${y}${m}21`, "41200", "용역매출", 0, 400, "7")])).lines;
   const Y = { a: book("2027", 5), b: book("2026", 3), c: book("2025", 2) };
   const lag = (y: string, days: number, at: string) => ({ at, rows: [{ da_date: `${y}0301`, no_acct: "1", dt_insert: `${y}-03-${String(1 + days).padStart(2, "0")} 10:00:00`, no_exter2: "86", nm_yuh: "매입매출전표", nm_gubun_bungae: "차변", nm_acctit: "지급수수료", mn_bungae1: 1, mn_bungae2: 0 }] });

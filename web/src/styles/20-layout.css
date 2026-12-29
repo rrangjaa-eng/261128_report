@@ -153,7 +153,8 @@
 .csh-cli > thead > tr > th.n { width: 122px; }
 .csh-cli > thead > tr > th.t { width: 112px; }
 .csh-cli > thead > tr > th.n:nth-child(7) { width: 82px; }
-.csh-rq > thead > tr > th.t:nth-child(4) { width: 16%; }
+.csh-rq > thead > tr > th.t:nth-child(3) { width: 14%; }
+.csh-rq > thead > tr > th.t:nth-child(4) { width: 12%; }   /* 1280px 창에서도 「확인할 것」 글이 낱말째 들어가게 */
 .csh-rq > thead > tr > th.d { width: 92px; }
 .csh-rq > thead > tr > th.t:nth-child(6) { width: 118px; }
 .csh-rq > thead > tr > th.t:nth-child(7) { width: 78px; }
