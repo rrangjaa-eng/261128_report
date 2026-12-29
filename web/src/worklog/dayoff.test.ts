@@ -8,7 +8,7 @@ import { wrapUp } from "./measures";
 import { wrapHtmlOf } from "./uiParts";
 import { editLine, lines, newReport } from "./draft";
 import { buildPage, reportPaper } from "./paper";
-import { weekHtml, askDaysHtml } from "./dayPart";
+import { weekHtml, askDaysHtml, dayOffForm } from "./dayPart";
 import { goodWorklog } from "../../../server/worklog.mjs";
 
 // 2027-03-01(월) 삼일절, 3/2(화)~3/5(금), 3/8(월)~3/12(금)
@@ -149,6 +149,12 @@ describe("업무 보고의 근무 사항", () => {
 });
 
 describe("화면", () => {
+  it("재택도 고를 수 있고(사용자 2026-12-29) 보고의 근무 사항에 실린다", () => {
+    expect(askDaysHtml(["2027-03-09"])).toContain('data-dayoff="2027-03-09" data-why="재택"');
+    expect(dayOffForm(base, "2027-03-09")).toContain("<option>재택</option>");
+    const x = setDayOff(wl(["2027-03-09"]), "2027-03-09", "재택", "", NOW);
+    for (const k of ["week", "month"] as const) expect(reportPaper(newReport(x, k, "2027-03-09", "r", NOW), x, T).html.replace(/\u2060/g, "").replace(/\u00a0/g, " ")).toContain("3. 9.(화) 재택(업무 1건 처리)");
+  });
   it("물을 날마다 사유 단추와 「업무 있었음」", () => {
     const h = askDaysHtml(["2027-03-11", "2027-03-08"]);
     expect(h).toContain("업무 기록이 없는 평일 2일");

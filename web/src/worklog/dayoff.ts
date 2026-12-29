@@ -10,7 +10,7 @@ import type { Worklog } from "./model";
 
 /** 이날부터 묻는다(사용자 승인 설계 2026-12-28). 그 앞은 「한 주」에서 직접 적을 수 있다. */
 export const DAYOFF_FROM = "2026-12-01";
-export const DAYOFF_WHY = ["연차", "반차", "병가", "외근·출장", "교육", "기타"] as const;
+export const DAYOFF_WHY = ["연차", "반차", "병가", "재택", "외근·출장", "교육", "기타"] as const;
 export const DAYOFF_ETC = "기타";
 
 /** 그날 적은 사유(「기타」는 적은 글). 없으면 "". */
