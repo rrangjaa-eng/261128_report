@@ -129,6 +129,14 @@ describe("현금흐름 풀이", () => {
       expect(h.verdict).not.toContain("경고 신호가 없습니다");
     }
   });
+  it("현금 창출이 양호하고 현금 보유만 「참고」면 회수가 늦다고 하지 않는다", () => {
+    const good = { ...cf, Y: { ...cf.Y, op: cf.Y.rec.profit * 1.2 } }, soon = { date: "20260410", balance: 0, deposit: 0, monthOut: 0, nextEnd: "20260531", out: 0, loans: [], corpOut: 0, debts: [] };
+    for (const h of [health(good, { ...soon, balance: good.spendMonthly * 2, monthOut: 0 }), health({ ...good, spendMonthly: 0 }, soon)]) {
+      expect(h.rows.map((r) => r.level)).toEqual(["ok", "ok", "info"]);
+      expect(h.verdict).not.toContain("현금 회수가");
+      expect(h.verdict).toContain(h.rows[2]!.a);
+    }
+  });
   it("세 칸 부호로 상태를 판정한다", () => {
     const d = diagnose(cf);
     expect(d.signs).toEqual(["+", "-", "+"]);

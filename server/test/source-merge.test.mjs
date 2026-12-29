@@ -201,6 +201,16 @@ describe("해가 바뀐 뒤 다른 PC가 더 늦게 받은 작년 것", () => {
     const top = { wehago_card: src({ [ck(2026)]: p(D(28)), [ck(2026, "&자료=엑셀")]: p(D(28)) }, { at: D(28) }) };
     expect(Object.keys(both(old, top).extension.wehago_card.parts).sort()).toEqual([ck(2026), ck(2026, "&자료=엑셀"), ck(2027)]);
   });
+  it("받은 때가 적히지 않은 옛 작년 자료도 새해 것을 받은 PC와 합칠 때 남는다", () => {
+    const ck = (y) => `dt_from=${y}0101&dt_to=${y}1231&gisu=1`;
+    const now = { wehago_journal: src({ [jk(2027)]: p(J("05")) }, { at: J("05") }), wehago_card: src({ [ck(2027)]: p(J("05")) }, { at: J("05") }) };
+    const old = { wehago_journal: src({ [jk(2026)]: { rows: ["옛"] } }), wehago_card: src({ [ck(2026)]: { rows: ["옛"] } }) };
+    for (const [a, b] of [[now, old], [old, now]]) {
+      const ext = both(a, b).extension;
+      expect({ ...ext.wehago_journal.parts, ...ext.wehago_journal_prev?.parts }).toHaveProperty([jk(2026)]);
+      expect(ext.wehago_card.parts).toHaveProperty([ck(2026)]);
+    }
+  });
   it("여러 해 자료도 어떤 조각 모음이든 두 번 합친 결과가 같다", () => {
     let seed = 11;
     const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;

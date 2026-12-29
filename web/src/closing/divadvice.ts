@@ -91,7 +91,7 @@ export interface AdviceInput {
   loans: SoonCash["debts"];
   answers: DivAnswers;
   /** 현금흐름 유형과 재무 건전성 점검. */
-  health: { name: string; level: "ok" | "warn" | "info"; healthLevel: "ok" | "warn" | "info"; basis: string } | null;
+  health: { name: string; level: "ok" | "warn" | "info"; healthLevel: "ok" | "warn" | "info"; /** 재무 건전성 점검에서 주의가 나온 항목 */ warns?: string[]; basis: string } | null;
   /** 주주별 세율이 배당 세율 선(dividendLineRate)을 넘지 않는 가장 큰 배당(주주를 안 넣었으면 null). */
   taxBest: number | null;
   signals: Signal[];
@@ -158,7 +158,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const bad = !!i.health && (i.health.level === "warn" || i.health.healthLevel === "warn");
   const warnSig = i.signals.filter((s) => s.level === "warn").map((s) => s.name);
   let verdict: Verdict;
-  if (bad) { verdict = "이월"; reasons.unshift(`현금흐름 유형이 「${i.health!.name}」입니다. 영업활동에서 들어오는 현금이 부족해 차입금·보유 현금으로 운영 중이므로, 이익을 사외로 유출하기보다 회사에 유보하는 편이 안전합니다.`); }
+  if (bad) { verdict = "이월"; reasons.unshift(i.health!.level !== "warn" ? `재무 건전성 점검의 ${(i.health!.warns ?? []).join("·") || "항목"}에서 주의 신호가 있어, 이익을 사외로 유출하기보다 회사에 유보하는 편이 안전합니다.` : `현금흐름 유형이 「${i.health!.name}」입니다. 영업활동에서 들어오는 현금이 부족해 차입금·보유 현금으로 운영 중이므로, 이익을 사외로 유출하기보다 회사에 유보하는 편이 안전합니다.`); }
   else if (warnSig.length) { verdict = "이월"; reasons.unshift(`${warnSig.join("·")}에서 주의 신호가 있어 이번에는 회사에 유보하는 편이 안전합니다.`); }
   else if (cash < MIN) { verdict = "이월"; reasons.unshift("곧 나갈 금액과 배당 지급일까지 낼 법인세·큰 지출 등을 차감하면 배당에 쓸 현금이 남지 않습니다."); }
   else if (amount >= MIN) {

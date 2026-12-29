@@ -320,7 +320,24 @@ it("한 건이던 지급이 둘로 늘었을 때 첫 줄을 다시 만들면 둘
   await one.make();
   const log = [{ madeAt: new Date().toISOString(), payDate: date, file: "a.xlsx", items: [one.picks[0], (await screen([1000, 1000])).picks[0]].map(p => ({ sig: p.sig, tradeName: "가상", amount: 1000 })) }];
   expect(log[0]!.items[0]!.sig).not.toBe(log[0]!.items[1]!.sig);
-  expect(notMade(log, (await screen([1000, 1000])).picks, new Date().toISOString())).toBe(1);
+  expect(notMade(log, (await screen([1000, 1000])).picks, new Date().toISOString(), date)).toBe(1);
+});
+it("들어 있던 거래처가 다른 PC의 나누기로 막히면 빠지는 거래처를 알린다", async () => {
+  const x = await screen([1000], false, { cloud: async b => { await makeSplitBook(b, () => date).put(date, "101", [{ id: "a", amount: 100 }, { id: "b", amount: 200 }]); return true; } });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/파일에서 빠짐 · 가상/);
+});
+it("자금항목이나 지급일만 다른 같은 금액의 지급은 기록 한 건으로 함께 만든 것이 되지 않는다", () => {
+  const row = (item: string, day = "04") => ({ da_fplan: day, yn_inout: "지급", cd_fitem: item, cd_trade: "101", nm_trade: "가상", mn_fplan: "1000", rmk_fplan: "매입 - 0000000101-2026110101-[지급예정일:2026.12.04]" });
+  const picks = (...rows: ReturnType<typeof row>[]) => payoutsOn({ "date=202612": { at, rows } }, date).picks;
+  const now = new Date().toISOString(), one = picks(row("F1")), both = picks(row("F1"), row("F2"));
+  const made = (p: typeof one, payDate = date) => ({ madeAt: now, payDate, file: `${payDate}${p.length}.xlsx`, items: p.map(x => ({ sig: x.sig, tradeName: "가상", amount: 1000 })) });
+  expect(notMade([made(one)], both, now, date)).toBe(1);
+  expect(notMade([made(both)], both, now, date)).toBe(0);
+  expect(notMade([made(one), made([both[0]!])], both, now, date)).toBe(1);   // F1 을 두 번 만들었다
+  expect(notMade([made(one, "20261127")], one, now, date)).toBe(1);   // 다른 지급일의 파일
+  expect(repeats([made(one, "20261127")], [{ picks: one }], now)).toHaveLength(1);   // 날짜만 옮긴 것일 수 있어 만들 때 알린다
 });
 it("올리지 못했다는 알림은 그 기록이 올라갔을 때만 지우고, 이미 올라갔으면 띄우지 않는다", async () => {
   let done = (_: boolean) => {};

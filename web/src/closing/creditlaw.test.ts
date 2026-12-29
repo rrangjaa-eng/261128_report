@@ -244,6 +244,13 @@ describe("기한이 지난 감면·공제도 확인하는 칸에 있다", () => 
     setRuleState(null, null, { 통합고용공제액: { year: 2028, at: "20280110", where: "조문", effective: "20280101" } });
     expect(hire(lawModel(2028, past))).toEqual([0, 1]);   // 표는 맞는데 기한이 지났으면 여기서 묻는다
     expect(creditNeedsConfirm(2028)).toBe(lawModel(2028, past).credits.filter((c) => !c.ok && (c.missing || c.ended)).length);
+    // 표 금액을 직접 확인한 것도 기한을 확인한 것은 아니다(마지막 부분 검토 2026-12-29).
+    const seen = { value: null, by: "세무사" as const, src: "곳", who: "담당", effective: "", at: "20280111" };
+    setRuleState({ "2028": { 통합고용공제액: seen } });
+    expect(hire(lawModel(2028, past))).toEqual([0, 1]);
+    expect(creditLawState("employment", 2028)!.ok).toBe(false);
+    setRuleState({ "2028": { 통합고용공제액: seen, "credit:employment": { ...seen, value: true } } });
+    expect(hire(lawModel(2028, past))).toEqual([0, 0]);
     setRuleState();
     // 과세연도로 적힌 기한도 창업은 결산하는 해가 아니라 설립한 해로 본다.
     expect(creditLawState("startup", 2028, 2020)!.ended).toBeFalsy();

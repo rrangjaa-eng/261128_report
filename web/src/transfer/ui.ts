@@ -325,9 +325,9 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       const mine = now.lines.filter(l => l.key === k);
       const text = mine.some(l => l.accountId && was.book.get(l.accountId) !== now.book.get(l.accountId));
       const had = was.lines.some(l => l.key === k);
-      // 막혀 있던 거래처가 다른 PC의 계좌 지정으로 들어가게 된 것도 말한다(그때는 화면에 계좌가 보이지 않았다).
-      const other = (splitOf(was, k) === splitOf(now, k) || (!had && mine.length > 0)) && was.use.some(p => tradeKey(p.tradeCode) === k) && (had || mine.length > 0) && idsOf(was, k) !== idsOf(now, k);
-      if (text || other) out.push(`${had ? "계좌가 바뀜" : "이제 파일에 넣음"} · ${name} ${[...new Set(mine.map(l => `${l.bankName} ${maskNumber(l.number)}`))].join(", ") || "이제 파일에 넣을 수 없음"}`);
+      // 막혀 있던 거래처가 다른 PC의 계좌 지정으로 들어가거나, 들어 있던 거래처가 막혀 빠지는 것도 말한다(그때는 화면에 계좌가 보이지 않았다).
+      const other = (splitOf(was, k) === splitOf(now, k) || had !== mine.length > 0) && was.use.some(p => tradeKey(p.tradeCode) === k) && (had || mine.length > 0) && idsOf(was, k) !== idsOf(now, k);
+      if (text || other) out.push(`${!had ? "이제 파일에 넣음" : mine.length ? "계좌가 바뀜" : "파일에서 빠짐"} · ${name} ${[...new Set(mine.map(l => `${l.bankName} ${maskNumber(l.number)}`))].join(", ") || "계좌나 나눠 보내기를 확인하세요"}`);
     }
     return { out, picked: picked.length > 0 };
   };
@@ -414,7 +414,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       const use = d.checks ? picks.filter((p) => !payoutOff(off, p.key, p.legacy)) : payDate === s.payDate ? picks.filter((p) => !s.unchecked.has(p.id)) : picks;
       const { lines, blocked } = buildTransfer(use, bookOf(s.accounts), payDate === s.payDate ? s.splits : splitBook.on(payDate)), now = new Date().toISOString();
       const due = [...lines, ...blocked.filter((b) => b.kind === "choose" || b.kind === "split" || b.kind === "bad")];
-      return notMade(s.log, due.flatMap((l) => l.picks), now);
+      return notMade(s.log, due.flatMap((l) => l.picks), now, payDate);
     },
     /** 이 PC의 값이 클라우드에 올라갔을 때 올라간 기록과 함께 부른다: 그 기록이 들어 있으면 「올리지 못했습니다」 알림을 지운다(다른 저장의 늦은 실패도 다시 띄우지 않는다). */
     pushed(log: readonly LogEntry[]) { for (const e of log) up.add(e.file); if (s.unsent && up.has(s.unsent)) { s.unsent = ""; draw(); } },

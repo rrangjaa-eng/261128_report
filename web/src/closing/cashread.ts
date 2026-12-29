@@ -55,8 +55,8 @@ export function health(cf: CashStatement, soon?: SoonCash | null): Health {
   // 잔액을 몰라 유동성을 판단하지 못해도, 현금 창출이 미흡하면 그것부터 말한다.
   const unknown = soon === null ? "유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다." : cash === null ? `유동성은 판단하지 못했습니다. ${NO_BALANCE}` : "";
   const slow = rows[1]!.level !== "ok";
-  if (!warn.length) return { verdict: slow || !unknown ? `흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.${unknown && ` ${unknown}`}`
-    : `수익성과 현금 창출에는 경고 신호가 없습니다 — ${unknown}`, level: "info", rows, runway };
+  if (!warn.length) return { verdict: slow ? `흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.${unknown && ` ${unknown}`}`
+    : `수익성과 현금 창출에는 경고 신호가 없습니다 — ${unknown || `유동성은 ${rows[2]!.a}입니다. 함께 살펴보세요.`}`, level: "info", rows, runway };
   return { verdict: `주의가 필요합니다 — ${warn.map((x) => x.q.split(" (")[0]).join(" · ")}에서 경고 신호가 있습니다.`, level: "warn", rows, runway };
 }
 

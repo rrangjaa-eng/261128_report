@@ -119,6 +119,8 @@ export const confirmedOf = (year: number, key: string): Confirmed | undefined =>
   const y = confirms[String(year)], other = LINKED[key];
   return y?.[key] ?? (other ? y?.[other] : undefined);
 };
+/** 그 항목에서 바로 확인해 저장했는가(짝을 이룬 항목의 확인은 빼고). 표 금액의 확인은 적용기한까지 확인한 것이 아니다. */
+export const confirmedHere = (year: number, key: string) => !!confirms[String(year)]?.[key];
 /** 같은 숫자를 쓰는 기준 표와 감면·공제 후보: 한쪽을 확인하면 다른 쪽도 확인된 것(사용자 2026-12-02). */
 const LINKED: Record<string, string> = { 통합고용공제액: "credit:employment", "credit:employment": "통합고용공제액" };
 /** 감면·공제 후보 id 가 기준 표와 같은 값이면 그 열쇠(「세법 기준」에서는 표 한 줄로만 보인다). */

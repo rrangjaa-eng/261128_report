@@ -27,14 +27,18 @@ export const logItems = (lines: TransferLine[]) =>
 /** 최근 45일 안에 만든 기록, 새것부터. */
 const recentLog = (log: LogEntry[], now: string) => log.filter((e) => Date.parse(e.madeAt) >= Date.parse(now) - REPEAT_DAYS * 86_400_000).reverse();
 
-/** 만든 파일에 같은 금액으로 들어 있지 않은 지급 수. 서로 구분되지 않는 같은 지급은 낼 건수에서 기록에 든 건수를 뺀다(두 번 만든 같은 지급은 한 번만 셈). */
-export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: string): number {
-  const stored = [...new Set(recentLog(log, now).flatMap((e) => e.items.map((i) => i.sig)))];
-  const groups = new Map<string, Map<string, TransferPick>>();
-  for (const p of picks) { const g = payoutGroup(p.key); (groups.get(g) ?? groups.set(g, new Map()).get(g)!).set(p.key, p); }
-  let n = 0;
-  for (const g of groups.values()) { const ps = [...g.values()]; n += Math.max(0, ps.length - new Set(stored.filter((sig) => ps.some((p) => matchesPayout(p, sig))).map(payoutNth)).size); }
-  return n;
+/** 그 지급일(payDate)의 지급 가운데 그날 파일에 같은 금액으로 들어 있지 않은 수. 다른 지급일의 파일은 나눠 내는 다른 회차일 수 있어 만든 것으로 세지 않는다(만들 때 repeats 가 알린다).
+ *  서로 구분되지 않는 같은 지급은 낼 건수에서 기록에 든 건수를 빼고, 같은 지급을 두 번 만든 기록은 한 번만 센다.
+ *  자금항목이 적히지 않은 기록은 항목만 다른 지급 모두와 맞지만, 기록 한 건은 지급 한 건에만 짝짓는다. */
+export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: string, payDate: string): number {
+  const stored = [...new Set(recentLog(log, now).filter((e) => e.payDate === payDate).flatMap((e) => e.items.map((i) => i.sig)))];
+  const byGroup = new Map<string, { rows: Map<string, TransferPick>; made: Set<number> }>();
+  for (const p of picks) { const g = payoutGroup(p.key); (byGroup.get(g) ?? byGroup.set(g, { rows: new Map(), made: new Set() }).get(g)!).rows.set(p.key, p); }
+  const groups = [...byGroup.values()];
+  const fits = stored.map((sig) => ({ nth: payoutNth(sig), to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, sig))) }));
+  // 한 지급만 가리키는 기록부터 짝짓는다. 여럿에 맞는 기록은 이미 짝지은 것과 같은 지급일 수 있으면 더 세지 않는다.
+  for (const { nth, to } of fits.sort((a, b) => a.to.length - b.to.length)) if (!to.some((g) => g.made.has(nth))) to[0]?.made.add(nth);
+  return groups.reduce((n, g) => n + Math.max(0, g.rows.size - g.made.size), 0);
 }
 
 /** was = 지난 파일에 담긴 금액(같은 전표인데 금액이 다를 때만). */

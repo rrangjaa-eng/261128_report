@@ -560,7 +560,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
       now: cashNow, minCash,
       taxes: taxToPay(schedule).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
       loans: cashNow?.debts ?? [], answers: divAnswers,   // 현금과 같은 날의 차입금 잔액(보는 해 말 잔액이 아님)
-      health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
+      health: { name: dg.name, level: dg.level, healthLevel: hl.level, warns: hl.rows.filter((x) => x.level === "warn").map((x) => x.q.split(" (")[0]!), basis: dg.basis },
       taxBest: dividend ? dividend.recommended : null, signals,
     });
     // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 배당 세율 선 권장액으로 견준다.

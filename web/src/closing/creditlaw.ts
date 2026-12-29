@@ -4,7 +4,7 @@
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { perHead } from "./headcount";
 import { lawUses } from "./dividend";
-import { confirmedOf, confirmText, linkedRule, rule } from "./rules";
+import { confirmedHere, confirmedOf, confirmText, linkedRule, rule } from "./rules";
 import { toIso } from "../calc/util";
 import { cnt, pctT, wonT } from "../calc/money";
 
@@ -107,6 +107,7 @@ export function creditLawState(id: string, year: number, foundedYear: number | n
   const todo = "「세법 기준」에서 「지금 전부 확인」을 누르면 받습니다(사이트를 열 때 스스로도 합니다)";
   const conf = confirmedOf(year, `credit:${id}`);
   const confOk = conf && !(it?.changedAt && it.changedAt > conf.at);
+  const endOk = confOk && confirmedHere(year, `credit:${id}`);   // 기한은 이 항목에서 확인해야 한다(기준 표의 금액 확인으로 대신하지 않음)
   const confirmed = (why: string): CreditLawState => ({ ok: true, confirmed: true, text: `확인함(${confirmText(conf!)}) · ${why}` });
   if (!it || it.cmiss === undefined) return confOk ? confirmed(`${tag}는 아직 받지 못함`) : { ok: false, text: `${tag}를 아직 받지 못해 대조하지 못했습니다. ${todo}` };
   const numbers = creditNumbers(c);
@@ -114,7 +115,7 @@ export function creditLawState(id: string, year: number, foundedYear: number | n
   // 적용기한이 지난 결산 해: 그해 받은 조문 글에 아직 지난 기한이 적혀 있으면 감면·공제가 끝난 것(연장됐으면 글이 바뀌어 새 해가 적힘).
   if (!c.from && it.until && year > it.until) {
     const why = `${tag}의 적용기한이 ${it.until}년 12월 31일 이전에 끝나는 과세연도까지라 ${year}년에는 적용되지 않을 수 있습니다`;
-    return confOk ? confirmed(why) : { ok: false, ended: true, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
+    return endOk ? confirmed(why) : { ok: false, ended: true, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
   const lastDay = Math.max(it.lastDay ?? 0, (c.from && it.until) || 0);   // 창업·벤처는 과세연도로 적힌 기한도 결산하는 해가 아니라 설립·확인한 해와 견준다
   // 견줄 해: 지급·투자는 결산하는 해. 창업은 설립한 해, 벤처는 확인을 받을 수 있는 가장 늦은 해(설립 뒤 3년 안). 설립한 해를 모르면 견주지 않고 기한만 적는다.
@@ -123,7 +124,7 @@ export function creditLawState(id: string, year: number, foundedYear: number | n
     const last = `${tag}에 적힌 가장 늦은 기한이 ${lastDay}년 12월 31일`;
     const why = c.from === "창업" ? `${last}인데 ${foundedYear}년에 설립해 적용되지 않을 수 있습니다`
       : c.from ? `${last}이라, 그 뒤에 벤처기업 확인을 받았으면 적용되지 않을 수 있습니다` : `${last}이라, 그 뒤의 지급·투자에는 적용되지 않을 수 있습니다`;
-    return confOk ? confirmed(why) : { ok: false, ended: true, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
+    return endOk ? confirmed(why) : { ok: false, ended: true, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
   const noEnd = c.ends && !it.until && !it.lastDay ? " · 적용기한을 조문에서 읽지 못했습니다(끝나는 해는 세무사 확인)" : c.from && day === null && lastDay ? ` · ${lastDay}년 12월 31일까지 ${c.from === "창업" ? "창업한" : "벤처기업 확인을 받은"} 회사만 해당` : "";
   const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${cnt(it.deleg.length)}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";

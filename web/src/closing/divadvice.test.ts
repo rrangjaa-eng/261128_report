@@ -69,6 +69,12 @@ describe("배당·이월·보류 판단", () => {
     expect(a.cashForDividend).toBe(120_000_000);
     expect(a.amount).toBe(90_000_000); // 한도 150 − 60
   });
+  it("현금흐름 유형은 괜찮고 재무 건전성만 주의면 주의가 나온 항목을 까닭으로 적는다", () => {
+    const a = adviseDividend({ ...base, health: { name: "안정형", level: "ok", healthLevel: "warn", warns: ["유동성"], basis: "1~11월" } });
+    expect(a.verdict).toBe("이월");
+    expect(a.reasons[0]).toContain("유동성");
+    expect(a.reasons[0]).not.toContain("안정형");
+  });
   it("현금흐름 유형이나 재무 건전성이 주의면 이월", () => {
     const a = adviseDividend({ ...base, health: { name: "차입 의존형", level: "warn", healthLevel: "ok", basis: "1~11월" } });
     expect(a).toMatchObject({ verdict: "이월", amount: 0 });
