@@ -287,14 +287,14 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     else if (act === "del" && s.accounts) {
       if (s.confirmDel !== b.dataset.id) { s.confirmDel = b.dataset.id!; draw(); return; }
       const was = s.accounts.accounts.find((a) => a.id === b.dataset.id);
-      if (await commit((cur) => removeAccount(cur, b.dataset.id!, nowIso()), "계좌를 지웠습니다.") && was) toast("계좌를 지웠습니다.", () => { void commit((cur) => reviveAccount(cur, was, nowIso()), "지운 계좌를 되돌렸습니다."); });
+      if (await commit((cur) => removeAccount(cur, b.dataset.id!, nowIso()), "계좌를 지웠습니다.") && was) toast(`${was.name} 계좌를 지웠습니다.`, () => { void commit((cur) => reviveAccount(cur, was, nowIso()), "지운 계좌를 되돌렸습니다."); });
       return;
     } else return;
     draw();
     el.querySelector<HTMLInputElement>(".pay-form input:not([type=checkbox])")?.focus({ preventScroll: true });
   });
 
-  let reviewed = "";
+  let reviewed = "", reviewedAll = false, making: LogEntry[] = [];   // reviewedAll = 다른 PC 기록까지 받아 확인한 것인가
   async function make() {
     if (!s.accounts || s.busy || pendingChecks) return;
     if (d.readOnly?.()) { s.done = "읽기 전용 보기라 이체 파일을 만들지 않았습니다. 만든 기록이 남지 않아 다른 PC에서 또 보낼 수 있습니다. 수집 확장이 있는 PC에서 만들어 주세요."; draw(); return; }
@@ -310,12 +310,12 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   const plan = () => {
     const use = s.picks.filter(p => !s.unchecked.has(p.id) && !s.skip?.has(p.key));
     const lines = buildTransfer(use, bookOf(s.accounts!), s.splits).lines;
-    return { use, lines, hits: repeats(s.log, lines, new Date().toISOString(), s.picks), unchecked: s.unchecked, splits: s.splits, splitsRead: splitBook.ok(),
+    return { use, lines, hits: repeats(mergeLogs(s.log, making).merged, lines, new Date().toISOString(), s.picks), unchecked: s.unchecked, splits: s.splits, splitsRead: splitBook.ok(),
       book: new Map(s.accounts!.accounts.map(a => [a.id, JSON.stringify([a.bank, a.number, a.holder])])),
       picks: JSON.stringify(s.picks.map(p => [p.key, p.amount])) };
   };
   type Plan = ReturnType<typeof plan>;
-  const hitText = (h: Repeat) => h.was === undefined ? `이미 만든 파일에 있음 · ${h.tradeName} ${wonT(h.amount)}` : `이미 만든 파일에 다른 금액으로 있음 · ${h.tradeName} ${wonT(h.was)}, 지금 ${wonT(h.amount)}`;
+  const hitText = (h: Repeat) => h.making ? `다른 PC나 창에서 만들고 있거나 만들다 만 파일에 있음 · ${h.tradeName} ${wonT(h.amount)}` : h.was === undefined ? `이미 만든 파일에 있음 · ${h.tradeName} ${wonT(h.amount)}` : `이미 만든 파일에 다른 금액으로 있음 · ${h.tradeName} ${wonT(h.was)}, 지금 ${wonT(h.amount)}`;
   /** 화면이 보여 준 것(was)과 지금 다시 받은 값(now)이 다른 점. 나누기·체크가 바뀐 거래처라도 계좌가 바뀐 것은 따로 말한다. */
   const changesOf = (was: Plan, now: Plan) => {
     const picked = s.picks.filter(p => was.unchecked.has(p.id) !== now.unchecked.has(p.id));
@@ -337,8 +337,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     return { out, picked: picked.length > 0 };
   };
 
-  /** 서버에서 받은 기록 가운데 이 브라우저에 없는 것만 더한다. */
-  const learn = async (theirs: LogEntry[]) => { if (mergeLogs(await readLog(d.backend), theirs).added) await addLog(d.backend, ...theirs); };
+  /** 서버에서 받은 기록 가운데 이 브라우저에 없는 것만 더한다. 「만드는 중」은 만든 것으로 남기지 않고 만들기 직전 확인에만 쓴다. */
+  const learn = async (all: LogEntry[]) => { const theirs = all.filter((e) => !e.making); making = all.filter((e) => e.making); if (mergeLogs(await readLog(d.backend), theirs).added) await addLog(d.backend, ...theirs); };
   // 화면이 보여 준 것과 저장소·클라우드의 지금 값을 견준다. 다르면 파일 대신 무엇이 바뀌었는지 보이고 확인을 받는다.
   // 다른 탭은 이 브라우저 저장소로, 다른 PC는 클라우드로 알 수 있다(2026-12-29 문제 분석 2-1·2-2).
   async function prepare(again = 0): Promise<void> {
@@ -355,7 +355,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     // 전체 백업이 올라가기 전이라도 다른 PC가 방금 만든 것을 안다. 기록을 받아야 아래에서 먼저 잡을 수 있다.
     let claims = d.claims;
     try { if (claims) await learn(await claims.load()); }
-    catch (e) { failed("다른 PC에서 만든 이체 파일 기록을 받지 못했습니다")(e); verified = false; claims = undefined; }
+    catch (e) { console.error("다른 PC에서 만든 이체 파일 기록을 받지 못했습니다", e); verified = false; claims = undefined; }
     // 답이 늦을 수 있는 계좌를 먼저 받고, 이 브라우저의 값(나누기·체크·만든 기록)은 그 뒤에 읽는다: 기다리는 사이 다른 탭이 만든 기록을 놓치지 않게.
     let accFail = "";
     try { s.accounts = await store.load(); } catch (e) { accFail = (e as Error).message; }
@@ -373,9 +373,9 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     const unclear = [...new Set(lines.flatMap(l => l.picks))].filter(p => p.ambiguous || unmatched.has(p.key));
     const sent = now.hits.filter(h => h.was === undefined);   // 같은 금액으로 이미 만든 지급은 화면에 표시돼 있었어도 꼭 한 번 확인받는다
     // 직전 확인 대상의 거래·분할·계좌가 바뀌면 새 대상에 다시 확인받는다.
-    const signature = JSON.stringify([verified, lines.map(l => [l.key, l.amount, l.accountId, l.bank, l.number, l.holder, l.picks.map(p => p.key)]), [...unmatched], sent.map(h => [h.sig, h.madeAt, h.file])]);
-    if (details.length || ((unclear.length || sent.length || !verified || hadReview) && (!hadReview || reviewed !== signature))) {
-      reviewed = signature;
+    const signature = JSON.stringify([lines.map(l => [l.key, l.amount, l.accountId, l.bank, l.number, l.holder, l.picks.map(p => p.key)]), [...unmatched], sent.map(h => [h.sig, h.madeAt, h.file])]);
+    if (details.length || ((unclear.length || sent.length || !verified || hadReview) && (!hadReview || reviewed !== signature || (reviewedAll && !verified)))) {
+      reviewed = signature; reviewedAll = verified;
       for (const t of sent.map(hitText)) if (!details.includes(t)) details.push(t);
       if (!verified) details.push("다른 PC에서 만든 기록을 받지 못했습니다. 다른 PC에서 만든 파일이 있으면 겹치지 않는지 확인해 주세요");
       const groups = new Map<string, number>();
@@ -412,6 +412,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     catch (e) { void claims?.drop(entry); failed("이체 파일 기록을 저장하지 못했습니다")(e); return stop("이체 파일 기록을 저장하지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요."); }
     downloadFile(file, bytes, XLSX_TYPE);
     s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다(「이미 만든 파일에 있음」 표시가 늦을 수 있음)")(e); return s.log; });
+    void d.claims?.made(s.log);
     d.onLeft?.();
     d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
     s.done = `${file} 내려받음 — ${cnt(lines.length)}행 ${wonT(lines.reduce((x, l) => x + l.amount, 0))}`;

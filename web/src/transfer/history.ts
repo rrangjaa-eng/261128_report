@@ -44,8 +44,10 @@ export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: st
   const byGroup = new Map<string, Same>();
   for (const p of [...all, ...picks]) { const g = payoutGroup(p.key); (byGroup.get(g) ?? byGroup.set(g, { rows: new Map(), made: new Set() }).get(g)!).rows.set(p.key, p); }
   const groups = [...byGroup.values()];
+  // 건수를 적지 않던 예전 기록도 둘째 건이면 적어도 두 건은 있었다. 첫째 건은 몇 건이었는지 알 수 없어(항목만 다른 지급에도 「…:1」이 붙는다) 그대로 둔다.
+  const ofOf = (i: LogEntry["items"][number]) => i.of ?? (payoutNth(i.sig) > 1 ? payoutNth(i.sig) : undefined);
   const fits = recentLog(log, now).reverse().filter((e) => e.payDate === payDate)
-    .flatMap((e) => e.items.map((i) => ({ nth: payoutNth(i.sig), of: i.of, to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, i.sig))) })));
+    .flatMap((e) => e.items.map((i) => ({ nth: payoutNth(i.sig), of: ofOf(i), to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, i.sig))) })));
   // 한 지급만 가리키는 기록부터 만든 차례대로 짝짓는다. 여럿에 맞는 기록은 이미 짝지은 것과 같은 지급일 수 있으면 더 세지 않는다.
   for (const { nth, of, to } of fits.sort((a, b) => a.to.length - b.to.length)) {
     if (of && to.length === 1) shrinkTo(to[0]!, of);
@@ -55,8 +57,8 @@ export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: st
   return new Set(picks.filter((p) => !byGroup.get(payoutGroup(p.key))!.made.has(payoutNth(p.key))).map((p) => p.key)).size;
 }
 
-/** was = 지난 파일에 담긴 금액(같은 전표인데 금액이 다를 때만). */
-export interface Repeat { sig: string; tradeName: string; amount: number; madeAt: string; file: string; was?: number }
+/** was = 지난 파일에 담긴 금액(같은 전표인데 금액이 다를 때만). making = 서버에 먼저 적혔지만 파일을 만든 것이 확인되지 않음. */
+export interface Repeat { sig: string; tradeName: string; amount: number; madeAt: string; file: string; was?: number; making?: true }
 /** 이번 줄의 지급 중 최근 45일 안에 만든 파일에 이미 담긴 것. 똑같은 지급이 없으면 같은 전표가 다른 금액으로 담겼는지도 본다(2026-12-29 문제 분석 2-3).
  *  rows = 지금 자금계획의 지급 모두: 한 전표를 나눠 낸 다른 줄로 담긴 것은 이 줄의 옛 금액으로 보지 않는다. */
 export function repeats(log: LogEntry[], lines: readonly (Partial<TransferLine> & { picks: TransferPick[] })[], now: string, rows: readonly TransferPick[] = lines.flatMap((l) => l.picks)): Repeat[] {
@@ -68,7 +70,7 @@ export function repeats(log: LogEntry[], lines: readonly (Partial<TransferLine> 
     seen.add(p.sig);
     const base = { sig: p.sig, tradeName: p.tradeName, amount: p.amount };
     const hit = recent.find((e) => e.items.some((i) => matchesPayout(p, i.sig)));
-    if (hit) { out.push({ ...base, madeAt: hit.madeAt, file: hit.file }); continue; }
+    if (hit) { out.push({ ...base, madeAt: hit.madeAt, file: hit.file, ...(hit.making ? { making: true as const } : {}) }); continue; }
     if (!p.legacy?.startsWith("ref:")) continue;
     for (const e of recent) {
       const was = e.items.find((i) => i.amount !== p.amount && voucherOfSig(i.sig) === p.legacy && !rows.some((q) => matchesPayout(q, i.sig)));

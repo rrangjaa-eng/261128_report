@@ -109,8 +109,8 @@ export function justDeleted(before: Worklog, after: Worklog): Set<string> {
   const live = (wl: Worklog) => new Set([...wl.entries, ...wl.todos, ...(wl.routines ?? [])].filter((x) => !x.deleted).map((x) => x.id)), left = live(after);
   return new Set([...live(before)].filter((id) => !left.has(id)));
 }
-/** 지운 것을 다시 살린다. 그 사이 다른 기기가 고친 내용은 그대로 두고 지운 표시만 뗀다. */
-export function revive(wl: Worklog, ids: ReadonlySet<string>, now: string): Worklog {
-  const back = <T extends { id: string; deleted?: true; updatedAt: string }>(xs: T[]): T[] => xs.map((x) => { if (!x.deleted || !ids.has(x.id)) return x; const { deleted: _off, ...rest } = x; return { ...rest, updatedAt: now } as T; });
+/** 지운 것을 다시 살린다. 고친 때는 지금이 아니라 지운 때 바로 다음으로 적는다: 지운 것에는 이기고, 그 뒤에 다른 기기가 고친 글에는 진다(그 글을 아직 못 받은 채 되돌려도 덮지 않게). */
+export function revive(wl: Worklog, ids: ReadonlySet<string>): Worklog {
+  const back = <T extends { id: string; deleted?: true; updatedAt: string }>(xs: T[]): T[] => xs.map((x) => { if (!x.deleted || !ids.has(x.id)) return x; const { deleted: _off, ...rest } = x; return { ...rest, updatedAt: new Date(Date.parse(x.updatedAt) + 1).toISOString() } as T; });
   return { ...wl, entries: back(wl.entries), todos: back(wl.todos), ...(wl.routines ? { routines: back(wl.routines) } : {}) };
 }

@@ -168,7 +168,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     const r = await store.save(next);
     wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.(); note = msg && r.note === "저장했습니다." ? msg : r.note;
     render(); opts.onChange?.();
-    if (gone?.size) toast(note, () => { void commit(revive(wl, gone, isoNow()), "지운 것을 되돌렸습니다."); });
+    if (gone?.size) toast(note, () => { void commit(revive(wl, gone), "지운 것을 되돌렸습니다."); });
   }
 
   // ───────── 요약 ─────────

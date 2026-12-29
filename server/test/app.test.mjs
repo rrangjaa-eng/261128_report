@@ -259,6 +259,11 @@ describe("/api/transfer-made(만든 이체 파일을 먼저 잡기)", () => {
     expect(late.status).toBe(409);
     expect((await late.json()).data.log.map((x) => x.file)).toEqual(["a"]);
     expect((await put({ version: 1, log: [{ file: "c" }] }, "1")).status).toBe(400);
+    // 모르는 칸(계좌번호 등)이나 읽히지 않는 지급이 섞이면 원문 그대로 남기지 않게 받지 않는다.
+    const odd = e("d");
+    expect((await put({ version: 1, log: [{ ...odd, items: [{ ...odd.items[0], number: "1" }] }] }, "1")).status).toBe(400);
+    expect((await put({ version: 1, log: [{ ...odd, items: [...odd.items, { sig: 1 }] }] }, "1")).status).toBe(400);
+    expect((await put({ version: 1, log: [{ ...e("d"), making: true }] }, "1")).status).toBe(200);
     srv.close();
   });
 });

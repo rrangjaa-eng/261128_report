@@ -24,6 +24,12 @@ describe("못 보낸 것을 저절로 다시 보내기", () => {
     s.at(90_000 + 6 * 3_600_000 + 300_000); await s.k.tick(); expect(s.runs()).toBe(n + 1);
     await s.k.now(); expect(s.runs()).toBe(n + 2);
   });
+  it("창으로 돌아올 때는 바로 보내되, 방금(30초 안) 해 봤으면 다시 하지 않는다", async () => {
+    const s = setup(() => false);
+    await s.k.back(); expect(s.runs()).toBe(1);
+    s.at(10_000); await s.k.back(); expect(s.runs()).toBe(1);
+    s.at(30_000); await s.k.back(); expect(s.runs()).toBe(2);
+  });
   it("보내는 중에는 겹쳐 보내지 않는다", async () => {
     let done!: () => void, runs = 0;
     const k = keepTrying({ due: () => true, run: () => { runs++; return new Promise<void>((r) => { done = r; }); }, now: () => 0 });

@@ -216,6 +216,20 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
     const minor = reviveAccount(removeAccount(f, other.id, T2), other, T2);
     expect(live(minor).filter((a) => a.main).map((a) => a.id)).toEqual([was.id]);
   });
+  it("지운 뒤 다른 기기가 기본 계좌를 정했으면 되돌려도 그 선택을 지킨다", () => {
+    let f = addAccount(emptyAccounts(), { code: "300", name: "가상새곳", bank: "신한", number: "1", holder: "가" }, T).file;
+    f = addAccount(f, { code: "300", name: "가상새곳", bank: "국민", number: "2", holder: "나" }, T).file;
+    f = addAccount(f, { code: "300", name: "가상새곳", bank: "우리", number: "3", holder: "다" }, T).file;
+    const was = live(f).find((a) => a.main)!, third = live(f).find((a) => a.holder === "다")!;
+    const back = reviveAccount(setMain(removeAccount(f, was.id, T2), third.id, "2026-12-05T00:00:00.000Z"), was, "2026-12-05T00:00:03.000Z");
+    expect(live(back)).toHaveLength(3);
+    expect(live(back).filter((a) => a.main).map((a) => a.id)).toEqual([third.id]);
+  });
+  it("지운 뒤 같은 계좌를 다시 넣었으면 되돌려 두 줄로 만들지 않는다", () => {
+    const input = { code: "300", name: "가상새곳", bank: "신한", number: "1", holder: "가" };
+    const f = addAccount(emptyAccounts(), input, T).file, was = live(f)[0]!, again = addAccount(removeAccount(f, was.id, T2), input, T2).file;
+    expect(() => reviveAccount(again, was, T2)).toThrow(/같은 계좌/);
+  });
   it("지운 계좌는 고치거나 기본으로 정하지 못한다", () => {
     const f = base(), id = live(f)[0]!.id, gone = removeAccount(f, id, T2);
     expect(() => editAccount(gone, live(f)[0]!, { holder: "x" }, T2)).toThrow(/지워진 계좌/);

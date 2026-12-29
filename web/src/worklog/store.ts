@@ -217,15 +217,16 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = askSe
     load() {
       const before = wl;
       return queue(async () => {
-        const local = await unsent();
+        const local = await unsent(), mine = left;   // mine = 못 보낸 것이 이 창에만 남았을 수 있다(브라우저에도 못 남겼을 때): 서버 것으로 갈아 끼우지 않고 합쳐 보낸다
         try {
           const s = await get(); gen = s.gen; read = true;
-          receive(s.wl, wl === before ? s.wl : mergePending(s.wl, wl));
-          if (local) { receive(local, mergePending(wl, local)); return await flush("안 보낸 일지를 함께 저장했습니다."); }
+          receive(s.wl, wl === before && !mine ? s.wl : mergePending(s.wl, wl));
+          if (local) receive(local, mergePending(wl, local));
+          if (local || mine) return await flush("안 보낸 일지를 함께 저장했습니다.");
           return shown(unsentUnread ? UNREAD_NOTE.trim() : "");
         } catch (e) {
           if (local) left = true;
-          if (local) receive(local, wl === before ? local : mergePending(local, wl));
+          if (local) receive(local, wl === before && !mine ? local : mergePending(local, wl));
           return shown(`서버에서 일지를 못 읽었습니다(${whyFailed(e)}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
         } finally { tried = true; }
       });

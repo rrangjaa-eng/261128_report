@@ -127,6 +127,37 @@ describe("일지 저장(테스트 자료)", () => {
     expect((await st2.load()).note).toContain("안 보낸 일지");
     expect(put!.entries[0]!.id).toBe("x");
   });
+  // 3차 검토(2026-12-29): 저절로 다시 읽기가 메모리에만 남은 일지를 서버 것으로 덮던 것.
+  it("서버에도 이 브라우저에도 못 남긴 일지는, 연결이 돌아와 다시 읽을 때 서버 것과 합쳐 보낸다", async () => {
+    let up = true, server = { data: { ...emptyWorklog(), entries: [e("s", "t1")] } as Worklog, gen: 1 };
+    const b = memoryBackend(), full = { ...b, get: b.get, set: async () => { throw new Error("자리 없음"); }, update: async () => { throw new Error("자리 없음"); } } as unknown as typeof b;
+    const st = makeWorklogStore(full, (async (_u: string, o?: RequestInit) => {
+      if (!up) throw new Error("끊김");
+      if (o?.method) server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 };
+      return Response.json({ ...(o?.method ? {} : { data: server.data }), generation: String(server.gen) });
+    }) as typeof fetch);
+    const { wl } = await st.load();
+    up = false;
+    expect((await st.save({ ...wl, entries: [...wl.entries, e("x", "t2")] })).note).toContain("이 창을 닫기 전에");
+    up = true;
+    const r = await st.load();
+    for (const w of [r.wl, st.current(), server.data]) expect(w.entries.map((x) => x.id).sort()).toEqual(["s", "x"]);
+    expect(st.behind()).toBe(false);
+  });
+  it("못 보낸 일지를 다른 탭이 대신 보냈으면 다시 읽은 뒤 더 되풀이하지 않는다", async () => {
+    let up = false, server = { data: emptyWorklog() as Worklog, gen: 1 };
+    const b = memoryBackend(), f = (async (_u: string, o?: RequestInit) => {
+      if (!up) throw new Error("끊김");
+      if (o?.method) server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 };
+      return Response.json({ ...(o?.method ? {} : { data: server.data }), generation: String(server.gen) });
+    }) as typeof fetch;
+    const one = makeWorklogStore(b, f), two = makeWorklogStore(b, f);
+    await one.load(); await one.save({ ...emptyWorklog(), entries: [e("x", "t")] });
+    up = true;
+    await two.load(); expect(two.behind()).toBe(false);
+    const r = await one.load();
+    expect([one.behind(), r.wl.entries.length, server.data.entries.length]).toEqual([false, 1, 1]);
+  });
   // 사후 검토(2026-12-17): 이 브라우저에 남긴 안 보낸 일지를 못 읽었으면 지우지 않고 알린다(저장 성공 뒤 지워 일지를 잃던 것).
   it("안 보낸 일지를 못 읽었으면 저장해도 지우지 않고 알린다", async () => {
     const b = memoryBackend();

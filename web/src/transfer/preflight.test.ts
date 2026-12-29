@@ -486,9 +486,63 @@ it("만든 기록을 받지 못하면 한 번 보류하고, 다시 누르면 만
   expect(x.blobs).toHaveLength(1);
 });
 it("다른 PC가 만든 기록은 전체 올리기보다 먼저 알 수 있다", async () => {
-  const s = server(); const put = makeClaims(s.fetchFn); await put.load(); await put.take(other());
+  const s = server(), put = makeClaims(s.fetchFn), theirs = other(); await put.load(); await put.take(theirs); await put.made([theirs]);
   const x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
   await x.make();
   expect(x.blobs).toHaveLength(0);
   expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음/);
+});
+it("거두지 못한 「만드는 중」 기록은 만든 것으로 세지 않고, 만들 때 한 번 확인만 받는다", async () => {
+  let puts = 0, dead = false;
+  const s = server({ lostReply: () => ++puts === 1 && (dead = true), down: () => dead });
+  const a = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await a.make();
+  expect(a.blobs).toHaveLength(0);
+  expect(s.log()).toHaveLength(1);   // 답도 거두기도 끊겨 서버에 남았다
+  dead = false;
+  const b = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await b.make();
+  expect(b.blobs).toHaveLength(0);
+  expect(b.el.innerHTML).toMatch(/만들고 있거나 만들다 만 파일에 있음.*1,000원/);
+  expect(b.ui.left(date)).toBe(1);
+  expect(await readLog(b.backend)).toHaveLength(0);
+  await b.make();
+  expect(b.blobs).toHaveLength(1);
+  expect(b.ui.left(date)).toBe(0);
+});
+it("파일을 내려받으면 서버의 「만드는 중」을 만든 것으로 바꾼다", async () => {
+  const s = server(), x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+  await vi.waitFor(() => { expect(s.log()).toHaveLength(1); expect(s.log()[0]!.making).toBeUndefined(); });
+});
+it("서버를 못 본 채 만든 파일도 이어지면 서버 기록에 들어가 다른 PC가 안다", async () => {
+  let dead = true;
+  const s = server({ down: () => dead }), claims = makeClaims(s.fetchFn);
+  const a = await screen([1000], false, { claims });
+  await a.make(); await a.make();
+  expect(a.blobs).toHaveLength(1);
+  await vi.waitFor(() => expect(claims.behind()).toBe(true));
+  dead = false;
+  await claims.settle();
+  expect(claims.behind()).toBe(false);
+  const b = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await b.make();
+  expect(b.blobs).toHaveLength(0);
+  expect(b.el.innerHTML).toMatch(/이미 만든 파일에 있음/);
+});
+it("기록을 못 받아 확인을 받은 뒤 연결이 돌아왔고 바뀐 것이 없으면 다시 막지 않는다", async () => {
+  let dead = true;
+  const s = server({ down: () => dead }), x = await screen([1000], false, { claims: makeClaims(s.fetchFn) });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  dead = false;
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("건수(of)를 남기지 않던 예전 기록도 두 건 가운데 둘째를 만든 뒤 한 건이 남으면 남은 것으로 센다", async () => {
+  const two = payoutsOn(partsFor([1000, 1000]), date).picks, one = payoutsOn(partsFor([1000]), date).picks, now = new Date().toISOString();
+  const log = [{ madeAt: now, payDate: date, file: "옛.xlsx", items: [{ sig: two[1]!.sig, tradeName: "가상", amount: 1000 }] }];
+  expect(notMade(log, two, now, date)).toBe(1);
+  expect(notMade(log, one, now, date)).toBe(1);
 });
