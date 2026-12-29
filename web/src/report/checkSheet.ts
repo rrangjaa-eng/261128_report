@@ -68,7 +68,7 @@ export function renderChecks(m: ReportModel): string {
     lead: asks ? `확인할 것 ${cnt(asks)}가지${fails ? `(그중 불일치 ${cnt(fails)}개)` : ""}가 남았습니다. 나머지는 기다리면 맞춰지거나 이미 맞습니다.` : `${cnt(cs.length)}가지 모두 맞거나, 기다리면 맞춰집니다.`,
     html: ftWrap("check", { find: "점검 이름·내용", ph: "점검 이름·내용 찾기", by: { options: [{ k: "side", label: "할 일" }, { k: "result", label: "결과" }], shut: [`2|${SIDES[2]}`, `${RESULTS.ok}|${CHECK_STATE.ok}`], head: `<tr class="ft-gh sum">${ghName("가지")}<td colspan="${COLS - 1}"></td></tr>` } }, table) + why }];
   if (mine.length) spans.push(mineSpan(mine));
-  return sheetBox(CHECK_SHEET, spans, "", "");
+  return sheetBox(CHECK_SHEET, spans, "", "", "checks");
 }
 
 /** 옆 단추 「직접 정한 것」: 종류마다 묶고 줄마다 되돌리기. #own/chk-직접-정한-것 으로 찾아오는 곳. */

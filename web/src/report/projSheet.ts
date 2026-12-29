@@ -313,5 +313,5 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
     ...pastTables(m).map(({ k, key, pv }): Span => ({ k, name: `${pv.year}년`, title: `${pv.year}년 프로젝트`, ...prevTable(m, pv, key) })),
     { k: "etc", name: "원인·팀 목표", title: "원인별로 모아 보기와 팀 목표", lead: "차이를 원인별로 모은 표, 팀 목표 넣기, 진행 단계와 수주 잔고입니다.", html: lower(m) },
   ];
-  return sheetBox("r-o-proj", spans, `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, "");
+  return sheetBox("r-o-proj", spans, `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, "", "projects");
 }

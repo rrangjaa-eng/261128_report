@@ -561,6 +561,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 /* 휴대폰: 부분 단추가 한 줄에 다 안 들어가면(자금 현황 5개) 그 줄만 옆으로 밀어 본다(본문은 넘치지 않음). */
 @media screen and (max-width: 600px) {
+  .cs-go > [data-sheet-xlsx] { display: none; }   /* 휴대폰에서는 엑셀 단추가 표를 한 줄 더 밀어내므로 넓은 화면에만 */
   .page-head .menu-seg { max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .page-head .menu-seg::-webkit-scrollbar { display: none; }
   .page-head .menu-seg .seg-btn { flex: 1 0 auto; white-space: nowrap; }

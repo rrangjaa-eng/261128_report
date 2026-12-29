@@ -434,6 +434,30 @@ async function withExtension(vp) {
     await page.locator("[data-pp-close]").click();
     await page.locator(".pp-dialog").waitFor({ state: "detached", timeout: 2000 }).catch(() => problems.push("닫은 창이 남음"));
   });
+  // 브라우저의 인쇄(Ctrl+P, 9-5)와 엑셀로 받기(9-6): 표 한 장 화면은 종이 모양으로 나오고, 거르기에 남은 줄이 모두 들어가며, 종이를 넘지 않는다.
+  await step(`표 화면 · ${vp.name} · Ctrl+P 종이와 엑셀로 받기`, page, log, async (problems) => {
+    for (const h of ["#money/cash", "#money/in", "#money/req", "#money/pchg", "#results/proj", "#results/clients", "#today/todo", "#data/checks", "#results/pl", "#watch"]) {
+      await closingGo(h);
+      const r = await page.evaluate(() => {
+        const box = [...document.querySelectorAll(".page:not([hidden]) .sheet-box")].find((b) => b.offsetParent), t = [...box.querySelectorAll("table.csh:not(.csh-l)")].find((x) => x.offsetParent);
+        const rows = t ? [...t.tBodies].flatMap((b) => [...b.rows]).filter((x) => x.dataset.ftRow !== undefined && !x.matches(".ft-off")).length : 0;
+        window.dispatchEvent(new Event("beforeprint"));
+        const ps = [...document.querySelectorAll("#print-sheet .paper-a4")], n = ps.reduce((s, p) => s + p.querySelectorAll("tbody tr").length, 0);
+        const over = ps.map((p) => { const b = p.querySelector(".paper-body"); return Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth); }).filter((x) => x > 1);
+        window.dispatchEvent(new Event("afterprint"));
+        return { table: !!t, rows, sheets: ps.length, n, over, left: !!document.querySelector("#print-sheet"), xlsx: box.querySelectorAll("[data-sheet-xlsx]").length };
+      });
+      if (r.table && (!r.sheets || r.n < r.rows)) problems.push(`${h}: 종이 ${r.sheets}장 ${r.n}줄(화면 ${r.rows}줄)`);
+      if (r.over.length) problems.push(`${h}: 종이를 ${r.over.join("·")}px 넘침`);
+      if (r.left) problems.push(`${h}: 인쇄 뒤 종이가 화면에 남음`);
+      if (r.xlsx !== 1) problems.push(`${h}: 엑셀로 받기 단추 ${r.xlsx}개(기대 1개)`);
+    }
+    if (vp.name === "pc") {
+      await closingGo("#money/in");
+      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.locator("[data-sheet-xlsx]:visible").click()]);
+      if (!/^income_\d{4}-\d{2}-\d{2}\.xlsx$/.test(file.suggestedFilename())) problems.push(`엑셀 파일 이름 「${file.suggestedFilename()}」`);
+    }
+  });
   await step(`위 줄 · ${vp.name} · 찾기 목록이 화면 안에 들어옴`, page, log, async (problems) => {
     // 위 줄 알림(새 점검 어긋남·클라우드 저장 실패)이 앞에 있어도 목록은 화면 안에(PR 359 코덱스 지적)
     for (const alarm of [false, true]) {

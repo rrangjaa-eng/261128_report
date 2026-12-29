@@ -255,5 +255,5 @@ export function renderCash(m: ReportModel, st: ViewState, slots: CashSlots = {})
     { k: "3m", name: "3개월", title: "월간 보고에 들어가는 3개월 자금", lead: `이번 달부터 ${month(addMonthsIso(m.asOf.slice(0, 7), 3))}까지입니다.`, html: monthTable(m) },
   ], `<button type="button" class="btn" data-xopen="whatif">가정 바꿔 보기</button><a class="btn pri" href="#money/pay">이체 파일 만들기</a>`,
   `${lower(m, rows, p)}
-${pj.weeks.map((w, i) => weekProof(m, st, i, w)).join("")}`);
+${pj.weeks.map((w, i) => weekProof(m, st, i, w)).join("")}`, "cash");
 }

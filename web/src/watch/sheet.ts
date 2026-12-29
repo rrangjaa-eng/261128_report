@@ -85,7 +85,7 @@ export function renderWatch(c: WatchCtx): string {
       html: (big.length ? rowsTable(c, "chg", big, foot) : `<p class="meta">${sayHtml(`눈에 띄게 달라진 것이 없습니다. ${left.map(([t, n]) => `${t} ${cnt(n)}개`).join(", ")}는 「${all}」에서 봅니다.`)}</p>`) + note },
     { k: "all", name: all, title: "경영에서 살필 항목 전부", lead, go: monthPick(c, "all"), html: rowsTable(c, "all", rows, "") + note },
     notesSpan(c),
-  ], "", "");
+  ], "", "", "watch");
 }
 
 // ───────── 펼친 줄 ─────────

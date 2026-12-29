@@ -295,5 +295,5 @@ export function renderPl(rep: ReportModel, now: ReportModel, c: PlClosing | null
     { k: "y", name: `${ny}년 달마다`, title: `${ny}년 달마다 손익`, lead: "이번 분기는 달별로, 나머지는 분기로 묶었습니다. 당월과 전월은 장부 입력이 덜 끝난 잠정 숫자입니다.", html: thisYear },
     { k: "p", name: `${ny - 1}년 달마다`, title: `${ny - 1}년 달마다 손익`, lead: "작년 장부를 분기로 묶었습니다.", html: lastYear },
     ...(now.prevYear2 ? [{ k: "pp", name: `${ny - 2}년 달마다`, title: `${ny - 2}년 달마다 손익`, lead: "재작년 장부를 분기로 묶었습니다.", html: pastTable(now.prevYear2, past[1]!) }] : []),
-  ], `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, lower(rep, now, c, soon, p));
+  ], `<a class="btn pri" href="#report/month">월간 보고 열기</a>`, lower(rep, now, c, soon, p), "profit");
 }

@@ -57,7 +57,7 @@ export function renderTodo({ items, today, done, notes }: TodoCtx): string {
     : `<p class="meta">지금 확인할 것이 없습니다.</p>`;
   const lead = linesOf(n ? `이번 주 안에 할 일 ${cnt(n)}가지가 노란 줄입니다.` : "이번 주 안에 꼭 할 일은 없습니다.", undated ? `그중 기한은 없지만 먼저 볼 것 ${cnt(undated)}가지입니다.` : "", done ? `오늘 끝낸 일은 ${cnt(done)}건입니다.` : "");
   const foot = HOME_GROUPS.filter((g) => notes[g] && xs.some((x) => groupKey(x) === g)).map((g) => `<div class="meta"><h4>${esc(g)}</h4>${notes[g]}</div>`).join("");
-  return sheetBox(TODO_SHEET, [{ k: "todo", name: "할 일", title: `그 밖에 남은 일 ${cnt(xs.length)}가지`, lead, html }], "", foot);
+  return sheetBox(TODO_SHEET, [{ k: "todo", name: "할 일", title: `그 밖에 남은 일 ${cnt(xs.length)}가지`, lead, html }], "", foot, "todo");
 }
 
 export interface TodoDo { finish: (id: string, how?: "part" | "cont") => void; fix: (kindKey: string) => void; own: (a: TodayOwnAct) => void }

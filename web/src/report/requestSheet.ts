@@ -104,5 +104,5 @@ export function renderRequests(m: ReportModel, st: ViewState): string {
   const lead = linesOf(now.length ? `${cnt(now.length)}건, ${total(now)}입니다.` : "이번 출금에 넣은 요청이 없습니다.",
     n ? `관리팀 승인 전인 ${cnt(n)}건을 이번에 낼지 정하면 됩니다.` : now.length ? "모두 관리팀 승인이 끝났습니다." : "", u ? `금액을 못 읽은 요청이 ${cnt(u)}건 있습니다.` : "", asked ? `확인할 요청이 ${cnt(asked)}건 있습니다.` : "");
   return sheetBox("r-o-req", [{ k: "req", name: "지급 요청", title: `주간 보고의 ${mdKo(payDate)} 출금에 들어가는 지급 요청`, lead, html: rs.length ? html : `<p class="meta">${NO_DATA}</p>` }, noRequestSpan(m), noEvidenceSpan(m)],
-    `<a class="btn pri" href="#money/pay">이체 파일로 가기</a>`, `<p class="meta">대표 승인이 완료된 요청은 이미 출금된 것으로 봅니다.</p>`);
+    `<a class="btn pri" href="#money/pay">이체 파일로 가기</a>`, `<p class="meta">대표 승인이 완료된 요청은 이미 출금된 것으로 봅니다.</p>`, "payment_requests");
 }

@@ -89,5 +89,5 @@ export function renderIncome(m: ReportModel): string {
 <tfoot><tr class="sum"${m.overdue.length ? "" : ` id="r-ar"`}><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr>${ageRow(m.overdue)}</tfoot></table>`);
   return sheetBox("r-o-in", [{ k: "in", name: "입금 예정", title: "주간 보고에 들어가는 입금 예정",
     lead: `4주 안에 ${in4.length ? `${said(in4)}이 들어옵니다` : "들어올 입금이 없습니다"}. ${late.length ? `약속한 날이 지난 입금은 ${said(late)}입니다.` : "약속한 날이 지난 입금은 없습니다."}`,
-    html: rows.length ? html : `<p class="meta" id="r-ar">입금 예정이 없습니다.</p>` }], "", lateProof(m) + lower(m));
+    html: rows.length ? html : `<p class="meta" id="r-ar">입금 예정이 없습니다.</p>` }], "", lateProof(m) + lower(m), "income");
 }

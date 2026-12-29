@@ -1,0 +1,29 @@
+// 표 한 장 화면의 「엑셀로 받기」(9-6, 2026-12-29): 화면에 보이는 표(고른 보기·거르기·찾기 그대로)를 엑셀 한 장으로. 읽기는 종이와 같은 readTable.ts.
+import { bookXlsx, S, type Cell } from "./costs/xlsx";
+import type { PaperDoc } from "./readTable";
+
+/** 표 칸의 글이 온전히 숫자(또는 비율)면 그 값. 「3건」·「모름」처럼 글이 섞이면 null. */
+export function numOf(t: string): { v: number; pct: boolean } | null {
+  const m = /^([−+-]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%?)$/.exec(t.trim());
+  if (!m) return null;
+  const n = Number(`${m[2]!.replace(/,/g, "")}${m[3] ?? ""}`) * (m[1] === "−" || m[1] === "-" ? -1 : 1);
+  return { v: m[4] ? Number((n / 100).toFixed(6)) : n, pct: !!m[4] };
+}
+export function tableRows(d: PaperDoc, date: string): Cell[][] {
+  const t = d.tables[0]!;
+  const cell = (v: string, x: boolean, bold: boolean): Cell => {
+    const n = x ? null : numOf(v);
+    return n ? { v: n.v, s: n.pct ? (bold ? S.gPct : S.pct) : bold ? S.gNum : S.num } : { v: v === "—" || v === "" ? null : v, s: bold ? S.gText : S.vText };
+  };
+  return [
+    [{ v: [d.name, `${date} 기준`, d.note, t.unit ? "단위: 원" : ""].filter(Boolean).join(" · "), s: S.title }],
+    [t.first ?? "", ...t.cols.map((c) => c.name)].map((v) => ({ v, s: S.head })),
+    ...t.rows.map((r) => { const b = r.kind === "t" || r.kind === "f"; return [cell(r.name, true, b), ...r.cells.map((c, i) => cell(c, t.cols[i]!.x, b))]; }),
+  ];
+}
+/** 칸 너비: 가장 긴 글에 맞추되 8~60(한글 한 글자는 두 칸). */
+const widthOf = (vs: (string | number | null | undefined)[]) => Math.min(60, Math.max(8, ...vs.map((v) => (typeof v === "number" ? v.toLocaleString("ko-KR") : v ?? "").replace(/[^\x00-\xff]/g, "xx").length + 2)));
+export function sheetXlsx(d: PaperDoc, date: string): Uint8Array {
+  const rows = tableRows(d, date);
+  return bookXlsx("표", rows, rows[1]!.map((_, i) => widthOf(rows.slice(1).map((r) => r[i]?.v))));
+}

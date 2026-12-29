@@ -9,7 +9,10 @@ import { toast } from "./toast";
 import { agoKo } from "./ago";
 import { isOldData, lateText } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
-import { openPrintPick } from "./printpick";
+import { layScreen, openPrintPick } from "./printpick";
+import { readList } from "./readTable";
+import { sheetXlsx } from "./sheetXlsx";
+import { downloadFile, XLSX_TYPE } from "./download";
 import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, UPLOADS, type Captures } from "./localstore";
@@ -308,6 +311,19 @@ const shell = mountShell({
 document.querySelectorAll<HTMLElement>("[data-print-pick]").forEach((b) => b.addEventListener("click", () => openPrintPick({
   now: () => PRINT_NOW[b.closest<HTMLElement>(".page")!.id]!() ?? "tax", today: () => toIso(todaySeoul()), pl: () => own.plSheet(),
 })));
+// 브라우저의 인쇄(Ctrl+P)도 표 한 장 화면이면 종이 모양으로(printpick.ts layScreen). 손익·세금 네 화면은 인쇄 단추의 「지금 보는 것만」과 같다.
+window.addEventListener("beforeprint", () => {
+  const page = document.querySelector<HTMLElement>(".page:not([hidden])"), id = page && PRINT_NOW[page.id]?.();
+  layScreen(labelOf(location.hash), toIso(todaySeoul()), id ? { now: () => id, today: () => toIso(todaySeoul()), pl: () => own.plSheet() } : null);
+});
+// 엑셀로 받기(sheetXlsx.ts): 표 한 장 화면 어디서나 보이는 표 그대로
+document.addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sheet-xlsx]"), box = b?.closest<HTMLElement>(".sheet-box");
+  if (!b || !box) return;
+  const doc = readList(box, labelOf(location.hash)), date = toIso(todaySeoul());
+  if (!doc) { toast("지금 보는 화면에 엑셀로 옮길 표가 없습니다."); return; }
+  downloadFile(`${b.dataset.sheetXlsx}_${date}.xlsx`, sheetXlsx(doc, date) as BlobPart, XLSX_TYPE);
+});
 // 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
 watchFit(PAGES.map((t) => $(`page-${t}`)));
 

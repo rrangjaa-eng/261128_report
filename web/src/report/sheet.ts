@@ -37,12 +37,12 @@ export const lowerTable = (xs: LowerRow[]): string => `<table class="csh csh-l">
 
 /** 기간(또는 보는 틀) 하나: 단추 이름 · 제목과 한 줄 · 표. 첫 것이 처음 보이는 것. */
 export interface Span { k: string; name: string; title: string; lead: string; html: string; /** 이 기간에서만 보이는 오른쪽 단추 */ go?: string }
-/** 표 한 장: 위 단추와 제목, 기간마다 표, 그 아래(foot). go = 오른쪽 단추들. */
-export function sheetBox(id: string, spans: Span[], go: string, foot: string): string {
+/** 표 한 장: 위 단추와 제목, 기간마다 표, 그 아래(foot). go = 오른쪽 단추들. xlsx = 「엑셀로 받기」의 파일 이름(영문). 보이는 표를 읽어 만드는 일은 main.ts 한 곳. */
+export function sheetBox(id: string, spans: Span[], go: string, foot: string, xlsx = ""): string {
   const pane = (s: Span, i: number, html: string) => `<div data-span-pane="${s.k}"${i ? " hidden" : ""}>${html}</div>`;
   return `<section class="doc-sec sheet-box" id="${id}" data-fit-root><header>${spans.length > 1 ? `<div class="seg cs-seg no-print" role="group" aria-label="보는 표">${spans.map((s, i) => `<button type="button" class="seg-btn" data-span="${s.k}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div>` : ""}
 <div class="cs-t">${spans.map((s, i) => pane(s, i, `<h2>${esc(s.title)}</h2><p>${say(s.lead)}</p>`)).join("")}</div>
-<div class="cs-go no-print">${go}${spans.map((s, i) => (s.go ? pane(s, i, s.go) : "")).join("")}</div></header>
+<div class="cs-go no-print">${xlsx ? `<button type="button" class="btn" data-sheet-xlsx="${xlsx}">엑셀로 받기</button>` : ""}${go}${spans.map((s, i) => (s.go ? pane(s, i, s.go) : "")).join("")}</div></header>
 ${spans.map((s, i) => pane(s, i, s.html)).join("")}
 ${foot}</section>`;
 }
