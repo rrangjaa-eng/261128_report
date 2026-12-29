@@ -31,7 +31,7 @@ function listText(cell: Element): string {
   const typed = Array.from(cell.querySelectorAll<HTMLInputElement | HTMLSelectElement>(q), (e) => (e instanceof HTMLSelectElement ? textOf(e.selectedOptions[0]) : e.value));
   c.querySelectorAll(q).forEach((e, i) => e.replaceWith(typed[i]!));
   c.querySelectorAll(".vl-seg").forEach((g) => g.replaceWith(textOf(g.querySelector("[aria-pressed='true']"))));   // 나란한 고르기 단추는 고른 것만
-  c.querySelectorAll(".btn, .tool-btn, .link-btn, .no-print, [hidden], input, details").forEach((e) => e.remove());
+  c.querySelectorAll(".btn, .tool-btn, .link-btn, .linklike, .no-print, [hidden], input, details").forEach((e) => e.remove());
   c.querySelectorAll("small, br").forEach((e) => { e.before(" "); e.after(" "); });
   return textOf(c);
 }
@@ -47,8 +47,8 @@ export function readTable(table: HTMLTableElement, title: string, unit: boolean,
   return {
     title, unit, blank: list, first: heads[0] ? nameOf(heads[0]) : "",
     cols: keep.map((i) => ({ name: headOf(heads[i]!), x: !heads[i]!.matches(".n") })),
-    // 줄이 없으면 화면에 적힌 안내 한 줄을 그대로 옮긴다
-    rows: !rows.length && table.tBodies[0]?.rows[0] ? [{ name: textOf(table.tBodies[0].rows[0]), kind: "", cells: [] }] : rows.map((r) => { const xs = cells(r); return { name: list ? xs[0]! : nameOf(r.cells[0]!), kind: kindOf(r), cells: keep.map((i) => xs[i]!) }; }),
+    // 줄이 없으면 화면에 적힌 안내 한 줄을 그대로 옮긴다. 그 줄도 찾기로 숨었으면(「정한 값」) 없다고 적는다
+    rows: !rows.length && table.tBodies[0]?.rows[0] ? [{ name: table.tBodies[0].rows[0].hidden ? "맞는 줄이 없습니다" : textOf(table.tBodies[0].rows[0]), kind: "", cells: [] }] : rows.map((r) => { const xs = cells(r); return { name: list ? xs[0]! : nameOf(r.cells[0]!), kind: kindOf(r), cells: keep.map((i) => xs[i]!) }; }),
   };
 }
 const shown = (box: ParentNode, q: string) => Array.from(box.querySelectorAll<HTMLElement>(q)).filter((e) => { const p = e.closest("[hidden]"); return !p || p === box || !box.contains(p); });

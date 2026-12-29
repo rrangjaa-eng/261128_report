@@ -245,11 +245,12 @@ type Ledger = ReturnType<typeof taxLedger>;
 export function corpTaxPaid(year: number, lines: readonly JournalLine[], prevLines: readonly JournalLine[] | null, prior: PriorReturn | null, today: string): PaidTax[] {
   return paidFromLedger(taxLedger(year, lines, prevLines, prior, today));
 }
-/** 낸 세금의 세무서. 납부처를 모르면: 법인세 기한까지 한 곳에만 내고 그곳에 다시 내지 않았으면 빈 집합(날짜로 갈림). 한 달에 함께 냈거나 기한 뒤에도 같은 곳에 냈으면(분납) 날짜로는 못 가르므로, 기한까지 낸 곳 가운데 모두 합해 가장 많이 낸 곳. */
+/** 낸 세금의 세무서. 납부처를 모르면: 법인세 기한까지 한 곳에만 내고 그곳에 다시 내지 않았거나, 기한까지 낸 전표에 낸 곳이 안 적힌 것이 있으면 빈 집합(날짜로 갈림). 한 달에 함께 냈거나 기한 뒤에도 같은 곳에 냈으면(분납) 날짜로는 못 가르므로, 기한까지 낸 곳 가운데 모두 합해 가장 많이 낸 곳. */
 function paidOffice(known: ReadonlySet<string>, finals: readonly JournalLine[], due: string): ReadonlySet<string> {
   const coded = finals.filter((l) => tradeKey(l.tradeCode)), by = byTrade(coded, (l) => l.debit);
   const early = new Set(coded.filter((l) => l.date <= due).map((l) => tradeKey(l.tradeCode))), late = finals.filter((l) => l.date > due);
   if (known.size || !late.length) return officeOf(known, by);
+  if (finals.some((l) => l.date <= due && !tradeKey(l.tradeCode))) return known;
   if (early.size < 2 && !late.some((l) => early.has(tradeKey(l.tradeCode)))) return known;
   return new Set([[...early].sort((a, b) => by.get(b)! - by.get(a)!)[0]!]);
 }

@@ -470,8 +470,12 @@ async function withExtension(vp) {
     }
     // 「정한 값」에서 찾은 뒤: 찾은 줄만, 무엇으로 찾았는지와 함께
     await page.fill("[data-values-find]", "주주"); await page.waitForTimeout(100);
-    const f = await page.evaluate(() => { const on = [...document.querySelectorAll("table.vl tbody tr")].filter((x) => !x.hidden).length; window.dispatchEvent(new Event("beforeprint")); const n = document.querySelectorAll("#print-sheet tbody tr").length, info = document.querySelector("#print-sheet .paper-info")?.textContent ?? ""; window.dispatchEvent(new Event("afterprint")); return { on, n, info }; });
+    const f = await page.evaluate(() => { const on = [...document.querySelectorAll("table.vl tbody tr")].filter((x) => !x.hidden).length; window.dispatchEvent(new Event("beforeprint")); const n = document.querySelectorAll("#print-sheet tbody tr").length, info = document.querySelector("#print-sheet .paper-info")?.textContent ?? "", text = document.querySelector("#print-sheet")?.textContent ?? ""; window.dispatchEvent(new Event("afterprint")); return { on, n, info, text }; });
     if (!f.on || f.n !== f.on || !f.info.includes("「주주」")) problems.push(`정한 값에서 찾은 뒤 종이 ${f.n}줄(화면 ${f.on}줄), 머리 「${f.info}」`);
+    if (/이 주주 빼기/.test(f.text)) problems.push("정한 값 종이에 단추 글이 찍힘");
+    await page.fill("[data-values-find]", "없는말없는말"); await page.waitForTimeout(100);
+    const e = await page.evaluate(() => { window.dispatchEvent(new Event("beforeprint")); const t = document.querySelector("#print-sheet tbody")?.textContent ?? ""; window.dispatchEvent(new Event("afterprint")); return t; });
+    if (e !== "맞는 줄이 없습니다") problems.push(`찾은 값이 없을 때 종이 「${e}」`);
     await page.fill("[data-values-find]", "");
     if (titles.size !== 12) problems.push(`탭 이름이 화면마다 다르지 않음: ${[...titles].join(" · ")}`);
     if (vp.name === "pc") {

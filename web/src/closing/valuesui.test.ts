@@ -45,8 +45,9 @@ describe("값 파일(CSV) 올리기", () => {
   });
   it("그사이 다른 창에서 다시 고친 값은 되돌리기가 덮지 않는다", () => {
     const now: Record<string, unknown> = { cr_ceo: "1000 이상", pr_base: 5 };
-    revert(now, { cr_ceo: "800 미만" }, ["cr_ceo", "pr_base"], { cr_ceo: "900 이상", pr_base: 5 });
+    expect(revert(now, { cr_ceo: "800 미만" }, ["cr_ceo", "pr_base"], { cr_ceo: "900 이상", pr_base: 5 })).toBe(1);
     expect(now).toEqual({ cr_ceo: "1000 이상" });
+    expect(revert(now, { cr_ceo: "800 미만" }, ["cr_ceo"], { cr_ceo: "900 이상" })).toBe(0);
   });
 });
 
