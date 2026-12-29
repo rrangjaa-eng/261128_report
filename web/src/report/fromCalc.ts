@@ -31,7 +31,7 @@ import { CARD_USED, cardUses, recurringOutflows } from "../calc/recurring";
 import { installments, planPrincipal, loanBooks, loanForecastRows, willRepay, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { isTeam, teamGp, teamProfit } from "../calc/teamprofit";
-import { AP_LINES, inAny, inGroup } from "../calc/accounts";
+import { AP_LINES, inAny, inGroup, isCode } from "../calc/accounts";
 import { dupKey, dupSig, duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
@@ -51,6 +51,7 @@ import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { invoiceGap } from "../calc/invoicegap";
 import { AUTO_ENDED, gapSummary, judgeGaps, NO_VOUCHER_DAYS, noVoucherKey, noVoucherSig, gapSeenKey, gapSig, gapTotals, GAP_CAUSES } from "../calc/profitgap";
+import { OLD_PAY_ANSWERS } from "../calc/oldaccrual";
 import { INVOICE_ANSWERS, INVOICE_DAYS, INVOICE_DUE, invoiceSig, judgeInvoice, salesEnd, SHORT_RULES, type NotDue } from "../calc/unbilled";
 import { amountSig, judgeRequest } from "../calc/requestjudge";
 import { REOPENED, seenDone, type Judgement } from "../calc/judge";
@@ -345,7 +346,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const cardsAll = reuse("cardsAll", () => (inp.cardRows ? cardUses(inp.cardRows, null, asOf) : null));   // 상태를 가리지 않은 전부: 중복 의심 전표가 취소 줄까지 본다
   const cards = reuse("cards", () => cardsAll?.filter((u) => CARD_USED.has(u.state)) ?? null);
   yield;
-  const recurring = reuse("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, cards));
+  const recurring = reuseFor(raw, [linked, fx.oldPays])("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, cards, fx.oldPays));
   if (inp.cardNotCompany) missing.push("받은 위하고 신용카드 목록이 카드사 목록이 아니어서 쓰지 않았습니다. 자료 수집에서 다시 받아 주세요");
   else if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
   else if (recurring.cardPending?.unlinked.count) missing.push(`장부에 아직 없는 카드 사용 ${cnt(recurring.cardPending.unlinked.count)}건(${wonT(recurring.cardPending.unlinked.amount)})은 카드 거래처코드가 장부의 카드 거래처와 이어지지 않아 예상 카드 대금에 넣지 못했습니다`);
@@ -1002,6 +1003,11 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const preAsks = past ? [] : prepaidAsks(pre, asOf, (code) => eventProj(code)?.eventDate ?? null, fx.seen, { openingRows: book.openingRows, prevLines: older });
   /** 선급금 한 건을 가르는 이름(날짜와 전표번호): 같은 날 같은 금액으로 따로 낸 것이 같은 줄로 보이지 않게. 전표가 아닌 묶음(더 대체한 거래처·이월)은 빈 글자. */
   const paidOn = (x: { date: string; voucher: string }) => (x.voucher ? `${iso(x.date)} ${x.voucher}` : "");
+  // 작년부터 그대로인 미지급비용(사용자 카드 2026-12-29 「예상에서 빼고 한 번 묻기」, 판정 calc/oldaccrual.ts): 답하기 전에는 출금 예상에서 빼 두었다.
+  const oldAsk = past ? [] : recurring.old.filter((x) => x.v.state === "물어볼 것");
+  if (oldAsk.length) checks.push({ status: "unknown", title: "작년부터 그대로인 미지급비용", brief: `올해 한 번도 갚지 않은 미지급비용 ${cnt(oldAsk.length)}곳\n출금 예상에서 빼 두었습니다. 줄 금액이면 답한 뒤 다시 넣습니다.`,
+    detail: `작년부터 장부에 그대로 남은 미지급비용이 있는 거래처 ${cnt(oldAsk.length)}곳입니다. 매주 출금 예상에 되풀이되지 않게 빼 두었습니다. 「${OLD_PAY_ANSWERS.pay}」이라고 답하면 다음 지급에 다시 넣고, 「${OLD_PAY_ANSWERS.not}」이라고 답하면 빼 둔 채 다시 묻지 않습니다. 금액이 바뀌면 다시 묻습니다.`,
+    rows: oldAsk.map((x) => ({ 거래처: x.tradeName, "그대로인 금액(원)": x.old, "장부 잔액(원)": x.balance, "언제부터": `${iso(x.since)} 전부터`, _fix: `oldPays|${x.key}`, _todo: `${x.tradeName} 묵은 미지급비용 ${wonT(x.old)} 확인` })) });
   const minusAsk = minus.filter((x) => x.v.state === "물어볼 것"), preAsk = preAsks.filter((x) => x.v.state === "물어볼 것");
   if (minusAsk.length) checks.push({ status: "unknown", title: `마이너스로 ${MINUS_DAYS}일 넘게 남은 채무`, brief: `잔액이 마이너스인 거래처 ${cnt(minusAsk.length)}곳\n비용 전표가 빠졌거나 더 낸 것이면 위하고에서 고치고, 맞으면 「확인함」으로 내립니다.`,
     detail: `줄 금액이나 맡아 둔 금액인데 장부 잔액이 0보다 작은 채로 ${MINUS_DAYS}일이 넘은 거래처 ${cnt(minusAsk.length)}곳입니다. 비용(세금계산서) 전표가 빠졌는지, 더 냈는지, 다른 거래처로 입력됐는지 확인하세요.`,
@@ -1076,6 +1082,8 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     ...Object.entries(fx.invoices).map(([code, x]) => { const u = invJudged.find((y) => y.code === code), rule = u?.v.rule; return { 종류: FIX_NAMES.invoices.name, 대상: `[${code}] ${u?.name ?? ""}`.trim(), "설정값": INVOICE_ANSWERS[x.answer],
       상태: !u ? "지금 자료에 그 프로젝트 없음" : rule === "more" || rule === "inv-done" ? "적용 중" : rule === "again" ? `${INVOICE_DAYS}일이 지나 다시 확인 필요` : u!.v.state !== "끝남" && x.sig !== invoiceSig(u) ? "금액이 바뀌어 다시 확인 필요" : u.v.why, _undo: `invoices|${code}` }; }),
   ];
+  mine.push(...Object.entries(fx.oldPays).map(([k, x]) => { const u = recurring.old.find((y) => y.key === k); return { 종류: FIX_NAMES.oldPays.name, 대상: u?.tradeName || bothYears.find((l) => tradeKey(l.tradeCode) === k)?.tradeName || `거래처 ${k}`, "설정값": OLD_PAY_ANSWERS[x.answer],
+    상태: !u ? "지금 출금 예상에 그 거래처 없음" : u.v.rule === "old-ask" ? "금액이 바뀌어 다시 확인 필요" : u.v.state === "끝남" && u.old ? "적용 중" : u.v.why, _undo: `oldPays|${k}` }; }));
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${cnt(mine.length)}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 행마다 되돌릴 수 있습니다.`, rows: mine });
   // 「없음」으로 끝난 점검도 무엇을 몇 건 살펴봤는지 근거에 남긴다(2026-12-08).
   const nApproved = payRows.filter((r) => isPaidApproval(r)).length;
@@ -1213,6 +1221,8 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     else if (kind === "planPairs") subject(fix, () => ({ from: `${REQ_FROM} 한 건`, to: "위하고 자금계획의 지급 행", facts: reqFacts(key) }));
     else if (kind === "vouchers") subject(fix, () => ({ from: `${REQ_FROM} 한 건`, to: "장부(위하고 분개장)의 출금 전표", facts: reqFacts(key) }));
     else if (kind === "amounts") { const d = rvp.amountDiff[key]; subject(fix, () => ({ from: `${REQ_FROM} 한 건(요청서 금액과 장부 금액이 다름)`, to: "맞다고 보는 금액(장부·요청서는 그대로, 계산은 장부 금액)", facts: [...(d ? [["요청서 금액", wonT(d.requestAmount)], ["장부(원장) 금액", wonT(d.planAmount)]] as [string, string][] : []), ...reqFacts(key)] })); }
+    else if (kind === "oldPays") { const x = recurring.old.find((y) => y.key === key); if (x) subject(fix, () => ({ sig: x.sig, from: "장부(위하고 분개장)의 이 거래처 미지급비용", to: "출금 예상에 넣을지(장부는 그대로)", facts: [["거래처", `${x.tradeName} (${x.tradeCode})`], ["작년부터 그대로인 금액", wonT(x.old)], ["장부 잔액", wonT(x.balance)], ["언제부터", `${iso(x.since)} 전부터 한 번도 이보다 줄지 않음`]],
+      table: tableOf(bothYears.filter((l) => l.date <= asOf && isCode(l.account, "accruedExpense") && tradeKey(l.tradeCode) === key).sort(byDate)) })); }
     else if (kind === "seen" && key.startsWith("stale:")) subject(fix, () => ({ from: `${REQ_FROM} 한 건(대표 승인 완료, 장부에서 미확인)`, to: "확인함 표시(점검에서 내림, 계산은 그대로)", facts: reqFacts(key.slice(6)) }));
     else if (kind === "seen" && key.startsWith("dup:")) {
       const g = dup.groups.find((x) => dupKey(x) === key);
@@ -1346,7 +1356,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     requests: [...reqJudged].map(([payId, v]) => { const r = payById.get(payId), amount = parseLooseAmount(r?.금액); return { payId, partner: str(r?.파트너), amount, v: amount === null && v.rule !== "no-date-old" ? v : seenDone(v, isSeen(fx, ...reqSeenKey(payId, amount)) || (v.rule === "paid-unbooked" && pinnedPaid.has(payId))) }; }),
     payables: unpaid.judged.map((u) => ({ ...u, v: seenDone(u.v, isSeen(fx, apKey(u), String(u.gap))) })),
     projects: gapJudged,
-    minus, prepaid: preAsks,
+    minus, prepaid: preAsks, oldPays: past ? [] : recurring.old,
     duplicates: dup.all.map((g) => ({ ...g, key: dupKey(g) })),
     checks: model.checks,
   };

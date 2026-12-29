@@ -30,6 +30,8 @@ export interface AdviceInput {
   /** 마이너스로 남은 채무(calc/minusbalance)·원가로 안 바뀐 선급금(calc/prepaid). key = 확인함 열쇠. */
   minus?: { key: string; tradeName: string; v: Verdict }[];
   prepaid?: { key: string; tradeName: string; v: Verdict }[];
+  /** 작년부터 그대로인 미지급비용(calc/oldaccrual). 자금 예상이 쓰는 거래처만. */
+  oldPays?: { key: string; tradeName: string; v: Verdict }[];
   /** 중복 입력 의심 전표 묶음(dupvouchers.ts). seen = 확인함으로 내린 묶음. */
   duplicates?: { key?: string; date: string; amount: number; tradeName: string; vouchers: string[]; v: Verdict }[];
   /** 본인 확인표의 점검 전부(확인함을 반영한 뒤). */
@@ -111,6 +113,7 @@ export function judgeBook(inp: AdviceInput): Judgement[] {
     ...judgeAll("중복 전표", inp.duplicates ?? [], (d) => ({ target: dupId(d), name: d.tradeName }), (d) => d.v, heldVerdict("dup", holds)),
     ...judgeAll("미지급", inp.payables ?? [], (p) => ({ target: tradeKey(p.tradeCode) || p.tradeName, name: p.tradeName }), (p) => p.v, heldVerdict("unplanned-payables", holds)),
     ...judgeAll("마이너스 잔액", inp.minus ?? [], (m) => ({ target: m.key, name: m.tradeName }), (m) => m.v, heldVerdict("minus", holds)),
+    ...judgeAll("묵은 미지급비용", inp.oldPays ?? [], (x) => ({ target: x.key, name: x.tradeName }), (x) => x.v, heldVerdict("old-pay", holds)),
     ...judgeAll("선급금", inp.prepaid ?? [], (p) => ({ target: p.key, name: p.tradeName }), (p) => p.v, heldVerdict("prepaid", holds)),
     ...judgeAll("지급 요청", inp.requests ?? [], (r) => ({ target: r.payId, name: r.partner }), (r) => r.v, heldVerdict("unplanned-requests", holds)),
     ...judgeAll("프로젝트 차이", inp.projects ?? [], (p) => ({ target: p.code, name: p.name }), (p) => p.v, heldVerdict("gap", holds)),

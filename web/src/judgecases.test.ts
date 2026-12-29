@@ -7,6 +7,7 @@ import type { Hold } from "./calc/freshness";
 import type { JournalLine, RawRow } from "./calc/journal";
 import { heldVerdict, REOPENED, type JudgeState, type Verdict } from "./calc/judge";
 import { minusBalances } from "./calc/minusbalance";
+import { oldAccruals } from "./calc/oldaccrual";
 import { judgePrepaid, prepaidAsks, type Prepaid } from "./calc/prepaid";
 import { gapSig, judgeGaps, type GapFacts, type GapInvoices, type GapRecords } from "./calc/profitgap";
 import type { CardUse } from "./calc/recurring";
@@ -48,6 +49,8 @@ const minus = (amount: number, o: { since?: string; code?: string; opening?: num
 const pre = (o: Partial<Parameters<typeof judgePrepaid>[0]> = {}) => judgePrepaid({ days: 61, code: "P1", end: "20261001", asOf: "20261201", ...o });
 const preAll = (over: number, opening: number): V[] => prepaidAsks({ open: [], over: over ? [{ tradeCode: "1", tradeName: "가", amount: over }] : [] } as Pick<Prepaid, "open" | "over">, "20261201", () => null, {},
   { openingRows: opening ? [{ cd_acctit: "13100", nm_acctit: "", mn_amt: opening, cd_trade: "", nm_trade: "" }] : [], prevLines: null }).map((x) => x.v);
+const oldOf = (open: number, o: { asOf?: string; answer?: "pay" | "not"; sig?: string } = {}) => oldAccruals({ lines: [], prevLines: null, openingRows: [{ cd_acctit: "26200", nm_acctit: "", mn_amt: open, cd_trade: "7", nm_trade: "가" }], asOf: o.asOf ?? "20261201",
+  answers: o.answer ? { 7: { answer: o.answer, sig: o.sig ?? String(open), at: "" } } : {} }).get("7")!.v;
 const NONE: V = { rule: "(대상 아님)", state: "끝남" };
 
 const row = { code: "a", name: "a", diff: 5, quote: 100, budget: 40, revenue: 100, cost: 35, parts: [{ key: "cost_less", amount: 5 }] }, sig = gapSig(row);
@@ -139,6 +142,12 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "minusbalance:minus-no-code": ["판단 못 함", () => minus(5_000, { code: "" }), () => minus(5_000)],
   "minusbalance:minus-young": ["지켜보는 중", () => minus(5_000, { since: "20261101" }), () => minus(5_000, { since: "20261031" })],
   "minusbalance:minus-old": ["물어볼 것", () => minus(5_000, { since: "20261031" }), () => minus(5_000, { since: "20261101" }), () => minus(999)],
+  // 작년부터 그대로인 미지급비용
+  "oldaccrual:old-unknown": ["판단 못 함", () => oldOf(50_000, { asOf: "20260201" }), () => oldOf(50_000, { asOf: "20260401" })],
+  "oldaccrual:old-none": ["끝남", () => oldOf(9_999), () => oldOf(10_000)],
+  "oldaccrual:old-pay": ["끝남", () => oldOf(50_000, { answer: "pay" }), () => oldOf(50_000, { answer: "not" }), () => oldOf(50_000, { answer: "pay", sig: "1" })],
+  "oldaccrual:old-not": ["끝남", () => oldOf(50_000, { answer: "not" }), () => oldOf(50_000), () => oldOf(50_000, { answer: "not", sig: "1" })],
+  "oldaccrual:old-ask": ["물어볼 것", [() => oldOf(50_000), () => oldOf(50_000, { answer: "pay", sig: "1" })], () => oldOf(50_000, { answer: "pay" }), () => oldOf(9_999)],
   "prepaid:prepaid-young": ["지켜보는 중", () => pre({ days: 60 }), () => pre()],
   "prepaid:prepaid-event": ["지켜보는 중", () => pre({ end: "20261201" }), () => pre({ end: "20261130" }), () => pre({ end: null })],
   "prepaid:prepaid-old": ["물어볼 것", () => pre(), () => pre({ days: 60 }), () => pre({ end: "20261201" })],

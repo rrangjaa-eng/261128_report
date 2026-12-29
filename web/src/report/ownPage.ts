@@ -30,6 +30,7 @@ import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanSt
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
 import { moreReveal, stabReveal } from "../secTabs";
+import { OLD_PAY_ANSWERS } from "../calc/oldaccrual";
 import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
@@ -361,9 +362,10 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const subject = sub ? `<section class="fix-side"><h3>이 건 <span class="meta">${esc(sub.from)}</span></h3><dl class="fix-facts">${sub.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${say(v)}</dd></div>`).join("")}</dl>${
       sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map(evidenceHead).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">외 ${cnt(sub.table.more)}건</p>` : ""}` : ""
     }</section>` : "";
-    const target = `<h3>${kind === "seen" ? "누르면" : kind === "payDates" ? "반영할 것" : kind === "amounts" ? "선택할 금액" : "선택할 것"} <span class="meta">${esc(sub?.to ?? "")}</span></h3>`;
+    const target = `<h3>${kind === "seen" ? "누르면" : kind === "payDates" ? "반영할 것" : kind === "amounts" ? "선택할 금액" : kind === "oldPays" ? "답할 것" : "선택할 것"} <span class="meta">${esc(sub?.to ?? "")}</span></h3>`;
     const body = kind === "seen" ? `<p class="meta">${sayHtml(`장부와 원자료는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다.`)}</p>`
       : kind === "amounts" ? `<div class="ed-field"><label for="fix-side">맞다고 보는 금액</label><select id="fix-side" name="side" required><option value="ledger">장부 금액 ${wonT(data.fixOptions.amounts?.[key]?.ledger ?? 0)}</option><option value="request">요청서 금액 ${wonT(data.fixOptions.amounts?.[key]?.request ?? 0)}</option></select></div><p class="meta">${sayHtml(`장부와 요청서는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다. 두 금액이 바뀌면 다시 나옵니다.`)}</p>`
+      : kind === "oldPays" ? `<div class="ed-field"><label for="fix-old">이 금액은</label><select id="fix-old" name="old" required><option value="">선택하세요</option>${Object.entries(OLD_PAY_ANSWERS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select></div><p class="meta">${sayHtml(`「${OLD_PAY_ANSWERS.pay}」이면 다음 지급 예상에 다시 넣습니다. 「${OLD_PAY_ANSWERS.not}」이면 빼 둔 채 다시 묻지 않습니다. 장부는 바뀌지 않고, 「직접 정한 것」에서 되돌릴 수 있습니다. 금액이 바뀌면 다시 묻습니다.`)}</p>`
       : kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
       : `${search ? `<div class="ed-field"><label for="fix-q">검색</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름·코드·적요"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`;
     dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${FIX_NAMES[kind].name}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : kind === "amounts" ? "이 금액으로 확인함" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
@@ -374,6 +376,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const pick = String(fd.get("pick") ?? ""), at = stamp();
       if (kind === "seen") { void saveFix("seen", key, { at, ...(sub?.sig ? { sig: sub.sig } : {}) }); return; }
       if (kind === "amounts") { const a = data?.fixOptions.amounts?.[key], side = String(fd.get("side") ?? ""); if (a && (side === "ledger" || side === "request")) void saveFix("amounts", key, { side, request: a.request, ledger: a.ledger, at }); return; }
+      if (kind === "oldPays") { const answer = String(fd.get("old") ?? ""); if (sub?.sig && (answer === "pay" || answer === "not")) void saveFix("oldPays", key, { answer, sig: sub.sig, at }); return; }
       if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
       if (!pick) return;
       if (kind === "trades") void saveFix("trades", key, { code: pick, name: items.find((t) => t.v === pick)?.name ?? "", at });

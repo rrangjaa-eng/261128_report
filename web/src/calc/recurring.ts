@@ -2,7 +2,7 @@
 // 금액(사용자 결정 2026-11-30, 평균보다 실제 금액에 가깝게):
 //   - 급여·상여·퇴직(801~806)·임차료(819)·보험료(821)·이자(931): 직전 달 실제 지급액(매달 거의 같음).
 //   - 수도광열비(815)·전력비(816)·세금과공과(817): 직전 달 실제 지급액(실제 자료로 견줘 작년 같은 달보다 오차가 작았음, 2026-11-30).
-//   - 미지급비용(262, 급여 등) 지급: 첫 지급은 장부의 그 거래처 미지급비용 잔액, 그 뒤 달은 직전 달 실제.
+//   - 미지급비용(262, 급여 등) 지급: 첫 지급은 장부의 그 거래처 미지급비용 잔액(작년부터 그대로인 몫은 본인이 「줄 금액」이라고 답할 때만, oldaccrual.ts), 그 뒤 달은 직전 달 실제.
 //   - 카드 대금: 장부일에 그 카드사 미지급금 중 아직 안 낸 금액(초기이월 + 분개장, 이미 들어온 카드 전표 = 청구될 금액)을
 //     카드 전표를 세운 달별로 나눠, 결제 달 m 에는 m 앞 달까지 세운 몫을 넣는다(가정: 한 달 쓴 것을 다음 달에 냄 — 실제 자료로 확인할 것).
 //     다음 결제는 그 몫 그대로, 그다음 결제는 그 몫과 앞 석 달 평균 중 큰 것(그달 사용이 아직 다 안 들어옴), 그 뒤는 평균.
@@ -43,6 +43,7 @@ import type { RawRow } from "./journal";
 import { dueOn } from "./bizday";
 import { openingTradeBalances } from "./openingtrade";
 import { howRows, type HowRow } from "./how";
+import { oldAccruals, type OldAccrual, type OldPayAnswer } from "./oldaccrual";
 
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
@@ -146,8 +147,8 @@ const accrualKey = (l: JournalLine): string | null => {
 /**
  * to: 전망 끝 날(YYYYMMDD). history: 작년 분개장 줄(있으면, 1~3월에 앞 석 달을 채우는 데만).
  */
-/** cards: 위하고 카드 목록 줄(cardUses(rows, CARD_USED, asOf) — 사용한 줄 전부, 그중 장부 미반영 1·5 는 안에서 고름). */
-export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, history: JournalLine[] = [], openingRows: RawRow[] | null = null, cards: CardUse[] | null = null): { items: RecurringItem[]; events: CashEvent[]; skipped: RecurringSkip[]; cardPending: CardPending | null; unkeyedPlan: string[] } {
+/** cards: 위하고 카드 목록 줄(cardUses(rows, CARD_USED, asOf) — 사용한 줄 전부, 그중 장부 미반영 1·5 는 안에서 고름). answers: 작년부터 그대로인 미지급비용의 본인 답. old: 이 예상이 쓰는 거래처들의 그 판정. */
+export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, history: JournalLine[] = [], openingRows: RawRow[] | null = null, cards: CardUse[] | null = null, answers: Readonly<Record<string, OldPayAnswer>> = {}): { items: RecurringItem[]; events: CashEvent[]; skipped: RecurringSkip[]; cardPending: CardPending | null; unkeyedPlan: string[]; old: OldAccrual[] } {
   const all = [...history, ...lines].filter((l) => l.date <= asOf);
   const cur = monthOf(asOf), curClosed = endOfMonth(cur) <= asOf;
   const lastClosed = curClosed ? cur : addMonths(cur, -1);
@@ -212,14 +213,9 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   }
   // 안 낸 금액을 최근 카드 전표부터 채워 '쓴 달'별로 나눈다(먼저 세운 것부터 갚는다고 봄). 결제 달 m 은 m 앞 달까지 세운 몫을 낸다고 본다.
   const unpaidBy = new Map<string, Map<string, number>>();
-  /** 거래처별 미지급비용(262) 잔액(대변 +) = 초기이월(거래처별) + 올해 분개장. 초기이월이 없으면 비어 있다. */
-  const accrualBal = new Map<string, number>();
+  /** 거래처별 미지급비용(262) 잔액(대변 +)과 작년부터 그대로인 몫(oldaccrual.ts 한 곳). 초기이월을 모르면 비어 있다. */
+  const accruals = oldAccruals({ lines, prevLines: history, openingRows, asOf, answers });
   if (openingRows) {
-    for (const [t, x] of openingTradeBalances(openingRows, (c) => isCode(c, "accruedExpense")).byTrade) accrualBal.set(t, -x.bal);
-    for (const l of lines) if (l.date <= asOf && isCode(l.account, "accruedExpense")) { const t = tradeKey(l.tradeCode); if (t) accrualBal.set(t, (accrualBal.get(t) ?? 0) + l.credit - l.debit); }
-    // 초기이월에 그 거래처 줄이 없으면(거래처별로 못 나눔) 잔액을 모르는 것이라 쓰지 않는다.
-    const accrualRows = openingRows.filter((r) => isCode(String(r.cd_acctit ?? ""), "accruedExpense"));
-    if (accrualRows.length && !accrualRows.some((r) => tradeKey(r.cd_trade))) accrualBal.clear();
     // 카드 거래처의 미지급금·미지급비용 잔액(대변 +) = 초기이월 + 올해 분개장.
     const bal = new Map<string, number>();
     const addBal = (t: string, v: number) => bal.set(t, (bal.get(t) ?? 0) + v);
@@ -332,7 +328,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   const m1s = lastClosed, m2s = addMonths(lastClosed, -1);
   const unkeyed = new Set<string>();
   const fri = thisWeekFriday(asOf);
-  const items: RecurringItem[] = [], events: CashEvent[] = [], skipped: RecurringSkip[] = [];
+  const items: RecurringItem[] = [], events: CashEvent[] = [], skipped: RecurringSkip[] = [], old: OldAccrual[] = [];
   for (const [key, s] of [...series].sort((a, b) => a[0].localeCompare(b[0]))) {
     const paid = base.map((m) => ({ month: m, amount: Math.round(s.per.get(m)?.amount ?? 0) }));
     if (!paid.every((p) => p.amount > 0)) continue;
@@ -369,6 +365,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const seasonal = key.startsWith("sga:") && inAny(g, SEASONAL);
     items.push({ key, label: s.label, average, lastMonth, cardUnpaid, cardGross: list ? Math.round(list.gross) : null, cardIrregular: list?.irregular ?? [], paid, costShare, usualDay, trades });
     const accTrade = key.startsWith("acc:") && key.length > 4 && openingRows ? key.slice(4) : "";
+    const acc = accruals.get(accTrade);
+    if (acc) old.push(acc);
     let firstAcc = true;
     let firstPay = true; // 카드: 다음 결제는 장부의 안 낸 몫 그대로, 그다음 결제는 장부 몫과 평균 중 큰 것(그달 사용이 아직 다 안 들어옴)
 
@@ -380,8 +378,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       else if (seasonal) { basis = "lastMonth"; full = lastMonth; }
       // 미지급비용(262, 급여 등): 첫 지급은 장부의 그 거래처 미지급비용 잔액(아직 안 준 돈), 그 뒤 달은 직전 달 실제.
       else if (accTrade) {
-        const b = accrualBal.get(accTrade);
-        if (firstAcc && b !== undefined && b > 0) { basis = "accrualBalance"; full = Math.round(b); }
+        const b = acc?.left ?? 0;
+        if (firstAcc && b > 0) { basis = "accrualBalance"; full = b; }
         else { basis = "lastMonth"; full = lastMonth; }
         firstAcc = false;
       }
@@ -438,7 +436,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (same.length) { skipped.push({ key, label: s.label, month: m, amount, reason: "inPlan", planIds: same.map((p) => p.id) }); continue; }
       if (!how.length) {
         const cut = costShare > 0.005 ? `원가 몫 ${pctT(costShare, 0)}를 제외한 금액(프로젝트 예산과 겹침)` : undefined;
-        how = [...(basis === "accrualBalance" ? howRows(["장부 미지급비용(262) 잔액", amount, `${s.who ?? s.label} 장부일 잔액(미지급액)`])
+        how = [...(basis === "accrualBalance" ? howRows(["장부 미지급비용(262) 잔액", acc!.balance, `${s.who ?? s.label} 장부일 잔액(미지급액)`], acc!.left < acc!.balance && ["− 작년부터 그대로인 금액", acc!.balance - acc!.left, acc!.v.state === "끝남" ? "줄 금액이 아니라고 답함" : "줄 금액인지 답하기 전까지 제외"])
           : basis === "cardUnpaid" ? howRows(["장부의 카드사 미지급금", amount + (typeof prepaidRow?.[1] === "number" ? prepaidRow[1] : 0), `아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지)`])
           : howRows(...paid.map((p): HowRow => [`${+p.month.slice(4, 6)}월 실제 출금`, p.amount]),
             [basis === "lastMonth" ? "직전 달 금액 그대로" : "3개월 평균", full, cut], m === cur && paidNow > 0 && ["− 당월 이미 나간 금액", paidNow], costRow))];
@@ -453,5 +451,5 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   events.sort(byDateId);
   // 거래처코드가 없는 자금계획 지급 줄은 어느 고정 출금인지 이을 열쇠가 없다. 금액이 비슷하다고 짝짓지 않고(땜빵 조사 묶음 2) 따로 알린다.
   const unkeyedPlan = [...unkeyed].sort();
-  return { items, events, skipped, cardPending, unkeyedPlan };
+  return { items, events, skipped, cardPending, unkeyedPlan, old };
 }
