@@ -27,6 +27,12 @@ describe("백업의 업무일지로 채우기(사용자 카드 2026-12-29)", () 
     expect([r.wl.months!["2026-10"]!.closeDays, r.wl.months!["2026-11"]!.closeDays]).toEqual([3, 7]);
     expect(fillWorklog(emptyWorklog(), back).wl.paper).toEqual(paper("옛 이름"));
   });
+  it("본인이 비운 결산 소요일은 되살리지 않고, 일지 밖의 값만 채웠으면 그렇다고 알린다", () => {
+    const months = (closeDays?: number) => ({ "2026-11": { ...(closeDays === undefined ? {} : { closeDays }), updatedAt: "2026-12-01T00:00:00Z" } });
+    expect(fillWorklog(wl({ months: months() }), wl({ months: months(7) })).wl.months!["2026-11"]!.closeDays).toBeUndefined();
+    expect(fillWorklog(emptyWorklog(), wl({ months: months(7) }))).toMatchObject({ added: 0, rest: true });
+    expect(fillWorklog(emptyWorklog(), wl({ entries: [e("a", "x")] }))).toMatchObject({ added: 1, rest: false });
+  });
   it("채울 것이 없으면 같은 일지를 그대로 돌려준다(저장하지 않게)", () => {
     const now = wl({ entries: [e("a", "x")] });
     expect(fillWorklog(now, wl({ entries: [e("a", "y")] })).wl).toBe(now);

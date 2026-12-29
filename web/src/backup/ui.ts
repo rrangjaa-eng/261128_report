@@ -22,7 +22,7 @@ export type Ask = (msg: unknown) => Promise<Answer>;
 /** 업무일지와 주고받기(worklog/ui.ts backup). read·fill 이 null 이면 서버의 일지를 읽지 못한 것. */
 export interface WorklogBackup { read(): Promise<Worklog | null>; fill(w: Worklog): Promise<Filled | null> }
 /** added = 채운 일지·할 일·업무 보고 수, sent = 클라우드까지 저장했나. */
-export interface Filled { added: number; sent: boolean }
+export interface Filled { added: number; /** 일지·할 일·업무 보고가 아닌 값(작성 이름, 결산 소요일 등)도 채움 */ rest?: boolean; sent: boolean }
 type Store = Pick<ReturnType<typeof makeStore>, "loadUploads" | "loadAll" | "replaceAll">;
 
 /** 확장의 답에서 ok 가 아니면 오류 글을 꺼낸다. */
@@ -112,7 +112,8 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
 
 /** 업무일지를 채운 결과 글. */
 export const worklogText = (f: Filled | null | undefined): string => f === undefined ? "" : !f ? linesOf("업무일지는 채우지 못했습니다(서버의 일지를 읽지 못함).", "연결된 뒤 같은 파일로 다시 되돌리면 채웁니다.")
-  : !f.added ? "업무일지는 빠진 것이 없어 그대로 두었습니다." : linesOf(`업무일지에 없던 ${cnt(f.added)}건을 채웠습니다.`, !f.sent && "클라우드에는 아직 못 보냈습니다.", !f.sent && "연결되면 저절로 다시 보냅니다.");
+  : !f.added && !f.rest ? "업무일지는 빠진 것이 없어 그대로 두었습니다."
+  : linesOf(f.added ? `업무일지에 없던 ${cnt(f.added)}건을 채웠습니다.` : "일지는 빠진 것이 없고, 작성 이름·결산 소요일 같은 나머지 값을 채웠습니다.", !f.sent && "클라우드에는 아직 못 보냈습니다.", !f.sent && "연결되면 저절로 다시 보냅니다.");
 /** 백업을 받은 결과 글: 빠진 것이 있으면 함께 말한다. */
 export const savedText = (b: Backup): string => linesOf("백업 파일을 내려받았습니다.", b.extensionSkipped && "확장 프로그램이 없어 확장 자료는 빠졌습니다.", b.worklogSkipped && "업무일지를 읽지 못해 업무일지는 빠졌습니다.", b.worklogSkipped && "업무일지가 열리는지 보고 다시 받아 주세요.");
 

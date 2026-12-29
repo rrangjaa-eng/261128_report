@@ -1082,7 +1082,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       ev.preventDefault();
       const v = String(new FormData(f).get("closeDays") ?? "").trim(), m = periodOf("month", rDate).start.slice(0, 7), now = isoNow();
       const months = { ...(wl.months ?? {}) };
-      if (v === "") delete months[m]; else months[m] = { closeDays: Math.max(0, Math.round(Number(v))), updatedAt: now };
+      months[m] = { ...(v === "" ? {} : { closeDays: Math.max(0, Math.round(Number(v))) }), updatedAt: now };   // 비운 것도 비운 때를 남긴다(다른 기기나 백업의 옛 값이 되살아나지 않게)
       forms.drop(f);
       await commit({ ...wl, months }, "월 결산 소요일을 저장했습니다.");
     }
@@ -1123,13 +1123,13 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.shown, doneToday: L.done.filter((x) => x.doneOn === t).length }; },
     current: () => (loaded ? wl : null),
     backup: {
-      async read() { await ready; await pull(); render(); return loaded ? wl : null; },
+      async read() { await ready; const r = await pull(); render(); return r.fresh ? wl : null; },
       async fill(w) {
         await ready; await pull();
         if (!loaded) return null;
         const f = fillWorklog(wl, w);
         if (f.wl !== wl) await commit(f.wl, "백업에 있던 일지를 채웠습니다."); else render();
-        return { added: f.added, sent: !store.behind() };
+        return { added: f.added, rest: f.rest, sent: !store.behind() };
       },
     },
     who,

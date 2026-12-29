@@ -675,7 +675,7 @@ export function makeCollector({ replaceSources: save, onDone = () => {} }) {
         if (got) read(q, got); else await miss(q, prev, times, bad);
         s.note = `${cnt(i + 1)} / ${cnt(queries.length)}건${failed.length ? ` · 못 읽음 ${cnt(failed.length)}` : ""}`;
       }
-      const why = inRow >= GIVE_UP ? `이어서 ${cnt(GIVE_UP)}건을 읽지 못해 멈췄습니다. 인트라넷에 로그인한 뒤 다시 받아 주세요` : "";
+      const why = stop ? `이어서 ${cnt(GIVE_UP)}건을 읽지 못해 멈췄습니다. 인트라넷에 로그인한 뒤 다시 받아 주세요` : "";
       if (failed.length && !got1) throw new Error(why || `상세 ${cnt(queries.length)}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음)`);
       // 지급일이 90일 지나 다시 열지 않는 요청도 이미 읽은 상세는 남긴다(예전: 90일이 지나면 지워져 지난 지급의 품목·세부가 사라짐).
       for (const q of listed) if (!(q in parts) && oldDetails[q]?.rows?.length) parts[q] = keepPart(oldDetails[q]);

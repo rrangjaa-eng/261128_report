@@ -93,7 +93,7 @@ function mergePending(current: PendingLog, incoming: PendingLog): PendingLog {
 
 export interface WorklogStore {
   /** read = 서버 것을 아는가(못 읽으면 false — 보이는 일지는 이 브라우저에 남은 것뿐). 저장하며 서버 것과 합쳐지면 그때부터 true. */
-  load(): Promise<{ wl: Worklog; note: string; read: boolean }>;
+  load(): Promise<{ wl: Worklog; note: string; read: boolean; /** 이번에 서버 것을 새로 받았나. read 는 한 번 읽으면 끊겨도 그대로다. */ fresh: boolean }>;
   save(next: Worklog): Promise<{ wl: Worklog; note: string; read: boolean }>;
   current(): Worklog;
   /** 서버 것을 못 읽었거나 못 보낸 일지가 남았나(저절로 다시 할 것). 한 번 읽어 본 뒤부터. */
@@ -222,12 +222,12 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = askSe
           const s = await get(); gen = s.gen; read = true;
           receive(s.wl, wl === before && !mine ? s.wl : mergePending(s.wl, wl));
           if (local) receive(local, mergePending(wl, local));
-          if (local || mine) return await flush("안 보낸 일지를 함께 저장했습니다.");
-          return shown(unsentUnread ? UNREAD_NOTE.trim() : "");
+          if (local || mine) return { ...await flush("안 보낸 일지를 함께 저장했습니다."), fresh: true };
+          return { ...shown(unsentUnread ? UNREAD_NOTE.trim() : ""), fresh: true };
         } catch (e) {
           if (local) left = true;
           if (local) receive(local, wl === before && !mine ? local : mergePending(local, wl));
-          return shown(`서버에서 일지를 못 읽었습니다(${whyFailed(e)}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`);
+          return { ...shown(`서버에서 일지를 못 읽었습니다(${whyFailed(e)}).${local ? "\n이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}`), fresh: false };
         } finally { tried = true; }
       });
     },

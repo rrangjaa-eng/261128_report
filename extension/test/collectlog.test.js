@@ -63,6 +63,12 @@ describe("지급 요청 상세: 이어서 못 읽으면 멈춘다", () => {
     expect(s.note).toContain("열지 않은 6건");
     expect(s.note).toContain("5건은 아직 상세 없음");
   });
+  it("맨 뒤 3건만 깨졌으면 끝까지 열어 본 것이라 멈췄다고 하지 않는다", async () => {
+    const { col } = setup({ list: many, dead: keys.slice(9) }), s = { note: "" };
+    expect(await settle(col.paymentDetails(s))).toBeNull();
+    expect(s.note).not.toContain("멈췄습니다");
+    expect(s.note).toContain("못 읽은 3건");
+  });
   it("앞 3건만 깨진 것이면 뒤쪽 한 건을 열어 보고 이어서 끝까지 받는다. 몇 번을 받아도 같다", async () => {
     let details = {};
     for (let n = 0; n < 5; n++) {

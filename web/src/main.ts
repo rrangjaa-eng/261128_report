@@ -733,9 +733,11 @@ async function endRun(st: RunStatus, sawRunning: boolean) {
   const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
   const le = ledgerEditsOf(jr(base.before), jr(lastAll), at);
   if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
-  beforeRun = null;
+  // 기다리는 사이 새 수집을 시작했으면 그 수집의 직전 자료는 지우지 않는다(끝나고 그것으로 견준다).
+  const again = beforeRun !== null && beforeRun !== kept;
+  if (!again) beforeRun = null;
   showCollectDiff(last);
-  await backend.set(COLLECT_DIFF, last).then(() => backend.set(COLLECT_BEFORE, null)).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
+  await backend.set(COLLECT_DIFF, last).then(() => (again ? undefined : backend.set(COLLECT_BEFORE, null))).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
 }
 
 const COLLECT_DIFF = "lastCollectDiff";

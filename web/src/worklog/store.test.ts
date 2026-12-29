@@ -7,6 +7,14 @@ import { copyReport, newReport } from "./draft";
 
 const e = (id: string, at: string, text = id): Entry => ({ id, date: "2099-01-01", area: "기타", text, qty: [], createdAt: at, updatedAt: at });
 describe("일지 저장(테스트 자료)", () => {
+  it("한 번 읽은 뒤 끊기면 이번에는 새로 읽지 못했다고 돌려준다(백업에 옛 일지를 최신처럼 담지 않게)", async () => {
+    let down = false;
+    const fake = (async () => { if (down) throw new TypeError("끊김"); return new Response(JSON.stringify({ data: { ...emptyWorklog(), entries: [e("s", "t1")] }, generation: "1" }), { status: 200 }); }) as unknown as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), fake);
+    expect((await st.load()).fresh).toBe(true);
+    down = true;
+    expect(await st.load()).toMatchObject({ read: true, fresh: false });
+  });
   it("합치기: id 별로 나중에 고친 것", () => {
     const a: Worklog = { ...emptyWorklog(), entries: [e("1", "t1", "옛"), e("2", "t1")] };
     const b: Worklog = { ...emptyWorklog(), entries: [e("1", "t2", "새"), e("3", "t2")] };

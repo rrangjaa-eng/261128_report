@@ -44,13 +44,14 @@ export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: st
   const byGroup = new Map<string, Same>();
   for (const p of [...all, ...picks]) { const g = payoutGroup(p.key); (byGroup.get(g) ?? byGroup.set(g, { rows: new Map(), made: new Set() }).get(g)!).rows.set(p.key, p); }
   const groups = [...byGroup.values()];
-  // 건수를 적지 않던 예전 기록도 둘째 건이면 적어도 두 건은 있었다. 첫째 건은 몇 건이었는지 알 수 없어(항목만 다른 지급에도 「…:1」이 붙는다) 그대로 둔다.
-  const ofOf = (i: LogEntry["items"][number]) => i.of ?? (payoutNth(i.sig) > 1 ? payoutNth(i.sig) : undefined);
+  // 건수를 적지 않던 예전 기록도 둘째 건이면 적어도 두 건은 있었다(적어도: 이것으로는 건수를 올리기만 하고 줄었다고 보지 않는다). 첫째 건은 몇 건이었는지 알 수 없어(항목만 다른 지급에도 「…:1」이 붙는다) 그대로 둔다.
   const fits = recentLog(log, now).reverse().filter((e) => e.payDate === payDate)
-    .flatMap((e) => e.items.map((i) => ({ nth: payoutNth(i.sig), of: ofOf(i), to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, i.sig))) })));
+    .flatMap((e) => e.items.map((i) => ({ nth: payoutNth(i.sig), of: i.of, to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, i.sig))) })));
   // 한 지급만 가리키는 기록부터 만든 차례대로 짝짓는다. 여럿에 맞는 기록은 이미 짝지은 것과 같은 지급일 수 있으면 더 세지 않는다.
   for (const { nth, of, to } of fits.sort((a, b) => a.to.length - b.to.length)) {
-    if (of && to.length === 1) shrinkTo(to[0]!, of);
+    const one = to.length === 1 ? to[0]! : null;
+    if (one && of) shrinkTo(one, of);
+    else if (one && nth > 1) one.of = Math.max(one.of ?? 0, nth);
     if (!to.some((g) => g.made.has(nth))) to[0]?.made.add(nth);
   }
   for (const g of groups) shrinkTo(g, g.rows.size);

@@ -546,3 +546,10 @@ it("건수(of)를 남기지 않던 예전 기록도 두 건 가운데 둘째를 
   expect(notMade(log, two, now, date)).toBe(1);
   expect(notMade(log, one, now, date)).toBe(1);
 });
+it("건수(of)가 없는 예전 기록의 차례는 「적어도 그만큼」으로만 본다: 셋 가운데 뒤엣것을 먼저 만들어도, 다시 만들어도 만든 것이 풀리지 않는다", async () => {
+  const three = payoutsOn(partsFor([1000, 1000, 1000]), date).picks, now = new Date().toISOString();
+  const made = (...nth: number[]) => nth.map((n, i) => ({ madeAt: now, payDate: date, file: `${i}.xlsx`, items: [{ sig: three[n - 1]!.sig, tradeName: "가상", amount: 1000 }] }));
+  expect(notMade(made(1, 2, 3, 2), three, now, date)).toBe(0);
+  expect(notMade(made(3, 2), three, now, date)).toBe(1);
+  expect(notMade(made(2, 3), three, now, date)).toBe(1);
+});

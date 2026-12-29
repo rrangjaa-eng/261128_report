@@ -61,6 +61,7 @@ describe("백업의 업무일지(사용자 카드 2026-12-29)", () => {
     expect(worklogText({ added: 1, sent: true })).toBe("업무일지에 없던 1건을 채웠습니다.");
     expect(worklogText({ added: 0, sent: true })).toBe("업무일지는 빠진 것이 없어 그대로 두었습니다.");
     expect(worklogText({ added: 2, sent: false })).toContain("클라우드에는 아직 못 보냈습니다");
+    expect(worklogText({ added: 0, rest: true, sent: false })).toBe("일지는 빠진 것이 없고, 작성 이름·결산 소요일 같은 나머지 값을 채웠습니다.\n클라우드에는 아직 못 보냈습니다.\n연결되면 저절로 다시 보냅니다.");
     for (const bad of [worklog(null, async () => null), worklog(null, async () => { throw new Error("x"); })])
       expect((await restoreBackup(b, { ...base, worklog: bad })).worklog).toBeNull();
     expect(worklogText(null)).toContain("업무일지는 채우지 못했습니다");
