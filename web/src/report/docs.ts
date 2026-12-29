@@ -606,7 +606,7 @@ function incomeAnnex(sheet: Sheet): { title: string; body: string } {
 function arTable(m: ReportModel) {
   const od = m.overdue, late = od.filter(isLongLate);
   return groupTable(["구분", "내용", "건수|n", "금액|n"], [
-    { g: "외상매출금 잔액", cells: ["장부 기준", "—", m.arTotal == null ? "—" : eok(m.arTotal)] },
+    { g: "외상매출금 잔액", cells: [`${md(m.asOf)} 장부 기준`, "—", m.arTotal == null ? "—" : eok(m.arTotal)] },
     { g: "연체", cells: ["입금 예정일 경과", `${cnt(od.length)}건`, figE("ar", sum(od))] },
     late.length && { g: "30일 초과 연체", cells: ["연체 중 30일 초과", `${cnt(late.length)}건`, eok(sum(late))] },
   ], "ft wa");
@@ -787,9 +787,9 @@ export function renderCeoYear(m: ReportModel, _st: ViewState, added: Added = [])
   // 「내년 상반기」는 6월까지 다 있을 때만. 전망이 5월까지면 「내년 1~5월」(실제 2026-12-01: 6개월 전망이 5월에서 끝남).
   const nyLast = m.nextYear.length ? +lastOf(m.nextYear).month.slice(5) : 0;
   const nyLabel = nyLast === 6 || !nyLast ? "내년 상반기" : `내년 1~${nyLast}월`;
-  // 올해 달마다: 지난 달은 장부, 이번 달부터는 계획(sixMonths). 같은 달이 둘 다 있으면 계획(표 제목 「12월은 계획」·요지 「올해 말(계획)」과 같은 값).
-  const planned = new Set(m.sixMonths.map((f) => f.month));
-  const yearRows = [...m.yearMonths.filter((f) => !planned.has(f.month)), ...m.sixMonths].filter((f) => f.month.startsWith(y)).sort((a, b) => a.month.localeCompare(b.month));
+  // 올해 달마다: 지난 달은 장부, 이번 달부터는 계획(sixMonths). 같은 달이 둘 다 있으면 장부에 든 입출금과 앞으로의 계획을 더한다(앞 달 말 + 입금 − 출금 = 그 달 말, 표 제목 「12월은 계획」·요지 「올해 말(계획)」과 같은 값).
+  const planned = new Set(m.sixMonths.map((f) => f.month)), booked = new Map(m.yearMonths.filter((f) => f.month <= m.asOf.slice(0, 7)).map((f) => [f.month, f]));
+  const yearRows = [...m.yearMonths.filter((f) => !planned.has(f.month)), ...m.sixMonths.map((f) => { const b = booked.get(f.month); return b ? { ...f, in: b.in + f.in, out: b.out + f.out } : f; })].filter((f) => f.month.startsWith(y)).sort((a, b) => a.month.localeCompare(b.month));
   const tY = m.teams.reduce((a, t) => a + t.targetYear, 0);
   const { top, bottom } = topBottomProfit(shownProjects(m.projects));
   const first = m.yearMonths[0];
@@ -812,7 +812,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState, added: Added = [])
       { g: "손익", name: `매출${provMark(p.ytd)}`, amt: eok(p.ytd.revenue), diff: py ? dif(py.now.revenue, py.same.revenue) : "—", note: [growth, tY && `목표의 ${pct(p.ytd.revenue / tY, 0)}`].filter(Boolean).join(", ") || "장부 기준" },
       { g: "손익", name: `영업이익${provMark(p.ytd)}`, amt: figE("profit-ytd", profitOf(p.ytd)), diff: py ? dif(py.now.revenue - py.now.cost, opWas) : "—", note: `이익률 ${pctPt(rate)}` },
       { g: "자금", name: "연말 잔액(계획)", amt: none ? "—" : figE(`flow-${dec.month}`, dec.end), diff: none ? "—" : dif(dec.end, start), note: none ? NO_BAL : start == null ? "자금계획 기준" : `연초 ${eok(start)} 대비` },
-      { g: "자금", name: `${nyLabel} 최저 잔액`, amt: low && !none ? figE(`flow-${low.month}`, low.end) : "—", diff: "—", note: none ? NO_BAL : low ? `${month(low.month, y)} 말, ${lowNote(m, low.end)}` : "자금계획 없음" },
+      { g: "자금", name: `${nyLabel} 월말 최저 잔액`, amt: low && !none ? figE(`flow-${low.month}`, low.end) : "—", diff: "—", note: none ? NO_BAL : low ? `${month(low.month, y)} 말, ${lowNote(m, low.end)}` : "자금계획 없음" },
       { g: "채권·채무", name: "연체 외상매출금", amt: figE("ar", sum(od)), diff: "—", note: od.length ? `${cnt(od.length)}건` : "없음" },
       { g: "채권·채무", name: "차입금", amt: debt ? eok(debt) : "—", diff: "—", note: loans.length ? `${cnt(loans.length)}건, ${loanExp.length ? `<b>만기 경과 ${cnt(loanExp.length)}건</b>` : "만기 경과 없음"}` : debt ? "장부 기준" : loansUnknown(m) ? "미확인" : "없음" },
       { g: "프로젝트", name: "완료 건 손실", amt: lossDone.length ? eok(lossDone.reduce((a, x) => a + ledgerProfit(x), 0)) : "—", diff: "—", note: [lossDone.length ? `${cnt(lossDone.length)}건` : "없음", lossOpen.length && `진행 중 원가 초과 ${cnt(lossOpen.length)}건`].filter(Boolean).join(", ") },

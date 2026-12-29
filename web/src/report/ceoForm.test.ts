@@ -36,6 +36,26 @@ describe("실제 자료로 본 뒤 고친 것(2026-12-25)", () => {
   });
 });
 
+// 문제 분석 2차(2026-12-29) 묶음 5
+describe("보고서 숫자의 기준", () => {
+  it("연간 월별 자금: 진행 중인 달은 장부 입출금과 예정을 더해, 앞 달 잔액에서 더하고 빼면 그 달 말 잔액", () => {
+    const m = { ...makeSample(), asOf: "2026-12-20" }, six = m.sixMonths.find((f) => f.month === "2026-12")!, nov = m.yearMonths.find((f) => f.month === "2026-11")!;
+    m.yearMonths = [...m.yearMonths.filter((f) => f.month < "2026-12"), { ...nov, month: "2026-12", in: 3e8, out: 1e8, deposit: 0, end: nov.end + 2e8, complete: false }];
+    m.sixMonths = m.sixMonths.map((f) => (f === six ? { ...f, in: 5e7, out: 2e7, end: nov.end + 2.3e8 } : f));
+    const h = renderCeoYear(m, st()), at = h.indexOf("입금(예정 포함)");
+    const dec = text(h.slice(at).match(/<tr><td data-l="월">12월[\s\S]*?<\/tr>/)![0]);
+    expect(dec).toContain(`${eok(3.5e8)} ${eok(1.2e8)}`);
+    expect(dec).toContain(eok(nov.end + 2.3e8));
+  });
+  it("외상매출금 잔액에는 어느 날 장부인지 적는다(보고하는 달의 말일이 아니라 장부 기준일)", () => {
+    const m = makeSample(), d = `${+m.asOf.slice(5, 7)}/${+m.asOf.slice(8)}`;
+    for (const h of [renderCeoMonth(m, st()), renderCeoYear(m, st())]) expect(text(h)).toMatch(new RegExp(`외상매출금 잔액 ${d} 장부 기준`));
+  });
+  it("연간의 최저 잔액은 월말끼리 견준 값이라 이름에 적는다(월간은 날짜별)", () => {
+    expect(text(renderCeoYear(makeSample(), st()))).toMatch(/내년 \S+ 월말 최저 잔액/);
+  });
+});
+
 describe("결재 문서 틀", () => {
   it("결재란은 이름 줄과 서명 칸만(날짜 칸 없음, 사용자 2026-12-28), 인쇄 쪽 아래 문서번호", () => {
     for (const h of all(makeSample())) {
