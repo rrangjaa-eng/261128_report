@@ -21,7 +21,7 @@ export interface AdviceInput {
   months?: { lowest: { date: string; balance: number } | null };
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
-  receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
+  receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null; /** 이어진 자금계획의 입금 예정일(YYYYMMDD). 아직 안 지난 것만 */ plan?: string | null }[] }[];
   /** v = 대상마다 제 계산 파일이 낸 판정: 계산서 calc/unbilled, 지급 요청 calc/requestjudge, 미지급 calc/unplannedpay, 프로젝트 차이 calc/profitgap */
   invoices?: { code: string; name: string; days: number | null; rest: number | null; /** 미발행의 반대 근거(gapclues.ts billedElsewhere) */ billed?: Billed; v: Verdict }[];
   requests?: { payId: string; partner: string; amount: number | null; v: Verdict }[];
@@ -30,6 +30,8 @@ export interface AdviceInput {
   /** 마이너스로 남은 채무(calc/minusbalance)·원가로 안 바뀐 선급금(calc/prepaid). key = 확인함 열쇠. */
   minus?: { key: string; tradeName: string; v: Verdict }[];
   prepaid?: { key: string; tradeName: string; v: Verdict }[];
+  /** 작년부터 그대로인 미지급비용(calc/oldaccrual). 자금 예상이 쓰는 거래처만. */
+  oldPays?: { key: string; tradeName: string; v: Verdict }[];
   /** 중복 입력 의심 전표 묶음(dupvouchers.ts). seen = 확인함으로 내린 묶음. */
   duplicates?: { key?: string; date: string; amount: number; tradeName: string; vouchers: string[]; v: Verdict }[];
   /** 본인 확인표의 점검 전부(확인함을 반영한 뒤). */
@@ -45,12 +47,14 @@ const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 const iGa = (s: string) => josa(s, "이", "가");
 const dupId = (d: { key?: string; date: string; vouchers: string[] }) => d.key ?? `${d.date}-${d.vouchers.join("·")}`;
 
-/** 미수: 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫이 있으면 묻는다. */
+/** 미수: 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫이 있으면 묻는다. 자금계획에 입금 예정일이 잡혀 있고 아직 안 지났으면 지켜본다(보고의 연체와 같은 기준). */
 function judgeAging(t: NonNullable<AdviceInput["receivables"]>[number]): Verdict {
   if (!t.open.length) return done("ar-none", "받을 금액이 없습니다.");
-  const late = t.open.filter((o) => o.ageDays !== null && o.ageDays > AR_DAYS);
+  const old = t.open.filter((o) => o.ageDays !== null && o.ageDays > AR_DAYS), late = old.filter((o) => !o.plan);
   if (late.length) return ask("ar-late", `${t.tradeName} 미수 ${wonT(late.reduce((s, o) => s + o.amount, 0))}이 ${AR_DAYS}일 넘게 남아 있습니다(가장 오래된 것 ${Math.max(...late.map((o) => o.ageDays!))}일).`);
-  return t.open.some((o) => o.ageDays === null) ? unsure("ar-no-date", "언제 매출인지 알 수 없는 미수가 있습니다.") : watch("ar-young", `매출 뒤 ${AR_DAYS}일이 아직 지나지 않았습니다.`);
+  if (t.open.some((o) => o.ageDays === null)) return unsure("ar-no-date", "언제 매출인지 알 수 없는 미수가 있습니다.");
+  if (old.length) return watch("ar-planned", `${AR_DAYS}일을 넘긴 미수는 자금계획에 ${md(old.map((o) => o.plan!).sort()[0]!)} 입금으로 잡혀 있습니다.`);
+  return watch("ar-young", `매출 뒤 ${AR_DAYS}일이 아직 지나지 않았습니다.`);
 }
 
 /** 맞지 않는 점검: 제목 → 화면에 보일 이름. */
@@ -111,6 +115,7 @@ export function judgeBook(inp: AdviceInput): Judgement[] {
     ...judgeAll("중복 전표", inp.duplicates ?? [], (d) => ({ target: dupId(d), name: d.tradeName }), (d) => d.v, heldVerdict("dup", holds)),
     ...judgeAll("미지급", inp.payables ?? [], (p) => ({ target: tradeKey(p.tradeCode) || p.tradeName, name: p.tradeName }), (p) => p.v, heldVerdict("unplanned-payables", holds)),
     ...judgeAll("마이너스 잔액", inp.minus ?? [], (m) => ({ target: m.key, name: m.tradeName }), (m) => m.v, heldVerdict("minus", holds)),
+    ...judgeAll("묵은 미지급비용", inp.oldPays ?? [], (x) => ({ target: x.key, name: x.tradeName }), (x) => x.v, heldVerdict("old-pay", holds)),
     ...judgeAll("선급금", inp.prepaid ?? [], (p) => ({ target: p.key, name: p.tradeName }), (p) => p.v, heldVerdict("prepaid", holds)),
     ...judgeAll("지급 요청", inp.requests ?? [], (r) => ({ target: r.payId, name: r.partner }), (r) => r.v, heldVerdict("unplanned-requests", holds)),
     ...judgeAll("프로젝트 차이", inp.projects ?? [], (p) => ({ target: p.code, name: p.name }), (p) => p.v, heldVerdict("gap", holds)),

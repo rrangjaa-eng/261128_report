@@ -2,6 +2,16 @@ import { describe, it, expect } from "vitest";
 import { howText, misadds } from "./how";
 import { parsePlan, startingCash, forecastWeeks, loanMaturities, taxPayments, forecastMonths, vatBookLines, vatQuarterRaw } from "./cashflow";
 import { line } from "./testdata";
+import { onBizDays, type CashEvent } from "./cashflow";
+
+describe("예상 줄의 날짜는 한 곳에서 영업일로 옮긴다(4-5)", () => {
+  const ev = (id: string, date: string, source: CashEvent["source"] = "recurring"): CashEvent => ({ id, date, source, direction: "out", amount: 1, label: id, how: [["날짜", "20일"]] });
+  it("쉬는 날이면 다음 영업일, 영업일과 직접 넣은 날짜는 그대로", () => {
+    const r = onBizDays([ev("sat", "20270220"), ev("holiday", "20270101"), ev("wed", "20270106"), ev("mine", "20270220", "manual")]);
+    expect(r.map((e) => e.date)).toEqual(["20270222", "20270104", "20270106", "20270220"]);
+    expect(howText(r[0]!.how!)).toContain("2/20이 쉬는 날이라 다음 영업일");
+  });
+});
 
 // 모든 금액은 손으로 만든 것. 정답은 아래 주석의 손계산.
 const trial = [
@@ -349,7 +359,7 @@ describe("taxPayments", () => {
       const r = taxPayments(early, [], "20261208", "20270228");
       expect(r.items.find((i) => i.id === "tax:wht:202611:N1")).toMatchObject({ amount: 240, status: "added" });
       expect(r.items.find((i) => i.id === "tax:wht:202612:N1")).toMatchObject({ amount: 300, status: "added", due: "20270111" });
-      expect(r.expected.find((e) => e.id === "tax:wht:202701:N1:accrued")).toMatchObject({ amount: 300 });   // 다음 달 어림도 가장 최근 달로
+      expect(r.expected.find((e) => e.id === "tax:wht:202701:N1:accrued")).toMatchObject({ amount: 300, basis: "rough" });   // 다음 달 어림도 가장 최근 달로
     });
     it("같은 납부처라도 다른 세금의 자금계획(납부일이 7일 넘게 떨어졌거나 원전표가 다른 세금)은 이 세금으로 보지 않는다", () => {
       const vat = parsePlan([{ date: "20270125", yn_inout: "지급", cd_trade: "N1", mn_fplan: "9000", rmk_fplan: "" }]).items;
@@ -394,6 +404,8 @@ describe("taxPayments", () => {
       const r = taxPayments([...taxLines, line("20261228", "7", "25400", 0, 50_000), line("20261231", "8", "13500", 100_000, 0)], [], "20261215", "20270131");
       expect(r.items.find((i) => i.id === "tax:wht:202612")).toMatchObject({ amount: null, accrued: 150_000 });
       expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: null, accrued: 600_000 });
+      expect(r.expected.filter((e) => e.id.endsWith(":accrued")).map((e) => e.basis)).not.toContain(undefined);   // 보고서가 「지금까지 장부 기준」·「추정」을 적을 근거
+      expect(r.expected.find((e) => e.id === "tax:vat:2026Q4:accrued")!.basis).toBe("soFar");
     });
     it("월초에 지난달 급여 전표가 아직 없으면(매달 있던 납부처) 0이 아니라 앞 달 실제로 어림", () => {
       const W = (m: string, i: number, pays = true) => [...(pays ? [{ ...line(`${m}10`, `e${i}`, "25400", 7, 0), tradeCode: "T2" }] : []), { ...line(`${m}25`, `d${i}`, "25400", 0, 7), tradeCode: "T2" }];

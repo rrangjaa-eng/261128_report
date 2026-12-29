@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { memoryBackend } from "../localstore";
 import { makeSample } from "../mock/sample";
-import { projection } from "./docs";
+import { projection, renderCeoMonth } from "./docs";
 import { ARCH, monthSnap, mountReport, weekSnap, withHistory, type History } from "./reportPage";
 import type { OwnData } from "./fromCalc";
 import { monthCheck, needCount, payInfo, renderCheck, srcText, taxOf, weekCheck } from "./readiness";
@@ -96,6 +96,20 @@ describe("주간 보고 확인표", () => {
     expect(row(c, "in4w").why).toEqual(["나루무역 4,290만원이 새로 잡혔습니다.", "하늘전자 900만원은 일찍 들어왔습니다."]);
     expect(row(c, "out4w").why).toEqual(["온빛조명 500만원이 빠졌습니다."]);
   });
+  it("바뀐 일정이 세 건을 넘으면 두 건만 적고 나머지 건수를 적는다", () => {
+    const m = makeSample(), ch = (key: string) => ({ key, kind: "들어옴" as const, label: `가${key}`, before: 0, after: 10_000, diff: 10_000, early: 0 });
+    m.planChanges = ["1", "2", "3", "4"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toEqual(["가1 1만원이 새로 잡혔습니다.", "가2 1만원이 새로 잡혔습니다.", "그 밖에 2건이 더 바뀌었습니다."]);
+    m.planChanges = ["1", "2", "3"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toHaveLength(3);
+  });
+  it("바뀐 일정이 세 건을 넘으면 두 건만 적고 나머지 건수를 적는다", () => {
+    const m = makeSample(), ch = (key: string) => ({ key, kind: "들어옴" as const, label: `가${key}`, before: 0, after: 10_000, diff: 10_000, early: 0 });
+    m.planChanges = ["1", "2", "3", "4"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toEqual(["가1 1만원이 새로 잡혔습니다.", "가2 1만원이 새로 잡혔습니다.", "그 밖에 2건이 더 바뀌었습니다."]);
+    m.planChanges = ["1", "2", "3"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toHaveLength(3);
+  });
   it("지난 기록에 없는 칸은 「기록 없음」, 첫 보고도 지어내지 않는다", () => {
     const m = makeSample();
     expect(row(weekCheck(m, st), "in4w").was).toBeNull();
@@ -139,6 +153,14 @@ describe("월간 보고 확인표", () => {
     const c = month((m) => { m.monthSales.invoicesDue = m.monthSales.invoicesDue.slice(1); });
     expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다.\n가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
     expect(row(c, "sales").href).toBe("#own/inv-i3");
+  });
+  it("낸 보고와 달라진 숫자는 표 아래 한 줄로 적고, 확인할 것 수에는 넣지 않는다. 대표 보고 종이에는 없다", () => {
+    const m = makeSample(), n = needCount(monthCheck(m, tax)); m.drift = [{ month: "2026-10", items: [{ label: "영업이익", was: 100_000_000, now: 97_000_000 }] }];
+    const c = monthCheck(m, tax), said = "10월 보고를 확정한 뒤 숫자가 바뀌었습니다. 영업이익이 1억원에서 9,700만원으로 달라졌습니다.";
+    expect(needCount(c)).toBe(n);
+    for (const side of [true, false]) expect(text(renderCheck(c, { other: 0, side }))).toContain(said);
+    expect(text(renderCheck(monthCheck(makeSample(), tax), { other: 0 }))).not.toContain("확정한 뒤");
+    expect(renderCeoMonth(m, st)).toBe(renderCeoMonth({ ...m, drift: undefined }, st));
   });
   it("이익이 다른 프로젝트: 곳 수·차이 합·가장 큰 곳과 까닭", () => {
     const g = (id: string, diff: number, name: string) => ({ id, code: id, name, iProfit: 0, bProfit: diff, diff, parts: [{ key: "k", name: "장부에 원가 없음", amount: diff }] });

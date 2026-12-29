@@ -20,6 +20,10 @@ describe("clientRows", () => {
       projects: [{ code: "P1", name: "행사", sales: 60, purchases: 30 }, { code: "", name: "", sales: 40, purchases: 0 }] });
     expect(by("나")).toMatchObject({ purchases: 70, ap: 50, ar: 0 });
   });
+  it("다음 입금일이 같은 여러 건은 합쳐 보인다(다른 날 것은 넣지 않음)", () => {
+    const base = { sales: [], purchases: [], ar: [], ap: [], late: [], planOut: [], habits: [], projectName: () => "" }, p = (due: string, amount: number) => ({ key: "t:10", client: "가", due, amount });
+    expect(clientRows({ ...base, planIn: [p("2026-12-20", 7), p("2026-12-10", 3), p("2026-12-10", 4)] }, id)[0]!.nextIn).toEqual({ date: "2026-12-10", amount: 7 });
+  });
   it("앞으로 낼 것은 자금계획 출금을 날짜 순으로, 코드로만 잇는다", () => {
     expect(by("나").outs.map((o) => [o.date, o.amount])).toEqual([["2026-12-25", 5], ["2026-12-31", 30]]);
     expect(by("나").outs[1]!.projects).toEqual([{ code: "P1", name: "행사" }]);

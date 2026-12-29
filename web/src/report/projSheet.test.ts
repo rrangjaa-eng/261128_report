@@ -34,7 +34,7 @@ describe("이익이 다른 곳: 묶음은 이미 내린 판정과 원인만 읽�
     const m = model(rows), h = pane(renderProj(m, m), "d");
     expect(h.match(/<tr class="csh-x kid nd"/g)).toHaveLength(1);
     expect(trOf(h, "gap-a")).toContain("nd");
-    expect(renderProj(m, m)).toContain(`확인이 안 끝난 것은 ${gapRows(m.profitGap).length}곳`);
+    expect(renderProj(m, m)).toContain(`비교한 5곳 가운데 이익이 다른 곳은 4곳이고, 그중 확인이 안 끝난 것은 ${gapRows(m.profitGap).length}곳입니다.`);
     expect(trOf(h, "gap-e")).toBe("");
   });
   it("맞는 곳·견준 곳 합계 줄은 거르기와 상관없이 고정이다", () => {

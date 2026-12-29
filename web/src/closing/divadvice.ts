@@ -96,7 +96,7 @@ export interface AdviceInput {
   taxBest: number | null;
   signals: Signal[];
 }
-export interface Advice { verdict: Verdict; amount: number; head: string; timing: string; reasons: string[]; facts: Fact[]; signals: Signal[]; missing: string[]; cashForDividend: number | null }
+export interface Advice { verdict: Verdict; amount: number; head: string; timing: string; reasons: string[]; facts: Fact[]; signals: Signal[]; missing: string[]; cashForDividend: number | null; /** 큰 지출의 시기(YYYY-MM-DD)가 잔액 날짜까지 지났음: 이미 나간 것으로 보고 빼지 않으며 「정한 값」에서 다시 묻는다 */ bigPast?: string | null }
 
 export function adviseDividend(i: AdviceInput): Advice {
   const a = i.answers, y = i.year;
@@ -140,9 +140,13 @@ export function adviseDividend(i: AdviceInput): Advice {
     if (!l.repay) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다.`);
     else minus.push({ label: `${l.name} 차입금 상환 예정 ${iso(l.due)}${l.due > n.date ? "" : "(예정일이 지났는데 잔액이 남음)"}`, amount: l.amount });
   }
+  let bigPast: string | null = null;
   if (a.big === "있음" && a.bigAmt) {
     const when = ymd(a.bigDate);
-    if (!when || when <= addDays(n.date, 365)) minus.push({ label: `장부에 없는 큰 지출${when ? `(${iso(when)})` : ""}`, amount: a.bigAmt });
+    if (when && when <= n.date) {
+      bigPast = iso(when);
+      reasons.push(`큰 지출의 시기 ${bigPast}이 지나 차감하지 않았습니다. 나갔으면 「정한 값」의 큰 지출을 「없음」으로, 아직이면 시기를 다시 적어 주세요.`);
+    } else if (!when || when <= addDays(n.date, 365)) minus.push({ label: `장부에 없는 큰 지출${when ? `(${iso(when)})` : ""}`, amount: a.bigAmt });
   }
   if (keep) minus.push({ label: "대표 퇴직금 유보액", amount: keep });
   for (const m of minus) facts.push({ label: `− ${m.label}`, amount: m.amount });
@@ -172,5 +176,5 @@ export function adviseDividend(i: AdviceInput): Advice {
   const infoSig = i.signals.filter((s) => s.level === "info").map((s) => s.name);
   if (verdict === "배당" && infoSig.length) reasons.push(`살펴볼 점: ${infoSig.join(" · ")}`);
   const head = verdict === "배당" ? `현금배당 ${wonT(amount)} 권장` : "이번에는 이월(차기로 넘김) 권장";
-  return { verdict, amount: verdict === "배당" ? amount : 0, head, timing, reasons, facts, signals: i.signals, missing, cashForDividend: cash };
+  return { verdict, amount: verdict === "배당" ? amount : 0, head, timing, reasons, facts, signals: i.signals, missing, cashForDividend: cash, bigPast };
 }

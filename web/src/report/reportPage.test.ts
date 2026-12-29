@@ -45,6 +45,34 @@ describe("대표 보고: 지난달은 자료 계산값이 기본", () => {
   });
 });
 
+describe("낸 월간 보고와 달라진 숫자(2026-12-29 문제 분석 5-2)", () => {
+  const E = 100_000_000;
+  const now = () => { const m = makeSample(); m.prevMonth = { month: "2026-10", in: 3 * E, out: 2 * E, sales: 5 * E, profit: 0.97 * E, end: 8 * E, overdue: null }; return m; };
+  const sent = (...ks: string[]) => ({ month: Object.fromEntries(ks.map((k) => [k, { html: "", at: "", asOf: "", confirmed: true }])) });
+  const hist = (m: Parameters<typeof withHistory>[0], x: History, ...ks: string[]) => withHistory(m, x, {}, undefined, sent(...ks));
+  const h = (o: object, months: History["months"] = {}): History => ({ weeks: {}, months: { "2026-10": { ...now().prevMonth!, ...o }, ...months } });
+  it("지난달 보고에 적은 숫자가 지금 장부와 다르면 그 칸과 두 금액을 남긴다", () => {
+    expect(hist(now(), h({ profit: E }), "2026-10").drift).toEqual([{ month: "2026-10", items: [{ label: "영업이익", was: E, now: 0.97 * E }] }]);
+  });
+  it("보고서에 찍히는 금액이 그대로면(원 단위 차이) 달라졌다고 하지 않는다. 기록이 없는 달도 마찬가지", () => {
+    expect(hist(now(), h({ profit: 0.97 * E + 3 }), "2026-10").drift).toBeUndefined();
+    expect(hist(now(), { weeks: {}, months: {} }, "2026-10").drift).toBeUndefined();
+  });
+  it("인쇄만 해 보고 확정하지 않은 달은 견주지 않는다", () => {
+    expect(withHistory(now(), h({ profit: E })).drift).toBeUndefined();
+    expect(withHistory(now(), h({ profit: E }), {}, undefined, { month: { "2026-10": { html: "", at: "", asOf: "" } } }).drift).toBeUndefined();
+  });
+  it("통장 잔액을 모르고 센 달은 잔액을 남기지 않아 0원에서 바뀐 것처럼 말하지 않는다", () => {
+    const m = now(); m.fourWeeks.noBalance = true;
+    expect(monthSnap(m).end).toBeNull();
+    expect(hist(now(), h({ end: null }), "2026-10").drift).toBeUndefined();
+  });
+  it("이미 확정한 이번 보고 달도 견준다", () => {
+    const m = now(), s = monthSnap(m);
+    expect(hist(m, h({}, { [s.month]: { ...s, sales: s.sales + E } }), s.month).drift).toEqual([{ month: s.month, items: [{ label: "매출", was: s.sales + E, now: s.sales }] }]);
+  });
+});
+
 describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
   it("예상 기록이 없으면 인쇄 기록을 같은 채점 규칙(장부 7일 지난 날, 1주 전 예상)으로 견준다", () => {
     const m0 = makeSample();
@@ -227,6 +255,14 @@ describe("예상 기록으로 본 예상 정확도(제안 1·18)", () => {
     expect(html).toContain("1,000,000원 많음");
     expect(html).toContain("그때 남긴 예상 기록이 없습니다");   // 2주·4주 전
     expect(html).toContain("입금 일정이 뒤로 밀림");
+  });
+
+  it("언제부터 센 며칠 전인지와 기록 날짜를 적고, 가장 크게 틀린 예상을 거래처별로 풀어 보인다(문제 분석 4-7)", () => {
+    const l2 = { ...log, [ago(13)]: { asOf: ago(13), at: "x", opening: 1, fc: { [m.asOf]: m.fourWeeks.opening + 9_000_000 }, plan: [{ key: "t:Z", date: ago(3), kind: "들어옴" as const, label: "가상회사", amount: 8_000_000 }] } };
+    const t = accuracyNote({ ...m, fourWeeks: { ...m.fourWeeks, settled: [] } }, l2).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), d = (n: number) => `${+ago(n).slice(5, 7)}/${+ago(n).slice(8)}`;
+    expect(t).toContain(`${d(0)}보다 1주 전(${d(7)} 기록)`);
+    expect(t).toContain(`${d(0)}보다 2주 전(${d(13)} 기록, 13일 전)`);
+    expect(t).toMatch(new RegExp(`${d(13)} 예상과 거래처별로 다른 것.*가상회사 입금 8,000,000 0 −8,000,000`));
   });
 
   it("대표 주간 보고 4주 자금 아래에 지난 예상과 실제 한 줄이 들어간다(기록 없으면 없음)", () => {

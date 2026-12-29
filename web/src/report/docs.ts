@@ -2,20 +2,21 @@
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요약(대표 보고는 「1. 총괄 현황」) · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임(끝. 없음, 사용자 2026-12-01)
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
 import { lowestMonth } from "../calc/lowestMonth";
-import { LOANS, inAny } from "../calc/accounts";
+import { LOANS, inAny, rowNames } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { teamGrossRate } from "./model";
 import { teamGp, teamSplit } from "../calc/teamprofit";
 import { cardTradeOf } from "../calc/keys";
-import { addMonthsIso, expectedCarry, invoiceHeld, lowestDay, payDayIn, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection, spareCash } from "./derive";
+import { addMonthsIso, expectedCarry, invoiceHeld, lowestDay, payDayIn, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withBooked, withExpected, type Projection, spareCash } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
 import { day, docNo, esc, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { unescapeHtml } from "../escape";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart } from "./charts";
 import { cashDayBars, cashMonthBars, goalBar } from "./tableBars";
-import { dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
+import { isoAddDays, dottedDate as dot, isoMonthEnd as monthEnd, toIso, mdKo } from "../calc/util";
 import { BUDGET_CAT, BUDGET_LEFT_HOW, SPENT_HOW } from "../calc/budget";
+import { UNEVEN_CAT } from "../calc/recurring";
 import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, signedEok, signedPct, signedPctPt, wonT } from "../calc/money";
 import { opProfit } from "../calc/profit";
@@ -56,6 +57,8 @@ const headCell = (c: string) => { const [label, cls] = headSplit(c); return cls 
 export const table = (cols: string[], rows: string[], foot = "") =>
   `<table><thead><tr>${cols.map(headCell).join("")}</tr></thead><tbody>${rows.join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`;
 export const eventsText = (f: MonthFlow) => f.events.map((e) => `${md(e.date)} ${e.kind} ${amt(e.amount)}`).join(", ");
+/** 그 달 입금 칸: 지급 계획만 있고 입금 계획이 없으면 0이 아니라 「계획 없음」(2026-12-29 문제 분석 5-11). */
+export const inCell = (f: MonthFlow, won: (v: number) => string) => (f.noIn ? "계획 없음" : won(f.in));
 export const monthCell = (f: MonthFlow, y: string) =>
   `<span class="nowrap">${month(f.month, y)}${mark(f.complete)}</span>${f.noPlan ? ` <span class="pending">계획 없음</span>` : ""}${f.events.length ? `<span class="sub">${esc(eventsText(f))}</span>` : ""}`;
 
@@ -77,8 +80,9 @@ export const CAT_HOW: Record<string, How> = {
   "세금": [["부가세", "장부 부가세예수금 − 부가세대급금. 분기마다 다음 달 25일"], ["원천세 등", "장부 예수금 잔액을 납부처별 주기(매달·반기)대로"]],
   "예정일 지난 자금계획": [["금액", "자금계획 그대로"], ["넣는 계획", "예정일이 지났는데 장부에서 확인되지 않은 것"], ["날짜", "이번 주 금요일로 옮김"]],
   "자금계획에 없는 미수": [["금액", "장부 외상매출금의 남은 금액"], ["날짜", "매출일 + 그 거래처가 입금해 온 날 수(기록이 적으면 회사 평균)"]],
-  "카드 대금": [["다음 결제", "위하고 카드 사용 목록의 실제 사용액"], ["그 뒤", "이번 달 사용을 한 달 치로 환산한 금액과 앞 석 달 평균 중 큰 쪽"], ["제외", "프로젝트 원가 몫(남은 예산과 겹침)"]],
+  "카드 대금": [["다음 결제", "위하고 카드 사용 목록의 실제 사용액"], ["그 뒤", "이번 달 사용을 한 달 치로 환산한 금액과 앞 석 달 평균 중 큰 쪽 + 이미 장부에 든 프로젝트 원가"], ["제외", "장부에 아직 없는 프로젝트 원가(남은 예산과 겹침)"]],
   "고정 지출": [["급여·임차료 등", "장부에서 매월 되풀이해 나간 직전 달 금액"], ["미지급비용", "급여 등은 장부 잔액"]],
+  [UNEVEN_CAT]: [["금액", "앞 석 달 평균(미지급비용은 직전 달)"], ["넣는 것", "석 달 모두 나갔지만 가장 큰 달이 가운데 달의 두 배를 넘거나 가장 작은 달이 절반이 안 되는 지출"], ["잔액", "넣지 않음"]],
   "법인세": [["법인세", "다음 해 3월 31일. 연말 어림(감면 뒤 + 농어촌특별세 − 선납세금)"], ["법인지방소득세", "4월 30일. 산출세액 × 결산 기준표의 비율"], ["중간예납", "8월 31일"]],
   "차입금 만기": [["금액", "자금 화면에서 「만기 상환 예정」으로 정한 차입금의 잔액"], ["날짜", "상환일"], ["넣지 않는 것", "연장된다고 보는 나머지, 자금계획에 같은 차입처·금액이 있는 것"]],
   "차입금 분할 상환": [["금액·날짜", "장부에서 매달 이어진 원금 상환의 직전 금액을 같은 날짜로"], ["이자", "고정 지출에 따로 있음"]],
@@ -298,6 +302,15 @@ export function fourWeekChart(m: ReportModel, pj: Projection): string {
     floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${eokAxis(m.minCash)}` } : undefined,
     low: lowI >= 0 ? { i: lowI, text: `가장 적음 ${md(pj.low.date)} ${eokAxis(pj.low.balance)}` } : undefined });
 }
+/** 4주 표가 끝난 뒤 7일 안에 낼 큰 세금(BIG_EVENT 이상) 한 줄(사용자 카드 2026-12-29 「한 줄 적기」). 표의 금액·잔액은 그대로. 금액은 6개월 전망의 것을 읽기만 한다. */
+function taxAfterWeeks(m: ReportModel, end: string): string {
+  const to = isoAddDays(end, 7), name = (s: string) => esc(s.replace(/\s*\(.*\)$/, "").replace(/ \d{4}(Q\d|\d\d)$/, ""));
+  const xs = [...m.sixMonths.flatMap((f) => f.events).filter((e) => e.kind === "세금").map((e) => ({ ...e, basis: undefined })),
+    ...(m.expectedAll ?? []).filter((e) => e.kind === "나감" && (e.cat === "세금" || e.cat === "법인세"))]
+    .filter((e) => e.date > end && e.date <= to && e.amount >= BIG_EVENT).sort((a, b) => a.date.localeCompare(b.date));
+  return xs.length ? remark(`4주 이후 ${xs.map((e) => `${md(e.date)} ${name(e.label)} ${eokT(e.amount)} 납부 예정${e.basis === "soFar" ? "(지금까지 장부 기준)" : e.basis === "rough" ? "(추정)" : ""}`).join(", ")}.`) : "";
+}
+
 /** 주간 자금수지: 전주 이월 + 입금 − 출금 = 차주 이월, 아래에 날짜별 잔액 막대(사용자 카드 2026-12-25). 숫자는 4주 잔액(Projection) 그대로. */
 function weekFlow(m: ReportModel, pj: Projection): string {
   // 확정 = 자금계획 + 확실한 예상(지급 요청·고정 지출·세금 등), 추정 = 어림 예상(프로젝트 남은 예산·미수 입금)까지(사용자 2026-12-04).
@@ -314,7 +327,7 @@ function weekFlow(m: ReportModel, pj: Projection): string {
     { name: "차주 이월", kind: "tot", cells: [...ws.map((w, i) => bal(figE(`fw-w${i}`, w.end))), bal(eok(end.end))] },
   ], "s5") + (none ? "" : cashDayBars({ days: pj.days, low: pj.low, minCash: m.minCash })) +
     (!none && end.endExp !== end.end ? remark(`추정 입출금 포함 시 ${weekName(end.from)} 주말 잔액 ${eokT(end.endExp)}.`) : "") +
-    (fcLine(m) ? remark(fcLine(m)) : "");
+    taxAfterWeeks(m, end.to) + (fcLine(m) ? remark(fcLine(m)) : "");
 }
 
 /** 주간 외상매출금: 연체 건별(거래처명은 줄임표 없이 전체, 사용자 2026-12-02) + 계산서 미발행 합계(건별은 본인 확인표·경영관리 보고, 사용자 2026-11-30). */
@@ -347,7 +360,7 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   // 정기예금·적금 잔액 칸: 월말 잔액에는 정기예금이 없어 넣은 달에 돈이 준 것처럼 보인다 → 그 달 말 정기예금 잔액을 옆에 보인다(장부가 있는 지난 달만).
   const hasDep = ms.some((f) => f.depositEnd);
   const [inL, outL] = o.mixed ? ["입금(예정 포함)", "출금(예정 포함)"] : ["입금 예정", "출금 예정"];
-  return { chart, table: grid(["월", `${inL}|n`, `${outL}|n`, ...(hasDep ? ["정기예금 잔액|n"] : []), "월말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(eok(f.in))}${n(eok(f.out))}${hasDep ? n(f.depositEnd == null ? "" : eok(f.depositEnd)) : ""}${n(none ? "—" : figE(`flow-${f.month}`, f.end))}</tr>`)) +
+  return { chart, table: grid(["월", `${inL}|n`, `${outL}|n`, ...(hasDep ? ["정기예금 잔액|n"] : []), "월말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(inCell(f, eok))}${n(eok(f.out))}${hasDep ? n(f.depositEnd == null ? "" : eok(f.depositEnd)) : ""}${n(none ? "—" : figE(`flow-${f.month}`, f.end))}</tr>`)) +
     // 「예상까지」는 표 칸이 아니라 한 줄: 3개월 뒤 달(자금계획을 받는 마지막 달) 말 잔액(사용자 2026-12-04). 지난 달 섞인 표(연간)는 넣지 않는다.
     (() => { if (o.mixed || !hasExp || none) return ""; const t = addMonthsIso(m.asOf.slice(0, 7), 3), f = rows.find((x) => x.month === t) ?? lastOf(rows); return f.endExp !== f.end ? remark(`추정 입출금 포함 시 ${month(f.month, y)} 말 잔액 ${eokT(f.endExp)}.`) : ""; })() +
     // 상세 안내(월말 잔액 정의·정기예금·예상 넣으면)는 지우고 큰 지출 한 줄만(사용자 2026-12-02)
@@ -489,7 +502,7 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   const wide = (label: string, val: string, cls = "") => `<tr class="nonop${cls ? ` ${cls}` : ""}"><td colspan="6">${label}</td>${n(val)}<td colspan="3"></td></tr>`;
   rows.push(wide(`+ 영업외 수익${ni.text}`, eok(ni.total)), wide(`− 영업외 비용${no.text}`, eok(no.total)), wide("<b>세전이익</b>", `<b>${eok(company.op + ni.total - no.total)}</b>`, "sum"));
   // 숫자가 많아 굵게는 영업이익·1인당 영업이익·세전 이익만(사용자 2026-12-02). 합계 줄은 굵게 대신 위 선으로 나눈다.
-  return grid(["구분", "매출|n", "매출 <br>총이익|n", "이익률|n", "급여|n", "판관비|n", "<b>영업이익</b>|n", k === "month" ? "인원|n" : "평균 <br>인원|n", "<b>1인당 <br>영업이익</b>|n", "급여 <br>대비|n"], rows).replace('<table class="grid', '<table class="grid teamop');
+  return grid(["구분", "매출|n", "팀 <br>총이익|n", "이익률|n", "급여|n", "판관비|n", "<b>영업이익</b>|n", k === "month" ? "인원|n" : "평균 <br>인원|n", "<b>1인당 <br>영업이익</b>|n", "급여 <br>대비|n"], rows).replace('<table class="grid', '<table class="grid teamop');
 }
 /** 팀 목표(연 매출 목표·목표 수익률)를 넣은 팀이 있을 때만: 누계와 견주는 작은 표. */
 function teamGoalTable(m: ReportModel): string {
@@ -547,7 +560,10 @@ function profitRemark(m: ReportModel) {
 const secSum = (st: Statement, ss: StatementSection[]) => st.rows.filter((r) => ss.includes(r.section)).reduce((a, r) => a + r.amount, 0);
 // 본문과 붙임의 자산·부채는 같은 합계를 쓴다. 손익 대조는 별도로 계산한다.
 function statementSheet(st: Statement) {
-  const acc = (sec: StatementSection) => st.rows.filter((r) => r.section === sec).map((r) => `<tr><td>${esc(r.name)}</td>${n(amt(r.amount))}</tr>`);
+  const acc = (sec: StatementSection) => {
+    const rs = st.rows.filter((r) => r.section === sec), names = rowNames(rs);
+    return rs.map((r, i) => `<tr><td>${esc(names[i]!)}</td>${n(amt(r.amount))}</tr>`);
+  };
   const subt = (label: string, v: number, strong = false) => `<tr class="${strong ? "strong" : "subtotal"}"><th>${label}</th>${n(amt(v))}</tr>`;
   return { st, acc, subt, assets: secSum(st, ["유동자산", "비유동자산"]), liabilities: secSum(st, ["유동부채", "비유동부채"]) };
 }
@@ -606,7 +622,7 @@ function incomeAnnex(sheet: Sheet): { title: string; body: string } {
 function arTable(m: ReportModel) {
   const od = m.overdue, late = od.filter(isLongLate);
   return groupTable(["구분", "내용", "건수|n", "금액|n"], [
-    { g: "외상매출금 잔액", cells: ["장부 기준", "—", m.arTotal == null ? "—" : eok(m.arTotal)] },
+    { g: "외상매출금 잔액", cells: [`${md(m.asOf)} 장부 기준`, "—", m.arTotal == null ? "—" : eok(m.arTotal)] },
     { g: "연체", cells: ["입금 예정일 경과", `${cnt(od.length)}건`, figE("ar", sum(od))] },
     late.length && { g: "30일 초과 연체", cells: ["연체 중 30일 초과", `${cnt(late.length)}건`, eok(sum(late))] },
   ], "ft wa");
@@ -685,7 +701,7 @@ function goalAnnex(m: ReportModel): { title: string; body: string }[] {
   const o = m.outlook ?? null, chart = teamChart(m);
   if (!o && !chart) return [];
   const p = (b: string, t: string) => `<p class="plain"><b>${b}</b>: ${t}</p>`;
-  const basis = o && p("확정", `장부에 반영된 매출·영업이익(${dot(toIso(o.basis))} 전표 기준).`) +
+  const basis = o && p("확정", `장부에 반영된 매출·영업이익(${dot(toIso(o.basis))} 전표 기준${toIso(o.basis) > toIso(m.asOf) ? ", 미리 넣은 전표 포함" : ""}).`) +
     p("확보", "인트라넷에 등록된 프로젝트의 잔여 매출(견적 − 장부 매출)과 잔여 원가, 잔여 판관비. 결산·세금 화면의 연말 추정과 같은 값. 미등록 수주는 제외. 매출이 끝난 프로젝트의 잔여 매출도 제외.") +
     p("연말 전망", "확정 + 확보.");
   if (!chart) return [{ title: "연말 전망 산출 기준", body: basis! }];
@@ -736,7 +752,7 @@ function monthFlow(m: ReportModel): string {
   return flowTable(["구분", `${month(lm.month)}${mark(lm.complete)}<br>실적|n`, ...fs.map((f) => `${month(f.month, y)}${mark(f.complete)}<br>${f.noPlan ? "계획 없음" : "계획"}|n`)], [
     { name: "전월 이월", cells: [bal(eok(lm.start)), ...fs.map((_f, i) => bal(eok(i ? fs[i - 1]!.end : lm.end)))] },
     !none && Math.abs(booked) >= 0.5 && { name: `${md(m.asOf)}까지 장부 반영분`, cells: ["—", signedEok(booked), ...fs.slice(1).map(() => "—")] },
-    { name: "입금", cells: [figE("inout", lm.inTotal), ...fs.map((f) => eok(f.in))] },
+    { name: "입금", cells: [figE("inout", lm.inTotal), ...fs.map((f) => inCell(f, eok))] },
     { name: "출금", cells: [figE("inout", lm.outTotal), ...fs.map((f) => eok(f.out))] },
     fs.some((f) => big(f) !== "—") && { name: "주요 지출", kind: "in", cells: ["—", ...fs.map(big)] },
     { name: "입출금 차액", cells: [signedEok(lm.inTotal - lm.outTotal), ...fs.map((f) => signedEok(f.in - f.out))] },
@@ -787,9 +803,9 @@ export function renderCeoYear(m: ReportModel, _st: ViewState, added: Added = [])
   // 「내년 상반기」는 6월까지 다 있을 때만. 전망이 5월까지면 「내년 1~5월」(실제 2026-12-01: 6개월 전망이 5월에서 끝남).
   const nyLast = m.nextYear.length ? +lastOf(m.nextYear).month.slice(5) : 0;
   const nyLabel = nyLast === 6 || !nyLast ? "내년 상반기" : `내년 1~${nyLast}월`;
-  // 올해 달마다: 지난 달은 장부, 이번 달부터는 계획(sixMonths). 같은 달이 둘 다 있으면 계획(표 제목 「12월은 계획」·요지 「올해 말(계획)」과 같은 값).
-  const planned = new Set(m.sixMonths.map((f) => f.month));
-  const yearRows = [...m.yearMonths.filter((f) => !planned.has(f.month)), ...m.sixMonths].filter((f) => f.month.startsWith(y)).sort((a, b) => a.month.localeCompare(b.month));
+  // 올해 달마다: 지난 달은 장부, 이번 달부터는 계획(sixMonths). 같은 달이 둘 다 있으면 장부에 든 입출금과 앞으로의 계획을 더한다(앞 달 말 + 입금 − 출금 = 그 달 말, 표 제목 「12월은 계획」·요지 「올해 말(계획)」과 같은 값).
+  const planned = new Set(m.sixMonths.map((f) => f.month)), booked = new Map(m.yearMonths.filter((f) => f.month <= m.asOf.slice(0, 7)).map((f) => [f.month, f]));
+  const yearRows = [...m.yearMonths.filter((f) => !planned.has(f.month)), ...m.sixMonths.map((f) => { const b = booked.get(f.month); return b ? withBooked(f, b) : f; })].filter((f) => f.month.startsWith(y)).sort((a, b) => a.month.localeCompare(b.month));
   const tY = m.teams.reduce((a, t) => a + t.targetYear, 0);
   const { top, bottom } = topBottomProfit(shownProjects(m.projects));
   const first = m.yearMonths[0];
@@ -812,7 +828,7 @@ export function renderCeoYear(m: ReportModel, _st: ViewState, added: Added = [])
       { g: "손익", name: `매출${provMark(p.ytd)}`, amt: eok(p.ytd.revenue), diff: py ? dif(py.now.revenue, py.same.revenue) : "—", note: [growth, tY && `목표의 ${pct(p.ytd.revenue / tY, 0)}`].filter(Boolean).join(", ") || "장부 기준" },
       { g: "손익", name: `영업이익${provMark(p.ytd)}`, amt: figE("profit-ytd", profitOf(p.ytd)), diff: py ? dif(py.now.revenue - py.now.cost, opWas) : "—", note: `이익률 ${pctPt(rate)}` },
       { g: "자금", name: "연말 잔액(계획)", amt: none ? "—" : figE(`flow-${dec.month}`, dec.end), diff: none ? "—" : dif(dec.end, start), note: none ? NO_BAL : start == null ? "자금계획 기준" : `연초 ${eok(start)} 대비` },
-      { g: "자금", name: `${nyLabel} 최저 잔액`, amt: low && !none ? figE(`flow-${low.month}`, low.end) : "—", diff: "—", note: none ? NO_BAL : low ? `${month(low.month, y)} 말, ${lowNote(m, low.end)}` : "자금계획 없음" },
+      { g: "자금", name: `${nyLabel} 월말 최저 잔액`, amt: low && !none ? figE(`flow-${low.month}`, low.end) : "—", diff: "—", note: none ? NO_BAL : low ? `${month(low.month, y)} 말, ${lowNote(m, low.end)}` : "자금계획 없음" },
       { g: "채권·채무", name: "연체 외상매출금", amt: figE("ar", sum(od)), diff: "—", note: od.length ? `${cnt(od.length)}건` : "없음" },
       { g: "채권·채무", name: "차입금", amt: debt ? eok(debt) : "—", diff: "—", note: loans.length ? `${cnt(loans.length)}건, ${loanExp.length ? `<b>만기 경과 ${cnt(loanExp.length)}건</b>` : "만기 경과 없음"}` : debt ? "장부 기준" : loansUnknown(m) ? "미확인" : "없음" },
       { g: "프로젝트", name: "완료 건 손실", amt: lossDone.length ? eok(lossDone.reduce((a, x) => a + ledgerProfit(x), 0)) : "—", diff: "—", note: [lossDone.length ? `${cnt(lossDone.length)}건` : "없음", lossOpen.length && `진행 중 원가 초과 ${cnt(lossOpen.length)}건`].filter(Boolean).join(", ") },

@@ -5,6 +5,7 @@ import { escapeHtmlValue as esc } from "../escape";
 import { taxStatus } from "./schedule";
 import { profitRatio } from "../calc/profit";
 import type { ClosingModel } from "./build";
+import { NO_TEAM } from "./teambudget";
 import type { LineRef, CarryYear } from "./corptax";
 import { GROUPS, type BookRow, type TaxBook } from "./taxview";
 import type { CreditResult } from "./credits";
@@ -248,7 +249,8 @@ export const closingMeta = (m: ClosingModel) => `${esc(day(m.asOf))} 기준 · �
 export function renderBudget(m: ClosingModel) {
   const p = m.plan, c = m.planConfirmed, cmp = m.budgetCompare;
   const same = c ? JSON.stringify(c.months) === JSON.stringify(p.months) : false;
-  const teamRows = p.teams.map((t) => `<tr><td class="d">${esc(t.name)}</td><td class="n">${amt(t.actualRevenue)}</td><td class="n">${amt(t.baseRevenue)}</td><td class="n">${t.growthSet ? pctPtT(t.growth, 4) : "0%(제외)"}</td><td class="n">${amt(t.revenue)}</td><td class="n">${pct(t.rateFrom === "모름" ? null : t.rate)}<div class="meta">${t.rateFrom}</div></td><td class="n">${amt(t.gp)}</td><td class="n">${t.hires ? `${cnt(t.hires)}명(${t.hireMonth}월부터)` : "—"}</td></tr>`).join("");
+  const teamRows = p.teams.map((t) => `<tr><td class="d">${esc(t.name)}</td><td class="n">${amt(t.actualRevenue)}</td><td class="n">${amt(t.baseRevenue)}</td><td class="n">${t.growthSet ? pctPtT(t.growth, 4) : "0%(제외)"}</td><td class="n">${amt(t.revenue)}</td><td class="n">${pct(t.rateFrom === "모름" ? null : t.rate)}<div class="meta">${t.rateFrom}</div></td><td class="n">${amt(t.gp)}</td><td class="n">${t.hires ? `${cnt(t.hires)}명(${t.hireMonth}월부터)` : "—"}</td></tr>`).join("")
+    + (p.noTeam ? `<tr><td class="d">${NO_TEAM}</td><td class="n">${amt(p.noTeam.actualRevenue)}</td><td class="n">${amt(p.noTeam.baseRevenue)}</td><td class="n">—</td><td class="n">${amt(p.noTeam.revenue)}</td><td class="n">${pct(p.noTeam.baseRevenue > 0 && p.noTeam.rateFrom !== "모름" ? p.noTeam.rate : null)}<div class="meta">${p.noTeam.baseRevenue > 0 ? p.noTeam.rateFrom : "올해 금액 그대로"}</div></td><td class="n">${amt(p.noTeam.gp)}</td><td class="n">—</td></tr>` : "");
   const monthRows = p.months.map((x) => `<tr><td class="d">${x.month}월</td><td class="n">${amt(x.revenue)}</td><td class="n">${amt(x.gp)}</td><td class="n">${amt(x.salary)}</td><td class="n">${amt(x.other)}</td><td class="n">${amt(x.profit)}</td></tr>`).join("");
   const cr = (r: { label: string; budget: number; actual: number; diff: number; ratio: number | null }, name = r.label) =>
     `<tr><td class="d">${esc(name)}</td><td class="n">${amt(r.budget)}</td><td class="n">${amt(r.actual)}</td><td class="n">${amt(r.diff)}</td><td class="n">${r.ratio === null ? "—" : pct(r.ratio)}</td></tr>`;

@@ -4,9 +4,9 @@
 import type { MonthFlow, ReportModel, Won } from "./model";
 import { day, esc, md, month } from "./format";
 import { addMonthsIso, isRough, planWindow, spareCash, sum, withExpected } from "./derive";
-import { CAT_HOW, expectedByCat, fourWeekChart, fridayTransfers, monthCell, pend, projection, requestCell, table, unreadNote, type ViewState } from "./docs";
+import { CAT_HOW, expectedByCat, fourWeekChart, fridayTransfers, inCell, monthCell, pend, projection, requestCell, table, unreadNote, type ViewState } from "./docs";
 import { weekProof, weekRows, type WeekRow } from "./proofs";
-import { changeText, moved, needCount, sayOf, weekCheck, type CheckRow } from "./readiness";
+import { changeWhy, moved, needCount, sayOf, weekCheck, type CheckRow } from "./readiness";
 import { evBtn, row } from "./ownRow";
 import { caret, lowerTable, pair, sheetBox, sub } from "./sheet";
 import { amt, cnt, signedAmt, wonT } from "../calc/money";
@@ -65,7 +65,7 @@ export function cashRows(m: ReportModel, st: ViewState): CashRow[] {
     const kids = gs.map((g, i): CashRow => {
       const hit = mine.filter((x) => g.keys.has(x.key)); hit.forEach((x) => told.add(x.key));
       const one = hit.length === 1 && g.keys.size === 1 && hit[0]!.after === g.total ? hit[0]! : null;   // 그 줄이 바로 그 일정일 때만 지난 값을 견준다
-      return { id: `${id}-${i}`, label: g.label, under: id, cells: g.cells, total: g.total, was: one ? one.before : null, need: [], why: hit.slice(0, 2).map(changeText) };
+      return { id: `${id}-${i}`, label: g.label, under: id, cells: g.cells, total: g.total, was: one ? one.before : null, need: [], why: changeWhy(hit) };
     });
     const p = of("pay");
     const payRow: CashRow[] = id === "out" ? [{ id: "pay", label: p.label, note: p.note, under: "out", cells: pay[0]?.cells ?? pj.weeks.map(() => 0), total: p.now, was: p.was, need: p.need, held: p.held, why: p.why, open: "pay" }] : [];
@@ -73,7 +73,7 @@ export function cashRows(m: ReportModel, st: ViewState): CashRow[] {
   };
   const top = (id: "in" | "out", label: string, r: CheckRow, rest: ReturnType<typeof side>["rest"]): CashRow => ({
     id, label, cells: pj.weeks.map((w) => w[id]), total: r.now, was: r.was, need: r.need, held: r.held, open: id,
-    why: r.held ? [] : rest.length ? rest.slice(0, 2).map(changeText) : moved(r.now, r.was, "지난 보고"),
+    why: r.held ? [] : rest.length ? changeWhy(rest) : moved(r.now, r.was, "지난 보고"),
   });
   const cash = of("cash"), low = of("low"), inn = side("in", "+"), out = side("out", "−"), last = pj.weeks[pj.weeks.length - 1];
   const rough = pj.weeks.some((w) => w.endExp !== w.end);
@@ -106,10 +106,24 @@ function lowHow(m: ReportModel, pj: ReturnType<typeof projection>): How {
     !none && m.fourWeeks.expected.length > 0 && ["예상까지 반영하면", pj.lowExp.balance, day(pj.lowExp.date)]);
 }
 
+/** 금요일마다 나눈 어림(남은 예산)은 프로젝트마다 한 줄로: 첫 날짜에 합계와 횟수(2026-12-29 문제 분석 4-10). 확정 줄은 그대로. */
+function byProject(rows: WeekRow[]): WeekRow[] {
+  const at = new Map<string, WeekRow & { times: number }>(), out: WeekRow[] = [];
+  for (const r of rows) {
+    const k = r.rough && r.project ? `${r.key}|${r.project}` : null, was = k ? at.get(k) : undefined;
+    if (was) { was.amount += r.amount; was.times++; continue; }
+    const row = { ...r, times: 1 };
+    if (k) at.set(k, row);
+    out.push(row);
+  }
+  for (const r of at.values()) if (r.times > 1) r.label += ` · ${cnt(r.times)}번에 나눠`;
+  return out;
+}
+
 function panels(m: ReportModel, st: ViewState, s: CashSlots): Record<string, string> {
   const pj = projection(m, st), fw = m.fourWeeks;
   const lines = (sign: "+" | "−") => {
-    const rows = pj.weeks.flatMap((w) => weekRows(m, st, w)).filter((r) => r.sign === sign), kind = sign === "+" ? "입금" : "출금", rough = rows.filter((r) => r.rough).length;
+    const rows = byProject(pj.weeks.flatMap((w) => weekRows(m, st, w)).filter((r) => r.sign === sign)), kind = sign === "+" ? "입금" : "출금", rough = rows.filter((r) => r.rough).length;
     return `<div><h3>${kind} 건별 <span class="meta">4주 ${cnt(rows.length)}건${rough ? ` · 그중 예상 ${cnt(rough)}건은 합계에 안 넣음` : ""}</span></h3>${table(["날짜", "구분", "내용", "금액(원)|n"], rows.length ? rows.map((r) =>
       `<tr><td>${md(r.date)}</td><td>${r.rough ? `예상 ${kind}` : kind}</td><td>${r.ref ? `<a class="ref" href="#own/${esc(r.ref)}">${esc(r.label)}</a>` : esc(r.label)}</td><td class="n">${amt(r.amount)}</td></tr>`) : [`<tr><td colspan="4" class="meta">4주 안에 잡힌 ${kind}이 없습니다.</td></tr>`])}</div>`;
   };
@@ -182,7 +196,7 @@ const depositNote = (f: MonthFlow) => (f.deposit ? ` <span class="meta">정기�
 function flows(m: ReportModel): string {
   const y = m.asOf.slice(0, 4), all = [...m.yearMonths, ...m.sixMonths, ...m.nextYear].filter((f, i, a) => a.findIndex((g) => g.month === f.month) === i);
   return `<div id="r-o-flow">${table(["달", "입금|n", "출금|n", "월말 잔액|n"], all.map((f) =>
-    `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${depositNote(f)}</td><td class="n">${amt(f.in)}</td><td class="n">${amt(f.out)}</td><td class="n">${amt(f.end)}</td></tr>`))}
+    `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${depositNote(f)}</td><td class="n">${inCell(f, amt)}</td><td class="n">${amt(f.out)}</td><td class="n">${amt(f.end)}</td></tr>`))}
 <p class="meta">보통예금과 정기예금 사이에 옮긴 금액(예치·해지)은 입금·출금에 반영하지 않고 달 옆에 따로 적었습니다.</p></div>`;
 }
 
@@ -206,7 +220,7 @@ function monthTable(m: ReportModel): string {
   if (!ms.length) return `<p class="meta">자금계획을 수집하면 나옵니다.</p>`;
   const known = !m.fourWeeks.noBalance;
   const line = (id: string, label: string, f: (x: (typeof ms)[number]) => Won, cls = "sum", bal = false) =>
-    `<tr class="${cls}" data-row="${id}"><td>${label}</td>${ms.map((x) => { const v = f(x); return `<td class="n${id === "end" && known && spareOf(m, v) < 0 ? " is-low" : ""}" data-l="${month(x.month, y)}">${bal && !known ? "모름" : amt(v)}</td>`; }).join("")}</tr>`;
+    `<tr class="${cls}" data-row="${id}"><td>${label}</td>${ms.map((x) => { const v = f(x); return `<td class="n${id === "end" && known && spareOf(m, v) < 0 ? " is-low" : ""}" data-l="${month(x.month, y)}">${bal && !known ? "모름" : id === "in" ? inCell(x, amt) : amt(v)}</td>`; }).join("")}</tr>`;
   return `<table class="csh csh-m"><thead><tr><th>원</th>${ms.map((x) => `<th class="n">${monthCell({ ...x, events: [] }, y)}</th>`).join("")}</tr></thead><tbody>${[
     line("open", "시작 잔액", (x) => x.end - x.in + x.out + (x.deposit ?? 0), "sum", true), line("in", "들어올 금액", (x) => x.in), line("out", "나갈 금액", (x) => x.out),
     ...(ms.some((x) => x.deposit) ? [line("dep", "정기예금에 넣는 금액", (x) => x.deposit ?? 0, "kid")] : []),

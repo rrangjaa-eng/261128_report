@@ -62,11 +62,11 @@ export interface FourWeeks {
 /** 자금계획 한 줄. key = 거래처코드(없으면 item:자금항목 코드) — 받을 때마다 바뀌는 줄 번호 대신 쓰는 묶음 열쇠. ref = 원전표 열쇠(2026-12-27 부터 남김, 원전표를 모르는 줄과 옛 기록엔 없음): 있으면 지난 보고의 줄과 이것으로 잇는다. */
 export interface PlanFlow { ref?: string; key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 /** 장부로 실제 들고 난 것 한 건(통장 줄 하나, 통장 간 이체·정기예금 뺌). key 는 PlanFlow 와 같은 꼴(t:거래처코드, 없으면 a:계정). */
-export interface SettledFlow { key: string; date: string; kind: "들어옴" | "나감"; amount: Won }
+export interface SettledFlow { key: string; label?: string; date: string; kind: "들어옴" | "나감"; amount: Won }
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 /** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
-export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: How; /** 이 예상이 나온 프로젝트(남은 예산, calc/cashflow CashEvent.project) */ project?: { code: string; name: string } }
+export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; basis?: "soFar" | "rough"; how?: How; /** 이 예상이 나온 프로젝트(남은 예산, calc/cashflow CashEvent.project) */ project?: { code: string; name: string } }
 
 /** 6개월 전망 잔액에 넣은 입출금 한 건(자금계획 줄·대출 만기·세금). key = 거래처코드(t:) · 자금항목(item:) · 대출·세금 id. */
 export interface ForecastLine { date: string; kind: "들어옴" | "나감"; source: "자금계획" | "대출 상환" | "세금" | "그 밖"; key: string; label: string; amount: Won }
@@ -113,7 +113,7 @@ export interface CashEvent { date: string; kind: "대출 상환" | "세금"; lab
 /** noPlan: 그 달 자금계획 줄이 하나도 없음(잔액은 앞 달 그대로라 '계획 없음'으로 보인다). */
 /** 하루 끝 잔액. bal = 확정, balExp = 추정 입출금까지. */
 export interface CashDay { date: string; bal: Won; balExp: Won }
-export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean;
+export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean; /** 지급 계획만 있고 입금 계획·예상이 없는 달(입금 칸에 0 대신 「계획 없음」). */ noIn?: true;
   /** 그 달 말 정기예금·적금 잔액(장부). 달말 잔액(end)에는 없고, 「정기예금 포함」으로 따로 보인다. 지난 달에만. */
   depositEnd?: Won }
 
@@ -265,6 +265,8 @@ export interface ReportModel {
   /** 직접 넣은 예정 이체(calc/transfers.ts). 날짜 YYYY-MM-DD, 통장 이름. state: done = 장부에 들어옴(앞뒤 3일), past = 예정일 지남, todo = 아직.
    *  금요일 출금 표에 그날 todo 인 것만 줄로 보인다. 출금 합계·잔액에는 넣지 않는다(사용자 카드 2026-12-17). */
   plannedTransfers: { id: string; date: string; from: string; to: string; amount: number; state: "done" | "past" | "todo" }[];
+  /** 날짜가 지나 전망에서 빠진 직접 넣은 출금(calc/manualout.ts pastManualOut). 첫 화면에서 냈는지 묻는다. 날짜 YYYYMMDD. */
+  manualPast?: { id: string; date: string; label: string; amount: number }[];
   /** 장부 통장 줄의 통장(은행) 목록. 예정 이체에서 고른다. */
   banks: { key: string; name: string }[];
   overdue: Receivable[];
@@ -278,7 +280,9 @@ export interface ReportModel {
    *  달 말일 = 월말 잔액(end), 추정 말일 = withExpected 의 endExp. 월간 보고의 잔액 흐름·「3개월 최저 잔액」이 함께 쓴다(사용자 카드 2026-12-25). */
   cashDays: CashDay[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number; /** 그때 프로젝트마다의 이익 차이(id → 금액, 2026-12-25 부터 남김) */ gaps?: Record<string, Won> } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; /** 통장 잔액을 모르면 null */ end: Won | null; overdue: Won | null; provisional?: boolean; sga?: Won; nonOpIncome?: Won; nonOpExpense?: Won; /** 그 달 보고 때 이익이 다르던 프로젝트 수(2026-12-25 부터 남김) */ gapN?: number; /** 그때 프로젝트마다의 이익 차이(id → 금액, 2026-12-25 부터 남김) */ gaps?: Record<string, Won> } | null;
+  /** 확정한 월간 보고에 적힌 숫자가 지금 장부와 다른 것(화면 확인표에만). 보고 달마다. 없으면 싣지 않는다. */
+  drift?: { month: string; items: { label: string; was: Won; now: Won }[] }[];
   teams: Team[];
   profit: Profit;
   // 대표 연간

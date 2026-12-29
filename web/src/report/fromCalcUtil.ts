@@ -43,5 +43,5 @@ export function planCashDays(start: number, asOf: string, days: readonly { date:
 /** 예상 입출금 한 건(CashEvent) → 화면 줄(ExpectedItem). */
 export const toExpected = (e: CashEvent): ExpectedItem => ({
   id: rid(e.id), date: iso(e.date), kind: e.direction === "in" ? "들어옴" : "나감", label: e.label, amount: e.amount,
-  cat: e.cat ?? (e.source === "tax" ? "세금" : "그 밖"), ...(e.how ? { how: e.how } : {}), ...(e.project ? { project: e.project } : {}),
+  cat: e.cat ?? (e.source === "tax" ? "세금" : "그 밖"), ...(e.basis ? { basis: e.basis } : {}), ...(e.how ? { how: e.how } : {}), ...(e.project ? { project: e.project } : {}),
 });

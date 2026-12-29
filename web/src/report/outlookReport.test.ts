@@ -47,6 +47,14 @@ describe("대표 월간·연간: 올해 전망", () => {
     expect(renderCeoYear(m, st)).not.toContain("손익분기");
   });
 
+  it("붙임 산출 기준: 보고 기준일보다 뒤 날짜로 미리 넣은 전표를 셌으면 그렇다고 적는다(문제 분석 5-14)", () => {
+    const m = withOutlook(makeSample());
+    m.outlook!.basis = m.asOf.replace(/-/g, "");
+    expect(renderCeoYear(m, st)).not.toContain("미리 넣은 전표 포함");
+    m.outlook!.basis = `${m.asOf.slice(0, 4)}1231`; if (m.asOf.endsWith("12-31")) m.asOf = `${m.asOf.slice(0, 4)}-12-20`;
+    expect(renderCeoYear(m, st)).toMatch(/12\. 31\. 전표 기준, 미리 넣은 전표 포함/);
+  });
+
   it("전망이 없으면(지난 보고 등) 지금과 같다", () => {
     const m = makeSample();
     m.outlook = null;

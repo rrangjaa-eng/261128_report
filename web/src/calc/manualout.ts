@@ -58,3 +58,7 @@ export function manualOutEvents(xs: ManualOut[], asOf: string): CashEvent[] {
 export function fridayManualOut(xs: ManualOut[], payDate: string, asOf: string): ManualOut[] {
   return xs.filter((x) => !isTransfer(x) && x.date === payDate && x.date >= asOf);
 }
+
+/** 날짜가 지나 전망에서 빠진 직접 넣은 출금(이체 빼고): 냈는지 묻는다(규칙은 docs/rules/cash.md, 2026-12-29 문제 분석 4-6). 이번 지급일(payDate) 줄은 금요일 출금 표에 있어 아직 묻지 않는다. */
+export const pastManualOut = (xs: ManualOut[], payDate: string, asOf: string): ManualOut[] =>
+  xs.filter((x) => !isTransfer(x) && x.date <= asOf && x.date !== payDate);

@@ -13,6 +13,8 @@ import { byLocalDateId, addDays, addMonths, endOfMonth, lineId, monthOf, daysBet
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey, groupByVoucher } from "./keys";
 import { openingTradeBalances } from "./openingtrade";
 import { howRows, type How, type HowRow } from "./how";
+import { dueOn } from "./bizday";
+import { payMonths } from "./slidpay";
 
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
 const openingToBalanceOf = (o: OpeningEntry) => openingToBalance(o.account, o.amount, o.name) ?? 0;
@@ -69,21 +71,36 @@ export interface CashEvent {
   dateAssumed?: boolean;
   /** 추정 종류(보고서 붙임의 묶음 이름). 자금계획 줄에는 없다. */
   cat?: string;
+  /** 세금 예상의 근거: soFar = 지금까지 넣은 전표로 쌓인 금액, rough = 앞선 실제로 어림. */
+  basis?: "soFar" | "rough";
   /** 이 금액·날짜를 어떻게 냈는지: 계산식·쓴 자료·기간·숫자(사용자 지시 2026-11-30: 추정은 계산 방법을 다 볼 수 있게). */
   how?: How;
   /** 이 예상이 나온 프로젝트(남은 예산). 근거를 프로젝트별로 묶고 이름을 보일 때 id·label 글자를 풀지 않고 이것을 쓴다. */
   project?: { code: string; name: string };
 }
+/** 예상 줄의 날짜가 쉬는 날이면 다음 영업일로(4-5, 2026-12-29). 종류마다 따로 옮기지 않고 예상을 모은 자리에서 한 번 옮긴다. 본인이 직접 넣은 날짜와 자금계획 날짜는 그대로 둔다. */
+export const onBizDays = (events: readonly CashEvent[]): CashEvent[] => events.map((e) => {
+  const date = e.source === "manual" || e.source === "plan" ? e.date : dueOn(e.date);
+  return date === e.date ? e : { ...e, date, ...(e.how ? { how: [...e.how, ["날짜 옮김", `${mdSlash(e.date)}이 쉬는 날이라 다음 영업일`] as HowRow] } : {}) };
+});
 export interface PlanItem extends CashEvent {
   source: "plan";
   itemCode: string; itemName: string; tradeCode: string; tradeName: string; remark: string;
   /** 위하고가 비고에 자동으로 적는 원 전표 열쇠 "거래처코드-YYYYMMDDNN"(없으면 null). 줄 번호와 달리 다시 받아도 같다. */
   ref?: string | null;
+  /** 전망이 날짜를 옮겨 센 줄의 원래 예정일(예정일이 지나 이번 주 금요일로 옮긴 지급). 어느 달 몫인지는 이 날로 본다(plannedPays). 옮기지 않았으면 없음. */
+  planned?: string;
+  /** 일부만 받아 남은 미수까지 줄인 입금 줄의 원래 금액(inflow.ts openPlan). 줄이지 않았으면 없음. */
+  billed?: number;
 }
 
-/** 자금계획에 이미 잡힌 지급: 그 달(YYYYMM), 그 거래처코드(앞 0 뗀 것)들의 지급 줄. 매달 되풀이되는 예상(차입금 분할 상환·고정 지출)을 겹쳐 넣지 않게 하는 판정 한 곳. */
-export const plannedPays = (plan: readonly PlanItem[], month: string, trades: readonly string[]): PlanItem[] =>
-  plan.filter((p) => p.direction === "out" && monthOf(p.date) === month && trades.includes(tradeKey(p.tradeCode)));
+/** 자금계획에 이미 잡힌 지급: 그 달(YYYYMM), 그 거래처코드(앞 0 뗀 것)들의 지급 줄. 매달 되풀이되는 예상(차입금 분할 상환·고정 지출)을 겹쳐 넣지 않게 하는 판정 한 곳.
+ *  paid: 그 거래처에 지금까지 낸 날(장부). 주면 쉬는 날이라 다음 달로 밀린 날에 잡힌 줄을 앞 달 몫으로 센다(지난 출금과 같은 판정, slidpay.ts payMonths). 안 주면 달력의 달. */
+export function plannedPays(plan: readonly PlanItem[], month: string, trades: readonly string[], paid?: readonly string[]): PlanItem[] {
+  const mine = plan.filter((p) => p.direction === "out" && trades.includes(tradeKey(p.tradeCode))), on = (p: PlanItem) => p.planned ?? p.date;
+  const of = paid && mine.length ? payMonths([...paid, ...mine.map(on)], paid) : null;
+  return mine.filter((p) => (of?.get(on(p)) ?? monthOf(on(p))) === month);
+}
 
 /** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" + 그 줄 거래처코드 → "0000000101-2026100603"(keys.ts planRefOf). */
 export const planRef = (remark: string, cdTrade: unknown): string | null => planRefOf(remark, cdTrade);
@@ -572,7 +589,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     id: i.id, date: i.due, direction: "out", amount: i.amount!, source: "tax", label: nameOf(i), ...(i.how ? { how: i.how } : {}),
   }));
   const expected: CashEvent[] = items.filter((i) => i.status === "unknown" && (i.estimate ?? i.accrued) !== undefined).map((i) => ({
-    id: `${i.id}:accrued`, date: i.due, direction: "out", amount: (i.estimate ?? i.accrued)!, source: "tax", label: `${nameOf(i)} (${i.estimate !== undefined ? "어림, 직전 달 실제 기준" : "기간 중, 지금까지 쌓인 금액"})`, cat: "세금", ...(i.how ? { how: i.how } : {}),
+    id: `${i.id}:accrued`, date: i.due, direction: "out", amount: (i.estimate ?? i.accrued)!, source: "tax", label: `${nameOf(i)} (${i.estimate !== undefined ? "어림, 직전 달 실제 기준" : "기간 중, 지금까지 쌓인 금액"})`, cat: "세금", basis: i.estimate !== undefined ? "rough" : "soFar", ...(i.how ? { how: i.how } : {}),
   }));
   return { items, events, expected };
 }

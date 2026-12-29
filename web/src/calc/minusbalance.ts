@@ -7,7 +7,7 @@ import type { JournalLine, RawRow } from "./journal";
 import { ask, done, seenDone, unsure, watch, type Verdict } from "./judge";
 import { NO_TRADE, tradeKey } from "./keys";
 import { cnt } from "./money";
-import { openingGaps, openingTradeBalances } from "./openingtrade";
+import { openingGaps, openingTradeBalances, type TradeChain } from "./openingtrade";
 import { daysBetween, toIso } from "./util";
 
 export const MINUS_DAYS = 30;
@@ -37,14 +37,14 @@ export function minusLines(key: string, lines: readonly JournalLine[], asOf: str
   return g ? lines.filter((l) => l.date <= asOf && inAny(l.account, g.sets) && tradeKey(l.tradeCode) === k) : [];
 }
 
-/** openingRows = 거래처별로 나눈 올해 초기이월(openingtrade.ts), 없으면 null. prevLines = 작년 분개장(시작한 날을 찾는 데만 쓴다). seen = 확인함(금액과 시작한 날이 그대로인 동안만). */
-export function minusBalances(o: { lines: readonly JournalLine[]; prevLines: readonly JournalLine[] | null; openingRows: readonly RawRow[] | null; asOf: string; seen: Readonly<Record<string, { sig?: string }>> }): MinusBalance[] {
+/** openingRows = 거래처별로 나눈 올해 초기이월(openingtrade.ts), 없으면 null. tradeChain = 작년 초 거래처별 잔액(이월이 넘어왔는지 보는 데만). prevLines = 작년 분개장(시작한 날을 찾는 데만 쓴다). seen = 확인함(금액과 시작한 날이 그대로인 동안만). */
+export function minusBalances(o: { lines: readonly JournalLine[]; prevLines: readonly JournalLine[] | null; openingRows: readonly RawRow[] | null; tradeChain?: TradeChain | null; asOf: string; seen: Readonly<Record<string, { sig?: string }>> }): MinusBalance[] {
   const year = +o.asOf.slice(0, 4), out: MinusBalance[] = [];
   const from = o.prevLines?.length ? `${year - 1}0101` : `${year}0101`;
   for (const g of GROUPS) {
     const mine = (ls: readonly JournalLine[]) => ls.filter((l) => l.date <= o.asOf && inAny(l.account, g.sets));
     const op = o.openingRows ? openingTradeBalances(o.openingRows, (c) => inAny(c, g.sets)) : null;
-    const known = !!o.openingRows && !openingGaps(o.openingRows, o.prevLines, (c) => inAny(c, g.sets)).size;
+    const known = !!o.openingRows && !openingGaps(o.openingRows, o.prevLines, (c) => inAny(c, g.sets), o.tradeChain).size;
     // 잔액은 대변 − 차변(줄 것이 +). 작년 초 잔액 = 올해 초기이월 − 작년 전표 증감.
     const by = new Map<string, { code: string; name: string; start: number; bal: number; days: Map<string, number> }>();
     const of = (code: string, name: string) => { const k = tradeKey(code), x = by.get(k) ?? by.set(k, { code: k ? code : "", name: "", start: 0, bal: 0, days: new Map() }).get(k)!; if (name) x.name = name; return x; };

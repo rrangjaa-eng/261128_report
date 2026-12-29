@@ -47,6 +47,12 @@ describe("손익계산서", () => {
     expect(add(kids(p, "판매비와관리비"), 1)).toBe(line(p, "판매비와관리비").v[1]);
     expect(kids(p, "매출원가").map((l) => l.v[1])).toEqual([null]);
   });
+  it("이름이 같은 계정 둘은 코드를 붙여 가른다(문제 분석 5-14)", () => {
+    const c2: Captures = { ...caps, wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...year("2026", 1),
+      j("20260510", "8", "80600", "퇴직급여(판)", 3_000_000, 0), j("20260510", "8", "80800", "퇴직급여(판)", 2_000_000, 0), j("20260510", "8", "10300", "보통예금", 0, 5_000_000)] } } } };
+    const d = closingDocs(buildClosing(c2, {}, "20261130")!, { taxes: buildTaxes(c2, "20261130", []), law: lawModel(2026, undefined) }).tax.panes.find((x) => x.title === "손익계산서")!;
+    expect(d.lines.map((l) => l.name).filter((n) => n.startsWith("퇴직급여"))).toEqual(["퇴직급여(806)", "퇴직급여(808)"]);
+  });
   it("대손상각비는 0원이어도 줄과 안내를 남긴다", () => {
     const l = line(p, "대손상각비(충당금 설정)");
     expect(l.v[1]).toBe(0);
@@ -98,6 +104,11 @@ describe("그 밖의 서류", () => {
   it("감면·공제: 살펴본 제도가 한 줄씩 빠짐없이", () => {
     const ls = pane("credits", "감면·공제 명세서").lines;
     for (const r of m.credits.results) expect(ls.filter((l) => l.name === r.name), r.name).toHaveLength(1);
+  });
+  it("현금흐름 서류: 제목과 「재무 상태 살핌」에 어느 날까지의 금액인지 적는다(문제 분석 5-8·5-9)", () => {
+    const d = D.cash, to = m.cash.to, mon = +to.slice(4, 6);
+    expect(d.say).toMatch(new RegExp(`^${mon}월 ${+to.slice(6, 8)}일까지 올해 현금과 예금이 `));
+    expect(pane("cash", "재무 상태 살핌").cols[1]).toMatchObject({ name: "올해", small: `1~${mon}월 장부` });
   });
   it("현금흐름표: 기초에서 기말까지 이어지고, 작년 칸은 작년 전표에서", () => {
     const p = pane("cash", "현금흐름표"), v = (n: string, c = 0) => line(p, n).v[c] as number;

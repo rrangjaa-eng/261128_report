@@ -71,6 +71,13 @@ describe("연말 추정은 진행 중인 달 장부까지 반영한다", () => {
       expect(m.credit.ratios.find((r) => r.key === "size")!.value).toBe(m.outlook.end.revenue);
       expect(m.outlook.basis).toBe(m.st.to);
     });
+    // 문제 분석 5-7: 예산 서류의 「올해 예상」은 팀을 모르는 프로젝트까지 넣어 법인세 서류의 연말 예상과 같다.
+    it(`${y}: 내년 예산 서류의 올해 예상 = 올해 전망(매출·영업이익)`, () => {
+      for (const x of [m, before]) {
+        expect(x.plan.base.revenue).toBeCloseTo(x.outlook.end.revenue, 0);
+        expect(x.plan.base.profit).toBeCloseTo(x.outlook.end.operating, 0);
+      }
+    });
     // 12/31 날짜로 미리 넣은 전표가 있어도 12월 31일 당일은 아직 안 끝난 달: 남은 몫이 하루 만에 사라지면 안 된다.
     const eve = [j(`${y}1231`, "31", "83100", "지급수수료", 1_000, 0), j(`${y}1231`, "31", "10300", "보통예금", 0, 1_000)];
     it(`${y}: 12월 31일 당일에도 아직 장부에 없는 몫은 그대로 남는다(12/30 과 같음)`, () => {

@@ -132,8 +132,8 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
     const [name, group, eff] = DIV_NAMES[q.key]!, asked = q.key.replace(/(Amt|Date)$/, "");
     if (group !== g || (asked !== q.key && a[asked] !== "있음")) continue;
     const sys = divSys[q.key] ?? "";
-    add(q.key, name, group, "credit", eff, { sys, q: linesOf(q.label, q.hint), kind: q.kind === "date" ? "date" : "text", ...(q.options ? { options: q.options.map((o): Opt => (o === sys ? ["", o] : o)) } : {}),
-      need: blank(a[q.key]) && (!!q.need || WITH_AMOUNT.some(([, amt]) => amt === q.key)) });
+    add(q.key, name, group, "credit", eff, { sys, q: linesOf(q.label, q.hint, q.key === "dv_bigDate" && !!m.advice.bigPast && "적어 둔 시기가 지났습니다. 나갔으면 「큰 지출」을 「없음」으로 바꾸고, 아직이면 시기를 다시 적습니다."), kind: q.kind === "date" ? "date" : "text", ...(q.options ? { options: q.options.map((o): Opt => (o === sys ? ["", o] : o)) } : {}),
+      need: (q.key === "dv_bigDate" && !!m.advice.bigPast) || blank(a[q.key]) && (!!q.need || WITH_AMOUNT.some(([, amt]) => amt === q.key)) });
   } };
   div("ask");
 

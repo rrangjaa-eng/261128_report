@@ -5,6 +5,7 @@ describe("확실한 예상은 확정에, 어림 예상만 「예상까지」(사
   it("어림 = 프로젝트 남은 예산·자금계획에 없는 미수·예정일 지난 자금계획 입금", () => {
     expect(isRough({ cat: "프로젝트 남은 예산", kind: "나감" })).toBe(true);
     expect(isRough({ cat: "자금계획에 없는 미수", direction: "in" })).toBe(true);
+    expect(isRough({ cat: "들쭉날쭉한 지출", direction: "out" })).toBe(true);   // 4-4
     expect(isRough({ cat: "예정일 지난 자금계획", kind: "들어옴" })).toBe(true);
     expect(isRough({ cat: "예정일 지난 자금계획", kind: "나감" })).toBe(false);
     for (const c of ["고정 지출", "카드 대금", "세금", "지급 요청(장부에 없음)", "차입금 분할 상환", "직접 넣은 예정 출금"]) expect(isRough({ cat: c, kind: "나감" })).toBe(false);

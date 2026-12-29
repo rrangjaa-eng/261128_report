@@ -72,6 +72,16 @@ describe("자금 4주 표의 줄(cashRows)", () => {
     expect(one.why.join(" ")).toContain("늘었습니다");
     expect(rows.find((r) => r.label === "받을곳2")!.was).toBeNull();
   });
+  it("어느 줄에도 없는 바뀐 일정이 두 건을 넘으면 나머지 건수를 적는다", () => {
+    const m = planned(9);
+    m.planChanges = [1, 2, 3].map((i) => ({ key: `t:9${i}`, kind: "들어옴" as const, label: `사라진곳${i}`, before: 2_000_000, after: 0, diff: -2_000_000, early: 0 }));
+    expect(byId(cashRows(m, st()), "in").why.at(-1)).toBe("그 밖에 1건이 더 바뀌었습니다.");
+  });
+  it("어느 줄에도 없는 바뀐 일정이 두 건을 넘으면 나머지 건수를 적는다", () => {
+    const m = planned(9);
+    m.planChanges = [1, 2, 3].map((i) => ({ key: `t:9${i}`, kind: "들어옴" as const, label: `사라진곳${i}`, before: 2_000_000, after: 0, diff: -2_000_000, early: 0 }));
+    expect(byId(cashRows(m, st()), "in").why.at(-1)).toBe("그 밖에 1건이 더 바뀌었습니다.");
+  });
   it("끝 잔액 줄의 달라진 금액은 그 줄 숫자끼리 견준 것이다(가장 적은 날 차이가 아님)", () => {
     const m = planned(); m.minCash = null;
     const r = byId(cashRows(m, st()), "end"), d = Math.abs(r.total! - m.lastWeek!.end4w!);
@@ -145,6 +155,18 @@ describe("자금 화면(renderCash)", () => {
     expect(cells("end").length).toBeGreaterThan(2);
     expect(cells("end").slice(0, -1)).toEqual(cells("open").slice(1));
   });
+  it("지급 계획만 있고 입금 계획이 없는 달은 들어올 금액에 0이 아니라 「계획 없음」", () => {
+    const m = planned(), f = m.sixMonths[1]!; f.in = 0; f.noIn = true;
+    const body = pane(renderCash(m, st()), "3m").map((x) => x[2]).join("");
+    const cells = [...body.match(/data-row="in">([\s\S]*?)<\/tr>/)![1]!.matchAll(/<td class="n[^>]*>([^<]*)</g)].map((x) => x[1]);
+    expect(cells.filter((x) => x === "계획 없음")).toHaveLength(1);
+  });
+  it("지급 계획만 있고 입금 계획이 없는 달은 들어올 금액에 0이 아니라 「계획 없음」", () => {
+    const m = planned(), f = m.sixMonths[1]!; f.in = 0; f.noIn = true;
+    const body = pane(renderCash(m, st()), "3m").map((x) => x[2]).join("");
+    const cells = [...body.match(/data-row="in">([\s\S]*?)<\/tr>/)![1]!.matchAll(/<td class="n[^>]*>([^<]*)</g)].map((x) => x[1]);
+    expect(cells.filter((x) => x === "계획 없음")).toHaveLength(1);
+  });
   it("현금 보유 개월 수는 결산에서 넘어온 값을 그대로, 없으면 적지 않는다", () => {
     const m = planned(); m.runway = { months: 1.24, level: "warn", how: [["현금 잔액", 800], ["= 보유 개월 수", "1.2개월"]] } as ReportModel["runway"];
     expect(html(m)).toMatch(/id="r-runway"><p>[^<]*<strong>1\.2개월<\/strong>[\s\S]*현금 잔액<\/th><td class="n">800원/);
@@ -153,5 +175,18 @@ describe("자금 화면(renderCash)", () => {
   });
   it("위쪽 숫자 카드와 접힌 「자세히」는 없다", () => {
     expect(html()).not.toMatch(/class="figs|r-o-cash-more|class="cash-line/);
+  });
+});
+
+describe("4주 출금 건별: 남은 예산은 프로젝트마다 한 줄(2026-12-29 문제 분석 4-10)", () => {
+  it("금요일마다 나눈 몫을 한 줄로 묶고 합계는 그대로다", () => {
+    const m = planned(), w = projection(m, st()).weeks;
+    const e = (i: number, code: string, amount: number) => ({ id: `budget:${code}:${i}`, date: w[i]!.from, kind: "나감" as const, label: `[${code}] 행사 남은 예산`, amount, cat: "프로젝트 남은 예산", project: { code, name: "행사" } });
+    m.fourWeeks.expected = [e(0, "101", 100), e(1, "101", 100), e(2, "101", 101), e(1, "102", 70)];
+    const h = renderCash(m, st()), rows = h.split("<tr").filter((r) => r.includes("예상 출금") && /행사 남은 예산/.test(r));
+    const one = rows.filter((r) => r.includes("[101]") && r.includes("3번에 나눠"));
+    expect(one).toHaveLength(1);
+    expect(one[0]).toContain(">301<");
+    expect(rows.filter((r) => r.includes("[102]") && !r.includes("번"))).toHaveLength(1);
   });
 });

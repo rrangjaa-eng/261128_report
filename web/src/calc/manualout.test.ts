@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MANUAL_OUT_KEY, manualOutEvents, readManualOut, saveManualOut } from "./manualout";
+import { MANUAL_OUT_KEY, manualOutEvents, pastManualOut, readManualOut, saveManualOut } from "./manualout";
 import { memoryBackend } from "../localstore";
 
 describe("직접 넣은 예정 출금", () => {
@@ -39,5 +39,15 @@ describe("예정 출금은 넣거나 지운 한 줄만 저장한다(사용자 20
     expect(await saveManualOut(b, { add: X("b", 3) })).toEqual([X("a", 1), X("b", 3), X("other", 2)]);
     expect(await saveManualOut(b, { del: "a" })).toEqual([X("b", 3), X("other", 2)]);
     expect(await b.get(MANUAL_OUT_KEY)).toEqual([X("b", 3), X("other", 2)]);
+  });
+});
+
+describe("날짜가 지난 직접 입력 출금(2026-12-29 문제 분석 4-6)", () => {
+  it("전망에서 빠진 줄만: 이체와 이번 지급일 줄은 아님", () => {
+    const b = (k: string) => ({ key: k, name: k });
+    const xs = [{ id: "old", date: "20261210", label: "계약금", amount: 1 }, { id: "day", date: "20261218", label: "오늘", amount: 1 }, { id: "next", date: "20261220", label: "뒤", amount: 1 },
+      { id: "move", date: "20261210", label: "이체", amount: 1, from: b("1"), to: b("2") }];
+    expect(pastManualOut(xs, "20261218", "20261218").map((x) => x.id)).toEqual(["old"]);
+    expect(pastManualOut(xs, "20261224", "20261218").map((x) => x.id)).toEqual(["old", "day"]);
   });
 });

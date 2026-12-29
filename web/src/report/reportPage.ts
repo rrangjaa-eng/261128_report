@@ -22,7 +22,7 @@ import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
 import { signBox, whoLine, type Who } from "./who";
-import { applyEdits, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
+import { pastTexts, applyEdits, resetRow, undoEdit, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
 import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
 import { deadlineHints } from "../closing/deadlines";
@@ -31,10 +31,10 @@ import type { SiteEvent } from "../worklog/model";
 import { endOfMonth, mdKo, seoulDayOf } from "../calc/util";
 import { donePart, type PrintedRow } from "./doneList";
 import { isoM, reportMonthOf } from "./fromCalcUtil";
-import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
-import { isoAddDays, toIso } from "../calc/util";
+import { FCLOG, accuracy, addSnap, byTrade, causes, sameSnap, type FcLog } from "../calc/fclog";
+import { daysBetween, isoAddDays, toIso, toYmd } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
-import { amt, cnt, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
+import { amt, cnt, eokT, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -142,8 +142,14 @@ export function weekSnap(m: ReportModel, st: ViewState): WeekSnap {
 }
 export function monthSnap(m: ReportModel): MonthSnap {
   const lm = m.lastMonth;
-  return { month: lm.month, in: lm.inTotal, out: lm.outTotal, sales: m.monthSales.sales, profit: profitOf(m.profit.month), end: lm.end, overdue: sum(m.overdue),
+  return { month: lm.month, in: lm.inTotal, out: lm.outTotal, sales: m.monthSales.sales, profit: profitOf(m.profit.month), end: m.fourWeeks.noBalance ? null : lm.end, overdue: sum(m.overdue),
     ...(m.profit.month.sga == null ? {} : { sga: m.profit.month.sga }), ...(m.profitGap ? { gapN: gapRows(m.profitGap).length, gaps: Object.fromEntries(m.profitGap.rows.filter((r) => r.diff).map((r) => [r.id, r.diff])) } : {}) };
+}
+const DRIFT = [["sales", "매출"], ["profit", "영업이익"], ["in", "입금"], ["out", "출금"], ["end", "월말 잔액"]] as const;
+/** 확정한 월간 보고의 숫자와 지금 숫자. 보고서에 찍히는 금액(억·만원)이 달라진 것만. */
+function driftOf(was: MonthSnap | undefined, now: MonthSnap | null): NonNullable<ReportModel["drift"]> {
+  const items = !was || !now || was.month !== now.month ? [] : DRIFT.flatMap(([k, label]) => { const a = was[k], b = now[k]; return a == null || b == null || eokT(a) === eokT(b) ? [] : [{ label, was: a, now: b }]; });
+  return items.length ? [{ month: now!.month, items }] : [];
 }
 /** 지금 것보다 앞선 것 중 가장 늦은 것. */
 const before = <T>(xs: Record<string, T>, key: string): T | null => {
@@ -151,7 +157,7 @@ const before = <T>(xs: Record<string, T>, key: string): T | null => {
   return k ? xs[k]! : null;
 };
 /** 모델에 지난 보고 숫자를 붙인 사본. */
-export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: Who): ReportModel {
+export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: Who, arch: Archive = {}): ReportModel {
   const lw = before(h.weeks, m.fourWeeks.payDate);
   const pmSnap = m.prevMonth ? h.months[m.prevMonth.month] ?? null : before(h.months, m.lastMonth.month);
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
@@ -164,7 +170,10 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: W
   // 지난 예상과 실제: 1주 전 예상을 fclog.accuracy 한 규칙(장부 7일 지난 날 채점)으로. 예상 기록이 없는 날은 그 장부일 인쇄 기록의 예상(중복 계산 묶음 9).
   const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
   const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
-  return { ...m, ...(who ? { who } : {}), fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
+  // 확정해 낸 보고만 견준다(인쇄만 해 본 기록은 낸 보고가 아니다).
+  const sent = (month: string) => (arch.month?.[month]?.confirmed ? h.months[month] : undefined);
+  const drift = m.past ? [] : [...driftOf(sent(m.lastMonth.month), monthSnap(m)), ...driftOf(m.prevMonth ? sent(m.prevMonth.month) : undefined, m.prevMonth)];
+  return { ...m, ...(who ? { who } : {}), ...(drift.length ? { drift } : {}), fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
     payDate: lw.payDate, asOf: lw.asOf, at: lw.at, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
 }
 
@@ -184,20 +193,24 @@ export function accuracyNote(m: ReportModel, fclog: FcLog, h: History = { weeks:
   // 견줄 기록이 생기기 전에는 안내 줄을 내지 않는다(2026-12-04 제안서 14번: 표 없는 안내가 보고서를 밀어냄).
   if (!rows.some((r) => r.made)) return "";
   const head = rows.find((r) => r.made)!;
+  // 「N주 전」은 오늘이 아니라 견주는 날(on)부터 센다. 기록이 딱 그날 것이 아니면 며칠 전 것인지도 적는다.
+  const when = (r: (typeof rows)[number]) => { const back = r.made ? daysBetween(toYmd(r.made), toYmd(on)) : 0; return `${md(on)}보다 ${r.label}${r.made ? `(${md(r.made)} 기록${back === r.days ? "" : `, ${back}일 전`})` : ""}`; };
   const tr = rows.map((r) => r.made
-    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "—" : `${pctPt(r.pct, 1)}`}</td><td class="n">${r.avgPct == null ? "—" : `${pctPt(r.avgPct, 1)} (${cnt(r.n)}번)`}</td></tr>`
-    : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
-  const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
-  const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], on, rows[0]!.diff) : null;
-  const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${say(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
-  return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${pctPt(head.pct, 1)})`}`} <span class="meta">눌러서 표 보기</span></summary>
+    ? `<tr><td>${when(r)}</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "—" : `${pctPt(r.pct, 1)}`}</td><td class="n">${r.avgPct == null ? "—" : `${pctPt(r.avgPct, 1)} (${cnt(r.n)}번)`}</td></tr>`
+    : `<tr><td>${when(r)}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
+  // 까닭은 가장 크게 틀린 예상 하나를 푼다.
+  const worst = rows.filter((r) => r.made && r.diff).sort((a, b) => Math.abs(b.diff!) - Math.abs(a.diff!))[0], s1 = worst && log[worst.made!];
+  const cs = s1 ? causes(s1, m.fourWeeks.plan ?? [], on, worst.diff!) : null, bt = s1 && m.fourWeeks.settled ? byTrade(s1, m.fourWeeks.settled, on, worst.diff!) : null;
+  const why = (cs ? `<table><thead><tr><th>${md(s1!.asOf)} 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${say(c.how)}</td></tr>`).join("")}</tbody></table>` : "")
+    + (bt?.rows.length ? `<table><thead><tr><th>${md(s1!.asOf)} 예상과 거래처별로 다른 것</th><th>구분</th><th class="n">그때 계획(원)</th><th class="n">실제(장부)</th><th class="n">잔액에 준 영향</th></tr></thead><tbody>${bt.rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${r.kind === "들어옴" ? "입금" : "출금"}</td><td class="n">${amt(r.planned)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.effect)}</td></tr>`).join("")}<tr><td colspan="4">그 밖${bt.more ? `(거래처 ${cnt(bt.more)}곳 더, ` : "("}급여·세금처럼 거래처가 없는 것, 계획에 없던 예상 금액)</td><td class="n">${signedAmt(bt.rest)}</td></tr></tbody></table>` : "");
+  return `<details class="no-print report-fc"><summary>예상 정확도: ${md(on)} 잔액이 ${md(head.made!)}에 예상한 것보다 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${pctPt(head.pct, 1)})`}`} <span class="meta">눌러서 표 보기</span></summary>
 <table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(on)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
-${howTable(howRows(["예상 기록", "자료를 모을 때마다 그날 본 4주 예상 잔액", "자금계획 + 예상 입출금, 장부일마다 한 줄"], ["견주는 날", "7일 지난 날만 지금 장부 잔액과 견줌", "장부 입력이 늦기 때문"], ["기록이 없는 날", "최대 3일 더 앞 기록을 씀", "예상 기록이 아예 없는 날은 그날 인쇄한 주간 보고의 예상"], ["오차율", "|차이| ÷ |예상|"], ["평균", "기록된 모든 날의 같은 간격 예상", `기록 ${n}일치`], ["장부 숫자", "바꾸지 않음"]))}</details>`;
+${howTable(howRows(["예상 기록", "자료를 모을 때마다 그날 본 4주 예상 잔액", "자금계획 + 예상 입출금, 장부일마다 한 줄"], ["견주는 날", "7일 지난 날만 지금 장부 잔액과 견줌", "장부 입력이 늦기 때문"], ["기록이 없는 날", "앞뒤 3일 안에서 가장 가까운 기록을 씀", "예상 기록이 아예 없는 날은 그날 인쇄한 주간 보고의 예상"], ["오차율", "|차이| ÷ |예상|"], ["평균", "기록된 모든 날의 같은 간격 예상", `기록 ${n}일치`], ["장부 숫자", "바꾸지 않음"]))}</details>`;
 }
 
 /** 줄 하나를 고치는 입력 창. */
-export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: string): string | null {
-  const st = editStatus(base, edits);
+export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: string, doc: EditDoc = "week"): string | null {
+  const st = editStatus(base, edits, undefined, doc).filter((x) => x.state !== "지난 보고");
   const row = FIELDS[kind];
   const cur: Record<string, Val> = {};
   const orig: Record<string, Val> = {};
@@ -206,6 +219,11 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
   if (!raw) return null;
   for (const f of row.fields) { orig[f.field] = raw.values[f.field] ?? null; cur[f.field] = orig[f.field]; }
   for (const x of found) cur[x.edit.field] = x.edit.value;
+  /** 매주 되풀이되는 지급은 지난번 글을 눌러 넣는다. */
+  const past = (field: string, v: Val | undefined) => {
+    const t = pastTexts(edits, kind, key, field).filter((x) => x !== v);
+    return t.length ? `<div class="ed-past"><span class="sub">지난번 적은 글(누르면 위 칸에 들어감)</span>${t.map((x) => `<button type="button" class="tool-btn" data-ed-past="${esc(x)}" data-ed-to="${field}">${esc(x)}</button>`).join("")}</div>` : "";
+  };
   const input = (f: (typeof row.fields)[number]) => {
     const v = cur[f.field], o = orig[f.field];
     const was = v === o ? "" : `<span class="sub">원래: ${editValueText(base, kind, f.field, o, wonT)}</span>`;
@@ -216,7 +234,7 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
       case "date": return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" type="date" value="${esc(String(v ?? ""))}">${was}`;
       case "project": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}"><option value="">없음</option>${base.projects.map((p) => `<option value="${esc(p.id)}"${p.id === v ? " selected" : ""}>${esc(p.name)} [${esc(p.id)}]</option>`).join("")}</select>${was}`;
       case "team": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}">${base.teams.map((t) => `<option value="${esc(t.id)}"${t.id === v ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>${was}`;
-      default: return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" autocomplete="off" value="${esc(String(v ?? ""))}">${was}`;
+      default: return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" autocomplete="off" value="${esc(String(v ?? ""))}">${was}${past(f.field, v)}`;
     }
   };
   return `<form method="dialog" class="ed-form" data-kind="${kind}" data-key="${esc(key)}"><h2>${row.title} 수정</h2><p class="meta">${esc(raw.label)}</p>${row.fields.map((f) => `<div class="ed-field">${input(f)}</div>`).join("")}<div class="ed-btns"><button type="submit" class="tool-btn primary" value="save">저장</button><button type="submit" class="tool-btn" value="reset">원래대로</button><button type="submit" class="tool-btn" value="cancel" formnovalidate>닫기</button></div></form>`;
@@ -421,10 +439,10 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   }
   /** 이 보고에서 고친 것의 상태. 다시 셀 수 있는 지급 주는 지금 주와 바로 앞 주 둘이라, 이 주에 없는 줄은 나머지 한 주에서 찾아본다. */
   const lastWeek = (data: OwnData) => weekJob(weekBefore(currentPeriod("week", data)));
-  function editsOf(m: ReportModel, data: OwnData, week?: string): EditStatus[] {
-    try { return editStatus(m, edits, () => (week ? data.model : lastWeek(data).now()?.model ?? null)); }
+  function editsOf(m: ReportModel, data: OwnData, sc: EditDoc, week?: string): EditStatus[] {
+    try { return editStatus(m, edits, () => (week ? data.model : lastWeek(data).now()?.model ?? null), sc); }
     // 앞 주를 못 세면 빠졌는지 알 수 없다: 알리고, 이 자료에 있는 것만으로 보고서는 연다.
-    catch (e) { failed("앞 주 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits)); }
+    catch (e) { failed("앞 주 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits, undefined, sc)); }
   }
   /** 이 자료에 없는 고친 줄을 찾으려면 아직 못 센 앞 주가 있어야 하면 그 일감. */
   const lastNeeded = (m: ReportModel, data: OwnData, week?: string, st = editStatus(m, edits)): Job<OwnData | null> | null => {
@@ -433,13 +451,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     return last.done() ? null : last;
   };
   /** 앞 주를 다 세기 전에는 이 자료에 있는 것만 보이고, 다 세면 「자료에서 빠진 것」을 옆 칸에 더한다(그 몇 줄 때문에 보고서가 늦게 열리지 않게). */
-  function editsNow(m: ReportModel, data: OwnData, doc: string, week?: string): EditStatus[] {
-    const st = editStatus(m, edits), last = lastNeeded(m, data, week, st);
-    if (!last) return editsOf(m, data, week);
+  function editsNow(m: ReportModel, data: OwnData, doc: string, sc: EditDoc, week?: string): EditStatus[] {
+    const st = editStatus(m, edits, undefined, sc), last = lastNeeded(m, data, week, st);
+    if (!last) return editsOf(m, data, sc, week);
     const mine = drawn;
     void last.settle().then(() => {
       if (mine !== drawn) return;   // 그사이 다시 그렸으면 그쪽이 알아서 한다
-      edSt = editsOf(m, data);
+      edSt = editsOf(m, data, sc);
       edHtml = editsBox(m, edSt, doc, edOn);
       const box = el.querySelector("#report-edits"); if (box) box.outerHTML = edHtml;
     }).catch(failed("보고서 옆 「고친 곳」을 다시 그리지 못했습니다"));
@@ -576,8 +594,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       : ch.week ? weekNote(ch.week, captures) : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
-    const m = applyEdits(raw, edits);
-    const mh = withHistory(m, hist, fclog, ui.who?.get().paper);
+    const m = applyEdits(raw, edits, r.screen);
+    const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
     // 본인이 넣기로 고른 항목(extras.ts). 신고 일정은 오늘 기준이라 지난 보고를 다시 셀 때는 넘기지 않는다.
     const src = ui.sources?.(), ex: ExtraCtx = { filings: ch.week || raw.past ? null : src?.filings ?? null, dates: extras.dates, hints: deadlineHints(src?.entries ?? [], extras.dates),
       projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
@@ -586,7 +604,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const doc = linked(r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? renderCeoMonth(mh, st, added) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg), m, data.model);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">${sayHtml(`테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.`)}</p>` : "";
-    edSt = raw.past ? [] : editsNow(raw, data, doc, ch.week);
+    edSt = raw.past ? [] : editsNow(raw, data, doc, r.screen, ch.week);
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
     const canConfirm = !backend.isView?.() && !ed && (r.screen !== "team" || !!teamOf(m,r.arg));
@@ -631,11 +649,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 고친 줄이 이번 자료에 없어 앞 주를 세야 하면 다 센 뒤에 그린다(근거 문서는 빠진 줄까지 한 번에 담아야 한다).
     const last = lastNeeded(raw, data, ch.week);
     if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last.settle().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
-    const m = raw.past ? raw : applyEdits(raw, edits);
-    const mh = withHistory(m, hist, fclog, ui.who?.get().paper);
+    const m = raw.past ? raw : applyEdits(raw, edits, r.screen);
+    const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
-    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, ch.week), missing: data.missing };
+    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen, ch.week), missing: data.missing };
     const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
@@ -668,7 +686,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { model, st } = picksOf(base, data);
     const html = docHtml();
     if (!model || !html || !g.ok(HIST) || !g.ok(ARCH) || !g.ok(EDITS_KEY) || !g.ok(EXTRAS_KEY) || backend.isView?.()) return null;
-    const m = applyEdits(model, edits);
+    const m = applyEdits(model, edits, r.screen);
     const w = r.screen === "week" ? { ...weekSnap(m, st), ...(wk ? { rebuilt: true as const } : { at: new Date().toISOString() }) } : null;
     const month = r.screen === "month" ? monthSnap(m) : null;
     const team = r.screen === "team" ? teamOf(m, r.arg) : null;
@@ -698,9 +716,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { data, captures } = own.state();
     if (!data) return [];
     const blocks = reportBlocks(captures, data.model.asOf, today(), "ceo");
-    const nEd = liveEdits(editStatus(data.model, edits)).length;   // 이 자료에 있는 것만 세므로 다른 주를 볼 까닭이 없다(볼 때마다 지난주 보고를 통째로 세지 않게)
     const rows: ReportRow[] = (["week", "month", "year"] as ArchScreen[]).map((sc) => {
       const cur = currentPeriod(sc, data);
+      const nEd = liveEdits(editStatus(data.model, edits, undefined, sc)).length;   // 이 자료에 있는 것만 세므로 다른 주를 볼 까닭이 없다(볼 때마다 지난주 보고를 통째로 세지 않게)
       const label = sc === "week" ? (cur ? `${md(cur)} 지급 주` : "이번 주") : sc === "month" ? (cur ? `${+cur.slice(5, 7)}월` : "지난 달") : `${cur}년 누계`;
       const a = arch[sc] ?? {};
       const done = cur && a[cur]?.confirmed ? a[cur] : undefined;
@@ -772,7 +790,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   function openEdit(kind: EditKind, key: string) {
     const dlg = el.querySelector<HTMLDialogElement>("#ed-dialog");
     if (!lastRaw || !dlg) return;
-    const html = editForm(lastRaw, edits, kind, key);
+    const html = editForm(lastRaw, edits, kind, key, route()?.screen);
     if (!html) return;
     dlg.innerHTML = html;
     openedEdits = edits;
@@ -809,6 +827,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
     if (t.id === "report-print") { if (await printReady()) print(); return; }
+    if (t.dataset.edPast !== undefined) { const i = t.closest("form")?.querySelector<HTMLInputElement>(`[name="${t.dataset.edTo}"]`); if (i) { i.value = t.dataset.edPast; i.focus(); } return; }
     if (t.id === "report-who") { ui.who?.edit(); return; }
     if (t.dataset.exOrder !== undefined) { ordering = !ordering; await keepSide(draw, "[data-ex-order]"); return; }
     if (t.dataset.exMove) {
@@ -848,7 +867,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const goTo = t.closest("[data-undo]") ? undefined : t.closest("#report-edits tr")?.querySelector<HTMLElement>("[data-ed-go]")?.dataset.edGo;
     if (goTo) { edOn = goTo === edOn ? "" : goTo; markEdits(); if (edOn) el.querySelector(".report-doc .ed-on")?.scrollIntoView({ block: "center" }); return; }
     const undo = t.closest<HTMLElement>("[data-undo]")?.dataset.undo;
-    if (undo) { const next = { ...edits }; delete next[undo]; await keepSide(() => saveEdits(next), "#report-edits h2"); return; }
+    if (undo) { if (lastRaw) { const next = undoEdit(lastRaw, edits, undo, route()?.screen); await keepSide(() => saveEdits(next), "#report-edits h2"); } return; }
     if (!editing) return;
     const row = t.closest<HTMLElement>(".report-doc [data-edit]");
     if (!row) return;
@@ -882,13 +901,10 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (!base || how === "cancel") return;
     const kind = f.dataset.kind as EditKind, key = f.dataset.key!;
     const fd = new FormData(f);
-    const vals = how === "reset"
-      ? Object.fromEntries(FIELDS[kind].fields.map((x) => [x.field, rowOf(base, kind, key)?.values[x.field] ?? null]))
-      : formValues(kind, (n) => (fd.get(n) as string | null), (n) => fd.get(n) === "on");
+    const vals = formValues(kind, (n) => (fd.get(n) as string | null), (n) => fd.get(n) === "on");
     // 「원래대로」는 그사이 온 값까지 그 줄을 모두 되돌리고, 「저장」은 창을 연 때와 견줘 바꾼 칸만 반영한다.
     const old = how === "reset" ? edits : openedEdits;
-    let next = setRow(base, old, kind, key, vals, new Date());
-    if (how === "reset") next = Object.fromEntries(Object.entries(next).filter(([, x]) => !(x.kind === kind && x.key === key)));
+    const next = how === "reset" ? resetRow(base, old, kind, key, route()?.screen) : setRow(base, old, kind, key, vals, new Date(), route()?.screen);
     await saveEdits(next, true, false, old);
   });
   el.addEventListener("input", (e) => { const i = e.target as HTMLInputElement; if (i.closest("form[data-extra-date]")) dateDraft = { ...dateDraft, [i.name]: i.value }; });
@@ -923,7 +939,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { data } = own.state();
     if (!data) return null;
     const { model: raw, st } = picksOf(kind === "week" ? data.model : monthModel(), data);
-    return raw ? { m: withHistory(applyEdits(raw, edits), hist, fclog, ui.who?.get().paper), st } : null;
+    return raw ? { m: withHistory(applyEdits(raw, edits, kind), hist, fclog, ui.who?.get().paper, arch), st } : null;
   }
 
   return {

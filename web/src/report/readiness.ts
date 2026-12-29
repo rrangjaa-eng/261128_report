@@ -21,7 +21,7 @@ import type { Advice, Payout, ReportModel, Won } from "./model";
 
 export interface CheckRow { id: string; label: string; note: string; now: Won | null; was: Won | null; /** 지난 값이 금액이 아닐 때(「7곳」) */ wasText?: string; need: string[]; why: string[]; href: string; /** 확인할 것이 없는 행: 그 숫자의 근거 묶음(경영관리 보고, mgmtDocs) */ basis?: string;
   /** 오래됐거나 일부만 받아 이 줄을 판단하지 못한 자료(calc/freshness.ts). 있으면 「이상 없음」이 아니라 「판단 보류」다. */ held?: Hold[] }
-export interface ReportCheck { kind: "week" | "month"; title: string; prev: string; rows: CheckRow[]; /** 맞지 않은 점검·확인하지 못한 점검 수 */ failed: number; unknown: number }
+export interface ReportCheck { kind: "week" | "month"; title: string; prev: string; rows: CheckRow[]; /** 확정한 보고와 달라진 숫자(월간). 알림일 뿐 확인할 것 수에는 안 셈 */ drift?: string[]; /** 맞지 않은 점검·확인하지 못한 점검 수 */ failed: number; unknown: number }
 /** 법인세 줄: 결산 연말 예상(closing 모델). prev = 지난달 연말 어림 기록. */
 export interface CheckTax { payable: number | null; prev: PrevEstimate | null; lawNeeds: number }
 
@@ -67,6 +67,8 @@ export function changeText(x: PlanChange): string {
   if (x.early) return `${x.label} ${eokT(x.early)}은 일찍 ${x.kind === "들어옴" ? "들어왔습니다" : "나갔습니다"}.`;
   return `${x.label} ${eokT(Math.abs(d))}이 ${!x.before ? "새로 잡혔습니다" : !x.after ? "빠졌습니다" : d > 0 ? "늘었습니다" : "줄었습니다"}.`;
 }
+/** 바뀐 일정 여럿을 까닭 칸에: 두 건까지 적고 더 있으면 나머지 건수를 적는다(표마다 따로 자르지 않는다). */
+export const changeWhy = (xs: readonly PlanChange[]): string[] => [...xs.slice(0, 2).map(changeText), ...(xs.length > 2 ? [`그 밖에 ${cnt(xs.length - 2)}건이 더 바뀌었습니다.`] : [])];
 /** 달라진 까닭을 모를 때만 차이 금액을 적는다. */
 export const moved = (now: Won | null, was: Won | null | undefined, than: string): string[] =>
   now == null || was == null ? [] : now === was ? [`${than}${than === "지난달" ? "과" : "와"} 같습니다.`] : [`${than}보다 ${wonT(Math.abs(now - was))} ${now > was ? "늘었습니다" : "줄었습니다"}.`];
@@ -109,7 +111,7 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   const got = sum(moves.filter((x) => x.kind === "들어옴")), paid = sum(moves.filter((x) => x.kind === "나감"));
   const cashWhy = since && (got || paid) ? [`${md(since)} 뒤 ${eokT(got)}이 들어오고 ${eokT(paid)}이 나갔습니다.`] : [];
 
-  const planWhy = (kind: PlanChange["kind"]) => (m.planChanges ?? []).filter((x) => x.kind === kind).slice(0, 2).map(changeText);
+  const planWhy = (kind: PlanChange["kind"]) => changeWhy((m.planChanges ?? []).filter((x) => x.kind === kind));
   const in4 = sumOf(pj.weeks, "in"), out4 = sumOf(pj.weeks, "out");
   const plan = advised(m, (r) => r === "ap" || r === "req"), ar = advised(m, (r) => /^ar(-|$)/.test(r)), later = advised(m, (r) => r.startsWith("flow-"));
   // 잔액 부족은 고른 요청·고친 금액까지 든 지금 숫자(pj)로 판단한다. 처음 모델의 조언(m.advice)은 고르기 전 숫자다.
@@ -151,6 +153,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
   const pg = gapToJudge(m), gaps = gapRows(pg), g = gaps[0], tot = gapTotals(gaps), ended = gapDone(pg), waits = gapWait(pg), left = [ended ? `확인이 끝난 ${cnt(ended)}곳` : "", waits ? `계산서나 팀장 승인을 기다리는 ${cnt(waits)}곳` : ""].filter(Boolean), endedNote = left.length ? [`${left.join("과 ")}은 뺐습니다.`] : [];
   return {
     kind: "month", title: `${month(ym)} 월간 보고`, prev: pm ? `지난달(${month(pm.month)})` : "지난달", ...checksOf(m),
+    drift: (m.drift ?? []).map((d) => `${month(d.month)} 보고를 확정한 뒤 숫자가 바뀌었습니다. ${d.items.map((x) => `${x.label}${josa(x.label, "이", "가")} ${eokT(x.was)}에서 ${eokT(x.now)}으로`).join(", ")} 달라졌습니다.`),
     rows: withHolds([
       row("sales", "매출", "", m.monthSales.sales, pm?.sales, invNeed, [], to("month", "m-sales", big ? `inv-${big.id}` : null)),
       row("gross", "매출총이익", "", gross, pm && pmSga != null ? pm.profit + pmSga : null, costCard, [], to("month", "m-pl", costCard.length ? "cardwait" : null)),
@@ -183,7 +186,7 @@ export function srcText(core: { label: string; at?: string | null }[], fmt: (iso
 }
 
 export function renderCheck(c: ReportCheck, x: CheckExtra): string {
-  const foot = `<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
+  const foot = `${(c.drift ?? []).map((d) => `<p class="ck-src">${say(d)}</p>`).join("")}<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
   if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${sayHtml(`아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.`)}</p></div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul>${foot}</div>`;
   // 현황(넷째 칸 = 확인할 것과 까닭)과 보고서 옆 칸(확인할 줄 아래에만 한 줄)이 같은 줄을 쓴다.
   // 역할(role)은 휴대폰·옆 칸에서 줄을 격자로 바꿔도 읽어 주는 프로그램이 표로 읽게 한다.

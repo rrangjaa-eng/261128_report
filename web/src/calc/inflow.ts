@@ -15,9 +15,11 @@ import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
 import { addDays, daysBetween, weekdayOf, mdSlash as md, mdKo } from "./util";
 import { payDayFrom, payFriday } from "./bizday";
+import { openingGaps, type TradeChain } from "./openingtrade";
 import { linkPlanToJournal, planOrigin, tradeKey, voucherKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 import { howRows } from "./how";
+import { wonT } from "./money";
 
 /** 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤(사용자 업무 규칙). 회수 가정·늦은 거래처·성적표 「넘김」이 모두 이 값 하나(중복 계산 묶음 12). */
 export const AR_DAYS = 60;
@@ -37,25 +39,28 @@ export function prevPayFriday(payDate: string): string {
  * 그 거래처의 장부일 잔액(초기이월 + 분개장)을 같은 거래처 자금계획 줄에 예정일이 늦은 것부터 채워 보고, 잔액이 모자라 못 채운 줄을 끝난 것으로 본다
  * (장부에 줄 돈·받을 돈이 그만큼 남아 있지 않으므로). 초기이월이 없거나 원전표를 못 찾은 줄은 판단하지 않는다(끝나지 않은 것으로 둠).
  */
-/** 장부: 올해 분개장·초기이월, 작년 분개장(원전표가 작년인 자금계획 줄을 잇는 데만 씀).
+/** 장부: 올해 분개장·초기이월, 작년 분개장(원전표가 작년인 자금계획 줄을 잇고, 이월이 넘어왔는지 보는 데 씀), 작년 초 거래처별 잔액(tradeChain).
  *  bookDay·planDay: 장부·자금계획을 받은 날(fromCaptures). 다르면 겹치는 기간을 맞춘다. 모르면 비움. */
-export interface Book { lines: JournalLine[]; openingRows: RawRow[] | null; prevLines?: JournalLine[] | null; bookDay?: string | null; planDay?: string | null }
+export interface Book { lines: JournalLine[]; openingRows: RawRow[] | null; prevLines?: JournalLine[] | null; tradeChain?: TradeChain | null; bookDay?: string | null; planDay?: string | null }
 /** 장부를 자금계획보다 나중에 받았으면 자금계획을 받은 날(그 뒤 장부는 자금계획이 모름), 아니면 null. */
 const planBehind = (b: Book): string | null => (b.bookDay && b.planDay && b.planDay < b.bookDay ? b.planDay : null);
 
 export const settledPlanIds = (plan: PlanItem[], book: Book, asOf: string): Set<string> => planSettlement(plan, book, asOf).done;
-/** done = 끝난 줄, judged = 판정할 수 있었던 줄. judged 에 없는 줄은 「안 끝남」이 아니라 「모름」이다. */
-export interface PlanSettlement { done: Set<string>; judged: Set<string> }
+/** done = 끝난 줄, judged = 판정할 수 있었던 줄. judged 에 없는 줄은 「안 끝남」이 아니라 「모름」이다.
+ *  left = 일부만 받은 입금 줄에 남은 금액(그 거래처 미수가 그만큼만 남음). 지급은 줄이지 않는다(나갈 금액을 작게 보이지 않게). */
+export interface PlanSettlement { done: Set<string>; judged: Set<string>; left: Map<string, number> }
 export function planSettlement(plan: PlanItem[], book: Book, asOf: string): PlanSettlement {
-  const { lines, openingRows, prevLines } = book;
-  const done = new Set<string>(), judged = new Set<string>();
-  if (!openingRows) return { done, judged };
-  const pay = payables(lines, openingRows, asOf);
+  const { lines, openingRows, prevLines, tradeChain } = book;
+  const done = new Set<string>(), judged = new Set<string>(), partly = new Map<string, number>();
+  if (!openingRows) return { done, judged, left: partly };
   const bal = {
-    out: new Map(pay.trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
+    out: new Map(payables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
     in: new Map(receivables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
   };
   const ok: Record<"in" | "out", readonly CodeSet[]> = { out: TRADE_PAYABLES, in: ["receivable"] };
+  // 올해 초 거래처별 잔액을 모르면(초기이월이 거래처별로 안 나뉘었거나 아직 이월 전) 잔액 0은 「끝남」이 아니라 「모름」이다. 입금·지급 같은 규칙.
+  const known = (dir: "in" | "out") => !openingGaps(openingRows, prevLines ?? null, (c) => inAny(c, ok[dir]), tradeChain).size;
+  const sure = { in: known("in"), out: known("out") };
   // 자금계획을 받은 뒤 장부에 들어온 지급·입금 금액. 한 전표에서 여러 건을 따로 냈으면 건별로 보고,
   // 새로 생긴 줄이 같은 전표·거래처에 함께 있으면 순액으로 본다(외상매입금↔미지급금으로 옮긴 전표는 지급이 아님).
   // 그 뒤 새 매입·매출을 같은 금액으로 바로 끝낸 것은 옛 계획 줄을 끝낸 것이 아니라서 뺀다(2026-12-24).
@@ -105,27 +110,30 @@ export function planSettlement(plan: PlanItem[], book: Book, asOf: string): Plan
     }
     for (const p of ps) if (done.has(p.id)) judged.add(p.id);
     let left = bal[dir].get(t) ?? 0;
-    if (left < 0 && pay.unknownOpening) continue;   // 초기이월 중 거래처를 모르는 몫이 있어 이 거래처 잔액을 모른다(미지급만 음수가 나온다)
+    if (!sure[dir]) continue;   // 그대로 둔다(위 paidExact 로 찾은 것만 끝난 것)
     for (const p of ps) judged.add(p.id);
     for (const p of byDate.reverse()) {
       if (done.has(p.id)) continue;
       if (left + 1e-6 >= p.amount) { left -= p.amount; continue; }
+      if (dir === "in" && left > 0.5) { partly.set(p.id, left); left = 0; continue; }
       // 앞날 줄은 확실할 때만 끝난 것으로 본다. 일부만 냈거나 애매하면 남긴다(나갈 금액을 작게 보이지 않게).
       if (p.date > asOf && left > 0) continue;
       done.add(p.id);
     }
   }
-  return { done, judged };
+  return { done, judged, left: partly };
 }
 
 /**
- * 앞날 예상에 쓸 자금계획 줄: 자금계획을 장부보다 먼저 받았으면 그 사이 장부에서 끝난 앞날 줄(예정일이 기준일 뒤)을 뺀다.
+ * 앞날 예상에 쓸 자금계획 줄. 입금은 그 거래처에 남은 미수까지만 센다: 다 받은 앞날 줄은 빼고 일부만 받은 줄은 남은 금액으로 줄인다(4-3, 2026-12-29).
+ * 지급은 자금계획을 장부보다 먼저 받았을 때만 그 사이 장부에서 끝난 앞날 줄(예정일이 기준일 뒤)을 뺀다.
  * 위하고 자금계획은 끝난 줄이 목록에서 없어지므로 나중에 받은 계획이면 볼 것이 없다. 지난 줄은 latePlanOutflows·expectedInflows 가 같은 판정으로 뺀다.
- * done: 받은 계획 전체로 한 번 판정한 끝난 줄(settledPlanIds). 걸러 낸 목록으로 다시 판정하면 한 지급을 두 번 쓰게 되므로 뒤 계산도 이 판정을 함께 쓴다.
+ * s: 받은 계획 전체로 한 번 판정한 것(planSettlement). 걸러 낸 목록으로 다시 판정하면 한 지급을 두 번 쓰게 되므로 뒤 계산도 이 판정을 함께 쓴다.
  */
-export function openPlan(plan: PlanItem[], asOf: string, book: Book, done: Set<string> = settledPlanIds(plan, book, asOf)): PlanItem[] {
-  if (!planBehind(book)) return plan;
-  return plan.filter((p) => p.date <= asOf || !done.has(p.id));
+export function openPlan(plan: PlanItem[], asOf: string, book: Book, s: PlanSettlement = planSettlement(plan, book, asOf)): PlanItem[] {
+  const behind = !!planBehind(book);
+  return plan.filter((p) => p.date <= asOf || !s.done.has(p.id) || (p.direction === "out" && !behind))
+    .map((p) => { const left = s.left.get(p.id); return left == null ? p : { ...p, amount: left, billed: p.amount }; });
 }
 /** 장부와 자금계획을 받은 날이 다르면 알릴 한 줄. 같거나 모르면 null. */
 export function receivedGap(bookDay: string | null, planDay: string | null): string | null {
@@ -162,7 +170,11 @@ export interface InflowMismatch { tradeCode: string; tradeName: string; open: nu
 export interface InflowHabits { byTrade: Map<string, { avgDays: number; maxDays: number; count: number }>; companyDays: number | null }
 const MIN_HABIT = 2;
 
+/** 미수 한 줄(거래처의 i번째 남은 매출)의 이름. inPlan·stale·events 가 이 이름을 쓴다. */
+export const arId = (tradeCode: string, i: number) => `ar:${tradeCode}:${i}`;
 export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string; done?: Set<string>; habits?: InflowHabits }): {
+  /** 미수 → 자금계획에 잡힌 입금 예정일. 그 미수를 다 받는 계획이 아직 안 지난 날로 있을 때만. */
+  planned: Map<string, string>;
   events: ExpectedIn[]; inPlan: { id: string; planId: string }[]; notInPlan: string[]; mismatch: InflowMismatch[];
   ambiguous: { planId: string; ids: string[] }[];
   /** 날짜를 짐작한(자금계획에 없는) 미수 금액 합. */
@@ -193,7 +205,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
   // 장부에서 이미 들어온 것으로 확인되는 지난 입금은 다시 세지 않는다(done = 받은 계획 전체로 한 번 판정한 끝난 줄).
   for (const { p } of planIn) if (p.date <= asOf && !inp.done?.has(p.id)) {
     events.push({ id: `late:${p.id}`, date: fri, direction: "in", amount: p.amount, source: "plan", label: `${p.label} (예정일 지남)`, client: p.tradeName || p.itemName, lateFrom: p.date, cat: "예정일 지난 자금계획",
-      how: howRows(["금액", p.amount, "자금계획 그대로"], ["넣은 까닭", `입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 들어온 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]) });
+      how: howRows(["금액", p.amount, p.billed ? `자금계획 ${wonT(p.billed)} 가운데 아직 안 들어온 미수` : "자금계획 그대로"], ["넣은 까닭", `입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 들어온 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]) });
   }
 
   type Open = { t: Receivables["trades"][number]; key: string; id: string; date: string; amount: number };
@@ -202,7 +214,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     t.open.forEach((o, i) => {
       if (o.amount <= 0) return;
       if (!o.date) { undated.push({ tradeName: t.tradeName, amount: o.amount }); return; }
-      opens.push({ t, key: tradeKey(t.tradeCode), id: `ar:${t.tradeCode}:${i}`, date: o.date, amount: o.amount });
+      opens.push({ t, key: tradeKey(t.tradeCode), id: arId(t.tradeCode, i), date: o.date, amount: o.amount });
     });
   }
   const done = new Set<string>();
@@ -218,6 +230,20 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     const cands = opens.filter((o) => !done.has(o.id) && o.key === x.key && o.amount === x.p.amount);
     if (cands.length === 1) take(cands[0]!, x);
     else if (cands.length > 1) { used.add(x.p.id); cands.forEach((o) => done.add(o.id)); ambiguous.push({ planId: x.p.id, ids: cands.map((o) => o.id) }); }
+  }
+
+  // 짝이 정해진 미수는 그 계획의 날, 나머지는 거래처마다 남은 계획(예정일 순)으로 이른 미수부터 채운다(나눠 받기·한 번에 받기).
+  const planned = new Map<string, string>(), dateOf = new Map(planIn.map((x) => [x.p.id, x.p.date])), paired = new Set(inPlan.map((x) => x.planId));
+  for (const x of inPlan) if (dateOf.get(x.planId)! >= asOf) planned.set(x.id, dateOf.get(x.planId)!);
+  const spare = new Map<string, { date: string; left: number }[]>();
+  for (const x of planIn) if (x.key && !paired.has(x.p.id) && !inp.done?.has(x.p.id)) (spare.get(x.key) ?? spare.set(x.key, []).get(x.key)!).push({ date: x.p.date, left: x.p.amount });
+  for (const ps of spare.values()) ps.sort((a, b) => a.date.localeCompare(b.date));
+  const matched = new Set(inPlan.map((x) => x.id));
+  for (const o of opens) {
+    const ps = matched.has(o.id) ? undefined : spare.get(o.key);
+    let need = o.amount, first = "", last = "";
+    while (ps?.length && need > 0.5) { const p = ps[0]!, use = Math.min(p.left, need); first ||= p.date; last = p.date; need -= use; p.left -= use; if (p.left <= 0.5) ps.shift(); }
+    if (last && need <= 0.5 && first >= asOf) planned.set(o.id, last);
   }
 
   const byTrade = new Map<string, InflowMismatch>();
@@ -242,5 +268,5 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     events.push(ev);
   }
   const assumedTotal = events.filter((e) => e.source === "receivable").reduce((a, e) => a + e.amount, 0);
-  return { events, inPlan, notInPlan, mismatch, ambiguous, assumedTotal, undated, stale };
+  return { planned, events, inPlan, notInPlan, mismatch, ambiguous, assumedTotal, undated, stale };
 }

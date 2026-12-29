@@ -3,13 +3,13 @@
 // - 열쇠는 장부일(asOf). 같은 날 다시 모으면 그날 줄을 새 것으로 바꾼다.
 // - 실제 잔액은 장부 잔액 그대로(모델의 opening). 여기서 장부 값을 고치거나 보정하지 않는다.
 // - 원인 나누기는 그때 자금계획과 지금 자금계획을 거래처코드(없으면 자금항목 코드)로 견준 추정이다. 이름으로 맞추지 않는다.
-import type { PlanFlow } from "../report/model";
+import type { PlanFlow, SettledFlow } from "../report/model";
 import { isoAddDays as addDays } from "./util";
 
 export const FCLOG = "forecastLog";
 const KEEP_DAYS = 400;      // 기록은 400일치
 const PLAN_DAYS = 40;       // 자금계획 줄은 최근 40일치만(원인 나누기는 4주 전 예상까지만 봄)
-const NEAR = 3;             // 「N일 전」 기록이 없으면 그보다 최대 3일 더 앞선 기록을 쓴다(주말·수집 안 한 날)
+const NEAR = 3;             // 「N일 전」 기록이 없으면 앞뒤 3일 안에서 가장 가까운 기록을 쓴다(주말·수집 안 한 날). 4주 예상은 28일치라 더 앞 기록에는 그날이 없다.
 
 export interface FcSnap {
   asOf: string;                       // 장부일
@@ -37,11 +37,13 @@ export function addSnap(log: FcLog, snap: FcSnap): FcLog {
 export const sameSnap = (a: FcSnap | undefined, b: FcSnap) =>
   !!a && a.opening === b.opening && JSON.stringify(a.fc) === JSON.stringify(b.fc) && JSON.stringify(a.plan ?? []) === JSON.stringify(b.plan ?? []);
 
-/** target 날의 잔액을 days일 전(없으면 최대 NEAR일 더 앞)에 얼마로 예상했나. */
+/** target 날의 잔액을 days일 전(없으면 앞뒤 NEAR일 안에서 가장 가까운 날, 같은 거리면 더 앞)에 얼마로 예상했나. */
 function madeBefore(log: FcLog, target: string, days: number): FcSnap | null {
   for (let i = 0; i <= NEAR; i++) {
-    const s = log[addDays(target, -(days + i))];
-    if (s && s.fc[target] != null) return s;
+    for (const back of i ? [days + i, days - i] : [days]) {
+      const s = log[addDays(target, -back)];
+      if (s && s.fc[target] != null) return s;
+    }
   }
   return null;
 }
@@ -127,4 +129,23 @@ export function causes(snap: FcSnap, curPlan: PlanFlow[], asOf: string, diff: nu
     { label: "출금 일정이 뒤로 밀림", amount: lateOut, how: `그때 자금계획에서 ${span}에 나가기로 했던 금액 중, 지금 자금계획에서 ${asOf} 뒤로 옮겨진 금액(거래처코드별로 견줌)` },
     { label: "그 밖(계획에 없던 입출금·금액 차이)", amount: diff - (-lateIn + lateOut), how: "실제 − 예상에서 위 두 줄을 뺀 나머지" },
   ];
+}
+
+/** 거래처 하나의 그때 계획과 실제. effect = 잔액에 준 영향(입금은 실제 − 계획, 출금은 계획 − 실제). */
+export interface TradeMiss { label: string; kind: PlanFlow["kind"]; planned: number; actual: number; effect: number }
+/** 예상이 빗나간 까닭을 거래처별로: 예상한 다음 날부터 견주는 날(on)까지 그때 자금계획과 장부로 실제 들고 난 것을 거래처코드로 견줘 큰 것부터.
+ *  거래처코드가 없는 것(급여·세금 등)과 계획이 아닌 예상 금액은 rest 에 모은다. 줄의 effect 합 + rest = diff. */
+export function byTrade(snap: FcSnap, settled: readonly SettledFlow[], on: string, diff: number, top = 7): { rows: TradeMiss[]; more: number; rest: number } | null {
+  if (!snap.plan) return null;
+  const m = new Map<string, TradeMiss>();
+  const add = (x: { key: string; date: string; kind: PlanFlow["kind"]; label?: string; amount: number }, side: "planned" | "actual") => {
+    if (!x.key.startsWith("t:") || x.date <= snap.asOf || x.date > on) return;
+    const k = `${x.kind}|${x.key}`, r = m.get(k) ?? { label: x.label ?? "", kind: x.kind, planned: 0, actual: 0, effect: 0 };
+    r[side] += x.amount; r.effect = x.kind === "들어옴" ? r.actual - r.planned : r.planned - r.actual;
+    m.set(k, r);
+  };
+  for (const x of snap.plan) add(x, "planned");
+  for (const x of settled) add(x, "actual");
+  const all = [...m.values()].filter((r) => r.effect).sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect)), rows = all.slice(0, top);
+  return { rows, more: all.length - rows.length, rest: diff - rows.reduce((n, r) => n + r.effect, 0) };
 }

@@ -19,6 +19,10 @@ describe("나뉜 출금 계획의 고치기 열쇠", () => {
     expect(planEditKeys([K("A", "20270115", 70), K("A", "20270108", 30)]).map((x) => x.key)).toEqual(["plan:A|20270115|70", "plan:A|20270108|30"]);
     expect(planEditKeys([K("A", "20270108", 30), K("A", "20270108", 70)]).every((x) => x.alt === null)).toBe(true);   // 옛 열쇠로 모든 줄을 바꾸지 않음
   });
+  it("남은 미수까지 줄인 입금 줄도 원래 금액의 열쇠를 쓴다(일부가 들어와도 고친 값이 남는다)", () => {
+    const rows = (amount: number, billed?: number) => planEditKeys([{ ...K("A", "20270108", amount), billed }, K("A", "20270115", 70)]);
+    expect(rows(20, 30)).toEqual(rows(30));
+  });
   it("다른 주에 나뉜 같은 원전표는 주마다 다른 열쇠", () => {
     const w1 = planEditKeys([K("A", "20270108", 30)]), w2 = planEditKeys([K("A", "20270115", 70)]);
     expect(w1[0]!.alt).not.toBe(w2[0]!.alt);

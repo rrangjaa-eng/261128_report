@@ -72,12 +72,16 @@ function netByTrade(lines: readonly JournalLine[], keep: (code: string) => boole
 /** 작년 잔액이 올해 초기이월로 넘어왔나: 거래처별 이월이 있거나, 작년 증감이 거래처마다 0이라 넘어올 것이 없다. 작년에 남은 것이 있는데 이월이 비었으면 아직 이월 전이다(위하고는 1월에 한동안 그렇다). */
 export const carriedOver = (openTrades: number, prevNets: Iterable<number>): boolean => openTrades > 0 || [...prevNets].every((v) => Math.abs(v) <= 0.5);
 
-/** 올해 초 거래처별 잔액을 믿을 수 없는 계정: 모르는 몫이 있거나 아직 이월 전. 계정마다 따로 본다. */
-export function openingGaps(rows: readonly RawRow[], prevLines: readonly JournalLine[] | null, keep: (code: string) => boolean): Set<string> {
+/** 올해 초 거래처별 잔액을 믿을 수 없는 계정: 모르는 몫이 있거나 아직 이월 전. 계정마다 따로 본다.
+ *  chain: 작년 초 거래처별 잔액. 주면 작년 증감에 더해, 작년에 다 갚아 0원으로 넘어온 계정을 아직 이월 전으로 보지 않는다. */
+export function openingGaps(rows: readonly RawRow[], prevLines: readonly JournalLine[] | null, keep: (code: string) => boolean, chain?: TradeChain | null): Set<string> {
   const out = new Set(openingTradeBalances(rows, keep).unsure.keys());
-  for (const [acct, m] of netByTrade(prevLines ?? [], keep)) {
+  const start = new Map([...(prevLines && chain ? chain.start : [])].filter(([acct]) => keep(acct)));
+  for (const [acct, m] of netByTrade(prevLines ?? [], keep, start)) {
     if (!carriedOver(openingTradeBalances(rows, (c) => c === acct).byTrade.size, [...m.values()].map((x) => x.v))) out.add(acct);
   }
+  // 작년 초 잔액이 있는데 거래처별로 모르는 계정: 작년 증감이 없었어도 넘어온 잔액이 있어야 한다. 이월이 비었으면 모르는 것이다.
+  if (prevLines && chain && chain.unknown !== "all") for (const acct of chain.unknown) if (keep(acct) && !openingTradeBalances(rows, (c) => c === acct).byTrade.size) out.add(acct);
   return out;
 }
 

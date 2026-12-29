@@ -3,6 +3,8 @@ import { howText } from "./how";
 import { expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, settledPlanIds, type Book } from "./inflow";
 import { parsePlan, forecastWeeks } from "./cashflow";
 import { receivables } from "./receivables";
+import { linkPlanToJournal } from "./keys";
+import { tradeChainOf } from "./openingtrade";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -91,6 +93,21 @@ describe("원전표 없는 자금계획 입금: 같은 거래처·금액 미수�
   });
 });
 
+// 검토 지적(2026-12-29): 첫 화면의 「60일 넘은 미수」도 예상 입금과 같은 짝으로 본다.
+describe("미수마다 자금계획에 잡힌 입금 예정일(planned)", () => {
+  const ar5 = receivables([L("20260901", "1", "10800", 1_000, 0, "7", "가"), L("20260910", "2", "10800", 500, 0, "7", "가")], [], "20261130");
+  const of = (rows: [string, string][]) => { const r = expectedInflows({ plan: parsePlan(rows.map(([date, mn_fplan]) => ({ date, yn_inout: "입금", nm_trade: "가", cd_trade: "7", mn_fplan }))).items, receivables: ar5, asOf: "20261130" }); return ["ar:7:0", "ar:7:1"].map((id) => r.planned.get(id) ?? null); };
+  it("금액이 꼭 같은 계획, 나눠 받는 계획, 여러 건을 한 번에 받는 계획", () => {
+    expect(of([["20261210", "1000"]])).toEqual(["20261210", null]);
+    expect(of([["20261210", "600"], ["20261224", "400"]])).toEqual(["20261224", null]);
+    expect(of([["20261218", "1500"]])).toEqual(["20261218", "20261218"]);
+  });
+  it("계획이 모자라거나 예정일이 지났으면 잡힌 것이 아니다", () => {
+    expect(of([["20261210", "600"]])).toEqual([null, null]);
+    expect(of([["20261120", "1000"]])).toEqual([null, null]);
+  });
+});
+
 describe("latePlanOutflows (예정일 지난 자금계획 지급 → 이번 주 예상 출금)", () => {
   const p = parsePlan([
     { date: "20261125", yn_inout: "지급", nm_trade: "바", mn_fplan: "9" },    // 지남
@@ -142,6 +159,58 @@ describe("이미 끝난 자금계획 줄은 다시 세지 않음(원전표 + 거
     const ar2 = receivables(J, [], "20261130");
     expect(expectedInflows({ plan: P, receivables: ar2, asOf: "20261130" }).events.map((e) => e.amount)).toEqual([3_300]);
     expect(expectedInflows({ plan: P, receivables: ar2, asOf: "20261130", done: settledPlanIds(P, { lines: J, openingRows: [] }, "20261130") }).events).toEqual([]);
+  });
+  // 4-3(2026-12-29 전수 조사): 계산서 금액을 일부만 받으면 자금계획 줄은 전액으로 남아 있어도 남은 미수까지만 들어올 것으로 본다.
+  describe("일부만 받은 입금 예정", () => {
+    const rows = (d: string) => parsePlan([{ date: d, yn_inout: "입금", cd_trade: "7", nm_trade: "칠", mn_fplan: "3,300", rmk_fplan: `매출 - 0000000007-2026100501-[입금예정일:${d}]-` }]).items;
+    const half = [L("20261005", "4", "10800", 3_300, 0, "7", "칠"), L("20261112", "5", "10800", 0, 1_300, "7", "칠")];
+    const same = { lines: half, openingRows: [], bookDay: "20261130", planDay: "20261130" };
+    it("앞날 줄도 지난 줄도 남은 미수 2,000 만 센다(같은 날 받은 자료여도)", () => {
+      const next = openPlan(rows("20261210"), "20261130", same);
+      expect(next.map((p) => [p.amount, p.billed])).toEqual([[2_000, 3_300]]);
+      expect(linkPlanToJournal(next, half)[0]!.status).toBe("하나");   // 줄인 뒤에도 원전표를 찾는다
+      const late = openPlan(rows("20261120"), "20261130", same), ar2 = receivables(half, [], "20261130");
+      const r = expectedInflows({ plan: late, receivables: ar2, asOf: "20261130", done: planSettlement(rows("20261120"), same, "20261130").done });
+      expect(r.events.map((e) => e.amount)).toEqual([2_000]);
+      expect([r.mismatch, r.notInPlan]).toEqual([[], []]);
+    });
+    it("다 받은 줄은 앞날 줄이어도 뺀다, 초기이월을 모르면 그대로 둔다", () => {
+      const all = [half[0]!, L("20261112", "5", "10800", 0, 3_300, "7", "칠")];
+      expect(openPlan(rows("20261210"), "20261130", { ...same, lines: all })).toEqual([]);
+      expect(openPlan(rows("20261210"), "20261130", { ...same, openingRows: null })[0]!.amount).toBe(3_300);
+    });
+    // 검토 지적(2026-12-29): 올해 초 거래처별 잔액을 모르면 「받을 것이 0」이 아니라 「모름」이다.
+    it("초기이월이 거래처별로 안 나뉘었거나 아직 이월 전이면 입금 예정을 그대로 둔다", () => {
+      const p = parsePlan([{ date: "20270120", yn_inout: "입금", cd_trade: "7", nm_trade: "칠", mn_fplan: "3,300", rmk_fplan: "매출 - 0000000007-2026120501-[입금예정일:2027.01.20]-" }]).items;
+      const prevLines = [L("20261205", "4", "10800", 3_300, 0, "7", "칠")], b = { lines: [] as JournalLine[], prevLines, bookDay: "20270105", planDay: "20270105" };
+      const row = (cd_trade: string) => [{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 3_300, cd_trade, nm_trade: "" }];
+      for (const openingRows of [[], row(""), row("7")]) expect(openPlan(p, "20270105", { ...b, openingRows }).map((x) => x.amount), JSON.stringify(openingRows)).toEqual([3_300]);
+      expect([...planSettlement(p, { ...b, openingRows: [] }, "20270105").judged]).toEqual([]);
+    });
+    it("지급도 이월 전이면 잔액 0을 낸 것으로 보지 않는다", () => {
+      const p = parsePlan([{ date: "20270104", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2026122001-[지급예정일:2027.01.04]-" }]).items;
+      expect([...settledPlanIds(p, { lines: [], openingRows: [], prevLines: [L("20261220", "3", "25300", 0, 2_200, "8", "팔")] }, "20270105")]).toEqual([]);
+    });
+    // 재검토 지적(2026-12-29): 작년에 다 갚아 이월이 0원인 계정이 있으면 그 방향의 끝남 판정이 한 해 내내 꺼졌다.
+    it("작년 초 잔액을 작년에 다 갚아 0원으로 넘어온 계정은 이월 전이 아니다(작년 초 잔액을 알 때)", () => {
+      const p = parsePlan([{ date: "20270304", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2027020101-[지급예정일:2027.03.04]-" }]).items;
+      const lines = [L("20270201", "1", "25300", 0, 2_200, "8", "팔"), L("20270228", "2", "25300", 2_200, 0, "8", "팔")], prevLines = [L("20260301", "3", "25100", 5_000, 0, "9", "구")];
+      const chain = tradeChainOf({ rows: [{ cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 5_000 }], trades: new Map([["25100", [{ cd_trade: "9", nm_trade: "구", mn_tr: 5_000 }]]]) }, false);
+      const openingRows = [{ cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 0 }], done = (tradeChain?: typeof chain) => [...settledPlanIds(p, { lines, openingRows, prevLines, tradeChain }, "20270310")];
+      expect(done(chain)).toEqual([p[0]!.id]);
+      expect(done(), "작년 초 잔액을 모르면 그대로 모름").toEqual([]);
+      // 작년에 덜 갚았는데 이월이 비었으면 작년 초 잔액을 알아도 아직 이월 전이다.
+      expect([...settledPlanIds(p, { lines, openingRows, prevLines: [L("20260301", "3", "25100", 4_000, 0, "9", "구")], tradeChain: chain }, "20270310")]).toEqual([]);
+      // 작년 초 잔액이 있는데 거래처별로 모르고 작년 전표도 없으면, 넘어왔어야 할 잔액을 모르는 것이다.
+      const blind = tradeChainOf({ rows: [{ cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 5_000 }], trades: null }, false);
+      expect([...blind.unknown]).toEqual(["25100"]);
+      expect([...settledPlanIds(p, { lines, openingRows, prevLines: [], tradeChain: blind }, "20270310")]).toEqual([]);
+    });
+    it("지급은 일부만 냈어도 그대로 둔다(출금 예정을 작게 보이지 않게)", () => {
+      const p = parsePlan([{ date: "20261210", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2026102001-[지급예정일:2026.12.10]-" }]).items;
+      const lines = [L("20261020", "3", "25300", 0, 2_200, "8", "팔"), L("20261110", "9", "25300", 1_000, 0, "8", "팔")];
+      expect(openPlan(p, "20261130", { ...same, lines })[0]!.amount).toBe(2_200);
+    });
   });
   it("같은 거래처에 작년 잔액이 남아 있으면 끝났다고 보지 않음", () => {
     const r = late(P, "20261130", { lines: J, openingRows: [{ cd_acctit: "25300", cd_trade: "9", nm_trade: "구", mn_amt: 1_100 }] });
@@ -239,8 +308,8 @@ describe("자금계획이 장부보다 먼저 받은 것일 때", () => {
   it("앞날 예정 줄도 그 사이 장부에서 끝났으면 뺌, 안 끝난 줄은 그대로", () => {
     expect(openPlan(P, "20261224", book).map((p) => p.id)).toEqual(["plan:0", "plan:2"]);
   });
-  it("같은 날이거나 자금계획이 더 늦으면, 또는 받은 날을 모르면 그대로", () => {
-    for (const o of [{ planDay: "20261224" }, { planDay: "20261225" }, { planDay: null }, { bookDay: null }]) expect(openPlan(P, "20261224", { ...book, ...o })).toBe(P);
+  it("같은 날이거나 자금계획이 더 늦으면, 또는 받은 날을 모르면 지급은 그대로 두고 장부에서 다 받은 입금만 뺀다", () => {
+    for (const o of [{ planDay: "20261224" }, { planDay: "20261225" }, { planDay: null }, { bookDay: null }]) expect(openPlan(P, "20261224", { ...book, ...o }).map((p) => p.id)).toEqual(["plan:0", "plan:2"]);
   });
   // 리뷰(2026-12-24): 확실히 끝난 줄만 뺀다. 애매하면 계획 줄을 그대로 둔다(나갈 금액을 작게 보이지 않게).
   const ids = (lines: JournalLine[]) => openPlan(P, "20261224", { ...book, lines }).map((p) => p.id);

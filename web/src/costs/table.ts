@@ -3,7 +3,7 @@
 // 숫자는 장부(분개장) 값 그대로: 계정마다 차변 − 대변. 다른 자료로 보정하지 않는다.
 // 계정 판단은 계정코드로만(accounts.ts). 세목(64301 등)은 앞 세 자리 묶음(64300) 아래 「세부」 줄이 된다.
 // 부서는 분개장 부서 코드(nm_dept 맨 앞 대괄호)로만 거른다.
-import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection, parentCode, isYearEndCost } from "../calc/accounts";
+import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection, parentCode, isYearEndCost, rowNames } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
@@ -122,13 +122,10 @@ export function buildCostTable(lines: JournalLine[], o: BuildOpt): CostTable {
 export const hasSubs = (p: CostParent) => p.subs.length > 1 || (p.subs.length === 1 && p.subs[0]!.code !== p.code);
 
 /** 묶음 제목 없이 계정을 한 줄씩 늘어놓을 때의 이름: 같은 이름 계정이 있으면 구분을 붙이고(행사진행비 64300 원가·85200 판관비),
- *  구분까지 같으면 계정 코드를 붙인다. 대표 보고 계정별 비용·경영 살핌 아낄 곳이 같이 쓴다. */
+ *  구분까지 같으면 계정 코드를 붙인다(이름 짓기는 calc/accounts rowNames 한 곳). 대표 보고 계정별 비용·경영 살핌 아낄 곳이 같이 쓴다. */
 function listNames(parents: readonly CostParent[]): (p: CostParent) => string {
-  const secOf = (p: CostParent) => plSection(p.code) ?? GROUP_LABEL[p.group];
-  const count = (k: (p: CostParent) => string) => { const m = new Map<string, number>(); for (const p of parents) m.set(k(p), (m.get(k(p)) ?? 0) + 1); return m; };
-  const byName = count((p) => p.name), bySec = count((p) => `${p.name}|${secOf(p)}`);
-  return (p) => byName.get(p.name)! < 2 ? p.name
-    : bySec.get(`${p.name}|${secOf(p)}`)! < 2 ? `${p.name}(${secOf(p)})` : `${p.name}(${secOf(p)} ${p.code})`;
+  const names = rowNames(parents.map((p) => ({ code: p.code, name: p.name, sec: plSection(p.code) ?? GROUP_LABEL[p.group] }))), at = new Map(parents.map((p, k) => [p, names[k]!]));
+  return (p) => at.get(p)!;
 }
 
 /** 대표 보고 「비용 계정별」: 같은 비용표를 계정과목(묶음) 한 줄씩, 그 달(ym)·누계, 누계 많은 순. 세목은 세목이 있는 묶음만(세목 없이 묶음 코드에 바로 적힌 것은 맨 끝). */

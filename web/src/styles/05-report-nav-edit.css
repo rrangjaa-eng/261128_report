@@ -17,6 +17,7 @@
 
 /* 대표 보고 고치기(2026-11-30): [고치기]를 누르면 고칠 수 있는 줄에 점선, 누르면 입력 창. 고친 칸은 "고침"(화면에만). */
 .report-edit-tip { margin: 0 0 10px; }
+.report-fc { overflow-x: auto; }   /* 휴대폰: 정확도 표가 넓으면 그 안에서만 옆으로 밀린다 */
 .report-doc.editing tr[data-edit] { outline: 1px dashed #1f2731; outline-offset: -2px; cursor: pointer; }
 .report-doc.editing tr[data-edit]:hover td { background: #eef1f4; }
 /* 묶은 출금(같은 자금항목 3건 이상): 보기·인쇄는 묶음 줄, 고치기 때는 묶음 줄(이름·내용 고침) 밑에 건별 줄(2026-12-03). */
@@ -40,6 +41,9 @@
 .ed-field input:not([type="checkbox"]), .ed-field select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 10px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
 .ed-field input[type="file"] { padding: 6px 10px; }
 .ed-field .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+.ed-past { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ed-past .sub { flex-basis: 100%; }
+.ed-past .tool-btn { max-width: 100%; white-space: normal; text-align: left; height: auto; padding-block: 8px; }
 .ed-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .ed-btns .primary { background: #1f2731; color: #fff; border-color: #1f2731; }
 .ed-btns button[value="cancel"] { margin-left: auto; }

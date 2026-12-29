@@ -69,7 +69,7 @@ export function planRefOf(rmk: unknown, cdTrade: unknown): string | null {
 export const originKeyOfRef = (ref: string): string => { const [code = "", rest = ""] = ref.split("-"); return `${tradeKey(code)}-${rest}`; };
 
 /** 자금계획 줄을 이을 때 필요한 칸만. cashflow.ts PlanItem 과 원문 줄 모두에서 만들 수 있다. */
-export interface PlanKeyRow { id: string; direction: "in" | "out"; amount: number; tradeCode: string; remark: string }
+export interface PlanKeyRow { id: string; direction: "in" | "out"; amount: number; /** 남은 미수까지 줄인 입금 줄의 계산서 금액(inflow.ts openPlan). */ billed?: number; tradeCode: string; remark: string }
 
 // 원전표가 되는 분개장 줄: 입금 = 받을 돈이 생긴 줄(외상매출금·받을어음·미수금 차변),
 // 지급 = 줄 돈이 생긴 줄(외상매입금·지급어음·미지급금·예수금·부가세예수금·미지급세금·미지급비용 대변).
@@ -153,7 +153,7 @@ export function linkPlanToJournal(plan: PlanKeyRow[], lines: JournalLine[], prev
     const o = planOrigin(p.remark, p.tradeCode);
     if (!o.ok) return { planId: p.id, status: "원전표 없음", originDate: null, vouchers: [], lines: [], account: null, reason: o.reason };
     const same = idx.get(`${p.direction}|${o.date}|${tradeKey(p.tradeCode)}`) ?? [];
-    const hit = same.filter((l) => (p.direction === "in" ? l.debit : l.credit) === p.amount);
+    const hit = same.filter((l) => (p.direction === "in" ? l.debit : l.credit) === (p.billed ?? p.amount));
     const vs = (ls: JournalLine[]) => [...new Set(ls.map(voucherKey))].sort();
     if (hit.length) {
       const v = vs(hit);

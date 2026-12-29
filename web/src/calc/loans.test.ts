@@ -96,6 +96,18 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
     const ls = [repay777("20260910", 100), repay777("20261010", 100), repay777("20261110", 100), repay777("20261115", 3_000)];
     expect(installments(loanBooks({ lines: ls, openingRows: open777, loanRows: [], asOf: "20261130" }).loans, [], "20261130", "20270131")).toEqual([]);
   });
+  // 재검토 지적(2026-12-29)과 같은 원인: 말일이 쉬는 날이라 다음 달 첫 영업일로 밀린 상환은 앞 달 것이다.
+  describe("말일이 쉬는 날이라 밀린 상환", () => {
+    const winter = ["20261031", "20261130", "20261231"].map((d) => repay777(d, 100)), at = (days: string[], asOf: string, plan: PlanItem[] = []) =>
+      installments(loanBooks({ lines: [...winter, ...days.map((d) => repay777(d, 100))], openingRows: open777, loanRows: [], asOf }).loans, plan, asOf, "20270430").flatMap((x) => x.events.map((e) => e.date));
+    it("밀린 날이 아직 안 왔으면 앞 달 상환이 남아 있다", () => expect(at([], "20270131")).toEqual(["20270201", "20270228", "20270331", "20270430"]));
+    it("두 달 연속 밀려도 매달 이어진 상환으로 본다", () => {
+      expect(at(["20270201"], "20270210")).toEqual(["20270228", "20270331", "20270430"]);
+      expect(at(["20270201", "20270302"], "20270310")).toEqual(["20270331", "20270430"]);
+    });
+    it("밀린 날에 잡힌 자금계획은 앞 달 상환이다", () =>
+      expect(at([], "20270110", [{ id: "p", date: "20270201", direction: "out", amount: 100, source: "plan", label: "", tradeCode: "777" } as unknown as PlanItem])).toEqual(["20270228", "20270331", "20270430"]));
+  });
   it("만기 뒤: 연장으로 보는 차입금은 매달 상환이 이어지고, 상환 예정이면 만기일까지만", () => {
     const at = (state: "상환" | "완료") => installments(r.loans.map((b) => (b.key === "679" ? { ...b, due: "20270131", dueState: state } : b)), [], "20261130", "20270331")[0]!.events.map((e) => e.date.slice(0, 6));
     expect(at("완료")).toEqual(["202612", "202701", "202702", "202703"]);

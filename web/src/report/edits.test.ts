@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
-import { applyEdits, editStatus, liveEdits, mergeEdits, readEdits, setRow, editId, paygKey } from "./edits";
+import { applyEdits, editStatus, pastTexts, liveEdits, mergeEdits, readEdits, setRow, editId, paygKey } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
 import { editsBox } from "./editsBox";
 import { editForm, formValues, wonFieldBad } from "./reportPage";
@@ -175,6 +175,24 @@ describe("대표 보고 고친 값", () => {
     expect(v).toEqual({ project: "", what: "x", amount: 1_234_000, drop: false });
     expect(editForm(m, {}, "pay", "없는 열쇠")).toBeNull();
   });
+  it("출금 내용 칸 아래에 같은 거래처·자금항목에 지난번 적은 글을 최근 것부터 보인다(지금 적힌 글·다른 거래처는 빼고, 같은 글은 한 번)", () => {
+    const m = model(), at = (d: string) => `2026-${d}T00:00:00Z`;
+    const ed = (kind: "pay" | "payg", key: string, value: string, d: string, field = "what") => ({ [`${kind}|${key}|${field}`]: { kind, key, field, value, orig: "", at: at(d) } });
+    const e = readEdits({ ...ed("pay", "plan:100-2026100101", "10월 임차료", "10-02"), ...ed("pay", "plan:0000000100-2026110101", "11월 <임차료>", "11-02"), ...ed("pay", "plan:0000000100-2026110102", "10월 임차료", "09-02"),
+      ...ed("pay", "plan:0000000109-2026110101", "남의 글", "11-03"), ...ed("payg", "501@2026-11-06", "정기 지급", "11-04"), ...ed("payg", "501@2026-11-06", "인건비", "11-04", "name") });
+    const key = m.payouts[0]!.key!;
+    expect(pastTexts(e, "pay", key, "what")).toEqual(["11월 <임차료>", "10월 임차료"]);
+    expect(pastTexts(e, "payg", "501@2026-12-04", "what")).toEqual(["정기 지급"]);
+    expect(pastTexts(e, "payg", "501@2026-12-04", "name")).toEqual(["인건비"]);
+    expect(pastTexts(e, "pay", "plan:열쇠모름", "what")).toEqual([]);
+    const html = editForm(m, e, "pay", key)!;
+    expect(html).toContain("지난번 적은 글");
+    expect(html).toContain('data-ed-past="11월 &lt;임차료&gt;"');
+    expect(html).not.toContain("남의 글");
+    const now2 = editForm(m, setRow(m, e, "pay", key, { what: "10월 임차료" }, now), "pay", key)!;
+    expect(now2).not.toContain('data-ed-past="10월 임차료"');
+    expect(editForm(m, {}, "pay", key)).not.toContain("지난번 적은 글");
+  });
   it("금액 칸은 금액 읽기 한 규칙: 괄호는 음수, 쉼표 어긋난 글은 저장 전에 막는다(숫자만 골라 읽지 않음)", () => {
     const g = (amount: string) => (n: string) => ({ project: "", what: "x", amount } as Record<string, string>)[n] ?? null;
     expect(formValues("pay", g("(1,000)"), () => false).amount).toBe(-1000);
@@ -237,6 +255,7 @@ describe("월간 보고 올해 비용", () => {
     const t = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     const h = t(renderCeoMonth(m, { added: new Set() }));
     // 기획1팀: 총이익 = 10억 − 6억 − 2,000만 = 3억 8,000만, 판관비 = 1억 5,000만 − 1억 − 2,000만 = 3,000만, 영업이익 2억 5,000만, 1인당 = 2억 5,000만 ÷ 2.5 = 1억, 급여 대비 2.5배
+    expect(h).toContain("구분 매출 팀 총이익 이익률");   // 손익 표의 매출총이익(매출 − 원가)과 셈이 달라 이름도 다르다(2026-12-29 문제 분석 5-5)
     expect(h).toMatch(/기획1팀 10억 3억 8,000만 38\.0% 1억 3,000만 2억 5,000만 2\.5명 1억 2\.5배/);
     expect(h).toMatch(/기획본부 자체 비용 6,000만 1,000만 −7,000만 1\.0명/);
     // 본부 합계: 영업이익 2억 5,000만 + 4,000만 − 7,000만 = 2억 2,000만, 인원 5.5
