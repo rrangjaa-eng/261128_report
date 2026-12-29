@@ -120,6 +120,15 @@ describe("현금흐름 풀이", () => {
     expect(h.verdict).not.toContain("현금 회수가");
     expect(h.verdict).toContain(NO_BALANCE);
   });
+  it("현금 창출이 미흡하면 유동성을 몰라도 경고 신호가 없다고 하지 않는다", () => {
+    const low = { ...cf, Y: { ...cf.Y, op: cf.Y.rec.profit / 2 } };
+    for (const h of [health(low, null), health({ ...low, end: null })]) {
+      expect(h.rows[1]!.a).toContain("미흡");
+      expect(h.verdict).toContain("현금 회수가");
+      expect(h.verdict).toContain("유동성은");
+      expect(h.verdict).not.toContain("경고 신호가 없습니다");
+    }
+  });
   it("세 칸 부호로 상태를 판정한다", () => {
     const d = diagnose(cf);
     expect(d.signs).toEqual(["+", "-", "+"]);

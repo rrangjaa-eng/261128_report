@@ -17,7 +17,7 @@ import { DIV_QUESTIONS } from "./divadvice";
 import { renderCredit } from "./creditview";
 import type { LawModel, LawRow } from "./lawview";
 import { creditAsk } from "./creditlaw";
-import { renderLaw } from "./lawview";
+import { lawStatus, renderLaw } from "./lawview";
 import { compareHtml, opsHtml, remainHow, remainHtml } from "./remainview";
 import type { EstimateLog } from "./remaining";
 import { rule, ruleLabel, showRule } from "./rules";
@@ -63,7 +63,7 @@ function lawDoc(law: LawModel | undefined, busy = ""): Omit<ClosingDoc, "part" |
   const own = law.rows.filter((r) => r.year === law.year), holder = law.rows.filter((r) => r.year !== law.year);   // 결산하는 해 기준 · 배당을 지급하는 해 기준
   const before = (r: LawRow) => showRule(r.key, rule(r.key, r.year - 1).value), changed = own.filter((r) => r.shown !== before(r));
   const cols = (y: number) => [{ name: `${y}년`, cls: "end wn" }, { name: `${y - 1}년`, cls: "pv m0 wn" }, { name: "근거", cls: "x m0" }, { name: "확인", cls: "x" }];
-  const lines = (rows: LawRow[]): DocLine[] => rows.map((r) => ({ id: `cl-law-r-${r.id}`, name: ruleLabel(r.key), kind: "", v: [bands(r.shown), bands(before(r)), r.article, r.status],
+  const lines = (rows: LawRow[]): DocLine[] => rows.map((r) => ({ id: `cl-law-r-${r.id}`, name: ruleLabel(r.key), kind: "", v: [bands(r.shown), bands(before(r)), r.article, lawStatus(r)],
     body: (r.shown !== before(r) ? p(`${r.year - 1}년과 다릅니다. ${r.year - 1}년 기준: ${before(r)}`) : "") + (r.note ? p(r.note) : "") }));
   const bands = (t: string) => t.split(" / ").join("\n");   // 세율 구간은 한 줄에 하나씩
   return {

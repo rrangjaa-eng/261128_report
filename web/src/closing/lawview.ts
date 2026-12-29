@@ -5,16 +5,16 @@ import { say, sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import { qField } from "./field";
 import { articleLabel } from "./lawcheck";
-import { creditAsk, creditLawState, creditLaws, creditNumbers } from "./creditlaw";
+import { checksLater, creditAsk, creditNumbers, creditStates } from "./creditlaw";
 import { itemsFor, watchList, type WatchRow, type WatchStore } from "./lawwatch";
-import { linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleCause, type RuleKey, type RuleStatus } from "./rules";
+import { rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleCause, type RuleKey, type RuleStatus } from "./rules";
 import { toIso } from "../calc/util";
 import { amt, cnt } from "../calc/money";
 
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
 
 /** year = 그 값의 해(주주 세금 기준은 배당을 지급하는 해), id = 화면 칸과 저장할 때의 이름(결산하는 해와 다른 해면 「열쇠@해」). */
-export interface LawRow { key: RuleKey; year: number; id: string; label: string; shown: string; value: unknown; kind: string; status: RuleStatus; cause: RuleCause | null; note: string; article: string; watch: string }
+export interface LawRow { key: RuleKey; year: number; id: string; label: string; shown: string; value: unknown; kind: string; status: RuleStatus; /** 그해가 오면 확인할 값(아직 오지 않은 해). */ later: boolean; cause: RuleCause | null; note: string; article: string; watch: string }
 export interface LawModel {
   year: number; rows: LawRow[]; needs: number;
   /** 마지막으로 전부 확인을 해 본 결과 한 줄과 실패 이유. */
@@ -23,21 +23,26 @@ export interface LawModel {
   credits: { id: string; name: string; ok: boolean; confirmed: boolean; missing: boolean; ended: boolean; numbers: string; text: string }[];
 }
 
+/** 지금 확인할 줄인가. */
+const asks = (r: LawRow) => r.status === "확인 필요" && !r.later;
+/** 줄의 확인 상태 글. */
+export const lawStatus = (r: LawRow) => (r.later ? `${r.year}년에 확인` : r.status);
+
 /** rows: 방금 한 확인의 결과(없으면 저장된 기록으로 보인다). */
-export function lawModel(year: number, store: WatchStore | undefined, rows?: WatchRow[], { payYear = year, foundedYear = null }: { payYear?: number; foundedYear?: number | null } = {}): LawModel {
+export function lawModel(year: number, store: WatchStore | undefined, rows?: WatchRow[], { payYear = year, foundedYear = null, thisYear = Infinity }: { payYear?: number; foundedYear?: number | null; thisYear?: number } = {}): LawModel {
   const failed = new Map((rows ?? []).filter((r) => r.state === "실패").map((r) => [r.tag, r.note]));
   const out: LawRow[] = lawUses(year, payYear).map(({ key, year: of }) => {
     const r = rule(key, of), article = articleLabel(ruleRef(key)), it = itemsFor(store, of)[article];
     const watch = failed.has(article) ? `조문을 못 받음: ${failed.get(article)}`
       : !it ? "조문을 아직 미수령"
       : `${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)} · ${it.tmiss?.[key] ? `표의 값 일부가 법률·시행령·시행규칙에 안 보임` : it.miss[key] ? `지금 값이 법률·시행령·시행규칙에 안 보임(조문 숫자 ${it.nums})` : it.changedAt ? `${iso(it.changedAt)}에 글이 바뀐 것을 봄` : it.where?.[key] ? `${ruleKind(key) === "표" ? "표의 값이 있는 곳" : "지금 값이 있는 곳"}: ${it.where[key]}` : ruleKind(key) === "표" ? (it.tmiss === undefined ? "표의 값은 아직 조문과 대조하지 않음" : "글이 그대로임") : "지금 값이 조문에 있음"}${it.deleg === undefined ? " · 시행령은 아직 보지 않음" : it.deleg.length ? ` · 함께 본 시행령·시행규칙: ${it.deleg.slice(0, 6).join(", ")}${it.deleg.length > 6 ? ` 외 ${cnt(it.deleg.length - 6)}개` : ""}` : ""}`;
-    return { key, year: of, id: of === year ? key : `${key}@${of}`, label: of === year ? ruleLabel(key) : `${ruleLabel(key)} · ${of}년에 지급하는 배당`, shown: showRule(key, r.value), value: r.value, kind: ruleKind(key), status: r.status, cause: r.cause, note: r.note, article, watch };
+    return { key, year: of, id: of === year ? key : `${key}@${of}`, label: of === year ? ruleLabel(key) : `${ruleLabel(key)} · ${of}년에 지급하는 배당`, shown: showRule(key, r.value), value: r.value, kind: ruleKind(key), status: r.status, later: checksLater(r.status, of, thisYear), cause: r.cause, note: r.note, article, watch };
   });
   const t = store?.lastTry;
   const last = !t ? "아직 한 번도 확인하지 않았습니다."
     : `마지막 확인 ${iso(t.day)}(${t.year}년 값) · 조문 ${cnt(t.total)}개 가운데 ${cnt(t.got)}개 받음${t.got < t.total ? " — 못 받은 조문이 있어 다음에 사이트를 열 때 다시 합니다" : ""}`;
-  return { year, rows: out, needs: out.filter((r) => r.status === "확인 필요").length, last, fails: t?.fails ?? [], articles: watchList(year).length,
-    credits: creditLaws(year).filter((c) => !linkedRule(c.id)).flatMap((c) => { const st = creditLawState(c.id, year, foundedYear); return st ? [{ id: c.id, name: c.name, ok: st.ok, confirmed: !!st.confirmed, missing: !!st.missing, ended: !!st.ended, numbers: creditNumbers(c), text: st.text }] : []; }) };
+  return { year, rows: out, needs: out.filter(asks).length, last, fails: t?.fails ?? [], articles: watchList(year).length,
+    credits: creditStates(year, foundedYear).map(({ c, s }) => ({ id: c.id, name: c.name, ok: s.ok, confirmed: !!s.confirmed, missing: !!s.missing, ended: !!s.ended, numbers: creditNumbers(c), text: s.text })) };
 }
 
 const WORDS: [string, string][] = [
@@ -75,9 +80,9 @@ function valueInput(r: LawRow): string {
 }
 
 function item(r: LawRow): string {
-  const cls = r.status === "확인 필요" ? "is-check" : "is-in";
+  const cls = asks(r) ? "is-check" : "is-in";
   const input = valueInput(r);
-  return `<li class="law-item" data-hold="law-${r.id}"><label class="item-head"><input type="checkbox" data-rk="${r.id}"><span class="tag ${cls}">${r.status}</span><b>${esc(r.label)}</b></label>
+  return `<li class="law-item" data-hold="law-${r.id}"><label class="item-head"><input type="checkbox" data-rk="${r.id}"><span class="tag ${cls}">${lawStatus(r)}</span><b>${esc(r.label)}</b></label>
 <p class="law-shown">${say(r.shown)}</p>
 <details class="lines more" data-key="law-${r.id}"><summary>${esc(r.article)} · 근거 보기 · 값 수정</summary><div class="law-val">${input}</div><p class="meta">${say(`${r.watch}${r.note ? ` · ${r.note}` : ""}`)}</p></details></li>`;
 }
@@ -91,7 +96,7 @@ function creditItem(c: CreditRow): string {
 }
 
 export function renderLaw(m: LawModel, busy = ""): string {
-  const need = m.rows.filter((r) => r.status === "확인 필요"), rest = m.rows.filter((r) => r.status !== "확인 필요");
+  const need = m.rows.filter(asks), later = m.rows.filter((r) => r.later), rest = m.rows.filter((r) => r.status !== "확인 필요");
   // 조문(시행령·시행규칙 포함)에 금액이 안 보이거나 적용기한이 지났을 수 있는 것만 여기서 확인한다(아직 못 받은 것은 「지금 전부 확인」이 먼저).
   const cNeed = m.credits.filter(creditAsk), cDone = m.credits.filter((c) => c.confirmed);
   const n = (c: RuleCause) => need.filter((r) => r.cause === c).length;
@@ -99,12 +104,14 @@ export function renderLaw(m: LawModel, busy = ""): string {
   const why = [borrowed ? `그해 값을 따로 확인하지 않아 앞 해 값을 쓰는 것 ${cnt(borrowed)}개` : "", changed ? `조문이 바뀐 것 ${cnt(changed)}개` : "", missing ? `지금 값이 조문에 안 보이는 것 ${cnt(missing)}개` : "", unchecked ? `그해 조문과 아직 대조하지 않은 표 ${cnt(unchecked)}개` : ""].filter(Boolean).join(", ");
   const credNeed = cNeed.length, noAmt = cNeed.filter((c) => c.missing).length;
   const why2 = [why, noAmt ? `조문에 금액이 안 보이는 감면·공제 ${cnt(noAmt)}개` : "", credNeed - noAmt ? `적용기한이 지났을 수 있는 감면·공제 ${cnt(credNeed - noAmt)}개` : ""].filter(Boolean).join(", ");
-  const head = m.needs || credNeed
+  const laterSay = later.length ? `<p class="meta">${say(`${later[0]!.year}년에 지급하는 배당의 세금 기준 ${cnt(later.length)}개는 ${later[0]!.year}년 법령으로만 확인할 수 있어, 그해에 확인합니다.`)}</p>` : "";
+  const head = (m.needs || credNeed
     ? `<p><b>${m.year}년 세법 기준 ${cnt(m.rows.length)}개 가운데 ${cnt(m.needs)}개${credNeed ? `와 감면·공제 ${cnt(credNeed)}개` : ""}를 확인해야 합니다.</b></p><p class="meta">사유: ${esc(why2)}.</p>`
-    : `<p><b>${m.year}년 세법 기준 ${cnt(m.rows.length)}개를 모두 확인했습니다.</b></p>`;
+    : `<p><b>${m.year}년 세법 기준 ${cnt(m.rows.length - later.length)}개를 모두 확인했습니다.</b></p>`) + laterSay;
   const form = `<h3 id="c-lawvals">값 확인하고 저장</h3>
 <form class="closing-form law-form">
 ${need.length + cNeed.length ? `<h4>확인 필요 ${cnt(need.length + cNeed.length)}개</h4><ul class="items">${need.map(item).join("")}${cNeed.map(creditItem).join("")}</ul>` : ""}
+${later.length ? `<details class="lines" data-key="law-later"><summary>${later[0]!.year}년에 확인할 것 ${cnt(later.length)}개</summary><ul class="items">${later.map(item).join("")}</ul></details>` : ""}
 <details class="lines" data-key="law-rest"><summary>확인된 것 ${cnt(rest.length + cDone.length)}개</summary><ul class="items">${rest.map(item).join("")}${cDone.map(creditItem).join("")}</ul></details>
 <h4>체크한 항목 확인함으로 저장</h4>
 ${qField({ key: "by", attr: "data-law-by", label: "누구에게 확인했나요?", options: [["세무사", "세무사"], ["자료", "조문·고시 같은 자료"]], empty: null })}

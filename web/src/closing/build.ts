@@ -536,7 +536,8 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   const dg = diagnose(cash);
   const annual = annualClosingSummary({ credit, todos });
   const flows = flowSignals(lines, prev.lines, yearBasis.date);
-  const lawNeeds = lawNeedsOf(st.year, payYear, founded?.y ?? null);
+  const thisYear = Number(today.slice(0, 4));
+  const lawNeeds = lawNeedsOf(st.year, payYear, founded?.y ?? null, thisYear);
   const paidTax = paidFromLedger(ledger);
   return (forecast: ClosingExt["forecast"], extraTaxes: TaxDue[] = []) => {
     const low = forecast?.low ?? null, cashNow = forecast?.soon ?? null;

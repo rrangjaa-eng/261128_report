@@ -112,19 +112,20 @@ export function creditLawState(id: string, year: number, foundedYear: number | n
   const numbers = creditNumbers(c);
   if (numbers && it.cyear !== year) return confOk ? confirmed(`${tag}는 ${it.cyear ?? "다른"}년 값으로 대조함`) : { ok: false, text: `${tag}를 ${it.cyear ?? "다른"}년 값으로 대조했습니다. ${year}년 값으로 다시 대조해야 합니다. ${todo}` };
   // 적용기한이 지난 결산 해: 그해 받은 조문 글에 아직 지난 기한이 적혀 있으면 감면·공제가 끝난 것(연장됐으면 글이 바뀌어 새 해가 적힘).
-  if (it.until && year > it.until) {
+  if (!c.from && it.until && year > it.until) {
     const why = `${tag}의 적용기한이 ${it.until}년 12월 31일 이전에 끝나는 과세연도까지라 ${year}년에는 적용되지 않을 수 있습니다`;
     return confOk ? confirmed(why) : { ok: false, ended: true, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
+  const lastDay = Math.max(it.lastDay ?? 0, (c.from && it.until) || 0);   // 창업·벤처는 과세연도로 적힌 기한도 결산하는 해가 아니라 설립·확인한 해와 견준다
   // 견줄 해: 지급·투자는 결산하는 해. 창업은 설립한 해, 벤처는 확인을 받을 수 있는 가장 늦은 해(설립 뒤 3년 안). 설립한 해를 모르면 견주지 않고 기한만 적는다.
   const day = !c.from ? year : foundedYear === null ? null : c.from === "창업" ? foundedYear : Math.min(year, foundedYear + 3);
-  if (c.ends && !it.until && it.lastDay && day !== null && day > it.lastDay) {
-    const last = `${tag}에 적힌 가장 늦은 기한이 ${it.lastDay}년 12월 31일`;
+  if (c.ends && (c.from || !it.until) && lastDay && day !== null && day > lastDay) {
+    const last = `${tag}에 적힌 가장 늦은 기한이 ${lastDay}년 12월 31일`;
     const why = c.from === "창업" ? `${last}인데 ${foundedYear}년에 설립해 적용되지 않을 수 있습니다`
       : c.from ? `${last}이라, 그 뒤에 벤처기업 확인을 받았으면 적용되지 않을 수 있습니다` : `${last}이라, 그 뒤의 지급·투자에는 적용되지 않을 수 있습니다`;
     return confOk ? confirmed(why) : { ok: false, ended: true, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
-  const noEnd = c.ends && !it.until && !it.lastDay ? " · 적용기한을 조문에서 읽지 못했습니다(끝나는 해는 세무사 확인)" : c.from && day === null && it.lastDay ? ` · ${it.lastDay}년 12월 31일까지 ${c.from === "창업" ? "창업한" : "벤처기업 확인을 받은"} 회사만 해당` : "";
+  const noEnd = c.ends && !it.until && !it.lastDay ? " · 적용기한을 조문에서 읽지 못했습니다(끝나는 해는 세무사 확인)" : c.from && day === null && lastDay ? ` · ${lastDay}년 12월 31일까지 ${c.from === "창업" ? "창업한" : "벤처기업 확인을 받은"} 회사만 해당` : "";
   const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${cnt(it.deleg.length)}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
   const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}${deleg}`;
   if (it.cmiss[id]) {
@@ -141,9 +142,16 @@ export const creditLawMissing = (year: number) => store !== null && creditLaws(y
   const it = itemsOf(year)[articleLabel(c.ref)];
   return !it || it.cmiss === undefined || it.deleg === undefined || (creditNumbers(c) !== "" && it.cyear !== year);
 });
-/** 근거와 함께 확인해야 하는 감면·공제 수(값이 조문에 안 보임, 적용기한이 지났을 수 있음). 표 한 줄로 이미 보이는 것은 뺀다. */
-export const creditNeedsConfirm = (year: number, foundedYear: number | null = null) =>
-  creditLaws(year).filter((c) => !linkedRule(c.id)).filter((c) => { const s = creditLawState(c.id, year, foundedYear); return !!s && creditAsk(s); }).length;
+/** 「세법 기준」에서 보이는 감면·공제와 그 대조 결과. 기준표 한 줄로 보이는 것(통합고용)은 빼되, 그 줄은 확인됐는데 적용기한이 지났으면 여기서 보인다(두 번 세지 않게). */
+export const creditStates = (year: number, foundedYear: number | null = null) =>
+  creditLaws(year).flatMap((c) => {
+    const s = creditLawState(c.id, year, foundedYear), key = linkedRule(c.id);
+    return s && (!key || (s.ended && rule(key, year).status !== "확인 필요")) ? [{ c, s }] : [];
+  });
+/** 근거와 함께 확인해야 하는 감면·공제 수(값이 조문에 안 보임, 적용기한이 지났을 수 있음). */
+export const creditNeedsConfirm = (year: number, foundedYear: number | null = null) => creditStates(year, foundedYear).filter(({ s }) => creditAsk(s)).length;
+/** 아직 오지 않은 해의 값: 오늘 시행 중인 조문으로는 확인할 수 없어 확인할 수에 넣지 않고 그해에 확인한다(2026-12-29). */
+export const checksLater = (status: string, year: number, thisYear: number) => status === "확인 필요" && year > thisYear;
 /** 「세법 기준」에서 확인할 수(세율·한도 + 감면·공제). 첫 화면과 결산이 같은 셈을 쓴다. */
-export const lawNeedsOf = (year: number, payYear: number, foundedYear: number | null) =>
-  lawUses(year, payYear).filter((u) => rule(u.key, u.year).status === "확인 필요").length + creditNeedsConfirm(year, foundedYear);
+export const lawNeedsOf = (year: number, payYear: number, foundedYear: number | null, thisYear: number) =>
+  lawUses(year, payYear).filter((u) => { const s = rule(u.key, u.year).status; return s === "확인 필요" && !checksLater(s, u.year, thisYear); }).length + creditNeedsConfirm(year, foundedYear);

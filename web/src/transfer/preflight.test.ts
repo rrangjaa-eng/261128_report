@@ -3,7 +3,7 @@ import { memoryBackend } from "../localstore";
 import { makePayoutChecks } from "../payouts/checks";
 import { readWorkbook } from "../upload/xlsx";
 import { payoutsOn } from "./build";
-import { addLog, readLog, repeats } from "./history";
+import { addLog, notMade, readLog, repeats } from "./history";
 import { makeSplitBook } from "./splits";
 import { mountTransfer } from "./ui";
 
@@ -307,12 +307,45 @@ it("구분되지 않는 같은 지급 두 건 가운데 한 건만 만들었으�
   expect(x.blobs).toHaveLength(2);
   expect(x.ui.left(date)).toBe(0);
 });
+// 고친 부분만 다시 검토(2026-12-29)에서 나온 것.
+it("다른 PC가 나누기를 정해 막혀 있던 거래처가 들어가도 이름과 계좌를 알린다", async () => {
+  const two: Acc = { version: 1, accounts: ["a", "b"].map((id, i) => ({ ...accounts(`${i}`.repeat(8) + "2345").accounts[0]!, id, main: false })) };
+  const x = await screen([1000], false, { book: () => two, cloud: async b => { await makeSplitBook(b, () => date).put(date, "101", [{ id: "a", amount: 400 }, { id: "b", amount: 600 }]); return true; } });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이제 파일에 넣음 · 가상 .*끝 2345/);
+});
+it("한 건이던 지급이 둘로 늘었을 때 첫 줄을 다시 만들면 둘째 줄이 남는다", async () => {
+  const one = await screen([1000]);
+  await one.make();
+  const log = [{ madeAt: new Date().toISOString(), payDate: date, file: "a.xlsx", items: [one.picks[0], (await screen([1000, 1000])).picks[0]].map(p => ({ sig: p.sig, tradeName: "가상", amount: 1000 })) }];
+  expect(log[0]!.items[0]!.sig).not.toBe(log[0]!.items[1]!.sig);
+  expect(notMade(log, (await screen([1000, 1000])).picks, new Date().toISOString())).toBe(1);
+});
+it("올리지 못했다는 알림은 그 기록이 올라갔을 때만 지우고, 이미 올라갔으면 띄우지 않는다", async () => {
+  let done = (_: boolean) => {};
+  const x = await screen([1000], false, { push: () => new Promise<boolean>(r => { done = r; }) });
+  await x.make();
+  const log = await readLog(x.backend);
+  x.ui.pushed([]);
+  done(false);
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
+  x.ui.pushed([]);
+  expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다");
+  x.ui.pushed(log);
+  expect(x.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
+  const y = await screen([1000], false, { push: () => new Promise<boolean>(r => { done = r; }) });
+  await y.make();
+  y.ui.pushed(await readLog(y.backend));
+  done(false); for (let i = 0; i < 20; i++) await Promise.resolve();
+  expect(y.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
+});
 it("올리지 못했다는 알림은 다른 것을 눌러도 남고, 클라우드에 올라가면 사라진다", async () => {
   const x = await screen([1000], false, { push: async () => false });
   await x.make();
   await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
   await x.pick("2026-12-11");
   expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다");
-  x.ui.pushed();
+  x.ui.pushed(await readLog(x.backend));
   expect(x.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
 });

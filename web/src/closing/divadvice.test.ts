@@ -144,6 +144,10 @@ describe("결산하는 해보다 앞선 배당 지급일", () => {
     expect(a.timing).toContain("배당 지급 2027-04-30");
     expect(a.reasons.join(" ")).toContain("2025-04-30");
   });
+  it("판단을 보류해도 쓰지 않은 까닭을 적는다", () => {
+    const answers = { ...full, pay: "2025-04-30" };
+    for (const i of [{ answers: { pay: "2025-04-30" } }, { answers, limit: null }, { answers, now: null }]) expect(adviseDividend({ ...base, ...i } as AdviceInput)).toMatchObject({ verdict: "보류", reasons: [expect.any(String), expect.stringContaining("2025-04-30")] });
+  });
   it("맞는 날은 그대로 쓴다", () => {
     const a = adviseDividend({ ...base, taxes, answers: { ...full, pay: "2027-03-20" } });
     expect(a.cashForDividend).toBe(200_000_000);

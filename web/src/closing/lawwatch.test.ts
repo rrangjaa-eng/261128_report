@@ -349,9 +349,18 @@ describe("배당 기준은 지급하는 해 값", () => {
     expect(rule("법인세율", 2026).status).toBe("세무사 확인");
     setRuleState({}, null);
   });
+  it.each([2026, 2027, 2028, 2030])("아직 오지 않은 해의 값은 확인할 수에 넣지 않고 그해에 확인한다고 적는다(오늘 %i년)", async (y) => {
+    const { lawNeedsOf } = await import("./creditlaw");
+    setRuleState({}, null);
+    const m = lawModel(y, undefined, undefined, { payYear: y + 1, thisYear: y }), html = renderLaw(m);
+    expect(m.rows.filter((r) => r.status === "확인 필요" && r.year <= y).length).toBe(m.needs);
+    expect(lawNeedsOf(y, y + 1, null, y)).toBe(m.needs);
+    if (m.rows.some((r) => r.later)) expect(html).toContain(`${y + 1}년에 확인`);
+    expect(lawNeedsOf(y, y + 1, null, y + 1)).toBeGreaterThanOrEqual(m.needs);
+  });
   it("확인할 수는 화면 줄과 결산이 같은 셈을 쓴다", async () => {
     const { lawNeedsOf } = await import("./creditlaw");
     setRuleState({}, null);
-    for (const [y, p] of [[2026, 2027], [2027, 2028], [2029, 2030]] as const) expect(lawNeedsOf(y, p, null)).toBe(pay(y, p).needs);
+    for (const [y, p] of [[2026, 2027], [2027, 2028], [2029, 2030]] as const) expect(lawNeedsOf(y, p, null, p)).toBe(pay(y, p).needs);
   });
 });

@@ -31,31 +31,65 @@ export interface Statements {
   unknownAccounts: string[];
 }
 
-/** 올해 미리 낸 세금. 앞 해에서 넘어온 선납세금(carried)은 앞 해 신고에서 뺄 몫이라 세지 않는다. 날짜 차례로(같은 날은 낸 것 먼저) 덜어낸 금액을
- *  ① 법인세와 맞댄 전표면 넘어온 몫에서만, ② 올해 먼저 낸 것과 거래처(한쪽이 비어 있으면 금액만)·금액이 같으면 그 취소, ③ 그 밖에는 넘어온 몫, 올해 낸 몫 차례로 뺀다. */
-function prepaidThisYear(all: JournalLine[], start: string, carried: number, settled: (l: JournalLine) => boolean): number {
-  // 같은 칸에 음수로 적어 되돌린 줄은 되돌린 줄과 함께 지운다.
-  const rows: JournalLine[] = [], amountOf = (l: JournalLine) => l.debit - l.credit;
+/** 전표의 상대 계정: 법인세비용(tax)과 미지급세금(payable)의 차변 − 대변 합, 선납세금 줄이 든 전표인지(has). */
+interface TaxVoucher { date: string; tax: number; payable: number; has: boolean }
+/** 덜어낸 기록: 결산·신고로 정리한 것(settle)인지, 넘어온 몫·올해 낸 줄·모르는 몫(lost)에서 얼마씩인지. 되돌리면 그대로 채운다. */
+interface Taken { settle: boolean; carried: number; from: { o: Paid; n: number }[]; lost: number }
+interface Paid { l: JournalLine; left: number; accrued: boolean }
+
+/** 올해 미리 낸 세금 = 올해 낸 줄에서 취소하고 남은 금액의 합(0보다 작아지지 않는다). 앞 해에서 넘어온 선납세금(carried)은 앞 해 신고에서 뺄 몫이라 세지 않는다.
+ *  정리 전표(선납세금이 법인세비용·미지급세금과 반대쪽에 있는 전표)는 신고에 쓴 것이라 낸 금액을 깎지 않고 넘어온 몫에서만 덜어내며, 되돌리면 낸 것으로 세지 않고 덜어낸 곳에 채운다(2026-12-29).
+ *  그 밖에 줄인 것은 ① 거래처(한쪽이 비어 있으면 금액만)·금액이 같은 올해 납부의 취소, ② 넘어온 몫, ③ 올해 낸 몫 차례로 뺀다. */
+function prepaidThisYear(all: JournalLine[], start: string, carried: number, vouchers: Map<string, TaxVoucher>): number {
+  const amountOf = (l: JournalLine) => l.debit - l.credit, isMinus = (l: JournalLine) => l.debit < 0 || l.credit < 0;
   const same = (a: JournalLine, b: JournalLine) => !tradeKey(a.tradeCode) || !tradeKey(b.tradeCode) || tradeKey(a.tradeCode) === tradeKey(b.tradeCode);
-  const lastOf = (xs: JournalLine[], ok: (x: JournalLine) => boolean) => xs.map(ok).lastIndexOf(true);
-  for (const l of [...all].sort((x, y) => (x.date === y.date ? Math.sign(amountOf(y)) - Math.sign(amountOf(x)) : x.date < y.date ? -1 : 1))) {
-    const i = l.debit < 0 || l.credit < 0 ? lastOf(rows, (x) => x.debit === -l.debit && x.credit === -l.credit && same(x, l)) : -1;
+  const lastOf = <T>(xs: T[], ok: (x: T) => boolean) => xs.map(ok).lastIndexOf(true);
+  const of = (l: JournalLine) => vouchers.get(voucherKey(l))!;
+  const settles = (l: JournalLine) => (of(l).tax + of(l).payable) * amountOf(l) < 0;
+  // 같은 날은 낸 것, 덜어낸 것, 되돌린 것(음수로 적었거나 법인세비용을 거꾸로 적은 것) 차례로 본다.
+  const order = (l: JournalLine) => (isMinus(l) || (amountOf(l) > 0 && settles(l) && of(l).tax < 0) ? 2 : amountOf(l) < 0 ? 1 : 0);
+  // 같은 칸에 음수로 적어 되돌린 줄은 되돌린 줄과 함께 지운다.
+  const rows: JournalLine[] = [];
+  for (const l of [...all].sort((x, y) => (x.date === y.date ? order(x) - order(y) : x.date < y.date ? -1 : 1))) {
+    const i = isMinus(l) ? lastOf(rows, (x) => x.debit === -l.debit && x.credit === -l.credit && same(x, l)) : -1;
     if (i >= 0) rows.splice(i, 1); else rows.push(l);
   }
-  let paid = 0;
-  const open: JournalLine[] = [];   // 올해 낸 것 가운데 아직 취소되지 않은 줄
+  const open: Paid[] = [], taken: Taken[] = [];
+  /** 미지급세금으로 세운 납부가 그 사이 실제로 나갔는가(나갔으면 뒤의 「미지급세금 / 선납세금」은 취소가 아니라 결산 정리). */
+  const wasPaid = (o: Paid, l: JournalLine) => [...vouchers.values()].some((v) => !v.has && v.date >= o.l.date && v.date <= l.date && v.payable >= o.left);
+  /** 올해 낸 줄에서 오래된 것부터 n 만큼 뺀다. 못 뺀 나머지를 돌려준다. */
+  const cut = (t: Taken, n: number, xs: Paid[]) => { for (const o of xs) { const k = Math.min(n, o.left); if (k > 0) { o.left -= k; n -= k; t.from.push({ o, n: k }); } } return n; };
+  const cutCarried = (t: Taken, n: number) => { const k = Math.min(n, Math.max(0, carried)); carried -= k; t.carried += k; return n - k; };
+  /** 되돌린 금액 n 을 최근에 덜어낸 것부터 제자리에 채우고, 채울 곳이 없는 나머지를 돌려준다. exact = 덜어낸 금액과 꼭 같을 때만(모르는 몫은 lostToo 면 늘). */
+  const restore = (settle: boolean, n: number, exact: boolean, lostToo = false) => {
+    for (const t of taken.filter((x) => x.settle === settle).reverse()) {
+      const whole = !exact || t.carried + t.lost + t.from.reduce((m, f) => m + f.n, 0) === n;
+      if (!whole && !lostToo) continue;
+      const lost = Math.min(n, t.lost); t.lost -= lost; n -= lost;
+      if (!whole) continue;
+      for (const f of [...t.from].reverse()) { const k = Math.min(n, f.n); f.n -= k; f.o.left += k; n -= k; }
+      const back = Math.min(n, t.carried); t.carried -= back; carried += back; n -= back;
+    }
+    return n;
+  };
   for (const l of rows) {
-    const n = amountOf(l);
+    const n = amountOf(l), settle = settles(l), viaPayable = of(l).tax === 0;
     if (l.date < start) { carried += n; continue; }
-    if (n >= 0) { paid += n; open.push(l); continue; }
-    if (settled(l)) { carried -= Math.min(-n, Math.max(0, carried)); continue; }
-    const i = lastOf(open, (x) => amountOf(x) === -n && same(x, l));
-    if (i >= 0) { open.splice(i, 1); paid += n; continue; }
-    const old = Math.min(-n, Math.max(0, carried)); carried -= old;
+    if (n >= 0) {
+      const left = l.credit < 0 ? restore(settle, n, false) : settle ? restore(true, n, true, !viaPayable) : n;
+      if (left > 0) open.push({ l, left, accrued: settle && viaPayable });
+      continue;
+    }
+    const t: Taken = { settle: settle && l.debit >= 0, carried: 0, from: [], lost: 0 };
+    taken.push(t);
+    if (l.debit < 0) { t.lost = cutCarried(t, cut(t, -n, open)); continue; }   // 낸 줄을 일부만 고친 것
+    const cancels = open[lastOf(open, (o) => o.left === -n && same(o.l, l) && (!settle || (viaPayable && o.accrued && !wasPaid(o, l))))];
+    if (cancels) { t.settle = false; cut(t, -n, [cancels]); continue; }
     // 넘어온 몫보다 많이 덜어냈으면 자료가 넘어온 몫을 몰랐던 것(초기이월 없음)이라, 나중에 낸 세금에서 빼지 않는다.
-    paid -= Math.min(-n - old, Math.max(0, paid));
+    t.lost = cutCarried(t, -n);
+    if (!settle) t.lost = cut(t, t.lost, open);
   }
-  return paid;
+  return open.reduce((n, o) => n + o.left, 0);
 }
 
 export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], asOf: string, from?: string, toIn?: string): Statements {
@@ -69,10 +103,16 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const bal = accountBalances(opening, lines, to);
   const unknown = new Set<string>([...opening.map((o) => o.account), ...bal.keys()].filter((c) => !groupOf(c)));
   const plRaw = new Map<string, { name: string; amount: number }>();
-  // 법인세와 맞댄 전표(차 법인세비용 또는 미지급세금 / 대 선납세금): 낸 것을 취소한 것이 아니라 신고에 쓴 것이다. 올해 낸 몫에서 빼지 않고(결산분개 전 잔액, 코덱스 검토 H03) 넘어온 몫에서만 덜어낸다.
-  const settled = new Set(lines.filter((l) => l.date <= to && (groupOf(l.account, l.accountName) === "법인세" || (isCode(l.account, "taxPayable") && l.debit > 0))).map((l) => voucherKey(l)));
+  const vouchers = new Map<string, TaxVoucher>();
+  for (const l of lines) {
+    const has = isCode(l.account, "prepaidTax"), payable = isCode(l.account, "taxPayable"), tax = groupOf(l.account, l.accountName) === "법인세";
+    if (l.date > to || !(has || payable || tax)) continue;
+    const k = voucherKey(l), v = vouchers.get(k) ?? { date: l.date, tax: 0, payable: 0, has: false };
+    if (has) v.has = true; else v[payable ? "payable" : "tax"] += l.debit - l.credit;
+    vouchers.set(k, v);
+  }
   const prepaid = prepaidThisYear(lines.filter((l) => l.date <= to && isCode(l.account, "prepaidTax")), start,
-    opening.filter((o) => isCode(o.account, "prepaidTax")).reduce((n, o) => n + o.amount, 0), (l) => settled.has(voucherKey(l)));
+    opening.filter((o) => isCode(o.account, "prepaidTax")).reduce((n, o) => n + o.amount, 0), vouchers);
   // 손익 계정 금액(정상 방향)은 calc/profit.ts plRows 한 곳에서.
   for (const x of plRows(lines)) {
     if (x.date < start || x.date > to) continue;

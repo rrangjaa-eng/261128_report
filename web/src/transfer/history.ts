@@ -2,7 +2,7 @@
 // 같은 지급을 45일 안에 다시 파일에 담으면 알린다(두 번 보내지 않게).
 import { updateStored, type Backend } from "../localstore";
 import { tradeKey } from "../calc/keys";
-import { matchesPayout, payoutGroup, voucherOfSig } from "../payouts/keys";
+import { matchesPayout, payoutGroup, payoutNth, voucherOfSig } from "../payouts/keys";
 import type { TransferLine, TransferPick } from "./build";
 
 import { readLogs, mergeLogs, type LogEntry } from "../../../server/transfer-ledger.mjs";
@@ -33,7 +33,7 @@ export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: st
   const groups = new Map<string, Map<string, TransferPick>>();
   for (const p of picks) { const g = payoutGroup(p.key); (groups.get(g) ?? groups.set(g, new Map()).get(g)!).set(p.key, p); }
   let n = 0;
-  for (const g of groups.values()) { const ps = [...g.values()]; n += Math.max(0, ps.length - stored.filter((sig) => ps.some((p) => matchesPayout(p, sig))).length); }
+  for (const g of groups.values()) { const ps = [...g.values()]; n += Math.max(0, ps.length - new Set(stored.filter((sig) => ps.some((p) => matchesPayout(p, sig))).map(payoutNth)).size); }
   return n;
 }
 

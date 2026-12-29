@@ -245,7 +245,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     setMeta(closingMeta(m));
     const answers = answersFor(stored, m.st.year) as Record<string, unknown>;
     answersNow = answers; valuesNow = closingValues(m, answers);
-    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows, { payYear: m.payYear, foundedYear: foundedOf(m.founded)?.y ?? null }), back = sheet.hold();
+    const shownM = m, law = lawModel(m.st.year, rs.watch, watchRows, { payYear: m.payYear, foundedYear: foundedOf(m.founded)?.y ?? null, thisYear: m.todayYear }), back = sheet.hold();
     view = () => renderClosing(shownM, { part, taxes: taxesM, payError, law, busy, log, values: valuesNow, vals: { on: onVals, ...values.view() } });
     // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
     const all = () => Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));

@@ -27,10 +27,12 @@ export const partYear = (k) => +(/(?:^|&)(?:start_date|ac_start_date|dt_from|yea
 export const keepsYear = (y, last) => !!y && y < last && y >= last - 3;
 /** 백업에서 되돌린 자료인가(조각마다 put = at): 없는 조각은 받은 적이 없는 것이 아니라 되돌리며 뺀 것이다. */
 const isBack = (s) => { const ps = Object.values(partsOf(s)); return !!s?.at && !!ps.length && ps.every((p) => p.put === s.at); };
-/** 그해(y) 조각을 가장 늦게 받은 때(없으면 빈 글). */
-const gotYear = (s, y) => Object.entries(partsOf(s)).filter(([k]) => partYear(k) === y).map(([, p]) => stamp(p)).sort().at(-1) ?? "";
-/** 자료 by 를 따라 조각을 뺄 때 적는 시각: 되돌린 때나 그해를 다시 받은 때가 조각보다 늦으면 그때(합친 뒤에는 그 까닭을 알 수 없어, 늦은 기록으로 알아본다). */
-const goneAt = (name, by, k, p) => (by?.removed?.[k] > stamp(p) ? by.removed[k] : byYear(name) ? [stamp(p), isBack(by) ? by.at : "", partYear(k) ? gotYear(by, partYear(k)) : ""].sort().at(-1) : stamp(p));
+/** 조각 열쇠의 기간 [첫날, 끝날]. 날짜가 없으면 그해 전체로 본다. */
+const span = (k) => [/(?:start_date|ac_start_date|dt_from)=(\d{8})/.exec(k)?.[1] ?? "", /(?:end_date|search_date|dt_to)=(\d{8})/.exec(k)?.[1] ?? "99999999"];
+/** 조각 k 의 기간을 모두 덮는 같은 해 조각을 가장 늦게 받은 때(없으면 빈 글). 한 달만 조회한 조각은 그해 전체를 다시 받은 것이 아니다(2026-12-29: 한 달 조회 하나 때문에 다른 PC가 늦게 받은 작년 장부 전체를 버렸다). */
+const gotSpan = (s, k) => { const y = partYear(k), [a, b] = span(k); return Object.entries(partsOf(s)).filter(([q]) => partYear(q) === y && span(q)[0] <= a && span(q)[1] >= b).map(([, p]) => stamp(p)).sort().at(-1) ?? ""; };
+/** 자료 by 를 따라 조각을 뺄 때 적는 시각(got = 합친 결과): 되돌린 때나 그해를 다시 받은 때가 조각보다 늦으면 그때(합친 뒤에는 그 까닭을 알 수 없어, 늦은 기록으로 알아본다). */
+const goneAt = (name, by, k, p, got) => (by?.removed?.[k] > stamp(p) ? by.removed[k] : byYear(name) ? [stamp(p), isBack(by) ? by.at : "", ...(partYear(k) ? [gotSpan(by, k), gotSpan(got, k)] : [])].sort().at(-1) : stamp(p));
 /**
  * 버리는 쪽(s)이 조각 k 의 해를 그 조각(p)보다 늦게 받은 적이 없는가 → 그러면 버리지 못한다(2026-12-29: 작년 카드 조각이 없거나 옛것인 PC가 1월에 올해 것을 받자 클라우드의 작년 12월 사용분이 사라질 뻔함).
  * 앞 세 해보다 오래된 해와 백업으로 되돌린 자료는 전처럼 버린다. 뺀 기록에 적힌 조각은 일부러 뺀 것이다(기록이 이 조각보다 앞서면 이 조각은 모르고 뺀 것).
@@ -39,7 +41,7 @@ const goneAt = (name, by, k, p) => (by?.removed?.[k] > stamp(p) ? by.removed[k] 
 function neverGot(name, s, k, p, last) {
   const y = MANY_YEARS.has(name) ? partYear(k) : 0, removed = isObj(s?.removed) && Object.hasOwn(s.removed, k) ? s.removed[k] : null;
   if (!y || (y !== last && !keepsYear(y, last)) || isBack(s)) return false;
-  if (gotYear(s, y) >= stamp(p)) return false;
+  if (gotSpan(s, k) >= stamp(p)) return false;
   return removed === null || removed < stamp(p) || (name === "wehago_card" && removed === stamp(p));
 }
 
@@ -67,14 +69,15 @@ export function mergeSource(sent, latest, name = "") {
   let kept = 0;
   for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !Object.hasOwn(lp, k))]) {
     const a = Object.hasOwn(sp, k) ? sp[k] : undefined, b = Object.hasOwn(lp, k) ? lp[k] : undefined;
-    if (a && !b && dropSent(k, a) && !neverGot(name, latest, k, a, last)) { gone[k] = goneAt(name, latest, k, a); continue; }
-    if (b && !a && dropLatest(k, b) && !neverGot(name, sent, k, b, last)) { gone[k] = goneAt(name, sent, k, b); continue; }
+    if (a && !b && dropSent(k, a) && !neverGot(name, latest, k, a, last)) { gone[k] = [latest, a]; continue; }
+    if (b && !a && dropLatest(k, b) && !neverGot(name, sent, k, b, last)) { gone[k] = [sent, b]; continue; }
     if (b && (!a || stamp(b) > stamp(a))) { parts[k] = b; kept++; }
     else if (a) parts[k] = a;
   }
   const source = { ...sent, parts };
-  const removed = latestAt > sentAt ? { ...sr, ...lr } : { ...lr, ...sr };
-  for (const [k, at] of Object.entries(gone)) if (!(removed[k] > at)) removed[k] = at;
+  const removed = { ...lr };   // 같은 조각을 양쪽이 뺐으면 늦은 기록(앞선 기록을 남기면 그 사이에 받은 조각이 다음에 합칠 때 되살아난다)
+  for (const [k, at] of Object.entries(sr ?? {})) if (!(removed[k] > at)) removed[k] = at;
+  for (const [k, [by, p]] of Object.entries(gone)) { const at = goneAt(name, by, k, p, source); if (!(removed[k] > at)) removed[k] = at; }
   for (const k of Object.keys(parts)) delete removed[k];
   if (Object.keys(removed).length) source.removed = removed;
   else delete source.removed;
@@ -113,7 +116,7 @@ function movePrevYear(ext, sides) {
       if (Object.hasOwn(now.parts, k) || !keepsYear(y, last) || now.removed?.[k] > at || isBack(sides[1 - i][cur])) continue;
       if ([ext, ...sides].some((x) => Object.values(partsOf(x[prev])).some((q) => q.put >= at))) continue;   // 그 뒤에 작년 자리를 백업으로 되돌렸으면 되돌린 그대로
       const to = ext[prev] ?? { label, parts: {} };
-      if (to.removed?.[k] >= at || gotYear(to, y) >= at) continue;
+      if (to.removed?.[k] >= at || [to, ...sides.map((x) => x[prev])].some((x) => gotSpan(x, k) >= at)) continue;
       const { [k]: _, ...removed } = to.removed ?? {};
       ext[prev] = { ...to, parts: { ...to.parts, [k]: p } };
       if (Object.keys(removed).length) ext[prev].removed = removed; else delete ext[prev].removed;

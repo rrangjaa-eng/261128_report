@@ -300,6 +300,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     finally { s.busy = false; draw(); }
   }
 
+  const up = new Set<string>();   // 클라우드에 올라간 것을 확인한 파일 이름
   /** 지금 상태로 만들 파일(화면에 보이는 것과 같은 셈). */
   const plan = () => {
     const use = s.picks.filter(p => !s.unchecked.has(p.id) && !s.skip?.has(p.key));
@@ -325,7 +326,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       const text = mine.some(l => l.accountId && was.book.get(l.accountId) !== now.book.get(l.accountId));
       const had = was.lines.some(l => l.key === k);
       // 막혀 있던 거래처가 다른 PC의 계좌 지정으로 들어가게 된 것도 말한다(그때는 화면에 계좌가 보이지 않았다).
-      const other = splitOf(was, k) === splitOf(now, k) && was.use.some(p => tradeKey(p.tradeCode) === k) && (had || mine.length > 0) && idsOf(was, k) !== idsOf(now, k);
+      const other = (splitOf(was, k) === splitOf(now, k) || (!had && mine.length > 0)) && was.use.some(p => tradeKey(p.tradeCode) === k) && (had || mine.length > 0) && idsOf(was, k) !== idsOf(now, k);
       if (text || other) out.push(`${had ? "계좌가 바뀜" : "이제 파일에 넣음"} · ${name} ${[...new Set(mine.map(l => `${l.bankName} ${maskNumber(l.number)}`))].join(", ") || "이제 파일에 넣을 수 없음"}`);
     }
     return { out, picked: picked.length > 0 };
@@ -398,7 +399,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     s.done = `${file} 내려받음 — ${cnt(lines.length)}행 ${wonT(lines.reduce((x, l) => x + l.amount, 0))}`;
     draw();
     // 다른 PC가 바로 알 수 있게 기다리지 않고 올린다. 못 올렸으면 알린다.
-    void d.push?.().catch(() => false).then((ok) => { s.unsent = ok ? "" : file; draw(); });
+    void d.push?.().catch(() => false).then((ok) => { if (ok) up.add(file); s.unsent = up.has(file) ? "" : file; draw(); });
   }
 
   readLog(d.backend).then((l) => { s.log = l; d.onLeft?.(); d.onLog?.(l); }).catch(failed("이체 파일 기록을 읽지 못했습니다"));
@@ -415,8 +416,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       const due = [...lines, ...blocked.filter((b) => b.kind === "choose" || b.kind === "split" || b.kind === "bad")];
       return notMade(s.log, due.flatMap((l) => l.picks), now);
     },
-    /** 이 PC의 값이 클라우드에 올라갔을 때 부른다: 「올리지 못했습니다」 알림을 지운다. */
-    pushed() { if (s.unsent) { s.unsent = ""; draw(); } },
+    /** 이 PC의 값이 클라우드에 올라갔을 때 올라간 기록과 함께 부른다: 그 기록이 들어 있으면 「올리지 못했습니다」 알림을 지운다(다른 저장의 늦은 실패도 다시 띄우지 않는다). */
+    pushed(log: readonly LogEntry[]) { for (const e of log) up.add(e.file); if (s.unsent && up.has(s.unsent)) { s.unsent = ""; draw(); } },
     /** 대표 보고 모델이 바뀌면 부른다: 요청서 내용·승인 전 표시만 새로. */
     redraw() {
       const pays = d.pays?.(), text = (m?: ReadonlyMap<string, PayInfo>) => JSON.stringify([...(m ?? [])]);

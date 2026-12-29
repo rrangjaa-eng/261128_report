@@ -104,17 +104,18 @@ export function adviseDividend(i: AdviceInput): Advice {
   const timing = `${y + 1}년 정기 주주총회(${iso(meet)}, ${y}년 이익 처분) · 배당 지급 ${iso(pay)}${i.stateOfIncome === "예상" ? " — 결산 전이라 미리 보기" : ""}`;
   const base = { timing, signals: i.signals, amount: 0 };
   const missing = missingAnswers(a);
+  // 적은 지급일을 쓰지 않은 까닭은 보류로 끝나도 적는다.
+  const reasons: string[] = ymd(a.pay) && ymd(a.pay) !== pay ? [`적은 배당 지급 예정일 ${iso(ymd(a.pay)!)}은 결산하는 ${y}년보다 앞이라 쓰지 않고 ${iso(pay)}로 보았습니다.`] : [];
   if (missing.length) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: [`판단에 꼭 필요한 값 ${cnt(missing.length)}개가 비어 있습니다: ${missing.join(", ")}. 「정한 값」에서 답하면 판단합니다.`] };
+    reasons: [`판단에 꼭 필요한 값 ${cnt(missing.length)}개가 비어 있습니다: ${missing.join(", ")}. 「정한 값」에서 답하면 판단합니다.`, ...reasons] };
   if (i.unappropriated === null || i.limit === null) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다."] };
+    reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다.", ...reasons] };
 
   const n = i.now;
   if (!n) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: ["오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다."] };
+    reasons: ["오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다.", ...reasons] };
 
-  const reasons: string[] = [], facts: Fact[] = [];
-  if (ymd(a.pay) && ymd(a.pay) !== pay) reasons.push(`적은 배당 지급 예정일 ${iso(ymd(a.pay)!)}은 결산하는 ${y}년보다 앞이라 쓰지 않고 ${iso(pay)}로 보았습니다.`);
+  const facts: Fact[] = [];
   const keep = a.retire === "있음" ? a.retireAmt ?? 0 : 0;
   const limit = Math.max(i.limit - keep, 0);
   facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 추정" : "결산 전표 기준" });

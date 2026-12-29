@@ -234,6 +234,20 @@ describe("기한이 지난 감면·공제도 확인하는 칸에 있다", () => 
     const { store } = await checkAll(2028, "20280110", undefined, async () => art("2027년 12월 31일 이전에 창업한 중소기업 100분의 50 100분의 75 100분의 100 100분의 25 100분의 30"));
     setCreditLaw(store);
     const id = creditLaws(2028).find((c) => c.from === "창업")!.id;
+    // 기준표 한 줄로 보이는 통합고용도 기한이 지났으면 여기서 센다(고친 부분 검토 2026-12-29).
+    const past = structuredClone(store) as typeof store;
+    for (const its of [past.items, ...Object.values(past.byYear ?? {})]) for (const it of Object.values(its)) (it as { until?: number }).until = 2027;
+    const hire = (m: ReturnType<typeof lawModel>) => [m.rows.filter((r) => r.key === "통합고용공제액" && r.status === "확인 필요").length, m.credits.filter((c) => c.id === "employment" && c.ended).length];
+    expect(hire(lawModel(2028, store))).toEqual([1, 0]);
+    setCreditLaw(past);
+    expect(hire(lawModel(2028, past))).toEqual([1, 0]);   // 표 한 줄에서 이미 묻는다
+    setRuleState(null, null, { 통합고용공제액: { year: 2028, at: "20280110", where: "조문", effective: "20280101" } });
+    expect(hire(lawModel(2028, past))).toEqual([0, 1]);   // 표는 맞는데 기한이 지났으면 여기서 묻는다
+    expect(creditNeedsConfirm(2028)).toBe(lawModel(2028, past).credits.filter((c) => !c.ok && (c.missing || c.ended)).length);
+    setRuleState();
+    // 과세연도로 적힌 기한도 창업은 결산하는 해가 아니라 설립한 해로 본다.
+    expect(creditLawState("startup", 2028, 2020)!.ended).toBeFalsy();
+    setCreditLaw(store);
     const of = (foundedYear: number | null) => lawModel(2028, store, undefined, { foundedYear }).credits.find((c) => c.id === id)!;
     expect(of(2028)).toMatchObject({ ok: false, ended: true });
     expect(of(2020).ended).toBe(false);

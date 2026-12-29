@@ -165,6 +165,18 @@ describe("해가 바뀐 뒤 다른 PC가 더 늦게 받은 작년 것", () => {
     expect(both({ [name]: first[name] }, late).extension[`${name}_prev`].parts[key(2026)].at).toBe(D(31));
     expect(both({ ...first, [`${name}_prev`]: src({ [key(2026)]: p(J("20")) }, { at: J("20") }) }, late).extension[`${name}_prev`].parts[key(2026)].at).toBe(J("20"));
   });
+  // 고친 부분 검토(2026-12-29): 한 달만 조회한 조각을 「그해를 다시 받음」으로 보아 다른 PC가 받은 그해 전체를 버렸다.
+  it.each([["wehago_journal", jk, "start_date=20261201&end_date=20261231&gisu=2"], ["wehago_trial_balance", tk, "ac_start_date=20260101&search_date=20261130&ym_insa=2026"]])("%s: 한 달만 더 늦게 조회했어도 다른 PC가 늦게 받은 그해 전체는 남는다", (name, key, month) => {
+    const late = { [name]: src({ [key(2026)]: p(D(31)) }, { at: D(31) }) }, prev = `${name}_prev`, m = "2026-12-31T10:00:00Z";
+    const now = (extra = {}) => src({ [key(2027)]: p(J("05")), ...extra }, { at: J("05"), removed: { [key(2026)]: D(20) } });
+    // 새해 받기 뒤 작년 한 달을 조회
+    const a = both({ [name]: now({ [month]: p(J("10")) }), [prev]: src({ [key(2026)]: p(D(20)) }, { at: J("05") }) }, late).extension;
+    expect(a[prev].parts[key(2026)].at).toBe(D(31));
+    // 12월 말에 한 달을 조회한 뒤 새해 받기
+    const b = both({ [name]: now(), [prev]: src({ [key(2026)]: p(D(20)), [month]: p(m) }, { at: J("05") }) }, late).extension;
+    expect(b[prev].parts[key(2026)].at).toBe(D(31));
+    expect(b[prev].parts[month].at).toBe(m);
+  });
   it("백업으로 되돌린 자료 옆에 되돌리기 전 조각을 옮겨 두지 않는다", () => {
     const cur = { j: src({ [jk(2026)]: p(D(31)) }, { at: D(31) }) }, back = restoredSources({ j: src({ [jk(2027)]: p(J("05")) }, { at: J("05") }) }, cur, J("10"), "extension").j;
     expect(both({ wehago_journal: back }, { wehago_journal: cur.j }).extension.wehago_journal_prev).toBeUndefined();
@@ -192,8 +204,9 @@ describe("해가 바뀐 뒤 다른 PC가 더 늦게 받은 작년 것", () => {
   it("여러 해 자료도 어떤 조각 모음이든 두 번 합친 결과가 같다", () => {
     let seed = 11;
     const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    const dec = "start_date=20261201&end_date=20261231&gisu=2";   // 한 달만 조회한 조각
     const names = { wehago_card: [2025, 2026, 2027].flatMap((y) => [`dt_from=${y}0101&dt_to=${y}1231`, `dt_from=${y}0101&dt_to=${y}1231&자료=엑셀`]), wehago_bs: [2025, 2026, 2027].map((y) => `year=${y}`),
-      wehago_journal: [jk(2026), jk(2027)], wehago_journal_prev: [jk(2025), jk(2026)] };
+      wehago_journal: [jk(2026), jk(2027), dec], wehago_journal_prev: [jk(2025), jk(2026), dec] };
     const make = (side, ks) => {
       const parts = {}, removed = {}, back = !rnd(5), at = `2027-01-${10 + rnd(15)}T00:00:0${side}Z`;
       for (const k of ks) {

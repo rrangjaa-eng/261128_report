@@ -52,9 +52,11 @@ export function health(cf: CashStatement, soon?: SoonCash | null): Health {
   } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: soon === null ? "보류: 오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다." : cashText, level: "info" });
   const warn = rows.filter((x) => x.level === "warn");
   if (!warn.length && rows.every((x) => x.level === "ok")) return { verdict: "양호합니다 — 흑자이고, 영업활동 현금흐름이 이익을 뒷받침하며, 현금 보유도 충분합니다.", level: "ok", rows, runway };
-  if (!warn.length && soon === null) return { verdict: "수익성과 현금 창출에는 경고 신호가 없습니다 — 유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다.", level: "info", rows, runway };
-  if (!warn.length && cash === null) return { verdict: `수익성과 현금 창출에는 경고 신호가 없습니다 — 유동성은 판단하지 못했습니다. ${NO_BALANCE}`, level: "info", rows, runway };
-  if (!warn.length) return { verdict: "흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.", level: "info", rows, runway };
+  // 잔액을 몰라 유동성을 판단하지 못해도, 현금 창출이 미흡하면 그것부터 말한다.
+  const unknown = soon === null ? "유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다." : cash === null ? `유동성은 판단하지 못했습니다. ${NO_BALANCE}` : "";
+  const slow = rows[1]!.level !== "ok";
+  if (!warn.length) return { verdict: slow || !unknown ? `흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.${unknown && ` ${unknown}`}`
+    : `수익성과 현금 창출에는 경고 신호가 없습니다 — ${unknown}`, level: "info", rows, runway };
   return { verdict: `주의가 필요합니다 — ${warn.map((x) => x.q.split(" (")[0]).join(" · ")}에서 경고 신호가 있습니다.`, level: "warn", rows, runway };
 }
 
