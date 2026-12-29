@@ -4,7 +4,7 @@ import { reserveFor, reserveNeed, reserveRate, reserveRoom } from "./reserve";
 import type { Statements } from "./statements";
 import { isCode } from "../calc/accounts";
 import { pctT, wonT } from "../calc/money";
-import { dividendLineRate } from "./dividend";
+import { dividendLineRate, dividendPayYear } from "./dividend";
 import { nextCarriedOf, unappropriatedOf } from "./surplusbook";
 
 export interface SurplusInput {
@@ -20,6 +20,8 @@ export interface SurplusInput {
   stockDividend?: number;
   voluntary?: number;
   year: number;
+  /** 배당을 지급하는 해(dividendPayYear). 비우면 다음 해. */
+  payYear?: number;
 }
 export interface SurplusRow { label: string; amount: number | null; plain: string }
 
@@ -43,7 +45,7 @@ export function surplusPlan(i: SurplusInput) {
     { label: "Ⅲ. 이익잉여금 처분액", amount: appropriated, plain: "이번에 배당하거나 적립하기로 정하는 금액" },
     { label: "  1. 이익준비금", amount: reserve, plain: room <= 0 ? "자본금의 절반까지 이미 쌓여 더 쌓지 않아도 됨" : `법에 따라 현금배당의 ${pctT(reserveRate(i.year))} 이상을 회사 안에 남겨 둠` },
     { label: "  2. 배당금", amount: i.cashDividend + stock, plain: "주주에게 지급하는 금액" },
-    { label: "    가. 현금배당", amount: i.cashDividend, plain: `현금으로 지급하는 배당(${pctT(dividendLineRate(i.year))} 떼고 지급)` },
+    { label: "    가. 현금배당", amount: i.cashDividend, plain: `현금으로 지급하는 배당(${pctT(dividendLineRate(i.payYear ?? dividendPayYear(i.year)))} 떼고 지급)` },
     { label: "    나. 주식배당", amount: stock, plain: "새 주식으로 주는 배당" },
     { label: "  3. 임의적립금", amount: vol, plain: "회사가 스스로 정해 적립하는 금액(예: 시설 투자용)" },
     { label: "Ⅳ. 차기이월 미처분이익잉여금", amount: next, plain: "사용하지 않고 내년으로 이월하는 금액" },

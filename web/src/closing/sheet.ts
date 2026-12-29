@@ -46,7 +46,7 @@ const moreHtml = (xs: DocLine[], by: Map<string, ValueItem>) => (xs.length ? `<s
 
 export function renderClosing(m: ClosingModel, v: SheetView = {}): string {
   const part = v.part ?? "tax", on = !!v.vals?.on, docs = closingDocs(m, v), words = m.st.year === m.todayYear ? undefined : (t: string) => yearWords(t, m.st.year),
-    values = words ? (v.values ?? []).map((x) => ({ ...x, name: words(x.name), sys: words(x.sys), eff: words(x.eff), q: words(x.q) })) : v.values ?? [], by = new Map(values.map((x) => [x.key, x]));
+    values = v.values ?? [], by = new Map(values.map((x) => [x.key, x]));
   const bad = m.selfCheck.filter((c) => c.status !== "ok").length, warn = m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(현금·매출채권·차입금·선납세금)와 신용평가 비율이 맞지 않습니다.";
   // 메뉴 옆 표시가 읽는 수 = 노란 줄 수(서류의 줄 + 표 아래 점검 줄)
   const checkNeed = bad > 0 || !!warn, needs = PARTS.reduce((n, [p]) => n + docNeeds(docs[p]).length, checkNeed ? 1 : 0);
@@ -55,7 +55,7 @@ export function renderClosing(m: ClosingModel, v: SheetView = {}): string {
   const kept = m.yearPicked && m.autoYear !== null && m.autoYear !== m.st.year ? `<span class="year-kept">직접 고른 ${m.st.year}년입니다.</span><button type="button" class="btn" data-year-auto>${m.autoYear}년으로 되돌리기</button>` : "";
   const size = m.sme ? "중소기업으로 계산했습니다." : "일반 기업으로 계산했습니다(매출이 중소기업 기준을 넘거나 계열사라고 답함).";
   const foot = lowerTable([{ x: "cl-check", label: "결산 숫자 점검", nd: checkNeed, text: `${bad ? `${cnt(m.selfCheck.length)}가지 가운데 ${cnt(bad)}가지를 확인해야 합니다.` : `${cnt(m.selfCheck.length)}가지가 모두 맞습니다.`} ${size}`,
-    body: `${selfCheckHtml(m)}${warn ? `<p class="tool-warn">${warn}</p>` : ""}<p class="meta">${size} 장부로 셀 수 있는 것만 반영한 추정값이라 신고 전에 세무사 확인이 필요합니다.</p>` }]);
+    body: `${words ? words(selfCheckHtml(m)) : selfCheckHtml(m)}${warn ? `<p class="tool-warn">${warn}</p>` : ""}<p class="meta">${size} 장부로 셀 수 있는 것만 반영한 추정값이라 신고 전에 세무사 확인이 필요합니다.</p>` }]);
   const title = (d: ClosingDoc) => `<div data-part-head="${d.part}"${on || d.part !== part ? " hidden" : ""}><h2>${esc(d.say)}</h2><p>${say(d.sub)}</p></div>`;
   const side = `<div class="seg menu-seg" role="group" aria-label="보는 화면"><a class="seg-btn" href="#closing/${part}" data-side="docs"${on ? "" : ' aria-current="true"'}>결과와 계산</a><a class="seg-btn" href="#closing/vals" data-side="vals"${on ? ' aria-current="true"' : ""}>정한 값</a></div>`;
   const pick = PARTS.map(([p]) => { const n = docNeeds(docs[p]).length; return `<button type="button" data-part="${p}" aria-pressed="${p === part}"${n ? ` title="확인할 것 ${cnt(n)}가지"` : ""}>${esc(docs[p].name)}${n ? `<span class="nd-n">${cnt(n)}</span>` : ""}</button>`; }).join("");

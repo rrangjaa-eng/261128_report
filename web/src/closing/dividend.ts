@@ -18,6 +18,9 @@ export interface Shareholder {
   /** 그 밖의 종합소득금액(사업·임대 등, 1년). 모르면 null. */
   otherIncome: number | null;
 }
+/** 배당을 지급하는 해: 지급 예정일의 해, 비우면 결산하는 해의 다음 해. 주주의 세금과 건강보험료는 이 해의 세법으로 센다(한도와 이익준비금은 결산하는 해). */
+export const dividendPayYear = (year: number, pay?: string): number => { const y = Number(/^\d{4}/.exec(pay ?? "")?.[0]); return y >= year ? y : year + 1; };
+/** year = 지급하는 해. */
 export interface DividendInput { year: number; shareholders: Shareholder[]; distributable: number; cashCap?: number }
 
 /** 배당 금액을 고르는 단위(100만 원). 배당 계산·급여 비교·배당 조언이 모두 이것을 쓴다. */

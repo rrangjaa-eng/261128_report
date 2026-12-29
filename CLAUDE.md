@@ -18,7 +18,7 @@
 | `web/src/closing` | 결산·세금. |
 | `web/src/closing/sheet.ts` · `docs.ts` | 결산·세금 화면 틀(「결과와 계산」·「정한 값」 단추, 서류 이름 일곱)과 서류 모양 표. `docs.ts` 가 서류마다 줄·설명·쓴 값을 결산 모델에서 읽어 정하고, 펼친 안쪽 그리기는 `closing/view.ts`·`taxes.ts`·`cashview.ts`. |
 | `web/src/closing/values.ts` · `valuesview.ts` · `valuesui.ts` | 결산에 쓰는 「정한 값」 한 장. 목록·묶음·쓰는 곳은 `values.ts`, 그리기는 `valuesview.ts`, 바로 저장·되돌리기·값 파일(CSV)은 `valuesui.ts`. 저장 길은 `closing/ui.ts` 하나. 새 입력 칸은 여기에만 더한다. |
-| `web/src/closing/yearwords.ts` | 결산할 해가 오늘의 해가 아닐 때 결산 글의 「올해」「작년」을 연도로 바꾸는 한 곳. 장부 글을 옮긴 칸은 `<td data-raw>` 로 뺀다. |
+| `web/src/closing/yearwords.ts` | 결산할 해가 오늘의 해가 아닐 때 결산 글의 「올해」「작년」을 연도로 바꾸는 한 곳. 장부에서 옮긴 이름·적요는 `asIs()` 로 감싸 그대로 둔다. |
 | `web/src/printpick.ts` · `web/src/toast.ts` | 손익·세금 네 화면의 인쇄 고르기(지금 보는 것만·골라서·전부, 미리보기) · 아래 한 줄 알림과 되돌리기. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
 | `web/src/report/who.ts` | 보고서의 작성·수신 이름을 읽고 결재란(`signBox`)을 그리는 한 곳(업무 보고·대표 보고·경영관리 보고·배당 판단). 저장과 고치는 창은 업무일지(`worklog.paper`, `worklog/ui.ts` `editWho`) 하나. |

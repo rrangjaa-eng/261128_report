@@ -9,7 +9,9 @@ import { cnt, pctT, wonT } from "../calc/money";
 
 export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[];
   /** 법에 적용기한이 있는 혜택인가. 이월·일반 투자·일반 연구비처럼 기한이 없으면 없음(조문 속 다른 기한을 이 혜택 것으로 읽지 않는다). */
-  ends?: true }
+  ends?: true;
+  /** 기한이 「창업한 날」·「벤처 확인을 받은 날」의 기한인 것. 감면을 받는 해가 아니라 그 날의 해와 견준다. */
+  from?: "창업" | "벤처" }
 
 /** 감면·공제 계산에 쓰는 숫자. 계산(credits.ts)과 조문 대조(creditLaws)가 이 한 곳을 함께 쓴다. */
 export const CREDIT_NUM = {
@@ -35,8 +37,8 @@ const J = (jo: number, sub?: number): ArticleRef => ({ law: "조세특례제한�
 export function creditLaws(year: number): CreditLaw[] {
   const hire = [...new Set((["수도권", "지방"] as const).flatMap((z) => ([1, 2, 3] as const).flatMap((n) => [perHead(z, year, n, false), perHead(z, year, n, true)])))];
   return [
-    { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [N.startup.half, N.startup.full], ends: true },
-    { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [N.venture], ends: true },
+    { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [N.startup.half, N.startup.full], ends: true, from: "창업" },
+    { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [N.venture], ends: true, from: "벤처" },
     { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [SME.limit, SME.cutPerHead], ratio: smeRates(year), ends: true },
     { id: "employment", name: "통합고용 세액공제", ref: J(29, 8), won: hire, ratio: [], ends: true },
     { id: "carry", name: "넘어온 세액공제(이월)", ref: J(144), won: [], ratio: [] },
@@ -94,7 +96,7 @@ export const creditLawText = () => itemsText;
 
 /** 후보별 조문 대조 결과. 대조를 켜지 않았으면 null.
  *  조문(시행령·시행규칙 포함)에 값이 없어도 「세법 기준 → 값 확인하고 저장」에서 확인해 저장했으면(그 뒤 조문이 바뀌지 않았으면) 확인함. */
-export function creditLawState(id: string, year: number): CreditLawState | null {
+export function creditLawState(id: string, year: number, foundedYear: number | null = null): CreditLawState | null {
   if (store === null) return null;
   const c = creditLaws(year).find((x) => x.id === id);
   if (!c) return null;
@@ -111,11 +113,15 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
     const why = `${tag}의 적용기한이 ${it.until}년 12월 31일 이전에 끝나는 과세연도까지라 ${year}년에는 적용되지 않을 수 있습니다`;
     return confOk ? confirmed(why) : { ok: false, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
-  if (c.ends && !it.until && it.lastDay && year > it.lastDay) {
-    const why = `${tag}에 적힌 가장 늦은 기한이 ${it.lastDay}년 12월 31일이라, 그 뒤의 지급·투자·창업에는 적용되지 않을 수 있습니다`;
+  // 견줄 해: 지급·투자는 결산하는 해. 창업은 설립한 해, 벤처는 확인을 받을 수 있는 가장 늦은 해(설립 뒤 3년 안). 설립한 해를 모르면 견주지 않고 기한만 적는다.
+  const day = !c.from ? year : foundedYear === null ? null : c.from === "창업" ? foundedYear : Math.min(year, foundedYear + 3);
+  if (c.ends && !it.until && it.lastDay && day !== null && day > it.lastDay) {
+    const last = `${tag}에 적힌 가장 늦은 기한이 ${it.lastDay}년 12월 31일`;
+    const why = c.from === "창업" ? `${last}인데 ${foundedYear}년에 설립해 적용되지 않을 수 있습니다`
+      : c.from ? `${last}이라, 그 뒤에 벤처기업 확인을 받았으면 적용되지 않을 수 있습니다` : `${last}이라, 그 뒤의 지급·투자에는 적용되지 않을 수 있습니다`;
     return confOk ? confirmed(why) : { ok: false, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
-  const noEnd = c.ends && !it.until && !it.lastDay ? " · 적용기한을 조문에서 읽지 못했습니다(끝나는 해는 세무사 확인)" : "";
+  const noEnd = c.ends && !it.until && !it.lastDay ? " · 적용기한을 조문에서 읽지 못했습니다(끝나는 해는 세무사 확인)" : c.from && day === null && it.lastDay ? ` · ${it.lastDay}년 12월 31일까지 ${c.from === "창업" ? "창업한" : "벤처기업 확인을 받은"} 회사만 해당` : "";
   const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${cnt(it.deleg.length)}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
   const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}${deleg}`;
   if (it.cmiss[id]) {

@@ -1,5 +1,6 @@
 // 연말 어림의 근거(남은 달 예상)와 「예상과 실제 대조」 화면 조각.
 // 순서: 한 줄 결론 → 까닭 → 근거 표 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
+import { asIs } from "./yearwords";
 import { howRows, howTable, say, sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
@@ -42,7 +43,7 @@ export function remainHtml(m: ClosingModel): string {
   const r = m.remain;
   if (r.method !== "예상") return "";
   const net = opProfitCogs(r);
-  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${amt(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${amt(p.booked, "모름")}</td><td class="n">${amt(p.revenue, "모름")}</td><td class="n">${amt(p.requested, "모름")}${unknownNote(p.requestUnknown)}</td><td class="n">${amt(p.prepaid, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : amt(p.budgetLeft, "모름")}</td></tr>`).join("");
+  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(asIs(p.name))}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${amt(p.quote, "모름")}<div class="meta">${say(p.quoteFrom)}</div></td><td class="n">${amt(p.booked, "모름")}</td><td class="n">${amt(p.revenue, "모름")}</td><td class="n">${amt(p.requested, "모름")}${unknownNote(p.requestUnknown)}</td><td class="n">${amt(p.prepaid, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : amt(p.budgetLeft, "모름")}</td></tr>`).join("");
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>
 <p><b>연말까지 이익이 ${wonT(Math.abs(net), "모름")} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
@@ -98,7 +99,7 @@ ${head}
 ${backTable}
 <h4>${y}년 매월 남긴 연말 추정</h4>
 ${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 추정</th><th class="n">과세표준 추정</th><th class="n">추가 납부세액 추정</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
-<p class="meta">${sayHtml(`이 화면을 열 때마다 그달의 연말 추정을 한 행 남깁니다(동월은 마지막 값). ${actual ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 항목에 반영한 값이 맨 아래에 붙습니다.`)}</p>
+<p class="meta">${sayHtml(`이 화면을 열 때마다 그달의 연말 추정을 한 행 남깁니다(동월은 마지막 값). ${actual ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}다음 해 결산에서 「${asIs("작년 신고서")}」 항목에 ${y}년 신고서 값을 반영하면 맨 아래에 붙습니다.`)}</p>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>${sayHtml(`차이가 큰 항목은 세무사에게 어떤 조정이 들어갔는지 물어, 해마다 되풀이되는 것이면 알려 주세요. 계산에 반영하면 올해 추정이 그만큼 가까워집니다.`)}</li>
 <li>${sayHtml(`매월 추정이 크게 바뀌면 그달 견적·지급 요청·팀장 승인·계산서 답이 바뀐 것입니다. 「잔여 월 예상」의 프로젝트 표에서 확인하세요.`)}</li></ul>`;

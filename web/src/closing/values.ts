@@ -1,5 +1,6 @@
 // 「정한 값」 한 장의 목록(시안 승인 2026-12-28): 결산·세금 계산이 쓰는 값은 모두 여기 한 번씩만 있다.
 // 화면(valuesview.ts)·통합 찾기(main.ts)·값 파일의 전과 후(ui.ts)가 이 목록 하나를 읽고, 저장은 setValue 한 길로 한다.
+import { yearWords } from "./yearwords";
 import { cnt, parseLooseAmount, pctPtT, wonT } from "../calc/money";
 import { toIso } from "../calc/util";
 import { findWords, hasWords } from "../find";
@@ -186,7 +187,10 @@ export function closingValues(m: ClosingModel, a: Answers): ValueItem[] {
   // 서류에서 옮긴 값
   for (const [k, , label] of PRIOR_FIELDS) add(`pr_${k}`, label, "doc", "tax", "작년 대조, 넘어온 공제", { set: "prior" });
   for (const f of LAST_FIELDS) rating(f, "doc", "lastRating", /^cr_last(Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(f[0]) ? "작년 장부 값" : "");
-  return out;
+  // 지난 해 결산이면 「올해」「작년」을 연도로. 화면·찾기 목록·바꾼 값 목록이 모두 이 목록을 읽는다.
+  if (y === m.todayYear) return out;
+  const w = (x: string) => yearWords(x, y);
+  return out.map((x) => ({ ...x, name: w(x.name), sys: w(x.sys), eff: w(x.eff), q: w(x.q) }));
 }
 
 /** 목록에 지금 없는 열쇠(새 주주 줄·「있음」이 아닌 금액 등)의 이름. */

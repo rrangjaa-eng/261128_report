@@ -85,7 +85,7 @@ export function renderData({ summaries, checks, cards, now = Date.now(), notes =
   const bundle = (every: Every) => { const b = BUNDLES.find((x) => x.every === every); if (!b) return "";
     const gs = bundleGroups(b.every);
     return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${bundleSteps(b.every).join(",")}" title="${esc(gs.map((g) => nameOf(g.label)[0]).join(", "))}">${b.label}(${gs.length})</button>`; };
-  const body = (Object.keys(WHEN) as Every[]).map((e) => head(WHEN[e], bundle(e), e === "year" ? "매달 묶음에 들지 않습니다. 줄마다 「받기」로 받습니다." : "") + plan.filter((r) => r.every === e).map(row).join("")).join("");
+  const body = (Object.keys(WHEN) as Every[]).map((e) => head(WHEN[e], bundle(e), e === "year" ? "매달 묶음에 들지 않습니다. 받을 때가 되면 「받을 때 된 것 받기」나 줄의 「받기」로 받습니다." : "") + plan.filter((r) => r.every === e).map(row).join("")).join("");
   // 자료 하나로 가를 수 없는 점검: 남은 것이 있을 때만 한 줄.
   const many = at.get(null) ?? [], mr = result(many, true);
   const manyRow = many.some((c) => c.status !== "ok") ? head("여러 자료 함께") + pair("many", `<td>${caret("자료를 합쳐 본 점검", "many")}</td><td class="d"></td><td class="d"></td><td class="d"></td><td class="wy">${mr.html}</td><td class="act"></td>`, COLS, detail(many, 0, [], ""), "", `kid${mr.need ? " nd" : ""}`) : "";

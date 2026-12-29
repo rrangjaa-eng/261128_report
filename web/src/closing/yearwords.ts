@@ -6,5 +6,5 @@ export const yearWords = (t: string, y: number): string => t
   .replace(new RegExp(`${y} 올해`, "g"), `${y}년`)
   .replace(/올해([로가는를와](?![가-힣]))?/g, (_, p?: string) => `${y}년${p ? PARTICLE[p] : ""}`)
   .replace(/재작년/g, `${y - 2}년`).replace(/작년/g, `${y - 1}년`).replace(/내년/g, `${y + 1}년`);
-/** HTML 용: 장부 글을 그대로 옮긴 칸(<td data-raw>)은 바꾸지 않는다. */
-export const yearWordsHtml = (html: string, y: number): string => html.split(/(<td data-raw>[^<]*<\/td>)/).map((x, i) => (i % 2 ? x : yearWords(x, y))).join("");
+/** 장부에서 옮긴 이름·적요는 글자 그대로 두어야 한다: 바뀔 말 사이에 보이지 않는 글자(U+2060)를 넣어 yearWords 가 지나치게 한다. HTML·글 어디서나 쓴다. */
+export const asIs = (t: string): string => t.replace(/(올)(해)|(작|내)(년)/g, (_, a, b, c, d) => `${a ?? c}\u2060${b ?? d}`);

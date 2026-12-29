@@ -10,6 +10,7 @@ import { cardTradeOf } from "../calc/keys";
 import { addMonthsIso, expectedCarry, invoiceHeld, lowestDay, payDayIn, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, isLongLate, topBottomProfit, withExpected, type Projection, spareCash } from "./derive";
 import { marginPct, marginRatio, profitPct, profitRatio } from "../calc/profit";
 import { day, docNo, esc, figE, md, month, PENDING, rateGap, record, ref } from "./format";
+import { unescapeHtml } from "../escape";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart } from "./charts";
 import { cashDayBars, cashMonthBars, goalBar } from "./tableBars";
@@ -648,14 +649,21 @@ function inOutAnnex(m: ReportModel) {
 /** 보고서(그 보고의 모델 mm)의 숫자 링크를 근거 화면(본인 확인표, 모델 own)에 맞춘다. 모든 보고서가 이 한 규칙을 거친다.
  *  ① 달이 달라 다른 숫자로 가는 것은 뗀다. 예: 11/30 기준 월간은 11월 입출금, 본인 확인표는 10월 입출금 → in0 이 다른 거래처를 가리킴.
  *  ② 올해 표에 없는 프로젝트는 작년·재작년 표의 줄로 잇는다(1월에 보는 12월 보고).
- *  ③ 근거 화면에 그 줄이 없으면 뗀다(누르면 까닭 없이 할 일 화면이 열리던 것). has: 근거 화면에 그 항목이 있는지. */
-export function linkToOwn(html: string, mm: ReportModel, own: ReportModel, has: (ref: string) => boolean): string {
+ *  ③ 근거 화면에 그 줄이 없으면 뗀다(누르면 까닭 없이 할 일 화면이 열리던 것). has: 근거 화면에 그 항목이 있는지. lost: ③으로 뗀 항목을 알린다(점검용). */
+export function linkToOwn(html: string, mm: ReportModel, own: ReportModel, has: (ref: string) => boolean, lost?: (ref: string) => void): string {
   const salesOff = mm.monthSales.month !== own.monthSales.month || mm.profit.month.label !== own.profit.month.label;
   const flowOff = mm.lastMonth.month !== own.lastMonth.month;
-  const off = (r: string) => (salesOff && /^(sales|profit-|o-dept|team-)/.test(r)) || (flowOff && /^(inout$|in-|out-)/.test(r));
+  const first = own.yearMonths[0]?.month;
+  const off = (r: string) => (salesOff && /^(sales|profit-|o-dept|team-)/.test(r)) || (flowOff && /^(inout$|in-|out-)/.test(r)) || (first !== undefined && /^flow-/.test(r) && r < `flow-${first}`);   // 1월에 보는 12월 말 잔액: 근거 화면은 올해 1월부터
   const seen = new Map<string, string | null>();
-  const to = (r: string) => { if (!seen.has(r)) seen.set(r, off(r) ? null : [r, ...(r.startsWith("proj-") ? [r.replace("proj-", "projp-"), r.replace("proj-", "projp2-")] : [])].find(has) ?? null); return seen.get(r)!; };
-  return html.replace(/<a class="ref" href="#own\/([^"]*)">([\s\S]*?)<\/a>/g, (a, r: string, inner: string) => { const t = to(r); return t === null ? inner : t === r ? a : `<a class="ref" href="#own/${t}">${inner}</a>`; });
+  const find = (r: string) => {
+    if (off(r)) return null;
+    const t = [r, ...(r.startsWith("proj-") ? [r.replace("proj-", "projp-"), r.replace("proj-", "projp2-")] : [])].find(has) ?? null;
+    if (t === null) lost?.(r);
+    return t;
+  };
+  const to = (r: string) => { if (!seen.has(r)) seen.set(r, find(r)); return seen.get(r)!; };
+  return html.replace(/<a class="ref" href="#own\/([^"]*)">([\s\S]*?)<\/a>/g, (a, x: string, inner: string) => { const r = unescapeHtml(x), t = to(r); return t === null ? inner : t === r ? a : `<a class="ref" href="#own/${esc(t)}">${inner}</a>`; });
 }
 
 // ───────── 올해 전망(제안서 2차 3장, 사용자 카드 2026-12-11 「B 맨 앞 그림」): 월간·연간 「연말 전망」 항목 ─────────

@@ -4,7 +4,9 @@ import type { Captures } from "../localstore";
 import { closingDocs } from "./docs";
 import { renderClosing } from "./sheet";
 import { closingValues } from "./values";
-import { yearWords } from "./yearwords";
+import { asIs, yearWords } from "./yearwords";
+import { dividendSplit } from "./dividend";
+import { selfCheckHtml } from "./view";
 
 // 손자료(실제 금액 아님). 1월이 되면 확장은 올해 분개장만 새로 모으고 작년 것은 「작년 분개장」으로 둔다.
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -213,8 +215,8 @@ describe("1월에 보는 작년 결산", () => {
     const rows = [...rows2026, { ...j("20260301", "7", "81300", "접대비", 50_000_000, 0), nm_remark: "올해 감사 선물" }, j("20260301", "7", "10300", "보통예금", 0, 50_000_000)];
     const c = { ...jan(cur2027), wehago_journal_prev: { label: "작년", parts: { a: { at: "x", rows } } }, wehago_opening_prev: open } as Captures;
     const html = renderClosing(at(c), { values: closingValues(at(c), {} as never), vals: {} });
-    const text = html.replace(/<td data-raw>[^<]*<\/td>/g, "");
-    expect(html).toContain("올해 감사 선물");
+    const text = html.replace(/[올작내]\u2060[해년]/g, "");
+    expect(html.replace(/\u2060/g, "")).toContain("올해 감사 선물");
     expect(text.replace(/<div data-part-(?:body|head)="pay"[\s\S]*?(?=<div data-part-|$)/g, "").match(/.{0,30}(?:올해|작년|내년).{0,20}/g)).toBeNull();
     expect(text).toContain("2026년 현금과 예금이");
     expect(renderClosing(buildClosing(jan(cur2027), { closingYear: 2027 } as never, "20270215")!)).toContain("올해 현금과 예금이");
@@ -222,4 +224,42 @@ describe("1월에 보는 작년 결산", () => {
 });
 it("연도 말 바꾸기: 조사까지 맞춘다", () => {
   expect(yearWords("올해로 끝, 올해가 작년보다, 올해를 재작년·내년과, 올해는 2026 올해, 올해 말", 2026)).toBe("2026년으로 끝, 2026년이 2025년보다, 2026년을 2024년·2027년과, 2026년은 2026년, 2026년 말");
+});
+
+// 검토 지적(2026-12-29): 모르는 잔액을 0원에서 센 값이 서류의 다른 줄(유동성·달마다 보기·시사점)에 남았다.
+it("작년 초 잔액을 모르면 서류 어디에도 0원에서 센 잔액이 없다", () => {
+  const m = buildClosing(jan(cur2027), { closingYear: 2026 } as never, "20270115")!;
+  expect(m.cash).toMatchObject({ start: null, end: null, deposit: null, diff: 0 });
+  expect(m.cash!.months.every((x) => x.end === null)).toBe(true);
+  const html = renderClosing(m), cash = html.slice(html.indexOf('data-part-body="cash"'));
+  expect(cash).not.toMatch(/잔액[^<]{0,30}[−-]10,000,000원/);
+  expect(cash).not.toContain("월말 현금 잔액이 가장 낮았던 달");
+  expect(cash).toContain("초기이월 자료가 없어");
+});
+// 배당은 결산한 다음 해에 지급하므로 주주 세금·건강보험료는 지급하는 해의 세법으로 센다(배당가산율 2026년 10%, 2027년 11%).
+describe("배당 세금의 해", () => {
+  const holder = { sh_0_name: "가", sh_0_share: 100, sh_0_minor: "아니오", sh_0_wage: "직접 입력", sh_0_wageAmt: 100_000_000, sh_0_fin: 0, sh_0_other: 0 };
+  const at = (pay?: string) => buildClosing(prevOnly, { closingYear: 2026, byYear: { "2026": { cashDividend: 200_000_000, ...(pay ? { dv_pay: pay } : {}) } }, ...holder } as never, "20270115")!;
+  it("비우면 다음 해, 지급 예정일을 넣으면 그해", () => {
+    expect(at().payYear).toBe(2027);
+    expect(at("2028-01-10").payYear).toBe(2028);
+    expect(at("2026-12-30").payYear).toBe(2026);
+  });
+  it("주주별 세금이 지급하는 해의 값이고, 한도와 이익준비금은 결산하는 해의 값", () => {
+    const m = at(), n = at("2026-12-30");
+    expect(m.shareholderForm).toHaveLength(1);
+    expect(m.holderPay[0]!.tax).not.toBe(n.holderPay[0]!.tax);
+    expect(m.holderPay).toEqual(dividendSplit(2027, [{ name: "가", share: 1, minor: false, wage: 100_000_000, otherFinancial: 0, otherIncome: 0 }])(200_000_000));
+    expect(m.divLimit).toBe(n.divLimit);
+  });
+});
+it("장부에서 옮긴 이름은 연도로 바꾸지 않고, 보이는 글자도 그대로다", () => {
+  expect(yearWords(`올해 상각: ${asIs("올해의 기자상 비품")}`, 2026).replace(/\u2060/g, "")).toBe("2026년 상각: 올해의 기자상 비품");
+  expect(yearWords(asIs("재작년·작년·내년 행사"), 2026).replace(/\u2060/g, "")).toBe("재작년·작년·내년 행사");
+  expect(asIs("일반 행사")).toBe("일반 행사");
+});
+it("지난 해 결산의 숫자 점검 줄도 연도로 적는다", () => {
+  const m = buildClosing(jan(cur2027), { closingYear: 2026 } as never, "20270115")!;
+  expect(renderClosing(m).match(/<div class="closing-check">[\s\S]*?<\/ul>/)![0]).not.toMatch(/올해|작년/);
+  expect(selfCheckHtml({ ...m, todayYear: 2026 })).toContain("올해");
 });

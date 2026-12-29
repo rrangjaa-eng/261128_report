@@ -31,7 +31,7 @@ export function articleTodos(rule: string | undefined, cap: string | undefined):
   return out;
 }
 
-/** 처리 방법 4가지: (방법, 현금 잔액, 장점, 유의점). 섞어서 쓸 수 있다. */
+/** y = 배당을 지급하는 해. 처리 방법 4가지: (방법, 현금 잔액, 장점, 유의점). 섞어서 쓸 수 있다. */
 export const surplusChoices = (y: number): [string, string, string, string][] => [
   ["이월(그대로 둠)", "변동 없음", "현금이 회사에 남아 차입금 만기·세금에 대비합니다. 절차가 가장 간단합니다.", "오래 쌓이면 주식 가치가 올라 나중에 주식을 넘길 때(증여·상속·양도) 세금이 커질 수 있습니다."],
   ["현금배당", "감소", "주주(대표) 개인 소득이 됩니다. 잉여금이 지나치게 쌓이는 것을 막습니다.", `배당소득세 ${pctT(dividendLineRate(y))} 원천징수, 연 금융소득 ${wonT(rule<number>("금융소득기준", y).value)}을 넘으면 종합과세. 배당의 10% 이상을 이익준비금으로 적립해야 합니다(자본금의 절반까지).`],
@@ -41,12 +41,12 @@ export const surplusChoices = (y: number): [string, string, string, string][] =>
 
 const ko = (d: string) => `${+d.slice(0, 4)}년 ${mdKo(d)}`;
 /** 결산 때 처리 순서 5단계(신고 일정 표와 같은 날짜: rules.ts 기한). */
-export const closingSteps = (year: number, dividend: boolean): [string, string][] => [
+export const closingSteps = (year: number, dividend: boolean, payYear = year + 1): [string, string][] => [
   [`${year}년 12월 31일`, "장부 마감: 올해 손익을 미처분이익잉여금으로 대체합니다(위하고 잉여금 관련 전표)."],
   [`${year + 1}년 1월~2월 중순`, "결산과 처분안 작성: 세무사와 재무제표·이익잉여금처분계산서(안)를 만들고 처리 방법을 고릅니다(정관 39조: 주주총회 6주 전까지)."],
   [`${ko(agmDay(year))}까지`, "정기 주주총회(정관 22조, 주주 전원 서면 동의로 갈음 가능): 재무제표 승인, 이월·배당·적립·임원 보수 한도 확정. 그날 장부에 처분 전표를 반영합니다."],
   [ko(corpTaxDue(year)), `법인세 신고·납부(법인지방소득세는 ${ko(corpLocalDue(year))}까지).`],
-  ["주주총회 뒤 1달 안", dividend ? `배당금 지급: ${pctT(dividendLineRate(year))}를 원천징수하고 지급, 다음 달 10일까지 원천세 신고·납부.` : `배당금 지급(배당을 정한 경우만): ${pctT(dividendLineRate(year))}를 원천징수하고 지급, 익월 10일까지 원천세 신고·납부.`],
+  ["주주총회 뒤 1달 안", dividend ? `배당금 지급: ${pctT(dividendLineRate(payYear))}를 원천징수하고 지급, 다음 달 10일까지 원천세 신고·납부.` : `배당금 지급(배당을 정한 경우만): ${pctT(dividendLineRate(payYear))}를 원천징수하고 지급, 익월 10일까지 원천세 신고·납부.`],
 ];
 
 export const surplusWords = (y: number): [string, string][] => [

@@ -1,5 +1,6 @@
 // 세무조정과 법인세 예상(어림). 장부로 셀 수 있는 것만 넣고, 사람이 판단할 것은 '확인 필요'로 보이기만 한다.
 // 모든 결과는 세무사 확인 전 어림값이다.
+import { asIs } from "./yearwords";
 import { toIso as iso } from "../calc/util";
 import type { JournalLine } from "../calc/journal";
 import { opProfitCogs, plValue } from "../calc/profit";
@@ -205,7 +206,7 @@ function depAdjustment(st: Statements, assets: DepAsset[], scope: Scope): Adjust
     // 취득가를 모르는 자산(작년 전에 산 자산을 누계액으로만 본 것)은 한도를 셀 수 없어 장부 그대로 둔다.
     const lim = x.cost > 0 && x.life > 0 ? straightIn(x.cost, x.life, x.acquired, st.year, x.before) : x.annual;
     book += x.annual * part; tax += Math.min(x.annual, lim) * part;
-    rows.push(`${x.name} ${wonT(x.annual)} · 한도 ${wonT(lim)}${x.cost > 0 ? `(취득가 ${wonT(x.cost)} ÷ ${x.life}년)` : "(취득가 모름 → 장부 그대로)"}`);
+    rows.push(`${asIs(x.name)} ${wonT(x.annual)} · 한도 ${wonT(lim)}${x.cost > 0 ? `(취득가 ${wonT(x.cost)} ÷ ${x.life}년)` : "(취득가 모름 → 장부 그대로)"}`);
   }
   const b = Math.round(book), t = Math.round(tax), add = b - t;
   return {

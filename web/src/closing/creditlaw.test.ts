@@ -190,3 +190,25 @@ describe("세법 기준 알림·조문 확인도 해마다(연도 넘어갈 때 
     setRuleState();
   });
 });
+
+// 검토 지적(2026-12-29): 창업·벤처 감면의 기한은 「창업한 날」의 기한이지 감면을 받는 해의 기한이 아니다.
+describe("창업·벤처 감면의 기한은 창업한 해와 견준다", () => {
+  const T = "2027년 12월 31일 이전에 창업한 중소기업 100분의 50 100분의 100 100분의 75";
+  const at = async (year: number, id: string, founded?: number) => { setCreditLaw((await checkAll(year, `${year}0110`, undefined, async () => art(T))).store); return creditLawState(id, year, founded)!; };
+  it.each([2028, 2030])("%i년 결산에서도 2027년까지 창업한 회사는 그대로", async (y) => {
+    expect((await at(y, "startup", 2026)).ok).toBe(true);
+    expect((await at(y, "startup", 2028)).ok).toBe(false);
+    expect((await at(y, "startup", 2028)).text).toContain("2028년에 설립");
+  });
+  it("벤처 확인을 기한 뒤에 받았을 수 있으면 확인 필요", async () => {
+    expect((await at(2028, "venture", 2024)).ok).toBe(true);    // 늦어도 2027년에 확인받음
+    const s = await at(2030, "venture", 2026);                    // 2029년까지 확인받을 수 있음
+    expect(s.ok).toBe(false);
+    expect(s.text).toContain("벤처기업 확인");
+  });
+  it("설립 해를 모르면 지났다고 하지 않고 기한만 알린다", async () => {
+    const s = await at(2030, "startup");
+    expect(s.ok).toBe(true);
+    expect(s.text).toContain("2027년 12월 31일");
+  });
+});

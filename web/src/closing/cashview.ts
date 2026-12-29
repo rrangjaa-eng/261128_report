@@ -3,7 +3,7 @@
 import { howTable, say, sayHtml } from "../calc/how";
 import { escapeHtmlValue as esc } from "../escape";
 import { ITEMS, REC, type CashStatement, type Section } from "./cashstmt";
-import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level, type SoonCash } from "./cashread";
+import { GLOSSARY, NO_BALANCE, SIGN_WORD, diagnose, health, improve, insights, type Level, type SoonCash } from "./cashread";
 import { toIso } from "../calc/util";
 import { cnt, signedWonT, wonT } from "../calc/money";
 
@@ -31,10 +31,10 @@ export function renderCash(cf: CashStatement | null, soon?: SoonCash | null): st
     return `<tr class="sum"><td class="lbl">${esc(title)}<div class="meta">${say(sub)}</div></td><td class="n">${signedWonT(P[s])}</td></tr>${rows}`;
   }).join("");
   const table = `<div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">${cf.year}년 1~${cf.months.length}월</th></tr></thead><tbody>
-<tr><td class="lbl">기초 현금 잔액(${cf.year}-01-01)</td><td class="n">${wonT(cf.start)}</td></tr>${body}
+<tr><td class="lbl">기초 현금 잔액(${cf.year}-01-01)</td><td class="n">${wonT(cf.start, "모름")}</td></tr>${body}
 <tr class="sum"><td class="lbl">현금 증감(① + ② + ③)</td><td class="n">${signedWonT(P.total)}</td></tr>
-<tr class="sum"><td class="lbl">기말 현금 잔액(${day(cf.to)})</td><td class="n">${wonT(cf.end)}</td></tr></tbody></table></div>`;
-  const check = cf.diff === 0
+<tr class="sum"><td class="lbl">기말 현금 잔액(${day(cf.to)})</td><td class="n">${wonT(cf.end, "모름")}</td></tr></tbody></table></div>`;
+  const check = cf.end === null ? `<p><span class="tag is-check">확인 필요</span> ${NO_BALANCE}</p>` : cf.diff === 0
     ? `<p class="meta">${sayHtml(`확인: 기초 잔액 + 현금 증감 = 기말 잔액(장부의 현금·예금 잔액)과 원 단위로 같습니다. 정기예금·적금은 현금 잔액에 포함하지 않았습니다.`)}</p>`
     : `<p><span class="tag is-check">확인 필요</span> 기초 잔액 + 현금 증감이 장부의 현금·예금 잔액과 ${signedWonT(cf.diff)} 다릅니다.</p>`;
   const alone = cf.alone.length ? `<details class="lines" data-key="cash-alone"><summary>상대 계정이 없는 예금 전표 ${cnt(cf.alone.length)}건(「기타 영업활동」으로 분류)</summary><ul class="notes">${cf.alone.slice(0, 20).map((a) => `<li>${esc(day(a.date))} 전표 ${esc(a.voucher)} · ${signedWonT(a.amount)}</li>`).join("")}</ul><p class="meta">${sayHtml(`상대 계정이 없어 입출금 사유를 알 수 없습니다. 전표에 상대 계정을 입력하면 해당 항목으로 분류됩니다.`)}</p></details>` : "";
@@ -45,7 +45,7 @@ ${REC.map(([k, label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="me
 <tr class="sum"><td class="lbl">① 영업활동 현금흐름</td><td class="n">${signedWonT(P.op)}</td></tr></tbody></table></div>
 <p class="meta">${sayHtml(`계산식: 세전이익 + 매출채권·미지급금·선급금·부가세·예수금의 증감(대변 − 차변) = 영업활동 현금흐름. 사용한 자료: 분개장 ${esc(span)} 전체 전표.`)}</p></details>`;
   const months = `<details class="lines" data-key="cash-months"><summary>월별 현금흐름과 월말 잔액 ${cnt(cf.months.length)}달</summary><div class="tw"><table><thead><tr><th>월</th><th class="n">① 영업활동</th><th class="n">② 투자활동</th><th class="n">③ 재무활동</th><th class="n">월말 잔액</th></tr></thead><tbody>
-${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${signedWonT(m.op)}</td><td class="n">${signedWonT(m.inv)}</td><td class="n">${signedWonT(m.fin)}</td><td class="n">${wonT(m.end)}</td></tr>`).join("")}</tbody></table></div></details>`;
+${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${signedWonT(m.op)}</td><td class="n">${signedWonT(m.inv)}</td><td class="n">${signedWonT(m.fin)}</td><td class="n">${wonT(m.end, "모름")}</td></tr>`).join("")}</tbody></table></div></details>`;
   const vals = [P.op, P.inv, P.fin];
   return `<h3 id="c-cash">현금흐름</h3>
 <p><b>${esc(h.verdict)}</b></p>

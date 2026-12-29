@@ -28,7 +28,7 @@ export interface PlClosing {
   taxByYear: { year: number; payable: number; lawNeeds: number }[];
   outlooks: NonNullable<Parameters<typeof taxOf>[0]>["outlooks"];
   lawNeeds: number;
-  cash: { year: number; start: number; end: number } | null;
+  cash: { year: number; Y: { total: number } } | null;
   credit: { grade: { hi: string; lo: string } };
   surplus: { unappropriated: number | null };
   plan: { year: number }; planConfirmed: unknown;
@@ -260,7 +260,7 @@ function lower(rep: ReportModel, now: ReportModel, c: PlClosing | null, soon: So
     { x: "pl-inout", label: "입금·출금", text: `${month(lm.month)}에 ${wonT(lm.inTotal)}이 들어오고 ${wonT(lm.outTotal)}이 나갔습니다.`, body: body["pl-inout"]! },
     ...(body["pl-lag"] ? [{ x: "pl-lag", label: "장부 입력 지연", text: "당월·전월 숫자가 왜 잠정인지, 언제쯤 다 들어오는지 봅니다.", body: body["pl-lag"] }] : []),
     { href: "#closing/pay", label: "세금 내는 날", text: !soon ? none : soon.first ? `다음은 ${mdSlash(soon.first.date)} ${soon.first.label}${soon.first.amount ? ` ${wonT(soon.first.amount)}` : ""}.` : "곧 낼 세금이 없습니다." },
-    { href: "#closing/cash", label: "현금흐름", text: c?.cash ? `${c.cash.year}년 통장 잔액이 ${wonT(Math.abs(c.cash.end - c.cash.start))} ${c.cash.end >= c.cash.start ? "늘었습니다" : "줄었습니다"}. 이익과 다른 까닭을 봅니다.` : none },
+    { href: "#closing/cash", label: "현금흐름", text: c?.cash ? `${c.cash.year}년 통장 잔액이 ${wonT(Math.abs(c.cash.Y.total))} ${c.cash.Y.total >= 0 ? "늘었습니다" : "줄었습니다"}. 이익과 다른 까닭을 봅니다.` : none },
     { href: "#closing/credit", label: "잉여금·배당·신용", text: c ? `${y}년 말 잉여금 ${wonT(c.surplus.unappropriated, "모름")}, 신용등급 ${c.credit.grade.hi} ~ ${c.credit.grade.lo}(추정).` : none },
     { href: "#closing/budget", label: "다음 해 예산", text: c ? `${c.plan.year}년 예산 ${c.planConfirmed ? "확정함" : "초안(확정 전)"}.` : none },
     { href: "#watch", label: "경영 지표", text: "매출·입금, 사람, 비용을 작년과 견줍니다." },

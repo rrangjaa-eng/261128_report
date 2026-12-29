@@ -38,7 +38,7 @@ function closing(m: ReportModel, year = 2026): PlClosing {
     return { payable: 9 * M, steps: [s("revenue", p.revenue + more), s("cogs", -(p.cost - p.sga!)), s("sga", -p.sga!), s("operating", op), s("nonOpIn", p.nonOpIncome!), s("nonOpOut", -p.nonOpExpense!), s("dep", -dep), s("baddebt", 0), s("pretax", pretax), s("adj", 1 * M), s("computed", 17 * M), s("taxTotal", -18 * M), s("net", pretax - 18 * M)] };
   };
   return { st: { year }, now: est(0, 0), yearEnd: est(200 * M, 2 * M), prior: { total: 10 * M, local: 1 * M, nong: 0.5 * M }, taxByYear: [{ year, payable: 9 * M, lawNeeds: 2 }], outlooks: [], lawNeeds: 2,
-    cash: { year, start: 10 * M, end: 40 * M }, credit: { grade: { hi: "BBB", lo: "BB+" } }, surplus: { unappropriated: 300 * M }, plan: { year: year + 1 }, planConfirmed: null };
+    cash: { year, Y: { total: 30 * M } }, credit: { grade: { hi: "BBB", lo: "BB+" } }, surplus: { unappropriated: 300 * M }, plan: { year: year + 1 }, planConfirmed: null };
 }
 /** 거래처 17곳: 11월에는 1~15번이, 12월에는 16·17번이 큼. */
 function manyClients(): Captures {

@@ -30,7 +30,7 @@ describe("묶음과 받기", () => {
     expect(h).toContain(">매주 묶음(6)<");
     expect(h).toContain(">매달 묶음(10)<");
     // 해마다 묶음은 어느 묶음 단추에도 들지 않으므로 그 머리줄에 적는다(문제 분석 1-11: 1월에 매달 묶음만 받고 작년 장부를 빠뜨림)
-    expect(h.match(/<td>해마다<\/td>[\s\S]*?<\/tr>/)![0]).toContain("매달 묶음에 들지 않습니다");
+    expect(h.match(/<td>해마다<\/td>[\s\S]*?<\/tr>/)![0]).toContain("매달 묶음에 들지 않습니다. 받을 때가 되면 「받을 때 된 것 받기」나 줄의 「받기」로 받습니다.");
     expect(h.match(/<td>매달<\/td>[\s\S]*?<\/tr>/)![0]).not.toContain("들지 않습니다");
     expect(h).toContain('data-collect-bundle="day" data-collect-steps="journal,trial_balance,plan,');
   });

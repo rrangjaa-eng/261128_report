@@ -382,6 +382,7 @@
   .csh-c > tbody > tr:not(.xr) > td.d { font-size: 12.5px; }
   .csh-c > tbody > tr:not(.xr) > td.d:nth-child(2) { padding-left: 14px; }
   .csh-c > tbody > tr:not(.xr) > td:is(.d, .act):empty { display: none; }
+  .csh-c > tbody > tr.sum > td.d[colspan]:nth-child(2) { grid-column: 1 / -1; padding-left: 18px; white-space: normal; }
   .csh > :is(tbody, tfoot) > tr.xr > td { padding: 10px 4px 18px; overflow-x: auto; }
   .cs-two { grid-template-columns: minmax(0, 1fr); }
   .xr p, .xr .sub, .xr .meta { white-space: normal; }

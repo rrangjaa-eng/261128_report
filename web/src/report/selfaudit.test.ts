@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import { auditAll, evidenceOffScreen } from "./selfaudit";
 import { buildOwn } from "./fromCalc";
 import { linkToOwn, renderCeoMonth } from "./docs";
+import { esc, ref, refsIn } from "./format";
 import type { Captures } from "../localstore";
 
 const at = "2026-11-30T00:00:00Z";
@@ -46,6 +47,13 @@ describe("표 × 규칙 전수 점검", () => {
     const bad = (T: string) => auditAll(dec, T)!.filter((x) => x.status === "실패").map((x) => `${x.table} | ${x.rule}`).filter((x) => /손익|월별|매월 자금|내년 상반기|기간 경계: 모두/.test(x));
     expect(bad(`${y + 1}0104`)).toEqual(bad(`${y}1231`));
   });
+  it("장부 기준일이 오늘보다 앞이면 「계획에 없는 지급 요청」의 2주도 장부 기준일부터 센다", () => {
+    const c = JSON.parse(JSON.stringify(caps)) as Captures;
+    c.intranet_payments = { label: "지급 요청", parts: { p: { at, rows: [{ 번호: "7", quo_num: "7", 파트너: "C", 행사명: "[P1] 행사", 금액: "90", 지급요청일: "", 등록일: "2026-11-18", 관리팀승인: "미승인", 사장님승인: "미승인" }] } } } as never;
+    const r = auditAll(c, "20261204")!.find((x) => x.table === "본인·자금 / 자금계획에 없는 지급 요청" && x.rule.startsWith("기간 경계"))!;
+    expect(r.detail).toMatch(/^1건/);
+    expect(r.status).toBe("통과");
+  });
   it("자료가 없으면 null", () => {
     expect(auditAll({} as Captures, "20261130")).toBeNull();
   });
@@ -59,6 +67,30 @@ describe("표 × 규칙 전수 점검", () => {
     expect(h).not.toMatch(/href="#own\/(in-|out-|inout")/);
     expect(h).toMatch(/href="#own\/sales"/); // 11/30 은 두 모델 모두 11월 매출이라 그대로 둔다
     expect(linkToOwn(raw, mm, mm, all)).toBe(raw);
+  });
+  it("근거 화면에 줄이 없어 뗀 링크는 점검에 알리고, 달이 달라 일부러 뗀 것은 알리지 않는다", () => {
+    const own = buildOwn(caps, "20261130", { minCash: null })!.model, mm = buildOwn(caps, "20261130", { minCash: null, focus: "month" })!.model;
+    const lost = new Set<string>();
+    linkToOwn(renderCeoMonth(mm, { added: new Set() } as never), mm, own, () => false, (r) => lost.add(r));
+    expect(lost.has("sales")).toBe(true);
+    expect([...lost].filter((r) => /^(in-|out-|inout$)/.test(r))).toEqual([]);
+  });
+  it("코드에 & 나 따옴표가 있어도 근거 화면의 줄로 이어진다", () => {
+    const m = buildOwn(caps, "20261130", { minCash: null })!.model, id = `proj-A&B"'<1>`;
+    const ids = refsIn(`<tr id="r-${esc(id)}"><td></td></tr>`), a = ref(id, "1");
+    expect([...ids]).toEqual([id]);
+    expect(linkToOwn(a, m, m, (r) => ids.has(r))).toBe(a);
+    const prev = refsIn(`<tr id="r-${esc(id.replace("proj-", "projp-"))}">`);
+    expect(linkToOwn(a, m, m, (r) => prev.has(r))).toBe(a.replace("proj-", "projp-"));
+  });
+  it.each([[2024, "실패"], [2025, "통과"], [2026, "통과"]])("%i년 장부만 있으면 2026년 11월의 「모두 장부의 해」는 %s", (y, want) => {
+    const c = JSON.parse(JSON.stringify(caps).replace(/202611(\d\d)/g, `${y}11$1`)) as Captures;
+    expect(auditAll(c, "20261130")!.find((x) => x.rule === "기간 경계: 모두 장부의 해")?.status).toBe(want);
+  });
+  it("두 해 장부가 섞이면 「모두 장부의 해」는 실패", () => {
+    const c = JSON.parse(JSON.stringify(caps)) as Captures;
+    c.wehago_journal!.parts.a!.rows.push(j("20251110", "9", "9", "81100", "복리후생비", 1, 0));
+    expect(auditAll(c, "20261130")!.find((x) => x.rule === "기간 경계: 모두 장부의 해")?.status).toBe("실패");
   });
   it.each([2026, 2028])("%i년 12월 보고를 새해 1월에 봐도 숫자 링크는 근거 화면에 있는 줄로만 간다(작년 프로젝트는 작년 표로)", (y) => {
     const dec = JSON.parse(JSON.stringify(caps).replace(/"nm_project":"\[P1\]/g, `"nm_project":"[W1][P1]`).replace(/2026-12/g, `${y + 1}-01`).replace(/202612/g, `${y + 1}01`).replace(/2026-11/g, `${y}-12`).replace(/202611/g, `${y}12`)) as Record<string, { parts: Record<string, { at: string; rows: unknown[] }> }>;

@@ -8,7 +8,8 @@ import { LAW_KEYS, healthExtra, healthFor, lawFor, personIncomeTax, withLocal, w
 import { pctT, wonT } from "../calc/money";
 
 export interface PayoutInput {
-  year: number; shareholders: Shareholder[];
+  /** 결산하는 해(법인세). */
+  year: number; /** 지급하는 해(주주 소득세·건강보험료, dividendPayYear). */ payYear: number; shareholders: Shareholder[];
   /** 법인세 과세표준(연말 어림). 급여로 주면 이만큼에서 줄어든다. */
   corpBase: number;
   /** 견줄 배당 총액(실제로 할 현금배당, 비우면 권장액). */
@@ -77,9 +78,9 @@ export function personTotalTax(law: Law, s: { wage: number; otherIncome: number;
 }
 
 export function payoutCompare(input: PayoutInput): PayoutCompare {
-  const { year } = input;
-  const law = lawFor(year);
-  const hl = healthFor(year);
+  const { year, payYear } = input;
+  const law = lawFor(payYear);
+  const hl = healthFor(payYear);
   const health = hl.rate; // 건강보험료율 × (1 + 장기요양 비율), 회사·본인 합(dividend.ts healthFor 한 벌)
   const half = health / 2;
   const none = (headline: string, why: string[], todo: string[] = []): PayoutCompare =>
@@ -146,7 +147,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   ];
   const keys: RuleKey[] = [...LAW_KEYS, "법인세율", "근로소득공제", "근로소득세액공제", "건강보험료율", "장기요양보험료비율", "보수외소득기준"];
   for (const k of keys) {
-    const r = rule(k, year);
+    const r = rule(k, k === "법인세율" ? year : payYear);
     if (r.status === "확인 필요") assumptions.push(`${k}: ${r.note}`);
   }
   assumptions.push("모든 숫자는 세무사 확인이 필요한 추정값입니다.");

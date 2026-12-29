@@ -197,7 +197,7 @@ export function judgeCredits(ctx: Ctx) {
   const early: string[] = [];
   // 조문 대조(creditlaw.ts): 조문을 못 받았거나 계산에 쓰는 값이 조문에 안 보이면 「확인 필요」로 낮춰 법인세 예상에 스스로 넣지 않는다.
   const push = (r: Omit<CreditResult, "verdict"> & { verdict?: Verdict }) => {
-    const law = creditLawState(r.id, year);
+    const law = creditLawState(r.id, year, foundedYear);
     const checks = law ? [...r.checks, { label: law.confirmed ? "조문 대조 · 확인함(근거)" : "조문 대조", ok: law.ok ? true : null, source: "자료" as const, detail: law.text }] : r.checks;
     const v = r.verdict ?? verdictOf(r.checks);
     R.push({ ...r, checks, verdict: law && !law.ok && v === "해당" ? "확인 필요" : v });
@@ -478,7 +478,7 @@ export function judgeCredits(ctx: Ctx) {
   const chosen: CreditUse[] = [...final].map(([id, amount]) => {
     const r = byId.get(id)!;
     // 조문에 안 보인 값을 화면에서 확인했으면 그 근거를 이름 옆에 적어 법인세 예상 근거(보고서 근거 서랍)에도 보인다.
-    const conf = creditLawState(id, year)?.confirmed ? confirmedOf(year, `credit:${id}`) : undefined;
+    const conf = creditLawState(id, year, foundedYear)?.confirmed ? confirmedOf(year, `credit:${id}`) : undefined;
     const tagged = conf ? `${r.name}(${conf.by === "세무사" ? "세무사 확인" : "자료로 확인"} ${conf.at.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")})` : r.name;
     return { id, amount, minTax: r.minTax, name: tagged, reduction: r.kind === "감면", nong: NONG.has(id), ...(r.kind === "익금불산입" ? { exclusion: true } : {}) };
   });

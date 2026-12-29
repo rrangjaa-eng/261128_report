@@ -8,7 +8,7 @@ import { plRows } from "../calc/profit";
 import { toIso, addDays, addMonths } from "../calc/util";
 import type { SoonCash } from "./cashread";
 import { cnt, pctT, signedPct, wonT } from "../calc/money";
-import { DIV_STEP, dividendLineRate } from "./dividend";
+import { DIV_STEP, dividendLineRate, dividendPayYear } from "./dividend";
 import { agmDay, rule } from "./rules";
 
 export type Verdict = "배당" | "이월" | "보류";
@@ -82,6 +82,8 @@ export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | nul
 
 export interface AdviceInput {
   year: number;
+  /** 배당을 지급하는 해(dividendPayYear). 비우면 다음 해. */
+  payYear?: number;
   unappropriated: number | null; limit: number | null; stateOfIncome: "확정" | "예상" | "모름";
   /** 오늘 장부 잔액과 곧 나갈 금액. 자금 전망이 아직 없거나 잔액을 모르면 null(보류). */
   now: SoonCash | null;
@@ -147,7 +149,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const cash = n.balance - minus.reduce((t, m) => t + m.amount, 0);
   facts.push({ label: "= 배당에 쓸 수 있는 현금", amount: cash });
   if (i.health) facts.push({ label: `현금흐름 유형(${i.health.basis})`, amount: null, note: i.health.name });
-  const line = pctT(dividendLineRate(y));
+  const line = pctT(dividendLineRate(i.payYear ?? dividendPayYear(y)));
   if (i.taxBest === null) reasons.push(`주주·지분율을 반영하지 않아 세율 ${line} 기준 권장액은 계산하지 않았습니다(한도와 현금만 봄).`);
   else facts.push({ label: `주주별 세율 ${line} 이하인 최대 배당`, amount: i.taxBest });
 

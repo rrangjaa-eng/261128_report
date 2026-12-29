@@ -48,7 +48,7 @@ import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
 import { diagnose, health, type SoonCash } from "./cashread";
 import { parseLooseAmount, wonT } from "../calc/money";
-import { dividendPlan, dividendSplit, type Shareholder } from "./dividend";
+import { dividendPayYear, dividendPlan, dividendSplit, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
 import { budgetPlan, compareBudget, type BudgetStore } from "./teambudget";
 import { annualClosingSummary } from "./annual";
@@ -491,7 +491,8 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   // 배당 한도: 배당액과 그 이익준비금(그해 비율, 자본금의 절반까지)이 미처분이익잉여금 안에 들어가는 최대 금액(옛 div_limit). 전기이월을 모르면 0으로 두고 「보류」로 보인다.
   const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve, st.year);
   const distributable = divLimit ?? 0;
-  const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
+  const payYear = dividendPayYear(st.year, typeof A.dv_pay === "string" ? A.dv_pay : undefined);
+  const dividend = people.length ? dividendPlan({ year: payYear, shareholders: people, distributable }) : null;
   const schedule0 = scheduleFromLedger(ledger, yearEnd, interim);
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
   const divAnswers: DivAnswers = {
@@ -499,7 +500,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     retire: strA("dv_retire"), retireAmt: numA("dv_retireAmt"), wage: strA("dv_wage"), gift: strA("dv_gift"),
     meet: strA("dv_meet"), pay: strA("dv_pay"), netIncome: taxAdvised,
   };
-  const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0, distributable }) : null;
+  const payout = people.length ? payoutCompare({ year: st.year, payYear, shareholders: people, corpBase: yearEnd.base, dividend: typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0, distributable }) : null;
 
   // 내년 예산(순서 6): 올해 장부를 부서 코드로 나눠 팀별 성장률·늘릴 인원으로. 확정한 예산은 그해 장부와 견준다.
   // 내년 예산의 올해 1년치 = 올해 전망과 같은 남은 달 예상(remain)·프로젝트 팀(장부 프로젝트 결과 teamCode). 12달로 늘리지 않는다(사용자 카드 2026-12-18).
@@ -519,7 +520,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   if (prev.lines?.length) {
     const pl = prev.lines; // 마감 대체 전표를 뺀 작년 손익 줄
     stPrev = statementsFrom([], pl, `${st.year - 1}1231`);
-    cashPrev = cashStatement([], pl, `${st.year - 1}1231`).Y;
+    cashPrev = cashStatement(null, pl, `${st.year - 1}1231`).Y;
     const eP = estimateTax(stPrev, taxAdjustments(stPrev, pl, { sme }), { sme });
     backCalc = { pretax: eP.pretax, base: eP.base, computed: eP.computed, local: eP.local };
   }
@@ -554,7 +555,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
       { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 비교합니다(내년 예산 확정 기능을 만든 뒤)." },
     ];
     const advice = adviseDividend({
-      year: st.year, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
+      year: st.year, payYear, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
       now: cashNow, minCash,
       taxes: taxToPay(schedule).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
       loans: cashNow?.debts ?? [], answers: divAnswers,   // 현금과 같은 날의 차입금 잔액(보는 해 말 잔액이 아님)
@@ -563,16 +564,16 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     });
     // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 배당 세율 선 권장액으로 견준다.
     const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
-    const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
+    const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year, payYear });
     // 주주마다 얼마인지는 실제로 할 배당으로 보인다. 배당이 0원이면(이월·보류) 세율 선까지 배당할 때로 견줘 본다.
-    const holderTotal = cashDividend || (dividend?.recommended ?? 0), holderPay = people.length ? dividendSplit(st.year, people)(holderTotal) : [];
+    const holderTotal = cashDividend || (dividend?.recommended ?? 0), holderPay = people.length ? dividendSplit(payYear, people)(holderTotal) : [];
     return {
       cash, soon, cashAsOf: cashNow?.date ?? null,   // 배당 판단에 쓴 잔액의 날
       lawNeeds,
       founded: founded?.ymd ?? null,   // 설립일(YYYYMMDD) — 경영 살핌이 작년 장부의 설립 전 달을 가릴 때 씀
       asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, booked, nowOps, yearEndOps, adjNow, adjYear, taxBookYear, taxBookNow, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
       depChoice, prior, prior2, stPrev, cashPrev, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
-      credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", holderPay, holderTotal, articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
+      credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", holderPay, holderTotal, payYear, articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
       annual,
     };
   };

@@ -19,7 +19,7 @@ import { isEdited, mountSheet, revealInSheet, type Sheet } from "./sheet";
 import { keepFit } from "../fit";
 import { buildOwnParts, type OwnData } from "./fromCalc";
 import { job, refresher } from "../slowly";
-import { esc } from "./format";
+import { esc, refsIn } from "./format";
 import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
 import { payoutOff } from "../payouts/keys";
@@ -164,7 +164,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   // 나머지는 처음 볼 때, 또는 주소·근거 서랍이 그 안의 줄을 찾을 때 그린다. 값이 바뀌면 upToDate 에서 빼 두고, 다시 볼 때 새로 그린다.
   const sheets: Record<Exclude<OwnPart, "todo">, Sheet> = { cash, in: income, pl, proj, client, req, check };
   const upToDate = new Set<OwnPart>();
-  const peeked = new Map<OwnPart, string>();   // 안 그린 부분의 글(항목 찾기용). 값이 바뀌면 비운다
+  const peeked = new Map<OwnPart, Set<string>>();   // 안 그린 부분에 있는 항목들. 값이 바뀌면 비운다
   const held = new Map<OwnPart, () => void>();   // 통째로 다시 그린 뒤 아직 안 연 부분에 적던 값
   const boxOf = (k: OwnPart) => el.querySelector<HTMLElement>(`.opart[data-opart="${k}"]`);
   /** 그 부분의 표를 지금 값으로. 이미 지금 값이면 아무것도 하지 않는다. */
@@ -186,8 +186,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (!data) return null;
     const p = el.querySelector(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart | undefined;
     if (p && (p === "todo" || upToDate.has(p))) return p;
-    const id = ` id="r-${esc(ref)}"`;
-    return (Object.keys(sheets) as (keyof typeof sheets)[]).find((k) => !upToDate.has(k) && (peeked.get(k) ?? peeked.set(k, sheets[k].peek()).get(k)!).includes(id)) ?? null;
+    return (Object.keys(sheets) as (keyof typeof sheets)[]).find((k) => !upToDate.has(k) && (peeked.get(k) ?? peeked.set(k, refsIn(sheets[k].peek())).get(k)!).has(ref)) ?? null;
   }
   /** 주소의 항목으로 간다. 그 항목이 든 부분을 그린 뒤 그 줄로. */
   function goRef(r: string) {

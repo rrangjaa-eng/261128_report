@@ -100,7 +100,7 @@ describe("현금흐름 풀이", () => {
     expect(h.runway).toBe(1);
     expect(h.rows[2]!.level).toBe("warn");
     expect(howText(h.rows[2]!.how)).toContain("2026-04-10");
-    expect(health(cf).runway).toBe(cf.end / cf.spendMonthly);   // 지난 해처럼 오늘 잔액이 없으면 표의 기말 잔액 그대로
+    expect(health(cf).runway).toBe(cf.end! / cf.spendMonthly);   // 지난 해처럼 오늘 잔액이 없으면 표의 기말 잔액 그대로
     expect(howText(health(cf).rows[2]!.how)).toContain("2026-03-31");
     for (const [k] of h.rows[2]!.how!) expect(renderCash(cf, soon)).toContain(k);   // 셈은 표로 함께 보인다
     expect(renderCash(cf, soon)).toContain(h.rows[2]!.a);
