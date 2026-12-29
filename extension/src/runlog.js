@@ -3,14 +3,14 @@
 import { keptParts } from "./auto-lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 
-/** 저장 자리: { run: {startedAt, finishedAt, steps}, last: {단계 이름: {at, state, note}} }. 자료 값은 넣지 않는다. */
+/** 저장 자리: { run: {startedAt, finishedAt, steps}, last: {단계 이름: {at, state, note, label}} }. 자료 값은 넣지 않는다. */
 export const COLLECT_LOG = "collectLog";
 /** 받아 보려고 한 결과인 상태. 멈춘 것은 받아 본 것이 아니라 마지막 결과를 바꾸지 않는다. */
 const TRIED = ["끝", "일부 못 함", "못 함"];
 const CUT = "받던 중 확장이 다시 시작되어 끊겼습니다 · 예전 자료는 그대로 둠";
 
 /** 끝난 단계의 결과를 last 에 더한다. */
-export const withLast = (last, s, at) => (s.id && TRIED.includes(s.state) ? { ...last, [s.id]: { at, state: s.state, note: s.note } } : last);
+export const withLast = (last, s, at) => (s.id && TRIED.includes(s.state) ? { ...last, [s.id]: { at, state: s.state, note: s.note, label: s.label } } : last);
 
 /** 저장해 둔 기록 읽기. 끝나지 않은 채 남은 수집은 확장이 꺼져 끊긴 것이다(부르는 쪽이 지금 모으는 중이 아님을 안다). */
 export function savedRun(log, now) {

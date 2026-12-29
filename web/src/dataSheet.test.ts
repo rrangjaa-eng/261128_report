@@ -173,3 +173,20 @@ describe("예전 화면에 있던 것", () => {
     expect(COLLECT_GROUPS.flatMap((g) => [...g.sources, ...(g.moved ?? [])]).sort()).toEqual(Object.keys(ALL_SOURCES).sort());
   });
 });
+
+describe("마지막에 받지 못한 자료(문제 분석 8-1·8-11)", () => {
+  const last = { card: { at: "2026-12-08T00:40:00Z", state: "못 함", note: "로그인이 풀렸습니다", label: "신용카드" } };
+  it("그 줄을 노랑으로 하고 언제 못 받았는지, 펼치면 까닭을 적는다", () => {
+    const h = draw({ last });
+    expect(line(h, "card")).toContain(" nd");
+    expect(line(h, "card")).toContain("12월 8일 09:40에 받지 못함");
+    expect(body(h, "card")).toContain("로그인이 풀렸습니다");
+    expect(line(h, "plan")).not.toContain("받지 못함");
+  });
+  it("그 뒤에 받았으면 적지 않는다", () => expect(line(draw({ last, summaries: all().map((s) => ({ ...s, updatedAt: "2026-12-08T01:00:00Z" })) }), "card")).not.toContain("받지 못함"));
+  it("작년 분개장은 확인한 날과 받은 날이 다르면 나눠 적는다", () => {
+    const h = draw({ summaries: all().map((s) => (s.source === "wehago_journal_prev" ? { ...s, updatedAt: "2026-12-02T01:00:00Z" } : s)) });
+    expect(line(h, "prev")).toContain("분개장은 12월 2일 것");
+    expect(line(draw(), "prev")).not.toContain("분개장은");
+  });
+});

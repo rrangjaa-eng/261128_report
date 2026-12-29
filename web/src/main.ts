@@ -14,7 +14,7 @@ import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, t
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, UPLOADS, type Captures } from "./localstore";
 import { journalRowsByYear, yearView } from "./calc/yearview";
-import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
+import { VIEW_ONLY, mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { mountDocsPage } from "./docs/ui";
 import { taxForReport } from "./closing/schedule";
 import { makeClosing } from "./closing/ui";
@@ -41,6 +41,7 @@ import { EDITS_KEY, editPair } from "./report/edits";
 import { moreTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
+import { afterRun, baselineOf, COLLECT_BEFORE, idleRun, readBaseline, wasCut, type Baseline } from "./collectRun";
 import { lead, needCount, payInfo, renderCheck, srcText } from "./report/readiness";
 import { projectFindItems } from "./findProjects";
 import { tradeFindItems } from "./findTrades";
@@ -540,7 +541,7 @@ let summaries: Summary[] = [];
 let checked = false;
 const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
   const m = checked ? own.state().data?.model : undefined;
-  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes });
+  return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes, last: lastTries });
 });
 let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
 function drawData() {
@@ -672,50 +673,67 @@ async function watchRun(idleSkip = false) {
   const btn = $("collect") as HTMLButtonElement;
   // 모으는 중 표시(단추 글·자료 단추)는 여기 한 곳에서 켜고 끈다. 도중에 확장이 답을 못 해도 남지 않는다.
   const mark = (on: boolean) => { btn.disabled = on; btn.textContent = on ? "수집 중…" : "자료 수집"; shell.collecting(on); syncSrcButtons(); };
-  let sawRunning = false;
+  let sawRunning = !idleSkip, misses = 0;
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
-    if (!r.ok || !r.value?.ok) { mark(false); ($("collect-stop") as HTMLButtonElement).hidden = true; return; }
-    // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
-    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "일부 못 함" || s.state === "멈춤") });
-    mark(r.value.running);
-    // 수집 중단(확장 0.11.5부터): 모으는 동안만 「자료 수집」 옆에. 누르면 받던 단계가 정리될 때까지 「멈추는 중…」.
     const stop = $("collect-stop") as HTMLButtonElement;
-    stop.hidden = !r.value.running || isOlder(extVersion, "0.11.5");
-    stop.disabled = !!r.value.stopping;
-    stop.textContent = r.value.stopping ? "멈추는 중…" : "수집 중단";
-    if (!r.value.running) {
-      // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
-      if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length })]);
-      if (sawRunning || !idleSkip) await showOverview();
-      if (sawRunning && stopNote(r.value.steps)) tell({ line: stopNote(r.value.steps) });
-      // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
-      if (sawRunning && failsBefore) showNewProblems(failsBefore);
-      // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
-      if (sawRunning && beforeCollect && lastAll) {
-        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
-        // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
-        const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
-        const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
-        if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
-        beforeCollect = null;
-        showCollectDiff(last);
-        void backend.set(COLLECT_DIFF, last).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
-      }
+    if (!r.ok || !r.value?.ok) {
+      // 모으는 중에는 크롬이 확장을 다시 시작하는 짧은 틈일 수 있어 몇 번 더 묻는다. 그래도 답이 없으면 끊겼다고 알린다(예전에는 말없이 멈춤).
+      if (sawRunning && ++misses <= 5) { await new Promise((res) => setTimeout(res, 2000)); continue; }
+      mark(false); stop.hidden = true;
+      if (sawRunning) { $("run").innerHTML = ""; tell(STATUS.collectLost); }
+      return;
+    }
+    misses = 0;
+    const st = r.value;
+    // 모으는 동안은 모든 단계, 방금 끝났으면 못 한 단계만. 전에 못 받은 것은 아래 표의 그 줄에 적힌다(collectRun.ts).
+    $("run").innerHTML = renderRun(st.running ? st : idleRun(st, sawRunning));
+    mark(st.running);
+    // 수집 중단(확장 0.11.5부터): 모으는 동안만 「자료 수집」 옆에. 누르면 받던 단계가 정리될 때까지 「멈추는 중…」.
+    stop.hidden = !st.running || isOlder(extVersion, "0.11.5");
+    stop.disabled = !!st.stopping;
+    stop.textContent = st.stopping ? "멈추는 중…" : "수집 중단";
+    if (!st.running) {
+      lastTries = st.last;
+      if (sawRunning || !idleSkip) await showOverview(); else drawData();   // 못 받은 자료를 그 줄에
+      if (wasCut(sawRunning, st)) tell(STATUS.collectCut);
+      else if (sawRunning && stopNote(st.steps)) tell({ line: stopNote(st.steps) });
+      await endRun(st, sawRunning);
       return;
     }
     sawRunning = true;
     await new Promise((res) => setTimeout(res, 1000));
   }
 }
+/** 단계마다 마지막으로 받아 본 결과(확장 0.11.47부터). 자료 표가 읽는다. */
+let lastTries: RunStatus["last"];
+/** 모으기 직전의 자료와 불일치. 새로고침해도 남게 이 브라우저에도 둔다(끝나고 견주면 비움). */
+let beforeRun: Baseline | null = null;
+/** 수집이 끝난 뒤 한 번: 업무일지 후보 · 새 문제 · 달라진 것 · 고친 전표. 모으는 중에 새로고침했거나 창을 닫았어도 다음에 열 때 한다.
+ *  때는 수집이 끝난 때를 쓴다: 두 탭이 함께 해도 기록이 한 번만 남는다. */
+async function endRun(st: RunStatus, sawRunning: boolean) {
+  const kept = beforeRun ?? readBaseline(await readNoted(backend, COLLECT_BEFORE, "수집 직전 자료"));
+  const base = kept && (afterRun(kept, st) || (sawRunning && kept === beforeRun)) ? kept : null;
+  if (!base && !sawRunning) return;
+  const at = st.finishedAt || new Date().toISOString(), got = st.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length;
+  if (got) logEvents([collectEvent({ at, sources: got })]);
+  if (!base || !lastAll) return;
+  showNewProblems(new Set(base.fails));
+  const last = { at, diff: collectDiff(base.before, lastAll) };
+  // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
+  const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
+  const le = ledgerEditsOf(jr(base.before), jr(lastAll), at);
+  if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
+  beforeRun = null;
+  showCollectDiff(last);
+  await backend.set(COLLECT_DIFF, last).then(() => backend.set(COLLECT_BEFORE, null)).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
+}
 
 const COLLECT_DIFF = "lastCollectDiff";
-let failsBefore: Set<string> | null = null;
 /** 본인 확인 점검: 메뉴 옆 숫자·수집 뒤 「새 문제」가 함께 쓴다(세는 법은 report/checkActs.ts). */
 const ownChecks = () => own.state().data?.model.checks ?? [];
 /** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
 function showNewProblems(before: Set<string>) {
-  failsBefore = null;
   const a = $("newprob") as HTMLAnchorElement, n = newFails(ownChecks(), before);
   a.textContent = n ? `새 문제 ${cnt(n)}건` : "새 문제 없음";
   a.title = a.textContent;
@@ -725,7 +743,6 @@ function showNewProblems(before: Set<string>) {
   a.dataset.timer = String(setTimeout(() => { a.hidden = true; }, 10 * 60_000));
   a.onclick = () => { a.hidden = true; };
 }
-let beforeCollect: Captures | null = null;
 function showCollectDiff(v: unknown) {
   const x = v as { at?: string; diff?: Diff } | null;
   $("collectdiff").innerHTML = x?.diff && typeof x.at === "string" ? renderCollectDiff(x.diff, x.at) : "";
@@ -747,8 +764,7 @@ async function collect(only?: string[]) {
   if (only && !only.length) return;
   btn.disabled = true;
   syncSrcButtons();
-  beforeCollect = lastAll;
-  failsBefore = knownFails(ownChecks());
+  const base = lastAll && baselineOf(new Date().toISOString(), lastAll, knownFails(ownChecks()));
   const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only } : { type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
@@ -760,6 +776,8 @@ async function collect(only?: string[]) {
     syncSrcButtons();
     return;
   }
+  beforeRun = base;
+  if (base) void backend.set(COLLECT_BEFORE, base).catch(failed("수집 직전 자료를 저장하지 못했습니다"));
   watchRun();
 }
 
@@ -858,7 +876,7 @@ async function start() {
       return { rows, apply: async (picked) => { const r = await applyPicked(mergeBackend(), v, picked); if (r !== "moved" && mergedAny(await afterMerge(r))) { await recalc("data"); void saveCloudAgain(); } return r; } };
     } },
     view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: !!cloudView, note: x.notes.upload_journal, held: x.held }; } });
-  mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
+  mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store, () => !!cloudView);
   // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
@@ -872,7 +890,7 @@ async function start() {
     }).then(() => drawToday()),
     todoKeys: () => new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean)),
     collect: () => { ($("collect") as HTMLButtonElement).click(); },
-    upload: async (files) => { const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
+    upload: async (files) => { if (cloudView) return [VIEW_ONLY]; const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
   });
   // 수집 자료 표(2026-12-08): 줄 「받기」 = 그 묶음만, 「받을 때 된 것 받기」 = 받을 때 된 묶음만, 매일·매주·매달 묶음 = 그 주기까지(전부는 위 「자료 수집」).
   $("sources").addEventListener("click", (e) => {
@@ -927,4 +945,4 @@ async function start() {
   watchRun(true);   // 이미 모으는 중이면 이어서 보여 준다
 }
 
-start();
+void start().finally(() => document.body.classList.add("ready"));   // 이때부터 빈 칸은 「불러오는 중」이 아니라 정말 빈 것(20-layout.css .wait)

@@ -590,3 +590,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 .w-t tr.is-sel > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
 /* 표 안 묶음 머리줄(세무조정 항목별): 한 모양 */
 tr.grp > th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 10px; }
+
+/* 자료를 받아 처음 그리기 전의 빈 칸(main.ts start 가 끝나면 ready). */
+body:not(.ready) .wait:empty::before { content: "자료를 불러오는 중입니다."; display: block; padding: 24px 0; color: var(--muted); }

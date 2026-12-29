@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderOverview, ALL_SOURCES } from "./view";
+import { MOVED_SOURCES } from "./collectPlan";
 import type { Summary } from "./profile";
 
 const s: Summary = {
@@ -25,8 +26,8 @@ describe("자료 살펴보기 화면", () => {
   });
   it("아직 안 모은 자료도 목록에 '아직 없음'으로 보인다", () => {
     const html = renderOverview([s]);
-    for (const label of Object.values(ALL_SOURCES)) expect(html).toContain(label);
-    expect(html.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - 1);
+    for (const [k, label] of Object.entries(ALL_SOURCES)) if (!MOVED_SOURCES.has(k)) expect(html).toContain(label);
+    expect(html.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - MOVED_SOURCES.size - 1);
   });
 });
 
@@ -119,5 +120,16 @@ describe("자료 기준 시각", () => {
     const f = homeFigures([sum("wehago_card", "2026-12-11T00:00:00Z")], null);
     expect(f.coreAt).toBe("2026-12-11T00:00:00Z");
     expect(f.core.every((c) => c.at === "")).toBe(true);
+  });
+});
+
+describe("따로 받지 않는 자료(문제 분석 8-19)", () => {
+  it("해가 바뀔 때 옮겨 두는 자리는 있을 때만 센다", () => {
+    const one = (source: string): Summary => ({ ...s, source });
+    const kinds = Object.keys(ALL_SOURCES), moved = [...MOVED_SOURCES];
+    const now = homeFigures(kinds.filter((k) => !moved.includes(k)).map(one), null);
+    expect([now.have, now.total]).toEqual([kinds.length - 3, kinds.length - 3]);
+    const later = homeFigures(kinds.filter((k) => k !== "wehago_opening_trade").map(one), null);
+    expect([later.have, later.total]).toEqual([kinds.length - 1, kinds.length - 1]);
   });
 });

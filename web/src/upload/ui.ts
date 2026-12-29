@@ -44,11 +44,13 @@ export function takeDrop(el: HTMLElement, take: (files: File[]) => unknown, area
   area.addEventListener("drop", (e) => { if (!mine(e)) return; e.preventDefault(); el.classList.remove("is-over"); void take(Array.from(e.dataTransfer?.files ?? [])); });
 }
 
+export const VIEW_ONLY = "읽기 전용 보기라 올리지 않았습니다. 수집 확장이 있는 PC에서 올리세요.";
 /** 받은 자료 쪽 끌어 놓기 칸(2026-12-01 시안): 엑셀 올리기와 같은 길(uploadFiles)로 저장한다. */
-export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = makeStore(indexedDbBackend())): void {
+export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = makeStore(indexedDbBackend()), readOnly: () => boolean = () => false): void {
   const input = el.querySelector<HTMLInputElement>("input[type=file]"), msg = el.querySelector<HTMLElement>(".drop-msg");
   async function take(files: File[]) {
     if (!files.length) return;
+    if (readOnly()) { if (msg) msg.textContent = ` · ${VIEW_ONLY}`; return; }
     if (msg) msg.textContent = " · 읽는 중…";
     const lines = await uploadFiles(files, store);
     if (msg) msg.textContent = ` · ${lines.join(" / ")}`;
@@ -65,7 +67,7 @@ export interface Compared { rows: CompareRow[]; apply(picked: CompareRow[]): Pro
 
 /** 자료 › 엑셀 올리기·백업(#data/upload). 결과 글과 파일 고르기는 표 밖에 두어 표를 다시 그려도 남는다. */
 export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
-  root.innerHTML = `<div class="up-say" role="status"><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.xls,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
+  root.innerHTML = `<div class="up-say" role="status"><p class="tool-msg"></p><ul class="tool-list"></ul></div><input type="file" id="up-files" hidden multiple accept=".xlsx,.csv"><input type="file" id="up-backup" hidden accept=".json,application/json"><div class="up-slot"></div>`;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup");
   let points: SavedPoint[] | undefined, pointsNote: string | undefined, last: UploadView["backup"], busy = false;
   let compare: (Compared & { point: SavedPoint; picked: Set<string> }) | undefined;
@@ -91,7 +93,7 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   };
 
   const upload = (fs: File[]) => (fs.length ? once(async () => {
-    if (d.view().readOnly) return say("읽기 전용 보기라 올리지 않았습니다. 수집 확장이 있는 PC에서 올리세요.");
+    if (d.view().readOnly) return say(VIEW_ONLY);
     say("읽는 중…");
     const lines = await uploadFiles(fs, d.store);
     say(`파일 ${cnt(fs.length)}개를 읽었습니다.`, lines);

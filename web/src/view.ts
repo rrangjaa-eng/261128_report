@@ -1,4 +1,6 @@
 // 자료 살펴보기 화면의 HTML. 자료 요약(renderOverview)은 값(금액 등)을 받지 않는다.
+import { MOVED_SOURCES } from "./collectPlan";
+import type { LastTries } from "./collectRun";
 import { escapeHtml as esc } from "./escape";
 import type { Summary } from "./profile";
 import { seoulWhen } from "./calc/util";
@@ -48,12 +50,12 @@ function section(s: Summary) {
 <table><thead><tr><th>항목</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
-/** 정해 둔 자료 전부 + 그 밖에 올린 자료. */
+/** 정해 둔 자료 전부 + 그 밖에 올린 자료. 따로 받지 않고 해가 바뀔 때 옮겨 두는 자리는 있을 때만(없는 것이 정상이라 「아직 없음」으로 세지 않는다). */
 const sourceList = (summaries: Summary[]) => {
   const by = new Map(summaries.map((s) => [s.source, s]));
-  const base = Object.entries(ALL_SOURCES).map(([key, label]) => ({ label, s: by.get(key) }));
+  const base = Object.entries(ALL_SOURCES).map(([key, label]) => ({ key, label, s: by.get(key) })).filter((x) => x.s || !MOVED_SOURCES.has(x.key));
   // 엑셀로 올린 자료처럼 기본 목록 밖의 것은 있을 때만 뒤에 붙인다.
-  const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).map((s) => ({ label: s.label, s }));
+  const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).map((s) => ({ key: s.source, label: s.label, s }));
   return [...base, ...extra];
 };
 
@@ -64,7 +66,8 @@ export function renderOverview(summaries: Summary[]): string {
 }
 
 export interface RunStep { label: string; state: string; note: string }
-export interface RunStatus { running: boolean; stopping?: boolean; finishedAt: string; steps: RunStep[] }
+/** last = 단계마다 마지막으로 받아 본 결과(확장 0.11.47부터). */
+export interface RunStatus { running: boolean; stopping?: boolean; finishedAt: string; steps: RunStep[]; last?: LastTries }
 
 /** 수집 중단(사용자 2026-12-08) 뒤 위 줄 한 줄: 끝난 단계는 새 자료, 받던·남은 단계는 예전 자료 그대로. 멈춘 단계가 없으면 빈 글자. */
 export function stopNote(steps: RunStep[]): string {
@@ -89,6 +92,8 @@ export const STATUS = {
   extFailed: (e: string, had: boolean): Status => ({ line: had ? "확장이 답하지 않아 마지막으로 받은 자료로 보여 줍니다. 새로고침해 보세요." : "확장에서 자료를 받지 못했습니다. 새로고침해 보세요.", more: why(e) }),
   oneNeedsNew: (ver: string): Status => ({ line: "항목별 받기는 새 확장에서 됩니다. 아래 「확장 다운로드」로 바꾼 뒤 새로고침하세요.", more: `확장 0.11.0부터 됩니다(설치 ${ver || "확인 안 됨"}). 위 「자료 수집」(전부 받기)은 지금도 됩니다.` }),
   noLink: (e: string): Status => ({ line: "확장과 연결하지 못했습니다. 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.", more: why(e) }),
+  collectLost: { line: "수집하던 확장이 답하지 않습니다. 새로고침해서 어디까지 받았는지 보세요.", more: "받던 단계의 예전 자료는 그대로 있습니다." } as Status,
+  collectCut: { line: "수집이 도중에 끊겼습니다. 받은 때를 보고 빠진 것만 다시 받으세요.", more: "크롬이 확장을 다시 시작했습니다. 받던 단계의 예전 자료는 그대로 있습니다." } as Status,
   notStarted: (e = ""): Status => ({ line: "수집을 시작하지 못했습니다. 잠시 뒤 다시 누르세요.", more: why(e) }),
   viewFailed: (e: string): Status => ({ line: "클라우드 자료를 받지 못했습니다. 연결되면 저절로 다시 받습니다.", more: `이 기기에는 수집 확장이 없어 내 구글 클라우드 자료로 보여 줍니다. ${why(e)}`.trim() }),
   viewOnly: (at: string): Status => ({ line: `읽기 전용 보기: 클라우드 자료(${at} 저장), 바꾼 값은 저장되지 않습니다.`, more: "이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료를 보여 줍니다." }),
@@ -111,10 +116,8 @@ export const CORE_SOURCES: [string, string][] = [["wehago_journal", "분개장"]
 export interface HomeFigures { coreAt: string; core: { label: string; at: string }[]; have: number; total: number; lastAt: string; payable: number | null; lawNeeds?: number }
 
 export function homeFigures(summaries: Summary[], payable: number | null, lawNeeds = 0): HomeFigures {
-  // 「모은 자료」 표(renderSources)와 같은 셈: 정해 둔 자료 + 그 밖에 올린 자료.
-  const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).length;
-  const total = Object.keys(ALL_SOURCES).length + extra;
-  const have = Object.keys(ALL_SOURCES).filter((k) => summaries.some((s) => s.source === k)).length + extra;
+  // 「자료별 항목」 표와 같은 목록(sourceList).
+  const list = sourceList(summaries), total = list.length, have = list.filter((x) => x.s).length;
   const lastAt = summaries.map((s) => s.updatedAt).filter(Boolean).sort().at(-1) ?? "";
   const core = CORE_SOURCES.map(([k, label]) => ({ label, at: summaries.find((s) => s.source === k)?.updatedAt ?? "" }));
   const coreAt = core.map((c) => c.at).filter(Boolean).sort()[0] ?? lastAt;

@@ -48,6 +48,9 @@ export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 금액(거래처별 값은 작년 장부로 계산)", steps: ["opening"], sources: ["wehago_opening"], moved: ["wehago_opening_trade", "wehago_opening_prev", "wehago_opening_trade_prev"], every: "year", everyLabel: "해마다 1~3월", use: CEO },
 ];
 
+/** 따로 받지 않고 해가 바뀔 때 옮겨 두는 자리. */
+export const MOVED_SOURCES: ReadonlySet<string> = new Set(COLLECT_GROUPS.flatMap((g) => g.moved ?? []));
+
 export interface CollectPlanRow extends CollectGroup {
   /** 묶음 안 자료 중 가장 오래 전에 받은 시각(ISO, by "newest" 면 가장 최근). 없으면 빈칸. */
   last: string;

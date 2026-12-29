@@ -89,7 +89,7 @@ export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fro
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
 
 import { str, iso, isoM, rid, rows, isCash, isDeposit, planCashDays, reportMonthOf, toExpected } from "./fromCalcUtil";
-import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
+import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, tradeOptionsOf, forecastLinesOf } from "./fromCalcParts";
 import { accountList, buildCostTable } from "../costs/table";
 
 /** 일부만 받으면 판단을 보류하는 자료(calc/freshness.ts)와 그 수집 칸. */
@@ -1245,8 +1245,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const hintOptions = (hs: TradeHint[]): FixOption[] => hintOptionsOf(hs, tradeOpt);
   const fixOptions: FixOptions = {
     look: fixLook,
-    trades: [...tradeOpt].map(([code, t]) => ({ v: code, name: t.name, label: `${t.name} (${code})`, sub: [t.n ? `장부 ${cnt(t.n)}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : "", t.memo, t.plan ? `자금계획 ${cnt(t.plan)}줄` : ""].filter(Boolean).join(" · ") }))
-      .sort((a, b) => a.label.localeCompare(b.label, "ko")),
+    trades: tradeOptionsOf(tradeOpt, fx.trades, payRows.map((r) => str(r.파트너))),
     projects: projRows.filter((r) => { const code = projectCode(r.행사명원래 ?? r.행사명); return str(r.pro_num) && (!code || !ledgerCodes.has(code)) && !Object.values(fx.projects).some((x) => x.proNum === str(r.pro_num)); })
       .map((r) => ({ v: str(r.pro_num), label: str(r.행사명), sub: [str(r.클라이언트), str(r.행사일) ? `행사일 ${str(r.행사일)}` : "", str(r.팀), (() => { const q = parseLooseAmount(r.견적금액) || parseLooseAmount(r.사전견적) || 0; return q ? `견적 ${wonT(q)}` : "견적 금액 없음"; })(), `인트라넷 ${str(r.pro_num)}번`].filter(Boolean).join(" · ") })),
     plans: Object.fromEntries([...Object.entries(rvp.candidates), ...pickReq.map((q) => [q.payId, freePlans(q.payId).map((p) => p.id)] as const).filter(([, xs]) => xs.length)].map(([id, ps]) => [id, ps.filter(pid => planPairs.byId.has(pid)).map(pid => planById.get(pid)!).map((p) => ({ v: planPairs.byId.get(p.id)!, label: planLabel(p), sub: planSub(p) }))])),

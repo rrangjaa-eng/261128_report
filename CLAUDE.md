@@ -40,6 +40,7 @@
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `web/src/otherTabs.ts` | 저장소에 쓴 값이 바뀌면 같은 브라우저의 다른 탭에 알리는 한 곳. 받은 탭은 `main.ts` `rereadSaved` 로 다시 읽는다. |
 | `web/src/askServer.ts` · `keepTrying.ts` · `newBuild.ts` | 서버에 말을 거는 한 곳(기다리는 시간·압축·로그인 풀림과 끊김을 가리는 말). 화면 코드에서 `fetch` 를 바로 부르지 않는다(`askServer.test.ts` 가 막음) · 못 보낸 것을 저절로 다시 보내는 한 곳 · 켜 둔 창보다 새 판이 올라갔는지 견주는 곳. |
+| `web/src/collectRun.ts` · `extension/src/runlog.js` | 자료 수집이 끝난 뒤 남기는 것: 확장이 단계마다 마지막 결과를 적고(`runlog.js`), 사이트가 읽어 못 받은 자료와 달라진 것을 보인다(`collectRun.ts`). |
 | `web/src/cloudFresh.ts` · `server/source-merge.mjs` | 사이트를 열 때 이 PC 자료와 클라우드 최신본을 견주는 곳과, 받은 자료를 조각별로 합치는 규칙 한 벌(사이트·서버·확장이 함께 씀). |
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장·견주기(`/api/save`·`/api/latest-sig`·`/api/worklog`·`/api/accounts`). |

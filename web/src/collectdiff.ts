@@ -242,7 +242,7 @@ export function collectDiff(before: Captures, after: Captures): Diff {
 // ---- 그리기 ----
 function oneLine(d: Diff): string {
   if (d.first) return "처음 수집 자료입니다. 다음 수집부터 달라진 것을 알려 드립니다.";
-  if (d.none) return "달라진 것이 없습니다";
+  if (d.none) return "새로 생기거나 바뀐 전표·자금계획·지급 요청이 없고, 나머지 자료도 줄 수가 그대로입니다.";
   const p: string[] = [];
   const j = d.journal;
   if (j?.added) p.push(`새 전표 ${cnt(j.added)}건`);

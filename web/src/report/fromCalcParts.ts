@@ -11,6 +11,7 @@ import { linesOf } from "../calc/how";
 import { trialNets } from "../calc/statement";
 import { opProfit, opProfitCogs } from "../calc/profit";
 import { tradeKey, voucherKey } from "../calc/keys";
+import { normTradeName, type TradeLinks } from "../calc/trades";
 import { lineId } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
 import { isBankTransfer, voucherCash } from "../calc/transfers";
@@ -103,6 +104,15 @@ export function trialRecon(
 
 /** 위하고 거래처(코드)마다 장부에서 볼 수 있는 것: 전표 줄 수, 마지막 전표일·계정·적요, 자금계획 줄 수. */
 export type TradeOpt = Map<string, { name: string; n: number; last: string; acct: string; memo: string; plan: number }>;
+
+/** 거래처 고르기 창의 목록(이름 차례). 지금 지급 요청에 나오지 않는 이름으로 이어 둔 거래처를 맨 위에 둔다: 인트라넷에서 이름만 바꾸면 이은 것이 끊겨 다시 골라야 하기 때문. 대신 이어 주지는 않는다. */
+export function tradeOptionsOf(tradeOpt: TradeOpt, links: TradeLinks, asked: Iterable<string>): FixOption[] {
+  const now = new Set([...asked].map(normTradeName)), was = new Map<string, string[]>();
+  for (const [name, x] of Object.entries(links)) if (!now.has(normTradeName(name))) { const k = tradeKey(x.code); was.set(k, [...(was.get(k) ?? []), name]); }
+  return [...tradeOpt].map(([code, t]) => ({ v: code, name: t.name, label: `${t.name} (${code})`, was: was.get(code), sub: [was.has(code) ? `전에 ${was.get(code)!.map((x) => `「${x}」`).join("·")} 이름으로 이은 거래처(그 이름은 지금 요청에 없음)` : "",
+    t.n ? `장부 ${cnt(t.n)}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : "", t.memo, t.plan ? `자금계획 ${cnt(t.plan)}줄` : ""].filter(Boolean).join(" · ") }))
+    .sort((a, b) => Number(!!b.was) - Number(!!a.was) || a.label.localeCompare(b.label, "ko")).map(({ was: _, ...x }) => x);
+}
 
 // 계좌 일치 후보 → 고르기 창 후보(같은 거래처코드는 한 줄로, 근거를 이어 붙임). 장부 근거(tradeOpt)도 함께.
 export function hintOptionsOf(hs: TradeHint[], tradeOpt: TradeOpt): FixOption[] {
