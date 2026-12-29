@@ -292,7 +292,7 @@ const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
   ownPartOf: own.partOf,
-  onShow: (page, kept) => { if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
+  onShow: (page, kept) => { if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); today.toKind(location.hash); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });

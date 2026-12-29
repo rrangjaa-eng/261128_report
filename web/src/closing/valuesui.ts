@@ -39,10 +39,10 @@ export function readFiles(files: { name: string; text: string }[], year: number)
 export const applyPlan = (got: ReadFiles, answers: Answers): void => { for (const r of got.parts) { dropCleared(answers, r.clear); Object.assign(answers, r.answers); } };
 const STORE_NAMES: Record<string, string> = { minCash: "최소 보유현금" };
 /** 넣으면 바뀌는 값만(지금 → 파일). store = 답이 아닌 저장 값의 지금 값. */
-export function valuesPlan(got: ReadFiles, answers: Answers, store: Record<string, unknown>, vs: ValueItem[]): ValueChange[] {
+export function valuesPlan(got: ReadFiles, answers: Answers, store: Record<string, unknown>, vs: ValueItem[], year?: number): ValueChange[] {
   const next = { ...answers }, show = (x: unknown) => (typeof x === "number" ? cnt(x) : x == null ? "—" : String(x));
   applyPlan(got, next);
-  return [...valuesDiff(answers, next, vs), ...Object.entries(got.store).filter(([k, x]) => x !== store[k]).map(([k, x]) => ({ key: k, name: STORE_NAMES[k] ?? k, now: show(store[k]), next: show(x) }))];
+  return [...valuesDiff(answers, next, vs, year), ...Object.entries(got.store).filter(([k, x]) => x !== store[k]).map(([k, x]) => ({ key: k, name: STORE_NAMES[k] ?? k, now: show(store[k]), next: show(x) }))];
 }
 /** 바뀐 열쇠만 앞 값으로. */
 export function revert(answers: Answers, before: Answers, keys: string[]): void {
@@ -159,7 +159,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
     const ok = await commit((a, vs) => { setValue(a, vs, key, raw); }, (b, a, now) => {
       const m = missingAmount(now.answers), it = now.values.find((v) => v.key === key);
       miss = m && isNumeric(m) && now.values.some((v) => v.key === m) && (key === m || m.startsWith(key)) ? m : null;
-      return savedText(b, a, item.name, it?.text ?? "", miss ? now.values.find((v) => v.key === miss)!.name : null);
+      return it?.odd ? `저장했습니다. ${it.odd}` : savedText(b, a, item.name, it?.text ?? "", miss ? now.values.find((v) => v.key === miss)!.name : null);
     });
     if (!ok && was !== null && field instanceof HTMLInputElement) field.defaultValue = was;   // 저장하지 못한 글은 다시 「적던 글」
     // 비어 있는 금액 칸으로 데려간다. 이미 다른 칸을 적고 있으면 그대로 둔다.
@@ -214,10 +214,10 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
         got = readFiles(await Promise.all(Array.from(input.files).map(async (f) => ({ name: f.name, text: await f.text() }))), x.year);
         const store: Record<string, unknown> = {};
         for (const k of Object.keys(got.store)) store[k] = await host.getStore(k);
-        const xs = valuesPlan(got, x.answers, store, x.values), n = got.files.filter((f) => f.used).length;
+        const xs = valuesPlan(got, x.answers, store, x.values, x.year), n = got.files.filter((f) => f.used).length;
         plan.innerHTML = `<p>${sayHtml(`<b>파일 ${cnt(n)}개를 읽었습니다. ${xs.length ? `지금과 다른 값 ${cnt(xs.length)}개만 바뀝니다.` : "지금과 다른 값이 없습니다."}</b>`)}</p>
 <ul class="notes">${got.files.map((f) => `<li>${esc(f.name)}: ${f.used ? "" : "넣지 않음. "}${esc(f.note)}</li>`).join("")}</ul>
-${xs.length ? `<table class="fs"><thead><tr><th>정한 값</th><th class="n">지금</th><th class="n">파일</th></tr></thead><tbody>${xs.map((c) => `<tr><td>${esc(c.name)}</td><td class="n">${esc(c.now)}</td><td class="n end">${esc(c.next)}</td></tr>`).join("")}</tbody></table>
+${xs.length ? `<table class="fs"><thead><tr><th>정한 값</th><th class="n">지금</th><th class="n">파일</th></tr></thead><tbody>${xs.map((c) => `<tr><td>${esc(c.name)}</td><td class="n">${esc(c.now)}</td><td class="n end">${esc(c.next)}${c.odd ? `<div class="wr">${sayHtml(esc(c.odd))}</div>` : ""}</td></tr>`).join("")}</tbody></table>
 <p class="csv-go"><button type="button" class="tool-btn" data-csv-close>그만두기</button><button type="button" class="tool-btn primary" data-csv-apply>${cnt(xs.length)}개 넣기</button></p>` : ""}`;
       } catch { got = null; plan.innerHTML = `<p class="tool-warn">파일을 읽지 못했습니다.</p>`; }
       input.value = "";

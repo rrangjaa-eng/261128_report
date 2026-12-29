@@ -47,7 +47,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "closing/cashstmt.ts": { n: 6, why: "현금흐름표: 현금 잔액과 상대 계정(손익 계정 포함, 전표별 현금 짝)" },
   "closing/statements.ts": { n: 2, why: "선납세금(자산): 앞 해에서 넘어온 잔액, 올해 낸 것, 낸 것의 취소와 그 상대 계정(결산 정리인지 가림. 계정 잔액은 calc/ledger.ts accountBalances)" },
   "closing/prioryear.ts": { n: 1, why: "작년 말 잔액" },
-  "closing/schedule.ts": { n: 1, why: "선납세금(자산) 전표 합: 중간예납·미리 뗀 세금" },
+  "closing/schedule.ts": { n: 2, why: "선납세금(자산) 전표 합: 중간예납·미리 뗀 세금, 확정된 법인세의 미지급세금(부채) 대변−차변" },
   "closing/surplusbook.ts": { n: 1, why: "잉여금(자본) 증감" },
   "closing/taxes.ts": { n: 2, why: "원천세·미지급 세금 잔액, 낸 세금" },
   "closing/fixedassets.ts": { n: 2, why: "자산 취득 금액, 감가상각누계액(자산 차감) 잔액" },

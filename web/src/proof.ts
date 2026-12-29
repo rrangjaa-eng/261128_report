@@ -144,7 +144,7 @@ ${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · 
     if (NAV_ONLY.test(ref)) return false;
     if (openKey(ref, mark)) return true;
     const chk = checkOf(ref);
-    if (!chk) readyRef(ref);   // 안 보는 화면의 줄은 아직 안 그렸을 수 있다(ownPage.ts)
+    if (!chk) { readyRef(ref); if (openKey(ref, mark)) return true; }   // 안 보는 화면의 줄과 목록은 아직 안 그렸을 수 있다(ownPage.ts)
     const el = document.getElementById(`r-${ref}`);
     if (chk) return reveal(chk.title, `${chk.html}${goLink(`#own/${ref}`)}`, el);
     if (!el) return false;

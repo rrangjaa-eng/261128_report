@@ -1,7 +1,8 @@
 // 현황 「그 밖의 할 일」 표 한 장(승인 목업 2026-12-27 KST): 이번 주 안에(노란 줄) · 천천히 해도 되는 것.
 import { describe, expect, it } from "vitest";
 import type { TodayItem } from "./today";
-import { cellActs, renderTodo, soon, sortTodo } from "./todoSheet";
+import { cellActs, renderTodo, soon, sortTodo, todoKind } from "./todoSheet";
+import { groupOpen, openOnly } from "./report/filterTable";
 import { TODO_LABEL } from "./report/checkActs";
 
 const t = "2026-12-01";   // 화요일
@@ -72,4 +73,13 @@ describe("그 밖의 할 일", () => {
     const h = draw([it1({ id: 'fix-trades|"<x>', title: "<b>" })]);
     expect(h).not.toContain("<x>"); expect(h).toContain("&lt;b&gt;");
   });
+});
+
+it("종류를 정해 온 주소(#today/todo/invoice)는 종류로 묶고 그 묶음만 편다(문제 분석 7-2)", () => {
+  expect(todoKind("#today/todo/invoice")).toBe("1|계산서 미발행");
+  for (const h of ["#today/todo", "#today/todo/x", "#today", "#own/invoice"]) expect(todoKind(h)).toBeNull();
+  const s = { k: "all", q: "가", g: "", sort: "", dir: 1 as const, more: 15 }, names = ["0|프로젝트 차이", "1|계산서 미발행"];
+  openOnly(s, "kind", names[1]!);
+  expect(s).toMatchObject({ by: "kind", q: "" });
+  expect(names.map((n) => groupOpen(s, { k: "all" }, names, n))).toEqual([false, true]);
 });

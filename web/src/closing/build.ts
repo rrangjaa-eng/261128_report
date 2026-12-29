@@ -13,12 +13,12 @@ import { yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer, lastYearEnd, trailingYear, type Statements } from "./statements";
 import { bookedTo } from "../calc/statement";
-import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
+import { taxAdjustments, estimateTax, annualFactor, depreciationInput, netWhy, type TaxAnswers, type CarInfo } from "./corptax";
 import { taxBook } from "./taxview";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { taxLedger, scheduleFromLedger, interimRow, interimPaidOffBook, paidFromLedger, corpTaxPaid, priorTaxSchedule, taxToPay, confirmedTax, type TaxDue } from "./schedule";
+import { taxLedger, scheduleFromLedger, interimRow, interimPaidOffBook, paidFromLedger, corpTaxPaid, priorTaxSchedule, settledTax, taxToPay, confirmedTax, type TaxDue } from "./schedule";
 import { priorYearCaptures } from "./prioryear";
 import { closingYears, priorYearNeeded, PRIOR_UNTIL_MONTH } from "../calc/viewyear";
 import { employeesFrom, shareholdersFrom, shareholderRowOf, shareholderRows, OWN_WAGE } from "./shareholders";
@@ -160,7 +160,7 @@ export interface ClosingExt { minCash?: number | null; forecast?: { low: { month
   fixes?: CheckFixes | null;
   /** 「결산할 해」로 고를 수 있는 해(1~5월의 작년·올해, calc/viewyear.ts closingYears). 없으면 분개장에 있는 해. buildClosing 이 넣는다. */
   yearChoices?: number[];
-  /** 그해 중간예납 어림(1~8월, 작년 연말 추정으로 셈): 그해 신고서 값·답·장부가 없을 때만 일정과 확정 법인세에 쓴다(연도 넘어갈 때 점검 18). */
+  /** 그해 중간예납 어림(1~8월, 작년 연말 예상으로 셈): 그해 신고서 값·답·장부가 없을 때만 일정과 확정 법인세에 쓴다(연도 넘어갈 때 점검 18). */
   interimGuess?: { year: number; amount: number; how: How };
   /** 법인세를 냈는지·기한이 지났는지 보는 마지막 날 = 지금 장부로 아는 날(receivedLimit). 작년 결산도 올해 장부로 가린다. pickClosing 이 넣는다. */
   taxLimit?: string }
@@ -201,7 +201,7 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   const taxLimit = receivedLimit(inputsFromCaptures(c, ext0.fixes ?? null).bookDay, today), ext: ClosingExt = { ...ext0, taxLimit };
   // 1월~올해 중간예납 기한(8/31, 쉬는 날이면 다음 영업일): 작년 분개장으로 작년을 한 번 더 결산한다(보는 해 한 곳, calc/viewyear.ts).
   //   1~5월: 아직 안 낸 작년 법인세·지방소득세를 일정에 더하고(사용자 2026-12-04), 「결산할 해」에서 작년도 고를 수 있다(연도 넘어갈 때 점검 15).
-  //   중간예납 기한까지: 올해 신고서·장부에 올해 중간예납 값이 아직 없으면 작년 연말 추정으로 센 올해 중간예납(8/31)을 남긴다(점검 18).
+  //   중간예납 기한까지: 올해 신고서·장부에 올해 중간예납 값이 아직 없으면 작년 연말 예상으로 센 올해 중간예납(8/31)을 남긴다(점검 18).
   const pc = priorYearNeeded(today) ? priorYearCaptures(c) : null;
   const ownLines = pc ? normalizeJournal(journalWithExcel(c.wehago_journal, c.upload_journal).rows).lines : [];
   const ownYear = ownLines.some((l) => l.date.startsWith(String(cy))) ? cy : py;
@@ -216,7 +216,7 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   const prior = prior0 && prior0.st.year === py ? prior0 : null;
   // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
   const g = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`);
-  const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: [...(g.how ?? []), ["근거", "작년 연말 추정", `올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없음`]] } } : ext2;
+  const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: [...(g.how ?? []), ["근거", "작년 연말 예상", `올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없음`]] } } : ext2;
   // 작년을 보일 때도 올해 결산을 한 번 만들어 둔다(대표 보고 「올해 전망」·법인세 예상 기록은 올해 것, buildClosing outlooks·thisYearEst).
   const ownNow = wantPrior ? yield* buildClosingYear(c, withoutYear(stored), today, extOwn) : null;
   const own = wantPrior ? null : yield* buildClosingYear(c, stored, today, extOwn);
@@ -231,8 +231,9 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   if (month <= PRIOR_UNTIL_MONTH) {
     // 올해 장부에서 이미 낸 작년 세금(261 차변)을 법인세·지방소득세로 갈라 낸 것으로 본다(검토 2026-12-04: 서로 넘기지 않음).
     // 올해 장부는 계산과 같은 줄(엑셀로 바꾼 달 포함, excelJournal.ts — 검토 2026-12-11).
-    const paidList = corpTaxPaid(cy, ownLines, normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines, null, taxLimit);
-    due.push(...priorTaxSchedule(py, prior.schedule, paidList));
+    const pyLines = normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines;
+    const paidList = corpTaxPaid(cy, ownLines, pyLines, null, taxLimit);
+    due.push(...priorTaxSchedule(py, prior.schedule, paidList, settledTax(py, pyLines, ownLines, taxLimit), today));
   }
   if (!due.length) return done(base);
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
@@ -424,7 +425,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   const yearEndOps = estimateTax(ops(st), adjYear, { ...oY, credits: credits.chosen.filter((x) => !x.exclusion) });
   const nowOps = estimateTax(ops(st), adjNow, oN);
 
-  // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
+  // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 한 해 세금 모두, corptax.ts netParts). 세무사 예상(답)이 있으면 예상 대신 쓴다.
   yield;
   const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
@@ -473,8 +474,8 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
   const si = surplusInputsFrom(st);
   const book = surplusBook({
     lines: allLines, prevLines: prev.raw, opening, year: st.year, foundedYear: founded?.y ?? null,
-    estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 추정은 ${wonT(estIncome)}` }
-      : { amount: estIncome, why: `${st.year}년 연말 추정: 세전이익 ${wonT(yearEnd.pretax)} − 법인세 ${wonT(yearEnd.afterCredits)} − 법인지방소득세 ${wonT(yearEnd.local)}` },
+    estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 예상은 ${wonT(estIncome)}` }
+      : { amount: estIncome, why: `${st.year}년 연말 예상: ${netWhy(yearEnd)}` },
   });
   const netIncome = book.cur.netIncome ?? estIncome;
   // 결산 확정 값: 결산 전표가 들어온 장부 그대로(감가상각비·대손충당금을 더 반영하지 않음). 전표 전에는 확정이 아니라 null(잉여금 「확정」과 같은 판단).
@@ -557,7 +558,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
         text: `6개월 자금 전망에서 예상 입출금까지 반영한 가장 낮은 잔액 ${wonT(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${wonT(minCash)} = ${wonT(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
         : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 화면의 6개월 자금 전망이 계산되면 채워집니다." },
       ...flows,
-      { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 비교합니다(내년 예산 확정 기능을 만든 뒤)." },
+      { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 「예산·보고」에서 예산을 확정하면 비교합니다." },
     ];
     const advice = adviseDividend({
       year: st.year, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
@@ -569,7 +570,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     });
     // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 배당 세율 선 권장액으로 견준다.
     const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
-    const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year, payYear });
+    const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, settled: book.cur.state === "확정", interimDividend: book.cur.interim, cashDividend, year: st.year, payYear });
     // 주주마다 얼마인지는 실제로 할 배당으로 보인다. 배당이 0원이면(이월·보류) 세율 선까지 배당할 때로 견줘 본다.
     const holderTotal = cashDividend || (dividend?.recommended ?? 0), holderPay = people.length ? dividendSplit(payYear, people)(holderTotal) : [];
     return {

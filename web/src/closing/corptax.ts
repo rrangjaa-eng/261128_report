@@ -41,7 +41,7 @@ export interface TaxAnswers {
   car?: CarInfo;
   /** 승용차 말고 다른 상각 자산(고정자산관리대장·장부로 계산). */
   dep?: { assets: DepAsset[] };
-  /** 대손충당금: 결산 때 쌓을 금액·이미 쌓인 잔액·세법 한도(받을 돈 × 한도율). 지금까지·연말 추정이 같은 값을 쓴다. */
+  /** 대손충당금: 결산 때 쌓을 금액·이미 쌓인 잔액·세법 한도(받을 돈 × 한도율). 지금까지·연말 예상이 같은 값을 쓴다. */
   badDebt?: { set: number; allowance: number; limit: number };
 }
 /** 상각 자산 한 개: 취득가·취득일·내용연수(년)·올해 장부 상각비·올해 전까지 상각한 누계. */
@@ -81,7 +81,7 @@ export const taxLineRef = (l: JournalLine, amount: number): LineRef =>
 const yearLines = (st: Statements, lines: JournalLine[]) =>
   lines.filter((l) => l.date >= (st.from ?? `${st.year}0101`) && l.date <= (st.to ?? st.asOf));
 /** 연말 어림의 기간 말: 최근 1년 장부(1월)면 그 기간, 아니면 지금 추세로 12개월. */
-const yearEndWhen = (st: Statements) => (st.from ? `연말 추정(최근 1년 장부 ${iso(st.from)} ~ ${iso(st.asOf)})` : "연말 추정(현재 추세로 12개월)");
+const yearEndWhen = (st: Statements) => (st.from ? `연말 예상(최근 1년 장부 ${iso(st.from)} ~ ${iso(st.asOf)})` : "연말 예상(현재 추세로 12개월)");
 const isExpense = (l: JournalLine) => EXPENSE.has(groupOf(l.account, l.accountName) ?? "");
 const byAmount = (a: LineRef, b: LineRef) => b.amount - a.amount;
 const tiers = (base: number, brackets: [number, number][]) => {
@@ -134,7 +134,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   out.push({
     id: "penalty", name: "벌금·과태료·가산세", plain: "벌금·과태료·가산세는 세법상 비용이 아니라 이익에 다시 더합니다.",
     amount: penSum, include: true, status: "넣음",
-    why: `적요에 벌금·과태료·가산세 등이 든 비용 ${cnt(pen.length)}행${penY.paced ? "(연말 추정은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
+    why: `적요에 벌금·과태료·가산세 등이 든 비용 ${cnt(pen.length)}행${penY.paced ? "(연말 예상은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
     ref: { law: "법인세법", jo: 21 }, lines: pen.map((l) => taxLineRef(l, plValue(l))).sort(byAmount),
     side: [{ key: "penalty", name: "벌금·과태료·가산세", plain: "세법상 비용이 아님", book: penSum, tax: 0, diff: penSum, nature: "올해로 끝" }],
   });
@@ -319,8 +319,8 @@ function carAdjustment(st: Statements, yearCost: YearCost, c: CarInfo | undefine
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${pctT(part)})`;
   const parts = [
-    per ? `${when} 차마다 감가상각비 − 한도(대당 ${capText} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}) · 차마다 상각비와 보유 월: ${per.map((x) => `${wonT(x.dep * part)}(${cnt(x.months)}달)`).join(", ")} · 넘은분 합 ${wonT(over)}`
-      : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${capText} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${wonT(over)}`,
+    per ? `${when} 차마다 감가상각비 − 한도(대당 ${capText} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}) · 차마다 상각비와 보유 월: ${per.map((x) => `${wonT(x.dep * part)}(${cnt(x.months)}달)`).join(", ")} · 넘은 금액 합 ${wonT(over)}`
+      : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${capText} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은 금액 ${wonT(over)}`,
     log === "아니오" ? `운행기록부가 없어 차 비용 ${wonT(cost)}(차량유지비 + 감가상각비) 중 ${wonT(costLimit)}까지만 업무용 → ${wonT(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
     hasNew ? "2027년부터 산 차는 한도가 줄었고(법인세법 27조의2), 전기·수소차면 10,000,000원이라 세무사 확인 필요" : "",
     back ? `한도가 남아 작년에 넘어온 감가상각비 ${wonT(back)}을 비용으로 돌림` : "",
@@ -373,7 +373,7 @@ export interface TaxEstimate {
 }
 
 /** 감가상각비: 올해 장부에 넣은 것(기준일까지)과 한 해 금액(fixedassets.ts chooseDepreciation 이 고름). */
-/** 두 계산(지금까지·연말 추정, 전체·영업외수익 제외)의 줄을 이름(key)으로 짝짓는다. 한쪽에만 있는 줄(익금불산입 등)은
+/** 두 계산(지금까지·연말 예상, 전체·영업외수익 제외)의 줄을 이름(key)으로 짝짓는다. 한쪽에만 있는 줄(익금불산입 등)은
  *  그 쪽의 앞 줄 바로 뒤에 넣는다. 줄 순서(steps[i])로 짝지으면 아래 줄이 한 칸씩 밀린다(리뷰 2026-12-17). 표마다 이것 하나만 쓴다. */
 export type Step = TaxEstimate["steps"][number];
 export function pairSteps(a: Pick<TaxEstimate, "steps">, b: Pick<TaxEstimate, "steps">): { key: string; label: string; plain: string; a?: Step; b?: Step }[] {
@@ -395,6 +395,10 @@ export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<
 
 /** 최저한세가 걸리는 감면·공제를 얼마나 썼고 얼마를 더 쓸 수 있나(산출세액 − 이미 쓴 것 − 꼭 내야 하는 최소 세금).
  *  최저한세가 안 걸리는 공제(연구·인력개발비 등)는 이 한도를 줄이지 않는다. 다만 남은 법인세보다 더 뺄 수는 없다. */
+/** 당기순이익을 셀 때 세전이익에서 빼는 세금. 셈(netIncome)과 풀이 글(netWhy)이 이 목록 하나를 쓴다(문제 분석 6-4). */
+export const netParts = (e: Pick<TaxEstimate, "afterCredits" | "local" | "nong">): [string, number][] => [["법인세", e.afterCredits], ["법인지방소득세", e.local], ["농어촌특별세", e.nong]];
+export const netWhy = (e: Pick<TaxEstimate, "pretax" | "afterCredits" | "local" | "nong">): string =>
+  `세전이익 ${wonT(e.pretax)}${netParts(e).map(([k, v]) => (v || k !== "농어촌특별세" ? ` − ${k} ${wonT(v)}` : "")).join("")}`;
 export const minTaxRoom = (e: Pick<TaxEstimate, "creditLines" | "computed" | "afterCredits" | "minTaxFloor">) => {
   const used = e.creditLines.filter((c) => c.minTax).reduce((n, c) => n + c.used, 0);
   return { used, left: Math.max(0, Math.min(e.afterCredits, e.computed - used - e.minTaxFloor)) };
@@ -425,7 +429,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     else if (d.source !== "작년 장부") depYear = Math.max(booked, Math.round(d.annual * part));
   }
   const depAdj = Math.round(depScaled - depYear);
-  // 대손충당금: 결산 때 쌓기로 고를 때만(사용자 결정 2026-12-01, 기본은 빼지 않음) 감가상각비처럼 지금까지·연말 추정 모두에서 뺀다(사용자 2026-12-28).
+  // 대손충당금: 결산 때 쌓기로 고를 때만(사용자 결정 2026-12-01, 기본은 빼지 않음) 감가상각비처럼 지금까지·연말 예상 모두에서 뺀다(사용자 2026-12-28).
   const badDebt = Math.max(0, Math.round(o.badDebt ?? 0));
   const rmPretax = rm ? opProfitCogs(rm) : 0;
   const pretax = Math.round(st.pretax) + rmPretax + depAdj - badDebt;
@@ -463,7 +467,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const paidOff = o.paidOff ?? 0;
   const payable = payWon(tax - prepaid - paidOff) + payWon(nong) + local;   // 낼 금액은 세금마다 10원 아래 버림(지방소득세는 이미 버림)
   const brackets = rule<[number, number][]>("법인세율", st.year).value;
-  const taxTotal = tax + local + nong, netIncome = pretax - taxTotal;
+  const taxTotal = tax + local + nong, netIncome = netParts({ afterCredits: tax, local, nong }).reduce((n, [, v]) => n - v, pretax);
   const usedSum = computed - tax;
   const lost = creditLines.filter((c) => c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
   const depNote = !d ? "장부 그대로"

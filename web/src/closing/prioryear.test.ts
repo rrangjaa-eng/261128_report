@@ -6,7 +6,7 @@ import { renderClosing } from "./sheet";
 import { closingValues } from "./values";
 import { asIs, yearWords } from "./yearwords";
 import { dividendSplit } from "./dividend";
-import { selfCheckHtml } from "./view";
+import { scheduleHtml, selfCheckHtml } from "./view";
 
 // 손자료(실제 금액 아님). 1월이 되면 확장은 올해 분개장만 새로 모으고 작년 것은 「작년 분개장」으로 둔다.
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -52,6 +52,17 @@ describe("1~5월: 작년 법인세·지방소득세 납부를 예상에서 빠�
     const loc = dec.schedule.find((x) => x.id === "tax:corp:local:2026")!.amount;
     const paid = [...cur2027, j("20270420", "9", "26100", "미지급세금", loc, 0), j("20270420", "9", "10300", "보통예금", 0, loc)];
     expect(ids(buildClosing(jan(paid), {}, "20270425")!)).not.toContain("tax:corp:local:2026");
+  });
+  it("작년 결산 전표에 확정 세액이 들어오면 올해 결산과 작년 결산의 일정·머리글이 모두 그 금액이고 예상을 옆에 적는다(사용자 2026-12-29)", () => {
+    const t = (code: string, amount: number) => ({ ...j("20261231", "99", "26100", "미지급세금", 0, amount), cd_trade: code });
+    const c = jan(cur2027); (c.wehago_journal_prev!.parts.a!.rows as unknown[]) = [...rows2026, j("20261231", "99", "99800", "법인세등", 9_900_000, 0), t("60", 9_000_000), t("70", 900_000)];
+    for (const answers of [{}, { closingYear: 2026 }]) {
+      const m = buildClosing(c, answers, "20270320")!;
+      expect(m.schedule.filter((x) => /(final|local):2026/.test(x.id)).map((x) => x.amount)).toEqual([9_000_000, 900_000]);
+      const h = scheduleHtml(m); expect(h).toContain("9,000,000원"); expect(h).toMatch(/예상 [\d,]+원/);
+    }
+    const tax = closingDocs(buildClosing(c, { closingYear: 2026 }, "20270320")!, {}).tax;
+    expect(tax.say).toContain("9,900,000원"); expect(tax.say).toContain("확정"); expect(tax.sub).toContain("예상");
   });
   // 코덱스 검토 결산 H11: 1~5월 배당 판단도 아직 안 낸 작년 법인세·지방소득세를 현금에서 뺀다(납부 일정과 같은 목록).
   it("배당 판단의 「배당에 쓸 수 있는 현금」에서 작년 법인세·지방소득세를 뺀다", () => {

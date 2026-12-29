@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JournalLine } from "../calc/journal";
 import { misadds } from "../calc/how";
-import { budgetPlan, compareBudget, confirmBudget, NO_TEAM, readBudgetStore, teamId } from "./teambudget";
+import { budgetPlan, compareBudget, confirmAsk, confirmBudget, NO_TEAM, readBudgetStore, teamId } from "./teambudget";
 
 // 손자료(실제 금액 아님). 계정: 401 매출 · 451 원가 · 802 직원급여 · 812 판관비.
 const L = (date: string, account: string, debit: number, credit: number, dept: string, x: Partial<JournalLine> = {}): JournalLine =>
@@ -177,5 +177,25 @@ describe("예산 확정과 실적 비교", () => {
     const r = compareBudget(c, [...year(2027, 3, 2), ...extra], "20270331")!;
     expect(r.company[1]!.actual).toBe(2400 - 90);
     expect(r.company[2]!.actual).toBe(600);
+  });
+});
+
+describe("예산: 안 적은 값과 끝수(문제 분석 6-7)", () => {
+  const lines = year(2026, 11, 7.77);
+  it("성장률을 안 적으면 올해 예상과 예산이 1원도 다르지 않다", () => {
+    const remain = { projects: [{ code: "26001", revenue: 3001, cost: 1807 }], sgaByAccount: [{ code: "802", amount: 721 }, { code: "812", amount: 187 }] };
+    const p = budgetPlan({ lines, baseYear: 2026, basis: "20261130", answers: {}, remain, teamOf: () => "01" });
+    for (const k of ["revenue", "gp", "salary", "other", "profit"] as const) expect(p.total[k], k).toBe(Math.round(p.base[k]));
+  });
+  it("0으로 적은 것과 안 적은 것을 가른다", () => {
+    const at = (answers: Record<string, unknown>) => budgetPlan({ lines, baseYear: 2026, basis: "20261130", answers }).unset;
+    expect(at({})).toEqual(["팀 매출 성장률", "급여 인상률", "물가 상승률"]);
+    expect(at({ bg_growth: 0, bg_raise: 0, bg_inflation: 0 })).toEqual([]);
+    expect(at({ bg_growth: 0, bg_raise: 3 })).toEqual(["물가 상승률"]);
+  });
+  it("확정하기 전에 안 적은 것을 알린다", () => {
+    const p = (answers: Record<string, unknown>) => budgetPlan({ lines, baseYear: 2026, basis: "20261130", answers });
+    expect(confirmAsk(p({}))).toContain("팀 매출 성장률, 급여 인상률, 물가 상승률");
+    expect(confirmAsk(p({ bg_growth: 0, bg_raise: 0, bg_inflation: 0 }))).toBe("");
   });
 });

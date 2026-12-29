@@ -10,8 +10,8 @@ import { nextCarriedOf, unappropriatedOf } from "./surplusbook";
 export interface SurplusInput {
   /** 전기이월 미처분이익잉여금(작년까지 남긴 돈). 모르면 null. */
   carriedForward: number | null;
-  /** 올해 순이익 예상. */
-  netIncome: number;
+  /** 올해 순이익. settled = 결산 전표로 확정된 금액(아니면 예상). */
+  netIncome: number; settled?: boolean;
   interimDividend?: number;
   capital: number;
   /** 이미 쌓아 둔 이익준비금. */
@@ -40,7 +40,7 @@ export function surplusPlan(i: SurplusInput) {
     { label: "Ⅰ. 미처분이익잉여금", amount: unappropriated, plain: "이번 주총에서 처분할 수 있는 금액 전체(전기이월 잉여금 + 올해 이익 − 중간배당)" },
     { label: "  1. 전기이월 미처분이익잉여금", amount: i.carriedForward, plain: i.carriedForward === null ? "모름 — 작년 재무제표에서 확인해 넣어 주세요" : "작년까지 사용하지 않고 남겨 둔 이익" },
     { label: "  2. 중간배당액(빼기)", amount: interim, plain: "올해 중간에 미리 나눠 준 배당" },
-    { label: "  3. 당기순이익", amount: i.netIncome, plain: "올해 번 이익(세금 제외한 뒤, 예상)" },
+    { label: "  3. 당기순이익", amount: i.netIncome, plain: `올해 번 이익(세금 제외한 뒤${i.settled ? "" : ", 예상"})` },
     { label: "Ⅱ. 임의적립금 이입액", amount: transfer, plain: "예전에 적립한 금액을 다시 꺼내 사용하는 금액(없으면 0)" },
     { label: "Ⅲ. 이익잉여금 처분액", amount: appropriated, plain: "이번에 배당하거나 적립하기로 정하는 금액" },
     { label: "  1. 이익준비금", amount: reserve, plain: room <= 0 ? "자본금의 절반까지 이미 쌓여 더 쌓지 않아도 됨" : `법에 따라 현금배당의 ${pctT(reserveRate(i.year))} 이상을 회사 안에 남겨 둠` },

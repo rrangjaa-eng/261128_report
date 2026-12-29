@@ -190,3 +190,12 @@ describe("4주 출금 건별: 남은 예산은 프로젝트마다 한 줄(2026-1
     expect(rows.filter((r) => r.includes("[102]") && !r.includes("번"))).toHaveLength(1);
   });
 });
+
+it("자금계획에 없는 미지급금: 물어볼 곳과 확인함으로 내린 곳을 나눠 합계가 확인표의 말과 같다(문제 분석 7-3)", () => {
+  const m = makeSample(), u = (id: string, gap: number) => ({ id, client: `곳${id}`, balance: gap, planned: 0, gap }), j = (target: string, state: "물어볼 것" | "끝남") => ({ topic: "미지급", target, name: "", rule: "short", state, why: "" }) as const;
+  m.unplannedPayables = [u("1", 100), u("2", 30), u("3", 7)]; m.judged = [{ ...j("1", "물어볼 것") }, { ...j("2", "끝남") }, { ...j("3", "물어볼 것") }];
+  const h = renderCash(m, st()), box = h.slice(h.indexOf('id="r-ap"')), t = box.slice(0, box.indexOf("</div>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(t).toContain("확인할 곳 합계 2곳 107"); expect(t).toContain("확인함으로 내린 곳 1곳 30");
+  expect(t.indexOf("곳3")).toBeLessThan(t.indexOf("곳2"));
+  m.judged = []; expect(renderCash(m, st())).not.toContain("확인함으로 내린 곳");
+});

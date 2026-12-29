@@ -45,10 +45,13 @@ export function shareholderCsvAnswers(text: string): { answers: Record<string, s
   const rows = readCsv(text).filter((r) => r["이름"]);
   const out: Record<string, string | number> = {};
   let pick = 0;
+  // 지분율의 단위는 숫자 하나의 크기가 아니라 파일 전체로 정한다: 모두 더해 1 이하면 비율(0.6), 아니면 %(60). 크기로 짐작하면 1%가 100%가 된다.
+  const shareOf = (r: Record<string, string>) => parseLooseAmount(r["지분율"], ["%"]) ?? undefined;
+  const ratio = !rows.some((r) => r["지분율"]?.includes("%")) && rows.reduce((t, r) => t + (shareOf(r) ?? 0), 0) <= 1.001;
   rows.forEach((r, x) => {
     const i = `csv-${String(x).padStart(3, "0")}-${hash36(JSON.stringify(r))}`;
     out[`sh_${i}_name`] = r["이름"]!;
-    const share = n(r["지분율"]); if (share !== undefined) out[`sh_${i}_share`] = share <= 1 ? share * 100 : share;
+    const share = shareOf(r); if (share !== undefined) out[`sh_${i}_share`] = ratio ? Math.round(share * 1e6) / 1e4 : share;
     if (r["미성년자"]) out[`sh_${i}_minor`] = r["미성년자"] === "예" ? "예" : "아니오";
     if (r["회사급여"] === "아니오") out[`sh_${i}_wage`] = "받지 않음";
     else if (r["회사급여"] === "예") pick++;

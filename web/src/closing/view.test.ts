@@ -25,7 +25,7 @@ describe("결산·세금 준비 칸", () => {
     expect(foot.match(/class="check is-ok"/g)?.length).toBe(2);         // 대차·모르는 계정
     expect(foot).toMatch(/class="check is-unknown"><span class="check-state">미확인<\/span><span class="check-title">시산표와 손익/);
   });
-  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 추정"); expect(h).toContain("추가 납부세액"); });
+  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 예상"); expect(h).toContain("추가 납부세액"); });
   it("감면·공제: 판정 네 가지와 조문, 질문 칸", () => {
     expect(h).toContain("확인 필요");
     expect(h).toContain("조세특례제한법 제6조");
@@ -145,7 +145,7 @@ describe("영업외수익을 뺀 기준: 전체 기준과 같은 장부 줄", ()
     const h = opsHtml(m);
     expect(h).not.toContain("<details");
     expect(h.indexOf("결산 때 넣을 비용까지 반영</h4>")).toBeGreaterThan(0);
-    expect(h.indexOf("결산 때 넣을 비용까지 반영</h4>")).toBeLessThan(h.indexOf(`<h4 data-pg-with>연말 추정</h4>`));   // 지금까지와 연말 어림은 한 쪽에(2026-12-02 사용자)
+    expect(h.indexOf("결산 때 넣을 비용까지 반영</h4>")).toBeLessThan(h.indexOf(`<h4 data-pg-with>연말 예상</h4>`));   // 지금까지와 연말 어림은 한 쪽에(2026-12-02 사용자)
     expect((h.match(/<tr/g) ?? []).length).toBe(2 * (m.now.steps.length + 1));
   });
 });

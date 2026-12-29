@@ -9,6 +9,7 @@ import { weekProof, weekRows, type WeekRow } from "./proofs";
 import { changeWhy, moved, needCount, sayOf, weekCheck, type CheckRow } from "./readiness";
 import { evBtn, row } from "./ownRow";
 import { caret, lowerTable, pair, sheetBox, sub } from "./sheet";
+import { rid } from "./fromCalcUtil";
 import { amt, cnt, signedAmt, wonT } from "../calc/money";
 import { howBox, howTable, say, howRows, type How, sayHtml, askWhy } from "../calc/how";
 
@@ -127,12 +128,15 @@ function panels(m: ReportModel, st: ViewState, s: CashSlots): Record<string, str
     return `<div><h3>${kind} 건별 <span class="meta">4주 ${cnt(rows.length)}건${rough ? ` · 그중 예상 ${cnt(rough)}건은 합계에 안 넣음` : ""}</span></h3>${table(["날짜", "구분", "내용", "금액(원)|n"], rows.length ? rows.map((r) =>
       `<tr><td>${md(r.date)}</td><td>${r.rough ? `예상 ${kind}` : kind}</td><td>${r.ref ? `<a class="ref" href="#own/${esc(r.ref)}">${esc(r.label)}</a>` : esc(r.label)}</td><td class="n">${amt(r.amount)}</td></tr>`) : [`<tr><td colspan="4" class="meta">4주 안에 잡힌 ${kind}이 없습니다.</td></tr>`])}</div>`;
   };
-  const ap = m.unplannedPayables ?? [];
+  // 확인함으로 내린 곳은 확인표·할 일이 세지 않으므로 따로 묶는다(같은 판단 m.judged 를 읽는다).
+  const ap = m.unplannedPayables ?? [], apOff = new Set((m.judged ?? []).filter((j) => j.topic === "미지급" && j.state === "끝남").map((j) => rid(j.target)));
+  const apAsk = ap.filter((x) => !apOff.has(x.id)), apSeen = ap.filter((x) => apOff.has(x.id));
+  const apTable = (xs: typeof ap, name: string) => table(["거래처", "자금계획에 없는 금액|n"], xs.map((x) =>
+    `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${amt(x.balance)} − 자금계획 ${amt(x.planned)}</span></td><td class="n"><b>${amt(x.gap)}</b></td></tr>`),
+    `<tr><th>${name} ${cnt(xs.length)}곳</th><td class="n">${amt(xs.reduce((a, x) => a + x.gap, 0))}</td></tr>`);
   const apBox = ap.length ? `<div><h3 id="r-ap">자금계획에 없는 미지급금 <span class="meta">4주 전망에 안 들어 있음</span></h3>
 ${howTable(howRows(["금액", "장부 잔액 − 자금계획 지급", "외상매입금·미지급금, 거래처코드로 견줌"], !!m.planUntil && ["자금계획", `${+m.planUntil.slice(0, 4)}년 ${+m.planUntil.slice(5, 7)}월까지 받은 것으로 계산`], ["할 일", "지급할 금액이면 위하고 자금계획에 넣기"]))}
-${table(["거래처", "자금계획에 없는 금액|n"], ap.map((x) =>
-    `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${amt(x.balance)} − 자금계획 ${amt(x.planned)}</span></td><td class="n"><b>${amt(x.gap)}</b></td></tr>`),
-    `<tr><th>합계 ${cnt(ap.length)}곳</th><td class="n">${amt(ap.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}</div>` : "";
+${apAsk.length ? apTable(apAsk, "확인할 곳 합계") : ""}${apSeen.length ? apTable(apSeen, "확인함으로 내린 곳") : ""}</div>` : "";
   const pay = `<div><h3 id="r-pay-h">${day(fw.payDate)} 출금</h3>
 <p class="meta">${say([`체크를 풀면 대표 보고와 4주 잔액에서 빠집니다.`, `지급요청서와 대조: 요청서 없음 ${cnt(m.payouts.filter((x) => !x.request && !x.manual).length)}건, 금액 불일치 ${cnt(m.payouts.filter((x) => x.request && x.request.amount !== x.amount).length)}건.`])}</p>
 ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.payouts.map((x) => row(m, `pay-${x.id}`,

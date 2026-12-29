@@ -140,7 +140,7 @@ export function dividendPlan(input: DividendInput) {
   const shareSum = input.shareholders.reduce((n, s) => n + s.share, 0);
   if (Math.abs(shareSum - 1) > 1e-6) assumptions.push(`지분율 합이 ${pctT(shareSum)}입니다(100%가 아님). 주주 목록을 확인해 주세요.`);
   assumptions.push(`본인 기본공제 ${wonT(law.personal)}만 넣고 다른 공제·감면은 반영하지 않은 간이 계산입니다.`);
-  assumptions.push(`건강보험료: 회사 급여를 받는 주주는 배당·이자·기타 소득 합이 1년 ${wonT(hl.limit)}을 넘는분에 ${pctT(hl.rate, 2)}(건강보험료율 + 장기요양, 본인이 다 냄)를 더 납부합니다. 회사 급여를 받지 않는 주주(지역가입자·피부양자)의 건강보험료는 반영하지 않았습니다.`);
+  assumptions.push(`건강보험료: 회사 급여를 받는 주주는 배당·이자·기타 소득 합이 1년 ${wonT(hl.limit)}을 넘는 금액에 ${pctT(hl.rate, 2)}(건강보험료율 + 장기요양, 본인이 다 냄)를 더 납부합니다. 회사 급여를 받지 않는 주주(지역가입자·피부양자)의 건강보험료는 반영하지 않았습니다.`);
   for (const k of [...keys, ...HEALTH_KEYS]) {
     const r = rule(k, year);
     if (r.status === "확인 필요") assumptions.push(`${k}: ${r.note}`);

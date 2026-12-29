@@ -13,7 +13,7 @@ export const SETTINGS_KEYS = {
   "closing-rules": "세법 기준 확인 값",
   "closing-articles": "조문별 확인한 글(바뀌었는지 견주는 기준)",
   "closing-lawwatch": "세법 조문 확인 기록",
-  "closing-estlog": "매월 남긴 법인세 연말 추정",
+  "closing-estlog": "매월 남긴 법인세 연말 예상",
   "closing-budget": "확정한 연간 예산",
   reportHistory: "대표 보고 비교 기록(예상과 실제 비교)",
   forecastLog: "수집 때마다 남긴 4주 예상 잔액(예상 정확도 표)",

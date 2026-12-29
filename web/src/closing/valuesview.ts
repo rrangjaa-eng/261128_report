@@ -27,7 +27,7 @@ function control(v: ValueItem): string {
 const holderOf = (key: string) => /^sh_([^_]+)_name$/.exec(key)?.[1];
 const row = (v: ValueItem, x: { hit: boolean; hidden: boolean }) => {
   const holder = holderOf(v.key);
-  return `<tr class="val${x.hit ? " hit" : ""}${v.need ? " nd" : ""}" data-v="${esc(v.key)}"${v.set ? ` data-in="${v.set}"` : ""}${x.hidden ? " hidden" : ""}><td>${esc(v.name)}</td><td><span class="vl-cell">${control(v)}</span></td><td class="m0">${esc(v.sys)}</td><td class="m0">${esc(v.eff)}</td><td class="wr">${say(v.q)}${holder ? `<button type="button" class="linklike" data-holder-del="${esc(holder)}">이 주주 빼기</button>` : ""}</td></tr>`;
+  return `<tr class="val${x.hit ? " hit" : ""}${v.need || v.odd ? " nd" : ""}" data-v="${esc(v.key)}"${v.set ? ` data-in="${v.set}"` : ""}${x.hidden ? " hidden" : ""}><td>${esc(v.name)}</td><td><span class="vl-cell">${control(v)}</span></td><td class="m0">${esc(v.sys)}</td><td class="m0">${esc(v.eff)}</td><td class="wr">${v.odd ? `<b>${say(v.odd)}</b>` : ""}${say(v.q)}${holder ? `<button type="button" class="linklike" data-holder-del="${esc(holder)}">이 주주 빼기</button>` : ""}</td></tr>`;
 };
 
 export function valuesHtml(vs: ValueItem[], x: ValuesView = {}): string {
@@ -40,9 +40,9 @@ export function valuesHtml(vs: ValueItem[], x: ValuesView = {}): string {
       const holders = k === "shareholders", add = holders ? `<button type="button" class="tool-btn" data-holder-add>주주 더하기</button>` : "";
       const warn = holders ? linesOf(...(x.warnings ?? [])) : "";
       if (!holders && xs.length < FOLD) return xs.map((v) => row(v, { hit: x.hit === v.key || (!!v.set && x.hit === v.set), hidden: false })).join("");
-      const set = k as ValueSet, open = !!x.open?.has(set) || x.hit === set || xs.some((v) => v.key === x.hit), blank = xs.filter((v) => !v.value).length, need = xs.filter((v) => v.need).length;
-      const state = !xs.length ? "아직 없음" : need ? `${cnt(need)}개 답 안 함` : blank === xs.length ? (g[0] === "sys" ? `${cnt(xs.length)}개 모두 시스템 값` : `${cnt(xs.length)}개 모두 빈칸`) : blank ? `${cnt(xs.length)}개 가운데 ${cnt(xs.length - blank)}개 적음` : `${cnt(xs.length)}개 모두 적음`;
-      return `<tr class="kid${open ? " op" : ""}${need || warn ? " nd" : ""}${x.hit === set ? " hit" : ""}" data-fold="${set}"><td><button type="button" class="fold-b" aria-expanded="${open}">${esc(x.words?.(SETS[set]) ?? SETS[set])}</button></td><td>${state}</td><td class="m0"></td><td class="m0">${esc(xs[0]?.eff ?? "주주별 세금")}</td><td class="wr">${warn ? say(warn) : xs.length ? `${esc(xs.slice(0, 3).map((v) => v.name).join(", "))}${xs.length > 3 ? " 등" : ""}` : "주주를 넣으면 배당과 세금을 주주마다 계산합니다."}</td></tr>`
+      const set = k as ValueSet, open = !!x.open?.has(set) || x.hit === set || xs.some((v) => v.key === x.hit), blank = xs.filter((v) => !v.value).length, need = xs.filter((v) => v.need).length, odd = xs.filter((v) => v.odd).length;
+      const state = !xs.length ? "아직 없음" : need ? `${cnt(need)}개 답 안 함` : odd ? `${cnt(odd)}개 확인해 주세요` : blank === xs.length ? (g[0] === "sys" ? `${cnt(xs.length)}개 모두 시스템 값` : `${cnt(xs.length)}개 모두 빈칸`) : blank ? `${cnt(xs.length)}개 가운데 ${cnt(xs.length - blank)}개 적음` : `${cnt(xs.length)}개 모두 적음`;
+      return `<tr class="kid${open ? " op" : ""}${need || odd || warn ? " nd" : ""}${x.hit === set ? " hit" : ""}" data-fold="${set}"><td><button type="button" class="fold-b" aria-expanded="${open}">${esc(x.words?.(SETS[set]) ?? SETS[set])}</button></td><td>${state}</td><td class="m0"></td><td class="m0">${esc(xs[0]?.eff ?? "주주별 세금")}</td><td class="wr">${warn ? say(warn) : xs.length ? `${esc(xs.slice(0, 3).map((v) => v.name).join(", "))}${xs.length > 3 ? " 등" : ""}` : "주주를 넣으면 배당과 세금을 주주마다 계산합니다."}</td></tr>`
         + xs.map((v) => row(v, { hit: x.hit === v.key, hidden: !open })).join("") + (add ? `<tr class="val" data-in="${set}"${open ? "" : " hidden"}><td colspan="5">${add}</td></tr>` : "");
     }).join("")}`;
   };

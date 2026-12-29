@@ -44,7 +44,7 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): PrevJourna
     tables: [{ title: "달별 행", heads: ["달", "행 수", "차변(원)", "대변(원)"], rows: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([m, x]) => [`${m.slice(0, 4)}-${m.slice(4)}`, String(x.n), x.debit, x.credit]) }],
   };
   if (bad.length) return { lines: null, raw: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 사용하지 않았습니다.`, evidence } };
-  return { lines: withoutClosingTransfer(j.lines), raw: j.lines, check: { id, title, status: "ok", evidence, detail: `${py}년 ${cnt(j.lines.length)}행, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 추정의 감가상각비 추정, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 사용합니다.` } };
+  return { lines: withoutClosingTransfer(j.lines), raw: j.lines, check: { id, title, status: "ok", evidence, detail: `${py}년 ${cnt(j.lines.length)}행, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 예상의 감가상각비 추정, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 사용합니다.` } };
 }
 
 /** 재작년 분개장(year = 올해): 나란히 견주는 숫자와 세 해에 걸친 프로젝트의 매출·원가에만 쓴다. 작년과 같은 점검을 거친 줄만, 작년을 못 쓰면 재작년만 따로 견주지 않는다.

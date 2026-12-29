@@ -219,7 +219,7 @@ describe("입금 예정: 미수 경과 구간 합계(2026-12-07 제안서 1번)"
     const r = (id: string, daysLate: number, amount: number) => ({ id, key: id, client: id, amount, dueDate: "2026-10-01", daysLate });
     m.overdue = [r("a", 30, 100), r("b", 31, 2_000), r("c", 60, 30_000), r("d", 61, 400_000), r("e", 5, 5_000_000)];
     const html = renderOwn(m, st(), "in");
-    const row = (html.match(/<tr id="r-ar-age">[\s\S]*?<\/tr>/)?.[0] ?? "").replace(/<[^>]+>/g, "");
+    const row = (html.match(/<tr id="r-ar">[\s\S]*?<\/tr>/)?.[0] ?? "").replace(/<[^>]+>/g, "");
     expect(row).toContain("30일 이하 2건 5,000,100");
     expect(row).toContain("31~60일 2건 32,000");
     expect(row).toContain("61일 넘음 1건 400,000");
@@ -234,13 +234,13 @@ describe("입금 예정: 미수 경과 구간 합계(2026-12-07 제안서 1번)"
     expect(row("a")[0]).toContain("30일 늦었습니다.");
     expect(row("b")[1]).toContain("nd");   // 노란 줄
     expect(row("b")[0]).toContain("<b>31일 늦었습니다.</b>");
-    const age = html.match(/<tr id="r-ar-age">[\s\S]*?<\/tr>/)?.[0] ?? "";
+    const age = html.match(/<tr id="r-ar">[\s\S]*?<\/tr>/)?.[0] ?? "";
     expect(age).toContain("31~60일 1건 <b>1,000</b>");
     expect(age).toContain("30일 이하 1건 1,000");
   });
   it("지난 미수가 없으면 구간 줄을 내지 않는다", () => {
     const m = makeSample(); m.overdue = [];
-    expect(renderOwn(m, st(), "in")).not.toContain('id="r-ar-age"');
+    expect(renderOwn(m, st(), "in")).not.toContain("늦은 날수");
   });
 });
 

@@ -106,6 +106,9 @@ export function toggleGroup(s: FtState, def: FtDef, names: readonly string[], na
   else s.open = next;
 }
 
+/** 한 묶음만 펴서 보인다: 거르기·찾기를 풀고 by 로 묶는다(할 일의 종류를 정해 온 주소). */
+export function openOnly(s: FtState, by: string, name: string): void { Object.assign(s, { k: "all", q: "", g: "", by, open: [name] }); delete s.shut; }
+
 /** 고르는 값 하나: 거래처·팀 이름처럼 빈칸이 든 값도 한 덩어리로(줄의 data-g 는 빈칸으로 여러 값을 나눈다). */
 const gToken = (g: string) => g.replace(/\s+/g, "\u00a0");
 export const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(gToken(g));
@@ -348,6 +351,14 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
   return {
     /** 다시 그린 뒤 모든 표(또는 그 칸 안의 표)에 상태를 입힌다. */
     applyAll(within: HTMLElement = root) { within.querySelectorAll<HTMLElement>(".ft").forEach((b) => { ftApply(b, stateOf(b)); for (const x of [barOf(b), theadOf(b)]) if (x) ro?.observe(x); }); },
+    /** 그 표를 한 묶음만 편 모습으로. 그 묶음이 없으면 그대로 두고 false. */
+    only(id: string, by: string, name: string) {
+      const box = root.querySelector<HTMLElement>(`.ft[data-ft="${id}"]`);
+      if (!box || !rowsOf(box).some((r) => r.dataset[`by${cap(by)}`] === name)) return false;
+      const s = stateOf(box);
+      openOnly(s, by, name); ftApply(box, s);
+      return true;
+    },
     /** #own/<항목>으로 온 줄이 걸러져 안 보이면, 그 표의 거르기를 풀어 보이게 한다. */
     reveal(el: HTMLElement) {
       const box = el.closest<HTMLElement>(".ft");
