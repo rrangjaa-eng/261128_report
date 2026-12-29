@@ -113,7 +113,7 @@ export interface CashEvent { date: string; kind: "대출 상환" | "세금"; lab
 /** noPlan: 그 달 자금계획 줄이 하나도 없음(잔액은 앞 달 그대로라 '계획 없음'으로 보인다). */
 /** 하루 끝 잔액. bal = 확정, balExp = 추정 입출금까지. */
 export interface CashDay { date: string; bal: Won; balExp: Won }
-export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean;
+export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean; /** 지급 계획만 있고 입금 계획·예상이 없는 달(입금 칸에 0 대신 「계획 없음」). */ noIn?: true;
   /** 그 달 말 정기예금·적금 잔액(장부). 달말 잔액(end)에는 없고, 「정기예금 포함」으로 따로 보인다. 지난 달에만. */
   depositEnd?: Won }
 

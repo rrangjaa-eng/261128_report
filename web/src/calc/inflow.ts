@@ -167,6 +167,8 @@ export interface InflowMismatch { tradeCode: string; tradeName: string; open: nu
 export interface InflowHabits { byTrade: Map<string, { avgDays: number; maxDays: number; count: number }>; companyDays: number | null }
 const MIN_HABIT = 2;
 
+/** 미수 한 줄(거래처의 i번째 남은 매출)의 이름. inPlan·stale·events 가 이 이름을 쓴다. */
+export const arId = (tradeCode: string, i: number) => `ar:${tradeCode}:${i}`;
 export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string; done?: Set<string>; habits?: InflowHabits }): {
   events: ExpectedIn[]; inPlan: { id: string; planId: string }[]; notInPlan: string[]; mismatch: InflowMismatch[];
   ambiguous: { planId: string; ids: string[] }[];
@@ -207,7 +209,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     t.open.forEach((o, i) => {
       if (o.amount <= 0) return;
       if (!o.date) { undated.push({ tradeName: t.tradeName, amount: o.amount }); return; }
-      opens.push({ t, key: tradeKey(t.tradeCode), id: `ar:${t.tradeCode}:${i}`, date: o.date, amount: o.amount });
+      opens.push({ t, key: tradeKey(t.tradeCode), id: arId(t.tradeCode, i), date: o.date, amount: o.amount });
     });
   }
   const done = new Set<string>();

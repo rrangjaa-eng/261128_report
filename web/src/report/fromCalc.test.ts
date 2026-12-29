@@ -444,6 +444,16 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(own.model.runway?.level).toBe(h.rows[2].level);
     expect(own.model.runway?.how).toEqual(h.rows[2].how);
   });
+  it("지급 계획만 있고 입금 계획도 들어올 예상도 없는 달은 noIn(입금 0이 아니라 계획 없음), 입금 계획이 있으면 아니다", () => {
+    const of = (io: string) => buildOwn(caps({ wehago_plan_detail: { label: "자금계획", parts: { "date=202703&cd_fitem=1": { at, rows: [{ date: "20270318", yn_inout: io, nm_fitem: "외주비", cd_trade: "92", nm_trade: "가", mn_fplan: "200" }] } } } } as unknown as Captures), "20261204", { minCash: 0 })!.model.sixMonths.find((x) => x.month === "2027-03")!;
+    expect([of("지급").in, of("지급").noIn, of("지급").noPlan]).toEqual([0, true, undefined]);
+    expect(of("입금").noIn).toBeUndefined();
+  });
+  it("지급 계획만 있고 입금 계획도 들어올 예상도 없는 달은 noIn(입금 0이 아니라 계획 없음), 입금 계획이 있으면 아니다", () => {
+    const of = (io: string) => buildOwn(caps({ wehago_plan_detail: { label: "자금계획", parts: { "date=202703&cd_fitem=1": { at, rows: [{ date: "20270318", yn_inout: io, nm_fitem: "외주비", cd_trade: "92", nm_trade: "가", mn_fplan: "200" }] } } } } as unknown as Captures), "20261204", { minCash: 0 })!.model.sixMonths.find((x) => x.month === "2027-03")!;
+    expect([of("지급").in, of("지급").noIn, of("지급").noPlan]).toEqual([0, true, undefined]);
+    expect(of("수금").noIn).toBeUndefined();
+  });
   it("오늘 잔액과 곧 나갈 금액: 이달·다음 달 확실한 출금은 6개월 전망의 출금 그대로, 어림은 넣지 않는다", () => {
     const m = buildOwn(caps(), "20261204", { minCash: 0 })!.model, s = m.soon!;
     expect(s.date).toBe(m.asOf.replace(/-/g, ""));

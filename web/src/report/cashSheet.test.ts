@@ -72,6 +72,16 @@ describe("자금 4주 표의 줄(cashRows)", () => {
     expect(one.why.join(" ")).toContain("늘었습니다");
     expect(rows.find((r) => r.label === "받을곳2")!.was).toBeNull();
   });
+  it("어느 줄에도 없는 바뀐 일정이 두 건을 넘으면 나머지 건수를 적는다", () => {
+    const m = planned(9);
+    m.planChanges = [1, 2, 3].map((i) => ({ key: `t:9${i}`, kind: "들어옴" as const, label: `사라진곳${i}`, before: 2_000_000, after: 0, diff: -2_000_000, early: 0 }));
+    expect(byId(cashRows(m, st()), "in").why.at(-1)).toBe("그 밖에 1건이 더 바뀌었습니다.");
+  });
+  it("어느 줄에도 없는 바뀐 일정이 두 건을 넘으면 나머지 건수를 적는다", () => {
+    const m = planned(9);
+    m.planChanges = [1, 2, 3].map((i) => ({ key: `t:9${i}`, kind: "들어옴" as const, label: `사라진곳${i}`, before: 2_000_000, after: 0, diff: -2_000_000, early: 0 }));
+    expect(byId(cashRows(m, st()), "in").why.at(-1)).toBe("그 밖에 1건이 더 바뀌었습니다.");
+  });
   it("끝 잔액 줄의 달라진 금액은 그 줄 숫자끼리 견준 것이다(가장 적은 날 차이가 아님)", () => {
     const m = planned(); m.minCash = null;
     const r = byId(cashRows(m, st()), "end"), d = Math.abs(r.total! - m.lastWeek!.end4w!);
@@ -144,6 +154,18 @@ describe("자금 화면(renderCash)", () => {
     const cells = (id: string) => [...body.match(new RegExp(`data-row="${id}">([\\s\\S]*?)</tr>`))![1]!.matchAll(/<td class="n[^>]*>([^<]*)</g)].map((x) => x[1]);
     expect(cells("end").length).toBeGreaterThan(2);
     expect(cells("end").slice(0, -1)).toEqual(cells("open").slice(1));
+  });
+  it("지급 계획만 있고 입금 계획이 없는 달은 들어올 금액에 0이 아니라 「계획 없음」", () => {
+    const m = planned(), f = m.sixMonths[1]!; f.in = 0; f.noIn = true;
+    const body = pane(renderCash(m, st()), "3m").map((x) => x[2]).join("");
+    const cells = [...body.match(/data-row="in">([\s\S]*?)<\/tr>/)![1]!.matchAll(/<td class="n[^>]*>([^<]*)</g)].map((x) => x[1]);
+    expect(cells.filter((x) => x === "계획 없음")).toHaveLength(1);
+  });
+  it("지급 계획만 있고 입금 계획이 없는 달은 들어올 금액에 0이 아니라 「계획 없음」", () => {
+    const m = planned(), f = m.sixMonths[1]!; f.in = 0; f.noIn = true;
+    const body = pane(renderCash(m, st()), "3m").map((x) => x[2]).join("");
+    const cells = [...body.match(/data-row="in">([\s\S]*?)<\/tr>/)![1]!.matchAll(/<td class="n[^>]*>([^<]*)</g)].map((x) => x[1]);
+    expect(cells.filter((x) => x === "계획 없음")).toHaveLength(1);
   });
   it("현금 보유 개월 수는 결산에서 넘어온 값을 그대로, 없으면 적지 않는다", () => {
     const m = planned(); m.runway = { months: 1.24, level: "warn", how: [["현금 잔액", 800], ["= 보유 개월 수", "1.2개월"]] } as ReportModel["runway"];

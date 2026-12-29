@@ -57,6 +57,8 @@ const headCell = (c: string) => { const [label, cls] = headSplit(c); return cls 
 export const table = (cols: string[], rows: string[], foot = "") =>
   `<table><thead><tr>${cols.map(headCell).join("")}</tr></thead><tbody>${rows.join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`;
 export const eventsText = (f: MonthFlow) => f.events.map((e) => `${md(e.date)} ${e.kind} ${amt(e.amount)}`).join(", ");
+/** 그 달 입금 칸: 지급 계획만 있고 입금 계획이 없으면 0이 아니라 「계획 없음」(2026-12-29 문제 분석 5-11). */
+export const inCell = (f: MonthFlow, won: (v: number) => string) => (f.noIn ? "계획 없음" : won(f.in));
 export const monthCell = (f: MonthFlow, y: string) =>
   `<span class="nowrap">${month(f.month, y)}${mark(f.complete)}</span>${f.noPlan ? ` <span class="pending">계획 없음</span>` : ""}${f.events.length ? `<span class="sub">${esc(eventsText(f))}</span>` : ""}`;
 
@@ -358,7 +360,7 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   // 정기예금·적금 잔액 칸: 월말 잔액에는 정기예금이 없어 넣은 달에 돈이 준 것처럼 보인다 → 그 달 말 정기예금 잔액을 옆에 보인다(장부가 있는 지난 달만).
   const hasDep = ms.some((f) => f.depositEnd);
   const [inL, outL] = o.mixed ? ["입금(예정 포함)", "출금(예정 포함)"] : ["입금 예정", "출금 예정"];
-  return { chart, table: grid(["월", `${inL}|n`, `${outL}|n`, ...(hasDep ? ["정기예금 잔액|n"] : []), "월말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(eok(f.in))}${n(eok(f.out))}${hasDep ? n(f.depositEnd == null ? "" : eok(f.depositEnd)) : ""}${n(none ? "—" : figE(`flow-${f.month}`, f.end))}</tr>`)) +
+  return { chart, table: grid(["월", `${inL}|n`, `${outL}|n`, ...(hasDep ? ["정기예금 잔액|n"] : []), "월말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(inCell(f, eok))}${n(eok(f.out))}${hasDep ? n(f.depositEnd == null ? "" : eok(f.depositEnd)) : ""}${n(none ? "—" : figE(`flow-${f.month}`, f.end))}</tr>`)) +
     // 「예상까지」는 표 칸이 아니라 한 줄: 3개월 뒤 달(자금계획을 받는 마지막 달) 말 잔액(사용자 2026-12-04). 지난 달 섞인 표(연간)는 넣지 않는다.
     (() => { if (o.mixed || !hasExp || none) return ""; const t = addMonthsIso(m.asOf.slice(0, 7), 3), f = rows.find((x) => x.month === t) ?? lastOf(rows); return f.endExp !== f.end ? remark(`추정 입출금 포함 시 ${month(f.month, y)} 말 잔액 ${eokT(f.endExp)}.`) : ""; })() +
     // 상세 안내(월말 잔액 정의·정기예금·예상 넣으면)는 지우고 큰 지출 한 줄만(사용자 2026-12-02)
@@ -500,7 +502,7 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   const wide = (label: string, val: string, cls = "") => `<tr class="nonop${cls ? ` ${cls}` : ""}"><td colspan="6">${label}</td>${n(val)}<td colspan="3"></td></tr>`;
   rows.push(wide(`+ 영업외 수익${ni.text}`, eok(ni.total)), wide(`− 영업외 비용${no.text}`, eok(no.total)), wide("<b>세전이익</b>", `<b>${eok(company.op + ni.total - no.total)}</b>`, "sum"));
   // 숫자가 많아 굵게는 영업이익·1인당 영업이익·세전 이익만(사용자 2026-12-02). 합계 줄은 굵게 대신 위 선으로 나눈다.
-  return grid(["구분", "매출|n", "매출 <br>총이익|n", "이익률|n", "급여|n", "판관비|n", "<b>영업이익</b>|n", k === "month" ? "인원|n" : "평균 <br>인원|n", "<b>1인당 <br>영업이익</b>|n", "급여 <br>대비|n"], rows).replace('<table class="grid', '<table class="grid teamop');
+  return grid(["구분", "매출|n", "팀 <br>총이익|n", "이익률|n", "급여|n", "판관비|n", "<b>영업이익</b>|n", k === "month" ? "인원|n" : "평균 <br>인원|n", "<b>1인당 <br>영업이익</b>|n", "급여 <br>대비|n"], rows).replace('<table class="grid', '<table class="grid teamop');
 }
 /** 팀 목표(연 매출 목표·목표 수익률)를 넣은 팀이 있을 때만: 누계와 견주는 작은 표. */
 function teamGoalTable(m: ReportModel): string {
@@ -747,7 +749,7 @@ function monthFlow(m: ReportModel): string {
   return flowTable(["구분", `${month(lm.month)}${mark(lm.complete)}<br>실적|n`, ...fs.map((f) => `${month(f.month, y)}${mark(f.complete)}<br>${f.noPlan ? "계획 없음" : "계획"}|n`)], [
     { name: "전월 이월", cells: [bal(eok(lm.start)), ...fs.map((_f, i) => bal(eok(i ? fs[i - 1]!.end : lm.end)))] },
     !none && Math.abs(booked) >= 0.5 && { name: `${md(m.asOf)}까지 장부 반영분`, cells: ["—", signedEok(booked), ...fs.slice(1).map(() => "—")] },
-    { name: "입금", cells: [figE("inout", lm.inTotal), ...fs.map((f) => eok(f.in))] },
+    { name: "입금", cells: [figE("inout", lm.inTotal), ...fs.map((f) => inCell(f, eok))] },
     { name: "출금", cells: [figE("inout", lm.outTotal), ...fs.map((f) => eok(f.out))] },
     fs.some((f) => big(f) !== "—") && { name: "주요 지출", kind: "in", cells: ["—", ...fs.map(big)] },
     { name: "입출금 차액", cells: [signedEok(lm.inTotal - lm.outTotal), ...fs.map((f) => signedEok(f.in - f.out))] },

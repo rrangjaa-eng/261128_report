@@ -21,7 +21,7 @@ export interface AdviceInput {
   months?: { lowest: { date: string; balance: number } | null };
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
-  receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
+  receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null; /** 이어진 자금계획의 입금 예정일(YYYYMMDD). 아직 안 지난 것만 */ plan?: string | null }[] }[];
   /** v = 대상마다 제 계산 파일이 낸 판정: 계산서 calc/unbilled, 지급 요청 calc/requestjudge, 미지급 calc/unplannedpay, 프로젝트 차이 calc/profitgap */
   invoices?: { code: string; name: string; days: number | null; rest: number | null; /** 미발행의 반대 근거(gapclues.ts billedElsewhere) */ billed?: Billed; v: Verdict }[];
   requests?: { payId: string; partner: string; amount: number | null; v: Verdict }[];
@@ -47,12 +47,14 @@ const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 const iGa = (s: string) => josa(s, "이", "가");
 const dupId = (d: { key?: string; date: string; vouchers: string[] }) => d.key ?? `${d.date}-${d.vouchers.join("·")}`;
 
-/** 미수: 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫이 있으면 묻는다. */
+/** 미수: 계산서(장부 매출) 뒤 입금 가정 날(AR_DAYS)을 넘긴 몫이 있으면 묻는다. 자금계획에 입금 예정일이 잡혀 있고 아직 안 지났으면 지켜본다(보고의 연체와 같은 기준). */
 function judgeAging(t: NonNullable<AdviceInput["receivables"]>[number]): Verdict {
   if (!t.open.length) return done("ar-none", "받을 금액이 없습니다.");
-  const late = t.open.filter((o) => o.ageDays !== null && o.ageDays > AR_DAYS);
+  const old = t.open.filter((o) => o.ageDays !== null && o.ageDays > AR_DAYS), late = old.filter((o) => !o.plan);
   if (late.length) return ask("ar-late", `${t.tradeName} 미수 ${wonT(late.reduce((s, o) => s + o.amount, 0))}이 ${AR_DAYS}일 넘게 남아 있습니다(가장 오래된 것 ${Math.max(...late.map((o) => o.ageDays!))}일).`);
-  return t.open.some((o) => o.ageDays === null) ? unsure("ar-no-date", "언제 매출인지 알 수 없는 미수가 있습니다.") : watch("ar-young", `매출 뒤 ${AR_DAYS}일이 아직 지나지 않았습니다.`);
+  if (t.open.some((o) => o.ageDays === null)) return unsure("ar-no-date", "언제 매출인지 알 수 없는 미수가 있습니다.");
+  if (old.length) return watch("ar-planned", `${AR_DAYS}일을 넘긴 미수는 자금계획에 ${md(old.map((o) => o.plan!).sort()[0]!)} 입금으로 잡혀 있습니다.`);
+  return watch("ar-young", `매출 뒤 ${AR_DAYS}일이 아직 지나지 않았습니다.`);
 }
 
 /** 맞지 않는 점검: 제목 → 화면에 보일 이름. */

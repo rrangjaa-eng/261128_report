@@ -92,6 +92,7 @@ describe("경영관리 보고", () => {
       expect(d.rec.length, k).toBeGreaterThan(0);
       expect(d.rec.filter((x) => !x.ok), k).toEqual([]);
       expect(d.html).toContain("모두 일치");
+      expect(d.html).toContain(`붙임 1의 대표 보고 숫자 ${d.rec.length}개`);
     }
   });
   const projEdit = () => {

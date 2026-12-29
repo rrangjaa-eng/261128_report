@@ -36,10 +36,10 @@ function noteOf(c: ClientRow, l: Links): { bold: string; why: string; pay: boole
       late > 0 ? `약속한 날이 지난 입금 ${wonT(late)}.` : "", moved[0] ?? "", moved.length > 1 ? `달라진 일정 ${cnt(moved.length - 1)}건 더.` : "") };
 }
 
-/** 다음에 오갈 날: 자금계획의 입금과 출금 가운데 먼저 오는 것. */
-function nextOf(c: ClientRow): { date: string; kind: "입금" | "출금" } | null {
+/** 다음에 오갈 날과 그날 금액: 자금계획의 입금과 출금 가운데 먼저 오는 것. */
+function nextOf(c: ClientRow): { date: string; kind: "입금" | "출금"; amount: number } | null {
   const o = c.outs[0]?.date, i = c.nextIn?.date;
-  return o && (!i || o < i) ? { date: o, kind: "출금" } : i ? { date: i, kind: "입금" } : null;
+  return o && (!i || o < i) ? { date: o, kind: "출금", amount: sum(c.outs.filter((x) => x.date === o)) } : c.nextIn && i ? { date: i, kind: "입금", amount: c.nextIn.amount } : null;
 }
 
 const minus = (n: number) => `장부 잔액이 마이너스(${wonT(n)})입니다. 더 오갔거나 전표의 거래처가 다를 수 있으니 원장을 확인해 주세요.`;
@@ -68,12 +68,12 @@ export function clientBody(m: ReportModel, x: string): string | null {
 
 export function renderClients(m: ReportModel): string {
   const l = linksOf(m), cs = (m.clients ?? []).map((c) => ({ c, g: sideOf(c), note: noteOf(c, l), next: nextOf(c) }));
-  const nd = cs.filter((r) => r.note.bold), n = (f: (c: ClientRow) => boolean) => cs.filter((r) => f(r.c)).length, owe = n((c) => c.ar > 0), pay = n((c) => c.ap > 0), late = cs.filter((r) => r.note.late > 0).length, open = cs.filter((r) => r.g < 2).length;
+  const nd = cs.filter((r) => r.note.bold), side = (g: number) => cs.filter((r) => r.g === g).length, owe = side(0), pay = side(1), late = cs.filter((r) => r.note.late > 0).length, open = owe + pay;
   const sorted = [...cs].sort((a, b) => a.g - b.g || Number(!!b.note.bold) - Number(!!a.note.bold) || (a.g === 1 ? b.c.ap - a.c.ap : b.c.ar - a.c.ar || b.c.sales - a.c.sales || b.c.purchases - a.c.purchases));
   const money = (label: string, v: number, cls = "") => nTd(label, v ? amt(v) : "—", `${cls}${v < 0 ? " neg" : ""}`);
   const tr = sorted.map(({ c, g, note, next }) => { const x = esc(xOf(c));
     const attrs = ` id="r-${x}"${ftAttrs({ k: [...(g < 2 ? ["open"] : []), ...(note.late > 0 ? ["late"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, ap: c.ap, next: next?.date ?? null, days: c.avgDays }, by: { side: `${g}|${SIDES[g]}` } })}`;
-    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${md(next.date)} ${next.kind}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${askWhy(note.bold, note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
+    return pair(x, `<td title="${esc(c.client)}">${caret(esc(c.client), x)}</td>${money("올해 매출", c.sales)}${money("올해 매입", c.purchases)}${money("받을 금액", c.ar, " now")}${money("낼 금액", c.ap, " now")}${tTd("다음에 오갈 날", next ? `${md(next.date)} ${next.kind} ${wonT(next.amount)}` : "—")}${nTd("입금까지", c.avgDays == null ? "—" : `${cnt(c.avgDays)}일`)}<td class="wy">${askWhy(note.bold, note.why)}</td>`, COLS, "", attrs, `kid${note.bold ? " nd" : ""}`); }).join("");
   const sums = `${sumTd("올해 매출", "sales")}${sumTd("올해 매입", "buy")}${sumTd("받을 금액", "ar", " now")}${sumTd("낼 금액", "ap", " now")}<td colspan="3"></td>`;
   const html = ftWrap("client", { find: "거래처", ph: "거래처 찾기", def: open ? "open" : "all",
     chips: [{ k: "open", label: "받거나 낼 것이 있는 곳", n: open }, ...(late ? [{ k: "late", label: "약속한 날이 지난 곳", n: late }] : []), { k: "all", label: "모두", n: cs.length }],

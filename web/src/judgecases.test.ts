@@ -32,6 +32,7 @@ const pay = (balance: number, o: { code?: string; plan?: number; monthly?: boole
 
 const bookOne = (topic: string, o: Partial<AdviceInput>): V => judgeBook({ minCash: 100, ...o }).find((j) => j.topic === topic) ?? { rule: "(대상 아님)", state: "끝남" };
 const ar = (...ages: (number | null)[]) => bookOne("미수", { receivables: [{ tradeCode: "1", tradeName: "가", open: ages.map((ageDays) => ({ date: null, amount: 1, ageDays })) }] });
+const arPlan = (ageDays: number, plan: string | null) => bookOne("미수", { receivables: [{ tradeCode: "1", tradeName: "가", open: [{ date: null, amount: 1, ageDays, plan }] }] });
 const low = (balance: number | null, o: Partial<AdviceInput> = {}) => bookOne("4주 잔액", { weeks: { lowest: balance === null ? null : { date: "20261210", balance } }, ...o });
 const later = (end: number | null, o: Partial<AdviceInput> = {}) => bookOne("4주 뒤 잔액", { later: [{ month: "2027-02", end, complete: true }], ...o });
 const sus = (suspense: number | null, balance: number | null, minCash: number | null = 100) => bookOne("가수금", { suspense, minCash, months: { lowest: balance === null ? null : { date: "20270101", balance } } });
@@ -113,6 +114,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   // 자금·미수·점검
   "advice:ar-none": ["끝남", () => ar(), () => ar(1)],
   "advice:ar-late": ["물어볼 것", () => ar(61), () => ar(60), () => ar(null)],
+  "advice:ar-planned": ["지켜보는 중", () => arPlan(61, "20261231"), () => arPlan(61, null), () => bookOne("미수", { receivables: [{ tradeCode: "1", tradeName: "가", open: [{ date: null, amount: 1, ageDays: 61, plan: "20261231" }, { date: null, amount: 1, ageDays: 61 }] }] })],
   "advice:ar-no-date": ["판단 못 함", () => ar(1, null), () => ar(1), () => ar(61, null)],
   "advice:ar-young": ["지켜보는 중", () => ar(60), () => ar(61), () => ar(60, null)],
   "advice:min-unset": ["물어볼 것", () => bookOne("최소 보유현금", { minCash: null }), () => bookOne("최소 보유현금", { minCash: 0 })],

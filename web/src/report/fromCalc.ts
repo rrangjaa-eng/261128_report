@@ -19,7 +19,7 @@ import { normalizeOpening } from "../calc/ledger";
 import { job } from "../slowly";
 import { startingCash, forecastWeeks, forecastMonths, onBizDays, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
-import { AR_DAYS, expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, thisWeekFriday, type Book } from "../calc/inflow";
+import { AR_DAYS, arId, expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, thisWeekFriday, type Book } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
 import { prev2YearJournal, prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
@@ -315,6 +315,11 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
       companyDays,
     } });
   });
+  // 자금계획 입금 줄과 이어진 미수(inflow.inPlan)의 입금 예정일. 아직 안 지난 것만: 60일을 넘겨도 늦은 미수로 묻지 않는다(judgeAging).
+  const arPlanned = (() => {
+    const dates = new Map(plan.items.filter((p) => p.date >= asOf).map((p) => [p.id, p.date])), at = new Map(inflow.inPlan.map((x) => [x.id, dates.get(x.planId) ?? null]));
+    return ar.trades.map((t) => ({ ...t, open: t.open.map((o, i) => ({ ...o, plan: at.get(arId(t.tradeCode, i)) ?? null })) }));
+  })();
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${cnt(inflow.stale.length)}건(${wonT(inflow.stale.reduce((a, x) => a + x.amount, 0))})은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 반영하지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${cnt(inflow.stale.length - 3)}건` : ""}`);
   yield;
   const { res, oldCheck } = reuse("res", () => {
@@ -769,7 +774,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     const end = cashEndOf(lastMonthM);
     return { month: isoM(lastMonthM), inItems, outItems, inTotal, outTotal, deposit: lm.deposit, complete: monthDone(lastMonthM), start: end - inTotal + outTotal + (lm.deposit ?? 0), end };
   })();
-  const planMonths = new Set(plan.items.filter((p) => p.date > asOf).map((p) => monthOf(p.date)));
+  const ahead = plan.items.filter((p) => p.date > asOf), planMonths = new Set(ahead.map((p) => monthOf(p.date))), planInMonths = new Set(ahead.filter((p) => p.direction === "in").map((p) => monthOf(p.date)));
   // 자금계획을 받은 달(요약 조각 date=YYYYMM, 없으면 상세 조각). 받지 않은 달은 '다 안 들어옴'(실제: 2027년 5·6월이 빈 계획인데 끝난 것처럼 보였음).
   const planGot = new Set(Object.keys((c.wehago_plan ?? c.wehago_plan_detail)?.parts ?? {}).map(planMonthOf).filter((x): x is string => !!x));
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정(입금·출금 예정, 월말 잔액)에 넣고, 어림 예상(프로젝트 남은 예산·미수 입금)만 expIn·expOut 으로(사용자 2026-12-04).
@@ -789,7 +794,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
       ...mf.taxes.filter((t) => t.amount !== null && t.amount > 0 && monthOf(t.due) === m.month).map((t) => ({ date: iso(t.due), kind: "세금" as const, label: t.label ?? (t.kind === "vat" ? `부가세 ${t.period}` : `원천세 등 ${t.period}`), amount: t.amount! })),
     ],
     // 자금계획 줄이 하나도 없는 달은 '계획 없음'(실제 2026-11-30: 계획은 12~2월뿐인데 3·4월이 다 있는 것처럼 보였음).
-    complete: planGot.has(m.month) && planMonths.has(m.month), ...(planMonths.has(m.month) ? {} : { noPlan: true }),
+    complete: planGot.has(m.month) && planMonths.has(m.month), ...(planMonths.has(m.month) ? {} : { noPlan: true }), ...(planMonths.has(m.month) && !planInMonths.has(m.month) && m.inflow + sIn === 0 ? { noIn: true as const } : {}),
   }; });
   const sixEnd = endOfMonth(mf.months.at(-1)!.month);
   const expectedAll: ExpectedItem[] = [...expectedEv, ...mf.taxExpected].filter((e) => e.date > asOf && e.date <= sixEnd)
@@ -1350,7 +1355,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const reqSeenKey = (id: string, amount: number | null): [string, string] => { const { due } = reqWhen(id), rule = reqJudged.get(id)!.rule;
     return rule === "past" ? [`pastreq:${id}`, `${due}:${amount}`] : rule === "paid-unbooked" ? [`stale:${id}`, String(amount)] : rule === "no-date-old" ? [`nodate:${id}`, amountSig(amount)] : [reqKey({ payId: id }), String(amount)]; };
   const book4: AdviceInput = {
-    minCash: opts.minCash, holds, weeks: { lowest: fwLow && { date: fwLow.date.replace(/-/g, ""), balance: fwLow.balance } }, months: mf, receivables: ar.trades,
+    minCash: opts.minCash, holds, weeks: { lowest: fwLow && { date: fwLow.date.replace(/-/g, ""), balance: fwLow.balance } }, months: mf, receivables: arPlanned,
     later: past ? [] : sixMonths.filter((m) => endOfMonth(m.month.replace("-", "")) > end4).map((m) => ({ month: m.month, end: start.balance === null ? null : m.end, complete: m.complete })),
     invoices: invJudged,   // 손익·프로젝트 할 일(계산서): 관리팀 승인 전 프로젝트 전부(사용자 2026-12-04)
     requests: [...reqJudged].map(([payId, v]) => { const r = payById.get(payId), amount = parseLooseAmount(r?.금액); return { payId, partner: str(r?.파트너), amount, v: amount === null && v.rule !== "no-date-old" ? v : seenDone(v, isSeen(fx, ...reqSeenKey(payId, amount)) || (v.rule === "paid-unbooked" && pinnedPaid.has(payId))) }; }),

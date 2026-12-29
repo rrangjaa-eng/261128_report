@@ -25,15 +25,26 @@ describe("거래처 표", () => {
     expect([by("a"), by("b"), by("c"), by("d")]).toEqual(["0|받을 금액이 있는 곳", "1|낼 금액이 있는 곳", "2|오갈 금액이 없는 곳", "0|받을 금액이 있는 곳"]);
     expect(h).toContain('data-def="open"');
     expect(tr(h, "c")).toContain('data-k=""');
-    expect(text(h)).toContain("받을 거래처 2곳, 낼 거래처 2곳");
+    expect(text(h)).toContain("받을 거래처 2곳, 낼 거래처 1곳");
+  });
+  it("제목의 곳 수는 아래 묶음의 곳 수와 같다(잔액 0·마이너스로 묶음에 든 곳까지)", () => {
+    const h = renderClients(model([row("a", { ar: 100 }), row("b", { ap: 50 }), row("c", { ap: -3 }), row("d", { outs: [{ date: "2026-12-31", amount: 5, projects: [] }] }), row("e", { nextIn: { date: "2027-01-15", amount: 1 } })]));
+    const of = (g: string) => (h.match(new RegExp(`data-by-side="${g}\\|`, "g")) ?? []).length;
+    expect([of("0"), of("1")]).toEqual([2, 3]);
+    expect(text(h)).toContain("받을 거래처 2곳, 낼 거래처 3곳");
   });
   it("받거나 낼 것이 하나도 없으면 처음부터 모두", () => { expect(renderClients(model([row("c", { sales: 7 })]))).toContain('data-def="all"'); });
   it("다음에 오갈 날은 입금과 출금 가운데 먼저 오는 것", () => {
     const o = (date: string) => ({ date, amount: 5, projects: [] });
     const h = renderClients(model([row("a", { ar: 10, nextIn: { date: "2027-01-15", amount: 10 } }), row("b", { ap: 5, outs: [o("2026-12-31")] }), row("d", { ar: 1, ap: 5, nextIn: { date: "2027-01-15", amount: 1 }, outs: [o("2026-12-31")] })]));
-    expect(text(tr(h, "a"))).toContain("1/15 입금");
-    expect(text(tr(h, "b"))).toContain("12/31 출금");
-    expect(text(tr(h, "d"))).toContain("12/31 출금");
+    expect(text(tr(h, "a"))).toContain("1/15 입금 10원");
+    expect(text(tr(h, "b"))).toContain("12/31 출금 5원");
+    expect(text(tr(h, "d"))).toContain("12/31 출금 5원");
+  });
+  it("같은 날 낼 것이 여러 줄이면 그날 금액을 모두 더해 적는다(다른 날 것은 빼고)", () => {
+    const o = (date: string, amount: number) => ({ date, amount, projects: [] });
+    const h = renderClients(model([row("a", { ap: 100, outs: [o("2026-12-31", 5), o("2026-12-31", 7), o("2027-01-10", 88)] })]));
+    expect(text(tr(h, "a"))).toContain("12/31 출금 12원");
   });
   it("자금계획에 없는 미지급은 판단(judged)이 물어볼 것일 때만 노란 줄, 확인함으로 내린 것은 노랑이 아니다", () => {
     const gap = (id: string) => ({ id, client: id, balance: 50, planned: 20, gap: 30 });

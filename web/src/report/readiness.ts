@@ -67,6 +67,8 @@ export function changeText(x: PlanChange): string {
   if (x.early) return `${x.label} ${eokT(x.early)}은 일찍 ${x.kind === "들어옴" ? "들어왔습니다" : "나갔습니다"}.`;
   return `${x.label} ${eokT(Math.abs(d))}이 ${!x.before ? "새로 잡혔습니다" : !x.after ? "빠졌습니다" : d > 0 ? "늘었습니다" : "줄었습니다"}.`;
 }
+/** 바뀐 일정 여럿을 까닭 칸에: 두 건까지 적고 더 있으면 나머지 건수를 적는다(표마다 따로 자르지 않는다). */
+export const changeWhy = (xs: readonly PlanChange[]): string[] => [...xs.slice(0, 2).map(changeText), ...(xs.length > 2 ? [`그 밖에 ${cnt(xs.length - 2)}건이 더 바뀌었습니다.`] : [])];
 /** 달라진 까닭을 모를 때만 차이 금액을 적는다. */
 export const moved = (now: Won | null, was: Won | null | undefined, than: string): string[] =>
   now == null || was == null ? [] : now === was ? [`${than}${than === "지난달" ? "과" : "와"} 같습니다.`] : [`${than}보다 ${wonT(Math.abs(now - was))} ${now > was ? "늘었습니다" : "줄었습니다"}.`];
@@ -109,7 +111,7 @@ export function weekCheck(m: ReportModel, st: ViewState): ReportCheck {
   const got = sum(moves.filter((x) => x.kind === "들어옴")), paid = sum(moves.filter((x) => x.kind === "나감"));
   const cashWhy = since && (got || paid) ? [`${md(since)} 뒤 ${eokT(got)}이 들어오고 ${eokT(paid)}이 나갔습니다.`] : [];
 
-  const planWhy = (kind: PlanChange["kind"]) => (m.planChanges ?? []).filter((x) => x.kind === kind).slice(0, 2).map(changeText);
+  const planWhy = (kind: PlanChange["kind"]) => changeWhy((m.planChanges ?? []).filter((x) => x.kind === kind));
   const in4 = sumOf(pj.weeks, "in"), out4 = sumOf(pj.weeks, "out");
   const plan = advised(m, (r) => r === "ap" || r === "req"), ar = advised(m, (r) => /^ar(-|$)/.test(r)), later = advised(m, (r) => r.startsWith("flow-"));
   // 잔액 부족은 고른 요청·고친 금액까지 든 지금 숫자(pj)로 판단한다. 처음 모델의 조언(m.advice)은 고르기 전 숫자다.

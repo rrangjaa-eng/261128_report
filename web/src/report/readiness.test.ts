@@ -96,6 +96,20 @@ describe("주간 보고 확인표", () => {
     expect(row(c, "in4w").why).toEqual(["나루무역 4,290만원이 새로 잡혔습니다.", "하늘전자 900만원은 일찍 들어왔습니다."]);
     expect(row(c, "out4w").why).toEqual(["온빛조명 500만원이 빠졌습니다."]);
   });
+  it("바뀐 일정이 세 건을 넘으면 두 건만 적고 나머지 건수를 적는다", () => {
+    const m = makeSample(), ch = (key: string) => ({ key, kind: "들어옴" as const, label: `가${key}`, before: 0, after: 10_000, diff: 10_000, early: 0 });
+    m.planChanges = ["1", "2", "3", "4"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toEqual(["가1 1만원이 새로 잡혔습니다.", "가2 1만원이 새로 잡혔습니다.", "그 밖에 2건이 더 바뀌었습니다."]);
+    m.planChanges = ["1", "2", "3"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toHaveLength(3);
+  });
+  it("바뀐 일정이 세 건을 넘으면 두 건만 적고 나머지 건수를 적는다", () => {
+    const m = makeSample(), ch = (key: string) => ({ key, kind: "들어옴" as const, label: `가${key}`, before: 0, after: 10_000, diff: 10_000, early: 0 });
+    m.planChanges = ["1", "2", "3", "4"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toEqual(["가1 1만원이 새로 잡혔습니다.", "가2 1만원이 새로 잡혔습니다.", "그 밖에 2건이 더 바뀌었습니다."]);
+    m.planChanges = ["1", "2", "3"].map(ch);
+    expect(row(weekCheck(m, st), "in4w").why).toHaveLength(3);
+  });
   it("지난 기록에 없는 칸은 「기록 없음」, 첫 보고도 지어내지 않는다", () => {
     const m = makeSample();
     expect(row(weekCheck(m, st), "in4w").was).toBeNull();

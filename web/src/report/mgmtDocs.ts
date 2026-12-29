@@ -326,7 +326,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
       say: `자금계획에 아직 없어 어림으로 잡은 입금 ${eokT(oin)}${oout ? `, 출금 ${eokT(oout)}` : ""}입니다. 주로 계산서를 낸 뒤 아직 안 들어온 외상매출금이고, 날짜는 그 거래처가 입금해 온 날 수로 어림했습니다. 잔액에는 넣지 않았습니다.`,
       asks: [ask("확실히 들어오나요?", "아직 자금계획에 잡히지 않은 것이라 어림입니다. 자금계획에 날짜가 잡히면 위 날짜별 표로 옮겨 갑니다.")] })));
   }
-  if (m.planChanges?.length) parts.push(basis(4, "w-changes", `지난주 보고보다 바뀐 일정 ${cnt(m.planChanges.length)}건(전부)`, () =>
+  if (m.planChanges?.length) parts.push(basis(4, "w-changes", `지난주 보고보다 바뀐 일정 ${cnt(m.planChanges.length)}건`, () =>
     g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges!.map((x) => `<tr${pick(`${x.kind}|${x.key}`, esc(x.label), x.diff)}><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}${earlyWord(x) ? ` ${earlyWord(x)}` : ""}</td>${n(amt(x.before))}${n(amt(x.after))}${n(signedAmt(x.diff))}</tr>`)),
   () => {
     const net = m.planChanges!.reduce((a, x) => a + x.diff, 0);
@@ -617,7 +617,7 @@ function gist(screen: MgmtScreen, rec: Recon[], m: ReportModel): string {
   const bad = rec.filter((r) => !r.ok);
   const head = rec.length
     ? bad.length ? `<p class="gist-line mg-bad">${sayHtml(`<b>대표 보고 숫자 ${cnt(rec.length)}개 중 ${cnt(bad.length)}개가 근거와 어긋남.</b> 붙임 1에서 확인. 고치기 전에는 인쇄하지 않음.`)}</p>`
-      : `<p class="gist-line">대표 보고 숫자 ${cnt(rec.length)}개를 모두 아래 근거 합계와 원 단위로 대조했고 <b>모두 일치</b>합니다.</p>`
+      : `<p class="gist-line">붙임 1의 대표 보고 숫자 ${cnt(rec.length)}개를 모두 아래 근거 합계와 원 단위로 대조했고 <b>모두 일치</b>합니다.</p>`
     : `<p class="gist-line">대조할 대표 보고 숫자가 없음.</p>`;
   const rows = KEYS[screen].flatMap(([k, label]) => rec.filter((r) => r.ref === k).map((r) => `<tr${r.ok ? "" : ` class="strong"`}><td>${k === "inout" ? `1. 지난달 ${Math.abs(r.ceo - m.lastMonth.inTotal) < 0.5 ? "입금" : "출금"}` : label}</td>${n(amt(r.ceo))}${n(r.mgmt == null ? "근거 없음" : amt(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`));
   return head + (rows.length ? g(["대표 보고 항목", "대표 보고|n", "근거 합계|n", "대조"], rows) : "");

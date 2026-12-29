@@ -304,7 +304,7 @@ export function renderProj(rep: ReportModel, m: ReportModel): string {
   const lead = !g ? "분개장과 인트라넷 프로젝트 목록을 수집하면 나옵니다."
     : wait ? wait
     : !diffN ? "비교한 곳은 모두 이익이 맞습니다."
-    : `이익이 다른 ${cnt(diffN)}곳 가운데 확인이 안 끝난 것은 ${cnt(left)}곳입니다.${fix ? `\n노란 줄 ${cnt(fix)}곳은 고치면 맞춰집니다.` : "\n고칠 것은 없습니다."}`;
+    : `비교한 ${cnt(g.rows.length)}곳 가운데 이익이 다른 곳은 ${cnt(diffN)}곳이고, 그중 확인이 안 끝난 것은 ${cnt(left)}곳입니다.${fix ? `\n노란 줄 ${cnt(fix)}곳은 고치면 맞춰집니다.` : "\n고칠 것은 없습니다."}`;
   const bad = g && !g.balanced ? "\n원인별 합이 차이와 어긋난 줄이 있습니다." : "", n = shownProjects(m.projects).length;
   const spans: Span[] = [
     { k: "d", name: "이익이 다른 곳", title: "월간 보고에 들어가는 프로젝트 이익 차이", lead: lead + bad, html: g ? gapTable(rep, g, m) : `<p class="meta">인트라넷 프로젝트 목록이 없어 비교하지 못했습니다.</p>` },
