@@ -177,13 +177,20 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
 
 export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ other: number; /** 보고서를 만들 수 없는 까닭(gate.ts) */ blocks?: string[]; /** 제출 확정한 날(「12/4」) */ submitted?: string; /** 쓴 자료 */ src?: string; /** 받는 주기를 넘긴 자료(collectPlan.ts lateText). 알리기만 하고 확인할 것 수에는 안 셈 */ late?: string; /** 보고서 옆 좁은 칸: 까닭은 노란 줄에만, 「보고서 열기」 없음 */ side?: boolean }
 
-/** 머리 한 줄: 확인할 것 수와, 나머지가 정말 맞는지(맞지 않은 점검이 있으면 맞다고 하지 않는다). */
-export function lead(c: ReportCheck, x: Pick<CheckExtra, "submitted"> = {}): string {
-  const n = needCount(c), h = heldOf(c), wait = c.rows.filter((r) => r.held).length, bad = [c.failed ? `맞지 않은 점검 ${cnt(c.failed)}개` : "", c.unknown ? `확인하지 못한 점검 ${cnt(c.unknown)}개` : ""].filter(Boolean).join("와 ");
+/** 맞지 않거나 확인하지 못한 점검의 이름과 수. 머리글 문장과 바로 가기가 함께 쓴다. */
+const badChecks = (c: ReportCheck): string[] => [c.failed ? `맞지 않은 점검 ${cnt(c.failed)}개` : "", c.unknown ? `확인하지 못한 점검 ${cnt(c.unknown)}개` : ""].filter(Boolean);
+/** 확인표 밖에 남은 일을 종류마다 이름과 수로, 저마다 그 화면으로(확인표의 수는 바로 위 문장이 말한다). */
+function numsHtml(c: ReportCheck, other: number): string {
+  const xs = [...badChecks(c).map((t) => `<a href="#data/checks">${t}</a>`), ...(other ? [`<a href="#today/todo">그 밖의 할 일 ${cnt(other)}건</a>`] : [])];
+  return xs.length ? `<p class="ck-nums">${xs.join("")}</p>` : "";
+}
+/** 머리 한 줄: 확인할 것 수와, 나머지가 정말 맞는지(맞지 않은 점검이 있으면 맞다고 하지 않는다). linked = 그 점검 수를 바로 가기(numsHtml)가 따로 말하는 자리. */
+export function lead(c: ReportCheck, x: Pick<CheckExtra, "submitted"> & { linked?: boolean } = {}): string {
+  const n = needCount(c), h = heldOf(c), wait = c.rows.filter((r) => r.held).length, bad = badChecks(c).join("와 ");
   const done = x.submitted && `${x.submitted}에 제출했습니다.`, blank = c.rows.filter((r) => r.now == null && !r.held).length;
   if (!n && !bad && !blank) return linesOf(done || "지금 낼 수 있습니다.", "모든 숫자가 장부와 맞습니다.");
   return linesOf(done, n ? `확인할 것 ${cnt(n)}가지가 남았습니다.` : "확인표에는 확인할 것이 없습니다.", ...h.map((x) => x.why), h.length && `그때까지 ${cnt(wait)}줄은 판단하지 않습니다.`,
-    bad ? `${bad}가 그 밖의 할 일에 있습니다.` : !h.length && !blank && "나머지는 시스템이 맞춰 봤고 맞습니다.", blank && `아직 모르는 숫자 ${cnt(blank)}개가 있습니다.`);
+    bad ? !x.linked && `${bad}가 그 밖의 할 일에 있습니다.` : !h.length && !blank && "나머지는 시스템이 맞춰 봤고 맞습니다.", blank && `아직 모르는 숫자 ${cnt(blank)}개가 있습니다.`);
 }
 
 /** 「쓴 자료」 한 줄: 받은 때가 모두 같으면 한 번만. */
@@ -194,14 +201,14 @@ export function srcText(core: { label: string; at?: string | null }[], fmt: (iso
 }
 
 export function renderCheck(c: ReportCheck, x: CheckExtra): string {
-  const foot = `${(c.drift ?? []).map((d) => `<p class="ck-src">${say(d)}</p>`).join("")}${x.late ? `<p class="ck-src">${esc(x.late)} <a href="#data/sources">자료에서 받기</a></p>` : ""}<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
-  if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${sayHtml(`아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.`)}</p></div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul>${foot}</div>`;
+  const foot = `${(c.drift ?? []).map((d) => `<p class="ck-src">${say(d)}</p>`).join("")}${x.late ? `<p class="ck-src">${esc(x.late)} <a href="#data/sources">자료에서 받기</a></p>` : ""}<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}</p>`, nums = numsHtml(c, x.other), said = say(lead(c, { ...x, linked: true }));
+  if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${sayHtml(`아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.`)}</p>${nums}</div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul>${foot}</div>`;
   // 현황(넷째 칸 = 확인할 것과 까닭)과 보고서 옆 칸(확인할 줄 아래에만 한 줄)이 같은 줄을 쓴다.
   // 역할(role)은 휴대폰·옆 칸에서 줄을 격자로 바꿔도 읽어 주는 프로그램이 표로 읽게 한다.
   const rows = c.rows.map((r) => {
     const ask = sayOf(r), said = askWhy(ask, r.why) + (r.go ? `<span class="ck-go">${r.go.map((g) => `<a href="${esc(g.href)}">${g.label}</a>`).join("")}</span>` : "");
     return `<tr role="row"${ask ? ` class="nd"` : ""} data-ck="${r.id}"><td role="cell"><a href="${esc(r.href)}"${r.basis ? ` data-basis="${r.basis}"` : ""}>${esc(r.label)}</a>${r.note ? `<small>${esc(r.note)}</small>` : ""}</td><td role="cell" class="n"><b>${amt(r.now, "모름")}</b></td><td role="cell" class="n pv">${r.wasText ?? amt(r.was, "기록 없음")}</td>${x.side ? (ask ? `<td role="cell" class="say">${said}</td>` : "") : `<td role="cell">${said}</td>`}</tr>`;
   }).join("");
-  if (x.side) return `<div class="ck-side"><h2>내기 전에 확인할 것</h2><p>${say(lead(c, x))}</p><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
-  return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${say(lead(c, x))}</p></div><a class="btn pri" href="#report/${c.kind}">보고서 열기</a></header><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">보고서 항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th><th role="columnheader">확인할 것과 달라진 까닭</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
+  if (x.side) return `<div class="ck-side"><h2>내기 전에 확인할 것</h2><p>${said}</p>${nums}<table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
+  return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${said}</p>${nums}</div><a class="btn pri" href="#report/${c.kind}">보고서 열기</a></header><table class="rck" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">보고서 항목</th><th role="columnheader" class="n">이번 숫자</th><th role="columnheader" class="n">${esc(c.prev)}</th><th role="columnheader">확인할 것과 달라진 까닭</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table>${foot}</div>`;
 }

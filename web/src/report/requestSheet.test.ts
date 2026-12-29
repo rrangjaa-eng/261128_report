@@ -17,6 +17,20 @@ describe("지급 요청 묶음", () => {
     expect(requestGroup(req("b", { due: "2026-12-05" }), pick, pay)).toBe(2);
     expect(requestGroup(req("b", { state: "승인 끝남", due: "2027-01-05" }), pick, pay)).toBe(3);
   });
+  it("자금계획에 없는 요청·낼 날이 지난 요청은 판단 결과를 「확인할 것」에 그대로 보인다. 확인함으로 내린 것은 비운다", () => {
+    const m = makeSample(), j = (target: string, rule: string, state: "물어볼 것" | "끝남", why: string) => ({ topic: "지급 요청", target, name: target, rule, state, why });
+    m.requests = [req("u", { rule: "unplanned", inPlan: false }), req("p", { rule: "past", inPlan: false, due: "2026-11-30" }), req("s", { rule: "past", inPlan: false }), req("ok")];
+    m.judged = [j("u", "unplanned", "물어볼 것", "이번 금요일까지 낼 요청인데 자금계획에 없습니다."), j("p", "past", "물어볼 것", "지급요청일이 지났는데 자금계획에도 장부 출금에도 없습니다."), j("s", "past", "끝남", "확인함으로 내렸습니다.")];
+    const h = renderRequests(m, st), row = (id: string) => h.match(new RegExp(`<tr class="([^"]*)"[^>]* id="r-rq-${id}"[\\s\\S]*?</tr>`))!;
+    expect(row("u")[0]).toContain("이번 금요일까지 낼 요청인데 자금계획에 없습니다."); expect(row("u")[1]).toContain("nd");
+    expect(row("p")[0]).toContain("지급요청일이 지났는데");
+    for (const id of ["s", "ok"]) { expect(row(id)[1]).not.toContain("nd"); expect(row(id)[0]).toMatch(/<td class="wy"><\/td>/); }
+    expect(h).toContain("확인할 요청이 2건 있습니다.");
+  });
+  it("칩의 건수와 합계 줄의 건수가 다른 까닭(기간)을 적는다", () => {
+    const m = makeSample(); m.requests = [req("a"), req("b", { state: "승인 끝남", date: "2026-01-05" })];
+    expect(renderRequests(m, st)).toContain("전체 2건 가운데 지금 보이는 것만");
+  });
   it("요청에 낼 날이 없으면 자금계획의 지급일로 나눈다", () => {
     expect(requestGroup(req("b", { rule: "planned", planOn: "2026-12-24" }), pick, pay)).toBe(2);
     expect(requestGroup(req("b", { rule: "planned", due: "2026-12-04", planOn: "2026-12-24" }), pick, pay)).toBe(1);   // 요청한 날이 있으면 그날

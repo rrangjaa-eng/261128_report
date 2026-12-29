@@ -246,6 +246,7 @@ describe("확인표 그리기", () => {
     m.checks.push({ status: "fail", title: "어긋난 점검", detail: "" });
     const bad = text(renderCheck(weekCheck(m, st), { other: 4 }));
     expect(bad).toContain("맞지 않은 점검 1개");
+    expect(bad.split("맞지 않은 점검")).toHaveLength(2);   // 머리글 문장과 바로 가기에 두 번 적지 않는다
     expect(bad).not.toContain("맞습니다.");
     expect(bad).not.toContain("지금 낼 수 있습니다");
   });
@@ -263,11 +264,23 @@ describe("확인표 그리기", () => {
     expect(text(h)).toContain("받는 주기를 넘긴 자료: 신용카드 21일 전 받음(매주)"); expect(h).toContain('href="#data/sources"');
     expect(h.replace(/<p class="ck-src">받는.*?<\/p>/, "")).toBe(renderCheck(c, { other: 0 }));
   });
-  it("아래 줄: 쓴 자료와 그 밖의 할 일", () => {
+  it("머리글에 남은 일을 종류마다 이름 붙여 한 줄로, 저마다 그 화면으로 간다(찾아가는 링크가 표 맨 아래에만 있지 않다)", () => {
+    const m = makeSample(); m.checks = m.checks.filter((c) => c.status === "ok");
+    m.checks.push({ status: "fail", title: "가", detail: "" }, { status: "fail", title: "나", detail: "" }, { status: "unknown", title: "다", detail: "" });
+    for (const side of [false, true]) {
+      const h = renderCheck(weekCheck(m, st), { other: 83, side }), nums = h.match(/<p class="ck-nums">([\s\S]*?)<\/p>/)![1]!;
+      expect(nums).toContain('<a href="#data/checks">맞지 않은 점검 2개</a>');
+      expect(nums).toContain('<a href="#today/todo">그 밖의 할 일 83건</a>');
+      expect(h.indexOf('class="ck-nums"')).toBeLessThan(h.indexOf("<table"));
+      expect(h.split("#today/todo")).toHaveLength(2);
+    }
+  });
+  it("아래 줄: 쓴 자료, 그 밖의 할 일은 머리글에", () => {
     const h = renderCheck(weekCheck(makeSample(), st), { other: 1234, src: "분개장 09:00 <b>" });
     expect(text(h)).toContain("쓴 자료: 분개장 09:00");
     expect(h).toContain("&lt;b&gt;");
     expect(h).toContain('<a href="#today/todo">그 밖의 할 일 1,234건</a>');
+    expect(h.match(/<p class="ck-src">쓴 자료[\s\S]*?<\/p>/)![0]).not.toContain("#today/todo");
     expect(renderCheck(weekCheck(makeSample(), st), { other: 0 })).not.toContain("#today/todo");
   });
 });

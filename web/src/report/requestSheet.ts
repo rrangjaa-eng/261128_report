@@ -83,24 +83,26 @@ function noEvidenceSpan(m: ReportModel): Span {
 export function renderRequests(m: ReportModel, st: ViewState): string {
   const rs = m.requests ?? [], payDate = m.fourWeeks.payDate, year = m.asOf.slice(0, 4), from = isoAddDays(m.asOf, -RECENT_DAYS), pays = payoutsOf(m, st).filter((p) => p.checked && p.request);
   const picked = new Set(pays.map((p) => p.request!.id)), wait = new Set(waitingPays(m, st).map((p) => p.request!.id)), unread = new Set((m.unreadRequests ?? []).map((q) => q.id));
+  // 이 요청에 물어볼 것이 있는지는 판단 결과(calc/requestjudge.ts)를 읽는다. 「매입 증빙 없는 요청」이 이미 묻는 것(paid-unbooked)은 거기서 본다.
+  const asks = new Map((m.judged ?? []).filter((x) => x.topic === "지급 요청" && x.state === "물어볼 것" && x.rule !== "paid-unbooked").map((x) => [x.target, x.why]));
   const NAMES = [`${mdKo(payDate)}에 낼 것`, "이번 출금에 안 넣은 것", "그 뒤에 낼 것", "이미 낸 것", "대표가 반려한 것"] as const, key = (g: RequestGroup) => `${g}|${NAMES[g]}`;
   const row = (r: RequestRow): string => {
     const g = requestGroup(r, picked, payDate), x = `rq-${esc(r.id)}`, done = r.state === "승인 끝남", out = done || g === 3;
-    const bold = unread.has(r.id) ? "금액을 못 읽었습니다." : wait.has(r.id) ? "아직 관리팀 승인 전입니다." : "", why = unread.has(r.id) ? "출금 합계에 없습니다." : wait.has(r.id) ? "이번에 안 내면 이체 파일에서 체크를 뺍니다." : "";
+    const bold = unread.has(r.id) ? "금액을 못 읽었습니다." : wait.has(r.id) ? "아직 관리팀 승인 전입니다." : asks.get(r.id) ?? "", why = unread.has(r.id) ? "출금 합계에 없습니다." : wait.has(r.id) ? "이번에 안 내면 이체 파일에서 체크를 뺍니다." : "";
     const attrs = ` id="r-rq-${esc(r.id)}"${ftAttrs({ k: [done ? "done" : "open"], g: ["all", ...(!done || r.date >= from ? ["recent"] : []), ...(!done || r.date.startsWith(year) ? ["year"] : [])], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""} ${r.what}`,
       s: { date: r.date, name: r.client, proj: r.project?.code ?? null, what: r.what, due: payOn(r), st: r.approval || r.state, amt: r.amount }, by: { when: key(g) } })}`;
     const body = calcBox(`${tr("프로젝트", projLinks(r.project ? [r.project] : []))}${tr("내용", esc(r.what) || "—")}${tr("등록일", md(r.date))}${tr("지급 요청일", day(r.due ?? undefined))}${tr("승인", esc(r.approval || r.state))}${out ? "" : tr("자금계획", r.planOn ? `${md(r.planOn)} 지급 예정` : inPlan(r))}`);
     return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd("등록일", md(r.date))}${tTd("프로젝트", r.project ? r.project.name || r.project.code : "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(payOn(r) ?? undefined), " now")}${tTd("승인", done ? "끝남" : r.approval || r.state)}${tTd("자금계획", out ? "나감" : g === 4 ? "—" : inPlan(r))}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${bold ? `<b>${bold}</b> ` : ""}${why}</td>`, COLS, body, attrs, `kid${bold ? " nd" : ""}`);
   };
-  const sums = `<td></td><td></td><td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
+  const sumCells = `<td></td><td></td><td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}`, sums = `${sumCells}<td class="wy"></td>`;
   const doneN = rs.filter((r) => r.state === "승인 끝남").length;
   const html = ftWrap("rq", { find: "거래처·프로젝트 번호·이름", ph: "거래처·프로젝트", chips: [{ k: "open", label: "승인 전", n: rs.length - doneN }, { k: "done", label: "승인 완료", n: doneN }, { k: "all", label: "전부", n: rs.length }], group: { label: "등록한 때", def: "recent", options: [["recent", `최근 ${RECENT_DAYS}일`], ["year", "올해"], ["all", "모두"]] },
     by: { options: [{ k: "when", label: "낼 때" }], shut: [key(3), ...(rs.some((r) => r.rule === "rejected") ? [key(4)] : [])], always: [key(0)], head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },
   `<table class="csh csh-t csh-rq"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("등록일", "date"), "d")}${th(ftSort("프로젝트", "proj", 1), "t")}${th(ftSort("내용", "what", 1), "t")}${th(ftSort("낼 날", "due", 1), "d now")}${th(ftSort("승인", "st", 1), "t")}${th("자금계획", "t")}${th(ftSort("금액", "amt"), "n tot")}${th("확인할 것", "wy")}</tr></thead><tbody>${rs.map(row).join("")}</tbody>
-<tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>건</small></td>${sums}</tr></tfoot></table>`);
-  const now = rs.filter((r) => picked.has(r.id)), n = now.filter((r) => wait.has(r.id)).length, u = unread.size;
+<tfoot><tr class="sum"><td>모두<small><span data-ft-n></span>건</small></td>${sumCells}<td class="wy">전체 ${cnt(rs.length)}건 가운데 지금 보이는 것만 더했습니다.</td></tr></tfoot></table>`);
+  const now = rs.filter((r) => picked.has(r.id)), n = now.filter((r) => wait.has(r.id)).length, u = unread.size, asked = rs.filter((r) => asks.has(r.id) && !wait.has(r.id) && !unread.has(r.id)).length;
   const lead = linesOf(now.length ? `${cnt(now.length)}건, ${total(now)}입니다.` : "이번 출금에 넣은 요청이 없습니다.",
-    n ? `관리팀 승인 전인 ${cnt(n)}건을 이번에 낼지 정하면 됩니다.` : now.length ? "모두 관리팀 승인이 끝났습니다." : "", u ? `금액을 못 읽은 요청이 ${cnt(u)}건 있습니다.` : "");
+    n ? `관리팀 승인 전인 ${cnt(n)}건을 이번에 낼지 정하면 됩니다.` : now.length ? "모두 관리팀 승인이 끝났습니다." : "", u ? `금액을 못 읽은 요청이 ${cnt(u)}건 있습니다.` : "", asked ? `확인할 요청이 ${cnt(asked)}건 있습니다.` : "");
   return sheetBox("r-o-req", [{ k: "req", name: "지급 요청", title: `주간 보고의 ${mdKo(payDate)} 출금에 들어가는 지급 요청`, lead, html: rs.length ? html : `<p class="meta">${NO_DATA}</p>` }, noRequestSpan(m), noEvidenceSpan(m)],
     `<a class="btn pri" href="#money/pay">이체 파일로 가기</a>`, `<p class="meta">대표 승인이 완료된 요청은 이미 출금된 것으로 봅니다.</p>`);
 }

@@ -1,4 +1,5 @@
 import { say } from "./calc/how";
+import { mountPlaces } from "./navplace";
 import { findWords, hasWords } from "./find";
 import { escapeText as esc } from "./escape";
 // 사이트 틀(2026-12-25 사용자 승인 목업): 위 메뉴 한 줄(현황·보고서·업무일지·자금·손익·세금·프로젝트, 오른쪽 찾기·일지 작성·자료). 휴대폰은 같은 메뉴 줄이 아래에 붙는다.
@@ -197,7 +198,7 @@ export function mountShell(h: ShellHooks) {
   // 바꾸기가 앞 hashchange 가 오기 전에 일어날 수 있어(두 이벤트 모두 바뀐 주소를 봄) 떠난 주소(oldURL)로 가린다.
   let redirectFrom: string | null = null;
   const scrollBox = (page: Element | null) => page?.querySelector<HTMLElement>(".pane:not([hidden]) .fit-scroll, :scope > .fit-scroll") ?? null;
-  const curPage = () => document.querySelector<HTMLElement>("main > .page:not([hidden])");
+  const places = mountPlaces(() => scrollBox(document.querySelector("main > .page:not([hidden])")));
   document.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='#']");
     // 메뉴를 고름: 마지막 본 곳으로(새 탭으로 여는 누르기는 브라우저에 맡김)
@@ -212,12 +213,13 @@ export function mountShell(h: ShellHooks) {
     setTimeout(() => { if (e.defaultPrevented) jump = null; }, 0);
   }, true);
   addEventListener("hashchange", (e) => {
+    places.leave();
     const old = new URL((e as HashChangeEvent).oldURL).hash, from = jump?.from ?? old;
     const redirected = redirectFrom !== null && old === redirectFrom;
     if (redirected) redirectFrom = null;
     const a = routeOf(from, ownPartOf), b = routeOf(location.hash, ownPartOf);
     if (jump && (a.page !== b.page || a.pane !== b.pane) && !/^#own\//.test(from)) {
-      back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.page}`))?.scrollTop || scrollY || 0 };
+      back = { hash: from, label: labelOf(from), what: jump.what, y: places.now() };
     } else if (!jump && !redirected && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
     jump = null;
   }, true);
@@ -237,10 +239,9 @@ export function mountShell(h: ShellHooks) {
     e.preventDefault();
     const to = back; back = null;
     location.hash = to.hash;
-    // 보던 자리로(높이 맞추기가 끝난 뒤)
-    setTimeout(() => { const box = scrollBox(curPage()); if (box) { box.scrollTop = to.y; box.dataset.y = String(to.y); } if (to.y && (!box || box.scrollHeight <= box.clientHeight + 1)) scrollTo(0, to.y); }, 60);
+    addEventListener("hashchange", () => places.go(to.y), { once: true });   // 그 화면을 그린 뒤(show 다음에 부른다)
   });
-  addEventListener("hashchange", show);
+  addEventListener("hashchange", () => { show(); places.arrive(); });
 
   // 부분 단추: 주소를 바꾼다(뒤로 가기 됨)
   document.addEventListener("click", (e) => {
@@ -307,7 +308,7 @@ export function mountShell(h: ShellHooks) {
     else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
   });
 
-  show();
+  show(); places.arrive();
   return {
     /** 본인 확인표를 다시 그린 뒤(#own/<항목>이면 그 항목이 든 메뉴로) */
     refresh() { const r = routeOf(location.hash, ownPartOf); if (r.page !== cur.page || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },

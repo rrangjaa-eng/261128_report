@@ -40,6 +40,13 @@ describe("그 밖의 할 일", () => {
     expect(a).toContain("일지의 다음 할 일"); expect(b).toContain("12/10(목)"); expect(b).toContain("1,234,567");
     expect(trOf(draw([it1({ due: t })]), "a")).toContain("오늘");
   });
+  it("기한이 없는 줄은 빈칸 대신 「기한 없음」, 급한 묶음에 든 까닭도 적는다. 종류는 이름보다 먼저 보인다", () => {
+    const h = draw([it1({ id: "w", level: "주의", title: "아주 긴 이름" }), it1({ id: "c", level: "확인" })]);
+    expect(trOf(h, "w")).toMatch(/data-l="언제까지"[^>]*>기한 없음<small>먼저 볼 것<\/small>/);
+    expect(trOf(h, "c")).toMatch(/data-l="언제까지"[^>]*>기한 없음</);
+    expect(trOf(h, "w").indexOf("<small>점검</small>")).toBeLessThan(trOf(h, "w").indexOf(">아주 긴 이름") + 1 || Infinity);
+    expect(h).toContain("기한은 없지만 먼저 볼 것 1가지");
+  });
   it("언제까지로 묶고, 종류로도 묶어 볼 수 있다(예전 묶음 순서 그대로)", () => {
     const h = draw([it1({ level: "주의" }), it1({ id: "b", kind: "손익·프로젝트", grp: "프로젝트 차이", level: "확인" })]);
     expect(h).toContain('data-by-when="0|이번 주 안에"'); expect(h).toContain('data-by-when="1|천천히 해도 되는 것"');

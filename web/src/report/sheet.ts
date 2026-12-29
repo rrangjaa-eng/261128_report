@@ -159,12 +159,33 @@ export interface Sheet {
   /** 바깥에서(찾아와서) 바뀐 펼침·기간을 기억한다. */
   keep(): void;
 }
+/** 처리한 줄이 사라져도 키보드 초점이 표 안에 남게 한다(예전에는 문서 처음으로 돌아가 다음 줄까지 Tab 을 다시 눌러야 했다).
+ *  누른 단추와 같은 이름의 단추가 있는 다음 줄들(없으면 앞 줄)을 누를 때 적어 두고, 다시 그린 뒤 그 단추가 없으면 먼저 남아 있는 것으로 간다. */
+export function nextActs(root: ParentNode, b: HTMLElement): string[] {
+  const same = Array.from(root.querySelectorAll<HTMLElement>("tr button")).filter((x) => x.textContent === b.textContent), i = same.indexOf(b);
+  return [...same.slice(i), ...same.slice(0, Math.max(i, 0)).reverse()].flatMap((x) => { const s = actSel(x); return s ? [s] : []; });
+}
+/** 줄의 단추를 다시 찾는 이름: 단추에 적힌 data-* 전부(처리할 대상의 열쇠가 들어 있다). */
+const actSel = (e: HTMLElement): string | null => {
+  const ds = e.getAttributeNames().filter((n) => n.startsWith("data-") && n !== "data-busy");
+  return ds.length ? `button${ds.map((n) => `[${n}="${CSS.escape(e.getAttribute(n)!)}"]`).join("")}` : null;
+};
 /** 표 한 장의 움직임. root 는 다시 그려도 남는 바깥 칸, draw 는 #id 표의 HTML. 고른 기간은 keepKey 로 이 브라우저에 기억.
  *  fill(줄 x) = 펼칠 때 만드는 내역(계정마다 전표 수백 줄처럼 미리 다 그리면 무거운 것). null 이면 이미 그려 둔 내역 그대로.
  *  after(내역 줄) = 만든 내역에 작은 탭을 다는 일(보인 뒤). 표의 data-pk = 휴대폰에서 편 건수를 기억하는 이름(없으면 그 줄의 몇 번째 표인지). */
 export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw: () => string, fill?: (x: string) => string | null, after?: (xr: HTMLElement) => void): Sheet {
   let open: string | null = null, html = "", span = keepGet<string>(keepKey) ?? null;
   const box = () => root.querySelector<HTMLElement>(`#${id}`);
+  let acted: string[] = [];
+  root.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("tr button"), t = box(); acted = b && t?.contains(b) && !b.matches(".cs-b") ? nextActs(t, b) : []; }, true);
+  /** 그린 뒤: 초점을 잃었고 누른 단추도 없어졌으면 다음 줄의 같은 단추로. */
+  const follow = () => {
+    const b = box(), [mine, ...next] = acted;
+    if (!b || !mine || (document.activeElement && document.activeElement !== document.body) || b.querySelector(mine)) return;
+    acted = [];
+    const to = next.map((s) => b.querySelector<HTMLElement>(s)).find((x) => x && x.getClientRects().length) ?? b.querySelector<HTMLElement>(".ft-q");
+    to?.focus();
+  };
   // 펼친 칸의 긴 표는 휴대폰에서 15건씩 더 보기(입력 폼의 표, 근거로 펼친 표, 위아래로 더하고 빼는 계산표 .cs-calc 는 나누지 않는다)
   const longs = (xr: HTMLElement) => xr.querySelectorAll<HTMLTableElement>("table:not(.own-loans-t, .ev, form table, .cs-calc table)").forEach((t, i) => moreTable(t, { key: t.dataset.pk ?? `${id}|${xr.id}|${i}` }));
   const filled = new WeakMap<HTMLElement, string>();   // 같은 내역이면 다시 만들지 않는다(편 건수·펴 둔 설명 그대로)
@@ -194,7 +215,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
   return {
     fresh: () => (html = draw()),
     peek: draw,
-    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); }; },
+    hold(done, fit = keepFit(root)) { const back = holdInputs(box(), done); return () => { settle(); fit(); back(box()); follow(); }; },
     redraw() {
       const b = box(), next = b ? draw() : "";
       if (!b) return;
@@ -206,6 +227,7 @@ export function mountSheet(root: HTMLElement, id: string, keepKey: string, draw:
       settle();
       fit();
       back(box());
+      follow();
     },
     keep() {
       const b = box();

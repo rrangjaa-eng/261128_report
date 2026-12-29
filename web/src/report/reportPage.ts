@@ -887,7 +887,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         if (!snap) throw new Error("자료와 기존 기록을 다시 불러온 뒤 확인하세요");
         const { undo, ...of } = snap, ev = reportPrintEvent({ at: new Date().toISOString(), screen: r.screen, ...of, ...(r.screen === "team" ? { team: r.arg } : {}) });
         onEvent?.(ev);
-        if (same()) draw();
+        if (same()) { draw(); if (document.activeElement === document.body) el.querySelector<HTMLElement>("#report-print")?.focus({ preventScroll: true }); }   // 누른 단추가 「확정 완료」로 바뀌어 사라진다
         toast(`${SCREENS.find(([k]) => k === r.screen)![1]} 보고를 제출본으로 확정했습니다.`, () => void undo!().then((ok) => {
           if (!ok) { toast("그사이 다시 확정한 제출본이 있어 되돌리지 않았습니다."); return; }
           onEvent?.(ev, true);
