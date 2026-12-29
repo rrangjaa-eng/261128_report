@@ -67,7 +67,7 @@ import { setListTimes } from "./worklog/dayoff";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { projReviewsFrom, recordProjReviews, setProjReviews } from "./worklog/projreview";
 import { addEvents, collectEvent, transferEvent } from "./worklog/events";
-import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";
+import { addLedgerEdit, newId, setEvOff, type SiteEvent } from "./worklog/model";
 import { checkArea } from "./worklog/area";
 import { splitNextKey } from "./worklog/todos";
 import { makeRecalc, type Change } from "./recalc";
@@ -244,12 +244,20 @@ function drawReportList() {
   const wk = rows.find((r) => r.open === "#report/week");
   shell.badge("reports", wk && wk.tone !== "ok" ? `${wk.due ? dowOf(wk.due) : "금"}요일` : "");
 }
+/** 되돌린 제출 확정(undone)은 업무 보고에서 뺀다. 같은 날 다시 확정하면 다시 센다. 본인이 「안 씀」으로 뺀 것은 다시 확정해도 그대로 둔다. */
+const undoneEvents = new Set<string>();
+function reportEvent(ev: SiteEvent, undone = false) {
+  const back = undoneEvents.has(ev.id);
+  undoneEvents[undone ? "add" : "delete"](ev.id);
+  if (!undone && !back) { logEvents([ev]); return; }
+  worklog.update((wl) => { const now = new Date().toISOString(); return setEvOff(addEvents(wl, [ev], now), [ev.id], undone, now); }).catch(failed("업무일지에 기록하지 못했습니다"));
+}
 const reportsChanged = () => { drawReportList(); drawChecks(); };
 addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportNav(); });
 wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { const t = e.target as HTMLElement; if (t.closest("[data-log-open]")) worklog.openDrawer(); else if (!t.closest("a")) t.closest(".rck tr")?.querySelector<HTMLAnchorElement>("a")?.click(); });
 // 인쇄·고친 값 저장은 목록 상태(제출함·고친 곳·낸 것)를 바꾸므로 목록·확인표(현황과 보고서 옆)·배지를 다시 그린다.
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev, undone) => { reportEvent(ev, undone); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
 const claims = makeClaims();

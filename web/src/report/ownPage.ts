@@ -31,7 +31,8 @@ import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from ".
 import type { HintAccount } from "../calc/tradehints";
 import { moreReveal, stabReveal } from "../secTabs";
 import { OLD_PAY_ANSWERS } from "../calc/oldaccrual";
-import { FIXES_KEY, FIX_NAMES, emptyFixes, readFixes, setFix, stampSeen, stampSettled, type CheckFixes, type FixKind } from "../calc/fixes";
+import { FIXES_KEY, FIX_NAMES, emptyFixes, fixSaid, readFixes, setFix, stampSeen, stampSettled, takeBack, type CheckFixes, type FixKind, type FixSet } from "../calc/fixes";
+import { toast } from "../toast";
 import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
@@ -278,14 +279,24 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const was = fixes, f = await stampStored(backend, was, data?.seenNow ?? {}, data?.settledNow ?? {});
     if (f !== was) { fixes = f; onChange("fixes"); }
   }
-  /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
-  async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
-    try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => setFix(f, kind, key, value)); }
-    catch { rebuild(true); return; }   // 못 읽어 저장하지 않음(알림은 updateStored). 화면은 저장된 대로 다시 그린다.
+  /** 직접 정한 것을 넣거나(value) 지우고(null) 한 번에 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. 저장하면 아래 한 줄로 알리고 거기서 바로 되돌린다. */
+  async function saveFixes(list: FixSet[]) {
+    if (!list.length) return;
+    const said = fixSaid(list, (kind, key) => data?.fixOptions.subjects[`${kind === "seen" ? "look" : kind}|${key}`]?.title ?? "");
+    let was = fixes;
+    if (await writeFixes((f) => { was = f; return list.reduce((g, x) => setFix(g, x.kind, x.key, x.value as never), f); })) toast(said, () => { void writeFixes((f) => takeBack(f, was, list)).then((ok) => { if (ok) toast("되돌렸습니다."); }); });
+  }
+  async function writeFixes(change: (f: CheckFixes) => CheckFixes): Promise<boolean> {
+    try { fixes = await updateStored(backend, FIXES_KEY, readFixes, change); }
+    catch { rebuild(true); return false; }   // 못 읽어 저장하지 않음(알림은 updateStored). 화면은 저장된 대로 다시 그린다.
     rebuild(true);
     onChange("fixes");
     await stampSeenNow();   // 방금 고쳐서 새로 끝난 것도 그때 금액을 적는다
+    return true;
   }
+  const saveFix = <K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) => saveFixes([{ kind, key, value } as FixSet]);
+  /** 확인함 여러 건을 한 번에 저장하고 한 번만 다시 계산한다. */
+  const saveSeen = (list: { key: string; sig: string }[]) => { const at = stamp(); return saveFixes(list.map((x) => ({ kind: "seen", key: x.key, value: { at, ...(x.sig ? { sig: x.sig } : {}) } }))); };
   const stamp = () => new Date().toISOString();
 
   // ── 점검 줄 바로 처리(사용자 2026-12-02): 확인함·보기·할 일로·지금 모으기·파일 올리기. 업무일지·수집·올리기는 main 이 이어 준다. ──
@@ -294,16 +305,6 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   function markTodos(root: ParentNode) {
     const have = hooks.todoKeys?.() ?? new Set<string>();
     root.querySelectorAll<HTMLButtonElement>("button[data-todo-key]").forEach((b) => { if (have.has(b.dataset.todoKey ?? "")) { b.disabled = true; b.textContent = TODO_HAVE; } });
-  }
-  /** 확인함 여러 건을 한 번에 저장하고 한 번만 다시 계산한다. */
-  async function saveSeen(list: { key: string; sig: string }[]) {
-    if (!list.length) return;
-    const at = stamp();
-    try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => list.reduce((g, x) => setFix(g, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) }), f)); }
-    catch { rebuild(true); return; }
-    rebuild(true);
-    onChange("fixes");
-    await stampSeenNow();   // 방금 고쳐서 새로 끝난 것도 그때 금액을 적는다
   }
   async function toTodo(b: HTMLButtonElement) {
     if (!hooks.todo) return;

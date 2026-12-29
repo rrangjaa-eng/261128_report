@@ -6,7 +6,31 @@ const when = (d) => d.put ?? d.at;   // 백업에서 되돌린 보관본은 되�
 export const restoredArchive = (archive, at) => Object.fromEntries(Object.entries(archive).map(([screen, docs]) =>
   [screen, Object.fromEntries(Object.entries(docs ?? {}).map(([k, d]) => [k, d && typeof d === "object" && d.confirmed !== true ? { ...d, put: at } : d]))]));
 
+/** 되돌린 확정(off 칸: 보관 시각 → true)을 문서와 이전 판에서 뺀다. 확정본은 기기끼리 합칠 때 늘 남기므로, 되돌렸다는 표시가 없으면 다른 기기의 사본이 도로 살아난다. */
+export function dropUndone(archive) {
+  const off = archive?.off;
+  if (!off) return archive;
+  const gone = (d) => d && d.confirmed === true && Object.hasOwn(off, d.at);
+  let out = archive;
+  for (const [screen, docs] of Object.entries(archive)) {
+    if (screen === "off" || !docs) continue;
+    for (const [key, doc] of Object.entries(docs)) {
+      if (!gone(doc) && !(doc?.previous ?? []).some(gone)) continue;
+      const { previous, ...head } = doc, left = [...(previous ?? []), head].filter((d) => !gone(d)), last = left.pop();
+      const next = { ...out[screen] };
+      if (last) next[key] = left.length ? { ...last, previous: left } : last; else delete next[key];
+      out = { ...out, [screen]: next };
+    }
+  }
+  return out;
+}
+
 export function keepSubmissions(settings, other) {
+  const undone = { ...settings?.reportArchive?.off, ...other?.reportArchive?.off }, some = Object.keys(undone).length > 0;
+  const clean = (s) => (some && s?.reportArchive ? { ...s, reportArchive: dropUndone({ ...s.reportArchive, off: undone }) } : s);
+  const had = settings;
+  settings = some ? clean({ ...settings, reportArchive: settings?.reportArchive ?? {} }) : settings;
+  other = clean(other);
   let archive = settings?.reportArchive;
   let history = settings?.reportHistory;
   let changed = false;
@@ -41,5 +65,6 @@ export function keepSubmissions(settings, other) {
       }
     }
   }
-  return changed ? { ...settings, reportArchive: archive, ...(history ? { reportHistory: history } : {}) } : settings;
+  if (changed) return { ...settings, reportArchive: archive, ...(history ? { reportHistory: history } : {}) };
+  return JSON.stringify(settings) === JSON.stringify(had) ? had : settings;
 }

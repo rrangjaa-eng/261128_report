@@ -16,6 +16,7 @@ import { confirm, copyReport, editLine, freshReport, isNewIn, lines, lint, newRe
 import { buildHtml, deadlineTable, reportPaper, type Paper } from "./paper";
 import { growParts } from "./sheet";
 import { toast } from "../toast";
+import { josa } from "../calc/str";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, justDeleted, reopenTodo, revive, syncNextTodos, todoList } from "./todos";
 import { candidates, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
@@ -164,15 +165,16 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   const saveDayOff = (day: string, why: string, note: string) => { const next = setDayOff(wl, day, why, note, isoNow()); return commit(next, why ? `${md(day)} 사유를 「${dayOffText(next, day)}」로 적었습니다. 「한 주」에서 고칠 수 있습니다.` : `${md(day)} 사유를 지웠습니다.`); };
   const dayOffDialog = (day: string, why?: string) => dialog(dayOffForm(wl, day, why), (f, btn) => { const fd = new FormData(f); void saveDayOff(day, btn?.name === "del" ? "" : String(fd.get("why") ?? ""), String(fd.get("note") ?? "")); });
 
-  /** undo = 지운 직후 아래 알림에 「되돌리기」를 함께 보인다. */
-  async function commit(next: Worklog, msg?: string, undo = false) {
+  /** undo = 아래 알림에 「되돌리기」를 함께 보인다. true 는 지운 것을 되살리고, 함수는 그대로 부른다. */
+  async function commit(next: Worklog, msg?: string, undo: boolean | (() => void) = false) {
     next = syncRoutineTodos(syncNextTodos(next, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
-    const gone = undo ? justDeleted(wl, next) : null;   // 일지와 함께 지워진 다음 할 일까지
+    const gone = undo === true ? justDeleted(wl, next) : null;   // 일지와 함께 지워진 다음 할 일까지
     wl = next; render(); opts.onWho?.();   // 저장이 끝나기 전에도 보고서가 고친 이름을 쓰게
     const r = await store.save(next);
     wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.(); note = msg && r.note === "저장했습니다." ? msg : r.note;
     render(); opts.onChange?.();
-    if (gone?.size) toast(note, () => { void commit(revive(wl, gone), "지운 것을 되돌렸습니다."); });
+    if (typeof undo === "function") toast(note, undo);
+    else if (gone?.size) toast(note, () => { void commit(revive(wl, gone), "지운 것을 되돌렸습니다."); });
   }
 
   // ───────── 요약 ─────────
@@ -695,13 +697,18 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
   function openTodo(td: Todo) { openDrawer({ todoId: td.id, text: td.title, ...(td.project ? { project: td.project } : {}), ...(td.kind && !td.fromRoutine ? { kind: td.kind } : {}), ...(td.area ? { area: td.area } : {}) }); }
   /** 할 일 끝내기: 바로 끝낸다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고른다(사용자 2026-12-25). */
   async function finishNow(id: string) {
-    const next = finishTodo(wl, id, today(), isoNow());
-    if (next !== wl) await commit(next, "끝냈습니다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고르세요.");
+    await finishWith(wl, id, isoNow());
+  }
+  /** 현황에서 눌러도 보이게 아래 한 줄로 알리고, 그 자리에서 되돌린다. 그사이 다시 열거나 다시 끝낸 할 일은 건드리지 않는다. */
+  async function finishWith(base: Worklog, id: string, now: string) {
+    const next = finishTodo(base, id, today(), now), title = base.todos.find((t) => t.id === id)?.title ?? "";
+    if (next !== base) await commit(next, `「${title}」${josa(title, "을", "를")} 끝냈습니다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고르세요.`,
+      () => { if (wl.todos.find((t) => t.id === id)?.doneAt === now) void commit(reopenTodo(wl, id, isoNow()), "할 일을 다시 열었습니다.").then(() => toast(note)); });
   }
   /** 기한 지난 다음 조치 끝내기(제안서 2차 6-2 8번): 그 조치의 할 일을 되살리거나 올리고 끝낸다(조치도 끝남). */
   async function continueFrom(entryId: string, idx: number) {
     const now = isoNow(), r = reviveNextTodo(wl, entryId, idx, now, () => newId("t", new Date()));
-    if (r.id) await commit(finishTodo(r.wl, r.id, today(), now), "끝냈습니다. 일지에 넣을지는 「오늘」의 확인할 줄에서 고르세요.");
+    if (r.id) await finishWith(r.wl, r.id, now);
   }
   /** 적기 창의 「보고에 쓸 내용 더 적기」 안 3탭(사용 편의성 5단계, 코덱스 05): 공용 작은 탭(secTabs)으로 한 번에 한 단계만. 열 때마다 첫 탭부터. */
   function formTabs(R: HTMLElement) {

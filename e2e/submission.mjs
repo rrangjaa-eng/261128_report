@@ -57,6 +57,12 @@ try {
   await week.emulateMedia({ media: "print" });
   assert.equal(await ask(week).isVisible(), false);
   await week.emulateMedia({ media: "screen" });
+  // 확정을 바로 되돌리면 제출본이 남지 않고 다시 확정할 수 있다(문제 분석 7-5).
+  await submit(week);
+  await week.locator("#toast button", { hasText: "되돌리기" }).click();
+  await week.locator("#report-confirm", { hasText: "제출 확정" }).waitFor();
+  assert.deepEqual(await counts(week), [0, 0]);
+  await ask(week).waitFor();
   await submit(week);
   assert.equal(await ask(week).count(), 0);
   // 확정한 뒤 다시 인쇄해도 알리지 않고, 「확정 완료」 표시도 풀리지 않는다.
