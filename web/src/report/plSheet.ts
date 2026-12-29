@@ -1,7 +1,7 @@
 // 손익·세금 「월별 손익」(사용자 승인 2026-12-25 「메뉴마다 표 한 장」): 대표 월간 보고에 들어가는 달의 손익을 매출에서 당기순이익까지 표 한 장으로.
 // 칸 = 보고 달 · 지난달 · 올해 지금까지 · 연말 예상 · 작년 · (재작년 장부가 있으면) 재작년 · 확인할 것과 달라진 까닭. 줄을 누르면 그 줄의 내역이 바로 아래.
 // 새 셈·새 판단 없음: 보고 달과 지난달은 월간 보고 모델(rep), 지금까지는 본인 모델(now)의 장부 누계, 세금과 연말 예상은 결산 모델, 확인할 것은 monthCheck(현황 확인표).
-// 펼침의 줄 id(r-…)와 값은 모두 now 의 것이다: 주간·연간·경영관리 보고의 링크(#own/<항목>)가 그 숫자를 가리킨다(docs.ts unlinkOtherMonth).
+// 펼침의 줄 id(r-…)와 값은 모두 now 의 것이다: 주간·연간·경영관리 보고의 링크(#own/<항목>)가 그 숫자를 가리킨다(docs.ts linkToOwn).
 import { howTable, howRows, say, askWhy } from "../calc/how";
 import { mdSlash } from "../calc/util";
 import type { InvoiceRow, PLMonth, PrevYear, ReportModel, Won } from "./model";

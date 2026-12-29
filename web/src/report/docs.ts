@@ -645,14 +645,17 @@ function inOutAnnex(m: ReportModel) {
     ...(lm.deposit ? [`<tr><th colspan="2">정기예금 ${lm.deposit > 0 ? "예치" : "해지"}(위 합계에 없음)</th>${n(eok(Math.abs(lm.deposit)))}</tr>`] : [])]);
 }
 
-/** 월간 보고(그달 모델)의 숫자 링크 중, 본인 확인표(이번 달 모델)와 달이 달라 다른 숫자로 가는 것은 링크를 뗀다.
- *  예: 11/30 기준 월간은 11월 들고 남, 본인 확인표는 10월 들고 남 → in0 이 다른 거래처를 가리킴. */
-export function unlinkOtherMonth(html: string, mm: ReportModel, own: ReportModel): string {
+/** 보고서(그 보고의 모델 mm)의 숫자 링크를 근거 화면(본인 확인표, 모델 own)에 맞춘다. 모든 보고서가 이 한 규칙을 거친다.
+ *  ① 달이 달라 다른 숫자로 가는 것은 뗀다. 예: 11/30 기준 월간은 11월 입출금, 본인 확인표는 10월 입출금 → in0 이 다른 거래처를 가리킴.
+ *  ② 올해 표에 없는 프로젝트는 작년·재작년 표의 줄로 잇는다(1월에 보는 12월 보고).
+ *  ③ 근거 화면에 그 줄이 없으면 뗀다(누르면 까닭 없이 할 일 화면이 열리던 것). has: 근거 화면에 그 항목이 있는지. */
+export function linkToOwn(html: string, mm: ReportModel, own: ReportModel, has: (ref: string) => boolean): string {
   const salesOff = mm.monthSales.month !== own.monthSales.month || mm.profit.month.label !== own.profit.month.label;
   const flowOff = mm.lastMonth.month !== own.lastMonth.month;
   const off = (r: string) => (salesOff && /^(sales|profit-|o-dept|team-)/.test(r)) || (flowOff && /^(inout$|in-|out-)/.test(r));
-  if (!salesOff && !flowOff) return html;
-  return html.replace(/<a class="ref" href="#own\/([^"]*)">([\s\S]*?)<\/a>/g, (a, r: string, inner: string) => (off(r) ? inner : a));
+  const seen = new Map<string, string | null>();
+  const to = (r: string) => { if (!seen.has(r)) seen.set(r, off(r) ? null : [r, ...(r.startsWith("proj-") ? [r.replace("proj-", "projp-"), r.replace("proj-", "projp2-")] : [])].find(has) ?? null); return seen.get(r)!; };
+  return html.replace(/<a class="ref" href="#own\/([^"]*)">([\s\S]*?)<\/a>/g, (a, r: string, inner: string) => { const t = to(r); return t === null ? inner : t === r ? a : `<a class="ref" href="#own/${t}">${inner}</a>`; });
 }
 
 // ───────── 올해 전망(제안서 2차 3장, 사용자 카드 2026-12-11 「B 맨 앞 그림」): 월간·연간 「연말 전망」 항목 ─────────

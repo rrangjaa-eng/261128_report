@@ -18,7 +18,7 @@ import { statementRows } from "../calc/statement";
 import { normalizeJournal } from "../calc/journal";
 import { renderOwn } from "./views";
 import { plRows, renderPl } from "./plSheet";
-import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
+import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, linkToOwn } from "./docs";
 import { checkBody } from "./checkSheet";
 import { chkRef, collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
@@ -360,14 +360,15 @@ const pages: Record<string, string> = {};
 const tryR = (k: string, f: () => string) => { try { pages[k] = f(); } catch (e) { pages[k] = "THROW " + String((e as Error).message); } };
 for (const part of ["cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part, undefined, renderPl(mm ?? m, m, closing)));   // 손익은 사이트처럼 월간 보고 모델 + 결산
 tryR("본인-check", () => pages["본인-check"]! + m.checks.map((c) => checkBody(m, chkRef(c.title))).join(""));   // 건별 표는 화면에서 펼칠 때 만든다
-tryR("대표 주간", () => (renderCeoWeek as any)(m, st));
-if (mm) tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
-tryR("대표 연간", () => (renderCeoYear as any)(m, st));
-for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
+const ownIds = new Set([...Object.entries(pages)].filter(([k]) => k.startsWith("본인-")).flatMap(([, h]) => [...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1])));
+const linked = (h: string, x: ReportModel) => linkToOwn(h, x, m, (r) => ownIds.has(r));   // 사이트처럼(reportPage.ts)
+tryR("대표 주간", () => linked((renderCeoWeek as any)(m, st), m));
+if (mm) tryR("대표 월간", () => linked((renderCeoMonth as any)(mm, st), mm!));
+tryR("대표 연간", () => linked((renderCeoYear as any)(m, st), m));
+for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => linked((renderTeam as any)(mm, tm.id), mm!));
 const vals = closingValues(closing, closingAns);   // 사이트처럼 서류의 「쓴 값」과 「정한 값」 표까지 그린다
 for (const [part] of PARTS) tryR("결산-" + part, () => renderClosing(closing, { part, values: vals }));
 if (opts.pagesOut) Object.assign(opts.pagesOut, pages);
-const ownIds = new Set([...Object.entries(pages)].filter(([k]) => k.startsWith("본인-")).flatMap(([, h]) => [...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1])));
 for (const [k, h] of Object.entries(pages)) {
   const text = h.replace(/<[^>]+>/g, " ");
   const badWords = ["NaN", "undefined", "Infinity", "THROW", "null", "[object"].filter((w) => text.includes(w));

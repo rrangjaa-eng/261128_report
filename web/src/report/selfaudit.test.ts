@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { auditAll, evidenceOffScreen } from "./selfaudit";
 import { buildOwn } from "./fromCalc";
-import { renderCeoMonth, unlinkOtherMonth } from "./docs";
+import { linkToOwn, renderCeoMonth } from "./docs";
 import type { Captures } from "../localstore";
 
 const at = "2026-11-30T00:00:00Z";
@@ -48,12 +48,25 @@ describe("표 × 규칙 전수 점검", () => {
     const own = buildOwn(caps, "20261130", { minCash: null })!.model;
     const mm = buildOwn(caps, "20261130", { minCash: null, focus: "month" })!.model;
     expect(mm.lastMonth.month).not.toBe(own.lastMonth.month);
-    const raw = renderCeoMonth(mm, { added: new Set() } as never);
+    const raw = renderCeoMonth(mm, { added: new Set() } as never), all = () => true;
     expect(raw).toMatch(/href="#own\/(in|out)-/);
-    const h = unlinkOtherMonth(raw, mm, own);
+    const h = linkToOwn(raw, mm, own, all);
     expect(h).not.toMatch(/href="#own\/(in-|out-|inout")/);
     expect(h).toMatch(/href="#own\/sales"/); // 11/30 은 두 모델 모두 11월 매출이라 그대로 둔다
-    expect(unlinkOtherMonth(raw, mm, mm)).toBe(raw);
+    expect(linkToOwn(raw, mm, mm, all)).toBe(raw);
+  });
+  it.each([2026, 2028])("%i년 12월 보고를 새해 1월에 봐도 숫자 링크는 근거 화면에 있는 줄로만 간다(작년 프로젝트는 작년 표로)", (y) => {
+    const dec = JSON.parse(JSON.stringify(caps).replace(/"nm_project":"\[P1\]/g, `"nm_project":"[W1][P1]`).replace(/2026-12/g, `${y + 1}-01`).replace(/202612/g, `${y + 1}01`).replace(/2026-11/g, `${y}-12`).replace(/202611/g, `${y}12`)) as Record<string, { parts: Record<string, { at: string; rows: unknown[] }> }>;
+    // P2: 인트라넷 목록에 없이 작년 장부에만 있는 프로젝트
+    dec.wehago_journal!.parts.a!.rows.push(j(`${y}1212`, "3", "5", "10800", "외상매출금", 70, 0, "1", "A", "[W1][P2] 장부만"), j(`${y}1212`, "3", "6", "40100", "용역매출", 0, 70, "1", "A", "[W1][P2] 장부만"));
+    const jan = { ...dec, wehago_journal_prev: dec.wehago_journal, wehago_journal: { label: "분개장", parts: { a: { at: `${y + 1}-01-06T00:00:00Z`, rows: [j(`${y + 1}0105`, "1", "9", "81100", "복리후생비", 10, 0), j(`${y + 1}0105`, "1", "10", "10300", "보통예금", 0, 10)] } } } } as unknown as Captures;
+    const pages: Record<string, string> = {}, r = auditAll(jan, `${y + 1}0106`, { pagesOut: pages })!;
+    const links = r.filter((x) => x.rule.startsWith("숫자 링크"));
+    expect(links.some((x) => x.table.includes("팀-"))).toBe(true);
+    expect(links.filter((x) => x.status !== "통과")).toEqual([]);
+    const team = Object.entries(pages).filter(([k]) => k.startsWith("팀-")).map(([, h]) => h).join("");
+    expect(team).toContain('href="#own/projp-P2"');
+    expect(team).not.toContain('href="#own/proj-P2"');
   });
   it("결산 화면은 저장된 결산 답을 넣어 만든다(2026-12-07 제안서 22번)", () => {
     const a: Record<string, string> = {}, b: Record<string, string> = {};
