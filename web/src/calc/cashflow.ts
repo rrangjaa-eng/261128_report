@@ -79,6 +79,8 @@ export interface PlanItem extends CashEvent {
   itemCode: string; itemName: string; tradeCode: string; tradeName: string; remark: string;
   /** 위하고가 비고에 자동으로 적는 원 전표 열쇠 "거래처코드-YYYYMMDDNN"(없으면 null). 줄 번호와 달리 다시 받아도 같다. */
   ref?: string | null;
+  /** 일부만 받아 남은 미수까지 줄인 입금 줄의 원래 금액(inflow.ts openPlan). 줄이지 않았으면 없음. */
+  billed?: number;
 }
 
 /** 자금계획에 이미 잡힌 지급: 그 달(YYYYMM), 그 거래처코드(앞 0 뗀 것)들의 지급 줄. 매달 되풀이되는 예상(차입금 분할 상환·고정 지출)을 겹쳐 넣지 않게 하는 판정 한 곳. */

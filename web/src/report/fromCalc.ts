@@ -264,7 +264,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   // 장부가 자금계획보다 나중에 받은 것이면 그 사이 끝난 줄을 뺀다(inflow.ts openPlan). 지난 보고는 앞날 숫자를 내지 않아 그대로.
   // 끝난 줄 판정은 받은 계획 전체로 한 번만 하고 앞날 줄·지난 입금·지난 지급이 함께 쓴다(다시 판정하면 한 지급을 두 번 씀).
   yield;
-  const planAll = planItems(c), planSettle = reuse("planSettle", () => planSettlement(planAll.items, book, asOf)), planDone = planSettle.done, plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book, planDone) };
+  const planAll = planItems(c), planSettle = reuse("planSettle", () => planSettlement(planAll.items, book, asOf)), planDone = planSettle.done, plan = past ? planAll : { ...planAll, items: openPlan(planAll.items, asOf, book, planSettle) };
   const dayGap = past ? null : receivedGap(inp.bookDay, inp.planDay);
   if (dayGap) missing.push(dayGap);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");

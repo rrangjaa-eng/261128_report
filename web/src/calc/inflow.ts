@@ -44,12 +44,13 @@ export interface Book { lines: JournalLine[]; openingRows: RawRow[] | null; prev
 const planBehind = (b: Book): string | null => (b.bookDay && b.planDay && b.planDay < b.bookDay ? b.planDay : null);
 
 export const settledPlanIds = (plan: PlanItem[], book: Book, asOf: string): Set<string> => planSettlement(plan, book, asOf).done;
-/** done = 끝난 줄, judged = 판정할 수 있었던 줄. judged 에 없는 줄은 「안 끝남」이 아니라 「모름」이다. */
-export interface PlanSettlement { done: Set<string>; judged: Set<string> }
+/** done = 끝난 줄, judged = 판정할 수 있었던 줄. judged 에 없는 줄은 「안 끝남」이 아니라 「모름」이다.
+ *  left = 일부만 받은 입금 줄에 남은 금액(그 거래처 미수가 그만큼만 남음). 지급은 줄이지 않는다(나갈 금액을 작게 보이지 않게). */
+export interface PlanSettlement { done: Set<string>; judged: Set<string>; left: Map<string, number> }
 export function planSettlement(plan: PlanItem[], book: Book, asOf: string): PlanSettlement {
   const { lines, openingRows, prevLines } = book;
-  const done = new Set<string>(), judged = new Set<string>();
-  if (!openingRows) return { done, judged };
+  const done = new Set<string>(), judged = new Set<string>(), partly = new Map<string, number>();
+  if (!openingRows) return { done, judged, left: partly };
   const pay = payables(lines, openingRows, asOf);
   const bal = {
     out: new Map(pay.trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
@@ -110,22 +111,25 @@ export function planSettlement(plan: PlanItem[], book: Book, asOf: string): Plan
     for (const p of byDate.reverse()) {
       if (done.has(p.id)) continue;
       if (left + 1e-6 >= p.amount) { left -= p.amount; continue; }
+      if (dir === "in" && left > 0.5) { partly.set(p.id, left); left = 0; continue; }
       // 앞날 줄은 확실할 때만 끝난 것으로 본다. 일부만 냈거나 애매하면 남긴다(나갈 금액을 작게 보이지 않게).
       if (p.date > asOf && left > 0) continue;
       done.add(p.id);
     }
   }
-  return { done, judged };
+  return { done, judged, left: partly };
 }
 
 /**
- * 앞날 예상에 쓸 자금계획 줄: 자금계획을 장부보다 먼저 받았으면 그 사이 장부에서 끝난 앞날 줄(예정일이 기준일 뒤)을 뺀다.
+ * 앞날 예상에 쓸 자금계획 줄. 입금은 그 거래처에 남은 미수까지만 센다: 다 받은 앞날 줄은 빼고 일부만 받은 줄은 남은 금액으로 줄인다(4-3, 2026-12-29).
+ * 지급은 자금계획을 장부보다 먼저 받았을 때만 그 사이 장부에서 끝난 앞날 줄(예정일이 기준일 뒤)을 뺀다.
  * 위하고 자금계획은 끝난 줄이 목록에서 없어지므로 나중에 받은 계획이면 볼 것이 없다. 지난 줄은 latePlanOutflows·expectedInflows 가 같은 판정으로 뺀다.
- * done: 받은 계획 전체로 한 번 판정한 끝난 줄(settledPlanIds). 걸러 낸 목록으로 다시 판정하면 한 지급을 두 번 쓰게 되므로 뒤 계산도 이 판정을 함께 쓴다.
+ * s: 받은 계획 전체로 한 번 판정한 것(planSettlement). 걸러 낸 목록으로 다시 판정하면 한 지급을 두 번 쓰게 되므로 뒤 계산도 이 판정을 함께 쓴다.
  */
-export function openPlan(plan: PlanItem[], asOf: string, book: Book, done: Set<string> = settledPlanIds(plan, book, asOf)): PlanItem[] {
-  if (!planBehind(book)) return plan;
-  return plan.filter((p) => p.date <= asOf || !done.has(p.id));
+export function openPlan(plan: PlanItem[], asOf: string, book: Book, s: PlanSettlement = planSettlement(plan, book, asOf)): PlanItem[] {
+  const behind = !!planBehind(book);
+  return plan.filter((p) => p.date <= asOf || !s.done.has(p.id) || (p.direction === "out" && !behind))
+    .map((p) => { const left = s.left.get(p.id); return left == null ? p : { ...p, amount: left, billed: p.amount }; });
 }
 /** 장부와 자금계획을 받은 날이 다르면 알릴 한 줄. 같거나 모르면 null. */
 export function receivedGap(bookDay: string | null, planDay: string | null): string | null {
@@ -193,7 +197,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
   // 장부에서 이미 들어온 것으로 확인되는 지난 입금은 다시 세지 않는다(done = 받은 계획 전체로 한 번 판정한 끝난 줄).
   for (const { p } of planIn) if (p.date <= asOf && !inp.done?.has(p.id)) {
     events.push({ id: `late:${p.id}`, date: fri, direction: "in", amount: p.amount, source: "plan", label: `${p.label} (예정일 지남)`, client: p.tradeName || p.itemName, lateFrom: p.date, cat: "예정일 지난 자금계획",
-      how: howRows(["금액", p.amount, "자금계획 그대로"], ["넣은 까닭", `입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 들어온 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]) });
+      how: howRows(["금액", p.amount, p.billed ? `자금계획 ${p.billed.toLocaleString("ko-KR")}원 가운데 아직 안 들어온 미수` : "자금계획 그대로"], ["넣은 까닭", `입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있음`], ["장부 확인", "이미 들어온 것으로 확인되지 않음"], ["날짜", "이번 주 금요일"]) });
   }
 
   type Open = { t: Receivables["trades"][number]; key: string; id: string; date: string; amount: number };
