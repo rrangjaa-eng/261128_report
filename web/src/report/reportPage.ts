@@ -46,7 +46,9 @@ const HIST = "reportHistory";
 type WeekSnap = NonNullable<ReportModel["lastWeek"]> & { payDate: string; asOf?: string; fc?: Record<string, number>; plan?: PlanFlow[];
   /** 지난 지급 주를 뒤에 모은 자료로 다시 센 것(그날 한 예상이 아님 → 예상 채점에 쓰지 않음). */ rebuilt?: true };
 type MonthSnap = NonNullable<ReportModel["prevMonth"]>;
-export interface History { weeks: Record<string, WeekSnap>; months: Record<string, MonthSnap> }
+/** of: 이 숫자를 남긴 확정 문서의 보관 시각. 되돌린 확정의 숫자를 다른 기기와 합칠 때 가려 뺀다(server/submissions.mjs). 이 표시가 생기기 전 숫자에는 없다. */
+type Kept<T> = T & { of?: string };
+export interface History { weeks: Record<string, Kept<WeekSnap>>; months: Record<string, Kept<MonthSnap>> }
 
 // ── 지난 보고 보기(사용자 2026-12-01: 지난 달·지난 주 보고를 볼 수 있어야) ──
 // 제출본: 확정할 때 대표에게 낸 문서를 그대로 남긴다(주간·월간·연간). 주간의 앞날 4주처럼 그때 자금계획으로만 낼 수 있는 숫자는 이것으로만 다시 본다.
@@ -718,8 +720,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       const h = values.get(HIST) as History | undefined;
       was = { weeks: {...h?.weeks}, months: {...h?.months} };
       nextHist = { weeks: {...h?.weeks}, months: {...h?.months} };
-      if (w) nextHist.weeks[w.payDate] = w;
-      if (month) nextHist.months[month.month] = month;
+      if (w) nextHist.weeks[w.payDate] = { ...w, of: doc.at };
+      if (month) nextHist.months[month.month] = { ...month, of: doc.at };
       nextArch = addArchive((values.get(ARCH) ?? {}) as Archive, r.screen, key, doc);
       return new Map<string,unknown>([[HIST,nextHist],[ARCH,nextArch]]);
     });

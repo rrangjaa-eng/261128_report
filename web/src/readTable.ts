@@ -39,10 +39,10 @@ function kindOf(tr: Element): Kind {
   for (const k of ["h", "d", "t", "f"] as const) if (tr.classList.contains(`fs-${k}`)) return k;
   return tr.matches(".sum, .ft-gh") ? "t" : tr.classList.contains("kid") ? "d" : "";
 }
-/** skip = 옮기지 않는 칸. list = 자금·프로젝트처럼 줄이 목록인 표: 이름 옆 작은 글(코드·건수)도 옮기고, 묶음 줄의 합친 칸은 펴서 넣는다(아니면 칸 수가 다른 줄은 화면에서만 보는 것이라 뺀다). 찾기로 거른 줄(ft-off)과 펼친 내역(xr)은 빼고, 접어 둔 묶음과 휴대폰에서 아직 안 편 줄은 넣는다. */
+/** skip = 옮기지 않는 칸. list = 자금·프로젝트처럼 줄이 목록인 표: 이름 옆 작은 글(코드·건수)도 옮기고, 묶음 줄의 합친 칸은 펴서 넣는다(아니면 칸 수가 다른 줄은 화면에서만 보는 것이라 뺀다). 찾기로 거른 줄(ft-off)과 펼친 내역(xr)은 빼고, 접어 둔 묶음(「정한 값」은 data-in)과 휴대폰에서 아직 안 편 줄은 넣는다. */
 export function readTable(table: HTMLTableElement, title: string, unit: boolean, skip: string, list = false): PaperTable {
   const heads = Array.from(table.tHead?.rows[0]?.cells ?? []), keep = heads.map((h, i) => (i > 0 && !(skip && h.matches(skip)) ? i : 0)).filter(Boolean);
-  const rows = [...Array.from(table.tBodies).filter((b) => !b.matches(".no-print, [hidden]")), ...(table.tFoot ? [table.tFoot] : [])].flatMap((b) => Array.from(b.rows)).filter((r) => !r.matches(".xr, .ft-off") && !r.hidden && (list || r.cells.length === heads.length));
+  const rows = [...Array.from(table.tBodies).filter((b) => !b.matches(".no-print, [hidden]")), ...(table.tFoot ? [table.tFoot] : [])].flatMap((b) => Array.from(b.rows)).filter((r) => !r.matches(".xr, .ft-off, .no-print") && (!r.hidden || r.matches("[data-in]")) && (list || r.cells.length === heads.length));
   const cells = (r: HTMLTableRowElement) => (list ? spread(Array.from(r.cells, (c) => ({ text: listText(c), span: c.colSpan })), heads.length) : Array.from(r.cells, textOf));
   return {
     title, unit, blank: list, first: heads[0] ? nameOf(heads[0]) : "",
@@ -56,14 +56,15 @@ const shown = (box: ParentNode, q: string) => Array.from(box.querySelectorAll<HT
 function sheetOf(box: HTMLElement, name: string, est: boolean, read: (t: HTMLTableElement) => PaperTable): PaperDoc | null {
   const table = (shown(box, "table.csh, table.vl") as HTMLTableElement[]).find((t) => !t.matches(".csh-l"));
   if (!table) return null;
-  const dept = shown(box, 'select[data-k="dept"]')[0] as HTMLSelectElement | undefined, find = shown(box, ".ft-find input")[0] as HTMLInputElement | undefined;
+  const dept = shown(box, 'select[data-k="dept"]')[0] as HTMLSelectElement | undefined, find = shown(box, ".ft-find input, [data-values-find]")[0] as HTMLInputElement | undefined;
   const by = [...shown(box, ".ft-chip[data-ftk][aria-pressed='true']:not([data-ftk='all'])"), ...shown(box, ".ft-chip[data-ftg][aria-pressed='true']:not([data-ftg=''])")].map((b) => (b.firstChild?.textContent ?? "").trim());
-  const notes = [textOf(shown(box, ".cs-t h2")[0]), dept && dept.value !== "*" ? `${textOf(dept.selectedOptions[0])}만` : "", by.join(", "), find?.value.trim() ? `「${find.value.trim()}」으로 찾은 줄만` : ""].filter(Boolean);
+  const year = table.matches(".vl") ? box.closest<HTMLElement>("[data-year]")?.dataset.year : "";   // 결산할 해는 기준일의 해와 다를 수 있다
+  const notes = [year ? `${year}년 결산` : "", textOf(shown(box, ".cs-t h2")[0]), dept && dept.value !== "*" ? `${textOf(dept.selectedOptions[0])}만` : "", by.join(", "), find?.value.trim() ? `「${find.value.trim()}」으로 찾은 줄만` : ""].filter(Boolean);
   return { name, est, note: notes.join(", "), tables: [read(table)] };
 }
 /** 손익·비용표·경영 살핌: 확인할 것은 화면에만(경영 살핌은 까닭이 표의 뜻이라 함께). */
 export const readSheet = (box: HTMLElement, name: string, est: boolean, why: boolean): PaperDoc | null => sheetOf(box, name, est, (t) => readTable(t, name, !why, why ? "" : ".wy"));
-const inWon = (t: HTMLTableElement) => !t.matches(".csh-watch, .csh-wn, .csh-up, .csh-doc, .vl") && Array.from(t.querySelectorAll("tbody td.n")).some((c) => Number.isInteger(parseAmount(textOf(c).replace(/^[−+-]/, ""))));
+const inWon = (t: HTMLTableElement) => !t.matches(".csh-watch, .csh-wn, .csh-up, .csh-doc, .vl") && Array.from(t.tBodies).flatMap((b) => Array.from(b.rows)).filter((r) => !r.matches(".xr")).flatMap((r) => Array.from(r.cells)).filter((c) => c.matches(".n")).some((c) => Number.isInteger(parseAmount(textOf(c).replace(/^[−+-]/, ""))));
 /** 자금·프로젝트·자료·할 일: 처리 단추 칸만 빼고 확인할 것까지. 금액이 든 숫자 칸이 있을 때만 「단위: 원」(줄 수·건수뿐인 표와, 줄마다 단위가 다른 경영 살핌은 적지 않는다). */
 export const readList = (box: HTMLElement, name: string): PaperDoc | null => sheetOf(box, name, false, (t) => readTable(t, name, inWon(t), ".act", true));
 /** 지금 보이는 화면의 표 한 장. 없으면 null. */

@@ -218,7 +218,7 @@ function* pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext0: 
   //   작년 세금이 장부에 확정됐으면 확정 세액에서 센다(사용자 카드 2026-12-29 「확정 금액으로」).
   const pyLines = prior ? normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines : [];
   const settled = prior ? settledTax(py, pyLines, ownLines, taxLimit) : null;
-  const g0 = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`), g = g0 && settledInterim(py, g0, settled, pyLines, prior!.yearEnd.nong ?? 0);
+  const g0 = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`), g = prior ? settledInterim(py, g0, settled, pyLines, prior.yearEnd.nong ?? 0) : null;
   const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: [...(g.how ?? []), ["근거", settled ? "장부에 확정된 작년 세금" : "작년 연말 예상", `올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없음`]] } } : ext2;
   // 작년을 보일 때도 올해 결산을 한 번 만들어 둔다(대표 보고 「올해 전망」·법인세 예상 기록은 올해 것, buildClosing outlooks·thisYearEst).
   const ownNow = wantPrior ? yield* buildClosingYear(c, withoutYear(stored), today, extOwn) : null;

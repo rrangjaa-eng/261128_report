@@ -11,6 +11,14 @@ export function keepPlace(m: Readonly<Record<string, number>>, id: string, y: nu
 }
 export const reached = (b: { scrollHeight: number; clientHeight: number }, y: number): boolean => b.scrollHeight - b.clientHeight >= y - 1;
 
+/** 사용자가 직접 움직인 것인가. 새로고침·뒤로 가기 단축키(F5, Ctrl+R, Alt+←)와 누르고만 있는 키는 아니다: 가려던 자리를 지우면 그 자리를 잃는다. */
+export function movesOn(e: Event): boolean {
+  if (e.type !== "keydown") return true;
+  const k = e as KeyboardEvent;
+  if (/^(F\d+|Control|Alt|Meta|Shift)$/.test(k.key) || k.altKey) return false;
+  return !(k.ctrlKey || k.metaKey) || /^(Home|End|Arrow)/.test(k.key);
+}
+
 export interface Places {
   /** 지금 화면을 떠나기 전에(다른 화면을 그리기 전에). */
   leave(): void;
@@ -32,7 +40,7 @@ export function mountPlaces(boxOf: () => HTMLElement | null): Places {
   history.scrollRestoration = "manual";   // 브라우저가 따로 옮기면 두 자리가 다툰다
   const scrolls = (b: HTMLElement | null): b is HTMLElement => !!b && b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY);
   const stop = () => { clearInterval(timer); timer = aim = 0; };
-  for (const ev of ["wheel", "touchmove", "keydown", "pointerdown"]) addEventListener(ev, stop, { passive: true, capture: true });
+  for (const ev of ["wheel", "touchmove", "keydown", "pointerdown"]) addEventListener(ev, (e) => { if (movesOn(e)) stop(); }, { passive: true, capture: true });
   const now = () => { const b = boxOf(); return scrolls(b) ? b.scrollTop : scrollY; };
   const save = () => { if (cur) write(keepPlace(read(), cur, aim || now())); };
   addEventListener("pagehide", save);
@@ -52,7 +60,7 @@ export function mountPlaces(boxOf: () => HTMLElement | null): Places {
   return {
     now, go,
     seen: () => idOf() !== null,
-    leave: () => { stop(); save(); },
+    leave: () => { save(); stop(); },
     arrive() {
       const seen = idOf();
       cur = seen ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;

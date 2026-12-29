@@ -28,7 +28,7 @@ describe("받는 자료", () => {
   const others = (xs) => xs.filter((x) => /^intranet_.*_(next|prev)$/.test(x)), daily = bundleSteps("day").filter((x) => !others([x]).length);
   it("매일 받는 자료는 방금 받았어도 매시간 다시 받는다. 인트라넷 작년·내년 목록은 그날 받았으면 뺀다", () => {
     expect(autoSteps(got(now - 60e3), now)).toEqual(daily);
-    expect(others(bundleSteps("day"))).toHaveLength(4);
+    expect(others(bundleSteps("day"))).toHaveLength(3);   // 프로젝트 「내년」 목록은 매주 묶음
     expect(autoSteps(got(now - 24 * 3600e3), now)).toEqual(expect.arrayContaining(bundleSteps("day")));
   });
   it("매주·매달·해마다 받는 자료는 받을 때가 된 것만 더한다", () => {

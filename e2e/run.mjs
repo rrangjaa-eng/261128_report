@@ -442,14 +442,19 @@ async function withExtension(vp) {
       const r = await page.evaluate(() => {
         const box = [...document.querySelectorAll(".page:not([hidden]) .sheet-box")].find((b) => b.offsetParent), t = [...box.querySelectorAll("table.csh:not(.csh-l), table.vl")].find((x) => x.offsetParent);
         const rows = t ? [...t.tBodies].flatMap((b) => [...b.rows]).filter((x) => x.dataset.ftRow !== undefined && !x.matches(".ft-off")).length : 0;
+        // 「정한 값」은 접은 묶음의 줄까지 모두 들어가야 한다(재검토 2026-12-29: 접은 줄이 종이에서 빠졌다)
+        const vals = t?.matches(".vl") ? [...t.tBodies[0].rows].filter((x) => !x.matches(".no-print")).length : null;
         window.dispatchEvent(new Event("beforeprint"));
+        const info = document.querySelector("#print-sheet .paper-info")?.textContent ?? "";
         const ps = [...document.querySelectorAll("#print-sheet .paper-a4")], n = ps.reduce((s, p) => s + p.querySelectorAll("tbody tr").length, 0);
         const over = ps.map((p) => { const b = p.querySelector(".paper-body"); return Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth); }).filter((x) => x > 1);
         const arrow = ps.some((p) => /[▲▼]/.test([...p.querySelectorAll("thead th")].map((x) => x.textContent).join("")));
         window.dispatchEvent(new Event("afterprint"));
-        return { table: !!t, rows, sheets: ps.length, n, over, left: !!document.querySelector("#print-sheet"), arrow, xlsx: box.querySelectorAll("[data-sheet-xlsx]").length };
+        return { table: !!t, rows, vals, info, sheets: ps.length, n, over, left: !!document.querySelector("#print-sheet"), arrow, xlsx: box.querySelectorAll("[data-sheet-xlsx]").length };
       });
       if (r.table && (!r.sheets || r.n < r.rows)) problems.push(`${h}: 종이 ${r.sheets}장 ${r.n}줄(화면 ${r.rows}줄)`);
+      if (r.vals !== null && (r.n !== r.vals || !/\d{4}년 결산/.test(r.info))) problems.push(`${h}: 종이 ${r.n}줄(모두 ${r.vals}줄), 머리 「${r.info}」`);
+      if (/^#(money\/(cash|in)|data\/(sources|upload|docs)|closing)/.test(h) && r.table && r.info.includes("단위: 원") !== h.startsWith("#money")) problems.push(`${h}: 종이 머리의 단위가 틀림 「${r.info}」`);
       if (r.over.length) problems.push(`${h}: 종이를 ${r.over.join("·")}px 넘침`);
       if (r.arrow) problems.push(`${h}: 종이의 칸 이름에 정렬 화살표가 남음`);
       if (r.left) problems.push(`${h}: 인쇄 뒤 종이가 화면에 남음`);
@@ -463,6 +468,11 @@ async function withExtension(vp) {
       }
       if (!/^#(data\/(sources|upload|docs)|closing)/.test(h) && r.xlsx !== 1) problems.push(`${h}: 엑셀로 받기 단추 ${r.xlsx}개(기대 1개)`);
     }
+    // 「정한 값」에서 찾은 뒤: 찾은 줄만, 무엇으로 찾았는지와 함께
+    await page.fill("[data-values-find]", "주주"); await page.waitForTimeout(100);
+    const f = await page.evaluate(() => { const on = [...document.querySelectorAll("table.vl tbody tr")].filter((x) => !x.hidden).length; window.dispatchEvent(new Event("beforeprint")); const n = document.querySelectorAll("#print-sheet tbody tr").length, info = document.querySelector("#print-sheet .paper-info")?.textContent ?? ""; window.dispatchEvent(new Event("afterprint")); return { on, n, info }; });
+    if (!f.on || f.n !== f.on || !f.info.includes("「주주」")) problems.push(`정한 값에서 찾은 뒤 종이 ${f.n}줄(화면 ${f.on}줄), 머리 「${f.info}」`);
+    await page.fill("[data-values-find]", "");
     if (titles.size !== 12) problems.push(`탭 이름이 화면마다 다르지 않음: ${[...titles].join(" · ")}`);
     if (vp.name === "pc") {
       await closingGo("#money/in");

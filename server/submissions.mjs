@@ -31,19 +31,30 @@ const offOf = (a, b) => {
   for (const [at, when] of Object.entries(b ?? {})) if (!(out[at] >= when)) out[at] = when;
   return out;
 };
-/** 두 사본 가운데 이 확정을 되돌리기 전 문서가 있던 기간. 합친 뒤에도 문서가 없으면 그 비교용 숫자도 뺀다(숫자만 다른 기기에서 돌아온다). */
-const hadDocs = (sides, screen) => new Set(sides.flatMap((s) => Object.keys(s?.reportArchive?.[screen] ?? {})));
+const PAIRS = [["week","weeks"], ["month","months"]];
+/** 되돌린 확정의 비교용 숫자를 뺀다. 숫자에는 어느 확정의 것인지(of = 그 문서의 보관 시각)가 적혀 있다. 표시가 없는 옛 숫자는 어느 확정의 것인지 모르므로 둔다. */
+function dropNumbers(s, undone, archives) {
+  let history = s?.reportHistory;
+  for (const [screen, group] of PAIRS) for (const [key, snap] of Object.entries(history?.[group] ?? {})) {
+    if (!snap?.of || !Object.hasOwn(undone, snap.of)) continue;
+    if (archives.some((a) => { const d = a?.[screen]?.[key]; return d && [d, ...(d.previous ?? [])].some((x) => x.at === snap.of); })) continue;   // 백업에서 되살린 확정
+    const { [key]: _gone, ...left } = history[group];
+    history = { ...history, [group]: left };
+  }
+  return history === s?.reportHistory ? s : { ...s, reportHistory: history };
+}
 
 export function keepSubmissions(settings, other) {
   const undone = offOf(settings?.reportArchive?.off, other?.reportArchive?.off), some = Object.keys(undone).length > 0;
   const clean = (s) => (some && s?.reportArchive ? { ...s, reportArchive: dropUndone({ ...s.reportArchive, off: undone }) } : s);
-  const had = settings, sides = [settings, other];
+  const had = settings;
   settings = some ? clean({ ...settings, reportArchive: settings?.reportArchive ?? {} }) : settings;
   other = clean(other);
+  if (some) { const archives = [settings.reportArchive, other?.reportArchive]; settings = dropNumbers(settings, undone, archives); other = dropNumbers(other, undone, archives); }
   let archive = settings?.reportArchive;
   let history = settings?.reportHistory;
   let changed = false;
-  for (const [screen, group] of [["week","weeks"], ["month","months"], ["year"], ["team"]]) {
+  for (const [screen, group] of [...PAIRS, ["year"], ["team"]]) {
     for (const [key, doc] of Object.entries(other?.reportArchive?.[screen] ?? {})) {
       if (!doc || typeof doc.at !== "string" || typeof doc.html !== "string") continue;
       const local = archive?.[screen]?.[key];
@@ -68,16 +79,16 @@ export function keepSubmissions(settings, other) {
         changed = true;
       }
       const snap = group && other.reportHistory?.[group]?.[key];
-      if (snap && (newer || (doc.at === local?.at && doc.html === local?.html && !history?.[group]?.[key]))) {
+      if (snap && (newer || (snap.of === merged.at && history?.[group]?.[key]?.of !== merged.at) || (doc.at === local?.at && doc.html === local?.html && !history?.[group]?.[key]))) {
         history = { ...history, [group]: { ...history?.[group], [key]: snap } };
         changed = true;
       }
     }
   }
-  if (some) for (const [screen, group] of [["week","weeks"], ["month","months"]]) for (const key of hadDocs(sides, screen)) {
-    if (archive?.[screen]?.[key] || !history?.[group]?.[key]) continue;
-    const { [key]: _gone, ...left } = history[group];
-    history = { ...history, [group]: left };
+  // 되돌린 확정의 숫자를 뺀 자리에는 다른 쪽에 남은 앞 숫자를 넣는다(확정 문서 없이 숫자만 있던 예전 기간 포함).
+  if (some) for (const [, group] of PAIRS) for (const [key, snap] of Object.entries(other?.reportHistory?.[group] ?? {})) {
+    if (history?.[group]?.[key] || !had?.reportHistory?.[group]?.[key]) continue;
+    history = { ...history, [group]: { ...history?.[group], [key]: snap } };
     changed = true;
   }
   if (changed) return { ...settings, reportArchive: archive, ...(history ? { reportHistory: history } : {}) };

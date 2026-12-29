@@ -133,6 +133,15 @@ describe("장부의 실제 납부로 보는 법인세", () => {
     const p = corpTaxPaid(2029, [jl("20290402", "26100", 10, "X"), jl("20290430", "26100", 3, "Y")], [], null, "20290630");
     expect(p.map((x) => [x.kind, x.amount, x.byDate])).toEqual([["법인세", 10, true], ["법인지방소득세", 3, true]]);
   });
+  it("세무서를 모르고 법인세를 나눠 냈으면 기한 뒤에 낸 것도 같은 곳이면 법인세(분납)", () => {
+    const paid = (xs: ReturnType<typeof jl>[]) => corpTaxPaid(2027, xs, [], null, "20270531").map((x) => [x.kind, x.amount]);
+    const corp1 = jl("20270331", "26100", 10, "X"), corp2 = jl("20270430", "26100", 9, "X");
+    // 지방소득세를 4월에 / 3월에 법인세와 함께
+    expect(paid([corp1, corp2, jl("20270430", "26100", 2, "Y")])).toEqual([["법인세", 10], ["법인세", 9], ["법인지방소득세", 2]]);
+    expect(paid([corp1, jl("20270331", "26100", 2, "Y"), corp2])).toEqual([["법인세", 10], ["법인지방소득세", 2], ["법인세", 9]]);
+    // 지방소득세까지 나눠 냈어도
+    expect(paid([corp1, jl("20270331", "26100", 1, "Y"), corp2, jl("20270430", "26100", 1, "Y")])).toEqual([["법인세", 10], ["법인지방소득세", 1], ["법인세", 9], ["법인지방소득세", 1]]);
+  });
   it("오늘 뒤 날짜 전표는 아직 낸 것이 아님", () => {
     expect(corpTaxPaid(2027, [jl("20270320", "26100", 10, "")], [], null, "20270310")).toEqual([]);
     expect(corpTaxPaid(2027, [jl("20270610", "26100", 99, "")], [], null, "20270630")).toEqual([]);   // 6월부터는 작년 세금 납부가 아님
@@ -298,6 +307,10 @@ describe("장부에 확정된 작년 세금", () => {
     const book = settledTax(2026, [...interim, ...close], [], "20270320");
     expect(settledInterim(2026, row, book, [...interim, ...close], 500_000)).toMatchObject({ amount: 6_500_000, estimate: 20_000_000 });
     expect(settledInterim(2026, row, null, close, 0)).toBe(row);
+    // 예상으로는 최소 금액에 못 미쳐 줄이 없던 해도 확정 세액에서 센 금액이 최소를 넘으면 줄이 생긴다
+    expect(settledInterim(2026, undefined, book, [...interim, ...close], 500_000)).toMatchObject({ id: "tax:corp:interim:2027", amount: 6_500_000, estimate: 0, paid: false, date: "20270831", basis: "rough" });
+    expect(settledInterim(2026, undefined, { final: 300_000, local: 30_000, date: "20261231" }, [], 0)).toBeNull();
+    expect(settledInterim(2026, undefined, null, [], 0)).toBeNull();
   });
   it("한 곳으로만 적혀 법인세와 지방소득세를 가를 수 없으면 예상을 그대로 둔다", () => {
     expect(settledTax(2026, [...interim, ...close.slice(0, 3)], [], "20270320")).toBeNull();

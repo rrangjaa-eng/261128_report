@@ -166,6 +166,7 @@ describe("값 파일의 전과 후", () => {
 
 describe("화면", () => {
   const h = valuesTools() + valuesHtml(vs, {});
+  expect(h).toMatch(/<tr class="val no-print" data-in="shareholders"/);   // 「주주 더하기」 줄은 종이에 없다
   it("값마다 고치는 칸이 하나 있고, 많은 묶음은 접힌 한 줄로 시작한다", () => {
     for (const v of vs) expect(h.split(`data-v="${v.key}"`).length - 1, v.key).toBe(1);
     expect(h).toMatch(/<tr[^>]*data-v="founded"[^>]* hidden/);

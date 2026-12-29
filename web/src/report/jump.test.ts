@@ -19,5 +19,8 @@ describe("긴 보고의 항목 바로 가기(휴대폰·태블릿)", () => {
     expect([went, box.value]).toEqual(["나", "1"]);
     down();
     expect(box.value).toBe("");
+    // 키보드로 「항목 고르기」까지 올라가면 갈 곳이 없다(예전: 빈 이름을 찾다 오류)
+    const none = { querySelector: () => ({ querySelector: () => { throw new Error("빈 이름"); } }) };
+    expect(jumped(none as unknown as HTMLElement, { target: box } as unknown as Event)).toBe(true);
   });
 });

@@ -15,6 +15,7 @@ export function jumped(root: HTMLElement, e: Event): boolean {
   const s = e.target as HTMLSelectElement;
   if (!s.matches?.("[data-jump]")) return false;
   const doc = root.querySelector(".report-doc"), at = s.value;
+  if (!at) return true;   // 「항목 고르기」
   const to = /^\d+$/.test(at) ? doc?.querySelectorAll("h2")[+at] : doc?.querySelector(`#${CSS.escape(at)}`);
   s.addEventListener("pointerdown", () => { s.value = ""; }, { once: true });
   to?.scrollIntoView({ block: "start" });

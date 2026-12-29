@@ -76,8 +76,9 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[], checkOf: 
     if (inside) (opener?.isConnected ? opener : openerAt ? document.getElementById(openerAt)?.querySelector<HTMLElement>("button, a[href]") : null)?.focus({ preventScroll: true });
   }
   function reveal(t: string, html: string, mark?: Element | null, tabs?: SecDef[]) {
-    if (!drawer.classList.contains("open")) {
-      const on = document.activeElement;
+    // 서랍을 연 채 화면의 다른 줄을 눌렀으면 그 줄이 연 곳이다. 서랍 안에서 넘기거나 누른 것은 처음 연 곳 그대로.
+    const on = document.activeElement;
+    if (!drawer.classList.contains("open") || (!stepping && !drawer.contains(on))) {
       opener = on instanceof HTMLElement && on !== document.body ? on : mark?.querySelector<HTMLElement>("button, a[href]") ?? null;
       openerAt = opener?.closest("[id]")?.id ?? "";
     }

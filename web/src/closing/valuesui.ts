@@ -72,6 +72,13 @@ export function inTurn(): (job: () => Promise<void>) => Promise<void> {
   return (job) => (tail = tail.then(job, job));
 }
 
+/** 되돌릴 저장 값(답이 아닌 것, 예: 최소 보유현금). 지금 값이 내가 저장한 값과 같은 것만: 그사이 다른 창에서 다시 고친 값은 두어야 한다(revert 와 같은 규칙). */
+export async function storeBack(get: (k: string) => Promise<unknown>, saved: Record<string, unknown>, before: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(saved)) if (JSON.stringify((await get(k)) ?? null) === JSON.stringify(saved[k] ?? null)) out[k] = before[k];
+  return out;
+}
+
 // ───────── 움직임 ─────────
 
 export interface ValuesHost {
@@ -102,7 +109,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
     if (!box || !x) return;
     const find = q.trim() ? new Set(findValues(x.values, q).map((v) => v.key)) : null;
     const inFind = find ? new Set(x.values.filter((v) => find.has(v.key)).map((v) => v.set)) : null;
-    box.querySelectorAll<HTMLElement>("tr.val").forEach((tr) => { tr.hidden = find ? !find.has(tr.dataset.v ?? "") : tr.dataset.in !== undefined && !!box.querySelector(`tr[data-fold="${tr.dataset.in}"]`) && !open.has(tr.dataset.in); });
+    box.querySelectorAll<HTMLElement>("tr.val").forEach((tr) => { tr.classList.toggle("ft-off", !!find && !find.has(tr.dataset.v ?? "")); tr.hidden = find ? !find.has(tr.dataset.v ?? "") : tr.dataset.in !== undefined && !!box.querySelector(`tr[data-fold="${tr.dataset.in}"]`) && !open.has(tr.dataset.in); });
     box.querySelectorAll<HTMLElement>("tr[data-fold]").forEach((tr) => { const s = tr.dataset.fold as ValueSet; tr.hidden = !!inFind && !inFind.has(s); tr.querySelector("button")!.setAttribute("aria-expanded", String(!!find || open.has(s))); tr.classList.toggle("op", open.has(s)); });
     box.querySelectorAll<HTMLElement>("tr.gp").forEach((tr) => { let n = tr.nextElementSibling as HTMLElement | null, any = false; while (n && !n.matches("tr.gp")) { any ||= !n.hidden; n = n.nextElementSibling as HTMLElement | null; } tr.hidden = !!find && !any; });
     const none = box.querySelector<HTMLElement>("[data-values-none]");
@@ -147,7 +154,7 @@ export function wireValues(el: HTMLElement, host: ValuesHost) {
       const a = host.now();
       if (!ok || !a) return;
       toast(a.year === at.year ? words(b.model, a.model, a) : `${at.year}년 결산에 저장했습니다.`, keys.length || Object.keys(store).length
-        ? () => void inOrder(async () => { if (await write(at.year, (x) => revert(x, before, keys, saved), oldStore)) toast("되돌렸습니다."); }) : undefined);
+        ? () => void inOrder(async () => { if (await write(at.year, (x) => revert(x, before, keys, saved), await storeBack(host.getStore, store, oldStore))) toast("되돌렸습니다."); }) : undefined);
     }).then(() => ok);
   };
   type Field = HTMLInputElement | HTMLSelectElement;
