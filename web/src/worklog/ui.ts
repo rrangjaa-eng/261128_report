@@ -19,6 +19,8 @@ import { toast } from "../toast";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, justDeleted, reopenTodo, revive, syncNextTodos, todoList } from "./todos";
 import { candidates, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
+import { fillWorklog } from "./fill";
+import type { WorklogBackup } from "../backup/ui";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
 import { dayVouchersHtml, dayVouchersSheet } from "./voucherPart";
 import { printSheet } from "../closing/printsheet";
@@ -80,6 +82,8 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
   finishTodo(id: string): void; partTodo(id: string): void; continueFrom(entryId: string, idx: number): void; lateNexts(): ReturnType<typeof lateNexts>;
   /** 그 지급일의 대량이체 파일을 이미 만들었는지(사이트 기록). */
   madeTransfer(payDate: string): boolean;
+  /** 내려받는 백업에 담을 일지 읽기와, 백업의 일지로 없는 것만 채우기(backup/ui.ts). 서버의 일지를 읽지 못하면 null. */
+  backup: WorklogBackup;
   /** 읽어 온 업무일지(경영 살핌이 이 값을 그대로 셈). 아직 못 읽었거나 서버에서 못 읽었으면 null. */
   current(): Worklog | null;
   /** 보고서에 적을 작성·수신 이름(업무 보고와 대표 보고가 한 값). known 이 false 면 서버의 이름을 읽지 못해 지금 이름을 믿을 수 없다. */
@@ -1102,10 +1106,11 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });
+  /** 서버의 최신 일지를 다시 받는다. */
+  async function pull() { const r = await store.load(); wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.(); return r; }
   /** 못 읽었거나 못 보낸 것을 다시 한다(main.ts 가 연결이 돌아왔을 때 부름). 여전히 안 되면 화면을 다시 그리지 않는다. */
   async function again() {
-    const r = await store.load(), was = note;
-    wl = r.wl; loaded = r.read; everRead ||= r.read; opts.onWho?.();
+    const was = note, r = await pull();
     note = store.behind() ? r.note : r.note || "서버와 다시 이어졌습니다.";
     if (note !== was) { render(); opts.onChange?.(); }
   }
@@ -1117,6 +1122,16 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     store, ready, again, openDrawer: () => openDrawer(), closeDrawer,
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.shown, doneToday: L.done.filter((x) => x.doneOn === t).length }; },
     current: () => (loaded ? wl : null),
+    backup: {
+      async read() { await ready; await pull(); render(); return loaded ? wl : null; },
+      async fill(w) {
+        await ready; await pull();
+        if (!loaded) return null;
+        const f = fillWorklog(wl, w);
+        if (f.wl !== wl) await commit(f.wl, "백업에 있던 일지를 채웠습니다."); else render();
+        return { added: f.added, sent: !store.behind() };
+      },
+    },
     who,
     settleWho: async () => { await Promise.race([read, new Promise<void>((r) => { setTimeout(r, 5000); })]); return who(); },
     async editWho(done) { await this.settleWho(); whoDialog(done); },

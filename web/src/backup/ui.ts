@@ -13,9 +13,16 @@ import { restoredSources } from "../../../server/source-merge.mjs";
 import type { Fresh } from "../cloudFresh";
 import { restoredArchive } from "../../../server/submissions.mjs";
 import { isObj } from "../../../server/worklog.mjs";
+import { cnt } from "../calc/money";
+import { linesOf } from "../calc/how";
+import type { Worklog } from "../worklog/model";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 export type Ask = (msg: unknown) => Promise<Answer>;
+/** 업무일지와 주고받기(worklog/ui.ts backup). read·fill 이 null 이면 서버의 일지를 읽지 못한 것. */
+export interface WorklogBackup { read(): Promise<Worklog | null>; fill(w: Worklog): Promise<Filled | null> }
+/** added = 채운 일지·할 일·업무 보고 수, sent = 클라우드까지 저장했나. */
+export interface Filled { added: number; sent: boolean }
 type Store = Pick<ReturnType<typeof makeStore>, "loadUploads" | "loadAll" | "replaceAll">;
 
 /** 확장의 답에서 ok 가 아니면 오류 글을 꺼낸다. */
@@ -28,17 +35,20 @@ function extReply(r: Answer, what: string): Record<string, unknown> {
 
 /** 확장 자료 + 올린 자료로 백업을 만든다.
  *  확장에 닿지 못하면(설치 안 됨) 올린 자료만 담고 표시한다. 확장이 오류로 답하면 만들지 않는다. */
-export async function collectBackup(d: { ask: Ask; store: Store; backend?: Backend; now: Date; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown> }): Promise<Backup> {
+export async function collectBackup(d: { ask: Ask; store: Store; backend?: Backend; now: Date; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown>; worklog?: WorklogBackup }): Promise<Backup> {
   const r = await d.ask({ type: "getAll" });
   const extension = r.ok ? extReply(r, "자료 요청").captures : {};
   if (!goodCaptures(extension)) throw new Error("확장 자료를 온전히 받지 못했습니다");
   const data = d.backend ? await readBackupSnapshot(d.backend) : {
     uploads: await d.store.loadUploads(), reportEdits: d.reportEdits, checkFixes: d.checkFixes, settings: d.settings,
   };
-  return makeBackup({ ...data, extension, now: d.now, extensionSkipped: !r.ok });
+  const worklog = d.worklog && await d.worklog.read().catch((e) => { console.error("백업에 담을 업무일지를 읽지 못했습니다", e); return null; });
+  const b = makeBackup({ ...data, extension, now: d.now, extensionSkipped: !r.ok, worklog });
+  return d.worklog && !worklog ? { ...b, worklogSkipped: true } : b;
 }
 
-export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachable" };
+/** worklog: 채운 결과. null = 채우지 못함, 없음 = 백업에 업무일지가 없음. */
+export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachable"; worklog?: Filled | null };
 
 /** 올린 자료를 먼저 바꾸고(실패하면 아무것도 안 바뀜), 그다음 확장 자료를 바꾼다.
  *  확장이 거절하면 올린 자료를 원래대로 돌린다. 확장에 닿지 못하면 올린 자료만 되살린다.
@@ -71,7 +81,8 @@ async function restoreCaptures(b: Backup, d: Pick<RestoreDeps, "ask" | "store" |
 
 type RestoreDeps = { ask: Ask; store: Store; /** 이 PC 자료를 클라우드 최신본과 견주기(cloudFresh.ts). */ fresh?: (mine: { extension: Captures; uploads: Captures }) => Promise<Fresh>; backend?: Backend; now?: () => Date;
   edits?: { restore(v: unknown): Promise<void> }; fixes?: { restore(v: unknown): Promise<void> }; settings?: { restore(v: unknown): Promise<void> };
-  /** 다 되돌린 뒤 저장된 값을 들고 있는 화면이 다시 읽게 한다(이체 기록까지 쓴 맨 뒤에 한 번). */ reread?: () => Promise<unknown> };
+  /** 다 되돌린 뒤 저장된 값을 들고 있는 화면이 다시 읽게 한다(이체 기록까지 쓴 맨 뒤에 한 번). */ reread?: () => Promise<unknown>;
+  worklog?: WorklogBackup };
 
 export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreResult> {
   const at = (d.now?.() ?? new Date()).toISOString();
@@ -94,8 +105,16 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
     });
   }
   await d.reread?.();
-  return result;
+  if (!b.worklog || !d.worklog) return result;
+  // 업무일지는 서버에 있어 따로 채운다. 못 채워도 위에서 되돌린 것은 그대로다.
+  return { ...result, worklog: await d.worklog.fill(b.worklog).catch((e) => { console.error("백업의 업무일지를 채우지 못했습니다", e); return null; }) };
 }
+
+/** 업무일지를 채운 결과 글. */
+export const worklogText = (f: Filled | null | undefined): string => f === undefined ? "" : !f ? linesOf("업무일지는 채우지 못했습니다(서버의 일지를 읽지 못함).", "연결된 뒤 같은 파일로 다시 되돌리면 채웁니다.")
+  : !f.added ? "업무일지는 빠진 것이 없어 그대로 두었습니다." : linesOf(`업무일지에 없던 ${cnt(f.added)}건을 채웠습니다.`, !f.sent && "클라우드에는 아직 못 보냈습니다.", !f.sent && "연결되면 저절로 다시 보냅니다.");
+/** 백업을 받은 결과 글: 빠진 것이 있으면 함께 말한다. */
+export const savedText = (b: Backup): string => linesOf("백업 파일을 내려받았습니다.", b.extensionSkipped && "확장 프로그램이 없어 확장 자료는 빠졌습니다.", b.worklogSkipped && "업무일지를 읽지 못해 업무일지는 빠졌습니다.", b.worklogSkipped && "업무일지가 열리는지 보고 다시 받아 주세요.");
 
 /** 결과 글: 한 줄과 그 아래 목록(upload/ui.ts 가 보여 준다). */
 export type Say = (text: string, lines?: string[]) => void;
@@ -104,9 +123,9 @@ export type BackupDeps = Omit<RestoreDeps, "store" | "backend" | "fresh"> & { fr
 /** 백업 파일을 이 PC에 내려받는다. 받았으면 true. */
 export async function saveBackupFile(d: BackupDeps, say: Say): Promise<boolean> {
   try {
-    const now = new Date(), b = await collectBackup({ ask: d.ask, store: d.store, backend: d.backend, now });
+    const now = new Date(), b = await collectBackup({ ask: d.ask, store: d.store, backend: d.backend, now, worklog: d.worklog });
     downloadFile(backupFileName(now), JSON.stringify(b), "application/json");
-    say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 확장 자료는 빠졌습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
+    say(savedText(b), describeBackup(b));
     return true;
   } catch (e) { say(`백업하지 못했습니다: ${(e as Error).message}`); return false; }
 }
@@ -120,11 +139,11 @@ export async function restoreBackupFile(f: { text(): Promise<string> }, d: Backu
     say(`이 백업에 든 것(${made} 만듦):`, lines);
     if (!sure(`지금 자료를 이 백업(${made} 만듦)으로 바꿉니다.\n\n${lines.join("\n")}`)) { say("되돌리지 않았습니다."); return false; }
     const done = await restoreBackup(r.backup, d);
-    say({
+    say(linesOf({
       restored: "백업에서 되살렸습니다.",
-      notInBackup: "백업을 복원했습니다. 이 백업에 없는 확장 자료는 그대로 두었습니다.",
-      unreachable: "확장 자료 외의 백업 내용을 되살렸습니다. 확장 프로그램이 없어 확장 자료는 되살리지 못했습니다.",
-    }[done.extension], lines);
+      notInBackup: linesOf("백업을 복원했습니다.", "이 백업에 없는 확장 자료는 그대로 두었습니다."),
+      unreachable: linesOf("확장 자료 외의 백업 내용을 되살렸습니다.", "확장 프로그램이 없어 확장 자료는 되살리지 못했습니다."),
+    }[done.extension], worklogText(done.worklog)), lines);
     return true;
   } catch (e) { say(`되살리지 못했습니다: ${(e as Error).message}`); return false; }
 }

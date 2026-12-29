@@ -86,7 +86,7 @@ input, select, textarea { background-color: var(--paper); }
 .top-rt { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* 좁아지면 찾기 칸부터, 그다음 알림·자료 시각이 줄고(말줄임표), 「자료」와 「오래됨」·「읽기 전용」은 늘 보인다 */
 .newprob { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 700; color: var(--bad); white-space: nowrap; text-decoration: none; background: none; border: 1px solid var(--bad); border-radius: 12px; padding: 2px 10px; }
-@media (min-width: 861px) and (max-width: 1500px) { .top-rt > .newprob { flex: none; } .top-rt:has(> .newprob:not([hidden]) ~ .newprob:not([hidden])) .wide { display: none; } }   /* 알림 둘이 함께 뜨면 긴 말부터 줄인다 */
+@media (min-width: 1201px) and (max-width: 1500px) { .top-rt > .newprob { flex: none; } .top-rt:has(> .newprob:not([hidden]) ~ .newprob:not([hidden])) .wide { display: none; } }   /* 알림 둘이 함께 뜨면 긴 말부터 줄인다 */
 .newprob.ok { color: var(--muted); border-color: var(--rule); font-weight: 500; }
 .find { position: relative; flex: 0 1000 240px; min-width: 56px; }
 .find > input { width: 100%; height: 36px; border: 1px solid var(--rule); border-radius: 6px; padding: 0 30px 0 12px; background: var(--paper); font-size: 14px; }
@@ -207,15 +207,20 @@ dialog.changes { max-width: 560px; }
 .changes-list b { display: block; }
 .changes-list span { color: var(--muted); font-size: 14px; }
 @media (max-width: 1100px) { .menu a { padding: 0 9px; font-size: 15px; } .topbar kbd, .topbar .wide { display: none; } #to-data { flex: none; } }   /* 좁으면 자료 시각은 자료 화면에서 */
+/* 좁은 창과 휴대폰: 알림은 찾기 줄 아래 제 줄에. 둘이 함께 떠도 글이 잘리지 않고 「자료」를 화면 밖으로 밀지 않는다 */
+@media (max-width: 1200px) {
+  .topbar { height: auto; min-height: 52px; }
+  .top-rt { flex: 1; flex-wrap: wrap; justify-content: flex-end; padding: 8px 0; }
+  .top-rt:has(> .newprob:not([hidden]))::before { content: ""; order: 1; flex: 0 0 100%; }
+  .top-rt > .newprob { order: 2; }
+  .find { flex: 1 1 0; max-width: 240px; }
+}
+@media (min-width: 861px) and (max-width: 1200px) { .menu { align-self: flex-start; height: 52px; } }   /* 알림 줄이 생겨도 메뉴는 첫 줄에 */
 @media (max-width: 920px) { .menu a { padding: 0 7px; } }
 @media (max-width: 860px) {
   .topbar { position: relative; padding: 0 16px; }
-  .topbar { height: auto; min-height: 52px; }
-  .top-rt { flex: 1; flex-wrap: wrap; padding: 8px 0; }
-  .find { flex: 1 1 0; min-width: 48px; }
-  /* 알림은 찾기 줄 아래 제 줄에: 둘이 함께 떠도 글이 잘리지 않고 누르기 쉽게 */
-  .top-rt:has(> .newprob:not([hidden]))::before { content: ""; order: 1; flex: 0 0 100%; }
-  .top-rt > .newprob { order: 2; flex: 1 1 auto; min-height: 36px; padding: 2px 10px; display: flex; align-items: center; justify-content: center; }
+  .find { min-width: 48px; max-width: none; }
+  .top-rt > .newprob { flex: 1 1 auto; min-height: 36px; padding: 2px 10px; display: flex; align-items: center; justify-content: center; }
   .find { position: static; } .find-list { left: 16px; right: 16px; top: 46px; width: auto; }   /* 찾기 칸 앞에 알림이 있어도 화면 안에: 위 줄에 맞춘다 */
   /* 같은 메뉴 줄이 아래에 붙는다(엄지가 닿는 곳) */
   .menu { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; background: var(--head); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom, 0px); }

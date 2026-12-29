@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { collectBackup, restoreBackup, type Ask } from "./ui";
-import { describeBackup, makeBackup } from "./format";
+import { collectBackup, restoreBackup, savedText, worklogText, type Ask } from "./ui";
+import { describeBackup, makeBackup, readBackup } from "./format";
+import { emptyWorklog, type Worklog } from "../worklog/model";
 import { mergeSources } from "../../../server/source-merge.mjs";
 import { makeStore, memoryBackend } from "../localstore";
 
@@ -31,6 +32,39 @@ describe("백업 받기", () => {
   it("확장이 있는데 오류로 답하면 백업을 만들지 않는다", async () => {
     const ask: Ask = async () => ({ ok: true, value: { ok: false, error: "고장" } });
     await expect(collectBackup({ ask, store: makeStore(memoryBackend()), now })).rejects.toThrow("고장");
+  });
+});
+
+describe("백업의 업무일지(사용자 카드 2026-12-29)", () => {
+  const log = { ...emptyWorklog(), entries: [{ id: "a", date: "2026-12-01", text: "일지", qty: [], createdAt: "x", updatedAt: "x" }] } as unknown as Worklog;
+  const none: Ask = async () => ({ ok: false, error: "없음" });
+  const worklog = (w: Worklog | null, fill: (w: Worklog) => Promise<{ added: number; sent: boolean } | null> = async () => ({ added: 1, sent: true })) => ({ read: async () => w, fill: vi.fn(fill) });
+  it("서버에서 읽은 업무일지를 담고 건수를 보인다. 파일로 읽어도 그대로다", async () => {
+    const b = await collectBackup({ ask: none, store: makeStore(memoryBackend()), now, worklog: worklog(log) });
+    expect(b.worklog).toEqual(log);
+    expect(describeBackup(b).join()).toContain("업무일지 1건");
+    const r = readBackup(JSON.stringify(b)); expect(r.ok && r.backup.worklog).toEqual(log);
+    expect(readBackup(JSON.stringify({ ...b, worklog: { entries: 1 } }))).toEqual({ ok: false, error: "백업 파일 모양이 맞지 않습니다(업무일지)." });
+  });
+  it("서버의 일지를 못 읽으면 일지 없이 만들고 빠졌다고 말한다", async () => {
+    const d = { ask: none, store: makeStore(memoryBackend()), now, worklog: worklog(null) };
+    const b = await collectBackup(d);
+    expect([b.worklog, b.worklogSkipped]).toEqual([undefined, true]);
+    expect(savedText(b)).toContain("업무일지를 읽지 못해 업무일지는 빠졌습니다");
+  });
+  it("되돌리기는 다른 자료를 모두 되돌린 뒤 일지를 채운다. 일지를 못 채워도 나머지는 되돌린 것이다", async () => {
+    const order: string[] = [], base = { ask: none, store: makeStore(memoryBackend()), now: then, reread: async () => { order.push("reread"); } };
+    const b = makeBackup({ extension: {}, uploads: up, now, extensionSkipped: true, worklog: log });
+    const ok = worklog(log, async () => { order.push("fill"); return { added: 1, sent: true }; });
+    expect((await restoreBackup(b, { ...base, worklog: ok })).worklog).toEqual({ added: 1, sent: true });
+    expect(order).toEqual(["reread", "fill"]); expect(ok.fill).toHaveBeenCalledWith(log);
+    expect(worklogText({ added: 1, sent: true })).toBe("업무일지에 없던 1건을 채웠습니다.");
+    expect(worklogText({ added: 0, sent: true })).toBe("업무일지는 빠진 것이 없어 그대로 두었습니다.");
+    expect(worklogText({ added: 2, sent: false })).toContain("클라우드에는 아직 못 보냈습니다");
+    for (const bad of [worklog(null, async () => null), worklog(null, async () => { throw new Error("x"); })])
+      expect((await restoreBackup(b, { ...base, worklog: bad })).worklog).toBeNull();
+    expect(worklogText(null)).toContain("업무일지는 채우지 못했습니다");
+    expect((await restoreBackup(makeBackup({ extension: {}, uploads: up, now, extensionSkipped: true }), { ...base, worklog: ok })).worklog).toBeUndefined();
   });
 });
 
@@ -147,7 +181,6 @@ describe("백업에서 되살리기", () => {
 
 import { localExtras } from "./saved";
 import { repeats } from "../transfer/history";
-import { readBackup } from "./format";
 import { mergeSaved, type SavedValues } from "./saved";
 import { restoreSettings } from "./settings";
 import { trackedBackend, type SavedAt } from "./savedAt";

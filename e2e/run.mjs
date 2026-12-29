@@ -2080,12 +2080,12 @@ async function topbarFits(page, log, vp) {
     const was = page.viewportSize();
     await page.evaluate(() => { const n = document.querySelector("#newprob"), a = document.querySelector("#asof"); n.textContent = "새 문제 없음"; n.hidden = false; document.querySelector("#cloudfail").hidden = false;
       window.__asof = a.innerHTML; a.innerHTML = a.innerHTML.replace(/(\d+:\d\d)/, "$1 · 2025년 말 잔액으로 이월") + (a.textContent.includes("오래됨") ? "" : "<b>오래됨</b>"); });
-    for (const w of vp.name === "phone" ? [390, 360, 320] : [1280, 1100, 1024, 961, 861]) {
+    for (const w of vp.name === "phone" ? [390, 360, 320] : [1280, 1201, 1200, 1100, 961, 861]) {
       await page.setViewportSize({ width: w, height: was.height }); await page.waitForTimeout(120);
       const r = await page.evaluate(() => { const b = { left: document.querySelector("#to-data").getBoundingClientRect().left, right: Math.max(...[...document.querySelectorAll("#to-data, #to-data *")].filter((x) => x.getClientRects().length && !x.closest(".wide")).map((x) => x.getBoundingClientRect().right)) }, l = document.querySelector("#log-open").getBoundingClientRect(), m = [...document.querySelectorAll("#menu a")].pop().getBoundingClientRect(), t = document.querySelector(".top-rt").getBoundingClientRect(), W = document.documentElement.clientWidth;
         return { W, end: Math.round(b.right), over: b.right > W || document.documentElement.scrollWidth > W, hit: l.right > b.left + 1 || (m.top < t.bottom && m.right > t.left + 1) }; });
       if (r.over || r.hit) problems.push(`너비 ${w}: 위 줄이 넘치거나 겹침 ${JSON.stringify(r)}`);
-      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}top_${w}.png`, clip: { x: 0, y: 0, width: w, height: 60 } });
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}top_${w}.png`, clip: { x: 0, y: 0, width: w, height: 100 } });
     }
     await page.setViewportSize(was);
     await page.evaluate(() => { document.querySelector("#newprob").hidden = true; document.querySelector("#cloudfail").hidden = true; document.querySelector("#asof").innerHTML = window.__asof; });

@@ -105,6 +105,16 @@ export function collectPlan(lastBySource: Record<string, string | undefined>, no
 export const dueSteps = (rows: CollectPlanRow[]) => rows.filter((r) => r.due).flatMap((r) => r.steps);
 
 
+/** 자료 이름과 어디서 받는지. */
+export const nameOf = (label: string): [string, string] => { const m = /^(위하고|인트라넷) (.+)$/.exec(label); return m ? [m[2]!, m[1]!] : [label, ""]; };
+
+/** 보고 전 확인표의 한 줄(사용자 카드 2026-12-29): 그 보고가 쓰는 자료 가운데 매주·매달·해마다 받는 것이 받는 주기를 넘겼을 때만. 매일 받는 자료는 「판단 보류」(calc/freshness.ts)가 본다. 없으면 "". */
+export function lateText(report: ReportId, lastBySource: Record<string, string | undefined>, now: Date = new Date()): string {
+  const late = collectPlan(lastBySource, now).filter((r) => r.due && r.every !== "day" && r.use.includes(report));
+  const days = (iso: string) => Math.round((seoulMidnight(seoulDay(now.getTime())) - seoulMidnight(seoulDay(Date.parse(iso)))) / DAY);
+  return late.length ? `받는 주기를 넘긴 자료: ${late.map((r) => `${nameOf(r.label)[0]} ${r.last ? `${days(r.last)}일 전 받음` : "아직 받지 않음"}(${r.everyLabel})`).join(", ")}` : "";
+}
+
 /** 표에 적는 「쓰는 보고」. */
 export const useText = (g: Pick<CollectGroup, "use">): string => (g.use.includes("closing") ? "결산·세금" : g.use.length === REPORTS.length ? "모든 보고" : REPORTS.filter((r) => g.use.includes(r.id)).map((r) => r.name).join(", "));
 

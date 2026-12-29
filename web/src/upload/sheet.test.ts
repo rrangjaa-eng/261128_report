@@ -67,7 +67,8 @@ describe("엑셀 올리기·백업 표", () => {
     const h = renderUpload(view({ backup: { save: "2026-12-18T01:00:00Z" } }));
     expect(text(row(h, "save"))).toContain("12월 18일");
     expect(text(row(h, "save"))).toContain("이 PC 밖으로 옮기지 마세요.");
-    expect(text(row(h, "save"))).toContain("업무일지·거래처 계좌·회사 서류는 들어 있지 않습니다.");
+    expect(text(row(h, "save"))).toContain("업무일지도 들어 있습니다. 거래처 계좌·회사 서류는 들어 있지 않습니다.");
+    expect(text(row(h, "restore"))).toContain("업무일지는 지금 것을 두고 없는 것만 채웁니다.");
     expect(text(row(h, "restore"))).toContain("한 적 없음");
   });
   it("직접 정한 값: 기록을 읽으면 시점마다 「지금 값과 견주기」, 파일 이름은 글자로만", () => {

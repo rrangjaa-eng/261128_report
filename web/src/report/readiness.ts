@@ -167,7 +167,7 @@ export function monthCheck(m: ReportModel, tax: CheckTax | null): ReportCheck {
   };
 }
 
-export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ other: number; /** 보고서를 만들 수 없는 까닭(gate.ts) */ blocks?: string[]; /** 제출 확정한 날(「12/4」) */ submitted?: string; /** 쓴 자료 */ src?: string; /** 보고서 옆 좁은 칸: 까닭은 노란 줄에만, 「보고서 열기」 없음 */ side?: boolean }
+export interface CheckExtra { /** 그 밖의 할 일(#today/todo) 건수 */ other: number; /** 보고서를 만들 수 없는 까닭(gate.ts) */ blocks?: string[]; /** 제출 확정한 날(「12/4」) */ submitted?: string; /** 쓴 자료 */ src?: string; /** 받는 주기를 넘긴 자료(collectPlan.ts lateText). 알리기만 하고 확인할 것 수에는 안 셈 */ late?: string; /** 보고서 옆 좁은 칸: 까닭은 노란 줄에만, 「보고서 열기」 없음 */ side?: boolean }
 
 /** 머리 한 줄: 확인할 것 수와, 나머지가 정말 맞는지(맞지 않은 점검이 있으면 맞다고 하지 않는다). */
 export function lead(c: ReportCheck, x: Pick<CheckExtra, "submitted"> = {}): string {
@@ -186,7 +186,7 @@ export function srcText(core: { label: string; at?: string | null }[], fmt: (iso
 }
 
 export function renderCheck(c: ReportCheck, x: CheckExtra): string {
-  const foot = `${(c.drift ?? []).map((d) => `<p class="ck-src">${say(d)}</p>`).join("")}<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
+  const foot = `${(c.drift ?? []).map((d) => `<p class="ck-src">${say(d)}</p>`).join("")}${x.late ? `<p class="ck-src">${esc(x.late)} <a href="#data/sources">자료에서 받기</a></p>` : ""}<p class="ck-src">${x.src ? `쓴 자료: ${esc(x.src)}` : ""}${x.other ? ` <a href="#today/todo">그 밖의 할 일 ${cnt(x.other)}건</a>` : ""}</p>`;
   if (x.blocks?.length) return `<div class="ck-box" data-fit-root><header><div><h2>${esc(c.title)}</h2><p>${sayHtml(`아직 만들 수 없습니다. 아래 자료를 받으면 바로 만듭니다.`)}</p></div><a class="btn pri" href="#data/sources">자료 수집</a></header><ul class="ck-block">${x.blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul>${foot}</div>`;
   // 현황(넷째 칸 = 확인할 것과 까닭)과 보고서 옆 칸(확인할 줄 아래에만 한 줄)이 같은 줄을 쓴다.
   // 역할(role)은 휴대폰·옆 칸에서 줄을 격자로 바꿔도 읽어 주는 프로그램이 표로 읽게 한다.

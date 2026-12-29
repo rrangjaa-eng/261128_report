@@ -10,6 +10,7 @@ import { KINDS, mergeUpload, parseSheets, UploadError, type Grid, type UploadKin
 import { pointWhen, swapLabel, renderUpload, UPLOAD_SHEET, type UploadView } from "./sheet";
 import { readWorkbook } from "./xlsx";
 import { readCsv } from "./csv";
+import { say } from "../calc/how";
 import { cnt } from "../calc/money";
 
 export interface FileLike { name: string; arrayBuffer(): Promise<ArrayBuffer> }
@@ -71,8 +72,8 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!, slot = q(".up-slot"), files = q<HTMLInputElement>("#up-files"), back = q<HTMLInputElement>("#up-backup");
   let points: SavedPoint[] | undefined, pointsNote: string | undefined, last: UploadView["backup"], busy = false;
   let compare: (Compared & { point: SavedPoint; picked: Set<string> }) | undefined;
-  const say: Say = (t, lines = []) => {
-    q(".tool-msg").textContent = t;
+  const post: Say = (t, lines = []) => {
+    q(".tool-msg").innerHTML = say(t);
     q(".tool-list").replaceChildren(...lines.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
   };
   const sheet = mountSheet(slot, UPLOAD_SHEET, "uploadSpan", () => renderUpload({ ...d.view(), backup: last, points, pointsNote, compare }));
@@ -87,9 +88,9 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   };
   /** 한 번에 하나만(누른 것이 끝나기 전에 또 누르지 않게). */
   const once = async (run: () => Promise<unknown>) => {
-    if (busy) return say(q(".tool-msg").textContent ?? "", ["앞 일이 아직 끝나지 않았습니다. 끝난 뒤 다시 해 주세요."]);
+    if (busy) return post(q(".tool-msg").textContent ?? "", ["앞 일이 아직 끝나지 않았습니다. 끝난 뒤 다시 해 주세요."]);
     busy = true; root.setAttribute("aria-busy", "true");
-    try { await run(); } catch (e) { say(`하지 못했습니다: ${(e as Error)?.message ?? e}`); } finally { busy = false; root.removeAttribute("aria-busy"); draw(); land(); }
+    try { await run(); } catch (e) { post(`하지 못했습니다: ${(e as Error)?.message ?? e}`); } finally { busy = false; root.removeAttribute("aria-busy"); draw(); land(); }
   };
   const readLast = async () => { last = readBackupTimes(await readNoted(d.backend, BACKUP_TIMES, "백업한 때")); };
   const mark = async (k: "save" | "restore") => {
@@ -98,22 +99,22 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
   };
 
   const upload = (fs: File[]) => (fs.length ? once(async () => {
-    if (d.view().readOnly) return say(VIEW_ONLY);
-    say("읽는 중…");
+    if (d.view().readOnly) return post(VIEW_ONLY);
+    post("읽는 중…");
     const lines = await uploadFiles(fs, d.store);
-    say(`파일 ${cnt(fs.length)}개를 읽었습니다.`, lines);
+    post(`파일 ${cnt(fs.length)}개를 읽었습니다.`, lines);
     d.onChange();
   }) : undefined);
   const remove = (kind: UploadKind, file?: string) => once(async () => {
     const parts = (await d.store.loadUploads())[kind]?.parts ?? {}, names = Object.keys(parts).filter((f) => file === undefined || f === file), n = names.reduce((s, f) => s + (parts[f]?.rows.length ?? 0), 0);
-    if (!names.length) { say("이미 지워졌습니다."); return d.onChange(); }
-    if (!confirm(`올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웁니다.\n${names.join("\n")}\n\n자동으로 받은 자료는 그대로입니다. 다시 쓰려면 파일을 다시 올려야 합니다.`)) return say("지우지 않았습니다.");
+    if (!names.length) { post("이미 지워졌습니다."); return d.onChange(); }
+    if (!confirm(`올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웁니다.\n${names.join("\n")}\n\n자동으로 받은 자료는 그대로입니다. 다시 쓰려면 파일을 다시 올려야 합니다.`)) return post("지우지 않았습니다.");
     const gone = await d.store.removeUpload(kind, names.map((f) => ({ name: f, at: parts[f]!.at })));
-    say(gone === names.length ? `올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웠습니다.` : `파일 ${cnt(names.length)}개 가운데 ${cnt(gone)}개를 지웠습니다. 나머지는 그 사이 바뀌어 그대로 두었습니다.`);
+    post(gone === names.length ? `올린 ${KINDS[kind].short} ${cnt(n)}줄을 지웠습니다.` : `파일 ${cnt(names.length)}개 가운데 ${cnt(gone)}개를 지웠습니다. 나머지는 그 사이 바뀌어 그대로 두었습니다.`);
     d.onChange();
   });
   const look = () => once(async () => {
-    const tell = (t: string, note?: string) => { pointsNote = note; say(t); draw(); };
+    const tell = (t: string, note?: string) => { pointsNote = note; post(t); draw(); };
     tell("기록을 읽는 중입니다…", "기록을 읽는 중입니다…");
     const got = await fetchPoints();
     if (typeof got === "string") return tell(`기록을 읽지 못했습니다: ${got}`, `기록을 읽지 못했습니다(${got}). 「기록 보기」를 다시 눌러 주세요.`);
@@ -131,34 +132,34 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
     return got;
   };
   const look1 = (p: SavedPoint) => once(async () => {
-    say("지금 값과 견주는 중…");
+    post("지금 값과 견주는 중…");
     const got = await open(p);
     goTo = got && got !== "wait" ? got.rows.some((r) => !r.stuck) ? "[data-cell]" : '[data-bk="points"]' : undefined;
-    say(!got || got === "wait" ? failed(got) : got.rows.length ? `${pointWhen(p)}의 기록과 다른 곳이 ${cnt(got.rows.length)}가지입니다. 바꿀 것을 고르세요.` : `${pointWhen(p)}의 기록에 있는 직접 정한 값이 지금 값과 같습니다.`);
+    post(!got || got === "wait" ? failed(got) : got.rows.length ? `${pointWhen(p)}의 기록과 다른 곳이 ${cnt(got.rows.length)}가지입니다. 바꿀 것을 고르세요.` : `${pointWhen(p)}의 기록에 있는 직접 정한 값이 지금 값과 같습니다.`);
   });
   const swap = () => once(async () => {
     const c = compare, rows = c?.rows.filter((r) => c.picked.has(r.path)) ?? [];
     if (!c || !rows.length) return;
-    if (d.view().readOnly) return say("읽기 전용 보기라 바꾸지 않았습니다. 수집 확장이 있는 PC에서 하세요.");
+    if (d.view().readOnly) return post("읽기 전용 보기라 바꾸지 않았습니다. 수집 확장이 있는 PC에서 하세요.");
     const over = rows.filter((r) => !r.blank).length;
-    if (over && !confirm(`지금 값 ${cnt(over)}가지가 ${pointWhen(c.point)}의 값으로 바뀝니다.`)) return say("바꾸지 않았습니다.");
-    say("바꾸는 중…");
+    if (over && !confirm(`지금 값 ${cnt(over)}가지가 ${pointWhen(c.point)}의 값으로 바뀝니다.`)) return post("바꾸지 않았습니다.");
+    post("바꾸는 중…");
     const r = await c.apply(rows);
     if (r === "moved") {
       const again = await open(c.point);
-      if (!again || again === "wait") { compare = undefined; return say(`견준 뒤에 지금 값이 바뀌어 아무것도 바꾸지 않았습니다. ${failed(again)}`); }
+      if (!again || again === "wait") { compare = undefined; return post(`견준 뒤에 지금 값이 바뀌어 아무것도 바꾸지 않았습니다. ${failed(again)}`); }
       goTo = "[data-cell]";
-      return say("견준 뒤에 지금 값이 바뀌어 아무것도 바꾸지 않았습니다. 새로 견준 표에서 다시 고르세요.");
+      return post("견준 뒤에 지금 값이 바뀌어 아무것도 바꾸지 않았습니다. 새로 견준 표에서 다시 고르세요.");
     }
     compare = undefined; goTo = '[data-bk="look"]';
     const parts = [r.fixes ? `직접 정한 것 ${cnt(r.fixes)}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${cnt(r.edits)}항목` : "", r.transfers ? `이체 파일 기록 ${cnt(r.transfers)}건` : ""].filter(Boolean);
-    say(`${pointWhen(c.point)}의 값으로 바꿨습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.`);
+    post(`${pointWhen(c.point)}의 값으로 바꿨습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.`);
   });
 
   files.addEventListener("change", () => { const fs = Array.from(files.files ?? []); files.value = ""; void upload(fs); });
   back.addEventListener("change", () => {
     const f = back.files?.[0]; back.value = "";
-    if (f) void once(async () => { if (await restoreBackupFile(f, d, say)) { await mark("restore"); d.onChange(); } });
+    if (f) void once(async () => { if (await restoreBackupFile(f, d, post)) { await mark("restore"); d.onChange(); } });
   });
   root.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
@@ -167,7 +168,7 @@ export function mountUploadPage(root: HTMLElement, d: Deps): UploadPage {
     if (busy && (s.upPick !== undefined || s.upDel || s.bk || s.point)) void once(async () => undefined);   // 알림만
     else if (s.upPick !== undefined) files.click();
     else if (s.upDel) void remove(s.upDel as UploadKind, s.file);
-    else if (s.bk === "save") void once(async () => { if (await saveBackupFile(d, say)) await mark("save"); });
+    else if (s.bk === "save") void once(async () => { if (await saveBackupFile(d, post)) await mark("save"); });
     else if (s.bk === "restore") back.click();
     else if (s.bk === "look") void look();
     else if (s.point) { const p = points?.[Number(s.point)]; if (p) void look1(p); }

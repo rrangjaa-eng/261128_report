@@ -10,7 +10,7 @@ import { migrateAreas } from "./area";
 import { FILE_IDS, fixImportedTimes, keepTied, type FileIds, type PendingLog } from "./importFile";
 import { keepEarlier } from "./payreview";
 /** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). 2026 일괄 입력분 작성 시각도 바로잡는다(2026-12-11). */
-const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
+export const readWorklog = (v: unknown): Worklog | null => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
 
 function byId<T extends { id: string; updatedAt: string; putAt?: string }>(a: T[], b: T[], one: (x: T, y: T) => T = newer): T[] {
   const m = new Map(a.map((x) => [x.id, x]));

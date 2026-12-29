@@ -129,7 +129,7 @@
 .csh-up .xr td.c-pick { width: 36px; }
 .cmp-t { table-layout: fixed; }
 .cmp-t :is(th, td):first-child { width: 36px; }
-.cmp-t td { overflow-wrap: anywhere; vertical-align: top; }
+.cmp-t td { vertical-align: top; }
 .csh-up > tbody > tr.kid > td.wy > b { font-weight: 600; }
 /* 서류(.csh-doc): 줄 수 칸 없는 .csh-up */
 .csh-doc > thead > tr > th.t { width: 21%; }
@@ -402,7 +402,7 @@
   /* 지금 값과 견주기: 한 줄 = 고르기 · 항목 / 지금 값 / 그때 값 */
   .xr table.cmp-t, .xr .cmp-t > tbody { display: block; }
   .xr .cmp-t > thead { display: none; }
-  .xr .cmp-t > tbody:not(.show-more) > tr:not(.more-off) { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .xr .cmp-t > tbody:not(.show-more) > tr { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 8px 0; border-bottom: 1px solid var(--line); }
   .xr .cmp-t > tbody > tr > td { border: 0; padding-top: 2px; padding-bottom: 2px; }
   .xr .cmp-t > tbody > tr > td[data-l] { grid-column: 2; }
   .xr .cmp-t > tbody > tr > td[data-l]::before { content: attr(data-l) " "; color: var(--muted); font-size: 12px; }

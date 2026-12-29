@@ -2,7 +2,7 @@
 // 줄마다 마지막 받은 때 · 다음 받을 날 · 쓰는 보고 · 맞춰 본 결과. 받을 때가 됐거나 맞지 않는 줄만 노랑.
 // 새 셈·새 판단 없음: 받을 때는 collectPlan.ts, 맞춰 본 결과는 점검(본인 확인표 model.checks)과 카드 확정 대기를 그 자료의 줄에 붙인 것.
 import { say, linesOf } from "./calc/how";
-import { collectPlan, bundleGroups, bundleSteps, dueSteps, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
+import { collectPlan, bundleGroups, bundleSteps, dueSteps, nameOf, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
 import { groupMiss, type LastTries, type Miss } from "./collectRun";
 import { failedChecks, insideOf, openFails } from "./calc/advice";
 import { cnt } from "./calc/money";
@@ -33,7 +33,6 @@ export interface DataInput {
 const COLS = 6;
 const WHEN: Record<Every, string> = { day: "매일", week: "매주", month: "매달", year: "해마다" };
 /** 「위하고 자금계획」 → 자금계획 · 위하고 */
-const nameOf = (label: string): [string, string] => { const m = /^(위하고|인트라넷) (.+)$/.exec(label); return m ? [m[2]!, m[1]!] : [label, ""]; };
 const td = (l: string, html: string) => `<td class="d" data-l="${l}">${html}</td>`;
 const names = (xs: readonly Check[]) => xs.slice(0, 2).map((c) => c.label ?? c.title).join(", ") + (xs.length > 2 ? ` 외 ${cnt(xs.length - 2)}개` : "");
 const of = (xs: readonly Check[], s: Check["status"]) => xs.filter((c) => c.status === s);

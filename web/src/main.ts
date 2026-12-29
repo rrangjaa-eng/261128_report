@@ -7,7 +7,7 @@ import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
 import { toast } from "./toast";
 import { agoKo } from "./ago";
-import { isOldData } from "./collectPlan";
+import { isOldData, lateText } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
 import { openPrintPick } from "./printpick";
 import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
@@ -184,10 +184,12 @@ function drawChecks() {
   paintChecks();
   own.redrawSheets(); planChg.redraw(); transfer.redraw(); costs.redraw();   // 자금·손익 화면도 같은 보고 모델을 쓴다
 }
+/** 그 보고가 쓰는 자료 가운데 받는 주기를 넘긴 것 한 줄. */
+const lateOf = (kind: "week" | "month") => (summaries.length ? lateText(kind, Object.fromEntries(summaries.map((x) => [x.source, x.updatedAt]))) : "");
 function paintChecks() {
   const put = (id: string, c: Checked | undefined) => {
     if (c === undefined) return;
-    $(id).innerHTML = c ? renderCheck(c.check, { other: ckOther, blocks: c.blocks, src: ckSrc, ...(c.submitted ? { submitted: c.submitted } : {}) })
+    $(id).innerHTML = c ? renderCheck(c.check, { other: ckOther, blocks: c.blocks, src: ckSrc, late: lateOf(c.check.kind), ...(c.submitted ? { submitted: c.submitted } : {}) })
       : `<p class="meta">${sayHtml(`분개장을 수집하면 보고서 숫자를 확인할 수 있습니다. <a href="#data/sources">자료 수집</a>`)}</p>`;
   };
   put("check-week", ckWeek);
@@ -206,7 +208,7 @@ function paintChecks() {
 /** 보고서 옆 칸(승인 시안 2026-12-25): 현황과 같은 확인표(다시 세지 않음). 만들 수 없는 보고는 까닭이 보고 자리에 있으므로 확인표를 비운다. */
 function reportSide(): string {
   const k = sideKind(), c = k === "week" ? ckWeek : k === "month" ? ckMonth : null;
-  return c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, ...(c.submitted ? { submitted: c.submitted } : {}) }) : "";
+  return c && !c.blocks.length ? renderCheck(c.check, { side: true, other: ckOther, late: lateOf(c.check.kind), ...(c.submitted ? { submitted: c.submitted } : {}) }) : "";
 }
 addEventListener("hashchange", () => { if ((monthShown() || listShown()) && ckMonth === undefined) paintChecks(); });
 // 확인표 행 어디를 눌러도 첫 칸 링크처럼 그 숫자의 근거로 간다. 근거 묶음(data-basis)은 화면(현황·보고서)을 떠나지 않고 오른쪽 서랍에 연다.
@@ -872,7 +874,7 @@ async function start() {
   await cloudBase.ready();
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
-    settings: { restore: async (v) => { await restoreSettings(backend, v); } }, reread: rereadSaved,
+    settings: { restore: async (v) => { await restoreSettings(backend, v); } }, reread: rereadSaved, worklog: worklog.backup,
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     // 견준 기록을 그대로 쥐고 있다가 고른 것만 바꾼다(그 사이 서버 기록이 바뀌어도 본 값이 들어간다).
     saved: { compare: async (name, madeAt) => {

@@ -72,7 +72,7 @@ try {
     assert.ok(over <= 0, `새 판 단추 때문에 ${w}px 화면이 가로로 넘침`);
     if (process.env.E2E_SHOT) await page.screenshot({ path: `${process.env.E2E_SHOT}-${w}.png`, clip: { x: 0, y: 0, width: w, height: 260 } });
     // 저장 실패까지 함께 떠도 두 알림의 글이 잘리지 않는다. 1280px 은 PC 에서 가장 빠듯한 폭.
-    for (const ww of w > 860 ? [1440, 1280, 1000] : [390, 360]) {
+    for (const ww of w > 860 ? [1440, 1280, 1100, 1000, 861] : [390, 360]) {
       await page.setViewportSize({ width: ww, height: h });
       const cut = await page.evaluate(() => {
         const f = document.getElementById("cloudfail"), was = f.hidden; f.hidden = false;
