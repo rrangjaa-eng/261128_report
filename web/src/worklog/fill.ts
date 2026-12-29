@@ -27,3 +27,11 @@ export function fillWorklog(now: Worklog, backup: Worklog): { wl: Worklog; added
   const add = { ...extra, version: 1, entries: extra.entries ?? [], cases: [], reports: extra.reports ?? [], todos: extra.todos ?? [] } as unknown as Worklog;
   return { wl: mergeWorklog(now, add), added: [...add.entries, ...add.todos, ...add.reports].filter((x) => !x.deleted).length, rest };
 }
+
+/** 되돌리는 때 서버의 일지를 새로 받은 것에만 채운다. 예전에 읽은 사본에 채우면 다른 PC가 그 사이 더하거나 고친 일지를 옛 백업 글이 덮을 수 있다. 못 받으면 null. */
+export async function fillFresh(backup: Worklog, d: { pull(): Promise<{ wl: Worklog; fresh: boolean }>; save(wl: Worklog): Promise<unknown>; show(): void; behind(): boolean }): Promise<{ added: number; rest: boolean; sent: boolean } | null> {
+  const r = await d.pull();
+  const f = r.fresh ? fillWorklog(r.wl, backup) : null;
+  if (f && f.wl !== r.wl) await d.save(f.wl); else d.show();
+  return f && { added: f.added, rest: f.rest, sent: !d.behind() };
+}

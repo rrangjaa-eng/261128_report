@@ -337,8 +337,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     return { out, picked: picked.length > 0 };
   };
 
-  /** 서버에서 받은 기록 가운데 이 브라우저에 없는 것만 더한다. 「만드는 중」은 만든 것으로 남기지 않고 만들기 직전 확인에만 쓴다. */
-  const learn = async (all: LogEntry[]) => { const theirs = all.filter((e) => !e.making); making = all.filter((e) => e.making); if (mergeLogs(await readLog(d.backend), theirs).added) await addLog(d.backend, ...theirs); };
+  /** 서버에서 받은 기록 가운데 이 브라우저에 없거나 덜 적힌 것만 더하고 채운다. 「만드는 중」은 만든 것으로 남기지 않고 만들기 직전 확인에만 쓴다. */
+  const learn = async (all: LogEntry[]) => { const theirs = all.filter((e) => !e.making); making = all.filter((e) => e.making); if (mergeLogs(await readLog(d.backend), theirs).changed) await addLog(d.backend, ...theirs); };
   // 화면이 보여 준 것과 저장소·클라우드의 지금 값을 견준다. 다르면 파일 대신 무엇이 바뀌었는지 보이고 확인을 받는다.
   // 다른 탭은 이 브라우저 저장소로, 다른 PC는 클라우드로 알 수 있다(2026-12-29 문제 분석 2-1·2-2).
   async function prepare(again = 0): Promise<void> {

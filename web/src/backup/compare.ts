@@ -159,7 +159,7 @@ function rowsOf(old: ReadonlyMap<string, unknown>, v: SavedValues, look: Compare
   }
   const ne = readEdits(old.get(EDITS_KEY)), te = readEdits(v.reportEdits);
   for (const [id, e] of Object.entries(te)) add(`e:${id}`, ne[id] && { v: ne[id].value }, { v: e.value }, () => { const [name, now, then] = look!.edit(ne[id], e); return { kind: "대표 보고 수정값", name, now, then }; });
-  record("*t", "이체 파일 기록", mergeLogs(readLogs(old.get(TRANSFER_KEY)), readLogs(v.transferLog)).added);
+  record("*t", "이체 파일 기록", mergeLogs(readLogs(old.get(TRANSFER_KEY)), readLogs(v.transferLog)).changed);
   return out;
 }
 

@@ -97,8 +97,8 @@ export async function restoreBackup(b: Backup, d: RestoreDeps): Promise<RestoreR
     await changeStored(d.backend, [TRANSFER_KEY, SAVED_AT_KEY, ...TRACKED_KEYS], old => {
       const next = new Map<string, unknown>();
       if (b.transferLog?.length) {
-        const { merged, added } = mergeLogs(readLogs(old.get(TRANSFER_KEY)), b.transferLog);
-        if (added) next.set(TRANSFER_KEY, merged);
+        const { merged, changed } = mergeLogs(readLogs(old.get(TRANSFER_KEY)), b.transferLog);
+        if (changed) next.set(TRANSFER_KEY, merged);
       }
       next.set(SAVED_AT_KEY, restoredStamps(readSavedAt(old.get(SAVED_AT_KEY)), k => old.get(k), { value, savedAt: b.savedAt }, at));
       return next;

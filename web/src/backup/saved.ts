@@ -61,8 +61,8 @@ export function mergeInto(old: ReadonlyMap<string, unknown>, v: SavedValues, ra?
   if (out.edits) next.set(EDITS_KEY, ce);
 
   // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합
-  const { merged, added } = mergeLogs(logs, readLogs(v.transferLog));
-  if (added) { next.set(TRANSFER_KEY, merged); out.transfers = added; }
+  const { merged, changed } = mergeLogs(logs, readLogs(v.transferLog));
+  if (changed) { next.set(TRANSFER_KEY, merged); out.transfers = changed; }
 
   // 같은 화면에서 다른 기간을 각각 확정한 경우에도 두 기기의 제출본을 보존한다.
   // 되살리기도 같다: 더 늦게 보관했거나 확정한 문서만 바뀐다.

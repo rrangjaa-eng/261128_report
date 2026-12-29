@@ -3,4 +3,4 @@ export function logCut(at: string): string;
 export function logId(e: LogEntry): string;
 export function goodMade(v: unknown): boolean;
 export function readLogs(input: unknown): LogEntry[];
-export function mergeLogs(local: unknown, cloud: unknown): { merged: LogEntry[]; added: number };
+export function mergeLogs(local: unknown, cloud: unknown): { merged: LogEntry[]; /** local 과 달라진 기록 수: 새로 더한 것과, 있던 기록이 더 채워진 것 */ changed: number };

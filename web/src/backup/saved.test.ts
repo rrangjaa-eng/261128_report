@@ -158,6 +158,15 @@ describe("이체 파일 기록", () => {
     expect(back.ok && back.backup.transferLog?.length).toBe(2);
     expect(back.ok && back.backup.savedAt).toEqual({ "s:minCash": { at: T1 } });
   });
+  it("이미 있는 기록이라도 클라우드 것에 만들 때의 건수(of)가 더 적혀 있으면 채워 저장하고, 더 알 것이 없으면 그대로 둔다", async () => {
+    const b = memoryBackend(), old = e("2026-12-01T01:00:00.000Z", "a.xlsx"), full = { ...old, items: [{ ...old.items[0]!, of: 3 }] };
+    await addLog(b, old);
+    const r = await mergeSaved(b, { ...EMPTY, transferLog: [full] });
+    expect((await readLog(b))[0]!.items[0]!.of).toBe(3);
+    expect(r.transfers).toBe(1); expect(mergedAny(r)).toBe(true);
+    for (const same of [full, old]) expect((await mergeSaved(b, { ...EMPTY, transferLog: [same] })).transfers).toBe(0);
+    expect((await readLog(b))[0]!.items[0]!.of).toBe(3);
+  });
   it("정해 둔 칸만 남긴다(계좌 같은 다른 칸은 올리지 않는다)", async () => {
     const dirty = [{ ...e(T1, "a.xlsx"), account: "123-456-789012", items: [{ sig: "s", tradeName: "가", amount: 1, account: "123456789012" }] }];
     const b = memoryBackend(); await b.set(TRANSFER_KEY, dirty);

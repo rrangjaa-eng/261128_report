@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { emptyWorklog, type Entry, type Todo, type Worklog } from "./model";
-import { fillWorklog } from "./fill";
+import { fillFresh, fillWorklog } from "./fill";
 
 const e = (id: string, text: string, more: Partial<Entry> = {}) => ({ id, date: "2026-12-01", text, qty: [], createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", ...more }) as unknown as Entry;
 const t = (id: string, more: Partial<Todo> = {}) => ({ id, text: id, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", ...more }) as unknown as Todo;
@@ -36,5 +36,12 @@ describe("백업의 업무일지로 채우기(사용자 카드 2026-12-29)", () 
   it("채울 것이 없으면 같은 일지를 그대로 돌려준다(저장하지 않게)", () => {
     const now = wl({ entries: [e("a", "x")] });
     expect(fillWorklog(now, wl({ entries: [e("a", "y")] })).wl).toBe(now);
+  });
+  it("되돌리는 때 서버의 일지를 새로 받지 못하면(예전에 읽은 적이 있어도) 옛 사본에 채워 저장하지 않는다", async () => {
+    const saved: Worklog[] = [], back = wl({ entries: [e("a", "백업 글")] });
+    const run = (fresh: boolean, now: Worklog) => fillFresh(back, { pull: async () => ({ wl: now, fresh }), save: async (w) => { saved.push(w); }, show: () => undefined, behind: () => false });
+    expect(await run(false, emptyWorklog())).toBeNull(); expect(saved).toEqual([]);
+    expect(await run(true, emptyWorklog())).toEqual({ added: 1, rest: false, sent: true }); expect(saved).toHaveLength(1);
+    expect(await run(true, wl({ entries: [e("a", "다른 PC 글")] }))).toMatchObject({ added: 0 }); expect(saved).toHaveLength(1);
   });
 });

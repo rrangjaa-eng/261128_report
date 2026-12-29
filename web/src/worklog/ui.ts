@@ -19,7 +19,7 @@ import { toast } from "../toast";
 import { completeTodoWith, partTodo, editTodo, reopenGuard, justDeleted, reopenTodo, revive, syncNextTodos, todoList } from "./todos";
 import { candidates, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
-import { fillWorklog } from "./fill";
+import { fillFresh } from "./fill";
 import type { WorklogBackup } from "../backup/ui";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
 import { dayVouchersHtml, dayVouchersSheet } from "./voucherPart";
@@ -1125,11 +1125,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     backup: {
       async read() { await ready; const r = await pull(); render(); return r.fresh ? wl : null; },
       async fill(w) {
-        await ready; await pull();
-        if (!loaded) return null;
-        const f = fillWorklog(wl, w);
-        if (f.wl !== wl) await commit(f.wl, "백업에 있던 일지를 채웠습니다."); else render();
-        return { added: f.added, rest: f.rest, sent: !store.behind() };
+        await ready;
+        return fillFresh(w, { pull, save: (x) => commit(x, "백업에 있던 일지를 채웠습니다."), show: render, behind: () => store.behind() });
       },
     },
     who,
