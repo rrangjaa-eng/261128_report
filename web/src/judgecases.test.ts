@@ -190,6 +190,7 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "homeJudge:no-team": ["끝남", () => goal([]), () => goal([{ id: "1" }])],
   "homeJudge:goal-set": ["끝남", () => goal([{ id: "1" }], { 1: 5 }), () => goal([{ id: "1" }], { 1: 0 })],
   "homeJudge:goal-missing": ["물어볼 것", () => goal([{ id: "1" }]), () => goal([{ id: "1" }], { 1: 5 }), () => goal([])],
+  "homeJudge:manual-past": ["물어볼 것", () => home("직접 입력 출금", { manualPast: [{ id: "a", date: "20261120", label: "계약금", amount: 1 }] }), () => home("직접 입력 출금", { manualPast: [] })],
   "homeJudge:loan-paid": ["끝남", () => loan({ balance: 0 }), () => loan({ balance: 1 })],
   "homeJudge:loan-no-due": ["물어볼 것", () => loan({ due: null }), () => loan({}), () => loan({ due: null, balance: 0 })],
   "homeJudge:loan-before-due": ["지켜보는 중", () => loan({ due: "2026-12-01" }), () => loan({ due: "2026-11-30" })],

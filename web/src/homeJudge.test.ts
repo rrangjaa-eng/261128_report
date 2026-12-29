@@ -55,6 +55,11 @@ describe("첫 화면 판단", () => {
     expect(ids({ model: m })).toContain("need-team-goal");
     expect(ids({ model: m, targets: { "1": 5 } })).not.toContain("need-team-goal");
   });
+  it("날짜가 지난 직접 입력 출금은 「냈나요?」로 묻는다(2026-12-29 문제 분석 4-6)", () => {
+    const m = { ...own(), manualPast: [{ id: "a", date: "20261120", label: "계약금", amount: 5000 }] } as unknown as ReportModel;
+    expect(judgeHome(inp({ model: m })).items.find((x) => x.id === "need-manual-a")).toMatchObject({ grp: "입력 대기", title: "11월 20일 계약금, 냈나요?", amt: 5000, acts: [{ hash: "#own/manual" }] });
+    expect(of({ model: { ...m, manualPast: [] } }, "직접 입력 출금")).toEqual([]);
+  });
   it("같은 점검을 문장과 줄로 두 번 올리지 않는다: 처리할 줄이 올라오면 문장은 뺀다", () => {
     const chk = (rows: object[]) => ({ ...own(), advice: [{ text: "맞지 않습니다", figure: null, ref: chkRef("갑"), level: "주의" }], checks: [{ status: "fail", title: "갑", detail: "", rows }] }) as unknown as ReportModel;
     expect(judgeHome(inp({ model: chk([{ _seen: "k:1", _sig: "s" }]) })).items.filter((x) => x.kind === "점검").map((x) => x.id)).toEqual(["fix-k:1"]);

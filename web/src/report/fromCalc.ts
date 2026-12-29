@@ -39,7 +39,7 @@ import { liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { PREPAID_DAYS, prepaidAsks, prepayments } from "../calc/prepaid";
 import { MINUS_DAYS, minusBalances, minusLines } from "../calc/minusbalance";
-import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
+import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, pastManualOut, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, projectFourWeeks } from "./derive";
 import { monthlyPL, opProfit, plRows } from "../calc/profit";
@@ -1304,7 +1304,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash,   // null = 정하지 않음(사용자 카드 2026-12-17), 0 으로 바꾸지 않음
     soon, runway: past ? null : runwayOf(inp, today, soon),
     payouts,
-    plannedTransfers, banks,
+    plannedTransfers, manualPast: pastManualOut(opts.manualOut ?? [], payDate, asOf).map(({ id, date, label, amount }) => ({ id, date, label, amount })), banks,
     fourWeeks,
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, invoicesOther, complete: monthDone(thisMonth) },

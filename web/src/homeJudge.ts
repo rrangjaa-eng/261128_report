@@ -144,6 +144,8 @@ export function judgeHome(inp: HomeIn): Home {
     const v = judgeLoan(x, t, loanHeld);
     put("차입금 만기", x.key ?? x.name, x.name, v, () => ({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 입력`, sub: v.why, level: "확인", acts: [{ label: "입력", hash: "#own/loans" }] }));
   }
+  for (const x of m?.manualPast ?? []) put("직접 입력 출금", x.id, x.label, ask("manual-past", "넣어 둔 날짜가 지나 출금 예상에서 빠졌습니다."),
+    () => ({ id: `need-manual-${x.id}`, kind: "자금", grp: "입력 대기", title: `${Number(x.date.slice(4, 6))}월 ${Number(x.date.slice(6))}일 ${x.label}, 냈나요?`, sub: "날짜가 지나 출금 예상에서 빠졌습니다. 냈으면 그 줄을 삭제하고, 아직이면 새 날짜로 다시 넣은 뒤 삭제해 주세요.", amt: x.amount, level: "확인", acts: [{ label: "열기", hash: "#own/manual" }] }));
   put("내년 예산", "budget", "내년 예산 확정", !cl ? noClosing : cl.planConfirmed ? done("budget-set", "확정했습니다.") : ask("budget-open", "아직 확정하지 않았습니다."),
     () => ({ id: "need-budget", kind: "보고", title: `${cl!.planYear}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}` }] }));
 
