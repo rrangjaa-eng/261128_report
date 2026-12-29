@@ -14,7 +14,7 @@ import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey, groupB
 import { openingTradeBalances } from "./openingtrade";
 import { howRows, type How, type HowRow } from "./how";
 import { dueOn } from "./bizday";
-import { isSlid } from "./slidpay";
+import { payMonths } from "./slidpay";
 
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
 const openingToBalanceOf = (o: OpeningEntry) => openingToBalance(o.account, o.amount, o.name) ?? 0;
@@ -93,13 +93,11 @@ export interface PlanItem extends CashEvent {
 }
 
 /** 자금계획에 이미 잡힌 지급: 그 달(YYYYMM), 그 거래처코드(앞 0 뗀 것)들의 지급 줄. 매달 되풀이되는 예상(차입금 분할 상환·고정 지출)을 겹쳐 넣지 않게 하는 판정 한 곳.
- *  dueOf: 그 달 지급일을 영업일로 옮긴 날(그 달 몫을 이미 냈으면 null). 주면 쉬는 날이라 다음 달로 밀린 날에 잡힌 줄을 앞 달 몫으로 센다(slidpay.ts). */
-export function plannedPays(plan: readonly PlanItem[], month: string, trades: readonly string[], dueOf: (m: string) => string | null = () => null): PlanItem[] {
-  const mine = plan.filter((p) => p.direction === "out" && trades.includes(tradeKey(p.tradeCode))), inMonth = (m: string) => mine.filter((p) => monthOf(p.date) === m);
-  /** 그 달 날짜의 줄 가운데 앞 달 몫. 앞 달에 이미 잡힌 줄이 있으면 없다. */
-  const slid = (m: string) => { const prev = addMonths(m, -1), due = dueOf(prev); return due && !inMonth(prev).length ? inMonth(m).filter((p) => isSlid(due, p.date)) : []; };
-  const next = addMonths(month, 1), before = slid(month);
-  return [...inMonth(month).filter((p) => !before.includes(p)), ...slid(next)];
+ *  paid: 그 거래처에 지금까지 낸 날(장부). 주면 쉬는 날이라 다음 달로 밀린 날에 잡힌 줄을 앞 달 몫으로 센다(지난 출금과 같은 판정, slidpay.ts payMonths). 안 주면 달력의 달. */
+export function plannedPays(plan: readonly PlanItem[], month: string, trades: readonly string[], paid?: readonly string[]): PlanItem[] {
+  const mine = plan.filter((p) => p.direction === "out" && trades.includes(tradeKey(p.tradeCode)));
+  const of = paid && mine.length ? payMonths([...paid, ...mine.map((p) => p.date)], paid) : null;
+  return mine.filter((p) => (of?.get(p.date) ?? monthOf(p.date)) === month);
 }
 
 /** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" + 그 줄 거래처코드 → "0000000101-2026100603"(keys.ts planRefOf). */

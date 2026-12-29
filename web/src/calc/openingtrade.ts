@@ -80,6 +80,8 @@ export function openingGaps(rows: readonly RawRow[], prevLines: readonly Journal
   for (const [acct, m] of netByTrade(prevLines ?? [], keep, start)) {
     if (!carriedOver(openingTradeBalances(rows, (c) => c === acct).byTrade.size, [...m.values()].map((x) => x.v))) out.add(acct);
   }
+  // 작년 초 잔액이 있는데 거래처별로 모르는 계정: 작년 증감이 없었어도 넘어온 잔액이 있어야 한다. 이월이 비었으면 모르는 것이다.
+  if (prevLines && chain && chain.unknown !== "all") for (const acct of chain.unknown) if (keep(acct) && !openingTradeBalances(rows, (c) => c === acct).byTrade.size) out.add(acct);
   return out;
 }
 

@@ -20,16 +20,51 @@ export function payDue(m: string, others: readonly string[]): string | null {
 /** 앞 달 지급일(due, 영업일로 옮긴 날)이 다음 달로 밀렸고 d 가 그 밀린 날부터 SLID_DAYS 안인가. 앞 달 몫이 아직 비었는지는 부르는 쪽이 본다. */
 export const isSlid = (due: string | null, d: string): boolean => !!due && monthOf(due) === monthOf(d) && d >= due && d <= addDays(due, SLID_DAYS);
 
-/** 낸 날 → 그 돈이 어느 달 몫인지. 이른 날부터 보아, 앞 달 몫이 비었고 앞 달 지급일이 밀린 날에 냈으면 앞 달 것이다(두 달 연속 밀려도 달마다 하나씩). */
-export function payMonths(days: Iterable<string>): Map<string, string> {
-  const dates = [...new Set(days)].sort(), out = new Map<string, string>();
-  const last = new Map(dates.map((d) => [monthOf(d), d]));       // 달 → 그 달 마지막 지급일
-  const per = new Map<string, string>();                         // 정한 달 → 그 달 지급일(밀린 것은 말일로)
+/** 한 달 지급: 달, 낸 횟수(날 수), 마지막 지급일(밀린 것은 그 달 말일). */
+interface PayMonth { month: string; n: number; last: string }
+
+/** 그 달(m)에 몇 번, 마지막은 언제 내는 곳인가: 가까운 석 달(앞 달부터, 모자라면 뒤 달)의 가운데 횟수와 그 횟수를 채운 달들의 마지막 지급일로 본다. 고정 지출 금액·날짜도 같은 석 달을 본다. */
+function usualOf(m: string, all: readonly PayMonth[]): { n: number; due: string | null } {
+  const before = all.filter((x) => x.month < m).slice(-3), near = [...before, ...all.filter((x) => x.month > m).slice(0, 3 - before.length)];
+  const n = near.map((x) => x.n).sort((a, b) => a - b)[(near.length - 1) >> 1] ?? 0;
+  return { n, due: payDue(m, near.filter((x) => x.n >= n).map((x) => x.last)) };
+}
+const push = (to: PayMonth[], month: string, last: string) => { const x = to.at(-1)?.month === month ? to.at(-1)! : null; if (x) { x.n++; x.last = last; } else to.push({ month, n: 1, last }); };
+
+/**
+ * 낸 날(또는 낼 날) → 그 돈이 어느 달 몫인지. 이른 날부터 보아, 앞 달 몫이 모자라고 앞 달 지급일이 밀린 날에 냈으면 앞 달 것이다(두 달 연속 밀려도 달마다 제 몫, 한 달에 두 번 내는 곳은 모자란 한 번만).
+ * paid 를 주면 평소 횟수와 지급일을 그 날들(장부의 지난 지급)에서만 배운다: 자금계획의 다른 지급이 평소 모습을 바꾸지 않게.
+ */
+export function payMonths(days: Iterable<string>, paid?: Iterable<string>): Map<string, string> {
+  const dates = [...new Set(days)].sort(), out = new Map<string, string>(), done: PayMonth[] = [], raw: PayMonth[] = [];
+  for (const d of dates) push(raw, monthOf(d), d);
+  const known = paid ? shares(paid) : null;
   for (const d of dates) {
     const m = monthOf(d), prev = addMonths(m, -1);
-    const slid = !per.has(prev) && isSlid(payDue(prev, [...per.values(), ...[...last].filter(([x]) => x > m).map(([, x]) => x)]), d);
-    const k = slid ? prev : m;
-    out.set(d, k); per.set(k, slid ? endOfMonth(prev) : d);
+    // 그 달 몫이 이미 시작됐거나(m 의 지급이 하나라도 있으면) 달 초가 아니면 앞 달 것이 아니다(쉬는 날이 이어져도 열흘을 넘지 않는다).
+    let slid = false;
+    if (done.at(-1)?.month !== m && +d.slice(6, 8) <= 10 + SLID_DAYS) {
+      const { n, due } = usualOf(prev, known ?? [...done, ...raw.filter((x) => x.month > m)]);
+      slid = (done.at(-1)?.month === prev ? done.at(-1)!.n : 0) < n && isSlid(due, d);
+    }
+    out.set(d, slid ? prev : m);
+    push(done, slid ? prev : m, slid ? endOfMonth(prev) : d);
   }
   return out;
+}
+function shares(days: Iterable<string>): PayMonth[] {
+  const out: PayMonth[] = [];
+  for (const [d, month] of payMonths(days)) push(out, month, month === monthOf(d) ? d : endOfMonth(month));
+  return out;
+}
+
+/** 장부의 지난 지급(paid)으로 보아 그 달(m) 몫이 아직 남았으면 그 지급일(영업일로 옮긴 날), 다 냈거나 모르면 null. */
+export function openDue(m: string, paid: Iterable<string>): string | null {
+  const all = shares(paid), { n, due } = usualOf(m, all);
+  return (all.find((x) => x.month === m)?.n ?? 0) < n ? due : null;
+}
+/** 지난달(m)의 지급일이 이번 달로 밀렸고 아직 안 냈는데 늦은 것으로 보기에는 이르면(밀린 날에서 SLID_DAYS 까지) 그 밀린 날, 아니면 null. */
+export function slidWait(m: string, paid: Iterable<string>, asOf: string): string | null {
+  const due = openDue(m, paid);
+  return due && monthOf(due) > m && asOf <= addDays(due, SLID_DAYS) ? due : null;
 }

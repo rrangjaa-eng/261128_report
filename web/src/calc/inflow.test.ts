@@ -201,6 +201,10 @@ describe("이미 끝난 자금계획 줄은 다시 세지 않음(원전표 + 거
       expect(done(), "작년 초 잔액을 모르면 그대로 모름").toEqual([]);
       // 작년에 덜 갚았는데 이월이 비었으면 작년 초 잔액을 알아도 아직 이월 전이다.
       expect([...settledPlanIds(p, { lines, openingRows, prevLines: [L("20260301", "3", "25100", 4_000, 0, "9", "구")], tradeChain: chain }, "20270310")]).toEqual([]);
+      // 작년 초 잔액이 있는데 거래처별로 모르고 작년 전표도 없으면, 넘어왔어야 할 잔액을 모르는 것이다.
+      const blind = tradeChainOf({ rows: [{ cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 5_000 }], trades: null }, false);
+      expect([...blind.unknown]).toEqual(["25100"]);
+      expect([...settledPlanIds(p, { lines, openingRows, prevLines: [], tradeChain: blind }, "20270310")]).toEqual([]);
     });
     it("지급은 일부만 냈어도 그대로 둔다(출금 예정을 작게 보이지 않게)", () => {
       const p = parsePlan([{ date: "20261210", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2026102001-[지급예정일:2026.12.10]-" }]).items;
