@@ -115,14 +115,14 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     // 작년 자료가 아예 없으면 직전 달
     expect(recurringOutflows(cur, [], "20261110", "20261231").events.find((e) => e.id === "rec:sga:816:E1:202612")!.amount).toBe(200_000);
   });
-  it("카드 대금: 다음 결제는 장부에 들어온 앞 달까지의 안 낸 카드 미지급금(원가 몫 뺌), 그다음은 장부 몫과 평균 중 큰 것", () => {
+  it("카드 대금: 다음 결제는 장부에 들어온 앞 달까지의 안 낸 카드 미지급금(원가도 장부에 들었으므로 빼지 않음), 그다음은 장부 몫과 평균 중 큰 것 + 장부에 든 원가", () => {
     // 10/28 에 세운 400,000 이 11/15 에 나갈 차례, 11/05 에 세운 600,000 은 12월 결제. 7/15 지급분(6월 몫)은 초기이월 400,000.
     const opening = [{ cd_acctit: "25300", cd_trade: "K1", nm_trade: "가상카드_1111", mn_amt: 400_000 }];
     const more = [...lines, L("20261105", "c2", "81100", 450_000, 0), L("20261105", "c2", "45100", 150_000, 0), L("20261105", "c2", "25300", 0, 600_000, "K1", "가상카드_1111")];
     const q = recurringOutflows(more, [], "20261110", "20270131", [], opening);
-    expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ average: 300_000, cardUnpaid: 750_000 });
+    expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ average: 300_000, cardUnpaid: 1_000_000 });
     const ev = q.events.filter((e) => e.id.startsWith("rec:card:"));
-    expect(ev.map((e) => [e.date, e.amount])).toEqual([["20261115", 300_000], ["20261215", 450_000], ["20270115", 300_000]]);
+    expect(ev.map((e) => [e.date, e.amount])).toEqual([["20261115", 400_000], ["20261215", 600_000], ["20270115", 300_000]]);
     expect(ev[0]!.label).toContain("안 낸 카드 대금");
     // 초기이월이 없으면 평균
     expect(recurringOutflows(more, [], "20261110", "20261231").events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 300_000]);
@@ -143,7 +143,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const more = [...lines, L("20261105", "c2", "81100", 450_000, 0), L("20261105", "c2", "45100", 150_000, 0), L("20261105", "c2", "25300", 0, 600_000, "K1", "가상카드_1111")].map(to262);
     const q = recurringOutflows(more, [], "20261110", "20261231", [], opening);
     expect(q.items.map((i) => i.key)).toContain("card:가상카드");
-    expect(q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 450_000]);
+    expect(q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([400_000, 600_000]);
   });
   describe("위하고 카드 목록이 있으면 카드사별 '끝난 달 사용 + 그 앞 달 사용 중 그 달 안에 안 낸 것(전표상태 1·2·4·5) − 끝난 달 1일부터 낸 돈'", () => {
     // 7~10월 말 카드 사용 400,000(판관비 300,000 + 원가 100,000)은 장부 반영(2). 다음 달 15일에 400,000씩 냄(7/15 는 6월 몫, 목록 앞이라 안 셈).
@@ -159,12 +159,12 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const base = [...lines, ...pay("20261115", "p11", 400_000)];
     const card = (ls: JournalLine[], to = "20270131") => recurringOutflows(ls, [], "20261130", to, [], null, cardUses([...booked, ...nov], CARD_USED, "20261130"));
     const ev = (q: ReturnType<typeof card>) => q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => [e.date, e.amount]);
-    it("안 낸 금액을 최근 쓴 달부터 채워(원가 줄 몫 뺌), 끝난 달 몫은 그대로, 안 끝난 달은 평균과 견줘 큰 것", () => {
-      // 10·11월 사용 1,200,000 − 11월에 낸 돈 400,000 = 800,000(cardGross), 원가 몫 25% 빼면 600,000
+    it("장부에 든 원가는 빼지 않는다: 끝난 달 몫은 그대로, 안 끝난 달은 평균과 견줘 큰 것", () => {
+      // 10·11월 사용 1,200,000 − 11월에 낸 돈 400,000 = 800,000. 원가 줄은 모두 장부에 들어 남은 예산에서 이미 빠졌으므로 그대로 나갈 금액
       const q = card(base);
-      expect(ev(q)).toEqual([["20261215", 600_000], ["20270115", 300_000]]);
+      expect(ev(q)).toEqual([["20261215", 800_000], ["20270115", 300_000]]);
       expect(q.events.find((e) => e.id === "rec:card:가상카드:202612")!.label).toContain("카드 목록 사용");
-      expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ cardUnpaid: 600_000, cardGross: 800_000 });
+      expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ cardUnpaid: 800_000, cardGross: 800_000 });
       expect(q.cardPending).toMatchObject({ unlinked: { count: 1, amount: 70_000 }, costExcluded: 0 });
     });
     it("장부에 아직 없는 카드 사용(전표상태 1·5)을 건별로 모은다: 최근 것부터, 기준일 뒤·확정·제외·삭제는 뺌(2026-12-07 제안서 3번)", () => {
@@ -203,7 +203,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     it("장부에만 있는 카드 대금(카드 목록에 없는 카드 거래처, 실제 7972·하이패스)은 카드 목록 셈에 넣지 않고 그 코드로 낸 석 달 평균을 결제마다 더한다", () => {
       const k2 = ["20260920", "20261020", "20261120"].flatMap((d, i) => pay(d, `k2${i}`, 150_000, "K2", "가상카드_2222"));
       const q = card([...base, ...k2]);
-      expect(ev(q)).toEqual([["20261220", 750_000], ["20270120", 412_500]]);
+      expect(ev(q)).toEqual([["20261220", 950_000], ["20270120", 412_500]]);
     });
     it("더 낸 카드에 목록 밖 카드가 있어도 「계산 방법」 표의 줄을 더하면 결과가 된다", () => {
       const k2 = ["20260920", "20261020", "20261120"].flatMap((d, i) => pay(d, `k2${i}`, 150_000, "K2", "가상카드_2222"));
@@ -215,12 +215,12 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
       const k3 = pay("20261110", "k3p", 5_000_000, "K3", "가상카드_3333");
       const q = recurringOutflows([...base, ...k3], [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, C("20261010", 2, 100_000, "K3")], CARD_USED, "20261130"));
       expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ cardGross: 800_000, cardIrregular: ["K3"] });
-      expect(ev(q)).toEqual([["20261215", 600_000]]);
+      expect(ev(q)).toEqual([["20261215", 800_000]]);
     });
     it("오래전 사용과 결제가 어긋나도(오래전 달) 다음 결제에 남지 않는다", () => {
       const old = [C("20260315", 2, 8_000_000)]; // 3월 사용, 장부엔 결제 없음
       const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, ...old], CARD_USED, "20261130"));
-      expect(ev(q)).toEqual([["20261215", 600_000]]);
+      expect(ev(q)).toEqual([["20261215", 800_000]]);
     });
     // 2026-12-24 전수 조사: 앞 달 안에 이미 낸 금액(바로 결제)이 많은 카드에서 다음 결제가 그만큼 부풀었다.
     const gross = (ls: JournalLine[], more: ReturnType<typeof C>[] = []) => recurringOutflows(ls, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, ...more], CARD_USED, "20261130")).items.find((i) => i.key === "card:가상카드")!.cardGross;
@@ -238,20 +238,40 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     it("앞 달 사용이 취소로 음수면 그만큼 다음 결제에서 뺀다", () => {
       expect(gross(base, [C("20261020", 2, -500_000)])).toBe(300_000);
     });
-    it("음수인 앞 달의 취소가 원가 줄이면 원가 몫에서도 그만큼 뺀다", () => {
+    // 문제 분석 4-1(사용자 카드 2026-12-29 「장부에 든 것만 넣기」)
+    const unbooked = (rows: ReturnType<typeof C>[]) => rows.map((r) => (r.cd_acctit_cha === "45100" ? { ...r, ty_jungstat: 1 } : r));
+    const listRun = (rows: ReturnType<typeof C>[], asOf = "20261130", ls = base) => recurringOutflows(ls, [], asOf, "20270131", [], null, cardUses(rows, CARD_USED, asOf));
+    it("원가 줄은 장부에 아직 없는 것만 뺀다(남은 예산에 아직 들어 있는 몫)", () => {
+      const q = listRun([...booked, ...nov, C("20261112", 1, 300_000, "K1", "45100"), C("20261113", 4, 50_000, "K1", "45100")]);
+      // 11월에 낸 40만은 10월 사용 그대로. 남은 115만 가운데 장부에 없는 원가 30만의 안 낸 비율만큼 뺌: 1,150,000 × (1 − 300,000 ÷ 1,550,000)
+      expect(ev(q)[0]).toEqual(["20261215", 927_419]);
+      expect(howText(q.events.find((e) => e.id === "rec:card:가상카드:202612")!.how)).toContain("장부에 없는 원가");
+      expect(q.events.flatMap((e) => misadds(e.how!))).toEqual([]);
+    });
+    it("진행 중인 달: 장부에 든 원가는 한 달 치로 늘리지 않고 그대로 더한다", () => {
+      // 12월 20일까지 일반 60만(한 달 치 93만) + 장부에 든 원가 20만 + 장부에 없는 원가 10만(뺌)
+      const rows = [...booked, ...nov.slice(0, -1), C("20261210", 2, 600_000), C("20261211", 2, 200_000, "K1", "45100"), C("20261212", 1, 100_000, "K1", "45100")];
+      const q = listRun(rows, "20261220");
+      expect(ev(q).at(-1)).toEqual(["20270115", 1_130_000]);
+      // 일반 사용이 평균보다 작으면 평균 + 장부에 든 원가
+      const small = listRun([...booked, ...nov.slice(0, -1), C("20261211", 2, 200_000, "K1", "45100")], "20261220");
+      expect(ev(small).at(-1)).toEqual(["20270115", small.items.find((i) => i.key === "card:가상카드")!.average + 200_000]);
+      expect([...q.events, ...small.events].flatMap((e) => misadds(e.how!))).toEqual([]);
+    });
+    it("장부에 없는 원가: 음수인 앞 달의 취소가 원가 줄이면 원가 몫에서도 그만큼 뺀다", () => {
       // 10월 사용 −10만(전부 원가 취소), 11월 사용 80만 중 원가 20만, 11월에 40만 냄: 남은 30만 × (1 − 10만/70만)
       const more = [C("20261020", 2, -300_000), C("20261020", 2, -200_000, "K1", "45100")];
-      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, ...more], CARD_USED, "20261130"));
+      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses(unbooked([...booked, ...nov, ...more]), CARD_USED, "20261130"));
       expect(ev(q)).toEqual([["20261215", 257_143]]);
     });
-    it("원가 취소가 원가 사용보다 크면 원가 몫은 0으로 본다(다음 결제가 남은 금액보다 커지지 않는다)", () => {
-      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, C("20261020", 2, -500_000, "K1", "45100")], CARD_USED, "20261130"));
+    it("장부에 없는 원가: 원가 취소가 원가 사용보다 크면 원가 몫은 0으로 본다(다음 결제가 남은 금액보다 커지지 않는다)", () => {
+      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses(unbooked([...booked, ...nov, C("20261020", 2, -500_000, "K1", "45100")]), CARD_USED, "20261130"));
       expect(ev(q)).toEqual([["20261215", 300_000]]);
     });
-    it("앞 달 합계가 0이어도(일반 사용과 원가 취소가 같은 금액) 원가 취소는 원가 몫에서 뺀다", () => {
+    it("장부에 없는 원가: 앞 달 합계가 0이어도(일반 사용과 원가 취소가 같은 금액) 원가 취소는 원가 몫에서 뺀다", () => {
       // 10월 = 일반 10만 + 원가 취소 −10만, 11월 사용 80만 중 원가 20만, 11월에 40만 냄: 남은 40만 × (1 − 10만/80만)
       const more = [C("20261020", 2, -200_000), C("20261020", 2, -200_000, "K1", "45100")];
-      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, ...more], CARD_USED, "20261130"));
+      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses(unbooked([...booked, ...nov, ...more]), CARD_USED, "20261130"));
       expect(ev(q)).toEqual([["20261215", 350_000]]);
     });
     it("진행 중인 달도 원가 취소가 더 많으면 원가 몫은 0: 그달 사용 합계보다 많이 나간다고 보지 않는다", () => {
@@ -267,7 +287,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     });
     it("장부에만 있는, 카드가 아닌 미지급비용 대변(가상 카드)은 카드 대금에 넣지 않는다", () => {
       const other = [L("20261127", "o1", "81100", 12_000_000, 0), L("20261127", "o1", "26200", 0, 12_000_000, "K1", "가상카드_1111")];
-      expect(ev(card([...base, ...other]))[0]).toEqual(["20261215", 600_000]); // 1월은 평균(원가 몫 비율만 달라짐)
+      expect(ev(card([...base, ...other]))[0]).toEqual(["20261215", 800_000]); // 1월은 평균(원가 몫 비율만 달라짐)
     });
   });
   it("카드 결제일은 예전 프로그램 카드결제일(신한 15·롯데 14·비씨 25, 토·일이면 다음 월요일)", () => {
