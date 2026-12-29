@@ -23,8 +23,8 @@ export interface SheetView extends ClosingView { values?: ValueItem[]; vals?: Va
 /** 화면 글: 줄바꿈(\n)은 한 줄씩, 날짜는 가운데서 갈리지 않게, 좁은 화면에서는 가운뎃점 뒤에서 줄을 바꿔도 되게. */
 const shown = (t: string): string => { const x = esc(t).replace(/\d{4}-\d{2}-\d{2}/g, '<span class="nb">$&</span>').replace(/·(?=\S)/g, "·<wbr>"); return x.includes("\n") ? x.split("\n").map((l) => `<span class="ln">${l}</span>`).join("") : x; };
 const cell = (v: Cell | undefined, c: DocCol): string => {
-  const x = c.cls?.split(" ").includes("x"), neg = typeof v === "number" && v < 0;
-  return `<td class="${x ? "" : "n "}${c.cls ?? ""}${neg ? " neg" : ""}" data-l="${esc(c.name)}">${v == null || v === "" ? "—" : typeof v === "number" ? amt(v) : shown(v)}</td>`;
+  const x = c.cls?.split(" ").includes("x");
+  return `<td class="${x ? "" : "n "}${c.cls ?? ""}" data-l="${esc(c.name)}">${v == null || v === "" ? "—" : typeof v === "number" ? amt(v) : shown(v)}</td>`;
 };
 /** 줄에 쓴 정한 값: 「이름: 지금 값」, 누르면 정한 값의 그 줄로. */
 function useHtml(keys: string[] | undefined, by: Map<string, ValueItem>): string {

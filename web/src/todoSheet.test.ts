@@ -27,7 +27,7 @@ describe("그 밖의 할 일", () => {
   });
   it("제목에 남은 가지 수, 한 줄에 이번 주 안에 할 일 수와 오늘 끝낸 일", () => {
     const h = draw([it1({ id: "a", due: "2026-11-28" }), it1({ id: "b", level: "확인" })], 2);
-    expect(h).toContain("<h2>그 밖에 남은 일 2가지</h2>");
+    expect(h).toContain("<h2>그 밖의 할 일 2가지</h2>");
     expect(h).toContain("이번 주 안에 할 일 1가지가 노란 줄입니다. 오늘 끝낸 일은 2건입니다.");
     expect(draw([it1({ level: "확인" })])).toContain("이번 주 안에 꼭 할 일은 없습니다.");
     expect(draw([])).toContain("지금 확인할 것이 없습니다.");

@@ -9,8 +9,8 @@ import { toast } from "./toast";
 import { agoKo } from "./ago";
 import { isOldData, lateText } from "./collectPlan";
 import { labelOf, mountShell, PAGES, type FindItem } from "./shell";
-import { layScreen, openPrintPick } from "./printpick";
-import { readList } from "./readTable";
+import { ALL_IDS, layScreen, openPrintPick } from "./printpick";
+import { readList, readScreen } from "./readTable";
 import { sheetXlsx } from "./sheetXlsx";
 import { downloadFile, XLSX_TYPE } from "./download";
 import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
@@ -44,6 +44,7 @@ import { yearListRows } from "./calc/yearLists";
 import { costLeafNames, costPair } from "./costs/table";
 import { EDITS_KEY, editPair } from "./report/edits";
 import { moreTable } from "./secTabs";
+import { ftMount } from "./report/filterTable";
 import { mountSheet } from "./report/sheet";
 import { renderData } from "./dataSheet";
 import { afterRun, baselineOf, COLLECT_BEFORE, idleRun, readBaseline, sameParts, wasCut, type Baseline } from "./collectRun";
@@ -289,7 +290,7 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 const $ = (id: string) => document.getElementById(id)!;
 
 // 사이트 틀(shell.ts): 위 메뉴 한 줄(메뉴·찾기·일지 작성·자료). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
-// 인쇄(printpick.ts): 손익·세금 네 화면 머리의 단추. 손익 쪽은 프로젝트 메뉴와 함께 쓰므로 월별 손익·비용표를 볼 때만 보인다.
+// 인쇄(printpick.ts): 손익·세금 네 화면은 고르는 창, 그 밖의 표 한 장 화면(자금·프로젝트·거래처·할 일)은 보이는 표를 바로 종이로. 현황은 할 일을 볼 때만 단추가 보인다.
 const PRINT_NOW: Record<string, () => string | undefined> = {
   "page-results": () => document.querySelector<HTMLElement>("#page-results > .pane:not([hidden])")?.dataset.pane,
   "page-closing": () => document.querySelector<HTMLElement>('#closing button[data-part][aria-pressed="true"]')?.dataset.part ?? "tax",
@@ -297,30 +298,35 @@ const PRINT_NOW: Record<string, () => string | undefined> = {
 };
 function showPrintPick(page: HTMLElement) {
   const b = page.querySelector<HTMLElement>("[data-print-pick]");
-  if (b) b.hidden = page.id === "page-results" && !["pl", "cost"].includes(PRINT_NOW[page.id]!() ?? "");
+  if (b) b.hidden = page.id === "page-today" && !!page.querySelector<HTMLElement>('[data-pane="todo"]')?.hidden;
 }
+/** 지금 보는 화면 이름: 브라우저 탭·종이 제목·엑셀 파일이 함께 쓴다. */
+const hereName = () => labelOf(location.hash, own.partOf);
 let dataOld = false;   // 자료 표에 안 보여서 그리지 않은 새 내용이 있음(drawData)
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
   ownPartOf: own.partOf,
-  onShow: (page, kept) => { if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); today.toKind(location.hash); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
+  onShow: (page, kept) => { document.title = reportPage.title() ?? hereName(); if (page.id === "page-data" && dataOld) drawData(); window.scrollTo(0, 0); showPrintPick(page); fitPage(page); if (/^#own\//.test(location.hash)) own.toRef(); else resetFit(page); today.toKind(location.hash); if (kept) return; if (page.id === "page-closing") closing.toPlace(); if (page.id === "page-watch") watch.toPlace(); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
-document.querySelectorAll<HTMLElement>("[data-print-pick]").forEach((b) => b.addEventListener("click", () => openPrintPick({
-  now: () => PRINT_NOW[b.closest<HTMLElement>(".page")!.id]!() ?? "tax", today: () => toIso(todaySeoul()), pl: () => own.plSheet(),
-})));
+document.querySelectorAll<HTMLElement>("[data-print-pick]").forEach((b) => b.addEventListener("click", () => {
+  const now = () => PRINT_NOW[b.closest<HTMLElement>(".page")!.id]?.() ?? "";
+  if (ALL_IDS.includes(now())) openPrintPick({ now, today: () => toIso(todaySeoul()), pl: () => own.plSheet() });
+  else if (readScreen(hereName())) window.print();   // 종이는 아래 beforeprint 가 깐다(Ctrl+P 와 같은 길)
+  else toast("지금 보는 화면에 인쇄할 표가 없습니다.");
+}));
 // 브라우저의 인쇄(Ctrl+P)도 표 한 장 화면이면 종이 모양으로(printpick.ts layScreen). 손익·세금 네 화면은 인쇄 단추의 「지금 보는 것만」과 같다.
 window.addEventListener("beforeprint", () => {
   const page = document.querySelector<HTMLElement>(".page:not([hidden])"), id = page && PRINT_NOW[page.id]?.();
-  layScreen(labelOf(location.hash), toIso(todaySeoul()), id ? { now: () => id, today: () => toIso(todaySeoul()), pl: () => own.plSheet() } : null);
+  layScreen(hereName(), toIso(todaySeoul()), id ? { now: () => id, today: () => toIso(todaySeoul()), pl: () => own.plSheet() } : null);
 });
 // 엑셀로 받기(sheetXlsx.ts): 표 한 장 화면 어디서나 보이는 표 그대로
 document.addEventListener("click", (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sheet-xlsx]"), box = b?.closest<HTMLElement>(".sheet-box");
   if (!b || !box) return;
-  const doc = readList(box, labelOf(location.hash)), date = toIso(todaySeoul());
+  const doc = readList(box, hereName()), date = toIso(todaySeoul());
   if (!doc) { toast("지금 보는 화면에 엑셀로 옮길 표가 없습니다."); return; }
   downloadFile(`${b.dataset.sheetXlsx}_${date}.xlsx`, sheetXlsx(doc, date) as BlobPart, XLSX_TYPE);
 });
@@ -335,7 +341,7 @@ function findIndex(): FindItem[] {
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
   const fns: FindItem[] = ([[FIX_NAMES.trades.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.projects.name, "자료 › 점검", "#data/checks"], [FIX_NAMES.planPairs.name, "자료 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 › 점검", `#own/${chkRef("직접 정한 것")}`],
     ["최소 보유현금", "자금 › 4주", "#own/mincash"], ["거래처 계좌", "자금 › 대량이체 파일", "#money/pay"], ["팀 목표", "프로젝트", "#own/team-goal"], ["예산 확정", "손익·세금 › 결산·세금 › 예산·보고", "#closing/budget/cl-budget-base"], ["값 파일(CSV) 올리기", "손익·세금 › 결산·세금 › 정한 값", "#closing/vals"],
-    ["세법 기준 값 수정", "손익·세금 › 결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "손익·세금 › 결산·세금", "#closing/pay"], ["백업 다운로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["서류 올리기", "자료 › 서류", "#data/docs"], ["확장 다운로드", "자료 › 수집 자료", "#data/sources"]] as const)
+    ["세법 기준 값 수정", "손익·세금 › 결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "손익·세금 › 결산·세금", "#closing/pay"], ["백업 파일 받기", "자료 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 › 엑셀 업로드·백업", "#data/upload"], ["서류 올리기", "자료 › 서류", "#data/docs"], ["확장 다운로드", "자료 › 수집 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
   // 「거래처 잇기」는 실제 점검 이름으로(못 찾으면 점검 화면)
@@ -574,13 +580,17 @@ const dataSheet = mountSheet($("sources"), "data-sheet", "dataSpan", () => {
   const m = checked ? own.state().data?.model : undefined;
   return renderData({ summaries, checks: m?.checks ?? [], cards: m?.cardWait?.length ?? null, notes: excelNotes(lastAll).notes, last: lastTries, auto: lastAuto });
 });
-let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 올리기·백업(같은 자료·점검을 읽음)
+// 찾기·정렬·묶음 접기. 묶음 머리의 받기 단추는 여기서 새로 그려질 수 있어 뒤이어 켜고 끈다.
+const dataFt = ftMount($("sources"), new Map());
+for (const ev of ["input", "click"]) $("sources").addEventListener(ev, () => syncSrcButtons());
+let uploadPage: UploadPage | null = null;   // 자료 › 엑셀 업로드·백업(같은 자료·점검을 읽음)
 function drawData() {
   dataOld = $("sources").closest<HTMLElement>(".page")!.hidden;
   if (dataOld) return;   // 안 보는 표는 볼 때 그린다(onShow)
   if (document.getElementById("data-sheet")) dataSheet.redraw();
   else { const back = dataSheet.hold(); $("sources").innerHTML = dataSheet.fresh(); back(); }
   uploadPage?.draw();
+  dataFt.applyAll();
   syncSrcButtons();
 }
 // 자료별 항목을 펼치면 칸 표도 휴대폰에서 15건씩(한 번에 하나만 열린다). toggle 은 위로 올라오지 않아 내려갈 때 받는다.
@@ -916,7 +926,7 @@ async function start() {
   // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
   // 못 받았으면(서버 오류) 올리기 전에 다시 받아 본다. 그래도 못 받으면 올리지 않는다(cloudBase).
   await cloudBase.ready();
-  // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
+  // 엑셀 업로드·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   uploadPage = mountUploadPage($("upload"), { backend, ask: (m) => ask(m), store, fresh: (mine) => compareCloud()(mine), onChange: () => { showOverview(extensionReady); }, edits: { restore: (v) => reportPage.restoreEdits(v) }, fixes: { restore: (v) => own.restoreFixes(v) },
     settings: { restore: async (v) => { await restoreSettings(backend, v); } }, reread: rereadSaved, worklog: worklog.backup,
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
@@ -935,7 +945,7 @@ async function start() {
     } },
     view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: backend.isView(), note: x.notes.upload_journal, held: x.held }; } });
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store, () => backend.isView());
-  // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [자료 수집] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
+  // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [자료 수집] = 위 「자료 수집」, [파일 올리기] = 엑셀 업로드와 같은 길.
   own.setHooks({
     weekModel: () => reportPage.nowModel("week"),
     monthModel: () => reportPage.nowModel("month"),

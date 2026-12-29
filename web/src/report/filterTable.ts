@@ -9,6 +9,7 @@ import { amt, cnt, pct, signedAmt, sumWithUnknown, unknownNote } from "../calc/m
 import { projectMargin } from "../calc/profit";
 
 export interface FtChip { k: string; label: string; n: number }
+export interface FtNote { html: string; act?: string; nd?: boolean }
 export interface FtOpt {
   /** 거르기 줄 오른쪽 짧은 안내(예: 줄을 누르면 근거가 옆에 열립니다). */
   hint?: string; ph?: string; sort?: [string, 1 | -1];
@@ -31,7 +32,7 @@ export interface FtOpt {
   /** 묶어 보기: 고를 기준들(첫 것이 처음 기준)과 묶음마다 들어갈 소계 줄 <tr class="ft-gh">의 틀. 줄의 data-by-<기준>("순서|이름")으로 묶는다.
    *  틀 안의 [data-ft-g] 에 묶음 이름, [data-ft-n] 에 건수, [data-ft-sum]·[data-ft-margin]·[data-ft-pct] 에 그 묶음의 합을 채운다. */
   by?: { options: { k: string; label: string }[]; head: string; /** 처음에 접어 둘 묶음("순서|이름"). 적으면 나머지는 모두 편다(안 적으면 첫 묶음만 편다). */ shut?: string[]; /** 줄이 없어도 소계 줄을 보일 묶음. 거르거나 찾는 동안에는 안 보인다. */ always?: string[];
-    /** 묶음("순서|이름")마다 소계 줄의 [data-ft-note] 칸에 적을 말(이미 만든 HTML). nd = 확인할 것이 있는 줄(노란 바탕). */ notes?: Record<string, { html: string; nd?: boolean }> };
+    /** 묶음("순서|이름")마다 소계 줄의 [data-ft-note] 칸에 적을 말과 [data-ft-act] 칸에 둘 단추(이미 만든 HTML). nd = 확인할 것이 있는 줄(노란 바탕). */ notes?: Record<string, FtNote> };
 }
 
 /** 찾기·거르기 줄 + 표를 감싼다. table 은 docs.table 로 만든 HTML. */
@@ -157,7 +158,7 @@ export function holdFocus(box: HTMLElement): () => void {
 /** 묶음마다 소계 줄 하나(이름 → 줄)를 그 묶음 첫 줄 앞(줄이 없는 묶음은 다음 묶음 앞이나 맨 끝)에 놓는다. rows 는 묶음 순서로 놓인, 거르고 남은 줄. 있던 소계 줄은 다시 쓴다(누른 단추의 초점 유지). */
 function drawHeads(box: HTMLElement, body: HTMLElement, names: readonly string[], rows: HTMLElement[], grp: (r: HTMLElement) => string): Map<string, HTMLElement> {
   const old = new Map(Array.from(box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tbody > tr.ft-gh")).map((h) => [h.dataset.gh!, h]));
-  const back = holdFocus(box), tpl = box.querySelector<HTMLTemplateElement>(".ft-gh-t"), notes = JSON.parse(box.dataset.notes ?? "{}") as Record<string, { html: string; nd?: boolean }>, out = new Map<string, HTMLElement>();
+  const back = holdFocus(box), tpl = box.querySelector<HTMLTemplateElement>(".ft-gh-t"), notes = JSON.parse(box.dataset.notes ?? "{}") as Record<string, FtNote>, out = new Map<string, HTMLElement>();
   let next: HTMLElement | null = null;
   for (const g of [...names].reverse()) {
     const h = old.get(g) ?? (tpl!.content.firstElementChild!.cloneNode(true) as HTMLElement), xs = rows.filter((r) => grp(r) === g);
@@ -165,6 +166,7 @@ function drawHeads(box: HTMLElement, body: HTMLElement, names: readonly string[]
     h.dataset.gh = g;
     h.querySelectorAll("[data-ft-g]").forEach((c) => { c.textContent = g.slice(g.indexOf("|") + 1); });
     h.querySelectorAll("[data-ft-note]").forEach((c) => { c.innerHTML = notes[g]?.html ?? ""; });
+    h.querySelectorAll<HTMLElement>("[data-ft-act]").forEach((c) => { const a = notes[g]?.act ?? ""; if (c.dataset.ftAct !== a) { c.dataset.ftAct = a; c.innerHTML = a; } });   // 단추는 바뀔 때만 새로 넣는다(누르던 단추의 초점·꺼진 상태 유지)
     h.classList.toggle("nd", !!notes[g]?.nd);
     fillSums((sel) => h.querySelectorAll<HTMLElement>(sel), xs);
     if (xs[0]) xs[0].before(h); else if (next) next.before(h); else body.append(h);
@@ -319,7 +321,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     const s = stateOf(box);
     const chip = t.closest<HTMLButtonElement>(".ft-chip");
     const sort = t.closest<HTMLButtonElement>(".ft-sort");
-    const gh = t.closest<HTMLElement>("tr.ft-gh"), byB = t.closest<HTMLElement>("[data-ftby]");
+    const gh = t.closest("[data-ft-act] button") ? null : t.closest<HTMLElement>("tr.ft-gh"), byB = t.closest<HTMLElement>("[data-ftby]");
     if (byB) { s.by = byB.dataset.ftby!; delete s.open; delete s.shut; }
     else if (gh) { toggleGroup(s, defOf(box), Array.from(box.querySelectorAll<HTMLElement>("tr.ft-gh")).map((x) => x.dataset.gh!), gh.dataset.gh!); ftApply(box, s); keepGroup(box, gh); keepSet(`ft:${box.dataset.ft}`, s); return; }
     else if (chip?.classList.contains("ft-chip2")) { s.g = chip.dataset.ftg ?? ""; }

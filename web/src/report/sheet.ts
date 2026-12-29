@@ -1,7 +1,8 @@
 // 「메뉴마다 표 한 장」의 공용 부품(사용자 승인 2026-12-25): 줄을 누르면 바로 아래 펼침 · 기간 단추 · 표 아래 한 줄 목록.
 // 자금(cashSheet.ts)·손익(plSheet.ts)·프로젝트(projSheet.ts)·자료(dataSheet.ts)가 함께 쓴다. 겉모양은 styles/20-layout.css 의 .sheet-box·.csh 한 곳.
 import { say } from "../calc/how";
-import { esc, md } from "./format";
+import { shortDate } from "../calc/util";
+import { esc } from "./format";
 import { keepGet, keepSet } from "../keep";
 import { moreTable } from "../secTabs";
 import { keepFit } from "../fit";
@@ -12,7 +13,8 @@ export const caret = (label: string, x: string) => `<button type="button" class=
 export const sub = (t?: string) => (t ? `<small>${esc(t)}</small>` : "");
 
 // 칸 하나씩: 날짜 글자 · 숫자 칸 · 거른 줄의 합 칸 · 묶음 소계 줄의 이름 칸 · 머리 칸
-export const day = (iso: string | undefined) => (iso ? md(iso) : "—");
+/** 표 칸의 날짜: 자릿수를 맞춘 「12/05」, 보는 해(ref 의 해)가 아니면 「2027/01/11」. 문장 안의 날짜는 calc/util.ts 의 mdKo·mdSlash. */
+export const day = (iso: string | null | undefined, ref: string) => (iso ? shortDate(iso, +ref.slice(0, 4)) : "—");
 export const nTd = (label: string, html: string, cls = "") => `<td class="n${cls}" data-l="${label}">${html}</td>`;
 export const sumTd = (label: string, col: string, cls = "", attrs = "") => `<td class="n${cls}" data-l="${label}" data-ft-sum="${col}"${attrs}></td>`;
 /** 소계 줄의 이름 칸: 누르면 그 묶음을 펴고 접는다(filterTable.ts). */

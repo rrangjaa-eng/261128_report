@@ -4,7 +4,7 @@
 //  ① 사이트를 열 때 클라우드 최신본과 이 브라우저 값을 칸마다 견준다.
 //     2026-12-02 사용자 결정: 다르면 칸마다 더 최근에 바꾼 쪽이 이긴다(savedAt.ts 의 시각). 지운 칸도 시각이 있어 되살아나지 않는다.
 //     한쪽에만 시각이 있으면 그쪽이 이긴다(시각이 없으면 그 전에 저장한 옛 값, 2026-12-28). 둘 다 없으면 이 브라우저 값이 있으면 그대로, 없으면 클라우드 값으로 채운다.
-//  ② 「엑셀 올리기·백업」에서 지난 기록 시점을 골라 같은 규칙으로 더한다.
+//  ② 「엑셀 업로드·백업」에서 지난 기록 시점을 골라 같은 규칙으로 더한다.
 import { changeStored, type Backend } from "../localstore";
 import { keepSubmissions } from "../../../server/submissions.mjs";
 import { FIXES_KEY, FIX_KINDS, FIX_NAMES, isFixKind, readFixes } from "../calc/fixes";

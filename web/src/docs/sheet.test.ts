@@ -37,7 +37,9 @@ describe("서류 표", () => {
   it("승인 시안의 아홉 줄이 세 묶음으로, 서버 종류와 같다", () => {
     const h = renderDocs({ docs: [], today: T });
     expect([...h.matchAll(/<tr[^>]* data-up="([^"]+)"/g)].map((m) => m[1])).toEqual([...DOC_KINDS]);
-    expect(text(h)).toMatch(/회사 기본 4가지 .*확인서·인증 3가지 .*규정·결의 2가지/);
+    const by = [...h.matchAll(/data-by-group="([^"]+)"/g)].map((m) => m[1]);
+    expect([...new Set(by)].map((g) => `${g} ${by.filter((x) => x === g).length}`)).toEqual(["0|회사 기본 4", "1|확인서·인증 3", "2|규정·결의 2"]);
+    expect(h).toContain('type="search"');
     expect(DOC_LINES.map((l) => l.name)).toEqual(["정관", "등기부등본", "사업자등록증", "주주명부", "중소기업 확인서", "전담부서 인정서", "신용평가 확인서", "임원퇴직금 지급규정", "임원 보수 한도 결의서"]);
     expect(text(h)).toContain("올릴 서류가 9가지 있습니다");
   });

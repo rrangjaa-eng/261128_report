@@ -415,6 +415,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const picked: Picked = new Map();   // 경영관리 보고에서 고른 근거 묶음·줄(종류·기간을 바꿔도 같은 묶음이면 남음)
   let pickUi: { drawn: () => void } | null = null;   // 목차·고르기(그린 뒤 줄 고르기 칸을 붙임)
 
+  // 브라우저 탭 이름(「PDF로 저장」 때 파일 이름)은 보고서마다 적어 두고, 그 보고서를 보고 있을 때만 바꾼다. 다른 화면에서는 화면 이름이 탭 이름이다(main.ts onShow).
+  const titles = { report: "대표 보고", mgmt: "경영관리 보고" };
+  const titled = (tab: "report" | "mgmt", t: string) => { titles[tab] = t; if (route(tab)) document.title = t; };
   const route = (tab: "report" | "mgmt" = "report"): { screen: Screen; arg: string } | null => {
     const [t, s = "week", ...rest] = location.hash.slice(1).split("/");
     if (t !== tab) return null;
@@ -571,13 +574,13 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const rows = listRows();
     const { data, captures } = own.state();
     const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
+    titled("report", "대표 보고");   // 아래에서 문서를 그리면 그 제목으로 바꾼다
     if (!data) { el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, state: "<b>자료 없음</b>" }), `<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`); return; }
     const asOf = `장부 ${md(data.model.asOf)}까지`;
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
       el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, state: `<b>만들지 않음</b> · ${asOf}`, link }), `<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul><p class="meta">${sayHtml(`틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 수집하면 바로 만듭니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.`)}</p></section>`);
-      document.title = "대표 보고";
       return;
     }
     const ch = chosen(r);
@@ -590,7 +593,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
         ? withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>${d.confirmed ? "제출 확정본" : "이전 인쇄본"}</b> · ${md(seoulDayOf(d.at))} · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" }), `<p class="meta no-print report-past">${md(seoulDayOf(d.at))}에 ${d.confirmed ? "제출 확정한 문서입니다." : "인쇄를 요청한 문서입니다. 제출 여부는 확인되지 않았습니다."} 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`)
         : withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: "<b>인쇄본 없음</b>" }), `<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`);
       lastRaw = null;
-      document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
+      titled("report", docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`);
       return;
     }
     const base = ch.week ? weekModel(ch.week) : r.screen === "month" || (r.screen === "year" && ch.until) ? monthModel(ch.until) : data.model;
@@ -626,7 +629,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 방금 확정한 문서와 글이 같으면 「확정 완료」. 그 뒤 자료가 다시 계산돼 새로 그려도 풀리지 않고, 이름이나 숫자가 달라지면 다시 확정할 수 있다.
     const sent = el.querySelector<HTMLButtonElement>("#report-confirm");
     if (sent && sentHtml !== undefined && sentHtml === docHtml()) { sent.textContent = "확정 완료"; sent.disabled = true; }
-    document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
+    titled("report", docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`);
   }
 
   /** 숫자 링크를 근거 화면에 실제로 있는 줄로만(docs.ts linkToOwn). */
@@ -642,11 +645,11 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const sub = r.arg ? `/${encodeURIComponent(r.arg)}` : "";
     const link = `<a class="report-basis" href="#report/${r.screen}${sub}">대표 보고로</a>`;
     const bar = (o: Partial<BarOpts> & { state: string }) => reportBar({ tab: "mgmt", screen: r.screen, rows: listRows(), link, ...o });
+    titled("mgmt", "경영관리 보고");
     if (!data) { mgEl.innerHTML = `${bar({ state: "<b>자료 없음</b>" })}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`; return; }
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
       mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${say(b)}</li>`).join("")}</ul><p class="meta">${sayHtml(`대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#money/cash">자금 현황</a>에서 볼 수 있습니다.`)}</p></section>`;
-      document.title = "경영관리 보고";
       return;
     }
     const ch = chosen(r);
@@ -678,7 +681,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const evN = mgEl.querySelectorAll(".mgdoc table.mg-evt tbody tr").length, evEl = mgEl.querySelector("#mgmt-ev-n");
     if (evEl) evEl.textContent = evN ? `(${cnt(evN)}줄, 약 ${cnt(evPages(evN))}쪽 더)` : "(없음)";
     pickUi?.drawn();
-    document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
+    titled("mgmt", docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`);
   }
 
   async function saveSnap(): Promise<{ payDate?: string; month?: string; year?: string; undo?: () => Promise<boolean> } | null> {
@@ -1009,6 +1012,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     draw,
     drawSide,
     drawMgmt,
+    /** 지금 보는 보고서의 탭 이름. 보고서 화면이 아니면 null. */
+    title: () => (route("report") ? titles.report : route("mgmt") ? titles.mgmt : null),
     whoChanged,
     list: listRows,
     /** 지금 보는 것이 이번에 낼 주간·월간이면 그 종류(옆 확인표를 둘지). */

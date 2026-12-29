@@ -24,7 +24,6 @@
 .fs > tbody > tr > td > small { display: block; font-size: 13px; line-height: 19px; font-weight: 400; color: var(--faint); }
 .fs > tbody > tr > td.end { font-weight: 600; }
 .fs > tbody > tr > td.pv { color: var(--muted); }
-.fs > tbody > tr > td.neg { color: var(--bad); }
 .fs > tbody > .fs-h > td:first-child { font-weight: 600; }
 .fs > tbody > .fs-d > td:first-child { padding-left: 28px; }
 .fs > tbody > .fs-t > td { background: var(--head); border-top: 1px solid var(--rule); border-bottom-color: var(--rule); font-weight: 600; }

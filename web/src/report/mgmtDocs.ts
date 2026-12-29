@@ -283,10 +283,10 @@ function weekCash(m: ReportModel, st: ViewState): string {
   parts.push(basis(0, "w-open", "오늘 잔액(출발)", () => m.accounts.length
     ? g(["계좌", "잔액|n"], m.accounts.map((a) => `<tr><td>${esc(a.name)}<span class="sub">${esc(a.id)}</span></td>${n(amt(a.balance))}</tr>`), `<tr><th>계좌 합계</th>${n(amt(acc))}</tr>`) +
       (Math.abs(acc - fw.opening) < 0.5 ? remark(`출발 잔액 ${wonT(fw.opening)} = 계좌 합계.`) : remark(`<span class="warn">출발 잔액 ${wonT(fw.opening)}이 계좌 합계와 ${wonT(fw.opening - acc)} 다름.</span>`))
-    : `<p class="plain">${sayHtml(`계좌별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
+    : `<p class="plain">${sayHtml(`예금 종류별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
   () => ({ sum: `${wonT(fw.opening)}`,
     say: `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? `\n계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
-    asks: [ask("어디 잔액인가요?", "장부(위하고 시산표)의 예금 계좌별 잔액입니다. 정기예금은 따로 둡니다.")] })));
+    asks: [ask("어디 잔액인가요?", "장부(위하고 시산표)의 예금 종류별 잔액입니다. 정기예금은 따로 둡니다.")] })));
   // 나. 날짜별 자금계획 + 금요일 출금
   const rows: CashRow[] = fw.plan
     ? fw.plan.filter((p) => !isFridayPlanOut(fw, p)).map((p) => ({ date: p.date, kind: p.kind, label: p.label, src: `자금계획 ${p.key.replace(/^t:/, "거래처 ").replace(/^item:/, "항목 ")}`, amount: p.amount }))

@@ -1,13 +1,14 @@
 // 표 한 장 화면의 「엑셀로 받기」(9-6, 2026-12-29): 화면에 보이는 표(고른 보기·거르기·찾기 그대로)를 엑셀 한 장으로. 읽기는 종이와 같은 readTable.ts.
 import { bookXlsx, S, type Cell } from "./costs/xlsx";
+import { amt, parseLooseAmount } from "./calc/money";
 import type { PaperDoc } from "./readTable";
 
 /** 표 칸의 글이 온전히 숫자(또는 비율)면 그 값. 「3건」·「모름」처럼 글이 섞이면 null. */
 export function numOf(t: string): { v: number; pct: boolean } | null {
-  const m = /^([−+-]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%?)$/.exec(t.trim());
-  if (!m) return null;
-  const n = Number(`${m[2]!.replace(/,/g, "")}${m[3] ?? ""}`) * (m[1] === "−" || m[1] === "-" ? -1 : 1);
-  return { v: m[4] ? Number((n / 100).toFixed(6)) : n, pct: !!m[4] };
+  const s = t.trim(), pct = s.endsWith("%");
+  if (!/^[−+-]?\d/.test(s)) return null;   // 괄호로 싼 글은 숫자 칸이 아니다
+  const n = parseLooseAmount(s.replace(/^−/, "-").replace(/^\+/, ""), ["%"]);
+  return n === null ? null : { v: pct ? Number((n / 100).toFixed(6)) : n, pct };
 }
 export function tableRows(d: PaperDoc, date: string): Cell[][] {
   const t = d.tables[0]!;
@@ -22,7 +23,7 @@ export function tableRows(d: PaperDoc, date: string): Cell[][] {
   ];
 }
 /** 칸 너비: 가장 긴 글에 맞추되 8~60(한글 한 글자는 두 칸). */
-const widthOf = (vs: (string | number | null | undefined)[]) => Math.min(60, Math.max(8, ...vs.map((v) => (typeof v === "number" ? v.toLocaleString("ko-KR") : v ?? "").replace(/[^\x00-\xff]/g, "xx").length + 2)));
+const widthOf = (vs: (string | number | null | undefined)[]) => Math.min(60, Math.max(8, ...vs.map((v) => (typeof v === "number" ? amt(v) : v ?? "").replace(/[^\x00-\xff]/g, "xx").length + 2)));
 export function sheetXlsx(d: PaperDoc, date: string): Uint8Array {
   const rows = tableRows(d, date);
   return bookXlsx("표", rows, rows[1]!.map((_, i) => widthOf(rows.slice(1).map((r) => r[i]?.v))));

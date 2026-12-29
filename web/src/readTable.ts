@@ -55,7 +55,7 @@ function sheetOf(box: HTMLElement, name: string, est: boolean, read: (t: HTMLTab
   const table = (shown(box, "table.csh") as HTMLTableElement[]).find((t) => !t.matches(".csh-l"));
   if (!table) return null;
   const dept = shown(box, 'select[data-k="dept"]')[0] as HTMLSelectElement | undefined, find = shown(box, ".ft-find input")[0] as HTMLInputElement | undefined;
-  const by = [...shown(box, ".ft-chip[data-ftk][aria-pressed='true']:not([data-ftk='all'])"), ...shown(box, ".ft-chip[data-ftg][aria-pressed='true']:not([data-ftg=''])")].map((b) => textOf(b).replace(/ [\d,]+$/, ""));
+  const by = [...shown(box, ".ft-chip[data-ftk][aria-pressed='true']:not([data-ftk='all'])"), ...shown(box, ".ft-chip[data-ftg][aria-pressed='true']:not([data-ftg=''])")].map((b) => (b.firstChild?.textContent ?? "").trim());
   const notes = [textOf(shown(box, ".cs-t h2")[0]), dept && dept.value !== "*" ? `${textOf(dept.selectedOptions[0])}만` : "", by.join(", "), find?.value.trim() ? `「${find.value.trim()}」으로 찾은 줄만` : ""].filter(Boolean);
   return { name, est, note: notes.join(", "), tables: [read(table)] };
 }

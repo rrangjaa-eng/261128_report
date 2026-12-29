@@ -14,10 +14,10 @@ import { INVOICE_DAYS, NOT_DUE_LABEL } from "../calc/unbilled";
 import { pairSteps, type Step } from "../closing/corptax";
 import type { PriorReturn } from "../closing/credits";
 import type { Soon } from "../closing/taxes";
-import { byQuarter, esc, md, month, rateGap } from "./format";
+import { byQuarter, esc, month, rateGap } from "./format";
 import { pend, table } from "./docs";
 import { evBtn, row } from "./ownRow";
-import { caret, lowerTable, pair, sheetBox, sub, type LowerRow } from "./sheet";
+import { caret, day, lowerTable, pair, sheetBox, sub, type LowerRow } from "./sheet";
 import { monthCheck, moved, needCount, sayOf, taxOf, type CheckRow, type CheckTax } from "./readiness";
 
 /** 결산 모델에서 이 화면이 읽는 것(closing/build.ts ClosingModel 의 일부). */
@@ -189,19 +189,19 @@ function unbookedBlock(m: ReportModel): string {
   const s = (xs: typeof ub) => xs.reduce((a, x) => a + x.amount, 0), wait = ub.filter((x) => !x.approved), done = ub.filter((x) => x.approved);
   return `<h3 id="r-unbooked">장부에 아직 없는 지급 요청 ${cnt(ub.length)}건 · ${wonT(s(ub))} <span class="meta">이익 미반영</span></h3>
 ${howTable([["대표 승인 전", s(wait), `${cnt(wait.length)}건`], ["대표 승인 완료", s(done), `${cnt(done.length)}건`], ["고른 기준", "그 프로젝트의 장부 원가와 미지급금에 같은 금액이 없는 지급 요청", "프로젝트 코드 + 금액"], ["금액", "요청서 그대로(부가세 포함)", "이익과 비용에는 반영하지 않음"], ["계산서가 들어오면", "이 목록에서 빠지고 비용이 그만큼 늘어남"]])}
-${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], ub.map((x) => `<tr id="r-unb-${esc(x.id)}"><td>${md(x.date)}</td><td>${esc(x.client)}<span class="sub">${esc(x.project)}</span></td><td>${x.approved ? "완료" : "전"}</td><td class="n">${amt(x.amount)}</td></tr>`),
+${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], ub.map((x) => `<tr id="r-unb-${esc(x.id)}"><td>${day(x.date, m.asOf)}</td><td>${esc(x.client)}<span class="sub">${esc(x.project)}</span></td><td>${x.approved ? "완료" : "전"}</td><td class="n">${amt(x.amount)}</td></tr>`),
   `<tr><th colspan="3">합계</th><td class="n">${amt(s(ub))}</td></tr>`)}`;
 }
 
 /** 계산서 낼 것 한 줄. why = 미발행으로 세지 않은 까닭. */
-const invoiceTr = (v: InvoiceRow, why = "") =>
-  `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}${why ? `<br><small class="meta">${say(why)}</small>` : ""}${v.billed ? `<br><small class="meta">${say(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`;
+const invoiceTr = (v: InvoiceRow, ref: string, why = "") =>
+  `<tr id="r-inv-${esc(v.id)}"><td>${day(v.date, ref)}</td><td>${esc(v.client)}${why ? `<br><small class="meta">${say(why)}</small>` : ""}${v.billed ? `<br><small class="meta">${say(v.billed.text)}</small>` : ""}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`;
 function invoices(m: ReportModel): string {
   const s = m.monthSales, heads = ["일자", "거래처", "금액(원)|n"];
   return `<div><h3 id="r-inv">계산서 낼 것 <span class="meta">${cnt(s.invoicesDue.length)}건</span></h3>
 ${howTable([["고른 기준", "행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트"], ["금액", "인트라넷 견적 − 장부 매출"], ["아래에 따로 둔 것", `팀장 승인으로 정산이 끝났거나, 행사 뒤 ${INVOICE_DAYS}일 안이거나, 계산서가 다른 곳에 들어간 것`]])}
-${s.invoicesDue.length ? table(heads, s.invoicesDue.map((v) => invoiceTr(v))) : `<p>없습니다.</p>`}
-${s.invoicesOther?.length ? `<h3>미발행으로 세지 않은 것 ${cnt(s.invoicesOther.length)}건</h3>${table(heads, s.invoicesOther.map((v) => invoiceTr(v, NOT_DUE_LABEL[v.why])))}` : ""}</div>`;
+${s.invoicesDue.length ? table(heads, s.invoicesDue.map((v) => invoiceTr(v, m.asOf))) : `<p>없습니다.</p>`}
+${s.invoicesOther?.length ? `<h3>미발행으로 세지 않은 것 ${cnt(s.invoicesOther.length)}건</h3>${table(heads, s.invoicesOther.map((v) => invoiceTr(v, m.asOf, NOT_DUE_LABEL[v.why])))}` : ""}</div>`;
 }
 
 const two = (a: string, b: string) => `<div class="cs-two">${a}${b}</div>`;
@@ -239,7 +239,7 @@ const nums = (now: ReportModel, r: { id: string; cells: Cell[] }, cols: Col[], i
   const c = cols[i]!;
   return `<td class="n${c.tot ? " tot" : ""}"${c.at && ids(c.at) ? anchor(now, r.id, c.at) : ""} data-l="${esc(c.head)}">${v === undefined ? "" : amt(v, c.blank ?? "모름")}</td>`;
 }).join("");
-const headTr = (cols: Col[], more = "") => `<thead><tr><th>원</th>${cols.map((c) => `<th class="n${c.tot ? " tot" : ""}">${esc(c.head)}</th>`).join("")}${more}</tr></thead>`;
+const headTr = (cols: Col[], more = "") => `<thead><tr><th>항목(단위: 원)</th>${cols.map((c) => `<th class="n${c.tot ? " tot" : ""}">${esc(c.head)}</th>`).join("")}${more}</tr></thead>`;
 
 const prov = (x: { provisional?: boolean }) => (x.provisional ? " (잠정)" : "");
 /** 달마다: cur(이번 달 "YYYY-MM")가 든 분기는 달별로, 나머지는 묶는다. 이번 달은 장부의 마지막 달이 아니라 모델의 달이다(뒤 날짜로 미리 넣은 전표가 있다). 다 끝난 해는 cur 없이 네 분기. */

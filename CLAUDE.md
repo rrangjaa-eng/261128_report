@@ -34,7 +34,7 @@
 | `web/src/report/clientSheet.ts` | 거래처 표(받을 곳·낼 곳·오갈 것 없는 곳). 금액은 `clients.ts`, 받을 줄은 `incomeSheet.ts` `incomeRows`, 확인할 것은 판단 결과를 읽기만 한다. 펼친 내역은 펼 때 만든다. |
 | `web/src/report/checkSheet.ts` | 자료 점검 표(내가 할 것·기다리면 맞춰지는 것·맞는 것, 옆 단추로 직접 정한 것). 맞는지는 점검 결과, 물어볼 것인지는 판단 결과(`calc/advice.ts` `judgeCheck`)를 읽기만 한다. 건별 표와 처리 단추는 펼칠 때 만든다. |
 | `web/src/dataSheet.ts` | 자료 표(받는 때·쓰는 보고·맞춰 본 결과, 옆 단추로 자료별 항목). 받을 때는 `collectPlan.ts`, 맞춰 본 결과는 점검 결과를 읽기만 한다. |
-| `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 올리기·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
+| `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 업로드·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
 | `web/src/docs` | 자료 › 서류 표(회사 서류 아홉 가지). `sheet.ts` 는 그리기와 상태 판단, `store.ts` 는 서버와 주고받기, `ui.ts` 는 올리기 창. 원본 파일은 버킷 `docs/` 에만 있다. |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추). 자금·손익·프로젝트·자료가 함께 쓴다. |
 | `web/src/worklog` | 업무일지·업무 보고. 지난 일지(찾기·달력·목록)는 `pastPart.ts`, 일지 한 건의 적힌 내용과 찾기는 `entryFacts.ts`. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). 월간·연간 업무 보고는 문서 `briefDoc.ts`, 건수·기간 `periodFacts.ts`, 요약 글 `digest.ts`, 확인·고치는 칸 `digestPart.ts`, 초안 쓰는 쪽이 읽을 자료 `briefSource.ts`. 확정 전 보고서를 고친 칸마다 합치는 규칙은 `reportMerge.ts`. |

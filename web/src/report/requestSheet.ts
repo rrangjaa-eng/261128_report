@@ -5,7 +5,7 @@ import { say, askWhy, linesOf } from "../calc/how";
 import type { PlanNoRequest, ReportModel, RequestRow } from "./model";
 import { payoutsOf, type ViewState } from "./docs";
 import { waitingPays } from "./readiness";
-import { esc, md } from "./format";
+import { esc } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { caret, dTd, day, ghName, nTd, pair, projLinks, sheetBox, sumTd, tTd, th, type Span } from "./sheet";
 import { amt, cnt, wonT } from "../calc/money";
@@ -32,14 +32,14 @@ const calcBox = (rows: string) => `<div class="cs-calc"><table><tbody>${rows}</t
 
 /** 옆 단추의 한 줄. what 칸까지는 두 표가 같고, 날짜 칸 이름만 다르다(전표일·등록일). */
 interface MissRow { id: string; client: string; on: string | null; projects: { code: string; name: string }[]; what: string; due: string | null; amount: number | null; g: number; bold?: string; why?: string; more?: string }
-/** 짝이 없는 것 표 한 장. names = 묶음 이름(차례대로), shut = 처음에 접어 둘 묶음. */
-function missTable(id: string, on: string, rows: MissRow[], names: readonly string[], shut: number[], none: string): string {
+/** 짝이 없는 것 표 한 장. ref = 보는 날(다른 해의 날짜에 해를 붙임), names = 묶음 이름(차례대로), shut = 처음에 접어 둘 묶음. */
+function missTable(id: string, ref: string, on: string, rows: MissRow[], names: readonly string[], shut: number[], none: string): string {
   if (!rows.length) return `<p class="meta">${none}</p>`;
   const key = (g: number) => `${g}|${names[g]}`, proj = (r: MissRow) => r.projects.map((p) => p.name || p.code).join(", ");
   const row = (r: MissRow): string => {
     const x = `${id}-${esc(r.id)}`, attrs = ` id="r-${x}"${ftAttrs({ q: `${r.client} ${r.projects.map((p) => `${p.code} ${p.name}`).join(" ")} ${r.what}`, s: { name: r.client, date: r.on, proj: r.projects[0]?.code ?? null, what: r.what, due: r.due, amt: r.amount }, by: { when: key(r.g) } })}`;
-    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd(on, day(r.on ?? undefined))}${tTd("프로젝트", proj(r) || "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(r.due ?? undefined), " now")}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${askWhy(r.bold ?? "", r.why ?? "")}</td>`, 7,
-      calcBox(`${tr("프로젝트", projLinks(r.projects))}${tr("내용", esc(r.what) || "—")}${tr(on, day(r.on ?? undefined))}${tr("낼 날", day(r.due ?? undefined))}${r.more ?? ""}`), attrs, `kid${r.bold ? " nd" : ""}`);
+    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd(on, day(r.on, ref))}${tTd("프로젝트", proj(r) || "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(r.due, ref), " now")}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${askWhy(r.bold ?? "", r.why ?? "")}</td>`, 7,
+      calcBox(`${tr("프로젝트", projLinks(r.projects))}${tr("내용", esc(r.what) || "—")}${tr(on, day(r.on, ref))}${tr("낼 날", day(r.due, ref))}${r.more ?? ""}`), attrs, `kid${r.bold ? " nd" : ""}`);
   };
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
   return ftWrap(id, { find: "거래처·프로젝트 번호·이름", ph: "거래처·프로젝트", by: { options: [{ k: "when", label: "묶음" }], shut: shut.filter((g) => rows.some((r) => r.g === g)).map(key), head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },
@@ -62,7 +62,7 @@ function noRequestSpan(m: ReportModel): Span {
   const rows = (xs ?? []).map((x): MissRow => ({ id: x.id, client: x.client, on: x.booked, projects: x.projects, what: x.what, due: x.due, amount: x.amount, g: KIND[x.kind], ...said(x) })).sort((a, b) => a.g - b.g);
   return { k: "noreq", name: `요청 안 올라온 지급${see.length ? ` ${cnt(see.length)}` : ""}`, title: "자금계획에는 있는데 지급 요청이 안 올라온 지급",
     lead: m.past ? PAST : !xs ? NO_DATA : linesOf(first ? `${cnt(see.length)}건, ${total(see)}입니다. 가장 빠른 지급일은 ${mdKo(first)}입니다. 요청이 올라오면 저절로 빠집니다.` : "요청이 안 올라온 지급이 없습니다.", check ? `요청과 맞는지 볼 지급이 ${cnt(check)}건 있습니다.` : ""),
-    html: missTable("nr", "전표일", rows, ["요청이 안 올라온 것", "요청과 맞는지 볼 것", "원래 요청서 없이 내는 것"], [2], xs ? "자금계획의 지급에 모두 지급 요청이 있습니다." : m.past ? PAST : NO_DATA) };
+    html: missTable("nr", m.asOf, "전표일", rows, ["요청이 안 올라온 것", "요청과 맞는지 볼 것", "원래 요청서 없이 내는 것"], [2], xs ? "자금계획의 지급에 모두 지급 요청이 있습니다." : m.past ? PAST : NO_DATA) };
 }
 
 /** 지급 요청은 있는데 장부에 미지급금(매입 증빙)이 없는 것. 「장부에 아직 없는 지급 요청」 가운데 출금 전표로 장부에 있다고 판단한 것(BOOKED 의 booked)만 뺀다. */
@@ -77,7 +77,7 @@ function noEvidenceSpan(m: ReportModel): Span {
   }).sort((a, b) => a.g - b.g || ((a.due ?? "9") < (b.due ?? "9") ? -1 : (a.due ?? "9") > (b.due ?? "9") ? 1 : 0));
   return { k: "noev", name: `매입 증빙 없는 요청${rows.length ? ` ${cnt(rows.length)}` : ""}`, title: "지급 요청은 있는데 장부에 미지급금이 없는 것",
     lead: m.past ? PAST : !rs.length ? NO_DATA : rows.length ? `${cnt(rows.length)}건, ${total(rows)}입니다. 매입 증빙이 장부에 들어오면 저절로 빠집니다.` : "매입 증빙이 없는 지급 요청이 없습니다.",
-    html: missTable("ne", "등록일", rows, ["아직 안 낸 요청", "장부와 견주지 못한 것", "대표 승인이 끝났는데 장부에서 못 찾은 것"], [], rs.length ? "지급 요청에 모두 장부의 미지급금이나 전표가 있습니다." : m.past ? PAST : NO_DATA) };
+    html: missTable("ne", m.asOf, "등록일", rows, ["아직 안 낸 요청", "장부와 견주지 못한 것", "대표 승인이 끝났는데 장부에서 못 찾은 것"], [], rs.length ? "지급 요청에 모두 장부의 미지급금이나 전표가 있습니다." : m.past ? PAST : NO_DATA) };
 }
 
 export function renderRequests(m: ReportModel, st: ViewState): string {
@@ -91,8 +91,8 @@ export function renderRequests(m: ReportModel, st: ViewState): string {
     const bold = unread.has(r.id) ? "금액을 못 읽었습니다." : wait.has(r.id) ? "아직 관리팀 승인 전입니다." : asks.get(r.id) ?? "", why = unread.has(r.id) ? "출금 합계에 없습니다." : wait.has(r.id) ? "이번에 안 내면 이체 파일에서 체크를 뺍니다." : "";
     const attrs = ` id="r-rq-${esc(r.id)}"${ftAttrs({ k: [done ? "done" : "open"], g: ["all", ...(!done || r.date >= from ? ["recent"] : []), ...(!done || r.date.startsWith(year) ? ["year"] : [])], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""} ${r.what}`,
       s: { date: r.date, name: r.client, proj: r.project?.code ?? null, what: r.what, due: payOn(r), st: r.approval || r.state, amt: r.amount }, by: { when: key(g) } })}`;
-    const body = calcBox(`${tr("프로젝트", projLinks(r.project ? [r.project] : []))}${tr("내용", esc(r.what) || "—")}${tr("등록일", md(r.date))}${tr("지급 요청일", day(r.due ?? undefined))}${tr("승인", esc(r.approval || r.state))}${out ? "" : tr("자금계획", r.planOn ? `${md(r.planOn)} 지급 예정` : inPlan(r))}`);
-    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd("등록일", md(r.date))}${tTd("프로젝트", r.project ? r.project.name || r.project.code : "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(payOn(r) ?? undefined), " now")}${tTd("승인", done ? "끝남" : r.approval || r.state)}${tTd("자금계획", out ? "나감" : g === 4 ? "—" : inPlan(r))}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${bold ? `<b>${bold}</b> ` : ""}${why}</td>`, COLS, body, attrs, `kid${bold ? " nd" : ""}`);
+    const body = calcBox(`${tr("프로젝트", projLinks(r.project ? [r.project] : []))}${tr("내용", esc(r.what) || "—")}${tr("등록일", day(r.date, m.asOf))}${tr("지급 요청일", day(r.due, m.asOf))}${tr("승인", esc(r.approval || r.state))}${out ? "" : tr("자금계획", r.planOn ? `${day(r.planOn, m.asOf)} 지급 예정` : inPlan(r))}`);
+    return pair(x, `<td>${caret(esc(r.client), x)}</td>${dTd("등록일", day(r.date, m.asOf))}${tTd("프로젝트", r.project ? r.project.name || r.project.code : "—")}${tTd("내용", r.what || "—")}${dTd("낼 날", day(payOn(r), m.asOf), " now")}${tTd("승인", done ? "끝남" : r.approval || r.state)}${tTd("자금계획", out ? "나감" : g === 4 ? "—" : inPlan(r))}${nTd("금액", amt(r.amount, "모름"), " tot")}<td class="wy">${bold ? `<b>${bold}</b> ` : ""}${why}</td>`, COLS, body, attrs, `kid${bold ? " nd" : ""}`);
   };
   const sumCells = `<td></td><td></td><td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}`, sums = `${sumCells}<td class="wy"></td>`;
   const doneN = rs.filter((r) => r.state === "승인 끝남").length;

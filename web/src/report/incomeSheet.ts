@@ -3,7 +3,7 @@
 import { howTable, say, askWhy, linesOf } from "../calc/how";
 import type { InvoiceInfo, PlanFlow, Receivable, ReportModel } from "./model";
 import { LATE_DAYS, isLongLate, sum } from "./derive";
-import { esc, md } from "./format";
+import { esc } from "./format";
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { caret, dTd, day, ghName, lowerTable, nTd, pair, projLinks, sheetBox, sumTd, tTd, th, type LowerRow } from "./sheet";
 import { evBtn, evRow } from "./ownRow";
@@ -45,7 +45,7 @@ function body(m: ReportModel, r: IncomeRow): string {
   const tr = (label: string, v: string) => `<tr><td>${label}</td><td class="n">${v}</td></tr>`;
   const mine = `<h3>이 계산서</h3>${info.net == null ? `<p class="meta">자금계획의 원전표로 장부 전표 하나를 찾지 못해 금액을 나누지 않았습니다.</p>` : `<table><tbody>${tr("부가세 뺀 금액", amt(info.net))}${tr("부가세", amt(info.vat))}</tbody></table>`}
 <p>프로젝트: ${projLinks(info.projects)}</p>${ev ? `${evBtn(m, ref)}<table><tbody>${ev}</tbody></table>` : ""}`;
-  return `<div class="cs-two"><div class="cs-calc">${mine}</div><div class="cs-calc"><h3>${esc(r.client)}에서 지금까지 준 날</h3>${paid.length ? table(["계산서", "들어온 날", "걸린 날|n", "금액|n"], paid.map((p) => `<tr><td>${md(p.date)}</td><td>${md(p.paidOn)}</td><td class="n">${cnt(p.days)}일</td><td class="n">${amt(p.amount)}</td></tr>`)) : `<p class="meta">다 받은 기록이 없습니다.</p>`}</div></div>`;
+  return `<div class="cs-two"><div class="cs-calc">${mine}</div><div class="cs-calc"><h3>${esc(r.client)}에서 지금까지 준 날</h3>${paid.length ? table(["계산서", "들어온 날", "걸린 날|n", "금액|n"], paid.map((p) => `<tr><td>${day(p.date, m.asOf)}</td><td>${day(p.paidOn, m.asOf)}</td><td class="n">${cnt(p.days)}일</td><td class="n">${amt(p.amount)}</td></tr>`)) : `<p class="meta">다 받은 기록이 없습니다.</p>`}</div></div>`;
 }
 
 /** 지난 입금을 늦은 날수 구간으로 나눈 합계 한 줄. LATE_DAYS 넘은 구간은 굵게(줄의 굵은 말과 같은 기준). */
@@ -61,7 +61,7 @@ function ageRow(late: readonly Receivable[]): string {
 function lateProof(m: ReportModel): string {
   const xs = [...m.overdue].sort((a, b) => b.daysLate - a.daysLate || b.amount - a.amount), old = (m.judged ?? []).filter((j) => j.topic === "미수" && j.state === "물어볼 것");
   return `<template class="proof-t" data-key="ar" data-title="약속한 날이 지난 입금" data-go="#own/${xs[0] ? `ar-${esc(xs[0].id)}` : "o-in"}">${xs.length ? table(["거래처", "들어올 날", "늦은 날수|n", "금액|n"], xs.map((r) =>
-    `<tr><td>${esc(r.client)}</td><td>${md(r.dueDate)}</td><td class="n">${isLongLate(r) ? `<b>${cnt(r.daysLate)}일</b>` : `${cnt(r.daysLate)}일`}</td><td class="n">${amt(r.amount)}</td></tr>`),
+    `<tr><td>${esc(r.client)}</td><td>${day(r.dueDate, m.asOf)}</td><td class="n">${isLongLate(r) ? `<b>${cnt(r.daysLate)}일</b>` : `${cnt(r.daysLate)}일`}</td><td class="n">${amt(r.amount)}</td></tr>`),
     `<tr class="sum"><td colspan="3">합계 ${cnt(xs.length)}건</td><td class="n">${amt(sum(xs))}</td></tr>`) : `<p class="meta">약속한 날이 지난 입금이 없습니다.</p>`}
 ${old.length ? `<h3>자금계획에 입금 날짜가 없는 오래된 미수 ${cnt(old.length)}곳</h3><p class="meta">${say(`위 합계에는 없습니다. 위하고 자금계획에 입금 날짜를 넣으면 됩니다.`)}</p><ul>${old.map((j) => `<li>${say(j.why)}</li>`).join("")}</ul>` : ""}</template>`;
 }
@@ -81,7 +81,7 @@ export function renderIncome(m: ReportModel): string {
   const late = of(0), in4 = of(1), clients = [...new Map(rows.map((r) => [r.info.key || r.client, r.client]))].sort((a, b) => a[1].localeCompare(b[1], "ko"));
   const tr = rows.map((r) => { const x = r.id.slice(2), p = r.info.projects;
     const attrs = ` id="${esc(r.id)}"${ftAttrs({ g: r.info.key || r.client, q: `${r.client} ${p.map((q) => `${q.code} ${q.name}`).join(" ")}`, s: { name: r.client, proj: p[0]?.name ?? null, inv: r.info.invoice, due: r.due, was: r.was, amt: r.amount }, by: { when: groupKey(r.g) } })}`;
-    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice ?? undefined))}${dTd("들어올 날", md(r.due), " now")}${dTd("지난 보고", day(r.was ?? undefined))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${askWhy(r.bold, r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
+    return pair(esc(x), `<td>${caret(esc(r.client), esc(x))}</td>${tTd("프로젝트", p.map((q) => q.name || q.code).join(", ") || "—")}${dTd("계산서", day(r.info.invoice, m.asOf))}${dTd("들어올 날", day(r.due, m.asOf), " now")}${dTd("지난 보고", day(r.was, m.asOf))}${nTd("금액", amt(r.amount), " tot")}<td class="wy">${askWhy(r.bold, r.why)}</td>`, COLS, body(m, r), attrs, `kid${r.bold ? " nd" : ""}`); }).join("");
   const sums = `<td></td><td></td><td></td><td></td>${sumTd("금액", "amt", " tot")}<td class="wy"></td>`;
   const html = ftWrap("in", { find: "거래처·프로젝트", ph: "거래처·프로젝트", group: { label: "거래처", options: clients },
     by: { options: [{ k: "when", label: "언제" }], shut: [], always: [groupKey(0), groupKey(1)], head: `<tr class="ft-gh sum">${ghName("건")}${sums}</tr>` } },

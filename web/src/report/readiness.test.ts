@@ -165,7 +165,7 @@ describe("월간 보고 확인표", () => {
   });
   it("계산서를 안 낸 것으로 보이는 프로젝트는 한 줄로 묶어 매출 줄에", () => {
     const c = month((m) => { m.monthSales.invoicesDue = m.monthSales.invoicesDue.slice(1); });
-    expect(row(c, "sales").need).toEqual(["계산서를 덜 낸 것으로 보이는 프로젝트가 2곳 있습니다.\n가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
+    expect(row(c, "sales").need).toEqual(["계산서 미발행 프로젝트가 2곳 있습니다.\n가장 큰 곳은 별빛자동차 1억 1,000만원입니다."]);
     expect(row(c, "sales").href).toBe("#today/todo/invoice");   // 가장 큰 한 곳이 아니라 답 단추가 있는 목록으로(7-2)
   });
   it("낸 보고와 달라진 숫자는 표 아래 한 줄로 적고, 확인할 것 수에는 넣지 않는다. 대표 보고 종이에는 없다", () => {

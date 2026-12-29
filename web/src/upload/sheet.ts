@@ -1,4 +1,4 @@
-// 자료 › 엑셀 올리기·백업(#data/upload) 표 한 장(승인 목업 2026-12-27): 엑셀 올리기 여섯 줄 · 백업과 되돌리기 세 줄. 그리기만 한다.
+// 자료 › 엑셀 업로드·백업(#data/upload) 표 한 장(승인 목업 2026-12-27): 엑셀 업로드 여섯 줄 · 백업과 되돌리기 세 줄. 그리기만 한다.
 // 올린 분개장을 계산에 쓰는지는 calc/excelJournal.ts(main.ts excelNotes)가, 올려야 하는 파일은 점검(rows 의 _upload)이 정한다. 움직임은 upload/ui.ts.
 import { linesOf, say, sayHtml } from "../calc/how";
 import type { Captures } from "../localstore";
@@ -96,7 +96,7 @@ export function renderUpload(v: UploadView): string {
   const saved = pair("saved", `<td>${caret("직접 정한 값 되돌리기", "saved")}</td>${tTd("언제 쓰나", "거래처 잇기, 결산 답, 최소 보유현금을 잘못 고쳤을 때")}${dTd("마지막", ps?.length ? esc(pointWhen(ps[0]!)) : "")}${nTd("줄 수", ps ? `${cnt(ps.length)}곳` : "")}<td class="wy">자료를 받은 때마다 기록이 남고, 값만 고친 날은 그날 마지막 것이 남습니다.</td>${act('<button type="button" class="btn sm" data-bk="look" data-xopen="saved">기록 보기</button>')}`,
     COLS, `${points}<p class="meta">${sayHtml(`고른 값만 그때 값으로 바꿉니다. 그 뒤에 새로 넣은 값과 받은 자료는 바꾸지 않습니다.`)}</p>`, ' data-up="saved"');
   const group = (name: string, n: number) => `<tr class="sum"><td>${name}${sub(`${cnt(n)}가지`)}</td><td colspan="${COLS - 1}"></td></tr>`;
-  const html = `<table class="csh csh-t csh-up"><thead><tr>${th("파일")}${th("언제 쓰나", "t")}${th("마지막", "d")}${th("줄 수", "n")}${th("상태", "wy")}${th("", "act")}</tr></thead><tbody>${group("엑셀 올리기", LINES.length)}${LINES.map(kindRow).join("")}${group("백업과 되돌리기", 3)}${
+  const html = `<table class="csh csh-t csh-up"><thead><tr>${th("파일")}${th("언제 쓰나", "t")}${th("마지막", "d")}${th("줄 수", "n")}${th("상태", "wy")}${th("", "act")}</tr></thead><tbody>${group("엑셀 업로드", LINES.length)}${LINES.map(kindRow).join("")}${group("백업과 되돌리기", 3)}${
     backRow("save", "백업 파일 받기", "컴퓨터를 바꾸기 전에", at(v.backup?.save), sayHtml(["<b>회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요.</b>", "업무일지도 들어 있습니다. 거래처 계좌·회사 서류는 들어 있지 않습니다."]), '<button type="button" class="btn sm" data-bk="save">받기</button>')}${
     backRow("restore", "백업에서 되돌리기", "받아 둔 백업 파일로 모두 되돌릴 때", at(v.backup?.restore), sayHtml(["지금 자료가 바뀌므로 먼저 묻습니다.", "업무일지는 지금 것을 두고 없는 것만 채웁니다.", "거래처 계좌·회사 서류는 바뀌지 않습니다."]), `<button type="button" class="btn sm" data-bk="restore"${off}>파일 고르기</button>`)}${saved}</tbody></table>`;
   const drop = "파일을 이 화면 아무 곳에나 끌어다 놓아도 됩니다.";

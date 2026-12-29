@@ -17,6 +17,8 @@ const sum = (source: string, updatedAt = TODAY, rows = 10): Summary => ({ source
 const all = () => Object.keys(ALL_SOURCES).map((k) => sum(k));
 const chk = (title: string, status: Check["status"], x: Partial<Check> = {}): Check => ({ title, status, detail: "", ...x });
 const draw = (x: Partial<Parameters<typeof renderData>[0]> = {}) => renderData({ summaries: all(), checks: [chk("전표 차변·대변 합", "ok")], cards: 0, now: NOW, ...x });
+/** 묶음 이름 줄에 붙는 말과 단추(filterTable.ts 가 화면에서 채운다). */
+const notesOf = (h: string) => JSON.parse(h.match(/data-notes="([^"]*)"/)![1]!.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&")) as Record<string, { html: string; act?: string }>;
 /** 묶음 줄 하나(펼침 앞까지). */
 const line = (h: string, x: string) => h.match(new RegExp(`<tr class="csh-x[^>]*data-x="${x}"[\\s\\S]*?</tr>`))![0];
 const body = (h: string, x: string) => h.split(`id="x-${x}"`)[1]!.split(/<tr class="(csh-x|sum)/)[0]!;
@@ -25,14 +27,15 @@ describe("묶음과 받기", () => {
   it("받는 묶음 12줄이 주기 머리줄 넷 아래에 있고, 줄마다 그 묶음만 받는 단추가 있다", () => {
     const h = draw();
     for (const g of COLLECT_GROUPS) expect(line(h, g.key)).toContain(`data-collect-steps="${g.steps.join(",")}"`);
-    expect(["매일", "매주", "매달", "해마다"].map((w) => h.indexOf(`<td>${w}</td>`))).toEqual([...["매일", "매주", "매달", "해마다"].map((w) => h.indexOf(`<td>${w}</td>`))].sort((a, b) => a - b));
-    expect(h).toContain(">매일 묶음(4)<");
-    expect(h).toContain(">매주 묶음(6)<");
-    expect(h).toContain(">매달 묶음(10)<");
+    expect([...new Set([...h.matchAll(/data-by-every="([^"]+)"/g)].map((m) => m[1]))]).toEqual(["0|매일", "1|매주", "2|매달", "3|해마다"]);
+    const n = notesOf(h);
+    expect(n["0|매일"]!.act).toContain(">매일 묶음(4)<");
+    expect(n["1|매주"]!.act).toContain(">매주 묶음(6)<");
+    expect(n["2|매달"]!.act).toContain(">매달 묶음(10)<");
     // 해마다 묶음은 어느 묶음 단추에도 들지 않으므로 그 머리줄에 적는다(문제 분석 1-11: 1월에 매달 묶음만 받고 작년 장부를 빠뜨림)
-    expect(h.match(/<td>해마다<\/td>[\s\S]*?<\/tr>/)![0]).toContain("매달 묶음에 들지 않습니다. 받을 때가 되면 「받을 때 된 것 받기」나 줄의 「받기」로 받습니다.");
-    expect(h.match(/<td>매달<\/td>[\s\S]*?<\/tr>/)![0]).not.toContain("들지 않습니다");
-    expect(h).toContain('data-collect-bundle="day" data-collect-steps="journal,trial_balance,plan,');
+    expect(n["3|해마다"]!.html).toContain("매달 묶음에 들지 않습니다. 받을 때가 되면 「받을 때 된 것 받기」나 줄의 「받기」로 받습니다.");
+    expect(n["2|매달"]!.html).toBe("");
+    expect(n["0|매일"]!.act).toContain('data-collect-bundle="day" data-collect-steps="journal,trial_balance,plan,');
   });
   it("받을 때 된 것이 있으면 한 번에 받는 단추, 없으면 단추 없음", () => {
     const h = draw({ summaries: [] });
@@ -46,6 +49,16 @@ describe("묶음과 받기", () => {
     expect(line(h, "journal")).toContain("12월 9일");
     expect(line(h, "journal")).not.toContain(" nd");
     expect(line(h, "plan")).toContain("받을 때");
+  });
+});
+
+describe("찾기와 정렬(문제 분석 10-17)", () => {
+  it("자료 이름·출처·담긴 자료 이름으로 찾고, 받은 때와 받을 날로 줄 세운다", () => {
+    const h = draw(), x = line(h, "journal");
+    expect(h).toContain('type="search"');
+    expect(x).toMatch(/data-ft-row[^>]*data-q="[^"]*분개장/);
+    expect(x).toMatch(/data-s-last="\d{4}-/);
+    expect(x).toMatch(/data-s-next="\d{4}-/);
   });
 });
 

@@ -251,7 +251,7 @@ describe("자금 현황: 카드 확정 대기 건별 목록(2026-12-07 제안서
     const html = renderOwn(m, st(), "cash");
     const sec = html.slice(html.indexOf('id="r-cardwait"'), html.indexOf('id="x-manual"')).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(sec).toContain("장부에 아직 없는 카드 사용");
-    expect(sec).toContain("11/8 가상카드 가게 복리후생비 미추천 100,000");
+    expect(sec).toContain("11/08 가상카드 가게 복리후생비 미추천 100,000");
     expect(sec).toContain("합계 2건 600,000");
     // 위하고가 계정을 못 정한 줄은 계정 칸에 상태 글자(미추천)가 와 있다 → 「미정」으로
     m.cardWait = [{ ...w("2026-11-08", 1, "미추천"), account: "미추천" }];

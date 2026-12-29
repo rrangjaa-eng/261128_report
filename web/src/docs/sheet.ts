@@ -5,7 +5,8 @@ import { cnt } from "../calc/money";
 import { seoulWhen, toYmd } from "../calc/util";
 import { agmDay } from "../closing/rules";
 import { esc } from "../report/format";
-import { caret, dTd, pair, sheetBox, sub, tTd, th } from "../report/sheet";
+import { ftAttrs, ftSort, ftWrap } from "../report/filterTable";
+import { caret, dTd, ghName, pair, sheetBox, tTd, th } from "../report/sheet";
 
 export const DOCS_SHEET = "docs-sheet";
 const COLS = 5;
@@ -65,17 +66,18 @@ export function renderDocs({ docs, error, today }: DocsView): string {
   const box = (title: string, lead: string, html: string, go: string) => sheetBox(DOCS_SHEET, [{ k: "docs", name: "서류", title, lead, html }], go, "");
   if (!docs) return error ? box("서류 목록을 읽지 못했습니다", error, "", '<button type="button" class="btn pri" data-doc-reload>다시 읽기</button>') : box("서류 목록을 읽고 있습니다", "", "", "");
   const need: string[] = [];
-  const line = (l: Line): string => {
+  const line = (l: Line, group: string): string => {
     const mine = docs.filter((d) => d.kind === l.k), d = mine[0], s = docState(l.k, d, today);
     if (s.need) need.push(l.name);
     const files = mine.length ? `<table><thead><tr><th>올린 때</th><th>파일</th><th>${l.ask}</th><th class="n">크기</th><th></th></tr></thead><tbody>${mine.map((x) => `<tr><td>${esc(seoulWhen(x.at) ?? x.at)}</td><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td class="n">${sizeText(x.size)}</td><td class="act" data-l="처리">${open(x, x.name)}</td></tr>`).join("")}</tbody></table><p class="meta">${sayHtml(`새로 올려도 앞의 파일은 그대로 남습니다. 맨 나중에 올린 파일을 지금 것으로 봅니다.`)}</p>`
       : '<p class="meta">올린 파일이 없습니다.</p>';
     const btn = `<button type="button" class="btn sm" data-up-pick="${l.k}" aria-label="${l.name} ${d ? "새로 올리기" : "올리기"}">${d ? "새로 올리기" : "올리기"}</button>`;
     return pair(l.k, `<td>${caret(l.name, l.k)}</td>${tTd("쓰는 곳", l.use)}${dTd("보관본", d ? `${esc(d.date)}${l.tail}` : "")}<td class="wy">${say(s.text)}</td><td class="act" data-l="처리">${d ? open(d, l.name) : ""}${btn}</td>`,
-      COLS, files, ` data-up="${l.k}"`, s.nd ? "nd" : "");
+      COLS, files, ` data-up="${l.k}"${ftAttrs({ q: [l.name, l.use, ...mine.map((x) => x.name)].join(" "), s: { name: l.name, date: d?.date ?? null }, by: { group } })}`, s.nd ? "nd" : "");
   };
-  const body = GROUPS.map((g) => `<tr class="sum"><td>${g.name}${sub(`${cnt(g.lines.length)}가지`)}</td><td colspan="${COLS - 1}"></td></tr>${g.lines.map(line).join("")}`).join("");
-  const html = `<table class="csh csh-t csh-up csh-doc"><thead><tr>${th("서류")}${th("쓰는 곳", "t")}${th("보관본", "d")}${th("상태", "wy")}${th("", "act")}</tr></thead><tbody>${body}</tbody></table>`;
+  const body = GROUPS.flatMap((g, i) => g.lines.map((l) => line(l, `${i}|${g.name}`))).join("");
+  const html = ftWrap("docs", { find: "서류·쓰는 곳·파일 이름", ph: "서류·쓰는 곳·파일", by: { options: [{ k: "group", label: "묶음" }], shut: [], head: `<tr class="ft-gh sum">${ghName("가지")}<td colspan="${COLS - 1}"></td></tr>` } },
+    `<table class="csh csh-t csh-up csh-doc"><thead><tr>${th(ftSort("서류", "name", 1))}${th("쓰는 곳", "t")}${th(ftSort("보관본", "date"), "d")}${th("상태", "wy")}${th("", "act")}</tr></thead><tbody>${body}</tbody></table>`);
   const drop = "파일을 끌어다 놓아도 됩니다.";
   return box(need.length ? `올릴 서류가 ${cnt(need.length)}가지 있습니다` : "지금 올릴 서류는 없습니다", need.length ? `${need.join(", ")}입니다. ${drop}` : drop, html,
     '<button type="button" class="btn pri" data-up-pick="">서류 올리기</button>');

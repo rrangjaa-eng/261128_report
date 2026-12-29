@@ -71,13 +71,13 @@ describe("거래처 한 줄의 내역", () => {
   });
   it("자금계획에 없이 예상한 날로 늦은 미수는 자금계획에 없다고 적는다", () => {
     const t = text(clientBody(late(), "cl-a")!);
-    expect(t).toContain("자금계획에 없음(예상 12/1) 40");
+    expect(t).toContain("자금계획에 없음(예상 12/01) 40");
     expect(t).toContain("합계 100");
   });
   it("받을 것은 입금 예정과 같은 줄이고, 장부 잔액에서 남는 몫은 날짜 없음으로 적어 합이 받을 금액과 같다", () => {
     const m = model([row("a", { ar: 100 })], { incoming: { rows: [{ id: "x", key: "t:a", client: "가", due: "2027-01-15", amount: 70, in4w: true }], of: { x: { invoice: "2026-11-20", net: null, vat: null, projects: [{ code: "P1", name: "행사" }], key: "t:a" } }, paid: {} } });
     const t = text(clientBody(m, "cl-a")!);
-    expect(t).toContain("P1 행사 1/15 70");
+    expect(t).toContain("P1 행사 2027/01/15 70");
     expect(t).toContain("자금계획에 없음 30");
     expect(t).toContain("합계 100");
   });

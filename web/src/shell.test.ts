@@ -68,5 +68,6 @@ describe("위 메뉴 줄(승인 목업 2026-12-25): 여섯 메뉴와 자료", ()
     expect(labelOf("#results/pl")).toBe("월별 손익");
     expect(labelOf("#results/proj")).toBe("프로젝트");
     expect(labelOf("#data/sources")).toBe("자료");
+    expect(labelOf("#own/x", () => "in")).toBe(labelOf("#money/in"));   // 항목으로 찾아온 주소도 그 항목이 있는 화면 이름
   });
 });

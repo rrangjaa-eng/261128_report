@@ -4,6 +4,7 @@ import { DOC_KINDS, type DocKind } from "../../../server/doc-kinds.mjs";
 import { whyFailed } from "../askServer";
 import { failed } from "../failNote";
 import { esc } from "../report/format";
+import { ftMount } from "../report/filterTable";
 import { mountSheet } from "../report/sheet";
 import { takeDrop } from "../upload/ui";
 import { DOC_LINES, DOCS_SHEET, MASK_NOTE, renderDocs, type DocFile } from "./sheet";
@@ -16,10 +17,11 @@ export function mountDocsPage(root: HTMLElement, today: () => string): void {
   const slot = root.querySelector<HTMLElement>(".doc-slot")!, msg = root.querySelector<HTMLElement>(".tool-msg")!;
   let docs: DocFile[] | null = null, error: string | undefined, turn = 0;
   const say = (t: string) => { msg.textContent = t; };
-  const sheet = mountSheet(slot, DOCS_SHEET, "docsSpan", () => renderDocs({ docs, error, today: today() }));
+  const sheet = mountSheet(slot, DOCS_SHEET, "docsSpan", () => renderDocs({ docs, error, today: today() })), ft = ftMount(slot, new Map());
   const draw = () => {
     if (slot.firstElementChild) sheet.redraw();
     else { const settle = sheet.hold(); slot.innerHTML = sheet.fresh(); settle(); }
+    ft.applyAll();
   };
   async function load() {
     const mine = ++turn;   // 늦게 온 앞 답이 새 목록을 덮지 않게

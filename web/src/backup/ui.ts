@@ -1,4 +1,4 @@
-// 백업·복원. 화면은 upload/ui.ts(자료 › 엑셀 올리기·백업). 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
+// 백업·복원. 화면은 upload/ui.ts(자료 › 엑셀 업로드·백업). 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
 import { downloadFile } from "../download";
 import { changeStored, makeStore, type Backend, type Captures } from "../localstore";
 import { readBackupSnapshot } from "./snapshot";

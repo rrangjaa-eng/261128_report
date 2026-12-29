@@ -43,12 +43,12 @@ export interface TransferLine {
   tradeCode: string; tradeName: string; picks: TransferPick[];
   /** 거래처코드(tradeKey). 나눈 줄은 같은 key 가 여러 줄. */
   key: string;
-  /** 쓴 계좌(저장된 계좌 id). */
+  /** 쓴 계좌(거래처 계좌 id). */
   accountId?: string;
   /** 나눈 줄이면 [몇 번째, 몇 줄 중]. */
   part?: [number, number];
 }
-/** 못 넣은 까닭: noCode 자금계획에 거래처코드 없음 · noAccount 저장된 계좌 없음 · choose 계좌 여럿인데 기본 없음 · bad 계좌 칸 문제 · split 나눈 합계가 다름 · zero 금액 0 이하 */
+/** 못 넣은 까닭: noCode 자금계획에 거래처코드 없음 · noAccount 거래처 계좌 없음 · choose 계좌 여럿인데 기본 없음 · bad 계좌 칸 문제 · split 나눈 합계가 다름 · zero 금액 0 이하 */
 export type BlockKind = "noCode" | "noAccount" | "choose" | "bad" | "split" | "zero";
 export interface Blocked { tradeCode: string; tradeName: string; amount: number; reason: string; picks: TransferPick[]; kind: BlockKind; key: string; accountId?: string }
 
@@ -70,7 +70,7 @@ export function buildTransfer(picks: TransferPick[], book: AccountBook, splits: 
     const block = (kind: BlockKind, reason: string, accountId?: string) => blocked.push({ ...head, kind, reason, ...(accountId ? { accountId } : {}) });
     if (amount <= 0) { block("zero", "금액이 0 이하"); continue; }
     const accs = book.byCode.get(k) ?? [];
-    if (!accs.length) { block("noAccount", `저장된 계좌 없음(거래처코드 ${head.tradeCode})`); continue; }
+    if (!accs.length) { block("noAccount", `거래처 계좌 없음(거래처코드 ${head.tradeCode})`); continue; }
     const split = (splits.get(k) ?? []).filter((x) => x.amount !== 0);
     if (split.length) {
       const sum = split.reduce((s, x) => s + x.amount, 0);

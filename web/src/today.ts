@@ -26,7 +26,7 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
 export function invoiceTodo(x: Pick<InvoiceRow, "code" | "client" | "date" | "amount" | "billed" | "sig" | "again">, ref: string, today: string): TodayItem {
   const days = Math.round((Date.parse(today) - Date.parse(x.date)) / 864e5);
   return { id: `inv-${ref}`, kind: "손익·프로젝트", grp: x.billed?.all ? "프로젝트 차이" : "계산서 미발행", ...(x.amount === null ? {} : { amt: x.amount }), level: "주의", title: x.client,
-    sub: `${x.again ? `${x.again} · ` : ""}행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : x.billed?.all ? "장부 매출이 견적보다 적음" : "계산서를 덜 끊음"}${x.billed ? ` · ${x.billed.text}` : ""}`,
+    sub: `${x.again ? `${x.again} · ` : ""}행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : x.billed?.all ? "장부 매출이 견적보다 적음" : "계산서 미발행"}${x.billed ? ` · ${x.billed.text}` : ""}`,
     facts: [["행사일", `${md(x.date)}(${days}일 경과)`], ...(x.amount === null ? [] : [[`${x.billed?.all ? "모자란 매출" : "안 낸 금액"}(견적 − 장부 매출)`, wonT(x.amount)] as [string, string]]), ...(x.billed ? [["장부의 다른 매출", x.billed.text] as [string, string]] : [])],
     acts: [{ label: "근거 보기", hash: `#own/${ref}` },
       ...(x.sig && !x.billed?.all ? (["more", "done"] as const).map((a) => ({ label: INVOICE_ANSWERS[a], own: { act: "invoice" as const, key: x.code, sig: x.sig!, todo: a } })) : [])] };

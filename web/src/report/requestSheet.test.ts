@@ -36,7 +36,7 @@ describe("지급 요청 묶음", () => {
     expect(requestGroup(req("b", { rule: "planned", due: "2026-12-04", planOn: "2026-12-24" }), pick, pay)).toBe(1);   // 요청한 날이 있으면 그날
     const m = makeSample(); m.requests = [req("p", { rule: "planned", planOn: "2027-03-05" })];
     const h = renderRequests(m, st);
-    expect(h).toMatch(/data-l="낼 날"[^>]*>3\/5</); expect(h).toContain("<td>지급 요청일</td><td>—</td>"); expect(h).toContain("<td>자금계획</td><td>3/5 지급 예정</td>");
+    expect(h).toMatch(/data-l="낼 날"[^>]*>2027\/03\/05</); expect(h).toContain("<td>지급 요청일</td><td>—</td>"); expect(h).toContain("<td>자금계획</td><td>2027/03/05 지급 예정</td>");
   });
   it("대표가 반려한 것은 따로, 장부에 이미 있는 것은 이미 낸 것", () => {
     expect(requestGroup(req("r", { rule: "rejected", due: "2026-12-04" }), pick, pay)).toBe(4);
@@ -82,7 +82,7 @@ describe("지급 요청 화면", () => {
     const m = makeSample(); m.requests = [req("o"), req("d", { state: "승인 끝남" })];
     const h = renderRequests(m, st);
     for (const [k, l, n] of [["open", "승인 전", 1], ["done", "승인 완료", 1], ["all", "전부", 2]] as const) expect(h).toMatch(new RegExp(`data-ftk="${k}"[^>]*>${l} <span class="ft-n">${n}<`));
-    expect(h).toMatch(/data-l="등록일">12\/1</);
+    expect(h).toMatch(/data-l="등록일">12\/01</);
     expect(h).toMatch(/id="r-rq-o"[^>]*data-k="open"/);
     expect(h).toMatch(/<th[^>]*>[^<]*<button[^>]*>등록일/);
   });

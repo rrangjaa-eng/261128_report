@@ -87,13 +87,13 @@ export function segHtml(r: Route, badges: Badges = {}): string {
 }
 
 /** 주소 → 돌아가기 줄에 쓰는 이름. */
-export function labelOf(hash: string): string {
+export function labelOf(hash: string, ownPartOf?: (ref: string) => OwnPart | null): string {
   const [a = "", b = ""] = hash.replace(/^#/, "").split("/");
   const K: Record<string, string> = { week: "주간", month: "월간", year: "연간", team: "팀장" };
   if (a === "report") return `대표 ${K[b] ?? "주간"} 보고`;
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
-  const r = routeOf(hash);
+  const r = routeOf(hash, ownPartOf);
   // 메뉴에 없는 부분과, 단추 이름만으로는 어디인지 모르는 것만 따로 적는다
   const own: Record<string, string> = { "today/month": "현황 월간 보고", "today/todo": "그 밖의 할 일", "reports/list": "보고서 목록" };
   const m = menuOf(r), first = routeOf(`#${m.go}`);
@@ -219,7 +219,7 @@ export function mountShell(h: ShellHooks) {
     if (redirected) redirectFrom = null;
     const a = routeOf(from, ownPartOf), b = routeOf(location.hash, ownPartOf);
     if (jump && (a.page !== b.page || a.pane !== b.pane) && !/^#own\//.test(from)) {
-      back = { hash: from, label: labelOf(from), what: jump.what, y: places.now() };
+      back = { hash: from, label: labelOf(from, ownPartOf), what: jump.what, y: places.now() };
     } else if (!jump && !redirected && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
     jump = null;
   }, true);

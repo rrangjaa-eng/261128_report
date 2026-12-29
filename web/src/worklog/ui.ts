@@ -1,6 +1,6 @@
 // 「업무일지」 메뉴: 기록 · 할 일 · 업무 보고. 맨 위에 요약 숫자(서로 더하지 않음).
 // 흐름(사용자 요청): 짧게 기록 → 남은 일은 다음 할 일로 잇기 → 기간 고르면 초안 → 고치기 → 확정(사본으로만 다시 고침).
-import { sayHtml, say } from "../calc/how";
+import { linesOf, sayHtml, say } from "../calc/how";
 import { seoulDayOf, seoulHm, seoulIso } from "../calc/util";
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
@@ -483,7 +483,7 @@ ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos" data-
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
     const inPeriod = aggregate(wl, rKind, start, end).entries.length;   // 보고서 요약과 같은 거르기(forReport)
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${cnt(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
-      + `${msg}<p class="rv-empty">${sayHtml(`이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다.${rKind === "month" || rKind === "year" ? " 주간 보고서를 이어 붙인 것이 아니라 그 기간 일지 전체를 봅니다." : ""}`)}</p>${vouchers}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
+      + `${msg}<p class="rv-empty">${sayHtml(linesOf("이 기간 보고서가 아직 없습니다.", "「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다.", (rKind === "month" || rKind === "year") && "주간 보고서를 이어 붙인 것이 아니라 그 기간 일지 전체를 봅니다."))}</p>${vouchers}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
     // 확정 뒤 장부 바뀜: 확정본은 그대로 두고 알림만(사용자 2026-11-30 「이미 입력된 전표가 나중에 수정되는 건?」).
@@ -609,7 +609,7 @@ ${sp === "past" ? "" : noteHtml()}${sp === "week" ? weekPart() : sp === "month" 
     if (part() === to) render(); else location.hash = `#log/${to}`;
   }
 
-  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${tabLinks(sp)}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 고친 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
+  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${tabLinks(sp)}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 고친 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 일지 작성</button></div>`; }
 
   // 업무일지 파일 가져오기(2026-12-11): 고른 파일의 새 id만 더한다(importFile.ts). 넣기 전에 건수를 보이고 확인받는다.
   function importDialog() {

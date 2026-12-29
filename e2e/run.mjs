@@ -406,7 +406,7 @@ async function withExtension(vp) {
   // 인쇄 창(printpick.ts): 지금 보는 것만·골라서·전부. 종이의 줄 수가 화면 표와 같고, 어느 장도 넘치거나 잘리지 않는다.
   await step(`손익·세금 · ${vp.name} · 항목별·전부 인쇄`, page, log, async (problems) => {
     const pick = "[data-print-pick]:visible";
-    for (const [h, n] of [["#results/pl", 1], ["#results/cost", 1], ["#results/proj", 0], ["#results/clients", 0], ["#watch", 1], ["#closing/tax", 1]]) {
+    for (const [h, n] of [["#results/pl", 1], ["#results/cost", 1], ["#results/proj", 1], ["#results/clients", 1], ["#money/cash", 1], ["#money/pay", 1], ["#today", 0], ["#today/month", 0], ["#today/todo", 1], ["#watch", 1], ["#closing/tax", 1]]) {
       await closingGo(h); const c = await page.locator(pick).count(); if (c !== n) problems.push(`${h}: 인쇄 단추 ${c}개(기대 ${n}개)`);
     }
     const sheets = () => page.evaluate(() => [...document.querySelectorAll(".pp-view .paper-a4")].map((p) => { const b = p.querySelector(".paper-body"); return { name: p.querySelector("h1").textContent, info: p.querySelector(".paper-info").textContent, rows: [...p.querySelectorAll("tbody tr")].length, over: Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth) }; }));
@@ -436,6 +436,7 @@ async function withExtension(vp) {
   });
   // 브라우저의 인쇄(Ctrl+P, 9-5)와 엑셀로 받기(9-6): 표 한 장 화면은 종이 모양으로 나오고, 거르기에 남은 줄이 모두 들어가며, 종이를 넘지 않는다.
   await step(`표 화면 · ${vp.name} · Ctrl+P 종이와 엑셀로 받기`, page, log, async (problems) => {
+    const titles = new Set();
     for (const h of ["#money/cash", "#money/in", "#money/req", "#money/pchg", "#results/proj", "#results/clients", "#today/todo", "#data/checks", "#results/pl", "#watch"]) {
       await closingGo(h);
       const r = await page.evaluate(() => {
@@ -450,8 +451,17 @@ async function withExtension(vp) {
       if (r.table && (!r.sheets || r.n < r.rows)) problems.push(`${h}: 종이 ${r.sheets}장 ${r.n}줄(화면 ${r.rows}줄)`);
       if (r.over.length) problems.push(`${h}: 종이를 ${r.over.join("·")}px 넘침`);
       if (r.left) problems.push(`${h}: 인쇄 뒤 종이가 화면에 남음`);
+      // 「인쇄」 단추는 고르는 창 없이 Ctrl+P 와 같은 종이를 바로 낸다. 탭 이름은 화면 이름이다.
+      if (/^#(money|results\/(proj|clients)|today)/.test(h)) {
+        await page.evaluate(() => { window.__print = window.print; window.__printed = 0; window.print = () => { window.__printed++; }; });
+        await page.locator("[data-print-pick]:visible").click(); await page.waitForTimeout(100);
+        const p = await page.evaluate(() => { window.print = window.__print; return [window.__printed, !!document.querySelector(".pp-dialog"), document.title]; });
+        if (p[0] !== (r.table ? 1 : 0) || p[1]) problems.push(`${h}: 인쇄 단추로 ${p[0]}번 인쇄, 고르는 창 ${p[1]}`);
+        titles.add(p[2]);
+      }
       if (r.xlsx !== 1) problems.push(`${h}: 엑셀로 받기 단추 ${r.xlsx}개(기대 1개)`);
     }
+    if (titles.size !== 7) problems.push(`탭 이름이 화면마다 다르지 않음: ${[...titles].join(" · ")}`);
     if (vp.name === "pc") {
       await closingGo("#money/in");
       const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.locator("[data-sheet-xlsx]:visible").click()]);
@@ -568,7 +578,7 @@ async function checkActs(page, log, vp) {
     await dlg.locator("[name=mask]").check(); await dlg.locator("button[type=submit]").click();
     await page.waitForFunction(() => /올릴 서류가 8가지/.test(document.querySelector("#docs-sheet")?.textContent ?? ""), null, { timeout: 8000 });
     if (!/2026-12-01 기준[\s\S]*가장 최근 것[\s\S]*열기[\s\S]*새로 올리기/.test(await row.innerText())) problems.push(`올린 뒤 줄: ${await row.innerText()}`);
-    // 끌어다 놓으면 그 파일이 담긴 창이 뜨고, 옆 칸(엑셀 올리기)은 받지 않는다
+    // 끌어다 놓으면 그 파일이 담긴 창이 뜨고, 옆 칸(엑셀 업로드)은 받지 않는다
     const drop = (n) => page.evaluate((n) => { const dt = new DataTransfer(); for (let i = 0; i < n; i++) dt.items.add(new File(["%PDF-1.7"], `끈${i}.pdf`)); document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); }, n);
     await drop(1); await page.waitForTimeout(200);
     if (await dlg.locator("#doc-file").evaluate((e) => e.files[0]?.name) !== "끈0.pdf") problems.push("끌어다 놓은 파일이 창에 담기지 않음");
@@ -581,12 +591,12 @@ async function checkActs(page, log, vp) {
     await dlg.locator('button[value="cancel"]').click();
     await drop(2);
     if (await dlg.isVisible() || !/한 번에 한 파일씩/.test(await page.locator("#docs .up-say").innerText())) problems.push("두 파일을 놓았을 때 안내가 없음");
-    if (/읽/.test(await page.locator("#upload .up-say").innerText())) problems.push("엑셀 올리기가 서류를 받음");
+    if (/읽/.test(await page.locator("#upload .up-say").innerText())) problems.push("엑셀 업로드가 서류를 받음");
     await row.locator(".cs-b").click();
     if (!/검사 명부\.pdf/.test(await page.locator("#x-shareholders").innerText())) problems.push("펼친 곳에 올린 파일이 없음");
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}docs_${vp.name}.png` });
   });
-  await step(`엑셀 올리기 · ${vp.name}`, page, log, async (problems) => {
+  await step(`엑셀 업로드 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
     const row = page.locator('#upload-sheet tr[data-up="upload_old_projects"]'), said = page.locator("#upload .up-say");
     if (await page.locator("#upload-sheet tr[data-up]").count() !== 9) problems.push("줄이 9개가 아님");
@@ -2154,7 +2164,7 @@ async function withoutExtension(vp) {
     if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
     await checkRoute(page, ROUTES.find((x) => x.hash === "#data"), problems);
   });
-  await step(`확장 없음 · ${vp.name} · 엑셀 올리기는 읽기 전용`, page, log, async (problems) => {
+  await step(`확장 없음 · ${vp.name} · 엑셀 업로드는 읽기 전용`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/upload"; }); await page.waitForTimeout(400);
     const s = await page.evaluate(() => ({ title: document.querySelector("#upload-sheet h2")?.textContent ?? "", row: document.querySelector('#upload-sheet tr[data-up="upload_fundplan"]')?.textContent ?? "",
       on: document.querySelectorAll('#upload [data-up-pick]:enabled, #upload [data-bk="restore"]:enabled, #upload [data-up-del]').length }));

@@ -7,7 +7,7 @@ import { mdKo, seoulIso, toIso } from "../calc/util";
 import { escapeValue as esc } from "../escape";
 import { ftAttrs, ftSort, ftWrap } from "../report/filterTable";
 import { md } from "../report/format";
-import { caret, dTd, lowerTable, nTd, pair, sheetBox, tTd, th } from "../report/sheet";
+import { caret, day as cellDay, dTd, lowerTable, nTd, pair, sheetBox, tTd, th } from "../report/sheet";
 import type { PayInfo } from "../report/readiness";
 import { BANK_CODES } from "./bank";
 import { bookOf, live, type AccountsFile, type SavedAccount } from "./book";
@@ -29,7 +29,7 @@ export interface TransferState {
   unreadable: number;
   planAt: string | null;
   unchecked: Set<string>;
-  /** 저장된 계좌(서버). null = 아직 못 읽음. */
+  /** 거래처 계좌(서버). null = 아직 못 읽음. */
   accounts: AccountsFile | null;
   accError: string;
   splits: Splits;
@@ -71,7 +71,7 @@ const editBtn = (id: string, x: string, label = "계좌 고치기") => btn("edit
 
 /** 파일에 못 넣는 까닭: 그 줄에 적을 한 문장. 없는 것(bad·split·zero)은 build.ts 의 까닭 그대로. */
 const BLOCK_TEXT: Partial<Record<BlockKind, string>> = {
-  noCode: "자금계획에 거래처코드가 없습니다. 위하고에서 거래처를 넣어 주세요.", noAccount: "저장된 계좌가 없습니다.", choose: "계좌가 여럿인데 기본 계좌가 없습니다.",
+  noCode: "자금계획에 거래처코드가 없습니다. 위하고에서 거래처를 넣어 주세요.", noAccount: "거래처 계좌가 없습니다.", choose: "계좌가 여럿인데 기본 계좌가 없습니다.",
 };
 const blockText = (b: Blocked) => BLOCK_TEXT[b.kind] ?? `${b.reason}.`;
 function blockBtn(b: Blocked, x: string): string {
@@ -120,9 +120,9 @@ export function renderTransfer(s: TransferState): string {
     if (notes.length) need++;
     const what = s.pays?.get(p.key)?.what || p.itemName, sent = last.get(key), name = p.tradeName || "(거래처 없음)", bank = !ready ? "—" : kinds.length ? `${accText(kinds[0]!)}${more}` : "없음";
     const acts = `${accs.map((a) => editBtn(a.id, x, accs.length > 1 ? `${esc(accText(a))} 고치기` : "계좌 고치기")).join("")}${ready && key && !accs.length ? addBtn(p, x) : ""}${checked && !off && accs.length ? btn("split", x, parts ? "나누기 고치기" : "나눠 보내기", `data-key="${esc(key)}"`) : ""}`;
-    const body = `<div class="cs-two"><div class="cs-calc"><table><tbody>${calcRow("거래처코드", esc(p.tradeCode) || "없음")}${calcRow("자금항목", esc(p.itemName) || "—")}${calcRow("저장된 계좌", accs.map((a) => `${accLabel(a)}${a.main && accs.length > 1 ? " (기본)" : ""}`).join("<br>") || "없음")}${mine.map((l) => calcRow(l.part ? `나눈 이체 ${l.part[0]}/${l.part[1]}` : "이번 이체", `${wonT(l.amount)}, ${esc(accText({ bank: l.bankName, number: l.number }))}`)).join("")}${calcRow("마지막 이체", sent ? md(toIso(sent)) : "만든 파일에 없음")}</tbody></table>${acts ? `<div class="tool-row">${acts}</div>` : ""}</div><div>${openX === x ? renderForm(s) : ""}</div></div>`;
+    const body = `<div class="cs-two"><div class="cs-calc"><table><tbody>${calcRow("거래처코드", esc(p.tradeCode) || "없음")}${calcRow("자금항목", esc(p.itemName) || "—")}${calcRow("거래처 계좌", accs.map((a) => `${accLabel(a)}${a.main && accs.length > 1 ? " (기본)" : ""}`).join("<br>") || "없음")}${mine.map((l) => calcRow(l.part ? `나눈 이체 ${l.part[0]}/${l.part[1]}` : "이번 이체", `${wonT(l.amount)}, ${esc(accText({ bank: l.bankName, number: l.number }))}`)).join("")}${calcRow("마지막 이체", sent ? cellDay(sent, seoulIso(s.now)) : "만든 파일에 없음")}</tbody></table>${acts ? `<div class="tool-row">${acts}</div>` : ""}</div><div>${openX === x ? renderForm(s) : ""}</div></div>`;
     const attrs = ` id="r-${x}"${ftAttrs({ q: `${p.tradeCode} ${p.tradeName} ${what} ${p.itemName}`, s: { name: p.tradeName, what, sent: sent ?? null, amt: p.amount } })}`;
-    return pair(x, `<td><input type="checkbox" data-pick="${esc(p.id)}"${checked ? " checked" : ""} aria-label="${esc(name)} 이체">${caret(esc(name), x)}</td>${tTd("내용", what || "—")}${tTd("은행과 계좌", bank)}${tTd("예금주", kinds[0]?.holder || "—")}${dTd("마지막 이체", sent ? md(toIso(sent)) : "—")}${nTd("금액", amt(p.amount), " tot")}<td class="wy">${notes.length ? sayHtml(notes) : ""}${quiet.length ? `${notes.length ? " " : ""}<span class="meta">${say(quiet)}</span>` : ""}</td>`, COLS, body, attrs, notes.length ? "nd" : checked ? "" : "off");
+    return pair(x, `<td><input type="checkbox" data-pick="${esc(p.id)}"${checked ? " checked" : ""} aria-label="${esc(name)} 이체">${caret(esc(name), x)}</td>${tTd("내용", what || "—")}${tTd("은행과 계좌", bank)}${tTd("예금주", kinds[0]?.holder || "—")}${dTd("마지막 이체", sent ? cellDay(sent, seoulIso(s.now)) : "—")}${nTd("금액", amt(p.amount), " tot")}<td class="wy">${notes.length ? sayHtml(notes) : ""}${quiet.length ? `${notes.length ? " " : ""}<span class="meta">${say(quiet)}</span>` : ""}</td>`, COLS, body, attrs, notes.length ? "nd" : checked ? "" : "off");
   };
   const rows = picks.map(row).join(""), total = sumOf(on), out = sumOf(lines), unknown = on.filter((p) => !skip.has(p.key) && !blockOf.has(p.id) && !s.pays?.get(p.key)?.known).length;
   const table = s.picks.length ? ftWrap("pay", { find: "거래처·내용" },
@@ -134,7 +134,7 @@ export function renderTransfer(s: TransferState): string {
     : need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄만 보고 파일을 만들면 됩니다.`
     : lines.length ? unknown ? `계좌는 모두 맞습니다. 승인을 확인하지 못한 지급이 ${cnt(unknown)}건 있습니다(지급 요청서가 없거나 못 읽음).` : "계좌와 승인이 모두 맞습니다. 바로 파일을 만들 수 있습니다." : "이번 파일에 넣을 것을 골라 주세요.";
   const make = ready ? `<button type="button" class="btn pri" id="pay-make"${lines.length && !s.busy ? "" : " disabled"}>${s.review ? "확인 후 이체 파일 만들기" : "이체 파일 만들기"}${lines.length ? ` (${cnt(lines.length)}행)` : ""}</button>` : "";
-  const spans = [{ k: "now", name: "이번 이체", title: `${day} 이체 ${ready ? `${cnt(lines.length)}건, ${wonT(out)}` : `${cnt(on.length)}건, ${wonT(total)}`}`, lead, html: `${table}${lowerTable([...(ready && s.picks.length ? [useRow(on.filter((p) => skip.has(p.key)), lines, again), blockedRow(blocked)] : []), logRow(s.log)])}`,
+  const spans = [{ k: "now", name: "이번 이체", title: `${day} 이체 ${ready ? `${cnt(lines.length)}건, ${wonT(out)}` : `${cnt(on.length)}건, ${wonT(total)}`}`, lead, html: `${table}${lowerTable([...(ready && s.picks.length ? [useRow(on.filter((p) => skip.has(p.key)), lines, again), blockedRow(blocked)] : []), logRow(s.log, seoulIso(s.now))])}`,
     go: `<label class="pay-date">지급일 <input type="date" id="pay-date" value="${toIso(s.payDate)}"></label><a class="btn" href="#own/manual" title="자금계획에 없는 출금을 예상 출금에 적습니다. 이체 파일에는 들어가지 않으니 은행에서 따로 보내세요.">예정 출금 적기(파일에는 안 들어감)</a>${make}` },
   ...(ready ? [savedSpan(s, openX, warnOf)] : [])];
   return `<section class="tool transfer">
@@ -167,27 +167,27 @@ function blockedRow(blocked: Blocked[]) {
   return { x: "no", label: "파일에 못 넣는 것", text, body: blocked.length ? `<table><thead><tr><th>거래처</th><th>까닭</th><th class="n">금액</th></tr></thead><tbody>${blocked.map((b) => `<tr><td>${esc(b.tradeName || "(거래처 없음)")}</td><td>${esc(blockText(b))}</td><td class="n">${amt(b.amount)}</td></tr>`).join("")}</tbody></table>` : `<p class="meta">고른 지급이 모두 파일에 들어갑니다.</p>` };
 }
 
-function logRow(log: LogEntry[]) {
+function logRow(log: LogEntry[], ref: string) {
   const xs = [...log].sort((a, b) => b.madeAt.localeCompare(a.madeAt)), sum = (e: LogEntry) => e.items.reduce((a, i) => a + i.amount, 0), t = xs[0];
   return { x: "log", label: "지난 이체 파일", text: t ? `${md(seoulIso(t.madeAt))}에 ${cnt(t.items.length)}건, ${wonT(sum(t))}` : "아직 만든 파일이 없습니다.",
-    body: t ? `<table><thead><tr><th>만든 날</th><th>지급일</th><th>거래처</th><th class="n">금액</th></tr></thead><tbody>${xs.map((e) => `<tr><td title="${esc(e.file)}">${md(seoulIso(e.madeAt))}</td><td>${md(toIso(e.payDate))}</td><td><details><summary>${cnt(e.items.length)}건 보기</summary><table><tbody>${e.items.map((i) => `<tr><td>${esc(i.tradeName || "(거래처 없음)")}</td><td class="n">${amt(i.amount)}</td></tr>`).join("")}</tbody></table><p class="meta">${esc(e.file)}</p></details></td><td class="n">${amt(sum(e))}</td></tr>`).join("")}</tbody></table>` : `<p class="meta">파일을 만들면 여기에 남습니다.</p>` };
+    body: t ? `<table><thead><tr><th>만든 날</th><th>지급일</th><th>거래처</th><th class="n">금액</th></tr></thead><tbody>${xs.map((e) => `<tr><td title="${esc(e.file)}">${cellDay(seoulIso(e.madeAt), ref)}</td><td>${cellDay(e.payDate, ref)}</td><td><details><summary>${cnt(e.items.length)}건 보기</summary><table><tbody>${e.items.map((i) => `<tr><td>${esc(i.tradeName || "(거래처 없음)")}</td><td class="n">${amt(i.amount)}</td></tr>`).join("")}</tbody></table><p class="meta">${esc(e.file)}</p></details></td><td class="n">${amt(sum(e))}</td></tr>`).join("")}</tbody></table>` : `<p class="meta">파일을 만들면 여기에 남습니다.</p>` };
 }
 
-/** 저장된 계좌: 계좌마다 한 줄. */
+/** 거래처 계좌: 계좌마다 한 줄. */
 function savedSpan(s: TransferState, openX: string | null, warnOf: (ids: string[]) => string[]) {
   const accs = live(s.accounts!).sort((a, b) => a.code.localeCompare(b.code, "ko", { numeric: true }) || Number(!!b.main) - Number(!!a.main)), last = lastSent(s.log), n = new Set(accs.map((a) => tradeKey(a.code))).size;
   let need = 0;
   const row = (a: SavedAccount): string => {
     const x = rowX("acc", a.id), sent = last.get(tradeKey(a.code)), warns = warnOf([a.id]), many = accsOf(s, tradeKey(a.code)).length > 1, sure = s.confirmDel === a.id;
     if (warns.length) need++;
-    const body = `<div class="cs-two"><div class="cs-calc"><table><tbody>${calcRow("거래처코드", esc(a.code))}${calcRow("은행과 계좌", accLabel(a))}${calcRow("고친 날", md(seoulIso(a.updatedAt)))}</tbody></table>${many && !a.main ? `<div class="tool-row"><button type="button" class="tool-btn is-small" data-act="main" data-id="${esc(a.id)}">이 계좌를 기본으로</button></div>` : ""}</div><div>${openX === x ? renderForm(s) : ""}</div></div>`;
-    return pair(x, `<td>${caret(esc(a.name || "(이름 없음)"), x)}${a.main && many ? "<small>기본</small>" : ""}</td>${tTd("거래처코드", a.code)}${tTd("은행과 계좌", accText(a))}${tTd("예금주", a.holder || "—")}${dTd("마지막 이체", sent ? md(toIso(sent)) : "—")}<td class="wy">${warns.length ? `<b>계좌를 확인해 주세요.</b> ${esc(warns.join(" · "))}` : ""}</td><td class="act">${editBtn(a.id, x, "고치기")}<button type="button" class="tool-btn is-small${sure ? " is-danger" : ""}" data-act="del" data-id="${esc(a.id)}">${sure ? "정말 지우기" : "지우기"}</button></td>`,
+    const body = `<div class="cs-two"><div class="cs-calc"><table><tbody>${calcRow("거래처코드", esc(a.code))}${calcRow("은행과 계좌", accLabel(a))}${calcRow("고친 날", cellDay(seoulIso(a.updatedAt), seoulIso(s.now)))}</tbody></table>${many && !a.main ? `<div class="tool-row"><button type="button" class="tool-btn is-small" data-act="main" data-id="${esc(a.id)}">이 계좌를 기본으로</button></div>` : ""}</div><div>${openX === x ? renderForm(s) : ""}</div></div>`;
+    return pair(x, `<td>${caret(esc(a.name || "(이름 없음)"), x)}${a.main && many ? "<small>기본</small>" : ""}</td>${tTd("거래처코드", a.code)}${tTd("은행과 계좌", accText(a))}${tTd("예금주", a.holder || "—")}${dTd("마지막 이체", sent ? cellDay(sent, seoulIso(s.now)) : "—")}<td class="wy">${warns.length ? `<b>계좌를 확인해 주세요.</b> ${esc(warns.join(" · "))}` : ""}</td><td class="act">${editBtn(a.id, x, "고치기")}<button type="button" class="tool-btn is-small${sure ? " is-danger" : ""}" data-act="del" data-id="${esc(a.id)}">${sure ? "정말 지우기" : "지우기"}</button></td>`,
       ACC_COLS, body, ` id="r-${x}"${ftAttrs({ q: `${a.code} ${a.name} ${a.bank} ${a.holder}`, s: { name: a.name, code: a.code, bank: a.bank, sent: sent ?? null } })}`, warns.length ? "nd" : "");
   };
   const rows = accs.map(row).join("");
   const table = accs.length ? ftWrap("pay-accounts", { find: "거래처코드·거래처·예금주" },
     `<table class="csh csh-t csh-ac"><thead><tr>${th(ftSort("거래처", "name", 1))}${th(ftSort("거래처코드", "code", 1), "t")}${th(ftSort("은행과 계좌", "bank", 1), "t")}${th("예금주", "t")}${th(ftSort("마지막 이체", "sent"), "d")}${th("확인할 것", "wy")}${th(`<span class="vh">할 일</span>`, "act")}</tr></thead><tbody>${rows}</tbody></table>`) : `<p class="meta">아직 저장한 계좌가 없습니다.</p>`;
-  return { k: "acc", name: `저장된 계좌 ${cnt(n)}곳`, title: `저장된 거래처 계좌 ${cnt(accs.length)}개`, lead: need ? `확인할 계좌가 ${cnt(need)}개 있습니다. 계좌번호는 끝 4자리만 보입니다.` : "거래처코드로 이어 이체 파일에 넣습니다. 계좌번호는 끝 4자리만 보입니다.",
+  return { k: "acc", name: `거래처 계좌 ${cnt(n)}곳`, title: `거래처 계좌 ${cnt(accs.length)}개`, lead: need ? `확인할 계좌가 ${cnt(need)}개 있습니다. 계좌번호는 끝 4자리만 보입니다.` : "거래처코드로 이어 이체 파일에 넣습니다. 계좌번호는 끝 4자리만 보입니다.",
     go: `<button type="button" class="btn" data-act="new">계좌 더하기</button>`,
     html: `${openX === "new" ? renderForm(s) : ""}${table}<div class="tool-row"><label class="tool-btn is-small">예전 거래처계좌.csv 한 번 가져오기<input type="file" id="pay-import" accept=".csv,text/csv"></label></div>` };
 }

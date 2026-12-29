@@ -1,6 +1,6 @@
 // 표 한 장 화면의 인쇄. 손익·세금 네 화면은 단추로 고르는 창(시안 승인 2026-12-28): 지금 보는 것만·골라서·전부를 종이 모양으로 미리 보고 인쇄한다. 항목마다 새 장에서 시작한다.
 // 숫자를 다시 셈하거나 표를 따로 만들지 않는다: 화면에 그려진 표(결산 서류 .fs · 표 한 장 .csh)의 줄을 그대로 읽어 종이로 옮긴다. 짧은 뜻·확인할 것·펼친 내역은 화면에만 있다.
-// 표 읽기는 readTable.ts(엑셀 받기와 같은 것). 브라우저의 인쇄(Ctrl+P)도 표가 있는 화면이면 같은 종이로 나온다(layScreen, 2026-12-29).
+// 표 읽기는 readTable.ts(엑셀 받기와 같은 것). 자금·프로젝트·거래처·할 일 화면의 「인쇄」 단추와 브라우저의 인쇄(Ctrl+P)는 보이는 표를 바로 같은 종이로 낸다(layScreen, 2026-12-29).
 // 종이 모양은 styles/18-print-sheet.css, 인쇄는 closing/printsheet.ts 한 길.
 import { cnt } from "./calc/money";
 import { laySheet, printSheet } from "./closing/printsheet";
