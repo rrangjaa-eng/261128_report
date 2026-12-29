@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
-import { applyEdits, editStatus, liveEdits, mergeEdits, readEdits, setRow, editId, paygKey } from "./edits";
+import { applyEdits, editStatus, pastTexts, liveEdits, mergeEdits, readEdits, setRow, editId, paygKey } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
 import { editsBox } from "./editsBox";
 import { editForm, formValues, wonFieldBad } from "./reportPage";
@@ -174,6 +174,24 @@ describe("대표 보고 고친 값", () => {
     const v = formValues("pay", (n) => ({ project: "", what: "x", amount: "1,234,000" } as Record<string, string>)[n] ?? null, () => false);
     expect(v).toEqual({ project: "", what: "x", amount: 1_234_000, drop: false });
     expect(editForm(m, {}, "pay", "없는 열쇠")).toBeNull();
+  });
+  it("출금 내용 칸 아래에 같은 거래처·자금항목에 지난번 적은 글을 최근 것부터 보인다(지금 적힌 글·다른 거래처는 빼고, 같은 글은 한 번)", () => {
+    const m = model(), at = (d: string) => `2026-${d}T00:00:00Z`;
+    const ed = (kind: "pay" | "payg", key: string, value: string, d: string, field = "what") => ({ [`${kind}|${key}|${field}`]: { kind, key, field, value, orig: "", at: at(d) } });
+    const e = readEdits({ ...ed("pay", "plan:100-2026100101", "10월 임차료", "10-02"), ...ed("pay", "plan:0000000100-2026110101", "11월 <임차료>", "11-02"), ...ed("pay", "plan:0000000100-2026110102", "10월 임차료", "09-02"),
+      ...ed("pay", "plan:0000000109-2026110101", "남의 글", "11-03"), ...ed("payg", "501@2026-11-06", "정기 지급", "11-04"), ...ed("payg", "501@2026-11-06", "인건비", "11-04", "name") });
+    const key = m.payouts[0]!.key!;
+    expect(pastTexts(e, "pay", key, "what")).toEqual(["11월 <임차료>", "10월 임차료"]);
+    expect(pastTexts(e, "payg", "501@2026-12-04", "what")).toEqual(["정기 지급"]);
+    expect(pastTexts(e, "payg", "501@2026-12-04", "name")).toEqual(["인건비"]);
+    expect(pastTexts(e, "pay", "plan:열쇠모름", "what")).toEqual([]);
+    const html = editForm(m, e, "pay", key)!;
+    expect(html).toContain("지난번 적은 글");
+    expect(html).toContain('data-ed-past="11월 &lt;임차료&gt;"');
+    expect(html).not.toContain("남의 글");
+    const now2 = editForm(m, setRow(m, e, "pay", key, { what: "10월 임차료" }, now), "pay", key)!;
+    expect(now2).not.toContain('data-ed-past="10월 임차료"');
+    expect(editForm(m, {}, "pay", key)).not.toContain("지난번 적은 글");
   });
   it("금액 칸은 금액 읽기 한 규칙: 괄호는 음수, 쉼표 어긋난 글은 저장 전에 막는다(숫자만 골라 읽지 않음)", () => {
     const g = (amount: string) => (n: string) => ({ project: "", what: "x", amount } as Record<string, string>)[n] ?? null;

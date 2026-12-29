@@ -40,6 +40,9 @@
 .ed-field input:not([type="checkbox"]), .ed-field select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 10px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
 .ed-field input[type="file"] { padding: 6px 10px; }
 .ed-field .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+.ed-past { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ed-past .sub { flex-basis: 100%; }
+.ed-past .tool-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .ed-btns .primary { background: #1f2731; color: #fff; border-color: #1f2731; }
 .ed-btns button[value="cancel"] { margin-left: auto; }

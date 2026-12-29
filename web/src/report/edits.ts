@@ -108,6 +108,13 @@ export interface EditStatus { id: string; edit: Edit; /** 줄 이름(늘 읽히�
 export const editRowId = (x: EditStatus) => `${x.edit.kind}|${x.key}`;
 
 const tradeOf = (key: string | null | undefined) => { const c = key?.match(/^plan:(.+?)-\d{8}/)?.[1] ?? key?.match(/^ar:([^:]+):/)?.[1]; return c ? tradeKey(c) : ""; };
+/** 같은 거래처(금요일 출금)·같은 자금항목(묶은 줄)에 지난번 적은 글, 최근 것부터 다섯 개까지. 거래처코드·자금항목 코드로만 잇는다. */
+export function pastTexts(edits: Edits, kind: EditKind, key: string, field: string): string[] {
+  const who = (k: string) => (kind === "pay" ? tradeOf(k) : kind === "payg" ? k.split("@")[0]! : ""), me = who(key);
+  if (!me) return [];
+  return [...new Set(Object.values(edits).filter((e) => e.kind === kind && e.field === field && e.key !== key && who(e.key) === me)
+    .sort((a, b) => b.at.localeCompare(a.at)).flatMap((e) => (typeof e.value === "string" && e.value.trim() ? [e.value.trim()] : [])))].slice(0, 5);
+}
 /** 자료에서 빠진 줄의 이름: 고칠 때 남긴 이름, 없으면(예전에 고친 것) 같은 거래처코드·프로젝트의 이름, 그것도 없으면 무엇인지만. */
 function goneName(m: ReportModel, e: Edit): string {
   if (e.label) return e.label;

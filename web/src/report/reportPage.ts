@@ -22,7 +22,7 @@ import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges, planEnd } from "./changes";
 import type { PlanFlow } from "./model";
 import { signBox, whoLine, type Who } from "./who";
-import { applyEdits, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
+import { pastTexts, applyEdits, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
 import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
 import { deadlineHints } from "../closing/deadlines";
@@ -217,6 +217,11 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
   if (!raw) return null;
   for (const f of row.fields) { orig[f.field] = raw.values[f.field] ?? null; cur[f.field] = orig[f.field]; }
   for (const x of found) cur[x.edit.field] = x.edit.value;
+  /** 매주 되풀이되는 지급은 지난번 글을 눌러 넣는다. */
+  const past = (field: string, v: Val | undefined) => {
+    const t = pastTexts(edits, kind, key, field).filter((x) => x !== v);
+    return t.length ? `<div class="ed-past"><span class="sub">지난번 적은 글(누르면 위 칸에 들어감)</span>${t.map((x) => `<button type="button" class="tool-btn" data-ed-past="${esc(x)}" data-ed-to="${field}">${esc(x)}</button>`).join("")}</div>` : "";
+  };
   const input = (f: (typeof row.fields)[number]) => {
     const v = cur[f.field], o = orig[f.field];
     const was = v === o ? "" : `<span class="sub">원래: ${editValueText(base, kind, f.field, o, wonT)}</span>`;
@@ -227,7 +232,7 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
       case "date": return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" type="date" value="${esc(String(v ?? ""))}">${was}`;
       case "project": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}"><option value="">없음</option>${base.projects.map((p) => `<option value="${esc(p.id)}"${p.id === v ? " selected" : ""}>${esc(p.name)} [${esc(p.id)}]</option>`).join("")}</select>${was}`;
       case "team": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}">${base.teams.map((t) => `<option value="${esc(t.id)}"${t.id === v ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>${was}`;
-      default: return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" autocomplete="off" value="${esc(String(v ?? ""))}">${was}`;
+      default: return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" autocomplete="off" value="${esc(String(v ?? ""))}">${was}${past(f.field, v)}`;
     }
   };
   return `<form method="dialog" class="ed-form" data-kind="${kind}" data-key="${esc(key)}"><h2>${row.title} 수정</h2><p class="meta">${esc(raw.label)}</p>${row.fields.map((f) => `<div class="ed-field">${input(f)}</div>`).join("")}<div class="ed-btns"><button type="submit" class="tool-btn primary" value="save">저장</button><button type="submit" class="tool-btn" value="reset">원래대로</button><button type="submit" class="tool-btn" value="cancel" formnovalidate>닫기</button></div></form>`;
@@ -820,6 +825,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
     if (t.id === "report-print") { if (await printReady()) print(); return; }
+    if (t.dataset.edPast !== undefined) { const i = t.closest("form")?.querySelector<HTMLInputElement>(`[name="${t.dataset.edTo}"]`); if (i) { i.value = t.dataset.edPast; i.focus(); } return; }
     if (t.id === "report-who") { ui.who?.edit(); return; }
     if (t.dataset.exOrder !== undefined) { ordering = !ordering; await keepSide(draw, "[data-ex-order]"); return; }
     if (t.dataset.exMove) {
